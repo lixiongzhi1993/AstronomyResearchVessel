@@ -1,0 +1,1447 @@
+{
+  "version": 1,
+  "assets": {
+    "starship/hull/v1": {
+      "id": "starship/hull/v1",
+      "category": "starship",
+      "name": "hull",
+      "variant": 1,
+      "tags": [
+        "hero",
+        "exterior"
+      ],
+      "dedupe_key": "3317f6ac8954193e",
+      "prompt": "a slender elongated retro-futuristic starship, strict bilateral symmetry about the center plane, long tapered nose, narrow fuselage with thin raised ring bands, swept-back tapered fins and one centered engine nozzle at the tail, cream white and burnt orange paint with dark gray metal fittings, no canopy, no text, smooth clean panel surfaces, low-poly stylized retro-futuristic starship, slender elongated hull, strict bilateral symmetry, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view on plain background",
+      "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles, asymmetric, stubby, chubby, short and wide",
+      "source_image": {
+        "path": "docs\\resources\\starship\\01.png",
+        "sha256": "1ea132100d792df4f645f9a4d618fe8de283629527214f5c5083b33cd2fe57e3"
+      },
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 8000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 320644193,
+        "texture_seed": 320644200,
+        "input": "file_d84aee01-07b0-44fd-9735-d138e3bbae9e"
+      },
+      "task_id": "8b09593d-9b67-406f-8218-e543bc134d0d",
+      "task_type": "image_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v1.glb",
+        "preview": "out\\starship\\hull\\v1_preview.png"
+      },
+      "sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9995,
+          0.3472,
+          0.813
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.006,
+        "pivot_bottom_offset_m": 2.0842,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.006,
+          "pivot_bottom_offset_m": 2.0842,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.1901,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-05T14:10:15+00:00",
+      "status": "adopted"
+    },
+    "starship/hull/v2": {
+      "id": "starship/hull/v2",
+      "category": "starship",
+      "name": "hull",
+      "variant": 2,
+      "tags": [
+        "hero",
+        "exterior"
+      ],
+      "dedupe_key": "dbed0c3ec74b0577",
+      "prompt": "clean aerospace livery, large flat pearl-white ceramic panels with off-white light grey tones, thin narrow champagne-gold trim strips only along panel edges, gold lines about two centimetres wide, small gold accents, mostly white surface, bright even albedo, crisp dark seam lines, no large gold areas, no dirt, no grime, no rust, no scratches, no weathering, no smudges, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "model": "v3.1-20260211",
+        "texture": false,
+        "face_limit": 8000,
+        "geometry_quality": "detailed",
+        "pbr": false,
+        "texture_quality": "standard",
+        "model_seed": 251066228
+      },
+      "task_id": "663e3d58-4625-421e-97f3-057ab201711a",
+      "task_type": "multiview_to_model>texture_model",
+      "credits": 50.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v2.glb",
+        "preview": "out\\starship\\hull\\v2_preview.png"
+      },
+      "sha256": "645ea750c08902a985ef861003c185851ae7ed158467b2b3d833126cfd115a95",
+      "metrics": {
+        "triangles": 7531,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9802,
+          0.3561,
+          0.8362
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.2424,
+        "pivot_bottom_offset_m": 2.1718,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.2424,
+          "pivot_bottom_offset_m": 2.1718,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.1938,
+          "pivot_bottom_offset_m": 0.0344,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-05T16:21:01+00:00",
+      "views": {
+        "front": {
+          "path": "docs\\resources\\starship\\views\\front-clay.png",
+          "sha256": "86a5a3123eefda739b108913d6d43f85730f0340f2fb5ad679e4d087bf68d70e"
+        },
+        "left": {
+          "path": "docs\\resources\\starship\\views\\left-clay.png",
+          "sha256": "94009e9ef5e0091f345fc0d51961a74d1913f9d2353d91320fce34fc3d4177f4"
+        },
+        "back": {
+          "path": "docs\\resources\\starship\\views\\back-clay.png",
+          "sha256": "2370f62933510cfd8e10b0d8d20b9d08f8313e6f253dd73afbd2c26c145f273b"
+        },
+        "right": {
+          "path": "docs\\resources\\starship\\views\\right-clay.png",
+          "sha256": "81d600b1d19b5d9430dba568a6a8ea02dfd6f511dc1897ab99159baac8170eb1"
+        }
+      },
+      "pipeline": [
+        "663e3d58-4625-421e-97f3-057ab201711a",
+        "e2435f7b-45ea-403e-aa07-796949926ff0"
+      ],
+      "texture_params": {
+        "model": "v3.5-20260815",
+        "texture_prompt": {
+          "text": "clean aerospace livery, large flat pearl-white ceramic panels with off-white light grey tones, thin narrow champagne-gold trim strips only along panel edges, gold lines about two centimetres wide, small gold accents, mostly white surface, bright even albedo, crisp dark seam lines, no large gold areas, no dirt, no grime, no rust, no scratches, no weathering, no smudges, no text, no logos"
+        },
+        "texture_quality": "standard",
+        "texture_alignment": "geometry",
+        "pbr": false,
+        "delight": true,
+        "texture_seed": 251066235
+      },
+      "status": "rejected",
+      "rejected_reason": "用户 2026-11-06 判定整体观感不如初版 hull/v1，不采用"
+    },
+    "starship/hull/v3": {
+      "id": "starship/hull/v3",
+      "category": "starship",
+      "name": "hull",
+      "variant": 3,
+      "tags": [
+        "hero",
+        "exterior"
+      ],
+      "dedupe_key": "0ef22ffdfc5d8fbd",
+      "prompt": "clean aerospace livery, large flat pearl-white ceramic panels with off-white light grey tones, thin narrow champagne-gold trim strips only along panel edges, gold lines about two centimetres wide, small gold accents, mostly white surface, bright even albedo, crisp dark seam lines, no large gold areas, no dirt, no grime, no rust, no scratches, no weathering, no smudges, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "model": "v3.1-20260211",
+        "texture": true,
+        "face_limit": 8000,
+        "geometry_quality": "detailed",
+        "pbr": true,
+        "texture_quality": "standard",
+        "model_seed": 251066228
+      },
+      "task_id": "663e3d58-4625-421e-97f3-057ab201711a",
+      "task_type": "multiview_to_model>texture_model",
+      "credits": 50.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v3.glb",
+        "preview": "out\\starship\\hull\\v3_preview.png"
+      },
+      "sha256": "fa6dcebc05ee86da92be44c6fd1b3d52a973359acac39d26a13b175f6e20f4aa",
+      "metrics": {
+        "triangles": 7531,
+        "materials": 1,
+        "textures": 3,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9802,
+          0.3561,
+          0.8362
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.2424,
+        "pivot_bottom_offset_m": 2.1718,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.2424,
+          "pivot_bottom_offset_m": 2.1718,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.1938,
+          "pivot_bottom_offset_m": 0.0344,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024",
+        "贴图 2048x2048 超过上限 1024",
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-05T16:25:36+00:00",
+      "views": {
+        "front": {
+          "path": "docs\\resources\\starship\\views\\front-clay.png",
+          "sha256": "86a5a3123eefda739b108913d6d43f85730f0340f2fb5ad679e4d087bf68d70e"
+        },
+        "left": {
+          "path": "docs\\resources\\starship\\views\\left-clay.png",
+          "sha256": "94009e9ef5e0091f345fc0d51961a74d1913f9d2353d91320fce34fc3d4177f4"
+        },
+        "back": {
+          "path": "docs\\resources\\starship\\views\\back-clay.png",
+          "sha256": "2370f62933510cfd8e10b0d8d20b9d08f8313e6f253dd73afbd2c26c145f273b"
+        },
+        "right": {
+          "path": "docs\\resources\\starship\\views\\right-clay.png",
+          "sha256": "81d600b1d19b5d9430dba568a6a8ea02dfd6f511dc1897ab99159baac8170eb1"
+        }
+      },
+      "pipeline": [
+        "663e3d58-4625-421e-97f3-057ab201711a",
+        "55c7d3df-331a-4acb-8d3e-d178c42ba8a7"
+      ],
+      "texture_params": {
+        "model": "v3.5-20260815",
+        "texture_prompt": {
+          "text": "clean aerospace livery, large flat pearl-white ceramic panels with off-white light grey tones, thin narrow champagne-gold trim strips only along panel edges, gold lines about two centimetres wide, small gold accents, mostly white surface, bright even albedo, crisp dark seam lines, no large gold areas, no dirt, no grime, no rust, no scratches, no weathering, no smudges, no text, no logos"
+        },
+        "texture_quality": "standard",
+        "texture_alignment": "geometry",
+        "pbr": true,
+        "delight": true,
+        "texture_seed": 251066235
+      },
+      "status": "rejected",
+      "rejected_reason": "PBR 路线：金纹被拍平、背光死黑、体积 5 倍，不采用"
+    },
+    "starship/anchor/v1": {
+      "id": "starship/anchor/v1",
+      "category": "starship",
+      "name": "anchor",
+      "variant": 1,
+      "tags": [
+        "hologram",
+        "anchor_model"
+      ],
+      "prompt": null,
+      "params": {
+        "pivot_y": -0.09,
+        "squash": 0.15,
+        "rear_fins": "-0.13,0.11,0.06,0,0",
+        "front_skid": "0.23,0.49,0.06,0,0",
+        "tool": "tools/tripo3d/retract_gear.py"
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0.0,
+      "files": {
+        "glb": "out\\starship\\anchor\\v1.glb",
+        "preview": null
+      },
+      "sha256": "5598412997299a14134d63e1ea503dd9ba0b125bf8ba939aef5e7a1381375e8e",
+      "metrics": {
+        "triangles": 7531,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9802,
+          0.2936,
+          0.8362
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 0.1938,
+        "pivot_bottom_offset_m": 0.0223,
+        "target_size_m": 0.19,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "anchor_model": {
+          "scale": 0.1938,
+          "pivot_bottom_offset_m": 0.0223,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "三角面 7531 > 上限 3000",
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "derived_from": "starship/hull/v2",
+      "created_at": "2026-11-05T16:34:54+00:00",
+      "status": "rejected",
+      "rejected_reason": "派生自被否决的 hull/v2，暂不采用；顶点形变工具保留"
+    },
+    "starship/hull/v4": {
+      "id": "starship/hull/v4",
+      "category": "starship",
+      "name": "hull",
+      "variant": 4,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "a9f957e1a87a70eb",
+      "prompt": "luxury space-yacht livery, mostly pearl-white ceramic hull panels as the dominant base color, thin sharp champagne-gold filigree inlay lines along every panel edge, a slim gold stripe running along the dorsal spine, small precise gold geometric emblems, deep sapphire-blue porthole windows set in slim gold bezels, crisp dark panel seam lines, fine engraved micro panel lines, high contrast crisp albedo, razor-sharp high-frequency surface detail, evenly lit flat product lighting; no large gold areas, no solid gold blocks, no blur, no soft focus, no gradient wash, no muddy color, no dirt, no grime, no rust, no scratches, no weathering, no smudges, no noise, no text, no logos, no decals",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "da0540bb-c31f-42c9-9267-7f6a36ff3019",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v4.glb",
+        "preview": "out\\starship\\hull\\v4_preview.png"
+      },
+      "sha256": "47188e3d0049d277d7cc1c44ddcd2c969830534aea53b8339d61118db39c0175",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T06:37:04+00:00",
+      "pipeline": [
+        "da0540bb-c31f-42c9-9267-7f6a36ff3019"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v5": {
+      "id": "starship/hull/v5",
+      "category": "starship",
+      "name": "hull",
+      "variant": 5,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "3a760d0ddfa2ad32",
+      "prompt": "white hull base with clearly visible gold decorative pinstripes: pearl-white painted panels separated by crisp polished gold line borders, gold banding along the spine, small gold geometric ornaments, a neat row of deep blue rectangular porthole windows framed in thin gold on each side of the fuselage, sharp engraved panel seam lines, high contrast crisp albedo, razor sharp fine lines, clean flat product lighting; no dirt, no grime, no rust, no scratches, no weathering, no blur, no soft focus, no muddy color, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "5fa2578b-4a8f-48ed-9a30-b634a80c4e48",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v5.glb",
+        "preview": "out\\starship\\hull\\v5_preview.png"
+      },
+      "sha256": "2c11ac4d219d60f20996ab20bd8ff5e6ccb0ae533aad6131966c7ce104b8c7f9",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T06:45:35+00:00",
+      "pipeline": [
+        "5fa2578b-4a8f-48ed-9a30-b634a80c4e48"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v6": {
+      "id": "starship/hull/v6",
+      "category": "starship",
+      "name": "hull",
+      "variant": 6,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "ae001c1a64a0cd3a",
+      "prompt": "two-tone luxury space yacht paint job, white hull, gold pinstripes, blue portholes",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "20f643dc-3a00-4242-bcad-1572fcf98749",
+      "task_type": "texture_model",
+      "credits": 30.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v6.glb",
+        "preview": "out\\starship\\hull\\v6_preview.png"
+      },
+      "sha256": "1b3ca74de1eff1f996becd969745e24ad4e530d8e43a192ffdd3933a458e0e5c",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            8192,
+            8192
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 8192x8192 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T06:53:20+00:00",
+      "pipeline": [
+        "20f643dc-3a00-4242-bcad-1572fcf98749"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v7": {
+      "id": "starship/hull/v7",
+      "category": "starship",
+      "name": "hull",
+      "variant": 7,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "4baa503b2f2528ae",
+      "prompt": "luxury two-tone starship livery on a pearl-white hull: bold polished gold pinstripe outlines tracing every panel edge, a wide gold stripe along the dorsal spine, gold rings on the engine nozzle, and a row of large deep cobalt-blue porthole windows with slim gold frames on both sides of the fuselage, crisp black seam lines separating panels, sharp clean linework, high frequency fine detail, evenly lit flat albedo, crisp hard edges; no dirt, no grime, no rust, no scratches, no weathering, no blur, no soft focus, no painterly strokes, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "95b15052-23d1-451e-a953-0675594ef8f5",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v7.glb",
+        "preview": "out\\starship\\hull\\v7_preview.png"
+      },
+      "sha256": "aa939726e89dfe62b7c588c46610439e412e8520e9dc2e2076380a8c375e2206",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T06:55:38+00:00",
+      "pipeline": [
+        "95b15052-23d1-451e-a953-0675594ef8f5"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v8": {
+      "id": "starship/hull/v8",
+      "category": "starship",
+      "name": "hull",
+      "variant": 8,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "063f30462964067a",
+      "prompt": "premium luxury spacecraft hull finish: warm ivory off-white ceramic lacquer as the dominant color with a faint bone-grey undertone, definitely not pure paper white, adjacent hull panels subtly differ by one shade like brushed titanium next to pearl lacquer, soft satin sheen on the paint, thin brushed champagne-gold inlay lines tracing every panel edge, one narrow gold stripe along the dorsal spine, small deep navy porthole insets with slim gold bezels, crisp thin dark grey seam lines, fine subtle surface grain, ultra sharp clean linework, evenly lit flat albedo; no dirt, no grime, no rust, no scratches, no weathering, no blur, no soft focus, no painterly strokes, no pure white, no glossy plastic toy look, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "aff75bdf-9ec5-4820-9775-ba67fc4e2bdb",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v8.glb",
+        "preview": "out\\starship\\hull\\v8_preview.png"
+      },
+      "sha256": "8678faa3b38118038fc91bd5de6551ac87e576fb55b79b80fbceb7caee584e73",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T06:58:11+00:00",
+      "pipeline": [
+        "aff75bdf-9ec5-4820-9775-ba67fc4e2bdb"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v9": {
+      "id": "starship/hull/v9",
+      "category": "starship",
+      "name": "hull",
+      "variant": 9,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "4510f7b1d04f3238",
+      "prompt": "premium luxury spacecraft livery, matte ivory off-white base paint covering most of the hull: warm bone-white ceramic finish with a faint cream undertone, soft matte non-glossy surface, definitely not pure paper white and not glossy plastic toy; secondary accents in muted brushed champagne-gold: thin sharp gold inlay lines tracing every hull panel edge, one narrow gold stripe along the dorsal spine, gold rings around the engine nozzle; tertiary accents only in deep wine-red panel insets and a few slim brushed-silver trim lines; strictly limited palette of ivory, champagne gold, deep wine red and silver, absolutely no other hues; strictly bilateral mirrored symmetry with every ornament mirrored across the centerline; crisp razor-sharp linework, fine high-frequency surface detail, evenly lit flat albedo; no dirt, no grime, no rust, no scratches, no weathering, no blur, no soft focus, no painterly strokes, no smoke, no gradient wash, no pure white, no glossy highlights, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "a8d9f7c8-9e28-4d2d-9302-bd0591fe0dc3",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v9.glb",
+        "preview": "out\\starship\\hull\\v9_preview.png"
+      },
+      "sha256": "6721028fc50737ef379de7099e38d319148558524467c8070be28e8b7f4babda",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T07:08:27+00:00",
+      "pipeline": [
+        "a8d9f7c8-9e28-4d2d-9302-bd0591fe0dc3"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v11": {
+      "id": "starship/hull/v11",
+      "category": "starship",
+      "name": "hull",
+      "variant": 11,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "1b47bab0d6e8fd79",
+      "prompt": "a luxury spacecraft livery with a matte grey-white hull, the entire fuselage is one calm uniform neutral grey-white with a faintest cool stone undertone, matte satin unpolished ceramic finish, strictly desaturated achromatic light grey, panels only vary by one subtle shade; decoration occupies under eight percent of the surface: hairline champagne-gold pinstripes hugging every panel border, two thin gold lines along the dorsal spine, gold trim rings around the engine nozzle, two narrow deep wine-red filigree bands near the tail fins, and two slim brushed-silver hairline accents near the nose; strict bilateral mirror symmetry, each ornament mirrored across the centerline; crisp razor-sharp thin linework, fine high frequency surface detail, evenly lit flat albedo, clean hard edges; the grey-white stays grey-white, no warm cast, no yellow tint, no beige, no cream, no ivory, no sepia, no orange, no brown, no green, no purple, no pink, no pure paper white, no glossy plastic, no dirt, no grime, no rust, no scratches, no weathering, no blur, no soft focus, no painterly strokes, no gradient wash, no gold flood fill, no large gold areas, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "c3bd6de3-fb63-48f0-8592-2de7888f69df",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v11.glb",
+        "preview": "out\\starship\\hull\\v11_preview.png"
+      },
+      "sha256": "bacfbf050d0ffa827c0adf130a21619282be9465e3774f67ee874330702aec17",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T07:14:35+00:00",
+      "pipeline": [
+        "c3bd6de3-fb63-48f0-8592-2de7888f69df"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v12": {
+      "id": "starship/hull/v12",
+      "category": "starship",
+      "name": "hull",
+      "variant": 12,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "aeaee5db6a6c5050",
+      "prompt": "a premium spacecraft livery whose body color is one single flat neutral light grey-white, R G and B channels perfectly balanced, like matte unglazed ceramic tile, hardness and calm; the body stays the same matte grey-white everywhere with large clean empty unornamented areas, about ninety percent plain surface; matte non reflective satin finish, medium light value around sixty five percent brightness, not white, not silver, not blue, not beige; decoration is sparse and precise, under eight percent of the surface: two long continuous straight brushed champagne-gold stripes running lengthwise along the flanks, one thin gold line along the dorsal spine, thin gold rings around the engine nozzle, two small deep wine-red rectangular insets near the tail, two slim brushed-silver hairline accents near the nose; strict bilateral mirror symmetry, each ornament mirrored across the centerline; crisp razor sharp clean linework, fine high frequency surface detail, evenly lit flat albedo; no blue cast, no cyan, no teal, no warm cast, no yellow tint, no beige, no cream, no ivory, no sepia, no orange, no brown, no green, no purple, no pink, no pure paper white, no glossy plastic, no scattered motifs, no busy pattern, no dirt, no grime, no rust, no scratches, no weathering, no blur, no soft focus, no gradient wash, no gold flood fill, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "9903c22c-5ce7-4c43-8752-bb598c564cc5",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v12.glb",
+        "preview": "out\\starship\\hull\\v12_preview.png"
+      },
+      "sha256": "cf74c50a08520a02379424886d62ff1a74a1650ae5d952cf3ec7b84dab487aa6",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T07:18:36+00:00",
+      "pipeline": [
+        "9903c22c-5ce7-4c43-8752-bb598c564cc5"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v13": {
+      "id": "starship/hull/v13",
+      "category": "starship",
+      "name": "hull",
+      "variant": 13,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "28e9b031ff64c550",
+      "prompt": "a luxury spacecraft with a matte stone grey-white body, the base paint is a medium light grey-white at about seventy five percent brightness, neutral with red green and blue within two points of each other, matte porcelain and matte anodized aluminium feeling, never near white and never glossy; the matte finish shows a fine even surface grain, subtle micro speckle and faint brushed tonal variation so the surface reads as real material rather than flat paint; the plain grey-white covers eighty eight percent of the surface; the next layer is clearly readable champagne gold ornament about seven percent of the surface: sharp thin gold pinstripes following panel seams, long continuous gold stripes along both flanks, gold trim rings around the engine nozzle, small gold corner brackets; the last layer is deep wine red about three percent: hairline wine red inlay lines beside the gold stripes and a small wine red emblem near the tail; two percent brushed silver hairlines; strict bilateral mirror symmetry, all ornaments mirrored across the centreline; crisp razor sharp thin lines with sharp edges, fine high frequency detail, evenly lit flat albedo; no blue cast, no cyan, no teal, no warm yellow cast, no beige, no cream, no ivory yellow, no sepia, no orange, no brown, no green, no purple, no pink, no pure paper white, no glossy plastic sheen, no dirt, no grime, no rust, no weathering, no blur, no soft focus, no gradient wash, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "58688a24-d556-46cd-8212-3f46d67efc1b",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v13.glb",
+        "preview": "out\\starship\\hull\\v13_preview.png"
+      },
+      "sha256": "c8dafbc5d098123f5a9e4b3fddf181108353c76f819c1033f36b51b2c1081ec9",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T07:20:35+00:00",
+      "pipeline": [
+        "58688a24-d556-46cd-8212-3f46d67efc1b"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v14": {
+      "id": "starship/hull/v14",
+      "category": "starship",
+      "name": "hull",
+      "variant": 14,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "4b3c56e266d96ec0",
+      "prompt": "a luxury deep space yacht with a matte grey white hull, the body paint is matte porcelain grey white like matte ceramic tile and matte titanium, a neutral balanced stone grey with even diffuse sheen, fine uniform surface grain across every panel, neighbouring panels shifted by only one shade of the same grey white; ornament in polished gold leaf gilding, clearly readable at a glance: gold pinstripe borders tracing every panel seam, one broad gold stripe running along each flank, gold rings around the engine nozzle, small gold corner filigree brackets; accents in deep oxblood red, thin oxblood red inlay lines running parallel beside the gold stripes with a small oxblood emblem near the tail; slim brushed silver hairlines near the nose; strict bilateral mirror symmetry with every ornament mirrored across the centreline; crisp razor sharp line art, hard clean edges, fine high frequency detail, flat evenly lit albedo; no dirt, no grime, no rust, no scratches, no weathering, no blur, no soft focus, no gradient wash, no painterly strokes, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "d1ed4c51-9f25-49dc-a32e-1648f7f95dc1",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v14.glb",
+        "preview": "out\\starship\\hull\\v14_preview.png"
+      },
+      "sha256": "8a25720ece95126ff2881347493fa5c4846439cac5b9987d96897df09ddf26ec",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T07:22:53+00:00",
+      "pipeline": [
+        "d1ed4c51-9f25-49dc-a32e-1648f7f95dc1"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/hull/v15": {
+      "id": "starship/hull/v15",
+      "category": "starship",
+      "name": "hull",
+      "variant": 15,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "a4c9ab9fcfe5db02",
+      "prompt": "a luxury spacecraft in matte limestone grey ceramic paint, a medium light neutral stone grey with fine even matte grain and soft diffuse sheen, neighbouring panels differing by one shade; richly decorated with polished gold leaf ornament that is clearly readable at a glance: gold pinstripe borders following each hull panel, one long continuous gold band running the full length of each flank, gold rings around the engine nozzle, two small gold chevrons near the nose, thin gold hatch lines on the fin edges; a few deep oxblood red accent bands near the tail fins; two slim brushed silver hairlines near the cockpit area; strict bilateral mirror symmetry with every ornament mirrored across the centerline; crisp razor sharp line art, hard clean edges, fine high frequency detail, flat evenly lit albedo; no dirt, no grime, no rust, no weathering, no blur, no soft focus, no gradient wash, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb",
+        "source_sha256": "c2d9d0eb36305d266a81de3cd666e74e33b314b5f9f67d4df42d2a60570b1401"
+      },
+      "task_id": "0488c6a7-002d-4e4f-b348-b58e3ea33f48",
+      "task_type": "texture_model",
+      "credits": 20.0,
+      "files": {
+        "glb": "out\\starship\\hull\\v15.glb",
+        "preview": "out\\starship\\hull\\v15_preview.png"
+      },
+      "sha256": "7dccf5fed44ccd4d676dbbee44549b1d7a276348bad5166a25eee3f947567303",
+      "metrics": {
+        "triangles": 7775,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.033,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 4096x4096 超过上限 2048"
+      ],
+      "created_at": "2026-11-06T07:30:26+00:00",
+      "pipeline": [
+        "0488c6a7-002d-4e4f-b348-b58e3ea33f48"
+      ],
+      "derived_from": "E:\\SpaceTraveler\\app\\src\\main\\assets\\starship\\hull_v1.glb"
+    },
+    "starship/shipland_rig/v1": {
+      "id": "starship/shipland_rig/v1",
+      "category": "starship",
+      "name": "shipland_rig",
+      "variant": 1,
+      "tags": [
+        "starship",
+        "landing_gear",
+        "rigged"
+      ],
+      "prompt": null,
+      "params": {
+        "tool": "tools/tripo3d/rig_landing_gear.py",
+        "fold_degrees": 95.0,
+        "retract_lift_m": 0.06,
+        "fps": 24,
+        "clip_frames": [
+          1,
+          49
+        ]
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0.0,
+      "files": {
+        "glb": "E:\\SpaceTraveler\\docs\\resources\\shipland_rigged.glb",
+        "preview": null
+      },
+      "sha256": "7af762992124b0e07609d9f00ec407ee2463a1445e0790c3620d624039b2ddc3",
+      "metrics": {
+        "triangles": 7515,
+        "materials": 1,
+        "textures": 3,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.3473,
+          0.8134
+        ],
+        "skins": 1,
+        "animations": 2
+      },
+      "rig": {
+        "bones": [
+          "hull_root",
+          "gear_nose",
+          "gear_main_L",
+          "gear_main_R"
+        ],
+        "weighting": "hard (1 bone per vertex, weight 1.0)",
+        "clips": [
+          "gear_retract",
+          "gear_deploy"
+        ],
+        "clip_seconds": 2.0,
+        "pivots_m": {
+          "gear_nose": [
+            0.3478,
+            -0.0408,
+            -0.0011
+          ],
+          "gear_main_L": [
+            -0.0045,
+            -0.0335,
+            0.1561
+          ],
+          "gear_main_R": [
+            -0.0057,
+            -0.0335,
+            -0.1557
+          ]
+        }
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 2.0844,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 2.0844,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [],
+      "derived_from": "docs/resources/shipland.glb",
+      "created_at": "2026-11-06T22:45:15+00:00"
+    },
+    "tablet/shell/v1": {
+      "id": "tablet/shell/v1",
+      "category": "tablet",
+      "name": "shell",
+      "variant": 1,
+      "tags": [
+        "tablet",
+        "ui",
+        "device"
+      ],
+      "dedupe_key": "fbfe812b2b22f38d",
+      "prompt": "a single slim tablet computer, a flat rectangular slab with softly rounded corners, a narrow silver metal bezel framing one flat black screen on the front, a plain brushed silver-white metal back cover, very thin body, standing upright in landscape orientation, premium thin consumer electronics, wide landscape proportions about 1.45 to 1, body thickness about one fiftieth of its width, satin silver-white aluminium with fine even brushed grain, machined chamfered edges, narrow uniform metal bezel, pure black powered-off screen panel, minimal clean industrial design, flat rectangular slab, sharp focus, even neutral studio lighting",
+      "negative_prompt": "text, letters, watermark, camera bump, buttons, ports, stand, keyboard, thin wires, transparent, floating parts, cropped, blurry, low quality, broken mesh, warped, tilted, pillow shaped, thick body, greebles, dirt, scratches",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 4000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 390151610,
+        "texture_seed": 390151617,
+        "prompt": "a single slim tablet computer, a flat rectangular slab with softly rounded corners, a narrow silver metal bezel framing one flat black screen on the front, a plain brushed silver-white metal back cover, very thin body, standing upright in landscape orientation, premium thin consumer electronics, wide landscape proportions about 1.45 to 1, body thickness about one fiftieth of its width, satin silver-white aluminium with fine even brushed grain, machined chamfered edges, narrow uniform metal bezel, pure black powered-off screen panel, minimal clean industrial design, flat rectangular slab, sharp focus, even neutral studio lighting",
+        "negative_prompt": "text, letters, watermark, camera bump, buttons, ports, stand, keyboard, thin wires, transparent, floating parts, cropped, blurry, low quality, broken mesh, warped, tilted, pillow shaped, thick body, greebles, dirt, scratches"
+      },
+      "task_id": "e50a7d13-592d-4727-b53c-5721a4bd69b1",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\tablet\\shell\\v1.glb",
+        "preview": "out\\tablet\\shell\\v1_preview.png"
+      },
+      "sha256": "9c0830a80ac52a772d41523b6738db92d8d1da6e8ddfa57fea293c88b82a4513",
+      "metrics": {
+        "triangles": 4168,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.1177,
+          0.9995,
+          0.7192
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 5.3016,
+        "pivot_bottom_offset_m": 2.6497,
+        "target_size_m": 0.624,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "三角面 4168 > 上限 4000",
+        "贴图 2048x2048 超过上限 1024",
+        "最长轴是 y（1.000 m），与 target_axis=x 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-08T05:55:12+00:00"
+    },
+    "tablet/shell/v2": {
+      "id": "tablet/shell/v2",
+      "category": "tablet",
+      "name": "shell",
+      "variant": 2,
+      "tags": [
+        "tablet",
+        "ui",
+        "device"
+      ],
+      "prompt": null,
+      "params": {
+        "target_width_m": 0.624,
+        "target_height_m": 0.432,
+        "target_thickness_m": 0.012,
+        "bezel_m": 0.008,
+        "emblem_width_m": 0.12
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0,
+      "files": {
+        "glb": "tools\\tripo3d\\out\\tablet\\shell\\v2.glb",
+        "preview": null
+      },
+      "sha256": "9496886f4d4b3c7833cd4a1209d87a027baf97ba878da6fe332786c5c053b31d",
+      "metrics": {
+        "triangles": 4168,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          0.624,
+          0.432,
+          0.012
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.0,
+        "pivot_bottom_offset_m": 0.216,
+        "target_size_m": 0.432,
+        "target_axis": "y"
+      },
+      "spatial_variants": {},
+      "warnings": [],
+      "derived_from": "tablet/shell/v1",
+      "created_at": "2026-11-08T06:01:39+00:00"
+    }
+  }
+}

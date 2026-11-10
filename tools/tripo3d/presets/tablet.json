@@ -1,0 +1,23 @@
+{
+  "name": "tablet",
+  "description": "可握持的实体平板外壳（玩家读 UI 的那块板）。尺度按工程实测：屏幕 60.8×41.6 cm + 每边 8 mm 边框 + 12 mm 厚 ⇒ 整机 62.4×43.2×1.2 cm（见 SettingsTablet.kt 的 BACKPLATE_SIZE_M）。风格是「轻薄银白金属消费品」，与 ship（低poly舱段部件）/ props（小道具）不同，故单独一组。",
+  "height_m": 0.432,
+  "max_triangles": 4000,
+  "style_suffix": "premium thin consumer electronics, wide landscape proportions about 1.45 to 1, body thickness about one fiftieth of its width, satin silver-white aluminium with fine even brushed grain, machined chamfered edges, narrow uniform metal bezel, pure black powered-off screen panel, minimal clean industrial design, flat rectangular slab, sharp focus, even neutral studio lighting",
+  "negative_prompt": "text, letters, watermark, camera bump, buttons, ports, stand, keyboard, thin wires, transparent, floating parts, cropped, blurry, low quality, broken mesh, warped, tilted, pillow shaped, thick body, greebles, dirt, scratches",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 4000,
+    "texture": true,
+    "pbr": false
+  },
+  "items": [
+    {
+      "name": "shell",
+      "subject": "a single slim tablet computer, a flat rectangular slab with softly rounded corners, a narrow silver metal bezel framing one flat black screen on the front, a plain brushed silver-white metal back cover, very thin body, standing upright in landscape orientation",
+      "size_m": 0.624,
+      "target_axis": "x",
+      "tags": ["tablet", "ui", "device"]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+---
+description: 听到整理项目、交接会话、维护索引时，先读对应技能并按其步骤执行
+alwaysApply: true
+---
+
+# 技能触发词
+
+用户消息里出现下表触发词时，**先读对应的 `SKILL.md`，再按其中步骤执行**。
+不要只凭本规则里的一句说明动手。
+
+| 触发词 | 技能 |
+| --- | --- |
+| `整理项目` | [`.cursor/skills/organize-requirements/SKILL.md`](../skills/organize-requirements/SKILL.md) |
+| `交接会话` | [`.cursor/skills/handoff-session/SKILL.md`](../skills/handoff-session/SKILL.md) |
+| `维护索引` | [`.cursor/skills/maintain-index/SKILL.md`](../skills/maintain-index/SKILL.md) |
+
+另有四条按语境而非触发词生效的技能：
+
+| 何时用 | 技能 |
+| --- | --- |
+| 任何 PICO Spatial SDK 开发、模板工程、`Stage` / `WindowContainer` / `sense` 相关改动、模拟器或真机验证 | [`.cursor/skills/spatial-app-dev/SKILL.md`](../skills/spatial-app-dev/SKILL.md) |
+| 需要新增 / 替换 3D 美术资源、调整生成风格、排查模型超标 | [`.cursor/skills/model-generation/SKILL.md`](../skills/model-generation/SKILL.md) |
+| **要截图 / 截屏取证、做视觉回归、判断「画面到底画出来没有」、想换一个观察视角** | [`.cursor/skills/emulator-screenshot/SKILL.md`](../skills/emulator-screenshot/SKILL.md) |
+| 会话最后一步，任务表里还有「维护索引：」任务（不必用户发话） | [`.cursor/skills/maintain-index/SKILL.md`](../skills/maintain-index/SKILL.md) |
+
+`maintain-index` 的记账与结账时机见 [maintain-index.mdc](maintain-index.mdc)：
+**改了函数 / 类 / 功能模块 / 文件就记账，本轮最后一步结账，`--check` 通过才算完。**
+
+`model-generation` 受 [asset-sourcing](asset-sourcing.mdc) 约束：**Tripo 是兜底，先复用、再程序化、再找公开可商用素材**。
+行星、星空、舱壁大结构一律不用 Tripo（见该技能开头的「不该用 Tripo 生成的东西」表）。
+
+## 不按技能走、但必须先读规则的两类场景
+
+| 何时 | 先读 |
+| --- | --- |
+| 用户报 bug / 现象 / 闪退 / 画面不对，或自查发现缺陷、测试失败 | [`bug-knowledge-base.mdc`](bug-knowledge-base.mdc)：**先查 [`docs/bugs/`](../../docs/bugs/README.md)**，判定新 bug 还是旧 bug 复现，再动手 |
+| 改了设计或需求（不是只修实现 bug） | [`design-change-report.mdc`](design-change-report.mdc)：写 `docs/changes/` 修改报告 |
+
+## 执行纪律
+
+- 触发词命中的技能**必须读全文**，不能只看本表的一句话摘要
+- 技能里的「不要做」章节和「步骤」同等重要
+- 技能产出写入文档时用 UTF-8；不写入密钥、令牌、完整 IP
+- 技能执行完就停，**不要顺手开始下一项开发**

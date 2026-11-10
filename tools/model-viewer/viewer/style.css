@@ -1,0 +1,263 @@
+/* 模型查看器样式：控件尽量少、尽量靠边，把画面留给模型 */
+
+:root {
+  --bg: #14171b;
+  --panel: rgba(26, 31, 37, 0.92);
+  --border: #313945;
+  --text: #dbe1e8;
+  --text-dim: #8d97a4;
+  --accent: #5ba8ff;
+  --bar-height: 52px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ 顶部栏 */
+
+#bar {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: var(--bar-height);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  background: #1a1f25;
+  border-bottom: 1px solid var(--border);
+  z-index: 30;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #2b333d;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn:hover { background: #38424e; }
+
+/* 隐藏原生 file input，用 label 当按钮；不能 display:none，部分浏览器会失去键盘可达性 */
+.btn input[type="file"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+#path {
+  flex: 1 1 auto;
+  min-width: 180px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #12161a;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+#path:focus { border-color: var(--accent); }
+#path::placeholder { color: #66707d; }
+
+.status {
+  flex: 0 0 auto;
+  max-width: 34ch;
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status.error { color: #ff8080; }
+
+button {
+  padding: 6px 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: #2b333d;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+button:hover { background: #38424e; }
+
+button.on {
+  background: #1f3d5c;
+  border-color: var(--accent);
+  color: #cfe6ff;
+}
+
+/* ------------------------------------------------------------------- 画布 */
+
+#stage {
+  position: fixed;
+  inset: var(--bar-height) 0 0 0;
+  overflow: hidden;
+}
+
+#canvas {
+  /* 绝对定位：画布不参与父容器高度计算，避免「设尺寸 → 容器变高 → 再设尺寸」的自激循环 */
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+.card {
+  position: absolute;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
+  z-index: 10;
+}
+
+/* 左上：面数等统计 */
+
+#stats {
+  top: 12px;
+  left: 12px;
+  padding: 8px 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.stat-main {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.stat-main .value {
+  color: var(--accent);
+  font-size: 15px;
+}
+
+.stat-sub {
+  margin-top: 2px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+}
+
+.stat-sub b {
+  color: var(--text);
+  font-weight: 500;
+}
+
+#light-readout {
+  color: #9ec7ff;
+}
+
+/* 左下：显示模式与外观控件 */
+
+#tools {
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  flex-wrap: wrap;
+}
+
+.seg {
+  display: flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 7px;
+  background: #12161a;
+}
+
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-dim);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 颜色选择器：去掉系统边框，做成圆角色块 */
+input[type="color"] {
+  width: 30px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: none;
+  cursor: pointer;
+}
+
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+input[type="color"]::-webkit-color-swatch { border: none; border-radius: 3px; }
+
+input[type="range"] {
+  width: 110px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+output {
+  min-width: 3.2em;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+#hint {
+  position: absolute;
+  right: 12px;
+  bottom: 16px;
+  color: var(--text-dim);
+  font-size: 11.5px;
+  line-height: 1.7;
+  text-align: right;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#hint b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* 拖放遮罩 */
+
+#drop-mask {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(12, 16, 20, 0.66);
+  border: 2px dashed var(--accent);
+  color: #cfe6ff;
+  font-size: 16px;
+  z-index: 50;
+}
+
+.hidden { display: none !important; }
+
+/* 窄窗口把提示藏起来，别挡住控件 */
+@media (max-width: 1000px) {
+  #hint { display: none; }
+  .status { max-width: 18ch; }
+}

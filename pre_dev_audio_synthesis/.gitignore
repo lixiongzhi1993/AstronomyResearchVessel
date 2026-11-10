@@ -1,0 +1,6 @@
+build/
+.gradle/
+.kotlin/
+
+# 音频是可重建产物（同 seed 同字节），不入库。
+out/

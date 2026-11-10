@@ -1,0 +1,52 @@
+{
+  "name": "ship",
+  "description": "房间里的飞船部件。按真实房间尺度（米），不是桌面小摆件。用于把真实家具/墙面「改装」成飞船结构。",
+  "height_m": 0.9,
+  "max_triangles": 8000,
+  "style_suffix": "low-poly stylized spaceship interior part, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view",
+  "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 8000,
+    "texture": true,
+    "pbr": false
+  },
+  "items": [
+    {
+      "name": "console",
+      "subject": "a compact ship control console, a sloped top panel with a few flat square screens, a thick base cabinet, standing on the floor",
+      "tags": ["interactive", "control"],
+      "height_m": 0.95
+    },
+    {
+      "name": "seat",
+      "subject": "a simple pilot seat with a thick padded back and a flat square cushion, short sturdy legs, no armrests",
+      "tags": ["interactive", "furniture"],
+      "height_m": 1.0
+    },
+    {
+      "name": "hatch_frame",
+      "subject": "a thick rectangular door frame for a bulkhead hatch, chamfered inner edge, small flat latches on one side, no door panel",
+      "tags": ["structure", "boundary"],
+      "height_m": 2.0
+    },
+    {
+      "name": "wall_panel",
+      "subject": "a single rectangular wall panel with a shallow recessed border and two flat square access plates, mounted flat",
+      "tags": ["structure", "wall"],
+      "height_m": 1.6
+    },
+    {
+      "name": "pipe_run",
+      "subject": "a short horizontal pipe assembly with two thick parallel tubes joined by square clamps, mounted on a flat back plate",
+      "tags": ["structure", "detail"],
+      "height_m": 1.2
+    },
+    {
+      "name": "storage_locker",
+      "subject": "a tall narrow locker with two flat square doors and a thick base, simple inset handles, standing on the floor",
+      "tags": ["furniture", "storage"],
+      "height_m": 1.5
+    }
+  ]
+}

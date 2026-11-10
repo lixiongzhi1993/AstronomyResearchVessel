@@ -1,0 +1,43 @@
+---
+description: 编写 Kotlin / Gradle / XML 时的命名、单位与注释约定
+globs: "**/*.{kt,kts,xml,gradle}"
+alwaysApply: false
+---
+
+# 命名与注释
+
+## 命名
+
+- 用有含义的英文单词。**禁止** `a` `b` `c`、`foo` `bar` 当业务名。
+- 允许的短名：`i` `j` `k`、`x` `y` `z`（坐标）、`dt`、`id`。
+- Kotlin：类型 / 接口 / `@Composable` 函数 / 枚举项 `PascalCase`；函数与属性 `camelCase`；
+  常量与 `const val` `UPPER_SNAKE_CASE`；包名全小写、无下划线。
+- Kotlin 私有字段**不加** `_` 前缀（那是 C# 约定，不要照搬）。
+- 资源文件、模块名、`libs.versions.toml` 的键全部小写短横线或驼峰，与模板保持一致。
+- **不改对外契约名**：Compose 语义标签（用于测试）、持久化 JSON 键、资源路径字符串。
+  要改就同时改所有消费方。
+
+## 注释
+
+- **公共 API 用 KDoc**（`/** */`），写明职责、单位、取值范围、线程约束。
+- 私有实现只在「不写就会改错」时注释：不变量、单位换算、性能假设、平台差异。
+- **单位和量纲必须写出来**：本项目同时存在米、厘米、沉浸度百分比、帧率、毫秒。
+  同一个数在不同层含义不同（`2` 可能是 2 m、2 cm 或 2 帧）。
+- 坐标系写清楚：`Stage` 的中心在用户脚下，Y 向上，Z 指向用户身后（右手系）。
+
+## 本项目特有命名
+
+| 概念 | 约定 | 反例 |
+| --- | --- | --- |
+| 世界尺寸 | 后缀标单位：`heightM` / `widthCm` | `height = 0.05` 看不出单位 |
+| ~~沉浸度~~ | **已取消**（2026-10-30，ADR-0004）。出现 `immersion` 的地方都是在描述历史或平台 API | 新代码引入 `immersion` 参数 |
+| 帧率 | `fps`；单帧耗时用 `frameMs` | `time` |
+| 空间容器 | `windowContainer` / `stage`，与官方 API 同名 | 自造 `panel`、`sceneRoot` |
+| 生成种子 | `seed`，`Long`，显式传入 | 用系统时间当默认种子 |
+| 舱段 / 房间 | 用 `Compartment`，不要 `Room`（与 Android 的 Room 库撞名） | `Room`、`Zone` |
+
+## 不要做
+
+- ❌ 在代码里硬编码 SDK 版本号（只写在 `libs.versions.toml`）
+- ❌ 把机器相关的绝对路径写进代码或 Gradle 脚本
+- ❌ 用中文命名标识符（注释与文档可以是中文）

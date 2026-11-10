@@ -1,0 +1,43 @@
+{
+  "name": "props",
+  "description": "舱内小道具与观景台摆件。掌上尺度（10–30 cm），用于营造「在飞船里生活」的细节，不是玩法核心。",
+  "height_m": 0.2,
+  "max_triangles": 3000,
+  "style_suffix": "low-poly stylized small prop, clean readable silhouette, flat solid colors, simple geometric forms, sitting flat on a surface, no thin fragile parts",
+  "negative_prompt": "photorealistic, thin sticks, transparent, glass, text, logo, watermark, floating parts, cropped, blurry, low quality, broken mesh, high detail",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 3000,
+    "texture": true,
+    "pbr": false
+  },
+  "items": [
+    {
+      "name": "mug",
+      "subject": "a short cylindrical mug with a thick square handle and a flat rim",
+      "tags": ["daily", "life"],
+      "height_m": 0.1
+    },
+    {
+      "name": "plant_pot",
+      "subject": "a squat square planter pot with a low blocky green leaf cluster on top",
+      "tags": ["daily", "life"]
+    },
+    {
+      "name": "star_globe",
+      "subject": "a small desk ornament: a sphere held by a simple forked stand on a round base",
+      "tags": ["navigation", "decor"]
+    },
+    {
+      "name": "log_book",
+      "subject": "a closed rectangular book lying flat with a thick spine and a flat marker strip",
+      "tags": ["story", "decor"],
+      "height_m": 0.05
+    },
+    {
+      "name": "specimen_rock",
+      "subject": "an angular alien rock chunk with flat facets and a slightly tapered base, standing upright",
+      "tags": ["landing", "collectible"]
+    }
+  ]
+}

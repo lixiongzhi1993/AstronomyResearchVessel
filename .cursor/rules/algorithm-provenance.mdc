@@ -1,0 +1,65 @@
+---
+description: 太空场景生成算法的来源必须合规可追溯，禁止逆向第三方商业软件
+alwaysApply: true
+---
+
+# 算法来源与合规
+
+本项目的核心是**程序化生成宇宙**（星系 → 恒星 → 行星 → 地表）。
+生成算法从哪来，比生成得多好看更重要——它决定这个作品能不能公开、能不能参赛。
+
+## 一、允许的来源（从上往下，能停就停）
+
+| 档 | 来源 | 要求 |
+| --- | --- | --- |
+| 0 | **自研** | 注释写明思路与参数含义 |
+| 1 | **公开文献 / 教科书 / 公开算法描述** | 注释写出处（标题 + URL） |
+| 2 | **许可证白名单内的开源实现** | MIT / Apache-2.0 / BSD / CC0 可直接移植；**GPL 系必须先评估传染性**再决定，不默认可用 |
+| 3 | **公开天文数据**（HYG、Gaia 等） | 遵守其署名与再分发条款，`SOURCE.md` 留痕 |
+
+## 二、禁止
+
+- ❌ **反编译、反汇编、逆向任何第三方商业软件**——包括 SpaceEngine
+- ❌ 把逆向得到的行为、常量表、参数写成代码或文档
+- ❌ 把商业游戏安装目录、`.pak` 资产、提取出的贴图提交入库
+- ❌ 用「只是看看实现思路」为理由放行（见第四节原文）
+
+### 为什么这条是硬约束
+
+SpaceEngine 的 EULA（安装目录 `license/SpaceEngine License.txt`）原文：
+
+> The source code, design, and structure of the Software are trade secrets.
+> **You will not disassemble, decompile, reverse engineer, or distribute it**, in whole or in part,
+> except to the extent expressly permitted by law.
+
+同一份文件还限定「personal, non-commercial use only」。
+**PRO DLC 只放开「商用」与「用其创作的内容」，没有放开反向工程。**
+
+而赛事强制公开 GitHub 仓库（私有仓库还要给 Deploy Key）、作品会沉淀到 VibeLab 云打包。
+**本地研究和公开参赛作品，性质不同。**
+
+### 逆向工具的使用边界
+
+REA 这类工具本身合法（MIT），但它自己的 `DISCLAIMER.md` 写着：
+「for lawful research ... and analysis of **software you own or are authorized to examine**」。
+SpaceEngine 的 EULA 已明确不授权检查，所以**不满足工具自身的前置条件**。
+
+允许的用法：分析**我们自己构建的产物**，或明确开源授权的软件。见 `tools/rea/README.md`。
+
+## 三、留痕要求
+
+1. 每个生成模块的文件头注释写清：算法名称、来源（论文 / 仓库 URL）、许可证、移植日期。
+2. 参数表（星系密度、旋臂张角、恒星质量函数……）集中放在一处，可追溯、可复现。
+3. 随机生成必须有**显式种子**，同一种子必须给出同一宇宙。
+4. 用到第三方数据集的，在其目录放 `SOURCE.md`（URL、作者、许可证、获取日期）。
+
+## 四、判断不了的怎么办
+
+拿不准某个来源能不能用时，按**不能用**处理，并向用户报告：
+「查过什么、为什么不确定、替代方案是什么」。不要先写代码再补来源。
+
+## 相关
+
+- 算法决策：[`docs/architecture/ADR-0002-universe-generation.md`](../../docs/architecture/ADR-0002-universe-generation.md)
+- 资产许可：[`asset-sourcing.mdc`](asset-sourcing.mdc)
+- 逆向工具：[`tools/rea/README.md`](../../tools/rea/README.md)

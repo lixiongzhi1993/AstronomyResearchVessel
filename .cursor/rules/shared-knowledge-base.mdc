@@ -1,0 +1,52 @@
+---
+description: PICO 模拟器 / Spatial SDK / 赛事相关的事实先查共享知识库 docs/knowledge-base，新结论回写
+alwaysApply: true
+---
+
+# 共享知识库：先查再动手
+
+平台事实（模拟器能做什么、SDK 有什么 API、赛事怎么评）不在项目仓库里重复维护，
+统一放在 **`docs/knowledge-base/`**。
+
+> **2026-11-10 起位置变了**：为了让「整包搬到另一台电脑」不需要联网重拉，
+> 知识库已**随仓库携带一份副本**（`docs/knowledge-base/`，0.21 MB / 19 文件）。
+> 原多项目共用目录（旧机器 `E:\KnowledgeBase`）仍是来源，但**本项目的读写路径就是仓库内这份**：
+> 查、回写都改仓库内的文件，`E:\KnowledgeBase` 只在需要给其它项目同步时手工对拷。
+> 副本是 2026-11-10 的原样快照，里面出现的 `E:\...` 是当时那台机器的事实；
+> 本机可执行路径以 [`docs/handover/portable-dev-environment.md`](../../docs/handover/portable-dev-environment.md) 为准。
+
+| 你在做什么 | 先读 |
+| --- | --- |
+| 判断「这件事能不能在模拟器验」 | `docs/knowledge-base/pico-emulator/01-capability.md` |
+| 起模拟器、换机器、构建/版本报错 | `docs/knowledge-base/pico-emulator/02-environment.md` |
+| 点击、抓取、射线、手柄、输入注入 | `docs/knowledge-base/pico-emulator/03-input-modes.md` |
+| 用真实房间几何（网格 / 平面 / 语义） | `docs/knowledge-base/pico-emulator/04-scene-and-sense.md` |
+| 引用某条实测结论 | `docs/knowledge-base/pico-emulator/05-observed-limits.md` |
+| 写 SDK 代码前确认类与方法 | `docs/knowledge-base/pico-emulator/06-api-surface.md` |
+| 参赛判断（赛道 / 评分 / 提交） | `docs/knowledge-base/competition/` |
+| 找官方文档原文 | `docs/knowledge-base/references/official-docs.md` |
+| 查官方 CLI 语料（544 篇文档 / 32 条经验 / API 索引） | `docs/pico-cli-corpus/pico-sdk/6.1/agent-vault/spatial/`，用法见 `docs/knowledge-base/pico-spatial-runtime/05-toolchain.md` |
+
+## 用法
+
+1. **先查，不要凭印象**。查不到再查官方文档（入口见 `references/official-docs.md`）。
+2. 引用结论时带编号（如「见 KB C15」），便于追溯。
+3. 结论分三档：`模拟器已验证` / `真机已验证` / `未验证`。
+   **禁止**把"官方文档写了"说成"已验证"，禁止用模拟器数字填性能预算。
+
+## 回写
+
+本轮得出新结论（尤其是实测数据、踩坑、官方文档与实测不一致）时：
+
+1. 改 `docs/knowledge-base/` 对应文件，按「事实 → 证据 → 档位 → 影响」四段写。
+2. 在 `docs/knowledge-base/CHANGELOG.md` 追加一行。
+3. 项目文档里**只留指针**，不要复制正文（复制必然漂移）。
+4. 需要让其它项目也拿到时，再手工把改动同步回旧机器的 `E:\KnowledgeBase`（单向：仓库 → 外部）。
+
+## 不要做
+
+- ❌ 把知识库正文抄进项目 `docs/` 的其它位置（`docs/knowledge-base/` 自身除外；两处结论必然不同步）
+- ❌ 在项目里另建一份模拟器能力清单
+- ❌ 写入密钥、令牌、账号、完整 IP
+- ❌ 把未核实内容写成结论（放「未核实」小节）
+- ❌ 把 `docs/emulator/` 下的二进制（运行时 / AVD）提交进 git（见 `.gitignore`）

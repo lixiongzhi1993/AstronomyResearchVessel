@@ -1,0 +1,292 @@
+package com.spacetraveler.room.adapter
+
+import android.util.Log
+import com.pico.spatial.core.math.Vector3
+import com.pico.spatial.sense.base.SemanticLabelType
+import com.pico.spatial.sense.mesh.MeshAnchor
+import com.pico.spatial.sense.mesh.MeshTrackingManager
+import com.pico.spatial.sense.plane.PlaneAnchor
+import com.pico.spatial.sense.plane.PlaneOrientation
+import com.pico.spatial.sense.plane.PlaneTrackingManager
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.platform.toVec3
+import com.spacetraveler.room.HorizontalKind
+import com.spacetraveler.room.HorizontalSurface
+import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.WallPlane
+import com.spacetraveler.room.describe
+import com.spacetraveler.room.merged
+import kotlinx.coroutines.delay
+
+/**
+ * 房间扫描的**数据来源**：把 `sense` 的平面锚点 / 空间网格翻成 [`RoomScan`]。
+ *
+ * ## 为什么和模型分开
+ *
+ * `RoomScan.kt` 是纯几何模型（只用 [Vec3]，可用 JVM 单测钉住）；本文件是它唯一的
+ * **SDK 适配层**。`modular-decoupling.mdc` 要求「SDK 类型必须在适配层转成本项目自己的
+ * 数据类型再往外传」—— 这里就是那道转换边界：对外的产出永远是 [`RoomScan`] / [WallPlane]，
+ * 本文件以外看不到 `PlaneAnchor` / `MeshAnchor`。
+ *
+ * ## 两个来源的取舍
+ *
+ * - [RoomSource.MESH]（默认）：`MeshTrackingManager` 的空间网格，环境本身自带的三角面
+ * - [RoomSource.SENSE]（兜底）：`PlaneTrackingManager` 的平面锚点，网格不可用时用
+ *
+ * 网格是主来源，因为它的几何是**环境本身的**：平面检测会把同一间屋切成 57 块碎片、
+ * 混着家具语义，窗位取决于模拟器的家具摆法，不可复现（见 `docs/architecture/ADR-0005`）。
+ */
+
+/**
+ * 取一份房间扫描数据，默认来自 [RoomSource.MESH]（环境空间网格）。
+ *
+ * ## 为什么默认是网格
+ *
+ * 模拟器的环境系统**自己就带几何**：`com.pxr.scenarioprovider` 在加载场景时导出的 mesh，
+ * 通过 `MeshTrackingManager` 就能拿到（`MeshAnchor.vertices` + `indices`）。
+ * 所以不需要另造一个"规则房间"，也不需要应用自己画墙 —— 直接扫描环境本身，
+ * 墙就是那间屋子真实的墙（见 `docs/architecture/ADR-0005`）。
+ *
+ * 平面检测（[RoomSource.SENSE]）保留为兜底：真机上如果网格不可用，
+ * 平面锚点也能给出墙，上层（`bestWall` → 装窗）一行都不用改。
+ *
+ * @param source 数据来源，默认空间网格
+ * @return 房间扫描数据；**没有墙时返回空扫描**（`walls` 为空），不编造房间
+ */
+suspend fun loadRoomScan(source: RoomSource = RoomSource.MESH): RoomScan {
+    val scan =
+        supplementHorizontals(
+            when (source) {
+                RoomSource.MESH -> meshRoomScan()
+                RoomSource.SENSE -> senseRoomScan()
+            },
+        )
+
+    Log.i(
+        TAG_ROOM,
+        "ROOM-SCAN: loaded ${scan.source}, walls=${scan.walls.size}, " +
+            "horizontal=${scan.horizontalSurfaces.size}",
+    )
+    scan.horizontalSurfaces.forEach { Log.i(TAG_ROOM, "ROOM-SCAN: ${it.describe()}") }
+    return scan
+}
+
+/**
+ * 用平面检测补齐**网格扫描缺的水平承载面**（实测缺的是天花板）。
+ *
+ * 为什么不把两种来源都合起来算：网格是房间几何的主来源，它的地板和墙都更准
+ * （平面检测会把同一间屋切成 57 块碎片）。只在网格给不出某一类时才去问平面检测，
+ * 缺什么补什么，不覆盖已有的面。
+ *
+ * 只有一侧给出天花板时，`MULTI-PORTHOLE` 那套布置就装不上"头顶"的舷窗 ——
+ * 这是"上下左右"这个需求成立的前提，不是优化。
+ */
+private suspend fun supplementHorizontals(scan: RoomScan): RoomScan {
+    val missingKinds = HorizontalKind.entries.filter { scan.horizontalSurface(it) == null }
+    if (missingKinds.isEmpty()) return scan
+
+    // 必须轮询：网格扫描刚结束时平面**还没生成**（实测网格 ~2 s 到、平面 ~5 s 到，
+    // 同一时刻只取一次拿到的是空列表）。超时给 3 s —— 网格已经把场景拉起来了，
+    // 平面只需再等一小会；真机上如果这间屋根本没有天花板，最多也就多等 3 s。
+    PlaneTrackingManager.start()
+    var supplement: List<HorizontalSurface> = emptyList()
+    var waitedMs = 0L
+    while (waitedMs <= HORIZONTAL_PLANE_TIMEOUT_MS) {
+        supplement =
+            runCatching {
+                    RoomScan.horizontalSurfacesFromPlanes(PlaneTrackingManager.loadAllAnchors().toList())
+                }
+                .onFailure { Log.w(TAG_ROOM, "ROOM-SCAN: 平面补水平面失败 -> ${it.message}") }
+                .getOrDefault(emptyList())
+                .filter { it.kind in missingKinds }
+        if (supplement.size == missingKinds.size) break
+        if (waitedMs == HORIZONTAL_PLANE_TIMEOUT_MS) break
+        delay(HORIZONTAL_PLANE_POLL_INTERVAL_MS)
+        waitedMs += HORIZONTAL_PLANE_POLL_INTERVAL_MS
+    }
+
+    if (supplement.isEmpty()) {
+        Log.w(
+            TAG_ROOM,
+            "ROOM-SCAN: 网格缺 ${missingKinds.map { it.name }}，平面检测等了 ${waitedMs}ms 也没有可用水平面",
+        )
+        return scan
+    }
+    Log.i(
+        TAG_ROOM,
+        "ROOM-SCAN: 网格缺 ${missingKinds.map { it.name }}，平面检测补 ${supplement.size} 块" +
+            "（等了 ${waitedMs}ms）",
+    )
+    return scan.copy(
+        horizontalSurfaces = (scan.horizontalSurfaces + supplement).sortedBy { it.kind.ordinal },
+    )
+}
+
+/**
+ * 取空间网格的房间数据；网格拿不到或算不出墙时**降级到平面检测**。
+ *
+ * 轮询逻辑与 [senseRoomScan] 同因：模拟器的环境系统**按需加载场景**，
+ * `start()` 后立刻取必然是 0 个网格。
+ */
+private suspend fun meshRoomScan(): RoomScan {
+    MeshTrackingManager.start()
+    // 平面检测同时开：它比网格晚出好几秒（实测网格 ~2 s、平面 ~7 s），
+    // 串行等会白白多花一段时间。这里只是 start()，真正的读取在补齐天花板时才做。
+    PlaneTrackingManager.start()
+    var waitedMs = 0L
+    var anchors: List<MeshAnchor> = emptyList()
+    while (waitedMs < SENSE_TIMEOUT_MS) {
+        delay(SENSE_POLL_INTERVAL_MS)
+        waitedMs += SENSE_POLL_INTERVAL_MS
+        anchors = MeshTrackingManager.loadAllAnchors().toList()
+        if (anchors.isNotEmpty()) break
+    }
+
+    if (anchors.isEmpty()) {
+        Log.w(
+            TAG_ROOM,
+            "MESH-SCAN: no mesh anchor within ${SENSE_TIMEOUT_MS}ms " +
+                "(state=${MeshTrackingManager.state}), falling back to SENSE planes",
+        )
+        return senseRoomScan()
+    }
+
+    Log.i(TAG_ROOM, "MESH-SCAN: got ${anchors.size} mesh anchors after ${waitedMs}ms")
+    val scan = RoomScan.fromMesh(anchors)
+    if (scan.walls.isNotEmpty()) return logMerge(scan)
+
+    Log.w(TAG_ROOM, "MESH-SCAN: mesh gave no usable wall, falling back to SENSE planes")
+    return senseRoomScan()
+}
+
+/**
+ * 取 `sense` 的平面房间数据；没有可用墙时返回空扫描（不是假房间）。
+ *
+ * 轮询逻辑与 `universe/PlaneProbe.kt` 同因：模拟器的环境系统**按需加载场景**，
+ * `start()` 后立刻取必然是 0 个平面。
+ */
+private suspend fun senseRoomScan(): RoomScan {
+    PlaneTrackingManager.start()
+    var waitedMs = 0L
+    while (waitedMs < SENSE_TIMEOUT_MS) {
+        delay(SENSE_POLL_INTERVAL_MS)
+        waitedMs += SENSE_POLL_INTERVAL_MS
+
+        val scan = RoomScan.fromSense(PlaneTrackingManager.loadAllAnchors().toList())
+        if (scan.walls.isNotEmpty()) {
+            Log.i(TAG_ROOM, "ROOM-SCAN: sense gave ${scan.walls.size} WALL planes after ${waitedMs}ms")
+            return logMerge(scan)
+        }
+    }
+
+    // 拿不到墙：说明当前环境的平面还没出来，或者这间屋子没有满足 1.2×0.8 m 的整面墙。
+    // 返回**空扫描**而不是编造一个房间：上层会退回"悬浮舷窗"并打日志，
+    // 不会因为假墙的存在让人误判吸附逻辑已经对了。
+    Log.w(
+        TAG_ROOM,
+        "ROOM-SCAN: sense gave no WALL plane within ${SENSE_TIMEOUT_MS}ms " +
+            "(state=${PlaneTrackingManager.state}), returning empty scan",
+    )
+    return RoomScan(source = "none://no-wall", walls = emptyList())
+}
+
+/**
+ * 合并共面碎片并打一行日志（合并本身在模型层，不写日志）。
+ *
+ * @param scan 未合并的扫描结果
+ * @return 合并后的扫描结果
+ */
+private fun logMerge(scan: RoomScan): RoomScan {
+    val merged = scan.merged()
+    Log.i(TAG_ROOM, "ROOM-SCAN: merged ${scan.walls.size} fragments -> ${merged.walls.size} walls")
+    return merged
+}
+
+/**
+ * 从 `sense` 的平面锚点构造房间扫描数据。
+ *
+ * ## 只取 VERITCAL + WALL
+ *
+ * 模拟器的内置场景一次给 57 个平面，混着 `BED` / `CHAIR` / `TABLE` / `CURTAIN`。
+ * 舷窗是「装在墙上的装置」，吸到柜子侧面或窗帘上就是 bug，所以**只认
+ * `VERTICAL` + `SemanticLabelType.WALL`**。宁可少几面墙，也不要装错面。
+ *
+ * ## 法线要翻向房间内侧
+ *
+ * `sense` 给的平面法线朝向是**任意的**（同一个房间的两面墙可能一正一反）。
+ * 而 [WallPlane.normal] 约定必须朝房间内侧，否则窗会贴在墙的背面、从房间里看不见。
+ * 这里用「墙心 → 坐标原点」判断：原点在玩家脚下，玩家一定在房间内侧。
+ *
+ * ## 为什么用 `boundingBoxSize` 而不是 `vertices`
+ *
+ * `vertices` 是任意多边形，能算出更精确的可用矩形；但舷窗只需要判断
+ * 「1.2 × 0.8 m 放不放得下」，轴对齐包围盒已经够用，且不会因为多边形凹陷算出奇怪的窗位。
+ * 真机上如果发现墙被窗框切到，再换成多边形内最大内接矩形。
+ *
+ * @param anchors 平面锚点（`PlaneTrackingManager.loadAllAnchors()` 的原始结果）
+ */
+fun RoomScan.Companion.fromSense(anchors: List<PlaneAnchor>): RoomScan {
+    val walls =
+        anchors.asSequence()
+            .filter { it.planeOrientation == PlaneOrientation.VERTICAL }
+            .filter { it.semantics == SemanticLabelType.WALL }
+            .mapNotNull { anchor ->
+                val transform = anchor.transform ?: return@mapNotNull null
+                val centerSdk = transform.position ?: return@mapNotNull null
+                val quaternion = transform.quaternion ?: return@mapNotNull null
+
+                // SDK → 本项目类型的唯一转换点：之后全部用 Vec3 算
+                val center = centerSdk.toVec3()
+                val rawNormal = quaternion.rotateVector(Vector3.FORWARD).toVec3()
+                // 墙心指向原点（玩家脚下）的水平向量；点积为负说明法线背着房间，需要翻
+                val toPlayer = Vec3(-center.x, 0f, -center.z)
+                val normal =
+                    if (Vec3.dot(rawNormal, toPlayer) >= 0f) rawNormal else rawNormal.times(-1f)
+
+                WallPlane(
+                    center = center,
+                    normal = normal,
+                    halfWidth = anchor.boundingBoxSize.x / 2f,
+                    halfHeight = anchor.boundingBoxSize.y / 2f,
+                    semantics = anchor.semantics.name,
+                )
+            }
+            .toList()
+
+    return RoomScan(source = "sense://plane-tracking", walls = walls).merged()
+}
+
+/**
+ * 取一份房间扫描数据。
+ *
+ * 两个来源的**数据结构相同**（[RoomScan]），上层选墙 / 装窗逻辑完全不感知来源差异：
+ *
+ * - [MESH]：`MeshTrackingManager` 的空间网格，环境本身自带的三角面 —— **默认**
+ * - [SENSE]：`PlaneTrackingManager` 的平面锚点，网格不可用时的兜底
+ */
+enum class RoomSource {
+    /** 空间网格（[RoomScan.fromMesh]）。**默认**：直接扫环境自身的几何。 */
+    MESH,
+
+    /** 平面检测（[RoomScan.fromSense]）。模拟器上会被家具打断，作为兜底。 */
+    SENSE,
+}
+
+private const val TAG_ROOM = "SpaceTraveler"
+
+/** `sense` 拿墙的轮询间隔与总超时（与 PlaneProbe 一致）。 */
+private const val SENSE_POLL_INTERVAL_MS = 1000L
+private const val SENSE_TIMEOUT_MS = 10_000L
+
+/**
+ * 补齐水平承载面的等待上限（毫秒）。
+ *
+ * 实测模拟器：网格锚点 ~2 s 出现，平面锚点 ~7 s 出现（同一个场景加载器分两批导出）。
+ * 取 6 s 覆盖这段差距；真机上确实没有天花板时最多多等这么久，
+ * 换来的是"上下"两个方向的舷窗都能装上。超时就不补 —— 宁可少一扇窗，
+ * 也不编一块不存在的地板/天花板。
+ */
+private const val HORIZONTAL_PLANE_TIMEOUT_MS = 6_000L
+
+/** 补齐水平承载面的轮询间隔（毫秒）：平面是整批出现的，0.5 s 足够跟上。 */
+private const val HORIZONTAL_PLANE_POLL_INTERVAL_MS = 500L

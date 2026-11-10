@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "blender": {
+      "command": "C:\\Users\\MSI1\\AppData\\Local\\Programs\\Python\\Python312\\Scripts\\uv.exe",
+      "args": [
+        "--directory",
+        "E:\\blender_mcp\\mcp",
+        "run",
+        "blender-mcp"
+      ]
+    }
+  }
+}

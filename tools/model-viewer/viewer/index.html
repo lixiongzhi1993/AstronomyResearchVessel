@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>模型查看器</title>
+<link rel="stylesheet" href="/style.css" />
+<!-- three.js 已 vendored，离线可用。用绝对路径：页面地址是 `/`，相对路径会落到站点根 -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "/vendor/three.module.js",
+    "three/addons/": "/vendor/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<!-- 顶部：加载模型 -->
+<header id="bar">
+  <label class="btn" title="从磁盘选一个 .glb / .gltf">
+    选择文件…
+    <input id="file" type="file" accept=".glb,.gltf,model/gltf-binary" />
+  </label>
+
+  <input
+    id="path"
+    type="text"
+    list="repo-models"
+    spellcheck="false"
+    placeholder="或粘贴模型路径：绝对路径（E:\...\x.glb）或仓库内路径（tools/tripo3d/out/...）"
+  />
+  <datalist id="repo-models"></datalist>
+
+  <button id="load">加载</button>
+  <button id="fit" title="把模型重新摆到画面正中">重置视角</button>
+  <button id="export-views" title="正投影导出前/右/后/左四视图（顺便存一张仰视自查图），供 Tripo 多视图重建">导出四视图</button>
+  <span id="status" class="status">未加载模型</span>
+</header>
+
+<!-- 画布区：统计 + 控件都浮在上面 -->
+<main id="stage">
+  <canvas id="canvas"></canvas>
+
+  <section id="stats" class="card">
+    <div class="stat-main">未加载模型</div>
+    <div class="stat-sub">选择文件或粘贴路径</div>
+    <div id="light-readout" class="stat-sub"></div>
+  </section>
+
+  <section id="tools" class="card">
+    <div class="seg">
+      <button id="mode-lit" class="on" title="正常光照与贴图">光照</button>
+      <button id="mode-mesh" title="只看三角网格">网格</button>
+    </div>
+
+    <label class="ctl">
+      光色
+      <input id="light-color" type="color" value="#ffffff" />
+    </label>
+
+    <label class="ctl">
+      亮度
+      <input id="light-intensity" type="range" min="0" max="3" step="0.05" value="1" />
+      <output id="light-value">1.00</output>
+    </label>
+
+    <label class="ctl">
+      背景
+      <input id="background-color" type="color" value="#14171b" />
+    </label>
+
+    <button
+      id="env-toggle"
+      class="on"
+      title="环境反射（IBL）：金属材质靠它才有反射，关掉后金属面会发黑。判断「金属度贴图有没有生效」时用它 A/B"
+    >环境反射</button>
+
+    <button id="reset-appearance" title="光色、亮度、背景、环境反射与光源方位恢复默认">复位</button>
+  </section>
+
+  <div id="hint">
+    左键拖动旋转模型 · 滚轮缩放 · 中键拖动平移<br />
+    左键按住<b>光照球</b>拖动光源 · 拖拽中 W/A/S/D 平移 · Q/E 升降 · Shift 微调
+  </div>
+</main>
+
+<div id="drop-mask" class="hidden"><span>松手加载这个模型</span></div>
+
+<script type="module" src="/viewer/app.js"></script>
+</body>
+</html>

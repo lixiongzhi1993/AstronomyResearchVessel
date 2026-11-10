@@ -1,0 +1,37 @@
+{
+  "name": "starship",
+  "description": "飞船整机（外部外形）。一份几何、多个用途：整机 12 m 与舱内锚点模型 0.19 m 共用同一份 GLB，按 manifest 的 spatial_variants 各自取缩放。参考图为 docs/resources/starship/01.png（绿幕渲染；02.png 是同一机位的另一版）。",
+  "size_m": 12.0,
+  "target_axis": "x",
+  "max_triangles": 8000,
+  "style_suffix": "low-poly stylized retro-futuristic starship, slender elongated hull, strict bilateral symmetry, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view on plain background",
+  "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles, asymmetric, stubby, chubby, short and wide",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 8000,
+    "texture": true,
+    "pbr": false
+  },
+  "items": [
+    {
+      "name": "hull",
+      "subject": "a slender elongated retro-futuristic starship, strict bilateral symmetry about the center plane, long tapered nose, narrow fuselage with thin raised ring bands, swept-back tapered fins and one centered engine nozzle at the tail, cream white and burnt orange paint with dark gray metal fittings, no canopy, no text, smooth clean panel surfaces",
+      "tags": ["hero", "exterior"],
+      "reference_image": "docs/resources/starship/01.png",
+      "size_targets_m": {
+        "exterior": 12.0,
+        "anchor_model": 0.19
+      }
+    },
+    {
+      "name": "anchor",
+      "subject": "the same slender retro-futuristic starship in flight configuration, landing gear fully retracted, gear doors flush and closed, no protruding struts or skids under the belly, clean flat underside, strict bilateral symmetry, long tapered nose, swept-back fins, one centered engine nozzle at the tail, cream white panels with gold trim, no text",
+      "tags": ["hologram", "anchor_model"],
+      "size_m": 0.19,
+      "max_triangles": 3000,
+      "size_targets_m": {
+        "anchor_model": 0.19
+      }
+    }
+  ]
+}

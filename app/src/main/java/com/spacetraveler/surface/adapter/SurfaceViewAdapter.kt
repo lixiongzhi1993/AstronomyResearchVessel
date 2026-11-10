@@ -1,0 +1,215 @@
+package com.spacetraveler.surface.adapter
+
+import android.graphics.Bitmap
+import android.util.Log
+import com.pico.spatial.core.ecs.BoundingBox
+import com.pico.spatial.core.ecs.resource.BlendingMode
+import com.pico.spatial.core.ecs.resource.MaterialCullingMode
+import com.pico.spatial.core.ecs.resource.MeshModel
+import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.TextureResource
+import com.pico.spatial.core.ecs.resource.UnlitMaterial
+import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Vector2
+import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.surface.SurfaceViewImage
+
+/**
+ * `surface` 域的 **T2 窗面投影适配层**：把一张 [SurfaceViewImage] 变成场景里的一块四边形。
+ *
+ * ## 为什么是"贴图 + 四边形"而不是"每帧重写网格"
+ *
+ * 平台每帧能重写的顶点预算只有约 700 个（`landing-and-terrain.md` §6.1：
+ * `replaceWithMeshModel` ≈ 11.5 ms / 1000 顶点）。按这个预算，一个 625 顶点的块
+ * 只够画出 25×25 个采样点；而一张 144×96 的位图是 **13,824** 个采样点，
+ * 且 `TextureResource.create` 的成本几乎与像素数无关（对象成本，不是逐像素搬运）。
+ *
+ * 所以"靠近时地表放大"用**贴图**表达，四边形只负责承载它 —— 网格一次建好、
+ * 之后每帧只换贴图与变换。
+ *
+ * ## 贴图所有权（**必须遵守**，否则显存泄漏）
+ *
+ * `TextureResource` 占的是 `com.pico.spatial.runtime` 的独立内存池（KB C30），
+ * 不 `close()` 就一直是占着的。本文件里 [createSurfaceViewTexture] 的产物**归调用方所有**：
+ * 换贴图时必须先 `setBaseColorTexture(new)`，再 `close()` 旧的那张
+ * （顺序反了会让正在被引用的贴图被释放 —— [SurfaceWindowMaterialSlot] 已经按正确顺序封装）。
+ */
+
+/** 日志标签（与 `PortholeSpace` 同一串，便于一次筛出整条链路）。 */
+private const val TAG_SURFACE_ADAPTER = "SpaceTraveler"
+
+/**
+ * 一块**填满窗面**的四边形（局部 `+X` 右、`+Y` 上、`+Z` 朝玩家），**单位尺寸 1×1**。
+ *
+ * 为什么是单位尺寸而不是直接按米建：窗面尺寸随天体角径每帧都在变
+ * （`2·d·tanθ`），按米建就要每帧重建网格 —— 而 `createWithMeshModel` 是 0.5 s 级的操作。
+ * 单位网格 + 实体缩放只有一次矩阵乘法，尺寸变化是免费的。
+ *
+ * 顶点顺序（从 `+Z` 看是逆时针，即正面朝玩家）：
+ * `0 = 左下、1 = 右下、2 = 右上、3 = 左上`；`uv0` 与该顺序一致，
+ * 所以纹理的 `v = 1` 落在**上边缘**，与 `SurfaceViewImage` 的"第 0 行是顶部"对齐
+ * （行方向的翻转在 `SurfaceViewRasterizer` 里一次性处理过，这里不再翻第二次）。
+ */
+fun createSurfaceViewQuadMeshModel(): MeshModel {
+    val half = 0.5f
+    val positions =
+        listOf(
+            Vector3(-half, -half, 0f),
+            Vector3(half, -half, 0f),
+            Vector3(half, half, 0f),
+            Vector3(-half, half, 0f),
+        )
+    // UnlitMaterial 不用法线，但缺省法线会让平台的剔除模式行为不确定，显式给 +Z
+    val normals = List(4) { Vector3(0f, 0f, 1f) }
+    val uvs =
+        listOf(
+            Vector2(0f, 0f),
+            Vector2(1f, 0f),
+            Vector2(1f, 1f),
+            Vector2(0f, 1f),
+        )
+    return MeshModel(
+        positions = positions,
+        triangleIndices = listOf(0, 1, 2, 0, 2, 3),
+        normals = normals,
+        uv0 = uvs,
+    )
+}
+
+/**
+ * 建窗面四边形的网格资源（单位尺寸，跨窗共用一份即可）。
+ *
+ * `createWithMeshModel` 实测约 0.5 s（KB 06 §7.4），所以**只在建窗时调一次**；
+ * 之后相邻高度变化只改实体的缩放，不重建网格。
+ *
+ * @param name 资源名（出现在平台日志里，便于排查泄漏）
+ */
+fun createSurfaceViewQuadResource(name: String = "SurfaceWindowQuad"): MeshResource =
+    MeshResource.createWithMeshModel(createSurfaceViewQuadMeshModel(), unitQuadBoundingBox(), name)
+
+/**
+ * 单位四边形的包围盒。
+ *
+ * `BoundingBox(center, halfExtent)` 的第二个参数是**半尺寸**（KB 06 已用 `javap` 核对）。
+ * 留 1.05 倍余量：包围盒只参与视锥剔除，偏大没有代价，偏小会让窗面在边缘被整块剔掉。
+ * 厚度给 1 cm：四边形没有厚度，零厚度的包围盒在退化视角下可能被判为不可见。
+ */
+fun unitQuadBoundingBox(): BoundingBox =
+    BoundingBox(Vector3.ZERO, Vector3(BOUNDING_HALF_EXTENT, BOUNDING_HALF_EXTENT, 0.01f))
+
+/**
+ * 把一张窗面图像上传成 GPU 贴图。
+ *
+ * `alpha` 恒按图像里的值写：未命中地表的像素 alpha = 0，配合
+ * [BlendingMode.TRANSPARENT] 就是"地平线以上什么都没有"。
+ *
+ * ⚠️ **已知限制**：几乎全透明的位图 `TextureResource.create` 会报 `INVALID_CONTENT`
+ * （`StarGlareTexture.kt` 有记录）。曲壳带（60°–85°）圆面必然占满大部分画面，
+ * 所以正常路径不会碰到；但"只扫到边缘"的极端视角需要调用方自己兜住
+ * （见 [SurfaceWindowMaterialSlot.upload] 的失败分支）。
+ *
+ * @param image 光栅化结果
+ * @return GPU 贴图；**归调用方所有**，换下来时必须 `close()`
+ */
+fun createSurfaceViewTexture(image: SurfaceViewImage): TextureResource {
+    val bitmap = Bitmap.createBitmap(image.widthPx, image.heightPx, Bitmap.Config.ARGB_8888)
+    try {
+        bitmap.setPixels(image.argb, 0, image.widthPx, 0, 0, image.widthPx, image.heightPx)
+        return TextureResource.create(bitmap)
+    } finally {
+        // Bitmap 只在 CPU 侧用一次，上传完立刻回收（8 位 ARGB 的 144×96 只有 55 KB，
+        // 但每帧一张就是每秒十几 MB 的垃圾）
+        bitmap.recycle()
+    }
+}
+
+/**
+ * 窗面材质：无光照 + 基色白 + 贴图 + 双面。
+ *
+ * ## 三个必须显式设置的项
+ *
+ * | 项 | 值 | 不设会怎样 |
+ * | --- | --- | --- |
+ * | 基色 | 白 `(1,1,1,1)` | 默认基色不一定白，贴图会被乘暗（S0 探针踩过） |
+ * | 剔除 | [MaterialCullingMode.NONE] | 四边形朝墙外侧时整块被剔掉，窗外一片空白 |
+ * | 混合 | [BlendingMode.TRANSPARENT] | 地平线以上的像素会被画成黑方块 |
+ */
+fun createSurfaceViewMaterial(): UnlitMaterial =
+    UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+        setBaseColor(Color4(1f, 1f, 1f, 1f))
+        setCullingMode(MaterialCullingMode.NONE)
+        // 窗面是"贴在天空里的一张图"，不写深度：否则会挡住同一方向的其他天空层
+        setDepthWrite(false)
+        setDepthTest(true)
+    }
+
+/**
+ * 一块窗面的**贴图槽**：持有材质与当前贴图，负责"换新图 → 关旧图"的顺序与失败降级。
+ *
+ * ## 为什么要单独封装
+ *
+ * 换贴图的正确顺序是 `setBaseColorTexture(new)` 然后 `close(old)`。写反了会释放
+ * 正在被材质引用的贴图（画面变白/黑，且日志里看不出原因）；漏了 `close` 会一路吃满
+ * 显存池。这两件事都不该让每个调用点各写一遍。
+ *
+ * ## 失败降级
+ *
+ * `create` 可能因为资源池紧张或"几乎全透明"而抛异常。此时**保留上一张贴图**
+ * （画面停在上一帧的表面，仍能看出是地表），并只打一次警告 ——
+ * 每帧重复申请失败会把日志刷爆（`PortholeSpace` 的程序化天图踩过同一条）。
+ */
+class SurfaceWindowMaterialSlot {
+
+    /** 窗面材质（一次创建，之后只换贴图）。 */
+    val material: UnlitMaterial = createSurfaceViewMaterial()
+
+    /** 当前绑在材质上的贴图；`null` = 还没有任何一帧成功过。 */
+    private var texture: TextureResource? = null
+
+    /** 已经打过一次上传失败警告（避免每帧刷日志）。 */
+    private var warnedOnFailure = false
+
+    /** 是否已经有可显示的内容。 */
+    val hasTexture: Boolean get() = texture != null
+
+    /**
+     * 上传新一帧并换绑。
+     *
+     * @param image 光栅化结果
+     * @return 是否成功；失败时画面保持上一帧
+     */
+    fun upload(image: SurfaceViewImage): Boolean {
+        val created =
+            try {
+                createSurfaceViewTexture(image)
+            } catch (error: Throwable) {
+                if (!warnedOnFailure) {
+                    warnedOnFailure = true
+                    Log.w(TAG_SURFACE_ADAPTER, "SURFACE-VIEW: 贴图上传失败（保留上一帧）-> ${error.message}")
+                }
+                return false
+            }
+        val previous = texture
+        texture = created
+        material.setBaseColorTexture(created)
+        // 顺序：先换绑，再关旧图
+        previous?.let { runCatching { it.close() } }
+        return true
+    }
+
+    /** 释放贴图与材质（场景销毁 / 该窗不再需要曲壳带时）。 */
+    fun close() {
+        texture?.let { runCatching { it.close() } }
+        texture = null
+        runCatching { material.close() }
+    }
+}
+
+/** 把 `SurfaceWindowMaterialSlot` 建出来；创建材质失败时返回 `null`（该窗退回纯几何代理）。 */
+fun createSurfaceWindowMaterialSlot(): SurfaceWindowMaterialSlot? =
+    runCatching { SurfaceWindowMaterialSlot() }
+        .onFailure { Log.w(TAG_SURFACE_ADAPTER, "SURFACE-VIEW: 窗面材质创建失败 -> ${it.message}") }
+        .getOrNull()
+
+/** 单位四边形的包围盒半尺寸余量（只影响视锥剔除，不影响绘制）。 */
+private const val BOUNDING_HALF_EXTENT = 0.525f

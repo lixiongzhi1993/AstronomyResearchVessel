@@ -1,0 +1,126 @@
+package com.spacetraveler.tablet
+
+import com.spacetraveler.math.Vec3
+
+/**
+ * 平板背板该摆在哪、朝哪（纯数据，米 / 单位向量，Stage 坐标）。
+ *
+ * @param positionM 背板中心位置（米）
+ * @param facing 背板正面朝向（单位向量，由平板指向玩家）。
+ *   面板的正面与背板局部 `+Z` 同向，所以这个向量就是"玩家能读到屏幕"的方向
+ */
+data class TabletPose(
+    val positionM: Vec3,
+    val facing: Vec3,
+)
+
+/**
+ * 把一个平板摆到**玩家当前视角正前方**。
+ *
+ * ## 为什么以"头部位置 + 头部前向"为输入
+ *
+ * 玩家可能站/坐在房间的任何地方，而 `Stage` 坐标原点固定在**打开那一刻的脚下**。
+ * 用固定坐标（曾经是 `(0.30, 1.25, -1.10)`，右前方避让舷窗）只对"站着没动、正对 −Z"的
+ * 玩家成立，而且一眼就能看出"平板不在正前方"；一旦走动或转头，平板还会跑到视野外。
+ * 所以位置由头姿现算，横向**不偏移**（2026-11-01 按玩家反馈改为居中）。
+ *
+ * ## 为什么要水平化前向
+ *
+ * 抬头看天花板时头前向接近 `+Y`，直接沿它前移会把平板放到头顶；
+ * 低头同理会放到脚下。取水平分量后再放置，平板永远在"眼前一臂远"的位置，
+ * 只用 `dropM` 让它略低于视线。
+ *
+ * ## 距离为什么是 0.75 m
+ *
+ * 面板宽 60.8 cm（`SETTINGS_TABLET_WIDTH_DP` = 760 dp × 0.8 mm）。模拟器水平视场约 ±32.5°，
+ * 在距离 d 处的可见半宽是 `d × tan(32.5°) ≈ 0.637 d`。
+ * d = 0.75 m 时可见半宽 ≈ 0.48 m > 面板半宽 0.31 m —— **整块板都在视野内**。
+ * 更近（0.6 m）也能放下，但贴近脸会看不清整屏；更远则字变小。
+ *
+ * @param headPositionM 头部位置（米，Stage 坐标）
+ * @param headForward 头部前向（单位向量；不必水平）
+ * @param distanceM 平板中心到头部的水平距离（米）
+ * @param dropM 平板中心比头部低多少（米）。正值 = 向下，读起来不挡正前方视线
+ * @return 背板位置与朝向
+ */
+fun tabletPoseNearViewer(
+    headPositionM: Vec3,
+    headForward: Vec3,
+    distanceM: Float = TABLET_TERMINAL_DISTANCE_M,
+    dropM: Float = TABLET_TERMINAL_DROP_M,
+): TabletPose {
+    val flatForward =
+        Vec3(headForward.x, 0f, headForward.z)
+            .normalized()
+            // 头几乎竖直向下/向上看时水平分量接近零：退回 Stage 的正前方，别产生 NaN
+            .let { if (it.lengthSquared() < FLAT_FORWARD_EPSILON) Vec3.FORWARD else it }
+    val positionM = headPositionM + flatForward * distanceM - Vec3.UP * dropM
+    // 背板正面要朝玩家：玩家在 headPositionM，平板在 positionM，方向就是 head − tablet
+    return TabletPose(positionM = positionM, facing = -flatForward)
+}
+
+/** 平板中心到玩家头部的水平距离（米）。见 [tabletPoseNearViewer] 的视场推导。 */
+private const val TABLET_TERMINAL_DISTANCE_M = 0.75f
+
+/**
+ * 平板中心相对头部的下沉量（米）。
+ *
+ * 8 cm：站立视线正对的是房间远处，平板中心略低于视线时，
+ * 抬眼看窗外与低头读屏两件事互不遮挡。
+ */
+private const val TABLET_TERMINAL_DROP_M = 0.08f
+
+/** 判定"前向的水平分量已经退化"的阈值（模长平方，无单位）。 */
+private const val FLAT_FORWARD_EPSILON = 1e-4f
+
+/**
+ * 兜底眼高（米，Stage 坐标的 Y）。
+ *
+ * 与 `universe/GalacticAim.playerEyePositionM()` 同一个值；平台不给有效头部位置时用它。
+ */
+internal const val DEFAULT_EYE_HEIGHT_M = 1.6f
+
+/**
+ * 认为"平台没给有效头部位置"的距离阈值（米，到 Stage 原点的距离）。
+ *
+ * Stage 原点在玩家**脚下**，正常头位到原点至少有一个身高（≥1.2 m，坐姿也 >0.9 m）。
+ * 实测模拟器 6.1.9 的 `HMDTrackingProvider` 在静止时返回 `(0, 0, 0)`：
+ * 它只跑通了追踪会话，没有给出真实头位。0.3 m 远低于任何合理眼位，
+ * 命中它就说明"这是占位零值，不是玩家位置"。
+ */
+private const val MIN_TRACKABLE_HEAD_DISTANCE_M = 0.3f
+
+/**
+ * 认为"高度不合理"的眼高下限（米）。
+ *
+ * 0.9 m：成年人坐姿眼高约 1.15 m、儿童站立约 1.1 m。
+ * 低于它就只可能是平台把 Y 也报成了零/地面，此时保留水平位置、把高度抬回默认眼高。
+ */
+private const val MIN_VALID_EYE_HEIGHT_M = 0.9f
+
+/**
+ * 把平台给的头姿修正成**能用来摆实体**的眼位。
+ *
+ * 平台可能返回"有追踪会话但没有真实位姿"的零值（实测模拟器 `HMDPose.position == (0,0,0)`）。
+ * 直接拿它摆放会把平板放到脚下 —— 这是必须挡住的一种输入，不是精度问题。
+ *
+ * 修正规则（只改位置，不改朝向：朝向零值本身就会在 [HmdPoseSource] 里被拒）：
+ *
+ * | 情况 | 处理 |
+ * | --- | --- |
+ * | 位置落在原点 [MIN_TRACKABLE_HEAD_DISTANCE_M] 米内 | 整份位置换成默认眼位（原点 + 1.6 m） |
+ * | 高度低于 [MIN_VALID_EYE_HEIGHT_M] | 保留水平位置，高度抬到默认眼高 |
+ * | 其余 | 原样返回 |
+ *
+ * @param head 平台读到的原始头姿
+ */
+fun usableHeadPose(head: HeadPose): HeadPose {
+    val raw = head.positionM
+    if (raw.length() <= MIN_TRACKABLE_HEAD_DISTANCE_M) {
+        return head.copy(positionM = Vec3(0f, DEFAULT_EYE_HEIGHT_M, 0f))
+    }
+    if (raw.y < MIN_VALID_EYE_HEIGHT_M) {
+        return head.copy(positionM = Vec3(raw.x, DEFAULT_EYE_HEIGHT_M, raw.z))
+    }
+    return head
+}

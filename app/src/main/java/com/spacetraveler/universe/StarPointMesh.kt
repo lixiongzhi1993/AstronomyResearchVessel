@@ -1,0 +1,394 @@
+package com.spacetraveler.universe
+
+import com.pico.spatial.core.ecs.BoundingBox
+import com.pico.spatial.core.ecs.resource.MeshModel
+import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Vector2
+import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.platform.toVector3
+import kotlin.math.cos
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.tan
+
+/**
+ * 用**几何四边形**画星点，而不是把星点烘进星空贴图。
+ *
+ * ## 为什么必须这样做（实测过的坑）
+ *
+ * 贴图方案在舷窗这个场景里有个绕不过去的下限：窗内有效天区约 11°，
+ * 2048 宽的等距圆柱贴图只有 63 个纹素覆盖这个范围，而它在屏幕上要占 300–500 像素。
+ * 结果每个 1 纹素、alpha≈115 的星点被双线性插值摊到 5–8 屏幕像素上，
+ * 每像素 alpha 只剩个位数 —— **肉眼看到的是纯黑**。
+ *
+ * 加大贴图治不了：4096 宽时会把进程 RSS 顶到 539 MB，被模拟器 lowmemorykiller 杀掉。
+ *
+ * 几何四边形由 GPU 直接光栅化，尺寸按"球面上的实际尺度"给定，
+ * 所以星点始终是 1–4 个像素宽的锐利点，与贴图分辨率无关。
+ *
+ * ## 构造
+ *
+ * 每颗星是一个朝向球心的小四边形（2 个三角形、4 个顶点）：
+ *
+ * - 位置：天球方向 × [radiusM]
+ * - 法线：指向球心（这样从房间里任何角度看都是正面）
+ * - 顶点色：由 B−V 色指数换算的色温色 + 由视星等换算的 alpha
+ *
+ * 全部星点合成**一个 mesh、一次 draw call**（实测 8920 颗 → 35 680 顶点，
+ * 对一体机是可接受量级；这是选择"单 mesh"而不是"每颗星一个实体"的原因）。
+ *
+ * ## 视差
+ *
+ * 四边形朝向球心而不是朝向相机。玩家在半径 6 m 的球内移动最多约 3 m，
+ * 最坏情况侧视 26°，星点视觉宽度缩到 90% —— 观感上察觉不到，
+ * 换来的是完全不需要每帧更新 35 680 个顶点。
+ *
+ * @param catalog 星表
+ * @param radiusM 星点所在球半径（米）。**必须略小于背景银河带球的半径**，
+ *   否则两者共面会 z-fighting
+ * @return 可直接喂给 [MeshResource.createWithMeshModel] 的模型
+ */
+fun createStarPointMeshModel(
+    catalog: StarCatalog,
+    radiusM: Float,
+    /** 星等上限；默认 [GEOMETRIC_STAR_MAGNITUDE_LIMIT]（全质量档） */
+    magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+): MeshModel =
+    buildStarQuadModel(
+        catalog = catalog,
+        radiusM = radiusM,
+        halfAngleDegrees = ::coreHalfAngleDegrees,
+        intensity = ::coreIntensity,
+        magnitudeLimit = magnitudeLimit,
+    )
+
+/**
+ * 亮星的**晕圈**网格（与 [createStarPointMeshModel] 同一批星、同一个球心）。
+ *
+ * ## 为什么需要单独一层
+ *
+ * 真实星空里亮星之所以"亮得有光晕"，是因为 PSF（点扩散函数）与眼睛/镜头的散射：
+ * 核心之外还有一段按幂律衰减的能量裙。本平台**没有任何后期处理**
+ * （见 `docs/design/universe-visuals.md` §1.1），做不出全屏 glare，
+ * 于是改成"每颗星自带一圈更大的、很淡的加法四边形"来近似。
+ *
+ * 与核心的区别：
+ * - 半角是核心的 2–5 倍（越亮越大），但单位面积强度只有核心的 1/3 左右；
+ * - 必须配 `BlendingMode.ADD` 与 [createStarGlareTexture] 的径向衰减贴图，
+ *   否则会看到硬边方块，而不是光晕。
+ *
+ * @return 可直接喂给 [MeshResource.createWithMeshModel] 的模型
+ */
+fun createStarHaloMeshModel(catalog: StarCatalog, radiusM: Float): MeshModel =
+    buildStarQuadModel(
+        catalog = catalog,
+        radiusM = radiusM,
+        halfAngleDegrees = { brightness ->
+            coreHalfAngleDegrees(brightness) *
+                (HALO_HALF_ANGLE_FACTOR_BASE + HALO_HALF_ANGLE_FACTOR_PER_BRIGHTNESS * brightness)
+        },
+        intensity = { brightness ->
+            HALO_INTENSITY_BASE + HALO_INTENSITY_PER_BRIGHTNESS * brightness
+        },
+        withUv = true,
+    )
+
+/**
+ * 把星表里"肉眼可辨"的星批量做成四边形集合（单 mesh、单 draw call）。
+ *
+ * @param halfAngleDegrees 由归一化亮度决定四边形**半角**（度）。用角度而不是米，
+ *   是为了球半径变化时视角大小恒定（舷窗可被拖远，见 `PORTHOLE_SKY_RADIUS_M`）
+ * @param intensity 顶点色强度（0–1，乘到色温色上）。加法混合下这就是"加多少光"
+ * @param withUv 是否输出 UV（晕圈要采样径向衰减贴图；核心不需要，省内存）
+ * @param magnitudeLimit 星等上限；越小星越少（世界级降档用，见 [PERIPHERAL_STAR_MAGNITUDE_LIMIT]）
+ */
+private fun buildStarQuadModel(
+    catalog: StarCatalog,
+    radiusM: Float,
+    halfAngleDegrees: (normalizedBrightness: Float) -> Float,
+    intensity: (normalizedBrightness: Float) -> Float,
+    withUv: Boolean = false,
+    magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+): MeshModel {
+    // 只给亮星建几何点：设备实测可用内存仅约 120 MB（MemTotal 4 GB），
+    // 8920 颗星 × 每颗 10 个对象会直接 OOM。5.0 等是"一眼看得见"的分界
+    // （全天 1638 颗），更暗的星仍由贴图承担，两者不重叠。
+    //
+    // `magnitudeLimit` 参数是给世界级降档用的（ADR-0017 §6.5）：轻量档传
+    // [PERIPHERAL_STAR_MAGNITUDE_LIMIT]（4.0 等，全天约 500 颗），
+    // 少掉的星仍在银河带贴图里，不会出现"那片天变空了"。
+    val stars = catalog.stars.filter { it.magnitude <= magnitudeLimit }
+    val starCount = stars.size
+    val positions = ArrayList<Vector3>(starCount * 4)
+    val normals = ArrayList<Vector3>(starCount * 4)
+    val colors = ArrayList<Color4>(starCount * 4)
+    val indices = ArrayList<Int>(starCount * 6)
+    // 只有晕圈需要 UV（要采样径向衰减贴图）；核心不加，省下 1638×4 个 Vector2
+    val uvs = if (withUv) ArrayList<Vector2>(starCount * 4) else null
+
+    stars.forEach { star ->
+        val direction = celestialDirection(star.rightAscensionHours, star.declinationDegrees)
+        val center = direction.times(radiusM)
+
+        // 归一化亮度：由视星等按辐照度 E ∝ 10^(−0.4·m) 换算，再取对数压缩到 0–1。
+        //
+        // 为什么必须取对数：星等本身已经是对数量（每 1 等 = 2.512 倍），
+        // 直接线性映射会让 0 等星比 5 等星亮 100 倍，屏幕上只剩几个白点；
+        // 取 ln 之后再压缩，才接近人眼对亮度差的感知。
+        // 旧实现用 `2.512^Δm` 再 `^0.32` 幂函数，亮暗比例仍会随参照星漂移，
+        // 这也是"亮星像光斑、暗星看不见"的一部分原因，见 ADR-0007 R1/R4。
+        val brightness = normalizedBrightness(star.magnitude)
+
+        // 四边形半角（度）→ 半边长（米）。用 tan 而不是弧度近似，
+        // 大视场承载（全景穹顶）时才不会偏小。
+        val halfAngleRadians = Math.toRadians(halfAngleDegrees(brightness).toDouble())
+        val halfSize = (tan(halfAngleRadians) * radiusM).toFloat()
+
+        // 四边形半边长（米）。**按半径等比缩放**，保证角尺寸恒定。
+        //
+        // 目标角尺寸：0 等星约 0.10°（全宽），5 等星约 0.07°。
+        // 依据：实测舷窗在模拟器截图里宽 328 像素，窗面视场约 12.5°
+        // （1.2 m 宽 ÷ 5.5 m 距离）→ 26 px/°，0.10° ≈ 2.7 屏幕像素，
+        // 是"一眼能认出是星点"的上限；再大就成了圆盘。
+        //
+        // 不能无下限地缩：低于 1 屏幕像素的四边形会被光栅化漏掉，
+        // 所以核心半角下限取 0.030°，在 26–45 px/° 的视场里约 1.6–2.7 像素。
+        //
+        // 亮度**只影响尺寸的一小部分**（真正的亮度差由 intensity 承担），
+        // 这样密集星区不会因为"暗星也画得大"而糊成一片。
+
+        // 在切平面里给四边形定两个正交轴。用"与天球极轴叉乘"构造，
+        // 天极附近的星改用另一条参考轴，避免叉乘退化。
+        val referenceAxis =
+            if (kotlin.math.abs(direction.y) > 0.99f) Vector3(1f, 0f, 0f) else Vector3(0f, 1f, 0f)
+        val tangent = crossProduct(referenceAxis, direction).normalize()
+        val bitangent = crossProduct(direction, tangent).normalize()
+
+        val (red, green, blue) = kelvinToRgb(colorIndexToKelvin(star.colorIndex))
+        // alpha 恒为 1，强度**全部编码在 RGB 里**。
+        //
+        // 原因：加法混合模式下引擎究竟按 `src.rgb×a + dst` 还是 `src.rgb + dst`
+        // 实现，文档没写；把强度放进色值，两种实现结果一致（a 不参与）。
+        // 代价是单通道上限 1.0，超过的部分靠"加法叠层"（核心 + 晕圈 + 贴图）自然饱和，
+        // 这也更接近真实相机的过曝行为。
+        val brightnessIntensity = intensity(brightness).coerceIn(0f, 1f)
+        val color = Color4(red * brightnessIntensity, green * brightnessIntensity, blue * brightnessIntensity, 1f)
+
+        // 朝向球心：从房间内部看是正面
+        val normal = direction.times(-1f)
+        val baseIndex = positions.size
+
+        positions += center.plus(tangent.times(-halfSize)).plus(bitangent.times(-halfSize))
+        positions += center.plus(tangent.times(halfSize)).plus(bitangent.times(-halfSize))
+        positions += center.plus(tangent.times(halfSize)).plus(bitangent.times(halfSize))
+        positions += center.plus(tangent.times(-halfSize)).plus(bitangent.times(halfSize))
+
+        repeat(4) {
+            normals += normal
+            colors += color
+        }
+        uvs?.let {
+            // 径向衰减贴图是中心对称的，所以四个角的 UV 顺序不影响观感；
+            // 只要覆盖 0–1 全幅即可
+            it += Vector2(0f, 1f)
+            it += Vector2(1f, 1f)
+            it += Vector2(1f, 0f)
+            it += Vector2(0f, 0f)
+        }
+
+        indices += baseIndex
+        indices += baseIndex + 1
+        indices += baseIndex + 2
+        indices += baseIndex
+        indices += baseIndex + 2
+        indices += baseIndex + 3
+    }
+
+    // 只给 position / index / normal / color：Unlit 无贴图时 UV 与切线用不到，
+    // 省下的 2 个 List 在内存吃紧的设备上很关键
+    return MeshModel(
+        positions = positions,
+        triangleIndices = indices,
+        normals = normals,
+        colors = colors,
+        uv0 = uvs ?: emptyList(),
+    )
+}
+
+/**
+ * 几何星点的星等上限。
+ *
+ * 5.0 等 ≈ 全天 1638 颗，是"不用刻意找就能看见"的分界。
+ * 更大的值会让设备内存吃紧（每颗星约 10 个 JVM 对象），
+ * 更暗的星留给背景贴图，两者按星等**互斥**，不会重复绘制。
+ */
+const val GEOMETRIC_STAR_MAGNITUDE_LIMIT = 5.0f
+
+/**
+ * **世界级轻量档**下星点的星等上限（ADR-0017 §6.5）。
+ *
+ * 4.0 等 ≈ 全天 500 颗（5.0 等的 1638 颗的约 30%）。选 4.0 而不是 3.0：
+ * - 3.0 等只剩约 170 颗，窗内视野只有十几度，往往一顆都没有 ⇒ 看起来像"星星没了"；
+ * - 4.0 等丢掉的都是"要努力才看得到"的暗星，而且它们仍在银河带贴图里，
+ *   不会被察觉成"那片天变空了"。
+ *
+ * 顶点数随之从 1638×4 = 6552 降到约 500×4 = 2000。
+ */
+const val PERIPHERAL_STAR_MAGNITUDE_LIMIT = 4.0f
+
+/**
+ * 归一化亮度的参照星等（星等越小越亮）。
+ *
+ * 取 4.0 等：它是"窗内一眼就能看到"和"要努力才看得到"的分水岭，
+ * 用它的辐照度作为亮度 0.5 附近的锚点，映射出来的明暗层次最贴近肉眼。
+ */
+private const val REFERENCE_STAR_MAGNITUDE = 4.0f
+
+/**
+ * 亮度归一化用的**最大辐照度倍数**：天狼星（−1.46 等）相对 4 等星的比例。
+ *
+ * `2.512^(4 − (−1.46)) ≈ 160`。归一化时取 `ln(1 + E) / ln(1 + 160)`，
+ * 所以全天最亮的星正好压到 1.0，不会因为出现更亮的星而整体漂移。
+ */
+private const val MAX_RELATIVE_IRRADIANCE = 160f
+
+/**
+ * 视星等 → 归一化亮度（0–1）。
+ *
+ * 先把星等换成辐照度 `E = 2.512^(m_ref − m)`（真实物理关系，见
+ * `docs/astronomy/star-catalog.md`），再取 `ln(1 + E)` 压缩。
+ *
+ * 为什么压缩：E 跨越 160 倍，直接当亮度会让 5 等星彻底消失；
+ * 而人眼对亮度差是对数感知的，`ln` 压缩后 5 等 ↔ 0 等仍有可见层次，
+ * 又不会把亮星压成和暗星一样。
+ *
+ * @param magnitude 视星等
+ * @return 0（最暗）到 1（天狼星量级）
+ */
+private fun normalizedBrightness(magnitude: Float): Float {
+    val relativeIrradiance = 2.512f.pow(REFERENCE_STAR_MAGNITUDE - magnitude)
+    return (ln(1f + relativeIrradiance) / ln(1f + MAX_RELATIVE_IRRADIANCE)).coerceIn(0f, 1f)
+}
+
+/**
+ * 星点**核心**四边形的半角（度）。
+ *
+ * 只随亮度缓慢增长（0.030°–0.052° 半角，即 0.06°–0.10° 全宽）：
+ * 真实恒星在屏幕上恒为亚像素点，尺寸差主要来自光学，不该由星等决定。
+ * 下限 0.030° 是"26 px/° 视场下仍能光栅化出 1.6 像素"的经验值。
+ */
+private fun coreHalfAngleDegrees(normalizedBrightness: Float): Float =
+    CORE_HALF_ANGLE_BASE_DEG + CORE_HALF_ANGLE_PER_BRIGHTNESS_DEG * normalizedBrightness
+
+/**
+ * 星点**核心**的顶点色强度（0–1）。
+ *
+ * 亮度差主要由这里承担：最暗 0.45、最亮 1.0。
+ * 不取到 0 是因为暗星仍需可见，不取超过 1 是因为颜色通道会截断。
+ */
+private fun coreIntensity(normalizedBrightness: Float): Float =
+    CORE_INTENSITY_BASE + CORE_INTENSITY_PER_BRIGHTNESS * normalizedBrightness
+
+/** 最暗星的核心半角（度）。见 [coreHalfAngleDegrees] 的推导。 */
+private const val CORE_HALF_ANGLE_BASE_DEG = 0.030f
+
+/** 最亮星额外增加的半角（度）。 */
+private const val CORE_HALF_ANGLE_PER_BRIGHTNESS_DEG = 0.022f
+
+/** 最暗星的核心强度。 */
+private const val CORE_INTENSITY_BASE = 0.45f
+
+/** 最亮星额外增加的核心强度。 */
+private const val CORE_INTENSITY_PER_BRIGHTNESS = 0.55f
+
+/**
+ * 晕圈相对核心的**最小**放大倍数（最暗星）。
+ *
+ * 暗星几乎不加晕圈：真实天空里 5 等星不产生可见光晕，
+ * 给它们加只会让星密集区发雾。
+ */
+private const val HALO_HALF_ANGLE_FACTOR_BASE = 2.0f
+
+/**
+ * 亮度每满 1 时晕圈额外放大的倍数。
+ *
+ * 最亮星总倍率 = 2.0 + 3.0 = 5.0 → 0.26° 半角（约 13 屏幕像素），
+ * 这是"能看出光晕、又不至于像一团雾"的折中；要更强就调这个系数。
+ */
+private const val HALO_HALF_ANGLE_FACTOR_PER_BRIGHTNESS = 3.0f
+
+/** 晕圈中心强度（最暗星）。必须远小于核心，叠两三层后才像光晕。 */
+private const val HALO_INTENSITY_BASE = 0.18f
+
+/** 晕圈强度的亮度增量。 */
+private const val HALO_INTENSITY_PER_BRIGHTNESS = 0.30f
+
+
+/**
+ * 赤经 / 赤纬 → 天球单位方向（**Stage 坐标**：+Y 向上 = 北天极）。
+ *
+ * 约定：赤经 0h 指向 +X，赤纬 +90° 指向 +Y，赤经 6h 指向 −Z。
+ * 与背景银河带贴图的等距圆柱映射必须一致，否则星点会与银河带错位。
+ *
+ * @param raHours 赤经（小时，0–24）
+ * @param decDegrees 赤纬（度，−90–+90）
+ */
+fun celestialDirection(raHours: Float, decDegrees: Float): Vector3 =
+    celestialUnitDirection(raHours, decDegrees).toVector3()
+
+/**
+ * 建星点 mesh 资源。
+ *
+ * @param radiusM 星点球半径（米）
+ * @param magnitudeLimit 星等上限（越小星越少）；默认全质量档
+ * @param name 资源名（日志 / 调试辨识用）
+ */
+fun createStarPointMesh(
+    catalog: StarCatalog,
+    radiusM: Float,
+    magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+    name: String = "StarPoints",
+): MeshResource {
+    val model = createStarPointMeshModel(catalog, radiusM, magnitudeLimit)
+    return MeshResource.createWithMeshModel(
+        model,
+        BoundingBox(
+            Vector3(-radiusM, -radiusM, -radiusM),
+            Vector3(radiusM, radiusM, radiusM),
+        ),
+        name,
+    )
+}
+
+/**
+ * 建星点**晕圈** mesh 资源（与 [createStarPointMesh] 成对使用）。
+ *
+ * @param radiusM 晕圈球半径（米）。必须与核心 mesh **完全相同**，
+ *   否则两层的星点会错位（同一颗星的核心与晕圈不在一条视线上）
+ */
+fun createStarHaloMesh(catalog: StarCatalog, radiusM: Float): MeshResource {
+    val model = createStarHaloMeshModel(catalog, radiusM)
+    return MeshResource.createWithMeshModel(
+        model,
+        BoundingBox(
+            Vector3(-radiusM, -radiusM, -radiusM),
+            Vector3(radiusM, radiusM, radiusM),
+        ),
+        "StarHalos",
+    )
+}
+
+/**
+ * 三维叉乘。
+ *
+ * SDK 的 `Vector3` 虽然带一个静态 `cross`，但签名与 Kotlin 调用方式不清晰
+ * （`javap` 里显示为静态方法），这里自己实现，避免依赖它的具体绑定形式。
+ */
+private fun crossProduct(a: Vector3, b: Vector3): Vector3 =
+    Vector3(
+        a.y * b.z - a.z * b.y,
+        a.z * b.x - a.x * b.z,
+        a.x * b.y - a.y * b.x,
+    )

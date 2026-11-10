@@ -1,0 +1,426 @@
+﻿package com.spacetraveler.window.editing
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.spacetraveler.window.model.FrameColor
+import com.spacetraveler.window.model.FrameThickness
+import com.spacetraveler.window.model.HostPlane
+import com.spacetraveler.window.model.PortholeRecord
+import com.spacetraveler.window.model.PortholeState
+import com.spacetraveler.window.model.PortholeStyle
+import com.spacetraveler.window.session.ConfirmResult
+import com.spacetraveler.window.session.PortholeEditSession
+import com.spacetraveler.window.session.PortholeRegistry
+import com.spacetraveler.window.session.regionOutline
+import com.spacetraveler.window.shape.EllipseShape
+import com.spacetraveler.window.shape.MAX_SIDE_COUNT
+import com.spacetraveler.window.shape.MIN_SIDE_COUNT
+import com.spacetraveler.window.shape.Point2
+import com.spacetraveler.window.shape.RegularPolygonShape
+import com.spacetraveler.window.shape.Shape2D
+import kotlin.math.PI
+
+/**
+ * 设置平板的状态与动作（Compose 侧）。
+ *
+ * ## 边界
+ *
+ * - 只做「把按钮变成 [PortholeEditSession] 调用」，以及把结果翻译成一句人话；
+ * - 几何、状态迁移、融合规则全部在 `window/session`，这里**不重复实现**，
+ *   否则同一套规则会出现两处，改一处另一处就错；
+ * - 不碰 SDK（本文件只用 Compose runtime 的状态容器），所以能脱离模拟器理解行为。
+ *
+ * ## 为什么记录列表要在本地存一份
+ *
+ * `PortholeRegistry` 用回调通知变更，而 Compose 只认识 `State<T>`。
+ * 这里订阅一次注册表，把不可变快照转成 `State`，面板读它就自动重组。
+ * 注册表仍是**唯一写者**，这里只读。
+ *
+ * @param registry 舷窗注册表（唯一写者）
+ * @param session 编辑会话（所有编辑动作都经过它）
+ * @param spawnHost 新建舷窗默认吸附的墙面；房间没有可用墙时为 null（悬浮）
+ * @param spawnCenterM 新建图元的默认落点（墙面平面坐标，米）
+ */
+class PortholeEditorState(
+    private val registry: PortholeRegistry,
+    private val session: PortholeEditSession,
+    private val spawnHost: HostPlane?,
+    private val spawnCenterM: Point2,
+) {
+
+    /** 全部舷窗的快照（注册表每次变更后更新）。面板据此显示列表与当前状态。 */
+    var records: List<PortholeRecord> by mutableStateOf(registry.snapshot())
+        private set
+
+    /**
+     * 当前正在编辑的舷窗 id。
+     *
+     * 必须镜像 [PortholeEditSession.editingId]：会话自己不会发出变更通知，
+     * 所以这里在每个动作后同步一次。**不要在别处改会话的编辑指向**，
+     * 否则镜像会过期（面板显示"在编辑一扇已经不存在的窗"）。
+     */
+    var editingId: Long? by mutableStateOf(session.editingId)
+        private set
+
+    /** 被选中用于「复制」的真实舷窗 id（`null` = 没选）。 */
+    var selectedRealId: Long? by mutableStateOf(null)
+        private set
+
+    /** 面板最下方的一行反馈（成功/失败原因）。动作发生后才更新，不会自己消失。 */
+    var notice: String? by mutableStateOf(null)
+        private set
+
+    /** 下一次「新建 / 叠加」用的多边形边数（3–8）。 */
+    var polygonSideCount: Int by mutableIntStateOf(DEFAULT_POLYGON_SIDE_COUNT)
+
+    /** 下一次「新建 / 叠加」用的尺寸（米）：正多边形是外接圆半径，圆是半径。 */
+    var shapeRadiusM: Float by mutableFloatStateOf(DEFAULT_SHAPE_RADIUS_M)
+
+    /** 多边形的绕心旋转角（度）。圆不受它影响。 */
+    var rotationDeg: Float by mutableFloatStateOf(0f)
+
+    init {
+        registry.addListener { snapshot ->
+            records = snapshot
+            // 编辑中的窗被删掉（取消保存 / 被融合吃掉）后，指向必须一起清掉
+            if (editingId != null && snapshot.none { it.id == editingId }) {
+                editingId = null
+            }
+            if (selectedRealId != null && snapshot.none { it.id == selectedRealId }) {
+                selectedRealId = null
+            }
+        }
+    }
+
+    /** 当前编辑中的舷窗记录。 */
+    val currentRecord: PortholeRecord?
+        get() = editingId?.let { id -> records.firstOrNull { it.id == id } }
+
+    /** 当前编辑中的窗是否还能改形状（只有 `EDITING` 才行）。 */
+    val canEditShape: Boolean
+        get() = currentRecord?.state == PortholeState.EDITING
+
+    /** 全部真实舷窗（可被选中复制，也是融合必需的成员）。 */
+    val realRecords: List<PortholeRecord>
+        get() = records.filter { it.state == PortholeState.REAL }
+
+    /** 当前样式：编辑中的窗取它自己的样式，否则取默认值（新窗用）。 */
+    val currentStyle: PortholeStyle
+        get() = currentRecord?.style ?: PortholeStyle()
+
+    /** 当前处于哪一档状态，给面板显示用。 */
+    val currentStateLabel: String
+        get() =
+            when (currentRecord?.state) {
+                PortholeState.EDITING -> "编辑中"
+                PortholeState.CONFIRMED -> "图形已确定"
+                PortholeState.REAL -> "真实窗"
+                null -> "无"
+            }
+
+    /**
+     * 当前编辑窗画出来的轮廓（米，以原点附近为中心）；没有当前窗时给"下一块图元"的预览。
+     *
+     * 两种情况下预览都不该是空白：刚进应用时玩家要先看到"默认会加什么形状"，
+     * 编辑中时看到"现在这扇窗长什么样"。
+     */
+    val previewOutline: List<Point2>
+        get() =
+            currentRecord?.let { regionOutline(it) }.orEmpty()
+                .ifEmpty { nextShapeOutline() }
+
+    /**
+     * 现在点「融合保存」会失败的原因；可以融合时为 null。
+     *
+     * 用 `planMerge()` 而不是自己重写判定：融合条件有五六条（状态、吸附、同平面、
+     * 连通、有真实窗），在这里复制一份必然与 `MergePlanner` 漂移。
+     */
+    val mergeBlocker: String?
+        get() {
+            val record = currentRecord ?: return "先在「全部舷窗」里选一扇虚拟窗"
+            if (session.planMerge() != null) return null
+            return describeMergeFailure(record, records)
+        }
+
+    /**
+     * 下一次「新建 / 叠加」会用到的图元轮廓（原点为中心，米）。
+     *
+     * 只用于预览：真正建窗时用的是 [buildPolygonOrCircle]（带墙面落点与错开量）。
+     */
+    fun nextShapeOutline(): List<Point2> =
+        buildShape(
+                sideCount = polygonSideCount,
+                center = Point2(0f, 0f),
+                radiusM = shapeRadiusM,
+                rotationRad = rotationRadians(),
+            )
+            .outlinePolygon()
+
+    // ────────────────────────── 加图元 ──────────────────────────
+
+    /** 「新建一扇」：先结束上一扇的编辑，再以当前参数建一扇新的虚拟舷窗。 */
+    fun startNewWindow() {
+        session.endEditing()
+        editingId = session.editingId
+        notice = null
+        addShape(buildPolygonOrCircle(), "新建了一扇虚拟舷窗")
+    }
+
+    /** 「叠加一块」：往当前编辑中的窗里再叠一个图元（并集由几何层算）。 */
+    fun addShapeToCurrent() {
+        val record = currentRecord
+        when {
+            record == null -> startNewWindow()
+            record.state != PortholeState.EDITING ->
+                notice = "这扇窗已图形确定，先点「取消确定」或「另建一扇」"
+            else -> addShape(buildPolygonOrCircle(), "叠加了一个图元")
+        }
+    }
+
+    /** 删除当前窗最后一个图元。图元删光时窗会整扇隐藏（注册表里记录还在）。 */
+    fun removeLastShape() {
+        val record = currentRecord ?: run {
+            notice = "当前没有编辑中的虚拟舷窗"
+            return
+        }
+        if (record.state != PortholeState.EDITING) {
+            notice = "只有编辑中的窗能删图元"
+            return
+        }
+        if (record.shapes.isEmpty()) {
+            notice = "已经没有图元了"
+            return
+        }
+        session.removeShape(record.shapes.lastIndex)
+        notice = "删掉了一个图元"
+    }
+
+    // ────────────────────────── 状态迁移 ──────────────────────────
+
+    /** 「图形确定」：校验并集连通，通过后仍是虚拟窗（可取消确定）。 */
+    fun confirm() {
+        notice = describeConfirm(session.confirm())
+    }
+
+    /** 「取消确定」：回到编辑态。 */
+    fun unconfirm() {
+        notice = if (session.unconfirm()) "已回到编辑态" else "当前没有已确定的虚拟舷窗"
+    }
+
+    /** 「取消保存」：虚拟窗直接消失。 */
+    fun discard() {
+        notice = if (session.discard()) "已取消保存，这扇虚拟舷窗已删除" else "真实舷窗不能这样删除"
+    }
+
+    /** 「融合保存」：把同平面上重叠的一组窗并成一扇真实窗。 */
+    fun merge() {
+        val trigger = currentRecord
+        val plan = session.planMerge()
+        if (plan == null) {
+            notice = describeMergeFailure(trigger, records)
+            return
+        }
+        session.merge()
+        notice =
+            if (plan.centroidInsideWall) {
+                "融合完成：新的真实舷窗 #${plan.mergedRecord.id}"
+            } else {
+                "融合完成，但新轮廓重心出了墙，已脱离墙面，需要重新吸附才能再融合"
+            }
+    }
+
+    // ────────────────────────── 复制真实窗 ──────────────────────────
+
+    /**
+     * 从「全部舷窗」列表里选中一扇继续编辑。
+     *
+     * 真实舷窗不能改形状，选中它只会得到一句说明 —— 列表里也要能看到这条反馈，
+     * 否则玩家会以为点错了（点了没反应）。
+     *
+     * @param id 要选中的舷窗 id
+     */
+    fun focusRecord(id: Long) {
+        if (session.focus(id)) {
+            editingId = session.editingId
+            notice = "已选中 #$id，可以继续编辑"
+            return
+        }
+        notice =
+            when {
+                records.none { it.id == id } -> "舷窗 #$id 已不存在"
+                else -> "#$id 是真实舷窗，只能复制、不能再改形状"
+            }
+    }
+
+    /** 选中一扇真实舷窗（供复制）。 */
+    fun selectReal(id: Long?) {
+        selectedRealId = id
+    }
+
+    /** 「复制选中的真实窗」：复制成虚拟窗并进入编辑（非凸轮廓会被简化成凸包）。 */
+    fun copySelectedReal() {
+        val id = selectedRealId ?: run {
+            notice = "先在下面选一扇真实舷窗"
+            return
+        }
+        val result = session.copyToVirtual(id)
+        if (result == null) {
+            notice = "复制失败：这扇窗不是真实舷窗或已不存在"
+            return
+        }
+        editingId = session.editingId
+        notice =
+            if (result.wasSimplified) {
+                "已复制为虚拟舷窗 #${result.newId}，原轮廓非凸，形状已简化为凸包"
+            } else {
+                "已复制为虚拟舷窗 #${result.newId}"
+            }
+    }
+
+    // ────────────────────────── 样式 ──────────────────────────
+
+    /** 换边框粗细（只影响当前窗；没有当前窗时只改"新窗默认值"的显示）。 */
+    fun setThickness(thickness: FrameThickness) {
+        applyStyle(currentStyle.copy(thickness = thickness))
+    }
+
+    /** 换边框颜色。 */
+    fun setColor(color: FrameColor) {
+        applyStyle(currentStyle.copy(color = color))
+    }
+
+    // ────────────────────────── 内部 ──────────────────────────
+
+    private fun applyStyle(style: PortholeStyle) {
+        val record = currentRecord
+        if (record == null) {
+            notice = "当前没有选中的舷窗，样式会应用到下一扇新建的窗"
+            return
+        }
+        session.setStyle(record.id, style)
+        notice = "边框已改为 ${style.thickness.bandWidthM * 100f} cm / ${style.color.label()}"
+    }
+
+    /** 按当前参数造一个图元：`polygonSideCount == 0` 时造圆。 */
+    private fun buildPolygonOrCircle() = buildShape(
+        sideCount = polygonSideCount,
+        center = nextShapeCenter(currentRecord, spawnCenterM),
+        radiusM = shapeRadiusM,
+        rotationRad = rotationRadians(),
+    )
+
+    /** 面板上的旋转角是度，几何层要弧度：换算只在这里做一次，避免两处各写一遍。 */
+    private fun rotationRadians(): Float = rotationDeg * PI.toFloat() / 180f
+
+    /** 把图元加进编辑中的窗；没有编辑中的窗就新建一扇。 */
+    private fun addShape(shape: Shape2D, message: String) {
+        val record = currentRecord
+        when {
+            record == null -> {
+                session.beginVirtual(shape, currentStyle, spawnHost)
+                editingId = session.editingId
+                notice = message
+            }
+            record.state != PortholeState.EDITING -> {
+                notice = "这扇窗已图形确定，先点「取消确定」或「另建一扇」"
+                return
+            }
+            else -> {
+                session.addShape(shape)
+                notice = message
+            }
+        }
+        editingId = session.editingId
+    }
+}
+
+/**
+ * 按参数造图元。
+ *
+ * @param sideCount 正多边形边数；传 0 表示造圆（`EllipseShape` 两焦点重合）
+ * @param center 图元中心（墙面平面坐标，米）
+ * @param radiusM 外接圆半径 / 圆半径（米）
+ * @param rotationRad 绕心旋转角（弧度），只对正多边形有意义
+ */
+internal fun buildShape(
+    sideCount: Int,
+    center: Point2,
+    radiusM: Float,
+    rotationRad: Float,
+): Shape2D {
+    if (sideCount <= 0) return EllipseShape.circle(center, radiusM)
+    return RegularPolygonShape(
+        sideCount = sideCount.coerceIn(MIN_SIDE_COUNT, MAX_SIDE_COUNT),
+        center = center,
+        circumradiusM = radiusM,
+        rotationRad = rotationRad,
+    )
+}
+
+/**
+ * 新图元的落点。
+ *
+ * ## 为什么不是永远落在同一个点
+ *
+ * 落点相同 → 新图元与旧图元**完全重合**，并集看不出任何变化，玩家会以为"点了没反应"。
+ * 控制点拖动（下一步）落地前，按已有图元数量沿 `x` 依次错开
+ * [ADDED_SHAPE_STEP_M]，至少能看出"叠了一块"，且两块仍然重叠、能被融合。
+ *
+ * @param current 编辑中的窗；为 null 时说明是这扇窗的第一块，直接用 [base]
+ * @param base 墙面平面上的默认落点（米）
+ */
+internal fun nextShapeCenter(current: PortholeRecord?, base: Point2): Point2 {
+    val existing = current?.shapes?.size ?: 0
+    if (existing <= 0) return base
+    return Point2(base.x + ADDED_SHAPE_STEP_M * existing, base.y)
+}
+
+/** 「图形确定」的结果翻译成一句给玩家看的话。 */
+internal fun describeConfirm(result: ConfirmResult): String =
+    when (result) {
+        ConfirmResult.CONFIRMED -> "图形已确定，可以融合保存了"
+        ConfirmResult.NOT_EDITING -> "当前没有编辑中的虚拟舷窗"
+        ConfirmResult.EMPTY -> "还没有图元，先加一块"
+        ConfirmResult.NOT_CONNECTED -> "图形必须连成一片：让几个图元互相重叠"
+    }
+
+/**
+ * 融合被拒时告诉玩家缺什么。
+ *
+ * 只做**只读判断**，不复算融合（真正的判定在 `MergePlanner`）。
+ * 逐条对应 MergePlanner 的拒绝条件，避免"按钮点了没反应"。
+ */
+internal fun describeMergeFailure(trigger: PortholeRecord?, all: List<PortholeRecord>): String {
+    if (trigger == null) return "当前没有编辑中的虚拟舷窗"
+    if (trigger.state == PortholeState.EDITING) return "先点「图形确定」再融合"
+    if (trigger.state == PortholeState.REAL) return "真实舷窗不能再融合，只能复制"
+    val host = trigger.host ?: return "这扇窗没有吸附在墙上，不能融合"
+    val hasOverlappingReal =
+        all.any { other ->
+            other.state == PortholeState.REAL && other.host?.planeId == host.planeId
+        }
+    if (!hasOverlappingReal) return "融合需要至少一扇真实舷窗与它重叠"
+    return "融合失败：图形不连通或数据异常（详见日志）"
+}
+
+/** 新建图元的默认边数：六边形（墙面比例最自然的一档）。 */
+private const val DEFAULT_POLYGON_SIDE_COUNT = 6
+
+/**
+ * 新建图元的默认半径（米）。
+ *
+ * 0.26 m：直径 0.52 m，与旧矩形窗（1.2 × 0.8 m）叠起来能形成可辨的"窗中窗"，
+ * 又不会大到一出框就压到墙外。
+ */
+private const val DEFAULT_SHAPE_RADIUS_M = 0.26f
+
+/**
+ * 叠加图元时沿 `x` 的错开步长（米）。
+ *
+ * 0.18 m ≈ 默认半径的 0.7 倍：两块必然重叠（能融合成一片），
+ * 但轮廓明显错开（一眼看得出加了一块）。
+ */
+private const val ADDED_SHAPE_STEP_M = 0.18f

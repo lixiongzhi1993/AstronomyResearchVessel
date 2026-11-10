@@ -1,0 +1,37 @@
+---
+description: 预研子项目的父项目只读边界
+globs:
+alwaysApply: true
+---
+
+# 父项目只读
+
+`E:\SpaceTraveler`（上一级）是父项目。本子项目读它、借鉴它，但**不写它**。
+
+| 允许 | 禁止 |
+| --- | --- |
+| 读父项目的词汇表、状态字段、HUD 代码 | 新建、修改、删除、移动父项目任何文件 |
+| 摘抄字段名并注明 `文件:行号` | 整段复制而不写出处 |
+| `git -C .. status` 看状态 | `git -C .. add/commit/checkout/stash` |
+| 写本目录 `out/`、`build/`、`docs/`、`sample/` | 在父项目根写临时音频 / 脚本 |
+| `..\gradlew.bat -p pre_dev_navigator_voice` | 把本目录 include 进父项目 `settings.gradle.kts` |
+
+## 为什么这条对本子项目尤其重要
+
+导航员的台词会被玩家当成**事实**（"还有多远"会被照着飞）。
+一旦本子项目为了试效果去改父项目的 HUD 文案或状态导出，两边口径会立刻不一致，
+玩家会听到与仪表盘矛盾的一句——这比"导航员暂时不说话"严重得多。
+
+## 收尾自检
+
+```powershell
+git -C .. status --porcelain | Select-String -NotMatch 'pre_dev_'
+```
+
+必须没有输出。
+
+## 不要做
+
+- ❌ 把生成的 WAV 直接放进父项目 `app/src/main/assets/`
+- ❌ 为"听效果"去改父项目的任何语音或 HUD 代码
+- ❌ 用 `git add -A`

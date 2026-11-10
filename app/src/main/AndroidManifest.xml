@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- 平板状态条要读 WiFi 信号强度。
+         两条都是普通权限（安装即授予，无运行时弹窗）；
+         不需要 ACCESS_FINE_LOCATION —— 那只在读 SSID/BSSID 时才要求，本项目不读。
+         电量不需要任何权限（ACTION_BATTERY_CHANGED 是只读的系统广播）。 -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <application
+        android:name=".platform.SpatialApplication"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
+        android:icon="@mipmap/ic_spatial_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:roundIcon="@mipmap/ic_spatial_launcher"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SpatialApp"
+        tools:targetApi="31">
+
+        <activity
+            android:name=".platform.LaunchActivity"
+            android:exported="true"
+            android:theme="@style/Theme.SpatialApp">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Planar DefaultWindowContainer Configuration -->
+
+            <!-- The unique name/id of a WindowContainer -->
+            <meta-data android:name="pico.spatial.windowcontainer.id" android:value="SpaceTravelerMainWindow"/>
+
+            <!-- Form of the WindowContainer
+                "1": Form.Planar（本项目用平面窗口承载 2D 界面）
+             -->
+            <meta-data
+                android:name="pico.spatial.windowcontainer.style"
+                android:value="1" />
+
+            <!-- Default size of the WindowContainer -->
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize" android:value="880x600" />
+
+            <!-- Unit of default size: "dp" 或 "meters" -->
+            <meta-data android:name="pico.spatial.windowcontainer.defaultsize.unit" android:value="dp" />
+
+            <!-- Resize type: "1" = ContentMinSize -->
+            <meta-data
+                android:name="pico.spatial.windowcontainer.resizetype"
+                android:value="1" />
+
+            <!-- Resize restriction: "0" = NonUniformResizable -->
+            <meta-data
+                android:name="pico.spatial.windowcontainer.resizerestriction"
+                android:value="0" />
+
+            <!-- Scale type: "1" = WorldScale.Dynamic -->
+            <meta-data android:name="pico.spatial.windowcontainer.worldscaletype" android:value="1" />
+
+            <!-- Caption bar: "0" = 始终可见 -->
+            <meta-data android:name="pico.spatial.windowcontainer.captionbar" android:value="0" />
+
+            <!-- Material background: "1" = 使用 Material.Regular 背景 -->
+            <meta-data
+                android:name="pico.spatial.windowcontainer.materialbackground"
+                android:value="1"/>
+        </activity>
+
+        <meta-data
+            android:name="icon.3d.list"
+            android:resource="@array/icon_3d_list" />
+        <meta-data
+            android:name="icon.sdf.list"
+            android:resource="@array/icon_sdf_list" />
+    </application>
+
+</manifest>

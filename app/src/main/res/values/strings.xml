@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">SpaceTraveler</string>
+    <string name="homepage_title">SpaceTraveler</string>
+    <string name="homepage_body_definition">工程脚手架已就绪。舱内固定在真实房间（Mixed），点下面进入星空场景。</string>
+</resources>

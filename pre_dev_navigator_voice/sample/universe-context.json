@@ -1,0 +1,26 @@
+{
+  "ship": {
+    "name": "星尘号",
+    "speedMetersPerSecond": 68000.0
+  },
+  "position": {
+    "system": "开普勒-186",
+    "galaxy": "猎户臂"
+  },
+  "target": {
+    "name": "开普勒-186f",
+    "kind": "PLANET",
+    "distanceMeters": 1.24E7,
+    "etaSeconds": 182.0
+  },
+  "resources": {
+    "fuelPercent": 63.0,
+    "hullPercent": 92.0
+  },
+  "hazard": "LOW",
+  "scan": { "bodyCount": 4 },
+  "notableFacts": [
+    "该行星位于宜居带内",
+    "行星系中央天体为 K 型主序星"
+  ]
+}

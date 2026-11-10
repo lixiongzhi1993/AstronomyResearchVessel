@@ -1,0 +1,446 @@
+# 整包搬到另一台电脑：复制清单 / 环境重建 / 逐子工程构建
+
+- 编写日期：**2026-11-10**
+- 适用场景：当前开发机内存不够（16 GB，模拟器 + IDE + 浏览器时提交内存顶到 35 GB），
+  要把**整个项目 + 模拟器 + 知识库 + 官方 CLI 语料**搬到一台配置更高的电脑继续开发调试
+- 配套文档：[`environment-setup.md`](environment-setup.md)（版本配套与环境事实的正文）、
+  [`../emulator/README.md`](../emulator/README.md)（模拟器副本）、
+  [`../knowledge-base/VENDORED.md`](../knowledge-base/VENDORED.md)（知识库副本）、
+  [`../pico-cli-corpus/README.md`](../pico-cli-corpus/README.md)（官方语料副本）
+
+---
+
+## 1. 一句话做法
+
+**把整个仓库目录拷过去（或 `git clone` 后再单独拷两个大目录），跑两条脚本，然后构建。**
+模拟器、AVD、知识库、官方语料都已经在仓库里，**不需要登录 PICO、不需要重下 3.4 GB 安装包、
+不需要在 Device Manager 里手工建虚拟设备**。
+
+唯一需要在**新机器上重新装**的是：Android Studio、Android SDK（Platform 35）、Gradle。
+
+---
+
+## 2. 搬什么 / 不搬什么
+
+| 内容 | 本机路径 | 体积 | 怎么搬 | 入库 |
+| --- | --- | --- | --- | --- |
+| 项目源码 | `E:\SpaceTraveler\`（除下面几项） | 小 | git / 直接拷 | ✅ |
+| 手写知识库 | `docs/knowledge-base/` | 0.21 MB | git 自带 | ✅ |
+| 官方 CLI 语料 | `docs/pico-cli-corpus/` | 187.28 MB | **单独拷**（gitignore） | ❌ |
+| 模拟器运行时 | `docs/emulator/pico-sdk/` | 7.30 GB | **单独拷**（gitignore） | ❌ |
+| AVD（含已装 app） | `docs/emulator/avd/` | 12.53 GB | **单独拷**（gitignore） | ❌ |
+| Android Studio | `E:\AndroidDev\android-studio` | 3.0 GB | **不搬**，新机器装 | — |
+| Android SDK（Platform 35） | `E:\AndroidDev\sdk` | 1.9 GB | **不搬**，新机器装 | — |
+| Gradle 8.10.2 + 依赖缓存 | `E:\AndroidDev\gradle-8.10.2`、`E:\AndroidDev\gradle-home` | 0.1 GB + 若干 | **不搬**；新机器有网就自动下载，**没网才需要拷缓存** | — |
+| 离线安装包 | `E:\AndroidDev\downloads\pico_emulator_6.1.0_win.zip` | 3.47 GB | 可选（只在模拟器副本坏了时用来重装） | — |
+| SpaceEngine 安装副本 | `docs/example/` | 4.1 GB | **不要搬、不要入库**（EULA 禁止再分发，见 `.gitignore`） | ❌ |
+
+**总搬运量：约 19.9 GB**（其余忽略）。判据：`git check-ignore -v docs/emulator/avd` 必须命中。
+
+---
+
+## 3. 两种搬法
+
+### 3.1 整盘 / 移动硬盘直接拷（最省事，推荐）
+
+```powershell
+# 源机器
+robocopy "E:\SpaceTraveler" "<目标>\SpaceTraveler" /E /XD .gradle .kotlin build .tmp-sdk .tmp-sdk-core .tmp-shots REASource docs\example /R:1 /W:1 /MT:8
+```
+
+拷完在新机器上跑 §4 第 5 步起。**注意**：`docs/example` 与 `REASource` 千万别带（前者是商业软件安装副本，
+后者是提取资源，见 `asset-sourcing.mdc` / `algorithm-provenance.mdc`）。
+
+### 3.2 git + 单独拷大目录
+
+```powershell
+# 新机器
+git clone <仓库地址> SpaceTraveler
+# 再从旧机器拷两个目录（或移动硬盘）：
+#   docs\emulator\        （pico-sdk + avd）
+#   docs\pico-cli-corpus\ （官方语料）
+```
+
+`docs/knowledge-base/` 已在仓库里，clone 就带上了。
+
+---
+
+## 4. 新机器上的完整步骤
+
+| # | 做什么 | 命令 / 判据 |
+| --- | --- | --- |
+| 1 | 装 **Android Studio 2025.1.4.8**（`2025.1.1 ~ .4` 之一，**不要 2026.x**） | 插件 `idea-version=251.*`，装新版插件加载不了 |
+| 2 | IDE 里装 **PICO Spatial Plugin 6.1.1**（`Install Plugin from Disk` 选 zip，**不要解压**） | `Settings → Plugins` |
+| 3 | 装 **Android SDK**：`platforms;android-35`、`sources;android-35`、`build-tools;36.0.0`、`platform-tools` | `sdkmanager --sdk_root=<新SDK>` |
+| 4 | 把仓库放到目标位置（路径**可以有中文/空格**，但建议短路径） | 例如 `D:\SpaceTraveler` |
+| 5 | **重定位 AVD 里写死的绝对路径** | `powershell -File tools/emulator/relocate-avd-paths.ps1` |
+| 6 | **冷启动模拟器** | `powershell -File tools/emulator/restart-clean.ps1`，看到 `[4/4]` 后 `adb devices` 有 `emulator-5554 device` |
+| 7 | 写 `local.properties`（**已 gitignore，clone 后不存在**） | `sdk.dir=<新SDK路径>`（Windows 写法：`sdk.dir=D\:\\AndroidDev\\sdk`） |
+| 8 | 构建并装包 | 见 §6.1 |
+| 9 | （可选）重指 pico-cli 语料的 Junction | 见 §6.4 |
+| 10 | 跑验收清单 | 见 §7 |
+
+> **第 5 步不能跳**：`Pico.ini` 的 `path=` 与 `hardware-qemu.ini` 的 `kernel.path` 是绝对路径，
+> 不重写会报 `Unknown AVD name [Pico]` 或"找不到 kernel"。
+
+### 4.1 第二台机器实测记录（2026-11-10，构建链路）
+
+| 项 | 实测值 |
+| --- | --- |
+| 宿主 | Intel Core Ultra 9 185H / 22 逻辑核 / **39.4 GB** 内存 / Windows 11 26200 |
+| 仓库根 | **`E:\pico\SpaceTraveler`**（交接里写的 `E:\SpaceTraveler` 是**源机器**路径，本机不存在） |
+| 装到 | `E:\AndroidDev\{android-studio, sdk, gradle-home, downloads}`（E: 剩 34 GB，够用） |
+| Android Studio | **251.27812.49.0-AI**（2025.1.4.8 便携 zip，解压即用，没走走安装器） |
+| AS 自带 JBR | **21.0.8**（构建用它，不要用系统 JDK） |
+| Android SDK | `platforms;android-35`（rev 2）、`sources;android-35`、`build-tools;36.0.0`、`platform-tools` |
+| PICO 插件 | **6.1.1**（`SpatialPlugin-6.1.1.jar`，`idea-version 251.*`）→ `<AS>\plugins\PICOSpatial\lib\` |
+| Gradle | **8.10.2**，用腾讯镜像的 zip 手工灌进 `GRADLE_USER_HOME\wrapper\dists` |
+
+构建与测试（**构建链路已验证**；这一轮跑的就是第二台机器本身，不再是"同机换路径"）：
+
+| 命令 | 结果 |
+| --- | --- |
+| `.\gradlew.bat :app:assembleDebug` | **BUILD SUCCESSFUL in 5m22s**；`app-debug.apk` **49.93 MB**，`versionName=6.1.9`、`compileSdk=35`、清单含 18 条 `pico.spatial` |
+| `.\gradlew.bat :app:testDebugUnitTest` | **BUILD SUCCESSFUL in 19s**；**150 套 / 1461 例 / 0 失败**（与源机器基线一致） |
+| `python tools/index/build_index.py --check` | 退出码 **0** |
+
+四条落地要点：
+
+1. **`local.properties` 要手写**：`sdk.dir=E\:\\AndroidDev\\sdk`（反斜杠必须转义；本文件已 gitignore）。
+2. **插件是 zip 且带一层目录**：市场下到的包结构是 `SpatialPlugin/lib/*.jar`，解压时要
+   `tar.exe -x -f <zip> -C <AS>\plugins\PICOSpatial --strip-components=1`，
+   否则会多出一层 `SpatialPlugin\`。判据：`<AS>\plugins\PICOSpatial\lib\SpatialPlugin-6.1.1.jar` 存在。
+3. **`sdkmanager` 用系统 JDK 21 也能跑**（`cmdline-tools` 12.0，先 `--licenses` 再装包）；
+   **构建**仍要 `JAVA_HOME=<AS>\jbr`。
+4. **Gradle wrapper 的坑（本机实测）**：`curl` 能连 `services.gradle.org`（0.5 MB/s），
+   但 **JVM 直接 connect timeout**，`gradlew` 报 `Downloading ... failed: timeout`。绕法：
+   从 `https://mirrors.cloud.tencent.com/gradle/gradle-8.10.2-bin.zip` 下（**136,715,430 字节**），
+   解压到 `GRADLE_USER_HOME\wrapper\dists\gradle-8.10.2-bin\a04bxjujx95o3nb99gddekhwo\`
+   （该目录名 = `distributionUrl` 的 MD5-base36，**换 URL 就会变**，不要照抄到别的版本），
+   同目录再放一份 `gradle-8.10.2-bin.zip` 与空文件 `gradle-8.10.2-bin.zip.ok`，
+   之后 `gradlew` 不再联网。判据：`.\gradlew.bat --version` 打印 `Gradle 8.10.2` 且无 Downloading 行。
+
+> **本机没有 `.git`**（传输包排除了它），所以交接里"工作区未提交 / 分支 `feature/tiered-rendering`"
+> 在这台机器上不适用。要恢复版本历史，得从源机器补 `.git` 目录或走远端仓库 —— 这是流程取舍，需先定。
+
+模拟器（**本机已验证**）：
+
+| 项 | 结果 |
+| --- | --- |
+| 重定位 | `relocate-avd-paths.ps1` 改 **6 个文件 / 14 行**（`emu-launch-params.txt` 2 行、`hardware-qemu.ini` 9 行、`Pico.ini` 1 行、2 个 qcow2 头各 1）；**连跑第二次输出 `0 个文件 / 0 行`** |
+| 冷启动 | `restart-clean.ps1` 打印完成行；`adb devices` → `emulator-5554 device`；`sys.boot_completed=1` |
+| AVD 里的 app | `pm path` 有输出、`versionName=6.1.9`、`lastUpdateTime=2026-11-09 10:59:50`；启动后进程存活、无 `FATAL` / `Kill self` |
+| 画面 | `python tools/emulator/shot.py ... --burst 6 --hide-panels` → **2064×2208**，`mean=85.0` / `var=7411.9`；隐藏面板前界面文本为「驾驶台 / 航行中 / 已抵达：太阳系 · 海王星轨道外侧（日距 99.0 AU）」 |
+
+> 第一次冷启动**会失败**，报 `Could not open backing file: ... 系统找不到指定的路径`：
+> `system/vendor.img.qcow2` 的**镜像头里**写死了源机器的 `E:\AndroidDev\pico-sdk\...`。
+> 已修进重定位脚本，根因与判据见 [`../bugs/BUG-0061`](../bugs/BUG-0061-avd-qcow2-backing-old-sdk-path.md)。
+
+### 4.2 第二台机器实测记录（2026-11-10，IDE 链路）
+
+AS 配置目录是 **`%APPDATA%\Google\AndroidStudio2025.1.4`**（`2025.1.4` 是完整版本号，**不是** `2025.1`，
+查配置/log 别用错的目录名）。日志在 `%LOCALAPPDATA%\Google\AndroidStudio2025.1.4\log\idea.log`。
+
+| 项 | 结果 |
+| --- | --- |
+| SDK 自动识别 | 建了联接 `%LOCALAPPDATA%\Android\Sdk` → `E:\AndroidDev\sdk`，AS 按默认位置找到 SDK；日志 `Adding SDK: Android API 35` |
+| 首启向导 | 首启是 `Android Studio Setup Wizard`；在 `<AS>\bin\idea.properties` 追加 **`disable.android.first.run=true`** 后重启 → 窗口变 `Welcome to Android Studio` |
+| 插件加载 | `idea.log` 的 `Loaded bundled plugins:` 列表里出现 **`PICO Spatial (CN) (6.1.1)`**，两轮启动都有，无 `incompatible` / `PluginException` |
+| Gradle 同步 | 打开 `E:\pico\SpaceTraveler` → `Gradle sync finished in 4 m 27 s`、`onSuccess(RESOLVE_PROJECT:0)`，窗口标题变 `SpaceTraveler – README.md` |
+| 用的 JDK / 缓存 | `JDK jbr-21 E:/AndroidDev/android-studio/jbr`；同步后 `C:\Users\<user>\.gradle` **不存在**，缓存全在 `E:\AndroidDev\gradle-home`（2.5 GB） |
+
+三个必须写进环境变量 / 属性的点：
+
+1. **`GRADLE_USER_HOME=E:\AndroidDev\gradle-home` 要设成用户级环境变量**。只在当前 shell 里设，
+   AS 从桌面图标启动时读不到，会去 `~\.gradle` 重新下载 136 MB（[§4.1 第 4 点](#41-第二台机器实测记录2026-11-10构建链路)的 JVM 超时就会复现）。
+   判据：同步后 `Test-Path ~\.gradle` 为 `False`。
+2. **`disable.android.first.run=true`** 是官方支持的首启开关，用在「SDK 已由 `sdkmanager` 装好、不想人工点向导」的情况。
+   该文件是 ISO-8859-1 properties，**只写 ASCII**，中文注释会变乱码。
+3. **`%LOCALAPPDATA%\Android\Sdk` 联接**比在向导里手点路径可靠：`mklink /J` 一次，之后所有工具都按默认位置找。
+
+**本轮没做的**：真机任一效果；PICO Spatial Tools 菜单里的**模拟器启停 / 设备面板**（那要人工点菜单，
+只能验证到"插件被加载"这一层）。
+
+### 4.3 第二台机器实测记录（2026-11-10，五个预研工程）
+
+全部用根 wrapper + `-p`，`JAVA_HOME=E:\AndroidDev\android-studio\jbr`，**不依赖 Android SDK**：
+
+| 命令 | 退出码 | 耗时 | 输出要点 |
+| --- | --- | --- | --- |
+| `-p pre_dev_tech_probe run --args="doctor"` | 0 | 44 s | 索引 `symbols.json` 可读、**4307** 条目；adb 自动取 `E:\AndroidDev\sdk\platform-tools\adb.exe`；设备 `emulator-5554`；应用 pid 3599；前台 `com.spacetraveler/.platform.LaunchActivity` |
+| `-p pre_dev_tech_probe test` | 0 | 3 s | 无失败 |
+| `-p pre_dev_celestial_lab test` | 0 | 28 s | 无失败 |
+| `-p pre_dev_celestial_lab run --args="render planet --size 256 --seed 7 --preset earthlike"` | 0 | 2 s | `out\planet-earthlike-seed7-256.png`；亮度 0.168 / 对比度 0.120 / 像素 65536 |
+| `-p pre_dev_navigator_voice run --args="sample"` | 0 | 6 s | 写 `sample\universe-context.json`（生成物，但**不在 `.gitignore` 里**；要长期当夹具就保留并入库，否则记得它是可重生成的） |
+| `-p pre_dev_audio_synthesis run --args="list"` | 0 | 6 s | 列出 6 个基础音效与黑洞档案 |
+| `-p pre_dev_sky_lab run --args="render galaxy --width 256 --seed 7"` | 0 | 32 s | `out\sky-galaxy-seed7-256x128.png`；亮度 0.016 / 对比度 0.049 / 星系 27 / 星点 5916 |
+
+两点：
+
+1. **首次构建要联网**拉 kotlin 2.0.0 / junit 依赖（本机可达，无需额外配置仓库）。
+2. **产物都在各工程 `out/`**（各自 `.gitignore` 已覆盖）；`pre_dev_navigator_voice\sample\universe-context.json` 由 `sample` 命令生成、**没有被 ignore**，git 化之后会以未跟踪文件出现——不是垃圾，也不是必须提交的契约。
+
+---
+
+## 5. 模拟器怎么更新
+
+| 场景 | 做法 | 代价 |
+| --- | --- | --- |
+| **只想更新官方 CLI 语料**（不是模拟器本体） | `npx -y @picoxr/pico-cli@latest knowledge pull`，参数见 [`../pico-cli-corpus/README.md`](../pico-cli-corpus/README.md) | 几百 MB 下载 |
+| **PICO 插件提示有新模拟器** | IDE `Settings → Languages & Frameworks → PICO Spatial Tools` → 勾选 PICO Emulator → Apply。装完后把新树**整体覆盖**到 `docs/emulator/pico-sdk/`（保留 `emulator/` + `system-images/` 两层），再跑重定位 + 冷启动 | 3.4 GB 下载 |
+| **手上有离线 zip** | 解压 `pico_emulator_<版本>_win.zip` 覆盖 `docs/emulator/pico-sdk/`，再跑重定位 + 冷启动 | 无下载 |
+| **AVD 坏了 / 想换干净数据** | 备份后删 `docs/emulator/avd/Pico.avd/userdata-qemu.img.qcow2`，热启动会自动重建空数据盘 → **app 需重装** | 12.8 GB → 只剩系统盘 |
+
+更新后必做（三条，缺一条就可能白排查半天）：
+
+1. `powershell -File tools/emulator/relocate-avd-paths.ps1`
+2. `powershell -File tools/emulator/restart-clean.ps1`（**冷启动**，不加载旧快照）
+3. 核对版本：`docs/emulator/pico-sdk/emulator/source.properties` 的
+   `Pkg.Revision=6.1.0` / `Pkg.BuildId=2609020103`；
+   跨 6.1 → 6.2 时**插件与 BOM 必须一起升**（KB §1.1：BOM 6.2.6 要插件 6.2.2，还没上市场）
+
+---
+
+## 6. 逐子工程构建说明
+
+仓库里是一个主工程 + 5 个**独立**的 JVM 预研工程。它们各自有 `settings.gradle.kts`，
+共用根目录的 Gradle wrapper（用 `-p <目录>` 指定）。
+
+### 6.0 通用前置（所有 Gradle 工程都要）
+
+```powershell
+$repo = (Get-Location).Path                       # 在仓库根执行
+$env:JAVA_HOME = "<Android Studio>\jbr"           # JBR 21，不是 17
+$env:ANDROID_HOME = "<Android SDK 路径>"           # 只有 :app 和 tools 需要
+```
+
+> 不要设 `ANDROID_HOME=docs/emulator/pico-sdk`（那里只有 android-34，会误报缺 Platform 35）。
+
+### 6.1 主工程 `:app`（Android / PICO Spatial）
+
+| 项 | 值 |
+| --- | --- |
+| SDK BOM | **6.1.9**（`gradle/libs.versions.toml`） |
+| compileSdk / minSdk / targetSdk | 35 / 35 / 35 |
+| 依赖仓库 | 需要 `https://artifact.bytedance.com/repository/Volcengine` |
+| 构建用的 SDK | `<Android SDK>`（Platform 35），写在 `local.properties` |
+| 模拟器 | **不参与构建**，只在装包/运行时用 |
+
+```powershell
+.\gradlew.bat :app:assembleDebug            # 产物 app\build\outputs\apk\debug\app-debug.apk
+.\gradlew.bat :app:testDebugUnitTest        # 单元测试（当前基线：150 套 / 1461 例 / 0 失败）
+.\gradlew.bat :app:installDebug             # 装到已启动的模拟器（需 adb 可达）
+
+# 手动装包（adb 用仓库内那份）
+& "$repo\docs\emulator\pico-sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+### 6.2 五个 `pre_dev_*` 预研工程（纯 JVM，**不需要** Android SDK / 模拟器）
+
+| 目录 | 做什么 | 入口 |
+| --- | --- | --- |
+| `pre_dev_tech_probe` | 只读分析父项目源码 / 索引 / 运行日志，产出文本报告 | `com.spacetraveler.predev.techprobe.MainKt` |
+| `pre_dev_celestial_lab` | 天体外观与地表世界，离屏 CPU 渲染（确定性静帧） | `...predev.celestial.MainKt` |
+| `pre_dev_navigator_voice` | 导航员语音：语音 → 本地小模型 + 宇宙上下文 → 反馈 | `...predev.navigator.MainKt` |
+| `pre_dev_audio_synthesis` | 程序化 / 离线 / 确定性音效合成（产出 WAV） | `...predev.audio.MainKt` |
+| `pre_dev_sky_lab` | 星系 / 星系团天球背景离屏渲染 | `...predev.sky.MainKt` |
+
+统一命令（在仓库根执行，全部**不需要 Android SDK**；`JAVA_HOME=<AS>\jbr` 或任意 JDK 21）：
+
+```powershell
+.\gradlew.bat -p pre_dev_tech_probe        test                         # 单测
+.\gradlew.bat -p pre_dev_tech_probe        run --args="doctor"          # 环境自检：索引 / adb / 设备 / 前台 Activity
+.\gradlew.bat -p pre_dev_celestial_lab     test
+.\gradlew.bat -p pre_dev_celestial_lab     run --args="render planet --size 256 --seed 7 --preset earthlike"
+.\gradlew.bat -p pre_dev_navigator_voice   run --args="sample"          # 写 sample\universe-context.json，可手改后再 --file
+.\gradlew.bat -p pre_dev_audio_synthesis   run --args="list"            # 列出全部音效 / 黑洞档案
+.\gradlew.bat -p pre_dev_sky_lab           run --args="render galaxy --width 256 --seed 7"
+```
+
+> 上一版这里写的是 `--args="..."`（占位符），照抄会跑不起来。上面的参数取自各工程 `README.md`，
+> 也在第二台机器上实跑过（见 §4.3）。
+
+各工程 `README.md` 里有该工程自己的参数说明与交付物路径（多数落到 `out/`）。
+共同点：Kotlin 2.0.0 + JVM 工具链 **21**，首次构建要联网拉 kotlin/junit 依赖。
+
+### 6.3 `tools/`（Python 3 + PowerShell）
+
+| 工具 | 依赖 | 用途 |
+| --- | --- | --- |
+| `tools/index/build_index.py` | Python 3 标准库 | 生成 / 校验代码索引（`--check` 是收尾门槛） |
+| `tools/emulator/restart-clean.ps1` | 仓库内模拟器 | 冷启动清渲染池 |
+| `tools/emulator/relocate-avd-paths.ps1` | 仓库内模拟器 | 换机后重写 AVD 绝对路径 |
+| `tools/emulator/shot.py`、`capture-burst.ps1` | Python 3 / adb | 截图取证 |
+| `tools/debug/send-command.ps1` | adb forward | 走调试通道发指令（`res`、`planet 80`…） |
+| `tools/tripo3d/` | Python + **Tripo API key（额度为 0）** | 生成静态 GLB，**默认不用**（见 `asset-sourcing.mdc`） |
+
+```powershell
+python tools/index/build_index.py --check     # 退出码 0 才算索引一致
+python tools/emulator/shot.py --help
+.\tools\debug\send-command.ps1 "res"
+```
+
+### 6.4 `docs/`（知识库 + 官方语料，无构建）
+
+- 知识库：`docs/knowledge-base/`（Markdown，读就完了；改它就是"回写知识库"）
+- 官方语料：`docs/pico-cli-corpus/pico-sdk/6.1/agent-vault/spatial/`
+
+`pico-cli` 只认 `%LOCALAPPDATA%\PICO\sdk`，所以要在**新机器**上做一次目录联接：
+
+```powershell
+cmd /c rmdir "$env:LOCALAPPDATA\PICO\sdk"          # 存在才需要，删的是联接不是内容
+cmd /c mklink /J "$env:LOCALAPPDATA\PICO\sdk" "<仓库根>\docs\pico-cli-corpus\pico-sdk"
+Test-Path "$env:LOCALAPPDATA\PICO\sdk\6.1\agent-vault\spatial\experience\index.md"   # True
+```
+
+---
+
+## 7. 验收清单（搬完必须逐条过）
+
+| # | 检查 | 判据 |
+| --- | --- | --- |
+| 1 | 大目录没进 git | `git check-ignore -v docs/emulator/avd docs/emulator/pico-sdk docs/pico-cli-corpus/pico-sdk` 三行都有输出 |
+| 2 | 模拟器文件完整 | `docs/emulator/pico-sdk` 274 文件 / 7.30 GB；`docs/emulator/avd` ≈ 12.53 GB（**从传输包解出来是 10.84 GB / 29 文件**：包里排除了 `snapshots/` 与锁文件，属正常，不是缺文件） |
+| 3 | 模拟器能起 | `restart-clean.ps1` 打印 `完成：空间渲染资源池已随冷启动清零。` |
+| 4 | 设备在线 | `<adb> devices` → `emulator-5554	device`；`getprop sys.boot_completed` → `1` |
+| 5 | app 还在 AVD 里（走副本的话） | `<adb> shell pm path com.spacetraveler` 有输出 |
+| 6 | app 能跑 | `am start` 后 logcat 出现 `OPENING: 太阳系 · 轨道外侧 船位=...`，进程不退出 |
+| 7 | 构建通过 | `.\gradlew.bat :app:assembleDebug` 成功 |
+| 8 | 单测通过 | `.\gradlew.bat :app:testDebugUnitTest` 0 失败（基线见最近一份交接文档） |
+| 9 | 索引一致 | `python tools/index/build_index.py --check` 退出码 0 |
+| 10 | 知识库可读 | `docs/knowledge-base/pico-emulator/05-observed-limits.md` 打得开，`C30` 等编号在 |
+| 11 | 官方语料可搜 | `rg -l "WindowContainer" docs/pico-cli-corpus/pico-sdk/6.1/agent-vault/spatial/documentation` 有结果 |
+
+---
+
+## 8. 故障排查
+
+| 现象 | 原因 | 处理 |
+| --- | --- | --- |
+| `Unknown AVD name [Pico]` | 没设 `ANDROID_AVD_HOME`，或 `Pico.ini` 的 `path=` 还是旧机器路径 | 跑 `relocate-avd-paths.ps1`；用 `restart-clean.ps1`（自己设三个环境变量） |
+| 启动报找不到 kernel / system.img | `hardware-qemu.ini` 里 `kernel.path` 是旧路径 | 同上；或删 `hardware-qemu.ini` 让它按 `config.ini` 重新生成 |
+| app 起来 12–24 s 就被杀，日志 `Kill self because of LowMemory.` | 旧快照里的内存状态坏了，或**宿主内存不足** | 冷启动（不加载快照）；宿主 16 GB 时先关 IDE / 浏览器（见 KB §4） |
+| `adb devices` 空 | 新机器 PATH 没有 adb，或 adb server 是旧版本 | 用仓库内 `docs/emulator/pico-sdk/platform-tools/adb.exe` |
+| 脚本报 `Unexpected token` 且中文乱码 | `.ps1` 存成了 **UTF-8 无 BOM**，PowerShell 5.1 按 ANSI 读 | 存回 UTF-8 **带 BOM**（本仓库脚本都是带 BOM 的） |
+| `restart-clean.ps1` 跑完不退出 | 旧版本没重定向 qemu 的 stdout（2026-11-10 已修） | 用当前版本；或手动 `Stop-Process` 掉 qs 外壳 |
+| `gradlew` 报 `local.properties` 缺 sdk.dir | clone 后该文件不存在（gitignore） | 按 §4 第 7 步写 |
+| 构建报找不到 `com.pico.spatial` | 少了 Volcengine 仓库，或 BOM 版本写错 | 检查 `settings.gradle.kts` 与 `libs.versions.toml`（不要猜版本号） |
+| `gradlew` 报 `Downloading https://services.gradle.org/... failed: timeout` | JVM 连不上 services.gradle.org（**同一台机器 `curl` 却能通**） | 按 §4.1 第 4 条手工灌 wrapper 缓存；或用镜像 zip 解出的 `gradle-8.10.2\bin\gradle.bat` |
+| AS 便携版 `plugins\` 里看不到 PICO Spatial | 只解了 AS，插件没装（插件不会随 AS 带） | 解压插件 zip 到 `<AS>\plugins\PICOSpatial`，**加 `--strip-components=1`**（见 §4.1 第 2 条） |
+| 冷启动报 `Could not open backing file: ... 系统找不到指定的路径` | `system.img.qcow2` / `vendor.img.qcow2` 的**头里**写着源机器的 `...\pico-sdk\...`（旧版重定位只改 ini/txt） | 跑当前版 `relocate-avd-paths.ps1`（已含 qcow2 rebase）；判据见 [BUG-0061](../bugs/BUG-0061-avd-qcow2-backing-old-sdk-path.md) |
+| AS 首启停在上一步、点不完向导（或想无人值守） | Setup Wizard 在没有 SDK 配置时必现 | `<AS>\bin\idea.properties` 追加 `disable.android.first.run=true`（ASCII）；重启后是 `Welcome to Android Studio`（§4.2） |
+| AS 里同步时又去下 Gradle / 报 `Downloading ... timeout` | `GRADLE_USER_HOME` 只在某个 shell 里设过，从图标启动读不到 | 设**用户级**环境变量 `GRADLE_USER_HOME`；判据 `Test-Path ~\.gradle` 为 False（§4.2） |
+| 找不到 AS 的配置 / 日志目录 | 目录名带**完整**版本号 | `%APPDATA%\Google\AndroidStudio2025.1.4`、`%LOCALAPPDATA%\Google\AndroidStudio2025.1.4\log` |
+| 模拟器已起、脚本也打印完成行，但**命令不返回**（只在接管道 / 重定向时） | qemu 继承了调用方的输出句柄，写端永不关闭（[BUG-0062](../bugs/BUG-0062-restart-clean-hangs-when-output-piped.md)） | **不要把脚本输出接管道**：直接 `powershell -File tools/emulator/restart-clean.ps1`，另开终端 `adb devices`；或 `Start-Process powershell -ArgumentList ... -Wait` |
+| 首次构建卡在下载 | 新机器无网 | 把旧机器 `E:\AndroidDev\gradle-home` 拷到新机器，设 `GRADLE_USER_HOME` |
+
+---
+
+## 9. 打包成 zip 走网络传（本机已做过一次）
+
+适用于**没有移动硬盘、只能靠网盘 / 内网传输**的情况。2026-11-10 实际打过一版，
+下面是可以照抄的做法与踩到的坑。
+
+### 9.1 产物
+
+| 项 | 值 |
+| --- | --- |
+| 文件 | `E:\st-transfer\SpaceTraveler-2026-11-10.zip` |
+| 包体积 | **12.58 GB**（解压后 18.59 GB / 3 318 条目） |
+| 校验 | 同目录 `SpaceTraveler-2026-11-10.zip.sha256.txt`（SHA256 见文件内） |
+| 压缩率 | **整体降到 67.7%**（18.59 → 12.58 GB），但各文件极不均：`system.img` 压到 **48.3%**（省 3.36 GB）、`userdata-qemu.img.qcow2` 只到 **88.3%**（省 1.15 GB，里面大部分是 zstd 压缩簇）、`system.img.qcow2` 到 7.4%（0.84 GB，基本全是压缩簇）、`cache.img` 到 0.4%。所以别指望 19 GB 变成 8 GB |
+
+> 为什么包比 §2 的 19.9 GB 小：包里**排除了 AVD 快照**（`Pico.avd/snapshots/`，1.7 GB）。
+> 我们一律冷启动，快照既用不到、又可能带坏状态（见 §8 第 3 行）。
+
+### 9.2 打包命令（PowerShell，Windows 自带 `tar.exe`，不需要装 7-Zip）
+
+```powershell
+# 先停模拟器！否则 userdata-qemu.img.qcow2 正在被 guest 写，打出来是"撕裂"镜像
+& "docs\emulator\pico-sdk\platform-tools\adb.exe" emu kill
+Get-Process qemu-system-x86_64 -ErrorAction SilentlyContinue | Stop-Process -Force
+
+$out = "E:\st-transfer\SpaceTraveler-2026-11-10.zip"
+$excl = @(
+  "SpaceTraveler/.git","SpaceTraveler/.tmp","SpaceTraveler/.tmp-sdk","SpaceTraveler/.tmp-sdk-core",
+  "SpaceTraveler/.tmp-shots","SpaceTraveler/.gradle","SpaceTraveler/.kotlin","SpaceTraveler/build",
+  "SpaceTraveler/build-log.txt","SpaceTraveler/.logs-ptr*","SpaceTraveler/.tmp-deps.txt","SpaceTraveler/.tmp-applog.txt",
+  "*/.gradle","*/.kotlin","*/build","*/out","*/__pycache__",
+  "SpaceTraveler/docs/example","SpaceTraveler/REASource","SpaceTraveler/local.properties",
+  "SpaceTraveler/tools/tripo3d/.env",
+  "SpaceTraveler/docs/emulator/avd/Pico.avd/snapshots",
+  "SpaceTraveler/docs/emulator/avd/Pico.avd/multiinstance.lock",
+  "SpaceTraveler/docs/emulator/avd/Pico.avd/hardware-qemu.ini.lock"
+)
+$args = @("-a","-c","-f",$out,"--options=zip:compression-level=1") +
+        ($excl | ForEach-Object { "--exclude=$_" }) + @("-C","E:\\","SpaceTraveler")
+Start-Process tar.exe -ArgumentList $args -NoNewWindow -Wait
+```
+
+`--options=zip:compression-level=1` 不是为了省时间好看：默认级别在 18 GB 已压缩数据上
+只有 ~8 MB/s（白烧 40 分钟），level 1 约 40 MB/s，体积只差 2–3%。
+
+### 9.3 必须排除的四类（漏一类就出事）
+
+| 类别 | 具体 | 为什么 |
+| --- | --- | --- |
+| EULA 禁止再分发 | `docs/example/`（SpaceEngine 副本）、`REASource/` | 见 `algorithm-provenance.mdc` |
+| 密钥 | `tools/tripo3d/.env` | 真实 API key；`.env.example` 是模板，可以带 |
+| 机器特定 | `local.properties` | 写的是本机 SDK 路径，到新机器一定是错的（按 §4 第 7 步重写） |
+| 产物与垃圾 | `build/`、`out/`、`.gradle/`、`.kotlin/`、`.tmp*/`、`.logs-ptr*.txt`、`__pycache__/` | 可再生；其中 `.logs-ptr3.txt` 一个就 1.3 GB 的 logcat 转储 |
+
+**注意** `--exclude=*/build` 这类模式里 `*` 会跨 `/` 匹配，所以 `*/build` 能盖住
+`pre_dev_sky_lab/build`、`app/build` 等所有层级；但**子工程各自的 `.gradle/`、`.kotlin/`
+必须单独排**（`*/.gradle`），只排根目录那个不够。
+
+### 9.4 收包必须机器校验，不能看大小
+
+```powershell
+python tools\env\verify-transfer-zip.py E:\st-transfer\SpaceTraveler-2026-11-10.zip
+```
+
+脚本判三件事，任何一条不过就退出码 1：禁止项是否混入、19 个必备条目是否齐全、
+四个大文件的 **CRC32** 是否与源文件一致（zip 中央目录里存着 CRC，直接比）。
+
+然后**再解一份到别的路径当新机器跑**（这一步才证明包能用，而不是"能解开"）：
+
+```powershell
+mkdir E:\st-verify
+tar.exe -x -f E:\st-transfer\SpaceTraveler-2026-11-10.zip -C E:\st-verify   # 约 1 分钟
+cd E:\st-verify\SpaceTraveler
+powershell -File tools\emulator\relocate-avd-paths.ps1
+powershell -File tools\emulator\restart-clean.ps1
+```
+
+2026-11-10 实测结果：重定位改 **6 个文件 / 14 行**（含 2 个 qcow2 头，见 §4.1 与 BUG-0061）；
+冷启动后 `sys.boot_completed=1`、`pm path com.spacetraveler` 有输出、app 起来后星图正常渲染（截图存 `E:\st-transfer\verify-shot.png`）。
+
+### 9.5 到新机器上解包
+
+```powershell
+# 1) 校验完整性（必须在解压前做，坏包解到一半最难查）
+certutil -hashfile SpaceTraveler-2026-11-10.zip SHA256     # 与 .sha256.txt 比
+
+# 2) 解压（解到顶层，包内已经带 SpaceTraveler\ 这一层）
+tar.exe -x -f SpaceTraveler-2026-11-10.zip -C D:\
+
+# 3) 之后完全按 §4 第 4 步往下走
+```
+
+### 9.6 不要做
+
+- ❌ **模拟器运行中打包**：qcow2 正在被写，包里是撕裂镜像（本次第一遍就踩了，CRC 一比对就露馅）
+- ❌ 用 PowerShell 的 `Compress-Archive`：单文件 >2 GB 会失败，也不支持 zip64
+- ❌ 只拿 `Get-FileHash` 比 zip 的哈希就认为包没问题 —— 哈希只证明"传输没坏"，不证明"内容对"
+- ❌ 把 `docs/emulator` 拆出去另发一个包却忘了告诉对方"要合回同一层"（包内路径是 `SpaceTraveler/...`）
+
+---
+
+## 10. 不要做
+
+- ❌ 把 `REASource/`、`docs/example/`、`.tmp-shots/`、`build/` 拷到新机器（无关 + 商业软件 EULA 风险）
+- ❌ 在模拟器**运行中**拷贝 `docs/emulator/avd`（qcow2 正在写，拷出来是坏镜像）
+- ❌ 拷完直接热启动（快照里是旧路径，且渲染池可能是满的）
+- ❌ 把 `ANDROID_HOME` 指向 `docs/emulator/pico-sdk` 去构建
+- ❌ 为了"省事"把 20 GB 二进制 `git add` 进去（push/clone 会不可用）
+- ❌ 新机器上把旧机器的绝对路径（`E:\AndroidDev\...`）写回脚本 —— 脚本已按 `$PSScriptRoot` 解析

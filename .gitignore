@@ -1,0 +1,94 @@
+# 商业游戏安装目录：第三方版权物，不参与构建、不入库。
+# - 4.01 GB，含 .pak 打包贴图（单个 GalaxiesTex.pak 804 MB）
+# - SpaceEngine 的 EULA 明文禁止反向工程与再分发
+# - 该目录只作为「参考素材」存在于本机，任何代码都不得从它派生
+/REASource/
+
+# ---------------------------------------------------------------------------
+# Android / Gradle
+# ---------------------------------------------------------------------------
+.gradle/
+build/
+/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+captures/
+
+# ---------------------------------------------------------------------------
+# 凭据：只提交 .env.example
+# ---------------------------------------------------------------------------
+**/.env
+!**/.env.example
+
+# ---------------------------------------------------------------------------
+# 生成产物与 IDE
+# ---------------------------------------------------------------------------
+/tools/*/out/
+__pycache__/
+.idea/
+*.iml
+.DS_Store
+
+# 调试用的截图 / 导出的程序化贴图（模拟器截图能拿到，但都是「看一眼就扔」的取证材料，
+# 见 docs/architecture/PICO-emulator-capability.md §6.1 与 .cursor/skills/emulator-screenshot/SKILL.md）
+/.tmp-shots/
+/.tmp-captures/
+/.tmp-deps.txt
+
+# 本机临时工作目录（截图连拍、logcat 落盘、SDK 反编译核对，全是本地产物）
+/.tmp/
+
+# 模拟器取证的截图与放大的截图（"看一眼就扔"；判据写在日志里，不靠图片存档）
+/build-artifacts/
+
+# 单测导出的离线预览（`SurfaceViewPreviewTest` 写 `artifacts/t2/`）与本机取证截图 / 日志：
+# 可由测试与模拟器重新生成，不入库（赛事要求公开仓库，图片会让仓库膨胀）。
+/artifacts/
+
+# 仓库根下的调试截图与 uiautomator dump：
+# 根目录只放工程文件，这些是「看一眼就扔」的取证材料。
+# 注意必须锚定根目录（`/*`）—— `app/src/main/assets/` 下的贴图要入库。
+/*.png
+/*.jpg
+/*.xml
+
+# logcat 指针（本机调试用）
+/.logs-ptr*.txt
+
+# gradle 输出 dump 与一次性分析脚本（"看一眼就扔"：结论写进 docs/，文件不入库）
+/dust-tests*.txt
+/probe.txt
+/tools/tmp-*.py
+/tools/emulator/_tmp_*.py
+
+# 空的本地 vendor 目录占位（真正入库的第三方源码带 SOURCE.md，见 asset-sourcing.mdc）
+/tools/vendor/
+
+# SDK 包临时解包目录（核对 API 签名时用，属于本地产物）
+/.tmp-sdk/
+# 同上（另一次解包的目录名，2026-11-07 误入库后补规则）
+/.tmp-sdk-core/
+# logcat 落盘（取证用，结论进 docs/，文件不入库）
+/.tmp-applog.txt
+
+# ── 商业软件安装目录（不得入库，不得逆向）
+# docs/example 是 SpaceEngine 的完整安装副本（SpaceEngine.exe / data/catalogs/*.pak /
+# data/shaders / DE436.pak 等，约 4.1 GB）。EULA 明确禁止反编译与再分发，
+# 而本仓库要公开给赛事评审 → 只能留作本地参考，绝不入库。
+docs/example/
+
+# gradle 构建输出落盘（本机 debug 用）
+/build-log.txt
+
+# ---------------------------------------------------------------------------
+# 随仓库携带的开发环境副本（2026-11-10，为「整包搬到另一台电脑」准备）
+# 体积大、且都是可从官方重装的产物 → 不入库；搬机时直接拷文件夹或打压缩包。
+# 知识库文本 docs/knowledge-base/ 与 pico-cli 的 .pico-env.json 仍然入库。
+# 判据：git check-ignore -v docs/emulator/avd 必须命中。
+# ---------------------------------------------------------------------------
+/docs/emulator/pico-sdk/
+/docs/emulator/avd/
+/docs/emulator/installers
+/docs/pico-cli-corpus/pico-sdk/
