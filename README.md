@@ -170,7 +170,7 @@
 | **内存** | ⚠️ 15.77 GB。**PICO 真实门槛是 `memoryCheckFloorGb=15`，本机过线，已实测能 boot**；但"IDE + Gradle + 模拟器"同时开会紧张。**2026-11-06 实测**：模拟器 + Cursor + 浏览器 + 豆包 + Steam 全开时，提交内存 `34.99 / 35.75 GB` 顶格、物理可用 **0 MB**，表现为**整个模拟器窗口卡死**（不是 app 卡死，判据见 KB `02-environment.md` §4.5）。清理后 `30.12 GB`、可用 `2266 MB`。**页面文件仍是系统自动管理（上限约 20.5 GB）**，抬到 40 GB 需要管理员权限，2026-11-06 未执行（脚本在 `%TEMP%\st-set-pagefile.cmd`，重启生效） |
 | GPU | RTX 3080 Ti Laptop（满足 Emulator 的 GTX 1060 要求） |
 | Node | v24.20.0（REA 要求 24.x ≥ 24.22.1，**当前装不了**） |
-| Git | 仓库在 `E:\SpaceTraveler`（主干 `main`；**当前工作分支 `feature/tiered-rendering`**，2026-11-07 起）。**唯一备份**：bare 仓库在 `C:\gitsave\.git_SpaceTraveler`，工作仓库的 `save` 远端指向它。**`E:\gitsave` 已删除**（2026-10-31 迁到 C 盘：C/E 是两块不同固态，避免单盘损坏同时丢环境与备份） |
+| Git | **2026-11-10 在第二台机器上重建**：工作仓库 `E:\pico\SpaceTraveler`（分支 `feature/tiered-rendering`，首提交 `9aa881a`，1230 文件 / 165.4 MB）。**搬机包不含 `.git`，源机器历史没有带过来**——要接回旧历史，得从源机器补 `.git` 或走远端，不能靠这台机器的仓库"合并"。唯一备份：bare 仓库在 `F:\gitsave\.git_SpaceTraveler`（`\\LXZ-CWORK\d` 的 SMB 共享，**与 E: 是不同介质**），工作仓库的 `save` 远端指向它。注意：F: 是网络盘，断网时 `push` / `fetch` 不可用，但本地 `commit` 照常 |
 | **Python** | **3.12.10**。`tools/tripo3d/` 只用标准库，`REA` 另需 Node（见上） |
 | Tripo API | 与 CivilizationSandbox **共用同一账号**（国内站），Key 未复制到本仓库；**额度截至 10-30 为 0**，生成会返回 `code=2010` |
 | 网络 | 国内网络。实测：`dl.google.com` / Maven Central / Google Maven / **Volcengine（PICO SDK）全部直连可达**；`tosv.byted.org`（字节内网）**不可达**，但模板已在插件 jar 内，无影响 |

@@ -122,6 +122,9 @@ git clone <仓库地址> SpaceTraveler
 
 > **本机没有 `.git`**（传输包排除了它），所以交接里"工作区未提交 / 分支 `feature/tiered-rendering`"
 > 在这台机器上不适用。要恢复版本历史，得从源机器补 `.git` 目录或走远端仓库 —— 这是流程取舍，需先定。
+>
+> **2026-11-10 已重建**：本地 `git init` 出了新仓库（首提交 `9aa881a`，1230 文件 / 165.4 MB），
+> 裸库备份与远端见 §4.4。**新历史与源机器历史无关**，两者要靠 merge / 远端对账，不能"接上"。
 
 模拟器（**本机已验证**）：
 
@@ -179,6 +182,48 @@ AS 配置目录是 **`%APPDATA%\Google\AndroidStudio2025.1.4`**（`2025.1.4` 是
 
 1. **首次构建要联网**拉 kotlin 2.0.0 / junit 依赖（本机可达，无需额外配置仓库）。
 2. **产物都在各工程 `out/`**（各自 `.gitignore` 已覆盖）；`pre_dev_navigator_voice\sample\universe-context.json` 由 `sample` 命令生成、**没有被 ignore**，git 化之后会以未跟踪文件出现——不是垃圾，也不是必须提交的契约。
+
+---
+
+### 4.4 第二台机器实测记录（2026-11-10，git 仓库重建）
+
+搬机包按用户选择排除了 `.git`，所以这台机器上是**从零开始的新历史**（与源机器历史无共同祖先）。
+
+| 项 | 值 |
+| --- | --- |
+| 工作仓库 | `E:\pico\SpaceTraveler\.git`（本地 NTFS，143.7 MB） |
+| 分支 | `feature/tiered-rendering`（沿用源机器工作分支名；本机**没有** `main`） |
+| 首提交 | `9aa881a`，**1230 文件 / 165.4 MB**，工作区干净 |
+| 裸库备份 | `F:\gitsave\.git_SpaceTraveler`（143.5 MB），远端名 **`save`**，`HEAD` 已指到 `refs/heads/feature/tiered-rendering` |
+| 还原验证 | `git clone F:\gitsave\.git_SpaceTraveler` → 同一 commit、1230 文件、**2 s**、`fsck` 无输出 |
+
+命令（在仓库根）：
+
+```powershell
+git commit -am "..."                             # 本地提交（断网也能做）
+git push save feature/tiered-rendering           # 推到 F: 上的裸库
+git -C F:\gitsave\.git_SpaceTraveler fsck        # 校验裸库
+```
+
+四个必须知道的点：
+
+1. **`F:` 是网络盘**（`Get-SmbMapping` → `F: \\LXZ-CWORK\d`），不是本地盘。
+   好处是备份天然在不同介质上（原来放 `C:\gitsave` 的理由就是"别和 E 盘一起坏"）；
+   代价是 **SMB 断开时 `push` / `fetch` 不可用**，本地 `commit` / `log` / `status` 照常。
+2. **共享目录属于另一个用户 SID**，git 会报 `dubious ownership`。必须放行两条：
+   `git config --global --add safe.directory E:/pico/SpaceTraveler` 与 `... F:/gitsave/.git_SpaceTraveler`。
+3. **裸库 `HEAD` 默认是 `master`**，不指过去 `clone` 会警告 "remote HEAD refers to nonexistent ref"。
+   用 `git -C <bare> symbolic-ref HEAD refs/heads/feature/tiered-rendering` 修。
+4. **提交信息别用 `Out-File -Encoding utf8`**（PowerShell 5.1 会加 BOM，`git log` 主题里多一个 `﻿`）。
+   用 `[IO.File]::WriteAllText(<path>, $msg, (New-Object Text.UTF8Encoding($false)))`。
+
+> **一个遗留的口径问题**：`.gitattributes` 钉的是 `* text=auto eol=lf`，因此仓库里存 LF、
+> 从裸库 clone 出来也是 LF；但当前工作区有 **89 个文件是 CRLF**（50 `.kt`、32 `.md`、4 `.py`、
+> 2 `.json`、1 `.mdc`，集中在 `app/` 48 个、`docs/` 30 个）。`git status` 仍干净（比较时做了归一化），
+> 但**用"还原出来的字节 vs 磁盘字节"做损坏比对时会多出 89 处假差异**——正是 `.gitattributes`
+> 注释里想避免的那种噪声。要么接受，要么在某次统一的 `git checkout -- .` 里把工作区刷成 LF。
+
+**这台机器没做的**：接回源机器历史（需源机器 `.git` 或远端），配置真正的线上远端。
 
 ---
 
@@ -331,6 +376,9 @@ Test-Path "$env:LOCALAPPDATA\PICO\sdk\6.1\agent-vault\spatial\experience\index.m
 | AS 首启停在上一步、点不完向导（或想无人值守） | Setup Wizard 在没有 SDK 配置时必现 | `<AS>\bin\idea.properties` 追加 `disable.android.first.run=true`（ASCII）；重启后是 `Welcome to Android Studio`（§4.2） |
 | AS 里同步时又去下 Gradle / 报 `Downloading ... timeout` | `GRADLE_USER_HOME` 只在某个 shell 里设过，从图标启动读不到 | 设**用户级**环境变量 `GRADLE_USER_HOME`；判据 `Test-Path ~\.gradle` 为 False（§4.2） |
 | 找不到 AS 的配置 / 日志目录 | 目录名带**完整**版本号 | `%APPDATA%\Google\AndroidStudio2025.1.4`、`%LOCALAPPDATA%\Google\AndroidStudio2025.1.4\log` |
+| `git` 报 `detected dubious ownership` | 共享 / 别的机器账户建的目录，SID 不同 | `git config --global --add safe.directory <repo 或 bare 的路径>` |
+| `git clone` 裸库时提示 `remote HEAD refers to nonexistent ref` | 裸库 `HEAD` 还是默认 `master`，实际分支是别的名字 | `git -C <bare> symbolic-ref HEAD refs/heads/<真实分支>`（§4.4） |
+| `git log` 提交主题开头多一个怪字符 | 用 `Out-File -Encoding utf8` 写的提交信息带 BOM | 改用 `[IO.File]::WriteAllText(..., UTF8Encoding($false))`（§4.4） |
 | 模拟器已起、脚本也打印完成行，但**命令不返回**（只在接管道 / 重定向时） | qemu 继承了调用方的输出句柄，写端永不关闭（[BUG-0062](../bugs/BUG-0062-restart-clean-hangs-when-output-piped.md)） | **不要把脚本输出接管道**：直接 `powershell -File tools/emulator/restart-clean.ps1`，另开终端 `adb devices`；或 `Start-Process powershell -ArgumentList ... -Wait` |
 | 首次构建卡在下载 | 新机器无网 | 把旧机器 `E:\AndroidDev\gradle-home` 拷到新机器，设 `GRADLE_USER_HOME` |
 
