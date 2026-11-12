@@ -1,6 +1,0 @@
-build/
-.gradle/
-.kotlin/
-
-# 渲染产物：可随时用同一条命令重建（同 seed 同图）。要长期保留的图请复制到 docs/findings/assets/
-out/

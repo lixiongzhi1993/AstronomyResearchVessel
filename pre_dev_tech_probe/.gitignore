@@ -1,8 +1,0 @@
-# 子项目自己的构建产物（父项目 .gitignore 已忽略 build/ 与 .gradle/，这里显式写明意图）
-build/
-.gradle/
-.kotlin/
-
-# 生成的分析报告：可随时重跑 `map` 重建，不入库。
-# 需要长期保留的结论请写进 docs/findings/ 并附图，不要把 out/ 当仓库。
-out/

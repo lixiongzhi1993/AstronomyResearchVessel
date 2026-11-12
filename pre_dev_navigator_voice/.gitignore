@@ -1,6 +1,0 @@
-build/
-.gradle/
-.kotlin/
-
-# 语音波形是可重建产物；生成后不入库。
-out/

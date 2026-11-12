@@ -92,3 +92,11 @@ docs/example/
 /docs/emulator/avd/
 /docs/emulator/installers
 /docs/pico-cli-corpus/pico-sdk/
+
+# ---------------------------------------------------------------------------
+# 预研子项目（pre_dev_*）：各自是独立 git 仓库，代码不入父仓库。
+# 实际位置在 `E:\pico\labs\pre_dev_*`；本规则是「被误移回父目录时」的兜底，
+# 防止父仓库再次把子项目文件纳入 index（2026-11-13 会话归属整理）。
+# 判据：`git check-ignore -v pre_dev_sky_lab/README.md` 必须命中。
+# ---------------------------------------------------------------------------
+/pre_dev_*/
