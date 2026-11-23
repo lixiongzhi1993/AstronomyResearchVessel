@@ -2,8 +2,8 @@
   "generated_by": "tools/index/build_index.py",
   "note": "自动生成：改代码后重跑本脚本；不要手改本文件",
   "counts": {
-    "files": 921,
-    "symbols": 9336
+    "files": 922,
+    "symbols": 9345
   },
   "symbols": [
     {
@@ -7241,7 +7241,7 @@
       "owner": "",
       "module": "content",
       "path": "app/src/main/java/com/spacetraveler/content/HomePage.kt",
-      "line": 50,
+      "line": 52,
       "summary": "默认窗口（房间里的 2D 界面）。",
       "probes": [
         "home",
@@ -7258,7 +7258,7 @@
       "owner": "",
       "module": "content",
       "path": "app/src/main/java/com/spacetraveler/content/HomePage.kt",
-      "line": 187,
+      "line": 197,
       "summary": "当前进程是否是**可调试包**。",
       "probes": [
         "debuggable",
@@ -7273,7 +7273,7 @@
       "owner": "",
       "module": "content",
       "path": "app/src/main/java/com/spacetraveler/content/HomePage.kt",
-      "line": 196,
+      "line": 206,
       "summary": "从 Compose 的 `Context` 里找出宿主 Activity，用来读启动 Intent。",
       "probes": [
         "activity",
@@ -7287,7 +7287,7 @@
       "owner": "",
       "module": "content",
       "path": "app/src/main/java/com/spacetraveler/content/HomePage.kt",
-      "line": 206,
+      "line": 216,
       "summary": "日志标签：与其余模块共用，方便一次筛出整条链路。",
       "probes": [
         "tag",
@@ -7299,11 +7299,28 @@
     },
     {
       "kind": "fun",
+      "name": "openSurfaceStage",
+      "owner": "",
+      "module": "content",
+      "path": "app/src/main/java/com/spacetraveler/content/HomePage.kt",
+      "line": 228,
+      "summary": "用 `StageStyle.Full` 打开地表 Stage（`P4-D6d` V1 / 后续出舱路径）。",
+      "probes": [
+        "open",
+        "surface",
+        "stage",
+        "打开地表",
+        "续出舱路径",
+        "content"
+      ]
+    },
+    {
+      "kind": "fun",
       "name": "openUniverseStage",
       "owner": "",
       "module": "content",
       "path": "app/src/main/java/com/spacetraveler/content/HomePage.kt",
-      "line": 231,
+      "line": 273,
       "summary": "打开宇宙 Stage，并把**平台返回的结果**说清楚。",
       "probes": [
         "open",
@@ -7312,6 +7329,101 @@
         "平台返回的结果",
         "打开宇宙",
         "说清楚",
+        "content"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "TAG_SURFACE_STAGE",
+      "owner": "",
+      "module": "content",
+      "path": "app/src/main/java/com/spacetraveler/content/SurfaceStage.kt",
+      "line": 20,
+      "summary": "日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。",
+      "probes": [
+        "tag",
+        "surface",
+        "stage",
+        "日志标签",
+        "一次筛出",
+        "content"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "SurfaceStage",
+      "owner": "",
+      "module": "content",
+      "path": "app/src/main/java/com/spacetraveler/content/SurfaceStage.kt",
+      "line": 43,
+      "summary": "地表 Stage 的**最小验证场景**（`P4-D6d` 的 V1）。",
+      "probes": [
+        "surface",
+        "stage",
+        "最小验证场景",
+        "地表",
+        "小验证场景",
+        "content"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "SurfaceProbeScene",
+      "owner": "",
+      "module": "content",
+      "path": "app/src/main/java/com/spacetraveler/content/SurfaceStage.kt",
+      "line": 65,
+      "summary": "地表验证场景的实体持有者。",
+      "probes": [
+        "surface",
+        "probe",
+        "scene",
+        "content"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "attach",
+      "owner": "SurfaceProbeScene",
+      "module": "content",
+      "path": "app/src/main/java/com/spacetraveler/content/SurfaceStage.kt",
+      "line": 78,
+      "summary": "把三块参考几何挂进场景（幂等）。",
+      "probes": [
+        "attach",
+        "SurfaceProbeScene",
+        "content"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "addBox",
+      "owner": "SurfaceProbeScene",
+      "module": "content",
+      "path": "app/src/main/java/com/spacetraveler/content/SurfaceStage.kt",
+      "line": 117,
+      "summary": "建一块盒体并挂到场景里。",
+      "probes": [
+        "add",
+        "box",
+        "SurfaceProbeScene",
+        "content"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "release",
+      "owner": "SurfaceProbeScene",
+      "module": "content",
+      "path": "app/src/main/java/com/spacetraveler/content/SurfaceStage.kt",
+      "line": 151,
+      "summary": "释放本场景自建的网格 / 材质（实体由平台随 Stage 关闭一起回收）。",
+      "probes": [
+        "release",
+        "材质",
+        "实体由平台随",
+        "关闭一起回收",
+        "SurfaceProbeScene",
         "content"
       ]
     },
@@ -38243,7 +38355,7 @@
       "owner": "",
       "module": "app",
       "path": "app/src/main/java/com/spacetraveler/Main.kt",
-      "line": 35,
+      "line": 36,
       "summary": "应用所有空间容器的声明入口。",
       "probes": [
         "main",
@@ -38256,10 +38368,24 @@
       "owner": "",
       "module": "app",
       "path": "app/src/main/java/com/spacetraveler/Main.kt",
-      "line": 50,
+      "line": 65,
       "summary": "",
       "probes": [
         "universe",
+        "stage",
+        "app"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "SURFACE_STAGE_ID",
+      "owner": "",
+      "module": "app",
+      "path": "app/src/main/java/com/spacetraveler/Main.kt",
+      "line": 73,
+      "summary": "地表场景的容器 id（`StageStyle.Full`）。",
+      "probes": [
+        "surface",
         "stage",
         "app"
       ]
@@ -38270,7 +38396,7 @@
       "owner": "",
       "module": "app",
       "path": "app/src/main/java/com/spacetraveler/Main.kt",
-      "line": 65,
+      "line": 88,
       "summary": "调试入口**：启动 Activity 时带 `--ez com.spacetraveler.extra.OPEN_ST…",
       "probes": [
         "extra",
@@ -38278,6 +38404,23 @@
         "stage",
         "调试入口",
         "启动",
+        "app"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "EXTRA_OPEN_SURFACE_STAGE",
+      "owner": "",
+      "module": "app",
+      "path": "app/src/main/java/com/spacetraveler/Main.kt",
+      "line": 97,
+      "summary": "调试入口**：带 `--ez com.spacetraveler.extra.OPEN_SURFACE_STAGE t…",
+      "probes": [
+        "extra",
+        "open",
+        "surface",
+        "stage",
+        "调试入口",
         "app"
       ]
     },

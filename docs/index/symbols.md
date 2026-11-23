@@ -9,11 +9,11 @@
 
 ## 统计
 
-- 文件：921
-- 声明：9336（类/对象 1518 · 函数 4903 · 顶层常量 2915）
+- 文件：922
+- 声明：9345（类/对象 1519 · 函数 4908 · 顶层常量 2918）
 - 模块：33
 
-## `app`（1 文件 · 3 声明）
+## `app`（1 文件 · 5 声明）
 
 ### `Main.kt`
 
@@ -23,9 +23,11 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 35 | fun | `mainApp` | main · app | 应用所有空间容器的声明入口。 |
-| 50 | val | `UNIVERSE_STAGE_ID` | universe · stage · app |  |
-| 65 | val | `EXTRA_OPEN_STAGE` | extra · open · stage · 调试入口 · 启动 · app | 调试入口**：启动 Activity 时带 `--ez com.spacetraveler.extra.OPEN_ST… |
+| 36 | fun | `mainApp` | main · app | 应用所有空间容器的声明入口。 |
+| 65 | val | `UNIVERSE_STAGE_ID` | universe · stage · app |  |
+| 73 | val | `SURFACE_STAGE_ID` | surface · stage · app | 地表场景的容器 id（`StageStyle.Full`）。 |
+| 88 | val | `EXTRA_OPEN_STAGE` | extra · open · stage · 调试入口 · 启动 · app | 调试入口**：启动 Activity 时带 `--ez com.spacetraveler.extra.OPEN_ST… |
+| 97 | val | `EXTRA_OPEN_SURFACE_STAGE` | extra · open · surface · stage · 调试入口 · app | 调试入口**：带 `--ez com.spacetraveler.extra.OPEN_SURFACE_STAGE t… |
 
 ## `atmosphere`（3 文件 · 30 声明）
 
@@ -1031,7 +1033,7 @@
 | 29 | class | `TerrainLandformTest` | terrain · landform · test · 地貌成形器 · 回归锁 · celestial | 地貌成形器（Gap #19）的回归锁。 |
 | 340 | fun | `TerrainLandformTest.sphereDirections` | sphere · directions · 确定性 · 同一条构造 · TerrainLandformTest · celestial | 斐波那契球面点：确定性、近似等面积（与 `SurfaceTerrain.landFraction` 同一条构造）。 |
 
-## `content`（2 文件 · 43 声明）
+## `content`（3 文件 · 50 声明）
 
 ### `HomePage.kt`
 
@@ -1041,11 +1043,27 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 50 | fun | `HomePage` | home · page · 默认窗口 · 房间里 · 界面 · content | 默认窗口（房间里的 2D 界面）。 |
-| 187 | fun | `isDebuggable` | debuggable · 可调试包 · 调试包 · content | 当前进程是否是**可调试包**。 |
-| 196 | fun | `activityOf` | activity · 里找出宿主 · content | 从 Compose 的 `Context` 里找出宿主 Activity，用来读启动 Intent。 |
-| 206 | val | `TAG_HOME` | tag · home · 日志标签 · 余模块共 · content | 日志标签：与其余模块共用，方便一次筛出整条链路。 |
-| 231 | fun | `openUniverseStage` | open · universe · stage · 平台返回的结果 · 打开宇宙 · 说清楚 · content | 打开宇宙 Stage，并把**平台返回的结果**说清楚。 |
+| 52 | fun | `HomePage` | home · page · 默认窗口 · 房间里 · 界面 · content | 默认窗口（房间里的 2D 界面）。 |
+| 197 | fun | `isDebuggable` | debuggable · 可调试包 · 调试包 · content | 当前进程是否是**可调试包**。 |
+| 206 | fun | `activityOf` | activity · 里找出宿主 · content | 从 Compose 的 `Context` 里找出宿主 Activity，用来读启动 Intent。 |
+| 216 | val | `TAG_HOME` | tag · home · 日志标签 · 余模块共 · content | 日志标签：与其余模块共用，方便一次筛出整条链路。 |
+| 228 | fun | `openSurfaceStage` | open · surface · stage · 打开地表 · 续出舱路径 · content | 用 `StageStyle.Full` 打开地表 Stage（`P4-D6d` V1 / 后续出舱路径）。 |
+| 273 | fun | `openUniverseStage` | open · universe · stage · 平台返回的结果 · 打开宇宙 · 说清楚 · content | 打开宇宙 Stage，并把**平台返回的结果**说清楚。 |
+
+### `SurfaceStage.kt`
+
+`app/src/main/java/com/spacetraveler/content/SurfaceStage.kt`
+
+> 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 20 | val | `TAG_SURFACE_STAGE` | tag · surface · stage · 日志标签 · 一次筛出 · content | 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。 |
+| 43 | fun | `SurfaceStage` | surface · stage · 最小验证场景 · 地表 · 小验证场景 · content | 地表 Stage 的**最小验证场景**（`P4-D6d` 的 V1）。 |
+| 65 | class | `SurfaceProbeScene` | surface · probe · scene · content | 地表验证场景的实体持有者。 |
+| 78 | fun | `SurfaceProbeScene.attach` | attach · SurfaceProbeScene · content | 把三块参考几何挂进场景（幂等）。 |
+| 117 | fun | `SurfaceProbeScene.addBox` | add · box · SurfaceProbeScene · content | 建一块盒体并挂到场景里。 |
+| 151 | fun | `SurfaceProbeScene.release` | release · 材质 · 实体由平台随 · 关闭一起回收 · SurfaceProbeScene · content | 释放本场景自建的网格 / 材质（实体由平台随 Stage 关闭一起回收）。 |
 
 ### `UniverseStage.kt`
 

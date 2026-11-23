@@ -34,6 +34,8 @@ import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.pico.spatial.ui.platform.containers.StageStyle
 import com.spacetraveler.R
 import com.spacetraveler.EXTRA_OPEN_STAGE
+import com.spacetraveler.EXTRA_OPEN_SURFACE_STAGE
+import com.spacetraveler.SURFACE_STAGE_ID
 import com.spacetraveler.UNIVERSE_STAGE_ID
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.tablet.TabletTerminalLink
@@ -61,10 +63,18 @@ fun HomePage() {
     // 直接进 Stage。理由见 [EXTRA_OPEN_STAGE] 的注释（空间窗口的坐标无法用 adb 点进去）。
     val context = LocalContext.current
     LaunchedEffect(Unit) {
+        val intent = activityOf(context)?.intent
+        val debugOpenSurfaceStage =
+            isDebuggable(context) &&
+                intent?.getBooleanExtra(EXTRA_OPEN_SURFACE_STAGE, false) == true
         val debugOpenStage =
             isDebuggable(context) &&
-                activityOf(context)?.intent?.getBooleanExtra(EXTRA_OPEN_STAGE, false) == true
-        if (debugOpenStage) {
+                intent?.getBooleanExtra(EXTRA_OPEN_STAGE, false) == true
+        if (debugOpenSurfaceStage) {
+            // V1：以 StageStyle.Full 直接开地表 Stage —— 验"模拟器能不能画纯虚拟内容"。
+            // 走与产品相同的 openStage 通道，只是 style 换 Full；失败会打平台返回码。
+            stageOpened = navigator.openSurfaceStage(reason = "调试入口")
+        } else if (debugOpenStage) {
             stageOpened = navigator.openUniverseStage(reason = "调试入口")
         }
     }
@@ -204,6 +214,38 @@ private fun activityOf(context: android.content.Context): android.app.Activity? 
 
 /** 日志标签：与其余模块共用，方便一次筛出整条链路。 */
 private const val TAG_HOME = "SpaceTraveler"
+
+/**
+ * 用 `StageStyle.Full` 打开地表 Stage（`P4-D6d` V1 / 后续出舱路径）。
+ *
+ * 与 [openUniverseStage] 分开的原因：两者开的是**不同容器**，而且出舱时必须先
+ * `closeStage()` 再开（ADR-0004 C2：一次只能开一个 Stage）。本函数只负责"开"，
+ * 关闭由出舱状态机（`egress/EgressPhase`）在 0.8 s 遮罩里做。
+ *
+ * @param reason 日志里的来源标签
+ * @return 这一次调用是否被平台接受（`Allowed`）
+ */
+private suspend fun SpatialNavigator.openSurfaceStage(reason: String): Boolean {
+    val result =
+        runCatching { openStage(id = SURFACE_STAGE_ID, style = StageStyle.Full) }
+            .onFailure { Log.w(TAG_HOME, "STAGE-OPEN[$reason]: 抛异常 -> ${it.javaClass.simpleName}: ${it.message}") }
+            .getOrNull()
+    return when (result) {
+        is OpenStageResult.Allowed -> {
+            Log.i(TAG_HOME, "STAGE-OPEN[$reason]: 平台接受（style=Full, id=$SURFACE_STAGE_ID）")
+            true
+        }
+        is OpenStageResult.NotAllowed -> {
+            Log.w(TAG_HOME, "STAGE-OPEN[$reason]: 平台拒绝（NotAllowed, style=Full）")
+            false
+        }
+        is OpenStageResult.Error -> {
+            Log.w(TAG_HOME, "STAGE-OPEN[$reason]: 失败 code=${result.code} reason=${result.reason}")
+            false
+        }
+        null -> false
+    }
+}
 
 /**
  * 打开宇宙 Stage，并把**平台返回的结果**说清楚。

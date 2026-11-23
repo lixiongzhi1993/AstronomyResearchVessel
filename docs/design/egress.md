@@ -278,8 +278,12 @@ IN_CABIN
 **Stage 形态**：舱内 `StageStyle.Mixed`（不变）；地表 **`StageStyle.Full`**（纯虚拟，房间不可见）。
 `style` 不可动态改、一次只能开一个 Stage（ADR-0004）⇒ 必须 `closeStage()` 再 `openStage()`。
 
-> ⚠️ `Full` 在本项目**从未实测**（现役只跑过 `Mixed`；`Progressive` + 沉浸度 0 会合成不了任何虚拟内容，
-> KB C64）。这是 `P4-D6d` 的**第一件事**，见 §8 V1。
+> ✅ **2026-11-24 已实测（V1，`模拟器已验证`）**：`openStage(style = Full)` 返回 `Allowed`，
+> 房间完全消失（截图**上三分之一亮度 0.0**，同机 `Mixed` 为 126.7），程序化几何照常合成。
+> 细节与判据见 **KB C82**。**新约束**：`Full` 下没有天空层，背景是纯黑 ——
+> 地表画面必须由地表世界自己提供天空（天空穹顶 / 地平线以下全覆盖），不能指望平台给背景。
+>
+> 旧的担心（`Progressive` + 沉浸度 0 合成不了虚拟内容，KB C64）只针对 `Progressive`，不适用于 `Full`。
 
 ---
 
@@ -353,6 +357,7 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 | 判据 | 手段 | 档位目标 |
 | --- | --- | --- |
 | 站立判定 / 落点 / 外移 / 世界偏移 | JVM 纯函数用例（✓ 已写：`EgressPlacementTest` 17 例、`EgressPhaseTest` 14 例、`EgressScenePolicyTest` 8 例、`ShipLandingPoseTest` 5 例、`ShipLandingGearTest` 7 例，全部通过） | JVM 已验证 |
+| 地表 `Full` Stage 能画出纯虚拟画面 | `--ez com.spacetraveler.extra.OPEN_SURFACE_STAGE true` 启动 → `shot.py --burst` + 分区亮度 / 逐色计数（✓ 2026-11-24：上 1/3 亮度 0.0、地面绿 386 k 采样点，KB C82） | 模拟器已验证 |
 | 出舱阶段流转 + 回执 | `egress` / `egress return` 调试口令，日志逐行可读（阶段 / Stage / 落点 / 偏移） | 模拟器 |
 | 出舱后抬头看见机腹与光柱 | 人眼 + 截图（`emulator-screenshot`） | 模拟器 |
 | 起落架动画真的一帧帧动 | `logcat` 打动画名 / 时长 / `AnimationEvents.Completed` | 模拟器（**首次验证**） |
@@ -364,7 +369,7 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 
 | # | 待验 | 为什么必须先验 | 失败时怎么办 |
 | --- | --- | --- | --- |
-| **V1** | 模拟器能否 `openStage(style = Full)` 并画出虚拟内容 | 出舱没有 `Full` 就不成立（`Mixed` 会露出真实房间） | 报告平台限制；`P4-D6d` 停在"方案可行、平台不支持" |
+| **V1** | 模拟器能否 `openStage(style = Full)` 并画出虚拟内容 | 出舱没有 `Full` 就不成立（`Mixed` 会露出真实房间） | **✅ 已验（2026-11-24，`模拟器已验证`，KB C82）**：`Allowed` + 房间消失 + 程序化几何合成。注意 `Full` 无天空层，背景纯黑 |
 | **V2** | `starship_v1_rigged.glb` 在模拟器里加载 + `playAnimation(Deploy)` 真的动 | README 只核对了签名，**从未播过** | 退回"静态放下姿态"（用 Deploy 末帧烘焙一份静态几何），动画留真机。**现状：适配层 `SurfaceShipRig` 已按此实现（按动画名取、失败降级静态），但尚未接线与上机** |
 | **V3** | 9 joint（含 `neutral_bone`）的 skin 运行时是否接受 | 不接受则整机不能播 | 删 `neutral_bone` 重导 |
 | **V4** | 起落架接地点 / 净空 / 三个出舱口锚点 | 落点与外移全依赖它 | **接地点 / 净空 / 足迹已量（文件级已验证，§1.4）；蓝圈视觉校准未做（§2.1）** |

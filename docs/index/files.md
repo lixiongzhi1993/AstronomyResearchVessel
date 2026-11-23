@@ -76,6 +76,7 @@
 | --- | --- | --- |
 | `app/src/main/java/com/spacetraveler/content/HomePage.kt` | 默认窗口, 房间界面, 2d 窗口, 启动页, 可调试, 双语按钮, 进入宇宙场景, 打开平板终端 | 房间里的默认 2D 窗口与其启动路由 |
 | `app/src/main/java/com/spacetraveler/content/UniverseStage.kt` | 舱内场景, stage, 穹顶, 穹顶网格缓存, 材质复用, 沉浸度, 首帧, 相机, 帧探针, 慢帧, 帧间隔, 帧体 | Stage 舱内场景：房间网格、穹顶、材质与首帧装配；穹顶的球面网格 / 星点网格 / 材质**建一次复用**（沉浸度 0↔1 不再泄漏）；**帧耗时探针**（≥50 ms 才打 `FRAME:`、1 Hz 限流，区分"我们慢"与"等引擎"） |
+| `app/src/main/java/com/spacetraveler/content/SurfaceStage.kt` | 地表Stage, Full, 纯虚拟, 地面60米, 洋红方块, 青方块, 色调映射关, 幂等attach, 释放网格材质 | 地表 Stage 的最小验证场景（V1）：三块程序化盒体证明 `StageStyle.Full` 下纯虚拟内容能合成，不承担产品地形与飞船 |
 
 ## `debug` · 调试开关与探针（含 `debug/probe/porthole/`）
 

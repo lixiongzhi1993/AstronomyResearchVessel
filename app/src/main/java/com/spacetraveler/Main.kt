@@ -7,6 +7,7 @@ import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
 import com.pico.spatial.ui.foundation.dsl.Stage
 import com.pico.spatial.ui.platform.ability.UpperLimbRenderMode
 import com.spacetraveler.content.HomePage
+import com.spacetraveler.content.SurfaceStage
 import com.spacetraveler.content.UniverseStage
 
 /**
@@ -45,9 +46,31 @@ fun mainApp(scope: SpatialAppScope) =
         ) {
             PicoTheme { UniverseStage() }
         }
+
+        // 地表 Stage（`P4-D6d` V1）：出舱后打开的**纯虚拟**场景。
+        // 两个 Stage 不会同时开着（ADR-0004 C2），切换走 closeStage() → openStage()。
+        //
+        // immersion 钉在 100：`Full` 本来就会隐藏真实环境、忽略沉浸度；钉住是**排干扰**——
+        // 万一平台在 Full 下仍然读沉浸度，初值 0 会让"画不出东西"变成歧义，
+        // 无法区分是 Full 不支持还是沉浸度为 0 造成的（BUG-0095 踩过这条）。
+        Stage(
+            id = SURFACE_STAGE_ID,
+            immersion = Immersion(default = 100, min = 100, max = 100),
+            upperLimbRenderMode = UpperLimbRenderMode.Default,
+        ) {
+            PicoTheme { SurfaceStage() }
+        }
     }
 
 const val UNIVERSE_STAGE_ID = "UniverseStage"
+
+/**
+ * 地表场景的容器 id（`StageStyle.Full`）。
+ *
+ * 与 [UNIVERSE_STAGE_ID]（舱内 `Mixed`）成对：出舱 = 关舱内 Stage、开这一个，
+ * 见 `docs/design/egress.md` §4。
+ */
+const val SURFACE_STAGE_ID = "SurfaceStage"
 
 /**
  * **调试入口**：启动 Activity 时带 `--ez com.spacetraveler.extra.OPEN_STAGE true`，
@@ -63,3 +86,12 @@ const val UNIVERSE_STAGE_ID = "UniverseStage"
  * 见 `content/HomePage.kt` 的 `isDebuggable()`），release 包带这个参数也没用。
  */
 const val EXTRA_OPEN_STAGE = "com.spacetraveler.extra.OPEN_STAGE"
+
+/**
+ * **调试入口**：带 `--ez com.spacetraveler.extra.OPEN_SURFACE_STAGE true` 时，
+ * 启动后直接用 `StageStyle.Full` 打开 [SURFACE_STAGE_ID]。
+ *
+ * 只服务 `P4-D6d` V1（"模拟器能否 Full 画纯虚拟内容"）与后续出舱验证；
+ * 同样只在可调试包生效。
+ */
+const val EXTRA_OPEN_SURFACE_STAGE = "com.spacetraveler.extra.OPEN_SURFACE_STAGE"
