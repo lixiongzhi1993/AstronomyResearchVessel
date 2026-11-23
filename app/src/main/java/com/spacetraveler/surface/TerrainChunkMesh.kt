@@ -2,6 +2,9 @@ package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
+import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.PlanetSurfaceKind
 
 /**
  * 一块地形的**渲染网格数据**（单精度、块内相对坐标）。
@@ -23,6 +26,12 @@ import com.spacetraveler.math.LinearRgb
  * @param colors 顶点色（线性 RGB），每顶点 3 个分量
  * @param indices 三角形索引（逆时针为正面，已按该块的朝向校正过）
  * @param skirtVertexCount 裙边额外顶点数（0 = 没有裙边）。用于日志与顶点预算核对
+ * @param isSeaSurfaceBlock 这块几何是否被压成了**海面**（球面 r = 平均半径），而不是真实海床。
+ *   见 [TerrainChunkMeshBuilder.build] 的 `flattenSubmergedToSeaLevel`（BUG-0153）
+ * @param seabedHeightAtCenterM 块中心的**真实**地势高度（米，相对海平面，可负）。
+ *   海面块的着色器要用它当水深基线：几何在海面，但水有多深只能由这个数给
+ * @param anchorPositionM 这块网格实际使用的**块锚点**（天体坐标，米）：海面块是 `方向 × 半径`，
+ *   其余是 `方向 × (半径 + 块中心地势高)`。摆位与片元参数都必须用它，不能各自按高度场重算
  */
 class ChunkMesh(
     val positionsM: FloatArray,
@@ -30,6 +39,9 @@ class ChunkMesh(
     val colors: FloatArray,
     val indices: IntArray,
     val skirtVertexCount: Int,
+    val isSeaSurfaceBlock: Boolean = false,
+    val seabedHeightAtCenterM: Double = 0.0,
+    val anchorPositionM: DoubleVec3 = DoubleVec3.ZERO,
 ) {
     init {
         require(positionsM.size % VERTEX_COMPONENTS == 0) {
@@ -59,7 +71,8 @@ class ChunkMesh(
 
     /** 一行说明，用于 `S3` 日志与预算核对。 */
     fun describe(): String =
-        "顶点 $vertexCount（裙边 $skirtVertexCount）· 三角形 $triangleCount"
+        "顶点 $vertexCount（裙边 $skirtVertexCount）· 三角形 $triangleCount" +
+            if (isSeaSurfaceBlock) " · 海面块（水深基线 ${"%.1f".format(seabedHeightAtCenterM)}m）" else ""
 
     companion object {
         /** 每个顶点的分量数（位置 / 法线 / 颜色都是 x,y,z）。 */
@@ -89,6 +102,26 @@ class ChunkMesh(
 object TerrainChunkMeshBuilder {
 
     /**
+     * 顶点色里该装什么（两条渲染路径的**分工**，不是风格选项）。
+     *
+     * | 值 | 谁用 | 装什么 |
+     * | --- | --- | --- |
+     * | [LIT_SURFACE] | 顶点色路径（`UnlitMaterial`，`shaderMaterialPath == null`） | 反照率 × 光照 × 距离雾 —— 这个材质不做光照，颜色就是最终像素 |
+     * | [PURE_ALBEDO] | 片元路径（`ShaderGraphMaterial`，`terrainChunk.glsl`） | **未受光的线性反照率** —— 光照 / 雾 / 细节全由片元现算 |
+     *
+     * 为什么必须分两种：片元路径下顶点色只当"真实反照率"的来源（`ND_geomcolor_color3`）。
+     * 若沿用烘好的最终色，片元会再乘一次光照、再叠一层雾 ⇒ 地面明显发暗、雾成两层。
+     * 反过来，顶点色路径拿纯原色就是一片没有明暗的平色。两条路径互斥，所以每块只装一种。
+     */
+    enum class VertexColorRole {
+        /** 反照率 × 光照 × 雾：给不做光照的 `UnlitMaterial` 直接显示。 */
+        LIT_SURFACE,
+
+        /** 未受光的线性反照率：给 `terrainChunk.glsl` 当底色端口（`usesVertexAlbedo = 1`）。 */
+        PURE_ALBEDO,
+    }
+
+    /**
      * 每边的格子数（§5.3 的 `TERRAIN_GRID_QUADS = 24`）。
      *
      * 为什么是 24 而不是 16/32：16 → 289 顶点，一块 19 m 的块每 1.2 m 一个顶点，
@@ -116,6 +149,12 @@ object TerrainChunkMeshBuilder {
      * @param observerPositionM 观察者位置（天体坐标系，米）。为 `null` 或 [viewDistanceM] ≤ 0
      *   时**不烘距离雾** —— 雾依赖观察者，静态块算不出来
      * @param viewDistanceM 本带视距（米），只在 [observerPositionM] 非空时有意义
+     * @param vertexColorRole 顶点色里装什么（见 [VertexColorRole]）。片元路径传
+     *   [VertexColorRole.PURE_ALBEDO]，顶点色路径用默认值
+     * @param flattenSubmergedToSeaLevel 整块都在海面以下时，把顶点压到**海面球面**（r = 半径）
+     *   而不是画 4.5 km 下的海床（BUG-0153）。只在片元路径上开：顶点色路径的距离雾是
+     *   烘进顶点色的，几何挪了位置而颜色没挪，会变成"压平后仍然一片天空色"。
+     *   干天体（[BodyScale.climate] 没有液态水）天然不满足下面那个与条件，不受影响
      */
     fun build(
         key: TerrainChunkKey,
@@ -126,16 +165,29 @@ object TerrainChunkMeshBuilder {
         skirt: Boolean = false,
         observerPositionM: DoubleVec3? = null,
         viewDistanceM: Double = 0.0,
+        vertexColorRole: VertexColorRole = VertexColorRole.LIT_SURFACE,
+        flattenSubmergedToSeaLevel: Boolean = false,
     ): ChunkMesh {
         require(quads >= 1) { "每边格子数必须 ≥ 1，收到 $quads" }
         val radiusM = body.radiusM
         val amplitudeM = field.amplitudeM
         val anchorDirection = key.centerDirection()
-        val anchorPosition = anchorDirection * (radiusM + field.heightM(anchorDirection))
+        // 块中心**真实**地势高：既是普通块的锚点高度，也是海面块的水深基线
+        val seabedHeightM = field.heightM(anchorDirection)
+        val anchorPosition = anchorDirection * (radiusM + seabedHeightM)
+        // 只有"有液态水 + 调用方允许压平"才需要先记下每个顶点的高度（判整块是否全在水下）
+        val mayFlatten = flattenSubmergedToSeaLevel && field.hasLiquidWater
 
         val gridVertexCount = (quads + 1) * (quads + 1)
         val ringVertexCount = if (skirt) 4 * quads else 0
         val totalVertexCount = gridVertexCount + ringVertexCount
+        // 顶点间距 = 一次顶点色采样覆盖的地表米数：真实反照率按它选 mip，
+        // 否则 4.8 m 的块会在远处取到 0.18° 的细节（花斑）或反过来糊成一片。
+        val vertexFootprintM = key.chunkEdgeM(radiusM) / quads.toDouble()
+        // 逐顶点复用的底色容器（热循环零分配；625 个顶点共用一份）
+        val biomeScratch = MutableLinearRgb()
+        // 判"整块是否都在海面以下"用的高度缓存（只有海面压平才分配，一次建块一份）
+        val gridHeights = if (mayFlatten) DoubleArray(gridVertexCount) else null
 
         val positions = FloatArray(totalVertexCount * ChunkMesh.VERTEX_COMPONENTS)
         val normals = FloatArray(totalVertexCount * ChunkMesh.VERTEX_COMPONENTS)
@@ -154,6 +206,7 @@ object TerrainChunkMeshBuilder {
                 val position = direction * (radiusM + height) - anchorPosition
                 val normal = field.normalAt(direction, radiusM)
                 val vertexIndex = row * (quads + 1) + column
+                gridHeights?.set(vertexIndex, height)
                 writeVertex(
                     positions = positions,
                     normals = normals,
@@ -171,8 +224,44 @@ object TerrainChunkMeshBuilder {
                         body = body,
                         observerPositionM = observerPositionM,
                         viewDistanceM = viewDistanceM,
+                        vertexFootprintM = vertexFootprintM,
+                        biomeScratch = biomeScratch,
+                        vertexColorRole = vertexColorRole,
                     ),
                 )
+            }
+        }
+
+        // ── 水下块压成海面（BUG-0153）───────────────────────────────────────
+        // 整块都在海面以下 ⇒ 这块没有陆地，可见表面只能是**水面**（球面 r = 半径），
+        // 不可能是 4.5 km 以下的海床。压平之后：
+        //  - 观察者离水面只有几米 ⇒ 距离雾按真实距离算（原来按 4.5 km 算，整窗天空色）；
+        //  - 片元着色器仍走水面分支：水深由 `seabedHeightAtCenterM`（块中心真实地势）给出，
+        //    所以水色 / 近岸泡沫照旧，只是深度按块量化（近环块 19 m 一档）。
+        // 只压"整块都在水下"的块：跨海岸线的块保留真实海床，浅水仍能看见水底，
+        // 且块边界处的水深是连续的，不会出现"海面忽然掉下去一截"的台阶。
+        var seaSurface = false
+        var renderAnchorPosition = anchorPosition
+        if (gridHeights != null) {
+            var highestM = Double.NEGATIVE_INFINITY
+            for (height in gridHeights) if (height > highestM) highestM = height
+            if (highestM < 0.0) {
+                seaSurface = true
+                renderAnchorPosition = anchorDirection * radiusM
+                for (row in 0..quads) {
+                    val vFraction = row.toDouble() / quads
+                    for (column in 0..quads) {
+                        val direction = key.directionAt(column.toDouble() / quads, vFraction)
+                        writePositionAndNormal(
+                            positions = positions,
+                            normals = normals,
+                            vertexIndex = row * (quads + 1) + column,
+                            position = direction * radiusM - renderAnchorPosition,
+                            // 水面是球面：法线就是径向（陆地的法线取高度场差分，这里不适用）
+                            normal = direction,
+                        )
+                    }
+                }
             }
         }
 
@@ -213,7 +302,7 @@ object TerrainChunkMeshBuilder {
                 field = field,
                 body = body,
                 sunDirection = sunDirection,
-                anchorPosition = anchorPosition,
+                anchorPosition = renderAnchorPosition,
                 anchorDirection = anchorDirection,
                 gridVertexCount = gridVertexCount,
                 ringIndices = ringIndices,
@@ -224,6 +313,11 @@ object TerrainChunkMeshBuilder {
                 indices = indices,
                 observerPositionM = observerPositionM,
                 viewDistanceM = viewDistanceM,
+                vertexFootprintM = vertexFootprintM,
+                biomeScratch = biomeScratch,
+                vertexColorRole = vertexColorRole,
+                // 海面块的裙边从水面往下拉：墙根就是水面，不是海床
+                constantSurfaceHeightM = if (seaSurface) 0.0 else null,
             )
         }
 
@@ -233,6 +327,9 @@ object TerrainChunkMeshBuilder {
             colors = colors,
             indices = indices.toIntArray(),
             skirtVertexCount = ringVertexCount,
+            isSeaSurfaceBlock = seaSurface,
+            seabedHeightAtCenterM = seabedHeightM,
+            anchorPositionM = renderAnchorPosition,
         )
     }
 
@@ -257,8 +354,26 @@ object TerrainChunkMeshBuilder {
         body: BodyScale,
         observerPositionM: DoubleVec3?,
         viewDistanceM: Double,
+        vertexFootprintM: Double,
+        biomeScratch: MutableLinearRgb,
+        vertexColorRole: VertexColorRole,
     ): LinearRgb {
-        val biome = SurfaceColorizer.biomeColor(height / amplitudeM, body.hasAtmosphere)
+        // 底色：途径有真实反照率就用它（地球 DEM 途径），否则按高度查程序化色板。
+        // 逐顶点、每块 625 次，所以走的是零分配版本并把结果写进复用的 scratch。
+        val usesRealAlbedo =
+            field.albedoInto(direction.x, direction.y, direction.z, vertexFootprintM, biomeScratch)
+        val biome =
+            if (usesRealAlbedo) {
+                biomeScratch.toLinearRgb()
+            } else {
+                SurfaceColorizer.biomeColor(
+                    heightRatio = height / amplitudeM,
+                    appearance = PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body),
+                )
+            }
+        // 片元路径：底色就是全部（光照 / 雾 / 细节由 `terrainChunk.glsl` 现算）。
+        // 不能再叠 `shade` —— 那会变成双重光照，而且雾在片元里还会再叠一层。
+        if (vertexColorRole == VertexColorRole.PURE_ALBEDO) return biome
         val distanceM =
             if (observerPositionM != null && viewDistanceM > 0.0) {
                 (direction * (body.radiusM + height) - observerPositionM).length()
@@ -273,6 +388,8 @@ object TerrainChunkMeshBuilder {
             distanceM = distanceM,
             viewDistanceM = viewDistanceM,
             hasAtmosphere = body.hasAtmosphere,
+            // 顶点色烘进的就是"这块地形在雾里收敛到的颜色"，必须与穹顶、GPU 片元路径同源
+            daySky = GroundSkyPalette.daySkyOf(body.climate),
         )
     }
 
@@ -286,6 +403,26 @@ object TerrainChunkMeshBuilder {
         normal: DoubleVec3,
         color: LinearRgb,
     ) {
+        writePositionAndNormal(positions, normals, vertexIndex, position, normal)
+        val base = vertexIndex * ChunkMesh.VERTEX_COMPONENTS
+        colors[base] = color.red
+        colors[base + 1] = color.green
+        colors[base + 2] = color.blue
+    }
+
+    /**
+     * 只改位置与法线（颜色保持原样）。
+     *
+     * 用途：水下块压成海面时，顶点色已经按真实反照率算好（片元路径下水面分支不用它），
+     * 只需要把几何挪到海面球面上。
+     */
+    private fun writePositionAndNormal(
+        positions: FloatArray,
+        normals: FloatArray,
+        vertexIndex: Int,
+        position: DoubleVec3,
+        normal: DoubleVec3,
+    ) {
         val base = vertexIndex * ChunkMesh.VERTEX_COMPONENTS
         positions[base] = position.x.toFloat()
         positions[base + 1] = position.y.toFloat()
@@ -293,9 +430,6 @@ object TerrainChunkMeshBuilder {
         normals[base] = normal.x.toFloat()
         normals[base + 1] = normal.y.toFloat()
         normals[base + 2] = normal.z.toFloat()
-        colors[base] = color.red
-        colors[base + 1] = color.green
-        colors[base + 2] = color.blue
     }
 
     /** 主网格第 ([column], [row]) 个顶点的位置。 */
@@ -386,7 +520,14 @@ object TerrainChunkMeshBuilder {
         check(cursor == ringIndices.size) { "周长顶点数应为 ${ringIndices.size}，实际 $cursor" }
     }
 
-    /** 生成裙边：把边界顶点沿径向下拉一段，再与原来的边界连成一圈墙。 */
+    /**
+     * 生成裙边：把边界顶点沿径向下拉一段，再与原来的边界连成一圈墙。
+     *
+     * 顶点色的装法跟主网格一致（[vertexColorRole]）：裙边是一面墙，片元路径下它也只该带原色。
+     *
+     * @param constantSurfaceHeightM 非 `null` 时，墙根高度一律用它（米，相对海平面），
+     *   不再采样高度场 —— 海面块的墙根是水面 0 m，而高度场在那个方向上是 4.5 km 下的海床
+     */
     private fun appendSkirt(
         key: TerrainChunkKey,
         quads: Int,
@@ -404,6 +545,10 @@ object TerrainChunkMeshBuilder {
         indices: MutableList<Int>,
         observerPositionM: DoubleVec3?,
         viewDistanceM: Double,
+        vertexFootprintM: Double,
+        biomeScratch: MutableLinearRgb,
+        vertexColorRole: VertexColorRole,
+        constantSurfaceHeightM: Double? = null,
     ) {
         val radiusM = body.radiusM
         val skirtDepthM = key.chunkEdgeM(radiusM) * SKIRT_DEPTH_FRACTION
@@ -412,7 +557,7 @@ object TerrainChunkMeshBuilder {
         for (ringIndex in 0 until ringVertexCount) {
             val direction = ringDirections[ringIndex] ?: continue
             // 沿径向向内拉：径向向外的方向是 direction 本身
-            val height = field.heightM(direction)
+            val height = constantSurfaceHeightM ?: field.heightM(direction)
             val lowered = direction * (radiusM + height - skirtDepthM) - anchorPosition
             val vertexIndex = gridVertexCount + ringIndex
             writeVertex(
@@ -434,6 +579,9 @@ object TerrainChunkMeshBuilder {
                     body = body,
                     observerPositionM = observerPositionM,
                     viewDistanceM = viewDistanceM,
+                    vertexFootprintM = vertexFootprintM,
+                    biomeScratch = biomeScratch,
+                    vertexColorRole = vertexColorRole,
                 ),
             )
         }
@@ -475,7 +623,6 @@ object TerrainChunkMeshBuilder {
 
     /** 便于日志：块的边长（米）。 */
     fun edgeM(key: TerrainChunkKey, body: BodyScale): Double = key.chunkEdgeM(body.radiusM)
-
     /**
      * 便于日志：块的顶点间距（米 / 顶点）。
      *

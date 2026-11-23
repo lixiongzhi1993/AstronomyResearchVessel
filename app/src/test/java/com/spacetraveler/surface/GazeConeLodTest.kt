@@ -104,4 +104,40 @@ class GazeConeLodTest {
         assertFalse(membership.isInside)
         assertTrue(membership.update(Math.toRadians(5.0), 100.0))
     }
+
+    @Test
+    fun `有效半角_锥加上天体自己的角径`() {
+        val gaze = Math.toRadians(30.0)
+        val body = Math.toRadians(30.0)
+        assertEquals(Math.toRadians(60.0), GazeConeLod.effectiveHalfAngleRad(gaze, body), 1e-9)
+        assertEquals("角径非法时退化为旧行为", gaze, GazeConeLod.effectiveHalfAngleRad(gaze, 0.0), 1e-9)
+        assertEquals(gaze, GazeConeLod.effectiveHalfAngleRad(gaze, Double.NaN), 1e-9)
+        assertEquals(gaze, GazeConeLod.effectiveHalfAngleRad(gaze, -1.0), 1e-9)
+        assertEquals("角径再大也不超过半球", Math.PI, GazeConeLod.effectiveHalfAngleRad(gaze, Math.PI), 1e-9)
+    }
+
+    @Test
+    fun `大角径天体偏出锥半角仍然在锥内_BUG-0147`() {
+        // 30° 半角的天体、球心偏出窗轴 40°：旧判据（只比球心）判外，新判据判内
+        val membership = GazeConeMembership(halfAngleRad)
+        assertTrue(
+            "占满窗口的天体不许被判成锥外并退回 impostor",
+            membership.update(Math.toRadians(40.0), Math.toRadians(30.0), nowSeconds = 0.0),
+        )
+        // 同样偏 40°、但只有 12° 角径的天体：60° 上限内也不会误伤（这里应判外）
+        val small = GazeConeMembership(halfAngleRad)
+        assertFalse(small.update(Math.toRadians(40.0), Math.toRadians(12.0), nowSeconds = 0.0))
+    }
+
+    @Test
+    fun `角径放大后仍然遵守回滞与最短停留`() {
+        val body = Math.toRadians(30.0)
+        val membership = GazeConeMembership(halfAngleRad)
+        // 有效半角 60° ⇒ 进入阈 58°、退出阈 62°
+        assertTrue(membership.update(Math.toRadians(0.0), body, 10.0))
+        assertTrue("回滞带内保持", membership.update(Math.toRadians(59.0), body, 10.1))
+        // 停留不足 0.4 s 时即使超出退出阈值也不出锥
+        assertTrue(membership.update(Math.toRadians(80.0), body, 10.2))
+        assertFalse(membership.update(Math.toRadians(80.0), body, 10.5))
+    }
 }

@@ -1,7 +1,12 @@
 package com.spacetraveler.hud
 
-import com.spacetraveler.flight.ThrottleTier
 import com.spacetraveler.navigation.FlightTelemetry
+import com.spacetraveler.navigation.HudPlanetRow
+import com.spacetraveler.navigation.dockedStructureDetail
+import com.spacetraveler.navigation.overdriveHoldReadout
+import com.spacetraveler.navigation.throttleReadout
+import com.spacetraveler.navigation.warpDetail
+import com.spacetraveler.readout.ReadoutTexts
 import java.util.Locale
 
 /**
@@ -24,24 +29,6 @@ data class HudRow(
 )
 
 /**
- * 「本系行星」分区的一行（面板第 6 区，设计稿 §5.2）。
- *
- * 与基础读数行（[HudRow]）刻意分开：这一区的行**可以被注视锁定**，
- * 所以必须带上稳定的目标 id；而基础读数行是纯展示，不该混进可点判据里。
- *
- * @param id 目标的稳定标识（注视锁定用它；不要用下标 —— 换系统后下标会重排）
- * @param name 显示名（`岩石行星 I`）
- * @param detailText 已格式化的轨道文本（`轨道 0.42 AU`）
- * @param locked 是否是当前锁定目标（画 `●` 并提高亮度）
- */
-data class HudPlanetRow(
-    val id: String,
-    val name: String,
-    val detailText: String,
-    val locked: Boolean,
-)
-
-/**
  * 面板内容的一份快照（不可变，可比较）。
  *
  * ## 结构与设计稿的对应关系
@@ -59,6 +46,7 @@ data class HudPlanetRow(
  * @param planetRows 本系行星（最多 [HudPanelSpec.MAX_PLANET_ROWS] 行；空 = 不在行星系内或没有行星）
  * @param azimuthDegrees 面板方位角（度）。滑块拇指位置与读数都由它算，**不进** `equals` 之外的判定
  * @param isAlert `true` = 正处在天体干扰范围内（面板主色转橙，见 [HudPanelSpec.ALERT_COLOR_ARGB]）
+ * @param route 航线读数（进度 / 阶段 / 跳过原因）；`null` = 没有航线数据（旧快照 / 单测）
  */
 data class HudSnapshot(
     val title: String,
@@ -67,6 +55,7 @@ data class HudSnapshot(
     val planetRows: List<HudPlanetRow> = emptyList(),
     val azimuthDegrees: Float = HudPanelSpec.DEFAULT_AZIMUTH_DEGREES,
     val isAlert: Boolean,
+    val route: HudRouteReadout? = null,
 ) {
 
     /**
@@ -111,54 +100,84 @@ data class HudSnapshot(
         /** 标题：界面语言中文，后面跟一个英文缩写便于对照设计稿。 */
         const val TITLE = "导航 · NAV"
 
-        /** 没有任何数据时的空快照（面板刚建出来、飞行会话还没起来）。 */
-        val IDLE =
+        /**
+         * 没有任何数据时的空快照（面板刚建出来、飞行会话还没起来）。
+         *
+         * @param texts 界面语言文案（默认中文）
+         */
+        fun idle(texts: ReadoutTexts = ReadoutTexts.Chinese): HudSnapshot =
             HudSnapshot(
-                title = TITLE,
+                title = texts.hudTitle,
                 subtitle = "—",
                 rows =
                     listOf(
-                        HudRow("锁定", "未锁定目标"),
-                        HudRow("档位", "—"),
-                        HudRow("天体", "—"),
-                        HudRow("干扰", "否", "—"),
-                        HudRow("本系", "—"),
+                        HudRow(texts.hudTargetLabel, texts.hudNoTarget),
+                        HudRow(texts.hudTierLabel, "—"),
+                        HudRow(texts.hudBodyLabel, "—"),
+                        HudRow(texts.hudInterferenceLabel, texts.hudInterferenceFlag(false), "—"),
+                        HudRow(texts.hudSystemLabel, "—"),
                     ),
                 planetRows = emptyList(),
                 azimuthDegrees = HudPanelSpec.DEFAULT_AZIMUTH_DEGREES,
                 isAlert = false,
             )
 
+        /** 中文空快照（旧调用点与单测）。 */
+        val IDLE: HudSnapshot = idle()
+
         /**
          * 由飞行遥测 + 表面接触读数拼出一份面板快照。
          *
-         * @param telemetry 驾驶 HUD 的遥测快照（已格式化）
+         * @param telemetry 驾驶 HUD 的遥测快照（只含数值与状态）
          * @param extras 面板独有的读数（遥测里有不少是"平板驾驶页"专用，放不进面板）
+         * @param texts 读数文案（面板画在 3D 贴图上；**默认中文**，英文短标签待排版验证后启用）
          */
-        fun of(telemetry: FlightTelemetry, extras: HudPanelExtras = HudPanelExtras()): HudSnapshot {
+        fun of(
+            telemetry: FlightTelemetry,
+            extras: HudPanelExtras = HudPanelExtras(),
+            texts: ReadoutTexts = ReadoutTexts.Chinese,
+        ): HudSnapshot {
             // ① 目标：名称与类型来自遥测；距离 / 角距是它的 `warpDetail`（同一份实现，
-            //    面板与驾驶页不会出现两种说法）
-            val targetValue = telemetry.warpTargetName ?: "未锁定目标"
+            //    面板与驾驶页不会出现两种说法）。
+            //
+            //    抵达团 / 星系之后锁定会被清空（落在结构自身上也是"抵达"），若这一行只认
+            //    `warpTargetName`，面板就变成"未锁定目标"、玩家看不出自己停在哪、也读不到
+            //    距离 —— 而设计稿要求这里必须报**星表距离**（不是 5 m 的渲染距离）。
+            //    所以停靠结构是这一行的第二来源，标签也一起换成「停靠」：
+            //    "锁定"这两个字写在没锁的东西上，比没有读数更误导。
+            val dockedName = telemetry.dockedStructureName
+            val isLocked = telemetry.warpTargetName != null
+            // 专名只在**渲染这一层**映射（见 `ReadoutTexts.displayName`）：
+            // `warpTargetName` 等仍是数据名，面板不能把 id 一起换掉
+            val targetValue =
+                telemetry.warpTargetName?.let(texts::displayName)
+                    ?: dockedName?.let(texts::displayName)
+                    ?: texts.hudNoTarget
+            val targetLabel = if (!isLocked && dockedName != null) texts.hudDockedLabel else texts.hudTargetLabel
             val targetNote =
-                if (telemetry.warpTargetName == null) {
-                    "转动船头对准目标"
-                } else {
-                    telemetry.warpDetail
+                when {
+                    // 挡路优先于"怎么锁定"：玩家已经照提示推杆了，还写"转动船头对准目标"
+                    // 等于让他继续做无效动作。停靠结构同时给出星表距离（两个都要，缺一不可）
+                    extras.approachBlocked ->
+                        telemetry.dockedStructureDetail(texts)?.let { "$it · ${texts.blockedNote}" }
+                            ?: texts.blockedNote
+                    isLocked -> telemetry.warpDetail(texts)
+                    dockedName != null -> telemetry.dockedStructureDetail(texts) ?: texts.hudDocked
+                    else -> texts.hudTurnToTarget
                 }
 
             // ② 飞行：档位 + 速度。速度用 `speedReadout`（倒退时为负，负责人 2026-11-01 明确要求）
-            val tierValue = "${hudTierLabel(telemetry.tier)} · ${telemetry.speedReadout}"
-            val tierNote = telemetry.overdriveHoldReadout ?: telemetry.throttleReadout
+            val tierValue = "${texts.tierShort(telemetry.tier)} · ${telemetry.speedReadout}"
+            val tierNote = telemetry.overdriveHoldReadout(texts) ?: telemetry.throttleReadout(texts)
 
             // ③ 天体：最近挡住视野的那颗。没有时写 `—`，不留空（空白会被读成"界面坏了"）
-            val contactValue = extras.contactBodyLabel ?: "—"
+            val contactValue = extras.contactBodyLabel?.let(texts::displayName) ?: "—"
             val contactNote =
                 if (extras.contactBodyLabel == null) {
-                    "视野内没有贴近的天体"
+                    texts.hudNoContactBody
                 } else {
                     buildString {
-                        append("半角 ")
-                        append(String.format(Locale.US, "%.1f°", extras.contactHalfAngleDegrees))
+                        append(texts.hudHalfAngle(extras.contactHalfAngleDegrees))
                         extras.contactAltitudeText?.let {
                             append(" · ")
                             append(it)
@@ -167,36 +186,42 @@ data class HudSnapshot(
                 }
 
             // ④ 干扰：只有两态；逃逸锥是"能不能升档"的唯一提示，必须写出来
-            val interferenceValue = if (extras.interference) "是" else "否"
+            val interferenceValue = texts.hudInterferenceFlag(extras.interference)
             val interferenceNote =
                 when {
-                    !extras.interference -> "可正常升档"
-                    extras.escapeConeAligned -> "逃逸锥 已对准"
-                    else -> "逃逸锥 未对准"
+                    !extras.interference -> texts.hudCanShiftUp
+                    extras.escapeConeAligned -> texts.hudEscapeAligned
+                    else -> texts.hudEscapeNotAligned
                 }
 
             // ⑤ 导航：本系行星数 + 锁定行星的轨道。不在行星系时整行是 `—`
             val systemValue =
-                extras.planetCount?.let { "$it 行星" } ?: if (extras.systemLabel != null) "无行星" else "—"
+                extras.planetCount?.let { planetCount ->
+                    // 三种天体分开计数：谷神星 / 冥王星写成"行星"、月球写成"行星"，
+                    // 都是玩家能当场核对出来的错（见 `PlanetKind.DWARF_PLANET` 的注释）
+                    texts.hudSystemCounts(planetCount, extras.dwarfPlanetCount, extras.moonCount)
+                } ?: if (extras.systemLabel != null) texts.hudNoPlanets else "—"
             val systemNote =
                 extras.lockedOrbitText
                     ?: extras.systemLabel
-                    ?: "不在行星系内"
+                    ?: texts.hudNotInSystem
 
             return HudSnapshot(
-                title = TITLE,
+                title = texts.hudTitle,
                 subtitle = extras.layerChain ?: telemetry.locationChain.readout,
                 rows =
                     listOf(
-                        HudRow("锁定", targetValue, targetNote),
-                        HudRow("档位", tierValue, tierNote),
-                        HudRow("天体", contactValue, contactNote),
-                        HudRow("干扰", interferenceValue, interferenceNote),
-                        HudRow("本系", systemValue, systemNote),
+                        HudRow(targetLabel, targetValue, targetNote),
+                        HudRow(texts.hudTierLabel, tierValue, tierNote),
+                        HudRow(texts.hudBodyLabel, contactValue, contactNote),
+                        HudRow(texts.hudInterferenceLabel, interferenceValue, interferenceNote),
+                        HudRow(texts.hudSystemLabel, systemValue, systemNote),
                     ),
                 planetRows = extras.planetRows.take(HudPanelSpec.MAX_PLANET_ROWS),
                 azimuthDegrees = extras.azimuthDegrees,
-                isAlert = extras.interference,
+                // 挡路也是告警：玩家推杆没反应，面板必须一眼看出"这不是失灵"
+                isAlert = extras.interference || extras.approachBlocked,
+                route = extras.route,
             )
         }
     }
@@ -208,17 +233,25 @@ data class HudSnapshot(
  * 这些值由组合根在**同一帧**里算好（表面接触、干扰、层级链、行星表、方位），
  * 面板只读不判 —— 任何"面板自己再判一次"的写法都会与飞行状态脱节。
  *
- * @param contactBodyLabel 最近挡住视野的天体名；`null` = 视野内没有贴近的天体
+ * @param contactBodyLabel 半角最大（压在脸上）的天体名，**只在贴近时给值**
+ *   （进了曲壳带 / 干扰范围）；`null` = 视野内没有贴近的天体
  * @param contactHalfAngleDegrees 该天体的物理半角（度，`asin(R/d)`）
- * @param contactAltitudeText 离表面距离的已格式化文本（`离面 0.03 AU` / `离地 120 m`）
+ * @param contactAltitudeText 该天体的离表面距离文本（`离面 0.03 AU` / `离面 120 m`）
  * @param interference `true` = 正处在天体干扰范围内（`FlightSession.surfaceInterference`）
  * @param escapeConeAligned `true` = 船头已背对天体（`FlightSession.escapeConeAligned`）
- * @param planetCount 所在行星系的行星数；`null` = 不在任何行星系旁
- * @param lockedOrbitText 已锁定行星的轨道半长轴文本（`轨道 0.42 AU`）；`null` = 没锁定行星
+ * @param planetCount 所在行星系的**行星**数（不含矮行星）；`null` = 不在任何行星系旁
+ * @param dwarfPlanetCount 所在行星系的矮行星数（太阳系是 5）；`0` = 没有矮行星
+ * @param moonCount 所在行星系的卫星数（太阳系目前 1）；`0` = 没有卫星
+ * @param lockedOrbitText 已锁定天体的轨道半径文本（`轨道 0.42 AU` / `绕母行星 384 千 km`）；
+ *   `null` = 没锁定带轨道的天体
  * @param systemLabel 所在行星系的名字（没有行星时用来显示"无行星"而不是"—"）
  * @param layerChain 所在层级链的读数；`null` 时用遥测自带的那一份
  * @param planetRows 本系行星（已按"锁定优先、轨道由近到远"排好，最多 3 条）
  * @param azimuthDegrees 面板当前方位角（度），由方位滑块决定
+ * @param approachBlocked `true` = 船头正对一个**已停靠的结构**（团 / 星系）、且没锁目标，
+ *   无目标跃迁被挡（`FlightSession.structureApproachBlocked`）。面板会在「锁定」行写
+ *   `当前目标无法继续靠近` —— 玩家看不到原因就会以为"推进器坏了"
+ * @param route 航线读数（进度 / 阶段 / 跳过原因）；`null` = 组合根没有提供（旧快照 / 单测）
  */
 data class HudPanelExtras(
     val contactBodyLabel: String? = null,
@@ -227,11 +260,15 @@ data class HudPanelExtras(
     val interference: Boolean = false,
     val escapeConeAligned: Boolean = false,
     val planetCount: Int? = null,
+    val dwarfPlanetCount: Int = 0,
+    val moonCount: Int = 0,
     val lockedOrbitText: String? = null,
     val systemLabel: String? = null,
     val layerChain: String? = null,
     val planetRows: List<HudPlanetRow> = emptyList(),
     val azimuthDegrees: Float = HudPanelSpec.DEFAULT_AZIMUTH_DEGREES,
+    val approachBlocked: Boolean = false,
+    val route: HudRouteReadout? = null,
 ) {
 
     /**
@@ -248,10 +285,14 @@ data class HudPanelExtras(
             interference != other.interference ||
             escapeConeAligned != other.escapeConeAligned ||
             planetCount != other.planetCount ||
+            dwarfPlanetCount != other.dwarfPlanetCount ||
+            moonCount != other.moonCount ||
             lockedOrbitText != other.lockedOrbitText ||
             systemLabel != other.systemLabel ||
             layerChain != other.layerChain ||
             planetRows != other.planetRows ||
+            approachBlocked != other.approachBlocked ||
+            route != other.route ||
             kotlin.math.round(azimuthDegrees) != kotlin.math.round(other.azimuthDegrees)
 
     private fun quantizedHalfAngle(): Int =
@@ -272,18 +313,4 @@ fun hudGateReadout(interference: Boolean, escapeConeAligned: Boolean): String =
         !interference -> "干扰=否"
         escapeConeAligned -> "干扰=是 逃逸锥=已对准"
         else -> "干扰=是 逃逸锥=未对准"
-    }
-
-/**
- * 档位的短标签（面板宽度只有 22°，`行星系跃迁` 这种长名会把整行挤掉）。
- *
- * @param tier 当前档位
- */
-fun hudTierLabel(tier: ThrottleTier): String =
-    when (tier) {
-        ThrottleTier.SUBLIGHT -> "亚光速"
-        ThrottleTier.SUPERCRUISE -> "超巡"
-        ThrottleTier.JUMP_SYSTEM -> "行星系跃迁"
-        ThrottleTier.JUMP_GALAXY -> "星系跃迁"
-        ThrottleTier.JUMP_CLUSTER -> "团跃迁"
     }

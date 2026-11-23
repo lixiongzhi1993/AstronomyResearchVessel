@@ -183,9 +183,16 @@ private fun placeSlots(
         }
         val id = placeAttached(registry, surface, slot, style)
         placed += PlacedPorthole(id = id, label = slot.label, attachedToWall = true)
+        // 窗心打到世界坐标：地面窗要不要让开星图桌，靠这一行核对（平面坐标读不出左右）
+        val centerWorld = registry.find(id)?.anchor?.let { anchor -> surface.frame.toWorld(anchor) }
+        val centerText =
+            centerWorld?.let {
+                String.format(java.util.Locale.US, "(%.2f,%.2f,%.2f)", it.x, it.y, it.z)
+            }
         Log.i(
             TAG_MULTI_PORTHOLE,
-            "MULTI-PORTHOLE: 装上 ${slot.label} id=$id 面=${surface.describe()}",
+            "MULTI-PORTHOLE: 装上 ${slot.label} id=$id 面=${surface.describe()}" +
+                (centerText?.let { text -> " 窗心=$text" } ?: ""),
         )
     }
     return placed
@@ -197,8 +204,14 @@ private fun placeSlots(
  * @param kind 目标面的方位
  * @param label 中文说明（同时决定日志与交接文档里的称呼）
  * @param shape 形状规格
+ * @param lateralM 落点沿 Stage **−X（玩家左侧）**额外偏移的米数。见 [FLOOR_LEFT_OFFSET_M]
  */
-private data class DemoSlot(val kind: SurfaceKind, val label: String, val shape: ShapeSpec)
+private data class DemoSlot(
+    val kind: SurfaceKind,
+    val label: String,
+    val shape: ShapeSpec,
+    val lateralM: Float = 0f,
+)
 
 /** 形状规格：只描述"多大、几条边"，落点由面决定。 */
 private sealed interface ShapeSpec {
@@ -238,7 +251,14 @@ private val OBSERVATION_SLOTS =
         DemoSlot(SurfaceKind.RIGHT, "右墙 / 正七边形", ShapeSpec.Polygon(sideCount = 7, circumradiusM = 0.30f)),
         // 顶 / 底：翻滚时这里的尘埃沿窗面转圈，**不应有上下方向的轨迹**（ω × p 的竖直分量 ∝ p_x）。
         DemoSlot(SurfaceKind.CEILING, "天花板 / 圆形", ShapeSpec.Circle(radiusM = 0.28f)),
-        DemoSlot(SurfaceKind.FLOOR, "地面 / 椭圆", ShapeSpec.Ellipse(semiMajorM = 0.30f, semiMinorM = 0.20f)),
+        // 地面：横向让开 1.0 m（见 [FLOOR_LEFT_OFFSET_M]）。全息星图沙盘的圆柱桌立在
+        // 正前方 1.05 m，桌底投影正好压住"正前方 1 m"那个默认落点。
+        DemoSlot(
+            SurfaceKind.FLOOR,
+            "地面 / 椭圆",
+            ShapeSpec.Ellipse(semiMajorM = 0.30f, semiMinorM = 0.20f),
+            lateralM = FLOOR_LEFT_OFFSET_M,
+        ),
     )
 
 /**
@@ -268,7 +288,7 @@ private fun placeAttached(
     slot: DemoSlot,
     style: PortholeStyle,
 ): Long {
-    val center = spawnPointOn(surface, slot.shape)
+    val center = spawnPointOn(surface, slot.shape, slot.lateralM)
     val outline = buildShape(slot.shape, center).outlinePolygon()
     val id = registry.allocateId()
     registry.add(
@@ -359,14 +379,15 @@ private fun buildShape(spec: ShapeSpec, center: Point2): Shape2D =
  *
  * @param surface 目标承载面
  * @param spec 形状规格（只用它的外接半径来算边距）
+ * @param lateralM 落点沿 Stage −X（玩家左侧）的额外偏移（米）。见 [FLOOR_LEFT_OFFSET_M]
  */
-private fun spawnPointOn(surface: HostSurface, spec: ShapeSpec): Point2 {
+private fun spawnPointOn(surface: HostSurface, spec: ShapeSpec, lateralM: Float = 0f): Point2 {
     val frame = surface.frame
     val probe =
         if (surface.kind == SurfaceKind.FLOOR || surface.kind == SurfaceKind.CEILING) {
-            Vec3(0f, PLAYER_EYE_HEIGHT_M, -FLOOR_CEILING_FORWARD_M)
+            Vec3(lateralM, PLAYER_EYE_HEIGHT_M, -FLOOR_CEILING_FORWARD_M)
         } else {
-            Vec3(0f, PLAYER_EYE_HEIGHT_M, 0f)
+            Vec3(lateralM, PLAYER_EYE_HEIGHT_M, 0f)
         }
     val projected = frame.toPlane(probe)
     val marginM = spec.outerRadiusM() + FRAME_BAND_RESERVE_M + SURFACE_EDGE_MARGIN_M
@@ -388,6 +409,27 @@ private const val PLAYER_EYE_HEIGHT_M = 1.6f
  * 都在人的自然视野内，也能进入截图。
  */
 private const val FLOOR_CEILING_FORWARD_M = 1.0f
+
+/**
+ * 地面观察窗让开全息星图沙盘的横向偏移（米，Stage −X = 玩家左侧，负值即向左）。
+ *
+ * **为什么必须有这个偏移**：星图沙盘的圆柱桌（半径 0.34 m）就立在正前方 1.05 m，
+ * 桌底在 Stage 上的投影是 z∈[−1.39,−0.71]、x∈[−0.34,0.34] 的一个圆，正好压住
+ * "正前方 1 m"这个默认落点 —— 2026-11-13 用户反馈「圆柱星图桌面落在地面舷窗上
+ * 有重叠遮挡」。桌是常驻展件、地面窗是观察布置，让位的应该是窗。
+ *
+ * 1.0 m 的取法：几何硬下限是 [FLOOR_CLEARANCE_MIN_M]（0.64 m），
+ * 取 1.0 m 留 0.36 m 余量，且仍落在玩家一低头就能看到的左前方（约 45°）。
+ */
+internal const val FLOOR_LEFT_OFFSET_M = -1.0f
+
+/**
+ * 地面窗与星图桌**不重叠**所需的最小横向间距（米）。
+ *
+ * = 地面椭圆窗半长轴 0.30 m + 星图桌半径 0.34 m。比这更小，桌面投影就会擦到窗沿。
+ * 由 `MultiPortholeLayoutTest` 卡住 [FLOOR_LEFT_OFFSET_M] 不得小于它。
+ */
+internal const val FLOOR_CLEARANCE_MIN_M = 0.64f
 
 /**
  * 边框带宽度预留（米）。

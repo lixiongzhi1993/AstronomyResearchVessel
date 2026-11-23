@@ -303,6 +303,11 @@ data class RoomScan(
      * 玩家背后的墙不参与（正前方半空间内优先）：舷窗应该在玩家视野里，
      * 否则每次都要转头找它。背后没有别的墙时才退回"最近的墙"。
      *
+     * ## 准入过滤（缺口 #32）
+     *
+     * 候选来自 [hostWalls]：门 / 窗语义与倾角超过 45° 的坡面**不参与**选墙
+     * （判据在 `room/HostSurfaceRules.kt`，不在这里再写一份）。
+     *
      * @param viewerPosition 玩家位置（米，Stage 坐标，原点 = 玩家脚下）
      * @param viewForward 玩家朝向（单位向量，Stage 坐标）。默认 −Z，与 Stage 约定一致
      */
@@ -313,7 +318,7 @@ data class RoomScan(
         viewerPosition: Vec3 = Vec3.ZERO,
         viewForward: Vec3 = Vec3(0f, 0f, -1f),
     ): WallPlane? {
-        val candidates = walls.filter { it.canHost(windowWidth, windowHeight, sillHeight) }
+        val candidates = hostWalls().filter { it.canHost(windowWidth, windowHeight, sillHeight) }
         if (candidates.isEmpty()) return null
 
         val inFront =
@@ -368,6 +373,8 @@ data class RoomScan(
      * 3. 与玩家视野中心的水平夹角 ≤ [NOSE_WALL_MAX_FACING_DEG]：船头应该在前方，
      *    不能定在玩家背后。都不满足时退回第 1 步的候选集。
      *
+     * 候选同样先过 [hostWalls]（门 / 窗 / 坡面不当风挡）。
+     *
      * @param viewerPosition 玩家位置（米，Stage 坐标，原点 = 玩家脚下）
      * @param viewForward 玩家朝向（单位向量，Stage 坐标）
      * @param minHeightM 墙高下限（米）
@@ -378,7 +385,7 @@ data class RoomScan(
         viewForward: Vec3 = Vec3(0f, 0f, -1f),
         minHeightM: Float = MIN_NOSE_WALL_HEIGHT_M,
     ): WallPlane? {
-        val tallEnough = walls.filter { it.halfHeight * 2f >= minHeightM }
+        val tallEnough = hostWalls().filter { it.halfHeight * 2f >= minHeightM }
         if (tallEnough.isEmpty()) return null
 
         val facingViewer =
@@ -499,7 +506,12 @@ fun RoomScan.merged(): RoomScan {
                 normal = normal,
                 halfWidth = (uMax - uMin) / 2f,
                 halfHeight = (vMax - vMin) / 2f,
-                semantics = group.first().semantics,
+                // 合并后的语义取**面积最大的那块碎片**的语义（缺口 #32）：
+                // 一整面墙即使夹进门扇的碎片也还是墙；而"整块平面就是门扇"时会被判成门，
+                // 由 `HostSurfaceRules` 拒绝承载舷窗。
+                semantics =
+                    group.maxByOrNull { it.halfWidth * it.halfHeight }?.semantics
+                        ?: group.first().semantics,
                 // 补丁从各自的墙坐标系搬到合并后的坐标系：同组的 right/surfaceUp 相同，
                 // 只差一个平移量（各墙中心 vs 合并中心）
                 patches =

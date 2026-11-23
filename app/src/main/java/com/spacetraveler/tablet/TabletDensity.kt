@@ -38,15 +38,31 @@ import androidx.compose.ui.unit.Density
  *
  * - 面板纹理就是 760×520 px（1 dp = 1 px），所以字号是 9–19 px：这是**面板的原生分辨率**，
  *   不是我们选的；降到 1.0 不会让文字变糊，只是回到真实像素数。
- * - `fontScale` 固定为 1：空间面板没有系统字体缩放，跟随它只会让布局不可预测。
+ * - `density` 固定为 1：空间面板没有系统缩放，跟随它只会让布局不可预测。
  * - 这个覆盖只放在面板内容里；**场景（3D 实体、网格）不要套**，那里的 dp 仍是平台密度。
  *
+ * ## `fontScale` 是玩家设置，不是系统字体缩放
+ *
+ * 平台不给面板注入任何字体缩放，所以这里传的是玩家在「设置 → 显示与文字」里选的档位
+ * （`settings/TabletTextScaleSettings.kt`，0.90 / 1.00 / 1.15）。它**只放大 sp**，
+ * dp 一律不动 —— 玩家要的是"字大一点"，不是"整个界面变成放大镜"。
+ * 只覆盖平板面板：星图桌沿面板与 HUD 有自己的字号体系，不受这个值影响。
+ *
+ * @param fontScale 字号倍率（`sp` 的乘数）；默认 1.0 = 不缩放
  * @param content 面板内容
  */
 @Composable
-fun TabletPanelDensity(content: @Composable () -> Unit) {
+fun TabletPanelDensity(
+    fontScale: Float = 1f,
+    content: @Composable () -> Unit,
+) {
     CompositionLocalProvider(
-        LocalDensity provides Density(density = 1f, fontScale = 1f),
+        // fontScale 只接受有限正数：NaN / 0 / 负数会画出 0 宽的字（比不缩放更难查）
+        LocalDensity provides
+            Density(
+                density = 1f,
+                fontScale = if (fontScale.isFinite() && fontScale > 0f) fontScale else 1f,
+            ),
         content = content,
     )
 }

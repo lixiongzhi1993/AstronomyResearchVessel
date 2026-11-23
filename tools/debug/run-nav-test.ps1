@@ -65,5 +65,9 @@ foreach ($command in $Commands) {
     Start-Sleep -Seconds 1
 }
 
-$pidAfter = (& $adbExe shell pidof $Package).Trim()
+# 应用被杀时 `pidof` 会给出空输出（PowerShell 里是 `$null`），直接 `.Trim()` 会抛
+# `InvalidOperation: 不能对 Null 值表达式调用方法`，把"确实崩了"混淆成"脚本写错了"。
+# 读到空就记成 `<无>`，让判据落在输出里。
+$pidText = & $adbExe shell pidof $Package
+$pidAfter = if ([string]::IsNullOrWhiteSpace($pidText)) { "<无>" } else { $pidText.Trim() }
 Write-Output "== 结束 pid=$pidAfter =="

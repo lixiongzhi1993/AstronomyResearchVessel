@@ -1,6 +1,10 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.SurfaceClimate
+import com.spacetraveler.planet.SurfaceClimateRules
 import kotlin.math.asin
 import kotlin.math.sin
 
@@ -18,19 +22,23 @@ import kotlin.math.sin
  *
  * | 量 | 约定 | 为什么 |
  * | --- | --- | --- |
- * | 到主星的角距 | 按半长轴**排序**在 [INNERMOST_OFFSET_DEG]…[OUTERMOST_OFFSET_DEG] 之间等分 | 保证"近的行星靠里、远的靠外"可读，且全部落在可达视场内 |
+ * | 到主星的角距 | 按半长轴**排序**在 [planetInnermostOffsetDegrees]…[OUTERMOST_OFFSET_DEG] 之间等分 | 保证"近的行星靠里、远的靠外"可读，且全部落在可达视场内、不被主星光球盖住 |
  * | 方位角 | 按序号**均匀**分布，再叠一个种子抖动 | 均匀分布避免 8 颗行星挤在同一侧；抖动让相邻系统看起来不一样 |
  * | 角半径 | `max(物理张角, 显示下限)` | 物理张角在轨道距离上只有 ~0.001°，不设下限就永远看不见 |
  *
  * 主星永远在**正中心**（= 抵达时船头对准的方向），这一点很重要：
  * 玩家抵达后看到的第一眼必须是"我停在一颗恒星前面"，行星围绕它铺开。
  *
- * ## 角距范围为什么是 1.6°–34°
+ * ## 角距范围为什么是 1.6°–44°
  *
  * 整墙舷窗的视场约 90°（`docs/design/star-dust-tuning.md` §47 的实测视场），
- * 半视场 45°。取 34° 是为了让**最外侧的行星也留在窗内**（还有 11° 余量，
- * 轻微转向不会立刻把它转出去）；取 1.6° 是为了让最内侧行星**不与主星重叠** ——
- * 主星按 [STAR_HALF_ANGLE_FLOOR_DEG] 画出来是 0.6° 半角，1.6° 处两者已经分开。
+ * 半视场 45°。上限 44° 是为了让**最外侧的行星也留在窗内**；下限 1.6° 是为了让最内侧行星
+ * **不与主星重叠** —— 主星按 [STAR_HALF_ANGLE_FLOOR_DEG] 画出来是 0.6° 半角，
+ * 1.6° 处两者已经分开。
+ *
+ * ⚠️ 抵达时主星半角是 [ARRIVAL_HALF_ANGLE_DEG] = 30°，行星会被
+ * [planetInnermostOffsetDegrees] 整体推到 35°–44° 的外环带（见该常量注释）。
+ * 1.6° 只在"主星很小"的巡航视角下生效。
  *
  * ## 纯函数
  *
@@ -55,7 +63,8 @@ object SystemSkyLayout {
      * 行星的**显示**半角下限（度）。
      *
      * 0.35° 全角 0.7°，整墙舷窗上约 10 像素：够看出"是个小球"，
-     * 又不会大到把相邻行星糊在一起（角距最小 1.6°，是它的 4.6 倍）。
+     * 又不会大到把相邻行星糊在一起（60° 停靠时 8 颗行星铺在 35°–44°，
+     * 平均间距约 1.3°，仍是它的 1.9 倍）。
      */
     const val PLANET_HALF_ANGLE_FLOOR_DEG = 0.35f
 
@@ -77,26 +86,80 @@ object SystemSkyLayout {
     const val MAX_HALF_ANGLE_DEG = 60f
 
     /**
-     * 跃迁抵达时中心天体的**目标半角**（度）：14°（全角 28°）。
+     * 跃迁抵达时中心天体的**目标半角**（度）：30°（**全角 60°**）—— 这是**停稳之后**的角度。
      *
-     * ## 为什么不是调试用的 25°（全角 50°）
+     * ## 为什么是 60° 全角（负责人 2026-11-16 决定）
      *
-     * 抵达时必须**同时**看见中心天体与行星：行星的显示角距上限是
-     * [OUTERMOST_OFFSET_DEG] = 34°，而最内侧要留在恒星轮廓之外
-     * （[planetInnermostOffsetDegrees]）。半角 25° 时行星只剩 31°–34° 这一条窄带，
-     * 8 颗行星会挤成一串；14° 时可用范围是 17°–34°，铺得开。
+     * 停靠到站要"贴脸"：中央天体占满视场的三分之二，玩家第一眼就知道自己停在一颗恒星前面。
+     * 半角 30° 对应抵达距离 `R / sin 30° = 2.0 R`，仍在星面之外
+     * （[MIN_ARRIVAL_DISTANCE_RADII] = 1.6 R 是硬底线）。
      *
-     * 代价是抵达时的太阳比调试入口小（28° vs 50°），但仍占窗宽 35%、窗高 61%。
-     * 想让抵达更贴脸就改这一个常量，同时要接受行星被挤到窗外。
+     * ## 代价：行星被挤到外圈窄带
+     *
+     * 行星的显示角距上限是 [OUTERMOST_OFFSET_DEG] = 44°，而最内侧必须留在恒星轮廓之外
+     * （[planetInnermostOffsetDegrees]：`30° × 1.15 + 0.8° = 35.3°`）。
+     * 于是 60° 停靠角径下 8 颗行星只能铺在 **35°–44°** 这一条外环带上，
+     * 比低角度停靠（14° 时是 17°–34°）挤得多。这是"要贴脸"的必然代价：
+     * 恒星占掉 60° 全角之后，窗内剩下的角度本来就不多。
+     *
+     * ## 与世界角度的"刹车滑行"预算分开（2026-11-16 澄清）
+     *
+     * 白光之后那 4 s 表演里，恒星从 [arrivalSweepStartHalfAngleDeg] 涨到本值 ——
+     * 中间这 [BRAKING_SWEEP_FULL_ANGLE_DEG] 全角是**留给"急刹仍在向前滑行"的**，
+     * 不是"到站时天体只占 10°"。所以：**本值 = 停稳角度**，
+     * 起始角 = 本值 − 5°（半角）。两个数不能混用。
+     *
+     * 当前取值：停稳 60° 全角 → 白光散去那一帧 50° 全角（25° 半角）→ 4 s 涨到 60°。
      */
-    const val ARRIVAL_HALF_ANGLE_DEG = 14f
+    const val ARRIVAL_HALF_ANGLE_DEG = 30f
+
+    /**
+     * 抵达刹车表演预留的**全角**幅度（度）：10°。
+     *
+     * 负责人 2026-11-16 原话："抵达时增加的全角 10 度，是指为视场最大角度预留 10 度
+     * 用于表演飞船跃迁'刹车'向前滑行靠近天体，不是最终此天体占据的视场角度。
+     * 比如设计上停靠时中央天体占据全角 60°，则白光一闪后从全角 50° 开始，剩余 10° 用于表演。"
+     *
+     * 所以它是**相对量**：终值由 [ARRIVAL_HALF_ANGLE_DEG]（或以后的设计值）决定，
+     * 起始角永远 = 终值 − 本值 / 2。改停稳角度时**不要**改这个数，
+     * 否则"滑行多远"会跟着变（那是手感参数，不是构图参数）。
+     */
+    const val BRAKING_SWEEP_FULL_ANGLE_DEG = 10f
+
+    /**
+     * 抵达刹车表演的起始半角（度）：`ARRIVAL_HALF_ANGLE_DEG − 5°` = **25°**（全角 50°）。
+     *
+     * 白光散去那一帧恒星就是这个大小，之后 4 s 里涨到 30° 半角（全角 60°）：
+     * 画面读作"飞船还在往天体里滑"，而不是"天体在原地放大"。
+     */
+    val arrivalSweepStartHalfAngleDeg: Float =
+        sweepStartHalfAngleDeg(ARRIVAL_HALF_ANGLE_DEG)
+
+    /**
+     * 给定**停稳**时的半角，算出刹车表演的起始半角。
+     *
+     * @param finalHalfAngleDeg 停稳时中心天体的半角（度）
+     * @return 起始半角（度）；下限 [MIN_SWEEP_START_HALF_ANGLE_DEG]，
+     *   防止终值太小（例如 3°）时算出零或负数
+     */
+    fun sweepStartHalfAngleDeg(finalHalfAngleDeg: Float): Float =
+        (finalHalfAngleDeg - BRAKING_SWEEP_FULL_ANGLE_DEG / 2f)
+            .coerceAtLeast(MIN_SWEEP_START_HALF_ANGLE_DEG)
+
+    /**
+     * 刹车表演起始半角的下限（度）。
+     *
+     * 0.6° 是 [STAR_HALF_ANGLE_FLOOR_DEG]：再小恒星就退化成 impostor 上的一个亮核，
+     * "从 50° 全角涨到 60°" 的滑行感也就看不出来了。只在终值被调到 6° 以下时才生效。
+     */
+    const val MIN_SWEEP_START_HALF_ANGLE_DEG = 0.6f
 
     /**
      * 抵达距离相对恒星半径的**下限倍数**。
      *
      * 1.6 R 是"停在星面之外"的安全边界（星体层按 `R / sin(θ)` 反算距离，
-     * θ = 38.7° 时就等于 1.6 R）。抵达角度 [ARRIVAL_HALF_ANGLE_DEG] = 14° 对应
-     * 3.9 R，所以这条只在有人把目标角调到 30° 以上时才起作用。
+     * θ = 38.7° 时就等于 1.6 R）。抵达角度 [ARRIVAL_HALF_ANGLE_DEG] = 30° 对应
+     * 2.0 R，所以这条只在有人把目标角调到 38.7° 以上时才起作用。
      */
     const val MIN_ARRIVAL_DISTANCE_RADII = 1.6
 
@@ -111,15 +174,26 @@ object SystemSkyLayout {
     /** 见 [PLANET_CLEARANCE_FACTOR]。 */
     private const val PLANET_CLEARANCE_MARGIN_DEG = 0.8f
 
-    /** 行星角距至少要铺开的跨度（度）：太挤时宁可让内侧行星贴近日冕，也不再外推。 */
-    private const val MIN_PLANET_SPREAD_DEG = 8f
+    /**
+     * 行星角距至少要铺开的跨度（度）：太挤时宁可让内侧行星贴近日冕，也不再外推。
+     *
+     * 9° 是 60° 停靠角径下的产物：最内侧被恒星轮廓推到 35.3°，
+     * 最外侧 44°，可用跨度只有 8.7°，取 9° 保证 `innermost ≤ 35°` 仍不与光球重叠。
+     */
+    private const val MIN_PLANET_SPREAD_DEG = 9f
 
 
     /** 最内侧行星到主星的角距（度）。见类注释"角距范围"。 */
     const val INNERMOST_OFFSET_DEG = 1.6f
 
-    /** 最外侧行星到主星的角距（度）。 */
-    const val OUTERMOST_OFFSET_DEG = 34f
+    /**
+     * 最外侧行星到主星的角距（度）：44°。
+     *
+     * 从 34° 抬到 44° 是 2026-11-16 停靠全角改成 60° 的直接后果：恒星半角 30°，
+     * 行星必须整体外移才不被光球挡住。44° 距半视场（45°）还剩 1°，
+     * 是"还能看见最外侧那颗"的上限；再大就会在窗边被裁掉一半。
+     */
+    const val OUTERMOST_OFFSET_DEG = 44f
 
     /**
      * 观测距离相对**最外侧半长轴**的倍数（**兜底**显示约定）。
@@ -136,8 +210,15 @@ object SystemSkyLayout {
     /** 观测距离下限（AU）：全部行星都贴着恒星时也要有个正的距离，避免除零。 */
     const val MIN_OBSERVER_DISTANCE_AU = 0.02
 
-    /** 一个天文单位折合多少地球半径（用于把行星半径换成 AU）。`1 AU = 215.03 R☉`。 */
-    private const val EARTH_RADII_PER_AU = 23_455.0
+    /**
+     * 一个天文单位折合多少地球半径（用于把行星半径换成 AU）。
+     *
+     * 从 `AstronomicalUnit.METERS_PER_AU` 与 `BodyScale.EARTH_RADIUS_M`（平均半径 6 371 km）
+     * 派生，而不是写死 23 455（那是赤道半径的口径，与 `surface` 包差 0.11%）。
+     * `SystemSkyFromCruise` 用的是同一个表达式，两处不再可能漂移。
+     */
+    private val EARTH_RADII_PER_AU: Double =
+        AstronomicalUnit.METERS_PER_AU / BodyScale.EARTH_RADIUS_M
 
     /**
      * 行星顶点色的基础亮度：`0.30 + 0.55 × 反照率`。
@@ -204,7 +285,8 @@ object SystemSkyLayout {
                 // 但同样是行星系中心天体，抵达时照样要真球 + 逼近（见 SkyBodyKind.isSystemCenter）。
                 // 表面长什么样由 `CenterBodySurface` 按类型决定，不在这里分叉。
                 kind = centerKindToSkyBodyKind(system.centerKind),
-                label = centerDesignationOf(system.id),
+                label = VirtualDesignation.centerNameOf(system, forward),
+                bodyId = centerDesignationOf(system.id),
             ).let { body ->
                 // 颜色由**中心天体**的有效温度决定（复用星图的黑体拟合，不再写一套）。
                 // 中子星 / 黑洞的温度取自 `SystemCenterKind`（吸积盘亮温），
@@ -244,10 +326,42 @@ object SystemSkyLayout {
                     green = tint.green * brightness,
                     blue = tint.blue * brightness,
                     kind = SkyBodyKind.PLANET,
-                    label = planet.name,
+                    label = VirtualDesignation.planetNameOf(system, planet, index, direction),
+                    bodyId = planet.name,
+                    // 圆面槽位与巡航快照同源（`BodyDiscSkinRules`）：真实地球 → EARTH，
+                    // 气巨 / 冰巨 → 条带槽，干旱岩质 → 荒漠槽，温带 → 通用槽
+                    discSkin = BodyDiscSkinRules.of(planet),
                 )
             }
-        return listOf(star) + planets
+        // 伴生致密天体（中子星 / 白矮星）：与行星同一套"排序等分 + 种子抖动"的显示约定，
+        // 但它们是**自身发光**的星（`sunDirectionStage = null`、颜色走温度拟合、下限用恒星档），
+        // 不是被照亮的行星。角半径同样用物理半径 + 恒星显示下限兜底。
+        val companions =
+            system.companions.mapIndexed { index, companion ->
+                val offsetDegrees = offsetDegreesOf(index, system.companions.size, innermostOffsetDegrees)
+                val azimuthDegrees = azimuthDegreesOf(system.id, index, system.companions.size)
+                val direction = offsetDirectionOf(forward, basis, offsetDegrees, azimuthDegrees)
+                val (red, green, blue) = kelvinToRgb(companion.temperatureK.toFloat())
+                SkyBody(
+                    direction = direction,
+                    halfAngleDegrees =
+                        displayHalfAngleDegrees(
+                            physicalDegrees =
+                                physicalHalfAngleDegrees(
+                                    companion.radiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
+                                    observerDistanceAu,
+                                ),
+                            floorDegrees = STAR_HALF_ANGLE_FLOOR_DEG,
+                        ),
+                    red = red * STAR_BRIGHTNESS,
+                    green = green * STAR_BRIGHTNESS,
+                    blue = blue * STAR_BRIGHTNESS,
+                    kind = centerKindToSkyBodyKind(companion.kind),
+                    label = VirtualDesignation.companionNameOf(system, companion, index, direction),
+                    bodyId = companion.name,
+                )
+            }
+        return listOf(star) + planets + companions
     }
 
     /**
@@ -387,12 +501,44 @@ object SystemSkyLayout {
     fun tintOf(planet: Planet): SkyTint =
         if (planet.kind == PlanetKind.TERRESTRIAL && planet.equilibriumTemperatureK > LAVA_TEMPERATURE_K) {
             SkyTint(LAVA_RED, LAVA_GREEN, LAVA_BLUE)
+        } else if (planet.kind == PlanetKind.TERRESTRIAL || planet.kind == PlanetKind.SUPER_EARTH) {
+            // 远景天体的颜色必须与近域色板同源：火星在 T0 上是一颗**暖灰红**的点，
+            // 不是"灰蓝色的白斑"。判据复用 `SurfaceClimateRules`，与 T1/T2/T3 的色板同一套。
+            val hasAtmosphere = planet.kind != PlanetKind.DWARF_PLANET
+            when (SurfaceClimateRules.of(hasAtmosphere, planet.albedo, planet.equilibriumTemperatureK)) {
+                // 暖灰红：线性 RGB 下红 > 绿 > 蓝，与 `MARTIAN` 色板的低地一致
+                SurfaceClimate.ARID -> SkyTint(0.78f, 0.56f, 0.42f)
+                // 浓云（金星）：偏黄的亮面，反照率已经让它比别的行星更亮
+                SurfaceClimate.CLOUDED -> SkyTint(0.88f, 0.84f, 0.70f)
+                // 温带 / 无大气仍走原来的灰蓝表（含熔岩判据）
+                SurfaceClimate.TEMPERATE, SurfaceClimate.AIRLESS ->
+                    tintOf(planet.kind, planet.equilibriumTemperatureK)
+            }
         } else {
-            when (planet.kind) {
+            tintOf(planet.kind, planet.equilibriumTemperatureK)
+        }
+
+    /**
+     * 按**类型 + 平衡温度**取色（[tintOf] 的纯参数版本）。
+     *
+     * 单独公开是因为卫星（`Moon`）没有 [Planet] 实例，但必须用**同一张**取色表 ——
+     * 月球不该因为"没有 Planet 对象"而被涂成母行星的颜色。
+     *
+     * @param kind 生成侧类型（卫星传 `TERRESTRIAL`）
+     * @param equilibriumTemperatureK 平衡温度（K）；超过熔岩阈值走橙红
+     */
+    fun tintOf(kind: PlanetKind, equilibriumTemperatureK: Double): SkyTint =
+        if (kind == PlanetKind.TERRESTRIAL && equilibriumTemperatureK > LAVA_TEMPERATURE_K) {
+            SkyTint(LAVA_RED, LAVA_GREEN, LAVA_BLUE)
+        } else {
+            when (kind) {
                 PlanetKind.TERRESTRIAL -> SkyTint(0.62f, 0.66f, 0.72f)
                 PlanetKind.SUPER_EARTH -> SkyTint(0.45f, 0.66f, 0.66f)
                 PlanetKind.ICE_GIANT -> SkyTint(0.42f, 0.66f, 0.85f)
                 PlanetKind.GAS_GIANT -> SkyTint(0.80f, 0.70f, 0.52f)
+                // 矮行星：偏冷的灰褐（谷神星 / 冥王星这类反照率低、色调中性）。
+                // 刻意比岩石行星更暗更暖，让"这一颗不是行星"在 10 像素上也能读出来。
+                PlanetKind.DWARF_PLANET -> SkyTint(0.52f, 0.48f, 0.44f)
             }
         }
 

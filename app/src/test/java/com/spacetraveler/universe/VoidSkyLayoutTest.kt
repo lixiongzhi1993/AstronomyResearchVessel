@@ -147,12 +147,12 @@ class VoidSkyLayoutTest {
     }
 
     @Test
-    fun `图集格落在旋涡或椭圆区间`() {
+    fun `图集格落在旋涡棒旋或椭圆区间`() {
         val cluster = sampleCluster()
         val galaxies = VoidSkyLayout.galaxiesOf(cluster, ProceduralUniverse.galaxiesOf(cluster))
         galaxies.forEach { galaxy ->
-            // 0–7 椭圆、8–15 旋涡：只允许这两段，落进 24 以上说明形态映射漂了
-            val expectedRange = galaxy.tileIndex in 0..15
+            // 0–7 椭圆、8–15 旋涡、16–23 棒旋：只允许这三段，落进 24 以上说明形态映射漂了
+            val expectedRange = galaxy.tileIndex in 0..23
             assertTrue("「${galaxy.label}」格号 ${galaxy.tileIndex} 不是星系形态格", expectedRange)
             // 这一格必须画得出东西（强度函数是全资产里唯一的形状真值）
             assertTrue(
@@ -160,6 +160,47 @@ class VoidSkyLayoutTest {
                 deepSkyTileIntensity(galaxy.tileIndex, 0f, 0f) > 0f,
             )
         }
+    }
+
+    /**
+     * 形态必须**真的分得开**（负责人 2026-11-16 11:56：「星系贴图太统一了，应该形象各异」）。
+     *
+     * 第一版固定"旋涡 / 椭圆 + 阶段码 4"，整屏只有两张贴图。这里扫 120 个 id 断言：
+     * 三档形态都出现、阶段码铺开 ≥ 6 种、图集格 ≥ 12 种。少于这些说明又退回了"几张图复制粘贴"。
+     */
+    @Test
+    fun `程序化星系的形态三档都出现且阶段码铺开`() {
+        val ids = (0 until 120).map { "cluster:x/galaxy:$it" }
+        val morphologies = ids.map { GalacticSkyLayout.morphologyOfGalaxy(it) }
+        val classes = morphologies.map { it.galaxyClass }.toSet()
+        val stages = morphologies.map { it.stage }.toSet()
+        val tiles = ids.map { galaxyTileOf(GalacticSkyLayout.morphologyOfGalaxy(it)) }.toSet()
+        assertTrue("形态大类只有 $classes 种", classes.size >= 3)
+        assertTrue("阶段码只有 $stages", stages.size >= 6)
+        assertTrue("图集格只有 ${tiles.size} 种，整屏会读成复制粘贴", tiles.size >= 12)
+        assertTrue(
+            "阶段码必须夹在 0..${GalacticSkyLayout.PROCEDURAL_GALAXY_STAGE_MAX}",
+            stages.all { it in 0..GalacticSkyLayout.PROCEDURAL_GALAXY_STAGE_MAX },
+        )
+    }
+
+    /**
+     * 转角必须**真的随机**（同一个朝向几百片排在一起会立刻被看出是同一张图）。
+     *
+     * 断言的是"分得开"，不是具体数值：落在 0–360° 内、互不相同、且覆盖四个象限。
+     */
+    @Test
+    fun `成员贴片的转角各不相同并铺满一圈`() {
+        val cluster = sampleCluster()
+        val galaxies = VoidSkyLayout.galaxiesOf(cluster, ProceduralUniverse.galaxiesOf(cluster))
+        val rolls = galaxies.map { it.rollDegrees }
+        assertTrue("转角必须落在 0–360°：$rolls", rolls.all { it in 0f..360f })
+        assertEquals("成员之间的转角不能相同（会有几片明显朝同一方向）", rolls.size, rolls.toSet().size)
+        val quadrants = rolls.map { (it / 90f).toInt().coerceIn(0, 3) }.toSet()
+        assertTrue(
+            "成员只有 ${rolls.size} 片，至少要有 3 个象限都有（实际 $quadrants）",
+            quadrants.size >= 3,
+        )
     }
 
     @Test

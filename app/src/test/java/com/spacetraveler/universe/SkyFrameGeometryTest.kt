@@ -1,15 +1,15 @@
 package com.spacetraveler.universe
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.flight.FlightState
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.math.Vec3
-import com.spacetraveler.navigation.skyRotation
+import com.spacetraveler.navigation.adapter.skyRotation
 import com.spacetraveler.surface.SurfaceSample
 import com.spacetraveler.surface.SurfaceViewPainter
 import com.spacetraveler.surface.SurfaceViewRasterizer
-import com.spacetraveler.surface.WindowViewport
+import com.spacetraveler.math.WindowViewport
 import kotlin.math.acos
 import kotlin.math.sin
 import kotlin.math.sqrt

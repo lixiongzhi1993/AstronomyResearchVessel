@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletMetrics
+import com.spacetraveler.design.logPanelSize
 import com.spacetraveler.platform.DeviceStatus
+import com.spacetraveler.R
 import kotlin.random.Random
 
 /**
@@ -137,10 +139,10 @@ private fun HomeGrid(
     val tiles =
         buildList {
             apps.forEach { app ->
-                add(HomeTile(app.title, glyphOf(app), appBadges[app], enabled = true) { onOpenApp(app) })
+                add(HomeTile(tabletString(app.titleRes), glyphOf(app), appBadges[app], enabled = true) { onOpenApp(app) })
             }
             // 开发中的占位位：明确标出来，不要让它看起来像"点了没反应的应用"
-            add(HomeTile("更多", AppGlyph.AddSlot, badge = null, enabled = false) {})
+            add(HomeTile(tabletString(R.string.home_more), AppGlyph.AddSlot, badge = null, enabled = false) {})
         }
 
     val columns = TabletMetrics.homeGridColumns

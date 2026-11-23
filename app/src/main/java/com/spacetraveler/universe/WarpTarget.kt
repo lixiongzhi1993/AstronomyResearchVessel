@@ -44,18 +44,60 @@ enum class WarpTargetKind(val label: String) {
     /** 中子星（某些行星系的中心天体）：低速 / 超巡可锁定，不可跃迁。 */
     NEUTRON_STAR("中子星"),
 
+    /** 白矮星（行星系中心或黑洞行星系里的绕转体）：低速 / 超巡可锁定，不可跃迁。 */
+    WHITE_DWARF("白矮星"),
+
     /** 行星：低速 / 超巡可锁定，不可跃迁。 */
     PLANET("行星"),
+
+    /**
+     * 矮行星（谷神星 / 冥王星 / 妊神星 / 鸟神星 / 阋神星）。
+     *
+     * 与 [PLANET] **行为完全一致**（可锁定、不可跃迁、不改变所在层级），单独一档只是为了
+     * HUD / 导航页能写出正确的中文名 —— 把谷神星显示成"行星"是可核对的错误。
+     *
+     * 判"是不是小星体"请用 [isOrbitingBody]，不要写 `== PLANET`：
+     * 那个比较会把矮行星与卫星漏掉（导航页少行、锁定高亮不刷新）。
+     */
+    DWARF_PLANET("矮行星"),
+
+    /**
+     * 卫星（绕某颗行星转的固体天体，例如月球）。
+     *
+     * 与 [PLANET] 同样**行为一致**：可锁定、不可跃迁、不改变所在层级。
+     * 区别只在显示与"有没有轨道线"：[isPlanetLike] 为假（卫星轨道在系内视角下小到看不见，
+     * 不画轨道线），但 [isOrbitingBody] 为真（HUD 的「本系行星」列表要能列出月球）。
+     */
+    MOON("卫星"),
     ;
 
     /**
-     * 是否是"星体"（行星系中心天体 / 行星）。
+     * 是否是"星体"（行星系中心天体 / 行星 / 矮行星 / 卫星）。
      *
      * 语义：**只能锁定，不能当跃迁落点**。跃迁落点必须落在三层结构之一
      * （落点决定"我在哪一层"，而星体不改变所在层级）。
      */
     val isCelestialBody: Boolean
-        get() = this == STAR || this == BLACK_HOLE || this == NEUTRON_STAR || this == PLANET
+        get() =
+            this == STAR || this == BLACK_HOLE || this == NEUTRON_STAR || this == WHITE_DWARF ||
+                this == PLANET || this == DWARF_PLANET || this == MOON
+
+    /**
+     * 是否是**绕主星转的小星体**（行星 / 矮行星），即"星空层里的一颗点、**有轨道线**"。
+     *
+     * 卫星不算：它绕的是行星，轨道半径只有千分之几 AU，画成轨道线是一条与母行星重合的线。
+     */
+    val isPlanetLike: Boolean
+        get() = this == PLANET || this == DWARF_PLANET
+
+    /**
+     * 是否是**可绕转的小天体**（行星 / 矮行星 / 卫星）—— HUD 列表行、锁定高亮、导航页用。
+     *
+     * 与 [isPlanetLike] 的差别就是卫星：它有"一圈绕转 + 一颗可着陆的球"，
+     * 但没有自己的轨道线。
+     */
+    val isOrbitingBody: Boolean
+        get() = isPlanetLike || this == MOON
 
     /**
      * 是否是行星系的**中心天体**（恒星 / 黑洞 / 中子星）。
@@ -64,7 +106,7 @@ enum class WarpTargetKind(val label: String) {
      * 行星不是中心天体：它绕中心天体转，不代表"我到了这个系统的中心"。
      */
     val isSystemCenter: Boolean
-        get() = this == STAR || this == BLACK_HOLE || this == NEUTRON_STAR
+        get() = this == STAR || this == BLACK_HOLE || this == NEUTRON_STAR || this == WHITE_DWARF
 }
 
 /** 行星系中心天体的类型 → 它作为可锁定星体时的层级标签。 */
@@ -73,6 +115,7 @@ fun centerKindToTargetKind(centerKind: SystemCenterKind): WarpTargetKind =
         SystemCenterKind.STAR -> WarpTargetKind.STAR
         SystemCenterKind.BLACK_HOLE -> WarpTargetKind.BLACK_HOLE
         SystemCenterKind.NEUTRON_STAR -> WarpTargetKind.NEUTRON_STAR
+        SystemCenterKind.WHITE_DWARF -> WarpTargetKind.WHITE_DWARF
     }
 
 /**
@@ -95,6 +138,10 @@ fun centerKindToTargetKind(centerKind: SystemCenterKind): WarpTargetKind =
  *   结构目标为 `null`。它不是"到飞船的距离" —— 系统内的角位置与观测距离
  *   都是显示约定（见 `SystemSkyLayout`），把半长轴当距离会在 HUD 上给出一个假的数。
  *   HUD 因此把它显示成"轨道 0.42 AU"，而不是"距离 0.42 AU"。
+ * @param memberCount 团 / 群**星表里的成员星系数**（Cosmicflows 表列 `Ngal`）。
+ *   只有 `chart:group/…` 这类有真实观测数据的群才有值；程序化团、星系、行星系为 `null`
+ *   （**不要**用 0 表示"没有"，0 在星表里是不可能的，混起来会让"未知"变成"空团"）。
+ *   用途只有一个：停靠构图按它决定光点数量（`ClusterDockLayout.pointCountOf`）。
  */
 data class WarpTarget(
     val id: String,
@@ -104,6 +151,7 @@ data class WarpTarget(
     val distanceLightYears: Double,
     val parentId: String? = null,
     val orbitalRadiusAu: Double? = null,
+    val memberCount: Int? = null,
 ) {
     init {
         require(distanceLightYears > 0.0) { "目标距离必须为正，收到 $distanceLightYears（$name）" }

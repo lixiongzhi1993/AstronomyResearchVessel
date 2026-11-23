@@ -2,8 +2,8 @@ package com.spacetraveler.navigation
 
 import com.spacetraveler.flight.FlightState
 import com.spacetraveler.flight.FlightVelocity
-import com.spacetraveler.flight.ThrottleLever
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -18,7 +18,7 @@
 
     python tools/emulator/shot.py                            # 一帧 -> .tmp-shots/shot.png
     python tools/emulator/shot.py out.png --ascii 70         # 顺手打一张 ASCII 预览
-    python tools/emulator/shot.py --burst 8 --hide-panels    # 连拍取证，挑最佳帧
+    python tools/emulator/shot.py --burst 8 --hide-panels    # 连拍取证，挑最佳帧（收面板 + 平板 + 沙盘）
     python tools/emulator/shot.py --method emu out.png       # 走模拟器自带截图 API
     python tools/emulator/shot.py --diff a.png b.png         # 两帧逐块求差（A/B 用）
     python tools/emulator/shot.py --crop 700,600,600,600 out.png
@@ -49,6 +49,12 @@ WHITE_STD_THRESHOLD = 12.0
 
 # 连拍间隔。太快会拿到同一帧，太慢又会错过动态场景（与 capture-burst.ps1 一致）
 BURST_INTERVAL_SECONDS = 0.30
+
+# 舷窗取证的「挡视野三件套」：2D 首页面板悬在正前方 1.5 m、模拟平板浮在眼前、
+# 房间沙盘（星图）占了桌子一大块，任何一件不收起都会盖住窗内画面。
+# 沙盘没有"整体隐藏"指令，只有逐层显隐（`StarMapSandboxHost.debugSetLayerVisible`），
+# 所以这里把 5 层全列出来 —— 层名取自 `StarMapRig.debugSetLayerVisible` 的 key。
+STARMAP_LAYERS = ("table", "ring", "dots", "shell", "ship")
 
 
 # --------------------------------------------------------------------------- #
@@ -365,7 +371,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--burst-dir", default=".tmp-shots/burst",
                         help="连拍的原始帧目录")
     parser.add_argument("--hide-panels", action="store_true",
-                        help="拍前收起 2D 首页面板与模拟平板，拍完恢复（截图取证的默认姿势）")
+                        help="拍前收起 2D 首页面板、模拟平板与房间沙盘（星图），拍完恢复（截图取证的默认姿势）")
     parser.add_argument("--no-restore", action="store_true",
                         help="配合 --hide-panels：拍完不恢复面板")
     parser.add_argument("--ascii", type=int, default=0, metavar="COLS",
@@ -387,6 +393,8 @@ def main(argv: list[str]) -> int:
         if arguments.hide_panels:
             run_debug_command(repository_root, "panel hide")
             run_debug_command(repository_root, "tablet hide")
+            for layer in STARMAP_LAYERS:
+                run_debug_command(repository_root, f"starmap layer {layer} off")
             panel_commands_sent = True
             time.sleep(0.4)  # 指令在下一帧执行，给平台一点时间完成收起
 
@@ -425,6 +433,8 @@ def main(argv: list[str]) -> int:
         if panel_commands_sent and not arguments.no_restore:
             run_debug_command(repository_root, "panel show")
             run_debug_command(repository_root, "tablet show")
+            for layer in STARMAP_LAYERS:
+                run_debug_command(repository_root, f"starmap layer {layer} on")
 
 
 if __name__ == "__main__":

@@ -3,6 +3,9 @@ package com.spacetraveler.surface
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.math.MutableVec3
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.AtmosphereProfile
+import com.spacetraveler.planet.PlanetSurfaceKind
 import kotlin.math.sqrt
 
 /**
@@ -39,6 +42,14 @@ class TerrainSurfacePainter(
     private val sunDirectionBody: DoubleVec3,
     override val centerDirectionUnit: DoubleVec3,
     override val eyeDistanceM: Double,
+    /**
+     * 云走体积步进还是四层球壳兜底（`gpu-dual-path.mdc` 两版）。
+     *
+     * 默认 `true`：CPU 光栅是**近距**的那条路（足迹 < 64 m 时 GPU 窗面被关掉），
+     * 也是云的厚度最看得出来的距离段。`false` 只作 CPU 预算不够时的降级 ——
+     * 两层实现读同一个 `CloudField`，换回来时云的形状不跳，只是少了上下沿与自阴影。
+     */
+    private val useVolumeMarch: Boolean = true,
 ) : SurfaceViewPainter {
 
     /** 半径直接取 [BodyScale]：整个项目里"这是多大一颗球"只有这一个来源。 */
@@ -47,6 +58,8 @@ class TerrainSurfacePainter(
     /** 细节法线的复用容器（逐纹素复用；本类只被光栅循环在单线程里调用）。 */
     private val normalScratch = MutableVec3()
 
+    /** 体积云步进的复用容器（同上：每帧上万个纹素，不能在循环里新建）。 */
+    private val cloudScratch = GpuCloudMarch.Scratch()
     /** 底色的复用容器（同上）。 */
     private val biomeScratch = MutableLinearRgb()
 
@@ -54,6 +67,56 @@ class TerrainSurfacePainter(
      * FastNoiseLite 近景细节（按天体种子建一次；热循环里只调 [NearSurfaceDetail.albedoMultiplier]）。
      */
     private val nearDetail = NearSurfaceDetail(body.seed)
+
+    /**
+     * 该天体的外观配方（色板 / 海平面的唯一来源；构造一次，热循环只读）。
+     *
+     * 海平面会被高度场的**途径覆盖值**改写（[TerrainHeightField.seaLevel01Override]）：
+     * 程序化途径把海平面放在 `PlanetAppearance.seaLevel`（0.46，调出来的海陆比），
+     * 而真实 DEM 途径的零高程就是海平面，必须落在 0.5 —— 否则撒哈拉会被判成海洋
+     * （2026-11-20 加 DEM 途径时发现的量纲错位，见 `TerrainRelief` 类注释）。
+     */
+    private val appearance =
+        PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body).let { preset ->
+            val override = field.seaLevel01Override
+            if (override == null) preset else preset.copy(seaLevel = override)
+        }
+
+    /**
+     * 云的合成器（一颗天体一个，构造一次）。
+     *
+     * T2 的 CPU 光栅（真机在 240 km 以下走这条路）以前**完全没有云** —— 云只在
+     * GLSL 窗面里画，而窗面在这个高度已被足迹门槛挡掉。现在两条路读同一个云场。
+     */
+    private val clouds = CloudField.Sampler(body.seed)
+
+    /** 云与地面雾共用同一个白昼天空色（按气候档），云色才不会在换带时变色。 */
+    private val daySky = GroundSkyPalette.daySkyOf(body.climate)
+
+    /**
+     * 这颗天体自己的大气剖面（`P2-B6`）：标高 / 光学厚度 / 云量按天体取，
+     * 不是全局一份地球值。构造一次，热循环只读。
+     */
+    private val atmosphere = AtmosphereProfile.of(body)
+
+    /**
+     * 眼离**海平面**的高度（米）：天空密度按它衰减（60 km ⇒ 抬头是黑的）。
+     *
+     * 用 `eyeDistanceM − radiusM`，不加地形高度：地形起伏在 6 km 量级，
+     * 相对 8–16 km 的标高是次要项，而它改动会让"贴地 5 m"与"按键读数 5 m"对不上。
+     */
+    private val eyeAltitudeM: Double get() = (eyeDistanceM - body.radiusM).coerceAtLeast(0.0)
+
+    /** 眼睛在天体坐标系下的位置（米）。云壳求交要用；`centerDirectionUnit` 是"眼 → 天心"。 */
+    private val eyeBodyX: Double =
+        -(centerDirectionUnit.x * toBodyX.x + centerDirectionUnit.y * toBodyX.y + centerDirectionUnit.z * toBodyX.z) *
+            eyeDistanceM
+    private val eyeBodyY: Double =
+        -(centerDirectionUnit.x * toBodyY.x + centerDirectionUnit.y * toBodyY.y + centerDirectionUnit.z * toBodyY.z) *
+            eyeDistanceM
+    private val eyeBodyZ: Double =
+        -(centerDirectionUnit.x * toBodyZ.x + centerDirectionUnit.y * toBodyZ.y + centerDirectionUnit.z * toBodyZ.z) *
+            eyeDistanceM
 
     override fun colorInto(sample: SurfaceSample, out: MutableLinearRgb) {
         val dx = sample.normalX * toBodyX.x + sample.normalY * toBodyX.y + sample.normalZ * toBodyX.z
@@ -64,8 +127,8 @@ class TerrainSurfacePainter(
         var normalX = dx
         var normalY = dy
         var normalZ = dz
-        if (detailWeight > 0.0) {
-            field.normalAtInto(dx, dy, dz, body.radiusM, normalScratch)
+        if (detailWeight >= NORMAL_DETAIL_MIN_WEIGHT) {
+            field.normalAtInto(dx, dy, dz, body.radiusM, normalScratch, sample.texelGroundM)
             val fraction = detailWeight.coerceIn(0.0, 1.0)
             val mixedX = dx + (normalScratch.x - dx) * fraction
             val mixedY = dy + (normalScratch.y - dy) * fraction
@@ -81,12 +144,12 @@ class TerrainSurfacePainter(
                 normalZ = mixedZ / mixedLength
             }
         }
-        SurfaceColorizer.biomeColorInto(
-            heightRatio = heightM / field.amplitudeM,
-            hasAtmosphere = body.hasAtmosphere,
-            out = biomeScratch,
-        )
-        // FastNoiseLite 域扭曲 ridged：只改颜色，不动高度（碰撞/地平线仍只看高度场）
+        // 底色：途径有真实反照率就用它（地球 DEM 途径 → `albedo_4096.png`），
+        // 否则退回程序化色板。海平面覆盖只对色板有意义，反照率里海洋本来就是暗蓝。
+        val usesRealAlbedo =
+            baseColorInto(dx, dy, dz, heightM, sample.texelGroundM, biomeScratch)
+        // FastNoiseLite 域扭曲 ridged：只改颜色，不动高度（碰撞/地平线仍只看高度场）。
+        // 真实反照率是 10 km/纹素的大尺度色，米级起伏只能靠这一层补齐。
         val texture =
             nearDetail.albedoMultiplier(
                 directionX = dx,
@@ -95,9 +158,14 @@ class TerrainSurfacePainter(
                 radiusM = body.radiusM,
                 texelGroundM = sample.texelGroundM,
             )
-        biomeScratch.red = (biomeScratch.red * texture).coerceIn(0f, 1f)
-        biomeScratch.green = (biomeScratch.green * texture).coerceIn(0f, 1f)
-        biomeScratch.blue = (biomeScratch.blue * texture).coerceIn(0f, 1f)
+        // 真实反照率下的海面不乘微观纹理：`albedoMultiplier` 是 ridged 噪声（山脊状明暗），
+        // 叠在镜面般的洋面上会变成一片"藻斑"。程序化色板的海洋本来就带自己的色带，照旧保留。
+        val applyTexture = !usesRealAlbedo || heightM >= 0.0
+        if (applyTexture) {
+            biomeScratch.red = (biomeScratch.red * texture).coerceIn(0f, 1f)
+            biomeScratch.green = (biomeScratch.green * texture).coerceIn(0f, 1f)
+            biomeScratch.blue = (biomeScratch.blue * texture).coerceIn(0f, 1f)
+        }
         SurfaceColorizer.shadeInto(
             biome = biomeScratch,
             normalX = normalX,
@@ -110,7 +178,118 @@ class TerrainSurfacePainter(
             viewDistanceM = 0.0,
             hasAtmosphere = body.hasAtmosphere,
             out = out,
+            // 雾的饱和色必须与穹顶 / T3 着色器同一个值，否则带间切换时地面和天空对不上
+            daySky = daySky,
         )
+        // 云：与 GLSL 窗面同一套云场（`CloudField`），走**体积步进**（`GpuCloudMarch`）。
+        // 无大气 / 云量 0 时直接返回，不付采样。
+        //
+        // 为什么这里也要步进而不是继续用四层壳：CPU 光栅是**近距离**（足迹 < 64 m）的那条路，
+        // 恰好是"云的厚度最看得出来"的距离段。球壳版在这一段只能给出四张薄片，
+        // 换到体积版之后 CPU / GPU 两条路的云是同一个积分器（只是步数不同）。
+        if (body.hasAtmosphere && !useVolumeMarch) {
+            // 降级路径：四层球壳合成（更省 CPU，但没有厚度与自阴影）。
+            clouds.compositeInto(
+                baseRed = out.red,
+                baseGreen = out.green,
+                baseBlue = out.blue,
+                surfaceDirX = dx,
+                surfaceDirY = dy,
+                surfaceDirZ = dz,
+                eyeBodyX = eyeBodyX,
+                eyeBodyY = eyeBodyY,
+                eyeBodyZ = eyeBodyZ,
+                radiusM = body.radiusM,
+                footprintM = sample.texelGroundM,
+                coverage = appearance.cloudCoverage,
+                sunDirX = sunDirectionBody.x,
+                sunDirY = sunDirectionBody.y,
+                sunDirZ = sunDirectionBody.z,
+                hazeRed = daySky.red.toDouble(),
+                hazeGreen = daySky.green.toDouble(),
+                hazeBlue = daySky.blue.toDouble(),
+                out = out,
+            )
+        } else if (body.hasAtmosphere) {
+            var rayX = dx * body.radiusM - eyeBodyX
+            var rayY = dy * body.radiusM - eyeBodyY
+            var rayZ = dz * body.radiusM - eyeBodyZ
+            val rayLength = sqrt(rayX * rayX + rayY * rayY + rayZ * rayZ)
+            if (rayLength > 0.0) {
+                rayX /= rayLength
+                rayY /= rayLength
+                rayZ /= rayLength
+                GpuCloudMarch.compositeVolumeInto(
+                    sampler = clouds,
+                    baseRed = out.red,
+                    baseGreen = out.green,
+                    baseBlue = out.blue,
+                    surfaceDirX = dx,
+                    surfaceDirY = dy,
+                    surfaceDirZ = dz,
+                    camBodyX = eyeBodyX,
+                    camBodyY = eyeBodyY,
+                    camBodyZ = eyeBodyZ,
+                    rayBodyX = rayX,
+                    rayBodyY = rayY,
+                    rayBodyZ = rayZ,
+                    radiusM = body.radiusM,
+                    footprintM = sample.texelGroundM,
+                    coverage = appearance.cloudCoverage,
+                    sunDirX = sunDirectionBody.x,
+                    sunDirY = sunDirectionBody.y,
+                    sunDirZ = sunDirectionBody.z,
+                    hazeRed = daySky.red.toDouble(),
+                    hazeGreen = daySky.green.toDouble(),
+                    hazeBlue = daySky.blue.toDouble(),
+                    steps = GpuCloudMarch.STEPS_CPU,
+                    lightSteps = GpuCloudMarch.LIGHT_STEPS_CPU,
+                    scratch = cloudScratch,
+                    out = out,
+                )
+            }
+        }
+    }
+
+    /**
+     * T2 的**底色**（不含近景纹理、光照与云）：与 T1 `SphereProxy.baseColorAt` 同源的那一层。
+     *
+     * ## 为什么单独开放这个函数
+     *
+     * "同一 `(纬度, 经度)` 在 T1 顶点色与 T2 底色上是不是同一个颜色"必须能单独断言。
+     * 把底色从 `colorInto` 的重型路径（法线细节 + FastNoiseLite 纹理 + 体积云）里拆出来之后：
+     *
+     * - 纹素地距取 [TerrainHeightField.CONTINENT_FOOTPRINT_M] 时，[TerrainHeightField.heightForTexelM]
+     *   与 T1 用的 `continentHeightM` 是同一个采样足迹 → 高度比相同；
+     * - 色板同样是 [appearance]（构造时由 `PlanetAppearanceSource.appearanceOf(ROCKY, body)` 取，
+     *   只有真实 DEM 途径会改写海平面）；
+     * - 因此两带底色逐位相同（锁在 `BandPaletteHomologyTest`）。
+     *
+     * @param x 单位方向 X 分量（**天体固定系**）
+     * @param y 单位方向 Y 分量
+     * @param z 单位方向 Z 分量
+     * @param heightM 该点已带限的高度（米，由调用方按纹素地距取）
+     * @param texelGroundM 纹素地距（米）：真实反照率按它选 mip
+     * @param out 写入底色
+     * @return `true` = 用了真实反照率（此时色板不参与）；`false` = 走了程序化色板
+     */
+    fun baseColorInto(
+        x: Double,
+        y: Double,
+        z: Double,
+        heightM: Double,
+        texelGroundM: Double,
+        out: MutableLinearRgb,
+    ): Boolean {
+        val usesRealAlbedo = field.albedoInto(x, y, z, texelGroundM, out)
+        if (!usesRealAlbedo) {
+            SurfaceColorizer.biomeColorInto(
+                heightRatio = heightM / field.amplitudeM,
+                appearance = appearance,
+                out = out,
+            )
+        }
+        return usesRealAlbedo
     }
 
     /**
@@ -150,11 +329,33 @@ class TerrainSurfacePainter(
             upY = upY,
             upZ = upZ,
             out = out,
+            profile = atmosphere,
+            eyeAltitudeM = eyeAltitudeM,
+            hazeRed = daySky.red.toDouble(),
+            hazeGreen = daySky.green.toDouble(),
+            hazeBlue = daySky.blue.toDouble(),
         )
         return true
     }
 
     private companion object {
         private const val NORMAL_ZERO_LENGTH_EPSILON = 1e-12
+
+        /**
+         * 法线细节的**最低权重**：低于它直接用球面法线，一次差分噪声都不采。
+         *
+         * ## 为什么是 0.15
+         *
+         * 权重 `w` 的含义是"细节层对高度的贡献比例"，法线相对球面法线的偏移也大致按 `w` 缩放。
+         * 实测口径（BUG-0065）：半角 80° 的曲壳带纹素地距约 2.15 km，`w ≈ 0.058` ——
+         * 此时 4 次高度采样（36 层噪声）换来的法线偏移只有 `0.058 × 坡度`；
+         * 地球山脉 30° 坡也只差约 1.7°，落在 8 位 sRGB 的量化误差附近，肉眼不可分。
+         *
+         * 反过来说，`w ≥ 0.15` 时法线偏移可达 4.5° 以上，开始能看出山脊的迎光/背光，
+         * 这时 36 层噪声才值得付。
+         *
+         * 这个门槛只影响**光照方向**，不改高度、不改地平线、不改碰撞（三者都只读 [field]）。
+         */
+        private const val NORMAL_DETAIL_MIN_WEIGHT = 0.15
     }
 }

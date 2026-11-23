@@ -57,6 +57,26 @@ data class DoubleVec3(
     fun lengthSquared(): Double = x * x + y * y + z * z
 
     /**
+     * 与 [other] 的点积（**实例形式**）。
+     *
+     * 与伴生对象里的 [Companion.dot] 是同一个表达式；这里多一份实例重载，是为了让
+     * 从预研子项目（`pre_dev_celestial_lab`）迁进来的天体公式（`a.dot(b)` 写法）
+     * 保持逐位不变、不需要改写调用点。
+     *
+     * @param other 另一个向量；**不要求**单位长度（长度会一起乘进去）
+     */
+    fun dot(other: DoubleVec3): Double = dot(this, other)
+
+    /**
+     * 与 [other] 的叉积（右手系，**实例形式**）。
+     *
+     * 与伴生对象里的 [Companion.cross] 是同一个表达式，存在理由同 [dot]。
+     *
+     * @param other 另一个向量；结果方向按右手定则，模长 = 两向量张成的平行四边形面积
+     */
+    fun cross(other: DoubleVec3): DoubleVec3 = cross(this, other)
+
+    /**
      * 单位化。
      *
      * **零向量返回自身而不是抛异常**：高度场采样在极点附近、以及"取两个几乎同向的点做差分"

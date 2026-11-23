@@ -21,8 +21,8 @@ Android Studio 2025.1.4.8 (build 251.27812.49)
   + JBR 21（AS 自带，不是 JDK 17）
   + Android SDK Platform 35 / Sources 35 / build-tools 36.0.0
   + PICO Spatial Plugin 6.1.1（JetBrains 市场，免费）
-  + PICO Spatial SDK BOM 6.1.9
-  + PICO Emulator 6.1.0 (build 2609020103)
+  + PICO Spatial SDK BOM 6.2.8（2026-11-14 从 6.1.9 升级；插件仍 6.1.1）
+  + PICO Emulator 6.2.1 (build 2611101711)　← 2026-11-14 从 6.1.0 升级，旧树在 `pico-sdk-6.1.0`
 ```
 
 ---
@@ -31,12 +31,12 @@ Android Studio 2025.1.4.8 (build 251.27812.49)
 
 | 项 | 实测值 | 怎么核实的 |
 | --- | --- | --- |
-| **Spatial SDK BOM** | **6.1.9** | `https://artifact.bytedance.com/repository/Volcengine/com/pico/spatial/bom/maven-metadata.xml`（`<latest>6.1.9</latest>`） |
-| BOM 全部可用版本 | `0.12.2` / `0.13.3` / `6.0.0` / `6.1.9` | 同上 |
+| **Spatial SDK BOM** | **6.2.8**（2026-11-14 从 6.1.9 升级） | `https://artifact.bytedance.com/repository/Volcengine/com/pico/spatial/bom/maven-metadata.xml`（`<latest>6.2.8</latest>`，`lastUpdated=20261111`） |
+| BOM 全部可用版本 | `0.12.2` / `0.13.3` / `6.0.0` / `6.1.9` / `6.2.8` | 同上 |
 | **Spatial Plugin** | **6.1.1** | JetBrains Marketplace plugin id `30401`，免费，`since-build=251 until-build=251.*` |
 | Plugin 内部 ID | `org.byted.ide.spatial` | jar 内 `META-INF/plugin.xml` |
-| **PICO Emulator** | **6.1.0**（build `2609020103`） | 包内 `source.properties`：`Pkg.Path=emulator`、`Pkg.Desc=PICO Emulator` |
-| Emulator 包体积 | **3,641,329,564 字节**（≈3.39 GB），解开 ≈7.3 GB | 实测 |
+| **PICO Emulator** | **6.2.1**（build `2611101711`，2026-11-14 从 6.1.0 升级） | 包内 `source.properties`：`Pkg.Path=emulator`、`Pkg.Desc=PICO Emulator`；平台侧 `ro.build.display.id=6.2.0`、Android 16 / API 36；旧树备份 `docs/emulator/pico-sdk-6.1.0` |
+| Emulator 包体积 | 新包 **7.29 GB**（276 文件，含 `system.img` 6659 MB）；旧离线 zip 3,641,329,564 字节（≈3.39 GB），解开 ≈7.3 GB | 实测 |
 | Android Studio | **2025.1.4.8**，`ProductVersion 251.27812.49.0-AI` | exe 文件版本 |
 | AS 自带 JDK | **JBR 21.0.8** | `jbr\bin\java -version` |
 
@@ -47,13 +47,19 @@ PICO 插件会从 `https://lf3-config.bytetcc.com/obj/tcc-config-web/tcc-v2-data
 
 | SDK 版本 | 需要的 Plugin 版本 |
 | --- | --- |
+| **6.2.8** | **6.2.3**（2026-11-12 已上市场，`sinceUntil=251.0+`） |
 | 6.2.6 | 6.2.2 |
-| **6.1.9** | **6.1.0** |
+| **6.1.9** | **6.1.0** / 6.1.1 |
 | 6.0.0 | 6.0.0 |
 | 0.13.3 | 0.13.1 |
 
-**结论**：市场最新插件是 **6.1.1**，所以只能配 **SDK 6.1.9**。
-SDK 6.2.x 已经存在，但它要的插件 6.2.2 **还没上市场**——不要为了"用最新 SDK"而手改版本，会配不上。
+**结论（2026-11-14 更新）**：6.2 线**已经可用** —— 插件 **6.2.3** 在市场里、BOM **6.2.8** 在仓库里。
+本项目已把 `spatialBom` 改为 **6.2.8**（`--check` 无关，见 `libs.versions.toml` 注释），
+**插件仍是 6.1.1**，但实测 6.2.8 **编译通过且运行稳定**（`javap` 对比证明公开 API 只增不减）。
+所以「插件必须同线」这条在**编译与运行**上不成立，只在**IDE 辅助功能（模板 / Device Manager / 代码提示）**上成立。
+**真要升级插件请走 IDE GUI**（`Install Plugin from Disk` 或市场），不要手改插件目录。
+
+**旧结论（已作废）**：~~市场最新插件是 6.1.1，所以只能配 SDK 6.1.9；6.2.x 要的插件 6.2.2 还没上市场~~。
 
 ### 1.2 ⚠️ 一处官方数据自相矛盾（已知，按文档走）
 

@@ -1,10 +1,15 @@
-﻿package com.spacetraveler.flight
+package com.spacetraveler.flight
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.TierTransition
+import com.spacetraveler.drive.TierShiftReason
+import com.spacetraveler.drive.TierController
 
 /**
  * 档位状态机的单测。
@@ -37,12 +42,19 @@ class TierControllerTest {
         controller: TierController,
         leverPosition: Float,
         speed: Double,
+        upshiftCeiling: ThrottleTier = ThrottleTier.JUMP_OBSERVABLE,
     ): TierTransition {
         var last = TierTransition.NONE
         var elapsed = 0f
         val frame = 1f / 60f
         while (elapsed < 10f) {
-            last = controller.advance(leverPosition, speed, frame)
+            last =
+                controller.advance(
+                    leverPosition,
+                    speed,
+                    frame,
+                    upshiftCeiling = upshiftCeiling,
+                )
             if (last.changed) return last
             elapsed += frame
         }
@@ -144,30 +156,92 @@ class TierControllerTest {
     }
 
     @Test
-    fun `超巡越界档且爬满升到行星系跃迁并要充能（规则二）`() {
+    fun `超巡越界档且爬满升到第一个跃迁档并要充能（规则二）`() {
         val controller = TierController(ThrottleTier.SUPERCRUISE)
         val transition = holdUntilUpshift(controller, leverPosition = 0.99f, speed = supercruiseMax * 0.99)
-        assertEquals(ThrottleTier.JUMP_SYSTEM, transition.to)
+        assertEquals(ThrottleTier.JUMP_STELLAR, transition.to)
         assertTrue("非跃迁 → 跃迁必须请求 3 s 充能", transition.requiresCharge)
     }
 
     @Test
     fun `跃迁档之间升档不重新充能（规则二）`() {
-        val controller = TierController(ThrottleTier.JUMP_SYSTEM)
-        val band = ThrottleTier.JUMP_SYSTEM.speedBandKmPerSecond()
+        val controller = TierController(ThrottleTier.JUMP_STELLAR)
+        val band = ThrottleTier.JUMP_STELLAR.speedBandKmPerSecond()
         val transition = holdUntilUpshift(controller, leverPosition = 0.99f, speed = band.max * 0.99)
-        assertEquals(ThrottleTier.JUMP_GALAXY, transition.to)
+        assertEquals(ThrottleTier.JUMP_SECTOR, transition.to)
         assertFalse("已经在跃迁里，再充能只是拖时间", transition.requiresCharge)
     }
 
     @Test
     fun `最高档不再升档（规则五）`() {
-        val controller = TierController(ThrottleTier.JUMP_CLUSTER)
-        val band = ThrottleTier.JUMP_CLUSTER.speedBandKmPerSecond()
+        // 2026-11-13 起最高档是"可观测宇宙跃迁"（星图集成后最远目标 45 Gly 需要它）
+        val controller = TierController(ThrottleTier.JUMP_OBSERVABLE)
+        val band = ThrottleTier.JUMP_OBSERVABLE.speedBandKmPerSecond()
         val transition = holdUntilUpshift(controller, leverPosition = 1f, speed = band.max)
         assertFalse(transition.changed)
-        assertEquals(ThrottleTier.JUMP_CLUSTER, controller.tier)
-        assertNull("最高档没有上一档", TierController.higher(ThrottleTier.JUMP_CLUSTER))
+        assertEquals(ThrottleTier.JUMP_OBSERVABLE, controller.tier)
+        assertNull("最高档没有上一档", TierController.higher(ThrottleTier.JUMP_OBSERVABLE))
+    }
+
+    @Test
+    fun `星系团跃迁还能再升到超星系团跃迁`() {
+        // 2026-11-15 阶梯扩到 8 档：团之后还有"超星系团"这一档（按距离分级，不再按结构）
+        val controller = TierController(ThrottleTier.JUMP_CLUSTER)
+        val band = ThrottleTier.JUMP_CLUSTER.speedBandKmPerSecond()
+        val transition = holdUntilUpshift(controller, leverPosition = 0.99f, speed = band.max * 0.99)
+        assertEquals(ThrottleTier.JUMP_SUPERCLUSTER, transition.to)
+        // 已经在跃迁里，升档不重新充能（规则二）
+        assertFalse(transition.requiresCharge)
+    }
+
+    // ---- 升档上限 = 到目标的剩余距离（2026-11-15 改规则，原为"锁定目标的结构层级"）----
+
+    @Test
+    fun `上限就在本档时按住多久都不升`() {
+        val controller = TierController(ThrottleTier.JUMP_STELLAR)
+        val band = ThrottleTier.JUMP_STELLAR.speedBandKmPerSecond()
+        val transition =
+            holdUntilUpshift(
+                controller,
+                leverPosition = 1f,
+                speed = band.max,
+                upshiftCeiling = ThrottleTier.JUMP_STELLAR,
+            )
+        assertFalse("上限就在本档，按住多久都不能再升", transition.changed)
+        assertEquals(ThrottleTier.JUMP_STELLAR, controller.tier)
+        assertEquals("到顶后按住时长必须清零", 0f, controller.overdriveHoldSeconds, 0f)
+    }
+
+    @Test
+    fun `上限越高就能升得越高`() {
+        // 距离 → 档位是一条连续阶梯（`ThrottleTier.tierForDistance`），所以上限就是
+        // "这一段距离允许到哪一档"。跨两档的距离 ⇒ 能连升两档，到上限即止。
+        val controller = TierController(ThrottleTier.JUMP_STELLAR)
+        val first =
+            holdUntilUpshift(
+                controller,
+                leverPosition = 1f,
+                speed = ThrottleTier.JUMP_STELLAR.speedBandKmPerSecond().max,
+                upshiftCeiling = ThrottleTier.JUMP_GALACTIC,
+            )
+        assertEquals(ThrottleTier.JUMP_SECTOR, first.to)
+        val second =
+            holdUntilUpshift(
+                controller,
+                leverPosition = 1f,
+                speed = ThrottleTier.JUMP_SECTOR.speedBandKmPerSecond().max,
+                upshiftCeiling = ThrottleTier.JUMP_GALACTIC,
+            )
+        assertEquals(ThrottleTier.JUMP_GALACTIC, second.to)
+        val beyond =
+            holdUntilUpshift(
+                controller,
+                leverPosition = 1f,
+                speed = ThrottleTier.JUMP_GALACTIC.speedBandKmPerSecond().max,
+                upshiftCeiling = ThrottleTier.JUMP_GALACTIC,
+            )
+        assertFalse("到了上限就不再升", beyond.changed)
+        assertEquals(ThrottleTier.JUMP_GALACTIC, controller.tier)
     }
 
     @Test
@@ -237,10 +311,10 @@ class TierControllerTest {
     @Test
     fun `降档优先于升档：跃迁档的降档区一定往下走`() {
         // 在降档区里即使速度满足"爬满"也不能升档
-        val controller = TierController(ThrottleTier.JUMP_GALAXY)
-        val band = ThrottleTier.JUMP_GALAXY.speedBandKmPerSecond()
+        val controller = TierController(ThrottleTier.JUMP_GALACTIC)
+        val band = ThrottleTier.JUMP_GALACTIC.speedBandKmPerSecond()
         val transition = holdUntilDownshift(controller, leverPosition = 0f, speed = band.max)
-        assertEquals(ThrottleTier.JUMP_SYSTEM, transition.to)
+        assertEquals(ThrottleTier.JUMP_SECTOR, transition.to)
         assertEquals(TierShiftReason.DOWN_LEVER, transition.reason)
     }
 
@@ -317,6 +391,36 @@ class TierControllerTest {
     }
 
     @Test
+    fun `结构挡路只封跃迁档_超巡照常`() {
+        // 第 6 步（2026-11-16）：停在团 / 星系旁、船头对着它时，无目标跃迁被封，
+        // 但**亚光速 → 超巡必须放行** —— 否则玩家连"转身绕开"都做不到。
+        val frame = 1f / 60f
+
+        // ① 亚光速 → 超巡：jumpUpshiftBlocked 不该挡
+        val cruise = TierController()
+        var toCruise = TierTransition.NONE
+        var elapsed = 0f
+        while (elapsed < 10f && !toCruise.changed) {
+            toCruise = cruise.advance(1f, sublightMax, frame, jumpUpshiftBlocked = true)
+            elapsed += frame
+        }
+        assertTrue("超巡不属于跃迁档，应当放行", toCruise.changed)
+        assertEquals(ThrottleTier.SUPERCRUISE, cruise.tier)
+
+        // ② 超巡 → 行星系跃迁：必须被封
+        val jump = TierController(ThrottleTier.SUPERCRUISE)
+        var toJump = TierTransition.NONE
+        elapsed = 0f
+        while (elapsed < 10f) {
+            toJump = jump.advance(1f, supercruiseMax, frame, jumpUpshiftBlocked = true)
+            elapsed += frame
+        }
+        assertFalse("进入跃迁档必须被封", toJump.changed)
+        assertEquals(ThrottleTier.SUPERCRUISE, jump.tier)
+        assertEquals("封住期间按住时长必须清零", 0f, jump.overdriveHoldSeconds, 0f)
+    }
+
+    @Test
     fun `锁只挡升档_降档照常`() {
         // 干扰范围内必须能减速：锁的是"再次加速"，不是"降不下来"
         val controller = TierController()
@@ -336,5 +440,37 @@ class TierControllerTest {
         }
         assertTrue("锁住升档时仍必须能降档", transition.changed)
         assertEquals(ThrottleTier.SUBLIGHT, controller.tier)
+    }
+
+    @Test
+    fun `只有玩家拉杆降档才归零速度`() {
+        // W3（2026-11-16）：`keepsForwardSpeed` 是唯一判据 —— 排除法，新增降档原因默认保留。
+        fun transitionOf(reason: TierShiftReason) =
+            TierTransition(
+                from = ThrottleTier.JUMP_GALACTIC,
+                to = ThrottleTier.JUMP_SECTOR,
+                reason = reason,
+                requiresCharge = false,
+            )
+        assertTrue(
+            "航点降档保留速度",
+            transitionOf(TierShiftReason.WAYPOINT_DESCENT).keepsForwardSpeed,
+        )
+        assertTrue(
+            "逼近降档保留速度",
+            transitionOf(TierShiftReason.APPROACH_DESCENT).keepsForwardSpeed,
+        )
+        assertTrue(
+            "距离降档阶梯保留速度（旧实现漏了这一条）",
+            transitionOf(TierShiftReason.DISTANCE_DESCENT).keepsForwardSpeed,
+        )
+        assertFalse(
+            "玩家自己拉杆降档才归零",
+            transitionOf(TierShiftReason.DOWN_LEVER).keepsForwardSpeed,
+        )
+        assertFalse(
+            "没有迁移时不存在'保留速度'这回事",
+            TierTransition.NONE.keepsForwardSpeed,
+        )
     }
 }

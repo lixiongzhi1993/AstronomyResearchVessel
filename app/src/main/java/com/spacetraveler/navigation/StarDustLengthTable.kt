@@ -1,8 +1,9 @@
 package com.spacetraveler.navigation
 
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleTier
 import kotlin.math.exp
 import kotlin.math.ln
+import com.spacetraveler.drive.ThrottleLever
 
 /**
  * 星尘拖尾长度阶梯表：把「速度档 + 档内速度」映射成 **5 档离散长度**。
@@ -31,9 +32,10 @@ import kotlin.math.ln
  * | --- | --- | --- | --- | --- |
  * | `SUBLIGHT` 亚光速 | 0 | 0（只有星点） | 10 | `0.006` → **0.30 m** |
  * | `SUPERCRUISE` 行星系超巡 | 1 | 10 | 20 | `0.30` → **0.60 m** |
- * | `JUMP_SYSTEM` 行星系跃迁 | 2 | 20 | 30 | `0.60` → **0.90 m** |
- * | `JUMP_GALAXY` 星系跃迁 | 3 | 30 | 40 | `0.90` → **1.20 m** |
- * | `JUMP_CLUSTER` 星系团跃迁 | 4 | 40 | 50 | `1.20` → **1.50 m** |
+ * | `JUMP_STELLAR` 恒星际跃迁 | 2 | 20 | 30 | `0.60` → **0.90 m** |
+ * | `JUMP_SECTOR` 星区跃迁 | 3 | 30 | 40 | `0.90` → **1.20 m** |
+ * | `JUMP_GALACTIC` 星系内跃迁 | 4 | 40 | 50 | `1.20` → **1.50 m** |
+ * | 更高的跃迁档（4 档） | 5 | 50 | 60 | `1.50` → **1.80 m**（封顶） |
  *
  * 与需求原文的两处**有意的简化**（原文允许"简化计算"）：
  *
@@ -74,6 +76,13 @@ object StarDustLengthTable {
     const val LEVEL_COUNT = 5
 
     /**
+     * 长度阶梯的最高档序号（见 [tierIndex]）。
+     *
+     * 5 对应"星系内跃迁"：再往上的档位拖尾不再更长（1.80 m 已经接近舱内视野的极限）。
+     */
+    const val MAX_TIER_INDEX = 5
+
+    /**
      * 一个"长度单位"对应多少米。
      *
      * 0.03 m：使亚光速档的 5 档 = 10 单位 = 0.30 m = 旧上限 0.9 m 的 1/3（需求原话）。
@@ -109,18 +118,18 @@ object StarDustLengthTable {
      * 档位序号（长度阶梯用）。
      *
      * 与需求里的"速度档每增加一档，长度增加一阶"一一对应：
-     * 亚光速 0、行星系超巡 1、行星系跃迁 2、星系跃迁 3、星系团跃迁 4。
+     * 亚光速 0、行星系超巡 1、第一个跃迁档 2，往后每档 +1。
+     *
+     * ## 为什么封顶在 [MAX_TIER_INDEX]
+     *
+     * 2026-11-15 跃迁档从 4 个扩到 8 个（按距离分级）。如果让"每档 +1"一路推到
+     * 第 8 个跃迁档，5 档星尘会到 `9 × 10 + 10 = 100` 单位 = **3 m**，
+     * 在舱内 1–2 m 的距离上等于整块屏幕被拉丝糊住 —— 那是遮挡，不是速度感。
+     * 所以顶阶之后不再增长：最快的几档共用同一个最长拖尾。
      *
      * @param tier 飞行速度档
      */
-    fun tierIndex(tier: ThrottleTier): Int =
-        when (tier) {
-            ThrottleTier.SUBLIGHT -> 0
-            ThrottleTier.SUPERCRUISE -> 1
-            ThrottleTier.JUMP_SYSTEM -> 2
-            ThrottleTier.JUMP_GALAXY -> 3
-            ThrottleTier.JUMP_CLUSTER -> 4
-        }
+    fun tierIndex(tier: ThrottleTier): Int = tier.ordinal.coerceAtMost(MAX_TIER_INDEX)
 
     /**
      * 某一档速度、某一个长度档对应的拖尾长度（米）。
@@ -137,6 +146,59 @@ object StarDustLengthTable {
 
     /** 该档位可能出现的最长拖尾（米），即 5 档的长度。 */
     fun maxLengthMeters(tier: ThrottleTier): Float = lengthMeters(tier, LEVEL_COUNT)
+
+    /**
+     * 疾驰档（`tier ≥ JUMP_SECTOR`）的光束最长长度（米）。
+     *
+     * ## 与普通拖尾的区别
+     *
+     * 普通拖尾最多 1.80 m（见 [MAX_TIER_INDEX]）：它要在"盘内巡航"里读成拖尾，
+     * 太长就成了遮挡。疾驰档不一样 —— 那一段窗外**没有天球**，光束是画面里唯一的内容，
+     * 所以直接拉到"能穿过整个窗"的量级（2.4 → 7.2 m），并且**1 档也长**
+     * （需求："以天球已有光点其实生成直线光束表示星辰快速后掠"）。
+     *
+     * 表按"档位序号 - 第一个疾驰档"索引，越界夹到两端；低于疾驰档返回 0（= 不启用）。
+     *
+     * @param tier 飞行速度档
+     */
+    fun shearMaxLengthMeters(tier: ThrottleTier): Float {
+        val index = tier.ordinal - ThrottleTier.JUMP_SECTOR.ordinal
+        if (index < 0) return 0f
+        return SHEAR_MAX_LENGTH_M[index.coerceAtMost(SHEAR_MAX_LENGTH_M.size - 1)]
+    }
+
+    /**
+     * 疾驰档某一长度档的光束长度（米）。
+     *
+     * 1 档也保留一半长度（0.5 × 最长），因为疾驰档里"只有星点"读不出速度感；
+     * 5 档就是 [shearMaxLengthMeters]。低于疾驰档时退回普通 [lengthMeters]。
+     *
+     * @param tier 飞行速度档
+     * @param level 长度档 `1..5`（超出夹紧）
+     */
+    fun shearLengthMeters(tier: ThrottleTier, level: Int): Float {
+        val maxLength = shearMaxLengthMeters(tier)
+        if (maxLength <= 0f) return lengthMeters(tier, level)
+        val clampedLevel = level.coerceIn(1, LEVEL_COUNT)
+        val fraction = 0.5f + 0.5f * (clampedLevel - 1) / (LEVEL_COUNT - 1)
+        return maxLength * fraction
+    }
+
+    /**
+     * 疾驰档各档的光束最长长度（米），索引 0 = `JUMP_SECTOR`。
+     *
+     * 逐档 +0.8 m：0.8 m 在 2–8 m 的窗内距离上都是"看得见的差别"，
+     * 又不至于让顶档的光束长到穿出整个星尘体积（那会读成"整块屏幕被划花"）。
+     */
+    private val SHEAR_MAX_LENGTH_M = floatArrayOf(
+        2.4f, // JUMP_SECTOR
+        3.2f, // JUMP_GALACTIC
+        4.0f, // JUMP_INTERGALACTIC
+        4.8f, // JUMP_GROUP
+        5.6f, // JUMP_CLUSTER
+        6.4f, // JUMP_SUPERCLUSTER
+        7.2f, // JUMP_OBSERVABLE
+    )
 
     /**
      * **档内**速度比例 `0..1`：滑块从本档零速点到顶速时，它从 0 走到 1。

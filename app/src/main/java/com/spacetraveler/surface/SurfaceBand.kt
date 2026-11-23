@@ -1,5 +1,6 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.planet.BodyScale
 import kotlin.math.abs
 
 /**
@@ -73,15 +74,28 @@ object SurfaceBandSpec {
     const val BAND_HYSTERESIS_DEG = 2.0
 
     /**
-     * 换带时的交叉淡入时长（秒）。ADR-0003 §2.3 要求"角尺寸不变地换模型"，
-     * 0.4 s 是按"肉眼察觉不到的突变"给的：低于 0.25 s 像闪一下，高于 0.6 s 像卡了一下。
+     * 换带时**不做**交叉淡入（2026-11-13 决定，见 `docs/changes/2026-11-13-t1-t2-handover.md`）。
+     *
+     * 历史：这里曾有一个 `CROSS_FADE_SECONDS = 0.4`，KDoc 写着"ADR-0003 §2.3 要求角尺寸
+     * 不变地换模型"。但全工程**没有任何代码读它** —— T1 球面代理换 T2 窗面贴图是同一帧
+     * 硬切。留一个没人用的常数比"明确不做"更糟：读代码的人会以为淡入已经实现。
+     *
+     * 现在真实的交接手段是**内容就绪**而不是时间淡入：T2 窗面在拿到这一颗天体的第一张
+     * 贴图之前保持隐藏、球面代理继续画（`PortholeSpace.showSurfaceView`），
+     * 所以切换不会露出黑方块，只是"球 → 铺满窗的地表"这一帧仍然是一次跳变。
+     * 真要淡入，需要双份绘制 + 材质 alpha 动画，属独立设计项（ADR-0003 §2.3 已改口径）。
      */
-    const val CROSS_FADE_SECONDS = 0.4
 
     /**
      * 落地带（T4）的进入高度（米）。
      *
-     * 5 m 是产品给的悬停高度（R5）：再低就看不清下方的地形结构，再高就不算"贴地"。
+     * 5 m 是产品给的**降落模式**悬停高度（R5）：再低就看不清下方的地形结构，再高就不算"贴地"。
+     * **2026-11-24 口径**：这个 5 m 是**驾驶舱地面**到地表接触面的高度，**不是**飞船底部 /
+     * 起落架高度；飞船整机按起落架真实接地站到地形上（`ShipLandingGear`），两者永不相减。
+     *
+     * **2026-11-19 起飞行模式到不了这一带**：飞行模式的碰撞地板是
+     * `SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M`（100 m），贴到 100 m 就重置回 100 m。
+     * 只有降落模式会固定在地面 5 m 并锁存（驾驶台「降落」按钮 / `landing start`），那时才会进入 T4。
      */
     const val TOUCHDOWN_ALTITUDE_M = 5.0
 

@@ -3,54 +3,12 @@ package com.spacetraveler.surface
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.math.WindowViewport
 import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
-
-/**
- * 一扇舷窗在 **Stage 坐标**里的平面位姿（米）。
- *
- * ## 为什么需要它
- *
- * 眼到窗的距离不足以决定"窗面在哪个方向"：窗可能开在任意一面墙、任意朝向，
- * 而 T2 的投影必须知道 **窗面内的两轴** 才能把纹素变成一条射线。
- * 只给窗心坐标的话，"窗面朝哪、多宽多高"全部缺失，投影会整体错位。
- *
- * ## 坐标与单位
- *
- * - 一律 **Stage 坐标**（原点在玩家脚下、Y 向上、−Z 为正前方），单位米；
- * - [rightAxis] / [upAxis] / [normalAxis] 都是**单位向量**且互相正交；
- * - [normalAxis] 指向**房间内侧**（朝玩家），所以"窗外的世界"在 `−normalAxis` 一侧。
- *
- * @param centerM 窗面中心（米）
- * @param rightAxis 窗面内水平轴（单位）
- * @param upAxis 窗面内竖直轴（单位）
- * @param normalAxis 窗面法线，指向房间内（单位）
- * @param halfWidthM 沿 [rightAxis] 的半宽（米，> 0）
- * @param halfHeightM 沿 [upAxis] 的半高（米，> 0）
- */
-data class WindowViewport(
-    val centerM: DoubleVec3,
-    val rightAxis: DoubleVec3,
-    val upAxis: DoubleVec3,
-    val normalAxis: DoubleVec3,
-    val halfWidthM: Double,
-    val halfHeightM: Double,
-) {
-    /**
-     * 窗面上的归一化坐标 `(u, v)` 对应的世界点。
-     *
-     * `u = 0` 取左边缘、`u = 1` 取右边缘；`v = 0` 取**下**边缘、`v = 1` 取上边缘。
-     * 这与贴图的 `uv0` 约定一致（`v` 向上增长），而**图像行**的 0 行是顶部，
-     * 两者的翻转在 [SurfaceViewRasterizer] 里一次性处理。
-     */
-    fun planePointAt(u: Double, v: Double): DoubleVec3 =
-        centerM +
-            rightAxis * ((2.0 * u - 1.0) * halfWidthM) +
-            upAxis * ((2.0 * v - 1.0) * halfHeightM)
-}
 
 /**
  * 一次「窗内投影」的结果：一张**窗面图像** + 几个可判定的读数。
@@ -475,6 +433,249 @@ object SurfaceViewRasterizer {
     private const val MAX_GRAZING_STRETCH = 12.0
 
     /**
+     * 一次可**分帧推进**的窗面光栅化任务。
+     *
+     * ## 为什么需要它（BUG-0065 §9 未决项 1）
+     *
+     * 一扇窗整幅光栅化在模拟器上要 130–270 ms，远超真机 13.9 ms 的帧预算。
+     * 帧预算（`SURFACE_VIEW_FRAME_BUDGET_NANOS`）只能限制"一帧画几扇"，
+     * **限制不了单扇本身的成本**。分片把这 130–270 ms 摊到 N 帧上，
+     * 让单帧成本降到 1/N。
+     *
+     * ## 期间画面是"冻结快照"
+     *
+     * 任务一创建就固定住 [eyeM] / [viewport] / [painter]。分片跑完之前不换参数 ——
+     * 否则不同片来自不同时刻的几何，拼起来会看到错位（船在动时尤其明显）。
+     * 代价是这张图的时刻比当前帧早 N 帧，所以**只适合贴表面这类近距低速场景**
+     * （T2 本来就是 200 ms 抽帧）。
+     *
+     * ## 生命周期
+     *
+     * [renderNextSlice] 每次推进一片；[isComplete] 为真后调 [finish] 拿结果。
+     * 中途放弃（窗休眠 / 天体换了）直接丢弃实例即可，没有需要释放的原生资源。
+     */
+    class SliceJob(
+        private val eyeM: DoubleVec3,
+        private val viewport: WindowViewport,
+        private val painter: SurfaceViewPainter,
+        val widthPx: Int,
+        val heightPx: Int,
+    ) {
+        /** 逐像素 ARGB；未完成时只有已渲染过的行有意义。 */
+        private val pixels = IntArray(widthPx * heightPx)
+
+        /** 地 / 天掩码（1 = 命中地表），羽化阶段要整幅都齐了才算得出边界。 */
+        private val hitMask = ByteArray(widthPx * heightPx)
+
+        /** 逐纹素复用的样本与颜色：热循环里不建对象。 */
+        private val sample = SurfaceSample()
+        private val color = MutableLinearRgb()
+
+        /** 一个纹素的角宽（小角近似）。退化摆位时不可用，[degenerate] 会把它挡在前面。 */
+        private val angularTexelRad: Double
+
+        /** 渲染米 → 物理米（见 `SurfaceViewPainter.texelToPhysicalScale`）。 */
+        private val texelScale: Double = painter.texelToPhysicalScale
+
+        /** 眼到天体中心的渲染米距离与单位方向。 */
+        private val eyeDistanceM: Double = painter.eyeDistanceM
+        private val centerDirection: DoubleVec3 = painter.centerDirectionUnit
+
+        /**
+         * 退化摆位（眼贴窗 / 眼在天体内）：整幅全透明，[finish] 的读数按 0 返回。
+         *
+         * 这两种情形原实现都是**提前返回**，不可能写出任何像素，所以直接把行游标推到末尾。
+         */
+        private val degenerate: Boolean
+
+        /** 下一片要渲染的起始行（0 = 顶部）。 */
+        private var nextRow = 0
+
+        /** 已命中地表的纹素数（跨片累加）。 */
+        private var hitPixelCount = 0
+
+        /** 窗心纹素的地表米数；中心像素未命中时保持 0，由 [finish] 兜底。 */
+        private var centerTexelGroundM = 0.0
+
+        /** 每片渲染的行数：高度除以 [SURFACE_VIEW_SLICE_COUNT]，至少 1 行。 */
+        private val rowsPerSlice: Int = ((heightPx + SURFACE_VIEW_SLICE_COUNT - 1) / SURFACE_VIEW_SLICE_COUNT).coerceAtLeast(1)
+
+        init {
+            require(widthPx > 0 && heightPx > 0) { "图像尺寸必须为正：${widthPx}x$heightPx" }
+            val windowDistanceM = (viewport.centerM - eyeM).length()
+            val tooClose = windowDistanceM <= MIN_WINDOW_DISTANCE_M
+            val insideBody = !(eyeDistanceM > painter.radiusM)
+            degenerate = tooClose || insideBody
+            angularTexelRad =
+                if (tooClose) {
+                    0.0
+                } else {
+                    2.0 * viewport.halfWidthM / windowDistanceM / widthPx
+                }
+            if (degenerate) nextRow = heightPx
+        }
+
+        /** 是否所有行都渲染完了（可以 [finish]）。 */
+        val isComplete: Boolean get() = nextRow >= heightPx
+
+        /** 是否一行都还没画（用于日志区分"新开"与"接着画"）。 */
+        val hasRenderedRows: Boolean get() = nextRow > 0
+
+        /** 已渲染比例（0–1），给日志读数用。 */
+        val progressFraction: Double get() = nextRow.toDouble() / heightPx
+
+        /**
+         * 渲染下一片。
+         *
+         * 从 [nextRow] 开始往下画 [rowsPerSlice] 行；写满或到底就停。
+         * 调用方负责"一帧推几片"（见 `PortholeSpace` 的帧预算）。
+         */
+        fun renderNextSlice() {
+            if (degenerate) return
+            val rowEnd = (nextRow + rowsPerSlice).coerceAtMost(heightPx)
+            if (nextRow >= rowEnd) return
+            val centerRow = heightPx / 2
+            val centerColumn = widthPx / 2
+            val centerX = viewport.centerM.x
+            val centerY = viewport.centerM.y
+            val centerZ = viewport.centerM.z
+            val rightX = viewport.rightAxis.x
+            val rightY = viewport.rightAxis.y
+            val rightZ = viewport.rightAxis.z
+            val upX = viewport.upAxis.x
+            val upY = viewport.upAxis.y
+            val upZ = viewport.upAxis.z
+            val eyeX = eyeM.x
+            val eyeY = eyeM.y
+            val eyeZ = eyeM.z
+            val centerDirectionX = centerDirection.x
+            val centerDirectionY = centerDirection.y
+            val centerDirectionZ = centerDirection.z
+            for (row in nextRow until rowEnd) {
+                // 行号 0 = 图像顶部；窗面 v = 1 = 上边缘
+                val v = 1.0 - (row + 0.5) / heightPx
+                val upOffset = (2.0 * v - 1.0) * viewport.halfHeightM
+                for (column in 0 until widthPx) {
+                    val u = (column + 0.5) / widthPx
+                    val rightOffset = (2.0 * u - 1.0) * viewport.halfWidthM
+                    // 射线 = normalize(窗面点 − 眼)，与 WindowViewport.planePointAt 同一个几何
+                    val pointX = centerX + rightX * rightOffset + upX * upOffset
+                    val pointY = centerY + rightY * rightOffset + upY * upOffset
+                    val pointZ = centerZ + rightZ * rightOffset + upZ * upOffset
+                    val rawX = pointX - eyeX
+                    val rawY = pointY - eyeY
+                    val rawZ = pointZ - eyeZ
+                    val rawLength = sqrt(rawX * rawX + rawY * rawY + rawZ * rawZ)
+                    val index = row * widthPx + column
+                    if (rawLength < RAY_ZERO_LENGTH_EPSILON) {
+                        pixels[index] = 0
+                        continue
+                    }
+                    val unitX = rawX / rawLength
+                    val unitY = rawY / rawLength
+                    val unitZ = rawZ / rawLength
+                    val kind =
+                        sampleRayInto(
+                            rayX = unitX,
+                            rayY = unitY,
+                            rayZ = unitZ,
+                            painter = painter,
+                            centerDirectionX = centerDirectionX,
+                            centerDirectionY = centerDirectionY,
+                            centerDirectionZ = centerDirectionZ,
+                            eyeDistanceM = eyeDistanceM,
+                            angularTexelRad = angularTexelRad,
+                            texelScale = texelScale,
+                            sample = sample,
+                            color = color,
+                        )
+                    if (kind == SAMPLE_HIT) {
+                        hitPixelCount++
+                        hitMask[index] = 1
+                        if (row == centerRow && column == centerColumn) {
+                            centerTexelGroundM = sample.texelGroundM
+                        }
+                    }
+                    pixels[index] =
+                        if (kind == SAMPLE_TRANSPARENT) {
+                            0
+                        } else {
+                            OPAQUE_ALPHA or encodeArgb24(color.red, color.green, color.blue)
+                        }
+                }
+            }
+            nextRow = rowEnd
+        }
+
+        /**
+         * 收尾：羽化地 / 天边界并产出图像。
+         *
+         * **必须**在 [isComplete] 之后调用 —— 羽化要看上下左右四个邻居，
+         * 用半幅掩码算边界会在分片接缝处画出一排假边界（那正是锯齿）。
+         *
+         * @return 图像与读数；退化摆位返回全透明图（`hitPixelCount = 0`、地距 0）
+         */
+        fun finish(): SurfaceViewImage {
+            if (degenerate) {
+                return SurfaceViewImage(widthPx, heightPx, pixels, 0, 0.0, 0.0)
+            }
+            require(isComplete) { "分片未完成就收尾：${nextRow}/${heightPx} 行" }
+            // 只在"地 / 天"边界上做 8×8 覆盖率羽化。边界纹素只有 O(宽 + 高) 个，
+            // 但需要整幅 hitMask 才算得出边界，所以必须放在所有片之后。
+            featherHorizonEdges(
+                pixels = pixels,
+                hitMask = hitMask,
+                widthPx = widthPx,
+                heightPx = heightPx,
+                viewport = viewport,
+                painter = painter,
+                eyeM = eyeM,
+                centerDirectionX = centerDirection.x,
+                centerDirectionY = centerDirection.y,
+                centerDirectionZ = centerDirection.z,
+                eyeDistanceM = eyeDistanceM,
+                angularTexelRad = angularTexelRad,
+                texelScale = texelScale,
+            )
+            // 中心像素可能刚好未命中（窗口一半在地平线外）：取一个保守的下界即可，它只用于日志读数
+            val texelGroundSizeM =
+                if (centerTexelGroundM > 0.0) {
+                    centerTexelGroundM
+                } else {
+                    eyeDistanceM * angularTexelRad * texelScale
+                }
+            return SurfaceViewImage(
+                widthPx = widthPx,
+                heightPx = heightPx,
+                argb = pixels,
+                hitPixelCount = hitPixelCount,
+                texelGroundSizeM = texelGroundSizeM,
+                windowGroundSpanM = texelGroundSizeM * widthPx,
+            )
+        }
+    }
+
+    /**
+     * 开一个可分帧推进的任务，**不立即渲染**。
+     *
+     * 调用方（`PortholeSpace.showSurfaceView`）按帧预算推进 [SliceJob.renderNextSlice]，
+     * 完成后 [SliceJob.finish] 并上传。
+     *
+     * @param eyeM 眼睛位置（米，与该坐标系一致；天球坐标里恒为原点）
+     * @param viewport 窗面位姿（米，同一坐标系）
+     * @param painter 表面着色器（决定"这块地表是什么颜色"）
+     * @param widthPx 宽（纹素）
+     * @param heightPx 高（纹素）
+     */
+    fun newJob(
+        eyeM: DoubleVec3,
+        viewport: WindowViewport,
+        painter: SurfaceViewPainter,
+        widthPx: Int,
+        heightPx: Int,
+    ): SliceJob = SliceJob(eyeM, viewport, painter, widthPx, heightPx)
+
+    /**
      * 光栅化一张窗面图像。
      *
      * **所有几何必须在同一个坐标系里**：[eyeM]、[viewport] 与
@@ -496,140 +697,13 @@ object SurfaceViewRasterizer {
         widthPx: Int,
         heightPx: Int,
     ): SurfaceViewImage {
-        require(widthPx > 0 && heightPx > 0) { "图像尺寸必须为正：${widthPx}x$heightPx" }
-        val pixels = IntArray(widthPx * heightPx)
-
-        val toWindowCenter = viewport.centerM - eyeM
-        val windowDistanceM = toWindowCenter.length()
-        if (windowDistanceM <= MIN_WINDOW_DISTANCE_M) {
-            return SurfaceViewImage(widthPx, heightPx, pixels, 0, 0.0, 0.0)
+        // 一次性渲染 = 把分片任务跑到完再收尾。分帧推进走 `newJob`（见 `SliceJob`），
+        // 两条路径共用同一份主循环，行为与实际出图逐位一致。
+        val job = newJob(eyeM, viewport, painter, widthPx, heightPx)
+        while (!job.isComplete) {
+            job.renderNextSlice()
         }
-        // 一个纹素的角宽（小角近似）：窗半宽两面 / 眼距 / 纹素数。只给"带限"当尺子用
-        val angularTexelRad = 2.0 * viewport.halfWidthM / windowDistanceM / widthPx
-
-        // 球心方向与眼距由 painter 给出：窗未必正对天体，"窗法线反向"不能当球心方向
-        val centerDirection = painter.centerDirectionUnit
-        val eyeDistance = painter.eyeDistanceM
-        if (!(eyeDistance > painter.radiusM)) {
-            return SurfaceViewImage(widthPx, heightPx, pixels, 0, 0.0, 0.0)
-        }
-
-        var hitCount = 0
-        var centerTexelGroundM = 0.0
-        // 渲染米 → 物理米（见 SurfaceViewPainter.texelToPhysicalScale）；默认 1 时不影响任何行为
-        val texelScale = painter.texelToPhysicalScale
-        // 逐纹素复用的样本与颜色：热循环里不再建对象（见 SurfaceSample / MutableLinearRgb）
-        val sample = SurfaceSample()
-        val color = MutableLinearRgb()
-        val centerDirectionX = centerDirection.x
-        val centerDirectionY = centerDirection.y
-        val centerDirectionZ = centerDirection.z
-        val eyeX = eyeM.x
-        val eyeY = eyeM.y
-        val eyeZ = eyeM.z
-        val centerX = viewport.centerM.x
-        val centerY = viewport.centerM.y
-        val centerZ = viewport.centerM.z
-        val rightX = viewport.rightAxis.x
-        val rightY = viewport.rightAxis.y
-        val rightZ = viewport.rightAxis.z
-        val upX = viewport.upAxis.x
-        val upY = viewport.upAxis.y
-        val upZ = viewport.upAxis.z
-        // 命中 / 未命中的骨架掩码：只给第二阶段做"边界在哪"的判断（1 B/纹素）。
-        // 不能省：地平线与天体的临边是**像素内**的分界，只看单个纹素的颜色无法知道
-        // 它是不是边界 —— 那正是锯齿的来源。
-        val hitMask = ByteArray(widthPx * heightPx)
-        val centerRow = heightPx / 2
-        val centerColumn = widthPx / 2
-        for (row in 0 until heightPx) {
-            // 行号 0 = 图像顶部；窗面 v = 1 = 上边缘
-            val v = 1.0 - (row + 0.5) / heightPx
-            val upOffset = (2.0 * v - 1.0) * viewport.halfHeightM
-            for (column in 0 until widthPx) {
-                val u = (column + 0.5) / widthPx
-                val rightOffset = (2.0 * u - 1.0) * viewport.halfWidthM
-                // 射线 = normalize(窗面点 − 眼)，与 WindowViewport.planePointAt 同一个几何
-                val pointX = centerX + rightX * rightOffset + upX * upOffset
-                val pointY = centerY + rightY * rightOffset + upY * upOffset
-                val pointZ = centerZ + rightZ * rightOffset + upZ * upOffset
-                val rawX = pointX - eyeX
-                val rawY = pointY - eyeY
-                val rawZ = pointZ - eyeZ
-                val rawLength = sqrt(rawX * rawX + rawY * rawY + rawZ * rawZ)
-                if (rawLength < RAY_ZERO_LENGTH_EPSILON) {
-                    pixels[row * widthPx + column] = 0
-                    continue
-                }
-                val unitX = rawX / rawLength
-                val unitY = rawY / rawLength
-                val unitZ = rawZ / rawLength
-                val index = row * widthPx + column
-                val kind =
-                    sampleRayInto(
-                        rayX = unitX,
-                        rayY = unitY,
-                        rayZ = unitZ,
-                        painter = painter,
-                        centerDirectionX = centerDirectionX,
-                        centerDirectionY = centerDirectionY,
-                        centerDirectionZ = centerDirectionZ,
-                        eyeDistanceM = eyeDistance,
-                        angularTexelRad = angularTexelRad,
-                        texelScale = texelScale,
-                        sample = sample,
-                        color = color,
-                    )
-                if (kind == SAMPLE_HIT) {
-                    hitCount++
-                    hitMask[index] = 1
-                    if (row == centerRow && column == centerColumn) {
-                        centerTexelGroundM = sample.texelGroundM
-                    }
-                }
-                pixels[index] =
-                    if (kind == SAMPLE_TRANSPARENT) {
-                        0
-                    } else {
-                        OPAQUE_ALPHA or encodeArgb24(color.red, color.green, color.blue)
-                    }
-            }
-        }
-
-        // ---- 第二阶段：只在"地 / 天"边界上做 2×2 超采样 ----
-        //
-        // 为什么不做全图超采样：painter 每个样本要跑 12 层带限噪声，全图 4× 会把
-        // 模拟器实测的 15–20 ms 直接推到 60 ms 以上（主线程，会掉帧）。
-        // 而边界纹素只有 O(宽 + 高) 个（一扇窗约 200 个），占 2.6%，代价可忽略。
-        featherHorizonEdges(
-            pixels = pixels,
-            hitMask = hitMask,
-            widthPx = widthPx,
-            heightPx = heightPx,
-            viewport = viewport,
-            painter = painter,
-            eyeM = eyeM,
-            centerDirectionX = centerDirectionX,
-            centerDirectionY = centerDirectionY,
-            centerDirectionZ = centerDirectionZ,
-            eyeDistanceM = eyeDistance,
-            angularTexelRad = angularTexelRad,
-            texelScale = texelScale,
-        )
-
-        // 中心像素可能刚好未命中（窗口一半在地平线外）：退化成"命中像素的中位地距"没有意义，
-        // 取一个保守的下界即可，它只用于日志读数
-        if (centerTexelGroundM <= 0.0) {
-            centerTexelGroundM = eyeDistance * angularTexelRad * texelScale
-        }
-        return SurfaceViewImage(
-            widthPx = widthPx,
-            heightPx = heightPx,
-            argb = pixels,
-            hitPixelCount = hitCount,
-            texelGroundSizeM = centerTexelGroundM,
-            windowGroundSpanM = centerTexelGroundM * widthPx,
-        )
+        return job.finish()
     }
 
     /** 眼到窗心低于它就当作退化（玩家把脸贴在窗上时也不该出现除零）。 */
@@ -946,3 +1020,21 @@ object SurfaceViewRasterizer {
         return (encoded * 255f + 0.5f).toInt().coerceIn(0, 255)
     }
 }
+
+/**
+ * 一扇 T2 窗面的光栅化分成几片（每片 = `高度 / N` 行）。
+ *
+ * ## 为什么是 8
+ *
+ * 分片的目的不是"少算"，而是把**一帧的成本**降下来。实测（模拟器、128×85 一扇）：
+ * 整扇 130–270 ms，4 片时单片仍有 49–84 ms（帧体 68–94 ms），还是超 25 ms 预算；
+ * 8 片后单片 17–34 ms，才真正落进预算量级。真机按 1/3–1/5 估，单片 3–10 ms，
+ * 一帧的时间预算能推完 3–5 片，实际延迟仍是 1–2 帧。
+ *
+ * ## 为什么不再往上加
+ *
+ * 片数越多，这张图越旧：跑完一幅要 N 帧。模拟器一帧约 100 ms 时 8 片 = 0.8 s，
+ * 而 T2 本来就靠 200 ms 抽帧保住"不是每帧都换"，再慢观感就从"卡"变成"迟钝"。
+ * 另外羽化必须等**所有片**跑完（要看上下邻居），片数也直接决定羽化被推迟几帧。
+ */
+internal const val SURFACE_VIEW_SLICE_COUNT = 8

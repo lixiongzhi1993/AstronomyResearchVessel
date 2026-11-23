@@ -1,0 +1,186 @@
+package com.spacetraveler.universe.adapter
+
+import android.util.Log
+import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.galaxy.GalaxyCloud
+import com.spacetraveler.galaxy.GalaxyDiskProperties
+import com.spacetraveler.galaxy.GalaxyPlate
+
+/**
+ * 星系贴脸模型的**两版合一**：星点那一半恒走 CPU，底盘那一半可走 CPU 或着色器。
+ *
+ * ## 为什么需要这一层
+ *
+ * 底盘搬 GPU 之后（ADR-0022 §2.1），一件模型变成**两个实体**：
+ *
+ * | 部件 | 材质 | 谁建 |
+ * | --- | --- | --- |
+ * | 星点（6 k 个带三维位置的四边形） | `UnlitMaterial` + PSF 图集 | [GalaxyModelRig] |
+ * | 底盘（一块四边形，逐像素现画） | `ShaderGraphMaterial`（`Custom Function`） | [GalaxyDiskShader] |
+ *
+ * 一个 mesh 只能挂一个材质，所以必须拆；拆了之后"摆位 / 曝光 / 拉线 / 可见性"
+ * 就有两处要同步 —— 那是最容易漂的地方。这一层把两处收成一处：
+ * 调用方（逼近 / 离别）仍然只看见"一件模型"。
+ *
+ * ## 斜切点只有一个
+ *
+ * 走不走着色器由构造参数 [useShaderDisk] 决定，值来自组合根
+ * （`PortholeEditorHost` 只算一次，见 [`GalaxyDiskShader.isAvailable`]）。
+ * 任何调用点都不许再判断一次。
+ *
+ * ## 失败时的行为
+ *
+ * 着色器底盘建不出来时：**星点照画**，日志写明"盘面缺失"，不抛异常、不画空场景。
+ * 真正的兜底发生在组合根（可用性探测失败就直接走 CPU 烘贴片那一路）。
+ */
+class GalaxyModelView(
+    content: SpatialViewContent,
+    universeWorld: (() -> Entity?)? = null,
+    /** `true` = 底盘走着色器；`false` = 底盘走 CPU 烘的 32² 贴片。只在组合根定一次。 */
+    private val useShaderDisk: Boolean,
+) {
+
+    /** 星点（CPU，两版共用）。 */
+    private val stars = GalaxyModelRig(content, universeWorld)
+
+    /** 底盘（着色器版；`null` = 走 CPU 贴片）。 */
+    private val disk: GalaxyDiskShader? =
+        if (useShaderDisk) GalaxyDiskShader(content, universeWorld) else null
+
+    /** 最近一次摆位，用来给"后建出来的底盘"补上位置（建件顺序不保证）。 */
+    private var lastCenterM: Vector3? = null
+
+    /** 最近一次朝向（从盘心指向观察者）。 */
+    private var lastTowardViewerM: Vector3? = null
+
+    /** 最近一次可见性（底盘可能比星点晚建）。 */
+    private var lastVisible = true
+
+    /** 最近一次曝光倍率（同上）。 */
+    private var lastExposure = 1f
+
+    /** 是否已经建好（星点建成即算；底盘缺失时 `diskMissing` 会为 `true`）。 */
+    val isBuilt: Boolean get() = stars.isBuilt
+
+    /** 盘面是否缺失（着色器版建件失败）。只用于日志与自检，调用方不需要分支。 */
+    val diskMissing: Boolean get() = disk != null && !disk.isBuilt
+
+    /** 是否走在着色器底盘这条路（自检 / 日志用）。 */
+    val usesShaderDisk: Boolean get() = disk != null
+
+    /** 模型是否挂在共享宇宙世界下（以星点那一侧为准：两者同生同灭）。 */
+    val hostedInUniverseWorld: Boolean get() = stars.hostedInUniverseWorld
+
+    /**
+     * 建出整件模型（**覆盖**之前那一件）。
+     *
+     * @param cloud 点云（星点位置与颜色）
+     * @param plate 底盘贴片（**只有 CPU 路用**；着色器路传 `null`）
+     * @param diskProperties 着色器参数（**只有着色器路用**；CPU 路传 `null`）
+     * @param diskRadiusM 盘半径的渲染尺寸（米）
+     * @param axisRatio 短轴 / 长轴（两条路都必须是这个值）
+     * @return 建件报告；星点建不出来返回 `null`（调用方退回上一档表现）
+     */
+    fun show(
+        cloud: GalaxyCloud,
+        plate: GalaxyPlate?,
+        diskProperties: GalaxyDiskProperties?,
+        diskRadiusM: Float,
+        axisRatio: Double,
+    ): GalaxyModelBuildReport? {
+        val shader = disk
+        val report = if (shader != null) {
+            stars.showStarsOnly(cloud = cloud, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
+        } else {
+            if (plate == null) {
+                Log.w(TAG, "GALAXY-MODEL: CPU 底盘路缺少贴片，模型不建（应该走着色器路）")
+                return null
+            }
+            stars.show(cloud = cloud, plate = plate, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
+        } ?: return null
+
+        if (shader != null) {
+            if (diskProperties == null) {
+                Log.w(TAG, "GALAXY-MODEL: 着色器底盘路缺少参数，盘面不建（只有星点）")
+            } else if (!shader.show(diskProperties, diskRadiusM)) {
+                Log.w(TAG, "GALAXY-MODEL: 着色器底盘建件失败，本件只有星点")
+            } else {
+                // 补上此前记下的变换状态：建件顺序里底盘可能刚建出来
+                lastCenterM?.let { center -> shader.placeAt(center, lastTowardViewerM ?: Vector3.ZERO) }
+                shader.setExposure(lastExposure)
+                shader.setVisible(lastVisible)
+            }
+        }
+        return report
+    }
+
+    /**
+     * 把模型摆到 Stage 某点，并让它正对观察者。
+     *
+     * @param centerM 盘心（Stage 坐标，米）
+     * @param towardViewerM 从盘心指向观察者的方向（不必归一化）
+     */
+    fun placeAt(centerM: Vector3, towardViewerM: Vector3) {
+        lastCenterM = centerM
+        lastTowardViewerM = towardViewerM
+        stars.placeAt(centerM, towardViewerM)
+        disk?.placeAt(centerM, towardViewerM)
+    }
+
+    /** 设置曝光倍率（逼近第 ③ 段的过曝回落）。 */
+    fun setExposure(exposure: Float) {
+        lastExposure = exposure
+        stars.setExposure(exposure)
+        disk?.setExposure(exposure)
+    }
+
+    /** 设置沿视线方向的拉伸倍率（逼近第 ⑤ 段的拉线）。 */
+    fun setStretch(stretch: Float) {
+        stars.setStretch(stretch)
+        disk?.setStretch(stretch)
+    }
+
+    /** 显示 / 隐藏（不释放资源）。 */
+    fun setVisible(visible: Boolean) {
+        lastVisible = visible
+        stars.setVisible(visible)
+        disk?.setVisible(visible)
+    }
+
+    /** 迁到当前的共享宇宙世界根下（幂等，每帧可调）。 */
+    fun ensureUniverseHosted() {
+        stars.ensureUniverseHosted()
+        disk?.ensureUniverseHosted()
+    }
+
+    /**
+     * 运行期改**底盘**的混合方式（调试探针用；产品路径不改它）。
+     *
+     * @param mode `add` / `opaque` / `alpha`
+     * @return `false` = 没有底盘（走着色器才有的那一条）或不认得这个模式
+     */
+    fun setDiskBlending(mode: String): Boolean = disk?.setBlendingMode(mode) ?: false
+
+    /**
+     * 运行期改**底盘**的 `debugMode` 端口（调试探针用）。
+     *
+     * @param debugMode 0 正常 / 1 亮度灰度 / 2 只有星点 / 3 半径分档
+     * @return `false` = 没有底盘
+     */
+    fun setDiskDebugMode(debugMode: Float): Boolean = disk?.setDebugMode(debugMode) ?: false
+
+    /** 释放整件资源（幂等）。 */
+    fun close() {
+        stars.close()
+        disk?.close()
+        lastCenterM = null
+        lastTowardViewerM = null
+    }
+
+    private companion object {
+        /** 与全局一致的日志标签。 */
+        const val TAG = "SpaceTraveler"
+    }
+}

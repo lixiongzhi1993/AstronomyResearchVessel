@@ -1,4 +1,4 @@
-﻿package com.spacetraveler.flight
+package com.spacetraveler.flight
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.WarpTarget
@@ -8,13 +8,26 @@ import com.spacetraveler.warp.WarpEvent
 import com.spacetraveler.warp.WarpLocation
 import com.spacetraveler.warp.WarpLanding
 import com.spacetraveler.warp.LandingSite
+import com.spacetraveler.warp.ApproachCommand
+import com.spacetraveler.warp.ApproachPhase
+import com.spacetraveler.warp.ApproachRun
+import com.spacetraveler.warp.WarpApproachPlanner
 import com.spacetraveler.warp.WarpPhase
 import com.spacetraveler.warp.SystemBodyTargeting
+import com.spacetraveler.warp.WarpDescent
+import com.spacetraveler.warp.WarpDistanceDescent
 import com.spacetraveler.warp.WarpTargeting
 import com.spacetraveler.warp.WarpTransit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.TierTransition
+import com.spacetraveler.drive.SpeedBand
+import com.spacetraveler.drive.TierShiftReason
+import com.spacetraveler.drive.TierController
+import com.spacetraveler.math.FlightQuat
 
 /**
  * 一次驾驶会话：**飞行状态的唯一所有者**。
@@ -54,14 +67,29 @@ import kotlinx.coroutines.flow.asStateFlow
  * @param arrivalReadiness 抵达前的**天体就绪探针**：给他一个落点，返回"窗外天体装好了没有"。
  *   `null` = 不设门（单测与无渲染场景），此时倒计时只按剩余时间走。
  *   组合根接上它之后，倒计时与到站都会等目标天体加载完成（见 [WarpTransit.awaitingTargetLoad]）
+ * @param inputFilter 输入装饰链：每帧把"输入源合并出来的 [FlightInput]"过一遍再交给动力学。
+ *   默认恒等。**唯一的产品用途**是停靠输入闸（组合根传入 `DockedInputGate.apply`），
+ *   见 [`docs/design/autopilot.md`](../../../../../../../docs/design/autopilot.md) §1.1。
+ *   做成装饰器而不是在 [advanceBy] 里写 `if (docked)`：闸的门槛（锁谁、保什么速度）
+ *   要有单测，而本类的职责是"推进状态"，不是"决定能不能动"。
  */
 class FlightSession(
     initialState: FlightState = FlightState(),
     private val clock: () -> Long = { System.nanoTime() },
-    private val targeting: WarpTargeting? = null,
+    targeting: WarpTargeting? = null,
     initialLocation: WarpLocation = WarpLocation(),
     private val arrivalReadiness: ((LandingSite) -> Boolean)? = null,
+    private val inputFilter: (FlightInput) -> FlightInput = { it },
 ) : FlightControl {
+
+    /**
+     * 跃迁目标检索器（2026-11-16 起可变）。
+     *
+     * 星图锁定的目标可能不在抽样目标表里（星表 3.8 万群，表里只有 800 群），
+     * 锁定时通过 [addWarpTargets] **按需补表**。其他逻辑仍按"构造时的快照"读，
+     * 唯一的写入口就是那个方法。
+     */
+    private var targeting: WarpTargeting? = targeting
 
     /** 合并输入的持有者；对外只暴露 [FlightControl] 的方法。 */
     private val inputState = FlightInputState()
@@ -81,6 +109,46 @@ class FlightSession(
         private set
 
     /**
+     * 停靠在**没有内部目标**的星系 / 星系团旁时，那个结构的目标 id；`null` = 没有停靠结构。
+     *
+     * ## 为什么必须单独一个字段（不能从 [location] 推）
+     *
+     * [location] 只记"在哪个团 / 哪个星系里"，而"停在团旁"与"在团内自由飞"在层级上**完全相同**
+     * （都是 `clusterId != null && galaxyId == null`）。关闭「开启虚拟天体」之后，真实数据模式
+     * 的终点会停在团 / 星系本身上 —— 那时窗外该画的是靠近景（60° 构图），团内自由飞该画的是
+     * 四周散布的成员星系（`VoidSkyLayout`）。两者混起来会得到"飞到团中间还有一团光糊在船头"。
+     *
+     * ## 谁写
+     *
+     * 只有 [arriveAtTarget]（终点停靠时写入）与几条"离开这一层"的路径（起跳 / 越界 / 半路退出 /
+     * 盘外边界 / 调试摆位）会改写它。组合根只读。
+     */
+    var dockedStructureId: String? = null
+        private set
+
+    /**
+     * 前方那个已停靠的结构挡住了去路（船头仍落在它占的角范围内、且没有锁定目标）。
+     *
+     * 与 [upshiftLocked]（天体干扰范围）分开记：两条闸门的**判据与文案都不同**
+     * （干扰是"贴近天体、有逃逸锥"，这里是"球量级的结构在前面，你怎么飞它都还在那儿"）。
+     * 生效时两者合成同一条升档闸门，见 [advanceTier]。
+     */
+    var structureApproachBlocked: Boolean = false
+        private set
+
+    /**
+     * 由组合根每帧写一次"停靠结构挡路"。
+     *
+     * 判据在 [com.spacetraveler.warp.StructureApproachGate]（纯函数：船头与结构方向的夹角 + 回滞），
+     * 本类只接受结果 —— "船头朝哪"与"结构占多大角"都是组合根那一侧的量。
+     *
+     * @param blocked 本帧是否应当挡住"继续靠近"
+     */
+    fun setStructureApproachBlocked(blocked: Boolean) {
+        structureApproachBlocked = blocked
+    }
+
+    /**
      * **仅调试摆位用**：直接改写层级。
      *
      * 层级平时只有 [advanceBy] 能写（"我到哪了"必须与抵达记录同时更新）。
@@ -91,6 +159,48 @@ class FlightSession(
      */
     fun forceLocationForDebug(newLocation: WarpLocation) {
         location = newLocation
+        // 调试摆位没有经历抵达：上一处"停靠结构"必须清掉，否则窗外会留着上一处的 60° 构图
+        dockedStructureId = null
+        structureApproachBlocked = false
+    }
+
+    /**
+     * **盘外边界**：飞到星系盘外之后，层级从「星系内」退回「团内虚空」。
+     *
+     * ## 它为什么必须存在
+     *
+     * 需求 1b 的离别动画判据是 `WarpLocation.galaxyId` 从非空变 `null`，但正常玩法里
+     * 没有让这件事发生的动作：星系内能捕获的目标只有行星系（档位停在 `JUMP_SYSTEM`），
+     * 星图也不会把"另一颗星系"当可选目标。结果是动画只有调试指令能触发。
+     * 这条路径把"一直往外飞、飞出盘面"变成那个动作。
+     *
+     * ## 与 [exitWarpToVoid] 的分工
+     *
+     * | 场景 | 谁截断层级 | 结果 |
+     * | --- | --- | --- |
+     * | 跃迁半路退出 | [exitWarpToVoid]（按退出档位） | 星系跃迁 → 团内，团跃迁 → 团外 |
+     * | 巡航 / 亚光速飞出盘外 | 本方法（只掉星系这一级） | 团内虚空（团 id 保留） |
+     *
+     * 判定本身不在这里：组合根每帧用 `GalacticOdometry.hasLeftDisk()` 判（本类不碰里程积分，
+     * 也不该知道盘半径）。
+     *
+     * @return 真的改了层级返回 `true`；本来就不在星系内返回 `false`（幂等）
+     */
+    fun crossGalaxyBoundary(): Boolean {
+        if (location.galaxyId == null) return false
+        location = WarpLocation(clusterId = location.clusterId)
+        // 盘外没有任何落点，也没有"星系内的目标"可继续指向：留着会让导航继续指向盘里
+        lastLanding = null
+        lockedLanding = null
+        predictedLanding = null
+        arrivedTarget = null
+        warp.reset()
+        travelledLightYears = 0.0
+        alignmentStartAttitude = null
+        // 飞出盘面 = 离开那一层：停在星系旁的那个"停靠结构"已经不在了
+        dockedStructureId = null
+        structureApproachBlocked = false
+        return true
     }
 
     /**
@@ -100,6 +210,36 @@ class FlightSession(
      * 本类只接受结果，**降档不受这个标志影响** —— 它挡的是"再次加速"，不是"减速"。
      */
     var upshiftLocked: Boolean = false
+        private set
+
+    /**
+     * 档位控制模式（2026-11-18 负责人需求：1 类锁死 / 2 类可覆盖）。
+     *
+     * **单一写者**是本类的 [setTierControl] / [clearTierControl]；
+     * 组合根只通过调试指令改它，不在每帧循环里写。
+     *
+     * [TierControlMode.LOCKED] 只禁"按速度 / 距离 / 杆位自动换档"，
+     * **物理安全出口照旧生效**（原因见 [TierControlMode] 的类注释）：
+     * - [advanceTier]（档位阶梯）整体停用；
+     * - [advanceApproach]（逼近调度：自动降速 + 降档）整体停用；
+     * - [advanceDistanceDescent]（跃迁途中按距离降档）停用；
+     * - [downshiftWarpIfLeverPulledBack]（跃迁途中按住拉杆降档）停用。
+     * 仍然会改档的路径：贴地干扰强制退超巡（组合根 `SURFACE-GATE`）、
+     * [descendToWaypoint]（航点降档）、[exitWarpToSupercruise]（抵达 / 退出跃迁）。
+     */
+    var tierControlMode: TierControlMode = TierControlMode.AUTO
+        private set
+
+    /**
+     * 本帧是否发生了"想进跃迁档、但没有目标"的拒绝（A3 升档意图门槛）。
+     *
+     * 只作为日志 / HUD 的读数：`true` 说明玩家把杆推到了跃迁档位置，
+     * 而船头 8° 瞄准锥里没有任何可捕获目标 —— 档位停在原处是**规则**，不是卡住。
+     *
+     * 每个 [advanceBy] 帧开头复位，只有真正被拒那一帧为 `true`（组合根据此打一行日志，
+     * 不要做成心跳：满杆站着不动会每帧都成立）。
+     */
+    var upshiftRejectedForNoTarget: Boolean = false
         private set
 
     /**
@@ -214,6 +354,90 @@ class FlightSession(
      */
     private val pendingVoidExits = ArrayDeque<VoidExitRecord>()
 
+    /**
+     * 尚未被组合根取走的**航点**记录（先进先出）。
+     *
+     * 与 [pendingArrivals] 分开的理由：航点**不落点**，组合根要做的是"换这个星系的天球"
+     * 而不是"装行星系天体层"。混在一起会让窗外在继续跃迁时突然冒出一颗恒星。
+     */
+    private val pendingWaypoints = ArrayDeque<WaypointRecord>()
+
+    /**
+     * 尚未被组合根取走的**飞越**记录（先进先出）。
+     *
+     * 飞越 = 到了航点但这一级没有可用下一级（`DescentOutcome.DEAD_END` / `OVERSHOOT`）：
+     * 不停靠、不换天、不改层级，只放开锁定继续飞。与 [pendingWaypoints] 分开的理由：
+     * 那次要**换天球**并继续下潜，这次窗外什么都不该变（缺口 #7）。
+     */
+    private val pendingPassedBy = ArrayDeque<PassedByRecord>()
+
+    /** 最近一次下潜判定（HUD / 日志用）；还没抵达过航点时是 `null`。 */
+    private var lastDescentPlan: WarpDescent.DescentPlan? = null
+
+    /**
+     * 本帧是否已经因"抵达航点"降过档。
+     *
+     * 为什么需要：[advanceBy] 的动作 ⑥ 会按"档位序号变小"判断降档并把速度归零。
+     * 航点降档**必须保留速度**（按新档重标定，§4.2），所以要在那里跳过归零。
+     */
+    private var descendedThisFrame = false
+
+    /**
+     * 距上一次**距离降档**过去了多少秒（-1 表示还没开始计）。
+     *
+     * ## 为什么要这一份状态
+     *
+     * 负责人 2026-11-16 的规则是"触界降档之后**每 5 秒**检测一次距离降档条件，
+     * 符合就降一档"。结构降档（[descendToWaypoint]）有明确的事件时刻，而距离是连续的，
+     * 所以必须自己攒一个节拍：结构降档那一帧清零，随后每满 [WarpDistanceDescent.CHECK_INTERVAL_SECONDS]
+     * 才允许降一次（速率上限也是 5 s 一档）。
+     *
+     * 存活期与会话一致；换目标 / 抵达 / 退出跃迁时清零（新的一段重新从头数）。
+     */
+    private var distanceDescentSeconds = 0f
+
+    /**
+     * 跃迁途中推力杆按在降档区**已经按了多久**（秒）。
+     *
+     * 满 [WARP_DOWNSHIFT_STEP_SECONDS] 降一档（或退出跃迁），然后清零重新数。
+     * 杆离开降档区就清零：与 `TierController.downshiftHoldSeconds` 同一条规则 ——
+     * 中途松手要重新按满一拍，不累积。
+     */
+    private var warpLeverDownshiftSeconds = 0f
+
+    /**
+     * 当前航段的**逼近调度状态**（`null` = 还没接管）。
+     *
+     * 一个航段只锁一份预算（[WarpApproachPlanner.budgetFor]），换目标就作废重建。
+     * 生命周期与 [WarpTransit] 的那一段行程同步：抵达 / 错过 / 取消跃迁都会清掉。
+     */
+    private var approachRun: ApproachRun? = null
+
+    /** 本帧调度输出的指令；`CRUISE` 表示不接管速度。 */
+    private var approachCommand: ApproachCommand = ApproachCommand.NONE
+
+    /**
+     * [approachRun] 属于哪个目标。
+     *
+     * 用 id 而不是对象引用：航点续飞时 `warp.target` 会换成"航段副本"，
+     * 引用不等但 id 相同的那一段**仍然是同一段**（不该重建预算）；
+     * 而换了目标 id 就必须重建，否则会拿上一段的时钟去掐新的一段。
+     */
+    private var approachTargetId: String? = null
+
+    /**
+     * 逼近调度器本帧是否在**把我们往下压**（指令速度低于当前档上限）。
+     *
+     * 由 [advanceApproach] 每帧写（同一帧里排在 [advanceTier] 之前）。
+     * [advanceTier] 拿它当 `upshiftBlocked` 的一半：降档那一帧的速度正好落在新档
+     * 上限附近（两档首尾相接），若不封住升档，1.8 s 的越界停留会把档位又顶回去 ——
+     * 表现就是档位在相邻两档之间来回跳、速度指令每帧差 10 倍（BUG-0106）。
+     *
+     * 只在"指令速度确实低于本档上限"时为真：逼近开头速度还没爬到本段上限时，
+     * 升档必须照常发生，否则 HUD 的档位会长期落后于实际速度。
+     */
+    private var approachDecelerating: Boolean = false
+
     private val mutableState = MutableStateFlow(initialState)
 
     /** 当前飞行状态。渲染层订阅它，不要直接轮询 [FlightSession]。 */
@@ -243,6 +467,21 @@ class FlightSession(
      * 宇宙尺度上位置会丢精度（ADR-0003 §4），而速度 × dt 的累加是标量运算。
      */
     private var travelledLightYears: Double = 0.0
+
+    /**
+     * 本会话**累计飞行里程**（光年，单调递增），含巡航与跃迁。
+     *
+     * ## 为什么不能拿 [travelledLightYears] 代替
+     *
+     * 那个读数是"当前锁定航段已飞了多少"，只在**跃迁 / 充能**期间累加，且换段归零、
+     * 夹在目标距离以内。天球跟随要的是"这一帧船相对上一帧挪了多远"，
+     * 拿航段里程去当位移尺子会漏掉两个真实飞行段：
+     * 没锁目标时的巡航、以及星系档巡航（实测 2×10⁴ ly/s，1 s 就跨过 0.3 kpc 的重烘阈值）。
+     *
+     * 单调递增即可：跟随层只读差分，不需要它归零；`Double` 在 1e9 ly 处仍有 1e-7 ly
+     * 分辨率，远小于一帧的位移。
+     */
+    private var odometerLightYears: Double = 0.0
 
     /** 最近一次跃迁事件（日志 / HUD 提示用）。 */
     private var lastWarpEvent: WarpEvent = WarpEvent.NONE
@@ -284,6 +523,34 @@ class FlightSession(
      */
     var predictedLanding: LandingSite? = null
         private set
+
+    /**
+     * **锁定那一刻预定好的落点**：团 → 边缘星系 → 边缘行星系（[WarpLanding.siteForArrival]）。
+     *
+     * ## 为什么要在锁定时就算，而不是到站时再算
+     *
+     * 负责人的口径（2026-11-15）：玩家锁的是一个**光点**，它下面有许多行星系，
+     * 锁定那一刻就要"预定好落在这片结构下的哪一颗"，之后导航只报结构名 ——
+     * 后台数据逐级延伸，直到瞄准那个确切的行星系。"伪随机落在最近那颗"的观感就是这么来的。
+     *
+     * 三处必须共用同一份：落点预告（[predictedLanding]，决定提前生成哪颗星的天体层）、
+     * 航点下潜的下一级目标（[plannedChildOf]）、到站停靠（[arriveAtTarget]）。
+     * 各算一次必然出现"预告了一个行星系、真到了另一个"（旧实现就是这么漂移的）。
+     */
+    private var lockedLanding: LandingSite? = null
+
+    /**
+     * **刚被越过**的那个目标的层级（`null` = 没有待补的目标）。
+     *
+     * 越界档在"无目标跃迁"里会自动补一个目标（§4.4 第 3 行），补的是
+     * [WarpDescent.parentKindOf] 那一级 —— 即刚错过的目标的**上一级结构**。
+     *
+     * 为什么要记住它而不是从档位推：2026-11-15 起档位按**距离**分级，
+     * `JUMP_STELLAR` 的上一档 `JUMP_SECTOR` 名义上也看行星系 —— 从档位推出来的
+     * 层级还是行星系，于是刚错过的行星系被立刻补回来，10 秒窗口重开、逼近重来，
+     * 1e-6 ly 的航段永远到不了站（实测死循环）。
+     */
+    private var overshotTargetKind: WarpTargetKind? = null
 
     /**
      * 这一帧**船头正对着的可锁定候选**（只读；不写进 [warp]）。
@@ -363,6 +630,72 @@ class FlightSession(
     override fun tier(): ThrottleTier = tierController.tier
 
     /**
+     * 指令设定档位并选择**控制模式**（`tier hold` / `tier lock` 的入口）。
+     *
+     * @param tier 要落到的档位；`null` = 只改模式、不动档位
+     * @param mode 控制模式（见 [TierControlMode]）
+     */
+    fun setTierControl(tier: ThrottleTier?, mode: TierControlMode) {
+        // 先换档再设模式：`setTier` 会按"降档归零速度"处理，顺序反过来会让
+        // 锁死的第一帧仍可能被自动判档改掉（读取方在帧末才看到模式）
+        if (tier != null) setTier(tier)
+        tierControlMode = mode
+    }
+
+    /**
+     * 解除档位控制覆盖，回到自动判档（`tier auto`）。
+     *
+     * 只改模式，**不动当前档位**：解除锁死之后，控制器从当前档按杆位 / 速度继续判，
+     * 不会把玩家刚设好的档立刻抹掉。
+     */
+    fun clearTierControl() {
+        tierControlMode = TierControlMode.AUTO
+    }
+
+    /**
+     * 自动换档是否被**锁死档**禁止。
+     *
+     * 只看 [tierControlMode]：`HOLD`（2 类）本来就是"指令设定、系统可覆盖"，
+     * 所以它和 `AUTO` 走同一条自动判档路径，区别只在"初始落在哪一档"。
+     */
+    private val automaticTierChangeBlocked: Boolean
+        get() = tierControlMode == TierControlMode.LOCKED
+
+    /**
+     * 写入行星系超巡的**实际速度区间**（按系尺度定标，见 `SystemCruiseBand`）。
+     *
+     * 组合根在抵达行星系时传该系的区间、离开后传
+     * [SystemCruiseBand.DEFAULT]；幂等，可以每帧调用。
+     *
+     * ## 为什么还要重标定当前速度
+     *
+     * 区间变小之后，杆位解释出的目标速度随之变小，但**当前速度**可能还停在旧区间的高处
+     * （`bh` 这类调试直达最典型：上一帧还在虚空 200c，这一帧落进 4 AU 的系里）。
+     * 交给加速度斜坡去追意味着几秒钟"越界飞行"，而这段距离在 4 AU 的系里足够撞上伴星。
+     * 所以超巡中换区间时把速度夹进新区间 —— 只夹**上限**，不动方向、不清零。
+     *
+     * @param band 新区间（km/s）
+     */
+    fun setSupercruiseBand(band: SpeedBand) {
+        val before = inputState.supercruiseBand()
+        inputState.setSupercruiseBand(band)
+        if (inputState.supercruiseBand() == before) return
+        if (tierController.tier != ThrottleTier.SUPERCRUISE) return
+        val current = mutableState.value.velocity.forwardKmPerSecond
+        val ceiling = inputState.supercruiseBand().max
+        if (current <= ceiling) return
+        mutableState.value =
+            mutableState.value.copy(
+                velocity = mutableState.value.velocity.copy(forwardKmPerSecond = ceiling),
+            )
+    }
+
+    /**
+     * 当前生效的超巡区间（km/s）。界面显示"本档上限"用。
+     */
+    fun supercruiseBand(): SpeedBand = inputState.supercruiseBand()
+
+    /**
      * 把前进速度**立刻归零**（不动档位、不动杆位）。
      *
      * ## 为什么不能靠 [setTier]
@@ -378,6 +711,44 @@ class FlightSession(
     }
 
     /**
+     * 把**合速度**压到 [capKmPerSecond] 以下（方向不变，三个分量等比缩）。
+     *
+     * ## 谁在调
+     *
+     * 组合根每帧一次：`WorldHorizon.speedCapKmPerSecond(...)` 给出天体世界视界内的上限
+     * （贴地 50 m/s → 视界外沿 30 km/s）。放进视界之后不夹，调用点传 `Infinity` 即可
+     * （本方法对非有限值直接返回）。
+     *
+     * ## 为什么夹"合速度"而不是只夹前进
+     *
+     * 侧移（`STRAFE_SPEED_RATIO × 巡航速度`）在亚光速档也有几十 km/s 的量级：
+     * 只夹前进的话，横着飘进水箱山一样会穿模。三个分量等比缩放保证**航向不偏**，
+     * 只是变慢 —— 玩家看到的读数掉下来，船头方向不变。
+     *
+     * @param capKmPerSecond 合速度上限（km/s）；`<= 0` 或非有限值时不做任何事
+     */
+    fun clampSpeedKmPerSecond(capKmPerSecond: Double) {
+        if (!capKmPerSecond.isFinite() || capKmPerSecond <= 0.0) return
+        val state = mutableState.value
+        val velocity = state.velocity
+        val forward = velocity.forwardKmPerSecond
+        val right = velocity.strafeRightKmPerSecond
+        val up = velocity.strafeUpKmPerSecond
+        val magnitude = kotlin.math.sqrt(forward * forward + right * right + up * up)
+        if (magnitude <= capKmPerSecond || magnitude <= 0.0) return
+        val scale = capKmPerSecond / magnitude
+        mutableState.value =
+            state.copy(
+                velocity =
+                    FlightVelocity(
+                        forwardKmPerSecond = forward * scale,
+                        strafeRightKmPerSecond = right * scale,
+                        strafeUpKmPerSecond = up * scale,
+                    ),
+            )
+    }
+
+    /**
      * 越界档"按住"升档的进度（`0..1`）。
      *
      * HUD 可以把它画成升档进度条：玩家推到底之后需要按住
@@ -387,6 +758,14 @@ class FlightSession(
 
     /** 当前锁定的跃迁目标；`null` = 8° 瞄准锥与 60° 兜底锥里都没有可捕获目标。 */
     fun warpTarget(): WarpTarget? = warp.target
+
+    /**
+     * 导航栏该显示的目标：**最初锁定的那个天文结构**。
+     *
+     * 航点下潜会把 [warp] 的飞行目标换成下一级子结构（团 → 星系 → 行星系），
+     * 但界面只报玩家锁的那个结构名（见 `WarpTransit.displayTarget`）。
+     */
+    fun navigationTarget(): WarpTarget? = warp.navigationTarget
 
     /**
      * 换掉"本系可锁定的星体"表（抵达行星系 / 抵达别的层级时由组合根调用）。
@@ -415,7 +794,18 @@ class FlightSession(
             systemBodyIds = bodies.mapTo(LinkedHashSet(bodies.size)) { body -> body.id }
         }
         systemBodies = bodies
-        if (!replaced) return
+        if (!replaced) {
+            // 同一批 id：除了"别清锁"，还要把**锁住的几何**换成这一帧的。
+            // 只比 id 会留下锁定那一刻的快照 —— 星体方向与距离此后不再变，
+            // 目标光点钉在球面上、HUD 的"偏 X°"冻住（BUG-0063）。
+            val locked = warp.target
+            if (locked != null) {
+                bodies.firstOrNull { it.id == locked.id }?.let { fresh ->
+                    warp.refreshLockedTargetGeometry(fresh)
+                }
+            }
+            return
+        }
         if (warp.target?.kind?.isCelestialBody == true) {
             warp.setTarget(null)
             lastAim = null
@@ -454,7 +844,85 @@ class FlightSession(
         // 换目标等于重新开始计航程：旧目标上累计的距离对新目标没有意义
         travelledLightYears = 0.0
         lastAim = null
+        // 距离降档的 5 s 节拍也重新开始（新的一段要先有触界降档 / 等满一拍）
+        distanceDescentSeconds = 0f
+        // 落点在**锁定这一刻**定好（见 `lockedLanding`）：导航只报结构名，
+        // 后台这一份逐级解到具体行星系，之后下潜 / 预告 / 停靠都认它
+        lockedLanding =
+            WarpLanding.siteForArrival(
+                target = target,
+                heading = mutableState.value.headingDirection(),
+                targets = targeting?.targets.orEmpty(),
+            )
+        predictedLanding = null
         return true
+    }
+
+    /**
+     * **按需补表**：把一批目标并进跃迁目标表，返回新增条数（2026-11-16，BUG-0107）。
+     *
+     * ## 什么时候必须调
+     *
+     * 星图有 3.8 万个星系群，目标表只展开了抽样出来的 800 个
+     * （[com.spacetraveler.starmap.ChartUniverse.CLUSTER_BUDGET]）。玩家在星图上锁一个
+     * 抽样外的群 / 星系 / 行星系时，表里**没有它的成员**：抵达那一刻 `childrenOf` 为空，
+     * 下潜断掉，锁定被当成"错过"清掉。
+     *
+     * 所以组合根在**锁定之前**用星表把这一个群展开（[com.spacetraveler.starmap.ChartUniverse.targetsOf]，
+     * 10 条目标）再并进来。一次跃迁只走一次，不在每帧路径上。
+     *
+     * ## 为什么不在 `lockTarget` 里自动做
+     *
+     * `FlightSession` 不认识星表（领域层不得依赖星图 / 平台），"这一群有哪些成员"
+     * 只能由组合根从星表读出来再喂进来。这里只负责"合并进唯一那份目标表"。
+     *
+     * @param extra 要并入的目标（可以含已在表里的 id，重复的按 id 忽略）
+     * @return 实际新增的条数；`0` = 全都已在表里（或参数为空）
+     */
+    fun addWarpTargets(extra: Collection<WarpTarget>): Int {
+        if (extra.isEmpty()) return 0
+        val current = targeting
+        if (current == null) {
+            // 没有表（无星表 / 调试场景）：直接建一张，锁定与检索立刻可用
+            targeting = WarpTargeting(extra.toList())
+            return extra.size
+        }
+        val merged = current.mergedWith(extra)
+        if (merged === current) return 0
+        targeting = merged
+        return merged.size - current.size
+    }
+
+    /**
+     * **刷新返航目标对**（母星系 `galaxy:Milky Way` + 太阳系 `Sol`），2026-11-22，缺口 #8。
+     *
+     * ## 为什么与 [addWarpTargets] 分开
+     *
+     * 返航目标的几何（方向 / 距离）随飞船的**全局位置**变化，同一组 id 必须能**就地替换**；
+     * 而 [addWarpTargets] 的约定是"重复 id 一律忽略"（星图按需补表不能改已有几何）。
+     * 两条语义不同的写路径混成一个方法，以后一定会有人用错方向与距离。
+     *
+     * ## 调用时机（组合根唯一负责）
+     *
+     * ① 飞行会话建好之后；② 每次层级变化（抵达 / 空中退出 / 调试摆位）之后。
+     * 传空列表 = 撤掉返航目标（飞船已经在母星系里）。
+     * 表重建约 1 ms，而这条路径一次跃迁只走一次，不在每帧路径上。
+     *
+     * @param targets 新的返航目标（`HomeReturnTargets.of(...)` 的产物）；空 = 撤掉
+     */
+    fun setHomeReturnTargets(targets: List<WarpTarget>) {
+        val current = targeting
+        if (current == null) {
+            if (targets.isNotEmpty()) targeting = WarpTargeting(targets)
+            return
+        }
+        val kept =
+            current.targets.filterNot {
+                it.id == com.spacetraveler.universe.HomeGalaxy.ID ||
+                    it.id == com.spacetraveler.universe.SolarSystem.ID
+            }
+        if (kept.size == current.targets.size && targets.isEmpty()) return
+        targeting = WarpTargeting(kept + targets)
     }
 
     /**
@@ -497,9 +965,10 @@ class FlightSession(
      *
      * ## 顺序很重要（每一步都在修一个具体的坑）
      *
-     * 1. **先锁定目标**：没有目标时在 8° 瞄准锥里扫一次，锥内没有就退到 60° 兜底锥。
-     *    锁定之后就**不再扫**
+     * 1. **先锁定目标**：没有目标时在 8° 瞄准锥里扫一次（2026-11-18 起不再退到 60° 兜底锥，
+     *    见 `WarpTargeting.acquireKind`）。锁定之后就**不再扫**
      *    —— 每帧重扫会让目标在锥边缘反复跳，HUD 上的目标名一直在变。
+     *    锥内也没有目标时**不许进跃迁档**（`advanceTier` 末尾），满杆只会停在超巡。
      * 2. **再推跃迁时间线**：充能完成的瞬间才允许入档，所以这一步必须在判档之前。
      * 3. **再判档**：充能 / 对齐期间**跳过**，否则同一根杆每帧都会重新触发升档，
      *    3 秒充能会被无限续命。判档用**上一帧的实际速度**（M2 的既有规则）。
@@ -513,6 +982,9 @@ class FlightSession(
         if (deltaSeconds > 0f) {
             lastWarpEvent = WarpEvent.NONE
             exitedWarpThisFrame = false
+            descendedThisFrame = false
+            // 每帧复位：只有本帧真的被规则挡下才置位（见 `advanceTier` 末尾）
+            upshiftRejectedForNoTarget = false
 
             // 判档前的档位：用来判断本帧是否发生了**降档**（降档要重标定速度，见下）
             val tierBeforeAdvance = tierController.tier
@@ -521,8 +993,21 @@ class FlightSession(
             // 锁定只发生在玩家点平板上的"锁定"按钮时（见 lockHeadingCandidate）。
             refreshHeadingCandidate(current)
 
-            // ---- ② 拉回推力杆 = 取消跃迁（必须在推进时间线之前）----
-            current = cancelWarpIfLeverPulledBack(current)
+            // ---- ①.5 距离降档节拍（2026-11-16）：只累加，不判档 ----
+            tickDistanceDescentClock(deltaSeconds)
+
+            // ---- ② 拉回推力杆 = 逐档降档 / 退出跃迁（必须在推进时间线之前）----
+            current = downshiftWarpIfLeverPulledBack(current, deltaSeconds)
+
+            // ---- ②.5 逼近调度（需求 2/3）：有目标跃迁时按"距离 ÷ 剩余时间"接管速度 ----
+            // 必须在时间线之前：调度器这一帧可能把"到站门"的剩余时间改写掉，
+            // 而 `advanceWarp` 的 `tick` 读的正是它。
+            current = advanceApproach(current, deltaSeconds)
+
+            // ---- ②.6 距离降档阶梯（2026-11-16）：触界降档之后每 5 s 最多降一档 ----
+            // 必须排在逼近调度之后：调度器接管时它自己按速度判降档，节拍闸门在那里面卡；
+            // 没接管（巡航段）时才由这里按剩余距离走阶梯。
+            current = advanceDistanceDescent(current)
 
             // ---- ③ 跃迁时间线 ----
             // 落点预告必须在推时间线**之前**算：`tick` 要用它判"目标天体就绪了没有"，
@@ -533,6 +1018,9 @@ class FlightSession(
             // ---- ③.5 自动对准：船头平滑转到已锁定的目标方向 ----
             current = applyWarpAlignment(current)
 
+            // ---- ③.6 无目标跃迁 + 越界档：自动捕获前方目标（§4.4 第 3 行）----
+            current = adoptTargetWhileTargetless(current)
+
             // ---- ④ 档位 ----
             // 抵达退出窗口里**冻结档位与航程**：此刻飞船已经在目标门口，10 秒只是
             // "退出的机会窗口"。若继续推进，满油门的玩家会在这 10 秒里升档到更大一级
@@ -542,6 +1030,10 @@ class FlightSession(
 
             // ---- ⑤ 记录本次跃迁飞过的距离（供下一帧算剩余时间）----
             if (!holdingAtArrival) accumulateTravelledDistance(current, deltaSeconds)
+            // ---- ⑤.5 累计飞行里程（含巡航，供天球跟随当位移尺子）----
+            // 不按 `holdingAtArrival` 冻结：抵达窗口里船确实没动（速度被重标定为 0 附近），
+            // 按速度累加本来就不会长；而"冻结"会漏掉这 10 s 里玩家重新加速的情况。
+            accumulateOdometer(current, deltaSeconds)
 
             // ---- ⑥ 降档后清零前进速度（必须在积分之前）----
             // 档位只是"换一把尺子"：降档后杆位算出的目标速度落在**新档**范围内，
@@ -555,15 +1047,379 @@ class FlightSession(
             // **速度归 0，然后按杆当前所在位置加速 / 减速**。杆停在降档档位时
             // `holdsForwardSpeed` 会让速度保持在 0 不动。
             // 升档方向**不清零**：那是设计意图（杆位重解释 ⇒ 立刻更快），由斜坡冲上去。
-            val shouldResetSpeed = tierController.tier.ordinal < tierBeforeAdvance.ordinal
+            //
+            // 航点降档是唯一例外：速度已经在 [descendToWaypoint] 里按新档**重标定**过了
+            // （§4.2「不清零」），这里再归 0 会把"继续跃迁"变成"停在航点门口"。
+            val shouldResetSpeed =
+                tierController.tier.ordinal < tierBeforeAdvance.ordinal && !descendedThisFrame
             if (shouldResetSpeed) {
                 current = resetForwardSpeedOnDownshift(current)
                 mutableState.value = current
             }
         }
-        val next = FlightDynamics.step(current, inputState.snapshot(), deltaSeconds)
+        // ---- ⑦ 积分 ----
+        // 逼近接管期间速度指令来自调度器（需求 3），不是杆位；见 [approachAdjustedInput]。
+        // 最后再过一次输入装饰链：停靠输入闸在这里生效（默认恒等，不改变任何既有行为）。
+        val next =
+            FlightDynamics.step(
+                current,
+                inputFilter(approachAdjustedInput(inputState.snapshot())),
+                deltaSeconds,
+            )
         mutableState.value = next
         return next
+    }
+
+    /**
+     * 当前逼近相位（`CRUISE` = 没接管）。
+     *
+     * 组合根用它决定窗外该放哪一段视觉（需求 4 的多尺度过渡：
+     * 星点放大 → 模型浮现 → 贴脸 → 白光换天球）。**只读**，推进在 [advanceBy] 里。
+     */
+    val approachPhase: ApproachPhase get() = approachRun?.phase ?: ApproachPhase.CRUISE
+
+    /**
+     * 本航段已经飞过的光年数（只累加前进分量；换段 / 抵达时归零）。
+     *
+     * ## 谁在用
+     *
+     * 天球跟随（`universe/SkyFollow`）靠它算"这一帧飞了多远"：组合根记下上一帧的读数，
+     * 相减得到本帧里程，再交给 `GalacticOdometry` 积分成星系内位移。
+     *
+     * ## 为什么不让外面自己算"速度 × dt"
+     *
+     * 降档当场把前进分量归零、逼近调度直接改写速度指令 —— 两种情况下速度曲线在
+     * 帧与帧之间是**跳变**的，拿它乘 dt 得到的里程与真正累加进 `travelledLightYears`
+     * 的数对不上账，位移会一点点漂。这里只暴露那一个**已经被夹到目标距离**的读数。
+     */
+    val warpTravelledLightYears: Double get() = travelledLightYears
+
+    /**
+     * 本会话累计飞行里程（光年，单调递增），含**巡航与跃迁**。
+     *
+     * 天球跟随的位移尺子用它，而不是 [warpTravelledLightYears]：后者只在跃迁 / 充能
+     * 期间累加、换段归零，星系档巡航（实测 2×10⁴ ly/s）那一段在它眼里是"没动"。
+     * 详见字段注释。
+     */
+    val travelledLightYearsTotal: Double get() = odometerLightYears
+
+    /**
+     * 表演段剩余秒；不在表演段时 `null`。
+     *
+     * 视觉时间线 [com.spacetraveler.warp.WarpApproachTimeline] 拿它当唯一时钟 ——
+     * 不要用"跃迁剩余时间"或帧计数另开一条，否则两段对不齐（表演时长是 5–10 s 可变的）。
+     */
+    fun approachPerformanceSecondsLeft(): Double? = approachCommand.performanceSecondsLeft
+
+    /**
+     * 本次逼近的**表演段总时长**（秒，5–10）；没接管时 `null`。
+     *
+     * 视觉时间线 [com.spacetraveler.warp.WarpApproachTimeline] 用它缩放六段：
+     * 比例固定、整体压缩。不传的话时间线按默认 10 s 处理 ——
+     * 预算缩到 5 s 时会出现"表演已经放完、时间线还在第 ③ 段"的错位。
+     */
+    fun approachPerformanceSeconds(): Double? = approachRun?.budget?.performanceSeconds
+
+    /**
+     * 一行逼近状态文本（日志用）；没接管时 `null`。
+     *
+     * 只在日志里出现，**不要**拿它当界面文案 —— 界面文案由 HUD 自己排版。
+     */
+    fun approachStatusText(): String? {
+        val run = approachRun ?: return null
+        val target = warp.target ?: return null
+        return WarpApproachPlanner.statusText(run, remainingLightYearsToTarget(target), tierController.tier)
+    }
+
+    /**
+     * 逼近接管期间把杆位给出的速度指令换成调度器的指令（需求 2 / 3）。
+     *
+     * ## 三条改动，其余一律不动
+     *
+     * | 字段 | 改成 | 为什么 |
+     * | --- | --- | --- |
+     * | `targetForwardSpeedKmPerSecond` | 调度值 | 这是"这一帧飞多快"的唯一接口；越界档的突破速度只能从这里进（`ThrottleLever` 最多给到本档上限） |
+     * | `forwardAccelerationFraction` / `brakeFraction` | `1` | 调度期用满推力：闭环要求速度跟上 `D / T`，杆位行程不再代表玩家的加速意图 |
+     * | `holdsForwardSpeed` / `longitudinal` | `false` / `0` | 杆停在降档档位时 `holdsForwardSpeed` 会把速度**冻住**，与调度直接冲突 |
+     *
+     * 姿态 / 油门倍率不碰：跃迁档本来就把转向输入归零，油门倍率是独立的旋钮。
+     *
+     * @param input 杆位合并出来的本帧输入
+     * @return 接管期间换过速度指令的输入；没接管时原样返回
+     */
+    private fun approachAdjustedInput(input: FlightInput): FlightInput {
+        val command = approachCommand
+        if (!command.isControlling) return input
+        val planned = command.targetSpeedKmPerSecond ?: return input
+        return input.copy(
+            targetForwardSpeedKmPerSecond = planned.toFloat(),
+            forwardAccelerationFraction = 1f,
+            brakeFraction = 1f,
+            longitudinal = 0f,
+            holdsForwardSpeed = false,
+            // 加速度参照量程跟着**指令速度**走（2026-11-15）：调度接管时档位可能还没升到
+            // 指令速度所在那一档（越界档上限跨档连续），若量程仍按当前档算，
+            // 45 Gly 这种跨 8 档的航段会在最低档上以"本档上限 ÷ 2.6 s"的加速度爬，
+            // 反算出来的抵达时间根本兑现不了。
+            forwardSpeedRangeKmPerSecond = maxOf(planned, tierController.tier.speedBandKmPerSecond().max).toFloat(),
+        )
+    }
+
+    /**
+     * 推进逼近调度（需求 2 / 3），必要时**自动降档**。
+     *
+     * ## 只在"有目标 + 跃迁档 + 还在飞"时接管
+     *
+     * 亚光速 / 超巡的"靠近"是另一套机制（星体逼近 + 落点），不在这里调速；
+     * 无目标跃迁没有距离，也就没有 `D / T` 可算。
+     *
+     * ## 为什么降档要在这里直接摆速度
+     *
+     * 降档跨度是 25–700 倍（行星系跃迁 4 ly/s ↔ 星系跃迁 2800 ly/s）。若只改档位
+     * 让斜坡去追，新档的加速度量程比旧档速度小三个数量级，永远追不上 ——
+     * 与 [`AccelerationModel` 的注释]是同一个坑。所以降档那一帧把速度**直接摆到调度值**。
+     *
+     * @param current 当前状态
+     * @param deltaSeconds 本帧秒数
+     * @return 可能降过档、速度被摆过的新状态
+     */
+    private fun advanceApproach(current: FlightState, deltaSeconds: Float): FlightState {
+        // 锁死档（1 类）：逼近调度连"自动降速"一起停用。
+        // 只挡降档、不挡降速会让指令设的档位与速度长期错配（HUD 上一档读着 200 c 却只有 3 c），
+        // 那正是"锁死"最容易被误读成 bug 的形态。要恢复自动逼近就用 `tier auto` / `tier hold`。
+        if (automaticTierChangeBlocked) {
+            clearApproach()
+            return current
+        }
+        val target = warp.target
+        if (!warp.isInTransit || target == null || !tierController.tier.isJump) {
+            clearApproach()
+            return current
+        }
+        if (approachTargetId != null && approachTargetId != target.id) clearApproach()
+        val distance = remainingLightYearsToTarget(target)
+        val tier = tierController.tier
+        val overdrive = ThrottleLever.isOverdrive(inputState.throttleLever())
+        // 本段距离允许的最高速（2026-11-15）：按**整段**行程算，不按剩余距离 ——
+        // 按剩余算的话，越接近目标上限越低，速度会被自己压成爬行（旧缺陷的另一种形态）。
+        val ceilingKmPerSecond =
+            ThrottleTier.tierForDistance(target.distanceLightYears).maxKmPerSecond
+        var run = approachRun
+        if (run == null) {
+            // 加载提前量进"触发视界"但不进速度闭环：目标天体要提前摊出来，
+            // 但它不该串行占掉飞行时间（见 `ApproachBudget.loadLeadSeconds`）。
+            val budget =
+                WarpApproachPlanner.budgetFor(
+                    seed = target.id.hashCode().toLong(),
+                    loadLeadSeconds = ARRIVAL_PRELOAD_LEAD_SECONDS,
+                )
+            if (!WarpApproachPlanner.shouldBegin(distance, ceilingKmPerSecond, budget)) {
+                approachCommand = ApproachCommand.NONE
+                approachDecelerating = false
+                return current
+            }
+            run = WarpApproachPlanner.begin(budget)
+            approachTargetId = target.id
+        }
+        run =
+            WarpApproachPlanner.advance(
+                run,
+                distance,
+                tier,
+                overdrive,
+                deltaSeconds.toDouble(),
+                ceilingKmPerSecond,
+            )
+        approachRun = run
+        var command =
+            WarpApproachPlanner.command(run, distance, tier, overdrive, ceilingKmPerSecond)
+        val downshift = command.downshiftTo
+        val planned = command.targetSpeedKmPerSecond
+        // **一次只降一档**（2026-11-16）：调度器给出的是"能容纳要求速度"的那一档，
+        // 可能比当前档低好几档（实测 9 → 6）。那样一跳掉 3 档，与"每 5 s 降一档"的
+        // 阶梯规则不符，玩家也看不出过程。所以这里把目标改写成"当前档的下一个跃迁档"，
+        // 速度按那一档的区间夹紧；下一档再等 5 s（节拍见下）。
+        val stepTier =
+            if (downshift != null && planned != null && downshift != tier) {
+                val lower = TierController.lower(tier)
+                if (lower.isJump && lower.ordinal > downshift.ordinal) lower else downshift
+            } else {
+                null
+            }
+        val stepSpeed =
+            if (stepTier != null && planned != null) {
+                val band = stepTier.speedBandKmPerSecond()
+                planned.coerceIn(band.min, band.max)
+            } else {
+                planned
+            }
+        // 距离降档的 5 s 节拍（2026-11-16）：节拍没到就**先不换档**。
+        // 换档只改"尺子"，速度仍按调度值压（夹进本档区间），所以飞船不会突然变慢；
+        // 这样"每 5 s 一档"这条规则对逼近段与巡航段是同一套，不出现两个时钟打架。
+        // 触界降档的档位同样先预留（见 [boundaryDescentsRemaining]）。
+        val reservedTiers = boundaryDescentsRemaining(target)
+        val gated = stepTier != null && !distanceDescentReady(distance, reservedTiers)
+        if (gated && stepSpeed != null) {
+            val band = tier.speedBandKmPerSecond()
+            command =
+                command.copy(
+                    downshiftTo = null,
+                    targetSpeedKmPerSecond = stepSpeed.coerceIn(band.min, band.max),
+                )
+        }
+        approachCommand = command
+        // 本帧是否在"往下压"（见字段注释）：指令速度低于当前档上限 ⇒ 封住升档
+        val commandSpeed = command.targetSpeedKmPerSecond
+        approachDecelerating =
+            command.isControlling &&
+                commandSpeed != null &&
+                commandSpeed < tier.speedBandKmPerSecond().max
+        if (gated || stepTier == null || stepSpeed == null) return current
+        // 这一拍用掉了：下一档要重新数满 5 s
+        distanceDescentSeconds = 0f
+        val speedBefore = current.velocity.forwardKmPerSecond
+        tierController.force(stepTier)
+        inputState.setTier(stepTier)
+        lastTierTransition =
+            TierTransition(
+                from = tier,
+                to = stepTier,
+                reason = TierShiftReason.APPROACH_DESCENT,
+                requiresCharge = false,
+                speedAtShiftKmPerSecond = speedBefore,
+            )
+        // 挡住 ⑥ 的"降档归零"：速度已经由调度器摆到计划值，再归零就停死了
+        descendedThisFrame = true
+        return current.copy(velocity = current.velocity.copy(forwardKmPerSecond = stepSpeed))
+    }
+
+    /** 作废当前航段的逼近调度（抵达 / 错过 / 取消跃迁 / 换目标时调用）。 */
+    private fun clearApproach() {
+        approachRun = null
+        approachCommand = ApproachCommand.NONE
+        approachTargetId = null
+        approachDecelerating = false
+    }
+
+    /**
+     * 推进距离降档的 **5 s 节拍**（每帧一次，这是唯一累加处）。
+     *
+     * 节拍只在跃迁途中走：对齐 / 充能 / 不飞的时候清零，所以"按住 5 s"永远指
+     * "真正在跃迁里飞了 5 s"，不把充能那 3 s 算进去。
+     *
+     * 累加值夹在 [WarpDistanceDescent.CHECK_INTERVAL_SECONDS]：满了就停在那里，
+     * 于是条件一旦成立当帧就能降（不需要再等一拍），但**每 5 s 最多降一档**的限制仍然成立。
+     *
+     * @param deltaSeconds 本帧秒数
+     */
+    private fun tickDistanceDescentClock(deltaSeconds: Float) {
+        if (!warp.isInTransit) {
+            distanceDescentSeconds = 0f
+            return
+        }
+        if (deltaSeconds <= 0f || !deltaSeconds.isFinite()) return
+        val step = deltaSeconds.coerceAtMost(FlightDynamics.MAX_STEP_SECONDS)
+        distanceDescentSeconds =
+            (distanceDescentSeconds + step)
+                .coerceAtMost(WarpDistanceDescent.CHECK_INTERVAL_SECONDS.toFloat())
+    }
+
+    /**
+     * 这一拍能不能做一次距离降档（节拍已满 + 距离条件成立）。
+     *
+     * @param remainingLightYears 到目标还剩多少光年
+     * @param reservedTiers 预留给触界降档的档数（见 [boundaryDescentsRemaining]）
+     */
+    private fun distanceDescentReady(remainingLightYears: Double, reservedTiers: Int): Boolean {
+        if (distanceDescentSeconds + HOLD_TIME_EPSILON_SECONDS <
+            WarpDistanceDescent.CHECK_INTERVAL_SECONDS.toFloat()
+        ) {
+            return false
+        }
+        return WarpDistanceDescent.shouldDescend(remainingLightYears, tierController.tier, reservedTiers)
+    }
+
+    /**
+     * 本航段还要走几次**触界降档**（团 → 星系 → 行星系各一次）。
+     *
+     * 距离降档必须为它们**预留档位**（2026-11-16 负责人规则：先留触界，剩下的给距离）。
+     * 不预留时距离降档会把档位一路花到恒星际跃迁，之后触界只能原地不动，
+     * 航段退化成"新档满杆 1 秒"，看起来像瞬移过级。
+     *
+     * | 当前航段目标 | 还要触界几次 | 预留档数 |
+     * | --- | --- | --- |
+     * | 星系团 | 团 → 星系、星系 → 行星系 | 2 |
+     * | 星系 | 星系 → 行星系 | 1 |
+     * | 行星系（终点） | 无 | 0 |
+     *
+     * @param target 当前航段的目标
+     * @return 预留档数（`0..2`）
+     */
+    private fun boundaryDescentsRemaining(target: WarpTarget): Int =
+        when (target.kind) {
+            WarpTargetKind.GALAXY_CLUSTER -> 2
+            WarpTargetKind.GALAXY -> 1
+            else -> 0
+        }
+
+    /**
+     * **距离降档阶梯**（2026-11-16，负责人规则）：触界降档之后，剩余距离每缩到
+     * "装不进下一档的 60 s 行程"，就降一档；每 5 s 最多一档，降到恒星际跃迁为止。
+     *
+     * ## 只在"巡航段"执行
+     *
+     * 逼近调度接管时它自己按 `距离 ÷ 剩余时间` 判降档（同样的规则，节拍闸门在
+     * [advanceApproach] 里卡），这里**不再插一手**：两个时钟同时改档会出现
+     * "一帧降两档 / 档位来回跳"。
+     *
+     * ## 为什么不归零速度
+     *
+     * 与航点降档同一条：速度按新档区间做对数重标定（[WarpDescent.rescaleForwardSpeed]），
+     * 玩家看到的是"慢下来一档"，不是"急停"。归零留给"玩家自己拉降档档位"。
+     *
+     * ## 为什么不会自动降到行星系超巡
+     *
+     * [WarpDistanceDescent.descendTarget] 的地板是恒星际跃迁。再往下一档意味着
+     * **退出跃迁**，那必须由玩家在 10 s 空窗期里拉杆决定（落点完全不同：虚空 vs 到站）。
+     *
+     * @param current 本帧的状态
+     * @return 可能降过一档的新状态
+     */
+    private fun advanceDistanceDescent(current: FlightState): FlightState {
+        // 锁死档（1 类）：跃迁途中"按剩余距离降档"属于自动换档，停用。
+        // 安全出口不在这里：抵达 / 航点降档走 `descendToWaypoint`，退出跃迁走 `exitWarpToSupercruise`。
+        if (automaticTierChangeBlocked) return current
+        val target = warp.target ?: return current
+        if (!warp.isInTransit || !tierController.tier.isJump) return current
+        if (approachRun?.isControlling == true) return current
+        // 同一帧已经降过一档（航点 / 拉杆 / 调度）：这一帧不再降第二档
+        if (descendedThisFrame) return current
+        val remaining = remainingLightYearsToTarget(target)
+        // 触界降档要用的档先留住，剩下的才轮到距离降档（W2 预算分配）
+        val reserved = boundaryDescentsRemaining(target)
+        if (!distanceDescentReady(remaining, reserved)) return current
+        val from = tierController.tier
+        val next = WarpDistanceDescent.descendTarget(remaining, from, reserved) ?: return current
+        distanceDescentSeconds = 0f
+        val speedBefore = current.velocity.forwardKmPerSecond
+        tierController.force(next)
+        inputState.setTier(next)
+        lastTierTransition =
+            TierTransition(
+                from = from,
+                to = next,
+                reason = TierShiftReason.DISTANCE_DESCENT,
+                requiresCharge = false,
+                speedAtShiftKmPerSecond = speedBefore,
+            )
+        descendedThisFrame = true
+        return current.copy(
+            velocity =
+                current.velocity.copy(
+                    forwardKmPerSecond =
+                        WarpDescent.rescaleForwardSpeed(speedBefore, from, next),
+                ),
+        )
     }
 
     /**
@@ -636,27 +1492,95 @@ class FlightSession(
     }
 
     /**
-     * 推力杆拉回降档区 = 取消进行中的跃迁。
+     * 推力杆拉回降档区 → **逐档降档，降到最低跃迁档之后再退出跃迁**（2026-11-16 新规则）。
      *
-     * 对齐 / 充能 / 跃迁途中都算。没有这条，"推到底等 3 秒"就没有反悔的路：
-     * 杆已经拉到最下，界面还写着"跃迁中"，看起来像控件失灵。
+     * ## 规则原话（负责人 2026-11-16）
      *
-     * 取消后落**超巡**（方案 §7.1：退出跃迁不能落在亚光速），
-     * 想继续降到亚光速得再拉一次 —— 这样"取消跃迁"与"降档"不会在同一次拖拽里连锁发生。
+     * > 跃迁途中拉杆降档，每 2 秒降低 1 档，直到退出跃迁。
      *
-     * ## 为什么返回状态
+     * ## 与旧行为（一帧取消）的区别
      *
-     * 取消会改速度（跃迁余速要重标定到超巡）与层级（跃迁途中取消 = 空中退出）。
-     * 旧实现只写 `mutableState.value`，帧末的 [FlightDynamics.step] 又用本帧开头的
-     * `current` 覆盖回去 —— 于是"退出跃迁时的重标定"从未生效。所以把结果一路传回去。
+     * 旧实现只要杆进降档区就**当帧** `abortWarp()`：最高档直接跳到超巡，
+     * 玩家看到的是"白光一闪、目标没了"，没有任何降档过程 —— 与 `TierController`
+     * 那套"降档要逐级"的规则完全相反（那里是 1 s 一档，跃迁途中却 0 s 到底）。
+     *
+     * 现在：
+     *
+     * | 阶段 | 行为 |
+     * | --- | --- |
+     * | 对齐 / 充能中（还没入档） | 立即取消（飞船一步都没走，"降档"没有意义） |
+     * | 跃迁途中、10 s 捕获窗口内 | 立即抵达（窗口语义：拉杆即到站，不能等 2 s） |
+     * | 跃迁途中、档位高于恒星际跃迁 | 每 [WARP_DOWNSHIFT_STEP_SECONDS] 秒降 1 档（速度按新档重标定） |
+     * | 跃迁途中、已在恒星际跃迁 | 再满 [WARP_DOWNSHIFT_STEP_SECONDS] 秒 → 退出跃迁（落在虚空，保留锁定） |
+     *
+     * ## 为什么每档都要重标定速度
+     *
+     * 档位之间差 25–700 倍，只改档位不摆速度，旧档的余速在新档的加速度量程下
+     * 永远降不下来（与 [AdvanceApproach] 里同一个坑）。所以每一档都走
+     * [WarpDescent.rescaleForwardSpeed]（保持"行程比例"不变）。
      *
      * @param current 本帧的状态
-     * @return 取消后的状态（没有取消时原样返回）
+     * @param deltaSeconds 本帧秒数
+     * @return 可能降过档 / 退出跃迁后的状态（没动作时原样返回）
      */
-    private fun cancelWarpIfLeverPulledBack(current: FlightState): FlightState {
-        if (!warp.isChargingUp && !warp.isInTransit) return current
-        if (!ThrottleLever.isDownshiftRequested(inputState.tier(), inputState.throttleLever())) return current
-        return if (abortWarp()) mutableState.value else current
+    private fun downshiftWarpIfLeverPulledBack(
+        current: FlightState,
+        deltaSeconds: Float,
+    ): FlightState {
+        if (!warp.isChargingUp && !warp.isInTransit) {
+            warpLeverDownshiftSeconds = 0f
+            return current
+        }
+        if (!ThrottleLever.isDownshiftRequested(inputState.tier(), inputState.throttleLever())) {
+            // 杆离开降档区：这一次"按住"作废，下次要重新数满 2 s
+            warpLeverDownshiftSeconds = 0f
+            return current
+        }
+        // 充能 / 对齐中一步都没走，直接取消（既有语义）
+        if (!warp.isInTransit) return if (abortWarp()) mutableState.value else current
+        // 捕获窗口内拉杆 = 到站（窗口只有 10 s，等 2 s 会吃掉五分之一的窗口）
+        if (warp.isWithinCaptureWindow) return if (abortWarp()) mutableState.value else current
+        // 锁死档（1 类）：跃迁途中不再"按住拉杆逐档降档 / 退出跃迁"——只有控制指令能改档。
+        // 上面两条保留：充能中取消与捕获窗口到站是玩家意图与落点规则，不是自动换档。
+        if (automaticTierChangeBlocked) {
+            warpLeverDownshiftSeconds = 0f
+            return current
+        }
+
+        if (deltaSeconds > 0f && deltaSeconds.isFinite()) {
+            warpLeverDownshiftSeconds += deltaSeconds.coerceAtMost(FlightDynamics.MAX_STEP_SECONDS)
+        }
+        if (warpLeverDownshiftSeconds + HOLD_TIME_EPSILON_SECONDS < WARP_DOWNSHIFT_STEP_SECONDS) {
+            return current
+        }
+        warpLeverDownshiftSeconds = 0f
+        val from = tierController.tier
+        val lower = TierController.lower(from)
+        // 已经在最低跃迁档：再按住一拍就是"退出跃迁"（落虚空，保留锁定，见 abortWarp）
+        if (!lower.isJump || lower == from) {
+            return if (abortWarp()) mutableState.value else current
+        }
+        val speedBefore = current.velocity.forwardKmPerSecond
+        tierController.force(lower)
+        inputState.setTier(lower)
+        lastTierTransition =
+            TierTransition(
+                from = from,
+                to = lower,
+                reason = TierShiftReason.DOWN_LEVER,
+                requiresCharge = false,
+                speedAtShiftKmPerSecond = speedBefore,
+            )
+        lastWarpEvent = WarpEvent.NONE
+        // 速度已按新档重标定：交给 ⑥ 跳过"降档归零"（归零会把跃迁变成急停）
+        descendedThisFrame = true
+        return current.copy(
+            velocity =
+                current.velocity.copy(
+                    forwardKmPerSecond =
+                        WarpDescent.rescaleForwardSpeed(speedBefore, from, lower),
+                ),
+        )
     }
 
     /**
@@ -667,7 +1591,24 @@ class FlightSession(
      * @return 事件处理后的状态（抵达 / 错过会退回超巡并改写速度，必须把结果传回去）
      */
     private fun advanceWarp(current: FlightState, deltaSeconds: Float): FlightState {
-        val event = warp.tick(deltaSeconds, remainingSecondsToTarget(current), targetBodiesReady())
+        val target = warp.target
+        val event =
+            warp.tick(
+                deltaSeconds = deltaSeconds,
+                remainingSeconds = arrivalGateSeconds(current),
+                targetReady = targetBodiesReady(),
+                // 只有**终点**那一段才开 10 s 窗口：上级结构（团 / 星系）的到站
+                // 是航点，那一刻要降档接着下潜，不是退出跃迁（2026-11-15 修正）。
+                // 2026-11-16 起判据不是"层级 == 行星系"，而是"这一层有没有下一级成员"：
+                // 关闭「开启虚拟天体」后，只有星系 / 团数据的目标就是终点，同样要开窗口。
+                exitWindowAllowed =
+                    target != null &&
+                        WarpDescent.isDockingTerminal(
+                            kind = target.kind,
+                            id = target.id,
+                            childrenOf = { parentId -> targeting?.childrenOf(parentId).orEmpty() },
+                        ),
+            )
         if (event == WarpEvent.NONE) return current
         lastWarpEvent = event
         return when (event) {
@@ -684,17 +1625,22 @@ class FlightSession(
                 current
             }
 
-            // 到站：按杆位判"减速到站"还是"没减速直接飞过去"（负责人 2026-11-01）
-            WarpEvent.ARRIVED ->
-                if (ThrottleLever.isOverdrive(inputState.throttleLever())) {
-                    // 还在越界档 = 还想更快，等于没减速 → 越过目标，保持跃迁中。
-                    // 越过后**不自动重锁**更大一级结构（2026-11-08 全手动锁定）：
-                    // 目标留在原处（HUD 会显示"在后方"），要不要换目标由玩家点按钮决定。
-                    warp.markOvershot()
-                    current
-                } else {
-                    arriveAtTarget(current, warp.target)
-                }
+            // 到站：一律走"减速到站"这一支（航点下潜 / 终点落点 / 没有下一级时按错过）
+            //
+            // ## 为什么不再按杆位分岔（2026-11-15 修正，BUG-0106）
+            //
+            // 旧写法：抵达那一刻杆位还在越界档 ⇒ 判成"没减速、直接飞过去"，于是
+            // 白光一闪、解除锁定。那是逼近调度器问世之前的规则（2026-11-01）——
+            // 那时速度由杆位决定，"压着越界档"确实等于"不减速"。
+            //
+            // 现在减速是**调度器**做的：它会按 `p·D/T` 的剖面把速度压下来并逐级降档，
+            // 而杆位留在越界档只表示玩家"还想更快"。只看杆位就会把每一次自动减速到站
+            // 都误判成"没减速" ⇒ 玩家看到"最高档跃迁白光一闪、丢目标、没有降档过程"。
+            //
+            // "冲过目标"的语义没有消失：它现在只在**航点没有可用下一级**时出现
+            //（`WarpDescent.DescentOutcome.DEAD_END` → `releaseAfterWaypoint`），
+            // 以及与"无目标跃迁"连用的自动补锁（§4.4）。
+            WarpEvent.ARRIVED -> handleArrival(current)
 
             // 充能中目标就飞过去了：**没有入档**，飞船一步都没走。
             // 所以不落点、不改层级，只把时间线与挂起的迁移收掉（方案 §7.1）
@@ -702,11 +1648,70 @@ class FlightSession(
                 warp.reset()
                 travelledLightYears = 0.0
                 alignmentStartAttitude = null
+                // 错过目的地 = 三条解除锁定之一（2026-11-15）
+                lockedLanding = null
+                predictedLanding = null
                 exitWarpToSupercruise(current)
             }
 
             WarpEvent.ABORTED, WarpEvent.NONE -> current
         }
+    }
+
+    /**
+     * **无目标跃迁 + 越界档**：在兜底锥里自动捕获下一个目标（§4.4 第 3 行）。
+     *
+     * ## 与"跃迁中不自动重锁"的关系
+     *
+     * 这条规则没有放宽：本方法只在 `target == null` 时生效。有目标的时候，
+     * 换目标仍然只有玩家点"锁定"这一条路（[lockHeadingCandidate]）。
+     * 而"无目标"这个状态本身是由"错过目标后放开锁定"造成的（[releaseAfterWaypoint] /
+     * `WarpEvent.ARRIVED` 的越过分支）—— 那时候锁定已经被主动放开了。
+     *
+     * ## 取哪一级目标
+     *
+     * 取**上一档**的 `jumpTargetKind`：玩家的意图是"再快一档"（杆压在越界档），
+     * 所以锁该是上一级结构（行星系跃迁 → 星系跃迁就锁星系）。逐级拉升由
+     * [TierController] 的"按住 1.8 s"照常完成，这里只负责把目标补上。
+     *
+     * ## 只补**船头 8° 内**的目标（2026-11-18 改）
+     *
+     * 原先走 60° 兜底锥，实测后果（模拟器）：玩家只是推满杆想离开地球，18 s 后连升到
+     * 河系际跃迁，`WARP-TARGET` 打出「锁定 星系群 PGC 5064336 … 来源=兜底（瞄准锥外）」，
+     * 3 s 充能后直接跃迁 —— **玩家从没朝那个方向看过**。
+     *
+     * 现在补锁只在瞄准锥内发生：没有目标就是"无目标跃迁"（直线飞、不充能、不落点），
+     * 玩家想看哪儿就转到哪儿，8° 内自然会补上。
+     *
+     * @param current 当前状态（取船头方向）
+     * @return 捕获成功时已切换目标的状态；否则原样返回
+     */
+    private fun adoptTargetWhileTargetless(current: FlightState): FlightState {
+        if (!warp.isInTransit || warp.hasTarget || warp.overshot) return current
+        if (!ThrottleLever.isOverdrive(inputState.throttleLever())) return current
+        val finder = targeting ?: return current
+        // 补哪一级：先从**刚错过的那个**往上抬一级（行星系 → 星系 → 星系团）。
+        // 不能再用"上一档的 `jumpTargetKind`"：2026-11-15 起档位按距离分级，
+        // `JUMP_SECTOR` 那一档名义上仍看行星系 —— 越界后补回来的还是同一个行星系。
+        val kind =
+            WarpDescent.parentKindOf(overshotTargetKind ?: WarpTargetKind.PLANETARY_SYSTEM)
+                ?: TierController.higher(tierController.tier)?.jumpTargetKind
+                ?: tierController.tier.jumpTargetKind
+                ?: return current
+        val aim = finder.acquireKind(current.headingDirection(), location, kind) ?: return current
+        if (!warp.adoptTarget(aim.target)) return current
+        overshotTargetKind = null
+        lastAim = aim
+        travelledLightYears = 0.0
+        alignmentStartAttitude = current.shipAttitude
+        lockedLanding =
+            WarpLanding.siteForArrival(
+                target = aim.target,
+                heading = current.headingDirection(),
+                targets = targeting?.targets.orEmpty(),
+            )
+        predictedLanding = predictedLandingFor(current)
+        return current
     }
 
     /**
@@ -747,18 +1752,27 @@ class FlightSession(
     /**
      * 抵达前的落点预告（还要 [ARRIVAL_PRELOAD_LEAD_SECONDS] 秒以内才给）。
      *
-     * 复用 [WarpLanding.siteForArrival]，与真正到站时算的是**同一个纯函数** ——
-     * 两处各写一份必然漂移，而漂移的表现是"预先加载了一个行星系、真到了另一个"。
+     * 落点用的是锁定那一刻算好的 [lockedLanding]（`WarpLanding.siteForArrival` 的产物）。
+     * 在这里重算一次必然漂移 —— 重算会随船头变，而漂移的表现是
+     * "预先加载了一个行星系、真到了另一个"。
+     *
+     * ## 为什么只给**最终下行航段**（2026-11-15）
+     *
+     * 航段（团 → 星系 → 行星系）的行程只有一两秒到几秒，`remaining ≤ 30 s` 在航点航段上
+     * 从第一帧就成立。若那时就把最终落点的天体绑进窗外，玩家会在飞往**星系**的路上
+     * 看到最终要落的那个行星系 —— 中间还隔着一次降档与转向。所以航点航段一律不预告。
      *
      * @param current 当前状态（取船头方向，边缘成员的选择依赖它）
-     * @return 落点；还早 / 不在跃迁途中 / 没有落点语义时返回 `null`
+     * @return 落点；还早 / 不在跃迁途中 / 这一段不是最终下行时返回 `null`
      */
     private fun predictedLandingFor(current: FlightState): LandingSite? {
         if (warp.phase != WarpPhase.TRANSIT || warp.overshot) return null
-        val target = warp.target ?: return null
+        if (warp.target?.kind != WarpTargetKind.PLANETARY_SYSTEM) return null
         val remaining = remainingSecondsToTarget(current) ?: return null
         if (remaining > ARRIVAL_PRELOAD_LEAD_SECONDS) return null
-        return WarpLanding.siteForArrival(target, current.headingDirection(), targeting?.targets.orEmpty())
+        // 锁定那一刻已经定好了落点（`lockedLanding`）：这里只做"提前多久生成"的时间闸门，
+        // 不再每帧重算一遍 —— 重算会随船头漂移，生成的天体层与真正停靠的那颗可能不是同一个
+        return lockedLanding
     }
 
     /**
@@ -789,6 +1803,9 @@ class FlightSession(
      *   [TierController.OVERDRIVE_DWELL_SECONDS] 才发生，没有 dt 就没法累计
      */
     private fun advanceTier(current: FlightState, deltaSeconds: Float) {
+        // 锁死档（1 类）：档位阶梯整体停用。物理安全出口不经过这里
+        // （`SURFACE-GATE` / 抵达 / 航点降档直接调 `setTier`），见 `TierControlMode` 的类注释。
+        if (automaticTierChangeBlocked) return
         if (warp.isChargingUp) return
         // 刚退出跃迁的这一帧不判档：档位已被强制落在超巡，再判一次会同一帧继续降/升
         if (exitedWarpThisFrame) return
@@ -797,7 +1814,27 @@ class FlightSession(
                 leverPosition = inputState.throttleLever(),
                 forwardSpeedKmPerSecond = current.velocity.forwardKmPerSecond.toDouble(),
                 deltaSeconds = deltaSeconds,
-                upshiftBlocked = upshiftLocked,
+                // 干扰 / 逃逸锥仍然整段封住升档；**逼近调度不再封**（2026-11-15 改）：
+                // 调度器的指令速度由 `D ÷ T` 反算，可能高于当前档区间（越界档上限跨档连续），
+                // 此时档位必须能跟上去，否则 HUD 上的档位与实际速度长期脱节。
+                // 不会来回打架：调度的降档条件是"要求速度 < 本档下限"，那条一旦成立，
+                // 速度也就低于本档上限的 97%，升档判定同样不成立。
+                //
+                // 2026-11-15 补丁（BUG-0106）：调度**正在往下压**时（指令速度低于本档上限）
+                // 必须封住升档。降档那一帧速度被摆到 `D ÷ T`，正好贴着新档上限
+                // （两档首尾相接），若不封，"速度 ≥ 97% 上限"会连续成立 1.8 s 把档位顶回去，
+                // 于是档位在相邻两档之间来回跳、速度指令每帧差 10 倍。
+                upshiftBlocked = upshiftLocked || approachDecelerating,
+                // 停靠结构挡路：只封跃迁档。超巡必须放行 —— 否则玩家停在团旁连巡航都做不到，
+                // 也就没法"转身到 60° 锥外"（那正是这条闸门给的唯一出路）
+                jumpUpshiftBlocked = structureApproachBlocked,
+                // 升档上限 = 到目标的剩余距离（2026-11-15 改规则，见 `upshiftCeilingFor`）
+                upshiftCeiling = upshiftCeilingFor(warp.target),
+                // 跃迁途中的降档由 `downshiftWarpIfLeverPulledBack` 独占（2 s 一档 + 最终退出跃迁）
+                allowLeverDownshift = !warp.isInTransit,
+                // 超巡区间按系尺度定标（2026-11-18）：升档门槛必须跟着它走，否则小系里
+                // 永远达不到"97% × 200c"，推到杆顶也升不出跃迁档
+                bandOf = inputState::bandOf,
             )
         if (!transition.changed) return
 
@@ -809,9 +1846,20 @@ class FlightSession(
             return
         }
 
-        // "非跃迁 → 跃迁"且**已经手动锁定**目标：先对齐 + 充能，档位挂起。
-        // 没锁目标就升不了跃迁档（充能要求 `warp.hasTarget`）——这是"全手动锁定"的直接后果：
-        // 推满油门而没锁目标时，档位只停在超巡，不再替玩家自动挑一个目标。
+        // "非跃迁 → 跃迁"：先对齐 + 充能，档位挂起。
+        //
+        // ## 推满油门而没锁目标时**恢复自动锁定**（2026-11-13 负责人决定）
+        //
+        // 2026-11-08 起锁定改全手动，副作用是"推满油门没反应"：档位停在超巡，
+        // 玩家看不出是自己没锁上还是引擎不认。现在改成**手动锁优先、没锁才补一次**：
+        // 判据仍是 `headingCandidate`（船头 8° 瞄准锥），与平板"锁定"按钮
+        // 同一份产出点，所以"自动锁到谁"与"按钮会锁到谁"永远一致，不存在两套判据。
+        //
+        // 只在 `IDLE` 可见地生效（`lockHeadingCandidate` → `setTarget` 的守卫）：
+        // 对齐 / 充能 / 跃迁途中再推一次杆不会换目标，手动锁过的目标也不会被覆盖。
+        if (transition.requiresCharge && !warp.hasTarget) {
+            lockHeadingCandidate()
+        }
         if (transition.requiresCharge) {
             // 星体只能锁定、不能当跃迁落点（`WarpTargetKind.isCelestialBody`）。
             // 目标仍是星体时这一跳不成立，而且**不替玩家换目标**（全手动锁定）：
@@ -831,11 +1879,109 @@ class FlightSession(
                 // 记录对准的起点：0.6 s 后再从"当时船头"线性转到目标方向就晚了，
                 // 必须在这一刻冻结起始姿态
                 alignmentStartAttitude = current.shipAttitude
+                // 起跳 = 离开上一处停靠结构（换个目标飞走了）。不在这里清的话，
+                // 抵达新目标之前窗外会一直挂着旧那处的 60° 构图
+                dockedStructureId = null
+                structureApproachBlocked = false
                 return
             }
         }
+        // ---- 跃迁档必须有目标（2026-11-18，A3 升档意图门槛）----
+        //
+        // 2026-11-08 起的规矩就是"不锁目标升不了跃迁档"，但它一直靠**自动补锁必有结果**
+        // 兜着：旧的补锁用 60° 兜底锥，几乎总能捞到某个几亿光年外的星系团，
+        // 于是"没有目标"这条路径实际上没被走到过。2026-11-18 把补锁收到 8° 瞄准锥之后
+        // （见 `WarpTargeting.acquireKind`），这条路立刻暴露：**满杆 35 s 能一路升到
+        // `JUMP_OBSERVABLE`（7×10²⁰ km/s），把船扔到 54 亿 AU 之外且没有目标可回**。
+        // 实测日志见 `docs/changes/2026-11-18-approach-corridor-and-landing-hold.md`。
+        //
+        // 因此这里把"必须有目标"变成硬条件：没有目标（含 8° 锥内没有候选）就停在原档，
+        // 超巡满速 200 c 照常可飞、可转向、可重新瞄准。跃迁档之间的升档同样要求目标 ——
+        // 越过航点后目标会被清空，那时候"逐级拉升"必须先补锁成功才成立。
+        //
+        // 判据必须带 `to.ordinal > from.ordinal`：跃迁档之间**降档**时 `to.isJump` 也为真，
+        // 只看它会把"团 → 星系群"的降档一起挡掉（实测：满杆松回 0 后卡在团跃迁不动）。
+        if (transition.to.isJump && transition.to.ordinal > transition.from.ordinal && !warp.hasTarget) {
+            upshiftRejectedForNoTarget = true
+            tierController.force(transition.from)
+            return
+        }
         inputState.setTier(transition.to)
         lastTierTransition = transition
+    }
+
+    /**
+     * 本次跃迁允许升到的最高档 = **到目标的剩余距离**（2026-11-15 新规则）。
+     *
+     * ## 为什么不再看目标的天文层级
+     *
+     * 旧规则按 `target.kind` 封顶（锁行星系 ⇒ 行星系跃迁），于是"锁一个 24 kly 外的
+     * 行星系"只能升到 4 ly/s 那一档 —— 要飞 7.7 小时（2026-11-15 模拟器实测）。
+     * 星图允许玩家放大到行星系再锁定，此时"目标是行星系"与"距离是 24 kly"同时成立，
+     * 拿前者封顶就把后者的信息全丢了。
+     *
+     * 新规则只问一件事：**这一段有多远**。由 [ThrottleTier.tierForDistance] 给出
+     * "满杆巡航 6–60 秒飞完"的那一档，于是：
+     *
+     * | 航段 | 上限 |
+     * | --- | --- |
+     * | 24 kly（星系内） | 星系内跃迁 |
+     * | 330 kly（团外深空 → 星系） | 星系际跃迁 |
+     * | 45 Gly（可观测边缘） | 可观测宇宙跃迁 |
+     *
+     * 逐级降档那条时序不受影响：它由**抵达时的结构层级**驱动（`WarpDescent`），
+     * 与升档上限无关 —— 两轴各管各的，才不会互相打脸。
+     *
+     * 无目标（自由跃迁 / 调试）不设上限：没有距离就没有"这一档够不够"这个问题。
+     *
+     * @param target 当前航段的飞行目标
+     */
+    private fun upshiftCeilingFor(target: WarpTarget?): ThrottleTier {
+        if (target == null) return ThrottleTier.JUMP_OBSERVABLE
+        if (target.kind.isCelestialBody) return ThrottleTier.JUMP_OBSERVABLE
+        return ThrottleTier.tierForDistance(remainingLightYearsToTarget(target))
+    }
+
+    /**
+     * 一个目标在**星表里的几何**（方向 + 日心距离）。
+     *
+     * ## 为什么不能直接用 `warp.target`
+     *
+     * 航点续飞时 `warp.target` 是"航段副本"：它的 `distanceLightYears` 被改成了
+     * **本段行程**（见 [WarpDescent.legDistanceLightYears]）。拿它当上级去算下一段，
+     * 减法得到的是"上一段行程 − 子结构日心距离"，在本项目里就是两万光年这种假数 ——
+     * 表现是航点之后要飞十几小时。
+     *
+     * 所以凡是"需要真实几何"的地方（航段行程）都从这里取；找不到条目时退回传入的那个
+     * （调试注入的目标不在星表里，那种情况下它本来就是真值）。
+     *
+     * @param target 航段副本或星表条目
+     * @return 星表里的同 id 条目；没有时返回 [target]
+     */
+    private fun catalogGeometryOf(target: WarpTarget): WarpTarget =
+        targeting?.targets?.firstOrNull { it.id == target.id } ?: target
+
+    /**
+     * 航点要下潜到**哪一个**子结构：锁定那一刻预定好的落点链上那一级。
+     *
+     * | 抵达 | 返回 |
+     * | --- | --- |
+     * | 星系团 | 落点所在的那颗成员星系 |
+     * | 星系 | 落点那个成员行星系 |
+     * | 其它 | `null`（退回按船头临时挑） |
+     *
+     * @param arrived 刚抵达的航点
+     */
+    private fun plannedChildOf(arrived: WarpTarget): WarpTarget? {
+        val landing = lockedLanding ?: return null
+        return when (arrived.kind) {
+            WarpTargetKind.GALAXY_CLUSTER ->
+                landing.system.parentId
+                    ?.let { galaxyId -> targeting?.targets?.firstOrNull { it.id == galaxyId } }
+            WarpTargetKind.GALAXY ->
+                landing.system.takeIf { it.parentId == arrived.id }
+            else -> null
+        }
     }
 
     /**
@@ -916,6 +2062,23 @@ class FlightSession(
     }
 
     /**
+     * 累计飞行里程：把本帧前进分量换成光年加到 [odometerLightYears] 上。
+     *
+     * 只算前进分量（后退与平移不改变星系内位置的意义与 [accumulateTravelledDistance] 一致）。
+     * 与航段里程的区别：**不看有没有锁定目标、不夹到目标距离、不归零**。
+     *
+     * @param current 当前状态（取前进速度）
+     * @param deltaSeconds 本帧秒数
+     */
+    private fun accumulateOdometer(current: FlightState, deltaSeconds: Float) {
+        val forwardKmPerSecond = current.velocity.forwardKmPerSecond.toDouble()
+        if (!forwardKmPerSecond.isFinite() || forwardKmPerSecond <= 0.0) return
+        val delta = deltaSeconds.coerceAtMost(FlightDynamics.MAX_STEP_SECONDS).toDouble()
+        if (delta <= 0.0) return
+        odometerLightYears += forwardKmPerSecond / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * delta
+    }
+
+    /**
      * 到目标还剩多少秒。
      *
      * @param current 当前状态（取前进速度）
@@ -926,8 +2089,248 @@ class FlightSession(
         val forwardKmPerSecond = current.velocity.forwardKmPerSecond.toDouble()
         if (forwardKmPerSecond <= 0.0) return null
         val lightYearsPerSecond = forwardKmPerSecond / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR
-        val remainingLightYears = (target.distanceLightYears - travelledLightYears).coerceAtLeast(0.0)
-        return remainingLightYears / lightYearsPerSecond
+        return remainingLightYearsToTarget(target) / lightYearsPerSecond
+    }
+
+    /**
+     * 到目标还剩多少光年（先按**已飞距离**折算，再夹到 0）。
+     *
+     * @param target 当前航段的目标
+     * @return 剩余光年（`>= 0`）
+     */
+    private fun remainingLightYearsToTarget(target: WarpTarget): Double =
+        (target.distanceLightYears - travelledLightYears).coerceAtLeast(0.0)
+
+    /**
+     * 喂给 [WarpTransit.tick] 的"到目标还剩多少秒" —— **逼近调度接管时换成它的时钟**。
+     *
+     * ## 为什么必须换
+     *
+     * 调度器把抵达过程拆成 `飞行段（10–100 s） + 表演段（5–10 s）`。若时间线还按
+     * "距离 ÷ 当前速度"判到站，两种时钟会互相打架：调度器刚把速度降下来，
+     * 时间线算出的剩余时间立刻变长，倒计时来回跳，到站时刻无法预测。
+     *
+     * 换成调度时钟之后：
+     *
+     * | 相位 | 喂进去的值 | 效果 |
+     * | --- | --- | --- |
+     * | 逼近 | `飞行剩余 + 表演时长` | 到站门关着（> 10 s），倒数只在最后 10 s 出现 |
+     * | 表演 | `表演剩余` | 到站门在这段里关着，放完表演那一帧才开 |
+     * | 完成 / 没接管 | `null`→退回 `距离 ÷ 速度` | 旧行为不变 |
+     *
+     * @param current 当前状态（没接管时用来算 `距离 ÷ 速度`）
+     * @return 剩余秒数；`null` = 不知道（没有目标 / 不在前进）
+     */
+    private fun arrivalGateSeconds(current: FlightState): Double? {
+        val run = approachRun
+        if (run != null) {
+            return when (run.phase) {
+                // 逼近 / 表演：到站门关着（> 0）。表演段喂的是"表演剩余"，
+                // 于是门在表演放完的那一帧才开 —— 这就是"贴脸放到 60° 再开窗口"。
+                ApproachPhase.APPROACH, ApproachPhase.PERFORMANCE -> run.remainingSeconds
+                // 表演放完 = 到站门打开：行星系在这里开 10 s 捕获窗口（需求 4），
+                // 星系 / 团是航点，不开窗口，当帧就判到站降档。
+                //
+                // 必须显式给 0 而不是退回 `距离 ÷ 速度`：那一刻飞船可能还剩几百光年
+                // （表演期间没有再前进），退回算出来是一个巨大正数，门永远不开。
+                ApproachPhase.DONE -> 0.0
+                ApproachPhase.CRUISE -> remainingSecondsToTarget(current)
+            }
+        }
+        return remainingSecondsToTarget(current)
+    }
+
+    /**
+     * 到站后的分岔：**航点继续飞，终点才落点**（`galaxy-model-and-approach.md` §4.1）。
+     *
+     * | 抵达 | 结论 | 下一步 |
+     * | --- | --- | --- |
+     * | 星系团 | 航点 | 降一档（团跃迁 → 星系跃迁），锁定最近的成员星系，继续跃迁 |
+     * | 星系 | 航点 | 降一档（星系跃迁 → 行星系跃迁），锁定最近的成员行星系，继续跃迁 |
+     * | 行星系 | 终点 | 10 s 窗口 + 落点（[arriveAtTarget]） |
+     * | 航点没有成员 | 错过 | 清目标、保档保速，进入无目标跃迁 |
+     *
+     * 判定全部来自纯函数 [WarpDescent.planDescent]，本方法只负责**执行**：
+     * 写层级、换目标、重标定速度、排一条 [WaypointRecord] 给组合根。
+     *
+     * @param current 到站那一帧的状态
+     * @return 处理后的状态（航点要继续跃迁、终点要落点、错过要清目标）
+     */
+    private fun handleArrival(current: FlightState): FlightState {
+        // 走到"减速到站"这一支就不再是"错过之后补目标"的场景了
+        overshotTargetKind = null
+        val target = warp.target ?: return exitWarpToSupercruise(current)
+        val plan =
+            WarpDescent.planDescent(
+                arrivedKind = target.kind,
+                arrivedId = target.id,
+                childrenOf = { parentId -> targeting?.childrenOf(parentId).orEmpty() },
+                heading = current.headingDirection(),
+                tier = tierController.tier,
+                // 越界档不参与抵达判定（2026-11-15 修正，BUG-0106）：
+                // 抵达前减速由逼近调度器负责，杆位留在越界档只表示玩家"还想更快"，
+                // 不代表没减速。旧写法把它当"冲过目标"，于是每一次自动减速到站都被
+                // 判成越过（白光一闪 + 解除锁定）。
+                // `planDescent` 里的 `OVERSHOOT` 规则仍然保留（航点 + 显式要求"不停"时用），
+                // 但当前生产调用方一律传 false：到站就要落点 / 下潜。
+                overdrive = false,
+                // 落点链上预定好的下一级：导航预告 / 真正停靠 / 下潜方向必须是同一个
+                plannedChild = plannedChildOf(target),
+            )
+        lastDescentPlan = plan
+        return when (plan.outcome) {
+            WarpDescent.DescentOutcome.WAYPOINT -> descendToWaypoint(current, target, plan)
+            WarpDescent.DescentOutcome.TERMINAL -> arriveAtTarget(current, target)
+            // 航点没有成员、或已经是最低跃迁档：**飞越** —— 不停靠、不换天、不改层级，
+            // 只放开锁定继续飞（缺口 #7 的 PASSED_BY）。
+            WarpDescent.DescentOutcome.DEAD_END -> releaseAfterWaypoint(current, target, plan)
+            // `OVERSHOOT` 生产路径已不走（`overdrive = false`，BUG-0106）；
+            // 保留它只作显式"要求不停"的入口，与死路同一条路：飞越。
+            WarpDescent.DescentOutcome.OVERSHOOT -> releaseAfterWaypoint(current, target, plan)
+        }
+    }
+
+    /**
+     * 抵达**航点**：降一档、转向下一级子结构、速度按新档重标定（**不清零**）。
+     *
+     * ## 三件事的顺序
+     *
+     * 1. 先算新速度（要用**旧档**读当前速度的行程比例）；
+     * 2. 再改档位（`tierController.force` + `inputState`），并记一条
+     *    `WAYPOINT_DESCENT` 迁移 —— 组合根靠它触发一次 `TIER_SHIFT` 抖动（§4.3）；
+     * 3. 最后换目标（`warp.continueTo`）并把已飞距离归零。
+     *
+     * ## 为什么不落点、不退出跃迁
+     *
+     * 航点是"逐层深入"的中转，玩家没松油门。落点与退出会把 3 秒充能与一次天体层
+     * 生成白白丢掉，且窗外会从"正在接近的星系"跳成"某个边缘行星系"（§4.1）。
+     *
+     * @param current 到站那一帧的状态
+     * @param arrived 刚抵达的航点
+     * @param plan 下潜计划（一定带 `nextTarget` 与 `nextTier`）
+     */
+    private fun descendToWaypoint(
+        current: FlightState,
+        arrived: WarpTarget,
+        plan: WarpDescent.DescentPlan,
+    ): FlightState {
+        val nextTarget = plan.nextTarget
+        val mandatoryTier = plan.nextTier
+        if (nextTarget == null || mandatoryTier == null) {
+            return releaseAfterWaypoint(current, arrived, plan)
+        }
+        val fromTier = tierController.tier
+        // 航段行程：子结构与上级的**真实距离差**（不是子结构的日心距离 —— 那会让玩家
+        // 把整段距离重飞一遍）。见 `WarpDescent.legDistanceLightYears`。
+        //
+        // 上级必须取**星表里的几何**（`catalogGeometryOf`）：`arrived` 可能正是上一段
+        // 的"航段副本"，它的 `distanceLightYears` 已经被改成本段行程了 ——
+        // 拿它做减法会把上一段行程当成上级的日心距离，算出 2 万光年的下一段。
+        val parentGeometry = catalogGeometryOf(arrived)
+        // ① 先按"结构降一档"量出下一段长度，② 再让**距离**补一刀（只许更低，见
+        // `WarpDescent.tierForLeg`），③ 用最终档位重算一次航段下限（下限与档位有关）
+        val provisionalLeg =
+            WarpDescent.legDistanceLightYears(nextTarget, parentGeometry, mandatoryTier)
+        val nextTier = WarpDescent.tierForLeg(mandatoryTier, provisionalLeg)
+        val speedBefore = current.velocity.forwardKmPerSecond
+        val rescaled = WarpDescent.rescaleForwardSpeed(speedBefore, fromTier, nextTier)
+        tierController.force(nextTier)
+        inputState.setTier(nextTier)
+        lastTierTransition =
+            TierTransition(
+                from = fromTier,
+                to = nextTier,
+                reason = TierShiftReason.WAYPOINT_DESCENT,
+                requiresCharge = false,
+                speedAtShiftKmPerSecond = speedBefore,
+            )
+        descendedThisFrame = true
+        // 触界降档刚刚用掉一拍：距离降档要**从这里重新数 5 s**（2026-11-16 规则原文
+        // 是"完成降档后……每 5 秒检测一次距离降档条件"，所以这一帧不能立刻再降一档）
+        distanceDescentSeconds = 0f
+        // 层级推进到抵达的那一级：团 → 团内，星系 → 星系内。窗外剖面据此换天。
+        location = targeting?.locationAfterArrival(arrived) ?: location
+        lastLanding = null
+        // 航点是一个正在"钻进去"的壳：往下潜就该画内部，不再画靠近景
+        dockedStructureId = null
+        structureApproachBlocked = false
+        arrivedTarget = arrived
+        predictedLanding = null
+        val leg =
+            nextTarget.copy(
+                distanceLightYears =
+                    WarpDescent.legDistanceLightYears(nextTarget, parentGeometry, nextTier),
+            )
+        // 换目标并续飞：相位回到 TRANSIT、不重新充能、不打开新的退出窗口
+        if (!warp.continueTo(leg)) {
+            // 理论上不会发生（相位一定是 ARRIVED）；发生就退回"清目标继续飞"这条最保守的路
+            return releaseAfterWaypoint(current, arrived, plan)
+        }
+        travelledLightYears = 0.0
+        // 下一段的对准起点：从当前姿态转向新目标
+        alignmentStartAttitude = current.shipAttitude
+        val next =
+            current.copy(velocity = current.velocity.copy(forwardKmPerSecond = rescaled))
+        if (pendingWaypoints.size >= MAX_PENDING_ARRIVALS) pendingWaypoints.removeFirst()
+        pendingWaypoints.addLast(
+            WaypointRecord(
+                arrived = arrived,
+                nextTarget = nextTarget,
+                nextTier = nextTier,
+                location = location,
+                state = next,
+                reason = plan.reason,
+            ),
+        )
+        return next
+    }
+
+    /**
+     * 到站了但这一级**无处可落**（没有成员 / 已是最低跃迁档 / 越界档冲过航点）：
+     * **只清目标**，档位与速度都不动，并记一条 [PassedByRecord]。
+     *
+     * ## 为什么在清目标的地方记账
+     *
+     * 「飞越」与「错过」对玩家的后果不同：
+     * - **飞越**（本函数）：真的到了那一层，只是这一级没有可用的下一级 —— 不换天、不降档；
+     * - **错过**（`WarpEvent.MISSED`）：充能没完成就飞过去了，飞船一步都没走。
+     *
+     * 两条都清目标，混成一句"错过"会把一次成功抵达写成失败（缺口 #7）。
+     * 记账放在这里而不是各路调用点：四个调用点（死路 / 下潜计划缺失 / 续飞失败 /
+     * 显式要求不停）对玩家是同一件事，分散记账必然漏一处。
+     *
+     * 清完目标之后飞船处于无目标跃迁（§4.4）：玩家可以拉杆落虚空，
+  2260|     * 也可以继续压着越界档 —— 那种情况下 [advanceTier] 的自动补锁会接管
+     * （`lockHeadingCandidate` + [WarpTransit.adoptTarget]）。
+     *
+     * @param current 到站那一帧的状态（清目标后原样返回，速度 / 档位 / 姿态都不动）
+     * @param arrived 被飞越的航点
+     * @param plan 下潜计划（原因与日志都取自它）
+     * @return 清掉目标后的状态
+     */
+    private fun releaseAfterWaypoint(
+        current: FlightState,
+        arrived: WarpTarget,
+        plan: WarpDescent.DescentPlan,
+    ): FlightState {
+        // 飞越记录：所在层级**原样带出**（不换天），原因用下潜计划里那一句
+        if (pendingPassedBy.size >= MAX_PENDING_ARRIVALS) pendingPassedBy.removeFirst()
+        pendingPassedBy.addLast(
+            PassedByRecord(arrived = arrived, location = location, reason = plan.reason),
+        )
+        // 记下错过的是哪一级：自动捕获要补**更大一级**结构，补回同一个行星系会让
+        // 窗口重开、逼近重来（2026-11-15 实测死循环）。
+        // 2026-11-15 修正（BUG-0106）：这一行原来写在 `ARRIVED` 的"杆位在越界档"分支里，
+        // 而那条分支已被删掉 —— 错过的记录必须跟着**真正错过的地方**走。
+        overshotTargetKind = arrived.kind
+        // markOvershot 把相位拨回 TRANSIT，releaseOvershotTarget 才肯放开锁定
+        if (!warp.overshot) warp.markOvershot()
+        warp.releaseOvershotTarget()
+        travelledLightYears = 0.0
+        predictedLanding = null
+        alignmentStartAttitude = null
+        lastDescentPlan = plan
+        return current
     }
 
     /**
@@ -978,10 +2381,26 @@ class FlightSession(
      */
     private fun arriveAtTarget(current: FlightState, target: WarpTarget?): FlightState {
         if (target == null) return exitWarpToSupercruise(current)
+        // 锁定那一刻定好的落点优先（`lockedLanding`）：它与落点预告、下潜方向是同一份。
+        // 只有链条缺失（星表没有成员 / 调试注入的目标）时才现场再解一次。
         val landing =
-            WarpLanding.siteForArrival(target, current.headingDirection(), targeting?.targets.orEmpty())
+            lockedLanding?.takeIf { it.system.id == target.id }
+                ?: WarpLanding.siteForArrival(target, current.headingDirection(), targeting?.targets.orEmpty())
         // 层级：有落点按落点写；没有落点（那片结构里没有成员）就按目标层级写
         location = landing?.location ?: targeting?.locationAfterArrival(target) ?: location
+        // 停靠结构：**只在"没有落点"且目标是星系 / 团时**成立（2026-11-16 需求）。
+        // 有落点 ⇒ 落到的是行星系，层级里的 systemId 已经说清"我在哪"，再记一个结构会让
+        // 窗外同时摆出 60° 构图与行星系天体层。
+        dockedStructureId =
+            if (landing == null &&
+                (target.kind == WarpTargetKind.GALAXY || target.kind == WarpTargetKind.GALAXY_CLUSTER)
+            ) {
+                target.id
+            } else {
+                null
+            }
+        // 停靠结构一换，挡路闸门的锁存也要重来（否则上一处的"已放行"会漏到这一处）
+        structureApproachBlocked = false
         lastLanding = landing
         arrivedTarget = target
         warp.reset()
@@ -989,6 +2408,8 @@ class FlightSession(
         // 对齐态与目标一起清掉：不清的话下一帧 applyWarpAlignment 会拿旧目标继续转
         alignmentStartAttitude = null
         predictedLanding = null
+        // 抵达 = 三条解除锁定之一（2026-11-15）：预定落点与 `warp` 里的一起清
+        lockedLanding = null
         val exited = exitWarpToSupercruise(current)
         val docked = dockAtTarget(exited, landing?.centerDirection ?: target.direction)
         // 排进抵达队列：组合根靠它装窗外天体。没有落点也要记（星表缺失时不装天体，
@@ -1020,13 +2441,22 @@ class FlightSession(
      * @param target 原本锁定的目标；玩家主动取消时为 `null`
      * @return 退出后的状态（速度已重标定，姿态未变）
      */
-    private fun exitWarpToVoid(current: FlightState, target: WarpTarget?): FlightState {
+    private fun exitWarpToVoid(
+        current: FlightState,
+        target: WarpTarget?,
+        retainLock: Boolean = false,
+    ): FlightState {
         // 必须在 exitWarpToSupercruise 之前取档位：那里会把档位强制改成超巡
         val crossing = crossingLevelOf(tierController.tier)
         val voidLocation = WarpLanding.voidLocationFor(location, crossing)
         location = voidLocation
         lastLanding = null
-        warp.reset()
+        // 半路退出 = 离开停靠结构：窗外要退回"四周散布的成员星系"，不是那团靠近景
+        dockedStructureId = null
+        structureApproachBlocked = false
+        // 半路跳出保留锁定（2026-11-15）：调用方已用 `abort(retainTarget = true)` 把时间线
+        // 拨回 IDLE 并把目标留下，这里**不能再 reset** —— 那会把刚保住的锁定又清掉。
+        if (!retainLock) warp.reset()
         travelledLightYears = 0.0
         alignmentStartAttitude = null
         predictedLanding = null
@@ -1039,19 +2469,16 @@ class FlightSession(
     /**
      * 跃迁档 → 它正在跨越的层级（虚空层级截断用）。
      *
-     * 跃迁档与"跨到哪一级"是一一对应的：行星系跃迁跨恒星系之间、星系跃迁跨星系之间、
-     * 团跃迁跨团之间。超巡不是跃迁档，理论上不会出现在跃迁途中；真出现时按最小的一级算
-     * （起码不丢星系这一层信息）。
+     * 2026-11-15 起档位不再与"跨到哪一级"一一对应（同一个档在 3 kly 与 300 kly
+     * 的航段上都可能出现），改由 [ThrottleTier.crossingKind] 按速度量级反推：
+     * 慢档只敢说"还在行星系这一层"，中档说"跨星系"，快档说"跨团"。
+     *
+     * 反推错一侧的代价不对称：说得太细（把团说成行星系）会让玩家退出跃迁后
+     * 空间位置缺层级、窗外生成不了目标；说得太粗只是多留一层上下文。
      *
      * @param tier 退出时的档位
      */
-    private fun crossingLevelOf(tier: ThrottleTier): WarpTargetKind =
-        when (tier) {
-            ThrottleTier.SUBLIGHT, ThrottleTier.SUPERCRUISE, ThrottleTier.JUMP_SYSTEM ->
-                WarpTargetKind.PLANETARY_SYSTEM
-            ThrottleTier.JUMP_GALAXY -> WarpTargetKind.GALAXY
-            ThrottleTier.JUMP_CLUSTER -> WarpTargetKind.GALAXY_CLUSTER
-        }
+    private fun crossingLevelOf(tier: ThrottleTier): WarpTargetKind = tier.crossingKind
 
     /**
      * 停靠姿态：船头正对目标、三轴速度与角速度全部归零。
@@ -1133,15 +2560,20 @@ class FlightSession(
         val phaseBeforeAbort = warp.phase
         val targetBeforeAbort = warp.target
         val captureOnExit = warp.isWithinCaptureWindow
-        if (!warp.abort()) return false
+        // 半路跳出跃迁**不解除锁定**（2026-11-15 决定）：解除只有手动解除 / 抵达 / 错过三条路。
+        // 窗口内拉杆算"提前抵达"，那一支走 arriveAtTarget，锁定由它自己清。
+        val retainLock = phaseBeforeAbort == WarpPhase.TRANSIT && !captureOnExit
+        if (!warp.abort(retainTarget = retainLock)) return false
         lastWarpEvent = WarpEvent.ABORTED
+        // 退出跃迁之后"补更大一级结构"的上下文作废：下一次入档要从玩家锁的目标重新开始
+        overshotTargetKind = null
         predictedLanding = null
         mutableState.value =
             when {
                 captureOnExit -> arriveAtTarget(current, targetBeforeAbort)
                 phaseBeforeAbort == WarpPhase.TRANSIT ->
                     // 取消时记的是**原本要跳向谁**（越过之后它已经在身后了）
-                    exitWarpToVoid(current, targetBeforeAbort)
+                    exitWarpToVoid(current, targetBeforeAbort, retainLock)
                 // 还没入档：一步都没走。清掉挂起的迁移与对齐态即可
                 else -> exitWarpToSupercruise(current)
             }
@@ -1159,6 +2591,8 @@ class FlightSession(
         if (!warp.setTarget(null)) return false
         travelledLightYears = 0.0
         lastAim = null
+        lockedLanding = null
+        predictedLanding = null
         return true
     }
 
@@ -1205,6 +2639,39 @@ class FlightSession(
     }
 
     /**
+     * 取走自上次调用以来发生的全部**航点**抵达，并清空内部队列。
+     *
+     * 组合根拿到它要做两件事：① 把窗外的天换成"这个星系内部"的天球
+     * （`applySkyProfileOf` 已经按 [location] 做了）；② 把"降档转向了谁"写进日志。
+     * **不要**去装天体层 —— 航点没有落点，装上去等于告诉玩家"到站了"。
+     *
+     * @return 这一帧内的航点记录；没有则返回空列表
+     */
+    fun drainWaypoints(): List<WaypointRecord> {
+        if (pendingWaypoints.isEmpty()) return emptyList()
+        val drained = pendingWaypoints.toList()
+        pendingWaypoints.clear()
+        return drained
+    }
+
+    /**
+     * 取走自上次调用以来发生的全部**飞越**，并清空内部队列。
+     *
+     * 组合根拿到它只做两件事：写一行 `WARP-ARRIVE: 飞越 … 未换天` 的日志、
+     * **不要**动窗外（飞越不换层级、不换天球）。
+     *
+     * @return 这一帧内的飞越记录；没有则返回空列表
+     */
+    fun drainPassedBy(): List<PassedByRecord> {
+        if (pendingPassedBy.isEmpty()) return emptyList()
+        val drained = pendingPassedBy.toList()
+        pendingPassedBy.clear()
+        return drained
+    }
+
+    /** 最近一次分级下潜的判定（HUD / 日志用）；没抵达过航点时是 `null`。 */
+    fun lastDescentPlanValue(): WarpDescent.DescentPlan? = lastDescentPlan
+    /**
      * 直接设置**天球**姿态（推杆复位 / 调试 / 跃迁对准用）。速度与位置不变。
      *
      * 语义是 `A`（船体 → 天球），实现走 [FlightState.withShipAttitude]：
@@ -1250,6 +2717,23 @@ class FlightSession(
          * 否则"倒计时已经跑了 3 秒，窗外才开始出现行星"。
          */
         const val ARRIVAL_PRELOAD_LEAD_SECONDS = 30.0
+
+        /**
+         * 跃迁途中，推力杆按在降档区**每降一档要按多久**（秒）。
+         *
+         * 负责人 2026-11-16 原话：「跃迁途中拉杆降档，每 2 秒降低 1 档，直到退出跃迁」。
+         *
+         * 为什么不是 0（旧行为是当帧退出）：档位差 25–700 倍，一帧到底玩家只看到
+         * "白光一闪、目标没了"。2 s 比超巡档的 1 s 慢，是因为跃迁档每一档都是一次
+         * 数量级变化，需要让"又慢了一档"看得出来。
+         */
+        const val WARP_DOWNSHIFT_STEP_SECONDS = 2f
+
+        /**
+         * 按住计时的容差（秒）：浮点累加 5 × (1/60f) 可能得到 0.08332，
+         * 差这一丁点就要多等一帧，读起来像"按住了没反应"。与 `TierController` 同取值。
+         */
+        const val HOLD_TIME_EPSILON_SECONDS = 1e-3f
 
         /**
          * 平滑步进曲线 `3t² − 2t³`（`t` 已夹紧到 `0..1`）。

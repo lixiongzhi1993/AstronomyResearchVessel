@@ -302,4 +302,91 @@ class WarpTargetingTest {
         val targeting = WarpTargeting(listOf(target("C1", WarpTargetKind.GALAXY_CLUSTER, degrees = 0f)))
         assertNull("零方向视为没有视线", targeting.acquire(Vec3.ZERO, WarpLocation()))
     }
+
+    // ---- 五、结构的下级（虚空档天图 / 未来的远景层都按它来） ----
+
+    @Test
+    fun `下级的顺序与目标表一致`() {
+        val targeting =
+            WarpTargeting(
+                listOf(
+                    target("C1", WarpTargetKind.GALAXY_CLUSTER, degrees = 0f),
+                    target("chart:group/1/g0", WarpTargetKind.GALAXY, degrees = 1f, parentId = "C1"),
+                    target("chart:group/2/g0", WarpTargetKind.GALAXY, degrees = 2f, parentId = "C1"),
+                ),
+            )
+        assertEquals(
+            "顺序必须与目标表一致：星图与虚空档用的是同一份排布依据",
+            listOf("chart:group/1/g0", "chart:group/2/g0"),
+            targeting.childrenOf("C1").map { it.id },
+        )
+    }
+
+    @Test
+    fun `没有下级的层级返回空而不是最近的一级`() {
+        // 行星系下面的星体不进目标表；这里是"问不出下级就是真的没有"，
+        // 不能退化成"返回某个别的结构"——虚空档据此决定窗外有几个成员。
+        val targeting =
+            WarpTargeting(
+                listOf(
+                    target("C1", WarpTargetKind.GALAXY_CLUSTER, degrees = 0f),
+                    target("S1", WarpTargetKind.PLANETARY_SYSTEM, degrees = 1f, parentId = "G1"),
+                ),
+            )
+        assertTrue(targeting.childrenOf("S1").isEmpty())
+        assertTrue("不存在的 id 也是空", targeting.childrenOf("nope").isEmpty())
+    }
+
+    // ---- 六、按需补表（2026-11-16：抽样外成员的动态并入） ----
+
+    /**
+     * 补进来的目标要能被 `childrenOf` 查到 —— 这是"只降一档就丢目标"的正面修复。
+     *
+     * 星图只预采样了固定数量的群；锁到采样外的群时，表里只有那个群、没有成员，
+     * 下潜判定就会以为"这层没有下级"，于是落到群上直接结束（旧行为：清目标）。
+     */
+    @Test
+    fun `补进来的成员能被上级查到`() {
+        val cluster = target("chart:group/1", WarpTargetKind.GALAXY_CLUSTER, degrees = 0f)
+        val before = WarpTargeting(listOf(cluster))
+        assertTrue("前提：预采样表里没有成员", before.childrenOf("chart:group/1").isEmpty())
+
+        val merged =
+            before.mergedWith(
+                listOf(
+                    target("chart:group/1/g0", WarpTargetKind.GALAXY, degrees = 0f, parentId = "chart:group/1"),
+                    target("chart:group/1/g0/s3", WarpTargetKind.PLANETARY_SYSTEM, degrees = 0f, parentId = "chart:group/1/g0"),
+                ),
+            )
+
+        assertEquals(
+            listOf("chart:group/1/g0"),
+            merged.childrenOf("chart:group/1").map { it.id },
+        )
+        assertEquals(
+            listOf("chart:group/1/g0/s3"),
+            merged.childrenOf("chart:group/1/g0").map { it.id },
+        )
+        assertTrue("原实例不许被改（它可能还被别处读着）", before.childrenOf("chart:group/1").isEmpty())
+    }
+
+    /** 同一批目标补两次不产生重复条目，也不会互相覆盖。 */
+    @Test
+    fun `重复补同一个目标不会产生两份`() {
+        val cluster = target("C1", WarpTargetKind.GALAXY_CLUSTER, degrees = 0f)
+        val galaxy = target("G1", WarpTargetKind.GALAXY, degrees = 1f, parentId = "C1")
+        val targeting = WarpTargeting(listOf(cluster))
+
+        val twice = targeting.mergedWith(listOf(galaxy)).mergedWith(listOf(galaxy))
+
+        assertEquals(listOf("G1"), twice.childrenOf("C1").map { it.id })
+        assertEquals("原有目标也要还在", 1, twice.childrenOf("C1").size)
+    }
+
+    /** 空批次原样返回，不做无意义的重建（每帧都可能调到）。 */
+    @Test
+    fun `空批次原样返回`() {
+        val targeting = WarpTargeting(listOf(target("C1", WarpTargetKind.GALAXY_CLUSTER, degrees = 0f)))
+        assertTrue(targeting.mergedWith(emptyList()) === targeting)
+    }
 }

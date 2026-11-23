@@ -82,14 +82,14 @@ pico-cli perf monitor run --app <package>  # 真机性能
 
 ### 2.2 `pico-cli` 实测事实（2026-11-02 核实）
 
-本机装的是 **Node v24.20.0**（CLI 要求 ≥ 20）。包本身在 npm 上存在且是官方的
-（最新 `0.6.1`，2026-10-20 发布，维护者含 `bytedance.com` 邮箱）。
+本机装的是 **Node v26.3.0**（CLI 要求 ≥ 20）。包本身在 npm 上存在且是官方的
+（**2026-11-14 起本机全局装 `0.7.0`**，2026-11-11 发布；上一版 `0.6.1` 是 2026-10-20）。
 它的定位**不是"模拟器遥控器"**：`setup` / `plugin` / `workflow` / `knowledge` / `spatialml`
 占了命令列表的一大半，模拟器与 adb 只是其中一块。
 
 | # | 事实 | 证据 | 档位 | 影响 |
 | --- | --- | --- | --- | --- |
-| 1 | 本机**未安装** | `Get-Command pico-cli` 无结果；`npm ls -g --depth=0` 只有 `@pippit-dev/cli` / `bun` / `corepack` / `npm` | 已核实（本机） | 每条命令都要 `npx -y @picoxr/pico-cli@<ver>` 或先全局装 |
+| 1 | **2026-11-14 起已全局安装 `0.7.0`**（此前每条命令都要 `npx`） | `pico-cli --version` → `pico-cli/0.7.0 (public) win32-x64 node-v26.3.0`；安装 5 min / 247 包 | 已核实（本机） | 可直接 `pico-cli …`；要固定版本仍可用 `npx @picoxr/pico-cli@<ver>`。**它不认仓库内的便携模拟器**：`emulator doctor` 的 `picoBundles` 为空，只扫 `~/.pico` |
 | 2 | `--help` 与 `emulator` / `device` / `app` / `capture` / `log` / `perf` 子命令在本机正常返回 | 逐个实跑 | 已核实（本机实跑） | win32 + Node 24 无兼容问题 |
 | 3 | **`emulator list` 只扫 `C:\Users\MSI1\.pico\avd`**，不认 `ANDROID_AVD_HOME` | 已设 `ANDROID_AVD_HOME=E:\AndroidDev\avd`，输出仍是 `No emulator found in C:\Users\MSI1\.pico\avd.`；`emulator list --help` 没有任何路径参数 | 已核实（本机实跑） | 认不到 Android Studio + Spatial Plugin 装的那台 AVD。要么 `emulator start --avd Pico --emulator-path <...\emulator.exe>` 硬指，要么让它 `emulator install` 另下一份 bundle（**几 GB 重复**） |
 | 4 | 未 setup 时 `doctor` **直接 FAILED** | `doctor --format json` → `tool_status: FAILED`、`"pico-cli platform is not configured"`、**退出码 3**；三条 error：`PICO_HOME` 未配置 / `~/.pico/.pico-env.json` 不存在 / Android SDK 报缺 Platform 35 | 已核实（本机实跑） | `app` / `perf` / `plugin` 要 `pico-cli setup`；而 `capture` / `log` / `device` 只要 adb 就够。**`knowledge pull` 不需要 setup**（2026-11-02 修正：原记「knowledge 也要先 setup」是错的，直接跑就成功） |
@@ -101,6 +101,8 @@ pico-cli perf monitor run --app <package>  # 真机性能
 | 10 | **`knowledge pull` 不需要 `setup`，直接成功**（约 24 s） | `knowledge pull --format json` → `SUCCESS`、`version: 6.1`、`platform: spatial`、`agentVaultWorkspace: 6.1/agent-vault/spatial` | 已核实（本机实跑，2026-11-02） | 这是本轮**唯一真正取到东西**的子命令；无需碰 agent host / MCP 配置 |
 | 11 | 语料**落盘位置不受 `--projectRoot` 控制** | 传 `--projectRoot E:\PicoKnowledge\...`，结果 `.pico-env.json` 落在那里，但正文落在 `%LOCALAPPDATA%\PICO\sdk\6.1\...` | 已核实（本机实跑） | `--projectRoot` 只管"环境记录写哪"；要换正文位置只能搬目录 + 目录联接（做法见 [`../pico-spatial-runtime/05-toolchain.md`](../pico-spatial-runtime/05-toolchain.md)） |
 | 12 | 语料规模：**1289 文件 / 187.3 MB**，544 篇文档 + 32 条官方经验 + 58 个包级 API 索引 + 31 个样例 | `Get-ChildItem -Recurse` 统计 | 已核实（本机） | 值得装；`graph.json` 51 MB 别整份读 |
+| 13 | **`emulator install` 没有 dry-run**，且进度只走 stderr | `emulator install`（不带 `-y`）→ `CONFIRMATION_REQUIRED`；带 `--yes` 后只打印 `stage=resolving, percent=0`，随后长时间无输出 | 已核实（本机，2026-11-14） | 想知道"将装哪个版本"必须先开始下载。**它内部转手 `primer-cli`**（`primer-cli-all.jar tools install --artifact=emulator --source=cn`），所以卡住时可以直接调 primer 拿到真实进度：`java -jar <cli>\vendor\primer-cli\primer-cli-all.jar tools install --artifact=emulator --source=cn --location=<path> --latest --accept-license --download-details`。另有 `--single-thread`、`--max-speed` 两个开关。**注意**：外层 `pico-cli` 被杀掉后，primer 子进程可能仍在继续下载，别误判"0 落盘" |
+| 14 | **本机能下完整包**：`emulator install` 实际把 **6.2.1 (build 2611101711) / 7.29 GB / 276 文件** 落到了 `--location` 指定处 | `E:\pico\.pico\6.2\emulator` 含 `emulator.exe` + `system-images\system-images\system.img`（6659 MB）；`emulator.exe -version` → `Android emulator version 6.2.1.0` | 已核实（本机实跑，2026-11-14） | **先前"下行 45 KB/s ⇒ 要 20 小时"的判断是错的**（那是单次 `curl` 采样，不能代表多线程分块下载的实际吞吐）。需要更新模拟器时直接跑，不要被单次测速劝退 |
 
 #### 未核实（不要当结论用）
 
@@ -132,7 +134,7 @@ pico-cli perf monitor run --app <package>  # 真机性能
 | --- | --- | --- |
 | Spatial SDK BOM | 6.1.9（与插件 6.1.1 配套） | 看 `gradle/libs.versions.toml` |
 | Spatial Plugin | 6.1.1 | Android Studio Plugins 列表 |
-| Emulator | 6.1.0 (build 2609020103) | 模拟器设置页 |
+| Emulator | **6.2.1 (build 2611101711)**（2026-11-14 从 6.1.0 升级）；平台侧 `ro.build.display.id=6.2.0` / Android 16 / API 36 | `docs/emulator/pico-sdk/emulator/source.properties` |
 | Android Studio 支持范围 | 2025.1.1 – 2025.1.4 | 官方《环境要求》 |
 | SDK 依赖仓库 | `https://artifact.bytedance.com/repository/Volcengine` | `settings.gradle.kts` |
 

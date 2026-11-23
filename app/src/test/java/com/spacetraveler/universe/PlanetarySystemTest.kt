@@ -169,6 +169,10 @@ class PlanetarySystemTest {
                         PlanetKind.SUPER_EARTH -> 1.5 to 2.5
                         PlanetKind.ICE_GIANT -> 2.5 to 6.0
                         PlanetKind.GAS_GIANT -> 6.0 to PlanetOccurrence.GIANT_MAX_RADIUS_EARTH
+                        // 生成器不产矮行星（见 `kindOfRadiusEarth` 的注释）；
+                        // 真出现了说明有人绕过了半径分类，这条用例当场失败
+                        PlanetKind.DWARF_PLANET ->
+                            throw AssertionError("${planet.name} 是生成器产物，不该被标成矮行星")
                     }
                 assertTrue(
                     "${planet.name} 的半径 ${planet.radiusEarth} 不在 $min..$max",
@@ -237,16 +241,22 @@ class PlanetarySystemTest {
     @Test
     fun `天体列表里中心天体在第一项且没有轨道`() {
         val system = PlanetarySystemGenerator.generate("cluster:Abell 1656-G1-S1")
-        val bodies = ProceduralUniverse.bodiesOf(system)
+        val direction = Vec3(0.32f, 0.11f, -0.94f)
+        val bodies = ProceduralUniverse.bodiesOf(system, direction)
         assertEquals("中心天体 + 全部行星", system.planets.size + 1, bodies.size)
         val star = bodies.first()
         assertNull("中心天体不该有轨道半径", star.semiMajorAxisAu)
         assertEquals(system.centerLabel, star.kindLabel)
         assertEquals(system.centerMassSolar * PlanetModel.SUN_MASS_IN_EARTH_MASSES, star.massEarth, 1e-6)
         assertEquals(system.centerTemperatureK, star.equilibriumTemperatureK, 1e-9)
-        // 行星段与 system.planets 一一对应（名字与轨道都要对上）
+        // 行星段与 system.planets 一一对应（名字与轨道都要对上）。
+        // 名字是**显示名**：生成系统走虚拟命名（`(虚拟)未知行星-…`），
+        // 行星的 id（`Planet.name`）不变，所以按 `planetNameOf` 比。
         bodies.drop(1).forEachIndexed { index, body ->
-            assertEquals(system.planets[index].name, body.name)
+            assertEquals(
+                VirtualDesignation.planetNameOf(system, system.planets[index], index, direction),
+                body.name,
+            )
             assertEquals(system.planets[index].semiMajorAxisAu, body.semiMajorAxisAu!!, 1e-9)
         }
     }

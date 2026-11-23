@@ -8,7 +8,7 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /**
- * 把 [GalaxySkyModel] 的视线积分烘成一张**赤道等距柱面**贴图。
+ * 把 [GalaxySkyRadianceSource] 的视线采样烘成一张**赤道等距柱面**贴图。
  *
  * ## 两级分辨率（为什么不在输出分辨率上直接积分）
  *
@@ -30,7 +30,7 @@ import kotlin.math.sin
  *
  * ## 亮度与颜色
  *
- * 贴图亮度由 [GalaxySkyModel.displayBrightness] 给（相对银心的辐射比开方），
+ * 贴图亮度由 [GalaxySkyRadianceSource.displayBrightness] 给（相对中心的辐射比开方），
  * 颜色由各星族的 B−V 混合 + 消光红化给。为了不出现"几乎全透明的位图
  * `TextureResource.create` 直接报 INVALID_CONTENT"，每个像素的 alpha 恒为 255，
  * 亮度写进 RGB。
@@ -78,22 +78,24 @@ const val GALAXY_SKY_FLOOR = 0.015f
  * 2. 上传 GPU 后 `recycle()` 这张位图；
  * 3. 生成结果按 `galaxyId` 校验 —— 星系可能已经换了。
  *
- * @param model 该星系的密度模型
+ * @param source 该星系的天图来源（旧自研积分器 / 新积分器 + 底光，见 GalaxySkyRadianceSource）
  * @param widthPx 输出宽（建议 2:1）
  * @param heightPx 输出高
  * @return ARGB_8888 位图，alpha 恒为 255
  */
 fun createGalaxySkyBitmap(
-    model: GalaxySkyModel,
+    source: GalaxySkyRadianceSource,
     widthPx: Int = GALAXY_SKY_TEXTURE_WIDTH_PX,
     heightPx: Int = GALAXY_SKY_TEXTURE_HEIGHT_PX,
+    envelopeWidthPx: Int = GALAXY_SKY_ENVELOPE_WIDTH_PX,
+    envelopeHeightPx: Int = GALAXY_SKY_ENVELOPE_HEIGHT_PX,
 ): Bitmap {
     require(widthPx > 0 && heightPx > 0) { "程序化天图尺寸必须为正：${widthPx}x$heightPx" }
     val startedAt = System.nanoTime()
 
     // ---- 第一遍：包络（低分辨率积分）----
-    val envelopeWidth = GALAXY_SKY_ENVELOPE_WIDTH_PX
-    val envelopeHeight = GALAXY_SKY_ENVELOPE_HEIGHT_PX
+    val envelopeWidth = envelopeWidthPx.coerceAtLeast(2)
+    val envelopeHeight = envelopeHeightPx.coerceAtLeast(2)
     val brightnessGrid = FloatArray(envelopeWidth * envelopeHeight)
     val redGrid = FloatArray(envelopeWidth * envelopeHeight)
     val greenGrid = FloatArray(envelopeWidth * envelopeHeight)
@@ -106,9 +108,9 @@ fun createGalaxySkyBitmap(
         for (column in 0 until envelopeWidth) {
             // u = 0.5 对准银心（l = 0°），两侧各 180°
             val longitudeDegrees = (column + 0.5f) * (360f / envelopeWidth) - 180f
-            val sample = model.sample(longitudeDegrees, latitudeDegrees)
+            val sample = source.sample(longitudeDegrees, latitudeDegrees)
             val index = row * envelopeWidth + column
-            brightnessGrid[index] = model.displayBrightness(sample.radiance)
+            brightnessGrid[index] = source.displayBrightness(sample.radiance)
             redGrid[index] = sample.red
             greenGrid[index] = sample.green
             blueGrid[index] = sample.blue
@@ -116,6 +118,8 @@ fun createGalaxySkyBitmap(
             if (sample.extinctionAv > extinctionPeak) extinctionPeak = sample.extinctionAv
         }
     }
+    // 分段计时：包络积分与细节放大的成本差 2 个数量级，合成一个数字查不出该优化哪一段。
+    val envelopeElapsedMs = (System.nanoTime() - startedAt) / 1_000_000
 
     // ---- 第二遍：放大到输出分辨率 + 分形细节 ----
     val pixels = IntArray(widthPx * heightPx)
@@ -129,7 +133,7 @@ fun createGalaxySkyBitmap(
             val blue = bilinear(blueGrid, envelopeWidth, envelopeHeight, u, v)
 
             // 细节只乘在**有光**的地方：全黑处加噪声会变成满天灰点
-            val mask = (brightness / GalaxySkyModel.DISPLAY_PEAK).coerceIn(0f, 1f)
+            val mask = (brightness / source.displayPeak).coerceIn(0f, 1f)
             val detail = (fractalNoise(u, v) - 0.5f) * 2f
             val modulated =
                 (brightness * (1f + detail * GALAXY_SKY_DETAIL_AMPLITUDE * mask))
@@ -148,10 +152,11 @@ fun createGalaxySkyBitmap(
     Log.i(
         TAG_GALAXY_SKY,
         "GALAXY-SKY: 天图已生成 ${widthPx}x${heightPx}" +
-            " 星系=${model.parameters.galaxyId} 观察者 R=${"%.2f".format(model.parameters.observerRadiusKpc)}kpc" +
-            " z=${"%.3f".format(model.parameters.observerHeightKpc)}kpc" +
+            " 来源=${source.describe()}" +
             " 平均消光=${"%.1f".format(extinctionSum / brightnessGrid.size)}mag" +
-            " 峰值=${"%.1f".format(extinctionPeak)}mag 耗时=${elapsedMs}ms",
+            " 峰值=${"%.1f".format(extinctionPeak)}mag" +
+            " 包络(${envelopeWidth}x${envelopeHeight})=${envelopeElapsedMs}ms" +
+            " 细节=${elapsedMs - envelopeElapsedMs}ms 合计=${elapsedMs}ms",
     )
     return bitmap
 }

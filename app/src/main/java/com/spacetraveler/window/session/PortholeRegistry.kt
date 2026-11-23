@@ -28,6 +28,16 @@ class PortholeRegistry {
 
     private val listeners = ArrayList<(List<PortholeRecord>) -> Unit>()
 
+    /**
+     * 当前注册的监听者个数（只读）。
+     *
+     * 用途：证明"每次重建场景都成对摘掉了旧监听"（缺口 #34）。`PortholeScene` 会随房间
+     * 重扫 / 画质切换重建，监听不摘就会**同一份注册表上叠着多个场景**，表现是窗被画两遍、
+     * 旧场景继续白白重建网格。这个计数是那条判据唯一可读的数，调试回执会打出来。
+     */
+    val listenerCount: Int
+        get() = listeners.size
+
     /** 注册变更监听。监听者不应在回调里再次修改注册表。 */
     fun addListener(listener: (List<PortholeRecord>) -> Unit) {
         listeners += listener
@@ -73,6 +83,31 @@ class PortholeRegistry {
     /** 删除一扇舷窗。 */
     fun remove(id: Long) {
         if (recordsById.remove(id) != null) notifyChanged()
+    }
+
+    /**
+     * 用一份落盘快照整体替换注册表内容（重启恢复，缺口 #1）。
+     *
+     * ## 为什么是"整体替换"而不是逐条 add
+     *
+     * 逐条 add 会**逐条通知**监听者：场景还在建，第一扇窗先排进建窗队列、
+     * 后几扇又各触发一次 sync，冷启动本来就只有几核，等于把排队逻辑打散成 N 次。
+     * 整体替换只发一次快照，场景一次性看到最终布置。
+     *
+     * ## id 分配器必须一起抬起来
+     *
+     * `nextId` 单调递增、不复用（便于日志追踪）。只恢复记录的话重启后从 1 开始，
+     * 新建的窗会覆盖同 id 的旧窗 —— 表现是"新建一扇，另一扇消失了"。
+     *
+     * @param records 要装入的舷窗（调用方已做过墙面一致性对齐）
+     * @param storedNextId 存档里的下一个 id；小于等于最大 id 时自动抬高
+     */
+    fun restore(records: List<PortholeRecord>, storedNextId: Long) {
+        recordsById.clear()
+        records.forEach { record -> recordsById[record.id] = record }
+        val maxId = records.maxOfOrNull { it.id } ?: 0L
+        nextId = maxOf(storedNextId, maxId + 1L, 1L)
+        notifyChanged()
     }
 
     /**

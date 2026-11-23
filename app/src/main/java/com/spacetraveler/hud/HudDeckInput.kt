@@ -65,6 +65,40 @@ sealed interface HudDeckHit {
 }
 
 /**
+ * 一帧里某块面板**实际画成什么样**（命中判定的唯一输入）。
+ *
+ * ## 为什么不能只用 `HudPanelPose`
+ *
+ * 画出来的四边形有两个量跟"名义姿态"不同：
+ * 1. **展开动画期间宽度小于完整宽度**（`hudPanelCrop`），而命中若按完整宽度算，
+ *    动画的 0.26 s 里就会出现"点到的是一行还没画出来的字"；
+ * 2. **四边形沿右方向偏移**（贴着竖线滑出），中心不是 `pose.centerM`。
+ *
+ * 所以命中必须吃"画出来那一份"，而不是重新推一遍目标姿态 —— 后者是第二份真值源，
+ * 只要它和渲染用的输入有一处不同（阻尼、露出比例、仰角偏移），就会"看得见点不中"。
+ *
+ * @param pose 面板姿态（**阻尼后**，与写进实体的那个相同）
+ * @param widthM 实际可见宽度（米，含开合动画的收窄）
+ * @param heightM 面板高度（米）
+ * @param centerOffsetAlongRightM 沿 [HudPanelPose.rightAxis] 的额外偏移（米）
+ */
+data class HudDeckVisiblePanel(
+    val pose: HudPanelPose,
+    val widthM: Float,
+    val heightM: Float,
+    val centerOffsetAlongRightM: Float = 0f,
+) {
+
+    /** 四边形实际中心（米）：`pose.centerM + right × offset`。 */
+    val visibleCenterM: Vec3
+        get() = pose.centerM + pose.rightAxis() * centerOffsetAlongRightM
+
+    /** 实际中心替换后的姿态（交给 [hudPanelGazePoint] 用）。 */
+    val visiblePose: HudPanelPose
+        get() = if (centerOffsetAlongRightM == 0f) pose else pose.copy(centerM = visibleCenterM)
+}
+
+/**
  * 一条指向落在哪块面板 / 有没有落在球上。
  *
  * 判定顺序：**先球、后面板**。球在面板下方 2.4°，几何上不重叠，但先判球可以保证
@@ -89,9 +123,49 @@ fun hudDeckPick(
     anchorM: Vec3 = pointer.originM,
     elevationOffsetDegrees: Float = 0f,
 ): HudDeckHit? {
+    // 只有"没有画面可参考"的调用方（单测 / 调试注入 / 收起态的空位判定）才走这条：
+    // 它按**目标姿态**现算，等价于"面板已经飞到该在的位置"。产品链路必须走
+    // [hudDeckPickVisible]，否则就是拿第二份真值源去判命中（见该函数的注释）。
+    val panels =
+        HudPanelSlot.entries.associateWith { slot ->
+            HudDeckVisiblePanel(
+                pose = hudDeckSlotPose(anchorM, slot, deckAzimuthDegrees, elevationOffsetDegrees),
+                widthM = HudDeckSpec.panelWidthMeters(),
+                heightM = HudDeckSpec.panelHeightMeters(),
+            )
+        }
+    return hudDeckPickVisible(
+        pointer = pointer,
+        hubPose = hudDeckHubPose(anchorM, azimuthDegrees = deckAzimuthDegrees),
+        panels = panels,
+    )
+}
+
+/**
+ * 用**本帧实际画出来的几何**做命中判定。
+ *
+ * ## 这是唯一一份命中真值
+ *
+ * 面板姿态、可见宽度、沿右方向的偏移都来自"刚写进实体"的那一份
+ * （[HudDeckVisiblePanel]），所以：
+ * - 阻尼跟随期间（0.2 s 时间常数）不会出现"命中框领先画面"；
+ * - 展开 / 收起动画期间不会点到还没画出来的区域；
+ * - 整组抓取旋转时不会因为目标姿态与阻尼姿态差一截而判错行。
+ *
+ * 实现上它**不做任何几何推导**，只做"射线 × 已知四边形"——少一份推导就少一处漂移。
+ *
+ * @param pointer 指向（注视 / 手柄 / 调试注入）
+ * @param hubPose 中央球**阻尼后**姿态（抓球判定的把手）
+ * @param panels 本帧实际可见的面板（缺项 = 这一帧不参与命中，例如宽度为 0）
+ * @return 命中目标；都没打中返回 `null`
+ */
+fun hudDeckPickVisible(
+    pointer: HudPointer,
+    hubPose: HudPanelPose,
+    panels: Map<HudPanelSlot, HudDeckVisiblePanel>,
+): HudDeckHit? {
     val direction = pointer.direction.normalized()
     if (direction == Vec3.ZERO) return null
-    val hubPose = hudDeckHubPose(anchorM, azimuthDegrees = deckAzimuthDegrees)
     val toHub = (hubPose.centerM - pointer.originM).normalized()
     if (toHub != Vec3.ZERO) {
         val cosine = Vec3.dot(toHub, direction).coerceIn(-1f, 1f)
@@ -99,11 +173,13 @@ fun hudDeckPick(
         if (degrees <= HudDeckSpec.HUB_HIT_TOLERANCE_DEGREES) return HudDeckHit.Hub
     }
     val viewer = HudViewerPose(eyeM = pointer.originM, forward = direction)
-    val widthM = HudDeckSpec.panelWidthMeters()
-    val heightM = HudDeckSpec.panelHeightMeters()
+    // 按枚举顺序而不是 Map 顺序：命中结果必须与面板枚举顺序一致（既有单测依赖它）
     for (slot in HudPanelSlot.entries) {
-        val pose = hudDeckSlotPose(anchorM, slot, deckAzimuthDegrees, elevationOffsetDegrees)
-        val point = hudPanelGazePoint(pose, viewer, widthM, heightM) ?: continue
+        val panel = panels[slot] ?: continue
+        // 宽度 / 高度 ≤ 0 = 这一帧画不出东西（完全收起）：不能命中一块看不见的四边形
+        if (!(panel.widthM > 0f) || !(panel.heightM > 0f)) continue
+        val point =
+            hudPanelGazePoint(panel.visiblePose, viewer, panel.widthM, panel.heightM) ?: continue
         return HudDeckHit.Panel(slot = slot, point = point)
     }
     return null

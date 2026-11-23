@@ -481,10 +481,23 @@ class StarLayerEntities(
         }
     }
 
-    /** 把实体从场景里摘掉（换星体时用；网格与贴图由调用方按共享资源管理）。 */
+    /**
+     * 把实体从场景里摘掉并**销毁**（换星体 / 关闭场景时用）。
+     *
+     * ## 为什么必须销毁，而不只是 `removeChild`
+     *
+     * 三层各自带一份**本层私有**的材质（[attachStarLayer] 每次新建，光球 / 日冕 / 日珥各一份）。
+     * 平台的引用计数是"实体销毁 → 材质释放 → 材质挂着的贴图释放"，只 `removeChild` 的话
+     * 释放时机交给 GC：什么时候收、收不收得掉都不确定。这正是 BUG-0112 偶发的原因 ——
+     * 同一份共享网格有时被收、有时不被收。销毁实体让这一步变成确定的。
+     *
+     * 网格与贴图是**全局资源**（`toGlobal`，见 `PortholeSpace.persistStarResource`），
+     * 因此销毁实体不会把它们带走，由 `releaseStarResources` 统一关。
+     */
     fun detach() {
         listOf(photosphere, corona, prominences).forEach { entity ->
             runCatching { parentWorld.removeChild(entity) }
+            runCatching { entity.destroy() }
         }
     }
 

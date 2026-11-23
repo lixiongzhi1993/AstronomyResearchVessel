@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.BodyScale
 import kotlin.math.abs
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
@@ -299,5 +300,183 @@ class TerrainChunkMeshTest {
         // L19 的块边长应约 19 m，顶点间距约 0.8 m
         assertRelative(19.0, edge, 0.02, "L19 块边长")
         assertRelative(19.0 / 24.0, TerrainChunkMeshBuilder.vertexSpacingM(key, earth), 0.02, "L19 顶点间距")
+    }
+
+    /**
+     * 片元路径（`PURE_ALBEDO`）的顶点色**不许含光照**。
+     *
+     * 为什么这条必须锁：`terrainChunk.glsl` 自己算 Lambert，若顶点色里还烘着光照，
+     * 地面会被乘两次 —— 画面上只是"偏暗"，很容易被当成雾或色板调错，查起来极慢。
+     * 判据用两个完全相反的太阳方向：只要颜色有任何变化，就说明光照还留在顶点色里。
+     */
+    @Test
+    fun `纯反照率顶点色不随太阳方向变化`() {
+        val field = TerrainHeightField.forBody(earth)
+        val key = chunk(15, 400, 400)
+        val lit =
+            TerrainChunkMeshBuilder.build(
+                key = key,
+                field = field,
+                body = earth,
+                sunDirection = sunDirection,
+                vertexColorRole = TerrainChunkMeshBuilder.VertexColorRole.PURE_ALBEDO,
+            )
+        val dark =
+            TerrainChunkMeshBuilder.build(
+                key = key,
+                field = field,
+                body = earth,
+                // 与 [sunDirection] 反向：若顶点色还烘光照，这一份必然整体变暗
+                sunDirection = -sunDirection,
+                vertexColorRole = TerrainChunkMeshBuilder.VertexColorRole.PURE_ALBEDO,
+            )
+        for (index in lit.colors.indices) {
+            assertEquals("顶点 $index 的颜色随太阳方向变了（双重光照）", lit.colors[index], dark.colors[index], 1e-6f)
+        }
+    }
+
+    /**
+     * 片元路径的顶点色**也不许含距离雾**（雾由片元按 `viewDistanceM` 现算，
+     * 顶点色再叠一层就是两层雾：贴地时中景会被糊掉一档）。
+     *
+     * 判据：给不给观察者，颜色必须逐顶点相同。
+     */
+    @Test
+    fun `纯反照率顶点色不随观察者距离变化`() {
+        val field = TerrainHeightField.forBody(earth)
+        val key = chunk(11, 320, 320)
+        val observer = key.centerDirection() * (earth.radiusM + 12_000.0)
+        val withoutObserver =
+            TerrainChunkMeshBuilder.build(
+                key = key,
+                field = field,
+                body = earth,
+                sunDirection = sunDirection,
+                vertexColorRole = TerrainChunkMeshBuilder.VertexColorRole.PURE_ALBEDO,
+            )
+        val withObserver =
+            TerrainChunkMeshBuilder.build(
+                key = key,
+                field = field,
+                body = earth,
+                sunDirection = sunDirection,
+                observerPositionM = observer,
+                viewDistanceM = 20_000.0,
+                vertexColorRole = TerrainChunkMeshBuilder.VertexColorRole.PURE_ALBEDO,
+            )
+        for (index in withoutObserver.colors.indices) {
+            assertEquals(
+                "顶点 $index 的颜色被顶点雾改过（片元里会叠两层雾）",
+                withoutObserver.colors[index],
+                withObserver.colors[index],
+                1e-6f,
+            )
+        }
+    }
+
+    /**
+     * 裙边**墙根的位置必须由原边界顶点精确推出**，深度等于块边长的 5%。
+     *
+     * 判据不是"顶点数变多了"，而是"每一条墙根都能在原来的网格边界上找到同一方向的顶点，
+     * 且径向只下沉了 `SKIRT_DEPTH_FRACTION × 块边长`"。
+     * 若有人把裙边写成"沿块法线下沉"或"沿锚点方向下沉"，墙角会与地面错开，
+     * 缝隙换到裙边与地面之间 —— 从画面看同样是天光细线，但更难定位。
+     */
+    @Test
+    fun `裙边墙根落在原边界顶点下方且深度等于块边长的百分之五`() {
+        val field = TerrainHeightField.forBody(earth)
+        val key = chunk(15, 100, 100)
+        val mesh =
+            TerrainChunkMeshBuilder.build(
+                key = key,
+                field = field,
+                body = earth,
+                sunDirection = sunDirection,
+                skirt = true,
+            )
+        val quads = TerrainChunkMeshBuilder.GRID_QUADS
+        val gridVertexCount = (quads + 1) * (quads + 1)
+        assertEquals(4 * quads, mesh.skirtVertexCount)
+        assertEquals(gridVertexCount + 4 * quads, mesh.vertexCount)
+
+        val anchorDirection = key.centerDirection()
+        val anchor = anchorDirection * (earth.radiusM + field.heightM(anchorDirection))
+        val skirtDepthM = key.chunkEdgeM(earth.radiusM) * TerrainChunkMeshBuilder.SKIRT_DEPTH_FRACTION
+
+        for (skirtVertex in gridVertexCount until mesh.vertexCount) {
+            val position = mesh.positionAt(skirtVertex)
+            // 墙根 = 方向 × (R + h − 深度) − 锚点 ⇒ 加回锚点就是"径向长度少了一个深度"
+            val radial = position + anchor
+            val radialLength = radial.length()
+            assertTrue("裙边顶点 $skirtVertex 的径向长度非正：$radialLength", radialLength > 0.0)
+            val direction = radial * (1.0 / radialLength)
+            // 同一方向上抬一个深度就是原边界顶点
+            val topOfWall = direction * (radialLength + skirtDepthM) - anchor
+            var nearest = Double.MAX_VALUE
+            var nearestVertex = -1
+            for (gridVertex in 0 until gridVertexCount) {
+                val gap = (mesh.positionAt(gridVertex) - topOfWall).length()
+                if (gap < nearest) {
+                    nearest = gap
+                    nearestVertex = gridVertex
+                }
+            }
+            assertTrue(
+                "裙边顶点 $skirtVertex 的墙顶在网格边界上找不到对应顶点（最近 $nearestVertex 差 ${nearest} m）",
+                nearest <= 1e-3,
+            )
+        }
+    }
+
+    /**
+     * 裙边深度必须**盖得住不同级相邻块的几何缝**。
+     *
+     * 缝从哪来：两级相邻时，粗块的边是一条 25 点的折线，细块在同一段上采样 25 点（段长只有一半），
+     * 于是两条折线在中间处不重合 —— 高度差越大、块越大，缝越宽。
+     *
+     * 判据：把细块边界上每个点到粗块边界折线的最近距离取最大值，
+     * 必须小于粗块的裙边深度（`5% × 粗块边长`）。否则关不掉的细缝会露成天光。
+     */
+    @Test
+    fun `裙边深度足以盖住不同级相邻块的接缝`() {
+        val field = TerrainHeightField.forBody(earth)
+        // 覆盖"近处 19 m"到"远处 4.9 km"的整段量程：粗块边长越大，几何缝越难盖
+        for (level in intArrayOf(11, 13, 15, 17, 19)) {
+            val coarse = chunk(level, 40, 40)
+            val fine = coarse.children()[0]
+            val quads = TerrainChunkMeshBuilder.GRID_QUADS
+
+            // 粗块下边（v = 0）：u 从 0 到 1
+            val coarseEdge = (0..quads).map { column -> coarse.directionAt(column.toDouble() / quads, 0.0) }
+            // 细块下边（v = 0）：只覆盖粗块左半段
+            val fineEdge = (0..quads).map { column -> fine.directionAt(column.toDouble() / quads, 0.0) }
+
+            fun worldPosition(direction: DoubleVec3): DoubleVec3 =
+                direction * (earth.radiusM + field.heightM(direction))
+
+            val coarseWorld = coarseEdge.map(::worldPosition)
+            var worstGapM = 0.0
+            for (fineDirection in fineEdge) {
+                val point = worldPosition(fineDirection)
+                var nearestSegmentGap = Double.MAX_VALUE
+                for (segment in 0 until coarseWorld.size - 1) {
+                    val a = coarseWorld[segment]
+                    val b = coarseWorld[segment + 1]
+                    val ab = b - a
+                    val t = DoubleVec3.dot(point - a, ab) / DoubleVec3.dot(ab, ab).coerceAtLeast(1e-12)
+                    val clamped = t.coerceIn(0.0, 1.0)
+                    val onSegment = a + ab * clamped
+                    val gap = (point - onSegment).length()
+                    if (gap < nearestSegmentGap) nearestSegmentGap = gap
+                }
+                if (nearestSegmentGap > worstGapM) worstGapM = nearestSegmentGap
+            }
+
+            val skirtDepthM = coarse.chunkEdgeM(earth.radiusM) * TerrainChunkMeshBuilder.SKIRT_DEPTH_FRACTION
+            assertTrue(
+                "L$level 的接缝 $worstGapM m 超过裙边深度 $skirtDepthM m（墙面盖不住，会露细缝）",
+                worstGapM < skirtDepthM,
+            )
+        }
     }
 }

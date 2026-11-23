@@ -2,6 +2,9 @@ package com.spacetraveler.hud.adapter
 
 import android.graphics.Bitmap
 import android.util.Log
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
@@ -35,13 +38,43 @@ class HudPanelEntity private constructor(
     /** 实体本身：子节点 / 可见性 / 变换都由持有方通过它操作。 */
     val entity: ModelEntity,
     private val material: UnlitMaterial,
+    /** 实体名（日志用：区分四块面板 / 中央球 / 图标 / 光标）。 */
+    private val name: String,
 ) {
+
+    /**
+     * 一次异步上传的结果（[pumpPendingUpload] 的返回值）。
+     *
+     * 三态是必需的：调用方要区分「还没建好」（下帧再来）与「建失败了」（要把
+     * "这张内容已上传"的标记清掉，否则这张面板永远停在失败的那一帧）。
+     */
+    enum class UploadOutcome {
+        /** 后台还没有结果，或结果已被上一次 pump 取走。 */
+        NONE,
+
+        /** 本帧换绑成功。 */
+        BOUND,
+
+        /** 后台创建贴图失败（已记日志，保留上一张）。 */
+        FAILED,
+    }
+
+    /** 后台建好、等主线程换绑的贴图。只允许一个 in-flight，由 [uploadBusy] 保证。 */
+    private class PendingUpload(val texture: TextureResource?, val widthPx: Int, val heightPx: Int)
+
+    private val pendingUpload = AtomicReference<PendingUpload?>(null)
+
+    /** 是否有后台任务在跑；`true` 时 [uploadAsync] 直接丢帧，避免排队堆积。 */
+    private val uploadBusy = AtomicBoolean(false)
 
     /** 当前绑在材质上的贴图；`null` = 还没有任何一帧上传成功。 */
     private var texture: TextureResource? = null
 
     /** 是否已经打过一次上传失败警告（失败会持续发生，不能每帧刷日志）。 */
     private var warnedOnUpload = false
+
+    /** 是否已经打过一次"贴图已就绪"日志（每次换绑都会绑新图，只打第一次）。 */
+    private var loggedFirstBind = false
 
     /** 面板当前是否可见（由持有方决定，本类只记状态避免重复写 ECS）。 */
     var visible: Boolean = true
@@ -52,7 +85,10 @@ class HudPanelEntity private constructor(
         private set
 
     /**
-     * 上传一张新贴图并换绑。
+     * 上传一张新贴图并换绑（**同步**，会阻塞调用线程）。
+     *
+     * 首帧路径不要用它：`TextureResource.create` 在模拟器上单张 700–900 ms（KB C50），
+     * 四块面板 + 导航球同帧做完就是冷启动 ANR 的主因。首帧走 [uploadAsync]。
      *
      * @param bitmap 光栅化结果；**函数返回后一定被回收**，调用方不要再使用
      * @return 是否成功；失败时保留上一张贴图（面板停在上一帧，仍能读）
@@ -64,21 +100,86 @@ class HudPanelEntity private constructor(
             try {
                 TextureResource.create(bitmap)
             } catch (error: Throwable) {
-                if (!warnedOnUpload) {
-                    warnedOnUpload = true
-                    Log.w(TAG_HUD_PANEL, "HUD: 面板贴图上传失败（保留上一帧）-> ${error.message}")
-                }
+                warnUploadFailed(error)
                 null
             } finally {
                 if (!bitmap.isRecycled) bitmap.recycle()
             } ?: return false
+        bindTexture(created, widthPx, heightPx)
+        return true
+    }
+
+    /**
+     * 提交一次**后台**上传：光栅化与 `TextureResource.create` 都在 [executor] 上做，
+     * 主线程只在下一次 [pumpPendingUpload] 里换绑（O(1) 的材质写）。
+     *
+     * 为什么连光栅化也放后台：一次 `render` 是 640×576 的 Canvas 绘制，模拟器上几十毫秒，
+     * 与创建贴图的耗时不同量级；两件都放后台才能让首帧的 HUD 成本降到"提交一次任务"。
+     *
+     * 同一时刻只允许一个任务在跑（[uploadBusy]）。上一张还没建完时本帧内容直接丢弃：
+     * HUD 一秒画十次，丢中间的帧不影响读数，排队反而会让面板显示越来越旧的内容。
+     *
+     * @param producer 后台线程调用的位图生产者；返回值由本类负责回收
+     * @param executor 后台执行器（由组合根持有，随舞台生命周期关闭）
+     * @return 是否真的提交了；`false` = 上一张还在建（调用方应保留"未上传"标记，下帧重提）
+     */
+    fun uploadAsync(producer: () -> Bitmap?, executor: Executor): Boolean {
+        if (!uploadBusy.compareAndSet(false, true)) return false
+        executor.execute {
+            var bitmap: Bitmap? = null
+            var widthPx = 0
+            var heightPx = 0
+            val created =
+                try {
+                    bitmap = producer()
+                    // 宽高必须在 recycle 之前取出：回收后再读会抛 IllegalStateException
+                    widthPx = bitmap?.width ?: 0
+                    heightPx = bitmap?.height ?: 0
+                    bitmap?.let { TextureResource.create(it) }
+                } catch (error: Throwable) {
+                    warnUploadFailed(error)
+                    null
+                } finally {
+                    bitmap?.let { if (!it.isRecycled) it.recycle() }
+                }
+            pendingUpload.set(PendingUpload(created, widthPx, heightPx))
+        }
+        return true
+    }
+
+    /**
+     * 把后台建好的贴图换绑到材质上（**必须在主线程调用**）。
+     *
+     * @return 本帧换绑结果；`BOUND` / `FAILED` 时 [uploadBusy] 已被清，可以提交下一张
+     */
+    fun pumpPendingUpload(): UploadOutcome {
+        val pending = pendingUpload.getAndSet(null) ?: return UploadOutcome.NONE
+        uploadBusy.set(false)
+        val created = pending.texture ?: return UploadOutcome.FAILED
+        bindTexture(created, pending.widthPx, pending.heightPx)
+        return UploadOutcome.BOUND
+    }
+
+    /** 换绑并关旧图。顺序不能反：先换绑，再关旧图（写反会让正在被引用的贴图被释放）。 */
+    private fun bindTexture(created: TextureResource, widthPx: Int, heightPx: Int) {
         val previous = texture
         texture = created
         textureSize = "${widthPx}x${heightPx}"
         material.setBaseColorTexture(created)
-        // 顺序不能反：先换绑，再关旧图
         previous?.let { runCatching { it.close() } }
-        return true
+        // 首次就绪打一行：冷启动改成后台建贴图之后，这是"面板到底有没有内容"的唯一直接证据
+        // （截图里面板是黑底 + 亮字，肉眼和像素统计都容易误判成没绑上）
+        if (!loggedFirstBind) {
+            loggedFirstBind = true
+            Log.i(TAG_HUD_PANEL, "HUD: 贴图已就绪 $name ${widthPx}x$heightPx")
+        }
+    }
+
+    private fun warnUploadFailed(error: Throwable) {
+        if (!warnedOnUpload) {
+            warnedOnUpload = true
+            Log.w(TAG_HUD_PANEL, "HUD: 面板贴图上传失败（保留上一帧）-> ${error.message}")
+        }
     }
 
     /**
@@ -163,7 +264,7 @@ class HudPanelEntity private constructor(
                             "${"%.2f".format(widthM * 100f)}x${"%.2f".format(heightM * 100f)}cm " +
                             "（姿态与可见性由调用方每帧写）",
                     )
-                    HudPanelEntity(entity, material)
+                    HudPanelEntity(entity, material, name)
                 }
                 .onFailure { Log.w(TAG_HUD_PANEL, "HUD: 四边形创建失败（$name）-> ${it.message}") }
                 .getOrNull()

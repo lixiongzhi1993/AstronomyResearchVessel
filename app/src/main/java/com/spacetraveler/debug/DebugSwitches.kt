@@ -1,4 +1,4 @@
-package com.spacetraveler.debug
+﻿package com.spacetraveler.debug
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -57,9 +57,14 @@ object DebugSwitches {
  * - 那个开关装的是**取证布置**（六向 + 不同形状对比），只在需要一次看全形状时才打开。
  *
  * 打开后每局都会在墙上多出 5 扇窗：这是 2026-11-05 负责人要求的验收布置
- * （要实测星尘在六个朝向的局部坐标里是否都对）。**验收完置回 `false`**。
+ * （要实测星尘在六个朝向的局部坐标里是否都对）。
+ *
+ * ⚠️ **默认 `false`**（2026-11-14 由审查 P1 改回）：这 5 扇窗是**调试布置**，不是产品内容 ——
+ * 每扇窗各带一整套天空层（星空球 / 星点 / 晕圈 / 星尘 / 深空 / 天体 impostor / 轨道环），
+ * 是 KB C38 记过的 ANR 场景规模；留在产品包里既费 GPU，又让任何截图都要先扣掉 5 扇假窗。
+ * 需要取证时临时改回 `true` 重装，**验完必须改回 false**（`DebugScenePlacementSwitchesTest` 会拦住）。
  */
-const val DEBUG_OBSERVATION_PORTHOLES = true
+const val DEBUG_OBSERVATION_PORTHOLES = false
 
 /**
  * 房间扫描完成后自动摆出多舷窗测试布置（6 扇正多边形 / 圆形 / 椭圆，分布在前墙与侧墙）。
@@ -78,12 +83,131 @@ const val DEBUG_MULTI_PORTHOLE_LAYOUT = false
 const val DEBUG_FLOATING_GLASS_SAMPLE = false
 
 /**
+ * 类地行星的球面代理（T1）是否使用**真实地球皮肤**（`assets/earth/` 的反照率 + 高程）。
+ *
+ * ## 为什么要有这个开关
+ *
+ * 关掉 = 退回程序化色板（旧行为）。它同时是**A/B 取证的唯一手段**：
+ * 同一机位、同一角度拍两张（开 / 关），逐像素求差才能证明"真实皮肤真的进了画面"，
+ * 而不是被别的层盖住了。缺少它时只能凭"看起来不一样"下结论，那不是验证。
+ *
+ * 关掉后 `EarthSkinLoader` 根本不会被调用，8 MB 的像素数组也不会分配 ——
+ * 所以它也能当"低配机器 / 内存告急"时的降级开关。
+ */
+const val DEBUG_EARTH_REAL_SKIN = true
+
+/**
+ * 地形**生成途径**（`surface/TerrainRelief.kt`）：哪颗天体用哪条途径长地形。
+ *
+ * ## 为什么要有它
+ *
+ * 负责人 2026-11-20：「不是把天体地形生成全部推倒重来，而是增加一条根据天体表面贴图
+ * 做地形生成的新增途径，后续需要多条生成途径效果做交叉对比，甚至混合使用。」
+ * 这条开关就是那个"新增途径"的入口：它是**唯一**决定"用哪条途径"的地方，
+ * 关掉即回到抽取前的程序化行为（逐位不变）。
+ *
+ * ## 取值
+ *
+ * | 值 | 行为 |
+ * | --- | --- |
+ * | `procedural` | 15 段自仿射频带（旧行为，默认） |
+ * | `earth-dem` | **真实地球**用 DEM 当基座 + 程序化补 < 30 km 细节；其余天体仍程序化 |
+ * | `blend:60:40` | 前两个按 6:4 混合（"混合使用"的入口，用来调观感） |
+ *
+ * 只有 `EarthIdentity.isEarth` 为真的天体才走真实数据：否则十颗行星会全长成同一片非洲，
+ * 那是比"色板不同"更严重的一致性问题（见 `EarthSkinSuitability` 的类注释）。
+ *
+ * ## 已经知道的边界
+ *
+ * - **T2 着色器不参与**：`planetSurface.glsl` 里的高度是程序化公式，
+ *   途径读真实高程时 GPU 路径会被 `PlanetSurfaceRecipe.supportsGpuPath` 自动关掉，
+ *   退回 CPU 光栅。放开要等 ADR-0023 的 E1/E2（着色器采样真实贴图）。
+ * - **海平面会变**：DEM 的零高程就是海平面（色板位置 0.5），程序化用的是 0.46。
+ *   这是刻意的，不覆盖的话沿海平原会整片判成海洋。
+ * - **底色跟着途径走，但 T3 片元着色器那一路没接**：T2 与 T3 顶点色已经取真实反照率
+ *   （`TerrainRelief.albedoInto`），`terrainChunk.glsl` 的 `ShaderGraphMaterial` 图里没有
+ *   贴图端口，所以 87 m 以下（T3 接管）底色仍来自程序化色板。补法要一次 bundle 回合，
+ *   见 [`docs/changes/2026-11-20-terrain-relief-pigment.md`](../../../docs/changes/2026-11-20-terrain-relief-pigment.md) §5。
+ * - **振幅会变大**：真实高程要装下珠峰与马里亚纳，振幅从 6 km 提到 11.5 km
+ *   （仍受 `0.004 R` 上限约束，地球约 25 km，通过）。
+ *
+ * ## 验证记录（2026-11-20）
+ *
+ * `earth-dem` 已在模拟器验过：地球走 `earth-dem`（振幅 11 500 m / 海平面 0.5 / 真实高程），
+ * 其余 14 颗仍程序化；三点采样与 Python 独立采样同一份高程图对得上
+ * （详见 [`docs/changes/2026-11-20-terrain-relief-pathway.md`](../../../docs/changes/2026-11-20-terrain-relief-pathway.md) §4）。
+ *
+ * 验完已置回 `procedural`（见下一段为何又临时置回 `earth-dem`）：真实数据路径每采样多两次
+ * 噪声求和 + 一次双线性高程采样。
+ * **2026-11-20 晚更正（ADR-0024 P3）**：原文这里写"还会把地球的 T2 段从 GPU 着色器退回
+ * CPU 光栅（`usesRealElevation` 会关掉 GPU 路径）"—— 该排除已删除，`earth-dem` 现在
+ * 照常走 GPU（`PlanetSurfaceShaderSurface` 绑 DEM 高程贴图），不再退回 CPU 平涂。
+ * **运行时切换**已经可用：发调试指令 `relief procedural|earth-dem|blend:60:40`
+ * （见 [`docs/changes/2026-11-20-terrain-relief-runtime-switch.md`](../../../docs/changes/2026-11-20-terrain-relief-runtime-switch.md)）。
+ * 本常量只是**初值**，`PortholeEditorHost.activeTerrainReliefId` 从它起步。
+ *
+ * 2026-11-20：为验证 T3 片元的真实反照率途径（`usesVertexAlbedo`）临时置回 `earth-dem` ——
+ * 没有它，87 m 以下的片元底色仍来自程序化色板，这条端口在画面上看不见。
+ * 是否保留为产品默认值待定：P3 之后代价只剩"每采样多两次噪声求和 + 一次双线性高程采样"，
+ * 不再退回 CPU 光栅。
+ */
+const val DEBUG_TERRAIN_RELIEF = "earth-dem"
+
+/**
+ * [DEBUG_TERRAIN_RELIEF] 只对这些天体名生效（当前只有真实地球有数据）。
+ *
+ * 单独列一个常量而不是在业务里写 `if (name == "地球")`：加第二颗真实天体时改这里。
+ */
+val DEBUG_TERRAIN_RELIEF_BODIES: Set<String> = setOf("地球")
+
+/**
+ * 是否给**程序化**地形叠一层地貌（Gap #19：陨石坑 / 峡谷 / 火山 / 沙丘）。
+ *
+ * ## 为什么要一个开关
+ *
+ * 地貌会改变 `procedural` 途径的数值，是"画出来的山"与"撞停用的山"同时变化。
+ * 做 A/B 观感对比（开 / 关同一机位连拍）时需要一个**单变量**开关；
+ * 关掉即回到 2026-11-23 之前的行为（逐位不变），排查"地形突然变样"时也先关它。
+ *
+ * ## 它不影响哪一类天体
+ *
+ * 只包在 `procedural` 途径上：`earth-dem` / `blend` 原样返回。
+ * 真实高程是观测事实，叠一层按种子挖的坑等于伪造数据（见 `LandformTerrainRelief`）。
+ *
+ * 配方按气候档挑（`Landforms.of`）：无大气 → 陨石坑 + 火山；干旱 → 坑 + 峡谷 + 沙丘；
+ * 温带 → 峡谷 + 沙丘；浓云 → 不加。所以同一个开关在月球与地球上的效果不同，这是设计。
+ */
+const val DEBUG_TERRAIN_LANDFORMS: Boolean = true
+
+/**
+ * 调试贴地（`land` 指令）的落点：**纬度 / 经度（度）**。
+ *
+ * ## 为什么可调
+ *
+ * 落点决定验什么：
+ *
+ * | 站点 | 经纬度 | 验什么 |
+ * | --- | --- | --- |
+ * | 太平洋深海盆地 | 0°N 180°E | 盆地（地形高 −4.4 km）与海面分支；BUG-0150 的原始现场 |
+ * | 撒哈拉 | 23°N 10°E | **真实反照率的陆地色**：外太空看到的沙色 / 落地还是沙色 |
+ * | 喜马拉雅 | 28°N 87°E | 高海拔雪线 + 真实高程的极值 |
+ *
+ * 只影响调试摆位（`land` 指令），不影响任何产品航线 —— 产品里船位由飞行推进。
+ *
+ * 坐标与 `EarthSkin.directionOfLatitudeLongitudeDeg` 同一约定（`+Z` 本初子午线、经度向东）。
+ */
+const val DEBUG_LAND_LATITUDE_DEG = 23.0
+
+/** 调试贴地的经度（度，−180..180）；见 [DEBUG_LAND_LATITUDE_DEG] 的站点表。 */
+const val DEBUG_LAND_LONGITUDE_DEG = 10.0
+
+/**
  * 建窗时把星空转到"银道面横穿窗内视野"。
  *
  * 打开后星空朝向**不再是真实天空**（而是对准银心、银纬 −3°）。
  * 用途只有判断银河带参数（`GALAXY_MAX_ALPHA` 一类）。验证完必须置回 `false`。
  *
- * ⚠️ 2026-11-01 起飞行已经接管天球朝向（`navigation/SkyFlightRig`），
+ * ⚠️ 2026-11-01 起飞行已经接管天球朝向（`navigation/adapter/SkyFlightRig`），
  * 这个开关不再决定最终朝向 —— 飞行会把整片天球按姿态重转一遍。
  * 想验证银河带，请把 `defaultCelestialAlignment()` 的银纬改到 −3°（现在就是）。
  */
@@ -262,14 +386,6 @@ const val DEBUG_START_NEAR_PLANET = false
  * （地级行星那时离表面约 50 km，小于 100 km 的间隙地板），验完改回 75°。
  */
 const val DEBUG_PLANET_VIEW_HALF_ANGLE_DEG = 75.0
-
-/**
- * [DEBUG_START_NEAR_PLANET] 的系统 id 前缀。
- *
- * 与恒星 / 致密中心两个入口分开：三条链路各自从自己的种子序列里挑系统，
- * 互不影响（同一个前缀下"第一个有行星的系统"和"第一个主序星系统"不必是同一个）。
- */
-const val DEBUG_PLANET_SYSTEM_ID_PREFIX = "debug-planet-ahead-4"
 
 /**
  * 开局把飞船摆在**主星表面刷回高度的正前方**，以超巡档起步。
@@ -465,7 +581,7 @@ const val DEBUG_APPROACH_DEMO = false
 const val DEBUG_MESH_REBUILD_PROBE = false
 
 /**
- * S0 探针 A/B：地形网格的**资源预算**（`surface/probe/TerrainMeshBudgetProbe.kt`）。
+ * S0 探针 A/B：地形网格的**资源预算**（`debug/probe/surface/TerrainMeshBudgetProbe.kt`）。
  *
  * 打开后每次进 Stage 会依次量：
  * 625 / 5,329 / 37,249 顶点规模的 `createWithMeshModel` 与 `replaceWithMeshModel` 耗时，
@@ -477,6 +593,25 @@ const val DEBUG_MESH_REBUILD_PROBE = false
  * 跑完建议冷启动一次模拟器。验证完置回 `false`。
  */
 const val DEBUG_TERRAIN_BUDGET_PROBE = false
+
+/**
+ * P2 探针：星系 3D 模型（底盘面 + 6 k 星点，单 mesh 单图集）建出来摆到眼前。
+ *
+ * 打开后进 Stage 时会在后台线程烘一张 256² 底盘、采一份 6 k 点云，然后建**一件**
+ * 混合几何（`MeshResource.createWithMeshModel`，实测 0.5–1.0 s）摆在眼睛正前方 5 m 处。
+ * 日志前缀 `GALAXY-MODEL-PROBE`，建件读数前缀 `WARP-APPROACH`。
+ *
+ * **它决定三件事**：① 一个 mesh 混"盘面 + 星点"平台接不接受；
+ * ② 加法混合 + 不写深度能不能把星点叠在盘面上；③ 点云投影与烘进底盘的倾角是否重合
+ * （判据：星点必须落在底盘亮带上，浮在盘外就说明两条推导没对上）。
+ *
+ * **产品构建里必须为 false**：建件会掉帧，它还占着 6 k 星点的显存。
+ *
+ * 2026-11-16：P2 验收已完成（ADU 见 ADR-0022 §2.2 步骤 1），默认改回 false。
+ * 需要重跑底盘取证时临时改 true，并按 `docs/changes/2026-11-16-galaxy-disk-add-blending.md`
+ * 的探针摆位（`PROBE_EYE_HEIGHT_COMPENSATION_M`）判读。
+ */
+const val DEBUG_GALAXY_MODEL_PROBE = false
 
 /**
  * S0 探针 C/D：把窗外天球的**背景壳半径**从产品的 10 m 放大到这个值（米），0 = 不放大。
@@ -499,8 +634,16 @@ const val DEBUG_TERRAIN_BUDGET_PROBE = false
  *
  * 实测值取 [DEBUG_SKY_RADIUS_M]，日志前缀 `EDITOR-HOST: [S0]` 与 `PORTHOLE-SPACE`。
  * **产品构建里必须是 0f**（0 表示用 `PORTHOLE_SKY_RADIUS_M` 的 10 m）。
+ *
+ * 2026-11-17 临时改为 1000f：T3 真几何第一档（`t3-terrain-implementation-plan.md` §8 步 3）
+ * 要把壳扩到 1 km 才能让贴地地形块（真实米制）落在壳内；1 km 已由 KB C71 复测可用。
+ * 验证完几何链路后按 §8 步 6 再扩到 40 km 档。
+ *
+ * **2026-11-17 夜间：D 完整档按 §8 步 6 扩到 40 km**（`GROUND_DRAW_CEILING_M`，决定 T3 能画到
+ * 地平线的上限）。判据见 `changes/2026-11-17-sky-shell-40km.md`：太空段星空三层照常、
+ * 贴地地形块落在壳内、PSS 增量可接受。回退只需把本值改回 1000f。
  */
-const val DEBUG_SKY_RADIUS_M = 0f
+const val DEBUG_SKY_RADIUS_M = 1000f
 
 /**
  * S0 探针 C 的**判定通道**：把窗内 Portal 的清屏色改成纯洋红（`SOLID_COLOR`）。
@@ -555,3 +698,63 @@ const val DEBUG_HMD_TRACKING_LOG = false
  * 自写手势（`tablet/PanelDrag.kt`）。根因证据见该文件的类注释。
  */
 const val DEBUG_TABLET_POINTER_LOG = false
+
+/**
+ * GPU 行星表面探针（`debug/probe/surface/PlanetSurfaceGpuProbe.kt`）。
+ *
+ * 打开后每次进 Stage 会在眼睛正前方摆一块**着色器现画的行星表面**（31 个端口全喂真参数），
+ * 用来判"这条路径出图对不对"：圆盘位置、海洋 / 大气 / 气巨带纹、配色与光照。
+ *
+ * ## 它用的是哪一版着色器（2026-11-16 实测）
+ *
+ * **模拟器可编译版**（`planetSurfaceLite.glsl`，材质 `MATERIAL_PATH_LITE`）。
+ * 真机版（`planetSurface.glsl`）在模拟器上**一挂上就冻住渲染线程**：
+ * `RenderWatchdog` 的 `lastRenderTime` 停在挂上那一帧不再前进，30 s 后平台连同 systemui
+ * 一起重启（KB C73）。真机版只能在真机上验，而且它的高度场与碰撞同源，不能换。
+ *
+ * ## 用法
+ *
+ * 打开后重装，然后用调试指令切换：
+ * - `surface gpu` / `surface gpu on|off`：状态 / 显隐；
+ * - `surface gpu preset near|far|gas`：近地曲壳带 / 整颗行星 / 气巨；
+ * - `surface gpu debug 0..26`：0 正常、1 高度灰度、2 法线色、3 天空、4 纯品红、
+ *   5 参数体检、6 太阳方向、7 云量、8 命中距离、9 陆地细节体检（细节倍率 / 坡度岩石 / 临边大气）、
+ *   14 常量色管线、15 视线方向、16 眼→球心方向、17 窗心方向、18 贴图连线阶段（P0）、19 节点图 uv 对拍（P1）、
+ *   20 DEM 高程灰度 / 21 DEM 灰度 ×0.5 / 22 整幅 DEM 预览（P2，ADR-0024）、
+ *   26 逐片元参数 `fragPos`（BUG-0154 取证：R = x+0.5、G = y+0.5）。
+ *
+ * 日志前缀 `SURFACE-GPU-PROBE`。**产品构建里必须为 false**。
+ *
+ * 2026-11-17 已复位为 `false`：验收做完后它一直开着，模拟器上眼睛正前方会留一块
+ * 着色器现画的地表四边形（截图里那块"天空 + 地平线 + 地形"的板）。
+ * 需要再验时改成 true 重装即可，**不要让它进交接时的默认状态**。
+ *
+ * 2026-11-23 又发现它被留在 `true`（P2 DEM 标定那轮忘了复位），玩家侧表现是
+ * "悬空的一块深绿地表格子、中间一团蓝（海）"——见 BUG-0181。再次复位为 `false`。
+ */
+const val DEBUG_PLANET_SURFACE_PROBE = false
+
+/**
+ * DEM 贴图**传递函数标定**：把 DEM 换成一条 256 级灰阶斜坡（临时取证用，产品构建必须为 false）。
+ *
+ * ## 它解决什么
+ *
+ * P3 要把 `probeDemColor.r` 反解成米，前提是知道「源图灰度 g → 着色器里的 r」这条映射。
+ * 只靠真实高程图看不出来：那张图里"哪块该是多少灰"要靠对拍，误差与地形混在一起。
+ * 换成斜坡之后，`debug 22` 的每一列就是一个已知 g ⇒ 一张截图即可读出整条曲线。
+ *
+ * ## 怎么做
+ *
+ * 打开后 [EarthDemTexture] 不解码 `height_2048.png`，而是生成 256×256 的水平斜坡
+ * （第 x 列灰度 = x，所有行相同）。配 `surface gpu debug 22` 截图，
+ * 采样每个纹素列的中心，得到 `g → 屏幕亮度`；再用 `debug 21`（`r * 0.5`）判
+ * 「减半发生在材质空间还是屏幕空间」，从而确定屏幕亮度 → r 的编码方向。
+ *
+ * 判据与结论见 ADR-0024 §13。**标定完成后必须置回 `false`**，否则舷窗拿到的是假高程。
+ *
+ * 2026-11-22 标定已完成（见 BUG-0154 §10.8）：`debug 20` 读数 135/255 = u 0.528，
+ * 与 `land 100 2 23 10` 的经度 10°E（(10+180)/360 = 0.528）逐位吻合 ⇒ 置回 `false`。
+ */
+const val DEBUG_DEM_RAMP = false
+
+

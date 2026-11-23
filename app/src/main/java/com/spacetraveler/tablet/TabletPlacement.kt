@@ -1,6 +1,8 @@
 package com.spacetraveler.tablet
 
 import com.spacetraveler.math.Vec3
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * 平板背板该摆在哪、朝哪（纯数据，米 / 单位向量，Stage 坐标）。
@@ -15,14 +17,19 @@ data class TabletPose(
 )
 
 /**
- * 把一个平板摆到**玩家当前视角正前方**。
+ * 把一个平板摆到**玩家当前视角的某个方位**（默认左右两侧之一，不再挡正前方）。
  *
  * ## 为什么以"头部位置 + 头部前向"为输入
  *
  * 玩家可能站/坐在房间的任何地方，而 `Stage` 坐标原点固定在**打开那一刻的脚下**。
  * 用固定坐标（曾经是 `(0.30, 1.25, -1.10)`，右前方避让舷窗）只对"站着没动、正对 −Z"的
  * 玩家成立，而且一眼就能看出"平板不在正前方"；一旦走动或转头，平板还会跑到视野外。
- * 所以位置由头姿现算，横向**不偏移**（2026-11-01 按玩家反馈改为居中）。
+ * 所以位置由头姿现算。
+ *
+ * ## 方位（2026-11-19 第 5 条）
+ *
+ * 默认 [CABIN_SIDE_AZIMUTH_DEGREES]（右侧 45°）：正前方 ±22.5° 的"中间 45° 全角视野"
+ * 必须清空，由负责人规定。45° 的依据见 [CABIN_SIDE_AZIMUTH_DEGREES] 的推导。
  *
  * ## 为什么要水平化前向
  *
@@ -30,17 +37,11 @@ data class TabletPose(
  * 低头同理会放到脚下。取水平分量后再放置，平板永远在"眼前一臂远"的位置，
  * 只用 `dropM` 让它略低于视线。
  *
- * ## 距离为什么是 0.75 m
- *
- * 面板宽 60.8 cm（`SETTINGS_TABLET_WIDTH_DP` = 760 dp × 0.8 mm）。模拟器水平视场约 ±32.5°，
- * 在距离 d 处的可见半宽是 `d × tan(32.5°) ≈ 0.637 d`。
- * d = 0.75 m 时可见半宽 ≈ 0.48 m > 面板半宽 0.31 m —— **整块板都在视野内**。
- * 更近（0.6 m）也能放下，但贴近脸会看不清整屏；更远则字变小。
- *
  * @param headPositionM 头部位置（米，Stage 坐标）
  * @param headForward 头部前向（单位向量；不必水平）
  * @param distanceM 平板中心到头部的水平距离（米）
  * @param dropM 平板中心比头部低多少（米）。正值 = 向下，读起来不挡正前方视线
+ * @param azimuthDegrees 方位（度）：0 = 头正前方，+90 = 右手边
  * @return 背板位置与朝向
  */
 fun tabletPoseNearViewer(
@@ -48,19 +49,45 @@ fun tabletPoseNearViewer(
     headForward: Vec3,
     distanceM: Float = TABLET_TERMINAL_DISTANCE_M,
     dropM: Float = TABLET_TERMINAL_DROP_M,
+    azimuthDegrees: Float = CABIN_SIDE_AZIMUTH_DEGREES,
 ): TabletPose {
     val flatForward =
         Vec3(headForward.x, 0f, headForward.z)
             .normalized()
             // 头几乎竖直向下/向上看时水平分量接近零：退回 Stage 的正前方，别产生 NaN
             .let { if (it.lengthSquared() < FLAT_FORWARD_EPSILON) Vec3.FORWARD else it }
-    val positionM = headPositionM + flatForward * distanceM - Vec3.UP * dropM
+    // 右手边 = 前向 × 上（forward=(0,0,−1) 时得到 (1,0,0)）
+    val right = Vec3.cross(flatForward, Vec3.UP).normalized()
+    val azimuthRad = Math.toRadians(azimuthDegrees.toDouble()).toFloat()
+    val direction = (flatForward * cos(azimuthRad) + right * sin(azimuthRad)).normalized()
+    val positionM = headPositionM + direction * distanceM - Vec3.UP * dropM
     // 背板正面要朝玩家：玩家在 headPositionM，平板在 positionM，方向就是 head − tablet
-    return TabletPose(positionM = positionM, facing = -flatForward)
+    return TabletPose(positionM = positionM, facing = -direction)
 }
 
-/** 平板中心到玩家头部的水平距离（米）。见 [tabletPoseNearViewer] 的视场推导。 */
-private const val TABLET_TERMINAL_DISTANCE_M = 0.75f
+/**
+ * 舱内装置默认方位的**左右两侧**（度，正前 0、右 +）。
+ *
+ * 取 45° 的依据：需求要求"中间 45° 全角视野内清空" ⇒ 中心空缺是 ±22.5°。
+ * 两块装置都有实际宽度，近侧边缘不能压进 22.5°：
+ * - 平板宽 60.8 cm（`SETTINGS_TABLET_WIDTH_DP`）、放在 0.80 m ⇒ 半宽张角 20.8°，
+ *   中心在 45° 时近侧边缘在 24.2°（留 1.7° 余量）；
+ * - 星图桌半径约 35 cm、放在 1.15 m ⇒ 半宽张角 16.9°，
+ *   中心在 −45° 时近侧边缘在 −28.1°（留 5.6° 余量）。
+ *
+ * 取 35° 时平板近侧边缘会落到 14.2° —— 直接压在中央视野里，所以不能用更小的角。
+ */
+const val CABIN_SIDE_AZIMUTH_DEGREES = 45f
+
+/**
+ * 平板中心到玩家头部的水平距离（米）。
+ *
+ * 0.80 m 的依据：面板宽 60.8 cm（`SETTINGS_TABLET_WIDTH_DP` = 760 dp × 0.8 mm），
+ * 放在 0.80 m 时半宽张角 `atan(0.304 / 0.80) ≈ 20.8°`，配合
+ * [CABIN_SIDE_AZIMUTH_DEGREES] = 45° 的近侧边缘落在 24.2° —— 刚好让开中央 45° 视野。
+ * 比 0.75 m 远 5 cm 就是为了这 1.7° 的余量（0.75 m 时近侧边缘只有 22.1°，会压线）。
+ */
+private const val TABLET_TERMINAL_DISTANCE_M = 0.80f
 
 /**
  * 平板中心相对头部的下沉量（米）。

@@ -69,12 +69,22 @@ fun createStarGlareTexture(sizePx: Int = STAR_GLARE_TEXTURE_SIZE_PX): TextureRes
  * 全局共享的晕圈贴图（64×64，约 16 KB）。
  *
  * 所有舷窗共用一份：每调一次 `TextureResource.create` 就多占一份显存，
- * 而这张图内容永远相同。**只允许在渲染线程首次取用**（`TextureResource.create`
- * 会注册 GPU 资源，跨线程不安全）；取用后常驻到进程结束。
+ * 而这张图内容永远相同。**首次取用必须在同一个线程完成**：`?:` 缓存不是线程安全的，
+ * 并发调用会各自建一份。
+ *
+ * 线程**不要求**是渲染线程（KB C50：api-reference 无 `@MainThread`，实测后台创建可行）；
+ * 限制在首次取用纯粹是成本 —— 模拟器单次 800–919 ms，不能每帧调。
  */
 fun sharedStarGlareTexture(): TextureResource =
-    cachedStarGlareTexture ?: createStarGlareTexture().also { cachedStarGlareTexture = it }
+    cachedStarGlareTexture?.takeIf { it.valid } ?: createStarGlareTexture().also { texture ->
+        // 进程级共用 ⇒ 必须钉成全局资源：它会被交给**每颗亮星各建一份**的材质，
+        // 材质释放时平台会连带关掉挂着的贴图（BUG-0112 实测），缓存却还指着它（BUG-0115）。
+        runCatching { texture.toGlobal() }
+            .onFailure { Log.w(TAG_STAR_GLARE, "STAR-GLARE: 晕圈贴图转全局资源失败 -> ${it.message}") }
+        cachedStarGlareTexture = texture
+    }
 
+/** 已缓存的晕圈贴图；`toGlobal()` 过，常驻到进程结束，**任何路径都不要 close**。 */
 private var cachedStarGlareTexture: TextureResource? = null
 
 /**
@@ -126,8 +136,14 @@ fun createStarDustStreakTexture(sizePx: Int = STAR_DUST_TEXTURE_SIZE_PX): Textur
  * 全局共享的星尘拖尾贴图（64×64，约 16 KB）。理由与 [sharedStarGlareTexture] 相同。
  */
 fun sharedStarDustStreakTexture(): TextureResource =
-    cachedStarDustStreakTexture ?: createStarDustStreakTexture().also { cachedStarDustStreakTexture = it }
+    cachedStarDustStreakTexture?.takeIf { it.valid } ?: createStarDustStreakTexture().also { texture ->
+        // 同上：星尘材质每扇窗各一份，贴图是共用的那一张（BUG-0115）
+        runCatching { texture.toGlobal() }
+            .onFailure { Log.w(TAG_STAR_GLARE, "STAR-GLARE: 星尘拖尾贴图转全局资源失败 -> ${it.message}") }
+        cachedStarDustStreakTexture = texture
+    }
 
+/** 已缓存的星尘拖尾贴图；`toGlobal()` 过，常驻到进程结束。 */
 private var cachedStarDustStreakTexture: TextureResource? = null
 
 /**

@@ -1,6 +1,6 @@
 package com.spacetraveler.navigation
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.ORBIT_LINE_HALF_WIDTH_DEG
 import com.spacetraveler.universe.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
@@ -51,12 +51,12 @@ class SystemOrbitRingsTest {
                 starStageDirection = starDirection,
                 lockedPlanetName = null,
             )
-        assertEquals("8 大行星各一条线", SolarSystem.SYSTEM.planets.size, rings.size)
+        assertEquals("13 天体各一条线", SolarSystem.SYSTEM.planets.size, rings.size)
         rings.forEach { ring ->
             val count = ring.directions.size
             assertTrue(
-                "首尾同向的采样数至少是粗采样 + 1（实际 $count）",
-                count >= SystemOrbitRings.SAMPLES_PER_RING + 1,
+                "首尾同向的采样数至少是下限 + 1（实际 $count）",
+                count >= SystemOrbitRings.MIN_RING_SAMPLES + 1,
             )
             assertTrue(
                 "近弧细分最多追加 ${SystemOrbitRings.NEAR_ARC_MAX_EXTRA_SAMPLES} 个点（实际 $count）",
@@ -141,9 +141,12 @@ class SystemOrbitRingsTest {
             val name = SolarSystem.SYSTEM.planets[index].name
             val widest = ring.directions.maxOf { angularDistanceDegrees(it, sun) }
             val nearestToSun = ring.directions.minOf { angularDistanceDegrees(it, sun) }
+            // 开局船位在半长轴最大的那个天体（阋神星 67.78 AU）外侧，所以每条轨道都整个在船前方：
+            // 张角上限 ≈ asin(a_max / 船日距) = asin(67.78 / 99.0) ≈ 43°。留 12° 余量给黄道面倾斜。
+            // 真正要排除的是"线绕到船背后"（那会接近 90°），而不是某个具体度数。
             assertTrue(
-                "$name 的轨道必须收在太阳附近（最大角距 ${widest}°，大圆是 180°）",
-                widest < 25f,
+                "$name 的轨道必须收在太阳附近（最大角距 ${widest}°，绕到船背后会接近 90°）",
+                widest < 55f,
             )
             assertTrue(
                 "$name 的轨道不能从太阳身上穿过去（最小角距 ${nearestToSun}°）",
@@ -173,9 +176,13 @@ class SystemOrbitRingsTest {
             }
             val mean = Vec3(sumX.toFloat(), sumY.toFloat(), sumZ.toFloat()).normalized()
             val centerOffset = angularDistanceDegrees(mean, sun)
+            // 环的"质心方向"必然偏离太阳方向：轨道越大，近侧张角比远侧大得越多，
+            // 质心就越往近侧（船这边）挪。这是透视，不是错位 —— 所以判据取"相对环的张角"，
+            // 不取绝对度数（旧的 ≤2° 是按 30 AU 以内调出来的，加了柯伊伯带天体后必然误报）。
+            val offsetLimit = maxOf(2f, 0.4f * widest)
             assertTrue(
-                "$name 的轨道中心离太阳 ${centerOffset}°（应 ≤ 2°）",
-                centerOffset <= 2f,
+                "$name 的轨道质心离太阳 ${centerOffset}°（应 ≤ ${offsetLimit}°，即张角 ${widest}° 的 40%）",
+                centerOffset <= offsetLimit,
             )
         }
     }
@@ -251,9 +258,13 @@ class SystemOrbitRingsTest {
 
     @Test
     fun `重合归一 同一个大圆上的合计远景亮度不超过一条线`() {
-        // 八条轨道共面、船又几乎在平面上 ⇒ 船外侧每条都投成同一个大圆。
+        // 所有轨道共面、船又几乎在平面上 ⇒ 船外侧每条都投成同一个大圆。
         // 如果逐条按满亮度叠加，加法混合会把 R/G 一起裁到 255（实测修复前 (255,254,87)）。
         // 归一系数 = 1 / 投影覆盖整圈的条数。
+        //
+        // ⚠️ 这里**不写死条数**：天体表从 8 颗扩到 13 颗（加入 5 颗矮行星）后，
+        // 覆盖条数从 6 变成 11，任何硬编码的 1/6 都只是"当时的天体表有多长"的副本。
+        // 判据改成两条与天体数无关的性质：①外侧各条远景亮度彼此相等；②合计 ≈ 1。
         val rings =
             SystemOrbitRings.pathsOf(
                 system = SolarSystem.SYSTEM,
@@ -265,6 +276,7 @@ class SystemOrbitRingsTest {
         val shipRadiusAu = kotlin.math.hypot(besideEarthOrbit.xAu, besideEarthOrbit.zAu)
         var bandTotal = 0f
         var bandCount = 0
+        var expectedFade = -1f
         SolarSystem.SYSTEM.planets.forEachIndexed { index, planet ->
             val ring = rings[index]
             val planetDirection = bodies[index + 1].direction
@@ -275,12 +287,17 @@ class SystemOrbitRingsTest {
             if (planet.semiMajorAxisAu >= shipRadiusAu) {
                 bandTotal += farFade
                 bandCount++
-                assertEquals("${planet.name} 的远景亮度 = 1/重合条数", 1f / 6f, farFade, 0.03f)
+                if (expectedFade < 0f) expectedFade = farFade
+                assertEquals("${planet.name} 的远景亮度必须与其它覆盖整圈的轨道一致", expectedFade, farFade, 0.03f)
             } else {
                 assertEquals("${planet.name} 的轨道在船内侧，不参与重合归一", 1f, farFade, 0.03f)
             }
         }
-        assertEquals("1 AU 处覆盖整圈的条数 = 6", 6, bandCount)
+        assertTrue("船外侧必须有多条轨道参与归一（实际 $bandCount 条）", bandCount >= 2)
+        assertTrue(
+            "同一条轨道的远景亮度必须是 1/覆盖条数 = ${1f / bandCount}（实际 $expectedFade）",
+            kotlin.math.abs(expectedFade - 1f / bandCount) <= 0.03f,
+        )
         assertTrue(
             "同一大圆上的合计远景亮度必须在 1 附近（实际 $bandTotal）",
             bandTotal in 0.9f..1.1f,
@@ -337,12 +354,16 @@ class SystemOrbitRingsTest {
 
     @Test
     fun `重合归一系数随船外移而变大`() {
-        // 船在 1 AU：6 条覆盖整圈；船在 30 AU：只剩海王星一条覆盖整圈 ⇒ 系数回到 1
+        // 船在 1 AU：覆盖整圈的轨道很多（行星 + 矮行星）；船在 30 AU：只剩海王星以外的几条
+        // ⇒ 系数回到 1/剩下那几条。条数一律**从天体表算**，不写死（见上一条用例的说明）。
+        val nearShipRadiusAu = kotlin.math.hypot(besideEarthOrbit.xAu, besideEarthOrbit.zAu)
+        val nearCount = SolarSystem.SYSTEM.planets.count { it.semiMajorAxisAu >= nearShipRadiusAu }
+        val farCount = SolarSystem.SYSTEM.planets.count { it.semiMajorAxisAu >= 30.0 }
         val atEarth = SystemOrbitRings.bandWeightOf(SolarSystem.SYSTEM, besideEarthOrbit)
         val farOut = SystemOrbitRings.bandWeightOf(SolarSystem.SYSTEM, SystemCruiseState(30.0, 0.0, 0.0))
-        assertEquals("1 AU 处 1/6", 1f / 6f, atEarth, 0.02f)
-        assertEquals("30 AU 处只剩一条，系数 1", 1f, farOut, 1e-6f)
-        assertTrue("船越远，叠得越少", farOut > atEarth)
+        assertEquals("1 AU 处系数 = 1/$nearCount", 1f / nearCount, atEarth, 0.02f)
+        assertEquals("30 AU 处系数 = 1/$farCount", 1f / farCount, farOut, 0.02f)
+        assertTrue("船越远，叠得越少：$nearCount 条 → $farCount 条", farOut > atEarth)
     }
 
     @Test
@@ -379,6 +400,39 @@ class SystemOrbitRingsTest {
 
         gate.reset()
         assertTrue("清账后下一次必然重建（换系统 / 退出跃迁）", gate.shouldRefresh(bigMove, null, 8))
+    }
+
+    @Test
+    fun `超巡低帧率下 重建频率由帧数下限约束`() {
+        // 根因 B 的复现条件（BUG-0065）：模拟器满杆超巡一帧走约 0.0032 AU，
+        // 船在 3.3 AU 处 ⇒ 相对位移 0.097% > 0.05% 的容差，
+        // 光按位移判据会**每帧**都重建（实测 201–852 ms/次，帧率塌到 1 Hz）。
+        val gate = OrbitRingRefreshGate()
+        val stepAu = 0.0032
+        fun cruiseAt(frame: Int) = SystemCruiseState(3.3 + stepAu * frame, 0.0, 0.0)
+
+        assertTrue("第 1 帧必须建（还没有账）", gate.shouldRefresh(cruiseAt(0), null, 13, 1L))
+        for (frame in 2L..(1L + ORBIT_RING_MIN_FRAME_GAP - 1L)) {
+            assertTrue(
+                "第 $frame 帧位移够、但帧差不足 $ORBIT_RING_MIN_FRAME_GAP：必须延后",
+                !gate.shouldRefresh(cruiseAt(frame.toInt()), null, 13, frame),
+            )
+        }
+        assertTrue(
+            "帧差达到 $ORBIT_RING_MIN_FRAME_GAP：必须重建",
+            gate.shouldRefresh(cruiseAt(1 + ORBIT_RING_MIN_FRAME_GAP.toInt()), null, 13, 1L + ORBIT_RING_MIN_FRAME_GAP),
+        )
+        // 换锁定绕开帧门控：玩家点了锁定必须立刻看到线变亮变粗，晚 4 帧像是"点了没反应"
+        assertTrue(
+            "换锁定不受帧数下限约束",
+            gate.shouldRefresh(cruiseAt(8), "地球", 13, 2L + ORBIT_RING_MIN_FRAME_GAP),
+        )
+        // 不传帧号（单测 / 一次性路径）时行为与加帧门控之前完全一致：位移够就建
+        gate.markDrawn(cruiseAt(9), null, 13, NO_FRAME_INDEX)
+        assertTrue(
+            "不启用帧门控时只看位移",
+            gate.shouldRefresh(cruiseAt(20), null, 13),
+        )
     }
 
     @Test

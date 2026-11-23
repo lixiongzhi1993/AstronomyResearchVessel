@@ -11,20 +11,78 @@ import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.math.Vector3
-import com.spacetraveler.surface.WindowViewport
-import com.spacetraveler.surface.PlanetSurfaceView
+import com.spacetraveler.math.WindowViewport
+import com.spacetraveler.autopilot.ApproachSteering
+import com.spacetraveler.autopilot.DockedInputGate
+import com.spacetraveler.autopilot.DockedShipOperations
+import com.spacetraveler.autopilot.LandingAttempt
+import com.spacetraveler.autopilot.LandingRejectReason
+import com.spacetraveler.autopilot.LandingTargetGuard
+import com.spacetraveler.autopilot.RouteAction
+import com.spacetraveler.autopilot.RouteDirector
+import com.spacetraveler.autopilot.RouteDraft
+import com.spacetraveler.autopilot.RouteEvent
+import com.spacetraveler.autopilot.RouteEventKind
+import com.spacetraveler.autopilot.RoutePlan
+import com.spacetraveler.autopilot.RouteRunner
+import com.spacetraveler.autopilot.RouteRunInfo
+import com.spacetraveler.autopilot.RouteSkipReason
+import com.spacetraveler.autopilot.RouteTarget
+import com.spacetraveler.autopilot.RouteWaypointCheck
+import com.spacetraveler.autopilot.routeRunInfoOf
+import com.spacetraveler.autopilot.ShipOperations
+import com.spacetraveler.autopilot.ShipTelemetry
+import com.spacetraveler.autopilot.ShipWaypoint
+import com.spacetraveler.autopilot.SurfaceApproach
+import com.spacetraveler.autopilot.SurfaceCommand
+import com.spacetraveler.autopilot.SurfaceGeometry
+import com.spacetraveler.autopilot.SurfacePhase
+import com.spacetraveler.autopilot.SurfaceTelemetry
+import com.spacetraveler.landing.LandingDiskGeometry
+import com.spacetraveler.landing.LandingFootprint
+import com.spacetraveler.landing.LandingReadout
+import com.spacetraveler.landing.LandingSite
+import com.spacetraveler.landing.adapter.LandingHologram
 import com.spacetraveler.surface.SurfaceBandSpec
 import com.spacetraveler.surface.SurfaceContact
-import com.spacetraveler.surface.PlanetSurfaceKind
-import com.spacetraveler.surface.SurfaceViewPainter
+import com.spacetraveler.surface.SurfaceContactMode
+import com.spacetraveler.surface.SurfaceHandoverLatch
+import com.spacetraveler.surface.LandingHold
+import com.spacetraveler.planet.PlanetSurfaceKind
+import com.spacetraveler.surface.PlanetAppearanceSource
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.surface.GroundSkyPalette
+import com.spacetraveler.planet.LandingVisualProfile
+import com.spacetraveler.surface.SurfaceDrawDistance
+import com.spacetraveler.surface.SurfaceFrame
 import com.spacetraveler.surface.TerrainHeightField
-import com.spacetraveler.star.PhotosphereSurfacePainter
-import com.spacetraveler.universe.CenterBodySurfaceStyle
+import com.spacetraveler.surface.TerrainRelief
+import com.spacetraveler.surface.ProceduralTerrainRelief
+import com.spacetraveler.surface.FlatTerrainRelief
+import com.spacetraveler.surface.terrainReliefNeedsRealData
+import com.spacetraveler.surface.landformReliefOf
+import com.spacetraveler.surface.LandformTerrainRelief
+import com.spacetraveler.surface.terrainReliefOf
+import com.spacetraveler.surface.TerrainTakeoverGate
+import com.spacetraveler.surface.TerrainTakeoverLatch
+import com.spacetraveler.surface.adapter.BakedHorizonShadowSource
+import com.spacetraveler.surface.adapter.DisabledHorizonShadowSource
+import com.spacetraveler.surface.adapter.EarthSkinLoader
+import com.spacetraveler.surface.adapter.EarthDemTexture
+import com.spacetraveler.surface.adapter.EarthAlbedoTexture
+import com.spacetraveler.surface.adapter.HorizonShadowControls
+import com.spacetraveler.surface.adapter.HorizonShadowSource
+import com.spacetraveler.surface.adapter.TerrainSurfaceRig
+import com.spacetraveler.surface.AtmosphereSky
+import com.spacetraveler.surface.CloudLayer
+import com.spacetraveler.surface.SunDisk
+import com.spacetraveler.surface.GroundSkyOrientation
+import com.spacetraveler.surface.groundSkyLook
+import com.spacetraveler.universe.Moon
 import com.spacetraveler.universe.PlanetKind
 import com.spacetraveler.universe.Planet
 import com.spacetraveler.universe.PlanetLanding
-import com.spacetraveler.universe.centerBodySurfaceOf
-import com.spacetraveler.universe.starSeedOf
+import com.spacetraveler.universe.VirtualDesignation
 import com.pico.spatial.ui.foundation.content.AttachmentPanelBuilder
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.spacetraveler.flight.CockpitShake
@@ -32,40 +90,69 @@ import com.spacetraveler.flight.ArrivalRecord
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.flight.FlightInput
 import com.spacetraveler.flight.FlightOperation
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.flight.FlightSession
+import com.spacetraveler.horizon.WorldHorizon
 import com.spacetraveler.flight.FlightState
 import com.spacetraveler.flight.isStationary
 import com.spacetraveler.flight.ShakeModel
-import com.spacetraveler.flight.ThrottleTier
-import com.spacetraveler.flight.TierTransition
+import com.spacetraveler.flight.SystemCruiseBand
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.TierTransition
+import com.spacetraveler.flight.TierControlMode
 import com.spacetraveler.flight.VoidExitRecord
-import com.spacetraveler.flight.describe
+import com.spacetraveler.flight.WaypointRecord
+import com.spacetraveler.flight.PassedByRecord
+import com.spacetraveler.math.describe
 import com.spacetraveler.flight.isStartStopCrossing
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.navigation.SurfaceAttitude
+import com.spacetraveler.navigation.SurfaceAttitudeReadout
+import com.spacetraveler.navigation.SurfaceEnu
+import com.spacetraveler.navigation.SurfaceGeo
 import com.spacetraveler.warp.WarpAim
 import com.spacetraveler.navigation.FlightTelemetry
+import com.spacetraveler.navigation.ApproachCorridor
 import com.spacetraveler.navigation.LocationChain
-import com.spacetraveler.navigation.SkyFlightRig
+import com.spacetraveler.navigation.adapter.SkyFlightRig
+import com.spacetraveler.navigation.adapter.initialModelAttitude
+import com.spacetraveler.navigation.adapter.initialShipAttitude
+import com.spacetraveler.navigation.adapter.shakeRotation
+import com.spacetraveler.navigation.adapter.toSdkQuat
 import com.spacetraveler.navigation.SkyProfile
 import com.spacetraveler.navigation.StarDustRig
 import com.spacetraveler.navigation.StarDustWindowFrame
 import com.spacetraveler.navigation.buildFlightTelemetry
-import com.spacetraveler.navigation.formatWarpDistance
-import com.spacetraveler.navigation.initialModelAttitude
-import com.spacetraveler.navigation.initialShipAttitude
+import com.spacetraveler.readout.formatWarpDistance
+import com.spacetraveler.readout.ReadoutLanguage
+import com.spacetraveler.readout.ReadoutTexts
+import com.spacetraveler.readout.statusText
 import com.spacetraveler.navigation.locationChainOf
-import com.spacetraveler.navigation.shakeRotation
 import com.spacetraveler.navigation.skyProfileOf
-import com.spacetraveler.navigation.toSdkQuat
+import com.spacetraveler.navigation.StarDustLengthTable
+import com.spacetraveler.platform.CabinLayoutStore
 import com.spacetraveler.platform.DefaultContainerName
+import com.spacetraveler.platform.EmulatorRuntime
 import com.spacetraveler.platform.perfTrace
 import com.spacetraveler.platform.quatFromTo
 import com.spacetraveler.platform.toDoubleVec3
+import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.RoomScanOutcome
+import com.spacetraveler.room.RoomScanPhase
+import com.spacetraveler.room.RoomScanStatus
+import com.spacetraveler.room.WallFacing
+import com.spacetraveler.room.demoRoomScan
 import com.spacetraveler.room.describe
+import com.spacetraveler.room.floorReferenceYOf
+import com.spacetraveler.room.hostWalls
+import com.spacetraveler.room.isDemoRoom
+import com.spacetraveler.room.rejection
+import com.spacetraveler.room.wallFacingOf
 import com.spacetraveler.navsphere.AnchorRay
 import com.spacetraveler.navsphere.NavAnchorDrag
 import com.spacetraveler.navsphere.NavSphereGeometry
@@ -77,11 +164,22 @@ import com.spacetraveler.navsphere.NavTargetBadge
 import com.spacetraveler.navsphere.NavTargetMarker
 import com.spacetraveler.navsphere.navTargetBadges
 import com.spacetraveler.navsphere.navTargetDotLevel
+import com.spacetraveler.navsphere.navTargetReadoutOf
+import com.spacetraveler.navsphere.navSphereLinesVisible
+import com.spacetraveler.navsphere.navLinesModeText
+import com.spacetraveler.navsphere.adapter.NavTargetReadoutQuad
 import com.spacetraveler.navsphere.adapter.NavSpherePortalLayer
 import com.spacetraveler.navsphere.adapter.NavSphereRig
+import com.spacetraveler.settings.AppLanguage
+import com.spacetraveler.settings.AppLanguageSettings
 import com.spacetraveler.settings.FoveationSettings
+import com.spacetraveler.settings.GraphicsPreset
 import com.spacetraveler.settings.NavSphereSettings
 import com.spacetraveler.settings.SkyQualitySettings
+import com.spacetraveler.settings.TabletTextScale
+import com.spacetraveler.settings.TabletTextScaleSettings
+import com.spacetraveler.settings.UniverseDataSettings
+import com.spacetraveler.settings.WorldHorizonRingSettings
 import com.spacetraveler.hud.HUD_PORTAL_GLOW_COUNT
 import com.spacetraveler.hud.HUD_PORTAL_MIN_VISIBLE_REVEAL
 import com.spacetraveler.hud.HudDeckAutoCollapse
@@ -92,6 +190,7 @@ import com.spacetraveler.hud.HudDeckPortal
 import com.spacetraveler.hud.HudDeckRasterizer
 import com.spacetraveler.hud.HudDeckSide
 import com.spacetraveler.hud.HudDeckSpec
+import com.spacetraveler.hud.HudDeckVisiblePanel
 import com.spacetraveler.hud.HudHoldDwell
 import com.spacetraveler.hud.HudLockDwell
 import com.spacetraveler.hud.HudPanelContent
@@ -99,9 +198,10 @@ import com.spacetraveler.hud.HudPanelExtras
 import com.spacetraveler.hud.HudPanelPoint
 import com.spacetraveler.hud.HudPanelPose
 import com.spacetraveler.hud.HudPanelRasterizer
+import com.spacetraveler.hud.adapter.unitHudQuadMesh
 import com.spacetraveler.hud.HudPanelSlot
 import com.spacetraveler.hud.HudPanelSpec
-import com.spacetraveler.hud.HudPlanetRow
+import com.spacetraveler.navigation.HudPlanetRow
 import com.spacetraveler.hud.HudPointer
 import com.spacetraveler.hud.HudPointerSource
 import com.spacetraveler.hud.HudPortalPhase
@@ -119,6 +219,7 @@ import com.spacetraveler.hud.hudDeckHubPose
 import com.spacetraveler.hud.hudDeckLineLabelAt
 import com.spacetraveler.hud.hudDeckLockTargetAt
 import com.spacetraveler.hud.hudDeckPick
+import com.spacetraveler.hud.hudDeckPickVisible
 import com.spacetraveler.hud.hudDeckSlotPose
 import com.spacetraveler.hud.hudEdgeLineRgb
 import com.spacetraveler.hud.hudHubPlacementDegrees
@@ -127,6 +228,7 @@ import com.spacetraveler.hud.hudPanelPointM
 import com.spacetraveler.hud.hudPointerAzimuthDegrees
 import com.spacetraveler.hud.hudPointerElevationDegrees
 import com.spacetraveler.hud.hudPortalGlowRgb
+import com.spacetraveler.hud.hudRouteReadoutOf
 import com.spacetraveler.hud.HudPortalGlowSquare
 import com.spacetraveler.hud.wrapDegrees
 import com.spacetraveler.hud.adapter.ControllerRaySource
@@ -134,29 +236,79 @@ import com.spacetraveler.hud.adapter.HudDeckCropMesh
 import com.spacetraveler.hud.adapter.HudPanelEntity
 import com.spacetraveler.hud.adapter.HudSolidQuadEntity
 import com.spacetraveler.navigation.hudPlanetRows
-import com.spacetraveler.navigation.skyRotation
+import com.spacetraveler.readout.orbitDistanceOf
+import com.spacetraveler.readout.orbitRadiusTextOf
+import com.spacetraveler.readout.targetDistanceTextOf
+import com.spacetraveler.navigation.adapter.skyRotation
+import com.spacetraveler.navigation.ArrivalApproach
 import com.spacetraveler.navigation.SystemCruiseState
+import com.spacetraveler.navigation.SystemDeparture
 import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.navigation.OrbitRingRefreshGate
 import com.spacetraveler.navigation.SolarSystemOpening
 import com.spacetraveler.navigation.SystemOrbitRings
 import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.BlackHoleTestSystem
+import com.spacetraveler.universe.AsteroidBelts
+import com.spacetraveler.universe.StructureDockScale
 import com.spacetraveler.universe.ArrivalBodyPreload
 import com.spacetraveler.universe.DeepSkyCatalog
 import com.spacetraveler.universe.DeepSkyTargetFinder
+import com.spacetraveler.universe.discAtlasStatsLine
+import com.spacetraveler.universe.lastDiscAtlasStats
 import com.spacetraveler.universe.GalaxySkyTextureCache
+import com.spacetraveler.universe.GalaxySkyBakeOrder
+import com.spacetraveler.universe.GalaxyModelRecipe
+import com.spacetraveler.universe.SkyFollow
+import com.spacetraveler.galaxy.GalacticFrame
+import com.spacetraveler.galaxy.GalacticObserver
+import com.spacetraveler.galaxy.GalacticOdometry
+import com.spacetraveler.universe.InteriorSkyRadianceSource
+import com.spacetraveler.universe.sharedDeepSkyAtlasTexture
+import com.spacetraveler.universe.adapter.galaxyModelProbeLine
+import com.spacetraveler.universe.adapter.galaxyModelProbeShiftLine
+import com.spacetraveler.universe.adapter.galaxyDiskDiagnosticsLine
 import com.spacetraveler.universe.HomeGalaxy
 import com.spacetraveler.surface.SurfaceProximity
+import com.spacetraveler.debug.probe.surface.SurfaceSunPhase
+import com.spacetraveler.surface.MillimeterTier
+import com.spacetraveler.surface.gpu.PlanetSurfaceShaderRequest
+import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
+import com.spacetraveler.debug.probe.surface.DepthPrecisionChart
+import com.spacetraveler.debug.probe.surface.DepthPrecisionModel
+import com.spacetraveler.debug.probe.surface.TerrainStreamProbe
+import com.spacetraveler.universe.celestialBodySeedOf
 import com.spacetraveler.universe.PlanetModel
 import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.ProceduralUniverse
+import com.spacetraveler.universe.ProceduralSkyFallback
 import com.spacetraveler.universe.CelestialDepthCompression
+import com.spacetraveler.starmap.ChartUniverse
+import com.spacetraveler.starmap.ChartCatalog
+import com.spacetraveler.starmap.ChartVector
+import com.spacetraveler.starmap.StarMapNavSectionState
+import com.spacetraveler.starmap.StarMapNavStore
+import com.spacetraveler.starmap.StarMapSearch
+import com.spacetraveler.starmap.StarMapTargetList
+import com.spacetraveler.starmap.StarMapTargets
+import com.spacetraveler.starmap.starMapListRows
+import com.spacetraveler.starmap.starMapSearchRows
+import com.spacetraveler.starmap.adapter.StarMapSandboxHost
+import com.spacetraveler.starmap.adapter.registerStarMapPanel
+import com.spacetraveler.tablet.flightdemo.AUTOPILOT_TIMELINE
+import com.spacetraveler.tablet.flightdemo.TIER_DRILL_STEPS
+import com.spacetraveler.tablet.surface.SurfaceBandAssembly
+import com.spacetraveler.tablet.flightdemo.TIER_DRILL_STEP_SECONDS
+import com.spacetraveler.tablet.flightdemo.TIER_DRILL_TIME_SCALE
+import com.spacetraveler.tablet.flightdemo.TIER_DRILL_TIMELINE
+import com.spacetraveler.tablet.flightdemo.WARP_DRILL_TIMELINE
+import com.spacetraveler.tablet.ui.readoutTextsOf
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.universe.StarGlareModel
 import com.spacetraveler.universe.SkyBackdropPhase
 import com.spacetraveler.universe.SkyBackdropTransition
 import com.spacetraveler.lighting.SystemLightModel
-import com.spacetraveler.lighting.SystemLightRig
+import com.spacetraveler.lighting.adapter.SystemLightRig
 import com.spacetraveler.universe.SystemCenterKind
 import com.spacetraveler.universe.SystemSkyLayout
 import com.spacetraveler.universe.VoidGalaxy
@@ -168,13 +320,43 @@ import com.spacetraveler.universe.systemBodyTargetsOf
 import com.spacetraveler.warp.WarpEvent
 import com.spacetraveler.warp.WarpExitBeacon
 import com.spacetraveler.warp.WarpLocation
+import com.spacetraveler.warp.WarpAddress
+import com.spacetraveler.starmap.HomeReturnTargets
+import com.spacetraveler.math.UniversalPosition
+import com.spacetraveler.universe.BodyAddress
+import com.spacetraveler.universe.PlanetarySystemSources
+import com.spacetraveler.flight.FlightSave
+import com.spacetraveler.platform.FlightSaveStore
+import com.spacetraveler.platform.PortholeStore
+import com.spacetraveler.platform.RoutePlanStore
+import com.spacetraveler.warp.WarpModelPlacement
 import com.spacetraveler.warp.WarpPhase
+import com.spacetraveler.universe.adapter.GalaxyDistanceChart
+import com.spacetraveler.universe.adapter.CHART_PANELS
+import com.spacetraveler.universe.adapter.MAX_CHART_PANELS
+import com.spacetraveler.universe.adapter.MINIMUM_ANGULAR_SCALE
+import com.spacetraveler.universe.adapter.chartPanelsFor
+import com.spacetraveler.universe.adapter.WarpApproachRig
+import com.spacetraveler.universe.adapter.GalaxyDepartureRig
+import com.spacetraveler.universe.adapter.GalaxyDiskShader
+import com.spacetraveler.warp.GalaxyDepartureTimeline
+import com.spacetraveler.warp.WarpApproachStage
+import com.spacetraveler.warp.WarpApproachTimeline
+import com.spacetraveler.warp.WarpApproachVisual
 import com.spacetraveler.warp.WarpSkyHandoff
+import com.spacetraveler.warp.WarpLens
+import com.spacetraveler.warp.WarpRedshiftCurtain
+import com.spacetraveler.warp.WarpShearVision
 import com.spacetraveler.warp.WarpTargeting
 import com.spacetraveler.warp.WarpTransit
 import com.spacetraveler.universe.GalacticSkyLayout
+import com.spacetraveler.universe.ClusterDockLayout
+import com.spacetraveler.universe.DockingSweep
+import com.spacetraveler.warp.StructureApproachGate
 import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
-import com.spacetraveler.universe.PortholeSpace
+import com.spacetraveler.porthole.PortholeSpace
+import com.spacetraveler.porthole.SkyRingAxis
+import com.spacetraveler.porthole.SkyRingAxisFrame
 import com.spacetraveler.universe.UniverseWorldDecorator
 import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.WINDOW_HEIGHT_M
@@ -185,6 +367,13 @@ import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.galaxyTileOf
 import com.spacetraveler.universe.playerEyePositionM
 import com.spacetraveler.debug.DEBUG_FLIGHT_AUTOPILOT
+import com.spacetraveler.debug.DEBUG_EARTH_REAL_SKIN
+import com.spacetraveler.debug.DEBUG_LAND_LATITUDE_DEG
+import com.spacetraveler.debug.DEBUG_LAND_LONGITUDE_DEG
+import com.spacetraveler.skin.EarthSkin
+import com.spacetraveler.debug.DEBUG_TERRAIN_LANDFORMS
+import com.spacetraveler.debug.DEBUG_TERRAIN_RELIEF
+import com.spacetraveler.debug.DEBUG_TERRAIN_RELIEF_BODIES
 import com.spacetraveler.debug.DEBUG_APPROACH_DEMO
 import com.spacetraveler.debug.DEBUG_SKY_BACKDROP_DEMO
 import com.spacetraveler.debug.DEBUG_VOID_SKY_DEMO
@@ -197,7 +386,6 @@ import com.spacetraveler.debug.DEBUG_STAR_DUST_LOG
 import com.spacetraveler.debug.DEBUG_TIER_DRILL
 import com.spacetraveler.debug.DEBUG_SKY_RADIUS_M
 import com.spacetraveler.debug.DEBUG_COMPACT_SYSTEM_ID_PREFIX
-import com.spacetraveler.debug.DEBUG_PLANET_SYSTEM_ID_PREFIX
 import com.spacetraveler.debug.DEBUG_PLANET_VIEW_HALF_ANGLE_DEG
 import com.spacetraveler.debug.DEBUG_START_IN_FRONT_OF_COMPACT
 import com.spacetraveler.debug.DEBUG_START_IN_FRONT_OF_STAR
@@ -227,30 +415,67 @@ import com.spacetraveler.window.demo.installObservationPortholes
 import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.render.PortholeScene
 import com.spacetraveler.window.render.RealPortholeUniverse
+import com.spacetraveler.window.render.RoomSurfaceSet
 import com.spacetraveler.window.render.SurfaceKind
 import com.spacetraveler.window.render.buildRoomSurfaces
 import com.spacetraveler.window.render.viewedFromRoomSide
 import com.spacetraveler.window.session.PortholeEditSession
 import com.spacetraveler.window.session.PortholeRegistry
+import com.spacetraveler.window.session.PortholeRegistryCodec
+import com.spacetraveler.window.session.PortholeSnapshot
+import com.spacetraveler.window.session.PortholeWallOption
+import com.spacetraveler.window.session.WindowAttachResult
+import com.spacetraveler.window.session.WindowMoveResult
+import com.spacetraveler.window.session.clampIntoWall
+import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
+import com.spacetraveler.window.model.PortholeRecord
+import com.spacetraveler.window.model.PortholeState
 import com.spacetraveler.window.shape.Point2
 import com.spacetraveler.window.editing.PortholeEditorState
 import java.io.File
 import java.io.FileOutputStream
 import java.util.EnumMap
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 import com.spacetraveler.window.pages.PortholePage
+import com.spacetraveler.window.pages.ScanGateAction
+import com.spacetraveler.window.pages.scanGateCopy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import com.spacetraveler.drive.TierShiftReason
+import com.spacetraveler.drive.TierController
+
+/**
+ * 开局能从存档还原的那一份场景（P1-A7）。
+ *
+ * 只有在**行星系层**才谈得上"还原窗外"：星系 / 团层没有系内船位的语义，
+ * 存下来的 `systemPositionAu` 无从解释。所以解析失败（缺行星系 / 生成器取不到系统）
+ * 时整份作废、回到默认开局，而不是"半还原"（层级写了新星系、窗外还是太阳系）。
+ *
+ * @param save 原样保存的存档（层级 / 全局位置 / 锁定都要用）
+ * @param system 按 [FlightSave.address] 里 `systemId` 生成的同一套行星系
+ * @param ship 系内船位（AU，系内局部坐标；由存档的 `systemPositionAu` 还原）
+ * @param frameForward 系内局部 +Z 在天球上的方向（已归一化；坏数据退回 +Z）
+ */
+private data class RestoredFlightScene(
+    val save: FlightSave,
+    val system: PlanetarySystem,
+    val ship: SystemCruiseState,
+    val frameForward: Vec3,
+)
 
 /**
  * 舷窗编辑系统的**组合根**：把"房间扫描 / 场景容器 / 贴图"三路异步输入合成一套编辑状态。
@@ -286,6 +511,56 @@ class PortholeEditorHost(context: Context) {
     private val appContext: Context = context.applicationContext
 
     /**
+     * 全息星图的长生命周期协程作用域。
+     *
+     * 跟宿主走（不是 `GlobalScope`，也不是某个 Compose 作用域）：星表的解析与微波背景贴图的
+     * 解码要比面板 / 场景活得久 —— 场景重建不该让 1.8 MB 的表重读一遍。
+     * `dispose()` 里跟着 [starMapHost] 一起取消。
+     */
+    private val starMapScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * 全息星图的组合根（实体 + 状态 + 面板动作）。
+     *
+     * ## 为什么锁定的读写是回调而不是直接持有会话
+     *
+     * 锁定的**真值**在 `FlightSession`（由它驱动跃迁时间线与导航球），而 `flight` 会在
+     * 场景重建时被整体替换。回调每次现取 `flight`，星图自己不需要知道会话什么时候换过。
+     */
+    val starMapHost: StarMapSandboxHost =
+        StarMapSandboxHost(
+            context = appContext,
+            scope = starMapScope,
+            applyExternalLock = { target ->
+                val session = flight
+                if (session == null) {
+                    false
+                } else if (target == null) {
+                    session.clearWarpTarget()
+                } else {
+                    // 星图锁的是**任意一个光点**，抽样目标表里可能没有它那一群的成员：
+                    // 锁定前按需补表，否则抵达时查不到成员 → 被当成"错过"清掉（BUG-0107）
+                    registerChartGroupForLock(session, target)
+                    session.lockTarget(target)
+                }
+            },
+            currentLock = { flight?.warpTarget() },
+            // 星图每次点击现取：关闭「开启虚拟天体」后立刻只锁到群这一级
+            virtualBodies = { universeDataSettings.virtualBodiesEnabled },
+        )
+
+    init {
+        // 星表 1.8 MB / 38 053 行，解析是秒级 CPU 活：必须**在房间扫描期间**就开始读，
+        // 否则 `buildWarpTargeting` 只能退到旧的深空星表（两套宇宙结构并存）。
+        starMapHost.prefetch()
+        // 上次会话把星图桌放在哪就放回哪（需求 5a）；没有记录 / 记录不可信时回默认左侧 45°
+        CabinLayoutStore.loadStarMap(appContext)?.let { stored ->
+            starMapHost.setAnchorOverride(Vector3(stored.x, stored.y, stored.z))
+            Log.i(TAG_EDITOR_HOST, "CABIN-LAYOUT: 星图桌沿用上次位置 ${stored.describe()}")
+        }
+    }
+
+    /**
      * 系统设置（星空画质等）。
      *
      * 放在宿主上而不是 Compose 的 `remember`：设置页与组合根（换贴图）都要读它，
@@ -310,6 +585,42 @@ class PortholeEditorHost(context: Context) {
     val foveationSettings = FoveationSettings(context)
 
     /**
+     * 宇宙数据设置（「开启虚拟天体」开关）。
+     *
+     * 与 [skyQuality] / [navSphereSettings] / [foveationSettings] 同样放在宿主上：
+     * 平板设置页是唯一写者，组合根在**锁定目标与规划跃迁**时读它决定可达层级
+     * （`settings/UniverseDataSettings.kt`、`docs/design/virtual-body-mode.md`）。
+     */
+    val universeDataSettings = UniverseDataSettings(context)
+
+    /**
+     * 平板字号设置（三档：小 / 标准 / 大）。
+     *
+     * 与 [skyQuality] 同样放在宿主上：设置页写它、`SettingsTablet` 读它灌进
+     * `TabletPanelDensity(fontScale = ...)`。**只影响平板面板的 sp**，
+     * 星图桌沿面板与 HUD 有自己的字号体系。
+     */
+    val textScaleSettings = TabletTextScaleSettings(context)
+
+    /**
+     * 天体世界视界限（那圈太空黄实线）是否画出来。
+     *
+     * **只控制绘制**：限速（`WorldHorizon.speedCapKmPerSecond`）与贴到 1.15 倍壳强制
+     * 退跃迁 / 超巡照旧生效 —— 设置项不许变成绕过飞控的后门（`first-principles.mdc` §四）。
+     */
+    val horizonRingSettings = WorldHorizonRingSettings(context)
+
+    /**
+     * 界面语言设置（中文 / English）。
+     *
+     * 与 [skyQuality] 同样放在宿主上：设置页写它，`TabletShell` 读它造一个改了
+     * locale 的 `Context`（[com.spacetraveler.settings.localizedContext]），
+     * 平板内所有 `tabletString(...)` 都从那个 Context 取文案 —— 切换立刻生效、不重启。
+     * **只管玩家界面**：日志与调试读数仍按宿主语言（中文）走。
+     */
+    val languageSettings = AppLanguageSettings(context)
+
+    /**
      * 注视方向平滑器（τ = 200 ms）。
      *
      * 判档用的是它的输出而不是原始头朝向：原始朝向叠着头姿抖动，直接判会让内容档
@@ -328,8 +639,35 @@ class PortholeEditorHost(context: Context) {
      */
     private val worldContentTierGate = WorldContentTierGate()
 
-    /** 编辑器状态；房间扫描完成前为 null（面板显示"正在扫描房间"）。 */
+    /** 编辑器状态；房间扫描成功前为 null（面板显示扫描四态之一，见 [roomScanStatus]）。 */
     var state: PortholeEditorState? by mutableStateOf(null)
+        private set
+
+    /**
+     * 房间扫描状态（四态：扫描中 / 就绪 / 无墙 / 无权限）。
+     *
+     * 与 [state] 分开：`state == null` 只说明"编辑器还没建"，而"为什么没建"必须能读出来
+     * ——否则平板只能显示「正在扫描房间…」，失败后永远停在那行字（缺口 #3）。
+     */
+    var roomScanStatus: RoomScanStatus by mutableStateOf(RoomScanStatus.SCANNING)
+        private set
+
+    /**
+     * 重试令牌：玩家每点一次「重新扫描」就 +1。
+     *
+     * `UniverseStage` 的扫描协程以它为 `LaunchedEffect` 的 key，令牌变化即重跑一次扫描。
+     * 用令牌而不是回调：组合根不需要反向持有 `content` 层的 lambda，也不会因为重组丢回调。
+     */
+    var roomScanRetryToken: Int by mutableStateOf(0)
+        private set
+
+    /**
+     * 当前场景用的是不是演示房间（[com.spacetraveler.room.DEMO_ROOM_SOURCE]）。
+     *
+     * 两处硬用途：① 界面 / 日志要说清"这不是你的房间"；② 演示房间**不读不写舷窗存档**
+     * （否则真实布置会被演示几何改成悬浮，或在演示房间里被覆盖掉）。
+     */
+    var usingDemoRoom: Boolean by mutableStateOf(false)
         private set
 
     /**
@@ -343,6 +681,16 @@ class PortholeEditorHost(context: Context) {
 
     /** 驾驶 HUD 快照（约 10 Hz 更新，避免每帧重组面板）。 */
     var telemetry: FlightTelemetry by mutableStateOf(FlightTelemetry.IDLE)
+        private set
+
+    /**
+     * 送进驾驶台的降落读数（与 [telemetry] 同频刷新）。
+     *
+     * 为什么单独一个属性、不塞进 [FlightTelemetry]：`navigation` 是纯领域层，
+     * 为了转发一个降落读数去依赖 `landing` 包会形成领域环（2026-11-21 解除）。
+     * 组装点本就在组合根这里，界面只读。
+     */
+    var landingReadout: LandingReadout? by mutableStateOf(null)
         private set
 
     /**
@@ -364,6 +712,14 @@ class PortholeEditorHost(context: Context) {
 
     private var content: SpatialViewContent? = null
     private var scan: RoomScan? = null
+
+    /**
+     * 扫描序号：每次"换一份房间数据"（真扫描 / 重试 / 演示房间）+1。
+     *
+     * 用它代替旧的"按来源字符串去重"：重试拿到的可能还是同一个来源（`mesh://…`），
+     * 按来源判重会把新几何当成旧几何丢掉，表现是"点了重新扫描没反应"。
+     */
+    private var scanToken: Int = 0
     private var texture: TextureResource? = null
     private var catalog: StarCatalog? = null
 
@@ -373,8 +729,57 @@ class PortholeEditorHost(context: Context) {
     /** 跃迁目标表（星系团 + 程序化成员）；`null` = 星表没到 / 没有带距离的团。 */
     private var warpTargeting: WarpTargeting? = null
 
+    /**
+     * 当前 [warpTargeting] 是不是由**星图星表**建出来的。
+     *
+     * 用途只有一个：星表比场景先到 / 后到都会发生，飞行会话又只认创建时那一张表，
+     * 所以在建会话前必须确认"这张表是星表的"；不是就趁现在重建一次
+     * （见 `ensureChartTargeting`）。降级表建成之后再也没有机会换掉。
+     */
+    private var warpTargetingFromChart: Boolean = false
+
+    /**
+     * 当前 [warpTargeting] 是**哪一份星图星表**建的（`null` = 不是星图表，或还没建）。
+     *
+     * 用途：`supplyAssets` 每次重组都会跑，靠它对"输入没变"下判断 —— 只要还是同一份星表、
+     * 同一个虚拟天体开关，就不重建（BUG-0111：旧实现每次都重建 800 群，主线程 5 s+）。
+     */
+    private var chartTargetingBuiltFrom: ChartCatalog? = null
+
+    /** 见 [chartTargetingBuiltFrom]：建表时「开启虚拟天体」的取值。 */
+    private var chartTargetingVirtualBodies: Boolean? = null
+
     /** 窗外宇宙工厂；换星空贴图、施加天球旋转都要用到它。 */
     private var space: PortholeSpace? = null
+
+    /**
+     * 最近一帧贴地（T3）算出的「真上方向」在 Stage 系里的单位向量
+     * （ENU 的 +Z 经 `look.enuToStage` 转过来）。
+     *
+     * 谁来写：`advanceTerrainBand` 每帧写一次；谁来读：`ring status` 只读指令，
+     * 用于判断两条天空圈的轴到底朝向天顶还是脚下（2026-11-19 BUG-0145 取证）。
+     * 非贴地时保留最后一帧的值，`ring status` 会同时打印是否贴地。
+     */
+    private var lastGroundUpStage: Vec3? = null
+
+    /**
+     * 最近一帧贴地（T3）算出的**地法线**在 Stage 系里的单位向量：
+     * `skyToStage · 锚向`，即"天体中心 → 玩家"这条外法线转到 Stage 后的方向。
+     *
+     * ## 为什么它必须与 [lastGroundUpStage] 分开存
+     *
+     * 两者在数学上**必须逐位相等**（`上Stage` 与 `地法线Stage` 都表示同一个物理量），
+     * 但它们走的是两条独立的推导链：
+     * - [lastGroundUpStage] = `enuToStage · ENU(0,0,1)`，要经过 ENU 复合（`enuFromBody`）；
+     * - 本值 = `skyToStage · 锚向`，只乘地形/星空用的那一个旋转。
+     *
+     * BUG-0145 第 2 次复现正是"两条链给出差 49.9° 的结果"，而当时的 `ring status`
+     * 拿 `轴` 与 `上Stage` 相比 —— 轴本身就是由 `上Stage` 得来的，**自证恒等于 +1.000**。
+     * 现在 `ring status` 同时打印两者的点积，用它作判据才不是自证。
+     *
+     * 谁来写：`advanceTerrainBand` 每帧写一次；谁来读：`ring status` 只读指令。
+     */
+    private var lastGroundNormalStage: Vec3? = null
 
     /**
      * 舱内那盏"中央恒星"平行光（B→A 光照方案的第二半）。
@@ -407,6 +812,139 @@ class PortholeEditorHost(context: Context) {
 
     /** 星尘网格原地替换的累计次数；[DEBUG_STAR_DUST_LOG] 打开时打进日志。 */
     private var dustMeshUpdateCount: Long = 0L
+
+    /**
+     * P0 距离测试图（`galaxy chart [on|off]`）：四块等张角、不同距离的板。
+     *
+     * 只由调试指令建（一次 `createWithMeshModel` 0.5–1.0 s），产品路径永远为 `null`。
+     * 保持字段而不是每次现建：验 A/B 时要在**同一进程、同一曝光**下前后切显隐。
+     */
+    private var galaxyDistanceChart: GalaxyDistanceChart? = null
+
+    /**
+     * V3 深度精度图卡（`surface depth [on|off] [distance <m>]`）：一屏一个距离的三格共面对照。
+     *
+     * 只由调试指令建（距离烘在顶点里，换距离要重建），产品路径永远为 `null`。
+     * 保持字段而不是每次现建：切显隐时不重建网格，A/B 才落在同一曝光下。
+     */
+    private var depthPrecisionChart: DepthPrecisionChart? = null
+
+    /** 深度图卡当前的距离（米）；`null` = 还没建过（首次默认 1 km）。 */
+    private var depthPrecisionChartDistanceM: Float? = null
+
+    /** 深度图卡当前的判据方向（`true` = 蓝块在后、`null` = 还没建过）。换方向同样要重建。 */
+    private var depthPrecisionChartNearBehind: Boolean? = null
+
+    /** 深度图卡当前的宿主（`true` = 只挂房间容器、不迁宇宙世界、`null` = 还没建过）。换宿主同样要重建。 */
+    private var depthPrecisionChartHostInRoom: Boolean? = null
+
+    /** 深度图卡当前覆盖的三格间隔（米，`null` = 用 0.1 / 1 / 10 m 三档）。换间隔同样要重建。 */
+    private var depthPrecisionChartSeparationM: Float? = null
+
+    /**
+     * T3 流式调度探针（`surface pin run`）：在设备上驱动 `TerrainStreamer` 跑生成 / 上传 / 常驻。
+     *
+     * 只由调试指令建（产品路径永远为 `null`）。按"容器换了就重建"处理：池子的实体挂在
+     * 当前 `SpatialViewContent` 上，Stage 重建后旧容器已经死了（BUG-0091 的形态）。
+     */
+    private var terrainStreamProbe: TerrainStreamProbe? = null
+
+    /** 当前探针绑在哪个容器上（`null` = 还没建）。容器换了就要换探针。 */
+    private var terrainStreamProbeContent: SpatialViewContent? = null
+
+    /** 探针用的作用域：探针跑一百多帧，必须活得比单条指令长。 */
+    private var terrainStreamProbeScope: CoroutineScope? = null
+
+    /**
+     * T3 真几何地形 rig（切片 D）：`terrainRoot` + 槽池 + 流式，产品接线。
+     *
+     * 只由 [advanceSurfaceShellBand] 在进入贴地带时驱动；产品路径永远只有一个实例。
+     * 宇宙世界重建时 rig 的 `universeWorld` 每次现取，`terrainRoot` 会自动重挂，不重建 rig。
+     */
+    private var terrainSurfaceRig: TerrainSurfaceRig? = null
+
+    /** T3 地形 rig 的**后台生成**作用域（`Dispatchers.Default`）：625 顶点 × 噪声的 CPU 活不占主线程。 */
+    private var terrainSurfaceRigBuildScope: CoroutineScope? = null
+
+    /**
+     * 地形自阴影（地平线图）的**运行期控制面**：`horizon <度>` 指令在这里写强制仰角。
+     *
+     * 它是显式字段而不是 `object` 单例（`modular-decoupling.mdc` §三）：写者只有本类的
+     * 调试指令分支，读者只有 [BakedHorizonShadowSource]。产品路径从不写它（恒为 `null`）。
+     */
+    private val terrainHorizonControls = HorizonShadowControls()
+
+    /** 地平线图数据源（唯一实例）：首次进入贴地带时建，之后一直复用（图随位移重烘）。 */
+    private var terrainHorizonBakedSource: BakedHorizonShadowSource? = null
+
+    /** 地平线图烘焙用的后台作用域：512² 采样 + 上凸包不占主线程。 */
+    private var terrainHorizonScope: CoroutineScope? = null
+
+    /**
+     * 取地平线图数据源（首次调用时建）。
+     *
+     * 懒建的理由：产品里没进过贴地带就永远不需要烘焙，而 512² 的字节缓冲、
+     * 后台作用域都是"进了地表才有意义"的东西。
+     */
+    private fun terrainHorizonSource(): HorizonShadowSource {
+        terrainHorizonBakedSource?.let { return it }
+        val scope =
+            CoroutineScope(SupervisorJob() + Dispatchers.Default).also { terrainHorizonScope = it }
+        return BakedHorizonShadowSource(controls = terrainHorizonControls, scope = scope)
+            .also { terrainHorizonBakedSource = it }
+    }
+
+    /** T3 地形 rig 当前绑定的天体 label（换天体时重新 `attach` 重建高度场上下文）。 */
+    private var terrainSurfaceRigBodyLabel: String? = null
+
+    /**
+     * T3 所有权锁存（BUG-0160 根因 D）：第一次接管要凑够内环 `3 × 3`，
+     * 之后只要还有块在画就守住 —— 否则下降时换 LOD 会让 `在画` 在 8↔9 之间抖，
+     * 每一抖都整层换画法（T2 窗面 / 地形块 / 天空穹顶一起进出），实测一次停靠跳 5 次。
+     */
+    private val terrainTakeoverLatch = TerrainTakeoverLatch()
+
+    /**
+     * T3 地形 rig 上一次 `attach` 用的**太阳方向**（天体坐标）。
+     *
+     * 太阳方向在 `attach` 时写进每块的着色器参数与顶点雾色，只在首次上传时生效一次；
+     * 所以它一变就必须重建（`sun phase` 换日面 / 夜面）。产品里同一颗天体的太阳方向恒定。
+     */
+    private var terrainSurfaceRigSunDirection: DoubleVec3? = null
+
+    /** T3 地形帧计数（节流诊断日志用，每 [TERRAIN_LOG_EVERY_FRAMES] 帧打一行）。 */
+    private var terrainDebugFrameCounter: Int = 0
+
+    /**
+     * 本帧 T3 被拒的**原因签名**（`null` = 上一帧没有拒过）。
+     *
+     * `advanceTerrainBand` 每帧都会被调用，视距不够 / 非岩质 / 高度场为空这几条会把
+     * 同一行日志打成 30 行/秒 —— 玩家在 25 km 高度悬停时能无限刷下去，把
+     * `SURFACE-GATE` / `SURFACE-EXIT` 这类真正要看的东西淹掉（BUG-0128 同一类问题，
+     * 2026-11-18 模拟器实测：8 s 内数百行）。
+     *
+     * 只在**签名变化**（换原因 / 换天体）时打一行，重试期间静默；接管成功后清空，
+     * 下一次被拒会重新打一行。签名里**不带高度**：高度每帧都在变，带进去就退化成逐帧。
+     */
+    private var terrainGateRejectKey: String? = null
+
+    /**
+     * 当前场景的**天球半径**（米）：建 `PortholeSpace` 时定下，地面天空穹顶按它算半径。
+     *
+     * 不能直接读 `PORTHOLE_SKY_RADIUS_M`：调试开关 `DEBUG_SKY_RADIUS_M` 会把实际半径
+     * 放大到 1 km / 40 km 档，穹顶必须跟着那一档走（否则要么被背景球遮住、要么盖住星点）。
+     */
+    private var portholeSkyRadiusM: Float = PORTHOLE_SKY_RADIUS_M
+
+    /**
+     * T2 曲壳带 / T3 地面的几何与外观装配（含两个穹顶模型的缓存）。
+     *
+     * 只注入地形途径：本类要算的判据与着色器参数都只依赖"本帧天体表 + 船位 + 行星系"，
+     * 途径是唯一需要组合根决定的东西（调试开关 + 真实高程资产）。见 `SurfaceBandAssembly.kt`。
+     */
+    private val surfaceBands = SurfaceBandAssembly { bodyName, body ->
+        terrainReliefFor(bodyName, body)
+    }
 
     /** 距离上一次星尘状态日志的秒数（调试日志节流用）。 */
     private var dustLogElapsedSeconds: Float = 0f
@@ -483,25 +1021,44 @@ class PortholeEditorHost(context: Context) {
     /**
      * 程序化档**当前绑定**的那张 GPU 天图（本类拥有）。
      *
-     * 与照片贴图分开持有：照片贴图的所有权在调用方（同一张还给穹顶用），
+     * 与母星系天球贴图分开持有：那张图的所有权在调用方（同一张还给穹顶用），
      * 这张只给舷窗用，所以离开程序化档时由本类 `close()`。
      */
     private var proceduralSkyTexture: TextureResource? = null
 
-    /** [proceduralSkyTexture] 是哪个星系的天图；`null` = 还没绑过。 */
-    private var proceduralSkyGalaxyId: String? = null
+    /** [proceduralSkyTexture] 对应哪个烘焙订单键（[GalaxySkyBakeOrder.key]）；`null` = 还没绑过。 */
+    private var proceduralSkyKey: String? = null
 
-    /** 程序化档正在等哪一张天图（后台烘焙中）；`null` = 没有在等。 */
+    /**
+     * 天球跟随的决策层（只在程序化档生效）。
+     *
+     * 母星系档窗外是离线全景贴图，跟随要靠离线观察者网格（方案 §3.4 / Q1=B），本轮还没做；
+     * 所以只在程序化档 [SkyFollow.enter]，其余档一律 [SkyFollow.leave]。
+     */
+    private val skyFollow = SkyFollow()
+
+    /** 上一帧的累计飞行里程（光年）：只用于 `sky follow status` 读数，避免为了打印多传一个 session。 */
+    private var lastOdometerLightYears: Double = 0.0
+
+    /** 程序化档正在等哪一张天图（后台烘焙中）；`null` = 没有在等。仍是星系 id：抵达按"进入点"那张。 */
     private var pendingProceduralGalaxyId: String? = null
 
     /**
-     * 天图注册失败过的星系 id（本次舞台生命周期内不再重试）。
+     * 已经因**天图烘不出来 / 绑不上去**而改过黑底的星系 id。
+     *
+     * 只用来把日志打成一次性（每帧重试同一个失败星系会刷屏），不参与渲染判据 ——
+     * 渲染判据始终是 `GalaxySkyTextureCache.hasFailed` 与 `proceduralSkyRetryKey`。
+     */
+    private var droppedProceduralGalaxyId: String? = null
+
+    /**
+     * 天图注册失败过的订单键（本次舞台生命周期内不再重试）。
      *
      * 不加这个的话，池子不足时每一帧都会 `TextureResource.create` 失败一次：
      * 按 72 Hz 刷日志，还会反复申请失败，把真正需要内存的路径拖得更慢。
-     * 失败后保留当前底图（通常是照片那张），窗外仍然是能看的天空。
+     * 失败后保留当前底图（通常是母星系那张），窗外仍然是能看的天空。
      */
-    private var proceduralSkyFailedGalaxyId: String? = null
+    private var proceduralSkyFailedKey: String? = null
 
     /**
      * 程序化天图的换底是否**已排进**闪光队列。
@@ -553,6 +1110,149 @@ class PortholeEditorHost(context: Context) {
     /** 到站时主星天球方向（超巡重算窗外排布用）。 */
     private var cruiseStarDirection: Vec3? = null
 
+    /**
+     * 飞行存档（P1-A7）：重启后把船放回上一轮的层级 + 船位 + 锁定目标。
+     *
+     * ## 为什么是"写最小重启状态"而不是整份会话
+     *
+     * 会话里有几十个派生量（档位时间线、扑面进度、轨道环缓存……），存下来必然与
+     * 生成器的新一轮计算结果打架。这里只存**重启后无法重算的那几样**：
+     * 层级、全局位置、系内船位、姿态、锁定。其余一律由生成器 / 组合根按这几样重算。
+     *
+     * ## 写盘时机
+     *
+     * 层级变化当场写；其余每 [FLIGHT_SAVE_INTERVAL_SECONDS] 一次（见
+     * [persistFlightIfDue]）。不做"每帧写盘"：`SharedPreferences` 是一次同步 IO。
+     */
+    private val flightSaveStore: FlightSaveStore = FlightSaveStore(appContext)
+
+    /**
+     * 舷窗布置存档（缺口 #1）：重启后恢复墙上的窗数与位置。
+     *
+     * 与 [flightSaveStore] 分开一个偏好文件：飞行存档和"房间布置"是两个主题，
+     * 清一个不该连带清掉另一个（调试 `save clear` 只清飞行存档）。
+     */
+    private val portholeStore: PortholeStore = PortholeStore(appContext)
+
+    /**
+     * 航线草稿存档（缺口 #4）：重启后导航页里还是上次编好的那条航线。
+     *
+     * 与 [portholeStore] / [flightSaveStore] 分开一个偏好文件：航线、房间布置、飞行存档
+     * 是三个主题，清一个不该连带清掉另一个。**只存草稿，不存执行进度** ——
+     * 重启后不会自动起飞（见 `RoutePlanStore` 的说明）。
+     */
+    private val routePlanStore: RoutePlanStore = RoutePlanStore(appContext)
+
+    /**
+     * 星图书签 / 最近访问存档（缺口 #20）。
+     *
+     * 与 [routePlanStore] 分开一个偏好文件：书签、航线草稿、房间布置是三个主题，
+     * 清一个不该连带清掉另一个。**只存"哪些目标"**，不存锁定 / 航段状态 ——
+     * 重启后不会自动锁定或起飞（与航线草稿同一套纪律）。
+     */
+    private val starMapNavStore: StarMapNavStore = StarMapNavStore(appContext)
+
+    /** 本轮是否已经尝试过从存档恢复（只试一次：恢复失败就装默认窗，不再反复读盘）。 */
+    private var portholeRestoreAttempted: Boolean = false
+
+    /** 注册表自上次落盘以来是否变更过。 */
+    private var portholeSaveDirty: Boolean = false
+
+    /** 距离上次落盘的秒数（变更后累计，到 [PORTHOLE_SAVE_INTERVAL_SECONDS] 才写）。 */
+    private var portholeSaveElapsedSeconds: Float = 0f
+
+    /** 是否已经挂过注册表的落盘监听（`sync()` 可能被重复调用，监听只能挂一次）。 */
+    private var portholePersistenceAttached: Boolean = false
+
+    /**
+     * 最近一次房间扫描得到的全部承载面。
+     *
+     * 为什么要在宿主留一份：`sync()` 里它是局部变量，而调试指令（`porthole list` /
+     * `porthole attach`）与平板换墙按钮需要它把"方位 / 平面 id"翻译回 `HostPlane`。
+     * 它是**扫描结果的只读快照**，不随窗的编辑变化。
+     */
+    private var roomSurfaces: RoomSurfaceSet? = null
+
+    /** 上一次写盘时的层级；`null` = 还没写过。 */
+    private var lastSavedAddress: BodyAddress? = null
+
+    /**
+     * 上一次真的写下去的那份存档。
+     *
+     * 站着不动（速度 0、姿态不变）时每 3 s 写一次完全相同的文本纯属浪费
+     * `SharedPreferences.commit()` 的同步 IO；靠它跳过"内容没变"的那一轮。
+     */
+    private var lastWrittenSave: FlightSave? = null
+
+    /**
+     * 上一次"跳过写盘"的原因（`null` = 上一次是成功写盘 / 还没试过）。
+     *
+     * 只用来把日志从"每 3 s 一行"压成"跳过原因变了才说一句"：
+     * 跃迁途中每 3 s 都跳过，刷屏会盖掉真正有用的行。
+     */
+    private var lastSaveSkipReason: String? = null
+
+    /**
+     * 待恢复的锁定目标 id（星表还没就绪时先挂在这里）；`null` = 没有待办。
+     *
+     * 存档里的锁定可能是 `chart:group/…` 这类**星表目标**，而星表 1.8 MB 是后台解析的：
+     * 场景重建时可能还没就绪，`chartTargetById` 查不到。直接放弃会让玩家重启后丢锁定，
+     * 所以留一个待办，星表就绪后补锁一次（见 [retryPendingLockRestore]）。
+     */
+    private var pendingLockRestoreId: String? = null
+
+    /** 待办已等待的游戏秒数（超过 [FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS] 就放弃并记日志）。 */
+    private var pendingLockRestoreSeconds = 0f
+
+    /** 距上次写盘累计的游戏秒数（暂停 / `deltaSeconds == 0` 不累加）。 */
+    private var flightSaveElapsedSeconds = 0f
+
+    /**
+     * 上一次"是否已飞出母星系"（`null` = 还没判过）。
+     *
+     * 返航目标只在跨界那一帧换一次（见 [updateHomeReturnTargets]）：每帧重建
+     * `WarpTargeting` 会让锁定 / 检索器缓存每帧失效。
+     */
+    private var homeReturnOutside: Boolean? = null
+
+    /**
+     * 开局目标表里那两条"母星系 / 太阳系"目标。
+     *
+     * 飞出母星系后 [HomeReturnTargets] 会把它们换成**指向原点**的动态目标；
+     * 回到母星系时没有这份备份就只能把它们整条删掉（回到原点反而锁不到家）。
+     */
+    private var baseHomeTargets: List<WarpTarget> = emptyList()
+
+    /**
+     * 航线导航请求正在飞向的天体标签（A2，2026-11-22）；`null` = 没有导航任务。
+     *
+     * **单一所有者**：只有 [requestWaypointApproach] 写它、[cancelWaypointApproach] /
+     * 到达那一帧清它。它只驱动"转向 + 档位 + 杆位"三个**意图**，
+     * 船位仍由 [advanceSystemCruise] 按既有积分推进（不摆位）。
+     */
+    private var waypointApproachLabel: String? = null
+
+    /**
+     * 已经到达的天体标签：进入目标天体的接近壳那一帧写一次，下一个导航任务开始时清空。
+     *
+     * 与 [waypointApproachLabel] 分开：到达之后要立刻**停手**（不再转向 / 推杆），
+     * 而"到过哪里"还要留给遥测判定（`ShipTelemetry.arrivedBodyLabel`）。
+     */
+    private var waypointArrivedLabel: String? = null
+
+    /** 导航转向日志的上一行时间（纳秒，`System.nanoTime`）；0 = 本段还没打过。 */
+    private var waypointSteerLogNanos: Long = 0L
+
+    /**
+     * 本帧"船到导航目标**球心**"的距离（AU）；`NaN` = 本帧没有导航任务或拿不到几何。
+     *
+     * **单一所有者**：[advanceWaypointApproach] 每帧写它；`readTelemetry` 只读。
+     * 之所以在这里缓存而不是让遥测再算一遍：天体中心表每帧只算一次
+     * （`SystemSkyFromCruise.planetCentersLocalAuDouble`），重复算会把主线程时间翻倍。
+     * 航线执行器用它判"还在不在靠近"（`ShipTelemetry.targetDistanceAu`）。
+     */
+    private var waypointDistanceAu: Double = Double.NaN
+
     /** 当前驻留的行星系（超巡刷新窗外用）。 */
     private var cruiseSystem: com.spacetraveler.universe.PlanetarySystem? = null
 
@@ -564,12 +1264,57 @@ class PortholeEditorHost(context: Context) {
     private var cruiseArrivalDistanceAu: Double = 0.0
 
     /**
+     * 抵达扑面：起点 / 终点的观测距（AU）。`0` = 没有在放扑面。
+     *
+     * 扑面期间窗外**三样东西共用同一个观测距**：中心天体、行星（`SystemSkyFromCruise`）
+     * 与轨道线（`SystemOrbitRings`）。旧实现把扑面只做在中心天体真球上、
+     * 而行星走显示约定、轨道线走物理投影，三套排布对不上（负责人 2026-11-15 报告）。
+     */
+    private var arrivalApproachFarAu: Double = 0.0
+
+    /** 抵达扑面：终点观测距（= 到站落点距，AU）。见 [arrivalApproachFarAu]。 */
+    private var arrivalApproachNearAu: Double = 0.0
+
+    /** 抵达扑面已走过的秒数；`null` = 不在扑面。 */
+    private var arrivalApproachElapsedSeconds: Float? = null
+
+    /**
+     * 扑面期间已经画到第几格轨道线（进度 1/12 一格）。
+     *
+     * 一条轨道线重建一次实测 79–95 ms（BUG-0065 的 `replaceWithMeshModel`），
+     * 5 s × 60 fps 每帧重建会把帧时间打穿。按 12 格节流 ≈ 每 0.42 s 一次，
+     * 总开销约 1 s，而"线随行星一起收缩"的观感差别在 5 s 里看不出来。
+     */
+    private var arrivalApproachRingStep: Int = -1
+
+    /**
+     * 已经**撤下窗外内容**的那个行星系 id（`null` = 当前还在系内画着）。
+     *
+     * 只做"清一次"的锁存：飞出行星系边界之后每帧都清一遍毫无意义（还会刷日志），
+     * 而回来的路径（新系统落点 0.05–0.3 AU）离门槛极远，下一帧自然就复位了 ——
+     * 所以不需要在每个 `cruiseSystem = system` 的赋值点手动重置。
+     */
+    private var detachedSystemId: String? = null
+
+    /**
      * 行星轨道线重建账本：上一次烘进网格的是"哪个船位 + 锁了哪颗行星"。
      *
      * 收成一个对象而不是两个字段，是为了让"读旧值 / 写新值"只有一种顺序 ——
      * 分开放在两个字段里，先写后判会把"锁定变了"这件事吃掉（BUG-0023）。
      */
     private val orbitRingRefresh = OrbitRingRefreshGate()
+
+    /**
+     * 轨道线的帧序号（只增不减）：每次 [refreshOrbitRings] 自增一次。
+     *
+     * 用途是 `OrbitRingRefreshGate` 的**帧数下限**（BUG-0065）：超巡时"相对位移"判据
+     * 在模拟器的低帧率下恒真，只靠它会每帧重建 13 条线（201–852 ms/次）。
+     * 帧序号让重建频率与帧率成正比，而不是反比。
+     *
+     * 只在 [refreshOrbitRings] 里自增：那是**唯一**会给轨道线记账的入口，
+     * 到站预装 / 调试摆位这些 `force` 路径也算一帧（否则它们之后会立刻再重建一次）。
+     */
+    private var orbitRingFrameIndex = 0L
 
     /**
      * 本帧画出去的那个逃逸圈轴向（**天球方向**）；`null` = 本帧没有干扰圈。
@@ -627,14 +1372,125 @@ class PortholeEditorHost(context: Context) {
     private var surfaceContactLatched: Boolean = false
 
     /**
-     * 本帧真正发生接触的天体名；`null` = 本帧没有接触。
+     * 本帧生效的**表面接触模式**（飞行 / 降落）。
      *
-     * 只用于日志：`SURFACE-GATE` 需要说清"贴的是哪颗"，否则多颗天体同时在近处时
-     * 分不清是行星还是主星触发的撞停。
+     * 2026-11-19 产品口径：飞行模式贴到 **100 m** 就重置回 100 m、不锁存、可以继续飞；
+     * 降落模式才固定在地面 5 m 且锁存后不能移动。
+     *
+     * 2026-11-19 第 3 条起它**可变**：玩家在驾驶台按「降落」→ [requestLanding] 切成
+     * [SurfaceContactMode.LANDING]，落到 5 m 并锁存；起飞（背对天体 + 杆位过线）或
+     * 中途取消（[cancelLanding]）切回 [SurfaceContactMode.FLIGHT]。
+     *
+     * 切换只允许发生在这三个入口里（组合根选模式），**不要**在帧循环里按条件随手指派 ——
+     * 那会让"贴到 5 m 是重置还是锁存"变成不可预测的状态。
+     */
+    private var surfaceMode: SurfaceContactMode = SurfaceContactMode.FLIGHT
+
+    /** 全息地形盘（悬在座舱里那块圆盘）；场景重建时重新挂。 */
+    private var landingHologram: LandingHologram? = null
+
+    /** 最近一次降落评估（按 [LANDING_ASSESS_INTERVAL_NANOS] 刷新）；`null` = 下方没有地形。 */
+    private var landingReading: LandingSite.Reading? = null
+
+    /** [landingReading] 对应的天体名（界面与日志用）。 */
+    private var landingBodyLabel: String? = null
+
+    /**
+     * **地表接近控制器**（纯逻辑）：阶段、目标高度、扫描与起飞都由它决定。
+     *
+     * 组合根只做两件事：把本帧读数（离地高度 / 倾角 / 脚下判定）喂进去，
+     * 把返回的 [SurfaceCommand] 落成船位。这样"什么时候算摆平、扫描多久算失败、
+     * 5 m 与 100 m 的到位判据"全部可以在 JVM 里验（见 `SurfaceApproachTest`）。
+     */
+    private val surfaceApproach = SurfaceApproach()
+
+    /**
+     * 当前航线执行器；`null` = 没有在跑航线。
+     *
+     * 它只持有游标与阶段（纯逻辑），并**只通过 [ShipOperations] 发意图**：
+     * 不摆位、不改船位。导航 / 降落 / 起飞的落地由本类实现的那份消费者负责，
+     * 见 [hostShipOperations]。这样"停靠后要不要起飞""产品拒绝降落怎么办"
+     * 可以直接在 JVM 里验（`RouteDirectorTest`），不需要模拟器、不需要 SDK。
+     */
+    private var routeDirector: RouteDirector? = null
+
+    /**
+     * 是否正在进行地表接近（自动降落 / 摆平 / 扫描 / 停靠 / 起飞）。
+     *
+     * 只读：写入口是 [surfaceApproach] 的 `begin` / `cancel` / `beginTakeoff`。
+     * 以前它是一个裸 `Boolean`，与控制器各存一份状态，现在合成一份。
+     */
+    private val landingDescentActive: Boolean get() = surfaceApproach.isActive
+
+    /** 自动下降的目标：天体中心（AU，双精度）。 */
+    private var landingTargetCenterAu: DoubleVec3? = null
+
+    /** 自动下降的目标：该天体的解析高度场。 */
+    private var landingTargetTerrain: TerrainHeightField? = null
+
+    /** 自动下降的目标：平均球面半径（米）。 */
+    private var landingTargetSurfaceRadiusM: Double = 0.0
+
+    /**
+     * 产品层主动放弃接近时给出的原因，等航线执行器下一帧取走。
+     *
+     * 为什么需要中转：`SurfaceApproach` 的扫描超时会在 [advanceSurfaceApproach] 里
+     * 直接取消接近，等到 [advanceRoute] 看遥测时阶段已经是 `IDLE`，产品给的原因
+     * （`SCAN_TIMEOUT`）就丢了，只能记成笼统的"接近被取消"（审查 #14）。
+     * 唯一写者：[advanceSurfaceApproach]；唯一读清者：[advanceRoute]。
+     */
+    private var pendingApproachAbortReason: RouteSkipReason? = null
+
+    /** 上一次做降落评估的时刻（纳秒）：5 Hz 足够，坡面不会一帧一变。 */
+    private var landingAssessNanos: Long = 0L
+
+    /**
+     * 上一次评估对应的天体中心（AU，双精度）。
+     *
+     * 换天体时必须立刻重算（不能等节流窗口）：船从行星飞到卫星上时，
+     * 沿用行星的读数会让盘面和按钮在最多 200 ms 里描述另一颗星的地面。
+     * `null` = 上一次评估时下方没有可降落的陆地。
+     */
+    private var landingAssessCenterAu: DoubleVec3? = null
+
+    /** 上一次打日志的判定键：只在"能不能降落 / 为什么不能"变化时打一行。 */
+    private var landingVerdictLogKey: String? = null
+
+    /**
+     * **着陆锁存**：飞船已经停在 [SurfaceContactMode.LANDING] 的 5 m 悬停上，直到玩家
+     * "背对天体 + 杆位过起飞线"才解除。
+     *
+     * 与 [surfaceContactLatched] 分开的原因：那个只表示"本帧检测到接触"（刷回的动作是径向的，
+     * 切向飞出间隙的那一帧就不算接触），而这一份表示"船确实停在表面不动" ——
+     * 它是"降落看风景"能停住的那把锁（见 [LandingHold]）。
+     *
+     * **飞行模式不会置它**（[SurfaceContactMode.FLIGHT.latchesOnFloor] = false）：
+     * 飞行中贴地只重置高度，不锁存。
+     */
+    private var landedLatched: Boolean = false
+
+    /** 着陆锁存对应的天体名（起飞 / 着陆日志用）；`null` = 没有在着陆。 */
+    private var landedBodyLabel: String? = null
+
+    /**
+     * 本帧**物理半角最大**（也就是压在脸上）的那颗天体的名字；`null` = 本帧没有天体。
+     *
+     * 用途有两处，语义不同，别混：
+     *
+     * - **HUD「天体」行**：只在它真的"贴近"时报（进了曲壳带或干扰范围），见 [hudExtrasOf]；
+     * - **`SURFACE-GATE` 日志**：撞停那一帧读它，说清"贴的是哪颗"，
+     *   否则多颗天体同时在近处时分不清是行星还是主星触发的撞停。
+     *
+     * 以前只在撞停时写，于是贴着月面（半角 80°、窗外全是地表）时 HUD 仍报
+     * 「视野内没有贴近的天体」—— BUG-0064。
      */
     private var contactBodyLabel: String? = null
 
-    /** 本帧接触时的**最小离地高度**（米，可为负 = 已进入地形内部）。只用于日志读数。 */
+    /**
+     * [contactBodyLabel] 那颗天体的**离地高度**（米，可为负 = 已在地形内部）。
+     *
+     * 岩质走解析高度场的扫掠最小值（与撞停判据同一个数），其余走平均球面。
+     */
     private var contactAltitudeM: Double = 0.0
 
     /**
@@ -644,6 +1500,90 @@ class PortholeEditorHost(context: Context) {
      * 而离地高度对大小天体不能横向比较（同样 1000 km，恒星几乎没有张角）。
      */
     private var contactHalfAngleDegrees: Float = 0f
+
+    /**
+     * 贴地取证的**当地太阳高度角覆盖**（度）：`null` = 按真实几何。
+     *
+     * 语义：把主星方向的**仰角**换成这个值，方位角保持不变（见 [SurfaceSunPhase]）。
+     * 粘性：设了之后一直生效，`land` / `planet` 重新摆位也不会清 —— 取证时要反复改高度与
+     * 视角，每次都得重发相位会让人漏掉。`sun phase auto` 清回真实几何。
+     */
+    private var landingSunPhaseDeg: Double? = null
+
+    /**
+     * `sun phase` 覆盖仰角时用的**当地天顶**（天体固定系单位方向，见 [SurfaceSunPhase]）。
+     *
+     * 缺省 `(0,0,−1)` = 旧落点（0°N 180°E）的天顶。`land ... <纬度> <经度>` 摆位时改成
+     * 那个子点的外法线：写死不动的旧常量在撒哈拉上会把"太阳 30°"算成"太阳 −18°"
+     * （2026-11-20 实测 `太阳·地法线 = −0.31`，要求 +0.50），取证画面整窗发黑。
+     * `sun phase` 本身粘性，所以这个天顶也必须跟着落点更新，而不是只在指令里设一次。
+     */
+    private var landingSunZenithBody: DoubleVec3 = DoubleVec3(0.0, 0.0, -1.0)
+
+    /**
+     * 当前生效的地形**生成途径**标识（`relief` 指令可改；初值 = 编译期 [DEBUG_TERRAIN_RELIEF]）。
+     *
+     * 为什么要能在运行时改：[DEBUG_TERRAIN_RELIEF] 是常量，换一次途径要重装一次包，
+     * 而"多条途径做交叉对比"要求同机位 / 同太阳高度 / 同云量下只变途径这一个变量。
+     * 只有 [DEBUG_TERRAIN_RELIEF_BODIES] 里的天体读它，其余天体恒走程序化。
+     */
+    private var activeTerrainReliefId: String = DEBUG_TERRAIN_RELIEF
+
+    /**
+     * 最近一次 `land` 摆位的入参；`null` = 本会话还没贴地摆过位。
+     *
+     * 用途唯一：换地形生成途径之后**用同一组参数重摆一次**。不重摆的话船仍在"按旧途径
+     * 算出来的地面上方 N 米"，而新途径在那一点的地形可能高出/低出几公里 ——
+     * 2026-11-20 实测切到 `procedural` 后同一落点离地变成 2 360 m，T3 视距判据
+     * （上限 87 m）当场退回 T2，A/B 两帧一个是 T3 真几何、一个是 T2 曲壳带，比的是渲染器不是途径。
+     *
+     * @property altitudeM `land` 的第一个参数（离地高度，米）
+     * @property planetIndex 行星下标；`null` = 地球
+     * @property latitudeDeg 纬度（度）；`null` = 默认落点
+     * @property longitudeDeg 经度（度）；`null` = 默认落点
+     */
+    private data class LandRequest(
+        val altitudeM: Double,
+        val planetIndex: Int?,
+        val latitudeDeg: Double?,
+        val longitudeDeg: Double?,
+    )
+
+    /** 上一次 `land` 的入参（见 [LandRequest] 为什么需要它）。 */
+    private var lastLandRequest: LandRequest? = null
+
+    /**
+     * `face window` 待校验的对准（天体 label + 目标窗外法线 + 写入前的旋转），下一批帧消费。
+     *
+     * 为什么要带"写入前的旋转"：`face window` 写的是飞船姿态，天球层要到**之后某一帧**才按
+     * 新姿态摆过；只等一帧会读到旧旋转，量出来的是**写入前**的夹角（实测把 0.02° 读成 31°）。
+     * 所以这里等"生效旋转真的换掉"再量，并给一个帧数上限兜底（等不到就明说没生效）。
+     */
+    private var pendingFaceCheck: PendingFaceCheck? = null
+
+    /**
+     * 一次待校验的对准。
+     *
+     * @property label 对准的天体 label（与 `SkyBody.label` 同一套）
+     * @property outward 目标窗外法线（Stage 单位向量）
+     * @property rotationBeforeWrite 写姿态那一刻的生效天球旋转（用它判"已经换过来了"）
+     * @property framesLeft 还能等几帧；归零仍没换过来就打"未生效"
+     */
+    private data class PendingFaceCheck(
+        val label: String,
+        val outward: Vec3,
+        val rotationBeforeWrite: FlightQuat,
+        var framesLeft: Int,
+    )
+
+    /**
+     * 本帧 T2 曲壳带的**判据读数**（`surface gpu status` 的尾巴）。
+     *
+     * 记录"窗口该不该画地表"的三个输入 —— 物理半角 / 眼距 / 有没有 GPU 参数 ——
+     * 因为"窗外什么都没有"既可能是没进带、也可能是进了带但贴图没建好，
+     * 两者在日志里长得一样（本项排查踩到）。
+     */
+    private var surfaceBandReadout: String? = null
 
     /**
      * 岩质行星的解析高度场缓存（按行星名）。
@@ -661,13 +1601,25 @@ class PortholeEditorHost(context: Context) {
     private val terrainFieldsByPlanetName = mutableMapOf<String, TerrainHeightField>()
 
     /**
-     * T2 曲壳带是否处于激活状态（回滞：60° 进入、58° 退出）。
+     * 中心天体的解析高度场缓存（`P2-B7`）：每个行星系只有一份**平坦伪高度场**。
+     *
+     * 键是 `"flat/<行星系 id>"`：种子按 `"<行星系 id>/center"` 派生，
+     * 换系即换键，不会把上一颗恒星的高度场带过去。
+     * 恒星 / 中子星 / 白矮星共用同一形态（只差半径），所以不需要按类型分开缓存。
+     */
+    private val centerTerrainFieldsBySystem = mutableMapOf<String, TerrainHeightField>()
+
+    /**
+     * T2 曲壳带的接管判定（进入阈值 + 锁定 + 回滞退出）。
      *
      * 与 `SurfaceBandSelector` 同样只由渲染侧单线程读写；不共用那个选择器是因为
      * 它的状态属于"玩家脚下那颗天体"，而这里是"窗外最大那颗"——贴地看一颗行星时，
      * 窗外另一颗远处天体的张角完全可能更大，两者的带不一定是同一条。
+     *
+     * 阈值在**进带那一刻锁定**：接管阈值取决于眼到窗距离，走动会让它漂移
+     * （0.5 m ≈ 3.6°，与 2° 的回滞同量级），不锁就会在临界角上来回硬切（BUG-0071）。
      */
-    private var surfaceShellBandLatched: Boolean = false
+    private val surfaceHandover = SurfaceHandoverLatch()
 
     /**
      * 上一帧的升档锁状态，用来把「锁上 / 解锁」打成分辨率更高的一行日志。
@@ -678,23 +1630,120 @@ class PortholeEditorHost(context: Context) {
     private var upshiftLockLatched: Boolean = false
 
     /**
+     * 上一帧窗外是否画着**天体世界视界线**（`WorldHorizon`）。
+     *
+     * 只做两件事：一是收线阈值的那点滞回（`WorldHorizon.shouldDrawRing` 的输入），
+     * 二是"亮起 / 收起"各打一行日志。**不参与**任何飞行判定。
+     */
+    private var horizonRingVisible: Boolean = false
+
+    /**
+     * 视界限速是否已经打过"进界"那行日志。
+     *
+     * 限速是每帧夹的（每帧都会真的改状态），但日志只在**第一次真的压下来**时打一行，
+     * 否则 60 Hz 会把 logcat 刷满。
+     */
+    private var horizonSpeedCapLogged: Boolean = false
+
+    /**
      * 上一帧是否处在**逃逸锥**内（背对天体），用来打「进入 / 离开」的日志。
      *
      * 与 [upshiftLockLatched] 分开：锁存是回滞用的，这个是玩家朝向的实时状态。
      */
     private var escapeConeLatched: Boolean = false
-    /** 程序化天图绑定失败后允许再试一次的星系 id。 */
-    private var proceduralSkyRetryGalaxyId: String? = null
+    /** 程序化天图绑定失败后允许再试一次的订单键。 */
+    private var proceduralSkyRetryKey: String? = null
 
     /**
-     * 跃迁途中正在显示的远方目标星系 impostor 的 id；`null` = 当前没挂。
+     * `galaxy sky` 指令要求落地验收的那张天图的**订单键**；`null` = 没有待导出。
      *
-     * 用来在窗口提交 / 空中退出时只清「途中占位」，避免误清虚空档的团成员层。
+     * 为什么记键而不是星系 id：跟随重烘之后同一颗星系有多张合法天图，
+     * 只有键能把"要导出哪一张"说清楚（[GalaxySkyBakeOrder]）。
+     */
+    private var debugSkyDumpKey: String? = null
+
+    /**
+     * 跃迁途中正在显示的远方目标星系占位（impostor）的 id；`null` = 当前没挂。
+     *
+     * 只用来记"要不要清"和打日志。占位本身是**独立实体**（不顶替团成员层），
+     * 角径 / 亮度的逐帧更新由 `PortholeSpace.setVoidGalaxyImpostorLook` 自己节流。
      */
     private var warpApproachImpostorGalaxyId: String? = null
 
     /** 窗口期已对某个星系发起过提交（避免每帧重复 requestSkySwap）。 */
     private var warpSkyCommitRequestedGalaxyId: String? = null
+
+    /**
+     * 当前停靠的**无内部结构**目标（团 / 星系）：id、种类、方向与成员数；`null` = 没有。
+     *
+     * 与 [FlightSession.dockedStructureId] 分工：
+     *
+     * | 谁 | 记什么 |
+     * | --- | --- |
+     * | 会话 | 事实（"我停在哪"），供挡路闸门与日志用 |
+     * | 本组字段 | 演出（画什么、从哪开始），随抵达记录一次性写入 |
+     *
+     * 为什么方向不向会话要：抵达后 `warp.target` 已被清掉（抵达 = 三条解除锁定之一），
+     * 而**窗外构图还要它**。在抵达那一刻抄一份是最省事、也最不会漂的做法。
+     */
+    private var dockedStructureTarget: WarpTarget? = null
+
+    /** 停靠演出已经跑了多少秒（`null` = 没有停靠演出）；驱动 [DockingSweep]。 */
+    private var dockedStructureElapsedSeconds: Float? = null
+
+    /**
+     * 上一次把停靠构图交给窗外时的包络半角（度）；`-1` = 还没交过（下一帧必须交一次）。
+     *
+     * **不要**用它当"每帧重算"的判据：`showVoidGalaxies` 会重建整个 mesh（300 多片），
+     * 每帧重建就是 BUG-0104 的形状（贴片按亮度重建、实测 9.6 次/秒掉帧）。
+     * 只在角径真的变了 [DOCKED_COMPOSITION_STEP_DEG] 才重建。
+     */
+    private var dockedCompositionHalfAngleDeg: Float = -1f
+
+    /**
+     * 停靠结构的**特征半径**（ly）；`0` = 还没算（不是结构 / 已经收尾）。
+     *
+     * 由 [StructureDockScale] 按目标类别与星表成员数估出来，只服务"角径该多大"这一件事。
+     * 与 [dockedStructureDiameterLightYears] 同时写入，分开命名是因为判据用直径、几何用半径。
+     */
+    private var dockedStructureRadiusLightYears: Double = 0.0
+
+    /** 停靠结构的**特征直径**（ly）；日志与"位移占直径多少"的判据用它。 */
+    private var dockedStructureDiameterLightYears: Double = 0.0
+
+    /**
+     * 停靠以来沿"船 → 结构中心"的**径向累计位移**（ly，正 = 靠近，负 = 远离）。
+     *
+     * 逐帧用 `速度 · 指向结构的方向 × dt` 积分，而不是读 `FlightState.positionMeters`：
+     * 后者是天球坐标里的累计量，跃迁档下是 1e26 m 量级的 `Float`，两个大数相减会把
+     * 亚光速的位移（一分钟几百 km）整个吃掉。这里只累加停靠期间的那一段，量级正确。
+     *
+     * 单一所有者是本组（演出层）：它只影响**渲染角径**，绝不回写速度 / 距离 / 层级。
+     */
+    private var dockedRadialTravelLightYears: Double = 0.0
+
+    /**
+     * 构图重建的冷却（秒）。
+     *
+     * 远离速度到跃迁档时角径每秒可变上百度的量级；只靠 [DOCKED_COMPOSITION_STEP_DEG]
+     * 会每帧重建一次 400 多片的 mesh（BUG-0104 的形状）。冷却把重建压到最多 4 次/秒；
+     * 那个速度下结构本来就在 1 s 内缩成一个点，跳变看不出来。
+     */
+    private var dockedCompositionCooldownSeconds: Float = 0f
+
+    /** 上一次因几何变化重建构图时，位移占结构直径的**整数百分比**（日志分桶用，防刷屏）。 */
+    private var dockedLoggedTravelPercent: Int = -1
+
+    /** 本次停靠是否已经打过"滑行结束"的那一行几何读数（每次停靠只打一次）。 */
+    private var dockedSweepSettledLogged: Boolean = false
+
+    /**
+     * 挡路闸门的**锁存**状态（回滞用）：上一帧是否已经挡住。
+     *
+     * 必须在这里而不是在 `StructureApproachGate` 里：纯函数不持有状态，回滞的"上一帧"
+     * 是组合根的事（与 `upshiftLockLatched` 同一个写法）。
+     */
+    private var structureApproachBlockedLatched: Boolean = false
 
     /** 距离上一次操作面输入日志的秒数（[DEBUG_FLIGHT_INPUT_LOG] 节流用）。 */
     private var inputLogElapsedSeconds: Float = 0f
@@ -716,6 +1765,20 @@ class PortholeEditorHost(context: Context) {
 
     /** 上一次记入日志的跃迁目标 id；用于"锁定 / 清空"各打一行。 */
     private var lastLoggedWarpTargetId: String? = null
+
+    /**
+     * 上一次记入日志的"无目标跃迁档位"；`null` = 上一次不是无目标跃迁。
+     *
+     * 只在档位变化时打一行 `WARP-TARGET: 无目标跃迁`：跃迁档一帧就跨完，做成心跳会刷屏。
+     */
+    private var lastLoggedTargetlessTier: ThrottleTier? = null
+
+    /**
+     * "升档被拒（无目标）"是否已经报过；`true` 时不再重复打日志。
+     *
+     * 复位条件见 `logTierTransition`：目标出现、或杆离开越界区 —— 那一轮推杆才算结束。
+     */
+    private var reportedNoTargetUpshift: Boolean = false
 
     /**
      * 上一次记入日志的"船头候选"目标 id；候选变化那一次打一行。
@@ -832,6 +1895,206 @@ class PortholeEditorHost(context: Context) {
     private val skyBackdrop = SkyBackdropTransition()
 
     /**
+     * 跃迁逼近的**模型一侧**（贴脸 3D 星系：底盘 + 6 k 星点）。
+     *
+     * `null` = 舞台上还没有空间内容（`space` 没建出来）。首次进入逼近窗口时延迟创建：
+     * 它要拿 `SpatialViewContent`，而那东西在舞台就绪之前不存在。
+     */
+    private var warpApproachRig: WarpApproachRig? = null
+
+    /**
+     * 上一次打进日志的"本段段表"（目标星系 id + 本段是否会换天），用来避免每帧重复打。
+     *
+     * 段表按"会不会换天"分两套（BUG-0159），一次跃迁里可能先过一个不换天的团航点、
+     * 再过一个换天的星系航点 —— 这两次切换各要留一行，否则事后没法从日志判断
+     * "这一段没白闪是段表如此，还是白闪丢了"。
+     */
+    private var approachStageTableLoggedGalaxyId: String? = null
+
+    /** 与 [approachStageTableLoggedGalaxyId] 配对：那次日志记的是"会换天"还是"过站"。 */
+    private var approachStageTableLoggedSkySwap: Boolean = true
+
+    /**
+     * 星系**离别**的模型一侧（需求 1b：飞出星系后那颗星系退远、缩成一颗像素）。
+     *
+     * 与 [warpApproachRig] 分开两件：两个驱动者共用一个实体时，"逼近窗口一关就隐藏"
+     * 会顺手把离别的模型也藏掉（可见性双写）。首次离开星系时延迟创建。
+     */
+    private var galaxyDepartureRig: GalaxyDepartureRig? = null
+
+    /**
+     * 星系**底盘**走哪条路：`true` = 片元着色器现画（不烘 32² 贴片）。
+     *
+     * ## 为什么是组合根唯一开关
+     *
+     * `gpu-dual-path.mdc` 与 ADR-0022 §3 都要求"两版共用接口、斜切只在组合根"。
+     * 三处建 `WarpApproachRig` / `GalaxyDepartureRig` 都把 [galaxyDiskUsesShader] 直接传下去，
+     * 其它任何地方都不许再判断一次。
+     *
+     * ## 探测为什么要做一次真的加载
+     *
+     * `isAvailable()` 会完整解析节点图（不是"bundle 里有这个文件"）—— 只有这样才能保证
+     * "可用性判定过了"就等于"运行时真的能建"。失败时退回 CPU 烘贴片，日志写明退的是什么。
+     */
+    private val galaxyDiskUsesShader: Boolean by lazy {
+        val available = GalaxyDiskShader.isAvailable()
+        Log.i(
+            "SpaceTraveler",
+            if (available) {
+                "GALAXY-DISK: 底盘走着色器（盘面现画，不烘贴片）"
+            } else {
+                "GALAXY-DISK: 底盘退回 CPU 烘贴片（着色器材质不可用，见上一行原因）"
+            },
+        )
+        available
+    }
+
+    /**
+     * 当前是否处于**跃迁疾驰档**（`tier ≥ JUMP_SECTOR` 且在 TRANSIT、逼近相位不是 PERFORMANCE）。
+     *
+     * 由 `advanceWarpShear` 每帧算一次、供三处读：窗外剖面（熄天球）、
+     * 星尘光束长度、红移色层。缓存在这里是"本帧只算一次"的约定。
+     */
+    private var warpShearActive = false
+
+    /**
+     * 红移 / 蓝移遮罩的**淡入淡出系数**（`0..1`）。
+     *
+     * ## 为什么需要它（BUG-0105）
+     *
+     * 旧实现退出疾驰档那一帧直接把色层不透明度写成 0 —— 表现是"降档时红移现象突然消失"。
+     * 物理上降档就是**减速**，红移该随速度退，不该一刀切断。现在改成按
+     * [WarpRedshiftCurtain.FADE_SECONDS] 线性收，降档 / 退出 / 表演接管共用同一条收尾。
+     */
+    private var shearCurtainFade = 0f
+
+    /**
+     * 遮罩波浪的**累计相位**（弧度，单调递增）。
+     *
+     * ## 为什么不再存"秒"
+     *
+     * 2026-11-16 起换档时波速也要渐变（2 s）。旧写法是 `相位 = 秒 × 本帧波速`，
+     * 波速一变相位立刻跳（`0.45 → 1.75` 等于相位乘 3.9），边缘形状会闪一下。
+     * 现在每帧用**当帧波速**累加弧度，速度过渡期间相位连续。
+     */
+    private var shearCurtainPhaseRadians = 0f
+
+    /**
+     * 这一帧遮罩的**外观**（色相 / 边缘极角 / 破碎 / 波速 / 亮度 / 梭半径）。
+     *
+     * 组合根每帧用 [WarpRedshiftCurtain.approachTuning] 把它往目标档位的值推，
+     * 于是"换档后颜色与边缘拉伸在 2 s 内渐变"是几何与色相一起平滑，不是只淡不换。
+     * `null` = 还没建过（第一帧直接取目标值，不做过渡）。
+     */
+    private var shearCurtainTuning: WarpRedshiftCurtain.Tuning? = null
+
+    /**
+     * 本帧遮罩外观的非空读取（[advanceShearCurtainTuning] 在同一帧已经推进过）。
+     *
+     * 兜底取最低疾驰档：只会在"从未进过疾驰档就有人读它"时命中，那种情况下
+     * 遮罩本身是淡出状态，取哪一档都不影响画面，但避免用 `!!` 留一个可崩点。
+     */
+    private val currentShearCurtainTuning: WarpRedshiftCurtain.Tuning
+        get() = shearCurtainTuning ?: WarpRedshiftCurtain.tuningOf(ThrottleTier.JUMP_SECTOR)
+
+    /** 距上一次重建遮罩网格过了多少秒（按 [WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS] 节流）。 */
+    private var shearCurtainSinceRebuild = 0f
+
+    /** 遮罩是否已经建过实体（第一次进入疾驰档时建，之后只换网格）。 */
+    private var shearCurtainBuilt = false
+
+    /**
+     * 遮罩朝向是否**相对航向翻 180°**（`shear curtain flip`，**只给调试用**）。
+     *
+     * ## 它解决什么
+     *
+     * 前蓝 / 后红是按航向分的，而舷窗固定在房间里；飞船转向时整片星空跟着转，
+     * 所以模拟器这间房**唯一那扇窗永远朝着航向看**，船尾那片红幕没有窗口能看见。
+     * 翻 180° 后同一扇窗就能核对红幕（色表、`(1−t²)` 淡出、边缘破碎）。
+     *
+     * 默认 `false`；产品路径不会写它，只有调试指令会。
+     */
+    private var shearCurtainFlipped = false
+
+    /**
+     * 只给**水幕**用的档位覆盖（`shear tier <档位名>`，**只给调试用**）。
+     *
+     * ## 为什么不能用真实档位
+     *
+     * 跃迁途中档位由速度带推出来：实测强制写 `tier jump_observable` 之后，**下一次状态回读
+     * 已经退回 `jump_intergalactic`**。于是"档越高、边缘越破碎、波浪越快"这条观感
+     * 在模拟器上没法停在两档上 A/B。
+     *
+     * 这里只覆盖 `WarpRedshiftCurtain.build(tier = ...)` 的入参，不动飞行状态。
+     * `null` = 用 `session.tier()`（产品行为）。
+     */
+    private var shearCurtainTierOverride: ThrottleTier? = null
+
+    /**
+     * 疾驰档那段"船尾星系后掠"用的是哪个星系；`null` = 没在放（或已放完）。
+     *
+     * 与真实离别共用 [galaxyDepartureRig]，差别只在**方向（船尾）与速度（×5）**。
+     */
+    private var shearDepartureGalaxyId: String? = null
+
+    /**
+     * 上一次看到的所在星系（`WarpLocation.galaxyId` 的上一帧值）。
+     *
+     * 离别判据是"它从**非空变 null**"：空中退出 / 落到团内虚空会这样，
+     * 而 `A → B`（直接跃到另一个星系）不是离别 —— 那一趟由逼近表演负责。
+     */
+    private var lastSeenGalaxyId: String? = null
+
+    /**
+     * `galaxy leave` 演示要离别的星系 id；`null` = 没有演示在跑。
+     *
+     * 只给模拟器取证用（真实离别要先飞进星系再跃出去，而空间面板在模拟器上拖不动，KB C13）。
+     */
+    private var departureDemoGalaxyId: String? = null
+
+    /** 离别演示的时钟倍率：`1` = 真实 5 s，`0.5` = 放慢一倍便于逐帧截图。 */
+    private var departureDemoSpeed: Double = 1.0
+
+    /**
+     * 「盘外边界」的位置积分器（需求 1b 的产品触发条件之一）。
+     *
+     * 与天球跟随的 `SkyFollow` **分开一个实例**，理由是职责不同：跟随只在程序化档跑
+     * （母星系档窗外是离线全景，还没有网格），而"离开星系"对每一颗星系都要判。
+     * 数学是同一个 `GalacticOdometry`，基线也同一条（进入点半径 8.15 kpc、里程取累计值）。
+     *
+     * 只在**不在跃迁途中**时累加里程：跃迁是"跳过一段路"，不该因为一次长距离跃迁
+     * 就把飞船算到盘外；要离开得靠"一直往外飞"。
+     */
+    private val galaxyBoundaryOdometry = GalacticOdometry()
+
+    /** 边界积分器的里程基线（光年）：与 `SkyFollow` 同一条尺子（会话累计里程）。 */
+    private var lastBoundaryOdometerLightYears = 0.0
+
+    /**
+     * 逼近白闪当前的不透明度（第 ⑤⑥ 段，0 = 不闪）。
+     *
+     * 与 [skyBackdrop] 的闪光壳**共用同一层壳**（`setSkyCoverOpacity`）：
+     * 两个来源各写自己的值，写入时取较大者，谁都不会把对方盖掉或被对方盖掉。
+     */
+    private var approachFlashCover: Float = 0f
+
+    /** 背景切换机本帧的不透明度（与 [approachFlashCover] 取 max 后写给闪光壳）。 */
+    private var skyBackdropCoverOpacity: Float = 0f
+
+    /**
+     * `galaxy approach` 演示要贴脸的星系 id；`null` = 没有演示在跑。
+     *
+     * 只给模拟器取证用（真实逼近在模拟器上走不通：空间面板拖不动，KB C13）。
+     * 有值时 [advanceWarpApproach] 改用墙钟，而不是 [FlightSession] 的跃迁窗口。
+     */
+    private var debugApproachGalaxyId: String? = null
+
+    /** 演示时钟倍率：`1` = 真实 10 s 走完六段，`0.5` = 放慢一倍便于逐段截图。 */    private var debugApproachSpeed: Double = 1.0
+
+    /** 演示开始时刻（`System.nanoTime()`，纳秒）；`0` = 没有演示在跑。 */
+    private var debugApproachStartedNanos: Long = 0L
+
+    /**
      * 待执行的切换动作；`null` = 当前没有切换在进行。
      *
      * 值本身也是"资产已就绪"的信号：调用方只在**解码完成之后**才请求切换
@@ -886,6 +2149,22 @@ class PortholeEditorHost(context: Context) {
     /** 是否还有一次"把平板搬到玩家附近"没落地（头姿没到 / 背板还没挂上）。 */
     private var tabletRefreshPending = false
 
+    /**
+     * 本次会话是否已经读过"上次放置位置"。
+     *
+     * 只读一次：玩家第一次看到平板时沿用上次的位置；之后每次点"打开平板终端"
+     * 都按"眼前右侧 45°"重新摆（否则召唤按钮看起来没反应）。
+     */
+    private var tabletPoseRestoredOnce = false
+
+    /**
+     * 本次会话是否已经"自动收起 2D 首页面板"。
+     *
+     * 收起只是一次动作（平台没有"位置"可设），所以只做一次；之后玩家可以用
+     * `panel show` 或平板上的「首页面板」开关恢复，不会被反复抢走。
+     */
+    private var homePanelAutoCollapsed = false
+
     /** 玩家点过"打开平板终端"、但背板当时还没挂上：挂上后要补放一次。 */
     private var tabletTerminalRequested = false
 
@@ -895,8 +2174,8 @@ class PortholeEditorHost(context: Context) {
     /** 注册进 [TabletTerminalLink] 的处理器；必须是稳定引用，注销时才能对上。 */
     private val tabletTerminalHandler: () -> Unit = { showTabletTerminal() }
 
-    /** 已经为哪一份房间数据建过场景（避免同一份数据重建两次）。 */
-    private var appliedSource: String? = null
+    /** 已经为**哪一份**房间数据建过场景（扫描序号，避免同一份数据重建两次）。 */
+    private var appliedScanToken: Int = -1
 
     /**
      * 在 `attachments` 作用域里登记平板面板。
@@ -906,6 +2185,11 @@ class PortholeEditorHost(context: Context) {
      */
     fun registerPanel(builder: AttachmentPanelBuilder) {
         builder.registerSettingsTablet(this)
+        // 桌侧星图控制面板：与设置平板同在 attachments 作用域里登记，
+        // 实体由 `starMapHost.bindPanel` 挂到圆柱桌旁的背板上（见 `StarMapPanelRegistration`）。
+        // 语言写进 host 的 state（面板不在平板 Compose 树里，注入 CompositionLocal 传不进去）。
+        starMapHost.updatePanelTexts(readoutTextsOf(languageSettings.language))
+        builder.registerStarMapPanel(starMapHost)
     }
 
     /**
@@ -930,6 +2214,15 @@ class PortholeEditorHost(context: Context) {
      */
     fun attachWindowNavigator(navigator: SpatialNavigator) {
         windowNavigator = navigator
+        // 中间 45° 视野必须清空（需求 5b）。三件装置里只有这一件**不是我们的实体**：
+        // 平台文档明确写 "The default WindowContainer does not support configuring its
+        // position when opened"（KB：spatial-sdk_..._declare-a-windowcontainer.md），
+        // 所以只能收起。收起是可逆的（`restoreWindowContainer`），平板端有开关。
+        if (!homePanelAutoCollapsed) {
+            homePanelAutoCollapsed = true
+            val result = setHomePanelVisible(false)
+            Log.i(TAG_EDITOR_HOST, "CABIN-LAYOUT: 进入 Stage 自动收起 2D 首页面板（$result）")
+        }
     }
 
     /**
@@ -994,7 +2287,18 @@ class PortholeEditorHost(context: Context) {
             }
             return
         }
-        val pose = tabletPoseNearViewer(head.positionM, head.forward)
+        // 上一次会话留下的位姿优先（需求 5a）：只在本次会话的第一次摆放时读一次，
+        // 之后玩家每次召唤都按"眼前右侧 45°"重新算 —— 否则"召唤"就再也不动了。
+        val restored =
+            if (tabletPoseRestoredOnce) {
+                null
+            } else {
+                tabletPoseRestoredOnce = true
+                CabinLayoutStore.loadTablet(appContext)?.let { stored ->
+                    TabletPose(positionM = stored.positionM, facing = stored.facing)
+                }
+            }
+        val pose = restored ?: tabletPoseNearViewer(head.positionM, head.forward)
         runCatching {
                 backplate.components[TransformComponent::class.java]?.apply {
                     setPosition(pose.positionM.toVector3())
@@ -1005,10 +2309,15 @@ class PortholeEditorHost(context: Context) {
             .onFailure { Log.w(TAG_EDITOR_HOST, "TABLET-TERMINAL: 摆放失败 -> ${it.message}") }
             .onSuccess {
                 tabletRefreshPending = false
+                // 记下这次的位置：下次启动沿用它（需求 5a）
+                CabinLayoutStore.saveTablet(
+                    appContext,
+                    CabinLayoutStore.DevicePose(positionM = pose.positionM, facing = pose.facing),
+                )
                 Log.i(
                     TAG_EDITOR_HOST,
-                    "TABLET-TERMINAL: 平板已摆到玩家附近 pos=${pose.positionM.describe()} " +
-                        "朝向=${pose.facing.describe()} 来源=$sourceLabel",
+                    "TABLET-TERMINAL: 平板已摆到${if (restored != null) "上次位置" else "玩家右侧 45°"} " +
+                        "pos=${pose.positionM.describe()} 朝向=${pose.facing.describe()} 来源=$sourceLabel",
                 )
             }
     }
@@ -1091,11 +2400,24 @@ class PortholeEditorHost(context: Context) {
      * @param panelEntity `attachments.entity(SETTINGS_TABLET_KEY)`；可能为 null
      */
     fun bindContent(content: SpatialViewContent, panelEntity: Entity?) {
+        // 场景容器可能被换掉（Stage 重建）：旧容器上的模型必须**先摘再关**，
+        // 否则新容器里会留着一个指向已死资源的实体（BUG-0091 的形态）
+        if (this.content !== content) {
+            runCatching { warpApproachRig?.close() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "WARP-APPROACH: 换容器时释放失败 -> ${it.message}") }
+            warpApproachRig = null
+            runCatching { galaxyDepartureRig?.close() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-DEPARTURE: 换容器时释放失败 -> ${it.message}") }
+            galaxyDepartureRig = null
+        }
         this.content = content
         this.panelEntity = panelEntity
         if (panelEntity == null) {
             Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: 面板实体未就绪，等下一次同步再挂背板")
         }
+        // 星图沙盘要往场景里挂实体，同样得等这个容器：星表可能还在后台解析，
+        // `attachContent` 只换引用并触发补建，不会在主线程读表
+        starMapHost.attachContent(content)
         // 壳体模型在后台加载（冷启动实测 971–1002 ms，会卡住主线程，见 `loadTabletShellAsync`）。
         // 加载完成或失败都会回调 `sync()`，那时才把面板挂上去。
         startTabletShellLoad()
@@ -1105,9 +2427,126 @@ class PortholeEditorHost(context: Context) {
         startDebugCommandServerIfDebuggable()
     }
 
-    /** 房间扫描到达（协程侧）。 */
-    fun supplyRoom(roomScan: RoomScan) {
-        scan = roomScan
+    /**
+     * 星图控制面板实体就绪（`attachments.entity(STAR_MAP_PANEL_KEY)`）。
+     *
+     * 与 [bindContent] 同一个时刻取、分开传：面板实体由平台在 attachments 作用域里
+     * 按 key 创建，与场景容器不是同一次回调的产物，合进一个参数会让"其中一个先到"
+     * 变成"两个都算没到"。
+     *
+     * 必须排在 [bindContent] 之后：面板要挂到背板下，而背板要进场景容器。
+     *
+     * @param panelEntity 面板实体；`null` 表示 key 没对上或时序不对
+     */
+    fun bindStarMapPanel(panelEntity: Entity?) {
+        starMapHost.bindPanel(panelEntity)
+    }
+    /**
+     * 房间扫描产出到达（`UniverseStage` 的扫描协程调用）。
+     *
+     * 四态与几何一起收：状态决定平板显示什么（扫描中 / 就绪 / 无墙 / 无权限），
+     * 几何只在就绪时才用来建编辑器场景。
+     *
+     * ## 演示房间的优先级
+     *
+     * 玩家选了演示房间之后，可能还有一次早先发出的真实扫描在飞。那条结果**不能**把
+     * 演示几何换掉（否则玩家刚看好的窗会随着一次旧扫描消失）。规则：
+     *
+     * - 真实扫描成功（有可承载的墙）⇒ 无条件切回真实房间（这是玩家想要的）；
+     * - 真实扫描失败且当前不在"重新扫描"过程中 ⇒ 丢弃，只打一行日志；
+     * - 真实扫描失败但玩家刚点了「重新扫描」（状态已打回 SCANNING）⇒ 照实更新状态，
+     *   几何仍用演示房间（编辑器不断），`usingDemoRoom` 保持 true 直到真扫成功。
+     *
+     * @param outcome 扫描四态 + 成功时的几何
+     */
+    fun supplyRoom(outcome: RoomScanOutcome) {
+        val realReady = outcome.status.isReady
+        if (usingDemoRoom && !realReady && roomScanStatus.phase != RoomScanPhase.SCANNING) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "ROOM-SCAN: 当前是演示房间，忽略过期的扫描结果（相位=${outcome.status.phase}）",
+            )
+            return
+        }
+        roomScanStatus = outcome.status
+        outcome.scan?.let { scan = it }
+        if (realReady) {
+            if (usingDemoRoom) {
+                // 演示房间的窗挂在演示几何的平面 id 上，对真实房间毫无意义：
+                // 先整批丢掉，再让 `sync()` 走"恢复存档 → 否则装默认窗"的正常顺序。
+                // 不清掉的话 `restorePortholesIfNeeded` 会因为"注册表非空"而跳过恢复。
+                val demoRecords = registry.snapshot()
+                if (demoRecords.isNotEmpty()) {
+                    registry.restore(emptyList(), registry.peekNextId())
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "ROOM-SCAN: 退出演示房间，丢弃 ${demoRecords.size} 扇演示窗（随后按存档恢复）",
+                    )
+                }
+                usingDemoRoom = false
+            }
+        }
+        Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: ${outcome.status.readout()}")
+        if (outcome.scan == null) {
+            Log.w(TAG_EDITOR_HOST, "ROOM-SCAN: 没有房间几何（${outcome.status.detail}），组合舷窗暂不生成")
+        }
+        scanToken++
+        sync()
+    }
+
+    /**
+     * 玩家点了「重新扫描」（平板失败态 / `room retry`）。
+     *
+     * 只做两件事：状态立刻打回 [RoomScanPhase.SCANNING]（按钮变灰、文案回到"正在扫描"），
+     * 令牌 +1 触发 `UniverseStage` 重跑扫描。**不阻塞等待**：扫描本身有 10–16 s 的超时，
+     * 超时也会给出失败态，不会回到"永远正在扫描"。
+     */
+    fun retryRoomScan() {
+        if (roomScanStatus.phase == RoomScanPhase.SCANNING) {
+            Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 已经在扫描中，忽略重复的重试请求")
+            return
+        }
+        roomScanStatus = RoomScanStatus.SCANNING
+        roomScanRetryToken += 1
+        Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 玩家请求重新扫描（第 ${roomScanRetryToken} 次）")
+    }
+
+    /**
+     * 玩家点了「使用演示房间」（平板失败态 / `room demo`）。
+     *
+     * 演示房间是**临时平台**：不读存档、不写存档（见 [usingDemoRoom]），
+     * 玩家在这里做的编辑不会被保存，重启后仍从真实存档开始。
+     *
+     * 为什么要先清空注册表：演示房间的四面墙是程序生成的，真实布置的平面 id 在这里
+     * 一个都对不上 —— 留着它们只会得到一堆"悬浮玻璃"，看起来像布置被弄坏了。
+     * 清空之后走正常流程（注册表为空 ⇒ 装默认整墙观察窗），演示房间才有可看的东西；
+     * 同时把"恢复存档"的闸门重新打开，退出演示房间时能原样恢复玩家的真实布置。
+     */
+    fun useDemoRoom() {
+        if (!usingDemoRoom) {
+            val live = registry.snapshot()
+            if (live.isNotEmpty()) {
+                registry.restore(emptyList(), registry.peekNextId())
+                portholeRestoreAttempted = false
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "ROOM-SCAN: 进入演示房间，先移出 ${live.size} 扇真实布置" +
+                        "（不落盘，退出时按存档恢复）",
+                )
+            }
+        }
+        val demo = demoRoomScan()
+        // 先置 true 再动注册表：注册表变更会触发"待落盘"标记，
+        // 而落盘闸门正是看这个字段（见 `writePortholes`）。
+        usingDemoRoom = true
+        scan = demo
+        roomScanStatus = RoomScanStatus.of(demo)
+        scanToken += 1
+        Log.i(
+            TAG_EDITOR_HOST,
+            "ROOM-SCAN: 玩家选择演示房间（${demo.walls.size} 面墙 / " +
+                "${demo.horizontalSurfaces.size} 个水平面）→ 不读不写舷窗存档",
+        )
         sync()
     }
 
@@ -1159,11 +2598,34 @@ class PortholeEditorHost(context: Context) {
         stars: StarCatalog?,
         deepSkyCatalog: DeepSkyCatalog? = null,
     ) {
+        // 只在这一处把天空贴图写进字段；带身份哈希，便于和 `closeSkyTexture` 的日志对账
+        // （BUG-0084 两次复现都靠"同一个哈希被关后又被用"定位）。
+        if (texture !== starTexture) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "MILKYWAY: supplyAssets 注入贴图 identity=${System.identityHashCode(starTexture)}",
+            )
+        }
         texture = starTexture
         catalog = stars
         deepSky = deepSkyCatalog
         targetFinder = deepSkyCatalog?.let { DeepSkyTargetFinder(it) }
-        warpTargeting = buildWarpTargeting(deepSkyCatalog)
+        // 只有**建表输入真的变了**才重建目标表。`content` lambda 每次重组都会重跑
+        // （见 `UniverseStage`），旧实现无条件重建：一次 800 群展开 = 主线程 5 s 以上，
+        // 任何一次重组都会弹「无响应」（BUG-0111）。
+        // 判据用"当前表是谁建的"而不是另存指纹：`ensureChartTargeting` / `warpTargetingOrBuild`
+        // 也会建表，另存指纹会让它们在切换场景后再白建一遍（实测两次 0.9 s）。
+        val chart = starMapHost.catalog
+        val virtualBodies = universeDataSettings.virtualBodiesEnabled
+        val needsTargetTable =
+            warpTargeting == null ||
+                warpTargetingFromChart != (chart != null) ||
+                chartTargetingBuiltFrom !== chart ||
+                chartTargetingVirtualBodies != virtualBodies
+        if (needsTargetTable) {
+            // 星表还在读时 `buildWarpTargeting` 返回 null（见那里的注释）：保留旧的，不要清空
+            warpTargeting = buildWarpTargeting(deepSkyCatalog, reason = "supplyAssets") ?: warpTargeting
+        }
         sync()
     }
 
@@ -1174,18 +2636,165 @@ class PortholeEditorHost(context: Context) {
      * 只是没有目标锁定与跃迁时间线，**不能**因此让整个场景起不来。
      *
      * @param catalog 深空星表
+     * @param reason 建表来源（只进日志）：`supplyAssets` / `按需补建` / `建会话前换星图表`。
+     *   有了它才能从日志判断"这次是不是又白建了一遍"（BUG-0111 的复测判据之一）
      */
-    private fun buildWarpTargeting(catalog: DeepSkyCatalog?): WarpTargeting? {
+    private fun buildWarpTargeting(catalog: DeepSkyCatalog?, reason: String): WarpTargeting? {
+        // 宇宙结构以**星图星表**为唯一锚点（2026-11-13 决定）：星图上每一颗光点都是
+        // 一个能锁、能跃迁、能落地的目标。两套目标表并存会让"星图上锁了谁"与
+        // "飞过去落在哪"对不上（`WarpLanding` 靠 id 链条找成员与上级）。
+        // 星表还在读（模拟器实测 4.4 s）时**先不建表**：那时建出来的一定是下面那条
+        // 深空星表降级表（9 805 条），而它马上会被星图表替换掉 —— 更糟的是飞行会话
+        // 只认创建时那一张表，星图锁定的 `chart:group/...` 在这张旧表里根本查不到，
+        // 表现为"星图上锁了目标，驾驶台显示 -、落点解析不出来"。
+        // 判据是"没读完且没被判失败"，两者都在 `StarMapSandboxHost` 里（见 catalogUnavailable）。
+        val chart = starMapHost.catalog
+        if (chart == null && !starMapHost.catalogUnavailable) return null
+        val startedNanos = System.nanoTime()
+        if (chart != null) {
+            val virtualBodies = universeDataSettings.virtualBodiesEnabled
+            val chartTargets = ChartUniverse.expand(chart, virtualBodies = virtualBodies)
+            if (chartTargets.isNotEmpty()) {
+                warpTargetingFromChart = true
+                chartTargetingBuiltFrom = chart
+                chartTargetingVirtualBodies = virtualBodies
+                val expansion =
+                    if (virtualBodies) {
+                        "每群 1 星系 × ${ChartUniverse.SYSTEMS_PER_GROUP} 行星系"
+                    } else {
+                        "关闭虚拟天体：每群只有它自己（停靠层级上延到群）"
+                    }
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "WARP: 目标表 ${chartTargets.size} 个（星图星表 ${chart.groups.size} 群中" +
+                        "分层抽样 ${ChartUniverse.CLUSTER_BUDGET} 群 · $expansion）· " +
+                        "建表耗时 ${(System.nanoTime() - startedNanos) / 1_000_000} ms · 来源 $reason",
+                )
+                return WarpTargeting(chartTargets)
+            }
+        }
         val clusters = ProceduralUniverse.clusterTargets(catalog)
         if (clusters.isEmpty()) return null
-        val all = ProceduralUniverse.expand(clusters)
+        val virtualBodies = universeDataSettings.virtualBodiesEnabled
+        val all = ProceduralUniverse.expand(clusters, virtualBodies)
+        // 降级表：记下"这张表不是星图表"，否则 `supplyAssets` 会以为表还是星图表而不重建
+        warpTargetingFromChart = false
+        chartTargetingBuiltFrom = null
+        chartTargetingVirtualBodies = null
         Log.i(
             TAG_EDITOR_HOST,
-            "WARP: 目标表 ${all.size} 个（团 ${clusters.size} · " +
-                "每团星系 ${ProceduralUniverse.GALAXIES_PER_CLUSTER} · " +
-                "每星系恒星系 ${ProceduralUniverse.SYSTEMS_PER_GALAXY}）",
+            "WARP: 目标表 ${all.size} 个（降级：深空星表 团 ${clusters.size} · " +
+                if (virtualBodies) {
+                    "每团星系 ${ProceduralUniverse.GALAXIES_PER_CLUSTER} · " +
+                        "每星系恒星系 ${ProceduralUniverse.SYSTEMS_PER_GALAXY}）"
+                } else {
+                    "关闭虚拟天体：不展开成员）"
+                } +
+                " · 建表耗时 ${(System.nanoTime() - startedNanos) / 1_000_000} ms · 来源 $reason",
         )
         return WarpTargeting(all)
+    }
+
+    /**
+     * 保证 [warpTargeting] 是**星图星表**建的（建飞行会话之前调用一次）。
+     *
+     * ## 为什么必须在这里做，而不是等下一次 `supplyAssets`
+     *
+     * 实测 2026-11-13（模拟器）：`supplyAssets` 在 0.96 s 到达，星表 4.4 s 才读完，
+     * 会话 1.88 s 就建好了 —— 会话拿到的是 9 805 条的**降级表**，而 10.4 s 才建出的
+     * 星图表只被赋给了字段，没有任何人读它。表现就是"星图上锁定了目标，
+     * 驾驶台显示 `-`、落点解析不出成员"。
+     *
+     * 星表在会话创建前刚就绪时这里会重建一次；星表根本拿不到时保持降级表不变
+     * （`catalogUnavailable`）。已经建好的会话不会被换表 —— 那时玩家可能已经锁了目标，
+     * 换掉会让"锁着的那个"在新表里失去成员关系。
+     */
+    /**
+     * 拿跃迁目标表：没有就**当场补建一次**。
+     *
+     * ## 为什么需要"当场补建"
+     *
+     * 实测 2026-11-15（模拟器）：星图星表 6.2 s 才就绪，而飞行会话 2.7 s 就建好了，
+     * [ensureChartTargeting] 那一次补建发生在星表之前，于是 `warpTargeting` 一直是
+     * `null` —— 表现是 `warp lock` 永远回「星表未就绪」、程序化天图演示也起不来。
+     * 表本身是纯数据（id → 目标），飞行会话只在锁定时收到**单个目标对象**，
+     * 所以晚补建一次不会让会话拿到两张不同的表。
+     *
+     * 只建一次：建成功后写入字段，后续调用直接返回。
+     */
+    private fun warpTargetingOrBuild(): WarpTargeting? {
+        warpTargeting?.let { return it }
+        val built = buildWarpTargeting(deepSky, reason = "按需补建") ?: return null
+        warpTargeting = built
+        Log.i(TAG_EDITOR_HOST, "WARP: 目标表补建完成（${built.targets.size} 个，星图=${warpTargetingFromChart}）")
+        return built
+    }
+
+    private fun ensureChartTargeting() {
+        if (warpTargetingFromChart) return
+        if (starMapHost.catalog == null) return
+        buildWarpTargeting(deepSky, reason = "建会话前换星图表")?.let { warpTargeting = it }
+    }
+
+    /**
+     * 锁定前**按需补表**：把目标所属的星系群展开进飞行会话的目标表（2026-11-16，BUG-0107）。
+     *
+     * ## 为什么必须补
+     *
+     * 星表有 38 053 个星系群，目标表只展开抽样出来的
+     * [ChartUniverse.CLUSTER_BUDGET]（800）个：`ChartUniverse.targetsOf` 一次只给 10 条，
+     * 全局展开会把一体机的堆吃光。而玩家在星图上锁的是**任意一个光点**，
+     * 抽样外的群在表里没有成员 —— 抵达那一刻 `childrenOf` 为空，
+     * 下潜判定拿不到下一级，锁定被当成"错过"清掉（"只降一档目标就丢了"）。
+     *
+     * ## 为什么在锁定这一刻补
+     *
+     * 那时才知道"要哪一群"，一次 10 条、重建一次索引（约 1 ms），
+     * 不在每帧路径上。补过一次之后再锁同一群就是幂等的（按 id 去重）。
+     *
+     * @param session 飞行会话（唯一持有目标表的地方）
+     * @param target 即将锁定的目标
+     * @return 新增条数（0 = 不需要补 / 表里已有 / 不是星图目标）
+     */
+    private fun registerChartGroupForLock(session: FlightSession, target: WarpTarget): Int {
+        val pgc = StarMapTargets.pgcOf(target.id) ?: return 0
+        val group = starMapHost.catalog?.groupOf(pgc) ?: return 0
+        // 关闭虚拟天体时只并入群本身（`targetsOf` 不再造成员星系 / 行星系），
+        // 于是锁定任何抽样外的群同样能停靠，只是停在群这一级
+        val added =
+            session.addWarpTargets(
+                ChartUniverse.targetsOf(
+                    group,
+                    virtualBodies = universeDataSettings.virtualBodiesEnabled,
+                ),
+            )
+        if (added > 0) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "WARP: 补表 PGC $pgc → 新增 $added 条（锁定 ${target.id} ${target.kind.label}）",
+            )
+        }
+        return added
+    }
+
+    /**
+     * 按 id 在**星表**里解析一个星图目标（不依赖抽样目标表）。
+     *
+     * 只认 `chart:group/…` 三种 id（群 / 中心星系 / 行星系）：
+     * 它们正是 [ChartUniverse.targetsOf] 会展开出来的那三条路径，
+     * 所以补表之后 `targetById` 也一定查得到同一个对象。
+     *
+     * @param id 目标 id
+     * @return 目标；不是星图 id / 星表未就绪 / 群不在表里时返回 `null`
+     */
+    private fun chartTargetById(id: String): WarpTarget? {
+        val pgc = StarMapTargets.pgcOf(id) ?: return null
+        val group = starMapHost.catalog?.groupOf(pgc) ?: return null
+        // 与目标表用同一个开关：关闭虚拟天体时 `targetsOf` 只给群本身，
+        // 于是 `/g0` `/s0` 这种成员 id 在真实模式下解析不出来 —— 这是**预期的**（那种层级不存在）
+        return ChartUniverse
+            .targetsOf(group, virtualBodies = universeDataSettings.virtualBodiesEnabled)
+            .firstOrNull { it.id == id }
     }
 
     /**
@@ -1271,6 +2880,8 @@ class PortholeEditorHost(context: Context) {
         distanceAu: Double,
         tag: String,
     ) {
+        // 调试摆位 = 一次瞬移：先清掉上一个系的降落状态（BUG-0176）
+        resetLandingForDebugTeleport()
         // 船头方向：与 `initialAttitude = IDENTITY` 配套，天球 +前 = 窗外正中
         val centerDirection = Vec3.FORWARD
         val bodies = SystemSkyLayout.bodiesOf(system, centerDirection, distanceAu)
@@ -1335,7 +2946,37 @@ class PortholeEditorHost(context: Context) {
     private fun installDebugPlanetAhead(
         halfAngleDegrees: Double = DEBUG_PLANET_VIEW_HALF_ANGLE_DEG,
         requestedPlanetIndex: Int? = null,
+        /**
+         * 直接给"船心距天体中心"（米）；非 `null` 时**不用**半角反解距离。
+         *
+         * 贴地摆位必须走这一条：船可以落在平均球面**以下**（盆地里离地 9 m 就是这种情况），
+         * 而 `d = R/sinθ` 在 `d < R` 时没有解（θ 会超过 90°）。
+         */
+        centerDistanceM: Double? = null,
+        /**
+         * 摆位后要设的船体姿态；`null` = 单位阵（旧行为）。
+         *
+         * 贴地摆位必须传一个**把局部上方向摆到 Stage +Y** 的姿态：单位阵时"球心→船"
+         * （子点外法线 = 局部 −Z）恰好落在 Stage −Z，而舷窗也朝 Stage −Z ⇒ 舷窗正对天顶，
+         * 窗外只有大气穹顶、看不到地面（2026-11-17 实测 `窗外·上=0.994`，BUG-0124）。
+         */
+        shipAttitude: FlightQuat? = null,
+        /**
+         * 船所在的**子点方向**（天体坐标，单位外法线）；`null` = 局部 `−Z`（旧行为）。
+         *
+         * ## 为什么必须有这个参数
+         *
+         * 船位原来写死成 `centerLocal − (0,0,d)`，于是"脚下那一点"永远是局部 `−Z`
+         * （= 0°N 180°E 的太平洋深海盆地）。而 `land` 的落点补偿是按**给定经纬度**采的地形高 ——
+         * 两者不是同一个点时，补偿量算在了别处：2026-11-20 实测把落点改成撒哈拉后，
+         * 船仍被摆在太平洋上方，读数 `离地 4392 m`（= 150 m + 海盆 4242 m），
+         * 自动降落判 `TOO_HIGH`，真实反照率途径看起来像"没生效"。
+         *
+         * 传了本参数时船位沿这个方向摆，`installDebugLand` 的经纬度落点才真的成立。
+         */
+        subPointDirection: DoubleVec3? = null,
     ): String? {
+        resetLandingForDebugTeleport()
         val system = debugPlanetSystem()
         // 挑**最外侧**那颗：离恒星最远 = 主星角径最小 = 旧实现在这里必然早退，
         // 正好检验「行星代理与中心体怎么画解耦」这条修复
@@ -1353,17 +2994,31 @@ class PortholeEditorHost(context: Context) {
             Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试行星近旁] ${system.id} 没有可画的天体")
             return null
         }
-        val centerLocal = SystemSkyFromCruise.planetCentersLocalAu(system)[planetIndex]
+        // 行星中心用**双精度**：`planetCentersLocalAu` 是它的 float 投影（1 AU 处 ULP ≈ 9 km，
+        // 在 0.1 AU 处仍有数十米~公里级），拿它当摆位基准会让"离地 9 m"偏出十几米。
+        // 与近域接触判定（`SurfaceContact`）/ T3 锚点链（`surfaceBandGeometryOf`）同一个量。
+        val centerLocal = SystemSkyFromCruise.planetCentersLocalAuDouble(system)[planetIndex]
         val radiusAu = PlanetLanding.surfaceRadiusAuOf(planet)
-        val halfAngleDeg = halfAngleDegrees
+        // 半角与距离二选一：给了距心就用距心（贴地路径），否则按半角反解。
+        val halfAngleDeg =
+            centerDistanceM?.let {
+                Math.toDegrees(asin((radiusAu * METERS_PER_AU / it).coerceIn(0.0, 1.0)))
+            } ?: halfAngleDegrees
         // 反解必须与角径定义一致：θ = asin(R/d) ⇒ d = R / sinθ。
         // 用 R/tanθ（旧写法）会把船放到更深处，实测 89° 会算出 d = 0.0175R（船在球内）。
-        val distanceAu = radiusAu / sin(Math.toRadians(halfAngleDeg))
+        val distanceAu =
+            centerDistanceM?.let { it / METERS_PER_AU }
+                ?: (radiusAu / sin(Math.toRadians(halfAngleDeg)))
+        // 船位 = 球心 + 子点方向 × 距心。子点方向缺省取局部 −Z（旧行为，逐位不变）。
+        val anchor = subPointDirection?.normalized() ?: DoubleVec3(0.0, 0.0, -1.0)
+        // `sun phase` 覆盖仰角时的天顶跟着落点走：取证开关要的是"脚下这一点正午",
+        // 不是"局部 −Z 那一点正午"（撒哈拉上两者相差 90° 以上，实测太阳落到地平线下）。
+        landingSunZenithBody = anchor
         val ship =
             SystemCruiseState(
-                xAu = centerLocal.x.toDouble(),
-                yAu = centerLocal.y.toDouble(),
-                zAu = centerLocal.z.toDouble() - distanceAu,
+                xAu = centerLocal.x + anchor.x * distanceAu,
+                yAu = centerLocal.y + anchor.y * distanceAu,
+                zAu = centerLocal.z + anchor.z * distanceAu,
             )
 
         arrivedSystem = system
@@ -1377,12 +3032,17 @@ class PortholeEditorHost(context: Context) {
             session.forceLocationForDebug(session.location.copy(systemId = system.id))
             // 调试摆位从超巡起步：强制退档对任何高于亚光速的档都生效（BUG-0017），
             // 这里用超巡只是为了让第一帧就能立刻触发 SURFACE-GATE。
-            session.setTier(ThrottleTier.SUPERCRUISE)
+            //
+            // 贴地摆位（`land <高度>`）例外：超巡档的速度是一帧数公里，放好就冲进地下、
+            // 被触地悬停压到 5 m，于是"离地 9 m"永远看不到 9 m（2026-11-17 实测）。
+            // 贴地路径改用亚光速并当场归零前进速度，摆到哪就停在哪。
+            session.setTier(if (centerDistanceM != null) ThrottleTier.SUBLIGHT else ThrottleTier.SUPERCRUISE)
+            if (centerDistanceM != null) session.haltForwardSpeed()
             // 姿态必须是单位四元数：天球映射是 `P · A⁻¹`，A 为单位阵时
             // 天球 +前（= 行星方向）才会落在窗外正中。
             // 运行时指令可能在任意姿态下发出（转了一半再摆位），所以这里显式复位 ——
             // 编译期入口本来就从单位姿态起步，行为不变。
-            session.resetShipAttitude(FlightQuat.IDENTITY)
+            session.resetShipAttitude(shipAttitude ?: FlightQuat.IDENTITY)
         }
         systemCruise = ship
         cruiseStarDirection = centerDirection
@@ -1406,8 +3066,248 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
-     * 调试：把飞船摆在**主星表面刷回高度**的正前方并以超巡档起步
-     * （[DEBUG_START_NEAR_STAR]）。
+     * 调试：把飞船摆在**某颗行星表面上方指定高度**（`land <高度m> [行星下标]`）。
+     *
+     * ## 为什么不能直接复用 `planet`
+     *
+     * `planet <半角>` 的入参是**物理半角**，而贴地高度（9 m）在地球（R = 6371 km）上
+     * 对应的半角是 `asin(R/(R+h)) ≈ 89.9999°`，超过 `planet` 的半角上限 89.9°。
+     * 所以这里反解半角后走同一条 [installDebugPlanetAhead]，只换入参语义。
+     *
+     * 半角换算用**米**而不是 AU：`h = 9 m` 换算成 AU 是 ~6e-11，与 `R ≈ 0.09 AU`
+     * 相加时会落在 double 的有效数字边缘；直接用米（同为 double）则 `R+h` 精确到亚毫米。
+     *
+     * @param altitudeM 离**最低带表面**的高度（米，> 0）
+     * @param requestedPlanetIndex 行星下标；`null` = 地球（[SolarSystem.EARTH_INDEX]）
+     * @return 摆到的行星名；摆不成（没有行星）时 `null`
+     */
+    private fun installDebugLand(
+        altitudeM: Double,
+        requestedPlanetIndex: Int?,
+        requestedLatitudeDeg: Double? = null,
+        requestedLongitudeDeg: Double? = null,
+    ): String? {
+        // `land` 是"重新摆位"：先归零上一个落点的降落状态（含取证悬停），
+        // 否则下一帧 [SurfaceApproach] 的 HOVER 段会把船拽回悬停目标，表现为"land 了但离地高度没变"；
+        // 停靠态还会把船锁在 5 m（BUG-0176）。
+        resetLandingForDebugTeleport()
+        val system = debugPlanetSystem()
+        val planetIndex = requestedPlanetIndex ?: SolarSystem.EARTH_INDEX
+        val planet = system.planets.getOrNull(planetIndex)
+        if (planet == null) {
+            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试贴地] ${system.id} 没有行星，无法摆位")
+            return null
+        }
+        // 记住这次入参：换地形生成途径后必须按同一组参数重摆一次，
+        // 否则离地高度会按**旧途径**的地面算（实测切到 procedural 后离地 2 360 m，
+        // T3 视距判据当场把画面退回 T2 —— A/B 两帧根本不是同一个渲染器）。
+        lastLandRequest =
+            LandRequest(
+                altitudeM = altitudeM,
+                planetIndex = requestedPlanetIndex,
+                latitudeDeg = requestedLatitudeDeg,
+                longitudeDeg = requestedLongitudeDeg,
+            )
+        val radiusM = PlanetLanding.profileOf(planet).surfaceRadiusM
+        // 脚下那一点的方向（天体坐标，**外法线**）：由纬度 / 经度算出（`land` 的后两个参数，
+        // 不给则用 [DEBUG_LAND_LATITUDE_DEG] / [DEBUG_LAND_LONGITUDE_DEG]），与
+        // `EarthSkin.uvOf` 同一套经纬度约定（`+Z` 本初子午线、经度向东）。
+        // 默认落点是**陆地**（撒哈拉）；改成 0°N 180°E 就回到太平洋深海盆地。
+        // 与 `advanceTerrainBand` 里 `geometry.centerDirection`（实测是外法线，见该处注释）
+        // 同一约定；写反会让高度按对跖点的地形算，差 1 km 量级。
+        //
+        // **`sun phase` 不动落点**（2026-11-17 晚改）：把船沿球面转过去会连带改变姿态
+        // 与窗朝向（实测 `窗外·上` 从 0.02 变 0.81，窗口朝天），而太阳相位只需要改
+        // 主星方向就够（见 [SurfaceSunPhase]）。落点保持不动，日面 / 夜面靠方向覆盖取。
+        val latitudeDeg = requestedLatitudeDeg ?: DEBUG_LAND_LATITUDE_DEG
+        val longitudeDeg = requestedLongitudeDeg ?: DEBUG_LAND_LONGITUDE_DEG
+        val subPointDirection =
+            EarthSkin.directionOfLatitudeLongitudeDeg(latitudeDeg, longitudeDeg)
+        // 该点的**接触面**高度（米，相对平均球面）：有海的天体水下按海面 0 m。
+        // 高度场是位置的纯函数（`TerrainHeightField`）×同一份 `terrainFieldOf`，
+        // 所以这里算出来的地面与碰撞、T3 几何是同一个面（不是"平均球面"）。
+        // 用 `contactHeightM` 而不是 `heightM`：`land 5 2 -20 -140`（太平洋深海盆地）
+        // 要停在**水面上方 5 m**，不是把船摆到 −1 984 m 的海床上
+        // （负责人 2026-11-20 口径："地形高 < 0 且天体有液态水时按 0 m 算"）。
+        val terrainField = terrainFieldOf(planet)
+        val groundHeightM = terrainField?.contactHeightM(subPointDirection) ?: 0.0
+        // 原始地形高（米）：水下时它是海床深度。只为日志里能分辨"停在海面"与"停在海床"，
+        // 标签沿用 `地形高`（历史排查脚本与文档都按这个名字读，含义没有变：raw height）。
+        val terrainHeightM = terrainField?.heightM(subPointDirection) ?: 0.0
+        // 船心距天体中心 = 平均球面半径 + 接触面高度 + 要求的离地高度。
+        // 少了这一项，`land 9` 在 1,130 m 深的盆地里等于"离地 1,139 m" ——
+        // T3 视距判据（40 km 上限）会正确拒绝接管，画面退回 T2，看起来像"地形没画出来"。
+        val centerDistanceM = radiusM + groundHeightM + altitudeM
+        if (!(centerDistanceM > radiusM * 0.5)) {
+            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试贴地] 距心非法（${centerDistanceM}m），拒绝摆位")
+            return null
+        }
+        // 半角只用于日志与回读（船在平均球面以下时 asin 的自变量会 > 1，夹住即可）
+        val halfAngleDeg = Math.toDegrees(asin((radiusM / centerDistanceM).coerceIn(0.0, 1.0)))
+        Log.i(
+            TAG_EDITOR_HOST,
+            "EDITOR-HOST: [调试贴地] ${system.id} 行星=${planet.name} 半径=%.3f".format(radiusM / 1_000.0) +
+                "km 接触面高=${"%.1f".format(groundHeightM)}m 地形高=${"%.1f".format(terrainHeightM)}m " +
+                "离地=${"%.1f".format(altitudeM)}m " +
+                "距心=${"%.1f".format(centerDistanceM)}m 反解半角=${"%.6f".format(halfAngleDeg)}° " +
+                "太阳相位=${landingSunPhaseDeg?.let { "%.0f°".format(it) } ?: "真实几何"}",
+        )
+        // 姿态：让**当地天顶**落在 Stage +Y（地面在脚下、舷窗看地平线）。
+        //
+        // ## 方向为什么是 `+Y → 天顶`（2026-11-20 晚改正，BUG-0148 复现第 2 次）
+        //
+        // 推导（`FlightState.withShipAttitude`）：`R = Δ·A⁻¹`，`Δ = I` 时 `R = A⁻¹`。
+        // 地形块与星空**都**按 `R` 摆（`TerrainSurfaceRig.placeTerrainRoot`），
+        // 所以"当地天顶在 Stage 里朝哪儿" = `R·天顶 = A⁻¹·天顶`。
+        // 要它等于 `+Y`，必须 `A·(+Y) = 天顶`，即 `aligning(from = +Y, to = 天顶)`。
+        //
+        // 写成 `aligning(天顶 → +Y)` 是它的**逆**：2026-11-20 实测 `上Stage=(0,−0.99,−0.13)`，
+        // 地形被摆到眼睛上方、星空在下方，窗内只是一片"云状"天空（用户截图）。
+        // 之前以为 `上Stage = A(天顶)`，实际是 `A⁻¹(天顶)` —— 差一个共轭就是上下颠倒。
+        //
+        // 判据不是"看起来对"，而是 `T3-DIAG 地法线Stage ≈ (0, 1, 0)`（该读数直接用 `R·天顶`，
+        // 不经过 `enuToStage` 那条 ENU 复合链，避免读数本身也被怀疑）。
+        val leveledAttitude = GroundSkyOrientation.leveledShipAttitude(subPointDirection)
+        return installDebugPlanetAhead(
+            halfAngleDeg,
+            planetIndex,
+            centerDistanceM = centerDistanceM,
+            shipAttitude = leveledAttitude,
+            subPointDirection = subPointDirection,
+        )
+    }
+
+    /**
+     * 调试：把飞船摆在**某颗卫星的近旁**（`moon <半角°> [卫星下标]`），并以超巡档起步。
+     *
+     * ## 为什么必须有一条独立入口
+     *
+     * "卫星可着陆"这句话的验证点是 T1 球面代理 / T2 曲壳带 / 触地刷回三条链路，
+     * 而卫星离母行星只有 0.0026 AU —— 走产品飞行要跨过 1 AU 才能靠近月球，
+     * 一轮验证要几十分钟。这里把船直接摆到 `d = R / sinθ` 处，
+     * 之后每一帧仍走产品分支（与 [installDebugPlanetAhead] 完全相同的尾部）。
+     *
+     * ## 与行星入口的两处差别
+     *
+     * 1. 天体来自 `PlanetarySystem.moons`（太阳系目前只有月球），中心是"母行星中心 + 绕行偏移"；
+     * 2. 首帧天体表必须用 [SystemSkyFromCruise] 摊（`SystemSkyLayout` 的显示约定里没有卫星），
+     *    否则第一帧的锁定候选会少一颗。
+     *
+     * @param halfAngleDegrees 期望的**物理**半角（度）
+     * @param requestedMoonIndex 卫星下标；`null` = 第 0 颗
+     * @return 摆到的卫星名；摆不成（没有卫星 / 下标越界）时 `null`
+     */
+    private fun installDebugMoonAhead(
+        halfAngleDegrees: Double,
+        requestedMoonIndex: Int?,
+    ): String? {
+        resetLandingForDebugTeleport()
+        val system = solarSystemForDebugMoon()
+        if (system.moons.isEmpty()) {
+            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试卫星近旁] ${system.id} 没有卫星")
+            return null
+        }
+        val moonIndex = requestedMoonIndex ?: 0
+        val moon = system.moons.getOrNull(moonIndex)
+        if (moon == null) {
+            Log.w(
+                TAG_EDITOR_HOST,
+                "EDITOR-HOST: [调试卫星近旁] 卫星下标 $moonIndex 越界（本系卫星数=${system.moons.size}）",
+            )
+            return null
+        }
+        val centerDirection = Vec3.FORWARD
+        val arrivalAu = SystemSkyLayout.arrivalDistanceAu(system)
+        val center = SystemSkyFromCruise.moonCentersLocalAuDouble(system).getOrNull(moonIndex)
+        if (center == null) {
+            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试卫星近旁] 月球没有可用位置（母行星缺失）")
+            return null
+        }
+        val radiusAu = PlanetLanding.surfaceRadiusAuOf(system.id, moon)
+        // 锚点方向（天体坐标，外法线）：船摆在月球局部 −Z 侧，球心→船 = −Z，
+        // 与 `advanceTerrainBand` 的 `geometry.centerDirection`（外法线）同一约定。
+        // 半角只决定"离地高度"，但月球 −Z 侧实测是 571.7 m 深的盆地 —— 不补偿地形高度，
+        // 船停在平均球面以上、离实际地表 637.9 m，超过 T3 视距判据（月球上只允许离地 ≤ ~320 m），
+        // 地形永远不接管、星空朝向也不切换（`installDebugLand` 对行星有同款补偿，这里补卫星）。
+        val anchorDirection = DoubleVec3(0.0, 0.0, -1.0)
+        // 卫星一律无液态水（`climate = AIRLESS`），接触面高度 == 地形高度；用同一个入口
+        // 是为了将来有冰下海 / 液态甲烷湖的卫星不必再改这条路径。
+        val groundHeightM = terrainFieldOf(system.id, moon).contactHeightM(anchorDirection)
+        val halfAngleRad = Math.toRadians(halfAngleDegrees)
+        val altitudeM = radiusAu * METERS_PER_AU * (1.0 / Math.sin(halfAngleRad) - 1.0)
+        val distanceAu = radiusAu + (groundHeightM + altitudeM) / METERS_PER_AU
+        val ship =
+            SystemCruiseState(
+                xAu = center.x,
+                yAu = center.y,
+                zAu = center.z - distanceAu,
+            )
+        // 首帧天体表：卫星只能由超巡摊开函数产出（`SystemSkyLayout` 不含卫星）
+        val bodies = SystemSkyFromCruise.bodiesOf(system, ship, centerDirection)
+        if (bodies.isEmpty()) {
+            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [调试卫星近旁] ${system.id} 没有可画的天体")
+            return null
+        }
+
+        arrivedSystem = system
+        arrivedBodies = bodies
+        arrivalHeadline =
+            String.format(Locale.US, "调试 · 卫星 %s 近旁 %.1f°", moon.name, halfAngleDegrees)
+        space?.showSkyBodies(bodies)
+        flight?.setSystemBodies(systemBodyTargetsOf(system, bodies, arrivalAu))
+        // 摆位档位按"是不是已经在退出壳内"决定：
+        // 壳内（≥ 72.5°）用亚光速 —— 超巡航速与推杆无关，摆到 80° 之后第一帧就会按巡航速度
+        // 飞几百公里扎进球心（实测一帧 3–4 s 时扎进 1,700 km），撞停逻辑再把船刷到另一侧，
+        // 玩家看到的不是"贴着月面"，而是"被弹到 2,000 km 外"。壳外仍用超巡，
+        // 这样"远处飞进来 → 跨过退出壳被收回"那条真路径还能用同一条指令复现。
+        val insideExitShell =
+            Math.toRadians(halfAngleDegrees) >= SurfaceProximity.CRUISE_EXIT_HALF_ANGLE_RAD
+        flight?.let { session ->
+            session.forceLocationForDebug(session.location.copy(systemId = system.id))
+            session.setTier(if (insideExitShell) ThrottleTier.SUBLIGHT else ThrottleTier.SUPERCRUISE)
+            // 壳内（半角 ≥ 72.5°，会触地/贴地）与 `installDebugLand` 同一条水平化：
+            // 用 `leveledShipAttitude`（唯一实现）把局部天顶（外法线 −Z）摆到 Stage +Y，
+            // 让舷窗看地平线而不是天顶。
+            // 壳外保持单位阵：月球（+Z 前向）落在窗外正中，看球面代理。
+            session.resetShipAttitude(
+                if (insideExitShell) {
+                    GroundSkyOrientation.leveledShipAttitude(DoubleVec3(0.0, 0.0, -1.0))
+                } else {
+                    FlightQuat.IDENTITY
+                },
+            )
+        }
+        systemCruise = ship
+        cruiseStarDirection = centerDirection
+        cruiseSystem = system
+        cruiseArrivalDistanceAu = arrivalAu
+        orbitRingRefresh.reset()
+        surfaceContactLatched = false
+
+        Log.i(
+            TAG_EDITOR_HOST,
+            "EDITOR-HOST: [调试卫星近旁] ${system.id} 卫星=${moon.name} 母行星=${moon.parentName} " +
+                "轨道=${"%.5f".format(moon.orbitRadiusAu)}AU " +
+                "半径=${"%.3f".format(moon.radiusEarth)}R⊕ " +
+                "半角=${"%.2f".format(halfAngleDegrees)}° 距心=${"%.6f".format(distanceAu)}AU " +
+                "接触面高=${"%.1f".format(groundHeightM)}m 离地=${"%.1f".format(altitudeM)}m " +
+                "档位=" + if (insideExitShell) "亚光速" else "超巡",
+        )
+        return moon.name
+    }
+
+    /**
+     * 调试卫星摆位用哪个行星系：**太阳系**（目前唯一带卫星数据的系统）。
+     *
+     * 不学 [debugPlanetSystem] 去搜生成系统：生成器不产卫星（卫星是观测数据层），
+     * 搜 32 个只会白跑。将来生成器补上卫星后，把这里换成"优先当前所在系统"即可。
+     */
+    private fun solarSystemForDebugMoon(): PlanetarySystem =
+        if (SolarSystem.SYSTEM.moons.isNotEmpty()) SolarSystem.SYSTEM else debugPlanetSystem()
+
+    /**
+     * 调试：把飞船摆在**主星表面**正前方并以超巡档起步
+     * （[DEBUG_START_NEAR_STAR]，`surface` / `surface <米>` 指令）。
      *
      * ## 为什么要单独一个入口
      *
@@ -1417,10 +3317,19 @@ class PortholeEditorHost(context: Context) {
      *
      * ## 船位怎么定
      *
-     * 主星在系内局部坐标原点，船放在 `−Z`、距离 `R + clearance`：
-     * 于是"船 → 星"正好是 +Z，恒星落在窗外正中，且高度就是产品会刷回的那个临界值。
+     * 主星在系内局部坐标原点，船放在 `−Z`、距离 `R + 离地高度`：
+     * 于是"船 → 星"正好是 +Z，恒星落在窗外正中。
+     *
+     * 无参调用给的是产品刷回临界高度（`SurfaceProximity.clearanceAu`），
+     * 也就是"最严重的那一帧"；带参调用（`surface 5`）给的是**指定离地高度**，
+     * 用于验收「恒星 / 中子星 / 白矮星能在 5 m 停靠」（P2-B7）。
+     * 注意飞行模式的 100 m 地板仍会把低于地板的摆位刷回地板，
+     * 要停在 5 m 必须先 `landing start` 进降落模式。
+     *
+     * @param altitudeM 指定的离地高度（米）；`null` = 用产品刷回临界高度
      */
-    private fun installDebugStarNear() {
+    private fun installDebugStarNear(altitudeM: Double? = null) {
+        resetLandingForDebugTeleport()
         val system = debugCenterSystem(preferCompact = false)
         val centerDirection = Vec3.FORWARD
         val arrivalAu = SystemSkyLayout.arrivalDistanceAu(system)
@@ -1430,9 +3339,11 @@ class PortholeEditorHost(context: Context) {
             return
         }
         val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
-        // 与 `SURFACE-GATE` 同一个临界高度：这是产品会把船刷回的位置，
-        // 也就是"看得到恒星内部"最严重的一帧，拿它当验收点最有意义
-        val altitudeAu = SurfaceProximity.clearanceAu(radiusAu)
+        // 无参：与 `SURFACE-GATE` 同一个临界高度（产品会把船刷回的位置）；
+        // 带参：指定离地高度（`surface 5`），用于 P2-B7 的"停靠 5 m"验收。
+        val altitudeAu =
+            altitudeM?.let { (it.coerceAtLeast(1.0)) / SurfaceProximity.METERS_PER_AU }
+                ?: SurfaceProximity.clearanceAu(radiusAu)
         val distanceAu = radiusAu + altitudeAu
         val ship = SystemCruiseState(xAu = 0.0, yAu = 0.0, zAu = -distanceAu)
 
@@ -1492,10 +3403,17 @@ class PortholeEditorHost(context: Context) {
     /**
      * 帧循环入口：把排队中的指令一次执行完。
      *
-     * 放在 [advanceFlight] 的**最前面**：指令改的是"这一帧的起始条件"，
-     * 排在飞行推进之后会让摆位晚一帧生效，日志里的船位与窗内画面就对不上。
+     * 由组合根的帧循环**每帧**调用（[advanceFlight] 内部也调，顺序仍是最前面：
+     * 指令改的是"这一帧的起始条件"，排在飞行推进之后会让摆位晚一帧生效）。
+     *
+     * ## 为什么必须是公开的、且在飞行会话之外也要调
+     *
+     * 曾经只有 [advanceFlight] 会调用它，而帧循环在 `editor.flight == null` 时直接 return。
+     * 结果是**刚进场景、还没起飞**时所有调试指令永远排队（`pending` 只增不减），
+     * `shot.py --hide-panels` 静默失效 —— 而"收起面板再截图"正是本项目取证的标准姿势。
+     * 见 BUG-0094 / KB C60。现在组合根无条件每帧调一次。
      */
-    private fun drainDebugCommands() {
+    fun drainDebugCommands() {
         val requests = debugCommandInbox.drain()
         if (requests.isEmpty()) return
         requests.forEach { request ->
@@ -1540,6 +3458,24 @@ class PortholeEditorHost(context: Context) {
             DebugCommand.HudToggle -> toggleHudPanel()
             DebugCommand.ReleaseHudGrab -> releaseHudGrab()
             DebugCommand.HudStatus -> "HUD · ${hudStatusLine()}"
+            DebugCommand.LandingDiskStatus -> landingDiskStatusLine()
+            is DebugCommand.CenterLandingDisk -> centerLandingDiskLine(command.centered)
+            DebugCommand.LandingModeStatus -> landingModeStatusLine()
+            DebugCommand.StartLanding -> startLandingLine()
+            DebugCommand.CancelLanding -> cancelLandingLine()
+            DebugCommand.TakeoffLanding -> takeoffLine()
+            DebugCommand.RouteStatus -> routeStatusLine()
+            DebugCommand.RouteDraftStatus -> routeDraftStatusLine()
+            is DebugCommand.AddRouteWaypoint -> addRouteWaypoint(command.query)
+            is DebugCommand.RemoveRouteWaypoint -> removeRouteWaypoint(command.number - 1)
+            DebugCommand.ClearRouteDraft -> clearRouteDraft()
+            DebugCommand.StartDraftRoute -> startRouteFromDraft()
+            DebugCommand.StopRoute -> stopRouteFromDraft()
+            is DebugCommand.StartRoute -> {
+                val line = startRouteLine(command.plan)
+                publishRouteRunInfo()
+                line
+            }
             is DebugCommand.OpenTabletApp -> openTabletApp(command.app)
             is DebugCommand.ShowTabletPage -> showTabletPage(command.page)
             DebugCommand.TabletBack -> pressTabletBack()
@@ -1552,6 +3488,20 @@ class PortholeEditorHost(context: Context) {
             is DebugCommand.SetNavTargetVisibleRange -> setNavTargetVisibleRange(command.halfAngleDegrees)
             is DebugCommand.SetNavTargetPreview -> setNavTargetPreview(command.active)
             is DebugCommand.SetNavPortalMirror -> setNavPortalMirror(command.enabled)
+            is DebugCommand.SetCloudDomeVisible -> {
+                cloudDomeVisible = command.visible
+                if (!command.visible) {
+                    space?.hideCloudDome()
+                    space?.hideCloudPuffs()
+                }
+                "sky cloud ${if (command.visible) "on" else "off"}（下一帧生效）"
+            }
+            is DebugCommand.SetCloudPuffsVisible -> {
+                cloudPuffsVisible = command.visible
+                if (!command.visible) space?.hideCloudPuffs()
+                "sky puffs ${if (command.visible) "on" else "off"}（下一帧生效）"
+            }
+            is DebugCommand.SetNavLinesVisible -> setNavLinesVisible(command.visible)
             is DebugCommand.SetNavAnchorVisible -> setNavAnchorVisible(command.visible)
             is DebugCommand.PlaceNavAnchor -> placeNavAnchorInFront(command.forwardM)
             is DebugCommand.SetNavAnchorPosition ->
@@ -1565,10 +3515,94 @@ class PortholeEditorHost(context: Context) {
             DebugCommand.AimNavReticleAtWindow -> aimNavReticleAtWindow()
             DebugCommand.FaceNavAnchorAtLargestWindow -> faceNavAnchorAtLargestWindow()
             DebugCommand.PortholeSideStatus -> portholeSideLine()
+            DebugCommand.PortholeListStatus -> portholeListLine()
+            is DebugCommand.PortholeMove ->
+                portholeMoveLine(command.id, command.deltaXM, command.deltaYM)
+            is DebugCommand.PortholeAttach -> portholeAttachLine(command.id, command.wallKind)
+            is DebugCommand.PortholeDelete -> portholeDeleteLine(command.id)
+            DebugCommand.PortholeUndo -> portholeUndoLine(redo = false)
+            DebugCommand.PortholeRedo -> portholeUndoLine(redo = true)
+            is DebugCommand.PortholeStack -> portholeStackLine(command.count)
+            DebugCommand.PortholeSaveNow -> portholeSaveNowLine()
+            DebugCommand.PortholeClearSave -> portholeClearSaveLine()
+            DebugCommand.RoomScanStatusLine -> roomScanStatusLine()
+            DebugCommand.RoomSurfacesLine -> roomSurfacesLine()
+            DebugCommand.RoomScanRetry -> {
+                retryRoomScan()
+                "room retry：已请求重扫（${roomScanStatus.readout()}）"
+            }
+            DebugCommand.RoomScanUseDemo -> {
+                useDemoRoom()
+                "room demo：${roomScanStatus.readout()}"
+            }
             is DebugCommand.PortholeSideProbe -> portholeSideLine(normalOffsetM = command.normalOffsetM)
             is DebugCommand.PortholeSideProbeAt ->
                 portholeSideLine(absoluteProbeM = Vec3(command.xM, command.yM, command.zM))
+            DebugCommand.StarMapStatus -> starMapHost.debugStatusLine(currentEyePositionM().toVector3())
+            is DebugCommand.SetStarMapLayerVisible ->
+                starMapHost.debugSetLayerVisible(command.layer, command.visible)
+            is DebugCommand.PlaceStarMap ->
+                starMapHost.debugMoveTo(Vector3(command.xM, command.yM, command.zM))
+            is DebugCommand.SetStarMapViewRadius ->
+                starMapHost.debugSetViewRadius(command.viewRadiusMpc)
+            is DebugCommand.OrbitStarMap ->
+                starMapHost.debugOrbitBy(command.deltaYawDegrees, command.deltaPitchDegrees)
+            is DebugCommand.StarMapSearchQuery -> starMapSearchReport(command.query)
+            is DebugCommand.LockStarMapTarget -> lockStarMapTargetByQuery(command.query)
+            is DebugCommand.ToggleStarMapBookmark -> toggleStarMapBookmark(command.idOrPgc)
+            is DebugCommand.StarMapNavStatus ->
+                if (command.clearHistory) clearStarMapHistory() else starMapNavReport()
+            is DebugCommand.SetGalaxyModelProbeVisible -> galaxyModelProbeLine(command.visible)
+            is DebugCommand.ShiftGalaxyModelProbe ->
+                galaxyModelProbeShiftLine(command.deltaYM, command.deltaZM)
+            is DebugCommand.TuneGalaxyDiskShader ->
+                galaxyDiskDiagnosticsLine(command.blend, command.debugMode)
+            is DebugCommand.TunePlanetSurfaceProbe -> planetSurfaceProbeLine(command)
+            is DebugCommand.ShowGalaxyDistanceChart ->
+                galaxyDistanceChartLine(command.visible, command.distancesM)
+            is DebugCommand.ShowDepthPrecisionChart ->
+                depthPrecisionChartLine(
+                    command.visible,
+                    command.distanceM,
+                    command.nearBehind,
+                    command.hostInRoom,
+                    command.separationM,
+                )
+            is DebugCommand.ShowMillimeterTier -> millimeterTierLine(command)
+            is DebugCommand.ShowTerrainPinning -> terrainPinningLine(command)
+            is DebugCommand.SetTerrainHorizon -> setTerrainHorizonLine(command)
+            DebugCommand.ShowTerrainHorizon -> terrainHorizonLine()
+            DebugCommand.RingStatus -> ringStatusLine()
+            is DebugCommand.SetHorizonRingVisible -> setHorizonRingVisibleLine(command.visible)
+            is DebugCommand.SetTabletTextScale -> setTabletTextScaleLine(command.scale)
+            DebugCommand.ShowTabletTextScale -> tabletTextScaleLine()
+            is DebugCommand.SetAppLanguage -> setAppLanguageLine(command.language)
+            DebugCommand.ShowAppLanguage -> appLanguageLine()
+            is DebugCommand.ApplyGraphicsPreset -> applyGraphicsPresetLine(command.preset)
+            DebugCommand.ShowGraphicsPreset -> graphicsPresetLine()
+            is DebugCommand.PlayGalaxyApproachDemo -> playGalaxyApproachDemoLine(command)
+            DebugCommand.StopGalaxyApproachDemo -> stopGalaxyApproachDemoLine()
+            is DebugCommand.PlayGalaxyDepartureDemo ->
+                galaxyDepartureLine(command.galaxyId, command.speed, command.holdSeconds)
+            DebugCommand.StopGalaxyDepartureDemo -> {
+                stopGalaxyDepartureDemo()
+                "GALAXY-DEPARTURE: 离别演示已停（模型已隐藏）"
+            }
+            DebugCommand.ShowGalaxyBoundaryStatus -> galaxyBoundaryLine(force = false)
+            DebugCommand.CrossGalaxyBoundary -> {
+                val line = galaxyBoundaryLine(force = true)
+                // 与产品路径一致：越界后当场刷新天图（见 `advanceGalaxyBoundary` 的说明）。
+                // 不补这一句，调试强制越界会遇到"离别在演、窗外还是母星系全景"。
+                flight?.let { applySkyProfileOf(it, "盘外边界") }
+                line
+            }
+            is DebugCommand.BakeGalaxySky -> bakeGalaxySkyLine(command.galaxyId)
+            DebugCommand.ShowSkyFollowStatus -> skyFollowStatusLine()
+            DebugCommand.ApplyProceduralSkyProbe -> applyProceduralSkyProbeLine()
+            is DebugCommand.SkyBakeFail -> skyBakeFailLine(command.galaxyId)
             is DebugCommand.ForcePortholeSide -> forcePortholeSideLine(command.fromRoom)
+            is DebugCommand.SetShearCurtainFlip -> setShearCurtainFlipLine(command.flipped)
+            is DebugCommand.SetShearCurtainTier -> setShearCurtainTierLine(command.tier)
             DebugCommand.RenderTierStatus -> renderTierStatusLine()
             is DebugCommand.ForceWindowActivityTier -> forceWindowActivityTierLine(command.tier)
             DebugCommand.DropEyeTrustSample -> eyeTrustProbeLine(drop = true)
@@ -1576,6 +3610,7 @@ class PortholeEditorHost(context: Context) {
             DebugCommand.RenderGazeStatus -> renderGazeStatusLine()
             is DebugCommand.SetGazePartition -> setGazePartitionLine(command.enabled)
             is DebugCommand.SetGazeHalfAngle -> setGazeHalfAngleLine(command.degrees)
+            is DebugCommand.SetVirtualBodies -> setVirtualBodiesLine(command.enabled)
             DebugCommand.LightStatus -> systemLightStatusLine()
             is DebugCommand.SetSystemLightIntensity -> setSystemLightIntensityLine(command.intensity)
             is DebugCommand.SetSystemLightDirection ->
@@ -1691,6 +3726,7 @@ class PortholeEditorHost(context: Context) {
             TabletAppTarget.PORTHOLE -> shell.openPorthole()
             TabletAppTarget.NAVIGATION -> shell.openNavigation()
             TabletAppTarget.SETTINGS -> shell.openSettings()
+            TabletAppTarget.HELP -> shell.openHelp()
         }
         return "平板 → ${shell.lastNavigation ?: app.name}（路线=${shell.route}）"
     }
@@ -1735,6 +3771,10 @@ class PortholeEditorHost(context: Context) {
      */
     fun lockNavigationTarget(target: WarpTarget): String {
         val session = flight ?: return "导航：失败，飞行会话还没建好（场景未就绪）"
+        // 星图目标可能来自抽样目标表之外（3.8 万群只展开了 800 群）：
+        // 锁定前把它的星系群按需展开进会话的目标表，否则抵达时查不到成员，
+        // 会被当成"错过"清掉锁定（BUG-0107）
+        registerChartGroupForLock(session, target)
         val locked = session.lockTarget(target)
         publishNavigationState(session)
         val result =
@@ -1762,6 +3802,237 @@ class PortholeEditorHost(context: Context) {
         return result
     }
 
+    // ------------------------------------------------------------ 星图搜索 / 书签（缺口 #20）
+
+    /**
+     * 数字键盘按下一个键。
+     *
+     * @param digit 单个数字字符（`"0"`–`"9"`）；非数字 / 多位时忽略并回一行说明
+     * @return 一行给人看的结果
+     */
+    fun appendStarMapQueryDigit(digit: String): String {
+        val key = digit.trim()
+        if (key.length != 1 || !key[0].isDigit()) {
+            return "星图：忽略非数字按键「$digit」"
+        }
+        if (starMapQuery.length >= StarMapSearch.MAX_QUERY_DIGITS) {
+            return "星图：查询最多 ${StarMapSearch.MAX_QUERY_DIGITS} 位（要换一段请先清空）"
+        }
+        starMapQuery += key
+        starMapNotice = null
+        return "星图查询 → $starMapQuery"
+    }
+
+    /**
+     * 数字键盘退格。
+     *
+     * @return 一行给人看的结果
+     */
+    fun backspaceStarMapQuery(): String {
+        if (starMapQuery.isEmpty()) return "星图：查询已经是空的"
+        starMapQuery = starMapQuery.dropLast(1)
+        starMapNotice = null
+        return if (starMapQuery.isEmpty()) "星图：查询已清空" else "星图查询 → $starMapQuery"
+    }
+
+    /**
+     * 清空查询（键盘上的「清空」键）。
+     *
+     * @return 一行给人看的结果
+     */
+    fun clearStarMapQuery(): String {
+        if (starMapQuery.isEmpty()) return "星图：查询已经是空的"
+        starMapQuery = ""
+        starMapNotice = null
+        return "星图：查询已清空"
+    }
+
+    /**
+     * 收藏 / 取消收藏一个星图目标。
+     *
+     * 只接受本结构产生的三种 id 形态（见 [StarMapSearch.isValidId]）：存进一个解析不出的
+     * 层级，下次启动就成了"书签自己消失了"。
+     *
+     * @param id 目标 id（`chart:group/<PGC>[/g0[/s<序号>]]`）
+     * @return 一行给人看的结果
+     */
+    fun toggleStarMapBookmark(id: String): String {
+        val targetId = StarMapSearch.normalizeIdOf(id)
+        if (targetId == null || !StarMapSearch.isValidId(targetId)) {
+            starMapNotice = "星图：不是可收藏的目标 id（$id）"
+            return starMapNotice!!
+        }
+        val current = starMapBookmarks
+        val wasBookmarked = current.contains(targetId)
+        val next = if (wasBookmarked) current.remove(targetId) else current.add(targetId)
+        if (next == current) {
+            starMapNotice = "星图：书签没有变化（$targetId）"
+            return starMapNotice!!
+        }
+        starMapBookmarks = next
+        starMapNavStore.writeBookmarks(next)
+        val label = StarMapSearch.labelOfId(targetId) ?: targetId
+        val result =
+            if (wasBookmarked) "星图：已取消收藏 $label" else "星图：已收藏 $label（共 ${next.size} 个）"
+        starMapNotice = result
+        Log.i(TAG_EDITOR_HOST, result)
+        return result
+    }
+
+    /**
+     * 清空最近访问（书签不动）。
+     *
+     * @return 一行给人看的结果
+     */
+    fun clearStarMapHistory(): String {
+        val current = starMapHistory
+        if (current.isEmpty) {
+            starMapNotice = "星图：最近访问已经是空的"
+            return starMapNotice!!
+        }
+        starMapHistory = StarMapTargetList.empty(StarMapTargetList.HISTORY_CAPACITY)
+        starMapNavStore.clearHistory()
+        val result = "星图：已清空最近访问（${current.size} 条）"
+        starMapNotice = result
+        Log.i(TAG_EDITOR_HOST, result)
+        return result
+    }
+
+    /**
+     * 星图点一行 = 定位并锁定（缺口 #20 的验收动作）。
+     *
+     * ## 为什么先补表再锁
+     *
+     * 星图上有 38 053 个群，而会话目标表只抽样展开了 800 个。搜到的群若不在表里，
+     * 直接 `lockTarget` 会在抵达时查不到成员，被当成"错过"清掉（BUG-0107）。
+     * [lockNavigationTarget] 内部已按需补表，所以这里只负责"id → 目标"。
+     *
+     * ## 记历史的时机
+     *
+     * **锁定成功之后**才记：锁被拒（对齐 / 充能 / 跃迁中）时若也记，最近访问会变成
+     * "点过但没去过"的列表，玩家按它回不去。
+     *
+     * @param id 目标 id（点行时行里带的就是这个）
+     * @return 一行给人看的结果
+     */
+    fun lockStarMapTarget(id: String): String {
+        val catalog = starMapHost.catalog
+        if (catalog == null) {
+            val reason =
+                if (starMapHost.catalogUnavailable) "星系群表载入失败" else "星系群表还在载入"
+            val result = "星图：失败，$reason"
+            starMapNotice = result
+            return result
+        }
+        val virtualBodies = universeDataSettings.virtualBodiesEnabled
+        val hit =
+            StarMapSearch.hitOf(id, catalog, virtualBodies)
+                ?: run {
+                    val result = "星图：未找到 $id（星表里没有，或层级不在虚拟天体范围内）"
+                    starMapNotice = result
+                    return result
+                }
+        val result = lockNavigationTarget(hit.target)
+        val lockedNow = flight?.warpTarget()?.id == hit.target.id
+        if (lockedNow) recordStarMapHistory(hit.target.id)
+        val text = if (lockedNow) "星图：已锁定 ${hit.label}" else result
+        starMapNotice = text
+        return text
+    }
+
+    /**
+     * 把一次成功的星图锁定记进最近访问（同一目标只留一条，最近的在前）。
+     *
+     * @param id 目标 id（调用方保证是合法星图 id）
+     */
+    private fun recordStarMapHistory(id: String) {
+        val current = starMapHistory
+        val next = current.add(id)
+        if (next == current) return
+        starMapHistory = next
+        starMapNavStore.writeHistory(next)
+    }
+
+    /**
+     * 按查询串锁定（调试指令用）：先按 id 精确解析，再退到搜索的第一条。
+     *
+     * @param query 目标 id / PGC / 一段前缀
+     * @return 一行给人看的结果
+     */
+    fun lockStarMapTargetByQuery(query: String): String {
+        val catalog = starMapHost.catalog
+        if (catalog == null) {
+            val result =
+                if (starMapHost.catalogUnavailable) "星图：失败，星系群表载入失败"
+                else "星图：失败，星系群表还在载入"
+            starMapNotice = result
+            return result
+        }
+        val virtualBodies = universeDataSettings.virtualBodiesEnabled
+        val byId = StarMapSearch.hitOf(query, catalog, virtualBodies)?.target?.id
+        if (byId != null) return lockStarMapTarget(byId)
+        val first =
+            StarMapSearch.search(catalog, query, limit = 1, virtualBodies = virtualBodies)
+                .firstOrNull()
+        if (first == null) {
+            val result = "星图：查询「$query」没有命中"
+            starMapNotice = result
+            return result
+        }
+        return lockStarMapTarget(first.target.id)
+    }
+
+    /**
+     * 星图搜索的文本读数（`starmap search`）。
+     *
+     * 与平板列表读同一个纯函数（[starMapSearchRows]），所以命令里看到的顺序 / 距离 / ETA
+     * 就是面板上那一屏的内容。
+     *
+     * @param query 查询串
+     * @return 多行文本（每行 `rank id 名称 距离 · ETA`）
+     */
+    fun starMapSearchReport(query: String): String {
+        val catalog = starMapHost.catalog
+            ?: return "星图搜索「$query」：星系群表还没就绪（${ReadoutTexts.Chinese.starMapMessage(starMapHost.status)}）"
+        val rows =
+            starMapSearchRows(
+                catalog = catalog,
+                query = query.trim(),
+                lockedId = navigationLockedTarget?.id,
+                limit = StarMapSearch.DEFAULT_LIMIT,
+                virtualBodies = universeDataSettings.virtualBodiesEnabled,
+            )
+        val header = "星图搜索「$query」命中 ${rows.size} 条"
+        if (rows.isEmpty()) return "$header：无"
+        val lines =
+            rows.mapIndexed { index, row ->
+                val lockMark = if (row.locked) " [已锁定]" else ""
+                "${index + 1}. ${row.label} — ${row.detailText()}$lockMark (${row.id})"
+            }
+        Log.i(TAG_EDITOR_HOST, "$header：${rows.first().id} …")
+        return (listOf(header) + lines).joinToString("\n")
+    }
+
+    /**
+     * 书签 + 最近访问的文本读数（`starmap nav`）。
+     *
+     * @return 多行文本
+     */
+    fun starMapNavReport(): String {
+        val catalog = starMapHost.catalog
+        val lockedId = navigationLockedTarget?.id
+        val virtualBodies = universeDataSettings.virtualBodiesEnabled
+        val bookmarkRows = starMapListRows(catalog, starMapBookmarks.ids, lockedId, virtualBodies)
+        val historyRows = starMapListRows(catalog, starMapHistory.ids, lockedId, virtualBodies)
+        val lines = ArrayList<String>()
+        lines += "星图书签 ${bookmarkRows.size}/${starMapBookmarks.capacity}："
+        if (bookmarkRows.isEmpty()) lines += "  （空）" else bookmarkRows.forEach { lines += "  ★ ${it.label} — ${it.detailText()} (${it.id})" }
+        lines += "星图最近访问 ${historyRows.size}/${starMapHistory.capacity}："
+        if (historyRows.isEmpty()) lines += "  （空）" else historyRows.forEach { lines += "  · ${it.label} — ${it.detailText()} (${it.id})" }
+        return lines.joinToString("\n")
+    }
+
+
     /**
      * 模拟在舷窗应用里切页。
      *
@@ -1773,6 +4044,445 @@ class PortholeEditorHost(context: Context) {
     private fun showTabletPage(page: PortholePage): String {
         shell.showPortholePage(page)
         return "平板 → ${shell.lastNavigation}（路线=${shell.route} 页=${shell.portholePage.title}）"
+    }
+
+    /**
+     * 一条"目标名 → 匹配强度"的记录：数字越小越精确。
+     *
+     * @param target 命中的目标
+     * @param rank 0 = id 精确、1 = 名称精确、2 = 名称前缀、3 = 名称子串、4 = id 子串
+     */
+    private data class TargetMatch(val target: WarpTarget, val rank: Int)
+
+    /**
+     * 按名称 / id 在**可导航目标**里查找（`target find` / `target lock` / `target angle` 共用）。
+     *
+     * ## 搜索范围
+     *
+     * 1. 本系天体：`FlightSession.systemBodyList()`（与平板导航页、`nav lock` 同一张表）；
+     * 2. 星图目标：`warpTargetingOrBuild().targets`（与 `warp lock` / 星图点击同一张表）。
+     *
+     * 两张表按 id 去重（系内天体同时是跃迁目标是正常的，不该列两遍）。
+     *
+     * ## 匹配规则
+     *
+     * id 精确 / 名称精确 / 名称前缀 / 名称子串 / id 子串，按强度升序、同强度按名称排序。
+     * 最多 [MAX_TARGET_MATCHES] 条 —— 查 `a` 这种单字母会命中几十个，全列出来没法读。
+     *
+     * @param query 用户输入（名称 / id / 一段）
+     * @return 排好序的候选（可能为空）
+     */
+    private fun rankTargetMatches(query: String): List<TargetMatch> {
+        val session = flight ?: return emptyList()
+        val needle = query.trim().lowercase(Locale.US)
+        if (needle.isEmpty()) return emptyList()
+        val pool = ArrayList<WarpTarget>()
+        val seen = HashSet<String>()
+        session.systemBodyList().forEach { if (seen.add(it.id)) pool += it }
+        warpTargetingOrBuild()?.targets?.forEach { if (seen.add(it.id)) pool += it }
+        return pool
+            .mapNotNull { target ->
+                val id = target.id.lowercase(Locale.US)
+                val name = target.name.lowercase(Locale.US)
+                val rank =
+                    when {
+                        id == needle -> 0
+                        name == needle -> 1
+                        name.startsWith(needle) -> 2
+                        name.contains(needle) -> 3
+                        id.contains(needle) -> 4
+                        else -> return@mapNotNull null
+                    }
+                TargetMatch(target, rank)
+            }
+            .sortedWith(compareBy({ it.rank }, { it.target.name }))
+            .take(MAX_TARGET_MATCHES)
+    }
+
+    /**
+     * `target find <查询>`：列出候选，不改任何状态。
+     *
+     * @param query 名称 / id / 一段
+     */
+    private fun targetFindLine(query: String): String {
+        val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
+        val matches = rankTargetMatches(query)
+        val systemCount = session.systemBodyList().size
+        val chartCount = warpTargetingOrBuild()?.targets?.size ?: 0
+        if (matches.isEmpty()) {
+            return "未找到匹配「$query」的目标（本系天体=$systemCount 星图目标=$chartCount）"
+        }
+        val lines = matches.joinToString("\n") { match ->
+            String.format(
+                Locale.US,
+                "  · %s（%s，id=%s）",
+                match.target.name,
+                match.target.kind.label,
+                match.target.id,
+            )
+        }
+        return "找到 ${matches.size} 个匹配（本系天体=$systemCount 星图目标=$chartCount，最多列 $MAX_TARGET_MATCHES）：\n$lines"
+    }
+
+    /**
+     * `target lock <查询>`：按名称 / id 锁定，走与平板点击同一个 [lockNavigationTarget]。
+     *
+     * **多条候选且同样精确时不猜**：列出候选并要求更精确的查询。锁错天体之后
+     * 画面上的差异很小（都是个光点），猜错的代价是"以为锁的是 A，其实飞到 B"。
+     *
+     * @param query 名称 / id / 一段
+     */
+    private fun targetLockLine(query: String): String {
+        val matches = rankTargetMatches(query)
+        if (matches.isEmpty()) {
+            // 目标表里没有（抽样外的星图群 / 只给了完整 id）时按 id 走星表解析 ——
+            // 与 `warp lock` 同一条入口，否则「按 id 锁定」对抽样外的光点永远失败
+            val direct = resolveTargetById(query)
+                ?: return "失败：未找到匹配「$query」的目标（先发 `target find $query` 看看有哪些）"
+            return lockResolvedTarget(direct)
+        }
+        val bestRank = matches.first().rank
+        val best = matches.filter { it.rank == bestRank }
+        if (best.size == 1 && bestRank <= 2) {
+            return lockNavigationTarget(best.single().target)
+        }
+        if (matches.size == 1) {
+            return lockNavigationTarget(matches.single().target)
+        }
+        val lines = matches.take(8).joinToString("\n") { match ->
+            String.format(
+                Locale.US,
+                "  · %s（%s，id=%s）",
+                match.target.name,
+                match.target.kind.label,
+                match.target.id,
+            )
+        }
+        return "失败：「$query」命中 ${matches.size} 个候选，无法确定要锁哪一个；换更精确的名称或直接用 id：\n$lines"
+    }
+
+    /**
+     * 按完整 id 解析一个目标（`target lock <id>` 的兜底入口）。
+     *
+     * 与 `warp lock` 用同一对解析器：先查已建好的目标表，再问星表
+     * （[chartTargetById]，覆盖抽样外的星图群 / 群内成员）。两条都没有就返回 `null`。
+     *
+     * @param id 目标 id（如 `chart:group/5064336/g0/s0`）
+     * @return 解析出的目标；解析不出来时 `null`
+     */
+    private fun resolveTargetById(id: String): WarpTarget? {
+        val needle = id.trim()
+        if (needle.isEmpty()) return null
+        warpTargetingOrBuild()?.targetById(needle)?.let { return it }
+        return chartTargetById(needle)
+    }
+
+    /**
+     * 锁定一个已经解析好的目标（`target lock <id>` 兜底用）。
+     *
+     * 与 `warp lock` 分支同一套副作用：先补目标表（[registerChartGroupForLock]），
+     * 再走与平板点击同一个 [lockNavigationTarget]。补表必须在前 ——
+     * 锁一个表里没有的成员，下一帧的"朝目标跃迁"就找不到它。
+     *
+     * @param target 已解析出的目标
+     * @return 一行给人看的结果
+     */
+    private fun lockResolvedTarget(target: WarpTarget): String {
+        val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
+        registerChartGroupForLock(session, target)
+        return lockNavigationTarget(target)
+    }
+
+    /**
+     * `target angle [名称|id]`：解算船头与目标的夹角。
+     *
+     * ## 三个读数
+     *
+     * - **夹角**：船头与"指向目标"方向的三维夹角（0° = 正对，180° = 背对）；
+     * - **船体系方位 / 俯仰**：目标方向投到船体轴上（方位右正、抬头俯仰正），
+     *   用来判断"该往哪边转"——夹角只说偏了多少，不说往哪偏；
+     * - **距离**：星图目标用光年；本系天体用几何距离（km / AU）。
+     *
+     * @param query 名称 / id；`null` = 当前锁定的目标
+     */
+    private fun targetAngleLine(query: String?): String {
+        val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
+        val target =
+            if (query.isNullOrBlank()) {
+                session.warpTarget() ?: return "失败：当前没有锁定的目标（给个名称 / id，或先 `target lock <名称|id>`）"
+            } else {
+                val matches = rankTargetMatches(query)
+                if (matches.isEmpty()) {
+                    // 与 `target lock` 同一条兜底：完整 id 可以解算表外目标的角度
+                    resolveTargetById(query)
+                        ?: return "失败：未找到匹配「$query」的目标（先发 `target find $query` 看看有哪些）"
+                } else if (matches.size > 1 && matches.count { it.rank == matches.first().rank } > 1) {
+                    return "失败：「$query」命中多个候选，无法确定角度解算对象；换更精确的名称或 id"
+                } else {
+                    matches.first().target
+                }
+            }
+        val attitude = session.state.value.shipAttitude
+        val forwardSky = attitude.rotate(Vec3.FORWARD)
+        val towardTargetSky = target.direction.normalized()
+        val angle = SurfaceAttitude.angleBetweenDegrees(forwardSky.toDoubleVec3(), towardTargetSky.toDoubleVec3())
+        if (angle.isNaN()) {
+            return "失败：目标方向或船头退化，无法解算（目标=${target.name}）"
+        }
+        // 投到船体系：conjugate 把"天球方向"转成"船体坐标"（+X 右、+Y 上、−Z 前）
+        val local = attitude.conjugate().rotate(towardTargetSky)
+        val azimuth = Math.toDegrees(atan2(local.x.toDouble(), -local.z.toDouble()))
+        val elevation = Math.toDegrees(asin(local.y.toDouble().coerceIn(-1.0, 1.0)))
+        return String.format(
+            Locale.US,
+            "TARGET：%s（%s，id=%s）\n  夹角=%.2f°  船体系方位=%.2f°（右正）  俯仰=%.2f°（上正）  距离=%s",
+            target.name,
+            target.kind.label,
+            target.id,
+            angle,
+            azimuth,
+            elevation,
+            targetDistanceText(target),
+        )
+    }
+
+    /**
+     * 目标距离的显示文本（`target angle` 用）。
+     *
+     * 优先用当前行星系里的**几何距离**（与 T3 地形同一个双精度链路，见 `surfaceBandGeometryOf`）：
+     * 本系天体的 `distanceLightYears` 是 0 或极小值，按光年显示会舍成「0 ly」，
+     * 看不出"还有 0.6 AU 还是 3 km"。几何拿不到时（目标在别的系、或本帧还没巡航数据）
+     * 才退回光年读数。
+     *
+     * @param target 目标
+     * @return 一行可读距离；两种来源都拿不到时返回说明文字
+     */
+    private fun targetDistanceText(target: WarpTarget): String {
+        geometricDistanceText(target)?.let { return it }
+        if (target.distanceLightYears > 0.0) return formatWarpDistance(target.distanceLightYears)
+        return "—（距离未知）"
+    }
+
+    /**
+     * 本系天体的几何距离文本（`target angle` 用）。
+     *
+     * @param target 目标
+     * @return 形如 `1234.5 km（离地 5.0 m）`；目标不在本系窗外天体表里、或几何退化时返回 `null`
+     */
+    private fun geometricDistanceText(target: WarpTarget): String? {
+        val system = cruiseSystem ?: return null
+        val live = systemCruise ?: return null
+        val body = arrivedBodies.firstOrNull { it.label == target.name } ?: return null
+        val geometry = surfaceBands.geometryOf(body, live, system) ?: return null
+        val distanceKm = geometry.distanceAu * SurfaceProximity.KM_PER_AU
+        val aboveSurfaceM = (geometry.distanceAu - geometry.radiusAu) * METERS_PER_AU
+        // 「离地」= 离平均球面 − 该点**接触面高**（与 `surface where` / T3-DIAG 同口径）。
+        // 只报"离面"却在括号里写"离地"，在起伏地形上会差出一整个地形高：
+        // 2026-11-23 实测停靠 `chart:group/1014/g0/s4 b` 时真离地 5.0 m，这里却写 1303.6 m
+        // （= 地形高 1298.6 m + 5 m），看起来像"下降卡在 1.3 km"（BUG-0184）。
+        // 只在贴地量级才去取地形场：`terrainFieldOf` 会为整颗行星建高度场，
+        // 深空里的 `target angle` 没必要付这个成本（此时读数走 AU 分支，用不到离地）。
+        val groundHeightM =
+            if (aboveSurfaceM < NEAR_SURFACE_READOUT_M) {
+                // 卫星 / 没有解析高度场时按 0 算，退化回"离面 = 离地"，不假装知道。
+                geometry.planet?.let { planet ->
+                    terrainFieldOf(planet)?.contactHeightM(geometry.outwardDirectionUnit)
+                } ?: 0.0
+            } else {
+                0.0
+            }
+        val altitudeM = aboveSurfaceM - groundHeightM
+        // 「离地」只在贴地量级才有意义（< 1000 km）；百 AU 之外写 1.4e13 m 只是噪声
+        val nearSurface = aboveSurfaceM < NEAR_SURFACE_READOUT_M
+        return when {
+            distanceKm < 1_000_000.0 && nearSurface ->
+                String.format(Locale.US, "%.1f km（离地 %.1f m）", distanceKm, altitudeM)
+            distanceKm < 1_000_000.0 ->
+                String.format(Locale.US, "%.1f km（%.6f AU）", distanceKm, geometry.distanceAu)
+            else ->
+                String.format(Locale.US, "%,.0f km（%.6f AU）", distanceKm, geometry.distanceAu)
+        }
+    }
+
+    /**
+     * 当前天体表面导航读数（`surface where` 与 `surface attitude` 的读回共用）。
+     *
+     * @property geometry 本帧物理半角最大的天体几何（含半径 / 距离 / 外法线）
+     * @property enu 由外法线定的当地 ENU 基（与 `SurfaceFrame` 同一个 [SurfaceGeo.enuOf]）
+     * @property altitudeM 离**平均球面**的高度（米，可为负；盆地 / 海面以下）
+     * @property readout 航向 / 俯仰 / 翻滚
+     */
+    private data class SurfaceNavigationSnapshot(
+        val geometry: SurfaceBandGeometry,
+        val enu: SurfaceEnu,
+        val altitudeM: Double,
+        val readout: SurfaceAttitudeReadout,
+    )
+
+    /**
+     * 采集天体表面导航读数。
+     *
+     * 需要三样东西同时成立，缺一样都返回 `null`（调用方给可操作的失败原因）：
+     * 1. 有行星系与系内船位（`cruiseSystem` / `systemCruise`）；
+     * 2. 窗外天体表里有可贴地天体（`widestSurfaceBandGeometryOf`）；
+     * 3. 方向非退化（`SurfaceGeo.enuOf`）。
+     *
+     * 姿态换算链：`A`（船体 → **天体固定系**）→ [SurfaceAttitude.measure]（相对当地 ENU）。
+     *
+     * ## 为什么按"地形态"分两条（2026-11-22，BUG-0148 第 3 次复现）
+     *
+     * 同一个 `A` 在两种模式下指两个系：
+     *
+     * - **地形态**（T3 地形在画 / `land` / `surface attitude` / 摆平段写入）：`A` 是
+     *   船体 → 天体固定系，`R = A⁻¹` 直接摆地形与太阳盘，**不能再套任何系内局部映射**；
+     * - **飞行态**：`A` 是船体 → 天球，必须经 `SystemSkyFromCruise.localDirectionOf`
+     *   换回天体固定系（那一步是「天球 → 系内局部（+Z 指向主星）」的逆）。
+     *
+     * 旧代码只有飞行态那一条。贴地时地形按 `R` 摆在天体固定系里，而读数又转了一次
+     * 星向局部 —— 两处"互逆"只是互相抵消，实际写进 `R` 的姿态与地形差一整层：
+     * 2026-11-22 模拟器实测摆平后 `地法线Stage=(-0.00,-0.69,-0.72)`，画面上下颠倒。
+     */
+    private fun currentSurfaceNavigationSnapshot(): SurfaceNavigationSnapshot? {
+        val session = flight ?: return null
+        val system = cruiseSystem ?: return null
+        val live = systemCruise ?: return null
+        val gravity = surfaceBands.widestGeometryOf(arrivedBodies, live, system) ?: return null
+        val enu = SurfaceGeo.enuOf(gravity.outwardDirectionUnit) ?: return null
+        val attitude = session.state.value.shipAttitude
+        val groundMode = terrainSurfaceRigBodyLabel != null
+        val forwardBody: DoubleVec3
+        val rightBody: DoubleVec3
+        if (groundMode) {
+            forwardBody = attitude.rotate(Vec3.FORWARD).toDoubleVec3()
+            rightBody = attitude.rotate(Vec3.RIGHT).toDoubleVec3()
+        } else {
+            val starDirection = cruiseStarDirection ?: Vec3.FORWARD
+            forwardBody =
+                SystemSkyFromCruise.localDirectionOf(attitude.rotate(Vec3.FORWARD), starDirection).toDoubleVec3()
+            rightBody =
+                SystemSkyFromCruise.localDirectionOf(attitude.rotate(Vec3.RIGHT), starDirection).toDoubleVec3()
+        }
+        val readout = SurfaceAttitude.measure(forwardBody, rightBody, enu)
+        return SurfaceNavigationSnapshot(
+            geometry = gravity,
+            enu = enu,
+            altitudeM = gravity.distanceAu * METERS_PER_AU - gravity.radiusAu * METERS_PER_AU,
+            readout = readout,
+        )
+    }
+
+    /**
+     * `surface where`：读天体表面的经纬度 / 高度 / 航向 / 俯仰 / 翻滚。
+     *
+     * 不在表面带内也会回答（报"最近天体 + 半角"），否则测试者会分不清
+     * "没有表面"与"指令坏了"。经纬度是**叙事坐标**：极轴 = 天体固定系 `+Y`、
+     * 本初子午线 = `+Z`（见 `SurfaceGeo`），不是真实自转轴。
+     */
+    private fun surfaceWhereLine(): String {
+        val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
+        val snapshot = currentSurfaceNavigationSnapshot()
+        if (snapshot == null) {
+            return "失败：拿不到天体表面读数 —— 需要先在行星系内（`arrival` / `bh`）并有可见天体；" +
+                "贴地请先 `land 9`"
+        }
+        val gravity = snapshot.geometry
+        // 方向必须是**天体固定系的外法线**（球心 → 眼）：经纬度、地形高度、离地高度
+        // 三处都用它。2026-11-19 之前这里用的是 `centerDirection`（天球系"眼 → 球心"），
+        // 于是地形高度在**镜像点**上取，离地读数与碰撞刷的位置差几百米（BUG-0138）。
+        val up = gravity.outwardDirectionUnit
+        // 真实"离地"= 离平均球面的高度 − 该点地形高度。
+        // `snapshot.altitudeM` 只有"离面"这一层语义（见 `SurfaceNavigationSnapshot`），
+        // 早先把它当"离地"打印，于是 `land 6` 落进 −1668 m 的盆地时会读成 "离地 −1661.9 m"，
+        // 看起来像"穿进地里 1.6 km"，实际离地是 6 m（2026-11-18 排查登陆穿模时踩到）。
+        // 天体是卫星时没有解析高度场（`terrainFieldOf` 只收行星），此时地形高按 0 算，
+        // 读数退化成"离面 = 离地"，不假装知道。
+        // 有液态水海洋时地形高取**接触面**（水下按海面 0 m）：停在洋面上时
+        // `离面 = 5 m` 必须读成"离地 5 m"，而不是"离海床 1 989 m"。
+        val planet = SolarSystem.planetNamed(gravity.body.label)
+        val groundHeightM = planet?.let { terrainFieldOf(it)?.contactHeightM(up) } ?: 0.0
+        val altitudeAboveGroundM = snapshot.altitudeM - groundHeightM
+        val latitude = SurfaceGeo.latitudeDegrees(up)
+        val longitude = SurfaceGeo.longitudeDegrees(up)
+        val longitudeText =
+            if (SurfaceGeo.hasDefinedLongitude(up)) {
+                String.format(Locale.US, "%.4f°", longitude)
+            } else {
+                "无定义（极点）"
+            }
+        val band =
+            if (surfaceHandover.isActive) {
+                "表面带=是"
+            } else {
+                "表面带=否（半角=${"%.2f".format(Locale.US, gravity.halfAngleDegrees)}°，用 `land <高度m>` 贴上去）"
+            }
+        return String.format(
+            Locale.US,
+            "SURFACE：天体=%s 纬度=%+.4f° 经度=%s 离地=%.1fm（离面=%.1fm，接触面高=%.1fm）%s 档位=%s 着陆=%s\n  %s",
+            gravity.body.label,
+            latitude,
+            longitudeText,
+            altitudeAboveGroundM,
+            snapshot.altitudeM,
+            groundHeightM,
+            band,
+            session.tier().name,
+            if (landedLatched) "已着陆（${landedBodyLabel ?: "?"}）" else "未着陆",
+            snapshot.readout.describe(),
+        )
+    }
+
+    /**
+     * `surface attitude <航向°> <俯仰°> [翻滚°]`：解算并执行天体表面姿态。
+     *
+     * ## 与 `turn` 的区别
+     *
+     * `turn` 是**相对**当前姿态转（船体局部轴），这条是**绝对**设定相对当地地平线的姿态。
+     * 走的是同一条写入 `A` 的路径（[FlightSession.resetShipAttitude]），不动 `Δ`。
+     *
+     * ## 为什么执行后要读回
+     *
+     * 解算（`basisOf` → `toShipAttitude`）与读数（`localDirectionOf` → `measure`）是两条
+     * 代码路径。读回那一行证明"执行后真的朝这里"，否则姿态链断开时只会看到
+     * "指令成功但船没转"（模拟器上很难与渲染问题区分）。
+     */
+    private fun surfaceAttitudeLine(command: DebugCommand.SurfaceAttitudeCommand): String {
+        val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
+        val before = currentSurfaceNavigationSnapshot()
+            ?: return "失败：不在天体表面带内（或拿不到当地坐标系）；先 `land 9` / `planet 89` 摆到表面"
+        val basis = SurfaceAttitude.basisOf(
+            headingDegrees = command.headingDegrees,
+            pitchDegrees = command.pitchDegrees,
+            rollDegrees = command.rollDegrees,
+            enu = before.enu,
+        )
+        val attitude = SurfaceAttitude.toShipAttitude(basis)
+            ?: return "失败：姿态解算退化（方向为零）"
+        session.resetShipAttitude(attitude)
+        val after = currentSurfaceNavigationSnapshot()
+        val readback =
+            after?.readout?.describe()
+                ?: "（读回失败：姿态已写，但拿不到表面快照）"
+        // 独立判据（不许自证）：`R·当地天顶` 必须落在 **+Y** 附近，偏角应等于俯仰 / 翻滚合成的倾斜。
+        // 2026-11-22 之前这里没有这一项，`toShipAttitude` 多转一层也照样回 "指令成功"
+        // （BUG-0148 第 3 次复现），所以读回必须带地面法线，否则测试者只能靠看画面。
+        val groundNormal = session.state.value.skyRotation.rotate(before.enu.up.toVec3())
+        val groundInclinatonDeg =
+            Math.toDegrees(
+                kotlin.math.acos(groundNormal.normalized().y.coerceIn(-1f, 1f).toDouble()),
+            )
+        return String.format(
+            Locale.US,
+            "表面姿态已执行：指令 航向=%.2f° 俯仰=%.2f° 翻滚=%.2f° → 读数 %s " +
+                "地法线Stage=(%.2f,%.2f,%.2f) 与+Y夹=%.2f°（摆平必须是 +Y）",
+            command.headingDegrees,
+            command.pitchDegrees,
+            command.rollDegrees,
+            readback,
+            groundNormal.x,
+            groundNormal.y,
+            groundNormal.z,
+            groundInclinatonDeg,
+        )
     }
 
     /** 模拟按平板的「返回」；已在主屏时说明"不再退"。 */
@@ -1834,6 +4544,12 @@ class PortholeEditorHost(context: Context) {
     private fun executeFlightDebugCommand(command: DebugCommand): String {
         val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
         return when (command) {
+            is DebugCommand.LockSystemBody -> {
+                val bodies = session.systemBodyList()
+                val target = bodies.getOrNull(command.bodyIndex)
+                    ?: return "失败：星体下标 ${command.bodyIndex} 越界（本系星体数=${bodies.size}）"
+                lockNavigationTarget(target)
+            }
             is DebugCommand.PlaceNearPlanet -> {
                 val planetName = installDebugPlanetAhead(command.halfAngleDegrees, command.planetIndex)
                     ?: return "失败：这个调试系统里没有可摆的行星"
@@ -1845,21 +4561,142 @@ class PortholeEditorHost(context: Context) {
                     session.tier().name,
                 )
             }
+            is DebugCommand.PlaceAtSurface -> {
+                val planetName =
+                    installDebugLand(
+                        altitudeM = command.altitudeM,
+                        requestedPlanetIndex = command.planetIndex,
+                        requestedLatitudeDeg = command.latitudeDeg,
+                        requestedLongitudeDeg = command.longitudeDeg,
+                    ) ?: return "失败：这个调试系统里没有可摆的行星"
+                String.format(
+                    Locale.US,
+                    "已摆位：行星表面上方 %.1f m 行星=%s 档位=%s 太阳相位=%s",
+                    command.altitudeM,
+                    planetName,
+                    session.tier().name,
+                    landingSunPhaseDeg?.let { "%.0f°".format(Locale.US, it) } ?: "真实几何",
+                )
+            }
+            is DebugCommand.HoverSurface -> setDebugHover(command.altitudeM)
+            is DebugCommand.SetSunPhase -> {
+                landingSunPhaseDeg = command.phaseDegrees
+                // 每帧的天体表都会过一遍 [SurfaceSunPhase]（见 `advanceSystemCruise` 里
+                // `SystemSkyFromCruise.bodiesOf` 那一处），所以这里改完下一帧就生效，
+                // 不需要重新摆位、也不动船体姿态。
+                String.format(
+                    Locale.US,
+                    "太阳相位=%s（下一帧生效；用 T3-DIAG 的「太阳·地法线」复核，=sin(相位)）",
+                    landingSunPhaseDeg?.let { "%.0f°".format(Locale.US, it) } ?: "真实几何",
+                )
+            }
+            is DebugCommand.SetTerrainRelief -> {
+                activeTerrainReliefId = command.reliefId
+                // 两处缓存必须一起清，否则"改了没效果"：
+                // ① 高度场按 `途径 id + 天体名` 缓存（`terrainFieldCached`）——
+                //    不清就继续用旧途径出来的山，画面上看不出任何变化；
+                // ② T3 的块只在 `attach` 时读途径（反照率端口 `usesVertexAlbedo` 是每块写一次的常量），
+                //    清掉天体签名让它下一帧重新 attach 一轮。
+                terrainFieldsByPlanetName.clear()
+                terrainSurfaceRigBodyLabel = null
+                terrainSurfaceRigSunDirection = null
+                // 换途径 = 全部块重建，所有权从"进"重新判
+                terrainTakeoverLatch.reset()
+                // 按同一组参数重摆：新途径在同一落点的地形高度可能差几公里，
+                // 不重摆就不是"同一机位只变途径"（见 [LandRequest]）。
+                val replanted =
+                    lastLandRequest?.let {
+                        installDebugLand(
+                            altitudeM = it.altitudeM,
+                            requestedPlanetIndex = it.planetIndex,
+                            requestedLatitudeDeg = it.latitudeDeg,
+                            requestedLongitudeDeg = it.longitudeDeg,
+                        )
+                    }
+                String.format(
+                    Locale.US,
+                    "地形途径=%s（清空高度场缓存 + 重建全部块；生效天体=%s%s）",
+                    command.reliefId,
+                    DEBUG_TERRAIN_RELIEF_BODIES.joinToString("/"),
+                    replanted?.let { "；已按同一落点重摆到 $it" } ?: "",
+                )
+            }
+            is DebugCommand.PlaceNearMoon -> {
+                val moonName = installDebugMoonAhead(command.halfAngleDegrees, command.moonIndex)
+                    ?: return "失败：这个调试系统里没有可摆的卫星（下标越界？）"
+                String.format(
+                    Locale.US,
+                    "已摆位：卫星近旁 半角=%.2f° 卫星=%s 档位=%s",
+                    command.halfAngleDegrees,
+                    moonName,
+                    session.tier().name,
+                )
+            }
             is DebugCommand.PlaceNearCenterBody -> {
                 installDebugStarAhead(command.distanceAu)
                 String.format(Locale.US, "已摆位：中心天体正前方 %.5f AU", command.distanceAu)
             }
-            DebugCommand.PlaceAtCenterBodySurface -> {
-                installDebugStarNear()
-                "已摆位：主星表面刷回高度"
+            is DebugCommand.PlaceAtCenterBodySurface -> {
+                installDebugStarNear(command.altitudeM)
+                String.format(
+                    Locale.US,
+                    "已摆位：中心天体表面 离地=%s",
+                    command.altitudeM?.let { "%.1f m".format(it) } ?: "产品刷回临界高度",
+                )
             }
             is DebugCommand.PlaceAtArrival -> {
                 installDebugArrival(command.halfAngleDegrees)
                 String.format(Locale.US, "已摆位：到站 主星半角=%.2f° 档位=%s", command.halfAngleDegrees, session.tier().name)
             }
+            DebugCommand.ArriveBlackHoleTest -> {
+                installDebugBlackHoleTest()
+                String.format(
+                    Locale.US,
+                    "已跳转：黑洞测试行星系 %s 档位=%s",
+                    BlackHoleTestSystem.SYSTEM.summary(),
+                    session.tier().name,
+                )
+            }
             is DebugCommand.SetTier -> {
                 session.setTier(command.tier)
                 "档位 → ${session.tier().name}"
+            }
+            DebugCommand.ShipOpsStatus -> shipOpsStatusLine()
+            is DebugCommand.ShipOpsTier -> shipOpsTierLine(command.tier)
+            DebugCommand.ShipOpsAbort -> shipOpsAbortLine()
+            is DebugCommand.LockTier -> {
+                session.setTierControl(command.tier, TierControlMode.LOCKED)
+                "档位锁死（1 类）→ ${session.tier().name}；只有控制指令能改，安全出口（贴地 / 抵达 / 逃逸锥）仍生效"
+            }
+            is DebugCommand.HoldTier -> {
+                session.setTierControl(command.tier, TierControlMode.HOLD)
+                "档位设定（2 类）→ ${session.tier().name}；系统状态可覆盖（靠近目标时自动降速降档）"
+            }
+            DebugCommand.ClearTierOverride -> {
+                session.clearTierControl()
+                "档位控制 → 自动（当前 ${session.tier().name}，下一帧起按杆位 / 速度判档）"
+            }
+            is DebugCommand.TargetFind -> targetFindLine(command.query)
+            is DebugCommand.TargetLock -> targetLockLine(command.query)
+            is DebugCommand.TargetAngle -> targetAngleLine(command.query)
+            DebugCommand.SurfaceWhere -> surfaceWhereLine()
+            is DebugCommand.SurfaceAttitudeCommand -> surfaceAttitudeLine(command)
+            is DebugCommand.WarpLock -> {
+                val targeting = warpTargetingOrBuild()
+                    ?: return "失败：星图目标表还没建好（星表未就绪）"
+                // 先查表；表里没有（抽样外的群）就按 id 直接问星表 —— 星图上每一个光点
+                // 都必须能锁（BUG-0107：以前这里直接回"不在目标表里"，玩家锁不上远处的群）
+                val target =
+                    targeting.targetById(command.targetId)
+                        ?: chartTargetById(command.targetId)
+                        ?: return "失败：目标 id「${command.targetId}」既不在星图目标表里，" +
+                            "也解析不出所属星系群（可试：${targeting.targets.take(3).joinToString(" / ") { "${it.id}=${it.kind.label}" }}）"
+                registerChartGroupForLock(session, target)
+                if (!session.lockTarget(target)) {
+                    return "失败：现在不能锁定（相位=${telemetry.warpPhase.name}，或锁的就是它）"
+                }
+                publishNavigationState(session)
+                "已锁定 ${target.name}（${target.kind.label}，id=${target.id}）"
             }
             is DebugCommand.SetThrottleLever -> {
                 session.setThrottleLever(command.position)
@@ -1884,9 +4721,10 @@ class PortholeEditorHost(context: Context) {
                 )
             }
             is DebugCommand.Face -> {
-                faceDebugDirection(command.target, command.bodyIndex)
+                faceDebugDirection(command.target, command.bodyIndex, command.viaWindow)
             }
             DebugCommand.Status -> debugStatusLine()
+            DebugCommand.DiscAtlasStatus -> discAtlasStatusLine()
             // 面板 / 平板类的指令已在 `executeDebugCommand` 里分流，走不到这里
             else -> "失败：这条指令不属于飞行类，检查 executeDebugCommand 的分流"
         }
@@ -1902,6 +4740,7 @@ class PortholeEditorHost(context: Context) {
      * @param halfAngleDegrees 主星在主序星时的显示半角（度），产品到站值是 14°
      */
     private fun installDebugArrival(halfAngleDegrees: Double) {
+        resetLandingForDebugTeleport()
         val system = debugCenterSystem(preferCompact = false)
         val centerDirection = Vec3.FORWARD
         val observerDistanceAu =
@@ -1952,6 +4791,72 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
+     * 调试：直达**黑洞测试行星系**并进入超巡（`bh` 指令）。
+     *
+     * ## 与 [installDebugArrival] 的区别（为什么不用 [SystemSkyLayout.bodiesOf]）
+     *
+     * 到站布局 [SystemSkyLayout.bodiesOf] 把行星按"排序等分"摆到 1.6°–44° 的显示角距，
+     * 且所有天体的角半径都用 `observerDistanceAu`（到**中心**的距离）反算。黑洞中心到站距
+     * 只有 ~110 km（吸积盘内缘 ~26 km，要 14° 就得贴这么近），伴生天体在 0.5 / 2.0 AU 外，
+     * 拿 110 km 当观测距会把它们算成 60° 的大圆盘 —— 完全失真。
+     *
+     * 所以这里直接用 [SystemSkyFromCruise.bodiesOf]（真实半长轴摆位 + 物理角径 `asin(R/d)`）：
+     * 黑洞按物理角径 ~14° 画真球，中子星 / 白矮星按其真实 km 级半径在 0.5 / 2.0 AU 外自然成点。
+     * 之后每一帧的 [advanceSystemCruise] 走的是同一条函数，首帧与巡航帧一致。
+     *
+     * 船位用 `SystemSkyLayout.arrivalDistanceAu`（按中心半径反解 14°），档位超巡，
+     * 层级写 [BlackHoleTestSystem.ID] —— 与 [installDebugArrival] 的写层级口径一致。
+     */
+    private fun installDebugBlackHoleTest() {
+        resetLandingForDebugTeleport()
+        val system = BlackHoleTestSystem.SYSTEM
+        val centerDirection = Vec3.FORWARD
+        val observerDistanceAu = SystemSkyLayout.arrivalDistanceAu(system)
+        val ship = SystemCruiseState.dockedAt(observerDistanceAu)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, ship, centerDirection)
+        if (bodies.isEmpty()) {
+            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: [黑洞测试] ${system.id} 没有可画的天体")
+            return
+        }
+        arrivedSystem = system
+        arrivedBodies = bodies
+        arrivalHeadline = "调试 · 黑洞测试行星系（${system.summary()}）"
+        space?.showSkyBodies(bodies)
+        space?.setCenterBodyVisible(true)
+        flight?.setSystemBodies(systemBodyTargetsOf(system, bodies, observerDistanceAu))
+        flight?.let { session ->
+            session.forceLocationForDebug(session.location.copy(systemId = system.id))
+            session.setTier(ThrottleTier.SUPERCRUISE)
+            session.resetShipAttitude(FlightQuat.IDENTITY)
+        }
+        systemCruise = ship
+        cruiseStarDirection = centerDirection
+        cruiseSystem = system
+        cruiseArrivalDistanceAu = observerDistanceAu
+        orbitRingRefresh.reset()
+        surfaceContactLatched = false
+        refreshOrbitRings(
+            system = system,
+            cruise = ship,
+            starStageDirection = centerDirection,
+            lockedPlanetName = null,
+            force = true,
+        )
+        Log.i(
+            TAG_EDITOR_HOST,
+            String.format(
+                Locale.US,
+                "EDITOR-HOST: [黑洞测试] %s 中心=%s 伴生=%s 落点距=%.5fAU 天体=%d 档位=超巡",
+                system.id,
+                system.centerKind.label,
+                system.companions.joinToString("/") { "${it.kind.label}@${it.semiMajorAxisAu}AU" },
+                observerDistanceAu,
+                bodies.size,
+            ),
+        )
+    }
+
+    /**
      * 把船头对准一个**天球方向**（`face` 指令）。
      *
      * 姿态用 `aligning(FORWARD, 方向)`：`A · FORWARD = 方向` 时，
@@ -1964,8 +4869,13 @@ class PortholeEditorHost(context: Context) {
      * @param bodyIndex 仅 [FaceTarget.BODY] 用；`null` = 第一颗行星
      * @return 一行结果（失败时含缺什么前置）
      */
-    private fun faceDebugDirection(target: FaceTarget, bodyIndex: Int?): String {
+    private fun faceDebugDirection(target: FaceTarget, bodyIndex: Int?, viaWindow: Boolean = false): String {
         val session = flight ?: return "失败：飞行会话还没建好（场景未就绪）"
+        // 对准的到底是哪一颗：回执里必须带上名字，不能只印 `BODY[2]`。
+        // 2026-11-23 的教训：`body 2` 是金星（`arrivedBodies` 的 0 号是中心天体），
+        // 而 `planet ... 2` 是地球 —— 两套下标基准，回执只印序号时，取证步骤对齐了错的天体，
+        // 表现成"`face window` 没生效、偏 31°"，白查了一轮。
+        var targetLabel: String? = null
         val direction =
             when (target) {
                 FaceTarget.CENTER_BODY -> cruiseStarDirection ?: Vec3.FORWARD
@@ -1977,6 +4887,7 @@ class PortholeEditorHost(context: Context) {
                     val body =
                         arrivedBodies.getOrNull(index)
                             ?: return "失败：天体下标 $index 越界（当前天体数=${arrivedBodies.size}）"
+                    targetLabel = body.label
                     body.direction
                 }
                 FaceTarget.ESCAPE_AXIS -> {
@@ -1986,14 +4897,139 @@ class PortholeEditorHost(context: Context) {
                         ?: Vec3.FORWARD
                 }
             }
-        session.resetShipAttitude(FlightQuat.aligning(Vec3.FORWARD, direction))
+        if (!viaWindow) {
+            session.resetShipAttitude(FlightQuat.aligning(Vec3.FORWARD, direction))
+            return String.format(
+                Locale.US,
+                "船头已对准 %s%s 天球方向=%s",
+                targetLabel ?: target.name,
+                bodyIndex?.let { "[$it]" } ?: "",
+                direction.describe(),
+            )
+        }
+        // `face window …`：让**窗外法线**对准目标，而不是船头。
+        //
+        // 姿态按 [FlightState.withShipAttitude] 的定义解（`R = Δ·A⁻¹`，`R` = 天球 → 舱室）：
+        // 先把目标的天球方向换成它**当前**在舱室系里的方向 `b = R·b_sky`，
+        // 再求 `q = aligning(b, 窗外)`，令 `R' = q·R`（于是 `R'·b_sky = 窗外`），
+        // 最后反解 `A' = R'⁻¹·Δ` 交给唯一写入口 `resetShipAttitude`。
+        //
+        // 不能直接用 `arrivedBodies[i].direction` 当舱室系方向：那是**天球系**方向，
+        // 天球已经被飞行姿态转过一次，直接用会解出一个"绕错轴"的姿态
+        // （实测表现为夹角从 131° 变成 154°，怎么看都是反的）。
+        val viewport =
+            largestPortholeViewport()?.second
+                ?: return "失败：现在没有舷窗（等房间扫描建出窗）"
+        val outwardRaw =
+            Vec3(
+                (-viewport.normalAxis.x).toFloat(),
+                (-viewport.normalAxis.y).toFloat(),
+                (-viewport.normalAxis.z).toFloat(),
+            )
+        if (outwardRaw.lengthSquared() < 0.5f) return "失败：舷窗法线退化，未改姿态"
+        val outward = outwardRaw.normalized()
+        val state = session.state.value
+        // 天球姿态必须读**舷窗实际生效**的那一份：`state.skyRotation` 少了地面天空覆盖与抖动，
+        // 用它解出的姿态会偏几十度（实测 31°：圆面只在窗角露一条边）。
+        val appliedRotation = space?.appliedSkyRotation() ?: state.skyRotation
+        val skyDirection = direction.normalized()
+        val bodyStage = appliedRotation.rotate(skyDirection).normalized()
+        val alignWindow = FlightQuat.aligning(bodyStage, outward)
+        val newSkyRotation = (alignWindow * appliedRotation).normalized()
+        val newAttitude =
+            (newSkyRotation.conjugate() * state.modelAttitude).normalized()
+        session.resetShipAttitude(newAttitude)
+        val predicted = newSkyRotation.rotate(skyDirection).normalized()
+        val residualDeg =
+            Math.toDegrees(
+                acos(Vec3.dot(predicted, outward).toDouble().coerceIn(-1.0, 1.0)),
+            )
+        // 回执里的残差**只是解算式自检**：`predicted = q·R·b` 与 `outward` 同源，
+        // 所以它永远接近 0，哪怕对齐的是另一颗天体、或渲染管线用的不是这份旋转。
+        // 真正生效的读数要等天球层按新姿态摆过之后再取，由 [verifyPendingFaceAlignment] 打 `FACE-CHECK:` 行。
+        targetLabel?.let {
+            pendingFaceCheck =
+                PendingFaceCheck(
+                    label = it,
+                    outward = outward,
+                    rotationBeforeWrite = appliedRotation,
+                    framesLeft = FACE_CHECK_MAX_WAIT_FRAMES,
+                )
+        }
         return String.format(
             Locale.US,
-            "船头已对准 %s%s 天球方向=%s",
-            target.name,
+            "窗外法线已对准 %s%s：天球方向=%s 舱室方向=%s 窗外=%s 解算残差=%.2f°（姿态已写；" +
+                "实际生效夹角见下一帧 FACE-CHECK 日志）",
+            targetLabel ?: target.name,
             bodyIndex?.let { "[$it]" } ?: "",
             direction.describe(),
+            bodyStage.describe(),
+            outward.describe(),
+            residualDeg,
         )
+    }
+
+    /**
+     * `face window` 的**实际生效**校验（写入后的下一帧打一行日志）。
+     *
+     * ## 为什么回执里的残差不算验证
+     *
+     * 回执算的是 `q·R·b` 与 `窗外` 的夹角，而 `q` 就是「把 `R·b` 转到 `窗外`」的那个旋转 ——
+     * 两者同源，恒等于 0.02°。它只能证明 `FlightQuat.aligning` 没写错，
+     * **不能**证明"对齐的是想要的那颗天体"，也不能证明"渲染管线用的是同一份旋转"。
+     *
+     * 2026-11-23 的实测：`face window body 2` 回执残差 0.02°，而窗外那颗地球的
+     * 实际夹角是 31.1° —— 原因是 `body 2` 是**金星**（`arrivedBodies` 的 0 号是中心天体，
+     * 与 `planet` 指令的「行星下标」差 1），回执又只印 `BODY[2]` 不印名字。两次误判都由此而来。
+     *
+     * 所以这里改用**渲染用的那份方向**（[PortholeSpace.stageDirectionOfBody]）现算夹角，
+     * 并把天体名一起打出来：判据从"解算式自洽"变成"画出来的方向真的落在窗外法线上"。
+     */
+    private fun verifyPendingFaceAlignment() {
+        val pending = pendingFaceCheck ?: return
+        val applied = space?.appliedSkyRotation() ?: return
+        // 天球层还没按新姿态摆过 ⇒ 这一帧量到的仍是写入前的夹角，不能当结论
+        val rotationApplied = !sameRotation(applied, pending.rotationBeforeWrite)
+        if (!rotationApplied) {
+            pending.framesLeft -= 1
+            if (pending.framesLeft > 0) return
+            pendingFaceCheck = null
+            Log.w(
+                TAG_EDITOR_HOST,
+                "FACE-CHECK: 天体=${pending.label} 未生效（等了 $FACE_CHECK_MAX_WAIT_FRAMES 帧，" +
+                    "天球旋转仍是写入前那份；姿态可能被别的写入者覆盖）",
+            )
+            return
+        }
+        pendingFaceCheck = null
+        val live = space?.stageDirectionOfBody(pending.label) ?: return
+        val outward = pending.outward
+        val dot =
+            (live.x * outward.x + live.y * outward.y + live.z * outward.z)
+                .coerceIn(-1.0, 1.0)
+        val angleDeg = Math.toDegrees(acos(dot))
+        Log.i(
+            TAG_EDITOR_HOST,
+            "FACE-CHECK: 天体=${pending.label} 窗外法线实际夹角=${"%.2f".format(Locale.US, angleDeg)}°" +
+                "（用的是渲染那份天球旋转与那份天体方向）",
+        )
+    }
+
+    /**
+     * 两个四元数是否表示**同一个姿态**（`q` 与 `−q` 是同一个旋转）。
+     *
+     * 阈值 1e-3 与 `PortholeSpace.closeEnoughQuat` 同一档思路：这里只判"天球层有没有换过姿态"，
+     * 不需要逐位相等 —— 抖动量级是 0.1°–5°，取 1e-3（≈0.11° 的四元数分量）足够区分。
+     */
+    private fun sameRotation(a: FlightQuat, b: FlightQuat): Boolean {
+        val direct =
+            kotlin.math.abs(a.x - b.x) + kotlin.math.abs(a.y - b.y) +
+                kotlin.math.abs(a.z - b.z) + kotlin.math.abs(a.w - b.w)
+        if (direct < 1e-3f) return true
+        val flipped =
+            kotlin.math.abs(a.x + b.x) + kotlin.math.abs(a.y + b.y) +
+                kotlin.math.abs(a.z + b.z) + kotlin.math.abs(a.w + b.w)
+        return flipped < 1e-3f
     }
 
     /**
@@ -2010,6 +5046,17 @@ class PortholeEditorHost(context: Context) {
      * 在运行时的直接证据。看 `船头` 与 `世界速度` 是否同向、以及改 `nav anchor rot` 之后
      * 两者是否一起转，就不必再靠截图像素差去猜飞船是不是真的转了向。
      */
+    /**
+     * `disc atlas`：T0 圆面图集每槽统计（只读）。
+     *
+     * 图集是在**第一次进行星系**时才建的，所以还没进过系时要说清"尚未建图"，
+     * 而不是打一行空字符串让人以为统计坏了。
+     */
+    private fun discAtlasStatusLine(): String {
+        val stats = lastDiscAtlasStats ?: return "圆面图集：尚未建图（还没进过行星系）"
+        return "圆面图集 槽数=${stats.size} " + discAtlasStatsLine(stats)
+    }
+
     private fun debugStatusLine(): String {
         val session = flight ?: return "飞行会话还没建好（场景未就绪）"
         val state = session.state.value
@@ -2036,7 +5083,7 @@ class PortholeEditorHost(context: Context) {
         return String.format(
             Locale.US,
             "档位=%s 速度=%.1fkm/s 纵向=%+.1fkm/s 杆位=%.2f 船头=(%.2f, %.2f, %.2f) " +
-                "世界速度=(%.1f, %.1f, %.1f)km/s 干扰=%s 锥=%s %s 天体=%d 弧=%d",
+                "世界速度=(%.1f, %.1f, %.1f)km/s 干扰=%s 锥=%s %s 天体=%d 弧=%d 离地=%s 超巡=%s",
             session.tier().name,
             state.velocity.magnitude(),
             longitudinalKmPerSecond,
@@ -2052,25 +5099,25 @@ class PortholeEditorHost(context: Context) {
             ship,
             arrivedBodies.size,
             orbitRingRefresh.drawnRingCount,
+            if (contactBodyLabel == null) "无" else "${contactBodyLabel}:${formatContactAltitude(contactAltitudeM)}",
+            String.format(
+                Locale.US,
+                "%.0f…%.0fkm/s",
+                session.supercruiseBand().min,
+                session.supercruiseBand().max,
+            ),
         )
     }
 
     /**
-     * 为 [DEBUG_PLANET_VIEW_HALF_ANGLE_DEG] 挑一个**带行星**的系统。
+     * 行星 / 贴地调试摆位用哪个行星系：**太阳系**（真实观测值）。
      *
-     * 从 [DEBUG_PLANET_SYSTEM_ID_PREFIX] 往后试；一个都没有行星就退到同种子序列的第一个
-     * （那种情况下 [installDebugPlanetAhead] 会自己打一行"没有行星"并放弃）。
+     * 2026-11-18 起不再从 `debug-planet-ahead-4` 前缀的程序化系统里挑：
+     * 贴地 / 地形调试的测试体就是地球（真实 6371 km），星空方位与轨道线都要用太阳系真值，
+     * 程序化系统里那颗超级地球（R ≈ 13 544 km）与真实地球对不上（见
+     * `docs/changes/2026-11-18-real-solar-system-and-black-hole-test.md`）。
      */
-    private fun debugPlanetSystem(): PlanetarySystem {
-        var fallback: PlanetarySystem? = null
-        for (index in 0 until DEBUG_STAR_SYSTEM_SEARCH_LIMIT) {
-            val candidate =
-                ProceduralUniverse.planetarySystemOf("$DEBUG_PLANET_SYSTEM_ID_PREFIX-$index")
-            if (fallback == null) fallback = candidate
-            if (candidate.planets.isNotEmpty()) return candidate
-        }
-        return fallback ?: ProceduralUniverse.planetarySystemOf(DEBUG_PLANET_SYSTEM_ID_PREFIX)
-    }
+    private fun debugPlanetSystem(): PlanetarySystem = SolarSystem.SYSTEM
 
     /**
      * 两个系内局部坐标之间的语义距离（AU）。
@@ -2106,23 +5153,278 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
-     * 岩质行星的解析高度场；气巨 / 冰巨返回 `null`（云顶没有山脉，走平均球面）。
+     * 行星的解析高度场：岩质给真实地形，**非岩质给平坦伪高度场**（`P2-B7`）。
+     *
+     * ## 非岩质为什么也要有场（2026-11-23）
+     *
+     * 设计口径（`landing-and-terrain.md` §11 #10 / #22，2026-11-21 拍板）是
+     * **所有天体都可地表停靠**，接触面 = 气巨流体层顶（10 bar）/ 恒星光球 / 黑洞视界。
+     * 而降落链（离地读数 / 落点判定 / 评估候选）只认 `TerrainHeightField`：
+     * 早先这里对非岩质返回 `null`，结果气巨航点被 `TARGET_HAS_NO_TERRAIN` 拒绝（BUG-0172）。
+     * 现在给一张**恒 0** 的场（[TerrainHeightField.flat]），接触面就是
+     * `LandingVisualProfile.surfaceRadiusM`（气巨 / 冰巨 = 流体层顶 10 bar），落点恒 `READY`。
+     *
+     * 平坦场只参与碰撞与判定：T3 的入口（`advanceTerrainBand`）对非岩质直接退回 T2，
+     * 不会拿它建地形网格；画面仍由 `GasGiantSurfacePainter` 的条带壳负责。
      *
      * 唯一真值仍是 `PlanetLanding`：`bodyScaleOf` 给种子与大气，`profileOf` 给最低带半径。
-     * 这里只加一个 `copy(radiusM = …)`，让高度场的振幅上限（`< 0.004 R`）落在**与 T2 着色器
-     * 同一个半径**上 —— 否则碰撞地形比画出来的大 2%，会出现"撞在画面之上"。
+     * 岩质这里只加一个 `copy(radiusM = …)`，让高度场的振幅上限（`< 0.004 R`）落在
+     * **与 T2 着色器同一个半径**上 —— 否则碰撞地形比画出来的大 2%，会出现"撞在画面之上"。
      *
      * @param planet 生成侧行星
-     * @return 高度场实例（同名行星复用同一实例）；非岩质返回 `null`
+     * @return 高度场实例（同名行星复用同一实例）；岩质按地形途径缓存，非岩质按平坦场缓存
      */
     private fun terrainFieldOf(planet: Planet): TerrainHeightField? {
-        if (PlanetLanding.surfaceKindOf(planet) != PlanetSurfaceKind.ROCKY) return null
-        return terrainFieldsByPlanetName.getOrPut(planet.name) {
-            val profile = PlanetLanding.profileOf(planet)
-            TerrainHeightField.forBody(
-                PlanetLanding.bodyScaleOf(planet).copy(radiusM = profile.surfaceRadiusM),
+        val profile = PlanetLanding.profileOf(planet)
+        if (PlanetLanding.surfaceKindOf(planet) != PlanetSurfaceKind.ROCKY) {
+            // 缓存键带途径 id：与岩质的地形场互不串用（同名行星不可能同时是两种，
+            // 但途径前缀让日志 / 缓存排查时一眼看出这是平坦场）。
+            return terrainFieldsByPlanetName.getOrPut("${FlatTerrainRelief.ID}/${planet.name}") {
+                TerrainHeightField.flat(
+                    bodySeed = PlanetLanding.bodyScaleOf(planet).seed,
+                    surfaceRadiusM = profile.surfaceRadiusM,
+                )
+            }
+        }
+        return terrainFieldCached(
+            cacheKey = planet.name,
+            bodyName = planet.name,
+            profile = profile,
+            bodyScale = PlanetLanding.bodyScaleOf(planet),
+        )
+    }
+
+    /**
+     * 中心天体的解析高度场（`P2-B7`）：恒星 / 中子星 / 白矮星给**平坦伪高度场**。
+     *
+     * 与行星那条的差别只有"谁给半径"：行星走 `PlanetLanding.profileOf`，
+     * 中心天体走 `PlanetLanding.centerProfileOf`。黑洞在那边返回 `null`（地面画面未定），
+     * 所以调用点根本不进这里，仍走平均球面路径 —— 行为与本轮之前一致。
+     *
+     * 平坦场只参与接触 / 判定（离地读数、评估、5 m 停靠），不建 T3 网格：
+     * 画面由 `PhotosphereSurfacePainter` 的 T2 窗面负责（`advanceTerrainBand` 对非岩质直接退回）。
+     *
+     * @param system 当前行星系（只读 id 派生种子）
+     * @param surfaceRadiusM 接触面半径（米），必须与 `centerProfileOf` 的 `surfaceRadiusM` 同源
+     * @return 高度场实例（同一行星系复用同一实例）
+     */
+    private fun centerTerrainFieldOf(
+        system: PlanetarySystem,
+        surfaceRadiusM: Double,
+    ): TerrainHeightField {
+        require(surfaceRadiusM > 0.0) { "中心天体接触面半径必须为正：$surfaceRadiusM" }
+        return centerTerrainFieldsBySystem.getOrPut("${FlatTerrainRelief.ID}/${system.id}") {
+            TerrainHeightField.flat(
+                bodySeed = celestialBodySeedOf("${system.id}/center"),
+                surfaceRadiusM = surfaceRadiusM,
             )
         }
+    }
+
+    /**
+     * 卫星的解析高度场（卫星一律是固体，直接走岩质链）。
+     *
+     * 缓存 key 用 `<系统>/moon/<名>` 而不是卫星名：将来同名的卫星（"月球"这种通用名）
+     * 出现在两个系统时不会串用彼此的地形。
+     *
+     * @param systemId 所属行星系 id（种子路径的第一段）
+     * @param moon 卫星
+     */
+    private fun terrainFieldOf(systemId: String, moon: Moon): TerrainHeightField =
+        terrainFieldCached(
+            cacheKey = "$systemId/moon/${moon.name}",
+            bodyName = moon.name,
+            profile = PlanetLanding.profileOf(systemId, moon),
+            bodyScale = PlanetLanding.bodyScaleOf(systemId, moon),
+            // 卫星振幅比行星低一档（设计口径 0.5–3 km），且与 T2 着色器传同一个常量
+            baseAmplitudeM = TerrainHeightField.MOON_BASE_AMPLITUDE_M,
+        )
+
+    /**
+     * 这个天体该用哪条**地形生成途径**（`surface/TerrainRelief.kt`）。
+     *
+     * ## 判据只有一条：名字在 [DEBUG_TERRAIN_RELIEF_BODIES] 里
+     *
+     * 真实高程数据只有一份地球。给所有类地行星套上同一份 DEM，玩家会在十颗行星上
+     * 看到同一片非洲 —— 与 `EarthSkinSuitability` 拒绝"只判类地"是同一条理由。
+     *
+     * ## 地貌（Gap #19）只包在程序化途径上
+     *
+     * 坑 / 谷 / 锥 / 丘是"按种子生成"的形状，只有程序化途径才该有。
+     * 真实高程是观测事实，在上面叠一层按种子挖的陨石坑等于伪造数据，所以
+     * `earth-dem` / `blend` 原样返回（见 [LandformTerrainRelief] 的类注释）。
+     *
+     * ## 真实数据的读取时机
+     *
+     * 只有途径标识需要真实数据时（[terrainReliefNeedsRealData]）才调 `EarthSkinLoader.load`，
+     * 否则连 8 MB 资产都不读。加载器自己有缓存，重复调用不会重读。
+     *
+     * @param bodyName 天体显示名（`Planet.name` / `Moon.name`）
+     * @param body 天体尺度：种子、半径、气候档与大气都要用
+     *   （地貌配方按气候档挑，晶格尺度按半径换算）
+     * @return 途径实例（永不为 `null`；缺数据时退回程序化）
+     */
+    private fun terrainReliefFor(bodyName: String, body: BodyScale): TerrainRelief {
+        val id =
+            if (bodyName in DEBUG_TERRAIN_RELIEF_BODIES) activeTerrainReliefId
+            else ProceduralTerrainRelief.ID
+        val skin = if (terrainReliefNeedsRealData(id)) EarthSkinLoader.load(appContext) else null
+        val base = terrainReliefOf(id, body.seed, skin, body.radiusM)
+        if (!DEBUG_TERRAIN_LANDFORMS || base.id != ProceduralTerrainRelief.ID) return base
+        return landformReliefOf(
+            base = base,
+            climate = body.climate,
+            hasAtmosphere = body.hasAtmosphere,
+            seed = body.seed,
+            bodyRadiusM = body.radiusM,
+        )
+    }
+
+    /**
+     * 按 `cacheKey` 缓存一份高度场，并把它对齐到**最低带半径**。
+     *
+     * 对齐是必须的：`TerrainHeightField` 的振幅上限按 `< 0.004 R` 算，
+     * 用参考半径而不用最低带半径会让碰撞地形比画出来的大 2%（"撞在画面之上"）。
+     *
+     * @param cacheKey 唯一键（行星名 / `<系统>/moon/<名>`）
+     * @param bodyName 天体显示名（决定走哪条地形生成途径，见 [terrainReliefFor]）
+     * @param profile 视觉档（提供最低带半径）
+     * @param bodyScale 天体尺度（提供种子与大气）
+     * @param baseAmplitudeM 地形基准振幅（米）。**必须与 T2 着色器同一个数**
+     *   （`PlanetSurfaceView.painter` 的同名参数），否则"画出来的山"与"撞停用的山"不是同一座
+     */
+    private fun terrainFieldCached(
+        cacheKey: String,
+        bodyName: String,
+        profile: LandingVisualProfile,
+        bodyScale: BodyScale,
+        baseAmplitudeM: Double = TerrainHeightField.BASE_AMPLITUDE_M,
+    ): TerrainHeightField {
+        val relief = terrainReliefFor(bodyName, bodyScale)
+        // 途径必须进缓存键：否则切换途径后仍拿到旧地形，"改了没效果"的经典假象
+        val key = "${relief.id}/$cacheKey"
+        return terrainFieldsByPlanetName.getOrPut(key) {
+            TerrainHeightField.forBody(
+                body = bodyScale.copy(radiusM = profile.surfaceRadiusM),
+                baseAmplitudeM = baseAmplitudeM,
+                relief = relief,
+            ).also { field ->
+                // 一行就能分辨"换了途径"与"换了途径但没生效"：日志里有途径 id、振幅、海平面
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "EDITOR-HOST: [地形途径] $bodyName 途径=${relief.id}（${relief.label}）" +
+                        " 振幅=${field.amplitudeM.toInt()}m 海平面覆盖=${field.seaLevel01Override}" +
+                        " 真实高程=${field.usesRealElevation}",
+                )
+                logTerrainReliefSamples(bodyName, field)
+                if (relief is LandformTerrainRelief) logLandformSurvey(bodyName, relief)
+            }
+        }
+    }
+
+    /**
+     * 打一行**地貌巡测**：每种地貌的球面覆盖率 / 峰值 / 谷值 / 高差谱。
+     *
+     * ## 为什么要在现场打这一行
+     *
+     * "地貌开关打开了"与"这颗星真的长出坑 / 谷 / 锥 / 丘"是两件事：
+     * 气候档判错（比如把有大气星判成 `CLOUDED`）、半径小到特征尺度被压没、
+     * 或者 `landformReliefOf` 没接上，画面都只是"一片山"。
+     * 巡测数字能直接分辨：覆盖率≈0 就是没长出来。
+     *
+     * 成本：每颗天体在**首次建高度场**时跑一次（2048 点 × 配方数），之后走缓存。
+     *
+     * @param bodyName 天体显示名（只用于日志）
+     * @param relief 刚建好的地貌途径
+     */
+    private fun logLandformSurvey(bodyName: String, relief: LandformTerrainRelief) {
+        val survey = relief.landformField.survey()
+        if (survey.isEmpty()) return
+        val text =
+            survey.joinToString(" ") { item ->
+                String.format(
+                    Locale.US,
+                    "%s(覆盖=%.1f%% 峰=%.3f 谷=%.3f 糙=%.4f)",
+                    item.kind.title,
+                    item.coverFraction * 100.0,
+                    item.peakUnit,
+                    item.troughUnit,
+                    item.roughnessUnit,
+                )
+            }
+        Log.i(TAG_EDITOR_HOST, "EDITOR-HOST: [地貌巡测] $bodyName $text")
+    }
+
+    /**
+     * 在三个**有真实答案的地点**采一遍高度（撒哈拉 / 太平洋 / 珠峰），打一行日志；
+     * 途径有真实反照率时再打一行颜色。
+     *
+     * ## 为什么要这个
+     *
+     * "途径接上了"与"途径真的在决定地形"是两件事。只打途径 id 的话，
+     * 一个把 `relief` 传错位置、或者 `heightPerAmplitude` 返回常数的实现，
+     * 日志上完全正常，肉眼看地面也像"一片山"。
+     *
+     * 这三个点的真实值（`EarthSkin.elevationMetersAt`）是 +200 ~ +500 m / −4 000 m / +8 800 m：
+     * - 程序化途径给出的是**与这三点无关**的数（±几公里，符号随机）；
+     * - 真实高程途径必须复现"沙漠是陆、太平洋是海、珠峰最高"这条定性关系。
+     *
+     * 颜色那一行的判据同理（线性 RGB，两位小数）：
+     * 撒哈拉 **R > B**（偏暖）、太平洋 **B > R**（偏蓝）、珠峰接近白色 —— 三条都对，
+     * 才说明画色方拿到的是 `albedo_4096.png`，而不是程序化色板碰巧给出的颜色。
+     *
+     * 判据写在 `docs/changes/2026-11-20-terrain-relief-pigment.md` §4，不要凭印象读。
+     *
+     * @param bodyName 天体名（只用于日志）
+     * @param field 刚建好的高度场
+     */
+    private fun logTerrainReliefSamples(bodyName: String, field: TerrainHeightField) {
+        val samples =
+            TERRAIN_PROBE_POINTS.joinToString(" ") { (name, latitudeDeg, longitudeDeg) ->
+                val height = field.heightM(directionOf(latitudeDeg, longitudeDeg))
+                "$name=${height.toInt()}m"
+            }
+        Log.i(TAG_EDITOR_HOST, "EDITOR-HOST: [地形采样] $bodyName $samples")
+        // 颜色探针只在"途径有真实反照率"时才有得打；程序化途径返回 false，这一行直接不出现
+        val scratch = MutableLinearRgb()
+        val colors =
+            TERRAIN_PROBE_POINTS.mapNotNull { (name, latitudeDeg, longitudeDeg) ->
+                val direction = directionOf(latitudeDeg, longitudeDeg)
+                // 足迹取 10 km：与高程图一个纹素的量级，等价于"站远了看这一带整体是什么色"
+                val written =
+                    field.albedoInto(
+                        direction.x,
+                        direction.y,
+                        direction.z,
+                        ALBEDO_PROBE_FOOTPRINT_M,
+                        scratch,
+                    )
+                if (!written) return@mapNotNull null
+                "$name=(%.2f/%.2f/%.2f)".format(scratch.red, scratch.green, scratch.blue)
+            }
+        if (colors.isNotEmpty()) {
+            Log.i(TAG_EDITOR_HOST, "EDITOR-HOST: [地形颜色] $bodyName ${colors.joinToString(" ")}")
+        }
+    }
+
+    /**
+     * 经纬度（度）→ 天体坐标系单位方向。
+     *
+     * 与 `EarthSkin.uvOf` 同一套约定：极轴 `+Y`、本初子午线 `+Z`、向东为正
+     * （`atan2(x, z)` 是经度）。两处若不一致，采样点会落到地球的另一面。
+     *
+     * @param latitudeDeg 纬度（度，北正）
+     * @param longitudeDeg 经度（度，东正）
+     */
+    private fun directionOf(latitudeDeg: Double, longitudeDeg: Double): DoubleVec3 {
+        val latitude = Math.toRadians(latitudeDeg)
+        val longitude = Math.toRadians(longitudeDeg)
+        val cosLatitude = kotlin.math.cos(latitude)
+        return DoubleVec3(
+            cosLatitude * kotlin.math.sin(longitude),
+            kotlin.math.sin(latitude),
+            cosLatitude * kotlin.math.cos(longitude),
+        )
     }
 
     /**
@@ -2141,15 +5443,26 @@ class PortholeEditorHost(context: Context) {
         system: PlanetarySystem,
         centerRadiusAu: Double,
     ): Double {
-        val ship = cruise.positionAu()
         var nearest =
             CelestialDepthCompression.surfaceAltitudeAu(cruise.distanceToStarAu(), centerRadiusAu)
-        SystemSkyFromCruise.planetCentersLocalAu(system).forEachIndexed { index, center ->
+        // 与 `surfaceBandGeometryOf` 同一口径：中心与船位都用双精度（float 投影在 0.1 AU 处
+        // 已是数十米级误差，日志读数会跟着假）。
+        SystemSkyFromCruise.planetCentersLocalAuDouble(system).forEachIndexed { index, center ->
             val planet = system.planets.getOrNull(index) ?: return@forEachIndexed
             val radiusAu = PlanetLanding.surfaceRadiusAuOf(planet)
-            val dx = (ship.x - center.x).toDouble()
-            val dy = (ship.y - center.y).toDouble()
-            val dz = (ship.z - center.z).toDouble()
+            val dx = cruise.xAu - center.x
+            val dy = cruise.yAu - center.y
+            val dz = cruise.zAu - center.z
+            val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            val altitude = CelestialDepthCompression.surfaceAltitudeAu(dist, radiusAu)
+            if (altitude < nearest) nearest = altitude
+        }
+        // 卫星同样参与"最近表面"读数：贴月球时这一行必须报月面的高度
+        SystemSkyFromCruise.moonsWithCentersLocalAu(system).forEach { (moon, center) ->
+            val radiusAu = PlanetLanding.surfaceRadiusAuOf(system.id, moon)
+            val dx = cruise.xAu - center.x
+            val dy = cruise.yAu - center.y
+            val dz = cruise.zAu - center.z
             val dist = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
             val altitude = CelestialDepthCompression.surfaceAltitudeAu(dist, radiusAu)
             if (altitude < nearest) nearest = altitude
@@ -2212,10 +5525,10 @@ class PortholeEditorHost(context: Context) {
     fun replaceSkyTexture(newTexture: TextureResource): TextureResource? {
         val previous = texture
         texture = newTexture
-        // 只有"照片档"才把这张图绑到窗上。虚空档窗外是黑底、程序化档窗外是现场烘的天图：
-        // 那两档下换画质只是**备好**照片（等回到银河系再用），不该把银河全景贴回窗外 ——
+        // 只有"母星系档"才把这张图绑到窗上。虚空档窗外是黑底、程序化档窗外是现场烘的天图：
+        // 那两档下换画质只是**备好**全景（等回到银河系再用），不该把银河带贴回窗外 ——
         // 否则"在虚空 / 别的星系里调节画质"会悄悄改写最该保持的窗外内容，且没人能定位是哪一步。
-        val bindsPhoto = appliedSkyProfile?.usesPhotoBackdrop ?: true
+        val bindsPhoto = appliedSkyProfile?.usesBakedPanorama ?: true
         if (bindsPhoto) space?.replaceSkyTexture(newTexture)
         return previous.takeIf { it !== newTexture }
     }
@@ -2283,13 +5596,33 @@ class PortholeEditorHost(context: Context) {
             )
         }
         // 壳必须每帧对齐状态机：包括"取消 / 放弃 / 舞台重建"之后回到透明
-        space?.setSkyCoverOpacity(tick.coverOpacity)
+        skyBackdropCoverOpacity = tick.coverOpacity
+        pushSkyCoverOpacity()
         // 回到 Idle 的那一帧打一条：这是"壳确实降回透明"的唯一现场证据
         // （壳不可见时在画面上没有痕迹，截图上什么也看不出来）
         if (tick.phase == SkyBackdropPhase.IDLE && skyBackdropWasBusy) {
             Log.i(TAG_EDITOR_HOST, "EDITOR-HOST: 背景切换结束（闪光壳已揭开）")
         }
         skyBackdropWasBusy = skyBackdrop.isBusy
+    }
+
+    /**
+     * 把"背景切换"与"逼近白闪"两个来源合成一次写入闪光壳。
+     *
+     * ## 为什么取 max 而不是相加
+     *
+     * 两者用的是**同一层加法壳**：相加会在第 ⑥ 段（换天那一帧背景切换正好也在抬盖）
+     * 把亮度顶到 2.0，画面中央直接过曝成一整块白饼，玩家会以为掉进 bug。
+     * 取 max 保证"任何一个来源要盖满就盖满"，且不会叠出设计值以外的亮度。
+     *
+     * ## 为什么只在这一处写
+     *
+     * 壳是**独占资源**：两个模块各写一次，最后写的那一次决定画面，
+     * 于是"白闪被背景切换悄悄清掉"这类问题只能靠时序猜。集中在组合根合成。
+     */
+    private fun pushSkyCoverOpacity() {
+        val combined = maxOf(skyBackdropCoverOpacity, approachFlashCover).coerceIn(0f, 1f)
+        space?.setSkyCoverOpacity(combined)
     }
 
     /**
@@ -2379,9 +5712,11 @@ class PortholeEditorHost(context: Context) {
     private fun runVoidSkyDemo() {
         if (appliedSkyProfile == SkyProfile.VOID) return
         val catalog = deepSky ?: return
-        val cluster = ProceduralUniverse.clusterTargets(catalog).firstOrNull() ?: return
+        val cluster = warpTargeting?.targets?.firstOrNull {
+            it.kind == WarpTargetKind.GALAXY_CLUSTER
+        } ?: ProceduralUniverse.clusterTargets(catalog).firstOrNull() ?: return
         val galaxies =
-            VoidSkyLayout.galaxiesOf(cluster, ProceduralUniverse.galaxiesOf(cluster))
+            VoidSkyLayout.galaxiesOf(cluster, membersOfCluster(cluster))
         appliedSkyProfile = SkyProfile.VOID
         appliedProceduralGalaxyId = null
         val apply = { applySkyProfileNow(SkyProfile.VOID, galaxies) }
@@ -2416,7 +5751,7 @@ class PortholeEditorHost(context: Context) {
      */
     private fun runProceduralSkyDemo() {
         if (appliedSkyProfile?.usesProceduralBackdrop == true) return
-        val targeting = warpTargeting ?: return
+        val targeting = warpTargetingOrBuild() ?: return
         val galaxy =
             targeting.targets.firstOrNull {
                 it.kind == WarpTargetKind.GALAXY && it.id != HomeGalaxy.ID
@@ -2441,6 +5776,19 @@ class PortholeEditorHost(context: Context) {
      * 银河带贴图所有权在调用方（同一张图给穹顶用）。**幂等**。
      */
     fun dispose() {
+        // 舷窗布置收尾（P3-C1）：到这一步不再有编辑动作，把最后一份布置落盘。
+        // 只在"有变更未写"时写，避免每次拆舞台都多一次同步 IO。
+        runCatching {
+            if (portholeSaveDirty) writePortholes(reason = "退出")
+        }.onFailure { Log.w(TAG_EDITOR_HOST, "PORTHOLE-SAVE: 退出写盘失败 -> ${it.message}") }
+        // 收尾写盘（P1-A7）：正常退出时把最后位置落盘。`lastSavedAddress` 为 null 说明
+        // 这一轮还没写过（会话没跑起来），那就没什么可存的，不要凭空造一份"开局存档"。
+        runCatching {
+            val session = flight
+            if (session != null && lastSavedAddress != null) {
+                writeFlightSave(session, WarpAddress.of(session.location), reason = "退出")
+            }
+        }.onFailure { Log.w(TAG_EDITOR_HOST, "FLIGHT-SAVE: 退出写盘失败 -> ${it.message}") }
         // 先摘掉跨容器通道：Stage 拆了之后按钮的请求不能落到已死的 host 上
         TabletTerminalLink.unregister(tabletTerminalHandler)
         // 调试指令通道同样要关：Stage 关掉之后没人再 drain 队列，线程留着只会占端口
@@ -2474,12 +5822,111 @@ class PortholeEditorHost(context: Context) {
         tabletRefreshPending = false
         tabletTerminalRequested = false
         tabletParked = false
+        tabletPoseRestoredOnce = false
+        homePanelAutoCollapsed = false
         windowNavigator = null
+        // 星图桌同样是本宿主持有的 GPU 资源：点云 / 雾壳 / 飞船标记的网格与 sprite 贴图、
+        // 还有一张 3000×1500 的 CMB 贴图（≈18 MB，KB C54），全都是 `MeshResource` /
+        // `TextureResource`，GC 管不到（KB C30）。`rigRoot` 又挂在 `content` 下，
+        // 所以必须在 `space.dispose()` 之前「先摘实体、再关资源」（BUG-0091 / BUG-0092）。
+        // 早先这里只放 space / 平板 / HUD，`starMapHost.dispose()` 全项目无人调用 ⇒ 每次
+        // 进出 Stage（`remember(context)` 造新宿主）都漏一轮星图桌资源。
+        // `starMapScope` 是长跑作用域（星表解析、CMB 解码），不 cancel 会让任务落在已死的 host 上。
+        starMapScope.cancel()
+        // 拆场景前把星图桌**当前**位置写回（需求 5a）。必须在 dispose 之前读：
+        // dispose 之后 rig 已释放，拿不到"上次放在哪"。
+        runCatching {
+                val anchor = starMapHost.placedAnchorStageM()
+                CabinLayoutStore.saveStarMap(appContext, Vec3(anchor.x, anchor.y, anchor.z))
+            }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-LAYOUT: 星图桌位置写回失败 -> ${it.message}") }
+        runCatching { starMapHost.dispose() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "STARMAP: 星图桌释放失败 -> ${it.message}") }
+        // 逼近模型同样是本宿主持有的 GPU 资源（图集贴图 + 一个 6 k 顶点的网格），
+        // 必须在 `space.dispose()` **之前**先摘实体再关资源（BUG-0091 的教训），
+        // 同时把烘焙线程关掉：它可能在 Stage 拆掉之后才烘完
+        runCatching { warpApproachRig?.close() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "WARP-APPROACH: 释放失败 -> ${it.message}") }
+        warpApproachRig = null
+        // 离别模型同一套顺序（先摘实体、再关网格 / 材质，BUG-0091）
+        runCatching { galaxyDepartureRig?.close() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-DEPARTURE: 释放失败 -> ${it.message}") }
+        galaxyDepartureRig = null
+        departureDemoGalaxyId = null
+        lastSeenGalaxyId = null
+        // 距离测试图同一条纪律：先摘实体、再关网格 / 材质（它挂在这个宿主的宇宙世界或 content 下）
+        runCatching { galaxyDistanceChart?.close() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-CHART: 释放失败 -> ${it.message}") }
+        galaxyDistanceChart = null
+        // 深度图卡同理：它同样挂在这个宿主的宇宙世界或 content 下
+        runCatching { depthPrecisionChart?.close() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "DEPTH-CHART: 释放失败 -> ${it.message}") }
+        depthPrecisionChart = null
+        depthPrecisionChartDistanceM = null
+        depthPrecisionChartNearBehind = null
+        depthPrecisionChartHostInRoom = null
+        depthPrecisionChartSeparationM = null
+        stopDebugApproach()
+        // 全息地形盘：先摘实体、再关网格 / 材质（BUG-0091 的同一套顺序）
+        runCatching { landingHologram?.close() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "LANDING-DISK: 释放失败 -> ${it.message}") }
+        landingHologram = null
+        landingReading = null
+        landingBodyLabel = null
+        surfaceApproach.cancel()
+        // 航线执行器持有导航意图与接近状态：先停掉再清接近，避免 dispose 后还发意图
+        routeDirector?.stop()
+        routeDirector = null
+        publishRouteRunInfo()
+        landingTargetCenterAu = null
+        landingTargetTerrain = null
+        landingTargetSurfaceRadiusM = 0.0
+        landingAssessNanos = 0L
+        landingVerdictLogKey = null
+        surfaceMode = SurfaceContactMode.FLIGHT
+        terrainTakeoverLatch.reset()
+        // T3 地形 rig：36 个槽位的网格 + 36 份片元材质 + 3 张地平线图贴图全是
+        // `com.pico.spatial.runtime` 池子里的资源（GC 管不到，KB C30）。它必须在
+        // `space.dispose()` 之前「先摘实体、再关资源」（BUG-0091 的顺序）。
+        // 2026-11-19 之前这里**没有任何调用** —— `TerrainSurfaceRig.dispose()` 全项目 0 处调用，
+        // 每进出一次 Stage 就漏一轮地形资源（与 BUG-0092 星图桌同一形态，见 BUG-0141）。
+        runCatching { terrainSurfaceRig?.dispose() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "T3-RIG: 释放失败 -> ${it.message}") }
+        terrainSurfaceRig = null
+        terrainSurfaceRigBodyLabel = null
+        terrainSurfaceRigSunDirection = null
+        terrainSurfaceRigBuildScope?.cancel()
+        terrainSurfaceRigBuildScope = null
+        // 流式探针同样是本宿主持有的槽位池（`surface pin` 建的那一个），
+        // 不 cancel 会让它继续往已摘除的容器里建实体
+        terrainStreamProbe?.cancel()
+        terrainStreamProbe = null
+        terrainStreamProbeContent = null
+        terrainStreamProbeScope?.cancel()
+        terrainStreamProbeScope = null
+        // 舷窗场景：先摘注册表监听、销毁实体树，再释放它引用的 `space`（缺口 #34）。
+        // 顺序不能反：真实舷窗的宇宙世界挂在 space 里，先关 space 再销毁场景会拿到已释放的实体。
+        scene?.let { previous ->
+            runCatching { previous.destroy() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "PORTHOLE-SCENE: 场景销毁失败 -> ${it.message}") }
+        }
+        scene = null
+        // 面板状态的注册表监听同样成对摘除（缺口 #34）：它握着旧面板的 Compose 状态
+        state?.let { previous ->
+            runCatching { previous.detach() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "PORTHOLE-STATE: 面板状态摘监听失败 -> ${it.message}") }
+        }
+        state = null
         space?.dispose()
         space = null
         // HUD 的贴图 / 材质是**本类**注册的 GPU 资源，不在 `space` 里：
         // 不在这里关就没人关（池子在系统服务里，GC 管不到，KB C30）。
         // 图标实体是按需补建的，同样要关。
+        // 后台线程先停：它可能正握着一张待绑定的贴图，绑定已无意义（实体马上要被关）。
+        // **停完不要重建**：旧实现这里紧跟一句 `hudTextureExecutor = newHudTextureExecutor()`，
+        // 而本对象已经销毁、再也没有人会关它 ⇒ 每拆一次舷窗宿主就泄漏一个常驻线程（BUG-0073）。
+        // "重新可用"的语义由新实例自己的字段初值负责（见字段声明）。
+        hudTextureExecutor.shutdownNow()
         hudPanels.values.forEach { runCatching { it.close() } }
         hudPanels.clear()
         hudPanelPoses.clear()
@@ -2488,6 +5935,7 @@ class PortholeEditorHost(context: Context) {
         hudHub?.close()
         hudHub = null
         hudHubUploaded = false
+        hudPrebakedWhileCollapsed = false
         hudHubPose = null
         hudIcon?.close()
         hudIcon = null
@@ -2531,6 +5979,12 @@ class PortholeEditorHost(context: Context) {
         // 程序化天图是**本类**注册的 GPU 资源，不在 `PortholeSpace` 里：
         // 不在这里关就没人关（池子在另一个进程，GC 管不到，KB C30）
         closeProceduralSkyTexture()
+        // 地平线图烘焙作用域：烘焙可能在 Stage 拆掉之后才回来（512² 采样），
+        // 不 cancel 会让它把结果写进已死的 host，并且占着 3 张已无人使用的贴图名额。
+        terrainHorizonScope?.cancel()
+        terrainHorizonScope = null
+        terrainHorizonBakedSource = null
+        terrainHorizonControls.forceElevationDeg(null)
     }
 
     /**
@@ -2547,6 +6001,8 @@ class PortholeEditorHost(context: Context) {
         ensureNavSphereRig(content)
         // 舱内平行光（中央恒星）也只挂一次：它是"房间里的光源"，与舷窗场景无关
         ensureSystemLight(content)
+        // 全息地形盘同理：悬在座舱里的读数面，不属于舷窗场景（阶段重建不该重来一次）
+        ensureLandingHologram(content)
         // 背板只挂一次：面板登记可能晚于 `initial`，所以每次同步都补一次。
         // 还要等壳体加载完成（`tabletShell` 就绪或已判定失败）：面板必须挂在可渲染实体下，
         // 壳体还在后台加载时挂载只会失败。加载完成 / 失败时都会再调一次 `sync()`。
@@ -2571,7 +6027,7 @@ class PortholeEditorHost(context: Context) {
         }
         val scan = scan ?: return
         val texture = texture ?: return
-        if (appliedSource == scan.source) return
+        if (appliedScanToken == scanToken) return
 
         // 选墙：**还没建过窗时**用「船头墙」（面积最大、朝向前方），
         // 因为默认要装的是整墙风挡，越宽飞行的空间感越强；
@@ -2592,7 +6048,17 @@ class PortholeEditorHost(context: Context) {
                 )
             }
         if (wall == null) {
-            Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: 没有可承载的墙，编辑器暂不启用")
+            // 有扫描数据但没有一面墙放得下窗：这是"无墙"态的一种，必须写进状态 ——
+            // 否则平板会一直显示「正在扫描房间…」（缺口 #3）。
+            if (!usingDemoRoom) {
+                roomScanStatus =
+                    if (scan.walls.isEmpty()) {
+                        RoomScanStatus.of(scan)
+                    } else {
+                        RoomScanStatus.noHostableWall(scan, WINDOW_WIDTH_M, WINDOW_HEIGHT_M)
+                    }
+                Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: 没有可承载的墙，编辑器暂不启用（${roomScanStatus.readout()}）")
+            }
             return
         }
         scan.walls.forEach { Log.i(TAG_EDITOR_HOST, "EDITOR-HOST: ${it.describe()}") }
@@ -2600,6 +6066,14 @@ class PortholeEditorHost(context: Context) {
         // 各方位承载面（墙 + 地板 + 天花板）：融合要求同平面，多面布置（上下左右）
         // 也只需要查这一张表。前墙就是 `bestWall` 选出的那面。
         val surfaces = buildRoomSurfaces(scan, wall, playerEyePositionM())
+        // 留给调试指令与平板换墙用：`sync()` 是局部变量，其余入口需要同一张表
+        roomSurfaces = surfaces
+        // 把地板高度交给全息星图：圆柱桌要立在地板上，而 Stage 原点不一定就在地面。
+        // 模拟器那张假房间的地面实测在 y≈0.39 m（2026-11-13），不通知的话桌子的下半截
+        // 埋进地板里，看起来就像"桌面塌到地面舷窗上"。
+        surfaces.first(SurfaceKind.FLOOR)?.let { floor ->
+            starMapHost.setFloorHeightM(floor.frame.originM.y)
+        }
         val frontSurface =
             surfaces.first(SurfaceKind.FRONT)
                 ?: run {
@@ -2607,6 +6081,10 @@ class PortholeEditorHost(context: Context) {
                     return
                 }
         val hostPlane = frontSurface.hostPlane
+
+        // 缺口 #1：先尝试从存档恢复。必须排在任何 `install*Viewport` 之前 ——
+        // 那些函数只在"注册表为空"时装默认窗，顺序反了会把玩家的布置顶掉。
+        restorePortholesIfNeeded(surfaces)
 
         // 玩家新建的窗默认落在前墙中央、窗台高度（0.95 m）——
         // 与多舷窗测试布置里那扇正五边形（眼高 1.6 m）错开，不会一建就重叠。
@@ -2657,7 +6135,42 @@ class PortholeEditorHost(context: Context) {
             }
         }
 
-        val newState = PortholeEditorState(registry, session, hostPlane, spawnCenter)
+        // 重建前的收尾（缺口 #34）：旧场景的注册表监听必须摘掉、实体必须销毁，
+        // 旧 `space` 的四份共用网格与材质也必须关 —— 否则每重扫一次房间就多一个监听、
+        // 多一份原生资源（KB C30：池子在系统服务里，GC 管不到）。
+        // 顺序不能反：旧场景的宇宙世界挂在旧 `space` 里，先销毁场景再关 space。
+        scene?.let { previous ->
+            runCatching { previous.destroy() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "PORTHOLE-SCENE: 旧场景销毁失败 -> ${it.message}") }
+        }
+        scene = null
+        space?.let { previous ->
+            runCatching { previous.dispose() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "PORTHOLE-SCENE: 旧 space 释放失败 -> ${it.message}") }
+        }
+        space = null
+        // 旧面板状态也订阅着同一份注册表（`PortholeEditorState.init`），重建前必须摘掉，
+        // 否则每重扫一次就多一个监听 + 一份已拆面板的 Compose 状态（缺口 #34）。
+        state?.let { previous ->
+            runCatching { previous.detach() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "PORTHOLE-STATE: 旧面板状态摘监听失败 -> ${it.message}") }
+        }
+        state = null
+        Log.i(
+            TAG_EDITOR_HOST,
+            "PORTHOLE-SCENE: 重建场景（旧场景 / 旧 space / 旧面板状态已释放）注册表监听=${registry.listenerCount}",
+        )
+        val newState =
+            PortholeEditorState(
+                registry = registry,
+                session = session,
+                spawnHost = hostPlane,
+                spawnCenterM = spawnCenter,
+                // 换墙按"前 → 后 → 左右 → 地板 → 天花板"轮换（`buildRoomSurfaces` 已按这个顺序排）
+                walls = surfaces.surfaces.map { surface ->
+                    PortholeWallOption(host = surface.hostPlane, label = surfaceKindLabel(surface.kind))
+                },
+            )
         // S0 探针 C/D（V3–V4）：把窗外天球的背景壳放大到 60 km，验证两件事 ——
         // ① Portal 相机的**远平面**是否 ≥ 60 km（平台没有 CameraComponent，只能这样实测）；
         // ② 放大后星点 / 晕圈 / 深空三层是否仍全部可见。
@@ -2671,8 +6184,38 @@ class PortholeEditorHost(context: Context) {
                     "（判据：窗外仍有银河带 + 星点 ⇒ 远平面 ≥ $skyRadiusM m）",
             )
         }
-        val space = PortholeSpace(content, texture, catalog, deepSky, skyRadiusM)
+        val space =
+            PortholeSpace(
+                content = content,
+                texture = texture,
+                catalog = catalog,
+                deepSky = deepSky,
+                skyRadiusM = skyRadiusM,
+                // 深空形态图集：星系格来自离线烘焙资产（`assets/deepsky/deep_sky_atlas.png`），
+                // 缺失时 `sharedDeepSkyAtlasTexture` 自己回退到解析图集 —— 组合根只决定"读哪份"。
+                deepSkyAtlasProvider = { sharedDeepSkyAtlasTexture(appContext) },
+                // 真实地球皮肤：只有类地天体会用到（`EarthSkinSuitability` 在 PortholeSpace 里判），
+                // 关掉开关时连读都不读（8 MB 像素数组不分配）。
+                earthSkinProvider = {
+                    if (DEBUG_EARTH_REAL_SKIN) EarthSkinLoader.load(appContext) else null
+                },
+                // 地形生成途径与碰撞侧共用同一个判定（`terrainReliefFor`）：T1 代理的顶点起伏
+                // 必须与 T3 网格同一座山，否则 60° 边界两侧地貌对不上
+                    terrainReliefProvider = { label, body -> terrainReliefFor(label, body) },
+                // 天球系 → 天体固定系 的换算要用"到站船头"（系内局部 +Z 在天球上的方向）。
+                // 传 lambda：换系时会变，构造时钉死一份会让皮肤经度从第二颗行星起就错 180°。
+                starStageDirectionProvider = { cruiseStarDirection ?: Vec3.FORWARD },
+                // DEM 贴图（ADR-0024 §4 的 P2）：`assets/earth/height_2048.png` 转成材质参数。
+                // 进程内只建一份（8 MB 贴图池），失败返回 null ⇒ 着色器落在 8 条灰带占位图上。
+                demTextureProvider = { EarthDemTexture.texture(appContext) },
+                // 真实反照率（P2-B4 / Gap 17b）：`assets/earth/albedo_4096.png` 下采样成 2048×1024。
+                // 与上面那张高程图进**不同** image 节点（`AlbedoImage`），只有地球会绑。
+                albedoTextureProvider = { EarthAlbedoTexture.texture(appContext) },
+            )
         this.space = space
+        // 天球半径留一份给地面天空穹顶（穹顶半径 = 天球半径 × `SKY_DOME_RADIUS_SHARE`，
+        // 必须在同一档上，否则贴地时星点会从穹顶外"漏"进来）
+        portholeSkyRadiusM = skyRadiusM
         // 导航球已经建好的话（场景重建时是常态），新场景的每扇窗都要重新挂上"窗外侧"镜像
         navSpherePortalLayer?.let { layer -> space.setWorldDecorator(navPortalDecorator(layer)) }
         // 切换进行中重建场景（换房间 / 改画质触发重扫）：新场景的闪光壳要从当前进度起步，
@@ -2693,6 +6236,9 @@ class PortholeEditorHost(context: Context) {
         // 不再是 `skyMount` 那种不参与代数的内容偏移（ADR-0015 §2.6 已删）。
         // 调试 / 跃迁瞄准这类"目标必须落在窗外正中"的入口自己知道目标方向，
         // 直接用那个方向当 `A₀`，不套银心基准。
+        // 飞行会话只认**创建时**那一张目标表：星表若刚就绪而表还是降级表，此刻必须换掉，
+        // 否则星图锁定写进来的 `chart:group/...` 在会话里查不到（落点 / 名字全是 `-`）
+        ensureChartTargeting()
         val aimingStart =
             DEBUG_START_IN_FRONT_OF_STAR ||
                 DEBUG_START_IN_FRONT_OF_COMPACT ||
@@ -2713,6 +6259,12 @@ class PortholeEditorHost(context: Context) {
                 aimingStart -> FlightQuat.IDENTITY
                 else -> aimAttitude ?: FlightQuat.facing(SolarSystemOpening.viewDirectionToStar)
             }
+        // 存档（P1-A7）：**必须在建会话之前**解析 —— 层级是 `initialLocation`，构造时就定死。
+        // 解析失败返回 null，下面的一切行为与没有存档完全一致（默认开局）。
+        val restoredFlight = resolveRestoredFlightScene()
+        val openingLocation =
+            restoredFlight?.save?.address?.let { WarpAddress.locationOf(it) }
+                ?: WarpLocation(galaxyId = HomeGalaxy.ID, systemId = SolarSystem.ID)
         val flightSession =
             FlightSession(
                 initialState =
@@ -2721,27 +6273,57 @@ class PortholeEditorHost(context: Context) {
                         .withShipAttitude(openingShipAttitude),
                 targeting = warpTargeting,
                 // 开局在**银河系内**（见 `universe/HomeGalaxy.kt` 的类注释）：
-                // 窗外的银河全景照片只在太阳附近成立，层级若写成"团外深空"，
+                // 窗外的母星系天球贴图只在银河系内成立，层级若写成"团外深空"，
                 // 就等于"窗外身处银河系、仪表说不在任何星系里"，第一次跃迁必然自相矛盾。
                 //
                 // 第三级写 `systemId = Sol`：开局就**已经到站**（在太阳系里、轨道外侧），
                 // 不是"跃迁到太阳系门口"。缺了它 `advanceSystemCruise` 会整段跳过，
                 // 行星轨道线与地球角径都不会更新。
-                initialLocation = WarpLocation(galaxyId = HomeGalaxy.ID, systemId = SolarSystem.ID),
+                //
+                // 有存档时换成存档那一份（P1-A7）：层级与下面恢复的窗外必须是同一份，
+                // 否则会出现"仪表说在 A 星系、窗外是太阳系"的自相矛盾。
+                initialLocation = openingLocation,
                 // 抵达前的天体门：后台预加载 Ready/Failed 后放行（见 ArrivalBodyPreload）
                 arrivalReadiness = { landing -> arrivalBodyPreload.isReadyForGate(landing) },
+                // 停靠输入闸（A1b）：判据唯一来源 = `surfaceApproach`，不接受第二份 `docked`。
+                // 闸放在输入装饰链上，于是杆位 / 姿态 / 档位速度通道都过同一道门。
+                inputFilter = { input ->
+                    DockedInputGate.apply(
+                        input = input,
+                        docked = surfaceApproach.isDocked,
+                        heldForwardSpeedKmPerSecond =
+                            flight?.state?.value?.velocity?.forwardKmPerSecond?.toFloat() ?: 0f,
+                    )
+                },
             )
         val rig = SkyFlightRig(space)
         rig.apply(flightSession.state.value)
         flight = flightSession
+        // 离别的"上一次所在星系"基线：开局在银河系内，第一次飞出它才算离别
+        lastSeenGalaxyId = flightSession.location.galaxyId
+        // 返航目标的"静态那一份"（母星系 / 太阳系）：飞出母星系后会被动态目标替换
+        baseHomeTargets =
+            warpTargeting?.targets?.filter { HomeReturnTargets.isReturnTarget(it.id) } ?: emptyList()
         skyRig = rig
-        // 剖面必须在这里定一次：开局在银河系内 = 照片档。
-        // 不写这一步的话，第一次"进虚空"会以为自己在照片档、却把黑底再闪一次
+        // 剖面必须在这里定一次：开局在银河系内 = 母星系档。
+        // 不写这一步的话，第一次"进虚空"会以为自己在母星系档、却把黑底再闪一次
         applySkyProfileOf(flightSession, "开局")
 
         // 开局就**已经到站**：太阳系 · 轨道外侧（唯一的"无跃迁到站"入口）。
         // 放在剖面之后、调试摆位之前：调试入口若被打开，应该盖掉这个默认开局。
         installOpeningSolarSystem()
+        // 有存档就把这一套换成存档那一份（层级已经在 `initialLocation` 里）：
+        // 先装默认开局再覆盖，保证"恢复失败"时窗外不会是空的
+        if (restoredFlight != null && !applyRestoredFlightScene(restoredFlight, flightSession)) {
+            // 解析阶段已经验证过天体非空，走到这里说明摆位本身失败（环境异常）：
+            // 层级也必须退回默认，否则仪表与窗外对不上。这是**唯一的**恢复出口。
+            Log.e(TAG_EDITOR_HOST, "SAVE: 恢复摆位失败，层级退回默认开局（太阳系）")
+            flightSession.forceLocationForDebug(
+                WarpLocation(galaxyId = HomeGalaxy.ID, systemId = SolarSystem.ID),
+            )
+            lastSeenGalaxyId = flightSession.location.galaxyId
+            applySkyProfileOf(flightSession, "存档恢复失败")
+        }
 
         // 调试：开局直接挂一颗"正前方"的中心天体
         // （判据与用法见 `DEBUG_START_IN_FRONT_OF_STAR` / `DEBUG_START_IN_FRONT_OF_COMPACT`）。
@@ -2770,6 +6352,8 @@ class PortholeEditorHost(context: Context) {
                 arrivedSystem = arrivedSystem,
                 arrivalHeadline = arrivalHeadline,
                 locationChain = buildLocationChain(flightSession.location),
+                dockedStructure = dockedStructureTargetOf(flightSession),
+                supercruiseBand = flightSession.supercruiseBand(),
             )
         lastTelemetryNanos = 0L
 
@@ -2785,8 +6369,11 @@ class PortholeEditorHost(context: Context) {
     scene = newScene
     // 新场景的判定参数是默认值（注视分区关）：把已灌过的值作废，下一帧按设置重灌一次
     appliedGazeHalfAngleDeg = null
-    state = newState
-    appliedSource = scan.source
+        // 旧面板状态已在上面的重建收尾里摘掉监听（`state = null`），这里只是换成新的。
+        state = newState
+    // 布置落盘监听（缺口 #1）：注册表是唯一写者，变更后 1 s 内落盘一次
+    attachPortholePersistence()
+    appliedScanToken = scanToken
     // 场景重建后宇宙世界是新的：已抵达系统的天体层要重新挂一次（网格还是那一份）
     if (arrivedBodies.isNotEmpty()) space.showSkyBodies(arrivedBodies)
     // 轨道线网格**跟着 space 走**（它是在这个宇宙世界里的一个实体），所以重建场景后
@@ -2806,14 +6393,14 @@ class PortholeEditorHost(context: Context) {
             system = rebuildSystem,
             cruise = rebuildCruise,
             starStageDirection = rebuildStarDirection,
-            lockedPlanetName = flight?.warpTarget()?.takeIf { it.kind == WarpTargetKind.PLANET }?.name,
+            lockedPlanetName = flight?.warpTarget()?.takeIf { it.kind.isPlanetLike }?.name,
             force = true,
         )
     }
     // 剖面同理：新窗口的默认天空是"照相档的贴图 + 星点"，在虚空里重建场景要把
     // 黑底 / 星点关闭 / 深空亮度 / 团成员星系全部重写一遍（不走闪光，窗本来就是新的）
     appliedSkyProfile?.let { profile ->
-        if (profile != SkyProfile.PHOTO) {
+        if (profile != SkyProfile.HOME) {
             val location = flight?.location ?: WarpLocation()
             applySkyProfileNow(
                 profile = profile,
@@ -2848,6 +6435,14 @@ class PortholeEditorHost(context: Context) {
     private var hudPanelHidden = false
 
     /**
+     * 导航球球面线条的**单独开关**（`nav lines on|off|auto`，见 BUG-0162）。
+     *
+     * `null` = 跟随 `hudPanelHidden`（历史上的语义：`hud hide` 当"干净场景"用）。
+     * 录制 / 取证需要"收起 2D 面板但保留准星与逃逸圈"，所以不能只有一个总开关。
+     */
+    private var navLinesOverride: Boolean? = null
+
+    /**
      * 面板是否**展开**。`false` = 四块面板都不画，只剩中央球与 3° 图标；
      * 注视图标 0.4 s 可重新展开。
      */
@@ -2875,8 +6470,26 @@ class PortholeEditorHost(context: Context) {
     /** 球的贴图是否已上传：内容恒定，只画一次。 */
     private var hudHubUploaded = false
 
+    /**
+     * 收起态是否已经预烘焙过四块面板的贴图。
+     *
+     * 冷启动是收起态，贴图改为后台创建后要 4–5 s 才能全部就绪；不预烘焙的话，
+     * 玩家展开那一刻看到的是「面板晚几秒才出现」。烘焙一轮后停止提交，避免收起态
+     * 长期占用后台线程与空间渲染池。
+     */
+    private var hudPrebakedWhileCollapsed = false
+
     /** 本帧球的姿态（`null` = 还没算过）。 */
     private var hudHubPose: HudPanelPose? = null
+
+    /**
+     * 本帧**真正画进实体**的四块面板（姿态 + 可见宽度 + 沿右轴偏移，单位米 / Stage 坐标）。
+     *
+     * 由 [applyHudPlacement] 每帧写，供 [advanceHudPointer] 做命中判定 —— 命中真值只有一份，
+     * 就是"屏幕上画出来的那一块"。不这么存的话命中只能按**目标姿态**现算，而摆位有 0.2 s
+     * 阻尼、展开动画又把宽度收窄，于是命中框会领先画面（见 BUG-0072）。
+     */
+    private var hudVisiblePanels: Map<HudPanelSlot, HudDeckVisiblePanel> = emptyMap()
 
     /** 收起态图标实体（贴在球的位置；与面板共用四边形网格）。 */
     private var hudIcon: HudPanelEntity? = null
@@ -3018,6 +6631,22 @@ class PortholeEditorHost(context: Context) {
     private var navPortalMirrorEnabled = true
 
     /**
+     * 贴地云穹顶是否允许显示（`sky cloud off` 置 false）。
+     *
+     * 默认 `true`。云穹顶是透明面片，肉眼截图分不清"没画"和"画了一层很淡的云"，
+     * 判据是同一机位的 A/B 逐块差，所以需要一个不改代码就能关掉它的开关。
+     */
+    private var cloudDomeVisible = true
+
+    /**
+     * 云团粒子层是否可见（`sky puffs off` 关掉，A/B 取证用）。
+     *
+     * 与 [cloudDomeVisible] 分开：底云与粒子是两层，"整片云有没有"与"粒子软边有没有
+     * 盖住底云方块"是两个判据（见 `DebugCommand.SetCloudPuffsVisible`）。
+     */
+    private var cloudPuffsVisible = true
+
+    /**
      * 最近一帧的目标标记（`nav status` 用）。
      *
      * 为什么不在这里现算：状态行可能在飞行会话还没建好 / 不是帧循环线程时被调用，
@@ -3109,6 +6738,13 @@ class PortholeEditorHost(context: Context) {
     /** 行星行缓存的锁定目标 id。 */
     private var hudCachedLockedId: String? = null
 
+    /**
+     * 行星行缓存的语言（切换界面语言必须重算：行里带类型名与轨道读数）。
+     *
+     * 默认中文：首帧与"没存过偏好"一致，避免冷启先闪一帧英文再变中文。
+     */
+    private var hudCachedReadoutLanguage: ReadoutLanguage = ReadoutLanguage.CHINESE
+
     /** 缓存的行星行（0..3 条）。 */
     private var hudCachedPlanetRows: List<HudPlanetRow> = emptyList()
 
@@ -3117,6 +6753,27 @@ class PortholeEditorHost(context: Context) {
 
     /** 收起态图标的光栅化器（与旧单面板共用一套：图标内容恒定，只画一次）。 */
     private val hudIconRasterizer = HudPanelRasterizer()
+
+    /**
+     * HUD 贴图的后台上传线程（单线程、daemon）。
+     *
+     * 为什么必须异步：一张 640×576 贴图的 `TextureResource.create` 在模拟器上要
+     * 700–900 ms（KB C50），冷启动首帧「四块面板 + 导航球 + 图标 + 光标」七张同帧
+     * 创建，单帧 4.9 s，直接越过 WindowManager 的 5 s 输入分发超时（BUG-0049 残余）。
+     *
+     * 单线程而不是线程池：贴图创建要占空间渲染池，并发创建没有收益，还会把一次
+     * 5 s 的排队摊成一堆 5 s 的争用；串行天然按顺序一帧绑一张。
+     */
+    private val hudTextureExecutor: ExecutorService = newHudTextureExecutor()
+
+    /**
+     * 新建一个 HUD 贴图上传线程（`val` + 初值：`dispose()` 只关不重建，
+     * 否则每次拆窗泄漏一个常驻线程，见 BUG-0073）。
+     */
+    private fun newHudTextureExecutor(): ExecutorService =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "hud-texture-upload").apply { isDaemon = true }
+        }
 
     /**
      * 平板「导航」页要显示的本系星体表（可观察快照）。
@@ -3135,8 +6792,210 @@ class PortholeEditorHost(context: Context) {
     var navigationLockedTarget: WarpTarget? by mutableStateOf(null)
         private set
 
+    /**
+     * 导航页要报的**停靠结构**（团 / 星系）；`null` = 没有停靠。
+     *
+     * 抵达结构后锁定会被清空，只认 [navigationLockedTarget] 会让导航页写"未锁定目标"。
+     * 与遥测里的 `dockedStructure` 同源（都来自 `FlightSession.dockedStructureId`）。
+     */
+    var navigationDockedTarget: WarpTarget? by mutableStateOf(null)
+        private set
+
     /** 导航页右上角的所在行星系标签（中心天体类型）；`null` = 不在行星系内。 */
     var navigationSystemLabel: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * 平板导航页「星图」区的数字键盘输入（缺口 #20）。
+     *
+     * 为什么是主机上的状态而不是面板里的 `remember`：调试指令（`starmap search`）与
+     * 面板按键要写**同一份**输入，否则 adb 验过的与玩家按键的不是一条路径。
+     */
+    var starMapQuery: String by mutableStateOf("")
+        private set
+
+    /** 书签本体（Compose 状态）；对外只经 [starMapBookmarks] 暴露。 */
+    private var starMapBookmarksState: StarMapTargetList by
+        mutableStateOf(StarMapTargetList.empty(StarMapTargetList.BOOKMARK_CAPACITY))
+
+    /** 最近访问本体（Compose 状态）；对外只经 [starMapHistory] 暴露。 */
+    private var starMapHistoryState: StarMapTargetList by
+        mutableStateOf(StarMapTargetList.empty(StarMapTargetList.HISTORY_CAPACITY))
+
+    /** 本轮是否已经尝试过从存档恢复书签 / 历史（只试一次，失败就回空列表）。 */
+    private var starMapNavRestoreAttempted: Boolean = false
+
+    /** 最近一次星图操作的反馈（平板没有 toast，按钮点下去要有地方读）。 */
+    var starMapNotice: String? by mutableStateOf(null)
+        private set
+
+    /**
+     * 书签（惰性恢复）。
+     *
+     * 与 [routeDraft] 同一个理由：读盘不能放在宿主构造里（组合期做同步 IO 会拖慢首帧），
+     * 第一次有人读（导航页打开 / 调试指令）时才读一次。
+     */
+    var starMapBookmarks: StarMapTargetList
+        get() {
+            restoreStarMapNavIfNeeded()
+            return starMapBookmarksState
+        }
+        private set(value) {
+            starMapBookmarksState = value
+        }
+
+    /** 最近访问（惰性恢复，与 [starMapBookmarks] 同一次读盘）。 */
+    var starMapHistory: StarMapTargetList
+        get() {
+            restoreStarMapNavIfNeeded()
+            return starMapHistoryState
+        }
+        private set(value) {
+            starMapHistoryState = value
+        }
+
+    /** 星图区快照的缓存键：任何一项变了都要重建行（但滚动 / 别的状态变化不必重建）。 */
+    private data class StarMapNavSectionKey(
+        val query: String,
+        val bookmarks: StarMapTargetList,
+        val history: StarMapTargetList,
+        val lockedId: String?,
+        val catalogReady: Boolean,
+        val catalogUnavailable: Boolean,
+        val virtualBodies: Boolean,
+        val notice: String?,
+        /** 界面语言：专名映射（`星系群 PGC` → `cluster PGC`）随它变，必须进键。 */
+        val language: AppLanguage,
+    )
+
+    private var starMapNavSectionKey: StarMapNavSectionKey? = null
+
+    private var starMapNavSectionCache: StarMapNavSectionState = StarMapNavSectionState()
+
+    /**
+     * 平板导航页「星图」区要画的全部内容（搜索结果 / 书签 / 历史 / 反馈）。
+     *
+     * ## 为什么按 key 缓存
+     *
+     * 解析书签 / 历史要逐条回星表取目标（每条都会展开该群的成员）。导航页滚动时
+     * Compose 会重跑内容 lambda，若每次都重建这几十条，滚动会掉帧。
+     * key 里**只放会影响内容的量**，于是滚动不重建、锁定 / 输入 / 星表就绪才重建。
+     */
+    val starMapNavSection: StarMapNavSectionState
+        get() {
+            val catalog = starMapHost.catalog
+            val virtualBodies = universeDataSettings.virtualBodiesEnabled
+            val key =
+                StarMapNavSectionKey(
+                    query = starMapQuery,
+                    bookmarks = starMapBookmarks,
+                    history = starMapHistory,
+                    lockedId = navigationLockedTarget?.id,
+                    catalogReady = starMapHost.catalogReady,
+                    catalogUnavailable = starMapHost.catalogUnavailable,
+                    virtualBodies = virtualBodies,
+                    notice = starMapNotice,
+                    language = languageSettings.language,
+                )
+            if (key != starMapNavSectionKey) {
+                starMapNavSectionKey = key
+                val texts = readoutTextsOf(key.language)
+                starMapNavSectionCache =
+                    StarMapNavSectionState(
+                        query = key.query,
+                        hits =
+                            starMapSearchRows(
+                                catalog = catalog,
+                                query = key.query,
+                                lockedId = key.lockedId,
+                                virtualBodies = virtualBodies,
+                                texts = texts,
+                            ),
+                        bookmarks =
+                            starMapListRows(
+                                catalog = catalog,
+                                ids = key.bookmarks.ids,
+                                lockedId = key.lockedId,
+                                virtualBodies = virtualBodies,
+                                texts = texts,
+                            ),
+                        history =
+                            starMapListRows(
+                                catalog = catalog,
+                                ids = key.history.ids,
+                                lockedId = key.lockedId,
+                                virtualBodies = virtualBodies,
+                                texts = texts,
+                            ),
+                        notice = key.notice,
+                        catalogReady = key.catalogReady,
+                        catalogUnavailable = key.catalogUnavailable,
+                    )
+            }
+            return starMapNavSectionCache
+        }
+
+    /**
+     * 惰性恢复书签 / 历史。
+     *
+     * 只试一次：存档无效就回空列表，不反复读盘（与 `routeDraft` 的恢复纪律一致）。
+     */
+    private fun restoreStarMapNavIfNeeded() {
+        if (starMapNavRestoreAttempted) return
+        starMapNavRestoreAttempted = true
+        starMapBookmarksState =
+            starMapNavStore.readBookmarks()
+                ?: StarMapTargetList.empty(StarMapTargetList.BOOKMARK_CAPACITY)
+        starMapHistoryState =
+            starMapNavStore.readHistory()
+                ?: StarMapTargetList.empty(StarMapTargetList.HISTORY_CAPACITY)
+    }
+
+    /**
+     * 平板导航页读的航线**草稿**（缺口 #4）。
+     *
+     * ## 为什么 getter 里做一次恢复
+     *
+     * 草稿要靠 `SharedPreferences` 读盘，而读盘不能放在类构造里（宿主在组合期创建，
+     * 构造里做同步 IO 会拖慢首帧）。惰性恢复保证"第一次有人读草稿"（导航页打开 /
+     * 调试指令）时才读一次，之后只读内存。
+     *
+     * ## 唯一写者是组合根
+     *
+     * 界面的加入 / 移除 / 清空 / 开始 / 停止都走本类的方法，界面不持有草稿副本 ——
+     * 否则"界面里的草稿"与"存档里的航线"会各改一份。写路径统一经过
+     * [publishRouteDraft]，落盘与发布一起发生。
+     */
+    var routeDraft: RouteDraft
+        get() {
+            restoreRouteDraftIfNeeded()
+            return routeDraftState
+        }
+        private set(value) {
+            routeDraftState = value
+        }
+
+    /** 草稿的 Compose 状态本体；[routeDraft] 负责惰性恢复后再读它。 */
+    private var routeDraftState: RouteDraft by mutableStateOf(RouteDraft.EMPTY)
+
+    /** 本轮是否已经尝试过从存档恢复航线（只试一次：恢复失败就回空草稿，不再反复读盘）。 */
+    private var routeDraftRestoreAttempted: Boolean = false
+
+    /**
+     * 平板导航页读的航线执行读数（每帧由 [publishRouteRunInfo] 刷新）。
+     *
+     * 只读快照，界面用它显示"运行中 / 已结束 / 跳过几次"，不直接读 [routeDirector]。
+     */
+    var routeRunInfo: RouteRunInfo by mutableStateOf(RouteRunInfo())
+        private set
+
+    /**
+     * 航线区最近一次操作的反馈（加入 / 移除 / 开始被拒 / 已停止）。
+     *
+     * 平板没有 toast，按钮点下去必须有个能读到的地方 —— 写在这里、由导航页显示。
+     * `null` = 本轮还没有操作反馈。
+     */
+    var routeNotice: String? by mutableStateOf(null)
         private set
 
     /**
@@ -3210,7 +7069,21 @@ class PortholeEditorHost(context: Context) {
         if (navAnchorPositionM == null) {
             navAnchorPositionM = defaultNavAnchorPosition(currentViewerPose())
         }
-        val rig = NavSphereRig.attach(content, navSphereSettings.radiusM)
+        // 锁定读数层先建：它要组合根才有的三样（共享四边形 / 后台执行器 / 字体）。
+        // 建失败只是读数不显示，准星与其余球面线条照旧（`attach` 内部已经 runCatching）。
+        val readoutMesh = unitHudQuadMesh()
+        val readout =
+            readoutMesh?.let { mesh ->
+                NavTargetReadoutQuad.attach(
+                    content = content,
+                    executor = hudTextureExecutor,
+                    quadMesh = mesh,
+                    typeface = HudPanelRasterizer.chooseTypeface(),
+                )
+            }
+        val rig = NavSphereRig.attach(content, navSphereSettings.radiusM, readout)
+        // 整层建失败时 rig 不会接管读数：它的贴图 / 材质要在这里收掉，否则泄漏
+        if (rig == null) runCatching { readout?.close() }
         navSphereRig = rig
         // 窗外侧镜像**默认不建立**（BUG-0047 方案 A，用户 2026-11-06 选定）。
         //
@@ -3305,6 +7178,1310 @@ class PortholeEditorHost(context: Context) {
     /** `light status` 的一行读数（方向 / 强度 / 颜色 / 覆盖来源）。 */
     private fun systemLightStatusLine(): String =
         "LIGHT · 灯=${if (systemLight == null) "无" else "有"} $systemLightReport"
+
+    /**
+     * 全息地形盘只挂一次。
+     *
+     * 与 HUD / 导航球 / 舱内平行光同一层：它悬在座舱里，不属于"窗外画什么"，
+     * 舷窗场景换房间重建时不该跟着重来一次（重建要走一次实体创建 + 材质首次编译）。
+     * 建失败只是没有那块盘，降落判定与按钮照常工作（它们只依赖地形高度场）。
+     *
+     * @param content 场景内容容器
+     */
+    private fun ensureLandingHologram(content: SpatialViewContent) {
+        if (landingHologram != null) return
+        landingHologram = LandingHologram.attach(content)
+    }
+
+    /**
+     * `hologram center|default`：把全息地形盘搬到视线正中 / 搬回产品位（**调试取证用**）。
+     *
+     * 产品位在视线下方约 29°，靠低头看全；模拟器的头姿固定为水平直视且没有相机位姿 API
+     * （KB C11 / C22），所以拍摄产品位的盘面在模拟器上不可能。这条指令只改实体变换，
+     * 不动判定、不动颜色、不改产品默认值 —— 取证完用 `hologram default` 复原。
+     *
+     * @param centered `true` = 搬到眼睛高度正前方；`false` = 回产品位
+     * @return 一行给人看的结果（盘面还没建立时说清缺什么前置）
+     */
+    private fun centerLandingDiskLine(centered: Boolean): String {
+        val hologram = landingHologram
+            ?: return "LANDING-DISK: 全息盘还没建立（Stage 内容就绪后自动建，先等 1–2 s）"
+        val target =
+            if (centered) LandingHologram.CENTERED_POSITION_M else LandingHologram.HOLOGRAM_POSITION_M
+        hologram.placeAt(target)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "LANDING-DISK: 盘面搬到${if (centered) "视线正中" else "产品位"} " +
+                "(${formatFixed(target.x)}, ${formatFixed(target.y)}, ${formatFixed(target.z)})",
+        )
+        return "LANDING-DISK: 盘面位置=${if (centered) "视线正中" else "产品位"} " +
+            "(${formatFixed(target.x)}, ${formatFixed(target.y)}, ${formatFixed(target.z)})"
+    }
+
+    /**
+     * `hologram status`：一行全息盘读数。
+     *
+     * 盘面**不可见**有四种互不相同的原因：还没建立、离地太高（> 200 m）、下方没有解析地形、
+     * 以及判定成立但颜色是红。这一行把前三种与"当前位置"分开写，省得下次再从截图猜。
+     */
+    private fun landingDiskStatusLine(): String {
+        val hologram = landingHologram
+        val position = hologram?.positionM
+        val where =
+            when {
+                hologram == null -> "未建立"
+                position != null && isSamePoint(position, LandingHologram.CENTERED_POSITION_M) ->
+                    "调试取证位"
+                else -> "产品位"
+            }
+        val posText =
+            if (position == null) {
+                "—"
+            } else {
+                "(${formatFixed(position.x)}, ${formatFixed(position.y)}, ${formatFixed(position.z)})"
+            }
+        val reading = landingReading
+        val verdict = reading?.verdict?.name ?: "—"
+        val altitude = reading?.altitudeM ?: Double.NaN
+        return "LANDING-DISK · 建立=${hologram != null} 位置=$where $posText " +
+            "判定=$verdict 离地=${formatFixed(altitude.toFloat())}m 下降中=$landingDescentActive"
+    }
+
+    /**
+     * `landing status`：一行降落模式读数（模式 / 地板 / 锁存 / 下降中 / 判定 / 离地 / 杆位）。
+     *
+     * 模拟器上"没进降落模式"与"进了但地板没生效"在画面上都表现为"船还在高处"，
+     * 所以必须把模式与锁存读数分开打出来，判 5 m 悬停是否真的成立。
+     */
+    private fun landingModeStatusLine(): String {
+        val reading = landingReading
+        val verdict = reading?.verdict?.name ?: "—"
+        val altitude = reading?.altitudeM ?: Double.NaN
+        val lever = flight?.throttleLever()
+        return "LANDING · 模式=${surfaceMode.name} " +
+            "阶段=${surfaceApproach.phase.name} " +
+            "地板=${formatFixed(surfaceMode.floorAltitudeM.toFloat())}m " +
+            "锁存=$landedLatched 下降中=$landingDescentActive " +
+            "悬停=${if (surfaceApproach.phase == SurfacePhase.HOVER) "%.2fm".format(Locale.US, surfaceApproach.hoverAltitudeM) else "—"} " +
+            "判定=$verdict 离地=${formatFixed(altitude.toFloat())}m " +
+            "天体=${landingBodyLabel ?: "—"} " +
+            "杆位=${lever?.let { formatFixed(it) } ?: "—"}"
+    }
+
+    /**
+     * `landing start`：进自动降落 —— 与驾驶台「降落」按钮调**同一个** [requestLanding]。
+     *
+     * 存在的唯一理由是**取证入口**：模拟器点不到 3D 驾驶台按钮，而 5 m 悬停是唯一能
+     * 穿过 T3 地形门槛（地球 87.2 m）的产品路径（BUG-0148 的触发前提）。
+     * 前置判据全部由产品代码给（[LandingAttempt] 三态），这里只负责把"为什么没开始"
+     * 翻译成一句人话，不另算一份判据。
+     *
+     * 2026-11-22 起**判定不是 READY 也能开始**（审查 #12）：`SCAN` 段负责横向找可落点，
+     * 所以 `SLOPE` / `ROUGH` 时会先摆平再扫描，扫描 60 s 仍找不到才跳过。
+     *
+     * @return 一行给人看的结果（失败时说清缺哪一条前置）
+     */
+    private fun startLandingLine(): String {
+        // 停靠态不早退：交给 [requestLanding] 回一个**具体**原因（审查 #14）。
+        if (landingDescentActive && !surfaceApproach.isDocked) {
+            return "LANDING: 已经在自动下降中（${landingModeStatusLine()}）"
+        }
+        val attempt = requestLanding()
+        return when (attempt) {
+            is LandingAttempt.Accepted ->
+                "LANDING: 已开始接近 天体=${landingBodyLabel ?: "?"} " +
+                    "阶段=${surfaceApproach.phase.name} " +
+                    "判定=${landingReading?.verdict?.name ?: "?"} " +
+                    "→ 悬停 ${formatFixed(SurfaceContactMode.LANDING.floorAltitudeM.toFloat())}m"
+            is LandingAttempt.Retryable ->
+                "LANDING: 暂时不能开始（${attempt.reason.label}；下一帧再试）"
+            is LandingAttempt.Rejected ->
+                "LANDING: 被拒绝（${attempt.reason.label}）"
+        }
+    }
+
+    /**
+     * `landing cancel`：取消自动下降，切回 [SurfaceContactMode.FLIGHT]（地板回到 100 m）。
+     *
+     * 已经锁存在 5 m 的情况不走这条：那要靠"背对天体 + 杆位 ≥ 0.60"起飞
+     * （`LandingHold`），所以这里明确回一句，避免下一次误以为指令没生效。
+     *
+     * @return 一行给人看的结果
+     */
+    private fun cancelLandingLine(): String {
+        if (surfaceApproach.isDocked) {
+            return "LANDING: 已停靠（阶段=${surfaceApproach.phase.name}），中止接近在这里无效；" +
+                "离开停靠用 `landing takeoff`（或背对天体把杆位推到≥${formatFixed(LandingHold.TAKEOFF_LEVER)}）"
+        }
+        if (!landingDescentActive) {
+            return "LANDING: 没有正在进行的地表接近（模式=${surfaceMode.name} 阶段=${surfaceApproach.phase.name} " +
+                "锁存=$landedLatched；" +
+                "锁存中起飞要背对天体且杆位≥${formatFixed(LandingHold.TAKEOFF_LEVER)}）"
+        }
+        if (!cancelLanding("调试指令")) {
+            return "LANDING: 中止被拒绝（模式=${surfaceMode.name} 阶段=${surfaceApproach.phase.name}），原因见日志"
+        }
+        return "LANDING: 接近流程已取消（模式=${surfaceMode.name} " +
+            "地板=${formatFixed(surfaceMode.floorAltitudeM.toFloat())}m）"
+    }
+
+    /**
+     * `landing takeoff`：从地表停靠起飞（与驾驶台「起飞」按钮同一条路径）。
+     *
+     * @return 一行给人看的结果（没停靠时说清当前阶段）
+     */
+    private fun takeoffLine(): String {
+        if (!surfaceApproach.isDocked) {
+            return "LANDING: 现在不是地表停靠（阶段=${surfaceApproach.phase.name} 锁存=$landedLatched）" +
+                "，起飞只在停靠后可用"
+        }
+        requestTakeoff()
+        return "LANDING: 已起飞 阶段=${surfaceApproach.phase.name} " +
+            "→ ${formatFixed(SurfaceContactMode.FLIGHT.floorAltitudeM.toFloat())}m（约 20 s）"
+    }
+
+    /**
+     * `route [status]`：一行航线执行读数。
+     *
+     * 视频录制时判"现在在摆位 / 下降 / 已停靠"靠这一行，不看画面猜；
+     * 没有在跑航线时也明确回 `运行=false`，避免把"看错了"当成"指令没生效"。
+     */
+    private fun routeStatusLine(): String {
+        val director = routeDirector ?: return "ROUTE · 运行=false"
+        val runner = director.runner
+        val target = runner.current
+        val shownIndex =
+            if (runner.isFinished) runner.waypointCount else runner.currentIndex + 1
+        val lastSkip = runner.skippedWaypoints.lastOrNull()?.let {
+            " 上次跳过=${it.bodyLabel}:${it.reason.label}"
+        } ?: ""
+        return "ROUTE · 运行=true 阶段=${runner.phase.name} " +
+            "航点=$shownIndex/${runner.waypointCount} " +
+            "天体=${target?.bodyLabel ?: "—"} 动作=${target?.action?.name ?: "—"} " +
+            "跳过=${runner.skippedWaypoints.size}$lastSkip " +
+            "接近阶段=${surfaceApproach.phase.name} 停靠=${surfaceApproach.isDocked}"
+    }
+
+    /**
+     * `route draft`：一行航线草稿读数（草稿内容 + 执行状态 + 存档判据）。
+     *
+     * 为什么不用 `route status` 顶替：那个只回答"现在跑到哪"，回答不了
+     * "我加的航点到底存进去了没有"。这里把草稿逐项打出来，配合重启后回读
+     * 就是"持久化"这一条缺口的取证行。
+     */
+    private fun routeDraftStatusLine(): String {
+        val draft = routeDraft
+        val info = routeRunInfo
+        val items = draft.waypoints.mapIndexed { index, waypoint ->
+            "${index + 1}.${waypoint.bodyLabel}(${waypoint.action.name})"
+        }
+        val list = if (items.isEmpty()) "—" else items.joinToString(" ")
+        val run = if (info.running) {
+            "运行=true 阶段=${info.phaseLabel} 航点=${info.waypointNumber}/${info.waypointCount}"
+        } else {
+            "运行=false 上次结束=${info.finished}"
+        }
+        return "ROUTE-DRAFT · 航点=${draft.waypointCount} $run 跳过=${info.skippedCount} · $list"
+    }
+
+    /**
+     * `route start`：启动航线（调试用最小执行器）。
+     *
+     * 这里的校验只有两类：**当前行星系的活星体表里有没有这个名字**、**是不是本轮的 LAND 航点**。
+     * 执行器**只发导航 / 起降意图**（[ShipOperations]），不摆位、不改船位；
+     * 见 `docs/design/autopilot.md` §1.1 与 ADR-0027。
+     *
+     * 校验源必须是 `FlightSession.systemBodyList()`（与 `requestWaypointApproach` 同一份），
+     * **不能**用写死的 `SolarSystem.SYSTEM`：跃迁到别的行星系之后，后者会让航线一条都起不来，
+     * 还把"人已经在另一个系"误报成"Sol 里没有这颗"（BUG-0178，2026-11-23 模拟器实测）。
+     *
+     * @param plan 已解析的航线
+     * @return 一行给人看的结果
+     */
+    private fun startRouteLine(plan: RoutePlan): String {
+        val session =
+            flight ?: return "ROUTE: 还没有飞行会话（Stage 内容就绪后再试）"
+        if (surfaceApproach.isDocked) {
+            return "ROUTE: 已经在地表停靠；先 `landing takeoff` 再启动航线"
+        }
+        val flyby = plan.waypoints.firstOrNull { it.action == RouteAction.FLYBY }
+        if (flyby != null) {
+            return "ROUTE: 本轮只支持 LAND 航点（「${flyby.bodyLabel}」是 FLYBY；真实飞越还没做）"
+        }
+        val systemLabel = session.location.systemId ?: "（不在任何行星系里）"
+        val bodies = session.systemBodyList()
+        // 名字与 id 都收进来：`requestWaypointApproach` 也是两者都认（`nav lock` 写的是 id）。
+        val knownLabels = LinkedHashSet<String>(bodies.size * 2)
+        bodies.forEach { body ->
+            knownLabels += body.name
+            knownLabels += body.id
+        }
+        val unknown = RouteWaypointCheck.firstUnknown(plan.waypoints, knownLabels)
+        if (unknown != null) {
+            val known = bodies.joinToString(" / ") { it.name }
+            return "ROUTE: 行星系「$systemLabel」里没有「${unknown.bodyLabel}」；" +
+                "可用：${known.ifEmpty { "无（本系没有可导航天体）" }}"
+        }
+        // 已有航线在跑：先停掉，避免两个执行器抢同一份接近状态（单一所有者）。
+        routeDirector?.stop()
+        if (landingDescentActive) cancelLanding("启动新航线")
+        val director = RouteDirector(runner = RouteRunner(plan), ship = dockedShipOperations())
+        val hasWaypoints = director.start()
+        routeDirector = director
+        if (!hasWaypoints) {
+            Log.w(TAG_EDITOR_HOST, "ROUTE: 空航线，启动即结束")
+            return "ROUTE: 空航线，没有航点可飞"
+        }
+        val runner = director.runner
+        val first = runner.current
+        Log.i(
+            TAG_EDITOR_HOST,
+            "ROUTE: 开始 行星系=$systemLabel 航点=${runner.waypointCount} " +
+                "首个=${first?.bodyLabel}(${first?.latitudeDegrees}, ${first?.longitudeDegrees})",
+        )
+        return "ROUTE: 已开始 航点=${runner.waypointCount} " +
+            "首个=${first?.bodyLabel}；只发导航意图（不摆位），用 `route status` 看进度"
+    }
+
+    /**
+     * `route stop`：停止航线；正在下降则一并取消接近。
+     *
+     * 已停靠时**不自动起飞**：停靠态的解锁只有产品入口（起飞按钮 / `landing takeoff`），
+     * 航线停止不该顺手改产品状态。
+     */
+    private fun stopRouteLine(): String {
+        val director = routeDirector ?: return "ROUTE: 当前没有在跑航线"
+        val runner = director.runner
+        val progress = "阶段=${runner.phase.name} " +
+            "航点=${runner.currentIndex}/${runner.waypointCount} 跳过=${runner.skippedWaypoints.size}"
+        director.stop()
+        routeDirector = null
+        if (landingDescentActive) cancelLanding("航线停止")
+        Log.i(TAG_EDITOR_HOST, "ROUTE: 已停止（$progress）")
+        return "ROUTE: 已停止（$progress）"
+    }
+
+    // ---- 航线草稿（平板导航页 · 缺口 #4）----------------------------------------
+    //
+    // 界面与调试指令（`route add` / `route remove` / `route clear` / `route start`）
+    // 走**同一组**方法：模拟器点不到 3D 面板按钮（KB C13），调试通道在这里是
+    // "产品按钮的替身"，不是另一条实现路径。
+
+    /**
+     * 导航页「加入锁定目标」按钮：把当前锁定的本系天体加成一个降落航点。
+     *
+     * @return 一行给人看的结果（同时写进 [routeNotice] 供导航页显示）
+     */
+    fun addLockedRouteWaypoint(): String {
+        val target = navigationLockedTarget
+            ?: return publishRouteNotice("航线：先锁定一颗本系天体（上面的列表点一行），再点「加入锁定目标」")
+        return appendRouteWaypoint(target)
+    }
+
+    /**
+     * 「加入锁定目标」是否可点：锁定的必须是**当前星体表里**的一颗。
+     *
+     * 锁到星图目标（团 / 星系）时不可点：航点只能落在当前行星系内，
+     * 让按钮变暗比按下后回一句"不行"更早把条件讲清。
+     *
+     * @return `true` = 可以加入
+     */
+    fun canAddLockedRouteWaypoint(): Boolean {
+        val target = navigationLockedTarget ?: return false
+        return navigationBodies.any { it.id == target.id }
+    }
+
+    /**
+     * 按名字 / id 加入航点（导航页传显示名，`route add` 传玩家输入）。
+     *
+     * ## 为什么认显示名而不是内部 id
+     *
+     * 航线里存的 `bodyLabel` 就是玩家看到的名字，校验用的也是
+     * `FlightSession.systemBodyList()` 的 `name`（BUG-0178 订正过：三处必须同源）。
+     * 内部 id 也认，只是第二把钥匙 —— 只有玩家从星图 / HUD 抄下来的名字时才用得到。
+     *
+     * @param query 显示名或 id（精确匹配）
+     * @return 一行给人看的结果
+     */
+    private fun addRouteWaypoint(query: String): String {
+        val body =
+            navigationBodies.firstOrNull { it.id == query }
+                ?: navigationBodies.firstOrNull { it.name == query }
+        if (body == null) {
+            val known = navigationBodies.joinToString(" / ") { it.name }
+            return publishRouteNotice(
+                "航线：本系没有「$query」；可用：${known.ifEmpty { "无（不在行星系内）" }}",
+            )
+        }
+        return appendRouteWaypoint(body)
+    }
+
+    /**
+     * 把一颗本系天体追加成航点（导航页与 `route add` 的共同落点）。
+     *
+     * @param body 当前星体表里的一颗天体
+     * @return 一行给人看的结果
+     */
+    private fun appendRouteWaypoint(body: WarpTarget): String {
+        val draft = routeDraft
+        if (routeRunInfo.running) {
+            return publishRouteNotice("航线：正在运行，先「停止」再改航点（执行中的航线不允许被改）")
+        }
+        if (navigationBodies.none { it.id == body.id }) {
+            return publishRouteNotice("航线：${body.name} 不是本系天体，航点只能落在当前行星系")
+        }
+        val waypoint = RouteTarget(bodyLabel = body.name, action = RouteAction.LAND)
+        publishRouteDraft(draft.append(waypoint))
+        Log.i(
+            TAG_EDITOR_HOST,
+            "ROUTE-DRAFT: 加入 ${body.name} 共 ${routeDraftState.waypointCount} 个航点",
+        )
+        return publishRouteNotice("航线：已加入 ${body.name}（共 ${routeDraftState.waypointCount} 个航点）")
+    }
+
+    /**
+     * 导航页某一行「移除」：按草稿下标删掉一个航点。
+     *
+     * @param index 草稿下标（0 起，来自 [RouteDraftRow]；不要传显示序号）
+     * @return 一行给人看的结果
+     */
+    fun removeRouteWaypoint(index: Int): String {
+        val draft = routeDraft
+        if (routeRunInfo.running) {
+            return publishRouteNotice("航线：正在运行，先「停止」再改航点")
+        }
+        val removed = draft.waypointAt(index)
+            ?: return publishRouteNotice("航线：没有第 ${index + 1} 个航点（当前 ${draft.waypointCount} 个）")
+        publishRouteDraft(draft.without(index))
+        Log.i(TAG_EDITOR_HOST, "ROUTE-DRAFT: 移除 ${removed.bodyLabel} 剩 ${routeDraftState.waypointCount} 个航点")
+        return publishRouteNotice("航线：已移除 ${removed.bodyLabel}（剩 ${routeDraftState.waypointCount} 个航点）")
+    }
+
+    /**
+     * 导航页「清空」：丢掉整条草稿并清掉存档。
+     *
+     * @return 一行给人看的结果
+     */
+    fun clearRouteDraft(): String {
+        val draft = routeDraft
+        if (routeRunInfo.running) {
+            return publishRouteNotice("航线：正在运行，先「停止」再清空")
+        }
+        if (draft.isEmpty) return publishRouteNotice("航线：草稿本来就是空的")
+        publishRouteDraft(draft.cleared())
+        Log.i(TAG_EDITOR_HOST, "ROUTE-DRAFT: 草稿已清空")
+        return publishRouteNotice("航线：草稿已清空（存档一并清除）")
+    }
+
+    /**
+     * 导航页「开始航线」：把草稿交给 [startRouteLine]（校验、停机旧航线、建执行器都在那里）。
+     *
+     * @return 一行给人看的结果（校验失败的原因原样回给导航页）
+     */
+    fun startRouteFromDraft(): String {
+        val draft = routeDraft
+        if (draft.isEmpty) {
+            return publishRouteNotice("航线：草稿是空的，先锁定目标再「加入锁定目标」")
+        }
+        val line = startRouteLine(draft.plan())
+        publishRouteRunInfo()
+        return publishRouteNotice(line)
+    }
+
+    /**
+     * 导航页「停止」：停掉执行器；正在下降则一并取消接近（与 `route stop` 同一条路）。
+     *
+     * @return 一行给人看的结果
+     */
+    fun stopRouteFromDraft(): String {
+        val line = stopRouteLine()
+        publishRouteRunInfo()
+        return publishRouteNotice(line)
+    }
+
+    /**
+     * 惰性恢复航线草稿（第一次读 [routeDraft] 时执行）。
+     *
+     * 只读一次：存档无效就回空草稿，不反复读盘（与舷窗布置的恢复口径一致）。
+     */
+    private fun restoreRouteDraftIfNeeded() {
+        if (routeDraftRestoreAttempted) return
+        routeDraftRestoreAttempted = true
+        val stored = routePlanStore.read() ?: return
+        if (stored.isEmpty) return
+        routeDraftState = stored
+        Log.i(TAG_EDITOR_HOST, "ROUTE-SAVE: 恢复航线草稿 ${stored.waypointCount} 个航点")
+    }
+
+    /**
+     * 草稿唯一写入口：发布状态 + 落盘 + 刷新执行读数。
+     *
+     * 空草稿连同存档一起清掉（而不是写一份只有注释头的文件）：
+     * 下次启动读不到存档与读到空草稿是等效的，但前者日志更清楚。
+     *
+     * @param draft 新草稿
+     */
+    private fun publishRouteDraft(draft: RouteDraft) {
+        routeDraftState = draft
+        if (draft.isEmpty) {
+            routePlanStore.clear()
+        } else {
+            routePlanStore.write(draft.plan())
+        }
+        publishRouteRunInfo()
+    }
+
+    /** 把执行器抽成只读快照发布；同值不触发重组（帧循环里每帧调用）。 */
+    private fun publishRouteRunInfo() {
+        val info = routeRunInfoOf(routeDirector)
+        if (info != routeRunInfo) routeRunInfo = info
+    }
+
+    /**
+     * 记一条航线操作反馈并原样返回（导航页显示 + 调试通道回执共用同一句话）。
+     *
+     * @param text 反馈文本
+     * @return 原样返回的反馈文本
+     */
+    private fun publishRouteNotice(text: String): String {
+        routeNotice = text
+        return text
+    }
+
+    /**
+     * 一帧的**航线推进**：把 [RouteDirector] 的判定落成意图，再把事件翻译成日志。
+     *
+     * ## 为什么它这么薄
+     *
+     * 阶段机与"发什么意图"都在 `autopilot` 里（`RouteDirector`），本类只做两件事：
+     * 构造本帧遥测、把事件翻译成日志。这样接线写错会在 `RouteDirectorTest` 里变红，
+     * 而不是只能在模拟器上看船不动。
+     *
+     * ## 顺序
+     *
+     * 在 [advanceSurfaceApproach] 之前调用：本帧先判"要不要开始 / 结束一段接近"，
+     * 再由接近流程推进船位。这样"停靠当帧就起飞"不会多等一帧。
+     *
+     * ## 它不再摆位
+     *
+     * 2026-11-22（A1）起，航段之间**不再**调 [installDebugLand]：那是跳变
+     * （`first-principles.mdc` §四）。位置只能由飞控推进；没有系内巡航控制器时
+     * （A2 未做）航点会在等待超时后被跳过，日志里记 `航点不可达`——**这是正确结果**。
+     *
+     * @param deltaSeconds 本帧秒数
+     */
+    private fun advanceRoute(deltaSeconds: Float) {
+        val director = routeDirector ?: return
+        // 产品层主动放弃时**先**转交原因：它在 `advanceSurfaceApproach` 里取消了接近，
+        // 到 director 看遥测时已经只能看到 IDLE，产品给的原因会丢（审查 #14）。
+        pendingApproachAbortReason?.let { reason ->
+            pendingApproachAbortReason = null
+            director.noteProductAbort(reason)?.let { logRouteEvent(it) }
+        }
+        for (event in director.advance(deltaSeconds)) logRouteEvent(event)
+        // 执行读数每帧刷新一次：阶段 / 跳过的变化只有这里知道；同值不会触发重组。
+        publishRouteRunInfo()
+    }
+
+    /**
+     * 航线日志里的"离地"片段。
+     *
+     * 遥测的 `altitudeM` 是**落点判定**的离地高度，判定挑的是全系最低的岩质天体，
+     * 与当前航点不一定同一颗。航点是气巨（没有高度场）时它会印出几 AU 外某颗岩石天体的数字
+     * （模拟器实测：抵达海王星时印 `离地=2802490802176m`，那是冥王星的读数）。
+     * 这种数字比没有数字更坏 —— 会让人以为船在哪颗天体上空，所以不一致时只印"—"。
+     *
+     * @param event 航线事件（`altitudeM` 来自遥测）
+     */
+    private fun altitudeTextFor(event: RouteEvent): String =
+        if (landingBodyLabel == event.bodyLabel) {
+            "离地=${formatFixed(event.altitudeM.toFloat())}m"
+        } else {
+            "离地=—（落点判定天体=${landingBodyLabel ?: "?"} 不是本航点）"
+        }
+
+    /**
+     * 把航线事件翻译成一行日志。
+     *
+     * 文案与级别只在这里决定：`autopilot` 不认识 `Log`，测试也不需要断言中文字符串。
+     *
+     * @param event 本帧发生的事件
+     */
+    private fun logRouteEvent(event: RouteEvent) {
+        val prefix = "ROUTE: 航点 ${event.waypointNumber}/${event.waypointCount}"
+        // 产品给的具体原因（例如"脚下没有解析地形"）单独拼一段，没有就不拼。
+        val detail = event.detail?.let { " 产品原因=$it" } ?: ""
+        when (event.kind) {
+            RouteEventKind.SEEKING ->
+                Log.i(TAG_EDITOR_HOST, "$prefix 请求接近 天体=${event.bodyLabel}")
+            RouteEventKind.NAVIGATION_REJECTED ->
+                Log.w(TAG_EDITOR_HOST, "$prefix 导航意图被拒 天体=${event.bodyLabel}")
+            RouteEventKind.ARRIVED ->
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "$prefix 已到航点上空 天体=${event.bodyLabel} " +
+                        "${altitudeTextFor(event)} → 等脚下判定",
+                )
+            RouteEventKind.LANDING_REQUESTED ->
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "$prefix 开始自动降落 天体=${event.bodyLabel} ${altitudeTextFor(event)}",
+                )
+            RouteEventKind.LANDING_REJECTED ->
+                Log.w(TAG_EDITOR_HOST, "$prefix 产品入口拒绝了降落，保持等待并重试$detail")
+            RouteEventKind.TAKE_OFF_REQUESTED ->
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "$prefix 已停靠 天体=${event.bodyLabel} → 自动起飞去下一点",
+                )
+            RouteEventKind.TAKE_OFF_REJECTED ->
+                Log.w(TAG_EDITOR_HOST, "$prefix 起飞请求被拒 天体=${event.bodyLabel}")
+            RouteEventKind.TAKE_OFF_FINISHED ->
+                Log.i(TAG_EDITOR_HOST, "$prefix 起飞到位 → 下一个航点")
+            RouteEventKind.SKIPPED ->
+                Log.w(
+                    TAG_EDITOR_HOST,
+                    "$prefix 跳过 天体=${event.bodyLabel} " +
+                        "原因=${event.reason?.label ?: "—"}$detail",
+                )
+            RouteEventKind.ROUTE_ABORTED ->
+                Log.w(
+                    TAG_EDITOR_HOST,
+                    "$prefix 航线提前结束 天体=${event.bodyLabel} " +
+                        "原因=${event.reason?.label ?: "—"}$detail",
+                )
+            RouteEventKind.FINISHED -> {
+                val runner = routeDirector?.runner
+                val abort = runner?.abortReason
+                val tail =
+                    if (abort != null) {
+                        " 提前结束原因=${abort.label}"
+                    } else {
+                        ""
+                    }
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "ROUTE: 航线完成 天体=${event.bodyLabel} " +
+                        "跳过=${runner?.skippedWaypoints?.size ?: 0}$tail",
+                )
+            }
+        }
+    }
+
+    /**
+     * 组合根实现的那份 [ShipOperations]（**不含停靠闸**，闸套在 [dockedShipOperations] 外面）。
+     *
+     * 每个方法只表达"要什么"，落地一律交给既有产品入口：
+     * - 姿态 / 推力 → [FlightControl] 的轴与杆（与平板、手柄同一条路）
+     * - 档位 → [FlightSession.setTier]
+     * - 导航 → **A1 只受理不推进**（真实巡航属 A2），见方法注释
+     * - 降落 / 起飞 → [requestLanding] / [requestTakeoff] / [cancelLanding]
+     *
+     * @return 送给 [RouteDirector] 的消费者实现
+     */
+    private fun hostShipOperations(): ShipOperations =
+        object : ShipOperations {
+            override fun requestAttitude(yaw: Float, pitch: Float, roll: Float): Boolean {
+                val control = flight ?: return false
+                control.setAxis(FlightAxis.YAW, yaw)
+                control.setAxis(FlightAxis.PITCH, pitch)
+                control.setAxis(FlightAxis.ROLL, roll)
+                return true
+            }
+
+            override fun requestThrustLever(position: Float): Boolean {
+                val control = flight ?: return false
+                control.setThrottleLever(position)
+                return true
+            }
+
+            override fun requestTier(tier: ThrottleTier): Boolean {
+                val session = flight ?: return false
+                session.setTier(tier)
+                return true
+            }
+
+            override fun requestWaypointApproach(waypoint: ShipWaypoint): Boolean {
+                // A2（2026-11-22）：真实系内巡航。只做三件**意图**：锁定目标、转向、
+                // 档位 / 杆位；船位仍由 `advanceSystemCruise` 按既有积分与限速推进。
+                // **禁止**在这里塞 installDebugLand / 直接写船位把船挪过去。
+                val session = flight ?: return false
+                if (surfaceApproach.phase != SurfacePhase.IDLE) {
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "NAV: 拒绝 —— 地表接近流程进行中（阶段=${surfaceApproach.phase}）" +
+                            " 天体=${waypoint.bodyLabel}",
+                    )
+                    return false
+                }
+                val body =
+                    session.systemBodyList().firstOrNull {
+                        it.name == waypoint.bodyLabel || it.id == waypoint.bodyLabel
+                    }
+                if (body == null) {
+                    // 跨系航点要先把"天体 → 所在行星系"解出来（A7 连续坐标 / 星表反查），
+                    // 现在如实拒绝：航线会当场跳过并记 `UNREACHABLE`，不是超时。
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "NAV: 拒绝 —— 天体不在当前行星系 天体=${waypoint.bodyLabel} " +
+                            "本系可锁=${session.systemBodyList().size}（跨系属 A7，未实现）",
+                    )
+                    return false
+                }
+                val alreadyLocked = session.warpTarget()?.id == body.id
+                if (!alreadyLocked && !session.lockTarget(body)) {
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "NAV: 拒绝 —— 锁定失败 天体=${body.name} 相位=${session.warp.phase.name}",
+                    )
+                    return false
+                }
+                waypointApproachLabel = body.name
+                waypointArrivedLabel = null
+                waypointDistanceAu = Double.NaN
+                waypointSteerLogNanos = 0L
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "NAV: 已锁定航点 天体=${body.name}（${body.kind.label}）" +
+                        (if (alreadyLocked) " 沿用已有锁定" else " 新锁定") +
+                        " 纬度=${waypoint.latitudeDegrees} 经度=${waypoint.longitudeDegrees}",
+                )
+                return true
+            }
+
+            override fun cancelWaypointApproach(): Boolean {
+                if (waypointApproachLabel == null && waypointArrivedLabel == null) return true
+                clearWaypointApproachAxes(flight)
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "NAV: 已取消导航 天体=${waypointApproachLabel ?: waypointArrivedLabel ?: "?"}",
+                )
+                waypointApproachLabel = null
+                waypointArrivedLabel = null
+                waypointDistanceAu = Double.NaN
+                waypointSteerLogNanos = 0L
+                return true
+            }
+
+            override fun requestLanding(): LandingAttempt =
+                this@PortholeEditorHost.requestLanding()
+
+            override fun requestTakeoff(): Boolean {
+                this@PortholeEditorHost.requestTakeoff()
+                return surfaceApproach.phase == SurfacePhase.TAKEOFF
+            }
+
+            override fun abortLanding(): Boolean = cancelLanding("航线中止接近")
+
+            override fun readTelemetry(): ShipTelemetry {
+                val reading = landingReading
+                return ShipTelemetry(
+                    surfacePhase = surfaceApproach.phase,
+                    docked = surfaceApproach.isDocked,
+                    altitudeM = reading?.altitudeM ?: Double.NaN,
+                    siteBodyLabel = landingBodyLabel,
+                    siteReady =
+                        reading?.canLand == true &&
+                            landingTargetCenterAu != null &&
+                            landingTargetTerrain != null,
+                    tier = flight?.tier() ?: ThrottleTier.SUBLIGHT,
+                    arrivedBodyLabel = waypointArrivedLabel,
+                    targetDistanceAu = waypointDistanceAu,
+                )
+            }
+        }
+
+    /**
+     * 给消费者套上**停靠闸**（[DockedInputGate] 的单一判据）。
+     *
+     * 停靠阶段以 [surfaceApproach] 为唯一权威，不接受第二份 `docked` 布尔：
+     * 两份状态一定会漂移，而漂移的表现就是"日志说锁了、船还在动"（审查 #6）。
+     */
+    private fun dockedShipOperations(): ShipOperations =
+        DockedShipOperations(
+            delegate = hostShipOperations(),
+            phaseSource = { surfaceApproach.phase },
+        )
+
+    /**
+     * `shipops status`：打一行**契约层**读数（阶段 / 停靠 / 档位 / 各闸判定）。
+     *
+     * 判定直接问 [DockedInputGate]，与契约装饰器、`FlightSession` 输入闸同一个函数，
+     * 所以这一行可以当作"闸门是否与日志一致"的判据。
+     */
+    private fun shipOpsStatusLine(): String {
+        val docked = surfaceApproach.isDocked
+        val telemetry = dockedShipOperations().readTelemetry()
+        return "SHIPOPS：阶段=${telemetry.surfacePhase.name} 停靠=$docked " +
+            "档位=${telemetry.tier.name} 模式=${surfaceMode.name} " +
+            "允许改档=${DockedInputGate.allowsTierChange(docked)} " +
+            "允许中止=${DockedInputGate.allowsLandingCancel(docked)} " +
+            "允许起飞=${DockedInputGate.allowsTakeoffRequest(docked)}"
+    }
+
+    /**
+     * `shipops tier <档位>`：经**契约**请求档位，并打出"受理 / 拒绝 + 档位前后值"。
+     *
+     * 停靠态判据：受理=false 且档位前后一致。只看前者不够——`requestTier` 接受了却没生效
+     * 是另一种接错（例如委托写到了另一份状态）。
+     */
+    private fun shipOpsTierLine(tier: ThrottleTier): String {
+        val before = flight?.tier()?.name ?: "?"
+        val accepted = dockedShipOperations().requestTier(tier)
+        val after = flight?.tier()?.name ?: "?"
+        return "SHIPOPS：请求档位 ${tier.name} → ${if (accepted) "受理" else "拒绝"}；" +
+            "档位 $before → $after"
+    }
+
+    /**
+     * `shipops abort`：经**契约**中止地表接近，并打出模式 / 阶段的前后值。
+     *
+     * 停靠态判据：拒绝**且**两对值都不变（留下 `模式=FLIGHT` + `阶段=DOCKED` 就是缺陷）。
+     */
+    private fun shipOpsAbortLine(): String {
+        val beforeMode = surfaceMode
+        val beforePhase = surfaceApproach.phase
+        val accepted = dockedShipOperations().abortLanding()
+        return "SHIPOPS：请求中止接近 → ${if (accepted) "受理" else "拒绝"}；" +
+            "模式 ${beforeMode.name} → ${surfaceMode.name} " +
+            "阶段 ${beforePhase.name} → ${surfaceApproach.phase.name}"
+    }
+
+    /**
+     * 两个 Stage 点是否重合（米，容差 1 mm）。
+     *
+     * 不用 `Vector3` 的 `==`：平台类型是否重写 `equals` 不在我们控制内，
+     * 而这里要判的是"盘面在不在取证位"，写死坐标比较比赌相等语义可靠。
+     */
+    private fun isSamePoint(a: Vector3, b: Vector3): Boolean =
+        kotlin.math.abs(a.x - b.x) < 0.001f &&
+            kotlin.math.abs(a.y - b.y) < 0.001f &&
+            kotlin.math.abs(a.z - b.z) < 0.001f
+
+    /**
+     * 每帧的**降落评估**：判船正下方那块足迹能不能落，并把结果同步给全息盘。
+     *
+     * ## 为什么按 [LANDING_ASSESS_INTERVAL_NANOS] 节流
+     *
+     * 一次评估要采 37 个点（每点一次 15 频带 fBm），判定与全息盘共用这一份采样。
+     * 坡面与"下面是哪块地形"的变化尺度是米级（50 m/s 下 200 ms 走 10 m），
+     * 每帧重算只会把主线程时间花在同一个答案上。判定变化时日志仍会立刻打出。
+     *
+     * ## 盘面何时显示
+     *
+     * 需求：**低于 200 m 开始显示**。太陡 / 太糙也要显示 —— 那正是"红盘"存在的意义
+     * （玩家看到红盘才知道要换个地方）。只有"没有地形 / 还太高"才收起。
+     *
+     * @param bodyCenterAu 候选天体中心（AU，双精度）；`null` = 下方没有可降落的陆地
+     * @param terrain 候选天体的解析高度场
+     * @param surfaceRadiusM 候选天体的平均球面半径（米）
+     * @param upUnit 船所在位置的单位径向（天体坐标）
+     * @param altitudeM 船正下方离地高度（米，扫掠最小值）
+     * @param label 候选天体名
+     */
+    @Suppress("LongParameterList")
+    private fun updateLandingAssessment(
+        bodyCenterAu: DoubleVec3?,
+        terrain: TerrainHeightField?,
+        surfaceRadiusM: Double,
+        upUnit: DoubleVec3?,
+        altitudeM: Double,
+        label: String?,
+    ) {
+        val hologram = landingHologram
+        if (bodyCenterAu == null || terrain == null || upUnit == null || label == null) {
+            // 下方没有解析高度场（深空 / 只有气巨与恒星）：按钮禁用，盘面收起。
+            // 下降中不该走到这里（目标天体在下降开始时就固定了），到了就说明目标丢了，直接放弃。
+            if (landingDescentActive) cancelLanding("目标天体的地形不可用")
+            landingReading = LandingSite.Reading(Double.NaN, Double.NaN, Double.NaN, LandingSite.Verdict.NO_TERRAIN)
+            landingBodyLabel = null
+            landingAssessCenterAu = null
+            landingVerdictLogKey = null
+            runCatching { hologram?.hide() }
+            return
+        }
+        val now = System.nanoTime()
+        // 同一天体 + 还没到刷新时刻：沿用上一份读数（`landingReading` 不会为 null，
+        // 因为它也是本方法写的；第一次进来 `landingAssessNanos = 0` 必然重算）
+        if (landingAssessCenterAu == bodyCenterAu &&
+            landingReading != null &&
+            now - landingAssessNanos < LANDING_ASSESS_INTERVAL_NANOS
+        ) {
+            return
+        }
+        val patch =
+            LandingSite.samplesOf(
+                field = terrain,
+                surfaceRadiusM = surfaceRadiusM,
+                upUnit = upUnit,
+                footprintRadiusM = LandingFootprint.radiusM,
+            )
+        // 判定与盘面用**同一份采样**：两处各采一次时，"盘上看着是绿坡"与"判定太陡"
+        // 最坏会在 200 ms 后互相矛盾（各采一次的成本也是双份）
+        val reading = LandingSite.assessPatch(patch, altitudeM)
+        landingReading = reading
+        landingBodyLabel = label
+        landingAssessCenterAu = bodyCenterAu
+        landingAssessNanos = now
+        // 下降目标：评估时就把"这颗天体的地形"记下来，按下降按钮时不必再等一帧
+        landingTargetCenterAu = bodyCenterAu
+        landingTargetTerrain = terrain
+        landingTargetSurfaceRadiusM = surfaceRadiusM
+        // 判定变化时打一行（读数每 200 ms 重算一次，逐帧打会刷屏）
+        val logKey =
+            "$label|${reading.verdict}|${reading.slopeDegrees.toInt()}|" +
+                "${(reading.roughnessM * 10.0).toInt()}"
+        if (logKey != landingVerdictLogKey) {
+            landingVerdictLogKey = logKey
+            Log.i(
+                TAG_EDITOR_HOST,
+                "LANDING: 判定=${reading.verdict} 天体=$label " +
+                    "离地=${formatFixed(reading.altitudeM.toFloat())}m " +
+                    "倾角=${formatFixed(reading.slopeDegrees.toFloat())}° " +
+                    "起伏=${formatFixed(reading.roughnessM.toFloat())}m " +
+                    "足迹半径=${formatFixed(LandingFootprint.radiusM.toFloat())}m",
+            )
+        }
+        val showsDisk =
+            reading.verdict != LandingSite.Verdict.NO_TERRAIN &&
+                reading.verdict != LandingSite.Verdict.TOO_HIGH
+        if (hologram == null || !showsDisk) {
+            runCatching { hologram?.hide() }
+            return
+        }
+        // 盘面与倾角判定用**同一份采样**（见上面 `patch`）：各采一次会让
+        // "盘上看着是绿坡"与"判定太陡"在 200 ms 后互相矛盾，成本也是双份。
+        val geometry = LandingDiskGeometry.build(patch)
+        if (geometry == null) {
+            runCatching { hologram.hide() }
+            return
+        }
+        // 内容键只含"船下方方向"：盘面几何只由方向决定（高度只改颜色），
+        // 所以垂直下降时一秒重建 60 次是没有意义的主线程开销。
+        val diskKey =
+            String.format(
+                Locale.US,
+                "%s|%.5f|%.5f|%.5f",
+                label,
+                upUnit.x,
+                upUnit.y,
+                upUnit.z,
+            )
+        hologram.show(geometry, ready = reading.canLand, key = diskKey)
+    }
+
+    /**
+     * 驾驶台按下「降落」：切到 [SurfaceContactMode.LANDING]，开始**地表接近流程**。
+     *
+     * ## 前提（2026-11-22 起放宽，审查 #12）
+     *
+     * 只要求"有飞行会话 + 有降落评估 + 下降目标已记下"，**不要求足迹已经 `READY`**：
+     * 接近流程的 `SCAN` 段就是用来横向漂移找可落点的，要求先 READY 才能进会让它永远不可达。
+     * 判定为 `SLOPE` / `ROUGH` 时照样开始，由 `SCAN` 边走边重判，60 s 找不到就跳过该航点。
+     *
+     * 三态回答（[LandingAttempt]）让调用方区分"下一帧再试"与"这一趟落不下去"，
+     * 不再用布尔逼迫航线靠超时猜原因（审查 #14）。
+     *
+     * ## 做了什么
+     *
+     * | 动作 | 为什么 |
+     * | --- | --- |
+     * | `surfaceMode = LANDING` | 5 m 地板 + 触地锁存（飞行模式的 100 m 地板会拒绝落下去）|
+     * | `surfaceApproach.begin(离地高度)` | 交给状态机：先摆平（200 m）、再扫描、最后垂直下降 |
+     * | `haltForwardSpeed` + `clampSpeedKmPerSecond` | 降落期间推力杆不该把船推着跑；侧移一起夹掉 |
+     *
+     * @return 受理 / 可重试 / 拒绝；拒绝时 [LandingAttempt.Rejected.reason] 是**具体**原因
+     */
+    fun requestLanding(): LandingAttempt {
+        // 停靠态必须先判：`landingDescentActive` 在 DOCKED 也是 true（阶段 ≠ IDLE），
+        // 放在后面会把"已停靠"误报成"已经在接近中"，调用方永远看不到真实原因。
+        if (surfaceApproach.isDocked) {
+            return LandingAttempt.Rejected(LandingRejectReason.ALREADY_DOCKED)
+        }
+        if (landingDescentActive) return LandingAttempt.Accepted
+        val session = flight ?: return LandingAttempt.Rejected(LandingRejectReason.NO_FLIGHT_SESSION)
+        val reading =
+            landingReading
+                ?: return LandingAttempt.Retryable(LandingRejectReason.NO_LANDING_READING)
+        if (landingTargetCenterAu == null || landingTargetTerrain == null) {
+            return LandingAttempt.Retryable(LandingRejectReason.NO_TERRAIN)
+        }
+        // 航线导航期间（A2 系内巡航）必须落在**导航目标**那颗天体上。
+        // 评估是按"全系最低离地的岩质天体"挑的，气巨航点旁边会挑到几 AU 外的岩石天体；
+        // 不挡的话 `advanceSurfaceApproach` 会把船从气巨一路拖过去（BUG-0172）。
+        LandingTargetGuard.rejectionFor(
+                navigationTargetLabel = waypointArrivedLabel ?: waypointApproachLabel,
+                landingCandidateLabel = landingBodyLabel,
+            )
+            ?.let { reason ->
+                Log.w(
+                    TAG_EDITOR_HOST,
+                    "LANDING: 拒绝接近 原因=${reason.label} 导航目标=${waypointArrivedLabel ?: waypointApproachLabel} " +
+                        "候选天体=${landingBodyLabel ?: "?"} —— 候选不是导航目标，不接受",
+                )
+                return LandingAttempt.Rejected(reason)
+            }
+        surfaceMode = SurfaceContactMode.LANDING
+        val phase = surfaceApproach.begin(reading.altitudeM)
+        session.haltForwardSpeed()
+        // 1 mm/s：把侧移与残余速度一起夹掉（`<= 0` 会被忽略，所以不能传 0）
+        session.clampSpeedKmPerSecond(0.001)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "LANDING: 开始接近地表 阶段=$phase 天体=${landingBodyLabel ?: "?"} " +
+                "判定=${reading.verdict} " +
+                "离地=${formatFixed(reading.altitudeM.toFloat())}m " +
+                "倾角=${formatFixed(reading.slopeDegrees.toFloat())}° " +
+                "起伏=${formatFixed(reading.roughnessM.toFloat())}m " +
+                "→ 悬停 ${formatFixed(SurfaceContactMode.LANDING.floorAltitudeM.toFloat())}m",
+        )
+        return LandingAttempt.Accepted
+    }
+
+    /**
+     * 驾驶台按下「起飞」：**解锁地表停靠**并自动升到 100 m，之后交回自动控制。
+     *
+     * ## 为什么必须经过控制器
+     *
+     * 停靠的解锁只有两个入口：这个按钮，以及"背对天体 + 杆位 ≥ 0.60"（[LandingHold]）。
+     * 两者都必须把控制器推到 [SurfacePhase.TAKEOFF] —— 只清 `landedLatched` 的话，
+     * 帧循环里控制器仍停在 `DOCKED`，每帧会把船重新摆回 5 m，起不来。
+     *
+     * ## 100 m 是起飞流程的**终点**，不是航线动作
+     *
+     * 到 100 m 之后切回 [SurfaceContactMode.FLIGHT]（地板就是 100 m），
+     * 若航线还有下一段由自动控制接着飞；没有就停在这里。
+     */
+    fun requestTakeoff() {
+        if (!surfaceApproach.isDocked) return
+        val session = flight ?: return
+        if (!surfaceApproach.beginTakeoff()) return
+        landedLatched = false
+        session.haltForwardSpeed()
+        session.clampSpeedKmPerSecond(0.001)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "LANDING: 起飞 天体=${landingBodyLabel ?: landedBodyLabel ?: "?"} " +
+                "→ ${formatFixed(SurfaceContactMode.FLIGHT.floorAltitudeM.toFloat())}m（约 20 s，速度走 max(h/5, 1 m/s)）",
+        )
+    }
+
+    /**
+     * 取消自动降落（玩家中途放弃 / 目标天体丢了解析地形）。
+     *
+     * 切回 [SurfaceContactMode.FLIGHT]：地板回到 100 m，船可以继续飞。
+     * 已经在 5 m 悬停上落住的情况**不归这里** —— 那要靠"背对天体 + 杆位过线"起飞（[LandingHold]）。
+     *
+     * 停靠态必须**早退**：那里的中止会把 `surfaceMode` 切回 `FLIGHT` 并清掉落点，
+     * 而 `surfaceApproach` 仍停在 `DOCKED`（它自己也拒绝取消），于是读数变成
+     * "阶段停在地面、模式在飞"——同一份状态两个答案（审查 `module-gap-audit-2026-11-22` #15）。
+     * 判据放在 [DockedInputGate.allowsLandingCancel]，与契约层同一个函数，不许在这里另写一份。
+     *
+     * @param reason 取消原因（只进日志，便于回放时对时间线）
+     * @return 是否真的取消了；停靠态 / 本来就没在接近时为 `false`
+     */
+    private fun cancelLanding(reason: String): Boolean {
+        if (surfaceApproach.isDocked) {
+            Log.w(
+                TAG_EDITOR_HOST,
+                "LANDING: 忽略中止接近（$reason）—— 已停靠，离开停靠只有起飞（`landing takeoff` / 驾驶台「起飞」）",
+            )
+            return false
+        }
+        if (!landingDescentActive) return false
+        surfaceApproach.cancel()
+        surfaceMode = SurfaceContactMode.FLIGHT
+        landingTargetCenterAu = null
+        landingTargetTerrain = null
+        landingTargetSurfaceRadiusM = 0.0
+        Log.i(TAG_EDITOR_HOST, "LANDING: 接近流程取消（$reason）")
+        return true
+    }
+
+    /**
+     * **调试换系 / 摆位前把上一个系的降落状态清干净**（`BUG-0176`）。
+     *
+     * 产品里没有"停靠中瞬移"的路径，所以 `cancelLanding` 对 `DOCKED` 的拒绝是对的；
+     * 但调试指令（`bh` / `arrival` / `surface` / `land` / `planet` / `moon`）会瞬移，
+     * 不清就会让 `DOCKED` 与落点**跨系存活**。模拟器实测（2026-11-23）：
+     * 恒星 5 m 停靠后直接 `bh`，`landing status` 读成
+     * `模式=LANDING 阶段=DOCKED 离地=NaNm 判定=NO_TERRAIN 天体=—`，
+     * 接着 `landing start` 用上一个系的天体当落点回"已开始接近"，一帧后又自己退回。
+     *
+     * 这里只清"降落相关"的宿主状态，不动船位 / 档位 / 姿态 —— 摆位由调用方负责。
+     */
+    private fun resetLandingForDebugTeleport() {
+        val hadLanding = surfaceApproach.isActive || surfaceMode != SurfaceContactMode.FLIGHT
+        surfaceApproach.resetForDebugTeleport()
+        surfaceMode = SurfaceContactMode.FLIGHT
+        landingTargetCenterAu = null
+        landingTargetTerrain = null
+        landingTargetSurfaceRadiusM = 0.0
+        landingReading = null
+        landingBodyLabel = null
+        landingAssessCenterAu = null
+        landingAssessNanos = 0L
+        landingVerdictLogKey = null
+        landedLatched = false
+        landedBodyLabel = null
+        terrainTakeoverLatch.reset()
+        if (hadLanding) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "LANDING: 调试换系/摆位，上一个系的降落状态已归零（不再继承天体与阶段）",
+            )
+        }
+    }
+
+    /**
+     * **取证悬停**（`landing hover <米>`）：把 [SurfaceApproach] 推到 [SurfacePhase.HOVER]。
+     *
+     * 状态机侧只有一件事：进 HOVER 阶段。高度怎么走由控制器按 `ReactionSpeedLaw` 每帧推进
+     * —— 宿主这里**不摆位**，否则就会出现两套"谁在写船位"的作者
+     * （[modular-decoupling.mdc](../../../.cursor/rules/modular-decoupling.mdc) 的"单一所有者"）。
+     *
+     * 撤出：再发一条 `landing hover <新高度>`，或 `landing cancel`。
+     *
+     * @param altitudeM 离接触面高度（米，> 0；越界由 [SurfaceApproach.hoverAt] 钳到 5…200 m）
+     * @return 一行给人看的结果（拒绝时说清缺哪一条前置）
+     */
+    private fun setDebugHover(altitudeM: Double): String {
+        if (surfaceMode != SurfaceContactMode.LANDING) {
+            return "SURFACE-HOVER: 现在不是降落模式（模式=${surfaceMode.name} " +
+                "地板=${formatFixed(surfaceMode.floorAltitudeM.toFloat())}m）；" +
+                "先 `landing start` 进降落模式再悬停（飞行模式的 100 m 地板会把船顶回去）"
+        }
+        if (!surfaceApproach.isActive) {
+            return "SURFACE-HOVER: 接近流程没有在跑（阶段=IDLE）；先 `landing start` 让它开始，再悬停"
+        }
+        val applied = surfaceApproach.hoverAt(altitudeM)
+            ?: return "SURFACE-HOVER: 拒绝悬停（阶段=${surfaceApproach.phase.name}）—— " +
+                "已停靠（先 `landing takeoff`），或高度不是有限值（当前 $altitudeM）"
+        Log.i(
+            TAG_EDITOR_HOST,
+            "SURFACE-HOVER: 悬停目标=${"%.1f".format(Locale.US, applied)}m" +
+                (if (applied != altitudeM) "（请求 ${"%.1f".format(Locale.US, altitudeM)}m 被钳住）" else "") +
+                "（走限速律连续升降，一帧一步）天体=${landingBodyLabel ?: "?"}",
+        )
+        return String.format(
+            Locale.US,
+            "SURFACE-HOVER: 悬停目标=%.1fm 阶段=HOVER 离地=%s（连续升降；A/B 取证：`landing hover 86` / `88`）",
+            applied,
+            landingReading?.let { formatFixed(it.altitudeM.toFloat()) + "m" } ?: "—",
+        )
+    }
+
+    /**
+     * 一帧的地表接近：把读数喂给 [surfaceApproach]，再按它给的指令摆船位。
+     *
+     * ## 为什么是"径向 / 切向摆位"而不是改速度向量
+     *
+     * 速度向量在亚光速档由推力杆每帧重算（`FlightDynamics.step`），写进去的下降速度
+     * 下一帧就会被覆盖；而船位（`SystemCruiseState`）是每帧唯一的真值。
+     * 直接改船位也保证"下降速度"与 HUD 的速度读数不会互相矛盾（读数反映的是推力杆）。
+     *
+     * ## 三段各自怎么走
+     *
+     * | 阶段 | 位移 |
+     * | --- | --- |
+     * | `APPROACH` / `DESCENT` / `TAKEOFF` | 纯径向：球心距 = 半径 + 接触面高 + 目标离地高 |
+     * | `LEVEL` / `SCAN` / `DOCKED` | 径向保持目标高度；扫描段额外沿当地东向漂 [SurfaceApproach.SCAN_SPEED_M_PER_SECOND] |
+     * | `HOVER` | 纯径向：朝 `SurfaceApproach.hoverAltitudeM` 走限速律的一步（取证悬停，可升可降） |
+     *
+     * 接触面高度一律走 [TerrainHeightField.contactHeightM]（水下按海面 0 m）：走 `heightM`
+     * 会把船降到 −3 686 m 的海床上（BUG-0150 的同一类坑）。
+     *
+     * @param live 本帧船位（系内局部，AU）
+     * @param deltaSeconds 本帧秒数
+     * @return 摆位后的船位；流程结束 / 取消时按相应收尾返回
+     */
+    private fun advanceSurfaceApproach(live: SystemCruiseState, deltaSeconds: Float): SystemCruiseState {
+        val center = landingTargetCenterAu
+        val field = landingTargetTerrain
+        val radiusM = landingTargetSurfaceRadiusM
+        if (center == null || field == null || !(radiusM > 0.0)) {
+            cancelLanding("目标天体的地形不可用")
+            return live
+        }
+        val shipAu = DoubleVec3(live.xAu, live.yAu, live.zAu)
+        val sample = SurfaceContact.sample(shipAu, center, radiusM, field)
+        // 径向方向与球心距先算：退化判据与摆位都要用，不拿高度场反推方向。
+        val dx = shipAu.x - center.x
+        val dy = shipAu.y - center.y
+        val dz = shipAu.z - center.z
+        val distanceAu = sqrt(dx * dx + dy * dy + dz * dz)
+        if (distanceAu < DEGENERATE_DISTANCE_AU) {
+            cancelLanding("船位与天体中心重合")
+            return live
+        }
+        val siteReady = landingAssessCenterAu == center && landingReading?.canLand == true
+        val telemetry =
+            SurfaceTelemetry(
+                altitudeM = sample.altitudeM,
+                tiltDegrees = currentSurfaceTiltDegrees(sample.directionUnit),
+                siteReady = siteReady,
+            )
+        val command = surfaceApproach.step(telemetry, deltaSeconds.toDouble())
+        command.skipReason?.let { reason ->
+            // 航线在等停靠时，把产品给的原因原样转交给它（下一帧 advanceRoute 读走），
+            // 不让原因在这里丢掉（审查 #14）。没有航线时只影响日志。
+            pendingApproachAbortReason = reason
+            cancelLanding("接近流程放弃（${reason.label}）")
+            return live
+        }
+        // 摆平 / 扫描段：把船底慢慢转到当地水平面（不是瞬间对齐，玩家要看得出在转）。
+        if (command.levelAttitude) levelShipTowardLocalHorizon(sample.directionUnit, deltaSeconds)
+        val targetAltitudeM = command.targetAltitudeM ?: return live
+        val baseDirection = DoubleVec3(dx / distanceAu, dy / distanceAu, dz / distanceAu)
+        val lateralM = command.lateralSpeedM * deltaSeconds.toDouble()
+        val direction =
+            if (lateralM > 0.0) {
+                SurfaceGeometry.driftEast(baseDirection, lateralM, radiusM + sample.altitudeM)
+                    ?: baseDirection
+            } else {
+                baseDirection
+            }
+        val groundHeightM = field.contactHeightM(direction.x, direction.y, direction.z)
+        val targetDistanceM = radiusM + groundHeightM + targetAltitudeM
+        val moved =
+            atDirection(
+                live = live,
+                center = center,
+                direction = direction,
+                targetDistanceAu = targetDistanceM / SurfaceProximity.METERS_PER_AU,
+            )
+        if (command.finished) onSurfaceApproachFinished(command, targetAltitudeM)
+        return moved
+    }
+
+    /**
+     * 流程收尾：停靠到位 / 起飞到位。
+     *
+     * 两件事**分开**处理（2026-11-20 拍板 §2.5.1）：停靠是"停在 5 m，等玩家按起飞"，
+     * 起飞到位是"切回飞行地板 100 m 并清掉目标，交回自动控制"。
+     *
+     * @param command 本帧指令（阶段决定走哪一支）
+     * @param altitudeM 本帧摆到的离地高度（米，只进日志）
+     */
+    private fun onSurfaceApproachFinished(command: SurfaceCommand, altitudeM: Double) {
+        when (command.phase) {
+            SurfacePhase.DOCKED -> {
+                // 这条日志必须与**实际闸门**一一对应（审查 #6 的教训：以前写"输入全锁"，
+                // 而那时产品里一处都没接）。现在的两道闸是：
+                //   ① `FlightSession.inputFilter = DockedInputGate.apply`：杆位 / 姿态清零、前进速度保持；
+                //   ② `DockedShipOperations`：档位 / 跃迁 / 导航 / 再降落一律拒绝。
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "LANDING: 已停靠 天体=${landingBodyLabel ?: "?"} " +
+                        "离地=${formatFixed(altitudeM.toFloat())}m" +
+                        "（DockedInputGate 已清零杆位/姿态并保持前进速度；" +
+                        "ShipOperations 拒绝档位/导航/再降落，升不到跃迁档；" +
+                        "解锁=「起飞」或背对天体推杆）",
+                )
+            }
+            SurfacePhase.IDLE -> {
+                surfaceMode = SurfaceContactMode.FLIGHT
+                landingTargetCenterAu = null
+                landingTargetTerrain = null
+                landingTargetSurfaceRadiusM = 0.0
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "LANDING: 起飞到位 离地=${formatFixed(altitudeM.toFloat())}m，交回自动控制",
+                )
+            }
+            else -> Unit
+        }
+    }
+
+    /**
+     * 当前船体相对当地水平面的倾角（度）。
+     *
+     * 船体姿态 `A` 作用在 `+Y` 上得到"船体上方"（`FlightState.upDirection`）；
+     * 摆平的目标是 `A·(+Y) = 天顶`，所以两者点积就是倾角。
+     *
+     * @param upUnit 当地天顶（系内局部 = 天体固定系，单位方向）
+     * @return `[0, 180]` 度；没有会话时按 0 处理（不把流程卡在摆平段）
+     */
+    private fun currentSurfaceTiltDegrees(upUnit: DoubleVec3): Double {
+        val session = flight ?: return 0.0
+        val up = session.state.value.upDirection()
+        val shipUp = DoubleVec3(up.x.toDouble(), up.y.toDouble(), up.z.toDouble())
+        return SurfaceGeometry.tiltDegrees(shipUp, upUnit)
+    }
+
+    /**
+     * 把船体慢慢转到"船底对当地水平面"的姿态。
+     *
+     * 用指数逼近（时间常数 [LEVEL_ATTITUDE_TAU_SECONDS]）而不是一步到位：
+     * 一步到位会在摆平段第一帧看到船体瞬间跳一下，而玩家这时正盯着地面。
+     *
+     * @param upUnit 当地天顶（单位方向）
+     * @param deltaSeconds 本帧秒数
+     */
+    private fun levelShipTowardLocalHorizon(upUnit: DoubleVec3, deltaSeconds: Float) {
+        val session = flight ?: return
+        if (!(deltaSeconds > 0f)) return
+        val target = GroundSkyOrientation.leveledShipAttitude(upUnit)
+        val current = session.state.value.shipAttitude
+        val fraction =
+            (1.0 - exp(-deltaSeconds.toDouble() / LEVEL_ATTITUDE_TAU_SECONDS)).toFloat()
+        if (fraction <= 0f) return
+        session.resetShipAttitude(FlightQuat.slerp(current, target, fraction))
+    }
+
+    /**
+     * 把船位沿**指定方向**摆到指定的球心距上（双精度，不经过 Float 投影）。
+     *
+     * @param live 兜底船位：目标距离非有限时原样返回它
+     * @param center 目标天体中心（AU）
+     * @param direction 从中心指向目标的单位方向（系内局部）
+     * @param targetDistanceAu 目标球心距（AU）
+     * @return 摆好之后的船位
+     */
+    private fun atDirection(
+        live: SystemCruiseState,
+        center: DoubleVec3,
+        direction: DoubleVec3,
+        targetDistanceAu: Double,
+    ): SystemCruiseState {
+        if (!targetDistanceAu.isFinite()) return live
+        return SystemCruiseState(
+            xAu = center.x + direction.x * targetDistanceAu,
+            yAu = center.y + direction.y * targetDistanceAu,
+            zAu = center.z + direction.z * targetDistanceAu,
+        )
+    }
+
+    /**
+     * 送进 HUD / 驾驶台的**降落读数**：按最近一次评估成形（界面只负责画）。
+     *
+     * 永远非 null：没有地形时也要让按钮显示"下方没有可降落的陆地"，
+     * 否则面板上会出现"按钮凭空消失"，玩家无法判断是没有地形还是界面坏了。
+     */
+    private fun currentLandingReadout(): LandingReadout {
+        val reading = landingReading
+            ?: return LandingReadout(
+                verdict = LandingSite.Verdict.NO_TERRAIN,
+                altitudeM = Double.NaN,
+                slopeDegrees = Double.NaN,
+                roughnessM = Double.NaN,
+                bodyName = "",
+                descending = landingDescentActive,
+                docked = surfaceApproach.isDocked,
+                takingOff = surfaceApproach.phase == SurfacePhase.TAKEOFF,
+            )
+        return LandingReadout(
+            verdict = reading.verdict,
+            altitudeM = reading.altitudeM,
+            slopeDegrees = reading.slopeDegrees,
+            roughnessM = reading.roughnessM,
+            bodyName = landingBodyLabel ?: "",
+            descending = landingDescentActive,
+            docked = surfaceApproach.isDocked,
+            takingOff = surfaceApproach.phase == SurfacePhase.TAKEOFF,
+        )
+    }
+
 
     /**
      * `light intensity <0..8|auto>`：临时覆盖平行光强度（`null` = 回到自动）。
@@ -3518,22 +8695,40 @@ class PortholeEditorHost(context: Context) {
      *
      * @param session 飞行会话（读锁定目标 / 干扰 / 星体表）
      * @param planetRows 本系行星行（已由 [hudPlanetRowsCached] 排好序）
+     * @param texts 界面语言文案（只影响**面板自己拼的那几段**：离面高度）
      */
-    private fun hudExtrasOf(session: FlightSession, planetRows: List<HudPlanetRow>): HudPanelExtras {
+    private fun hudExtrasOf(
+        session: FlightSession,
+        planetRows: List<HudPlanetRow>,
+        texts: ReadoutTexts,
+    ): HudPanelExtras {
         val target = session.warpTarget()
         val system = arrivedSystem
+        // 只有"窗外那张窗面已经是它"时才报名字（进了曲壳带 / 进了干扰范围）。
+        // 否则本系里半角最大的永远是主星，全天候写「天体=太阳」只是噪声；
+        // 反过来，贴着月面却写「视野内没有贴近的天体」正是 BUG-0064 报的那个矛盾。
+        val nearbyBodyLabel =
+            contactBodyLabel?.takeIf { surfaceHandover.isActive || session.surfaceInterference }
         return HudPanelExtras(
-            contactBodyLabel = contactBodyLabel,
+            contactBodyLabel = nearbyBodyLabel,
             contactHalfAngleDegrees = contactHalfAngleDegrees,
-            contactAltitudeText = contactBodyLabel?.let { formatContactAltitude(contactAltitudeM) },
+            contactAltitudeText =
+                nearbyBodyLabel?.let { texts.hudContactAltitude(contactAltitudeM) },
             interference = session.surfaceInterference,
             escapeConeAligned = session.escapeConeAligned,
-            planetCount = system?.planets?.size,
-            lockedOrbitText =
-                target?.orbitalRadiusAu?.let { String.format(Locale.US, "轨道 %.2f AU", it) },
-            systemLabel = system?.centerLabel,
+            // 行星与矮行星分开计数：HUD 直接写"13 行星"会把谷神星 / 冥王星也当行星，
+            // 这是玩家能当场核对出来的错误（见 `PlanetKind.DWARF_PLANET` 的注释）
+            planetCount = system?.planets?.count { it.kind != PlanetKind.DWARF_PLANET },
+            dwarfPlanetCount = system?.planets?.count { it.kind == PlanetKind.DWARF_PLANET } ?: 0,
+            moonCount = system?.moons?.size ?: 0,
+            lockedOrbitText = target?.orbitalRadiusAu?.let { texts.targetDistance(orbitDistanceOf(it)) },
+            systemLabel = system?.let { texts.hudSystemCenterLabel(it) },
             planetRows = planetRows,
             azimuthDegrees = hudDeckAzimuthDegrees,
+            approachBlocked = session.structureApproachBlocked,
+            // 航线读数（缺口 #16）：进度与跳过原因原先只有平板看得到。
+            // 草稿航点数取自 `routeDraftState`（同一个只读入口），用于"加了航点为什么船不动"
+            route = hudRouteReadoutOf(routeRunInfo, routeDraft.waypointCount),
         )
     }
 
@@ -3541,23 +8736,28 @@ class PortholeEditorHost(context: Context) {
      * 本系行星行（带缓存）。
      *
      * 排序每帧做也没错，但 60 Hz × 每次一个 `sortedWith` 是纯垃圾。
-     * 缓存键 = **本系星体 id 列表** + 锁定目标 id：这两样不变时行内容必然不变，
-     * 而星体的方向 / 距离每帧都在变，不能拿它们参与比较。
+     * 缓存键 = **本系星体 id 列表** + 锁定目标 id + **界面语言**：
+     * 前两样不变且语言没换时行内容必然不变，而星体的方向 / 距离每帧都在变，不能拿它们参与比较。
+     * 语言必须进缓存键 —— 否则切到 English 后这几行会一直沿用上一次渲染的中文。
      *
      * @param session 飞行会话
+     * @param texts 界面语言文案（行星类型与轨道距离都跟着它变）
      * @return 0..3 行（锁定优先、其余按轨道由近到远）
      */
-    private fun hudPlanetRowsCached(session: FlightSession): List<HudPlanetRow> {
+    private fun hudPlanetRowsCached(session: FlightSession, texts: ReadoutTexts): List<HudPlanetRow> {
         val bodies = session.systemBodyList()
         val lockedId = session.warpTarget()?.id
         val cachedIds = hudCachedBodyIds
         val sameBodies =
             cachedIds.size == bodies.size &&
                 bodies.indices.all { index -> bodies[index].id == cachedIds[index] }
-        if (sameBodies && lockedId == hudCachedLockedId) return hudCachedPlanetRows
-        val rows = hudPlanetRows(bodies, lockedId)
+        if (sameBodies && lockedId == hudCachedLockedId && texts.language == hudCachedReadoutLanguage) {
+            return hudCachedPlanetRows
+        }
+        val rows = hudPlanetRows(bodies, lockedId, texts = texts)
         hudCachedBodyIds = bodies.map { body -> body.id }
         hudCachedLockedId = lockedId
+        hudCachedReadoutLanguage = texts.language
         hudCachedPlanetRows = rows
         return rows
     }
@@ -3670,7 +8870,10 @@ class PortholeEditorHost(context: Context) {
         // "每个目标由会话给出自己的标记"，否则权重里那 21 分会平摊到所有目标上。
         val targetMarkers =
             listOfNotNull(
-                session.warpTarget()?.let { target ->
+                // 导航球上的标记只报"玩家锁的那座天文结构"：航点下潜会把飞行目标换成
+                // 下一级子结构（团 → 星系 → 行星系），标记若跟着换，球上那一点会在
+                // 途中改名换位，读起来像锁定丢了（2026-11-15）。
+                (session.navigationTarget() ?: session.warpTarget())?.let { target ->
                     NavTargetMarker(
                         id = target.id,
                         name = target.name,
@@ -3681,6 +8884,21 @@ class PortholeEditorHost(context: Context) {
                 },
             )
         lastNavTargetMarkers = targetMarkers
+        // 锁定读数（准星右侧两行）：与标记**同源**（同一份 `targetMarkers`），
+        // 所以"球上那一点"与"右边那行字"不可能指向两个目标。
+        // 距离文本复用 HUD 的 `targetDistanceTextOf`：星体给轨道 / 观测口径，结构给光年。
+        val readoutTarget = session.navigationTarget() ?: session.warpTarget()
+        val targetReadout =
+            navTargetReadoutOf(
+                markers = targetMarkers,
+                distanceTextOf = { readoutTarget?.let(::targetDistanceTextOf) },
+                shortNameOf = { name ->
+                    // 准星右侧那半行也是**渲染**：虚拟名压成坐标 + 序号，真实名按界面语言映射。
+                    // 顺序固定：先压短（中文规则里的 `(虚拟)未知` 前缀要在压缩时才认得出），再翻译。
+                    readoutTextsOf(languageSettings.language)
+                        .displayName(VirtualDesignation.shortDisplayNameOf(name))
+                },
+            )
         val targetVisibleHalfAngle = navSphereSettings.targetVisibleHalfAngleDegrees
         val targetBadges =
             navTargetBadges(
@@ -3698,9 +8916,10 @@ class PortholeEditorHost(context: Context) {
                 skyRotation = latest.skyRotation,
                 radiusM = navSphereSettings.radiusM,
                 anchorVisible = navSphereSettings.anchorVisible,
-                // `hud hide` 同时收掉球面线条：那条指令的用途是"拍干净的场景图"，
-                // 而球面线条也是叠加层。标定物是房间里的实体，不受它影响。
-                linesVisible = !hudPanelHidden,
+                // `hud hide` 默认同时收掉球面线条（那条指令的用途是"拍干净的场景图"），
+                // 但录制 / 取证可以显式保留：`nav lines on` 覆盖这个总开关（BUG-0162）。
+                // 标定物是房间里的实体，不受它影响。
+                linesVisible = navSphereLinesVisible(hudPanelHidden, navLinesOverride),
                 escapeAxisUniverseDirection = escapeAxis,
                 escapeHalfAngleDegrees = halfAngleDegrees,
                 escapeAligned =
@@ -3712,6 +8931,7 @@ class PortholeEditorHost(context: Context) {
                         ),
                 targetMarkers = targetMarkers,
                 targetBadges = targetBadges,
+                targetReadout = targetReadout,
                 targetVisibleHalfAngleDegrees = targetVisibleHalfAngle,
                 targetVisiblePreviewActive = navSphereSettings.targetVisiblePreviewActive,
             )
@@ -3800,8 +9020,16 @@ class PortholeEditorHost(context: Context) {
             "天球R $skyText " +
             "不变式残差=$residualText " +
             "逃逸圈=$ringText 抓握=${if (navAnchorDrag.grabbed) "抓住" else "松开"} " +
+            "线条=${navLinesText()} " +
             navTargetStatusText()
     }
+
+    /**
+     * `nav status` 里的线条开关读数：显式开 / 关 / 跟随 HUD（见 [setNavLinesVisible]）。
+     *
+     * @return 形如 `开（强制）` 的短文本
+     */
+    private fun navLinesText(): String = navLinesModeText(navLinesOverride, hudPanelHidden)
 
     /**
      * 目标标记的读数（`nav status` 第一行的末尾）。
@@ -3905,9 +9133,19 @@ class PortholeEditorHost(context: Context) {
      * @param deltaSeconds 距上一帧的秒数（阻尼用）
      */
     private fun updateHud(session: FlightSession, state: FlightState, deltaSeconds: Float) {
+        // 先把后台建好的贴图换绑（每帧都跑，不受展开 / 隐藏影响：收起态图标是
+        // 收起时才上传的，只在 redrawHudIfDue 里 pump 会让它永远上不了屏）
+        pumpHudUploads()
         val viewer = currentViewerPose()
-        val planetRows = hudPlanetRowsCached(session)
-        hudContents.putAll(hudDeckContents(HudSnapshot.of(telemetry, hudExtrasOf(session, planetRows))))
+        // 面板文案跟界面语言走（与平板同一条映射）；日志 / 调试回执仍固定中文。
+        val hudTexts = readoutTextsOf(languageSettings.language)
+        val planetRows = hudPlanetRowsCached(session, hudTexts)
+        hudContents.putAll(
+            hudDeckContents(
+                HudSnapshot.of(telemetry, hudExtrasOf(session, planetRows, hudTexts), hudTexts),
+                hudTexts,
+            ),
+        )
         applyHudPlacement(viewer, deltaSeconds)
         redrawHudIfDue()
         advanceHudPointer(session, viewer)
@@ -3955,6 +9193,9 @@ class PortholeEditorHost(context: Context) {
         logHudGlowSquaresIfStarted(glowSquares)
         applyHudCropWindow(reveal, widthM)
         val panelsVisible = !hudPanelHidden && reveal > HUD_PORTAL_MIN_VISIBLE_REVEAL
+        // 命中真值：本帧写进实体的那一份（姿态阻尼后 + 展开动画收窄后的宽度）。
+        // 只在"确实画出来了"时才登记 —— 没有贴图的四边形玩家看不见，不该被点到。
+        val visiblePanels = LinkedHashMap<HudPanelSlot, HudDeckVisiblePanel>(HudPanelSlot.entries.size)
         HudPanelSlot.entries.forEach { slot ->
             val panel = hudPanels[slot] ?: return@forEach
             val target =
@@ -3973,8 +9214,22 @@ class PortholeEditorHost(context: Context) {
             hudPanelPoses[slot] = pose
             val crop = hudPanelCrop(reveal, slot.side, widthM)
             panel.applyPose(pose, crop.widthM, heightM, offsetAlongRightM = crop.centerOffsetM)
-            panel.setVisible(panelsVisible)
+            // 贴图还没绑上时**不显示**：UnlitMaterial 没有 baseColorTexture 时画出来是一块黑，
+            // 展开瞬间会是四块挡住视野的黑板（实测展开 2 s 内整块视野发黑）。
+            // 首帧贴图改为后台创建（KB C50）之后这个窗口期有 1–2 s，宁可晚一点出现也不画黑块。
+            val drawn = panelsVisible && panel.textureSize != null
+            panel.setVisible(drawn)
+            if (drawn) {
+                visiblePanels[slot] =
+                    HudDeckVisiblePanel(
+                        pose = pose,
+                        widthM = crop.widthM,
+                        heightM = heightM,
+                        centerOffsetAlongRightM = crop.centerOffsetM,
+                    )
+            }
         }
+        hudVisiblePanels = visiblePanels
 
         val hubSide = HudDeckSpec.hubDiameterMeters()
         // 球的位置（2026-11-04 用户拍板）：未抓取 = 整组中间偏下（定位核心）；
@@ -4003,7 +9258,10 @@ class PortholeEditorHost(context: Context) {
             hub.applyPose(hubPose, hubSide, hubSide)
             // 球与面板同显同隐，而且要等面板**完全伸出**才出现：滑到一半就浮出一个可拖的把手，
             // 玩家会以为"整组已经就位了"。收起后由图标接手，留着球会让人以为还能拖
-            hub.setVisible(!hudPanelHidden && hudPanelExpanded && reveal >= 1f)
+            // 贴图未绑（=没有中央球内容）时同样不显示：无贴图的 UnlitMaterial 是一块黑
+            hub.setVisible(
+                !hudPanelHidden && hudPanelExpanded && reveal >= 1f && hub.textureSize != null,
+            )
         }
 
         applyHudPortalDecor(nowSeconds, widthM, heightM, glowSquares)
@@ -4015,13 +9273,16 @@ class PortholeEditorHost(context: Context) {
         }
         val content = content ?: return
         val icon = ensureHudIcon(content) ?: return
-        if (!hudIconUploaded) {
-            // 图标内容恒定：上传一次就够，收起 / 展开不必重画
-            hudIconUploaded = icon.upload(hudIconRasterizer.renderCollapsedIcon())
+        if (!hudIconUploaded && (scene?.pendingBuildCount() ?: 0) == 0) {
+            // 图标内容恒定：上传一次就够，收起 / 展开不必重画。
+            // 异步：贴图创建 700–900 ms（KB C50），收起动作本身不该卡这么久。
+            // 等建窗队列空再传：后台创建贴图会抢 CPU，冷启动时让建窗先跑完。
+            hudIconUploaded = icon.uploadAsync({ hudIconRasterizer.renderCollapsedIcon() }, hudTextureExecutor)
         }
         val side = HudPanelSpec.collapsedIconMeters()
         icon.applyPose(hubPose, side, side)
-        icon.setVisible(true)
+        // 同面板：贴图未绑时不显示（否则是一个黑方块，正好在视野中央）
+        icon.setVisible(icon.textureSize != null)
     }
 
     /**
@@ -4154,20 +9415,63 @@ class PortholeEditorHost(context: Context) {
      * 那块面板停在旧读数而不是变白 —— 四块各自独立，一块失败不影响其余三块。
      */
     private fun redrawHudIfDue() {
-        if (hudPanelHidden || !hudPanelExpanded) return
+        if (hudPanelHidden) return
         val now = System.nanoTime()
         if (lastHudDrawNanos != 0L && now - lastHudDrawNanos < HUD_PANEL_REDRAW_INTERVAL_NANOS) return
+        // **收起态也预烘焙一次**：冷启动默认是收起态，玩家通常几秒后才展开。趁这段时间
+        // 把四块面板 + 导航球的贴图在后台建好，展开那一刻就有内容。
+        // 只烘焙一轮：收起态若长期持续提交（内容每帧都在变），后台会一直占着一张
+        // 640×288 的创建任务与渲染池，白耗电量。
+        //
+        // 但必须**等建窗队列清空**再开始：贴图创建在后台线程吃 CPU，与主线程建窗同帧
+        // 并行会把单扇窗从 0.7 s 拖到 3 s（模拟器核数少，实测首帧 3058 ms）。
+        // 窗先出画面，HUD 贴图晚几秒没有观感损失。
+        if (!hudPanelExpanded && hudPrebakedWhileCollapsed) return
+        if (!hudPanelExpanded && (scene?.pendingBuildCount() ?: 0) > 0) return
         lastHudDrawNanos = now
+        // 只**提交**后台任务，不在这里光栅化 / 建贴图：
+        // 七张 640×576 贴图同步创建在模拟器上是 5 s（KB C50），首帧同步做就是 ANR（BUG-0049）。
+        // 提交立刻返回；建好之后由 `pumpHudUploads`（每帧开头）换绑，晚一两帧无所谓。
         if (!hudHubUploaded) {
-            hudHub?.let { hub -> hudHubUploaded = hub.upload(hudDeckRasterizer.renderHubBall()) }
+            hudHub?.let { hub ->
+                hudHubUploaded = hub.uploadAsync({ hudDeckRasterizer.renderHubBall() }, hudTextureExecutor)
+            }
         }
         HudPanelSlot.entries.forEach { slot ->
             val panel = hudPanels[slot] ?: return@forEach
             val content = hudContents[slot] ?: return@forEach
             if (content == hudUploadedContents[slot]) return@forEach
-            if (panel.upload(hudDeckRasterizer.render(content))) {
+            if (panel.uploadAsync({ hudDeckRasterizer.render(content) }, hudTextureExecutor)) {
                 hudUploadedContents[slot] = content
             }
+        }
+    }
+
+    /**
+     * 把后台建好的 HUD 贴图换绑到材质上（主线程，每帧一次，代价只有几次原子读）。
+     *
+     * `FAILED` 时必须把「这张内容已上传」的标记清掉，否则这块面板会永远停在失败那一刻；
+     * 同步路径（[HudPanelEntity.upload]）失败时不更新标记，语义与此一致。
+     */
+    private fun pumpHudUploads() {
+        hudHub?.let { hub ->
+            if (hub.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) hudHubUploaded = false
+        }
+        HudPanelSlot.entries.forEach { slot ->
+            val panel = hudPanels[slot] ?: return@forEach
+            if (panel.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) hudUploadedContents.remove(slot)
+        }
+        hudIcon?.let { icon ->
+            if (icon.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) hudIconUploaded = false
+        }
+        hudCursor?.let { cursor ->
+            if (cursor.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) hudCursorUploaded = false
+        }
+        // 收起态的预烘焙算完成：四块面板都已有贴图（`redrawHudIfDue` 见标记就停止提交）
+        if (!hudPrebakedWhileCollapsed && !hudPanelExpanded && hudHubUploaded) {
+            val allPanelsReady =
+                HudPanelSlot.entries.all { hudPanels[it]?.textureSize != null }
+            if (allPanelsReady) hudPrebakedWhileCollapsed = true
         }
     }
 
@@ -4206,11 +9510,12 @@ class PortholeEditorHost(context: Context) {
             if (hudPointerSource == HudPointerSource.CONTROLLER && controllerRay == null) {
                 null
             } else {
-                hudDeckPick(
+                // 命中必须用**本帧画出来的几何**（`hudVisiblePanels`）：按目标姿态现算会让命中框
+                // 领先画面 —— 摆位有 0.2 s 阻尼、展开动画又把面板收窄，玩家会点到还没画出来的行。
+                hudDeckPickVisible(
                     pointer = pointer,
-                    deckAzimuthDegrees = hudDeckAzimuthDegrees,
-                    anchorM = viewer.eyeM,
-                    elevationOffsetDegrees = hudDeckElevationOffsetDegrees,
+                    hubPose = hudHubPose ?: hudDeckHubPose(viewer.eyeM, hudDeckAzimuthDegrees),
+                    panels = hudVisiblePanels,
                 )
             }
         hudGazeHit = hit
@@ -4301,7 +9606,7 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
-     * 收起态的指向：只认中央图标，看不见面板。
+     * 收起态的指向：只认中央图标 / 面板空位，看不见面板行。
      *
      * ## 为什么注视与手柄取**并集**（不是谁优先）
      *
@@ -4309,12 +9614,19 @@ class PortholeEditorHost(context: Context) {
      * 取并集意味着"看着它"和"指着它"都算数 —— 真实设备上两种习惯的玩家都不会卡住。
      * 展开态才是"手柄优先"：那时候面板会挡住视野，手柄是明确的主动意图。
      *
-     * ## 为什么扳机**不问指向**也展开
+     * ## 为什么扳机**必须指向才展开**（2026-11-13 改，见 changes 同名报告）
      *
-     * 收起态没有任何别的点击目标，扳机在这里除了"打开菜单"没有第二个含义。
-     * 如果要求"必须正好指到 3° 的图标"，手柄位姿不准时（模拟器恒为静态占位，KB C37）
-     * 面板就变成打不开的死路 —— 这正是 BUG-0021 的现象。宁可宽松：扣扳机就展开，
-     * 日志里区分"指中了图标"与"随手扣扳机"。
+     * 旧行为是"收起态扣扳机就展开，不问指向"。当时的理由是"手柄位姿不准时（模拟器恒为
+     * 静态占位，KB C37）别让面板打不开"（BUG-0021）。但它把扳机声明成了 HUD 独占的全局热键：
+     * 将来任何"扳机 = 确认 / 采集 / 交互"的功能都会顺带弹出面板。现在改为：
+     *
+     * | 收起态 + 扣扳机 | 行为 |
+     * | --- | --- |
+     * | 指着图标 / 面板空位（`hit != null`） | 展开（与旧行为一致） |
+     * | 指着别处（`hit == null`） | **不展开**，这次点击也不由 HUD 认领（留给别的功能） |
+     *
+     * "面板打不开"的死路不再是问题：注视与手柄取并集，两种指法任一命中即可；展开还有
+     * 0.4 s 停留这条不依赖扳机的路径。
      *
      * @param nowSeconds 单调时钟（秒）
      * @param viewer 本帧观察者位姿（注视来源）
@@ -4340,15 +9652,12 @@ class PortholeEditorHost(context: Context) {
             setHudExpanded(true, if (hit is HudDeckHit.CollapsedPanel) "视线移向面板区域" else "指向图标")
             return
         }
-        if (hudControllerRay.consumeTriggerClick()) {
-            val click = hudDeckClickAction(expanded = false, hit = hit, lockTargetId = null)
+        // 只在真的指着 HUD 时才认领扳机：没指着时这次点击留给别的功能（过期会被丢弃，
+        // 见 ControllerRaySource.consumeTriggerClick），HUD 不做"任意位置弹菜单"的全局热键
+        if (hit != null && hudControllerRay.consumeTriggerClick()) {
             setHudExpanded(
                 true,
-                when {
-                    hit is HudDeckHit.CollapsedPanel -> "手柄点击面板区域"
-                    click is HudDeckClick.Expand -> "手柄点击图标"
-                    else -> "手柄点击（收起态任意位置）"
-                },
+                if (hit is HudDeckHit.CollapsedPanel) "手柄点击面板区域" else "手柄点击图标",
             )
             return
         }
@@ -4460,8 +9769,9 @@ class PortholeEditorHost(context: Context) {
         }
         val sceneContent = content ?: return
         val cursor = ensureHudCursor(sceneContent) ?: return
-        if (!hudCursorUploaded) {
-            hudCursorUploaded = cursor.upload(hudDeckRasterizer.renderPointerDot())
+        if (!hudCursorUploaded && (scene?.pendingBuildCount() ?: 0) == 0) {
+            // 同图标：冷启动先让建窗跑完（后台贴图创建会抢 CPU）
+            hudCursorUploaded = cursor.uploadAsync({ hudDeckRasterizer.renderPointerDot() }, hudTextureExecutor)
         }
         val placement = hudCursorPlacement(pointer, viewer.eyeM, hudCursorAnchorM())
         if (placement == null) {
@@ -4471,7 +9781,8 @@ class PortholeEditorHost(context: Context) {
             return
         }
         cursor.applyPose(placement.pose, placement.sizeM, placement.sizeM)
-        cursor.setVisible(true)
+        // 贴图未绑时不显示：没有 baseColorTexture 的 UnlitMaterial 画出来是黑点
+        cursor.setVisible(cursor.textureSize != null)
         hudCursorDistanceM = (placement.pose.centerM - viewer.eyeM).length()
         hudCursorOnTarget = placement.onTarget
     }
@@ -4560,9 +9871,15 @@ class PortholeEditorHost(context: Context) {
     private fun publishNavigationState(session: FlightSession) {
         val bodies = session.systemBodyList()
         if (bodies !== navigationBodies) navigationBodies = bodies
-        val locked = session.warpTarget()
+        // 导航页的"已锁定"要报最初锁定的天文结构：航点下潜会把飞行目标换成子结构，
+        // 照飞行目标写会让页面在途中把"星系团 A"改成"星系 B"（2026-11-15）
+        val locked = session.navigationTarget() ?: session.warpTarget()
         if (locked != navigationLockedTarget) navigationLockedTarget = locked
-        val label = arrivedSystem?.centerLabel
+        // 停靠结构：抵达后锁定已清空，导航页那一格靠它才不会写"未锁定目标"
+        val docked = dockedStructureTargetOf(session)
+        if (docked != navigationDockedTarget) navigationDockedTarget = docked
+        val label =
+            arrivedSystem?.let { readoutTextsOf(languageSettings.language).hudSystemCenterLabel(it) }
         if (label != navigationSystemLabel) navigationSystemLabel = label
     }
 
@@ -4746,6 +10063,25 @@ class PortholeEditorHost(context: Context) {
         }
         val result =
             "NAV 窗外侧镜像=${if (enabled) "开" else "关"}（已挂 ${layer.worldCount()} 扇窗）"
+        Log.i(TAG_EDITOR_HOST, result)
+        return result
+    }
+
+    /**
+     * 单独开关导航球**球面线条**（`nav lines on|off|auto`，见 BUG-0162）。
+     *
+     * ## 为什么需要与 `hud hide` 分开
+     *
+     * `hud hide` = "拍一张干净的场景图"，它会连同面板、边缘箭头一起收掉；
+     * 但录像 / 取证恰恰要验**准星与逃逸圈**。一个总开关让"画面干净"与"验得到"互斥。
+     * 现在线条有自己的覆盖值，`auto` 才回落到 `!hudPanelHidden` 的历史语义。
+     *
+     * @param visible `true` / `false` = 显式开 / 关；`null` = 跟随 `hudPanelHidden`
+     * @return 一行确认文本（下一帧才生效：`linesVisible` 在 [updateNavSphere] 里读）
+     */
+    private fun setNavLinesVisible(visible: Boolean?): String {
+        navLinesOverride = visible
+        val result = "NAV 球面线条=${navLinesModeText(visible, hudPanelHidden)}"
         Log.i(TAG_EDITOR_HOST, result)
         return result
     }
@@ -5067,6 +10403,496 @@ class PortholeEditorHost(context: Context) {
         return result
     }
 
+    // ==================================================================
+    // 舷窗布置：落盘 / 恢复 / 移动 / 换墙 / 删除（P3-C1 · 缺口 #1 #2）
+    // ==================================================================
+
+    /**
+     * 承载面的中文方位名。
+     *
+     * 只用于界面与日志：判定仍然只看法线分类（[SurfaceKind]），这里不做任何几何。
+     *
+     * @param kind 方位
+     */
+    private fun surfaceKindLabel(kind: SurfaceKind): String =
+        when (kind) {
+            SurfaceKind.FRONT -> "前墙"
+            SurfaceKind.BACK -> "后墙"
+            SurfaceKind.LEFT -> "左墙"
+            SurfaceKind.RIGHT -> "右墙"
+            SurfaceKind.FLOOR -> "地板"
+            SurfaceKind.CEILING -> "天花板"
+        }
+
+    /**
+     * 从存档恢复舷窗（**只尝试一次**）。
+     *
+     * ## 顺序要求
+     *
+     * 必须在任何 `install*Viewport`（默认整墙窗 / 演示布置）之前调用：那些函数只在
+     * 注册表为空时动手，恢复排在后面就会被默认窗顶掉 —— 玩家每次重启看到的都是"出厂布置"。
+     *
+     * ## 房间变了怎么办
+     *
+     * [PortholeRegistryCodec.reconcileHosts] 按平面 id 对齐到**这一次**扫描的承载面；
+     * 对不上的窗变成悬浮（保留平面坐标，窗外显示玻璃）。日志会逐扇打印，便于判"是房间变了
+     * 还是存档坏了"。绝不把窗硬吸到另一面墙上：那会让玩家的布置看起来"自己跑了"。
+     *
+     * @param surfaces 本次房间扫描的承载面表
+     */
+    private fun restorePortholesIfNeeded(surfaces: RoomSurfaceSet) {
+        if (usingDemoRoom) {
+            // 演示房间是临时平台：真实存档里的平面 id 对不上它的四面墙，
+            // 硬恢复只会把每扇窗都判成"房间变了"而转悬浮。这里直接跳过，
+            // **也不置** `portholeRestoreAttempted` —— 之后真扫成功时还要能恢复。
+            Log.i(TAG_EDITOR_HOST, "PORTHOLE-RESTORE: 演示房间不读存档（真实布置保持不变）")
+            return
+        }
+        if (portholeRestoreAttempted) return
+        portholeRestoreAttempted = true
+        if (registry.snapshot().isNotEmpty()) return
+        val snapshot = portholeStore.read() ?: return
+        val available = surfaces.surfaces.map { it.hostPlane }
+        val records = PortholeRegistryCodec.reconcileHosts(snapshot.records, available)
+        registry.restore(records, snapshot.nextId)
+        val detached = records.count { it.host == null }
+        Log.i(
+            TAG_EDITOR_HOST,
+            "PORTHOLE-RESTORE: 已恢复 ${records.size} 扇（悬浮 $detached）下一id=${snapshot.nextId} " +
+                "承载面=${available.size}",
+        )
+        if (detached > 0) {
+            Log.w(
+                TAG_EDITOR_HOST,
+                "PORTHOLE-RESTORE: $detached 扇没匹配到原墙面（房间变了？）→ 转为悬浮；" +
+                    "平面坐标保留，窗外显示玻璃",
+            )
+        }
+        records.forEach { record -> Log.i(TAG_EDITOR_HOST, "PORTHOLE-RESTORE: ${describePortholeRecord(record)}") }
+    }
+
+    /**
+     * 挂上"注册表变更 → 1 s 内落盘"的监听（幂等）。
+     *
+     * 默认窗 / 恢复结果本身也算一次待落盘内容：否则首次启动后玩家不动一下，
+     * 存档永远是空的，重启仍然"没有窗"。
+     */
+    private fun attachPortholePersistence() {
+        if (portholePersistenceAttached) return
+        portholePersistenceAttached = true
+        portholeSaveDirty = registry.snapshot().isNotEmpty()
+        portholeSaveElapsedSeconds = 0f
+        registry.addListener { markPortholeSavePending() }
+    }
+
+    /** 标记"布置变了"；真正的写入由 [persistPortholesIfDue] 节流。 */
+    private fun markPortholeSavePending() {
+        portholeSaveDirty = true
+    }
+
+    /**
+     * 每帧检查是否该落盘（变更后最多 1 s 一次）。
+     *
+     * 不做"每次变更立刻写"：`SharedPreferences.commit()` 是同步 IO，
+     * 连续按移动按钮会变成每帧一次磁盘写。
+     *
+     * @param deltaSeconds 本帧秒数
+     */
+    private fun persistPortholesIfDue(deltaSeconds: Float) {
+        if (!portholeSaveDirty) return
+        if (deltaSeconds > 0f) portholeSaveElapsedSeconds += deltaSeconds
+        if (portholeSaveElapsedSeconds < PORTHOLE_SAVE_INTERVAL_SECONDS) return
+        if (writePortholes(reason = "定时")) portholeSaveDirty = false
+    }
+
+    /**
+     * 把当前注册表写成一份布置存档。
+     *
+     * 窗全被删掉时**清存档**而不是存一份空表：重启后存空表与没有存档走的是同一条
+     * "装默认窗"路径，但清掉能让 `porthole list` 的"存档=无"读数与"玩家删光了"对上。
+     *
+     * @param reason 日志里的原因（`定时` / `指令` / `退出`）
+     * @return 是否成功（或"本来就没有窗，已清空"）
+     */
+    private fun writePortholes(reason: String): Boolean {
+        // 无论成功与否都清零计时：失败时下一轮再试（每秒一次），而不是每帧重试刷日志
+        portholeSaveElapsedSeconds = 0f
+        if (usingDemoRoom) {
+            // 演示房间不落盘（缺口 #3）：否则玩家在临时平台上挪一下窗，
+            // 真实存档就被演示几何覆盖了。清掉待写标记，避免每秒重复尝试。
+            if (portholeSaveDirty) {
+                Log.i(TAG_EDITOR_HOST, "PORTHOLE-SAVE: $reason 跳过 —— 演示房间不写存档")
+            }
+            portholeSaveDirty = false
+            return false
+        }
+        val records = registry.snapshot()
+        if (records.isEmpty()) {
+            portholeStore.clear()
+            return true
+        }
+        val written =
+            portholeStore.write(PortholeSnapshot(records = records, nextId = registry.peekNextId()))
+        Log.i(
+            TAG_EDITOR_HOST,
+            "PORTHOLE-SAVE: $reason 落盘 窗=${records.size} 下一id=${registry.peekNextId()} " +
+                "结果=${if (written) "成功" else "失败"}",
+        )
+        return written
+    }
+
+    /** 一扇窗的一行可读描述（清单 / 换墙回执共用）。 */
+    private fun describePortholeRecord(record: PortholeRecord): String {
+        val wall =
+            record.host?.let { host ->
+                val surface = roomSurfaces?.surfaces?.firstOrNull { it.planeId == host.planeId }
+                val label = surface?.let { surfaceKindLabel(it.kind) } ?: "?"
+                "$label(平面=${host.planeId.value})"
+            } ?: "悬浮"
+        val geometry =
+            when (record.state) {
+                PortholeState.REAL -> "轮廓=${record.outline.size}点"
+                else -> "图元=${record.shapes.size}"
+            }
+        return "#${record.id} ${record.state.name} $geometry " +
+            "重心=(${formatMeters(record.anchor.x)},${formatMeters(record.anchor.y)})m 墙=$wall"
+    }
+
+    /** 按 id 回读一行（指令执行后的真实状态，不是回显参数）。 */
+    private fun describePortholeById(id: Long): String =
+        registry.find(id)?.let { describePortholeRecord(it) } ?: "#$id 不存在"
+
+    /**
+     * `porthole list`：清单 + 存档概况 + 注册表监听数。
+     *
+     * 监听数（缺口 #34）是"场景重建有没有成对摘监听"的唯一可读数：正常应为 **1**
+     * （当前这一份场景）。反复 `room retry` / `room demo` 后它若在涨，说明旧场景没销毁。
+     * 重启前后各打一遍即可逐项对比。
+     */
+    private fun portholeListLine(): String {
+        val records = registry.snapshot().sortedBy { it.id }
+        val stored = portholeStore.read()
+        val storedPart = stored?.let { "存档=${it.records.size} 扇" } ?: "存档=无"
+        val listenerPart = "监听=${registry.listenerCount}"
+        val result =
+            if (records.isEmpty()) {
+                "舷窗清单 · 0 扇 · $storedPart · $listenerPart"
+            } else {
+                "舷窗清单 · ${records.size} 扇 · 下一id=${registry.peekNextId()} · $storedPart · " +
+                    "$listenerPart · " +
+                    records.joinToString(" / ") { describePortholeRecord(it) }
+            }
+        Log.i(TAG_EDITOR_HOST, result)
+        return result
+    }
+
+    /** `porthole move <id> <dx> <dy>`：平移一扇窗（与平板按钮同一条规则）。 */
+    private fun portholeMoveLine(id: Long, deltaXM: Float, deltaYM: Float): String {
+        val result = session.moveWindow(id, Point2(deltaXM, deltaYM))
+        val line =
+            when (result) {
+                WindowMoveResult.MOVED ->
+                    "舷窗移动 · #$id Δ=(${formatMeters(deltaXM)},${formatMeters(deltaYM)})m · " +
+                        describePortholeById(id)
+                WindowMoveResult.DETACHED_OUT_OF_WALL ->
+                    "舷窗移动 · #$id 重心出墙 → **已脱离墙面**（host=null）· " + describePortholeById(id)
+                WindowMoveResult.NOT_FOUND -> "舷窗移动失败：没有 #$id"
+            }
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /**
+     * `porthole undo` / `porthole redo`：撤销或重做一步编辑。
+     *
+     * 与平板「保存与融合」页的两颗按钮共用 `PortholeEditSession` 的方法；
+     * 回执带"还剩几步"，这样在模拟器里连按 20 次 undo 就能逐条核对。
+     *
+     * @param redo true = 重做，false = 撤销
+     */
+    private fun portholeUndoLine(redo: Boolean): String {
+        val acted = if (redo) session.redo() else session.undo()
+        // 撤销会改编辑指向，界面镜像必须跟上（否则面板显示"在编辑一扇不存在的窗"）
+        if (acted) state?.syncEditingIdFromSession()
+        val line =
+            if (!acted) {
+                if (redo) "舷窗重做：没有可重做的编辑" else "舷窗撤销：没有可撤销的编辑"
+            } else {
+                val direction = if (redo) "重做" else "撤销"
+                "舷窗$direction 1 步 · 可撤销=${session.history.undoDepth} " +
+                    "可重做=${session.history.redoDepth} · ${portholeListLine()}"
+            }
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /**
+     * `porthole stack <n>`：连续「叠加一块」n 次（与平板按钮同一条代码）。
+     *
+     * 缺口 #31 的两个判据在这里可读：
+     * - **不无限叠加**：图元数停在 `MAX_SHAPES_PER_WINDOW`，回执里最后一句是"最多 6 块"；
+     * - **叠到上限不越界**：`describePortholeRecord` 打出窗的重心，叠满时它仍应落在墙的
+     *   半宽 / 半高之内（夹取生效，窗没有变成 `host=null`）。
+     *
+     * 没有编辑中的窗时第一次调用会「新建一扇」（按钮的同一行为），所以它自带完整前置。
+     *
+     * @param count 叠加次数（解析层已限 1..`MAX_PORTHOLE_STACK`）
+     */
+    private fun portholeStackLine(count: Int): String {
+        val editor = state
+            ?: return "舷窗叠加失败：编辑器还没建（等房间扫描就绪）".also {
+                Log.w(TAG_EDITOR_HOST, it)
+            }
+        val before = editor.currentRecord?.shapes?.size ?: 0
+        repeat(count) { editor.addShapeToCurrent() }
+        val record = editor.currentRecord
+        val after = record?.shapes?.size ?: 0
+        val line =
+            buildString {
+                append("舷窗叠加 · 请求 $count 次 → 图元 $before→$after（上限 $MAX_SHAPES_PER_WINDOW）")
+                append(" · 回执=${editor.notice ?: "无"}")
+                record?.let { append(" · ${describePortholeRecord(it)}") }
+            }
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /**
+     * `porthole attach <id> <方位>`：换到另一面承载面。
+     *
+     * 落点 = 原重心夹进目标墙（留 [PORTHOLE_WALL_ANCHOR_MARGIN_M] 边距）；
+     * 回执里的 `host` 必须非空 —— 这就是计划里"移动后的窗确实附到新墙"的判据。
+     */
+    private fun portholeAttachLine(id: Long, wallKind: String): String {
+        val record = registry.find(id) ?: return "舷窗换墙失败：没有 #$id".also { Log.w(TAG_EDITOR_HOST, it) }
+        val kind =
+            runCatching { SurfaceKind.valueOf(wallKind) }.getOrNull()
+                ?: return "舷窗换墙失败：未知方位 $wallKind".also { Log.w(TAG_EDITOR_HOST, it) }
+        val surface =
+            roomSurfaces?.surfaces?.firstOrNull { it.kind == kind }
+                ?: return "舷窗换墙失败：这次扫描没有${surfaceKindLabel(kind)}".also {
+                    Log.w(TAG_EDITOR_HOST, it)
+                }
+        val anchor = clampIntoWall(record.anchor, surface.hostPlane, PORTHOLE_WALL_ANCHOR_MARGIN_M)
+        val result = session.attachWindowTo(id, surface.hostPlane, anchor)
+        val line =
+            when (result) {
+                WindowAttachResult.ATTACHED ->
+                    "舷窗换墙 · #$id → ${surfaceKindLabel(kind)}(平面=${surface.planeId.value}) · " +
+                        describePortholeById(id)
+                WindowAttachResult.OUT_OF_WALL -> "舷窗换墙失败：落点不在${surfaceKindLabel(kind)}内"
+                WindowAttachResult.NOT_FOUND -> "舷窗换墙失败：没有 #$id"
+            }
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /** `porthole delete <id>`：删除一扇窗（真实窗也可以）。 */
+    private fun portholeDeleteLine(id: Long): String {
+        val removed = session.deleteWindow(id)
+        val line =
+            if (removed) {
+                "舷窗删除 · #$id 已移除，剩 ${registry.snapshot().size} 扇"
+            } else {
+                "舷窗删除失败：没有 #$id"
+            }
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /** `porthole save`：立刻落盘（重启回读判据的前提）。 */
+    private fun portholeSaveNowLine(): String {
+        if (usingDemoRoom) {
+            return "舷窗落盘 · 跳过 —— 演示房间不写存档（窗=${registry.snapshot().size}）".also {
+                Log.i(TAG_EDITOR_HOST, it)
+            }
+        }
+        val ok = writePortholes(reason = "指令")
+        portholeSaveDirty = !ok
+        val stored = portholeStore.read()
+        val line =
+            "舷窗落盘 · 窗=${registry.snapshot().size} 结果=${if (ok) "成功" else "失败"} · " +
+                (stored?.let { "存档=${it.records.size} 扇" } ?: "存档=无")
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /** `porthole clear`：清掉落盘布置（当前这轮仍生效）。 */
+    private fun portholeClearSaveLine(): String {
+        portholeStore.clear()
+        portholeSaveDirty = false
+        val line = "舷窗存档已清空（当前 ${registry.snapshot().size} 扇仍在本轮生效）；重启回默认布置"
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /**
+     * `room surfaces` 的读数：承载面准入（缺口 #32）。
+     *
+     * 输出三段，都在一行里：墙「扫到 N / 准入 M」+ 被拒的每块"方位 + 原因"、
+     * 地板与天花板"准入 / 被拒"、以及最终编进承载面表的方位列表。
+     * 判据本身在 `room/HostSurfaceRules.kt`（纯函数、有单测），这里只负责把结论打出来。
+     */
+    private fun roomSurfacesLine(): String {
+        val current = scan
+            ?: return "ROOM-SURFACES: 还没有扫描结果（先 room retry 或 room demo）".also {
+                Log.i(TAG_EDITOR_HOST, it)
+            }
+        val reference = floorReferenceYOf(current.horizontalSurfaces)
+        val walls = current.walls
+        val admittedWalls = current.hostWalls()
+        val rejectedWalls =
+            walls.filter { it.rejection() != null }.joinToString(separator = "; ") { wall ->
+                "${wallFacingTextOf(wallFacingOf(wall.normal))} ${wall.describe()} 原因=${wall.rejection()?.describe()}"
+            }
+        val horizontals =
+            current.horizontalSurfaces.joinToString(separator = "; ") { surface ->
+                val rejection = surface.rejection(reference)
+                val verdict = rejection?.let { "拒绝(${it.describe()})" } ?: "准入"
+                "${surface.kind.name}@y=${surface.center.y.round2()}m $verdict"
+            }
+        val facing =
+            roomSurfaces?.surfaces?.joinToString(separator = ",") { it.kind.name } ?: "无"
+        val line =
+            "ROOM-SURFACES: 墙 ${walls.size}→准入 ${admittedWalls.size}" +
+                (if (rejectedWalls.isEmpty()) "" else " 拒绝[$rejectedWalls]") +
+                " · 水平面[$horizontals] 地板基准=${reference?.round2() ?: "无"}m" +
+                " · 承载面=$facing 演示=${if (usingDemoRoom) "是" else "否"}"
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /** 方位的中文名（只用于调试回执与日志，界面文案另有资源）。 */
+    private fun wallFacingTextOf(facing: WallFacing): String =
+        when (facing) {
+            WallFacing.FRONT -> "前墙"
+            WallFacing.BACK -> "后墙"
+            WallFacing.LEFT -> "左墙"
+            WallFacing.RIGHT -> "右墙"
+        }
+
+    /**
+     * `room status` 的读数：四态 / 墙数 / 来源 / 理由 / 是否演示房间 / 编辑器是否已建。
+     *
+     * 缺口 #3 的验收判据（"断开网格时进无墙态并可重试，不永久正在扫描"）在这行里可读：
+     * `相位=NO_WALL` 表示扫描已经**结束**在失败态，而不是还在扫。
+     */
+    private fun roomScanStatusLine(): String {
+        val geometry =
+            scan?.let { "几何=墙${it.walls.size}/水平面${it.horizontalSurfaces.size}" } ?: "几何=无"
+        val editor = if (state == null) "编辑器=未建" else "编辑器=已建(${registry.snapshot().size} 扇)"
+        // 过渡页的出口直接读同一个纯函数，这样日志能证明"玩家此刻能点哪几个按钮"。
+        val gate = scanGateCopy(roomScanStatus)
+        val buttons =
+            gate.actions.joinToString(separator = ",") {
+                when (it) {
+                    ScanGateAction.RETRY_SCAN -> "重新扫描"
+                    ScanGateAction.USE_DEMO_ROOM -> "演示房间"
+                }
+            }
+        val line =
+            "ROOM: ${roomScanStatus.readout()} 演示=${if (usingDemoRoom) "是" else "否"} " +
+                "$geometry $editor 重试令牌=$roomScanRetryToken " +
+                "过渡页=${gate.title} 出口=${buttons.ifEmpty { "无" }}"
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /** 米 → 两位小数的文本（只用于读数）。 */
+    private fun formatMeters(value: Float): String = String.format(Locale.US, "%.3f", value)
+
+    /**
+     * `surface gpu ...` 的执行：把指令转给 [PlanetSurfaceGpuProbe]。
+     *
+     * 顺序固定为 preset → 显隐 → debug：换预置会重写全部 31 个端口，
+     * 若先写 debug 再换预置，debug 会被预置那次写入覆盖（`applyParameters` 用内部
+     * `debugMode` 字段，实际上不会丢；这里保持"结构 → 开关"的书写顺序，读日志更顺）。
+     *
+     * @param command 三个可选动作
+     * @return 一行回执（探针不存在时说明需要哪个编译期开关）
+     */
+    private fun planetSurfaceProbeLine(command: DebugCommand.TunePlanetSurfaceProbe): String {
+        val parts = mutableListOf<String>()
+        val porthole = space
+        command.product?.let { enabled ->
+            val now = porthole?.setProductShaderSurfaceEnabled(enabled)
+            parts += if (now == null) {
+                "SURFACE-GPU: 产品窗面不可切换（舷窗空间未就绪）"
+            } else {
+                "SURFACE-GPU: 产品窗面 GPU=${if (now) "开" else "关（改走 CPU 光栅）"}"
+            }
+        }
+        command.preset?.let { parts += PlanetSurfaceGpuProbe.setPreset(it) }
+        command.halo?.let { enabled ->
+            val result = porthole?.setSkyDiscHaloEnabled(enabled)
+            parts +=
+                result
+                    ?: "SURFACE-HALO: 没有在画的圆面（先用 `face window body 2` 让天体进锥）"
+        }
+        if (command.visible != null || (parts.isEmpty() && command.debugMode == null)) {
+            val status = PlanetSurfaceGpuProbe.setVisible(command.visible)
+            val productOn = porthole?.isProductShaderSurfaceEnabled() ?: true
+            parts += status + "（产品 GPU=${if (productOn) "开" else "关"}）"
+            porthole?.surfaceBandStatusText()?.let { parts += it }
+            porthole?.skyDiscStatesText()?.let { parts += it }
+            surfaceBandReadout?.let { parts += it }
+        }
+        command.debugMode?.let { mode ->
+            parts += PlanetSurfaceGpuProbe.setDebugMode(mode)
+            // 产品窗面同一档：探针是另一块四边形、另一套参数，回答不了"这一扇窗为什么发白"。
+            porthole?.setProductShaderDebugMode(mode)?.let { parts += it }
+        }
+        val result = parts.joinToString(" / ")
+        Log.i(TAG_EDITOR_HOST, result)
+        return result
+    }
+
+    /**
+     * `shear curtain normal|flip` 的执行：把红移 / 蓝移水幕相对航向翻 180°。
+     *
+     * ## 为什么这条调试指令不能"顺手影响产品路径"
+     *
+     * 只写 [shearCurtainFlipped] 一个字段，下一帧 [advanceWarpShear] 换朝向时读它；
+     * 没有任何产品状态依赖这个字段，`normal` 立刻恢复原观感。
+     *
+     * @param flipped `true` = 翻转（舷窗看见船尾红幕）；`false` = 恢复常态
+     * @return 一行回执（含当前是否处于疾驰档，避免"翻了但根本没画"被读成"红幕是黑的"）
+     */
+    private fun setShearCurtainFlipLine(flipped: Boolean): String {
+        shearCurtainFlipped = flipped
+        val result =
+            "红移水幕朝向 · ${if (flipped) "翻转 180°（舷窗看到船尾红幕）" else "常态（正前蓝、正后红）"}" +
+                " · 疾驰档=${if (warpShearActive) "是" else "否"}" +
+                " · 淡入=${String.format(Locale.US, "%.2f", shearCurtainFade)}"
+        Log.i(TAG_EDITOR_HOST, "WARP-SHEAR: $result")
+        return result
+    }
+
+    /**
+     * `shear tier <档位名|auto>` 的执行：只覆盖**水幕**按哪一档画。
+     *
+     * 覆盖值要到下一次重建（≤ [WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS]）才落到画面上，
+     * 所以回执里把"下一帧生效"写出来，避免误读成"指令没执行"。
+     *
+     * @param tier 覆盖档位；`null` = 恢复按真实档位画
+     * @return 一行回执（含真实档位，便于核对"覆盖值与真实档位不同"）
+     */
+    private fun setShearCurtainTierLine(tier: ThrottleTier?): String {
+        shearCurtainTierOverride = tier
+        val realTier = flight?.tier()
+        val shownTier = tier ?: realTier ?: WarpShearVision.MIN_TIER
+        val result =
+            "水幕档位覆盖 · ${tier?.name ?: "auto（按真实档位）"}" +
+                " · 真实档位=${realTier?.name ?: "—"}" +
+                " · 疾驰档=${if (warpShearActive) "是" else "否"}" +
+                " · 边缘=${String.format(Locale.US, "%.1f", WarpRedshiftCurtain.rimAngleDegOf(shownTier))}°" +
+                " · 破碎=${String.format(Locale.US, "%.2f", WarpRedshiftCurtain.edgeBreakupOf(shownTier))}" +
+                " · 波速=${String.format(Locale.US, "%.2f", WarpRedshiftCurtain.waveSpeedRadPerSecond(shownTier))}" +
+                " · 渐变=${WarpRedshiftCurtain.TRANSITION_SECONDS.toInt()}s 内到位"
+        Log.i(TAG_EDITOR_HOST, "WARP-SHEAR: $result")
+        return result
+    }
+
     /**
      * `render tier` 的执行：打一行活跃度读数。
      *
@@ -5219,6 +11045,35 @@ class PortholeEditorHost(context: Context) {
         val result =
             "注视区半角 · ${foveationSettings.gazeHalfAngleLabel()}" +
                 (if (changed) "（下一帧生效）" else "（值没变，可能被吸附/钳制）")
+        Log.i(TAG_EDITOR_HOST, result)
+        return result
+    }
+
+    /**
+     * `virtual on|off` 的执行：拨「开启虚拟天体」，并回报这次切换对**停靠层级**的影响。
+     *
+     * 写的是 [universeDataSettings]（与平板设置页同一条写路径，会落进偏好文件）；
+     * 切换只影响**下一段**锁定 / 跃迁 —— 已经停靠的位置不变，这与产品口径一致，
+     * 所以回执里必须说明"要重新锁一次才生效"，否则会误判成"拨了没用"。
+     *
+     * @param enabled `true` / `false` = 写入；`null` = 只读
+     */
+    private fun setVirtualBodiesLine(enabled: Boolean?): String {
+        val changed = if (enabled == null) false else universeDataSettings.setVirtualBodiesEnabled(enabled)
+        val on = universeDataSettings.virtualBodiesEnabled
+        val level =
+            if (on) {
+                "团 / 星系一定展开成员，抵达是航点"
+            } else {
+                "只到有真实数据的层级，可能停在团 / 星系本身（60° 停靠构图）"
+            }
+        val result =
+            "虚拟天体 · ${if (on) "开" else "关"}（$level）" +
+                when {
+                    enabled == null -> " · 只读"
+                    changed -> " · 已写入，下一段锁定 / 跃迁生效"
+                    else -> " · 本来就是"
+                }
         Log.i(TAG_EDITOR_HOST, result)
         return result
     }
@@ -5510,18 +11365,32 @@ class PortholeEditorHost(context: Context) {
      * @param deltaSeconds 距上一帧的秒数；传 0 表示"只刷新 HUD"（用于首帧）
      */
     fun advanceFlight(deltaSeconds: Float) {
+        // 本帧起点：后面几处"可延后的重活"（补天空层 / 星尘重烘）用它判断要不要让到下一帧
+        val frameStartNanos = System.nanoTime()
         // 调试指令必须先执行：它们改的是"这一帧的起始条件"（船位 / 姿态 / 档位），
         // 排在飞行推进之后会让摆位晚一帧，日志里的船位与窗内画面就对不上
         drainDebugCommands()
         // 分帧建窗（BUG-0049 修法 A）：`scene.sync` 只排队，这里每帧按预算建一扇。
         // 必须排在活跃度判定之前：新建的窗这一帧就能被判档，不会"先关一帧再开"。
-        perfTrace("ST/portholeBuild") { scene?.pumpPendingBuilds() }
+        val builtPortholes = perfTrace("ST/portholeBuild") { scene?.pumpPendingBuilds() } ?: 0
         // 分级渲染设置 → 场景（只在值变化时灌一次）。必须在活跃度判定之前：
         // 同一帧改的半角要在这一帧的判档里生效，否则平板读数与画面差一帧
         applyGazePartitionIfNeeded()
         // 分帧补共用天空层（Phase 1.5）：星点 / 晕圈 / 深空三份网格一次建一份，
         // 把"第 1 扇窗剩余 ~1.2 s"摊到三帧。排在建窗之后：先让窗出现（缺层的窗也有银河带）。
-        perfTrace("ST/skyLayers") { space?.pumpSkyLayers() }
+        //
+        // **与建窗互斥（启动期错峰）**：首帧队列里可能排着 6–8 扇窗，每扇 ~1 s，
+        // 而一层深空网格单独就要 1–2 s。两个重活同帧做会逼近 WindowManager 的 5 s
+        // 输入分发超时（BUG-0049 残余）。
+        //
+        // 再加一道**本帧预算**：这一帧到此刻已经花掉超过 [STARTUP_HEAVY_BUDGET_MS]
+        // 就整段跳过（冷启动第 2–3 帧各有一份 1–2 s 的首次开销，单靠"与建窗互斥"
+        // 挡不住它们后面的第二块重活）。稳态下这段判断的 elapsed 通常 < 30 ms，
+        // 不会影响正常补层。
+        val frameElapsedMs = (System.nanoTime() - frameStartNanos) / NANOS_PER_MILLISECOND
+        if (builtPortholes == 0 && frameElapsedMs < STARTUP_HEAVY_BUDGET_MS) {
+            perfTrace("ST/skyLayers") { space?.pumpSkyLayers() }
+        }
         // 活跃度分级（ADR-0017）：按**注视方向**给每扇窗判 A/B/C 档，C 档关 Portal、换玻璃。
         // 必须排在 followEye **之前**：先把窗判成休眠，这一帧就不写天球跟眼；
         // 反过来会让被休眠的窗先跟一次眼，省下的 ECS 写又白花回去。
@@ -5582,6 +11451,8 @@ class PortholeEditorHost(context: Context) {
         val session = flight ?: return
         // 平板请求可能比头姿 / 背板先到：每帧补试一次，拿到就落地（正常情况下直接返回）
         retryTabletRefresh()
+        // 存档里的锁定若是星表目标，重建时星表往往还没解析完：星表一到就补锁（见下）。
+        retryPendingLockRestore(session, deltaSeconds)
         if (DEBUG_SKY_BACKDROP_DEMO) runSkyBackdropDemo(deltaSeconds)
         // 虚空档演示：只是**显示**验证，不改层级、不改飞行状态
         if (DEBUG_VOID_SKY_DEMO) runVoidSkyDemo()
@@ -5603,6 +11474,12 @@ class PortholeEditorHost(context: Context) {
                 session.state.value
             }
 
+        // 跃迁档没有"贴地"这回事：档位一进入跃迁，立刻撤掉 T2 / T3 的一切画面所有权。
+        // 这是所有"离开地表 / 飞出星系 / 中途升档"路径的统一出口之一（BUG-0127）：
+        // 以前只有 `advanceSurfaceShellBand` 的半角判据会撤，而 `SYSTEM-DETACH` 那一帧
+        // 提前 return、`gravity == null` 那一支也没撤 —— 36 块地形留在窗心跟着舱室飞。
+        if (session.tier().isJump) dropSurfaceOwnership("跃迁档=${session.tier().titleZh}")
+
         // ---- 抵达前预加载：落点行星系的天体先装好，倒计时才允许开始 ----
         // 必须在 handleWarpExit 之前：同一帧里"先装天体、再处理抵达"顺序才对，
         // 反过来的话第一次抵达会因为门没开而被推迟一帧（表现为到站晚一帧）
@@ -5611,6 +11488,17 @@ class PortholeEditorHost(context: Context) {
         // ---- 抵达行星系：生成系统 + 把主星与行星挂到窗外 ----
         // 必须在 buildFlightTelemetry 之前：本帧的"已抵达"小节要读到刚生成的系统
         perfTrace("ST/handleWarpExit") { handleWarpExit(session) }
+
+        // ---- 星系离别（需求 1b）：层级从"某星系内"掉到"虚空" → 模型退远、缩成一颗像素 ----
+        // 必须排在 handleWarpExit 之后：那一帧先把窗外切成虚空档，离别模型才有黑底可站
+        // 边界判定排在离别**之前**：同一帧里"判到飞出盘外 → 清层级 → 触发离别"
+        perfTrace("ST/galaxyBoundary") { advanceGalaxyBoundary(session) }
+        perfTrace("ST/galaxyDeparture") { advanceGalaxyDeparture(session, deltaSeconds) }
+
+        // ---- 行星系超巡区间的尺度定标：按本系直径重算（`SystemCruiseBand`）----
+        // 必须排在 `handleWarpExit` 之后（抵达那一帧才有新系统）、`buildFlightTelemetry` 之前
+        // （本帧的"本档上限"要读新值）。
+        updateSupercruiseBand(cruiseSystem)
 
         // ---- 系内超巡：语义位移 → 窗外角位置 / 半角 / 轨道环 ----
         if (deltaSeconds > 0f) {
@@ -5621,12 +11509,29 @@ class PortholeEditorHost(context: Context) {
         // 必须在抵达处理之后、pending 换底之前：窗口开的那一帧先标好 applied 剖面
         perfTrace("ST/warpSkyHandoff") { advanceWarpSkyHandoff(session) }
 
+        // ---- 停靠演出（第 5b 步）：团 = 60° 构图，星系 = 模型按角径反算距离常驻 ----
+        // 必须排在 `advanceWarpSkyHandoff` 之后：那里在"窗口关了"时会 `clearVisible()`，
+        // 停靠保持要在同一帧把它重新摆好，否则模型每帧被隐藏一次（表现为闪）。
+        perfTrace("ST/structureDock") {
+            advanceStructureDock(deltaSeconds)
+            advanceStructureApproachGate(session)
+        }
+
+        // ---- 天球跟随（方案 §3）：星系内位移 → 银河带偏航 + 按桶重烘 ----
+        // 排在交接之后：交接可能刚把剖面切成程序化档，跟随要在同一帧就能接手
+        perfTrace("ST/skyFollow") { advanceSkyFollow(session) }
+
+        // ---- 跃迁疾驰档（R1–R4）：tier ≥ JUMP_SECTOR 的巡航段熄天球、拉光束、压色层 ----
+        // 排在跟随之后：疾驰档一进来就要把跟随停掉，晚一帧就会多排一张没用的烘焙
+        perfTrace("ST/warpShear") { advanceWarpShear(session, deltaSeconds) }
+
         // ---- 程序化天图（阶段 D）：跃迁途中预烘，就绪后在盖满那一帧换底 ----
         // 预烘必须每帧都试：目标一旦锁定就知道要去哪个星系，不必等到抵达才开始烘
         perfTrace("ST/proceduralSky") {
             if (DEBUG_PROCEDURAL_SKY_DEMO) runProceduralSkyDemo()
             prefetchProceduralSky(session)
             applyPendingProceduralSky()
+            dumpRequestedSkyIfReady()
         }
 
         // ---- 抵达逼近（阶段 E）：演示开关下把窗外的调试恒星重走一遍抵近 ----
@@ -5680,8 +11585,11 @@ class PortholeEditorHost(context: Context) {
                     anchorStageM = anchor,
                     windows = windows,
                     // 长度按**速度档**分级（亚光速最长 0.30 m，每升一档 +0.30 m），
-                    // 档内再按速度调整各长度档出现概率（见 `StarDustLengthTable`）
+                    // 档内再按速度调整各长度档出现概率（见 `StarDustLengthTable`）。
+                    // 疾驰档（tier ≥ JUMP_SECTOR 且逼近相位不是 PERFORMANCE）改用"光束表"：
+                    // 那一段窗外没有天球，光束是唯一内容，长度直接拉到能穿过整个窗
                     tier = session.tier(),
+                    shear = warpShearActive,
                     // 休眠窗（视锥 + R 度外）不参与 40 Hz 轮转重烘；唤醒帧强制补一份
                     dormantWindowFlags = space?.dormantWindowFlags() ?: emptyList(),
                     // 外周窗（B 档）重烘降到 10 Hz：窗还看得见，但不需要 40 Hz 的条纹相位
@@ -5700,10 +11608,22 @@ class PortholeEditorHost(context: Context) {
                 // 每帧最多重烘一扇窗（含 Δ 变化触发的脏窗队列）。
                 // `ST/starDustBake` 单独切片：里面有一次 `replaceWithMeshModel`（均值 2.74 ms、
                 // 最坏 12 ms），只有把它从 `ST/*` 里分出来才知道"这一帧贵在烘焙还是别处"（Phase 0 打点）。
-                perfTrace("ST/starDustBake") {
-                    dust.takeBake()?.let { (index, streaks) ->
-                        space?.updateStarDust(index, streaks)
-                        dustMeshUpdateCount++
+                //
+                // 启动期让路：这一帧前面已经花掉超过 [STARTUP_HEAVY_BUDGET_MS] 就不烘 ——
+                // 首份网格在模拟器上 ~1 s，与建窗 / 首次巡航叠加就是 5 s 的那一帧。
+                // `takeBake` 的脏窗队列会保留，下一帧照烘，只是晚一帧上屏。
+                val dustElapsedMs = (System.nanoTime() - frameStartNanos) / NANOS_PER_MILLISECOND
+                if (dustElapsedMs < STARTUP_HEAVY_BUDGET_MS) {
+                    perfTrace("ST/starDustBake") {
+                        // 两段分开计价：`takeBake` 是纯 Kotlin 的场计算（可缓存 / 可降频），
+                        // `updateStarDust` 里有一次 `replaceWithMeshModel`（按顶点线性，只能主线程）。
+                        // 47 ms 到底是哪一半，不拆开就只能猜（BUG-0065 §12 的教训）。
+                        val baked = perfTrace("ST/starDustField") { dust.takeBake() }
+                        if (baked != null) {
+                            val (index, streaks) = baked
+                            perfTrace("ST/starDustSwap") { space?.updateStarDust(index, streaks) }
+                            dustMeshUpdateCount++
+                        }
                     }
                 }
                 // 窗刚吸附、还没有几何时立刻按当前 Δ 补一份
@@ -5737,15 +11657,31 @@ class PortholeEditorHost(context: Context) {
                     // 这一行是平板"锁定"按钮的唯一依据（见 FlightSession.lockHeadingCandidate）
                     headingCandidate = session.headingCandidate,
                     canLockHeadingCandidate = session.canLockHeadingCandidate,
+                    dockedStructure = dockedStructureTargetOf(session),
+                    // 本档上限按当前行星系定标（小系里远低于 200c，见 `SystemCruiseBand`）
+                    supercruiseBand = session.supercruiseBand(),
                 )
+            // 降落评估（按钮可用性 / 全息盘颜色 / 状态一句话都在里面）。
+            // 不放进 `buildFlightTelemetry`：`navigation` 不该依赖 `landing`（2026-11-21）
+            landingReadout = currentLandingReadout()
         }
         if (DEBUG_FLIGHT_INPUT_LOG) logFlightInput(session, state, deltaSeconds)
         // HUD 放在遥测之后：面板读的就是本帧刚生成的 `telemetry`，
         // 与驾驶台读数不可能出现"两份数字"（§5.2 的 ①② 两区共用同一份格式化结果）
         // 导航球排在 HUD **之前**：它先处理标定物抓握，抓握期间 HUD 要让出握持键
         // （同一颗握持键不能同时拖两颗球）
+        // 全息星图：每帧喂"飞船在世界里的位置 + 是否在跃迁途中"，标记据此换材质。
+        // 必须排在 `handleWarpExit` / 系内超巡之后：抵达那一帧 `location` 才刚更新，
+        // 排前面标记会晚一帧落到新星系。
+        perfTrace("ST/starMap") { advanceStarMap(session) }
         perfTrace("ST/updateNavSphere") { updateNavSphere(session, state) }
         perfTrace("ST/updateHud") { updateHud(session, state, deltaSeconds) }
+        // 存档（P1-A7）：层级变化当场写、其余 3 s 一次。必须排在 `handleWarpExit` 之后
+        // （那一帧 `location` 才是新层级），且排在 HUD 之后（不占人眼可见的更新路径）。
+        perfTrace("ST/flightSave") { persistFlightIfDue(session, deltaSeconds) }
+        // 舷窗布置落盘（P3-C1）：变更后 1 s 内写一次。排在存档之后 —— 两者都是低优先级 IO，
+        // 但布置变更更稀疏，先保证飞行存档的时序不受影响。
+        perfTrace("ST/portholeSave") { persistPortholesIfDue(deltaSeconds) }
         logTierTransition(session)
         logWarpState(session, deltaSeconds)
     }
@@ -5769,6 +11705,33 @@ class PortholeEditorHost(context: Context) {
             nameOf = { id -> warpTargeting?.targetById(id)?.name ?: HomeGalaxy.nameOf(id) },
             arrivedSystem = arrivedSystem,
         )
+    /**
+     * 推进全息星图一帧：位置与飞行状态一起喂进去。
+     *
+     * ## 为什么飞船位置"从最深那一级开始试"
+     *
+     * 星图坐标只认 id（`StarMapTargets.positionOf`）：行星系 id 比星系 id 更精确，
+     * 星系 id 比团 id 更精确。先试行星系，抵达之后标记才会落在那个星系里的具体光点上，
+     * 而不是团中心。
+     *
+     * **但要降级**（负责人 2026-11-15 决定）：`systemId` 可能根本不在星图里 ——
+     * 开局就是 `"Sol"`，于是"我在银河系"这条能解析的真话会被一起丢掉。
+     * 现在按 行星系 → 星系 → 星系团 依次试，取第一个能解析的（见 `StarMapTargets.positionOfLocation`）。
+     *
+     * 三级都解析不到（团外深空 / 星体目标）→ 标记隐藏。**不要**退到原点：
+     * 原点在星图上是一个真实存在的坐标，画错比不画更误导。
+     *
+     * @param session 飞行会话（只读：所在层级、跃迁相位）
+     */
+    private fun advanceStarMap(session: FlightSession) {
+        starMapHost.frame(
+            eyePositionM = currentEyePositionM().toVector3(),
+            // 降级解析：`systemId` 常常解析不到（开局就是 `"Sol"`），但不能因此丢掉能解析的上一级。
+            // 只有三级都解析不到才返回 null（团外深空），那时标记隐藏。
+            shipWorldMpcIn = starMapHost.shipChartPositionOf(session.location),
+            inTransit = session.warp.isInTransit,
+        )
+    }
 
     /**
      * 处理本帧的**跃迁退出**：抵达（装新天体层）与空中退出（清旧天体层）。
@@ -5880,6 +11843,302 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
+     * 推进抵达扑面：观测距从"看得见整个行星系"收到落点距（负责人 2026-11-15 口径）。
+     *
+     * ## 为什么三样东西必须共用同一个观测距
+     *
+     * 旧实现里行星走 `SystemSkyLayout`（显示约定，1.6°–34° 等分），轨道线走
+     * `SystemOrbitRings`（物理半长轴投影），两套排布连方位哈希都不同源 ⇒ 抵达第一眼
+     * 必然是"恒星浮在环外、环线绕着别的中心"。现在中心天体 + 行星（`SystemSkyFromCruise`）
+     * 与轨道线（`SystemOrbitRings.pathsOf`）拿的是**同一份** `renderCruise`：
+     * 同源 ⇒ 恒星在环心、行星连着自己的环，扑面只是观测距在收。
+     *
+     * ## 节流
+     *
+     * 天体走 `updateCruiseSkyBodies`（只写 Transform，毫秒级）每帧更新；
+     * 轨道线重建一次 79–95 ms（BUG-0065），按 [ArrivalApproach.RING_STEPS] 格节流。
+     *
+     * @param system 正在扑面的行星系
+     * @param starDir 主星天球方向（到站船头）
+     * @param deltaSeconds 本帧秒数；非正值只重画不推进
+     */
+    private fun advanceArrivalApproach(
+        system: com.spacetraveler.universe.PlanetarySystem,
+        starDir: Vec3,
+        deltaSeconds: Float,
+    ) {
+        val elapsed = arrivalApproachElapsedSeconds ?: return
+        val advanced =
+            if (deltaSeconds > 0f && deltaSeconds.isFinite()) {
+                (elapsed + deltaSeconds).coerceAtMost(ArrivalApproach.APPROACH_SECONDS.toFloat())
+            } else {
+                elapsed
+            }
+        val progress = (advanced / ArrivalApproach.APPROACH_SECONDS.toFloat()).coerceIn(0f, 1f)
+        val distanceAu =
+            ArrivalApproach.observerDistanceAu(
+                farDistanceAu = arrivalApproachFarAu,
+                nearDistanceAu = arrivalApproachNearAu,
+                progress = progress,
+            )
+        val renderCruise = ArrivalApproach.cruiseAt(distanceAu)
+        val bodies =
+            perfTrace("ST/approachBodies") {
+                SystemSkyFromCruise.bodiesOf(system, renderCruise, starDir)
+            }
+        space?.updateCruiseSkyBodies(
+            bodies = bodies,
+            centerRadiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
+            centerDistanceAu = renderCruise.distanceToStarAu(),
+            arrivalDistanceAu = arrivalApproachNearAu,
+            system = system,
+            cruise = renderCruise,
+        )
+        // 轨道线：按进度分格重建（12 格 ≈ 每 0.42 s 一次，总开销约 1 s）
+        val step = (progress * ArrivalApproach.RING_STEPS).toInt()
+        if (step != arrivalApproachRingStep) {
+            arrivalApproachRingStep = step
+            perfTrace("ST/approachOrbitRings") {
+                refreshOrbitRings(
+                    system = system,
+                    cruise = renderCruise,
+                    starStageDirection = starDir,
+                    lockedPlanetName = null,
+                    force = true,
+                )
+            }
+        }
+        if (progress >= 1f) {
+            // 终态：锁定候选与换墙重建用的那份必须是**到站**排布，不是最后一帧的插值
+            val docked = ArrivalApproach.cruiseAt(arrivalApproachNearAu)
+            val finalBodies = SystemSkyFromCruise.bodiesOf(system, docked, starDir)
+            arrivedBodies = finalBodies
+            flight?.setSystemBodies(
+                systemBodyTargetsOf(system, finalBodies, arrivalApproachNearAu),
+            )
+            refreshOrbitRings(
+                system = system,
+                cruise = docked,
+                starStageDirection = starDir,
+                lockedPlanetName = null,
+                force = true,
+            )
+            arrivalApproachElapsedSeconds = null
+            arrivalApproachRingStep = -1
+            Log.i(
+                TAG_EDITOR_HOST,
+                "ARRIVAL-APPROACH: 扑面结束 日距=${"%.4f".format(distanceAu)}AU " +
+                    "天体=${finalBodies.size} 轨道线=${orbitRingRefresh.drawnRingCount} " +
+                    "主星半角=${"%.2f".format(finalBodies.firstOrNull()?.halfAngleDegrees ?: 0f)}°",
+            )
+            return
+        }
+        arrivalApproachElapsedSeconds = advanced
+    }
+
+    /**
+     * 导航任务的目标天体在当前行星系里的**几何**（系内局部坐标，AU）。
+     *
+     * @param label 天体标签（与航点、落点判定同口径）
+     * @param centerAu 天体中心（系内局部，双精度）
+     * @param radiusAu 天体最低带半径（AU）：与逼停 / 刷回 / 地平线 / 退出壳同一个数
+     */
+    private data class WaypointBodyGeometry(
+        val label: String,
+        val centerAu: DoubleVec3,
+        val radiusAu: Double,
+    )
+
+    /**
+     * 按标签在**当前行星系**里找目标天体的中心与半径（行星在前、卫星在后）。
+     *
+     * 数据源与 `applyProximity` / 窗外天体同一份中心表（`planetCenters` / `moonEntries`），
+     * 所以"导航瞄准的点"与"画出来的那颗"不可能各算一套（BUG-0057 的教训）。
+     *
+     * **必须按显示名匹配**：生成行星系的行星名带序号后缀（`…-b` / `…-c`，见
+     * `VirtualDesignation.planetNameOf`），而 `systemBodyList()` / 航点标签用的就是显示名。
+     * 拿原始 `planet.name` 比较只对母星系成立，生成系里每一帧都会"拿不到天体几何"
+     * ⇒ 航线永远停在 `SEEKING` 且船不动（BUG-0178 根因 2，2026-11-23 模拟器实测）。
+     *
+     * @param starDir 该行星系中心在天球上的方向（`VirtualDesignation` 算显示名要用它；
+     *   与摆位时 `bodiesOf` 拿到的必须是同一个方向，否则名字会与窗外对不上）
+     * @return 找不到（不在本系 / 本帧表里没有）时 `null`
+     */
+    private fun waypointBodyGeometryOf(
+        system: PlanetarySystem,
+        planetCenters: List<DoubleVec3>,
+        moonEntries: List<Pair<Moon, DoubleVec3>>,
+        starDir: Vec3,
+        label: String,
+    ): WaypointBodyGeometry? {
+        system.planets.forEachIndexed { index, planet ->
+            val displayName = VirtualDesignation.planetNameOf(system, planet, index, starDir)
+            if (displayName == label) {
+                val center = planetCenters.getOrNull(index) ?: return@forEachIndexed
+                return WaypointBodyGeometry(
+                    label = displayName,
+                    centerAu = center,
+                    radiusAu = PlanetLanding.surfaceRadiusAuOf(planet),
+                )
+            }
+        }
+        // 卫星只有真实数据来源（太阳系月球）会产生，显示名与原始名一致；
+        // 生成器不产卫星，所以这里不重算 `moonNameOf`（将来加生成卫星时要一起改）。
+        moonEntries.forEach { (moon, center) ->
+            if (moon.name == label) {
+                return WaypointBodyGeometry(
+                    label = moon.name,
+                    centerAu = center,
+                    radiusAu = PlanetLanding.surfaceRadiusAuOf(system.id, moon),
+                )
+            }
+        }
+        return null
+    }
+
+    /** 清空三个姿态轴（导航任务结束 / 取消时用；只发"不转"，不写姿态）。 */
+    private fun clearWaypointApproachAxes(session: FlightSession?) {
+        val control = session ?: return
+        control.setAxis(FlightAxis.YAW, 0f)
+        control.setAxis(FlightAxis.PITCH, 0f)
+        control.setAxis(FlightAxis.ROLL, 0f)
+    }
+
+    /**
+     * 航线导航的**每帧推进**（A2）：转向目标天体 → 请求档位 → 给杆位 → 到接近壳就交回。
+     *
+     * ## 它只发意图
+     *
+     * 三样东西全部走 `FlightSession` 的既有入口（与驾驶台按钮同一条路）：
+     * 姿态轴（`setAxis`）、档位（`setTier`）、杆位（`setThrottleLever`）。
+     * 船位仍由本帧后面的 `advanceSystemCruise` 按"速度 → 位移 → 接近走廊 → 引力井"推进，
+     * 所以检查"有没有摆位"只需要看这里有没有写 `systemCruise` —— 没有。
+     *
+     * ## 为什么"到达"判据是退超巡壳
+     *
+     * 接近壳 = 天体物理半角 72.5°（`SurfaceProximity.CRUISE_EXIT_HALF_ANGLE_DEG`），
+     * 也就是产品切亚光速、T2/T3 接管的那一层。到了它，后续下降由地表接近的
+     * `APPROACH` 段（`ReactionSpeedLaw`，任意高度 → 200 m）负责，导航控制器必须**停手**，
+     * 否则两边同时改位置 / 姿态会互相打架。
+     *
+     * ## 档位为什么在壳外 2 倍处切成亚光速
+     *
+     * 壳内每帧都有"强制退超巡"闸门；若导航控制器每帧再请求超巡，两道闸会每帧对打并刷日志。
+     * 提前 2 倍壳距切亚光速（200 km/s 量级），从那里飞到壳只要几秒，观感是一段减速逼近。
+     */
+    private fun advanceWaypointApproach(
+        session: FlightSession,
+        state: FlightState,
+        starDir: Vec3,
+        cruise: SystemCruiseState,
+        system: PlanetarySystem,
+        planetCenters: List<DoubleVec3>,
+        moonEntries: List<Pair<Moon, DoubleVec3>>,
+    ) {
+        val label = waypointApproachLabel
+        if (label == null) {
+            waypointDistanceAu = Double.NaN
+            return
+        }
+        if (landingDescentActive || surfaceApproach.phase != SurfacePhase.IDLE) {
+            // 地表接近已经接管位置与姿态（`advanceSurfaceApproach` / 摆平段），导航必须停手。
+            // 这里不清 `waypointArrivedLabel`：航线还要靠它判定"到航点上空"。
+            waypointApproachLabel = null
+            waypointDistanceAu = Double.NaN
+            return
+        }
+        val geometry =
+            waypointBodyGeometryOf(
+                system = system,
+                planetCenters = planetCenters,
+                moonEntries = moonEntries,
+                starDir = starDir,
+                label = label,
+            )
+        if (geometry == null) {
+            Log.i(TAG_EDITOR_HOST, "NAV: 放弃 —— 当前帧拿不到天体几何 天体=$label")
+            clearWaypointApproachAxes(session)
+            waypointApproachLabel = null
+            waypointDistanceAu = Double.NaN
+            return
+        }
+        val dx = geometry.centerAu.x - cruise.xAu
+        val dy = geometry.centerAu.y - cruise.yAu
+        val dz = geometry.centerAu.z - cruise.zAu
+        val distanceAu = sqrt(dx * dx + dy * dy + dz * dz)
+        if (!distanceAu.isFinite() || distanceAu <= DEGENERATE_DISTANCE_AU) {
+            waypointDistanceAu = Double.NaN
+            return
+        }
+        // 给遥测的"还在靠近"读数（航线执行器用它判有没有进展）。
+        waypointDistanceAu = distanceAu
+        val shellAu = geometry.radiusAu / sin(SurfaceProximity.CRUISE_EXIT_HALF_ANGLE_RAD)
+        if (distanceAu <= shellAu) {
+            waypointArrivedLabel = label
+            waypointApproachLabel = null
+            clearWaypointApproachAxes(session)
+            // 交回零速：产品的地表接近会立刻接管位置（`requestLanding` 里也会 halt 前进速度），
+            // 不清的话这 1–2 帧里 200 km/s 会再吃掉几十公里高度。
+            session.setThrottleLever(ThrottleLever.ZERO_SPEED_POSITION)
+            Log.i(
+                TAG_EDITOR_HOST,
+                "NAV-ARRIVE: 天体=${geometry.label} 球心距=${"%.6f".format(distanceAu)}AU " +
+                    "接近壳=${"%.6f".format(shellAu)}AU（半角=" +
+                    "${"%.1f".format(SurfaceProximity.CRUISE_EXIT_HALF_ANGLE_DEG)}°，已交回地表接近）",
+            )
+            return
+        }
+        // 1) 转向：系内局部方向 → 天球方向 → 船体局部 → 两轴杆位
+        val localDirection = Vec3((dx / distanceAu).toFloat(), (dy / distanceAu).toFloat(), (dz / distanceAu).toFloat())
+        val skyDirection = SystemSkyFromCruise.stageDirectionOf(localDirection, starDir)
+        val bearingBody = state.shipAttitude.conjugate().rotate(skyDirection)
+        val steering = ApproachSteering.steeringCommandFor(bearingBody)
+        session.setAxis(FlightAxis.YAW, steering.yawAxis)
+        session.setAxis(FlightAxis.PITCH, steering.pitchAxis)
+        session.setAxis(FlightAxis.ROLL, 0f)
+        // 2) 档位：壳外 2 倍用行星系超巡；进到 2 倍壳以内交给亚光速（让位给强制退超巡闸门）
+        // 还要尊重**升档锁**（`FlightSession.upshiftLocked` = 天体干扰范围 / 世界视界）：
+        // 不尊重它会在刚起飞（100 m 地板）那一帧请求超巡，速度一帧冲到几千万 km/s 再被地板刷回，
+        // 模拟器实测留下"表面刷回 + 天体半角=1.91°"的假象（A2）。
+        val supercruiseOuterAu = shellAu * WAYPOINT_SUPERCRUISE_SHELL_MULTIPLE
+        val desiredTier =
+            if (session.upshiftLocked || distanceAu <= supercruiseOuterAu) {
+                ThrottleTier.SUBLIGHT
+            } else {
+                ThrottleTier.SUPERCRUISE
+            }
+        if (session.tier() != desiredTier) session.setTier(desiredTier)
+        // 3) 杆位：0.95 是本档前进行程接近满推、但**不进入越界档**（越界区从 0.96 起）
+        session.setThrottleLever(AUTOPILOT_CRUISE_LEVER)
+        // 4) 读数：1 Hz，够判"在飞 / 在转"
+        val now = System.nanoTime()
+        if (now - waypointSteerLogNanos >= WAYPOINT_STEER_LOG_INTERVAL_NANOS) {
+            waypointSteerLogNanos = now
+            val bearingLength =
+                sqrt(
+                    bearingBody.x * bearingBody.x +
+                        bearingBody.y * bearingBody.y +
+                        bearingBody.z * bearingBody.z,
+                )
+            // 船头是船体局部 −Z：内积 = 与目标的夹角余弦（只为读数，不参与控制）
+            val forwardDot =
+                if (bearingLength > 1e-6f) {
+                    (-bearingBody.z / bearingLength).coerceIn(-1f, 1f)
+                } else {
+                    1f
+                }
+            val offDegrees = Math.toDegrees(acos(forwardDot.toDouble()))
+            Log.i(
+                TAG_EDITOR_HOST,
+                "NAV: 飞向 天体=${geometry.label} 球心距=${"%.6f".format(distanceAu)}AU " +
+                    "偏差=${"%.1f".format(offDegrees)}° " +
+                    "偏航=${"%.2f".format(steering.yawAxis)} 俯仰=${"%.2f".format(steering.pitchAxis)} " +
+                    "档位=${session.tier().titleZh}",
+            )
+        }
+    }
+
+    /**
      * 超巡下推进系内语义船位，并**每帧**用径向压缩更新窗外天体。
      *
      * ## 到站后为什么先按住
@@ -5897,18 +12156,88 @@ class PortholeEditorHost(context: Context) {
      * @param state 本帧飞行状态
      * @param deltaSeconds 帧时长
      */
-    private fun advanceSystemCruise(session: FlightSession, state: FlightState, deltaSeconds: Float) {
-        val system = cruiseSystem ?: return
+    /**
+     * 把当前行星系的**直径**折成超巡速度区间，写进飞行会话（2026-11-18 负责人需求）。
+     *
+     * ## 规则
+     *
+     * > 抵达行星系时计算出巡航速度范围，星系内直径飞行最长时间为 10 分钟；
+     * > 在虚空中巡航速度则使用当前默认范围。
+     *
+     * 公式与取值见 [`SystemCruiseBand`]。这里只做两件事：挑出"现在在哪个系"、
+     * 调会话的写入口。**判定必须在组合根**——领域层不认识"当前所在系统"这件事。
+     *
+     * ## 为什么每帧调用
+     *
+     * 幂等（会话内部比较区间后才写），而"抵达 / 脱离 / 调试直达"有七八条路径
+     * （`installDebugArrival`、`handleWarpExit`、`bh`、`SYSTEM-DETACH`…）。
+     * 每帧同步一次，就不存在"某条路径忘了更新标定"这一类漏改；
+     * 与 `advanceSystemCruise` 里"每帧重算天体中心"是同一个理由。
+     *
+     * @param system 当前所在行星系；`null` = 虚空（写回默认区间）
+     */
+    private fun updateSupercruiseBand(system: PlanetarySystem?) {
+        val session = flight ?: return
+        // "已脱离"也算虚空：`cruiseSystem` 在飞出系之后**不清空**（`advanceSystemCruise`
+        // 每帧还要用它算日距），所以只判 null 会让离开太阳系之后仍在用 112c 而不是默认 200c。
+        val inVoid = system == null || detachedSystemId == system.id
+        val band = if (inVoid) SystemCruiseBand.DEFAULT else SystemCruiseBand.forSystem(system!!)
+        val before = session.supercruiseBand()
+        session.setSupercruiseBand(band)
+        if (session.supercruiseBand() == before) return
+        val spanAu = if (inVoid) 0.0 else SystemCruiseBand.spanAuOf(system!!)
+        Log.i(
+            TAG_EDITOR_HOST,
+            String.format(
+                Locale.US,
+                "SYSTEM-CRUISE-BAND: 系=%s 直径=%.2fAU 超巡=%.0f…%.0fkm/s（直径用时=%.0fs）",
+                if (inVoid) "（虚空）" else system!!.id,
+                spanAu,
+                band.min,
+                band.max,
+                if (inVoid) 0.0 else SystemCruiseBand.transitSeconds(spanAu, band),
+            ),
+        )
+    }
+
+    private fun advanceSystemCruise(session: FlightSession, state: FlightState, deltaSeconds: Float) {        val system = cruiseSystem ?: return
         val starDir = cruiseStarDirection ?: return
         if (session.location.systemId == null) return
-        // 抵达扑面未结束：保留 SystemSkyLayout 的 14° 真球，禁止超巡改写半角
-        val approachProgress = space?.starApproachProgress() ?: 1f
-        if (approachProgress < 1f) return
+        // 抵达扑面未结束：窗外三样东西（中心天体 / 行星 / 轨道线）共用插值观测距，
+        // 这一段时间**不积分船位**（玩家看到的"扑面"是观测距在收，不是船在飞）。
+        if (arrivalApproachElapsedSeconds != null) {
+            advanceArrivalApproach(system, starDir, deltaSeconds)
+            return
+        }
         val cruise = systemCruise ?: return
         val arrivalAu =
             if (cruiseArrivalDistanceAu > 0.0) cruiseArrivalDistanceAu else cruise.distanceToStarAu()
         val centerRadiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
         val tier = session.tier()
+        // 本帧参与"接近走廊"与"贴地判定"的天体中心：主星 + 行星 + 卫星。
+        // 只算一次，两个消费者共用（走廊限速 / 贴地判定；以前 `applyProximity` 内部各算一遍）。
+        val planetCenters = SystemSkyFromCruise.planetCentersLocalAuDouble(system)
+        val moonEntries = SystemSkyFromCruise.moonsWithCentersLocalAu(system)
+        // ---- 着陆锁存：已经停在 5 m 悬停上，本帧不推进船位（见 `LandingHold`）----
+        // 判据里有 `escapeConeAligned`，那是**上一帧**的读数（本帧要等 `live` 算完才有）：
+        // 差一帧对"起飞"没有影响，而把这一帧的位移按 0 算才是"停得住"的关键。
+        val takeoffRequested =
+            landedLatched &&
+                session.escapeConeAligned &&
+                session.throttleLever() >= LandingHold.TAKEOFF_LEVER
+        if (takeoffRequested) {
+            landedLatched = false
+            // 必须同时把控制器推到 TAKEOFF：只清锁存的话它仍停在 DOCKED，
+            // 每帧把船重新摆回 5 m，船起不来（两条解锁路径必须落到同一个状态）。
+            surfaceApproach.beginTakeoff()
+            Log.i(
+                TAG_EDITOR_HOST,
+                "SURFACE-GATE: 起飞 天体=${landedBodyLabel ?: "?"} " +
+                    "杆位=${formatFixed(session.throttleLever())}（背对天体，解除着陆锁存）",
+            )
+        }
+        val heldOnSurface = landedLatched
+
         // 系内两个档都用语义位移推进船位。
         // 亚光速也必须推进：干扰范围内禁止升档（见下方升档锁），如果亚光速不移动船位，
         // 玩家就永远走不出退出壳 —— 那是死锁，不是"落地准备"。
@@ -5923,21 +12252,106 @@ class PortholeEditorHost(context: Context) {
                 skyDirection = state.headingDirection(),
                 starStageDirection = starDir,
             )
+        // ---- 航线导航（A2）：转向 / 档位 / 杆位，只发意图，不摆位 ----
+        advanceWaypointApproach(
+            session = session,
+            state = state,
+            starDir = starDir,
+            cruise = cruise,
+            system = system,
+            planetCenters = planetCenters,
+            moonEntries = moonEntries,
+        )
         if (tier == ThrottleTier.SUPERCRUISE || tier == ThrottleTier.SUBLIGHT) {
+            // 已着陆（`LandingHold` 锁存中）：本帧不给位移。`FlightDynamics` 每帧都会按杆位
+            // 重新加速，若照常积分，船就会带着 200 km/s 沿地表滑走（2026-11-18 实测 0.2 s 就飞了）。
+            val forwardKmPerSecond =
+                if (heldOnSurface) 0.0 else state.velocity.forwardKmPerSecond.toDouble()
             val requestedAu =
                 SystemCruiseState.distanceAuOf(
-                    forwardKmPerSecond = state.velocity.forwardKmPerSecond.toDouble(),
+                    forwardKmPerSecond = forwardKmPerSecond,
+                    deltaSeconds = deltaSeconds.toDouble(),
+                )
+            // 接近走廊（A1）：按"到最近天体的闭合速度 ≤ 距离 ÷ 10 s"限速。
+            // 没有它，超巡一帧位移约 10⁶ km（≈78 个地球直径），会直接穿过退出壳
+            // 到地表以下再被刷回 —— 那是救援，不是降落（见 `ApproachCorridor` 类注释）。
+            val corridorAu =
+                ApproachCorridor.clampedStepAu(
+                    requestedAu = requestedAu,
+                    headingLocal = headingLocal,
+                    shipAu = DoubleVec3(cruise.xAu, cruise.yAu, cruise.zAu),
+                    bodyCentersAu =
+                        buildList(planetCenters.size + moonEntries.size + 1) {
+                            add(DoubleVec3.ZERO)
+                            addAll(planetCenters)
+                            moonEntries.forEach { (_, center) -> add(center) }
+                        },
                     deltaSeconds = deltaSeconds.toDouble(),
                 )
             val stepAu =
                 SystemCruiseState.gravityWellCappedStepAu(
-                    requestedAu = requestedAu,
+                    requestedAu = corridorAu,
                     distanceToStarAu = cruise.distanceToStarAu(),
                     arrivalDistanceAu = arrivalAu,
                     deltaSeconds = deltaSeconds.toDouble(),
                 )
             live = cruise.advance(headingLocal, stepAu)
+        } else {
+            // 跃迁档：**按真实速度**推进出发系的语义船位（2026-11-15，BUG-0099）。
+            //
+            // 旧实现只在低速 / 超巡积分，于是升到行星系跃迁档之后这个系的船位就冻住了：
+            // 主星、行星、轨道线全部钉在原地，玩家一边读着 0.55–4 ly/s 一边看到
+            // 轨道线「一直顶在前方」。按 0.55 ly/s 算，一帧就走 ~555 AU ——
+            // 出发系本来就该在一两帧内退到幕后，这正是真实尺度下的结果。
+            //
+            // 不走引力井限速：那道限速是"抵达时别把主星甩出去"的保护，
+            // 离站方向没有任何理由减速，否则又会变回"长时间停在原地"。
+            live =
+                cruise.advance(
+                    headingLocal,
+                    SystemCruiseState.distanceAuOf(
+                        forwardKmPerSecond = state.velocity.forwardKmPerSecond.toDouble(),
+                        deltaSeconds = deltaSeconds.toDouble(),
+                    ),
+                )
         }
+        // ---- 已飞出这个行星系：窗外不再挂它的任何东西（2026-11-15，BUG-0099）----
+        //
+        // 判据用**到主星距离 > 最外轨道 × 4**：那一刻恒星只剩像素点、轨道线缩成
+        // 几个角秒，继续画既看不见又每帧重建（`replaceWithMeshModel` 79–95 ms，
+        // 见 BUG-0065）。清一次并锁存，等下一次抵达把 `cruiseSystem` 换成新系时自动复位。
+        val liveDistanceAu = live.distanceToStarAu()
+        if (liveDistanceAu > departureDetachDistanceAu(system)) {
+            systemCruise = live
+            if (detachedSystemId != system.id) {
+                detachedSystemId = system.id
+                flight?.setSystemBodies(emptyList())
+                session.setUpshiftLocked(false)
+                // 升档锁存也要清：它记录的是"贴着某个天体"，离开这个系之后不再成立
+                upshiftLockLatched = false
+                escapeConeLatched = false
+                space?.clearSkyBodies()
+                space?.clearOrbitRings()
+                space?.clearStarGlare()
+                // T2 窗面 / T3 地形 / 地面天空一起撤：这一帧下面直接 return，走不到
+                // `advanceSurfaceShellBand`，旧版因此把 36 块地形留在窗心（BUG-0127）
+                dropSurfaceOwnership("SYSTEM-DETACH ${system.id}")
+                space?.setCenterBodyVisible(false)
+                orbitRingRefresh.reset()
+                contactBodyLabel = null
+                contactAltitudeM = 0.0
+                contactHalfAngleDegrees = 0f
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "SYSTEM-DETACH: 已离开 ${system.id}（日距=${"%.1f".format(liveDistanceAu)}AU，" +
+                        "门槛=${"%.1f".format(departureDetachDistanceAu(system))}AU），" +
+                        "窗外天体 / 轨道线 / 恒星眩光 / 贴地地形已撤下",
+                )
+            }
+            return
+        }
+        // 重新回到门槛以内（例：刚抵达新系统、或倒车回来）：撤掉锁存
+        if (detachedSystemId == system.id) detachedSystemId = null
         // ---- 主星 / 行星：退出超巡壳 + 穿模刷回 ----
         // 判据统一用**物理半角**（`asin(R/d)`），不用高度：高度门槛对小的天体太松、
         // 对大的太紧，而"天体占满视野"对每个天体都是同一个意思。
@@ -5951,6 +12365,26 @@ class PortholeEditorHost(context: Context) {
         contactBodyLabel = null
         contactAltitudeM = 0.0
         contactHalfAngleDegrees = 0f
+        // ---- 天体世界视界（负责人 2026-11-19 第 1、2 条）的三个聚合量 ----
+        // 声明在 `applyProximity` **之前**：它是局部函数，只能看见它上方声明的变量。
+        // 速度上限取所有天体的最小值（同时压在两颗视界里时听最严的）；
+        // 视界线只画张角最大的那颗（卫星挂在行星大气里时两圈同名黄线分不清谁是谁）。
+        var horizonSpeedCapKmPerSecond = Double.POSITIVE_INFINITY
+        var horizonSublevelThisFrame = false
+        var horizonRingCenterAu: DoubleVec3? = null
+        var horizonRingHalfAngleDeg = 0f
+        var horizonRingBodyLabel: String? = null
+
+        // ---- 降落评估的候选天体（负责人 2026-11-19 第 3 条）----
+        // 选"离地**最低**、且有解析高度场"的那颗：它才是船正下方要落上去的地面。
+        // 用最低高度而不是最大半角，是因为卫星挂在行星大气里时半角更大的是行星，
+        // 但船真正贴着的是卫星的山坡。
+        var landingCandidateAltitudeM = Double.POSITIVE_INFINITY
+        var landingCandidateCenterAu: DoubleVec3? = null
+        var landingCandidateTerrain: TerrainHeightField? = null
+        var landingCandidateSurfaceRadiusM = 0.0
+        var landingCandidateUpUnit: DoubleVec3? = null
+        var landingCandidateLabel: String? = null
 
         /**
          * 处理一个天体：先把跨过退出壳的那一帧收回到壳上，再判刷回 / 退出超巡。
@@ -5966,13 +12400,18 @@ class PortholeEditorHost(context: Context) {
          * 现在岩质行星按 `landing-and-terrain.md` §7.2 求真实高度：
          * `离地 = |船位 − 中心| − (表面半径 + heightAt(方向))`，到 5 m 就悬停。
          *
-         * 气巨 / 冰巨 / 中心天体仍走平均球面 + 间隙：云顶与光球没有高度场，
-         * 拿地形函数去采它们会得到"根本不存在的山脉"。
+         * 气巨 / 冰巨与恒星（P2-B7，2026-11-23）改走**平坦伪高度场**：接触面就是
+         * 云顶 / 光球那个半径，`heightM` 恒 0，降落判定恒 `READY`。
+         * 仍走平均球面 + 间隙的只剩**黑洞**（`ACCRETION_SHADOW` 的地面画面未定，
+         * 见 `PlanetLanding.centerProfileOf`）。
          *
          * @param bodyCenterAu 天体中心（AU，**双精度**：Float 在 1 AU 处 ULP ≈ 9 km）
          * @param radiusAu 最低带半径（AU，与 T2 着色器 / T1 代理同一个数）
-         * @param terrain 岩质行星的解析高度场；`null` = 走平均球面路径
+         * @param terrain 解析高度场（岩质 = 真实地形，非岩质 = 平坦伪场）；
+         *   `null` = 走平均球面路径（目前只有黑洞）
          * @param surfaceRadiusM 平均球面半径（米）。[terrain] 非空时与它同一颗球
+         * @param horizonEnvelope 这颗天体的世界视界包络（`WorldHorizon.envelopeOf`）；
+         *   `null` = 不参与视界规则（主星：光球不可着陆，给它画一圈"世界边界"没有语义）
          * @param label 天体名（只用于接触日志）
          */
         fun applyProximity(
@@ -5980,6 +12419,7 @@ class PortholeEditorHost(context: Context) {
             radiusAu: Double,
             terrain: TerrainHeightField?,
             surfaceRadiusM: Double,
+            horizonEnvelope: WorldHorizon.Envelope?,
             label: String,
         ) {
             val distanceBefore = distanceAuFrom(cruise, bodyCenterAu)
@@ -5995,14 +12435,13 @@ class PortholeEditorHost(context: Context) {
                 distanceAfter = distanceAuFrom(live, bodyCenterAu)
             }
             val halfAngle = CelestialDepthCompression.halfAngleRadOf(radiusAu, distanceAfter)
-            if (halfAngle > maxHalfAngleRad) {
-                maxHalfAngleRad = halfAngle
-                interfererCenterAu = bodyCenterAu
-            }
-            if (terrain != null) {
-                // 扫掠：一帧 3.2 km（200 km/s × 16 ms）比最细地形特征（约 2.5 km）还远，
-                // 单点采样会整座山漏过去（见 SurfaceContact.SWEEP_SAMPLES）
-                val sample =
+            // 本帧这颗天体的**真实离地高度**（米）：有高度场（岩质 / 非岩质平坦场）走扫掠最小值，
+            // 其余（目前只有黑洞）走平均球面。HUD 的「天体」行要的是这个数，
+            // 而不是只有撞停那一刻才有的读数（见 BUG-0064）。
+            val sample =
+                if (terrain != null) {
+                    // 扫掠：一帧 3.2 km（200 km/s × 16 ms）比最细地形特征（约 2.5 km）还远，
+                    // 单点采样会整座山漏过去（见 SurfaceContact.SWEEP_SAMPLES）
                     SurfaceContact.minimumAlong(
                         fromAu = DoubleVec3(cruise.xAu, cruise.yAu, cruise.zAu),
                         toAu = DoubleVec3(live.xAu, live.yAu, live.zAu),
@@ -6010,8 +12449,85 @@ class PortholeEditorHost(context: Context) {
                         surfaceRadiusM = surfaceRadiusM,
                         field = terrain,
                     )
-                if (SurfaceContact.hasTouchedDown(sample.altitudeM)) {
-                    val holdDistanceM = SurfaceContact.holdDistanceM(sample, surfaceRadiusM, terrain)
+                } else {
+                    null
+                }
+            val altitudeM =
+                sample?.altitudeM
+                    ?: (CelestialDepthCompression.surfaceAltitudeAu(distanceAfter, radiusAu) *
+                        SurfaceProximity.METERS_PER_AU)
+            if (halfAngle > maxHalfAngleRad) {
+                maxHalfAngleRad = halfAngle
+                interfererCenterAu = bodyCenterAu
+                contactBodyLabel = label
+                contactAltitudeM = altitudeM
+            }
+            // ---- 天体世界视界（负责人 2026-11-19 第 1、2 条）----
+            // 三条推论都在 `WorldHorizon` 里，这里只做"在多颗天体之间取最紧的那个"：
+            // 速度上限取最小值（同时压在两颗天体的视界里时听最严的），视界线只画张角最大的
+            // （卫星挂在行星大气里时两圈同名黄线会分不清谁是谁）。
+            // ---- 降落评估的候选（负责人 2026-11-19 第 3 条）----
+            // 只在"有解析高度场"的天体里挑最低离地的那颗（岩质 = 真实地形，
+            // 气巨 / 恒星 = 平坦伪场；黑洞没有场，不参与）。方向按 (船位 − 球心) 归一，
+            // 与 `SurfaceContact.sample` 同一套约定（那边也是"方向从球心指出"）。
+            if (sample != null && terrain != null && sample.altitudeM < landingCandidateAltitudeM) {
+                val dx = live.xAu - bodyCenterAu.x
+                val dy = live.yAu - bodyCenterAu.y
+                val dz = live.zAu - bodyCenterAu.z
+                landingCandidateAltitudeM = sample.altitudeM
+                landingCandidateCenterAu = bodyCenterAu
+                landingCandidateTerrain = terrain
+                landingCandidateSurfaceRadiusM = surfaceRadiusM
+                landingCandidateUpUnit = DoubleVec3(dx, dy, dz).normalized()
+                landingCandidateLabel = label
+            }
+            if (horizonEnvelope != null) {
+                val speedCap = WorldHorizon.speedCapKmPerSecond(altitudeM, horizonEnvelope.horizonAltitudeM)
+                if (speedCap < horizonSpeedCapKmPerSecond) horizonSpeedCapKmPerSecond = speedCap
+                if (WorldHorizon.forcesSublevelAt(altitudeM, horizonEnvelope.horizonAltitudeM)) {
+                    horizonSublevelThisFrame = true
+                }
+                val ringDistanceM = distanceAfter * SurfaceProximity.METERS_PER_AU
+                val ringHalfAngle =
+                    WorldHorizon.ringHalfAngleDegrees(
+                        horizonEnvelope.horizonRadiusM,
+                        ringDistanceM,
+                    )
+                // 三道闸：①玩家设置里没有关掉视界圈（只关画线，限速/退巡航不受影响）；
+                // ②眼已飞出视界球面（站在壳里看不到壳的边界，这是"表面看不见、
+                // 飞出 1.2 × 大气层高度才看到"的唯一判据）；③这一圈在天上够大
+                // （远处每颗行星前不多画一个亮点）。
+                val ringDrawable =
+                    horizonRingSettings.ringVisible &&
+                        WorldHorizon.shouldDrawRing(ringHalfAngle, horizonRingVisible) &&
+                        WorldHorizon.eyeOutsideHorizonShell(horizonEnvelope.horizonRadiusM, ringDistanceM)
+                if (ringDrawable && ringHalfAngle > horizonRingHalfAngleDeg) {
+                    horizonRingHalfAngleDeg = ringHalfAngle
+                    horizonRingCenterAu = bodyCenterAu
+                    horizonRingBodyLabel = label
+                }
+            }
+            if (sample != null && terrain != null) {
+                // 飞行模式 100 m 地板（用户 2026-11-19）：贴到地板就重置回地板高度、不锁存。
+                // 5 m 那一档属于降落模式（尚未实现，见 `SurfaceContactMode.LANDING`）。
+                if (SurfaceContact.reachedFloor(sample.altitudeM, surfaceMode.floorAltitudeM)) {
+                    // 船**当前**方向（天体坐标）：刷回要同时保证"船正下方"也在地板之上，
+                    // 否则船停在一座山旁边时，按扫掠最低点算出来的刷回距离仍然让船陷在山里。
+                    val shipDirectionUnit =
+                        SurfaceContact.sample(
+                            shipAu = DoubleVec3(live.xAu, live.yAu, live.zAu),
+                            bodyCenterAu = bodyCenterAu,
+                            surfaceRadiusM = surfaceRadiusM,
+                            field = terrain,
+                        ).directionUnit
+                    val holdDistanceM =
+                        SurfaceContact.holdDistanceM(
+                            sample = sample,
+                            surfaceRadiusM = surfaceRadiusM,
+                            field = terrain,
+                            floorAltitudeM = surfaceMode.floorAltitudeM,
+                            shipDirectionUnit = shipDirectionUnit,
+                        )
                     live =
                         SurfaceProximity.snapToDistanceAu(
                             cruise = live,
@@ -6019,33 +12535,126 @@ class PortholeEditorHost(context: Context) {
                             targetDistanceAu = holdDistanceM / SurfaceProximity.METERS_PER_AU,
                         )
                     didSnap = true
-                    contactBodyLabel = label
-                    contactAltitudeM = sample.altitudeM
                 }
-            } else {
+            } else if (terrain == null) {
                 val altitude = CelestialDepthCompression.surfaceAltitudeAu(distanceAfter, radiusAu)
                 if (SurfaceProximity.shouldSnapToSurface(altitude, radiusAu)) {
                     live = SurfaceProximity.snapOutsideBodyDouble(live, bodyCenterAu, radiusAu)
                     didSnap = true
-                    contactBodyLabel = label
-                    contactAltitudeM = altitude * SurfaceProximity.METERS_PER_AU
                 }
             }
         }
 
-        applyProximity(DoubleVec3.ZERO, centerRadiusAu, terrain = null, surfaceRadiusM = 0.0, label = "主星")
-        val planetCenters = SystemSkyFromCruise.planetCentersLocalAuDouble(system)
-        system.planets.forEachIndexed { index, planet ->
-            val center = planetCenters.getOrNull(index) ?: return@forEachIndexed
-            val field = terrainFieldOf(planet)
+        // 分段埋点：这一段是"贴表面时一帧 3 秒"的头号嫌疑（解析高度场扫掠），
+        // 单列一片才能和下面重建天体几何分开量（见 `FRAME:` 的明细）
+        perfTrace("ST/cruiseProximity") {
+            // 中心天体（P2-B7）：恒星 / 中子星 / 白矮星给平坦伪高度场，接触面 = 光球半径。
+            // 黑洞的视觉档是 null（地面画面未定），这里仍退回平均球面 + 间隙。
+            val centerProfile =
+                PlanetLanding.centerProfileOf(system.centerKind, system.centerMassSolar)
             applyProximity(
-                bodyCenterAu = center,
-                radiusAu = PlanetLanding.surfaceRadiusAuOf(planet),
-                terrain = field,
-                surfaceRadiusM = PlanetLanding.profileOf(planet).surfaceRadiusM,
-                label = planet.name,
+                DoubleVec3.ZERO,
+                centerRadiusAu,
+                terrain = centerProfile?.let { centerTerrainFieldOf(system, it.surfaceRadiusM) },
+                surfaceRadiusM = centerProfile?.surfaceRadiusM ?: 0.0,
+                horizonEnvelope = null,
+                // 显示名（与 `systemBodyList()` / 航点标签同一份）：中心天体作为航线航点时，
+                // `LandingTargetGuard` 要拿它跟导航目标比，用 `centerLabel`（"黑洞" / "恒星"）
+                // 会永远比不中（BUG-0178 根因 2 的同型）。
+                label = VirtualDesignation.centerNameOf(system, starDir),
             )
+            system.planets.forEachIndexed { index, planet ->
+                val center = planetCenters.getOrNull(index) ?: return@forEachIndexed
+                val field = terrainFieldOf(planet)
+                applyProximity(
+                    bodyCenterAu = center,
+                    radiusAu = PlanetLanding.surfaceRadiusAuOf(planet),
+                    terrain = field,
+                    surfaceRadiusM = PlanetLanding.profileOf(planet).surfaceRadiusM,
+                    horizonEnvelope = PlanetLanding.horizonEnvelopeOf(planet),
+                    // 同上：生成行星系的原始名是 `"<系统 id> b"`，航点用的是显示名 `…-b`。
+                    label = VirtualDesignation.planetNameOf(system, planet, index, starDir),
+                )
+            }
+            // 卫星：与行星走同一条判据（半角退出壳 + 解析高度场刷回）。
+            // 卫星一律是固体，所以 `terrain` 恒非空 —— 贴到月球表面时用的是真实高度，
+            // 而不是"平均球面 + 间隙"（后者会把 8.7 km 的山峰当成平地穿过去）。
+            moonEntries.forEach { (moon, center) ->
+                val profile = PlanetLanding.profileOf(system.id, moon)
+                applyProximity(
+                    bodyCenterAu = center,
+                    radiusAu = PlanetLanding.surfaceRadiusAuOf(system.id, moon),
+                    terrain = terrainFieldOf(system.id, moon),
+                    surfaceRadiusM = profile.surfaceRadiusM,
+                    horizonEnvelope = PlanetLanding.horizonEnvelopeOf(system.id, moon),
+                    label = moon.name,
+                )
+            }
+            // ---- 视界内的速度上限（正负前进 + 侧移一起夹）----
+            if (horizonSpeedCapKmPerSecond.isFinite()) {
+                val magnitudeBefore = session.state.value.velocity.magnitude()
+                session.clampSpeedKmPerSecond(horizonSpeedCapKmPerSecond)
+                val magnitudeAfter = session.state.value.velocity.magnitude()
+                if (magnitudeAfter + 1e-6 < magnitudeBefore && !horizonSpeedCapLogged) {
+                    horizonSpeedCapLogged = true
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "WORLD-HORIZON: 进入天体世界视界，限速 ${"%.3f".format(magnitudeBefore)} → " +
+                            "${"%.3f".format(magnitudeAfter)} km/s（上限=${"%.3f".format(horizonSpeedCapKmPerSecond)} km/s）",
+                    )
+                }
+            } else if (horizonSpeedCapLogged) {
+                horizonSpeedCapLogged = false
+                Log.i(TAG_EDITOR_HOST, "WORLD-HORIZON: 飞出天体世界视界，限速解除")
+            }
+            // ---- 视界线（画在张角最大的那颗天体上）----
+            val ringCenter = horizonRingCenterAu
+            if (ringCenter != null) {
+                val skyAxis =
+                    SystemSkyFromCruise.stageDirectionOf(
+                        localDirection =
+                            Vec3(
+                                (ringCenter.x - live.xAu).toFloat(),
+                                (ringCenter.y - live.yAu).toFloat(),
+                                (ringCenter.z - live.zAu).toFloat(),
+                            ),
+                        starStageDirection = starDir,
+                    )
+                // 天球方向 → 画圈用的世界（Stage）方向，见 `ringWorldAxis` 的说明（BUG-0145）
+                space?.showWorldHorizonRing(
+                    ringWorldAxis(state.skyRotation, skyAxis, awayFromBody = false),
+                    horizonRingHalfAngleDeg,
+                )
+                if (!horizonRingVisible) {
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "WORLD-HORIZON: 视界线亮起 天体=${horizonRingBodyLabel ?: "?"} " +
+                            "角半径=${"%.2f".format(horizonRingHalfAngleDeg)}°（已飞出视界球面，圈贴在天体轮廓外侧）",
+                    )
+                }
+                horizonRingVisible = true
+            } else if (horizonRingVisible) {
+                space?.clearWorldHorizonRing()
+                horizonRingVisible = false
+                Log.i(TAG_EDITOR_HOST, "WORLD-HORIZON: 视界线收起（眼在视界球内，或角半径不足 0.5°）")
+            }
+            // 本帧聚合结果直接留给下面的强制亚光速闸门读（不需要第二遍赋值）
         }
+        // ---- 降落：地表接近（由驾驶台「降落」按钮 / `landing start` 开启 `SurfaceApproach`）----
+        // 航线先推进（只发意图 / 开始降落 / 起飞，**不改船位**），再由接近流程落成本帧船位；
+        // 这样"停靠当帧起飞"不会多等一帧。
+        advanceRoute(deltaSeconds)
+        // 顺序很关键：先把阶段推进（可能沿径向 / 切向摆位），再做评估 —— 这样本帧的盘面 / 读数
+        // 描述的是**接近之后**的位置，界面上不会出现"读数还停在上一帧高度"的滞后。
+        if (landingDescentActive) live = advanceSurfaceApproach(live, deltaSeconds)
+        updateLandingAssessment(
+            bodyCenterAu = landingCandidateCenterAu,
+            terrain = landingCandidateTerrain,
+            surfaceRadiusM = landingCandidateSurfaceRadiusM,
+            upUnit = landingCandidateUpUnit,
+            altitudeM = landingCandidateAltitudeM,
+            label = landingCandidateLabel,
+        )
         systemCruise = live
         // 面板「天体」行的次读数：本帧张角最大的那个天体（与干扰判据同一个数）
         contactHalfAngleDegrees = Math.toDegrees(maxHalfAngleRad).toFloat()
@@ -6085,7 +12694,8 @@ class PortholeEditorHost(context: Context) {
                 )
             lastEscapeAxisStageDirection = escapeAxis
             space?.showEscapeRing(
-                axis = escapeAxis,
+                // 天球方向 → 画圈用的世界（Stage）方向，见 `ringWorldAxis`（BUG-0145）
+                axis = ringWorldAxis(state.skyRotation, escapeAxis, awayFromBody = true),
                 halfAngleDegrees = (SurfaceProximity.ESCAPE_CONE_FULL_ANGLE_DEG / 2.0).toFloat(),
                 aligned = escapeCone,
             )
@@ -6140,7 +12750,9 @@ class PortholeEditorHost(context: Context) {
         // 这时每帧压回亚光速会让船永远离不开地面（见下面的 halt 闸门）。
         val forceSublight =
             SurfaceProximity.shouldForceSublightInCone(interferenceActive, escapeCone) ||
-                (didSnap && !escapeCone)
+                (didSnap && !escapeCone) ||
+                // 天体世界视界：这是**无条件**的硬边界（先于逃逸锥），大气层里没有"背对就能巡航"这一说
+                horizonSublevelThisFrame
         if (SurfaceProximity.shouldApplyForcedSublight(
                 interferenceActive = forceSublight,
                 alreadySublight = tier == ThrottleTier.SUBLIGHT,
@@ -6162,43 +12774,96 @@ class PortholeEditorHost(context: Context) {
                     "（天体半角=${"%.2f".format(Math.toDegrees(maxHalfAngleRad))}° " +
                     "门槛=${"%.1f".format(SurfaceProximity.CRUISE_EXIT_HALF_ANGLE_DEG)}°" +
                     (if (didSnap) "，表面刷回" else "") +
-                    (if (abortedWarp) "，已中止跃迁" else "") + "）",
+                    (if (abortedWarp) "，已中止跃迁" else "") +
+                    (if (horizonSublevelThisFrame) "，进入天体世界视界" else "") +
+                    "）",
             )
         }
         if (didSnap) {
-            // 亚光速贴着球面：动力学每帧都按杆位重新加速，只归零一次下一帧就回来了，
-            // 所以只要还在间隙内就每帧压住。日志只在"进入接触"那一次打，避免刷屏。
-            //
-            // **背对天体时不再归零**：否则"贴地 → 转身 → 推满"这条逃逸路径会卡死 ——
-            // 刷回把船按在壳上、归零把这一帧攒的速度清掉，每帧都从 0 起步；
-            // 玩家看到的是"推满油门，离地速度 0，几乎不动"。
-            if (!escapeCone) session.haltForwardSpeed()
+            // 刷回之后**先前进速度归零**：地板是 100 m，若不清零，满杆推力下一帧又会把船
+            // 按 200 km/s 推向地表 —— 每帧刷回一次，观感是"贴着地面磨"。
+            session.haltForwardSpeed()
+            // **锁存只属于降落模式**（2026-11-19 产品口径）：飞行模式贴到地板就重置高度再继续飞。
+            val nextLatched =
+                if (surfaceMode.latchesOnFloor) {
+                    LandingHold.nextLatched(
+                        latched = landedLatched,
+                        touchedDown = true,
+                        escapeConeAligned = escapeCone,
+                        leverPosition = session.throttleLever(),
+                    )
+                } else {
+                    false
+                }
+            landedLatched = nextLatched
+            // 起飞：降落锁存被解除（背对天体 + 杆位过起飞线）→ 切回飞行模式，
+            // 地板回到 100 m，否则船会被 5 m 地板钉在地面上再也飞不出去。
+            if (surfaceMode == SurfaceContactMode.LANDING && !nextLatched && !landingDescentActive) {
+                surfaceMode = SurfaceContactMode.FLIGHT
+                Log.i(TAG_EDITOR_HOST, "LANDING: 起飞，切回飞行模式（地板=${surfaceMode.floorAltitudeM}m）")
+            }
             if (!surfaceContactLatched) {
                 surfaceContactLatched = true
                 Log.i(
                     TAG_EDITOR_HOST,
-                    "SURFACE-GATE: 触地悬停 天体=${contactBodyLabel ?: "?"} " +
+                    "SURFACE-GATE: 贴到地板 天体=${contactBodyLabel ?: "?"} " +
                         "最小离地=${"%.2f".format(contactAltitudeM)}m " +
-                        "悬停=${"%.1f".format(SurfaceContact.HOVER_ALTITUDE_M)}m " +
-                        (if (escapeCone) "（贴地但已背对天体，允许加速脱离）" else "（表面刷回，前进速度归零）"),
+                        "地板=${"%.1f".format(surfaceMode.floorAltitudeM)}m " +
+                        "模式=${surfaceMode.name}" +
+                        if (surfaceMode.latchesOnFloor) {
+                            "（锁存，起飞需背对天体且杆位≥${"%.2f".format(LandingHold.TAKEOFF_LEVER)}）"
+                        } else {
+                            "（已重置到地板高度，前进速度归零，可继续飞）"
+                        },
+                )
+            }
+            if (nextLatched && landedBodyLabel != contactBodyLabel) {
+                landedBodyLabel = contactBodyLabel
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "SURFACE-GATE: 已着陆 天体=${contactBodyLabel ?: "?"} " +
+                        "离地=${"%.1f".format(contactAltitudeM)}m " +
+                        "起飞条件=背对天体且杆位≥${"%.2f".format(LandingHold.TAKEOFF_LEVER)}" +
+                        "（当前杆位=${formatFixed(session.throttleLever())}）",
                 )
             }
         } else if (surfaceContactLatched && !forceSublight) {
             // 离开间隙且已退出强制亚光速航程：解除锁存，下一次接触还能再报一次
             surfaceContactLatched = false
+            landedLatched = false
+            landedBodyLabel = null
             Log.i(TAG_EDITOR_HOST, "SURFACE-GATE: 已离开表面间隙，恢复推进")
         }
         val liveDistance = live.distanceToStarAu()
-        val bodies = SystemSkyFromCruise.bodiesOf(system, live, starDir)
-        arrivedBodies = bodies
-        space?.updateCruiseSkyBodies(
-            bodies = bodies,
-            centerRadiusAu = centerRadiusAu,
-            centerDistanceAu = liveDistance,
-            arrivalDistanceAu = arrivalAu,
-            system = system,
-            cruise = live,
-        )
+        val bodies =
+            perfTrace("ST/cruiseSkyBodies") {
+                // `sun phase` 覆盖放在这里（而不是各个消费点）：这一份表同时喂给天球、
+                // 大气穹顶、舱内光与 T3 地形几何（`surfaceBandGeometryOf` 取的 `body` 就是它），
+                // 只在这一处改，四者不会各画各的太阳。
+                //
+                // **天顶必须换成天球系**再传（BUG-0149 根因 C 的同一族）：`sunDirectionStage`
+                // 的约定是**天球系**（与 `direction` 同一个系），而 `landingSunZenithBody`
+                // 是调用方按经纬度给的**天体固定系**子点方向。直接把后者写进前者，
+                // 到站船头 `(0,0,-1)` 时太阳的经度会差 180° —— 取证用 `sun phase 90`
+                // 会把太阳放到"子点对跖点的正上方"，T3 的 `太阳·地法线` 读到 ≈0 而不是 1。
+                SurfaceSunPhase.overrideSunElevation(
+                    SystemSkyFromCruise.bodiesOf(system, live, starDir),
+                    landingSunPhaseDeg,
+                    surfaceBands.bodyFrameOf(starDir).toSky(landingSunZenithBody).toVec3(),
+                ).also { arrivedBodies = it }
+            }
+        perfTrace("ST/cruiseSkyUpdate") {
+            space?.updateCruiseSkyBodies(
+                bodies = bodies,
+                centerRadiusAu = centerRadiusAu,
+                centerDistanceAu = liveDistance,
+                arrivalDistanceAu = arrivalAu,
+                system = system,
+                cruise = live,
+            )
+        }
+        // 天球这一帧已经按新姿态摆过 ⇒ 上一帧登记的 `face window` 对准现在可以实测了
+        verifyPendingFaceAlignment()
         space?.setCenterBodyVisible(true)
         // 中央恒星的**眩光**（视觉适应）：远处是一个比本体大一圈的圆形平面光源，
         // 靠近时放大 + 变暗（同一份光通量摊到更大面积），恒星角径到 2°、换成 3D 恒星球时淡出。
@@ -6216,7 +12881,10 @@ class PortholeEditorHost(context: Context) {
             } else {
                 null
             }
-        if (starBody != null && starGlare != null) {
+        // 贴地带（T3）内不画巡航眩光：那一段天球被切到当地 ENU 基，眩光的巡航天球系
+        // 方向对不上号，真正的太阳亮斑由 `advanceTerrainBand` 的地面太阳盘负责。
+        // 这里用 `isTerrainActive()` 挡住，避免「巡航眩光」与「地面太阳盘」两团光同时出现。
+        if (starBody != null && starGlare != null && space?.isTerrainActive() != true) {
             space?.showStarGlare(starBody.direction, starGlare)
         } else {
             space?.clearStarGlare()
@@ -6228,12 +12896,16 @@ class PortholeEditorHost(context: Context) {
         // **只有恒星才开灯**：行星 / 黑洞没有可观光通量（反射光在 3D 预算里忽略），
         // 这种情况下窗框退回 `emissive` 兜底，比"被行星照亮"更符合直觉（KB：舱内亮度不随暗天体变化）。
         val hasStarCenter = system.centerKind == SystemCenterKind.STAR
-        updateSystemLight(
-            system = system,
-            starStageDirection = if (hasStarCenter) starDir else null,
-            distanceAu = liveDistance,
-        )
-        advanceSurfaceShellBand(bodies, live, system)
+        perfTrace("ST/cruiseLight") {
+            updateSystemLight(
+                system = system,
+                starStageDirection = if (hasStarCenter) starDir else null,
+                distanceAu = liveDistance,
+            )
+        }
+        perfTrace("ST/cruiseSurfaceBand") {
+            advanceSurfaceShellBand(bodies, live, system, deltaSeconds.toDouble())
+        }
         // 行星轨道线：按**船位 + 半长轴**投影，与窗外行星同源 ⇒ 线永远穿过行星。
         // 重建判据是"视角变化量"而不是"锁定变了没有"（`OrbitRingRefreshGate`）：
         // 船在超巡时轨道线整体形状会变，只比锁定会让线停在旧船位上。
@@ -6243,16 +12915,40 @@ class PortholeEditorHost(context: Context) {
         // 锁定恒星 / 上层结构时轨道线一律走普通样式。
         val lockedPlanetName =
             session.warpTarget()
-                ?.takeIf { it.kind == WarpTargetKind.PLANET }
+                ?.takeIf { it.kind.isPlanetLike }
                 ?.name
-        refreshOrbitRings(
-            system = system,
-            cruise = live,
-            starStageDirection = starDir,
-            lockedPlanetName = lockedPlanetName,
-        )
+        perfTrace("ST/cruiseOrbitRings") {
+            refreshOrbitRings(
+                system = system,
+                cruise = live,
+                starStageDirection = starDir,
+                lockedPlanetName = lockedPlanetName,
+            )
+        }
         flight?.setSystemBodies(systemBodyTargetsOf(system, bodies, liveDistance))
     }
+
+    /**
+     * 飞出这个行星系的判据：到主星距离超过最外轨道 4 倍（下限
+     * [com.spacetraveler.navigation.SystemDeparture.MIN_DETACH_DISTANCE_AU]）。
+     *
+     * ## 为什么是"最外轨道 × 4"
+     *
+     * 到那里时最外轨道的角径只有几角秒（30 AU 的轨道在 120 AU 处约 14°→ 3.5°，
+     * 而最内轨道早已是亚像素），恒星本身也只剩一个点。继续每帧投影 8 条轨道线
+     * 既看不见又按 `replaceWithMeshModel` 的顶点线性成本收费（BUG-0065）。
+     *
+     * ## 为什么还要下限 100 AU
+     *
+     * 紧致行星系（只有 0.05–1 AU 的轨道，红矮星系统很常见）的 4 倍只有 4 AU，
+     * 而超巡一帧就能走掉 4 AU —— 会在"还能清楚看到行星"的距离上突然撤场景。
+     * 100 AU 这个地板保证撤场景那一刻画面里确实已经什么都没有。
+     *
+     * @param system 当前驻留的行星系
+     * @return 撤下窗外内容的日距门槛（AU，`> 0`）
+     */
+    private fun departureDetachDistanceAu(system: com.spacetraveler.universe.PlanetarySystem): Double =
+        SystemDeparture.detachDistanceAu(system.planets.maxOfOrNull { it.semiMajorAxisAu } ?: 0.0)
 
     /**
      * 按当前船位重建行星轨道线（**唯一入口**）。
@@ -6286,18 +12982,48 @@ class PortholeEditorHost(context: Context) {
             orbitRingRefresh.reset()
             return
         }
-        if (!force && !orbitRingRefresh.shouldRefresh(cruise, lockedPlanetName, ringCount)) return
-        space.showOrbitRings(
+        // 帧序号在**判定之前**自增：它表示"这是第几次问要不要重建"，
+        // 而不是"第几次真的重建" —— 后者由 `shouldRefresh` 自己记账。
+        orbitRingFrameIndex++
+        // 分组建网格的待办与门控无关：船停着不动时门控永远不通过，
+        // 不在这里兜底推进的话第 2、3 组会一直缺着（窗外只剩三分之一的轨道线）。
+        space.pumpPendingOrbitGroupBuilds()
+        if (!force && !orbitRingRefresh.shouldRefresh(
+                cruise,
+                lockedPlanetName,
+                ringCount,
+                orbitRingFrameIndex,
+            )
+        ) {
+            return
+        }
+        // 两个埋点分开：`pathsOf` 是纯 Kotlin 的几何投影（可搬后台），
+        // `showOrbitRings` 里是平台网格替换（只能主线程）。两者修法完全不同，
+        // 合成一个 `ST/cruiseOrbitRings` 时无法判断该优化哪一边（2026-11-10 卡顿复查）。
+        val maybePaths = perfTrace("ST/cruiseOrbitPaths") {
             SystemOrbitRings.pathsOf(
                 system = system,
                 cruise = cruise,
                 starStageDirection = starStageDirection,
                 lockedPlanetName = lockedPlanetName,
-            ),
-        )
+            )
+        }
+        // 小行星带（天球投影淡带）：只有带存在的系统（太阳系）才追加。
+        // 与行星轨道线合并进同一批、同一套分组建网格 —— 带圈颜色暗、无行星高亮，
+        // 是背景尘埃，不参与行星线的锁定/重合归一（两者独立归一，见 beltPathsOf）。
+        val belt = AsteroidBelts.beltOf(system.id)
+        val withBelt =
+            if (belt == null) {
+                maybePaths
+            } else {
+                maybePaths + SystemOrbitRings.beltPathsOf(belt, cruise, starStageDirection)
+            }
+        perfTrace("ST/cruiseOrbitUpload") { space.showOrbitRings(withBelt) }
         // `force` 路径跳过了 `shouldRefresh`，也就跳过了它的记账；不在这里补一笔，
         // 账本会一直停在"没画过"⇒ 下一帧又整片重建一次，且状态日志里的条数永远是 0。
-        if (force) orbitRingRefresh.markDrawn(cruise, lockedPlanetName, ringCount)
+        if (force) {
+            orbitRingRefresh.markDrawn(cruise, lockedPlanetName, ringCount, orbitRingFrameIndex)
+        }
     }
 
     /**
@@ -6330,186 +13056,612 @@ class PortholeEditorHost(context: Context) {
         bodies: List<SkyBody>,
         live: SystemCruiseState,
         system: PlanetarySystem,
+        deltaSeconds: Double,
     ) {
         val space = space ?: return
+        // 跃迁档没有贴地带：统一出口先撤所有权（见 dropSurfaceOwnership），本帧不再进 T2 / T3。
+        // 必须放在最前面：`advanceSystemCruise` 在 SYSTEM-DETACH 那一帧会提前 return，
+        // 根本走不到下面按半角判断的退出支（BUG-0127 的现场）。
+        val tier = flight?.tier()
+        if (tier != null && tier.isJump) {
+            dropSurfaceOwnership("跃迁档=${tier.titleZh}")
+            return
+        }
         // 判据必须用**物理**半角：SkyBody.halfAngleDegrees 是"显示用"的，被截在
         // MAX_HALF_ANGLE_DEG = 60°。拿它当判据等于"只要显示被截住就进带" ——
         // 今天刚好与边界同值，但把那个上限一改（比如抬到 85°）就再也不会进 T2。
-        val geometry = widestSurfaceBandGeometryOf(bodies, live, system)
-        if (geometry == null) {
-            surfaceShellBandLatched = false
-            space.hideSurfaceView()
+        val gravity = surfaceBands.widestGeometryOf(bodies, live, system)
+        if (gravity == null) {
+            // 本帧没有任何天体可贴：T2 / T3 的残留同样要撤（这条以前只隐藏了 T2 窗面）
+            dropSurfaceOwnership("本帧没有可贴地天体")
             return
         }
-        val degrees = geometry.halfAngleDegrees
+        val degrees = gravity.halfAngleDegrees
         // 进入阈值不是固定的 60°：球面代理的保角径上限取决于**房间尺度**
         // （眼到窗 + 天球壳深），到那个角再往里代理只会"天体不再变大"。
         // 60° 是物理分带 / 升档锁的边界，两者语义不同（见 `surfaceShellHandoverDeg`）。
-        val enterDegrees = space.surfaceShellHandoverDeg()
-        val exitDegrees = enterDegrees - SurfaceBandSpec.BAND_HYSTERESIS_DEG
-        val active =
-            if (surfaceShellBandLatched) {
-                degrees >= exitDegrees
-            } else {
-                degrees >= enterDegrees
-            }
+        val proxyEnterDegrees = space.surfaceShellHandoverDeg()
+        // 逐像素四边形能接管得更早（ADR-0026）：它是不透明的，只在**圆面铺满整窗**时安全 ——
+        // 那个角是纯几何算出来的（偏心角 + 窗内最大偏离角 + 余量），通常比代理上限小得多。
+        // 取两者的**较小值**：谁能更早画出正确画面就用谁；`null` = 没有窗能被盖满（保持原判据）。
+        val quadEnterDegrees = space.surfaceQuadCoverageDeg(gravity.body.direction)
+        val liveEnterDegrees =
+            if (quadEnterDegrees == null) proxyEnterDegrees else minOf(proxyEnterDegrees, quadEnterDegrees)
+        val wasActive = surfaceHandover.isActive
+        val active = surfaceHandover.update(liveEnterDegrees, degrees)
         if (!active) {
-            if (surfaceShellBandLatched) {
-                space.hideSurfaceView()
+            // 离开 T2 带 = 离开 T3 带（T3 是 T2 的子带）。撤销动作统一走 dropSurfaceOwnership：
+            // 它同时隐藏 36 个地形槽（旧版只清记账，槽位实体仍可见 —— BUG-0127）。
+            dropSurfaceOwnership("半角跌破退出阈值 天体=${gravity.body.label} 半角=${"%.2f".format(degrees)}°")
+            if (wasActive) {
                 Log.i(
                     TAG_EDITOR_HOST,
-                    "SURFACE-BAND: 退出曲壳带 天体=${geometry.body.label} 半角=${"%.2f".format(degrees)}°" +
-                        "（退出阈值=${"%.0f".format(exitDegrees)}°）",
+                    "SURFACE-BAND: 退出曲壳带 天体=${gravity.body.label} 半角=${"%.2f".format(degrees)}°" +
+                        "（退出阈值=${"%.0f".format(surfaceHandover.effectiveEnterDegrees(liveEnterDegrees) -
+                            SurfaceBandSpec.BAND_HYSTERESIS_DEG)}°）",
                 )
             }
-            surfaceShellBandLatched = false
             return
         }
+        // ---- T3 贴地带（真几何地形，切片 D 第一档）----
+        // T3 是 T2 的子带（贴得更近），半角更大。先试 T3：固体天体 + 视距够到地平线才接管，
+        // 否则退回 T2 窗面四边形（降级路径，硬约束 3 的"不要世界尽头"）。
+        if (advanceTerrainBand(gravity, system, deltaSeconds)) {
+            return
+        }
+        // 没接管：解除"地形拥有这颗天体"，T2 窗面 / 球面代理照旧负责它
+        space.setTerrainOwnedBody(null)
+        // 没有地形就没有地面天空：退回 T2 窗面时窗外不该留一片大气蓝
+        space.hideSkyDome()
+        space.hideCloudDome()
+        space.hideCloudPuffs()
+        space.hideSunDisk()
+        // 星空层朝向还回飞行姿态（覆盖只在贴地带有效）
+        space.setGroundSkyOrientation(null)
+
         val painter =
-            buildSurfaceViewPainter(geometry, system)
+            surfaceBands.painter(gravity, system, cruiseStarDirection)
                 ?: run {
                     // 构造失败（未知类型 / 退化方向）：退回球面代理，不要留一块黑窗
+                    surfaceBandReadout =
+                        "判据 半角=${"%.2f".format(degrees)}°（着色器构造失败，退回球面代理）"
                     space.hideSurfaceView()
-                    surfaceShellBandLatched = false
+                    surfaceHandover.reset()
                     return
                 }
-        if (!surfaceShellBandLatched) {
+        // GPU 版参数：只有"行星 / 卫星"这一类有（恒星的光球没有对应着色器图）。
+        // 这里不做"能不能走 GPU"的判断 —— 那是逐窗量的函数（足迹 / 眼距），
+        // 只有窗面模块知道，判据在 `PortholeSpace.useShaderSurface`。
+        val shader =
+            surfaceBands.shaderRequest(gravity, system, cruiseStarDirection)
+        surfaceBandReadout =
+            "判据 半角=${"%.2f".format(degrees)}° 眼距=${"%.0f".format(painter.eyeDistanceM)}m " +
+                "地距=${"%.1f".format(painter.eyeDistanceM - painter.radiusM)}m " +
+                "光向·视线=${surfaceBands.sunFacingText(gravity, painter)} " +
+                "GPU参数=${if (shader != null) "有" else "无"}"
+        if (!wasActive) {
             Log.i(
                 TAG_EDITOR_HOST,
-                "SURFACE-BAND: 进入曲壳带 天体=${geometry.body.label} 类型=${geometry.body.kind.label} " +
-                    "半角=${"%.2f".format(degrees)}°（进入阈值=${"%.0f".format(enterDegrees)}°）",
+                "SURFACE-BAND: 进入曲壳带 天体=${gravity.body.label} 类型=${gravity.body.kind.label} " +
+                    "半角=${"%.2f".format(degrees)}°（进入阈值=${"%.0f".format(liveEnterDegrees)}°" +
+                    " = 代理上限${"%.1f".format(proxyEnterDegrees)}° / 圆面覆盖${quadEnterDegrees?.let { "%.1f".format(it) } ?: "无"}°" +
+                    "，本带锁定于此值，GPU=${if (shader != null) "可用" else "不接管"})",
             )
         }
-        surfaceShellBandLatched = true
-        space.showSurfaceView(painter, geometry.body.label)
+        space.showSurfaceView(painter, gravity.body.label, shader)
     }
 
     /**
-     * 为 T2 曲壳带选一个地表着色器。
+     * 撤掉一切"贴地 / 贴空"的画面所有权：T3 地形槽、T2 窗面、地面天空、体积云、太阳盘、天球朝向。
      *
-     * | 目标 | 着色器 | 半径 / 眼距 |
-     * | --- | --- | --- |
-     * | 行星（岩质 / 冰质） | `TerrainSurfacePainter` | `R⊕` 换算成米 |
-     * | 行星（气巨 / 冰巨） | `GasGiantSurfacePainter` | 同上（云顶当表面） |
-     * | 中心天体（恒星 / 中子星） | `PhotosphereSurfacePainter` | 太阳半径换算成米 |
-     * | 中心天体（黑洞） | **不接管** | 吸积盘不是球面，光球画法会得到"发黑光的球" |
+     * ## 为什么必须集中成一个出口
      *
-     * ## 为什么用**物理**半径与**物理**眼距
+     * 贴地所有权有**五条**退出路径：半角跌破阈值（`advanceSurfaceShellBand`）、
+     * 视距不够（`advanceTerrainBand` 退 T2）、本帧没有任何天体（`gravity == null`）、
+     * **进跃迁档**、以及**飞出这个行星系**（`SYSTEM-DETACH`）。2026-11-18 之前前两条各抄了
+     * 一份清理代码，后两条完全没清 —— 于是 36 块 T3 地形留在 `terrainRoot`（窗心）继续可见，
+     * 船一进跃迁就"带着地表世界一起飞"（BUG-0127）。
      *
-     * T2 的带限门槛是物理尺度（山脉 2.5 km、米粒 1,000 km）。用渲染米会让
-     * "离地 5 km"被当成"离地 5 渲染米"，细节在完全错误的高度淡入。
+     * 新增一条退出路径时**只调这里**，不要再抄第二份清理代码。
      *
-     * @return 着色器；无法表达时返回 null（调用方退回球面代理）
+     * ## 幂等
+     *
+     * 每帧调也安全：`hideSurfaceView` / `hideSkyDome` 等自身幂等；
+     * `TerrainSurfaceRig.reset` 只是 36 次 `isVisible=false` 与清队列。只在真的撤掉了可见
+     * 内容时打日志，所以长时间跃迁不会每帧刷一行。
+     *
+     * **不清 `terrainSurfaceRigBodyLabel`**：回到同一颗天体时槽位资源要复用（重建 36 份
+     * `createWithMeshModel` 约 18 s，见 BUG-0049 第 19 次）。
+     *
+     * @param reason 日志用：哪条路径撤的（半角 / 跃迁档 / SYSTEM-DETACH）
      */
-    private fun buildSurfaceViewPainter(
+    private fun dropSurfaceOwnership(reason: String) {
+        val space = space ?: return
+        // reset 返回真正隐藏的槽位数：它同时把 streamer 记账清空，回到带内会重新流式上传
+        val hiddenChunks = terrainSurfaceRig?.reset() ?: 0
+        // 撤销所有权（离开 T3 带 / 跃迁 / 飞出星系）：下一次接管必须重新凑够内环
+        terrainTakeoverLatch.reset()
+        val bandWasActive = surfaceHandover.isActive
+        val viewWasVisible = space.hasSurfaceView()
+        val terrainWasOwned = space.isTerrainActive()
+        surfaceHandover.reset()
+        // 解除"地形拥有这颗天体"：带外由贴片 / 球面代理 / T2 窗面照常负责
+        space.setTerrainOwnedBody(null)
+        space.hideSurfaceView()
+        // 地面天空 / 体积云 / 太阳盘都是"贴地带"的装饰层，带外留着就是一片假大气蓝
+        space.hideSkyDome()
+        space.hideCloudDome()
+        space.hideCloudPuffs()
+        space.hideSunDisk()
+        // 星空层朝向还回飞行姿态（覆盖只在贴地带有效）
+        space.setGroundSkyOrientation(null)
+        surfaceBandReadout = null
+        // 贴地所有权一撤，着陆锁存也必须解除：留着它会让下一处"看起来已着陆"而其实在太空里
+        landedLatched = false
+        landedBodyLabel = null
+        surfaceContactLatched = false
+        if (hiddenChunks > 0 || bandWasActive || viewWasVisible || terrainWasOwned) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "SURFACE-EXIT: 撤贴地所有权（$reason）地形块=$hiddenChunks " +
+                    "曲壳带=${if (bandWasActive) "开" else "关"} 窗面=${if (viewWasVisible) "在画" else "无"}",
+            )
+        }
+    }
+
+    /**
+     * 尝试把本帧交给 **T3 真几何地形**（切片 D 第一档：1 km 壳 + 顶点色 `UnlitMaterial`）。
+     *
+     * ## 接管判据（顺序，任何一步不满足就退回 T2）
+     *
+     * 1. 目标必须是**固体天体**（岩质行星 / 卫星）—— 气巨 / 冰巨 / 恒星 / 黑洞没有实体地表；
+     * 2. 高度场可解析（[terrainFieldOf] 非空）；
+     * 3. 视距够到地平线（[SurfaceDrawDistance.canUseTerrainBand]），否则地形块外缘会在天空里
+     *    露一条"世界尽头"硬边（硬约束 3）。
+     *
+     * ## 第一档只验几何（不验片元着色）
+     *
+     * 这是 `t3-terrain-implementation-plan.md` §8 步 3 的口径：先把"锚点系 / `terrainRoot` /
+     * 槽池"这三件与深度无关的事用顶点色验通，片元着色（切片 F）在下一档接。
+     * 所以这里上传的是 [TerrainChunkMeshBuilder] 烘好顶点色的 [ChunkMesh]，材质是 `UnlitMaterial`。
+     *
+     * @param geometry 本帧物理半角最大的天体（与 T2 判据同源）
+     * @param system 行星系
+     * @param deltaSeconds 距上一帧的秒数（[TerrainStreamer] 的令牌桶用）
+     * @return `true` = 本帧已由地形块接管（调用方应直接返回，不再走 T2 窗面）
+     */
+    private fun advanceTerrainBand(
         geometry: SurfaceBandGeometry,
         system: PlanetarySystem,
-    ): SurfaceViewPainter? {
+        deltaSeconds: Double,
+    ): Boolean {
+        val space = space ?: return false
+
+        // 只接固体天体；气巨 / 冰巨（`GAS_GIANT` / `ICE_GIANT`）与恒星 / 黑洞直接退回 T2
+        val body: BodyScale
+        val field: TerrainHeightField?
+        val bodyLabel: String
         val planet = geometry.planet
-        if (planet != null) {
-            // 表面类别 → 视觉档只有一处映射（`landingProfileOf`）：T2 着色器的半径必须与
-            // 逼停 / 刷回用的最低带半径是同一个数 —— 差一层的话地平线与停止位置会对不上。
-            val profile = PlanetLanding.profileOf(planet)
-            return PlanetSurfaceView.painter(
-                kind = PlanetLanding.surfaceKindOf(planet),
-                body = PlanetLanding.bodyScaleOf(planet).copy(radiusM = profile.surfaceRadiusM),
-                centerDirectionUnit = geometry.centerDirection,
-                eyeDistanceM = geometry.distanceAu * METERS_PER_AU,
+        val moon = geometry.moon
+        when {
+            planet != null -> {
+                if (PlanetLanding.surfaceKindOf(planet) != PlanetSurfaceKind.ROCKY) {
+                    logTerrainGateRejectOnce(
+                        key = "非岩质/${planet.name}",
+                    ) { "T3-GATE 退：${planet.name} 不是岩质（${PlanetLanding.surfaceKindOf(planet)}）" }
+                    terrainTakeoverLatch.reset()
+                    return false
+                }
+                val profile = PlanetLanding.profileOf(planet)
+                body = PlanetLanding.bodyScaleOf(planet).copy(radiusM = profile.surfaceRadiusM)
+                field = terrainFieldOf(planet)
+                bodyLabel = planet.name
+            }
+            moon != null -> {
+                val profile = PlanetLanding.profileOf(system.id, moon)
+                body = PlanetLanding.bodyScaleOf(system.id, moon).copy(radiusM = profile.surfaceRadiusM)
+                field = terrainFieldOf(system.id, moon)
+                bodyLabel = "${system.id}/moon/${moon.name}"
+            }
+            else -> {
+                logTerrainGateRejectOnce(
+                    key = "非行星非卫星/${geometry.body.label}",
+                ) { "T3-GATE 退：天体既不是行星也不是卫星（${geometry.body.label}）" }
+                terrainTakeoverLatch.reset()
+                return false
+            }
+        }
+        val heightField =
+            field ?: run {
+                logTerrainGateRejectOnce(
+                    key = "高度场为空/$bodyLabel",
+                ) { "T3-GATE 退：高度场为空（$bodyLabel）" }
+                terrainTakeoverLatch.reset()
+                return false
+            }
+
+        val radiusM = body.radiusM
+        // 锚点方向（**天体固定系**，径向**向外**）。必须用 `outwardDirectionUnit`：
+        // `centerDirection` 是天球系"眼 → 球心"（T2 着色器要用它），拿它当地体固定系方向
+        // 会把地形建到**镜像点**上 —— 2026-11-19 实测同一帧两个方向相差 6.4 km、
+        // 地形高差 271.8 m，碰撞按真外法线把船刷到离地 100 m，画面里却仍在地面下（BUG-0138）。
+        // 同一条约定见 `SurfaceContact.sample`（方向取"船位 − 球心"）与 `holdDistanceM`。
+        val anchorDirection = geometry.outwardDirectionUnit
+        // 眼在天体坐标系里的**带符号**高度（米）：盆地 / 海面以下为负，**不能**夹到 0。
+        // 夹 0 会把"平均球面下 1,130 m 的船"当成"贴着平均球面"，锚点整片抬到地形上方
+        // （2026-11-17「贴地整窗空白」的根因之一，见 `docs/bugs/BUG-00xx`）。
+        val signedAltitudeM = geometry.distanceAu * METERS_PER_AU - radiusM
+        // 脚下**接触面**高度（米，相对平均球面）：锚点摆位与锚点系的**同一个数**。
+        // 有液态水海洋时水下按海面 0 m（`contactHeightM`）：停在洋面时锚点必须在海面，
+        // 否则"离地"按海床算成 2 km、T3 视距判据（40 km 上限）当场拒绝接管，
+        // 窗外退回 T2 又没有这个半角档 —— 贴海洋面的窗会整片空白。
+        val groundHeightM = heightField.contactHeightM(anchorDirection)
+        // 脚下**原始地形**高度（米）：只进日志。水下时它是海床深度（与接触面差上千米），
+        // 留着它才能在 T3-GATE 的诊断行里分辨"贴在海面"与"贴在海床"。
+        val terrainHeightM = heightField.heightM(anchorDirection)
+        // 眼离**脚下接触面**的高度（米）：LOD 选块、视距、锚点偏移只认这个量。
+        // `eyeAltitudeM`（离平均球面）在地球上就是"海拔"，但玩家看到的是离地高度 ——
+        // 两者差一个接触面高度，盆地差 1 km 量级、深海盆地差 2 km 以上。
+        val eyeAboveGroundM = (signedAltitudeM - groundHeightM).coerceAtLeast(0.0)
+
+        // 视距判据（硬约束 3）：不够到地平线就退回 T2，并清掉上一帧可能残留的地形块。
+        // 必须用**离地**高度：40 km 视距上限约束的是"眼睛到地平线"，不是海拔。
+        if (!SurfaceDrawDistance.canUseTerrainBand(radiusM, eyeAboveGroundM)) {
+            logTerrainGateRejectOnce(
+                key = "视距不够/$bodyLabel",
+            ) {
+                "T3-GATE 退：视距不够 离地=${"%.1f".format(eyeAboveGroundM)}m " +
+                    "接触面高=${"%.1f".format(groundHeightM)}m " +
+                    "地形高=${"%.1f".format(terrainHeightM)}m " +
+                    "代数=${"%.1f".format(signedAltitudeM)}m 半径=${"%.0f".format(radiusM)}m " +
+                    "需要视距=${"%.0f".format(SurfaceDrawDistance.groundDrawDistanceM(radiusM, eyeAboveGroundM))}m"
+            }
+            terrainSurfaceRig?.reset()
+            // 视距不够是"地形真的不可用"（不是换 LOD 的抖动），所有权必须放下
+            terrainTakeoverLatch.reset()
+            // T3 没接管（视距不够 / 建件失败）：天空也一起收，退回 T2 窗面 + 球面代理
+            space.hideSkyDome()
+            space.hideCloudDome()
+            space.hideCloudPuffs()
+            space.hideSunDisk()
+            return false
+        }
+
+        // 装配 rig（惰性）：`universeWorld` 每次现取世界根，世界重建时 rig 自己重挂 `terrainRoot`
+        val content = this.content ?: return false
+        val rig =
+            terrainSurfaceRig
+                ?: TerrainSurfaceRig(
+                    content = content,
+                    universeWorld = { space.sharedUniverseWorldRoot() },
+                    buildScope =
+                        terrainSurfaceRigBuildScope
+                            ?: CoroutineScope(SupervisorJob() + Dispatchers.Default).also { terrainSurfaceRigBuildScope = it },
+                    // 切片 F1 组合根开关：null = 顶点色路径；非 null = 片元着色器路径。
+                    shaderMaterialPath = TERRAIN_CHUNK_SHADER_PATH,
+                    // 地形自阴影的唯一数据源（设计文档 §5）。产品行为 = 按 512 m 位移真烘；
+                    // `horizon <度>` 调试指令可以临时换成常量图跑 B1 / B7 的 A/B。
+                    horizonSource = terrainHorizonSource(),
+                ).also { terrainSurfaceRig = it }
+
+        // 指向主星的方向（天体坐标）：光照、穹顶昼夜、T2 着色三处必须是同一个值
+        val sunDirectionBody = surfaceBands.sunDirectionOf(geometry, cruiseStarDirection)
+        // ## 太阳方向与天体身份必须分开处理（BUG-0169，2026-11-22）
+        //
+        // 第一性原理：**天体身份**（半径 / 高度场 / 种子）决定顶点布局，改了必须重建槽位；
+        // **太阳方向**是外部光照场，只改"这一帧谁在照它"，几何与顶点色都不该动。
+        // 旧实现把两者塞进同一个 `if`，于是 `sun phase` 一次调相就 `pool.close()` 36 块，
+        // 贴地覆盖掉回飞行姿态约 5 s，逃逸圈跟着翻走。
+        //
+        // 现在的分工：
+        // - 换天体 → [TerrainSurfaceRig.attach]（重建，必须 reset 所有权锁存，因为 `在画` 从 0 起）；
+        // - 只换太阳 → [TerrainSurfaceRig.setSunDirection]（只重写 uniform，**不重建、不 reset**）；
+        // - 顶点色降级路径把光照烘在顶点色里，没有 uniform 可改 → 只能走 attach
+        //   （该路径仅在 bundle 加载失败时使用，见 `bakesLightIntoVertexColor`）。
+        if (terrainSurfaceRigBodyLabel != bodyLabel) {
+            // attach 现在**只开始装配**（清池 + 后台生成占位网格），真正建满由 update 每帧泵
+            // （TerrainSurfaceRig.pumpPreparing，时间闸门）。返回 false 只剩防御性失败
+            // （上下文缺失），不再代表"建满与否"（BUG-0049 第 19 次）。
+            if (!rig.attach(body, heightField, sunDirectionBody)) {
+                terrainSurfaceRigBodyLabel = null
+                terrainSurfaceRigSunDirection = null
+                terrainTakeoverLatch.reset()
+                return false
+            }
+            terrainSurfaceRigBodyLabel = bodyLabel
+            terrainSurfaceRigSunDirection = sunDirectionBody
+            // 换天体 = 槽位全部重建（`在画` 从 0 起），所有权从"进"重新判
+            terrainTakeoverLatch.reset()
+        } else if (rig.applySunDirection(sunDirectionBody)) {
+            // 只换了太阳（外部光照场）：片元路径在上面已就地重写 uniform —— 不重建、不 reset，
+            // 贴地覆盖与逃逸圈朝向都保持不变（BUG-0169）。
+            terrainSurfaceRigSunDirection = sunDirectionBody
+            if (rig.bakesLightIntoVertexColor) {
+                // 降级路径：光照烘死在顶点色里，重写 uniform 没用，只能重烘（整层重建一次）。
+                if (!rig.attach(body, heightField, sunDirectionBody)) {
+                    terrainSurfaceRigBodyLabel = null
+                    terrainSurfaceRigSunDirection = null
+                    terrainTakeoverLatch.reset()
+                    return false
+                }
+                terrainTakeoverLatch.reset()
+            }
+        }
+
+        // 锚点系：锚点落在**脚下地形面**上，所以 `anchorAltitudeM` 传的是地形高度
+        // （相对平均球面，盆地里为负）。`terrainRoot` 的摆位用的是 `eyeAboveGroundM`，
+        // 两者相减正好落在同一点 —— 传 0 会让块偏移与 `terrainRoot` 差一段地形高度。
+        val frame =
+            SurfaceFrame(
+                anchorDirection = anchorDirection,
+                bodyRadiusM = radiusM,
+                anchorAltitudeM = groundHeightM,
+            )
+        val skyToStage = flight?.state?.value?.skyRotation ?: FlightQuat.IDENTITY
+        // 窗外世界的视点 = **窗心**，不是眼睛（`PortholeSpace.nearestWindowCenterM` 的注释：
+        // 比窗平面更近的内容会被 Portal 裁掉，按眼睛摆等于把地形摆进房间）。
+        // 没有窗时退回眼睛，保持旧行为（至少不会崩）。
+        val viewpointWorldM = space.nearestWindowCenterM() ?: currentEyePositionM()
+        // 注视方向 = 指向球心（脚下）：让最近环优先加载脚下，而不是视野边缘。
+        // 必须是**天体固定系**的下法线 = 外法线的反方向（`outwardDirectionUnit`，见 BUG-0138）。
+        val viewDirectionBody = -geometry.outwardDirectionUnit
+
+        val tick =
+            rig.update(
+                frame = frame,
+                skyToStage = skyToStage,
+                viewpointWorldM = viewpointWorldM,
+                eyeAboveGroundM = eyeAboveGroundM,
+                viewDirectionBody = viewDirectionBody,
+                deltaSeconds = deltaSeconds,
+                isTerrainEnabled = true,
+            )
+
+        // ---- 内容就绪门控（2026-11-18：黑窗 / "穿模看到深空"的根因）----
+        // 地形还在装配或第一批块还没上传时，**不能**宣告接管：接管会同时
+        // 跳过球面代理（`setTerrainOwnedBody`）并收起 T2 窗面（`hideSurfaceView`），
+        // 若此时可画的块数不足内环一圈，窗外就只剩星点。判据与 9 这个数的理由见
+        // `TerrainTakeoverGate`（那里是可单测的纯函数，不在本类里再写一遍阈值）。
+        //
+        // 2026-11-21（BUG-0160 根因 D）：门控只管**第一次**接管。接管之后由
+        // `TerrainTakeoverLatch` 守住 —— 下降换 LOD 时 `在画` 会在 8↔9 之间抖，
+        // 旧写法（每帧重新判 `canTakeOver`）每抖一次就整层退回 T2，实测一次停靠跳 5 次。
+        if (!terrainTakeoverLatch.update(tick.residentChunkCount, tick.wantedChunkCount)) {
+            logTerrainGateRejectOnce("content-not-ready") {
+                "T3-GATE 退：地形未就绪 已上屏=${tick.residentChunkCount}/" +
+                    "${TerrainTakeoverGate.requiredResidentChunks(tick.wantedChunkCount)} " +
+                    "计划=${tick.wantedChunkCount} 离地=${"%.1f".format(eyeAboveGroundM)}m" +
+                    "（本帧继续画 T2 / 球面代理，避免黑窗）"
+            }
+            return false
+        }
+
+        // 地面天空（切片 H）：地平线以上是大气散射，以下也是同色 —— 于是地形块的
+        // **边缘不再是"世界尽头"**，它被雾拉到与天空同色（`AtmosphereSky` 的文件头）。
+        //
+        // 用 `groundSkyLook` 而不是 `GroundSkyOrientation.rotation`：大气是轴对称的，
+        // 没有"星空朝向"可言；那份带 `BodyFromSky` 叙事姿态的旋转只给星点 / 银河带用。
+        val look =
+            groundSkyLook(
+                frame = frame,
+                sunDirectionBody = sunDirectionBody,
+                skyToStage = skyToStage,
+                hasAtmosphere = body.hasAtmosphere,
+                // 火星（ARID）的白天是暖尘色，不能沿用写死的地球蓝（2026-11-18 缺陷）
+                daySky = GroundSkyPalette.daySkyOf(body.climate),
+            )
+        space.showSkyDome(
+            model = surfaceBands.ensureAtmosphereDome(portholeSkyRadiusM),
+            rotation = look.enuToStage,
+            // 地平线色：夜面按"有没有大气"分成气辉 / 真空两档（BUG-0161 的唯一判据）
+            red = look.horizon.red,
+            green = look.horizon.green,
+            blue = look.horizon.blue,
+        )
+
+        // 体积云（阶段 1.3，模拟器版）：与天空穹顶同一个 ENU → Stage，另一个**透明**球。
+        // 云基色 = 白昼云白 × 昼夜因子，与天空穹顶同一时刻亮 / 暗（见 CloudLayer.cloudBaseColor）。
+        // 材质基色只承担"方位无关"的那一半：白昼亮度与昼夜／大气；顶点色承担
+        // 不透明度（alpha）与天顶光下的自阴影亮度（RGB），见 CloudDomeShading。
+        val sunUp = AtmosphereSky.sunUp(sunDirectionBody, frame.up)
+        val cloudColor = CloudLayer.cloudBaseColor(body.hasAtmosphere, sunUp)
+        // 后台烘焙：还没烘好时返回 null（主线程不再冻 2.7 s），这时把云穹顶藏起来，
+        // 天空穹顶照常画 —— 见 SurfaceBandAssembly.ensureCloudDome 的实测数据。
+        val cloudDomeModel =
+            surfaceBands.ensureCloudDome(
+                skyRadiusM = portholeSkyRadiusM,
+                seed = body.seed,
+                // 与 T2 着色器同一个云量：否则贴地前后云多寡会跳
+                coverage =
+                    PlanetAppearanceSource
+                        .appearanceOf(PlanetSurfaceKind.ROCKY, body)
+                        .cloudCoverage,
+                // 换基：穹顶顶点是当地 ENU，云场方向是天体坐标系
+                frame = frame,
+            )
+        if (cloudDomeModel == null || !cloudDomeVisible) {
+            space.hideCloudDome()
+        } else {
+            space.showCloudDome(
+                model = cloudDomeModel,
+                rotation = look.enuToStage,
+                red = cloudColor.red,
+                green = cloudColor.green,
+                blue = cloudColor.blue,
             )
         }
-        // 中心天体：只有恒星 / 中子星有可表达的球面；黑洞的"表面"是吸积盘
-        val surface = centerBodySurfaceOf(geometry.body, starSeedOf(geometry.body.label)) ?: return null
-        if (surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW) return null
-        return PhotosphereSurfacePainter(
-            appearance = surface.appearance,
-            radiusM = geometry.radiusAu * METERS_PER_AU,
-            toBodyX = DoubleVec3(1.0, 0.0, 0.0),
-            toBodyY = DoubleVec3(0.0, 1.0, 0.0),
-            toBodyZ = DoubleVec3(0.0, 0.0, 1.0),
-            centerDirectionUnit = geometry.centerDirection,
-            eyeDistanceM = geometry.distanceAu * METERS_PER_AU,
+
+        // 云团粒子层（"穹顶 + 粒子"混合方案）：几百片软边四边形，补掉底云"方块边"。
+        // 它与底云共用种子 / 云量 / 落点格，所以两条烘焙同时起、同时到；图集贴图走预热，
+        // 还没建好时 showCloudPuffs 返回 false（底云照常在画，不会出现空天）。
+        val cloudPuffModel =
+            surfaceBands.ensureCloudPuffs(
+                skyRadiusM = portholeSkyRadiusM,
+                seed = body.seed,
+                coverage =
+                    PlanetAppearanceSource
+                        .appearanceOf(PlanetSurfaceKind.ROCKY, body)
+                        .cloudCoverage,
+                frame = frame,
+            )
+        if (cloudPuffModel == null || !cloudDomeVisible || !cloudPuffsVisible) {
+            space.hideCloudPuffs()
+        } else {
+            space.showCloudPuffs(
+                model = cloudPuffModel,
+                rotation = look.enuToStage,
+                red = cloudColor.red,
+                green = cloudColor.green,
+                blue = cloudColor.blue,
+            )
+        }
+
+        // 太阳盘（Phase 2.2）：太阳本体，与云穹顶同一个 ENU → Stage 骨架的加法面片。
+        // 方向 = sunDirectionBody 投到当地 ENU 基；亮度随 sunUp 起落，地平线以下隐藏。
+        // 太阳盘是光球本身，与有无大气无关（月球白昼照样有太阳盘，只是没有散射天光）。
+        val sunEnu =
+            Vec3(
+                DoubleVec3.dot(sunDirectionBody, frame.east).toFloat(),
+                DoubleVec3.dot(sunDirectionBody, frame.north).toFloat(),
+                DoubleVec3.dot(sunDirectionBody, frame.up).toFloat(),
+            ).normalized()
+        val sunDiskBrightness = SunDisk.brightness(sunUp)
+        if (sunDiskBrightness > 0f) {
+            space.showSunDisk(
+                directionEnu = sunEnu,
+                rotation = look.enuToStage,
+                halfAngleDeg = SunDisk.HALF_ANGLE_DEG,
+                red = SunDisk.DISK_COLOR_RED * sunDiskBrightness,
+                green = SunDisk.DISK_COLOR_GREEN * sunDiskBrightness,
+                blue = SunDisk.DISK_COLOR_BLUE * sunDiskBrightness,
+            )
+        } else {
+            space.hideSunDisk()
+        }
+
+        // 星空层朝向（切片 H，R-T3-4）：当地地平线基 + 天体基准姿态。
+        // 有大气时白天被散射穹顶淹掉、夜里照常可见；无大气（月球）则星空直下地平线。
+        // `R_ground = StageFromENU ∘ ENUFromBody ∘ BodyFromSky`，`StageFromENU` 复用 `look.enuToStage`
+        // （与地形块同一个旋转，见 `GroundSkyOrientation` 文件头"不许各算一份"）。
+        space.setGroundSkyOrientation(
+            GroundSkyOrientation.rotation(
+                look.enuToStage,
+                GroundSkyOrientation.enuFromBody(frame.east, frame.north, frame.up),
+                GroundSkyOrientation.bodyBaseAttitude(body.seed),
+            ),
         )
+
+        // 诊断日志（节流）：有活动（生成/上传/归还）即打，或每 60 帧打一次心跳。
+        // 目的：定位"贴地后槽位占用=0"到底卡在生成、上传还是根本没进 update。
+        // 2026-11-17 追加「上Stage / 窗外·上」两项（BUG-0123 §13）：24 块在画、上传 0 失败、
+        // 片元纯洋红却一个像素都没有 —— 必须先确定"窗朝哪儿"，再看地形摆到了哪一侧。
+        // `上Stage` = ENU 的 +Z 经 `enuToStage` 转到 Stage（真上方向）；`窗外·上` =
+        // 眼→窗心 与它���点积（+1 仰视天顶 / 0 平视 / −1 俯视地面）。
+        val upStage = look.enuToStage.rotate(Vec3(0f, 0f, 1f))
+        // 「地法线Stage」= `R·当地天顶`，**不经过** `enuToStage` 的 ENU 复合链。
+        // 为什么单独一项（BUG-0148 第 2 次复现）：地形块与星空都只乘 `skyRotation`，
+        // 所以"地面到底在脚下还是头顶"的权威读数是这一项；`上Stage` 还掺了 ENU→Stage 的
+        // 复合（`enuFromBody` 的方向约定），两者不一致时先信这一项。
+        val groundNormalStage =
+            skyToStage.rotate(
+                Vec3(frame.up.x.toFloat(), frame.up.y.toFloat(), frame.up.z.toFloat()),
+            )
+        lastGroundUpStage = upStage
+        lastGroundNormalStage = groundNormalStage
+        val outwardWindow = (viewpointWorldM - currentEyePositionM()).normalized()
+        terrainDebugFrameCounter++
+        if (tick.builds.isNotEmpty() || tick.uploads.isNotEmpty() || tick.evictions.isNotEmpty() ||
+            terrainDebugFrameCounter % 60 == 0
+        ) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "T3-DIAG 帧=$terrainDebugFrameCounter 离地=${"%.2f".format(eyeAboveGroundM)}m " +
+                    "接触面高=${"%.1f".format(groundHeightM)}m " +
+                    "地形高=${"%.1f".format(terrainHeightM)}m " +
+                    "代数=${"%.2f".format(signedAltitudeM)}m 半径=${"%.0f".format(radiusM)}m " +
+                    "距心=${"%.1f".format(geometry.distanceAu * METERS_PER_AU)}m " +
+                    "视点=(${"%.2f".format(viewpointWorldM.x)},${"%.2f".format(viewpointWorldM.y)},${"%.2f".format(viewpointWorldM.z)}) " +
+                    "上Stage=(${"%.2f".format(upStage.x)},${"%.2f".format(upStage.y)},${"%.2f".format(upStage.z)}) " +
+                    "地法线Stage=(${"%.2f".format(groundNormalStage.x)},${"%.2f".format(groundNormalStage.y)},${"%.2f".format(groundNormalStage.z)}) " +
+                    "窗外·上=${"%.3f".format(Vec3.dot(outwardWindow, upStage))} " +
+                    // 太阳·地法线 = sin(太阳高度角)（1 = 正午 / 0 = 地平线 / 负 = 夜面）。
+                    // 为什么必须有这一项（BUG-0123 §16.4）：环境光 0.30 是**逐像素均匀**的，
+                    // 夜里太阳项为 0 时，着色器无论细节多强都只能画出一块平色 ——
+                    // 没有这条读数就无法区分"细节幅度太小"和"这一面根本没直射光"。
+                    "太阳·地法线=${"%.2f".format(AtmosphereSky.sunUp(sunDirectionBody, frame.up))} " +
+                    // 穹顶基色 = 地形雾的饱和目标（**同一份值**）。BUG-0161 的判据就落在这里：
+                    // 有大气夜面必须显著亮于真空夜面，且两者都不能是白昼色。没有这条读数时
+                    // 只能对着截图猜"窗户里那块蓝到底是天还是海"（2026-11-21 实测踩过）。
+                    "天空=(${"%.3f".format(look.horizon.red)},${"%.3f".format(look.horizon.green)}," +
+                    "${"%.3f".format(look.horizon.blue)}) 大气=${if (body.hasAtmosphere) "有" else "无"} " +
+                    "锚向=${frame.anchorDirection.describe()} ${tick.describe()} ${rig.describe()}",
+            )
+        }
+
+        surfaceBandReadout =
+            "T3贴地 天体=${geometry.body.label} 离地=${"%.1f".format(eyeAboveGroundM)}m " +
+                "计划=${tick.wantedChunkCount} 常驻=${tick.pinnedChunkCount} 在画=${tick.residentChunkCount} " +
+                rig.describe()
+
+        // 隐藏 T2 窗面四边形：地形块接管画面。四边形仍留作降级（R-T3-1 的中间态），但此刻不画。
+        // 顺序不能换：先声明"这颗天体归 T3"，再收窗面 —— `hideSurfaceView` 会清掉 T2 的
+        // 交接标记，若先收后声明，中间这一帧代理球会被建出来（并一直留到下一帧重建）。
+        space.setTerrainOwnedBody(geometry.body.label)
+        space.hideSurfaceView()
+        // 接管成功 = 上一段"被拒"结束：清掉签名，下一次被拒（换天体 / 掉出视距）会重新打一行
+        terrainGateRejectKey = null
+        return true
     }
 
     /**
-     * 挑出本帧**物理半角最大**的天体，并给出 T2 判据与着色器需要的几何。
+     * T3 建带被拒时打一行日志，**只在原因变化时**打。
      *
-     * ## 为什么不能直接用 `SkyBody.halfAngleDegrees`
+     * `advanceTerrainBand` 每帧调用；不节流时"视距不够"会在 25 km 悬停时刷出 30 行/秒，
+     * 把 `SURFACE-GATE` / `SURFACE-EXIT` 这类真正要看的行淹掉（BUG-0128 同一类问题）。
      *
-     * 那个值是**显示**半角：`SystemSkyLayout.displayHalfAngleDegrees` 会把它截到
-     * `MAX_HALF_ANGLE_DEG = 60°`（impostor / 球面代理能画多大）。用它当"该不该进 T2"
-     * 的判据，等于把"画法上限"当成"物理张角"——今天两者在 60° 同值，看不出问题；
-     * 一改上限（例如 T3 之后抬到 85°）就会变成"永远不进 T2"或"提前进 T2"。
-     *
-     * 这里按真实半径与真实距离算：`θ = asin(R / d)`。
-     *
-     * ## 为什么不先建 painter 再比大小
-     *
-     * painter 的构造要建高度场（`TerrainHeightField.forBody`），每帧对每颗天体建一次
-     * 就是每帧十几次分配。判据只需要两个标量，所以先比再建。
-     *
-     * @param bodies 本帧的天体列表（主星在前）
-     * @param live 本帧船位（AU，系内局部）
-     * @param system 行星系
-     * @return 物理半角最大的天体几何；没有可用天体时返回 `null`
+     * @param key 原因签名（换原因 / 换天体才算一次新的拒绝；**不要**把高度等逐帧变化的量放进 key）
+     * @param message 日志正文的**惰性**构造：只在真正打日志时才格式化（正常帧不产生字符串开销）
      */
-    private fun widestSurfaceBandGeometryOf(
-        bodies: List<SkyBody>,
-        live: SystemCruiseState,
-        system: PlanetarySystem,
-    ): SurfaceBandGeometry? {
-        var best: SurfaceBandGeometry? = null
-        for (body in bodies) {
-            val geometry = surfaceBandGeometryOf(body, live, system) ?: continue
-            if (best == null || geometry.halfAngleDegrees > best.halfAngleDegrees) best = geometry
-        }
-        return best
+    private fun logTerrainGateRejectOnce(
+        key: String,
+        message: () -> String,
+    ) {
+        if (terrainGateRejectKey == key) return
+        terrainGateRejectKey = key
+        Log.i(TAG_EDITOR_HOST, message())
     }
 
     /**
-     * 一颗天体在这一帧的**物理**几何（半径 / 距离 / 球心方向）。
+     * 读数：主星方向与"眼正下方那一点"外法线的夹角余弦（1 = 正午，0 = 晨昏线，负 = 夜面）。
      *
-     * @param body 天体（`SkyBody.label` 与行星名一致；不在行星表里就按中心天体处理）
-     * @param live 本帧船位（AU，系内局部）
-     * @param system 行星系
-     * @return 几何；方向退化、距离非法、或既不是行星也不是中心天体时返回 `null`
+     * 只用于回读"地面为什么黑"：T2 的着色完全由这个余弦决定，而它过去是常量
+     * （`sunDirectionBody` 的默认值没被覆盖，见 [surfaceSunDirectionOf]）。
+     *
+     * 眼睛在子星点正上方 ⇒ 该点的外法线 ≈ 视线反方向（`-centerDirectionUnit`）。
+     *
+     * @param geometry 本帧该天体的几何（提供真实光源方向）
+     * @param painter 本帧的着色器（提供视线方向）
+     * @return 形如 `0.93(日面)`；光源方向缺失时返回 `缺(退回常量)`
      */
-    private fun surfaceBandGeometryOf(
-        body: SkyBody,
-        live: SystemCruiseState,
-        system: PlanetarySystem,
-    ): SurfaceBandGeometry? {
-        val direction = body.direction.toDoubleVec3()
-        if (direction.lengthSquared() < 0.5) return null
-        val centerDirection = direction.normalized()
-        val planetIndex = system.planets.indexOfFirst { it.name == body.label }
-        if (planetIndex >= 0) {
-            val planet = system.planets[planetIndex]
-            val center = SystemSkyFromCruise.planetCentersLocalAu(system).getOrNull(planetIndex) ?: return null
-            val ship = live.positionAu()
-            val dx = (ship.x - center.x).toDouble()
-            val dy = (ship.y - center.y).toDouble()
-            val dz = (ship.z - center.z).toDouble()
-            val distanceAu = sqrt(dx * dx + dy * dy + dz * dz)
-            if (!(distanceAu > 0.0)) return null
-            val radiusAu = PlanetLanding.surfaceRadiusAuOf(planet)
-            return SurfaceBandGeometry(body, planet, radiusAu, distanceAu, centerDirection)
-        }
-        // 中心天体：半径取行星系那条唯一真值（与 painter 用同一个数）
-        val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
-        val distanceAu = live.distanceToStarAu()
-        if (!(distanceAu > radiusAu)) return null
-        return SurfaceBandGeometry(body, planet = null, radiusAu = radiusAu, distanceAu = distanceAu, centerDirection = centerDirection)
-    }
-
     private fun handleWarpExit(session: FlightSession) {
-        // 先取空两条队列：都没有就直接返回，别去读状态（本帧可能只是刷新帧）
+        // 先取空四条队列：都没有就直接返回，别去读状态（本帧可能只是刷新帧）
         val arrivals = session.drainArrivals()
         val voidExits = session.drainVoidExits()
-        if (arrivals.isEmpty() && voidExits.isEmpty()) return
+        val waypoints = session.drainWaypoints()
+        val passedBy = session.drainPassedBy()
+        if (arrivals.isEmpty() && voidExits.isEmpty() && waypoints.isEmpty() && passedBy.isEmpty()) {
+            return
+        }
         // 每条记录自带**抵达那一刻**的停靠姿态；不要改用 session.state.value ——
         // 油门没松时本帧剩下的子步会重新加速，帧末速度已经不是"到站那一刻"的了
         for (record in arrivals) showArrivalOf(record)
+        // 航点（团 / 星系）：不落点、不停靠，只是"降一档 + 换锁定到下一级子结构"。
+        // 抖动手感由 `updateShake` 按 `TierShiftReason.WAYPOINT_DESCENT` 触发（TIER_SHIFT），
+        // 这里只留一行日志 —— 画面外的证据只能靠日志（KB C20）
+        for (waypoint in waypoints) logWaypointDescent(waypoint)
+        // 飞越（缺口 #7）：到了但这一级无处可落 —— 不停靠、**不换天**，只放开锁定继续飞。
+        // 所以这里只写日志，后面那段 `applySkyProfileOf` 也不能为它触发（见下面的 when）。
+        for (record in passedBy) logPassedBy(record)
         // 退出跃迁的"减速抖动"（AC 幅频）与天体放大同帧开始。放在这里而不是 `updateShake`
         // 里是因为本帧后面还会记一次"档位切到超巡"，那会覆盖掉这次抖动 —— 见 `updateShake`
         if (arrivals.isNotEmpty()) pendingArrivalShake = true
@@ -6519,27 +13671,66 @@ class PortholeEditorHost(context: Context) {
         // 层级链打一行：HUD 上的"所在 团 / 星系 / 行星系 / 星体"就是这一份，
         // 进不了画面时（KB C20）靠这行判断"到站后层级有没有跟上"
         Log.i(TAG_EDITOR_HOST, "LOCATION-CHAIN: ${buildLocationChain(session.location).readout}")
-        // 层级变了就可能换窗外剖面：抵达 = 进了某个星系（照片档），
-        // 空中退出 = 回到虚空（团内虚空 / 团外深空）
-        if (arrivals.isNotEmpty()) {
-            applySkyProfileOf(session, "抵达")
-        } else {
-            applySkyProfileOf(session, "空中退出")
+        // 层级变了就可能换窗外剖面：抵达 = 进了某个星系（母星系档），
+        // 航点 = 进了团 / 换个星系（剖面跟着层级链走），空中退出 = 回到虚空。
+        // **飞越不在这张表里**：它层级不变，换天就是错的（缺口 #7 的"未换天"）。
+        when {
+            arrivals.isNotEmpty() -> applySkyProfileOf(session, "抵达")
+            waypoints.isNotEmpty() -> applySkyProfileOf(session, "航点下潜")
+            voidExits.isNotEmpty() -> applySkyProfileOf(session, "空中退出")
+            // 只有飞越：什么都不换，只写一行日志（已在上面写过）
+            else -> Unit
         }
     }
 
     /**
-     * 按**所在层级**切换窗外剖面（照片档 ⇄ 程序化档 ⇄ 虚空档）。
+     * 飞越的一行日志：到了航点，但这一级没有可用下一级。
+     *
+     * 与"错过（`MISSED`）"要能区分开：错过是充能没完成、飞船一步都没走；
+     * 飞越是**真的到了**那一层、只是无处可落 —— 所以它不换天、不改层级。
+     *
+     * @param record 飞越记录（`FlightSession.drainPassedBy` 的产物）
+     */
+    private fun logPassedBy(record: PassedByRecord) {
+        Log.i(
+            TAG_EDITOR_HOST,
+            "WARP-ARRIVE: 飞越 ${record.arrived.name}（${record.arrived.kind}）" +
+                " · 未换天 层级=${record.location} · 原因 ${record.reason}",
+        )
+    }
+
+    /**
+     * 航点下潜的一行日志（团 → 星系 → 行星系）。
+     *
+     * 航点不落点、不换天体层，所以画面上唯一的变化是"降了一档 + 窗外在换天"。
+     * 这几件事写在一行里，事后才能判断"到底降到了哪一档、锁的是谁"。
+     *
+     * @param record 航点记录（`FlightSession.drainWaypoints` 的产物）
+     */
+    private fun logWaypointDescent(record: WaypointRecord) {
+        Log.i(
+            TAG_EDITOR_HOST,
+            "WARP-WAYPOINT: 到达 ${record.arrived.name}（${record.arrived.kind}）" +
+                " → 下一级 ${record.nextTarget.name}（${record.nextTarget.kind}）" +
+                " · 档位降到 ${record.nextTier.titleZh}" +
+                " · 速度 ${"%.1f".format(record.state.velocity.forwardKmPerSecond)} km/s" +
+                " · 原因 ${record.reason}",
+        )
+    }
+
+    /**
+     * 按**所在层级**切换窗外剖面（母星系档 ⇄ 程序化档 ⇄ 虚空档）。
      *
      * ## 什么时候会变
      *
-     * 只有两处会改 `WarpLocation`：抵达（落进某个星系的行星系）与空中退出（截断层级）。
-     * 所以本函数也只在这两个事件的收尾处调用 —— 剖面是**层级**的属性，
-     * 飞船在同一个层级里怎么飞都不换天。
+     * 只有三处会改 `WarpLocation`：抵达（落进某个星系的行星系）、空中退出（截断层级）、
+     * 盘外边界（飞出星系盘 → 团内虚空）。前两处挂在 `handleWarpExit` 的收尾，
+     * 第三处由 `advanceGalaxyBoundary` 自己调用（越界不入队，没有记录可等）。
+     * 剖面是**层级**的属性，飞船在同一个层级里怎么飞都不换天。
      *
      * ## 为什么也走背景闪光
      *
-     * 换剖面要同时改四样东西：底图（照片 ↔ 程序化天图 ↔ 黑）、星点层（显示 ↔ 关闭）、
+     * 换剖面要同时改四样东西：底图（母星系全景 ↔ 程序化天图 ↔ 黑）、星点层（显示 ↔ 关闭）、
      * 深空亮度（×1.0 ↔ ×1.6）、深空层 / 团成员星系层（显示 ↔ 关闭 ↔ 显示）。
      * 其中"底图 + 星点"是同帧可见的突变，露出来就是"天闪了一下"。
      * 复用阶段 B 的闪光壳（抬盖 0.12 s → 换 → 揭盖 0.18 s）比另做一套淡入便宜。
@@ -6550,10 +13741,16 @@ class PortholeEditorHost(context: Context) {
      * 剖面是**当前层级**的真相，晚 0.3 s 生效比"停在错的剖面"好。
      *
      * @param session 飞行会话（只读 [FlightSession.location]）
-     * @param reason 触发来源（`开局` / `抵达` / `空中退出`），只进日志
+     * @param reason 触发来源（`开局` / `抵达` / `空中退出` / `盘外边界`），只进日志
+     * @param flashSwap 是否用白闪盖住换剖面那一帧；疾驰档进出**不用**（那一段本来没有天球，
+     *   白闪反而会把"速度感"剪成一次跳跃）
      */
-    private fun applySkyProfileOf(session: FlightSession, reason: String) {
-        val profile = skyProfileOf(session.location)
+    private fun applySkyProfileOf(
+        session: FlightSession,
+        reason: String,
+        flashSwap: Boolean = true,
+    ) {
+        val profile = skyProfileOf(session.location, warpShear = warpShearActive)
         // 程序化档的天图是"这一片天"的全部内容，换个星系就必须换一张：
         // 所以判重不能只比剖面，还要比它对应的星系 id
         val proceduralGalaxyId =
@@ -6562,16 +13759,23 @@ class PortholeEditorHost(context: Context) {
         if (profile == previous && proceduralGalaxyId == appliedProceduralGalaxyId) return
         appliedSkyProfile = profile
         appliedProceduralGalaxyId = proceduralGalaxyId
-        // 烘焙是秒级 CPU 活：请求要**在闪光之前**发出，那 0.3 s 也能白赚一段
-        proceduralGalaxyId?.let { GalaxySkyTextureCache.request(it) }
-        // 开局本来就是照片档：窗外那张贴图已经绑好了，再闪一次只是白闪 0.3 s
-        if (previous == null && profile == SkyProfile.PHOTO) {
+        // 烘焙是秒级 CPU 活：请求要**在闪光之前**发出，那 0.3 s 也能白赚一段。
+        // 程序化档走"进入点订单"（键含半径 / 高度桶），与天球跟随的基线是同一个点
+        proceduralGalaxyId?.let { GalaxySkyTextureCache.request(GalaxySkyBakeOrder.entry(it)) }
+        // 非程序化档没有跟随：偏航必须当场复位，否则进虚空后银河带还歪着上一次的方位角
+        if (!profile.usesProceduralBackdrop) {
+            skyFollow.leave()
+            space?.setGalaxyBandYaw(0f)
+        }
+        // 开局本来就是母星系档：窗外那张贴图已经绑好了，再闪一次只是白闪 0.3 s
+        if (previous == null && profile == SkyProfile.HOME) {
             Log.i(TAG_EDITOR_HOST, "SKY-PROFILE: 开局为${profile.label}（$reason）")
             return
         }
         val galaxies = if (profile == SkyProfile.VOID) voidGalaxiesOf(session.location) else emptyList()
         val apply = { applySkyProfileNow(profile, galaxies, proceduralGalaxyId) }
-        val accepted = requestSkySwap(apply = apply)
+        // 疾驰档进出不用白闪：那一段窗外本来没有天球，白闪会把"速度感"剪成一次跳跃
+        val accepted = if (flashSwap) requestSkySwap(apply = apply) else false
         if (!accepted) apply()
         Log.i(
             TAG_EDITOR_HOST,
@@ -6589,7 +13793,7 @@ class PortholeEditorHost(context: Context) {
      *
      * 1. 星点层 / 深空层开关 —— 只改可见性，最便宜；
      * 2. 深空亮度 —— 会重建 2068 个天体的顶点色（毫秒级）；
-     * 3. 底图 —— 照片 / 黑底都是现成的；程序化天图若还没烘好就**保留当前底图**；
+     * 3. 底图 —— 母星系全景 / 黑底都是现成的；程序化天图若还没烘好就**保留当前底图**；
      * 4. 团成员星系 —— 首次进虚空要 `createWithMeshModel`（约 0.5 s），
      *    放在最后是为了"即使它失败，前三步也已经生效"，窗外不会是半黑半亮。
      *
@@ -6611,25 +13815,53 @@ class PortholeEditorHost(context: Context) {
                 space.replaceSkyTexture(sharedVoidSkyTexture())
                 space.showVoidGalaxies(galaxies)
             }
+            profile == SkyProfile.WARP_SHEAR -> {
+                // 疾驰档：纯黑底 + 撤掉团成员星系层。窗外只剩星尘光束、
+                // 船尾后掠的星系模型与红移色层（见 `WarpShearVision`）。
+                space.replaceSkyTexture(sharedVoidSkyTexture())
+                space.clearVoidGalaxies()
+                // 程序化天图不再需要：它追不上船的位移，留着只是白占显存
+                closeProceduralSkyTexture()
+                pendingProceduralGalaxyId = null
+            }
             profile.usesProceduralBackdrop -> {
                 space.clearVoidGalaxies()
                 if (proceduralGalaxyId == null) {
                     // 理论上不会发生（程序化档 = 在某个星系内）；宁可留一张旧天，也不换黑屏
                     pendingProceduralGalaxyId = null
                     Log.w(TAG_EDITOR_HOST, "SKY-PROFILE: 程序化档没有星系 id，保留当前底图")
-                } else if (bindProceduralSkyTexture(space, proceduralGalaxyId)) {
+                } else if (bindProceduralSkyTexture(space, GalaxySkyBakeOrder.entry(proceduralGalaxyId))) {
                     pendingProceduralGalaxyId = null
                 } else {
-                    // 天图还在后台烘：先保留上一张（照片档那张），等烘好再走一次闪光换过去。
+                    // 天图还在后台烘：先保留上一张（母星系档那张），等烘好再走一次闪光换过去。
                     // 绝不先换黑底再等图 —— 那等于让玩家看一眼"天空施工中"。
+                    // 但**烘不出来**是另一回事：那时必须改黑底，否则窗外是上一颗星系的天（缺口 #22）。
                     pendingProceduralGalaxyId = proceduralGalaxyId
-                    GalaxySkyTextureCache.request(proceduralGalaxyId)
+                    val order = GalaxySkyBakeOrder.entry(proceduralGalaxyId)
+                    GalaxySkyTextureCache.request(order)
+                    if (proceduralSkyBackdropOf(order.key) == ProceduralSkyFallback.Backdrop.BLACK_SKY) {
+                        dropProceduralSkyToBlack(space, proceduralGalaxyId, "天图烘焙失败")
+                    }
                 }
             }
             else -> {
-                // 照片贴图可能还没到（首次 supplyAssets 之前）：那就留着当前贴图，等它到了再绑
-                texture?.let { space.replaceSkyTexture(it) }
-                // 先让材质改指照片，再关程序化天图；顺序反了会有一帧采样到已释放的纹理
+                // 母星系贴图可能还没到（首次 supplyAssets 之前）：那就留着当前贴图，等它到了再绑。
+                // 但**必须验有效**：疾驰档回落这里曾拿到已被关闭的贴图（BUG-0084 第 2 次复现），
+                // 平台会拒绝绑定、窗外停在黑底上。
+                val candidate = texture
+                when {
+                    candidate == null -> Unit
+                    !candidate.valid -> {
+                        Log.w(
+                            TAG_EDITOR_HOST,
+                            "SKY-PROFILE: 母星系贴图已关闭（identity=${System.identityHashCode(candidate)}），" +
+                                "保留当前底图，等 supplyAssets 重给",
+                        )
+                        texture = null
+                    }
+                    else -> space.replaceSkyTexture(candidate)
+                }
+                // 先让材质改指母星系全景，再关程序化天图；顺序反了会有一帧采样到已释放的纹理
                 closeProceduralSkyTexture()
                 space.clearVoidGalaxies()
                 pendingProceduralGalaxyId = null
@@ -6637,10 +13869,80 @@ class PortholeEditorHost(context: Context) {
         }
         Log.i(
             TAG_EDITOR_HOST,
-            "SKY-PROFILE: 已应用${profile.label} 照片底=${profile.usesPhotoBackdrop}" +
+            "SKY-PROFILE: 已应用${profile.label} 全景底=${profile.usesBakedPanorama}" +
                 " 星点=${profile.usesStarCatalog} 深空=${profile.usesDeepSky}" +
                 " 星系=${galaxies.size} 天图星系=${proceduralGalaxyId ?: "-"}" +
                 " 等天图=${pendingProceduralGalaxyId ?: "-"}",
+        )
+    }
+
+    /**
+     * 该订单的天图现在处于哪一阶段（喂给 [ProceduralSkyFallback] 的纯判据）。
+     *
+     * 判据只看两件事实：缓存里有没有这张图、缓存有没有把它标成失败。
+     * "注册两次都失败"由调用方另判（[proceduralSkyRetryKey]），那属于 GPU 侧失败。
+     *
+     * @param key 订单键
+     * @return 阶段（READY / BAKING / FAILED）
+     */
+    private fun proceduralSkyStatusOf(key: String): ProceduralSkyFallback.BakeStatus =
+        when {
+            GalaxySkyTextureCache.isReady(key) -> ProceduralSkyFallback.BakeStatus.READY
+            GalaxySkyTextureCache.hasFailed(key) -> ProceduralSkyFallback.BakeStatus.FAILED
+            else -> ProceduralSkyFallback.BakeStatus.BAKING
+        }
+
+    /**
+     * 这一帧窗外底图该做什么（[ProceduralSkyFallback.backdropFor] 的组合根封装）。
+     *
+     * 把"注册两次都失败"也算成 failed：那说明这张天图在本机上**绑不上去**，
+     * 与"烘不出来"对玩家的后果相同。
+     *
+     * @param key 订单键
+     * @return 底图做法
+     */
+    private fun proceduralSkyBackdropOf(key: String): ProceduralSkyFallback.Backdrop {
+        val registeredTwice =
+            proceduralSkyFailedKey == key && proceduralSkyRetryKey == key
+        val status =
+            if (registeredTwice) {
+                ProceduralSkyFallback.BakeStatus.FAILED
+            } else {
+                proceduralSkyStatusOf(key)
+            }
+        return ProceduralSkyFallback.backdropFor(status)
+    }
+
+    /**
+     * 天图烘不出来 / 绑不上去时**改黑底**（缺口 #22 后半）。
+     *
+     * 为什么不能保留当前底图：程序化档窗外那张图**就是**上一颗星系的天。
+     * 留着它等于告诉玩家"这里就是那儿"，比黑底更糟（黑底是没画出来，假天空是画错了）。
+     * 星空层 / 深空层不受影响 —— 它们由剖面单独控制，所以窗外是"无星底 + 星空层"。
+     *
+     * @param space 当前窗外的宇宙
+     * @param galaxyId 本该显示哪颗星系的天
+     * @param reason 日志用原因（烘焙失败 / 绑定失败）
+     */
+    private fun dropProceduralSkyToBlack(
+        space: PortholeSpace,
+        galaxyId: String,
+        reason: String,
+    ) {
+        // 幂等：失败之后每帧都会走到这里；重绑同一条黑底会每帧刷一条 `PORTHOLE-SPACE` 日志，
+        // 而且"已经改过"与"还没改"是同一份状态，不需要重复动 GPU 侧。
+        if (droppedProceduralGalaxyId == galaxyId) return
+        // 先换黑底再关旧图：顺序反了会有一帧采样到已释放的纹理（同 `applySkyProfileNow`）
+        space.replaceSkyTexture(sharedVoidSkyTexture())
+        closeProceduralSkyTexture()
+        pendingProceduralGalaxyId = null
+        // 跟随层的「窗外键」必须跟着变空，否则读数会继续报那张已经不在窗外的天图
+        if (skyFollow.galaxyId == galaxyId) skyFollow.onDropped()
+        // 同一颗星系只打一行：失败之后每一帧都会走到这里，逐帧打会把日志刷满
+        droppedProceduralGalaxyId = galaxyId
+        Log.w(
+            TAG_EDITOR_HOST,
+            "SKY-PROFILE: $reason 星系=$galaxyId → 改黑底（不许把上一星系的天空当新星系）",
         )
     }
 
@@ -6649,32 +13951,44 @@ class PortholeEditorHost(context: Context) {
      *
      * ## 为什么由组合根注册
      *
-     * 烘焙在后台线程（[GalaxySkyTextureCache]），而 `TextureResource.create`
-     * **必须在渲染线程**（会注册 GPU 资源，见 `VoidSkyBackdrop`）：两边职责不同，
-     * 所以本函数只在帧循环 / 闪光回调里被调用。
+     * 烘焙在后台线程（[GalaxySkyTextureCache]），绑定发生在帧循环 / 闪光回调里：
+     * 两边职责不同，本函数只在场景与材质都已就绪时动手。
+     *
+     * ⚠️ **已知代价**：这里的 `TextureResource.create` 落在主线程。KB **C50** 已实测
+     * `create(Bitmap)` **允许后台调用**（api-reference 无 `@MainThread`），单次成本
+     * 800–919 ms 且与像素数无关 —— 所以这一段在主线程付了约 0.8 s。
+     * 改成后台注册要额外处理"帧循环里同步取值 + 失败重试"的顺序（旧注释写的
+     * 「必须在渲染线程」是未核实推断，不要照抄）。见审查 `code-review-2026-11-14-gpu.md` 的余项。
      *
      * ## 换图顺序
      *
      * 先绑新图、再关旧图：材质还指着旧图时 `close()` 会让这一帧采样到已释放的纹理。
-     * 照片贴图**不在这里关** —— 它的所有权在调用方（同一张还给穹顶用）。
+     * 母星系贴图**不在这里关** —— 它的所有权在调用方（同一张还给穹顶用）。
      *
      * @param space 当前窗外的宇宙（必须还是本类正在用的那一个）
-     * @param galaxyId 要显示的星系 id
-     * @return true = 窗外已换成该星系的天图
+     * @param order 要显示的那张天图的烘焙订单（键 + 星系 id + 观察者参数）
+     * @return true = 窗外已换成该订单的天图
      */
-    private fun bindProceduralSkyTexture(space: PortholeSpace, galaxyId: String): Boolean {
+    private fun bindProceduralSkyTexture(space: PortholeSpace, order: GalaxySkyBakeOrder): Boolean {
+        val galaxyId = order.galaxyId
         // 允许失败后重试一次（2026-11-03：避免「到站仍是旧天、再加速才换」）
-        if (proceduralSkyFailedGalaxyId == galaxyId && proceduralSkyRetryGalaxyId == galaxyId) {
-            Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: bind fail（已重试）星系=$galaxyId")
+        if (proceduralSkyFailedKey == order.key && proceduralSkyRetryKey == order.key) {
+            Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: bind fail（已重试）键=${order.key}")
             return false
         }
         val existing = proceduralSkyTexture
-        if (existing != null && proceduralSkyGalaxyId == galaxyId) {
+        if (existing != null && proceduralSkyKey == order.key) {
             space.replaceSkyTexture(existing)
-            Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: bind ok（复用）星系=$galaxyId")
+            // 复用这条路**也必须**记「窗外这张是哪个桶」。
+            // 漏掉这一步时 `SkyFollow.takeApplicableOrder` 下一个陷阱：它只在 `appliedKey`
+            // 与订单键不同时才返回订单 —— appliedKey 永远是 null ⇒ 每帧都返回同一张订单，
+            // 于是每帧重绑一次贴图并打两条日志（BUG-0179 实测系内巡航 66 条/秒，
+            // 顺带把 logcat 环缓冲冲掉，取证时一行航行日志都留不下）。
+            if (skyFollow.galaxyId == galaxyId) skyFollow.onBound(order.key)
+            Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: bind ok（复用）键=${order.key}")
             return true
         }
-        val bitmap = GalaxySkyTextureCache.takeReady(galaxyId) ?: return false
+        val bitmap = GalaxySkyTextureCache.takeReady(order.key) ?: return false
         if (DEBUG_PROCEDURAL_SKY_DEMO) dumpGalaxySkyBitmap(bitmap, galaxyId)
         val created =
             try {
@@ -6682,29 +13996,37 @@ class PortholeEditorHost(context: Context) {
             } catch (error: Throwable) {
                 Log.w(
                     TAG_EDITOR_HOST,
-                    "GALAXY-SKY: bind fail 星系=$galaxyId -> ${error.message}（保留当前底图，可再试一次）",
+                    "GALAXY-SKY: bind fail 键=${order.key} -> ${error.message}（保留当前底图，可再试一次）",
                 )
                 null
             } finally {
                 if (!bitmap.isRecycled) bitmap.recycle()
             }
         if (created == null) {
-            if (proceduralSkyFailedGalaxyId == galaxyId) {
-                proceduralSkyRetryGalaxyId = galaxyId
+            if (proceduralSkyFailedKey == order.key) {
+                proceduralSkyRetryKey = order.key
             } else {
-                proceduralSkyFailedGalaxyId = galaxyId
+                proceduralSkyFailedKey = order.key
                 // 清失败标记前允许下一帧再 request：缓存可能仍有位图
-                GalaxySkyTextureCache.request(galaxyId)
+                GalaxySkyTextureCache.request(order)
             }
             return false
         }
         space.replaceSkyTexture(created)
         closeProceduralSkyTexture()
         proceduralSkyTexture = created
-        proceduralSkyGalaxyId = galaxyId
-        proceduralSkyFailedGalaxyId = null
-        proceduralSkyRetryGalaxyId = null
-        Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: bind ok 星系=$galaxyId")
+        proceduralSkyKey = order.key
+        proceduralSkyFailedKey = null
+        proceduralSkyRetryKey = null
+        // 窗外已经换成这张真天图了：清掉"上次改过黑底"的记账，否则同一星系的再次失败会被幂等挡住
+        droppedProceduralGalaxyId = null
+        // 跟随侧要知道"窗外这张是哪个桶"：换图成功之后才能标已烘
+        if (skyFollow.galaxyId == galaxyId) skyFollow.onBound(order.key)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "GALAXY-SKY: bind ok 键=${order.key} 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
+                " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc",
+        )
         return true
     }
 
@@ -6717,7 +14039,7 @@ class PortholeEditorHost(context: Context) {
     private fun closeProceduralSkyTexture() {
         val previous = proceduralSkyTexture ?: return
         proceduralSkyTexture = null
-        proceduralSkyGalaxyId = null
+        proceduralSkyKey = null
         runCatching { previous.close() }
             .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: 释放程序化天图失败 -> ${it.message}") }
     }
@@ -6749,35 +14071,64 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
-     * 跃迁天空交接：预烘、窗口期提交程序化天、途中远方星系 impostor。
+     * 跃迁逼近 + 天空交接（每帧一次，P3）。
      *
-     * 见 `WarpSkyHandoff` 与 `sky-backdrop-and-approach.md` §1.5。
+     * 一条链上四件事，顺序有讲究：
      *
-     * @param session 飞行会话
+     * 1. **推进逼近时间线**（[WarpApproachRig]）：窗口开着的 10 s 里算出"该画光点 / 光斑 / 模型"，
+     *    并把贴脸模型摆到窗外。时钟就是 [WarpTransit.countdownSeconds]。
+     * 2. **光斑遮挡**：第 ①② 段用虚空档的加法贴片当"光点 / 光斑"（复用既有网格，零新建件）。
+     * 3. **白闪**：第 ⑤⑥ 段把闪光壳的不透明度交给 `approachFlashCover`。
+     * 4. **换天**：只在 `skySwapDue`（白闪峰值那一帧）提交程序化天 —— 这是 P3 相对旧实现
+     *    唯一变的语义（旧：窗口一开就换；新：贴脸 + 拉线 + 白闪之后才换）。
+     *
+     * @param session 飞行会话（只读跃迁时钟与目标方向）
      */
     private fun advanceWarpSkyHandoff(session: FlightSession) {
         val landing = session.predictedLanding
         val target = session.warpTarget()
+        // 演示模式把"这一趟要去哪个星系"整个接管：真实跃迁状态一概不看，
+        // 否则模拟器里（拖不动空间面板、飞不到目标）根本进不了窗口期
+        val demoGalaxyId = debugApproachGalaxyId
         val destinationGalaxyId =
-            landing?.location?.galaxyId ?: target?.let { destinationGalaxyIdOf(it) }
-        val destinationDirection = landing?.centerDirection ?: target?.direction
+            demoGalaxyId ?: landing?.location?.galaxyId ?: target?.let { destinationGalaxyIdOf(it) }
+        val destinationDirection =
+            if (demoGalaxyId != null) demoApproachDirection(currentViewerPose().eyeM)
+            else landing?.centerDirection ?: target?.direction
+        val approach = advanceWarpApproach(session, destinationGalaxyId, destinationDirection)
         val decision =
             WarpSkyHandoff.decide(
                 currentGalaxyId = session.location.galaxyId,
-                destinationGalaxyId = destinationGalaxyId,
+                // 演示只演"贴近 → 拉线 → 白闪"，**不提交换天**：换天是"真的到了"才该发生的事，
+                // 而且演示用的 id 没有对应天图，提交会启动一次 24 s 的 1024² 烘焙并把天球换成别处
+                // （2026-11-15 实测：`GALAXY-SKY 耗时=24339ms` 吃掉了演示全程的帧）
+                destinationGalaxyId = if (demoGalaxyId != null) null else destinationGalaxyId,
                 destinationDirection = destinationDirection,
                 homeGalaxyId = HomeGalaxy.ID,
-                isInTransit = session.warp.isInTransit,
-                isWithinCaptureWindow = session.warp.isWithinCaptureWindow,
-                overshot = session.warp.overshot,
+                isInTransit = demoGalaxyId == null && session.warp.isInTransit,
+                // 窗口开着**不等于**该收起光点（2026-11-15 修正，BUG-0106）：
+                // 时间线现在跑在**表演时钟**上（5–10 s），而退出窗口比表演早开
+                // （窗口 = 剩余 10 s）。旧写法在窗口一开就撤掉手递光的远方光点，
+                // 而表演还没开始 ⇒ 逼近末段最多有 10 s 窗外**什么都没有**，
+                // 玩家看到的就是"前方没有任何星系光点，直接白光一闪"。
+                // 正确的交接点是"时间线接管"（`approach != null`），不是"窗口打开"。
+                isWithinCaptureWindow =
+                    demoGalaxyId == null && session.warp.isWithinCaptureWindow && approach == null,
+                skySwapDue = approach?.skySwapDue == true,
+                overshot = demoGalaxyId == null && session.warp.overshot,
                 matchingSecondsLeft = session.warp.matchingSecondsLeft,
                 alreadyAppliedProceduralGalaxyId = appliedProceduralGalaxyId,
             )
         decision.prefetchGalaxyId?.let { GalaxySkyTextureCache.request(it) }
 
-        val impostor = decision.approachImpostor
+        val impostor = windowImpostorOf(destinationGalaxyId, destinationDirection, approach)
+            ?: decision.approachImpostor
+        // 角径与亮度是**连续量**（光斑段每帧都变），所以它们绝不能进"重建网格"的判据 ——
+        // 旧实现把两者烘进顶点，实测 9.6 次/秒重建一张贴片（BUG-0104）。
+        // 现在：网格按"同一颗星系"只建一次，角径走实体缩放、亮度走材质基色。
         if (impostor != null) {
-            space?.showVoidGalaxies(listOf(approachVoidGalaxyOf(impostor)))
+            space?.showVoidGalaxyImpostor(approachVoidGalaxyTintOf(impostor))
+            space?.setVoidGalaxyImpostorLook(impostor.halfAngleDegrees, impostor.brightness)
             warpApproachImpostorGalaxyId = impostor.galaxyId
         } else {
             clearWarpApproachImpostorIfNeeded()
@@ -6789,13 +14140,1498 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
-     * 把途中 impostor 描述摊成一颗 [VoidGalaxy]（复用虚空档网格，不是第二张天球）。
+     * 天球跟随：星系内位移 → 银河带偏航 + 按桶重烘（方案 §3.1 / §3.2）。
+     *
+     * ## 每帧做四件事
+     *
+     * 1. **确保已进入**：程序化档里第一次看到"已在目标星系内"就 [SkyFollow.enter]，
+     *    把抵达点设为基线并排入进入点的烘焙（与抵达那张同一个键，所以通常直接命中）；
+     * 2. **推进一帧**：里程取 `FlightSession.warpTravelledLightYears` 的差分，
+     *    航向取锁定目标的方向 —— 这样"这一帧飞了多远"与 3D 位移是同一把尺子；
+     * 3. **转天球**：偏航角喂 [PortholeSpace.setGalaxyBandYaw]，零烘焙成本；
+     * 4. **换图**：越过 0.30 kpc / 0.40 kpc 阈值的桶烘好之后直接换上。
+     *    这里**不走闪光**：同一颗星系里换一片天是"飞到别处"，不是"换了一个世界"，
+     *    闪白会把连续飞行打断成一次跳跃。
+     *
+     * ## 为什么只对程序化档生效
+     *
+     * 母星系档窗外是离线烘好的全景贴图，换一张要走离线观察者网格（方案 §3.4 / Q1=B）；
+     * 在那之前，母星系里飞多远天都不变 —— 已知缺口，不是本函数漏了分支。
+     *
+     * @param session 飞行会话（只读所在层级、锁定目标与已飞里程）
+     */
+    private fun advanceSkyFollow(session: FlightSession) {
+        if (appliedSkyProfile?.usesProceduralBackdrop != true) {
+            leaveSkyFollow()
+            return
+        }
+        val trackedId = appliedProceduralGalaxyId ?: session.location.galaxyId
+        if (!session.location.isInsideGalaxy || trackedId == null) {
+            leaveSkyFollow()
+            return
+        }
+        if (!skyFollow.isTracking || skyFollow.galaxyId != trackedId) {
+            val diskRadiusKpc = GalaxyModelRecipe.of(trackedId).diskRadiusKpc
+            val order =
+                skyFollow.enter(
+                    galaxyId = trackedId,
+                    diskRadiusKpc = diskRadiusKpc,
+                    frame = GalacticFrame(PROCEDURAL_SKY_POLE_TILT_DEGREES, PROCEDURAL_SKY_POLE_ROLL_DEGREES),
+                    travelledLightYears = session.travelledLightYearsTotal,
+                )
+            GalaxySkyTextureCache.request(order)
+            Log.i(
+                TAG_EDITOR_HOST,
+                "SKY-FOLLOW: 开始跟随 星系=$trackedId 进入点键=${order.key} " +
+                    "盘半径=${"%.2f".format(diskRadiusKpc)}kpc 里程起点=" +
+                    "%.3f ly".format(session.travelledLightYearsTotal),
+            )
+        }
+        // 位移方向 = **船头在天球里的方向**（不是锁定目标方向）：
+        // 前进分量就是沿船头走的；`warpTarget()` 为空（巡航没锁目标）时它也是准的，
+        // 而目标方向在自动对准完成前与真实位移差一个夹角 —— 乘上几十 kpc 就是几十 kpc 的误差
+        val heading = session.state.value.headingDirection().let {
+            DoubleVec3(it.x.toDouble(), it.y.toDouble(), it.z.toDouble())
+        }
+        lastOdometerLightYears = session.travelledLightYearsTotal
+        val tick =
+            skyFollow.tick(
+                // 传**窗外那颗星系**的 id，而不是 `session.location.galaxyId`：
+                // 两者在真实抵达时相同，但演示路径（`sky procedural`）下窗外与飞行位置
+                // 不是同一颗星系，按位置判会让 tick 每帧判成"换了星系"→ leave → 永远不跟
+                galaxyId = trackedId,
+                travelledLightYears = session.travelledLightYearsTotal,
+                heading = heading,
+            )
+        // 与上次相差小于 1e-4 rad 时 `setGalaxyBandYaw` 自己会早退，所以这里不用节流。
+        // 轴取银极（不是天球 +Y）：盘面在世界里是斜的，绕 +Y 会把带拧出盘面
+        val poleAxis =
+            skyFollow.poleAxisSky?.let {
+                Vec3(it.x.toFloat(), it.y.toFloat(), it.z.toFloat())
+            } ?: Vec3.UP
+        space?.setGalaxyBandYaw(tick.bandYawRadians, poleAxis)
+        tick.bakeOrder?.let { order ->
+            GalaxySkyTextureCache.request(order)
+            Log.i(
+                TAG_EDITOR_HOST,
+                "SKY-FOLLOW: 越过阈值，排入重烘 键=${order.key} " +
+                    "半径=${"%.3f".format(order.parameters.observerRadiusKpc)}kpc " +
+                    "高度=${"%.3f".format(order.parameters.observerHeightKpc)}kpc " +
+                    "方位=${"%.1f".format(Math.toDegrees(tick.bandYawRadians.toDouble()))}°",
+            )
+        }
+        val ready = skyFollow.takeApplicableOrder(GalaxySkyTextureCache::isReady)
+        val live = space
+        if (ready != null && live != null && bindProceduralSkyTexture(live, ready)) {
+            Log.i(TAG_EDITOR_HOST, "SKY-FOLLOW: 已换上跟随天图 键=${ready.key} 状态=${skyFollow.statusText()}")
+        }
+        // 跟随重烘也可能烘不出来：那份天图代表"我飞到了盘内的另一处"，
+        // 留着上一张等于把玩家标在错误的位置上 —— 改黑底（每帧判一次，失败时机不确定）
+        val pendingKey = skyFollow.pendingSkyKey
+        if (ready == null && live != null && pendingKey != null &&
+            proceduralSkyBackdropOf(pendingKey) == ProceduralSkyFallback.Backdrop.BLACK_SKY
+        ) {
+            dropProceduralSkyToBlack(live, skyFollow.galaxyId ?: trackedId, "跟随天图烘焙失败")
+        }
+    }
+
+    /** 停止天球跟随并把偏航复位（幂等；不在跟踪时只把偏航写 0）。 */
+    private fun leaveSkyFollow() {
+        if (skyFollow.isTracking) {
+            Log.i(TAG_EDITOR_HOST, "SKY-FOLLOW: 停止跟随（离开星系） 末状态=${skyFollow.statusText()}")
+        }
+        skyFollow.leave()
+        space?.setGalaxyBandYaw(0f)
+    }
+
+    /**
+     * 跃迁疾驰档（切片 1：R1 熄天球 / R2 直线光束 / R3 船尾星系后掠 / R4 红移色层）。
+     *
+     * ## 判据
+     *
+     * [WarpShearVision.isActive]：在 `TRANSIT`、逼近相位不是 `PERFORMANCE`、
+     * 且 `tier ≥ JUMP_SECTOR`。
+     *
+     * `APPROACH` **不算退出**：逼近前 90% 窗外只有目标一个光点，那一段仍然是疾驰；
+     * 一到 `PERFORMANCE`（贴脸 / 模型显现 / 白闪 / 换天）就必须退出，那一段要天球与天体层。
+     * 详见 [WarpShearVision] 的文档注释（首版按"逼近就退出"写，结果一次都没进过档）。
+     *
+     * ## 为什么"进出"与"每帧"分开做
+     *
+     * 只有**跨过判据**那一帧才换剖面（`applySkyProfileOf` 内部还会判重，这里提前挡一次
+     * 是为了让日志只有一行、且不进白闪路径）；遮罩每帧更新**朝向**、按
+     * [WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS] 重建**几何**（档位会继续升，
+     * 破碎 / 泼洒 / 波速都要跟着变）。
+     *
+     * ## 退出时给什么（BUG-0105 修复）
+     *
+     * 遮罩按 [WarpRedshiftCurtain.FADE_SECONDS] 淡出，**不是**一帧归零 ——
+     * 降档就是减速，红移该随速度退。剖面仍然立刻按**层级**重选（`skyProfileOf`）：
+     * 熄天球 / 装天球是"换一层表现"，与颜色衰减是两件事。
+     *
+     * @param session 飞行会话（只读档位 / 跃迁相位 / 逼近相位 / 所在星系）
+     * @param deltaSeconds 本帧秒数（淡入淡出与波浪相位用）
+     */
+    private fun advanceWarpShear(session: FlightSession, deltaSeconds: Float) {
+        val active =
+            WarpShearVision.isActive(
+                tier = session.tier(),
+                inTransit = session.warp.isInTransit,
+                approachPhase = session.approachPhase,
+            )
+        val stepSeconds = if (deltaSeconds.isFinite() && deltaSeconds > 0f) deltaSeconds else 0f
+        shearCurtainFade =
+            WarpRedshiftCurtain.fadeStep(
+                current = shearCurtainFade,
+                target = if (active) 1f else 0f,
+                deltaSeconds = stepSeconds,
+            )
+        advanceShearCurtainTuning(session, stepSeconds)
+        if (active) {
+            // 相位按**当帧波速**累加（不是按秒乘波速）：波速在 2 s 内渐变时相位必须连续。
+            shearCurtainPhaseRadians += stepSeconds * currentShearCurtainTuning.waveSpeedRadPerSecond
+        }
+        advanceRedshiftCurtain(session, stepSeconds)
+        if (active == warpShearActive) return
+        warpShearActive = active
+        if (active) {
+            startShearDeparture(session)
+        } else {
+            shearDepartureGalaxyId = null
+        }
+        val tier = session.tier()
+        val tuning = currentShearCurtainTuning
+        Log.i(
+            TAG_EDITOR_HOST,
+            "WARP-SHEAR: ${if (active) "进入" else "退出"} 档位=${tier.titleZh}" +
+                " 蓝移=#%06X".format(tuning.frontRgb) +
+                " 红移=#%06X".format(tuning.rearRgb) +
+                " 边缘=%.1f°".format(tuning.rimAngleDeg) +
+                " 破碎=%.2f".format(tuning.edgeBreakup) +
+                " 波速=%.2f rad/s".format(tuning.waveSpeedRadPerSecond) +
+                " 边缘波形=不规则×%d".format(WarpRedshiftCurtain.EDGE_WAVE_COMPONENT_COUNT) +
+                " 中心上限=%.2f".format(WarpRedshiftCurtain.CENTER_BRIGHTNESS_CEILING) +
+                " 亮度=%.2f".format(tuning.peakStrength) +
+                " 光束最长=${"%.1f".format(StarDustLengthTable.shearMaxLengthMeters(tier))} m" +
+                " 梭=%.2f m/%.2f".format(WarpLens.radiusM(tier), WarpLens.ratio(tier)) +
+                " 星系=${session.location.galaxyId ?: "-"}",
+        )
+        applySkyProfileOf(
+            session = session,
+            reason = if (active) "进入疾驰档" else "退出疾驰档",
+            flashSwap = false,
+        )
+    }
+
+    /**
+     * 每帧推进红移 / 蓝移遮罩：朝向每帧写，几何按 [WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS] 重建。
+     *
+     * ## 朝向取哪一根轴
+     *
+     * 取**星尘透镜**的船头方向（`StarDustRig.lensForwardStage()`）而不是头姿正前方：
+     * 遮罩要贴着同一颗梭形，两者只要用不同来源，转弯时就会看到"水幕歪了、星线没歪"。
+     * 透镜还没建起来（速度退化）时退回 `dustNoseStageDirection`，再退化就保持上一帧朝向。
+     *
+     * ## 淡出期间为什么还要重建
+     *
+     * 亮度烘在顶点色里，不重建就没有淡出 —— 那正是 BUG-0105 的形态。
+     */
+    private fun advanceRedshiftCurtain(session: FlightSession, deltaSeconds: Float) {
+        val live = space ?: return
+        if (shearCurtainFade <= 0f) {
+            if (shearCurtainBuilt) {
+                live.hideRedshiftCurtain()
+                shearCurtainBuilt = false
+            }
+            shearCurtainSinceRebuild = 0f
+            return
+        }
+        val forward =
+            starDustRig?.lensForwardStage()?.takeIf { it.lengthSquared() > MINIMUM_FORWARD_LENGTH_SQUARED }
+                ?: dustNoseStageDirection?.takeIf { it.lengthSquared() > MINIMUM_FORWARD_LENGTH_SQUARED }
+                ?: return
+        // 调试翻转：整体掉头 180°，让固定的舷窗看见"船尾那片红幕"（`shear curtain flip`）。
+        // 几何本身左右对称，只改朝向就够，不必重建网格。
+        val aim = if (shearCurtainFlipped) -forward else forward
+        shearCurtainSinceRebuild += deltaSeconds
+        val due =
+            !shearCurtainBuilt ||
+                shearCurtainSinceRebuild >= WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS
+        if (!due) {
+            live.orientRedshiftCurtain(aim)
+            return
+        }
+        val geometry =
+            WarpRedshiftCurtain.build(
+                tuning = currentShearCurtainTuning,
+                phaseRadians = shearCurtainPhaseRadians,
+                fade = shearCurtainFade,
+            )
+        live.showRedshiftCurtain(geometry, aim)
+        shearCurtainBuilt = true
+        shearCurtainSinceRebuild = 0f
+    }
+
+    /**
+     * 每帧把遮罩外观往目标档位推进一步（**只在这里推**，一帧只推一次）。
+     *
+     * ## 为什么必须"推"而不是"取"
+     *
+     * 需求（2026-11-16）：换档后颜色与边缘拉伸要在 2 秒内渐变，不许突变。档位本身是
+     * 离散的，所以把"当前长什么样"存成 [shearCurtainTuning]，每帧只走满量程的 `dt/2`：
+     * 任意两档**至多** 2 秒到位，而单帧位移足够小（色相每帧约 2 级），看起来是过渡。
+     *
+     * ## 为什么连梭半径一起推
+     *
+     * 遮罩顶点是解梭形方程得到的，而梭子随档位变细（`R: 6.6 m → 1.44 m`）。
+     * 半径不插值的话，"边缘极角在渐变、椭球却在跳"会让水幕在换档瞬间穿过梭壁。
+     *
+     * ## 为什么只推一次
+     *
+     * 相位累加与几何重建都要读它。如果两个调用点各推一次，速率就变成 4 秒满量程的两倍。
+     *
+     * @param session 飞行会话（只读档位）
+     * @param deltaSeconds 本帧秒数
+     */
+    private fun advanceShearCurtainTuning(session: FlightSession, deltaSeconds: Float) {
+        val target = WarpRedshiftCurtain.tuningOf(shearCurtainTierOverride ?: session.tier())
+        val previous = shearCurtainTuning
+        // 第一帧没有"上一帧"：直接落到目标，避免从零起步拉出一段无意义的过渡。
+        shearCurtainTuning =
+            if (previous == null) target else WarpRedshiftCurtain.approachTuning(previous, target, deltaSeconds)
+    }
+
+    /**
+     * 疾驰档的"船尾星系后掠"（R3）：复用 [GalaxyDepartureRig]，方向取**船尾**、时钟 ×5。
+     *
+     * ## 为什么不等真的飞出盘外
+     *
+     * 疾驰档的速度下，飞出盘面是几秒到几十秒的事；玩家需要的是"我刚把整颗星系甩在身后"
+     * 这个**即时反馈**，所以升档那一帧就起播。真实离别（盘外边界）仍走原路径，
+     * 两者共用一件 rig，靠 [shearDepartureGalaxyId] 区分方向与倍率。
+     *
+     * ## 模型没烘好怎么办
+     *
+     * 32² 底盘 + 6 k 星点在模拟器上 1.3 s（KB C67），而需求要 ≈1 s 的后掠 ——
+     * 实际是"1.3 s 建件 + 1 s 后掠"。这是当前唯一能接受的取舍：宁晚 1 s，
+     * 也不能让一颗星系在飞船飞远之后才蹦出来（`GalaxyDepartureRig` 的 3 s 兜底会放弃）。
+     *
+     * @param session 飞行会话（只读所在星系）
+     */
+    private fun startShearDeparture(session: FlightSession) {
+        val galaxyId = session.location.galaxyId ?: return
+        val host = content ?: return
+        val rig =
+            galaxyDepartureRig
+                ?: GalaxyDepartureRig(content = host, universeWorld = { space?.universeWorldRoot }, useShaderDisk = galaxyDiskUsesShader)
+                    .also { galaxyDepartureRig = it }
+        if (rig.isRunning) return
+        rig.start(galaxyId)
+        shearDepartureGalaxyId = galaxyId
+        Log.i(
+            TAG_EDITOR_HOST,
+            "WARP-SHEAR: 船尾星系后掠开始 星系=$galaxyId " +
+                "倍率=×${"%.0f".format(WarpShearVision.DEPARTURE_TIME_SCALE)}",
+        )
+    }
+
+    /**
+     * 推进逼近的 3D 模型与外层视觉（P3）。
+     *
+     * ## 时钟从哪来
+     *
+     * 就是那 10 s 退出窗口（[WarpTransit.countdownSeconds]）。窗口没开时给 `null`，
+     * 时间线按 [WarpApproachTimeline.NO_CLOCK]（= 10 s）处理 —— 也就是"光点段"，
+     * 此时窗外的远方星系仍由 [WarpSkyHandoff] 的 impostor 承担。
+     *
+     * ## 为什么模型要"越早开始烘越好"
+     *
+     * 32² 底盘在模拟器上要 1.3 s（KB C67）。窗口一开（剩余 10 s）就请求烘焙，
+     * 到第 ③ 段（剩余 3 s）时大概率已经好了；没好就走时间线的降级分支（光斑贴脸）。
+     *
+     * @param session 飞行会话（只读跃迁时钟与船头）
+     * @param destinationGalaxyId 目标星系 id；`null` = 这一趟没有星系可贴脸
+     * @param destinationDirection 目标方向（**天球**）；这里必须经
+     *   [WarpModelPlacement.approachStageDirection] 乘 `R` 才能写进 Stage
+     * @return 本帧的视觉参数；不在逼近窗口内（且没有可贴脸的目标）时返回 `null`
+     */
+    private fun advanceWarpApproach(
+        session: FlightSession,
+        destinationGalaxyId: String?,
+        destinationDirection: Vec3?,
+    ): WarpApproachVisual? {
+        val demo = debugApproachGalaxyId != null
+        // 时钟与总时长必须成对取自同一个来源：取表演段剩余 + 表演段预算（5–10 s 可变）。
+        // 以前这里只有固定 10 s 的退出窗口，预算缩到 5 s 时会出现"表演放完了、
+        // 时间线还在第 ③ 段"—— 白闪与换天落在表演之后，看着就是"贴脸没放完就闪"。
+        val secondsLeft =
+            if (demo) debugApproachSecondsLeft() else session.approachPerformanceSecondsLeft()
+        val durationSeconds =
+            if (demo) WarpApproachTimeline.WINDOW_SECONDS else session.approachPerformanceSeconds()
+                ?: WarpApproachTimeline.WINDOW_SECONDS
+        val galaxyId = if (demo) debugApproachGalaxyId else destinationGalaxyId ?: session.warpTarget()?.id
+        if (secondsLeft == null || galaxyId == null || (!demo && session.warp.overshot)) {
+            // 窗口关了 / 没有目标：模型必须立刻隐藏并清掉白闪，否则会留在窗外过曝
+            approachFlashCover = 0f
+            warpApproachRig?.let { it.clearVisible() }
+            pushSkyCoverOpacity()
+            return null
+        }
+        val content = this.content ?: return null
+        val rig =
+            warpApproachRig
+                ?: WarpApproachRig(content, universeWorld = { space?.universeWorldRoot }, useShaderDisk = galaxyDiskUsesShader).also {
+                    warpApproachRig = it
+                }
+        rig.prepare(galaxyId)
+
+        val viewer = currentViewerPose()
+        // 模型沿**目标方向**摆（不是沿头姿）：玩家侧头看窗时，星系仍在船的航向上
+        // （`spatial-app-dev` 技能：位置只由天球方向 + 船姿态决定，不跟着摄像机跑）。
+        //
+        // 目标方向是**天球**坐标，必须乘 `R`（天球 → Stage）后才能写进 Transform：
+        // 漏这一步时模型按"天球 = Stage"摆，玩家在跃迁中一转船头它就跑到窗户之外、
+        // 甚至跑到身后，看起来是"星系从后方飞过去、越飞越小"（BUG-0113）。
+        // 演示模式的方向本来就是 Stage（眼睛 → 窗心），不能再乘一次 `R`。
+        val direction =
+            if (demo) {
+                demoApproachDirection(viewer.eyeM)
+            } else {
+                destinationDirection?.let { skyDirection ->
+                    WarpModelPlacement.approachStageDirection(
+                        skyDirection = skyDirection,
+                        skyToStage = session.state.value.skyRotation,
+                    )
+                }
+            }
+        val haloHalfAngleDeg =
+            if (demo) {
+                WarpApproachTimeline.GLARE_START_HALF_ANGLE_DEG
+            } else {
+                // 窗口刚开时仍用"远方 impostor"的角径接上，避免光点突然跳一下
+                WarpSkyHandoff.approachHalfAngleDegrees(
+                    WarpSkyHandoff.approachProgress(session.warp.matchingSecondsLeft),
+                )
+            }
+        logApproachStageTableIfChanged(galaxyId, endsWithSkySwap = destinationGalaxyId != null)
+        val visual =
+            rig.advance(
+                secondsLeft = secondsLeft,
+                haloHalfAngleDeg = haloHalfAngleDeg,
+                eyeM = viewer.eyeM.toVector3(),
+                gazeForwardM = (direction ?: viewer.forward).toVector3(),
+                durationSeconds = durationSeconds,
+                // 段表按"本段会不会换天"分两套（BUG-0159）。`destinationGalaxyId` 只有落到
+                // **星系内**才非空（`destinationGalaxyIdOf` 对团 / 行星系以外的层级返回 null），
+                // 而换天恰恰只在它为非空时提交（`WarpSkyHandoff.decide` 的 `needsProcedural`）。
+                // 所以它就是"本段会不会换天"的现成判据 —— 为 null 时不能播为换天铺路的收尾。
+                endsWithSkySwap = destinationGalaxyId != null,
+            )
+        approachFlashCover = visual.flashCover * debugApproachFlashFade()
+        pushSkyCoverOpacity()
+        // 演示走完就自动收尾：不手动停，模型会留在窗外而且时钟会跑成负数。
+        // 白闪峰值要**多留一会儿**再淡出：真实路径此刻换天，硬切被换天掩盖了；
+        // 演示不换天，不留这两段就根本看不到"闪白"（1 fps 下只有一帧机会）
+        if (demo && debugApproachElapsedSeconds() >= demoApproachEndSeconds()) {
+            Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 演示走完（星系=$galaxyId），收尾")
+            stopDebugApproach()
+        }
+        return visual
+    }
+
+    /**
+     * 段表换了就留一行日志：`WARP-APPROACH: 段表=含换天 / 过站（本段不换天） 目标=…`。
+     *
+     * ## 为什么要单独一条
+     *
+     * 修复前两段抵达演出长得一样（[BUG-0159](../../../docs/bugs/BUG-0159-warp-two-leg-approach-duplicated.md)），
+     * 事后只能靠"数 `段=` 序列里有没有 `拉线闪白`"来反推是哪一套。写一行显式读数之后，
+     * 复测时一眼就能看出"这一段本来就该没有白闪"。
+     *
+     * @param galaxyId 本段的目标 id（团航点给的是团 id，不是星系 id）
+     * @param endsWithSkySwap 本段到站时是否会换天
+     */
+    private fun logApproachStageTableIfChanged(galaxyId: String, endsWithSkySwap: Boolean) {
+        if (approachStageTableLoggedGalaxyId == galaxyId &&
+            approachStageTableLoggedSkySwap == endsWithSkySwap
+        ) {
+            return
+        }
+        approachStageTableLoggedGalaxyId = galaxyId
+        approachStageTableLoggedSkySwap = endsWithSkySwap
+        val table = if (endsWithSkySwap) "含换天（贴脸→拉线→白闪→换天）" else "过站（显形后不贴脸、不白闪）"
+        Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 段表=$table 目标=$galaxyId")
+    }
+
+    /**
+     * 演示模式的逼近时钟（剩余秒）；已经过点则返回 `0.0`。
+     *
+     * 用**墙钟**而不是帧累加：模拟器头姿静止时 Stage 帧循环只有约 1 Hz（KB C31），
+     * 累加会把"10 秒的窗口"拉成"10 帧的窗口"，六段边界全挤在一起，截图必然错过。
+     */
+    private fun debugApproachSecondsLeft(): Double =
+        (WarpApproachTimeline.WINDOW_SECONDS - debugApproachElapsedSeconds()).coerceAtLeast(0.0)
+
+    /** 演示已走过的**演示时间**（秒，已乘倍率）；`1×` 下与真实秒相同。 */
+    private fun debugApproachElapsedSeconds(): Double =
+        (System.nanoTime() - debugApproachStartedNanos) / 1_000_000_000.0 * debugApproachSpeed
+
+    /**
+     * 演示时模型该沿哪个方向摆：**眼睛 → 最大那扇窗的窗心**。
+     *
+     * 为什么不能用头姿正前方：舷窗是 Portal，窗外世界只有**透过窗面**才看得见。
+     * 2026-11-15 实测：按头姿方向摆（头略有上仰、窗在右前方）时，模型落在窗外世界
+     * 的 60° 之外，任何一扇窗都框不到它 —— 日志说"已挂进宇宙世界"，画面却什么都没有。
+     *
+     * @param eyeM 眼睛位置（Stage 坐标，米）
+     * @return 单位方向；没有窗时退回 Stage 正前方
+     */
+    private fun demoApproachDirection(eyeM: Vec3): Vec3 = windowFacingDirection(eyeM)
+
+    /**
+     * "眼睛 → 最大那扇窗的窗心"的单位方向（没有窗时退回 Stage 正前方）。
+     *
+     * 两处用它：逼近演示的摆位方向、离别的摆位方向。它们都是"把一颗星系摆进玩家
+     * 唯一能看见的那块视野里"，而舷窗是 Portal —— 窗外世界只有**透过窗面**才看得见。
+     * 2026-11-15 实测：按头姿方向摆（头略有上仰、窗在右前方）时，模型落在窗外世界
+     * 的 60° 之外，任何一扇窗都框不到它（日志说"已挂进宇宙世界"，画面却什么都没有）。
+     *
+     * @param eyeM 眼睛位置（Stage 坐标，米）
+     * @return 单位方向；没有窗或退化时退回 Stage 正前方
+     */
+    private fun windowFacingDirection(eyeM: Vec3): Vec3 {
+        val viewport = largestPortholeViewport()?.second ?: return Vec3.FORWARD
+        val delta =
+            Vec3(
+                (viewport.centerM.x - eyeM.x).toFloat(),
+                (viewport.centerM.y - eyeM.y).toFloat(),
+                (viewport.centerM.z - eyeM.z).toFloat(),
+            )
+        return if (delta.lengthSquared() < MINIMUM_DIRECTION_LENGTH_SQUARED) Vec3.FORWARD
+        else delta.normalized()
+    }
+
+    /**
+     * 星系离别（需求 1b）：判"刚飞出某个星系"并按帧推进那一颗模型的退远 / 缩小。
+     *
+     * ## 判据
+     *
+     * `WarpLocation.galaxyId` 从**非空变 `null`** —— 空中退出（截断层级）或落到团内虚空
+     * 都会走这条。`A → B`（直接跃到另一个星系）**不算离别**：那时窗外由逼近表演接手，
+     * 再叠一颗"正在离开的 A"就是两颗星系同框。
+     *
+     * ## 为什么模型可以摆进正前方的窗
+     *
+     * 物理上飞船离开星系时那颗星系在**身后**，而舷窗只有一个朝向，
+     * 不可能同时"背对星系"和"看见星系退远"。所以这是一次**安排过的镜头**：
+     * 把刚离开的星系摆到玩家看得见的那扇窗外，让"远离 → 缩小 → 消失"真的能被看到。
+     * 方位只在开始那一帧定（[GalaxyDepartureRig] 内部固定），玩家转头时它留在天上。
+     *
+     * ## 与换天的先后
+     *
+     * `handleWarpExit` 已经在同一帧把窗外切成虚空档（0.3 s 闪光盖住），
+     * 本函数排在它之后 —— 于是模型一出现就是站在黑底上，不会被内部天图叠一层。
+     *
+     * @param session 飞行会话（只读所在层级）
+     * @param deltaSeconds 本帧秒数（演示倍率在外层乘好）
+     */
+    /**
+     * 「盘外边界」：飞出星系盘面后把层级从「星系内」退回「团内虚空」。
+     *
+     * ## 它补的是需求 1b 的产品触发条件
+     *
+     * 离别动画的判据是 `location.galaxyId` 从非空变 `null`，而正常玩法里原本没有
+     * 让这件事发生的动作（星系内只能锁行星系，档位停在 `JUMP_SYSTEM`）。这条路径把
+     * "一直往外飞、飞出盘面"变成那个动作：`GalacticOdometry.hasLeftDisk()` 判到就越界，
+     * 由 `FlightSession.crossGalaxyBoundary()` 清层级，下一行 `advanceGalaxyDeparture`
+     * 立刻看到 `非空 → null` 并启动退远动画。
+     *
+     * ## 为什么单独一个积分器
+     *
+     * 天球跟随只在**程序化档**（别的星系）跑，母星系档窗外是离线全景、没有跟随；
+     * 但"离开星系"对每颗星系都要判。所以这里另起一个 `GalacticOdometry` 实例，
+     * 数学与基线都相同（进入点 8.15 kpc、累计里程、船头方向），只是不烘天图。
+     *
+     * ## 跃迁途中不算
+     *
+     * 跃迁是"跳过一段路"，一次长距离跃迁不该把飞船算到盘外。只有不在 `TRANSIT` 里
+     * 累加里程，才符合"一直往外飞"的语义。跃迁抵达另一颗星系时 `galaxyId` 变了，
+     * 跟踪会自动重新 `enter`。
+     *
+     * @param session 飞行会话（只读层级 / 里程 / 船头；越界时调用它的清层级入口）
+     */
+    private fun advanceGalaxyBoundary(session: FlightSession) {
+        val galaxyId = session.location.galaxyId
+        if (galaxyId == null) {
+            galaxyBoundaryOdometry.leave()
+            lastBoundaryOdometerLightYears = session.travelledLightYearsTotal
+            return
+        }
+        if (!galaxyBoundaryOdometry.isTracking || galaxyBoundaryOdometry.galaxyId != galaxyId) {
+            val diskRadiusKpc = GalaxyModelRecipe.of(galaxyId).diskRadiusKpc
+            galaxyBoundaryOdometry.enter(
+                observer =
+                    GalacticObserver(
+                        galaxyId = galaxyId,
+                        radiusKpc = SkyFollow.ENTRY_OBSERVER_RADIUS_KPC,
+                        heightKpc = 0.0,
+                        azimuthDegrees = 0.0,
+                    ),
+                diskRadiusKpc = diskRadiusKpc,
+                frame = GalacticFrame(PROCEDURAL_SKY_POLE_TILT_DEGREES, PROCEDURAL_SKY_POLE_ROLL_DEGREES),
+            )
+            lastBoundaryOdometerLightYears = session.travelledLightYearsTotal
+            Log.i(
+                TAG_EDITOR_HOST,
+                "GALAXY-BOUNDARY: 开始跟踪 星系=$galaxyId 盘半径=${"%.2f".format(diskRadiusKpc)} kpc " +
+                    "边界=${"%.2f".format(galaxyBoundaryOdometry.boundaryRadiusKpc)} kpc",
+            )
+            return
+        }
+        val travelled = session.travelledLightYearsTotal
+        val step = travelled - lastBoundaryOdometerLightYears
+        lastBoundaryOdometerLightYears = travelled
+        if (!(step > 0.0) || session.warp.isInTransit) return
+        val heading = session.state.value.headingDirection()
+        galaxyBoundaryOdometry.advance(
+            deltaLightYears = step,
+            skyDirection = DoubleVec3(heading.x.toDouble(), heading.y.toDouble(), heading.z.toDouble()),
+        )
+        if (!galaxyBoundaryOdometry.hasLeftDisk()) return
+        val radiusKpc = galaxyBoundaryOdometry.rawRadiusKpc
+        val boundaryKpc = galaxyBoundaryOdometry.boundaryRadiusKpc
+        if (!session.crossGalaxyBoundary()) {
+            galaxyBoundaryOdometry.leave()
+            return
+        }
+        galaxyBoundaryOdometry.leave()
+        Log.i(
+            TAG_EDITOR_HOST,
+            "GALAXY-BOUNDARY: 飞出盘外 星系=$galaxyId 半径=${"%.2f".format(radiusKpc)} kpc > " +
+                "边界=${"%.2f".format(boundaryKpc)} kpc → 层级=${session.location.describe()}",
+        )
+        // 天图必须当场换到虚空档：`applySkyProfileOf` 原本只挂在 `handleWarpExit` 上
+        // （那里没有抵达 / 退出记录就直接返回），而盘外越界**没有记录入队**。
+        // 漏掉这一句的症状：离别动画在退远，窗外却还是整张母星系全景。
+        applySkyProfileOf(session, "盘外边界")
+    }
+
+    /**
+     * 星系离别：层级从"某星系内"掉到"虚空"时启动退远动画（需求 1b）。
+     *
+     * @param session 飞行会话（只读所在层级）
+     * @param deltaSeconds 本帧秒数（演示倍率在外层乘好）
+     */
+    private fun advanceGalaxyDeparture(session: FlightSession, deltaSeconds: Float) {
+        val current = session.location.galaxyId
+        val previous = lastSeenGalaxyId
+        if (current != previous) {
+            lastSeenGalaxyId = current
+            if (previous != null && current == null) {
+                val universeRoot = { space?.universeWorldRoot }
+                val rig =
+                    galaxyDepartureRig
+                        ?: GalaxyDepartureRig(content = content ?: return, universeWorld = universeRoot, useShaderDisk = galaxyDiskUsesShader)
+                            .also { galaxyDepartureRig = it }
+                rig.start(previous)
+            }
+        }
+        val rig = galaxyDepartureRig ?: return
+        if (!rig.isRunning) return
+        val viewer = currentViewerPose()
+        // 疾驰档（R3）：方向取**船尾**、时钟 ×5 —— 与真实离别的"摆到看得见的窗外"相反，
+        // 这一段要表达的是"我把整颗星系甩在身后"，所以它必须真的在身后。
+        // 船尾必须**现算**（姿态 → 机头反向）：旧代码读 `dustNoseStageDirection`，
+        // 那是星尘层的取证字段，只在星尘层建好且本帧有 delta 时刷新，为空时还会
+        // 静默退回"最大那扇窗" —— 于是"甩在身后"的星系偶尔被摆到了正前方。
+        val shear = shearDepartureGalaxyId != null
+        val speed =
+            when {
+                shear -> WarpShearVision.DEPARTURE_TIME_SCALE
+                departureDemoGalaxyId != null -> departureDemoSpeed.toFloat()
+                else -> 1f
+            }
+        val direction =
+            if (shear) {
+                WarpModelPlacement.shearRearStageDirection(session.state.value.modelAttitude)
+            } else {
+                windowFacingDirection(viewer.eyeM)
+            }
+        val visual =
+            rig.advance(
+                deltaSeconds = if (deltaSeconds > 0f) deltaSeconds * speed else deltaSeconds,
+                eyeM = viewer.eyeM.toVector3(),
+                directionM = direction.toVector3(),
+            )
+        if (visual != null && visual.finished) {
+            if (shear) {
+                Log.i(TAG_EDITOR_HOST, "WARP-SHEAR: 船尾星系后掠结束 星系=$shearDepartureGalaxyId")
+                shearDepartureGalaxyId = null
+            } else if (departureDemoGalaxyId != null) {
+                stopGalaxyDepartureDemo()
+            }
+        }
+    }
+
+    /**
+     * 开始一段**演示**的星系离别（`galaxy leave` 指令）。
+     *
+     * 为什么需要它：真实离别要求"先把船开进星系内部、再跃迁出去"，而模拟器的空间面板
+     * 拖不动（KB C13）—— 5 s 的表演与"模型到底退到多远"就没法分开验。
+     * 演示驱动的是**同一套** [GalaxyDepartureTimeline] + [GalaxyDepartureRig]，
+     * 差别只在时钟倍率与"不真的改层级"。
+     *
+     * 但它会**真的把窗外切成虚空档**：离别的画面就是"黑底上一颗退远的星系"，
+     * 留着内部天图就没法验画面（与 `sky void` 演示同一个取舍：伪造窗外，不伪造我在哪）。
+     *
+     * @param galaxyId 要离别的那颗星系；`null` = 当前所在星系，再没有就用占位 id
+     * @param speed 表演时钟倍率：`1.0` = 真实 5 s，`0.5` = 放慢一倍便于逐帧截图
+     * @param holdSeconds 把表演时钟钉在某一秒（取证用）；`null` = 正常推进
+     * @return 一行中文回执
+     */
+    private fun galaxyDepartureLine(galaxyId: String?, speed: Double, holdSeconds: Double? = null): String {
+        val space = space ?: return "GALAXY-DEPARTURE: 舞台还没就绪（先 `stage open` 或按界面上的沉浸按钮）"
+        val resolved =
+            galaxyId
+                ?: flight?.location?.galaxyId
+                ?: "galaxy:departure-demo"
+        departureDemoGalaxyId = resolved
+        departureDemoSpeed = speed.coerceIn(0.1, 4.0)
+        galaxyDepartureRig?.close()
+        val rig =
+            GalaxyDepartureRig(content = content ?: return "GALAXY-DEPARTURE: 内容容器还没建好", universeWorld = { space.universeWorldRoot }, useShaderDisk = galaxyDiskUsesShader)
+        galaxyDepartureRig = rig
+        // 演示不真的改层级，但要把窗外切到虚空档 —— 不然模型会叠在内部天图上
+        appliedSkyProfile = SkyProfile.VOID
+        appliedProceduralGalaxyId = null
+        val location = flight?.location
+        val galaxies = if (location == null) emptyList() else voidGalaxiesOf(location)
+        applySkyProfileNow(SkyProfile.VOID, galaxies)
+        rig.holdAt(holdSeconds)
+        rig.start(resolved)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "GALAXY-DEPARTURE: [演示] 开始 星系=$resolved 倍率=${"%.2f".format(departureDemoSpeed)}" +
+                " 时长=${"%.1f".format(GalaxyDepartureTimeline.DEPARTURE_SECONDS / departureDemoSpeed)} s" +
+                "（起点 ${"%.1f".format(GalaxyDepartureTimeline.START_DISTANCE_M)} m → " +
+                "终点 ${"%.0f".format(GalaxyDepartureTimeline.END_DISTANCE_M)} m，缩到 " +
+                "${GalaxyDepartureTimeline.PIXEL_ANGULAR_DIAMETER_DEGREES}°/px 即隐藏）",
+        )
+        return "GALAXY-DEPARTURE: 离别演示开始 星系=$resolved 倍率=${"%.2f".format(Locale.US, departureDemoSpeed)} " +
+            "时长=${"%.1f".format(Locale.US, GalaxyDepartureTimeline.DEPARTURE_SECONDS / departureDemoSpeed)} s" +
+            "（${"%.1f".format(Locale.US, GalaxyDepartureTimeline.START_DISTANCE_M)} m " +
+            "${"%.1f".format(Locale.US, GalaxyDepartureTimeline.angularDiameterDeg(GalaxyDepartureTimeline.START_DISTANCE_M))}°" +
+            " → ${"%.0f".format(Locale.US, GalaxyDepartureTimeline.END_DISTANCE_M)} m <1 px 后隐藏）"
+    }
+
+    /** 结束离别演示并收掉模型（幂等）。 */
+    private fun stopGalaxyDepartureDemo() {
+        if (departureDemoGalaxyId == null) return
+        departureDemoGalaxyId = null
+        galaxyDepartureRig?.stop()
+        Log.i(TAG_EDITOR_HOST, "GALAXY-DEPARTURE: [演示] 已收尾")
+    }
+
+    /** 白闪峰值停留的演示时间（秒）；`0.35` ≈ 真实路径里"换天那一瞬"的观感时长。 */    private fun demoApproachEndSeconds(): Double =
+        WarpApproachTimeline.WINDOW_SECONDS + DEMO_FLASH_HOLD_SECONDS + DEMO_FLASH_FADE_SECONDS
+
+    /**
+     * 演示收尾时白闪的淡出系数（1 = 不淡、0 = 已淡完）。
+     *
+     * 只在演示里用：真实路径的"闪白 → 换天"是硬切（换天把硬切盖住了），
+     * 而演示不换天，硬切就是"白屏一秒后突然回到舱内"，看起来像崩了。
+     */
+    private fun debugApproachFlashFade(): Float {
+        if (debugApproachGalaxyId == null) return 1f
+        val fadeStart = WarpApproachTimeline.WINDOW_SECONDS + DEMO_FLASH_HOLD_SECONDS
+        val elapsed = debugApproachElapsedSeconds()
+        return when {
+            elapsed <= fadeStart -> 1f
+            elapsed >= fadeStart + DEMO_FLASH_FADE_SECONDS -> 0f
+            else -> (1.0 - (elapsed - fadeStart) / DEMO_FLASH_FADE_SECONDS).toFloat()
+        }
+    }
+
+    /**
+     * 开始一次**演示**的逼近（`galaxy approach` 指令）。
+     *
+     * 为什么需要它：真实逼近要"船头转进 2° 锥 → 0.6 s 对齐 → 3 s 充能 → 逐档跃迁 → 10 s 窗口"，
+     * 而模拟器的空间面板拖不动（KB C13）—— 六段的边界与"模型到底画没画出来"就没法分开验。
+     * 演示只驱动**同一套** `WarpApproachTimeline` + `WarpApproachRig`，差别只在时钟来源。
+     *
+     * @param galaxyId 要贴脸的星系 id；`null` = 借当前锁定目标的星系（都没有就用占位 id）
+     * @param speed 时钟倍率（`1` = 真实 10 s；`0.5` = 放慢一倍，方便截图对段）
+     */
+    private fun startDebugApproach(galaxyId: String?, speed: Double) {
+        val resolved =
+            galaxyId
+                ?: flight?.warpTarget()?.let { destinationGalaxyIdOf(it) }
+                ?: "galaxy:approach-demo"
+        debugApproachGalaxyId = resolved
+        debugApproachSpeed = speed.coerceIn(0.1, 4.0)
+        debugApproachStartedNanos = System.nanoTime()
+        Log.i(
+            TAG_EDITOR_HOST,
+            "WARP-APPROACH: 演示开始 星系=$resolved 倍率=${"%.2f".format(debugApproachSpeed)} " +
+                "（${"%.1f".format(WarpApproachTimeline.WINDOW_SECONDS / debugApproachSpeed)} s 走完六段）",
+        )
+    }
+
+    /** 结束演示并收掉模型 / 白闪（幂等）。 */
+    private fun stopDebugApproach() {
+        if (debugApproachGalaxyId == null) return
+        debugApproachGalaxyId = null
+        debugApproachStartedNanos = 0L
+        approachFlashCover = 0f
+        warpApproachRig?.clearVisible()
+        pushSkyCoverOpacity()
+    }
+
+    /**
+     * `galaxy approach …` 的执行入口，返回给调试通道的一行回执。
+     *
+     * @param command 解析器给出的指令
+     * @return 一行中文回执（含实际用的星系 id 与总时长），写进 `send-command.ps1` 的输出
+     */
+    private fun playGalaxyApproachDemoLine(command: DebugCommand.PlayGalaxyApproachDemo): String {
+        if (space == null) return "WARP: 舞台还没就绪，逼近演示没法跑（先 `stage open` 或按界面上的沉浸按钮）"
+        startDebugApproach(command.galaxyId, command.speed)
+        val galaxyId = debugApproachGalaxyId ?: return "WARP: 演示启动失败（没有可贴脸的星系）"
+        val seconds = WarpApproachTimeline.WINDOW_SECONDS / debugApproachSpeed
+        return "WARP: 逼近演示开始 星系=$galaxyId 倍率=${"%.2f".format(Locale.US, debugApproachSpeed)} " +
+            "时长=${"%.1f".format(Locale.US, seconds)} s（六段：光点 10→6 / 光斑 6→3 / 模型 3→2.4 / 贴脸 2.4→0.6 / 拉线 0.6→0.05 / 白闪换天）"
+    }
+
+    /**
+     * `galaxy approach off` 的执行入口。
+     *
+     * @return 一行中文回执；本来就没在跑也返回成功（幂等，脚本可以无脑收尾）
+     */
+    /**
+     * `galaxy sky [星系id]` 的执行入口：烘一次内部天图并回报读数。
+     *
+     * 只走 `GalaxySkyTextureCache`（与真实跃迁换天同一个入口），所以这条指令验的
+     * 就是产品路径本身：出图、耗时、日志里的 `来源=` 与锚点读数。它**不**换天。
+     *
+     * @param requested 玩家给的星系 id；`null` 时用固定演示 id
+     * @return 一行中文回执
+     */
+    private fun bakeGalaxySkyLine(requested: String?): String {
+        val galaxyId = requested ?: DEMO_SKY_GALAXY_ID
+        val source = InteriorSkyRadianceSource.of(galaxyId)
+        val poleMagnitude = source.magnitudeOfPole()
+        val order = GalaxySkyBakeOrder.entry(galaxyId)
+        GalaxySkyTextureCache.request(order)
+        // 顺带落一张 PNG：这条指令的验收对象是"图上有没有一条带"，光看耗时看不出来
+        debugSkyDumpKey = order.key
+        return "GALAXY-SKY: 已排入烘焙 星系=$galaxyId 键=${order.key} 锚点=北银极 $poleMagnitude mag" +
+            "（子项目积分器 + 未分辨星光底光，出图耗时看 `GALAXY-SKY` 日志）"
+    }
+
+    /**
+     * `galaxy sky` 要的那张天图烘好后就落盘（每帧调；没有待导出时是一次 `null` 判断）。
+     *
+     * 用 [GalaxySkyTextureCache.peek] 而不是 `takeReady`：取走会让缓存少一张，
+     * 之后真实换天得重烘（模拟器实测 9.3 s）。
+     */
+    private fun dumpRequestedSkyIfReady() {
+        val key = debugSkyDumpKey ?: return
+        val bitmap = GalaxySkyTextureCache.peek(key) ?: return
+        debugSkyDumpKey = null
+        dumpGalaxySkyBitmap(bitmap, key)
+    }
+
+    /**
+     * `sky follow status` 的读数（只读）。
+     *
+     * 读的是**跟随层自己**的账（跟踪中哪个星系、当前桶键、窗外已是哪张、待换哪张），
+     * 不是从 `FlightSession` 反推 —— 反推出来的东西和"真的在跟"是两件事。
+     */
+    private fun skyFollowStatusLine(): String {
+        if (!skyFollow.isTracking) {
+            return "SKY-FOLLOW: 未跟踪（窗外剖面=$appliedSkyProfile 程序化星系=$appliedProceduralGalaxyId）"
+        }
+        return "SKY-FOLLOW: ${skyFollow.statusText()} 里程=${"%.3f".format(lastOdometerLightYears)} ly"
+    }
+
+    /**
+     * `galaxy boundary [status|cross]` 的回执。
+     *
+     * `status` 只读（是否跟踪 / 原始半径 / 边界 / 已飞里程），
+     * `cross` 走产品入口 [FlightSession.crossGalaxyBoundary] —— 它后面接的就是
+     * `advanceGalaxyDeparture` 的"非空 → null"判据，所以回执之后 1 帧内就该看到
+     * `GALAXY-DEPARTURE: 开始`。取证时用它代替"真的往外飞几小时"。
+     *
+     * @param force `true` = 立即清层级（`cross`）；`false` = 只读一行（`status`）
+     */
+    private fun galaxyBoundaryLine(force: Boolean): String {
+        val session = flight ?: return "GALAXY-BOUNDARY: 没有飞行会话（还没进场景）"
+        if (force) {
+            val before = session.location.galaxyId
+                ?: return "GALAXY-BOUNDARY: 本来就不在星系内（层级=${session.location.describe()}），无事可做"
+            val crossed = session.crossGalaxyBoundary()
+            if (!crossed) return "GALAXY-BOUNDARY: 清层级失败（星系=$before 层级=${session.location.describe()}）"
+            Log.i(
+                TAG_EDITOR_HOST,
+                "GALAXY-BOUNDARY: 调试强制越界 星系=$before → 层级=${session.location.describe()}",
+            )
+            return "GALAXY-BOUNDARY: 已按盘外规则清层级（星系=$before → ${session.location.describe()}），" +
+                "下一帧应看到离别开始"
+        }
+        if (!galaxyBoundaryOdometry.isTracking) {
+            return "GALAXY-BOUNDARY: 未跟踪（所在星系=${session.location.galaxyId ?: "-"}）"
+        }
+        return "GALAXY-BOUNDARY: 星系=${galaxyBoundaryOdometry.galaxyId}" +
+            " 半径=${"%.3f".format(galaxyBoundaryOdometry.rawRadiusKpc)} kpc" +
+            " 边界=${"%.3f".format(galaxyBoundaryOdometry.boundaryRadiusKpc)} kpc" +
+            " 越界=${galaxyBoundaryOdometry.hasLeftDisk()}" +
+            " 里程=${"%.3f".format(lastBoundaryOdometerLightYears)} ly"
+    }
+
+    /**
+     * `galaxy chart [on|off]` 的处理：建 / 显隐 / 读状态（P0 探针，见 `GalaxyDistanceChart`）。
+     *
+     * ## 为什么摆位要用"房间朝向"
+     *
+     * 探针要落在大舷窗里，而舷窗与房间都是 Stage 坐标。`headingDirection()` 是船头在
+     * **天球**里的方向（由 `R` 决定，转向时窗外星空扫过、房间里的几何不动）——
+     * 拿它摆几何，转一次向探针就会跑到墙后面去。所以取 `headingInRoom()`（`Δ · (−Z)`）。
+     *
+     * ## 为什么每次都重新摆位
+     *
+     * 眼位会随风挡 / 玩家位置变（模拟器里恒定，真机不恒定）。重新摆位只写一次变换，
+     * 比"建件时算好"更稳，也不会因为玩家走动让 6 km 那块板跑出窗口。
+     *
+     * @param visible `true` 建（首次）/ 显示、`false` 隐藏、`null` = 只读状态
+     * @return 一行给人看的结果
+     */
+    private fun galaxyDistanceChartLine(visible: Boolean?, distancesM: List<Float>): String {
+        val space = space ?: return "失败：舞台还没就绪（先 `stage open` 或按界面上的沉浸按钮）"
+        if (distancesM.isNotEmpty()) {
+            if (distancesM.size > MAX_CHART_PANELS) {
+                return "失败：`galaxy chart` 最多 ${MAX_CHART_PANELS} 块板（收到 ${distancesM.size} 个距离）"
+            }
+            // 距离烘在顶点里：换一套距离只能重建（先释放旧的，避免两套同时挂在世界里）
+            runCatching { galaxyDistanceChart?.close() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-CHART: 重建前释放失败 -> ${it.message}") }
+            galaxyDistanceChart = null
+        }
+        val existing = galaxyDistanceChart
+        if (visible != true) {
+            if (existing == null) return "GALAXY-CHART: 还没建（`galaxy chart on` 建一次）"
+            if (visible == false) existing.setVisible(false)
+            return existing.describe()
+        }
+        val content = content ?: return "失败：场景容器还没绑上（先 `stage open`）"
+        val chart =
+            existing
+                ?: GalaxyDistanceChart(
+                    content = content,
+                    universeWorld = { space.sharedUniverseWorldRoot() },
+                    panels = if (distancesM.isEmpty()) CHART_PANELS else chartPanelsFor(distancesM),
+                ).also { galaxyDistanceChart = it }
+        val eye = currentEyePositionM()
+        val viewport = largestWindowViewport()
+        val forward =
+            viewport
+                ?.let { Vector3((it.centerM.x - eye.x).toFloat(), (it.centerM.y - eye.y).toFloat(), (it.centerM.z - eye.z).toFloat()) }
+                ?.takeIf { it.length() > CHART_MINIMUM_FORWARD_LENGTH_M }
+                ?: (flight?.state?.value?.headingInRoom() ?: Vec3.FORWARD).toVector3()
+        val scale = chartAngularScaleOf(eye, viewport) ?: 1f
+        chart.show(eye.toVector3(), forward, scale)
+        chart.setVisible(true)
+        return chart.describe()
+    }
+
+    /**
+     * `surface depth [on|off] [distance <m>]` 的回执：V3 深度精度图卡（一屏一个距离的三格）。
+     *
+     * ## 为什么每次都要重新摆位
+     *
+     * 眼位与窗位都可能在两次指令之间改变（真机上会走、模拟器里恒为 0）。重新摆位只写一次变换，
+     * 比"建件时算好"稳，也保证四档距离的截图落在**同一个窗心**上，才比得出来。
+     *
+     * ## 为什么换距离时必须重建
+     *
+     * 距离烘在顶点里（`z = −d`、半边长 `= d·tan 半角`），改缩放改不了它；
+     * 不重建就会出现"读数说 40 km、画面上还是 1 km 那一套"的静默错误。
+     * 判据方向（[DebugCommand.ShowDepthPrecisionChart.nearBehind]）同样烘在顶点里，理由一样。
+     *
+     * @param visible `true` 建（首次）/ 显示、`false` 隐藏、`null` = 只读状态
+     * @param distanceM 这一屏的距离（米）；`null` = 沿用当前，没建过则取默认 1 km
+     * @param nearBehind `true` = 蓝块退到红块后面（深度测试对照）；`null` = 沿用当前
+     * @param hostInRoom `true` = 只挂房间容器、不迁进宇宙世界（渲染路径的分层对照）；`null` = 沿用当前
+     * @param separationM 覆盖三格的间隔（米，`0` = 完全共面）；`null` = 沿用当前，没建过则用三档
+     */
+    private fun depthPrecisionChartLine(
+        visible: Boolean?,
+        distanceM: Float?,
+        nearBehind: Boolean? = null,
+        hostInRoom: Boolean? = null,
+        separationM: Float? = null,
+    ): String {
+        val space = space ?: return "失败：舞台还没就绪（先 `stage open` 或按界面上的沉浸按钮）"
+        val requested = distanceM ?: depthPrecisionChartDistanceM ?: DEFAULT_DEPTH_CHART_DISTANCE_M
+        val requestedBehind = nearBehind ?: depthPrecisionChartNearBehind ?: false
+        val requestedRoom = hostInRoom ?: depthPrecisionChartHostInRoom ?: false
+        val requestedSeparation = separationM ?: depthPrecisionChartSeparationM
+        val rebuild =
+            depthPrecisionChart != null &&
+                (
+                    requested != depthPrecisionChartDistanceM ||
+                        requestedBehind != depthPrecisionChartNearBehind ||
+                        requestedRoom != depthPrecisionChartHostInRoom ||
+                        requestedSeparation != depthPrecisionChartSeparationM
+                )
+        if (rebuild) {
+            runCatching { depthPrecisionChart?.close() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "DEPTH-CHART: 重建前释放失败 -> ${it.message}") }
+            depthPrecisionChart = null
+        }
+        val existing = depthPrecisionChart
+        if (visible != true) {
+            if (existing == null) return "DEPTH-CHART: 还没建（`surface depth on` 建一次）"
+            if (visible == false) existing.setVisible(false)
+            return existing.describe()
+        }
+        val content = content ?: return "失败：场景容器还没绑上（先 `stage open`）"
+        val eye = currentEyePositionM()
+        val viewport = largestWindowViewport()
+        val halfAngleDeg = depthChartHalfAngleDeg(eye, viewport)
+        val chart =
+            existing
+                ?: DepthPrecisionChart(
+                    content = content,
+                    universeWorld = { space.sharedUniverseWorldRoot() },
+                    distanceM = requested.toDouble(),
+                    halfAngleDeg = halfAngleDeg,
+                    nearBehind = requestedBehind,
+                    hostInRoom = requestedRoom,
+                    separationOverrideM = requestedSeparation?.toDouble(),
+                ).also { depthPrecisionChart = it }
+        depthPrecisionChartDistanceM = requested
+        depthPrecisionChartNearBehind = requestedBehind
+        depthPrecisionChartHostInRoom = requestedRoom
+        depthPrecisionChartSeparationM = requestedSeparation
+        val forward =
+            viewport
+                ?.let { Vector3((it.centerM.x - eye.x).toFloat(), (it.centerM.y - eye.y).toFloat(), (it.centerM.z - eye.z).toFloat()) }
+                ?.takeIf { it.length() > CHART_MINIMUM_FORWARD_LENGTH_M }
+                ?: (flight?.state?.value?.headingInRoom() ?: Vec3.FORWARD).toVector3()
+        // 先显隐再摆位：`show()` 的回执里带着 `可见=`，反过来的话刚建好的那一屏会读成"可见=false"
+        chart.setVisible(true)
+        val result = chart.show(eye.toVector3(), forward)
+        Log.i(TAG_EDITOR_HOST, "DEPTH-CHART: $result")
+        return result
+    }
+
+    /**
+     * `surface mm ...` 的回执：毫米档读数（设计见 `docs/design/millimeter-tier.md` §4.2）。
+     *
+     * ## 为什么不做成"图卡"
+     *
+     * 毫米档是**算术契约**（30 m 半径 / 1 mm 量子 / 让位 / 可见特征），不是一屏可数的像素；
+     * 它的画面取证已由 `surface depth 30 sep 0.001 behind` 覆盖（那才是"分不分得开"的判据）。
+     * 这里只把数字打出来，保证**文档里的公式和运行时用的是同一个**。
+     *
+     * ## 为什么状态与落位分两行
+     *
+     * 两件事会给出相反的直觉：30 m 掠射仍可画（让位只有几毫米），
+     * 而 100 m 正对可画、掠射必须拒。写成一行会被读成同一件事。
+     */
+    private fun millimeterTierLine(command: DebugCommand.ShowMillimeterTier): String {
+        val distanceM = command.distanceM ?: MillimeterTier.RADIUS_M
+        val cosine = command.incidenceCosine ?: 1.0
+        val angleRad = command.angularTexelRad ?: DEFAULT_MILLIMETER_TIER_ANGLE_RAD
+        val placement = shellPlacementLine(distanceM, cosine)
+        val audit = command.usedNormalOffsetMm?.let { usedMm ->
+            MillimeterTier.auditShell(distanceM, cosine, usedMm / 1_000.0).describe()
+        }
+        if (command.placementOnly) {
+            val text = if (audit == null) placement else "$placement\n$audit"
+            Log.i(TAG_EDITOR_HOST, "MM-SHELL: $text")
+            return text
+        }
+        val status = MillimeterTier.describeStatus(distanceM, angleRad, cosine)
+        val text = buildString {
+            append(status).append('\n').append(placement)
+            if (audit != null) append('\n').append(audit)
+        }
+        Log.i(TAG_EDITOR_HOST, "MM-TIER: $text")
+        return text
+    }
+
+    /**
+     * `surface pin ...` 的回执：T3 流式调度探针（驱动代码见 `debug/probe/surface/TerrainStreamProbe`）。
+     *
+     * ## 为什么拆成"起一次 / 读回执"两条
+     *
+     * 装配 9 份 625 顶点网格在模拟器上约 0.5 s/份，跑三段还要一百多帧；同步等会把这条
+     * 调试 HTTP 请求拖到超时（调试服务器是单线程的，一卡整条通道都没响应）。
+     * 所以 `run` 只启动任务，结果留在探针里，再发一次裸的 `surface pin` 读整段回执。
+     *
+     * ## 为什么容器换了要重建探针
+     *
+     * 探针的槽位池把实体挂在 `SpatialViewContent` 上。Stage 重建会换容器，
+     * 旧容器上的实体已随场景死掉（BUG-0091 的形态：指向已关资源的实体），
+     * 所以按 content 身份判一次，换了就丢掉旧探针。
+     *
+     * @param command `surface pin` 的解析结果（`run` = 起一次，否则读回执）
+     */
+    private fun terrainPinningLine(command: DebugCommand.ShowTerrainPinning): String {
+        val content = content ?: return "失败：场景容器还没绑上（先 `stage open`）"
+        if (terrainStreamProbe == null || terrainStreamProbeContent !== content) {
+            terrainStreamProbe?.cancel()
+            terrainStreamProbe = TerrainStreamProbe(content)
+            terrainStreamProbeContent = content
+        }
+        val probe = terrainStreamProbe ?: return "失败：探针没建起来"
+        if (!command.run) {
+            val text = probe.lastReport()
+            Log.i(TAG_EDITOR_HOST, "T3-PIN: $text")
+            return text
+        }
+        val scope =
+            terrainStreamProbeScope
+                ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
+                    terrainStreamProbeScope = it
+                }
+        val text =
+            probe.start(
+                scope = scope,
+                hoverAltitudeM = command.hoverAltitudeM,
+                cruiseAltitudeM = command.cruiseAltitudeM,
+                framesPerPhase = command.framesPerPhase,
+                slotCapacity = command.slotCapacity,
+            )
+        Log.i(TAG_EDITOR_HOST, "T3-PIN: $text")
+        return text
+    }
+
+    /**
+     * 换地形自阴影数据源（`horizon <度|off|bake>`），返回一行回执。
+     *
+     * 只写 [terrainHorizonControls]，不碰 rig / 池子：下一次 `ensure` 自然会产出新图，
+     * 绑定与取样基重写仍是 `pumpHorizonShadow` 那一条唯一入口（不在指令里抄第二份）。
+     */
+    private fun setTerrainHorizonLine(command: DebugCommand.SetTerrainHorizon): String {
+        terrainHorizonControls.forceElevationDeg(command.elevationDeg)
+        terrainHorizonSource()
+        val text =
+            if (command.elevationDeg == null) {
+                "地平线图：回真烘焙（下一个位移阈值出第一张图）"
+            } else {
+                "地平线图：强制常量仰角 ${"%.1f".format(Locale.US, command.elevationDeg)}°" +
+                    if (command.elevationDeg == 0f) "（= 无遮挡，B1/B7 的基准帧）" else "（= 全遮挡，只剩环境光）"
+            }
+        Log.i(TAG_EDITOR_HOST, "HORIZON-CMD: $text")
+        return text
+    }
+
+    /**
+     * 地平线图读数（`horizon`）：模式 / 上次烘焙耗时与序号 / 已绑定张数 / 当前图中心。
+     *
+     * 烘焙耗时那一项是判据 B8（≤ 40 ms）的唯一直接证据；绑定张数是 B1 的"有没有绑上"的
+     * **辅助**证据（真正的判据仍然只有画面，见设计文档 §8）。
+     */
+    private fun terrainHorizonLine(): String {
+        val forced = terrainHorizonControls.forcedElevationDeg
+        val mode =
+            when {
+                forced == null -> "真烘焙"
+                forced == 0f -> "常量 0°（无遮挡）"
+                else -> "常量 ${"%.1f".format(Locale.US, forced)}°"
+            }
+        val bake =
+            if (terrainHorizonControls.lastBakeSerial == 0L) {
+                "还没烘过"
+            } else {
+                "用时=${"%.1f".format(Locale.US, terrainHorizonControls.lastBakeMillis)}ms " +
+                    "序号=${terrainHorizonControls.lastBakeSerial}"
+            }
+        val rigText = terrainSurfaceRig?.horizonReadout() ?: "T3 未装配（贴地带没接管）"
+        val text = "地平线图：模式=$mode 烘焙=$bake $rigText"
+        Log.i(TAG_EDITOR_HOST, "HORIZON: $text")
+        return text
+    }
+
+    /**
+     * 把**天球方向**换成**画圈用的世界（Stage）方向**。
+     *
+     * 两条辅助圈（逃逸圈 / 世界视界线）的顶点直接就是世界方向，不再被天球旋转二次施加
+     * （BUG-0145），所以这里必须显式补上"从巡航系到 Stage"的那一步。
+     * 判据与两条路径的推导见 [SkyRingAxis.worldAxis]（纯函数，有 JVM 锁）。
+     *
+     * @param skyRotation 这一帧飞行姿态给出的天球旋转（与 `applySkyOrientation` 同源）
+     * @param skyAxis 由 `SystemSkyFromCruise.stageDirectionOf` 得到的**天球**方向
+     * @param awayFromBody true = 背离天体（逃逸圈）；false = 指向天体（视界线）
+     * @return 单位化的 Stage 方向
+     */
+    private fun ringWorldAxis(
+        skyRotation: FlightQuat,
+        skyAxis: Vec3,
+        awayFromBody: Boolean,
+    ): Vec3 =
+        SkyRingAxis.worldAxis(
+            skyAxis = skyAxis,
+            skyRotation = skyRotation,
+            groundUpStage = lastGroundUpStage,
+            groundSkyActive = space?.isGroundSkyActive() == true,
+            awayFromBody = awayFromBody,
+        )
+
+    /**
+     * 两条天空圈的读数（`ring` / `ring status`）：轴指向哪儿、半角多少。
+     *
+     * ## 为什么只打印"轴"就够
+     *
+     * 旧版打印过"基准轴 / 转后轴"两个量 —— 那正是 BUG-0145 的形态：圈实体被塞进
+     * `rig.rotatingEntities`，顶点是 Stage 方向却又被天球旋转转了一次，于是"算出来的"
+     * 和"画出来的"不是同一个方向。结构性修法之后圈**不进**旋转集合，顶点方向就是
+     * 画面方向，两列恒等，留着反而是误导。
+     *
+     * - `轴`：网格顶点所在的世界（Stage）方向；
+     * - `与上`：`轴 · 当地天顶`。判据是逃逸圈 ≈ **+1**（背离天体，朝上），
+     *   视界线 ≈ **−1**（指向天体中心，朝下）。读数不是这两个数就是轴算错了。
+     *
+     * 只读，不改任何状态。
+     */
+    private fun ringStatusLine(): String {
+        val universe = space
+        if (universe == null) {
+            val text = "RING: 窗外宇宙还没装（space = null），两条圈都没有画"
+            Log.i(TAG_EDITOR_HOST, text)
+            return text
+        }
+        val axes = universe.skyRingAxes()
+        val up = lastGroundUpStage
+        val text = buildString {
+            append("RING: 天球旋转=").append(
+                when (axes.skyFrameSource) {
+                    SkyRingAxisFrame.NONE -> "未设置"
+                    SkyRingAxisFrame.FLIGHT -> "飞行姿态"
+                    SkyRingAxisFrame.GROUND -> "贴地覆盖"
+                },
+            )
+            append(" 上Stage=").append(formatUnitVector(up))
+            // 地法线 = 天体中心 → 玩家（外法线）转到 Stage。这是"上下"的**权威判据**：
+            // 上 Stage 要经过 ENU 复合，地法线只乘 terrain/sky 那一个旋转，两者独立推导。
+            val groundNormal = lastGroundNormalStage
+            append(" 地法线Stage=").append(formatUnitVector(groundNormal))
+            append(" · 逃逸圈 轴=").append(formatUnitVector(axes.escapeAxisStage))
+            append(" 半角=").append(
+                if (axes.escapeHalfAngleDegrees > 0f) {
+                    "%.1f°".format(Locale.US, axes.escapeHalfAngleDegrees)
+                } else {
+                    "未设"
+                },
+            )
+            // 判据（不许自证）：`与上` 是"轴 · 上Stage"，而轴就是由上 Stage 得来的 ⇒ 恒 ±1；
+            // `与地法线` 才是"画出去的圈是否真的朝正上方"的独立读数。
+            append(" 与上=").append(formatUnitDot(axes.escapeAxisStage, up))
+            append(" 与地法线=").append(formatUnitDot(axes.escapeAxisStage, groundNormal))
+            append(" · 视界线 显示=").append(if (horizonRingSettings.ringVisible) "开" else "关")
+            append(" · 视界线 轴=").append(formatUnitVector(axes.horizonAxisStage))
+            append(" 半角=").append(
+                if (axes.horizonHalfAngleDegrees > 0f) {
+                    "%.2f°".format(Locale.US, axes.horizonHalfAngleDegrees)
+                } else {
+                    "未设"
+                },
+            )
+            append(" 与上=").append(formatUnitDot(axes.horizonAxisStage, up))
+            append(" 与地法线=").append(formatUnitDot(axes.horizonAxisStage, groundNormal))
+        }
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /**
+     * `ring horizon on|off` 的执行：改"天体世界视界圈画不画"。
+     *
+     * 走的是平板设置页同一个写路径（[horizonRingSettings]）。回执必须写明
+     * **限速与强制退巡航不受影响** —— 否则读数容易被读成"关掉视界就解除了限速"。
+     *
+     * @param visible `true` = 画线
+     */
+    private fun setHorizonRingVisibleLine(visible: Boolean): String {
+        val changed = horizonRingSettings.setRingVisible(visible)
+        val text =
+            "RING: 天体视界圈 ${horizonRingSettings.label()}" +
+                (if (changed) "（下一帧生效）" else "（本来就是）") +
+                "；界内限速与强制退跃迁 / 超巡照旧生效"
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /**
+     * `textscale small|standard|large` 的执行：改平板字号档位。
+     *
+     * 写的是 [textScaleSettings]（与设置页同一写路径）。真正的缩放发生在
+     * `SettingsTablet` 把 `fontScale` 灌进 `TabletPanelDensity` 的那一步，
+     * 所以回执里给出倍率，便于与"面板上的字变了没"对照。
+     *
+     * @param scale 目标档位
+     */
+    private fun setTabletTextScaleLine(scale: TabletTextScale): String {
+        val changed = textScaleSettings.setScale(scale)
+        val text =
+            "TEXTSCALE: 平板字号 ${textScaleSettings.label()}" +
+                (if (changed) "（下一帧重组生效）" else "（本来就是）")
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /** `textscale` 的只读读数：当前档位与倍率。 */
+    private fun tabletTextScaleLine(): String {
+        val text = "TEXTSCALE: 平板字号 ${textScaleSettings.label()}（只影响平板面板的 sp）"
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /**
+     * `locale zh|en` 的执行：改界面语言。
+     *
+     * 写的是 [languageSettings]（与设置页同一写路径）。真正的切换发生在
+     * `TabletShell` 用新的 locale 造 `Context` 的那一步，所以回执里写明
+     * "下一帧重组生效"，并提醒日志 / 调试读数不受影响。
+     *
+     * @param language 目标语言
+     */
+    private fun setAppLanguageLine(language: AppLanguage): String {
+        val changed = languageSettings.setLanguage(language)
+        val text =
+            "LOCALE: 界面语言 ${languageSettings.language.logName}" +
+                (if (changed) "（下一帧重组生效）" else "（本来就是）") +
+                "；日志与调试读数仍为中文"
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /** `locale` 的只读读数：当前语言。 */
+    private fun appLanguageLine(): String {
+        val text =
+            "LOCALE: 界面语言 ${languageSettings.language.logName}" +
+                "（平板界面文案；日志与调试读数固定中文）"
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /**
+     * `preset flow|standard|fine` 的执行：应用画质预设。
+     *
+     * 预设**不存自己的状态**：这里写的是两个真正生效的设置（星空贴图 + 注视分区），
+     * 与设置页点预设有同一条写路径。因此回执要把两项都打出来，让人能核对
+     * "预设说的"和"设置里现在是的"是否一致。
+     *
+     * @param preset 目标档位
+     */
+    private fun applyGraphicsPresetLine(preset: GraphicsPreset): String {
+        val emulator = EmulatorRuntime.isEmulator()
+        val target = GraphicsPreset.targetOf(preset, emulator)
+        val gazeChanged = foveationSettings.setGazePartitionEnabled(target.gazePartitionEnabled)
+        val qualityChanged = skyQuality.select(target.quality)
+        val text =
+            buildString {
+                append("PRESET: ").append(preset.title)
+                append("（").append(if (emulator) "模拟器" else "真机").append("）")
+                append(" → 贴图=").append(target.quality.title)
+                append(" 注视分区=").append(if (target.gazePartitionEnabled) "开" else "关")
+                append(" · 本次改动=")
+                append(
+                    when {
+                        gazeChanged && qualityChanged -> "两项"
+                        qualityChanged -> "贴图"
+                        gazeChanged -> "注视分区"
+                        else -> "无（本来就是这一档）"
+                    },
+                )
+            }
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /** `preset` 的只读读数：当前两项设置推导出来是哪一档（可能是「自定义」）。 */
+    private fun graphicsPresetLine(): String {
+        val emulator = EmulatorRuntime.isEmulator()
+        val preset =
+            GraphicsPreset.presetOf(
+                quality = skyQuality.quality,
+                gazePartitionEnabled = foveationSettings.gazePartitionEnabled,
+                emulator = emulator,
+            )
+        val text =
+            buildString {
+                append("PRESET: 当前=").append(preset?.title ?: "自定义")
+                append(" · 贴图=").append(skyQuality.quality.title)
+                append(" · 注视分区=")
+                append(if (foveationSettings.gazePartitionEnabled) "开" else "关")
+                append("（").append(if (emulator) "模拟器" else "真机").append("）")
+            }
+        Log.i(TAG_EDITOR_HOST, text)
+        return text
+    }
+
+    /**
+     * 薄壳落位一行。
+     *
+     * [MillimeterTier.placementFor] 的 `null` 有**两个**来源（超 1 km / 让位超 50 mm），
+     * 只回 `null` 会让排查反过来猜是哪个判据没过；这里把两者分别算出来写清，
+     * 并明确写"拒绝"，避免被读成"夹到上限顶上"（夹上限正好会重新引入闪烁）。
+     */
+    private fun shellPlacementLine(distanceM: Double, cosine: Double): String {
+        val placement = MillimeterTier.placementFor(distanceM, cosine)
+        if (placement != null) {
+            return "薄壳：允许 深度让位=${formatMillimeters(placement.depthGapM)}" +
+                " 法线让位=${formatMillimeters(placement.normalOffsetM)}" +
+                "（d=${formatTierDistance(distanceM)} cos=${formatTierCosine(cosine)}）"
+        }
+        val rawOffsetM = MillimeterTier.requiredNormalOffsetM(distanceM, cosine)
+        val reason =
+            if (distanceM > MillimeterTier.THIN_SHELL_MAX_DISTANCE_M) {
+                "距离 ${formatTierDistance(distanceM)} 超过 1 km 上限" +
+                    "（这一距离的深度量子已是 ${formatMillimeters(MillimeterTier.quantumM(distanceM))}，不算薄壳了）"
+            } else {
+                "掠射让位 ${formatMillimeters(rawOffsetM)} 超过 " +
+                    "${formatMillimeters(MILLIMETER_TIER_MAX_NORMAL_OFFSET_M)} 上限"
+            }
+        return "薄壳：拒绝 —— $reason；不许夹到上限（夹完照样闪）"
+    }
+
+    /** 毫米 / 距离 / 余弦文案见 `TelemetryText`。 */
+
+    /**
+     * 深度图卡的每格半角（度）：按窗孔填充率算，**大窗上会放大**。
+     *
+     * ## 为什么不直接复用 [chartAngularScaleOf]
+     *
+     * 那个函数只**缩**不**放**（`coerceIn(0.35, 1)`）：它的用途是"板别落到窗框外"。
+     * 深度探针的判据要数**像素**（格心的纯色面积、红边宽度），窗越大格子越该大 ——
+     * 不放大时在整墙风挡上只有 1.6°（约 30 px），红边 4 px，读数会被抗锯齿吃掉。
+     *
+     * ## 判据为什么取短边
+     *
+     * 窗通常是横长方形，收窄的约束来自短边；按宽边算格子会从上下被窗框切掉。
+     *
+     * @param eye 眼位（Stage 坐标，米）
+     * @param viewport 窗面位姿；`null` = 还没有窗（退回设计基准半角）
+     * @return 每格半角（度），夹在 [DEPTH_CHART_MIN_HALF_ANGLE_DEG]..[DEPTH_CHART_MAX_HALF_ANGLE_DEG]
+     */
+    private fun depthChartHalfAngleDeg(eye: Vec3, viewport: WindowViewport?): Double {
+        if (viewport == null) return DepthPrecisionModel.CELL_HALF_ANGLE_DEG
+        val dx = (viewport.centerM.x - eye.x).toDouble()
+        val dy = (viewport.centerM.y - eye.y).toDouble()
+        val dz = (viewport.centerM.z - eye.z).toDouble()
+        val distance = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+        if (distance < CHART_MINIMUM_FORWARD_LENGTH_M) return DepthPrecisionModel.CELL_HALF_ANGLE_DEG
+        val shorterHalfM = minOf(viewport.halfWidthM, viewport.halfHeightM)
+        if (shorterHalfM <= 0.0) return DepthPrecisionModel.CELL_HALF_ANGLE_DEG
+        val windowHalfAngleDeg = Math.toDegrees(kotlin.math.atan(shorterHalfM / distance))
+        val scale = windowHalfAngleDeg * DEPTH_CHART_FILL_SHARE / DepthPrecisionModel.DESIGN_HALF_SPAN_DEG
+        return (DepthPrecisionModel.CELL_HALF_ANGLE_DEG * scale)
+            .coerceIn(DEPTH_CHART_MIN_HALF_ANGLE_DEG, DEPTH_CHART_MAX_HALF_ANGLE_DEG)
+    }
+
+    /**
+     * 窗孔有多大的角度余量：把"窗面半高 / 半宽里较小的那个"换算成视角，再除以设计布局的半幅。
+     *
+     * ## 为什么必须按窗孔收
+     *
+     * 设计布局的半幅是 ±9°（偏移 7° + 板半角 2°）。这只窗实测 `准星↔窗心` 就有 9.7°，
+     * 窗孔本身更窄 —— 不按窗孔收，四块板会落在窗外，"什么都没画出来"就成了假象。
+     *
+     * ## 为什么用半高而不是半宽
+     *
+     * 窗通常是横长方形：横向宽、纵向窄。收窄的约束一定来自**短边**，
+     * 用宽边算会让板从上下两侧被窗框切掉。
+     *
+     * @param eye 眼位（Stage 坐标，米）
+     * @param viewport 窗面位姿；`null` = 还没有窗
+     * @return 0.35–1 的缩放；没有可用窗时返回 `null`（调用方按 1 处理）
+     */
+    private fun chartAngularScaleOf(eye: Vec3, viewport: WindowViewport?): Float? {
+        if (viewport == null) return null
+        val dx = (viewport.centerM.x - eye.x).toDouble()
+        val dy = (viewport.centerM.y - eye.y).toDouble()
+        val dz = (viewport.centerM.z - eye.z).toDouble()
+        val distance = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+        if (distance < CHART_MINIMUM_FORWARD_LENGTH_M) return null
+        val shorterHalfM = minOf(viewport.halfWidthM, viewport.halfHeightM)
+        if (shorterHalfM <= 0.0) return null
+        val halfAngleDegrees = Math.toDegrees(kotlin.math.atan(shorterHalfM / distance))
+        // 设计布局的半幅（偏移 7° + 板半角 2°）= 9°；窗孔比它小就按比例收
+        return (halfAngleDegrees / CHART_DESIGN_HALF_SPAN_DEGREES).toFloat().coerceIn(MINIMUM_ANGULAR_SCALE, 1f)
+    }
+
+    /** 半角最大的那扇窗（探针要落进去的那扇）。 */
+    private fun largestWindowViewport(): WindowViewport? =
+        scene
+            ?.viewportSnapshot()
+            ?.values
+            ?.maxByOrNull { it.halfWidthM }
+
+    /**
+     * `sky procedural` 的回执：报告切没切、切到哪颗星系、天图是否已绑。
+     *
+     * 只是把 [runProceduralSkyDemo] 摆到指令通道上；换天本身仍走产品路径
+     * （`requestSkySwap` 闪光），所以这条指令验的是同一条代码。
+     */
+    private fun applyProceduralSkyProbeLine(): String {
+        if (appliedSkyProfile?.usesProceduralBackdrop == true) {
+            return "SKY: 已经是程序化档（星系=${appliedProceduralGalaxyId ?: "-"}），不重复切"
+        }
+        if (warpTargetingOrBuild() == null) {
+            return "失败：星图目标表还没建好（星表未就绪），切不了程序化档"
+        }
+        runProceduralSkyDemo()
+        return if (appliedSkyProfile?.usesProceduralBackdrop == true) {
+            "SKY: 已切到程序化档 星系=${appliedProceduralGalaxyId ?: "-"}（天图烘焙中，就绪后在闪光里换上）"
+        } else {
+            "失败：程序化档没切上（目标表里没有可用的星系？）"
+        }
+    }
+
+    /**
+     * `sky fail [星系id]` 的执行入口：把该星系天图判成烘不出来，看窗外会不会改黑底。
+     *
+     * 验的是产品判据（[ProceduralSkyFallback] → `dropProceduralSkyToBlack`），
+     * 只是"失败"这件事由指令注入而不是真的 OOM。
+     *
+     * @param requested 玩家给的星系 id；`null` 时用窗外当前那颗
+     * @return 一行中文回执
+     */
+    private fun skyBakeFailLine(requested: String?): String {
+        val galaxyId = requested ?: appliedProceduralGalaxyId
+        if (galaxyId == null) {
+            return "失败：窗外不是程序化档，没有可判失败的天图（先 `sky procedural`）"
+        }
+        val key = GalaxySkyBakeOrder.entry(galaxyId).key
+        GalaxySkyTextureCache.markFailedForDebug(key)
+        // 与真实失败一致：只有这颗星系正是窗外那颗时才改黑底
+        val dropped = appliedProceduralGalaxyId == galaxyId
+        if (dropped) {
+            space?.let { dropProceduralSkyToBlack(it, galaxyId, "调试注入：天图烘焙失败") }
+        }
+        return "SKY: 已把天图判为烘不出来 星系=$galaxyId 键=$key" +
+            if (dropped) " → 已改黑底（等下一帧确认窗外不是上一星系的天）" else "（当前窗外不是它，不换天）"
+    }
+
+    private fun stopGalaxyApproachDemoLine(): String {
+        val wasRunning = debugApproachGalaxyId
+        stopDebugApproach()
+        return if (wasRunning == null) "WARP: 本来没有逼近演示在跑" else "WARP: 逼近演示已停（星系=$wasRunning）"
+    }
+
+    /**
+     * 把途中 impostor 描述摊成一颗 [VoidGalaxy]（**满亮** tint；亮度另走材质基色）。
      *
      * @param impostor [WarpSkyHandoff] 的占位描述
      */
-    private fun approachVoidGalaxyOf(impostor: WarpSkyHandoff.ApproachImpostor): VoidGalaxy {
+    private fun approachVoidGalaxyTintOf(impostor: WarpSkyHandoff.ApproachImpostor): VoidGalaxy {
         val tint = GalacticSkyLayout.tintOfGalaxy(impostor.galaxyId)
         val morphology = GalacticSkyLayout.morphologyOfGalaxy(impostor.galaxyId)
+        // **亮度不折进 tint**：占位的亮度每帧都变，折进顶点色就只能重建网格。
+        // 现在它写进材质基色（`PortholeSpace.setVoidGalaxyImpostorLook`），逐帧零重建。
         return VoidGalaxy(
             direction = impostor.direction,
             halfAngleDegrees = impostor.halfAngleDegrees,
@@ -6808,14 +15644,64 @@ class PortholeEditorHost(context: Context) {
     }
 
     /**
-     * 清掉跃迁途中挂上的远方星系 impostor（不碰虚空档团成员）。
+     * 清掉跃迁途中挂上的目的地星系占位。
+     *
+     * ## 为什么现在这么短
+     *
+     * 占位已经是**独立实体**（`PortholeSpace.showVoidGalaxyImpostor`），不再顶替虚空档的
+     * 团成员层。所以"清占位"就只是隐藏自己那一份：不需要判断剖面、不需要把团成员装回去，
+     * 也就不存在旧实现那种"记账清了、网格还在"的半清状态
+     * （[BUG-0103](../../../docs/bugs/BUG-0103-galaxy-impostor-lingering-after-arrival.md) 的结构性修法）。
      */
     private fun clearWarpApproachImpostorIfNeeded() {
         if (warpApproachImpostorGalaxyId == null) return
-        if (appliedSkyProfile != SkyProfile.VOID) {
-            space?.clearVoidGalaxies()
-        }
+        val clearedGalaxyId = warpApproachImpostorGalaxyId
+        space?.clearVoidGalaxyImpostor()
         warpApproachImpostorGalaxyId = null
+        Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 已清途中星系占位 星系=$clearedGalaxyId")
+    }
+
+    /**
+     * 窗口内（10 s 逼近）该画的"光点 / 光斑"占位。
+     *
+     * ## 为什么要单独一条
+     *
+     * [WarpSkyHandoff] 只在**窗口之前**给 impostor（那时窗外还只是远方的点）。
+     * 窗口一开，窗外要演"光点涨成光斑 → 光斑变暗露出模型"，这三段的角径与亮度
+     * 由 [WarpApproachTimeline] 算，所以占位必须由这里按时间线给，而不是继续用
+     * "匹配剩余秒"外推。
+     *
+     * ## 什么时候不画
+     *
+     * - 贴脸段之后（`glareHalfAngleDeg == 0`）：模型已经在窗外，光斑该消失了；
+     * - `skySwapDue` 那一帧：白闪盖满 + 换天，任何占位都是多余的。
+     *
+     * @param galaxyId 目标星系 id（形态与色种子）；`null` 时返回 `null`
+     * @param direction 目标方向（天球）；`null` 时返回 `null`
+     * @param approach 本帧的逼近视觉；`null`（不在窗口内）时返回 `null`
+     */
+    private fun windowImpostorOf(
+        galaxyId: String?,
+        direction: Vec3?,
+        approach: WarpApproachVisual?,
+    ): WarpSkyHandoff.ApproachImpostor? {
+        if (galaxyId == null || direction == null || approach == null) return null
+        if (approach.skySwapDue) return null
+        val halfAngleDeg =
+            when (approach.stage) {
+                WarpApproachStage.STAR_POINT -> approach.haloHalfAngleDeg
+                WarpApproachStage.GLARE_COVER, WarpApproachStage.MODEL_REVEAL -> approach.glareHalfAngleDeg
+                else -> 0f
+            }
+        if (halfAngleDeg <= 0f) return null
+        return WarpSkyHandoff.ApproachImpostor(
+            galaxyId = galaxyId,
+            direction = direction,
+            halfAngleDegrees = halfAngleDeg,
+            progress = 1.0,
+            // 显形段从 1 降到 0：光斑变暗 = 占位消失，露出底下的模型
+            brightness = if (approach.stage == WarpApproachStage.MODEL_REVEAL) approach.glareIntensity else 1f,
+        )
     }
 
     /**
@@ -6863,7 +15749,7 @@ class PortholeEditorHost(context: Context) {
     private fun prefetchProceduralSky(session: FlightSession) {
         val target = session.warpTarget() ?: return
         val galaxyId = destinationGalaxyIdOf(target) ?: return
-        // 母星系有真实照片，不必烘
+        // 母星系有离线烘好的全景贴图，不必再烘
         if (galaxyId == HomeGalaxy.ID) return
         GalaxySkyTextureCache.request(galaxyId)
     }
@@ -6899,7 +15785,14 @@ class PortholeEditorHost(context: Context) {
             pendingProceduralGalaxyId = null
             return
         }
-        if (!GalaxySkyTextureCache.isReady(galaxyId)) return
+        // 烘不出来 / 绑不上去：改黑底（失败可能发生在剖面应用**之后**，所以每帧判一次）
+        if (proceduralSkyBackdropOf(GalaxySkyBakeOrder.entry(galaxyId).key) ==
+            ProceduralSkyFallback.Backdrop.BLACK_SKY
+        ) {
+            space?.let { dropProceduralSkyToBlack(it, galaxyId, "天图烘焙失败") }
+            return
+        }
+        if (!GalaxySkyTextureCache.isReady(GalaxySkyBakeOrder.entry(galaxyId).key)) return
         if (proceduralSkySwapQueued) return
         val accepted =
             requestSkySwap(
@@ -6916,7 +15809,7 @@ class PortholeEditorHost(context: Context) {
                 }
                 val live = space ?: return@requestSkySwap
                 pendingProceduralGalaxyId = null
-                if (bindProceduralSkyTexture(live, galaxyId)) {
+                if (bindProceduralSkyTexture(live, GalaxySkyBakeOrder.entry(galaxyId))) {
                     Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 闪光期间已换上程序化天图 星系=$galaxyId")
                 } else {
                     Log.w(
@@ -6943,9 +15836,38 @@ class PortholeEditorHost(context: Context) {
     private fun voidGalaxiesOf(location: WarpLocation): List<VoidGalaxy> {
         val clusterId = location.clusterId ?: return emptyList()
         val cluster = warpTargeting?.targetById(clusterId) ?: return emptyList()
-        val members = ProceduralUniverse.galaxiesOf(cluster)
-        return VoidSkyLayout.galaxiesOf(cluster, members)
+        // 停在团旁 vs 在团内自由飞：层级上完全一样（都是 clusterId != null && galaxyId == null），
+        // 只有 `dockedStructureTarget` 能分开（§7.1 第 5b 步）。
+        // 停在团旁 ⇒ 60° 靠近景（核心 + 成员 + 雾）；自由飞 ⇒ 四周散布的成员（VoidSkyLayout）。
+        val docked = dockedStructureTarget?.takeIf { it.id == clusterId }
+        if (docked != null && docked.kind == WarpTargetKind.GALAXY_CLUSTER) {
+            // 与每帧那条路径同一个半角来源：剖面重铺（切回虚空档）不能把几何漂移丢掉
+            val halfAngleDeg = dockedHalfAngleDeg()
+            dockedCompositionHalfAngleDeg = halfAngleDeg
+            return dockCompositionOf(docked, halfAngleDeg)
+        }
+        return VoidSkyLayout.galaxiesOf(cluster, membersOfCluster(cluster))
     }
+
+    /**
+     * 一个星系团在**目标表口径**下有哪些成员星系。
+     *
+     * ## 为什么优先问目标表
+     *
+     * 星图宇宙（`ChartUniverse`）每个星系群只收**一颗**中心星系（`/g0`），而程序化宇宙
+     * 每个团生成 6 个（`-G1..-G6`）。两者 id 规则不同，**不能互相顶替**：
+     * 用程序化那份去画虚空档，就会出现"窗外有 6 团光、星图上只有 1 个点、
+     * 目标表里 6 个都查不到" —— 玩家锁不上、也飞不过去。
+     *
+     * 所以只要有目标表就按它来；目标表缺失（星表没读到、调试注入）时才退回程序化生成，
+     * 那条降级路径本来就与程序化宇宙的目标表一致。
+     *
+     * @param cluster 星系团目标
+     * @return 成员星系（顺序即目标表里的顺序）；团没有下级时为空
+     */
+    private fun membersOfCluster(cluster: WarpTarget): List<WarpTarget> =
+        warpTargeting?.childrenOf(cluster.id)?.takeIf { it.isNotEmpty() }
+            ?: ProceduralUniverse.galaxiesOf(cluster)
 
     /**
      * 展示一次**空中退出**：飞船没到目标就跳出跃迁，停在虚空。
@@ -6972,9 +15894,15 @@ class PortholeEditorHost(context: Context) {
         cruiseStarDirection = null
         cruiseSystem = null
         cruiseArrivalDistanceAu = 0.0
+        // 扑面跑到一半就中断：不清的话下一次抵达前会一直按旧距离重画天体
+        arrivalApproachFarAu = 0.0
+        arrivalApproachNearAu = 0.0
+        arrivalApproachElapsedSeconds = null
+        arrivalApproachRingStep = -1
         orbitRingRefresh.reset()
         surfaceContactLatched = false
         terrainFieldsByPlanetName.clear()
+        centerTerrainFieldsBySystem.clear()
         warpSkyCommitRequestedGalaxyId = null
         clearWarpApproachImpostorIfNeeded()
         flight?.setSystemBodies(emptyList())
@@ -7018,21 +15946,68 @@ class PortholeEditorHost(context: Context) {
      * 姿态由 `buildLevel` 的 `A₀` 给定（它需要知道地球方向，而这里才知道天体表）。
      */
     private fun installOpeningSolarSystem() {
-        val system = SolarSystem.SYSTEM
-        val ship = SolarSystemOpening.cruise
-        val centerDirection = SolarSystemOpening.STAR_STAGE_DIRECTION
+        installSystemScene(
+            system = SolarSystem.SYSTEM,
+            ship = SolarSystemOpening.cruise,
+            centerDirection = SolarSystemOpening.STAR_STAGE_DIRECTION,
+            headline = SolarSystemOpening.headline(),
+            source = "OPENING",
+        )
+        Log.i(
+            TAG_EDITOR_HOST,
+            "OPENING: 太阳系 · 轨道外侧 地距=" +
+                "${"%.0f".format(SolarSystemOpening.distanceToEarthAu() * 149_597_870.7)}km " +
+                "地球半角=" +
+                "${"%.2f".format(
+                    arrivedBodies.getOrNull(SolarSystem.EARTH_INDEX + 1)?.halfAngleDegrees ?: 0f,
+                )}°",
+        )
+    }
+
+    /**
+     * 把一套行星系按给定系内船位挂到窗外（开局 / 存档还原共用）。
+     *
+     * ## 为什么必须是同一个函数
+     *
+     * 开局与"重启后回到上一轮位置"对窗外的要求逐字相同：中心天体居中、行星按半长轴铺开、
+     * 轨道线与行星同源、锁定候选与窗外逐位一致。两处各写一份必然漂移 ——
+     * BUG-0057 那类"窗外那颗与锁定那颗不是同一颗"就是这样长出来的。
+     *
+     * 五件事一起写（见 [installOpeningSolarSystem] 的类注释表格），缺哪个都有具体症状：
+     * `arrivedSystem` / `arrivedBodies` / `flight.setSystemBodies` /
+     * `systemCruise` + `cruiseSystem` / 轨道线。
+     *
+     * ## 不写什么
+     *
+     * 层级（`FlightSession.initialLocation`）与姿态（`resetShipAttitude`）由调用方按自己的
+     * 来源先定好：本函数只认"已经在某个系里、船位是多少"。
+     *
+     * @param system 行星系（生成器或手写来源，必须已确定不变）
+     * @param ship 系内船位（AU，系内局部坐标，原点 = 中心天体）
+     * @param centerDirection 系内局部 +Z 在天球上的方向（决定星空绕视轴的朝向）
+     * @param headline 面板"已抵达"的一句话
+     * @param source 日志前缀（`OPENING` / `SAVE`），用于区分这条摆位从哪来
+     * @return 是否真的摆上了；`false` 表示这个系没有可画的天体（调用方应降级）
+     */
+    private fun installSystemScene(
+        system: PlanetarySystem,
+        ship: SystemCruiseState,
+        centerDirection: Vec3,
+        headline: String,
+        source: String,
+    ): Boolean {
         val arrivalAu = ship.distanceToStarAu()
         val bodies = SystemSkyFromCruise.bodiesOf(system, ship, centerDirection)
         if (bodies.isEmpty()) {
-            // 理论上不会发生（8 颗行星固定在前）。留下日志而不是静默留一个空天空：
-            // 空天空会被误读成"开局渲染挂了"，排查方向完全不同。
-            Log.w(TAG_EDITOR_HOST, "OPENING: ${system.id} 没有可画的天体，跳过开局摆位")
-            return
+            // 理论上不会发生（生成器下限保证至少 1 个）。留下日志而不是静默留一个空天空：
+            // 空天空会被误读成"渲染挂了"，排查方向完全不同。
+            Log.w(TAG_EDITOR_HOST, "$source: ${system.id} 没有可画的天体，跳过摆位")
+            return false
         }
         arrivedSystem = system
         arrivedBodies = bodies
-        arrivalHeadline = SolarSystemOpening.headline()
-        // 预加载门已经不需要了：开局就在落点里，不存在"到了但天体还没生成完"
+        arrivalHeadline = headline
+        // 预加载门已经不需要了：这条路径摆好时天体已经在这里，不存在"到了但还没生成完"
         preloadedSystemId = system.id
         space?.showSkyBodies(bodies)
         space?.setCenterBodyVisible(true)
@@ -7052,14 +16027,332 @@ class PortholeEditorHost(context: Context) {
         )
         Log.i(
             TAG_EDITOR_HOST,
-            "OPENING: 太阳系 · 轨道外侧 船位=(${"%.6f".format(ship.xAu)}, " +
+            "$source: ${system.id} 船位=(${"%.6f".format(ship.xAu)}, " +
                 "${"%.6f".format(ship.yAu)}, ${"%.6f".format(ship.zAu)})AU " +
-                "日距=${"%.4f".format(arrivalAu)}AU " +
-                "地距=${"%.0f".format(SolarSystemOpening.distanceToEarthAu() * 149_597_870.7)}km " +
-                "天体=${bodies.size} 轨道线=${orbitRingRefresh.drawnRingCount} " +
-                "地球半角=${"%.2f".format(bodies.getOrNull(SolarSystem.EARTH_INDEX + 1)?.halfAngleDegrees ?: 0f)}°",
+                "日距=${"%.6f".format(arrivalAu)}AU " +
+                "天体=${bodies.size} 轨道线=${orbitRingRefresh.drawnRingCount}",
+        )
+        return true
+    }
+
+    /**
+     * 读存档并解析出一份**能真的还原窗外**的场景；解析不出来返回 `null`。
+     *
+     * 判据是"能不能重算出同一套天体"而不是"文件在不在"：
+     *
+     * | 情况 | 处理 |
+     * | --- | --- |
+     * | 没有存档 / 版本不符 / 字段损坏 | `null`（[FlightSaveCodec] 已经返回 `null`） |
+     * | 只有星系 / 团层（没有行星系 id） | `null`：系内船位无从解释，半还原比不还原更糟 |
+     * | 行星系 id 取不到系统 | `null` + 日志（生成器缺省时不应发生） |
+     * | 系内船位退化（0 / 非有限） | `null`：0 AU 表示"在中心天体内部"，这是坏数据 |
+     *
+     * @return 可还原场景（含归一化后的星空基向量）；不可还原时 `null`
+     */
+    private fun resolveRestoredFlightScene(): RestoredFlightScene? {
+        val save = flightSaveStore.read() ?: return null
+        val systemId = save.address.systemId
+        if (systemId == null) {
+            Log.w(
+                TAG_EDITOR_HOST,
+                "SAVE: 存档层级只有星系层（${save.address.describe()}），没有系内船位可还原，走默认开局",
+            )
+            return null
+        }
+        val system = PlanetarySystemSources.systemOfOrNull(systemId)
+        if (system == null) {
+            Log.w(TAG_EDITOR_HOST, "SAVE: 行星系 $systemId 取不到（生成器不认领），走默认开局")
+            return null
+        }
+        val ship = SystemCruiseState(save.systemPositionAu.x, save.systemPositionAu.y, save.systemPositionAu.z)
+        val starDistanceAu = ship.distanceToStarAu()
+        if (!starDistanceAu.isFinite() || starDistanceAu <= DEGENERATE_DISTANCE_AU) {
+            Log.w(
+                TAG_EDITOR_HOST,
+                "SAVE: 系内船位退化（日距=${starDistanceAu}AU），存档不可用，走默认开局",
+            )
+            return null
+        }
+        val frameForward = normalizedOrForward(save.frameForward)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, ship, frameForward)
+        if (bodies.isEmpty()) {
+            Log.w(TAG_EDITOR_HOST, "SAVE: 行星系 ${system.id} 在存档船位没有可画的天体，走默认开局")
+            return null
+        }
+        Log.i(
+            TAG_EDITOR_HOST,
+            "SAVE: 找到存档 ${save.describe()} → 可还原 ${system.id}（天体=${bodies.size}）",
+        )
+        return RestoredFlightScene(save = save, system = system, ship = ship, frameForward = frameForward)
+    }
+
+    /**
+     * 把解析好的存档场景装到窗外的**产品**状态里（层级已由 `initialLocation` 给定）。
+     *
+     * 顺序有讲究：
+     * 1. 先装天体层（`installSystemScene`）—— 失败就什么都不改，保持默认开局；
+     * 2. 再摆船头 + 滚转（`resetShipAttitude`）—— 用存档的船体 +Y 作参考，重启前后姿态逐位一致；
+     *    v1 存档没有 `upDirection`（零向量），退回"按世界竖直摆平"；
+     * 3. 最后恢复锁定 —— 目标表里没有就降级成"未锁定"并记一行，不要凭空造一个目标。
+     *
+     * @param scene [resolveRestoredFlightScene] 的产物
+     * @param session 刚建好的飞行会话（层级已经是存档那一份）
+     * @return 是否恢复成功
+     */
+    private fun applyRestoredFlightScene(scene: RestoredFlightScene, session: FlightSession): Boolean {
+        val save = scene.save
+        val installed =
+            installSystemScene(
+                system = scene.system,
+                ship = scene.ship,
+                centerDirection = scene.frameForward,
+                headline = "续上次位置 · ${scene.system.id}",
+                source = "SAVE",
+            )
+        if (!installed) return false
+        val heading = save.heading
+        if (heading.length() > MINIMUM_DIRECTION_LENGTH) {
+            // 滚转必须用存档的船体 +Y 作参考：只用船头会让 `facing` 按世界竖直重解，
+            // 重启后翻滚与船体系方位 / 俯仰都和重启前不同（2026-11-22 实测差 56.56°）。
+            // v1 存档没有这一项（零向量），此时退回旧的"按世界竖直摆平"。
+            val upReference =
+                if (save.upDirection.lengthSquared() > MINIMUM_DIRECTION_LENGTH_SQUARED) {
+                    save.upDirection
+                } else {
+                    Vec3.UP
+                }
+            session.resetShipAttitude(FlightQuat.facing(heading, upReference))
+        }
+        val lockedId = save.lockedTargetId
+        if (lockedId != null) {
+            val target = warpTargeting?.targetById(lockedId) ?: chartTargetById(lockedId)
+            if (target == null) {
+                // 星表是后台解析的（1.8 MB），场景重建时常常还没就绪。留一个待办，
+                // 等星表到了再补锁（见 `retryPendingLockRestore`）—— 直接放弃 = 玩家重启丢锁定。
+                pendingLockRestoreId = lockedId
+                pendingLockRestoreSeconds = 0f
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "SAVE: 存档锁定的 $lockedId 此刻还解析不到（星表未就绪？），等就绪后补锁",
+                )
+            } else {
+                registerChartGroupForLock(session, target)
+                val locked = session.lockTarget(target)
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "SAVE: 恢复锁定 $lockedId ${target.name} → ${if (locked) "成功" else "被拒（相位 / 可达性）"}",
+                )
+            }
+        }
+        Log.i(
+            TAG_EDITOR_HOST,
+            "SAVE: 已恢复 ${save.describe()} 天体=${arrivedBodies.size} " +
+                "轨道线=${orbitRingRefresh.drawnRingCount}",
+        )
+        return true
+    }
+
+    /**
+     * 补锁一帧：存档里的锁定要等星表解析完才可能解析到（1.8 MB，通常 1–3 s）。
+     *
+     * @param session 飞行会话（补锁成功时才写）
+     * @param deltaSeconds 本帧秒数
+     *
+     * 行为：
+     * - 没有待办 → 直接返回（每帧一次，开销是一次 null 判断）；
+     * - 还解析不到 → 累计等待，超时后放弃并记一行 `SAVE` 日志（不无限挂）；
+     * - 解析到了 → 按"点锁定"同一条路径补进去（注册到会话的目标表 + `lockTarget`）。
+     */
+    private fun retryPendingLockRestore(session: FlightSession, deltaSeconds: Float) {
+        val pendingId = pendingLockRestoreId ?: return
+        pendingLockRestoreSeconds += deltaSeconds
+        if (pendingLockRestoreSeconds > FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS) {
+            pendingLockRestoreId = null
+            pendingLockRestoreSeconds = 0f
+            Log.w(
+                TAG_EDITOR_HOST,
+                "SAVE: 等星表 ${FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS.toInt()} s 仍解析不到 $pendingId，" +
+                    "放弃补锁（星表可能没装 / 目标 id 已变更）",
+            )
+            return
+        }
+        val target = chartTargetById(pendingId) ?: return
+        pendingLockRestoreId = null
+        pendingLockRestoreSeconds = 0f
+        registerChartGroupForLock(session, target)
+        val locked = session.lockTarget(target)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "SAVE: 星表就绪，补锁 $pendingId ${target.name} → ${if (locked) "成功" else "被拒（相位 / 可达性）"}",
         )
     }
+
+    /**
+     * 每帧检查是否该写盘（层级变化当场写，其余按 [FLIGHT_SAVE_INTERVAL_SECONDS]）。
+     *
+     * @param session 飞行会话（只读层级 / 锁定 / 姿态）
+     * @param deltaSeconds 本帧秒数；`0` 表示纯刷新帧，不推进写盘计时
+     */
+    private fun persistFlightIfDue(session: FlightSession, deltaSeconds: Float) {
+        val address = WarpAddress.of(session.location)
+        val addressChanged = address != lastSavedAddress
+        if (deltaSeconds > 0f) flightSaveElapsedSeconds += deltaSeconds
+        if (addressChanged) {
+            // 层级变了当场写：跃迁到站后立刻重启的窗口只有这几百毫秒
+            flightSaveElapsedSeconds = 0f
+            writeFlightSave(session, address, reason = "层级变化")
+            return
+        }
+        if (flightSaveElapsedSeconds < FLIGHT_SAVE_INTERVAL_SECONDS) return
+        // 只有真的写下去才清零计时：被跳过（跃迁途中 / 无坐标）时下一帧立刻重试，
+        // 这样"跃迁结束"那一帧不必再等 3 s 才落盘
+        if (writeFlightSave(session, address, reason = "定时")) flightSaveElapsedSeconds = 0f
+    }
+
+    /**
+     * 把当前会话写成一份存档（P1-A7）。
+     *
+     * ## 位置解析不到时**不写**
+     *
+     * 团外深空这类层级在星图上没有坐标（`StarMapTargets.positionOfLocation` 返回 `null`）。
+     * 这时如果写一个原点，重启后会把船"搬回银心" —— 比停留在上一次可解析的存档更错。
+     * 所以只记一行日志、保留旧存档。
+     *
+     * @param session 飞行会话
+     * @param address 当前层级（调用方刚算过）
+     * @param reason 日志里的原因（`层级变化` / `定时`）
+     * @return 是否真的写盘
+     */
+    private fun writeFlightSave(session: FlightSession, address: BodyAddress, reason: String): Boolean {
+        // 跃迁 / 跃迁演出途中**不写盘**：这段时间会话里的"位置"是按跃迁速度累加的伪积分
+        // （几秒就能累到 10⁹ AU），而层级还是出发地。存下去等于给下次启动留一份
+        // "在太阳系里、离太阳 10⁹ AU"的坏存档，恢复后窗外所有天体都在无穷远。
+        // 保留出发前的最后一份，重启回出发点 —— 对这个窗口来说也更合理。
+        if (session.tier().isJump || session.warp.isInTransit) {
+            return skipSave(
+                reason = "跃迁途中",
+                message = "档位=${session.tier().titleZh} 相位=${session.warp.phase}，" +
+                    "位置是跃迁伪积分，保留上一份存档",
+            )
+        }
+        val chartPosition = starMapHost.shipChartPositionOf(session.location)
+        val positionLy =
+            chartPosition?.let { UniversalPosition.ofMegaparsecs(it.x, it.y, it.z) }
+                ?: if (address.galaxyId == HomeGalaxy.ID) {
+                    UniversalPosition.ORIGIN
+                } else {
+                    return skipSave(
+                        reason = "星图无坐标",
+                        message = "层级 ${address.describe()} 在星图上没有坐标，保留上一次可解析的存档",
+                    )
+                }
+        // 返航目标：飞出母星系才挂"指向原点"的动态目标；回来时换回开局那两条静态目标
+        updateHomeReturnTargets(session, positionLy)
+        val cruise = systemCruise
+        if (cruise == null && address.systemId != null) {
+            // 层级说"在某行星系旁"但没有系内船位：多半刚撤了系内所有权（跃迁 / 换系中途）。
+            // 存 0 AU 等于把船写进中心天体内部 —— 保留上一份好存档，不写。
+            return skipSave(
+                reason = "无系内船位",
+                message = "层级 ${address.describe()} 还没有系内船位，存 0 AU 会写进中心天体内部",
+            )
+        }
+        // 系内船位必须落在"这个行星系还说得通"的范围里。1 ly 远大于任何一系的实际尺度
+        // （太阳系直径 135 AU，奥尔特云 ~0.5 ly），而跃迁中途被强制掉档那一帧的伪速度
+        // 会把船甩到 10⁷–10⁹ AU —— 那种数字存下来，恢复后窗外所有天体都在无穷远。
+        if (cruise != null && cruise.distanceToStarAu() > FLIGHT_SAVE_MAX_SYSTEM_DISTANCE_AU) {
+            return skipSave(
+                reason = "系内船位异常",
+                message = "系内船位=${"%.3e".format(cruise.distanceToStarAu())}AU 超出 " +
+                    "1 ly（跃迁掉档遗留的伪速度？），保留上一份存档",
+            )
+        }
+        val state = session.state.value
+        val save =
+            FlightSave(
+                address = address,
+                positionLy = positionLy,
+                systemPositionAu =
+                    DoubleVec3(cruise?.xAu ?: 0.0, cruise?.yAu ?: 0.0, cruise?.zAu ?: 0.0),
+                heading = state.headingDirection(),
+                upDirection = state.upDirection(),
+                frameForward = cruiseStarDirection ?: Vec3.FORWARD,
+                lockedTargetId = session.warpTarget()?.id,
+            )
+        if (save == lastWrittenSave) {
+            // 内容一字未变（站着不动 / 暂停）：不重复 commit，也不刷日志
+            lastSavedAddress = address
+            return true
+        }
+        val written = flightSaveStore.write(save)
+        if (written) {
+            lastSavedAddress = address
+            lastWrittenSave = save
+            lastSaveSkipReason = null
+            Log.i(TAG_EDITOR_HOST, "FLIGHT-SAVE: 已写盘（$reason）${save.describe()}")
+        } else {
+            Log.w(TAG_EDITOR_HOST, "FLIGHT-SAVE: 写盘失败（$reason）${save.describe()}")
+        }
+        return written
+    }
+
+    /**
+     * 跳过这一轮写盘并（只在原因变化时）记一行日志。
+     *
+     * @param reason 机器可读的短原因（用于"原因变了才记"的判断）
+     * @param message 人能读懂的说明（为什么不写、保留了哪一份）
+     * @return 恒为 `false`（调用方直接 `return skipSave(...)`）
+     */
+    private fun skipSave(reason: String, message: String): Boolean {
+        if (lastSaveSkipReason != reason) {
+            lastSaveSkipReason = reason
+            Log.i(TAG_EDITOR_HOST, "FLIGHT-SAVE: 跳过写盘（$reason）—— $message")
+        }
+        return false
+    }
+
+    /**
+     * 保持"返航目标"与船的全局位置一致（母星系在原点，无法静态存进目标表）。
+     *
+     * 只在**跨界那一帧**改目标表：`setHomeReturnTargets` 会整体替换 `WarpTargeting`，
+     * 每帧调用会让锁定与检索缓存每帧失效。
+     *
+     * @param session 飞行会话（写目标表）
+     * @param positionLy 船的全局位置（光年，原点 = 银河系中心）
+     */
+    private fun updateHomeReturnTargets(session: FlightSession, positionLy: UniversalPosition) {
+        val outside = positionLy.lengthLy > UniversalPosition.ORIGIN_TOLERANCE_LY
+        val previous = homeReturnOutside
+        if (outside == previous) return
+        homeReturnOutside = outside
+        val targets = if (outside) HomeReturnTargets.of(positionLy) else baseHomeTargets
+        session.setHomeReturnTargets(targets)
+        // 第一次判定（开局）不刷日志：那不是"回来了"，只是知道了自己在哪
+        if (previous == null) return
+        Log.i(
+            TAG_EDITOR_HOST,
+            if (outside) {
+                "WARP: 已离开母星系（${"%.3f".format(positionLy.lengthLy)} ly）→ 返航目标指向原点 " +
+                    "(${targets.joinToString { it.id }})"
+            } else {
+                "WARP: 已回到母星系内 → 撤掉指向原点的返航目标，换回开局静态表 " +
+                    "(${targets.joinToString { it.id }})"
+            },
+        )
+    }
+
+    /**
+     * 方向向量的"能用就用、不能用退回 +Z"归一化（存档里的姿态 / 基向量可能是坏数据）。
+     *
+     * @param direction 存档里的方向（可能零长 / 含 NaN）
+     * @return 单位向量；不可用时 [Vec3.FORWARD]
+     */
+    private fun normalizedOrForward(direction: Vec3): Vec3 {
+        val length = direction.length()
+        if (!length.isFinite() || length <= MINIMUM_DIRECTION_LENGTH) return Vec3.FORWARD
+        return Vec3(direction.x / length, direction.y / length, direction.z / length)
+    }
+
 
     /**
      * 展示一次抵达：按**落点**生成行星系并挂到窗外，同时刷新面板"已抵达"小节。
@@ -7083,6 +16376,456 @@ class PortholeEditorHost(context: Context) {
      *
      * @param record 抵达记录（目标 + 落点 + 抵达那一刻的停靠姿态）
      */
+    /**
+     * **开始停靠演出**：抵达的是一个"没有内部目标"的星系 / 星系团（`isDockingTerminal`）。
+     *
+     * ## 与行星系抵达的分工
+     *
+     * | 抵达对象 | 演出 | 谁驱动 |
+     * | --- | --- | --- |
+     * | 行星系 | 扑面 5 s（观测距从远点收到落点距） | [advanceArrivalApproach] |
+     * | 星系 / 团 | 白闪散去 50° 全角 → 4 s 滑行 → 60° 全角，之后常驻 | 本组方法 + [DockingSweep] |
+     *
+     * 两者都**只写自己的那一层**：停靠演出不碰 `arrivedBodies` / 系内超巡，行星系扑面也不碰
+     * `dockedStructureTarget`。混起来就会出现"停在团旁却挂着一套行星"。
+     *
+     * @param target 抵达的目标（团 / 星系）
+     */
+    private fun startStructureDockOf(target: WarpTarget) {
+        if (target.kind != WarpTargetKind.GALAXY && target.kind != WarpTargetKind.GALAXY_CLUSTER) {
+            return
+        }
+        dockedStructureTarget = target
+        dockedStructureElapsedSeconds = 0f
+        // 强制铺第一帧：`-1` 保证与任何合法半角都不同 ⇒ 必然重建一次
+        dockedCompositionHalfAngleDeg = -1f
+        structureApproachBlockedLatched = false
+        // 结构尺度：角径从这个直径反算（负责人 2026-11-16 的第一性原则，见 `StructureDockScale`）
+        dockedStructureDiameterLightYears =
+            StructureDockScale.diameterLightYears(target.kind, target.memberCount)
+        dockedStructureRadiusLightYears = dockedStructureDiameterLightYears / 2.0
+        dockedRadialTravelLightYears = 0.0
+        dockedCompositionCooldownSeconds = 0f
+        dockedLoggedTravelPercent = -1
+        dockedSweepSettledLogged = false
+        applyDockedComposition(force = true)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "DOCK: 停靠在 ${target.name}（${target.kind.label}）" +
+                " 起始半角=${"%.2f".format(DockingSweep.halfAngleDegAt(0f))}°" +
+                " 停稳半角=${"%.2f".format(DockingSweep.finalHalfAngleDeg)}°" +
+                " 时长=${"%.1f".format(DockingSweep.SECONDS)}s" +
+                " 成员=${dockedMemberCountOf(target)}" +
+                " 直径=${formatWarpDistance(dockedStructureDiameterLightYears)}" +
+                " 停靠距=${formatWarpDistance(StructureDockScale.dockingDistanceLightYears(dockedStructureRadiusLightYears))}",
+        )
+        Log.i(TAG_EDITOR_HOST, "DOCK-SCALE: ${describeDockScaleOf(dockedStructureDiameterLightYears)}")
+    }
+
+    /**
+     * 把"要飞多远才看得出角径变了"写成一行日志（第一性原则的取证）。
+     *
+     * 两个数：
+     * 1. **跨过一个重建步长**所需的径向位移占结构直径的比例（`visibleTravelFraction`）；
+     * 2. 按当前速度表换算的**等待时间** —— 超巡是"几亿年"，团跃迁是"零点几秒"。
+     *    两者的数量级差就是"先在亚光速怎么飞都不动、到了跃迁档才看得见它在变小"的根源，
+     *    不是画面里有人把距离钳住了。
+     *
+     * @param diameterLightYears 结构特征直径（ly）
+     * @return 一行可读文本（`超巡=… · 团跃迁=…`）
+     */
+    private fun describeDockScaleOf(diameterLightYears: Double): String {
+        val fraction = StructureDockScale.visibleTravelFraction(
+            StructureDockScale.dockHalfAngleDeg,
+            DOCKED_COMPOSITION_STEP_DEG.toDouble(),
+        )
+        val travel = fraction * diameterLightYears
+        val secondsAt = { kmPerSecond: Double ->
+            travel / (kmPerSecond / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR)
+        }
+        val supercruise = secondsAt(ThrottleTier.SUPERCRUISE_MAX_KM_PER_SECOND)
+        val clusterJump = secondsAt(ThrottleTier.JUMP_CLUSTER.speedBandKmPerSecond().max)
+        return "直径=${formatWarpDistance(diameterLightYears)}" +
+            " 跨过${"%.2f".format(DOCKED_COMPOSITION_STEP_DEG)}°需位移=${"%.2f".format(fraction * 100)}%直径" +
+            "（${formatWarpDistance(travel)}）" +
+            " 超巡=${formatSecondsDuration(supercruise)}" +
+            " 团跃迁=${formatSecondsDuration(clusterJump)}"
+    }
+
+    /**
+     * 结束停靠演出（幂等）。
+     *
+     * @param reason 收尾原因（只进日志：`落到行星系` / `空中退出` / `会话已离开该结构`）
+     */
+    private fun clearStructureDock(reason: String) {
+        val target = dockedStructureTarget ?: return
+        dockedStructureTarget = null
+        dockedStructureElapsedSeconds = null
+        dockedCompositionHalfAngleDeg = -1f
+        dockedStructureRadiusLightYears = 0.0
+        dockedStructureDiameterLightYears = 0.0
+        dockedRadialTravelLightYears = 0.0
+        dockedCompositionCooldownSeconds = 0f
+        dockedLoggedTravelPercent = -1
+        dockedSweepSettledLogged = false
+        structureApproachBlockedLatched = false
+        flight?.setStructureApproachBlocked(false)
+        // 星系停靠的模型是"常驻不隐藏"的：收尾必须自己藏回去，否则它会一直挂在窗外
+        warpApproachRig?.clearVisible()
+        // 团停靠的构图是写进窗外那一层的：当前剖面仍是虚空档时要**重铺一次**
+        // 四周散布的成员星系（`applySkyProfileOf` 在此刻会因"剖面没变"直接早退，补不上）
+        val session = flight
+        if (session != null && appliedSkyProfile == SkyProfile.VOID) {
+            space?.showVoidGalaxies(voidGalaxiesOf(session.location))
+        }
+        Log.i(TAG_EDITOR_HOST, "DOCK: 结束停靠 ${target.name}（$reason）")
+    }
+
+    /**
+     * 推进停靠演出一帧（`dt` 秒）。
+     *
+     * 星系走 [WarpApproachRig.holdDocked]（模型按角径反算距离摆到窗外），团走
+     * [applyDockedComposition]（重算 4–7 片可辨星系 + 320–900 个光点 + 96 片雾）。
+     *
+     * @param deltaSeconds 本帧秒数；`<= 0` 时只按既有进度重画（暂停帧不推进演出）
+     */
+    private fun advanceStructureDock(deltaSeconds: Float) {
+        if (dockedStructureTarget == null) return
+        if (deltaSeconds > 0f && deltaSeconds.isFinite()) {
+            dockedStructureElapsedSeconds = (dockedStructureElapsedSeconds ?: 0f) + deltaSeconds
+            dockedCompositionCooldownSeconds =
+                (dockedCompositionCooldownSeconds - deltaSeconds).coerceAtLeast(0f)
+            advanceDockedRadialTravel(deltaSeconds)
+        }
+        logDockSweepSettledOnce()
+        applyDockedComposition(force = false)
+    }
+
+    /**
+     * 滑行结束（4 s）时打一行几何读数：证明"构图半角现在由真实位移决定"，
+     * 并且此刻的漂移确实是 0（亚光速 / 超巡下位移占直径 1e-13 量级）。
+     *
+     * 每次停靠只打一行：这是取证用的锚点，不是每帧状态。
+     */
+    private fun logDockSweepSettledOnce() {
+        if (dockedSweepSettledLogged) return
+        val target = dockedStructureTarget ?: return
+        val elapsed = dockedStructureElapsedSeconds ?: 0f
+        if (!DockingSweep.isFinished(elapsed)) return
+        dockedSweepSettledLogged = true
+        val diameter = dockedStructureDiameterLightYears
+        val fraction = StructureDockScale.travelledFraction(dockedRadialTravelLightYears, diameter)
+        Log.i(
+            TAG_EDITOR_HOST,
+            "DOCK-SCALE: 滑行结束 ${target.name} 半角=${"%.2f".format(dockedHalfAngleDeg())}°" +
+                " 径向位移=${formatWarpDistance(Math.abs(dockedRadialTravelLightYears))}" +
+                "（占直径 ${"%.2e".format(fraction)}）" +
+                " 角径漂移=${"%.2e".format(dockedGeometricDriftDeg())}°",
+        )
+    }
+
+    /**
+     * 本帧的**角径漂移**（度）= 几何半角 − 停靠半角；正 = 靠近变大，负 = 远离变小。
+     *
+     * 只在日志里用（[dockedHalfAngleDeg] 内部是同一份算式）。
+     */
+    private fun dockedGeometricDriftDeg(): Double {
+        val radius = dockedStructureRadiusLightYears
+        if (radius <= 0.0) return 0.0
+        val distance = StructureDockScale.dockingDistanceLightYears(radius) - dockedRadialTravelLightYears
+        return StructureDockScale.halfAngleDegrees(radius, distance) -
+            StructureDockScale.dockHalfAngleDeg
+    }
+
+    /**
+     * 构图**因几何变化**而重建时打一行（每 1% 直径最多一行）。
+     *
+     * 滑行期间的重建不打（那是表演曲线，不是位移），所以这一行出现就说明
+     * "飞船真的飞出了能改变角径的距离"。
+     *
+     * @param target 停靠的结构
+     * @param previousHalfAngleDeg 上一次交给窗外的半角（度）
+     * @param halfAngleDeg 本次的半角（度）
+     */
+    private fun logDockGeometryIfVisible(
+        target: WarpTarget,
+        previousHalfAngleDeg: Float,
+        halfAngleDeg: Float,
+    ) {
+        if (!DockingSweep.isFinished(dockedStructureElapsedSeconds ?: 0f)) return
+        val diameter = dockedStructureDiameterLightYears
+        val fraction = StructureDockScale.travelledFraction(dockedRadialTravelLightYears, diameter)
+        val percent = (fraction * 100.0).toInt()
+        if (percent == dockedLoggedTravelPercent) return
+        dockedLoggedTravelPercent = percent
+        val distance =
+            StructureDockScale.dockingDistanceLightYears(dockedStructureRadiusLightYears) -
+                dockedRadialTravelLightYears
+        Log.i(
+            TAG_EDITOR_HOST,
+            "DOCK-SCALE: ${target.name} 角径 ${"%.2f".format(previousHalfAngleDeg)}°" +
+                " → ${"%.2f".format(halfAngleDeg)}°" +
+                " 径向${if (dockedRadialTravelLightYears < 0.0) "远离" else "靠近"}=" +
+                formatWarpDistance(Math.abs(dockedRadialTravelLightYears)) +
+                "（占直径 ${"%.1f".format(fraction * 100.0)}%）" +
+                " 观测距=${formatWarpDistance(distance)}",
+        )
+    }
+
+    /**
+     * 累加**沿径向**的位移（`速度 · 指向结构的方向 × dt`，正 = 靠近）。
+     *
+     * ## 为什么只取径向
+     *
+     * 角径只由"到结构中心的距离"决定。把横向平移也算进来，绕着结构飞一圈会被当成
+     * "先远离再靠近"，角径就会无缘无故地缩一下再涨回来。
+     *
+     * ## 为什么用速度积分而不是读 `positionMeters`
+     *
+     * 见 [dockedRadialTravelLightYears] 的注释：天球坐标的累计位移在跃迁档是 1e26 m 的
+     * `Float`，两次相减只剩量化误差；停靠期间每帧只走几 km 到几百 ly，必须自己累加。
+     *
+     * 速度取自 [FlightState]（船体局部分解换成天球三轴），量级从 200 km/s 到 1e20 km/s
+     * 都属于"读出来是多少就是多少"——`Double` 分量让这一步不会溢出。
+     *
+     * @param deltaSeconds 本帧秒数（调用方保证 > 0 且有限）
+     */
+    private fun advanceDockedRadialTravel(deltaSeconds: Float) {
+        val target = dockedStructureTarget ?: return
+        val state = flight?.state?.value ?: return
+        val toStructure = target.direction.normalized()
+        val velocity = state.velocity
+        // 三个方向都在**天球**系（与 `WarpTarget.direction` 同系），所以能直接点积
+        val radialKmPerSecond =
+            velocity.forwardKmPerSecond * Vec3.dot(state.headingDirection(), toStructure).toDouble() +
+                velocity.strafeRightKmPerSecond * Vec3.dot(state.rightDirection(), toStructure).toDouble() +
+                velocity.strafeUpKmPerSecond * Vec3.dot(state.upDirection(), toStructure).toDouble()
+        dockedRadialTravelLightYears +=
+            radialKmPerSecond * deltaSeconds / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR
+    }
+
+    /**
+     * 本帧构图该占的**半角**（度）= 刹车滑行曲线 + 真实径向位移带来的角径漂移。
+     *
+     * ## 两段的分工
+     *
+     * - [DockingSweep] 给 25° → 30° 的 4 s 滑行（表演，"刹车余量"）；
+     * - 几何给"从停靠距离起，沿径向飞了多远"造成的角径变化
+     *   （`atan(R / (d₀ + 位移)) − 30°`）。
+     *
+     * 前者是**设定**，后者是**事实**；两者相加而不是二选一，滑行中途加速也不会跳变。
+     *
+     * ## 为什么看起来"钉住"了
+     *
+     * 亚光速 / 超巡的径向位移在结构直径面前是 1e-17～1e-13 量级，角径漂移远小于
+     * 重建步长（0.25°），于是构图不重建 —— 这就是负责人说的"观测距截断"，它是
+     * [StructureDockScale] 那条几何判据的结论，不是这里写死的钳制。
+     */
+    private fun dockedHalfAngleDeg(): Float {
+        val sweepHalfAngleDeg = DockingSweep.halfAngleDegAt(dockedStructureElapsedSeconds ?: 0f)
+        val radius = dockedStructureRadiusLightYears
+        if (radius <= 0.0) return sweepHalfAngleDeg
+        val dockingDistance = StructureDockScale.dockingDistanceLightYears(radius)
+        // 正位移 = 靠近 ⇒ 距离变小
+        val distance = dockingDistance - dockedRadialTravelLightYears
+        val geometric = StructureDockScale.halfAngleDegrees(radius, distance)
+        val drift = geometric - StructureDockScale.dockHalfAngleDeg
+        return StructureDockScale.clampHalfAngleDeg(sweepHalfAngleDeg + drift).toFloat()
+    }
+
+    /**
+     * 把当前半角下的停靠构图交给窗外。
+     *
+     * ## 为什么按角径步长节流（不是每帧）
+     *
+     * `PortholeSpace.showVoidGalaxies` 会重建整个 mesh（团最多约 1000 片：
+     * 4–7 片可辨星系 + 320–900 个光点 + 96 片雾）。
+     * 每帧重建正是 BUG-0104 的形状（实测 9.6 次/秒重建一张贴片就掉帧）。4 s 里
+     * 从 25° 到 30° 只需 20 次重建（[DOCKED_COMPOSITION_STEP_DEG] = 0.25°），
+     * 60 fps 下平均 12 帧一次，肉眼连续。
+     *
+     * 星系分支不重建任何东西：`holdDocked` 只改实体变换（距离由角径反算）。
+     *
+     * @param force `true` = 无视节流立刻画一次（抵达当帧、剖面刚换过）
+     */
+    private fun applyDockedComposition(force: Boolean) {
+        val target = dockedStructureTarget ?: return
+        val halfAngleDeg = dockedHalfAngleDeg()
+        when (target.kind) {
+            WarpTargetKind.GALAXY_CLUSTER -> {
+                if (!force) {
+                    if (Math.abs(halfAngleDeg - dockedCompositionHalfAngleDeg) <
+                        DOCKED_COMPOSITION_STEP_DEG
+                    ) {
+                        return
+                    }
+                    // 冷却只在滑行**结束之后**生效：4 s 滑行本身就要 20 次重建（每次 0.25°），
+                    // 压冷却会把"刹车滑行"压成几段跳变，那正是负责人验收过的观感
+                    if (DockingSweep.isFinished(dockedStructureElapsedSeconds ?: 0f) &&
+                        dockedCompositionCooldownSeconds > 0f
+                    ) {
+                        return
+                    }
+                }
+                val previousHalfAngleDeg = dockedCompositionHalfAngleDeg
+                space?.showVoidGalaxies(dockCompositionOf(target, halfAngleDeg))
+                dockedCompositionHalfAngleDeg = halfAngleDeg
+                dockedCompositionCooldownSeconds = DOCKED_COMPOSITION_COOLDOWN_SECONDS
+                logDockGeometryIfVisible(target, previousHalfAngleDeg, halfAngleDeg)
+            }
+            WarpTargetKind.GALAXY -> {
+                val viewer = currentViewerPose()
+                // `WarpTarget.direction` 是**天球**坐标（与 `headingDirection()` 同系），
+                // 而模型要摆在 Stage 里。换算只有一条路：天球 → Stage 的旋转就是
+                // `state.skyRotation`（`SkyFlightRig.skyRotation` 的同一个量），
+                // 收敛在 `WarpModelPlacement.approachStageDirection` 一处。
+                // 不换算的话，玩家一转船头天球在转、模型却钉在原处，停靠的星系会从窗外"跑掉"
+                val stageDirection =
+                    WarpModelPlacement.approachStageDirection(
+                        skyDirection = target.direction,
+                        skyToStage = flight?.state?.value?.skyRotation ?: FlightQuat.IDENTITY,
+                    )
+                val held =
+                    ensureWarpApproachRig()?.holdDocked(
+                        galaxyId = target.id,
+                        halfAngleDeg = halfAngleDeg,
+                        eyeM = viewer.eyeM.toVector3(),
+                        gazeForwardM = stageDirection.toVector3(),
+                    ) == true
+                // 建件失败 / 还没烘好：模型这一帧画不出来，但演出的时钟继续走。
+                // 只记一次（`dockedCompositionHalfAngleDeg == -1`），否则每帧一行会把日志冲干净
+                if (!held && dockedCompositionHalfAngleDeg < 0f) {
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "DOCK: 星系模型未就绪（${target.id}），继续等烘焙；窗外先只有天球",
+                    )
+                }
+                dockedCompositionHalfAngleDeg = halfAngleDeg
+            }
+            else -> Unit
+        }
+    }
+
+    /**
+     * 团停靠构图（核心光点 + 成员贴图 + 体积雾），与 `voidGalaxiesOf` 共用同一份数据来源。
+     *
+     * @param target 团目标
+     * @param envelopeHalfAngleDeg 包络半角（度）
+     */
+    private fun dockCompositionOf(
+        target: WarpTarget,
+        envelopeHalfAngleDeg: Float,
+    ): List<VoidGalaxy> {
+        val memberCount = dockedMemberCountOf(target)
+        return ClusterDockLayout.galaxiesOf(target, memberCount, envelopeHalfAngleDeg) +
+            ClusterDockLayout.fogPuffsOf(target, memberCount, envelopeHalfAngleDeg)
+    }
+
+    /**
+     * 停靠构图要用的**成员星系数**。
+     *
+     * 优先取星表值（`WarpTarget.memberCount`，来自 Cosmicflows 的 `Ngal`）：它才是
+     * "这个群里有多少星系"，与目标表里有没有子目标无关。旧实现用
+     * `childrenOf(id).size`，而关闭虚拟天体时群**没有子目标** ⇒ 恒为 0 ⇒
+     * 富团也只画下限档（320 光点、最淡的雾），实拍看起来所有团一样稀。
+     *
+     * 落回子目标数只覆盖"没有星表成员数"的那两类：程序化星系团（`cluster:<名>`，
+     * 成员是现场生成的）与星图上不存在的 id。
+     *
+     * @param target 团目标
+     * @return 成员星系数（≥ 0；0 = 既没有星表值也没有子目标）
+     */
+    private fun dockedMemberCountOf(target: WarpTarget): Int =
+        target.memberCount ?: (warpTargeting?.childrenOf(target.id)?.size ?: 0)
+
+    /**
+     * 取（必要时新建）跃迁逼近/停靠模型装配。
+     *
+     * 停靠星系可能**没有经历过逼近表演**（倒计时窗口里直接拉杆捕获、调试摆位），
+     * 那时 `warpApproachRig` 还是 `null` —— 停靠演出必须自己把它建起来，
+     * 否则"停在一颗星系旁却什么都没有"。
+     *
+     * @return 装配；`content` 还没就绪时返回 `null`（下一帧再试）
+     */
+    private fun ensureWarpApproachRig(): WarpApproachRig? {
+        warpApproachRig?.let { return it }
+        val content = this.content ?: return null
+        return WarpApproachRig(content, universeWorld = { space?.universeWorldRoot }, useShaderDisk = galaxyDiskUsesShader).also {
+            warpApproachRig = it
+        }
+    }
+
+    /**
+     * 会话里"正在停靠的那座结构"对应的目标；`null` = 没有停靠结构。
+     *
+     * 单一所有者是 [FlightSession.dockedStructureId]（"我在哪"的真相），
+     * 这里只负责把 id 换成目标对象：先看演出抄下来的那一份（抵达当帧就在），
+     * 再落回目标表（直接摆位过去时没有演出，表里仍然查得到）。
+     *
+     * 产出的目标有三处消费者，且都必须是**同一份**：挡路闸门（判角距）、
+     * HUD 行 ①（报星表距离）、`DOCK:` 日志（报成员数）。
+     *
+     * @param session 飞行会话
+     * @return 团 / 星系目标；`null` = 没停靠或目标表里查不到
+     */
+    private fun dockedStructureTargetOf(session: FlightSession): WarpTarget? {
+        val dockedId = session.dockedStructureId ?: return null
+        return dockedStructureTarget?.takeIf { it.id == dockedId }
+            ?: warpTargeting?.targetById(dockedId)
+    }
+
+    /**
+     * **挡路闸门**：停在结构旁、船头仍对着它、且没锁目标 ⇒ 不许升跃迁档。
+     *
+     * 判据在 [StructureApproachGate]（纯函数 + 回滞），这里只负责三件事：
+     * 1. 会话说"没有停靠结构"就收尾演出（单一所有者：**会话**才是"我在哪"的真相）；
+     * 2. 把本帧判据写进会话（[FlightSession.setStructureApproachBlocked]）；
+     * 3. 状态翻转时打一行日志（玩家看不到就被挡，只能靠日志取证）。
+     *
+     * @param session 飞行会话
+     */
+    private fun advanceStructureApproachGate(session: FlightSession) {
+        val dockedId = session.dockedStructureId
+        if (dockedId == null) {
+            clearStructureDock("会话已离开该结构")
+            session.setStructureApproachBlocked(false)
+            return
+        }
+        // 演出用的那份是抵达时抄的；会话里换了结构（例如直接摆位过去）时以目标表为准
+        val target = dockedStructureTargetOf(session)
+        if (target == null) {
+            // 目标表里查不到（星表缺失 / 调试注入）：没有方向就没法判角距，放行并记一行
+            if (dockedStructureTarget != null) {
+                Log.w(TAG_EDITOR_HOST, "DOCK: 停靠结构 $dockedId 不在目标表里，挡路闸门放行")
+                clearStructureDock("目标表里查不到")
+            }
+            session.setStructureApproachBlocked(false)
+            return
+        }
+        val blocked =
+            StructureApproachGate.blocks(
+                headingDirection = session.state.value.headingDirection(),
+                structureDirection = target.direction,
+                latched = structureApproachBlockedLatched,
+                hasLockedTarget = session.warpTarget() != null,
+            )
+        val changed = blocked != structureApproachBlockedLatched
+        structureApproachBlockedLatched = blocked
+        session.setStructureApproachBlocked(blocked)
+        if (changed) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                if (blocked) {
+                    "DOCK-GATE: 停靠结构挡路（${target.name}），无目标跃迁已封" +
+                        "（锥全角=${"%.0f".format(StructureApproachGate.CONE_FULL_ANGLE_DEG)}°）" +
+                        "：${StructureApproachGate.BLOCKED_NOTE}"
+                } else {
+                    "DOCK-GATE: 已离开结构方向（${target.name}），无目标跃迁恢复"
+                },
+            )
+        }
+    }
+
     private fun showArrivalOf(record: ArrivalRecord) {
         val target = record.target
         val landing = record.landing
@@ -7091,19 +16834,34 @@ class PortholeEditorHost(context: Context) {
         val system = ProceduralUniverse.planetarySystemOf(systemTarget)
         if (system == null) {
             arrivedSystem = null
-            arrivalHeadline = "已抵达 ${target.name} · 结构里没有可落的天体"
+            arrivalHeadline =
+                "已抵达 ${target.name} · 观测 ${formatWarpDistance(target.distanceLightYears)}" +
+                    " · 结构里没有可落的天体"
             arrivedBodies = emptyList()
             flight?.setSystemBodies(emptyList())
             space?.clearSkyBodies()
-            Log.i(TAG_EDITOR_HOST, "ARRIVAL: 抵达 ${target.name}（${target.kind.label}）没有成员，无处可落")
+            // 没有可落的天体 = 终点就是那个结构本身：开始 60° 停靠演出（§7.1 第 5b 步）。
+            // 只有星系 / 团会走到这里（行星系一定有生成器给的天体）
+            startStructureDockOf(target)
+            Log.i(TAG_EDITOR_HOST, "ARRIVAL: 抵达 ${target.name}（${target.kind.label}）没有成员，停在结构本身")
             return
         }
+        // 落到行星系：上一处"停靠结构"作废（窗外那团靠近景必须撤掉）
+        clearStructureDock("落到行星系 ${system.id}")
         // 船头对着的是**落点中心天体**的方向（不是锁定目标的方向）
         val centerDirection = landing?.centerDirection ?: target.direction
         // 抵达距离按恒星半径反算（固定 0.05–0.3 AU 会让红矮星过小、红超巨星落到星体内部）。
         // 这个值同时用于窗外角径、星体锁定候选与 HUD 的"落点距"，三处必须是同一个数。
         val observerDistanceAu = SystemSkyLayout.arrivalDistanceAu(system)
-        val bodies = SystemSkyLayout.bodiesOf(system, centerDirection, observerDistanceAu)
+        // ---- 扑面起点：看得见整个行星系的那个距离 ----
+        //
+        // 口径（负责人 2026-11-15）：「整个行星系都画好，然后行星系铺面而来」。
+        // 所以抵达当帧画的是**远点**：中心天体 + 行星 + 轨道线全都用同一份物理船位
+        // `ArrivalApproach.cruiseAt(farAu)`，之后 5 s 里观测距一路收到落点距。
+        // 三样东西同源 ⇒ 恒星永远在环心，行星永远连在自己的轨道线上。
+        val farAu = ArrivalApproach.farDistanceAu(system, observerDistanceAu)
+        val approachCruise = ArrivalApproach.cruiseAt(farAu)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, approachCruise, centerDirection)
         if (bodies.isEmpty()) {
             // 理论上不会发生（生成器下限保证至少 1 个），留下日志而不是静默画空网格
             arrivedSystem = null
@@ -7115,8 +16873,9 @@ class PortholeEditorHost(context: Context) {
             return
         }
         arrivedSystem = system
-        // 星体锁定的候选表跟着抵达一起换：低速 / 超巡时先锁本系中心天体与行星
-        flight?.setSystemBodies(systemBodyTargetsOf(system, bodies, observerDistanceAu))
+        // 星体锁定的候选表跟着抵达一起换：先用**扑面起点**那份（与窗外逐位相同），
+        // 扑面结束后 [advanceArrivalApproach] 会用终态那份刷新一次。
+        flight?.setSystemBodies(systemBodyTargetsOf(system, bodies, farAu))
         // 真正到站 = 这一套天体确实装好了。预加载那条路径已经写过同一个 id，
         // 这里再写一次是为了覆盖"没有预加载、直接到站"（测试钻取 / 帧太长）的情况
         preloadedSystemId = system.id
@@ -7125,9 +16884,15 @@ class PortholeEditorHost(context: Context) {
         space?.clearWarpExitBeacon()
         space?.showSkyBodies(bodies)
         space?.setCenterBodyVisible(true)
-        // 退出跃迁：目标天体由远及近收回（与 AC 抖动同一时刻开始）
-        space?.startStarArrivalApproach()
-        // 系内超巡船位：停在落点距、船头朝主星
+        // 扑面由 [advanceArrivalApproach] 全权驱动（观测距收缩），
+        // **不再**调 `startStarArrivalApproach()` —— 那条只动中心天体一颗真球，
+        // 行星与轨道线会留在终态，三套排布对不上。
+        arrivalApproachFarAu = farAu
+        arrivalApproachNearAu = observerDistanceAu
+        arrivalApproachElapsedSeconds = 0f
+        arrivalApproachRingStep = -1
+        // 系内超巡船位：**语义**上已经在落点（HUD / 引力井 / 锁定都用这个数），
+        // 扑面只是渲染侧的观测距在收 —— 两者不要混成一个量。
         val ship = SystemCruiseState.dockedAt(observerDistanceAu)
         systemCruise = ship
         cruiseStarDirection = centerDirection
@@ -7137,7 +16902,7 @@ class PortholeEditorHost(context: Context) {
         surfaceContactLatched = false
         refreshOrbitRings(
             system = system,
-            cruise = ship,
+            cruise = approachCruise,
             starStageDirection = centerDirection,
             lockedPlanetName = null,
             force = true,
@@ -7147,6 +16912,8 @@ class PortholeEditorHost(context: Context) {
             "ARRIVAL: ${record.target.name}（${record.target.kind.label}）→ 落入 ${system.id} " +
                 "${system.summary()} 天体=${bodies.size} " +
                 "落点距=${"%.3f".format(observerDistanceAu)}AU " +
+                "扑面起=${"%.3f".format(farAu)}AU→${"%.3f".format(observerDistanceAu)}AU " +
+                "${"%.1f".format(ArrivalApproach.APPROACH_SECONDS)}s " +
                 "雪线=${"%.2f".format(system.snowLineAu)}AU " +
                 "宜居带=${"%.2f".format(system.habitableZoneAu.start)}–${"%.2f".format(system.habitableZoneAu.endInclusive)}AU",
         )
@@ -7354,6 +17121,24 @@ class PortholeEditorHost(context: Context) {
      * @param session 驾驶会话
      */
     private fun logTierTransition(session: FlightSession) {
+        // 满杆想进跃迁档但没有目标：**每轮推杆只报一次**。
+        //
+        // `TierController` 被拒后会把按住时长清零，1.8 s 后重新试一次 —— 所以这个读数
+        // 是"1.8 s 一次的真"，不是每帧。按帧打日志等于站着不动 20 行/分钟（BUG-0128 同型）。
+        // 复位条件用"目标出现"或"杆离开越界区"：那是这一轮推杆真正结束的时刻。
+        val stillPushing = ThrottleLever.isOverdrive(session.throttleLever())
+        if (session.warp.hasTarget || !stillPushing) reportedNoTargetUpshift = false
+        if (session.upshiftRejectedForNoTarget && !reportedNoTargetUpshift) {
+            reportedNoTargetUpshift = true
+            Log.i(
+                TAG_EDITOR_HOST,
+                "FLIGHT-TIER: 升档被拒（无跃迁目标）" +
+                    " 杆位=${formatFixed(session.throttleLever())}" +
+                    " 档位=${session.tier().name}" +
+                    " 说明=船头 ${"%.0f".format(WarpTargeting.ACQUIRE_CONE_HALF_ANGLE_DEGREES)}° 内没有可捕获目标，" +
+                    "按当前档位直线飞行；转到目标锥内会自动补锁",
+            )
+        }
         val tier = session.tier()
         val previous = lastLoggedTier
         lastLoggedTier = tier
@@ -7412,6 +17197,24 @@ class PortholeEditorHost(context: Context) {
             )
         }
 
+        // ①.5 无目标跃迁：已经进跃迁档却锁不到目标（船头 8° 内没有可捕获目标）
+        //
+        // 2026-11-18 改：自动补锁只认瞄准锥（见 `WarpTargeting.acquireKind`）。所以
+        // "进了跃迁档但没有目标"变成一种**正常状态**，必须在这里说清原因 ——
+        // 否则日志上只会看到 `WARP-TARGET: 清空`，读起来像锁定被谁弄丢了。
+        val targetlessTier = if (target == null && session.tier().isJump) session.tier() else null
+        if (targetlessTier != lastLoggedTargetlessTier) {
+            lastLoggedTargetlessTier = targetlessTier
+            if (targetlessTier != null) {
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "WARP-TARGET: 无目标跃迁（船头 ${"%.0f".format(WarpTargeting.ACQUIRE_CONE_HALF_ANGLE_DEGREES)}° " +
+                        "内没有可捕获目标，按当前档位 ${targetlessTier.titleEn} 直线飞行；" +
+                        "转到目标 8° 内会自动补锁）",
+                )
+            }
+        }
+
         // ② 相位变化：0.6 s 对齐 → 3 s 充能 → 跃迁 → 抵达，一步一行
         val phase = warp.phase
         val previousPhase = lastLoggedWarpPhase
@@ -7461,11 +17264,18 @@ class PortholeEditorHost(context: Context) {
         }
         if (lastLoggedAwaitingMatch) {
             lastLoggedAwaitingMatch = false
-            Log.i(
-                TAG_EDITOR_HOST,
-                "WARP-WINDOW-OPEN: 进入 %.0f s 退出窗口 目标=${target?.name ?: "目标"}（此窗口内拉回油门即抵达）"
-                    .format(Locale.US, WarpTransit.COUNTDOWN_SECONDS),
-            )
+            // 只有**真的开了窗口**才算"进入退出窗口"。等待匹配的结束还有两种别的原因：
+            // 抵达航点后换目标（`handleArrival` 清了两个门）与取消跃迁 —— 那两种情况下
+            // 下一帧就会打 `WARP-WAIT-MATCH`，先冒一行"进入 10 s 窗口"会把验证带偏
+            //（2026-11-15 复盘：星系航点降档那一刻打出了这条日志，实际门还关着，
+            //  剩余 27893.7 s）。
+            if (countdown != null) {
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "WARP-WINDOW-OPEN: 进入 %.0f s 退出窗口 目标=${target?.name ?: "目标"}（此窗口内拉回油门即抵达）"
+                        .format(Locale.US, WarpTransit.COUNTDOWN_SECONDS),
+                )
+            }
         }
         // ③.6 船头候选变化：候选是"锁定"按钮的唯一依据，变化那一次打一行。
         //     候选由每帧的锥检索算出（不写锁定），所以这里只记边沿，不刷屏。
@@ -7511,23 +17321,7 @@ class PortholeEditorHost(context: Context) {
         )
     }
 
-    /** 三位小数（日志里对齐用）。 */
-    private fun formatFixed(value: Float): String = "%.3f".format(Locale.US, value)
-
-    /**
-     * 速度格式化（日志用）。
-     *
-     * 跨 25 个数量级，所以小于 10⁶ 用定点、之上用科学计数法：
-     * 统一用 `%f` 会在跃迁档打出一长串没有意义的尾数，统一用 `%e` 又让 km/s 的小数字读不出量级。
-     *
-     * @param value 速度（km/s）
-     */
-    private fun formatSpeedKmPerSecond(value: Double): String =
-        if (kotlin.math.abs(value) < 1_000_000.0) {
-            "%.1f".format(Locale.US, value)
-        } else {
-            "%.3e".format(Locale.US, value)
-        }
+    /** 三位小数（日志里对齐用）。见 `TelemetryText.formatFixed`。 */
 
     /**
      * 调试：每 [STAR_DUST_LOG_INTERVAL_SECONDS] 秒打一组星尘状态行。
@@ -7771,107 +17565,130 @@ class PortholeEditorHost(context: Context) {
  */
 private val drillEnabled: Boolean get() = DEBUG_TIER_DRILL || DEBUG_WARP_DRILL
 
-/**
- * 自动演示的时间表：每一项表示"从第 [fromSeconds] 秒起按住 [operation]"。
- *
- * 顺序刻意安排成"先看转向、再看平移"：
- * 转向时星空整体扫过舷窗，是最容易从截图上判读的变化；
- * 平移只改 HUD 读数（星空在无穷远），放在后面验证"读数在动"。
+/** 自动演示时间表见 `tablet/flightdemo/FlightDemoScript.kt`。 */
+
+/* * HUD 刷新间隔（纳秒）：10 Hz。再快只会让面板文字抖动，看不出更多信息。
  */
-private val AUTOPILOT_TIMELINE =
-    listOf(
-        AutopilotSegment(0f, FlightOperation.YAW_RIGHT),
-        AutopilotSegment(3f, FlightOperation.PITCH_UP),
-        AutopilotSegment(5f, FlightOperation.ROLL_RIGHT),
-        AutopilotSegment(7f, FlightOperation.YAW_LEFT),
-        AutopilotSegment(9f, FlightOperation.FORWARD),
-        AutopilotSegment(12f, FlightOperation.STRAFE_LEFT),
-        AutopilotSegment(14f, FlightOperation.STOP),
-    )
-
-/**
- * 自动演示里的一段。
- *
- * @param fromSeconds 起始时间（秒，含）
- * @param operation 这一段按住的操作；[FlightOperation.STOP] 表示清空输入
- */
-private class AutopilotSegment(val fromSeconds: Float, val operation: FlightOperation)
-
-/**
- * 档位钻取的时间表：`fromSeconds` 起把推力杆摆到 `leverPosition`。
- *
- * 时长是按"一阶响应 3.5 个时间常数（≈2 s）才到 97% 本档上限"算的，
- * 每段都留够余量，保证升档条件真的能被满足（不然会看成"推到底也不升档"）。
- *
- * | 时刻 | 杆位 | 期望 |
- * | --- | --- | --- |
- * | 0 s | 0.99（越界档） | 亚光速 → 超巡 → 三档跃迁，逐档升到最高 |
- * | 12 s | 0.02（降档区） | 逐帧一路降回亚光速 |
- * | 16 s | 0.40（亚光速行程） | 稳定在小半档，不应再升降 |
- * | 20 s | 0.99（再次越界） | 再升一次，验证升档可重复 |
- *
- * 时间是**模拟时间**（钻取会把模拟时间按 [TIER_DRILL_TIME_SCALE] 倍速推进）。
- */
-private val TIER_DRILL_TIMELINE =
-    listOf(
-        TierDrillSegment(0f, 0.99f, "越界档：逐档升"),
-        TierDrillSegment(12f, 0.02f, "降档区：逐档降"),
-        TierDrillSegment(16f, 0.40f, "亚光速行程中段"),
-        TierDrillSegment(20f, 0.99f, "再次越界"),
-    )
-
-/**
- * 跃迁钻取的时间表（M3 验收）。
- *
- * | 时刻 | 杆位 | 期望 |
- * | --- | --- | --- |
- * | 0 s | 0.99（越界档） | 亚光速 → 超巡 → 充能 → 行星系跃迁 → 星系跃迁 → 星系团跃迁（跃迁中不重复充能） |
- * | 120 s | 0.02（降档区） | 拉回杆位：退出跃迁 → 落超巡 → 再逐档降到亚光速 |
- *
- * 120 s 不是随手定的：最近的真实星系团也在 1 亿光年量级，
- * 按 JUMP_CLUSTER 最高速 36 Mly/s 跑完要 ≈9 s，再加上三次升档与 3.6 s 充能，
- * 留足余量才能看到"抵达 → 落超巡 → 在新层级重新锁定"。
- */
-private val WARP_DRILL_TIMELINE =
-    listOf(
-        TierDrillSegment(0f, 0.99f, "越界档长押：锁定 → 充能 → 跃迁 → 逐层深入"),
-        TierDrillSegment(120f, 0.02f, "拉回杆位：退出跃迁并降档"),
-    )
-
-/**
- * 档位钻取的一段。
- *
- * @param fromSeconds 起始时间（秒，含）
- * @param leverPosition 这一段要摆到的推力杆位置 `0..1`
- * @param intentZh 这一段想验什么（只进日志，便于回看）
- */
-private class TierDrillSegment(
-    val fromSeconds: Float,
-    val leverPosition: Float,
-    val intentZh: String,
-)
-
-/**
- * 档位钻取每帧切多少个子步（每个子步 [TIER_DRILL_STEP_SECONDS]）。
- *
- * 30 × 0.1 s = 3 s 模拟时间/帧：模拟器约 1 fps 时相当于 3 倍速，
- * 四档升完约 8 s 模拟时间 ≈ 9 帧。再大就会让日志密集到看不清。
- */
-private const val TIER_DRILL_STEPS = 30
-
-/** 档位钻取的子步长度（秒）。取 `FlightDynamics.MAX_STEP_SECONDS` 的上限，积分最稳。 */
-private const val TIER_DRILL_STEP_SECONDS = 0.1f
-
-/**
- * 档位钻取的时间放大倍数。
- *
- * 必须等于"每帧实际推进的模拟时间"，否则时间表（按秒写）与物理（按子步走）会错位：
- * 表现是"该降档的时刻杆已经动了，但速度还没爬满"，看起来像状态机偶发失灵。
- */
-private const val TIER_DRILL_TIME_SCALE = TIER_DRILL_STEPS * TIER_DRILL_STEP_SECONDS
-
-/** HUD 刷新间隔（纳秒）：10 Hz。再快只会让面板文字抖动，看不出更多信息。 */
 private const val HUD_REFRESH_INTERVAL_NANOS = 100_000_000L
+
+/**
+ * 降落评估的刷新间隔（纳秒）：5 Hz（200 ms）。
+ *
+ * 一次评估要采 37 个点（每点一次 15 频带 fBm），盘面还要再采同一组 37 个点。
+ * 判定量的变化尺度是米级：50 m/s 下 200 ms 走 10 m，远小于足迹直径（6.7 m 的判据带），
+ * 10 Hz 与 5 Hz 在玩家眼里没有区别，而主线程成本差一倍。
+ */
+private const val LANDING_ASSESS_INTERVAL_NANOS = 200_000_000L
+
+/**
+ * `face window` 的有效性校验最多等多少帧（等天球层换到新姿态）。
+ *
+ * 取 30：真机 72 Hz 下约 0.4 s，模拟器慢帧（0.5–2 fps）下也有十几秒余量。
+ * 等不到就说明姿态被别的写入者覆盖了 —— 那时要打"未生效"而不是继续等，
+ * 否则取证步骤会以为"对齐成功"（2026-11-23 正是靠这一条才分清读写时序）。
+ */
+private const val FACE_CHECK_MAX_WAIT_FRAMES = 30
+
+/**
+ * 飞行存档的周期写盘间隔（游戏秒）。
+ *
+ * 3 s：`SharedPreferences` 写入 + fsync 是一次同步 IO（模拟器上 1–3 ms），
+ * 每帧写会在长时间巡航天里白烧主线程；3 s 的丢失窗口对"重启回到上一处"完全够用，
+ * 而**层级变化**是单独当场写的（见 `persistFlightIfDue`），跃迁到站不会丢。
+ */
+private const val FLIGHT_SAVE_INTERVAL_SECONDS = 3f
+
+/**
+ * 舷窗布置落盘节流（秒）。
+ *
+ * 1 s：一次移动 / 换墙 / 删除就是一次变更，1 s 能把连续拖动合并成一次写盘；
+ * 又短到"刚摆好就退出"几乎不会丢（退出时还有一次补写，见 `dispose()`）。
+ * `SharedPreferences.commit()` 是同步 IO，不能按帧写。
+ */
+private const val PORTHOLE_SAVE_INTERVAL_SECONDS = 1f
+
+/**
+ * 换墙时重心距墙边的最小留白（米）。
+ *
+ * 5 cm：比房间扫描的厘米级抖动大，避免刚换完墙就被 D10 判成"重心出墙"而自动脱离。
+ * 与平板「换墙」按钮共用这一个值。
+ */
+private const val PORTHOLE_WALL_ANCHOR_MARGIN_M = 0.05f
+
+/**
+ * 写进存档的"系内船位"上限（AU）：1 ly ≈ 63 241 AU。
+ *
+ * 取 1 ly：任何行星系的可见尺度（含奥尔特云）都在它以内，而"跃迁中途被强制掉档"
+ * 会留下 10⁷–10⁹ AU 的伪位移 —— 那种值存下来，恢复后窗外所有天体都在无穷远。
+ * 判据在组合根（`writeFlightSave`），这里只给一个可追溯的量级依据。
+ */
+private const val FLIGHT_SAVE_MAX_SYSTEM_DISTANCE_AU = 63_241.0
+
+/**
+ * 补锁的超时（秒）：星表还没解析到存档里的目标时，最多等这么久。
+ *
+ * 30 s：实测星表解析 1–3 s，日志里首次"星表就绪"约 2 s；留一个数量级余量，
+ * 又不会让"目标 id 已变更 / 星表没装"这种永不可能成立的情况一直挂在待办里。
+ */
+private const val FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS = 30f
+
+/**
+ * 自动接近时"摆平姿态"的时间常数（秒）。
+ *
+ * 0.4 s：从 40° 倾角恢复到 5° 需要约 1.1 s（`1 - exp(-t/0.4)`），
+ * 玩家看得到船体在转、但不会等太久；再快会像"瞬移"，再慢会让 `LEVEL` 段停很久。
+ */
+private const val LEVEL_ATTITUDE_TAU_SECONDS = 0.4
+
+/**
+ * 自动下降的退化判据（AU）：船位与天体中心距离小于它时不推进。
+ *
+ * 1e-12 AU ≈ 0.15 mm：远小于任何天体半径，只用来挡住除零；
+ * 双精度在 1 AU 处的 ULP ≈ 9 km，所以这里不可能误判"贴地"。
+ */
+private const val DEGENERATE_DISTANCE_AU = 1e-12
+
+/**
+ * 航线导航的巡航杆位（`0..1`）。
+ *
+ * 0.95 取的是"本档前进行程接近满推、但不进入越界档"：`ThrottleLever.TRAVEL_ZONE_END = 0.96`，
+ * 越过它就等于向飞控请求升档，自动驾驶会一路升到跃迁档去追一颗行星。留 1% 余量。
+ */
+private const val AUTOPILOT_CRUISE_LEVER = 0.95f
+
+/**
+ * 导航控制器把档位从超巡切到亚光速的距离倍数：`2.0 × 接近壳距`。
+ *
+ * 理由：壳内每帧都有"强制退超巡"闸门（`SurfaceProximity.shouldForceSublight`），
+ * 若控制器在壳内继续请求超巡，两道闸会互相覆盖并每帧刷日志。
+ * 2 倍壳距处切亚光速后，以 200 km/s 量级进壳只需几秒，是一段看得见的减速逼近。
+ */
+private const val WAYPOINT_SUPERCRUISE_SHELL_MULTIPLE = 2.0
+
+/**
+ * 航线导航读数日志的间隔（纳秒）：1 Hz。
+ *
+ * 逐帧打会淹没其它日志；1 Hz 足够在模拟器验收时看出"偏差在收敛、距离在缩"。
+ */
+private const val WAYPOINT_STEER_LOG_INTERVAL_NANOS = 1_000_000_000L
+
+/**
+ * 停靠构图重建的包络半角步长（度）。
+ *
+ * 0.25°：4 s 的滑行从 25° 到 30° 只重建 20 次（60 fps 下平均 12 帧一次），
+ * 视觉上连续，又不会每帧重建 300 多片的网格（每帧重建 = BUG-0104 的形状）。
+ */
+private const val DOCKED_COMPOSITION_STEP_DEG = 0.25f
+
+/**
+ * 停靠构图重建的最小间隔（秒）：4 次/秒。
+ *
+ * 只在滑行结束**之后**生效（滑行本身要 20 次 / 4 s，压冷却会把刹车压成跳变）。
+ * 远离速度到跃迁档时，角径每秒能变化上百度；单靠 0.25° 步长会每帧重建一次
+ * 400 多片的网格（BUG-0104 的形状）。4 次/秒 = 每次重建最多 40 ms 的 20% 占用，
+ * 而那个速度下结构 1 s 内就缩成一个点，重建之间的跳变看不出来。
+ */
+private const val DOCKED_COMPOSITION_COOLDOWN_SECONDS = 0.25f
 
 /**
  * HUD 面板内容的重画间隔（纳秒）：4 Hz。
@@ -7881,6 +17698,75 @@ private const val HUD_REFRESH_INTERVAL_NANOS = 100_000_000L
  * 姿态跟随是另一条路径，仍然每帧写。
  */
 private const val HUD_PANEL_REDRAW_INTERVAL_NANOS = 250_000_000L
+
+/** 纳秒 / 毫秒。帧预算判断用它换算（`System.nanoTime` 只给纳秒）。 */
+private const val NANOS_PER_MILLISECOND = 1_000_000L
+
+/**
+ * 逼近演示里白闪峰值的停留时长（演示秒）。
+ *
+ * 取 0.35 s：真实路径在峰值那一帧换天，硬切被换天盖着；演示不换天，
+ * 留 0.35 s 才够 1 fps 的 Stage 至少命中一帧（KB C31），截图能拍到"全白"。
+ */
+private const val DEMO_FLASH_HOLD_SECONDS = 0.35
+
+/**
+ * 逼近演示里白闪的淡出时长（演示秒）。
+ *
+ * 取 0.30 s：再短会变成"白 → 黑"的硬切（看起来像崩），再长则整段白得发闷。
+ */
+private const val DEMO_FLASH_FADE_SECONDS = 0.30
+
+/** 方向退化判据（米²）：平方长度小于它就不信这条视线，退回正前方。 */
+private const val MINIMUM_DIRECTION_LENGTH_SQUARED = 1e-4f
+
+/**
+ * 存档里"方向可用"的判据（单位向量长度）：0.01。
+ *
+ * 存档的 `heading` / `frameForward` 是 Float 文本，正常值接近 1；
+ * 0.01 只用来挡零向量与坏数据（写 0 表示"没记录"，见 [FlightSave] 的字段说明）。
+ */
+private const val MINIMUM_DIRECTION_LENGTH = 0.01f
+
+/**
+ * 「透镜船头可用」的判据（单位向量平方长度）。
+ *
+ * 0.5 ≈ 与单位长度差 ±29%：只用来挡 `Vec3.ZERO` 这类完全退化的值，
+ * 真正的单位化由 `WarpLens.frameOf` 自己做（它自己会拒零向量）。
+ */
+private const val MINIMUM_FORWARD_LENGTH_SQUARED = 0.5f
+
+/**
+ * `galaxy sky` 不指定星系时用的演示 id。
+ *
+ * 与 `galaxy approach` 的演示 id 分开：天图只按 id 派生配方，不依赖场景状态，
+ * 所以这里可以用任何合法 id；固定一个便于日志前后对照。
+ */
+private const val DEMO_SKY_GALAXY_ID = "galaxy:sky-bake-demo"
+
+/**
+ * 启动期单帧"可延后重活"的预算（毫秒）。
+ *
+ * 冷启动前几帧各有一份一次性开销：建一扇窗 ~1 s、一层深空网格 0.9–2 s、
+ * 一扇星尘网格 ~1 s、首次类加载 + JIT 2 s。任何两块叠在同一帧就会逼近
+ * WindowManager 的 5 s 输入分发超时（BUG-0049 残余）。
+ *
+ * 取 1200 ms：比最贵的一块（~2 s 的首次 systemCruise）小，所以它后面那块一定让开；
+ * 稳态下这一帧到判断点通常只花了 < 30 ms，永远不会跳过（不影响正常补层）。
+ */
+private const val STARTUP_HEAVY_BUDGET_MS = 1200L
+
+/**
+ * 程序化天图的盘面倾角 / 滚转（度）。
+ *
+ * 必须与 `InteriorSkyParameters` 的默认 `poleTiltDegrees = 32` / `poleRollDegrees = 18`
+ * **一致**：天图就是按这两个角把银河带画进贴图的，跟随的方位角要绕同一条银极转，
+ * 否则带会绕错轴、飞起来往盘外翻。
+ */
+private const val PROCEDURAL_SKY_POLE_TILT_DEGREES = 32.0
+
+/** 程序化天图的滚转（度）；见 [PROCEDURAL_SKY_POLE_TILT_DEGREES]。 */
+private const val PROCEDURAL_SKY_POLE_ROLL_DEGREES = 18.0
 
 /**
  * 视线离开四块面板多久自动收起（秒）。
@@ -7938,6 +17824,80 @@ private const val NAV_ANCHOR_DEFAULT_FORWARD_M = 0.8f
 private const val NAV_ANCHOR_DEFAULT_BELOW_EYE_M = 0.28f
 
 /**
+ * 距离测试图的朝向下限（米）。
+ *
+ * 窗心与眼位的距离通常在 3–5 m，比这个小一个数量级就说明视口是坏的（或眼正好在窗心），
+ * 那时算出来的方向是噪声，必须退回船头方向而不是把测试图摆到随机方向。
+ */
+private const val CHART_MINIMUM_FORWARD_LENGTH_M = 0.1f
+
+/**
+ * `target find` / `target lock` 最多列出多少条候选。
+ *
+ * 10：一张控制台回执能读完的上限。查 `a` 这种单字母会命中几十个目标，
+ * 全列出来既读不完也会把 HTTP 响应撑长；真正要锁时应该给更具体的名称或 id。
+ */
+private const val MAX_TARGET_MATCHES = 10
+
+/**
+ * `surface mm` 不给 `angle` 时用的像素张角（弧度）。
+ *
+ * 依据：产品窗约 2 m 处、单目约 2064×2208（KB 里记的是 1 mrad/像素量级），
+ * 即**一个像素 ≈ 1 mrad**。它只影响"可见特征"那一行（多细的起伏还有 1 px），
+ * 不影响深度量子与让位 —— 后两者与像素无关，别把这两件事混着读。
+ */
+private const val DEFAULT_MILLIMETER_TIER_ANGLE_RAD = 1.0e-3
+
+/**
+ * 薄壳法线让位的硬上限（米），与 [MillimeterTier.MAX_NORMAL_OFFSET_M] 同值。
+ *
+ * 留一份本地副本只为让"拒绝"那行的文案不必跨模块取常量；
+ * 判据本身仍以 `MillimeterTier` 为准（那里有单测锁住），这里只用来决定理由怎么写。
+ */
+private const val MILLIMETER_TIER_MAX_NORMAL_OFFSET_M = 0.05
+
+/**
+ * 距离测试图设计布局的半幅（度）= 最大偏移 7° + 板半角 2°。
+ *
+ * 窗孔的视角半幅比它小就按比例收（见 `chartAngularScaleOf`）：
+ * 板落到窗框外时，截图上的"没画出来"是假象，不是被测结论。
+ */
+private const val CHART_DESIGN_HALF_SPAN_DEGREES = 9.0
+
+/**
+ * 深度图卡首次建件的默认距离（米）。
+ *
+ * 取 **1 km** 而不是最坏的 40 km：1 km 是这一轮四个档位里唯一 "几何 / 浮点 / 深度都不该出问题"
+ * 的对照档。连它都判不出 10 m 间隔，说明问题不在精度而在"深度测试 / 写深度根本没开" ——
+ * 那 40 km 档的读数就没有意义。四档顺序也按"从安全到最坏"推进。
+ */
+private const val DEFAULT_DEPTH_CHART_DISTANCE_M = 1_000f
+
+/**
+ * 深度图卡对窗孔短边的**填充率**：0.85。
+ *
+ * 留 15% 余量：格子的红边要在窗框内留出几个像素的纯色背景，否则判"红边在不在"时
+ * 会把窗框当红边。再小则格子退化到几十像素，抗锯齿会把格心染成中间色。
+ */
+private const val DEPTH_CHART_FILL_SHARE = 0.85
+
+/**
+ * 深度图卡每格半角的下限（度）：0.8。
+ *
+ * 换算到 2064 像素宽、约 90° 视场上约 18 px 半角 —— 再小格心就只剩十几个像素，
+ * "蓝 / 红"会被抗锯齿平均成紫色，读不出结论。
+ */
+private const val DEPTH_CHART_MIN_HALF_ANGLE_DEG = 0.8
+
+/**
+ * 深度图卡每格半角的上限（度）：6.4。
+ *
+ * 6.4° × 2 格宽 + 间隙 ≈ 23° 横向半幅，已经接近整墙风挡的短边半角；
+ * 再大就会被窗框切掉（切掉的格子读成"没画出来"，是假象）。
+ */
+private const val DEPTH_CHART_MAX_HALF_ANGLE_DEG = 6.4
+
+/**
  * `nav aim` 认为"目标点太近、方向没有意义"的距离下限（米）。
  *
  * 1 cm：小于它时 `normalize(目标 − 眼)` 会被房间里的噪声放大成任意方向，
@@ -7962,14 +17922,7 @@ private const val EYE_LOG_VERBOSE_LIMIT = 5
 /** 眼位日志的抽样间隔。 */
 private const val EYE_LOG_EVERY = 50
 
-/** 日志保留一位小数（秒）。 */
-private fun Float.round1(): String = String.format(java.util.Locale.US, "%.1f", this)
-
-/** 日志保留两位小数（活动度 / 亮度）。 */
-private fun Float.round2(): String = String.format(java.util.Locale.US, "%.2f", this)
-
-/** 日志保留三位小数（米，拖尾长度常常只有几厘米）。 */
-private fun Float.round3(): String = String.format(java.util.Locale.US, "%.3f", this)
+/** 一位 / 两位 / 三位小数格式化见 `TelemetryText.kt`（`round1` / `round2` / `round3`）。 */
 
 /**
  * 星尘状态日志间隔（秒）。
@@ -8001,6 +17954,15 @@ private const val RESIDUAL_AXIS_LENGTH_SQ_EPSILON = 1e-12f
  * 不在两处各写一个 1.496e11 —— 一旦两处不同，T2 的纹素地距会悄悄偏 0.1%。
  */
 private const val METERS_PER_AU = SurfaceProximity.KM_PER_AU * 1_000.0
+
+/**
+ * `target angle` 的「离地」读数上限（米，离平均球面）。
+ *
+ * 1 000 km = 1 000 000 m：超过它就不是"贴地"了，报离地只是噪声（百 AU 处是 1.4e13 m）。
+ * 同时也是**是否去取地形场**的判据 —— `terrainFieldOf` 会为整颗行星建高度场，
+ * 深空里每次 `target angle` 都建一遍不值得。
+ */
+private const val NEAR_SURFACE_READOUT_M = 1_000_000.0
 
 /**
  * 平板被"收到视野外"时背板所在的 Stage 坐标（米）。
@@ -8044,64 +18006,12 @@ private const val WARP_COUNTDOWN_LOG_INTERVAL_SECONDS = 1f
 private const val INPUT_LOG_CHANGE_THRESHOLD = 0.05f
 
 /**
- * 窗外侧导航球的"宇宙世界附加层"：建世界时挂一份镜像，拆世界时把引用丢掉。
- *
- * ## 为什么两个方向都必须接（BUG-0027）
- *
- * `NavSpherePortalLayer.mirrors` 是按**世界根实体**索引的。只接 `decorate` 的话，
- * 删掉一扇窗之后那份引用永远留着：`worldCount()`（`nav status` 与建层日志都读它）会多报，
- * `render()` 每帧遍历已删除的世界，`debugReadout()` 取 `firstOrNull()` 还会指向一个
- * 已消失的世界。注册路径有、注销路径没有，是 `modular-decoupling` 里「扩展点要显式」的反例。
- *
- * @param layer 窗外侧镜像层（不拥有网格 / 材质，那些属于 `NavSphereRig`）
+ * 窗外侧导航球的"宇宙世界附加层"：见 `NavPortalDecorator.kt` 的 `navPortalDecorator`。
  */
-private fun navPortalDecorator(layer: NavSpherePortalLayer): UniverseWorldDecorator =
-    object : UniverseWorldDecorator {
-        override fun decorate(world: Entity) {
-            layer.attach(world)
-        }
-
-        override fun undecorate(world: Entity) {
-            layer.detach(world)
-        }
-    }
 
 /**
- * `RealPortholeUniverse` 的实现：把 `universe` 的星空能力接到渲染层。
- *
- * 放在组合根是为了守住依赖方向 —— `render` 只声明接口，`universe` 不认识 `render`。
- *
- * @param space 窗外宇宙的工厂
+ * `RealPortholeUniverse` 的实现见 `StarPortholeUniverse.kt`。
  */
-private class StarPortholeUniverse(private val space: PortholeSpace) : RealPortholeUniverse {
-    override val faceMaterial = space.portalMaterial
-
-    override fun createWorldAt(
-        windowId: Long,
-        anchorWorldM: Vector3,
-        viewport: WindowViewport?,
-    ): Entity? = space.createUniverseWorld(windowId, anchorWorldM, viewport)
-
-    /**
-     * 窗被改形状 / 缩放 / 拖动：把新的窗面位姿交回 `PortholeSpace`。
-     *
-     * 不接这一步的后果是"窗变大、窗内还按旧边界画"：T2 地表铺到旧尺寸，
-     * 星尘孔径预算（∝ 立体角）也永远停在建窗那一刻。
-     */
-    override fun updateWorldViewport(windowId: Long, viewport: WindowViewport?) {
-        space.updateUniverseViewport(windowId, viewport)
-    }
-
-    /**
-     * 窗被删 / 换墙重建：把 `PortholeSpace` 对这扇窗的全部引用一起摘掉。
-     *
-     * 不接这一步的后果是"注册路径有、注销路径没有"：`skyRigs` / `universeWorlds` /
-     * `dustEntities` 会继续持有已删除的实体，每帧给死实体写变换（BUG-0027）。
-     */
-    override fun removeWorld(windowId: Long) {
-        space.removeUniverseWorld(windowId)
-    }
-}
 
 /**
  * [DEBUG_APPROACH_DEMO] 的状态机阶段。
@@ -8138,56 +18048,50 @@ private const val APPROACH_DEMO_LOG_INTERVAL_SECONDS = 0.2f
 private const val TAG_EDITOR_HOST = "SpaceTraveler"
 
 /**
- * 一颗天体在**当前帧**的物理几何：T2 曲壳带判据与着色器构造共用这一份。
+ * 地形途径的**探针点**：`(名字, 纬度°, 经度°)`。
  *
- * ## 为什么要单独一个类型
- *
- * 判据要的只有"半径 + 距离"，而着色器要的还有"是哪颗天体 / 球心方向"。
- * 以前判据读的是 `SkyBody.halfAngleDegrees`（**显示**半角，被截到 60°），
- * 着色器又各自重算一遍距离 —— 两处一旦不一致（一个用显示、一个用物理），
- * 就会出现"进了带却画的是另一颗天体"或"该进带却始终不进"。
- *
- * ## 单位
- *
- * [radiusAu] / [distanceAu] 都是 **AU**（系内局部坐标，与 `SystemCruiseState` 同一套）；
- * [centerDirection] 是 Stage 坐标下的单位方向。
- *
- * @param body 天体（`SkyBody.label` 与行星名一致）
- * @param planet 对应的行星；`null` = 中心天体（恒星 / 中子星 / 黑洞）
- * @param radiusAu 物理半径（AU）
- * @param distanceAu 船到球心的距离（AU）
- * @param centerDirection 眼睛 → 球心的单位方向（Stage）
+ * 取这三个是因为它们的真实高程差异极大且在真实地球上位置明确：
+ * 撒哈拉（23N, 10E）沙丘约 +300 m、太平洋（0, −140）洋底约 −4 000 m、
+ * 珠峰（28N, 87E）+8 800 m。程序化地形不可能凑巧复现这三者的关系，
+ * 所以这行日志是"真实高程真的接进几何"的取证判据
+ * （见 `docs/changes/2026-11-20-terrain-relief-pathway.md` §4）。
  */
-private class SurfaceBandGeometry(
-    val body: SkyBody,
-    val planet: Planet?,
-    val radiusAu: Double,
-    val distanceAu: Double,
-    val centerDirection: DoubleVec3,
-) {
-
-    /**
-     * **物理**半角（度）：`asin(R / d)`。
-     *
-     * 与 `SystemSkyLayout.bodiesOf` 里算显示角径用的是同一个函数，区别只是这里**不截**
-     * 到 `MAX_HALF_ANGLE_DEG` —— 判据要的是"天体真的占多大"，不是"能画到多大"。
-     */
-    val halfAngleDegrees: Double =
-        SystemSkyLayout.physicalHalfAngleDegrees(radiusAu, distanceAu).toDouble()
-}
+private val TERRAIN_PROBE_POINTS: List<Triple<String, Double, Double>> =
+    listOf(
+        Triple("撒哈拉", 23.0, 10.0),
+        Triple("太平洋", 0.0, -140.0),
+        Triple("珠峰", 28.0, 87.0),
+    )
 
 /**
- * 一帧判档用的头姿采样（`PortholeEditorHost.activityPoseSample`）。
+ * `[地形颜色]` 探针的采样足迹（米）。
  *
- * 把"眼位"与"是否可信"绑在一起，避免出现"某处传了眼位、某处忘了传可信标记"的
- * 半可信状态 —— 那种状态正是 BUG-0054 的成因。
- *
- * @property eyeM 眼睛位置（米，Stage 坐标）；不可信时是上一次可信值或兜底眼高
- * @property forward 头显正前方（Stage，单位向量）；不可信时是 Stage 正前方 −Z
- * @property trusted `false` = 平台没给真实头姿（零值占位 / 读取失败），此时**不判档**
+ * 取 10 km，与高程图一个纹素的量级一致（Terrarium 2048 宽 ≈ 19.6 km/纹素，取 10 km 会落到
+ * 第一级或第二级 mip）。更小会取到 0.18° 的细节 —— 那是"看一眼某个像素"，不是"这一带什么颜色"；
+ * 更大则一片大洲一个色，撒哈拉与太平洋都可能被平均到相邻的色。
  */
-private class ActivityPoseSample(
-    val eyeM: Vec3,
-    val forward: Vec3,
-    val trusted: Boolean,
-)
+private const val ALBEDO_PROBE_FOOTPRINT_M: Double = 10_000.0
+
+/**
+ * 切片 F 组合根开关：T3 地形块的片元着色器材质路径（bundle 内全路径）。
+ *
+ * `null` = 顶点色路径（`UnlitMaterial`，降级用）；非 `null` = 片元路径
+ * （`terrainChunk.glsl`：Lambert + 距离雾 + 色板 + 反照率细节 + 微法线，逐像素现算）。
+ * 只在这里切（`gpu-dual-path.mdc`：组合根唯一的开关）。
+ *
+ * **默认值 = 片元路径**：硬约束 2（R-T3-2）要求地形块的材质是 `ShaderGraphMaterial`，
+ * 顶点色 `UnlitMaterial` 只作为"bundle 加载失败 / setParameter 全失败"时的降级保留。
+ * 2026-11-17 模拟器出图验证（见 KB 06 §4.0.4.3）。
+ */
+private val TERRAIN_CHUNK_SHADER_PATH: String? =
+    "TerrainChunkScene/Root/TerrainChunk/TerrainChunkMaterial"
+
+/**
+ * 当前生效的**近域分带几何**：见 `SurfaceBandGeometry.kt`。
+ */
+
+/**
+ * 一帧判档用的头姿采样：见 `ActivityPoseSample.kt`。
+ */
+
+

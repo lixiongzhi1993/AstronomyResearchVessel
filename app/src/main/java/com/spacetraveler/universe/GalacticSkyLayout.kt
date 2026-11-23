@@ -87,14 +87,16 @@ object GalacticSkyLayout {
     private const val MEMBER_AZIMUTH_JITTER_FRACTION = 0.3f
 
     /**
-     * 程序化星系的形态阶段码（`0` = `Sa` / `E0`，`7` = `Sd` / `E7`）。
+     * 程序化星系**阶段码的上限**（`0` = `Sa` / `E0`，`7` = `Sd` / `E7`）。
      *
-     * 4 ≈ `Sc` / `E4`：旋涡的旋臂在 64 纹素的图集格里还能分辨，椭圆的扁率也看得出来。
-     * 取 0 会让两类都退化成"中心一团光"（等于没用上形态），取 7 会让椭圆扁到像一条线。
+     * 阶段码由星系 id 在 `0..7` 上均匀派生（[morphologyOfGalaxy]）：8 个阶段 × 3 个形态大类
+     * 一共 24 种可分辨的图集格，同一屏里才不会"全都是同一张旋涡图"。
      *
-     * 这是**显示约定**：程序化星系没有观测阶段码，我们只需要两种一眼能分开的形状。
+     * **为什么第二版不再固定 4**（2026-11-16 11:56）：固定阶段码等于固定贴图，
+     * 负责人一眼看出"星系贴图太统一了，应该形象各异"。阶段码变化带来的是旋臂张角、
+     * 核球占比、椭圆扁率的真实差异，而不是把同一张图旋转一下。
      */
-    const val PROCEDURAL_GALAXY_STAGE = 4
+    const val PROCEDURAL_GALAXY_STAGE_MAX = 7
 
     /** 核心光晕亮度：团中心是大量星系的叠加光，按"暗而大"画，避免糊掉成员。 */
     private const val CLUSTER_CORE_BRIGHTNESS = 0.42f
@@ -128,12 +130,20 @@ object GalacticSkyLayout {
     private val ELLIPTICAL_BLUE = 0.62f
 
     /**
-     * 成员星系是旋涡星系的概率。
+     * 成员星系是**无棒旋涡**的概率。
      *
-     * 0.6 与"附近宇宙里旋涡星系略占多数"的直观一致即可 —— 程序化星系没有形态学数据，
-     * 这里只求"两种颜色都出现"，不追求统计正确（UI 里也没有地方标注形态）。
+     * 0.40 与"附近宇宙里旋涡星系略占多数"的直观一致即可 —— 程序化星系没有形态学数据，
+     * 这里只求"几种形状都出现"，不追求统计正确（UI 里也没有地方标注形态）。
      */
-    private const val SPIRAL_SHARE = 0.6
+    private const val SPIRAL_SHARE = 0.40
+
+    /**
+     * 成员星系是**棒旋**的概率。
+     *
+     * 0.20：棒旋在画面上与无棒旋涡有可辨的差别（中心一条棒 + 两条旋臂），
+     * 但比例过大会让一屏里全是"中间一横"，反而不真实。
+     */
+    private const val BARRED_SPIRAL_SHARE = 0.20
 
     /**
      * 按目标层级摊开天体。
@@ -152,7 +162,10 @@ object GalacticSkyLayout {
             WarpTargetKind.STAR,
             WarpTargetKind.BLACK_HOLE,
             WarpTargetKind.NEUTRON_STAR,
+            WarpTargetKind.WHITE_DWARF,
             WarpTargetKind.PLANET,
+            WarpTargetKind.DWARF_PLANET,
+            WarpTargetKind.MOON,
             -> emptyList()
         }
 
@@ -213,8 +226,9 @@ object GalacticSkyLayout {
     /**
      * 成员星系的形态（程序化星系的**显示约定**，不是观测到的形态）。
      *
-     * 程序化星系没有形态学数据，用一个确定性哈希位在旋涡 / 椭圆之间分，比例由
-     * [SPIRAL_SHARE] 决定。返回值复用星表那套 [GalaxyMorphology]（`DSC3` 里的
+     * 程序化星系没有形态学数据，用一个确定性哈希在**旋涡 / 棒旋 / 椭圆**之间分
+     * （[SPIRAL_SHARE] / [BARRED_SPIRAL_SHARE] / 其余），阶段码再在 `0..7` 上均匀派生
+     * （[PROCEDURAL_GALAXY_STAGE_MAX]）。返回值为星表那套 [GalaxyMorphology]（`DSC3` 里的
      * `Hubble` 形态），这样"形状怎么画"只有一套规则 —— 见 `DeepSkyAppearance.tileOfGalaxyMorphology`。
      *
      * ## 为什么形态要独立成函数
@@ -222,21 +236,41 @@ object GalacticSkyLayout {
      * 同一个星系的**颜色**（[tintOfGalaxy]）与**贴图形状**（虚空档的图集格）必须一致：
      * 不能出现"看着是旋涡的蓝星系，画出来却是椭圆核"。所以两处都从这一个函数取形态。
      *
+     * ## 为什么第二版要分三档 + 变阶段码（2026-11-16 11:56）
+     *
+     * 第一版只有"旋涡 / 椭圆"两档、阶段码固定 4，于是整屏只有**两张**贴图。
+     * 负责人原话：「星系贴图太统一了，应该形象各异」。现在 3 档 × 8 个阶段 = 24 种格，
+     * 差异来自旋臂张角、核球占比、椭圆扁率本身，而不是把同一张图旋转一下。
+     *
+     * 取舍：透镜 / 不规则两类**不用**。贴脸模型（`GalaxyModelRecipe.shapeOf`）只有
+     * "椭圆 / 多臂旋涡"两条生成路径，天球层多出两类会让"远处看是 S0、贴脸变成旋涡"露馅。
+     *
      * @param galaxyId 成员星系的稳定 id（种子来源）
      * @return 形态；同一个 id 任何设备、任何启动顺序都相同。`stage` 取
-     *   [PROCEDURAL_GALAXY_STAGE]，与星表天体的阶段码同一套含义（`0` = `Sa`/`E0`）
+     *   `0..`[PROCEDURAL_GALAXY_STAGE_MAX]，与星表天体的阶段码同一套含义（`0` = `Sa`/`E0`）
      */
     fun morphologyOfGalaxy(galaxyId: String): GalaxyMorphology {
         val random = SplitMix64(fnv1a64("$galaxyId/morph"))
+        val classSample = random.nextDouble()
         val galaxyClass =
-            if (random.nextDouble() < SPIRAL_SHARE) GalaxyClass.SPIRAL else GalaxyClass.ELLIPTICAL
-        return GalaxyMorphology(galaxyClass = galaxyClass, stage = PROCEDURAL_GALAXY_STAGE)
+            when {
+                classSample < SPIRAL_SHARE -> GalaxyClass.SPIRAL
+                classSample < SPIRAL_SHARE + BARRED_SPIRAL_SHARE -> GalaxyClass.BARRED_SPIRAL
+                else -> GalaxyClass.ELLIPTICAL
+            }
+        // 同一个随机源接着取阶段码：形态大类与阶段码一起决定图集格，
+        // 所以"两类星系"不会退化成"两个固定的格号"
+        val stageSample = random.nextDouble()
+        val stage =
+            (stageSample * (PROCEDURAL_GALAXY_STAGE_MAX + 1)).toInt()
+                .coerceIn(0, PROCEDURAL_GALAXY_STAGE_MAX)
+        return GalaxyMorphology(galaxyClass = galaxyClass, stage = stage)
     }
 
     /**
      * 成员星系的顶点色（未乘亮度）。
      *
-     * 颜色由 [morphologyOfGalaxy] 决定：旋涡偏蓝（年轻恒星与电离气体）、椭圆偏橙
+     * 颜色由 [morphologyOfGalaxy] 决定：旋涡与棒旋偏蓝（年轻恒星与电离气体）、椭圆偏橙
      * （几乎没有年轻恒星）。**这是显示约定，不是推断出的形态** —— UI 里不标注它是哪一种。
      *
      * @param galaxyId 成员星系的稳定 id（种子来源）
@@ -245,7 +279,7 @@ object GalacticSkyLayout {
     fun tintOfGalaxy(galaxyId: String): SkyTint =
         when (morphologyOfGalaxy(galaxyId).galaxyClass) {
             GalaxyClass.ELLIPTICAL -> SkyTint(ELLIPTICAL_RED, ELLIPTICAL_GREEN, ELLIPTICAL_BLUE)
-            // 其余（只可能是 SPIRAL）走旋涡色：显示约定只分两支，不做第三支
+            // 其余（SPIRAL / BARRED_SPIRAL）走旋涡色：棒的差别是形状，不是颜色
             else -> SkyTint(SPIRAL_RED, SPIRAL_GREEN, SPIRAL_BLUE)
         }
 

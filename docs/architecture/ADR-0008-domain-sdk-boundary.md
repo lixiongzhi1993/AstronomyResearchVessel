@@ -59,7 +59,7 @@ SDK
 | 项 | 说明 |
 | --- | --- |
 | 边界处的转换代码 | 每个"算完要交给 ECS"的地方多一行 `.toVector3()`：`PortholeVisual`、`PortholeScene`、`PortholeSpace` |
-| `universe/` 未全量去 SDK 化 | 星点 mesh（`StarPointMesh`）、贴图生成（`StarMapTexture`）、实体/材质构造（`Starfield`、`PortholeSpace`）**本身就是渲染适配层**，保留 SDK 类型；只把纯天球数学（`galacticToEquatorialDirection`、`playerEyePositionM`）改成 `Vec3` |
+| `universe/` 未全量去 SDK 化 | 星点 mesh（`StarPointMesh`）、贴图生成（`StarMapTexture`）、实体构造（`Starfield`）**本身就是渲染适配层**，保留 SDK 类型；只把纯天球数学（`galacticToEquatorialDirection`、`playerEyePositionM`）改成 `Vec3`。**2026-11-21 更新**：舷窗宇宙的实体 / 材质装配（`PortholeSpace` / `StarDustMesh` / `RedshiftCurtainMesh`）已整块迁到 `porthole/`，`universe/` 不再持有这套装配 |
 | `celestialDirection` 返回 SDK 类型 | 它由星点 mesh 调用（逐星填顶点），改成 `Vec3` 会让 mesh 内部多一层转换且没有测试收益；`GalacticAim` 侧 `.toVec3()` 一次即可 |
 | 零向量语义变化 | 旧代码 `normalize()` 抛异常→`ZERO`；新代码直接返回 `ZERO`。行为更安全（画错一帧 vs 整条链路崩），已由 `math/Vec3Test` 钉住 |
 

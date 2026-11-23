@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.flight.PadShaping
-import com.spacetraveler.tablet.detectPanelDrag
+import com.spacetraveler.design.detectPanelDrag
 import com.spacetraveler.tablet.pointerProbe
 import kotlin.math.abs
 import kotlinx.coroutines.launch
@@ -52,18 +52,20 @@ import kotlinx.coroutines.launch
  * ## 手柄位置就是输入值（绝对定位）
  *
  * 越过起拖门槛后，指针位置直接换算成滑块位置，拖动跟手，最终值 = 手柄位置。
- * 门槛见 [com.spacetraveler.tablet.detectPanelDrag]：平台的 `touchSlop` 在这个面板上是
+ * 门槛见 [com.spacetraveler.design.detectPanelDrag]：平台的 `touchSlop` 在这个面板上是
  * 64 px（51.2 mm），会把推力杆前 18%、翻滚条前 25% 的行程整个吃掉。
  *
  * @param axis 方向：横向或纵向
  * @param springReturn 松手是否回中
- * @param restPosition 不回中模式下的初始 / 复位位置（`0..1`，纵向 0 在底、横向 0 在左）
+ * @param restPosition 不回中模式下的**行程零点**（`0..1`，纵向 0 在底、横向 0 在左）。
+ * 只在没有 [externalValue] 时作为初值；它**不是**"每次进页面都该回到的位置"。
  * @param enabled 是否可操作
  * @param onValueChange 位置变化回调（`0..1`）
  * @param modifier 尺寸与位置
  * @param externalValue 会话侧的权威杆位（`0..1`）；`null` = 只用内部值。
- * 用于"别处改了杆位"时把滑块拉回去（例如全停把推力杆复位到行程零点）——
- * 不回中的滑块否则会一直停在旧位置，界面显示与实际输入不一致。
+ * 用于"别处改了杆位"时把滑块拉回去（例如全停把推力杆复位到行程零点），
+ * 以及"切页回来时停在真实杆位上"——不回中的滑块否则会一直停在旧位置，
+ * 界面显示与实际输入不一致。
  */
 @Composable
 fun AxisSlider(
@@ -78,7 +80,11 @@ fun AxisSlider(
     // 当前滑块位置（0..1）。用普通 state 而不是 Animatable：
     // Animatable 的 `snapTo` 是挂起函数，指针回调里读到的是**上一帧**的值，
     // 而面板只有约 12 Hz —— 一帧内多个 move 会全部按同一个旧基准计算，手柄明显落后。
-    var position by remember { mutableFloatStateOf(restPosition) }
+    //
+    // 初值取**权威杆位**（`externalValue` 非空时听它）：本 Composable 的 remember 会随
+    // 切页销毁，回到驾驶台时若还从 `restPosition` 起，滑块与真实杆位就对不上。
+    // 这也正是"切页掉速"的另一半成因（BUG-0069）。
+    var position by remember { mutableFloatStateOf(externalValue ?: restPosition) }
     val scope = rememberCoroutineScope()
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     var dragging by remember { mutableStateOf(false) }
@@ -103,9 +109,15 @@ fun AxisSlider(
         }
     }
 
-    // 进入页面时把初始值上报一次：不回中的推力杆必须在首帧就说明"我停在哪"
+    // 进入页面时上报**当前杆位**（不是 `restPosition`）
+    //
+    // 为什么不能用 `restPosition`：它只是"行程零点"，不是"我现在要多少速度"。
+    // 旧的 `DisposableEffect(Unit) { onValueChange(restPosition) }` 每次进入页面都会
+    // 把杆强行拉回零点 —— 去别的页签看一眼再回来，速度就掉了一半（BUG-0069）。
+    // 首次上报的意义是"让会话知道界面停在哪"，所以报的必须是界面**实际**位置：
+    // 回中型进入页面就是中位；不回中型是会话的权威杆位（`externalValue`）或初值。
     DisposableEffect(Unit) {
-        onValueChange(restPosition)
+        onValueChange(if (springReturn) centerOf(axis) else position)
         onDispose {
             // 离开页面时：回中型的归零，不回中的**保持**（速度不该因为切页而消失）
             onValueChange(if (springReturn) centerOf(axis) else position)

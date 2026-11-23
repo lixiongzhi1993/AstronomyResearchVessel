@@ -56,7 +56,8 @@ Prefabs/MesumDay          Prefabs/MesumNight      ← "Mesum" 是它自己的拼
 ## 3. 空间网格：可用，而且很完整
 
 官方文档里 `MeshTrackingManager` 是公开能力，但官方 Spatial Mesh 示例标注「需要 PICO OS 6 真机」，
-所以「模拟器是否真的给网格」必须实测。**结果：给。**
+所以「模拟器是否真的给网格」必须实测。**结果：给**（2026-10-30，状态 `RUNNING`）。
+2026-11-14 升到模拟器 6.2.1 / SDK 6.2.8 之后，没拿到运行时权限 `com.picovr.permission.SPATIAL_DATA` 时，应用侧会停在 `PAUSED`，而场景网格服务仍在写 48 个锚点（[05-observed-limits.md](05-observed-limits.md) **C65**）。授权之后同一条 `loadAllAnchors` 在 1–3 s 内给出这 48 个锚点（**C66**）。6.1 没有这条权限。
 
 ```
 MESH-PROBE: state=RUNNING waited=2000ms anchors=69 vertices=68941 triangles=78388

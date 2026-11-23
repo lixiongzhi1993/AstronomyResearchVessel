@@ -287,7 +287,7 @@ C 档回温用 **预热**（先 `bakeForced` 再开 Portal）。
 | --- | --- | --- |
 | 领域（纯函数 / 可单测） | `window/activity/WindowActivityCulling.kt` | `WindowActivityTier`（A/B/C）· `WindowActivityConfig`（半 FOV 55° + R 10° + 双眼 4° = 69°）· `windowAngleFromForwardDeg`（**按窗矩形最近点**算角：正前方射线打中窗面即 0°，再夹到边界、兜底四角）· `WindowActivityTracker`（3° 迟滞） |
 | 渲染（判档 + 落实） | `window/render/PortholeScene.kt` · `PortholeVisual.kt` | `cullInactiveWindows(eye, headForward)` 每帧判一次、**只在进出档那一帧写 ECS**；C 档 = 关 `PortalComponent.enable` + 窗面换玻璃（与背面同一条现成路径）；`faceMaterialKeyFor(..., activityDormant)` 保证"休眠键 ≠ 活跃键"，唤醒一定换回 Portal 材质 |
-| 宇宙（省 ECS） | `universe/PortholeSpace.kt` | `setDormantWorlds` / `dormantWindowFlags`；休眠窗**不写天球跟眼**、**不摆星尘实体** |
+| 宇宙（省 ECS） | `porthole/PortholeSpace.kt` | `setDormantWorlds` / `dormantWindowFlags`；休眠窗**不写天球跟眼**、**不摆星尘实体** |
 | 星尘（省重烘） | `navigation/StarDustRig.kt` | `advance(..., dormantWindowFlags)`；休眠窗从 40 Hz 轮转里剔除（不清时钟、不清脏标记）；**唤醒那一帧强制标脏**（预热，不会"转回来星尘跳一下"） |
 | 组合根 | `tablet/PortholeEditorHost.kt` | 帧循环最前面插 `ST/windowCull`（必须在 `followEye` 之前），把结果分发给 `space` / `dust`；新增 `ST/starDustBake` 切片（Phase 0） |
 | 调试 | `debug/command/*` | `render tier` 读数 · `render tier force <a\|b\|c\|auto>` |
@@ -326,7 +326,7 @@ C 档回温用 **预热**（先 `bakeForced` 再开 Portal）。
 
 | 改动 | 文件 | 结果 |
 | --- | --- | --- |
-| 10 m 星空球改成**全场景共用一份** `MeshResource` | `universe/PortholeSpace.kt` `sharedSkySphereMesh()` · `universe/Starfield.kt` `createStarfieldEntity(mesh = …)` | 单窗建球 445–973 ms → **0–36 ms** |
+| 10 m 星空球改成**全场景共用一份** `MeshResource` | `porthole/PortholeSpace.kt` `sharedSkySphereMesh()` · `universe/Starfield.kt` `createStarfieldEntity(mesh = …)` | 单窗建球 445–973 ms → **0–36 ms** |
 | `sync()` 只排队，不建实体；新增 `PortholeBuildQueue` + `pumpPendingBuilds(budget=8 ms)` | `window/render/PortholeBuildQueue.kt`（新）· `PortholeScene.kt` · `PortholeEditorHost.kt` | 6 扇窗从"同一帧"变成"**每扇一帧**"，其余 5 扇 60–154 ms/扇 |
 | 建世界耗时拆成 `分层 / 壳 / 附加 / 尾段` | `PortholeSpace.createUniverseWorld` | 定位到第 1 扇窗剩余的 966–1407 ms 全在**三份共用图层网格**的一次性创建 |
 
@@ -375,7 +375,7 @@ C 档回温用 **预热**（先 `bakeForced` 再开 Portal）。
 | 领域（判档） | `window/activity/WindowActivityCulling.kt` | A/B 边界**复用** `surface/GazeConeLod.kt:GazeConeMembership`（±2° 回滞 + **0.4 s 最短停留**，见 §3.5）；`WindowActivityTracker.update` 增加 `nowSeconds`；新增 `updateConfig` 在半角 / 上限变化时清空成员资格；注视成员资格**每帧推进**（休眠期间也推，否则睡醒会带着旧的"锥内"状态被判成 A） |
 | 设置 | `settings/FoveationSettings.kt`（新） | `gazePartitionEnabled`（默认**关**）+ `gazeHalfAngleDeg`（5–30°，步长 0.5°，吸附后钳制）；与星空画质 / 导航球共用 `spacetraveler_settings`；`eyeTrackingAvailable` 当前恒 `false`，`effectiveGazeHalfAngleDeg` 在开关关着时返回 `null` |
 | 渲染 | `window/render/PortholeScene.kt` | `setGazePartition(半角?)`；`cullInactiveWindows(eye, gazeForward, nowSeconds)` 的入参从 `headForward` 改名成 `gazeForward`（**必须传平滑后的方向**）；`WindowActivitySummary` 增加 `peripheralWindowIds` |
-| 宇宙 | `universe/PortholeSpace.kt` | `SkyRig.peripheral` + `setPeripheralWindows` / `peripheralWindowFlags`（**不碰 Portal**，与 `setDormantWindows` 同一套写法） |
+| 宇宙 | `porthole/PortholeSpace.kt` | `SkyRig.peripheral` + `setPeripheralWindows` / `peripheralWindowFlags`（**不碰 Portal**，与 `setDormantWindows` 同一套写法） |
 | 星尘 | `navigation/StarDustRig.kt` · `StarDustField.kt` | `advance(..., peripheralWindowFlags)`；B 档窗的 `due` 门槛换成 `STAR_DUST_PERIPHERAL_INTERVAL_SECONDS = 0.1f`；新增逐窗 `bakeCountOf(index)`（读数用，不是性能指标） |
 | 组合根 | `tablet/PortholeEditorHost.kt` | 每帧 `applyGazePartitionIfNeeded()`（只在值变化时灌一次，且**排在判档之前**，否则平板读数与画面差一帧）；`gazeSmoother.update(...)` 的输出喂给 `cullInactiveWindows`；两张标记表分别喂 `space` 与 `dust`；场景重建时把 `appliedGazeHalfAngleDeg` 作废 |
 | 平板 | `tablet/settings/SettingsAppScreen.kt` · `TabletShell.kt` | 「分级渲染」组：注视分区（Toggle）+ 注视区半角（Stepper，±0.5°）+ 两段释义 |
@@ -642,7 +642,7 @@ PortholeScene
 
 ### 10.5 落地记录（2026-11-07 凌晨，**S1–S5 与 §10.2 的实际差异**）
 
-实现文件：`universe/PortholeSpace.kt`（`SharedUniverseWorld` / `SkyRig` / `worldRigs`）·
+实现文件：`porthole/PortholeSpace.kt`（`SharedUniverseWorld` / `SkyRig` / `worldRigs`）·
 `window/render/RealPortholeUniverse.kt` · `window/render/PortholeScene.kt` ·
 `tablet/PortholeEditorHost.kt`。
 

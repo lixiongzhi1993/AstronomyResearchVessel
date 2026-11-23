@@ -1,6 +1,7 @@
 package com.spacetraveler.flight
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.math.FlightQuat
 
 /**
  * 飞船速度（**船体局部**分解，单位 km/s）。

@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.BodyScale
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -155,16 +156,21 @@ class SphereProxyTest {
     }
 
     /**
-     * 大陆层在**细节尺度**上必须比完整高度平稳 —— 这是"顶点色不抖"的数值依据。
+     * 大陆层在**代理顶点间距**上必须连续 —— 这是"顶点色不抖"的数值依据。
      *
-     * 判据：取相距 **0.06°** 的两个方向（远小于顶点间距 4.3°，但已跨过山脉层 0.18°
-     * 特征的三分之一），大陆层的变化幅度应不到完整高度变化幅度的 1/4。
+     * 判据：取相距一个代理边长的两个方向（`SphereProxy.COARSE_SUBDIVISION` 的边长约 4.3°），
+     * 大陆层的变化必须远小于振幅本身。若它退化成独立随机值（典型的"花斑球"），
+     * 相邻顶点的高度差会达到 `2 × 振幅` 的量级，这条立刻失败。
      *
      * 为什么比高度而不是比颜色：颜色经过生物群系分段量化后，两个采样点经常落进同一档，
      * 得到 `0 < 0` 的平局 —— 那种断言会随断点位置随机通过或失败，不可作为判据。
+     *
+     * 为什么不再断言"大陆层比完整高度平稳"：迁入的频带表里 95 km 山脊带的振幅
+     * （1,600 m）比 26 km 丘陵带（550 m）大得多，两者的相对变化不再单调。
+     * 代理真正需要的是"在 4.3° 尺度上连续"，而不是"永远比另一种采样小"。
      */
     @Test
-    fun `大陆层在细节尺度上比完整高度平稳`() {
+    fun `大陆层在代理顶点间距上连续`() {
         val samples =
             listOf(
                 DoubleVec3(0.2, 0.9, 0.39).normalized(),
@@ -174,15 +180,14 @@ class SphereProxyTest {
                 DoubleVec3(0.55, 0.55, 0.63).normalized(),
                 DoubleVec3(0.02, 0.3, -0.95).normalized(),
             )
-        val offsetRad = Math.toRadians(0.06)
+        val offsetRad = SphereProxy.edgeAngleRad(SphereProxy.COARSE_SUBDIVISION)
         for (direction in samples) {
             val east = DoubleVec3.cross(DoubleVec3.NORTH_POLE, direction).normalized()
             val neighbour = (direction + east * offsetRad).normalized()
             val continentChange = diff(field.continentHeightM(direction), field.continentHeightM(neighbour))
-            val fullChange = diff(field.heightM(direction), field.heightM(neighbour))
             assertTrue(
-                "方向 ${direction.describe()} 处：大陆层变化 $continentChange 应远小于完整高度变化 $fullChange",
-                continentChange < fullChange * 0.25 + 1e-9,
+                "方向 ${direction.describe()} 处：一个顶点间距内大陆层变化 $continentChange 太大（振幅 ${field.amplitudeM}）",
+                continentChange < field.amplitudeM * 0.9,
             )
         }
     }
@@ -204,10 +209,21 @@ class SphereProxyTest {
                     mesh.positions[base + 1].toDouble(),
                     mesh.positions[base + 2].toDouble(),
                 )
-            val expected = SphereProxy.vertexColorAt(field, earth, sunDirection, direction)
-            assertEquals("顶点 $vertex 的红通道", expected.red.toDouble(), mesh.colors[base].toDouble(), 1e-6)
-            assertEquals("顶点 $vertex 的绿通道", expected.green.toDouble(), mesh.colors[base + 1].toDouble(), 1e-6)
-            assertEquals("顶点 $vertex 的蓝通道", expected.blue.toDouble(), mesh.colors[base + 2].toDouble(), 1e-6)
+            // 与 `build` 用同一个云采样器：有大气时顶点色里叠了云，
+            // 这条测的是"配色路径没被绕开"，不是"云没加"
+            val expected =
+                SphereProxy.vertexColorAt(
+                    field,
+                    earth,
+                    sunDirection,
+                    direction,
+                    CloudField.Sampler(earth.seed),
+                )
+            // 1e-5：网格顶点位置是 Float，反解出的方向与原始 double 方向有 ~1e-7 的差；
+            // 迁入高度场的梯度更陡，这点角度误差在颜色上放大到 1e-6 量级（旧公式是 1e-7）。
+            assertEquals("顶点 $vertex 的红通道", expected.red.toDouble(), mesh.colors[base].toDouble(), 1e-5)
+            assertEquals("顶点 $vertex 的绿通道", expected.green.toDouble(), mesh.colors[base + 1].toDouble(), 1e-5)
+            assertEquals("顶点 $vertex 的蓝通道", expected.blue.toDouble(), mesh.colors[base + 2].toDouble(), 1e-5)
         }
     }
 

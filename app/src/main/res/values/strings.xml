@@ -2,4 +2,255 @@
     <string name="app_name">SpaceTraveler</string>
     <string name="homepage_title">SpaceTraveler</string>
     <string name="homepage_body_definition">工程脚手架已就绪。舱内固定在真实房间（Mixed），点下面进入星空场景。</string>
+
+    <!-- 平板：应用名（主屏图标下方与导航栏） -->
+    <string name="app_porthole">舷窗</string>
+    <string name="app_flight">驾驶</string>
+    <string name="app_navigation">导航</string>
+    <string name="app_settings">设置</string>
+
+    <!-- 平板：主屏 -->
+    <string name="home_more">更多</string>
+    <string name="home_status_deck">甲板 A · 舱内控制台</string>
+
+    <!-- 平板：设置页 · 通用 -->
+    <string name="settings_title">设置</string>
+    <string name="settings_not_applied">未生效</string>
+
+    <!-- 平板：设置页 · 宇宙数据 -->
+    <string name="settings_group_universe">宇宙数据</string>
+    <string name="settings_virtual_bodies">开启虚拟天体</string>
+    <string name="settings_universe_note">切换只影响下一段锁定 / 跃迁：已经停靠的位置不会因为切换而改变。</string>
+    <string name="settings_universe_explanation_on">星表里没有数据的层级由种子生成，可以一路落到行星系；生成物一律标为「(虚拟)未知…」。</string>
+    <string name="settings_universe_explanation_off">只用真实天文数据：目标只到有真实数据的最高层级（星系团 / 星系 / 行星系），不再生成内部结构。已知：星系表里没有距离的天体（如仙女座）因此不可抵达。</string>
+
+    <!-- 平板：设置页 · 导航球 -->
+    <string name="settings_group_navsphere">导航球</string>
+    <string name="settings_radius">球半径</string>
+    <string name="settings_anchor_visible">飞船标定物</string>
+    <string name="settings_value_shown">显示</string>
+    <string name="settings_value_hidden">隐藏</string>
+    <string name="settings_target_visible_range">目标可见范围</string>
+    <string name="settings_radius_note">半径可调，球面上的线条按「角宽」画，所以变半径不会让线变粗变细（%1$s–%2$s m，每档 %3$s m）。</string>
+    <string name="settings_anchor_note">标定物显示时才可用握持键抓住它移动 / 旋转 —— 那样改的是飞船的位姿（重新标定）。隐藏后导航球照常显示，但模型不可抓。</string>
+    <string name="settings_target_range_note">目标可见范围：目标离船头小于这个半角时，导航球上只画光点、不再画指向箭头（那时它已经在准星附近，一眼能看到）。按住滑块时准星周围会出现同心圆预览，松开即隐藏。</string>
+    <string name="settings_radius_value">%1$s m</string>
+    <string name="settings_angle_value">%1$s°</string>
+    <string name="settings_angle_full_value">%1$s°（全角 %2$s°）</string>
+
+    <!-- 平板：设置页 · 分级渲染 -->
+    <string name="settings_group_foveation">分级渲染</string>
+    <string name="settings_gaze_partition">注视分区</string>
+    <string name="settings_value_on">开</string>
+    <string name="settings_value_off">关</string>
+    <string name="settings_gaze_half_angle">注视区半角</string>
+    <string name="settings_foveation_note">注视分区：看着的那扇窗用全效果（A 档），注视区之外、视野之内的窗降成 B 档（星尘重烘从 40 Hz 降到 10 Hz），转过头看不见的窗直接停渲染（C 档）。关闭时视野内的窗一律全效果。</string>
+    <string name="settings_gaze_angle_note">半角 %1$s–%2$s°，每档 %3$s°（全角 = 2 倍半角）。调大 = 更多窗算「看着」，调小更容易看到降档效果。</string>
+
+    <!-- 平板：设置页 · 画质预设 -->
+    <string name="settings_group_preset">画质预设</string>
+    <string name="settings_preset_custom">自定义</string>
+    <string name="preset_flow">流畅</string>
+    <string name="preset_standard">标准</string>
+    <string name="preset_fine">精细</string>
+    <string name="preset_flow_detail">2K 贴图 + 注视分区。显存最省，模拟器首选。</string>
+    <string name="preset_standard_detail">4K 贴图 + 注视分区。真机默认，细节与显存平衡。</string>
+    <string name="preset_fine_detail_emulator">4K 贴图 + 窗全效果（模拟器不吃 8K，KB C30）。</string>
+    <string name="preset_fine_detail_device">8K 贴图 + 窗全效果。显存约 134 MB，仅真机。</string>
+    <string name="settings_preset_note">当前：%1$s。预设只改「星空贴图 + 注视分区开关」两项，不碰注视区半角、导航球、宇宙数据；单独微调任一项后这里会自动显示「自定义」。</string>
+
+    <!-- 平板：设置页 · 星空贴图 -->
+    <string name="settings_group_sky">星空贴图</string>
+    <string name="sky_2k_title">2K 星空</string>
+    <string name="sky_2k_detail">省显存（约 8 MB）。模拟器默认；真机建议 4K。</string>
+    <string name="sky_4k_title">4K 星空</string>
+    <string name="sky_4k_detail">默认。银河细节与显存占用平衡，模拟器与真机都能跑。</string>
+    <string name="sky_8k_title">8K 星空</string>
+    <string name="sky_8k_detail">仅真机。显存约 134 MB，模拟器可能因内存不足闪退。</string>
+    <string name="settings_sky_in_use">使用中</string>
+    <string name="settings_switch_failed">切换失败：%1$s</string>
+    <string name="settings_switching">正在切换…（%1$d 像素宽）</string>
+    <string name="settings_applied">已生效：%1$s</string>
+    <string name="settings_waiting_first_load">等待首次加载</string>
+    <string name="settings_sky_note">8K 贴图约 134 MB 显存，只建议在真机上使用；模拟器可用内存不足时可能直接退出，属于预期行为。</string>
+
+    <!-- 平板：设置页 · 显示与文字 -->
+    <string name="settings_group_display">显示与文字</string>
+    <string name="settings_text_scale">平板字号</string>
+    <string name="textscale_small">小</string>
+    <string name="textscale_standard">标准</string>
+    <string name="textscale_large">大</string>
+    <string name="textscale_label">%1$s（%2$.2f 倍）</string>
+    <string name="settings_horizon_ring">天体视界圈</string>
+    <string name="settings_display_note">平板字号只放大平板里的字（%1$s），行高与图标尺寸不变；星图桌沿面板与 HUD 有各自的字号体系，不受这项影响。</string>
+    <string name="settings_horizon_note">天体视界圈是窗外那圈太空黄实线。隐藏它只少画一条线：界内限速与贴到 1.15 倍壳强制退跃迁 / 超巡照旧生效。</string>
+
+    <!-- 平板：设置页 · 语言 -->
+    <string name="settings_group_language">语言</string>
+    <string name="language_zh">中文</string>
+    <string name="language_en">English</string>
+    <string name="settings_language_note">切换后平板界面文案、飞行 / 航线 / 星图读数、桌边星图触摸面板与舱内 HUD 四面板立刻刷新，不需要重启。天体与星表专名按当前语言显示（水星 / Mercury、星系群 PGC 1014 / cluster PGC 1014），但同一目标的存档、搜索与锁定仍用同一份数据名；列表里显示的行可以原样粘回搜索框。日志与调试读数固定中文。</string>
+
+    <!-- 平板：设置页 · 帮助 -->
+    <string name="settings_group_help">帮助</string>
+    <string name="settings_help_link">操作说明</string>
+    <string name="settings_help_note">平板手势、射线与注视点选、握持键抓标定物、HUD 四个面板的读数含义。</string>
+
+    <!-- 平板：操作说明 -->
+    <string name="help_title">操作说明</string>    <string name="help_section_tablet">平板</string>
+    <string name="help_section_flight">驾驶台</string>
+    <string name="help_section_navigation">导航</string>
+    <string name="help_section_porthole">舷窗</string>
+    <string name="help_section_cabin">舱内与窗外</string>
+    <string name="help_section_hud">HUD 四个面板</string>
+    <string name="help_tablet_icons_name">主屏图标</string>
+    <string name="help_tablet_icons_detail">舷窗（编辑舱内窗户）· 驾驶台 · 导航 · 设置。右上角状态条显示真实的 WiFi 信号与电量。</string>
+    <string name="help_tablet_click_name">怎么点</string>
+    <string name="help_tablet_click_detail">用射线或注视点把光标落在按钮上，扳机 / 确认键按下。按钮按下后通常有读数或高亮变化。</string>
+    <string name="help_tablet_back_name">返回</string>
+    <string name="help_tablet_back_detail">每个应用左上角「‹ 返回」退回主屏；主屏再返回一次才会收起场景。</string>
+    <string name="help_tablet_scroll_name">滚动</string>
+    <string name="help_tablet_scroll_detail">内容超出一屏时，在空白处上下拖（面板块本身也能拖）。</string>
+    <string name="help_flight_move_name">平移 / 转向</string>
+    <string name="help_flight_move_detail">两个轮盘：平移是左右 / 上下，转向是偏航 / 俯仰。推得越远越快，松手回中。</string>
+    <string name="help_flight_roll_name">翻滚</string>
+    <string name="help_flight_roll_detail">轮盘下面的横条，左 ← → 右。</string>
+    <string name="help_flight_tier_name">档位</string>
+    <string name="help_flight_tier_detail">「按住升档」按住不放会逐档升；升到顶后按住不放没有效果。</string>
+    <string name="help_flight_throttle_name">推力</string>
+    <string name="help_flight_throttle_detail">推力杆控制杆位：杆位 = 本档的速度上限，不是加速度。</string>
+    <string name="help_flight_stop_name">全停</string>
+    <string name="help_flight_stop_detail">一个大按钮：立刻收杆并把速度归零。慌乱时按它。</string>
+    <string name="help_flight_lock_name">锁定 / 降落</string>
+    <string name="help_flight_lock_detail">顶部卡片可锁定船头方向的目标；贴地且落点合适时出现「降落」，停稳后变成「起飞」。</string>
+    <string name="help_nav_locked_name">当前锁定</string>
+    <string name="help_nav_locked_detail">显示锁定目标的名称与距离；解除锁定后，跃迁 / 降落都不再以它为目标。</string>
+    <string name="help_nav_search_name">星图搜索</string>
+    <string name="help_nav_search_detail">用面板上的数字键盘输入星表编号（PGC），候选行给出距离与预计耗时；点一行即锁定。★ 收藏，最近访问自动记录。</string>
+    <string name="help_nav_route_name">航线</string>
+    <string name="help_nav_route_detail">「加入锁定目标」把当前目标加进草稿；逐行可移除；「开始航线」交给自动驾驶，运行中不能改草稿。</string>
+    <string name="help_nav_bodies_name">本系天体</string>
+    <string name="help_nav_bodies_detail">本星系的行星与卫星列表，点一行按 id 锁定。</string>
+    <string name="help_porthole_overview_name">概览</string>
+    <string name="help_porthole_overview_detail">五个功能区（形状与尺寸 / 边框样式 / 保存与融合 / 全部舷窗 / 复制真实窗）。</string>
+    <string name="help_porthole_shape_name">形状与尺寸 · 边框样式</string>
+    <string name="help_porthole_shape_detail">形状、大小、转角与框色。改完立刻在窗上生效。</string>
+    <string name="help_porthole_save_name">保存与融合</string>
+    <string name="help_porthole_save_detail">确定这一扇的编辑，或在条件满足时融进墙里变成真实开口。</string>
+    <string name="help_porthole_list_name">全部舷窗</string>
+    <string name="help_porthole_list_detail">列出每一扇窗。选中后可用「← 左 / 右 → / ↑ 上 / ↓ 下」每次移 5 cm、「换墙 →」挪到下一面墙、或「删除这扇」。</string>
+    <string name="help_porthole_copy_name">复制真实窗</string>
+    <string name="help_porthole_copy_detail">把房间里已有的真窗复制成一扇可编辑的舷窗。</string>
+    <string name="help_porthole_scanfail_name">扫描失败</string>
+    <string name="help_porthole_scanfail_detail">房间扫描失败时给「重新扫描」与「使用演示房间」两个出口；演示房间不会写进你的布局存档。</string>
+    <string name="help_cabin_navsphere_name">导航球</string>
+    <string name="help_cabin_navsphere_detail">球面上的中空黄准星是船头方向；逃逸虚线圆是「背对天体」的锥。</string>
+    <string name="help_cabin_anchor_name">标定物</string>
+    <string name="help_cabin_anchor_detail">设置里「飞船标定物」显示时，可用握持键抓住那架小飞船移动 / 旋转 —— 改的是飞船的位姿（重新标定），不是装饰。</string>
+    <string name="help_cabin_horizon_name">视界圈</string>
+    <string name="help_cabin_horizon_detail">窗外那圈太空黄实线是某颗天体的「世界视界」：进界会被按高度限速，贴到 1.15 倍壳会强制退出跃迁 / 超巡。设置里可以只隐藏这条线，限速照旧。</string>
+    <string name="help_hud_nav_name">导航 · NAV（左上）</string>
+    <string name="help_hud_nav_detail">锁定目标 + 本系行星行。行星行可以注视锁定。</string>
+    <string name="help_hud_flight_name">飞行 · FLY（左下）</string>
+    <string name="help_hud_flight_detail">档位与速度，以及航线进度（第几站 / 阶段）。</string>
+    <string name="help_hud_celestial_name">天体 · CELESTIAL（右上）</string>
+    <string name="help_hud_celestial_detail">最近天体与干扰 / 逃逸锥。</string>
+    <string name="help_hud_aux_name">辅助 · AUX（右下）</string>
+    <string name="help_hud_aux_detail">本系概况；航线跳过某站或提前结束时写原因。橙色 = 需要你注意。</string>
+    <string name="help_hud_collapse_name">收起 / 展开</string>
+    <string name="help_hud_collapse_detail">注视收起态的图标 0.4 s 展开；面板也可以整块收起。</string>
+    <string name="help_footer">这份说明只列出当前版本真实存在的操作。手柄摇杆、ABXY 与震动尚未接入；音量还没开放（项目目前没有音频内容）。</string>
+
+    <!-- 房间里的 2D 默认窗口 -->
+    <string name="homepage_enter_scene">进入宇宙场景</string>
+    <string name="homepage_in_scene">已在宇宙场景中</string>
+    <string name="homepage_summon_tablet">打开平板终端</string>
+    <string name="homepage_tablet_summoned">平板已召唤 · 再召唤一次</string>
+
+    <!-- 平板：驾驶台 · 静态文案 -->
+    <string name="flight_title">驾驶台</string>
+    <string name="flight_strafe">平移</string>
+    <string name="flight_strafe_axes">左右 / 上下</string>
+    <string name="flight_rotate">转向</string>
+    <string name="flight_rotate_axes">偏航 / 俯仰</string>
+    <string name="flight_note_ready">推力杆正中是零速（往上推加速、往下拉后退）；松手不回中。推过最上端那一格为越界升档，跃迁档会先对齐再充能 3 秒。两个轮盘与翻滚条松手自动回中。</string>
+    <string name="flight_note_waiting">等待房间扫描完成：还不知道船头朝向，暂时不能开始飞行。</string>
+    <string name="flight_lever_position">杆位 %1$d%%</string>
+    <string name="flight_tier">档位</string>
+    <string name="flight_tier_cap">本档上限</string>
+    <string name="flight_hold_upgrade">按住升档 %1$d%%</string>
+    <string name="flight_warp">跃迁</string>
+    <string name="flight_warp_forward_only">跃迁中 · 仅前进（无转向 / 平移 / 后退）</string>
+    <string name="flight_arrived">已抵达：%1$s</string>
+    <string name="flight_more_planets">另 %1$d 颗行星</string>
+    <string name="flight_phase_idle">待机</string>
+    <string name="flight_phase_aligning">对准中</string>
+    <string name="flight_phase_charging">充能中</string>
+    <string name="flight_phase_transit">跃迁中</string>
+    <string name="flight_phase_arrived">已抵达</string>
+    <string name="flight_phase_missed">已越过</string>
+    <string name="flight_throttle">推力</string>
+    <string name="flight_throttle_scale_reverse">后退 · 0 · 前进</string>
+    <string name="flight_throttle_scale_forward">0 · 前进</string>
+    <string name="flight_roll">翻滚</string>
+    <string name="flight_roll_axis">左 ← → 右</string>
+    <string name="flight_all_stop">全停</string>
+    <string name="flight_land">降落</string>
+    <string name="flight_no_landable">下方没有可降落的陆地</string>
+    <string name="flight_zone_overdrive">越界·升档</string>
+    <string name="flight_zone_reverse_end">后退尽头</string>
+    <string name="flight_zone_downshift">降档</string>
+    <string name="flight_zone_reverse">后退</string>
+    <string name="flight_zone_travel">行程 %1$d%%</string>
+
+    <!-- 平板：驾驶台 · 档位名（日志仍用中文名） -->
+    <string name="tier_sublight">亚光速</string>
+    <string name="tier_supercruise">行星系超巡</string>
+    <string name="tier_jump_stellar">恒星际跃迁</string>
+    <string name="tier_jump_sector">星区跃迁</string>
+    <string name="tier_jump_galactic">星系内跃迁</string>
+    <string name="tier_jump_intergalactic">星系际跃迁</string>
+    <string name="tier_jump_group">星系群跃迁</string>
+    <string name="tier_jump_cluster">星系团跃迁</string>
+    <string name="tier_jump_supercluster">超星系团跃迁</string>
+    <string name="tier_jump_observable">可观测宇宙跃迁</string>
+
+    <!-- 平板：导航 · 静态文案 -->
+    <string name="nav_title">导航</string>
+    <string name="nav_deep_space">深空</string>
+    <string name="nav_section_locked">当前锁定</string>
+    <string name="nav_unlock">解除锁定</string>
+    <string name="nav_bodies">本系天体</string>
+    <string name="nav_bodies_count">本系天体 · %1$d</string>
+    <string name="nav_bodies_footer">点一行即锁定。锁定后船头仍需自己转过去 —— 舷窗边缘的箭头会指方向。</string>
+    <string name="nav_route">航线</string>
+    <string name="nav_route_count">航线 · %1$d 个航点</string>
+    <string name="nav_add_locked">加入锁定目标</string>
+    <string name="nav_stop_route">停止航线</string>
+    <string name="nav_start_route">开始航线</string>
+    <string name="nav_clear">清空</string>
+    <string name="nav_route_footer">加入的是当前锁定的本系天体，落点默认 0°/0°；航线会保存，重启后仍在，但不会自动起飞。</string>
+    <string name="nav_remove">移除</string>
+    <string name="nav_locked">已锁定</string>
+    <string name="nav_lock_action">锁定 ›</string>
+    <string name="nav_not_in_system">不在行星系内</string>
+    <string name="nav_not_in_system_note">跃迁到目标恒星系后，这里会列出主星与各行星，可直接点选锁定。</string>
+
+    <!-- 平板：导航 · 星图搜索（静态文案；查询状态行由领域层给） -->
+    <string name="starmap_section">星图搜索</string>
+    <string name="starmap_note">点一行 = 定位并锁定（含 8 000 条抽样目标表之外的群）。距离与 ETA 是最快到达时间，不含接近段减速。</string>
+    <string name="starmap_bookmarks">书签</string>
+    <string name="starmap_bookmarks_count">书签 · %1$d</string>
+    <string name="starmap_no_bookmarks">还没有收藏。点搜索结果右侧的 ☆ 即可收藏。</string>
+    <string name="starmap_history">最近访问</string>
+    <string name="starmap_history_count">最近访问 · %1$d</string>
+    <string name="starmap_clear">清空</string>
+    <string name="starmap_no_history">还没有访问记录。锁定任意星图目标后会出现在这里。</string>
+    <string name="starmap_locked">已锁定</string>
+    <string name="starmap_lock_action">锁定 ›</string>
+    <string name="starmap_status_unavailable">星系群表载入失败，搜索暂不可用</string>
+    <string name="starmap_status_loading">星系群表载入中…（可先输入 PGC）</string>
+    <string name="starmap_status_hint">输入 PGC 数字（纯数字即可，支持前缀）</string>
+    <string name="starmap_status_no_hits">查询「%1$s」没有命中</string>
+    <string name="starmap_status_hits">查询「%1$s」命中 %2$d 条</string>
 </resources>

@@ -1,0 +1,22 @@
+{
+  "name": "starmap",
+  "description": "星图沙盘桌（圆形几台）。白色金属光泽的舱内家具，桌面是圆形绿色雷达屏，圆桌旁突出一块略微后仰的操作屏托架，用来承载 Compose 交互面板。尺度按真实房间（0.88 m 高 / 0.68 m 桌面直径）。",
+  "height_m": 0.88,
+  "max_triangles": 8000,
+  "style_suffix": "futuristic sci-fi furniture, smooth glossy white metal body, crisp chamfered edges, thin dark seam lines, clean minimal surfaces, no micro detail, no greebles, neutral product lighting",
+  "negative_prompt": "photorealistic, grunge, rust, dirt, scratches, decals, text, logo, watermark, thin fragile struts, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 8000,
+    "texture": true,
+    "pbr": false
+  },
+  "items": [
+    {
+      "name": "hologram_table",
+      "subject": "a tall slim round table for a spaceship bridge, standing on the floor: a wide flat round base, a slim vertical cylindrical column, and a thin flat round tabletop disc on top; the tabletop is clearly wider than the column and fully flat on top; at the back edge of the tabletop a small flat rectangular display panel on a short thick neck leans back about twenty degrees, the panel is narrower than the tabletop and its top is only slightly above the tabletop, facing the viewer",
+      "tags": ["interactive", "furniture", "starmap"],
+      "height_m": 0.88
+    }
+  ]
+}

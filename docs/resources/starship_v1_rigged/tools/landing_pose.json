@@ -1,0 +1,73 @@
+{
+ "glb": "starship_v1_rigged.glb",
+ "clip": "LandingGear_Deploy",
+ "clip_duration_s": 2.0,
+ "sampled_time_s": 2.0,
+ "note": "接地点 = 该骨主导权重顶点里最低 2 cm 带的 XZ 质心与最低 Y（飞船局部坐标，米）。净空 = 船体（非起落架顶点）最低 Y − 三腿最低 Y。外接圆 = 三个接地点的 XZ 外接圆，用作降落足迹半径。本文件由 measure_landing_pose.py 生成，改模型后必须重跑。",
+ "joint_names": [
+  "root",
+  "land01.L",
+  "land02.L",
+  "land01.L.002",
+  "land01.R",
+  "land02.R",
+  "land01.R.002",
+  "land.front",
+  "neutral_bone"
+ ],
+ "contact_points_m": {
+  "land.front": {
+   "x": 0.001693,
+   "y": 0.007206,
+   "z": -6.752334,
+   "vertex_count": 867,
+   "band_vertex_count": 83
+  },
+  "land01.L": {
+   "x": -2.850228,
+   "y": -0.222845,
+   "z": 0.107534,
+   "vertex_count": 846,
+   "band_vertex_count": 58
+  },
+  "land01.R": {
+   "x": 2.860123,
+   "y": -0.205805,
+   "z": 0.09768,
+   "vertex_count": 841,
+   "band_vertex_count": 56
+  }
+ },
+ "contact_points_rest_pose_y_m": {
+  "land.front": 0.007206,
+  "land01.L": -0.222845,
+  "land01.R": -0.205805
+ },
+ "gear_min_y_m": -0.222845,
+ "hull_min_y_m": 0.441748,
+ "belly_clearance_m": 0.664594,
+ "footprint_radius_m": 4.022084,
+ "footprint_center_m": [
+  5.9e-05,
+  -2.73025
+ ],
+ "deployed_bbox_m": {
+  "min": [
+   -7.093253,
+   -0.222845,
+   -8.720654
+  ],
+  "max": [
+   7.093253,
+   5.835176,
+   8.720654
+  ],
+  "size": [
+   14.186505,
+   6.058021,
+   17.441309
+  ]
+ },
+ "vertices_total": 9296,
+ "vertices_below_origin_after_deploy": 358
+}

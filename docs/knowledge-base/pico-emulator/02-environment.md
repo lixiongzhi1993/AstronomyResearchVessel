@@ -1,7 +1,7 @@
 # 模拟器环境与工具链
 
-- 核实时间：2026-10-31（本机全流程跑过）
-- 本机基线：Windows 11 26200 / 16 GB / RTX 3080 Ti Laptop / Android Studio 2025.1.4
+- 核实时间：2026-10-31（本机全流程跑过）；**2026-11-14 在第二台机器（39.4 GB 宿主）复核 AVD 内存与 pico-cli 版本**
+- 本机基线：Windows 11 26200 / **39.4 GB**（2026-11-10 起的第二台机器；第一台是 16 GB）/ RTX 3080 Ti Laptop / Android Studio 2025.1.4
 - 相关：[01-capability.md](01-capability.md)（能干什么）、[05-observed-limits.md](05-observed-limits.md)
 
 > 本文件里的绝对路径是**本机事实**，换机器要重新确认。
@@ -18,15 +18,61 @@ PICO 的工具链是**三个东西绑定**的：Android Studio → Spatial Plugi
 | Android Studio | **2025.1.4** | 官方只支持 2025.1.1 / .2 / .3 / .4 这四个版本 |
 | JDK | **JBR 21**（IDE 自带） | 编译 target 21 |
 | SDK Platform | **35**（2026-11-02 实测：只有 35，**没有 36**） | `E:\AndroidDev\sdk\platforms\android-35` + `E:\AndroidDev\sdk\sources\android-35`，见 §1.3 |
-| PICO Spatial Plugin | **6.1.1**（离线 zip） | 装法：`Settings → Plugins → ⚙ → Install Plugin from Disk`，**不要解压 zip** |
-| PICO Spatial SDK BOM | **`com.pico.spatial:bom:6.1.9`** | 与插件 6.1.1 配套 |
-| PICO Emulator | **6.1.0 (build 2609020103)** | 也是离线 zip 装 |
+| PICO Spatial Plugin | **6.1.1**（离线 zip） | 装法：`Settings → Plugins → ⚙ → Install Plugin from Disk`，**不要解压 zip**。**6.2.3 已上市场**（2026-11-14 核实，兼容 AS 2025.1+），见 §1.1 |
+| PICO Spatial SDK BOM | **`com.pico.spatial:bom:6.1.9`** | 与插件 6.1.1 配套。**6.2.8 已发布**（2026-11-11），可与插件 6.2.3 配套升级 |
+| PICO Emulator | **6.2.1 (build 2611101711)**（2026-11-14 从 6.1.0 升级） | 升级包是"根目录即 emulator"结构，需重排成 `emulator/` + `system-images/` 两层，做法见 [`docs/emulator/README.md`](../../emulator/README.md) §4。旧树保留在 `docs/emulator/pico-sdk-6.1.0/` |
+| AVD 内存 | **`hw.ramSize=16384`**（16 GB，2026-11-14 起） | 原值 4096 会让模拟器 RAM+swap 双满、点图标启动链失败，见 [`05-observed-limits.md`](05-observed-limits.md) **C52**。改 `docs/emulator/avd/Pico.avd/config.ini`，**不要写 BOM** |
+| `pico-cli`（npm） | **0.7.0**（2026-11-14 全局装） | 之前是"每条命令走 `npx`"，现在 `C:\Users\<user>\AppData\Roaming\npm\pico-cli.cmd` 可直接调用；用 `PICO_CLI_NO_TELEMETRY=1` 关遥测。**它不认仓库内那份便携模拟器**：`emulator doctor` 的 `picoBundles` 为空，只扫 `~/.pico` |
 
-### 1.1 一条踩过的坑
+### 1.1 版本配套（2026-11-14 已核实市场与仓库）
 
-SDK **6.2.6** 需要 Plugin **6.2.2**，而 6.2.2 **不在插件市场里**。
-只升 BOM 不升插件 → 编译或运行时找不到新 API。
-**升 BOM 前先确认插件版本能不能拿到**，拿不到就留在 6.1.x。
+**旧结论已作废**：以前记的是"SDK 6.2.6 要 Plugin 6.2.2，而 6.2.2 不在市场里"。
+**现在 6.2 全链路都发布了**：
+
+| 组件 | 6.1 线（本项目现用） | 6.2 线（已发布） | 核实方式 |
+| --- | --- | --- | --- |
+| Spatial Plugin | 6.1.1 | **6.2.3**（39.6 MB，`sinceUntil=251.0+`，**无 AS 上限**） | JetBrains API `plugins/30401/updates` |
+| SDK BOM | 6.1.9 | **6.2.8**（`lastUpdated=20261111`） | `bom/maven-metadata.xml` |
+| Emulator | 6.1.0 | **6.2.1**（已装；平台侧 runtime `6.2.0.0-rls.2026110102`） | `source.properties` / `getprop sys.spatial.runtime.version` |
+
+**仍要遵守的规矩**：只升 BOM 不升插件 → 编译或运行找不到新 API。**两者必须同线**。
+
+**6.1.9 → 6.2.8 的兼容性实测**（2026-11-14，`javap` 对比 AAR）：
+
+- BOM 模块清单**完全一样**（9 个：core / ui.platform / ui.foundation / ui.design / sense / ml.securemr / ml.readback / tracking / foundation）
+- `core` 类数 **533 → 721（+188）**，**0 移除**；`tracking` **78 → 78（完全没变）**
+- `Stage` / `WindowContainer` 公开成员**逐条完全一致**；`Entity` 的差异只是 Kotlin 合成内部类与扩展函数
+- `minSdkVersion` 都是 **24**
+- ⇒ 公开 API 是纯增量，**没有删方法**。运行时行为要单独验：空间网格和平面检测从 6.2 起还要运行时权限 `com.picovr.permission.SPATIAL_DATA`，见 [05-observed-limits.md](05-observed-limits.md) **C66**
+
+### 1.4 6.2 平台侧到底实现了哪些新能力（2026-11-14，符号级核实）
+
+判据：从模拟器 `adb pull /system/lib64/libspatial_client.so` 后搜 C++ 符号。
+**符号存在 ≠ 能画出像素**，所以下表"档位"一栏只能给到 `模拟器已验证（实现存在）`。
+
+| 新能力 | `libspatial_client.so` 里的证据 | 档位 |
+| --- | --- | --- |
+| 粒子系统 | `ParticleColorGradient` / `ParticleMaterial` / `ParticleSimulation` 等 1000 处 | **实现存在 + Kotlin 可调 + 模拟器已绘制**（见 [`06-api-surface.md`](06-api-surface.md) §4.0.1） |
+| 后处理 | `BloomPostProcessEffectComponent` / `VignettePostProcessEffectComponent` / `ColorGradingPostProcessEffectComponent`，`Stage::getBloomPostProcessEffectColor` | 实现存在 |
+| 传送门 | `PortalComponent` / `PortalCrossableComponent` / `PortalWorldComponent` / `PortalMaterial` | 实现存在 |
+| 场景捕获 | `SceneCaptureComponent`（含 `getAntiAliasingMode` / `getBackgroundColor`）、引擎侧 `setSceneCaptureView` | 实现存在 |
+| RawMesh 流式网格 | `RawMesh` / `RawMeshBufferWriter` / `RawMeshStreamLayout` / `populateIndicesBuffer` | 实现存在 |
+| 动态阴影 | `DynamicShadowComponent` + 调试开关 `debug.spruntime.render.enableDynamicShadow` | 实现存在 |
+| IBL 生成 | `ImageBasedLightingGenerationOption` | 实现存在 |
+| 空间无障碍 | `AccessibilityComponent` / `addSystemActions` | 实现存在 |
+| 骨骼姿态 | `SkeletonPoseComponent` | 实现存在 |
+| 视频模糊 | `VideoBlurConfig` | 实现存在 |
+| 手部追踪 | `HandTrackingResult::getLeftAim/getRightPinch`，`supportsHandTracking` | 实现存在 |
+
+材质编译：`libspatial.foundation.so` 里有完整的 **filamat**（`MaterialBuilder` / `GLSLPostProcessor` /
+`MaterialBuilderCustom*`）+ `ShaderGraphParameter` / `shaderGraphPath` / `customSurfaceShading`。
+**未验证**：这条是否意味着「模拟器终于能跑自定义片元着色」——需要真实渲染一帧才能定论，
+不要据此改掉「GPU 双路径」的既有判断。
+
+`libspatial_client.so` 里**搜不到** `Surroundings` / `MaterialHighlight`：这两个是
+`ui.platform` / `ui.foundation` AAR 新增的 UI 层 API（`StageSurroundingsProperties`、
+`SurroundingsEffect$Dimming`/`$ColorMultiply`、`MaterialHighlight`），实现可能在别的库里，
+**未验证**它们在本模拟器上真能生效。
 
 ### 1.2 依赖来源
 
@@ -196,8 +242,12 @@ Remove-Item "E:\AndroidDev\avd\Pico.avd\hardware-qemu.ini.lock" -ErrorAction Sil
 「禁用系统服务」是收益最低的一档。清理后：`Committed 30.12 GB`、`Available 2266 MB`，
 qemu 工作集从 5946 MB 被系统修剪到 4969 MB。
 
-**不要为了「提高模拟器内存」去调大 `hw.ramSize`**：guest RAM 是宿主内存 1:1 换来的
-（本机 `hw.ramSize=4096`，qemu 私有内存已达 7.6 GB）。宿主没余量时调大只会让卡死更早发生。
+**关于 `hw.ramSize`**：guest RAM 是宿主内存 1:1 换来的（qemu 私有内存 ≈ `hw.ramSize` + 1.5 GB）。
+本机宿主 39.4 GB，**2026-11-14 起固定给 16 GB**（`hw.ramSize=16384`，实测 `MemTotal 15.6 GiB`、
+`MemAvailable 12.1 GB`，点图标启动链稳定）。
+但**宿主没余量时不要调大**：4 GB 配额的年代，宿主只剩 2.3 GB 可用还能跑，
+调到 16 GB 却同时开着十几个 Electron 应用，只会让宿主先崩。判断依据是
+「宿主 `Available` − 16 GB 是否仍 > 6 GB」。
 
 ---
 

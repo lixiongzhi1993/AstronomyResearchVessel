@@ -37,6 +37,15 @@ enum class SystemCenterKind(val label: String) {
 
     /** 黑洞：没有光球，可见的"盘"是吸积盘内缘。 */
     BLACK_HOLE("黑洞"),
+
+    /**
+     * 白矮星：恒星演化末期的致密残骸（≈0.6 M☉、≈0.01 R☉）。
+     *
+     * 与中子星 / 黑洞不同：它不在 [sample] 的抽样表里（程序化系统不产白矮星中心），
+     * 只供**手写的测试系统**使用 —— 既可以是行星系中心，也可以是黑洞行星系里的
+     * **绕转体**（[CompanionBody]），见 `docs/glossary.md` §13「白矮星」。
+     */
+    WHITE_DWARF("白矮星"),
     ;
 
     /** 是否为致密天体（中子星 / 黑洞）。界面据此换渲染与文案。 */
@@ -61,6 +70,7 @@ enum class SystemCenterKind(val label: String) {
             BLACK_HOLE ->
                 BLACK_HOLE_DISK_INNER_RADII * SCHWARZSCHILD_KM_PER_SOLAR_MASS * massSolar /
                     KILOMETERS_PER_SUN_RADIUS
+            WHITE_DWARF -> WHITE_DWARF_RADIUS_KM / KILOMETERS_PER_SUN_RADIUS
         }
     }
 
@@ -86,6 +96,7 @@ enum class SystemCenterKind(val label: String) {
                 )
             NEUTRON_STAR -> NEUTRON_STAR_TEMPERATURE_K
             BLACK_HOLE -> BLACK_HOLE_DISK_TEMPERATURE_K
+            WHITE_DWARF -> WHITE_DWARF_TEMPERATURE_K
         }
     }
 
@@ -141,6 +152,15 @@ enum class SystemCenterKind(val label: String) {
         /** 中子星表面温度（K）。取 10⁶：年轻脉冲星的量级。 */
         const val NEUTRON_STAR_TEMPERATURE_K = 1.0e6
 
+        /** 白矮星质量（太阳质量）。观测集中在 0.5–0.7，取中值 0.6。 */
+        const val WHITE_DWARF_MASS_SOLAR = 0.6
+
+        /** 白矮星半径（km）。约 0.01 R☉，与地球同量级（≈ R⊕）。 */
+        const val WHITE_DWARF_RADIUS_KM = 7_000.0
+
+        /** 白矮星表面温度（K）。取 12 000：年轻 DA 型白矮星的典型值。 */
+        const val WHITE_DWARF_TEMPERATURE_K = 12_000.0
+
         /** 黑洞"发光区域"的半径，以史瓦西半径计：吸积盘内缘（ISCO）= 3 R_s。 */
         const val BLACK_HOLE_DISK_INNER_RADII = 3.0
 
@@ -184,6 +204,7 @@ enum class SystemCenterKind(val label: String) {
                 NEUTRON_STAR -> NEUTRON_STAR_MASS_SOLAR
                 BLACK_HOLE -> (progenitorMassSolar * BLACK_HOLE_MASS_SHARE_OF_PROGENITOR)
                     .coerceAtLeast(MIN_STELLAR_BLACK_HOLE_SOLAR)
+                WHITE_DWARF -> WHITE_DWARF_MASS_SOLAR
             }
     }
 }

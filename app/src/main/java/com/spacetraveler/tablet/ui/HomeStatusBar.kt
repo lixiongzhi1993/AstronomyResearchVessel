@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Text
+import com.spacetraveler.R
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.platform.DeviceStatus
@@ -49,7 +50,7 @@ internal fun HomeStatusBar(status: DeviceStatus) {
         horizontalArrangement = Arrangement.Start,
     ) {
         Text(
-            text = "甲板 A · 舱内控制台",
+            text = tabletString(R.string.home_status_deck),
             fontSize = TabletMetrics.statusBar,
             fontWeight = FontWeight(500),
             color = TabletColors.textSecondary,

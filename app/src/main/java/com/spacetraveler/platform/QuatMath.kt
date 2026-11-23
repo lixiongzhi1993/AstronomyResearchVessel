@@ -2,6 +2,7 @@ package com.spacetraveler.platform
 
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.math.FlightQuat
 
 /**
  * 空间几何小工具。**放在 `platform/` 是因为它返回 SDK 的 `Quat`**

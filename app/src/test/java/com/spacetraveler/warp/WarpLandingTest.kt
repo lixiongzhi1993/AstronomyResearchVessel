@@ -26,7 +26,8 @@ import org.junit.Test
  *
  * 1. **抵达才贴天体**：抵达某一层时落在某个行星系，距离 0.05–0.3 AU；
  * 2. **一定在边缘**：落到的成员必须在结构的最外那一圈里（角距 ≥ 70% 最大值）；
- * 3. **沿航向**：边缘那一圈里，取与船头夹角最小的那个成员；
+ * 3. **航段最短**：边缘那一圈里，取**径向距离差最小**的成员（2026-11-15 决定，
+ *    因为航段行程就是这个差值）；夹角只作为"锥外要掉头"的过滤条件；
  * 4. **半路退出在虚空**：不产生落点，只把层级截到"当前档位能跨到的那一级"。
  *
  * 另外守"确定性"：同一个系统永远同一个落点距离（存档 / 回访要一致）。
@@ -124,14 +125,26 @@ class WarpLandingTest {
     }
 
     @Test
-    fun `边缘圈里取与航向夹角最小的成员`() {
+    fun `边缘圈里取航段最短的成员（径向距离差最小）`() {
+        // 2026-11-15 决定（`leg_distance = closest_member`）：
+        // 边缘那一圈里先按**径向距离差**取，因为"航段行程 = 这个差值"
+        // （见 `WarpDescent.legDistanceLightYears`）。只按夹角取会让航段变成
+        // "从太阳算的距离差"，同一片结构里可能是几十 kly —— 行星系跃迁 4 ly/s 要飞几小时。
         val galaxy = galaxies.first()
         val members = systemsOf(galaxy)
         val ring = members.filter { isOnEdgeRing(galaxy, it, members) }
-        // 把船头指向圈里某一个成员：它到航向的夹角是 0，必然胜出
-        val aimed = ring.last()
-        val site = WarpLanding.siteForArrival(galaxy, aimed.direction, targets)
-        assertEquals("应当选中航向正对的那个边缘成员", aimed.id, site!!.system.id)
+        assertTrue("测试前提：边缘圈里要有成员", ring.isNotEmpty())
+
+        val site = WarpLanding.siteForArrival(galaxy, forward, targets)
+        assertNotNull(site)
+        val chosen = site!!.system
+        val chosenGap = kotlin.math.abs(chosen.distanceLightYears - galaxy.distanceLightYears)
+        val minimalGap = ring.minOf { kotlin.math.abs(it.distanceLightYears - galaxy.distanceLightYears) }
+        assertEquals("必须取径向距离差最小的边缘成员", minimalGap, chosenGap, 1e-9)
+        assertTrue(
+            "选中者必须在边缘那一圈：偏角 ${offsetOf(galaxy, chosen)}°",
+            isOnEdgeRing(galaxy, chosen, members),
+        )
     }
 
     // ── 跃迁到星系团 ──

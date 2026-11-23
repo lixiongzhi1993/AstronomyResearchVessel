@@ -1,6 +1,6 @@
 package com.spacetraveler.navsphere
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.surface.EscapeConeGuide
 import kotlin.math.PI
@@ -31,6 +31,9 @@ import kotlin.math.sin
  */
 object NavSphereGeometry {
 
+    /** 一整圈的弧度：2π（写成字面量是为了能当 `const`，PI 不能直接参与 const 表达式）。 */
+    private const val TWO_PI_FLOAT = 6.2831855f
+
     /** 粗判两个方向"几乎是同一个轴"的余弦阈值（≈1.15°）：小于它才值得重建虚线网格。 */
     private const val AXIS_SAME_COSINE = 0.9998f
 
@@ -38,29 +41,102 @@ object NavSphereGeometry {
     private val FALLBACK_AXIS = Vec3.FORWARD
 
     /**
-     * 生成船头准星的四条臂（单位球、船体局部坐标）。
+     * 生成船头准星：**3/4 圆弧 + 四根内指刻度**（单位球、船体局部坐标）。
      *
-     * 形状：以船头（局部 `−Z`）为中心的**中空十字** —— 上下左右各一根短线，
-     * 中心留空（[NavSphereSpec.RETICLE_GAP_DEGREES]），用于把前方光点套进洞里瞄准。
+     * ## 形状（2026-11-19 改型，负责人第 4 条 + 参考图）
      *
-     * @return 固定 4 条细带，顺序为 上 / 下 / 右 / 左（只影响顶点顺序，不影响外观）
+     * 1. **圆弧**：以船头（局部 `−Z`）为圆心、半径
+     *    [NavSphereSpec.RETICLE_ARC_RADIUS_DEGREES]，跨 [NavSphereSpec.RETICLE_ARC_DEGREES]，
+     *    缺口中心朝 [NavSphereSpec.RETICLE_ARC_GAP_CENTER_DEGREES]（右上角 45°）。
+     * 2. **内指刻度**：[NavSphereSpec.RETICLE_TICK_AZIMUTHS_DEGREES] 的四个方向（上 / 右 / 下 / 左），
+     *    各一根从弧内侧指向圆心的短直线（见 [reticleTickRibbons]）。
+     *
+     * 两者的**线宽与颜色完全相同**：宽度都取 [NavSphereSpec.RETICLE_LINE_DEGREES]，
+     * 颜色由同一份材质给（[com.spacetraveler.navsphere.adapter.NavSphereRig] 的准星材质）。
+     * 参考图里刻度是手绘的、有粗细色差 —— 需求要求实现时抹平这一点。
+     *
+     * 旧实现是四条中空短线（十字）：那组臂现在**不画**，但它的外沿仍决定圆弧半径
+     * （直径取旧十字直径的 1/2），见 [NavSphereSpec.LEGACY_CROSSHAIR_OUTER_DEGREES]。
+     *
+     * ## 为什么按"方位角"而不是四条轴
+     *
+     * 圆弧上的点不再落在任何一条正交轴上，所以逐点按极角 + 方位角构造方向；
+     * 相邻两点之间复用 [ribbonBetween] 得到一条等宽细带，角宽规律与逃逸圈同一套
+     * （推导见 [NavSphereSpec.unitSphereWidth]）。
+     *
+     * @return 圆弧 [NavSphereSpec.RETICLE_ARC_SEGMENTS] 条 + 刻度 [NavSphereSpec.RETICLE_TICK_COUNT] 条
+     *   （圆弧逆时针，缺口处断开；刻度按方位表顺序）
      */
-    fun reticleRibbons(): List<SphereRibbon> {
-        val armAxes =
-            listOf(
-                Vec3.UP,
-                Vec3(0f, -1f, 0f),
-                Vec3(1f, 0f, 0f),
-                Vec3(-1f, 0f, 0f),
-            )
+    fun reticleRibbons(): List<SphereRibbon> =
+        reticleArcRibbons() + reticleTickRibbons()
+
+    /**
+     * 准星圆弧那 270° 的细带（逆时针，缺口处断开）。
+     *
+     * `internal` 不是为了隐藏 API，而是为了让单测能**只**检查圆弧：
+     * [reticleRibbons] 把圆弧与刻度拼在一起，混着测会把"缺口在哪"算偏。
+     *
+     * @return [NavSphereSpec.RETICLE_ARC_SEGMENTS] 条细带
+     */
+    internal fun reticleArcRibbons(): List<SphereRibbon> {
+        val segments = NavSphereSpec.RETICLE_ARC_SEGMENTS.coerceAtLeast(4)
         val halfWidth = NavSphereSpec.unitSphereWidth(NavSphereSpec.RETICLE_LINE_DEGREES) * 0.5f
-        val startRad = toRadians(NavSphereSpec.RETICLE_GAP_DEGREES)
-        val endRad = toRadians(NavSphereSpec.RETICLE_GAP_DEGREES + NavSphereSpec.RETICLE_ARM_DEGREES)
-        return armAxes.mapNotNull { armAxis ->
-            val start = directionFromForward(armAxis, startRad)
-            val end = directionFromForward(armAxis, endRad)
-            ribbonBetween(start, end, halfWidth)
+        val polarRad = toRadians(NavSphereSpec.RETICLE_ARC_RADIUS_DEGREES)
+        val spanRad = toRadians(NavSphereSpec.RETICLE_ARC_DEGREES)
+        val gapCenterRad = toRadians(NavSphereSpec.RETICLE_ARC_GAP_CENTER_DEGREES)
+        // 从缺口的一侧起算，再走满 span：末点与起点之间正好留下 (360° − span) 的缺口，
+        // 且缺口以 `gapCenterRad` 为中点
+        val startRad = gapCenterRad + (TWO_PI_FLOAT - spanRad) * 0.5f
+        val ribbons = ArrayList<SphereRibbon>(segments)
+        for (index in 0 until segments) {
+            val firstAzimuth = startRad + spanRad * index.toFloat() / segments.toFloat()
+            val secondAzimuth = startRad + spanRad * (index + 1).toFloat() / segments.toFloat()
+            val first = arcDirection(polarRad, firstAzimuth)
+            val second = arcDirection(polarRad, secondAzimuth)
+            // 缺口的两个端点之间不生成细带：`ribbonBetween` 会把它连成一条弦，把 3/4 填成整圈
+            ribbonBetween(first, second, halfWidth)?.let { ribbons.add(it) }
         }
+        return ribbons
+    }
+
+    /**
+     * 准星的四根**内指刻度**（径向短线，上 / 右 / 下 / 左）。
+     *
+     * ## 为什么不能用 [ribbonBetween]
+     *
+     * 那个函数取 `中点 × 弦方向` 当宽度方向；径向短线的"弦"也指向圆心，
+     * 两者几乎平行 ⇒ 叉积退化成零向量，会返回 `null`（刻度全丢）。
+     * 这里改为沿**方位角的切向**偏移：切线天然垂直于径向，球面上的线宽因此不被拉伸。
+     *
+     * ## 宽度必须与圆弧相同
+     *
+     * 半宽同样取 [NavSphereSpec.RETICLE_LINE_DEGREES] 的弦长一半。刻度与圆弧都在半径
+     * 1.1°–1.6° 之间，顶点到眼睛的距离几乎相同，所以同样的三维宽度就是同样的视觉粗细
+     * —— 需求"弧与刻度颜色、粗细相同"正是靠这一条成立的。
+     *
+     * @return 每个方位一条四边形细带（共 [NavSphereSpec.RETICLE_TICK_COUNT] 条）
+     */
+    internal fun reticleTickRibbons(): List<SphereRibbon> {
+        val halfWidth = NavSphereSpec.unitSphereWidth(NavSphereSpec.RETICLE_LINE_DEGREES) * 0.5f
+        val outerPolar = NavSphereSpec.RETICLE_ARC_RADIUS_DEGREES - NavSphereSpec.RETICLE_TICK_GAP_DEGREES
+        val innerPolar =
+            (outerPolar - NavSphereSpec.RETICLE_TICK_LENGTH_DEGREES)
+                .coerceAtLeast(NavSphereSpec.RETICLE_LINE_DEGREES)
+        return NavSphereSpec.RETICLE_TICK_AZIMUTHS_DEGREES.map { azimuthDegrees ->
+            val azimuthRad = toRadians(azimuthDegrees)
+            val outer = arcDirection(toRadians(outerPolar), azimuthRad)
+            val inner = arcDirection(toRadians(innerPolar), azimuthRad)
+            // 方位角的切向（单位向量）：arcDirection 对 azimuth 的导数方向
+            val side = (-Vec3.UP * sin(azimuthRad) + Vec3.RIGHT * cos(azimuthRad)).normalized()
+            val offset = side * halfWidth
+            SphereRibbon(listOf(outer + offset, outer - offset, inner - offset, inner + offset))
+        }
+    }
+
+    /** 单位球上"极角 [polarRad]、方位角 [azimuthRad]"的方向（船体局部坐标，0 = 上、+90 = 右）。 */
+    private fun arcDirection(polarRad: Float, azimuthRad: Float): Vec3 {
+        val side = Vec3.UP * cos(azimuthRad) + Vec3(1f, 0f, 0f) * sin(azimuthRad)
+        return (Vec3.FORWARD * cos(polarRad) + side * sin(polarRad)).normalized()
     }
 
     /**
@@ -223,10 +299,6 @@ object NavSphereGeometry {
     }
 
     // ---- 内部 ----
-
-    /** 单位球上"从局部正前方向某条垂直轴偏转 [angleRad]"的方向。 */
-    private fun directionFromForward(armAxis: Vec3, angleRad: Float): Vec3 =
-        (Vec3.FORWARD * cos(angleRad) + armAxis * sin(angleRad)).normalized()
 
     /** 圆周上第 [index] 个采样方向（世界坐标）。 */
     private fun ringDirection(

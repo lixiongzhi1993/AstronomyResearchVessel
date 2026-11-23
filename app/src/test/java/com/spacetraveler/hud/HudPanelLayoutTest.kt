@@ -1,5 +1,6 @@
 package com.spacetraveler.hud
 
+import com.spacetraveler.navigation.HudPlanetRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

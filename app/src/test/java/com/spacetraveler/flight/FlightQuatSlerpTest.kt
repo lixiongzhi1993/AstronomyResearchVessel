@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import com.spacetraveler.math.FlightQuat
 
 /**
  * 姿态插值（slerp）的单测。

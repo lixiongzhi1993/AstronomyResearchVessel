@@ -1,6 +1,8 @@
 package com.spacetraveler.warp
 
 import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.TierController
 
 /**
  * 跃迁时间线所处的阶段。
@@ -69,7 +71,7 @@ enum class WarpEvent {
 /**
  * 跃迁时间线：**只负责时间与相位**，不碰动力学、不碰渲染、不知道星表。
  *
- * ## 职责边界（与 [com.spacetraveler.flight.TierController] 的分工）
+ * ## 职责边界（与 [com.spacetraveler.drive.TierController] 的分工）
  *
  * | 谁 | 负责 |
  * | --- | --- |
@@ -109,9 +111,27 @@ class WarpTransit {
     var phase: WarpPhase = WarpPhase.IDLE
         private set
 
-    /** 当前锁定的目标；没有目标时为 `null`。 */
+    /** 当前这一**航段**锁定的目标；没有目标时为 `null`。 */
     var target: WarpTarget? = null
         private set
+
+    /**
+     * 导航显示用的目标：**玩家锁定那一刻的天文结构**。
+     *
+     * ## 为什么显示目标与飞行目标要分开（2026-11-15 决定）
+     *
+     * 分级下潜会把 [target] 换成下一级子结构（团 → 星系 → 行星系），但玩家在星图上
+     * 锁的是一个**光点**：那个光点下面有多少个行星系、最后落在哪一个，他在锁定那一刻
+     * 根本无从指定（也确实不该指定）。所以界面只报最初锁的那个结构名，
+     * 实际落点由后台链条（[com.spacetraveler.warp.WarpLanding]）逐级解到某个行星系。
+     *
+     * [target] 决定船头与剩余距离，本字段只决定 HUD / 导航栏写谁。
+     */
+    var displayTarget: WarpTarget? = null
+        private set
+
+    /** 导航栏该显示的目标：有显示目标就用它，否则退回飞行目标。 */
+    val navigationTarget: WarpTarget? get() = displayTarget ?: target
 
     /** 当前相位已经持续了多少秒。 */
     var phaseElapsedSeconds: Float = 0f
@@ -252,9 +272,73 @@ class WarpTransit {
     fun relaunchTo(newTarget: WarpTarget): Boolean {
         if (phase != WarpPhase.TRANSIT || !overshot) return false
         target = newTarget
+        // 越过之后重锁的是**更大一级**结构，显示目标也换成它
+        displayTarget = newTarget
         overshot = false
         clearArrivalGates()
         phaseElapsedSeconds = 0f
+        return true
+    }
+
+    /**
+     * 抵达**航点**之后接着飞下一个子结构（团 → 星系 → 行星系，§4.1）。
+     *
+     * ## 为什么必须单开一个入口
+     *
+     * [setTarget] 只允许在 [WarpPhase.IDLE] 换目标（充能 3 秒里目标不能跳）；
+     * [relaunchTo] 只允许在"越过之后升档"那个特定时机。而分级下潜发生在
+     * **刚到站的那一帧**（[WarpPhase.ARRIVED]）—— 既不是 IDLE，也不是越过。
+     *
+     * 换目标后：清掉抵达三把门、相位回到 [WarpPhase.TRANSIT]（**不重新充能**，
+     * 玩家没松过油门）、越过标记清掉。已飞距离由调用方归零（本类不持有它）。
+     *
+     * @param newTarget 下一级子结构（星系 / 行星系）
+     * @return 是否真的续上了；相位不是 [WarpPhase.ARRIVED] 时返回 `false`
+     */
+    fun continueTo(newTarget: WarpTarget): Boolean {
+        if (phase != WarpPhase.ARRIVED) return false
+        target = newTarget
+        overshot = false
+        clearArrivalGates()
+        phase = WarpPhase.TRANSIT
+        phaseElapsedSeconds = 0f
+        needsCharge = false
+        return true
+    }
+
+    /**
+     * **无目标跃迁**中重新捕获一个目标（§4.4 第 3 行："越界档自动捕获前方最近目标"）。
+     *
+     * 前提是目标已经被放开（[releaseOvershotTarget]）—— "朝目标跃迁中不自动重锁"
+     * 这条没有被放宽：有目标时本方法返回 `false`。
+     *
+     * @param newTarget 新锁定的目标（由调用方按当前档的 `jumpTargetKind` 检索）
+     * @return 是否真的锁上了；不在 TRANSIT / 已有目标 / 已越过时返回 `false`
+     */
+    fun adoptTarget(newTarget: WarpTarget): Boolean {
+        if (phase != WarpPhase.TRANSIT || overshot || target != null) return false
+        target = newTarget
+        // 无目标跃迁里捕获到的就是这一次的新锁定，显示目标也是它
+        displayTarget = newTarget
+        clearArrivalGates()
+        return true
+    }
+
+    /**
+     * 越过目标之后**放开**锁定，进入"无目标跃迁"（§4.4 第 2 行）。
+     *
+     * 与 [reset] 的区别：不退出跃迁、不改相位，飞船继续以当前档与速度飞。
+     * 目标清空之后 [tick] 的 `remainingSeconds == null` 分支会让时间线保持静止，
+     * 直到 [adoptTarget] 重新给一个目标。
+     *
+     * @return 是否真的放开了；没有越过目标时返回 `false`（不允许拿它当"取消锁定"用）
+     */
+    fun releaseOvershotTarget(): Boolean {
+        if (!overshot) return false
+        target = null
+        displayTarget = null
+        overshot = false
+        clearArrivalGates()
         return true
     }
 
@@ -274,7 +358,37 @@ class WarpTransit {
         if (phase != WarpPhase.IDLE) return false
         if (target?.id == newTarget?.id) return false
         target = newTarget
+        // 换锁 = 重新选"我要去哪一座天文结构"，显示目标跟着换
+        displayTarget = newTarget
         clearArrivalGates()
+        return true
+    }
+
+    /**
+     * 用**同一个 id**的最新几何替换锁定目标，不动相位、不清到站闸门。
+     *
+     * ## 为什么不能复用 [setTarget]
+     *
+     * 星体的方向与距离随船位每帧变化（`systemBodyTargetsOf` 用 `SystemSkyFromCruise`
+     * 的实时船位算出来），而 [setTarget] 对"同 id"直接返回 `false` —— 它表达的是
+     * **换目标**（还会 `clearArrivalGates`）。锁着的那一颗要的是"还是它，只是它动了"，
+     * 所以必须走这条单独的路。
+     *
+     * ## 不加这条路会怎样（BUG-0063）
+     *
+     * 锁定那一刻的 `direction` / `distanceLightYears` 留在目标里再也不变：
+     * 目标光点钉在导航球面上不动，HUD 的"偏 X°"冻成一个常数。
+     * 实测船位从 352 AU 飞到 363 AU（船头未变），读数一位都没变。
+     *
+     * @param fresh 同一 id 的最新星体目标（来自本帧的星体表）
+     * @return 是否真的替换了；id 不一致、或当前没有锁定目标时返回 `false`
+     */
+    fun refreshLockedTargetGeometry(fresh: WarpTarget): Boolean {
+        val current = target ?: return false
+        if (current.id != fresh.id) return false
+        target = fresh
+        // 显示目标可能是同一条航段上更粗的一级（航点下潜之后），同 id 才一起刷新
+        if (displayTarget?.id == fresh.id) displayTarget = fresh
         return true
     }
 
@@ -305,12 +419,16 @@ class WarpTransit {
      * @param remainingSeconds 到目标还剩多少秒；`null` = 不知道（速度为 0 / 没有目标）
      * @param targetReady 目标位置的天体**是否已经加载完成**；`false` 时不开倒计时、不到站，
      *   只把 [awaitingTargetLoad] 标起来（见该属性的注释）
+     * @param exitWindowAllowed 本段终点**是否就是最终下行星系**（`true` 才开 10 s 退出窗口）。
+     *   上级结构（星系团 / 星系）的到站是**航点**：那一刻要接着降档下潜，不是退出跃迁。
+     *   见 [WarpEvent.ARRIVED] 与 `docs/design/galaxy-model-and-approach.md` §4.1。
      * @return 本帧发生的一次性事件，见 [WarpEvent]
      */
     fun tick(
         deltaSeconds: Float,
         remainingSeconds: Double?,
         targetReady: Boolean = true,
+        exitWindowAllowed: Boolean = true,
     ): WarpEvent {
         if (deltaSeconds <= 0f || !deltaSeconds.isFinite()) return WarpEvent.NONE
         val delta = deltaSeconds.coerceAtMost(MAX_STEP_SECONDS)
@@ -381,12 +499,20 @@ class WarpTransit {
                     matchingSecondsLeft = remainingSeconds
                     return WarpEvent.NONE
                 }
-                // ---- ④ 两个前提都满足：打开 10 秒退出窗口 ----
+                // ---- ④ 两个前提都满足：本段终点到了 ----
                 // 本帧只开窗（HUD 立刻显示 10.0 s），倒计时从下一帧开始减
                 awaitingDistanceMatch = false
                 matchingSecondsLeft = null
-                exitWindowSecondsLeft = COUNTDOWN_SECONDS
-                return WarpEvent.NONE
+                if (exitWindowAllowed) {
+                    exitWindowSecondsLeft = COUNTDOWN_SECONDS
+                    return WarpEvent.NONE
+                }
+                // 航点：**不开窗口**，直接判到站，让调用方降档转向下一级子结构。
+                // 旧实现无论哪一级只要剩余归零就开窗，于是团 / 星系的到站被当成"终点"，
+                // 玩家在最高档就看到 10 s 倒计时，拉杆跳出后落在虚空（2026-11-15 修正）。
+                exitWindowSecondsLeft = null
+                phase = WarpPhase.ARRIVED
+                return WarpEvent.ARRIVED
             }
 
             WarpPhase.IDLE, WarpPhase.ARRIVED, WarpPhase.MISSED -> Unit
@@ -399,13 +525,21 @@ class WarpTransit {
      *
      * 铁律：**取消也落在超巡**（方案 §7.1），由调用方负责切档。
      *
+     * @param retainTarget `true` = **保留锁定**（中途跳出跃迁，目标还在前方）。
+     *   目标锁定的解除只有三条路：手动解除、抵达目的地、错过目的地（2026-11-15 决定）。
+     *   半路拉杆退出不是其中任何一条，所以旧实现"abort 顺手清目标"会把玩家的锁定偷走 ——
+     *   跳出后重新推杆还得再锁一次。
      * @return 是否真的取消了一个进行中的跃迁
      */
-    fun abort(): Boolean {
+    fun abort(retainTarget: Boolean = false): Boolean {
         if (phase != WarpPhase.ALIGNING && phase != WarpPhase.CHARGING && phase != WarpPhase.TRANSIT) {
             return false
         }
+        val keptTarget = if (retainTarget) target else null
+        val keptDisplayTarget = if (retainTarget) displayTarget else null
         resetToIdle()
+        target = keptTarget
+        displayTarget = keptDisplayTarget
         return true
     }
 
@@ -418,6 +552,7 @@ class WarpTransit {
     private fun resetToIdle() {
         phase = WarpPhase.IDLE
         target = null
+        displayTarget = null
         overshot = false
         awaitingTargetLoad = false
         phaseElapsedSeconds = 0f
@@ -446,41 +581,35 @@ class WarpTransit {
     }
 
     /**
-     * 一行状态文本（HUD 用）。
+     * 跃迁时间线此刻的**结构化状态**（不给措辞）。
      *
      * 说得清"现在在等什么"比说得漂亮重要：玩家在充能时最想知道的是"还要几秒"。
+     * 那句话由 `readout.ReadoutTexts.warpStatus` 按界面语言渲染；
+     * 日志仍取中文那一份（`readout.statusText()` 扩展）。
      */
-    fun statusText(): String =
-        when (phase) {
-            WarpPhase.IDLE ->
-                target?.let {
-                    // 星体只能锁定、不能跃迁（`WarpTargetKind.isCelestialBody`）：
-                    // 写成"推到底升档"会让玩家推杆后以为控件失灵
-                    if (it.kind.isCelestialBody) {
-                        "已锁定 ${it.name}（星体，不参与跃迁）"
-                    } else {
-                        "已锁定 ${it.name}（推到底升档）"
-                    }
-                } ?: "未锁定目标"
-            WarpPhase.ALIGNING ->
-                "正在对准 ${target?.name ?: ""} · ${formatSeconds(ALIGN_SECONDS - phaseElapsedSeconds)}"
-            WarpPhase.CHARGING ->
-                "对齐充能 ${formatSeconds(phaseElapsedSeconds)} / ${formatSeconds(CHARGE_SECONDS)}"
-            WarpPhase.TRANSIT ->
-                when {
-                    overshot -> "已越过 ${target?.name ?: "目标"} · 拉回油门退出（将停在虚空）"
-                    awaitingTargetLoad -> "抵达 ${target?.name ?: "目标"} · 正在加载目标天体…"
-                    exitWindowSecondsLeft != null ->
-                        "抵达窗口 ${formatSeconds(exitWindowSecondsLeft!!)} · 拉回油门即抵达"
-                    awaitingDistanceMatch ->
-                        "匹配速度与距离… ${
-                            matchingSecondsLeft?.let { formatSeconds(it) } ?: "-"
-                        }"
-                    else -> "跃迁中 · ${target?.name ?: ""}"
-                }
-            WarpPhase.ARRIVED -> "已抵达 ${target?.name ?: ""}"
-            WarpPhase.MISSED -> "已越过 ${target?.name ?: "目标"}"
-        }
+    fun status(): WarpStatus =
+        WarpStatus(
+            phase = phase,
+            targetName = navigationTarget?.name,
+            // 星体只能锁定、不能跃迁（`WarpTargetKind.isCelestialBody`）：
+            // 写成"推到底升档"会让玩家推杆后以为控件失灵
+            targetIsCelestialBody = target?.kind?.isCelestialBody == true,
+            secondsLeft =
+                when (phase) {
+                    WarpPhase.ALIGNING -> (ALIGN_SECONDS - phaseElapsedSeconds).toDouble()
+                    WarpPhase.TRANSIT -> exitWindowSecondsLeft
+                    else -> null
+                },
+            elapsedSeconds = phaseElapsedSeconds.toDouble(),
+            totalSeconds = CHARGE_SECONDS.toDouble(),
+            overshot = overshot,
+            awaitingTargetLoad = awaitingTargetLoad,
+            awaitingDistanceMatch = awaitingDistanceMatch,
+            matchingSecondsLeft = matchingSecondsLeft,
+        )
+
+    /** 状态文本里的目标名：优先显示最初锁定的天文结构（见 [displayTarget]）。 */
+    private fun displayNameOf(fallback: String = ""): String = navigationTarget?.name ?: fallback
 
     companion object {
 

@@ -1,9 +1,17 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.warp.WarpPhase
+import com.spacetraveler.warp.WarpTargeting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.TierShiftReason
 
 /**
  * 档位状态机与 [FlightSession] 的接线单测。
@@ -110,7 +118,8 @@ class FlightSessionTierTest {
         // 速度仍停在 1.2×10²⁰ km/s，25 s 内一个数字没动（Float ULP 8.8e12 吃掉了 115 km/s 的步长）。
         // 修复有两条：① 速度分量改 Double；② 降档时把速度重标定到新档。
         // 这条用例同时守住两者：只要速度没落回亚光速量级就会挂。
-        val session = FlightSession()
+        // 2026-11-18 起"进跃迁档必须有目标"，所以这条用例给一张目标表（否则永远停在超巡）
+        val session = FlightSession(targeting = clusterAheadTargeting())
         session.setThrottleLever(1f)
         var seconds = 0f
         while (session.tier() != ThrottleTier.JUMP_CLUSTER && seconds < 60f) {
@@ -126,9 +135,10 @@ class FlightSessionTierTest {
             session.state.value.velocity.forwardKmPerSecond > 1e16,
         )
 
-        // 拉到降档档位，逐级降到底（一档一秒，四档约 4 s）
+        // 拉到降档档位，逐级降到底（跃迁途中的降档由 `downshiftWarpIfLeverPulledBack` 独占，
+        // 节拍是 2 s 一档：8 个跃迁档降到超巡要 16 s，所以这里给 60 s 的余量）
         session.setThrottleLever(0f)
-        repeat(400) { session.advanceBy(frame) }
+        repeat(3_600) { session.advanceBy(frame) }
         assertEquals(ThrottleTier.SUBLIGHT, session.tier())
         assertTrue(
             "降到底后速度必须回到亚光速量级，实际 ${session.state.value.velocity.forwardKmPerSecond}",
@@ -230,8 +240,9 @@ class FlightSessionTierTest {
 
     @Test
     fun `降档逐级进行，不会一帧连降到底`() {
-        // 缺陷现场：JUMP_CLUSTER → JUMP_GALAXY → JUMP_SYSTEM → SUPERCRUISE → SUBLIGHT
-        // 全在 55 ms 内完成（日志 15:46:01.481 → .536）。
+        // 缺陷现场：团跃迁 → 星系跃迁 → 行星系跃迁 → 超巡 → 亚光速 全在 55 ms 内完成
+        // （日志 15:46:01.481 → .536）。2026-11-15 档位扩到 8 个跃迁档之后，
+        // "一档一秒"的节拍不变，只是要走的台阶更多（团 → 星系群 是相邻的一档）。
         val session = FlightSession()
         session.setTier(ThrottleTier.JUMP_CLUSTER)
         session.setThrottleLever(0f)
@@ -242,7 +253,7 @@ class FlightSessionTierTest {
 
         // 再半秒：只降**一档**，不是一路到底
         repeat(30) { session.advanceBy(frame) }
-        assertEquals("按住满一秒只降一档", ThrottleTier.JUMP_GALAXY, session.tier())
+        assertEquals("按住满一秒只降一档", ThrottleTier.JUMP_GROUP, session.tier())
     }
 
     @Test
@@ -250,7 +261,10 @@ class FlightSessionTierTest {
         // 需求原文：「当前无限加速的升档速度太快」。
         // 一档的时间 = 加速度斜坡爬满（FULL_RAMP_SECONDS 2.6 s）+ 越界档按住 1.8 s ≈ 4.4 s，
         // 四跳合计约 17 s。上限放到 30 s 是给读数余量，不是"允许更慢"。
-        val session = FlightSession()
+        //
+        // 2026-11-18 起**必须带目标**：满杆而船头 8° 内没有可捕获目标时规则挡在超巡
+        // （A3 升档意图门槛，见 `advanceTier`），所以这个"节拍"用例要给它一个落点。
+        val session = FlightSession(targeting = clusterAheadTargeting())
         session.setThrottleLever(1f)
         var seconds = 0f
         while (session.tier() != ThrottleTier.JUMP_CLUSTER && seconds < 60f) {
@@ -261,6 +275,42 @@ class FlightSessionTierTest {
         assertTrue("四跳至少要 12 s，实际 ${seconds}s", seconds >= 12f)
         assertTrue("四跳不应超过 30 s，实际 ${seconds}s", seconds <= 30f)
     }
+
+    /**
+     * 满杆 90 s 而船头 8° 内没有目标：档位只能停在行星系超巡。
+     *
+     * 缺陷现场（2026-11-18 模拟器）：从 99 AU 处满杆直飞，A3 把补锁收到 8° 之后
+     * 没有兜底目标，代码却仍然 `setTier` 进跃迁档 —— 35 s 升到 `JUMP_OBSERVABLE`，
+     * 船被扔到 54 亿 AU 之外，且没有任何目标可回。
+     */
+    @Test
+    fun `没有目标时满杆只会停在超巡`() {
+        val session = FlightSession()
+        session.setThrottleLever(1f)
+        var rejected = false
+        repeat(90 * 60) {
+            session.advanceBy(frame)
+            // 这个标志只在本帧被拒时为真（下一帧复位），所以要在循环里采样
+            rejected = rejected || session.upshiftRejectedForNoTarget
+        }
+        assertEquals("没有目标就不许进跃迁档", ThrottleTier.SUPERCRUISE, session.tier())
+        assertTrue("必须报告过'无目标'拒绝（HUD / 日志的读数）", rejected)
+        assertEquals("不许开始充能", WarpPhase.IDLE, session.warp.phase)
+    }
+
+    /** 造一张"正前方一个星系团"的目标表（船头初始为 −Z）。 */
+    private fun clusterAheadTargeting(): WarpTargeting =
+        WarpTargeting(
+            listOf(
+                WarpTarget(
+                    id = "cluster:test",
+                    name = "Abell 1656",
+                    kind = WarpTargetKind.GALAXY_CLUSTER,
+                    direction = com.spacetraveler.math.Vec3(0f, 0f, -1f),
+                    distanceLightYears = 1.0e8,
+                ),
+            ),
+        )
 
     @Test
     fun `升档按住进度会在途中给出 0 到 1 之间的值`() {
@@ -387,6 +437,47 @@ class FlightSessionTierTest {
         session.setThrottleLever(1f)
         repeat(1_200) { session.advanceBy(frame) }
         assertEquals("锥外 20 s 推到底也必须留在亚光速", ThrottleTier.SUBLIGHT, session.tier())
+    }
+
+    @Test
+    fun `累计里程在没锁目标的巡航段也涨（天球跟随的位移尺子）`() {
+        // 2026-11-15 模拟器实测：`warpTravelledLightYears` 只在跃迁 / 充能期间累加，
+        // 星系档巡航推到 1.89e17 km/s 时它还是 0.000 ly —— 天球跟随拿它当位移尺子，
+        // 表现就是"飞到 2×10⁴ ly/s，天球一动不动"。
+        val session = FlightSession()
+        session.setThrottleLever(1f)
+        repeat(120) { session.advanceBy(frame) }
+        assertTrue(
+            "巡航段累计里程必须涨，实际 ${session.travelledLightYearsTotal} ly",
+            session.travelledLightYearsTotal > 0.0,
+        )
+        assertEquals(
+            "航段里程在没锁目标时不该涨（这条锁住两者的区别）",
+            0.0,
+            session.warpTravelledLightYears,
+            1e-12,
+        )
+    }
+
+    @Test
+    fun `累计里程只随前进分量涨，停船后基本不再变`() {
+        val session = FlightSession()
+        session.setThrottleLever(0.8f)
+        repeat(120) { session.advanceBy(frame) }
+        val cruising = session.travelledLightYearsTotal
+        assertTrue("前置：巡航段必须有里程，实际 $cruising", cruising > 0.0)
+
+        session.press(FlightOperation.STOP)
+        repeat(600) { session.advanceBy(frame) }
+        val stopped = session.travelledLightYearsTotal
+        assertTrue("松杆后还会滑行一段（一阶衰减），里程应继续涨一点", stopped > cruising)
+
+        repeat(300) { session.advanceBy(frame) }
+        val after = session.travelledLightYearsTotal
+        assertTrue(
+            "停稳 5 s 内的残速里程必须远小于巡航段（实际增量 ${after - stopped} ly，巡航 $cruising ly）",
+            after - stopped < cruising * 1e-3,
+        )
     }
 }
 

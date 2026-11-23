@@ -9,7 +9,7 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
-import com.spacetraveler.surface.WindowViewport
+import com.spacetraveler.math.WindowViewport
 import com.spacetraveler.window.activity.DEFAULT_EYE_TRUST_HYSTERESIS_SECONDS
 import com.spacetraveler.window.activity.EyeTrustGate
 import com.spacetraveler.window.activity.EyeTrustPhase
@@ -23,6 +23,7 @@ import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
 import com.spacetraveler.window.session.PortholeRegistry
+import com.spacetraveler.window.session.PortholeRegistrySubscription
 import kotlin.math.abs
 import kotlin.math.max
 
@@ -80,6 +81,15 @@ class PortholeScene(
 
     /** 已经订阅过的注册表，避免重复注册监听。 */
     private var attachedRegistry: PortholeRegistry? = null
+
+    /**
+     * 注册表订阅的成对持有者（缺口 #34，`P4-D4`）。
+     *
+     * 场景会随房间重扫 / 画质切换被重建，**旧实例必须摘掉监听**，否则它继续收到快照、
+     * 在同一份 `content` 上再建一遍窗（窗画两遍），并且把原生网格一直占着。
+     * 订阅逻辑本身是纯 Kotlin（`PortholeRegistrySubscription`），有 JVM 单测。
+     */
+    private val registrySubscription = PortholeRegistrySubscription { snapshot -> sync(snapshot) }
 
     /**
      * 舷窗 id → 上一次判定的"眼睛在房间侧"。
@@ -205,6 +215,22 @@ class PortholeScene(
      */
     private val pendingBuilds = PortholeBuildQueue()
 
+    /**
+     * 实体树已建好、**窗面内容还没灌**的窗（第二阶段的队列）。
+     *
+     * ## 为什么把一扇窗拆成两帧
+     *
+     * 冷启动实测一扇窗的最坏成本：建实体树 ~1.0 s + 灌窗面（窗面 / 边框 / 轮廓三次
+     * 原生创建）~2.0 s。放在一帧里就是 3 s 的主线程占用，与同帧的首次巡航逻辑
+     * 叠加会逼近 WindowManager 的 5 s 输入分发超时（BUG-0049 残余）。
+     * 拆开之后单帧峰值 = max(1.0 s, 2.0 s)，而且"先建树"的那一帧结束时窗已经占位
+     * （玩家看到的是玻璃洞，不是空气），下一帧再灌内容不会有跳变。
+     */
+    private val pendingFirstUpdate = PortholeBuildQueue()
+
+    /** [pendingFirstUpdate] 里的窗 id：`sync` 见到它们要跳过刷新，否则会把两段又并回一帧。 */
+    private val stagedFirstUpdateIds = HashSet<Long>()
+
     /** 本次会话已经建成的窗数（调试读数：证明是逐帧建的，不是一帧建完）。 */
     private var builtWindowCount = 0
 
@@ -214,14 +240,29 @@ class PortholeScene(
     /**
      * 订阅注册表并立即同步一次。
      *
-     * 幂等：同一个注册表重复调用只订阅一次。
+     * 幂等：同一个注册表重复调用只订阅一次；换了另一份注册表会先摘掉旧的。
+     * 与 [detach] / [destroy] 成对：场景重建时必须销毁旧实例（组合根负责），
+     * 否则旧监听会留在表里继续建窗（缺口 #34）。
      */
     fun attach(registry: PortholeRegistry) {
         if (attachedRegistry === registry) return
         attachedRegistry = registry
-        registry.addListener { snapshot -> sync(snapshot) }
-        sync(registry.snapshot())
+        registrySubscription.subscribe(registry)
     }
+
+    /**
+     * 摘掉注册表监听，但**不销毁**实体。
+     *
+     * 幂等。`destroy()` 内部也会调用它 —— 正常情况下调用方只需要 `destroy()`；
+     * 单独需要"停收通知但仍保留场景"时才用它。没有它，[attach] 的反向就一直缺着。
+     */
+    fun detach() {
+        attachedRegistry = null
+        registrySubscription.detach()
+    }
+
+    /** 是否还订阅着注册表（调试读数 / 单测判据用）。 */
+    fun isAttached(): Boolean = attachedRegistry != null
 
     /**
      * 把场景对齐到给定的舷窗快照。
@@ -246,27 +287,44 @@ class PortholeScene(
                 continue
             }
             // 已存在的窗：只做"刷新"（形状 / 位姿没变时几乎零成本）
+            // 树刚建好、窗面还没灌的那一帧不能在这里刷新：那会把第二阶段的 ~2 s 拉回这一帧
+            if (record.id in stagedFirstUpdateIds) continue
             updateVisual(record, existing)
         }
         pendingBuilds.retainOnly(alive)
-        if (queued > 0 || !pendingBuilds.isEmpty) {
+        pendingFirstUpdate.retainOnly(alive)
+        stagedFirstUpdateIds.retainAll(alive)
+        if (queued > 0 || !pendingBuilds.isEmpty || !pendingFirstUpdate.isEmpty) {
             Log.i(
                 TAG_PORTHOLE_SCENE,
-                "PORTHOLE-SCENE: 建窗排队 本次入队=$queued 待建=${pendingBuilds.size} 已建成=$builtWindowCount",
+                "PORTHOLE-SCENE: 建窗排队 本次入队=$queued 待建树=${pendingBuilds.size} " +
+                    "待灌窗面=${pendingFirstUpdate.size} 已建成=$builtWindowCount",
             )
         }
     }
 
     /**
-     * 推进分帧建窗：把 [pendingBuilds] 里的窗逐个建成（每帧最多跑 [budgetMs] 毫秒）。
+     * 还有多少扇窗排在建窗队列里（0 = 全部建成）。
      *
-     * ## 为什么要预算而不是"每帧一扇"
+     * 组合根用它决定"能不能开始做别的后台重活"：冷启动时建窗是主线程的重活，
+     * HUD 贴图的后台创建会抢同一个 CPU（模拟器只有几个核），同帧并行会让单扇窗
+     * 从 0.7 s 涨到 3 s（实测）。
+     */
+    fun pendingBuildCount(): Int = pendingBuilds.size + pendingFirstUpdate.size
+
+    /**
+     * 推进分帧建窗：一帧只做**一块**重活（建树 / 灌窗面），见 [pendingFirstUpdate]。
      *
-     * 单扇窗的成本本身可能远超一帧（冷启动实测最高 5.4 s，BUG-0049 §3.5），
-     * 所以"一帧一扇"只是让总量摊开，并不保证不越 5 s。这里再加一条：
-     * **建完一扇就检查预算**，超了立刻返回，剩下的留给下一帧 —— 让单帧占用可预测。
+     * ## 两个阶段
      *
-     * 但**至少建一扇**：否则单扇成本 > 预算时会被永久卡住（永远不建）。
+     * | 阶段 | 做什么 | 冷启动单扇代价 |
+     * | --- | --- | --- |
+     * | 一 | `ensureVisual`：实体树 + 宇宙世界（多次原生网格创建） | ~1.0 s |
+     * | 二 | `updateVisual`：窗面 / 边框 / 轮廓 | ~2.0 s |
+     *
+     * 阶段二**优先**：树已经建好的窗已经占了资源，越早灌完越早出画面。
+     * 阶段二做完这一帧就返回；阶段一在预算内可以连做几扇的树（单扇树 ~1 s，
+     * 预算到了就停，至少做一扇 —— 否则单扇树 > 预算时会永久卡住）。
      *
      * ## 调用约束
      *
@@ -274,33 +332,52 @@ class PortholeScene(
      * 新建的窗这一帧就能参与活跃度判定，不会出现"先关着一帧再开"的闪。
      *
      * @param budgetMs 本次最多占用多少毫秒（默认 [PORTHOLE_BUILD_BUDGET_MS]）
-     * @return 本次建成的窗数（0 = 队列空或没预算）
+     * @return 本次做过的重活块数（0 = 两个队列都空）
      */
     fun pumpPendingBuilds(budgetMs: Long = PORTHOLE_BUILD_BUDGET_MS): Int {
-        if (pendingBuilds.isEmpty) return 0
+        if (pendingBuilds.isEmpty && pendingFirstUpdate.isEmpty) return 0
         val startNanos = System.nanoTime()
-        var built = 0
-        while (true) {
-            val elapsedMs = (System.nanoTime() - startNanos) / NANOS_PER_MILLISECOND
-            if (built > 0 && elapsedMs >= budgetMs) break
-            val record = pendingBuilds.poll() ?: break
-            val visual = ensureVisual(record)
-            if (visual != null) {
+        // ① 阶段二：灌一扇窗的窗面内容，这一帧就到这里（它是更贵的一块）
+        pendingFirstUpdate.poll()?.let { record ->
+            val visual = visuals[record.id]
+            if (visual == null) {
+                // 树被销毁了（窗被删 / 换墙重建）：退回阶段一重新建
+                stagedFirstUpdateIds.remove(record.id)
+                pendingBuilds.enqueue(listOf(record))
+            } else {
                 updateVisual(record, visual)
-                built++
+                stagedFirstUpdateIds.remove(record.id)
                 builtWindowCount++
+                logPumpBuild(1, "灌窗面", startNanos)
+                return 1
             }
         }
-        if (built > 0) {
-            val pumpMs = (System.nanoTime() - startNanos) / NANOS_PER_MILLISECOND
-            if (pumpMs > maxPumpBuildMs) maxPumpBuildMs = pumpMs
-            Log.i(
-                TAG_PORTHOLE_SCENE,
-                "PORTHOLE-SCENE: 分帧建窗 本次=$built 扇 耗时=${pumpMs}ms " +
-                    "待建=${pendingBuilds.size} 已建成=$builtWindowCount 累计最坏=${maxPumpBuildMs}ms",
-            )
+        // ② 阶段一：只建树，窗面留到下一帧
+        var staged = 0
+        while (true) {
+            val elapsedMs = (System.nanoTime() - startNanos) / NANOS_PER_MILLISECOND
+            if (staged > 0 && elapsedMs >= budgetMs) break
+            val record = pendingBuilds.poll() ?: break
+            if (ensureVisual(record) != null) {
+                pendingFirstUpdate.enqueue(listOf(record))
+                stagedFirstUpdateIds.add(record.id)
+                staged++
+            }
         }
-        return built
+        if (staged > 0) logPumpBuild(staged, "建树", startNanos)
+        return staged
+    }
+
+    /** 建窗打点（分阶段）。`本次` 与 `阶段` 一起看才知道这一帧贵在哪个阶段。 */
+    private fun logPumpBuild(count: Int, stage: String, startNanos: Long) {
+        val pumpMs = (System.nanoTime() - startNanos) / NANOS_PER_MILLISECOND
+        if (pumpMs > maxPumpBuildMs) maxPumpBuildMs = pumpMs
+        Log.i(
+            TAG_PORTHOLE_SCENE,
+            "PORTHOLE-SCENE: 分帧建窗 阶段=$stage 本次=$count 扇 耗时=${pumpMs}ms " +
+                "待建树=${pendingBuilds.size} 待灌窗面=${pendingFirstUpdate.size} " +
+                "已建成=$builtWindowCount 累计最坏=${maxPumpBuildMs}ms",
+        )
     }
 
     /**
@@ -729,8 +806,14 @@ class PortholeScene(
     /** 当前的强制侧（`null` = 自动）；调试读数用。 */
     fun forcedFaceSide(): Boolean? = forcedSide
 
-    /** 释放全部实体与网格资源（场景销毁时调用）。 */
+    /**
+     * 释放全部实体与网格资源，并**摘掉注册表监听**（场景销毁时调用）。
+     *
+     * 为什么把摘监听放在这里而不是只靠调用方记得 `detach()`：销毁是唯一必经的收尾点，
+     * 漏一次就会留下一个永久监听（缺口 #34）。`destroy()` 幂等，重复调用安全。
+     */
     fun destroy() {
+        detach()
         visuals.keys.toList().forEach { id ->
             visuals.remove(id)?.destroy()
             removeUniverseWorld(id)
@@ -740,6 +823,8 @@ class PortholeScene(
         faceSides.clear()
         roomSideSigns.clear()
         pendingBuilds.clear()
+        pendingFirstUpdate.clear()
+        stagedFirstUpdateIds.clear()
     }
 
     /** 删掉已经不在快照里的舷窗实体。 */

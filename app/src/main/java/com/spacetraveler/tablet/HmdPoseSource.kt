@@ -2,7 +2,7 @@ package com.spacetraveler.tablet
 
 import android.util.Log
 import com.pico.spatial.tracking.hmd.HMDTrackingProvider
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVec3
 

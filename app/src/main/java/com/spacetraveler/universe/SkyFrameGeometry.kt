@@ -1,9 +1,9 @@
 package com.spacetraveler.universe
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
-import com.spacetraveler.surface.WindowViewport
+import com.spacetraveler.math.WindowViewport
 
 /**
  * 「天球坐标 → Stage 坐标」的**唯一换算处**：天体摆位与 T2 窗面投影都走这里。
@@ -15,7 +15,7 @@ import com.spacetraveler.surface.WindowViewport
  * | 天球（宇宙） | 天体、星点、银河 | `SkyBody.direction`、`SystemSkyFromCruise` 的方向 |
  * | Stage（房间） | 房间、舷窗、眼睛 | 实体 Transform、`WindowViewport` |
  *
- * 两者之间差一个姿态旋转 `R`（`navigation/SkyFlightRig.skyRotation`，天球 → Stage）。
+ * 两者之间差一个姿态旋转 `R`（`navigation/adapter/SkyFlightRig.skyRotation`，天球 → Stage）。
  * 玩家转身时**房间不动、宇宙动**（`docs/design/navigation.md` §0.1），
  * 所以天球里的内容必须先乘 `R` 才能写进房间的 Transform。
  *

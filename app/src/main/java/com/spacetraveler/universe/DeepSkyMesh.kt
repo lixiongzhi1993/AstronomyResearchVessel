@@ -156,11 +156,14 @@ fun createDeepSkyMesh(
  * 深空四边形最大半角 12°，最远顶点到 `tan(12°) ≈ 0.21` 倍半径之外；这里直接取整球，
  * 偏大只影响视锥剔除、不影响绘制。
  *
+ * 盒心必须是实体原点（`BoundingBox(中心, 半尺寸)` 的第一个参数是中心，见 KB C77 /
+ * BUG-0164）；旧写法把 `(-r,-r,-r)` 当中心，盒落到 `(-2r..0)³`。
+ *
  * @param radiusM 深空层球半径（米）
  */
 fun deepSkyBoundingBox(radiusM: Float): BoundingBox =
     BoundingBox(
-        Vector3(-radiusM, -radiusM, -radiusM),
+        Vector3.ZERO,
         Vector3(radiusM, radiusM, radiusM),
     )
 

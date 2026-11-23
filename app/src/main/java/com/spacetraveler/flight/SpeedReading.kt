@@ -1,9 +1,11 @@
-﻿package com.spacetraveler.flight
+package com.spacetraveler.flight
 
+import com.spacetraveler.drive.SpeedUnit
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.roundToLong
+import com.spacetraveler.drive.ThrottleTier
 
 /**
  * 速度读数：把**语义速度**（内部唯一单位 km/s）换成玩家能读的形式。
@@ -23,12 +25,14 @@ import kotlin.math.roundToLong
  * | --- | --- |
  * | 亚光速 | `km/s` |
  * | 行星系超巡 | `c`（光速倍数） |
- * | 行星系跃迁 | `ly/s` |
- * | 星系跃迁 | `kly/s` |
- * | 星系团跃迁 | `Mly/s` |
+ * | 恒星际 / 星区 / 星系内跃迁 | `ly/s` |
+ * | 星系际 / 星系群 / 星系团跃迁 | `kly/s` |
+ * | 超星系团 / 可观测宇宙跃迁 | `Mly/s` |
  *
  * 按档位选而不是按大小选，是因为同一档内玩家需要**同一个刻度感**
  * （超巡读数从 0.001c 一路涨到 2001c，中途换成 km/s 会让人瞬间失去比较基准）。
+ * 单位由档位自己声明（[ThrottleTier.speedUnit]）：2026-11-15 档位数从 4 个跃迁档
+ * 扩到 8 个之后，"每个档配哪个单位"是一张表，不该再散落在一个 `when` 里。
  *
  * @param value 换算到 [unit] 之后的数值
  * @param unit 显示单位
@@ -60,39 +64,8 @@ data class SpeedReading(
          * @param kmPerSecond 语义速度（km/s），可以是负值（后退）
          */
         fun of(tier: ThrottleTier, kmPerSecond: Double): SpeedReading =
-            when (tier) {
-                ThrottleTier.SUBLIGHT -> SpeedReading(kmPerSecond, SpeedUnit.KILOMETERS_PER_SECOND, tier)
-                ThrottleTier.SUPERCRUISE ->
-                    SpeedReading(kmPerSecond / ThrottleTier.LIGHT_SPEED_KM_PER_SECOND, SpeedUnit.LIGHT_SPEED, tier)
-                ThrottleTier.JUMP_SYSTEM ->
-                    SpeedReading(
-                        kmPerSecond / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR,
-                        SpeedUnit.LIGHT_YEARS_PER_SECOND,
-                        tier,
-                    )
-                ThrottleTier.JUMP_GALAXY ->
-                    SpeedReading(
-                        kmPerSecond / (1_000.0 * ThrottleTier.KILOMETERS_PER_LIGHT_YEAR),
-                        SpeedUnit.KILOLIGHT_YEARS_PER_SECOND,
-                        tier,
-                    )
-                ThrottleTier.JUMP_CLUSTER ->
-                    SpeedReading(
-                        kmPerSecond / (1_000_000.0 * ThrottleTier.KILOMETERS_PER_LIGHT_YEAR),
-                        SpeedUnit.MEGALIGHT_YEARS_PER_SECOND,
-                        tier,
-                    )
-            }
+            SpeedReading(kmPerSecond / tier.speedUnit.kilometersPerUnit, tier.speedUnit, tier)
     }
-}
-
-/** 速度显示单位。 */
-enum class SpeedUnit(val label: String) {
-    KILOMETERS_PER_SECOND("km/s"),
-    LIGHT_SPEED("c"),
-    LIGHT_YEARS_PER_SECOND("ly/s"),
-    KILOLIGHT_YEARS_PER_SECOND("kly/s"),
-    MEGALIGHT_YEARS_PER_SECOND("Mly/s"),
 }
 
 /**

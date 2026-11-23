@@ -1,11 +1,11 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.BodyScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * 气巨 / 冰巨的 **T1 球面代理顶点色**（阶段 L0）：纬向条带，不能长大陆。
@@ -24,14 +24,34 @@ class SphereProxyBandShellTest {
     )
     private val sun = DoubleVec3(0.0, 0.0, 1.0)
 
+    /**
+     * 任意方向都不出现**岩质大陆色**：气巨色板是"暗带 / 中间调 / 亮带 / 涡旋"四段暖色，
+     * 全部满足 `红 ≥ 绿 ≥ 蓝`；岩质色板（低地绿、深海蓝）一旦混进来，这条立刻失败。
+     *
+     * 这条是旧测试「左右镜像颜色相同」的替代：2026-11-16 起顶点色来自
+     * `PlanetSurfaceShader` 的 `GAS` 分支，湍流层让颜色对经度也有小幅依赖
+     * （子项目参考图本来就是这样），逐位镜像相等属于"自研第二套公式"。
+     */
     @Test
-    fun `同一纬度左右镜像的顶点颜色相同`() {
-        // 条带只依赖纬度：取左右镜像（y 与 z 相同 ⇒ 纬度与受光量都相同）
-        val dir = DoubleVec3(0.6, 0.3, 0.7416).normalized()
-        val mirror = DoubleVec3(-dir.x, dir.y, dir.z).normalized()
-        val first = SphereProxy.bandedShellColorAt(body, sun, dir)
-        val second = SphereProxy.bandedShellColorAt(body, sun, mirror)
-        assertTrue("条带色应与经度无关", abs(first.green - second.green) < 0.02f)
+    fun `任意方向都不出现岩质大陆色`() {
+        for (latitudeStep in -8..8) {
+            val latitude = latitudeStep / 8.0 * (Math.PI / 2) * 0.98
+            for (longitudeStep in 0..11) {
+                val longitude = longitudeStep / 12.0 * 2.0 * Math.PI
+                val direction =
+                    DoubleVec3(
+                        kotlin.math.cos(latitude) * kotlin.math.cos(longitude),
+                        kotlin.math.sin(latitude),
+                        kotlin.math.cos(latitude) * kotlin.math.sin(longitude),
+                    )
+                val color = SphereProxy.bandedShellColorAt(body, sun, direction)
+                assertTrue(
+                    "纬度 $latitude 经度 $longitude 处出现非气巨色序 " +
+                        "(${color.red}, ${color.green}, ${color.blue})",
+                    color.red >= color.green - 1e-4f && color.green >= color.blue - 1e-4f,
+                )
+            }
+        }
     }
 
     @Test

@@ -104,7 +104,7 @@ fun HomePage() {
                     }
                 }
             ) {
-                Text(if (stageOpened) "已在宇宙场景中" else "进入宇宙场景")
+                Text(if (stageOpened) stringResource(R.string.homepage_in_scene) else stringResource(R.string.homepage_enter_scene))
             }
 
             // 平板终端：Stage 里那块模拟平板。按钮在默认窗口、平板在 Stage，
@@ -120,7 +120,13 @@ fun HomePage() {
                     }
                 }
             ) {
-                Text(if (tabletSummoned) "平板已召唤 · 再召唤一次" else "打开平板终端")
+                Text(
+                    if (tabletSummoned) {
+                        stringResource(R.string.homepage_tablet_summoned)
+                    } else {
+                        stringResource(R.string.homepage_summon_tablet)
+                    }
+                )
             }
         }
 
@@ -150,12 +156,15 @@ fun HomePage() {
                 Button(
                     onClick = {
                         scope.launch {
-                            // Progressive 才有沉浸度：把房子渐隐，看外面。
-                            // 与上面那个 Mixed 入口并存，方便对照"产品形态"与"调试形态"。
-                            navigator.openUniverseStage(
-                                reason = "调试：进入场景",
-                                style = StageStyle.Progressive,
-                            )
+                            // 与产品入口同一条 Mixed，不再传 Progressive。
+                            //
+                            // 2026-11-14 对照（官方 stage 模板，同机、BOM 6.2.8，同一块 2 m 品红四边形）：
+                            // style=1（Mixed）截图品红 2 123 156 px；把清单改成 style=2、沉浸度 0 后，
+                            // 日志仍打印「已摆上」，截图品红 0 px，画面只剩房间。
+                            // 官方模板注释写的就是这条：Progressive 在沉浸度 0 = 只有真实环境、没有虚拟内容。
+                            // 本按钮以前传 Progressive，而 Stage 声明的初值是 0，所以点进来什么 3D 都没有
+                            // （BUG-0095 / KB C64）。文案不改，避免把 KB C57 的点击坐标挪走。
+                            navigator.openUniverseStage(reason = "调试：进入场景")
                         }
                     }
                 ) {

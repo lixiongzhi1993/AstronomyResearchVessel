@@ -24,6 +24,14 @@ import kotlin.math.roundToInt
  * @param green 顶点色绿分量（0–1，已乘亮度）
  * @param blue 顶点色蓝分量（0–1，已乘亮度）
  * @param label 显示名（面板与日志用），如 `Abell 1656 G3`
+ * @param rollDegrees 贴片绕自身视轴的**转角**（度，0–360）。
+ *
+ * 0 = 用 `voidGalaxyTangentBasis` 给的默认取向（四边形横边沿切向）。
+ * 星系在天上的**位置角是随机的**：同一格里烘死一个朝向、几百片排在一起，
+ * 会立刻读成"同一张图复制粘贴"（负责人 2026-11-16 11:56 的原话：
+ * 「星系贴图太统一了，应该形象各异，角度不同」）。所以转角与图集格一样由 id 派生。
+ *
+ * 默认值 0 让不需要转角的调用方（单颗目的地占位）不必关心它。
  */
 data class VoidGalaxy(
     val direction: Vec3,
@@ -33,6 +41,7 @@ data class VoidGalaxy(
     val green: Float,
     val blue: Float,
     val label: String,
+    val rollDegrees: Float = 0f,
 ) {
     /** 与另一颗星系的角距（度）：用来断言"它们没有挤在一起"。 */
     fun angularSeparationDegrees(other: VoidGalaxy): Float =
@@ -143,6 +152,7 @@ object VoidSkyLayout {
                 green = tint.green * GALAXY_BRIGHTNESS,
                 blue = tint.blue * GALAXY_BRIGHTNESS,
                 label = galaxy.name,
+                rollDegrees = rollDegreesOf(galaxy.id),
             )
         }
     }
@@ -167,5 +177,22 @@ object VoidSkyLayout {
         val jitter = (random.nextDouble() * 2.0 - 1.0).toFloat() * HALF_ANGLE_JITTER_DEG
         // 保留 3 位小数：日志里读得清，也避免浮点噪声让"同一个团两次"看起来略有不同
         return ((base + jitter).coerceAtLeast(MIN_HALF_ANGLE_DEG) * 1000f).roundToInt() / 1000f
+    }
+
+    /**
+     * 一个成员贴片绕自身视轴的转角（度，`0..360`）。
+     *
+     * 由星系 id 确定性派生：星系在天上的位置角是随机的，这一屏里"全都正着摆"
+     * 会读成同一张图复制粘贴（负责人 2026-11-16 11:56）。用**同一个** id 派生，
+     * 所以回访同一个团时每一片的朝向也不变。
+     *
+     * 保留 2 位小数：135.7° 与 135.71° 在画面上没有区别，但浮点误差会让"两次逐位相同"的单测发抖。
+     *
+     * @param galaxyId 星系稳定 id（种子来源）
+     * @return 转角（度）
+     */
+    private fun rollDegreesOf(galaxyId: String): Float {
+        val random = SplitMix64(fnv1a64("$galaxyId/void-roll"))
+        return (random.nextDouble().toFloat() * 360f * 100f).roundToInt() / 100f
     }
 }

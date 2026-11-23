@@ -1,6 +1,6 @@
 package com.spacetraveler.navsphere
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import kotlin.math.PI
 

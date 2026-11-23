@@ -19,6 +19,12 @@ import kotlin.math.sqrt
  * 所以**单点采样会整座山漏过去**。沿本帧位移取 [SWEEP_SAMPLES] 个点（间隔约 200 m），
  * 取最小高度 —— 这与设计文档 §7.2 的 `K=8` 是同一件事，点数取得更多是因为
  * 这里的位移跨得更快（§7.2 写的是"沿本帧位移采样"，没有固定 K）。
+ *
+ * ## "地面"取的是接触面，不是海床
+ *
+ * 全部高度都走 [TerrainHeightField.contactHeightM]：有液态水海洋的天体上，
+ * `heightM < 0` 是海床，船该停的是**海面**（0 m）而不是海底（负责人 2026-11-20 口径）。
+ * 所以"离地 5 m"在太平洋深海盆地 = 水面上方 5 m，不是海床上方 5 m。
  */
 object SurfaceContact {
 
@@ -32,17 +38,45 @@ object SurfaceContact {
     const val SWEEP_SAMPLES = 16
 
     /**
-     * 「已接触」的离地高度（米）：与 [SurfaceBandSpec.TOUCHDOWN_ALTITUDE_M] 同源。
+     * **飞行模式**的离地地板（米）：贴到这里就把船重置回这个高度，然后再继续飞。
      *
-     * 直接把 T4 的进入门槛拿来当碰撞面，避免"落地视图的门槛"与"撞停高度"两处各写一个数
-     * —— 差一层的话玩家会悬在 5 m 却看到 T3 的地形视图，或者反过来。
+     * 100 m 是产品口径（用户 2026-11-19）：飞行模式下飞船不该贴地，
+     * 5 m 那一档只属于**降落模式**（尚未实现）。取值理由：
+     * - 地形起伏（振幅上限约 12 km）在 100 m 尺度上仍会踩到坡面，所以地板必须同时参考
+     *   "船正下方地形"与"本帧扫掠最低点地形"，见 [holdDistanceM]；
+     * - 100 m 仍在 T3（真几何地形，接管上限 40 km）之内，贴地视图不会因为地板而丢掉；
+     * - 与 [LANDING_HOVER_ALTITUDE_M] 分开成两个常量，是因为这是**两种模式**的两种行为，
+     *   不是"同一个数的两次抄写"。
      */
-    val HOVER_ALTITUDE_M: Double = SurfaceBandSpec.TOUCHDOWN_ALTITUDE_M
+    const val FLIGHT_FLOOR_ALTITUDE_M: Double = 100.0
+
+    /**
+     * **降落模式**的悬停高度（米）：固定在地面上方 5 m，且锁存后不能移动。
+     *
+     * 与 [SurfaceBandSpec.TOUCHDOWN_ALTITUDE_M] 同源（T4 落地带的进入门槛），
+     * 避免"落地视图的门槛"与"撞停高度"两处各写一个数。
+     *
+     * ## 这个 5 m 是**驾驶舱地面**离地，不是飞船底部 / 起落架高度（2026-11-24 口径）
+     *
+     * 房间驾驶舱与飞船外形是**异空间解耦**的：房间这间"舱室"与飞船几何不共享原点、
+     * 不共享体积；飞船整机按起落架**真实接地**站在地形接触面上（`ShipLandingGear.originHeightM`）。
+     * 所以：
+     *
+     * - 5 m 只服务驾驶舱（悬停 / 舷窗俯瞰 / T4 分带）；
+     * - 飞船接地点 = `TerrainHeightField.contactHeightM`；
+     * - 两者**永不相减**。出现"5 m − 起落架"或"起落架 + 5"都是旧口径回潮。
+     *
+     * 消费者：[SurfaceContactMode.LANDING] 的地板（驾驶台「降落」按钮 / `landing start`），
+     * 以及 T4 分带判定。量的是**接触面**高度（海里按海面 0 m 算，见 `TerrainHeightField.contactHeightM`）。
+     */
+    val LANDING_HOVER_ALTITUDE_M: Double = SurfaceBandSpec.TOUCHDOWN_ALTITUDE_M
 
     /**
      * 一次高度采样的结果。
      *
-     * @param altitudeM 真实离地高度（米，相对 `平均球面 + 高度场`；负 = 已在地形内部）
+     * @param altitudeM 真实离地高度（米，相对**接触面** `平均球面 + contactHeightM`；
+     *   负 = 已在地形 / 海面内部）。有液态水的天体上水下按海面 0 m 算，
+     *   所以"海底上方 5 m"不会读成 `5 m`（那种读数会让船沉到 −1 984 m 的海床上）
      * @param directionUnit 从天体中心指向该采样点的单位方向（天体坐标系）
      */
     class Sample(
@@ -53,7 +87,7 @@ object SurfaceContact {
     /**
      * 求单点的真实离地高度。
      *
-     * `h = |船位 − 天体中心| − (表面半径 + heightM(方向))`。
+     * `h = |船位 − 天体中心| − (表面半径 + contactHeightM(方向))`。
      *
      * @param shipAu 船位（AU，系内局部坐标）
      * @param bodyCenterAu 天体中心（AU，同一坐标）
@@ -79,7 +113,7 @@ object SurfaceContact {
             } else {
                 DoubleVec3(dx, dy, dz).normalized()
             }
-        return Sample(distanceM - surfaceRadiusM - field.heightM(direction), direction)
+        return Sample(distanceM - surfaceRadiusM - field.contactHeightM(direction), direction)
     }
 
     /**
@@ -122,32 +156,82 @@ object SurfaceContact {
     }
 
     /**
-     * 判定"是否需要刷回并逼停"：最小离地高度已到 [HOVER_ALTITUDE_M] 或更低。
+     * 判定"要不要把船重置回地板高度"：最小离地高度已到 [floorAltitudeM] 或更低。
+     *
+     * ## 为什么要留 1 mm 容差（2026-11-20 实测）
+     *
+     * 自动降落的收尾判据是"距悬停 ≤ [com.spacetraveler.tablet.PortholeEditorHost] 的 5 cm"，
+     * 而这里用的是"≤ 地板"，两个量由**不同路径**算出来（前者用下降方的地形高度，
+     * 后者用扫掠采样的地形高度）。严格比较会让"刚好停在 5 m"被判成"还没到"，
+     * 于是降落模式永远不锁存（模拟器实测 `锁存=false`、`着陆=未着陆`，
+     * 见 `docs/bugs/BUG-0150-auto-landing-stuck-on-mean-sphere.md`）。
+     * 容差取 1 mm：5 m 悬停上是 0.02%，不影响任何产品门槛。
      *
      * @param minimumAltitudeM [minimumAlong] 的读数（米）
+     * @param floorAltitudeM 该模式的地板高度（米）：飞行模式 [FLIGHT_FLOOR_ALTITUDE_M]、
+     *   降落模式 [LANDING_HOVER_ALTITUDE_M]
      */
-    fun hasTouchedDown(minimumAltitudeM: Double): Boolean {
+    fun reachedFloor(minimumAltitudeM: Double, floorAltitudeM: Double): Boolean {
         if (!minimumAltitudeM.isFinite()) return false
-        return minimumAltitudeM <= HOVER_ALTITUDE_M
+        return minimumAltitudeM <= floorAltitudeM + FLOOR_COMPARE_TOLERANCE_M
     }
 
     /**
-     * 从"最小采样的方向"反算刷回距离：`表面半径 + 该方向的地形高度 + 悬停高度`（米）。
+     * 地板比较的容差（米）：吸收"两条路径算出同一个高度"时的末位差。
+     *
+     * 1 mm 是量级上"无意义但一定能盖住浮点误差"的取值：真实地形在 1 mm 尺度上
+     * 既不连续也没有物理含义，所以不会把"其实还差一些"的地面误判成触地。
+     */
+    const val FLOOR_COMPARE_TOLERANCE_M: Double = 1e-3
+
+    /**
+     * 从"最小采样的方向"反算刷回距离：`表面半径 + 接触面高度 + 地板高度`（米）。
+     *
+     * ## 为什么地形高度取两个方向的**较大值**
+     *
+     * [Sample] 给的是**本帧扫掠路径上最低点**的方向（可能在前方几百米到几公里）。
+     * 只按那个方向取地形高度，再把船沿**自己的径向**推出去，会得到
+     * `地板 + (h(最低点方向) − h(船正下方))`：船正下方恰好是高山时结果是负的，
+     * 于是刷回之后船仍然在地形内部 —— 这正是"落地穿模"的形态之一。
+     *
+     * 取两者较大值后，船正下方与扫掠最低点**两处**都保证 ≥ 地板高度。
+     * 两处都用 [TerrainHeightField.contactHeightM]（海面以下按 0 m），
+     * 否则从海面上方的船上刷回时会按海床算，把船一口气拽到水下。
      *
      * @param sample [minimumAlong] 的返回值
      * @param surfaceRadiusM 平均球面半径（米）
      * @param field 高度场
-     * @return 目标球心距（米）；方向退化时返回 `表面半径 + 悬停高度`
+     * @param floorAltitudeM 地板高度（米）
+     * @param shipDirectionUnit 船**当前**方向（天体坐标单位向量），用于取"正下方"的地形高度
+     * @return 目标球心距（米）；方向退化时只按另一个方向算
      */
     fun holdDistanceM(
         sample: Sample,
         surfaceRadiusM: Double,
         field: TerrainHeightField,
+        floorAltitudeM: Double,
+        shipDirectionUnit: DoubleVec3,
     ): Double {
+        val worstHeightM =
+            if (sample.directionUnit.lengthSquared() < MIN_DIRECTION_DISTANCE_M) {
+                Double.NEGATIVE_INFINITY
+            } else {
+                field.contactHeightM(sample.directionUnit)
+            }
+        val belowShipHeightM =
+            if (shipDirectionUnit.lengthSquared() < MIN_DIRECTION_DISTANCE_M) {
+                Double.NEGATIVE_INFINITY
+            } else {
+                field.contactHeightM(shipDirectionUnit)
+            }
         val terrainHeightM =
-            if (sample.directionUnit.lengthSquared() < MIN_DIRECTION_DISTANCE_M) 0.0
-            else field.heightM(sample.directionUnit)
-        return surfaceRadiusM + terrainHeightM + HOVER_ALTITUDE_M
+            if (worstHeightM.isFinite() || belowShipHeightM.isFinite()) {
+                maxOf(worstHeightM, belowShipHeightM)
+            } else {
+                // 两个方向都退化（船在球心）：退回平均球面
+                0.0
+            }
+        return surfaceRadiusM + terrainHeightM + floorAltitudeM
     }
 
     /** 方向判零的下限（米）：低于它就当作"船在球心"，与 `DoubleVec3` 的归一化阈值同量级。 */

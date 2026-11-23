@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.spacetraveler.design.TabletColors
-import com.spacetraveler.tablet.detectPanelDrag
+import com.spacetraveler.design.detectPanelDrag
 import kotlin.math.round
 
 /**

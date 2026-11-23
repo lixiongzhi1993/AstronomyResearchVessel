@@ -4,7 +4,14 @@ import android.util.Log
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.room.HorizontalKind
 import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.WallFacing
 import com.spacetraveler.room.WallPlane
+import com.spacetraveler.room.describe
+import com.spacetraveler.room.floorReferenceYOf
+import com.spacetraveler.room.hostWalls
+import com.spacetraveler.room.rejection
+import com.spacetraveler.room.wallFacingAlignment
+import com.spacetraveler.room.wallFacingOf
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.PlaneId
 
@@ -102,8 +109,16 @@ class RoomSurfaceSet(val surfaces: List<HostSurface>) {
  * | 地板 | `+Y` |
  * | 天花板 | `−Y` |
  *
- * 用 `|x|` 与 `|z|` 谁大来分"正前后"和"左右"，不做角度阈值：
- * 夹角 45° 的斜墙总得归到一类，按主轴归类至少结果稳定、可复现。
+ * 用 `|x|` 与 `|z|` 谁大来分"正前后"和"左右"，**45° 就是分界线**：
+ * 正好 45° 时按主轴分量大的那个，分量相等归前 / 后（稳定、可复现）。
+ * 这条规则已下沉到领域层 `room/HostSurfaceRules.kt` 的 `wallFacingOf`（有 JVM 单测），
+ * 这里只做 `WallFacing → SurfaceKind` 的映射。
+ *
+ * ## 准入
+ *
+ * 只编**准入通过**的墙（`scan.hostWalls()`）与水平面：门 / 窗语义、超过 45° 的坡面、
+ * 高于最低地板 0.20 m 的"地板"、离地板不足 1.80 m 的"天花板"都不进这张表。
+ * 被拒的每一块都会打一行 `ROOM-SURFACE: 不承载 … 原因=…`，方便在模拟器上取证。
  *
  * ## 同一方位有多块面时
  *
@@ -130,20 +145,37 @@ fun buildRoomSurfaces(
     }
 
     scan.walls.forEach { wall ->
+        wall.rejection()?.let { rejection ->
+            Log.i(TAG_ROOM_SURFACES, "ROOM-SURFACE: 不承载 ${wall.describe()} 原因=${rejection.describe()}")
+        }
+    }
+
+    // 缺口 #32：只把**准入通过**的墙编进各方位承载面。门 / 窗语义与超过 45° 的坡面
+    // 不参与 —— 判据在 `room/HostSurfaceRules.kt`，这里不再写第二份。
+    scan.hostWalls().forEach { wall ->
         val frame = PlaneFrame.fromWall(wall)
         if (frame.planeIdOfThis() == frontPlaneId) return@forEach
-        val (kind, alignment) = classifyWall(frame.normalAxis)
+        val facing = wallFacingOf(frame.normalAxis)
         candidates +=
             ScoredSurface(
-                kind = kind,
+                kind = facing.toSurfaceKind(),
                 frame = frame,
                 planeId = frame.planeIdOfThis(),
-                alignment = alignment,
+                alignment = wallFacingAlignment(frame.normalAxis),
                 distanceM = distanceToViewer(frame, viewerEyeM),
             )
     }
 
     scan.horizontalSurfaces.forEach { surface ->
+        // 水平面同样过准入：桌面 / 床面被误标成 FLOOR / CEILING 时不许承载舷窗。
+        val rejection = surface.rejection(floorReferenceYOf(scan.horizontalSurfaces))
+        if (rejection != null) {
+            Log.i(
+                TAG_ROOM_SURFACES,
+                "ROOM-SURFACE: 不承载 ${surface.describe()} 原因=${rejection.describe()}",
+            )
+            return@forEach
+        }
         val frame = PlaneFrame.fromHorizontalSurface(surface)
         val kind = if (surface.kind == HorizontalKind.FLOOR) SurfaceKind.FLOOR else SurfaceKind.CEILING
         candidates +=
@@ -183,23 +215,18 @@ fun buildRoomSurfaces(
 }
 
 /**
- * 一面墙的方位与"有多正"（0..1）。
+ * 领域层的方位 → 渲染层方位。
  *
- * 返回值第二项是主轴分量的绝对值：1 表示正对该方位，0.5 表示 45° 斜墙。
- *
- * @param normal 墙面法线（指向房间内侧，单位向量）
+ * 两者一一对应，映射只在这里写一次：`wallFacingOf` 是**领域**的 45° 分界规则
+ * （可 JVM 单测），`SurfaceKind` 是渲染层给"第几面承载面"编排用的标签。
  */
-private fun classifyWall(normal: Vec3): Pair<SurfaceKind, Float> {
-    val horizontalX = normal.x
-    val horizontalZ = normal.z
-    if (kotlin.math.abs(horizontalX) > kotlin.math.abs(horizontalZ)) {
-        // 左右墙：法线朝 +X 说明墙在玩家左边（法线朝玩家）
-        return if (horizontalX > 0f) SurfaceKind.LEFT to horizontalX
-        else SurfaceKind.RIGHT to -horizontalX
+private fun WallFacing.toSurfaceKind(): SurfaceKind =
+    when (this) {
+        WallFacing.FRONT -> SurfaceKind.FRONT
+        WallFacing.BACK -> SurfaceKind.BACK
+        WallFacing.LEFT -> SurfaceKind.LEFT
+        WallFacing.RIGHT -> SurfaceKind.RIGHT
     }
-    return if (horizontalZ > 0f) SurfaceKind.FRONT to horizontalZ
-    else SurfaceKind.BACK to -horizontalZ
-}
 
 /** 面心到玩家眼睛的水平距离（米）。竖直方向不计：天花板/地板离玩家多少米不重要。 */
 private fun distanceToViewer(frame: PlaneFrame, viewerEyeM: Vec3): Float {

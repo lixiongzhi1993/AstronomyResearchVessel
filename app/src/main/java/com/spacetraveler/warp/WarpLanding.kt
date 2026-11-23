@@ -2,10 +2,13 @@ package com.spacetraveler.warp
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.SplitMix64
+import com.spacetraveler.universe.VirtualDesignation
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
 import com.spacetraveler.universe.angularDistanceDegrees
+import com.spacetraveler.universe.centerDesignationOf
 import com.spacetraveler.universe.fnv1a64
+import kotlin.math.abs
 
 /**
  * 退出跃迁时的**落点**：落在哪个行星系、离那颗中心天体多远、属于哪一层。
@@ -59,8 +62,21 @@ data class LandingSite(
     val location: WarpLocation,
     val capturedBy: WarpTarget? = null,
 ) {
-    /** 中心天体的名字（`<系统 id> A`），HUD 的"停靠在 XX 旁"用它。 */
-    val centerName: String get() = "${system.id} A"
+    /**
+     * 中心天体的名字，HUD 的"停靠在 XX 旁"用它。
+     *
+     * 生成的行星系（`system.name` 是虚拟命名）必须显示为虚拟恒星名，
+     * 否则 HUD 会写出一串内部 id（`chart:group/12345/g0/s0 A`）——
+     * 那是键，不是天体的名字。真实系统（太阳系）仍显示"太阳"。
+     */
+    val centerName: String
+        get() = if (VirtualDesignation.isVirtual(system.name)) {
+            // 坐标段用落点方向（= `system.direction` 归一化）：与星图目标、
+            // 窗外天体列表同源，否则 HUD 的名字与窗外那颗星的名字会差一段坐标。
+            VirtualDesignation.star(centerDirection, system.id)
+        } else {
+            centerDesignationOf(system.id)
+        }
 }
 
 /**
@@ -129,7 +145,10 @@ object WarpLanding {
             WarpTargetKind.STAR,
             WarpTargetKind.BLACK_HOLE,
             WarpTargetKind.NEUTRON_STAR,
+            WarpTargetKind.WHITE_DWARF,
             WarpTargetKind.PLANET,
+            WarpTargetKind.DWARF_PLANET,
+            WarpTargetKind.MOON,
             -> null
         }
 
@@ -169,7 +188,10 @@ object WarpLanding {
             WarpTargetKind.STAR,
             WarpTargetKind.BLACK_HOLE,
             WarpTargetKind.NEUTRON_STAR,
+            WarpTargetKind.WHITE_DWARF,
             WarpTargetKind.PLANET,
+            WarpTargetKind.DWARF_PLANET,
+            WarpTargetKind.MOON,
             -> origin
         }
 
@@ -189,16 +211,23 @@ object WarpLanding {
     }
 
     /**
-     * 结构**边缘**里与航向夹角最小的成员。
+     * 结构**边缘**里最该落/最该下潜的那一个成员。
      *
-     * 步骤：① 取所有成员；② 按"相对结构中心的角距"排序，只留最外的那一圈
-     * （≥ [EDGE_RING_START_SHARE] × 最大角距）；③ 在这一圈里取与 [heading] 夹角最小者。
+     * 三步：
+     * ① 取所有成员，按"相对结构中心的角距"排序，只留最外的那一圈
+     *  （≥ [EDGE_RING_START_SHARE] × 最大角距）—— "一定在边缘"这条硬要求；
+     * ② 在这一圈里只考虑船头 **60° 锥内**的成员（锥外的玩家根本看不见，也不该为此掉头）；
+     * ③ 取**径向距离差最小**的那个（2026-11-15 决定）：它是"沿航线几乎不额外绕路"的成员，
+     *  航段行程 = 这个差值（见 [com.spacetraveler.warp.WarpDescent.legDistanceLightYears]）。
      *
-     * 成员方向与结构中心方向都是**天球方向**，所以"相对结构中心的角距"可以
-     * 直接用两方向的夹角算 —— 这与 `GalacticSkyLayout` 的显示角距不是同一回事
-     * （那里是等分出来的显示值），这里用的是真实方向。
+     * ## 为什么不再只按夹角取
      *
-     * @param center 结构中心目标（只用它的方向）
+     * 只按夹角取会让航段行程变成"从太阳算的距离差"，同一片结构里可能是几十 kly ——
+     * 行星系跃迁最快 4 ly/s，那是几小时。夹角是**转向代价**，径向差是**行程代价**，
+     * 两者都要小；先按锥过滤掉"要掉头"的，再按径向差取"不绕路"的，正好同时成立。
+     * 同差值再按夹角、最后按 id 排，保证确定性（同一场景两次运行选中的一定是同一颗）。
+     *
+     * @param center 结构中心目标（只用它的方向与距离）
      * @param members 成员（星系 / 行星系）
      * @param heading 船头方向
      * @return 边缘成员；没有成员时返回 `null`
@@ -211,7 +240,18 @@ object WarpLanding {
         val threshold = outermost * EDGE_RING_START_SHARE
         val ring = members.filterIndexed { index, _ -> offsets[index] >= threshold }
         val candidates = ring.ifEmpty { members }
-        return candidates.minByOrNull { angularDistanceDegrees(heading, it.direction) }
+        // 锥内没有成员时（结构极近、成员散到四周）退回整圈比较，不返回 null
+        val inCone =
+            candidates
+                .filter { angularDistanceDegrees(heading, it.direction) <= WarpTargeting.FALLBACK_CONE_HALF_ANGLE_DEGREES }
+                .ifEmpty { candidates }
+        return inCone.minWithOrNull(
+            compareBy(
+                { abs(it.distanceLightYears - center.distanceLightYears) },
+                { angularDistanceDegrees(heading, it.direction) },
+                { it.id },
+            ),
+        )
     }
 
     /**

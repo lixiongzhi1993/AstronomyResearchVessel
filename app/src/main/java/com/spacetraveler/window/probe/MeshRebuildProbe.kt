@@ -80,6 +80,8 @@ suspend fun SpatialViewContent.runMeshRebuildProbe() {
     val material =
         UnlitMaterial.create(BlendingMode.OPAQUE).apply {
             setBaseColor(Color4(0.2f, 0.9f, 0.4f, 1f))
+            // 探针颜色要能当"设定值 = 屏幕值"读，不能让映射再压一档（KB C56）
+            setApplyToneMapping(false)
         }
     val first = buildProbeGeometry(0)
     if (first.isEmpty()) {

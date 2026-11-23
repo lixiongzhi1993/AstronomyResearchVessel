@@ -1,11 +1,16 @@
-package com.spacetraveler.flight
+﻿package com.spacetraveler.flight
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.FlightTelemetry
+import com.spacetraveler.navigation.motionReadout
+import com.spacetraveler.navigation.odometerReadout
+import com.spacetraveler.readout.ReadoutTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.SpeedUnit
 
 /**
  * 速度读数与时长文本的单测。
@@ -33,36 +38,46 @@ class SpeedReadingTest {
     }
 
     @Test
-    fun `跃迁三档各用自己的单位`() {
-        val system =
+    fun `跃迁档各用自己的单位`() {
+        val stellar =
             SpeedReading.of(
-                ThrottleTier.JUMP_SYSTEM,
-                ThrottleTier.JUMP_SYSTEM_MAX_LY_PER_SECOND * ThrottleTier.KILOMETERS_PER_LIGHT_YEAR,
+                ThrottleTier.JUMP_STELLAR,
+                ThrottleTier.JUMP_STELLAR.speedBandKmPerSecond().max,
             )
-        assertEquals(SpeedUnit.LIGHT_YEARS_PER_SECOND, system.unit)
-        assertEquals("4.0 ly/s", system.text())
+        assertEquals(SpeedUnit.LIGHT_YEARS_PER_SECOND, stellar.unit)
+        assertEquals("5.7 ly/s", stellar.text())
 
-        val galaxy =
+        // 星系际跃迁的下限 = 星系内跃迁的上限（阶梯首尾相接），620 ly/s → 0.62 kly/s
+        val intergalactic =
             SpeedReading.of(
-                ThrottleTier.JUMP_GALAXY,
-                ThrottleTier.JUMP_GALAXY_MIN_KLY_PER_SECOND * 1_000.0 * ThrottleTier.KILOMETERS_PER_LIGHT_YEAR,
+                ThrottleTier.JUMP_INTERGALACTIC,
+                ThrottleTier.JUMP_INTERGALACTIC.speedBandKmPerSecond().min,
             )
-        assertEquals(SpeedUnit.KILOLIGHT_YEARS_PER_SECOND, galaxy.unit)
-        assertEquals("2.8 kly/s", galaxy.text())
+        assertEquals(SpeedUnit.KILOLIGHT_YEARS_PER_SECOND, intergalactic.unit)
+        assertEquals("0.62 kly/s", intergalactic.text())
 
         val cluster =
             SpeedReading.of(
                 ThrottleTier.JUMP_CLUSTER,
-                ThrottleTier.JUMP_CLUSTER_MIN_MLY_PER_SECOND * 1_000_000.0 * ThrottleTier.KILOMETERS_PER_LIGHT_YEAR,
+                ThrottleTier.JUMP_CLUSTER.speedBandKmPerSecond().min,
             )
-        assertEquals(SpeedUnit.MEGALIGHT_YEARS_PER_SECOND, cluster.unit)
-        assertEquals("0.50 Mly/s", cluster.text())
+        assertEquals(SpeedUnit.KILOLIGHT_YEARS_PER_SECOND, cluster.unit)
+        assertEquals("67 kly/s", cluster.text())
+
+        // 顶档：75.72 Mly/s —— 20 分钟横跨可观测宇宙直径的那一个数
+        val cosmic =
+            SpeedReading.of(
+                ThrottleTier.JUMP_OBSERVABLE,
+                ThrottleTier.JUMP_TOP_MAX_LY_PER_SECOND * ThrottleTier.KILOMETERS_PER_LIGHT_YEAR,
+            )
+        assertEquals(SpeedUnit.MEGALIGHT_YEARS_PER_SECOND, cosmic.unit)
+        assertEquals("76 Mly/s", cosmic.text())
     }
 
     @Test
     fun `HUD 主行一定带档位前缀`() {
-        val line = SpeedReading.of(ThrottleTier.JUMP_SYSTEM, 0.0).hudLine()
-        assertTrue("跃迁档必须一眼可见：$line", line.startsWith("行星系跃迁"))
+        val line = SpeedReading.of(ThrottleTier.JUMP_STELLAR, 0.0).hudLine()
+        assertTrue("跃迁档必须一眼可见：$line", line.startsWith("恒星际跃迁"))
         assertTrue(line.contains("ly/s"))
     }
 
@@ -131,7 +146,7 @@ class SpeedReadingTest {
     fun `速度读数在跃迁量级上不会变成一长串数字`() {
         // 用 Double 存速度的原因：Float 在 1e18 量级只剩 7 位有效数字，
         // 格式化出来会是一串没有意义的尾数。
-        val jump = SpeedReading.of(ThrottleTier.JUMP_CLUSTER, 2.84e19)
+        val jump = SpeedReading.of(ThrottleTier.JUMP_OBSERVABLE, 2.84e19)
         assertEquals("3.0 Mly/s", jump.text())
         assertTrue("读数必须短", jump.text().length <= 12)
     }
@@ -156,7 +171,7 @@ class SpeedReadingTest {
                 isStationary = false,
             )
         assertFalse("跃迁读数不能变成破折号占位", telemetry.speedReadout.contains("—"))
-        assertFalse("航程不能变成破折号占位", telemetry.odometerReadout.contains("—"))
+        assertFalse("航程不能变成破折号占位", telemetry.odometerReadout(ReadoutTexts.Chinese).contains("—"))
     }
 
     @Test
@@ -182,7 +197,8 @@ class SpeedReadingTest {
                 isStationary = false,
             )
         assertEquals("200 km/s", telemetry.speedReadout)
-        assertEquals("航程 120 万 km", telemetry.odometerReadout)
-        assertEquals("航行中", telemetry.motionReadout)
+        assertEquals("航程 120 万 km", telemetry.odometerReadout(ReadoutTexts.Chinese))
+        assertEquals("航行中", telemetry.motionReadout(ReadoutTexts.Chinese))
     }
 }
+

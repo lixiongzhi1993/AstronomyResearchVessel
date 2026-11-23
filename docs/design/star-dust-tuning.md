@@ -33,8 +33,8 @@
 > 代码位置：[`navigation/StarDustField.kt`](../../app/src/main/java/com/spacetraveler/navigation/StarDustField.kt)（模型）、
 > [`navigation/StarDustRig.kt`](../../app/src/main/java/com/spacetraveler/navigation/StarDustRig.kt)（多窗驱动）、
 > [`navigation/StarDustWindowFrame.kt`](../../app/src/main/java/com/spacetraveler/navigation/StarDustRig.kt)（窗坐标系）
-> 渲染层：[`StarDustMesh.kt`](../../app/src/main/java/com/spacetraveler/universe/StarDustMesh.kt)、
-> [`PortholeSpace.kt`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt)（`starDustWindowFrames` / `applyDustField` / `updateStarDust`）
+> 渲染层：[`StarDustMesh.kt`](../../app/src/main/java/com/spacetraveler/porthole/StarDustMesh.kt)、
+> [`PortholeSpace.kt`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt)（`starDustWindowFrames` / `applyDustField` / `updateStarDust`）
 > 接线：[`tablet/PortholeEditorHost.kt`](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt)（`advanceFlight` 的星尘段）
 > 相关设计：[`universe-visuals.md`](universe-visuals.md)、[`flight-controls.md`](flight-controls.md)、
 > [`navigation.md`](navigation.md) §0.1「房间不动、宇宙动」

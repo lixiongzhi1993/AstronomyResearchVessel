@@ -46,7 +46,7 @@ private var cachedUnitQuadMesh: MeshResource? = null
  * @return 网格资源；创建失败返回 `null`（HUD 整层不显示，不影响飞行）
  */
 fun unitHudQuadMesh(): MeshResource? {
-    cachedUnitQuadMesh?.let { return it }
+    cachedUnitQuadMesh?.takeIf { it.valid }?.let { return it }
     return runCatching {
             val half = 0.5f
             val model =
@@ -73,7 +73,14 @@ fun unitHudQuadMesh(): MeshResource? {
                     BoundingBox(Vector3.ZERO, Vector3(QUAD_BOUNDING_HALF_EXTENT, QUAD_BOUNDING_HALF_EXTENT, 0.01f)),
                     "HudPanelQuad",
                 )
-                .also { cachedUnitQuadMesh = it }
+                .also { mesh ->
+                    // 进程级共用 ⇒ 必须钉成全局资源：它被交给每块 HUD 面板的实体，
+                    // 面板实体一销毁（HUD 重建 / 换场景），平台会连带关掉这份网格，
+                    // 而缓存仍指着它 ⇒ 下一次 `ModelEntity` 抛 closed MeshResource（BUG-0115）
+                    runCatching { mesh.toGlobal() }
+                        .onFailure { Log.w(TAG_HUD_ADAPTER, "HUD: 四边形网格转全局资源失败 -> ${it.message}") }
+                    cachedUnitQuadMesh = mesh
+                }
         }
         .onFailure { Log.w(TAG_HUD_ADAPTER, "HUD: 四边形网格创建失败 -> ${it.message}") }
         .getOrNull()

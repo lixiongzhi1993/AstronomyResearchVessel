@@ -70,7 +70,7 @@
 | ├ build-tools | ✅ `35.0.0` / `36.0.0` |
 | └ `emulator` 包 | ✅ 已装 |
 | PICO Spatial Plugin | ✅ 6.1.1（JetBrains 市场免费，**无需登录官网**） |
-| PICO Emulator | ✅ 6.1.0（build 2609020103），`docs/emulator/pico-sdk` |
+| PICO Emulator | ✅ **6.2.1（build 2611101711）**（2026-11-14 从 6.1.0 升级；Android 16 / PICO 6.2.0 / API 36），`docs/emulator/pico-sdk`，旧树备份 `docs/emulator/pico-sdk-6.1.0` |
 
 > **注意**：官方那套「Device Manager → Create PICO Emulator」需要 IDE 图形界面。
 > 本次为可复现性改走 **命令行**（直接把 emulator 包按 SDK 布局摆好 + 手建 AVD），

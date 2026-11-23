@@ -101,11 +101,28 @@ E:\AndroidDev\avd\Pico.avd\controller_settings.ini
 | guest 内 keyevent | `adb shell input keyevent <code>` | 只进 Android 输入栈，不产生 `SpatialPointerInfo` | ❌ |
 | guest 内 2D 触摸 | `adb shell input tap x y` | 有触摸事件，但 `position3D = null`、`targetEntity = null` | ⚠️ 只能测纯 2D UI |
 | 宿主 `SendKeys` 到窗口 | PowerShell `[System.Windows.Forms.SendKeys]` | 不可靠（焦点/窗口不接收），且同样不产生空间事件 | ❌ |
+| 宿主 `wscript.shell` `AppActivate` + `SendKeys('u')` | 2026-11-13 实测，目标是 `RC_Trigger`（`U`） | **无效**：对照组（HUD 处于 `抓球=抓住`）按 `u` 后没有 `HUD 松手（扣扳机）` 日志，握持键 `O` 同样无反应 | ❌ |
+| Computer Use `computer_key('u')`（真实硬件级注入，先点窗口标题栏聚焦） | 2026-11-13 实测，同上对照组 | **无效**：同一次会话里 `抓球=抓住` 全程没变 | ❌ |
 
 **唯一可靠的路**：在模拟器窗口里**真实移动宿主鼠标并点击**（人工操作，或用
 Computer Use / UIA 驱动宿主鼠标）。
 
 > 这条对自动化很重要：想无人值守地跑「点这里、抓那个」的验证，**不要指望 adb 注入**。
+
+### 3.0 手柄按键（扳机 / 握持）在本机模拟器上无法自动化注入（2026-11-13 实测）
+
+| 事实 | 证据 | 档位 |
+| --- | --- | --- |
+| `wscript.shell` 的 `AppActivate('PICO Emulator')` + `SendKeys('u')`（`RC_Trigger`）/ `SendKeys('o')`（`RC_Grip`）**不产生任何手柄动作** | 对照组：HUD 处于 `抓球=抓住`，按 `u` 前后 `hud status` 都是 `抓球=抓住`，logcat 里没有 `HUD 松手（扣扳机）` | `模拟器已验证`（无效） |
+| Computer Use 的 `computer_key('u')`（先点窗口标题栏聚焦，硬件级注入）同样无效 | 同一对照组，`抓球=抓住` 不变，无 `HUD 松手` 日志 | `模拟器已验证`（无效） |
+| `controller_settings.ini` 里的键映射由**宿主窗口**消费（`RC_B = 16777223` 是 Qt 扩展键码），不进 Android guest | KB 03 §2.1 原文 | 推断（未单独复核） |
+
+**影响**：凡是"按扳机 / 按握持"才能触发的行为，模拟器上一律**无法端到端验证**，
+只能靠纯函数锁 + 代码判据。要验这类行为：①真机；②或给业务加一条不依赖手势的调试注入出口
+（本项目 HUD 的做法就是 `hud release`；缺点是该出口只覆盖"松手"一种语义）。
+
+**不要做**：拿"按了键、状态没变"当成"行为正确"的证据 —— 必须先用一个**已知会响**的动作
+做对照组（例如抓着球按扳机应立即松手），确认按键真的到达应用。
 
 ### 3.1 `adb shell input swipe` 打不到 Compose 面板（2026-11-01 实测）
 

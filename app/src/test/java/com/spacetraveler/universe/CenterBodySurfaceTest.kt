@@ -71,6 +71,15 @@ class CenterBodySurfaceTest {
     }
 
     @Test
+    fun `白矮星是平滑高温面且没有日珥`() {
+        val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.WHITE_DWARF), seed = 7L)!!
+        assertEquals(CenterBodySurfaceStyle.SMOOTH_COMPACT, surface.style)
+        assertEquals("白矮星是简并电子气表面，没有对流米粒", 0f, surface.appearance.granulationAmplitude, 1e-6f)
+        assertEquals("白矮星没有黑子", 0f, surface.appearance.spotCoverage, 1e-6f)
+        assertFalse("白矮星没有色球，画日珥会变成会喷火的星", surface.prominencesVisible)
+    }
+
+    @Test
     fun `黑洞是近黑阴影加吸积盘亮环`() {
         val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.BLACK_HOLE), seed = 7L)!!
         assertEquals(CenterBodySurfaceStyle.ACCRETION_SHADOW, surface.style)
@@ -118,6 +127,7 @@ class CenterBodySurfaceTest {
         assertTrue(SkyBodyKind.STAR.isSystemCenter)
         assertTrue(SkyBodyKind.NEUTRON_STAR.isSystemCenter)
         assertTrue(SkyBodyKind.BLACK_HOLE.isSystemCenter)
+        assertTrue("白矮星可作中心天体，也按中心天体画真球", SkyBodyKind.WHITE_DWARF.isSystemCenter)
         assertFalse("行星不是中心天体：抵达时它绕中心天体转", SkyBodyKind.PLANET.isSystemCenter)
         assertFalse(SkyBodyKind.GALAXY.isSystemCenter)
     }

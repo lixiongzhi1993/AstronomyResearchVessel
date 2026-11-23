@@ -100,7 +100,8 @@ object ProceduralUniverse {
                 cluster.distanceLightYears * (1.0 + (random.nextDouble() * 2.0 - 1.0) * MEMBER_DISTANCE_SPREAD)
             WarpTarget(
                 id = "${cluster.id}-G${index + 1}",
-                name = "${cluster.name} G${index + 1}",
+                // 成员星系是生成物：深空星表只给"这里有个团"，没有成员表。
+                name = VirtualDesignation.galaxy(direction, "${cluster.id}-G${index + 1}"),
                 kind = WarpTargetKind.GALAXY,
                 direction = direction,
                 distanceLightYears = distance.coerceAtLeast(1.0),
@@ -124,7 +125,7 @@ object ProceduralUniverse {
                 galaxy.distanceLightYears * (1.0 + (random.nextDouble() * 2.0 - 1.0) * MEMBER_DISTANCE_SPREAD)
             WarpTarget(
                 id = "${galaxy.id}-S${index + 1}",
-                name = "${galaxy.name}-S${index + 1}",
+                name = VirtualDesignation.system(direction, "${galaxy.id}-S${index + 1}"),
                 kind = WarpTargetKind.PLANETARY_SYSTEM,
                 direction = direction,
                 distanceLightYears = distance.coerceAtLeast(1.0),
@@ -140,9 +141,12 @@ object ProceduralUniverse {
      * 分三层分别检索会让"最近"这个判据无法跨层比较。
      *
      * @param clusters [clusterTargets] 的结果
-     * @return 约 265 × (1 + 6 + 30) ≈ 9 千个目标
+     * @param virtualBodies `false` = 关闭「开启虚拟天体」：只保留团本身，不生成成员星系与行星系
+     *   （真实数据模式，见 `docs/design/virtual-body-mode.md` §1）
+     * @return 约 265 × (1 + 6 + 30) ≈ 9 千个目标；`virtualBodies = false` 时 = 团的数量
      */
-    fun expand(clusters: List<WarpTarget>): List<WarpTarget> {
+    fun expand(clusters: List<WarpTarget>, virtualBodies: Boolean = true): List<WarpTarget> {
+        if (!virtualBodies) return clusters
         val result = ArrayList<WarpTarget>(clusters.size * (1 + GALAXIES_PER_CLUSTER * (1 + SYSTEMS_PER_GALAXY)))
         clusters.forEach { cluster ->
             result += cluster
@@ -160,15 +164,16 @@ object ProceduralUniverse {
      * 落点需要知道"到了那儿有什么"：主星类型与行星数量决定 HUD 的一行说明。
      * 这里不缓存 —— 生成一个系统只有几次乘法，缓存反而要管失效。
      *
-     * **样本系统例外**：id 是 `Sol` 时返回手写的 [SolarSystem.SYSTEM]（地球在 1.00 AU、
-     * 木星在 5.20 AU），不是生成器的输出。放在这里而不是让每个调用方自己判，
-     * 是因为"抵达 → 生成行星系"这条链路上有 3 个入口（落点、预加载、调试摆位）。
+     * **来源由注册表决定**（[PlanetarySystemSources]）：真实数据来源优先
+     * （太阳系手写观测值），程序化来源兜底。本函数只说"给我这个 id 的系统"，
+     * 不再自己判断"是不是样本系统"，也不再直连生成器 ——
+     * 换算法 / 加来源只改注册表，落点、预加载、调试摆位三个入口都不用动。
      *
      * @param systemId 恒星系目标 id
-     * @param seed 平行宇宙种子（默认 0；样本系统不吃种子）
+     * @param seed 平行宇宙种子（默认 0；真实数据来源忽略它）
      */
     fun planetarySystemOf(systemId: String, seed: Long = 0L): PlanetarySystem =
-        if (systemId == SolarSystem.ID) SolarSystem.SYSTEM else PlanetarySystemGenerator.generate(systemId, seed)
+        PlanetarySystemSources.systemOf(systemId, seed)
 
     /**
      * 由跃迁目标取它的行星系。
@@ -197,12 +202,14 @@ object ProceduralUniverse {
      * [PlanetModel.SUN_MASS_IN_EARTH_MASSES]。
      *
      * @param system 行星系
+     * @param direction 该系统在天球上的方向（虚拟名字的坐标段取自它；
+     *   与 `WarpTarget.direction` 同源，否则同一颗行星在列表与窗外会差一段坐标）
      * @return 天体列表（至少 1 项：主星）
      */
-    fun bodiesOf(system: PlanetarySystem): List<BodySummary> {
+    fun bodiesOf(system: PlanetarySystem, direction: Vec3): List<BodySummary> {
         val star =
             BodySummary(
-                name = centerDesignationOf(system.id),
+                name = VirtualDesignation.centerNameOf(system, direction),
                 kindLabel = system.centerLabel,
                 radiusEarth = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_EARTH_RADII,
                 massEarth = system.centerMassSolar * PlanetModel.SUN_MASS_IN_EARTH_MASSES,
@@ -212,9 +219,9 @@ object ProceduralUniverse {
                 semiMajorAxisAu = null,
             )
         val planets =
-            system.planets.map { planet ->
+            system.planets.mapIndexed { index, planet ->
                 BodySummary(
-                    name = planet.name,
+                    name = VirtualDesignation.planetNameOf(system, planet, index, direction),
                     kindLabel = planet.kind.label,
                     radiusEarth = planet.radiusEarth,
                     massEarth = planet.massEarth,

@@ -22,8 +22,9 @@
 
 **宇宙必须用几何 + 程序化纹理画出来，不能靠天空盒、不能靠后期处理。**
 平台没有相机、没有离屏渲染、没有天空盒组件、没有后期处理管线；
-唯一能做屏幕级效果的入口是 `ShaderGraphMaterial`，而它只能从 Spatial Editor 导出的
-`.bundle` 里加载。所以「引力透镜」「运动模糊」这类效果**只能伪造**，且伪造方式必须
+唯一能做屏幕级效果的入口是 `ShaderGraphMaterial`，而它必须从 `.bundle` 里加载
+（**2026-11-16 起不必打开 Spatial Editor**：手写 `.usda` + `spatialbundle pack` 即可，
+写法与实测见 KB `06-api-surface.md` §4.0.4 / §4.0.4.1）。所以「引力透镜」「运动模糊」这类效果**只能伪造**，且伪造方式必须
 是几何化的（壳、粒子、叠加板），不能是屏幕采样。
 
 ---
@@ -37,7 +38,7 @@
 | **没有 `CameraComponent`**，无法自定义视角或离屏渲染 | `core-6.1.9.aar` 全量类名，`ecs` 包下无 Camera 相关类 |
 | **没有天空盒 / 环境盒组件** | 同上，无 `Skybox`；只有 `StageEnvironmentLightingComponent`（IBL，仅影响光照）与环境光照的 `EnvironmentLightingSettingsComponent`（一个 `scale` 浮点） |
 | **没有后期处理**（bloom / 模糊 / 色差 / 景深 / 雾） | 同上，无 `PostProcess` / `Effect` / `Fog` 类 |
-| **`ShaderGraphMaterial` 存在**，但只能 `loadFromAssetBundle(bundle, path)` | `javap` 实测；官方文档同结论 |
+| **`ShaderGraphMaterial` 存在**，但只能 `loadFromAssetBundle(bundle, path)` | `javap` 实测；官方文档同结论。**2026-11-16 补**：`.bundle` 不必由 Spatial Editor 导出 —— 手写 `.usda` + `spatialbundle pack` 即可，且其中的 `Custom Function` 节点能注入外部 GLSL（含循环），模拟器已实测出图（KB `06-api-surface.md` §4.0.4.1） |
 | 参数可在运行时读写：Int / Bool / Float / Color3 / Color4 / Vector2-4 / Matrix3-4 / Texture | `ShaderGraphMaterial` 公开方法 |
 | **`MeshModel` 支持自定义顶点数据**（positions / indices / normals / tangents / uv0 / uv1 / colors） | `javap` 实测 → 可在 Kotlin 里程序化造任意网格 |
 | **`TextureResource.create(Bitmap)`** 可运行时生成纹理 | `javap` 实测 → 程序化贴图可行（注意 GPU 内存） |
@@ -91,9 +92,10 @@
 > 与天球是两个参考系：天球只在转向时旋转，星尘按船相对速度流动。
 > 参数、长度档与量化验证见 [`star-dust-tuning.md`](star-dust-tuning.md)。
 
-**关键约束**：这整套会被**每一扇活跃舷窗的 Portal 各渲一遍**。现行**不做活跃裁剪**
-（2026-11-05 定：模拟器最多 6 扇，6 扇同时活跃），所以预算要按 `× 窗数` 算，
-**宇宙场景每份 ≤ 15 draw call** 仍是硬目标；最坏 6 份 = 90 draw call，真机实测后再决定是否要裁剪。
+**关键约束**：这整套会被**每一扇活跃舷窗的 Portal 各渲一遍**。**预算不按活跃度分配**
+（2026-11-05 定：模拟器最多 6 扇），但**渲染按活跃度开关**（ADR-0017 C 档会关 Portal，
+2026-11-21 措辞修正）：预算按 `× 窗数` 上限算，
+**宇宙场景每份 ≤ 15 draw call** 仍是硬目标；最坏 6 份 = 90 draw call，真机实测后再决定怎么调。
 原设计里的「同屏活跃 ≤ 2」「观察屏 B 模式占 1 对」两条**已作废**（观察屏整项取消）。
 
 ### 2.1 天球底层怎么画（没有天空盒组件）
@@ -157,7 +159,10 @@
 
 > 明确不做：吸积盘的相对论多普勒增亮、光子球的多重像。**视觉暗示够用即可**。
 
-### 3.2 恒星（光球巡航）
+### 3.2 恒星（光球停靠）
+
+> 2026-11-21：所有天体都可地表停靠，恒星的接触面 = **光球**（平坦伪高度场）。
+> 本节的美术元素在"贴着光球看"与"从太空看"两种视角下共用。
 
 | 元素 | 做法 | 参数 |
 | --- | --- | --- |
@@ -172,6 +177,11 @@
 球壳 + Shader Graph：纬度带（`sin(lat)` 门控）× `Fractal Noise 3D`，域扭曲做涡旋，
 垂直假阴影（同一噪声偏移采样）。悬停时下方 2–3 层半透明平面做云海视差。
 **不需要几何**，比行星便宜。
+
+> 现行实现（2026-11-16 起，ADR-0021 阶段 B）在 CPU 侧用 `celestial` 的气巨配方
+> （`PlanetSurfaceShader` 的 `GAS` 分支：带频 / 湍流 / 涡旋全部来自 `PlanetAppearance`）
+> 烘顶点色与 T2 贴图；上面的 Shader Graph 版仍是**真机 GPU 版**目标
+> （见 [`gpu-dual-path.mdc`](../../.cursor/rules/gpu-dual-path.mdc)）。
 
 ### 3.4 大气行星（含进入大气的过程）
 
@@ -200,7 +210,7 @@
 | Bloom / 泛光 | ❌ 无后期 | 多层加法混合壳 | 65% |
 | 色差 / 暗角 / 胶片颗粒 | ⚠️ 只有"叠加板"这一种 | 挂在头位前方的半透明板（UV 半径计算） | 80% |
 | 大气边缘散射 | ✅ | 透明壳 + `Fresnel` | 85% |
-| 体积云 / 体积雾 | ❌ | 多层半透明平面 | 50% |
+| 体积云 / 体积雾 | ❌（无 `sampler3D`、无深度缓冲） | 已落地：**四条同心球壳 + 五档频带 + 逐像素射线-球求交**（行星 T2：`R+2/6/9/13 km`，细档每格画成抖动圆团 ⇒ 远处点云、近处连续云体）；T1 顶点色与 T3 贴地云穹顶读**同一个云场**（`CloudField`，穹顶天顶 = 站点法线） | 75%（行星尺度 + 贴地天空）；真体积步进仍缺 |
 | 屏幕空间折射（水面/玻璃） | ❌ | 折射只对 IBL 生效，看不到"后面的场景" | 30% |
 | 顶点位移地形 | ✅ | `Geometry Modifier` | 90% |
 | 发光 / 自发光脉冲 | ✅ | `PhysicallyBasedMaterial.emissive` + `OpacityControllerComponent` | 100% |
@@ -345,7 +355,7 @@ V7 只在「扭曲类效果」上卡人。**基础光环境不等 V7**，直接�
 都要 `MeshResource.createWithMeshModel`，后者在模拟器上会**偶发失败**（资源池紧张，KB C30）。
 旧实现失败时只打一行警告，整次运行就再没有星点。
 
-现在的做法（`universe/PortholeSpace.kt`）：
+现在的做法（`porthole/PortholeSpace.kt`）：
 
 | 机制 | 说明 |
 | --- | --- |
@@ -370,9 +380,9 @@ V7 只在「扭曲类效果」上卡人。**基础光环境不等 V7**，直接�
 | 事实 | 依据 |
 | --- | --- |
 | 半透明实体按"与相机距离"**从远到近**绘制；不透明实体从近到远、且**先于**所有半透明实体绘制 | 官方《实体渲染顺序》：<https://developer-cn.picoxr.com/llmstxt/document/spatial/zh/spatial-sdk_渲染_实体渲染顺序.md> |
-| 一座窗外宇宙里**所有图层的世界坐标完全相同**（都挂在世界根实体上，局部位置都是 0） | `universe/PortholeSpace.kt` `createUniverseWorld` |
+| 一座窗外宇宙里**所有图层的世界坐标完全相同**（都挂在世界根实体上，局部位置都是 0） | `porthole/PortholeSpace.kt` `createUniverseWorld` |
 | 距离并列时谁先谁后**由实现决定**，同一份代码换一次启动可能换一个顺序 | 与"15:43 可见 / 16:0x 不可见，中间没改渲染代码"吻合 |
-| 银河带是**真实银河全景 JPEG**，alpha 恒为 1（整张不透明） | `assets/stars/milkyway_equirect_4096.jpg` |
+| 银河带是**一整张不透明贴图**（母星系天球，程序化渲染，alpha 恒为 1） | `assets/stars/home_galaxy_equirect_4096.jpg` |
 | 星点只比背景近 5 cm（`SkyLayerRadii.STAR_POINT_RATIO = 0.995`，10 m 球） | `SkyLayerRadii` / `PortholeSpace` |
 
 于是：**背景球停在 `TRANSPARENT` + 整张不透明贴图**，就等于"一张不透明大图参与半透明排序"。
@@ -440,8 +450,11 @@ V7 只在「扭曲类效果」上卡人。**基础光环境不等 V7**，直接�
 | 空系统 | `clearSkyBodies()` 只把实体设成不可见，**不释放网格** | 下一次抵达还要用；`ModelComponent.isVisible` 是 `PortholeVisual` 已有的同一条路径 |
 
 **角位置是显示约定，不是物理位置**（`SystemSkyLayout` 的类注释里有完整理由）：
-行星按半长轴**排序**在 1.6°–34° 之间等分，方位角按序号均匀 + 种子抖动，主星永远在正中心。
+行星按半长轴**排序**在 `INNERMOST_OFFSET_DEG`–`OUTERMOST_OFFSET_DEG`（爬行时 1.6°–44°；
+60° 停靠时被恒星轮廓推到 **35°–44°**）之间等分，方位角按序号均匀 + 种子抖动，主星永远在正中心。
 真实轨道相位需要"当前时刻"，本项目没有时间演化，硬造出来既不可复算也没法验证。
+**2026-11-22 已把这条拍成正式口径**（恒定，不许加时间项），理由与"什么时候必须改"写在
+[`planetary-orbit-model.md`](planetary-orbit-model.md) §5。
 
 > 与 `celestial-generation-research.md` §7.2 的差别：那版按"舷窗 26 px/°、视场 12°"定的
 > 0.11° 下限，而整墙标点几何舷窗的视场约 **90°**（`star-dust-tuning.md` 的实测），
@@ -538,7 +551,7 @@ PORTHOLE-SPACE: 天体层已装上 天体数=7 窗数=1 半径=9.80m
 
 | 项 | 做法 |
 | --- | --- |
-| 实体 | `lighting/SystemLightRig`：`DirectionalLightComponent` 挂在 `SpatialViewContent` 根上（与舷窗场景无关，不随换房间重建） |
+| 实体 | `lighting/adapter/SystemLightRig`：`DirectionalLightComponent` 挂在 `SpatialViewContent` 根上（与舷窗场景无关，不随换房间重建） |
 | 方向 | 这一帧窗外那颗主星的方向（与 `SystemSkyFromCruise.bodiesOf` 同一个 `starDir`），行进方向 = `−主星方向` |
 | 照射轴 | 官方原文：默认朝向 `(0, 0, -1)` ⇒ `quatFromTo(局部 −Z, 行进方向)` |
 | 强度 | `SystemLightModel`：`x = L/d²`、`I = 4000·x/(x+1)`、钳到 `[200, 4000]` |
@@ -606,17 +619,18 @@ PORTHOLE-SPACE: 天体层已装上 天体数=7 窗数=1 半径=9.80m
 
 | 缺陷 | 成因 | 修法与依据 |
 | --- | --- | --- |
-| 正常抵达看不到真球 | 球化阈值 12°，而跃迁落点是固定 **0.05–0.3 AU**，太阳半角只有 0.9°–5.3° | 抵达距离改成**按目标角径反算** `d = R / sin(θ)`（`SystemSkyLayout.arrivalDistanceAu`，θ = 14°），阈值降到 2°（`SPHERE_STAR_MIN_HALF_ANGLE_DEG`） |
+| 正常抵达看不到真球 | 球化阈值 12°，而跃迁落点是固定 **0.05–0.3 AU**，太阳半角只有 0.9°–5.3° | 抵达距离改成**按目标角径反算** `d = R / sin(θ)`（`SystemSkyLayout.arrivalDistanceAu`，θ = 30°），阈值降到 2°（`SPHERE_STAR_MIN_HALF_ANGLE_DEG`） |
 | 固定 AU 区间对恒星大小不敏感 | 恒星半径跨三个数量级（0.1–20+ R☉）：红矮星过小、红超巨星会**落进星体内部** | 同上：距离由半径反算，距离与角径永远自洽，HUD 读数不再是假数 |
 | 每颗恒星表面一模一样 | `starSeed` 写死成常量 | `starSeedOf(label)`：种子由天体名经 `fnv1a64` 派生（同系统可复现、不同系统不同脸），米粒 / 黑子 / 冕流 / 日珥一起变 |
 | 抵达第二颗恒星还是第一颗的颜色 | 光球顶点色**烘死**在网格里，资源只建一次就复用 | `starResourcesAppearance` 记录烘焙时的外观，换星时先摘实体再关资源重烘 |
 | 黑洞 / 中子星会被画成太阳 | 中心天体一律标 `isStar = true` | `isStar = centerKind == STAR`；致密天体继续走 impostor 的吸积盘光点 |
-| 大太阳把行星藏进圆面 | 最内侧行星角距固定 1.6°，光球写深度会真的挡住 | `planetInnermostOffsetDegrees(starHalfAngle)`：至少 `1.15 × 星半角 + 0.8°`，上限留 8° 铺开跨度 |
+| 大太阳把行星藏进圆面 | 最内侧行星角距固定 1.6°，光球写深度会真的挡住 | `planetInnermostOffsetDegrees(starHalfAngle)`：至少 `1.15 × 星半角 + 0.8°`，上限留 9° 铺开跨度 |
 
-**抵达角径为什么是 14° 而不是调试用的 25°**：抵达时行星铺开的角距上限是 34°，
-半角 25° 时只剩 31°–34° 一条窄带，8 颗行星会挤成一串；14° 时可用 17°–34°。
-想让抵达更贴脸就改 `SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG` 一个常量，
-代价是行星被挤到窗外。
+**抵达角径为什么是 30°（60° 全角）**：负责人 2026-11-16 定的停靠构图 —— 中央天体占满视场
+三分之二，"贴脸停靠"一眼可辨。代价是行星被挤到 **35°–44°** 外环带（恒星轮廓
+`1.15 × 30° + 0.8° = 35.3°`，最外侧上限 44° 才能留在半视场 45° 内），比 14° 时代的
+17°–34° 挤得多。想让抵达更贴脸或更松，只改 `SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG`
+一个常量，同时要看 `OUTERMOST_OFFSET_DEG / MIN_PLANET_SPREAD_DEG` 是否还容得下 8 颗行星。
 
 回归锁：`SystemSkyLayoutTest`（抵达距离还原目标角 / 行星全在恒星轮廓之外 /
 致密中心不算恒星）、`StarPhotosphereTest`（每颗恒星独立且可复现的表面种子）。
@@ -650,8 +664,13 @@ PORTHOLE-SPACE: 天体层已装上 天体数=7 窗数=1 半径=9.80m
 
 代价与约定：
 
-- 光球、日冕、日珥、行星 impostor 的**位置**都必须每帧重算（原来是每帧只更新动画）；
+- 光球、日冕、日珥的**位置**都必须每帧重算（原来是每帧只更新动画）；
   为了不每帧分配对象，`StarLayerLayout.placementOf` 只做算术、不建临时集合。
+- **行星 impostor 不是每帧重传**（2026-11-10 改，见
+  `changes/2026-11-10-sky-impostor-rebuild-gate.md`）：它的方位与半角烘在网格顶点里，
+  每帧 `replaceWithMeshModel` 在 BUG-0065 §14 实测占帧体一半，所以改成
+  "方位 / 半角 / 颜色 / 相位太阳方向任一变化超过阈值才重传"（`SkyBodyImpostorGate`，
+  方位 0.05° ≈ 1080p 上 2 px）。**方向仍然每帧算**，只是不等于"每帧重传几何"。
 - 天球方向退化（船头方向与星方向重合）时，`placementOf` 退回 `−Z` 前方而不是产生 NaN。
 - 舷窗外的可见性由几何自然决定：星离开视锥就是看不见，**不需要**任何"显示/隐藏"开关。
 
@@ -737,6 +756,8 @@ B(λ,T) → ×x̄/ȳ/z̄ 积分（380–780 nm，5 nm 步长）→ XYZ → sRGB(
 **验证状态**：`模拟器已验证` —— 日志 `DEEP-SKY: 形态图集 2048x64 已创建（32/32 格有内容）`、
 `网格 2068 个天体，图集使用 0:63 4:207 …`、`图层=3/3`；连通 5 帧截图均有内容（灰阶均值 48–49、非黑帧）。
 **未验证**：窗内三四十像素的星系在真机上能否读出旋臂（模拟器截图无法可靠判读观感，见 KB C20）。
+**2026-11-15 起**：星系格 0–25 的**像素来源**已换成真星系的离线烘焙（§6.19），
+结构与 UV 布局不变；`DEEP-SKY: 形态图集 2048x64 已创建` 这行只在资产缺失、走解析兜底时才出现。
 
 ### 6.15 星云颜色按发射线谱计算（2026-11-02，阶段 G④）
 
@@ -821,7 +842,7 @@ XYZ = Σ w · XYZ_part   ← 每一路先归一化到 Y = 1
 
 **原来的做法**：`SkyBody` 只有一个 `isStar` 布尔量，`PortholeSpace.showSkyBodies` 只对
 `lead.isStar` 走"真球 + 逼近"。于是**黑洞与中子星**（生成器里占 6% 的中心天体）
-抵达时落回 impostor：一块 14° 半角（28° 全角）的纸板，而且没有任何抵近动画 ——
+抵达时落回 impostor：一块当时 14° 半角（28° 全角）的纸板，而且没有任何抵近动画 ——
 它们的角径和恒星一样大，正当理由不能只给恒星。
 
 **现在的做法**：
@@ -879,6 +900,55 @@ XYZ = Σ w · XYZ_part   ← 每一路先归一化到 Y = 1
 
 回归锁：`universe/SkyFrameGeometryTest`（右转 30° 天体左移且距离不变 / 转 180° 到身后 /
 T2 覆盖率随转向下降，另有两条"旧做法"反向锁：直接当天球方向当位置、窗面留在 Stage）。
+
+---
+
+### 6.19 星系格换成"真星系"的离线烘焙像素（2026-11-15，阶段 P1）
+
+> **负责人原话**：「所有星系贴图都换成子项目的星系贴图或者模型……这样更美观，
+> 但是如果模型太消耗性能则允许一些不重要的地方使用星系贴图」。
+
+§6.14 的形态图集里，26 个星系格此前是**解析函数**画的（`deepSkyTileIntensity`）：
+椭圆的 `r^(1/4)` 核、指数盘、两条对数螺旋臂。它"形似"，但没有尘埃带、没有 HII 结、
+没有核球与盘面的亮度差 —— 而这三样正是"这是真星系"的直接观感来源。
+
+现在这 26 格的像素来源换成 **`com.spacetraveler.galaxy` 的三层渲染器**（弥散光视线积分 +
+尘埃 + 星点精灵），与将来贴脸模型、内部天球共用 `DeepSkyGalaxyRecipe.tileRecipeOf` 的同一份配方：
+
+| 项 | 旧 | 新 |
+| --- | --- | --- |
+| 星系格 0–25 | 解析函数逐像素 | `GalaxyBake.impostor`（64 px、2 倍超采样、JVM 离线烘） |
+| 非星系格 26–31 | 解析函数 | **不变**（仍是解析函数，运行时兜底也用它） |
+| 图集来源 | 运行时 CPU 生成（< 20 ms） | 入库资产 `assets/deepsky/deep_sky_atlas.bin`（393 KB），运行时读一次 |
+| 亮度 | 峰值 230–242，格均值 3.6–32 | 峰值 255，格均值 15–40（按旧格均值标定） |
+
+四条不能省的取舍：
+
+1. **必须离线烘**：一格 64 px × 2 倍超采样在 JVM 上实测 **596 ms**，26 格约 15 s；
+   ART 还要慢 3–5 倍。放进启动路径就是十几秒白屏，所以图集做成入库资产。
+2. **裸 RGB 而不是 PNG**：主源码禁用 `java.awt` / `javax.imageio`，单测 classpath 里也没有后者 ——
+   用 PNG 就得自己写编解码器，为省 240 KB 不值得（格式见 `DeepSkyAtlasFile`）。
+3. **先进曝光归一，再色调映射**（`GalaxyPlate.fromHdr` 的 `exposureLinearPeak`）：
+   ACES 拟合在 `x ≈ 1` 就并顶（`x=1 → 0.80`、`x=4 → 0.98`），而渲染器给的线性峰值常在 3–30，
+   不先把峰值拉到 1 会让核球**整片饱和成白斑**，而且 8 位空间里再怎么压 gamma 都不回来
+   （实测：某格 64 px 图集格有 25% 像素是 255）。
+4. **格均值标定到旧版同一格**（`GalaxyPlate.adjustedToMeanLevel`）：
+   加法混合下"这个天体在天上多亮" ≈ 格均值 × 屏幕面积，不是峰值。
+   不标定时 26 格的均值是 35–127（旧版 3.6–32），天球上会出现"几颗星系比别处亮一个档"。
+   做法是在 256 级直方图上二分 gamma：**峰值仍留在 255**（亮核不变灰），只压中间调。
+   不能用解析解 `γ = ln(目标/255) / ln(当前/255)` —— `E[x^γ] ≠ E[x]^γ`，
+   实测按解析解 `γ=2.02` 只把均值从 38.8 压到 27.8（目标 5.84）。
+
+**验证状态**：`模拟器已验证`（能读到并注册）—— 日志
+`DEEP-SKY: 烘焙图集 deepsky/deep_sky_atlas.bin 已注册`，随后深空网格照常
+`网格 2068 个天体，图集使用 0:63 4:207 …`。像素观感见
+[`../art/deep-sky-atlas/`](../art/deep-sky-atlas/)（`analytic-before.png` / `baked-after.png`，
+两份都是同一批格、同一布局，可就地对比）。
+**未验证**：真机上窗内三四十像素能否读出旋臂（模拟器截图抓不到空间层，KB C20）。
+
+回归锁：`universe/DeepSkyAtlasAssetTest`（入库资产的尺寸、每格峰值与均值、
+星系格均值极差 ≤ 6 倍）、`universe/DeepSkyAtlasFileTest`（文件格式往返与坏文件拒绝）、
+`universe/GalaxyAtlasBakeTest`（重烘入口）、`galaxy/GalaxyBakeTest`（贴片像素约定）。
 
 ---
 

@@ -1,4 +1,4 @@
-﻿package com.spacetraveler.universe
+package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.SolarSystemOpening
@@ -27,7 +27,7 @@ class SystemBodyTargetsTest {
     private val system: PlanetarySystem = PlanetarySystemGenerator.generate("A1656-G3-S3")
 
     private fun offAxis(degrees: Float): Vec3 =
-        com.spacetraveler.flight.FlightQuat
+        com.spacetraveler.math.FlightQuat
             .fromAxisAngle(Vec3.UP, Math.toRadians(degrees.toDouble()).toFloat())
             .rotate(forward)
 
@@ -49,8 +49,13 @@ class SystemBodyTargetsTest {
         val targets = targetsOf(system, forward)
         val star = targets.first()
         assertTrue("第一项必须是中心天体（恒星 / 中子星 / 黑洞）", star.kind.isSystemCenter)
-        assertEquals("中心天体显示名 = 系统 id + A", "${system.id} A", star.id)
-        assertEquals("${system.id} A", star.name)
+        assertEquals("中心天体的 id = 系统 id + A（键不能随显示名变）", "${system.id} A", star.id)
+        assertEquals(
+            "生成的系统里中心天体显示名必须标成虚拟",
+            VirtualDesignation.centerNameOf(system, forward),
+            star.name,
+        )
+        assertTrue("显示名必须是虚拟命名", VirtualDesignation.isVirtual(star.name))
         assertNull("中心天体的轨道半长轴无意义", star.orbitalRadiusAu)
         assertTrue("距离必须为正（WarpTarget 的约束）", star.distanceLightYears > 0.0)
     }

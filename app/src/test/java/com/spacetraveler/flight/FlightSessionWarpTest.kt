@@ -3,15 +3,21 @@ package com.spacetraveler.flight
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.warp.ApproachPhase
 import com.spacetraveler.warp.WarpLocation
 import com.spacetraveler.warp.WarpPhase
 import com.spacetraveler.warp.WarpTargeting
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.TierShiftReason
+import com.spacetraveler.math.FlightQuat
 
 /**
  * M3 接线单测：**目标捕获 → 对齐 → 充能 → 入档 → 倒计时 → 抵达**。
@@ -52,6 +58,22 @@ class FlightSessionWarpTest {
             kind = WarpTargetKind.GALAXY_CLUSTER,
             direction = forward,
             distanceLightYears = distanceLightYears,
+        )
+
+    /**
+     * 造一个正前方、**孤立**的星系目标（航点、没有登记任何成员）。
+     *
+     * 用途：造"错过"（`WarpDescent` 的 `DEAD_END`）。2026-11-15 起行星系抵达是落点，
+     * 不再有"冲过终点"，只有"航点没有可用下一级"才会放开锁定 —— 孤立星系正好是这种。
+     */
+    private fun loneGalaxyAhead(distanceLightYears: Double = 1.0e-6): WarpTarget =
+        WarpTarget(
+            id = "galaxy:lone",
+            name = "孤立方系",
+            kind = WarpTargetKind.GALAXY,
+            direction = forward,
+            distanceLightYears = distanceLightYears,
+            parentId = clusterAhead().id,
         )
 
     /**
@@ -275,34 +297,34 @@ class FlightSessionWarpTest {
 
         // 充能 3 s（最多 3.0/0.1 = 30 个子步；用 60 fps 的帧推进够）
         var frames = 0
-        while (session.tier() != ThrottleTier.JUMP_SYSTEM && frames < 400) {
+        while (session.tier() != ThrottleTier.JUMP_STELLAR && frames < 400) {
             session.advanceBy(frame)
             frames++
         }
-        assertEquals("充能结束后应入档到行星系跃迁", ThrottleTier.JUMP_SYSTEM, session.tier())
+        assertEquals("充能结束后应入档到行星系跃迁", ThrottleTier.JUMP_STELLAR, session.tier())
         assertTrue("入档后应进入跃迁相位，实际 ${session.warp.phase}", session.warp.phase == WarpPhase.TRANSIT)
         assertTrue("充能用了 $frames 帧，应在 3 s 量级", frames in 1..400)
     }
 
     @Test
-    fun `抵达后退出到超巡并进入目标层级`() {
-        // 目标极近：一旦入档，剩余时间立刻落进 10 s 窗口并马上到 0
+    fun `抵达行星系后退出到超巡并进入目标层级`() {
+        // 终点语义（行星系）：落点 + 退出跃迁。团 / 星系是**航点**，见后面的下潜用例。
+        val layering = layeredTargets(distanceLightYears = 1.0e-6)
         val session =
-            FlightSession(
-                targeting = WarpTargeting(listOf(clusterAhead(distanceLightYears = 1.0e-6))),
-            )
+            FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
         session.dockNext()
 
         assertEquals("抵达后必须退出到超巡（铁律 §7.1）", ThrottleTier.SUPERCRUISE, session.tier())
-        assertEquals("抵达后应进入该星系团所在层级", "cluster:test", session.location.clusterId)
+        assertEquals("抵达行星系后应落在它上面", layering.neighbor.id, session.location.systemId)
         assertNull("抵达后目标清空，下一帧重新捕获", session.warpTarget())
     }
 
     @Test
     fun `抵达后停靠在恒星附近并面向主星`() {
         // "停靠"= 面向主星 + 速度归位：负责人要求跃迁跳出时不能带着跃迁余速刷过去
-        val target = clusterAhead(distanceLightYears = 1.0e-6)
-        val session = FlightSession(targeting = WarpTargeting(listOf(target)))
+        val layering = layeredTargets(distanceLightYears = 1.0e-6)
+        val session =
+            FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
         session.dockNext()
 
         val landed = session.state.value
@@ -311,7 +333,7 @@ class FlightSessionWarpTest {
             "到站必须停住：落地速度 $landedSpeed km/s 应远低于超巡上限",
             landedSpeed < ThrottleTier.SUPERCRUISE_MAX_KM_PER_SECOND * 0.1,
         )
-        val cosine = Vec3.dot(landed.headingDirection(), target.direction.normalized())
+        val cosine = Vec3.dot(landed.headingDirection(), layering.neighbor.direction.normalized())
         assertTrue("船头应正对主星，实际余弦 $cosine", cosine > 0.999f)
     }
 
@@ -319,12 +341,13 @@ class FlightSessionWarpTest {
     fun `抵达后记下抵达目标供组合根生成行星系`() {
         // 组合根要在抵达后"生成并显示那个行星系"，而 warp.reset() 已经清掉了目标；
         // arrivedTarget 是它唯一的来源。丢了这一份，抵达后窗外只有星空。
-        val target = clusterAhead(distanceLightYears = 1.0e-6)
-        val session = FlightSession(targeting = WarpTargeting(listOf(target)))
+        val layering = layeredTargets(distanceLightYears = 1.0e-6)
+        val session =
+            FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
         assertNull("没出发过时不该有抵达目标", session.arrivedTarget)
         session.dockNext()
 
-        assertEquals("抵达后必须留下抵达目标", target, session.arrivedTarget)
+        assertEquals("抵达后必须留下抵达目标", layering.neighbor, session.arrivedTarget)
         assertNull("抵达后时间线上的目标仍然要清空（下一帧重新捕获）", session.warpTarget())
     }
 
@@ -396,27 +419,29 @@ class FlightSessionWarpTest {
     @Test
     fun `抵达队列可以被取走且只取一次`() {
         // 组合根每帧 drain 一次：同一件事不能因为"队列里还剩着"被重复生成两次
-        val target = clusterAhead(distanceLightYears = 1.0e-6)
-        val session = FlightSession(targeting = WarpTargeting(listOf(target)))
+        val layering = layeredTargets(distanceLightYears = 1.0e-6)
+        val session =
+            FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
         assertTrue("没出发过时队列应为空", session.drainArrivals().isEmpty())
         session.dockNext()
 
         val drained = session.drainArrivals()
-        assertEquals("抵达后队列里应有这一次抵达", listOf(target), drained.map { it.target })
+        assertEquals("抵达后队列里应有这一次抵达", listOf(layering.neighbor.id), drained.map { it.target.id })
         val docked = drained.single().dockedState
         assertTrue(
             "停靠姿态必须是 0 速（实测帧末可能已重新加速，所以必须记到站那一刻）",
             docked.velocity.magnitude() < 1e-3f,
         )
-        val cosine = Vec3.dot(docked.headingDirection().normalized(), target.direction.normalized())
+        val cosine =
+            Vec3.dot(docked.headingDirection().normalized(), layering.neighbor.direction.normalized())
         assertTrue("停靠时船头应正对目标，实际余弦 $cosine", cosine > 0.999f)
         assertTrue("取走后不能再吐出同一个目标", session.drainArrivals().isEmpty())
     }
 
     @Test
-    fun `一帧内的多次抵达按先后顺序排队`() {
-        // 调试钻取的压缩帧里一帧推进好几秒，可能「星系团 → 星系」落在同一帧。
-        // 只记最后一次会让中间那层连日志都看不出来过；WarpEvent 更会把它直接清掉。
+    fun `团到星系到行星系 逐级降档并最终落点`() {
+        // P3 的验收链路：团（航点，降一档）→ 星系（航点，降一档）→ 行星系（终点，落点）。
+        // 三层的距离都设成"入档即成窗口"，这样一帧推进多秒也能在几十帧内走完。
         val cluster = clusterAhead(distanceLightYears = 1.0e-6)
         val galaxy =
             WarpTarget(
@@ -427,31 +452,66 @@ class FlightSessionWarpTest {
                 distanceLightYears = 1.0e-6,
                 parentId = cluster.id,
             )
+        val system =
+            WarpTarget(
+                id = "${galaxy.id}-S1",
+                name = "Abell 1656 G1-S1",
+                kind = WarpTargetKind.PLANETARY_SYSTEM,
+                direction = forward,
+                distanceLightYears = 1.0e-6,
+                parentId = galaxy.id,
+            )
         val session =
             FlightSession(
-                targeting = WarpTargeting(listOf(cluster, galaxy)),
+                targeting = WarpTargeting(listOf(cluster, galaxy, system)),
                 initialLocation = WarpLocation(),
             )
-
-        // 全程不取，模拟"一帧推进了很多子步"：两层都攒在队列里
-        session.dockNext()
-        var hops = 0
-        while (session.arrivedTarget?.id != galaxy.id && hops < 5) {
-            session.dockNext()
-            hops++
+        session.runUntilTransit()
+        // 入档后松油门（不在越界档）⇒ 到站是"减速到站"而不是"越过"
+        session.setThrottleLever(0.5f)
+        // 航段只有一两秒到几秒（`WarpDescent.legDistanceLightYears` 的下限），
+        // 所以一次推进里可能连续走完两级航点。推进到真正落点为止再统一断言行进顺序。
+        var frames = 0
+        while (session.lastLanding == null && frames < 40 * WINDOW_FRAMES) {
+            session.advanceBy(frame)
+            frames++
         }
 
-        assertEquals(
-            "两次抵达都要在队列里，且按发生先后排列",
-            listOf(cluster.id, galaxy.id),
-            session.drainArrivals().map { it.target.id },
+        val waypoints = session.drainWaypoints()
+        assertEquals("团 → 星系两级航点都要走（实际 ${waypoints.map { it.arrived.id }}）", 2, waypoints.size)
+        assertEquals("第一级到的是团", cluster.id, waypoints[0].arrived.id)
+        assertEquals("团之后锁它的成员星系", galaxy.id, waypoints[0].nextTarget.id)
+        // 三层都设成 1e-6 ly（"入档即成窗口"），所以距离决定的档位就是最底一跃迁档；
+        // 结构那一刀再降一档会掉进超巡（= 退出跃迁），因此夹在最底档（见 WarpDescent.tierBelow）。
+        assertEquals("团跃迁降一档（已在最底跃迁档则不动）", ThrottleTier.JUMP_STELLAR, waypoints[0].nextTier)
+        assertEquals("第二级到的是星系", galaxy.id, waypoints[1].arrived.id)
+        assertEquals("星系之后锁它的成员行星系", system.id, waypoints[1].nextTarget.id)
+        assertEquals("星系跃迁降一档（同上）", ThrottleTier.JUMP_STELLAR, waypoints[1].nextTier)
+        // 航段行程必须按**星表几何**算（2026-11-15）：上一段航点副本的
+        // `distanceLightYears` 已经被改成本段行程（团 → 星系那 2 万 ly），
+        // 拿它当上级日心距离会算出"行星系跃迁要飞 2 万光年"（≈ 5000 s）。
+        assertTrue(
+            "行星系航段应是星表距离差（${waypoints[1].nextTarget.distanceLightYears} ly），" +
+                "不是上一段行程",
+            waypoints[1].nextTarget.distanceLightYears < 10.0,
         )
-        assertTrue("取空之后就不能再冒出来", session.drainArrivals().isEmpty())
+
+        // 第三级是终点：行星系 → 落点 + 退出到超巡
+        assertEquals(
+            "行星系是终点，应落点（帧=$frames 相位=${session.warp.phase} 档=${session.tier()} " +
+                "目标=${session.warpTarget()?.id} 目标距离=${session.warpTarget()?.distanceLightYears} " +
+                "剩余秒=${session.warp.matchingSecondsLeft} " +
+                "速度=${session.state.value.velocity.forwardKmPerSecond}）",
+            system.id,
+            session.lastLanding?.system?.id,
+        )
+        assertEquals("落点后退出到超巡", ThrottleTier.SUPERCRUISE, session.tier())
+        assertEquals("终点记一条抵达", 1, session.drainArrivals().size)
     }
 
     @Test
-    fun `跃迁到星系团会落在它边缘的行星系旁`() {
-        // 负责人 2026-11-01：速度太快，跳不出结构中心，只能被边缘行星系捕获
+    fun `跃迁到星系团是航点 降档转向成员星系`() {
+        // 2026-11-15 §4.1：团 / 星系是航点，不再"落在团边缘的行星系旁"
         val cluster = clusterAhead(distanceLightYears = 1.0e-6)
         val galaxies = com.spacetraveler.universe.ProceduralUniverse.galaxiesOf(cluster)
         val systems = galaxies.flatMap { com.spacetraveler.universe.ProceduralUniverse.systemsOf(it) }
@@ -460,27 +520,23 @@ class FlightSessionWarpTest {
                 targeting = WarpTargeting(listOf(cluster) + galaxies + systems),
                 initialLocation = WarpLocation(),
             )
-        session.dockNext()
-
-        assertTrue("抵达团后必须落在某个行星系旁（实际 ${session.location}）", session.location.isAtSystem)
-        assertEquals("所在星系必须是该团的成员", cluster.id, session.location.clusterId)
-        val landing = session.lastLanding ?: error("有成员就应该有落点")
-        assertEquals(landing.system.id, session.location.systemId)
-        assertTrue(
-            "落点距离必须在 0.05–0.3 AU，实际 ${landing.distanceFromCenterAu}",
-            landing.distanceFromCenterAu in
-                com.spacetraveler.warp.WarpLanding.MIN_DISTANCE_AU..com.spacetraveler.warp.WarpLanding.MAX_DISTANCE_AU,
-        )
-        // 到站那一刻：停住 + 船头正对落点中心天体（用记录里的姿态，帧末会被油门重新加速）
-        val record = session.drainArrivals().last()
-        assertTrue("到站必须停住", record.dockedState.velocity.magnitude() < 1e-3f)
-        val cosine =
-            Vec3.dot(
-                record.dockedState.headingDirection().normalized(),
-                landing.centerDirection.normalized(),
-            )
-        assertTrue("船头应正对落点中心天体，实际余弦 $cosine", cosine > 0.999f)
-        assertEquals("抵达目标仍是锁定的那个团", cluster, session.arrivedTarget)
+        session.runUntilTransit()
+        session.setThrottleLever(0.5f)
+        // 只推进到**第一个**航点出现（航段可能只有一两秒，一次推进里能走完好几级）
+        val seen = mutableListOf<WaypointRecord>()
+        var frames = 0
+        while (seen.isEmpty() && frames < WINDOW_FRAMES) {
+            session.advanceBy(frame)
+            seen += session.drainWaypoints()
+            frames++
+        }
+        val waypoint = seen.single()
+        assertTrue("到的是团", waypoint.arrived.kind == WarpTargetKind.GALAXY_CLUSTER)
+        assertEquals("下一级必须是团内的星系", WarpTargetKind.GALAXY, waypoint.nextTarget.kind)
+        assertEquals("成员星系的上级就是这个团", cluster.id, waypoint.nextTarget.parentId)
+        assertEquals("层级推进到团内", cluster.id, session.location.clusterId)
+        assertEquals("航点不落点", null, session.lastLanding)
+        assertTrue("航点不算抵达", session.drainArrivals().isEmpty())
     }
 
     @Test
@@ -547,7 +603,7 @@ class FlightSessionWarpTest {
             )
         val frames = session.runUntilTransit()
         assertTrue("应该真的进入跃迁途中（$frames 帧，实际 ${session.warp.phase}）", session.warp.phase == WarpPhase.TRANSIT)
-        assertEquals("充能刚结束时应还在行星系跃迁档", ThrottleTier.JUMP_SYSTEM, session.tier())
+        assertEquals("充能刚结束时应还在行星系跃迁档", ThrottleTier.JUMP_STELLAR, session.tier())
 
         assertTrue("应能取消", session.abortWarp())
         assertNull("虚空里没有落点", session.lastLanding)
@@ -637,57 +693,168 @@ class FlightSessionWarpTest {
     }
 
     @Test
-    fun `到站时还压着越界档会越过目标并保持跃迁中`() {
-        // 负责人 2026-11-01 选的 `overshoot`：不减速就直接飞过去，不会"自动停车"
+    fun `压着越界档抵达行星系也会减速到站 不会被当成越过`() {
+        // 2026-11-15 修正（BUG-0106）。旧判据**只看杆位**：抵达那一刻只要还压着越界档，
+        // 就当成"没减速、直接飞过去" ⇒ 白光一闪、解除锁定。可逼近调度接管之后，
+        // 减速是**调度器**做的，杆位压在越界档是玩家的正常操作（"我要更快"）。
+        // 抵达前的减速由**逼近调度器**负责（它会按 `p·D/T` 剖面逐级降档），
+        // 杆位留在越界档只是"我还想更快"，不再代表"没减速"。
+        // 于是这类抵达一律落在"减速到站"。
         val layering = layeredTargets(distanceLightYears = 1.0e-6)
         val session = FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
         session.runUntilTransit()
 
-        // 走完 10 秒退出窗口：压着越界档不动 ⇒ 窗口结束时判"越过"
-        repeat(WINDOW_FRAMES) { session.advanceBy(frame) }
+        // 一直压着越界档：不再松油门，等它自己走完贴近 + 表演 + 退出窗口
+        var frames = 0
+        while (session.warp.phase == WarpPhase.TRANSIT && frames < 3_000) {
+            session.advanceBy(frame)
+            frames++
+        }
 
-        assertTrue(
-            "应判定为越过（实际 overshot=${session.warp.overshot}, phase=${session.warp.phase}, " +
-                "tier=${session.tier()}, target=${session.warpTarget()?.id}, arrived=${session.arrivedTarget?.id}）",
-            session.warp.overshot,
-        )
-        assertEquals("越过之后仍在跃迁途中", WarpPhase.TRANSIT, session.warp.phase)
-        assertNull("越过没有落点", session.lastLanding)
-        assertEquals("越过不改层级", layering.origin, session.location)
-        assertTrue("越过不算抵达", session.drainArrivals().isEmpty())
-        assertTrue("越过不是空中退出", session.drainVoidExits().isEmpty())
-        assertEquals("越过不清档位", ThrottleTier.JUMP_SYSTEM, session.tier())
+        assertEquals("压着越界档也应该到站（实际 ${session.warp.phase}）", WarpPhase.IDLE, session.warp.phase)
+        assertEquals("落点就是锁定的那个行星系", layering.neighbor.id, session.lastLanding?.system?.id)
+        assertEquals("到站后回到超巡", ThrottleTier.SUPERCRUISE, session.tier())
+        assertEquals("应记一次抵达", 1, session.drainArrivals().size)
+        assertTrue("到站不是空中退出", session.drainVoidExits().isEmpty())
     }
 
     @Test
-    fun `越过目标后拉回杆位只会停在虚空`() {
-        // 目标在身后，当前档位也不够跨到下一个同级目标：只能停在虚空（负责人 2026-11-01）
-        val layering = layeredTargets(distanceLightYears = 1.0e-6)
-        val session = FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
+    fun `孤立星系没有登记成员时按终点落在星系上 不会丢目标`() {
+        // 2026-11-16 修正（BUG-0107）：星图只把抽样出来的群展开成目标（800 / 38 053）。
+        // 锁一个抽样外的群时 `childrenOf` 一定为空，旧实现把它判成"错过"（清目标），
+        // 于是**只降一档目标就没了**，而离恒星际跃迁还有 6 档。
+        // 现在按终点处理：落在这个结构自身上，锁定走"抵达"这条路。
+        val galaxy = loneGalaxyAhead()
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(listOf(galaxy)),
+                initialLocation = WarpLocation(clusterId = galaxy.parentId),
+            )
         session.runUntilTransit()
-        // 压着越界档走完退出窗口 ⇒ 越过
-        repeat(WINDOW_FRAMES) { session.advanceBy(frame) }
-        assertTrue("前提：已经越过目标", session.warp.overshot)
-
-        session.setThrottleLever(0f)
-        session.advanceBy(frame)
-
-        assertNull("越过之后没有落点", session.lastLanding)
+        var frames = 0
+        while (session.warp.phase == WarpPhase.TRANSIT && frames < 8_000) {
+            session.advanceBy(frame)
+            frames++
+        }
         assertEquals(
-            "停在出发星系内的虚空（不在任何行星系旁）",
-            WarpLocation(clusterId = layering.cluster.id, galaxyId = layering.galaxy.id),
+            "应走完一次到站（实际 ${session.warp.phase}）",
+            WarpPhase.IDLE,
+            session.warp.phase,
+        )
+        assertNull("结构里没有成员 ⇒ 没有可落的天体", session.lastLanding)
+        assertEquals(
+            "层级要推进到星系内（它属于锁定时所在的那个团）",
+            WarpLocation(clusterId = galaxy.parentId, galaxyId = galaxy.id),
             session.location,
         )
-        assertEquals(ThrottleTier.SUPERCRUISE, session.tier())
-        assertEquals("应记一次空中退出", 1, session.drainVoidExits().size)
-        assertTrue("不是抵达", session.drainArrivals().isEmpty())
+        assertEquals("到站后回超巡", ThrottleTier.SUPERCRUISE, session.tier())
+        assertEquals("应记一次抵达", 1, session.drainArrivals().size)
+        assertTrue("不能走空中退出那条路（那才是丢目标）", session.drainVoidExits().isEmpty())
+        assertNull("抵达是三条解除锁定之一", session.warpTarget())
+        // 停在星系旁 = 停靠结构（2026-11-16）：窗外要按 60° 靠近景画，而不是"团内自由飞"
+        assertEquals("停在星系上要记下停靠结构", galaxy.id, session.dockedStructureId)
+    }
+
+    @Test
+    fun `停靠结构挡路时推满油门也起不了跳`() {
+        // 闸门的作用点：`advanceTier` 的 `upshiftBlocked`。这里直接写会话标志，
+        // 判据本身（船头夹角 + 回滞）在 `StructureApproachGateTest` 里锁。
+        fun session(blocked: Boolean): FlightSession {
+            val created =
+                FlightSession(
+                    targeting = WarpTargeting(listOf(clusterAhead())),
+                    initialLocation = WarpLocation(),
+                )
+            created.setStructureApproachBlocked(blocked)
+            created.lockHeading()
+            created.setThrottleLever(1f)
+            repeat(1_200) { created.advanceBy(frame) }
+            return created
+        }
+
+        val free = session(blocked = false)
+        assertTrue("对照组应已进入跃迁档（实际 ${free.tier()}）", free.tier().isJump)
+
+        val blocked = session(blocked = true)
+        assertEquals(
+            "挡路期间档位必须停在超巡（实际 ${blocked.tier()}）",
+            ThrottleTier.SUPERCRUISE,
+            blocked.tier(),
+        )    }
+
+    @Test
+    fun `调试摆位会清掉停靠结构与挡路锁存`() {
+        val galaxy = loneGalaxyAhead()
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(listOf(galaxy)),
+                initialLocation = WarpLocation(clusterId = galaxy.parentId),
+            )
+        session.runUntilTransit()
+        var frames = 0
+        while (session.warp.phase == WarpPhase.TRANSIT && frames < 8_000) {
+            session.advanceBy(frame)
+            frames++
+        }
+        assertEquals("前提：已经停在这个星系旁", galaxy.id, session.dockedStructureId)
+        session.setStructureApproachBlocked(true)
+        session.forceLocationForDebug(WarpLocation(clusterId = galaxy.parentId))
+        assertNull("调试摆位后不该还挂着停靠结构", session.dockedStructureId)
+        assertFalse("挡路闸门也要一并复位", session.structureApproachBlocked)
+    }
+
+    @Test
+    fun `抽样外的群按需补表后能逐级下潜到行星系`() {
+        // 2026-11-16（BUG-0107 的 A2 修复）：星图只把抽样出来的群展开成目标（800 / 38 053），
+        // 锁到采样外的群时表里没有它的成员。组合根在锁定时现场解析成员、`addWarpTargets` 并进表，
+        // 于是这一趟的阶梯与采样内的群完全一致：团 → 星系 → 行星系。
+        val cluster = clusterAhead(distanceLightYears = 1.0e-6)
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(listOf(cluster)),
+                initialLocation = WarpLocation(),
+            )
+        val locked = session.lockHeading()
+        assertEquals("前提：只锁得到那个群（成员还没进表）", cluster.id, locked?.id)
+
+        val galaxies = com.spacetraveler.universe.ProceduralUniverse.galaxiesOf(cluster)
+        val systems = galaxies.flatMap { com.spacetraveler.universe.ProceduralUniverse.systemsOf(it) }
+        assertTrue("前提：这个群确实有成员", galaxies.isNotEmpty() && systems.isNotEmpty())
+        assertEquals(
+            "应把星系与行星系都补进表",
+            galaxies.size + systems.size,
+            session.addWarpTargets(galaxies + systems),
+        )
+        assertEquals("同一批再补一次不新增", 0, session.addWarpTargets(galaxies + systems))
+
+        session.runUntilTransit()
+        // 入档后松油门：到站要"减速到站"而不是"越过"
+        session.setThrottleLever(0.5f)
+        var frames = 0
+        while (session.lastLanding == null && frames < 40 * WINDOW_FRAMES) {
+            session.advanceBy(frame)
+            frames++
+        }
+
+        val waypoints = session.drainWaypoints()
+        assertTrue("至少应下潜过一次（帧=$frames 相位=${session.warp.phase}）", waypoints.isNotEmpty())
+        assertEquals("第一段航点应是从团到它的成员星系", cluster.id, waypoints.first().arrived.id)
+        assertTrue(
+            "第一段的目的地必须是补进来的星系（实际 ${waypoints.first().nextTarget.id}）",
+            waypoints.first().nextTarget.id in galaxies.map { it.id },
+        )
+        assertTrue(
+            "补表之后应一路下潜到行星系（实际落到 ${session.lastLanding?.system?.id}）",
+            session.lastLanding?.system?.id in systems.map { it.id },
+        )
+        assertTrue("逐级下潜到终点，不该走空中退出那条路", session.drainVoidExits().isEmpty())
     }
 
     @Test
     fun `推力杆零点随档位变化`() {
         // 跃迁档没有后退区，零点落在降档档位边界（本档最低速），而不是正中
         val session = FlightSession()
-        session.setTier(ThrottleTier.JUMP_SYSTEM)
+        session.setTier(ThrottleTier.JUMP_STELLAR)
         session.press(FlightOperation.STOP)
         assertEquals(
             ThrottleLever.DOWNSHIFT_ZONE_END,
@@ -701,7 +868,7 @@ class FlightSessionWarpTest {
         // 负责人 2026-11-01：低速与超巡可以转向 / 倒退 / 平移，跃迁状态只能向前。
         // 归零做在输入层，所以无论按键还是模拟轴都走同一条路
         val session = FlightSession()
-        session.setTier(ThrottleTier.JUMP_SYSTEM)
+        session.setTier(ThrottleTier.JUMP_STELLAR)
         session.setAxis(FlightAxis.YAW, 1f)
         session.setAxis(FlightAxis.PITCH, 1f)
         session.setAxis(FlightAxis.ROLL, 1f)
@@ -730,84 +897,15 @@ class FlightSessionWarpTest {
     }
 
     /**
-     * 一套"有更大一级结构可锁"的目标：验"越过目标后**不自动换锁**"。
+     * 推进到"已入档且**已经放开原来那个目标**"（越界档不松）。
      *
-     * ## 为什么新造一套而不是复用 [layeredTargets]
-     *
-     * [layeredTargets] 的出发点在 `galaxy` **内部**，而"已经在其中的那个星系"
-     * 会被 `priorityOf` 排除（不能拿它当目标）—— 那样就只剩团可以锁，
-     * 行星系跃迁越过后（要看星系候选）就什么都测不出来。
-     *
-     * 这里让飞船在团内、**星系之外**，于是：
-     * - 本系的伙伴行星系（priority 0）→ 一开始锁它，行星系跃迁 → 越过；
-     * - 另一个星系（priority 1）→ 越过后**成为候选**，但要玩家点按钮才会锁；
-     * - 两个星系同向，只有大小之分。
+     * 2026-11-15 起越过目标会**放开锁定**，所以判据从 `warp.overshot` 改成
+     * "锁定的目标不再是出发时那一个" —— `overshot` 在同一次调用里就被清掉了。
      */
-    private data class MultiLevelTargets(
-        val cluster: WarpTarget,
-        /** 飞船所在的星系（**不能**当跃迁目标，`priorityOf` 会排除）。 */
-        val homeGalaxy: WarpTarget,
-        /** 前方那个更大的星系：越过之后成为候选（不会自动锁）。离轴 30°。 */
-        val aheadGalaxy: WarpTarget,
-        /** 本系里的伙伴行星系：第一段跃迁的目标，距离极近，入档即越过。 */
-        val neighbor: WarpTarget,
-    ) {
-        val all: List<WarpTarget> get() = listOf(cluster, homeGalaxy, aheadGalaxy, neighbor)
-
-        /** 出发层级：团内、本星系内、某个行星系旁。 */
-        val origin: WarpLocation
-            get() =
-                WarpLocation(
-                    clusterId = cluster.id,
-                    galaxyId = homeGalaxy.id,
-                    systemId = "${homeGalaxy.id}-S0",
-                )
-    }
-
-    private fun multiLevelTargets(): MultiLevelTargets {
-        val cluster = clusterAhead(distanceLightYears = 1.0e8)
-        val homeGalaxy =
-            WarpTarget(
-                id = "galaxy:home",
-                name = "本星系",
-                kind = WarpTargetKind.GALAXY,
-                direction = forward,
-                distanceLightYears = 1.0e6,
-                parentId = cluster.id,
-            )
-        // 离轴 30°：在 60° 兜底锥内、8° 瞄准锥外，用来验"候选可以是兜底的"
-        val offAxisDirection =
-            FlightQuat.fromAxisAngle(Vec3.UP, Math.toRadians(30.0).toFloat()).rotate(forward)
-        val aheadGalaxy =
-            WarpTarget(
-                id = "galaxy:ahead",
-                name = "前方形系",
-                kind = WarpTargetKind.GALAXY,
-                direction = offAxisDirection,
-                distanceLightYears = 2.0e6,
-                parentId = cluster.id,
-            )
-        val neighbor =
-            WarpTarget(
-                id = "${homeGalaxy.id}-S1",
-                name = "本系伙伴",
-                kind = WarpTargetKind.PLANETARY_SYSTEM,
-                direction = forward,
-                distanceLightYears = 1.0e-6,
-                parentId = homeGalaxy.id,
-            )
-        return MultiLevelTargets(
-            cluster = cluster,
-            homeGalaxy = homeGalaxy,
-            aheadGalaxy = aheadGalaxy,
-            neighbor = neighbor,
-        )
-    }
-
-    /** 推进到"已入档且已经越过目标"（越界档不松）。 */
     private fun FlightSession.runUntilOvershoot(limitFrames: Int = 3_000): Int {
         var frames = runUntilTransit(limitFrames)
-        while (!warp.overshot && frames < limitFrames) {
+        val original = warpTarget()?.id
+        while (warpTarget()?.id == original && frames < limitFrames) {
             advanceBy(frame)
             frames++
         }
@@ -815,52 +913,105 @@ class FlightSessionWarpTest {
     }
 
     @Test
-    fun `越过目标后不会自动换锁`() {
-        // 2026-11-08 全手动锁定：越过之后**不自动重锁**更大一级结构。
-        // 目标留在原处（HUD 会显示"在后方"），要不要换由玩家点按钮决定。
-        val layering = multiLevelTargets()
-        val session = FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
-        session.runUntilOvershoot()
-
-        assertTrue("前提：已经越过级内目标", session.warp.overshot)
-        assertEquals("越过之后锁定目标不变（不自动换）", layering.neighbor.id, session.warpTarget()?.id)
-        assertEquals("仍在跃迁途中（越过后不会再充能）", WarpPhase.TRANSIT, session.warp.phase)
-        // 候选是"这一档该看的那一级"，但它只是显示：换锁要玩家点按钮，而 TRANSIT 里不允许改
-        assertEquals(
-            "候选仍是同一级的伙伴行星系（没有偷偷换成更大的星系）",
-            layering.neighbor.id,
-            session.headingCandidate?.target?.id,
-        )
-        assertFalse("跃迁途中不能改主意（锁定按钮此时无效）", session.lockHeadingCandidate())
+    fun `落到孤立星系之后进入空闲 不会自动补锁同级`() {
+        // 2026-11-15 §4.4：越过之后放开锁定，越界档会补一个**更大一级**结构。
+        // 2026-11-16：孤立结构不再算"错过"（它按终点落点），所以这里守的是另一件事 ——
+        // **抵达之后**不能又顺手把刚到的那个星系锁回去（那会让 10 s 窗口重开、无限循环）。
+        val galaxy = loneGalaxyAhead()
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(listOf(galaxy)),
+                initialLocation = WarpLocation(clusterId = galaxy.parentId),
+            )
+        session.runUntilTransit()
+        var frames = 0
+        while (session.warp.phase == WarpPhase.TRANSIT && frames < 8_000) {
+            session.advanceBy(frame)
+            frames++
+        }
+        assertEquals("前提：已经到站", WarpPhase.IDLE, session.warp.phase)
+        repeat(120) { session.advanceBy(frame) }
+        assertNull("抵达之后不该自动补锁（手动锁优先，且它已在当前层级里）", session.warpTarget())
     }
 
     @Test
-    fun `越过目标后拉回杆落在虚空 目标清空需重新锁定`() {
-        // "不升档就保持已越过、拉杆落虚空"（负责人 2026-11-01）；
-        // 之后要跳更远，必须由玩家**自己**点锁定（全手动）。
-        val layering = multiLevelTargets()
-        val session = FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
-        session.runUntilOvershoot()
-        repeat(30) { session.advanceBy(frame) }
+    fun `距离降档每 5 秒最多一档 且一次只降一档`() {
+        // 负责人 2026-11-16：「触界降档之后每 5 秒检测一次距离降档条件，如果符合则降一档」。
+        // 两条自动降档路径（逼近段 / 巡航段）共用同一个节拍，所以这里对两种原因一起断言。
+        // 场景：直接锁 1 亿光年外的星系团（不是站在团里锁成员），从顶档开始，
+        // 于是逼近段要连着降好几档 —— 正是"阶梯"能看出来的地方。
+        val cluster = clusterAhead(distanceLightYears = 1.0e8)
+        val session = FlightSession(targeting = WarpTargeting(listOf(cluster)))
+        session.runUntilTransit()
+        // 顶档起跳：不这样做会从恒星级开始，没有可以往下的台阶
+        session.setTier(ThrottleTier.JUMP_OBSERVABLE)
+        session.setThrottleLever(1f)
 
+        val distanceDriven =
+            listOf(TierShiftReason.APPROACH_DESCENT, TierShiftReason.DISTANCE_DESCENT)
+        var seconds = 0.0
+        var anchorSeconds = 0.0
+        var previousTier = session.tier()
+        val gapsSeconds = mutableListOf<Double>()
+        val stepSizes = mutableListOf<Int>()
+        var frames = 0
+        while (session.warp.phase == WarpPhase.TRANSIT && frames < 9_000) {
+            session.advanceBy(frame)
+            seconds += frame
+            frames++
+            val tier = session.tier()
+            if (tier == previousTier) continue
+            val reason = session.lastTierTransition()?.reason ?: TierShiftReason.NONE
+            when {
+                reason in distanceDriven -> {
+                    gapsSeconds += seconds - anchorSeconds
+                    stepSizes += previousTier.ordinal - tier.ordinal
+                    anchorSeconds = seconds
+                }
+                // 触界降档 = 新的节拍起点：此后才允许第一次距离降档
+                reason == TierShiftReason.WAYPOINT_DESCENT -> anchorSeconds = seconds
+            }
+            previousTier = tier
+        }
+
+        assertTrue("这一段应至少自动降过一次档（实际 ${gapsSeconds.size} 次）", gapsSeconds.isNotEmpty())
+        gapsSeconds.forEachIndexed { index, gap ->
+            assertTrue(
+                "第 ${index + 1} 次距离降档距上一次节拍只有 ${"%.2f".format(gap)} s，应 ≥ 5 s",
+                gap >= 5.0 - frame.toDouble() * 1.5,
+            )
+        }
+        stepSizes.forEachIndexed { index, step ->
+            assertEquals("第 ${index + 1} 次距离降档必须只降一档（实际降了 $step 档）", 1, step)
+        }
+    }
+
+    @Test
+    fun `跃迁途中拉杆每 2 秒降一档 降到恒星际后退出跃迁`() {
+        // 负责人 2026-11-16：「跃迁途中拉杆降档，每 2 秒降低 1 档，直到退出跃迁」。
+        // 旧实现是一帧 `abortWarp()`：从最高档直接落到超巡，玩家看到"白光一闪、目标没了"。
+        val cluster = clusterAhead(distanceLightYears = 1.0e8)
+        val session = FlightSession(targeting = WarpTargeting(listOf(cluster)))
+        session.runUntilTransit()
+        session.setTier(ThrottleTier.JUMP_GALACTIC)
         session.setThrottleLever(0f)
+
+        // 差一帧不满 2 s：不许降档（旧规则是当帧就退，这条差值就是"看得见过程"）
+        repeat(119) { session.advanceBy(frame) }
+        assertEquals("不满 2 s 不许降档", ThrottleTier.JUMP_GALACTIC, session.tier())
         session.advanceBy(frame)
+        assertEquals("满 2 s 降一档", ThrottleTier.JUMP_SECTOR, session.tier())
 
-        assertTrue("应在虚空（没有落点）", session.lastLanding == null)
-        assertEquals(
-            "停在出发星系内的虚空",
-            WarpLocation(clusterId = layering.cluster.id, galaxyId = layering.homeGalaxy.id),
-            session.location,
-        )
-        assertEquals(ThrottleTier.SUPERCRUISE, session.tier())
-        assertEquals("应记一次空中退出", 1, session.drainVoidExits().size)
+        repeat(120) { session.advanceBy(frame) }
+        assertEquals("再满 2 s 再降一档", ThrottleTier.JUMP_STELLAR, session.tier())
+        assertEquals("恒星级还没退出跃迁", WarpPhase.TRANSIT, session.warp.phase)
+
+        repeat(120) { session.advanceBy(frame) }
+        assertEquals("恒星级再按满 2 s 才退出跃迁", WarpPhase.IDLE, session.warp.phase)
+        assertEquals("退出后落超巡", ThrottleTier.SUPERCRUISE, session.tier())
+        assertEquals("记一次空中退出", 1, session.drainVoidExits().size)
         assertTrue("不是抵达", session.drainArrivals().isEmpty())
-        assertNull("虚空退出后目标已清空", session.warpTarget())
-
-        // 玩家重新点"锁定"：锁的是此刻的候选（船头正前方的伙伴行星系）
-        assertEquals("候选是前方那个行星系", layering.neighbor.id, session.headingCandidate?.target?.id)
-        assertTrue("应该能锁上", session.lockHeadingCandidate())
-        assertEquals("锁上之后就是它", layering.neighbor.id, session.warpTarget()?.id)
+        assertEquals("半路跳出保留锁定（2026-11-15）", cluster.id, session.warpTarget()?.id)
     }
 
     @Test
@@ -887,10 +1038,16 @@ class FlightSessionWarpTest {
         assertTrue("没有抵达记录", session.drainArrivals().isEmpty())
 
         bodiesReady = true
-        session.advanceBy(frame)
-
+        // 2026-11-15 起"到站门"在**表演段结束**那一帧才成立（需求 4：贴脸特写 5–10 s，
+        // 表演完才开 10 s 退出窗口）。所以"就绪"不会当帧开窗，要推进到表演走完。
+        // 上限给 900 帧（15 s）：够 10 s 表演 + 几帧余量，又不至于把"门永远不开"也放过去。
+        var frames = 0
+        while (!session.warp.isWithinCaptureWindow && frames < 900) {
+            session.advanceBy(frame)
+            frames++
+        }
+        assertTrue("窗口应打开（实际 $frames 帧）", session.warp.isWithinCaptureWindow)
         assertEquals("就绪后先开 10 秒退出窗口，而不是当帧到站", WarpPhase.TRANSIT, session.warp.phase)
-        assertTrue("窗口应打开", session.warp.isWithinCaptureWindow)
         assertTrue("窗口内还没到站", session.drainArrivals().isEmpty())
 
         // 需求：窗口内退出 = 抵达；什么都不做则窗口走完自动抵达
@@ -922,5 +1079,131 @@ class FlightSessionWarpTest {
             layering.neighbor.id,
             session.predictedLanding?.system?.id,
         )
+    }
+
+    // ---- 有目标跃迁的时序 / 锁定解除条件（2026-11-15，BUG-0098）----
+
+    @Test
+    fun `锁行星系时升档上限由实际距离决定 不再看目标结构`() {
+        // 2026-11-15 改规则：升档上限 = `tierForDistance(到目标的实际距离)`。
+        // 旧规则（上限 = 目标结构层级）在"行星系远在另一个超星系团"时会退化成一档爬 45 Gly，
+        // 而"行星系就在隔壁"时又会升到星系际跃迁 —— 同一类目标两种体验。
+        val layering = layeredTargets(distanceLightYears = 2.0e3)
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(layering.all),
+                initialLocation = layering.origin,
+            )
+        assertNotNull("应能锁上正前方的行星系", session.lockHeading())
+        assertEquals(WarpTargetKind.PLANETARY_SYSTEM, session.warpTarget()?.kind)
+        session.setThrottleLever(1f)
+        repeat(3_000) { session.advanceBy(frame) }
+        assertEquals(
+            "2 kly 的航段应停在距离允许的档（实际 ${session.tier()}）",
+            ThrottleTier.tierForDistance(2.0e3),
+            session.tier(),
+        )
+        assertNotEquals("不该停在最底一跃迁档", ThrottleTier.JUMP_STELLAR, session.tier())
+    }
+
+    @Test
+    fun `半路退出跃迁不解除目标锁定`() {
+        // 解除锁定只有三条路：手动解除、抵达目的地、错过目的地。
+        // 半路拉杆跳出是第四条路吗？不是 —— 跳出之后目标还在前方，必须继续锁着。
+        val layering = layeredTargets(distanceLightYears = 2.0e3)
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(layering.all),
+                initialLocation = layering.origin,
+            )
+        assertNotNull("应能锁上正前方的行星系", session.lockHeading())
+        val lockedId = session.warpTarget()?.id
+        assertNotNull(lockedId)
+        session.runUntilTransit()
+
+        assertTrue("应能取消", session.abortWarp())
+        assertEquals("半路跳出不该偷走锁定", lockedId, session.warpTarget()?.id)
+        assertEquals("导航也该继续报它", lockedId, session.navigationTarget()?.id)
+        assertEquals("跳出后仍停在超巡", ThrottleTier.SUPERCRUISE, session.tier())
+        assertEquals("跳出后时间线回到空闲", WarpPhase.IDLE, session.warp.phase)
+    }
+
+    @Test
+    fun `航点续飞时导航只报最初锁定的结构`() {
+        // 玩家在星图上锁的是"一片光点"（团），锁定那一刻无从指定里面的哪个行星系：
+        // 后台按落点链逐级下潜，界面始终只报那个团。
+        val cluster = clusterAhead(distanceLightYears = 1.0e-6)
+        val galaxies = com.spacetraveler.universe.ProceduralUniverse.galaxiesOf(cluster)
+        val systems = galaxies.flatMap { com.spacetraveler.universe.ProceduralUniverse.systemsOf(it) }
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(listOf(cluster) + galaxies + systems),
+                initialLocation = WarpLocation(),
+            )
+        session.runUntilTransit()
+        session.setThrottleLever(0.5f)
+        val seen = mutableListOf<WaypointRecord>()
+        var frames = 0
+        while (seen.isEmpty() && frames < WINDOW_FRAMES) {
+            session.advanceBy(frame)
+            seen += session.drainWaypoints()
+            frames++
+        }
+
+        val waypoint = seen.single()
+        assertEquals("第一级是团", cluster.id, waypoint.arrived.id)
+        assertEquals("导航仍报团", cluster.id, session.navigationTarget()?.id)
+        assertEquals("飞行目标已换成团内星系", WarpTargetKind.GALAXY, session.warpTarget()?.kind)
+        assertNull("航点不许出现 10 秒倒计时", session.warp.countdownSeconds)
+        assertNotEquals(
+            "航点不是终点，档位必须降下来",
+            ThrottleTier.JUMP_OBSERVABLE,
+            session.tier(),
+        )
+    }
+
+    /**
+     * 需求 2 / 4 的时序判据（设计 §1 判据 2、§4.2）：一条航段上
+     * **逼近段（10–100 s）与表演段（5–10 s）各出现一次**，之后才开 10 s 捕获窗口。
+     *
+     * 为什么必须在**会话层**验而不是只验 `WarpApproachPlanner`：
+     * 预算只是纯函数的一串数，真正决定"玩家看到多久"的是
+     * `FlightSession` 把哪段时钟喂给 `WarpTransit`（[arrivalGateSeconds]）。
+     * 喂错的表现是"表演段被窗口吃掉"或"窗口在表演中间就打开"，
+     * 两种都不会让纯函数测试失败。
+     */
+    @Test
+    fun `逼近段与表演段各出现一次且时长落在设计区间`() {
+        val layering = layeredTargets(distanceLightYears = 400.0)
+        val session = FlightSession(targeting = WarpTargeting(layering.all), initialLocation = layering.origin)
+        session.runUntilTransit()
+        // 杆位压在中段：不在越界档（会升档），也不在降档区（会取消跃迁）
+        session.setThrottleLever(0.5f)
+
+        var frames = 0
+        var approachFrames = 0
+        var performanceFrames = 0
+        var windowOpened = false
+        // 400 ly ÷ 4 ly/s = 100 s 走完；逼近段最多 100 s + 表演 10 s，40 000 帧（≈666 s）足够发现"永远不开窗"
+        while (!windowOpened && frames < 40_000) {
+            session.advanceBy(frame)
+            frames++
+            when (session.approachPhase) {
+                ApproachPhase.APPROACH -> approachFrames++
+                ApproachPhase.PERFORMANCE -> performanceFrames++
+                else -> Unit
+            }
+            if (session.warp.isWithinCaptureWindow) windowOpened = true
+        }
+        assertTrue("逼近 + 表演之后应打开捕获窗口（$frames 帧）", windowOpened)
+
+        val approachSeconds = approachFrames * frame.toDouble()
+        val performanceSeconds = performanceFrames * frame.toDouble()
+        // 逼近段会因"撞上限时时钟不走"略长于预算，所以上限给 110 s（预算是 10–100 s）
+        assertTrue("逼近段应 ≥ 10 s（实际 %.1f s）".format(approachSeconds), approachSeconds >= 9.5)
+        assertTrue("逼近段应 ≤ 110 s（实际 %.1f s）".format(approachSeconds), approachSeconds <= 110.0)
+        // 表演段由时间线独占，不参与"上限冻结"，所以能严格卡在 5–10 s
+        assertTrue("表演段应 ≥ 5 s（实际 %.1f s）".format(performanceSeconds), performanceSeconds >= 4.5)
+        assertTrue("表演段应 ≤ 10 s（实际 %.1f s）".format(performanceSeconds), performanceSeconds <= 10.5)
     }
 }

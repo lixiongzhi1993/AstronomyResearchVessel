@@ -91,8 +91,58 @@ class WarpTargeting(val targets: List<WarpTarget>) {
     /** `id → 目标`：落点后要顺着 `parentId` 找回上级。 */
     private val byId: Map<String, WarpTarget> by lazy { targets.associateBy { it.id } }
 
+    /**
+     * `parentId → 子目标`（保持目标表原来的顺序）。
+     *
+     * 为什么要放在这里而不是让调用方自己过滤：**"这个结构下面有什么"只有一个答案**，
+     * 而它必须与目标表一致。星图（`ChartUniverse`）下每个星系群只有一个星系 `g0`，
+     * 程序化宇宙（`ProceduralUniverse`）下每个团有 6 个，两套 id 规则完全不同 ——
+     * 如果调用方（虚空档的天图、未来的远景层）各自去问 `ProceduralUniverse`，
+     * 就会出现"窗外看到 6 个成员、星图上只有 1 个点、目标表里 6 个都查不到"。
+     *
+     * `lazy` 只在第一次问的时候建一次表（8 千条目标约 1 ms），不进入每帧路径。
+     */
+    private val childrenByParent: Map<String, List<WarpTarget>> by lazy {
+        targets.filter { it.parentId != null }.groupBy { it.parentId!! }
+    }
+
+    /**
+     * 取某个结构**下一级**的目标（目标表口径）。
+     *
+     * @param parentId 上级目标 id（团 / 星系）
+     * @return 子目标；没有子目标（行星系、星体、或这个 id 不在表里）时为空列表
+     */
+    fun childrenOf(parentId: String): List<WarpTarget> = childrenByParent[parentId].orEmpty()
+
     /** 目标总数（日志用）。 */
     val size: Int get() = targets.size
+
+    /**
+     * 把一批目标**并进**这张表，返回新表（2026-11-16，按需补表）。
+     *
+     * ## 为什么需要
+     *
+     * 星图有 3.8 万个星系群，目标表只展开抽样出来的 800 个（[com.spacetraveler.starmap.ChartUniverse.CLUSTER_BUDGET]）。
+     * 玩家在星图上锁一个抽样外的群时，目标表里**只有它自己**（锁的是星图给出的对象），
+     * `childrenOf` 查不到成员，下潜就断了。补表的时机只能是"锁定那一刻" ——
+     * 那时才知道要哪一群，一次只加 10 条。
+     *
+     * ## 为什么返回新实例而不是就地改
+     *
+     * `byId` / `childrenByParent` 都是 `lazy` 建的不可变索引，就地改 `targets` 会让
+     * 两张索引与列表不一致（查得到 id、查不到子结构）。重建一次约 1 ms，
+     * 而这条路径一次跃迁只走一次（锁定时），不在每帧路径上。
+     *
+     * @param extra 要并入的目标（可以含已在表里的 id）
+     * @return 合并后的新表；没有新增时返回 `this`（调用方可以据此跳过换表）
+     */
+    fun mergedWith(extra: Collection<WarpTarget>): WarpTargeting {
+        if (extra.isEmpty()) return this
+        val known = byId
+        val added = extra.filter { it.id !in known }
+        if (added.isEmpty()) return this
+        return WarpTargeting(targets + added)
+    }
 
     /**
      * 按 id 查一个目标；查不到返回 `null`。
@@ -147,25 +197,39 @@ class WarpTargeting(val targets: List<WarpTarget>) {
      * [acquire] 由**层级**决定该锁什么（在星系内就先锁行星系）；本函数由**调用方指定类别**，
      * 因为"我要升到星系跃迁"这个意图只能从档位读出来，`WarpLocation` 里没有它。
      *
-     * 仍然走同一套优先级与 60° 兜底锥：类别之外的候选一律不参与比较，
+     * 仍然走同一套优先级：类别之外的候选一律不参与比较，
      * 所以不会出现"想锁星系却锁了个行星系"。层级不足时（例如不在任何团里却想锁星系）
      * `priorityOf` 返回 `null`，结果也是 `null` —— 不跨级这条硬条件不变。
+     *
+     * ## 默认锥半角为什么是 8° 而不是 60°（2026-11-18 改）
+     *
+     * 这个函数唯一的调用方是「无目标跃迁时自动补锁下一个目标」
+     * （`FlightSession.adoptTargetWhileTargetless`）。原先用 60° 兜底锥，实测后果是
+     * **玩家只是推满杆想离开地表，15 s 后系统就自己锁了船头 40° 外一个 3 亿 ly 的星系团
+     * 并开始充能** —— 玩家从没看过那个方向。60° 兜底锥仍然保留在 [acquire] 里，
+     * 那是给"手动锁定按钮"用的：玩家按下按钮时界面会显示"目标在 XX° 方向"。
      *
      * @param heading 船头方向（世界 / Stage 坐标，不必单位化）
      * @param location 飞船当前所处层级
      * @param kind 只考虑这一级结构
+     * @param maxAngleDegrees 锥半角（度）
      * @return 命中的目标；这一类里没有合格目标时返回 `null`
      */
-    fun acquireKind(heading: Vec3, location: WarpLocation, kind: WarpTargetKind): WarpAim? {
+    fun acquireKind(
+        heading: Vec3,
+        location: WarpLocation,
+        kind: WarpTargetKind,
+        maxAngleDegrees: Float = ACQUIRE_CONE_HALF_ANGLE_DEGREES,
+    ): WarpAim? {
         if (targets.isEmpty()) return null
         val unit = heading.normalized()
         if (unit.lengthSquared() < 0.5f) return null
         return select(
             headingUnit = unit,
             location = location,
-            maxAngleDegrees = FALLBACK_CONE_HALF_ANGLE_DEGREES,
-            nearestFirst = true,
-            viaFallback = true,
+            maxAngleDegrees = maxAngleDegrees,
+            nearestFirst = false,
+            viaFallback = false,
             kindFilter = kind,
         )
     }
@@ -266,7 +330,10 @@ class WarpTargeting(val targets: List<WarpTarget>) {
             WarpTargetKind.STAR,
             WarpTargetKind.BLACK_HOLE,
             WarpTargetKind.NEUTRON_STAR,
+            WarpTargetKind.WHITE_DWARF,
             WarpTargetKind.PLANET,
+            WarpTargetKind.DWARF_PLANET,
+            WarpTargetKind.MOON,
             ->
                 target.parentId
                     ?.let { byId[it] }
@@ -304,6 +371,10 @@ class WarpTargeting(val targets: List<WarpTarget>) {
                 if (location.isInsideGalaxy && target.parentId == location.galaxyId) 0 else null
             WarpTargetKind.GALAXY ->
                 when {
+                    // 返航（缺口 #8）：母星系在任何星系 / 团里都要能在瞄准锥里锁到。
+                    // 它不在星表目标表里（原点，距离恒为 0），由组合根按飞船全局位置动态登记；
+                    // 已经在母星系里时上面第一条守卫已把它排除（id == location.galaxyId）。
+                    target.id == com.spacetraveler.universe.HomeGalaxy.ID -> 0
                     location.isInsideGalaxy && target.parentId == location.clusterId -> 1
                     !location.isInsideGalaxy && location.isInsideCluster && target.parentId == location.clusterId -> 0
                     else -> null
@@ -321,7 +392,10 @@ class WarpTargeting(val targets: List<WarpTarget>) {
             WarpTargetKind.STAR,
             WarpTargetKind.BLACK_HOLE,
             WarpTargetKind.NEUTRON_STAR,
+            WarpTargetKind.WHITE_DWARF,
             WarpTargetKind.PLANET,
+            WarpTargetKind.DWARF_PLANET,
+            WarpTargetKind.MOON,
             -> null
         }
     }

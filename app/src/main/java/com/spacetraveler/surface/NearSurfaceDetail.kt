@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.vendor.FastNoiseLite
+import com.spacetraveler.planet.BodyScale
 import kotlin.math.ln
 
 /**

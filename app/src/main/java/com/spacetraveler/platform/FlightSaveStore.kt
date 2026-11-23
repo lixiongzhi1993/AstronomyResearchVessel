@@ -1,0 +1,80 @@
+package com.spacetraveler.platform
+
+import android.content.Context
+import android.util.Log
+import com.spacetraveler.flight.FlightSave
+import com.spacetraveler.flight.FlightSaveCodec
+
+/**
+ * **飞行存档的持久化**：把 [FlightSave] 写进 `SharedPreferences`，重启先读它（缺口 #9）。
+ *
+ * ## 为什么存成一段文本而不是十几个偏好键
+ *
+ * 存档是"一份整体"，不是"一组互相独立的设置"：版本号、地址、坐标必须同时成立。
+ * 拆成十几个键之后，写一半被杀进程会留下**自相矛盾**的存档（位置是新的、地址是旧的），
+ * 而每个键单独看都合法 —— 那种存档最难查。整段文本 + 版本行，要么整份有效，要么整份作废。
+ *
+ * ## 读失败 / 写失败怎么办
+ *
+ * - 读失败（偏好打不开 / 文本损坏 / 版本不认识）：返回 `null`，调用方回默认开局并记日志。
+ * - 写失败：只记一行警告，**不影响飞行** —— 存档是"下次启动的便利"，不是运行时依赖。
+ *
+ * 这里不做节流：多久写一次由调用方决定（组合根按"层级变化 + 每 N 秒"触发），
+ * 因为只有它知道"此刻的状态是否稳定到值得存"。
+ */
+class FlightSaveStore(context: Context) {
+
+    private val preferences =
+        runCatching {
+            context.applicationContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+        }.onFailure { Log.w(TAG, "FLIGHT-SAVE: 打开偏好失败 -> ${it.message}") }
+            .getOrNull()
+
+    /** 读上一次的存档；没有 / 不可信时返回 `null`。 */
+    fun read(): FlightSave? {
+        val prefs = preferences ?: return null
+        val text =
+            runCatching { prefs.getString(KEY_SAVE, null) }
+                .onFailure { Log.w(TAG, "FLIGHT-SAVE: 读取失败 -> ${it.message}") }
+                .getOrNull()
+        if (text.isNullOrBlank()) return null
+        val save = FlightSaveCodec.decode(text)
+        if (save == null) {
+            // 明确说"存档无效"而不是静默回默认：玩家报"位置丢了"时要能指到这一行
+            Log.w(TAG, "FLIGHT-SAVE: 存档无效（长度=${text.length}），回默认开局")
+        }
+        return save
+    }
+
+    /**
+     * 写一份存档（覆盖旧存档）。
+     *
+     * @param save 要存的状态
+     * @return 是否真的写下去了（`false` = 偏好不可用）
+     */
+    fun write(save: FlightSave): Boolean {
+        val prefs = preferences ?: return false
+        return runCatching {
+            prefs.edit().putString(KEY_SAVE, FlightSaveCodec.encode(save)).commit()
+        }.onFailure { Log.w(TAG, "FLIGHT-SAVE: 写入失败 -> ${it.message}") }
+            .getOrDefault(false)
+    }
+
+    /** 清掉存档（调试 `save clear` 用）：下次启动回默认开局。 */
+    fun clear() {
+        val prefs = preferences ?: return
+        runCatching { prefs.edit().remove(KEY_SAVE).commit() }
+            .onFailure { Log.w(TAG, "FLIGHT-SAVE: 清除失败 -> ${it.message}") }
+        Log.i(TAG, "FLIGHT-SAVE: 已清除飞行存档，下次启动回默认开局")
+    }
+
+    private companion object {
+        /** 与其它设置区分开：飞行存档将来可能有多个槽位，先独占一个文件。 */
+        const val PREFERENCES_NAME = "flight_save"
+
+        /** 单槽位键（多槽位时改成 `slot.<n>`）。 */
+        const val KEY_SAVE = "flight.save"
+
+        const val TAG = "SpaceTraveler"
+    }
+}

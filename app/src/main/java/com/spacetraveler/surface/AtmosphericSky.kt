@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.planet.AtmosphereProfile
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -70,6 +71,64 @@ object AtmosphericSky {
      */
     private const val EXPOSURE = 1.0
 
+    /**
+     * 尘霾偏色的**最大混比**（0–1）：额外尘埃光学厚度足够大时天空被染成该天体天光色的比例。
+     *
+     * 取 0.55：再高火星地平线会整片变成一块纯色板（丢掉 Rayleigh 的层次），
+     * 再低火星仍是蓝的（实测 0.45 时 `R−B` 只到 −12，见修改报告 §2.2）。
+     */
+    private const val HAZE_MAX_MIX = 0.55
+
+    /**
+     * 尘埃散射的**亮度上限**（HDR 线性值，`1−exp(−L)` 之后约 0.63）。
+     *
+     * 为什么需要这一项：opengl_sky 的 Rayleigh 项按行星重力缩放之后，火星的散射只剩地球的
+     * 9 %（实测 0.07/0.06/0.06 对 0.69），比真实火星（约为地球天空的 1/3）暗一个量级。
+     * 丢掉的亮度就是尘埃本身散射的阳光，所以这里单独加一条**饱和型**散射源：
+     * 光学厚度乘斜程趋大时亮度趋近 1.0，不再随 τ 增长（再增长也只会过曝）。
+     *
+     * 取 1.0 的判据：火星 `1−exp(−0.86·斜程)≈1` ⇒ 0.064+1.0=1.06 ⇒ 曝光后 0.65
+     * （地球同日 0.86，火星更暗但看得清，符合真机观感）；金星配合更厚的 Rayleigh 项到 0.96。
+     */
+    private const val HAZE_SCATTER_GAIN = 1.0
+
+    /**
+     * 光学厚度 → 混比 / 散射的斜率：`1 − exp(−τ·斜程·k)`。
+     *
+     * 取 0.6 的判据：地平线斜程约 12 ⇒ 地球多出 0.04×12×0.6=0.29（混比 0.15）；
+     * 火星 0.86×12×0.6=6.2（已饱和）。这一条就是"两颗行星天空不同"的开关。
+     */
+    private const val HAZE_OD_SCALE = 0.6
+
+    /**
+     * 地球基准尘埃光学厚度（`AtmosphereProfile.EARTH.tauMie`）。
+     *
+     * 口径：地球的 Mie 已经含在 `KR/KM` 的标定里（opengl_sky 的拟合就是照地球调的），
+     * 所以尘霾项只用**超出这份基准的部分**。这样地球逐值不变，火星/金星才有增量。
+     */
+    private val EARTH_TAU_MIE = AtmosphereProfile.EARTH.tauMie
+
+    /** 斜程仰角下限：与 `SurfaceSky.MIN_COS` 同量级，避免平视时尘霾权重发散。 */
+    private const val MIN_DUST_ELEVATION = 0.03
+
+    /** 深空底（无大气 / 大气之上）红：与 `SurfaceSky` 的 AIRLESS 色同值。 */
+    private const val SPACE_RED = 0.02f
+
+    /** 深空底（无大气 / 大气之上）绿。 */
+    private const val SPACE_GREEN = 0.02f
+
+    /** 深空底（无大气 / 大气之上）蓝。 */
+    private const val SPACE_BLUE = 0.03f
+
+    /**
+     * 两个光学厚度的比值（`value / reference`）；参考值为 0 时按 1（不改行为）。
+     *
+     * 单独抽出来是因为三条 Rayleigh 通道 + Mie 一共要算四次，
+     * 而"分母为 0 时别产生 NaN"这件事必须只有一处判断。
+     */
+    private fun ratioOrOne(value: Double, reference: Double): Double =
+        if (reference > 1e-9) value / reference else 1.0
+
     private val KR_R = BR / NITROGEN_R.pow(4.0)
     private val KR_G = BR / NITROGEN_G.pow(4.0)
     private val KR_B = BR / NITROGEN_B.pow(4.0)
@@ -80,10 +139,27 @@ object AtmosphericSky {
     /**
      * 采样一缕贴地天空色（线性 RGB，可能 >1，调用方再钳位编码）。
      *
+     * ## 逐天体（`P2-B6`，2026-11-23）
+     *
+     * 三个输入决定"这是哪颗天体的天"：
+     *
+     * | 输入 | 作用 |
+     * | --- | --- |
+     * | [profile] | 标高（决定随高度的衰减）、Rayleigh / Mie 光学厚度、云量 |
+     * | [eyeAltitudeM] | 眼离海平面高度：60 km 处密度 `exp(-7)` ⇒ 抬头是黑的 |
+     * | [hazeRed] 等 | 该天体白昼天空色：低仰角时把天空染成尘霾色（火星的奶油色靠它） |
+     *
+     * 三者**都取默认值**时逐值等于 `P2-B6` 之前的行为（地球、海平面、无色偏）：
+     * `AtmosphericSkyTest` 的四条相对判据因此不受影响。
+     *
      * @param viewX/Y/Z 单位视线（天体坐标）
      * @param sunX/Y/Z 指向太阳的单位方向（天体坐标）
      * @param upX/Y/Z 天顶单位方向（= −球心方向）
      * @param out 写入处
+     * @param profile 该天体的大气剖面（`planet.AtmosphereProfile.of(body)`）
+     * @param eyeAltitudeM 眼离海平面的高度（米）：决定大气密度，60 km ⇒ 8.6e-4
+     * @param hazeRed/Green/Blue 白昼天空色（线性光，按气候档取 `GroundSkyPalette.daySkyOf`）：
+     *   只决定**偏色**，不改"亮不亮"（亮度仍由光学厚度与太阳高度决定）
      */
     fun sampleInto(
         viewX: Double,
@@ -96,26 +172,48 @@ object AtmosphericSky {
         upY: Double,
         upZ: Double,
         out: MutableLinearRgb,
+        profile: AtmosphereProfile = AtmosphereProfile.EARTH,
+        eyeAltitudeM: Double = 0.0,
+        hazeRed: Double = 1.0,
+        hazeGreen: Double = 1.0,
+        hazeBlue: Double = 1.0,
     ) {
+        // 密度：指数大气。无大气档 / 大气之上 ⇒ 直接给深空底（不留"真空里的蓝天"）。
+        val density = profile.densityAtAltitude(eyeAltitudeM)
+        if (density <= 0.0) {
+            out.red = SPACE_RED
+            out.green = SPACE_GREEN
+            out.blue = SPACE_BLUE
+            return
+        }
         // opengl_sky 用 pos.y 当天顶分量；这里投影到 up
         val elevation = (viewX * upX + viewY * upY + viewZ * upZ).coerceIn(0.0, 1.0)
         if (elevation <= 0.0) {
-            // 地平线以下：调用方不该来问；给地平线色兜底
-            out.red = 0.4f
-            out.green = 0.55f
-            out.blue = 0.75f
+            // 地平线以下：调用方不该来问；给地平线色兜底（按密度压暗，太空里不会亮）
+            val scale = density.toFloat()
+            out.red = 0.4f * scale
+            out.green = 0.55f * scale
+            out.blue = 0.75f * scale
             return
         }
         val sunElevation = (sunX * upX + sunY * upY + sunZ * upZ)
         val mu = (viewX * sunX + viewY * sunY + viewZ * sunZ).coerceIn(-1.0, 1.0)
 
+        // —— 逐天体光学厚度：相对地球的比值，直接缩放 opengl_sky 的 KR / KM ——
+        // 比值口径：同一温度、同一成分下垂直气柱 ∝ 1/g，由 AtmosphereProfile.of 已经算好。
+        val earthTau = AtmosphereProfile.EARTH
+        val tauRayleighScaleR = ratioOrOne(profile.tauRayleighRgb[0], earthTau.tauRayleighRgb[0])
+        val tauRayleighScaleG = ratioOrOne(profile.tauRayleighRgb[1], earthTau.tauRayleighRgb[1])
+        val tauRayleighScaleB = ratioOrOne(profile.tauRayleighRgb[2], earthTau.tauRayleighRgb[2])
+        val tauMieScale = ratioOrOne(profile.tauMie, earthTau.tauMie)
+
         // —— Rayleigh + Mie（opengl_sky）——
         val rayleigh = 3.0 / (8.0 * PI) * (1.0 + mu * mu)
         val mieDenom = (1.0 + G * G - 2.0 * G * mu).coerceAtLeast(1e-6)
         val miePhase = (1.0 - G * G) / (2.0 + G * G) / mieDenom.pow(1.5)
-        val mieR = (KR_R + KM_R * miePhase) / (BR + BM)
-        val mieG = (KR_G + KM_G * miePhase) / (BR + BM)
-        val mieB = (KR_B + KM_B * miePhase) / (BR + BM)
+        val mieR = ((KR_R * tauRayleighScaleR) + (KM_R * tauMieScale) * miePhase) / (BR + BM)
+        val mieG = ((KR_G * tauRayleighScaleG) + (KM_G * tauMieScale) * miePhase) / (BR + BM)
+        val mieB = ((KR_B * tauRayleighScaleB) + (KM_B * tauMieScale) * miePhase) / (BR + BM)
 
         val posY = elevation
         val fsunY = sunElevation
@@ -127,9 +225,9 @@ object AtmosphericSky {
             dayExtinctionChannel(posY, fsunY, KR_B)
         val night = ((1.0 - exp(fsunY.coerceAtMost(0.0))) * 0.2).coerceIn(0.0, 1.0)
         val nightMix = (-fsunY * 0.2 + 0.5).coerceIn(0.0, 1.0)
-        val extR = mix(dayExtR, night, nightMix)
-        val extG = mix(dayExtG, night, nightMix)
-        val extB = mix(dayExtB, night, nightMix)
+        val extR = mix(dayExtR, night, nightMix) * density
+        val extG = mix(dayExtG, night, nightMix) * density
+        val extB = mix(dayExtB, night, nightMix) * density
 
         var red = (rayleigh * mieR * extR).toFloat()
         var green = (rayleigh * mieG * extG).toFloat()
@@ -149,6 +247,12 @@ object AtmosphericSky {
         // 把视线投到"以天顶为 y 的局部架"：用 up 与任意切向构造 pos
         val (px, py, pz) = skyLocalPosition(viewX, viewY, viewZ, upX, upY, upZ, elevation)
         val extinctionScale = max(extR, max(extG, extB)).toFloat().coerceAtLeast(0.05f)
+        // 逐天体云量：干旱档（火星）只有零星薄云，浓云档（金星）几乎满云。
+        // 缩放比以地球为 1，双向夹在 [0, 2]：超过 2 倍对 smoothstep 已无意义。
+        val cloudCoverageScale =
+            (profile.cloudCoverage01 / AtmosphereProfile.EARTH.cloudCoverage01).coerceIn(0.0, 2.0).toFloat()
+        val cirrusCover = (CIRRUS * cloudCoverageScale).coerceIn(0f, 1f)
+        val cumulusCover = (CUMULUS * cloudCoverageScale).coerceIn(0f, 1f)
 
         // 贴地窗多数射线仰角 <5°：opengl_sky 的 px/py 会爆炸并把云层糊满；
         // 用抬高后的投影分母 + 仰角权重，让云只在中高仰角显形。
@@ -156,7 +260,7 @@ object AtmosphericSky {
         val elevW = elevation.toFloat().coerceIn(0f, 1f)
         val cirrusDensity =
             smoothstep(
-                1f - CIRRUS,
+                1f - cirrusCover,
                 1f,
                 fbm(px / cloudProjY * 2.0 + CLOUD_PHASE * 0.05, py, pz / cloudProjY * 2.0),
             ) * 0.3f
@@ -169,7 +273,7 @@ object AtmosphericSky {
             val scale = 0.7 + layer * 0.01
             val density =
                 smoothstep(
-                    1f - CUMULUS,
+                    1f - cumulusCover,
                     1f,
                     fbm(
                         scale * px / cloudProjY + CLOUD_PHASE * 0.3,
@@ -182,6 +286,41 @@ object AtmosphericSky {
             red = mix(red, cloud, w)
             green = mix(green, cloud, w)
             blue = mix(blue, cloud, w)
+        }
+
+        // —— 尘霾（`P2-B6`）：低仰角视线穿过更多气溶胶 ⇒ 亮起来并被染成该天体的天光色 ——
+        //
+        // 为什么必须有这一项：opengl_sky 的 Rayleigh 项只会给出**蓝**，而火星的天空
+        // 亮度来源是悬浮尘（光学厚度 0.9，是地球的 22 倍）。只做"换色"会让火星变成
+        // "又暗又灰"（实测 HDR 0.07/0.06/0.06，对地球 0.69）——那不是火星，那是夜里。
+        //
+        // 口径：地球的 `tauMie = 0.04` 已经含在 `KR/KM` 的标定里，所以这里只用
+        // **超出地球的那部分尘埃** `max(0, τM − τM地球)`。因此：
+        // - 地球：这一项恒 0，逐值不变（既有画面与单测不漂）；
+        // - 火星：`1−exp(−0.86·斜程)` ≈ 1 ⇒ 多一层约 1.0 的散射亮度（`1−exp(−L)` 之后约 0.63）；
+        // - 金星：τM=6 ⇒ 同样饱和 ⇒ 配合它更厚的 Rayleigh 项，变成"不透光的黄白云顶"。
+        val extraDustTau = (profile.tauMie - EARTH_TAU_MIE).coerceAtLeast(0.0)
+        if (extraDustTau > 0.0) {
+            val dayLight = smoothstep(-0.10, 0.08, sunElevation)
+            val hazePeak = max(hazeRed, max(hazeGreen, hazeBlue))
+            if (dayLight > 0.0 && hazePeak > 1e-3) {
+                val hazeUnitR = hazeRed / hazePeak
+                val hazeUnitG = hazeGreen / hazePeak
+                val hazeUnitB = hazeBlue / hazePeak
+                val dustColumn = extraDustTau * density / max(elevation, MIN_DUST_ELEVATION)
+                val singleScatter = 1.0 - exp(-dustColumn * HAZE_OD_SCALE)
+                val weight = (HAZE_MAX_MIX * singleScatter * dayLight).toFloat()
+                val dust = (HAZE_SCATTER_GAIN * singleScatter * dayLight).toFloat()
+                // 目标色 = 原来的亮度 + 尘埃散射的亮度，色相取该天体天光色：
+                // 换色不改"原有那部分的亮度"，新增的亮度来自尘埃本身（不是凭空提亮）。
+                val luminance = (red + green + blue) / 3f + dust
+                val targetR = (luminance * hazeUnitR).toFloat()
+                val targetG = (luminance * hazeUnitG).toFloat()
+                val targetB = (luminance * hazeUnitB).toFloat()
+                red = mix(red, targetR, weight)
+                green = mix(green, targetG, weight)
+                blue = mix(blue, targetB, weight)
+            }
         }
 
         // opengl_sky 片元末尾：`1 - exp(-color)`，把 HDR 散射压回可显示区间；

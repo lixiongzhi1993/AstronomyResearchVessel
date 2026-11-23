@@ -14,7 +14,7 @@ import com.spacetraveler.navsphere.NavSphereRenderState
 import com.spacetraveler.navsphere.NavSphereLayerVisibility
 import com.spacetraveler.navsphere.NavSphereSpec
 import com.spacetraveler.navsphere.navSphereLayerVisibility
-import com.spacetraveler.navigation.toSdkQuat
+import com.spacetraveler.navigation.adapter.toSdkQuat
 import com.spacetraveler.platform.toVector3
 
 /**

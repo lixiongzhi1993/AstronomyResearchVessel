@@ -49,11 +49,9 @@ internal fun pendingShapeLabel(sideCount: Int): String =
 
 // ────────────────────────── 参数区间 ──────────────────────────
 
-/** 尺寸滑块下限（米）：10 cm 半径，再小在墙上认不出形状。 */
-internal const val MIN_RADIUS_M = 0.10f
-
-/** 尺寸滑块上限（米）：60 cm 半径。直径 1.2 m 已是普通客厅墙能放下的上限。 */
-internal const val MAX_RADIUS_M = 0.60f
+// 尺寸区间（单个图元的外接半径）不在这一层定义：它是**领域规则**，
+// 由 `window/model/PortholeShapeLimits.kt` 的 MIN_SHAPE_RADIUS_M / MAX_SHAPE_RADIUS_M 唯一给出，
+// 会话层夹取用的就是那两个值（缺口 #31）。页面只读、不改。
 
 /** 旋转滑块上限（度）：一圈。 */
 internal const val MAX_ROTATION_DEG = 360f

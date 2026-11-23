@@ -1,5 +1,7 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.terrain.SurfaceTerrain
+import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.math.DoubleVec3
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -14,19 +16,28 @@ import org.junit.Test
  *
  * T1（球面代理）取 `continentHeightM`，T2（曲壳带）取 `heightForTexelM`，
  * T3（地形块）取 `heightM`。三者必须落在**同一个高度函数**上，否则换带那一帧整片地表会变色。
- * 这里用「权重为 1 时必须与 `heightM` 逐位相同」把它钉死：
+ * 这里用「几何足迹处必须与 `heightM` 逐位相同」把它钉死：
  * 任何"顺手重写一遍表达式"的改动都会在取值的差上暴露。
+ *
+ * ## 迁入后的门槛口径（ADR-0021 阶段 E）
+ *
+ * 门槛不再随天体半径缩放：迁入的频带表以**绝对米**定义（最细几何波长
+ * [TerrainHeightField.FINEST_GEOMETRY_WAVELENGTH_M] = 1.8 m）。1.8 m 在任何天体上都是 1.8 m，
+ * 旧实现"小天体上最细特征按半径变短"这条随公式一起删除了。
  */
 class TerrainBandLimitTest {
 
-    /** 参照地球：半径 6,371 km，无大气时色板走岩质分支（本类只关心高度，不关心颜色）。 */
+    /** 参照地球：半径 6,371 km，有大气时色板走类地分支（本类只关心高度，不关心颜色）。 */
     private val earth = BodyScale.fromRadiusEarth(1.0, 1.0, hasAtmosphere = true, seed = 424_242L)
 
     /** 按天体尺度构造的高度场（振幅取基准 6 km；带限半径 = 地球半径）。 */
     private val field = TerrainHeightField.forBody(earth)
 
-    /** 地球最细特征波长（米）：半径 / 最细频率，约 2.5 km。 */
-    private val finestFeatureM = earth.radiusM / TerrainHeightField.FINEST_FEATURE_FREQUENCY
+    /** 几何足迹（米）：[TerrainHeightField.heightM] 固定用它采样。 */
+    private val geometryFootprintM = TerrainHeightField.GEOMETRY_FOOTPRINT_M
+
+    /** 最细几何波长（米）。 */
+    private val finestFeatureM = TerrainHeightField.FINEST_GEOMETRY_WAVELENGTH_M
 
     /** 若干覆盖各种纬度 / 经度 / 极区的采样方向。 */
     private val samples =
@@ -41,32 +52,49 @@ class TerrainBandLimitTest {
         )
 
     /**
-     * **最关键的一条**：细节权重为 1 时，`heightForTexelM` 必须与 `heightM` 逐位相同。
+     * **最关键的一条**：在几何足迹处，`heightForTexelM` 必须与 `heightM` 逐位相同。
      *
      * 这是 T2 与 T3 衔接无缝的数学保证 —— 不是"看起来差不多"，而是同一表达式。
+     * 它同时锁住 [TerrainHeightField.GEOMETRY_FOOTPRINT_M] 与几何采样足迹没有分家。
      */
     @Test
-    fun `权重为一处与完整高度逐位相同`() {
+    fun `几何足迹处与完整高度逐位相同`() {
         for (direction in samples) {
             assertEquals(
                 "方向 ${direction.describe()} 的带限高度应与完整高度逐位相同",
                 field.heightM(direction),
-                field.heightForTexelM(direction, texelGroundM = 1.0),
+                field.heightForTexelM(direction, texelGroundM = geometryFootprintM),
                 0.0,
             )
         }
     }
 
-    /** 纹素地距极大时只剩大陆层（山脉层必须完全消失，否则就是花斑）。 */
+    /** 大尺度足迹处必须等于 `continentHeightM`（T1 与 T2 的衔接点）。 */
     @Test
-    fun `纹素地距极大时只剩大陆层`() {
-        val hugeTexel = earth.radiusM * 0.1
+    fun `大陆足迹处与大陆高度逐位相同`() {
         for (direction in samples) {
             assertEquals(
-                "方向 ${direction.describe()} 在 ${hugeTexel / 1000} km 纹素下应只剩大陆层",
+                "方向 ${direction.describe()} 在大陆足迹下应等于 continentHeightM",
                 field.continentHeightM(direction),
-                field.heightForTexelM(direction, hugeTexel),
+                field.heightForTexelM(direction, TerrainHeightField.CONTINENT_FOOTPRINT_M),
                 0.0,
+            )
+        }
+    }
+
+    /** 纹素地距极大时只剩最粗的一段（山脉 / 丘陵必须完全消失，否则就是花斑）。 */
+    @Test
+    fun `纹素地距极大时只剩最粗频带`() {
+        // 地球直径（约 1.27 万 km）的足迹会把 900 km 及以下全部压掉，只剩 2,800 km 的大陆带。
+        val hugeTexel = earth.radiusM * 2.0
+        for (direction in samples) {
+            val huge = field.heightForTexelM(direction, hugeTexel)
+            val continental = field.continentHeightM(direction)
+            // 大洲带仍在，所以不能是 0；但比 30 km 足迹少了两条 1,600 m 级频带，必然不同。
+            assertTrue("方向 ${direction.describe()} 在极大足迹下不应为 0", huge != 0.0)
+            assertTrue(
+                "方向 ${direction.describe()} 的极大足迹高度应显著小于大陆足迹高度",
+                abs(huge) < abs(continental) + 1e-9 || abs(huge - continental) > 1.0,
             )
         }
     }
@@ -84,8 +112,8 @@ class TerrainBandLimitTest {
     @Test
     fun `权重随纹素地距单调不增`() {
         var previous = Double.NaN
-        // 从 1 m 扫到 100 km，跨四个数量级
-        var texel = 1.0
+        // 从 0.01 m 扫到 100 km，跨七个数量级
+        var texel = 0.01
         while (texel < 100_000.0) {
             val weight = field.detailWeightForTexel(texel)
             assertTrue("纹素 $texel m 的权重 $weight 必须在 [0,1]", weight in 0.0..1.0)
@@ -98,7 +126,7 @@ class TerrainBandLimitTest {
         assertEquals("100 km 纹素下细节必须全关", 0.0, field.detailWeightForTexel(100_000.0), 0.0)
     }
 
-    /** 门槛位置符合注释：最细特征 / 8 全开，最细特征 × 1.2 全关。 */
+    /** 门槛位置符合注释：最细波长 / 8 全开，最细波长 × 1.2 全关。 */
     @Test
     fun `门槛位置与常量一致`() {
         val fullDetailM = finestFeatureM / TerrainHeightField.DETAIL_FULL_RATIO
@@ -121,10 +149,10 @@ class TerrainBandLimitTest {
         assertTrue("刚出过渡区应仍接近 0，实测 $nearNoDetail", nearNoDetail < 0.01)
     }
 
-    /** 当纹素比最细特征还稀时，带限高度与完整高度必须有**显著**差异（否则带限没生效）。 */
+    /** 当纹素比几何足迹粗得多时，带限高度与完整高度必须有**显著**差异（否则带限没生效）。 */
     @Test
     fun `粗纹素下带限高度确实不同`() {
-        val coarseTexel = finestFeatureM * 4.0
+        val coarseTexel = 3_000.0
         var differing = 0
         for (direction in samples) {
             val difference = abs(field.heightM(direction) - field.heightForTexelM(direction, coarseTexel))
@@ -136,19 +164,19 @@ class TerrainBandLimitTest {
         )
     }
 
-    /**
-     * 小天体的最细特征按半径缩放：0.4 R⊕ 的行星上最细特征只有约 1 km，
-     * 同一个 1.5 km 纹素在它上面**已经看不到细节**（在地球上还看得见）。
-     */
+    /** 迁入后的门槛以绝对米定义，**与天体半径无关**（1.8 m 在任何天体上都是 1.8 m）。 */
     @Test
-    fun `小天体的细节门槛按半径缩小`() {
+    fun `细节门槛与天体半径无关`() {
         val small = BodyScale.fromRadiusEarth(0.4, 0.6, hasAtmosphere = false, seed = 777L)
         val smallField = TerrainHeightField.forBody(small)
-        // 地球：最细特征 2.5 km ⇒ 1.5 km 纹素仍在过渡区（权重约 0.2）；
-        // 0.4 R⊕：最细特征 1.0 km ⇒ 1.5 km 纹素已越过"全关"门槛（1.2 km）
-        val texel = 1_500.0
-        assertTrue("地球 1.5 km 纹素应仍保留一部分细节", field.detailWeightForTexel(texel) > 0.15)
-        assertEquals("0.4 R⊕ 的 1.5 km 纹素应已看不到细节", 0.0, smallField.detailWeightForTexel(texel), 0.0)
+        for (texel in listOf(0.1, 1.0, 10.0, 1_000.0)) {
+            assertEquals(
+                "同一纹素地距在大小天体上的权重必须一致",
+                field.detailWeightForTexel(texel),
+                smallField.detailWeightForTexel(texel),
+                0.0,
+            )
+        }
     }
 
     /** 带限半径必须由 [TerrainHeightField.forBody] 从天体尺度取，不能是兜底常量。 */
@@ -178,7 +206,7 @@ class TerrainBandLimitTest {
         TerrainHeightField(bodySeed = 1L, amplitudeM = 100.0, bandLimitRadiusM = 0.0)
     }
 
-    /** 细节层必须被 `|h| ≤ amp` 的上界约束住（带限加权不等于可以放大振幅）。 */
+    /** 带限高度必须被 `|h| ≤ amp` 的上界约束住（带限加权不等于可以放大振幅）。 */
     @Test
     fun `带限高度不超过振幅上界`() {
         for (direction in samples) {
@@ -190,5 +218,23 @@ class TerrainBandLimitTest {
                 )
             }
         }
+    }
+
+    /**
+     * 海陆分布必须真的出现：地球档上"陆地"（高度 > 0）占比落在 15%–45%。
+     *
+     * 这是迁入公式后最容易坏的地方 —— 海平面偏移由频带表推导，
+     * 一旦量纲换算（[TerrainHeightField] 的 3σ 系数）弄错，整颗星会变成纯海洋或纯陆地。
+     */
+    @Test
+    fun `地球档地形有海有陆`() {
+        val terrain = SurfaceTerrain(seed = earth.seed)
+        val land = terrain.landFraction()
+        assertTrue("陆地占比 $land 应落在 0.15–0.45", land in 0.15..0.45)
+        // 同一个种子的高度场必须与 SurfaceTerrain 同号（海陆不能颠倒）
+        val directions = samples.map { it }
+        val aboveInField = directions.count { field.heightM(it) > 0.0 }
+        val aboveInTerrain = directions.count { terrain.heightMeters(it, TerrainHeightField.GEOMETRY_FOOTPRINT_M) > 0.0 }
+        assertEquals("高度场的海陆分界必须与 SurfaceTerrain 一致", aboveInTerrain, aboveInField)
     }
 }

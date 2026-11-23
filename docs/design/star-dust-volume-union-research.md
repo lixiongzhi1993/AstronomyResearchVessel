@@ -39,7 +39,7 @@ inside ⇔  (在世界球内)
 | 模型 | `navigation/StarDustField.kt` | `isInsideDustVolume` / `respawn`；`advance` 需能读到当帧窗裁剪描述（中心相对锚点、`outward`） |
 | 驱动 | `navigation/StarDustRig.kt` | `advance` 在 `world.advance` **之前**把 `windows`（或瘦身的 cull 描述）注入场；窗位姿 / `Δ` 变化时体积与网格一并脏 |
 | 接线 | `tablet/PortholeEditorHost.kt` | 通常零逻辑改动（已传 windows）；最多补一条「并集体积」日志字段 |
-| 渲染 | `universe/PortholeSpace.kt` / `StarDustMesh.kt` | **预计不动**（裁剪常数已共享；若抽公共 `StarDustCullMath` 则小幅搬迁） |
+| 渲染 | `porthole/PortholeSpace.kt` / `StarDustMesh.kt` | **预计不动**（裁剪常数已共享；若抽公共 `StarDustCullMath` 则小幅搬迁） |
 | 锁 | `StarDustForwardVisibilityTest` 等 | 保留 BUG-0040 锁；**新增**「船头偏航 45°/60° 时前墙大窗光条不得塌到对准态的一半以下」一类探针 |
 | 文档 | `star-dust-tuning.md` §1、本调研收口为「已实施」或删除「未实施」标记 | 落地时再改 |
 

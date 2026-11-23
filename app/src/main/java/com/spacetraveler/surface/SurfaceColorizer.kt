@@ -1,5 +1,7 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.PlanetAppearance
+import com.spacetraveler.celestial.color.LinearColor
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
@@ -31,44 +33,47 @@ object SurfaceColorizer {
     /** 漫反射占比（§5.5 的 DIFFUSE）。 */
     const val DIFFUSE = 0.70f
 
-    /** 雾化距离相对视距的比例（§5.5 的 `D_haze = 0.6 × 视距`）。 */
-    const val HAZE_DISTANCE_FRACTION = 0.6
+    /**
+     * 雾在 `本带视距 × 该比例` 处才开始起雾，到 `× 1.0` 完全饱和（两侧同值，见 GLSL 的
+     * `TC_HAZE_START_FRACTION` / `TC_HAZE_FULL_FRACTION`）。
+     *
+     * 2026-11-17 晚改：原值是 `0.6` 的单一线性比例，即从 0 m 起就吃雾、`0.6 × 视距` 饱和。
+     * 贴地时本带视距只有 0.97 km，于是 300 m 处已糊掉 51%，屏幕上唯一有结构的中近景被抹平。
+     * 现在改成"近处完全不吃雾、只在带边缘收边"。
+     */
+    const val HAZE_START_FRACTION = 0.55
 
-    /** 有大气时的天空色：远山收敛到这个颜色，看上去像大气。 */
-    private val SKY_WITH_ATMOSPHERE = LinearRgb(0.52f, 0.62f, 0.78f)
+    /** 雾完全饱和的位置（`本带视距 × 该比例`）：与地形带最外缘重合，交界处无"世界尽头"。 */
+    const val HAZE_FULL_FRACTION = 1.0
 
-    /** 无大气时的"天空色"是黑的：远山直接收敛到星空的底色。 */
-    private val SKY_AIRLESS = LinearRgb(0.02f, 0.02f, 0.03f)
+    /** 无大气时的"天空色"是黑的：远山直接收敛到星空的底色（与穹顶夜面色同一份常量）。 */
+    private val SKY_AIRLESS = AtmosphereSky.NIGHT_SKY
 
-    // —— 生物群系色带（按 h/amp 的归一化高度，-1 = 最低处，+1 = 最高处）——
-
-    /** 有大气：低处的水体 / 湿地。 */
-    private val BIOME_WATER = LinearRgb(0.06f, 0.17f, 0.28f)
-
-    /** 有大气：平原与低缓丘陵。 */
-    private val BIOME_PLAIN = LinearRgb(0.17f, 0.30f, 0.14f)
-
-    /** 岩石带（有大气与无大气共用）。 */
-    private val BIOME_ROCK = LinearRgb(0.29f, 0.26f, 0.23f)
-
-    /** 高处：雪 / 霜。无大气天体上表现为浅色高反照率岩层。 */
-    private val BIOME_SNOW = LinearRgb(0.86f, 0.88f, 0.92f)
-
-    /** 无大气：低地暗色玄武岩。没有水的天体不该出现蓝色。 */
-    private val BIOME_BASALT = LinearRgb(0.13f, 0.12f, 0.12f)
+    // —— 色带（按 h/amp 的归一化高度，-1 = 最低处，+1 = 最高处）——
+    //
+    // 2026-11-16 起，色带**不再写在本文件里**：它来自 `celestial.appearance.PlanetAppearance`
+    // 的 `palette` 与 `seaLevel`（ADR-0021 的替换口径 —— 旧的外观生成管线已删除）。
+    // 这里只保留"高度 → 色板分段"的插值方式，颜色本身一律由外观配方给出。
 
     /**
      * 生物群系底色（未受光）。
      *
-     * 纯按归一化高度取，是刻意的简化：真正的气候带（纬度、洋流）需要额外噪声层，
-     * 而 S2/S3 的验收标准只要求"看起来是一颗有地貌的球"（§10）。
+     * 高度按 [PlanetAppearance.seaLevel] 分成水域与陆地两段：
+     *
+     * | 高度 | 取色 |
+     * | --- | --- |
+     * | `h01 < seaLevel` | 色板第 0 → 1 段之间插值（深海 → 浅海 / 深盆 → 浅盆） |
+     * | `h01 ≥ seaLevel` | 色板第 2 段起到最后一段等分插值（低地 → 高地 → 峰顶） |
+     *
+     * 陆地刻意不从第 1 段起：那一档在类地色板里是"浅海"、在荒漠色板里是"浅盆"，
+     * 站在地面上会看到整片海蓝色（2026-11-16 离线预览实测过）。
      *
      * @param heightRatio `h / amp`，范围 [−1,1]
-     * @param hasAtmosphere 有大气 → 出现水体色；无大气 → 低地是暗玄武岩
+     * @param appearance 外观配方（色板 / 海平面的唯一来源）
      */
-    fun biomeColor(heightRatio: Double, hasAtmosphere: Boolean): LinearRgb {
+    fun biomeColor(heightRatio: Double, appearance: PlanetAppearance): LinearRgb {
         val out = MutableLinearRgb()
-        biomeColorInto(heightRatio, hasAtmosphere, out)
+        biomeColorInto(heightRatio, appearance, out)
         return out.toLinearRgb()
     }
 
@@ -78,37 +83,53 @@ object SurfaceColorizer {
      * 与 [biomeColor] 是同一个实现（不可变版本就是转发到这里），所以色带不会分叉。
      *
      * @param heightRatio `h / amp`，范围 [−1,1]
-     * @param hasAtmosphere 有大气 → 出现水体色；无大气 → 低地是暗玄武岩
+     * @param appearance 外观配方（色板 / 海平面的唯一来源）
      * @param out 写入底色（复用容器，调用方自备）
      */
-    fun biomeColorInto(heightRatio: Double, hasAtmosphere: Boolean, out: MutableLinearRgb) {
-        val t = heightRatio.coerceIn(-1.0, 1.0).toFloat()
-        when {
-            t < -0.35f -> copyInto(if (hasAtmosphere) BIOME_WATER else BIOME_BASALT, out)
-            t < -0.10f ->
-                if (hasAtmosphere) {
-                    lerpInto(BIOME_WATER, BIOME_PLAIN, (t + 0.35f) / 0.25f, out)
-                } else {
-                    lerpInto(BIOME_BASALT, BIOME_ROCK, (t + 0.35f) / 0.25f, out)
-                }
-            t < 0.30f -> copyInto(if (hasAtmosphere) BIOME_PLAIN else BIOME_ROCK, out)
-            t < 0.62f -> copyInto(BIOME_ROCK, out)
-            else -> lerpInto(BIOME_ROCK, BIOME_SNOW, (t - 0.62f) / 0.38f, out)
+    fun biomeColorInto(
+        heightRatio: Double,
+        appearance: PlanetAppearance,
+        out: MutableLinearRgb,
+    ) {
+        val palette = appearance.palette
+        val highest = palette.size - 1
+        val height01 = ((heightRatio.coerceIn(-1.0, 1.0) + 1.0) * 0.5)
+        val seaLevel = appearance.seaLevel.coerceIn(0.0, 1.0)
+        // 陆地一律从色板第 2 段起：第 1 段在岩石 / 荒漠色板里是"浅盆"，在类地色板里是"浅海"，
+        // 两者都不是玩家站在地面上该看到的颜色（2026-11-16 离线预览实测：
+        // 5 m 视场里整片地表是 RGB(12..19, 50..68, 82..110) 的浅海蓝 —— 站在山上像站在海里）。
+        val lowestLandIndex = 2
+        val landBands = highest - lowestLandIndex + 1
+        if (landBands <= 0) {
+            writePalette(palette[highest], out)
+            return
         }
+        if (height01 < seaLevel) {
+            val depth = (height01 / seaLevel).coerceIn(0.0, 1.0)
+            lerpPalette(palette[0], palette[minOf(1, highest)], depth, out)
+            return
+        }
+        val land = ((height01 - seaLevel) / (1.0 - seaLevel).coerceAtLeast(1e-9)).coerceIn(0.0, 1.0)
+        val scaled = land * landBands
+        val band = scaled.toInt().coerceIn(0, landBands - 1)
+        val local = (scaled - band).coerceIn(0.0, 1.0)
+        val from = palette[lowestLandIndex + band]
+        val to = palette[minOf(lowestLandIndex + band + 1, highest)]
+        lerpPalette(from, to, local, out)
     }
 
-    /** 把不可变色板拷进复用容器（与 `out.set(from)` 同义，仅为可读性）。 */
-    private fun copyInto(color: LinearRgb, out: MutableLinearRgb) {
-        out.set(color)
+    /** 把外观色板的一段写进复用容器（双精度 → 单精度只在这里发生）。 */
+    private fun writePalette(color: LinearColor, out: MutableLinearRgb) {
+        out.set(color.r.toFloat(), color.g.toFloat(), color.b.toFloat())
     }
 
-    /** [LinearRgb.lerp] 的零分配版本：直接写进 [out]。 */
-    private fun lerpInto(from: LinearRgb, to: LinearRgb, fraction: Float, out: MutableLinearRgb) {
-        val f = fraction.coerceIn(0f, 1f)
+    /** 色板两段之间的插值（零分配，直接写进 [out]）。 */
+    private fun lerpPalette(from: LinearColor, to: LinearColor, fraction: Double, out: MutableLinearRgb) {
+        val f = fraction.coerceIn(0.0, 1.0)
         out.set(
-            from.red + (to.red - from.red) * f,
-            from.green + (to.green - from.green) * f,
-            from.blue + (to.blue - from.blue) * f,
+            (from.r + (to.r - from.r) * f).toFloat(),
+            (from.g + (to.g - from.g) * f).toFloat(),
+            (from.b + (to.b - from.b) * f).toFloat(),
         )
     }
 
@@ -120,8 +141,10 @@ object SurfaceColorizer {
      * @param sunDirection 指向主星的方向（**单位**向量，天体坐标系）；无主星时传 [DoubleVec3.ZERO]
      *   则只剩环境光（深空天体不该被某个方向照亮）
      * @param distanceM 该点离观察者的距离（米），只用于雾化
-     * @param viewDistanceM 本带视距（米）。雾在 `0.6 × 视距` 处饱和
+     * @param viewDistanceM 本带视距（米）。雾从 `0.55 × 视距` 起、到 `1.0 × 视距` 饱和
      * @param hasAtmosphere 影响环境光强度与天空色
+     * @param daySky 白昼天空色（按气候档取 [GroundSkyPalette.daySkyOf]）；
+     *   默认 [AtmosphereSky.DAY_SKY]（温带）
      */
     fun shade(
         biome: LinearRgb,
@@ -130,6 +153,7 @@ object SurfaceColorizer {
         distanceM: Double,
         viewDistanceM: Double,
         hasAtmosphere: Boolean,
+        daySky: LinearRgb = AtmosphereSky.DAY_SKY,
     ): LinearRgb {
         val biomeCarrier = MutableLinearRgb()
         biomeCarrier.set(biome)
@@ -146,6 +170,7 @@ object SurfaceColorizer {
             viewDistanceM = viewDistanceM,
             hasAtmosphere = hasAtmosphere,
             out = out,
+            daySky = daySky,
         )
         return out.toLinearRgb()
     }
@@ -159,9 +184,11 @@ object SurfaceColorizer {
      * @param normalX/Y/Z 该点的单位法线（天体坐标系）
      * @param sunX/Y/Z 指向主星的方向（**单位**向量，天体坐标系）；全 0 时只剩环境光
      * @param distanceM 该点离观察者的距离（米），只用于雾化
-     * @param viewDistanceM 本带视距（米）。雾在 `0.6 × 视距` 处饱和
+     * @param viewDistanceM 本带视距（米）。雾从 `0.55 × 视距` 起、到 `1.0 × 视距` 饱和
      * @param hasAtmosphere 影响环境光强度与天空色
      * @param out 写入最终颜色（复用容器，调用方自备）
+     * @param daySky 白昼天空色（按气候档取 [GroundSkyPalette.daySkyOf]）；
+     *   默认 [AtmosphereSky.DAY_SKY]（温带）
      */
     @Suppress("LongParameterList")
     fun shadeInto(
@@ -176,13 +203,15 @@ object SurfaceColorizer {
         viewDistanceM: Double,
         hasAtmosphere: Boolean,
         out: MutableLinearRgb,
+        daySky: LinearRgb = AtmosphereSky.DAY_SKY,
     ) {
         val ambient = if (hasAtmosphere) AMBIENT_WITH_ATMOSPHERE else AMBIENT_AIRLESS
         val lambert = max(0.0, normalX * sunX + normalY * sunY + normalZ * sunZ).toFloat()
         val lightFactor = ambient + DIFFUSE * lambert
-        val sky = if (hasAtmosphere) SKY_WITH_ATMOSPHERE else SKY_AIRLESS
-        val hazeDistance = (viewDistanceM * HAZE_DISTANCE_FRACTION).coerceAtLeast(1.0)
-        val haze = (distanceM / hazeDistance).coerceIn(0.0, 1.0).toFloat()
+        val sky = if (hasAtmosphere) daySky else SKY_AIRLESS
+        val hazeStart = (viewDistanceM * HAZE_START_FRACTION).coerceAtLeast(0.0)
+        val hazeFull = (viewDistanceM * HAZE_FULL_FRACTION).coerceAtLeast(hazeStart + 1.0)
+        val haze = smoothstep(hazeStart, hazeFull, distanceM)
         // 与 LinearRgb 那条路径同序：先乘光照，再按 haze 向天空色插值，最后钳位
         out.set(
             (biome.red * lightFactor).let { it + (sky.red - it) * haze }.coerceIn(0f, 1f),
@@ -192,10 +221,34 @@ object SurfaceColorizer {
     }
 
     /**
+     * 三阶 smoothstep（与 GLSL 的 `smoothstep` 同公式）。
+     *
+     * 片元路径（`terrainChunk.glsl`）与 CPU 顶点色路径（本函数）必须逐值一致，
+     * 否则同一块地形在两条路径下雾的浓度不同，A/B 会被误判成"另一种 bug"。
+     * `edge1 <= edge0` 时退化为阶跃，避免除零。
+     *
+     * @param edge0 起雾距离（米）
+     * @param edge1 饱和距离（米）
+     * @param value 该点离观察者的距离（米）
+     * @return `[0, 1]` 的雾权重
+     */
+    private fun smoothstep(edge0: Double, edge1: Double, value: Double): Float {
+        val span = edge1 - edge0
+        if (span <= 0.0) return if (value >= edge1) 1f else 0f
+        val t = ((value - edge0) / span).coerceIn(0.0, 1.0)
+        return (t * t * (3.0 - 2.0 * t)).toFloat()
+    }
+
+    /**
      * 背景壳（天空 / 深空）在雾饱和处的颜色，供"收边必须与天空同色"的断言使用（§5.5 末行）。
      *
-     * @param hasAtmosphere 有大气 → 浅蓝；无大气 → 近黑
+     * @param hasAtmosphere 有大气 → 该天体的白昼天空色；无大气 → 近黑
+     * @param daySky 白昼天空色（按气候档取 [GroundSkyPalette.daySkyOf]）；
+     *   默认 [AtmosphereSky.DAY_SKY]（温带）
      */
-    fun horizonColor(hasAtmosphere: Boolean): LinearRgb =
-        if (hasAtmosphere) SKY_WITH_ATMOSPHERE else SKY_AIRLESS
+    fun horizonColor(
+        hasAtmosphere: Boolean,
+        daySky: LinearRgb = AtmosphereSky.DAY_SKY,
+    ): LinearRgb =
+        if (hasAtmosphere) daySky else SKY_AIRLESS
 }

@@ -1,5 +1,7 @@
 package com.spacetraveler.hud
 
+import com.spacetraveler.navigation.HudPlanetRow
+
 /**
  * 面板贴图上的一点（归一化）。
  *

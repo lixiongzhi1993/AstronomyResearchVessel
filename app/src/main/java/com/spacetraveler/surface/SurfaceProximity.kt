@@ -41,15 +41,16 @@ import kotlin.math.sqrt
  */
 object SurfaceProximity {
 
-    /** 1 AU 多少千米（与 [SystemCruiseState] 同源）。 */
-    const val KM_PER_AU = 149_597_870.7
+    /** 1 AU 多少千米。数值唯一来源是 [com.spacetraveler.math.AstronomicalUnit]（ADR-0025）。 */
+    const val KM_PER_AU = com.spacetraveler.math.AstronomicalUnit.KM_PER_AU
 
     /**
      * 1 AU 的米数。
      *
      * 近域碰撞（`SurfaceContact`）与刷回都要在米制下算，而船位存成 AU；
      * 两处各写一个 `1.495978707e11` 会因四舍五入让"离地 5 m"偏几十米。
-     * 所以由 [KM_PER_AU] 派生，只此一处。
+     * 由 [KM_PER_AU] 派生，只此一处；`universe` 一侧直接用
+     * `AstronomicalUnit.METERS_PER_AU`，不再为了一个常量依赖本包。
      */
     const val METERS_PER_AU = KM_PER_AU * 1_000.0
 

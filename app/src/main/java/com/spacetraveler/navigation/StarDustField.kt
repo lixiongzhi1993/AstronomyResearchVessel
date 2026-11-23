@@ -1,9 +1,10 @@
 package com.spacetraveler.navigation
 
 import com.spacetraveler.flight.FlightDynamics
-import com.spacetraveler.flight.FlightQuat
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.warp.WarpLens
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -71,6 +72,22 @@ class StarDustField(
 
     private var lengthMotion: Float = 0f
     private var lengthTier: ThrottleTier = ThrottleTier.SUBLIGHT
+
+    /**
+     * 是否按「疾驰档」的光束长度取长度（见 [StarDustLengthTable.shearLengthMeters]）。
+     *
+     * 由 [advance] 每帧写入：疾驰档窗外没有天球，光束是唯一内容，所以长度表整体
+     * 拉到"能穿过整个窗"的量级；退出疾驰档立刻回到普通拖尾表。
+     */
+    private var shearBeams: Boolean = false
+
+    /**
+     * 疾驰档的梭形透镜（R5/R6）；`null` = 本帧不做几何压缩。
+     *
+     * 每帧由 [advance] 按飞船速度方向建一次：透镜原点 = 眼睛、`+z` = 船头
+     * （见 [WarpLens]）。只在 `shear` 为真时非空。
+     */
+    private var lensFrame: WarpLens.Frame? = null
     private val levelCounts = IntArray(StarDustLengthTable.LEVEL_COUNT)
 
     /** 最近一次为某扇窗烘好的光条（Stage，相对该窗心）；仅缓存供 [streaks] 调试读。 */
@@ -129,6 +146,16 @@ class StarDustField(
     /** 本帧视觉流速（Stage，米/秒）；逐窗残余平移用。 */
     fun velocityStageField(): Vec3 = velocityStageField
 
+    /**
+     * 本帧梭形透镜的船头方向（Stage，单位向量）。
+     *
+     * 红移遮罩要贴在**同一颗梭形**上，所以它必须从透镜这一份拿朝向 ——
+     * 自己再用头姿 / 速度算一次就会出现"水幕歪了、星线没歪"。
+     *
+     * @return 单位向量；本帧不做透镜（`shear = false` 或速度退化）时为零向量
+     */
+    fun lensForwardStage(): Vec3 = lensFrame?.forward ?: Vec3.ZERO
+
     /** 本帧角速度（Stage，rad/s）；逐窗残余转动用。 */
     fun angularStageField(): Vec3 = angularStageField
 
@@ -171,6 +198,8 @@ class StarDustField(
      * @param anchorStageM 锚点 = 回转中心（米，Stage）
      * @param apertures 本帧各窗的孔径视锥；空 = 没有可见窗，粒子不参与积分
      * @param tier 当前速度档
+     * @param shear 是否处于疾驰档（光束长度改走 [StarDustLengthTable.shearLengthMeters]，
+     *   端点再过一遍 [WarpLens] 的梭形压缩）
      */
     fun advance(
         deltaSeconds: Float,
@@ -180,6 +209,7 @@ class StarDustField(
         anchorStageM: Vec3 = Vec3.ZERO,
         apertures: List<StarDustAperture> = emptyList(),
         tier: ThrottleTier = ThrottleTier.SUBLIGHT,
+        shear: Boolean = false,
     ) {
         if (!(deltaSeconds > 0f) || !deltaSeconds.isFinite()) return
         val stepSeconds = deltaSeconds.coerceAtMost(FlightDynamics.MAX_STEP_SECONDS)
@@ -192,6 +222,13 @@ class StarDustField(
         val turnNormalized = (angularSpeed / FlightDynamics.ROLL_RATE_RAD_PER_SECOND).coerceIn(0f, 1f)
         activity = maxOf(speedNormalized, turnNormalized)
         lengthTier = tier
+        shearBeams = shear
+        lensFrame =
+            if (shear) {
+                WarpLens.frameOf(velocityStageKmPerSecond)
+            } else {
+                null
+            }
         lengthMotion =
             maxOf(StarDustLengthTable.speedFraction(tier, speedKmPerSecond), turnNormalized)
 
@@ -397,18 +434,42 @@ class StarDustField(
             if ((head - (eyeStageM - window.centerStageM)).length() < EYE_FADE_NEAR_M) continue
             val level = StarDustLengthTable.levelOfQuantile(lengthQuantiles[index], cumulative)
             levelCounts[level - 1]++
+            // 疾驰档：光束长度整体拉到"能穿过整个窗"的量级（窗外没有天球，光束是唯一内容）
+            val nominalLength =
+                if (shearBeams) {
+                    StarDustLengthTable.shearLengthMeters(lengthTier, level)
+                } else {
+                    StarDustLengthTable.lengthMeters(lengthTier, level)
+                }
             val clipped =
                 minOf(
-                    StarDustLengthTable.lengthMeters(lengthTier, level),
+                    nominalLength,
                     lengthBeforeGlass(head, direction, window.outwardAxis),
                 )
             val length = maxOf(clipped, StarDustLengthTable.STAR_DOT_LENGTH_M)
-            streaks +=
-                StarDustStreak(
-                    tail = head - direction * length,
-                    head = head,
-                    intensity = streakEnergy(length),
-                )
+            val tail = head - direction * length
+            val lens = lensFrame
+            if (lens == null) {
+                streaks +=
+                    StarDustStreak(
+                        tail = tail,
+                        head = head,
+                        intensity = streakEnergy(length),
+                    )
+            } else {
+                // 疾驰档（R5/R6）：两个端点各自过一遍梭形透镜。
+                // 梭内是同一个线性缩放 ⇒ 光束斜率变了但仍然是直的；
+                // 梭外因子随 `u` 变 ⇒ 两端缩放不同，线段被拧弯（见 `WarpLens`）。
+                val windowStage = window.centerStageM
+                val headStage = head + windowStage
+                val tailStage = tail + windowStage
+                streaks +=
+                    StarDustStreak(
+                        tail = lens.map(lengthTier, eyeStageM, tailStage) - windowStage,
+                        head = lens.map(lengthTier, eyeStageM, headStage) - windowStage,
+                        intensity = streakEnergy(length),
+                    )
+            }
         }
         return streaks
     }

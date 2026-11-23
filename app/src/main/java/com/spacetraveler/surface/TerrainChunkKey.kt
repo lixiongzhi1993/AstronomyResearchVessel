@@ -2,6 +2,7 @@
 
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.SeededNoise
+import com.spacetraveler.planet.BodyScale
 import kotlin.math.PI
 
 /**
@@ -155,6 +156,66 @@ data class TerrainChunkKey(
                     else -> throw IllegalArgumentException("面编号必须在 0..5，收到 $face")
                 }
             return raw.normalized()
+        }
+
+        /**
+         * 某个方向落在第 [level] 级的哪一块 —— [faceDirection] 的逆映射。
+         *
+         * 流式调度每帧都要问一次"脚下那块是哪块"，所以这条必须与 [faceDirection]
+         * **严格互逆**（单测 `TerrainChunkPlanTest` 锁住：块中心方向 → 同一块）。
+         *
+         * 做法：先按最大分量定面，再把方向按"该面法向分量"归一化成面内坐标
+         * `(u, v) ∈ [-1,1]`，最后切成 `2^level` 份取整。边界处的浮点误差最坏会把
+         * 点判进相邻块，这**不是缺陷**：相邻块共享边高度连续（§5.4），只是多画一块。
+         *
+         * @param bodySeed 天体种子（块地址的一部分）
+         * @param direction 天体坐标方向（不必归一化，内部会归一化）
+         * @param level 四叉树级别 0..[MAX_LEVEL]
+         * @return 包含该方向的块
+         */
+        fun containing(bodySeed: Long, direction: DoubleVec3, level: Int): TerrainChunkKey {
+            require(level in 0..MAX_LEVEL) { "级别必须在 0..$MAX_LEVEL，收到 $level" }
+            val unit = direction.normalized()
+            val ax = kotlin.math.abs(unit.x)
+            val ay = kotlin.math.abs(unit.y)
+            val az = kotlin.math.abs(unit.z)
+            // 面与面内坐标：六条逆映射逐条对着 faceDirection 反解
+            val face: Int
+            val u: Double
+            val v: Double
+            when {
+                ax >= ay && ax >= az -> if (unit.x > 0.0) {
+                    face = 0
+                    u = -unit.z / unit.x
+                    v = unit.y / unit.x
+                } else {
+                    face = 1
+                    u = unit.z / -unit.x
+                    v = unit.y / -unit.x
+                }
+                ay >= ax && ay >= az -> if (unit.y > 0.0) {
+                    face = 2
+                    u = unit.x / unit.y
+                    v = -unit.z / unit.y
+                } else {
+                    face = 3
+                    u = -unit.x / unit.y
+                    v = -unit.z / unit.y
+                }
+                else -> if (unit.z > 0.0) {
+                    face = 4
+                    u = unit.x / unit.z
+                    v = unit.y / unit.z
+                } else {
+                    face = 5
+                    u = unit.x / unit.z
+                    v = -unit.y / unit.z
+                }
+            }
+            val size = 1 shl level
+            val gridX = ((u + 1.0) * 0.5 * size).toInt().coerceIn(0, size - 1)
+            val gridY = ((v + 1.0) * 0.5 * size).toInt().coerceIn(0, size - 1)
+            return TerrainChunkKey(bodySeed = bodySeed, face = face, level = level, x = gridX, y = gridY)
         }
     }
 }

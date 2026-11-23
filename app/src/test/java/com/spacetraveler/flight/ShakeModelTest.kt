@@ -75,8 +75,23 @@ class ShakeModelTest {
     }
 
     @Test
+    fun `抵达刹车配方是 CB 四秒`() {
+        val brake = ShakeModel.Presets.ARRIVAL_BRAKE
+        assertEquals("需求（2026-11-16）：白光之后用 CB 幅频刹车", "CB", brake.code)
+        assertTrue("时长为负责人给的 4 s", brake.durationSeconds in 3.9f..4.1f)
+        // 比换挡更沉（幅度大、频率低）；幅度与引擎启停同级（都是 C 档），但更短促的起振
+        assertTrue("幅度要大于换挡", brake.peakAmplitudeDegrees > ShakeModel.Presets.TIER_SHIFT.peakAmplitudeDegrees)
+        assertTrue("频率要低于换挡", brake.frequencyHz < ShakeModel.Presets.TIER_SHIFT.frequencyHz)
+    }
+
+    @Test
     fun `偏移峰值不超过设定幅度`() {
-        listOf(ShakeModel.Presets.START_STOP, ShakeModel.Presets.TIER_SHIFT, ShakeModel.Presets.LANDING)
+        listOf(
+            ShakeModel.Presets.START_STOP,
+            ShakeModel.Presets.TIER_SHIFT,
+            ShakeModel.Presets.LANDING,
+            ShakeModel.Presets.ARRIVAL_BRAKE,
+        )
             .forEach { profile ->
                 val peak = profile.peakAmplitudeDegrees
                 sampleOffsets(profile).forEach { offset ->

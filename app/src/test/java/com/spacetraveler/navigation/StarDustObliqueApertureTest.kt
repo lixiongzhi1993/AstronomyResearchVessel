@@ -1,9 +1,9 @@
 package com.spacetraveler.navigation
 
 import com.spacetraveler.flight.FlightDynamics
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
-import com.spacetraveler.universe.starDustBoundingBox
+import com.spacetraveler.porthole.starDustBoundingBox
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs

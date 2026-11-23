@@ -3,6 +3,7 @@ package com.spacetraveler.flight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.spacetraveler.drive.ThrottleTier
 
 /**
  * 加速度斜坡的积分精度单测（2026-11-01 新增）。

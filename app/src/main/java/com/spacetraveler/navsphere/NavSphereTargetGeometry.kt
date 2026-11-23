@@ -60,6 +60,15 @@ data class RibbonColor(val red: Float, val green: Float, val blue: Float) {
 data class ColoredSphereRibbon(val corners: List<Vec3>, val color: RibbonColor)
 
 /**
+ * 导航球线条与准星的**基色**：强调黄 `#FFDB3D`。
+ *
+ * 位置在领域层（而不是适配层）是因为有两处要用同一个值：线材质，以及锁定读数的文字
+ * 光栅化（ARGB）。各写一份迟早会出现"准星偏绿、字偏橙"的色差。
+ * 线性 RGB 口径（0..1），与 `RibbonColor` / 顶点色同一套。
+ */
+val NAV_RETICLE_COLOR = RibbonColor(1.00f, 0.86f, 0.24f)
+
+/**
  * 目标光点的**主色**：橘红 `#FF5A1E`。
  *
  * 与导航球的黄（准星 / 逃逸圈）刻意分色：黄 = "船头与边界"，橘红 = "被标记的目标"。

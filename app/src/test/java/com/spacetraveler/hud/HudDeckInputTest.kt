@@ -422,4 +422,58 @@ class HudDeckInputTest {
         assertEquals(widthM / 2f, Vec3.dot(offset, pose.rightAxis()), 1e-3f)
         assertEquals(heightM / 2f, Vec3.dot(offset, pose.upAxis), 1e-3f)
     }
+
+    // ---- 命中真值必须来自"本帧画出来的四边形"（BUG-0072） ----------------------
+
+    private fun drawnPanels(deckAzimuthDegrees: Float): Map<HudPanelSlot, HudDeckVisiblePanel> {
+        val widthM = HudDeckSpec.panelWidthMeters()
+        val heightM = HudDeckSpec.panelHeightMeters()
+        return HudPanelSlot.entries.associateWith { slot ->
+            HudDeckVisiblePanel(
+                pose = hudDeckSlotPose(eye, slot, deckAzimuthDegrees),
+                widthM = widthM,
+                heightM = heightM,
+            )
+        }
+    }
+
+    /** 指向"整组方位 0° 时 NAVIGATION 槽位的中心"。 */
+    private fun atNavigationSlot(): HudPointer =
+        HudPointer(
+            originM = eye,
+            direction = hudDeckSlotPose(eye, HudPanelSlot.NAVIGATION, 0f).centerM - eye,
+        )
+
+    @Test
+    fun `命中按本帧画出来的姿态判定 目标姿态偏二十度就打不中`() {
+        // BUG-0072 的锁：产品链路曾拿 hudDeckPick（按目标姿态现算）做命中，而画面是
+        // 阻尼后（0.2 s 时间常数）的姿态 ⇒ 整组在转 / 刚展开时命中框领先画面。
+        val pointer = atNavigationSlot()
+        val hub = hudDeckHubPose(eye, azimuthDegrees = 180f)
+        val drawn = drawnPanels(deckAzimuthDegrees = 20f)
+        assertNull(
+            "本帧面板已经转到 20°，同一个指向不能再命中目标姿态里的那块",
+            hudDeckPickVisible(pointer, hub, drawn),
+        )
+        // 同一根指针，按"已经画在那里"的姿态就该命中 —— 证明判据本身没错，错的是数据源
+        val hit = hudDeckPickVisible(pointer, hub, drawnPanels(deckAzimuthDegrees = 0f))
+        assertTrue(hit is HudDeckHit.Panel)
+        assertEquals(HudPanelSlot.NAVIGATION, (hit as HudDeckHit.Panel).slot)
+    }
+
+    @Test
+    fun `可见宽度为零的面板不参与命中`() {
+        // 展开动画把面板收窄时（hudPanelCrop 给出 0 宽），画面上什么都还没有，不能点到
+        val pointer = atNavigationSlot()
+        val hub = hudDeckHubPose(eye, azimuthDegrees = 180f)
+        val pose = hudDeckSlotPose(eye, HudPanelSlot.NAVIGATION, 0f)
+        val collapsed = mapOf(
+            HudPanelSlot.NAVIGATION to HudDeckVisiblePanel(
+                pose = pose,
+                widthM = 0f,
+                heightM = HudDeckSpec.panelHeightMeters(),
+            ),
+        )
+        assertNull(hudDeckPickVisible(pointer, hub, collapsed))
+    }
 }

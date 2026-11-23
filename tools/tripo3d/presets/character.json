@@ -1,0 +1,24 @@
+{
+  "name": "character",
+  "description": "人形角色（舱内乘员）。按真实人体尺度（1.4–1.9 m）站立建模，单网格、单材质、静态不带骨骼。风格是风格化半写实动漫，与 ship / props / starship 的低模工业风不同，故单独一组。参考图为 docs/resources/character/front.jpg（正面全身设定图，白底）。face_limit 默认 7500 而不是 8000：P2 实测会超出请求值约 1.8%（8000 → 8,148 面，超预算；7500 → 7,671 面，合规）。",
+  "size_m": 1.6,
+  "target_axis": "y",
+  "max_triangles": 8000,
+  "style_suffix": "stylized semi-realistic anime character, natural upright standing pose with arms relaxed at the sides, clean readable silhouette, flat evenly lit albedo, simple readable clothing forms, separate hands with five distinct fingers, feet flat on the ground, front view, plain white background",
+  "negative_prompt": "photorealistic skin pores, plastic doll look, extra limbs, extra fingers, deformed or merged hands, floating parts, transparent materials, cropped at feet or head, blurry, low quality, broken mesh, text, logo, watermark, multiple people, multiple views, duplicate body, dramatic rim light",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 7500,
+    "texture": true,
+    "pbr": false,
+    "texture_quality": "detailed"
+  },
+  "items": [
+    {
+      "name": "crew_member",
+      "subject": "a young female spacecraft crew member standing upright, arms relaxed at her sides, legs together, facing the viewer; shoulder-length wavy silver-white bob hair with a pale blue gradient at the tips, a single lock of blue hair on the left side, large blue eyes, small smile; white collared shirt with a light blue ribbon bow tie, cream beige open cardigan, high-waisted dark navy pleated skirt with a black belt, brown leather satchel hanging on a crossed shoulder strap at her right hip, black loafers, bare legs",
+      "tags": ["character", "crew", "humanoid"],
+      "reference_image": "docs/resources/character/front.jpg"
+    }
+  ]
+}

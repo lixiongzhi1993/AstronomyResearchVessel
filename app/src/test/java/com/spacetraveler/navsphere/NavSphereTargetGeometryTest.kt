@@ -129,14 +129,15 @@ class NavSphereTargetGeometryTest {
     // ---- 目标光点 ----
 
     @Test
-    fun `光点外径正好贴合准星中心空缺`() {
+    fun `光点半径缩到原来的四分之一`() {
         val marker = NavTargetMarker("t", "t", Vec3.RIGHT, 1.0)
         val rings = navTargetDotRibbons(listOf(marker)).filter { it.corners.size == 4 }
         val polars = rings.flatMap { ribbon -> ribbon.corners.map { angleBetween(it, Vec3.RIGHT) } }
-        assertEquals(2.4f, polars.max() * 2f, 1e-2f)
+        // 负责人 2026-11-19：外半径 1.2° → 0.3°（直径 0.6°）
+        assertEquals(0.6f, polars.max() * 2f, 1e-2f)
         assertEquals(
-            "外沿 = 准星中空半径（直径 2.4°）",
-            NavSphereSpec.RETICLE_GAP_DEGREES,
+            "外沿 = 新外半径 0.3°",
+            NavSphereSpec.TARGET_DOT_OUTER_RADIUS_DEGREES,
             polars.max(),
             1e-2f,
         )
@@ -145,6 +146,17 @@ class NavSphereTargetGeometryTest {
             NavSphereSpec.TARGET_DOT_OUTER_RADIUS_DEGREES - NavSphereSpec.TARGET_DOT_RING_WIDTH_DEGREES,
             polars.min(),
             1e-2f,
+        )
+    }
+
+    @Test
+    fun `光点边线与半径同时缩小`() {
+        // 半径 1/4、线宽 1/2：这两个数是需求里唯一给死的两处，必须逐项钉住
+        assertEquals(0.3f, NavSphereSpec.TARGET_DOT_OUTER_RADIUS_DEGREES, 1e-6f)
+        assertEquals(0.06f, NavSphereSpec.TARGET_DOT_RING_WIDTH_DEGREES, 1e-6f)
+        assertTrue(
+            "线宽必须小于半径，否则光点变成实心饼",
+            NavSphereSpec.TARGET_DOT_RING_WIDTH_DEGREES < NavSphereSpec.TARGET_DOT_OUTER_RADIUS_DEGREES,
         )
     }
 

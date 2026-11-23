@@ -121,9 +121,9 @@ class StarPhotosphereTest {
     fun `每颗恒星一套独立且可复现的表面种子`() {
         // 固定种子会让所有恒星长成同一张脸（米粒 / 黑子 / 冕流 / 日珥全一样），
         // 但"随机"又会让回访时表面变了 —— 所以必须由天体名派生、且可复现。
-        val first = com.spacetraveler.universe.starSeedOf("A1656-G3-S2 A")
-        val again = com.spacetraveler.universe.starSeedOf("A1656-G3-S2 A")
-        val other = com.spacetraveler.universe.starSeedOf("A1656-G3-S3 A")
+        val first = com.spacetraveler.porthole.starSeedOf("A1656-G3-S2 A")
+        val again = com.spacetraveler.porthole.starSeedOf("A1656-G3-S2 A")
+        val other = com.spacetraveler.porthole.starSeedOf("A1656-G3-S3 A")
         assertEquals("同一个天体的种子必须稳定（回访时表面不能变）", first, again)
         assertTrue("两个不同天体不能共用同一个种子（会画成同一张脸）", first != other)
     }

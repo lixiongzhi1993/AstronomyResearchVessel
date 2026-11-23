@@ -1,9 +1,12 @@
 package com.spacetraveler.navigation
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.flight.FlightState
 import com.spacetraveler.flight.ShakeModel
-import com.spacetraveler.flight.closeTo
+import com.spacetraveler.math.closeTo
+import com.spacetraveler.navigation.adapter.initialModelAttitude
+import com.spacetraveler.navigation.adapter.initialShipAttitude
+import com.spacetraveler.navigation.adapter.skyRotation
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

@@ -28,6 +28,9 @@ import com.spacetraveler.content.UniverseStage
  *
  * 所以滑块由**平台**提供，玩家拖它 = 改沉浸度；我们只能读并做出反应。
  * 该区间只在 `StageStyle.Progressive` 下真正生效，`Mixed` 下被忽略。
+ *
+ * **不要用 Progressive + 初值 0 当入口**（2026-11-14，KB C64）：这个组合平台不合成任何虚拟内容，
+ * 画面上只剩房间。要看舱内 3D，打开时用 `StageStyle.Mixed`。
  */
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {

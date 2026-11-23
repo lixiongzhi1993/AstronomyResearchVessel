@@ -47,7 +47,14 @@ internal fun PortholeSavePage(
         trailing = state.currentStateLabel,
     ) {
         SaveStepStrip(state = record?.state)
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
+        UndoRedoRow(
+            canUndo = state.canUndo,
+            canRedo = state.canRedo,
+            onUndo = { state.undo() },
+            onRedo = { state.redo() },
+        )
+        Spacer(modifier = Modifier.height(8.dp))
         SaveExplanation(record?.state)
         Spacer(modifier = Modifier.height(12.dp))
 
@@ -186,3 +193,37 @@ private fun SaveExplanation(state: PortholeState?) {
 
 /** 保存页三步的文字（顺序就是状态机顺序）。 */
 private val SAVE_STEP_LABELS = listOf("编辑中", "图形确定", "融合保存")
+
+/**
+ * 撤销 / 重做一行。
+ *
+ * 为什么放在「保存与融合」页：它是"改完想退一步"时最自然的落点，
+ * 而面板只有 760 × 520 dp，每页都塞一颗会让真正的主按钮被挤出可视区。
+ *
+ * @param canUndo 有可撤销的步骤时「撤销」可点
+ * @param canRedo 有可重做的步骤时「重做」可点
+ * @param onUndo 点「撤销」
+ * @param onRedo 点「重做」
+ */
+@Composable
+private fun UndoRedoRow(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TabletButton(
+            label = "撤销",
+            modifier = Modifier.weight(1f),
+            enabled = canUndo,
+            onClick = onUndo,
+        )
+        TabletButton(
+            label = "重做",
+            modifier = Modifier.weight(1f),
+            enabled = canRedo,
+            onClick = onRedo,
+        )
+    }
+}

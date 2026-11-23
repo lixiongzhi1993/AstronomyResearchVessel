@@ -168,6 +168,9 @@ AS 配置目录是 **`%APPDATA%\Google\AndroidStudio2025.1.4`**（`2025.1.4` 是
 
 全部用根 wrapper + `-p`，`JAVA_HOME=E:\AndroidDev\android-studio\jbr`，**不依赖 Android SDK**：
 
+> **2026-11-12 变更**：五个工程已移到 `E:\pico\labs\<工程名>`，各自带 wrapper 与独立 git 仓库，
+> 下表里的 `-p` 是**当时**的写法（历史记录不改）。现行命令见 §6.2。
+
 | 命令 | 退出码 | 耗时 | 输出要点 |
 | --- | --- | --- | --- |
 | `-p pre_dev_tech_probe run --args="doctor"` | 0 | 44 s | 索引 `symbols.json` 可读、**4307** 条目；adb 自动取 `E:\AndroidDev\sdk\platform-tools\adb.exe`；设备 `emulator-5554`；应用 pid 3599；前台 `com.spacetraveler/.platform.LaunchActivity` |
@@ -181,7 +184,7 @@ AS 配置目录是 **`%APPDATA%\Google\AndroidStudio2025.1.4`**（`2025.1.4` 是
 两点：
 
 1. **首次构建要联网**拉 kotlin 2.0.0 / junit 依赖（本机可达，无需额外配置仓库）。
-2. **产物都在各工程 `out/`**（各自 `.gitignore` 已覆盖）；`pre_dev_navigator_voice\sample\universe-context.json` 由 `sample` 命令生成、**没有被 ignore**，git 化之后会以未跟踪文件出现——不是垃圾，也不是必须提交的契约。
+2. **产物都在各工程 `out/`**（各自 `.gitignore` 已覆盖）；`E:\pico\labs\pre_dev_navigator_voice\sample\universe-context.json` 由 `sample` 命令生成、**没有被 ignore**，各自 git 化之后会以未跟踪文件出现——不是垃圾，也不是必须提交的契约。
 
 ---
 
@@ -225,6 +228,49 @@ git -C F:\gitsave\.git_SpaceTraveler fsck        # 校验裸库
 
 **这台机器没做的**：接回源机器历史（需源机器 `.git` 或远端），配置真正的线上远端。
 
+### 4.5 目录布局与 Cursor 会话归属（2026-11-13 实测）
+
+**结论：归属的权威记录在全局库 `state.vscdb`，不在 `~/.cursor/projects/` 的目录名里。**
+
+| 层 | 位置 | 作用 |
+| --- | --- | --- |
+| 会话正文 | `~/.cursor/projects/<路径编码>/agent-transcripts/<会话 id>/` | 按文件夹路径分目录，路径一改就是"另一个项目"，旧会话留在旧目录 |
+| **归属索引** | `state.vscdb`：`composerHeaders.workspaceId` | 侧边栏把会话归到哪个项目 |
+| **每条会话的路径** | `composerDiskKV["composerData:<id>"].workspaceIdentifier.uri.fsPath` | 创建时的文件夹（旧路径就留在这里） |
+| **每条会话的仓库** | 同上 `.trackedGitRepos[].repoPath` | 侧栏按仓库分组时的键——**这一项才是被"合并"的原因** |
+
+实测证据（`E:\pico` 相关 23 条会话，2026-11-13 00:33 只读查库）：
+
+```
+e:\pico\SpaceTraveler                       6 条（2 正式 + 4 子任务）  repos=e:\pico\SpaceTraveler
+e:\pico\SpaceTraveler\pre_dev_sky_lab       5 条                      repos=[]  其中 1 条 = e:\pico\SpaceTraveler
+e:\pico\SpaceTraveler\pre_dev_celestial_lab 12 条                     repos=[]
+```
+
+**根因**：子项目当时还是父仓库工作树的一部分（自己没有 `.git`，`git status` 里是父仓库的已跟踪文件），
+所以会话记录下来的 `trackedGitRepos` 就是**父仓库**。侧栏按仓库分组时，子项目会话自然并进父项目那一行。
+这与"备份仓库 / remote URL"无关——当时五个子项目的 `.git/config` 里只有 `[core]`，没有任何 remote。
+
+**推论**：把子项目移出父目录后，**新**会话会正确归属；但**旧**会话记录里的旧路径不会自动更新，
+必须改库（`E:\pico\_cursor_session_split.py`，用法见该文件头注释：默认预演，`--apply` 写入，
+`--full-backup` 整库备份，`--verify` 复查）。改库前必须完全退出 Cursor（WAL 会覆盖未落盘的改动）。
+
+**因此固定布局**（改回嵌套会让新会话重新算到父仓库）：
+
+```
+E:\pico\SpaceTraveler\        ← 父项目（顶层不得出现 pre_dev_*）
+E:\pico\labs\pre_dev_*\       ← 五个预研子项目，各自独立 .git + 独立 remote
+F:\gitsave\.git_SpaceTraveler + F:\gitsave\.git_pre_dev_*   ← 一一对应的裸库
+```
+
+配套改动：父仓库 `.gitignore` 加了 `/pre_dev_*/`（兜底防误移回后入库），
+六个裸库都登记了 `safe.directory`（`F:` 是共享盘，属主 SID 不同）。
+
+**其它手段**（未在本机验证，来自 Cursor 官方论坛员工回复而非产品文档）：
+侧边栏顶部「Customize Sidebar（过滤器图标）→ Grouping」可在 `Repository` / `Workspace` 之间切换；
+单个会话右键 `Move to` 可改归属；顶部 `Search Agents` 能跨路径搜到旧会话。
+官方产品文档**没有**关于分组键的说明，本节结论全部来自本机查库。
+
 ---
 
 ## 5. 模拟器怎么更新
@@ -241,8 +287,44 @@ git -C F:\gitsave\.git_SpaceTraveler fsck        # 校验裸库
 1. `powershell -File tools/emulator/relocate-avd-paths.ps1`
 2. `powershell -File tools/emulator/restart-clean.ps1`（**冷启动**，不加载旧快照）
 3. 核对版本：`docs/emulator/pico-sdk/emulator/source.properties` 的
-   `Pkg.Revision=6.1.0` / `Pkg.BuildId=2609020103`；
-   跨 6.1 → 6.2 时**插件与 BOM 必须一起升**（KB §1.1：BOM 6.2.6 要插件 6.2.2，还没上市场）
+   `Pkg.Revision=6.2.1` / `Pkg.BuildId=2611101711`；
+   跨 6.1 → 6.2 时**官方要求插件与 BOM 一起升**（KB §1.1：BOM 6.2.6 要插件 6.2.2，还没上市场）
+
+> **2026-11-14 实测（已完成一次升级）**：模拟器已从 6.1.0 升到 **6.2.1 (build 2611101711)**，
+> 旧树整棵保留在 `docs/emulator/pico-sdk-6.1.0/`（回滚只需两个改名 + 恢复三个 qcow2 覆盖层）。
+> 已知结果，照抄即可避免踩坑：
+>
+> - **下载包结构与旧版不同**：包根部直接是 `emulator.exe`，`platform-tools` / `platforms` 藏在
+>   `system-images/` 下。必须重排成 `pico-sdk/emulator/`、`pico-sdk/platform-tools/`、
+>   `pico-sdk/platforms/`、`pico-sdk/system-images/system-images/`，否则脚本与 AVD 路径全对不上。
+> - **旧 userdata 会被重置**：升级后 `pm path com.spacetraveler` 为空，app 与空间布局都要重来
+>   （`adb install -r app/build/outputs/apk/debug/app-debug.apk`）。
+> - **升级前先备份** `Pico.avd` 的 `system.img.qcow2` / `vendor.img.qcow2` / `cache.img.qcow2`
+>   （本次改名为 `*.bak-6.1.0`）。它们是覆盖层，backing 指向旧 `system.img`。
+> - **插件 6.1.1 / BOM 6.1.9 没动，旧包在 6.2 模拟器上向后兼容能跑**（点图标 40 s 稳定、
+>   截图有画面）。但这只说明"没坏"，**不代表能用 6.2 的新 API**。
+> - 引导速度：`6.2.1` 冷启约 25 s 到 `boot_completed=1`；控制台日志里仍会打印
+>   `SNAPSHOT_LOAD_SUCCESS`，**不代表真加载了快照**（`-no-snapshot-load` 生效，
+>   只不过新版把它记成"无快照可载"）——判据只看 `getprop sys.boot_completed`。
+>
+> **下载通道**：`pico-cli emulator install --yes` 会把下载转手给内置的 `primer-cli`，
+> 外层只打印 `stage=resolving, percent=0`，看起来像卡死；直接调 primer 才看得到真实进度：
+>
+> ```powershell
+> java -jar "<cli>\vendor\primer-cli\primer-cli-all.jar" tools install `
+>   --artifact=emulator --source=cn --location=<目录> --latest --accept-license --download-details
+> ```
+>
+> 实际下到的是 **6.2.1 / 7.29 GB**（`emulator.exe -version` 已验证）。
+> **不要用单次 `curl` 测速去判断可行性**（本机单连 45 KB/s，多线程分块仍能下完）。
+> 另外 `pico-cli` **不认仓库内的便携副本**（`emulator doctor` 的 `picoBundles` 为空），
+> 它只会往 `--location` 装第二份；升级后要把新树覆盖回 `docs/emulator/pico-sdk/`，再跑重定位 + 冷启动。
+> **跨 6.1 → 6.2 前先确认插件与 BOM 是否配套**（见本节 KB §1.1）。
+>
+> **AVD 内存**：`docs/emulator/avd/Pico.avd/config.ini` 的 `hw.ramSize` 已于 2026-11-14 从 4096
+> 改为 **16384**（原值备份 `config.ini.bak-ram4096`）。4 GB 会因 RAM + zram swap 双满导致
+> 「点 app 图标打不开」（KB C52、[BUG-0005](../bugs/BUG-0005-lowmemory-crash.md)）。
+> 写这个 ini 必须**无 BOM**。
 
 ---
 
@@ -280,9 +362,14 @@ $env:ANDROID_HOME = "<Android SDK 路径>"           # 只有 :app 和 tools 需
 & "$repo\docs\emulator\pico-sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
 ```
 
-### 6.2 五个 `pre_dev_*` 预研工程（纯 JVM，**不需要** Android SDK / 模拟器）
+### 6.2 五个预研工程（纯 JVM，**不需要** Android SDK / 模拟器）
 
-| 目录 | 做什么 | 入口 |
+> **2026-11-12 起**：五个工程**不在本仓库内**，已移到 `E:\pico\labs\<工程名>`，各自是独立的
+> git 仓库、各自带 `gradlew`（wrapper 8.10.2）。这样做的原因是 Cursor 按工作区路径前缀归并
+> 会话：工程在父目录下会被并入父项目侧栏。父项目对它们是"只读参考"，反之亦然——
+> 两边**没有** module 依赖，删掉任一工程不影响另一边构建。
+
+| 目录（`E:\pico\labs\` 下） | 做什么 | 入口 |
 | --- | --- | --- |
 | `pre_dev_tech_probe` | 只读分析父项目源码 / 索引 / 运行日志，产出文本报告 | `com.spacetraveler.predev.techprobe.MainKt` |
 | `pre_dev_celestial_lab` | 天体外观与地表世界，离屏 CPU 渲染（确定性静帧） | `...predev.celestial.MainKt` |
@@ -290,16 +377,21 @@ $env:ANDROID_HOME = "<Android SDK 路径>"           # 只有 :app 和 tools 需
 | `pre_dev_audio_synthesis` | 程序化 / 离线 / 确定性音效合成（产出 WAV） | `...predev.audio.MainKt` |
 | `pre_dev_sky_lab` | 星系 / 星系团天球背景离屏渲染 | `...predev.sky.MainKt` |
 
-统一命令（在仓库根执行，全部**不需要 Android SDK**；`JAVA_HOME=<AS>\jbr` 或任意 JDK 21）：
+统一命令（**在该工程自己的目录里执行**，全部不需要 Android SDK；`JAVA_HOME=<AS>\jbr` 或任意 JDK 21）：
 
 ```powershell
-.\gradlew.bat -p pre_dev_tech_probe        test                         # 单测
-.\gradlew.bat -p pre_dev_tech_probe        run --args="doctor"          # 环境自检：索引 / adb / 设备 / 前台 Activity
-.\gradlew.bat -p pre_dev_celestial_lab     test
-.\gradlew.bat -p pre_dev_celestial_lab     run --args="render planet --size 256 --seed 7 --preset earthlike"
-.\gradlew.bat -p pre_dev_navigator_voice   run --args="sample"          # 写 sample\universe-context.json，可手改后再 --file
-.\gradlew.bat -p pre_dev_audio_synthesis   run --args="list"            # 列出全部音效 / 黑洞档案
-.\gradlew.bat -p pre_dev_sky_lab           run --args="render galaxy --width 256 --seed 7"
+cd E:\pico\labs\pre_dev_tech_probe
+.\gradlew.bat test                         # 单测
+.\gradlew.bat run --args="doctor"          # 环境自检：索引 / adb / 设备 / 前台 Activity
+cd E:\pico\labs\pre_dev_celestial_lab
+.\gradlew.bat test
+.\gradlew.bat run --args="render planet --size 256 --seed 7 --preset earthlike"
+cd E:\pico\labs\pre_dev_navigator_voice
+.\gradlew.bat run --args="sample"          # 写 sample\universe-context.json，可手改后再 --file
+cd E:\pico\labs\pre_dev_audio_synthesis
+.\gradlew.bat run --args="list"            # 列出全部音效 / 黑洞档案
+cd E:\pico\labs\pre_dev_sky_lab
+.\gradlew.bat run --args="render galaxy --width 256 --seed 7"
 ```
 
 > 上一版这里写的是 `--args="..."`（占位符），照抄会跑不起来。上面的参数取自各工程 `README.md`，
@@ -365,6 +457,7 @@ Test-Path "$env:LOCALAPPDATA\PICO\sdk\6.1\agent-vault\spatial\experience\index.m
 | `Unknown AVD name [Pico]` | 没设 `ANDROID_AVD_HOME`，或 `Pico.ini` 的 `path=` 还是旧机器路径 | 跑 `relocate-avd-paths.ps1`；用 `restart-clean.ps1`（自己设三个环境变量） |
 | 启动报找不到 kernel / system.img | `hardware-qemu.ini` 里 `kernel.path` 是旧路径 | 同上；或删 `hardware-qemu.ini` 让它按 `config.ini` 重新生成 |
 | app 起来 12–24 s 就被杀，日志 `Kill self because of LowMemory.` | 旧快照里的内存状态坏了，或**宿主内存不足** | 冷启动（不加载快照）；宿主 16 GB 时先关 IDE / 浏览器（见 KB §4） |
+| **点 app 图标打不开 / 点了没反应**，`pidof` 几秒后就没了，crash 日志为空 | 模拟器内 RAM + swap 双满（4 GB AVD），LMK 在杀 `com.picoxr.launcher`，空间启动链断在容器创建 | 把 AVD `hw.ramSize` 提到 16384（KB **C52**）；`am start -n <pkg>/.platform.LaunchActivity` 能绕过启动链但不代表环境健康 |
 | `adb devices` 空 | 新机器 PATH 没有 adb，或 adb server 是旧版本 | 用仓库内 `docs/emulator/pico-sdk/platform-tools/adb.exe` |
 | 脚本报 `Unexpected token` 且中文乱码 | `.ps1` 存成了 **UTF-8 无 BOM**，PowerShell 5.1 按 ANSI 读 | 存回 UTF-8 **带 BOM**（本仓库脚本都是带 BOM 的） |
 | `restart-clean.ps1` 跑完不退出 | 旧版本没重定向 qemu 的 stdout（2026-11-10 已修） | 用当前版本；或手动 `Stop-Process` 掉 qs 外壳 |
@@ -374,6 +467,7 @@ Test-Path "$env:LOCALAPPDATA\PICO\sdk\6.1\agent-vault\spatial\experience\index.m
 | AS 便携版 `plugins\` 里看不到 PICO Spatial | 只解了 AS，插件没装（插件不会随 AS 带） | 解压插件 zip 到 `<AS>\plugins\PICOSpatial`，**加 `--strip-components=1`**（见 §4.1 第 2 条） |
 | 冷启动报 `Could not open backing file: ... 系统找不到指定的路径` | `system.img.qcow2` / `vendor.img.qcow2` 的**头里**写着源机器的 `...\pico-sdk\...`（旧版重定位只改 ini/txt） | 跑当前版 `relocate-avd-paths.ps1`（已含 qcow2 rebase）；判据见 [BUG-0061](../bugs/BUG-0061-avd-qcow2-backing-old-sdk-path.md) |
 | AS 首启停在上一步、点不完向导（或想无人值守） | Setup Wizard 在没有 SDK 配置时必现 | `<AS>\bin\idea.properties` 追加 `disable.android.first.run=true`（ASCII）；重启后是 `Welcome to Android Studio`（§4.2） |
+| `installDebug` 报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE ... signatures do not match` | 模拟器里那份是**旧机器 debug keystore** 签的；`~/.android/debug.keystore` 随机器走，换机后签名必然不同 | `adb uninstall com.spacetraveler` 再装（会丢应用数据：舷窗布局 / 设置）。想避免：把 `debug.keystore` 一起搬（本仓库未包含） |
 | AS 里同步时又去下 Gradle / 报 `Downloading ... timeout` | `GRADLE_USER_HOME` 只在某个 shell 里设过，从图标启动读不到 | 设**用户级**环境变量 `GRADLE_USER_HOME`；判据 `Test-Path ~\.gradle` 为 False（§4.2） |
 | 找不到 AS 的配置 / 日志目录 | 目录名带**完整**版本号 | `%APPDATA%\Google\AndroidStudio2025.1.4`、`%LOCALAPPDATA%\Google\AndroidStudio2025.1.4\log` |
 | `git` 报 `detected dubious ownership` | 共享 / 别的机器账户建的目录，SID 不同 | `git config --global --add safe.directory <repo 或 bare 的路径>` |

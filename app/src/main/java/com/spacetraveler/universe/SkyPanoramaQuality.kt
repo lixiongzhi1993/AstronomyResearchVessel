@@ -14,7 +14,13 @@ package com.spacetraveler.universe
  * ## 4K≠横向 4000 像素
  *
  * 等距柱面贴图是 2:1，这里的 `widthPixels` 指横向像素数：
- * 4K = 4096×2048，8K = 8192×4096。资产管理见 `tools/eso/build_milkyway_panorama.py`。
+ * 4K = 4096×2048，8K = 8192×4096。资产管理见 `tools/sky/bake_home_sky.py`。
+ *
+ * ## 底图不再是照片
+ *
+ * 三档全部来自预研工程 `pre_dev_sky_lab` 渲染的母星系天球（2026-11-13 负责人决定
+ * "天空背景全面替换"）。所以这一枚举里**没有**第三方素材，也没有署名义务；
+ * 换素材的复现命令写在 `assets/stars/SOURCE.md`。
  *
  * @param title 界面上显示的档位名
  * @param assetPath assets 里的相对路径
@@ -42,7 +48,7 @@ enum class SkyPanoramaQuality(
      */
     COMPACT_2K(
         title = "2K 星空",
-        assetPath = "stars/milkyway_equirect_2048.jpg",
+        assetPath = "stars/home_galaxy_equirect_2048.jpg",
         widthPixels = 2048,
         detail = "省显存（约 8 MB）。模拟器默认；真机建议 4K。",
         emulatorSafe = true,
@@ -56,7 +62,7 @@ enum class SkyPanoramaQuality(
      */
     STANDARD_4K(
         title = "4K 星空",
-        assetPath = "stars/milkyway_equirect_4096.jpg",
+        assetPath = "stars/home_galaxy_equirect_4096.jpg",
         widthPixels = 4096,
         detail = "默认。银河细节与显存占用平衡，模拟器与真机都能跑。",
         emulatorSafe = true,
@@ -70,13 +76,12 @@ enum class SkyPanoramaQuality(
      * 见 `docs/architecture/ADR-0007-realistic-starfield.md`）。
      * 在模拟器上切到这一档很可能直接闪退，属于**预期行为**，不是缺陷。
      *
-     * 另外源图是 6000×3000 的 ESO 照片，8K 由双线性上采样得到：
+     * 另外渲染源是 4096 宽，8K 由双线性上采样得到：
      * 细节不会真的比 4K 多，收益主要在"远看银河边缘更平滑"。
-     * 以后换更高分辨率的原始素材，这里不用改。
      */
     ULTRA_8K(
         title = "8K 星空",
-        assetPath = "stars/milkyway_equirect_8192.jpg",
+        assetPath = "stars/home_galaxy_equirect_8192.jpg",
         widthPixels = 8192,
         detail = "仅真机。显存约 134 MB，模拟器可能因内存不足闪退。",
         emulatorSafe = false,

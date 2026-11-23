@@ -8,6 +8,10 @@
          电量不需要任何权限（ACTION_BATTERY_CHANGED 是只读的系统广播）。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- SDK 6.2 起空间网格和平面检测的运行时权限。只写在清单里不够，
+         进场景前还要向用户要一次授权（官方《升级 SDK》6.1.9 → 6.2.8）。
+         6.1 没有这条，所以旧模拟器不授权也能读到网格。 -->
+    <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
 
     <application
         android:name=".platform.SpatialApplication"

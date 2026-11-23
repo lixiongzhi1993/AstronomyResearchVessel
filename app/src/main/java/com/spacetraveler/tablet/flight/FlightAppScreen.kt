@@ -1,4 +1,4 @@
-package com.spacetraveler.tablet.flight
+﻿package com.spacetraveler.tablet.flight
 
 import android.util.Log
 import androidx.compose.foundation.Canvas
@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -33,19 +34,42 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Text
+import com.spacetraveler.R
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.design.TabletNavBar
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.flight.FlightControl
 import com.spacetraveler.flight.FlightOperation
+import com.spacetraveler.drive.SpeedBand
 import com.spacetraveler.flight.SpeedReading
-import com.spacetraveler.flight.ThrottleLever
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.landing.LandingReadout
 import com.spacetraveler.navigation.FlightTelemetry
-import com.spacetraveler.tablet.panelVerticalScroll
+import com.spacetraveler.navigation.WarpProgressKind
+import com.spacetraveler.navigation.arrivalMemberReadouts
+import com.spacetraveler.navigation.headingCandidateReadout
+import com.spacetraveler.navigation.lockButtonLabel
+import com.spacetraveler.navigation.locationChainReadout
+import com.spacetraveler.navigation.motionReadout
+import com.spacetraveler.navigation.odometerReadout
+import com.spacetraveler.navigation.throttleReadout
+import com.spacetraveler.navigation.warpDetail
+import com.spacetraveler.navigation.warpHeadline
+import com.spacetraveler.navigation.warpProgressLabel
+import com.spacetraveler.navigation.warpStatusLine
+import com.spacetraveler.navigation.warpProgressReadout
+import com.spacetraveler.readout.TargetDistance
+import com.spacetraveler.readout.buttonLabel
+import com.spacetraveler.readout.statusText
+import com.spacetraveler.design.panelVerticalScroll
 import com.spacetraveler.tablet.pointerProbe
+import com.spacetraveler.universe.WarpTargetKind
 import com.spacetraveler.warp.WarpPhase
+import com.spacetraveler.drive.TierController
+import com.spacetraveler.tablet.ui.LocalReadoutTexts
+import com.spacetraveler.tablet.ui.tabletString
 
 /**
  * 驾驶台应用的界面。
@@ -93,13 +117,25 @@ import com.spacetraveler.warp.WarpPhase
  * @param control 驾驶会话；`null` = 房间还没扫完（还没决定船头朝向）
  * @param telemetry 当前 HUD 快照
  * @param onLockTarget 点"锁定"按钮：把船头朝向的候选锁下来（导航球不再自动锁定）
+ * @param onRequestLanding 点"降落"按钮：地形达标时开始自动降落到 5 m 悬停
+ * @param onTakeoff 点"起飞"按钮：停靠状态下自动升到 100 m 并交回自动控制
  * @param onBack 返回主屏
  */
 @Composable
 fun FlightAppScreen(
     control: FlightControl?,
     telemetry: FlightTelemetry,
+    /**
+     * 降落读数（离地高度 / 坡度 / 是否可降落）。
+     *
+     * 为什么单独传、不塞进 [FlightTelemetry]：`navigation` 是纯领域层，
+     * 不该为了转发一个降落读数而依赖 `landing` 包（2026-11-21 解除领域环）。
+     * 组装点在组合根（`TabletShell` 从宿主取），界面只读不算。
+     */
+    landing: LandingReadout?,
     onLockTarget: () -> Unit,
+    onRequestLanding: () -> Unit,
+    onTakeoff: () -> Unit,
     onBack: () -> Unit,
 ) {
     val ready = control != null
@@ -126,7 +162,35 @@ fun FlightAppScreen(
                 .onSizeChanged { Log.i(TAG_FLIGHT_UI, "FLIGHT-UI: 面板内容 ${it.width}x${it.height} px") }
                 .padding(horizontal = TabletMetrics.pagePadding, vertical = 8.dp),
     ) {
-        TabletNavBar(title = "驾驶台", onBack = onBack, trailing = telemetry.motionReadout)
+        // 诊断：读数文案到底解析成了哪一种语言。面板画在 3D 贴图上，切语言后
+        // 截图看不出字（KB C20），所以把几条**带措辞**的读数打成一行 —— 这是
+        // 「切到 English 后读数里还有没有中文」的唯一可 grep 证据。
+        // 只在语言变化时打（不挂 telemetry，否则每帧一条）。
+        val readoutTexts = LocalReadoutTexts.current
+        LaunchedEffect(readoutTexts.language) {
+            val sample =
+                telemetry.copy(
+                    odometerMeters = 1.2e9,
+                    throttle = 0.45f,
+                    isStationary = false,
+                    headingCandidateName = telemetry.headingCandidateName ?: "S1 b",
+                    headingCandidateKind = telemetry.headingCandidateKind ?: WarpTargetKind.PLANET,
+                    headingCandidateDistance = telemetry.headingCandidateDistance ?: TargetDistance.Orbit(0.42),
+                )
+            Log.i(
+                TAG_FLIGHT_UI,
+                "FLIGHT-UI: 读数语言=${readoutTexts.language} " +
+                    "航程=${sample.odometerReadout(readoutTexts)} " +
+                    "油门=${sample.throttleReadout(readoutTexts)} " +
+                    "船头=${sample.headingCandidateReadout(readoutTexts)} " +
+                    "锁定=${sample.lockButtonLabel(readoutTexts)}",
+            )
+        }
+        TabletNavBar(
+            title = tabletString(R.string.flight_title),
+            onBack = onBack,
+            trailing = telemetry.motionReadout(LocalReadoutTexts.current),
+        )
         Spacer(modifier = Modifier.height(6.dp))
 
         // 档位与杆位都从 telemetry 取（会话是唯一真值来源），界面不再自己算一份
@@ -159,8 +223,8 @@ fun FlightAppScreen(
                     verticalAlignment = Alignment.Top,
                 ) {
                     StickPad(
-                        title = "平移",
-                        axesLabel = "左右 / 上下",
+                        title = tabletString(R.string.flight_strafe),
+                        axesLabel = tabletString(R.string.flight_strafe_axes),
                         enabled = ready,
                         // 只给宽度，高度由内容撑开：若写成 `size(PAD_SIZE)`，
                         // 列高被锁死成直径，标题两行会吃掉盘面的高度，圆盘底部被裁掉一截。
@@ -171,8 +235,8 @@ fun FlightAppScreen(
                         },
                     )
                     StickPad(
-                        title = "转向",
-                        axesLabel = "偏航 / 俯仰",
+                        title = tabletString(R.string.flight_rotate),
+                        axesLabel = tabletString(R.string.flight_rotate_axes),
                         enabled = ready,
                         modifier = Modifier.width(PAD_SIZE),
                         onDeflection = { deflection ->
@@ -189,15 +253,23 @@ fun FlightAppScreen(
                 // 全停必须是独立的大按钮：慌乱时容易点错小格子
                 StopRow(control = control, enabled = ready)
 
+                Spacer(modifier = Modifier.height(8.dp))
+                // 降落：只有"离地 ≤ 200 m 且地面达标"才可点（判据在 `LandingSite`，
+                // 界面只读宿主给的读数，不自己算一份）
+                LandingRow(
+                    landing = landing,
+                    enabled = ready,
+                    onRequestLanding = onRequestLanding,
+                    onTakeoff = onTakeoff,
+                )
+
                 Spacer(modifier = Modifier.height(6.dp))
                 BasicText(
                     text =
                         if (ready) {
-                            "推力杆正中是零速（往上推加速、往下拉后退）；松手不回中。" +
-                                "推过最上端那一格为越界升档，跃迁档会先对齐再充能 3 秒。" +
-                                "两个轮盘与翻滚条松手自动回中。"
+                            tabletString(R.string.flight_note_ready)
                         } else {
-                            "等待房间扫描完成：还不知道船头朝向，暂时不能开始飞行。"
+                            tabletString(R.string.flight_note_waiting)
                         },
                     style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textTertiary),
                 )
@@ -208,6 +280,7 @@ fun FlightAppScreen(
                 TierLadder(
                     currentTier = telemetry.tier,
                     overdriveHoldFraction = telemetry.overdriveHoldFraction,
+                    supercruiseBand = telemetry.supercruiseBand,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 WarpPanel(telemetry = telemetry, modifier = Modifier.fillMaxWidth().weight(1f))
@@ -218,6 +291,7 @@ fun FlightAppScreen(
                 enabled = ready,
                 position = telemetry.throttleLeverPosition,
                 tier = telemetry.tier,
+                supercruiseBand = telemetry.supercruiseBand,
                 modifier = Modifier.width(THROTTLE_COLUMN_WIDTH).fillMaxHeight(),
                 onPositionChange = { position -> control?.setThrottleLever(position) },
             )
@@ -300,6 +374,7 @@ private const val TAG_FLIGHT_UI = "SpaceTraveler"
  */
 @Composable
 private fun TelemetryCard(telemetry: FlightTelemetry, onLockTarget: () -> Unit) {
+    val texts = LocalReadoutTexts.current
     val shape = RoundedCornerShape(TabletMetrics.cardCorner)
     val reading = SpeedReading.of(telemetry.tier, telemetry.displaySpeedKmPerSecond)
     Column(
@@ -322,14 +397,14 @@ private fun TelemetryCard(telemetry: FlightTelemetry, onLockTarget: () -> Unit) 
                 overflow = TextOverflow.Clip,
             )
             BasicText(
-                text = telemetry.tier.titleZh,
+                text = tabletString(telemetry.tier.titleRes()),
                 style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textSecondary),
                 maxLines = 1,
                 softWrap = false,
             )
             Spacer(modifier = Modifier.weight(1f))
             BasicText(
-                text = telemetry.odometerReadout,
+                text = telemetry.odometerReadout(texts),
                 style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textSecondary),
                 maxLines = 1,
                 softWrap = false,
@@ -337,7 +412,7 @@ private fun TelemetryCard(telemetry: FlightTelemetry, onLockTarget: () -> Unit) 
             )
             Spacer(modifier = Modifier.width(12.dp))
             BasicText(
-                text = telemetry.throttleReadout,
+                text = telemetry.throttleReadout(texts),
                 style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textSecondary),
                 maxLines = 1,
                 softWrap = false,
@@ -345,7 +420,7 @@ private fun TelemetryCard(telemetry: FlightTelemetry, onLockTarget: () -> Unit) 
             )
             Spacer(modifier = Modifier.width(12.dp))
             BasicText(
-                text = "杆位 ${(telemetry.throttleLeverPosition * 100f).toInt()}%",
+                text = tabletString(R.string.flight_lever_position, (telemetry.throttleLeverPosition * 100f).toInt()),
                 style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textTertiary),
                 maxLines = 1,
                 softWrap = false,
@@ -356,7 +431,7 @@ private fun TelemetryCard(telemetry: FlightTelemetry, onLockTarget: () -> Unit) 
             // 船头朝向的可锁定目标 = "锁定"按钮锁的就是这一行显示的东西。
             // 2026-11-08 起锁定全手动：没有候选时这一行写"视野内没有可锁定目标"并禁用按钮。
             BasicText(
-                text = telemetry.headingCandidateReadout,
+                text = telemetry.headingCandidateReadout(texts),
                 modifier = Modifier.weight(1f),
                 style =
                     TextStyle(
@@ -379,7 +454,7 @@ private fun TelemetryCard(telemetry: FlightTelemetry, onLockTarget: () -> Unit) 
         // 所在层级的四级链条（星系团 / 星系 / 行星系 / 星体）：独占一行，
         // 因为天体名本身带空格与连字符，挤在"船头天体"那一行会被截断到只剩前两级。
         BasicText(
-            text = telemetry.locationChainReadout,
+            text = telemetry.locationChainReadout(texts),
             modifier = Modifier.fillMaxWidth(),
             style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textSecondary),
             maxLines = 1,
@@ -411,6 +486,7 @@ private fun TelemetryCard(telemetry: FlightTelemetry, onLockTarget: () -> Unit) 
  */
 @Composable
 private fun LockTargetButton(telemetry: FlightTelemetry, onLock: () -> Unit) {
+    val texts = LocalReadoutTexts.current
     val locked = telemetry.isHeadingCandidateLocked
     val enabled = telemetry.canLockHeadingCandidate && !locked
     val shape = RoundedCornerShape(TabletMetrics.buttonCorner)
@@ -431,7 +507,7 @@ private fun LockTargetButton(telemetry: FlightTelemetry, onLock: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         BasicText(
-            text = telemetry.lockButtonLabel,
+            text = telemetry.lockButtonLabel(texts),
             style =
                 TextStyle(
                     fontSize = TabletMetrics.caption,
@@ -458,17 +534,27 @@ private fun LockTargetButton(telemetry: FlightTelemetry, onLock: () -> Unit) {
  *
  * @param currentTier 当前档位（高亮那一行）
  * @param overdriveHoldFraction 越界档按住升档的进度 `0..1`；大于 0 时在最下面多画一条进度
+ * @param supercruiseBand 当前生效的超巡区间（小系里上限远低于 200c，见 `SystemCruiseBand`）
  */
 @Composable
-private fun TierLadder(currentTier: ThrottleTier, overdriveHoldFraction: Float) {
+private fun TierLadder(
+    currentTier: ThrottleTier,
+    overdriveHoldFraction: Float,
+    supercruiseBand: SpeedBand,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(modifier = Modifier.fillMaxWidth().height(18.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text = "档位", fontSize = TabletMetrics.caption, color = TabletColors.textSecondary)
+            Text(text = tabletString(R.string.flight_tier), fontSize = TabletMetrics.caption, color = TabletColors.textSecondary)
             Spacer(modifier = Modifier.weight(1f))
-            Text(text = "本档上限", fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
+            Text(text = tabletString(R.string.flight_tier_cap), fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
         }
         ThrottleTier.entries.forEach { tier ->
-            TierLadderRow(tier = tier, isCurrent = tier == currentTier)
+            TierLadderRow(
+                tier = tier,
+                isCurrent = tier == currentTier,
+                // 其它档位仍是常量表；超巡换成按系定标的那一份
+                band = if (tier == ThrottleTier.SUPERCRUISE) supercruiseBand else tier.speedBandKmPerSecond(),
+            )
         }
         if (overdriveHoldFraction > 0f) {
             OverdriveHoldBar(fraction = overdriveHoldFraction)
@@ -507,7 +593,7 @@ private fun OverdriveHoldBar(fraction: Float) {
             )
         }
         Text(
-            text = "按住升档 ${(fraction.coerceIn(0f, 1f) * 100f).toInt()}%",
+            text = tabletString(R.string.flight_hold_upgrade, (fraction.coerceIn(0f, 1f) * 100f).toInt()),
             fontSize = TabletMetrics.caption,
             color = TabletColors.stateConfirmed,
         )
@@ -519,9 +605,10 @@ private fun OverdriveHoldBar(fraction: Float) {
  *
  * @param tier 这一行代表的档位
  * @param isCurrent 是否是当前档（加深底色 + 色条变强调色）
+ * @param band 这一档**当前生效**的区间（超巡按系定标，其余为常量表）
  */
 @Composable
-private fun TierLadderRow(tier: ThrottleTier, isCurrent: Boolean) {
+private fun TierLadderRow(tier: ThrottleTier, isCurrent: Boolean, band: SpeedBand) {
     val shape = RoundedCornerShape(5.dp)
     Row(
         modifier =
@@ -541,13 +628,13 @@ private fun TierLadderRow(tier: ThrottleTier, isCurrent: Boolean) {
         )
         Spacer(modifier = Modifier.width(6.dp))
         Text(
-            text = tier.titleZh,
+            text = tabletString(tier.titleRes()),
             fontSize = TabletMetrics.rowValue,
             color = if (isCurrent) TabletColors.textPrimary else TabletColors.textSecondary,
         )
         Spacer(modifier = Modifier.weight(1f))
         Text(
-            text = SpeedReading.of(tier, tier.speedBandKmPerSecond().max).text(),
+            text = SpeedReading.of(tier, band.max).text(),
             fontSize = TabletMetrics.caption,
             color = if (isCurrent) TabletColors.accent else TabletColors.textTertiary,
         )
@@ -574,6 +661,7 @@ private fun TierLadderRow(tier: ThrottleTier, isCurrent: Boolean) {
  */
 @Composable
 private fun WarpPanel(telemetry: FlightTelemetry, modifier: Modifier = Modifier) {
+    val texts = LocalReadoutTexts.current
     val shape = RoundedCornerShape(TabletMetrics.cardCorner)
     val hasTarget = telemetry.warpTargetName != null
     Column(
@@ -582,11 +670,15 @@ private fun WarpPanel(telemetry: FlightTelemetry, modifier: Modifier = Modifier)
                 .clip(shape)
                 .background(TabletColors.surface)
                 .border(width = 1.dp, color = TabletColors.cardStroke, shape = shape)
-                .padding(horizontal = 9.dp, vertical = 8.dp),
+                .padding(horizontal = 9.dp, vertical = 8.dp)
+                // 诊断：这块面板实际拿到多少高度。它由"档位阶梯吃掉之后剩下的空间"决定，
+                // 文字区（weight）会被压到 0，但进度条槽位是定高的 —— 高度不够时先看这条日志
+                // 判断是"面板太矮"还是"条没数据"（BUG-0110）。
+                .onSizeChanged { Log.i(TAG_FLIGHT_UI, "FLIGHT-UI: 跃迁面板 ${it.width}x${it.height} px") },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BasicText(
-                text = "跃迁",
+                text = tabletString(R.string.flight_warp),
                 style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textSecondary),
                 maxLines = 1,
                 softWrap = false,
@@ -600,48 +692,53 @@ private fun WarpPanel(telemetry: FlightTelemetry, modifier: Modifier = Modifier)
             )
         }
         Spacer(modifier = Modifier.height(4.dp))
-        BasicText(
-            text = telemetry.warpHeadline,
-            style =
-                TextStyle(
-                    fontSize = TabletMetrics.rowValue,
-                    color = if (hasTarget) TabletColors.stateEditing else TabletColors.textTertiary,
-                ),
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Spacer(modifier = Modifier.height(2.dp))
-        BasicText(
-            text = telemetry.warpDetail,
-            style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textTertiary),
-            maxLines = 2,
-            softWrap = true,
-            overflow = TextOverflow.Ellipsis,
-        )
-        // 跃迁档只能向前：转向 / 平移 / 后退的输入在输入层就被归零了，
-        // 不说明的话玩家拨轮盘毫无反应，会以为控件坏了
-        if (telemetry.isForwardOnly) {
-            Spacer(modifier = Modifier.height(2.dp))
+        // 文本区：先让它吃剩余高度。面板高度是被档位阶梯（10 行 × 22 dp）挤剩下的
+        // 一百来 dp，抵达信息一多就会超出 —— 超出时裁这里，**不裁下面的进度条**
+        // （BUG-0110：旧实现把进度条放在可变文本之后，抵达后第一行一出现它就整条被推没了）。
+        Column(modifier = Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
             BasicText(
-                text = "跃迁中 · 仅前进（无转向 / 平移 / 后退）",
-                style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.warning),
+                text = telemetry.warpHeadline(texts),
+                style =
+                    TextStyle(
+                        fontSize = TabletMetrics.rowValue,
+                        color = if (hasTarget) TabletColors.stateEditing else TabletColors.textTertiary,
+                    ),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
+            Spacer(modifier = Modifier.height(2.dp))
+            BasicText(
+                text = telemetry.warpDetail(texts),
+                style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textTertiary),
+                maxLines = 2,
+                softWrap = true,
+                overflow = TextOverflow.Ellipsis,
+            )
+            // 跃迁档只能向前：转向 / 平移 / 后退的输入在输入层就被归零了，
+            // 不说明的话玩家拨轮盘毫无反应，会以为控件坏了
+            if (telemetry.isForwardOnly) {
+                Spacer(modifier = Modifier.height(2.dp))
+                BasicText(
+                    text = tabletString(R.string.flight_warp_forward_only),
+                    style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.warning),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ArrivalSection(telemetry)
         }
-        ArrivalSection(telemetry)
-        Spacer(modifier = Modifier.weight(1f))
 
-        // 进度条：充能阶段画充能进度，抵达倒计时阶段画剩余时间（两者不会同时出现）
-        val progress = warpProgress(telemetry)
-        if (progress != null) {
-            WarpProgressBar(progress = progress, color = phaseColor(telemetry.warpPhase))
-            Spacer(modifier = Modifier.height(4.dp))
-        }
+        // 进度条：**唯一一条**，槽位高度固定。
+        // 充能计时（橙）与 10 s 跳出窗口（青）共用它，颜色 + 右侧标签区分类型；
+        // 没有进度可画时也占着这一格，避免状态切换时整块面板上下跳。
+        Spacer(modifier = Modifier.height(2.dp))
+        WarpProgressSlot(telemetry)
+
+        Spacer(modifier = Modifier.height(2.dp))
         BasicText(
-            text = telemetry.warpStatusText,
+            text = telemetry.warpStatusLine(texts),
             style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textSecondary),
             maxLines = 2,
             softWrap = true,
@@ -674,10 +771,10 @@ private fun WarpPanel(telemetry: FlightTelemetry, modifier: Modifier = Modifier)
 @Composable
 private fun ArrivalSection(telemetry: FlightTelemetry) {
     val headline = telemetry.arrivalHeadline ?: return
-    val lines = telemetry.arrivalMemberLines
+    val lines = telemetry.arrivalMemberReadouts(LocalReadoutTexts.current)
     Spacer(modifier = Modifier.height(6.dp))
     BasicText(
-        text = "已抵达：$headline",
+        text = tabletString(R.string.flight_arrived, headline),
         style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.stateEditing),
         maxLines = 1,
         softWrap = false,
@@ -695,7 +792,7 @@ private fun ArrivalSection(telemetry: FlightTelemetry) {
     val hidden = lines.size - MAX_ARRIVED_BODY_LINES
     if (hidden > 0) {
         BasicText(
-            text = "另 $hidden 颗行星",
+            text = tabletString(R.string.flight_more_planets, hidden),
             style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textTertiary),
             maxLines = 1,
             softWrap = false,
@@ -707,21 +804,109 @@ private fun ArrivalSection(telemetry: FlightTelemetry) {
 private const val MAX_ARRIVED_BODY_LINES = 4
 
 /**
- * 跃迁进度 `0..1`；没有进度可画时返回 `null`。
+ * 跃迁进度条的**固定槽位**（高度 [WARP_PROGRESS_SLOT_HEIGHT]）。
  *
- * - 充能阶段：直接用 [FlightTelemetry.warpChargeProgress]；
- * - 倒计时阶段：用 `1 − 剩余/10`，所以条是**填满的趋势**（越满越接近抵达）。
+ * ## 为什么要有槽位（BUG-0110）
  *
- * @param telemetry HUD 快照
+ * 旧实现把进度条放在"文字之后、状态行之前"，且槽位高度随内容变化：面板只剩约 120 dp，
+ * 抵达信息（摘要 + 3 行成员）一出现就把条顶出可视区，玩家在 10 s 跳出窗口里**看不到任何进度**。
+ * 现在槽位高度写死、位置固定，文字区先吃剩余高度（超出就裁文字），条永远在。
+ *
+ * ## 两种进度共用这条（用户 2026-11-16 要求）
+ *
+ * | 类型 | 颜色 | 读数 |
+ * | --- | --- | --- |
+ * | 充能计时（3 s） | 橙 `warning` | `充能 45%` |
+ * | 10 s 跳出窗口 | 青 `stateEditing` | `跳出窗口 6.4 s` |
+ *
+ * 没有进度可画时槽位留空 —— 状态切换不该让整块面板上下跳。
+ *
+ * @param telemetry HUD 快照（只读 `warpProgressReadout`）
  */
-private fun warpProgress(telemetry: FlightTelemetry): Float? =
-    when {
-        telemetry.warpPhase == WarpPhase.CHARGING -> telemetry.warpChargeProgress
-        telemetry.warpCountdownSeconds != null -> {
-            (1.0 - telemetry.warpCountdownSeconds / 10.0).toFloat().coerceIn(0f, 1f)
-        }
-        else -> null
+@Composable
+private fun WarpProgressSlot(telemetry: FlightTelemetry) {
+    val texts = LocalReadoutTexts.current
+    val readout = telemetry.warpProgressReadout
+    val label = telemetry.warpProgressLabel(texts)
+    // 诊断：进度条**类型切换**时打一行（不是每帧）。截图看不清时，这是"条到底有没有数据"
+    // 的唯一证据 —— 类型 + 值的来源都在这里（BUG-0110 的复测判据）。
+    // 日志固定取中文口径，不随界面语言漂移。
+    LaunchedEffect(readout?.kind) {
+        Log.i(
+            TAG_FLIGHT_UI,
+            "FLIGHT-UI: 跃迁进度条 类型=${readout?.kind ?: "无"} " +
+                "标签=${telemetry.warpProgressLabel(com.spacetraveler.readout.ReadoutTexts.Chinese) ?: "-"}",
+        )
     }
+    Box(modifier = Modifier.fillMaxWidth().height(WARP_PROGRESS_SLOT_HEIGHT)) {
+        if (readout == null) return@Box
+        val color = warpProgressColor(readout.kind)
+        Row(
+            modifier = Modifier.fillMaxWidth().align(Alignment.CenterStart),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            WarpProgressTrack(
+                progress = readout.fraction,
+                color = color,
+                modifier = Modifier.weight(1f).height(WARP_PROGRESS_BAR_HEIGHT),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            BasicText(
+                text = label ?: "",
+                style = TextStyle(fontSize = TabletMetrics.caption, color = color),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+/** 进度条槽位总高（dp）：条 6 + 上下各留 3，给 9 sp 的标签留出基线空间。 */
+private val WARP_PROGRESS_SLOT_HEIGHT = 12.dp
+
+/**
+ * 进度条本体高度（dp）。
+ *
+ * 取 6 是因为它与档位阶梯里的色条同量级，扫一眼就能对上；4 在暗底上偏细（目测）。
+ * 注意：用户 2026-11-16 报的"看不见"**不是**条太细 —— 是整条被可变文本挤出面板可见区
+ * （BUG-0110 根因 A/B），加粗救不了。这里只是顺手取一个与相邻元素协调的值。
+ */
+private val WARP_PROGRESS_BAR_HEIGHT = 6.dp
+
+/**
+ * 进度类型 → 颜色。
+ *
+ * 只在这里做映射：类型是数据（[WarpProgressReadout]），颜色是表现，两者不混。
+ *
+ * @param kind 进度类型
+ */
+private fun warpProgressColor(kind: WarpProgressKind): Color =
+    when (kind) {
+        WarpProgressKind.CHARGE -> TabletColors.warning
+        WarpProgressKind.EXIT_WINDOW -> TabletColors.stateEditing
+    }
+
+/**
+ * 一条细进度条。
+ *
+ * 用 Canvas 而不是 Box + fillMaxWidth(fraction)：
+ * 分数为 0 时 Box 会退化成一个 0 宽的空盒子，在暗底上看不出"这里有进度条"。
+ *
+ * @param progress `0..1` 的进度
+ * @param color 进度色（由 [warpProgressColor] 决定）
+ * @param modifier 尺寸（高度由调用方给）
+ */
+@Composable
+private fun WarpProgressTrack(progress: Float, color: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        drawRect(color = TabletColors.surfaceElevated, size = Size(size.width, size.height))
+        drawRect(
+            color = color,
+            topLeft = Offset.Zero,
+            size = Size(size.width * progress.coerceIn(0f, 1f), size.height),
+        )
+    }
+}
 
 /** 相位对应的颜色：充能用橙（等待）、跃迁中用青（进行）、抵达用绿。 */
 private fun phaseColor(phase: WarpPhase): Color =
@@ -733,16 +918,9 @@ private fun phaseColor(phase: WarpPhase): Color =
         WarpPhase.IDLE -> TabletColors.textTertiary
     }
 
-/** 相位的中文短标签（HUD 右上角那一格）。 */
-private fun FlightTelemetry.warpPhaseLabel(): String =
-    when (warpPhase) {
-        WarpPhase.IDLE -> "待机"
-        WarpPhase.ALIGNING -> "对准中"
-        WarpPhase.CHARGING -> "充能中"
-        WarpPhase.TRANSIT -> "跃迁中"
-        WarpPhase.ARRIVED -> "已抵达"
-        WarpPhase.MISSED -> "已越过"
-    }
+/** 相位短标签（HUD 右上角那一格）：文案走资源，日志里仍是 [WarpPhase] 的中文名。 */
+@Composable
+private fun FlightTelemetry.warpPhaseLabel(): String = tabletString(warpPhase.labelRes())
 
 /**
  * 一条细进度条（高 4 dp）。
@@ -782,6 +960,7 @@ private fun WarpProgressBar(progress: Float, color: Color) {
  * @param enabled 是否可操作
  * @param position 当前杆位 0..1（正中 = 零速）
  * @param tier 当前档位（决定色带的分区）
+ * @param supercruiseBand 当前生效的超巡区间（行程百分比按它归一）
  * @param modifier 尺寸
  * @param onPositionChange 杆位变化
  */
@@ -790,13 +969,14 @@ private fun ThrottleColumn(
     enabled: Boolean,
     position: Float,
     tier: ThrottleTier,
+    supercruiseBand: SpeedBand,
     modifier: Modifier = Modifier,
     onPositionChange: (Float) -> Unit,
 ) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = "推力", fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
+        Text(text = tabletString(R.string.flight_throttle), fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
         BasicText(
-            text = throttleZoneLabel(tier, position),
+            text = throttleZoneLabel(tier, position, supercruiseBand),
             style = TextStyle(fontSize = TabletMetrics.caption, color = zoneColor(tier, position)),
             maxLines = 1,
             softWrap = false,
@@ -826,7 +1006,11 @@ private fun ThrottleColumn(
         }
         Spacer(modifier = Modifier.height(2.dp))
         BasicText(
-            text = if (ThrottleLever.hasReverseSpeed(tier)) "后退 · 0 · 前进" else "0 · 前进",
+            text =
+                tabletString(
+                    if (ThrottleLever.hasReverseSpeed(tier)) R.string.flight_throttle_scale_reverse
+                    else R.string.flight_throttle_scale_forward,
+                ),
             style = TextStyle(fontSize = TabletMetrics.caption, color = TabletColors.textTertiary),
             maxLines = 1,
             softWrap = false,
@@ -848,8 +1032,8 @@ private fun ThrottleColumn(
 private fun RollSliderRow(enabled: Boolean, control: FlightControl?) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.width(ROLL_LABEL_WIDTH)) {
-            Text(text = "翻滚", fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
-            Text(text = "左 ← → 右", fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
+            Text(text = tabletString(R.string.flight_roll), fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
+            Text(text = tabletString(R.string.flight_roll_axis), fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
         }
         Spacer(modifier = Modifier.width(8.dp))
         AxisSlider(
@@ -888,9 +1072,80 @@ private fun StopRow(control: FlightControl?, enabled: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "全停",
+            text = tabletString(R.string.flight_all_stop),
             fontSize = TabletMetrics.buttonLabel,
             color = if (enabled) TabletColors.textPrimary else TabletColors.textTertiary,
+        )
+    }
+}
+
+/**
+ * 降落按钮 + 一行状态说明。
+ *
+ * ## 为什么按钮和说明必须在一起
+ *
+ * 按钮禁用时**必须说出理由**（太高 / 太陡 / 太崎岖 / 下方没有陆地），否则玩家只会
+ * 觉得"这个按钮坏了"。理由的文案由 [LandingReadout.statusText] 统一给出 ——
+ * 与空间里那块全息盘同一份判定（`LandingSite`），不会出现"盘是红的、按钮说可以落"。
+ *
+ * ## 为什么可降落时用绿色而不是强调蓝
+ *
+ * 绿色是全息盘的"可降落"色（`LandingHologram.READY_COLOR`）：座舱里抬眼看到绿盘、
+ * 低头看到绿按钮，两个通道说同一件事。蓝色在本项目里已经是"主要动作"（返回、锁定），
+ * 再拿它表示"安全降落"会让两者混起来。
+ *
+ * @param landing 降落评估读数；`null` = 还没有评估（第一帧）
+ * @param enabled 驾驶会话是否就绪（房间扫完、船头朝向已定）
+ * @param onRequestLanding 点按钮：开始自动降落
+ * @param onTakeoff 点按钮：停靠状态下起飞（同一个按钮位，按 `docked` 切换）
+ */
+@Composable
+private fun LandingRow(
+    landing: LandingReadout?,
+    enabled: Boolean,
+    onRequestLanding: () -> Unit,
+    onTakeoff: () -> Unit,
+) {
+    // 同一个按钮位承担两个动作：停在 5 m 时它是"起飞"，其余时候是"降落"。
+    // 分开两个按钮会让玩家在停靠后找不到"怎么走"，而停靠本来就是"除非起飞否则不动"。
+    val texts = LocalReadoutTexts.current
+    val docked = landing?.docked == true
+    val canRequest = enabled && landing?.canRequest == true
+    val canTakeoff = enabled && landing?.canTakeoff == true
+    val clickable = canRequest || canTakeoff
+    val shape = RoundedCornerShape(TabletMetrics.buttonCorner)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier =
+                Modifier.fillMaxWidth()
+                    .height(TabletMetrics.buttonHeight)
+                    .clip(shape)
+                    .background(
+                        if (clickable) {
+                            TabletColors.success.copy(alpha = 0.85f)
+                        } else {
+                            TabletColors.surfaceElevated.copy(alpha = if (enabled) 0.9f else 0.4f)
+                        },
+                    )
+                    .clickable(enabled = clickable) {
+                        if (canTakeoff) onTakeoff() else onRequestLanding()
+                    },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = landing?.buttonLabel(texts) ?: tabletString(R.string.flight_land),
+                fontSize = TabletMetrics.buttonLabel,
+                color = if (clickable) TabletColors.textPrimary else TabletColors.textTertiary,
+            )
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        BasicText(
+            text = landing?.statusText(texts) ?: tabletString(R.string.flight_no_landable),
+            style =
+                TextStyle(
+                    fontSize = TabletMetrics.caption,
+                    color = if (clickable) TabletColors.success else TabletColors.textTertiary,
+                ),
         )
     }
 }
@@ -902,15 +1157,26 @@ private fun StopRow(control: FlightControl?, enabled: Boolean) {
  *
  * @param tier 当前档位
  * @param position 杆位 0..1
+ * @param band 当前档位生效的区间（超巡按系定标）
  */
-private fun throttleZoneLabel(tier: ThrottleTier, position: Float): String =
+@Composable
+private fun throttleZoneLabel(tier: ThrottleTier, position: Float, band: SpeedBand): String =
     when {
-        ThrottleLever.isOverdrive(position) -> "越界·升档"
+        ThrottleLever.isOverdrive(position) -> tabletString(R.string.flight_zone_overdrive)
         ThrottleLever.isDownshiftRequested(tier, position) -> {
-            if (tier == ThrottleTier.SUBLIGHT) "后退尽头" else "降档"
+            if (tier == ThrottleTier.SUBLIGHT) {
+                tabletString(R.string.flight_zone_reverse_end)
+            } else {
+                tabletString(R.string.flight_zone_downshift)
+            }
         }
-        ThrottleLever.hasReverseSpeed(tier) && position < ThrottleLever.ZERO_SPEED_POSITION -> "后退"
-        else -> "行程 ${throttleTravelPercent(tier, position)}%"
+        ThrottleLever.hasReverseSpeed(tier) && position < ThrottleLever.ZERO_SPEED_POSITION ->
+            tabletString(R.string.flight_zone_reverse)
+        else ->
+            tabletString(
+                R.string.flight_zone_travel,
+                throttleTravelPercent(tier, position, band),
+            )
     }
 
 /** 区段说明的颜色：越界与降档需要显眼，其余保持次要色。 */
@@ -926,7 +1192,11 @@ private fun zoneColor(tier: ThrottleTier, position: Float) =
  *
  * @param tier 当前档位
  * @param position 杆位 0..1
+ * @param band 当前档位生效的区间（超巡按系定标时上限远小于 200c，按它归一才是"杆推到头"）
  * @return `0..100`
  */
-private fun throttleTravelPercent(tier: ThrottleTier, position: Float): Int =
-    (ThrottleLever.longitudinalFraction(tier, position) * 100f).toInt().coerceIn(0, 100)
+private fun throttleTravelPercent(tier: ThrottleTier, position: Float, band: SpeedBand): Int =
+    (ThrottleLever.longitudinalFraction(tier, position, band) * 100f).toInt().coerceIn(0, 100)
+
+
+

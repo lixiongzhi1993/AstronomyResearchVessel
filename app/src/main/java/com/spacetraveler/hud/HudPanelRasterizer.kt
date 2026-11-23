@@ -252,6 +252,7 @@ class HudPanelRasterizer(private val typeface: Typeface = chooseTypeface()) {
      *
      * @return 128 × 128 的位图（**调用方负责 `recycle()`**）
      */
+    @Synchronized
     fun renderCollapsedIcon(): Bitmap {
         val sizePx = COLLAPSED_ICON_PX
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)

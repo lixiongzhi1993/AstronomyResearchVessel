@@ -46,8 +46,7 @@ object GazeConeLod {
      * 锥内成员资格的**最短停留时间**（秒）。
      *
      * 来自 Patney et al. 2016 的工程结论：外周降质必须有时间回滞，否则扫视时会出现闪烁。
-     * 0.4 s 与 `CROSS_FADE_SECONDS`（T1↔T2 交叉淡入）同量级 —— 人眼在 0.4 s 内
-     * 分辨不出一次升降格，但连续每帧翻转会非常明显。
+     * 0.4 s 是"人眼分辨不出一次升降格、但连续每帧翻转非常明显"的那个窗口。
      */
     const val MIN_DWELL_SECONDS = 0.4
 
@@ -66,6 +65,33 @@ object GazeConeLod {
         }
         val cosine = DoubleVec3.dot(firstUnit.normalized(), secondUnit.normalized())
         return acos(cosine.coerceIn(-1.0, 1.0))
+    }
+
+    /**
+     * 把"注视锥半角"按**天体自己的角径**放大后的有效半角（弧度）。
+     *
+     * ## 为什么必须加天体角径（BUG-0147，2026-11-19 实测）
+     *
+     * 锥要回答的问题是"**这扇窗看不看得见它**"。天体不是一个点：它张 `bodyHalf`，
+     * 所以球心在窗外 `angle` 处、只要 `angle − bodyHalf < 窗半视场`，它就还占着窗口。
+     * 只比球心方向会把"占满屏幕的东西"判成"看不见"，然后退回那张只有径向渐变的
+     * impostor 贴片（实测：饱和度 0.224 → 0.102、角向亮度标准差 33 → 11）。
+     *
+     * ```
+     * 有效半角 = 注视锥半角 + 天体半角      （窗半视场本来就隐含在 30° 这个初值里）
+     * ```
+     *
+     * 30° 是"玩家在看谁"的余量；天体半角是"它自己有多大"。两者相加才是"窗里有没有它"。
+     * 结果夹到 `π`：角径再大也不该超过半球。
+     *
+     * @param gazeHalfAngleRad 注视锥半角（弧度，见 [DEFAULT_HALF_ANGLE_DEG]）
+     * @param bodyHalfAngleRad 天体角半径（弧度）；非有限或 ≤ 0 时按 0 处理（退化为旧行为）
+     * @return 有效半角（弧度，`[0, π]`）
+     */
+    fun effectiveHalfAngleRad(gazeHalfAngleRad: Double, bodyHalfAngleRad: Double): Double {
+        val gaze = if (gazeHalfAngleRad.isFinite() && gazeHalfAngleRad > 0.0) gazeHalfAngleRad else 0.0
+        val body = if (bodyHalfAngleRad.isFinite() && bodyHalfAngleRad > 0.0) bodyHalfAngleRad else 0.0
+        return (gaze + body).coerceAtMost(Math.PI)
     }
 
     /**
@@ -101,6 +127,12 @@ object GazeConeLod {
  * | 锥内 | `角距 ≥ 退出阈值` 但停留不足 | 继续留在锥内（避免扫视时闪一下） |
  * | 锥内 | `角距` 介于两阈值之间 | 保持（回滞带） |
  *
+ * ## 阈值按天体角径放大（BUG-0147）
+ *
+ * 每次 [update] 都把该天体**自己的角半径**加到锥半角上（见
+ * [GazeConeLod.effectiveHalfAngleRad]）：一颗占满窗口的天体，球心偏出窗轴 40° 仍然可见，
+ * 不该被判成"锥外"然后退回 impostor 贴片。传 0 时与旧行为完全一致。
+ *
  * ## 为什么"进快出慢"
  *
  * 进锥意味着要建 / 换网格（贵，但玩家正要看）；出锥意味着拆掉细节（省预算，但玩家可能马上转回来）。
@@ -112,20 +144,10 @@ object GazeConeLod {
  * （不存在"清空整个表"的全局状态，避免两个模块写同一份可变状态）。
  */
 class GazeConeMembership(
-    halfAngleRad: Double = Math.toRadians(GazeConeLod.DEFAULT_HALF_ANGLE_DEG),
-    hysteresisRad: Double = GazeConeLod.HYSTERESIS_RAD,
+    private val gazeHalfAngleRad: Double = Math.toRadians(GazeConeLod.DEFAULT_HALF_ANGLE_DEG),
+    private val hysteresisRad: Double = GazeConeLod.HYSTERESIS_RAD,
     private val minDwellSeconds: Double = GazeConeLod.MIN_DWELL_SECONDS,
 ) {
-
-    /**
-     * 进入阈值：比半角窄一个回滞半宽。
-     *
-     * 与 [exitHalfAngleRad] 一起构成"角距落在 (enter, exit) 时维持原状态"的窄带。
-     */
-    private val enterHalfAngleRad: Double = (halfAngleRad - hysteresisRad).coerceAtLeast(1e-6)
-
-    /** 退出阈值：比半角宽一个回滞半宽。 */
-    private val exitHalfAngleRad: Double = halfAngleRad + hysteresisRad
 
     /** 当前是否被判定为"锥内"（外部只读）。 */
     var isInside: Boolean = false
@@ -135,13 +157,32 @@ class GazeConeMembership(
     private var lastChangeSeconds: Double = Double.NEGATIVE_INFINITY
 
     /**
-     * 推进一帧。
+     * 推进一帧（**不看天体角径**的旧签名，等价于把天体当点）。
      *
-     * @param angleRad 本帧"前向 → 天体"的夹角（弧度）；退化方向传 [Double.POSITIVE_INFINITY]
+     * 只留给"天体角径未知 / 为 0"的场合与既有单测；运行时一律走
+     * [update] 的三参重载，否则大角径天体又会被判成锥外（BUG-0147）。
+     *
+     * @param angleRad 本帧"窗法线 → 天体球心"的夹角（弧度）；退化方向传 [Double.POSITIVE_INFINITY]
      * @param nowSeconds 单调时钟（秒）。运行时传 `System.nanoTime() * 1e-9`，单测传固定序列
      * @return 本帧判定后是否在锥内
      */
-    fun update(angleRad: Double, nowSeconds: Double): Boolean {
+    fun update(angleRad: Double, nowSeconds: Double): Boolean = update(angleRad, 0.0, nowSeconds)
+
+    /**
+     * 推进一帧。
+     *
+     * @param angleRad 本帧"窗法线 → 天体球心"的夹角（弧度）；退化方向传 [Double.POSITIVE_INFINITY]
+     * @param bodyHalfAngleRad 天体自己的角半径（弧度）：锥按它放大后再判（见类注释）
+     * @param nowSeconds 单调时钟（秒）。运行时传 `System.nanoTime() * 1e-9`，单测传固定序列
+     * @return 本帧判定后是否在锥内
+     */
+    fun update(angleRad: Double, bodyHalfAngleRad: Double, nowSeconds: Double): Boolean {
+        val effectiveHalfAngleRad =
+            GazeConeLod.effectiveHalfAngleRad(gazeHalfAngleRad, bodyHalfAngleRad)
+        // 进入阈值比有效半角窄一个回滞半宽、退出阈值宽一个回滞半宽：
+        // 角距落在 (enter, exit) 时维持原状态，姿态抖动不会让代理每帧建 / 拆。
+        val enterHalfAngleRad = (effectiveHalfAngleRad - hysteresisRad).coerceAtLeast(1e-6)
+        val exitHalfAngleRad = effectiveHalfAngleRad + hysteresisRad
         if (!isInside) {
             // 退化方向（+∞）永远不会满足 ≤ 进入阈值，等价于"锥外不升格"
             if (angleRad <= enterHalfAngleRad) {

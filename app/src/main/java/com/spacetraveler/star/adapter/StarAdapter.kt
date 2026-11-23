@@ -116,7 +116,9 @@ fun starBillboardBoundingBox(mesh: StarMeshData): BoundingBox {
     // 1.15 倍余量：公告板会被飞行姿态整体旋转，包围盒是局部的，这一层不需要额外余量，
     // 但留一点可以防止浮点比较把边缘顶点判出界
     val extent = maxOf(maxX, maxY, maxZ) * 1.15f
-    return BoundingBox(Vector3(-extent, -extent, -extent), Vector3(extent, extent, extent))
+    // 盒心必须在实体原点：`BoundingBox(中心, 半尺寸)` 的第一个参数是中心，不是 min 角点
+    // （旧写法传 `(-extent,-extent,-extent)` 会得到 `(-2e..0)³`，KB C77 / BUG-0164）。
+    return BoundingBox(Vector3.ZERO, Vector3(extent, extent, extent))
 }
 
 /**

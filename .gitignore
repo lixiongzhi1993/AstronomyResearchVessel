@@ -31,11 +31,26 @@ __pycache__/
 *.iml
 .DS_Store
 
+# Spatial Editor / spatialbundle 在 res3d 源目录里留下的打包缓存（可重建，不入库）
+editor-asset/src/main/res3d/**/.CacheData/
+editor-asset/src/main/res3d/**/*.bundle
+
 # 调试用的截图 / 导出的程序化贴图（模拟器截图能拿到，但都是「看一眼就扔」的取证材料，
 # 见 docs/architecture/PICO-emulator-capability.md §6.1 与 .cursor/skills/emulator-screenshot/SKILL.md）
 /.tmp-shots/
+# 旧名（少一个点）的同类目录：2026-11-24 清理时补规则，判据 = git check-ignore -v tmp-shots/a.png
+/tmp-shots/
 /.tmp-captures/
 /.tmp-deps.txt
+
+# 模拟器取证截图（docs/emulator/shots/ 与它根下散放的截图）：判据写在日志 / 文档里，图片不入库。
+# docs/art/ 下的说明性插图不受影响。
+/docs/emulator/shots/
+/docs/emulator/*.png
+/docs/emulator/*.jpg
+
+# 构建 / 单测的一次性日志（"看一眼就扔"；结论进 docs/ 或交接）
+/build-*.log
 
 # 本机临时工作目录（截图连拍、logcat 落盘、SDK 反编译核对，全是本地产物）
 /.tmp/
@@ -56,6 +71,13 @@ __pycache__/
 
 # logcat 指针（本机调试用）
 /.logs-ptr*.txt
+
+# Kotlin 增量编译缓存（Gradle 会重建；根目录只放工程文件）
+/.kotlin/
+
+# 一次性分析日志、临时脚本、JVM 崩溃日志（"看一眼就扔"，2026-11-16 清理后补规则）
+/.tmp-*
+/hs_err_pid*.log
 
 # gradle 输出 dump 与一次性分析脚本（"看一眼就扔"：结论写进 docs/，文件不入库）
 /dust-tests*.txt
@@ -89,6 +111,8 @@ docs/example/
 # 判据：git check-ignore -v docs/emulator/avd 必须命中。
 # ---------------------------------------------------------------------------
 /docs/emulator/pico-sdk/
+# 旧版模拟器整树备份（升级 6.1.0 → 6.2.1 时留的回滚副本，7.3 GB）
+/docs/emulator/pico-sdk-*/
 /docs/emulator/avd/
 /docs/emulator/installers
 /docs/pico-cli-corpus/pico-sdk/

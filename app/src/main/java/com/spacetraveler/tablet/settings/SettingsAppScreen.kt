@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,31 +26,51 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Text
+import com.spacetraveler.R
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletHairline
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.design.TabletNavBar
 import com.spacetraveler.navsphere.NavSphereSpec
+import com.spacetraveler.platform.EmulatorRuntime
 import com.spacetraveler.settings.FoveationSettings
+import com.spacetraveler.settings.AppLanguage
+import com.spacetraveler.settings.AppLanguageSettings
+import com.spacetraveler.settings.GraphicsPreset
+import com.spacetraveler.settings.TabletTextScaleSettings
+import com.spacetraveler.settings.UniverseDataSettings
+import com.spacetraveler.settings.WorldHorizonRingSettings
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MAX_DEG
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MIN_DEG
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_STEP_DEG
 import com.spacetraveler.settings.NavSphereSettings
 import com.spacetraveler.settings.SkyQualitySettings
-import com.spacetraveler.tablet.ui.logPanelSize
+import com.spacetraveler.design.logPanelSize
+import com.spacetraveler.tablet.ui.tabletString
 import com.spacetraveler.universe.SkyPanoramaQuality
 
 /**
  * 系统设置页（齿轮图标）。
  *
- * ## 三组设置
+ * ## 分组
  *
- * 1. **星空贴图**：4K 默认 / 8K 备选；
+ * 1. **宇宙数据**：开启虚拟天体；
  * 2. **导航球**：球半径、飞船标定物是否显示；
- * 3. **分级渲染**：注视分区开关与注视区半角（ADR-0017 Phase 4）。
+ * 3. **分级渲染**：注视分区开关与注视区半角（ADR-0017 Phase 4）；
+ * 4. **画质预设**：流畅 / 标准 / 精细（推导自下面两项，点一下写这两项）；
+ * 5. **星空贴图**：2K / 4K / 8K；
+ * 6. **显示与文字**：平板字号三档、天体视界圈是否画出来；
+ * 7. **语言**：中文 / English（切换后界面立刻刷新，不重启）；
+ * 8. **帮助**：进入「操作说明」单独一页。
+ *
+ * 「画质预设」是**推导**出来的而不是自己存一份状态：它只写「星空贴图 + 注视分区」
+ * 两个真正生效的设置，所以单项微调之后预设行会自动变成「自定义」，不会出现
+ * "预设说标准、贴图其实是 2K"的自相矛盾（见 `settings/GraphicsPreset.kt`）。
  *
  * 不把还没实现的项目先摆上来 —— 空白开关会让人以为"点了没反应"
- * （与主屏"更多"占位的处理同理）。
+ * （与主屏"更多"占位的处理同理）。**音量 / 舒适暗角**目前就属于这一类：
+ * 项目里零音频、平台没有后期管线（详见
+ * `docs/changes/2026-11-23-settings-completion.md` §5）。
  *
  * ## 三种状态必须同时可见（星空组）
  *
@@ -62,6 +83,11 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  * @param settings 画质设置（唯一写者在这个对象里）
  * @param navSphere 导航球设置（半径 / 标定物可见性）
  * @param foveation 分级渲染设置（注视分区开关 / 注视区半角）
+ * @param universeData 宇宙数据设置（「开启虚拟天体」开关）
+ * @param textScale 平板字号设置（只影响平板面板的 sp）
+ * @param horizonRing 天体世界视界圈的显示开关（只关画线，不关限速）
+ * @param language 界面语言（中文 / English；切换立刻生效）
+ * @param onOpenHelp 打开「操作说明」页
  * @param onBack 返回主屏
  */
 @Composable
@@ -69,6 +95,11 @@ fun SettingsAppScreen(
     settings: SkyQualitySettings,
     navSphere: NavSphereSettings,
     foveation: FoveationSettings,
+    universeData: UniverseDataSettings,
+    textScale: TabletTextScaleSettings,
+    horizonRing: WorldHorizonRingSettings,
+    language: AppLanguageSettings,
+    onOpenHelp: () -> Unit,
     onBack: () -> Unit,
 ) {
     Column(
@@ -79,26 +110,64 @@ fun SettingsAppScreen(
                 .padding(horizontal = TabletMetrics.pagePadding, vertical = 8.dp),
     ) {
         TabletNavBar(
-            title = "设置",
+            title = tabletString(R.string.settings_title),
             onBack = onBack,
-            trailing = settings.appliedQuality?.title ?: "未生效",
+            trailing =
+                settings.appliedQuality?.let { tabletString(it.titleRes()) }
+                    ?: tabletString(R.string.settings_not_applied),
         )
         Spacer(modifier = Modifier.height(6.dp))
 
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
         ) {
-            SettingsGroup(title = "导航球") {
+            SettingsGroup(title = tabletString(R.string.settings_group_universe)) {
+                ToggleRow(
+                    title = tabletString(R.string.settings_virtual_bodies),
+                    value =
+                        tabletString(
+                            if (universeData.virtualBodiesEnabled) R.string.settings_value_on
+                            else R.string.settings_value_off,
+                        ),
+                    checked = universeData.virtualBodiesEnabled,
+                    onClick = {
+                        universeData.setVirtualBodiesEnabled(!universeData.virtualBodiesEnabled)
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text =
+                    tabletString(
+                        if (universeData.virtualBodiesEnabled) R.string.settings_universe_explanation_on
+                        else R.string.settings_universe_explanation_off,
+                    ),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = tabletString(R.string.settings_universe_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup(title = tabletString(R.string.settings_group_navsphere)) {
                 StepperRow(
-                    title = "球半径",
-                    value = navSphere.radiusLabel(),
+                    title = tabletString(R.string.settings_radius),
+                    value = tabletString(R.string.settings_radius_value, "%.2f".format(navSphere.radiusM)),
                     onMinus = { navSphere.nudgeRadius(-1) },
                     onPlus = { navSphere.nudgeRadius(1) },
                 )
                 TabletHairline()
                 ToggleRow(
-                    title = "飞船标定物",
-                    value = if (navSphere.anchorVisible) "显示" else "隐藏",
+                    title = tabletString(R.string.settings_anchor_visible),
+                    value =
+                        tabletString(
+                            if (navSphere.anchorVisible) R.string.settings_value_shown
+                            else R.string.settings_value_hidden,
+                        ),
                     checked = navSphere.anchorVisible,
                     onClick = { navSphere.setAnchorVisible(!navSphere.anchorVisible) },
                 )
@@ -108,36 +177,37 @@ fun SettingsAppScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text =
-                    "半径可调，球面上的线条按「角宽」画，所以变半径不会让线变粗变细" +
-                        "（${"%.1f".format(NavSphereSpec.MIN_RADIUS_M)}–" +
-                        "${"%.1f".format(NavSphereSpec.MAX_RADIUS_M)} m，每档 " +
-                        "${"%.1f".format(NavSphereSpec.RADIUS_STEP_M)} m）。",
+                    tabletString(
+                        R.string.settings_radius_note,
+                        "%.1f".format(NavSphereSpec.MIN_RADIUS_M),
+                        "%.1f".format(NavSphereSpec.MAX_RADIUS_M),
+                        "%.1f".format(NavSphereSpec.RADIUS_STEP_M),
+                    ),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text =
-                    "标定物显示时才可用握持键抓住它移动 / 旋转 —— 那样改的是飞船的位姿（重新标定）。" +
-                        "隐藏后导航球照常显示，但模型不可抓。",
+                text = tabletString(R.string.settings_anchor_note),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text =
-                    "目标可见范围：目标离船头小于这个半角时，导航球上只画光点、不再画指向箭头" +
-                        "（那时它已经在准星附近，一眼能看到）。按住滑块时准星周围会出现同心圆预览，" +
-                        "松开即隐藏。",
+                text = tabletString(R.string.settings_target_range_note),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            SettingsGroup(title = "分级渲染") {
+            SettingsGroup(title = tabletString(R.string.settings_group_foveation)) {
                 ToggleRow(
-                    title = "注视分区",
-                    value = if (foveation.gazePartitionEnabled) "开" else "关",
+                    title = tabletString(R.string.settings_gaze_partition),
+                    value =
+                        tabletString(
+                            if (foveation.gazePartitionEnabled) R.string.settings_value_on
+                            else R.string.settings_value_off,
+                        ),
                     checked = foveation.gazePartitionEnabled,
                     onClick = {
                         foveation.setGazePartitionEnabled(!foveation.gazePartitionEnabled)
@@ -145,34 +215,74 @@ fun SettingsAppScreen(
                 )
                 TabletHairline()
                 StepperRow(
-                    title = "注视区半角",
-                    value = foveation.gazeHalfAngleLabel(),
+                    title = tabletString(R.string.settings_gaze_half_angle),
+                    value =
+                        tabletString(
+                            R.string.settings_angle_full_value,
+                            "%.1f".format(foveation.gazeHalfAngleDeg),
+                            "%.1f".format(foveation.gazeHalfAngleDeg * 2f),
+                        ),
                     onMinus = { foveation.nudgeGazeHalfAngleDeg(-1) },
                     onPlus = { foveation.nudgeGazeHalfAngleDeg(1) },
                 )
             }
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text =
-                    "注视分区：看着的那扇窗用全效果（A 档），注视区之外、视野之内的窗降成 B 档" +
-                        "（星尘重烘从 40 Hz 降到 10 Hz），转过头看不见的窗直接停渲染（C 档）。" +
-                        "关闭时视野内的窗一律全效果。",
+                text = tabletString(R.string.settings_foveation_note),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text =
-                    "半角 ${"%.1f".format(GAZE_HALF_ANGLE_MIN_DEG)}–" +
-                        "${"%.1f".format(GAZE_HALF_ANGLE_MAX_DEG)}°，每档 " +
-                        "${"%.1f".format(GAZE_HALF_ANGLE_STEP_DEG)}°（全角 = 2 倍半角）。" +
-                        "调大 = 更多窗算「看着」，调小更容易看到降档效果。",
+                    tabletString(
+                        R.string.settings_gaze_angle_note,
+                        "%.1f".format(GAZE_HALF_ANGLE_MIN_DEG),
+                        "%.1f".format(GAZE_HALF_ANGLE_MAX_DEG),
+                        "%.1f".format(GAZE_HALF_ANGLE_STEP_DEG),
+                    ),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            SettingsGroup(title = "星空贴图") {
+            // 画质预设放在「星空贴图」上面：它是"一次改一组"的入口，先粗后细。
+            val emulator = remember { EmulatorRuntime.isEmulator() }
+            val currentPreset =
+                GraphicsPreset.presetOf(
+                    quality = settings.quality,
+                    gazePartitionEnabled = foveation.gazePartitionEnabled,
+                    emulator = emulator,
+                )
+            SettingsGroup(title = tabletString(R.string.settings_group_preset)) {
+                GraphicsPreset.entries.forEach { preset ->
+                    PresetRow(
+                        title = tabletString(preset.titleRes()),
+                        detail = tabletString(preset.detailRes(emulator)),
+                        selected = currentPreset == preset,
+                        onClick = {
+                            // 只写两个真正生效的设置；预设自己不存状态（推导见 GraphicsPreset）。
+                            val target = GraphicsPreset.targetOf(preset, emulator)
+                            foveation.setGazePartitionEnabled(target.gazePartitionEnabled)
+                            settings.select(target.quality)
+                        },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text =
+                    tabletString(
+                        R.string.settings_preset_note,
+                        currentPreset?.let { tabletString(it.titleRes()) }
+                            ?: tabletString(R.string.settings_preset_custom),
+                    ),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup(title = tabletString(R.string.settings_group_sky)) {
                 SkyPanoramaQuality.entries.forEach { quality ->
                     SkyQualityRow(
                         quality = quality,
@@ -186,13 +296,153 @@ fun SettingsAppScreen(
             StatusLine(settings)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
+                text = tabletString(R.string.settings_sky_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup(title = tabletString(R.string.settings_group_display)) {
+                StepperRow(
+                    title = tabletString(R.string.settings_text_scale),
+                    value = tabletString(textScale.scale.titleRes()),
+                    onMinus = { textScale.nudge(-1) },
+                    onPlus = { textScale.nudge(1) },
+                )
+                TabletHairline()
+                ToggleRow(
+                    title = tabletString(R.string.settings_horizon_ring),
+                    value =
+                        tabletString(
+                            if (horizonRing.ringVisible) R.string.settings_value_shown
+                            else R.string.settings_value_hidden,
+                        ),
+                    checked = horizonRing.ringVisible,
+                    onClick = { horizonRing.setRingVisible(!horizonRing.ringVisible) },
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
                 text =
-                    "8K 贴图约 134 MB 显存，只建议在真机上使用；" +
-                        "模拟器可用内存不足时可能直接退出，属于预期行为。",
+                    tabletString(
+                        R.string.settings_display_note,
+                        tabletString(
+                            R.string.textscale_label,
+                            tabletString(textScale.scale.titleRes()),
+                            textScale.scale.factor,
+                        ),
+                    ),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = tabletString(R.string.settings_horizon_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup(title = tabletString(R.string.settings_group_language)) {
+                AppLanguage.entries.forEach { option ->
+                    ToggleRow(
+                        title = tabletString(option.labelRes),
+                        value = "",
+                        checked = language.language == option,
+                        onClick = { language.setLanguage(option) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = tabletString(R.string.settings_language_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup(title = tabletString(R.string.settings_group_help)) {
+                LinkRow(
+                    title = tabletString(R.string.settings_help_link),
+                    value = "›",
+                    onClick = onOpenHelp,
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = tabletString(R.string.settings_help_note),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
         }
+    }
+}
+
+/**
+ * 一档画质预设的选择行：标题 + 一句代价说明 + 勾。
+ *
+ * 高度与 [SkyQualityRow] 一致（64 dp）：同样两行文字，48 dp 会被裁掉。
+ *
+ * @param title 档位名（流畅 / 标准 / 精细）
+ * @param detail 一句代价说明（随环境变化，见 `GraphicsPreset.detailOf`）
+ * @param selected 当前两个设置推导出来就是这一档
+ * @param onClick 应用这一档（写星空贴图 + 注视分区两项）
+ */
+@Composable
+private fun PresetRow(
+    title: String,
+    detail: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .height(TabletMetrics.rowTallHeight)
+                .clickable(onClick = onClick)
+                .padding(horizontal = TabletMetrics.cardPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(text = detail, fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
+        }
+        Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) {
+            if (selected) {
+                Text(text = "✓", fontSize = TabletMetrics.titlePage, color = TabletColors.accent)
+            }
+        }
+    }
+}
+
+/**
+ * 一行"点进去"的入口（操作说明这类打开子页面的项）。
+ *
+ * 与 [ToggleRow] 的区别：右侧是箭头而不是当前值 / 勾 —— 没有状态可读，
+ * 点下去会换页。语义不同就用不同形状，避免玩家以为这里能"开关"什么。
+ *
+ * @param title 行标题
+ * @param value 右侧文字（当前固定 `›`）
+ * @param onClick 打开子页面
+ */
+@Composable
+private fun LinkRow(
+    title: String,
+    value: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .height(TabletMetrics.rowHeight)
+                .clickable(onClick = onClick)
+                .padding(horizontal = TabletMetrics.cardPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = title, fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
+        Spacer(modifier = Modifier.weight(1f))
+        Text(text = value, fontSize = TabletMetrics.titlePage, color = TabletColors.accent)
     }
 }
 
@@ -277,13 +527,18 @@ private fun TargetVisibleRangeRow(navSphere: NavSphereSettings) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "目标可见范围",
+                text = tabletString(R.string.settings_target_visible_range),
                 fontSize = TabletMetrics.rowTitle,
                 color = TabletColors.textPrimary,
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = navSphere.targetVisibleHalfAngleLabel(),
+                text =
+                    tabletString(
+                        R.string.settings_angle_full_value,
+                        "%.1f".format(navSphere.targetVisibleHalfAngleDegrees),
+                        "%.1f".format(navSphere.targetVisibleHalfAngleDegrees * 2f),
+                    ),
                 fontSize = TabletMetrics.rowValue,
                 color = TabletColors.textSecondary,
             )
@@ -402,14 +657,26 @@ private fun SkyQualityRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(text = quality.title, fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
+                Text(
+                    text = tabletString(quality.titleRes()),
+                    fontSize = TabletMetrics.rowTitle,
+                    color = TabletColors.textPrimary,
+                )
                 if (applied) {
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = "使用中", fontSize = TabletMetrics.caption, color = TabletColors.success)
+                    Text(
+                        text = tabletString(R.string.settings_sky_in_use),
+                        fontSize = TabletMetrics.caption,
+                        color = TabletColors.success,
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(2.dp))
-            Text(text = quality.detail, fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
+            Text(
+                text = tabletString(quality.detailRes()),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
         }
         // 勾选标记：用文字而不是图层，面板上画圆环的成本不值得（且更容易画歪）
         Box(modifier = Modifier.width(24.dp), contentAlignment = Alignment.Center) {
@@ -432,10 +699,10 @@ private fun StatusLine(settings: SkyQualitySettings) {
     val pending = applied != settings.quality
     val (text, color) =
         when {
-            failure != null -> "切换失败：$failure" to TabletColors.danger
-            pending -> "正在切换…（${settings.quality.widthPixels} 像素宽）" to TabletColors.warning
-            applied != null -> "已生效：${applied.title}" to TabletColors.success
-            else -> "等待首次加载" to TabletColors.textSecondary
+            failure != null -> tabletString(R.string.settings_switch_failed, failure) to TabletColors.danger
+            pending -> tabletString(R.string.settings_switching, settings.quality.widthPixels) to TabletColors.warning
+            applied != null -> tabletString(R.string.settings_applied, tabletString(applied.titleRes())) to TabletColors.success
+            else -> tabletString(R.string.settings_waiting_first_load) to TabletColors.textSecondary
         }
     Text(text = text, fontSize = TabletMetrics.caption, color = color)
 }

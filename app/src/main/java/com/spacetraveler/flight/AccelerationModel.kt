@@ -2,6 +2,7 @@ package com.spacetraveler.flight
 
 import kotlin.math.abs
 import kotlin.math.sign
+import com.spacetraveler.drive.ThrottleLever
 
 /**
  * 加速度式操控模型：**杆位决定"速度上限 + 加速度大小"，不直接决定速度**。

@@ -98,7 +98,40 @@ fun unitQuadBoundingBox(): BoundingBox =
     BoundingBox(Vector3.ZERO, Vector3(BOUNDING_HALF_EXTENT, BOUNDING_HALF_EXTENT, 0.01f))
 
 /**
- * 把一张窗面图像上传成 GPU 贴图。
+ * 把一张窗面图像写成 **[Bitmap]**（**纯 CPU，不碰 GPU 资源池**）。
+ *
+ * 与 [createSurfaceViewTexture] 拆开，是为了让"位图准备"和"贴图创建"能分在**两个线程**：
+ * 实测 `TextureResource.create` 在模拟器上单次 800–900 ms（BUG-0065），它必须在后台线程，
+ * 否则每上传一次就卡死一帧。位图准备（分配 + `setPixels`）只有几十微秒，留在主线程无所谓。
+ *
+ * @param image 光栅化结果
+ * @return 新位图；**归调用方所有**，上传完成后要 `recycle()`
+ */
+fun surfaceViewBitmapOf(image: SurfaceViewImage): Bitmap {
+    val bitmap = Bitmap.createBitmap(image.widthPx, image.heightPx, Bitmap.Config.ARGB_8888)
+    bitmap.setPixels(image.argb, 0, image.widthPx, 0, 0, image.widthPx, image.heightPx)
+    return bitmap
+}
+
+/**
+ * 把位图变成 GPU 贴图。
+ *
+ * ## 线程约束（**实测过的事，不要想当然**）
+ *
+ * 官方 api-reference 的 `TextureResource.create` **没有** `@MainThread` 标注
+ * （`MeshResource.createWithMeshModel` 同样没有），文档只建议"复杂资源用协程加载"。
+ * 所以本项目按"允许后台"实现（`PortholeSpace` 的 `ST-T2-Upload` 单线程执行器），
+ * 并在**失败时降级回主线程同步上传** —— 两种平台的差异只在这一处兜底。
+ *
+ * 已知坑：**几乎全透明**的位图会被拒（`INVALID_CONTENT`），见 `StarGlareTexture.kt`。
+ *
+ * @param bitmap 源位图（调用期间不可修改）
+ * @return GPU 贴图；**归调用方所有**，换下来时必须 `close()`
+ */
+fun createSurfaceViewTextureFromBitmap(bitmap: Bitmap): TextureResource = TextureResource.create(bitmap)
+
+/**
+ * 把一张窗面图像上传成 GPU 贴图（**同步版**，主线程兜底路径用）。
  *
  * `alpha` 恒按图像里的值写：未命中地表的像素 alpha = 0，配合
  * [BlendingMode.TRANSPARENT] 就是"地平线以上什么都没有"。
@@ -112,10 +145,9 @@ fun unitQuadBoundingBox(): BoundingBox =
  * @return GPU 贴图；**归调用方所有**，换下来时必须 `close()`
  */
 fun createSurfaceViewTexture(image: SurfaceViewImage): TextureResource {
-    val bitmap = Bitmap.createBitmap(image.widthPx, image.heightPx, Bitmap.Config.ARGB_8888)
+    val bitmap = surfaceViewBitmapOf(image)
     try {
-        bitmap.setPixels(image.argb, 0, image.widthPx, 0, 0, image.widthPx, image.heightPx)
-        return TextureResource.create(bitmap)
+        return createSurfaceViewTextureFromBitmap(bitmap)
     } finally {
         // Bitmap 只在 CPU 侧用一次，上传完立刻回收（8 位 ARGB 的 144×96 只有 55 KB，
         // 但每帧一张就是每秒十几 MB 的垃圾）
@@ -126,13 +158,18 @@ fun createSurfaceViewTexture(image: SurfaceViewImage): TextureResource {
 /**
  * 窗面材质：无光照 + 基色白 + 贴图 + 双面。
  *
- * ## 三个必须显式设置的项
+ * ## 四个必须显式设置的项
  *
  * | 项 | 值 | 不设会怎样 |
  * | --- | --- | --- |
  * | 基色 | 白 `(1,1,1,1)` | 默认基色不一定白，贴图会被乘暗（S0 探针踩过） |
  * | 剔除 | [MaterialCullingMode.NONE] | 四边形朝墙外侧时整块被剔掉，窗外一片空白 |
  * | 混合 | [BlendingMode.TRANSPARENT] | 地平线以上的像素会被画成黑方块 |
+ * | 色调映射 | `false` | **有可见压暗**：平台默认 `true`，实测把 50% 灰压到 22%、纯白压到 80%（KB C56） |
+ *
+ * 色调映射必须关的理由不只是"和别处一致"：行星地表与它背后的星空**画在同一扇窗里**
+ * （星空层全部关了映射，见 `universe/PortholeSpace.kt`），一边映射一边不映射会在
+ * 地平线 / 晨昏线交界处跳一个亮度台阶。
  */
 fun createSurfaceViewMaterial(): UnlitMaterial =
     UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
@@ -141,6 +178,7 @@ fun createSurfaceViewMaterial(): UnlitMaterial =
         // 窗面是"贴在天空里的一张图"，不写深度：否则会挡住同一方向的其他天空层
         setDepthWrite(false)
         setDepthTest(true)
+        setApplyToneMapping(false)
     }
 
 /**
@@ -169,8 +207,51 @@ class SurfaceWindowMaterialSlot {
     /** 已经打过一次上传失败警告（避免每帧刷日志）。 */
     private var warnedOnFailure = false
 
-    /** 是否已经有可显示的内容。 */
-    val hasTexture: Boolean get() = texture != null
+    /**
+     * 上一次写进材质的整体不透明度（跨带淡化）。
+     *
+     * 初值 1 = 与 [createSurfaceViewMaterial] 的基色 alpha 一致：斜坡没启动时
+     * 一次都不写材质（`setBaseColor` 有 IPC 成本，每窗每帧写一次是纯浪费）。
+     */
+    private var lastOpacity: Float = 1f
+
+    /**
+     * 当前贴图是否**属于这一颗天体**。
+     *
+     * 换天体时贴图槽里还是上一颗的地表（那张图不删 —— 反复关闭会让渲染池碎片化，
+     * 见 KB C30），但它**绝不能显示**：进带首帧会看到"另一颗行星"的地表。
+     * 所以用这个标记把"有图"与"图是这一颗的"分开，`hasTexture` 两者都要满足。
+     */
+    private var contentFresh = true
+
+    /** 是否已经有一张**属于当前天体**的可显示图像。 */
+    val hasTexture: Boolean get() = texture != null && contentFresh
+
+    /**
+     * 把内容标脏：保留旧贴图（省一次 `TextureResource.create`），但在下一次
+     * [upload] / [bind] 成功之前不让它显示。
+     *
+     * 用于"换天体"：调用方随后会重新光栅化同一扇窗，成功时自动恢复可见。
+     */
+    fun markStale() {
+        contentFresh = false
+    }
+
+    /**
+     * 设置这一块窗面的整体不透明度（跨带交叉淡化用）。
+     *
+     * 只改材质基色的 alpha：贴图里的 alpha（地平线以上 = 0）继续逐像素生效，
+     * 两者相乘得到"整块淡入淡出"。材质本来就是 `TRANSPARENT`，所以这条是即时的，
+     * 不需要重建材质或贴图。
+     *
+     * @param opacity 0 = 完全透出（露出后面的球面代理 / 星空），1 = 满强度
+     */
+    fun setOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(0f, 1f)
+        if (clamped == lastOpacity) return
+        lastOpacity = clamped
+        runCatching { material.setBaseColor(Color4(1f, 1f, 1f, clamped)) }
+    }
 
     /**
      * 上传新一帧并换绑。
@@ -191,16 +272,48 @@ class SurfaceWindowMaterialSlot {
             }
         val previous = texture
         texture = created
+        contentFresh = true
         material.setBaseColorTexture(created)
         // 顺序：先换绑，再关旧图
         previous?.let { runCatching { it.close() } }
         return true
     }
 
+    /**
+     * 换绑一张**已经建好**的贴图，并关掉旧的。
+     *
+     * 顺序不能反：先 `setBaseColorTexture(new)` 再 `close(old)` —— 反了会释放正在被
+     * 材质引用的贴图（画面变白/黑，且日志里看不出原因）。
+     *
+     * 与 [upload] 的区别只是"贴图由谁建"：本方法接受后台线程建好的贴图，
+     * 自己只在**主线程**做换绑与释放。
+     *
+     * @param created 新贴图（归本槽所有；本方法会接管它的生命周期）
+     */
+    fun bind(created: TextureResource) {
+        val previous = texture
+        texture = created
+        contentFresh = true
+        material.setBaseColorTexture(created)
+        previous?.let { runCatching { it.close() } }
+    }
+
+    /**
+     * 记一次上传失败（**只警告一次**，避免每帧刷日志），画面保持上一帧。
+     *
+     * @param message 失败原因（可为 `null`）
+     */
+    fun noteFailure(message: String?) {
+        if (warnedOnFailure) return
+        warnedOnFailure = true
+        Log.w(TAG_SURFACE_ADAPTER, "SURFACE-VIEW: 贴图上传失败（保留上一帧）-> $message")
+    }
+
     /** 释放贴图与材质（场景销毁 / 该窗不再需要曲壳带时）。 */
     fun close() {
         texture?.let { runCatching { it.close() } }
         texture = null
+        contentFresh = true
         runCatching { material.close() }
     }
 }

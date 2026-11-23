@@ -3,10 +3,13 @@ package com.spacetraveler.navigation
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.surface.SurfaceProximity
+import com.spacetraveler.universe.PlanetPhase
 import com.spacetraveler.universe.ProceduralUniverse
+import com.spacetraveler.universe.SolarSystem
 import com.spacetraveler.universe.SystemSkyLayout
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -51,8 +54,8 @@ class SystemSkyFromCruiseTest {
         val cruise = SystemCruiseState.dockedAt(arrival)
         val half =
             SystemSkyFromCruise.bodiesOf(system, cruise, Vec3.FORWARD).first().halfAngleDegrees
-        // 物理 atan(R/d) 与 sin 反算的 14° 差在 1° 内；必须远大于真球门槛 2°
-        assertTrue("到站半角应接近 14°，实际 $half", half in 10f..16f)
+        // 物理 atan(R/d) 与 sin 反算的 30° 差在 1° 内；必须远大于真球门槛 2°
+        assertTrue("到站半角应接近 30°（60° 全角），实际 $half", half in 28f..32f)
     }
 
     @Test
@@ -77,6 +80,60 @@ class SystemSkyFromCruiseTest {
                 assertEquals("star=$star local=$local", expected.y, back.y, 1e-4f)
                 assertEquals("star=$star local=$local", expected.z, back.z, 1e-4f)
             }
+        }
+    }
+
+    @Test
+    fun `任意轨道半径的太阳方向都是单位向量`() {
+        // BUG-0066：`sunDirectionStage` 的模长曾经等于**轨道半径 AU**（0.39 的水星到 30 的海王星），
+        // 而 `BodyImpostorMesh` 直接拿它做三个点积 ⇒ 远日行星全亮、近日行星全黑。
+        // 这条锁只断言"方向是单位向量"：一旦有人再把它当位置量用，任何半径都会失败。
+        val system = SolarSystem.SYSTEM
+        val arrival = SystemSkyLayout.arrivalDistanceAu(system)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, SystemCruiseState.dockedAt(arrival), Vec3.FORWARD)
+        val lit = bodies.filter { it.sunDirectionStage != null }
+        assertTrue("至少应有一颗带相位的行星", lit.isNotEmpty())
+        lit.forEach { body ->
+            val direction = body.sunDirectionStage!!
+            val length = sqrt(
+                (direction.x * direction.x + direction.y * direction.y + direction.z * direction.z).toDouble(),
+            )
+            assertEquals("${body.label} 的太阳方向必须归一化（模长随 AU 变会压平昼夜相位）", 1.0, length, 1e-3)
+        }
+    }
+
+    @Test
+    fun `太阳方向的三个点积不得超出单位范围`() {
+        // 用真实的渲染入口复算：`PlanetPhase` 的输入是 (T·L, B·L, V·L)，
+        // 三者都是单位向量的点积，物理上不可能超过 1。模长不归一化时会到 30（海王星）。
+        val system = SolarSystem.SYSTEM
+        val arrival = SystemSkyLayout.arrivalDistanceAu(system)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, SystemCruiseState.dockedAt(arrival), Vec3.FORWARD)
+        bodies.mapNotNull { body -> body.sunDirectionStage }.forEach { sun ->
+            val view = Vec3.FORWARD
+            val starDotView = Vec3.dot(view, sun)
+            assertTrue("V·L 必须落在 [-1, 1]，实际 $starDotView", starDotView in -1.001f..1.001f)
+            val brightness = PlanetPhase.brightnessAt(0f, 0f, 0f, 0f, starDotView)
+            assertTrue("圆心亮度必须落在 [0, 1]，实际 $brightness", brightness in 0f..1.0001f)
+        }
+    }
+
+    @Test
+    fun `同一系统同一船位两次生成的窗外天体逐位一致（相位恒定）`() {
+        // A8-② 口径（2026-11-22 拍板）：公转相位是布局常量，不是时间函数。
+        // 若有人偷偷引入时间项、随机数或"按帧推进的相位"，这条会在同一进程内立刻红：
+        // 两次调用必须逐位相同（Random 无种子 / nanoTime / 帧计数都会让它们不同）。
+        val system = SolarSystem.SYSTEM
+        val cruise = SystemCruiseState.dockedAt(SystemSkyLayout.arrivalDistanceAu(system))
+        val first = SystemSkyFromCruise.bodiesOf(system, cruise, Vec3.FORWARD)
+        val second = SystemSkyFromCruise.bodiesOf(system, cruise, Vec3.FORWARD)
+        assertEquals("天体数必须一致", first.size, second.size)
+        first.zip(second).forEach { (a, b) ->
+            assertEquals("${a.label} 的标签", a.label, b.label)
+            assertEquals("${a.label} 的方位", a.direction.x, b.direction.x, 0f)
+            assertEquals("${a.label} 的方位", a.direction.y, b.direction.y, 0f)
+            assertEquals("${a.label} 的方位", a.direction.z, b.direction.z, 0f)
+            assertEquals("${a.label} 的半角", a.halfAngleDegrees, b.halfAngleDegrees, 0f)
         }
     }
 

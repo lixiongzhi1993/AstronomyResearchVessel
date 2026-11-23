@@ -7,8 +7,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import com.spacetraveler.design.TabletColors
-import com.spacetraveler.flight.ThrottleLever
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
 
 /**
  * 推力杆旁边的**行程色带**：把"哪一段是后退 / 行程 / 越界"直接画出来。

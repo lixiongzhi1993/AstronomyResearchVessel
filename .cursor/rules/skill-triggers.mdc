@@ -14,14 +14,18 @@ alwaysApply: true
 | `交接会话` | [`.cursor/skills/handoff-session/SKILL.md`](../skills/handoff-session/SKILL.md) |
 | `维护索引` | [`.cursor/skills/maintain-index/SKILL.md`](../skills/maintain-index/SKILL.md) |
 
-另有四条按语境而非触发词生效的技能：
+另有五条按语境而非触发词生效的技能：
 
 | 何时用 | 技能 |
 | --- | --- |
 | 任何 PICO Spatial SDK 开发、模板工程、`Stage` / `WindowContainer` / `sense` 相关改动、模拟器或真机验证 | [`.cursor/skills/spatial-app-dev/SKILL.md`](../skills/spatial-app-dev/SKILL.md) |
 | 需要新增 / 替换 3D 美术资源、调整生成风格、排查模型超标 | [`.cursor/skills/model-generation/SKILL.md`](../skills/model-generation/SKILL.md) |
 | **要截图 / 截屏取证、做视觉回归、判断「画面到底画出来没有」、想换一个观察视角** | [`.cursor/skills/emulator-screenshot/SKILL.md`](../skills/emulator-screenshot/SKILL.md) |
+| **要录一段演示视频给开发人员观看、验证一整段流程** | [`.cursor/skills/emulator-video/SKILL.md`](../skills/emulator-video/SKILL.md) |
 | 会话最后一步，任务表里还有「维护索引：」任务（不必用户发话） | [`.cursor/skills/maintain-index/SKILL.md`](../skills/maintain-index/SKILL.md) |
+
+> 录像有一条硬纪律：**没有开发人员明确要求时，AI 不得读取 / 解码 / 抽帧 / 分析视频内容**。
+> 视频只供人工观看；需要画面判据请用 `emulator-screenshot` 的连拍与 A/B。
 
 `maintain-index` 的记账与结账时机见 [maintain-index.mdc](maintain-index.mdc)：
 **改了函数 / 类 / 功能模块 / 文件就记账，本轮最后一步结账，`--check` 通过才算完。**

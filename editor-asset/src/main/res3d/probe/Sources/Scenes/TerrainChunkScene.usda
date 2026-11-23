@@ -1,0 +1,380 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// T3 地形块网格表面着色器场景（切片 F1 探针）。
+//
+// 场景里的 Plane 只是材质宿主；运行时 Kotlin 侧用**自建立方体**（6 面法线）配这份材质。
+// object 空间法线由 `ND_normal_vector3` + `inputs:space = "object"` 给出。
+// 判据见 `terrainChunk.glsl` 的 `normalProbe`：立方体 6 面应是 6 种方向色。
+def Xform "Root"
+{
+    reorder nameChildren = ["TerrainNormalProbe", "TerrainChunk"]
+
+    def Plane "TerrainNormalProbe" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/TerrainNormalProbe/TerrainNormalProbeMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "TerrainNormalProbeMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/TerrainNormalProbe/TerrainNormalProbeMaterial/UnlitSurface.outputs:out>
+
+            // object 空间法线：插值顶点法线（未经过全局变换）。
+            def Shader "Normal"
+            {
+                uniform token info:id = "ND_normal_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "outputs:Default_1"]
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/TerrainNormalProbe/TerrainNormalProbeMaterial/Normal.outputs:out>
+                string inputs:functionName = "normalProbe"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/terrainChunk.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_1
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/TerrainNormalProbe/TerrainNormalProbeMaterial/CustomFunction.outputs:Default_1>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+
+    // ─── F1 主材质：逐像素 Lambert + 距离雾 + 色板 ─────────────────────────
+    //
+    // 与上面的探针材质共用同一份 `terrainChunk.glsl`，只是 `functionName` 换成
+    // `terrainChunk`（15 端口）。运行时 Kotlin 侧用自建地形块网格（`ChunkMesh`）
+    // 配这份材质；`fragPos` / `normal` 分别来自 `ND_position_vector3` /
+    // `ND_normal_vector3`（均 `space = "object"`），其余端口是材质参数。
+    //
+    // 端口顺序 = `terrainChunk.glsl` 的形参顺序（KB 06 §4.0.4 第 2 条）。
+    // **每个端口都必须有值或连线**：留空会让整份材质静默退化成空壳，pack 仍退出码 0。
+    // 默认值只是"有值"的占位，运行时全部由 `TerrainMeshPool` 覆写。
+    //
+    // ─── 不透明度（2026-11-18 试过，不可用）────────────────────────────────
+    // 想做 T2→T3 的透明度交叉淡化，试过给 `UnlitSurface.inputs:opacity` 接一个
+    // 标量输出的第二个 CustomFunction NodeGraph。结果：**整份 TerrainChunkMaterial
+    // 从 bundle 里静默消失**（AssetInfo.json 不再列它），pack 仍退出码 0，
+    // 运行时 `loadFromAssetBundle` 只会静默降级到顶点色。
+    // 结论：一份材质只能有一个 CustomFunction NodeGraph，且输出必须是 color3f。
+    // 跨带淡化因此走 Kotlin 侧（T2 窗面本就是 TRANSPARENT 材质，可调 alpha）。
+    def Plane "TerrainChunk" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/TerrainChunk/TerrainChunkMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (2, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "TerrainChunkMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/TerrainChunk/TerrainChunkMaterial/UnlitSurface.outputs:out>
+
+            // object 空间位置 = 地形块网格的块内相对坐标（天体坐标系，块中心为原点）。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            // object 空间法线 = 插值顶点法线（天体坐标系，未经过 K 变换）。
+            def Shader "Normal"
+            {
+                uniform token info:id = "ND_normal_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            // ─── 地平线图取样（地形自阴影）──────────────────────────────────
+            // Custom Function 拿不到 `sampler`（KB 06 §4.0.3），贴图只能在节点图里采样，
+            // 再把 `color3f` 当参数传进去。UV 也必须在这里算：`MeshModel` 没有 UV 通道，
+            // `ND_texcoord_vector2` 恒为 0（KB 06 §4.0.5.1）。
+            //
+            // uv = dot(objectPos, 单位基向量/4096) + 偏移，两个非连线输入都是可写参数
+            // （KB 06 §4.0.11 已验）：
+            //   `EastDot_in2`  = 东向基向量 / SPAN_M（每米）
+            //   `EastU_in2`    = 0.5 − dot(图原点 − 块锚点, 东向) / SPAN_M
+            // 同一个公式两轴各一份，`CombineUv` 拼成 vector2 喂给三张贴图。
+            //
+            // 为什么把 `1/4096` 乘进基向量：省一个 `multiply_float` 节点，
+            // 而"每块不同"的平移只能进加法项（见上），乘性缩放对所有块相同。
+            def Shader "EastDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/TerrainChunk/TerrainChunkMaterial/Position.outputs:out>
+                float3 inputs:in2 = (0.000244140625, 0, 0)
+                float outputs:out
+            }
+
+            def Shader "EastU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/TerrainChunk/TerrainChunkMaterial/EastDot.outputs:out>
+                float inputs:in2 = 0.5
+                float outputs:out
+            }
+
+            def Shader "NorthDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/TerrainChunk/TerrainChunkMaterial/Position.outputs:out>
+                float3 inputs:in2 = (0, 0, 0.000244140625)
+                float outputs:out
+            }
+
+            def Shader "NorthV"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/TerrainChunk/TerrainChunkMaterial/NorthDot.outputs:out>
+                float inputs:in2 = 0.5
+                float outputs:out
+            }
+
+            def Shader "CombineUv"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/TerrainChunk/TerrainChunkMaterial/EastU.outputs:out>
+                float inputs:in2.connect = </Root/TerrainChunk/TerrainChunkMaterial/NorthV.outputs:out>
+                vector2f outputs:out
+            }
+
+            // 三张贴图 = 8 个方位（每张 RGB 装 3 个，第三张 B 空）。
+            // 为什么不用 alpha 装第 4 个：`Bitmap.Config.ARGB_8888` 是预乘的，
+            // alpha 当数据会把 RGB 乘掉甚至清零（`HorizonMap.packArgb` 头注释）。
+            //
+            // `filtertype = "linear"` 是硬要求：仰角场必须双线性插值，否则 8 m 一个方块。
+            // `addressmode = clamp`：图外不能回绕（回绕会把对侧的山影搬到本侧）。
+            def Shader "HorizonMapA"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/horizonPlaceholder.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/TerrainChunk/TerrainChunkMaterial/CombineUv.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "HorizonMapB"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/horizonPlaceholder.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/TerrainChunk/TerrainChunkMaterial/CombineUv.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "HorizonMapC"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/horizonPlaceholder.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/TerrainChunk/TerrainChunkMaterial/CombineUv.outputs:out>
+                color3f outputs:out
+            }
+
+            // 几何体颜色 = 顶点色（`ND_geomcolor_color3`，MaterialX 标准节点）。
+            //
+            // 这是"真实反照率途径"的取色口：构建侧在地形块网格的顶点色里写**未受光的
+            // 线性原色**（`ChunkVertexColorRole.PURE_ALBEDO`），所以这里拿到的就是外太空
+            // 那张地表贴图在大地测量上的采样值。
+            //
+            // 为什么不用 `ND_image_color3` 再传一张贴图：地球反照率一张纹素 ≈ 9.8 km，
+            // 贴地 5 m 视场里它只是一整块纯色；而顶点色是逐顶点采的（近环 1.2 m 一点），
+            // 更细、且不需要 33 MB 的 GPU 贴图与每次约 0.8 s 的 `TextureResource.create`。
+            // 顶点色**必须**是未受光的原色：若沿用旧顶点色路径烘好的"反照率 × 光照 × 雾"，
+            // 片元再乘一次光照就是双重着色（地面会明显发暗、雾也叠两层）。
+            def Shader "GeomColor"
+            {
+                uniform token info:id = "ND_geomcolor_color3"
+                int inputs:index = 0
+                color3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "outputs:Default_30"]
+
+                // 1 = fragPos（连线，不进参数表）
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/TerrainChunk/TerrainChunkMaterial/Position.outputs:out>
+
+                // 2 = normal（连线，不进参数表）
+                vector3f inputs:Default_1
+                vector3f inputs:Default_1.connect = </Root/TerrainChunk/TerrainChunkMaterial/Normal.outputs:out>
+
+                // 3 = 指向主星的方向（天体坐标系，单位）
+                float3 inputs:Default_2 = (0.35, 0.86, -0.37)
+                // 4 = 块中心方向（天体坐标系，单位）
+                float3 inputs:Default_3 = (0, 0, 1)
+                // 5 = 观察者位置 − 块锚点（天体坐标系，米）
+                float3 inputs:Default_4 = (0, -10, 0)
+                // 6..10 = 外观色板 5 段（线性光）
+                float3 inputs:Default_5 = (0.02, 0.09, 0.13)
+                float3 inputs:Default_6 = (0.12, 0.20, 0.28)
+                float3 inputs:Default_7 = (0.55, 0.47, 0.33)
+                float3 inputs:Default_8 = (0.16, 0.22, 0.10)
+                float3 inputs:Default_9 = (0.92, 0.92, 0.90)
+                // 11 = 块中心高度（米，相对海平面）
+                float inputs:Default_10 = 0
+                // 12 = 海平面归一化位置（0–1）
+                float inputs:Default_11 = 0.46
+                // 13 = 高程振幅（米，3σ）
+                float inputs:Default_12 = 6000
+                // 14 = 本带视距（米）
+                float inputs:Default_13 = 10000
+                // 15 = 1 = 有大气
+                float inputs:Default_14 = 1
+
+                // ─── F2：细节（微法线 + 反照率细节 + 跨块连续）────────────────
+                // 16 = 1/(2R)（1/米）：球面曲率项。片元里**不许**出现 radiusM
+                //      （6.4e6 进 float32 就被量化，§9 禁止项）。
+                //      地球量级 1/(2×6.371e6) = 7.85e-8。
+                float inputs:Default_15 = 7.848e-8
+                // 17 = 细格（2 m）整数格号：值本身是整数，float32 精确可表示。
+                float3 inputs:Default_16 = (0, 0, 0)
+                // 18 = 细格格内小数（[0,1)）：与 17 一起还原块锚点的绝对格坐标。
+                float3 inputs:Default_17 = (0, 0, 0)
+                // 19 = 粗格（8 m）整数格号
+                float3 inputs:Default_18 = (0, 0, 0)
+                // 20 = 粗格格内小数（[0,1)）
+                float3 inputs:Default_19 = (0, 0, 0)
+                // 21 = 细节噪声种子（0–16777215，float32 精确）
+                float inputs:Default_20 = 0
+                // 22 = 白昼天空色（线性光）：雾的饱和目标，按气候档由 Kotlin 覆写
+                //      （`GroundSkyPalette.daySkyOf`）。默认值 = 温带地球蓝，与 `TC_SKY_DAY` 同值。
+                float3 inputs:Default_21 = (0.52, 0.62, 0.78)
+
+                // ─── 地平线图（地形自阴影，见 docs/design/terrain-horizon-shadow.md）──
+                // 23 = 地图"东"轴（天体固定系，单位向量）：片元要用它算太阳方位角。
+                //      与 `EastDot_in2`（东向 / SPAN_M）是同一个方向的两种缩放，
+                //      Kotlin 侧必须**同时**写，见 `TerrainMeshPool.setShaderParams`。
+                float3 inputs:Default_22 = (1, 0, 0)
+                // 24 = 地图"北"轴（天体固定系，单位向量），同上
+                float3 inputs:Default_23 = (0, 1, 0)
+                // 25..27 = 三张地平线图的取样颜色（连线，不进参数表）。
+                //   **color3f**：与 image 节点输出同类型，写 vector3f 会连不上。
+                //   未绑定时是占位图（全黑 ⇒ 仰角 0° ⇒ 无阴影，这是设计好的降级）。
+                color3f inputs:Default_24
+                color3f inputs:Default_24.connect = </Root/TerrainChunk/TerrainChunkMaterial/HorizonMapA.outputs:out>
+                color3f inputs:Default_25
+                color3f inputs:Default_25.connect = </Root/TerrainChunk/TerrainChunkMaterial/HorizonMapB.outputs:out>
+                color3f inputs:Default_26
+                color3f inputs:Default_26.connect = </Root/TerrainChunk/TerrainChunkMaterial/HorizonMapC.outputs:out>
+
+                // 28 = 1 = 这个天体有液态水（走水面分支），0 = 干天体（永远走陆地分支）。
+                //   为什么加这个端口：`heightM < 0` 只说明"低于基准面"，**不等于有海**。
+                //   火星 `seaLevel = 0.22`（= `heightM < -0.56×振幅` 才算海），而 0 m 以下的
+                //   地表占了大半 ⇒ 整片可见地面被画成深水：水面分支里 `water` 不含自阴影，
+                //   于是地平线图算对了画面却逐像素不变（2026-11-19 B1 卡在这里）。
+                //   口径：干天体一律陆地，类地天体保留 `heightM < 0` 的海陆分界（见 BUG-0142）。
+                float inputs:Default_27 = 1
+
+                // 29 = 顶点色（**未受光的线性原色**，color3f 连线端口，不进参数表）。
+                //   只在 30 = 1 时被采用；0 时片元完全忽略它（等价于这条途径不存在）。
+                color3f inputs:Default_28
+                color3f inputs:Default_28.connect = </Root/TerrainChunk/TerrainChunkMaterial/GeomColor.outputs:out>
+
+                // 30 = 1 = 用顶点色当底色（真实反照率途径），0 = 程序化色板（默认）。
+                //   默认 0：没有真实反照率的天体（火星等）必须保持原样，而这条端口是
+                //   "多条生成途径"里的一个开关 —— Kotlin 侧按 `relief.usesRealAlbedo` 逐块写，
+                //   写 0 就退回程序化色板（画面上与加这个端口之前逐像素一致）。
+                float inputs:Default_29 = 0
+
+                string inputs:functionName = "terrainChunk"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/terrainChunk.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_30
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/TerrainChunk/TerrainChunkMaterial/CustomFunction.outputs:Default_30>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

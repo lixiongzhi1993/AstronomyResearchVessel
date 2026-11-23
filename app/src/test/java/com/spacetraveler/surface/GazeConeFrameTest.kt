@@ -1,6 +1,6 @@
 package com.spacetraveler.surface
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toDoubleVec3

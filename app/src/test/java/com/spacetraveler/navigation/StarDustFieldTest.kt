@@ -1,7 +1,7 @@
 package com.spacetraveler.navigation
 
 import com.spacetraveler.flight.FlightDynamics
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -50,7 +50,7 @@ class StarDustFieldTest {
             rightAxis = Vec3(1f, 0f, 0f),
             upAxis = Vec3(0f, 1f, 0f),
             outwardAxis = Vec3(0f, 0f, -1f),
-            rotation = com.spacetraveler.flight.FlightQuat.IDENTITY,
+            rotation = com.spacetraveler.math.FlightQuat.IDENTITY,
             apertureHalfWidthM = 0.3f,
             apertureHalfHeightM = 0.3f,
         )

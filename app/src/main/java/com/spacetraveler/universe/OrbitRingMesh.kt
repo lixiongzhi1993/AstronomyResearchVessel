@@ -1,4 +1,4 @@
-package com.spacetraveler.universe
+﻿package com.spacetraveler.universe
 
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.resource.MeshModel
@@ -166,23 +166,163 @@ fun createOrbitRingMeshModel(
 }
 
 /**
+ * 把一串天球方向烘成**一条闭合细线**（世界视界线用；与轨道线同一套几何）。
+ *
+ * ## 为什么与轨道线共用几何
+ *
+ * 顶点偏移都是"球切平面内 `半径 × tan(半角)`"，所以**屏幕上的线宽只由视场决定**，
+ * 与天体远近、与天球半径都无关 —— 这就是"细线（玩家视角）"的全部来源，
+ * 不需要按距离缩放，也不需要透视补偿。
+ *
+ * ## 与 [createOrbitRingMeshModel] 的差别只有两点
+ *
+ * 1. **自动闭合**：视界线是一整圈，方向串不重复首点（`WorldHorizon.solidRingDirections`
+ *    返回 128 个互不相同的方向）。漏掉最后一段会在环上留一个缺口，而缺口正好落在
+ *    玩家正后方时几乎永远看不见，属于"最难在截图里发现"的缺陷。
+ * 2. **亮度恒为 1**：视界线没有"近距剔除"这回事（轨道线贴着飞过时会渐隐，见
+ *    [OrbitRingPath.fades]）。
+ *
+ * 为什么不直接改调 `createOrbitRingMeshModel`：那个名字说的是"轨道"，视界线复用它
+ * 会让读代码的人自己去猜两者是不是同一套几何。留一个能读懂名字的入口。
+ *
+ * @param directions 闭合环上的采样方向（单位向量，**不必**首尾相同：本函数补闭合段）
+ * @param radiusM 天球半径（米），必须与调用方天体层的半径一致
+ * @param halfWidthDegrees 线宽**半**角（度）：全宽 2× 这个值
+ * @param tint 顶点色（线性空间）
+ * @return 可直接喂给 `MeshResource.createWithMeshModel` 的模型；入参不足时是空网格
+ */
+fun createClosedSkyLineMeshModel(
+    directions: List<Vec3>,
+    radiusM: Float,
+    halfWidthDegrees: Float,
+    tint: SkyTint,
+): MeshModel {
+    // 空输入直接走空网格分支：下面要取 first()，而空网格本身在 createOrbitRingMeshModel 里
+    // 已经有确定的降级行为（0 顶点，不抛异常）。
+    if (directions.isEmpty()) return createOrbitRingMeshModel(emptyList(), radiusM)
+    val closed = ArrayList<Vec3>(directions.size + 1)
+    closed.addAll(directions)
+    closed.add(directions.first())
+    return createOrbitRingMeshModel(
+        paths = listOf(OrbitRingPath(closed, List(closed.size) { 1f }, tint, halfWidthDegrees)),
+        radiusM = radiusM,
+    )
+}
+
+/**
  * 轨道线网格的包围盒。
  *
  * 线贴在天球上（半径 `radiusM`），任意方位都可能出现；直接给整个球，
  * 省掉"按顶点算盒子"的每次重建开销，也不会把窗口边缘的线提前剔除掉。
+ *
+ * 盒心必须是实体原点：`BoundingBox(中心, 半尺寸)` 的第一个参数是中心，旧写法把
+ * `(-e,-e,-e)` 当中心，盒落到 `(-2e..0)³`（KB C77 / BUG-0164）。
  *
  * @param radiusM 天球半径（米）
  */
 fun orbitRingBoundingBox(radiusM: Float): BoundingBox {
     val extent = radiusM * 1.02f
     return BoundingBox(
-        Vector3(-extent, -extent, -extent),
+        Vector3.ZERO,
         Vector3(extent, extent, extent),
     )
 }
 
 /** 一条轨道线的**线宽半角**（度）：全宽 0.12°。 */
 const val ORBIT_LINE_HALF_WIDTH_DEG = 0.06f
+
+/**
+ * 轨道线网格分成几组（2026-11-10，BUG-0065 §12/§13）。
+ *
+ * ## 为什么拆组
+ *
+ * `replaceWithMeshModel` 按顶点线性计费（KB `06-api-surface` §7.4.1：11.5 ms / 1000 顶点）。
+ * 13 条 × 128 段整块替换要 **79–95 ms**，超巡时每 4 帧一次 ⇒ 主线程一半时间在做这件事。
+ * 拆组后每次只重传"真的变了"的那一组（判据见 `orbitRingGroupChanged`）。
+ *
+ * ## 为什么是 6（模拟器实测，不是估算）
+ *
+ * | 组数 | 单组段数 | 单次 `ST/cruiseOrbitRings` | 首建（分帧，每组约 0.5 s） | 超巡 `帧体均 / 最大` |
+ * | --- | --- | --- | --- | --- |
+ * | 1（整块） | 1664 | 90–111 ms | 0.5 s | 31.4 / 165 ms |
+ * | 3 | 640 / 512 | 44–48 ms（swap 36–39） | 3 帧 | 31.1 / 112.8 ms |
+ * | **6** | **384 / 256** | **19 ms**（掉出慢帧榜） | **6 帧（约 9 s 内陆续出现）** | **22.0 / 71.2 ms** |
+ *
+ * 3 组的 39 ms 仍然大于"帧间隔的一半"，每次重建都会把那一帧压到 8 fps 左右；
+ * 6 组把单次压到 **19 ms**（≈ 半个 42 ms 帧），已经不再进 50 ms 的慢帧榜。
+ *
+ * 代价是首建要 6 帧、轨道线在进系后约 9 s 内逐组出现（内组最先，玩家先看到离自己最近的）。
+ * 这个代价可以接受：轨道线本来就是"地图"层，不是第一眼的画面主体。
+ */
+const val ORBIT_RING_GROUP_COUNT = 6
+
+/**
+ * 单组轨道线"要不要重烘"的方向容差（度）。
+ *
+ * 取 0.1°：线宽全宽 0.12°，也就是**偏移到半个线宽**才重建 —— 小于它时新旧网格
+ * 在屏幕上完全重合，重建纯属浪费。上限受 float 精度约束：`cos(0.1°)` 与 1.0 的差
+ * 约 1.5e-6，而 float 在 1.0 附近的精度约 1.2e-7，还留了一个数量级余量。
+ */
+const val ORBIT_RING_GROUP_ANGLE_TOLERANCE_DEG = 0.1f
+
+/**
+ * 判"这一组变没变"时每条线抽查几个采样点。
+ *
+ * 不逐点比：128 个点 × 数条线 × 每组的方向点乘在低帧率设备上也是纯浪费，
+ * 而"整条线在屏幕上的偏移"用等距抽查就能代表（线的形状是连续的）。
+ */
+internal const val ORBIT_RING_GROUP_ANGLE_PROBES = 8
+
+/**
+ * 这一组轨道线是否需要重新烘网格（**纯函数**，BUG-0065 §13 的回归锁）。
+ *
+ * ## 判据（任一成立即要重建）
+ *
+ * 1. 之前没画过这一组（`before == null`）；
+ * 2. 线数变了（行星表刷新）；
+ * 3. 某条线的采样数变了（近弧细分开关）；
+ * 4. 某条线的**线宽或颜色**变了（锁定 / 解锁只改这两样）；
+ * 5. 采样方向的夹角超过 [toleranceDegrees]。
+ *
+ * 第 5 条只抽查固定数量的等距采样，不逐点比较 —— 128 个点 × 数条线的方向点乘
+ * 在低帧率设备上也是纯浪费，而"整条线在屏幕上的偏移"由抽查点就能代表。
+ *
+ * 注意：这不是"船动了多少"的判据。船位只是粗筛（`OrbitRingRefreshGate`），
+ * 到了这里必须按**这一组的线到底偏了多少**决定，否则拆组就白拆了。
+ *
+ * @param before 上一次烘进网格的线；`null` = 没画过
+ * @param after 这一帧算出来的线
+ * @param toleranceDegrees 方向容差（度）；见 [ORBIT_RING_GROUP_ANGLE_TOLERANCE_DEG]
+ * @param probes 每条线抽查几个点；见 [ORBIT_RING_GROUP_ANGLE_PROBES]
+ * @return `true` = 必须重建这一组的网格
+ */
+internal fun orbitRingGroupChanged(
+    before: List<OrbitRingPath>?,
+    after: List<OrbitRingPath>,
+    toleranceDegrees: Float = ORBIT_RING_GROUP_ANGLE_TOLERANCE_DEG,
+    probes: Int = ORBIT_RING_GROUP_ANGLE_PROBES,
+): Boolean {
+    if (before == null || before.size != after.size) return true
+    // float 在 1.0 附近的精度约 1.2e-7，所以容差必须 > 0.02° 才不会被数值噪声当成"变了"
+    // （0.1° ⇒ 1 − cos ≈ 1.5e-6）。
+    val minDot = Math.cos(Math.toRadians(toleranceDegrees.toDouble())).toFloat()
+    for (i in before.indices) {
+        val old = before[i]
+        val new = after[i]
+        if (old.directions.size != new.directions.size) return true
+        if (old.halfWidthDegrees != new.halfWidthDegrees) return true
+        if (old.tint != new.tint) return true
+        val sampleCount = new.directions.size
+        if (sampleCount == 0) continue
+        val stride = maxOf(1, sampleCount / maxOf(1, probes))
+        var probe = 0
+        while (probe < sampleCount) {
+            if (Vec3.dot(old.directions[probe], new.directions[probe]) < minDot) return true
+            probe += stride
+        }
+    }
+    return false
+}
 
 /**
  * 锁定目标的线宽半角（度）：全宽 0.18°。

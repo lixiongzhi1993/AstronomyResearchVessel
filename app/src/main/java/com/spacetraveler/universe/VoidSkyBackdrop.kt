@@ -29,12 +29,16 @@ import com.pico.spatial.core.ecs.resource.TextureResource
  * ## 谁负责换上去
  *
  * 组合根（`PortholeEditorHost.applySkyProfileNow`）在进入虚空档时调用
- * `replaceSkyTexture(sharedVoidSkyTexture())`，并**保留**银河照片贴图的所有权 ——
+ * `replaceSkyTexture(sharedVoidSkyTexture())`，并**保留**母星系贴图的所有权 ——
  * 本文件只提供贴图，不管谁在用它。
  *
  * @return 黑色贴图（进程内唯一实例）
  */
-fun sharedVoidSkyTexture(): TextureResource = cachedVoidSkyTexture ?: createVoidSkyTexture().also {
+fun sharedVoidSkyTexture(): TextureResource = cachedVoidSkyTexture?.takeIf { it.valid } ?: createVoidSkyTexture().also {
+    // 进程级共用 ⇒ 必须钉成全局资源：`replaceSkyTexture` 把它挂到球面材质上，
+    // 换场景时那份材质一被释放，平台会连带关掉这张贴图，而缓存仍指着它（BUG-0115）
+    runCatching { it.toGlobal() }
+        .onFailure { error -> Log.w(TAG_VOID_SKY, "VOID-SKY: 纯黑天空底转全局资源失败 -> ${error.message}") }
     cachedVoidSkyTexture = it
 }
 
@@ -45,8 +49,11 @@ private var cachedVoidSkyTexture: TextureResource? = null
  * 建那张 1×1 黑色贴图。
  *
  * 单独留一个入口给**首次创建**用（日志只打一次）。
- * `TextureResource.create` 必须在渲染线程调用（会注册 GPU 资源），
- * 所以本函数只能从 `sharedVoidSkyTexture` 的首次取用路径进来。
+ *
+ * 线程：`TextureResource.create` 本身**不要求**主线程 —— 官方 api-reference 没有 `@MainThread`
+ * 标注，2026-11-10 在模拟器上实测后台线程创建 + 回主线程 `setBaseColorTexture` 正常
+ * （见 KB C50、BUG-0065 §4）。仍然只在首次取用路径下调用的原因是**成本**：
+ * 模拟器上单次 800–919 ms（KB C49/C50），不能每帧调，与线程约束无关。
  *
  * @return 黑色贴图；调用方负责缓存（不要重复调用）
  */

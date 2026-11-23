@@ -10,6 +10,34 @@
 
 运行时文件共 **2068** 个天体。二进制格式见 `docs/astronomy/deep-sky-catalog.md`。
 
+---
+
+# 深空形态图集（asset 来源）
+
+`deep_sky_atlas.png`（2048×64，32 格 × 64 px）**不是第三方资产**：
+它由本项目的星系生成算法（`com.spacetraveler.galaxy`）在自己的 JVM 上渲染而成，
+源代码即生成器，因此无外部许可义务。
+
+| 格 | 内容 | 生成方式 |
+| --- | --- | --- |
+| 0–25 | 椭圆 E0–E7 / 旋涡 Sa–Sm / 棒旋 SBa–SBm / 透镜 / 不规则 | `GalaxyBake.impostor`（`DeepSkyGalaxyRecipe.tileRecipeOf` 的配方，64 px、2 倍超采样） |
+| 26–31 | 弥散辉光 / 星团颗粒 / 行星状星云 / HII 团块 / 超新星遗迹 / 反射星云 | 解析函数 `deepSkyTileIntensity` / `deepSkyTileChroma`（与运行时兜底逐像素一致） |
+
+亮度标定：每格先由 `GalaxyPlate.fromHdr` 把线性峰值归一到 1（防 ACES 并顶），
+再按**原解析图集同一格的三通道均值**做 gamma 压缩（`GalaxyPlate.adjustedToMeanLevel`），
+所以换贴图不会改变天球整体曝光。
+
+## 重新生成
+
+```powershell
+$env:DEEPSKY_BAKE_DIR="E:/pico/SpaceTraveler/app/src/main/assets/deepsky"
+.\gradlew.bat :app:testDebugUnitTest --tests "*GalaxyAtlasBakeTest*"
+```
+
+改了 `GalaxyFactory` / `DeepSkyGalaxyRecipe` / `GalaxyBake` 的任何形状或曝光参数，
+都要重跑上面这条（生成耗时十几秒，属于离线烘，不进启动路径）。
+`DeepSkyAtlasAssetTest` 会在每次单测时校验这张图的存在、尺寸与"格不空也不糊成一片"。
+
 ## 加工说明（属于二次创作）
 
 1. OpenNGC：按类型白名单排除重复条目 / 不存在的条目 / 单星；按视星等 ≤ 12、

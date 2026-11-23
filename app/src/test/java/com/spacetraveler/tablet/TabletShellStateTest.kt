@@ -115,4 +115,45 @@ class TabletShellStateTest {
 
         assertEquals(PortholePage.OVERVIEW, shell.portholePage)
     }
+
+    /** 操作说明是从设置页进的；打开后应记录在案，便于日志判读"这一屏到底开了没"。 */
+    @Test
+    fun `打开操作说明记录导航`() {
+        val shell = TabletShellState()
+
+        shell.openHelp()
+
+        assertEquals(TabletRoute.HelpApp, shell.route)
+        assertEquals("打开 操作说明", shell.lastNavigation)
+    }
+
+    /**
+     * 操作说明返回**退到设置页**，不是主屏。
+     *
+     * 玩家是"在设置里点进来读一段"的；直接退回主屏会让人以为设置被关掉了。
+     * 这一点只能靠状态机锁住 —— 界面上的返回按钮共用 `shell.back()`。
+     */
+    @Test
+    fun `操作说明返回退到设置页`() {
+        val shell = TabletShellState()
+        shell.openHelp()
+
+        assertTrue(shell.back())
+
+        assertEquals(TabletRoute.SettingsApp, shell.route)
+        assertTrue(shell.lastNavigation.orEmpty().contains("设置"))
+    }
+
+    /** 设置页再返回一次才回主屏（与其它只有一页的应用一致）。 */
+    @Test
+    fun `设置页返回主屏`() {
+        val shell = TabletShellState()
+        shell.openSettings()
+        shell.openHelp()
+        shell.back()
+
+        assertTrue(shell.back())
+
+        assertEquals(TabletRoute.Home, shell.route)
+    }
 }

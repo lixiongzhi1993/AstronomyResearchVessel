@@ -1,6 +1,8 @@
 # ADR-0011：档位换算时的速度重标定 —— 跨档速度不能靠斜坡追
 
-- 状态：**已采纳（2026-11-01）**
+- 状态：**已采纳（2026-11-01）**；档位**划分依据**已被 2026-11-15 的
+  [距离分级改版](../changes/2026-11-15-distance-governed-warp-tiers.md) 取代（本文仍有效的部分：
+  降档 1 s 过渡、`travelledLightYears` 按真实速度累加、退出路径返回新状态）
 - 决策者：项目负责人（降档语义与 1 s 过渡）、Agent（数值与实现）
 - 影响范围：`flight/`（`FlightVelocity`、`AccelerationModel`、`TierController`、`FlightSession`）、HUD 速度读数、跃迁里程
 - 上位约束：[`ADR-0003`](ADR-0003-space-scale-and-coordinates.md)（语义双精度 / 渲染单精度）、[`throttle-tiers-and-warp.md`](../design/throttle-tiers-and-warp.md) M2 验收项

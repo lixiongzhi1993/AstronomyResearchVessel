@@ -7,6 +7,7 @@ import com.spacetraveler.platform.toVec3
 import com.spacetraveler.room.HorizontalKind
 import com.spacetraveler.room.HorizontalSurface
 import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.admittedHorizontals
 import kotlin.math.abs
 
 /**
@@ -58,9 +59,12 @@ fun RoomScan.Companion.horizontalSurfacesFromPlanes(
             val kind = anchor.horizontalKind() ?: return@mapNotNull null
             anchor.toHorizontalSurface(kind)
         }
+    // 准入（缺口 #32）：桌面 / 床面 / 柜顶被误标成 FLOOR / CEILING 时按高度带筛掉。
+    // 地板基准必须一次性算完再判，所以放在这里而不是边收边判。
+    val admitted = admittedHorizontals(candidates)
     return listOfNotNull(
-        pickPlaneHorizontal(candidates, HorizontalKind.FLOOR),
-        pickPlaneHorizontal(candidates, HorizontalKind.CEILING),
+        pickPlaneHorizontal(admitted, HorizontalKind.FLOOR),
+        pickPlaneHorizontal(admitted, HorizontalKind.CEILING),
     )
 }
 

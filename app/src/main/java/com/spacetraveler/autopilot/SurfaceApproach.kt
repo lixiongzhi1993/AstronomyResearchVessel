@@ -1,0 +1,487 @@
+package com.spacetraveler.autopilot
+
+import com.spacetraveler.landing.LandingSite
+import com.spacetraveler.landing.ReactionSpeedLaw
+import com.spacetraveler.surface.SurfaceContact
+
+/**
+ * 地表接近流程的**阶段**（2026-11-20 拍板的四段 + 起飞）。
+ *
+ * 名称与 [`docs/design/autopilot.md`](../../../../../../../docs/design/autopilot.md) §3 一致，
+ * 日志与 HUD 直接用 `name`，不另起中文码。
+ */
+enum class SurfacePhase {
+
+    /** 没有在接近地表（正常飞行）。 */
+    IDLE,
+
+    /** 从高空降到 200 m 摆平高度，速度走 [ReactionSpeedLaw]。 */
+    APPROACH,
+
+    /** 停在 200 m 把船底调到当地水平面（倾角 ≤ [SurfaceApproach.LEVEL_TOLERANCE_DEGREES]）。 */
+    LEVEL,
+
+    /** 保持 200 m 慢速水平飞，每帧重判脚下足迹，找一块可停的地。 */
+    SCAN,
+
+    /** 垂直下降，速度走 [ReactionSpeedLaw]，下界就是 5 m 停靠高度。 */
+    DESCENT,
+
+    /** 5 m 停靠：输入全锁（[DockedInputGate]），只有起飞能解。 */
+    DOCKED,
+
+    /** 起飞：从 5 m 升到 100 m，速度同样走 [ReactionSpeedLaw]。 */
+    TAKEOFF,
+
+    /**
+     * **取证悬停**：把高度慢慢走到指定米数并停在那儿（`surface hover <米>`）。
+     *
+     * 不是产品阶段：存在的唯一理由是 `P2-B4` 的 A/B 判据要求"同一落点、87 m 上下各一帧"，
+     * 而降落剖面会一路降到 5 m、起飞剖面 0.4 s 就冲过 87 m（见 [SurfaceApproach.hoverAt]）。
+     * 它仍然走 [ReactionSpeedLaw]，所以画面上看得出"船在升降"，不是瞬移。
+     */
+    HOVER,
+}
+
+/**
+ * 一帧的地表读数（由宿主每帧采集后喂给控制器）。
+ *
+ * 全部是**测量值**，控制器只做决策、不做坐标换算 —— 这样它能在 JVM 里跑完整个起降流程。
+ *
+ * @param altitudeM 船正下方**离接触面**的高度（米，见 `SurfaceContact.sample`）
+ * @param tiltDegrees 船底与当地水平面的夹角（度，0 = 完全水平）
+ * @param siteReady 脚下足迹的 37 点判定是不是 `READY`（可降落）
+ */
+data class SurfaceTelemetry(
+    val altitudeM: Double,
+    val tiltDegrees: Double,
+    val siteReady: Boolean,
+)
+
+/**
+ * 控制器给出的**本帧指令**（宿主负责把它落成船位）。
+ *
+ * @param phase 本帧所处阶段（与指令同源，宿主不必再存一份）
+ * @param targetAltitudeM 本帧要把船摆到的离地高度（米）；`null` = 保持当前高度不动
+ * @param lateralSpeedM 水平速度（米/秒，`0` = 不动）：只有 [SurfacePhase.SCAN] 非 0
+ * @param levelAttitude 是否要求把船底调平（[SurfacePhase.LEVEL] 与 [SurfacePhase.SCAN] 为真）
+ * @param docked 是否处于停靠锁定（宿主据此接 [DockedInputGate]）
+ * @param finished 本帧是否**刚刚完成**流程（进入停靠 / 起飞到位）：只在那一帧为真，
+ *   宿主据此收尾（切回飞行地板、写日志），不必另存"上一帧阶段"
+ * @param skipReason 本帧决定跳过该航点的原因（扫描超时）；非 `null` 时宿主应转给航线游标
+ */
+data class SurfaceCommand(
+    val phase: SurfacePhase,
+    val targetAltitudeM: Double?,
+    val lateralSpeedM: Double,
+    val levelAttitude: Boolean,
+    val docked: Boolean,
+    val finished: Boolean,
+    val skipReason: RouteSkipReason? = null,
+)
+
+/**
+ * **地表接近状态机**（纯逻辑，JVM 可测）。
+ *
+ * ```
+ * APPROACH ─到 200 m→ LEVEL ─倾角达标保持 0.5 s→ SCAN ─脚下 READY→ DESCENT ─到 5 m→ DOCKED
+ *                                                      └─超时 60 s→ 跳过该航点（回 IDLE）
+ * DOCKED ─起飞→ TAKEOFF ─到 100 m→ IDLE（完成）
+ * ```
+ *
+ * ## 为什么把它独立成一个类
+ *
+ * 这件事的全部风险都在**时序**上：什么时候该停、什么时候算摆平、扫描多久算失败、
+ * 5 m 与 100 m 的到位判据差 1 cm 会不会卡住。这些都能写成"喂一串读数、断言阶段序列"的
+ * JVM 测试；接进 9800 行的宿主之后就没法单独验了。
+ *
+ * ## 它不做什么
+ *
+ * - 不改船位：只给"目标高度 / 水平速度"，摆位由宿主按径向算（与既有 `advanceLandingDescent` 同法）。
+ * - 不判能不能降落：`siteReady` 是宿主喂进来的 `LandingSite` 判定结果。
+ * - 不改档位 / 不解锁：停靠锁与起飞解锁由 [DockedInputGate] 与宿主负责。
+ */
+class SurfaceApproach {
+
+    /** 当前阶段；初始 [SurfacePhase.IDLE]。 */
+    var phase: SurfacePhase = SurfacePhase.IDLE
+        private set
+
+    /** 进入当前阶段后经过的秒数（用于摆平保持与扫描超时）。 */
+    private var phaseElapsedSeconds: Double = 0.0
+
+    /** [SurfacePhase.LEVEL] 里倾角已经连续达标的秒数。 */
+    private var levelHeldSeconds: Double = 0.0
+
+    /**
+     * 本段要**保持的离地高度**（米）：摆平段与扫描段都停在这个高度。
+     *
+     * 不是恒定 200：从 150 m 手动按「降落」时，摆平与扫描就该在 150 m 做，
+     * 而不是先把船顶回 200 m（那会看到"按了降落反而升空"）。
+     * 从高空下来时它正好等于 [LEVEL_ALTITUDE_M]。
+     */
+    private var holdAltitudeM: Double = LEVEL_ALTITUDE_M
+
+    /**
+     * **取证悬停**的目标高度（米，离接触面）：[hoverAt] 写入，[SurfacePhase.HOVER] 每帧朝它走。
+     *
+     * 初值取 [LEVEL_ALTITUDE_M]：不在悬停时这个数没有含义，但读数里出现 `0 m` 会让人以为
+     * "悬停在 5 m"（离地 0 m 是地下）。
+     */
+    var hoverAltitudeM: Double = LEVEL_ALTITUDE_M
+        private set
+
+    /**
+     * 进悬停**之前**的阶段：[cancelHover] 按它恢复，于是"撤掉取证态"是接着原来的剖面走，
+     * 而不是把整条接近流程取消。产品路径上没有撤销指令（撤出用 `landing cancel`），
+     * 这个恢复目标目前只服务 `land` 重新摆位前的 [cancelHover]。
+     *
+     * `null` = 当前不在悬停（或进悬停前本来就是 IDLE）。
+     */
+    private var phaseBeforeHover: SurfacePhase? = null
+
+    /** 是否正在接近地表（从 [begin] 到停靠 / 起飞完成 / 取消之间）。 */
+    val isActive: Boolean
+        get() = phase != SurfacePhase.IDLE
+
+    /** 是否已经停在 5 m（输入全锁）。 */
+    val isDocked: Boolean
+        get() = phase == SurfacePhase.DOCKED
+
+    /**
+     * 开始接近地表。
+     *
+     * @param altitudeM 当前离接触面高度（米）
+     * @return 起始阶段：高于 200 m 走 [SurfacePhase.APPROACH]，否则直接从 [SurfacePhase.LEVEL] 摆平
+     */
+    fun begin(altitudeM: Double): SurfacePhase {
+        phaseElapsedSeconds = 0.0
+        levelHeldSeconds = 0.0
+        // 新的接近流程：悬停态一律清掉（否则 `surface hover off` 会把船送回上一次的阶段）
+        phaseBeforeHover = null
+        holdAltitudeM =
+            if (altitudeM.isFinite()) altitudeM.coerceAtMost(LEVEL_ALTITUDE_M) else LEVEL_ALTITUDE_M
+        phase =
+            if (altitudeM.isFinite() && altitudeM > LEVEL_ALTITUDE_M) {
+                SurfacePhase.APPROACH
+            } else {
+                SurfacePhase.LEVEL
+            }
+        return phase
+    }
+
+    /**
+     * 开始起飞（只有停靠状态才有意义）。
+     *
+     * @return 是否真的进入了 [SurfacePhase.TAKEOFF]（没停靠时返回 `false`，调用方不该解锁）
+     */
+    fun beginTakeoff(): Boolean {
+        if (phase != SurfacePhase.DOCKED) return false
+        phase = SurfacePhase.TAKEOFF
+        phaseElapsedSeconds = 0.0
+        levelHeldSeconds = 0.0
+        return true
+    }
+
+    /**
+     * 取消接近（玩家中途放弃 / 目标天体丢了地形）：回到 [SurfacePhase.IDLE]。
+     *
+     * 已停靠时不取消（停靠只能靠起飞离开，§2.4）。
+     */
+    fun cancel() {
+        if (phase == SurfacePhase.DOCKED) return
+        phase = SurfacePhase.IDLE
+        phaseElapsedSeconds = 0.0
+        levelHeldSeconds = 0.0
+        phaseBeforeHover = null
+    }
+
+    /**
+     * **强制归零（只给调试换系 / 摆位用）**。
+     *
+     * ## 为什么产品路径不该调它
+     *
+     * 产品里不存在"停靠中瞬移到另一个行星系"：停靠只能靠起飞离开（§2.4），
+     * 换系只发生在未停靠的巡航态。所以 [cancel] 对 `DOCKED` 的拒绝是对的。
+     *
+     * 但调试指令（`bh` / `arrival` / `surface` / `land` / `planet` / `moon`）会瞬移。
+     * 不带这一步时 `DOCKED` / 阶段会**跨系存活**，模拟器实测：
+     * 从恒星 5 m 停靠直接 `bh` 换到黑洞系，`landing status` 读成
+     * `模式=FLIGHT 阶段=DOCKED 离地=NaNm 判定=NO_TERRAIN 天体=—`，
+     * 并且下一个系的降落请求会拿上一个系的天体当落点（读数自相矛盾）。
+     * 归零的语义是"这次传送不继承上一个系的降落"，不是产品行为。
+     */
+    fun resetForDebugTeleport() {
+        phase = SurfacePhase.IDLE
+        phaseElapsedSeconds = 0.0
+        levelHeldSeconds = 0.0
+        holdAltitudeM = LEVEL_ALTITUDE_M
+        hoverAltitudeM = LEVEL_ALTITUDE_M
+        phaseBeforeHover = null
+    }
+
+    /**
+     * **取证悬停**：切到 [SurfacePhase.HOVER]，把离地高度慢慢走到 [altitudeM]。
+     *
+     * ## 为什么不是一个"直接摆位"的调试入口
+     *
+     * `P2-B4` 的判据是"同一落点、87 m 上下各一帧、底色平均差 < 阈值"。直接摆位会让
+     * 两帧之间出现**硬切**（`first-principles.mdc` §四：跳变禁止，连续运动学允许），
+     * 而且摆位瞬间的高度差会被 T3 视距判据当成真飞行 —— 一条 40 km 视距的判据在
+     * 86 / 88 m 两侧来回切，画面上是"地形块闪一下就没"。走 [ReactionSpeedLaw] 则
+     * 每一帧都只走"限速律那一步"（14 m 剩余时约 4.7 cm/帧），过程看得出来、判据也照常生效。
+     *
+     * ## 边界
+     *
+     * - 停靠态拒绝：停靠只能靠起飞离开（§2.4），不允许在停靠态直接"挪高"；
+     * - 高度钳到 [SurfaceContact.LANDING_HOVER_ALTITUDE_M] … [LEVEL_ALTITUDE_M]：
+     *   低于 5 m 会撞地，高于 200 m 已不是"贴地取证"；
+     * - 非有限值拒绝（返回 `null`）且**不改阶段** —— 与"钳制"分开，否则 `NaN` 会静默变成 5 m。
+     *
+     * @param altitudeM 期望的离地高度（米，离接触面）
+     * @return 实际采用的高度（钳制后的值）；`null` = 拒绝（停靠态 / 非有限值）
+     */
+    fun hoverAt(altitudeM: Double): Double? {
+        if (phase == SurfacePhase.DOCKED) return null
+        if (!altitudeM.isFinite()) return null
+        val clamped =
+            altitudeM.coerceIn(SurfaceContact.LANDING_HOVER_ALTITUDE_M, LEVEL_ALTITUDE_M)
+        // 已经在悬停时再改高度不该覆盖"恢复目标"（否则 off 会回到 HOVER 自己）
+        if (phase != SurfacePhase.HOVER) phaseBeforeHover = phase
+        hoverAltitudeM = clamped
+        enter(SurfacePhase.HOVER)
+        return clamped
+    }
+
+    /**
+     * 撤出取证悬停：恢复到进悬停前的阶段（没有则回 [SurfacePhase.IDLE]）。
+     *
+     * 产品路径上**没有**对应的指令（撤出用 `landing cancel`：整条接近流程作废）；
+     * 这个接口服务两处：① `land` 重新摆位前必须撤掉 HOVER，否则下一帧 HOVER 段会把船
+     * 拽回悬停目标（表现为"land 了但高度没变"）；② 将来若给驾驶台加"取消取证悬停"按钮。
+     *
+     * 与 [cancel] 的区别是**语义**：cancel 是"放弃这次接近"，本方法是"撤掉取证态、
+     * 接着原来的剖面走"。
+     *
+     * @return 是否真的从 [SurfacePhase.HOVER] 撤出（不在悬停时返回 `false`）
+     */
+    fun cancelHover(): Boolean {
+        if (phase != SurfacePhase.HOVER) return false
+        val restored = phaseBeforeHover ?: SurfacePhase.IDLE
+        phaseBeforeHover = null
+        enter(restored)
+        return true
+    }
+
+    /**
+     * 推进一帧。
+     *
+     * 阶段迁移发生在同一个 `step` 里：迁移后**立即**按新阶段给出本帧指令（用 `dt = 0` 续算，
+     * 时间已经记过账），否则宿主会白等一帧 —— 落地判据差一帧就可能多冲 1 m。
+     *
+     * @param telemetry 本帧读数
+     * @param deltaSeconds 帧时长（秒）；非有限或 ≤ 0 时只算阶段迁移、不推进计时
+     * @return 本帧指令
+     */
+    fun step(telemetry: SurfaceTelemetry, deltaSeconds: Double): SurfaceCommand {
+        val dt = if (deltaSeconds.isFinite() && deltaSeconds > 0.0) deltaSeconds else 0.0
+        phaseElapsedSeconds += dt
+        val altitudeM = telemetry.altitudeM
+
+        when (phase) {
+            SurfacePhase.IDLE -> Unit
+
+            SurfacePhase.APPROACH -> {
+                val remainingM = altitudeM - LEVEL_ALTITUDE_M
+                if (!remainingM.isFinite() || remainingM <= ARRIVAL_EPSILON_M) {
+                    enter(SurfacePhase.LEVEL)
+                    return step(telemetry, 0.0)
+                }
+                // 目标高度取"本帧按限速律走完这一步之后的剩余高度"：
+                // 与 `LandingDescent.nextHeightM` 同一个积分，宿主只负责把船摆过去。
+                val nextRemainingM = ReactionSpeedLaw.nextHeightM(remainingM, dt)
+                return command(
+                    targetAltitudeM = LEVEL_ALTITUDE_M + nextRemainingM,
+                    lateralSpeedM = 0.0,
+                    levelAttitude = false,
+                )
+            }
+
+            SurfacePhase.LEVEL -> {
+                val tilt = telemetry.tiltDegrees
+                if (tilt.isFinite() && tilt <= LEVEL_TOLERANCE_DEGREES) {
+                    levelHeldSeconds += dt
+                } else {
+                    levelHeldSeconds = 0.0
+                }
+                if (levelHeldSeconds >= LEVEL_HOLD_SECONDS) {
+                    enter(SurfacePhase.SCAN)
+                    return step(telemetry, 0.0)
+                }
+                // 摆平段只改姿态、不改高度：停在进入时的高度等船底转正。
+                return command(
+                    targetAltitudeM = holdAltitudeM,
+                    lateralSpeedM = 0.0,
+                    levelAttitude = true,
+                )
+            }
+
+            SurfacePhase.SCAN -> {
+                if (telemetry.siteReady) {
+                    enter(SurfacePhase.DESCENT)
+                    return step(telemetry, 0.0)
+                }
+                if (phaseElapsedSeconds >= SCAN_TIMEOUT_SECONDS) {
+                    // 扫满 60 s 还没找到：按拍板「跳过下一点」，不原地无限转圈。
+                    phase = SurfacePhase.IDLE
+                    return command(
+                        targetAltitudeM = null,
+                        lateralSpeedM = 0.0,
+                        levelAttitude = false,
+                        skipReason = RouteSkipReason.SCAN_TIMEOUT,
+                    )
+                }
+                return command(
+                    targetAltitudeM = holdAltitudeM,
+                    lateralSpeedM = SCAN_SPEED_M_PER_SECOND,
+                    levelAttitude = true,
+                )
+            }
+
+            SurfacePhase.DESCENT -> {
+                val remainingM = altitudeM - SurfaceContact.LANDING_HOVER_ALTITUDE_M
+                if (!remainingM.isFinite() || remainingM <= ARRIVAL_EPSILON_M) {
+                    enter(SurfacePhase.DOCKED)
+                    // **必须**给出精确的 5 m：地板判据是 `≤`，差 1 cm 就不刷回、不锁存
+                    // （与 `advanceLandingDescent` 收尾同一条坑，见 BUG-0150）。
+                    return command(
+                        targetAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M,
+                        lateralSpeedM = 0.0,
+                        levelAttitude = false,
+                        finished = true,
+                    )
+                }
+                val nextRemainingM = ReactionSpeedLaw.nextHeightM(remainingM, dt)
+                return command(
+                    targetAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M + nextRemainingM,
+                    lateralSpeedM = 0.0,
+                    levelAttitude = false,
+                )
+            }
+
+            SurfacePhase.DOCKED ->
+                return command(
+                    targetAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M,
+                    lateralSpeedM = 0.0,
+                    levelAttitude = false,
+                )
+
+            SurfacePhase.TAKEOFF -> {
+                val remainingM = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M - altitudeM
+                if (!remainingM.isFinite() || remainingM <= ARRIVAL_EPSILON_M) {
+                    enter(SurfacePhase.IDLE)
+                    return command(
+                        targetAltitudeM = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M,
+                        lateralSpeedM = 0.0,
+                        levelAttitude = false,
+                        finished = true,
+                    )
+                }
+                val nextRemainingM = ReactionSpeedLaw.nextHeightM(remainingM, dt)
+                return command(
+                    targetAltitudeM = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M - nextRemainingM,
+                    lateralSpeedM = 0.0,
+                    levelAttitude = false,
+                )
+            }
+
+            SurfacePhase.HOVER -> {
+                // 取证悬停：与 DESCENT 同一个限速律，只是目标高度可上可下（86 → 88 要能升）。
+                val distanceM = kotlin.math.abs(hoverAltitudeM - altitudeM)
+                if (!distanceM.isFinite() || distanceM <= ARRIVAL_EPSILON_M) {
+                    return command(
+                        targetAltitudeM = hoverAltitudeM,
+                        lateralSpeedM = 0.0,
+                        levelAttitude = false,
+                    )
+                }
+                // 本帧该走的距离 = 剩余 − 限速律走完之后的剩余；方向由"目标在上还是在下"决定。
+                val stepM = distanceM - ReactionSpeedLaw.nextHeightM(distanceM, dt)
+                val nextAltitudeM =
+                    if (hoverAltitudeM > altitudeM) altitudeM + stepM else altitudeM - stepM
+                return command(
+                    targetAltitudeM = nextAltitudeM,
+                    lateralSpeedM = 0.0,
+                    levelAttitude = false,
+                )
+            }
+        }
+        return command(targetAltitudeM = null, lateralSpeedM = 0.0, levelAttitude = false)
+    }
+
+    /** 换阶段并清零该阶段的计时。 */
+    private fun enter(next: SurfacePhase) {
+        phase = next
+        phaseElapsedSeconds = 0.0
+        levelHeldSeconds = 0.0
+    }
+
+    /** 组装指令：`docked` 由阶段自动带上，避免宿主各判一遍。 */
+    private fun command(
+        targetAltitudeM: Double?,
+        lateralSpeedM: Double,
+        levelAttitude: Boolean,
+        finished: Boolean = false,
+        skipReason: RouteSkipReason? = null,
+    ): SurfaceCommand =
+        SurfaceCommand(
+            phase = phase,
+            targetAltitudeM = targetAltitudeM,
+            lateralSpeedM = lateralSpeedM,
+            levelAttitude = levelAttitude,
+            docked = phase == SurfacePhase.DOCKED,
+            finished = finished,
+            skipReason = skipReason,
+        )
+
+    companion object {
+
+        /** 摆平高度（米）：与 `LandingSite.MAX_ALTITUDE_M` 同源，不另写一个 200。 */
+        val LEVEL_ALTITUDE_M: Double = LandingSite.MAX_ALTITUDE_M
+
+        /**
+         * 摆平判据（度）：船底与当地水平面的夹角上限。
+         *
+         * 5° 是"看着已经平了"的量级：`LandingSite` 允许 30° 的**地面**倾角，
+         * 但船体自己不摆平就下降会让起落架三点高度差变大（足迹半径 3.33 m × tan 5° ≈ 0.29 m），
+         * 再大就会看到"一边先插进地里"。
+         */
+        const val LEVEL_TOLERANCE_DEGREES: Double = 5.0
+
+        /**
+         * 摆平要连续保持的秒数。
+         *
+         * 0.5 s 是为了滤掉姿态控制的一帧抖动（船体在 5° 附近来回穿时不会被当成"已摆平"）。
+         */
+        const val LEVEL_HOLD_SECONDS: Double = 0.5
+
+        /**
+         * 扫描段水平速度（米/秒）。
+         *
+         * 20 m/s 是修改报告 §5 的建议值：60 s 最多扫 1.2 km，正好是"200 m 高、40 km 视距"下
+         * 玩家能看出位移的量级；再快会明显看出"横着漂"而脚下盘面来不及重建。
+         */
+        const val SCAN_SPEED_M_PER_SECOND: Double = 20.0
+
+        /**
+         * 扫描超时（秒）：超时即按拍板跳过该航点。
+         *
+         * 60 s 对应"最坏再飞 1.2 km"—— 一块 30° 的坡与碎裂地形的横向尺度都是几十米级，
+         * 正常地形几秒内就能找到 `READY` 点；一直找不到说明这片区域真的不能落。
+         */
+        const val SCAN_TIMEOUT_SECONDS: Double = 60.0
+
+        /** 到位判据（米）：1 cm，与 `SurfaceContact.FLOOR_COMPARE_TOLERANCE_M` 同量级。 */
+        private const val ARRIVAL_EPSILON_M: Double = 0.01
+    }
+}

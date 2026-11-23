@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.closeTo
 
 /**
  * 飞行动力学的单测：**不需要模拟器**。

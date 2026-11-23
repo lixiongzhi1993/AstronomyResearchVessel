@@ -35,6 +35,49 @@ class SystemCruiseStateTest {
     }
 
     @Test
+    fun `倒车位移必须真的移动船位`() {
+        // BUG-0067：`advance()` 的首行判据 `> 0.0` 把负位移当非法输入丢掉 ⇒
+        // HUD 速度显示为负、姿态在变，但窗外完全静止（玩家读作"卡住了"）。
+        val start = SystemCruiseState.dockedAt(1.0)
+        val backward = start.advance(Vec3(0f, 0f, 1f), -0.1)
+        assertEquals("倒车必须真的改船位", -1.1, backward.zAu, 1e-9)
+        assertTrue("倒车应远离主星", backward.distanceToStarAu() > start.distanceToStarAu())
+    }
+
+    @Test
+    fun `零位移与非法位移不移动船位`() {
+        val start = SystemCruiseState.dockedAt(1.0)
+        assertEquals(start, start.advance(Vec3(0f, 0f, 1f), 0.0))
+        assertEquals(start, start.advance(Vec3(0f, 0f, 1f), Double.NaN))
+        assertEquals(start, start.advance(Vec3(0f, 0f, 1f), Double.POSITIVE_INFINITY))
+    }
+
+    @Test
+    fun `引力井限速对倒车只压幅度不丢符号`() {
+        // 井内倒车：限速要生效（幅度被压小），方向必须还是负的
+        val arrival = 0.02
+        val rawBackward = -SystemCruiseState.distanceAuOf(299_792.458 * 2001.0, 0.2)
+        assertTrue("原始倒车位移应很大：$rawBackward", rawBackward < -0.5)
+        val capped =
+            SystemCruiseState.gravityWellCappedStepAu(
+                requestedAu = rawBackward,
+                distanceToStarAu = arrival,
+                arrivalDistanceAu = arrival,
+                deltaSeconds = 0.2,
+            )
+        assertTrue("井内倒车必须被限速（读数 $capped）", capped > rawBackward)
+        assertTrue("倒车符号不能被丢掉（读数 $capped）", capped < 0.0)
+        val far =
+            SystemCruiseState.gravityWellCappedStepAu(
+                requestedAu = rawBackward,
+                distanceToStarAu = arrival * SystemCruiseState.GRAVITY_WELL_FREE_PROXIMITY,
+                arrivalDistanceAu = arrival,
+                deltaSeconds = 0.2,
+            )
+        assertEquals("井外不截断，且符号原样保留", rawBackward, far, 1e-12)
+    }
+
+    @Test
     fun `引力井在落点距附近截断超巡满速`() {
         val arrival = 0.02
         val rawFull =

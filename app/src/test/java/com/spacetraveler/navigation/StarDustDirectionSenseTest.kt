@@ -1,7 +1,7 @@
 package com.spacetraveler.navigation
 
 import com.spacetraveler.flight.FlightDynamics
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

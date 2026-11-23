@@ -1,10 +1,19 @@
 package com.spacetraveler.debug.command
 
+import com.spacetraveler.autopilot.RoutePlan
+import com.spacetraveler.autopilot.RoutePlanParse
 import com.spacetraveler.flight.FlightAxis
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.hud.HudPointerSource
+import com.spacetraveler.settings.AppLanguage
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MAX_DEG
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MIN_DEG
+import com.spacetraveler.settings.GraphicsPreset
+import com.spacetraveler.settings.TabletTextScale
+import com.spacetraveler.surface.ElevationDemTerrainRelief
+import com.spacetraveler.surface.ProceduralTerrainRelief
+import com.spacetraveler.surface.blendWeightsOf
+import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
 import com.spacetraveler.window.activity.WindowActivityTier
 import com.spacetraveler.window.pages.PortholePage
 import java.util.Locale
@@ -57,18 +66,43 @@ object DebugCommandParser {
         SpaceTraveler 调试指令（仅可调试包；指令下发后在下一帧执行，结果同步回在 HTTP 响应里）
           help                     显示本帮助
           status                   打一行当前状态（档位 / 速度 / 船位 / 干扰 / 锥 / 天体数）
+          disc [atlas]             打一行 T0 圆面图集的每槽统计（覆盖 / 实体 / 均色 / 条带对比）
           planet <半角°> [行星下标] 摆到某颗行星近旁（半角是行星的物理半角；缺省取最外侧行星）
+          land <高度m> [行星下标]   摆到某颗行星表面上方指定高度（贴地；半角按 R/(R+h) 反解）
+          sun phase <度|auto>      改贴地落点的当地太阳高度角（+45 = 斜射日面，0 = 晨昏线）
+          relief <途径>            换地形生成途径：procedural / earth-dem / blend:<程序化>:<真实>
+                                    （只对真实地球生效；切完按同一落点重摆，便于同机位 A/B）
+          horizon [0..90|off|bake]  地形自阴影数据源：常量仰角（90=全遮挡 / off=无遮挡）/ 真烘焙 / 读状态
+          ring [status]             读两条天空圈（逃逸圈 / 世界视界线）的轴向、半角与天球旋转来源
+          ring horizon <on|off>     显示 / 隐藏天体世界视界圈（只关画线：界内限速与强制退巡航不变）
+          textscale [small|standard|large]  平板字号三档（与设置页同一条写路径）
+          locale [zh|en]            界面语言（平板界面文案；status 打当前语言）
+          preset [flow|standard|fine]      画质预设（写星空贴图 + 注视分区两项；status 打当前档或「自定义」）
+          moon <半角°> [卫星下标]   摆到某颗卫星近旁（缺省取第一颗；验证卫星可着陆链）
           star <距离AU>            摆到中心天体正前方（只挂天体层，不动系内船位）
           nearstar                 摆到主星表面刷回高度（贴星面）
           arrival [主星半角°]      摆到到站位置并进入超巡（默认 14°）
-          tier <sublight|super|jump_system|jump_galaxy|jump_cluster>
+          bh                        直达黑洞测试行星系（黑洞中心 + 绕转中子星/白矮星，进入超巡）
+          tier <sublight|super|jump_stellar|jump_sector|jump_galactic|jump_intergalactic|jump_group|jump_cluster|jump_supercluster|jump_observable>
+          tier lock <档位>         锁死档位（1 类：只有指令能改；贴地 / 抵达 / 逃逸锥等安全出口仍生效）
+          tier hold <档位>         设定档位但允许系统覆盖（2 类：靠近目标时会自动降速降档）
+          tier auto                解除档位覆盖（回到按杆位 / 速度自动判档，不动当前档位）
+          target find <名称|id>   在可导航目标里查找（本系天体 + 星图目标；子串匹配，最多 10 条）
+          target lock <名称|id>   按名称 / id 锁定目标（多条候选会列出来，要求更精确）
+          target angle [名称|id]  解算船头与目标的夹角 / 船体系方位与俯仰 / 距离（缺省 = 当前锁定目标）
+          surface where            读天体表面读数（纬度 / 经度 / 离地高度 / 航向 / 俯仰 / 翻滚）
+          surface attitude <航向°> <俯仰°> [翻滚°]  解算并执行天体表面姿态（0 = 当地北、+90 = 东）
           lever <0..1>             推力杆位置（本档速度目标）
+          warp lock <目标id>       直接锁定星图目标（绕过平板点击；相位不对照样被拒）
           turn <偏航°> <俯仰°> [翻滚°]
-          face <star|body [下标]|escape>
+          face <star|body [下标]|escape>  船头对准天体；**下标 0 = 中心天体**，1..N = 行星与卫星
+          face window <star|body [下标]>  把**面积最大舷窗的窗外法线**对准目标（外部视角取证摆位）
+                            ⚠ 这里的下标与 planet / land 的「行星下标」**差 1**：
+                            `body 2` = 金星，`body 3` = 地球（回执会打印天体名，看名字不要只看序号）
           panel <hide|show>        收起 / 恢复默认窗口（房间里那张 2D 首页面板，截图取证用）
           tablet [status]          打一行平板状态（层级 / 页面 / 背板可见性）
           tablet <show|hide>       召唤平板到眼前 / 收到视野外（截图取证用）
-          tablet <home|flight|porthole|navigation|settings>  模拟点平板上的应用图标
+          tablet <home|flight|porthole|navigation|settings|help>  模拟点平板上的应用图标 / 打开操作说明页
           tablet page <overview|shape|frame|save|list|copy>  舷窗应用内切页
           tablet back              模拟按平板的「返回」
           tablet stop              模拟按驾驶台的「全停」
@@ -85,29 +119,85 @@ object DebugCommandParser {
           hud release              松开正在拖动的中央球（抓球会话的产品出口是扳机 / 松开握持）
           nav [status]             打一行导航球状态（半径 / 窗外侧 / 标定物 / 船体三轴 / 逃逸圈）
           nav radius <0.5..6>      设导航球半径（米）
+          nav lines <on|off|auto>   单独开关导航球球面线条（自动 = 跟随 hud show/hide）
           nav anchor <show|hide>   显示 / 隐藏飞船标定物（隐藏时不可抓）
           nav anchor place [米]    把标定物摆到正前方（默认 0.8 m）
           nav anchor pos <x> <y> <z>  直接设标定物 Stage 坐标（米）
           nav anchor rot <方位°> [俯仰°] [滚转°]  设飞船姿态（标定物 / 准星 / 星空一起转）
           nav anchor <grab|release>   强制抓住 / 松开标定物（模拟器没有握持事件的调试入口）
           nav aim window           把准星对准面积最大舷窗的窗心（透过舷窗取证的摆位步骤）
+          nav lock <下标>          按星体表下标锁定本系天体（0 = 中心天体，1..N = 行星，卫星排在行星之后；验证锁定刷新用）
           nav aim <x> <y> <z>      把准星对准 Stage 世界点（从眼睛看，不是从球心看）
           nav face window          锚点机头对齐面积最大舷窗的窗外法线（正对大窗看星尘）
           nav portal <on|off>      开 / 关导航球的窗外侧镜像（截图 A/B 用）
+          hologram [status]        打一行全息地形盘读数（是否已建立 / 盘心位置 / 是否在调试取证位）
+          hologram <center|default>  盘面搬到视线正中（模拟器拍不到产品位）/ 搬回产品位
+          landing [status]         打一行降落模式读数（模式 / 地板 / 锁存 / 下降中 / 判定 / 离地）
+          landing <start|cancel>   进 / 出自动降落（沉到 5 m 悬停；模拟器点不到驾驶台按钮的产品出口）
+          landing takeoff          从 5 m 停靠起飞到 100 m
+          route [status]           打一行航线执行读数（是否在跑 / 阶段 / 第几航点 / 跳过数）
+          route draft              打一行航线草稿读数（草稿里有几个航点 / 各是什么 / 执行读数）
+          route add <名称|id>      往草稿里加一个降落航点（与导航页「加入锁定目标」同一条路）
+          route remove <序号>      移除草稿里第 N 个航点（序号从 1 开始，与导航页行号一致）
+          route clear              清空航线草稿（连同存档一起清）
+          route start              启动草稿里的航线（与导航页「开始航线」同一条路）
+          route start <航点;航点>  启动一条不落盘的一次性航线（调试用）
+                                    例：`route start LAND|谷神星|0|0;LAND|地球|30.5|114.3`
+          route stop               停止航线（正在下降则一并取消接近）
+          shipops [status]         打一行飞船操作接口读数（阶段 / 停靠 / 契约是否允许改档与中止）
+          shipops tier <档位>      经**契约**请求档位（停靠态应被拒；与 `tier` 调试后门不同）
+          shipops abort            经**契约**中止地表接近（停靠态应被拒）
           porthole side            打一行"每扇窗从哪一侧看 / 现在显示星空还是玻璃"
           porthole side <back|room> [米]  用沿窗面法线偏移的假设眼位试算（默认 0.5 m）
           porthole side <x> <y> <z>       用绝对假设眼位（Stage 米）试算
           porthole force <auto|room|back>  强制窗面按某一侧渲染（调试用：模拟器走不到墙外）
+          porthole list            打一行舷窗清单（id / 状态 / 所在墙 / 重心 / 存档扇数 / 注册表监听数）
+          porthole move <id> <dx米> <dy米>  沿墙面平移一扇窗（重心出墙会脱离墙面）
+          porthole attach <id> <front|back|left|right|floor|ceiling>  换到另一面承载面
+          porthole delete <id>     删除一扇窗（真实窗也可以）
+          porthole undo            撤销一步舷窗编辑（融合 / 删除 / 移动 / 加图元都能退）
+          porthole redo            重做一步被撤销的编辑
+          porthole stack <n>       连续「叠加一块」n 次（走同一套落点夹取与数量上限）
+          porthole save            立刻把当前布置落盘（重启回读判据）
+          porthole clear           清掉落盘布置（下次启动回默认布置）
+          room status              打一行房间扫描四态读数（相位 / 墙数 / 来源 / 理由 / 演示 / 过渡页出口）
+          room surfaces            打一行承载面准入读数（门 / 窗 / 坡面 / 桌面床面为什么不算）
+          room retry               重扫房间（等同平板失败态点「重新扫描」；扫描中会忽略）
+          room demo                进入演示房间（等同平板失败态点「使用演示房间」；不读不写舷窗存档）
+          starmap [status]         打一行沙盘读数（锚点 / 桌子与模型半径 / 壳半径与不透明度 / 各构件位置与可见性）
+          starmap layer <table|ring|tier|dots|shell|ship> <on|off>  单独显隐一层（截图 A/B 用）
+          starmap place <x> <y> <z>  把整个沙盘搬到 Stage 某点（摆位试验用）
+          starmap view <Mpc>       直接设定视半径（例：`starmap view 0.2` 进入星系层；不受锁定限制）
+          starmap orbit <偏航°> <俯仰°>  转动星图（例：`starmap orbit 40 20`；面板旋转轮的调试入口）
           render tier              打一行活跃度分级读数（阈值 / 强制档 / 每窗档位与夹角）
           render tier force <a|b|c|auto>  强制活跃度档（a=注视区 b=边缘 c=休眠 auto=按头朝向）
           render gaze              打一行注视分区读数（开关 / 半角 / 平滑方向 / 每窗档位）
           render gaze <on|off>     打开 / 关闭注视分区（与平板设置同一条写路径）
           render gaze <半角>       改注视区半角（度，5–30，例如 `render gaze 8`）
+          virtual [on|off]         拨「开启虚拟天体」（关掉才能停在团 / 星系本身，验 60° 停靠构图）
           light                    打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）
           light intensity <0..8|auto>  直接设舱内平行光强度（auto = 按光度 / 距离算）
           light dir <方位°> <仰角°|auto>  把光的方向固定（0 = 正前方、+90 = 右手边；auto = 跟随恒星）
           res [status]             打一份本进程资源读数（CPU 单核/整机 + 热线程 / 内存 PSS·RSS / 帧统计 / GPU）
           res reset                清零资源峰值与帧统计
+          galaxy model [on|off]    星系 3D 模型探针的显隐（截图 A/B 用；需 DEBUG_GALAXY_MODEL_PROBE 打开）
+          galaxy model shift <dy> [dz]  把探针整体上/下、前/后挪（米；模拟器没有头显位姿，见探针常量）
+          galaxy disk [blend add|opaque|alpha] [debug 0-3]  底盘着色器体检（混合方式 / 调试档）
+          galaxy chart [on|off]    距离测试图：5m 对照 + 30m 红 + 300m 绿 + 6km 蓝（验天球遮挡与远平面）
+          galaxy approach [id] [倍率]  逼近演示：光点→光斑→模型→贴脸→拉线闪白（off 立即收）
+          galaxy leave [id] [倍率] [hold <秒>]  离别演示：星系模型退远、缩到 <1 px 后隐藏（hold = 把时钟钉在某一秒，取证用；off 立即收）
+          galaxy boundary [status|cross]  盘外边界读数 / 立即按「飞出盘外」清层级（需求 1b 的产品触发条件）
+          galaxy sky [星系id]      只烘一次内部天图（验证积分器出图与耗时，不换天）
+          sky follow status        打一行天球跟随读数（是否跟踪 / 当前桶键 / 窗外已绑键 / 待换键）
+          sky cloud <on|off>       显隐贴地云穹顶（截图 A/B 取证用；off 后天空照常画）
+          sky procedural           当场把窗外切到程序化档（不等真实跃迁，验证天球跟随用）
+          sky fail [星系id]        把该星系天图判成烘不出来（验"失败即改黑底"；默认当前星系）
+          shear curtain <normal|flip>  把红移 / 蓝移水幕相对航向翻 180°（调试用：让舷窗看见船尾那片红幕）
+          shear tier <档位名|auto>  只把水幕按某一档画（不改真实档位；验"档越高越破碎 / 波浪越快"用）
+          surface gpu [product on|off] [debug 0-29] [preset near|far|gas]  GPU 窗面体检（debug 同时写产品窗面；显隐/预置需 DEBUG_PLANET_SURFACE_PROBE）
+          surface depth [on|off] | surface depth <米> [behind]  V3 深度精度图卡（一屏三格：间隔 0.1/1/10 m；behind = 判据反向的对照）
+          surface mm [distance <米>] [cos <余弦>] [angle <毫弧度>] [used <毫米>] [gap]  毫米档读数（档半径 / 量子 / 余量 / 薄壳让位；used 审计某个实际数值；gap 只回落位）
+          surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slots <n>]  T3 流式调度探针（合成位姿跑生成/上传/常驻；run 起一次，裸发读回执）
         """.trimIndent()
 
     /**
@@ -124,15 +214,28 @@ object DebugCommandParser {
         return when (verb) {
             "help", "?" -> DebugCommandParseResult.Help
             "status", "st" -> DebugCommandParseResult.Accepted(DebugCommand.Status)
-            "nearstar", "surface" -> {
+            "disc" -> parseDiscAtlas(args)
+            // ⚠️ `surface` 不能再当 `nearstar` 的别名：`surface gpu ...` 是 GPU 表面探针，
+            // 撞名时这里先命中、`rejectExtraArgs` 会把 gpu 拒掉（2026-11-16 实测踩过）。
+            "nearstar" -> {
                 rejectExtraArgs(verb, args) ?: DebugCommandParseResult.Accepted(
-                    DebugCommand.PlaceAtCenterBodySurface,
+                    DebugCommand.PlaceAtCenterBodySurface(),
                 )
             }
             "planet" -> parsePlanet(args)
+            "land" -> parseLand(args)
+            "sun" -> parseSun(args)
+            "relief", "terrainrelief" -> parseRelief(args)
+            "moon" -> parseMoon(args)
             "star" -> parseStar(args)
             "arrival" -> parseArrival(args)
+            "bh", "blackhole" ->
+                rejectExtraArgs(verb, args)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.ArriveBlackHoleTest)
             "tier" -> parseTier(args)
+            "shipops", "契约" -> parseShipOps(args)
+            "target", "tgt" -> parseTarget(args)
+            "warp" -> parseWarp(args)
             "lever", "throttle" -> parseLever(args)
             "turn" -> parseTurn(args)
             "face" -> parseFace(args)
@@ -140,12 +243,49 @@ object DebugCommandParser {
             "tablet", "pad" -> parseTablet(args)
             "hud" -> parseHud(args)
             "nav" -> parseNav(args)
+            "hologram", "holo", "landingdisk" -> parseHologram(args)
+            "landing", "descend" -> parseLandingMode(args)
+            "route", "航线" -> parseRoute(args)
             "porthole", "port" -> parsePorthole(args)
+            "room" -> parseRoom(args)
+            "starmap", "sandbox" -> parseStarMap(args)
             "render" -> parseRender(args)
+            "virtual", "universe", "宇宙" -> parseVirtual(args)
             "light" -> parseLight(args)
             "res", "resource", "resources", "perf" -> parseResource(args)
+            "galaxy" -> parseGalaxyProbe(args)
+            "surface", "surf" -> parseSurfaceArgs(args)
+            "horizon", "hzn" -> parseHorizon(args)
+            "ring", "rings" -> parseRing(args)
+            "textscale", "字号" -> parseTextScale(args)
+            "locale", "language", "语言" -> parseLocale(args)
+            "preset", "画质预设" -> parsePreset(args)
+            "sky" -> parseSky(args)
+            "shear" -> parseShear(args)
             else -> DebugCommandParseResult.Rejected("未知指令「$verb」，发 help 看支持的指令")
         }
+    }
+
+    /**
+     * `disc` / `disc atlas`：T0 圆面图集的每槽统计（只读）。
+     *
+     * 输出形如 `GAS_GIANT(45340/7208 174,141,107 c17) ...`：
+     * `覆盖/实体` 是像素数，`均色` 是圆面内部平均 sRGB，`c` 是行对比（条带强度）。
+     * 判"四类可分"时看四组数字是否两两不同，不要靠截图猜。
+     *
+     * @param args `disc` 之后的参数
+     */
+    private fun parseDiscAtlas(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == null || subject == "atlas" || subject == "status") {
+            if (args.size > 1) {
+                return DebugCommandParseResult.Rejected("`disc` 只接受 `atlas` / `status`，不收多余参数")
+            }
+            return DebugCommandParseResult.Accepted(DebugCommand.DiscAtlasStatus)
+        }
+        return DebugCommandParseResult.Rejected(
+            "不认识的 disc 子指令「$subject」（支持 `disc` / `disc atlas`）",
+        )
     }
 
     /**
@@ -246,6 +386,37 @@ object DebugCommandParser {
             else -> DebugCommandParseResult.Rejected(
                 "不认识的 res 子指令「$action」（支持 status / reset）",
             )
+        }
+    }
+
+    /**
+     * `virtual` / `virtual on|off`：拨「开启虚拟天体」（调试用），无参数 = 打一行读数。
+     *
+     * 只认 `on` / `off` / `status` 三个词，不猜默认动作 —— 这条开关决定**停靠层级**，
+     * 猜错会把玩家的一整段目标链换掉，误判成本比"多敲一个词"高得多。
+     *
+     * @param args `virtual` 之后的参数
+     */
+    private fun parseVirtual(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.SetVirtualBodies(enabled = null))
+        return when (action) {
+            "status", "st", "?" -> {
+                rejectExtraArgs("virtual status", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetVirtualBodies(enabled = null))
+            }
+            "on", "开", "true" -> {
+                rejectExtraArgs("virtual on", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetVirtualBodies(enabled = true))
+            }
+            "off", "关", "false" -> {
+                rejectExtraArgs("virtual off", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetVirtualBodies(enabled = false))
+            }
+            else ->
+                DebugCommandParseResult.Rejected(
+                    "virtual 只接受 on / off / status（收到「$action」）",
+                )
         }
     }
 
@@ -380,6 +551,357 @@ object DebugCommandParser {
         )
     }
 
+    /**
+     * 解析 `land <高度m> [行星下标] [纬度] [经度]`（[DebugCommand.PlaceAtSurface]）。
+     *
+     * 与 [parsePlanet] 同一套"行星下标"尾部，但首参语义不同：这条是**离表面高度（米）**，
+     * 不是半角。贴地高度对应的半角会超出 [MAX_HALF_ANGLE_DEG]，所以半角在**执行端**反解，
+     * 这里只校验"高度是正的有限米数"，不校验半角上限。
+     *
+     * 后两个参数是**落点经纬度**（度，向东为正）：不给就用编译期默认值。
+     * 有了它才能不改代码验第二个落点 —— 真实反照率途径的判据是"撒哈拉暖、太平洋蓝"，
+     * 只验一个点时无法区分"途径生效"与"色板碰巧像"。
+     */
+    private fun parseLand(args: List<String>): DebugCommandParseResult {
+        val altitudeM = args.getOrNull(0)?.toDoubleOrNull()
+            ?: return DebugCommandParseResult.Rejected(
+                "land 需要离表面高度（米），例如 `land 9`；`land 9 2` 指定第 2 颗行星，" +
+                    "`land 150 2 23 10` 再指定落点纬度 / 经度",
+            )
+        if (!altitudeM.isFinite() || altitudeM <= 0.0) {
+            return DebugCommandParseResult.Rejected(
+                "land 高度必须是正的有限米数（当前 $altitudeM）",
+            )
+        }
+        val indexText = args.getOrNull(1)
+        val index =
+            if (indexText == null) {
+                null
+            } else {
+                indexText.toIntOrNull()
+                    ?: return DebugCommandParseResult.Rejected(
+                        "行星下标必须是整数（当前「$indexText」）",
+                    )
+            }
+        if (index != null && index < 0) {
+            return DebugCommandParseResult.Rejected("行星下标不能为负（当前 $index）")
+        }
+        // 经纬度必须成对给：只给纬度时经度取默认值会让落点跑到另一个半球，
+        // 那不是"少写一个参数"，而是"验的完全是另一个点"。
+        val latitudeText = args.getOrNull(2)
+        val longitudeText = args.getOrNull(3)
+        if (args.size > 4) {
+            return DebugCommandParseResult.Rejected(
+                "land 最多 4 个参数：`land <高度m> [行星下标] [纬度] [经度]`（当前「${args.joinToString(" ")}」）",
+            )
+        }
+        if ((latitudeText == null) != (longitudeText == null)) {
+            return DebugCommandParseResult.Rejected(
+                "落点经纬度必须成对给：`land <高度m> [行星下标] <纬度> <经度>`",
+            )
+        }
+        val latitudeDeg =
+            latitudeText?.let { text ->
+                val value = text.toDoubleOrNull()
+                    ?: return DebugCommandParseResult.Rejected("纬度必须是数字（当前「$text」）")
+                if (!value.isFinite() || value < -90.0 || value > 90.0) {
+                    return DebugCommandParseResult.Rejected("纬度必须在 −90…90 度之间（当前 $value）")
+                }
+                value
+            }
+        val longitudeDeg =
+            longitudeText?.let { text ->
+                val value = text.toDoubleOrNull()
+                    ?: return DebugCommandParseResult.Rejected("经度必须是数字（当前「$text」）")
+                // 两种写法都收：−180…180（地理常识）与 0…360（读数口径 [SurfaceGeo.longitudeDegrees]）。
+                // 不统一就会"写成 −140 落在一个点、写成 220 落在另一个点"，
+                // 而读数永远只报 0–360 —— 现场会以为落点漂了（缺口 #33）。
+                if (!value.isFinite() || value < -180.0 || value > 360.0) {
+                    return DebugCommandParseResult.Rejected(
+                        "经度必须在 −180…360 度之间（当前 $value）",
+                    )
+                }
+                // 归一化到 [0,360)：`land … -140` 与 `land … 220` 必须落同一点
+                ((value % 360.0) + 360.0) % 360.0
+            }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.PlaceAtSurface(
+                altitudeM = altitudeM,
+                planetIndex = index,
+                latitudeDeg = latitudeDeg,
+                longitudeDeg = longitudeDeg,
+            ),
+        )
+    }
+
+    /**
+     * 解析 `sun phase <度>|auto`（[DebugCommand.SetSunPhase]）。
+     *
+     * 相位是**当地太阳高度角**，不是方位角：地平线下为负、正午可到 +90。
+     * 上限取 ±90 而不是 ±180：高度角超过 ±90 没有物理含义（那已经是另一侧的子夜点了）。
+     */
+    private fun parseSun(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected(
+                "sun 需要子命令，例如 `sun phase 30`（当地太阳高度角，auto = 真实几何）",
+            )
+        if (action != "phase" || args.size > 2) {
+            return DebugCommandParseResult.Rejected(
+                "sun 只支持 `sun phase <度|auto>`（当前「${args.joinToString(" ")}」）",
+            )
+        }
+        val text = args.getOrNull(1)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected(
+                "sun phase 需要太阳高度角（度，−90…90）或 auto，例如 `sun phase 30`",
+            )
+        if (text == "auto" || text == "自动") {
+            return DebugCommandParseResult.Accepted(DebugCommand.SetSunPhase(phaseDegrees = null))
+        }
+        val phase = text.toDoubleOrNull()
+            ?: return DebugCommandParseResult.Rejected(
+                "sun phase 的值必须是数字或 auto（当前「$text」）",
+            )
+        if (!phase.isFinite() || phase < -90.0 || phase > 90.0) {
+            return DebugCommandParseResult.Rejected("sun phase 必须在 −90…90 度之间（当前 $phase）")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.SetSunPhase(phaseDegrees = phase))
+    }
+
+    /**
+     * 解析 `relief <标识>`（[DebugCommand.SetTerrainRelief]）。
+     *
+     * ## 为什么校验放在这里而不是运行时兜底
+     *
+     * `terrainReliefOf` 对写错的标识是**静默退回程序化**（调试开关写错不该让游戏起不来）。
+     * 但对 A/B 取证来说那是"改了没效果"的经典假象：发 `relief earth_dem`（下划线打错）
+     * 之后画面完全不变，读数也没有任何提示。所以这条指令在**入口**就把格式错拒掉，
+     * 与 `surface attitude` / `sun phase` 同一口径。
+     *
+     * 合法取值：`procedural`、`earth-dem`、`blend:<程序化权重>:<真实权重>`（权重见 [blendWeightsOf]）。
+     *
+     * @param args `relief` 之后的参数
+     */
+    private fun parseRelief(args: List<String>): DebugCommandParseResult {
+        if (args.isEmpty()) {
+            return DebugCommandParseResult.Rejected(
+                "relief 需要途径标识：procedural / earth-dem / blend:60:40" +
+                    "（例如 `relief blend:60:40` 把程序化与真实高程按 6:4 混合）",
+            )
+        }
+        if (args.size > 1) {
+            return DebugCommandParseResult.Rejected(
+                "relief 只接受一个标识（当前「${args.joinToString(" ")}」）",
+            )
+        }
+        val text = args[0].lowercase(Locale.US)
+        val accepted = when {
+            text == ProceduralTerrainRelief.ID -> true
+            text == ElevationDemTerrainRelief.ID -> true
+            else -> blendWeightsOf(text) != null
+        }
+        if (!accepted) {
+            return DebugCommandParseResult.Rejected(
+                "未知的地形途径「${args[0]}」：只支持 procedural / earth-dem / blend:<程序化>:<真实>",
+            )
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.SetTerrainRelief(text))
+    }
+
+    /**
+     * 解析 `horizon [0..90|off|bake|status]`（[DebugCommand.SetTerrainHorizon] / [DebugCommand.ShowTerrainHorizon]）。
+     *
+     * 无参数等价于 `horizon status`（与 `hud` / `light` / `nav` 的约定一致）。
+     *
+     * | 入参 | 效果 |
+     * | --- | --- |
+     * | `90` | 全遮挡（只剩环境光），B1 的"暗帧" |
+     * | `0` / `off` | 无遮挡（阴影项恒 1），B1 / B7 的"基准帧" |
+     * | `bake` / `auto` | 回到真烘焙（产品行为） |
+     *
+     * 为什么 `off` 映射到 **0°** 而不是"解绑贴图"：[com.spacetraveler.surface.HorizonMap.encodeElevationDeg]
+     * 把 0 定义成"没有遮挡"，而 `smoothstep(-1°, +1°, 太阳仰角 − 0°)` 在太阳高于地平线时
+     * 恒为 1.0 —— 与"没绑图"逐像素一致，但不用多一条解绑路径（少一条就少一个只在一侧出现的缺陷）。
+     */
+    private fun parseHorizon(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.ShowTerrainHorizon)
+        val rest = args.drop(1)
+        if (head == "status" || head == "st" || head == "read") {
+            return rejectExtraArgs("horizon status", rest)
+                ?: DebugCommandParseResult.Accepted(DebugCommand.ShowTerrainHorizon)
+        }
+        if (head == "bake" || head == "auto" || head == "product" || head == "rebake") {
+            return rejectExtraArgs("horizon $head", rest)
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainHorizon(elevationDeg = null))
+        }
+        if (head == "off" || head == "none" || head == "disable") {
+            return rejectExtraArgs("horizon $head", rest)
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainHorizon(elevationDeg = 0f))
+        }
+        val degrees = head.toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected(
+                "horizon 需要 0–90 的仰角 / off / bake（当前「${args.joinToString(" ")}」）",
+            )
+        if (!(degrees >= 0f && degrees <= 90f)) {
+            return DebugCommandParseResult.Rejected("horizon 的仰角必须在 0–90 度之间（当前 $degrees）")
+        }
+        return rejectExtraArgs("horizon", rest)
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainHorizon(elevationDeg = degrees))
+    }
+
+    /**
+     * 解析 `ring [status]` 与 `ring horizon <on|off>`。
+     *
+     * `ring` / `ring status` 是**只读**的取证读数（读两条圈画在哪里）。
+     * `ring horizon on|off` 是唯一写入口：它改的是玩家的显示设置
+     * （`WorldHorizonRingSettings`，与平板设置页同一条写路径），**只关画线**，
+     * 不影响界内限速与强制退跃迁 / 超巡航 —— 所以读数的其余部分仍描述产品路径。
+     */
+    private fun parseRing(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        if (head == "horizon") {
+            val action = args.getOrNull(1)?.lowercase(Locale.US)
+            if (action == null) {
+                return rejectExtraArgs("ring horizon", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RingStatus)
+            }
+            if (action == "on" || action == "off") {
+                return rejectExtraArgs("ring horizon $action", args.drop(2))
+                    ?: DebugCommandParseResult.Accepted(
+                        DebugCommand.SetHorizonRingVisible(visible = action == "on"),
+                    )
+            }
+            return DebugCommandParseResult.Rejected(
+                "ring horizon 只接受 on / off（当前「$action」）",
+            )
+        }
+        if (head == null || head == "status" || head == "st" || head == "read") {
+            return rejectExtraArgs("ring status", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.RingStatus)
+        }
+        return DebugCommandParseResult.Rejected(
+            "ring 只支持 `ring` / `ring status` / `ring horizon on|off`（当前「${args.joinToString(" ")}」）",
+        )
+    }
+
+    /**
+     * 解析 `textscale [small|standard|large|status]`（平板字号）。
+     *
+     * 无参数等价于 `textscale status`（与 `virtual` / `ring` 的约定一致）。
+     * 中文档别名（`小` / `标准` / `大`）也认：调试时手输中文比记英文省事。
+     *
+     * @param args `textscale` 之后的参数
+     */
+    private fun parseTextScale(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        val scale =
+            when (head) {
+                null, "status", "st" -> {
+                    return rejectExtraArgs("textscale status", args.drop(1))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.ShowTabletTextScale)
+                }
+                "small", "s", "小" -> TabletTextScale.SMALL
+                "standard", "normal", "std", "标准" -> TabletTextScale.STANDARD
+                "large", "big", "l", "大" -> TabletTextScale.LARGE
+                else ->
+                    return DebugCommandParseResult.Rejected(
+                        "textscale 只接受 small / standard / large / status（当前「$head」）",
+                    )
+            }
+        return rejectExtraArgs("textscale $head", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetTabletTextScale(scale = scale))
+    }
+
+    /**
+     * 解析 `locale [zh|en|status]`（界面语言）。
+     *
+     * 无参数等价于 `locale status`（与 `virtual` / `ring` / `textscale` 的约定一致）。
+     * 中文别名（`中文` / `英文`）也认：调试时手输中文比记英文省事。
+     *
+     * @param args `locale` 之后的参数
+     */
+    private fun parseLocale(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        val language =
+            when (head) {
+                null, "status", "st" -> {
+                    return rejectExtraArgs("locale status", args.drop(1))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.ShowAppLanguage)
+                }
+                "zh", "cn", "chinese", "中文" -> AppLanguage.ZH
+                "en", "english", "英文" -> AppLanguage.EN
+                else ->
+                    return DebugCommandParseResult.Rejected(
+                        "locale 只接受 zh / en / status（当前「$head」）",
+                    )
+            }
+        return rejectExtraArgs("locale $head", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetAppLanguage(language = language))
+    }
+
+    /**
+     * 解析 `preset [flow|standard|fine|status]`（画质预设）。
+     *
+     * 无参数等价于 `preset status`。预设是**推导**出来的（不存自己的状态），
+     * 所以这里的 status 打出来的是"当前两个设置命中的档"，可能是「自定义」。
+     *
+     * @param args `preset` 之后的参数
+     */
+    private fun parsePreset(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        val preset =
+            when (head) {
+                null, "status", "st" -> {
+                    return rejectExtraArgs("preset status", args.drop(1))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.ShowGraphicsPreset)
+                }
+                "flow", "low", "流畅" -> GraphicsPreset.FLOW
+                "standard", "std", "标准" -> GraphicsPreset.STANDARD
+                "fine", "high", "精细" -> GraphicsPreset.FINE
+                else ->
+                    return DebugCommandParseResult.Rejected(
+                        "preset 只接受 flow / standard / fine / status（当前「$head」）",
+                    )
+            }
+        return rejectExtraArgs("preset $head", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.ApplyGraphicsPreset(preset = preset))
+    }
+
+    /**
+     * 解析 `moon <半角°> [卫星下标]`（[DebugCommand.PlaceNearMoon]）。
+     *
+     * 与 [parsePlanet] 同一套校验，只是下标指卫星表（`PlanetarySystem.moons`）。
+     * 单独一条指令而不是 `planet … moon:` 前缀：协议越短越不容易拼错，
+     * 而且两条指令的帮助文本能各自写清"摆到哪一颗"。
+     */
+    private fun parseMoon(args: List<String>): DebugCommandParseResult {
+        val halfAngle = args.getOrNull(0)?.toDoubleOrNull()
+            ?: return DebugCommandParseResult.Rejected(
+                "moon 需要半角（度），例如 `moon 80`；`moon 80 0` 指定第 0 颗卫星",
+            )
+        if (halfAngle <= 0.0 || halfAngle > MAX_HALF_ANGLE_DEG) {
+            return DebugCommandParseResult.Rejected(
+                "moon 半角必须在 (0, $MAX_HALF_ANGLE_DEG] 度之间（当前 $halfAngle）",
+            )
+        }
+        val indexText = args.getOrNull(1)
+        val index =
+            if (indexText == null) {
+                null
+            } else {
+                indexText.toIntOrNull()
+                    ?: return DebugCommandParseResult.Rejected(
+                        "卫星下标必须是整数（当前「$indexText」）",
+                    )
+            }
+        if (index != null && index < 0) {
+            return DebugCommandParseResult.Rejected("卫星下标不能为负（当前 $index）")
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.PlaceNearMoon(halfAngleDegrees = halfAngle, moonIndex = index),
+        )
+    }
+
     private fun parseStar(args: List<String>): DebugCommandParseResult {
         val distance = args.getOrNull(0)?.toDoubleOrNull()
             ?: return DebugCommandParseResult.Rejected(
@@ -410,20 +932,198 @@ object DebugCommandParser {
     }
 
     private fun parseTier(args: List<String>): DebugCommandParseResult {
-        val name = args.getOrNull(0)?.lowercase(Locale.US)
+        val head = args.getOrNull(0)?.lowercase(Locale.US)
             ?: return DebugCommandParseResult.Rejected(
-                "tier 需要档位名：sublight / super / jump_system / jump_galaxy / jump_cluster",
+                "tier 需要档位名：sublight / super / jump_stellar / jump_sector / jump_galactic / " +
+                    "jump_intergalactic / jump_group / jump_cluster / jump_supercluster / jump_observable；" +
+                    "或用 `tier lock <档位>` / `tier hold <档位>` / `tier auto`",
             )
-        val tier =
-            when (name) {
-                "sublight", "sub" -> ThrottleTier.SUBLIGHT
-                "super", "supercruise", "sc" -> ThrottleTier.SUPERCRUISE
-                "jump_system", "system", "jumpsystem" -> ThrottleTier.JUMP_SYSTEM
-                "jump_galaxy", "galaxy", "jumpgalaxy" -> ThrottleTier.JUMP_GALAXY
-                "jump_cluster", "cluster", "jumpcluster" -> ThrottleTier.JUMP_CLUSTER
-                else -> return DebugCommandParseResult.Rejected("不认识的档位「$name」")
+        // 三个控制词都不是档位名，先分流，避免"锁档指令被当成不认识档位"这类难查的误拒
+        when (head) {
+            "lock", "locked", "锁死", "锁定" -> {
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("tier lock 只接受一个档位名")
+                }
+                val name = args.getOrNull(1)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "tier lock 需要档位名，例如 `tier lock super`",
+                    )
+                val tier = resolveTierName(name)
+                    ?: return DebugCommandParseResult.Rejected("不认识的档位「$name」")
+                return DebugCommandParseResult.Accepted(DebugCommand.LockTier(tier))
             }
+            "hold", "held", "保持" -> {
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("tier hold 只接受一个档位名")
+                }
+                val name = args.getOrNull(1)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "tier hold 需要档位名，例如 `tier hold super`",
+                    )
+                val tier = resolveTierName(name)
+                    ?: return DebugCommandParseResult.Rejected("不认识的档位「$name」")
+                return DebugCommandParseResult.Accepted(DebugCommand.HoldTier(tier))
+            }
+            "auto", "unlock", "free", "自动" -> {
+                if (args.size > 1) {
+                    return DebugCommandParseResult.Rejected("tier auto 不接受参数")
+                }
+                return DebugCommandParseResult.Accepted(DebugCommand.ClearTierOverride)
+            }
+        }
+        if (args.size > 1) {
+            return DebugCommandParseResult.Rejected(
+                "tier 只接受一个档位名（锁死 / 保持用 `tier lock <档位>` / `tier hold <档位>`）",
+            )
+        }
+        val tier =
+            resolveTierName(head)
+                ?: return DebugCommandParseResult.Rejected("不认识的档位「$head」")
         return DebugCommandParseResult.Accepted(DebugCommand.SetTier(tier))
+    }
+
+    /**
+     * `shipops [status]` / `shipops tier <档位>` / `shipops abort`：**经飞船操作接口**请求一次。
+     *
+     * 存在的唯一理由是**验闸**：`tier` / `landing cancel` 是调试后门，直接写实现，
+     * 用它们验停靠闸等于拿后门验前门。这里走 [com.spacetraveler.autopilot.ShipOperations]
+     * （组合根里套了 `DockedShipOperations` 的那一份），停靠态应当被拒。
+     *
+     * 它**不是产品入口**，产品路径不得复用（见 `first-principles.mdc` §四）。
+     *
+     * @param args `shipops` 之后的参数
+     */
+    private fun parseShipOps(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+        val rest = args.drop(1)
+        return when (action) {
+            null, "status", "st" -> {
+                rejectExtraArgs("shipops status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.ShipOpsStatus)
+            }
+            "tier" -> {
+                if (rest.size > 1) {
+                    return DebugCommandParseResult.Rejected("shipops tier 只接受一个档位名")
+                }
+                val name = rest.firstOrNull()?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "shipops tier 需要档位名，例如 `shipops tier super`",
+                    )
+                val tier = resolveTierName(name)
+                    ?: return DebugCommandParseResult.Rejected("不认识的档位「$name」")
+                DebugCommandParseResult.Accepted(DebugCommand.ShipOpsTier(tier))
+            }
+            "abort", "cancel", "中止", "取消" -> {
+                rejectExtraArgs("shipops abort", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.ShipOpsAbort)
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 shipops 子指令「$action」（支持 status / tier <档位> / abort）",
+            )
+        }
+    }
+
+    /**
+     * `target find|lock|angle <名称|id>`：按名字找目标 / 锁定 / 解算夹角。
+     *
+     * ## 为什么查询允许带空格
+     *
+     * 目标名是自然语言（`Kepler 22`、`Milky Way`），指令又按空格切词。
+     * 所以 `find` / `lock` 把后面的词**全部拼回一个查询**；只有 `angle` 是可选查询
+     * （不给 = 用当前锁定目标），给了也同样整段拼接。
+     *
+     * ## 为什么不在这里决定"找到几个"
+     *
+     * 匹配与排序需要目标表（系内天体 + 星图目标），那是组合根才知道的东西；
+     * 解析层只保证"查询不是空的"。多条候选时**不猜**，由执行端列出来。
+     *
+     * @param args `target` 之后的参数
+     */
+    private fun parseTarget(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected(
+                "target 需要子指令：`target find <名称|id>` / `target lock <名称|id>` / " +
+                    "`target angle [名称|id]`",
+            )
+        val query = args.drop(1).joinToString(" ").trim()
+        return when (action) {
+            "find", "search", "list" -> {
+                if (query.isEmpty()) {
+                    return DebugCommandParseResult.Rejected("target find 需要名称或 id，例如 `target find kepler`")
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.TargetFind(query))
+            }
+            "lock", "select" -> {
+                if (query.isEmpty()) {
+                    return DebugCommandParseResult.Rejected("target lock 需要名称或 id，例如 `target lock kepler 22`")
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.TargetLock(query))
+            }
+            "angle", "bearing" ->
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.TargetAngle(query.ifEmpty { null }),
+                )
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 target 子指令「$action」（支持 find / lock / angle）",
+            )
+        }
+    }
+
+    /**
+     * 把档位名解析成枚举：先查"玩家会打错的那几个"别名，再查枚举英文名。
+     *
+     * 2026-11-15 跃迁档从 4 个扩到 8 个，再逐档手写一串 `when` 分支必然漏一个（漏了就是
+     * "调试指令不认自己刚加的那档"）。所以改成"先查别名表，再查 `titleEn` 精确匹配"。
+     *
+     * 抽成独立函数是因为 `tier` 与 `shear tier` 两条指令认同一套名字 ——
+     * 两处各抄一份，下次加档必然只改一处。
+     *
+     * @param name 已小写化的档位名（例：`sector` / `jump_observable`）
+     * @return 对应档位；不认识时为 `null`（由调用方决定怎么拒）
+     */
+    private fun resolveTierName(name: String): ThrottleTier? {
+        val alias =
+            when (name) {
+                "sub", "sublight" -> ThrottleTier.SUBLIGHT
+                "sc", "super", "supercruise" -> ThrottleTier.SUPERCRUISE
+                "stellar", "star", "jump_star" -> ThrottleTier.JUMP_STELLAR
+                "sector" -> ThrottleTier.JUMP_SECTOR
+                "galactic", "galaxy_inner" -> ThrottleTier.JUMP_GALACTIC
+                "intergalactic" -> ThrottleTier.JUMP_INTERGALACTIC
+                "group" -> ThrottleTier.JUMP_GROUP
+                "cluster" -> ThrottleTier.JUMP_CLUSTER
+                "supercluster" -> ThrottleTier.JUMP_SUPERCLUSTER
+                "observable", "universe", "cosmic" -> ThrottleTier.JUMP_OBSERVABLE
+                else -> null
+            }
+        return alias
+            ?: ThrottleTier.entries.firstOrNull {
+                it.titleEn.lowercase(Locale.US) == name ||
+                    it.titleEn.lowercase(Locale.US).removePrefix("jump_") == name
+            }
+    }
+
+    /**
+     * `warp lock <目标id>`：绕过平板点击，直接锁定星图目标。
+     *
+     * 只认 `lock` 一个子动作：`warp` 是将来放其它跃迁调试入口的动词，现在多认一个词
+     * 就等于多一条没验证过的路径。目标 id 保留原样（大小写敏感，`galaxy:home` 与
+     * `Galaxy:Home` 是两个键），不做 lowercase —— 解析器猜错了只会报"目标不存在"。
+     *
+     * @param args `warp` 之后的参数，形如 `lock galaxy:home`
+     */
+    private fun parseWarp(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("warp 需要子指令：`warp lock <目标id>`")
+        if (action != "lock") {
+            return DebugCommandParseResult.Rejected("warp 只认 lock，例如 `warp lock galaxy:home`")
+        }
+        val targetId = args.getOrNull(1)
+            ?: return DebugCommandParseResult.Rejected("warp lock 需要目标 id，例如 `warp lock galaxy:home`")
+        if (args.size > 2) {
+            return DebugCommandParseResult.Rejected("warp lock 只接受一个目标 id（多了 ${args.size - 2} 个）")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.WarpLock(targetId))
     }
 
     private fun parseLever(args: List<String>): DebugCommandParseResult {
@@ -463,6 +1163,7 @@ object DebugCommandParser {
             "escape", "outward", "away" -> DebugCommandParseResult.Accepted(
                 DebugCommand.Face(FaceTarget.ESCAPE_AXIS),
             )
+            "window", "porthole", "窗" -> parseFaceViaWindow(args.drop(1))
             "body", "planet" -> {
                 val indexText = args.getOrNull(1)
                 val index =
@@ -480,6 +1181,46 @@ object DebugCommandParser {
                 DebugCommandParseResult.Accepted(DebugCommand.Face(FaceTarget.BODY, index))
             }
             else -> DebugCommandParseResult.Rejected("不认识的对准目标「$name」")
+        }
+    }
+
+    /**
+     * `face window body [下标]` / `face window star`：把**面积最大舷窗的窗外法线**对准目标。
+     *
+     * 为什么需要它：外部视角要看行星时，"船头对着它"与"窗里能看到它"是两件事 ——
+     * 舷窗法线与船头差几十度，`face body` 之后窗里可能只有星空（实测：地球半角 13.98°、
+     * 最近窗法线夹角 > 命中范围 ⇒ 圆面一次都没接管）。这条指令解出"目标中心正好落在
+     * 窗中线"的姿态，把取证摆位变成一次注入。
+     *
+     * @param rest `window` 之后的参数（`body [下标]` / `star`）
+     */
+    private fun parseFaceViaWindow(rest: List<String>): DebugCommandParseResult {
+        val target = rest.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("face window 需要目标：body [下标] / star")
+        return when (target) {
+            "star", "center", "sun" ->
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.Face(FaceTarget.CENTER_BODY, viaWindow = true),
+                )
+            "body", "planet" -> {
+                val indexText = rest.getOrNull(1)
+                val index =
+                    if (indexText == null) {
+                        null
+                    } else {
+                        indexText.toIntOrNull()
+                            ?: return DebugCommandParseResult.Rejected(
+                                "face window body 的下标必须是整数（当前「$indexText」）",
+                            )
+                    }
+                if (index != null && index < 0) {
+                    return DebugCommandParseResult.Rejected("face window body 下标不能为负（当前 $index）")
+                }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.Face(FaceTarget.BODY, index, viaWindow = true),
+                )
+            }
+            else -> DebugCommandParseResult.Rejected("face window 只接受 body [下标] / star")
         }
     }
 
@@ -537,7 +1278,7 @@ object DebugCommandParser {
                 rejectExtraArgs("tablet stop", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.TabletStop)
             }
-            "home", "flight", "porthole", "navigation", "nav", "settings" -> {
+            "home", "flight", "porthole", "navigation", "nav", "settings", "help" -> {
                 rejectExtraArgs("tablet $sub", rest)
                     ?: DebugCommandParseResult.Accepted(
                         DebugCommand.OpenTabletApp(
@@ -546,6 +1287,7 @@ object DebugCommandParser {
                                 "flight" -> TabletAppTarget.FLIGHT
                                 "porthole" -> TabletAppTarget.PORTHOLE
                                 "navigation", "nav" -> TabletAppTarget.NAVIGATION
+                                "help" -> TabletAppTarget.HELP
                                 else -> TabletAppTarget.SETTINGS
                             },
                         ),
@@ -555,7 +1297,7 @@ object DebugCommandParser {
             "axis" -> parseTabletAxis(rest)
             else -> DebugCommandParseResult.Rejected(
                 "不认识的 tablet 子指令「$sub」（支持 status / show / hide / home / flight / " +
-                    "porthole / navigation / settings / page / back / stop / axis）",
+                    "porthole / navigation / settings / help / page / back / stop / axis）",
             )
         }
     }
@@ -673,7 +1415,35 @@ object DebugCommandParser {
             "anchor", "ship" -> parseNavAnchor(rest)
             "aim" -> parseNavAim(rest)
             "face" -> parseNavFace(rest)
+            "lock" -> {
+                val index = rest.getOrNull(0)?.toIntOrNull()
+                    ?: return DebugCommandParseResult.Rejected(
+                        "nav lock 需要星体下标（0 = 中心天体，1..N = 行星 / 卫星），例如 `nav lock 7`",
+                    )
+                if (rest.size > 1) {
+                    return DebugCommandParseResult.Rejected("nav lock 只接受一个下标")
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.LockSystemBody(bodyIndex = index))
+            }
             "target", "goal" -> parseNavTarget(rest)
+            "lines", "line" -> {
+                val flag = rest.getOrNull(0)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected("nav lines 需要 on / off / auto")
+                if (rest.size > 1) {
+                    return DebugCommandParseResult.Rejected("nav lines 只接受一个参数（on / off / auto）")
+                }
+                when (flag) {
+                    "on", "show", "true" ->
+                        DebugCommandParseResult.Accepted(DebugCommand.SetNavLinesVisible(visible = true))
+                    "off", "hide", "false" ->
+                        DebugCommandParseResult.Accepted(DebugCommand.SetNavLinesVisible(visible = false))
+                    "auto", "follow", "hud" ->
+                        DebugCommandParseResult.Accepted(DebugCommand.SetNavLinesVisible(visible = null))
+                    else -> DebugCommandParseResult.Rejected(
+                        "nav lines 只接受 on / off / auto（收到「$flag」）",
+                    )
+                }
+            }
             "portal", "window" -> {
                 val flag = rest.getOrNull(0)?.lowercase(Locale.US)
                     ?: return DebugCommandParseResult.Rejected("nav portal 需要 on / off")
@@ -690,6 +1460,7 @@ object DebugCommandParser {
             }
             else -> DebugCommandParseResult.Rejected(
                 "不认识的 nav 子指令「$action」（支持 status / radius <米> / " +
+                    "lines on|off|auto / " +
                     "anchor show|hide|place [米]|pos <x> <y> <z>|rot <方位°> <俯仰°> <滚转°>|grab|release / " +
                     "target visible <度>|preview on|off / " +
                     "aim window|<x> <y> <z> / face window / portal on|off）",
@@ -779,9 +1550,172 @@ object DebugCommandParser {
         return when (action) {
             "side", "st", "status" -> parsePortholeSide(args.drop(1))
             "force" -> parsePortholeForce(args.drop(1))
+            "list", "ls", "清单" -> parsePortholeList(args.drop(1))
+            "move", "mv", "移动" -> parsePortholeMove(args.drop(1))
+            "attach", "ad", "换墙" -> parsePortholeAttach(args.drop(1))
+            "delete", "del", "rm", "删除" -> parsePortholeDelete(args.drop(1))
+            "save", "落盘" -> parsePortholeSave(args.drop(1))
+            "clear", "reset", "清空" -> parsePortholeClearSave(args.drop(1))
+            "undo", "撤销" -> parsePortholeUndo(args.drop(1))
+            "redo", "重做" -> parsePortholeRedo(args.drop(1))
+            "stack", "叠", "叠加" -> parsePortholeStack(args.drop(1))
             else -> DebugCommandParseResult.Rejected(
-                "不认识的 porthole 子指令「$action」（支持 `porthole side …` / `porthole force …`）",
+                "不认识的 porthole 子指令「$action」（支持 `porthole side …` / `force …` / " +
+                    "`list` / `move` / `attach` / `delete` / `save` / `clear` / `undo` / `redo` / " +
+                    "`stack`）",
             )
+        }
+    }
+
+    /** `porthole list`：只读清单，不接受任何参数。 */
+    private fun parsePortholeList(rest: List<String>): DebugCommandParseResult {
+        if (rest.isNotEmpty()) return DebugCommandParseResult.Rejected("porthole list 不接受参数")
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeListStatus)
+    }
+
+    /** `porthole save`：立刻落盘，不接受任何参数。 */
+    private fun parsePortholeSave(rest: List<String>): DebugCommandParseResult {
+        if (rest.isNotEmpty()) return DebugCommandParseResult.Rejected("porthole save 不接受参数")
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeSaveNow)
+    }
+
+    /** `porthole undo`：撤销一步编辑，不接受任何参数。 */
+    private fun parsePortholeUndo(rest: List<String>): DebugCommandParseResult {
+        if (rest.isNotEmpty()) return DebugCommandParseResult.Rejected("porthole undo 不接受参数")
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeUndo)
+    }
+
+    /** `porthole redo`：重做一步被撤销的编辑，不接受任何参数。 */
+    private fun parsePortholeRedo(rest: List<String>): DebugCommandParseResult {
+        if (rest.isNotEmpty()) return DebugCommandParseResult.Rejected("porthole redo 不接受参数")
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeRedo)
+    }
+
+    /**
+     * `porthole stack <n>`：连续"叠加一块" n 次（n = 1..[MAX_PORTHOLE_STACK]）。
+     *
+     * 为什么要这条：缺口 #31 的两个判据（叠到上限不越界、不无限叠加）只能在平板上点按钮验，
+     * 而模拟器的指针事件进不了空间窗口（KB C13）。这条指令走同一个
+     * `PortholeEditorState.addShapeToCurrent`，把判据变成可重复的回执。
+     */
+    private fun parsePortholeStack(rest: List<String>): DebugCommandParseResult {
+        if (rest.size != 1) {
+            return DebugCommandParseResult.Rejected("porthole stack 需要 <n>（1..$MAX_PORTHOLE_STACK）")
+        }
+        val count = rest[0].toIntOrNull()
+            ?: return DebugCommandParseResult.Rejected("n 必须是整数（当前「${rest[0]}」）")
+        if (count !in 1..MAX_PORTHOLE_STACK) {
+            return DebugCommandParseResult.Rejected("n 必须在 1..$MAX_PORTHOLE_STACK（收到 $count）")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeStack(count))
+    }
+
+    /** `porthole clear`：清掉落盘布置，不接受任何参数。 */
+    private fun parsePortholeClearSave(rest: List<String>): DebugCommandParseResult {
+        if (rest.isNotEmpty()) return DebugCommandParseResult.Rejected("porthole clear 不接受参数")
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeClearSave)
+    }
+
+    /**
+     * `porthole move <id> <dx米> <dy米>`：沿墙面平移一扇窗。
+     *
+     * 单次上限 [MAX_PORTHOLE_MOVE_M]：再大就不是"挪一步"，而是一次输入错误
+     * （手滑把 0.05 写成 5 会让窗飞出房间、立刻脱离墙面）。
+     */
+    private fun parsePortholeMove(rest: List<String>): DebugCommandParseResult {
+        if (rest.size != 3) {
+            return DebugCommandParseResult.Rejected("porthole move 需要 <id> <dx米> <dy米>")
+        }
+        val id = parsePortholeId(rest[0]) ?: return DebugCommandParseResult.Rejected(
+            "舷窗 id 必须是正整数（当前「${rest[0]}」）",
+        )
+        val deltaX = rest[1].toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected("dx 必须是数字（当前「${rest[1]}」）")
+        val deltaY = rest[2].toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected("dy 必须是数字（当前「${rest[2]}」）")
+        if (!deltaX.isFinite() || !deltaY.isFinite()) {
+            return DebugCommandParseResult.Rejected("dx / dy 不能是 NaN 或无穷")
+        }
+        if (kotlin.math.abs(deltaX) > MAX_PORTHOLE_MOVE_M || kotlin.math.abs(deltaY) > MAX_PORTHOLE_MOVE_M) {
+            return DebugCommandParseResult.Rejected("单次移动不超过 ${MAX_PORTHOLE_MOVE_M.toInt()} m")
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.PortholeMove(id = id, deltaXM = deltaX, deltaYM = deltaY),
+        )
+    }
+
+    /**
+     * `porthole attach <id> <front|back|left|right|floor|ceiling>`：换墙。
+     *
+     * 方位名与 `SurfaceKind` 同名（大写），另收中文别名，方便现场手敲。
+     */
+    private fun parsePortholeAttach(rest: List<String>): DebugCommandParseResult {
+        if (rest.size != 2) {
+            return DebugCommandParseResult.Rejected(
+                "porthole attach 需要 <id> <front|back|left|right|floor|ceiling>",
+            )
+        }
+        val id = parsePortholeId(rest[0]) ?: return DebugCommandParseResult.Rejected(
+            "舷窗 id 必须是正整数（当前「${rest[0]}」）",
+        )
+        val kind =
+            PORTHOLE_WALL_ALIASES[rest[1].lowercase(Locale.US)]
+                ?: return DebugCommandParseResult.Rejected(
+                    "承载面方位只接受 front / back / left / right / floor / ceiling（收到「${rest[1]}」）",
+                )
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeAttach(id = id, wallKind = kind))
+    }
+
+    /** `porthole delete <id>`：删除一扇窗（真实窗也可以）。 */
+    private fun parsePortholeDelete(rest: List<String>): DebugCommandParseResult {
+        if (rest.size != 1) {
+            return DebugCommandParseResult.Rejected("porthole delete 需要 <id>")
+        }
+        val id = parsePortholeId(rest[0]) ?: return DebugCommandParseResult.Rejected(
+            "舷窗 id 必须是正整数（当前「${rest[0]}」）",
+        )
+        return DebugCommandParseResult.Accepted(DebugCommand.PortholeDelete(id))
+    }
+
+    /** 舷窗 id 解析：必须是正整数（0 / 负数只可能是输错）。 */
+    private fun parsePortholeId(text: String): Long? =
+        text.toLongOrNull()?.takeIf { it > 0L }
+
+    /**
+     * `room [status|surfaces|retry|demo]`：房间扫描的读数与两条恢复动作（缺口 #3），
+     * 外加承载面准入读数（缺口 #32）。
+     *
+     * 无参数等价于 `room status`，与 `hud` / `tablet` 的约定一致：敲一条查状态
+     * 比记一个后缀更常用。三个动作都对应平板上真实存在的入口，
+     * 调试指令不是另一条产品路径（见 `first-principles.mdc` §四）。
+     *
+     * @param args `room` 之后的参数
+     */
+    private fun parseRoom(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.RoomScanStatusLine)
+        val rest = args.drop(1)
+        return when (action) {
+            "status", "st", "状态" -> {
+                rejectExtraArgs("room status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RoomScanStatusLine)
+            }
+            "surfaces", "surface", "承载面", "准入" -> {
+                rejectExtraArgs("room surfaces", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RoomSurfacesLine)
+            }
+            "retry", "rescan", "重试", "重扫" -> {
+                rejectExtraArgs("room retry", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RoomScanRetry)
+            }
+            "demo", "演示" -> {
+                rejectExtraArgs("room demo", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RoomScanUseDemo)
+            }
+            else ->
+                DebugCommandParseResult.Rejected(
+                    "不认识的 room 子指令「$action」（支持 status / surfaces / retry / demo）",
+                )
         }
     }
 
@@ -857,6 +1791,333 @@ object DebugCommandParser {
      *
      * @param args `aim` 之后的参数
      */
+    /**
+     * `starmap ...`：舱内那张全息沙盘的读数与调试操作。
+     *
+     * 为什么需要这三条指令：沙盘的问题（模型不在桌上、壳把点云挡住、直径不对）
+     * 在**截图上看不出是哪一条** —— 几何是纯数值的，读数与单层显隐才是判据。
+     * 摆位尤其需要 `place`：改常量要重新装包，一轮三分钟，而摆位要试十几次。
+     *
+     * @param args `starmap` 之后的参数（空 = status）
+     */
+    private fun parseStarMap(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.StarMapStatus)
+        val rest = args.drop(1)
+        return when (action) {
+            "status", "st" -> {
+                rejectExtraArgs("starmap status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.StarMapStatus)
+            }
+            "layer", "show", "hide" -> {
+                val name = rest.getOrNull(0)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "starmap layer 需要层名：table / ring / tier / dots / shell / ship",
+                    )
+                val flag = rest.getOrNull(1)?.lowercase(Locale.US)
+                val visible =
+                    when (flag) {
+                        "on", "show", "true", null -> true
+                        "off", "hide", "false" -> false
+                        else -> return DebugCommandParseResult.Rejected(
+                            "starmap layer 只接受 on / off（收到「$flag」）",
+                        )
+                    }
+                if (rest.size > 2) {
+                    return DebugCommandParseResult.Rejected("starmap layer 只接受「层名 on|off」两个参数")
+                }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.SetStarMapLayerVisible(layer = name, visible = visible),
+                )
+            }
+            "place", "move", "pos" -> {
+                if (rest.size != 3) {
+                    return DebugCommandParseResult.Rejected(
+                        "starmap place 需要三个坐标（Stage 米）：`starmap place 0.5 0.94 -0.8`",
+                    )
+                }
+                val xyz =
+                    rest.map { text ->
+                        text.toFloatOrNull()
+                            ?: return DebugCommandParseResult.Rejected("坐标必须是数字（当前「$text」）")
+                    }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.PlaceStarMap(xM = xyz[0], yM = xyz[1], zM = xyz[2]),
+                )
+            }
+            "view", "radius" -> {
+                if (rest.size != 1) {
+                    return DebugCommandParseResult.Rejected(
+                        "starmap view 需要一个视半径（Mpc）：`starmap view 0.2`",
+                    )
+                }
+                val radius = rest[0].toDoubleOrNull()
+                if (radius == null || radius <= 0.0 || radius.isNaN() || radius.isInfinite()) {
+                    return DebugCommandParseResult.Rejected(
+                        "视半径必须是正数（Mpc），收到「${rest[0]}」",
+                    )
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.SetStarMapViewRadius(radius))
+            }
+            "orbit", "turn", "rotate" -> {
+                if (rest.size != 2) {
+                    return DebugCommandParseResult.Rejected(
+                        "starmap orbit 需要两个角度（度）：`starmap orbit 40 20`",
+                    )
+                }
+                val angles =
+                    rest.map { text ->
+                        text.toDoubleOrNull()?.takeIf { it.isFinite() }
+                            ?: return DebugCommandParseResult.Rejected("角度必须是数字（当前「$text」）")
+                    }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.OrbitStarMap(deltaYawDegrees = angles[0], deltaPitchDegrees = angles[1]),
+                )
+            }
+            "search", "find", "搜" -> {
+                if (rest.isEmpty()) {
+                    return DebugCommandParseResult.Rejected(
+                        "starmap search 需要一个查询串：`starmap search 1014`",
+                    )
+                }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.StarMapSearchQuery(rest.joinToString(" ")),
+                )
+            }
+            "lock", "锁" -> {
+                if (rest.isEmpty()) {
+                    return DebugCommandParseResult.Rejected(
+                        "starmap lock 需要一个 id 或 PGC：`starmap lock chart:group/1014`",
+                    )
+                }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.LockStarMapTarget(rest.joinToString(" ")),
+                )
+            }
+            "bookmark", "fav", "收藏" -> {
+                if (rest.isEmpty()) {
+                    return DebugCommandParseResult.Rejected(
+                        "starmap bookmark 需要一个 id 或 PGC：`starmap bookmark 1014`",
+                    )
+                }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.ToggleStarMapBookmark(rest.joinToString(" ")),
+                )
+            }
+            "nav", "bookmarks", "history", "历史" -> {
+                val clearHistory =
+                    action == "history" &&
+                        rest.size == 1 &&
+                        rest[0].lowercase(Locale.US) in setOf("clear", "清空")
+                if (clearHistory) {
+                    DebugCommandParseResult.Accepted(DebugCommand.StarMapNavStatus(clearHistory = true))
+                } else {
+                    rejectExtraArgs("starmap $action", rest)
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.StarMapNavStatus())
+                }
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 starmap 子指令「$action」（支持 status / layer <层名> on|off / " +
+                    "place <x> <y> <z> / view <Mpc> / orbit <偏航°> <俯仰°> / " +
+                    "search <查询> / lock <id|PGC> / bookmark <id|PGC> / nav / history clear）",
+            )
+        }
+    }
+
+    /**
+     * `hologram [status]` / `hologram center|view` / `hologram default|product`：
+     * 座舱里那块**全息地形盘**的读数与摆放。
+     *
+     * 无参数等价于 `hologram status`（与 `hud` / `tablet` / `nav` 的约定一致）。
+     * `center` 只改摆放位置，不改判定、不改产品路径 —— 它的唯一用途是让模拟器
+     * （头姿固定、不能低头）能拍到盘面。
+     *
+     * @param args `hologram` 之后的参数
+     */
+    private fun parseHologram(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.LandingDiskStatus)
+        val rest = args.drop(1)
+        return when (action) {
+            "status", "st" -> {
+                rejectExtraArgs("hologram status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.LandingDiskStatus)
+            }
+            "center", "middle", "view", "eye" -> {
+                rejectExtraArgs("hologram center", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CenterLandingDisk(centered = true))
+            }
+            "default", "product", "reset", "back" -> {
+                rejectExtraArgs("hologram default", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CenterLandingDisk(centered = false))
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 hologram 子指令「$action」（支持 status / center / default）",
+            )
+        }
+    }
+
+    /**
+     * 解析 `landing [status|start|cancel]`（[DebugCommand.StartLanding] / [DebugCommand.CancelLanding]）。
+     *
+     * 无参数等价于 `landing status`（与 `hud` / `light` / `nav` 的约定一致）。
+     *
+     * ## 为什么这条指令不是"第二套降落"
+     *
+     * `start` 只调组合根已有的 `requestLanding()`（驾驶台按钮也调它），前置条件
+     * （判定 READY、下降目标已记下）由产品代码自己判，解析层不复制任何判据 ——
+     * 否则"指令能落、按钮不能落"会变成一条永远查不出来的分叉。
+     *
+     * @param args `landing` 之后的参数
+     */
+    private fun parseLandingMode(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.LandingModeStatus)
+        val rest = args.drop(1)
+        return when (action) {
+            "status", "st" -> {
+                rejectExtraArgs("landing status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.LandingModeStatus)
+            }
+            "start", "down", "go", "begin", "降落" -> {
+                rejectExtraArgs("landing start", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.StartLanding)
+            }
+            "cancel", "abort", "stop", "up", "取消" -> {
+                rejectExtraArgs("landing cancel", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CancelLanding)
+            }
+            "takeoff", "ascend", "起飞" -> {
+                rejectExtraArgs("landing takeoff", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TakeoffLanding)
+            }
+            "hover", "悬停" -> parseLandingHover(rest)
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 landing 子指令「$action」（支持 status / start / cancel / takeoff / hover <米>）",
+            )
+        }
+    }
+
+    /**
+     * `landing hover <米>`：取证悬停（`P2-B4` 的 A/B 入口）。
+     *
+     * 校验口径与 `land` 一致：**正的有限米数**。不做悄悄钳制 —— 越界（< 5 m 或 > 200 m）
+     * 由 [com.spacetraveler.autopilot.SurfaceApproach.hoverAt] 钳住并在回执里给出实际值，
+     * 而"不是数"必须当场拒，否则"取证摆位"会变成"摆到了不知道哪个高度"。
+     *
+     * @param args `hover` 之后的参数
+     */
+    private fun parseLandingHover(args: List<String>): DebugCommandParseResult {
+        if (args.size != 1) {
+            return DebugCommandParseResult.Rejected(
+                "landing hover 只接受一个高度：`landing hover <米>`" +
+                    "（当前「${args.joinToString(" ")}」）",
+            )
+        }
+        val altitudeM = args[0].toDoubleOrNull()
+            ?: return DebugCommandParseResult.Rejected(
+                "landing hover 需要正的有限米数（收到「${args[0]}」）",
+            )
+        if (!altitudeM.isFinite() || altitudeM <= 0.0) {
+            return DebugCommandParseResult.Rejected(
+                "landing hover 高度必须是正的有限米数（当前 $altitudeM）",
+            )
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.HoverSurface(altitudeM = altitudeM))
+    }
+
+    /**
+     * `route [status]` / `route draft` / `route add|remove|clear` / `route start [航点;航点]`
+     * / `route stop`：航线入口。
+     *
+     * 不带参数 `route start` 启动导航页里编好的草稿；带 `;` 连成的航点则是
+     * **不落盘的一次性**调试航线。两者最终进同一套校验与执行器。
+     *
+     * ## 为什么航点用 `;` 连成一行
+     *
+     * 调试通道是**按行**分隔指令的（`DebugCommandServer`），不能把 [RoutePlan.encode]
+     * 的多行文本原样塞进来。于是这里只把 `;` 还原成换行，再交给产品解析器
+     * [RoutePlan.decode] —— 校验、行号、经度归一全部复用同一份实现，不在这里复制。
+     *
+     * ## 为什么 start 不校验天体名
+     *
+     * 天体名要拿到"当前行星系的行星表"才能判（组合根才知道），解析层判不了。
+     * 名字写错时由执行端记 `NOT_LANDABLE` 并跳过，`route status` 能看到跳过记录。
+     *
+     * @param args `route` 之后的参数
+     */
+    private fun parseRoute(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.RouteStatus)
+        val rest = args.drop(1)
+        return when (action) {
+            "status", "st" -> {
+                rejectExtraArgs("route status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RouteStatus)
+            }
+            "stop", "cancel", "abort", "停止" -> {
+                rejectExtraArgs("route stop", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.StopRoute)
+            }
+            "start", "go", "begin", "开始" -> {
+                if (rest.isEmpty()) {
+                    // 不带参数 = 启动导航页里编好的草稿（与「开始航线」同一条路径）
+                    return DebugCommandParseResult.Accepted(DebugCommand.StartDraftRoute)
+                }
+                // 空格只是排版（允许 `... ; LAND|...`），`;` 才是航点分隔。
+                val planText = rest.joinToString(separator = " ").replace(';', '\n')
+                when (val parsed = RoutePlan.decode(planText)) {
+                    is RoutePlanParse.Success -> {
+                        if (parsed.plan.isEmpty) {
+                            DebugCommandParseResult.Rejected("route start 需要至少一个航点")
+                        } else {
+                            DebugCommandParseResult.Accepted(DebugCommand.StartRoute(parsed.plan))
+                        }
+                    }
+                    is RoutePlanParse.Failure -> DebugCommandParseResult.Rejected(
+                        "航线第 ${parsed.lineNumber} 段不合法：${parsed.message}",
+                    )
+                }
+            }
+            "draft", "list", "草稿" -> {
+                rejectExtraArgs("route draft", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.RouteDraftStatus)
+            }
+            "add", "加入" -> {
+                if (rest.isEmpty()) {
+                    DebugCommandParseResult.Rejected(
+                        "route add 需要天体名或 id，例如 `route add 地球` 或 `route add 谷神星`",
+                    )
+                } else {
+                    // 名字里可能带空格（`G 型黄星`）：整段当一个查询，不按空格切开
+                    DebugCommandParseResult.Accepted(
+                        DebugCommand.AddRouteWaypoint(rest.joinToString(separator = " ")),
+                    )
+                }
+            }
+            "remove", "rm", "移除" -> {
+                val text = rest.singleOrNull()
+                if (text == null) {
+                    DebugCommandParseResult.Rejected("route remove 需要一个序号，例如 `route remove 2`")
+                } else {
+                    val number = text.toIntOrNull()
+                    if (number == null || number < 1) {
+                        DebugCommandParseResult.Rejected("删除序号必须是从 1 开始的整数（当前「$text」）")
+                    } else {
+                        DebugCommandParseResult.Accepted(DebugCommand.RemoveRouteWaypoint(number))
+                    }
+                }
+            }
+            "clear", "清空" -> {
+                rejectExtraArgs("route clear", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.ClearRouteDraft)
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 route 子指令「$action」（支持 status / draft / start / stop / add / remove / clear）",
+            )
+        }
+    }
+
     private fun parseNavAim(args: List<String>): DebugCommandParseResult {
         if (args.isEmpty()) {
             return DebugCommandParseResult.Rejected(
@@ -967,6 +2228,873 @@ object DebugCommandParser {
                     "grab / release）",
             )
         }
+    }
+
+    /**
+     * `galaxy model [on|off]`：星系 3D 模型探针的显隐（截图 A/B 用）。
+     *
+     * 无参数 = 打一行状态。为什么需要它：探针是**一次性建件**（`createWithMeshModel` 0.5–1.0 s），
+     * 而"画出来了没有 / 盘和星点对不对齐"只有在同一进程、同一曝光下前后各拍一张才判得准
+     * （两次启动之间房间亮度会变，见 `emulator-screenshot` 技能的 A/B 纪律）。
+     *
+     * @param args `galaxy` 之后的参数，形如 `model on`
+     */
+    private fun parseGalaxyProbe(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.SetGalaxyModelProbeVisible(null))
+        if (subject == "approach") return parseGalaxyApproach(args.drop(1))
+        if (subject == "leave" || subject == "depart") return parseGalaxyDeparture(args.drop(1))
+        if (subject == "boundary") return parseGalaxyBoundary(args.drop(1))
+        if (subject == "sky") return parseGalaxySky(args.drop(1))
+        if (subject == "chart") return parseGalaxyDistanceChart(args.drop(1))
+        if (subject == "disk") return parseGalaxyDiskShader(args.drop(1))
+        if (subject != "model" && subject != "probe") {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 galaxy 子指令「$subject」（支持 `galaxy model [on|off|shift <dy> [dz]]` / " +
+                    "`galaxy disk [blend add|opaque|alpha] [debug 0-3]` / " +
+                    "`galaxy chart [on|off]` / `galaxy approach [星系id] [倍率]` / " +
+                    "`galaxy leave [星系id] [倍率]` / `galaxy boundary [status|cross]` / " +
+                    "`galaxy sky [星系id]`）",
+            )
+        }
+        val flag = args.getOrNull(1)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.SetGalaxyModelProbeVisible(null))
+        if (flag == "shift") {
+            val dy = args.getOrNull(2)?.toFloatOrNull()
+                ?: return DebugCommandParseResult.Rejected("galaxy model shift 需要 dy（米），如 `shift 0.4`")
+            val dz = args.getOrNull(3)?.toFloatOrNull()
+            if (args.size > 4) {
+                return DebugCommandParseResult.Rejected("galaxy model shift 最多两个数：`shift <dy> [dz]`")
+            }
+            return DebugCommandParseResult.Accepted(DebugCommand.ShiftGalaxyModelProbe(dy, dz))
+        }
+        if (args.size > 2) {
+            return DebugCommandParseResult.Rejected("galaxy model 只接受一个 on / off")
+        }
+        return when (flag) {
+            "on", "show", "true", "1" ->
+                DebugCommandParseResult.Accepted(DebugCommand.SetGalaxyModelProbeVisible(true))
+            "off", "hide", "false", "0" ->
+                DebugCommandParseResult.Accepted(DebugCommand.SetGalaxyModelProbeVisible(false))
+            else -> DebugCommandParseResult.Rejected("galaxy model 只接受 on / off（收到「$flag」）")
+        }
+    }
+
+    /**
+     * `surface gpu [on|off] [debug <0-9>] [preset <near|far|gas>]`：GPU 行星表面探针。
+     *
+     * ## 为什么需要它
+     *
+     * 31 个端口 / 3 组足迹与视距 / 9 个调试档必须在**同一进程**里逐个对拍：
+     * 两次启动之间房间亮度与曝光都会变，跨启动比色不成立（`emulator-screenshot` 的 A/B 纪律）。
+     *
+     * ## 子指令
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `surface gpu` | 只回一行状态 |
+     * | `surface gpu on` / `off` | 显示 / 隐藏（隐藏是挪位置，不释放资源） |
+     * | `surface gpu debug 0-29` | 0 正常 / 1 高度灰度 / 2 法线色 / 3 天空 / 4 纯品红 / 5 参数体检 / 6 太阳方向 / 7 云量 / 8 命中距离 / 9 陆地细节 / 10 上云前底色 / 11 四层云不透明度 / 12 六公里壳密度分解 / 13 云细节链三权重 / 14 常量色管线校验 / 15 每像素视线方向 / 16 眼→球心方向 / 17 窗心方向与是否命中 / 18 贴图通道直读（P0 片元求值判据） / 19 节点图 uv 与 GLSL 逐像素对拍（绿=一致、红=不一致、深蓝=未命中、洋红=非有限值） / 20 DEM 高程灰度（P2：能认出海陆；8 条灰带 = 运行时贴图没换上） / 21 DEM 灰度 ×0.5（P2：整幅比 20 暗一半 = 采样值已是线性） / 22 整幅 DEM 预览（P2：uv 铺满整张等距柱状图，海陆与南北一眼可判） / 23 邻域采样对拍（P3·N1：0.5±40·(北−中心)，恒灰 = 四向采样落回同一纹素） / 24 真实高程开关（纯白 = DEM 档） / 25 中心/北/东三路采样（R/G/B，核对邻域落在相邻纹素） / 26 逐片元 `fragPos` 本身（BUG-0154 取证：应满窗斜坡） / 27 `gl_FragCoord` 通道体检（BUG-0154 取证：与 26 互证） / 28 真实反照率采样原样输出（P2-B4 标定：整窗是地球陆色；8 条灰带 = 贴图没换上） / 29 程序化地貌单元可视化（P2-B5b：0.5=平地、亮=坑缘/锥/丘、暗=盆/谷） |
+     * | `surface gpu preset near` | 近地曲壳带（200 km 高度、96 m 足迹） |
+     * | `surface gpu preset far` | 整颗行星（3R 视距、9 km 足迹） |
+     * | `surface gpu preset gas` | 气巨（几何同 far） |
+     * | `surface <米>` | 摆到中心天体表面**指定离地高度**（P2-B7：恒星 5 m 停靠验收） |
+     *
+     * 三个动作可以一起给，按书写顺序生效。
+     *
+     * @param args `surface` 之后的参数
+     */
+    private fun parseSurfaceArgs(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+            // 单选 `surface` 保留了旧语义（= `nearstar`：贴到中心天体表面刷高度）。
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.PlaceAtCenterBodySurface())
+        // 纯数字 = 指定离地高度（米）。放在子指令判断之前：`surface 5` 不能落到
+        // "不认识的子指令"分支，否则贴星面验收只能靠产品刷回临界高度。
+        val requestedAltitudeM = subject.toDoubleOrNull()
+        if (requestedAltitudeM != null) {
+            if (!requestedAltitudeM.isFinite() || requestedAltitudeM <= 0.0) {
+                return DebugCommandParseResult.Rejected("离地高度必须是正数（米）：$subject")
+            }
+            return rejectExtraArgs("surface", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(
+                    DebugCommand.PlaceAtCenterBodySurface(altitudeM = requestedAltitudeM),
+                )
+        }
+        if (subject == "depth") return parseSurfaceDepth(args.drop(1))
+        if (subject == "mm" || subject == "millimeter" || subject == "millimetre") {
+            return parseSurfaceMillimeter(args.drop(1))
+        }
+        if (subject == "pin" || subject == "pinning") return parseSurfacePin(args.drop(1))
+        if (subject == "where" || subject == "nav" || subject == "geo") {
+            return rejectExtraArgs("surface where", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SurfaceWhere)
+        }
+        if (subject == "attitude" || subject == "pose" || subject == "orient") {
+            return parseSurfaceAttitude(args.drop(1))
+        }
+        if (subject != "gpu" && subject != "shader") {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 surface 子指令「$subject」（支持 `surface gpu [on|off] [debug 0-13] [preset near|far|gas]` / " +
+                    "`surface where` / `surface attitude <航向°> <俯仰°> [翻滚°]` / " +
+                    "`surface depth [on|off] [distance <m>]` / `surface mm [distance <m>] [cos <c>] [angle <mrad>] [gap]` / " +
+                    "`surface pin [run] [alt <m>] [cruise <m>] [frames <n>] [slots <n>]`）",
+            )
+        }
+        var visible: Boolean? = null
+        var debugMode: Float? = null
+        var preset: String? = null
+        var product: Boolean? = null
+        var halo: Boolean? = null
+        var index = 1
+        while (index < args.size) {
+            val key = args[index].lowercase(Locale.US)
+            when (key) {
+                "on", "show", "true", "1" -> {
+                    visible = true
+                    index += 1
+                }
+                "off", "hide", "false", "0" -> {
+                    visible = false
+                    index += 1
+                }
+                "status", "state" -> index += 1
+                "product", "window", "porthole" -> {
+                    val raw = args.getOrNull(index + 1)?.lowercase(Locale.US)
+                    product =
+                        when (raw) {
+                            "on", "true", "1" -> true
+                            "off", "false", "0" -> false
+                            else -> {
+                                return DebugCommandParseResult.Rejected(
+                                    "surface gpu product 需要 on / off（收到「${args.getOrNull(index + 1)}」）",
+                                )
+                            }
+                        }
+                    index += 2
+                }
+                "halo", "limb", "glow" -> {
+                    val raw = args.getOrNull(index + 1)?.lowercase(Locale.US)
+                    halo =
+                        when (raw) {
+                            "on", "true", "1" -> true
+                            "off", "false", "0" -> false
+                            else -> {
+                                return DebugCommandParseResult.Rejected(
+                                    "surface gpu halo 需要 on / off（收到「${args.getOrNull(index + 1)}」）",
+                                )
+                            }
+                        }
+                    index += 2
+                }
+                "debug", "mode" -> {                    val raw = args.getOrNull(index + 1)
+                    val value = raw?.toFloatOrNull()
+                    if (value == null || value < 0f || value > DEBUG_MODE_MAX) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface gpu debug 需要 0–${DEBUG_MODE_MAX.toInt()} 的数（收到「$raw」）",
+                        )
+                    }
+                    debugMode = value
+                    index += 2
+                }
+                "preset" -> {
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.let { PlanetSurfaceGpuProbe.Preset.parse(it) }
+                    if (parsed == null) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface gpu preset 需要 near / far / gas（收到「$raw」）",
+                        )
+                    }
+                    preset = parsed.commandName
+                    index += 2
+                }
+                else -> return DebugCommandParseResult.Rejected(
+                    "surface gpu 只接受 on / off / product on|off / halo on|off / debug 0-${DEBUG_MODE_MAX.toInt()} / " +
+                        "preset near|far|gas（收到「${args[index]}」）",
+                )
+            }
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.TunePlanetSurfaceProbe(
+                visible = visible,
+                debugMode = debugMode,
+                preset = preset,
+                product = product,
+                halo = halo,
+            ),
+        )
+    }
+
+    /**
+     * `surface depth [on|off]` / `surface depth <米> [behind] [room]` / `surface depth distance <米> [behind] [room]`：
+     * V3 深度精度图卡。
+     *
+     * 无参数 = 一行状态。距离是**被验的变量**，换距离必须重建（距离烘在顶点里），
+     * 所以这条指令天然是"发一次、拍一张"。
+     *
+     * `behind` 把蓝块退到红块**后面**，是深度测试本身的对照：正常摆法下"格心蓝"分不清
+     * "分辨得出"与"深度测试没在跑"，加了 `behind` 就只有前者会变红。
+     * 后退量取距离的 10%（不是列间隔），否则会被深度量化掉（见 `BEHIND_OFFSET_SHARE`）。
+     *
+     * `room` 只把图卡挂在房间容器上、不迁进宇宙世界：同一个图卡在两条渲染路径上的读数
+     * 不同，就能判定"深度测试是在 Portal 那条路径上失效还是根本没开"。
+     *
+     * @param args `depth` 之后的参数
+     */
+    private fun parseSurfaceDepth(args: List<String>): DebugCommandParseResult {
+        val tokens = args.map { it.lowercase(Locale.US) }
+        val behind = tokens.any { it == "behind" || it == "back" }
+        val room = tokens.any { it == "room" || it == "content" }
+        // `sep <米>`：覆盖三格的间隔（0 = 完全共面）。要整体摘掉两个 token 再解析其余部分
+        val sepIndex = tokens.indexOfFirst { it == "sep" || it == "separation" }
+        val separation: Float? =
+            if (sepIndex >= 0) {
+                val raw = args.getOrNull(sepIndex + 1)
+                    ?: return DebugCommandParseResult.Rejected("surface depth sep 后面必须跟一个米数（0 = 完全共面）")
+                val parsed = raw.toFloatOrNull()
+                if (parsed == null || parsed < 0f) {
+                    return DebugCommandParseResult.Rejected("surface depth sep 必须是非负米数（收到「$raw」）")
+                }
+                parsed
+            } else {
+                null
+            }
+        val skipped = buildSet {
+            if (sepIndex >= 0) {
+                add(sepIndex)
+                add(sepIndex + 1)
+            }
+        }
+        val rest = args.filterIndexed { index, _ ->
+            val token = tokens[index]
+            index !in skipped &&
+                token != "behind" && token != "back" && token != "room" && token != "content"
+        }
+        val first = rest.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(
+                DebugCommand.ShowDepthPrecisionChart(
+                    null,
+                    nearBehind = behind,
+                    hostInRoom = room,
+                    separationM = separation,
+                ),
+            )
+        when (first) {
+            "on", "show", "true", "1" ->
+                return DebugCommandParseResult.Accepted(
+                    DebugCommand.ShowDepthPrecisionChart(
+                        true,
+                        nearBehind = behind,
+                        hostInRoom = room,
+                        separationM = separation,
+                    ),
+                )
+            "off", "hide", "false", "0" ->
+                return DebugCommandParseResult.Accepted(DebugCommand.ShowDepthPrecisionChart(false))
+            "status", "state" ->
+                return DebugCommandParseResult.Accepted(
+                    DebugCommand.ShowDepthPrecisionChart(
+                        null,
+                        nearBehind = behind,
+                        hostInRoom = room,
+                        separationM = separation,
+                    ),
+                )
+        }
+        // `distance <米>` 与裸 `<米>` 两种写法：前者可读，后者便于脚本里直接换距离
+        val rawDistance =
+            when (first) {
+                "distance", "dist", "d" -> {
+                    if (rest.size > 2) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface depth distance 只接一个距离（收到 ${rest.size - 1} 个）",
+                        )
+                    }
+                    rest.getOrNull(1)
+                }
+                else -> {
+                    if (rest.size > 1) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface depth 只接受 on / off / 距离（米）/ behind / room / sep <米>" +
+                                "（收到「${rest.joinToString(" ")}」）",
+                        )
+                    }
+                    first
+                }
+            }
+        val distance = rawDistance?.toFloatOrNull()
+        if (distance == null || distance <= 0f) {
+            return DebugCommandParseResult.Rejected("surface depth 的距离必须是正的米数（收到「$rawDistance」）")
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.ShowDepthPrecisionChart(
+                visible = true,
+                distanceM = distance,
+                nearBehind = behind,
+                hostInRoom = room,
+                separationM = separation,
+            ),
+        )
+    }
+
+    /**
+     * `surface mm [distance <米>] [cos <余弦>] [angle <毫弧度>] [gap]`：毫米档读数。
+     *
+     * ## 为什么不读当前场景状态
+     *
+     * 读数要能**两次下发之间可比**（截图 A/B 的纪律）：眼位在真机上一直在动、在模拟器里
+     * 恒为 0（KB C58），把它混进输入会让"同一个问题"在两次读数里给出不同数字。
+     * 三个输入不给时按"档半径 30 m / 正对 / 1 mrad"取值，回执里会写出实际用了哪一组。
+     *
+     * ## 子指令
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `surface mm` / `surface mm status` | 打整段读数（档半径 / 量子 / 余量 / 让位 / 可见特征） |
+     * | `surface mm distance <米>` | 把考察距离从 30 m 改成别处（判"这一档还够不够 1 mm"） |
+     * | `surface mm cos <余弦>` | 给入射余弦（掠射时让位要放大） |
+     * | `surface mm angle <毫弧度>` | 给一个像素的张角（判"多细的起伏还有 1 px"） |
+     * | `surface mm used <毫米>` | 给某个薄壳**实际用的**法线让位，回执末尾追加合规判定（M3） |
+     * | `surface mm gap` | 只回薄壳落位，以及"这一层该不该画"（超 50 mm / 1 km 时拒绝） |
+     *
+     * 裸数字按距离处理（与 `surface depth <米>` 的写法一致），便于脚本里直接换距离。
+     *
+     * @param args `mm` 之后的参数
+     */
+    private fun parseSurfaceMillimeter(args: List<String>): DebugCommandParseResult {
+        var distanceM: Double? = null
+        var incidenceCosine: Double? = null
+        var angularTexelRad: Double? = null
+        var usedNormalOffsetMm: Double? = null
+        var placementOnly = false
+        var index = 0
+        while (index < args.size) {
+            val token = args[index].lowercase(Locale.US)
+            when (token) {
+                "status", "state" -> index += 1
+                "gap", "placement", "shell" -> {
+                    placementOnly = true
+                    index += 1
+                }
+                "used", "actual" -> {
+                    if (usedNormalOffsetMm != null) {
+                        return DebugCommandParseResult.Rejected("surface mm 的 used 给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed < 0.0) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface mm used 需要非负的毫米数（薄壳实际用的法线让位，收到「$raw」）",
+                        )
+                    }
+                    usedNormalOffsetMm = parsed
+                    index += 2
+                }
+                "distance", "dist", "d" -> {
+                    if (distanceM != null) {
+                        return DebugCommandParseResult.Rejected("surface mm 的距离给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed <= 0.0) {
+                        return DebugCommandParseResult.Rejected("surface mm distance 需要正的米数（收到「$raw」）")
+                    }
+                    distanceM = parsed
+                    index += 2
+                }
+                "cos", "cosine" -> {
+                    if (incidenceCosine != null) {
+                        return DebugCommandParseResult.Rejected("surface mm 的 cos 给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed <= 0.0 || parsed > 1.0) {
+                        return DebugCommandParseResult.Rejected("surface mm cos 需要 (0, 1] 的数（收到「$raw」）")
+                    }
+                    incidenceCosine = parsed
+                    index += 2
+                }
+                "angle", "texel" -> {
+                    if (angularTexelRad != null) {
+                        return DebugCommandParseResult.Rejected("surface mm 的 angle 给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed <= 0.0) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface mm angle 需要正的毫弧度（1 mrad ≈ 产品窗一个像素，收到「$raw」）",
+                        )
+                    }
+                    angularTexelRad = parsed / 1_000.0
+                    index += 2
+                }
+                else -> {
+                    val parsed = token.toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed <= 0.0) {
+                        return DebugCommandParseResult.Rejected(
+                            "不认识的 surface mm 参数「${args[index]}」" +
+                                "（支持 distance <米> / cos <余弦> / angle <毫弧度> / used <毫米> / gap / status）",
+                        )
+                    }
+                    if (distanceM != null) {
+                        return DebugCommandParseResult.Rejected("surface mm 只接一个距离（收到「${args[index]}」）")
+                    }
+                    distanceM = parsed
+                    index += 1
+                }
+            }
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.ShowMillimeterTier(
+                distanceM = distanceM,
+                incidenceCosine = incidenceCosine,
+                angularTexelRad = angularTexelRad,
+                usedNormalOffsetMm = usedNormalOffsetMm,
+                placementOnly = placementOnly,
+            ),
+        )
+    }
+
+    /**
+     * `surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slots <n>]`：T3 流式调度的设备侧探针。
+     *
+     * ## 为什么是"起一次 + 读回执"两条指令
+     *
+     * 装配槽位要建 9 份 625 顶点网格（模拟器上约 0.5 s/份），跑三段还要一百多帧；
+     * 同步等这条 HTTP 请求会把调试通道拖到超时。所以 `run` 只**启动**，
+     * 结果留在探针里，再发一次不带 `run` 的 `surface pin` 读整段回执。
+     *
+     * ## 子指令
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `surface pin` | 打最近一次回执（没跑过会说明怎么起） |
+     * | `surface pin run` | 起一次（异步），按默认 9 m / 305 m 各 90 帧、9 槽位 |
+     * | `surface pin alt <米>` | 悬停段高度（判"贴地那个高度常驻有几块"） |
+     * | `surface pin cruise <米>` | 巡航段高度（判"离地远了常驻归零"） |
+     * | `surface pin frames <n>` | 每段帧数（帧越多 LRU 跑得越久） |
+     * | `surface pin slots <n>` | 槽位数（小于块数时能读出"丢="的槽位裁剪） |
+     *
+     * @param args `pin` 之后的参数
+     */
+    private fun parseSurfacePin(args: List<String>): DebugCommandParseResult {
+        var run = false
+        var hoverAltitudeM: Double? = null
+        var cruiseAltitudeM: Double? = null
+        var framesPerPhase: Int? = null
+        var slotCapacity: Int? = null
+        var index = 0
+        while (index < args.size) {
+            when (val token = args[index].lowercase(Locale.US)) {
+                "run", "start", "go" -> {
+                    run = true
+                    index += 1
+                }
+                "status", "state" -> index += 1
+                "alt", "hover", "altitude" -> {
+                    if (hoverAltitudeM != null) {
+                        return DebugCommandParseResult.Rejected("surface pin 的悬停高度给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed <= 0.0) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface pin alt 需要正的米数（悬停高度，收到「$raw」）",
+                        )
+                    }
+                    hoverAltitudeM = parsed
+                    index += 2
+                }
+                "cruise", "far" -> {
+                    if (cruiseAltitudeM != null) {
+                        return DebugCommandParseResult.Rejected("surface pin 的巡航高度给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toDoubleOrNull()
+                    if (parsed == null || !parsed.isFinite() || parsed <= 0.0) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface pin cruise 需要正的米数（巡航高度，收到「$raw」）",
+                        )
+                    }
+                    cruiseAltitudeM = parsed
+                    index += 2
+                }
+                "frames", "frame" -> {
+                    if (framesPerPhase != null) {
+                        return DebugCommandParseResult.Rejected("surface pin 的帧数给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toIntOrNull()
+                    if (parsed == null || parsed <= 0) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface pin frames 需要正整数（收到「$raw」）",
+                        )
+                    }
+                    framesPerPhase = parsed
+                    index += 2
+                }
+                "slots", "capacity" -> {
+                    if (slotCapacity != null) {
+                        return DebugCommandParseResult.Rejected("surface pin 的槽位数给定了两次")
+                    }
+                    val raw = args.getOrNull(index + 1)
+                    val parsed = raw?.toIntOrNull()
+                    if (parsed == null || parsed <= 0) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface pin slots 需要正整数（收到「$raw」）",
+                        )
+                    }
+                    slotCapacity = parsed
+                    index += 2
+                }
+                else -> return DebugCommandParseResult.Rejected(
+                    "不认识的 surface pin 参数「${args[index]}」" +
+                        "（支持 run / alt <米> / cruise <米> / frames <n> / slots <n>）",
+                )
+            }
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.ShowTerrainPinning(
+                run = run,
+                hoverAltitudeM = hoverAltitudeM,
+                cruiseAltitudeM = cruiseAltitudeM,
+                framesPerPhase = framesPerPhase,
+                slotCapacity = slotCapacity,
+            ),
+        )
+    }
+
+    /**
+     * `surface attitude <航向°> <俯仰°> [翻滚°]`：解算并执行天体表面姿态。
+     *
+     * 角度**不在这里取模 / 钳位**，只校验"是有限数、在物理可解释范围内"：
+     * - 航向：任意有限数（执行端按 360° 取模，`-90` = `270`）；
+     * - 俯仰：`-90…90`（超过 90 已越过天顶，航向翻转，读数不再是同一种含义）；
+     * - 翻滚：`-180…180`。
+     *
+     * 越界直接拒而不是悄悄钳制：钳制会让人以为"指令生效了但画面没变"。
+     *
+     * @param args `attitude` 之后的参数
+     */
+    private fun parseSurfaceAttitude(args: List<String>): DebugCommandParseResult {
+        if (args.size < 2 || args.size > 3) {
+            return DebugCommandParseResult.Rejected(
+                "surface attitude 需要 2–3 个角度（度）：航向 俯仰 [翻滚]，例如 `surface attitude 90 0`",
+            )
+        }
+        val angles =
+            args.map { text ->
+                text.toDoubleOrNull()?.takeIf { it.isFinite() }
+                    ?: return DebugCommandParseResult.Rejected("角度必须是数字（当前「$text」）")
+            }
+        val heading = angles[0]
+        val pitch = angles[1]
+        val roll = angles.getOrElse(2) { 0.0 }
+        if (pitch < -90.0 || pitch > 90.0) {
+            return DebugCommandParseResult.Rejected("俯仰必须在 −90…90 度之间（当前 $pitch）")
+        }
+        if (roll < -180.0 || roll > 180.0) {
+            return DebugCommandParseResult.Rejected("翻滚必须在 −180…180 度之间（当前 $roll）")
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.SurfaceAttitudeCommand(
+                headingDegrees = heading,
+                pitchDegrees = pitch,
+                rollDegrees = roll,
+            ),
+        )
+    }
+
+    /**
+     * `galaxy disk [blend <add|opaque|alpha>] [debug <0-10>]`：底盘着色器的运行期体检。
+     *
+     * 两个开关可以单给也可以一起给；都不给时只回提示（没有状态可打：混合方式
+     * 平台侧读不回来）。
+     *
+     * @param args `disk` 之后的参数
+     */
+    private fun parseGalaxyDiskShader(args: List<String>): DebugCommandParseResult {
+        if (args.isEmpty()) {
+            return DebugCommandParseResult.Rejected(
+                "galaxy disk 需要参数：`galaxy disk blend add|opaque|alpha` 或 `galaxy disk debug 0-10`",
+            )
+        }
+        var blend: String? = null
+        var debugMode: Float? = null
+        var index = 0
+        while (index < args.size) {
+            when (val key = args[index].lowercase(Locale.US)) {
+                "blend" -> {
+                    val value = args.getOrNull(index + 1)?.lowercase(Locale.US)
+                        ?: return DebugCommandParseResult.Rejected("galaxy disk blend 需要一个模式（add / opaque / alpha）")
+                    if (value != "add" && value != "opaque" && value != "alpha" && value != "transparent") {
+                        return DebugCommandParseResult.Rejected("不认识的混合模式「$value」（add / opaque / alpha）")
+                    }
+                    blend = value
+                    index += 2
+                }
+                "debug" -> {
+                    val value = args.getOrNull(index + 1)?.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected("galaxy disk debug 需要一个 0–10 的数")
+                    debugMode = value
+                    index += 2
+                }
+                else -> return DebugCommandParseResult.Rejected("galaxy disk 不认识的参数「$key」（blend / debug）")
+            }
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.TuneGalaxyDiskShader(blend, debugMode))
+    }
+
+    /**
+     * `galaxy chart [on|off]` / `galaxy chart <距离…>`：距离测试图（P0 探针）。
+     *
+     * 无参数 = 一行状态。带数字 = 按这套距离**重建**（验远平面的拐点时改距离表即可，
+     * 不必改代码重装）。建一次要一次 `createWithMeshModel`（实测 29 ms），
+     * 所以显隐与重建是两件事：`on` 建好之后就只是显示。
+     *
+     * @param args `chart` 之后的参数（一个 on / off，或 1–6 个距离米数）
+     */
+    private fun parseGalaxyDistanceChart(args: List<String>): DebugCommandParseResult {
+        val first = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.ShowGalaxyDistanceChart(null))
+        val distances = args.mapNotNull { it.toFloatOrNull() }
+        if (distances.size == args.size) {
+            if (distances.any { it <= 0f }) {
+                return DebugCommandParseResult.Rejected("galaxy chart 的距离必须为正（米）")
+            }
+            return DebugCommandParseResult.Accepted(
+                DebugCommand.ShowGalaxyDistanceChart(visible = true, distancesM = distances),
+            )
+        }
+        if (args.size > 1) {
+            return DebugCommandParseResult.Rejected("galaxy chart 只接受一个 on / off，或一串距离（米）")
+        }
+        return when (first) {
+            "on", "show", "true", "1" ->
+                DebugCommandParseResult.Accepted(DebugCommand.ShowGalaxyDistanceChart(true))
+            "off", "hide", "false", "0" ->
+                DebugCommandParseResult.Accepted(DebugCommand.ShowGalaxyDistanceChart(false))
+            else -> DebugCommandParseResult.Rejected("galaxy chart 只接受 on / off 或距离表（收到「$first」）")
+        }
+    }
+
+    /**
+     * `galaxy approach [星系id] [倍率]` / `galaxy approach off`：逼近演示。
+     *
+     * 星系 id 里可能有 `:`（`galaxy:xxx`），而参数按空格切，所以 id 不含空格即可；
+     * 只给一个数字时按倍率解释（`galaxy approach 0.5` = 放慢一倍、目标用当前锁定的）。
+     *
+     * @param args `approach` 之后的参数
+     */
+    /**
+     * `galaxy sky [星系id]`：只烘一次内部天图，返回耗时与锚点读数。
+     *
+     * @param args `sky` 之后的参数（最多一个 id）
+     */
+    private fun parseGalaxySky(args: List<String>): DebugCommandParseResult {
+        if (args.size > 1) return DebugCommandParseResult.Rejected("galaxy sky 最多一个参数：星系id")
+        return DebugCommandParseResult.Accepted(DebugCommand.BakeGalaxySky(args.firstOrNull()))
+    }
+
+    /**
+     * `sky follow status`：只读地打一行天球跟随状态。
+     *
+     * 为什么单独一个动词而不是挂在 `galaxy` 下面：跟随的对象是**天球**，
+     * 已经与"给某个星系烘一张图"是两件事；将来还会有 `sky follow reset` 这类动作。
+     *
+     * @param args `sky` 之后的参数，目前只接受 `follow status`
+     */
+    private fun parseSky(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == "cloud") {
+            // `sky cloud <on|off>`：云穹顶 A/B 取证（见 `SetCloudDomeVisible` 的理由）
+            val value = args.getOrNull(1)?.lowercase(Locale.US) ?: "status"
+            if (args.size > 2) return DebugCommandParseResult.Rejected("sky cloud 只接一个 on|off")
+            return when (value) {
+                "on" -> DebugCommandParseResult.Accepted(DebugCommand.SetCloudDomeVisible(true))
+                "off" -> DebugCommandParseResult.Accepted(DebugCommand.SetCloudDomeVisible(false))
+                else -> DebugCommandParseResult.Rejected("sky cloud 只接 on / off")
+            }
+        }
+        if (subject == "puffs") {
+            // `sky puffs <on|off>`：云团粒子层的单独 A/B（与 `sky cloud` 分开的理由见 DebugCommand）
+            val value = args.getOrNull(1)?.lowercase(Locale.US) ?: "status"
+            if (args.size > 2) return DebugCommandParseResult.Rejected("sky puffs 只接一个 on|off")
+            return when (value) {
+                "on" -> DebugCommandParseResult.Accepted(DebugCommand.SetCloudPuffsVisible(true))
+                "off" -> DebugCommandParseResult.Accepted(DebugCommand.SetCloudPuffsVisible(false))
+                else -> DebugCommandParseResult.Rejected("sky puffs 只接 on / off")
+            }
+        }
+        if (subject == "procedural") {
+            if (args.size > 1) return DebugCommandParseResult.Rejected("sky procedural 不接受参数")
+            return DebugCommandParseResult.Accepted(DebugCommand.ApplyProceduralSkyProbe)
+        }
+        if (subject == "fail") {
+            // `sky fail [星系id]`：把天图判成烘不出来，验"失败就改黑底"这条支路
+            if (args.size > 2) return DebugCommandParseResult.Rejected("sky fail 最多一个参数：星系id")
+            return DebugCommandParseResult.Accepted(DebugCommand.SkyBakeFail(args.getOrNull(1)))
+        }
+        if (subject != "follow") {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 sky 子指令「${subject ?: ""}」（支持 `sky follow status` / `sky procedural` / `sky fail`）",
+            )
+        }
+        val rest = args.drop(1)
+        if (rest.size == 1 && rest[0].lowercase(Locale.US) == "status") {
+            return DebugCommandParseResult.Accepted(DebugCommand.ShowSkyFollowStatus)
+        }
+        return DebugCommandParseResult.Rejected("sky follow 目前只支持 `status`")
+    }
+
+    /**
+     * `shear curtain <normal|flip>`：把红移 / 蓝移水幕相对航向翻 180°。
+     *
+     * ## 为什么是"shear curtain"而不是单独一个动词
+     *
+     * `shear` 是疾驰档（[com.spacetraveler.warp.WarpShearVision]）的调试面，
+     * 水幕只是它下面的一个部件。将来 `shear status` / `shear lens` 这类读数也挂这里，
+     * 不必每加一项就占一个顶级动词。
+     *
+     * 只认两个字面值：这里没有数值可调，"翻不翻"是二值，多一个别名就多一条没验证的路径。
+     *
+     * @param args `shear` 之后的参数
+     */
+    private fun parseShear(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == "tier") {
+            val name = args.getOrNull(1)?.lowercase(Locale.US)
+                ?: return DebugCommandParseResult.Rejected("shear tier 需要档位名，或用 auto 恢复")
+            if (args.size > 2) {
+                return DebugCommandParseResult.Rejected("shear tier 只接受一个参数（多了 ${args.size - 2} 个）")
+            }
+            if (name == "auto" || name == "off" || name == "real") {
+                return DebugCommandParseResult.Accepted(DebugCommand.SetShearCurtainTier(null))
+            }
+            val tier =
+                resolveTierName(name)
+                    ?: return DebugCommandParseResult.Rejected("不认识的档位「$name」（或写 auto）")
+            return DebugCommandParseResult.Accepted(DebugCommand.SetShearCurtainTier(tier))
+        }
+        if (subject != "curtain") {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 shear 子指令「${subject ?: ""}」" +
+                    "（支持 `shear curtain normal|flip` / `shear tier <档位名|auto>`）",
+            )
+        }
+        val mode = args.getOrNull(1)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("shear curtain 需要 normal 或 flip")
+        if (args.size > 2) {
+            return DebugCommandParseResult.Rejected("shear curtain 只接受一个参数（多了 ${args.size - 2} 个）")
+        }
+        return when (mode) {
+            "normal", "auto", "off" -> DebugCommandParseResult.Accepted(DebugCommand.SetShearCurtainFlip(false))
+            "flip", "reverse", "on" -> DebugCommandParseResult.Accepted(DebugCommand.SetShearCurtainFlip(true))
+            else -> DebugCommandParseResult.Rejected("shear curtain 只接受 normal / flip（收到「$mode」）")
+        }
+    }
+
+    private fun parseGalaxyApproach(args: List<String>): DebugCommandParseResult {        val first = args.firstOrNull()?.lowercase(Locale.US)
+        if (first == "off" || first == "stop" || first == "clear") {
+            if (args.size > 1) return DebugCommandParseResult.Rejected("galaxy approach off 不接受参数")
+            return DebugCommandParseResult.Accepted(DebugCommand.StopGalaxyApproachDemo)
+        }
+        if (args.size > 2) return DebugCommandParseResult.Rejected("galaxy approach 最多两个参数：星系id、倍率")
+        var galaxyId: String? = null
+        var speed = 1.0
+        for (argument in args) {
+            val parsedSpeed = argument.toDoubleOrNull()
+            if (parsedSpeed != null) {
+                if (parsedSpeed < 0.1 || parsedSpeed > 4.0) {
+                    return DebugCommandParseResult.Rejected("倍率要在 0.1–4.0 之间（收到「$argument」）")
+                }
+                speed = parsedSpeed
+            } else {
+                galaxyId = argument
+            }
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.PlayGalaxyApproachDemo(galaxyId, speed))
+    }
+
+    /**
+     * `galaxy boundary [status|cross]`：盘外边界（需求 1b 的产品触发条件）。
+     *
+     * - `status`（缺省）：一行读数（是否跟踪 / 原始半径 / 边界 / 已飞里程）
+     * - `cross`：立即按"飞出盘外"的规则清层级 —— 真的飞出去要几小时，取证不能等
+     *
+     * @param args `boundary` 之后的参数（最多一个）
+     */
+    private fun parseGalaxyBoundary(args: List<String>): DebugCommandParseResult {
+        if (args.size > 1) {
+            return DebugCommandParseResult.Rejected("galaxy boundary 最多一个参数：status / cross")
+        }
+        val action = args.firstOrNull()?.lowercase(Locale.US) ?: "status"
+        return when (action) {
+            "status" -> DebugCommandParseResult.Accepted(DebugCommand.ShowGalaxyBoundaryStatus)
+            "cross" -> DebugCommandParseResult.Accepted(DebugCommand.CrossGalaxyBoundary)
+            else -> DebugCommandParseResult.Rejected(
+                "galaxy boundary 只认 status / cross（收到「$action」）",
+            )
+        }
+    }
+
+    /**
+     * `galaxy leave [星系id] [倍率] [hold <秒>]` / `galaxy leave off`：星系离别演示（需求 1b）。
+     *
+     * ## 星系 id 里有空格怎么办
+     *
+     * 星系 id 是形如 `galaxy:Milky Way` 的字符串（**带空格**），而指令按空格切词。
+     * 所以这里把"不是数字的那些词"重新拼回一个 id：`galaxy leave Milky Way 0.5`
+     * 等价于 `galaxy leave galaxy:Milky Way 0.5`（缺 `galaxy:` 前缀时补上）。
+     * 逼近指令没有做这件事（它只接受单 token id）—— 那条路径的 id 通常来自
+     * 锁定目标，不需要手打。
+     *
+     * @param args `leave` 之后的参数
+     */
+    private fun parseGalaxyDeparture(args: List<String>): DebugCommandParseResult {
+        val first = args.firstOrNull()?.lowercase(Locale.US)
+        if (first == "off" || first == "stop" || first == "clear") {
+            if (args.size > 1) return DebugCommandParseResult.Rejected("galaxy leave off 不接受参数")
+            return DebugCommandParseResult.Accepted(DebugCommand.StopGalaxyDepartureDemo)
+        }
+        var speed = 1.0
+        var holdSeconds: Double? = null
+        val idWords = mutableListOf<String>()
+        val tokens = ArrayDeque(args)
+        while (tokens.isNotEmpty()) {
+            val argument = tokens.removeFirst()
+            if (argument.lowercase(Locale.US) == "hold") {
+                val next = tokens.firstOrNull()
+                    ?: return DebugCommandParseResult.Rejected("`galaxy leave … hold` 后面要跟秒数（0–5）")
+                val seconds = next.toDoubleOrNull()
+                    ?: return DebugCommandParseResult.Rejected("hold 的秒数必须是数字（收到「$next」）")
+                if (seconds < 0.0 || seconds > 5.0) {
+                    return DebugCommandParseResult.Rejected("hold 的秒数要在 0–5 之间（收到「$next」）")
+                }
+                holdSeconds = seconds
+                tokens.removeFirst()
+                continue
+            }
+            val parsedSpeed = argument.toDoubleOrNull()
+            if (parsedSpeed != null) {
+                if (parsedSpeed < 0.1 || parsedSpeed > 4.0) {
+                    return DebugCommandParseResult.Rejected("倍率要在 0.1–4.0 之间（收到「$argument」）")
+                }
+                speed = parsedSpeed
+            } else {
+                idWords += argument
+            }
+        }
+        if (idWords.isEmpty()) {
+            // 不带 id = 用当前所在星系（最常用：它就是"刚离开的那一颗"）
+            return DebugCommandParseResult.Accepted(
+                DebugCommand.PlayGalaxyDepartureDemo(null, speed, holdSeconds),
+            )
+        }
+        val joined = idWords.joinToString(" ")
+        val galaxyId = if (joined.contains(':')) joined else "galaxy:$joined"
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.PlayGalaxyDepartureDemo(galaxyId, speed, holdSeconds),
+        )
     }
 
     /**
@@ -1096,8 +3224,8 @@ object DebugCommandParser {
     /** 半角上限：90° 时 `d = R / sinθ` 退化成"船在天体球心"，没有意义。 */
     private const val MAX_HALF_ANGLE_DEG = 89.9
 
-    /** `arrival` 的默认半角：与产品到站约定一致（`SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG`）。 */
-    private const val DEFAULT_ARRIVAL_HALF_ANGLE_DEG = 14.0
+    /** `arrival` 的默认半角：与产品到站约定一致（`SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG` = 30°，全角 60°）。 */
+    private const val DEFAULT_ARRIVAL_HALF_ANGLE_DEG = 30.0
 
     /** 单轴转向上限（度）：超过半圈等价于反方向转，只会让人误判符号对不对。 */
     private const val MAX_TURN_DEGREES = 180f
@@ -1120,6 +3248,65 @@ object DebugCommandParser {
      * 又比房间进深（3–4 m）小得多，不会跑到"另一间房"的语境里。
      */
     private const val PORTHOLE_PROBE_STANDOFF_M = 0.5f
+
+    /**
+     * `porthole move` 单次位移上限（米）。
+     *
+     * 5 m 大于任何舱内墙面半宽：正常"挪一步"是 5 cm（平板按钮的步长），
+     * 超过 5 m 只可能是把单位写错（0.05 写成 5）—— 那种输入会让窗飞出房间。
+     */
+    private const val MAX_PORTHOLE_MOVE_M = 5f
+
+    /**
+     * `porthole stack` 单条指令最多叠几次。
+     *
+     * 12 = 两倍图元上限（6）：一次请求就能把"叠到上限被拒"整条路径走完，
+     * 又不至于让手滑输入（`stack 1000`）在模拟器上连跑几千次编辑。
+     */
+    private const val MAX_PORTHOLE_STACK = 12
+
+    /**
+     * `porthole attach` 的方位别名 → `SurfaceKind` 枚举名。
+     *
+     * 值必须是 `SurfaceKind.valueOf` 认识的名字；中文别名只为现场手敲方便，不另造一套方位。
+     */
+    private val PORTHOLE_WALL_ALIASES: Map<String, String> =
+        mapOf(
+            "front" to "FRONT",
+            "前" to "FRONT",
+            "前墙" to "FRONT",
+            "back" to "BACK",
+            "rear" to "BACK",
+            "后" to "BACK",
+            "后墙" to "BACK",
+            "left" to "LEFT",
+            "左" to "LEFT",
+            "左墙" to "LEFT",
+            "right" to "RIGHT",
+            "右" to "RIGHT",
+            "右墙" to "RIGHT",
+            "floor" to "FLOOR",
+            "地" to "FLOOR",
+            "地板" to "FLOOR",
+            "ceiling" to "CEILING",
+            "顶" to "CEILING",
+            "天花板" to "CEILING",
+        )
+
+    /**
+     * `surface gpu debug` 的档位上限。
+     *
+     * 必须与 `planetSurface.glsl` 的 `debugMode` 分支数和
+     * `PlanetSurfaceShaderSurface.DEBUG_MODE_MAX` 一致
+     * （当前 29 = 程序化地貌单元可视化（P2-B5b）；28 = 真实反照率采样原样输出（P2-B4 标定）；27 = `gl_FragCoord` 通道体检（BUG-0154 取证）；26 = 逐片元 `fragPos` 本身；
+     * 25 = 中心/北/东三路采样原样输出（P3）；
+     * 24 = 真实高程开关（P3）；
+     * 23 = 邻域采样对拍（P3 · N1）；22 = 整幅 DEM 预览（P2）；21 = DEM 灰度 ×0.5（P2 传输标定）；
+     * 20 = DEM 高程灰度（P2）；19 = 节点图 uv 对拍（P1）；18 = 贴图连线求值阶段（P0）；
+     * 17 = 窗心方向与是否命中；16 = 眼→球心方向）。
+     * 超范围直接拒，不悄悄钳制：钳到 0 会让人误以为"换档没生效"。
+     */
+    private const val DEBUG_MODE_MAX = 29f
 
     private val WHITESPACE = Regex("\\s+")
 }

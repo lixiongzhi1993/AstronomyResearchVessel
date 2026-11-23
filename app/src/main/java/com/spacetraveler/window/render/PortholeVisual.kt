@@ -228,14 +228,31 @@ class PortholeVisual private constructor(
         updateHandles(record, record.anchor, isReal)
     }
 
-    /** 释放全部网格与实体。只在舷窗被删除或场景销毁时调用。 */
+    /**
+     * 释放全部网格与实体。只在舷窗被删除或场景销毁时调用。
+     *
+     * ## 顺序：先销毁实体，再关原生资源
+     *
+     * 窗面 / 边框 / 轮廓线 / 控制点小球都是 [root] 的子实体，它们的网格与材质
+     * （`handleMesh` 与 `ownedMaterials` 里的每一项）都被这些实体引用着。
+     * 反过来写就是"关掉还在被场景图引用的资源"，与 BUG-0091 / BUG-0092 同一形态；
+     * 项目里的正确写法见 `PortholeScene.removeUniverseWorld`。
+     *
+     * ## 幂等
+     *
+     * 关完一律置 `null` / `clear()`，重复调用只剩判空。
+     */
     fun destroy() {
+        // ① 实体先离场：`destroy()` 连同子树一起销毁（窗面 / 边框 / 轮廓线 / 小球）
+        runCatching { root.destroy() }
+        // ② 网格归还：面 / 边 / 轮廓各一份，小球共用 `handleMesh`
         face?.close()
         band?.close()
         outlineLine?.close()
         face = null
         band = null
         outlineLine = null
+        // 兜底：若平台没有连子树一起销毁，上面的 `root.destroy()` 不会覆盖到小球
         handleEntities.forEach { entity -> runCatching { entity.destroy() } }
         handleEntities.clear()
         handleMesh?.let { mesh -> runCatching { mesh.close() } }
@@ -243,15 +260,14 @@ class PortholeVisual private constructor(
         fillMaterials.clear()
         outlineMaterials.clear()
         bandMaterials.clear()
-        // 本扇窗自己持有的材质已转 global：平台不再随实体回收，必须在这里逐个关闭
-        // （漏掉就会每次删窗 / 换墙重建漏一份，KB C30）。`realFaceMaterial` 由
-        // `PortholeSpace` 持有，不在这里关。
+        // ③ 材质最后关：本扇窗自己持有的材质已转 global，平台不再随实体回收，
+        // 必须在这里逐个关闭（漏掉就会每次删窗 / 换墙重建漏一份，KB C30）。
+        // `realFaceMaterial` 由 `PortholeSpace` 持有，不在这里关。
         ownedMaterials.forEach { material ->
             runCatching { material.close() }
                 .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: 舷窗 id=$recordId 释放材质失败 -> ${it.message}") }
         }
         ownedMaterials.clear()
-        runCatching { root.destroy() }
     }
 
     /** 把 root 摆到锚点并转向墙面。锚点没变时跳过。 */
@@ -799,7 +815,13 @@ private fun placeholderMaterial(): Material =
         setApplyToneMapping(false)
     }
 
-/** 整个 root 沿法线往房间里推的距离（米）：2 mm，避开墙面网格的深度冲突。 */
+/**
+ * 整个 root 沿法线往房间里推的距离（米）：2 mm，避开墙面网格的深度冲突。
+ *
+ * **与毫米档的"薄壳让位"无关**：那是行星地表（眼距几十米、深度量子毫米级）的规则，
+ * 由 `MillimeterTier.placementFor` 给；这里是 Room 容器内的墙（眼距 ≤ 2.5 m、量子 < 1 µm）。
+ * 见 `docs/design/millimeter-tier.md` §4.4。
+ */
 private const val ROOT_LIFT_OFF_NORMAL_M = 0.002f
 
 /**

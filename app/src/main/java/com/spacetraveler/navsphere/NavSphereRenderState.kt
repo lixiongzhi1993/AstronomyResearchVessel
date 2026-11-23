@@ -1,6 +1,6 @@
 package com.spacetraveler.navsphere
 
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 
 /**
@@ -41,6 +41,7 @@ import com.spacetraveler.math.Vec3
  * @property targetBadges 本帧要画的指向箭头（已按权重分档、已剔除可见区内的目标）
  * @property targetVisibleHalfAngleDegrees 目标可见范围（半角，度）；只用于预览圆与状态行
  * @property targetVisiblePreviewActive 是否正在拖"目标可见范围"滑块（拖时画出预览圆）
+ * @property targetReadout 准星右侧的锁定读数（简名 / 距离）；`null` = 没有锁定，整块字不画
  */
 data class NavSphereRenderState(
     val centerM: Vec3,
@@ -56,6 +57,7 @@ data class NavSphereRenderState(
     val targetBadges: List<NavTargetBadge> = emptyList(),
     val targetVisibleHalfAngleDegrees: Float = NavSphereSpec.TARGET_VISIBLE_HALF_ANGLE_DEFAULT_DEGREES,
     val targetVisiblePreviewActive: Boolean = false,
+    val targetReadout: NavTargetReadout? = null,
 )
 
 /**
@@ -67,6 +69,7 @@ data class NavSphereRenderState(
  * @property targetArrows 目标指向箭头：线条可见 **且** 至少有一支箭头
  * @property targetDots 目标光点：线条可见 **且** 至少有一个目标
  * @property targetVisiblePreview 可见范围预览圆：线条可见 **且** 正在拖滑块
+ * @property targetReadout 锁定读数：线条可见 **且** 有锁定目标（`hud hide` 一起收）
  */
 data class NavSphereLayerVisibility(
     val reticle: Boolean,
@@ -75,6 +78,7 @@ data class NavSphereLayerVisibility(
     val targetArrows: Boolean = false,
     val targetDots: Boolean = false,
     val targetVisiblePreview: Boolean = false,
+    val targetReadout: Boolean = false,
 )
 
 /**
@@ -91,8 +95,7 @@ data class NavSphereLayerVisibility(
  *
  * @param state 本帧渲染态；`null`（整层不画）时各层全 `false`
  */
-fun navSphereLayerVisibility(state: NavSphereRenderState?): NavSphereLayerVisibility {
-    if (state == null) {
+fun navSphereLayerVisibility(state: NavSphereRenderState?): NavSphereLayerVisibility {    if (state == null) {
         return NavSphereLayerVisibility(
             reticle = false,
             anchorModel = false,
@@ -100,6 +103,7 @@ fun navSphereLayerVisibility(state: NavSphereRenderState?): NavSphereLayerVisibi
             targetArrows = false,
             targetDots = false,
             targetVisiblePreview = false,
+            targetReadout = false,
         )
     }
     return NavSphereLayerVisibility(
@@ -110,5 +114,42 @@ fun navSphereLayerVisibility(state: NavSphereRenderState?): NavSphereLayerVisibi
         targetArrows = state.linesVisible && state.targetBadges.isNotEmpty(),
         targetDots = state.linesVisible && state.targetMarkers.isNotEmpty(),
         targetVisiblePreview = state.linesVisible && state.targetVisiblePreviewActive,
+        // 读数与目标光点同一道门：`hud hide` 的用途是拍干净的场景图，字也是叠加层
+        targetReadout = state.linesVisible && state.targetReadout != null,
     )
 }
+
+/**
+ * 球面线条这一帧到底画不画：`nav lines on|off|auto` 与 `hud hide` 的唯一交汇处。
+ *
+ * ## 为什么抽成纯函数（BUG-0162）
+ *
+ * 录像要验准星 / 逃逸圈，而 `hud hide` 原本把它们和 2D 面板一起收掉 ——
+ * 一个总开关让"画面干净"与"验得到"互斥。拆开之后有两份输入：
+ * 录制 / 取证显式的 [override]，与玩家的 `hud hide` 状态。
+ * 写在这里而不是组合根里，是为了让三种组合都能在 JVM 里断言：
+ * 强制开时不受 `hud hide` 影响；`null` 时才回到"跟随 HUD"的历史语义。
+ *
+ * @param hudPanelHidden 玩家的 `hud hide` 状态（`true` = 面板整块隐藏）
+ * @param override `true` / `false` = 显式开关；`null` = 跟随 [hudPanelHidden]
+ * @return 是否画准星 / 逃逸圈 / 目标标记 / 读数
+ */
+fun navSphereLinesVisible(hudPanelHidden: Boolean, override: Boolean?): Boolean =
+    override ?: !hudPanelHidden
+
+/**
+ * 线条开关的**人读文本**：`nav status` 的读数与 `nav lines …` 的确认行共用一份。
+ *
+ * 两处各写一份时出现了 `跟随HUD` / `跟随 HUD` 的差异（2026-11-21 实测），
+ * 录像脚本按文本判断状态就会漏匹配，所以收成一个纯函数。
+ *
+ * @param override `true` / `false` = 显式开关；`null` = 跟随 `hudPanelHidden`
+ * @param hudPanelHidden 玩家的 `hud hide` 状态
+ * @return 形如 `开（强制）` / `关（强制）` / `跟随 HUD（开）`
+ */
+fun navLinesModeText(override: Boolean?, hudPanelHidden: Boolean): String =
+    when (override) {
+        true -> "开（强制）"
+        false -> "关（强制）"
+        null -> if (navSphereLinesVisible(hudPanelHidden, null)) "跟随 HUD（开）" else "跟随 HUD（关）"
+    }

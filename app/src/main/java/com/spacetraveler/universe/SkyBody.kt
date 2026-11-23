@@ -17,7 +17,7 @@ import com.spacetraveler.math.Vec3
  * ## 单位约定（改这里之前先读）
  *
  * - [direction]：**天球单位方向**，与 `WarpTarget.direction` 同一个坐标系
- *   （赤道系 → Stage 坐标）。天球旋转由 `navigation/SkyFlightRig` 统一施加，
+ *   （赤道系 → Stage 坐标）。天球旋转由 `navigation/adapter/SkyFlightRig` 统一施加，
  *   本类不做任何姿态运算。
  * - [halfAngleDegrees]：**半角**（度），不是直径。四边形半边长的角。
  * - [red] / [green] / [blue]：**已经乘过亮度**的顶点色（0–1），
@@ -37,6 +37,8 @@ import com.spacetraveler.math.Vec3
  *   恒星 / 星系自己发光，没有"相位"这一说，所以它们留 `null`。
  *   注意方向是**从天体出发**（不是从眼睛出发）：`SystemSkyFromCruise` 由系内局部坐标
  *   `主星位置 − 天体位置` 算出，两只眼睛看到的是同一份数据。
+ *   **模长必须是 1**：`BodyImpostorMesh` 拿它直接做三个点积，模长会等比缩放亮度
+ *   （生产方 `SystemSkyFromCruise.localToStage` 负责归一化，见 BUG-0066）。
  */
 data class SkyBody(
     val direction: Vec3,
@@ -47,6 +49,31 @@ data class SkyBody(
     val kind: SkyBodyKind,
     val label: String,
     val sunDirectionStage: Vec3? = null,
+    /**
+     * 这个光点对应**哪一个可锁定目标**（`WarpTarget.id`）；`null` = 只是装饰光点。
+     *
+     * ## 为什么要有它
+     *
+     * 窗外天体与锁定目标表是两份数据，旧约定靠**位置**对齐（"中心在前、行星按半长轴升序"）。
+     * 那种约定在只有一个生产者时勉强成立，一旦多出卫星（母行星 + 卫星是两级的），
+     * 位置错一格就会把"月球的视方向"配到"木星"这个 id 上 —— 玩家指着月亮锁到木星。
+     *
+     * 现在由**生产者**自己写 id，`systemBodyTargetsOf` 按 id 取，位置只作兜底。
+     * 中心天体写 `centerDesignationOf(systemId)`（恒星级代号），行星 / 卫星写自己的名字 ——
+     * 与 `WarpTarget.id` 的生成规则逐字相同。
+     */
+    val bodyId: String? = null,
+    /**
+     * 这颗天体在窗外圆面（T0）上用**哪个图集槽**画。
+     *
+     * 六个槽：`GENERIC`（只有强度，颜色靠顶点色）/ `EARTH`（真实反照率）/ `GAS_GIANT` /
+     * `ICE_GIANT` / `DESERT` / `ICE`（后四个是程序化烘进图集的底色 + 条带）。
+     * 真实地球用 [BodyDiscSkin.EARTH]；其余**由
+     * [com.spacetraveler.universe.BodyDiscSkinRules] 按 `PlanetKind` 与气候带决定** ——
+     * 生产者（`SystemSkyFromCruise` / `SystemSkyLayout`）只调那条规则，
+     * `BodyImpostorMesh` 只负责把 UV 平移进槽里，装配逻辑完全不区分天体。
+     */
+    val discSkin: BodyDiscSkin = BodyDiscSkin.GENERIC,
 ) {
     /**
      * 是否是**恒星**（有光球的那一类）。
@@ -59,6 +86,39 @@ data class SkyBody(
 
     /** 两个天体是否几乎在同一条视线上（调试 / 去重判断用，单位度）。 */
     fun angularSeparationDegrees(other: SkyBody): Float = angularDistanceDegrees(direction, other.direction)
+
+    /**
+     * 这个光点是不是行星 / 卫星表里名叫 [bodyName] 的那一颗。
+     *
+     * ## 为什么不能只比 [label]（BUG-0117）
+     *
+     * `label` 是**显示名**：虚拟行星系（生成器产出的那些 `(虚拟)未知…`）里它是
+     * `VirtualDesignation.planetNameOf(...)` 的代号，而 `Planet.name` 是
+     * `"$systemId $letter"`（例：`debug-planet-ahead-4-0 c`）——**两者不是同一个串**。
+     * 只比 `label` 的调用方（T2 曲壳带的天体认领曾这么写）在虚拟系里永远匹配不到行星，
+     * 于是曲壳带对整个生成宇宙都不进入，窗外面停在画不动的球面代理上。
+     *
+     * 身份键由生产者写在 [bodyId]（与 `WarpTarget.id` 同规则）；**有 `bodyId` 时就只认它**，
+     * 只有老快照（`bodyId == null`）才退回比 `label`——这正是 `systemBodyTargetsOf`
+     * 已经采用的口径（"生产者自己写的那一份"优先，位置 / 名字只作兜底）。
+     *
+     * @param bodyName 行星 / 卫星的 `name`（生成器或星表给的那一个）
+     * @return 同一颗天体时为 `true`
+     */
+    fun matchesBodyName(bodyName: String): Boolean = bodyId?.equals(bodyName) ?: (label == bodyName)
+
+    /**
+     * 这个光点是不是名叫 [name] 的那一颗 —— **显示名与生产者名两种口径都收**。
+     *
+     * 只给"调用方两头都可能是不同来源"的**只读**路径用（调试读数、调试指令解算）：
+     * 圆面的 key 是生产者名（`Planet.name`），调试指令传的是显示名，两边都会找同一个方法。
+     * 领域判定（代理认领 / 航线校验 / T2 认领）仍然只许用 [matchesBodyName]：
+     * 那里"两种都收"会把显示代号误当成身份键，正是 BUG-0117 / BUG-0180 的老路。
+     *
+     * @param name 显示名**或**生产者给的天体名
+     * @return 任一口径命中时为 `true`
+     */
+    fun matchesLabelOrBodyName(name: String): Boolean = label == name || matchesBodyName(name)
 }
 
 /**
@@ -87,6 +147,9 @@ enum class SkyBodyKind(val label: String) {
     /** 黑洞：可见光只有阴影（近黑圆面）+ 吸积盘亮环，没有光球。 */
     BLACK_HOLE("黑洞"),
 
+    /** 白矮星：高温致密表面（约 12 000 K），没有米粒与日珥；热辐射光晕仍在。 */
+    WHITE_DWARF("白矮星"),
+
     /** 行星：小角径圆盘，永远走 impostor。 */
     PLANET("行星"),
 
@@ -105,7 +168,7 @@ enum class SkyBodyKind(val label: String) {
      * 那边判的是"锁定与 HUD 读什么" —— 两层各自需要，不能互相 import。
      */
     val isSystemCenter: Boolean
-        get() = this == STAR || this == NEUTRON_STAR || this == BLACK_HOLE
+        get() = this == STAR || this == NEUTRON_STAR || this == BLACK_HOLE || this == WHITE_DWARF
 }
 
 /**
@@ -121,4 +184,5 @@ fun centerKindToSkyBodyKind(centerKind: SystemCenterKind): SkyBodyKind =
         SystemCenterKind.STAR -> SkyBodyKind.STAR
         SystemCenterKind.NEUTRON_STAR -> SkyBodyKind.NEUTRON_STAR
         SystemCenterKind.BLACK_HOLE -> SkyBodyKind.BLACK_HOLE
+        SystemCenterKind.WHITE_DWARF -> SkyBodyKind.WHITE_DWARF
     }

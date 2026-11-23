@@ -1,23 +1,9 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
-
-/**
- * 一颗行星在 T2 曲壳带里用哪种**表面着色器**。
- *
- * ## 为什么在 `surface` 里另立一个枚举
- *
- * 生成侧的 `PlanetKind` 还有"矮行星 / 卫星"这类纯叙事分类，而着色只关心
- * "有没有固体地表、有没有云顶"这一件事。把两者绑成一个枚举会让 `surface`
- * 反向依赖生成侧；组合根做一次映射即可（`PlanetKind.GAS_GIANT → GAS_GIANT`，其余 `ROCKY`）。
- */
-enum class PlanetSurfaceKind {
-    /** 岩质 / 冰质：`TerrainHeightField` + `SurfaceColorizer`。 */
-    ROCKY,
-
-    /** 气巨 / 冰巨：没有固体表面，最低一层是云顶（`landing-next-implementation-plan.md` §3.5）。 */
-    GAS_GIANT,
-}
+import com.spacetraveler.planet.PlanetSurfaceKind
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.surface.gpu.PlanetSurfaceShaderRequest
 
 /**
  * T2 曲壳带的行星星做着色器工厂：把"哪颗行星、在哪、往哪看"变成 [SurfaceViewPainter]。
@@ -46,6 +32,12 @@ object PlanetSurfaceView {
      * @param sunDirectionBody 指向主星的方向（天体坐标系，单位）
      * @param centerDirectionUnit 眼睛 → 天体中心的单位方向（Stage）
      * @param eyeDistanceM 眼睛到天体中心的距离（**物理米**，不是渲染米）
+     * @param terrainBaseAmplitudeM 地形基准振幅（米）。**必须与碰撞侧 `terrainFieldOf`
+     *   传的是同一个数** —— 画的地形比撞的地形高/低，表现是"撞在画面之上"或"脚陷进山里"。
+     *   行星用 [TerrainHeightField.BASE_AMPLITUDE_M]，卫星用
+     *   [TerrainHeightField.MOON_BASE_AMPLITUDE_M]（设计口径见 `landing-and-terrain.md` §5.2）
+     * @param relief 起伏来源（生成途径）；`null` = 程序化（旧行为）。
+     *   **必须与碰撞侧传同一个实例的同一 id**，否则"画的山"与"撞的山"不是同一座
      */
     fun painter(
         kind: PlanetSurfaceKind,
@@ -53,12 +45,19 @@ object PlanetSurfaceView {
         sunDirectionBody: DoubleVec3 = DEFAULT_SUN_DIRECTION_BODY,
         centerDirectionUnit: DoubleVec3,
         eyeDistanceM: Double,
+        terrainBaseAmplitudeM: Double = TerrainHeightField.BASE_AMPLITUDE_M,
+        relief: TerrainRelief? = null,
     ): SurfaceViewPainter =
         when (kind) {
             PlanetSurfaceKind.ROCKY ->
                 TerrainSurfacePainter(
                     body = body,
-                    field = TerrainHeightField.forBody(body),
+                    field =
+                        if (relief == null) {
+                            TerrainHeightField.forBody(body, terrainBaseAmplitudeM)
+                        } else {
+                            TerrainHeightField.forBody(body, terrainBaseAmplitudeM, relief)
+                        },
                     toBodyX = DoubleVec3.AXIS_X,
                     toBodyY = DoubleVec3(0.0, 1.0, 0.0),
                     toBodyZ = DoubleVec3(0.0, 0.0, 1.0),
@@ -67,10 +66,10 @@ object PlanetSurfaceView {
                     eyeDistanceM = eyeDistanceM,
                 )
 
-            PlanetSurfaceKind.GAS_GIANT ->
+            PlanetSurfaceKind.GAS_GIANT, PlanetSurfaceKind.ICE_GIANT ->
                 GasGiantSurfacePainter(
+                    kind = kind,
                     body = body,
-                    seed = body.seed,
                     toBodyX = DoubleVec3.AXIS_X,
                     toBodyY = DoubleVec3(0.0, 1.0, 0.0),
                     toBodyZ = DoubleVec3(0.0, 0.0, 1.0),
@@ -79,4 +78,39 @@ object PlanetSurfaceView {
                     eyeDistanceM = eyeDistanceM,
                 )
         }
+
+    /**
+     * 同一个行星的 **GPU 版参数**（`planetSurface.glsl` 用的那一半）。
+     *
+     * 外观必须与 [painter] **同一个来源**（`PlanetAppearanceSource.appearanceOf`）：
+     * 两条路各算一次色板的话，切档时颜色会变，而"GPU 只是换个地方算同一颗星"是这条路径
+     * 唯一能成立的理由。
+     *
+     * @param kind 表面类别
+     * @param body 天体尺度（半径 / 种子 / 大气）
+     * @param sunDirectionBody 指向主星的方向（天体坐标系）
+     * @param terrainBaseAmplitudeM 高程振幅（米）。**与碰撞侧 `terrainFieldOf` 同一个数**
+     * @param relief 起伏来源（生成途径）；`null` = 程序化。
+     *   途径读真实高程时着色器**不能**接管（GLSL 里的高度是程序化公式，与 DEM 对不上），
+     *   由 [PlanetSurfaceRecipe.supportsGpuPath] 自动退回 CPU 光栅；
+     *   途径叠了地貌时同理，但配方会**传给着色器**（[TerrainRelief.landformRecipes]）：
+     *   GLSL 的地貌块与 `TerrainLandform.kt` 逐位同源，所以足迹再小也照画
+     * @return 逐窗量（中心方向 / 眼距 / 足迹）留给 `PortholeSpace` 补
+     */
+    fun shaderRequest(
+        kind: PlanetSurfaceKind,
+        body: BodyScale,
+        sunDirectionBody: DoubleVec3 = DEFAULT_SUN_DIRECTION_BODY,
+        terrainBaseAmplitudeM: Double = TerrainHeightField.BASE_AMPLITUDE_M,
+        relief: TerrainRelief? = null,
+    ): PlanetSurfaceShaderRequest =
+        PlanetSurfaceShaderRequest(
+            appearance = PlanetAppearanceSource.appearanceOf(kind, body),
+            body = body,
+            amplitudeM = relief?.preferredAmplitudeM ?: terrainBaseAmplitudeM,
+            sunDirectionBody = sunDirectionBody,
+            usesRealElevation = relief?.usesRealElevation == true,
+            seaLevel01Override = relief?.seaLevel01Override,
+            landformRecipes = relief?.landformRecipes ?: emptyList(),
+        )
 }

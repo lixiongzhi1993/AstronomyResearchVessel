@@ -32,7 +32,7 @@ import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.flight.PadDeflection
 import com.spacetraveler.flight.PadShaping
-import com.spacetraveler.tablet.detectPanelDrag
+import com.spacetraveler.design.detectPanelDrag
 import com.spacetraveler.tablet.pointerProbe
 import kotlinx.coroutines.launch
 
@@ -51,9 +51,9 @@ import kotlinx.coroutines.launch
  *
  * ## 起拖门槛由我们自己定（不是平台的 touchSlop）
  *
- * 见 [com.spacetraveler.tablet.detectPanelDrag]：平台的 `touchSlop` 在这个面板上是
+ * 见 [com.spacetraveler.design.detectPanelDrag]：平台的 `touchSlop` 在这个面板上是
  * **64 px = 51.2 mm**，比轮盘半径（58 px）还大，盘内起拖根本不可能触发。
- * 这里改用统一的 [com.spacetraveler.tablet.PANEL_DRAG_THRESHOLD_PX]（4 px = 3.2 mm）。
+ * 这里改用统一的 [com.spacetraveler.design.PANEL_DRAG_THRESHOLD_PX]（4 px = 3.2 mm）。
  *
  * @param title 标题（"转向" / "平移"）
  * @param axesLabel 两个轴的说明（"偏航 / 俯仰"），放在标题下方

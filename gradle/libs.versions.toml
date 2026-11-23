@@ -5,8 +5,12 @@ coreKtx = "1.13.0"
 junit = "4.13.2"
 junitVersion = "1.1.5"
 espressoCore = "3.5.1"
-# PICO Spatial SDK BOM。已核实：市场最新插件 6.1.1 只能配 6.1.9（见 docs/handover/environment-setup.md §1.1）
-spatialBom = "6.1.9"
+# PICO Spatial SDK BOM。
+# 2026-11-14 起用 6.2.8（BOM 最后一次发布 2026-11-11），与插件 6.2.3、模拟器 6.2.1 同线。
+# 兼容性已核实：BOM 模块清单不变、core 533→721 类且 0 移除、tracking 无变化、
+# Stage/WindowContainer 公开成员逐条一致、minSdk 仍为 24（见 KB 02-environment.md §1.1）。
+# 回退只需把这里改回 "6.1.9"。
+spatialBom = "6.2.8"
 annotation = "1.7.0"
 appcompat = "1.6.1"
 

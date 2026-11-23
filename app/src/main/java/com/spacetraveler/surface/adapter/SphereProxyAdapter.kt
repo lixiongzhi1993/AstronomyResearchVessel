@@ -7,6 +7,7 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.SphereProxyMesh
 
 /**
@@ -83,10 +84,30 @@ fun unitSphereBoundingBox(): BoundingBox =
  *
  * **基色必须显式设成白色**：`UnlitMaterial` 的默认基色不保证是白，
  * 不是白的时候顶点色会被乘成接近黑（S0 探针踩过这条，见 `TerrainMeshBudgetProbe`）。
+ *
+ * **色调映射必须关**：平台默认 `true`，实测把 50% 灰压到 22%、纯白压到 80%（KB C56）。
+ * 球面代理与它背后的星空画在同一扇窗里（星空层都关了映射），不关就会在地平线处跳亮度台阶。
+ *
+ * ## 为什么是透明混合（2026-11-18 改，跨带淡化）
+ *
+ * 原来是 `BlendingMode.OPAQUE`，于是球面代理**只能在某一帧整层出现 / 整层消失** ——
+ * 这就是用户看到的「靠近时球体模型突变一次」。改成 `TRANSPARENT` 之后
+ * [UnlitMaterial.setOpacity] 才有意义（不透明混合下 alpha 被忽略），
+ * 组合根按 `CrossBandFade` 的斜坡把它从 0 淡到 1。
+ *
+ * 代价与取舍：透明混合不写深度（否则同一颗球的自遮挡会按绘制顺序出错），
+ * 而球面代理本来就画在星空层**前面**、且是窗外唯一的大块实体，不写深度不会漏遮挡。
  */
 fun createSphereProxyMaterial(): UnlitMaterial =
-    UnlitMaterial.create(BlendingMode.OPAQUE).apply {
+    UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
         setBaseColor(Color4(1f, 1f, 1f, 1f))
+        // 顶点色就是最终颜色；淡入淡出走 setOpacity，不动基色（基色带 alpha 会与贴图相乘）
+        setOpacity(1f)
+        // **不显式设剔除**：默认的背面剔除是对的 —— 透明混合下把背面也画出来，
+        // 会让"正在淡出的球"透出自己后半球的顶点色，观感像两层球重叠。
+        setDepthWrite(false)
+        setDepthTest(true)
+        setApplyToneMapping(false)
     }
 
 /** 包围盒相对单位球的余量。1.05 = 5%，只影响剔除，不影响绘制。 */

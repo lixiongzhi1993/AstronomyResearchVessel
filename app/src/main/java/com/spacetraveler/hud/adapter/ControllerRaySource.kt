@@ -40,6 +40,7 @@ import com.spacetraveler.platform.toVec3
  * ## 扳机与握持
  *
  * 扳机按下会被记成一次"待消费的点击"（[consumeTriggerClick]），由组合根每帧取一次。
+ * 这次点击**带有效期**：没人认领就作废，不会被后来的一次指向"捡起来"执行。
  * 握持键的**按下 / 松开**各记一次"待消费的边沿"（[consumeGripEdge]），同样由组合根消费。
  * 为什么不在适配层直接触发业务：回调线程不确定，业务状态只在帧循环里改（单一所有者）。
  *
@@ -63,6 +64,16 @@ class ControllerRaySource {
     @Volatile private var triggerClickPending = false
 
     /**
+     * 这次未消费的扳机按下发生在什么时候（`System.nanoTime()` 换算成秒）。
+     *
+     * 为什么需要它：扳机不是"按了就必须有人响应"的事件，而是**本帧的意图**。
+     * 如果一次按下当时没有消费者（例如收起态下玩家并没指向 HUD），它就该过期作废，
+     * 而不是留在队列里等玩家几秒后恰好指到 HUD 时才突然生效。
+     * 口径见 `docs/changes/2026-11-13-hud-trigger-claim.md`。
+     */
+    @Volatile private var triggerClickAtSeconds = 0.0
+
+    /**
      * 握持键当前是否按住；由回调写、由 [gripHeld] 读。
      *
      * 只在**收到过握持事件之后**才有意义（见 [gripSignalSeen]）：模拟器根本不派发握持事件，
@@ -78,7 +89,11 @@ class ControllerRaySource {
         object : ControllerTrackingProvider.ControllerActionListener {
             override fun onControllerAction(data: ControllerActionData) {
                 val right = data.right
-                if (right?.triggerPressed == true) triggerClickPending = true
+                if (right?.triggerPressed == true) {
+                    // 先记时刻再置标志：读方看到 true 时时间戳一定已经写好（都是 volatile 写）
+                    triggerClickAtSeconds = System.nanoTime() * NANOS_TO_SECONDS
+                    triggerClickPending = true
+                }
                 // 握持是"按住才拖"的会话开关（BUG-0022）：按下与松开都要记，不能只记按下
                 right?.let { action ->
                     gripHeldNow = action.gripPressed
@@ -133,12 +148,27 @@ class ControllerRaySource {
     /**
      * 取走一次扳机点击（读后清）。
      *
-     * @return 自上次调用以来是否按过扳机
+     * ## 为什么要过期
+     *
+     * 扳机按下的语义是"**现在**要做什么"，不是"队列里攒着一件事"。没人在按下的那一帧
+     * 认领它，就说明这次按下不属于任何功能（例如收起态下玩家并没有指向 HUD），
+     * 此时应当作废。否则它会一直挂着，等玩家十几秒后指到 HUD 才突然展开面板 —— 看起来
+     * 像"面板自己跳出来"。
+     *
+     * 过期判定放在读侧而不是写侧，是因为写侧（SDK 回调线程）不知道业务帧的节奏；
+     * 读侧每帧调一次，顺手把旧点击清掉，代价是 O(1)。
+     *
+     * 口径见 `docs/changes/2026-11-13-hud-trigger-claim.md`。
+     *
+     * @param maxAgeSeconds 允许的最长滞留时间（秒）。默认 [TRIGGER_CLICK_MAX_AGE_SECONDS]，
+     *   约等于"同一次扣扳机动作"的时长上界；大于它的一律当作过期、直接丢弃
+     * @return 自上次调用以来是否按过扳机**且**这次按下还没过期
      */
-    fun consumeTriggerClick(): Boolean {
+    fun consumeTriggerClick(maxAgeSeconds: Double = TRIGGER_CLICK_MAX_AGE_SECONDS): Boolean {
         if (!triggerClickPending) return false
         triggerClickPending = false
-        return true
+        val ageSeconds = System.nanoTime() * NANOS_TO_SECONDS - triggerClickAtSeconds
+        return ageSeconds <= maxAgeSeconds
     }
 
     /**
@@ -169,5 +199,17 @@ class ControllerRaySource {
 
 /** 手柄局部的射线方向（Stage 约定下 `−Z`；SDK 的 `Vector3.FORWARD` 是 `+Z`，别混）。 */
 private val LOCAL_FORWARD = Vector3(0f, 0f, -1f)
+
+/** 纳秒 → 秒。手柄回调给的时刻与业务帧同一时钟（`System.nanoTime()`），不需要再校正。 */
+private const val NANOS_TO_SECONDS = 1e-9
+
+/**
+ * 一次未认领的扳机点击最多滞留多久（秒）。
+ *
+ * 0.25 s ≈ 60 Hz 下 15 帧、72 Hz 下 18 帧：足够让同一帧链路上的多个消费者依次尝试认领
+ * （输入注入、调试开关、业务逻辑），又短到"玩家先按、几秒后才指到 HUD"不会被当成同一次操作。
+ * 调大 → 更容易出现"没指就按、指上了才炸"的幽灵点击；调小 → 高延迟设备上点击被吞。
+ */
+private const val TRIGGER_CLICK_MAX_AGE_SECONDS = 0.25
 
 private const val TAG_CTRL_RAY = "SpaceTraveler"

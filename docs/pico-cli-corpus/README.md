@@ -49,6 +49,9 @@ Test-Path "$env:LOCALAPPDATA\PICO\sdk\6.1\agent-vault\spatial\experience\index.m
 
 ## 3. 怎么更新语料
 
+> **2026-11-14 状态**：CLI 已升到 **0.7.0**（全局安装）；语料本身**未重新拉取**，
+> 仍是 `6.1`（`agent-vault` 6.1.2）。要更新就跑下面第一条（可以直接调，不必先 `setup`）。
+
 ```powershell
 # 最新版
 npx -y @picoxr/pico-cli@latest knowledge pull

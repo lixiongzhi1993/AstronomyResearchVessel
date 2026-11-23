@@ -37,6 +37,12 @@
 
 **结论**：地表场景**不需要任何外部美术位图**。三样视觉能力全部是**可商用开源代码移植**（CPU 光栅，无自定义 GLSL）：
 
+> **2026-11-16 修正**：最后半句"无自定义 GLSL"**不再成立**。平台虽然不能在 Kotlin 里写 GLSL，
+> 但着色器图的 `Custom Function` 节点可以注入任意 GLSL（含循环），而且**可以手写 `.usda`**
+> （不需要打开 Spatial Editor，见 KB 06 §4.0.4），所以地表着色**允许**走 GPU。
+> 方向、边界与未决项见 [`docs/changes/2026-11-16-gpu-surface-rendering-direction.md`](../changes/2026-11-16-gpu-surface-rendering-direction.md)。
+> 本节其余结论（不补美术位图、程序化优先）不变。
+
 1. **太阳盘 + 天空方向性散射** → `AtmosphericSky`（文献相位式 + opengl_sky 消光拟合）；
 2. **云层 / 雾层** → 同文件内卷云一层 + 积云三层 fBm（opengl_sky）；
 3. **近景地表纹理** → `NearSurfaceDetail`（FastNoiseLite OpenSimplex2 DomainWarp + Ridged；ADR-0002 §4），**禁止**再写自研 `surfaceTexture`。

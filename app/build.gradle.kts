@@ -21,6 +21,8 @@ android {
         ndk { abiFilters.add("arm64-v8a") }
     }
 
+    androidResources { noCompress += listOf(".bundle") }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -57,10 +59,26 @@ android {
     }
 }
 
+// 把 Gradle 的 `-Dspacetraveler.perf=true` 传给单测 JVM。
+//
+// 用途只有一处：`SurfaceViewPreviewTest > 单帧光栅化成本在可接受量级` 量的是墙钟成本，
+// 只在独占机器上有效，默认跳过（BUG-0143）。不转发的话 `-D` 只到 Gradle 守护进程，
+// 测试里读到的永远是 null，"打开性能粗筛"这条命令会静默失效。
+tasks.withType<Test>().configureEach {
+    System.getProperty("spacetraveler.perf")?.let { systemProperty("spacetraveler.perf", it) }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(platform(libs.spatial.bom))
     implementation(libs.spatial.core)
+    // 空间资产模块：把 `editor-asset/src/main/res3d` 打成 `editor-asset.bundle`（见 KB 06 §4.0.3）。
+    //
+    // **只在 debug 构建里生效**：这份 bundle 是验证 `ShaderGraphMaterial` 通道用的开图场景
+    // （38 KB），不是产品资产；用 `implementation` 会让每个 release 包都常驻一条
+    // `AssetBundle.load("asset://editor-asset.bundle")` 的可用路径 + 一份永远不用的资产。
+    // 因此 `universe/adapter/MaterialProbe.kt` 的探针只能跑 debug 包：release 里没有这个 bundle。
+    debugImplementation(project(":editor-asset"))
     implementation(libs.spatial.ui.platform)
     implementation(libs.spatial.ui.foundation)
     implementation(libs.spatial.ui.design)

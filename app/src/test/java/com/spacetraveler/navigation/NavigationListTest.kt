@@ -1,6 +1,7 @@
-package com.spacetraveler.navigation
+﻿package com.spacetraveler.navigation
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.readout.ReadoutTexts
 import com.spacetraveler.universe.LIGHT_YEARS_PER_AU
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
@@ -17,6 +18,9 @@ import org.junit.Test
  * 这一层最容易出的错不是格式，而是**顺序**：`systemBodyList()` 的顺序同时被
  * 界面行与瞄准锁定使用，一旦这里按名字或角距重排，就会出现
  * "点第 3 行锁到了第 4 颗"。这种错误在模拟器上必须靠肉眼比对，所以在这里钉死。
+ *
+ * 2026-11-23（P3-C8b）：行里存的是**枚举 + 结构化距离**，措辞由 `ReadoutTexts` 渲染；
+ * 中文断言逐字保留，另加英文断言。
  */
 class NavigationListTest {
 
@@ -80,10 +84,27 @@ class NavigationListTest {
     @Test
     fun `行里带层级标签与已格式化的距离`() {
         val rows = navigationBodyRows(listOf(star, innerPlanet, outerPlanet), lockedId = null)
-        assertEquals(listOf("恒星", "行星", "行星"), rows.map { it.kindLabel })
-        assertEquals("星体距离按 AU 写，且标明是轨道而不是观测", "轨道 0.42 AU", rows[1].detailText)
-        assertEquals("中心天体用观测距离", "观测 5.00 AU", rows[0].detailText)
-        assertTrue("结构目标才用光年", rows[1].detailText.endsWith("AU"))
+        assertEquals(
+            listOf("恒星", "行星", "行星"),
+            rows.map { ReadoutTexts.Chinese.kindLabel(it.kind) },
+        )
+        assertEquals(
+            "星体距离按 AU 写，且标明是轨道而不是观测",
+            "轨道 0.42 AU",
+            ReadoutTexts.Chinese.targetDistance(rows[1].distance),
+        )
+        assertEquals(
+            "中心天体用观测距离",
+            "观测 5.00 AU",
+            ReadoutTexts.Chinese.targetDistance(rows[0].distance),
+        )
+        assertTrue(
+            "星体目标用 AU（结构目标才用光年）",
+            ReadoutTexts.Chinese.targetDistance(rows[1].distance).endsWith("AU"),
+        )
+        // 同一行切到英文：层级与距离都不许残留中文（P3-C8b）
+        assertEquals("planet", ReadoutTexts.English.kindLabel(rows[1].kind))
+        assertEquals("Orbit 0.42 AU", ReadoutTexts.English.targetDistance(rows[1].distance))
     }
 
     @Test
@@ -91,6 +112,44 @@ class NavigationListTest {
         assertEquals("未锁定目标", navigationLockReadout(null))
         assertEquals("已锁定 G 型黄星 · 恒星", navigationLockReadout(star))
         assertEquals("已锁定 气态巨星 II · 行星", navigationLockReadout(outerPlanet))
+    }
+
+    @Test
+    fun `锁定读数的英文版不含中文`() {
+        assertEquals("No target locked", navigationLockReadout(null, texts = ReadoutTexts.English))
+        assertEquals(
+            "Locked G 型黄星 · star",
+            navigationLockReadout(star, texts = ReadoutTexts.English),
+        )
+    }
+
+    /**
+     * 停靠结构：锁定已在抵达时清空，读数必须落到"已停靠"，且距离是**星表值**。
+     *
+     * 这条锁的是设计稿 §2.2 的硬要求：团 / 星系的 `R` 是渲染量（盘半径 3 m），
+     * 按"60° 角径反算"得到的 5 m 级距离写进 HUD 就是假数。
+     */
+    @Test
+    fun `停靠团时读数带星表距离而不是渲染距离`() {
+        val cluster =
+            WarpTarget(
+                id = "chart:group/41220",
+                name = "星系群 PGC 41220",
+                kind = WarpTargetKind.GALAXY_CLUSTER,
+                direction = Vec3.FORWARD,
+                distanceLightYears = 164.0 * 3.26156e6,
+                memberCount = 164,
+            )
+        val text = navigationLockReadout(locked = null, docked = cluster)
+        assertTrue("必须写「已停靠」而不是「未锁定目标」：$text", text.startsWith("已停靠 星系群 PGC 41220"))
+        assertTrue("必须带星表距离：$text", text.contains("观测 "))
+        assertFalse("不能把渲染距离写成 m：$text", text.contains(" m"))
+
+        // 英文版：措辞换成 Docked，距离走 SI 前缀，目标名的星表前缀也按界面语言译掉
+        // （`星系群 PGC` → `cluster PGC`；id 不变，锁定与存档仍用 id / 数据名）。
+        val english = navigationLockReadout(locked = null, docked = cluster, texts = ReadoutTexts.English)
+        assertTrue("英文版要写 Docked：$english", english.startsWith("Docked "))
+        assertTrue("距离要用 SI 前缀：$english", english.contains("530 Mly"))
     }
 
     @Test
@@ -156,5 +215,55 @@ class NavigationListTest {
     fun `不在行星系时面板行星行为空`() {
         assertTrue(hudPlanetRows(emptyList(), lockedId = null).isEmpty())
         assertTrue("只有主星时也算没有行星", hudPlanetRows(listOf(star), lockedId = null).isEmpty())
+    }
+
+    /**
+     * 专名只在**渲染层**换语言：`id` 与锁定匹配不受影响，中文界面仍是数据名。
+     *
+     * 这是"英文界面写 Mercury、存档里仍存 水星"这条口径的锁 ——
+     * 若哪天有人图省事把 `Planet.name` 改成英文，这条与
+     * `docs/changes/2026-11-23-hud-deck-localization.md` §2.4 会一起失败。
+     */
+    @Test
+    fun `英文行把水星映射成 Mercury 而 id 与中文行不变`() {
+        val mercury =
+            WarpTarget(
+                id = "sys/mercury",
+                name = "水星",
+                kind = WarpTargetKind.PLANET,
+                direction = Vec3.FORWARD,
+                distanceLightYears = 0.39 * LIGHT_YEARS_PER_AU,
+                parentId = "sol",
+                orbitalRadiusAu = 0.39,
+            )
+        val chineseRows = navigationBodyRows(listOf(mercury), lockedId = "sys/mercury")
+        val englishRows = navigationBodyRows(listOf(mercury), lockedId = "sys/mercury", texts = ReadoutTexts.English)
+        assertEquals("水星", chineseRows.single().name)
+        assertEquals("Mercury", englishRows.single().name)
+        assertEquals("id 与语言无关", chineseRows.single().id, englishRows.single().id)
+        assertTrue("锁定匹配不能用显示名", englishRows.single().locked)
+        assertEquals("Mercury", hudPlanetRows(listOf(mercury), lockedId = null, texts = ReadoutTexts.English).single().name)
+        assertEquals("水星", hudPlanetRows(listOf(mercury), lockedId = null).single().name)
+    }
+
+    /** 星表结构目标：英文读数是 `cluster PGC …`，中文读数仍带「星系群」。 */
+    @Test
+    fun `英文停靠读数把星表前缀译掉`() {
+        val cluster =
+            WarpTarget(
+                id = "chart:group/1014",
+                name = "星系群 PGC 1014",
+                kind = WarpTargetKind.GALAXY_CLUSTER,
+                direction = Vec3.FORWARD,
+                distanceLightYears = 100.0 * 3.26156e6,
+                memberCount = 20,
+            )
+        val english = navigationLockReadout(locked = null, docked = cluster, texts = ReadoutTexts.English)
+        assertTrue("前缀要译成 cluster：$english", english.contains("cluster PGC 1014"))
+        assertFalse("不能残留中文前缀：$english", english.contains("星系群"))
+        assertTrue(
+            "中文界面仍按数据名读：${navigationLockReadout(locked = null, docked = cluster)}",
+            navigationLockReadout(locked = null, docked = cluster).contains("星系群 PGC 1014"),
+        )
     }
 }

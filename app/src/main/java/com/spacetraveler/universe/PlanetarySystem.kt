@@ -68,6 +68,17 @@ enum class PlanetKind(val label: String) {
 
     /** 气态巨行星：≥ 6.0 地球半径。 */
     GAS_GIANT("气态巨行星"),
+
+    /**
+     * **矮行星**（谷神星 / 冥王星 / 妊神星 / 鸟神星 / 阋神星）。
+     *
+     * ⚠️ 这一档**不由半径判定**：`PlanetOccurrence.kindOfRadiusEarth` 永远不返回它
+     * （谷神星 0.074 R⊕ 按半径会被判成岩石行星）。只有**手写 / 真实数据来源**
+     * （`SolarSystem`）会显式标成矮行星 —— 这是天文学分类，不是尺寸分类。
+     *
+     * 表面按岩质处理（`PlanetLanding.surfaceKindOf`），所以矮行星**可着陆**。
+     */
+    DWARF_PLANET("矮行星"),
 }
 
 /**
@@ -119,6 +130,105 @@ data class Planet(
 }
 
 /**
+ * **卫星**：绕 [parentName] 那颗行星转的固体天体。
+ *
+ * ## 为什么要单独的类，而不是塞进 `Planet`
+ *
+ * `Planet` 的 [Planet.semiMajorAxisAu] 是"绕**中心天体**的半长轴"，
+ * 位置由 `SystemSkyFromCruise.planetCentersLocalAu` 按这个值摆。卫星绕的是**行星**，
+ * 如果把它伪装成 `Planet`，它会被摆到主星旁边 —— 位置错、轨道线错、近域判据错。
+ *
+ * ## 与行星的相同之处（这就是"复用"的部分）
+ *
+ * 半径 / 质量 / 反照率 / 重力 / 平衡温度的表达方式完全一样，所以：
+ * 表面类别、天体尺度、地形种子、降落视觉档全部走 `PlanetLanding` 的同一套函数；
+ * 地形是纯种子的（`TerrainChunkKey` 只认 `bodySeed` + 半径），不需要任何新资产。
+ *
+ * ## 种子的派生
+ *
+ * `celestialBodySeedOf("moon/<母行星名>/<卫星名>")`（见 ADR-0018 §2.1）。
+ * **不复用** `name.hashCode()`：新天体一律走可跨语言复算的路径派生。
+ *
+ * @param name 显示名，同时是 `WarpTarget.id`（必须全局唯一，`月球`）
+ * @param parentName 母行星名（必须是同系统里某颗 `Planet.name`）
+ * @param orbitRadiusAu 绕母行星的轨道半长轴（AU）。月球 = 384 400 km = 0.00257 AU
+ * @param radiusEarth 平均半径（地球半径）
+ * @param massEarth 质量（地球质量）
+ * @param albedo 几何反照率（0–1）
+ * @param orbitalPeriodDays 绕母行星的公转周期（天）
+ * @param surfaceGravityG 表面重力（g），由 [PlanetModel.surfaceGravityG] 派生
+ * @param equilibriumTemperatureK 平衡温度（K），由 [PlanetModel.equilibriumTemperatureK] 派生
+ */
+data class Moon(
+    val name: String,
+    val parentName: String,
+    val orbitRadiusAu: Double,
+    val radiusEarth: Double,
+    val massEarth: Double,
+    val albedo: Double,
+    val orbitalPeriodDays: Double,
+    val surfaceGravityG: Double,
+    val equilibriumTemperatureK: Double,
+) {
+    /** 一行说明，例如 `卫星 0.27 R⊕ · 0.0026 AU · 27 d`。 */
+    fun describe(): String =
+        String.format(
+            java.util.Locale.US,
+            "卫星 %.2f R⊕ · %.4f AU · %.0f d · %.0f K",
+            radiusEarth,
+            orbitRadiusAu,
+            orbitalPeriodDays,
+            equilibriumTemperatureK,
+        )
+}
+
+/**
+ * **绕转致密天体**（伴生天体）：绕行星系中心转的致密残骸（中子星 / 白矮星）。
+ *
+ * ## 为什么不是 `Planet` / `Moon` / 中心天体
+ *
+ * 中子星与白矮星**自身发光**、不可着陆、半径以 km 计，三件事都与 `Planet`（靠反照率
+ * 反射光、可着陆、半径以 R⊕ 计）不同；它们绕的是**中心天体**而不是行星，所以也不是
+ * `Moon`（卫星绕母行星转）；它们又不在中心（黑洞才是中心），所以更不是 `centerKind`。
+ *
+ * 于是单开一个概念：物理量复用 [SystemCenterKind] 的同一套函数（半径 / 有效温度 / 光度），
+ * 位置与行星一样由半长轴 + 确定性方位角摆到黄道面。它们只出现在**手写的测试系统**里
+ * （例如 `BlackHoleTestSystem`），程序化生成器**不产**伴生天体。
+ *
+ * @param name 显示名，同时是 `WarpTarget.id`（必须全局唯一，与中心天体的 `<系统 id> A`
+ *   同一套约定：伴生天体用 `B` / `C` …，即双星 / 三星系统的"伴星"惯例）
+ * @param kind 致密残骸类型。**只允许** [SystemCenterKind.NEUTRON_STAR] / [WHITE_DWARF]
+ *   （中心天体已在 `centerKind` 里，伴生天体不可能再是恒星 / 黑洞中心）
+ * @param semiMajorAxisAu 绕中心天体的轨道半长轴（AU）
+ * @param massSolar 质量（太阳质量）。半径 / 有效温度 / 光度都由 [kind] 派生
+ */
+data class CompanionBody(
+    val name: String,
+    val kind: SystemCenterKind,
+    val semiMajorAxisAu: Double,
+    val massSolar: Double,
+) {
+    /** 半径（太阳半径），由 [kind] 的物理函数派生。 */
+    val radiusSolar: Double get() = kind.radiusSolar(massSolar)
+
+    /** 有效温度（K），由 [kind] 的物理函数派生。 */
+    val temperatureK: Double get() = kind.temperatureK(massSolar)
+
+    /** 光度（太阳光度），由 [kind] 的物理函数派生。 */
+    val luminositySolar: Double get() = kind.luminositySolar(massSolar)
+
+    /** 一行说明，例如 `中子星 1.4 M☉ · 0.50 AU`。 */
+    fun describe(): String =
+        String.format(
+            java.util.Locale.US,
+            "%s %.1f M☉ · %.2f AU",
+            kind.label,
+            massSolar,
+            semiMajorAxisAu,
+        )
+}
+
+/**
  * 行星系**中心天体**的显示名：`<系统 id> A`，例如 `A1656-G3-S3 A`。
  *
  * ## 为什么要造这个名字
@@ -167,6 +277,8 @@ fun centerDesignationOf(systemId: String): String =
  * @param starTemperatureK 母星有效温度（K）
  * @param planets 行星，按半长轴**严格递增**排列；至少 1 颗（见 [PlanetOccurrence.MIN_PLANETS]）
  * @param centerKind 中心天体类型（默认主序星；致密天体只占 6%，见 [SystemCenterKind]）
+ * @param virtual 是否生成物（无观测数据）；决定中心天体与行星的**显示名**走
+ *   [VirtualDesignation] 还是正式名
  */
 data class PlanetarySystem(
     val id: String,
@@ -176,6 +288,35 @@ data class PlanetarySystem(
     val starTemperatureK: Double,
     val planets: List<Planet>,
     val centerKind: SystemCenterKind = SystemCenterKind.STAR,
+    /**
+     * 卫星（绕 [planets] 里某颗行星转）。
+     *
+     * 默认空：**程序化生成器不产卫星**（与"生成器只产到行星一级"的既有口径一致），
+     * 目前只有手写 / 真实数据来源会填（太阳系 = 月球）。
+     *
+     * 顺序约定：**按 [Moon.parentName] 在 [planets] 里的位置、再按轨道半径升序**。
+     * 消费方（`SystemSkyFromCruise.moonCentersLocalAu` / `SystemBodyTargets`）
+     * 依赖"同一份顺序"，否则窗外那颗与锁定那颗会不是同一颗（同 BUG-0057 的形态）。
+     */
+    val moons: List<Moon> = emptyList(),
+    /**
+     * 绕中心天体转的**伴生致密天体**（中子星 / 白矮星）。
+     *
+     * 默认空：程序化生成器不产伴生天体（与 [CompanionBody] 的类注释同口径）。
+     * 目前只有手写的测试系统会填（`BlackHoleTestSystem`）。顺序约定：按半长轴升序。
+     */
+    val companions: List<CompanionBody> = emptyList(),
+    /**
+     * 这个行星系是否是**生成**的（没有观测数据）。
+     *
+     * `true`（生成器产出）：显示名走 [VirtualDesignation]（`(虚拟)未知恒星-…`），
+     * 界面不得展示任何天文资料文字。
+     * `false`（手写 / 真实数据来源，如太阳系）：保留正式名（"太阳""地球"）。
+     *
+     * **只影响显示**：`id`、行星名（作为 id）、种子与轨道都不因它改变，
+     * 所以打开 / 关闭它不会让既有系统的天体"换一个位置"。
+     */
+    val virtual: Boolean = false,
 ) {
     /** 母星光度（太阳光度），由质量–光度关系派生。 */
     val starLuminositySolar: Double get() = StellarModel.luminositySolar(starMassSolar)
@@ -214,8 +355,42 @@ data class PlanetarySystem(
     /** 该行星是否落在宜居带内（按半长轴判，不看温度）。 */
     fun isInHabitableZone(planet: Planet): Boolean = planet.semiMajorAxisAu in habitableZoneAu
 
-    /** HUD 一行：`G 型黄星 · 4 颗行星` / `黑洞 · 2 颗行星`。 */
-    fun summary(): String = "$centerLabel · ${planets.size} 颗行星"
+    /**
+     * 这个行星系里**最外侧绕转天体**的轨道半长轴（AU）；没有任何绕转天体时返回 0。
+     *
+     * ## 为什么要连伴生天体一起算
+     *
+     * 黑洞测试系（`BlackHoleTestSystem`）**没有行星**，只有 0.5 / 2.0 AU 的中子星与白矮星。
+     * 只看 `planets` 会得到 0，于是"这个系有多大"被读成"零"，超巡定标会退到底限。
+     *
+     * ## 它是什么、不是什么
+     *
+     * 是**显示 / 定标用的尺度**，不是物理边界：轨道之外还有雪线、日球层、奥尔特云，
+     * 但玩家真正会飞到的"最远一颗天体"就是这一圈。
+     * 消费方：[`SystemCruiseBand`](../../../../../app/src/main/java/com/spacetraveler/flight/SystemCruiseBand.kt)
+     * 用它算"横穿直径要多久"。
+     *
+     * @return 半长轴（AU，`>= 0`）；行星与伴生天体取最大者
+     */
+    val outermostSemiMajorAxisAu: Double
+        get() {
+            val planetMax = planets.maxOfOrNull { it.semiMajorAxisAu } ?: 0.0
+            val companionMax = companions.maxOfOrNull { it.semiMajorAxisAu } ?: 0.0
+            return maxOf(planetMax, companionMax)
+        }
+
+    /**
+     * HUD 一行：`G 型黄星 · 4 颗行星` / `黑洞 · 2 颗行星` / `黑洞 · 中子星 · 白矮星`。
+     *
+     * 有伴生天体时（黑洞测试系统）改用伴生天体描述：它们不是行星，
+     * 写"0 颗行星"反而读不出这个系统里有什么。
+     */
+    fun summary(): String =
+        if (companions.isEmpty()) {
+            "$centerLabel · ${planets.size} 颗行星"
+        } else {
+            "$centerLabel · " + companions.joinToString(" · ") { it.kind.label }
+        }
 
     /** 最近的一颗行星；空系统返回 `null`（生成器保证不会为空，手写系统可能）。 */
     val innermost: Planet? get() = planets.firstOrNull()
@@ -350,6 +525,8 @@ object PlanetarySystemGenerator {
             starTemperatureK = starTemperatureK,
             planets = planets,
             centerKind = centerKind,
+            // 生成器产出的一律没有观测数据（见 VirtualDesignation 的类注释）。
+            virtual = true,
         )
     }
 

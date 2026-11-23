@@ -1,6 +1,7 @@
-package com.spacetraveler.surface
+﻿package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.math.MutableVec3
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,6 +19,9 @@ import org.junit.Test
  * 所以这里对同一批方向要求**逐位相同**（误差 0.0），不是"差不多"。
  */
 class TerrainScalarOverloadTest {
+
+    /** 与 [TerrainHeightField.normalAt] 相同的采样足迹（米）——它用的就是几何足迹。 */
+    private val normalSampleTexelM = TerrainHeightField.GEOMETRY_FOOTPRINT_M
 
     /** 参照地球（半径、振幅都取真实的换算结果）。 */
     private val earth = BodyScale.fromRadiusEarth(1.0, 1.0, hasAtmosphere = true, seed = 991L)
@@ -68,7 +72,7 @@ class TerrainScalarOverloadTest {
         val out = MutableVec3()
         for (direction in directions) {
             val expected = field.normalAt(direction, earth.radiusM)
-            field.normalAtInto(direction.x, direction.y, direction.z, earth.radiusM, out)
+            field.normalAtInto(direction.x, direction.y, direction.z, earth.radiusM, out, normalSampleTexelM)
             assertEquals("normalAt.x($direction)", expected.x, out.x, 0.0)
             assertEquals("normalAt.y($direction)", expected.y, out.y, 0.0)
             assertEquals("normalAt.z($direction)", expected.z, out.z, 0.0)
@@ -79,9 +83,12 @@ class TerrainScalarOverloadTest {
     @Test
     fun `零向量输入不给 NaN`() {
         val out = MutableVec3()
-        field.normalAtInto(0.0, 0.0, 0.0, earth.radiusM, out)
+        field.normalAtInto(0.0, 0.0, 0.0, earth.radiusM, out, normalSampleTexelM)
         assertEquals(0.0, out.x, 0.0)
         assertEquals(0.0, out.y, 0.0)
         assertEquals(0.0, out.z, 0.0)
     }
 }
+
+
+

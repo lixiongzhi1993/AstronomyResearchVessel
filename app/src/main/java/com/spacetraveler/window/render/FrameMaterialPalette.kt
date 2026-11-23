@@ -85,6 +85,8 @@ object FrameMaterialPalette {
                 UnlitMaterial.create(BlendingMode.OPAQUE).apply {
                     setBaseColor(baseColorOf(style.color))
                     setCullingMode(FRAME_CULLING_MODE)
+                    // 与 PBR 主干、以及窗内星空保持一致：平台默认开映射，会把设色压暗（KB C56）
+                    setApplyToneMapping(false)
                 }
             }
 

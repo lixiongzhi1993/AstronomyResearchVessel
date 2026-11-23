@@ -1,9 +1,16 @@
 ﻿package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.noise.ValueNoise3
+import com.spacetraveler.celestial.shading.PlanetSurfaceShader
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Icosphere
 import com.spacetraveler.math.LinearRgb
-import kotlin.math.asin
+import com.spacetraveler.math.PhaseBasis
+import com.spacetraveler.math.SkyToBodyFrame
+import com.spacetraveler.math.phaseBasisOf
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.PlanetSurfaceKind
+import com.spacetraveler.skin.EarthSkin
 import kotlin.math.sin
 
 /**
@@ -56,26 +63,9 @@ class SphereProxyMesh(
     fun describe(): String = "球面代理 · 顶点 $vertexCount · 三角形 $triangleCount"
 }
 
-/**
- * 相位基：把"天体坐标系的哪个方向正对观察者"表达成三个正交轴。
- *
- * 为什么不用四元数：领域层不引入平台数学库（`modular-decoupling.mdc`），而
- * "正对观察者的方向 + 两个切向"已经足够描述相位；适配层用
- * `flight/FlightQuat.quatFromBasis` 把它转成旋转，或者直接把三轴喂给变换矩阵。
- *
- * @param outward 天体坐标系中"指向观察者"的方向（单位向量）。渲染时它对应刻度方向
- * @param east 切向轴（单位），与 [outward] 垂直
- * @param north 切向轴（单位），与 [outward] 垂直
- */
-data class PhaseBasis(
-    val outward: DoubleVec3,
-    val east: DoubleVec3,
-    val north: DoubleVec3,
-) {
-    /** 三轴是否构成正交右手系 `(east, north, outward)`。 */
-    fun isValid(): Boolean =
-        DoubleVec3.isOrthonormalRightHanded(east, north, outward)
-}
+/* `PhaseBasis` 已上移到 `math/PhaseBasis.kt`（BUG-0149）：T0 圆面烘焙与 T1 相位基
+   必须共用**同一份**切向轴实现，否则"谁挨着谁正确、滚转角不对"这类问题会再犯一次。
+   本文件只保留它的调用方 `phaseBasis`。 */
 
 /**
  * T1 球面代理的生成器（`landing-and-terrain.md` §10 S2）。
@@ -109,19 +99,51 @@ object SphereProxy {
      * @param field 高度场：顶点色按它的**大陆层带限高度**取生物群系色，保证与 T2/T3 的地貌一致
      * @param body 天体尺度（是否有大气决定色板）
      * @param sunDirection 指向主星的方向（单位向量，天体坐标系）；[DoubleVec3.ZERO] 表示只有环境光
+     * @param earthSkin 真实地球皮肤；`null` = 走程序化色板（旧行为）。
+     *   只有 [EarthSkinSuitability.appliesTo] 为真的天体才该传进来（由组合根决定）
+     * @param viewDirection 指向观察者的方向（单位）；[DoubleVec3.ZERO] = 不算海面高光
+     * @param skinFrame 天球系 → 天体固定系 的映射（`null` = 不换算，旧行为）。
+     *
+     *   ## 为什么必须有它（BUG-0149 根因 C）
+     *
+     *   本函数拿到的 `direction / sunDirection / viewDirection` 都是**天球系**的
+     *   （顶点位置也在天球系里），而 `EarthSkin` 的反照率、经纬度只认**天体固定系**。
+     *   两者在到站船头 `(0,0,-1)` 时差一个 `(−x, y, −z)`（经度 180°）：
+     *   不换算的话，船停在撒哈拉上空、窗外那颗球画的却是太平洋中部（实测见
+     *   [com.spacetraveler.math.SkyToBodyFrame]）。
+     *
+     *   传了它之后，**顶点位置仍然在天球系**（几何不动），只是采样皮肤 / 云场前先把
+     *   三个方向一起换算过去 —— 三个方向同时做同一个旋转，光照点积逐位不变。
      */
     fun build(
         subdivision: Int,
         field: TerrainHeightField,
         body: BodyScale,
         sunDirection: DoubleVec3,
-    ): SphereProxyMesh =
-        buildColored(subdivision = subdivision) { direction ->
-            vertexColorAt(field, body, sunDirection, direction)
+        earthSkin: EarthSkin? = null,
+        viewDirection: DoubleVec3 = DoubleVec3.ZERO,
+        skinFrame: SkyToBodyFrame? = null,
+    ): SphereProxyMesh {
+        // 云采样器一次建好、逐顶点复用（每顶点新建一个会多 1 万个对象）。
+        val clouds = CloudField.Sampler(body.seed)
+        val cloudFootprintRad = edgeAngleRad(subdivision)
+        return buildColored(subdivision = subdivision) { direction ->
+            vertexColorAt(
+                field = field,
+                body = body,
+                sunDirection = sunDirection,
+                direction = direction,
+                cloudSampler = clouds,
+                earthSkin = earthSkin,
+                viewDirection = viewDirection,
+                skinFrame = skinFrame,
+                cloudFootprintRad = cloudFootprintRad,
+            )
         }
+    }
 
     /**
-     * 构建**气巨 / 冰巨**的单位球代理网格：顶点色是纬向条带，**没有大陆 / 山脉**。
+     * 构建**气巨 / 冰巨**的单位球代理网格：顶点色来自 `celestial` 的气巨配方。
      *
      * ## 为什么必须单独一个入口
      *
@@ -130,46 +152,70 @@ object SphereProxy {
      * 窗外就会出现"斑驳的大陆"——与 T2 的条带着色自相矛盾，
      * 也正是 `landing-next-implementation-plan.md` §8 风险表里"气巨被岩质色板画成石头"。
      *
-     * ## 与 T2 共用同一套条带公式
+     * ## 与 T2 共用同一套公式
      *
-     * 亮度系数与基色都取自 `GasGiantSurfacePainter`（`bandBrightness` / `baseColor`），
+     * 顶点色直接调 [PlanetSurfaceShader.sample]（`GAS` 分支）：
+     * 条带频率 / 湍流 / 涡旋强度全部读 [PlanetAppearanceSource] 给出的同一份
+     * [com.spacetraveler.celestial.appearance.PlanetAppearance]，
      * 所以"远处一颗球的条纹方向"与"贴近后的曲壳条带"是同一个函数算出来的，
-     * 不会在跨带时突然换向。涡旋与云层细节不烘进顶点：4.3° 的顶点间距采不到它们。
+     * 不会在跨带时突然换向。细节频率在这里取 1.0：4.3° 的顶点间距采不到它们。
      *
      * @param subdivision 细分级别（与 [build] 同一个选档函数）
-     * @param body 天体尺度（只有 `hasAtmosphere` 参与配色）
+     * @param body 天体尺度（`hasAtmosphere` 影响光照环境项，种子决定配方）
      * @param sunDirection 指向主星的方向（天体坐标系，单位）
-     * @param bandCount 纬向条带数
+     * @param kind 表面类别（气巨暖色 / 冰巨青蓝，只选色板，条带公式相同）
+     * @param skinFrame 天球系 → 天体固定系 的映射（`null` = 不换算，测试 / 旧调用方用）。
+     *   **生产路径必须传**：顶点位置在天球系，而条带按天体固定系的纬度算，
+     *   不换算的话同一颗气巨在 T1（天球系）与 T2（体固系）上条纹方向不同。
      */
     fun buildBandedShell(
         subdivision: Int,
         body: BodyScale,
         sunDirection: DoubleVec3,
-        bandCount: Double = GasGiantSurfacePainter.DEFAULT_BAND_COUNT,
+        kind: PlanetSurfaceKind = PlanetSurfaceKind.GAS_GIANT,
+        skinFrame: SkyToBodyFrame? = null,
     ): SphereProxyMesh =
         buildColored(subdivision = subdivision) { direction ->
-            bandedShellColorAt(body, sunDirection, direction, bandCount)
+            bandedShellColorAt(
+                body = body,
+                sunDirection = sunDirection,
+                direction = direction,
+                kind = kind,
+                skinFrame = skinFrame,
+            )
         }
 
     /**
-     * 气巨 / 冰巨单个顶点的颜色（纬度条带 + Lambert），供 [buildBandedShell] 与单测使用。
+     * 气巨 / 冰巨单个顶点的颜色（`celestial` 气巨配方 + Lambert），供 [buildBandedShell] 与单测使用。
      *
-     * @param direction 顶点的天体方向（单位向量；纬度 = `asin(direction.y)`）
+     * @param body 天体尺度（种子 / 大气）
+     * @param sunDirection 指向主星的方向（**天球系**，单位）
+     * @param direction 顶点的天球方向（单位向量）
+     * @param kind 表面类别（气巨暖色 / 冰巨青蓝）
+     * @param skinFrame 天球系 → 天体固定系 的映射；非 `null` 时方向与光源**一起**换算
+     *   （同一个旋转，点积不变，所以光照不会因换系而变）
      */
     fun bandedShellColorAt(
         body: BodyScale,
         sunDirection: DoubleVec3,
         direction: DoubleVec3,
-        bandCount: Double = GasGiantSurfacePainter.DEFAULT_BAND_COUNT,
+        kind: PlanetSurfaceKind = PlanetSurfaceKind.GAS_GIANT,
+        skinFrame: SkyToBodyFrame? = null,
     ): LinearRgb {
-        val latitude = asin(direction.y.coerceIn(-1.0, 1.0))
-        val scale = GasGiantSurfacePainter.bandBrightness(latitude, bandCount)
-        val base = GasGiantSurfacePainter.baseColor(body.hasAtmosphere)
-        val biome = LinearRgb(base.red * scale, base.green * scale, base.blue * scale)
+        val bodyDirection = skinFrame?.toBody(direction) ?: direction
+        val bodySunDirection = skinFrame?.toBody(sunDirection) ?: sunDirection
+        val appearance = PlanetAppearanceSource.appearanceOf(kind, body)
+        val shaded =
+            PlanetSurfaceShader.sample(
+                appearance = appearance,
+                noise = ValueNoise3(appearance.seed),
+                normal = bodyDirection,
+            )
+        val biome = PlanetAppearanceSource.toLinearRgb(shaded.color.r, shaded.color.g, shaded.color.b)
         return SurfaceColorizer.shade(
             biome = biome,
-            normal = direction,
-            sunDirection = sunDirection,
+            normal = bodyDirection,
+            sunDirection = bodySunDirection,
             distanceM = 0.0,
             viewDistanceM = 0.0,
             hasAtmosphere = body.hasAtmosphere,
@@ -250,21 +296,8 @@ object SphereProxy {
      *
      * @param subObserverDirection 天体坐标系中指向观察者的方向（不必是单位向量）
      */
-    fun phaseBasis(subObserverDirection: DoubleVec3): PhaseBasis {
-        val outward = subObserverDirection.normalized()
-        require(outward.lengthSquared() > 0.5) {
-            "相位方向不能是零向量：${subObserverDirection.describe()}"
-        }
-        val reference =
-            if (kotlin.math.abs(DoubleVec3.dot(outward, DoubleVec3.NORTH_POLE)) > POLE_ALIGNMENT_LIMIT) {
-                DoubleVec3.AXIS_X
-            } else {
-                DoubleVec3.NORTH_POLE
-            }
-        val east = DoubleVec3.cross(reference, outward).normalized()
-        val north = DoubleVec3.cross(outward, east).normalized()
-        return PhaseBasis(outward = outward, east = east, north = north)
-    }
+    fun phaseBasis(subObserverDirection: DoubleVec3): PhaseBasis =
+        phaseBasisOf(subObserverDirection)
 
     /**
      * 由飞船位置（天体坐标系，米）反算"正对观察者的方向"。
@@ -281,23 +314,104 @@ object SphereProxy {
     /**
      * 单个顶点的颜色（[build] 走这条路径；单测与调试也用它）。
      *
-     * 取**大陆层的带限高度**（[TerrainHeightField.continentHeightM]）而不是 [TerrainHeightField.heightM]：
-     * 理由见那个方法的注释 —— 4.3° 的顶点间距采不到 0.18° 的山脉特征，采了只会得到花斑。
-     * 分带时按大陆层自己的动态范围拉伸配色，所以海陆与高地都能出现，
-     * 换到 T2 精细带后山脉细节才浮现（由交叉淡入吃掉差异，S4）。
+     * ## 两条底色来源
      *
-     * @param direction 顶点的天体方向（**单位**向量）
+     * | `earthSkin` | 底色 | 何时 |
+     * | --- | --- | --- |
+     * | `null` | 程序化色板（[TerrainHeightField.continentHeightM] 的大陆层带限高度） | 非地球的岩质行星；皮肤资产缺失时的降级 |
+     * | 非 `null` | 真实地球反照率（[EarthSkinSurfacePainter]） | 类地行星（`EarthSkinSuitability.appliesTo`） |
+     *
+     * 两条路径的**光照**是同一个 [SurfaceColorizer.shade]，所以明暗不会因切换而变。
+     *
+     * 取**大陆层的带限高度**而不是逐点高度：4.3° 的顶点间距采不到 0.18° 的山脉特征，
+     * 采了只会得到花斑（旧实现踩过）。
+     *
+     * @param direction 顶点的天体方向（**单位**向量；本函数收到的这个参数在**天球系**）
+     * @param earthSkin 真实地球皮肤；`null` = 程序化色板
+     * @param viewDirection 指向观察者的方向（单位）；零向量 = 不算海面高光
+     * @param skinFrame 天球系 → 天体固定系 的映射；`null` = 不换算。
+     *   非 `null` 时**三个方向一起换算**再采样：只转法线不转光源会把明暗算错，
+     *   而三个一起转是同一个旋转，点积逐位不变（见 [SphereProxy.build] 的注释）。
      */
     fun vertexColorAt(
         field: TerrainHeightField,
         body: BodyScale,
         sunDirection: DoubleVec3,
         direction: DoubleVec3,
+        cloudSampler: CloudField.Sampler? = null,
+        earthSkin: EarthSkin? = null,
+        viewDirection: DoubleVec3 = DoubleVec3.ZERO,
+        skinFrame: SkyToBodyFrame? = null,
+        cloudFootprintRad: Double = edgeAngleRad(COARSE_SUBDIVISION),
     ): LinearRgb {
-        val continentRangeM =
-            (field.amplitudeM * TerrainHeightField.CONTINENT_WEIGHT).coerceAtLeast(MIN_CONTINENT_RANGE_M)
-        val heightRatio = field.continentHeightM(direction) / continentRangeM
-        val biome = SurfaceColorizer.biomeColor(heightRatio, body.hasAtmosphere)
+        // 皮肤 / 云 / 地形高度只认天体固定系（BUG-0149 根因 C）：先整体换系，
+        // 之后的运算（点积、叉积）在旋转下不变，所以光照与几何都不受影响。
+        val bodyDirection = skinFrame?.toBody(direction) ?: direction
+        val bodySunDirection = skinFrame?.toBody(sunDirection) ?: sunDirection
+        val bodyViewDirection = skinFrame?.toBody(viewDirection) ?: viewDirection
+        val shaded =
+            if (earthSkin != null) {
+                EarthSkinSurfacePainter.vertexColor(
+                    skin = earthSkin,
+                    direction = bodyDirection,
+                    // 顶点间距就是这个顶点能分辨的最小角：按它选 mip，代理不会采到花斑
+                    footprintRad = edgeAngleRad(COARSE_SUBDIVISION),
+                    sunDirection = bodySunDirection,
+                    viewDirection = bodyViewDirection,
+                    hasAtmosphere = body.hasAtmosphere,
+                )
+            } else {
+                proceduralVertexColorAt(field, body, bodySunDirection, bodyDirection)
+            }
+        if (cloudSampler == null || !body.hasAtmosphere) return shaded
+        val appearance = PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
+        if (appearance.cloudCoverage <= 0.001) return shaded
+        // 云：T1 只有顶点色（间距 1–4°），只能用云场的**包络带**——中细带在这一带
+        // 本来就没有像素可放。用同一套种子 ⇒ 12° 换到 T2 时云系位置不跳。
+        //
+        // 2026-11-21 起改成**顶点足迹内的面积平均**（`proxyDensity`，BUG-0156 根因 B）：
+        // 顶点间距 4.3° ≈ 地球表面 478 km，比包络带一格（290 km）还大，
+        // 逐顶点单点采样等于把云系当噪声采 —— 每个三角形一片随机浓淡，
+        // 云的轮廓就是三角形边。平均之后云被平滑到"三角形插值能表达"的尺度。
+        val density =
+            cloudSampler.proxyDensity(
+                bodyDirection.x,
+                bodyDirection.y,
+                bodyDirection.z,
+                cloudFootprintRad,
+                appearance.cloudCoverage,
+            )
+        if (density <= 0.0) return shaded
+        return SurfaceColorizer.shade(
+            biome = cloudColorFor(body),
+            normal = bodyDirection,
+            sunDirection = bodySunDirection,
+            distanceM = 0.0,
+            viewDistanceM = 0.0,
+            hasAtmosphere = body.hasAtmosphere,
+        ).let { cloud ->
+            LinearRgb(
+                (shaded.red + (cloud.red - shaded.red) * (density * CloudField.LOW_RES_CLOUD_ALPHA).toFloat()),
+                (shaded.green + (cloud.green - shaded.green) * (density * CloudField.LOW_RES_CLOUD_ALPHA).toFloat()),
+                (shaded.blue + (cloud.blue - shaded.blue) * (density * CloudField.LOW_RES_CLOUD_ALPHA).toFloat()),
+            )
+        }
+    }
+
+    /**
+     * 程序化色板的顶点颜色（`earthSkin == null` 时走这里）。
+     *
+     * 拆出来只是为了让 [vertexColorAt] 的云合成逻辑只有一份：
+     * 两条底色来源之后都要叠同一层云。
+     */
+    private fun proceduralVertexColorAt(
+        field: TerrainHeightField,
+        body: BodyScale,
+        sunDirection: DoubleVec3,
+        direction: DoubleVec3,
+    ): LinearRgb {
+        // 底色与 T2 共用 [baseColorAt]：换带时同一点的颜色差异只可能来自采样密度
+        val biome = baseColorAt(field, body, direction)
         // 代理不烘距离雾：它本身就是天体，雾由外层（背景/收边）负责
         return SurfaceColorizer.shade(
             biome = biome,
@@ -310,6 +424,63 @@ object SphereProxy {
     }
 
     /**
+     * T1 的**底色**（不含光照与云）：与 T2 同源的那一层。
+     *
+     * ## 为什么单独开放这个函数
+     *
+     * T2 的逐纹素底色在 [TerrainSurfacePainter.baseColorInto]，两者必须是"同一个高度比
+     * → 同一个 [SurfaceColorizer] 色带"。光照/云各自叠加（`shade` / `shadeInto` 同一实现），
+     * 所以"底色是否同源"是一条可以单独断言的性质，不必把光照差异混进来。
+     *
+     * 高度取**大陆层带限**高度（[TerrainHeightField.continentHeightM]，30 km 足迹）：
+     * T2 在纹素地距 = [TerrainHeightField.CONTINENT_FOOTPRINT_M] 时算出的正是同一个值，
+     * 因而同一 `(纬度, 经度)` 的底色相同（锁在 `BandPaletteHomologyTest`）。
+     * 更近的 T2 纹素会加上山脉层 —— 那是**有意的**细节差，不是底色漂移。
+     *
+     * @param field 高度场
+     * @param body 天体尺度（色板由 `hasAtmosphere / climate / seed` 决定）
+     * @param direction **天体固定系**的单位方向
+     * @return 线性 RGB 底色
+     */
+    fun baseColorAt(field: TerrainHeightField, body: BodyScale, direction: DoubleVec3): LinearRgb {
+        val continentRangeM = field.amplitudeM.coerceAtLeast(MIN_CONTINENT_RANGE_M)
+        val heightRatio = field.continentHeightM(direction) / continentRangeM
+        val appearance = PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
+        return SurfaceColorizer.biomeColor(heightRatio = heightRatio, appearance = appearance)
+    }
+
+    /**
+     * T1 代理上的云色：白，往该气候档的白昼天空色拉一截 —— 与 T2 着色器的
+     * `litColor = mix(白, haze × 1.5 + 0.25, 0.35)` 同一条口径，换带时云色不跳。
+     */
+    private fun cloudColorFor(body: BodyScale): LinearRgb {
+        val sky = GroundSkyPalette.daySkyOf(body.climate)
+        return LinearRgb(
+            mixFloat(CLOUD_WHITE, sky.red * 1.5f + 0.25f, HAZE_MIX),
+            mixFloat(CLOUD_WHITE, sky.green * 1.5f + 0.25f, HAZE_MIX),
+            mixFloat(CLOUD_WHITE, sky.blue * 1.5f + 0.25f, HAZE_MIX),
+        )
+    }
+
+    /** 浮点插值（`CloudField` 的那份是 Double，这里顶点色是 Float）。 */
+    private fun mixFloat(from: Float, to: Float, t: Double): Float =
+        (from + (to - from) * t.toFloat())
+
+    /**
+     * T1 云在顶点色里的最大混入比例。
+     *
+     * **不要再写一个局部常数**：它与 T0 圆面贴图（`universe/BodyImpostorTexture`）
+     * 必须同值，否则 12° 交接时整颗星球的云量会跳一次（BUG-0156 复现 #4）。
+     * 定义点唯一：`CloudField.LOW_RES_CLOUD_ALPHA`。
+     */
+
+    /** 云底色的白（线性光）：与 `CloudField.CLOUD_WHITE_*` 同值。 */
+    private const val CLOUD_WHITE: Float = 0.95f
+
+    /** 云色往散射色混合的比例：与 `CloudField.HAZE_MIX` 同值。 */
+    private const val HAZE_MIX: Double = 0.35
+
+    /**
      * 大陆层动态范围的下限（米）。
      *
      * 只用来避免"振幅极小 → 除零得到 NaN"。1 m 远小于任何真实天体的起伏，
@@ -317,11 +488,4 @@ object SphereProxy {
      */
     private const val MIN_CONTINENT_RANGE_M = 1.0
 
-    /**
-     * 判"方向与参考轴重合"的阈值。
-     *
-     * 0.97 ≈ 夹角 14°：再靠近极点时 `cross(北极, 方向)` 的长度只剩 0.24，
-     * 单位化后的方向会被浮点误差放大成抖动，所以提前换参考轴。
-     */
-    private const val POLE_ALIGNMENT_LIMIT = 0.97
 }

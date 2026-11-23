@@ -194,7 +194,7 @@ class SystemSkyLayoutTest {
     @Test
     fun `抵达距离按目标半角反算`() {
         // 三条：① 距离放回物理公式能还原目标半角；② 永远在星体之外；
-        // ③ 与恒星大小无关地给出同一个角径（红矮星 / 巨星都是 14°）
+        // ③ 与恒星大小无关地给出同一个角径（红矮星 / 巨星都是 30°，即 60° 全角）
         val system = sampleSystem()
         val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
         val distance = SystemSkyLayout.arrivalDistanceAu(system)
@@ -236,6 +236,90 @@ class SystemSkyLayoutTest {
                 separation <= SystemSkyLayout.OUTERMOST_OFFSET_DEG + 0.01f,
             )
         }
+    }
+
+    @Test
+    fun `停靠全角是六十度`() {
+        // 负责人 2026-11-16：跃迁停靠到站时中央天体占 60° 全角（半角 30°）。
+        // 这条是构图约定，不是实现细节 —— 有人改小它就会把"贴脸停靠"改没。
+        assertEquals("停稳半角必须是 30°（全角 60°）", 30f, SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG, 1e-6f)
+        assertEquals(
+            "白光散去那一帧必须是 50° 全角（半角 25°）",
+            25f,
+            SystemSkyLayout.arrivalSweepStartHalfAngleDeg,
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun `抵达时行星整条外环带都在恒星轮廓之外且仍在窗内`() {
+        // 60° 停靠把行星挤到 35°–44°：这条同时卡住"别被光球挡住"与"别跑出半视场 45°"。
+        val system = sampleSystem()
+        val distance = SystemSkyLayout.arrivalDistanceAu(system)
+        val bodies = SystemSkyLayout.bodiesOf(system, starDirection, distance)
+        val star = bodies.first()
+        val innermost = SystemSkyLayout.planetInnermostOffsetDegrees(star.halfAngleDegrees)
+        assertTrue(
+            "最内侧行星角距 $innermost° 必须大于恒星半角 ${star.halfAngleDegrees}°",
+            innermost > star.halfAngleDegrees + SystemSkyLayout.PLANET_HALF_ANGLE_FLOOR_DEG,
+        )
+        assertTrue("最外侧行星角距必须留在半视场 45° 内", SystemSkyLayout.OUTERMOST_OFFSET_DEG < 45f)
+    }
+
+    @Test
+    fun `刹车滑行只预留十度全角_不改变停稳角径`() {
+        // 负责人 2026-11-16：那 10° 是"留给滑行的视场余量"，不是"到站时天体只占 10°"。
+        // 所以：停稳角径仍是 ARRIVAL_HALF_ANGLE_DEG，起点 = 停稳 − 5°（半角）。
+        assertEquals(
+            "预留量必须是 10° 全角",
+            10f,
+            SystemSkyLayout.BRAKING_SWEEP_FULL_ANGLE_DEG,
+            1e-6f,
+        )
+        assertEquals(
+            "起始半角 = 停稳半角 − 5°",
+            SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG - 5f,
+            SystemSkyLayout.arrivalSweepStartHalfAngleDeg,
+            1e-6f,
+        )
+        assertEquals(
+            "停稳半角必须等于起始半角 + 预留的一半（这条规则不改构图）",
+            SystemSkyLayout.arrivalSweepStartHalfAngleDeg + SystemSkyLayout.BRAKING_SWEEP_FULL_ANGLE_DEG / 2f,
+            SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG,
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun `刹车滑行的起点角径对应的距离比停稳更远`() {
+        // 滑行必须是"真的在靠近"：起点距离 > 停稳距离，否则画面只能靠缩放糊弄。
+        val system = sampleSystem()
+        val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
+        val finalDistance = SystemSkyLayout.arrivalDistanceAu(system)
+        val startDistance =
+            SystemSkyLayout.arrivalDistanceAu(
+                system,
+                halfAngleDegrees = SystemSkyLayout.arrivalSweepStartHalfAngleDeg,
+            )
+        assertTrue(
+            "起点距离 $startDistance AU 必须大于停稳距离 $finalDistance AU",
+            startDistance > finalDistance,
+        )
+        assertEquals(
+            "起点角径要能反算回来",
+            SystemSkyLayout.arrivalSweepStartHalfAngleDeg,
+            SystemSkyLayout.physicalHalfAngleDegrees(radiusAu, startDistance),
+            1e-2f,
+        )
+    }
+
+    @Test
+    fun `停稳角径很小时滑行起点不会掉到零或负数`() {
+        // 终值若被调到 6° 以下，`终值 − 5°` 会逼近 0：半角 0 意味着距离无穷远。
+        assertEquals(0.6f, SystemSkyLayout.sweepStartHalfAngleDeg(3f), 1e-6f)
+        assertEquals(0.6f, SystemSkyLayout.sweepStartHalfAngleDeg(0f), 1e-6f)
+        // 正常构图下不触发下限
+        assertEquals(25f, SystemSkyLayout.sweepStartHalfAngleDeg(30f), 1e-6f)
     }
 
     @Test

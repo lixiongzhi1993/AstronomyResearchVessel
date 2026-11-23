@@ -2,6 +2,11 @@ package com.spacetraveler.universe
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import com.spacetraveler.porthole.SURFACE_VIEW_MIN_INTERVAL_NANOS
+import com.spacetraveler.porthole.SURFACE_VIEW_PERIPHERAL_FRAME_GAP
+import com.spacetraveler.porthole.SURFACE_VIEW_PERIPHERAL_INTERVAL_NANOS
+import com.spacetraveler.porthole.SurfaceRasterDecision
+import com.spacetraveler.porthole.surfaceRasterDecision
 
 /**
  * 曲壳带窗面的逐窗抽帧判据（ADR-0017 §6.5 的 A / B / C 三档）。

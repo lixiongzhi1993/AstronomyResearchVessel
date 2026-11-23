@@ -3,10 +3,14 @@ package com.spacetraveler.window.session
 import com.spacetraveler.window.model.FrameColor
 import com.spacetraveler.window.model.FrameThickness
 import com.spacetraveler.window.model.HostPlane
+import com.spacetraveler.window.model.MAX_SHAPE_RADIUS_M
+import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
+import com.spacetraveler.window.model.MIN_SHAPE_RADIUS_M
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
 import com.spacetraveler.window.model.PortholeStyle
+import com.spacetraveler.window.shape.EllipseShape
 import com.spacetraveler.window.shape.HullShape
 import com.spacetraveler.window.shape.Point2
 import com.spacetraveler.window.shape.RegularPolygonShape
@@ -133,7 +137,42 @@ class PortholeEditSessionTest {
         session.beginVirtual(squareShape(0f, 0f, 0.6f), host = host)
         session.confirm()
 
-        assertTrue(!session.addShape(squareShape(0.3f, 0f, 0.4f)))
+        assertEquals(AddShapeResult.NOT_EDITING, session.addShape(squareShape(0.3f, 0f, 0.4f)))
+    }
+
+    @Test
+    fun `stacking beyond the shape limit is refused and keeps the registry untouched`() {
+        val registry = PortholeRegistry()
+        val session = PortholeEditSession(registry)
+        session.beginVirtual(squareShape(0f, 0f, 0.6f), host = host)
+        // 第一块在 beginVirtual 里，剩下 MAX-1 块走 addShape
+        repeat(MAX_SHAPES_PER_WINDOW - 1) {
+            assertEquals(AddShapeResult.ADDED, session.addShape(squareShape(0.05f * it, 0f, 0.4f)))
+        }
+        val revisionBefore = registry.revision
+        val undoBefore = session.history.undoDepth
+
+        assertEquals(AddShapeResult.SHAPES_LIMIT_REACHED, session.addShape(squareShape(0.3f, 0f, 0.3f)))
+        assertEquals(MAX_SHAPES_PER_WINDOW, registry.snapshot().single().shapes.size)
+        // 被拒的动作不算一次编辑：revision 不动、也不该吃一步撤销
+        assertEquals(revisionBefore, registry.revision)
+        assertEquals(undoBefore, session.history.undoDepth)
+    }
+
+    @Test
+    fun `a player sized shape is clamped into the allowed radius range`() {
+        val registry = PortholeRegistry()
+        val session = PortholeEditSession(registry)
+        val id = session.beginVirtual(RegularPolygonShape(6, Point2(0f, 0f), 2f), host = host)
+
+        // 2 m 半径远超上限（0.6 m）：写进记录的是夹取后的尺寸，形状与边数不变
+        val stored = registry.find(id)!!.shapes.single() as RegularPolygonShape
+        assertEquals(MAX_SHAPE_RADIUS_M, stored.circumradiusM, 1e-4f)
+        assertEquals(6, stored.sideCount)
+
+        session.addShape(EllipseShape.circle(Point2(0.1f, 0f), 0.01f))
+        val circle = registry.find(id)!!.shapes.last() as EllipseShape
+        assertEquals(MIN_SHAPE_RADIUS_M, circle.semiMajorM, 1e-4f)
     }
 
     @Test
@@ -246,5 +285,103 @@ class PortholeEditSessionTest {
         assertEquals(1, registry.find(id)!!.shapes.size)
         // 重心仍在圆心
         assertEquals(0f, registry.find(id)!!.anchor.length(), 1e-3f)
+    }
+
+    // ────────────────────────── 缺口 #2：移动 / 换墙 / 删除 ──────────────────────────
+
+    @Test
+    fun `moving a real window inside the wall keeps its host`() {
+        val registry = PortholeRegistry()
+        val id = registry.allocateId()
+        registry.add(realRecord(id, -0.5f, -0.5f, 0.5f, 0.5f))
+        val session = PortholeEditSession(registry)
+
+        val result = session.moveWindow(id, Point2(0.2f, 0.1f))
+
+        assertEquals(WindowMoveResult.MOVED, result)
+        val moved = registry.find(id)!!
+        assertEquals(host, moved.host)
+        assertEquals(0.2f, moved.anchor.x, 1e-4f)
+        assertEquals(0.1f, moved.anchor.y, 1e-4f)
+        // 真实窗移动的是外轮廓，不是图元
+        assertEquals(0.7f, moved.outline.maxOf { it.x }, 1e-4f)
+    }
+
+    @Test
+    fun `moving a real window past the wall edge detaches it`() {
+        val registry = PortholeRegistry()
+        val id = registry.allocateId()
+        registry.add(realRecord(id, -0.5f, -0.5f, 0.5f, 0.5f))
+        val session = PortholeEditSession(registry)
+
+        // 墙半宽 2 m；重心从 0 推到 3 m 必然出墙（ADR-0006 D10）
+        val result = session.moveWindow(id, Point2(3f, 0f))
+
+        assertEquals(WindowMoveResult.DETACHED_OUT_OF_WALL, result)
+        assertNull(registry.find(id)!!.host)
+        // 几何仍然真的移动了：脱离不等于回弹
+        assertEquals(3f, registry.find(id)!!.anchor.x, 1e-4f)
+    }
+
+    @Test
+    fun `attaching a window to another wall sets the new host and lands the anchor`() {
+        val registry = PortholeRegistry()
+        val id = registry.allocateId()
+        registry.add(realRecord(id, -0.5f, -0.5f, 0.5f, 0.5f))
+        val session = PortholeEditSession(registry)
+        val backWall = HostPlane(planeId = PlaneId(2), halfWidthM = 1.5f, halfHeightM = 1.2f)
+
+        val result = session.attachWindowTo(id, backWall, Point2(0.4f, -0.3f))
+
+        assertEquals(WindowAttachResult.ATTACHED, result)
+        val moved = registry.find(id)!!
+        assertEquals(backWall, moved.host)
+        assertEquals(0.4f, moved.anchor.x, 1e-4f)
+        assertEquals(-0.3f, moved.anchor.y, 1e-4f)
+    }
+
+    @Test
+    fun `attaching to a point outside the target wall is refused`() {
+        val registry = PortholeRegistry()
+        val id = registry.allocateId()
+        registry.add(realRecord(id, -0.5f, -0.5f, 0.5f, 0.5f))
+        val session = PortholeEditSession(registry)
+        val backWall = HostPlane(planeId = PlaneId(2), halfWidthM = 1.5f, halfHeightM = 1.2f)
+
+        val result = session.attachWindowTo(id, backWall, Point2(9f, 0f))
+
+        assertEquals(WindowAttachResult.OUT_OF_WALL, result)
+        // 被拒时一个字段都不能改：不能出现"墙没换成但窗被挪了"
+        assertEquals(host, registry.find(id)!!.host)
+        assertEquals(0f, registry.find(id)!!.anchor.x, 1e-4f)
+    }
+
+    @Test
+    fun `deleting a real window removes it and clears the editing target`() {
+        val registry = PortholeRegistry()
+        val session = PortholeEditSession(registry)
+        val virtualId = session.beginVirtual(squareShape(0f, 0f, 0.6f), host = host)
+        val realId = registry.allocateId()
+        registry.add(realRecord(realId, -0.5f, -0.5f, 0.5f, 0.5f))
+
+        assertTrue(session.deleteWindow(realId))
+        assertNull(registry.find(realId))
+        // 删的不是正在编辑的窗：编辑指向不该被顺带清掉
+        assertEquals(virtualId, session.editingId)
+
+        assertTrue(session.deleteWindow(virtualId))
+        assertNull(session.editingId)
+    }
+
+    @Test
+    fun `move and attach report missing ids instead of inventing windows`() {
+        val registry = PortholeRegistry()
+        val session = PortholeEditSession(registry)
+        val backWall = HostPlane(planeId = PlaneId(2), halfWidthM = 1.5f, halfHeightM = 1.2f)
+
+        assertEquals(WindowMoveResult.NOT_FOUND, session.moveWindow(42L, Point2(0.1f, 0f)))
+        assertEquals(WindowAttachResult.NOT_FOUND, session.attachWindowTo(42L, backWall, Point2(0f, 0f)))
+        assertTrue(!session.deleteWindow(42L))
+        assertEquals(0, registry.snapshot().size)
     }
 }

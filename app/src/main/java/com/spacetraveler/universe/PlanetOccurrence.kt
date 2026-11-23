@@ -135,6 +135,11 @@ object PlanetOccurrence {
     /**
      * 半径 → 类型。边界与 `universe-generation.md` §3.3 的表一致。
      *
+     * ⚠️ **永远不返回 `DWARF_PLANET`**：矮行星是天文学分类（行星的引力主导权），
+     * 不是尺寸分类 —— 谷神星 0.074 R⊕、冥王星 0.187 R⊕ 按半径都会落进
+     * `TERRESTRIAL`，但它们不是行星。所以这一档只能由手写 / 真实数据来源显式标出。
+     * 程序化生成器产出的天体**一律是行星**（与"生成器只产到行星一级"的既有口径一致）。
+     *
      * @param radiusEarth 半径（地球半径）
      */
     fun kindOfRadiusEarth(radiusEarth: Double): PlanetKind =

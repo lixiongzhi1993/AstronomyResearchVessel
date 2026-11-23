@@ -59,6 +59,20 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 
 档位纪律：模拟器截图能证明「画出来了 / 位置对不对」，**不能**证明帧率、观感、真机效果。
 
+### 3.1 一次只能有一个会话取证（2026-11-22 实测踩坑，KB C80）
+
+`shot.py --burst` 把中间帧写在**共用的** `.tmp-shots/burst/f*.png`，最后把最佳帧拷到你给的目标名。
+两个会话同时跑，对方会覆盖 `burst/`，你拷出来的"最佳帧"可能是**别人的帧** —— 而且看不出来。
+
+实测证据：`verify-3Mm-0015.png` 与另一会话早 22 s 写的 `t2-30k-b.png` **MD5 完全相同**；
+`ab-halo-on.png` 与 `sea-final.png` 同 MD5。两份"独立的 A/B"其实来自同一帧。
+
+动手前做三件事：
+
+1. `adb devices` 看有没有设备在被人用；再看 `.tmp-shots/` 有没有**别人刚写的名字**；
+2. 拍完立刻 `Get-FileHash` 自己的图和最近的图对比，**MD5 重复就去查是谁写的**；
+3. `burst/f*.png` 的 mtime 必须落在我这次 burst 的时间窗内。
+
 ## 四、想换一个观察视角怎么办（相机）
 
 **模拟器没有可用的相机位姿 API。** 已查证（2026-11-04）：
@@ -94,6 +108,7 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 - ❌ 为了换视角去折腾模拟器的相机按钮（无效），改用 `porthole side` / `face` / `turn`
 - ❌ 把 `--method window` 的结果当分辨率证据（682×761，远低于设备 2064×2208）
 - ❌ 引用 `screencap --spatial`（本机不支持，别照抄 pico-cli 的实现）
+- ❌ 在另一个会话正在拍的时候抓图（`burst/` 共用，会拿到别人的帧，见 §3.1 / KB C80）
 
 ## 六、相关
 

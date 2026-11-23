@@ -1,9 +1,9 @@
 package com.spacetraveler.navigation
 
 import com.spacetraveler.flight.FlightDynamics
-import com.spacetraveler.flight.FlightQuat
-import com.spacetraveler.flight.ThrottleTier
-import com.spacetraveler.flight.closeTo
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.math.closeTo
 import com.spacetraveler.math.Vec3
 import kotlin.math.abs
 import kotlin.math.max
@@ -169,6 +169,7 @@ class StarDustRig(seed: Long = DEFAULT_SEED) {
      * @param anchorStageM 锚点 = 回转中心（米，Stage）
      * @param windows 逐窗坐标系（只要 center / outward；可倾斜）
      * @param tier 速度档位（决定光条长度档）
+     * @param shear 是否处于疾驰档（光条改走疾驰档长度表，见 `WarpShearVision`）
      * @param dormantWindowFlags 逐窗休眠标记（顺序与 [windows] 一致）；休眠窗不轮转重烘
      * @param peripheralWindowFlags 逐窗外周标记（顺序同上）；外周窗把重烘间隔放宽到 10 Hz
      */
@@ -181,6 +182,7 @@ class StarDustRig(seed: Long = DEFAULT_SEED) {
         anchorStageM: Vec3,
         windows: List<StarDustWindowFrame>,
         tier: ThrottleTier = ThrottleTier.SUBLIGHT,
+        shear: Boolean = false,
         dormantWindowFlags: List<Boolean> = emptyList(),
         peripheralWindowFlags: List<Boolean> = emptyList(),
     ) {
@@ -211,6 +213,7 @@ class StarDustRig(seed: Long = DEFAULT_SEED) {
             anchorStageM = anchorStageM,
             apertures = apertures,
             tier = tier,
+            shear = shear,
         )
 
         if (deltaSeconds > 0f && deltaSeconds.isFinite()) {
@@ -227,6 +230,14 @@ class StarDustRig(seed: Long = DEFAULT_SEED) {
             }
         }
     }
+
+    /**
+     * 本帧梭形透镜的船头方向（Stage，单位向量）；不做透镜时为零向量。
+     *
+     * 组合根用它给红移遮罩定朝向（见 `WarpRedshiftCurtain`）：遮罩与光束必须贴在
+     * 同一颗梭形上，所以只允许有这一个来源。
+     */
+    fun lensForwardStage(): Vec3 = world.lensForwardStage()
 
     /**
      * 逐窗摆位状态：自**该窗上次重烘**以来的残余刚体运动。

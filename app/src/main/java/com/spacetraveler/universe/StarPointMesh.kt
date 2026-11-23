@@ -341,6 +341,10 @@ fun celestialDirection(raHours: Float, decDegrees: Float): Vector3 =
 /**
  * 建星点 mesh 资源。
  *
+ * 包围盒是**以实体原点为中心**的对称盒 `±radiusM`（`BoundingBox(中心, 半尺寸)` 的
+ * 第一个参数是中心；旧写法把 `(-r,-r,-r)` 当中心，盒落到 `(-2r..0)³`，见 KB C77 /
+ * BUG-0164）。
+ *
  * @param radiusM 星点球半径（米）
  * @param magnitudeLimit 星等上限（越小星越少）；默认全质量档
  * @param name 资源名（日志 / 调试辨识用）
@@ -354,13 +358,22 @@ fun createStarPointMesh(
     val model = createStarPointMeshModel(catalog, radiusM, magnitudeLimit)
     return MeshResource.createWithMeshModel(
         model,
-        BoundingBox(
-            Vector3(-radiusM, -radiusM, -radiusM),
-            Vector3(radiusM, radiusM, radiusM),
-        ),
+        starShellBoundingBox(radiusM),
         name,
     )
 }
+
+/**
+ * 星点球壳（核心 / 晕圈共用）的包围盒：**以实体原点为中心**的对称盒 `±radiusM`。
+ *
+ * `BoundingBox(中心, 半尺寸)` 的第一个参数是中心。旧写法把 `(-r,-r,-r)` 当中心，
+ * 盒实际落到 `(-2r..0)³`，球心只贴在盒角上（KB C77 / BUG-0164）。
+ * 两层共用这一个函数，是为了让"核心与晕圈用同一个盒"变成代码事实而不是约定。
+ *
+ * @param radiusM 星点球半径（米），两层必须完全一致
+ */
+internal fun starShellBoundingBox(radiusM: Float): BoundingBox =
+    BoundingBox(Vector3.ZERO, Vector3(radiusM, radiusM, radiusM))
 
 /**
  * 建星点**晕圈** mesh 资源（与 [createStarPointMesh] 成对使用）。
@@ -372,10 +385,7 @@ fun createStarHaloMesh(catalog: StarCatalog, radiusM: Float): MeshResource {
     val model = createStarHaloMeshModel(catalog, radiusM)
     return MeshResource.createWithMeshModel(
         model,
-        BoundingBox(
-            Vector3(-radiusM, -radiusM, -radiusM),
-            Vector3(radiusM, radiusM, radiusM),
-        ),
+        starShellBoundingBox(radiusM),
         "StarHalos",
     )
 }

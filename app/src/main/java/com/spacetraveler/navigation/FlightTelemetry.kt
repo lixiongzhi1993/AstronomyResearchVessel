@@ -1,32 +1,38 @@
 ﻿package com.spacetraveler.navigation
 
 import com.spacetraveler.flight.FlightState
-import com.spacetraveler.flight.ThrottleLever
-import com.spacetraveler.flight.ThrottleTier
-import com.spacetraveler.flight.formatLightYearDistance
-import com.spacetraveler.flight.formatOdometerDistance
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.flight.formatTwoSignificantDigits
+import com.spacetraveler.drive.SpeedBand
 import com.spacetraveler.flight.isStationary
 import com.spacetraveler.universe.DeepSkyTargetFinder
-import com.spacetraveler.universe.LIGHT_YEARS_PER_AU
+import com.spacetraveler.universe.PlanetKind
 import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
 import com.spacetraveler.universe.angularDistanceDegrees
+import com.spacetraveler.readout.TargetDistance
+import com.spacetraveler.readout.targetDistanceOf
 import com.spacetraveler.warp.WarpAim
 import com.spacetraveler.warp.WarpLocation
 import com.spacetraveler.warp.WarpPhase
+import com.spacetraveler.warp.WarpStatus
 import com.spacetraveler.warp.WarpTargeting
 import com.spacetraveler.warp.WarpTransit
 
 /**
- * 驾驶 HUD 的**一份快照**（已格式化好，界面只负责画）。
+ * 驾驶 HUD 的**一份快照**（只装数值与状态，措辞在 `readout` 层）。
  *
- * ## 为什么先算成字符串
+ * ## 为什么不再预烘焙中文串
  *
- * HUD 每秒更新约 10 次；如果每次都让 Compose 去格式化浮点数，
- * 会产生大量短命字符串与不必要的重组。这里把"数值 → 文本"固化成一个不可变对象，
- * 数值没变时 `equals` 相同，Compose 可以直接跳过重组。
+ * 旧实现把"数值 → 中文文本"固化在数据类里，于是换界面语言必须改领域类，
+ * 而且同一个量在 HUD / 驾驶台 / 日志里会出现三份拼法。现在这里只留：
+ *
+ * - **语言无关的量**：km/s、百分比、[TargetDistance]、[WarpStatus]、层级链；
+ * - 措辞由 `readout.FlightReadouts` 里的扩展函数按 `ReadoutTexts` 渲染。
+ *
+ * 数值没变时 `equals` 相同，Compose 仍可跳过重组（理由没变：HUD 每秒更新约 10 次）。
  *
  * ## 速度为什么用 `Double`
  *
@@ -40,27 +46,33 @@ import com.spacetraveler.warp.WarpTransit
  * @param throttleLeverPosition 推力杆位置 0..1（**不回弹**，所以界面的滑块必须由它驱动）
  * @param tier 当前速度档位
  * @param odometerMeters 累计位移（米）
- * @param targetDescription 船头附近的深空天体描述；`null` = 前方没有显著目标
+ * @param targetDescription 船头附近的深空天体描述（仅日志用；`null` = 前方没有显著目标）
  * @param isStationary 是否已基本停住（HUD 用来显示"已悬停"）
  * @param warpPhase 跃迁时间线相位
  * @param warpTargetName 已锁定目标的显示名；`null` = 没锁定
- * @param warpTargetKind 已锁定目标的层级（`恒星系 / 星系 / 星系团`）
- * @param warpDistanceText 目标距离文本（`3.2 亿 ly`）
+ * @param warpTargetKind 已锁定目标的层级（枚举；界面按语言渲染 `恒星系` / `system`）
+ * @param warpDistance 目标距离读数（结构化；`null` = 没有距离可报）
  * @param warpAngleDegrees 目标偏离船头的角距（度）；`null` = 没有目标
  * @param warpChargeProgress 充能进度 0..1
  * @param warpCountdownSeconds 抵达倒计时（秒）；`null` = 还没进 10 s 窗口
- * @param warpStatusText 跃迁状态一行文本（由 [WarpTransit] 给出）
- * @param locationText 飞船所在层级（`星系内 / 团内虚空 / 团外深空`）
+ * @param warpStatus 跃迁状态（结构化；由 [WarpTransit.status] 给出；`null` = 没接跃迁）
+ * @param locationText 飞船所在层级（`星系内 / 团内虚空 / 团外深空`，日志口径）
  * @param locationChain 所在层级链（星系团 / 星系 / 行星系 / 星体）；缺哪层该层为 `-`
  * @param overdriveHoldFraction 越界档"按住升档"的进度 `0..1`（见 `TierController`）。
  *   为 0 表示没有在升档；大于 0 时界面才画进度，避免常驻一栏空条
  * @param arrivalHeadline 抵达的一行摘要（行星系的星型与行星数 / 星系与星系团的成员数）；`null` = 还没抵达过
  * @param arrivalMemberLines 抵达目标里各成员的短描述（行星一行一颗）；空 = 没有可列的成员
  * @param headingCandidateName 船头正对着的可锁定目标名；`null` = 视野内没有可锁定目标
- * @param headingCandidateKind 候选目标的层级标签（`行星 / 恒星 / 恒星系 / 星系 / 星系团`）
- * @param headingCandidateDistanceText 候选目标的距离文本（同 [warpDistanceText] 的规则）
+ * @param headingCandidateKind 候选目标的层级（枚举）
+ * @param headingCandidateDistance 候选目标的距离读数
  * @param canLockHeadingCandidate 锁定按钮是否可用（有候选、且跃迁相位允许改主意）
  * @param isHeadingCandidateLocked 候选是否**已经**是当前锁定目标（按钮显示"已锁定"并禁用）
+ * @param dockedStructureName 停靠中的结构名（星系 / 星系团；`null` = 没有停靠结构）
+ * @param dockedStructureKind 停靠结构的层级（枚举，同 [warpTargetKind] 的口径）
+ * @param dockedStructureDistance 停靠结构的**星表距离**读数（见 [targetDistanceOf]）
+ * @param supercruiseBand 当前生效的行星系超巡区间（按所在行星系尺度定标，见 `SystemCruiseBand`）。
+ *   界面用它画"本档上限"与"行程百分比"：小系里上限远低于 200c，若界面仍写 200c，
+ *   玩家会以为速度卡住了、杆位也读成 2%
  */
 data class FlightTelemetry(
     val speedKmPerSecond: Double,
@@ -73,22 +85,26 @@ data class FlightTelemetry(
     val isStationary: Boolean,
     val warpPhase: WarpPhase = WarpPhase.IDLE,
     val warpTargetName: String? = null,
-    val warpTargetKind: String? = null,
-    val warpDistanceText: String? = null,
+    val warpTargetKind: WarpTargetKind? = null,
+    val warpDistance: TargetDistance? = null,
     val warpAngleDegrees: Float? = null,
     val warpChargeProgress: Float = 0f,
     val warpCountdownSeconds: Double? = null,
-    val warpStatusText: String = "",
+    val warpStatus: WarpStatus? = null,
     val locationText: String = WarpLocation().describe(),
     val locationChain: LocationChain = LocationChain.UNKNOWN,
     val overdriveHoldFraction: Float = 0f,
     val arrivalHeadline: String? = null,
-    val arrivalMemberLines: List<String> = emptyList(),
+    val arrivalMemberLines: List<ArrivalBodyLine> = emptyList(),
     val headingCandidateName: String? = null,
-    val headingCandidateKind: String? = null,
-    val headingCandidateDistanceText: String? = null,
+    val headingCandidateKind: WarpTargetKind? = null,
+    val headingCandidateDistance: TargetDistance? = null,
     val canLockHeadingCandidate: Boolean = false,
     val isHeadingCandidateLocked: Boolean = false,
+    val dockedStructureName: String? = null,
+    val dockedStructureKind: WarpTargetKind? = null,
+    val dockedStructureDistance: TargetDistance? = null,
+    val supercruiseBand: SpeedBand = ThrottleTier.SUPERCRUISE.speedBandKmPerSecond(),
 ) {
 
     /**
@@ -104,26 +120,13 @@ data class FlightTelemetry(
     val displaySpeedKmPerSecond: Double
         get() = if (forwardSpeedKmPerSecond < 0.0) forwardSpeedKmPerSecond else speedKmPerSecond
 
-    /** 速度读数，例如 `42.0 km/s` / `-12 km/s`（后退）。见 [displaySpeedKmPerSecond]。 */
+    /**
+     * 速度读数，例如 `42.0 km/s` / `-12 km/s`（后退）。见 [displaySpeedKmPerSecond]。
+     *
+     * 单位 `km/s` 中英共用，所以这一条留在数据类里 —— 它不是"要翻译的措辞"。
+     */
     val speedReadout: String
         get() = "${formatTwoSignificantDigits(displaySpeedKmPerSecond)} km/s"
-
-    /** 油门读数，例如 `油门 100%`。 */
-    val throttleReadout: String
-        get() = "油门 ${(throttle * 100f).toInt()}%"
-
-    /**
-     * 航程读数，例如 `航程 1.2 万 km`。
-     *
-     * 用两位有效数字 + 量级词，而不是 `%.2f 千 km`：
-     * 后者在跃迁距离上会变成 `1234567.89 千 km` 这种长串，直接把 HUD 撑开。
-     */
-    val odometerReadout: String
-        get() = "航程 ${formatOdometerDistance(odometerMeters)}"
-
-    /** 运动状态：静止时显示"已悬停"，否则显示"航行中"。 */
-    val motionReadout: String
-        get() = if (isStationary) "已悬停" else "航行中"
 
     /**
      * 跃迁档是否"只能向前"（无转向 / 无平移 / 无后退）。
@@ -134,81 +137,6 @@ data class FlightTelemetry(
      */
     val isForwardOnly: Boolean
         get() = tier.isJump
-
-    /**
-     * 所在层级读数，例如 `所在 Abell 3560 / Abell 3560 G1 / Abell 3560 G1-S3 / Abell 3560 G1-S3 A`。
-     *
-     * 前缀"所在 "写在这里而不是界面里：日志与 HUD 用同一份文本，
-     * 排查"到站了但 HUD 还是团外深空"时能直接对比两边。
-     */
-    val locationChainReadout: String
-        get() = "所在 ${locationChain.readout}"
-
-    /**
-     * 升档按住进度读数，例如 `升档按住 45%`；没在升档时是 `null`。
-     *
-     * 为什么必须给玩家看：升档要速度爬满之后再按住
-     * [com.spacetraveler.flight.TierController.OVERDRIVE_DWELL_SECONDS]，
-     * 这段时间内速度读数不再变化，没有任何反馈就会被读成"杆推到底没反应"。
-     */
-    val overdriveHoldReadout: String?
-        get() =
-            if (overdriveHoldFraction <= 0f) {
-                null
-            } else {
-                "升档按住 ${(overdriveHoldFraction.coerceIn(0f, 1f) * 100f).toInt()}%"
-            }
-
-    /**
-     * 跃迁面板的第一行：目标是"谁"。
-     *
-     * 没有目标时明确写"视野内没有目标"，而不是留空 —— 空白会被读成"界面坏了"。
-     */
-    val warpHeadline: String
-        get() =
-            if (warpTargetName == null) {
-                "未锁定目标"
-            } else {
-                "$warpTargetName（${warpTargetKind ?: "?"}）"
-            }
-
-    /**
-     * 船头候选那一行："船头朝向的目标：X（层级）"。
-     *
-     * 没有候选时写"视野内没有可锁定目标"：这一行同时是**锁定按钮的说明**
-     * （按钮禁用总得有个理由），所以不能留空。
-     */
-    val headingCandidateReadout: String
-        get() {
-            val name = headingCandidateName ?: return "船头朝向：视野内没有可锁定目标"
-            val distance = headingCandidateDistanceText?.let { " · $it" } ?: ""
-            return "船头朝向：$name（${headingCandidateKind ?: "?"}）$distance"
-        }
-
-    /**
-     * 锁定按钮的文案。
-     *
-     * 已锁上候选本身时写"已锁定"并禁用（点它没有意义）；
-     * 锁着别的目标时仍写"锁定"，表示"点一下换成船头这个"。
-     */
-    val lockButtonLabel: String
-        get() = if (isHeadingCandidateLocked) "已锁定" else "锁定"
-
-    /**
-     * 跃迁面板的第二行：距离 + 角距。
-     *
-     * 角距放在这里而不是单独一行，是因为它决定"能不能自动对准"：
-     * 超过 60° 时提示玩家自己转过来（方案 §6.3），所以必须和距离一起看得见。
-     */
-    val warpDetail: String
-        get() {
-            if (warpTargetName == null) return "点「锁定」锁定船头朝向的目标"
-            val distance = warpDistanceText ?: "—"
-            val angle = warpAngleDegrees
-            val behind = angle != null && angle > WarpTargeting.CONFIRM_CONE_HALF_ANGLE_DEGREES
-            val angleText = angle?.let { "偏 ${formatTwoSignificantDigits(it.toDouble())}°" } ?: ""
-            return if (behind) "$distance · $angleText（在视野外，需自行转向）" else "$distance · $angleText"
-        }
 
     companion object {
         /** 还没有飞行会话时的空快照（界面用它画初始状态，避免 null 判断散落各处）。 */
@@ -243,6 +171,8 @@ data class FlightTelemetry(
  * @param headingCandidate 船头正对着的可锁定目标（[com.spacetraveler.flight.FlightSession.headingCandidate]）；
  *   `null` = 视野内没有可锁定目标
  * @param canLockHeadingCandidate 锁定按钮是否可用（来自会话）
+ * @param dockedStructure 停靠中的团 / 星系（`FlightSession.dockedStructureId` 对应的目标）；
+ *   `null` = 没有停靠结构。抵达后锁定会被清空，所以这是"我在谁旁边"的唯一来源
  */
 fun buildFlightTelemetry(
     state: FlightState,
@@ -257,10 +187,17 @@ fun buildFlightTelemetry(
     locationChain: LocationChain = locationChainOf(location, nameOf = { null }, arrivedSystem = arrivedSystem),
     headingCandidate: WarpAim? = null,
     canLockHeadingCandidate: Boolean = false,
+    dockedStructure: WarpTarget? = null,
+    supercruiseBand: SpeedBand = ThrottleTier.SUPERCRUISE.speedBandKmPerSecond(),
 ): FlightTelemetry {
     val sighting = targetFinder?.sightingToward(state.headingDirection())
     val heading = state.headingDirection()
     val warpTarget: WarpTarget? = warp?.target
+    // 名字报"玩家锁的那座结构"，距离报"当前航段"（2026-11-15）：
+    // 分级下潜会把飞行目标换成子结构，若名字跟着换，HUD 会在途中把
+    // "星系团 A" 改成"星系 B"；而显示目标的日心距离在下降途中是冻结的假数，
+    // 真正在飞的是航段（`WarpDescent.legDistanceLightYears`）。
+    val displayTarget: WarpTarget? = warp?.navigationTarget ?: warpTarget
     val angle = warpTarget?.let { angularDistanceDegrees(heading, it.direction) }
     val candidate = headingCandidate?.target
     return FlightTelemetry(
@@ -273,88 +210,118 @@ fun buildFlightTelemetry(
         targetDescription = sighting?.describe(),
         isStationary = state.isStationary(),
         warpPhase = warp?.phase ?: WarpPhase.IDLE,
-        warpTargetName = warpTarget?.name,
-        warpTargetKind = warpTarget?.kind?.label,
-        warpDistanceText = warpTarget?.let { targetDistanceTextOf(it) },
+        warpTargetName = displayTarget?.name,
+        warpTargetKind = displayTarget?.kind,
+        warpDistance = warpTarget?.let { targetDistanceOf(it) },
         warpAngleDegrees = angle,
         warpChargeProgress = warp?.chargeProgress ?: 0f,
         warpCountdownSeconds = warp?.countdownSeconds,
-        warpStatusText = warpStatusTextOf(warp),
+        warpStatus = warp?.status(),
         locationText = location.describe(),
         locationChain = locationChain,
         overdriveHoldFraction = overdriveHoldFraction,
         arrivalHeadline = arrivalHeadline ?: arrivedSystem?.summary(),
         arrivalMemberLines = arrivedSystem?.let { system -> bodyLinesOf(system) }.orEmpty(),
         headingCandidateName = candidate?.name,
-        headingCandidateKind = candidate?.kind?.label,
-        headingCandidateDistanceText = candidate?.let { targetDistanceTextOf(it) },
+        headingCandidateKind = candidate?.kind,
+        headingCandidateDistance = candidate?.let { targetDistanceOf(it) },
         canLockHeadingCandidate = canLockHeadingCandidate,
         // 同一 id 才算"已经锁上候选"：星体表的每帧刷新会换掉对象实例，比引用永远不相等
         isHeadingCandidateLocked = candidate != null && candidate.id == warpTarget?.id,
+        dockedStructureName = dockedStructure?.name,
+        dockedStructureKind = dockedStructure?.kind,
+        dockedStructureDistance = dockedStructure?.let { targetDistanceOf(it) },
+        supercruiseBand = supercruiseBand,
     )
 }
 
 /**
- * 跃迁状态那一行：直接交给 [WarpTransit.statusText]。
+ * 跃迁面板里那条**唯一**进度条的进度类型。
  *
- * 2026-11-08 之后不再有"越过目标后自动转向更大一级结构"的动作（全手动锁定），
- * 所以这里不再需要覆盖时间线的文案。
- *
- * @param warp 跃迁时间线；`null` 时返回空串
+ * 用户 2026-11-16 要求："把 10 秒跳出跃迁的进度条与跃迁计时进度条合成同一个，
+ * 用不同颜色区分类型"。两种读数的量纲不同（一个是 3 s 充能的完成度，一个是 10 s 窗口的
+ * 流逝度），但玩家关心的是同一件事 —— **还要等多久** —— 所以共用一条，靠颜色 + 标签区分。
  */
-fun warpStatusTextOf(warp: WarpTransit?): String = warp?.statusText() ?: ""
+enum class WarpProgressKind {
+    /** 升档充能（3 s 计时）：条越满越接近充能完成。 */
+    CHARGE,
+
+    /** 10 s 跳出窗口（抵达倒计时）：条越满越接近窗口结束，拉回油门即抵达。 */
+    EXIT_WINDOW,
+}
 
 /**
- * 抵达系统里各行星的短描述，一行一颗。
+ * 跃迁进度条的读数：进度值 + 类型。
+ *
+ * 只装结构与数值，不装标签：`充能 45%` / `跳出窗口 6.4 s` 由
+ * `readout.ReadoutTexts` 按界面语言给出（日志仍取中文那一份）。
+ *
+ * @param fraction 进度 `0..1`
+ * @param kind 进度类型（决定颜色）
+ * @param secondsLeft 跳出窗口剩余秒数；[WarpProgressKind.CHARGE] 时为 `null`
+ */
+data class WarpProgressReadout(
+    val fraction: Float,
+    val kind: WarpProgressKind,
+    val secondsLeft: Double? = null,
+)
+
+/**
+ * 当前该画哪条跃迁进度（`null` = 这一段没有进度可画，槽位留空）。
+ *
+ * 优先级：**跳出窗口优先于充能**。两者在状态机里互斥（窗口只在 `TRANSIT` 打开），
+ * 写死优先级是为了将来加"边跃迁边充能"时不至于出现两条条同时画。
+ */
+val FlightTelemetry.warpProgressReadout: WarpProgressReadout?
+    get() {
+        warpCountdownSeconds?.let { secondsLeft ->
+            return WarpProgressReadout(
+                fraction =
+                    (1.0 - secondsLeft / WarpTransit.COUNTDOWN_SECONDS).toFloat().coerceIn(0f, 1f),
+                kind = WarpProgressKind.EXIT_WINDOW,
+                secondsLeft = secondsLeft,
+            )
+        }
+        if (warpPhase != WarpPhase.CHARGING) return null
+        val clamped = warpChargeProgress.coerceIn(0f, 1f)
+        return WarpProgressReadout(fraction = clamped, kind = WarpProgressKind.CHARGE)
+    }
+
+/**
+ * 抵达系统里的一行成员描述（**结构化**：序号 + 类型 + 轨道 + 温度）。
  *
  * 为什么不直接用 [Planet.describe]：那一行带 `1.1 R⊕` 与周期，在驾驶台那一列
  * （不到 200 dp 宽）会换行成三行，8 颗行星直接把跃迁面板撑出可视区。
  * 这里只保留"序号 + 类型 + 轨道 + 温度"四个驾驶时真正会读的量。
  *
+ * 类型留成枚举而不是中文名：同一行在英文界面要写 `b rocky · 0.42 AU · 288 K`。
+ *
+ * @param letter 序号字母（`b` 起，与天体名 `<系统 id> b` 的约定一致）
+ * @param kind 行星类型
+ * @param orbitAu 轨道半长轴（AU）
+ * @param equilibriumTemperatureK 平衡温度（K）
+ */
+data class ArrivalBodyLine(
+    val letter: Char,
+    val kind: PlanetKind,
+    val orbitAu: Double,
+    val equilibriumTemperatureK: Double,
+)
+
+/**
+ * 抵达系统里各行星的短描述，一行一颗。
+ *
  * @param system 行星系
  * @return 每颗行星一行，按半长轴升序；空系统返回空列表
  */
-fun bodyLinesOf(system: PlanetarySystem): List<String> =
+fun bodyLinesOf(system: PlanetarySystem): List<ArrivalBodyLine> =
     system.planets.mapIndexed { index, planet ->
-        String.format(
-            java.util.Locale.US,
-            "%c %s · %.2f AU · %.0f K",
-            'b' + index,
-            planet.kind.label,
-            planet.semiMajorAxisAu,
-            planet.equilibriumTemperatureK,
+        ArrivalBodyLine(
+            letter = 'b' + index,
+            kind = planet.kind,
+            orbitAu = planet.semiMajorAxisAu,
+            equilibriumTemperatureK = planet.equilibriumTemperatureK,
         )
     }
 
-/**
- * 距离文本：`1.2 千 ly` / `3.4 百万 ly` / `1.1 亿 ly`。
- *
- * 只做转调：真正的量级词规则在 [`formatLightYearDistance`]，
- * 里程表（米）与跃迁距离（光年）必须用同一份实现，否则 HUD 里会出现两种风格。
- *
- * @param lightYears 距离（光年），负值按 0 处理
- */
-fun formatWarpDistance(lightYears: Double): String = formatLightYearDistance(lightYears)
 
-/**
- * 目标在 HUD 上那一格"距离"文本：结构目标给光年，星体给 AU。
- *
- * ## 为什么星体的两个层级要用不同的词
- *
- * - **行星**：显示的是它自己的**轨道半长轴**（到中心天体的距离），不是"到飞船的距离"。
- *   系统内没有真实轨道相位与飞船位置（见 `SystemSkyLayout` 的类注释），
- *   把半长轴写成"距离"就是在编一个假数。所以标 `轨道`。
- * - **中心天体**（恒星 / 黑洞 / 中子星）：显示的是飞船到它的距离，
- *   跃迁落点有真实值（0.05–0.3 AU，见 `WarpLanding.landingDistanceAu`）。所以标 `观测`。
- *
- * @param target 已锁定的目标（结构目标 / 星体）
- * @return 形如 `1.5 亿 ly` / `轨道 0.42 AU` / `观测 0.12 AU`
- */
-fun targetDistanceTextOf(target: WarpTarget): String =
-    when {
-        target.kind.isSystemCenter ->
-            String.format(java.util.Locale.US, "观测 %.2f AU", target.distanceLightYears / LIGHT_YEARS_PER_AU)
-        target.orbitalRadiusAu != null ->
-            String.format(java.util.Locale.US, "轨道 %.2f AU", target.orbitalRadiusAu)
-        else -> formatWarpDistance(target.distanceLightYears)
-    }

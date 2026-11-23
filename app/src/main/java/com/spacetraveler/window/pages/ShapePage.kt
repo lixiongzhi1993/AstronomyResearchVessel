@@ -32,6 +32,8 @@ import com.spacetraveler.design.TabletFooterNote
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.window.editing.PortholeEditorState
 import com.spacetraveler.window.editing.formatCentimeters
+import com.spacetraveler.window.model.MAX_SHAPE_RADIUS_M
+import com.spacetraveler.window.model.MIN_SHAPE_RADIUS_M
 import com.spacetraveler.window.shape.MAX_SIDE_COUNT
 import com.spacetraveler.window.shape.MIN_SIDE_COUNT
 import kotlin.math.PI
@@ -100,9 +102,9 @@ internal fun PortholeShapePage(
         LabeledSlider(
             label = "尺寸",
             valueText = formatCentimeters(state.shapeRadiusM),
-            fraction = toFraction(state.shapeRadiusM, MIN_RADIUS_M, MAX_RADIUS_M),
+            fraction = toFraction(state.shapeRadiusM, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M),
             onValueChange = {
-                state.shapeRadiusM = fromFraction(it, MIN_RADIUS_M, MAX_RADIUS_M)
+                state.shapeRadiusM = fromFraction(it, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M)
             },
         )
         if (state.polygonSideCount > 0) {

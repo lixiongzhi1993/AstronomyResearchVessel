@@ -1,5 +1,8 @@
 package com.spacetraveler.hud
 
+import com.spacetraveler.autopilot.RouteSkipReason
+import com.spacetraveler.navigation.HudPlanetRow
+import com.spacetraveler.readout.ReadoutTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -146,5 +149,89 @@ class HudDeckContentTest {
                 assertTrue("值不能为空", line.value.isNotBlank())
             }
         }
+    }
+
+    /**
+     * 英文界面：标题与空态说明必须真的换掉，且**一个汉字都不能剩**。
+     *
+     * 为什么用 `IDLE`：它是唯一一份"所有分支都走空态"的快照，
+     * 正好覆盖标题 + 空态行这两处最容易漏掉的硬编码。
+     */
+    @Test
+    fun `英文界面的四块面板标题与空态说明不含中文`() {
+        val contents = hudDeckContents(HudSnapshot.idle(ReadoutTexts.English), ReadoutTexts.English)
+
+        assertEquals(
+            "四块标题按设计稿只留缩写",
+            listOf("NAV", "FLY", "SKY", "AUX"),
+            HudPanelSlot.entries.map { slot -> contents.getValue(slot).title },
+        )
+        val navigation = contents.getValue(HudPanelSlot.NAVIGATION)
+        assertTrue(
+            "没有行星时要写英文说明",
+            navigation.lines.any { it.value == "Not in a system" },
+        )
+        contents.forEach { (slot, content) ->
+            assertNoCjk("${slot.name} 标题", content.title)
+            content.lines.forEach { line ->
+                assertNoCjk("${slot.name} 标签", line.label)
+                assertNoCjk("${slot.name} 值", line.value)
+                line.note?.let { note -> assertNoCjk("${slot.name} 次读数", note) }
+            }
+        }
+    }
+
+    /** 英文界面的航线行：标签 / 进度 / 跳过原因同一套判定、换一份措辞。 */
+    @Test
+    fun `英文界面的航线行与跳过行不含中文`() {
+        val route =
+            HudRouteReadout(
+                running = true,
+                waypointNumber = 1,
+                waypointCount = 2,
+                phaseLabel = "SEEKING",
+                skippedCount = 1,
+                lastSkipBodyLabel = "Ceres",
+                lastSkipReason = RouteSkipReason.SCAN_TIMEOUT,
+                draftWaypointCount = 2,
+            )
+        val snapshot =
+            HudSnapshot(
+                title = "NAV",
+                subtitle = "Sol",
+                rows = emptyList(),
+                isAlert = false,
+                route = route,
+            )
+        val contents = hudDeckContents(snapshot, ReadoutTexts.English)
+
+        val flight = contents.getValue(HudPanelSlot.FLIGHT)
+        val routeLine = flight.lines.single { it.label == "ROUTE" }
+        assertEquals("wp 1/2", routeLine.value)
+        assertEquals("phase=SEEKING · skipped=1", routeLine.note)
+
+        val auxiliary = contents.getValue(HudPanelSlot.AUXILIARY)
+        val skipLine = auxiliary.lines.single { it.label == "SKIP" }
+        assertEquals("1 waypoint", skipLine.value)
+        assertEquals("Ceres:scan timed out", skipLine.note)
+
+        listOf(flight, auxiliary).forEach { content ->
+            content.lines.forEach { line ->
+                assertNoCjk("航线读数标签", line.label)
+                assertNoCjk("航线读数主值", line.value)
+                line.note?.let { note -> assertNoCjk("航线读数次值", note) }
+            }
+        }
+    }
+
+    /** 断言一段文本里没有 CJK 统一表意文字（英文界面的硬要求）。 */
+    private fun assertNoCjk(what: String, text: String) {
+        assertTrue("$what 含汉字：$text", !CJK.containsMatchIn(text))
+    }
+
+    private companion object {
+
+        /** CJK 统一表意文字（够用：本项目界面文案只用简体中文）。 */
+        val CJK = Regex("[\\u4e00-\\u9fff]")
     }
 }

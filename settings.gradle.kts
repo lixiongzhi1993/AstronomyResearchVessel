@@ -29,3 +29,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "SpaceTraveler"
 include(":app")
+// 空间资产模块：`res3d/` 打包成 `editor-asset.bundle`（见 editor-asset/build.gradle 与 KB 06 §4.0.3）。
+include(":editor-asset")

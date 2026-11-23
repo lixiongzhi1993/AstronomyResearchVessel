@@ -43,7 +43,7 @@
 | **锚点模型** | anchor model · `ShipAnchorPose` | 摆在舱内的一件程序化低模战斗机，**位姿刚性绑定飞船本体**（位置 = 飞船几何中心、姿态 = 飞船姿态，两者同源、单向）：飞船动它就动，抓它重标定就是改飞船位姿。⚠️ 它是**标定用的替身模型**，不是飞船本体本身。 | ❌「空间锚点」（`sense` 的 anchor）❌「导航球的把手」❌「等价于 / 就是飞船本体」 |
 | **船体姿态** | ship attitude · `shipAttitude`，本文记作 `A` | 船体坐标 → 天球坐标的旋转，**只读导出**：`A = (R⁻¹ · Δ).normalized()`。**船头 = `A · (−Z)`**。谁都不许单独给它赋值。 | ❌ 相机姿态 ❌ 某扇窗的朝向 ❌ 可写字段 |
 | **舱室标定** | model attitude · `modelAttitude`，记作 `Δ` | 船体坐标 → 舱室（Stage）坐标的旋转。锚点模型就摆在这个姿态上。**只有**抓握标定 / `nav anchor rot` / `setModelAttitude` 能写它。 | ❌「船在天球里的姿态」（那是 `A`）❌「房间朝向」 |
-| **天球** | sky sphere · `PortholeSpace` 的天空层 | 以眼睛为中心、半径可调的内翻球，承载银河带 / 星点 / 深空天体 / 系内天体。转向靠转整片天球，玩家不移动。 | ❌「天空盒」（skybox，本平台没有、也不用） |
+| **天球** | sky sphere · `porthole/PortholeSpace.kt` 的天空层 | 以眼睛为中心、半径可调的内翻球，承载银河带 / 星点 / 深空天体 / 系内天体。转向靠转整片天球，玩家不移动。 | ❌「天空盒」（skybox，本平台没有、也不用） |
 | **异空间舱室** | other-space cabin | 玩家的真实房间被设定为飞船内部的舱室，且与飞船外部**不要求空间连续**。房间尺寸不约束飞船尺寸，导航球半径可以大于房间。 | ❌「房间就是飞船外形」 |
 | **三层虚拟数据** | three virtual layers | ① 眼参考（HUD 面板组）② 中央天体参考（轨道线 / 天体标记）③ 船体参考（导航球）。三层互不嵌套，共同父级只有 Stage 坐标。 | ❌ 三层是三个子场景 |
 | **导航球** | nav sphere · `NavSphereRig` / `NavSpherePortalLayer` | 以锚点模型为球心、刚性绑定其姿态的**读数层**。球体本身不画，只画准星与逃逸圈；半径 0.5–6 m（默认 5 m）。 | ❌「HUD 中央那颗球」（那是中央球） |
@@ -95,13 +95,15 @@
 | --- | --- | --- | --- | --- |
 | **导航球** | nav sphere · `NavSphereRig` | 见 §1。球心 = 锚点模型位置；**准星按 `Δ` 摆，逃逸圈按 `R` 摆**（两类信息用两个旋转）。 | 导航球面、球面导航层 | [nav-sphere.md](design/nav-sphere.md) |
 | **导航球半径** | nav sphere radius | 0.5–6.0 m，默认 5.0 m；平板设置可调并持久化。 | 球半径 | 同上 §8 |
-| **准星** | crosshair / reticle | 4 条中空黄色短线，沿船体 ±X / ±Y 铺开，**永远指向船头**。中空**半径** 1.2°（直径 2.4°）、单臂 2.0°、线宽 0.15°（都是**半角**，代码里是 `ANGULAR_MARGIN` / `ARM_HALF_LENGTH` 一类"从中心量起"的量）。 | 十字准心、船头指示 | 同上 §4 |
+| **准星** | reticle · `NAV_RETICLE_COLOR` | **3/4 圆弧 + 4 条内指刻度**（2026-11-19 起，取代旧十字准星）：圆弧半径 1.6°（直径 3.2°）、跨度 270°，缺口 90° 的中心在**右上角**（方位 45°）；四条刻度落在上 / 右 / 下 / 左，从 1.50° 指到 1.10°，与圆弧**同色同宽**（0.15°）。**永远指向船头、始终显示**（与是否锁定无关）。 | 十字准心、船头指示、瞄准准星 | 同上 §4 |
+| **锁定读数** | target readout · `NavTargetReadoutQuad` | 准星**右侧**的两行字：第 1 行目标简名、第 2 行剩余距离。左边缘离准星圆心 2.0°、张角 6.4° × 2.0°，与准星同一个父根（球心 / `Δ` / 球半径）。**只在锁定目标后显示**。 | 读数、右侧读数、目标名称与距离 | 同上 §13 |
+| **目标简名** | short display name · `VirtualDesignation.shortDisplayNameOf` | 锁定读数第一行用的名字：真实星表 / 已知天体原样（`地球`、`LHS 283`），程序化虚拟长名压成 `坐标段 + 序号链`（`(虚拟)未知行星-IV-J183742+422911-A9F2K-b` → `J183742+422911-b`）。**只显示叶子对象**，不带任何父级结构路径。 | 简略名称、短名 | 同上 §13.2 |
 | **逃逸圈** | escape ring | 世界固定的虚线圆：轴 = 背离最近干涉天体的方向，全角 60°（半角 30°）。**锥内允许升档**。 | 干扰圈、`EscapeConeGuide` | 同上 §5 |
 | **房间侧 / 窗外侧** | room side / portal side | 同一份球面线条在两个世界里各画一份：房间侧直接看，窗外侧只能透过舷窗看（因为窗面是 Portal）。 | 两侧镜像 | 同上 §4 |
 | **角宽不变式** | constant angular width | 球半径变化时，线宽与文本的**张角保持不变**，所以看起来不会变粗变细。⚠️ 只在**眼睛与球心重合**（把球当单位球算，`d = 1`）时成立；实际眼离球心约 0.85 m，半径 1 m 以下线条会比标称粗数倍，0.85 m 时球面穿过头部。 | —— | 同上 §3 |
 | **指向环** | target arrow band | 准星外的那圈**环带**：半径 **3.2°–5.2°**（带厚 2.0° = 需求里的 `C`）。目标指向箭头只画在这条带里，所以多目标时它们永远围绕准星、不会被转到背后去。 | 目标指向环、环形箭头区 | [nav-sphere.md](design/nav-sphere.md) §12 |
 | **目标指向箭头** | target arrow | 指向环上一支**细三角箭头**，方位 = 目标相对**船头**的方位（船体坐标），尖端朝外圈；亮度 6 档（前 5 档同尺寸、只有亮度不同，第 6 档尺寸 ×0.6）。目标进入**目标可见范围**时不画。用 `Δ` 摆位。 | 环带箭头、球面箭头 | 同上 §12 |
-| **目标光点** | target dot | 球面上目标**真实方位**的橘红标记（用 `R` 摆，随天球一起转）：外圈 0.12° 细光圈恒定，内盘按距离 6 档亮度，最远一档（星系团级）内盘全暗只剩光圈。外半径 **1.2°** = 准星中空半径，正好套进准星洞口。 | 橘红光点、锁定光点 | 同上 §12 |
+| **目标光点** | target dot | 球面上目标**真实方位**的橘红标记（用 `R` 摆，随天球一起转）：外圈细线光圈 0.06°，内盘按距离 6 档亮度，最远一档（星系团级）内盘全暗只剩光圈。外半径 **0.3°**（2026-11-19 缩到原来的 1/4），落在准星圆心的洞里。 | 橘红光点、锁定光点 | 同上 §12 |
 | **目标可见范围** | target visible range | **半角**，默认 **15°（全角 30°）**，可调 5.2°–60°，步长 0.5°。目标离船头小于它 ⇒ **不画指向箭头**（光点就在准星附近，一眼可见）。平板设置里拖滑块时可看到绕准星的同心预览圆。 | 观察圈、可见区、需求里的 `B` | 同上 §12 |
 
 ---
@@ -140,8 +142,36 @@
 | **驾驶观察屏** | ~~flight display~~ | **已取消**（2026-11-05）：舱内不再设观察屏，也不保留 B 观察窗模式。舷窗外景与 HUD 面板组承担全部对外视野。 | 曲面屏（已作废）、观察屏 | [changes/2026-11-05-design-audit-decisions.md](changes/2026-11-05-design-audit-decisions.md) |
 | **传感器屏** | sensor display | 操纵台两侧 0.35×0.35 的仪表屏，**不占 Portal**。 | 小屏 | 同上 §4 |
 | **操纵台** | cockpit console | 0.9×0.5×0.75 的 Compose 面板 + 物理按键映射。 | 控制台 | 同上 §5 |
-| **出舱区** | egress zone | 地面标记区，走进去按虚拟按钮即出舱。**位置与大小由玩家自己划定**（2026-11-05 定）。 | 传送区 | 同上 §6 |
+| **舱内传送门** | cabin egress portal · `egress/` | 摆在**舱内地板**上的圆形装置（外径 1.2 m，白+金科幻边框，内盘紫色光晕）。站进内盘可经控制接口出舱。**玩家可摆放**（空间锚点持久化），2026-11-24 起取代「出舱区」。 | 出舱区（旧址：玩家自划矩形，已作废）、传送区 | [egress.md](design/egress.md) §3 |
+| **出舱口** | hull hatch | 飞船后机身上**三个蓝色圆形舱口**（联机时三人各一）。单机默认用**中间**那个。出舱点就是它的竖直投影。 | 舱门、蓝色圆孔 | [egress.md](design/egress.md) §2.1 |
+| **接引光柱** | egress beam | 从**中间出舱口**沿飞船自身竖直方向打到地面的浅蓝光柱。出口点 = 光柱落点；**回舱也在这里触发**。 | 光柱、传送光束 | 同上 §2.2 |
+| **异空间高度解耦** | heterotopic altitude decoupling | 驾驶舱离地 **5 m** 与飞船起落架接地高度是**两个独立量**，永不互相计算。两个 Stage 不共享高度基准。 | 5 m 悬停、飞船悬停高度 | [egress.md](design/egress.md) §1 |
+| **飞船整机** | starship exterior · `starship_v1_rigged` | 出舱后看到的飞船外形（14.19 × 6.06 × 17.44 m，含起落架收放动画）。**只在 `ON_SURFACE` 加载**。 | 飞船底部（旧：只做圆盘）、飞碟 | [egress.md](design/egress.md) §1.3 |
+| **虚拟形象** | avatar | 出舱后代表玩家的人偶（二次元女性，51 骨含手指）。**舱内不出现**。后续允许玩家上传替换。 | 人偶、角色模型 | [avatar-and-locomotion.md](design/avatar-and-locomotion.md) §3 |
+| **全息移动** | Holoport locomotion | 摇杆推 → 地面抛物线落点 → 人偶沿地表走过去 → 松杆瞬间把**世界平移**到人偶位置。**不是瞬移人偶**。 | 第三人称移动、摇杆移动 | 同上 §2.3 |
+| **世界平移** | world shift | 平台没有相机控制权（无 `CameraComponent`），所以"把视野挪到某处"一律实现为**把地表世界根平移过去**，人始终站在自己房间的地板上。出舱落点对齐与松杆后视角对齐都用它。 | 移动相机、传送玩家 | [egress.md](design/egress.md) §5 |
+| **出舱门** | egress gate · `egress/EgressGate` | 出舱/回舱的**唯一控制接口**（`availability()` / `request(action)` + 状态流）。UI 只调它，不直接改状态机。 | 传送接口 | [egress.md](design/egress.md) §3.5 |
 | **空间音频喇叭** | spatial audio emitter | 挂在舱内物体上的音源（`ObjectAudioComponent` / `AmbientAudioComponent`）。**当前没有任何音频素材，只记录设计意图，不实现。** | 音响、音源 | [navigation.md](design/navigation.md) §5 M5 |
+| **全息地形盘** | landing hologram disk · `landing/adapter/LandingHologram` | 悬在座舱里的**圆形全息面**（显示半径 **7.5 cm**），画出船正下方那块足迹的地形网格：绿 = 可降落、红 = 太陡或太崎岖。**显示尺寸与真实足迹解耦**（横向归一化、纵向按最大起伏归一化到 14%）。当前凌空 `(0, 1.25, −0.62)`，后续搬到单独建模的操作台上。 | 降落盘、地形圆盘、网格盘 | [landing-and-terrain.md](design/landing-and-terrain.md) §7.4.3 |
+| **降落足迹** | landing footprint · `landing/LandingFootprint` | 三个起落架接地点构成的三角形的**外接圆**：飞船落地只由三点支撑，外接圆是"任意朝向下都必须整片平整"的最小范围。**2026-11-24 实测值：半径 4.0221 m**（`starship_v1_rigged.glb` 在 `LandingGear_Deploy` 末帧、1:1 米制）。旧 3.333 m 由 `hull_v1.glb` 按"站立高度 5 m"放大 14.40 倍得到，**整条作废**。 | 降落区、落地区域 | 同上 §7.4.3 · [egress.md](design/egress.md) §1.4 |
+| **降落判定** | landing verdict · `landing/LandingSite.Verdict` | 足迹内 37 点最小二乘平面拟合后的三态判定：`READY`（≤ 30° 且残差 ≤ 3 m 且离地 ≤ 200 m）/ `TOO_STEEP` / `TOO_ROUGH` / `TOO_HIGH` / `NO_TERRAIN`。「降落」按钮的可用性**只由它决定**，界面不另算一份。 | 能不能落、降落条件 | 同上 |
+
+### 6.1 设置平板与操作说明（2026-11-23，`P3-C7`）
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **画质预设** | graphics preset · `GraphicsPreset` | 设置页的三档整体取舍（**流畅 / 标准 / 精细**），**不单独存状态**：点选等于同时写「星空贴图」与「注视分区」两项，反过来由这两项**推导**当前档；玩家手工改过任一项就显示「自定义」。映射：流畅 = 2K + 注视分区开、标准 = 4K + 注视分区开、精细 = 8K + 注视分区关（**模拟器上精细落 4K**，8K 约 134 MB 撑不住，KB C30）。 | 画质档位、性能预设 | [修改报告](changes/2026-11-23-settings-completion.md) §2.2 |
+| **平板字号** | tablet text scale · `TabletTextScale` | 设置页的**三档**字号倍率（小 0.90 / 标准 1.00 / 大 1.15），只灌进 `Density.fontScale` 缩放 `sp`，**行高与卡片内边距（dp）不动**；两端夹住不绕回。 | 字体大小、UI 缩放（都会改变 dp，禁止） | 同上 §2.1 |
+| **天体视界圈** | world horizon ring | 舷窗外那条标出「天体世界视界」的太空黄实线；设置项只决定**画不画这圈线**，**限速与强制退跃迁 / 超巡一律照旧**。 | 干扰圈（禁止，旧称指逃逸圈）、视界限速圈（混淆） | 同上 §2.3 · §10「天体世界视界」 |
+| **操作说明** | help / operation guide · `HelpAppScreen` | 设置页「帮助 → 操作说明」进入的**独立一页**，按载体分六段（平板 / 驾驶台 / 导航 / 舷窗 / 舱内与窗外 / HUD 四面板）；返回回**设置页**。只写已实现的入口，**不写调试指令**与未接线的手柄能力。 | 帮助文档、教程页面 | 同上 §2.4 |
+
+### 6.2 界面语言与本地化（2026-11-23，`P3-C8`）
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **界面语言** | UI language · `AppLanguage` | 平板界面用哪份文案：**中文（`zh-Hans`）** / **English（`en`）**，存 `app.language`，**没有"跟随系统"档**（第三档会造出"选了一个没有完整译文的档"）。切换只换 `LocalContext` 的 `Configuration.locale`，**不重启进程**；日志与调试读数**不随它变**。 | 应用语言、Locale、系统语言（都不是同一个概念） | [修改报告](changes/2026-11-23-ui-localization.md) §2.1 |
+| **平板界面文案** | tablet UI strings · `values/strings.xml` + `values-en/strings.xml` | 玩家在平板与 2D 默认窗口上**看得见的静态文字**（组名 / 控件名 / 按钮 / 空态 / 页脚 / 说明）。界面侧一律经 `tabletString(R.string.…)` 取，只有语言真正的两份译文。 | 硬编码中文、界面文字 | 同上 §2.3 |
+| **领域读数** | domain readout | 领域层**拼好的文本**（`FlightTelemetry` 的位置链、`LandingReadout.statusText`、`routeReadoutText`、`WarpTransit.statusText`、星图状态行）。**当前只有中文**，且被 JVM 断言与日志共用；本地化必须先改成结构化数据，属 `P3-C8b`。**不要**把它与「平板界面文案」混为一谈。 | 状态文本、遥测文案 | 同上 §2.4 |
 
 ---
 
@@ -150,18 +180,25 @@
 | 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
 | --- | --- | --- | --- | --- |
 | **天球** | sky sphere | 见 §1。 | 背景天空球、背景球、背景壳 | [universe-visuals.md](design/universe-visuals.md) §6.2 |
-| **天球半径** | sky radius · `skyRadiusM` | **产品值 10 m**（`PORTHOLE_SKY_RADIUS_M`，2026-11-05 定档，按现行代码）。60 km / 20 km 的放大方案仍挂在远平面验证上，未定档。 | 背景壳半径 | [universe-visuals.md](design/universe-visuals.md) §2.1 |
-| **天球跟眼** | sky follows eye | 每帧把天球根平移到眼睛位置；**只平移，不随位置改变星的方向**。 | 跟眼 | [sky-backdrop-and-approach.md](design/sky-backdrop-and-approach.md) §2 |
-| **天空剖面** | sky profile · `SkyProfile` | 窗外那片天属于哪一档：`PHOTO`（银河全景照片）/ `VOID`（团外虚空）/ `PROCEDURAL`（程序化）。 | 天空档位 | [universe-visuals.md](design/universe-visuals.md) §2 |
+| **天球半径** | sky radius · `skyRadiusM` | **产品值 10 m**（`PORTHOLE_SKY_RADIUS_M`，2026-11-05 定档，按现行代码）。60 km / 20 km 的放大方案挂在 **V3 深度精度**上（远平面已由 KB C69 证明**不是**门槛），未定档。 | 背景壳半径 | [universe-visuals.md](design/universe-visuals.md) §2.1 |
+| **天球跟眼** | sky follows eye | 每帧把天球根平移到眼睛位置。**太空段**：只平移、不随位置改变星的方向（惯性参照系）；**表面段**：平移之外还必须按**当地天顶**旋转（见 **地面天空**），否则走动时星空相对地平线不动。 | 跟眼 | [sky-backdrop-and-approach.md](design/sky-backdrop-and-approach.md) §2<br>[changes/2026-11-17-ground-sky-and-airless-stars.md](changes/2026-11-17-ground-sky-and-airless-stars.md) §2.1 |
+| **天空剖面** | sky profile · `SkyProfile` | 窗外那片天属于哪一档：`HOME`（母星系档，程序化天球）/ `VOID`（团外虚空）/ `PROCEDURAL`（别的星系的程序化档）。 | 天空档位、**照片档**（2026-11-13 之前的叫法，那时底图是 ESO 照片） | [universe-visuals.md](design/universe-visuals.md) §2 |
 | **天空交接** | sky handoff | 换剖面时的"闪光遮挡 → 换底 → 揭盖"五态机，避免闪一帧旧图。 | 背景切换 | [sky-backdrop-and-approach.md](design/sky-backdrop-and-approach.md) §1 |
 | **闪光遮挡** | sky cover | 以眼睛为心的 0.92R 加法球壳，在换天空时盖住接缝。 | 闪光壳 | 同上 |
 | **银河带** | milky way band | 全景贴图里的银河结构；**不透明**，会挡住其后的东西。 | 银河、银河带球 | [universe-visuals.md](design/universe-visuals.md) §6.5 |
 | **星点** | star points | 星表驱动的几何亮星（HYG ≤6.5 等，8,920 颗）+ 贴图星点。 | 星星、星点层 | [star-catalog.md](astronomy/star-catalog.md) |
 | **深空天体** | deep-sky bodies | 星系 / 星云 / 星团 / 星系团，2,068 个（OpenNGC + Abell）。 | 深空、DSO | [deep-sky-catalog.md](astronomy/deep-sky-catalog.md) |
 | **天体 impostor** | body impostor | 远域天体的"实心圆面 + 外发光"代理贴片。 | 代理、贴片、billboard | [universe-visuals.md](design/universe-visuals.md) §6.7 |
+| **星系光点** | galaxy point | **窗外**星系在角径 < 3 px 时的画法：一个带色调的各向异性高斯（早型偏黄红 / 晚型偏蓝白）。与沙盘上的「星图光点」不是一件事。 | 星系小点 | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §1 |
+| **星系贴片** | galaxy sprite | 3 px ≤ 半角 < 6° 的星系：用子项目的星系生成算法离屏烘一张小图，贴在正对摄像机的四边形上。**不是**「天体 impostor」（那是实心圆面 + 外发光）。 | 星系 impostor、billboard 星系 | 同上 §1 |
+| **星系点云模型** | galaxy point-cloud model | **只有跃迁目标**（或半角 ≥ 6°）才升级到的三维表示：底盘贴片（弥散光 / 尘埃 / 核球）+ 5–6 k 颗点云，一次建件、靠**距离动画**逼近到贴脸。 | 星系 3D 模型、星系模型 | 同上 §2 |
+| **光斑遮挡** | glow occluder | 逼近期盖在目标位置的程序化径向加法贴片，遮住模型第一次出现的接缝；随后变暗消失，露出模型。**不是**「闪光遮挡」（那是换天用的加法球壳）。 | 光斑、遮挡光斑 | 同上 §3 |
 | **光晕面片** | glow quad | 发光天体外围的加法面片，**必须正对摄像机**。 | 光晕、glow | 同上 §6.12 |
-| **系内天体** | system bodies | 当前行星系内的恒星与行星（随跃迁抵达而换一批）。 | 体系内天体 | 同上 §2.3 |
-| **中心天体** | center body | 行星系里被绕转的那颗（恒星 / 中子星 / 黑洞）。 | 主星（仅恒星时） | [universe-generation.md](design/universe-generation.md) §2 |
+| **系内天体** | system bodies | 当前行星系内的恒星、行星、矮行星与卫星（随跃迁抵达而换一批）。 | 体系内天体 | 同上 §2.3 |
+| **行星** | planet · `PlanetKind.TERRESTRIAL / SUPER_EARTH / ICE_GIANT / GAS_GIANT` | 绕中心天体转、**能清空自己轨道附近**的天体。程序化生成器产出的**只有行星**，按半径分四档（<1.5 / 1.5–2.5 / 2.5–6 / ≥6 R⊕）。 | 星球（口语可，正文不用） | [universe-generation.md](design/universe-generation.md) §3.3 |
+| **矮行星** | dwarf planet · `PlanetKind.DWARF_PLANET` / `WarpTargetKind.DWARF_PLANET` | 绕太阳转、质量够大近似球体、但**没清空轨道附近**的天体（谷神星 / 冥王星 / 妊神星 / 鸟神星 / 阋神星）。**是天文学分类，不是尺寸分类**：谷神星 0.074 R⊕ 按半径会被判成岩石行星，所以只能显式标出；生成器永不产出这一档。可锁定、可着陆（走岩质地表链）。 | 小行星（禁止）、微行星（禁止）、第九大行星（禁止） | [ADR-0018](architecture/ADR-0018-seeded-celestial-sources.md)、`universe/SolarSystem.kt` |
+| **卫星** | moon · `Moon` / `WarpTargetKind.MOON` | 绕某颗行星运行的天体（太阳系目前只有月球，绕地球）。中心 = 母行星中心 + `r·[cos φ, 0, sin φ]`（确定性方位角、在黄道面内，不做真实轨道相位）。**可锁定、可着陆**：走与岩质行星同一条地表链，地貌由种子 `celestialBodySeedOf("<系统>/moon/<卫星名>")` 决定，无大气外壳；不画绕主星轨道线（`isPlanetLike=false`）。 | 月亮（禁止指代任意卫星）、月球（只指这一颗） | [ADR-0018](architecture/ADR-0018-seeded-celestial-sources.md)、[卫星报告](changes/2026-11-10-moon-body-and-seeded-surface.md) |
+| **中心天体** | center body | 行星系里被绕转的那颗（恒星 / 中子星 / 黑洞 / 白矮星）。 | 主星（仅恒星时） | [universe-generation.md](design/universe-generation.md) §2 |
 | **恒星眩光**（`恒星光斑`） | star glare · `StarGlare` / `StarGlareModel` | 发光中心天体在眼底形成的**圆形平面光源**：半角 `Θ = √(θ² + G²)`、亮度 `(G/Θ)²`（光通量守恒 ⇒ 越近越大越暗）；恒星角径到 2° 交给 3D 恒星球时淡出。`G = 0.8°` 是眩光下限半角。**不是**恒星球本体，也**不是**「光晕面片」（那张永远正对摄像机、不随距离变亮变暗）。 | 光源、恒星亮斑、billboard 光源 | [universe-visuals.md](design/universe-visuals.md) §6.7.3 |
 | **主星** | primary star | 中心天体是恒星时的叫法；不是恒星的场合**只能用"中心天体"**。 | 太阳（禁止） | 同上 |
 | **注视锥 LOD** | gaze-cone LOD | 以**每扇窗的外法线**为轴、±2° 回滞、0.4 s 停留，决定窗内天体渲染到多细。 | 锥 LOD | [ADR-0012](architecture/ADR-0012-gaze-proxy-lod.md) |
@@ -170,7 +207,16 @@
 | **注视区半角（P/2）** | gaze half angle · `gazeHalfAngleDeg` | 注视区**全角 P 的一半**，可调 **5–30°**、步长 0.5°。无眼动时默认 **15°**（全角 30°）、有眼动时 12°（未接入）。 | P 值、注视区半径 | [ADR-0017](architecture/ADR-0017-tiered-activity-rendering.md) §3.3 |
 | **R 度** | margin angle | 头前向视锥**之外**再放宽的角度（现行 **10°**），即"进到这个范围才开始渲染"。判档上限 = 半 FOV + R + 双眼余量 = **69°**。 | 视锥余量、边缘角 | [ADR-0017](architecture/ADR-0017-tiered-activity-rendering.md) §6 |
 | **世界内容档** | world content tier · `WorldContentTier` | 六扇窗共用同一个宇宙之后，天球 / 星点 / 晕圈只能**整层**降。`FULL`（全量）/ `LIGHT`（星点星等限额 4.0、晕圈关）。进 `LIGHT` 要「无 A 档窗且有 B 档窗」连续 **1.0 s**，回 `FULL` 是**当帧**。 | 整层降配、低配星空 | [ADR-0017](architecture/ADR-0017-tiered-activity-rendering.md) §6.5 |
-| **曲壳带窗面** | T2 surface view quad | T2 带里每扇窗把窗外曲壳带烘成一张 128 px 级的小图再贴到窗面上。**外周窗**按「≥400 ms 且 ≥2 帧」双条件节流。 | 窗面贴图、T2 窗面 | [ADR-0017](architecture/ADR-0017-tiered-activity-rendering.md) §6.5<br>[landing-and-terrain.md](design/landing-and-terrain.md) §10.2 |
+| **曲壳带窗面** | T2 surface view quad | T2 带里每扇窗把窗外曲壳带烘成一张 128 px 级的小图再贴到窗面上。**外周窗**按「≥400 ms 且 ≥2 帧」双条件节流。**它是宇宙世界内的过渡档载体**（2026-11-21 澄清）：R-T3-1 禁止的是"把世界画在玻璃上"，不是"宇宙世界里存在四边形"；碰撞与落点永远读 `TerrainHeightField`，近域世界由 **T3 地形块**（`ChunkMesh`）承担。档位必须打日志。 | 窗面贴图、T2 窗面、窗面四边形 | [ADR-0017](architecture/ADR-0017-tiered-activity-rendering.md) §6.5<br>[landing-and-terrain.md](design/landing-and-terrain.md) §0.1 / §10.2<br>[changes/2026-11-21-design-review-rulings.md](changes/2026-11-21-design-review-rulings.md) §2.1 |
+| **太空绘制尺度** | space draw distance · `spaceDrawDistanceM` | **未进入表面接管带之前**窗外太空内容的可见极限，能力门槛 **≥ 1e12 m**（KB C69 实测）。是"放到那么远不被裁"的能力证明，**不是**产品摆放距离（太空层天体实际在 10 m–9 km 量级）。**任何地形精度理由都不许降低它**。 | 太空视距、可见极限、远平面门槛 | [changes/2026-11-17-space-vs-ground-draw-distance.md](changes/2026-11-17-space-vs-ground-draw-distance.md) §2.1 |
+| **表面接管带** | surface handover band · `surfaceHandoverBand` | 从**太空绘制尺度**平滑过渡到**地面绘制尺度**的张角区间 `θ_space ≤ θ < θ_ground`，现行与 **T2 曲壳带（60° 起）重合**，不新增起点阈值。由高度 / 张角算，**与大气无关**：无大气天体同样适用，大气只是这一段里的额外表现。 | 地面高度界限；**旧口语「视界」已停用**（现在「视界」专指 §10 的**天体世界视界**） | 同上 §2.1–§2.3 |
+| **地面绘制尺度** | ground draw distance · `groundDrawDistanceM` | 接管完成后的地形视距 = `min(1.2 × D(h), 40 km)`（`k = 1.2`，2026-11-17 拍板），**每帧由 `h` 重算**。判据 **≥ 地平线距离**（否则地平线外露出"世界尽头"）。**这一档允许、而且必须**为地面精度缩水。`k = 1.2` 的 40 km 上限只支撑到 **h = 87 m（θ ≈ 89.70°）**，不能直接取 T3 分带入口 85°（那时 h = 24.3 km、地平线 557 km）。**它是"从眼睛算起、地面画多远"的距离，不是摄像机高度** | 地面视距、地形视距、远壳、**摄像机高度**（禁止） | 同上 §2.3 |
+| **参考天空球** | sky reference sphere · `SkyReference` | **该天体所在位置**的宇宙天空辐亮度（方向函数 + 星表 + 深空），**不直接作为画面**。在太空段它就是窗外那片天；在表面世界它是"地面天空"的**数据源**。**一颗天体一张**：星系侧重烘阈值 0.30 kpc 与天体周长差 13 个数量级，走到天体任何地方都不需要重烘 | 太空天空球（禁止：把实体当数据） | [changes/2026-11-17-ground-sky-and-airless-stars.md](changes/2026-11-17-ground-sky-and-airless-stars.md) §2.4 |
+| **地面天空** | ground sky · `GroundSky` | 以**当地天顶**为极、仰角 ∈ [−1.5°, 90°] 的半球表现，内容取自**参考天空球**。朝向 = `StageFromENU ∘ ENUFromBody ∘ BodyFromSky`，**每帧转基**。无大气天体 = 星空（不纯黑）；有大气天体 = 散射 + 星空（靠近地平线渐亮属散射） | 天空盒、天球（指那层容器时） | 同上 §2.3 / §2.5 / §2.9 |
+| **体积云** | volume cloud · `VolumetricCloud` | 有大气天体在**地表段**上空的 raymarch 云层（真机版；模拟器版降级为 2D 程序化云）。与「云量」(`cloudCoverage`，指 T2 球面外观配方里的平面云覆盖度) **不是**一回事。 | —— | [changes/2026-11-18-real-solar-system-and-black-hole-test.md](changes/2026-11-18-real-solar-system-and-black-hole-test.md) |
+| **气候档** | surface climate · `SurfaceClimate` / `SurfaceClimateRules.of` | 决定一颗天体**外观走哪一档**的判据：`TEMPERATE`（类地）/ `ARID`（冷或热、无液态水，走 `MARTIAN`）/ `CLOUDED`（反照率 ≥ 0.55 的厚云）/ `AIRLESS`（无大气）。由「有大气 + 反照率 + 平衡温度」三个**既有物理量**判定，不引入生成参数，所以同一颗天体在任何会话里都是同一档。**不要与「有没有大气」混用**：火星有大气但属 `ARID`。 | 外观档、生物群系档（禁止） | [bugs/BUG-0132](bugs/BUG-0132-mars-rendered-with-earth-template.md) · [changes/2026-11-18-surface-climate-and-terrain-takeover-gate.md](changes/2026-11-18-surface-climate-and-terrain-takeover-gate.md) §2.1 |
+| **天体基准姿态** | body sky orientation · `BodySkyOrientation` | 把**天体固定系**映到**参考球基**的纯旋转，由 `BodyScale.seed` 确定性派生（同一天体任何会话同一姿态）。**叙事用**，不是真实自转轴；天体自转引起的时间变化不覆盖 | 天体自转轴 | 同上 §2.8 |
+| **表面角位移** | surface angular travel · `surfaceAngularTravelRad` | 玩家在球面上的角位移 `σ = s/R`（弧度）；**地球走 111.2 km = 1°，1 km 小行星走 17.5 m = 1°**。星空相对当地地平线的转角**就等于它**，与天体半径无关 ⇒ **阈值必须用角度，不能用米** | 行走距离、位移米数（当阈值用时） | 同上 §2.2 |
 
 ---
 
@@ -180,12 +226,63 @@
 | --- | --- | --- | --- | --- |
 | **T0 远域贴片** | `θ < 12°` | impostor 圆面 + 光晕 | 无 | [landing-and-terrain.md](design/landing-and-terrain.md) §2 |
 | **T1 球面代理** | `12° ≤ θ < 60°` | 低模球（icosphere L4/L5），角径与相位保真 | 无 | 同上 |
-| **T2 曲壳带** | `60° ≤ θ < 85°` | 球面分块低频壳（现行实现走"窗面贴图"） | 无 | 同上 §10.2 |
-| **T3 地形带** | `θ ≥ 85°` | 真实分块地形 + 顶点色光照 | **解析高度场** | 同上 |
+| **T2 曲壳带** | `60° ≤ θ < 85°` | 球面分块低频壳 + 真 3D 地形块（2026-11-17 起；窗面贴图只作兜底） | 无 | 同上 §10.2 |
+| **T3 地形带** | `θ ≥ 85°` | 真实分块地形（`ChunkMesh`）+ 片元光照（GPU 优先） | **解析高度场** | 同上 |
 | **T4 落地 / 出舱** | `h ≤ 5 m` | 5 m 悬停俯瞰；出舱后在虚拟地表行走 | 同上 | 同上 |
 
 > **半角**公式：`θ(h) = asin(R / (R + h))`；反算 `h(θ) = R · (1/sinθ − 1)`。
 > 分带判据一律用**张角**，不用绝对高度——这样小天体与巨行星自动成立。
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **地形接管闸门** | terrain takeover gate · `TerrainTakeoverGate.canTakeOver` | 进 T3 之前的**内容就绪**判据：已上屏块数 ≥ `min(9, 计划块数)`（9 = 最内环 3×3）。不通过时**不**写 `terrainOwnedBody`、**不**隐藏 T1/T2，本帧继续画 T2 曲壳带，并打一行 `T3-GATE 退：地形未就绪`。为什么要它：36 块地形是分帧异步建的（ANR 修复的后果），交权早于就绪会让整窗只剩星点。 | 接管判据 | [bugs/BUG-0133](bugs/BUG-0133-t3-takeover-before-chunks-ready.md) |
+| **地平线图** | horizon map · `HorizonMap` | 玩家周围 **4096 m × 4096 m**（512×512、8 m/纹素）的**地平线仰角**栅格：每个纹素每个方位存"朝该方向看出去，地形能挡住的最大仰角"，8 个方位分装 2 张 `RGBA8` 贴图。片元按自身水平位置取 2 个方位、按太阳方位插值、与太阳仰角比较得阴影项。**存仰角不存高度**：省掉高低字节拆分的插值条带，且"取不到 = 0 = 无遮挡"。覆盖半径**必须等于**地形实际绘制范围，否则会出现没有山的山影。 | 视界图、skyline 贴图、遮挡图（旧稿） | [terrain-horizon-shadow.md](design/terrain-horizon-shadow.md) §2 |
+| **地形自阴影** | terrain self-shadow | 地形自己挡太阳形成的明暗，判据是「太阳仰角 vs 地平线仰角」。**只乘直射项**，不乘环境光（山影里不是全黑）。与 **假 AO**（`TC 假AO`，只看 8 m 局部起伏，与太阳无关）和 **微法线**（0.6 格细节法线）是三件事。 | 阴影贴图、shadow map（禁止：那是深度图方案，本项目不用） | 同上 §4 |
+
+### 8.0 地貌类型（2026-11-23，`P2-B5`）
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 不要写成 | 详见 |
+| --- | --- | --- | --- | --- |
+| **地貌** | landform · `LandformKind` | 地面**长成什么样**（坑 / 谷 / 锥 / 丘），与"形状从哪来"（程序化频带 / 真实 DEM）正交。四类：**陨石坑场** `CRATER_FIELD` · **峡谷** `CANYON` · **火山** `VOLCANO` · **沙丘** `DUNE` | 地形类型、地貌纹理（它改几何不改反照率） | [landing-and-terrain.md](design/landing-and-terrain.md) §5.2.7 |
+| **地貌成形器** | landform shaper · `TerrainLandformField` | 一组 `LandformRecipe` 的求值器：`球面方向 + 足迹 → 天体振幅的比例`。契约三条：纯函数、零分配、没有地貌时精确返回 `0.0` | 地貌生成器（生成器是"怎么变成几何"那一步，只有 `TerrainHeightField`） | 同上 |
+| **地貌巡测** | landform survey · `LandformSurvey` / `[地貌巡测]` | 2048 个 Fibonacci 球面点上的**可断言统计量**：覆盖占比 / 峰 / 谷 / 均值 / 糙度（高差谱的粗代理）。同种子同数字 ⇒ JVM 单测钉死，日志一行/天体 | 地貌采样、地貌统计（都不够具体） | 同上 |
+| **地貌闸门** | landform GPU gate · `supportsGpuPath` 的地貌分支 | `planetSurface.glsl` 里没有四类公式 ⇒ **地貌还看得见时拒绝 GPU 接管**（足迹 < 特征尺度 / 0.6）。日志 `地貌闸门(特征 Xm，足迹 Ym)` | 地貌 LOD（那是淡出规则）、地形接管闸门（那是 T3 就绪判据） | 同上 |
+
+### 8.1 深度分辨档（按距离）
+
+深度量子随距离按 `q ∝ z²` 退化（实测，见 KB `pico-emulator/06-api-surface.md` §4.0.6 / §4.0.7）。
+下表是**可分辨的前后间隙**，与"看得见多大的起伏"是两个量（后者由像素足迹决定）。
+
+| 统一名 | 距离段 | 该段内的深度量子 | 典型用途 | 详见 |
+| --- | --- | --- | --- | --- |
+| **毫米档** | **0–30 m** | 0.03–0.5 mm | 贴地薄壳让位、近带常驻、接触判定；**不承诺"看得见 1 mm 起伏"** | [millimeter-tier.md](design/millimeter-tier.md) §4.1 |
+| 亚米档 | 30 m–1 km | 0.5 mm–1 m | 座舱仪表、手柄、贴地薄壳外层 | 同上 §4.1 |
+| 米档 | 1–4.65 km | 1–25 m | 地形块之间的前后、站在地表的物体 | 同上 §4.1 |
+| 公里档 | 4.65–40 km | 25 m–2.5 km | 只分"大块"；40 km 是靠深度分前后的上限 | 同上 §4.1 |
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **深度量子** | depth quantum · `quantumM` | 该距离上"一个深度单位"对应多少米；小于它的一对表面无法靠深度缓冲分前后。 | 深度精度 | [millimeter-tier.md](design/millimeter-tier.md) §4.1 |
+| **薄壳让位** | thin-shell let-off · `requiredNormalOffsetM` | 贴地薄壳沿地表法线相对地表让开的最小距离；**沿视线**的深度差才是判据（掠射时法线让位更大）。 | 深度偏移 | 同上 §3.1 |
+| **薄壳审计** | shell audit · `auditShell` / `ShellAudit` | 拿某层薄壳**实际用**的让位去对契约：判"合规 / 让位不足（含差额）/ 本就不该画"。入口 `surface mm used <毫米>`。 | （无） | 同上 §4.4 |
+
+### 8.2 天体表面导航读数（`navigation/SurfaceGeography.kt` · `navigation/SurfaceAttitude.kt`）
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **表面纬度** | surface latitude · `SurfaceGeo.latitudeOf` | 位置方向与**极轴**的夹角，`asin(d̂·POLE)` ∈ [−90°, +90°]。极轴 `+Y`、本初子午线 `+Z` 是**叙述性**约定，不追求真实自转轴倾角。 | （无） | [changes/2026-11-18-surface-navigation-target-search-and-tier-control.md](changes/2026-11-18-surface-navigation-target-search-and-tier-control.md) §2.1 |
+| **表面经度** | surface longitude · `SurfaceGeo.longitudeOf` | `atan2(d̂·East₀, d̂·Prime)` ∈ [0°, 360°)，与当地 ENU 的东向同源。 | （无） | 同上 |
+| **航向** | heading · `SurfaceAttitudeReadout.headingDegrees` | 机头水平投影相对**当地北**的方位角，向东为正。**不要写"朝向"**——那是船体姿态的整体说法。 | 朝向（单独出现时） | 同上 §2.2 |
+| **俯仰** | pitch | 机头相对**当地地平线**的上下角，抬头为正；仅用于**飞船姿态**。HUD 面板的仰角一律写「仰角」。 | （无） | 同上 |
+| **翻滚** | roll | 右翼相对当地地平线绕机头轴的转角，右压为正；投影基必须**垂直于机头**，否则高俯仰会把 pitch 混进来。 | 滚转（旧稿） | 同上 |
+| **表面带** | surface band | `surface where` 里"是否已经在 T2/T3 带内"的那一栏；`否` 时读数仍有效（只是没有地形可看）。 | 贴地带 | 同上 §2.1 |
+| **飞行模式** | flight mode · `SurfaceContactMode.FLIGHT` | 贴到地面 **100 m** 就自动把船重置回该高度、**不锁存**，可以继续飞。离地读数按 `表面半径 + 地形高度` 算，方向取**天体固定系外法线**（`SurfaceBandGeometry.outwardDirectionUnit`），与碰撞刷回同一个方向。 | 飞行态、非降落 | [changes/2026-11-19-flight-floor-and-landing-mode-split.md](changes/2026-11-19-flight-floor-and-landing-mode-split.md) |
+| **降落模式** | landing mode · `SurfaceContactMode.LANDING` | 固定在地面上方 **5 m**，锁存后无法移动（需要"背对天体 + 杆位 ≥ 0.60"才能起飞）。5 m 那一档只属于这个模式；2026-11-19 起由驾驶台「降落」按钮 / `landing start` 进入。 | 落地模式、着陆模式 | 同上 |
+| **接触面高度** | contact height · `TerrainHeightField.contactHeightM` | "能停的那个面"离平均球面的高度（米）：有液态水海洋的天体上，地形高 < 0（海床）一律按**海面 0 m** 算；陆地与干天体上等于 `heightM`。碰撞、刷回、两种地板、`surface where` 的离地、降落判定与全息盘、自动下降、T3 锚点全读它；几何与画色仍读 `heightM`（水色按真实水深）。**非岩质天体**（气巨 / 冰巨 / 恒星 / 中子星 / 白矮星）用**平坦伪高度场**：`contactHeightM` 恒 **0**，落点判定恒 `READY`（2026-11-21 口径，2026-11-23 已实现；黑洞仍未开放）。气巨 / 冰巨的接触半径本身 = **流体层顶（10 bar）**，不是云顶（2026-11-23）。 | 海面高度、可站立面；**不要**与"地形高"混用 | [changes/2026-11-20-ocean-surface-landing.md](changes/2026-11-20-ocean-surface-landing.md) · [changes/2026-11-23-gas-giant-deep-atmosphere.md](changes/2026-11-23-gas-giant-deep-atmosphere.md) · [landing-and-terrain.md](design/landing-and-terrain.md) §5.2.6 / §11 #22 |
+| **地形生成途径** | terrain relief pathway · `TerrainRelief` | 决定"地表高程从哪来"的**可插拔机制**，三条：`procedural`（程序化）/ `earth-dem`（真实高程当基座 + 程序化补细节）/ `blend:<程序化>:<真实>`（混合）。**按天体选**：已有天文资料的天体（地球等）走真实数据，没有资料的**默认程序化**（2026-11-21 澄清）。每条是独立模块，不互相依赖；可运行时切换做单变量 A/B。 | 地形途径、高程来源；**不要**说成"默认必须程序化" | [changes/2026-11-20-terrain-relief-pathway.md](changes/2026-11-20-terrain-relief-pathway.md) · [changes/2026-11-21-design-review-rulings.md](changes/2026-11-21-design-review-rulings.md) §2.7 |
+| **表面正上方** | surface up (navigation) · `SurfaceFrame.up` / `SurfaceBandGeometry.outwardDirectionUnit` / `lastGroundNormalStage` | **导航语义的"上"**：以**天体中心为起点、指向玩家位置**的单位方向（= 外法线）。判据只此一条，与相机、天球、星空、房间格子都无关；贴地时它就是 `T3-DIAG` 的 `地法线Stage`、`ring status` 的 `地法线Stage`。 | 上方向、当地天顶、外法线方向（在**导航**语境下） | [landing-and-terrain.md](design/landing-and-terrain.md) §4.1 · [BUG-0145](bugs/BUG-0145-ring-axes-frame-mismatch.md) |
+| **表面正下方** | surface down (navigation) · `−SurfaceFrame.up` | **导航语义的"下"**：以**玩家位置为起点、指向天体中心**的单位方向（= 表面正上方的反向）。低头/俯冲/朝向地面一律按它判定。 | 下方向、地心方向 | 同上 |
+| **外法线方向** | outward direction · `SurfaceBandGeometry.outwardDirectionUnit` | **球心 → 眼**的单位向量，**天体固定系**，双精度算出来。地形高度、当地 ENU、经纬度、T3 锚点、碰撞刷回都用它。**不要**与 `centerDirection`（天球系"眼 → 球心"，T2 着色器用）互换，两者差一个符号 + 一个坐标系旋转（[BUG-0138](bugs/BUG-0138-surface-direction-frame-mix.md)）。 | 上方向、局部法线 | 同上 |
 
 ---
 
@@ -211,6 +308,9 @@
 | **翻滚滑块** | roll slider | 横向滑块，居中复位，偏移量 = 翻滚角速度。 | 翻滚条 | 同上 §5.1 |
 | **接近自动减速** | approach braking | 实际速度取 `min(油门速度, 剩余距离 ÷ 到达缓冲时间)`，跃迁档也遵守。 | 到站减速 | 同上 §3.3 |
 | **引力井限速** | gravity-well cap | 行星系超巡的窗外半角积分步长上限，避免到站时一帧把真球甩成像素点。 | 井限速 | 同上 §3.2 |
+| **档位锁定** | locked tier · `TierControlMode.LOCKED` | 第 1 类：**只有指令能改档**。杠杆推过 97% 不升、杆拉回不降、到站不减速；贴地强制亚光速、跃迁到站退档、逃逸锥起飞三条物理出口仍然生效。入口 `tier lock <档>`。 | 锁死档位 | [debug-command-channel.md](architecture/debug-command-channel.md) §3.1 |
+| **档位保持** | held tier · `TierControlMode.HOLD` | 第 2 类：指令先把档改到目标档，之后**系统仍可覆盖**（靠近天体自动减速、距离降档）。 | 半锁档位 | 同上 |
+| **档位自动** | auto tier · `TierControlMode.AUTO` | 默认状态：杠杆与自治升降档照常。入口 `tier auto`。 | 解锁档位 | 同上 |
 
 ---
 
@@ -228,6 +328,11 @@
 | **10 秒退出窗口** | exit window | 目标已加载且距离匹配完成后开出的锁存窗口，窗口内拉杆即抵达。 | 退出窗口 | 同上 §6.4 |
 | **三道门** | three gates | ① 目标加载门 ② 距离匹配门 ③ 10 秒退出窗口。 | —— | 同上 §6.4 |
 | **落点** | landing point | 跃迁抵达时飞船停的位置（取路径与结构边缘交会处的行星系）。 | 着落点 | 同上 §7.2 |
+| **跃迁航点** | warp waypoint | 跃迁途中锚定的**上级结构**（星系团 / 星系）。抵达它**不开** 10 秒窗口、不算落点，只降一档并转向最近的成员继续飞。**与「航线航点」不是一回事**：裸称「航点」时，跃迁语境指它、航线语境指航线航点，两处正文必须加限定词。 | 中转站、途经目标；**旧裸称「航点」** | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §4.1 |
+| **分级下潜** | tiered descent | 抵达上级结构后每级降一档（团跃迁 → 星系跃迁 → 行星系跃迁），前进速度按新档区间**重标定、不清零**，每降一档抖一次；只有行星系终点开窗口。 | 逐级降档、自动降档 | 同上 §4 |
+| **触界降档** | waypoint descent · `WAYPOINT_DESCENT` | 抵达航点（团 / 星系）时**必须降 1 档**，并且**重新起算**距离降档的 5 s 节拍。 | 结构降档、到站降档 | [throttle-tiers-and-warp.md](design/throttle-tiers-and-warp.md) §4.5.5 |
+| **距离降档** | distance descent · `APPROACH_DESCENT` / `DISTANCE_DESCENT` | 触界降档之后每 **5 s** 检查一次"剩余距离是否已装进下一档的 60 s 行程"，成立就降 **1 档**，降完重新计时；自动降档的地板是**恒星际跃迁**。 | 按距离降档、逐档降档 | 同上 §4.5.5 |
+| **拉杆降档** | lever downshift · `DOWN_LEVER` | 玩家把杆压在降档档位：亚光速 / 超巡 **1 s** 一档；**跃迁途中 2 s** 一档（速度按新档重标定），到恒星际跃迁再按住一拍才退出跃迁（落虚空、保留锁定）。 | 手动降档、退档 | 同上 §4.2 · §7.2 |
 | **途中落点** | mid-way drop | 跃迁途中拉杆取消后停下的虚空位置；层级截到当前档能跨到的那一级。 | 中断落点 | [navigation.md](design/navigation.md) §3.3 |
 | **停靠姿态** | docking attitude | 抵达时船头正对目标（由对准段保持），不是随便一个姿态。 | 到站朝向 | 同上 §7.2.1 |
 | **天体跃迁干扰** | body warp interference | 靠近天体时被禁止升档的状态；判据是**天体物理半角**（不是高度）。 | 干扰范围、干扰状态 | [navigation-hud.md](design/navigation-hud.md) §6 |
@@ -235,6 +340,28 @@
 | **逃逸锥** | escape cone | 背离干涉天体、全角 **60°**（半角 30°）的锥；锥内允许升档。 | 逃生锥、60 度范围 | 同上 |
 | **升档锁** | upshift lock | 干扰范围内禁止升档的状态位；锥内自动解除。 | 禁升档 | [throttle-tiers-and-warp.md](design/throttle-tiers-and-warp.md) §4.2 |
 | **语义船位** | semantic ship position · `SystemCruiseState` | 系内"相对主星的位置（AU）"，与 Stage 里的房间位置无关；窗外半角由它积分。 | 船位 | [universe-visuals.md](design/universe-visuals.md) |
+| **天体世界视界** | world horizon · `horizon/WorldHorizon` | 每颗天体都有的**大气包络球面**：`R_h = R_地表 + 1.2 × H_atm`（`H_atm` = 12 个标高，夹在 `[0.2%, 2%]R`）。进界时导航画一**圈太空黄细线** = 这颗球在眼前的**轮廓**（球面切锥与球面的接触圆），角半径 `asin(R_h/d)`、从**指向球心**的方向量起。它与天体本体临边**同轴同心、半径比恒为 `R_h/R`**（地球 1.0166）⇒ 永远在临边**外侧**（离地 1 万 km 实测差 10.1 px），这就是"在太空中把天体圈起来"。**眼在壳内（`d ≤ R_h`，地球 = 离地 ≤105.6 km）不画**：看见的是壳的内壁，没有外轮廓。`θ < 0.5°` 也不画（与 impostor 圆面无法区分）。界内按高度梯度限速、`≤ 1.15·R_h` 强制退巡航。**所有天体都有这层**，无大气天体只是大气全透明、无体积云。 | **视界**（口语；注意与「表面接管带」的旧口语"视界"区分）、大气边界；**旧称「过球心大圆 / `atan` / 切点圆 / 切线锥 / 地平线上空一条线」均已作废** | [landing-and-terrain.md](design/landing-and-terrain.md) §7.4 |
+| **视界梯度限速** | horizon speed cap · `WorldHorizon.speedCapKmPerSecond` | 视界内的**合速度**上限：贴地 50 m/s → 视界外沿 30 km/s，`cap(h) = 50 + (30000−50)·(h/1.15H_h)^1.5` m/s。进界那一帧同时强制退跃迁 / 超巡。 | 视界限速、进界减速 | 同上 §7.4.2 |
+| **自动驾驶** | autopilot | 拿到**航线**后自行完成「规划跃迁 → 对准 → 飞行 → 减速 → 调整姿态 → 降落」的模块。与 `DEBUG_FLIGHT_AUTOPILOT`（15 s 固定时间表演示）**不是一回事**：那个只摆姿态、没有目标概念。 | 自动导航、自动飞行 | [四项拍板](changes/2026-11-20-autopilot-route-decisions.md)（已设计未实现） |
+| **航线** | route | 一条**有序目标表**：每个目标带「是否降落」与「降落位置」两个设置。航线是输入，自动驾驶是执行者。 | 航路、飞行计划 | 同上 |
+| **航线航点** | route waypoint · `RouteTarget` | 航线上的一项 = **某个天体附近**（不是一个具体高度点）+ **动作**（无动作 / 降落）；`LAND` 额外挂**降落点坐标**（纬度 / 经度）。与**跃迁航点**（上级结构）不是一回事。 | 目标点、途经点；**旧裸称「航点」** | [autopilot.md](design/autopilot.md) §2.1 |
+| **航线草稿** | route draft · `RouteDraft` | 玩家在导航页里一点点拼出来、**还没开始跑**的那条航线。只描述"想飞什么"，不启动任何东西；与**航线**（`RoutePlan`，已交给执行器、不可变）一一对应、可无损互转。重启后恢复，但**不会自动起飞**。 | 未启动的航线、草稿航线 | [autopilot.md](design/autopilot.md) §4.2 |
+| **航线区** | route section | 平板 → 导航页里的那一块：顶部一句话执行读数 + 「加入锁定目标 / 开始航线 ⇄ 停止航线 / 清空」+ 逐行航点（序号 · 天体 · 动作 · 落点 · 当前 / 已跳过 · 移除）+ 一行操作反馈。**不是**「航线」「航线航点」「航段」中的任何一个。 | 航线列表、航线面板 | 同上 |
+| **星图搜索区** | starmap search section · `StarMapNavSection` | 平板 → 导航页里输入 **PGC 数字**、挑候选并锁定星图目标的区块：查询行 + 0–9 键盘（`⌫` / 清空）+ 候选行（`距离 · ETA`）+ 书签 + 最近访问 + 一行反馈。**不是**星图沙盘本身（沙盘只画几何，不画列表）。 | 星图搜索框、搜索面板 | [navigation.md](design/navigation.md) §2.3 |
+| **星图书签** | starmap bookmark | 玩家在星图搜索区按 `★` **主动收藏**的星图目标，上限 32 条，落盘保留、重启不丢。与**最近访问**分开：书签是显式选择，访问是自动记录。 | 收藏、常用目标 | [修改报告](changes/2026-11-23-starmap-search-bookmarks-eta.md) |
+| **最近访问** | recent targets | 玩家**锁定过**的星图目标，最近 16 条、最近在前、落盘保留。只记目标 id，**不记锁定状态**：重启后不会自动锁定或起飞。 | 历史记录、搜索历史 | 同上 |
+| **路过** | flyby · `RouteAction.FLYBY` | 航线航点的「**无动作**」：靠近天体但**不停靠、不锁输入**，继续飞下一个航点。与跃迁里的「**飞越**」（10 秒窗口到期错过）不是一回事。 | 无动作、不降落 | 同上 §2.1 |
+| **航段** | route leg | 航线里相邻两个目标之间的一段飞行（含跃迁 / 超巡 / 亚光速的分段与减速时机）。**不是**「航点」。 | 行程段 | 同上 |
+| **飞船操作接口** | ship control interface · `ShipOperations` | 自动驾驶与飞控之间的**唯一意图通道**：姿态 / 推力杆、档位、导航（去 / 取消）、起降（降落 / 起飞 / 中止）+ 只读遥测。**不含** `setPosition` / `setAltitude` / `teleport`；参数是操作台杆位，不是角度或位移。 | 操作契约、飞控接口 | [ADR-0027](architecture/ADR-0027-ship-control-interface.md) |
+| **停靠输入闸** | docked input gate · `DockedInputGate` | 地表停靠时把转动 / 平移 / 推力 / 档位 / 跃迁 / 降落请求全部拒掉，只放行起飞；判据是纯函数，意图层（`DockedShipOperations`）与杆位层（`FlightSession` 输入过滤）同源调用。 | 输入锁、停靠锁 | 同上 |
+| **意图生产者** | intent producer · `ShipIntentProducer` / `ShipManeuverProducer` | 任何"想开船"的输入源（玩家轮盘、手柄重映射、虚拟操纵杆、演示脚本）的身份与采集口：`producerId` + `priority`，每帧 `pollManeuver()` 返回杆位口径的 `ShipManeuverIntent`，返回 `null` = 本帧没握杆（**不是**回中）。它只发意图，不认识飞控。 | 输入源、操作源 | [autopilot.md](design/autopilot.md) §1.1.5 |
+| **操纵混音器** | maneuver mixer · `ShipManeuverMixer` | 把多个意图生产者的杆位合成**一帧一条**命令交给 `ShipManeuverControl`：`priority` 大者胜、同优先级后注册者胜、不叠加；认领者松手或注销时补**一帧**回中且不动推力杆；契约拒绝时不锁存。与"输入过滤"（`FlightSession.inputFilter`，改原始 `FlightInput`）不是同一层。 | 杆位混音、输入合并 | 同上 |
+| **自动降落** | auto landing | 自动驾驶把船摆到目标天体的表面上方并停住的那一段；降落位置取自航线该项的设置。与手动 `land` 指令共用同一套贴地几何。 | 自动着陆 | 同上 |
+| **地表停靠** | surface dock · `SurfaceContactMode.LANDING` 的 `DOCKED` 段 | 飞船停在天体接触面上方 **5 m** 并**锁死**：除非起飞，转向 / 加减速 / 跃迁全部禁止。与「**停靠**」（跃迁到站停在天体旁）不是一回事：那个在太空里、离表面几千公里，这个贴着地面。 | 停靠（口语）、落地停靠、着陆停靠 | [changes/2026-11-20-landing-dock-and-takeoff.md](changes/2026-11-20-landing-dock-and-takeoff.md) §2.2 |
+| **位姿锁定** | pose lock | 停靠时锁住的是**位置与姿态两者**：位置钉在 5 m，姿态 = 到点那一刻**与地面水平倾角贴合**的姿态（不是"当地水平面"）。只有起飞能解。**2026-11-21 口径**：姿态贴合**未实现**（现在停在 `LEVEL` 段的调平结果）。 | 锁定飞船位姿、落地锁死 | [autopilot.md](design/autopilot.md) §3 |
+| **起飞** | takeoff | 从地表停靠解除锁死并**自动升空到 100 m**（起飞流程的**最后一步**），之后交回自动控制。升空速率 = `max(h/5, 1 m/s)`，`h` = 到 100 m 的剩余距离 ⇒ 5→100 m 约 **20 s**。与"背对天体 + 杆位 ≥ 0.60"的手动出口是同一件事的两个入口。**不是航线动作**：航线最后一个航点是「降落」时，落地即航线结束，船停在 5 m 不会自己起飞。**2026-11-21 更正**：有下一个航点时，自动驾驶也必须先走**同一个 100 m 起飞流程**，只是到 100 m 立刻续飞、不设停留节拍——不存在"停靠状态下直接续飞"。 | 离地、升空 | 同上 §2.5 / §2.5.1 / §2.5.2 · [autopilot.md](design/autopilot.md) §3 |
+| **落点扫描** | landing site scan | 降到 **200 m 以下**时先停止下降、调平船体、慢速水平飞行，边飞边判船下方的降落足迹，直到出现 `READY` 才垂直下降。判读画面就是座舱里那块**全息地形盘**（绿/红）。 | 找落点、扫地面、选点 | 同上 §2.2 |
+| **反应时间限速** | reaction-time speed cap | 到目标距离 ÷ **5**（m/s）⇒ 恒定速度下"还有 5 s"才到。**下降**用"到接触面的距离"，**起飞**用"到 100 m 目标高度的剩余距离"。必须配末速下限（1 m/s），否则指数逼近永远到不了终点。 | 距离/5、5 秒反应 | 同上 §2.3 / §2.5.2 |
 
 ---
 
@@ -267,6 +394,46 @@
 | **种子** | seed | 生成的确定性入口；同种子 → 同一结果，可单测。 | random seed | 同上 |
 | **重力井 / 引力井** | gravity well | 天体周围的引力影响区，用于限速与干扰判据。 | 引力场 | [navigation.md](design/navigation.md) §1.1 |
 
+### 12.1 舱内 3D 模型资产（资产 id）
+
+模型资产的名字只在这里登记一次，其余文档一律引用资产 id。
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **乘员角色** | crew member · `character/crew_member` | 舱内的人形角色资产（Tripo 图生模型，1.60 m 静态站姿，**面朝本地 +X**）。2026-11-15 只有资产，**没有玩法、没有代码加载**。 | ❌「NPC」❌「主角」（都没定，别提前用） | [assets/character/SOURCE.md](../app/src/main/assets/character/SOURCE.md) |
+
+### 12.2 抵达、节拍与数据真实性（2026-11-16 新增）
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **贴脸表演** | in-face performance | 跃迁最后 10 s 里"目标从光点长到糊满舷窗"的整套演出；**第 10 秒的前 2 帧**才是完全贴脸。 | 逼近表演、过场 | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §3 |
+| **飞越** | pass-by · `PASSED_BY` | 10 s 窗口到期仍未拉杆：飞船穿过行星系、目标在船尾缩小消失，**不落点**。 | 错过（"错过"另指越界档冲过航点） | [throttle-tiers-and-warp.md](design/throttle-tiers-and-warp.md) §6.4.2 |
+| **动作节拍** | action beat | 两次"飞船状态切换"之间的最小间隔，基准 **1.5 s**；自动接管期间一帧只允许一个动作。 | 表演时间、冷却 | 同上 §6.4.2 |
+| **刹车表演** | braking performance | 白光之后 **4 s `CB` 震动**；恒星从"停稳角径 − 10° 全角"涨到停稳角径，表示"急刹仍向前滑行"。**那 10° 是视场余量，不是到站时天体占的角径**。 | 到站抖动 | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §3 |
+| **降档预算** | descent tier budget | 先按"还剩几层结构"给触界降档**预留**档位，剩下的才轮到距离降档。 | 档位分配 | [throttle-tiers-and-warp.md](design/throttle-tiers-and-warp.md) §4.5.5.1 |
+| **轨道可绘制性** | orbit drawability | 一条轨道在动力学上是否站得住；站不住**只画天体、不画线**。 | 轨道有效性 | [planetary-orbit-model.md](design/planetary-orbit-model.md) |
+| **星表基线** | catalog baseline | 星图里**真实观测量**那一层（群位置 / 距离 / 成员数 / 类星体）。 | 真实层 | [changes/2026-11-16-chart-data-authenticity-and-lazy-targets.md](changes/2026-11-16-chart-data-authenticity-and-lazy-targets.md) |
+| **生成层** | generated layer | 星表没有、由种子生成的那一层（星场 / 颜色 / 行星系 / 密度雾）；**必须标注，不得冒充观测**。 | 假数据（口语，禁止当设计名） | 同上 |
+| **目标记录** | target record | 目标表里一行，含 `seed` / `source` / `parentId`，保证"下次再去还是那一系"。 | 目标条目 | 同上 §4 |
+| **惰性展开** | lazy expansion | 只展开**当前锁定那一条链**（群 → 星系 → 行星系 → 天体），无关子结构只留光点 / 贴图。 | 按需生成 | 同上 §4 |
+| **虚拟天体** | virtual designation | 没有观测数据、由种子生成的天体 / 结构，名字固定为 `(虚拟)未知<类型>-<分区罗马数字>-J<坐标>-<五位校验>`（如 `(虚拟)未知恒星-IV-J183742+422911-A9F2K`），**不附任何天文资料**。 | 假天体、占位天体 | [changes/2026-11-16-sixty-degree-docking-and-virtual-designation.md](changes/2026-11-16-sixty-degree-docking-and-virtual-designation.md) §2.2 |
+| **停靠全角** | docked full angle | 跃迁到站停稳后中央天体占的视场全角：**60°**（半角 30°）。刹车表演从 50° 长到 60°，那 10° 是滑行余量。 | 抵达角、到站张角 | [universe-visuals.md](design/universe-visuals.md) §6.16 |
+| **虚拟天体开关** | virtual bodies toggle | 平板设置项「开启虚拟天体」，默认 **开**。开：用生成物把宇宙填满，可一路落到行星系；关：**只停靠到有真实数据的最高层级**。 | 假数据开关、模拟天体 | [virtual-body-mode.md](design/virtual-body-mode.md) §1 |
+| **停靠层级** | docked level | 关闭虚拟天体时，一次跃迁的**终点落在哪一级结构**（星系团 / 星系 / 行星系），由该目标在星表里"有真实数据的最高层级"决定，不再固定为行星系。 | 终点层级、抵达级别 | [virtual-body-mode.md](design/virtual-body-mode.md) §2 |
+
+### 12.3 位置、地址与存档（2026-11-22 新增，P1-A7）
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **全局位置** | universal position · `UniversalPosition` | 飞船（或任意点）**在哪**：三个 `Double`，单位光年，原点 = 星图原点（银河系中心）。**不要求对应任何天体**。 | 世界坐标、全局坐标（都别用） | [ADR-0003](architecture/ADR-0003-space-scale-and-coordinates.md) §2.1.1 |
+| **天体地址** | body address · `BodyAddress` | 指名"哪一个天体"：`clusterId` / `galaxyId` / `systemId` 三级字符串。**不承担"我在哪"**。 | 层级、路径（太泛） | 同上 |
+| **换系出口** | address conversion · `WarpAddress` | `WarpLocation` ⇄ `BodyAddress` 的**唯一**双向转换点；解析不出的层级**显式返回 `null`**，不猜。 | 地址转换器 | 同上 §6.1 |
+| **返航目标** | home return targets · `HomeReturnTargets` | 离开母星系后，把「银河系 + 太阳系」算成一对可跃迁目标（方向 = `-positionLy`，距离 = `lengthLy`）；离原点 1 ly 内不生成。 | 回家、返航点 | 同上 §6.1 |
+| **参考轴** | frame forward · `frameForward` | 行星系 +Z 在天球上的单位向量。存档不存它，恢复后行星系平面会绕视线任意旋转。 | 朝向参考、天球 Z | 同上 §6.3 |
+| **飞行存档** | flight save · `FlightSave` v1 | 只存重启后**无法重算**的六样：地址 / 全局位置 / 系内船位 / 船头 / 参考轴 / 锁定目标。 | 存档、进度（都太泛） | 同上 §6.3 |
+| **写盘闸** | save gate | 跃迁途中与到主星 > 1 ly 时**不写**（伪积分船位会毁掉有效落点）；层级变化当场写，其余 3 s 一次且内容没变不写。 | 存档节流 | 同上 §6.3 |
+| **补锁** | pending lock restore | 存档里的星表目标在重建那一刻还没解析完时，挂 30 s 待办、星表就绪后补锁，**不直接丢锁定**。 | 锁定重试 | 同上 §6.3 |
+
 ---
 
 ## 13. 天文专业词汇（本项目实际用到的）
@@ -275,23 +442,62 @@
 | --- | --- | --- |
 | **恒星** | star | 自身发光的天体；本项目中心天体的常见类型。 |
 | **行星** | planet | 绕恒星运行、不发光的天体。 |
-| **卫星** | moon / satellite | 绕行星运行的天体。**不要用"月亮"指代任意卫星。** |
-| **气态巨行星** | gas giant | `Rp ≥ 6 R⊕`；落地方式是云顶悬停。 |
+| **卫星** | moon / satellite | 绕行星运行的天体。**不要用"月亮"指代任意卫星**；设计名与代码名见 §7「卫星」。 |
+| **气态巨行星** | gas giant | `Rp ≥ 6 R⊕`；落地方式是**流体层顶（10 bar）**悬停，不是云顶。那一层**画成光谱海**（液态海面 + 天体光谱色），天空是**云墙** + **贴身云团**（2026-11-23 第二版，见 §「气巨 / 冰巨：深度剖面与光谱海」）。 |
 | **海王星类** | neptune-like | `2.5 ≤ Rp < 6 R⊕`。 |
 | **岩质行星 / 冰质行星** | rocky / icy | `Rp < 2.5 R⊕`，按平衡温度 240 K 分界。 |
-| **矮行星** | dwarf planet | 介于行星与小天体之间；**本项目暂不作为生成与降落目标**。 |
-| **黑洞** | black hole | 中心天体的一种；只远距观光，不降落。 |
-| **中子星** | neutron star | 中心天体的一种；致密天体。 |
+| **矮行星** | dwarf planet | 介于行星与小天体之间；**是分类不是尺寸**（见 §7「矮行星」）。可锁定、可着陆。 |
+| **黑洞** | black hole | 中心天体的一种；**暂不开放地表停靠**（2026-11-23，`P2-B7`）：阴影球面没有可画的"地面"（`ACCRETION_SHADOW` 不接管 T2），画面口径未定；机制上仍走平均球面 + 间隙，与"所有天体都可降"的**待补**项一致。 |
+| **中子星** | neutron star | 中心天体的一种；致密天体。**可地表停靠**（2026-11-23 接入）：接触面 = 星体半径，平坦伪高度场，画面用 `PhotosphereSurfacePainter`。 |
+| **白矮星** | white dwarf | 恒星演化末期的致密残骸（≈0.6 M☉、≈R⊕）：可作中心天体，也可作黑洞行星系里的绕转体；自身发光、**可地表停靠**（2026-11-23 接入，接触面 = 星体半径）。 |
+| **伴生天体** | companion body · `CompanionBody` | 绕中心天体转的**致密残骸**（中子星 / 白矮星），与「行星」不同：公里级半径、自发光（无昼夜相位）；**可地表停靠**（2026-11-20 拍板）。目前只出现在 authored 的黑洞测试行星系（`BlackHoleTestSystem`）。 | 伴星（口语）、绕转致密体 | [changes/2026-11-18-black-hole-test-system.md](changes/2026-11-18-black-hole-test-system.md) |
+
+> **2026-11-20 拍板「所有天体都可以降落」**：上表四类的"不可着陆"表述**全部作废**。
+> 落地方式 = 每种天体给一个**接触半径**（岩质 = 地表 / 气巨 = **流体层顶（10 bar）** / 恒星 = 光球 / 致密 = 视界或星体半径）
+> + 除了岩质类以外的**平坦伪高度场**（起伏 0 ⇒ 落点判定恒 `READY`）。见
+> [修改报告](changes/2026-11-20-landing-dock-and-takeoff.md) §2.6。
+> 仍未定的是**画面**：黑洞的"地面"看不见（视界不发光），需要单独立视觉口径。
+>
+> **2026-11-23 状态（`P2-B7`）**：气巨 / 冰巨 / 恒星 / 中子星 / 白矮星**已接入**平坦伪高度场与 5 m 停靠
+> （模拟器已验证：太阳 5.000 m 停靠、判定 `READY`）；**黑洞仍不开放**，等上面的画面口径拍板
+> （`PlanetLanding.centerProfileOf` 对黑洞返回 `null`，单测 `CenterBodyLandingTest` 钉住这条）。
+
+### 气巨 / 冰巨：深度剖面与光谱海（2026-11-23，同日两版）
+
+> 第一版动因（**仍然是事实**）：气巨没有固体表面，氢在 33 K / 13 bar 以上是超临界流体，
+> 气 / 液之间没有分界面；"1 bar"只是科学界的约定零点。
+> 第二版动因（**用户口径**）：「当前气态行星效果很差」——超临界那套画出来是一片灰蓝霾，
+> 改成 **光谱海 + 全云天空 + 贴身云团**。详见
+> [第一版报告](changes/2026-11-23-gas-giant-deep-atmosphere.md) ·
+> [第二版报告](changes/2026-11-23-gas-giant-liquid-sea-and-clouds.md)。
+
+| 统一名 | 英文 / 符号 | 一句话定义 | 旧称 / 不要写 |
+| --- | --- | --- | --- |
+| **流体层顶** | fluid layer top | 气巨 / 冰巨的**接触面**：10 bar 层（木星约 −90 km、T≈340 K），可见光光学厚度 ≈ 1。降落 5 m 停靠停在这里。**这一层画出来就是光谱海**（同一高度，一个说高程、一个说画面） | 云顶（作接触面时）、"表面" |
+| **光谱海** | spectral sea · `GasGiantSeaSkin` | 气巨 / 冰巨**表面 100% 的液态海面**：解析涟漪（45 m 波长）+ 涟漪亮部 + 900 m 距离雾。颜色 = 天体的**光谱色**（由 `BodyScale.seed` 确定性取深红 / 深琥珀 / 深绿 / 深青 / 深蓝 / 深紫之一），不是云顶反照率 | 液面（口语）、超临界流体、海洋（岩质的） |
+| **云墙** | cloud wall | 气巨天空的**完全不透明**底：任何方向都只有云，没有星空、没有太阳盘、没有地平线亮边。`skyColorInto` 恒返回 true | 天空盒、大气霾、渐变天 |
+| **贴身云团** | local cloud blobs | 玩家身边 84 m 格子里的云团（半径 26–62 m）：格子锚在**眼位**、z 用**绝对高程** ⇒ 任何高度身边都有云，玩家是**穿过**它们而非抬头才有 | 体积云（泛指）、云层带、贴图云 |
+| **流体层** | fluid layer | 流体层顶以下的流体（气液不分）。**只保留高程 / 接触语义，画面口径已作废**（2026-11-23 第二版不再做软相位过渡） | 海洋、液态表面、熔岩海 |
+| **深度剖面** | depth profile · `DeepAtmosphereProfile` | 以流体层顶为 0 m、向上为正的高程轴：标高、1 bar 高程、光学厚度倍数。**只回答"高程 ↔ 气压"，不再决定画面** | 大气参数表 |
+| ~~**软化带**~~ | ~~fluid boundary half width~~ | **作废**（2026-11-23 第二版）：原设计是流体层顶上下 30 / 25 km 的 `fluidPhase` 平滑带，替代"弯月面"。现在这里就是光谱海的液面 | 雾层、过渡层（口语） |
+| ~~**光谱滤镜**~~ | ~~spectral filter · `filterInto`~~ | **作废**（2026-11-23 第二版）：原设计按高程逐通道算透射 `T(λ)=exp(−τ(λ)·exp(−h/H))`。它把画面压成一片灰蓝霾，现由光谱海 / 云墙各自带色 | 深色滤镜（口语）、色调 |
+| ~~**云层带**~~ | ~~cloud layer band~~ | **作废**（画面层，2026-11-23 第二版）：气巨 95 / 58 / 22 km、冰巨 57 / 42 km 的天文事实仍成立，但不再用于画云；云改由贴身云团 + 云墙表达 | 云顶球壳（旧几何口径） |
+
 | **光谱型** | spectral class | O B A F G K M（按有效温度从高到低）。 |
 | **有效温度** | `Teff` | 由 Stefan–Boltzmann 反解的表面温度，单位 K。 |
 | **光度** | `L/L☉` | 相对太阳的辐射功率；主序中段 `L ∝ M^3.5`。 |
 | **质量函数** | IMF | 恒星质量的分布（本项目用 Kroupa 2001 三段幂律）。 |
 | **轨道半长轴** | `a` | 行星轨道的平均半径；由周期按开普勒第三定律反推。 |
+| **轨道相位（恒定）** | orbital phase (constant) | 行星在轨道上的初始角度。本项目**由 `(systemId, 天体序号)` 确定性给出，游戏时间推进不会让它变化**；没有"当前时刻"，也没有自转角（2026-11-22 定，见 [`planetary-orbit-model.md`](design/planetary-orbit-model.md) §5）。 |
 | **平衡温度** | `Teq` | 行星接收辐射的平衡温度，决定岩质 / 冰质 / 熔岩。 |
 | **宜居带** | habitable zone | `0.95√L < a/AU < 1.37√L` 的保守区间。 |
 | **角径 / 半角** | angular diameter / half-angle | 天体在眼里张开的角度；分带判据用**半角** `θ`。 |
 | **张角** | angular size | 与"角径"同义，口语词。 |
 | **红移** | redshift `z` | 星系退行导致的光谱偏移；深空星表用它估距离。 |
+| **类星体** | quasar · `StarMapFillSample.quasarMpc` | 可观测宇宙星图里、星系群表覆盖不到的那层实测点（Quaia）。坐标是 Mpc。不要叫「星点」或「星系」。 |
+| **统计延续** | continuation · `continuationMpc` | 类星体样本之外、直到微波背景壳的密度格心。来自冻结的线性场，**不是观测到的星系**。画出来的样子叫**絮状结构**。 |
+| **絮状结构** | flocculent web | 统计延续在体积雾里呈现出的密度起伏。位置来自直角格子，不是按半径堆出的同心壳。不再单独画成光点。 |
+| **体积雾** | volume fog · `StarMapVolumeFog` | 星系级以上的半透明淡紫。有密度的地方都留下一层淡底，密处更亮，整片同样密时压在淡底上，避免又叠成实心球，也避免缩小后只剩中心一小块。单片覆盖度上限 0.12。星系级及更近不画。颜色与沙盘上的星系点无关。模拟器版是密度薄片，真机版是同一密度的视线步进。壳不透明时和内部一起藏。 |
 | **赤经 / 赤纬** | RA / Dec | 天球赤道坐标，单位度；星表与贴图的基准。 |
 | **银道坐标** | galactic coordinates | 以银河系盘面为基准的经纬度（`l` / `b`）。 |
 | **银心** | galactic center | 银河系中心方向；开局**窗外正前方**是它（银纬 −3°），由开局船体姿态 `A₀ = galacticAimAttitude()` 保证 —— 于是锚点模型水平朝 Stage −Z 与"窗外正前方是银心"同时成立（`R₀ = A₀⁻¹`）。 |
@@ -331,15 +537,20 @@
 | **注视锥 LOD ↔ 活跃度档** | 前者按**每扇窗的外法线**管"窗内那颗天体画多细"；后者按**平滑后的注视方向**管"这整扇窗的内容档（A 全效果 / B 星尘降频 / C 停渲染）"。 | 判据输入不同：一个要窗法线，一个要注视方向；两者可以同时处于不同档 |
 | **注视方向 ↔ 头朝向** | 判档用的**注视方向**是头朝向经 200 ms 一阶低通平滑后的结果；原始头朝向带心跳 / 颈肌抖动，直接判会让档位在阈值上每帧翻转。 | 两者在静止时相同、转头时差一截；"我要不要平滑"不能改成"看头就行" |
 | **天球 ↔ 天空盒** | 天球是内翻球 + 程序化 / 贴图分层；本平台**没有天空盒组件**。 | 说"我们的天球是天空盒"即为错；但"平台没有 Skybox 组件"是平台事实，写平台限制时可以出现这个词 |
+| **地形自阴影 ↔ 假 AO ↔ 微法线** | 自阴影看**太阳仰角 vs 地平线仰角**（4 km 范围，跟太阳转）；假 AO 看 8 m 局部起伏（与太阳无关）；微法线是 0.6 格细节法线（只改受光方向）。 | 转太阳时只有自阴影那项会变；假 AO 与微法线不变 |
+| **地平线图 ↔ 高度场 ↔ 阴影贴图** | 地平线图存**仰角**（1 字节/方位，只读不比较深度）；高度场存**高程**（米）；阴影贴图是**深度图**方案，本项目不用。 | 量纲不同：角度 / 米 / 深度值 |
 | **导航球 ↔ 中央球** | 导航球 = 第三层读数（球心在锚点模型）；中央球 = HUD 的抓握把手（在脸前 0.95 m）。 | 一个在船体外，一个在眼前 |
 | **准星 ↔ 指向光标 ↔ 中央球** | 准星 = 船头指示（在导航球上，跟着姿态转）；指向光标 = 手柄落点（跟着射线走）；中央球 = 抓握把手。 | 三者都是"黄的东西"，但**跟谁动**不同：姿态 / 射线 / 头 |
 | **目标光点 ↔ 指向光标** | 目标光点 = 被锁定目标在导航球面上的**真实方位**（跟 `R`，随天球转）；指向光标 = 手柄落点（跟射线，落空停 1.15 m）。 | 两者都是小光点，但**跟谁动**不同：天球 / 射线 |
+| **星系光点 ↔ 星图光点** | 星系光点 = **窗外**真实星系在角径 < 3 px 时的画法（一个高斯点，随距离长成贴片、再长成模型）；星图光点 = **沙盘**上表示星系/类星体的点云。 | 同名不同层：一个在窗外世界，一个在舱内沙盘 |
 | **目标指向箭头 ↔ 指向光标** | 箭头在指向环上、恒围绕准星，回答"往哪转"；光标是手柄往哪儿指。 | 箭头跟 `Δ`，光标跟射线 |
 | **星点 ↔ 星尘** | 星点 = 天球上的远景几何星（球面，随天球转）；星尘 = 舱内近处的 3D 拖尾团（以锚点为中心，**不随天球转**）。 | 星点在球面上，星尘在球内；日志键分别是 `CATALOG` 与 `STAR-DUST` |
 | **锚点模型 ↔ 空间锚点** | 前者的位姿刚性绑定飞船本体（是标定用的替身模型）；后者是平台的空间定位点。 | 裸说"锚点"一律指空间锚点 |
 | **锚点模型 ↔ 飞船本体** | 锚点模型**不是**飞船本体，只是"位姿刚性绑定"它：飞船位姿是唯一的真值源，模型是它在舱内的可抓握显示。 | 写成"等价于本体 / 本体的映射"会引出"移动模型 = 移动飞船在空间里的位置"这类错误推断 |
 | **舷窗 ↔ 窗面 ↔ 窗框** | 舷窗是装置整体；窗面是 Portal 平面；窗框是有厚度的实体边。 | "玻璃"只指窗面材质 |
 | **姿态 ↔ 朝向 ↔ 方位** | 姿态 = 三轴旋转（四元数）；朝向 = 某一轴指向；方位 = 水平角。 | 说"转 90°"必须说绕哪个轴 |
+| **界面文案 ↔ 专名（数据名）↔ 专名显示名** | 界面文案（标题 / 行标签 / 读数 / 单位说明）跟界面语言变；**专名数据名**（`水星` / `星系群 PGC 1014` / `(虚拟)未知恒星-…`）是数据，两种语言里必须指向同一个 id，**永不改**；**专名显示名**是渲染时由 `ReadoutTexts.displayName` 映射出来的那一个（`Mercury` / `cluster PGC 1014` / `(virtual) unknown star-…`）。 | 改语言时变的是界面文案与显示名；数据名出现在 `PlanetSeed.name` / `StarMapTargets.name`，也是 `StarMapSearch` 的输入格式与存档 / 航线草稿的匹配键（2026-11-23 `P3-C8c` 定边界、`P3-C8d` 定映射） |
+| **毫米档 ↔ 毫米级细节** | 毫米档 = **深度契约**（0–30 m 内前后差 1 mm 不闪）；毫米级细节 = **看得见的起伏**，只在 1–2 m 内（30 m 处 1 mm = 0.03 px）。 | 一个管时间域闪烁，一个管空间分辨；写成"毫米档保证看得见 1 mm"即为错 |
 | **超巡 ↔ 巡航** | 本项目只有"行星系超巡"（supercruise）；**不存在**普通"巡航"。 | 写"巡航"即含糊 |
 | **跃迁 ↔ 传送** | 跃迁是飞行态（可随时跳出）；传送是瞬移。 | 本项目**不做**瞬移 |
 | **越界档 ↔ 无限加速** | 越界档是**档位机的边界段**，不是真的无限加速；它只把速度保持在本档 `v_max` 并请求升档。 | "无限加速档"是它的旧称 |
@@ -350,6 +561,19 @@
 | **光晕 ↔ 自发光** | 光晕是外圈加法面片；自发光是材质属性。 | 观感问题先分这两类 |
 | **impostor ↔ 代理** | impostor 特指"圆面 + 外发光"的远域贴片；"代理"是更宽的说法（含球面代理 T1）。 | 指向具体实现时用 impostor |
 | **天空层 ↔ 星图层 ↔ 跃迁档** | 三套东西以前都用 `L` 编号，现已改名：天空层用**名字**（天球底 / 星点 / 深空 / 系内），星图用**「星图 N 级」**，跃迁用**档位名**。 | **禁止再写裸 `L0`–`L3` 指任何一套**；见 §16.3 |
+| **表面接管带 ↔ 大气层 ↔ 地平线 ↔ 天球半径** | 四件不同的事：接管带是**尺度过档的张角区间**（由高度算，无大气天体同样有）；大气层是有大气天体在这一段的**额外表现**（雾色 / 临边），不参与判定；地平线是 `sqrt(2Rh)` 的**距离**，是地面尺度的**下限判据**；天球半径是**容器**尺寸，改它不影响太空绘制尺度。 | 四者的量纲不同：角度区间 / 物质层 / 距离 / 半径。把接管带说成"大气层"即错（月球没有大气但同样有接管带） |
+| **地面绘制尺度 ↔ 摄像机高度** | `groundDrawDistanceM` 是"从眼睛算起、地面画多远"的**距离**；摄像机高度 `h` 只是它的**输入**（`= min(1.2 × D(h), 40 km)`，每帧重算）。高度变化由 `D(h)` 吸收，`1.2` 不碰高度。 | 一个是距离、一个是高度。问"视距是不是相机高度"即错；把 `k` 当成"高度倍数"也错 |
+| **天球跟眼（太空）↔ 地面天空（表面）** | 太空段：天球**只平移不旋转**，星空相对惯性系不动 —— 「无限远应有行为」只在**惯性参照系**成立。表面段：参照系是**当地地平线**（`SurfaceFrame.up`），玩家走一段弧 `up` 就转，同一片星空必须跟着转 ⇒ 朝向改由 `GroundSkyOrientation` 给。 | 两条约定都叫"天空跟眼"，但参照系不同。把太空那条搬到地表，表现为"怎么走星空都不变" |
+| **跃迁航点 ↔ 航线航点 ↔ 航段** | **跃迁航点**是跃迁途中锚定的**上级结构**（星系团 / 星系），抵达它只降一档、不开 10 秒窗口、不算落点；**航线航点**是航线上的一项（天体附近 + 动作：无动作 / 降落）；**航段**是航线里两个航点之间的一段飞行。 | 裸称「航点」有歧义：跃迁语境指前者、航线语境指后者，正文必须加限定词；航段是**一段过程**，不是航点 |
+| **自动驾驶 ↔ 调试自动演示** | 自动驾驶吃**航线**、会规划与降落；`DEBUG_FLIGHT_AUTOPILOT` 是 15 s 固定时间表，只驱动姿态轮盘，没有目标、不落任何位置。 | 看有没有"目标"：有 = 自动驾驶，没有 = 调试演示 |
+| **停靠 ↔ 地表停靠** | **停靠** = 跃迁到站停在天体**旁**（离表面几千公里，速度三轴归零）；**地表停靠** = 贴着**接触面上方 5 m** 并锁死（转向/加减速/跃迁全禁）。 | 看离地高度：几千公里 = 停靠，5 m = 地表停靠；"停靠姿态""停靠全角""停靠层级"里的停靠一律是前者 |
+| **表面角位移 `σ` ↔ 天空重烘阈值** | 转角恒等于 `σ`（与半径无关），所以**任何阈值都必须用角度**；"走多少米"在小天体与巨行星上差 200 倍。 | 地球 111.2 km = 1°，1 km 小行星 17.5 m = 1°。用米写阈值即错 |
+| **全局位置 ↔ 天体地址** | 位置 = 连续坐标（"我在哪"，可以不在任何天体上）；地址 = 离散编号（"指哪一个天体"）。 | 把"存档位置"说成"存档层级"即错；跃迁中途跳出的船位**没有**对应地址 |
+| **飞行存档 ↔ 舱内摆位存档** | 飞行存档（`FlightSave`）= 层级 / 船位 / 姿态 / 锁定；舱内摆位存档（`CabinLayoutStore`）= 星图桌与平板的位姿。两份文件、两个模块。 | 问"重启后回到哪"指前者，问"平板在哪"指后者 |
+| **舱内传送门 ↔ 出舱口 ↔ 接引光柱** | 传送门在**舱内地板**（虚拟装置）；出舱口在**飞船机身**（外形的一部分）；光柱是连接两者的**光**，落点是地表上的**位置**。 | 三者在两个不同的 Stage 里：传送门 = 房间 Stage，出舱口 / 光柱 / 落点 = 地表 Stage。写"走回传送门"指屏幕上的光圈，写"回到光柱"指地表落点 |
+| **驾驶舱离地 5 m ↔ 起落架高度** | 前者是**房间 Stage 相对接触面**的高度（俯瞰视野）；后者是**飞船模型接地点到地形**的高度（由模型量出）。 | 两个数**永不相减、永不相加**。"5 m 太高所以起落架悬空"即错 |
+| **全息移动 ↔ 传送/瞬移** | 全息移动 = 人偶**沿地表走过去**，视角在松杆时才对齐；瞬移 = 位置直接改变。 | 看中间有没有"走路"这一段。没有走路过程的就是瞬移（本项目不做） |
+| **虚拟形象 ↔ 锚点模型** | 虚拟形象 = **玩家**出舱后的替身（跟头/手/脚）；锚点模型 = **飞船**位姿的替身。 | 一个代表玩家，一个代表飞船；两者互不绑定 |
 
 ---
 
@@ -364,18 +588,22 @@
 | **星尘平移走廊 / 走廊远端 `FAR`** | **删除**（2026-11-05） | 走廊是为了让固定球裁剪有料可裁；粒子改到孔径视锥里养之后"走廊"与"远端按窗距抬高"都不再有意义（BUG-0040 / BUG-0041 的成因随结构消失） | **孔径视锥** |
 | **舷窗 = 船头** | **删除** | 同上；这是"主窗"的另一种写法 | 船体姿态 = `ShipAnchorPose.attitude` |
 | **舷窗坐标系 / `portholeFrame`** | **改名** | 名字暗示"从窗推坐标系" | 一度改为**舱室标定基准 `cabinFrame`**，2026-11-04 起该常量也**删除**（Stage 坐标即舱室坐标） |
-| **沉浸度（immersion 0→100）** | **删除**（2026-11-05 重议中，未拍板） | 平台代码不可设（`internal`），产品决定不做 | 舱内固定 `StageStyle.Mixed`。**重议期间仍按本行执行**：不得在任何设计里重新引入 immersion 驱动 |
+| **沉浸度（immersion 0→100）** | **删除**（2026-11-05 终局拍板） | 平台代码不可设（`internal`），产品决定不做 | 舱内固定 `StageStyle.Mixed`。**不要在任何设计里重新引入 immersion 驱动** |
 | **曲面屏** | **改名** | 形态已定为 2D 平面 | **驾驶观察屏** |
 | **方位滑块** | **删除** | 已由中央球取代 | **中央球** |
 | **屏幕外目标箭头**（`ScreenEdgeArrow` / `EdgeArrowAdapter`） | **删除**（2026-11-06） | 它只覆盖"目标在该窗窗外"这一种情形：目标在船后、在房间另一侧时有窗贴不上，而六扇窗各画一份就会同时冒出六个箭头，且看不出"该往哪边转" | **目标指向箭头**（导航球指向环）+ **目标光点** |
 | **超星系团（作为最高档）** | **不做** | 本项目最高档停在星系团 | 星系团跃迁 |
 | **目标捕获** | **改名 / 语义拆开**（2026-11-08） | "捕获"暗示飞船自己挑目标；现在飞船只算**只读候选**，写成锁定必须玩家点按钮 | 显示用 **船头候选**（`headingCandidate`），写入用 **锁定**（`warp.target`） |
-| **导航球自动锁定 / 自动重锁** | **删除**（2026-11-08） | 玩家只是转头看风景，目标就被换掉，抵达点与预期不符（负责人要求全手动） | 平板驾驶台「锁定」按钮 |
+| **导航球自动锁定 / 自动重锁** | **删除**（2026-11-08） | 玩家只是转头看风景，目标就被换掉，抵达点与预期不符（负责人要求全手动）。**2026-11-21 口径**：「手动」约束的是**游戏机制**，不是调用点——玩家 / 测试模块 / 自动驾驶控制器都可以显式写 `warp.target`，机制本身不得自动写 | 平板驾驶台「锁定」按钮（写入仍走单一入口） |
+| **航点**（裸用指航线目标时） | **改名**（2026-11-21） | 一个词指了两件事：跃迁里的上级结构、航线里的一项 | 跃迁语境写**跃迁航点**，航线语境写**航线航点** |
+| **跟随系统语言**（作为界面语言的第三档） | **不做**（2026-11-23） | 只有中 / 英两份完整译文，第三档会造出"选了一个没有完整译文的档"，设置页无法自洽 | **界面语言**只有 中文 / English 两档 |
+| **本地化 = 全界面双语** | **收窄**（2026-11-23） | 领域读数与 HUD 面板仍是中文；把"切了英文"说成"全部英文"会让玩家反复切换排查 | **平板界面文案**双语；**领域读数** / HUD 见 `P3-C8b` |
 
 ### 16.2 改名对照（旧文档里见到，按右列理解）
 
 | 旧名 | 现行统一名 | 备注 |
 | --- | --- | --- |
+| **照片档** / `SkyProfile.PHOTO` / `usesPhotoBackdrop` | **母星系档** / `SkyProfile.HOME` / `usesBakedPanorama` | 2026-11-13 天球换成子项目程序化渲染（用户决定"全部替换"），窗外已不是照片，旧名会让读者以为仍是 ESO 全景。见 [ADR-0019](architecture/ADR-0019-star-map-as-universe.md) |
 | `P`（设计文档里的舱室常量） | **已删除** | 2026-11-04 起 `cabinFrame` 也一并删除（它恒为单位阵）；`P` / `cabinFrame` 只允许出现在"旧称"这类溯源句里 |
 | `FlightState.attitude`（单一姿态字段） | **拆成 `modelAttitude`（`Δ`）+ `skyRotation`（`R`）**，只读导出 `shipAttitude`（`A`） | 2026-11-04 [ADR-0015](architecture/ADR-0015-delta-sky-rotation-split.md)：一个 3 自由度变量装了三件事；**不保留 `attitude` 别名** |
 | `skyMount` / `skyMountFrame()` | **已删除** | 开局"窗外正前方是银心"改由开局船体姿态 `A₀` 表达（`Δ₀ = I` ⇒ `R₀ = A₀⁻¹`） |
@@ -386,6 +614,10 @@
 | 导航球面 / 球面导航层 | **导航球** | "球面"可作几何描述，不作主名 |
 | 虚拟面板系统 / 虚拟信息面板 | **HUD 面板组** | 代码包名 `hud` |
 | 飞船标定物 | **锚点模型** | 只在强调"标定动作"时用"标定物" |
+| 出舱区 / 传送区 | **舱内传送门** | 2026-11-24：位置与大小不再由玩家"划一块"，而是摆放一个圆形装置；见 [egress.md](design/egress.md) §3 |
+| 飞船底部 / 底部圆盘 / 飞碟 | **飞船整机** | 2026-11-24：整机 `starship_v1_rigged` 已交付；"底部圆盘"只作为历史说法 |
+| 起落架设定高度 5 m / 飞船底部距地 5 m | **驾驶舱离地 5 m** | 2026-11-24：5 m 归驾驶舱；飞船按起落架真实接地高度落地，两者解耦 |
+| 返舰标记 | **接引光柱落点** | 地表上的回舱触发位置，不是舱内装置 |
 | 飞船本体 / 本体的映射 / 锚点即飞船 | **位姿刚性绑定飞船本体** | "等价于本体"是错的读法：位置只在锚点状态里，不写回飞行会话 |
 | 无限加速 / 无限加速引擎 / 无限加速档 | **越界档** | 口语可保留"无限加速档" |
 | 行星系巡航模式 / 系内巡航 | **行星系超巡** | `SUPERCRUISE` |

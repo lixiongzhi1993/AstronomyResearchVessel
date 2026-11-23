@@ -309,7 +309,7 @@ class WindowActivityTracker(
         val halfAngle = config.gazeHalfAngleDeg ?: return false
         val membership =
             gazeMemberships.getOrPut(id) {
-                GazeConeMembership(halfAngleRad = Math.toRadians(halfAngle.toDouble()))
+                GazeConeMembership(gazeHalfAngleRad = Math.toRadians(halfAngle.toDouble()))
             }
         return membership.update(Math.toRadians(angleDeg.toDouble()), nowSeconds)
     }

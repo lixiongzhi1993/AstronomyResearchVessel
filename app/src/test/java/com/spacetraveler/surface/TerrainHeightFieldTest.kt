@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.BodyScale
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -140,25 +141,9 @@ class TerrainHeightFieldTest {
         )
     }
 
-    /** 频率是常量：小天体与地球的山形尺度按"角度"相同（§5.3 的"同一张级别表"）。 */
-    @Test
-    fun `基础频率与半径无关`() {
-        val small = TerrainHeightField.forBody(
-            BodyScale.fromRadiusEarth(0.1, 0.5, hasAtmosphere = false, seed = 3L),
-        )
-        assertEquals(TerrainHeightField.BASE_FREQUENCY, field.baseFrequency, 0.0)
-        assertEquals(TerrainHeightField.BASE_FREQUENCY, small.baseFrequency, 0.0)
-    }
-
-    /** 非法的振幅 / 频率必须在构造时就失败。 */
+    /** 非法的振幅必须在构造时就失败。 */
     @Test(expected = IllegalArgumentException::class)
     fun `零振幅被拒绝`() {
         TerrainHeightField(bodySeed = 1L, amplitudeM = 0.0)
-    }
-
-    /** 非法的频率必须在构造时就失败。 */
-    @Test(expected = IllegalArgumentException::class)
-    fun `非正频率被拒绝`() {
-        TerrainHeightField(bodySeed = 1L, amplitudeM = 100.0, baseFrequency = 0.0)
     }
 }

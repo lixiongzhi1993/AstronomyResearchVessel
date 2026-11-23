@@ -1,0 +1,255 @@
+<resources>
+    <string name="homepage_body_definition">The scaffold is ready. The cabin is anchored in your real room (Mixed mode). Press below to enter the star field.</string>
+
+    <!-- Tablet: app names -->
+    <string name="app_porthole">Portholes</string>
+    <string name="app_flight">Flight</string>
+    <string name="app_navigation">Navigation</string>
+    <string name="app_settings">Settings</string>
+
+    <!-- Tablet: home screen -->
+    <string name="home_more">More</string>
+    <string name="home_status_deck">Deck A · Cabin Console</string>
+
+    <!-- Tablet: settings · common -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_not_applied">Not applied</string>
+
+    <!-- Tablet: settings · universe data -->
+    <string name="settings_group_universe">Universe data</string>
+    <string name="settings_virtual_bodies">Enable virtual bodies</string>
+    <string name="settings_universe_note">Switching only affects the next lock / warp: a body you are already docked at will not move.</string>
+    <string name="settings_universe_explanation_on">Levels without catalog data are generated from a seed, so you can descend all the way to a planetary system. Generated objects are always labelled "(virtual) unknown…".</string>
+    <string name="settings_universe_explanation_off">Real astronomical data only: targets stop at the highest level with real data (cluster / galaxy / planetary system) and no inner structure is generated. Note: galaxies without a catalog distance (such as Andromeda) are therefore unreachable.</string>
+
+    <!-- Tablet: settings · nav sphere -->
+    <string name="settings_group_navsphere">Nav sphere</string>
+    <string name="settings_radius">Sphere radius</string>
+    <string name="settings_anchor_visible">Ship calibration model</string>
+    <string name="settings_value_shown">Shown</string>
+    <string name="settings_value_hidden">Hidden</string>
+    <string name="settings_target_visible_range">Target visible range</string>
+    <string name="settings_radius_note">The radius is adjustable and the lines on the sphere are drawn by angle, so changing the radius never makes a line thicker or thinner (%1$s–%2$s m, %3$s m per step).</string>
+    <string name="settings_anchor_note">Only while the calibration model is shown can you grab it with the grip button to move / rotate it — that changes the ship pose (re-calibration). Hiding it keeps the nav sphere visible, but the model can no longer be grabbed.</string>
+    <string name="settings_target_range_note">Target visible range: when a target is closer to the bow than this half angle, the nav sphere draws only a dot instead of the pointing arrow (it is already next to the reticle and easy to spot). While you drag the slider a concentric preview circle appears around the reticle and disappears on release.</string>
+    <string name="settings_radius_value">%1$s m</string>
+    <string name="settings_angle_value">%1$s°</string>
+    <string name="settings_angle_full_value">%1$s° (full %2$s°)</string>
+
+    <!-- Tablet: settings · tiered rendering -->
+    <string name="settings_group_foveation">Tiered rendering</string>
+    <string name="settings_gaze_partition">Gaze partition</string>
+    <string name="settings_value_on">On</string>
+    <string name="settings_value_off">Off</string>
+    <string name="settings_gaze_half_angle">Gaze half angle</string>
+    <string name="settings_foveation_note">Gaze partition: the porthole you look at keeps the full effect (tier A); portholes outside the gaze area but inside the field of view drop to tier B (star-dust rebake 40 Hz → 10 Hz); portholes you turn away from stop rendering entirely (tier C). When off, every porthole in view keeps the full effect.</string>
+    <string name="settings_gaze_angle_note">Half angle %1$s–%2$s°, %3$s° per step (full angle = 2 × half). Larger = more portholes count as "looked at"; smaller makes the downgrade easier to see.</string>
+
+    <!-- Tablet: settings · graphics preset -->
+    <string name="settings_group_preset">Graphics preset</string>
+    <string name="settings_preset_custom">Custom</string>
+    <string name="preset_flow">Smooth</string>
+    <string name="preset_standard">Standard</string>
+    <string name="preset_fine">Fine</string>
+    <string name="preset_flow_detail">2K texture + gaze partition. Lowest memory, best for the emulator.</string>
+    <string name="preset_standard_detail">4K texture + gaze partition. The device default, balancing detail and memory.</string>
+    <string name="preset_fine_detail_emulator">4K texture + full window effects (the emulator cannot hold 8K, KB C30).</string>
+    <string name="preset_fine_detail_device">8K texture + full window effects. About 134 MB of memory, devices only.</string>
+    <string name="settings_preset_note">Current: %1$s. A preset only writes "sky texture + gaze partition" and never touches the gaze half angle, nav sphere or universe data; tweaking either item alone makes this show "Custom" again.</string>
+
+    <!-- Tablet: settings · sky texture -->
+    <string name="settings_group_sky">Sky texture</string>
+    <string name="sky_2k_title">2K sky</string>
+    <string name="sky_2k_detail">Lowest memory (about 8 MB). Emulator default; 4K is recommended on device.</string>
+    <string name="sky_4k_title">4K sky</string>
+    <string name="sky_4k_detail">Default. Balanced Milky Way detail and memory; runs on both the emulator and a device.</string>
+    <string name="sky_8k_title">8K sky</string>
+    <string name="sky_8k_detail">Devices only. About 134 MB of memory; the emulator may exit when it runs out.</string>
+    <string name="settings_sky_in_use">In use</string>
+    <string name="settings_switch_failed">Switch failed: %1$s</string>
+    <string name="settings_switching">Switching… (%1$d px wide)</string>
+    <string name="settings_applied">Applied: %1$s</string>
+    <string name="settings_waiting_first_load">Waiting for the first load</string>
+    <string name="settings_sky_note">The 8K texture takes about 134 MB of graphics memory and is only recommended on a device; on the emulator a lack of memory may exit the app, which is expected.</string>
+
+    <!-- Tablet: settings · display & text -->
+    <string name="settings_group_display">Display &amp; text</string>
+    <string name="settings_text_scale">Tablet text size</string>
+    <string name="textscale_small">Small</string>
+    <string name="textscale_standard">Standard</string>
+    <string name="textscale_large">Large</string>
+    <string name="textscale_label">%1$s (%2$.2f×)</string>
+    <string name="settings_horizon_ring">World horizon ring</string>
+    <string name="settings_display_note">The text size only enlarges text inside the tablet (%1$s); row heights and icon sizes stay the same. The star-map desk panel and the HUD have their own text scales and are not affected.</string>
+    <string name="settings_horizon_note">The world horizon ring is the yellow line outside the window. Hiding it only skips one line: the height-based speed limit and the forced warp / supercruise exit at the 1.15× shell still apply.</string>
+
+    <!-- Tablet: settings · language -->
+    <string name="settings_group_language">Language</string>
+    <string name="language_zh">中文</string>
+    <string name="language_en">English</string>
+    <string name="settings_language_note">The tablet interface text, the flight, route and star-map readouts, the console star-map touch panel and the four in-cockpit HUD panels update immediately; no restart needed. Body and catalog names are shown in the current language (Mercury, cluster PGC 1014), while saves, search and target locks keep the same data name; a row shown in a list can be pasted straight back into the search field. Logs and debug readouts are always Chinese.</string>
+
+    <!-- Tablet: settings · help -->
+    <string name="settings_group_help">Help</string>
+    <string name="settings_help_link">Operations guide</string>
+    <string name="settings_help_note">Tablet gestures, ray and gaze picking, grabbing the calibration model with the grip button, and what the four HUD panels show.</string>
+
+    <!-- Tablet: operations guide -->
+    <string name="help_title">Operations guide</string>
+    <string name="help_section_tablet">Tablet</string>
+    <string name="help_section_flight">Flight deck</string>
+    <string name="help_section_navigation">Navigation</string>
+    <string name="help_section_porthole">Portholes</string>
+    <string name="help_section_cabin">Cabin &amp; outside</string>
+    <string name="help_section_hud">The four HUD panels</string>
+    <string name="help_tablet_icons_name">Home icons</string>
+    <string name="help_tablet_icons_detail">Portholes (edit cabin windows) · Flight deck · Navigation · Settings. The status bar at the top right shows the real Wi-Fi signal and battery level.</string>
+    <string name="help_tablet_click_name">How to click</string>
+    <string name="help_tablet_click_detail">Point the cursor with the controller ray or your gaze and press the trigger / confirm button. A pressed button usually changes a readout or highlights.</string>
+    <string name="help_tablet_back_name">Back</string>
+    <string name="help_tablet_back_detail">The "‹ Back" at the top left of every app returns to the home screen; backing out of the home screen closes the scene.</string>
+    <string name="help_tablet_scroll_name">Scroll</string>
+    <string name="help_tablet_scroll_detail">When content is taller than one screen, drag up or down on empty space (the panel itself can be dragged too).</string>
+    <string name="help_flight_move_name">Translate / rotate</string>
+    <string name="help_flight_move_detail">Two pads: translation moves left-right / up-down, rotation yaws / pitches. Push farther to move faster; release to recentre.</string>
+    <string name="help_flight_roll_name">Roll</string>
+    <string name="help_flight_roll_detail">The bar under the pads: left ← → right.</string>
+    <string name="help_flight_tier_name">Tier</string>
+    <string name="help_flight_tier_detail">Hold "Hold to shift up" to step up one tier at a time; holding at the top tier does nothing.</string>
+    <string name="help_flight_throttle_name">Throttle</string>
+    <string name="help_flight_throttle_detail">The throttle lever sets the lever position: lever position = the speed cap of the current tier, not acceleration.</string>
+    <string name="help_flight_stop_name">All stop</string>
+    <string name="help_flight_stop_detail">One big button: immediately cuts the lever and zeroes the speed. Press it when things go wrong.</string>
+    <string name="help_flight_lock_name">Lock / land</string>
+    <string name="help_flight_lock_detail">The top card can lock the target the bow points at; "Land" appears near the ground with a suitable site and turns into "Take off" once docked.</string>
+    <string name="help_nav_locked_name">Current lock</string>
+    <string name="help_nav_locked_detail">Shows the locked target\'s name and distance; after unlocking, warps and landings no longer target it.</string>
+    <string name="help_nav_search_name">Star-map search</string>
+    <string name="help_nav_search_detail">Type a catalog number (PGC) on the on-panel keypad; each candidate row gives distance and estimated time. Tap a row to lock it. ★ bookmarks it; recent targets are recorded automatically.</string>
+    <string name="help_nav_route_name">Route</string>
+    <string name="help_nav_route_detail">"Add locked target" appends the current target to the draft; each row can be removed; "Start route" hands it to the autopilot, and the draft is locked while it runs.</string>
+    <string name="help_nav_bodies_name">Bodies in this system</string>
+    <string name="help_nav_bodies_detail">The planets and moons of this system; tap a row to lock it by id.</string>
+    <string name="help_porthole_overview_name">Overview</string>
+    <string name="help_porthole_overview_detail">Five areas (shape &amp; size / frame style / save &amp; merge / all portholes / copy a real window).</string>
+    <string name="help_porthole_shape_name">Shape &amp; size · frame style</string>
+    <string name="help_porthole_shape_detail">Shape, size, corner radius and frame colour. Changes apply to the window immediately.</string>
+    <string name="help_porthole_save_name">Save &amp; merge</string>
+    <string name="help_porthole_save_detail">Commit the edit of this porthole, or merge it into the wall as a real opening when the conditions allow.</string>
+    <string name="help_porthole_list_name">All portholes</string>
+    <string name="help_porthole_list_detail">Lists every porthole. A selected one can be moved 5 cm at a time with "← left / right → / ↑ up / ↓ down", moved to the next wall with "Next wall →", or deleted with "Delete this one".</string>
+    <string name="help_porthole_copy_name">Copy a real window</string>
+    <string name="help_porthole_copy_detail">Copies a real window in the room into an editable porthole.</string>
+    <string name="help_porthole_scanfail_name">Scan failure</string>
+    <string name="help_porthole_scanfail_detail">When the room scan fails you get two ways out: "Rescan" and "Use demo room"; the demo room is never written into your layout save.</string>
+    <string name="help_cabin_navsphere_name">Nav sphere</string>
+    <string name="help_cabin_navsphere_detail">The hollow yellow reticle on the sphere is the bow direction; the dashed escape circle is the cone pointing away from the body.</string>
+    <string name="help_cabin_anchor_name">Calibration model</string>
+    <string name="help_cabin_anchor_detail">While "Ship calibration model" is shown in Settings you can grab the little ship with the grip button to move / rotate it — that changes the ship pose (re-calibration), it is not decoration.</string>
+    <string name="help_cabin_horizon_name">Horizon ring</string>
+    <string name="help_cabin_horizon_detail">The yellow line outside the window is a body\'s "world horizon": crossing it applies a height-based speed limit, and touching the 1.15× shell forces you out of warp / supercruise. Settings can hide only the line; the speed limit stays.</string>
+    <string name="help_hud_nav_name">NAV · top left</string>
+    <string name="help_hud_nav_detail">Locked target plus the system\'s planet rows. A planet row can be locked by gazing at it.</string>
+    <string name="help_hud_flight_name">FLY · bottom left</string>
+    <string name="help_hud_flight_detail">Tier and speed, plus route progress (which stop / phase).</string>
+    <string name="help_hud_celestial_name">CELESTIAL · top right</string>
+    <string name="help_hud_celestial_detail">Nearest body and the interference / escape cone.</string>
+    <string name="help_hud_aux_name">AUX · bottom right</string>
+    <string name="help_hud_aux_detail">System summary; shows the reason when a route skips a stop or ends early. Orange = needs your attention.</string>
+    <string name="help_hud_collapse_name">Collapse / expand</string>
+    <string name="help_hud_collapse_detail">Gaze at the collapsed icon for 0.4 s to expand; the whole panel can be collapsed too.</string>
+    <string name="help_footer">This guide lists only operations that really exist in the current build. Controller sticks, ABXY and haptics are not wired yet; volume is not available either (the project has no audio content yet).</string>
+
+    <!-- 2D default window in the room -->
+    <string name="homepage_enter_scene">Enter the star field</string>
+    <string name="homepage_in_scene">Already in the star field</string>
+    <string name="homepage_summon_tablet">Summon the tablet</string>
+    <string name="homepage_tablet_summoned">Tablet summoned · summon again</string>
+
+    <!-- Tablet: flight deck · static labels -->
+    <string name="flight_title">Flight deck</string>
+    <string name="flight_strafe">Translate</string>
+    <string name="flight_strafe_axes">Left / right · up / down</string>
+    <string name="flight_rotate">Rotate</string>
+    <string name="flight_rotate_axes">Yaw / pitch</string>
+    <string name="flight_note_ready">The throttle lever is at zero in the centre (push up to accelerate, pull down to reverse); it does not spring back. Pushing past the top notch is an overdrive shift-up; in a jump tier the ship aligns first, then charges for 3 s. Both pads and the roll bar spring back to centre.</string>
+    <string name="flight_note_waiting">Waiting for the room scan: the bow direction is still unknown, so flight cannot start yet.</string>
+    <string name="flight_lever_position">Lever %1$d%%</string>
+    <string name="flight_tier">Tier</string>
+    <string name="flight_tier_cap">Tier cap</string>
+    <string name="flight_hold_upgrade">Hold to shift up %1$d%%</string>
+    <string name="flight_warp">Warp</string>
+    <string name="flight_warp_forward_only">In warp · forward only (no turn / translate / reverse)</string>
+    <string name="flight_arrived">Arrived: %1$s</string>
+    <string name="flight_more_planets">%1$d more planets</string>
+    <string name="flight_phase_idle">Idle</string>
+    <string name="flight_phase_aligning">Aligning</string>
+    <string name="flight_phase_charging">Charging</string>
+    <string name="flight_phase_transit">In warp</string>
+    <string name="flight_phase_arrived">Arrived</string>
+    <string name="flight_phase_missed">Overshot</string>
+    <string name="flight_throttle">Throttle</string>
+    <string name="flight_throttle_scale_reverse">Reverse · 0 · Forward</string>
+    <string name="flight_throttle_scale_forward">0 · Forward</string>
+    <string name="flight_roll">Roll</string>
+    <string name="flight_roll_axis">Left ← → Right</string>
+    <string name="flight_all_stop">All stop</string>
+    <string name="flight_land">Land</string>
+    <string name="flight_no_landable">No landable ground below</string>
+    <string name="flight_zone_overdrive">Overdrive · shift up</string>
+    <string name="flight_zone_reverse_end">Reverse limit</string>
+    <string name="flight_zone_downshift">Shift down</string>
+    <string name="flight_zone_reverse">Reverse</string>
+    <string name="flight_zone_travel">Travel %1$d%%</string>
+
+    <!-- Tablet: flight deck · tier names (logs keep the Chinese names) -->
+    <string name="tier_sublight">Sublight</string>
+    <string name="tier_supercruise">System supercruise</string>
+    <string name="tier_jump_stellar">Interstellar jump</string>
+    <string name="tier_jump_sector">Sector jump</string>
+    <string name="tier_jump_galactic">Galactic jump</string>
+    <string name="tier_jump_intergalactic">Intergalactic jump</string>
+    <string name="tier_jump_group">Group jump</string>
+    <string name="tier_jump_cluster">Cluster jump</string>
+    <string name="tier_jump_supercluster">Supercluster jump</string>
+    <string name="tier_jump_observable">Observable-universe jump</string>
+
+    <!-- Tablet: navigation · static labels -->
+    <string name="nav_title">Navigation</string>
+    <string name="nav_deep_space">Deep space</string>
+    <string name="nav_section_locked">Current lock</string>
+    <string name="nav_unlock">Unlock</string>
+    <string name="nav_bodies">Bodies in this system</string>
+    <string name="nav_bodies_count">Bodies in this system · %1$d</string>
+    <string name="nav_bodies_footer">Tap a row to lock it. After locking you still have to turn the bow yourself — the arrow at the porthole edge shows the direction.</string>
+    <string name="nav_route">Route</string>
+    <string name="nav_route_count">Route · %1$d waypoints</string>
+    <string name="nav_add_locked">Add locked target</string>
+    <string name="nav_stop_route">Stop route</string>
+    <string name="nav_start_route">Start route</string>
+    <string name="nav_clear">Clear</string>
+    <string name="nav_route_footer">Adds the currently locked body of this system; the landing site defaults to 0°/0°. The route is saved and survives a restart, but never takes off by itself.</string>
+    <string name="nav_remove">Remove</string>
+    <string name="nav_locked">Locked</string>
+    <string name="nav_lock_action">Lock ›</string>
+    <string name="nav_not_in_system">Not inside a planetary system</string>
+    <string name="nav_not_in_system_note">After warping to the target system, this list shows the primary star and its planets, ready to tap and lock.</string>
+
+    <!-- Tablet: navigation · star-map search (static labels; the query status line comes from the domain) -->
+    <string name="starmap_section">Star-map search</string>
+    <string name="starmap_note">Tap a row to locate and lock it (including groups beyond the 8,000-row sample table). Distance and ETA are the fastest arrival time without the approach deceleration.</string>
+    <string name="starmap_bookmarks">Bookmarks</string>
+    <string name="starmap_bookmarks_count">Bookmarks · %1$d</string>
+    <string name="starmap_no_bookmarks">No bookmarks yet. Tap the ☆ on the right of a search hit to bookmark it.</string>
+    <string name="starmap_history">Recent</string>
+    <string name="starmap_history_count">Recent · %1$d</string>
+    <string name="starmap_clear">Clear</string>
+    <string name="starmap_no_history">No visits yet. Lock any star-map target and it appears here.</string>
+    <string name="starmap_locked">Locked</string>
+    <string name="starmap_lock_action">Lock ›</string>
+    <string name="starmap_status_unavailable">Cluster table failed to load · search unavailable</string>
+    <string name="starmap_status_loading">Cluster table loading… (you can type a PGC now)</string>
+    <string name="starmap_status_hint">Type a PGC number (digits only, prefix allowed)</string>
+    <string name="starmap_status_no_hits">No match for \"%1$s\"</string>
+    <string name="starmap_status_hits">\"%1$s\" matched %2$d target(s)</string>
+</resources>

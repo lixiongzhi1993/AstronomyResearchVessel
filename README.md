@@ -3,7 +3,8 @@
 把真实房间装饰成一艘飞船，然后开着它去宇宙里旅行。
 
 玩家戴上头显后看到的是自己的房间；舱壁、舷窗、控制台被「装」进这个房间。
-随着沉浸度上升，真实房间逐渐隐去，舷窗外出现星海——**同一间屋子，从家变成飞船**。
+**舱内始终是真实房间**（passthrough 常驻，平台也不允许代码改沉浸度），
+舷窗外是独立渲染的星海——**同一间屋子，从家变成飞船**。
 
 - 参赛：**PICO Space Program 2026**，赛道「**最佳 PICO Spatial 空间应用**」
 - 技术栈：**Kotlin + Jetpack Compose + PICO Spatial SDK**（Android 体系，运行于 PICO OS 6）
@@ -18,7 +19,7 @@
 
 | 顺序 | 读什么 | 为什么 |
 | --- | --- | --- |
-| 1 | 本文件第 2、3 节 | 现在有什么、没有什么。**当前是零代码状态** |
+| 1 | 本文件第 2、3 节 | 现在有什么、没有什么。**已可运行（模拟器跑通舷窗 / 星空 / 跃迁 / 地表降落）** |
 | 2 | [ADR-0001](docs/architecture/ADR-0001-platform-and-track.md) | 为什么选 Kotlin + Spatial SDK，为什么投这条赛道 |
 | 3 | [ADR-0002](docs/architecture/ADR-0002-universe-generation.md) | 宇宙生成为什么自研，四层分解 |
 | 4 | [`docs/glossary.md`](docs/glossary.md) | **名词唯一口径**：导航球 / 锚点模型 / 天球 / HUD 面板 / 档位 / 三级跃迁 / 干扰范围等，含新旧名对照与弃用词 |
@@ -26,19 +27,21 @@
 | 6 | [`docs/design/README.md`](docs/design/README.md) | 玩法设计已成立（9 份设计文档）；未定项集中在核心循环与 `sense` 映射 |
 | 7 | [`.cursor/skills/spatial-app-dev/SKILL.md`](.cursor/skills/spatial-app-dev/SKILL.md) | Spatial SDK 的工程创建顺序与已知坑 |
 | 8 | [`docs/architecture/PICO-emulator-capability.md`](docs/architecture/PICO-emulator-capability.md) | **初选前唯一的运行环境**。装法、支持什么、哪些只能真机验 |
+| 9 | [`docs/review/code-review-2026-11-13.md`](docs/review/code-review-2026-11-13.md) | **待修的缺陷清单**（导航 / 表现 / 交互，P0 6 + P1 3，逐条到行）。动运行时代码前先读它，别重复发现 |
+| 10 | [`.cursor/rules/first-principles.mdc`](.cursor/rules/first-principles.mdc) + [`docs/plans/2026-11-22-gap-closure-plan.md`](docs/plans/2026-11-22-gap-closure-plan.md) | **排期口径与当前计划**：模拟效果 > 画面表现 > 交互体验；34 条缺口补全顺序（W0 操作契约 → W1 模拟闭环 → …）。**自动驾驶禁止直接设定位置，只能走飞船操作接口**；接下来做什么以这份计划为准 |
 
 读完后**先向用户汇报你打算做什么**，不要直接开始写代码。
 
-## 2. 当前状态（2026-11-09）
+## 2. 当前状态（2026-11-21）
 
 > 下表的"状态"只写**结论**；每一轮的增量、剩活与坑以最近一份
-> [`docs/handover/handoff-YYYY-MM-DD.md`](docs/handover/README.md) 为准（当前：[2026-11-09](docs/handover/handoff-2026-11-09.md)）。
+> [`docs/handover/handoff-YYYY-MM-DD.md`](docs/handover/README.md) 为准（当前：[2026-11-22](docs/handover/handoff-2026-11-22.md)）。
 
 | 项 | 状态 | 说明 |
 | --- | --- | --- |
 | 治理层 | ✅ 已建 | 规则、技能、文档骨架、本文件 |
-| 玩法设计 | ⚠️ **主体已成立，核心循环未定** | 9 份设计文档已成型；未定项集中在核心玩法循环与 `sense` 映射，见 [`design/README.md`](docs/design/README.md) |
-| **开发环境** | ✅ **已跑通（2026-10-30）** | AS 2025.1.4.8 + JBR 21 + SDK 35 + 插件 6.1.1 + SDK BOM 6.1.9 + Emulator 6.1.0。**构建 APK 与在模拟器里运行均已实测通过**，见 [environment-setup.md](docs/handover/environment-setup.md)。**2026-11-10**：模拟器 / AVD / 知识库 / 官方语料已复制进仓库，整包可搬到高配机器，见 [portable-dev-environment.md](docs/handover/portable-dev-environment.md) |
+| 玩法设计 | ✅ **主体已成立（2026-11-21 复审）** | 设计文档已成型；核心循环 2026-11-05 拍板（A 骨架 + B 二级），多窗口 / 空间音频口径 2026-11-21 澄清，见 [`design/README.md`](docs/design/README.md)、[审查裁定](docs/changes/2026-11-21-design-review-rulings.md) |
+| **开发环境** | ✅ **已跑通（2026-10-30）** | AS 2025.1.4.8 + JBR 21 + SDK 35 + 插件 6.1.1 + **SDK BOM 6.2.8**（2026-11-14 升级）+ Emulator **6.2.1**。**构建 APK 与在模拟器里运行均已实测通过**，见 [environment-setup.md](docs/handover/environment-setup.md)。**2026-11-10**：模拟器 / AVD / 知识库 / 官方语料已复制进仓库，整包可搬到高配机器，见 [portable-dev-environment.md](docs/handover/portable-dev-environment.md) |
 | Android 工程 | ✅ **已建（2026-10-30）** | `com.spacetraveler`，按 `planar_window_container` 模板生成。`BUILD SUCCESSFUL`，装模拟器能起，**窗口 + Stage 共存已验证**（C2） |
 | **舷窗（墙面吸附）** | ✅ **已实现（2026-10-31）** | 扫模拟器环境自带空间网格定墙，吸到玩家正前方那面墙，**网格覆盖 100% / 整窗在墙内**。见 [cockpit-systems.md](docs/design/cockpit-systems.md) §2.2 |
 | **真实星空** | ✅ **已实现（2026-10-31）** | HYG v4.1 星表 8920 颗（≤6.5 等）；贴图（银河带 + 兜底星点）+ 几何亮星双层。**观感未验**。见 [`docs/astronomy/`](docs/astronomy/README.md) |
@@ -46,12 +49,12 @@
 | **自定义形状舷窗（组合几何）** | ⚠️ **四层已落地，功能未完成（2026-10-31 下午）** | 几何 / 状态机 / 渲染 / 平板 UI + 场景接线全部写完，83 条单测全过。**控制点拖动未做**；旧矩形窗尚未登记成 `REAL`，所以融合与复制链路跑不通。见 [porthole-editor.md](docs/design/porthole-editor.md)、[ADR-0006](docs/architecture/ADR-0006-porthole-custom-shape.md) |
 | **设置平板（Compose 挂进 3D）** | ✅ **已挂上 + 可点击（2026-10-31）** | 背板实体 + 面板组合成功（日志：`扫描中` → `就绪`）；**点击进应用已由用户实测确认**。桌面为 5 列图标网格 + 程序化深空壁纸，状态条显示真实电量与 WiFi 信号（Android 平台 API，见知识库 C25–C28）。图标/状态条的**观感**待确认 |
 | **截图取证通道** | ⚠️ **可用，但空间层命中率低** | `screencap` 能截到空间内容（C12 复现、C22 与 UI 按钮逐像素一致）。**C20**：连拍 10 张通常只有 1–2 张含 3D，视觉取证必须连拍 + 按颜色掩膜筛帧，单张黑帧不能判"没画出来"。曾整通道全黑一次（**C21**），遇到先做 2D 首页对照 |
-| 宇宙生成 | ⚠️ **分层已实现，地表未完成** | 星系 → 行星系 → 中心天体（恒星 / 中子星 / 黑洞）已程序化生成并可跃迁抵达；星空由 HYG 星表驱动，深空 / 星云 / 星系按光谱配色。**地表与降落未完成**（球面代理 S2 换带未接线，S4–S7 未开始）。见 [`design/universe-visuals.md`](docs/design/universe-visuals.md) |
+| 宇宙生成 | ✅ **分层已实现，地表已可降落（2026-11-21）** | 星系 → 行星系 → 中心天体（恒星 / 中子星 / 黑洞）已程序化生成并可跃迁抵达；星空由 HYG 星表驱动，深空 / 星云 / 星系按光谱配色。**地表已落地**：T2 曲壳带 + T3 真地形块、真实高程 / 程序化可插拔途径、地表停靠 / 起飞 / 落点扫描、有大气行星的体积云。**所有天体都可降**（非岩质用平坦伪高度场，未实现）。见 [`design/landing-and-terrain.md`](docs/design/landing-and-terrain.md) |
 | 美术工具链 | ✅ 已就位 | `tools/tripo3d/` + `model-generation` 技能（兜底手段）。**Tripo 额度为 0**，当前只能 `--dry-run` |
 | 真机验证 | ❌ **无设备** | 全部未验证，一项都没跑 |
 | GitHub 远程仓库 | ❌ 暂缓 | 赛事强制，作品成型前只做本地 git |
 
-**一句话：舷窗吸在墙上、窗外是星表驱动的真实星空；开局在**太阳系 · 所有轨道圆外侧**（`(0, 70, −70) AU`，水平半径 70 AU > 海王星、黄道面上方 70 AU、船头朝太阳 ⇒ 八条轨道线都是绕太阳的闭合曲线并穿过各自行星，屏幕粗细恒定）；飞船姿态只由**锚点模型**决定——导航球以它为球心张出准星与 60° 逃逸圈，星尘也按它的位姿运动；**锁定是全手动的**（平板「锁定」按钮写目标，候选每帧只读）；跃迁可抵达恒星 / 中子星 / 黑洞（抵达时天体从光点涨到 14° 半角）；坐进座舱就能飞，天空背景按所处层级换档（照片 / 程序化 / 虚空）。名词口径统一见 [`docs/glossary.md`](docs/glossary.md)。欠的：自定义形状舷窗的控制点拖动与旧矩形窗入注册表、地表降落（S4–S7）、多窗口、飞船外壳模型接入、**星尘在小孔径窗上"偶尔消失"的主因（BUG-0055 P1–P4，已决定缓做）**；所有"人眼观感"仍只能在真机定。下一步见 [handoff-2026-11-09.md](docs/handover/handoff-2026-11-09.md)。**
+**一句话：舷窗吸在墙上、窗外是星表驱动的真实星空；开局在**太阳系 · 所有轨道圆外侧**（`(0, 70, −70) AU`，水平半径 70 AU > 海王星、黄道面上方 70 AU、船头朝太阳 ⇒ 八条轨道线都是绕太阳的闭合曲线并穿过各自行星，屏幕粗细恒定）；飞船姿态只由**锚点模型**决定——导航球以它为球心张出准星与 60° 逃逸圈，星尘也按它的位姿运动；**锁定由外部指令触发**（平板「锁定」/ 调试指令 / 自动驾驶控制器写目标，候选每帧只读；游戏机制本身不自动重锁）；跃迁可抵达恒星 / 中子星 / 黑洞（抵达时天体从光点涨到 14° 半角）；坐进座舱就能飞，天空背景按所处层级换档（**母星系档 / 程序化 / 虚空**）；地表可降到 5 m 停靠、再起飞。名词口径统一见 [`docs/glossary.md`](docs/glossary.md)。欠的：自定义形状舷窗的控制点拖动与旧矩形窗入注册表、多窗口（**已按"HUD + 平板 + 多舷窗"判为满足**，航路窗口 / 旅行日志降为可选增强）、空间音频（**等主体功能完成后再做**）、飞船外壳模型接入、**星尘在小孔径窗上"偶尔消失"的主因（BUG-0055 P1–P4，已决定缓做）**；所有"人眼观感"仍只能在真机定。**2026-11-22 起，下一步做哪一项以 [缺口补全计划](docs/plans/2026-11-22-gap-closure-plan.md) 为准**（第一步 = 抽"飞船操作接口"契约）；每轮增量与坑见 [handoff-2026-11-22.md](docs/handover/handoff-2026-11-22.md)。**
 
 
 ### 已经确认的事实（可以直接用）
@@ -70,7 +73,7 @@
 
 | # | 未核实 | 影响 |
 | --- | --- | --- |
-| ~~1~~ | ~~Spatial SDK 当前 BOM 版本号~~ | **已核实（2026-10-30）**：**`6.1.9`**（`artifact.bytedance.com` 的 `com.pico.spatial:bom` maven-metadata）。SDK 6.2.6 已存在但需插件 6.2.2，市场尚未上架，**不要手改** |
+| ~~1~~ | ~~Spatial SDK 当前 BOM 版本号~~ | **已核实**：现在用 **`6.2.8`**（2026-11-14 升级，见 [`libs.versions.toml`](gradle/libs.versions.toml) 与 KB `02-environment.md` §1.1）；旧记录「6.1.9 / 不要手改」是 2026-10-30 那次核实，**已过期**，那天的限制（插件市场只有 6.1.x）也已由插件 6.2.3 解决 |
 | ~~2~~ | ~~PICO Emulator 不支持哪些特性~~ | **已核实（2026-10-30）**：见 [PICO-emulator-capability.md](docs/architecture/PICO-emulator-capability.md)。关键结论：**空间网格模拟 + 视频透视模拟都支持**，但不支持高清 UI 渲染 |
 | 3 | 空间网格在室内的精度与覆盖 | **需求降级**：舱壁不再生成，`sense` 只用于摆件贴合放置（贴合精度仍须真机验） |
 | 4 | Spatial SDK 在 Kotlin 侧的渲染体量上限 | 决定星空 / 船体 / 行星的场景规模 |
@@ -93,13 +96,13 @@
 | 6 | ~~舷窗 Portal 原型（`PortalComponent` 全代码构建）~~ **✅ 已完成** | 舷窗已吸到墙上，V5 通过；窗面是 `PortalMaterial`，窗外是共享 `UniverseWorld` |
 | 6.5 | **让模拟器能命中 3D 实体**（或确认做不到） | 决定「抓取拖动」能否在模拟器验；做不到就等真机（V12） |
 | 7 | 做最小宇宙生成（星系 + 一颗行星），量出面数 | 面数可量；**帧率必须真机** |
-| 8 | 补多窗口（星图 / 仪表 / 日志） | 满足评分 03 的硬指标 |
+| 8 | ~~补多窗口（星图 / 仪表 / 日志）~~ **✅ 已判定满足（2026-11-21）** | 评分 03 的「多窗口」按**内容面**口径：舱内 HUD 面板组 + 设置平板 + 多扇舷窗已构成多个空间内容面。航路窗口 / 旅行日志降为可选增强，见 [审查裁定](docs/changes/2026-11-21-design-review-rulings.md) §2.2 |
 
-**第 0–2 步不做完，不要写任何业务代码。**（第 0–2 步已完成，第 5/6 步也已完成，
-第 7 步的"分层宇宙 + 跨层级跃迁"已落地、**地表部分未完成**。
-现在卡在**第 6.5 步**：模拟器命中不了 3D 实体，抓取拖动只能等真机（V12）。
+**第 0–2 步不做完，不要写任何业务代码。**（第 0–2 / 5 / 6 步已完成；第 7 步的"分层宇宙 + 跨层级跃迁"已落地，
+**地表部分也已落地**（T2/T3、降落 / 起飞 / 落点扫描、体积云）；第 8 步已判定满足。
+仍未结的：模拟器命中不了 3D 实体（第 6.5 步，抓取拖动只能等真机 V12）。
 截图取证通道**已验证可用**（C12 / C22），只是空间层命中率低（C20），取证要连拍 + 掩膜；
-若整屏全黑先做 C21 的 2D 对照。当前剩活见 [handoff-2026-11-04.md](docs/handover/handoff-2026-11-04.md) 第 3 节）
+若整屏全黑先做 C21 的 2D 对照。当前剩活见 [handoff-2026-11-21.md](docs/handover/handoff-2026-11-21.md) 第 3 节）
 
 **第 0 步的版本不能随便选**：本机装的是 **2025.1.4.8**（build 251.27812.49），
 与插件 6.1.1 的 `idea-version: 251.*` 匹配，**已实测可构建、可启模拟器、可跑空间应用**。
@@ -116,7 +119,7 @@
 | 正式赛道名 | 「**最佳 PICO Spatial 空间应用**」（￥60,000，全场最高） |
 | 易混名称 | 官网「Spatial 空间应用创作 - Android Kotlin Compose」是**推荐方向标签**，不是赛道名。填表必须用正式名 |
 | 评分 | 创新 25 / 界面视觉 15 / 交互体验 15 / 功能设计 25 / 完成度 10 / 路演 10 |
-| 交互硬指标 | **多窗口是基本要求**；要用到 3D 内容、空间交互、空间音频、MR |
+| 交互硬指标 | **多窗口是基本要求**；要用到 3D 内容、空间交互、空间音频、MR。**本项目口径（2026-11-21）**：多窗口 = HUD 面板组 + 平板 + 多舷窗（已满足）；空间音频等主体功能完成后再做（[审查裁定](docs/changes/2026-11-21-design-review-rulings.md) §2.2 / §2.3） |
 | 提交 | 必须填 GitHub 仓库地址；私有仓库需向主办方分享 Deploy Key |
 | 附加分 | 开源、可被二次开发有额外加分（评分 05） |
 | 资格 | 每队 ≤ 4 人；已在其他赛事获奖的项目不予评选 |
@@ -163,24 +166,24 @@
 | ├ platform-tools | ✅ `E:\AndroidDev\sdk\platform-tools\adb.exe` |
 | └ `emulator`（AOSP） | ✅ 已装 |
 | **PICO Spatial Plugin** | ✅ 6.1.1，`E:\AndroidDev\android-studio\plugins\PICOSpatial`（JetBrains 市场免费版，无需登录） |
-| **PICO Spatial SDK BOM** | ✅ **`6.1.9`**（已核实，不要手改） |
-| **PICO Emulator** | ✅ 6.1.0（build 2609020103）。**2026-11-10 起随仓库携带**：运行时 `docs/emulator/pico-sdk`（7.30 GB）、AVD `docs/emulator/avd`（12.53 GB，userdata 里已装 app），二者 gitignore；启动 `powershell -File tools/emulator/restart-clean.ps1` |
+| **PICO Spatial SDK BOM** | ✅ **`6.2.8`**（2026-11-14 升级；插件仍 6.1.1，实测编译与运行均通过） |
+| **PICO Emulator** | ✅ **6.2.1（build 2611101711）**（2026-11-14 从 6.1.0 升级）。**2026-11-10 起随仓库携带**：运行时 `docs/emulator/pico-sdk`（7.30 GB，旧树备份 `pico-sdk-6.1.0`）、AVD `docs/emulator/avd`（12.53 GB，`hw.ramSize=16384`；**6.2 换代后 userdata 已重置，需 `adb install -r`**），二者 gitignore；启动 `powershell -File tools/emulator/restart-clean.ps1` |
 | **知识库 / 官方语料** | **2026-11-10 起随仓库携带**：`docs/knowledge-base/`（0.21 MB，入库）、`docs/pico-cli-corpus/`（187 MB，gitignore）。**搬机流程见 [`docs/handover/portable-dev-environment.md`](docs/handover/portable-dev-environment.md)** |
 | **Gradle** | ✅ 8.10.2 独立解压到 `E:\AndroidDev\gradle-8.10.2`（官方源被限速，走清华镜像下的） |
 | **内存** | ⚠️ 15.77 GB。**PICO 真实门槛是 `memoryCheckFloorGb=15`，本机过线，已实测能 boot**；但"IDE + Gradle + 模拟器"同时开会紧张。**2026-11-06 实测**：模拟器 + Cursor + 浏览器 + 豆包 + Steam 全开时，提交内存 `34.99 / 35.75 GB` 顶格、物理可用 **0 MB**，表现为**整个模拟器窗口卡死**（不是 app 卡死，判据见 KB `02-environment.md` §4.5）。清理后 `30.12 GB`、可用 `2266 MB`。**页面文件仍是系统自动管理（上限约 20.5 GB）**，抬到 40 GB 需要管理员权限，2026-11-06 未执行（脚本在 `%TEMP%\st-set-pagefile.cmd`，重启生效） |
 | GPU | RTX 3080 Ti Laptop（满足 Emulator 的 GTX 1060 要求） |
 | Node | v24.20.0（REA 要求 24.x ≥ 24.22.1，**当前装不了**） |
-| Git | **2026-11-10 在第二台机器上重建**：工作仓库 `E:\pico\SpaceTraveler`（分支 `feature/tiered-rendering`，首提交 `9aa881a`，1230 文件 / 165.4 MB）。**搬机包不含 `.git`，源机器历史没有带过来**——要接回旧历史，得从源机器补 `.git` 或走远端，不能靠这台机器的仓库"合并"。唯一备份：bare 仓库在 `F:\gitsave\.git_SpaceTraveler`（`\\LXZ-CWORK\d` 的 SMB 共享，**与 E: 是不同介质**），工作仓库的 `save` 远端指向它。注意：F: 是网络盘，断网时 `push` / `fetch` 不可用，但本地 `commit` 照常 |
+| Git | **2026-11-10 在第二台机器上重建**：工作仓库 `E:\pico\SpaceTraveler`（分支 `feature/tiered-rendering`，首提交 `9aa881a`，1230 文件 / 165.4 MB）。**搬机包不含 `.git`，源机器历史没有带过来**——要接回旧历史，得从源机器补 `.git` 或走远端，不能靠这台机器的仓库"合并"。唯一备份：bare 仓库在 `F:\gitsave\.git_SpaceTraveler`（`\\LXZ-CWORK\d` 的 SMB 共享，**与 E: 是不同介质**），工作仓库的 `save` 远端指向它。注意：F: 是网络盘，断网时 `push` / `fetch` 不可用，但本地 `commit` 照常。**2026-11-13 起仓库布局 = 父项目 + 同级 `E:\pico\labs\`**：五个预研子项目各自独立仓库，各配 `F:\gitsave\.git_pre_dev_<name>` 备份仓；父仓库顶层**不得**再出现 `pre_dev_*`（`.gitignore` 已加 `/pre_dev_*/` 兜底）。6 个裸库都登记了 `safe.directory`（F: 属主 SID 不同，否则报 `dubious ownership`）。理由与踩坑见 [`handover/portable-dev-environment.md`](docs/handover/portable-dev-environment.md) §4.5 |
 | **Python** | **3.12.10**。`tools/tripo3d/` 只用标准库，`REA` 另需 Node（见上） |
 | Tripo API | 与 CivilizationSandbox **共用同一账号**（国内站），Key 未复制到本仓库；**额度截至 10-30 为 0**，生成会返回 `code=2010` |
 | 网络 | 国内网络。实测：`dl.google.com` / Maven Central / Google Maven / **Volcengine（PICO SDK）全部直连可达**；`tosv.byted.org`（字节内网）**不可达**，但模板已在插件 jar 内，无影响 |
-| **模拟器给应用的内存** | ⚠️ **只有约 4 GB**（`MemTotal: 4008528 kB`），空闲时常不足 150 MB。**4096 × 2048 位图或多个大数组会被 `lowmemorykiller` 直接杀掉**（实测 RSS 到 539 MB 即触发）。星空贴图因此定在 1024 × 512 |
+| **模拟器给应用的内存** | ⚠️ **两套读数不要混用**：AVD 配置已从 `hw.ramSize=4096` 抬到 **`16384`**（2026-11-14 冷启实测 guest `MemTotal 15.6 GiB`，见 [BUG-0005](docs/bugs/BUG-0005-lowmemory-crash.md)），但**应用侧预算仍按旧读数设计**——旧的 `MemTotal: 4008528 kB`（空闲时常不足 150 MB）是 4096 配置下的事实，星空贴图因此定在 1024 × 512、天图烘焙定在 128×64 包络。**改内存配置时必须重测**：`4096 × 2048` 位图或多个大数组在那个配置下会被 `lowmemorykiller` 直接杀掉（实测 RSS 到 539 MB 即触发） |
 | **模拟器空间渲染池** | ⚠️ `TextureResource` / `MeshResource` 在**另一个进程**（`com.pico.spatial.runtime`）的独立池里，应用既读不到余量也清不掉，`am force-stop` 那个服务是空操作。**只有无快照冷启动能清**：`powershell -File tools/emulator/restart-clean.ps1`。判据：日志里必须是 `MILKYWAY: 贴图已注册`；出现 `NO_MEMORY` / `INVALID_CONTENT` / `所有兜底尺寸都注册失败` 就是池耗尽，此时**任何星空类截图与帧率读数都不可信**（2026-11-07 实测：耗尽时帧间隔 8 s，冷启后 17–300 ms）。冷启动后 `adb forward tcp:8766 tcp:8766` 要重设 |
-| **模拟器截图** | ✅ `adb shell screencap -p` **能拿到空间内容**（2064 × 2208）。不要引用旧结论「截图全黑」，见 [capability 文档](docs/architecture/PICO-emulator-capability.md) §6.3、C12 |
+| **模拟器截图** | ✅ `adb shell screencap -p` **能拿到空间内容**（2064 × 2208）。不要引用旧结论「截图全黑」，见 [capability 文档](docs/architecture/PICO-emulator-capability.md) §6.3、C12。**2026-11-21 补**：取证前**先量 `wm size` / `wm density`** —— 该日实测出现 `Override size: 688x736`（物理 2064×2208 的 1/3），导致出图只有 688×736、界面整体放大 3 倍；`wm size reset` + `wm density reset` + 冷启动可复位，但**已在跑的空间层仍按旧尺寸合成**（内容只占 `y≈134..1391` 一条横带）。见 [BUG-0163](docs/bugs/BUG-0163-emulator-display-override-magnifies-ui.md) |
 | **模拟器鼠标输入** | ⚠️ 只产生 **2D 触摸**（`kind=Unknown, z=0.0, target=null`），**命中不了 3D 实体**。3D 抓取/拖拽无法在模拟器验证（C13） |
 | **模拟器上跑的是哪个包（2026-11-08 补）** | 改完代码**只跑单测 ≠ 装过机**。核对用两个时间戳对照：`adb shell dumpsys package com.spacetraveler \| findstr lastUpdateTime` 与 `Get-ChildItem app\build\outputs\apk -Recurse -Filter *.apk \| Select LastWriteTime` —— 前者早于后者说明模拟器跑的是旧包。进 Stage 还要带 `--ez com.spacetraveler.extra.OPEN_STAGE true`（默认停在 2D 首页） |
 | **应用资源读数（2026-11-09 补）** | 可调试包里有 `res` 指令：`tools\debug\send-command.ps1 "res"` 打 CPU（单核 / 整机 + 热线程）/ PSS·RSS·峰值 / 帧统计（p50·p95·max）/ GPU；`res reset` 清零峰值与帧统计。**GPU 在模拟器设备内量不到**（无 kgsl / mali 节点、`dumpsys gfxinfo` 为 0 帧），只能取宿主 `\GPU Engine(*)\Utilization Percentage` 的 `engtype_3d`；GPU 内存记在 `com.pico.spatial.runtime` 的 PSS 里（基线见 KB C48）。采样线程按 `FLAG_DEBUGGABLE` 起，release 包没有 |
-| **模拟器帧率取证前提** | QEMU 窗口**在前台**才拿得到正常帧率；失焦时 XR 运行时把 vsync 降到 1–4 fps（实测 `FRAME: 间隔均=6333.3ms`），此后任何"掉帧 / 卡顿"结论都不成立（KB C43） |
+| **模拟器帧率取证前提** | QEMU 窗口**在前台**才拿得到正常帧率；失焦时 XR 运行时把 vsync 降到 1–4 fps（实测 `FRAME: 间隔均=6333.3ms`），此后任何"掉帧 / 卡顿"结论都不成立（KB C43）。**2026-11-20 补**（KB **C67**）：从**不在前台**的进程调 `SetForegroundWindow` 会被 Windows **静默拒绝**，表现为 `PxrMetric FPS=22/60` + 连拍多张**方差完全相同**（拿到同一旧帧）；解法是先 `keybd_event(VK_MENU)` 再前置（`.tmp-shots/_force_foreground.py`）。**不要**用 `ShowWindow(SW_MAXIMIZE)` 操作模拟器窗口 —— 2026-11-20 两次这样调用后 qemu 直接退出（"模拟器意外退出"）。另见 KB **C68**：系统「进入全空间」确认框在场时 `uiautomator dump` 为空、`screencap` 只剩 2D 面板层 |
 
 > **这些路径是"本机现状"，不要写进任何脚本或 Gradle 配置。**
 > Gradle 只通过每个工程自己的 `local.properties`（已 gitignore）认识 SDK。
@@ -222,7 +225,11 @@ SpaceTraveler/
 │   ├── index/                     # ★ 项目索引：模块 / 文件 / 符号 + 关键词探针（先查这里）
 │   ├── bugs/                      # ★ 缺陷知识库：现象关键词 / 根因 / 教训 / 复现次数 / 回归锁（修 bug 先查）
 │   ├── requirements/              # 需求索引 + 会话增量清单
+│   ├── review/                    # 代码审查（逐条到行；结论待修时**先看这里**）
+│   ├── plans/                     # ★ 开发计划：目标 / 顺序 / 前置 / 验收判据 / 状态（接下来做什么看这里）
 │   └── handover/                  # 环境搭建、交接记录
+│
+├── (兄弟目录) E:\pico\labs\pre_dev_*  # 五个预研子项目，各自独立 git 仓库（不在本树内、不入本仓库）
 │
 ├── tools/
 │   ├── index/                     # 索引生成与校验（build_index.py，纯标准库）
@@ -310,6 +317,9 @@ SpaceTraveler/
 | **驾驶与导航、分级星图、三级跃迁、舱内设施** | [`design/navigation.md`](docs/design/navigation.md) |
 | 玩法还差哪些决策 | [`docs/design/README.md`](docs/design/README.md) |
 | 需求与状态总览 | [`docs/requirements/index.md`](docs/requirements/index.md) |
+| **已知但未修的缺陷（导航 / 表现 / 交互）** | [`docs/review/code-review-2026-11-13.md`](docs/review/code-review-2026-11-13.md) |
+| **全模块 34 条缺口审查（坐标 / 自动驾驶 / 外观地形 / 星图跃迁 / 交互）** | [`docs/review/module-gap-audit-2026-11-22.md`](docs/review/module-gap-audit-2026-11-22.md) |
+| **接下来做什么、按什么顺序、怎么算做完** | [`docs/plans/2026-11-22-gap-closure-plan.md`](docs/plans/2026-11-22-gap-closure-plan.md) |
 | 首次建档的条目 | [`docs/requirements/notes-2026-10-30.md`](docs/requirements/notes-2026-10-30.md) |
 | Spatial SDK 开发顺序与坑 | [`.cursor/skills/spatial-app-dev/SKILL.md`](.cursor/skills/spatial-app-dev/SKILL.md) |
 | 要生成 3D 模型时（Tripo 兜底） | [`.cursor/skills/model-generation/SKILL.md`](.cursor/skills/model-generation/SKILL.md) |

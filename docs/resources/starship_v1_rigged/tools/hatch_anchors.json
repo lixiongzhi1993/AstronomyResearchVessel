@@ -1,0 +1,41 @@
+{
+ "glb": "starship_v1_rigged.glb",
+ "clip": "LandingGear_Deploy",
+ "calibration": "provisional-geometry",
+ "note": "三个出舱口的临时几何锚点（飞船局部坐标，米）：X 对称、Z 在机身后半部，Y 取该 XZ 半径 0.7 m 内的最高顶点。蓝色圆画在贴图上、几何里没有独立物体，且贴图颜色阈值探测不可行（饱和 > 0.5 时 0 像素），所以这三个点是**待视觉校准**的。校准方法与失败判据见 measure_hatch_anchors.py 文件头与 design/egress.md §2.1。",
+ "anchors_m": [
+  {
+   "slot": "左",
+   "x": -2.4,
+   "y": 4.437827,
+   "z": 5.0,
+   "surface_normal_y": 0.9225,
+   "sample_vertices": 53,
+   "sample_up_faces": 39
+  },
+  {
+   "slot": "中",
+   "x": 0.0,
+   "y": 4.463388,
+   "z": 5.0,
+   "surface_normal_y": 0.5111,
+   "sample_vertices": 69,
+   "sample_up_faces": 85
+  },
+  {
+   "slot": "右",
+   "x": 2.4,
+   "y": 4.3015,
+   "z": 5.0,
+   "surface_normal_y": 0.9756,
+   "sample_vertices": 51,
+   "sample_up_faces": 42
+  }
+ ],
+ "default_slot": 1,
+ "texture_probe": {
+  "blue_pixels_saturation_gt_0_35": 202,
+  "blue_pixels_saturation_gt_0_50": 0,
+  "conclusion": "蓝圈不是高饱和蓝，按颜色阈值无法定位；改用几何规则并标 provisional"
+ }
+}

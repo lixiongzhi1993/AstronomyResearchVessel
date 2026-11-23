@@ -142,7 +142,7 @@ interface FlightControl {
 ## 3. 三个旋转：`Δ`（标定）/ `R`（天球）/ `A`（船在天球里的姿态）
 
 文件：[`flight/FlightState.kt`](../../app/src/main/java/com/spacetraveler/flight/FlightState.kt)
-· [`navigation/SkyFlightRig.kt`](../../app/src/main/java/com/spacetraveler/navigation/SkyFlightRig.kt)
+· [`navigation/adapter/SkyFlightRig.kt`](../../app/src/main/java/com/spacetraveler/navigation/adapter/SkyFlightRig.kt)
 
 | 符号 | 字段 | 含义 | 谁写 |
 | --- | --- | --- | --- |
@@ -199,7 +199,7 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
 
 写成 `A · R` 或 `R · A` 会得到"右转时星空往右跑"，转 180° 后左右完全颠倒。
 所以单测钉了三条方向断言
-（[`SkyFlightRigTest`](../../app/src/test/java/com/spacetraveler/navigation/SkyFlightRigTest.kt)）：
+（[`SkyFlightRigTest`](../../app/src/test/java/com/spacetraveler/navigation/adapter/SkyFlightRigTest.kt)）：
 
 - 右转 → 星空向玩家**左侧**移动；
 - 抬头 → 星空向**下方**移动；
@@ -256,9 +256,13 @@ MARKED-VIEWPORT: 整墙标点窗 id=1 顶点=6 采样点=13 窗范围 x∈[-3.31
 
 | 档位 | 资产 | 尺寸 | 解码内存 | 默认环境 |
 | --- | --- | --- | --- | --- |
-| `COMPACT_2K` | `stars/milkyway_equirect_2048.jpg` | 2048×1024 | ≈ 8 MB | **模拟器默认** |
-| `STANDARD_4K`（**真机默认**） | `stars/milkyway_equirect_4096.jpg` | 4096×2048 | ≈ 33 MB | 真机默认；模拟器可手动选 |
-| `ULTRA_8K` | `stars/milkyway_equirect_8192.jpg` | 8192×4096 | ≈ 134 MB | **仅真机**（模拟器可能被 lowmemorykiller 杀掉，属预期行为） |
+| `COMPACT_2K` | `stars/home_galaxy_equirect_2048.jpg` | 2048×1024 | ≈ 8 MB | **模拟器默认** |
+| `STANDARD_4K`（**真机默认**） | `stars/home_galaxy_equirect_4096.jpg` | 4096×2048 | ≈ 33 MB | 真机默认；模拟器可手动选 |
+| `ULTRA_8K` | `stars/home_galaxy_equirect_8192.jpg` | 8192×4096 | ≈ 134 MB | **仅真机**（模拟器可能被 lowmemorykiller 杀掉，属预期行为） |
+
+三档都是**程序化渲染的母星系天球**（2026-11-13 起，见 [ADR-0019](../architecture/ADR-0019-star-map-as-universe.md)）：
+同一张图的不同分辨率，由 `pre_dev_sky_lab` 渲染后经 `tools/sky/bake_home_sky.py` 朝向对齐导出。
+换天前那三张 ESO 照片（`milkyway_equirect_*.jpg`）已从 `assets/` 删除。
 
 **默认档按运行环境决定**（2026-11-02 起）：模拟器 → `COMPACT_2K`，真机 → `STANDARD_4K`。
 理由：4K 解码 33 MB，模拟器的空间渲染资源池曾被吃到只剩 2 MB（ADR-0009 / KB C30），
@@ -281,7 +285,7 @@ MARKED-VIEWPORT: 整墙标点窗 id=1 顶点=6 采样点=13 窗范围 x∈[-3.31
 ## 6. 星尘：平移时的速度感
 
 文件：[`navigation/StarDustField.kt`](../../app/src/main/java/com/spacetraveler/navigation/StarDustField.kt)（模型）、
-[`universe/StarDustMesh.kt`](../../app/src/main/java/com/spacetraveler/universe/StarDustMesh.kt)（几何）。
+[`porthole/StarDustMesh.kt`](../../app/src/main/java/com/spacetraveler/porthole/StarDustMesh.kt)（几何）。
 
 ### 6.1 为什么需要这一层
 
@@ -383,7 +387,7 @@ PortholeSpace.applyDustField（每扇窗 2 个实体：平移 + 旋转）  ← �
 ### 6.5 换挡抖动（用相对运动模拟"船在震"）
 
 文件：[`flight/ShakeModel.kt`](../../app/src/main/java/com/spacetraveler/flight/ShakeModel.kt)
-（纯 Kotlin，可 JVM 单测）+ [`navigation/SkyFlightRig.kt`](../../app/src/main/java/com/spacetraveler/navigation/SkyFlightRig.kt)
+（纯 Kotlin，可 JVM 单测）+ [`navigation/adapter/SkyFlightRig.kt`](../../app/src/main/java/com/spacetraveler/navigation/adapter/SkyFlightRig.kt)
 
 **房间不能晃**（`navigation.md` §0.1：玩家身体与房间是真实的，晃房间会晕、会穿墙）。
 所以抖动做在**窗外的宇宙**上：整片天球按一个几度以内的小角度来回摆，
@@ -425,7 +429,7 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
 「引擎启停」用 **C 幅 + A 频**：大幅、低频、2 s 缓慢 —— 大型机械起转的观感。
 「换挡」用 **B 幅 + D 频**：小幅、高频、1 s 短促 —— 高速切换的一记顿挫。
 **「跃迁退出」用 A 幅 + C 频**（负责人 2026-11-02 原话"AC 幅频震动"）：幅度必须**小**，
-因为同一时刻窗外有一颗天体正从光点涨到 14° 半角；抖动一大，玩家就只剩晕眩，
+因为同一时刻窗外有一颗天体正从光点涨到 30° 半角（60° 全角）；抖动一大，玩家就只剩晕眩，
 读不出"天体在快速靠近"这个主叙事（见 `universe-visuals.md` §6.13）。
 这两个数字是需求原文给的（"CA 幅频" / "BD 幅频"），改分级表等于改全部抖动的手感。
 
@@ -454,8 +458,16 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
 - HUD 每 100 ms 重算一次（10 Hz）：`StateFlow` 60 Hz 重组会让文字抖动，
   而 10 Hz 读数人眼完全够用。
 - HUD **定高（66 dp）+ 固定速度列宽（160 dp）+ 每行单行截断**：读数变长不能改变布局，
-  否则下面的控件（正在拖的轮盘）会被挤得重新排布、"跑掉"。
-  航程用两位有效数字 + 量级词（`1.2 万 km` / `3.4 ly`），15 个数量级上都不超过约 10 个字符。
+否则下面的控件（正在拖的轮盘）会被挤得重新排布、"跑掉"。
+航程用两位有效数字 + 量级词（`1.2 万 km` / `3.4 ly`），15 个数量级上都不超过约 10 个字符。
+- **跃迁面板只有一条进度条**（2026-11-16，见
+  [修改报告](../changes/2026-11-16-warp-progress-bar-merge.md)）：类型由颜色 + 右侧标签区分 ——
+  `充能 45%` 橙（`TabletColors.warning`）/ `跳出窗口 6.4 s` 青（`TabletColors.stateEditing`），
+  同一时刻只有一种有意义（窗口期以窗口优先）。槽位**定高 12 dp**（条 6 dp + 标签 9 sp），
+  固定在状态行之上；没有进度时也占位，状态切换不让面板上下跳。
+  面板自身的可用高度只有约 104 dp（档位阶梯 10 行 × 22 dp 先吃掉中列），所以
+  **可变高度文字（抵达小节等）先吃剩余高度并被裁切，永不裁进度条** —— 反过来的排法会让
+  进度条被压成 0 高且不报错（[BUG-0110](../bugs/BUG-0110-warp-progress-bar-pushed-out-of-panel.md)）。
 
 ---
 

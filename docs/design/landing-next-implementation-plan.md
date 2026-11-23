@@ -19,7 +19,7 @@
 | S2 行星 T1 `SphereProxy` | ✅ 组合根已接线（2026-11-03 修结构缺陷） | `PortholeSpace.updatePlanetSphereProxies`（θ≥12°）；原实现被「中心体 <2° 就整表 impostor」的早退分支挡死，现已解耦 |
 | 主星近域视觉仍为星体三层 | ✅ 有意保留 | `showCenterBodySphere` / `StarLayer`（类型登陆视觉未做） |
 | 注视锥 LOD（ADR-0012） | ✅ 已接线（2026-11-03） | `surface/GazeConeLod.kt` + `PortholeSpace.isPlanetInsideWindowGazeCone`：锥轴 = **每扇窗的外法线**，逐窗成员资格、±2° 回滞、0.4 s 最短停留；`landing-and-terrain.md` §10.3 |
-| 分类型登陆视觉（岩质/气巨/恒星/致密） | 🔶 L0 已接线（2026-11-03） | `surface/LandingVisualProfile.kt` + `universe/PlanetLanding.kt`：岩质 / 云顶 / 光球 / 吸积盘四档；气巨·冰巨最低带 = 云顶 ×1.02、禁位移；T1 条带壳与 T2 共用 `bandBrightness`。**未做**：恒星观光带、大气辉光壳、冰巨色板 |
+| 分类型登陆视觉（岩质/气巨/恒星/致密） | 🔶 L0 已接线（2026-11-03） | `surface/LandingVisualProfile.kt` + `universe/PlanetLanding.kt`：岩质 / 云顶 / 光球 / 吸积盘四档；气巨·冰巨最低带 = 云顶 ×1.02、禁位移；T1 条带壳与 T2 共用 `celestial` 气巨公式（2026-11-16 起，旧 `bandBrightness` 已删）。**未做**：恒星观光带、大气辉光壳、冰巨独立色板 |
 | T2 曲壳带 | 🔶 窗面贴图已实现（2026-11-03） | `surface/SurfaceView.kt` + 三种 painter；**不是** §4.2 的环带网格，取舍未拍板（`landing-and-terrain.md` §10.2） |
 | T3 流式地形 + 解析碰撞 | ❌ 域层 S3 有网格生成；无组合根 / 无 streamer | S3 ✅ 几何；S5/S6 ❌ |
 | T4 落地 5 m / 出舱 | ❌ 未做 | S7 |
@@ -226,7 +226,9 @@ star/StellarNearfieldCue.kt         // 可选：光球观光带参数（若放 s
    - 保留 T1 单位球作「行星轮廓 / 远缘」；
    - 新建 `CurvedShellRing`：以 `SurfacePosition.up` 为心，环半径按 θ 反算的地平可见弧（见 `BodyScale` 地平距），网格为环形条带（建议 8 槽 × 625 顶点，与 §6.5 一致）。
 3. **高度**：只采 `continentHeightM` + 低频 `base`（不要 ridged），避免 T2 距离下山脉闪烁。
-4. **交叉淡入**：T1↔T2 用 `CROSS_FADE_SECONDS=0.4`；保持 θ 与相位（下点）不变（ADR-0003 §2.3）。
+4. **交接（2026-11-13 已改口径）**：**不做**交叉淡入（原 `CROSS_FADE_SECONDS=0.4` 从未被读取，已删除）。
+   T1↔T2 改为"内容就绪门控 + 阈值锁定"：T2 贴图就绪前窗面不可见、T1 代理继续画；
+   接管阈值在进带那一帧锁定（见 [`2026-11-13-t1-t2-handover.md`](../changes/2026-11-13-t1-t2-handover.md)）。
 5. **坐标**：开始启用 `SurfacePosition` + 锚点（`landing-and-terrain.md` §4）；语义船位从 `SystemCruiseState` **切换**到表面系的条件写清：
    - 触发：首次进入 T2 或强制退超巡后且对准该体；
    - 转换：`up = normalize(ship − bodyCenter)`，`altitudeM = |ship−center| − R`。

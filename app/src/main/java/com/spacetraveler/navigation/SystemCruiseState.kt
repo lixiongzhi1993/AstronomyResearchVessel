@@ -1,7 +1,9 @@
 package com.spacetraveler.navigation
 
+import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
 import kotlin.math.sqrt
+import com.spacetraveler.drive.ThrottleTier
 
 /**
  * 行星系内**超巡语义船位**（相对主星，单位 AU）。
@@ -17,7 +19,8 @@ import kotlin.math.sqrt
  * - +Z = 到站时船头朝向的反方向（船在 −Z 一侧看着主星，与 Stage「−Z 前方」一致的本地系）
  * - 到站初始化：船在 `(0, 0, −arrivalDistanceAu)`，朝向主星（+Z）
  *
- * 这是**显示/导航用的语义平面**，不是完整开普勒轨道积分；公转相位仍不演化。
+ * 这是**显示/导航用的语义平面**，不是完整开普勒轨道积分；**公转相位恒定、不随时间演化**
+ * （2026-11-22 A8-② 拍板，理由与替代条件见 `docs/design/planetary-orbit-model.md` §5）。
  *
  * @param xAu 相对主星 X（AU）
  * @param yAu 相对主星 Y（AU）
@@ -40,14 +43,29 @@ data class SystemCruiseState(
     fun positionAu(): Vec3 = Vec3(xAu.toFloat(), yAu.toFloat(), zAu.toFloat())
 
     /**
+     * 船在系内局部坐标系下的位置（AU，**双精度**）。
+     *
+     * 为什么必须有：30 AU 处 `Float` 的 ULP ≈ 3.6×10⁻⁶ AU ≈ **540 km**。
+     * 窗外角径 / 逼停距离要在这个尺度上和"离地 5 m"的判据共存（`SurfaceContact`），
+     * 用 Float 相减等于在 540 km 的噪声里找信号 —— 表现为"远日行星的角径忽大忽小"
+     * 或"逼停高度随机"（缺口 #33、§3.1 远距 Float）。
+     *
+     * @return 与 [xAu] / [yAu] / [zAu] 同值的双精度向量
+     */
+    fun positionAuDouble(): DoubleVec3 = DoubleVec3(xAu, yAu, zAu)
+
+    /**
      * 沿船头方向推进一段超巡位移。
      *
      * @param headingLocal 船头在系内局部系的单位方向（到站时为 +Z）
-     * @param distanceAu 本帧走过的距离（AU，≥ 0）
-     * @return 新船位；非有限输入返回 this
+     * @param distanceAu 本帧走过的距离（AU，**可正可负**：负 = 倒车）
+     * @return 新船位；位移为零或非有限时返回 this
      */
     fun advance(headingLocal: Vec3, distanceAu: Double): SystemCruiseState {
-        if (!(distanceAu > 0.0) || !distanceAu.isFinite()) return this
+        // 判据必须容许**负位移**：超巡与亚光速都有倒车（`ThrottleTier.hasReverseSpeed`），
+        // `reverseSpeedKmPerSecond` 返回负值、`distanceAuOf` 原样保留符号。
+        // 旧判据 `> 0.0` 把倒车当成非法输入直接丢弃 ⇒ HUD 速度显示为负、窗外完全静止（BUG-0068）。
+        if (distanceAu == 0.0 || !distanceAu.isFinite()) return this
         val h = headingLocal.normalized()
         if (h.lengthSquared() < 0.5f) return this
         return SystemCruiseState(
@@ -95,11 +113,17 @@ data class SystemCruiseState(
          * 参考 Elite Dangerous 公开玩法形状（靠近恒星自动限速），**不**抄其数值表。
          * 在 [arrivalDistanceAu] 附近：每秒最多移动约 5% 落点距；越远越放开到请求位移。
          *
-         * @param requestedAu 本帧原始请求位移（AU，≥ 0）
+         * ## 只限幅度，不丢符号
+         *
+         * 限速是"每帧能走多远"，与往哪个方向走无关。倒车（负位移）同样要被井限速，
+         * 但符号必须原样带出 —— 旧实现对负值直接 `return 0.0`，
+         * 于是倒车时船位完全不动（BUG-0068）。
+         *
+         * @param requestedAu 本帧原始请求位移（AU，**可正可负**：负 = 倒车）
          * @param distanceToStarAu 当前到主星距离（AU）
          * @param arrivalDistanceAu 到站落点距（AU，> 0）
          * @param deltaSeconds 帧时长（秒）
-         * @return 限速后的位移（AU）
+         * @return 限速后的位移（AU，与 [requestedAu] 同号；输入为零 / 非有限时返回 0）
          */
         fun gravityWellCappedStepAu(
             requestedAu: Double,
@@ -107,7 +131,7 @@ data class SystemCruiseState(
             arrivalDistanceAu: Double,
             deltaSeconds: Double,
         ): Double {
-            if (!(requestedAu > 0.0) || !requestedAu.isFinite()) return 0.0
+            if (requestedAu == 0.0 || !requestedAu.isFinite()) return 0.0
             if (!(deltaSeconds > 0.0) || !distanceToStarAu.isFinite()) return requestedAu
             if (!(arrivalDistanceAu > 0.0) || !arrivalDistanceAu.isFinite()) return requestedAu
             val proximity = (distanceToStarAu / arrivalDistanceAu).coerceAtLeast(0.0)
@@ -117,7 +141,8 @@ data class SystemCruiseState(
             val nearCapPerSec = arrivalDistanceAu * GRAVITY_WELL_NEAR_FRACTION_PER_SEC
             val t = (proximity / GRAVITY_WELL_FREE_PROXIMITY).coerceIn(0.0, 1.0)
             val capPerSec = nearCapPerSec + (nearCapPerSec * 40.0 - nearCapPerSec) * t
-            return kotlin.math.min(requestedAu, capPerSec * deltaSeconds)
+            val cappedMagnitude = kotlin.math.min(kotlin.math.abs(requestedAu), capPerSec * deltaSeconds)
+            return if (requestedAu < 0.0) -cappedMagnitude else cappedMagnitude
         }
 
         /**

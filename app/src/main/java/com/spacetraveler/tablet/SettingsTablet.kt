@@ -102,7 +102,9 @@ fun AttachmentPanelBuilder.registerSettingsTablet(host: PortholeEditorHost) {
                     "（${SETTINGS_TABLET_WIDTH_DP}x$SETTINGS_TABLET_HEIGHT_DP dp）",
             )
         }
-        TabletPanelDensity { TabletShell(host) }
+        // 字号档位来自玩家设置（只影响 sp，不改 dp）：面板被平台重建时值也不能丢，
+        // 所以读的是宿主上的设置对象，而不是 Compose 的 remember。
+        TabletPanelDensity(fontScale = host.textScaleSettings.fontScale) { TabletShell(host) }
     }
 }
 
@@ -277,6 +279,8 @@ private fun createBackplateMaterial(): Material =
             Log.w(TAG_SETTINGS_TABLET, "TABLET: PBR 背板不可用，降级为 Unlit -> ${it.message}")
             UnlitMaterial.create(BlendingMode.OPAQUE).apply {
                 setBaseColor(Color4(0.12f, 0.13f, 0.16f, 1f))
+                // 平台默认开映射会把 0.12 的深灰再压暗（实测 12/255 → 2/255，KB C56）
+                setApplyToneMapping(false)
             }
         }
 
@@ -362,6 +366,10 @@ private const val BACKPLATE_CORNER_RADIUS_M = 0.008f
  *
  * 1 mm：刚好躲开深度测试的共面抖动（再小会被背板表面"吃掉"一部分像素、
  * 表现为面板边缘闪烁），又小到看不出来面板是浮着的。
+ *
+ * **与毫米档的"薄壳让位"无关**：那是行星地表（眼距几十米、量子毫米级）的规则，
+ * 由 `MillimeterTier.placementFor` 统一给；这里是 Room 容器内装置（眼距 ≤ 2.5 m、量子 < 1 µm），
+ * 数值碰巧相同但深度预算差三个数量级。见 `docs/design/millimeter-tier.md` §4.4。
  */
 private const val PANEL_SURFACE_CLEARANCE_M = 0.001f
 

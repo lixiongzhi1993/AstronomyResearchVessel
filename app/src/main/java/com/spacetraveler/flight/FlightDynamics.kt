@@ -2,6 +2,8 @@ package com.spacetraveler.flight
 
 import com.spacetraveler.math.Vec3
 import kotlin.math.min
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.math.FlightQuat
 
 /**
  * 飞行动力学：**唯一的积分实现**，纯函数 `(状态, 输入, dt) → 新状态`。

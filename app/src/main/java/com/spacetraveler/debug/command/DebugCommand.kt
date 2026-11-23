@@ -1,8 +1,13 @@
 package com.spacetraveler.debug.command
 
+import com.spacetraveler.autopilot.RoutePlan
 import com.spacetraveler.flight.FlightAxis
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.hud.HudPointerSource
+import com.spacetraveler.settings.AppLanguage
+import com.spacetraveler.settings.GraphicsPreset
+import com.spacetraveler.settings.TabletTextScale
+import com.spacetraveler.universe.adapter.formatChartDistance
 import com.spacetraveler.window.activity.WindowActivityTier
 import com.spacetraveler.window.pages.PortholePage
 import java.util.Locale
@@ -38,14 +43,105 @@ sealed interface DebugCommand {
     ) : DebugCommand
 
     /**
+     * 把飞船摆到**某颗卫星近旁**，船头对着它（`moon <半角> [卫星下标]`）。
+     *
+     * 与 [PlaceNearPlanet] 的区别只有"天体从哪来"：卫星中心是"母行星中心 + 绕母行星偏移"
+     * （`SystemSkyFromCruise.moonsWithCentersLocalAu`），半径走 `PlanetLanding` 的卫星入口。
+     * 摆位之后同样进入超巡，所以 T1 球面代理 / T2 曲壳带 / 触地刷回全部走产品分支 ——
+     * "卫星可着陆"这句话必须能靠这条指令当场验证，而不是靠推理。
+     *
+     * @param halfAngleDegrees 期望的**物理**半角（度），船位由 `d = R / sinθ` 反解
+     * @param moonIndex 卫星下标（与 `PlanetarySystem.moons` 同一顺序）；`null` = 第一颗
+     */
+    data class PlaceNearMoon(
+        val halfAngleDegrees: Double,
+        val moonIndex: Int? = null,
+    ) : DebugCommand
+
+    /**
+     * 把飞船摆到**某颗行星表面上方指定高度**处，船头对着它（`land <高度m> [行星下标]`）。
+     *
+     * 与 [PlaceNearPlanet] 的差别只有入参：这条直接给"离表面高度（米）"，执行端反解
+     * 物理半角 `θ = asin(R/(R+h))` 后走同一条摆位。贴地高度（9 m）对应的半角 ≈ 89.9999°，
+     * 超过 `planet` 的半角上限 [DebugCommandParser.MAX_HALF_ANGLE_DEG]（89.9°），
+     * 所以必须单独一条指令，不能复用它那套半角校验。
+     *
+     * @param altitudeM 离**最低带表面**的高度（米，> 0）；9 m 是设计里"悬停"的验收点
+     * @param planetIndex 行星下标；`null` = 自动挑半长轴最大（最外侧）那颗
+     * @param latitudeDeg 落点纬度（度，−90..90）；`null` = 用 [com.spacetraveler.debug.DEBUG_LAND_LATITUDE_DEG]
+     * @param longitudeDeg 落点经度（度，**已归一化到 [0, 360)**：解析端把 −180…180 与 0…360 都收，
+     *   统一成读数口径）；`null` = 用 [com.spacetraveler.debug.DEBUG_LAND_LONGITUDE_DEG]
+     */
+    data class PlaceAtSurface(
+        val altitudeM: Double,
+        val planetIndex: Int? = null,
+        /**
+         * 落点纬度（度）。`null` = 用编译期默认值。
+         *
+         * 为什么要能指定：不同落点是**不同验据** —— 撒哈拉的沙色与太平洋的深蓝
+         * 在同一条途径下必须来自真实反照率，而不是高度色板碰巧给出的颜色。
+         * 只验一个点时，"途径生效"与"色板碰巧像"分不开（见 `docs/changes/` 的对比方案）。
+         */
+        val latitudeDeg: Double? = null,
+        /** 落点经度（度，向东为正）。`null` = 用编译期默认值。 */
+        val longitudeDeg: Double? = null,
+    ) : DebugCommand
+
+    /**
+     * 把上一次贴地摆位的**当地太阳高度角**改成 [phaseDegrees] 并重新摆位（`sun phase <度>|auto`）。
+     *
+     * ## 为什么要有这条
+     *
+     * 合成调试行星的落点固定在系内局部 −Z，实测那一侧 `太阳·地法线 = −0.24`
+     * （太阳在地平线以下 14°）⇒ 直射项 `max(0, n·l)` 恒为 0，地面只剩均匀环境光，
+     * **任何地形起伏都看不出来**（BUG-0123 §16.3）。没有日面机位就没法评估贴地观感。
+     *
+     * ## 为什么是"转落点"而不是"改太阳方向"
+     *
+     * 天空、大气穹顶、舱内平行光、地形 Lambert 全部从 `SkyBody.sunDirectionStage` 出来。
+     * 只改着色器里的太阳方向会让"夜晚的天空 + 白天的地面"出现在同一帧里；
+     * 把船沿行星球面转到指定相位，四者自动一致，且不动任何产品解算。
+     *
+     * @param phaseDegrees 期望的当地太阳高度角（度，−90…+90；+90 = 正午直射）；
+     *   `null` = 回到真实几何（落点固定在局部 −Z）
+     */
+    data class SetSunPhase(val phaseDegrees: Double? = null) : DebugCommand
+
+    /**
+     * 换地形**生成途径**（`relief <标识>`）。
+     *
+     * ## 为什么需要运行时切换
+     *
+     * 负责人 2026-11-20：「增加一条根据天体表面贴图做地形生成的新增途径，后续需要多条
+     * 生成途径效果做交叉对比，甚至混合使用。」`DEBUG_TERRAIN_RELIEF` 是编译期常量，
+     * 每换一次途径要重装一次包（约 1 分钟）—— 而对比要的是**同一机位、同一太阳高度、
+     * 同一时刻**的三帧，靠"重装后重新摆位"凑出的三帧里，高度/姿态/云都会变。
+     * 有了这条指令，三帧之间只改途径这一个变量。
+     *
+     * ## 只对 [com.spacetraveler.debug.DEBUG_TERRAIN_RELIEF_BODIES] 里的天体生效
+     *
+     * 其余天体保持程序化：真实高程数据只有一份地球，给十颗行星套同一份 DEM 会让它们
+     * 长成同一片非洲（见 `terrainReliefFor`）。
+     *
+     * @param reliefId 途径标识：`procedural` / `earth-dem` / `blend:<程序化>:<真实>`
+     *   （见 `surface/terrainReliefOf`）。解析层已经拒绝格式错的值，所以这里不再兜底。
+     */
+    data class SetTerrainRelief(val reliefId: String) : DebugCommand
+
+    /**
      * 把飞船摆到**中心天体正前方** [distanceAu] 处（到站视角：星球在窗中央）。
      *
      * @param distanceAu 观测距离（AU）：决定中心天体的物理张角
      */
     data class PlaceNearCenterBody(val distanceAu: Double) : DebugCommand
 
-    /** 把飞船摆到**主星表面刷回高度**的正前方（复现"贴着脸看恒星"那一帧）。 */
-    data object PlaceAtCenterBodySurface : DebugCommand
+    /**
+     * 把飞船摆到**中心天体表面**正前方（`surface` 指令）。
+     *
+     * @param altitudeM 离地高度（米）；`null` = 产品刷回临界高度（复现"贴着脸看恒星"那一帧），
+     *   给值时用于验收"恒星 / 中子星 / 白矮星能停在指定高度"（P2-B7）
+     */
+    data class PlaceAtCenterBodySurface(val altitudeM: Double? = null) : DebugCommand
 
     /**
      * 把飞船摆到**到站位置**：主星在 +Z、距离按"主星半角 = [halfAngleDegrees]"反解。
@@ -58,12 +154,129 @@ sealed interface DebugCommand {
     data class PlaceAtArrival(val halfAngleDegrees: Double) : DebugCommand
 
     /**
+     * 直达**黑洞测试行星系**（`BlackHoleTestSystem`，`bh` 指令）。
+     *
+     * 阶段 3 的验证床：黑洞中心 + 绕转中子星 + 绕转白矮星。与 [PlaceAtArrival] 一样
+     * 进入系内超巡（船位摆到黑洞到站距），之后每一帧走产品分支，可以飞到伴生天体旁。
+     *
+     * 只由这条调试指令跳转：不进星图 / 不污染真实导航（见 `BlackHoleTestSystem`）。
+     */
+    data object ArriveBlackHoleTest : DebugCommand
+
+    /**
      * 直接换档。
      *
      * 注意：档位状态机的真值仍在 `FlightSession`，这里走的是它的公开入口
      * （与 `SURFACE-GATE` 强制降档同一条），不会绕过"降档归零速度"等既有规则。
      */
     data class SetTier(val tier: ThrottleTier) : DebugCommand
+
+    /**
+     * **锁死**档位（1 类，`tier lock <档位>`）：只有控制指令能再改它。
+     *
+     * 停用：按杆位 / 速度自动判档、逼近调度（含自动降速）、跃迁途中按距离降档、
+     * 跃迁途中按住拉杆降档。保留：贴地干扰强制退超巡、抵达 / 航点降档、退出跃迁回超巡
+     * 这几条**物理安全出口**（理由见 [com.spacetraveler.flight.TierControlMode]）。
+     *
+     * @param tier 要锁定的档位
+     */
+    data class LockTier(val tier: ThrottleTier) : DebugCommand
+
+    /**
+     * **设定但允许系统覆盖**档位（2 类，`tier hold <档位>`）。
+     *
+     * 指令值作为起点立即生效，之后系统状态控制器照常可以覆盖（例如靠近目标时
+     * 自动降速降档、跃迁途中按距离降档）。
+     *
+     * @param tier 要设定的档位
+     */
+    data class HoldTier(val tier: ThrottleTier) : DebugCommand
+
+    /** 解除档位覆盖（`tier auto`）：回到按杆位 / 速度自动判档（不动当前档位）。 */
+    data object ClearTierOverride : DebugCommand
+
+    /**
+     * `shipops status`：打一行**飞船操作接口**（`ShipOperations`）的读数。
+     *
+     * 与 `surface where` 的区别：这里报的是契约层的判定——停靠态下哪些意图会被拒，
+     * 用来在模拟器上核对"日志说的闸门"与"真的拦得住"是不是同一件事
+     * （审查 `module-gap-audit-2026-11-22` #6）。
+     */
+    data object ShipOpsStatus : DebugCommand
+
+    /**
+     * `shipops tier <档位>`：**经 `ShipOperations` 契约**请求一次档位。
+     *
+     * 为什么不复用 `tier`：那条指令直接写 `FlightSession` 的状态，属于调试后门，
+     * 用来验契约闸就是错的对象。停靠态下这条应当被拒、档位不变。
+     *
+     * @param tier 要请求的档位
+     */
+    data class ShipOpsTier(val tier: ThrottleTier) : DebugCommand
+
+    /**
+     * `shipops abort`：**经 `ShipOperations` 契约**请求中止地表接近。
+     *
+     * 停靠态应当被拒（离开停靠只有起飞），且不得留下"阶段 `DOCKED` + 模式 `FLIGHT`"的矛盾状态。
+     */
+    data object ShipOpsAbort : DebugCommand
+
+    /**
+     * 按**名称或 id**在可导航目标里查找（`target find <查询>`），只读不改。
+     *
+     * 搜索范围：本系天体（`FlightSession.systemBodyList()`，与平板导航页同一张表）+
+     * 星图跃迁目标（`WarpTargeting.targets`）。匹配规则：id 精确、名称精确、
+     * 或**不区分大小写的子串**（按匹配强度排序，最多列 10 条）。
+     *
+     * @param query 名称 / id / 其中一段
+     */
+    data class TargetFind(val query: String) : DebugCommand
+
+    /**
+     * 按名称或 id **锁定**目标（`target lock <查询>`），与平板点击 / `warp lock` 同一条
+     * 产品入口 `lockNavigationTarget`：相位不对（对齐 / 充能 / 跃迁中）照样被拒。
+     *
+     * 多条候选命中时不猜：回执里列出候选，要求给更精确的查询（避免"锁错天体还看不出来"）。
+     *
+     * @param query 名称 / id / 其中一段
+     */
+    data class TargetLock(val query: String) : DebugCommand
+
+    /**
+     * 解算当前船头与目标的夹角（`target angle [名称|id]`）。
+     *
+     * 不给查询时用**当前锁定的目标**。读数：夹角（度）、目标在船体坐标系里的方位 / 俯仰
+     * （相对航向的左右 / 上下偏了多少）、距离。夹角 0° = 正对目标。
+     *
+     * @param query 名称 / id；`null` = 当前锁定目标
+     */
+    data class TargetAngle(val query: String? = null) : DebugCommand
+
+    /**
+     * 读取**天体表面位置与姿态**（`surface where`）：纬度 / 经度 / 离地高度 /
+     * 航向 / 俯仰 / 翻滚。
+     *
+     * 读数口径见 `navigation/SurfaceGeo`（叙事北极 = 天体固定系 `+Y`、本初子午线 = `+Z`）
+     * 与 `navigation/SurfaceAttitude`（航向 0 = 当地北、顺时针为正）。
+     */
+    data object SurfaceWhere : DebugCommand
+
+    /**
+     * **解算并执行**天体表面姿态（`surface attitude <航向°> <俯仰°> [翻滚°]`）。
+     *
+     * 解算：由航向 / 俯仰 / 翻滚构造当地 ENU 里的船体三轴 → 折成天球姿态 `A` → 直接写到
+     * `FlightSession`（与 `turn` 同一条写 `A` 的路径）。执行后 `surface where` 必须读回
+     * 同一组角度（JVM 用例双向锁住），否则说明"用哪套北"又漂了。
+     *
+     * @param headingDegrees 航向（度，0 = 当地北、+90 = 东、顺时针为正）
+     * @param pitchDegrees 俯仰（度，正 = 抬头；绝对值 > 89.99 时按 89.99 执行）
+     * @param rollDegrees 翻滚（度，正 = 右滚）
+     */
+    data class SurfaceAttitudeCommand(
+        val headingDegrees: Double,
+        val pitchDegrees: Double,
+        val rollDegrees: Double,
+    ) : DebugCommand
 
     /**
      * 设置推力杆位置（`0..1`，本档速度目标）。
@@ -98,14 +311,26 @@ sealed interface DebugCommand {
      * @param target 对准什么（见 [FaceTarget]）
      * @param bodyIndex 仅 [FaceTarget.BODY] 用：`arrivedBodies` 里的下标
      *   （0 = 中心天体，1 起是行星）；`null` = 第一颗行星
+     * @param viaWindow `true` = 对准的是**面积最大舷窗的窗外法线**而不是船头：
+     *   解出"这颗天体的中心正好落在这扇窗中线"的姿态。取证摆位用 ——
+     *   外部视角要看行星时，船头对着它并不代表窗里能看到它（窗法线与船头差几十度）。
      */
     data class Face(
         val target: FaceTarget,
         val bodyIndex: Int? = null,
+        val viaWindow: Boolean = false,
     ) : DebugCommand
 
     /** 打一行当前状态（档位 / 速度 / 船位 / 干扰 / 逃逸锥 / 天体数），不改任何东西。 */
     data object Status : DebugCommand
+
+    /**
+     * 打一行 **T0 圆面图集** 的每槽统计（覆盖像素 / 实体像素 / 均色 / 行对比），不改任何东西。
+     *
+     * 验收 B1「四类圆面肉眼可分、各槽位都有像素」时用：空间层截图不可靠（KB C20），
+     * 而"槽位分对了但烘出来是同一颗灰球"在截图上很难判。这行给出可判定的数字。
+     */
+    data object DiscAtlasStatus : DebugCommand
 
     /**
      * 收起 / 恢复**默认窗口容器**（房间里那张 2D 首页面板）。
@@ -247,6 +472,170 @@ sealed interface DebugCommand {
     data object HudStatus : DebugCommand
 
     /**
+     * 打一行**全息地形盘**状态（是否已建立 / 盘心位置 / 是不是调试取证位）。
+     *
+     * 盘面是"悬在座舱里的读数面"，只在离地 200 m 以下、且下方有解析地形时可见；
+     * 模拟器里看不到时，先发这条确认它到底建没建、摆在哪。
+     */
+    data object LandingDiskStatus : DebugCommand
+
+    /**
+     * 把全息地形盘搬到**视线正中**或搬回产品位（`hologram center|default`，**调试取证用**）。
+     *
+     * ## 为什么需要
+     *
+     * 产品位 `(0, 1.25, −0.62)` 在眼高 1.6 m 的视线下方约 29°，靠"低头"看全；
+     * 而模拟器的头姿是固定的水平直视，也没有相机位姿 API（KB C11 / C22）——
+     * 于是这个盘在模拟器截图里永远落在可视区下缘之外，只能靠一条指令把它抬到中央。
+     *
+     * @param centered `true` = 搬到 `(0, 1.6, −0.62)`；`false` = 回到 `(0, 1.25, −0.62)`
+     */
+    data class CenterLandingDisk(val centered: Boolean) : DebugCommand
+
+    /**
+     * 打一行**降落模式**读数（模式 / 地板高度 / 是否锁存 / 是否在自动下降 / 判定 / 离地）。
+     *
+     * ## 为什么需要
+     *
+     * [SurfaceContactMode] 有两个模式，而"现在在哪一个"只由驾驶台的「降落」按钮改写。
+     * 模拟器既没有可靠的 3D 点击注入，也没法低头看全息盘，所以只看画面分不清
+     * "没进降落模式"与"进了但地板没生效"。这一行把两者分开。
+     */
+    data object LandingModeStatus : DebugCommand
+
+    /**
+     * 进自动降落（`landing start`）：切 `SurfaceContactMode.LANDING`，沿径向沉到 5 m 悬停。
+     *
+     * 与驾驶台「降落」按钮走**同一条**代码路径（`PortholeEditorHost.requestLanding`），
+     * 不是第二份实现。存在这条指令的唯一理由：模拟器上无法点 3D 驾驶台按钮，
+     * 而 5 m 悬停是**唯一**会穿过 T3 地形门槛（地球 87.2 m）的产品路径。
+     */
+    data object StartLanding : DebugCommand
+
+    /**
+     * 取消自动降落（`landing cancel`）：切回 `SurfaceContactMode.FLIGHT`，地板回到 100 m。
+     *
+     * 已经在 5 m 锁存住的情况不走这条 —— 那要靠"背对天体 + 杆位 ≥ 0.60"起飞
+     * （[com.spacetraveler.surface.LandingHold]）。
+     */
+    data object CancelLanding : DebugCommand
+
+    /**
+     * 起飞（`landing takeoff`）：与驾驶台「起飞」按钮调**同一个**
+     * `PortholeEditorHost.requestTakeoff`。
+     *
+     * 与 [CancelLanding] 的区别是**语义**：cancel 只是"放弃还没落地的接近"，
+     * takeoff 是"从 5 m 停靠里离开"—— 它会把控制器推到 `TAKEOFF` 并升到 100 m。
+     * 模拟器点不到驾驶台按钮，所以这条路必须能从指令进来。
+     */
+    data object TakeoffLanding : DebugCommand
+
+    /**
+     * 取证悬停（`landing hover <米>`）：把船**停在**指定离地高度，不下降、不摆平、不漂移。
+     *
+     * ## 为什么需要它
+     *
+     * 87 m 是地球 T2（GPU 曲壳窗面）与 T3（地形块）的换层边界
+     * （`SurfaceDrawDistance.canUseTerrainBand`：`k·D(h) ≤ 40 km`），
+     * 验收口径是"同一落点、86 m 与 88 m 两帧逐像素比"。
+     * 产品路径里**没有**任何状态能把船停在 86 m：
+     * `land` 在 `FLIGHT` 被 100 m 地板挡回、`landing start` 的下降段一路穿过边界、
+     * `landing takeoff` 0.4 s 就冲过去（见 [BUG-0154](../bugs/BUG-0154-low-altitude-window-shows-sky-only.md) §10.7.4）。
+     *
+     * ## 边界（与 `.cursor/rules/first-principles.mdc` §四 对齐）
+     *
+     * - 只改"摆在哪个高度"：升降仍走 `ReactionSpeedLaw`，每帧只推进该走的距离，**不瞬移**；
+     * - 不绕判据：限速、视界、停靠锁存、起飞解锁全部照旧；
+     * - 只在接近流程进行中可用（先 `landing start`），停靠态要先 `landing takeoff`；
+     * - 高度钳到 `[5 m, 200 m]`（停靠高度到摆平高度）。
+     *
+     * 撤出只有两条路：再发一条 `landing hover <新高度>`（在原地改目标），
+     * 或 `landing cancel`（整条接近流程作废、回飞行模式）。没有单独的 `off`
+     * —— 一条指令只表达一个状态，避免"off 之后回到哪个阶段"变成第二个隐含参数。
+     *
+     * 不要与 `route start` 同时用：悬停时 `surfacePhase` 仍非 `IDLE`，
+     * 航线的下降段会一直等下去、120 s 后按 `DESCENT_TIMEOUT` 跳过该航点。
+     *
+     * 实现见 [com.spacetraveler.autopilot.SurfaceApproach.hoverAt]。
+     *
+     * @param altitudeM 目标离地高度（米）
+     */
+    data class HoverSurface(val altitudeM: Double) : DebugCommand
+
+    /**
+     * 打一行**航线执行读数**（`route status`）。
+     *
+     * 一行里给全：是否在跑 / 执行阶段 / 第几航点 / 当前天体 / 跳过数。
+     * 视频录制时靠它判断"现在是摆位、下降还是已停靠"，不用看画面猜。
+     */
+    data object RouteStatus : DebugCommand
+
+    /**
+     * 停止航线（`route stop`）：清掉执行器；正在下降则一并取消接近。
+     *
+     * 与 [TakeoffLanding] 无关：stop 是"不要这条航线了"，已经在 5 m 停靠时**不会**
+     * 自动起飞（停靠态由产品 `SurfaceApproach` 持有，必须显式 `landing takeoff`）。
+     */
+    data object StopRoute : DebugCommand
+
+    /**
+     * 启动一条航线（`route start <航点;航点>`）。
+     *
+     * ## 本轮范围（2026-11-22）
+     *
+     * 这是**调试用最小执行器**：每个航点由组合根摆到该坐标上空 150 m，
+     * 再走产品 `SurfaceApproach` 自动降落；停靠后自动起飞去下一点。
+     * **不做**真实系内巡航、不做跨系航线规划 —— 见 `docs/design/autopilot.md` §4。
+     *
+     * ## 航点文本
+     *
+     * 与 [RoutePlan.encode] 同格式，段间用 `;` 连成一行（因为调试通道按行分隔指令）：
+     * ```
+     * route start LAND|谷神星|0|0;LAND|地球|30.5|114.3
+     * ```
+     * `bodyLabel` 必须是**当前行星系里某颗行星的中文名**（组合根按名查下标）。
+     *
+     * @param plan 已解析好的航线；空航线一启动即结束
+     */
+    data class StartRoute(val plan: RoutePlan) : DebugCommand
+
+    /**
+     * 打一行**航线草稿**读数（`route draft`）。
+     *
+     * 给出草稿航点数、逐项列表与执行读数；与 [RouteStatus] 分开：那个只看"跑得怎么样"，
+     * 这个还要看"编进了什么"，排查"加了却没存上 / 加错了天体"时看这一行。
+     */
+    data object RouteDraftStatus : DebugCommand
+
+    /**
+     * 往草稿里加一个航点（`route add <名称|id>`）。
+     *
+     * 走与导航页「加入锁定目标」**同一个**组合根方法：模拟器点不到 3D 面板按钮
+     * （KB C13），这条指令是按钮的替身，不是另一条实现路径。
+     *
+     * @param query 本系天体的显示名或 id（精确匹配；带空格的名字整段传进来）
+     */
+    data class AddRouteWaypoint(val query: String) : DebugCommand
+
+    /**
+     * 从草稿里移除一个航点（`route remove <序号>`）。
+     *
+     * @param number 显示序号（从 1 开始，与导航页行号一致）
+     */
+    data class RemoveRouteWaypoint(val number: Int) : DebugCommand
+
+    /** 清空航线草稿（`route clear`）：连同存档一起清掉，下次启动回空草稿。 */
+    data object ClearRouteDraft : DebugCommand
+
+    /**
+     * 启动**草稿**里的航线（`route start` 不带参数）。
+     *
+     * 与导航页「开始航线」同一个组合根方法：校验用的也是本会话的星体表。
+     * 想现场试一条不落盘的航线，用带参数的 [StartRoute]。
+     */
+    data object StartDraftRoute : DebugCommand
+
+    /**
      * 设"目标可见范围"（`nav target visible <度>`，**半角**）。
      *
      * 与平板设置页写的是同一个状态（[com.spacetraveler.settings.NavSphereSettings]），
@@ -288,6 +677,38 @@ sealed interface DebugCommand {
      * @param enabled `true` = 允许在每扇舷窗的 Portal 世界里画同一颗球
      */
     data class SetNavPortalMirror(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 显隐贴地天空的**云穹顶**（`sky cloud <on|off>`）。
+     *
+     * 为什么需要：云穹顶是透明面片，站在房间里的截图很难用肉眼判"云到底画出来没有"——
+     * 判据只能是**同一机位的 A/B 逐块差**（`shot.py --diff`）。没有这个开关就只能改代码重装。
+     *
+     * @param visible `true` = 正常显示（产品行为）
+     */
+    data class SetCloudDomeVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 单独开关贴地天空的**云团粒子层**（`sky puffs <on|off>`）。
+     *
+     * 为什么与 [SetCloudDomeVisible] 分开：混合方案有两层（底云穹顶 + 粒子云团），
+     * "云到底画出来没有"与"粒子的软边有没有盖住底云的方块"是两个判据。
+     * 一个总开关只能 A/B 到"整片云有没有"，分不开是哪一层在起作用。取证方式同样是
+     * 同一机位 A/B 逐块差（`shot.py --diff`）。
+     *
+     * @param visible `true` = 正常显示（产品行为）
+     */
+    data class SetCloudPuffsVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 单独开关导航球**球面线条**（`nav lines on|off|auto`，见 BUG-0162）。
+     *
+     * 与 `hud hide` 分开的理由：录制要"收起 2D 面板但保留准星 / 逃逸圈"，
+     * 一个总开关让"画面干净"与"导航球可验收"互斥。
+     *
+     * @param visible `true` / `false` = 强制开 / 关；`null` = 跟随 `hudPanelHidden`
+     */
+    data class SetNavLinesVisible(val visible: Boolean?) : DebugCommand
 
     /**
      * 显示 / 隐藏飞船标定物（`nav anchor show|hide`）。
@@ -388,12 +809,650 @@ sealed interface DebugCommand {
     data object NavStatus : DebugCommand
 
     /**
+     * 按**下标**锁定本系星体（`nav lock <下标>`），下标与 `systemBodyList()` 同一顺序
+     * （0 = 中心天体，1..N = 行星按半长轴升序，卫星排在**所有行星之后**）。
+     *
+     * ## 为什么需要这个入口
+     *
+     * 产品路径只能人工在平板导航页点一行才能锁定，而"锁定后几何是否每帧刷新"
+     * （BUG-0063）这类缺陷必须**锁住一颗行星再让船移动**才能观察。
+     * 没有脚本入口就只能靠人眼盯着导航球猜，回归没法跑。
+     *
+     * 只走 [com.spacetraveler.tablet.PortholeEditorHost.lockNavigationTarget] 同一条产品入口：
+     * 相位不对（对齐 / 充能 / 跃迁中）照样拒绝，不绕过任何规则。
+     *
+     * @param bodyIndex 星体表下标；越界时命令返回"失败：下标越界"
+     */
+    data class LockSystemBody(val bodyIndex: Int) : DebugCommand
+
+    /**
+     * 按**星图目标 id** 锁定一个跃迁目标（`warp lock <id>`）。
+     *
+     * ## 为什么需要它
+     *
+     * 真实跃迁的入口是"平板星图里点一个光点"，而模拟器上**点不中星图里的点**
+     * （空间面板拖不动、头姿固定，见 KB C13 / C34），于是
+     * 「锁定 → 对齐 → 充能 → 逐档跃迁 → 抵近降档 → 换天」这条链路
+     * 只能靠人手动点，回归无法重复。这条指令绕过点击，直接调用与平板
+     * **同一个** [com.spacetraveler.flight.FlightSession.lockTarget]。
+     *
+     * 不绕过任何规则：相位不对（对齐 / 充能 / 跃迁中）由 `FlightSession` 自己拒绝；
+     * 目标 id 不存在时命令返回失败，不会偷偷造一个假目标。
+     *
+     * @param targetId 星图目标 id（`WarpTargeting.targets` 里的 `id`，例如 `galaxy:home`）
+     */
+    data class WarpLock(val targetId: String) : DebugCommand
+
+    /**
      * 打一行"舷窗从哪一侧看"（`porthole side`）。
      *
      * 真实贴墙舷窗在房间侧显示 Portal 星空、在背面显示透明玻璃；这条读数把
      * "判定成哪一侧 / 现在显示的是哪块面"变成可核对的文本，不必靠截图猜。
      */
     data object PortholeSideStatus : DebugCommand
+
+    /**
+     * 打一行舷窗清单（`porthole list`）：每扇窗的 id / 状态 / 所在墙面 / 重心 / 存档概况。
+     *
+     * 为什么需要它：缺口 #1 的验收是"重启后窗数与位置一致"。没有清单就只能靠截图数窗户，
+     * 而截图既读不出墙面的平面 id，也看不出"这扇窗到底吸附着还是悬浮"。
+     * 这条读数把重启前后各打一遍即可逐项对比。
+     */
+    data object PortholeListStatus : DebugCommand
+
+    /**
+     * 撤销一步舷窗编辑（`porthole undo`）。
+     *
+     * 与平板「保存与融合」页的「撤销」按钮走同一条代码（`PortholeEditSession.undo`），
+     * 回执写明还剩几步可撤销 —— 模拟器上逐条对比"撤销前后 list 一致"就是验收判据。
+     */
+    data object PortholeUndo : DebugCommand
+
+    /**
+     * 重做一步被撤销的舷窗编辑（`porthole redo`）。
+     *
+     * 与「重做」按钮同一条代码；没有可重做的步骤时回执说明，不改任何状态。
+     */
+    data object PortholeRedo : DebugCommand
+
+    /**
+     * 连续往当前编辑中的虚拟舷窗上叠 [count] 块图元（`porthole stack <n>`）。
+     *
+     * 与平板「叠加一块」按钮走同一条代码（`PortholeEditorState.addShapeToCurrent`），
+     * 因此同样经过落点夹取与数量上限。回执带"实际加了几块 / 当前图元数 / 最后一句话"，
+     * 模拟器上就可以逐条核对缺口 #31 的两个判据（叠到上限不越界、不无限叠加）。
+     *
+     * 没有编辑中的窗时会按「新建一扇」建一扇（与按钮同一行为），所以它能独立完成取证。
+     *
+     * @param count 叠加次数（1..[com.spacetraveler.debug.command.MAX_PORTHOLE_STACK]）
+     */
+    data class PortholeStack(val count: Int) : DebugCommand
+
+    /**
+     * 沿墙面平移一扇窗（`porthole move <id> <dxM> <dyM>`）。
+     *
+     * 差值而不是绝对坐标：平板按钮按步长走，差值语义与产品路径同一条代码
+     * （`PortholeEditSession.moveWindow`）。重心走出墙面会脱离墙面（D10），回执会写明。
+     *
+     * @param id 舷窗 id
+     * @param deltaXM 沿墙面 `x`（右）的位移（米）
+     * @param deltaYM 沿墙面 `y`（上）的位移（米）
+     */
+    data class PortholeMove(val id: Long, val deltaXM: Float, val deltaYM: Float) : DebugCommand
+
+    /**
+     * 把一扇窗换到指定方位的承载面（`porthole attach <id> <front|back|left|right|floor|ceiling>`）。
+     *
+     * 落点 = 原重心夹进目标墙（留 5 cm 边距），与平板「换墙」按钮同一条规则。
+     *
+     * @param id 舷窗 id
+     * @param wallKind 承载面方位（大写枚举名：FRONT / BACK / LEFT / RIGHT / FLOOR / CEILING）
+     */
+    data class PortholeAttach(val id: Long, val wallKind: String) : DebugCommand
+
+    /**
+     * 删除一扇窗（`porthole delete <id>`），**真实窗也可以**。
+     *
+     * @param id 舷窗 id
+     */
+    data class PortholeDelete(val id: Long) : DebugCommand
+
+    /**
+     * 立刻把当前布置落盘（`porthole save`），不等 1 s 节流。
+     *
+     * 用途：验"重启回读"时必须保证改动真的写下去了；等节流再杀进程会读到旧存档。
+     */
+    data object PortholeSaveNow : DebugCommand
+
+    /**
+     * 清掉落盘的布置（`porthole clear`），下次启动回默认布置。
+     *
+     * 只清存档、不动当前注册表：当前这轮还能继续用，重启后才回到"首次启动"的样子。
+     */
+    data object PortholeClearSave : DebugCommand
+
+    /**
+     * 打一行房间扫描读数（`room status`）：四态 / 墙数 / 来源 / 失败理由。
+     *
+     * 缺口 #3 的验收是"断开网格时进无墙态并可重试，不永久正在扫描"。这条读数把
+     * "到底是哪个态、为什么"变成可核对的文本 —— 截图只能看出界面上有一句话，
+     * 分不清是"还在扫"还是"扫完了但没墙"。
+     */
+    data object RoomScanStatusLine : DebugCommand
+
+    /**
+     * 打承载面准入读数（`room surfaces`）：哪些墙 / 地板 / 天花板能装舷窗、被拒的是为什么。
+     *
+     * 缺口 #32 的验收是"桌面 / 床面不承载、门框上放窗被拒绝、超过 45° 的坡面不算墙"。
+     * 筛选发生在领域层的 `HostSurfaceRules`，界面上看不出来 —— 只有把
+     * "扫到几块 / 准入几块 / 每块被拒的原因"打出来才能核对。
+     */
+    data object RoomSurfacesLine : DebugCommand
+
+    /**
+     * 重新扫描一次房间（`room retry`），与平板上的「重新扫描」按钮同一条路径。
+     *
+     * 为什么需要调试入口：失败态要能在模拟器上用一条命令复现，
+     * 而不是每次都先想办法把平板按到那一页。
+     */
+    data object RoomScanRetry : DebugCommand
+
+    /**
+     * 切到演示房间（`room demo`），与平板上的「使用演示房间」按钮同一条路径。
+     *
+     * 演示房间不读不写舷窗存档；读数里来源会显示 `demo://fixed-room`。
+     */
+    data object RoomScanUseDemo : DebugCommand
+
+    /**
+     * 打一行沙盘读数（`starmap status`）。
+     *
+     * 沙盘的毛病都是**几何**的：模型不在桌上、壳把点云挡住、直径与桌子不一致。
+     * 这三件事在截图上分不开（都是一团亮斑），必须把锚点、各构件的局部变换、
+     * 可见性、壳不透明度一起打出来才能定位。
+     */
+    data object StarMapStatus : DebugCommand
+
+    /**
+     * 单独显隐沙盘的一层（`starmap layer <层名> on|off`）。
+     *
+     * 用来做 A/B 取证：关掉壳看光点云在不在、关掉点云看壳长什么样。
+     * 只改 `ModelComponent.isVisible`，不动任何状态。
+     *
+     * @param layer `table` / `ring` / `dots` / `shell` / `ship`
+     * @param visible true = 显示
+     */
+    data class SetStarMapLayerVisible(val layer: String, val visible: Boolean) : DebugCommand
+
+    /**
+     * 把整个沙盘搬到 Stage 的某点（`starmap place <x> <y> <z>`）。
+     *
+     * 摆位要试十几次，而改常量要重新装包；这条指令直接写沙盘根实体的变换。
+     *
+     * @param xM 沙盘中心 Stage `+X`（米，右）
+     * @param yM 沙盘中心 Stage `+Y`（米，上）
+     * @param zM 沙盘中心 Stage `+Z`（米，后；正前方是 −Z）
+     */
+    data class PlaceStarMap(val xM: Float, val yM: Float, val zM: Float) : DebugCommand
+
+    /**
+     * 直接设定星图视半径（`starmap view <Mpc>`）。
+     *
+     * 手势缩放无法用 adb 复现。星系层取证要能一步跳到指定视半径，
+     * 例如 `starmap view 0.2`（0.40 Mpc 以下是星系层）。
+     * 这条不受锁定限制：它是调试入口，不是面板上的缩放按钮。
+     *
+     * @param viewRadiusMpc 视半径（Mpc）。解析阶段拒绝非正数；过大由状态机夹到开局视半径
+     */
+    data class SetStarMapViewRadius(val viewRadiusMpc: Double) : DebugCommand
+
+    /**
+     * 转动星图（`starmap orbit <偏航°> <俯仰°>`）。
+     *
+     * 面板上的旋转轮只能靠手指拖，adb 无法复现；而"拖转后光点圆面是否还正对眼睛"
+     * 恰恰只有转起来才能验。这条直接调用与面板同一个 [com.spacetraveler.starmap.StarMapControls.orbit]，
+     * 增量叠加在当前朝向上，不动焦点与视半径。
+     *
+     * 俯仰由状态机夹在 ±1.15 弧度内（再大超星系平面会退化成一条线）。
+     *
+     * @param deltaYawDegrees 方位增量（度），向右拖为正
+     * @param deltaPitchDegrees 俯仰增量（度），向上拖为正
+     */
+    data class OrbitStarMap(val deltaYawDegrees: Double, val deltaPitchDegrees: Double) : DebugCommand
+
+    /**
+     * 在星图搜索里打一份候选（`starmap search <查询>`，缺口 #20）。
+     *
+     * 平板数字键盘无法被 adb 驱动，而"搜一个群能不能命中"必须能一条命令验完：
+     * 输出每条候选的 id / 名称 / 距离 / ETA / rank，与平板列表读的是同一个纯函数
+     * （[com.spacetraveler.starmap.starMapSearchRows]）。
+     *
+     * @param query 查询串（纯 PGC / 带前缀 / 完整 id 都行）
+     */
+    data class StarMapSearchQuery(val query: String) : DebugCommand
+
+    /**
+     * 按星图 id / 查询锁定目标（`starmap lock <查询>`，缺口 #20）。
+     *
+     * 走与平板点击同一个 `lockStarMapTarget`：按需补目标表、锁定、记一条最近访问。
+     * 查的是**全量星表**，所以 8 000 条抽样目标表之外的群也能锁。
+     *
+     * @param query 目标 id，或能唯一命中的 PGC / 前缀
+     */
+    data class LockStarMapTarget(val query: String) : DebugCommand
+
+    /**
+     * 收藏 / 取消收藏一个星图目标（`starmap bookmark <id|PGC>`）。
+     *
+     * @param idOrPgc 星图 id 或 PGC（PGC 会解析成群这一层）
+     */
+    data class ToggleStarMapBookmark(val idOrPgc: String) : DebugCommand
+
+    /**
+     * 打一份书签 + 最近访问（`starmap nav`）与清空历史（`starmap history clear`）。
+     *
+     * @param clearHistory `true` = 清空最近访问（不改书签）
+     */
+    data class StarMapNavStatus(val clearHistory: Boolean = false) : DebugCommand
+
+    /**
+     * 星系 3D 模型探针的显隐（`galaxy model [on|off]`）。
+     *
+     * 只对 `DEBUG_GALAXY_MODEL_PROBE` 打开的调试构建有效：那一轮启动会把模型建好摆在眼前，
+     * 这条指令在同一进程里前后切换它，于是两张截图之间**只差模型本身**
+     * （曝光、房间、天球都不变），符合 `emulator-screenshot` 技能的 A/B 纪律。
+     *
+     * @param visible `true` 显示、`false` 隐藏、`null` = 只打一行状态
+     */
+    data class SetGalaxyModelProbeVisible(val visible: Boolean?) : DebugCommand
+
+    /**
+     * 平移星系探针（`galaxy model shift <dy> [dz]`，单位米，Stage 坐标）。
+     *
+     * ## 为什么必须有（2026-11-16）
+     *
+     * 模拟器**不提供头显位姿**（KB C41），应用侧 `currentEyePositionM()` 只能退回常量
+     * `(0, 1.6, 0)`，而模拟器真实视点比这个常量高一截（实测约 0.4 m，与 KB C51
+     * 「按常量摆的家具整体下沉 0.39 m」同源）。于是"眼位 −Z 1.2 m"摆出来的探针
+     * 落在画面下半部，盘心直接出视野 —— 看着像"着色器没画出盘"。
+     *
+     * 每调一次位置重装一次包要一分钟，所以把"抬头 / 前后挪"做成运行期指令：
+     * 同一进程里挪、同一进程里截图，然后按实测值写回探针常量。
+     *
+     * @param deltaYM 竖直平移（米，+ 向上；模拟器上用它把盘心挪回画面中心）
+     * @param deltaZM 前后平移（米，+ 朝观察者；`null` = 不动）
+     */
+    data class ShiftGalaxyModelProbe(val deltaYM: Float, val deltaZM: Float? = null) : DebugCommand
+
+    /**
+     * GPU 行星表面探针的体检指令（`surface gpu [on|off|debug <0-9>|preset <near|far|gas>|product on|off]`）。
+     *
+     * 显隐 / 预置只对 `DEBUG_PLANET_SURFACE_PROBE` 打开的调试构建有效（探针本身要那个开关
+     * 才会建出来）；`product` 与 `debug` 对**产品舷窗**也生效 —— 产品窗面与探针是两块
+     * 四边形、两套参数，窗面自己的问题只能在自己的端口值上体检（2026-11-18 T2 发白）。
+     *
+     * ## 为什么是运行期指令而不是重装
+     *
+     * 31 个端口的取值、三种足迹 / 视距组合、9 个调试档要在**同一进程**里逐个对拍：
+     * 两次启动之间房间亮度与曝光都会变，任何"前后两张截图比颜色"的结论都不成立
+     * （`emulator-screenshot` 技能的 A/B 纪律）。而每重装一次要一分钟。
+     *
+     * @param visible `true` 显示、`false` 隐藏、`null` = 不改
+     * @param debugMode 0 正常 / 1 高度灰度 / 2 法线色 / 3 天空 / 4 纯品红 /
+     *   5 参数体检 / 6 太阳方向 / 7 云量 / 8 命中距离 / 9 陆地细节；`null` = 不改
+     * @param preset `near`（近地曲壳带）/ `far`（整颗行星）/ `gas`（气巨）；`null` = 不改
+     */
+    data class TunePlanetSurfaceProbe(
+        val visible: Boolean? = null,
+        val debugMode: Float? = null,
+        val preset: String? = null,
+        /**
+         * 产品路径（舷窗 T2 窗面）要不要用 GPU 着色器；`null` = 不动。
+         *
+         * 这一项与探针无关：它切的是**真实舷窗**那一块，用来在同一进程里做
+         * GPU / CPU 的 A/B（同一视点、同一颗星，只换画法）。
+         */
+        val product: Boolean? = null,
+        /**
+         * 天球圆面外圈临边光晕要不要显示；`null` = 不动。
+         *
+         * 与 [product] 同一个定位：同帧 A/B 用（加法层和圆面里的临边大气在剪影处相接，
+         * 好不好只能开开关关对比）。
+         */
+        val halo: Boolean? = null,
+    ) : DebugCommand
+
+    /**
+     * 星系**底盘着色器**的运行期体检（`galaxy disk blend <add|opaque|alpha>` / `galaxy disk debug <0-3>`）。
+     *
+     * 只在 `DEBUG_GALAXY_MODEL_PROBE = true` 的调试构建里有效：那一轮启动会建好
+     * 一块着色器底盘摆在眼前，这条指令改它的混合方式或调试档，同一进程里就能
+     * 把"着色器算错"与"混合把颜色乘没了"分开（每档重装一次包要两分钟）。
+     *
+     * @param blend 混合方式（`add` / `opaque` / `alpha`）；`null` = 不动
+     * @param debugMode 着色器调试档（0–3）；`null` = 不动
+     */
+    data class TuneGalaxyDiskShader(val blend: String? = null, val debugMode: Float? = null) : DebugCommand
+
+    /**
+     * 距离测试图（`galaxy chart [on|off]`）：一次建件、四块等张角不同距离的板。
+     *
+     * ## 它验的是 `approach-pacing-and-sky-follow.md` §3.4 的三条开工条件
+     *
+     * 1. 天球是 `OPAQUE + depthWrite=false` 的 10 m 球，理论上挡不住它后面的模型 ——
+     *    但"不写深度 + 加法混合"的实际绘制顺序只能看画面：板在 30 m / 300 m / 6 km 上，
+     *    只要画出来就说明这一步成立；被吞掉就说明需求 1b 必须退回贴片方案；
+     * 2. **远平面**：6 km 那块板是否还在，决定"缩到 <1 px ≈ 6 km"这条数能不能用；
+     * 3. 包围盒：整件按实际顶点给包围盒（含 6 km 的横向偏移），被视锥剔除会表现为"什么都没画"。
+     *
+     * 为什么要有 5 m 那块白板：它是**对照组**（在 10 m 天球内）。它不出现就说明探针本身
+     * 没进渲染，后面三块的结论全部作废 —— 没有对照的 A/B 在截图取证里是最常见的误判源。
+     *
+     * @param visible `true` 建（首次）/ 显示、`false` 隐藏、`null` = 只打一行状态
+     * @param distancesM 自定义距离表（米）：空 = 用默认四块；非空 = **重建**成这套距离
+     */
+    data class ShowGalaxyDistanceChart(
+        val visible: Boolean?,
+        val distancesM: List<Float> = emptyList(),
+    ) : DebugCommand
+
+    /**
+     * 深度精度图卡（`surface depth [on|off] [distance <m>]`）：V3 探针的那一半，要**画出来**才会说话。
+     *
+     * ## 它回答什么
+     *
+     * 地面段要同时画 0.1 m 与 40 km（深度比 4×10⁵）时，平台的深度缓冲**还分不分得清前后**。
+     * `DepthPrecisionModel` 已把三种编码的"应该值"算出来了（24 位定点 / 普通 float 在 40 km 处
+     * 一个深度单位 ≈ 954 m，reversed-Z ≈ 2 mm）—— 但平台用哪一种没有 API 可查，只能看画面。
+     *
+     * ## 判据
+     *
+     * 一屏画**一个距离**的三格（间隔 0.1 / 1 / 10 m），每格是"远块红 + 近块蓝（缩到 0.88）"：
+     * - 格心**蓝** ⇒ 这个间隔分得清；
+     * - 格心**红** ⇒ 分不清（深度测试 `LESS` 相等即失败，先画的远块留下）。
+     *
+     * 为什么一屏一档：4 档距离同屏要 38° 纵向，而窗孔半角只有约 9°，外面那几格会被窗框切掉，
+     * 读到的"没画出来"是假象。
+     *
+     * ## 为什么必须有 1 km 这一档
+     *
+     * 它是**对照**：连 1 km 都判不出 10 m 间隔，说明不是精度问题，而是深度测试 / 写深度根本没开
+     * （这时任何"能分辨"的读数都不可信）。
+     *
+     * @param visible `true` 建（首次）/ 显示、`false` 隐藏、`null` = 只打一行状态
+     * @param distanceM 这一屏的距离（米，> 0）；`null` = 用当前值（首次默认 1 km）
+     * @param nearBehind `true` = 把蓝块退到**红块后面**（判据方向反过来）。
+     *   **这是深度测试本身的对照**：正常摆法下"格心蓝"既可能是"分辨得出"，
+     *   也可能是"深度测试根本没在跑"（后画的后赢）。把蓝块摆到后面之后，
+     *   **只有深度测试真的在跑才会变成红**；仍然是蓝就说明深度测试没生效，
+     *   那时正常摆法的一屏蓝读数全部作废。
+     * @param hostInRoom `true` = 只挂在房间容器上（不迁进宇宙世界）：用来分层判定
+     *   "深度测试是在 Portal 那条渲染路径上失效，还是根本没开"。`null` = 沿用当前。
+     * @param separationM 覆盖三格的间隔（米）：`null` = 用 0.1 / 1 / 10 m 三档。
+     *   `0` = 三格都完全共面 —— **判 `LESS` / `LEQUAL` 的唯一判据**
+     *   （`LESS` ⇒ 后画的近块被丢弃 ⇒ 格心红；`LEQUAL` ⇒ 后画的赢 ⇒ 格心蓝）。
+     *   给正数则三格同值，用来二分"这一档距离上多小的间隔还分辨得开"。
+     */
+    data class ShowDepthPrecisionChart(
+        val visible: Boolean?,
+        val distanceM: Float? = null,
+        val nearBehind: Boolean? = null,
+        val hostInRoom: Boolean? = null,
+        val separationM: Float? = null,
+    ) : DebugCommand
+
+    /**
+     * 毫米档读数（`surface mm [distance <米>] [cos <入射余弦>] [angle <毫弧度>] [gap]`）。
+     *
+     * ## 它回答什么
+     *
+     * 毫米档的三条规则都是算术（`surface/MillimeterTier.kt`）：薄壳该让多少、哪一层该被拒绝、
+     * 多大尺度的起伏在某个距离上还有 1 px。这里把它们变成一行可核对的读数，
+     * 免得每次都要翻文档重算 —— 而且算错的后果是"某处偶尔闪"，肉眼很难归因。
+     *
+     * ## 为什么输入是显式参数
+     *
+     * 不读当前眼位 / 窗位：同一读数在两次下发之间必须可比（截图 A/B 的纪律），
+     * 而眼位在真机上一直在动、在模拟器里恒为 0（KB C58）。三个参数不给时按
+     * "档半径 / 正对 / 1 mrad"取值，读数里会把用到的值写出来。
+     *
+     * @param distanceM 考察距离（米，> 0）；`null` = 档半径 30 m
+     * @param incidenceCosine 视线与地表法线的入射余弦，`(0, 1]`；`null` = 1（正对）
+     * @param angularTexelRad 一个像素的张角（弧度，> 0）；`null` = 1e-3（约 1 mrad/px）
+     * @param placementOnly `true` = 只回薄壳落位与"该不该画"（`gap` 子指令），不打整段状态
+     * @param usedNormalOffsetMm 某个具体薄壳**实际用的**法线让位（毫米）；给了就在回执末尾
+     *   追加一行"合规 / 让位不足 / 应拒绝"的审计（`used` 子指令）
+     */
+    data class ShowMillimeterTier(
+        val distanceM: Double? = null,
+        val incidenceCosine: Double? = null,
+        val angularTexelRad: Double? = null,
+        val usedNormalOffsetMm: Double? = null,
+        val placementOnly: Boolean = false,
+    ) : DebugCommand
+
+    /**
+     * T3 流式调度的设备侧驱动探针（`surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slots <n>]`）。
+     *
+     * ## 它回答什么
+     *
+     * `TerrainStreamer` 的调度（选块 / 占槽 / 每帧预算 / 常驻不淘汰）现在只有 JVM 证据：
+     * 真实网格能不能被平台接受、`replace` 在设备上要多少毫秒、毫米档常驻在跑满若干帧后
+     * 是否真的还在画面上 —— 这三条必须在设备上跑一遍（见 `debug/probe/surface/TerrainStreamProbe`）。
+     *
+     * ## 为什么输入是显式位姿
+     *
+     * 模拟器没有着陆路径，相机到不了天体表面；切片 D 的 `terrainRoot` 也还没定型。
+     * 所以位姿是参数（默认 9 m 悬停 / 305 m 巡航），实体保持不可见 ——
+     * 回执只对"调度 / 槽位 / 上传成本"负责，**不主张画面**。
+     *
+     * @param run `true` = 起一次（异步）；`false` = 打最近一次回执
+     * @param hoverAltitudeM 悬停段高度（米）；`null` = 9 m
+     * @param cruiseAltitudeM 巡航段高度（米）；`null` = 305 m
+     * @param framesPerPhase 每段帧数；`null` = 90
+     * @param slotCapacity 槽位数；`null` = 9（四环 36 块装不进 9 槽，顺带验槽位裁剪）
+     */
+    data class ShowTerrainPinning(
+        val run: Boolean = false,
+        val hoverAltitudeM: Double? = null,
+        val cruiseAltitudeM: Double? = null,
+        val framesPerPhase: Int? = null,
+        val slotCapacity: Int? = null,
+    ) : DebugCommand
+
+    /**
+     * 换地形自阴影的地平线图数据源（`horizon [0..90|off|bake]`）。
+     *
+     * ## 为什么是运行期指令
+     *
+     * 取证判据（`docs/design/terrain-horizon-shadow.md` §7 B1/B7）要求**同一机位**的两张图：
+     * 一张无遮挡（基准）、一张全遮挡（整片变暗）。如果靠改代码重装，两张图之间机位、
+     * 太阳相位、建造状态全变了，差值就不再是"阴影项"的贡献。
+     *
+     * ## 语义
+     *
+     * | 入参 | 画面 |
+     * | --- | --- |
+     * | `90` | 全遮挡（只剩环境光）—— B1 的"暗帧" |
+     * | `0` | 无遮挡（阴影项恒 1）—— B1 / B7 的"基准帧" |
+     * | `null` | 产品行为：按 512 m 位移阈值真烘地平线图 |
+     *
+     * @param elevationDeg 常量仰角（0–90 度）；`null` = 真烘焙
+     */
+    data class SetTerrainHorizon(val elevationDeg: Float?) : DebugCommand
+
+    /** 读地形自阴影的状态（`horizon`）：模式 / 上次烘焙耗时 / 图中心序号 / 绑定张数。 */
+    data object ShowTerrainHorizon : DebugCommand
+
+    /**
+     * 读**两条天空圈**的轴向与它们各自被施加的天球旋转（`ring [status]`）。
+     *
+     * 只读，不改任何状态。存在的理由：这两条圈的轴在**巡航 / 到站系**里算
+     * （`SystemSkyFromCruise.stageDirectionOf`），而贴地时天球被
+     * `PortholeSpace.setGroundSkyOrientation` 换成
+     * `R_ground = StageFromENU ∘ ENUFromBody ∘ BodyFromSky`；
+     * 若两者不是同一个坐标系，圈就会被多转一层。只读一行同时打印
+     * 「基准轴 / 施加旋转后的轴 / 与当地天顶的点积」，才能把
+     * 「轴算错了」与「画的地方错了」分开（2026-11-19 排查用）。
+     */
+    data object RingStatus : DebugCommand
+
+    /**
+     * 设置平板字号档位（`textscale small|standard|large`）。
+     *
+     * 走的是平板「设置 → 显示与文字」同一个写路径（[com.spacetraveler.settings.TabletTextScaleSettings]），
+     * 所以它能当"点击是否生效"的对照：指令改完平板读数跟着变，说明写入与重组都通；
+     * 不跟着变，问题就在界面而不是设置。
+     *
+     * @param scale 目标档位
+     */
+    data class SetTabletTextScale(val scale: TabletTextScale) : DebugCommand
+
+    /** 读平板字号档位（`textscale` / `textscale status`）。 */
+    data object ShowTabletTextScale : DebugCommand
+
+    /**
+     * 设置界面语言（`locale zh|en`）。
+     *
+     * 走的是平板「设置 → 语言」同一个写路径（[com.spacetraveler.settings.AppLanguageSettings]）：
+     * 指令改完界面文案跟着变，说明写入与重组都通；不跟着变，问题在界面而不是设置。
+     *
+     * @param language 目标语言
+     */
+    data class SetAppLanguage(val language: AppLanguage) : DebugCommand
+
+    /** 读界面语言（`locale` / `locale status`）。 */
+    data object ShowAppLanguage : DebugCommand
+
+    /**
+     * 天体世界视界圈是否绘制（`ring horizon on|off`）。
+     *
+     * **只关画线**：界内限速与强制退跃迁 / 超巡不受影响（`WorldHorizonRingSettings` 的注释）。
+     *
+     * @param visible `true` = 画线
+     */
+    data class SetHorizonRingVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 应用画质预设（`preset flow|standard|fine`）。
+     *
+     * 与设置页点预设有**同一条**写路径（写星空贴图 + 注视分区两项），不存自己的状态。
+     *
+     * @param preset 目标档位
+     */
+    data class ApplyGraphicsPreset(val preset: GraphicsPreset) : DebugCommand
+
+    /** 读当前推导出来的画质预设（`preset` / `preset status`）。 */
+    data object ShowGraphicsPreset : DebugCommand
+
+    /**
+     * 播放一次**逼近演示**（`galaxy approach [星系id] [倍率]`）。
+     *
+     * 为什么需要它：真实逼近要求"船头转进 2° 锥 → 对齐 → 充能 → 逐档跃迁 → 10 s 窗口"，
+     * 而模拟器的空间面板与头姿都拖不动（KB C13 / C34）—— 六段边界与"模型到底画出来没有"
+     * 就永远进不了窗口期，只能靠肉眼等运气。
+     *
+     * 演示用的是**同一套** [com.spacetraveler.warp.WarpApproachTimeline] +
+     * [com.spacetraveler.universe.adapter.WarpApproachRig]，只把时钟从跃迁窗口换成墙钟；
+     * 也不提交换天（那是真抵达才该发生的事）。
+     *
+     * @param galaxyId 要贴脸的星系 id；`null` = 借当前锁定目标的星系，再没有就用占位 id
+     * @param speed 时钟倍率：`1.0` = 真实 10 s，`0.5` = 放慢一倍便于逐段截图
+     */
+    data class PlayGalaxyApproachDemo(val galaxyId: String?, val speed: Double) : DebugCommand
+
+/** 停止逼近演示（`galaxy approach off`），立即隐藏模型并清掉白闪。 */
+object StopGalaxyApproachDemo : DebugCommand
+
+/**
+ * 播放一次**星系离别演示**（`galaxy leave [星系id] [倍率]`）。
+ *
+ * 为什么需要它：真实离别要求"先把船开进星系内部，再跃迁出去（空中退出 / 落到团内虚空）"，
+ * 而模拟器的空间面板拖不动（KB C13）—— 5 s 的退远表演与"模型到底缩到几个像素"
+ * 就没法分开验。
+ *
+ * 演示驱动的是**同一套** [com.spacetraveler.warp.GalaxyDepartureTimeline] +
+ * [com.spacetraveler.universe.adapter.GalaxyDepartureRig]，只把时钟换成倍率可控的帧累加，
+ * 并把窗外切成虚空档（离别的画面就是"黑底上一颗退远的星系"）。
+ *
+ * @param galaxyId 要离别的那颗星系；`null` = 当前所在星系，再没有就用占位 id
+ * @param speed 时钟倍率：`1.0` = 真实 5 s，`0.5` = 放慢一倍便于逐帧截图
+ * @param holdSeconds 把表演时钟**钉在**某一秒（取证用：模拟器连续截图往往整段冻结，
+ *   KB C20；`null` = 正常推进）
+ */
+data class PlayGalaxyDepartureDemo(
+    val galaxyId: String?,
+    val speed: Double,
+    val holdSeconds: Double? = null,
+) : DebugCommand
+
+/** 停止离别演示（`galaxy leave off`），立即隐藏模型。 */
+object StopGalaxyDepartureDemo : DebugCommand
+
+/**
+ * 打印「盘外边界」读数（`galaxy boundary status`）。
+ *
+ * 读的是组合根那个独立的 `GalacticOdometry`：星系 / 原始半径 / 边界半径 / 是否越界。
+ * 它是需求 1b 的产品触发条件 —— 飞到 `1.30 × 盘半径` 之外就把层级退回团内虚空。
+ */
+data object ShowGalaxyBoundaryStatus : DebugCommand
+
+/**
+ * 立即按「飞出盘外」的规则清层级（`galaxy boundary cross`）。
+ *
+ * **调试用**：真的飞到盘外要几小时（跃迁档上限 4 ly/s，边界在 10–30 kpc），
+ * 模拟器上没法等。这条指令不伪造半径读数，只是直接走产品入口
+ * `FlightSession.crossGalaxyBoundary()` —— 它后面接的就是离别动画那条链路。
+ */
+data object CrossGalaxyBoundary : DebugCommand
+
+/**
+ * 只烘一次内部天图（`galaxy sky [星系id]`），不换天、不动场景。
+ *
+ * 为什么要它：天图烘焙平时只在**真实跃迁**的预取 / 换天路径里触发，而模拟器里
+ * 走完一次真实跃迁要几十秒对齐 + 充能。这条指令把"烘焙"单独拎出来，
+ * 用来验证新积分器的出图与耗时，不会把天球永久换掉。
+ *
+ * @param galaxyId 要烘的星系 id；`null` = 用一个固定的演示 id
+ */
+data class BakeGalaxySky(val galaxyId: String?) : DebugCommand
+
+/**
+ * 把某个星系的天图**当场判成烘不出来**（`sky fail [星系id]`），用来在模拟器上验失败分支。
+ *
+ * 为什么要它：[ProceduralSkyFallback] 的失败支路（改黑底）只有在 `GalaxySkyTextureCache`
+ * 真的生成失败时才会走到，而生成失败要 OOM / 参数越界才发生 —— 模拟器上无法用普通操作触发。
+ * 没有这条注入，"烘不出来不保留上一颗星系的天"就只能是 JVM 单测里的结论。
+ *
+ * **调试后门**：只改缓存里的失败标记，不碰产品路径；`null` = 用当前已应用的程序化星系。
+ *
+ * @param galaxyId 要判失败的程序化星系 id；`null` = 当前窗外那颗
+ */
+data class SkyBakeFail(val galaxyId: String?) : DebugCommand
+
+/**
+ * 打一行天球跟随状态（`sky follow status`）。
+ *
+ * 为什么要它：天球跟随只在**真实跃迁**里推进，而模拟器走完一次跃迁要几十秒。
+ * 这条指令把"现在跟到哪、窗外是哪张桶、要不要重烘"直接读出来 —— 没有它，
+ * 判断 `SKY-FOLLOW` 是否真的在动只能靠一整套跃迁的日志。
+ *
+ * 只读，不改任何状态。
+ */
+object ShowSkyFollowStatus : DebugCommand
+
+/**
+ * 当场把窗外切到**程序化档**（`sky procedural`），不等真实跃迁抵达。
+ *
+ * 与编译开关 `DEBUG_PROCEDURAL_SKY_DEMO` 走同一个函数（`runProceduralSkyDemo`），
+ * 区别只是"什么时候触发"：开关在开局、指令在你想看的时候。
+ * 为什么需要指令版：验天球跟随时要先有一个能飞的行星系 + 程序化窗外，
+ * 走真实跃迁要几十秒且模拟器无法自动输入；改开关意味着每验一次重装一次。
+ *
+ * 不改飞行状态与落点，只改窗外（含闪光切换）。
+ */
+object ApplyProceduralSkyProbe : DebugCommand
+
 
     /**
      * 假设眼睛在**窗心沿法线偏移**某距离处，问每扇窗会判成哪一侧
@@ -500,6 +1559,25 @@ sealed interface DebugCommand {
      */
     data class SetGazeHalfAngle(val degrees: Float) : DebugCommand
 
+    /**
+     * 打开 / 关闭「开启虚拟天体」（`virtual on|off`，**调试用**），无参数 = 打一行读数。
+     *
+     * ## 为什么需要它
+     *
+     * 「开启虚拟天体」决定**停靠层级**：开着时团 / 星系一定展开出成员，抵达只是航点；
+     * 关掉之后才可能停在团 / 星系本身（`WarpDescent.isDockingTerminal`）。
+     * 而切换入口只在**平板设置页**，模拟器的空间面板收不到注入事件（KB C13），
+     * 于是"60° 停靠构图"这条路径在模拟器上根本走不到 —— 除非先在这里拨一下。
+     *
+     * 走的是 [com.spacetraveler.settings.UniverseDataSettings.setVirtualBodiesEnabled]
+     * 这**同一条写路径**（会写进偏好文件），不是旁路开关；切换只影响下一段锁定 / 跃迁，
+     * 已停靠的位置不变（与产品口径一致）。
+     *
+     * @param enabled `true` = 允许生成物进入目标链；`false` = 只用真实数据（可停在团 / 星系）；
+     *   `null` = 只读，不改
+     */
+    data class SetVirtualBodies(val enabled: Boolean?) : DebugCommand
+
     /** 打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）。 */
     data object LightStatus : DebugCommand
 
@@ -547,6 +1625,40 @@ sealed interface DebugCommand {
 
     /** 清空资源监视器的峰值与帧统计（`res reset`），从零开始统计一段新的负载。 */
     data object ResetResourcePeaks : DebugCommand
+
+    /**
+     * 把**红移 / 蓝移水幕**相对船头翻 180°（`shear curtain flip|normal`，**调试用**）。
+     *
+     * ## 为什么需要它
+     *
+     * 水幕的"前蓝 / 后红"是按**航向**分的：蓝色一片扣在船头 15° 锥里、红色扣在船尾。
+     * 舷窗是房间里的固定物，而飞船转向时整片星空会跟着转（`skyRotation`），
+     * 于是**模拟器这间房里唯一那扇窗永远朝着航向看** —— 背后那片红幕没有窗口能看见。
+     *
+     * 这条指令把水幕的朝向整体翻 180°，让同一扇窗看见红幕，用来核对
+     * "红色那半片是不是也按 `(1−t²)` 淡出、边缘是不是也破碎"。
+     * **它验的是遮挡关系与色表，不能替代真机上"掉头看船尾"的观感验收。**
+     *
+     * @param flipped `true` = 翻转（船尾那片红幕转到船头方向）；`false` = 恢复常态
+     */
+    data class SetShearCurtainFlip(val flipped: Boolean) : DebugCommand
+
+    /**
+     * 只把**水幕**按某一档画（`shear tier <档位名|auto>`，**调试用**）。
+     *
+     * ## 为什么不能直接用 `tier`
+     *
+     * `tier` 改的是真实档位，而跃迁途中档位由速度带决定：实测强制写 `jump_observable`
+     * 之后**下一个状态回读就已经退回 `jump_intergalactic`**（档位控制器按速度带重算）。
+     * 于是"档越高、边缘越破碎"这条观感在模拟器上根本没法 A/B。
+     *
+     * 这条指令只覆盖**画水幕用的那个档位**（`WarpRedshiftCurtain.build(tier = ...)`），
+     * 不动飞行状态、不动速度、不动真实档位。所以可以停在同一个姿态、同一段星空下，
+     * 逐档连拍比较破碎幅度与泼洒长度。
+     *
+     * @param tier 覆盖用的档位；`null` = 用真实档位（`auto`）
+     */
+    data class SetShearCurtainTier(val tier: ThrottleTier?) : DebugCommand
 }
 
 /**
@@ -571,6 +1683,14 @@ enum class TabletAppTarget {
 
     /** 系统设置（星空画质）。 */
     SETTINGS,
+
+    /**
+     * 操作说明页。
+     *
+     * 它不是主屏图标：产品路径是「设置 → 操作说明」，这里单列一条是为了
+     * 模拟器上能直达（设置页按钮点不到，KB C13）并验「返回退到设置」。
+     */
+    HELP,
 }
 
 /**
@@ -606,12 +1726,51 @@ fun DebugCommand.describe(): String =
     when (this) {
         is DebugCommand.PlaceNearPlanet ->
             String.format(Locale.US, "planet 半角=%.2f° 行星球=%s", halfAngleDegrees, planetIndex)
+        is DebugCommand.PlaceAtSurface ->
+            String.format(
+                Locale.US,
+                "land 高度=%.1fm 行星序=%s%s",
+                altitudeM,
+                planetIndex,
+                if (latitudeDeg != null && longitudeDeg != null) {
+                    String.format(Locale.US, " 落点=%.3f°,%.3f°", latitudeDeg, longitudeDeg)
+                } else {
+                    " 落点=默认"
+                },
+            )
+        is DebugCommand.SetSunPhase ->
+            phaseDegrees?.let { String.format(Locale.US, "sun phase %.0f°", it) } ?: "sun phase auto"
+        is DebugCommand.SetTerrainRelief -> "relief $reliefId"
+        is DebugCommand.PlaceNearMoon ->
+            String.format(Locale.US, "moon 半角=%.2f° 卫星序=%s", halfAngleDegrees, moonIndex)
         is DebugCommand.PlaceNearCenterBody ->
             String.format(Locale.US, "star 距离=%.5fAU", distanceAu)
-        DebugCommand.PlaceAtCenterBodySurface -> "nearstar"
+        is DebugCommand.PlaceAtCenterBodySurface ->
+            altitudeM?.let { String.format(Locale.US, "surface 离地=%.1fm", it) } ?: "nearstar"
         is DebugCommand.PlaceAtArrival ->
             String.format(Locale.US, "arrival 主星半角=%.2f°", halfAngleDegrees)
+        DebugCommand.ArriveBlackHoleTest -> "bh 黑洞测试行星系"
         is DebugCommand.SetTier -> "tier ${tier.name}"
+        is DebugCommand.LockTier -> "tier lock ${tier.name}"
+        is DebugCommand.HoldTier -> "tier hold ${tier.name}"
+        DebugCommand.ClearTierOverride -> "tier auto"
+        DebugCommand.ShipOpsStatus -> "shipops status"
+        is DebugCommand.ShipOpsTier -> "shipops tier ${tier.name}"
+        DebugCommand.ShipOpsAbort -> "shipops abort"
+        is DebugCommand.TargetFind -> "target find ${query}"
+        is DebugCommand.TargetLock -> "target lock ${query}"
+        is DebugCommand.TargetAngle -> "target angle ${query ?: "（当前锁定）"}"
+        DebugCommand.SurfaceWhere -> "surface where"
+        is DebugCommand.SurfaceAttitudeCommand -> String.format(
+            Locale.US,
+            "surface attitude 航向=%.1f° 俯仰=%.1f° 翻滚=%.1f°",
+            headingDegrees,
+            pitchDegrees,
+            rollDegrees,
+        )
+        is DebugCommand.HoverSurface ->
+            String.format(Locale.US, "landing hover %.1fm", altitudeM)
+        is DebugCommand.WarpLock -> "warp lock ${targetId}"
         is DebugCommand.SetThrottleLever ->
             String.format(Locale.US, "lever %.2f", position)
         is DebugCommand.Turn ->
@@ -624,6 +1783,7 @@ fun DebugCommand.describe(): String =
             )
         is DebugCommand.Face -> "face ${target.name} 下标=$bodyIndex"
         DebugCommand.Status -> "status"
+        DebugCommand.DiscAtlasStatus -> "disc atlas"
         is DebugCommand.SetHomePanelVisible -> "panel ${if (visible) "show" else "hide"}"
         is DebugCommand.SetTabletVisible -> "tablet ${if (visible) "show" else "hide"}"
         is DebugCommand.OpenTabletApp -> "tablet ${app.name.lowercase(Locale.US)}"
@@ -655,13 +1815,39 @@ fun DebugCommand.describe(): String =
             }
         DebugCommand.HudStatus -> "hud status"
         DebugCommand.ReleaseHudGrab -> "hud release"
+        DebugCommand.LandingDiskStatus -> "hologram status"
+        is DebugCommand.CenterLandingDisk ->
+            "hologram ${if (centered) "center" else "default"}"
+        DebugCommand.LandingModeStatus -> "landing status"
+        DebugCommand.StartLanding -> "landing start"
+        DebugCommand.CancelLanding -> "landing cancel"
+        DebugCommand.TakeoffLanding -> "landing takeoff"
+        DebugCommand.RouteStatus -> "route status"
+        DebugCommand.StopRoute -> "route stop"
+        is DebugCommand.StartRoute ->
+            "route start 航点=${plan.waypointCount} 首个=${plan.waypointAt(0)?.bodyLabel ?: "—"}"
+        DebugCommand.RouteDraftStatus -> "route draft"
+        is DebugCommand.AddRouteWaypoint -> "route add $query"
+        is DebugCommand.RemoveRouteWaypoint -> "route remove $number"
+        DebugCommand.ClearRouteDraft -> "route clear"
+        DebugCommand.StartDraftRoute -> "route start（草稿）"
         DebugCommand.NavStatus -> "nav status"
+        is DebugCommand.SetNavLinesVisible ->
+            when (visible) {
+                true -> "nav lines on"
+                false -> "nav lines off"
+                null -> "nav lines auto"
+            }
+        is DebugCommand.LockSystemBody ->
+            "nav lock ${bodyIndex}"
         is DebugCommand.SetNavSphereRadius ->
             String.format(Locale.US, "nav radius %.2fm", radiusM)
         is DebugCommand.SetNavTargetVisibleRange ->
             String.format(Locale.US, "nav target visible %.1f°", halfAngleDegrees)
         is DebugCommand.SetNavTargetPreview -> "nav target preview ${if (active) "on" else "off"}"
         is DebugCommand.SetNavPortalMirror -> "nav portal ${if (enabled) "on" else "off"}"
+        is DebugCommand.SetCloudDomeVisible -> "sky cloud ${if (visible) "on" else "off"}"
+        is DebugCommand.SetCloudPuffsVisible -> "sky puffs ${if (visible) "on" else "off"}"
         is DebugCommand.SetNavAnchorVisible -> "nav anchor ${if (visible) "show" else "hide"}"
         is DebugCommand.PlaceNavAnchor ->
             String.format(Locale.US, "nav anchor place 前向=%s", forwardM?.let { "%.2fm".format(Locale.US, it) } ?: "默认")
@@ -682,12 +1868,120 @@ fun DebugCommand.describe(): String =
         DebugCommand.AimNavReticleAtWindow -> "nav aim window"
         DebugCommand.FaceNavAnchorAtLargestWindow -> "nav face window"
         DebugCommand.PortholeSideStatus -> "porthole side"
+        DebugCommand.PortholeListStatus -> "porthole list"
+        DebugCommand.PortholeUndo -> "porthole undo"
+        DebugCommand.PortholeRedo -> "porthole redo"
+        is DebugCommand.PortholeStack -> "porthole stack $count"
+        is DebugCommand.PortholeMove ->
+            String.format(Locale.US, "porthole move #%d (%.3f, %.3f) m", id, deltaXM, deltaYM)
+        is DebugCommand.PortholeAttach -> "porthole attach #$id $wallKind"
+        is DebugCommand.PortholeDelete -> "porthole delete #$id"
+        DebugCommand.PortholeSaveNow -> "porthole save"
+        DebugCommand.PortholeClearSave -> "porthole clear"
+        DebugCommand.RoomScanStatusLine -> "room status"
+        DebugCommand.RoomSurfacesLine -> "room surfaces"
+        DebugCommand.RoomScanRetry -> "room retry"
+        DebugCommand.RoomScanUseDemo -> "room demo"
+        DebugCommand.StarMapStatus -> "starmap status"
+        is DebugCommand.SetStarMapLayerVisible ->
+            "starmap layer $layer ${if (visible) "on" else "off"}"
+        is DebugCommand.PlaceStarMap ->
+            String.format(Locale.US, "starmap place (%.2f, %.2f, %.2f)", xM, yM, zM)
+        is DebugCommand.SetStarMapViewRadius ->
+            String.format(Locale.US, "starmap view %.4f", viewRadiusMpc)
+        is DebugCommand.OrbitStarMap ->
+            String.format(Locale.US, "starmap orbit (%.1f°, %.1f°)", deltaYawDegrees, deltaPitchDegrees)
+        is DebugCommand.StarMapSearchQuery -> "starmap search $query"
+        is DebugCommand.LockStarMapTarget -> "starmap lock $query"
+        is DebugCommand.ToggleStarMapBookmark -> "starmap bookmark $idOrPgc"
+        is DebugCommand.StarMapNavStatus ->
+            if (clearHistory) "starmap history clear" else "starmap nav"
+        is DebugCommand.SetGalaxyModelProbeVisible ->
+            "galaxy model ${when (visible) { true -> "on"; false -> "off"; null -> "status" }}"
+        is DebugCommand.ShiftGalaxyModelProbe -> String.format(
+            Locale.US,
+            "galaxy model shift dy=%.3f%s",
+            deltaYM,
+            if (deltaZM == null) "" else String.format(Locale.US, " dz=%.3f", deltaZM),
+        )
+        is DebugCommand.TunePlanetSurfaceProbe -> buildString {
+            append("surface gpu")
+            visible?.let { append(' ').append(if (it) "on" else "off") }
+            product?.let { append(" product ").append(if (it) "on" else "off") }
+            halo?.let { append(" halo ").append(if (it) "on" else "off") }
+            debugMode?.let { append(" debug ").append(it) }
+            preset?.let { append(" preset ").append(it) }
+            if (visible == null && debugMode == null && preset == null && product == null && halo == null) {
+                append(" status")
+            }
+        }
+        is DebugCommand.TuneGalaxyDiskShader -> buildString {
+            append("galaxy disk")
+            blend?.let { append(" blend ").append(it) }
+            debugMode?.let { append(" debug ").append(it) }
+        }
+        is DebugCommand.ShowGalaxyDistanceChart ->
+            if (distancesM.isEmpty()) {
+                "galaxy chart ${when (visible) { true -> "on"; false -> "off"; null -> "status" }}"
+            } else {
+                "galaxy chart " + distancesM.joinToString(" ") { formatChartDistance(it) }
+            }
+        is DebugCommand.ShowDepthPrecisionChart -> buildString {
+            append("surface depth ")
+            if (distanceM != null) append(formatChartDistance(distanceM))
+            else append(when (visible) { true -> "on"; false -> "off"; null -> "status" })
+            if (nearBehind == true) append(" behind")
+            if (hostInRoom == true) append(" room")
+            if (separationM != null) append(" sep ${"%.4g".format(Locale.US, separationM)}")
+        }
+        is DebugCommand.ShowMillimeterTier -> buildString {
+            append("surface mm")
+            distanceM?.let { append(" distance ").append("%.4g".format(Locale.US, it)) }
+            incidenceCosine?.let { append(" cos ").append("%.4g".format(Locale.US, it)) }
+            angularTexelRad?.let { append(" angle ").append("%.4g".format(Locale.US, it * 1_000.0)) }
+            usedNormalOffsetMm?.let { append(" used ").append("%.4g".format(Locale.US, it)) }
+            if (placementOnly) append(" gap")
+        }
+        is DebugCommand.ShowTerrainPinning -> buildString {
+            append("surface pin")
+            if (run) append(" run")
+            hoverAltitudeM?.let { append(" alt ").append("%.4g".format(Locale.US, it)) }
+            cruiseAltitudeM?.let { append(" cruise ").append("%.4g".format(Locale.US, it)) }
+            framesPerPhase?.let { append(" frames ").append(it) }
+            slotCapacity?.let { append(" slots ").append(it) }
+        }
+    is DebugCommand.SetTerrainHorizon ->
+        if (elevationDeg == null) "horizon bake" else "horizon ${"%.1f".format(Locale.US, elevationDeg)}"
+    DebugCommand.ShowTerrainHorizon -> "horizon"
+    DebugCommand.RingStatus -> "ring"
+    is DebugCommand.SetTabletTextScale -> "textscale ${scale.name.lowercase(Locale.US)}"
+    DebugCommand.ShowTabletTextScale -> "textscale status"
+    is DebugCommand.SetAppLanguage -> "locale ${language.name.lowercase(Locale.US)}"
+    DebugCommand.ShowAppLanguage -> "locale status"
+    is DebugCommand.SetHorizonRingVisible -> "ring horizon ${if (visible) "on" else "off"}"
+    is DebugCommand.ApplyGraphicsPreset -> "preset ${preset.name.lowercase(Locale.US)}"
+    DebugCommand.ShowGraphicsPreset -> "preset status"
+    is DebugCommand.PlayGalaxyApproachDemo ->
+        "galaxy approach ${galaxyId ?: "当前目标"} ${"%.2f".format(Locale.US, speed)}×"
+    DebugCommand.StopGalaxyApproachDemo -> "galaxy approach off"
+    is DebugCommand.PlayGalaxyDepartureDemo ->
+        "galaxy leave ${galaxyId ?: "当前所在星系"} ${"%.2f".format(Locale.US, speed)}×"
+    DebugCommand.StopGalaxyDepartureDemo -> "galaxy leave off"
+    DebugCommand.ShowGalaxyBoundaryStatus -> "galaxy boundary status"
+    DebugCommand.CrossGalaxyBoundary -> "galaxy boundary cross"
+    is DebugCommand.BakeGalaxySky -> "galaxy sky ${galaxyId ?: "演示星系"}"
+        DebugCommand.ShowSkyFollowStatus -> "sky follow status"
+        DebugCommand.ApplyProceduralSkyProbe -> "sky procedural"
+        is DebugCommand.SkyBakeFail -> "sky fail ${galaxyId ?: "当前"}"
         is DebugCommand.PortholeSideProbe ->
             "porthole side 沿法线 ${"%.2f".format(normalOffsetM)} m（正=房间内，负=房间外）"
         is DebugCommand.PortholeSideProbeAt ->
             String.format(Locale.US, "porthole side (%.2f, %.2f, %.2f)", xM, yM, zM)
         is DebugCommand.ForcePortholeSide ->
             "porthole force ${when (fromRoom) { true -> "room"; false -> "back"; null -> "auto" }}"
+        is DebugCommand.SetShearCurtainFlip ->
+            "shear curtain ${if (flipped) "flip" else "normal"}"
+        is DebugCommand.SetShearCurtainTier -> "shear tier ${tier?.name ?: "auto"}"
         DebugCommand.RenderTierStatus -> "render tier"
         is DebugCommand.ForceWindowActivityTier ->
             "render tier force ${tier?.name ?: "auto"}"
@@ -696,6 +1990,8 @@ fun DebugCommand.describe(): String =
         DebugCommand.RenderGazeStatus -> "render gaze"
         is DebugCommand.SetGazePartition -> "render gaze ${if (enabled) "on" else "off"}"
         is DebugCommand.SetGazeHalfAngle -> String.format(Locale.US, "render gaze %.1f°", degrees)
+        is DebugCommand.SetVirtualBodies ->
+            "虚拟天体 ${when (enabled) { true -> "on"; false -> "off"; null -> "status" }}"
         DebugCommand.LightStatus -> "light status"
         is DebugCommand.SetSystemLightIntensity ->
             intensity?.let { String.format(Locale.US, "light intensity %.2f", it) } ?: "light intensity auto"

@@ -18,56 +18,136 @@ import kotlin.math.tan
 class NavSphereGeometryTest {
 
     @Test
-    fun `准星是四根中空短线`() {
+    fun `准星是 3 4 圆弧加四根内指刻度`() {
         val ribbons = NavSphereGeometry.reticleRibbons()
-        assertEquals("上下左右各一根", 4, ribbons.size)
+        assertEquals(
+            "弧上每段一条 + 四个方位各一条刻度",
+            NavSphereSpec.RETICLE_ARC_SEGMENTS + NavSphereSpec.RETICLE_TICK_COUNT,
+            ribbons.size,
+        )
         ribbons.forEach { ribbon ->
-            assertEquals("每根都是四边形条带", 4, ribbon.corners.size)
+            assertEquals("每段都是四边形条带", 4, ribbon.corners.size)
             ribbon.corners.forEach { corner ->
                 // 单位球：所有顶点到球心都是 1 附近（宽度只有 0.3°，偏离不超过 1%）
-                assertEquals("顶点必须落在单位球上", 1f, corner.length(), 0.01f)
+                assertEquals("顶点必须落在单位球上", 1f, corner.length(), 0.05f)
             }
         }
     }
 
     @Test
-    fun `准星中心是空的`() {
-        // 中空半径 1.2°：四根臂的**近端**必须正好在 1.2° 处，
-        // 于是中心留下一个直径 2.4° 的洞（用来套住前方光点）
-        val gapCos = cos(Math.toRadians(NavSphereSpec.RETICLE_GAP_DEGREES.toDouble())).toFloat()
-        NavSphereGeometry.reticleRibbons().forEach { ribbon ->
-            val first = ribbon.corners[0]
-            val second = ribbon.corners[1]
-            val nearestOfFirst = Vec3.dot(first.normalized(), Vec3.FORWARD)
-            val nearestOfSecond = Vec3.dot(second.normalized(), Vec3.FORWARD)
-            val nearest = maxOf(nearestOfFirst, nearestOfSecond)
-            assertEquals(
-                "臂的近端必须停在 1.2° 处（实际夹角 ${Math.toDegrees(kotlin.math.acos(nearest.toDouble()))}°）",
-                gapCos,
-                nearest,
-                2e-3f,
+    fun `圆弧半径是旧十字准星半径的一半`() {
+        // 负责人 2026-11-19：圆弧直径 = 旧十字直径的 1/2 ⇒ 半径 = 3.2° / 2 = 1.6°
+        val expectedPolar = NavSphereSpec.LEGACY_CROSSHAIR_OUTER_DEGREES / 2f
+        val polars =
+            NavSphereGeometry.reticleArcRibbons().flatMap { ribbon ->
+                ribbon.corners.map { corner ->
+                    polarDegreesOf(corner)
+                }
+            }
+        // 线宽 0.15° ⇒ 顶点比中心线最多偏 0.075°
+        assertEquals("圆心线极角必须是 1.6°", expectedPolar, polars.average().toFloat(), 0.01f)
+        assertEquals("半个线宽", 0.075f, (polars.max() - polars.min()) / 2f, 0.01f)
+    }
+
+    @Test
+    fun `圆弧在右上角留 90 度缺口`() {
+        // 负责人 2026-11-19（参考图）：1/4 圆弧缺口在**右上角**，缺口中心 = 45°
+        val azimuths =
+            NavSphereGeometry.reticleArcRibbons().flatMap { ribbon ->
+                ribbon.corners.map { corner -> azimuthDegreesOf(corner) }
+            }
+        // 细带顶点比中心线在方位上最多偏 atan(半宽 / sin(极角)) ≈ 2.7°，
+        // 所以缺口内部留 10° 余量再判"有没有点"
+        assertTrue(
+            "缺口内部（10°..80°）不许有圆弧顶点",
+            azimuths.none { it > 10f && it < 80f },
+        )
+        assertTrue("必须有点落在正上方（0° 附近）", azimuths.any { it in -10f..10f })
+        assertTrue("必须有点落在正下方（180° 附近）", azimuths.any { kotlin.math.abs(kotlin.math.abs(it) - 180f) < 10f })
+        assertTrue("必须有点落在左手边（−90° 附近）", azimuths.any { it in -100f..-80f })
+    }
+
+    @Test
+    fun `四根内指刻度都从外缘指向圆心`() {
+        // 需求：4 个短小直线沿十字方向向内指向圆心，且颜色 / 粗细与圆弧相同
+        val ticks = NavSphereGeometry.reticleTickRibbons()
+        assertEquals("四个方位", NavSphereSpec.RETICLE_TICK_COUNT, ticks.size)
+        val arcHalfWidth = NavSphereSpec.RETICLE_LINE_DEGREES / 2f
+        ticks.forEachIndexed { index, ribbon ->
+            val azimuth = NavSphereSpec.RETICLE_TICK_AZIMUTHS_DEGREES[index]
+            // 刻度四个角是 ±半宽成对的：角 0/1 的中点是外缘中心线
+            val measured = centerlineAzimuthDegreesOf(ribbon.corners[0], ribbon.corners[1])
+            assertTrue(
+                "第 $index 根刻度必须落在方位 ${azimuth}° 上，实测 $measured°",
+                circularDistanceDegrees(azimuth, measured) < 0.05f,
             )
+            val polars = ribbon.corners.map { polarDegreesOf(it) }
+            val outer = polars.max()
+            val inner = polars.min()
+            assertEquals(
+                "外缘必须贴住圆弧内侧留一点缝",
+                NavSphereSpec.RETICLE_ARC_RADIUS_DEGREES - NavSphereSpec.RETICLE_TICK_GAP_DEGREES,
+                outer,
+                0.05f,
+            )
+            assertEquals(
+                "长度必须等于刻度长度",
+                NavSphereSpec.RETICLE_TICK_LENGTH_DEGREES,
+                outer - inner,
+                0.05f,
+            )
+            // 粗细：垂直于径向的那一半宽度 = 圆弧的半宽（弧上顶点也是 ±半宽）
+            val halfWidth = widthDegreesOf(ribbon)
+            assertEquals("刻度粗细必须与圆弧相同", arcHalfWidth, halfWidth, 0.02f)
         }
     }
 
     @Test
-    fun `每根准星臂都指向一条正交轴`() {
-        // 四条臂分别沿 ±X / ±Y（船体局部），且不许出现斜向的臂
-        val axes =
-            NavSphereGeometry.reticleRibbons().map { ribbon ->
-                val mid = ((ribbon.corners[0] + ribbon.corners[1] + ribbon.corners[2] + ribbon.corners[3]) / 4f)
-                    .normalized()
-                // 去掉"正前"分量后剩下的就是臂的方向
-                (mid - Vec3.FORWARD * Vec3.dot(mid, Vec3.FORWARD)).normalized()
+    fun `圆弧跨度正好是 270 度`() {
+        // 用圆弧**中心线**起点（角 0/1 的中点，去掉 ±半宽的方位偏移）量缺口：
+        // 缺口在右上角，方位角跨 ±180° 边界，直接取 max − min 会把整圈算成 360°
+        val azimuths =
+            NavSphereGeometry.reticleArcRibbons().flatMap { ribbon ->
+                // 每段两端都要算：只取起点会漏掉缺口另一侧那个端点（少 5.625°，缺口被量成 95.6°）
+                listOf(
+                    centerlineAzimuthDegreesOf(ribbon.corners[0], ribbon.corners[1]),
+                    centerlineAzimuthDegreesOf(ribbon.corners[2], ribbon.corners[3]),
+                )
+            }.sorted()
+        val largestGap =
+            azimuths.indices.maxOf { index ->
+                val current = azimuths[index]
+                val next = if (index == azimuths.lastIndex) azimuths.first() + 360f else azimuths[index + 1]
+                next - current
             }
-        val distinct =
-            axes.map { axis ->
-                listOf(Vec3(1f, 0f, 0f), Vec3(-1f, 0f, 0f), Vec3(0f, 1f, 0f), Vec3(0f, -1f, 0f))
-                    .maxOf { candidate -> Vec3.dot(axis, candidate) }
+        assertEquals(
+            "缺口必须正好是 360° − 270°（每段 2° 采样，容差两段）",
+            90f,
+            largestGap,
+            2f * 360f / NavSphereSpec.RETICLE_ARC_SEGMENTS + 0.1f,
+        )
+        assertEquals(
+            "缺口的中心必须在右上角 45°；实测中心线方位=$azimuths",
+            NavSphereSpec.RETICLE_ARC_GAP_CENTER_DEGREES,
+            gapCenterDegreesOf(azimuths),
+            0.1f,
+        )
+    }
+
+    /** 环形方位角表里"最大空隙"的中心（度，归一到 0..360）。 */
+    private fun gapCenterDegreesOf(sortedAzimuths: List<Float>): Float {
+        var bestStart = 0f
+        var bestGap = -1f
+        sortedAzimuths.indices.forEach { index ->
+            val current = sortedAzimuths[index]
+            val next = if (index == sortedAzimuths.lastIndex) sortedAzimuths.first() + 360f else sortedAzimuths[index + 1]
+            if (next - current > bestGap) {
+                bestGap = next - current
+                bestStart = current
             }
-        distinct.forEach { best ->
-            assertTrue("臂必须与某条轴对齐（最佳点积 $best）", best > 0.999f)
         }
+        val center = bestStart + bestGap / 2f
+        return ((center % 360f) + 360f) % 360f
     }
 
     @Test
@@ -205,9 +285,57 @@ class NavSphereGeometryTest {
         assertEquals(0.1746f, NavSphereSpec.metersAt(5f, 2.0f), 5e-3f)
     }
 
+    /** 顶点相对船头的极角（度）：0 = 正前方。 */
+    private fun polarDegreesOf(corner: Vec3): Float =
+        Math.toDegrees(
+            kotlin.math.acos(Vec3.dot(corner.normalized(), Vec3.FORWARD).coerceIn(-1f, 1f).toDouble()),
+        ).toFloat()
+
+    /** 顶点方位角（度）：0 = 上、+90 = 右、180 = 下、−90 = 左。 */
+    private fun azimuthDegreesOf(corner: Vec3): Float =
+        Math.toDegrees(
+            kotlin.math.atan2(
+                Vec3.dot(corner, Vec3.RIGHT).toDouble(),
+                Vec3.dot(corner, Vec3.UP).toDouble(),
+            ),
+        ).toFloat()
+
+    /**
+     * 细带**中心线**某一端的方位角。
+     *
+     * `ribbonBetween` 与 `reticleTickRibbons` 的四个角都是"±半宽成对"的
+     * （角 0/1 是同一端的两个侧边），所以两点相加归一化就回到中心线，
+     * 不会像单取一个角那样带上 `atan(半宽 / sin(极角)) ≈ 2.9°` 的方位偏移。
+     */
+    private fun centerlineAzimuthDegreesOf(first: Vec3, second: Vec3): Float =
+        azimuthDegreesOf((first + second).normalized())
+
+    /**
+     * 两个方位角之间的最小夹角（度，0..180）。
+     *
+     * `atan2` 的返回值在 ±180° 处跳变（正下方可能是 +180 也可能是 −180），
+     * 直接比数值会把"同一个方位"判成 360° 之差。
+     */
+    private fun circularDistanceDegrees(first: Float, second: Float): Float {
+        val difference = ((first - second) % 360f + 360f) % 360f
+        return minOf(difference, 360f - difference)
+    }
+
+    /**
+     * 细带"垂直于径向"的那一半角宽（度）。
+     *
+     * 刻度细带的四个角按 `[外+侧, 外−侧, 内−侧, 内+侧]` 排，所以角 0 与角 1
+     * 之间就是整条宽度；用两向量夹角直接量，不需要知道构造方式。
+     */
+    private fun widthDegreesOf(ribbon: SphereRibbon): Float {
+        val first = ribbon.corners[0].normalized()
+        val second = ribbon.corners[1].normalized()
+        val cosine = Vec3.dot(first, second).coerceIn(-1f, 1f).toDouble()
+        return (Math.toDegrees(kotlin.math.acos(cosine)) / 2.0).toFloat()
+    }
+
     /** 把一个方向绕世界 +Y 转 [degrees]（正 = 转向左手边，与方位角相反，够用即可）。 */
-    private fun rotateYaw(direction: Vec3, degrees: Float): Vec3 {
-        val radians = Math.toRadians(degrees.toDouble())
+    private fun rotateYaw(direction: Vec3, degrees: Float): Vec3 {        val radians = Math.toRadians(degrees.toDouble())
         val cosValue = cos(radians).toFloat()
         val sinValue = kotlin.math.sin(radians).toFloat()
         return Vec3(

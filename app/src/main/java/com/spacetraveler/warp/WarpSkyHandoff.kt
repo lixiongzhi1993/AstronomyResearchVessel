@@ -28,8 +28,8 @@ object WarpSkyHandoff {
     /**
      * 一帧的天空交接动作。
      *
-     * @param prefetchGalaxyId 应后台预烘的目标星系；`null` = 不用烘
-     * @param commitProceduralGalaxyId 窗口已开、应闪光换上的程序化天星系；`null` = 本帧不提交
+ * @param prefetchGalaxyId 应后台预烘的目标星系；`null` = 不用烘
+ * @param commitProceduralGalaxyId 白闪峰值那一帧、应闪光换上的程序化天星系；`null` = 本帧不提交
      * @param approachImpostor 窗口前的远方星系 impostor；`null` = 清掉 / 不显示
      */
     data class Decision(
@@ -51,6 +51,13 @@ object WarpSkyHandoff {
         val direction: Vec3,
         val halfAngleDegrees: Float,
         val progress: Double,
+        /**
+         * 亮度倍率 `0..1`：显形段的"光斑变暗"就是靠它。
+         *
+         * 默认 `1` = 满亮（窗口前的远方星系、光点 / 光斑段）。降到 0 时占位完全消失，
+         * 底下的 3D 模型正好露出来。
+         */
+        val brightness: Float = 1f,
     )
 
     /**
@@ -59,9 +66,11 @@ object WarpSkyHandoff {
      * @param currentGalaxyId 飞船当前所在星系（[WarpLocation.galaxyId]）；虚空为 `null`
      * @param destinationGalaxyId 预测落点所属星系；无法定星系时为 `null`（团外虚空等）
      * @param destinationDirection 目标方向（天球）；`null` 则不画 impostor
-     * @param homeGalaxyId 母星系（照片档）；默认银河系
+     * @param homeGalaxyId 母星系（母星系档）；默认银河系
      * @param isInTransit 是否已在跃迁途中
      * @param isWithinCaptureWindow 10 s 退出窗口是否已开
+     * @param skySwapDue 本帧是否到了**白闪峰值那一帧**（`WarpApproachTimeline` 的 `SKY_SWAP` 段）：
+     *   换天必须藏在这一帧里，而不是窗口一开就换 —— 窗口期窗外还在演"光点 → 光斑 → 模型贴脸"
      * @param overshot 是否已越过目标（越过则不再交接落点天）
      * @param matchingSecondsLeft 距离匹配剩余秒；`null` = 不在匹配段
      * @param alreadyAppliedProceduralGalaxyId 窗外已绑的程序化天星系；未绑为 `null`
@@ -73,6 +82,7 @@ object WarpSkyHandoff {
         homeGalaxyId: String,
         isInTransit: Boolean,
         isWithinCaptureWindow: Boolean,
+        skySwapDue: Boolean = false,
         overshot: Boolean,
         matchingSecondsLeft: Double?,
         alreadyAppliedProceduralGalaxyId: String?,
@@ -84,7 +94,7 @@ object WarpSkyHandoff {
         val commit =
             if (
                 needsProcedural &&
-                    isWithinCaptureWindow &&
+                    skySwapDue &&
                     !overshot &&
                     destinationGalaxyId != alreadyAppliedProceduralGalaxyId
             ) {

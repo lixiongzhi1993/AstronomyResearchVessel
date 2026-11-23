@@ -82,6 +82,27 @@ class SystemCenterTest {
         assertTrue("光度 ${system.centerLuminositySolar} L☉ 应在 0.1–1 之间", system.centerLuminositySolar in 0.1..1.0)
     }
 
+    // ── 白矮星 ──
+
+    @Test
+    fun `白矮星的半径与温度是简并残骸的量级`() {
+        val radiusSolar =
+            SystemCenterKind.WHITE_DWARF_RADIUS_KM / SystemCenterKind.KILOMETERS_PER_SUN_RADIUS
+        assertEquals(radiusSolar, SystemCenterKind.WHITE_DWARF.radiusSolar(0.6), 1e-18)
+        assertEquals(SystemCenterKind.WHITE_DWARF_TEMPERATURE_K, SystemCenterKind.WHITE_DWARF.temperatureK(0.6), 0.0)
+        assertEquals(SystemCenterKind.WHITE_DWARF_MASS_SOLAR, SystemCenterKind.massSolar(SystemCenterKind.WHITE_DWARF, 1.0), 0.0)
+        // 半径约 0.01 R☉（与地球同量级），远小于任何主序星
+        assertTrue("白矮星半径应 < 0.02 R☉（实际 $radiusSolar）", radiusSolar < 0.02)
+    }
+
+    @Test
+    fun `白矮星是致密天体且光度远低于太阳`() {
+        assertTrue(SystemCenterKind.WHITE_DWARF.isCompact)
+        val luminosity = SystemCenterKind.WHITE_DWARF.luminositySolar(0.6)
+        // 12 000 K + 0.01 R☉ ≈ 2×10⁻³ L☉：暗但可辨认，不是 0
+        assertTrue("白矮星光度 $luminosity 应在 1e-4…1e-2 之间", luminosity in 1e-4..1e-2)
+    }
+
     // ── 黑洞 ──
 
     @Test

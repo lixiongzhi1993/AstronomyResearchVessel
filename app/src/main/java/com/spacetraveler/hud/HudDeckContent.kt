@@ -1,5 +1,7 @@
 package com.spacetraveler.hud
 
+import com.spacetraveler.readout.ReadoutTexts
+
 /**
  * 四面板里**一块**面板的读数行（已格式化，可直接画 / 可直接打印）。
  *
@@ -70,16 +72,20 @@ data class HudPanelContent(
  * | 槽位 | 内容 | 为什么放这里 |
  * | --- | --- | --- |
  * | 左上 [HudPanelSlot.NAVIGATION] | 锁定目标 + 本系行星行（最多 3 条，可注视锁定） | 左上是"去哪"的问题，锁定动作用左手边的面板最顺手 |
- * | 左下 [HudPanelSlot.FLIGHT] | 档位 / 速度 / 越界档进度 | 与油门同一侧；低头看读数不挡前方 |
+ * | 左下 [HudPanelSlot.FLIGHT] | 档位 / 速度 + **航线进度** | 与油门同一侧；航线在执行时是在推油门，进度写在油门旁边才读得顺 |
  * | 右上 [HudPanelSlot.CELESTIAL] | 最近天体 + 干扰 / 逃逸锥 | 天体与干扰是同一件事的两面（被谁挡、能不能升档） |
- * | 右下 [HudPanelSlot.AUXILIARY] | 本系概况 + 预留占位 | 用户明确要求"未用上的用空面板占位" |
+ * | 右下 [HudPanelSlot.AUXILIARY] | 本系概况 + **跳过原因 / 提前结束原因** | 原来的"占位"行在 2026-11-23 换成真实内容（缺口 #16）：跳过与提前结束都是"船没按你想要的走"，属于辅助信息而不是飞行读数 |
  *
  * 五条基础读数**全部保留**，只是从一块面板搬到四块 —— 没有任何一条被丢弃。
  *
  * @param snapshot 由 `HudSnapshot.of(...)` 产出的整组快照
+ * @param texts 界面语言文案（默认中文：日志与旧单测按中文判读）
  * @return 四个槽位 → 内容（四个键恒齐）
  */
-fun hudDeckContents(snapshot: HudSnapshot): Map<HudPanelSlot, HudPanelContent> {
+fun hudDeckContents(
+    snapshot: HudSnapshot,
+    texts: ReadoutTexts = ReadoutTexts.Chinese,
+): Map<HudPanelSlot, HudPanelContent> {
     val rows = snapshot.rows
     val target = rows.getOrNull(0)
     val tier = rows.getOrNull(1)
@@ -93,7 +99,7 @@ fun hudDeckContents(snapshot: HudSnapshot): Map<HudPanelSlot, HudPanelContent> {
         snapshot.planetRows.take(HudDeckLayout.MAX_LINE_COUNT - size).forEach { planet ->
             add(
                 HudPanelLine(
-                    label = "行星",
+                    label = planet.kindLabel,
                     value = planet.name,
                     note = planet.detailText,
                     targetId = planet.id,
@@ -102,12 +108,23 @@ fun hudDeckContents(snapshot: HudSnapshot): Map<HudPanelSlot, HudPanelContent> {
             )
         }
         if (snapshot.planetRows.isEmpty()) {
-            add(HudPanelLine("本系", "不在行星系内", "锁定目标后朝它飞"))
+            add(HudPanelLine(texts.hudDeckSystemLabel, texts.hudDeckNoSystemValue, texts.hudDeckNoSystemNote))
         }
     }
 
     val flight = buildList {
         tier?.let { add(HudPanelLine(it.label, it.value, it.note)) }
+        // 航线进度（缺口 #16）：与油门同一侧。`route == null` 时不出这一行
+        // （旧快照 / 单测没提供读数，凭空写"未运行"会是假话）
+        snapshot.route?.let { route ->
+            add(
+                HudPanelLine(
+                    texts.hudDeckRouteLabel,
+                    route.progressValueText(texts),
+                    route.progressNoteText(texts),
+                ),
+            )
+        }
     }
 
     val celestial = buildList {
@@ -117,14 +134,42 @@ fun hudDeckContents(snapshot: HudSnapshot): Map<HudPanelSlot, HudPanelContent> {
 
     val auxiliary = buildList {
         system?.let { add(HudPanelLine(it.label, it.value, it.note)) }
-        add(HudPanelLine("模式", "占位", "后续接入新功能区"))
+        // 跳过 / 提前结束（缺口 #16）：这两条原先只进日志，玩家在舱内看不到
+        snapshot.route?.let { route ->
+            add(
+                HudPanelLine(
+                    texts.hudDeckSkipLabel,
+                    route.skipValueText(texts),
+                    route.skipNoteText(texts),
+                ),
+            )
+            route.abortReason?.let { reason ->
+                add(
+                    HudPanelLine(
+                        texts.hudDeckAbortLabel,
+                        texts.routeSkipReason(reason),
+                        texts.hudDeckAbortNote,
+                    ),
+                )
+            }
+        }
     }
 
     return mapOf(
-        HudPanelSlot.NAVIGATION to HudPanelContent("导航 · NAV", navigation.take(HudDeckLayout.MAX_LINE_COUNT), isAlert = false),
-        HudPanelSlot.FLIGHT to HudPanelContent("飞行 · FLY", flight, isAlert = false),
-        HudPanelSlot.CELESTIAL to HudPanelContent("天体 · SKY", celestial, isAlert = alert),
-        HudPanelSlot.AUXILIARY to HudPanelContent("辅助 · AUX", auxiliary, isAlert = false),
+        HudPanelSlot.NAVIGATION to
+            HudPanelContent(
+                texts.hudDeckNavigationTitle,
+                navigation.take(HudDeckLayout.MAX_LINE_COUNT),
+                isAlert = false,
+            ),
+        HudPanelSlot.FLIGHT to HudPanelContent(texts.hudDeckFlightTitle, flight, isAlert = false),
+        HudPanelSlot.CELESTIAL to HudPanelContent(texts.hudDeckCelestialTitle, celestial, isAlert = alert),
+        // 提前结束是失败分支，必须一眼看到；跳过本身是自动航线的正常分支，不染橙
+        HudPanelSlot.AUXILIARY to HudPanelContent(
+            texts.hudDeckAuxiliaryTitle,
+            auxiliary,
+            isAlert = snapshot.route?.isAlert() ?: false,
+        ),
     )
 }
 

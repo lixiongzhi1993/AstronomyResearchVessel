@@ -1,0 +1,1793 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// 行星表面材质（路径 B：片元着色器现画，取代 CPU 逐纹素 `colorInto`）。
+//
+// 这个场景里的 Plane 只是**材质的宿主**：运行时 Kotlin 侧用自己建的四边形
+// （object 空间 ±0.5、法线 +Z）配合这份材质，`fragPos` 来自
+// `ND_position_vector3` + `inputs:space = "object"`。Plane 的尺寸 / 朝向不影响出图。
+//
+// 端口顺序 = `planetSurface.glsl` 的形参顺序（KB 06 §4.0.4 第 2 条）。
+// **每个端口都必须有值或连线**：留空会让整份材质静默退化成空壳，而 `pack` 仍退出码 0。
+//
+// 默认值只是"有值"的占位，运行时全部由 `PlanetSurfaceShaderSurface.apply()` 覆写。
+def Xform "Root"
+{
+    reorder nameChildren = ["PlanetSurface", "PlanetSurfaceLite"]
+
+    def Plane "PlanetSurface" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/PlanetSurface/PlanetSurfaceMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "PlanetSurfaceMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/UnlitSurface.outputs:out>
+
+            // ─── P0 探针：贴图 → Custom Function 的**连线**（ADR-0024 §4 的 P0）────────
+            //
+            // 只回答一个问题：`ND_image_color3` 的颜色经**连线**进 Custom Function 之后，
+            // 是在**片元**阶段逐像素求值，还是退化成顶点插值（KB 06 §4.0.9 只验过顶点阶段）。
+            //
+            // 贴图 = 64×64 **单纹素棋盘**（Assets/probeCheckerboard64.png）。UV 由 object 空间
+            // position 的 x/y 现造（`MeshModel` 不暴露 UV 通道，KB 06 §4.0.5.1），
+            // 所以只要它逐像素求值，窗面就是一张逐像素棋盘：
+            //   逐像素棋盘 ⇒ 片元阶段 ⇒ 方案 C 成立；
+            //   四角平滑渐变 ⇒ 顶点插值（4 个顶点色插值）⇒ 转 ADR-0024 §6 的 P0′。
+            //
+            // 采样器刻意用 `closest`：`linear` 会在格边糊出过渡带，削弱"硬边 vs 渐变"这个判据。
+            // 判据档位 = GLSL 的 debug 18。
+            def Shader "ProbeImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeCheckerboard64.png@
+                string inputs:filtertype = "closest"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/ProbeUv.outputs:out>
+                color3f outputs:out
+            }
+
+            // object 空间位置：单位四边形的 ±0.5（单位米）。与 `CustomFunction` 的端口 1 同源。
+            def Shader "ProbePosition"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def Shader "ProbeExtractX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragPosVec.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "ProbeExtractY"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragPosVec.outputs:out>
+                int inputs:index = 1
+                float outputs:out
+            }
+
+            def Shader "ProbeCombine"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/ProbeExtractX.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/ProbeExtractY.outputs:out>
+                vector2f outputs:out
+            }
+
+            // uv = (position.x + 0.5, position.y + 0.5)：±0.5 正好映射到 [0,1]。
+            def Shader "ProbeUv"
+            {
+                uniform token info:id = "ND_add_vector2"
+                vector2f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/ProbeCombine.outputs:out>
+                float2 inputs:in2 = (0.5, 0.5)
+                vector2f outputs:out
+            }
+
+            // ─── P1 探针：节点图内算等距柱状 UV（ADR-0024 §4 的 P1 第一步）─────────────
+            //
+            // 目标：让**节点图自己**算出每像素命中点的经纬度，再映射到 `EarthSkin` 的口径
+            // （`u = (lon + π)/2π`、`v = (π/2 − lat)/π`，见 `EarthSkin.uvOf`）。
+            // 有了 uv，`ND_image_color3` 才能采等距柱状 DEM / 反照率 —— 这是方案 C 的入口。
+            //
+            // 链路与 `planetSurface*.glsl` 的主路径**逐项对应**（同一套 float32 运算）：
+            //   ray  = normalize(center + x·halfRight + y·halfUp)   ← object 空间 position（±0.5）
+            //   C    = 眼 → 球心（Stage，米）
+            //   disc = (ray·C)² − planeTerm，t = ray·C − √disc，hit = t·ray
+            //   dir  = (hit − C) 点乘天体三行基，再除以 |hit − C|
+            //   lat  = asin(dir.y)，lon = atan2(dir.x, dir.z)
+            //
+            // **为什么这些常量是独立节点**：节点图读不到 `CustomFunction` 自己的端口值，
+            // 未接线的节点输入才是可写参数（KB 06 §4.0.11，名字 = `<节点名>_<输入名>`）。
+            // 所以 8 个量由 Kotlin 逐个 `setParameter("Dem…_in1", …)` 写进来；
+            // 一个都没写时 UV 是固定无效值 ⇒ debug 19 整窗发红，不会"看起来对"。
+            //
+            // **为什么是 `add(x, 0)` 而不是 `ND_constant_*`**（BUG-0155，2026-11-20 实测）：
+            // 节点图里只要出现一个 `constant` 节点，`spatialbundle` 的 shader 生成就整份失败并
+            // **静默**降级 —— 任务退出码 0，但该材质的 `uniformValues` 变成 `{}`，
+            // 连原本正常的 `CustomFunction_Default_1..13` 也一起 `NO_ENTRY`。
+            // 恒等加法节点的输出 = 未接线的 `in1`，两者语义等价、且是已验证形态。
+
+            def Shader "DemCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemHalfRight"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemHalfUp"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemSphereCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemPlaneTerm"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemToBodyX"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemToBodyY"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemToBodyZ"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            // 片元在窗面里的横向坐标（object 空间 ±0.5）：与 `CustomFunction` 的 fragPos 同源。
+            def Shader "DemFragX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragPosVec.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "DemFragY"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragPosVec.outputs:out>
+                int inputs:index = 1
+                float outputs:out
+            }
+
+            def Shader "DemOffsetX"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHalfRight.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemFragX.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemOffsetY"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHalfUp.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemFragY.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemRayCenterPlusX"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemOffsetX.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemRayRaw"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRayCenterPlusX.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemOffsetY.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemRay"
+            {
+                uniform token info:id = "ND_normalize_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRayRaw.outputs:out>
+                vector3f outputs:out
+            }
+
+            // ray·C：眼在球外的标准二次方程里 = −b/2 的那一项。
+            def Shader "DemRayDotCenter"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRay.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemSphereCenter.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemRayDotSquared"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRayDotCenter.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRayDotCenter.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemDiscriminant"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRayDotSquared.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemPlaneTerm.outputs:out>
+                float outputs:out
+            }
+
+            // 负判别式在 GLSL 侧是"没打到球"（画天空）；这里夹到 0 只为不出 NaN，
+            // 这些像素由 debug 19 排除在对拍之外。
+            def Shader "DemDiscriminantClamped"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemDiscriminant.outputs:out>
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemDiscriminantRoot"
+            {
+                uniform token info:id = "ND_sqrt_float"
+                float inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemDiscriminantClamped.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemHitDistance"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRayDotCenter.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemDiscriminantRoot.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemHitStage"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRay.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitDistance.outputs:out>
+                vector3f outputs:out
+            }
+
+            // 命中点相对**球心**（不是相对眼睛）：与 GLSL 的 `hitStage - centerStage` 同义（BUG-0120）。
+            def Shader "DemHitToCenter"
+            {
+                uniform token info:id = "ND_subtract_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitStage.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemSphereCenter.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemBodyX"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitToCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemToBodyX.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemBodyY"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitToCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemToBodyY.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemBodyZ"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitToCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemToBodyZ.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemHitRadius"
+            {
+                uniform token info:id = "ND_magnitude_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitToCenter.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemSinLatitude"
+            {
+                uniform token info:id = "ND_divide_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemBodyY.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitRadius.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemSinLatitudeClamped"
+            {
+                uniform token info:id = "ND_clamp_float"
+                float inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemSinLatitude.outputs:out>
+                float inputs:low = -1
+                float inputs:high = 1
+                float outputs:out
+            }
+
+            def Shader "DemLatitude"
+            {
+                uniform token info:id = "ND_asin_float"
+                float inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemSinLatitudeClamped.outputs:out>
+                float outputs:out
+            }
+
+            // atan2 的端口名是 iny / inx（stdlib 定义），不是 in1 / in2。
+            // 经度口径与 `EarthSkin.uvOf` 一致：atan2(x, z)，+Z 是本初子午线。
+            def Shader "DemLongitude"
+            {
+                uniform token info:id = "ND_atan2_float"
+                float inputs:iny.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemBodyX.outputs:out>
+                float inputs:inx.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemBodyZ.outputs:out>
+                float outputs:out
+            }
+
+            // 1 / 2π = 0.15915494309189535
+            def Shader "DemLongitudeScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemLongitude.outputs:out>
+                float inputs:in2 = 0.15915494
+                float outputs:out
+            }
+
+            def Shader "DemU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemLongitudeScaled.outputs:out>
+                float inputs:in2 = 0.5
+                float outputs:out
+            }
+
+            // 1 / π = 0.3183098861837907
+            def Shader "DemLatitudeScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemLatitude.outputs:out>
+                float inputs:in2 = 0.31830989
+                float outputs:out
+            }
+
+            def Shader "DemV"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemLatitudeScaled.outputs:out>
+                float outputs:out
+            }
+
+            // P1 正式接 DEM 贴图时，`ND_image_color3.inputs:texcoord` 接这里。
+            def Shader "DemUv"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemV.outputs:out>
+                vector2f outputs:out
+            }
+
+            // ─── P2：按上面的 uv 采 DEM 灰度（ADR-0024 §4 的 P2）──────────────────
+            //
+            // 贴图内容**由 Kotlin 在运行时替换**（KB 06 §4.0.10：`<节点名>_file` →
+            // `TextureResource.create(bitmap)`），`.usda` 里的 `probeDemRamp.png` 只是占位：
+            // 万一运行时没换上，画面会出现 8 条灰带 —— 一眼能看出"贴图没进来"。
+            //
+            // 采样器必须在 `.usda` 里就写对（运行期换图**不改**采样器）：
+            // `linear`（分辨率低于像素密度时不要块状）+ `u = periodic`（经度环绕）+
+            // `v = clamp`（极点不环绕）。⚠️ 地址模式必须用 MaterialX 的词表：
+            // `wrap` 是 UsdUVTexture 的写法，写进 `ND_image_*` 会让整份材质生不出参数表
+            // （与 BUG-0155 同一类静默降级，2026-11-20 实测）。
+            def Shader "DemElevationImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUv.outputs:out>
+                color3f outputs:out
+            }
+
+            // ─── P2 追加：整幅 DEM 预览（GLSL debug 22）─────────────────────────
+            //
+            // 与 `DemElevationImage` 同一张图、同一个采样器，唯一区别是 uv：
+            // 这里用 object 空间的 position 铺满整幅等距柱状图（x → u、y 翻转 → v），
+            // 所以四边形上就是一张完整的世界高程图，海陆 / 南北 / 左右一眼可判。
+            def Shader "DemMapExtractX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragPosVec.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "DemMapExtractY"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragPosVec.outputs:out>
+                int inputs:index = 1
+                float outputs:out
+            }
+
+            // u = position.x + 0.5（in2 是未接线端口，默认 0.5）
+            def Shader "DemMapU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemMapExtractX.outputs:out>
+                float inputs:in2 = 0.5
+                float outputs:out
+            }
+
+            // v = 0.5 − position.y（v=0 在北，与 `EarthSkin.uvOf` 的 `0.5 − lat/π` 同向）
+            def Shader "DemMapV"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemMapExtractY.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemMapUv"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemMapU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemMapV.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemMapPreview"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemMapUv.outputs:out>
+                color3f outputs:out
+            }
+
+                        // ─── P3（N1）：法线需要的四个邻域 DEM 采样 ───────────────────────────
+            //
+            // `psNormalAt` 用中心差分求坡向，要在东 / 西 / 南 / 北四个偏移方向上各要一次高程。
+            // 偏移量在 **uv 空间**是常数（与纬度无关）：东移 `angularStep` 弧度 ⇒ Δu = step/(2πR)，
+            // 北移同理 ⇒ Δv = step/π。所以两个偏移由 Kotlin 每帧写进未接线输入
+            // （`DemUvOffsetU_in1` / `DemUvOffsetV_in1`），节点图只负责加减与采样。
+
+            def Shader "DemUvOffsetU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemUvOffsetV"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemUEast"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvOffsetU.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemUWest"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvOffsetU.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemVNorth"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemV.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvOffsetV.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemVSouth"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemV.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvOffsetV.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemUvEast"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUEast.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemV.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemUvWest"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUWest.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemV.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemUvNorth"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemVNorth.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemUvSouth"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemVSouth.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemNorthImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvNorth.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "DemSouthImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvSouth.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "DemEastImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvEast.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "DemWestImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvWest.outputs:out>
+                color3f outputs:out
+            }
+
+            // ─── P2-B4：真实反照率贴图（Earth albedo）──────────────────────────────
+            //
+            // 与 `DemElevationImage` 用**同一个 uv**（`DemUv`）与同一套采样器约定；
+            // 图上内容同样由 Kotlin 运行期替换（`AlbedoImage_file` ← `TextureResource`）。
+            // `.usda` 里留 `probeDemRamp.png` 当占位：既让离线编译能出参数表
+            // （缺 asset 会让整份材质静默降级，见 BUG-0155），又能在没换上时一眼看出 8 条灰带。
+            def Shader "AlbedoImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUv.outputs:out>
+                color3f outputs:out
+            }
+
+            // P3：这条天体是否走**真实高程**（DEM）通道（1 = 是）。
+            // 由 Kotlin 每帧写 `DemRealElevation_in1`；`0` 时着色器走原来的程序化高度场。
+            def Shader "DemRealElevation"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+// 对拍用：把 uv 原样送进 Custom Function（第三通道固定 1，便于区分"没画"）。
+            def Shader "DemUvColor"
+            {
+                uniform token info:id = "ND_combine3_color3"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemV.outputs:out>
+                float inputs:in3 = 1
+                color3f outputs:out
+            }
+
+            // object 空间位置 = 每像素在窗面里的归一化坐标（单位四边形，±0.5）。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "world"
+                vector3f outputs:out
+            }
+
+            // ─── 逐片元窗面坐标（BUG-0154 §10.6）──────────────────────────────
+            // `ND_position_vector3 space="object"` 在本平台**恒返回 0**（2026-11-23 实测：
+            // `debug 26` 整窗恒 0.5 ⇒ fragPos=0，一扇窗只有一条视线，DEM 只采到窗心一点）。
+            // 改为 world 空间位置减窗心、再投影到两条半轴单位向量上，得到与 object 空间
+            // 等价的 ±0.5 坐标。Kotlin 每帧写：`QuadCenter_in1`（窗心 Stage 坐标）、
+            // `RightUnit_in1` / `UpUnit_in1`（半轴单位向量）、
+            // `FragXScaled_in2` / `FragYScaled_in2`（0.5 / 半宽、0.5 / 半高）。
+            def Shader "QuadCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "FragOffset"
+            {
+                uniform token info:id = "ND_subtract_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/Position.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/QuadCenter.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "RightUnit"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "UpUnit"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "FragDotRight"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragOffset.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/RightUnit.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "FragDotUp"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragOffset.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/UpUnit.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "FragXScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragDotRight.outputs:out>
+                float inputs:in2
+                float outputs:out
+            }
+
+            def Shader "FragYScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragDotUp.outputs:out>
+                float inputs:in2
+                float outputs:out
+            }
+
+            def Shader "FragXVec"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/RightUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragXScaled.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "FragYVec"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/UpUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragYScaled.outputs:out>
+                vector3f outputs:out
+            }
+
+            // ─── 逐片元窗面坐标（BUG-0154 §10.7）────────────────────────────────
+            // 2026-11-23 复测结论：**这一版用 `ND_position_vector3 space="object"`**。
+            // 前一轮把它判成"恒 0"是在**材质缓存没清**的状态下测的（BUG-0135：`spatialbundle`
+            // 的 `MaterialCache` 键不含 GLSL/节点图内容），所以那批读数（object / world /
+            // `ND_texcoord_vector2` / `ND_geomcolor_color3` 四种通道全平）不能当判据；
+            // 清缓存重打包后生成的 `.mat` 里确实是 `planetSurface(FragPosVec_out, …)`，
+            // 说明端口 0 就是这里连的东西。`debug 26` 用于逐轮复核它是否逐片元。
+            // 另外两条已排除：`ND_texcoord_vector2`（`MeshModel` 收 `uv0`、运行期不送进着色器）、
+            // `ND_geomcolor_color3`（`getGeometryColor()` 在圆面上恒返回 (0.5, 0.5, 1)）。
+            def Shader "FragPosVec"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "outputs:Default_48"]
+
+                // 1 = fragPos（连线，不进参数表）
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/FragPosVec.outputs:out>
+
+                // 2 = 窗面中心相对眼睛（Stage，米）
+                float3 inputs:Default_1 = (0, 0, -1)
+                // 3 = 窗面半宽向量（Stage，米）
+                float3 inputs:Default_2 = (0.15, 0, 0)
+                // 4 = 窗面半高向量（Stage，米）
+                float3 inputs:Default_3 = (0, 0.1, 0)
+                // 5 = 眼睛 → 天体中心单位方向（Stage）
+                float3 inputs:Default_4 = (0, 0, -1)
+                // 6..8 = Stage → 天体 的三行基（单位基占位）
+                float3 inputs:Default_5 = (1, 0, 0)
+                float3 inputs:Default_6 = (0, 1, 0)
+                float3 inputs:Default_7 = (0, 0, 1)
+                // 9 = 指向主星的单位方向（天体坐标系）
+                float3 inputs:Default_8 = (0.35, 0.86, -0.37)
+                // 10..14 = 外观色板 5 段（线性光）
+                float3 inputs:Default_9 = (0.02, 0.09, 0.13)
+                float3 inputs:Default_10 = (0.12, 0.20, 0.28)
+                float3 inputs:Default_11 = (0.55, 0.47, 0.33)
+                float3 inputs:Default_12 = (0.16, 0.22, 0.10)
+                float3 inputs:Default_13 = (0.92, 0.92, 0.90)
+                // 15 = 天体半径（米）
+                float inputs:Default_14 = 6371000
+                // 16 = 眼睛到天体中心距离（米）
+                float inputs:Default_15 = 6371001
+                // 17 = 每像素地表米数（< 64 时调用方不许走本路径）
+                float inputs:Default_16 = 128
+                // 18 = 高程振幅（米，3σ）
+                float inputs:Default_17 = 6000
+                // 19 = 归一化高程 → 米 的系数
+                float inputs:Default_18 = 0.001
+                // 20 = 海平面（归一化 0–1）
+                float inputs:Default_19 = 0.46
+                // 21 = 海平面相对高程零点的偏移（米）
+                float inputs:Default_20 = 1000
+                // 22 = 云量（0 = 无云）
+                float inputs:Default_21 = 0.5
+                // 23..26 = 种子的 4 段 16 位（拼回 64 位）
+                float inputs:Default_22 = 0
+                float inputs:Default_23 = 0
+                float inputs:Default_24 = 0
+                float inputs:Default_25 = 0
+                // 27 = 0 岩质 / 冰质、1 气巨
+                float inputs:Default_26 = 0
+                // 28 = 气巨带频（0 = 不是气巨）
+                float inputs:Default_27 = 0
+                // 29 = 气巨带纹湍流
+                float inputs:Default_28 = 0.4
+                // 30 = 气巨涡旋强度
+                float inputs:Default_29 = 0.4
+                // 31 = 1 = 有大气
+                float inputs:Default_30 = 1
+                // 32 = debugMode
+                float inputs:Default_31 = 0
+                // 33 = 临边大气散射色（线性光）：按气候档由 Kotlin 覆写；
+                //      默认值 = 温带地球蓝（与旧的 PS_HAZE_COLOR 同色系）
+                float3 inputs:Default_32 = (0.52, 0.62, 0.78)
+
+                // 34 = P0 探针：贴图颜色（**连线**，不是参数）。
+                // 它在**哪个阶段**求值由平台决定，判据写在 GLSL 的 debug 18（ADR-0024 §4）。
+                color3f inputs:Default_33
+                color3f inputs:Default_33.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/ProbeImage.outputs:out>
+                // 35 = P1 探针：节点图算出的等距柱状 uv（**连线**，压进 color3 的 r/g）。
+                // 走哪一档读它写在 GLSL 的 debug 19（与着色器自己的 uv 逐像素对拍）。
+                color3f inputs:Default_34
+                color3f inputs:Default_34.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUvColor.outputs:out>
+
+                // 36 = P2：节点图按上面的 uv 采到的 DEM 灰度（**第三条连线**）。
+                // 走哪一档读它写在 GLSL 的 debug 20（灰度）与 debug 21（解码标定）。
+                color3f inputs:Default_35
+                color3f inputs:Default_35.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemElevationImage.outputs:out>
+
+                // 36 = P2 追加：整幅 DEM 预览（uv 由 object 空间 position 铺满整张图）。
+                // 走哪一档读它写在 GLSL 的 debug 22（海陆形状一眼可判）。
+                color3f inputs:Default_36
+                color3f inputs:Default_36.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemMapPreview.outputs:out>
+
+                color3f inputs:Default_37
+                color3f inputs:Default_37.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemNorthImage.outputs:out>
+
+                color3f inputs:Default_38
+                color3f inputs:Default_38.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemSouthImage.outputs:out>
+
+                color3f inputs:Default_39
+                color3f inputs:Default_39.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemEastImage.outputs:out>
+
+                color3f inputs:Default_40
+                color3f inputs:Default_40.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemWestImage.outputs:out>
+
+                float inputs:Default_41
+                float inputs:Default_41.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemRealElevation.outputs:out>
+
+                // 43 = P2-B4：真实反照率贴图采样（**连线**，不是参数）。
+                // 只管"DEM 陆地底色从哪来"，明暗链逐位不变；读它写在 GLSL 的 debug 28。
+                // 端口顺延的代价：旧的第 43 个输出 `Default_42` 变成 `Default_43`，
+                // `UnlitSurface.inputs:color` 必须跟着改（插在中间会让所有后续端口错位）。
+                color3f inputs:Default_42
+                color3f inputs:Default_42.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/AlbedoImage.outputs:out>
+
+                // 44..48 = P2-B5b：四种地貌（坑田 / 峡谷 / 火山 / 沙丘）的配方槽，
+                // 与 CPU 的 `Landforms.of` 一一对应：x = 强度 0..1（<= 0 表示该槽关闭，
+                // GLSL 立刻返回、零开销），y = 特征尺度（米），z = 密度 0..1（沙丘 / 峡谷不用）。
+                // 默认全 0 = 没有任何地貌，画面与 P2-B5a 逐位相同。
+                float3 inputs:Default_43 = (0, 0, 0)
+                float3 inputs:Default_44 = (0, 0, 0)
+                float3 inputs:Default_45 = (0, 0, 0)
+                float3 inputs:Default_46 = (0, 0, 0)
+                float3 inputs:Default_47 = (0, 0, 0)
+
+                string inputs:functionName = "planetSurface"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/planetSurface.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_48
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CustomFunction.outputs:Default_48>
+                bool inputs:hasPremultipliedAlpha = 0
+                // 不透明度：混合方式由 Kotlin 侧选（GPU 路用 OPAQUE，见
+                // `PlanetSurfaceShaderSurface`）。这里给常量 1 只是为了让端口有值。
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+
+    // ─── 模拟器可编译版（`planetSurfaceLite.glsl`）────────────────────────
+    //
+    // 与上面那份**端口完全相同**，只是哈希 32 位、频带 3 段 —— 真机版一挂上就冻住
+    // 模拟器的渲染线程（KB C73），而这一份能在模拟器里出图。
+    // **产品路径不许用**：它的高度场与 `TerrainHeightField` 不同源。
+    def Plane "PlanetSurfaceLite" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (2, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "PlanetSurfaceLiteMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/UnlitSurface.outputs:out>
+
+            // ─── P0 探针：贴图 → Custom Function 的**连线**（ADR-0024 §4 的 P0）────────
+            // 与真机版同一套节点（两份材质必须同形，`planetSurface*.glsl` 端口才能保持一致）。
+            // 判据：debug 18 出逐像素棋盘 ⇒ 片元阶段；四角平滑渐变 ⇒ 顶点插值（转 P0′）。
+            def Shader "ProbeImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeCheckerboard64.png@
+                string inputs:filtertype = "closest"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/ProbeUv.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "ProbePosition"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def Shader "ProbeExtractX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "ProbeExtractY"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
+                int inputs:index = 1
+                float outputs:out
+            }
+
+            def Shader "ProbeCombine"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/ProbeExtractX.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/ProbeExtractY.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "ProbeUv"
+            {
+                uniform token info:id = "ND_add_vector2"
+                vector2f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/ProbeCombine.outputs:out>
+                float2 inputs:in2 = (0.5, 0.5)
+                vector2f outputs:out
+            }
+
+            // ─── P1 探针：节点图内算等距柱状 UV（ADR-0024 §4 的 P1 第一步）─────────────
+            //
+            // 目标：让**节点图自己**算出每像素命中点的经纬度，再映射到 `EarthSkin` 的口径
+            // （`u = (lon + π)/2π`、`v = (π/2 − lat)/π`，见 `EarthSkin.uvOf`）。
+            // 有了 uv，`ND_image_color3` 才能采等距柱状 DEM / 反照率 —— 这是方案 C 的入口。
+            //
+            // 链路与 `planetSurface*.glsl` 的主路径**逐项对应**（同一套 float32 运算）：
+            //   ray  = normalize(center + x·halfRight + y·halfUp)   ← object 空间 position（±0.5）
+            //   C    = 眼 → 球心（Stage，米）
+            //   disc = (ray·C)² − planeTerm，t = ray·C − √disc，hit = t·ray
+            //   dir  = (hit − C) 点乘天体三行基，再除以 |hit − C|
+            //   lat  = asin(dir.y)，lon = atan2(dir.x, dir.z)
+            //
+            // **为什么这些常量是独立节点**：节点图读不到 `CustomFunction` 自己的端口值，
+            // 未接线的节点输入才是可写参数（KB 06 §4.0.11，名字 = `<节点名>_<输入名>`）。
+            // 所以 8 个量由 Kotlin 逐个 `setParameter("Dem…_in1", …)` 写进来；
+            // 一个都没写时 UV 是固定无效值 ⇒ debug 19 整窗发红，不会"看起来对"。
+            //
+            // **为什么是 `add(x, 0)` 而不是 `ND_constant_*`**（BUG-0155，2026-11-20 实测）：
+            // 节点图里只要出现一个 `constant` 节点，`spatialbundle` 的 shader 生成就整份失败并
+            // **静默**降级 —— 任务退出码 0，但该材质的 `uniformValues` 变成 `{}`，
+            // 连原本正常的 `CustomFunction_Default_1..13` 也一起 `NO_ENTRY`。
+            // 恒等加法节点的输出 = 未接线的 `in1`，两者语义等价、且是已验证形态。
+
+            def Shader "DemCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemHalfRight"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemHalfUp"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemSphereCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemPlaneTerm"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemToBodyX"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemToBodyY"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "DemToBodyZ"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            // 片元在窗面里的横向坐标（object 空间 ±0.5）：与 `CustomFunction` 的 fragPos 同源。
+            def Shader "DemFragX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "DemFragY"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
+                int inputs:index = 1
+                float outputs:out
+            }
+
+            def Shader "DemOffsetX"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHalfRight.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemFragX.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemOffsetY"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHalfUp.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemFragY.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemRayCenterPlusX"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemOffsetX.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemRayRaw"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRayCenterPlusX.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemOffsetY.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemRay"
+            {
+                uniform token info:id = "ND_normalize_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRayRaw.outputs:out>
+                vector3f outputs:out
+            }
+
+            // ray·C：眼在球外的标准二次方程里 = −b/2 的那一项。
+            def Shader "DemRayDotCenter"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRay.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemSphereCenter.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemRayDotSquared"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRayDotCenter.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRayDotCenter.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemDiscriminant"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRayDotSquared.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemPlaneTerm.outputs:out>
+                float outputs:out
+            }
+
+            // 负判别式在 GLSL 侧是"没打到球"（画天空）；这里夹到 0 只为不出 NaN，
+            // 这些像素由 debug 19 排除在对拍之外。
+            def Shader "DemDiscriminantClamped"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemDiscriminant.outputs:out>
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemDiscriminantRoot"
+            {
+                uniform token info:id = "ND_sqrt_float"
+                float inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemDiscriminantClamped.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemHitDistance"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRayDotCenter.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemDiscriminantRoot.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemHitStage"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRay.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitDistance.outputs:out>
+                vector3f outputs:out
+            }
+
+            // 命中点相对**球心**（不是相对眼睛）：与 GLSL 的 `hitStage - centerStage` 同义（BUG-0120）。
+            def Shader "DemHitToCenter"
+            {
+                uniform token info:id = "ND_subtract_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitStage.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemSphereCenter.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "DemBodyX"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitToCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemToBodyX.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemBodyY"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitToCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemToBodyY.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemBodyZ"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitToCenter.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemToBodyZ.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemHitRadius"
+            {
+                uniform token info:id = "ND_magnitude_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitToCenter.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemSinLatitude"
+            {
+                uniform token info:id = "ND_divide_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemBodyY.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitRadius.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemSinLatitudeClamped"
+            {
+                uniform token info:id = "ND_clamp_float"
+                float inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemSinLatitude.outputs:out>
+                float inputs:low = -1
+                float inputs:high = 1
+                float outputs:out
+            }
+
+            def Shader "DemLatitude"
+            {
+                uniform token info:id = "ND_asin_float"
+                float inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemSinLatitudeClamped.outputs:out>
+                float outputs:out
+            }
+
+            // atan2 的端口名是 iny / inx（stdlib 定义），不是 in1 / in2。
+            // 经度口径与 `EarthSkin.uvOf` 一致：atan2(x, z)，+Z 是本初子午线。
+            def Shader "DemLongitude"
+            {
+                uniform token info:id = "ND_atan2_float"
+                float inputs:iny.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemBodyX.outputs:out>
+                float inputs:inx.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemBodyZ.outputs:out>
+                float outputs:out
+            }
+
+            // 1 / 2π = 0.15915494309189535
+            def Shader "DemLongitudeScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemLongitude.outputs:out>
+                float inputs:in2 = 0.15915494
+                float outputs:out
+            }
+
+            def Shader "DemU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemLongitudeScaled.outputs:out>
+                float inputs:in2 = 0.5
+                float outputs:out
+            }
+
+            // 1 / π = 0.3183098861837907
+            def Shader "DemLatitudeScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemLatitude.outputs:out>
+                float inputs:in2 = 0.31830989
+                float outputs:out
+            }
+
+            def Shader "DemV"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemLatitudeScaled.outputs:out>
+                float outputs:out
+            }
+
+            // P1 正式接 DEM 贴图时，`ND_image_color3.inputs:texcoord` 接这里。
+            def Shader "DemUv"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemV.outputs:out>
+                vector2f outputs:out
+            }
+
+            // ─── P2：按上面的 uv 采 DEM 灰度（与产品版同名同义）──────────────────
+            def Shader "DemElevationImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUv.outputs:out>
+                color3f outputs:out
+            }
+
+            // ─── P2 追加：整幅 DEM 预览（GLSL debug 22）─────────────────────────
+            //
+            // 与 `DemElevationImage` 同一张图、同一个采样器，唯一区别是 uv：
+            // 这里用 object 空间的 position 铺满整幅等距柱状图（x → u、y 翻转 → v），
+            // 所以四边形上就是一张完整的世界高程图，海陆 / 南北 / 左右一眼可判。
+            def Shader "DemMapExtractX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "DemMapExtractY"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
+                int inputs:index = 1
+                float outputs:out
+            }
+
+            // u = position.x + 0.5（in2 是未接线端口，默认 0.5）
+            def Shader "DemMapU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemMapExtractX.outputs:out>
+                float inputs:in2 = 0.5
+                float outputs:out
+            }
+
+            // v = 0.5 − position.y（v=0 在北，与 `EarthSkin.uvOf` 的 `0.5 − lat/π` 同向）
+            def Shader "DemMapV"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemMapExtractY.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemMapUv"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemMapU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemMapV.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemMapPreview"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemMapUv.outputs:out>
+                color3f outputs:out
+            }
+
+                        // ─── P3（N1）：法线需要的四个邻域 DEM 采样 ───────────────────────────
+            //
+            // `psNormalAt` 用中心差分求坡向，要在东 / 西 / 南 / 北四个偏移方向上各要一次高程。
+            // 偏移量在 **uv 空间**是常数（与纬度无关）：东移 `angularStep` 弧度 ⇒ Δu = step/(2πR)，
+            // 北移同理 ⇒ Δv = step/π。所以两个偏移由 Kotlin 每帧写进未接线输入
+            // （`DemUvOffsetU_in1` / `DemUvOffsetV_in1`），节点图只负责加减与采样。
+
+            def Shader "DemUvOffsetU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemUvOffsetV"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            def Shader "DemUEast"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvOffsetU.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemUWest"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvOffsetU.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemVNorth"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemV.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvOffsetV.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemVSouth"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemV.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvOffsetV.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "DemUvEast"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUEast.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemV.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemUvWest"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUWest.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemV.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemUvNorth"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemVNorth.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemUvSouth"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemVSouth.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "DemNorthImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvNorth.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "DemSouthImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvSouth.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "DemEastImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvEast.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "DemWestImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvWest.outputs:out>
+                color3f outputs:out
+            }
+
+            // ─── P2-B4：真实反照率贴图（语义同完整版同名节点）────────────────────
+            def Shader "AlbedoImage"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/probeDemRamp.png@
+                string inputs:filtertype = "linear"
+                string inputs:uaddressmode = "periodic"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUv.outputs:out>
+                color3f outputs:out
+            }
+
+            // P3：这条天体是否走**真实高程**（DEM）通道（1 = 是）。
+            // 由 Kotlin 每帧写 `DemRealElevation_in1`；`0` 时着色器走原来的程序化高度场。
+            def Shader "DemRealElevation"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+// 对拍用：把 uv 原样送进 Custom Function（第三通道固定 1，便于区分"没画"）。
+            def Shader "DemUvColor"
+            {
+                uniform token info:id = "ND_combine3_color3"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemV.outputs:out>
+                float inputs:in3 = 1
+                color3f outputs:out
+            }
+
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "world"
+                vector3f outputs:out
+            }
+
+            // ─── 逐片元窗面坐标（BUG-0154 §10.6）──────────────────────────────
+            // `ND_position_vector3 space="object"` 在本平台**恒返回 0**（2026-11-23 实测：
+            // `debug 26` 整窗恒 0.5 ⇒ fragPos=0，一扇窗只有一条视线，DEM 只采到窗心一点）。
+            // 改为 world 空间位置减窗心、再投影到两条半轴单位向量上，得到与 object 空间
+            // 等价的 ±0.5 坐标。Kotlin 每帧写：`QuadCenter_in1`（窗心 Stage 坐标）、
+            // `RightUnit_in1` / `UpUnit_in1`（半轴单位向量）、
+            // `FragXScaled_in2` / `FragYScaled_in2`（0.5 / 半宽、0.5 / 半高）。
+            def Shader "QuadCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "FragOffset"
+            {
+                uniform token info:id = "ND_subtract_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/Position.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/QuadCenter.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "RightUnit"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "UpUnit"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+
+            def Shader "FragDotRight"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragOffset.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/RightUnit.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "FragDotUp"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragOffset.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/UpUnit.outputs:out>
+                float outputs:out
+            }
+
+            def Shader "FragXScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragDotRight.outputs:out>
+                float inputs:in2
+                float outputs:out
+            }
+
+            def Shader "FragYScaled"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragDotUp.outputs:out>
+                float inputs:in2
+                float outputs:out
+            }
+
+            def Shader "FragXVec"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/RightUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragXScaled.outputs:out>
+                vector3f outputs:out
+            }
+
+            def Shader "FragYVec"
+            {
+                uniform token info:id = "ND_multiply_vector3FA"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/UpUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragYScaled.outputs:out>
+                vector3f outputs:out
+            }
+
+            // ─── 逐片元窗面坐标（BUG-0154 §10.7）────────────────────────────────
+            // 与产品材质同一份写法：`ND_position_vector3 space="object"` + `debug 26` 复核。
+            // 详见 `/Root/PlanetSurface/PlanetSurfaceMaterial` 里同名一节的注释。
+            def Shader "FragPosVec"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "outputs:Default_48"]
+
+                vector3f inputs:Default
+                vector3f inputs:Default.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
+
+                float3 inputs:Default_1 = (0, 0, -1)
+                float3 inputs:Default_2 = (0.15, 0, 0)
+                float3 inputs:Default_3 = (0, 0.1, 0)
+                float3 inputs:Default_4 = (0, 0, -1)
+                float3 inputs:Default_5 = (1, 0, 0)
+                float3 inputs:Default_6 = (0, 1, 0)
+                float3 inputs:Default_7 = (0, 0, 1)
+                float3 inputs:Default_8 = (0.35, 0.86, -0.37)
+                float3 inputs:Default_9 = (0.02, 0.09, 0.13)
+                float3 inputs:Default_10 = (0.12, 0.20, 0.28)
+                float3 inputs:Default_11 = (0.55, 0.47, 0.33)
+                float3 inputs:Default_12 = (0.16, 0.22, 0.10)
+                float3 inputs:Default_13 = (0.92, 0.92, 0.90)
+                float inputs:Default_14 = 6371000
+                float inputs:Default_15 = 6371001
+                float inputs:Default_16 = 128
+                float inputs:Default_17 = 6000
+                float inputs:Default_18 = 0.001
+                float inputs:Default_19 = 0.46
+                float inputs:Default_20 = 1000
+                float inputs:Default_21 = 0.5
+                float inputs:Default_22 = 0
+                float inputs:Default_23 = 0
+                float inputs:Default_24 = 0
+                float inputs:Default_25 = 0
+                float inputs:Default_26 = 0
+                float inputs:Default_27 = 0
+                float inputs:Default_28 = 0.4
+                float inputs:Default_29 = 0.4
+                float inputs:Default_30 = 1
+                float inputs:Default_31 = 0
+                // 33 = 临边大气散射色（线性光）：按气候档由 Kotlin 覆写；
+                //      默认值 = 温带地球蓝（与旧的 PS_HAZE_COLOR 同色系）
+                float3 inputs:Default_32 = (0.52, 0.62, 0.78)
+
+                // 34 = P0 探针：贴图颜色（**连线**，不是参数）。
+                // 它在**哪个阶段**求值由平台决定，判据写在 GLSL 的 debug 18（ADR-0024 §4）。
+                color3f inputs:Default_33
+                color3f inputs:Default_33.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/ProbeImage.outputs:out>
+                // 35 = P1 探针：节点图算出的等距柱状 uv（**连线**，压进 color3 的 r/g）。
+                // 走哪一档读它写在 GLSL 的 debug 19（与着色器自己的 uv 逐像素对拍）。
+                color3f inputs:Default_34
+                color3f inputs:Default_34.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUvColor.outputs:out>
+
+                // 36 = P2：节点图按上面的 uv 采到的 DEM 灰度（**第三条连线**）。
+                color3f inputs:Default_35
+                color3f inputs:Default_35.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemElevationImage.outputs:out>
+
+                // 36 = P2 追加：整幅 DEM 预览（uv 由 object 空间 position 铺满整张图）。
+                // 走哪一档读它写在 GLSL 的 debug 22（海陆形状一眼可判）。
+                color3f inputs:Default_36
+                color3f inputs:Default_36.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemMapPreview.outputs:out>
+
+                color3f inputs:Default_37
+                color3f inputs:Default_37.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemNorthImage.outputs:out>
+
+                color3f inputs:Default_38
+                color3f inputs:Default_38.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemSouthImage.outputs:out>
+
+                color3f inputs:Default_39
+                color3f inputs:Default_39.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemEastImage.outputs:out>
+
+                color3f inputs:Default_40
+                color3f inputs:Default_40.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemWestImage.outputs:out>
+
+                float inputs:Default_41
+                float inputs:Default_41.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemRealElevation.outputs:out>
+
+                // 43 = P2-B4：真实反照率贴图采样（**连线**，不是参数），语义同完整版同名端口。
+                color3f inputs:Default_42
+                color3f inputs:Default_42.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/AlbedoImage.outputs:out>
+
+                // 44..48 = P2-B5b：四种地貌配方槽，语义与 `PlanetSurface` 材质完全相同
+                // （x 强度 / y 特征尺度米 / z 密度）；默认全 0 = 无地貌。
+                float3 inputs:Default_43 = (0, 0, 0)
+                float3 inputs:Default_44 = (0, 0, 0)
+                float3 inputs:Default_45 = (0, 0, 0)
+                float3 inputs:Default_46 = (0, 0, 0)
+                float3 inputs:Default_47 = (0, 0, 0)
+
+                string inputs:functionName = "planetSurface"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/planetSurfaceLite.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_48
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CustomFunction.outputs:Default_48>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

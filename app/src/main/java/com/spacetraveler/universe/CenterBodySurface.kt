@@ -92,20 +92,20 @@ fun centerBodySurfaceOf(body: SkyBody, seed: Long): CenterBodySurface? =
                 prominencesVisible = true,
             )
 
-        SkyBodyKind.NEUTRON_STAR ->
+        SkyBodyKind.NEUTRON_STAR, SkyBodyKind.WHITE_DWARF ->
             CenterBodySurface(
                 style = CenterBodySurfaceStyle.SMOOTH_COMPACT,
                 appearance =
                     StarAppearance(
                         baseColor = baseColorOf(body),
                         seed = seed,
-                        // 中子星外壳是固态地壳 + 极强磁场，没有对流米粒，也没有黑子。
-                        // 这里给 0 不是"懒得画"，而是画上去就是错的
+                        // 中子星外壳是固态地壳 + 极强磁场，白矮星是简并电子气表面，
+                        // 两者都没有对流米粒，也没有黑子。给 0 不是"懒得画"，而是画上去就是错的
                         granulationAmplitude = 0f,
                         spotCoverage = 0f,
                     ),
                 glowColor = null,
-                // 日珥是色球磁环。中子星没有色球，画上去会变成"会喷火的星"
+                // 日珥是色球磁环。致密残骸没有色球，画上去会变成"会喷火的星"
                 prominencesVisible = false,
             )
 

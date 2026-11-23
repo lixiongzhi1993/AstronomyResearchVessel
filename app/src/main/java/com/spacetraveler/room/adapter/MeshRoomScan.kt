@@ -10,8 +10,11 @@ import com.spacetraveler.room.HorizontalSurface
 import com.spacetraveler.room.RoomScan
 import com.spacetraveler.room.WallPatch
 import com.spacetraveler.room.WallPlane
+import com.spacetraveler.room.admittedHorizontals
 import com.spacetraveler.room.describe
+import com.spacetraveler.room.floorReferenceYOf
 import com.spacetraveler.room.merged
+import com.spacetraveler.room.rejection
 import kotlin.math.abs
 
 /**
@@ -112,7 +115,7 @@ fun RoomScan.Companion.fromMesh(anchors: List<MeshAnchor>): RoomScan {
             val planeOffset = Vec3.dot(unitNormal, a)
             val cluster = clusters.firstOrNull { it.accepts(unitNormal, planeOffset) }
                 ?: WallCluster(unitNormal, planeOffset).also { clusters += it }
-            cluster.absorb(a, b, c, area, planeOffset)
+            cluster.absorb(a, b, c, area, planeOffset, dominant)
         }
     }
 
@@ -125,11 +128,20 @@ fun RoomScan.Companion.fromMesh(anchors: List<MeshAnchor>): RoomScan {
             .map { it.toWallPlane() }
             .sortedByDescending { it.halfWidth * it.halfHeight }
 
-    // 地板 / 天花板各挑一块：优先包住玩家脚下原点的那块（同一间屋），否则取最大的
+    // 地板 / 天花板各挑一块：优先包住玩家脚下原点的那块（同一间屋），否则取最大的。
+    // 先过**准入**（缺口 #32）：桌面 / 床面被误标成 FLOOR 时比最低地板高出一截，
+    // 会被 `HostSurfaceRules` 筛掉；没有被筛掉的就按原规则挑。
+    val floorReferenceY = floorReferenceYOf(horizontalCandidates)
+    horizontalCandidates.forEach { surface ->
+        surface.rejection(floorReferenceY)?.let { rejection ->
+            Log.i(TAG_MESH_SCAN, "MESH-SCAN: 不承载 ${surface.describe()} 原因=${rejection.describe()}")
+        }
+    }
+    val admitted = admittedHorizontals(horizontalCandidates)
     val horizontalSurfaces =
         listOfNotNull(
-            pickHorizontal(horizontalCandidates, HorizontalKind.FLOOR),
-            pickHorizontal(horizontalCandidates, HorizontalKind.CEILING),
+            pickHorizontal(admitted, HorizontalKind.FLOOR),
+            pickHorizontal(admitted, HorizontalKind.CEILING),
         )
 
     Log.i(
@@ -210,6 +222,15 @@ private class WallCluster(
     private var vMin: Float = Float.MAX_VALUE
     private var vMax: Float = -Float.MAX_VALUE
 
+    /**
+     * 每个语义标签吃了多少个三角形（缺口 #32）。
+     *
+     * 一个簇可能夹着墙皮与门扇（两种锚点落在同一个平面上），
+     * 所以"这面墙是什么"要按**占多数的语义**算，而不是取第一个三角形的标签 ——
+     * 后者会被"先遇到的碎片"决定，同一间屋扫两次可能给出两种结论。
+     */
+    private val semanticTriangleCounts = mutableMapOf<String, Int>()
+
     /** 每个三角形的 u/v 矩形（米）：`[uMin, uMax, vMin, vMax]`。用于合并连续段 + 覆盖率校验。 */
     private val triangleRects = mutableListOf<FloatArray>()
 
@@ -222,11 +243,17 @@ private class WallCluster(
         Vec3.dot(normal, otherNormal) > NORMAL_DOT_EPSILON &&
             abs(referenceOffset - otherOffset) < PLANE_DISTANCE_TOLERANCE_M
 
-    /** 把一个三角形的三个顶点并入竖直范围、u/v 矩形、面积与面积加权重心。 */
-    fun absorb(a: Vec3, b: Vec3, c: Vec3, area: Float, offset: Float) {
+    /**
+     * 把一个三角形的三个顶点并入竖直范围、u/v 矩形、面积与面积加权重心。
+     *
+     * @param semantics 这个三角形所属锚点的主导语义（`WALL` / `DOOR` / `UNKNOWN`…），
+     *   用来算这面墙最终算什么语义（见 [semanticTriangleCounts]）
+     */
+    fun absorb(a: Vec3, b: Vec3, c: Vec3, area: Float, offset: Float, semantics: String) {
         offsetSum += offset
         triangleCount++
         areaSum += area
+        semanticTriangleCounts[semantics] = (semanticTriangleCounts[semantics] ?: 0) + 1
 
         val ua = Vec3.dot(right, a)
         val ub = Vec3.dot(right, b)
@@ -307,11 +334,18 @@ private class WallCluster(
         return normal.times(meanOffset()).plus(right.times(u)).plus(surfaceUp.times(v))
     }
 
+    /** 这面墙占多数的语义标签（缺口 #32）；没有记录时回退 `WALL`。 */
+    private fun dominantSemantic(): String =
+        semanticTriangleCounts.maxByOrNull { it.value }?.key ?: "WALL"
+
     /**
      * 转成 [WallPlane]。
      *
      * 宽度取**连续段**，所以 `halfWidth` 不再包含包围盒里那些空档 ——
      * 窗心夹进 `±halfWidth` 时不会落到"墙皮不存在"的位置。
+     *
+     * 语义写的是**这面墙占多数的语义**（`WALL(mesh)` / `DOOR(mesh)` / `UNKNOWN(mesh)`…）：
+     * `HostSurfaceRules` 靠它拒绝"门扇上装窗"，靠 `UNKNOWN` 承认模拟器那些无标签的承重面。
      */
     fun toWallPlane(): WallPlane {
         val (spanStart, spanEnd) = coveredSpan() ?: (0f to 0f)
@@ -331,7 +365,7 @@ private class WallCluster(
             normal = inwardNormal,
             halfWidth = halfWidth,
             halfHeight = halfHeight,
-            semantics = "WALL(mesh)",
+            semantics = "${dominantSemantic()}(mesh)",
             // 补丁坐标相对墙心：center 由 (meanOffset, uCenter, vCenter) 构成，
             // 所以 `dot(right, center)` / `dot(surfaceUp, center)` 就是这两个参数
             patches =

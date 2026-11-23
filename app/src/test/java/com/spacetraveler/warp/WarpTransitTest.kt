@@ -1,6 +1,7 @@
 package com.spacetraveler.warp
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.readout.statusText
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
 import org.junit.Assert.assertEquals
@@ -218,6 +219,91 @@ class WarpTransitTest {
     fun `空闲状态取消是空操作`() {
         val transit = WarpTransit()
         assertFalse(transit.abort())
+    }
+
+    // ---- 航点不开退出窗口 / 半路取消保留锁定（2026-11-15，BUG-0098）----
+
+    @Test
+    fun `航点到站不开 10 秒窗口而是直接抵达`() {
+        val transit = WarpTransit()
+        transit.setTarget(target())
+        transit.begin(requiresCharge = false)
+        transit.advance(0.7f)
+        assertTrue(transit.isInTransit)
+        val event =
+            transit.tick(
+                deltaSeconds = step,
+                remainingSeconds = 0.0,
+                targetReady = true,
+                exitWindowAllowed = false,
+            )
+        assertEquals("航点必须当帧判到站", WarpEvent.ARRIVED, event)
+        assertNull("航点不允许出现 10 秒倒计时", transit.countdownSeconds)
+        assertFalse("航点不是可捕获窗口", transit.isWithinCaptureWindow)
+    }
+
+    @Test
+    fun `最终行星系到站仍然开 10 秒窗口`() {
+        val transit = WarpTransit()
+        transit.setTarget(target())
+        transit.begin(requiresCharge = false)
+        transit.advance(0.7f)
+        val event =
+            transit.tick(
+                deltaSeconds = step,
+                remainingSeconds = 0.0,
+                targetReady = true,
+                exitWindowAllowed = true,
+            )
+        assertEquals("开窗那一帧不判到站", WarpEvent.NONE, event)
+        assertNotNull("最终下行必须有 10 秒退出窗口", transit.countdownSeconds)
+        assertTrue(transit.isWithinCaptureWindow)
+    }
+
+    @Test
+    fun `半路取消保留锁定与显示目标`() {
+        val transit = WarpTransit()
+        transit.setTarget(target())
+        transit.begin(requiresCharge = false)
+        transit.advance(0.7f)
+        assertTrue(transit.abort(retainTarget = true))
+        assertEquals(WarpPhase.IDLE, transit.phase)
+        assertEquals("半路跳出不是三条解绑之路之一", "Abell 1656", transit.target?.name)
+        assertEquals("导航仍要能报出锁的是谁", "Abell 1656", transit.navigationTarget?.name)
+    }
+
+    @Test
+    fun `取消时不保留锁定则清空目标`() {
+        val transit = WarpTransit()
+        transit.setTarget(target())
+        transit.begin(requiresCharge = false)
+        transit.advance(0.7f)
+        assertTrue(transit.abort())
+        assertNull(transit.target)
+        assertNull(transit.navigationTarget)
+    }
+
+    @Test
+    fun `航点续飞之后导航仍报最初锁定的结构`() {
+        val transit = WarpTransit()
+        transit.setTarget(target())
+        transit.begin(requiresCharge = false)
+        transit.advance(0.7f)
+        transit.tick(step, remainingSeconds = 0.0, targetReady = true, exitWindowAllowed = false)
+        val child =
+            WarpTarget(
+                id = "G1",
+                name = "NGC 4889",
+                kind = WarpTargetKind.GALAXY,
+                direction = Vec3(0f, 0f, -1f),
+                distanceLightYears = 1.0,
+                parentId = "C1",
+            )
+        assertTrue(transit.continueTo(child))
+        assertEquals("飞行目标换成子结构", "NGC 4889", transit.target?.name)
+        assertEquals("导航仍报玩家锁的那座结构", "Abell 1656", transit.navigationTarget?.name)
+        assertTrue("续飞不重新充能", transit.isInTransit)
+        assertNull("续飞不开退出窗口", transit.countdownSeconds)
     }
 
     @Test

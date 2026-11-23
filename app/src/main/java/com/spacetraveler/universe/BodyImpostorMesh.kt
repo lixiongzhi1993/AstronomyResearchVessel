@@ -6,6 +6,8 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.phaseBasisOf
 import com.spacetraveler.platform.toVector3
 import kotlin.math.cos
 import kotlin.math.sin
@@ -57,12 +59,38 @@ import kotlin.math.tan
  * 仍然做成"一份共享网格 + `replaceWithMeshModel` 原地替换"，因为
  * `createWithMeshModel` 实测约 0.5 s（KB §7.4），换系统时不能重建资源。
  *
+ * ## 圆面的"上"必须与 T1 同源（BUG-0149 根因 B）
+ *
+ * 四边形的切平面基不再是任意的 `cross(+Y, 视线)`，而是
+ * `phaseBasisOf(观察者方向)` 的 `east` / `north` —— 与 `SphereProxy.phaseBasis`
+ * **同一个实现**。旧写法下 T0 圆面与 T1 球面代理的"北"差一个滚转角，
+ * 于是 12° 跨带溶解时地球的大洲会一边挪位置一边打转。
+ *
+ * 对通用槽（径向渐变）这是**逐像素无变化**的：贴图圆对称，且相位的晨昏线在
+ * "偏移轴与太阳分量用同一个基"的前提下反射不变；对地球槽它才是可见的修复。
+ *
  * @param bodies 天体（主星在前）
  * @param radiusM 四边形所在球半径（米）。必须**小于**深空层球半径，
  *   否则行星会被画在星系后面（它是"最近的"那一层，见 [SkyLayerRadii.bodyImpostorRadiusM]）
+ * @param discAtlas UV 是否按**图集槽位**分配（`true` = 正式路径，地球用右槽）。
+ *   只有一种情况该传 `false`：实体圆面图集创建失败、天体层退化回加法圆面
+ *   （`PortholeSpace.resolveBodyLayerPresentation`）—— 那张加法贴图是**单张**径向贴图，
+ *   UV 必须覆盖 `[0, 1]` 全幅；若仍按图集分配，圆面只会采到左半张图，画出来是半个弧。
+ *
+ * ## 顶点色：走地球槽时是**白**，其余天体是生成侧 tint
+ *
+ * 左槽（[BodyDiscSkin.GENERIC]）只有**强度**、没有颜色，天体颜色靠顶点色给；
+ * 右槽（[BodyDiscSkin.EARTH]）里存的是**真实反照率**，顶点色再乘一遍 tint
+ * 就等于给地球叠两层滤色 —— 实测（2026-11-20）圆面变成一片深蓝、大洲完全看不见。
+ * 所以"槽位 = EARTH 且走图集"时顶点色固定为白，只保留相位亮度。
+ *
  * @return 可直接喂给 [MeshResource.createWithMeshModel] 的模型
  */
-fun createBodyImpostorMeshModel(bodies: List<SkyBody>, radiusM: Float): MeshModel {
+fun createBodyImpostorMeshModel(
+    bodies: List<SkyBody>,
+    radiusM: Float,
+    discAtlas: Boolean = true,
+): MeshModel {
     val positions = ArrayList<Vector3>()
     val normals = ArrayList<Vector3>()
     val colors = ArrayList<Color4>()
@@ -76,8 +104,18 @@ fun createBodyImpostorMeshModel(bodies: List<SkyBody>, radiusM: Float): MeshMode
         if (body.direction.lengthSquared() < 0.5f) return@forEach
         val direction = body.direction.toVector3().normalize()
         val center = direction.times(radiusM)
+        // UV 帧：正式路径按图集槽位（槽起点 + 槽宽），退化路径是单张贴图全幅
+        val uvOrigin = if (discAtlas) body.discSkin.atlasUOrigin else 0f
+        val uvScale = if (discAtlas) body.discSkin.atlasWidthShare else 1f
+        // 顶点色：槽里存反照率时**必须是白** —— 再乘一遍生成侧 tint 等于叠两层滤色
+        // （实测地球圆面变成一片深蓝、大洲完全看不见）。GENERIC 槽只有强度没有颜色，
+        // 顶点色必须保留 tint，否则金星 / 火星会变成灰白点。
+        val bakeCarriesAlbedo = discAtlas && body.discSkin.bakeCarriesAlbedo
+        val tintRed = if (bakeCarriesAlbedo) 1f else body.red
+        val tintGreen = if (bakeCarriesAlbedo) 1f else body.green
+        val tintBlue = if (bakeCarriesAlbedo) 1f else body.blue
 
-        val (tangent, bitangent) = tangentBasis(direction)
+        val (tangent, bitangent) = discBasisOf(direction)
         // 半角 → 半边长：用 tan 而不是弧度近似，大角尺寸（恒星 0.6°）时才不偏小。
         // 再乘 BODY_HALO_SCALE：贴图里圆面只占四边形的一半，放大后圆面才等于物理张角
         val halfSize =
@@ -108,8 +146,12 @@ fun createBodyImpostorMeshModel(bodies: List<SkyBody>, radiusM: Float): MeshMode
                 normal = normal,
                 view = direction,
                 halfSize = halfSize,
-                body = body,
+                baseRed = tintRed,
+                baseGreen = tintGreen,
+                baseBlue = tintBlue,
                 sunDirection = litFrom,
+                uvOrigin = uvOrigin,
+                uvScale = uvScale,
             )
         } else {
             appendPlainQuad(
@@ -123,7 +165,9 @@ fun createBodyImpostorMeshModel(bodies: List<SkyBody>, radiusM: Float): MeshMode
                 bitangent = bitangent,
                 normal = normal,
                 halfSize = halfSize,
-                color = Color4(body.red, body.green, body.blue, 1f),
+                color = Color4(tintRed, tintGreen, tintBlue, 1f),
+                uvOrigin = uvOrigin,
+                uvScale = uvScale,
             )
         }
     }
@@ -154,6 +198,8 @@ private fun appendPlainQuad(
     normal: Vector3,
     halfSize: Float,
     color: Color4,
+    uvOrigin: Float,
+    uvScale: Float,
 ) {
     val baseIndex = positions.size
     positions += center.plus(tangent.times(-halfSize)).plus(bitangent.times(-halfSize))
@@ -165,11 +211,11 @@ private fun appendPlainQuad(
         normals += normal
         colors += color
     }
-    // 径向衰减贴图是中心对称的，覆盖 0–1 全幅即可
-    uvs += Vector2(0f, 1f)
-    uvs += Vector2(1f, 1f)
-    uvs += Vector2(1f, 0f)
-    uvs += Vector2(0f, 0f)
+    // 圆面贴图是中心对称的，覆盖 0–1 全幅即可；`uvOrigin` / `uvScale` 决定画在图集哪个槽里
+    uvs += Vector2(uvOrigin, 1f)
+    uvs += Vector2(uvOrigin + uvScale, 1f)
+    uvs += Vector2(uvOrigin + uvScale, 0f)
+    uvs += Vector2(uvOrigin, 0f)
 
     indices += baseIndex
     indices += baseIndex + 1
@@ -210,16 +256,17 @@ private fun appendPhaseDisc(
     normal: Vector3,
     view: Vector3,
     halfSize: Float,
-    body: SkyBody,
+    baseRed: Float,
+    baseGreen: Float,
+    baseBlue: Float,
     sunDirection: Vector3,
+    uvOrigin: Float,
+    uvScale: Float,
 ) {
     // 三个点积就是相位的全部输入（见 `PlanetPhase`）：与坐标系无关，所以不需要在这里再传姿态
     val starDotTangent = Vector3.dot(tangent, sunDirection)
     val starDotBitangent = Vector3.dot(bitangent, sunDirection)
     val starDotView = Vector3.dot(view, sunDirection)
-    val baseRed = body.red
-    val baseGreen = body.green
-    val baseBlue = body.blue
 
     // 圆面半径（米）：四边形的 DISC_EDGE_RATIO 处正是物理角半径
     val discRadius = halfSize * DISC_EDGE_RATIO
@@ -239,7 +286,7 @@ private fun appendPhaseDisc(
     val centerIndex = positions.size
     positions += center
     normals += normal
-    uvs += Vector2(0.5f, 0.5f)
+    uvs += Vector2(uvOrigin + uvScale * 0.5f, 0.5f)
     colors += colorAt(baseRed, baseGreen, baseBlue, starDotTangent, starDotBitangent, starDotView, 0f, 0f)
 
     // 每圈的第一个顶点索引，供相邻两圈之间连四边形
@@ -254,11 +301,11 @@ private fun appendPhaseDisc(
             val offsetBitangent = radius * sinAngle * discRadius
             positions += center.plus(tangent.times(offsetTangent)).plus(bitangent.times(offsetBitangent))
             normals += normal
-            // 贴图 UV：以四边形半边长归一化（radius × DISC_EDGE_RATIO ∈ 0–1）
+            // 贴图 UV：以四边形半边长归一化（radius × DISC_EDGE_RATIO ∈ 0–1），再平移进本体的槽
             val uvRadius = radius * DISC_EDGE_RATIO
             uvs +=
                 Vector2(
-                    0.5f + 0.5f * uvRadius * cosAngle,
+                    uvOrigin + uvScale * (0.5f + 0.5f * uvRadius * cosAngle),
                     0.5f - 0.5f * uvRadius * sinAngle,
                 )
             colors +=
@@ -359,39 +406,48 @@ fun createBodyImpostorMesh(model: MeshModel, radiusM: Float): MeshResource =
  * 症状又是"天体层装上了但什么也看不见"。这里取 2.2 倍半径留足余量，
  * 包围盒只参与剔除、不影响绘制，偏大没有代价。
  *
+ * 盒心必须是实体原点（四边形整体贴在半径 `radiusM` 的球壳上，相对实体原点对称）：
+ * `BoundingBox(中心, 半尺寸)` 的第一个参数是中心，旧写法把 `(-e,-e,-e)` 当中心，
+ * 盒落到 `(-2e..0)³`（KB C77 / BUG-0164）。
+ *
  * @param radiusM 球半径（米）
  */
 fun bodyImpostorBoundingBox(radiusM: Float): BoundingBox {
     val extent = radiusM * BODY_BOUNDING_RADIUS_SCALE
     return BoundingBox(
-        Vector3(-extent, -extent, -extent),
+        Vector3.ZERO,
         Vector3(extent, extent, extent),
     )
 }
 
 /**
- * 由方向构造切平面的一对正交轴。
+ * 天体圆面四边形的切平面基：`(east, north)` = `phaseBasisOf(观察者方向)` 的两个切向轴。
  *
- * 与 `StarPointMesh` / `DeepSkyMesh` 同一套退化处理：方向接近 ±Y 时改用 +X 当参考轴，
- * 否则叉积退化、四边形会塌成一条线。
+ * ## 为什么不能自己算（BUG-0149 根因 B）
  *
- * @param direction 单位方向
- * @return 两个与 [direction] 正交的单位切向量（`tangent × bitangent = direction`）
+ * 旧实现用 `cross(参考轴, 视线)` 现造一对轴，与 T1 代理的 `phaseBasis` **不是同一个基**，
+ * 于是两层的地球大洲差一个滚转角。这里改为调用同一个 `phaseBasisOf`：
+ * 圆面中心 = `-direction`（球心指向观察者），`east` 对应贴图 +u、`north` 对应贴图上方。
+ *
+ * `phaseBasisOf` 内部已经处理了"方向接近极点时换参考轴"的退化情形，
+ * 所以这里不再重复一遍判据。
+ *
+ * @param direction 天体方向（天球系单位向量，从观察者指向球心）
+ * @return `(east, north)`：贴图 +u 与贴图上方，均为单位向量且与 [direction] 垂直
+ * @throws IllegalArgumentException [direction] 是零向量（调用方在建模型前已跳过该天体）
  */
-private fun tangentBasis(direction: Vector3): Pair<Vector3, Vector3> {
-    val reference = if (kotlin.math.abs(direction.y) > 0.99f) Vector3(1f, 0f, 0f) else Vector3(0f, 1f, 0f)
-    val tangent = crossProduct(reference, direction).normalize()
-    val bitangent = crossProduct(direction, tangent).normalize()
-    return tangent to bitangent
+private fun discBasisOf(direction: Vector3): Pair<Vector3, Vector3> {
+    val view =
+        DoubleVec3(
+            -direction.x.toDouble(),
+            -direction.y.toDouble(),
+            -direction.z.toDouble(),
+        )
+    val basis = phaseBasisOf(view)
+    val east = Vector3(basis.east.x.toFloat(), basis.east.y.toFloat(), basis.east.z.toFloat())
+    val north = Vector3(basis.north.x.toFloat(), basis.north.y.toFloat(), basis.north.z.toFloat())
+    return east to north
 }
-
-/** 叉积（右手系）。SDK `Vector3` 的静态方法签名在不同版本里不一致，这里自己写。 */
-private fun crossProduct(a: Vector3, b: Vector3): Vector3 =
-    Vector3(
-        a.y * b.z - a.z * b.y,
-        a.z * b.x - a.x * b.z,
-        a.x * b.y - a.y * b.x,
-    )
 
 /** 每个天体 4 个顶点（两个三角形拼一个四边形）。 */
 private const val VERTS_PER_QUAD = 4
@@ -425,8 +481,11 @@ private const val PHASE_HALO_RING_COUNT = 2
  *
  * 0.15° 在 2K 舷窗上约 2.6 像素：再小的圆面连"半边亮"都挤不出一个像素，
  * 逐顶点相位纯属浪费（而且太阳系里 6 颗外行星都在 0.06° 以下）。
+ *
+ * 可见性为 `internal`：`SkyBodyImpostorGate` 要按**同一个**条件判断"太阳方向算不算几何输入"，
+ * 两处各写一个数必然漂移（门控会为一个不被消费的字段放行，等于没挡）。
  */
-private const val PHASE_MIN_HALF_ANGLE_DEG = 0.15f
+internal const val PHASE_MIN_HALF_ANGLE_DEG = 0.15f
 
 /** 2π（弧度）。 */
 private const val TWO_PI = (Math.PI * 2.0).toFloat()

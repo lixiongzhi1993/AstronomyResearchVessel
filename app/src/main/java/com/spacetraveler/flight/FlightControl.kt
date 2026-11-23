@@ -1,5 +1,10 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.SpeedBand
+import com.spacetraveler.drive.TierController
+
 /**
  * 飞船驾驶的**离散操作**。
  *
@@ -171,6 +176,50 @@ class FlightInputState {
      * 不应该依赖"控制器刚好已经推进过这一帧"。
      */
     private var tier: ThrottleTier = ThrottleTier.SUBLIGHT
+
+    /**
+     * 行星系超巡的**实际速度区间**（按当前所在行星系尺度定标，见 `SystemCruiseBand`）。
+     *
+     * 默认 = 虚空区间（`0.001c … 200.1c`）。抵达行星系时由组合根写入该系的区间，
+     * 离开后写回 [SystemCruiseBand.DEFAULT]。
+     *
+     * ## 为什么存在输入层而不是档位枚举里
+     *
+     * 档位枚举是**无状态的常量表**，而"这个小系能开多快"是**场景状态**。
+     * 把它塞进枚举就得让枚举读会话，或者做成全局可变单例 —— 前者破坏"档位只描述档位"，
+     * 后者谁都改、无法定位谁写坏的（见 `modular-decoupling.mdc`）。
+     * 输入层本来就是"档位 + 杆位"的解释者，放这里最自然：一处写、一处读。
+     */
+    private var supercruiseBand: SpeedBand = SystemCruiseBand.DEFAULT
+
+    /**
+     * 写入行星系超巡区间。
+     *
+     * 幂等：值没变就什么都不做（组合根每帧都会同步一次，见 `updateSupercruiseBand`）。
+     * **只影响超巡**，其他档位的区间仍是静态表里的值。
+     *
+     * @param band 新区间（km/s）；`max <= min` 这类非法值被忽略（保留旧值）
+     */
+    fun setSupercruiseBand(band: SpeedBand) {
+        if (!(band.max > band.min) || !band.max.isFinite() || !band.min.isFinite()) return
+        if (band == supercruiseBand) return
+        supercruiseBand = band
+    }
+
+    /** 当前超巡区间（km/s）。界面显示"本档上限"与单测用。 */
+    fun supercruiseBand(): SpeedBand = supercruiseBand
+
+    /**
+     * 某一档**当前生效**的速度区间。
+     *
+     * 只有 [ThrottleTier.SUPERCRUISE] 会被替换成按系定标的那一份；其余档位直接读枚举表。
+     * 所有"杆位 → 速度"的换算都必须走这里，否则小系里仍会按 200c 解释杆位。
+     *
+     * @param tier 档位
+     * @return 速度区间（km/s）
+     */
+    fun bandOf(tier: ThrottleTier): SpeedBand =
+        if (tier == ThrottleTier.SUPERCRUISE) supercruiseBand else tier.speedBandKmPerSecond()
 
     /** 按下一个离散操作。 */
     fun press(operation: FlightOperation) {
@@ -352,8 +401,10 @@ class FlightInputState {
         val longitudinalRaw =
             axisValue(FlightAxis.LONGITUDINAL) + signedBy(FlightOperation.FORWARD, FlightOperation.BACKWARD)
         val longitudinal = if (maneuverLocked) longitudinalRaw.coerceAtLeast(0f) else longitudinalRaw
-        val leverForward = ThrottleLever.forwardSpeedKmPerSecond(tier, throttleLeverPosition)
-        val leverReverse = ThrottleLever.reverseSpeedKmPerSecond(tier, throttleLeverPosition)
+        val leverForward =
+            ThrottleLever.forwardSpeedKmPerSecond(tier, throttleLeverPosition, bandOf(tier))
+        val leverReverse =
+            ThrottleLever.reverseSpeedKmPerSecond(tier, throttleLeverPosition, bandOf(tier))
         // 降档档位不是速度指令：杆停在那里表示"我要降档"（或已在最低档时"别动"）。
         // 把它读成目标速度会让"降档后杆还停在原处"变成"刹到零并停死"。
         val inDownshiftZone = ThrottleLever.isInDownshiftZone(throttleLeverPosition)
@@ -371,7 +422,7 @@ class FlightInputState {
             // 减速由**杆拉回多少**决定：越靠近零速区，刹车越狠（`brakeFraction` 注释有推导）
             brakeFraction = ThrottleLever.brakeFraction(tier, throttleLeverPosition),
             // 本档的参照量程：加速度上限 = 它 ÷ 斜坡时间（见 `AccelerationModel`）
-            forwardSpeedRangeKmPerSecond = tier.speedBandKmPerSecond().max.toFloat(),
+            forwardSpeedRangeKmPerSecond = bandOf(tier).max.toFloat(),
             holdsForwardSpeed = inDownshiftZone,
         )
     }

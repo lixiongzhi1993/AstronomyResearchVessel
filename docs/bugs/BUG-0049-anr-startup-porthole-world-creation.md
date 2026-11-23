@@ -3,9 +3,9 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-06 |
-| 最后更新 | 2026-11-07（Phase 1 修复实测） |
-| 状态 | **已修（Phase 1）· 观察中**（单帧最坏 966–1407 ms，待真机复测与"图层网格再拆一帧"） |
-| 复现次数 | **15**（2026-11-06 一天内 15 份 ANR 记录，同一 subject） |
+| 最后更新 | 2026-11-18（第 19 次：T3 地形贴地带同步建 36 槽） |
+| 状态 | **已修（Phase 1 / 1.5 / 3 / 2026-11-10 二次拆分 / 2026-11-13 星图建件闸门 / 2026-11-15 上传分档 / 2026-11-18 T3 地形分帧建槽）· 观察中** |
+| 复现次数 | **19** |
 | 影响模块 | `window/render`（`PortholeScene` / `PortholeVisual` / `PortholeSurface`）· `universe`（`Starfield` / `PortholeSpace`） |
 | 回归锁 | `window/render/PortholeBuildQueueTest`（5 条，钉排队语义）；"单帧不越 5 s"仍只能靠日志 + `am_anr`，JVM 无法表达 |
 | 相关文档 | KB `docs/knowledge-base\pico-emulator\05-observed-limits.md` **C38** · [`handover-2026-11-06.md`](../handover/handoff-2026-11-06.md) 未完成工作 #2 |
@@ -231,6 +231,35 @@ Phase 2，2026-11-06 已落地）**修不了本缺陷** —— 它按头朝向�
 它只是"一份图层网格在模拟器上就要 651 ms"。真机上这一项会低一个量级（未验证）。
 
 
+### 4.4 残余尖峰的二次拆分（2026-11-10，模拟器冷启动）
+
+> 背景：§4.3 之后又加了一轮功能（T2 曲面带、星尘、多窗），单帧峰值重新回到 8 s：
+> 第 1 帧 `updateHud` **4985 ms**、第 2 帧 `systemCruise` 1952 + `starDustBake` 999 + `portholeBuild` 1026。
+> 本轮把这三段各自拆到了"一帧一块"。
+
+| # | 改动 | 原来 | 现在 | 依据 |
+| --- | --- | --- | --- | --- |
+| 1 | HUD 七张贴图改**后台创建**（`HudPanelEntity.uploadAsync` + `hud-texture-upload` 单线程） | 四块面板 + 中央球 + 图标 + 光标同帧 `TextureResource.create`，单张 700–900 ms ⇒ `ST/updateHud` **4985 ms** | 主线程只提交任务、每帧 `pumpPendingUpload()` 换绑（O(1) 材质写）⇒ `ST/updateHud` **15–36 ms** | KB C50 |
+| 2 | 建窗拆**两阶段**（`pendingFirstUpdate`：建树 / 灌窗面各占一帧） | 单扇 `ensureVisual` + `updateVisual` 同帧 = 3038 ms | 阶段=建树 1031 ms、阶段=灌窗面 63–1033 ms，两帧各一块 | §3.5 的两处尖峰本来就是独立的 |
+| 3 | 启动期**单帧预算** `STARTUP_HEAVY_BUDGET_MS = 1200` | 首帧队列 6–8 扇窗，与深空网格 / 星尘同帧叠加 | 本帧已花 > 1200 ms 就跳过 `skyLayers` / `starDustBake`；另加"建过窗就不补天空层" | 单帧峰值必须可预测 |
+| 4 | 贴图未就绪时 **HUD 不显示** | 展开瞬间四块无贴图面板画成黑板（实测整块视野发黑 2 s） | `setVisible(... && textureSize != null)` | 无贴图 `UnlitMaterial` 是黑的 |
+| 5 | 收起态**预烘焙一次** HUD 贴图 | —（新行为） | 冷启动是收起态，先建好 5 张（hub 128×128 + 4×640×288），展开即有内容 | 展开是玩家动作，不该等 4 s |
+| 6 | 预烘焙 / 图标 / 光标的上传**等建窗队列清空**才开始 | —（新行为） | `scene.pendingBuildCount() == 0` 才提交 | 后台贴图创建抢 CPU，与主线程建窗并行会把单扇窗拖长 |
+
+冷启动帧探针（同一台模拟器、窗口在前台、`OPEN_STAGE true`）：
+
+| 阶段 | 第 1 帧 | 第 2 帧 | 第 3 帧 | 之后 |
+| --- | --- | --- | --- | --- |
+| 修复前 | **8039 ms**（updateHud 4985 · portholeBuild 2027 · skyLayers 1009） | 6053 ms | 2545 ms | 1078–2042 ms |
+| 修复后 | **1075 ms**（portholeBuild 1043） | 3071 ms（portholeBuild 1029 + systemCruise 998） | 2036 ms（切片和仅 41 ms，见 §9） | 1030–1038 ms（其余窗逐帧灌窗面） |
+
+`am_anr`：连续 6 次冷启动 **0 次**；`HUD: 贴图已就绪` 5 行（hub + 4 面板）在收起态完成。
+
+**这张表说明什么**：ANR 的直接威胁（单帧 > 5 s）已经消除，剩余最坏一帧 **3071 ms** 是
+"一扇窗的建树 + 首次 `advanceSystemCruise` 类加载"两块，各自都在 1 s 量级；
+再往下拆只能拆 `PortholeVisual.update` 内部的三次原生创建（窗面 / 边框 / 轮廓），
+那是下一轮的事（§9）。
+
 ## 5. 验证
 
 | 手段 | 结论 | 档位 |
@@ -244,6 +273,9 @@ Phase 2，2026-11-06 已落地）**修不了本缺陷** —— 它按头朝向�
 | Phase 1.5 + Phase 3 冷启动（2026-11-07 00:55，窗口在前台） | 第 1 扇建窗 **100 ms**、第 2–6 扇 **0 ms**；首帧帧体 **685 ms**、第二帧 **787 ms**、之后无慢帧；`PxrMetric` 54–57 fps；`am_anr` **0 次** | `模拟器已验证`（模拟器帧率不代表真机） |
 | 截图 `.tmp-shots/phase3-final.png` / `phase3-aim-window.png` | 窗内星空与房间正常显示，无整层缺失 | `模拟器已验证`（人眼） |
 | `PortholeBuildQueueTest`（5 条） | 先进先出 / 同 id 留最新且不挪位 / 只保留存活 / 删窗不再建 / 清空可重排 | `未验证`（JVM 单测，未上设备） |
+| 2026-11-10 冷启动 6 次（本轮修复后） | 第 1 帧 1075 ms、第 2 帧 3071 ms、第 3 帧 2036 ms；`am_anr` **0 次**；`ST/updateHud` 4985 → 15–36 ms；建窗 `阶段=建树 1031 ms` / `阶段=灌窗面 63–1033 ms`；`HUD: 贴图已就绪` 5 行 | `模拟器已验证`（模拟器数字，不填真机预算） |
+| `.\gradlew.bat :app:testDebugUnitTest` | 1494 条全通过（含 `SurfaceViewPreviewTest` 的单帧光栅化粗筛 30–33 ms；并行编译时会因机器负载假红到 93 ms，串行复跑通过） | `模拟器已验证`（JVM） |
+| 2026-11-18 贴地带分帧建槽（第 19 次修复后） | 清 events 后冷启动 + `land 5`：`am_anr` **0 次**、`lastanr` 仍是修复前 00:46:43 那条；`T3-POOL: 槽位建满 36 个 合计=1081.2ms 均=30.0ms`（摊在 ~1.76 s 内，每帧一份）、`T3-RIG: 已装好天体 … 着色=36/36`；随后 `T3-DIAG` 逐帧 `上传=1次`，最终 `槽位=36 占用=36 在画=36 上传=36次 失败=0`；20 s 内 540 帧（~27 fps 无卡死） | `模拟器已验证`（"这一轮没弹"仍需宿主高负载复测兜底，见 §2 判据） |
 
 **未验证的部分**：
 
@@ -295,6 +327,23 @@ adb logcat -d -s SpaceTraveler | Select-String "FRAME:"
    说明不是"算不动"而是"没在画"），`withFrameNanos` 一秒才回调一次，`screencap` 会拿到黑帧
    （截图下半部 mean=0）。那一次我们据此得出"单帧 7054 ms、画面全黑"的结论，**全部作废** ——
    把窗口调到前台后同一份代码是 685 ms / 54–57 fps。测量前先确认窗口在前台。
+7. **（2026-11-13，第 17 次）"分帧"不等于"有时间预算"。** 星图的队列确实是"每帧一件"，
+   但模拟器只有 12–15 fps，5 件就是 0.4 s 内连做 5 次重活，照样吃掉 5 s 的输入窗口。
+   计数闸门（每帧一件）只在 60 fps 下才等价于时间闸门。**新写的资源创建队列必须显式写
+   "两次创建至少隔多久"**（星图取 2.5 s），不要只数帧。
+8. **（同上）这条缺陷的复现口径是"现象"，不是"生产者"。** 舷窗建完了，星图又变成新的生产者；
+   下次还会有人加第三个。要真正收口，必须把"主线程原生资源创建的全局预算"做成**一个**入口
+   （现在 `PortholeBuildQueue` 与 `StarMapBuildPacer` 是两套），见 §9。
+9. **（2026-11-15，第 18 次）替换网格和新建网格是同一笔账。** 闸门只包住开局队列时，
+   之后的 `replaceWithMeshModel`（头动重摆光点、缩放时雾跟光点同一帧上传）照样周期性占住主线程。
+10. **（2026-11-18，第 19 次）"装配期建满 N 份网格"这个动作本身就是一种生产者，不分帧就是 ANR。**
+   T3 地形的 `TerrainMeshPool.prepare` 早在 §7 教训 8 预言"第三个生产者"时就已存在，但它一直没接入
+   任何闸门 —— 直到贴地带首次触发，36 份 `createWithMeshModel` 在 `advanceFlight` 的帧回调里一次做完。
+   教训：**"只在 XX 期建一次"的资源池，也要问一句"这 XX 期是在哪个线程、一次建几份"**；
+   "建一次"不等于"便宜"，36 × 0.5 s 摊成一帧就是 ANR。
+   另有一个量级修正：分帧后**单份只要 30 ms**（合计 1081 ms / 36 份），远低于"连续建"时量到的 0.5 s/份 ——
+   说明"36 份连着建"本身有雪崩效应（资源争抢 / GC / 缓存抖动），不是线性叠加；
+   按 0.5 s × 36 = 18 s 估会高估，但"一帧里一次建满"这个**性质**才是 ANR 的真因，跟单份绝对值无关。
 
 **如果只能留一句**：ANR 是"一帧里建了 6 扇窗的原生网格"，不是某一行代码写错。
 
@@ -304,13 +353,35 @@ adb logcat -d -s SpaceTraveler | Select-String "FRAME:"
 | --- | --- | --- | --- | --- | --- |
 | 1–14 | 2026-11-06 12:12–19:24 | 模拟器 | 6 窗 + 冷启动进 Stage | —（首次拿到栈；此前只有 KB C38 的结论，没有栈） | 无 |
 | 15 | 2026-11-06 20:38 | 模拟器 | 同上（安装新包后首次启动） | KB C38 只记了"同帧建 6 套"，没记栈位置会漂到窗面/边带 | 栈落在 `createStarfieldEntity`；同批 `bugreport` 里 7 份栈可见三处热点 |
+| 16 | 2026-11-10 17:19 | 模拟器（debug 包） | 冷启动进 Stage，首帧 **8039 ms** | 上两轮只拆了"建窗 / 图层网格"两类原生创建，**HUD 的 7 张贴图创建**一直在主线程（`ST/updateHud` 4985 ms），从未被算进这条缺陷的成本账里；另外 §4.3 之后新加的 T2 曲面带 / 星尘又让单扇窗变贵 | 这次没有弹窗（最坏 8039 ms 落在一次输入事件之后的空闲期），但 `FRAME:` 探针给了同一条链的连续证据；按 §4.4 二次拆分后最坏一帧 3071 ms、`am_anr` 0 |
+| 17 | 2026-11-13 07:24 | 模拟器（debug 包） | 进 Stage 后星图沙盘开始建件（5 个构件连排） | **"建资源要过时间闸门"只写在 `PortholeBuildQueue` 里，没变成全工程约定**：新加的 `StarMapRig` 自己写了一个"每帧建一件"的队列，没有帧间时间预算 —— 模拟器 12–15 fps 下 5 个连续帧 ≈ 0.8 s 一轮、被帧循环啃掉 5 s 输入派发窗口。修法同 Phase 1，但**闸门是新的**（`StarMapBuildPacer`，2.5 s 间隔） | 生产者从舷窗换成星图（`dumpsys activity lastanr`：`Input dispatching timed out … SpatialStubActivity … Waited 5000ms for MotionEvent`）；`FRAME: 帧体=2505 ms 明细：2272ms@ST/starMap`。修后建件间隔 2.8–3.6 s、单件 11–1125 ms、`FRAME` 无 >500 ms 帧、`帧体最大 39.1 ms`、`am_anr` 0 |
+| 18 | 2026-11-15 00:27 | 模拟器（debug 包） | 进场景后弹「没有响应」；之后头一动，`ST/starMap` 反复 64–995 ms | 第 17 次的闸门只包住**开局建件**。取景重建和「头动重摆光点法线」直接 `replaceWithMeshModel`，光点和体积雾还在同一帧。眼位约每秒变几十次，上传就跟着来 | `am_anr`：`Waited 5000ms for FocusEvent`。`00:34:33` 帧体 1000 ms，其中 `995ms@ST/starMap`。修法：头动不再上传；光点与雾各占一档，且让路给还没建完的构件 |
+| 19 | 2026-11-18 00:46 | 模拟器（debug 包） | 进 Stage 贴地（`land 5`）触发 T3 真几何地形**首次装配** | §7 教训 8 预言的"第三个生产者"真的来了：T3 地形（`TerrainSurfaceRig.attach → TerrainMeshPool.prepare`）把 36 份 `createWithMeshModel`（每份 ~0.5 s）在**主线程帧回调**里一次同步建满 ≈ 十几秒，从头到尾没接任何分帧 / 时间闸门 | 栈从 PortholeBuildQueue / StarMapBuildPacer 之外的**第三条链路**来：`AndroidUiDispatcher → advanceFlight → advanceSystemCruise → advanceSurfaceShellBand → advanceTerrainBand → TerrainSurfaceRig.attach → TerrainMeshPool.prepare → MeshResource.createWithMeshModel`（`Waited 5000ms for FocusEvent(hasFocus=false)`，`anr_2026-11-18-00-46-43-883`）。修法：`TerrainMeshPool` 拆 `beginPrepare` + `pumpPrepare`（时间闸门 100 ms/帧、至少建 1 个），`TerrainSurfaceRig.attach` 只清池 + 后台生成占位网格，`update` 每帧 `pumpPreparing` 建满前不驱动 `TerrainStreamer`（避免 upload 找不到未建槽） |
 
 ## 9. 未决 / 边界
 
+- **（2026-11-13 新增，结构性）主线程原生资源创建还没有统一预算入口。**
+  现在有**三套**闸门：`window/render/PortholeBuildQueue`（舷窗，每帧一件 + 本帧预算）、
+  `starmap/StarMapBuildPacer`（星图，两次创建至少隔 2.5 s）、
+  `surface/adapter/TerrainMeshPool.pumpPrepare`（T3 地形，每帧 100 ms 时间闸门）。
+  **第三个生产者（T3 地形）已于 2026-11-18 应验并踩坑（第 19 次）**，修法仍是"各写各的闸门"。
+  下一步应把"能不能开始建下一件"收敛成一个共享的时间闸门对象（注入，而不是各模块自己写常量），
+  这条仍**未做**，且已三套闸门并行 —— 第四个生产者再出现时还会再踩一次。
 - Phase 1 已实施 A（分帧）+ B（天球网格共享）；Phase 1.5 补了"三份共用图层网格每帧一份"；
   Phase 3 把 6 个世界收成 1 个（§4.3）。**C（懒建）仍未做**。
 - 现在单帧最坏是 **787 ms**，其中 651 ms 是**一份**深空网格 —— 已经不是"窗数叠加"，
   而是"单份网格本身在模拟器上的原生创建成本"。要再降只有降 subdivision / 顶点数，另开一轮。
+  （2026-11-10 更新：这一项在后来加功能后重新变贵，实测一层深空 **873–1962 ms**；
+  本轮用"建过窗就不补层"+"本帧预算"把它挤出重帧，成本本身没降。）
+- **2026-11-10 新发现：`FRAME:` 的"帧体"与切片之和不符（差 ~2 s）。**
+  第 3 帧帧体 2036 ms，但 5 个切片加起来只有 41 ms。时间花在**没有 `perfTrace` 包裹的代码**里，
+  最可能是建窗/建实体时平台侧的大量 `SpatialPack_SceneInspector` 日志（debug 包每条实体创建
+  打 3–4 行，logcat 缓冲满会阻塞主线程）。下次要定位它，先在 `advanceFlight` 的几个无打点
+  段落（`drainDebugCommands` 之后、活跃度判定之前）补切片，或改用 release 包复测。
+- **一扇窗的 `updateVisual` 内部还有三段**（窗面 / 边框 / 轮廓三次原生创建），冷启动实测
+  灌窗面 63–1033 ms。要再降得把这三次创建也拆帧 —— 但那是"单扇窗内部"，改动面比本轮大。
+- HUD 展开时**注视命中恒为"无"**（`hud status` 里 `命中=无`，把面板方位/仰角摆到头视方向也一样）。
+  这是另一个现象，与 ANR 无关，未查；本轮所有 HUD 截图都靠 `hud expand` 强制展开。
 - KB C38 的"修法方向"只写了 A；本轮补了 B（共享网格）与 C（懒建）两条，并指出
   **单窗也可能超时**（KB C38 记过 1 扇窗的 ANR），所以 A 单独实施不保证清零 ——
   这也是为什么本轮同时做了 B。

@@ -1,7 +1,11 @@
 # 模拟器能力边界
 
 - 核实时间：2026-10-30 ~ 2026-10-31（本机实测 + 官方文档）
-- 适用版本：PICO Emulator **6.1.0 (build 2609020103)**，模拟 **PICO OS 6**
+- 适用版本：PICO Emulator **6.2.1 (build 2611101711)**（2026-11-14 升级；平台侧 `ro.build.display.id=6.2.0`、Android 16 / API 36），模拟 **PICO OS 6**
+> 旧版 6.1.0 的整树仍保留在 `docs/emulator/pico-sdk-6.1.0/`，回滚方法见 [`docs/emulator/README.md`](../../emulator/README.md) §4。
+> **跨 6.1 → 6.2 的官方要求是插件 + BOM 一起升**（见 `02-environment.md` §1.1）。
+> 本项目 **2026-11-14 已把 BOM 升到 6.2.8**（插件仍 6.1.1），编译与运行均已实测通过；
+> 旧包向后兼容的实测记录见 KB **C53**。
 - 相关：[02-environment.md](02-environment.md)（怎么装、怎么起）、[05-observed-limits.md](05-observed-limits.md)（逐条实测证据）
 - 官方设计侧（**非实测**）：[`../pico-spatial-runtime/02-emulator.md`](../pico-spatial-runtime/02-emulator.md)（与真机差异全表、UI 调试 9 种模式、手部追踪、低帧率省电模式）
 
@@ -48,6 +52,34 @@
 
 > **Unity 侧还有一张按模式的支持表**，与 Spatial 侧不同。Unity 项目要额外核对
 > 「PICO Spatial 模式在 Unity 下渲染/交互/混合现实列全部为空」这件事。
+
+### 1.3 GPU：模拟器确实在调宿主显卡（2026-11-14 实测，`模拟器已验证`）
+
+官方反馈「模拟器已调用本机 GPU」。本机复核**成立**，证据如下：
+
+| 证据 | 读数 | 说明 |
+| --- | --- | --- |
+| `adb shell cmd gpu vkjson` 的 `deviceName` | **NVIDIA GeForce RTX 4060 Laptop GPU** | guest 侧 Vulkan 物理设备就是宿主独显 |
+| `driverName` / `driverInfo` | **NVIDIA / 617.14** | 宿主驱动版本直接透传 |
+| `apiVersion`（单设备） | 4206592 = **Vulkan 1.3.0**（vkjson 顶层 4210688 = 1.4.0） | — |
+| `ro.opengles.version` | 196610 = **OpenGL ES 3.2** | — |
+| `dumpsys gpu` | `vulkanVersion=4206592`、`glLoadingCount=1`、`vkLoadingCount=17`、`vkLoadingFailureCount=0` | GL 与 Vulkan 都加载成功 |
+| `dumpsys SurfaceFlinger` | `RE Vulkan (Ganesh)`、`Vulkan device initialized: 1` | 合成器也走 Vulkan |
+| 宿主 `%TEMP%\AndroidEmulator\nativeInfo.json` | `opengl_info.renderer=Intel(R) Arc(TM) Graphics`（GL 4.5）、`vulkan_info.device_name=Intel(R) Arc(TM) Graphics` | 模拟器自己的 GL 探测落在核显 |
+| 运行帧统计 | `PxrMetric ... FrmGpu=20.86ms` | 帧时间里有真实 GPU 分量 |
+| `maxImageDimension2D` | **32768** | 8K / 16K 天球贴图不受限 |
+
+**关键扩展全在**：`VK_EXT_descriptor_indexing`、`VK_KHR_ray_query`、`VK_KHR_acceleration_structure`、
+`VK_KHR_fragment_shading_rate`、`VK_KHR_dynamic_rendering`、`VK_KHR_synchronization2`、`VK_EXT_transform_feedback`。
+**没有的**：`VK_EXT_mesh_shader`、`VK_EXT_fragment_shader_interlock`、`VK_EXT_shader_object`。
+
+**两处 GPU 不同是正常的**：guest Vulkan 报 NVIDIA（gfxstream 会挑能力最全的适配器），
+模拟器自己的 GL 探测报 Intel Arc（系统默认 GL 适配器）。都是宿主真卡，不是 SwiftShader。
+
+**能推出什么**：硬件层面**不存在"模拟器缺 GPU"**这回事，光栅化 / 计算 / 采样都是真卡在做。
+**不能推出什么**：**不等于"能在应用里写 GLSL"** —— 只能走 asset bundle 里的着色器图
+（本项目已打通，见 [`06-api-surface.md`](06-api-surface.md) §4.0.2 ② / §4.0.3）。
+另外 `GPU=0%/0Mhz` 读数为 0，**模拟器的 GPU 利用率 / 温度不可读**，性能结论仍不能从模拟器数字外推。
 
 ---
 

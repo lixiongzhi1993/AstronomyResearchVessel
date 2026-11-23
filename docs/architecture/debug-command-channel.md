@@ -40,6 +40,15 @@ HTTP 响应里回一行执行结果（`DebugCommandRequest` 的 CountDownLatch�
 | 网络线程等待**有超时**（1.8 s） | 窗口失焦时帧循环会停，无超时会把网络线程挂死 |
 | 只在 `FLAG_DEBUGGABLE` 包启动 | release 包连 `INTERNET` 权限都没有（`app/src/debug/AndroidManifest.xml`） |
 
+> ⚠ **端口映射只能是 `adb forward`，不能用 `adb reverse`。** 服务端在**设备里**监听
+> `0.0.0.0:8766`；`adb forward tcp:8766 tcp:8766` 才是「宿主 8766 → 设备 8766」。
+> `adb reverse` 方向反了：它会在**设备**的 8766 上再挂一个 adbd 监听器，与应用的
+> `ServerSocket` 抢同一个端口，应用侧只留下一行
+> `BindException: bind failed: EADDRINUSE (Address already in use)`，指令全部超时。
+> 2026-11-23 踩过一次（同一坑在 BUG-0175 的复现历史 #4 里也出现过一次）。
+> 排查手法：`adb reverse --list` 非空、且 `adb shell "cat /proc/net/tcp | grep :223A"`（8766 = 0x223A）
+> 有两行 → 就是这个原因，先 `adb reverse --remove-all` 再 forward。
+
 ## 3. 指令表
 
 `.\tools\debug\send-command.ps1 "help"` 随时可查。
@@ -53,10 +62,20 @@ HTTP 响应里回一行执行结果（`DebugCommandRequest` 的 CountDownLatch�
 | `planet <半角°> [下标]` | 摆到某颗行星近旁（船位由 `d = R / sinθ` 反解） |
 | `star <距离AU>` | 摆到中心天体正前方（只挂天体层） |
 | `nearstar` | 摆到主星表面刷回高度 |
-| `tier <sublight\|super\|jump_system\|jump_galaxy\|jump_cluster>` | 直接换档（走 `FlightSession` 公开入口） |
+| `tier <sublight\|super\|jump_stellar\|jump_sector\|jump_galactic\|jump_intergalactic\|jump_group\|jump_cluster\|jump_supercluster\|jump_observable>` | 直接换档（走 `FlightSession` 公开入口） |
+| `tier lock <档位>` | **1 类**：档位锁死，只有指令能改；贴地 / 抵达 / 逃逸锥等安全出口仍然生效 |
+| `tier hold <档位>` | **2 类**：设定档位但允许系统覆盖（靠近目标 / 边界时自动降速降档） |
+| `tier auto` | 解除锁死 / 保持，回到按杆位与速度自动判档（不动当前档位） |
+| `target find <名称\|id>` | 在可导航目标里查找（本系天体 + 星图目标；精确 id → 名称精确 → 前缀 → 子串） |
+| `target lock <名称\|id>` | 按名称 / id 锁定（多条同强度候选会列出来要求更精确；完整星图 id 走星表解析） |
+| `target angle [名称\|id]` | 解算船头与目标的夹角 + 船体系方位 / 俯仰 + 距离（缺省 = 当前锁定目标） |
+| `surface where` | 天体表面读数：纬度 / 经度 / 离地 / 航向 / 俯仰 / 翻滚 / 是否着陆 |
+| `surface attitude <航向°> <俯仰°> [翻滚°]` | 解算并执行天体表面姿态（0 = 当地北、+90 = 东；执行后回读实际值） |
 | `lever <0..1>` | 推力杆位置（本档速度目标） |
 | `turn <偏航°> <俯仰°> [翻滚°]` | 相对当前姿态转（船体局部轴） |
 | `face <star\|body [下标]\|escape>` | 船头绝对对准某个窗外的东西 |
+| `shear curtain <normal\|flip>` | 把红移 / 蓝移水幕相对航向翻 180°（模拟器里舷窗永远朝航向看，翻过来才能看见船尾那片红幕） |
+| `shear tier <档位名\|auto>` | 只覆盖**水幕**按哪一档画（不动飞行状态）。回执给"边缘 / 破碎 / 波速 / 渐变"。注意 2026-11-16 起外观按 **2 s 限速**过渡，切档后要等约 2 秒截图才是终值 |
 
 ### 3.2 面板与平板（截图取证）
 

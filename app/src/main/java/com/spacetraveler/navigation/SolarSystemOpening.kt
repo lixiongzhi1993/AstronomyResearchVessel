@@ -5,6 +5,7 @@ import com.spacetraveler.universe.SolarSystem
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
+import com.spacetraveler.math.FlightQuat
 
 /**
  * **开局位置**：太阳系里、所有行星轨道圆的外侧，并且离开黄道面。

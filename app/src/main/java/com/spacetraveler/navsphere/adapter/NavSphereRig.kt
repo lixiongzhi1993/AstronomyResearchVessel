@@ -13,8 +13,9 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
-import com.spacetraveler.flight.FlightQuat
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.navsphere.NAV_RETICLE_COLOR
 import com.spacetraveler.navsphere.NavSphereGeometry
 import com.spacetraveler.navsphere.NavSphereRenderState
 import com.spacetraveler.navsphere.NavSphereSpec
@@ -99,6 +100,14 @@ class NavSphereRig private constructor(
     private val preview: ModelEntity,
     private val previewMesh: MeshResource,
     private val targetMaterial: UnlitMaterial,
+    /**
+     * 准星右侧的**锁定读数**面片（目标简名 / 剩余距离）。`null` = 建不出来，读数不显示。
+     *
+     * 为什么由组合根建好再交进来：它需要"共享单位四边形 + 后台执行器 + 字体"三样
+     * 组合根才有的东西，而导航球自己的网格 / 材质是这里建的。所有权仍归本类
+     * （[close] 一起释放），与其余几层一视同仁。
+     */
+    private val readout: NavTargetReadoutQuad?,
 ) {
 
     /**
@@ -256,6 +265,16 @@ class NavSphereRig private constructor(
             transform.setScaleVector(Vector3(radiusM, radiusM, radiusM))
         }
 
+        // ---- 锁定读数：与准星同源（`Δ` + 同一个球心与半径）----
+        // 它自己不再算一遍位姿：右侧 5.2° 的偏移是建层时写死的**局部**常量，
+        // 球心 / 姿态 / 半径跟着准星走，所以转向时读数与准星严格一起动。
+        val readoutLayer = readout
+        if (readoutLayer != null) {
+            readoutLayer.place(center, modelQuat, radiusM)
+            // 换贴图必须在主线程：后台只负责光栅化与建贴图
+            readoutLayer.pump()
+        }
+
         applyRingGeometry(state)
         applyTargetGeometry(state)
         val visible = navSphereLayerVisibility(state)
@@ -271,6 +290,9 @@ class NavSphereRig private constructor(
         }
         dotGate.apply(dots, visible.targetDots)
         previewGate.apply(preview, visible.targetVisiblePreview)
+        // 读数：`visible.targetReadout` 已经算进 `hud hide` 与"没有锁定就没有读数"；
+        // 本层再加一道贴图闸（名字对不上先不显示，见 NavTargetReadoutQuad）
+        readoutLayer?.update(state.targetReadout, visible.targetReadout)
     }
 
     /** 释放材质与网格（**幂等**；网格是本类自己建的，不共享）。 */
@@ -291,6 +313,8 @@ class NavSphereRig private constructor(
         arrowsMeshes.forEach { mesh -> runCatching { mesh.close() } }
         runCatching { dotsMesh.close() }
         runCatching { previewMesh.close() }
+        // 读数的贴图 / 材质是本类持有的（单位四边形网格是进程级共享，由 HUD 那边管）
+        readout?.close()
     }
 
     /** 锚点模型是否已经落位（状态行 / 日志用；`false` = 还在加载或加载失败）。 */
@@ -527,49 +551,38 @@ class NavSphereRig private constructor(
     }
 
     /**
-     * 写可见性。
+     * 写可见性（幂等；实现见同包的 [VisibilityGate]）。
      *
-     * 用 `ModelComponent.isVisible` 而不是摘挂实体：摘挂会让平台重新走一遍
-     * 渲染资源绑定，而"显示 / 隐藏标定物"是玩家会反复拨的开关。
+     * 抽出到单独文件是因为锁定读数的那个面片也要用同一套"只在变化时写 + 写整棵子树"，
+     * 两处各写一份必然有一处漏掉 `setSubtreeModelVisible`。
      */
-    private class VisibilityGate {
-
-        /** 上一次写进去的值；`null` = 还没写过。 */
-        private var applied: Boolean? = null
-
-        fun apply(entity: Entity, visible: Boolean) {
-            if (applied == visible) return
-            applied = visible
-            // 整棵子树一起写：GLB 的网格常挂在子节点上，只写根节点等于什么都没做
-            runCatching { entity.setSubtreeModelVisible(visible) }
-                .onFailure { Log.w(TAG_NAV_SPHERE, "NAV: 可见性写入失败 -> ${it.message}") }
-        }
-
-        /** 忘掉"上次写过的值"，让下一次 [apply] 一定真写（实体被换掉时必须调）。 */
-        fun reset() {
-            applied = null
-        }
-    }
 
     companion object {
 
-        /** 准星颜色：与 HUD 的强调黄一致（同一套视觉语言）。 */
-        private val RETICLE_COLOR = Color4(1.0f, 0.86f, 0.24f, 1f)
+        /** 准星颜色：领域层的 [NAV_RETICLE_COLOR]（与锁定读数的文字同色）。 */
+        private val RETICLE_COLOR =
+            Color4(NAV_RETICLE_COLOR.red, NAV_RETICLE_COLOR.green, NAV_RETICLE_COLOR.blue, 1f)
 
         /** 逃逸圈在锥外的颜色：压暗的黄，表示"边界，但船头还没对上"。 */
         private val RING_IDLE_COLOR = Color4(0.62f, 0.50f, 0.16f, 1f)
 
         /** 逃逸圈在锥内的颜色：亮黄，与准星同色 —— 一眼看出"对上了"。 */
-        private val RING_ALIGNED_COLOR = Color4(1.0f, 0.86f, 0.24f, 1f)
+        private val RING_ALIGNED_COLOR =
+            Color4(NAV_RETICLE_COLOR.red, NAV_RETICLE_COLOR.green, NAV_RETICLE_COLOR.blue, 1f)
 
         /**
          * 建三个实体并挂进场景。
          *
          * @param content 场景内容容器（与 HUD 同一个根：导航球不属于任何一扇窗）
          * @param initialRadiusM 初始球半径（米），之后由设置驱动
+         * @param readout 准星右侧的锁定读数层（组合根建好；`null` = 读数不显示）
          * @return 句柄；任一网格 / 材质建不出来时返回 `null`（整层不显示，不影响飞行）
          */
-        fun attach(content: SpatialViewContent, initialRadiusM: Float): NavSphereRig? =
+        fun attach(
+            content: SpatialViewContent,
+            initialRadiusM: Float,
+            readout: NavTargetReadoutQuad? = null,
+        ): NavSphereRig? =
             runCatching {
                     val reticleMesh = MeshResource.createWithMeshModel(
                         ribbonMeshModel(NavSphereGeometry.reticleRibbons()),
@@ -650,6 +663,7 @@ class NavSphereRig private constructor(
                         preview = preview,
                         previewMesh = previewMesh,
                         targetMaterial = targetMaterial,
+                        readout = readout,
                     ).also { rig -> rig.startAnchorModelLoad(content) }
                 }
                 .onFailure { Log.w(TAG_NAV_SPHERE, "NAV: 导航球建立失败（整层不显示）-> ${it.message}") }

@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.WindowViewport
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
 import kotlin.math.absoluteValue
@@ -311,5 +312,96 @@ class SurfaceViewRasterizerTest {
             "窗跨必须等于地距 × 宽",
             (image.windowGroundSpanM - image.texelGroundSizeM * image.widthPx).absoluteValue < 1e-6,
         )
+    }
+
+    /**
+     * **分片渲染与整幅渲染必须逐像素一致**（BUG-0065 §9 分片改造的回归锁）。
+     *
+     * ## 为什么这条必须有
+     *
+     * 分片最容易出的错误都不是崩溃，而是"看着差不多"的错位：
+     * 行游标算错一行、某片被跳过、羽化读了半幅掩码 ⇒ 画面出现一条横缝或一排假边界。
+     * 这些在真机上只表现为"偶尔有一道细线"，靠人眼看根本抓不住。
+     * 逐像素相等把这类错误变成红灯。
+     */
+    @Test
+    fun `分片渲染与整幅渲染逐像素一致`() {
+        val widthPx = 32
+        val heightPx = 24
+        val whole =
+            SurfaceViewRasterizer.render(
+                DoubleVec3.ZERO,
+                viewport(),
+                Probe(radiusM, eyeDistanceM),
+                widthPx,
+                heightPx,
+            )
+        val job =
+            SurfaceViewRasterizer.newJob(
+                DoubleVec3.ZERO,
+                viewport(),
+                Probe(radiusM, eyeDistanceM),
+                widthPx,
+                heightPx,
+            )
+        assertTrue("新任务不应已完成", !job.isComplete)
+        assertTrue("新任务还没画过任何行", !job.hasRenderedRows)
+        var slices = 0
+        while (!job.isComplete) {
+            job.renderNextSlice()
+            slices++
+            check(slices <= SURFACE_VIEW_SLICE_COUNT) { "分片数超了上限：$slices（可能是行游标没前进）" }
+        }
+        val sliced = job.finish()
+        assertEquals("分片数应等于常量", SURFACE_VIEW_SLICE_COUNT, slices)
+        assertEquals("命中性必须一致", whole.hitPixelCount, sliced.hitPixelCount)
+        assertEquals("纹素地距必须一致", whole.texelGroundSizeM, sliced.texelGroundSizeM, 1e-12)
+        for (index in whole.argb.indices) {
+            assertEquals(
+                "第 $index 个像素不一致（行 ${index / widthPx} 列 ${index % widthPx}）",
+                whole.argb[index],
+                sliced.argb[index],
+            )
+        }
+    }
+
+    /** 没画完就收尾必须抛异常：静默返回半幅图会画出"下半截是黑的"。 */
+    @Test
+    fun `分片未完成时收尾抛异常`() {
+        val job =
+            SurfaceViewRasterizer.newJob(
+                DoubleVec3.ZERO,
+                viewport(),
+                Probe(radiusM, eyeDistanceM),
+                32,
+                24,
+            )
+        job.renderNextSlice()
+        assertTrue("只推了一片不应完成", !job.isComplete)
+        var threw = false
+        try {
+            job.finish()
+        } catch (expected: IllegalArgumentException) {
+            threw = true
+        }
+        assertTrue("未完成就 finish 应抛 IllegalArgumentException", threw)
+    }
+
+    /** 退化摆位（眼贴在窗上）在分片路径里也必须给全透明图，且不要求推完。 */
+    @Test
+    fun `退化摆位的分片任务直接完成且全透明`() {
+        val job =
+            SurfaceViewRasterizer.newJob(
+                eyeM = DoubleVec3(0.0, 0.0, -windowDistanceM),
+                viewport = viewport(),
+                painter = Probe(radiusM, eyeDistanceM),
+                widthPx = 8,
+                heightPx = 6,
+            )
+        assertTrue("退化摆位应立刻视为完成（没有可画的行）", job.isComplete)
+        val image = job.finish()
+        assertEquals("退化摆位不应有命中像素", 0, image.hitPixelCount)
+        assertEquals("退化摆位的地距读数为 0", 0.0, image.texelGroundSizeM, 0.0)
+        assertTrue("退化摆位必须整幅透明", image.argb.all { it == 0 })
     }
 }

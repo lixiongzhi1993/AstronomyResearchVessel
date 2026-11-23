@@ -3,7 +3,7 @@ package com.spacetraveler.window.render
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.math.Vector3
-import com.spacetraveler.surface.WindowViewport
+import com.spacetraveler.math.WindowViewport
 
 /**
  * 真实舷窗需要的那一小组"场景能力"，由组合根注入。

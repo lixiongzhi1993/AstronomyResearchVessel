@@ -55,6 +55,31 @@ internal class SkyBackdropCover(
         private set
 
     /**
+     * 设置基色（加法壳：基色就是"加哪一个颜色的光"）。
+     *
+     * 背景切换用纯白（加法白 = 过曝一闪）；跃迁疾驰档用红移色（加法偏色 = 色层）。
+     * 只在颜色真的变了才写材质 —— 色层每帧都在，写一次就够。
+     *
+     * @param red / green / blue 分量 `0..1`
+     */
+    fun setColor(red: Float, green: Float, blue: Float) {
+        if (red == appliedRed && green == appliedGreen && blue == appliedBlue) return
+        runCatching {
+            material.setBaseColor(Color4(red, green, blue, 1f))
+            appliedRed = red
+            appliedGreen = green
+            appliedBlue = blue
+        }
+            .onFailure {
+                Log.w(TAG_SKY_COVER, "SKY-COVER: 设置基色失败 -> ${it.message}")
+            }
+    }
+
+    private var appliedRed: Float = 1f
+    private var appliedGreen: Float = 1f
+    private var appliedBlue: Float = 1f
+
+    /**
      * 设置不透明度。
      *
      * 0 时把实体设成不可见：加法层即使 opacity=0 也仍会被提交，

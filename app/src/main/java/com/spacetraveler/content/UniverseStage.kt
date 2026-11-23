@@ -17,9 +17,13 @@ import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
+import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.PrimitiveSphereTopology
+import com.pico.spatial.core.ecs.resource.SphereOption
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.gesture.detectSpatialPointerEvent
 import com.pico.spatial.ui.platform.LocalStageImmersionManager
@@ -34,12 +38,15 @@ import com.spacetraveler.debug.DEBUG_RESOURCE_POOL_PROBE
 import com.spacetraveler.debug.DEBUG_PORTHOLE_RENDER_PROBE
 import com.spacetraveler.debug.DEBUG_SENSE_PROBES
 import com.spacetraveler.debug.DEBUG_TABLET_ATTACHMENT_PROBE
+import com.spacetraveler.debug.DEBUG_GALAXY_MODEL_PROBE
+import com.spacetraveler.debug.DEBUG_PLANET_SURFACE_PROBE
 import com.spacetraveler.debug.DEBUG_TERRAIN_BUDGET_PROBE
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.perf.FrameBudgetMeter
 import com.spacetraveler.debug.probeControllerTracking
 import com.spacetraveler.room.adapter.loadRoomScan
 import com.spacetraveler.tablet.PortholeEditorHost
+import com.spacetraveler.starmap.adapter.STAR_MAP_PANEL_KEY
 import com.spacetraveler.tablet.SETTINGS_TABLET_KEY
 import com.spacetraveler.tablet.TABLET_PROBE_KEY
 import com.spacetraveler.tablet.attachTabletAttachmentProbe
@@ -54,22 +61,44 @@ import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.SkyEyeAnchor
 import com.spacetraveler.universe.SkyPanoramaQuality
 import com.spacetraveler.universe.StarfieldSpec
-import com.spacetraveler.universe.addPortalShapeProbes
-import com.spacetraveler.universe.addPortalDisjointMaskProbe
-import com.spacetraveler.universe.addPortalShareWorldProbe
+import com.spacetraveler.debug.probe.porthole.addPortalShapeProbes
+import com.spacetraveler.debug.probe.porthole.addPortalDisjointMaskProbe
+import com.spacetraveler.debug.probe.porthole.addPortalShareWorldProbe
 import com.spacetraveler.universe.createStarMapTexture
 import com.spacetraveler.universe.createStarPointMesh
 import com.spacetraveler.universe.createStarfieldEntity
 import com.spacetraveler.universe.createStarfieldMaterial
-import com.spacetraveler.universe.loadMilkyWayPanorama
+import com.spacetraveler.universe.loadHomeGalaxyPanorama
 import com.spacetraveler.universe.probeMeshAnchors
 import com.spacetraveler.universe.probePlaneAnchors
 import com.spacetraveler.universe.probePortalMaterial
 import com.spacetraveler.universe.runMeshPoolProbe
+import com.pico.spatial.core.ecs.Entity
+import com.spacetraveler.debug.probe.porthole.MATERIAL_PROBE_ATTACHED
+import com.spacetraveler.universe.adapter.PARTICLE_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.ADD_OPACITY_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.TONE_MAPPING_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.VISIBILITY_BEACON_ATTACHED
+import com.spacetraveler.debug.probe.porthole.runVisibilityBeaconProbe
+import com.spacetraveler.universe.adapter.buildParticleProbe
+import com.spacetraveler.debug.probe.porthole.runMaterialProbe
+import com.spacetraveler.debug.probe.porthole.runAdditiveOpacityProbe
+import com.spacetraveler.debug.probe.porthole.runCaptureReferenceProbe
+import com.spacetraveler.debug.probe.porthole.CAPTURE_REFERENCE_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.runToneMappingProbe
+import com.spacetraveler.universe.adapter.runGalaxyModelProbe
+import com.spacetraveler.universe.adapter.GalaxyDiskShader
 import com.spacetraveler.universe.runResourcePoolProbe
 import com.spacetraveler.window.probe.runMeshRebuildProbe
 import com.spacetraveler.window.probe.runPortholeRenderProbe
-import com.spacetraveler.surface.probe.runTerrainMeshBudgetProbe
+import com.spacetraveler.surface.adapter.EarthDemTexture
+import com.spacetraveler.surface.adapter.EarthAlbedoTexture
+import com.spacetraveler.debug.probe.surface.runTerrainMeshBudgetProbe
+import com.spacetraveler.debug.probe.surface.SurfaceShaderProbe
+import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
+import com.spacetraveler.debug.probe.surface.TerrainChunkShaderProbe
+import com.spacetraveler.debug.probe.surface.VertexStageProbe
+import com.spacetraveler.debug.probe.surface.VertexTextureProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -130,6 +159,10 @@ fun UniverseStage() {
 
     val scene = remember { StageSceneHolder() }
     scene.targetOpacity = maxOf(immersionLevel / 100f, manualOpacity)
+    // DEM 高程贴图只服务调试探针（ADR-0024 P2）；产品路径的舷窗自己注入同一份。
+    scene.demTextureProvider = { EarthDemTexture.texture(context) }
+    // 真实反照率（P2-B4）同理：探针也要能看到"贴图换上之后"的画面，否则测不出回归。
+    scene.albedoTextureProvider = { EarthAlbedoTexture.texture(context) }
 
     LaunchedEffect(immersionLevel, manualOpacity) {
         Log.i(
@@ -205,14 +238,13 @@ fun UniverseStage() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        // 房间扫描喂给编辑系统：没墙就没有"窗建在哪"，编辑器会自己打日志并暂不启用
-        val roomScan = loadRoomScan()
-        if (roomScan == null) {
-            Log.w(TAG, "ROOM-SCAN: 没有拿到房间数据，组合舷窗暂不生成")
-        } else {
-            editor.supplyRoom(roomScan)
-        }
+    LaunchedEffect(editor.roomScanRetryToken) {
+        // 房间扫描喂给编辑系统：没墙就没有"窗建在哪"，编辑器会自己打日志并暂不启用。
+        // 四态（正在扫描 / 就绪 / 无墙 / 无权限）由 `loadRoomScan` 的产出给出，
+        // 平板据此显示理由与「重新扫描 / 使用演示房间」两个出口（缺口 #3）。
+        // 重试通过 `roomScanRetryToken` 递增触发：这个 effect 以它为 key，重跑即重扫。
+        val outcome = loadRoomScan(context)
+        editor.supplyRoom(outcome)
     }
 
     // 星空画质切换（4K ⇄ 8K）。
@@ -231,7 +263,7 @@ fun UniverseStage() {
         // 解码失败/GPU 拒绝注册时降级到 2K，而不是直接退回程序化星空。
         val loaded =
             loadSkyTextureWithFallback(quality) { attempted ->
-                withContext(Dispatchers.IO) { loadMilkyWayPanorama(context, attempted.assetPath) }
+                withContext(Dispatchers.IO) { loadHomeGalaxyPanorama(context, attempted.assetPath) }
             }
         if (loaded == null) {
             editor.skyQuality.markFailed("${quality.title} 与兜底档都加载失败")
@@ -258,6 +290,11 @@ fun UniverseStage() {
             // 顺序不能反：舷窗与穹顶都还指着旧贴图时不能关它
             val previousTexture = editor.replaceSkyTexture(loaded.texture)
             scene.updateStarTexture(loaded.texture)
+            // 所有权同步（BUG-0084）：`content` lambda 每次重组都会把 `stageAssets.skyTexture`
+            // 重新交回编辑器。不在这里换成新图，`closeSkyTexture(previousTexture)` 之后
+            // 它交回去的就是一张已释放的贴图，下一次场景重建会把死图绑到窗上。
+            stageAssets.skyTexture = loaded.texture
+            stageAssets.quality = appliedQuality
             editor.skyQuality.markApplied(appliedQuality)
             if (loaded.degraded) {
                 // 降级要在界面上说出来：玩家选了 4K 却看到 2K，不给理由就是"设置坏了"
@@ -277,12 +314,18 @@ fun UniverseStage() {
         }
     }
 
-    // 飞行帧循环：**只在这里**推进飞行，别处不要再起定时器。
+    // 帧循环：**只在这里**推进飞行，别处不要再起定时器。
     //
     // `withFrameNanos` 跟着 vsync 走，dt 由平台给，所以 30 / 72 / 90 Hz 的手感一致
     // （动力学用一阶响应按真实时间积分，不是按帧数）。
-    LaunchedEffect(editor.flight) {
-        if (editor.flight == null) return@LaunchedEffect
+    //
+    // ## 为什么 key 是 `Unit` 而不是 `editor.flight`
+    //
+    // 调试指令（`DebugCommandInbox`）只在 `advanceFlight()` 里被取走执行。曾经这个循环在
+    // `editor.flight == null` 时直接 return，于是**刚进场景、还没起飞**时所有调试指令永远排队：
+    // `pending` 只增不减，`shot.py --hide-panels` 静默失效（BUG-0094 / KB C60）。
+    // 现在循环常驻，只是"没有飞行会话就不推进飞行"，指令照常执行。
+    LaunchedEffect(Unit) {
         var previousFrameNanos = 0L
         var lastPacingLogNanos = 0L
         while (true) {
@@ -293,9 +336,13 @@ fun UniverseStage() {
                 val bodyStartNanos = System.nanoTime()
                 // 清掉上一帧的切片累计：本帧结束时要把"最贵的几段"写进慢帧日志
                 FrameSectionRecorder.reset()
-                editor.advanceFlight(deltaSeconds)
-                // 穹顶跟眼：与舷窗同一条规则（球心在眼睛上），否则走到 6 m 外会看到球的背面
-                scene.followEye(editor.currentEyePositionM())
+                // 无论有没有飞行会话都要跑：否则摆位 / 收起面板这类取证指令永远不执行
+                editor.drainDebugCommands()
+                if (editor.flight != null) {
+                    editor.advanceFlight(deltaSeconds)
+                    // 穹顶跟眼：与舷窗同一条规则（球心在眼睛上），否则走到 6 m 外会看到球的背面
+                    scene.followEye(editor.currentEyePositionM())
+                }
                 val bodyNanos = System.nanoTime() - bodyStartNanos
                 // 帧统计常驻累积（`res` 指令的读数来源）：两次数组赋值，不影响帧预算
                 FrameBudgetMeter.record(intervalNanos, bodyNanos)
@@ -338,8 +385,16 @@ fun UniverseStage() {
             // 星空贴图与星表交给编辑系统：真实舷窗的窗外宇宙用同一份资源
             // （星点由几何 mesh 画，贴图只负责银河带，所以两者要一起给）
             editor.supplyAssets(skyTexture, catalog, deepSky)
-            // 首帧用的就是当前档位：记下来，切换逻辑据此判断"要不要重新加载"
-            editor.skyQuality.markApplied(stageAssets.quality)
+            // 首帧用的就是当前档位：记下来，切换逻辑据此判断"要不要重新加载"。
+            //
+            // **只报一次**：这个 lambda 每次重组都会重跑，无条件 `markApplied` 会
+            // ① 把换档后"已生效档位"改回 `stageAssets` 里那次的值；
+            // ② 清掉 `markFailed` 刚写下的降级说明（`markApplied` 会把 failureMessage 置空）。
+            // 两者都只在换档之后才显形，属于 BUG-0084 的同一类"重组不幂等"问题。
+            if (!stageAssets.appliedQualityReported) {
+                stageAssets.appliedQualityReported = true
+                editor.skyQuality.markApplied(stageAssets.quality)
+            }
 
             // R1 探针的创建放在下面的 `initial` 里：`content` 这个 lambda 每重组都会重跑，
             // 在这里 addEntity 会让探针面板越攒越多（实测出现过重复面板叠在一起）。
@@ -349,6 +404,10 @@ fun UniverseStage() {
             // `initial` 会晚于上面那个 LaunchedEffect 执行，所以这里再同步一次
             scene.attach(content)
             scene.sync()
+            // 色调映射 A/B 探针（见 `MaterialProbe.runToneMappingProbe`）：用当前眼位摆，保证在视野里。
+            if (TONE_MAPPING_PROBE_ATTACHED) {
+                scene.placeToneMappingProbeOnce(content, editor.currentEyePositionM().toVector3())
+            }
         },
         {
             // 这个参数的数是 attachments 作用域：平台在这里替我们管理 ComposeView 与生命周期。
@@ -395,13 +454,36 @@ fun UniverseStage() {
                 content.runResourcePoolProbe()
                 content.runMeshPoolProbe()
             }
+            // 加法混合 × setOpacity 探针（见 `MaterialProbe.runAdditiveOpacityProbe`）。
+            // 必须建在 `initial` 的 content 上：`content` lambda 里加的实体实测不出现在画面里
+            // （2026-11-14，见 `placeAdditiveOpacityProbeOnce` 的注释）。
+            if (ADD_OPACITY_PROBE_ATTACHED) {
+                scene.placeAdditiveOpacityProbeOnce(content, editor.currentEyePositionM().toVector3())
+            }
+            // 捕获参照板（见 `MaterialProbe.runCaptureReferenceProbe`）：只用来判定
+            // 「空间层到底进不进截图」，不是产品内容，复验完把开关改回 false。
+            if (CAPTURE_REFERENCE_PROBE_ATTACHED) {
+                runCaptureReferenceProbe(content, editor.currentEyePositionM().toVector3())
+            }
             // S0 探针 A/B：地形网格的资源预算（create / replace / 8 环连建）
-            // 见 surface/probe/TerrainMeshBudgetProbe.kt 与 design/landing-and-terrain.md §13 V1–V2
+            // 见 debug/probe/surface/TerrainMeshBudgetProbe.kt 与 design/landing-and-terrain.md §13 V1–V2
             if (DEBUG_TERRAIN_BUDGET_PROBE) {
                 content.runTerrainMeshBudgetProbe()
             }
+            // P2 探针：星系 3D 模型（底盘 + 6 k 星点单 mesh）建件与对准（见 universe/adapter/GalaxyModelProbe.kt）
+            if (DEBUG_GALAXY_MODEL_PROBE) {
+                content.runGalaxyModelProbe(
+                    eyeWorldM = editor.currentEyePositionM().toVector3(),
+                    // 2026-11-16 诊断第三轮：四边形挂"已验证出图的"地形探针材质，
+                    // 验"运行时自建四边形 + ShaderGraphMaterial"这条通道本身。
+                    useShaderDisk = true,
+                )
+            }
             // 舷窗编辑系统：把场景容器与面板实体交给组合根（面板可能还没登记，后面补）
             editor.bindContent(content, attachments.entity(SETTINGS_TABLET_KEY))
+            // 星图控制面板必须挂到**能渲染的实体**（背板）下才画得出来，所以它的实体单独交给
+            // 星图组合根。只登记内容不挂实体时，面板在空间里是透明的（`TabletAttachmentProbe` 实测）
+            editor.bindStarMapPanel(attachments.entity(STAR_MAP_PANEL_KEY))
         },
     )
 }
@@ -439,14 +521,19 @@ private fun logSlowFrameIfNeeded(
     if (intervalMs < SLOW_FRAME_THRESHOLD_MS && bodyMs < SLOW_FRAME_THRESHOLD_MS) return lastLogNanos
     val now = System.nanoTime()
     if (now - lastLogNanos < SLOW_FRAME_LOG_INTERVAL_NANOS) return lastLogNanos
+    // 明细必须先取到局部变量再加括号拼：原来的写法是 `if (...) "A" else "B" + 明细`，
+    // Kotlin 里 `+` 只绑在 else 分支上 ⇒ 走「在等引擎 / 渲染」那一支时明细被整个丢掉，
+    // 而低帧率场景（模拟器 1 Hz、超巡 140 ms 帧体）恰好全走那一支（2026-11-10 定位卡顿时发现）。
+    // 慢帧才取切片明细：正常帧打出来只会淹没日志
+    val sectionDetail =
+        FrameSectionRecorder.drainTopSections(SLOW_FRAME_SECTION_COUNT).let {
+            if (it.isEmpty()) "" else " 明细：$it"
+        }
     Log.i(
         TAG,
         "FRAME: 间隔=${"%.0f".format(intervalMs)} ms 帧体=${"%.0f".format(bodyMs)} ms" +
-            if (bodyMs < intervalMs * 0.5f) "（在等引擎 / 渲染）" else "（本帧逻辑偏重）" +
-            // 慢帧才取切片明细：正常帧打出来只会淹没日志
-            FrameSectionRecorder.drainTopSections(SLOW_FRAME_SECTION_COUNT).let {
-                if (it.isEmpty()) "" else " 明细：$it"
-            },
+            (if (bodyMs < intervalMs * 0.5f) "（在等引擎 / 渲染）" else "（本帧逻辑偏重）") +
+            sectionDetail,
     )
     return now
 }
@@ -460,6 +547,15 @@ private fun logSlowFrameIfNeeded(
  */
 private class StageSceneHolder {
     var starTexture: TextureResource? = null
+
+    /**
+     * DEM 高程贴图来源，只给调试探针用（ADR-0024 P2）；`null` = 探针不绑图、用 `.usda` 里
+     * 的灰带占位图。由组合侧赋值（需要 `Context` 读 assets，本类拿不到）。
+     */
+    var demTextureProvider: (() -> com.pico.spatial.core.ecs.resource.TextureResource?)? = null
+
+    /** 真实反照率来源（P2-B4），同样只服务调试探针；`null` = 探针不绑、用占位图。 */
+    var albedoTextureProvider: (() -> com.pico.spatial.core.ecs.resource.TextureResource?)? = null
     var catalog: StarCatalog? = null
     var targetOpacity: Float = 0f
 
@@ -469,32 +565,192 @@ private class StageSceneHolder {
 
     /** 穹顶搭配的几何星点，与穹顶同生共死，否则隐形房间后会看到"有银河没星星"。 */
     private var starPoints: ModelEntity? = null
+
+    /**
+     * 穹顶球面网格：**建一次，反复用**。
+     *
+     * 为什么必须缓存：沉浸度滑块拖到 0 会把穹顶整个摘掉，拖回来又建一次。
+     * `MeshResource.createSphere` 是 0.5 s 级的原生创建（KB §7.4），且**不在应用堆里**，
+     * GC 不会回收 —— 原来每次 0↔1 都新建一份、谁也不关，等于每拖一次泄漏一份网格。
+     * 半径与拓扑在同一个场景里恒定，所以这一份可以一直复用。
+     */
+    private var domeMesh: MeshResource? = null
+
+    /** 星点云网格（每星一个四边形）：与 [domeMesh] 同理，建一次复用。 */
+    private var starPointsMesh: MeshResource? = null
+
+    /**
+     * [starPointsMesh] 是按哪份星表建的。
+     *
+     * 星表换了（画质 / 星表切换）就说明网格里的星点位置已经不对，必须重建；
+     * 用**引用相等**判断，星表是 `remember` 出来的单例，不会因为重组换个副本。
+     */
+    private var starPointsMeshCatalog: StarCatalog? = null
+
+    /** 星点材质：与 [starPointsMesh] 同生命周期，0↔1 不重建。 */
+    private var starPointsMaterial: UnlitMaterial? = null
+
+    /** 粒子探针实体（一次性调研用）。见 [buildParticleProbe]。 */
+    private var particleProbe: Entity? = null
     private var appliedOpacity: Float = -1f
+
+    /** 材质探针是否已挂过：`attach()` 每次重组都会跑，重复挂会在同位置叠实体。 */
+    private var materialProbePlaced: Boolean = false
+
+    /** 可见性信标是否已挂过（同上：重复挂会叠出多块纯色板，污染"看到哪个颜色"的判断）。 */
+    private var visibilityBeaconPlaced: Boolean = false
+
+    /** 色调映射 A/B 探针是否已挂过（同上，重复挂会 z-fighting 污染比色）。 */
+    private var toneMappingProbePlaced: Boolean = false
+
+    /**
+     * 一次性挂上色调映射 A/B 探针（见 [runToneMappingProbe]）。
+     *
+     * 为什么由组合侧传眼位进来：探针必须摆在**眼睛正前方**才不会落到视野外，
+     * 而 `attach()` 跑在 HMD 有数据之前（眼位还是兜底值），`followEye()` 又只在飞行循环里跑
+     * （编辑态下 `editor.flight == null`，根本不会调用）。
+     *
+     * @param content 场景容器
+     * @param eyeWorldM 当前眼位（米，Stage 坐标）
+     */
+    fun placeToneMappingProbeOnce(content: SpatialViewContent, eyeWorldM: Vector3) {
+        if (toneMappingProbePlaced) return
+        toneMappingProbePlaced = true
+        runToneMappingProbe(content, eyeWorldM)
+    }
+
+    /** 加法混合 × `setOpacity` 探针是否已挂过（同上，重复挂会 z-fighting 污染比色）。 */
+    private var additiveOpacityProbePlaced: Boolean = false
+
+    /**
+     * 一次性挂上加法混合 × `setOpacity` 探针（见 [runAdditiveOpacityProbe]）。
+     *
+     * **必须由 `initial` 调用，不能放进 `content` lambda**：2026-11-14 实测，在 `content`
+     * lambda 里 `addEntity` 的探针完全不出现在画面里（连黑色背景板都找不到），
+     * 而同一次运行里由 `initial` 建的 HUD / 穹顶都正常 —— 说明那个 lambda 拿到的
+     * content 不是最终渲染用的那一个（与 BUG-0089 同一类"平台可能给新 content"）。
+     *
+     * @param content 场景容器（`initial` 参数）
+     * @param eyeWorldM 当前眼位（米，Stage 坐标）
+     */
+    fun placeAdditiveOpacityProbeOnce(content: SpatialViewContent, eyeWorldM: Vector3) {
+        if (additiveOpacityProbePlaced) return
+        additiveOpacityProbePlaced = true
+        runAdditiveOpacityProbe(content, eyeWorldM)
+    }
 
     /** 穹顶当前的球心（量化后，Stage 坐标）；`null` = 还没跟过眼（新建时在原点）。 */
     private var appliedEyeAnchorM: Vec3? = null
 
+    /**
+     * 场景内容就绪（`SpatialView` 的 content lambda 每次重组都会调，必须幂等）。
+     *
+     * ## 为什么换了 content 要作废缓存
+     *
+     * 实体是挂在**某一个** `SpatialViewContent` 上的。如果平台给了一个新的 content
+     * （而不是复用同一个），旧实体留在旧 content 里，新场景里什么都没有 —— 但
+     * `appliedOpacity` 仍等于目标值、`dome` 也不为 null，`sync()` 会直接早退，
+     * **穹顶永远不建**，直到不透明度变化才恢复。
+     *
+     * 所以换 content 时：把实体从旧容器上摘掉、作废 `appliedOpacity`（网格与材质是**独立于
+     * content** 的原生资源，继续复用，不 close）。`appliedEyeAnchorM` 保留 —— 球心是世界坐标，
+     * 与容器无关，新穹顶建好时 [createDome] 会照它摆位。
+     */
     fun attach(content: SpatialViewContent) {
+        // 换实例：先从**旧** content 上摘掉实体（平台若还留着旧容器，不摘就会两边各画一份），
+        // 再作废 `appliedOpacity`，逼下一次 `sync()` 在新容器里重建。
+        if (this.content !== content) {
+            this.content?.let { previous -> detachEntities(previous) }
+            appliedOpacity = -1f
+        }
         this.content = content
+        // 一次性探针：验证 SDK 6.2 的 ParticleComponent 在 6.2.1 模拟器上能否绘制。
+        // 结论见 KB `06-api-surface.md` §4.0（2026-11-14：能挂载、能绘制）。
+        // **默认关闭**，因为它是红色的调试点云，不应出现在产品画面里。
+        // 复验时把 PARTICLE_PROBE_ATTACHED 改成 true 重装即可。
+        if (PARTICLE_PROBE_ATTACHED) particleProbe = buildParticleProbe(content)
+        // 材质探针：验证 renderMaterialToTexture 与 ShaderGraphMaterial 的可用通道。
+        // **只挂一次**：`attach` 每次重组都会跑，重复挂会在同一位置叠出多份实体（z-fighting 会污染
+        // 任何"同帧 A/B 比色"的读数）。
+        if (MATERIAL_PROBE_ATTACHED && !materialProbePlaced) {
+            materialProbePlaced = true
+            runMaterialProbe(content)
+        }
+        // 可见性信标：三块 1.5 m 纯色四边形 + 三个候选高度，用来一次判死"3D 到底画不画"。
+        // 与上面同理只挂一次；结论见 `docs/handover/handoff-2026-11-14.md` §18。
+        if (VISIBILITY_BEACON_ATTACHED && !visibilityBeaconPlaced) {
+            visibilityBeaconPlaced = true
+            runVisibilityBeaconProbe(content)
+        }
+        // GPU 地表探针：验证 Custom Function 注入的 GLSL 在模拟器上能否编译、参数能否逐帧喂、
+        // 以及不同步数上限的帧代价。结论回写 `docs/knowledge-base/pico-emulator/06-api-surface.md` §4.0.4。
+        // **每次 attach 都调**：容器会被重建，探针内部自己判断要不要重挂实体。
+        if (SurfaceShaderProbe.ATTACHED) {
+            SurfaceShaderProbe.attach(content)
+        }
+        // 地形块网格表面着色器探针（切片 F1）：验证 ND_normal_vector3 顶点法线通道能否
+        // 编译进 Custom Function。只做单端口自检，见 `TerrainChunkShaderProbe` 注释。
+        if (TerrainChunkShaderProbe.ATTACHED) {
+            TerrainChunkShaderProbe.attach(content)
+        }
+        // 顶点着色器阶段探针（ADR-0022 §2「序 3」）：验证 Custom Function 能否在
+        // **顶点**阶段求值、结果能否经 Geometry Modifier 写进顶点色再由 Geom Color 读回。
+        // 判据见 `VertexStageProbe` 注释（Gouraud 渐变 / 细密格子 / 纯白 三态）。
+        if (VertexStageProbe.ATTACHED) {
+            VertexStageProbe.attach(content)
+        }
+        // 顶点阶段**贴图采样**探针（ADR-0022 §2.2「路径 C」的前置）：判顶点着色器能否
+        // `texture()` 采样。左立方体走片元（对照）、右走顶点（实验），一次截图三态归因，
+        // 判据见 `VertexTextureProbe` 注释。
+        if (VertexTextureProbe.ATTACHED) {
+            VertexTextureProbe.attach(content)
+        }
+        // GPU 行星表面探针（正式着色器 31 端口）：每次 attach 都调，内部自己判要不要建件 / 重挂。
+        // 与上面的探针不同，它用的是**产品路径同一个材质**，所以它的结论能直接用于 T2 验收。
+        if (DEBUG_PLANET_SURFACE_PROBE) {
+            PlanetSurfaceGpuProbe.attach(content, demTextureProvider, albedoTextureProvider)
+        }
     }
 
     /**
-     * 舞台拆掉时摘掉穹顶与星点实体，并丢掉贴图引用。
+     * 舞台拆掉时摘掉穹顶与星点实体，并**释放**网格与材质。
      *
      * 贴图**不在这里关**：所有权在组合侧（[closeSkyTexture]），关闭顺序由它统一决定。
-     * 幂等。
+     * 但网格与材质是本类自己建的，必须由本类关掉（它们不在应用堆里，GC 不会碰）。
+     * 幂等：重复调用时字段都是 `null`，只剩几次判空。
      */
     fun release() {
         val content = this.content ?: return
-        dome?.let(content::removeEntity)
-        dome = null
+        detachEntities(content)
+        if (DEBUG_PLANET_SURFACE_PROBE) PlanetSurfaceGpuProbe.stop()
+        if (TerrainChunkShaderProbe.ATTACHED) TerrainChunkShaderProbe.stop()
+        if (VertexStageProbe.ATTACHED) VertexStageProbe.stop()
+        if (VertexTextureProbe.ATTACHED) VertexTextureProbe.stop()
+        closeQuietly(domeMesh, "穹顶球面网格")
+        closeQuietly(starPointsMesh, "星点云网格")
+        domeMesh = null
+        starPointsMesh = null
+        starPointsMeshCatalog = null
+        closeQuietly(starPointsMaterial, "星点材质")
+        starPointsMaterial = null
+        closeQuietly(domeMaterial, "穹顶材质")
         domeMaterial = null
-        starPoints?.let(content::removeEntity)
-        starPoints = null
         starTexture = null
         appliedOpacity = -1f
         appliedEyeAnchorM = null
         this.content = null
+    }
+
+    /**
+     * 把穹顶与星点实体从场景里摘掉，但**保留网格与材质**等下次直接复用。
+     *
+     * 摘实体 ≠ 释放资源：这里只让它们不再被绘制，真正的 `close()` 在 [release]。
+     */
+    private fun detachEntities(content: SpatialViewContent) {
+        dome?.let(content::removeEntity)
+        dome = null
+        starPoints?.let(content::removeEntity)
+        starPoints = null
     }
 
     /**
@@ -546,19 +802,18 @@ private class StageSceneHolder {
         val target = targetOpacity.coerceIn(0f, 1f)
         if (target == appliedOpacity) return
 
-        // 0 = 完全不显示：摘掉实体，连渲染都不发生
+        // 0 = 完全不显示：摘掉实体，连渲染都不发生。
+        // **网格与材质留着**（见 `domeMesh` 的注释）：拖回 100 时只重新挂实体，不再新建原生资源。
         if (target <= 0f) {
-            dome?.let(content::removeEntity)
-            dome = null
-            domeMaterial = null
-            starPoints?.let(content::removeEntity)
-            starPoints = null
+            detachEntities(content)
             appliedOpacity = 0f
             Log.i(TAG, "sky dome OFF")
             return
         }
 
-        val material = domeMaterial ?: createDome(content, texture)
+        // 实体不在就（重新）建：材质与网格走缓存，实体只做 `addEntity`
+        if (dome == null) createDome(content, texture)
+        val material = domeMaterial ?: return
         material.setOpacity(if (target >= FULLY_OPAQUE) 1f else target)
         // 满不透明时切成 `OPAQUE`：贴图暗区渲染成纯黑天 + 星点，且零混合开销
         material.setBlendingMode(
@@ -569,34 +824,61 @@ private class StageSceneHolder {
         Log.i(TAG, "sky dome opacity=$target")
     }
 
+    /**
+     * 建（或重新挂上）穹顶实体。
+     *
+     * 球面网格、星点网格、星点材质都走缓存，只有实体是新建的 —— 0↔1 反复拖动时
+     * 不再每次都做 0.5 s 级的原生网格创建，也不会泄漏（见 `domeMesh` 的注释）。
+     *
+     * @param texture 当前银河带贴图；材质复用时也要重设，因为中间可能换过档
+     */
     private fun createDome(content: SpatialViewContent, texture: TextureResource): UnlitMaterial {
-        val material = createStarfieldMaterial(texture, BlendingMode.TRANSPARENT)
+        // 材质也复用：`UnlitMaterial.create` 同样是原生资源，0↔1 一次是白扔一份
+        val material =
+            domeMaterial ?: createStarfieldMaterial(texture, BlendingMode.TRANSPARENT).also {
+                domeMaterial = it
+            }
+        // 复用材质时贴图可能是旧的（穹顶关着时换过画质）：每次都对齐一次
+        runCatching { material.setBaseColorTexture(texture) }
+            .onFailure { Log.w(TAG, "sky dome 复用材质换贴图失败 -> ${it.message}") }
+
+        val sphereMesh =
+            domeMesh ?: MeshResource.createSphere(
+                SphereOption(DEFAULT_SKY_RADIUS_M).setTopology(PrimitiveSphereTopology.LATLON),
+            ).also { domeMesh = it }
         val entity =
             createStarfieldEntity(
                 texture = texture,
                 spec = StarfieldSpec(radiusM = DEFAULT_SKY_RADIUS_M),
                 material = material,
+                mesh = sphereMesh,
             )
         content.addEntity(entity)
         dome = entity
-        domeMaterial = material
 
         // 星点：几何四边形，半径略小于银河带球（避免共面闪烁）
         catalog?.let { stars ->
             runCatching {
+                // 星表换了（不再是同一份星表）就得重建网格，否则画的是旧星位
+                if (starPointsMesh == null || starPointsMeshCatalog !== stars) {
+                    closeQuietly(starPointsMesh, "旧星点云网格")
+                    starPointsMesh =
+                        createStarPointMesh(stars, DEFAULT_SKY_RADIUS_M * DOME_STAR_POINT_RATIO)
+                    starPointsMeshCatalog = stars
+                }
+                val pointsMesh = starPointsMesh
+                if (pointsMesh == null) return@runCatching
+                val pointsMaterial =
+                    starPointsMaterial ?: UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+                        setBaseColor(Color4.WHITE)
+                        setCullingMode(MaterialCullingMode.NONE)
+                        setDepthWrite(false)
+                        setDepthTest(true)
+                        setApplyToneMapping(false)
+                        setOpacity(1f)
+                    }.also { starPointsMaterial = it }
                 val pointEntity =
-                    ModelEntity(
-                            mesh = createStarPointMesh(stars, DEFAULT_SKY_RADIUS_M * DOME_STAR_POINT_RATIO),
-                            material =
-                                UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-                                    setBaseColor(Color4.WHITE)
-                                    setCullingMode(MaterialCullingMode.NONE)
-                                    setDepthWrite(false)
-                                    setDepthTest(true)
-                                    setApplyToneMapping(false)
-                                    setOpacity(1f)
-                                },
-                        )
+                    ModelEntity(mesh = pointsMesh, material = pointsMaterial)
                         .apply { setName("DomeStarPoints") }
                 content.addEntity(pointEntity)
                 starPoints = pointEntity
@@ -625,7 +907,7 @@ private const val FULLY_OPAQUE = 0.99f
  *
  * ## 为什么单独一个函数
  *
- * 实测坑：真实照片的位图注册 GPU 资源会报
+ * 实测坑：大尺寸全景位图注册 GPU 资源会报
  * `INVALID_CONTENT: Client register texture resource failed`
  * （同尺寸的程序化贴图却能注册成功）。首帧与 4K/8K 切换两条路径都要走这段
  * "失败就降级 + 打全参数"的逻辑，复制两份必然有一份漏改。
@@ -646,12 +928,28 @@ private const val FULLY_OPAQUE = 0.99f
  * @param quality 这张贴图对应的画质档（切档逻辑据此判断"要不要重新加载"）
  */
 private class StageAssets(
-    val skyTexture: TextureResource,
+    /** 当前这张贴图。**换画质成功后必须同步替换**（见 `UniverseStage` 里的 `applySkyQuality`），
+     * 否则 `close()` 之后它仍会被 `content` lambda 交回编辑器（BUG-0084）。 */
+    var skyTexture: TextureResource,
     val catalog: StarCatalog?,
     val deepSky: DeepSkyCatalog?,
-    /** **实际**生效的档位（降级时与玩家选择的档位不同）。 */
-    val quality: SkyPanoramaQuality,
-)
+    /**
+     * 这张贴图**实际**生效的档位（降级时与玩家选择的档位不同）。
+     *
+     * 换档成功后同样要替换：`content` lambda 每次重组都会读它去 `markApplied`，
+     * 留成首帧的值会把"已生效档位"改回旧的。
+     */
+    var quality: SkyPanoramaQuality,
+) {
+    /**
+     * 首帧的"已生效档位"是否已经报过一次。
+     *
+     * 存在的理由：`content` lambda 每次重组都会重跑，而 `markApplied` 既会覆盖
+     * `appliedQuality` 又会清空降级说明。只报第一次，后续由换档链路自己维护。
+     * 谁写：`UniverseStage` 的 content lambda（唯一一处）；谁读：同一处。
+     */
+    var appliedQualityReported: Boolean = false
+}
 
 /**
  * 一次贴图加载的结果。
@@ -756,7 +1054,7 @@ private fun prepareStageAssets(context: Context, skyQuality: SkyQualitySettings)
     // 冷启动路径：解码同步做（首个 content lambda 之前就要有图），失败链由它自己兜住
     val loaded =
         loadSkyTextureWithFallback(requested) { quality ->
-            loadMilkyWayPanorama(context, quality.assetPath)
+            loadHomeGalaxyPanorama(context, quality.assetPath)
         }
     val skyTexture =
         loaded?.texture
@@ -844,9 +1142,41 @@ private val FALLBACK_SKY_TEXTURE_SIZES: List<Pair<Int, Int>> =
  */
 private fun closeSkyTexture(texture: TextureResource?) {
     if (texture == null) return
+    // 带上身份哈希：这张图的引用还可能被别人持有（BUG-0084 两次复现都是"关掉之后又被绑回去"），
+    // 出问题时日志里必须能把"谁被关了"和事后那条"换贴图被拒"对上。
+    val identity = System.identityHashCode(texture)
     runCatching { texture.close() }
-        .onSuccess { Log.i(TAG, "MILKYWAY: 已释放旧贴图（换档后回收池子额度）") }
-        .onFailure { Log.w(TAG, "MILKYWAY: 释放旧贴图失败 -> ${it.message}") }
+        .onSuccess { Log.i(TAG, "MILKYWAY: 已释放旧贴图 identity=$identity（换档后回收池子额度）") }
+        .onFailure { Log.w(TAG, "MILKYWAY: 释放旧贴图失败 identity=$identity -> ${it.message}") }
+}
+
+/**
+ * 关掉一个不再用的网格资源，失败只记日志。
+ *
+ * 与 `closeSkyTexture` 同理：`close()` 在资源已被平台回收时（舞台先一步拆掉）会抛，
+ * 释放路径上抛异常会把后面的清理一起打断，所以包一层。
+ *
+ * @param mesh 要释放的网格；`null` 直接返回（未建过 / 已经关过）
+ * @param label 日志里的中文名，用来分清是哪一份网格
+ */
+private fun closeQuietly(mesh: MeshResource?, label: String) {
+    if (mesh == null) return
+    runCatching { mesh.close() }
+        .onFailure { Log.w(TAG, "释放$label 失败 -> ${it.message}") }
+}
+
+/**
+ * 关掉一个不再用的材质资源，失败只记日志。
+ *
+ * 材质同样是原生资源（不在应用堆里，GC 不会回收），0↔1 反复建而不关就是泄漏。
+ *
+ * @param material 要释放的材质；`null` 直接返回
+ * @param label 日志里的中文名
+ */
+private fun closeQuietly(material: UnlitMaterial?, label: String) {
+    if (material == null) return
+    runCatching { material.close() }
+        .onFailure { Log.w(TAG, "释放$label 失败 -> ${it.message}") }
 }
 
 private fun createSkyTexture(bitmap: Bitmap, assetPath: String): TextureResource? =

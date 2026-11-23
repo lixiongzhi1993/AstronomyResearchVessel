@@ -1,6 +1,12 @@
 package com.spacetraveler.room.adapter
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.pm.PackageManager
 import android.util.Log
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.sense.base.SemanticLabelType
 import com.pico.spatial.sense.mesh.MeshAnchor
@@ -13,7 +19,10 @@ import com.spacetraveler.platform.toVec3
 import com.spacetraveler.room.HorizontalKind
 import com.spacetraveler.room.HorizontalSurface
 import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.RoomScanOutcome
+import com.spacetraveler.room.RoomScanStatus
 import com.spacetraveler.room.WallPlane
+import com.spacetraveler.room.admittedHorizontal
 import com.spacetraveler.room.describe
 import com.spacetraveler.room.merged
 import kotlinx.coroutines.delay
@@ -50,10 +59,23 @@ import kotlinx.coroutines.delay
  * 平面检测（[RoomSource.SENSE]）保留为兜底：真机上如果网格不可用，
  * 平面锚点也能给出墙，上层（`bestWall` → 装窗）一行都不用改。
  *
+ * ## 返回四态而不是只返回几何（缺口 #3）
+ *
+ * 旧实现把"没有墙"和"没有权限"都压成一份空 `RoomScan`，上层只能看到 `walls.isEmpty()`，
+ * 于是平板永远停在「正在扫描房间…」。「为什么没扫到」是玩家要据此决定
+ * "重新扫描还是先给权限"的信息，所以这里把它翻成 [RoomScanStatus] 一起交上去。
+ *
+ * @param context 用来检查并请求 [SPATIAL_DATA_PERMISSION]。SDK 6.2 起没授权时网格和平面都停在 PAUSED
  * @param source 数据来源，默认空间网格
- * @return 房间扫描数据；**没有墙时返回空扫描**（`walls` 为空），不编造房间
+ * @return 扫描产出（四态 + 成功时的几何）。**不会编造房间**：没有墙就是
+ *   [RoomScanOutcome.noWall]，权限被拒就是 [RoomScanOutcome.denied]
  */
-suspend fun loadRoomScan(source: RoomSource = RoomSource.MESH): RoomScan {
+suspend fun loadRoomScan(context: Context, source: RoomSource = RoomSource.MESH): RoomScanOutcome {
+    if (!awaitSpatialDataPermission(context)) {
+        return RoomScanOutcome.denied(
+            "空间数据权限未授予，网格与平面检测都停在暂停状态",
+        )
+    }
     val scan =
         supplementHorizontals(
             when (source) {
@@ -68,7 +90,68 @@ suspend fun loadRoomScan(source: RoomSource = RoomSource.MESH): RoomScan {
             "horizontal=${scan.horizontalSurfaces.size}",
     )
     scan.horizontalSurfaces.forEach { Log.i(TAG_ROOM, "ROOM-SCAN: ${it.describe()}") }
-    return scan
+    return if (scan.walls.isEmpty()) RoomScanOutcome.noWall(scan) else RoomScanOutcome.ready(scan)
+}
+
+/**
+ * 等 `com.picovr.permission.SPATIAL_DATA` 授权。
+ *
+ * SDK 6.2 的官方升级说明写明：空间网格和平面检测只在清单里声明权限不够，
+ * 必须运行时拿到用户授权，否则管理器停在 PAUSED、`loadAllAnchors` 返回空。
+ * 6.1 没有这条权限，旧模拟器因此不授权也能读到网格。
+ *
+ * 已经授权时立刻返回。没授权就向系统要一次，然后在 [SENSE_TIMEOUT_MS] 内轮询，
+ * 方便模拟器上用 `pm grant` 补授权，也给真机弹窗留出点选时间。
+ *
+ * @param context 舞台组合的上下文；会向外层解开，直到找到 [Activity]
+ * @return 已授权为 true；超时仍未授权为 false
+ */
+private suspend fun awaitSpatialDataPermission(context: Context): Boolean {
+    if (spatialDataGranted(context)) {
+        Log.i(TAG_ROOM, "ROOM-SCAN: SPATIAL_DATA 已授权")
+        return true
+    }
+    val activity = context.findActivity()
+    if (activity == null) {
+        Log.w(TAG_ROOM, "ROOM-SCAN: 没有 Activity，无法请求 SPATIAL_DATA")
+        return false
+    }
+    ActivityCompat.requestPermissions(
+        activity,
+        arrayOf(SPATIAL_DATA_PERMISSION),
+        SPATIAL_DATA_REQUEST_CODE,
+    )
+    Log.i(TAG_ROOM, "ROOM-SCAN: 已请求 SPATIAL_DATA，等待授权")
+    var waitedMs = 0L
+    while (waitedMs < SENSE_TIMEOUT_MS) {
+        delay(SPATIAL_DATA_POLL_MS)
+        waitedMs += SPATIAL_DATA_POLL_MS
+        if (spatialDataGranted(context)) {
+            Log.i(TAG_ROOM, "ROOM-SCAN: SPATIAL_DATA 已授权（等了 ${waitedMs}ms）")
+            return true
+        }
+    }
+    Log.w(TAG_ROOM, "ROOM-SCAN: SPATIAL_DATA 在 ${SENSE_TIMEOUT_MS}ms 内未授权，跳过网格与平面检测")
+    return false
+}
+
+/** 当前进程是否已经拿到空间数据权限。 */
+private fun spatialDataGranted(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, SPATIAL_DATA_PERMISSION) ==
+        PackageManager.PERMISSION_GRANTED
+
+/**
+ * 从 Compose 的 [ContextThemeWrapper] 向外找到真正的 [Activity]。
+ *
+ * @return 找到的 Activity；整条包装链上都没有时返回 null
+ */
+private fun Context.findActivity(): Activity? {
+    var current: Context = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
 
 /**
@@ -82,7 +165,9 @@ suspend fun loadRoomScan(source: RoomSource = RoomSource.MESH): RoomScan {
  * 这是"上下左右"这个需求成立的前提，不是优化。
  */
 private suspend fun supplementHorizontals(scan: RoomScan): RoomScan {
-    val missingKinds = HorizontalKind.entries.filter { scan.horizontalSurface(it) == null }
+    // 缺口 #32：用**准入后**的种类判断"缺什么" —— 一块被筛掉的"天花板"（其实是柜顶）
+    // 不算已经有天花板，还得继续问平面检测。
+    val missingKinds = HorizontalKind.entries.filter { scan.admittedHorizontal(it) == null }
     if (missingKinds.isEmpty()) return scan
 
     // 必须轮询：网格扫描刚结束时平面**还没生成**（实测网格 ~2 s 到、平面 ~5 s 到，
@@ -277,6 +362,21 @@ private const val TAG_ROOM = "SpaceTraveler"
 /** `sense` 拿墙的轮询间隔与总超时（与 PlaneProbe 一致）。 */
 private const val SENSE_POLL_INTERVAL_MS = 1000L
 private const val SENSE_TIMEOUT_MS = 10_000L
+
+/**
+ * SDK 6.2 空间网格 / 平面检测的运行时权限名。
+ * 官方升级文档（6.1.9 → 6.2.8）写的就是这个字符串，不是 Android 标准权限。
+ */
+private const val SPATIAL_DATA_PERMISSION = "com.picovr.permission.SPATIAL_DATA"
+
+/**
+ * 权限请求码。结果不走 `onRequestPermissionsResult`，只轮询 [spatialDataGranted]，
+ * 所以码本身没有业务含义，取一个不与其它请求相撞的值即可。
+ */
+private const val SPATIAL_DATA_REQUEST_CODE = 0x5DA7
+
+/** 等授权弹窗或 `pm grant` 的轮询间隔。比网格轮询密，授权一到就开扫。 */
+private const val SPATIAL_DATA_POLL_MS = 250L
 
 /**
  * 补齐水平承载面的等待上限（毫秒）。

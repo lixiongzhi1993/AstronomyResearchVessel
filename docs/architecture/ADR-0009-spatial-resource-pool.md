@@ -4,7 +4,7 @@
 - 状态：**已采纳**（方案见 §4）
 - 触发：反复装包 / `force-stop` 几轮后，应用在 `TextureResource.create` 抛
   `ResourceLoadingException{NO_MEMORY}` 崩溃；同时提出「能不能在应用启动时清理这个池子」
-- 影响范围：`universe/PortholeSpace`、`content/UniverseStage`、`tablet/PortholeEditorHost`、
+- 影响范围：`porthole/PortholeSpace`、`content/UniverseStage`、`tablet/PortholeEditorHost`、
   `tools/emulator/`、`docs/handover/environment-setup.md`
 - 相关结论：KB `C30`（模拟器实测）、`asset-sourcing.mdc`（资源预算）、`modular-decoupling.mdc`（单一所有者）
 

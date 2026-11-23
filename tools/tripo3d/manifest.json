@@ -1442,6 +1442,263 @@
       "warnings": [],
       "derived_from": "tablet/shell/v1",
       "created_at": "2026-11-08T06:01:39+00:00"
+    },
+    "starmap/hologram_table/v1": {
+      "id": "starmap/hologram_table/v1",
+      "category": "starmap",
+      "name": "hologram_table",
+      "variant": 1,
+      "tags": [
+        "interactive",
+        "furniture",
+        "starmap"
+      ],
+      "dedupe_key": "849ebc7daefaeb89",
+      "prompt": "a tall slim round table for a spaceship bridge, standing on the floor: a wide flat round base, a slim vertical cylindrical column, and a thin flat round tabletop disc on top; the tabletop is clearly wider than the column and fully flat on top; at the back edge of the tabletop a small flat rectangular display panel on a short thick neck leans back about twenty degrees, the panel is narrower than the tabletop and its top is only slightly above the tabletop, facing the viewer, futuristic sci-fi furniture, smooth glossy white metal body, crisp chamfered edges, thin dark seam lines, clean minimal surfaces, no micro detail, no greebles, neutral product lighting",
+      "negative_prompt": "photorealistic, grunge, rust, dirt, scratches, decals, text, logo, watermark, thin fragile struts, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 8000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 314988583,
+        "texture_seed": 314988590,
+        "prompt": "a tall slim round table for a spaceship bridge, standing on the floor: a wide flat round base, a slim vertical cylindrical column, and a thin flat round tabletop disc on top; the tabletop is clearly wider than the column and fully flat on top; at the back edge of the tabletop a small flat rectangular display panel on a short thick neck leans back about twenty degrees, the panel is narrower than the tabletop and its top is only slightly above the tabletop, facing the viewer, futuristic sci-fi furniture, smooth glossy white metal body, crisp chamfered edges, thin dark seam lines, clean minimal surfaces, no micro detail, no greebles, neutral product lighting",
+        "negative_prompt": "photorealistic, grunge, rust, dirt, scratches, decals, text, logo, watermark, thin fragile struts, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail"
+      },
+      "task_id": "5baba948-cb48-4ae2-a425-cd1dd2d636a7",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\starmap\\hologram_table\\v1.glb",
+        "preview": "out\\starmap\\hologram_table\\v1_preview.png"
+      },
+      "sha256": "9d6100c65001d51b22d87042eac601b7167792e901d6e8235f36c3a18c45514a",
+      "metrics": {
+        "triangles": 7463,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.8218,
+          0.9995,
+          0.8179
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 0.8804,
+        "pivot_bottom_offset_m": 0.44,
+        "target_size_m": 0.88,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-13T15:19:05+00:00"
+    },
+    "starmap/hologram_table/v2": {
+      "id": "starmap/hologram_table/v2",
+      "category": "starmap",
+      "name": "hologram_table",
+      "variant": 2,
+      "tags": [
+        "interactive",
+        "furniture",
+        "starmap"
+      ],
+      "dedupe_key": "d11e13baa5c5c8d0",
+      "prompt": "a tall slim round table for a spaceship bridge, standing on the floor: a wide flat round base, a slim vertical cylindrical column, and a thin flat round tabletop disc on top; the tabletop is clearly wider than the column and fully flat on top; at the back edge of the tabletop a small flat rectangular display panel on a short thick neck leans back about twenty degrees, the panel is narrower than the tabletop and its top is only slightly above the tabletop, facing the viewer, futuristic sci-fi furniture, smooth glossy white metal body, crisp chamfered edges, thin dark seam lines, clean minimal surfaces, no micro detail, no greebles, neutral product lighting",
+      "negative_prompt": "photorealistic, grunge, rust, dirt, scratches, decals, text, logo, watermark, thin fragile struts, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 8000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 313606879,
+        "texture_seed": 313606886,
+        "prompt": "a tall slim round table for a spaceship bridge, standing on the floor: a wide flat round base, a slim vertical cylindrical column, and a thin flat round tabletop disc on top; the tabletop is clearly wider than the column and fully flat on top; at the back edge of the tabletop a small flat rectangular display panel on a short thick neck leans back about twenty degrees, the panel is narrower than the tabletop and its top is only slightly above the tabletop, facing the viewer, futuristic sci-fi furniture, smooth glossy white metal body, crisp chamfered edges, thin dark seam lines, clean minimal surfaces, no micro detail, no greebles, neutral product lighting",
+        "negative_prompt": "photorealistic, grunge, rust, dirt, scratches, decals, text, logo, watermark, thin fragile struts, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail"
+      },
+      "task_id": "ff1c1fab-d6fc-4733-85e7-c511c6083b37",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\starmap\\hologram_table\\v2.glb",
+        "preview": "out\\starmap\\hologram_table\\v2_preview.png"
+      },
+      "sha256": "1cc3fc0dde97b96a405c466f6104bd337319eb95f14ed01f351ca78980f9c0fa",
+      "metrics": {
+        "triangles": 7996,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9995,
+          0.9819,
+          0.9995
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 0.8962,
+        "pivot_bottom_offset_m": 0.44,
+        "target_size_m": 0.88,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024",
+        "最长轴是 x（1.000 m），与 target_axis=y 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-13T15:21:03+00:00"
+    },
+    "starmap/hologram_table/v3": {
+      "id": "starmap/hologram_table/v3",
+      "category": "starmap",
+      "name": "hologram_table",
+      "variant": 3,
+      "tags": [
+        "interactive",
+        "furniture",
+        "starmap"
+      ],
+      "dedupe_key": "3187b089e512b5eb",
+      "prompt": "a tall slim round table for a spaceship bridge, standing on the floor: a wide flat round base, a slim vertical cylindrical column, and a thin flat round tabletop disc on top; the tabletop is clearly wider than the column and fully flat on top; at the back edge of the tabletop a small flat rectangular display panel on a short thick neck leans back about twenty degrees, the panel is narrower than the tabletop and its top is only slightly above the tabletop, facing the viewer, futuristic sci-fi furniture, smooth glossy white metal body, crisp chamfered edges, thin dark seam lines, clean minimal surfaces, no micro detail, no greebles, neutral product lighting",
+      "negative_prompt": "photorealistic, grunge, rust, dirt, scratches, decals, text, logo, watermark, thin fragile struts, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 8000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 1285205056,
+        "texture_seed": 1285205063,
+        "prompt": "a tall slim round table for a spaceship bridge, standing on the floor: a wide flat round base, a slim vertical cylindrical column, and a thin flat round tabletop disc on top; the tabletop is clearly wider than the column and fully flat on top; at the back edge of the tabletop a small flat rectangular display panel on a short thick neck leans back about twenty degrees, the panel is narrower than the tabletop and its top is only slightly above the tabletop, facing the viewer, futuristic sci-fi furniture, smooth glossy white metal body, crisp chamfered edges, thin dark seam lines, clean minimal surfaces, no micro detail, no greebles, neutral product lighting",
+        "negative_prompt": "photorealistic, grunge, rust, dirt, scratches, decals, text, logo, watermark, thin fragile struts, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail"
+      },
+      "task_id": "c7126316-406a-4696-a3a7-aa341bf6c3a5",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\starmap\\hologram_table\\v3.glb",
+        "preview": "out\\starmap\\hologram_table\\v3_preview.png"
+      },
+      "sha256": "45e966690d52f32dbfcf2c7873ff436b4c2721bcdde80b00bdcbb481943fc924",
+      "metrics": {
+        "triangles": 8187,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.7661,
+          0.9995,
+          0.7661
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 0.8804,
+        "pivot_bottom_offset_m": 0.44,
+        "target_size_m": 0.88,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "三角面 8187 > 上限 8000",
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-13T15:22:38+00:00"
+    },
+    "character/crew_member/v1": {
+      "id": "character/crew_member/v1",
+      "category": "character",
+      "name": "crew_member",
+      "variant": 1,
+      "tags": [
+        "character",
+        "crew",
+        "humanoid"
+      ],
+      "dedupe_key": "60f4c64405bf6f21",
+      "prompt": "a young female spacecraft crew member standing upright, arms relaxed at her sides, legs together, facing the viewer; shoulder-length wavy silver-white bob hair with a pale blue gradient at the tips, a single lock of blue hair on the left side, large blue eyes, small smile; white collared shirt with a light blue ribbon bow tie, cream beige open cardigan, high-waisted dark navy pleated skirt with a black belt, brown leather satchel hanging on a crossed shoulder strap at her right hip, black loafers, bare legs, stylized semi-realistic anime character, natural upright standing pose with arms relaxed at the sides, clean readable silhouette, flat evenly lit albedo, simple readable clothing forms, separate hands with five distinct fingers, feet flat on the ground, front view, plain white background",
+      "negative_prompt": "photorealistic skin pores, plastic doll look, extra limbs, extra fingers, deformed or merged hands, floating parts, transparent materials, cropped at feet or head, blurry, low quality, broken mesh, text, logo, watermark, multiple people, multiple views, duplicate body, dramatic rim light",
+      "source_image": {
+        "path": "docs\\resources\\character\\front.jpg",
+        "sha256": "09015461664b20e6f50f5aff8b0cf37b60377ef303c66ed24bd6096e5744d912"
+      },
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7500,
+        "texture": true,
+        "pbr": false,
+        "texture_quality": "detailed",
+        "model_seed": 1664177208,
+        "texture_seed": 1664177215,
+        "input": "file_002f2f13-2373-4851-900b-6a105b5b0b03"
+      },
+      "task_id": "04446116-54bd-4be1-9574-55e0f3f66efe",
+      "task_type": "image_to_model",
+      "credits": 120.0,
+      "files": {
+        "glb": "out\\character\\crew_member\\v1.glb",
+        "preview": "out\\character\\crew_member\\v1_preview.png"
+      },
+      "sha256": "b817662b8686c1091705ac45e46e6dec3f5dad1d1c05cebd6cdb8140b9895a66",
+      "metrics": {
+        "triangles": 7671,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          0.2095,
+          0.9995,
+          0.2651
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.6008,
+        "pivot_bottom_offset_m": 0.8001,
+        "target_size_m": 1.6,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 4096x4096 超过上限 1024"
+      ],
+      "created_at": "2026-11-14T20:25:39+00:00"
     }
   }
 }

@@ -99,10 +99,776 @@ val meters = content.convertPosition(
 
 ## 4. 指针与手势（模拟器里必踩的坑）
 
+### 4.0 SDK 6.2.8 的新能力里，Kotlin 侧到底开了多少（2026-11-14，字节码核实）
+
+判据：解压 `bom 6.2.8` 的各 AAR，在 `classes.jar` 的 class 字节里搜符号名。
+**"引擎有" ≠ "Kotlin 能调"**，这一节专记这个差别。
+
+| 能力 | C++ 引擎（`libspatial_client.so`） | Kotlin SDK 6.2.8 | 结论 |
+| --- | --- | --- | --- |
+| **Bloom 后处理** | ✅ `BloomPostProcessEffectComponent`、`Stage::getBloomPostProcessEffectColor` | ❌ 全 AAR 里搜 `Bloom` **0 命中** | **应用侧用不了**，别照着引擎符号写代码 |
+| Vignette / ColorGrading | ✅ 各自有 Component | ❌ 0 命中 | 同上 |
+| 后处理配置对象 | — | 只有 `PostProcessingConfig`（唯一字段 `perObjectToneMappingEnabled`），且**只被 `SceneCaptureComponent` 引用** | 不是主画面后处理入口 |
+| 粒子 | ✅ 1000 处符号 | ✅ `ParticleComponent`（含 `ParticleSimulation` 等） | **可用，且模拟器已验证能绘制**（见下） |
+| RawMesh | ✅ | ✅ `RawMesh` / `MeshResource` | 可用 |
+| 传送门 | ✅ `PortalComponent` 等 | ✅ `PortalComponent` | 可用 |
+| 场景捕获 | ✅ | ✅ `SceneCaptureComponent` | 可用 |
+| 动态阴影 / IBL / 无障碍 / 骨骼姿态 / 视频模糊 | ✅ | ❌ 未在 Kotlin 字节码里找到同名 API | 只能等 SDK 后续版本 |
+| Stage 环境调暗 / 颜色乘法 | — | ✅ `StageProperties.getDimming()` / `getColorMultiply()`（`ColorScale`）**是 6.2 新增** | 可用，但 **DSL `Stage()` 没开这两个参数**，得绕过 DSL 直接构造 `StageProperties` |
+| 自定义片元着色 | ✅ 完整 filamat（`MaterialBuilder` / `GLSLPostProcessor`）+ `shaderGraphPath` | 未验证 | 不要据此推翻「GPU 双路径」的既有判断 |
+
+**教训**：调研"新 SDK 能做什么"时，先看 AAR 的 Kotlin 侧，再看引擎符号。
+反过来会得出"能做 Bloom"的错误结论。
+
+### 4.0.1 粒子最小可用参数（2026-11-14，模拟器已验证）
+
+在 6.2.1 模拟器上把 `ParticleComponent` 挂到 `Entity` 后**默认参数不出图**，
+补上三项才看见（判据：红色像素 2 809 → 31 092，差异块集中在正前方 1.75 m）：
+
+| 必须设 | 值 | 不设会怎样 |
+| --- | --- | --- |
+| `emitterShape` | `ParticleEmitterShape(SPHERE, Vector3(0.3,0.3,0.3), ParticleEmissionLocation.VOLUME, 0f, 0f)` | 默认是零尺寸点，粒子全挤在一个像素里 |
+| `blendingMode` | `ParticleBlendingMode.ADDITIVE` | 亮背景（Mixed 房间）下看不出来 |
+| `startColor` | `ParticleColorVaryingProperty(CONSTANT, Color4(1,0.1,0.1,1), 同)` | 默认色与背景接近，肉眼分不清 |
+
+其余标量（`birthRate=200` / `lifetime=4 s` / `startSize=0.12 m` / `startSpeed=0.05 m/s` /
+`maxParticleCount=512`）只为"1.75 m 外一眼可见"，不是硬要求。
+
+**平台侧证据**：`logcat` 里出现 `add component ParticleComponent, size = 2`（运行时接受组件）、
+`perf policy_name:"Particle", total_frames:8141`（粒子策略在跑），
+以及遥测 `func_name:"ParticleComponent"`（官方把它当受支持功能上报）。**没有** `NoSuchMethodError`。
+
+**探针代码**：`app/src/main/java/com/spacetraveler/universe/adapter/ParticleProbe.kt`，
+开关 `PARTICLE_PROBE_ATTACHED` 默认 `false`，复验时改 `true` 重装。
+
+**档位**：`模拟器已验证`（绘制存在）；粒子在真机上的观感、性能未验。
+
+### 4.0.2 GPU 与自定义着色：把四层分清（2026-11-14 实测）
+
+官方反馈"模拟器已调用本机 GPU"是对的，但**"有 GPU" ≠ "能写自定义片元着色器"**。
+四层要分开看，混起来就会得出错误结论：
+
+| 层 | 事实 | 档位 |
+| --- | --- | --- |
+| ① **硬件层：有没有真 GPU** | 有。guest Vulkan 设备 = **NVIDIA RTX 4060 Laptop**（驱动 617.14，Vulkan 1.3.0），GLES 3.2，`maxImageDimension2D=32768`，SurfaceFlinger 走 Vulkan(Ganesh) | `模拟器已验证`，详见 [`01-capability.md`](01-capability.md) §1.3 |
+| ② **SDK 层：能不能指定着色器** | **不能手写 GLSL，但能跑自带着色器图**。Kotlin 只暴露 `ShaderGraphMaterial.loadFromAssetBundle(assetBundle, name)` + 一大批 `setXxx(name, value)` 参数设置器；shader 本体来自 **asset bundle 里的 USD 着色器图**（`materialType="SHADER_GRAPH"` + MaterialX）。本项目已用**自建 `.usda`** 打通整条链路并在模拟器上渲出纯色面（品红 137 653 px，对照跑 0 px） | `模拟器已验证`，见 §4.0.3 |
+| ③ **画面层：主画面后处理** | 仍然**没有 Kotlin 入口**。Bloom / Vignette / ColorGrading 只在 C++（`libspatial_client.so`）里有组件；`PostProcessingConfig` 唯一字段 `perObjectToneMappingEnabled` 只服务 `SceneCaptureComponent` | `模拟器已验证`（字节码 0 命中） |
+| ④ **离屏渲染层：能不能把材质渲到贴图** | **能**。`Entity.renderMaterialToTexture(material, texture, callback)` + `TextureResource.createRenderTexture(...)` 在模拟器上完整跑通（返回值 / 回调 / 结果贴图三者都有证据） | `模拟器已验证`，见 §4.0.3 |
+
+**可直接用的其他 GPU 相关新 API**：
+
+| API | 签名要点 | 用途 |
+| --- | --- | --- |
+| `ShaderGraphMaterial` | **只有** `loadFromAssetBundle(bundle, name)`；无参构造是 `internal`（见 §4.0.3） | 用 Spatial Editor 做的着色器材质 |
+| `Entity.renderMaterialToTexture(material, texture, callback)` | 6.2 新增，回调给 `(Entity, TextureResource, Long)` | **把材质渲到贴图**（程序化贴图 / 离屏预览）——**模拟器已验证** |
+| `TextureResource.createRenderTexture(RenderTextureDescriptor(w, h, pixelFormat), name)` | 6.2 新增的离屏贴图 | 配合上一条当渲染目标 |
+| `SceneCaptureComponent` + `PostProcessingConfig` | `perObjectToneMappingEnabled` | 离屏画面 + 逐对象色调映射 |
+| `ImageBasedLightingGenerationOption` | 只有引擎侧 | 待 SDK 后续暴露 |
+
+### 4.0.3 材质两条通道的实测结果（2026-11-14，模拟器已验证）
+
+探针：`app/src/main/java/com/spacetraveler/universe/adapter/MaterialProbe.kt`（默认关闭）。
+
+| 结论 | 证据 | 档位 |
+| --- | --- | --- |
+| `Entity.renderMaterialToTexture` **真能渲** | 返回值 `accepted=true`，回调**真的回来**（`ts=516386`，带回 `TextureResource`） | `模拟器已验证` |
+| 渲染结果**真能当贴图用** | 源材质为"白底 + 品红/白 4×4 棋盘"，把结果贴到正前方四边形上，截图里出现**清晰的棋盘**（品红 87 832 px） | `模拟器已验证` |
+| 源实体可以**隐藏且移出视野** | 源实体 `ModelComponent.isVisible=false` 且移到 `y=-50 m`，棋盘照样渲出来 | `模拟器已验证` |
+| `ShaderGraphMaterial()` 无参构造**应用侧不可用** | 编译期报错：`Cannot access 'constructor(): ShaderGraphMaterial': it is internal` → 唯一入口是 `loadFromAssetBundle` | 编译期核实 |
+| 没有 bundle 时 `AssetBundle.load` 的失败形态 | `ResourceLoadingException {error code: NO_ENTRY, message: No such file or directory, url: asset://probe/does-not-exist.bundle}` | `模拟器已验证` |
+| **bundle 里装着自建着色器图时能渲染** | 自写 `ProbeScene.usda`（unlit 常量色 `(1,0,1)`）→ `spatialbundle.exe` 打成 `editor-asset.bundle` → 装进 APK assets → `loadFromAssetBundle` → 挂到正前方四边形，截图**纯品红 137 653 px**（`x[931..1490] y[1039..1871]`），同一构建**关掉探针的对照跑 = 0 px** | `模拟器已验证` |
+| `loadFromAssetBundle` 的 `path` 要**bundle 内全路径** | 传叶子名 `ProbeMaterial` → `ResourceLoadingException {error code: 2, message: No entry for path: ProbeMaterial}`；传 `ProbeScene/Root/ProbePlane/ProbeMaterial` 才成功。全路径可从 bundle 内 `AssetInfo.json` 读 | `模拟器已验证` |
+
+**asset bundle 生产链路**（本项目已跑通，`editor-asset/` 模块）：
+
+```groovy
+// editor-asset/build.gradle
+plugins {
+    id 'com.android.library'
+    id 'com.pico.spatial.tools' version '6.2.2'
+}
+android { namespace 'com.spacetraveler.editorasset' /* compileSdk 35 / minSdk 26 */ }
+spatial { name = "editor-asset"; spatialToolsVersion = 6.2 }
+// 源资产：editor-asset/src/main/res3d/probe/（probe.spatialproject + ModelView + Sources/Scenes/*.usda）
+```
+
+```kotlin
+val bundle = AssetBundle.load("asset://editor-asset.bundle")            // FROM_ASSETS
+val material = ShaderGraphMaterial.loadFromAssetBundle(bundle, "ProbeScene/Root/ProbePlane/ProbeMaterial")
+```
+
+APK 侧必须 `androidResources { noCompress += listOf(".bundle") }`，否则 assets 里被压缩，运行时读不到。
+
+**`.usda` 里让材质成立的最小结构**（少一项就不出图或报错）：
+
+| 项 | 值 | 作用 |
+| --- | --- | --- |
+| 材质 `customData` | `materialType = "SHADER_GRAPH"` | 声明走着色器图通道，不声明就按普通 USD 材质处理 |
+| `outputs:mtlx:surface.connect` | → `.../UnlitSurface.outputs:out` | MaterialX 表面输出必须接到 shader 上 |
+| 末端 Shader | `info:id = "ND_realitykit_unlit_surfaceshader"`，`inputs:color` 给颜色 | 这就是片元输出的颜色；本项目没接贴图，纯色即可证通道通 |
+| 几何 prim | `def Plane` + `MaterialBindingAPI` + `material:binding` | 材质必须绑在一个有层级的 prim 上，全路径才有意义 |
+
+**工具链环境坑**（都踩过）：
+
+- `com.pico.spatial.tools:6.2.2` 只在 Volcengine 仓库；插件会调本机 `spatialbundle.exe`，所以要装 Spatial Editor 6.2。
+- 插件默认找 `AppData\Local\PICO\sdk\6.2`；Editor 实际装在 `~/.pico/6.2/editor`。二选一：目录联接，或在 `local.properties` 写 `spatial.tools.dir=C\:\\Users\\<用户>\\.pico`。
+- `.usda` 里 `RuntimeVersion` / `Version` 只是元数据，不影响打包；不用跟着 Editor 版本改。
+- `pico-cli editor install --editor-version 6.2` 会**假失败**：日志里 `Successfully installed editor to C:\Users\<用户>\.pico\6.2\editor` 之后仍打印 `Error: ... version 6.2 was not discovered under PICO_HOME` 并以 **退出码 3** 结束。实际已装好（`spatialbundle.exe` 61.6 MB，能正常打包），**不要因为退出码重装**。判断标准是 `spatialbundle.exe pack` 能跑通，不是 CLI 的退出码。
+- `spatialbundle.exe --help` 启动时会尝试联网刷新部署信息（`EditorDeployInfo` 报 `code=5`），**离线不影响 pack**，只是会慢几秒。
+
+**关键消歧手法**（下次验这类"渲染到贴图"时照抄）：不要用纯色当判据（房间、星空、HUD 都可能碰巧同色），
+要用**画面里不可能自然出现的图案**（棋盘 / 同心圆），并把源实体**移出视野**，
+这样"看到图案"就只可能来自离屏渲染结果。
+
+#### 4.0.3.1 改了 GLSL 却"画面一点没变"——先清材质缓存（2026-11-16，`模拟器已验证`）
+
+`spatialbundle pack` 会按**材质文件名哈希**缓存中间产物，落在工程目录下：
+
+```
+editor-asset/src/main/res3d/<工程>/.CacheData/
+  MaterialCache/   <场景>_<节点>_<材质>_<哈希>.{mat,material,mtlx,parameterinfo}
+  BundleCache/     cache.bundle + cache.json
+  EditorAsset.db / lock   ← 由 editor 进程持有，删不掉属正常
+```
+
+现象：只改 `Sources/Assets/*.glsl`、`--rerun-tasks` 重打包 → **bundle 字节数不变**，
+装机后画面与改前逐像素一致。真因是缓存键不含 GLSL 内容，`.shader.data` 没有重新编译。
+
+处置：删 `MaterialCache/` 与 `BundleCache/`（`EditorAsset.db` / `lock` 被占用，忽略即可），
+再 `.\gradlew.bat :editor-asset:spatial_pack_task --rerun-tasks`。
+判据是**产物大小变化**：本次 `19.shader.data` 167 056 → 193 039 B，bundle 383 KB → 420 KB。
+若是 Gradle 常驻进程占着文件，先 `.\gradlew.bat --stop`。
+
+> 这条与"参数没写进材质"很容易混：参数问题的表现是**画面整块退化成某个常量色**，
+> 缓存问题的表现是**画面完全等于上一版**（连抖动与噪声都一致）。
+> 最快的区分办法是临时改一个恒为常量的输出（如 `debug 4` 的品红）—— 变了说明走的是新二进制。
+
+**2026-11-17 补第三种表现（更要命）：缓存还会产出"混合"bundle**（`模拟器已验证`）。
+同一份 `terrainChunk.glsl` 里把片元出口改成纯洋红（`DEBUG_TERRAIN_MARK=1`）后不清缓存重打包，
+装机截图里出现了**一部分地形块是洋红、一部分仍是正常着色**的画面
+（`.tmp-shots/probe-06-level-ground.png`：纯洋红 142 210 px 只占窗内一窄条；
+清缓存重打包后同一构建的 `T3-POOL … 着色=24/24`、整片地面皆洋红，`.tmp-shots/probe-12-magenta-all.png`）。
+推论：**"画面变了但只变了一部分"不能当作 A/B 有效**，必须先清缓存。
+判据：清缓存前后 `editor-asset.bundle` 字节数（本次 544 738 → 551 740 B）。
+
+**2026-11-17 晚补：0/1 伪彩判据一次就能把"缓存没清"与"公式没效果"分开**（`模拟器已验证`）。
+把片元出口临时写成 `vec3(flagA, flagB, 0.0)`（三个量都是 0 或 1），清洁构建（删 `probe/.CacheData`
++ `editor-asset/build`）+ **完全卸载后重装**：
+
+| 观测 | 结论 |
+| --- | --- |
+| 地面整条变成饱和纯色（本次 `(255,255,0)`，817 065 px） | 新 GLSL 在 bundle 里、在 GPU 上跑、参数端口对 |
+| 屏幕上仍是正常着色 | 改动没进 bundle（除非三个 flag 恰好是 0 以外的一致值，所以 flag 要**无条件**输出） |
+| `editor-asset.bundle` 字节数每次都变（553 559 → 563 733 → 565 100 B） | 缓存不是这轮的嫌疑对象 |
+
+**必须"完全卸载"**：`adb uninstall` 会清掉 `com.picovr.permission.SPATIAL_DATA` 的授权，
+重装后要补 `adb shell pm grant com.spacetraveler com.picovr.permission.SPATIAL_DATA`，
+否则 `ROOM-SCAN` 10 s 后放弃扫描（`SPATIAL_DATA 在 10000ms 内未授权`），窗面/舷窗全部不建立。
+
+**`adb shell pm clear <包名>` 同样会撤授权**（2026-11-23 实测：为了测"首次启动"清了应用数据，
+再冷启 → 日志 `ROOM-SCAN: SPATIAL_DATA 在 10000ms 内未授权，跳过网格与平面检测` +
+`EDITOR-HOST: 没有可承载的墙，编辑器暂不启用`，舷窗清单 `0 扇`）。修法：`pm grant` 之后必须
+`am force-stop` 再 `am start` —— 已开着的进程不会重新申请权限（那一次扫描已经放弃）。
+`模拟器已验证`（2026-11-23）。
+
+> 另有一条**推断（未验证）**：`UnlitSurface` + `applyToneMapping = 0` 时，输出的线性色
+> 到屏幕仍会做一次 linear→sRGB 编码。依据是把 0.5 打到 G 通道后读回约 187/255
+> （= sRGB(0.5)），而 0/1 两端不受影响。取中间值做判据时要按这个换算，
+> 否则会把"0.5 显示成 0.73"误读成"公式偏了 20%"。
+
+**结论**：模拟器在硬件上完全够跑体积步进 / 后处理这类重着色；
+**通道也已经打通**（自建 `.usda` → bundle → `ShaderGraphMaterial` → 出图），
+只剩下"没有 Kotlin 里直接写 GLSL 的入口"这一条限制 —— 想加自定义着色，必须先有
+Spatial Editor 侧的场景/材质资产，且主画面后处理仍连入口都没有。
+所以 [`gpu-dual-path.mdc`](../../../.cursor/rules/gpu-dual-path.mdc)
+的双路径判断**仍然成立**，但理由要改成"SDK/资产通道限制"，不再是"模拟器没有 GPU"。
+
+### 4.0.4 `Custom Function` 节点的 .usda 写法与运行时参数命名（2026-11-16，打包期核实）
+
+**事实**：地表着色**可以**在平台侧跑自定义 GLSL，入口是着色器图里的 `Custom Function` 节点。
+三条关键结论都**不需要打开 Spatial Editor**，直接手写 `.usda` + `gradlew :editor-asset:packageDebugAssets` 即可：
+
+| # | 事实 | 用途 |
+| --- | --- | --- |
+| 1 | `Custom Function` 在 `.usda` 里序列化成 **`def NodeGraph "<名字>"` + `customData.isCustomFunction = 1`**，不是 `def Shader` | 手写材质 |
+| 2 | 端口 = NodeGraph 上的 `inputs:Default_N` / `outputs:Default_M`；**声明顺序 = GLSL 形参顺序**；GLSL 文件用 `string inputs:functionName` + `asset inputs:sourceFile` 指定 | 传参、多返回值 |
+| 3 | 端口的默认值在运行时是**材质参数**，名字叫 **`<节点名>_<端口名>`**（如 `CustomFunction_Default_4`）；被连接（wired）的端口**不**进参数表 | `ShaderGraphMaterial.setParameter(...)` |
+
+**证据**（本项目 `editor-asset/src/main/res3d/probe/`，两个探针材质）：
+
+- 打包产物 `TerrainProbeScene_Root_ProbeB_ProbeMaterialB_*.parameterinfo` 里
+  `uniformValues` 有 `CustomFunction_Default_1` … `CustomFunction_Default_9`，类型 `4`（float）/ `6`（Vector3）；
+- 生成的 `.mat` 里 `void material(inout MaterialInputs material)` 实际调用：
+  ```
+  vec3 Position_out = getPositionObjectSpace();
+  terrainProbe(Position_out, materialParams.CustomFunction_Default_1, ... , CustomFunction_Default_10);
+  ```
+  即 **`ND_position_vector3` + `inputs:space = "object"` 就是 `getPositionObjectSpace()`**，
+  这正是"每像素视线方向"的来源；
+- 生成的 filamat 从 872 B（空材质体）涨到 19 930 B（内联了整份 GLSL）⇒ GLSL 真的被编进去了。
+
+**踩过的坑**：
+
+- 端口留空（既无 `value` 也无 `connect`）会让**整份材质静默退化成空壳**（`.mat` 只剩 `material.normal = material.normal`），
+  `pack` 仍然退出码 0 ⇒ **不能靠 pack 成功判断材质有效**，要看 `.mat` 的大小和内容。
+- `vector3f inputs:X = (a,b,c)` 的默认值**不会**被读进去（生成的 mtlx 里该 input 无 `value`），必须写 **`float3`**。
+- 子端口名是编辑器自动生成的 `Default` / `Default_N`，`reorder properties` 那一行决定 UI 里的顺序。
+
+#### 4.0.4.0 一份材质**只能有一个** `Custom Function` 节点（2026-11-18，`打包期已验证`）
+
+**事实**：想给 `UnlitSurface.inputs:opacity` 挂一个"标量输出"的第二个 `Custom Function`
+（恒等函数，用来把 opacity 暴露成材质参数、做逐层淡入淡出），会让**整份材质从 bundle 里
+静默消失** —— `AssetInfo.json` 不再列它，`pack` 仍退出码 0，运行时
+`ShaderGraphMaterial.loadFromAssetBundle(..., "…/TerrainChunkMaterial")` 只会静默降级。
+
+| 探针 | `.usda` 变动 | 结果 |
+| --- | --- | --- |
+| A（对照） | `float inputs:opacity = 1`（常量） | `AssetInfo.json` 有 `TerrainChunkMaterial`；有独立的 `shader_origin_parm_info`，`uniformValues` 里 19 个 `CustomFunction_Default_*` |
+| B | 新增 `def NodeGraph "OpacityFunction"`（`float inputs:Default`、`float outputs:Default_1`），`inputs:opacity.connect` 指向它 | `TerrainChunkMaterial` **从 bundle 消失**（`grep` 只剩 scene 里的引用字符串）；`pack` 无 warning、退出码 0 |
+| C | 在 B 基础上给该 input 补 `customData.spatial.positionInSubgraph` | 同 B，仍消失 |
+
+**结论 / 影响**：
+
+- 一份材质**只支持一个** `Custom Function` NodeGraph，输出应为 `color3f`。
+- 需要"材质级标量"（不透明度、混合权重、曝光等）时，这条通道**没有替代品**：
+  平台不给 `uniform`，`getParameterNames()` 恒空（§4.0.4.1 第 5 条），
+  最多只能塞进已有的 `color3f` 输出里（那会改变颜色，不是透明度）。
+- 因此**跨带淡化的透明度只能做在 `UnlitMaterial` 那一层**（`setOpacity` / 基色 alpha 可用），
+  `ShaderGraphMaterial`（T2 的 GPU 窗面、T3 的地形块）**做不到逐帧可变 alpha**。
+- **怎么查**：`python` 把 bundle（zip + zstd，method 93）里的 `AssetInfo.json` 解出来，
+  搜材质名；`.mat` / mtlx 条目编号与 scene 列表能对上。
+  Python 3.12 的 `zipfile` 不认 method 93，要手工读 local header 再用 `zstandard` 解压。
+
+#### 4.0.4.1 模拟器上真跑之后补的三条（2026-11-16，`模拟器已验证`）
+
+探针代码 `app/src/main/java/com/spacetraveler/debug/probe/surface/SurfaceShaderProbe.kt`，
+资产 `editor-asset/src/main/res3d/probe/Sources/`，截图 `.tmp-shots/phase5/`。
+
+| # | 事实 | 判据 |
+| --- | --- | --- |
+| 4 | **`Custom Function` 在模拟器上真能出图**：`ProbeA`（`probePosition`，object 位置→RGB）出平滑渐变，`ProbeB`（`terrainProbe`，10 端口光线步进）出「上方天空 + 下方地形带」 | 同一位置轮播四档的截图逐像素求差 450 901 px 变化；对照块（`UnlitMaterial` 纯品红）四行全 `(254,0,254)` 证明摆位正确 |
+| 5 | **`getParameterNames()` 返回 0 个**，即使 `.mat` 的 `parameters` 块里明明有 `CustomFunction_Default_1..9` | 日志 `材质 B 参数名 0 个 ->`。⇒ **不能用它判断参数通道是否可用** |
+| 6 | **`getParameter(name)` 无参重载会抛** `IllegalArgumentException: Unsupported parameter type: Object`，必须用 `getParameter(name, Float::class.javaObjectType)` | 日志原文。带 Class 重载后读回与写入一致（`写入 128.0 -> 读出 128.0`）⇒ `setParameter` 真的生效 |
+
+**参数名确认可用**：`CustomFunction_Default_1` … `_9` 逐个 `setParameter` 都成功，
+且 `debugMode` 0↔1 切换后**画面内容随之改变**（地形 ↔ 蓝→黄热力图），
+这是"参数进了着色器"的最强证据——不只是读回一致。
+
+**两条会影响后续所有探针的坑**（都花了一轮才定位）：
+
+| 坑 | 现象 | 正确做法 |
+| --- | --- | --- |
+| `ModelComponent.isVisible` 反复切换后不再恢复绘制 | 日志说"已显示"，画面为空 | **挪位置**代替切可见性（挪到 y=−50 m） |
+| `Stage` 的 `SpatialViewContent` 会被重建 | 实体挂在旧容器上，日志全对、画面全无 | 每次 `attach(content)` 都调探针，由探针判容器是否换了、换了就重挂 |
+| 摆位用写死坐标 | 摆在 `y=0` 落到地板下；摆在 1.75 m 被真实卧室的墙挡掉、只剩舷窗开口一条 12 px 缝 | 用 `HmdPoseSource` 的真实眼位 + 前向摆到 **1.0 m**，法线朝眼睛 |
+
+**性能**：`未验证`，而且**模拟器上测不出来**。实测 `pico-cli perf live run`：
+`SPR CPU 96–133%`、`GPU 恒为 0%`、`SPR FPS 10–22`；
+`Choreographer` 量的帧间隔在"三块板全藏"的基线就已是 33.3 ms 且 30% 帧超过 40 ms。
+⇒ 模拟器自身的渲染进程已经打满 CPU，**任何 GPU 片元着色器的代价都被这层 CPU 瓶颈盖住**。
+把板从 0.45×0.34 m 放大到 1.30×1.00 m（填满视野）、步数从 16 扫到 128，帧间隔毫无变化。
+结论只能写到"没溢出模拟器的 30 Hz 垂直同步"，**不能**当作真机预算。见 KB `05-observed-limits.md` C70。
+
+**档位**：`模拟器已验证`（通道、出图、参数驱动）；性能 `未验证`（须真机）。
+
+#### 4.0.4.2 坐标、包围盒与混合方式（2026-11-16，`模拟器已验证` + 一条推断）
+
+用星系底盘（`GalaxyDiskScene.usda` / `galaxyDisk.glsl`）做出图判据时又踩到三条，
+它们会影响**任何**用 `inputs:space = "object"` 的着色器：
+
+| # | 事实 | 判据 / 证据 |
+| --- | --- | --- |
+| 7 | **`MeshModel` 的包围盒参与对象空间原点**。单位四边形（顶点 `±0.5`）的包围盒若写成 `[0, +0.85]³`，`fragPos` 会整体带偏移（实测 `fragPos.x` 是干净斜坡 `-0.5→+0.5`，`fragPos.y` 却整片饱和）；改成对称 `±extent` 后两轴都正常 | 调试档读数（`debugMode = 9` ×2 放大 / `10` 不放大）+ 出图从"全黑"变"椭圆盘" 。**机制（原点是否取盒子中心）是推断**，现象是实测 |
+| 8 | **逐像素 alpha 拿不到**：`.usda` 里 `ND_realitykit_unlit_surfaceshader` 的 `inputs:opacity` 只能给常量（连线实测不出图）⇒ `BlendingMode.TRANSPARENT` 会把整块四边形按不透明画，`色 0` 的地方变成**盖住房间的黑板** | 同一构建下 `blend alpha` 整幅均值 40.24、`blend add` 105.59（房间基准 103.01） |
+| 9 | **`BlendingMode.ADD` 在 `ShaderGraphMaterial` 上可用**：`色 0` 就是"不加光"，房间自然透出 —— 这是"发光面"该用的模式。早先「ADD 一个像素都不出」的结论是 #7 的假象（盘算成全黑，黑 + 加法 = 什么都没加） | 同上；星点 mesh 一直用 ADD 也能出图 |
+
+**可复用的判据设计**（省下几轮构建）：调试档要成对设计 ——
+`×2` 放大档看趋势、`×1` 绝对档看偏移量；只留放大档时"偏了多少"永远看不出来。
+
+**档位**：`模拟器已验证`（7 的现象 / 8 / 9）；7 的机制 = 推断。
+详见 [`BUG-0118`](../../bugs/BUG-0118-galaxy-disk-object-space-offset.md) 与
+[`changes/2026-11-16-galaxy-disk-add-blending.md`](../../changes/2026-11-16-galaxy-disk-add-blending.md)。
+
+**影响**：`gpu-dual-path.mdc` 里"没有 Kotlin 里直接写 GLSL 的入口"这条仍然对，
+但"必须先有 Spatial Editor 侧的场景/材质资产"要改成"**可以手写 .usda**"。
+改动方向见 [`docs/changes/2026-11-16-gpu-surface-rendering-direction.md`](../../changes/2026-11-16-gpu-surface-rendering-direction.md)。
+
 | API | 给什么 | 模拟器里 |
 | --- | --- | --- |
 | `detectSpatialPointerEvent` | `SpatialPointerInfo`：`position3D` / `kind` / `targetedEntity` / 按下抬起标志 | `kind=Unknown`、`z=0`、`targetedEntity=null` |
 | `detectSpatialDragGesture` | `SpatialDragValue`：拖拽量（像素）、`interactionKind`、`targetEntity`、设备位姿 | **永不触发**（见下） |
+
+#### 4.0.4.3 顶点法线通道：`ND_normal_vector3`（2026-11-17，`模拟器已验证`）
+
+**事实**：平台 MaterialX stdlib 里有 **`ND_normal_vector3`** 节点，与 `ND_position_vector3` 对称——
+它是把**顶点法线**送进 `Custom Function` 的通道。现有着色器（`planetSurface.glsl` / 星系底盘）只接了
+`ND_position_vector3`，法线要么片元里中心差分现算、要么不用，所以这条通道此前没被用到。
+
+| # | 事实 | 证据 |
+| --- | --- | --- |
+| 1 | `ND_normal_vector3` 定义在 `spatialbundle/resources/materialx/libraries/stdlib/stdlib_defs.mtlx`（约第 1117 行），`nodeDef.json` 有对应条目 | 本地 Spatial Editor 6.2 安装目录 `C:\Users\<用户>\.pico\6.2\editor\spatialbundle\resources\materialx\libraries\stdlib\` |
+| 2 | 输入 `inputs:space` 枚举 `model / object / tangent / world`；输出 `out` 是「指定空间的几何法线」，默认 `(0, 1, 0)` | 同上 nodeDef 的 `inputs` 与 `value` 字段 |
+| 3 | `space = "object"` 时对应 GLSL 的"对象空间法线"入口，与 `ND_position_vector3 space="object"` → `getPositionObjectSpace()`（§4.0.4 已验证）对称 | **模拟器已验证**（2026-11-17）：`TerrainChunkScene.usda` 把 `ND_normal_vector3 space="object"` 接进 `terrainChunk` 主函数，地形块出图（见本小节末尾 F1 验证） |
+
+**档位**：`模拟器已验证`（2026-11-17，切片 F1 全链路）。证据链：
+
+| 环节 | 判据 | 结果 |
+| --- | --- | --- |
+| 编译 | `spatialbundle pack` 把 `ND_position_vector3` + `ND_normal_vector3` + 13 个参数端口打进 `TerrainChunkMaterial` | 退出码 0 |
+| 加载 | `ShaderGraphMaterial.loadFromAssetBundle("TerrainChunkScene/Root/TerrainChunk/TerrainChunkMaterial")` 每槽位独立一份 | 无失败日志，24 槽位建满 |
+| 参数 | `setParameter` 写 `Default_2`…`Default_14`（8 个 Vector3 + 5 个 float） | 无失败日志 |
+| 出图 | `land 9` 后 24 块地形在画（`T3-DIAG 上传=24 失败=0`）；截图见陆地灰绿 / 海面青 `(0,192,190)` / 天空蓝 `(187,188,255)` 三层色板，陆地区域亮度极差 28–205（Lambert 明暗在起作用） | ✅ |
+
+**影响**：T3 切片 F1（片元 Lambert + 色板 + 距离雾）已落地；`ND_normal_vector3` 无需退化方案。
+F2（反照率细节 + 微法线 + 跨块连续）见 §4.0.4.4。
+见 [`changes/2026-11-17-slice-f-mesh-surface-shader.md`](../../changes/2026-11-17-slice-f-mesh-surface-shader.md)。
+
+#### 4.0.4.4 20 端口 + 32 位哈希噪声：跨块连续靠「整数格号」而不是 `uvec2`（2026-11-17，`模拟器已验证`）
+
+**事实**：`Custom Function` 的端口数只受 `NodeGraph` 声明限制，20 个参数端口 + 2 个连线端口
+（`ND_position_vector3` / `ND_normal_vector3`）能一次打包、一次加载、逐槽位写参数，模拟器上不报错。
+
+| # | 事实 | 证据 |
+| --- | --- | --- |
+| 1 | 22 端口（20 参数 + 2 连线）材质可打包可运行：`TerrainChunkMaterial` 的 `Default_2`…`Default_20` 共 19 个参数端口全部被 `setParameter` 写入 | `land 9` 后 `T3-DIAG … 上传=24次 失败=0`（2026-11-17） |
+| 2 | 32 位整数哈希值噪声（`uint` 乘异或链 + `ivec3` 格号）在模拟器（ANGLE/D3D）编译通过，**不需要** `uvec2` 64 位模拟 | 同上，`terrainChunk.glsl` 的 `tcHashU32` / `tcCellNoise` 出图；与 KB 05 C73（真机版 64 位模拟爆编译器）对照 |
+| 3 | 跨块细节连续的正确做法是**把格号在 CPU 用 double 取整**，片元只做 `ivec3` 加法 + `fract`；直接把 `fragPos`（块内坐标）当噪声坐标会在每块重复平铺，加「块锚点偏移」也仍受 float32 在 6.4e6 处的量化影响 | BUG-0123 根因 B（ADR-0003 §2.2.1）+ `TerrainChunkDetailFrame` 与其单测 |
+| 4 | 细节噪声必须按距离淡出：2 m 格宽在 10 km 视距下远小于一个像素，不淡出即满屏摩尔纹 | 本文件 §9 禁止项 + `terrainChunk.glsl` 的 `TC_DETAIL_FADE_*_SHARE` |
+| 5 | **端口数可以继续加，加到 28 个输入仍然正常**：第 28 个输入（`inputs:Default_27`）是 `float hasLiquidWater`，打包、加载、`setParameter`、出图都正常；加了输入后**输出端口必须顺延**（`outputs:Default_27` → `Default_28`） | `land 20 3` 火星 `T3-POOL` 无 `NO_ENTRY`、`T3-DIAG 失败=0`；同时画面从"整片深水"变回"陆地分支"（BUG-0142） |
+
+**加端口的唯一正确做法是三处同序改**（漏一处就是静默失效或材质消失）：
+
+1. `terrainChunk.glsl` 的**形参**（顺序决定下标，追加在末尾）；
+2. `.usda` 的 `float inputs:Default_N` 声明；
+3. `.usda` 的 `reorder properties` 数组（漏了它端口不进材质）；
+4. 连带的 `outputs:Default_M` 顺延与 `UnlitSurface.inputs:color` 的重连。
+
+前 3 条任一处错位的表现是"画面等于上一版"或"参数写了没效果"，**不报错**；
+第 4 条错位的表现是整份材质从 bundle 消失（§4.0.4.0）。
+
+**档位**：`模拟器已验证`（编译、加载、写参、出图四条链路）。**未验证**：真机帧率代价、逐像素接缝
+是否为零（只有纯函数层面的格坐标一致性单测，没有真机 A/B 截图）。
+
+**影响**：T3 切片 F2 已落地（反照率细节 + 微法线 + 跨块连续）；
+`TerrainChunkShaderProbe.ATTACHED = false` 保持关闭，法线探针立方体不再进画面。
+见 [`changes/2026-11-17-slice-f2-detail-frame.md`](../../changes/2026-11-17-slice-f2-detail-frame.md)。
+
+### 4.0.5 数值精度：GPU 侧**没有** double，精度只能靠锚点相对坐标（2026-11-17，语言/接口层核实）
+
+**事实**：
+
+| 环节 | 给什么精度 | 证据 |
+| --- | --- | --- |
+| Kotlin 侧语义坐标 | `Double`（float64） | 项目一贯用法（`DoubleVec3`） |
+| `MeshModel` 顶点 | **只有 float32**（位置 / 法线 / 颜色都是 3 分量 float） | 字节码：`MeshModel` 的 setter 收 `FloatArray` |
+| `ShaderGraphMaterial` 的 `Custom Function` | **GLSL ES，没有 `double`** | MaterialX → filamat → GLSL ES 链路；语言规范不提供 double |
+| 深度缓冲 | **24 位归一化、按 `z²` 退化，且不是 reversed-Z** | 无位宽 API；位宽与退化律由 V3 探针实测，见 §4.0.6 |
+
+**为什么不用 float64 解决**：
+
+1. **没有通道**。顶点入口是 `Float`，片元语言没有 double；Vulkan 的 `shaderFloat64` 需设备特性，
+   移动 GPU 普遍不暴露，即使暴露也是 1/2–1/16 速率（**本项目未实测**，属规范层判断）。
+2. **根因不是位数，是绝对值太大**。float32 在 6371 km 的 ulp 是 **0.5 m**，但只要**先减锚点**，
+   残余量落在几公里，ulp 就变成 **0.24 mm**（4 km 处）—— 比人眼在 9 m 处的分辨率（约 0.6 mm）更细。
+   这正是本项目 `SurfaceFrame` / `ChunkMesh` 的做法。
+3. **z-fighting 不是位宽问题**。float32 深度精度随距离非线性衰减，正解是 **reversed-Z** 或对数深度 /
+   分层清理，换 64 位深度缓冲既不解决投影矩阵的分布问题，也没有 API。
+
+**ulp 对照表**（float32，手算，可直接复用于判据）：
+
+| 坐标绝对值 | ulp |
+| --- | --- |
+| 6371 km | 0.50 m |
+| 60 km | 3.9 mm |
+| 10 km | 0.98 mm |
+| 4 km | 0.24–0.49 mm |
+| 763 m | 0.06 mm |
+
+**档位**：事实（没有 double 通道）为 `已核实（接口/语言层）`；`shaderFloat64` 的移动端不可用性 `未验证`。
+
+**影响**：本项目所有进入渲染的坐标必须满足 `|value| ≤ 10 km`，超过即缺陷 —— 见
+[`ADR-0003`](../../architecture/ADR-0003-space-scale-and-coordinates.md) §2.2 与
+[`changes/2026-11-17-celestial-3d-mesh-and-gpu-first.md`](../../changes/2026-11-17-celestial-3d-mesh-and-gpu-first.md) §2.4。
+
+#### 4.0.5.1 顶点级"多 float 编码"在本平台不可实现（2026-11-17，接口层核实）
+
+行业里把高精度坐标送进 GPU 的顶点级做法，**全部依赖"一个顶点带两个 position 属性"**：
+
+| 做法 | 顶点属性 | 出处 |
+| --- | --- | --- |
+| GPU RTE（Cesium） | `positionHigh` + `positionLow`（各 vec3），顶点着色器里相加 | [czm_translateRelativeToEye](https://cesium.com/downloads/cesiumjs/releases/b28/Documentation/czm_translateRelativeToEye.html) |
+| RTC（glTF 扩展） | 顶点存**相对中心**的小坐标 + 一个 `center`（double），模型视矩阵在 CPU 用 double 算好再降 float | [CESIUM_RTC](https://github.com/KhronosGroup/glTF/blob/main/extensions/1.0/Vendor/CESIUM_RTC/README.md) |
+| quantized-mesh | 顶点是 `uint16 u/v/height`（0–32767），scale 放瓦片头 | [quantized-mesh](https://github.com/CesiumGS/quantized-mesh/) |
+
+本平台 `MeshModel` 的属性是**固定的三种**（位置 / 法线 / 颜色，均 3 分量 float32）+ 索引，
+**没有自定义属性、也没有第二组 position**。所以：
+
+- `positionHigh/positionLow` 这条**通道不存在**，不是性能问题；
+- `uint16` 顶点也在同一处被挡（入口收 `FloatArray`）；
+- 唯一可用的等价物是 **RTC 那条（CPU 用 double 算相对量，只把小数交给 GPU）**，
+  也就是本项目已经在做的锚点重定。
+
+**档位**：`已核实（接口层）`。
+
+**影响**：不要为"提高顶点精度"去设计顶点编码/打包方案——通道层就没有地方放。
+精度只能在 **CPU 侧减法**与**片元侧的相对量**上做；后者还要求片元里不出现 `R` / `d` 这类绝对量
+（[`ADR-0003`](../../architecture/ADR-0003-space-scale-and-coordinates.md) §2.2.1 末尾）。
+
+
+### 4.0.6 深度缓冲：标准（非 reversed）精度，`z²` 退化，同深度**后画者胜**（2026-11-17，`模拟器已验证`）
+
+**事实**（探针：`surface depth <d> sep <s> behind`，三格同色板，中间蓝块后退 `s` 米，统计"蓝块没被红块挡掉"的像素）：
+
+| 距离 | `s`=0（共面基线） | 开始翻转 | 完全被挡 | 反演出的量子 `q` |
+| --- | --- | --- | --- | --- |
+| 1 km | 蓝 106 950（100%） | `s`=0.1 → 77% | `s`=1 → 0.6% | **0.4–1 m** |
+| 4.65 km | 100% | `s`=1 → 92.8% | `s`=100 → 0% | **8–25 m** |
+| 10.7 km | 100% | `s`=30 → 76.8% | `s`=300 → 0% | **120–150 m** |
+| 40 km | 100% | `s`=100 → 96.3% | `s`=4000 → 0% | **1 000–2 500 m** |
+
+「开始翻转」判据：蓝块像素数开始低于基线（不是"看起来有点变红"）。
+「完全被挡」判据：蓝块像素数 = 0、红块像素数升到 179 730（三格总面积）。
+
+**拟合**：将表中「距离 / 量子」与 `q = z² / (n · 2^24)` 拟合（`n` = 近平面，米）：`n ≈ 0.05` 给出
+   1.19 m / 25.8 m / 136 m / 1 907 m，**四档全部落在反演区间内**，且 10.7 km 与 40 km 档几乎是点对点吻合。
+
+**由此可定的四条**：
+
+1. **不是 reversed-Z，也不是对数深度**。reversed-Z 在 40 km 处应给出毫米级分辨（`d = 1/z` 的量子折算到距离是
+   `z²·2^-24` 级再乘 `z/f` 的小量）；实测是 `z²` 的**正向**退化，属标准深度缓冲。
+2. **位宽无法与 float32 区分，也不需要区分**。归一化 24 位与 float32 都给出 `Δz ∝ z²`，实测精度只够定到
+   因子 2；能确定的是「量化步长与 `z²` 成正比、近平面在 0.05–0.1 m 量级」。**任何"换 32 位深度就能救
+   z-fighting"的方案都无依据**（而且没有 API，见 §4.0.5 表格）。
+3. **深度比较是 `LEQUAL`（含等于），等值时后画的赢**。`s` = 0 的共面对照里，后画的蓝块 100% 覆盖先画的红块。
+   这条既是便利（同深度可以靠绘制顺序定前后），也是陷阱（贴地薄壳必须让开至少一个量子，否则谁赢取决于
+   绘制顺序，换视角会跳）。
+4. **约 150 km 以上深度判定不再可靠**。200 km 档的同一对照没有出现遮挡 —— 未定位是深度 clamp
+   （`GL_DEPTH_CLAMP` 或远平面）还是整块被裁剪；不影响结论：**超过 ~100 km 的几何不能靠深度缓冲分前后**。
+
+**对项目的直接影响**（判据，不是建议）：
+
+| 场景 | 允许的最大距离 | 依据 |
+| --- | --- | --- |
+| 靠深度缓冲分前后（地形块互相遮挡、物体站在地表） | **40 km** | 40 km 处量子 ~2 km，仍是"能分出大小"的上限 |
+| 需要米级 / 十米级前后分辨 | **≤ 4.65 km** | 量子 8–25 m |
+| 需要亚米级前后分辨（座舱仪表、手柄、贴地薄壳） | **≤ 1 km** | 量子 0.4–1 m |
+| 需要**毫米级**前后分辨（脚下碎石、草叶、薄壳边缘） | **≤ 30 m**（50 m 卡边，见 §4.0.7） | 量子 0.5 mm（10 m 档 28 µm） |
+| 超过 40 km 的层次（星空、行星、远层大气） | 不靠深度，靠**容器分层 + 绘制顺序** | 见 `docs/design/t3-terrain-implementation-plan.md` §6.4 |
+
+**档位**：`模拟器已验证`（PICO 模拟器，`com.spacetraveler` 宇宙世界容器，2026-11-17）。
+真机是否相同 `未验证` —— 真机若用 reversed-Z，结论会从"必须分带"变成"分带仍要做，但 40 km 不是硬上限"。
+
+**怎么复现**：见 [`docs/index`](../../index/files.md) 里 `debug/probe/surface/DepthPrecisionChart.kt`；
+调试指令 `surface depth 40000 sep 1000 behind`，脚本 `.tmp-shots/sweep_all.py` + `.tmp-shots/probe_verdict.py`。
+
+
+### 4.0.7 近距离细档：**1 mm 量子落在 30–50 m**（2026-11-17，`模拟器已验证`）
+
+同一套探针往下补了四档（`surface depth <10|30|50|100> sep <µm 级>`）。判据仍是"蓝块还剩多少面积"，
+用 `1 − s/q` 反演量子（一次扫描内蓝块基线都是 ~97 800 px，可横向比）：
+
+| 名义距离 | 5 µm | 10 µm | 20 µm | 50 µm | 300 µm | 600 µm | 1 mm | 3 mm | 6 mm | 10 mm | 反演量子 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 10 m | 83% | 65% | 27% | 1.4% | — | — | 0 | — | — | — | **28 µm** |
+| 30 m | — | — | — | — | 24% | 0.3% | 0 | 0 | — | — | **0.5 mm** |
+| 50 m | — | — | — | — | — | — | 4.3% | 0 | — | — | **1.0 mm** |
+| 100 m | — | — | — | — | — | — | — | 21% | 1.6% | 0 | **4.5 mm** |
+
+（百分数 = 蓝块剩余像素 / 共面基线 97 800。）
+
+**三条结论**：
+
+1. **10 m 档的量子是 28 µm**，比 1 mm 细 **35 倍** —— 这个档做"毫米级"绰绰有余。
+2. **50 m 档正好卡在 1 mm**：1 mm 间隔时蓝块只剩 4.3%，再小一点就完全分辨不出。也就是说
+   "50 m 做到 1 mm"字面上成立，但**没有余量**，属于崖边取值。
+3. **要 1 mm 且留 2 倍余量，取 30 m 档**（0.5 mm）。反解公式（近平面 0.05 m）给 **29.0 m**，
+   与实测一致；近平面取实测区间上限 0.14 m 时反解给 47.8 m，正好覆盖"50 m 卡边"这个观测。
+
+**推荐阶梯**（量子每档 ×3 左右）：**10 m（28 µm）→ 30 m（0.5 mm）→ 100 m（4.5 mm）→ 1 km（0.4–1 m）
+→ 4.65 km（8–25 m）→ 10.7 km（120–150 m）→ 40 km（1–2.5 km）**。50 m 作为"1 mm 边界档"保留，不做主力。
+
+**两条判读陷阱**（都踩过）：
+
+- **名义距离 ≠ 眼睛距离**。探针挂在**宇宙世界**时，实体原点落在窗心，网格再沿 −Z 铺 `distance`，
+  于是有效距离比名义值小约 **4–5 m**（10 m 档实测角面积是 1 km 档的 1.08 倍 ⇒ 有效 ~5.8 m）。
+  这个偏差让 10 m 档的量子"看起来比公式好 1.5 倍"，但它**不影响同一次扫描内的横向比较**，
+  也不影响"哪一档够 1 mm"的结论（30/50/100 m 的偏差只有 5–17%）。要精确读数就把探针挂**房间容器**
+  （`room`），但房间宿主的实体在截图相机里**看不见**（模拟器相机在原点，见 C58），实测变化像素为 0。
+- **近平面不是我们设的值**。公里档拟合出 `n ≈ 0.043–0.086 m`，近距离档拟合出 `n ≈ 0.11–0.14 m`，
+  同一平台给出两个值 ⇒ 深度的实际映射不完全是教科书里的 `d = f/(f−n)(1−n/z)`（近平面不可设，
+  真实值拿不到）。**所以档位不要按公式精确取**，按实测的 3 倍阶梯取，并留一倍余量。
+
+**档位**：`模拟器已验证`（PICO 模拟器，宇宙世界容器，2026-11-17）。真机 `未验证`。
+
+
+### 4.0.8 顶点着色器阶段**可用**：`outputs:spatial:vertex`（2026-11-19，`模拟器已验证`）
+
+#### 事实
+
+`Custom Function` 节点**可以在顶点着色器阶段求值**，结果能经 `Geometry Modifier` 写进
+顶点色的插值通道，再由片元的 `Geom Color` 读回。这意味着"逐顶点烘焙量"（地形自阴影、
+顶点位移、风场摆动）**不必由 CPU 承担**，也**不必**为它重建网格。
+
+`.usda` 侧唯一正确的 material 端口名：
+
+```usda
+token outputs:mtlx:surface.connect = </Root/X/XMaterial/UnlitSurface.outputs:out>
+token outputs:spatial:vertex.connect = </Root/X/XMaterial/GeometryModifier.outputs:out>
+```
+
+**前缀是 `spatial:`，不是 `mtlx:`。** 依据是编辑器自带的
+`C:\Users\<用户>\.pico\6.2\editor\SpatialEditor\resources\builtin\scenes\default_shadergraph.usda`，
+它里面就写着 `token outputs:spatial:vertex`。
+
+节点 id：`ND_geometrymodifier_vertexshader`（`spatialbundle/resources/materialx/libraries/spatial_lib/spatial_lib_defs.mtlx`）。
+
+#### 证据
+
+| 探针 | 结果 |
+| --- | --- |
+| `outputs:mtlx:vertex` / `mtlx:vertexshader` / `mtlx:modifier`（三个候选） | 材质**从 bundle 静默消失**（`AssetInfo.json` 里 0 次），或 mtlx 里被错接成 `surfaceshader nodename="GeometryModifier"` |
+| `outputs:spatial:vertex` | mtlx 生成 `<input name="surfaceshader" nodename="UnlitSurface" />` + `<input name="vertexshader" nodename="GeometryModifier" />`，材质进包，`loadFromAssetBundle` 成功 |
+| 运行时（6 面立方体 + 逐顶点 hash 写 `color4`） | A/B 截图差异区 988 176 px；**面内 r 通道相邻差中位 4 / 90 分位 14**（平滑，无 2×2 硬格）⇒ 逐顶点求值 + 插值；sRGB 均值 `(150,188,131)` = 线性 `(0.30,0.50,0.25)`，b 正是哨兵 `0.25`、g 正是侧面法线 `0·0.5+0.5` |
+
+#### 三条硬约束
+
+1. **写 `color` 的前提是网格本身带顶点色属性**：引擎实现
+   `mx_geometrymodifier_vertexshader.glsl` 里是
+   `#if defined(HAS_ATTRIBUTE_COLOR) && defined(HAS_MODIFIER_COLOR)`。
+   `MeshModel` 带 `colors` 就成立。
+2. **UV 通道不可用**：`uv0..uv7` 同样受 `HAS_ATTRIBUTE_UV0..7` 保护，而 `MeshModel`
+   不暴露 UV ⇒ **Color 是唯一可用的插值通道**。但**采样不受这条限制**：可以自造 UV
+   去查贴图，见 §4.0.9 —— 外部数据（高度场等）仍能进顶点阶段，走贴图而不是 UV 属性。
+3. **一份材质只能一个 `Custom Function`**（§4.0.4.0）在这条路上**不构成障碍**：
+   顶点阶段那个可以和片元阶段那个是**同一个** `Custom Function` 节点图吗？
+   —— 不是。本次探针用的是**顶点阶段独占**一个 `Custom Function`、片元阶段用内置
+   `Geom Color`。若地形材质既要片元着色又要顶点阴影，需要把两者合并进**同一个**
+   `Custom Function` 的输出端口，或让片元改用内置节点组合（**未验证**，见 §8）。
+
+#### 影响
+
+- 地形自阴影（「地平线遮挡」）可以搬 GPU 顶点阶段：太阳方向转动时**零 CPU 成本、
+  零网格上传**。CPU 烘焙那条路要付 `replaceWithMeshModel`（625 顶点 9.29 ms，36 块约 335 ms）。
+- 但**顶点阶段的噪声成本**仍要算清：`psHeightM` 一次约 500–700 次 32 位哈希（15 段频带），
+  22.5k 顶点 × 6 步 × 只取 2–3 个低频段 ≈ 13M 哈希/帧（**推断，未实测帧时间**）。
+- 顺带解开 ADR-0022 §2「序 3」：星尘网格重建（2.74 ms 均值 / 12.25 ms 最坏）也压在这条路上。
+
+**档位**：`模拟器已验证`（2026-11-19，PICO 模拟器）。真机 `未验证`（帧成本只能真机量）。
+
+### 4.0.9 顶点阶段**可以采样贴图**，UV 用 position 现造（2026-11-19，`模拟器已验证`）
+
+#### 事实
+
+顶点着色器里能 `texture()` 采样。`MeshModel` 没有 UV 通道（§4.0.5.1），
+所以必须自己造 UV —— 用 **object 空间 position** 造即可生效：
+
+```usda
+// uv = (position.x + 0.5, position.z + 0.5)
+def Shader "ExtractX" { uniform token info:id = "ND_extract_vector3" ... int inputs:index = 0 }
+def Shader "ExtractZ" { uniform token info:id = "ND_extract_vector3" ... int inputs:index = 2 }
+def Shader "Combine"  { uniform token info:id = "ND_combine2_vector2" ... }
+def Shader "Uv"       { uniform token info:id = "ND_add_vector2"  float2 inputs:in2 = (0.5, 0.5) }
+def Shader "Image"    { uniform token info:id = "ND_image_color3"  vector2f inputs:texcoord.connect = <...Uv.outputs:out> }
+```
+
+`ND_image_color3` → `ND_convert_color3_color4` → `GeometryModifier.inputs:color`，
+片元 `ND_geomcolor_color3` 读回 —— 全链路通。
+
+#### 证据（同一张 64×64 四色贴图，`filtertype = "closest"`）
+
+| 立方体 | 采样阶段 | 观测 |
+| --- | --- | --- |
+| 中 | 片元（`UnlitSurface` 直接吃 `image`） | 硬边纯色象限：红 5 862 / 绿 3 158 / 蓝 1 281 像素（每 4 px 采样），量化色全为 `(224,0,0)` 一类饱和值 |
+| 右 | 顶点（`GeometryModifier` 吃 `image`） | **无纯色**（红 979、绿 0、蓝 0），量化色全为混合值 `(224,0,128)` `(192,160,0)` `(160,0,192)` `(224,128,0)`，沿行连续渐变 |
+| 左 | 品红基准（`ProbeScene` 老材质） | 纯品红 `(255,0,255)`，证明"实体确实在画面上" |
+
+三条判据互斥：若右块其实在片元阶段跑，它会像中块一样出硬边纯色；若它没采样，
+会是纯黑（`image` 的 `default` 是 `(0,0,0)`）。**"渐变 + 零纯色"只有顶点插值能解释。**
+
+#### 硬约束与坑
+
+1. **贴图不能小于 64×64**。第一版用 4×4，运行期拿不到有效 texel：两块立方体都呈
+   单色 `(212,216,148)`，看起来像"贴图完全没生效"。换 64×64 后立刻出四色象限。
+   验贴图类通道一律 ≥64×64。
+2. **必须是 `texture()`（GLES3），不是 `texture2D`**：引擎侧实现
+   `stdlib/genglsl/mx_image_color3.glsl` 里就是 `texture(tex_sampler, uv).rgb`。
+3. **网格仍需带顶点色**：`GeometryModifier` 写 `color` 受 `HAS_ATTRIBUTE_COLOR` 保护（§4.0.8）。
+   本探针的立方体顶点色是白色，正好当"没生效"的对照色。
+
+#### 影响
+
+- **ADR-0022 §2.2.1「路径 C」可走**：地形块建块时只上传一张高度场贴图，
+  每个顶点自己去查邻域高度算地平线遮挡，CPU 在太阳转向时**零成本**。
+  这比"路径 B（顶点色塞 4 方位 skyline）"精度高（不再是 4 个方位 / 8 bit 0.7°），
+  代价只是每块多一张小贴图。
+  > **2026-11-19 改判**：数据形态改成"整片一张地平线仰角图 + 片元取样"（路径 C′），
+  > 顶点采样这一条留给后续 GPU 建块。见 §4.0.10 与
+  > [`design/terrain-horizon-shadow.md`](../../design/terrain-horizon-shadow.md)。
+- 顶点纹理单元数量上限（GLES3 保证 ≥16）**未实测**；若一张高度场 + 别的贴图同时用，
+  真机需要确认。
+
+**档位**：`模拟器已验证`（2026-11-19，PICO 模拟器）。真机 `未验证`（顶点纹理单元数、采样成本）。
+
+
+### 4.0.10 贴图**能在运行时替换**，但入口是 `setParameter`、名字是 `<节点名>_file`（2026-11-19，`模拟器已验证`）
+
+#### 事实
+
+`ShaderGraphMaterial` 上的贴图**不是烘焙死的**：可以用**代码里现造**的位图替换材质里
+某个 `image` 节点的贴图，不需要回 Spatial Editor 重导 bundle。三件事必须同时对上：
+
+| 项 | 值 | 怎么知道的 |
+| --- | --- | --- |
+| API | **`material.setParameter(name, textureResource)`** | 公开入口是泛型 `setParameter`。写 `setTextureParameter` **编译不过**（`Unresolved reference`）—— SDK 里那对 `setTextureParameterValue` / `setTextureParameter` 都不是应用侧可见签名 |
+| 名字 | **`"<image 节点名>_file"`** | `.usda` 里节点叫 `Image` ⇒ 运行期名字是 `Image_file`。同名规则见 §4.0.4（`CustomFunction_Default_N` 是同一套机制：节点名 + `_` + 输入名） |
+| 贴图 | `TextureResource.create(android.graphics.Bitmap)` | 字节码核实 + 运行期生效 |
+
+```kotlin
+val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+material.setParameter("Image_file", TextureResource.create(bitmap))
+```
+
+#### 三条反直觉的坑（都实测过）
+
+1. **`getParameterNames()` 返回空数组**。材质参数**不能枚举**，名字必须从
+   `.parameterinfo` 的 `"samplerParameters"` 键里抄（形如 `Image_file`）。
+   所以"找不到参数名"这件事在运行期无法自查，只能事先从打包产物里读。
+2. **回读不能当证据**。`getParameter<TextureResource>(name)` 在你 set 过之后**恒非空**
+   —— 它是回声，不是"已绑定到着色器槽"的证明。**只有画面能作证。**
+3. **采样器设置来自材质，不来自 `TextureResource`**。`filtertype` / `uaddressmode` /
+   `vaddressmode` 写在 `.usda` 的 `image` 节点上；运行期换图**不会**改这些。
+   要双线性就必须在 `.usda` 里写 `filtertype = "linear"`（本探针用的是 `"closest"`）。
+   **`"linear"` 已被接受**（2026-11-19，地形地平线图三张 R8G8B8 图，打包与运行均正常）；
+   `u/vaddressmode = "clamp"` 也生效，地图边界外按边缘值取样。
+
+#### 证据（同一机位、同一材质，只换塞进去的位图）
+
+中立方体区域 bbox `x[971,1474] y[981,1341]`（504×361）：
+
+| 塞进去的贴图 | 该区域主色 | 结论 |
+| --- | --- | --- |
+| 64×64 黑白横条 | 白 `(192,192,192)` 141 485 px + 黑 `(0,0,0)` 35 631 px | 替换生效（原图是红/绿/蓝/黄四象限） |
+| 64×64 纯蓝（`Color.BLUE`） | **纯蓝 165 904 px**，全画面纯蓝由 **0 → 165 904** | 替换生效，且**逐实例**（只影响设了参数的那一份材质） |
+
+两次替换都生效 ⇒ 不是"某个固定图案碰巧对上"，是通道本身通了。
+
+#### 影响
+
+- **ADR-0022 §2.2.1「路径 C′」的前置 P0 通过**：地形自阴影的[地平线图](../../design/terrain-horizon-shadow.md)
+  可以在运行时换，不必"每块一张烘死贴图"。
+- 反过来说：**任何想用贴图当"每帧数据通道"的地方都得重新估成本** —— 本探针证明的是
+  "能换"，没有测"换一次多少钱"。大贴图逐帧替换的成本**未实测**。
+- 贴图尺寸下限 ≤64×64 拿不到有效 texel（与 §4.0.9 同一条），本探针同样用 64×64。
+
+**档位**：`模拟器已验证`（2026-11-19，PICO 模拟器，SDK 6.2.8）。真机 `未验证`；
+逐帧替换成本 `未实测`。
+
+#### 4.0.10.1 非着色器材质里唯一能挂贴图的是 `UnlitMaterial.setBaseColorTexture`（2026-11-20，源码核实）
+
+**事实**：`UnlitMaterial` 的公开方法里有 `setBaseColorTexture(texture: TextureResource)`。
+SDK sources jar（`core-6.1.9-sources.jar` → `ecs/resource/UnlitMaterial.kt`）里的完整方法表：
+`setBaseColor` / `setBaseColorTexture` / `setOpacity` / `setOpacityThreshold` / `setBlendingMode` /
+`setCullingMode` / `setPolygonFillMode` / `setDepthTest` / `setDepthWrite` / `setApplyToneMapping`。
+
+**两个限制（决定了它能用在哪）**：
+
+1. **没有光照**。`Unlit` 的最终色 = 属性值 × 贴图色，与场景光无关。
+   所以挂上地球反照率贴图就**失去晨昏线**——比"顶点色 + Lambert"更差。
+   需要"贴图 + 光照"只能走 `ShaderGraphMaterial`（§4.0.3 / §4.0.10）。
+2. 顶点色是否参与相乘**未验证**。文档只写 `PropertyValue × TextureResource`，
+   没有提 `COLOR` 顶点属性；要做"贴图 × 逐顶点明暗"必须先做一次 A/B 探针。
+
+**档位**：源码核实（`core-6.1.9-sources.jar`）。**运行期生效未验证**；
+与顶点色的组合行为**未验证**。
+
+
+### 4.0.11 节点图的**未接线输入**也是可写参数，且贴图输出能直连 `CustomFunction`（2026-11-19，`模拟器已验证`）
+
+#### 事实
+
+把自定义着色器做成节点图里的 `CustomFunction` 后，只要它的输入端**不是**靠连线喂的，
+那个输入就自动变成材质参数，名字是 `<节点名>_<输入端口名>`：
+
+```kotlin
+// .usda 里 ND_dotproduct_vector3 节点名 EastDot，in2 未连线（烘焙值 (1,0,0)）
+material.setParameter("EastDot_in2", Vector3(0f, 1f, 0f))   // -> true，回读 (0,1,0)
+```
+
+同理，`ND_image_color3` 的 `color3f outputs:out` **可以直接连进 `CustomFunction` 的
+`color3f` 输入端口**（不需要在 GLSL 里声明 `sampler2D`，也不需要 UV 自己算——UV 由
+`ND_position_vector3` + `ND_dotproduct_vector3` 在节点图里算出来）。
+
+#### 证据（同一机位、同一材质，只改一个参数值）
+
+接线材质输出 `vec3(image.r, clamp(dot*2.5+0.5, 0, 1), 0.5)`，第三根立方体 bbox
+`x[1490,2000] y[990,1335]`：
+
+| 扫描 | 观测 |
+| --- | --- |
+| 竖扫 `x=1700`（贴图红象限内） | `R` 恒 255；`G` 由 249 单调降到 2（`corr(G,y) = −0.989`）；`B` 稳在 180–193 |
+| 横扫 `y=1150` | `R` 在 255 / 0 之间按贴图像限**整段跳变**；`G` 每列都跟着 `y` 走 |
+
+改前 `EastDot.in2 = (1,0,0)` ⇒ `G` 沿**左右**渐变；改后 `(0,1,0)` ⇒ 沿**上下**渐变。
+只改一个参数、不动任何代码路径，所以"变了"只能是参数真的写进了着色器。
+
+#### 顺带量到的：材质输出会走线性 → sRGB
+
+`B = 0.5` 在画面上是 **180–193 而不是 128**（`sRGB(0.5) ≈ 0.735 → 188`）。
+**以后凡是用"某常量通道值"当判据的地方，不能按 `值 × 255` 去卡**，要按 sRGB 编码后的值卡。
+反过来说：从贴图里读到的数据（在着色器内部）**不**受这层转换影响，才适合当数值通道。
+
+#### 影响
+
+- 地形自阴影的 UV 基向量（每块 / 每次重烘变化的量）**可以走节点输入参数**，
+  不必塞进 GLSL 常量，也不必让节点图自引用自己的 `CustomFunction` 端口。
+- 判据「节点输入能写」和判据「贴图能进 CustomFunction」（§4.0.10）合起来，
+  把「地平线图 → 片元着色器」这条链的 SDK 侧不确定性清空了。
+
+**档位**：`模拟器已验证`（2026-11-19，PICO 模拟器，SDK 6.2.8）。真机 `未验证`。
+
+### 4.0.12 节点图里的 `constant` 节点**不被支持**，会让整份材质静默降级（2026-11-20，`模拟器已验证`）
+
+#### 事实
+
+`spatialbundle` 的 MaterialX 库里**有** `ND_constant_float` / `ND_constant_vector3` 的定义
+（`resources/materialx/libraries/stdlib/stdlib_ng.mtlx` 能查到），节点图的「合法 nodedef ≠ 打包器支持」。
+
+只要材质节点图里出现任意一个 `constant` 节点，`spatialbundle` 的 shader 生成就整份失败，
+并**静默**降级成默认材质：
+
+| 观测点 | 正常材质 | 含 `constant` 节点的材质 |
+| --- | --- | --- |
+| `spatial_pack_task` 退出码 / 日志 | 0 | **0（`BUILD SUCCESSFUL`，无任何报错）** |
+| bundle 里条目 | 都在 | **都在**（不报缺失） |
+| `shader_origin_parm_info.data` 的 `uniformValues` | 76 个键 | **`{}`**（空） |
+| 该文件大小 | 7 380 B | 558 B |
+| `material.setParameter("CustomFunction_Default_1", …)` | 成功 | `NO_ENTRY: No parameter named …`（**连原本正常的端口一起失效**） |
+| 生成的 `shader.data` 里搜 `planetSurface(` | 有 | **没有**（自定义函数整段消失） |
+
+#### 证据
+
+P1 UV 链首次编辑时把 8 个两端量（窗面半宽 / 半高、眼→球心、二次方程常数项、天体三行基）
+写成 `ND_constant_vector3` / `ND_constant_float`，打包后：
+
+```
+43.shader_origin_parm_info.data 558 B   {"uniformValues":{}, "colorSpaceMap":{"CustomFunction_Default_33":"lin_srgb", ...}}
+```
+
+同一次 bundle 里 `TerrainChunkMaterial` 仍是 9 648 B / 参数齐全 ⇒ 不是整包坏了，是那一份材质被丢。
+把 8 个节点换成 `ND_add_vector3(in1=未接线, in2=0)` / `ND_add_float(in1=未接线, in2=0)`（输出恒等于 `in1`）后，
+两份材质各 76 个参数、`DemCenter_in1 … DemToBodyZ_in1` 全部可写，`setParameter` 无 `NO_ENTRY`。
+
+#### 影响
+
+- **运行时参数的唯一形态仍是 §4.0.11 的「未接线输入」**。需要一个常量时，用「恒等节点 + 未接线输入」
+  承载（`add(x, 0)` / `multiply(x, 1)`），不要用 `constant`。
+- 判别手法：`python tools/emulator/list_params.py <关键字>` 直接读 bundle 里的 `uniformValues`，
+  不依赖运行、不依赖画面。**加节点图之后先跑这一条**，再装应用。
+- 表现是「`debug N` 任何档位都没反应 / 窗面一块灰壳」，容易误判成着色器公式写错。
+
+**档位**：`模拟器已验证`（2026-11-20，PICO 模拟器，SDK 6.2.8）。真机 `未验证`。
+
+
 
 ### 4.1 `InteractionKind` 的取值
 
@@ -140,6 +906,227 @@ fun pickEntity(scene: Scene, ray: PickRay): Entity?
 
 这样模拟器里可以用固定射线断言命中/拖拽算法，真机换成手柄射线，两边跑同一份逻辑。
 **这是本库推荐的标准做法**，也写进了架构规则。
+
+### 4.0.13 `image` → `CustomFunction` 的连线在**片元**阶段逐像素求值（2026-11-20，`模拟器已验证`）
+
+#### 事实
+
+`ND_image_color3` 的 `color3f outputs:out` 连进 `Custom Function` 的 `color3f` 输入端口后，
+采样**按片元逐像素**求值：同一像素里 UV 由该像素的 object 空间位置算出来，
+不是"顶点算一次、片元插值"。这条结论此前只有顶点阶段的旁证（§4.0.9 是「渐变 + 零纯色」），
+本次用产品材质（`planetSurfaceLite.glsl`，34 端口函数）正面判定。
+
+#### 判据怎么做的（一次打包 + 三帧 A/B）
+
+| 项 | 做法 |
+| --- | --- |
+| 贴图 | 64×64 **单纹素棋盘**（黑白相间），`filtertype = "closest"`、`u/vaddressmode = "clamp"` |
+| UV | 由 `ND_position_vector3`（object 空间）的 x/y 现造：`uv = pos.xy + 0.5` |
+| 连线 | `ProbeImage.outputs:out` → `CustomFunction.inputs:Default_33`（**第 2 条连线**，第 1 条是 `fragPos`） |
+| 出口 | GLSL 的 `debug 18`：`colorOut = probeTexColor; return;`（写在求交之前） |
+| 截图 | `land 100 2 23 10` + `surface attitude 0 -10` + `relief procedural`（`earth-dem` 会关掉 GPU 路径，见 BUG-0154） |
+
+窗区（x 300–1700 / y 640–1440）像素统计：
+
+| 档 | 纯黑 (<12) | 纯白 (>243) |
+| --- | --- | --- |
+| `debug 18`（第 1 次） | **35.95%** | **38.70%** |
+| `debug 0`（正常画面，同机位） | 0.00% | 0.00% |
+| `debug 18`（第 2 次） | **35.95%** | **38.70%** |
+
+逐行扫描（y=1000）是严格的 `黑 34–37 px → 过渡 1–3 px → 白 34–37 px` 交替，
+一条扫描线上 37 个纯黑/纯白段；逐列扫描（x=1000）周期 10–13 px（窗面 6.9 × 3.2 m，横竖比例对得上）。
+**窗口只有 4 个顶点**：顶点采样只能给出 4 个角色的双线性渐变，不可能出现纯黑白交替。
+
+#### 算术节点：`atan2` / `asin` / `sqrt` 都在随包携带的 MaterialX 标准库里
+
+`.usda` 里能用的节点 id 由工具链自带的 MaterialX 库决定，**不要凭印象写**。查证位置与结论：
+
+| 项 | 内容 |
+| --- | --- |
+| 库文件 | `%USERPROFILE%\.pico\6.2\editor\spatialbundle\resources\materialx\libraries\stdlib\stdlib_defs.mtlx` |
+| 命名规则 | `ND_<节点名>_<类型>`（`ND_atan2_float`、`ND_asin_float`、`ND_sqrt_float`、`ND_dotproduct_vector3`） |
+| 已确认存在 | `atan2` / `asin` / `acos` / `sin` / `cos` / `tan` / `sqrt` / `ln` / `exp` / `dotproduct`（各类型变体） |
+
+影响：ADR-0024 的 P1「片元射线 → 球面命中点 → 经纬度 → 等距柱状 UV」在节点图里**算得出来**，
+不必退回窗口局部贴图。代价仍是手写节点数（约 40 个）与每回合 40 s 的打包；
+`pack` 对**未知节点 id** 是报错还是静默降级**未实测**（本文档只核实了库里有这些节点）。
+
+#### 顺带纠正一条流传的"上限"
+
+`§4.0.4.4` 的「22 端口（20 参数 + 2 连线）」只是**当时那次探针**的规模，不是上限。
+本工程现状：
+
+| 材质 | 参数端口 | 连线端口 |
+| --- | --- | --- |
+| `PlanetSurfaceLiteMaterial` | 32 | **2**（`fragPos`、`ProbeImage`） |
+| `TerrainChunkMaterial` | 19+ | **6**（`fragPos`、`normal`、三张地平线图、`GeomColor`） |
+
+⇒ 规划"两张贴图（DEM / 反照率）"时**不存在连线名额不够**的问题；
+真正稀缺的是 `.usda` 手写的节点数与每次打包 40 s 的回合成本。
+
+#### 坑
+
+1. **格边有 1–3 px 过渡带**，即使用了 `closest`。成因未定位（怀疑是 MSAA / 截图上采样的边缘混合，
+   与 §4.0.11 记的线性→sRGB 编码无关）。判据要按"是否存在**纯色大块**"读，不要按"相邻像素必须跳变"读。
+2. **`debug` 档必须自己带回退**：本档写在求交之前，所以"没打到球"也一样出图；
+   若写在 `discriminant < 0 → 天空` 之后，这条出口会把读数藏起来（BUG-0154 的教训）。
+3. **`earth-dem` 途径下产品窗面根本不走 GPU**（`supportsGpuPath` 的第三条判据），
+   `debug 18` 会读成"探针不存在"或一片正常画面 —— 取证前先 `relief procedural`。
+
+**档位**：`模拟器已验证`（2026-11-20，PICO Emulator 6.2.1，产品窗面材质）。真机 `未验证`。
+
+---
+
+### 4.0.14 贴图节点的**地址模式词表只有 4 个**，写 `wrap` 会让整份材质静默降级（2026-11-20，`模拟器已验证`）
+
+#### 事实
+
+`ND_image_color3` 的 `inputs:uaddressmode` / `inputs:vaddressmode` 只接受 MaterialX 词汇表里的四个词：
+
+```
+constant / clamp / periodic / mirror
+```
+
+从 UsdUVTexture 习惯搬来的 **`wrap` 不在词表里**。写了 `wrap` 的后果与 §4.0.12 的 `constant` 节点**完全一样**：
+`spatialbundle` 静默丢整份材质，`shader_origin_parm_info.data` 的 `uniformValues` 变 `{}`，
+运行期所有端口 `setParameter` 全 `NO_ENTRY`，画面一块灰壳。
+
+| 观测点 | `uaddressmode = "clamp"` | `uaddressmode = "wrap"` |
+| --- | --- | --- |
+| `spatial_pack_task` | `BUILD SUCCESSFUL` | `BUILD SUCCESSFUL`（无警告） |
+| 该材质 `uniformValues` 键数 | 86 | **0** |
+| `list_params.py` | 列出 `CustomFunction_Default_*` 等 | 一条都没有 |
+
+#### 证据
+
+P2 加 DEM 贴图节点时照 USD 习惯写了 `inputs:uaddressmode = "wrap"`，重打包后
+`42.shader_origin_parm_info.data` / `47.shader_origin_parm_info.data` 两份都是 0 参数；
+`python tools\emulator\list_params.py Dem` 无输出，logcat 里 DEM 贴图绑定日志一条没有。
+把 `wrap` 改成 **`periodic`** 重打包，两份材质各 86 个参数恢复，sampler 参数
+（`DemElevationImage_file` / `DemMapPreview_file`）正常出现在 `.parameterinfo` 的 `samplerParameters` 里。
+
+#### 另外两条与贴图有关的实测
+
+1. **贴图参数不在 `uniformValues` 里**：`<ImageNode>_file` 这一类只出现在
+   `shader_origin_parm_info.data` 的 **`samplerParameters`**。用 `list_params.py` 只看 uniform 段
+   会误判"贴图节点没进材质"，要连 sampler 段一起看。
+2. **一份片元着色器里采两张不同 UV 的贴图没问题**：同一材质同时放「按物理射线 UV 采样的高程图」与
+   「按 object 空间 x/y 铺满整窗的预览图」，两张都在运行期 `setParameter` 换图成功、互不干扰
+   （本工程 `debug 20` / `debug 22` 分别只走一条路径取证）。连线端口数不是瓶颈（§4.0.13）。
+
+#### 影响
+
+- 手写 `.usda` 的贴图节点，地址模式**默认写 `periodic`**（等距柱状图横向环绕正是这个语义），
+  纵向需要夹边时写 `clamp`。**不要写 `wrap`**，且写错时不会有任何报错。
+- 判别顺序：先 `list_params.py` 读参数表（打包期，不装应用），再看画面。
+- 已在 `PlanetSurfaceShaderParityTest` 加锁：`.usda` 里出现 `"wrap"` 即测试失败。
+
+**档位**：`模拟器已验证`（2026-11-20，PICO Emulator，SDK 6.2.8 `spatialbundle`）。真机 `未验证`。
+
+---
+
+### 4.0.15 `SpatialView` 重组会给**新的** `content` 实例，旧引用上加的实体不画（2026-11-20，`模拟器已验证`）
+
+#### 事实
+
+`SpatialView` 的 `content = { ... }` 在**每次重组**时都可能返回一个新的 `SpatialViewContent` 实例。
+任何在组合之外持有 `content` 引用的适配层（本项目 `PlanetSurfaceShaderSurface`），如果继续在**旧实例**
+上 `addEntity`，实体不会被画 —— 场景换成了新 content，旧 content 已不在渲染图里。
+
+| 观测点 | 结果 |
+| --- | --- |
+| 日志 | 全部正常（建件、绑参数、进入调试档都有输出） |
+| 画面 | 该实体整块**不出现**（本工程表现：`debug 4` 全屏 0 个洋红像素） |
+| 修复后 | 同一机位同一档位 **31 177 px**（`preset near`）/ **1 023 998 px**（`preset far`） |
+
+#### 正确做法
+
+在适配层提供 `rebindContent(next)`：接到新 content 时把实体**搬到新 content**（`addEntity` 到新的，
+或按平台 API 重挂），而不是继续持旧引用。`attach` 时若发现已有窗面，先 `rebindContent`。
+
+#### 影响
+
+- **"日志全正常但实体不画"** 的第一嫌疑是这个，不是材质/参数名。
+- 不要用 `remember { content }` 把 content 钉死来绕过 —— 那会让 `SpatialView` 的其它内容失去重组能力。
+
+**档位**：`模拟器已验证`（2026-11-20）。真机 `未验证`。
+
+---
+
+### 4.0.16 材质出口**编码 sRGB**、贴图采样**解码 sRGB** ⇒ 两段互相抵消（2026-11-20，`模拟器已验证`）
+
+#### 事实
+
+同一份材质里「`ND_image_color3` 采样灰阶贴图 → 原样输出」时，屏幕亮度 ≈ 源图灰度字节
+（设计一张 256 列斜坡：u=0 / 0.25 / 0.5 / 0.75 / 1.0 对应屏幕 **7.0 / 79.4 / 128.0 / 188.0 / 248.0**）。
+
+把采样值**乘 0.5** 再输出，就能判出 0.5 乘在哪个空间（同一处屏幕 128 ⇒ 线性值 0.2158）：
+
+| 假设 | 预测屏幕 | 实测 |
+| --- | --- | --- |
+| 采样解码 sRGB、出口编码 sRGB（乘在**线性**空间） | 92.4 | **92.0** |
+| 两端都不变换（乘在**字节**空间） | 64.0 | ✗ |
+| 采样当线性、只做出口编码 | 137.0 | ✗ |
+
+#### 影响
+
+- 片元着色器拿到的贴图值 `c` 是**线性值**，要还原源图字节必须 `sRGB_encode(c)`。
+  涉及"把贴图当**数据**用"（高程、掩膜、法线图）时这一步不能省，否则量纲整体偏移。
+- §4.0.11 记的「常量 0.5 在画面上是 180–193」与本节同源：出口永远做线性→sRGB 编码。
+- 若要让贴图值**原样**出现在屏幕上（像素级对拍），把采样值再乘 1.0 即可（两端抵消），
+  但**不能**据此判断"采样器没做解码"——要用乘 0.5（或其它非线性系数）才能分开两段。
+
+#### 判据怎么搭（可复用）
+
+在材质里换一张**斜坡**贴图（本工程 `DEBUG_DEM_RAMP` 生成 256×256、第 x 列灰度 = x），
+用"整幅预览"那条 uv 链（本工程 `debug 22`）铺满窗面，取列均值即可读出整条曲线。
+一帧即可，不需要参考图，也不依赖真实资产。
+
+### 4.0.17 邻域采样的 uv 偏移**小于一个纹素**时，四向必然同值（2026-11-20，`模拟器已验证`）
+
+**事实**：照着"中心差分"给同一张 `ND_image_color3` 加东 / 西 / 南 / 北四个采样节点时，
+偏移量若按**屏幕足迹**换算（本工程 `足迹 × 1.5`），近景足迹 60–96 m、而 DEM 纹素 ≈19.5 km
+⇒ `Δu ≈ 1e-5`，四个采样全部落回中心纹素，差值恒为 0。
+
+**证据**：一条对拍档（`0.5 + 40·(北 − 中心)`）在 60 m 足迹下是**恒灰 188**
+（= 线性 0.5），换成 `Δu = 1/2048`、`Δv = 1/1024` 后同一机位出现 **179–245** 的连续灰度。
+
+**档位**：模拟器已验证（单张等距柱状 2048×1024 高程贴图）。
+
+**影响**：法线 / 梯度类的"边缘检测"必须按**纹素尺度**取偏移，不能沿用屏幕足迹；
+确需细节起伏时，细节项要单独用程序化噪声在足迹尺度求差分，不要指望贴图能给出
+比纹素更细的坡度。判断"四向是否真的采到不同纹素"最省事的判据就是上面那条对拍档：
+**恒定 = 偏移无效，有纹理 = 生效**。
+
+**档位**：`模拟器已验证`（2026-11-20，PICO Emulator，`planetSurfaceLite.glsl` 产品材质）。真机 `未验证`。
+
+---
+
+### 4.0.18 材质可**离线**用 `matc` 预编译校验，不必等真机（2026-11-22，`构建期核实`）
+
+**事实**：随 Spatial Editor 一起装的 `matc.exe` 能把 MaterialX 编出的 `.mat` 直接编成
+目标平台的 `filamat`。真机（Android / Vulkan / mobile）用：
+
+```powershell
+$matc = "$env:USERPROFILE\.pico\6.2\editor\spatialbundle\prebuilt\windows\amd64\matc.exe"
+$sdk  = "$env:USERPROFILE\.pico\6.2\editor\spatialbundle\resources\shader_sdk.db"
+& $matc -a vulkan -p mobile -z $sdk -o out.filamat <MaterialCache 里的 *.mat>
+```
+
+**证据**：本项目九段版 `PlanetSurfaceMaterial` 的 `.mat`（161 784 B，00:00:25 重烘）编出
+`full.filamat` **3 784 553 B**、退出码 0、无 stderr；同一条链路上的 Lite 版同时刻也重烘成功。
+`.mat` 是 **MaterialX 已展开的完整着色器文本**（可直接 `Select-String` 找函数名 / 常量名，
+本轮就是用它在打包后确认 `psCloudCoreFill` 真的进了产物 —— bundle 是二进制，搜不到）。
+
+**档位**：`构建期核实`（**只证明能编译**，不证明真机跑出正确画面；真机仍需另跑）。
+
+**影响**：
+
+- "九段着色器能不能过真机编译器"这类问题**不需要真机**，改完 GLSL 打一次包 + 一次 `matc` 就能答。
+- **别拿它当验证**：编译通过 ≠ 画面正确（符号名、参数绑定、运行时降级都在这条链之外）。
+- 判"缓存是不是新烘的"看 `.mat` 的修改时间与内含符号，不要看 `MaterialCache` 目录是否干净 ——
+  `Move-Item` 删缓存时文件被占用会静默留下旧文件。
 
 ---
 
@@ -253,6 +1240,14 @@ manager.start()
   一次截图里同时量出两个颜色掩膜的包围盒，比值就是真实尺寸比，不依赖推测的 FOV。
 - `ShapeResource.createBox(Vector3)`（碰撞盒）**未单独标定**，别默认它和 `MeshResource` 同一约定。
 
+#### 7.1.1.1 `BoundingBox(center, halfExtent)` 也是「中心 + 半尺寸」—— 传错会让整层不画（C77）
+
+| 事实 | 证据 | 档位 |
+| --- | --- | --- |
+| `MeshResource.createWithMeshModel(model, boundingBox, name)` 的第二个参数是 `BoundingBox(中心, 半尺寸)`；以原点为中心的几何**盒心必须写 `Vector3.ZERO`** | 把 `(-r,-r,-r)` 当中心传（等价于盒落到 `(-2r..0)³`）时：实体不带旋转仍能画出来，一旦写非单位四元数就**整颗零像素**；改回 `ZERO` 后带旋转照常出图 | 模拟器已验证（2026-11-21，BUG-0164） |
+| 判据要写「**盒心 = 原点**」，不能写「盒包住原点」 | 盒心偏 `(-r,-r,-r)` 时错盒边界恰好穿过原点，"包含球心"照样成立；JVM 单测确认只查包含会漏判 | JVM 已验证（`AtmosphereDomeBoundsTest`） |
+| 这个参数错了**不会报错、日志全绿**，只在"同时带旋转"时才表现为整层消失 | 同上；详见 [05-observed-limits.md](05-observed-limits.md) C77 与 `docs/bugs/BUG-0164-*.md` | 模拟器已验证 |
+
 ### 7.1.2 一份 `MeshResource` 可以被多个 `ModelEntity` 共用 —— 模拟器已验证（2026-11-06）
 
 | 事实 | 证据 | 档位 |
@@ -300,7 +1295,7 @@ manager.start()
 | --- | --- | --- |
 | Compose 内容**确实能画进 3D 场景** | 项目探针：720×480 dp 青绿面板，截图颜色掩膜命中 3020 采样点（同帧 Portal 探针也在，排除整体没渲染） | 模拟器已验证 |
 | 面板实体必须 `modelEntity.addChild(panelEntity)`，再把 `modelEntity` 交给 `content.addEntity(...)` | 直接 `content.addEntity(panelEntity)`：面板窗口建了（`isViewAttachment` 窗口存在、容器 `visible=true`），画面一片空白 | 模拟器已验证 |
-| `attachments` 作用域**每次重组都会重跑**，平台按 id 覆盖旧面板 | 加「只登记一次」的保护后，面板窗口 1 s 后被 `destroy` 且不再重建，同样空白 | 模拟器已验证 |
+| `attachments` 作用域**每次重组都会重跑**，平台按 id 覆盖旧面板；但**已存在面板的 content lambda 不会因此重跑**（见下方 2026-11-24 那条） | 加「只登记一次」的保护后，面板窗口 1 s 后被 `destroy` 且不再重建，同样空白 | 模拟器已验证 |
 | 面板实体上**没有** `AttachmentPanelComponent` | 实测 `components` 始终只有 `TransformComponent`；即便面板正常显示 | 模拟器已验证 |
 | `SpatialApp` 初始化日志会打 `Spatial App attachment V2 enabled: false`（读 `AttachmentPanelComponent.isV2Enabled()`） | 本机（OS 0.11.24）为 false，但面板照常出图 → **不是排查方向** | 模拟器已验证 |
 | `AttachmentPanelBuilder.AttachmentPanel(id: Any, size: IntSize? = null, alignment: AttachmentPanelComponent.Alignment = UNSPECIFIED, content: @Composable () -> Unit)`；`SpatialViewAttachments.entity(id)` 取实体 | 官方文档 6.1.9 + 本地 `classes.jar` 签名一致 | 官方文档 + 反查 |
@@ -329,6 +1324,12 @@ SpatialView(
   `registerPanel(host.state)` 传值会**永远停留在登记那次的值**：实测面板一直显示「扫描中」，
   日志里没有第二次组合；改成在内容 lambda 内部读 `host.state` 后，状态就绪时立刻重组合）
   —— `模拟器已验证`（2026-10-31，设置平板）
+- ❌ 指望「用新参数重新登记同一个 id 的面板」把新值送进去：**外层 `attachments = { ... }` 会重跑，
+  但已存在面板的 content lambda 不会因此重跑**。实测（2026-11-24，星图桌边面板）：切语言后
+  在登记处用新的 `CompositionLocalProvider(AppTexts_EN)` 包住同一个 id 的面板，面板文案**逐字不变**，
+  日志也没有再次组合；把语言改成宿主上的 `mutableStateOf`、由 content lambda 读它，才立刻刷新
+  —— `模拟器已验证`。推论：**跨组合边界传值一律走"内容 lambda 读 state"**，
+  `CompositionLocal` 只适合"和内容同一次组合"的注入
 
 ---
 
@@ -377,6 +1378,11 @@ SpatialView(
 2. **`create` 的成本主要不是顶点数**：顶点涨 60 倍，耗时只涨 1.6 倍（659 → 1,037 ms）。
    → 要省的是**网格对象数**，所以"预建固定数量的槽位、之后只 `replace`"是对的形状。
 3. 8 个 5,329 顶点网格连建要 **7.9 s**，任何"抵达那一帧才建"的设计都起不来。
+
+**现场印证（2026-11-10，SpaceTraveler BUG-0065 §12）**：行星轨道线 13 条 × 128 段 = **6.7k 顶点**，
+`replaceWithMeshModel` 实测 **79–95 ms**，与 11.5 ms/1000 顶点外推的 77 ms 吻合。
+同一路径里纯 Kotlin 的投影 + 顶点构建只有 **20–30 ms** ⇒ 这类卡顿**不能靠"搬到后台线程"解决**
+（平台替换只能主线程），只能**减少每次重传的顶点**（拆网格 / 降采样 / 只换变化的那一段）。
 
 档位：`模拟器已验证`（相对关系）／`未验证`（真机绝对值）。
 

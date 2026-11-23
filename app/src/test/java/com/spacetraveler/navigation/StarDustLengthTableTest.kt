@@ -1,10 +1,11 @@
 package com.spacetraveler.navigation
 
-import com.spacetraveler.flight.ThrottleTier
+import com.spacetraveler.drive.ThrottleTier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
+import com.spacetraveler.drive.ThrottleLever
 
 /**
  * 星尘长度阶梯表的单测。
@@ -25,14 +26,14 @@ import kotlin.math.abs
  */
 class StarDustLengthTableTest {
 
-    /** 除亚光速外四个档位（阶梯对照用）。 */
+    /** 前六个档位（阶梯对照用：亚光速 → 星系内跃迁）。 */
     private val jumpTiers =
         listOf(
             ThrottleTier.SUBLIGHT,
             ThrottleTier.SUPERCRUISE,
-            ThrottleTier.JUMP_SYSTEM,
-            ThrottleTier.JUMP_GALAXY,
-            ThrottleTier.JUMP_CLUSTER,
+            ThrottleTier.JUMP_STELLAR,
+            ThrottleTier.JUMP_SECTOR,
+            ThrottleTier.JUMP_GALACTIC,
         )
 
     @Test

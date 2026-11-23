@@ -133,6 +133,8 @@ class PlanetOccurrenceTest {
                     PlanetKind.SUPER_EARTH -> radius in 1.5..2.5
                     PlanetKind.ICE_GIANT -> radius in 2.5..6.0
                     PlanetKind.GAS_GIANT -> radius >= 6.0
+                    // 半径分类**永不**给出矮行星（它是天文学分类，不是尺寸分类）
+                    PlanetKind.DWARF_PLANET -> false
                 }
             assertTrue("$radius R⊕ 被判成 ${kind.label}，区间对不上", inRange)
         }

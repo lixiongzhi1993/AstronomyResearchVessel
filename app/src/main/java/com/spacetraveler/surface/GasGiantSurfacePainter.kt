@@ -1,266 +1,149 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.atmosphere.DeepAtmosphereProfile
+import com.spacetraveler.atmosphere.GasGiantSeaSkin
+import com.spacetraveler.atmosphere.LocalEnu
+import com.spacetraveler.celestial.noise.ValueNoise3
 import com.spacetraveler.math.DoubleVec3
-import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
-import com.spacetraveler.math.SeededNoise
-import kotlin.math.asin
-import kotlin.math.log10
-import kotlin.math.sin
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.PlanetSurfaceKind
 
 /**
- * T2 曲壳带的**气巨 / 冰巨**着色器：纬向条带 + 带限涡旋。
+ * T2 曲壳带的**气巨 / 冰巨**着色器：脚下是光谱液态水面、头顶是全云天空、身边是贴身云团。
  *
- * ## 为什么不能直接复用岩质着色器
+ * ## 2026-11-23 第二次改口径（用户：当前效果很差）
  *
- * 气巨没有固体地表（`landing-next-implementation-plan.md` §3.5：最低带是云顶而不是固体 R）。
- * 拿 `TerrainHeightField` 上色会画出"大陆斑"，是明确的缺陷（同文 §8 风险表）。
+ * 上一版按"超临界流体、无液面、软边界"画，物理正确但画面是一片灰蓝霾。
+ * 现在的口径是用户直给的：**液面 + 全云 + 云团**，颜色跟天体走。
+ * 配方本体在 [`GasGiantSeaSkin`]（纯函数），本类只做三件事：
  *
- * ## 条带与细节
+ * | 职责 | 做法 |
+ * | --- | --- |
+ * | 投影 → 天体方向 | 三行点积（与 `toBodyDirection` 同一个表达式） |
+ * | 视线 → 当地 ENU | [`LocalEnu`]：天顶 = 眼 → 球心的反向 |
+ * | 写颜色 | 海面 / 天空都交给 skin（零分配容器） |
  *
- * | 成分 | 做法 | 依据 |
- * | --- | --- | --- |
- * | 纬向条带 | `0.5 + 0.5·sin(纬度 × 条带数 + 相位)` 调整明暗 | 气巨可见云带的经向拉伸形态（公开教材级描述） |
- * | 涡旋 | 三维值噪声 fBm，**octave 数按纹素地距增长** | 近处才放更细的旋涡；远处叠上去只会混叠成花斑（同 [TerrainSurfacePainter] 的带限理由） |
- * | 光照 | Lambert + 环境光，与岩质同一套 | 换带不变色 |
+ * ## 与 GPU 窗面的一致性
  *
- * `纬度` 用天体坐标系的 `Y` 分量反算。当前没有"天体自转轴"数据，这里的 Y 只是
- * `SphereProxy` 那套**天球姿态**下的参考轴 —— 条带方向稳定，但不是真实自转纬度。
- * 这一条在 T3 引入体固定坐标后要一起改。
+ * 同一份色板（`GasGiantSeaSkin.palette` → 着色器 `p0..p4`）同时喂给
+ * `planetSurface.glsl` 的气巨分支，公式在 GLSL 里手写镜像（`psGasSea` / `psGasSky`）。
+ * **不要**在本类里另起一套配色常量：那会让"贴地走 CPU 光栅、稍高走 GPU 窗面"时换色。
  *
- * @param body 天体尺度（半径 / 大气）
- * @param seed 涡旋噪声种子（同一颗天体必须给同一个值）
- * @param toBodyX 投影坐标 → 天体坐标的行向量（投影坐标 = **天球坐标**；默认单位基，
- *   所以天体坐标目前与天球坐标重合）
+ * ## 太阳方向不再参与
+ *
+ * 天空被云墙完全挡住、液面在云下：没有直射光可算。参数保留只是为了与
+ * `PlanetSurfaceView.painter` 的签名一致（其余天体还在用），本类内部不读它。
+ *
+ * @param kind 表面类别（只影响深度轴的 1 bar 高程；配色由种子决定）
+ * @param body 天体尺度（半径 = **流体层顶**半径 / 大气 / 种子）
+ * @param toBodyX 投影坐标 → 天体坐标的行向量 X（投影坐标 = 天球坐标；默认单位基）
  * @param toBodyY 同上，天体 Y
  * @param toBodyZ 同上，天体 Z
- * @param sunDirectionBody 指向主星的方向（天体坐标系，单位）
  * @param centerDirectionUnit 眼睛 → 天体中心的单位方向（**天球坐标**）
- * @param eyeDistanceM 眼睛到天体中心的距离（米）
- * @param bandCount 纬向条带数（初值 [DEFAULT_BAND_COUNT]：木星类天体的可见带量级）
+ * @param eyeDistanceM 眼睛到天体中心的距离（米）；减 [radiusM] 即相对流体层顶的高程
  */
 class GasGiantSurfacePainter(
+    private val kind: PlanetSurfaceKind = PlanetSurfaceKind.GAS_GIANT,
     private val body: BodyScale,
-    private val seed: Long,
     private val toBodyX: DoubleVec3,
     private val toBodyY: DoubleVec3,
     private val toBodyZ: DoubleVec3,
-    private val sunDirectionBody: DoubleVec3,
+    @Suppress("UNUSED_PARAMETER") sunDirectionBody: DoubleVec3,
     override val centerDirectionUnit: DoubleVec3,
     override val eyeDistanceM: Double,
-    private val bandCount: Double = DEFAULT_BAND_COUNT,
 ) : SurfaceViewPainter {
 
+    /** 半径直接取 [BodyScale]：这里已经是**流体层顶**（10 bar）半径，不是名义 1 bar 半径。 */
     override val radiusM: Double get() = body.radiusM
 
-    /** 底色的复用容器（逐纹素复用；本类只被光栅循环在单线程里调用）。 */
-    private val biomeScratch = MutableLinearRgb()
+    /** 光谱海 / 云墙 / 云团格子的唯一配方（与 GPU 窗面同一份色板）。 */
+    private val skin: GasGiantSeaSkin = GasGiantSeaSkin.of(body.seed)
+
+    /** 深度轴：只用来做诊断读数（1 bar 高程、标高）。 */
+    private val atmosphere: DeepAtmosphereProfile = DeepAtmosphereProfile.forPlanet(kind)
+
+    /** 云墙噪声（与配方同一颗种子；构造一次，热循环里只读）。 */
+    private val noise = ValueNoise3(body.seed)
+
+    /** 相对流体层顶的眼睛高程（米，≥ 0）；构造时算一次。 */
+    private val eyeAltitudeM: Double = (eyeDistanceM - radiusM).coerceAtLeast(0.0)
+
+    /** 眼 → 球心方向在天体坐标系的三个分量（天顶 = 它的反向）。 */
+    private val centerBodyX: Double =
+        centerDirectionUnit.x * toBodyX.x + centerDirectionUnit.y * toBodyX.y + centerDirectionUnit.z * toBodyX.z
+    private val centerBodyY: Double =
+        centerDirectionUnit.x * toBodyY.x + centerDirectionUnit.y * toBodyY.y + centerDirectionUnit.z * toBodyY.z
+    private val centerBodyZ: Double =
+        centerDirectionUnit.x * toBodyZ.x + centerDirectionUnit.y * toBodyZ.y + centerDirectionUnit.z * toBodyZ.z
+
+    /** 眼位的局部 ENU 基（天体坐标系）：云团格子与涟漪都在这个系里算。 */
+    private val enu: LocalEnu = LocalEnu.of(-centerBodyX, -centerBodyY, -centerBodyZ)
 
     override fun colorInto(sample: SurfaceSample, out: MutableLinearRgb) {
-        // Stage → 天体坐标：三行点积（与 toBodyDirection 同一个表达式，只是不收向量）
-        val directionX =
-            sample.normalX * toBodyX.x + sample.normalY * toBodyX.y + sample.normalZ * toBodyX.z
-        val directionY =
-            sample.normalX * toBodyY.x + sample.normalY * toBodyY.y + sample.normalZ * toBodyY.z
-        val directionZ =
-            sample.normalX * toBodyZ.x + sample.normalY * toBodyZ.y + sample.normalZ * toBodyZ.z
-        val latitude = asin(directionY.coerceIn(-1.0, 1.0))
+        // Stage → 天体坐标：三行点积
+        val rayBodyX =
+            sample.rayX * toBodyX.x + sample.rayY * toBodyX.y + sample.rayZ * toBodyX.z
+        val rayBodyY =
+            sample.rayX * toBodyY.x + sample.rayY * toBodyY.y + sample.rayZ * toBodyY.z
+        val rayBodyZ =
+            sample.rayX * toBodyZ.x + sample.rayY * toBodyZ.y + sample.rayZ * toBodyZ.z
+        // 天体坐标 → 当地 ENU（东 / 北 / 天顶）
+        val rayEast = rayBodyX * enu.east.x + rayBodyY * enu.east.y + rayBodyZ * enu.east.z
+        val rayNorth = rayBodyX * enu.north.x + rayBodyY * enu.north.y + rayBodyZ * enu.north.z
+        val rayUp = rayBodyX * enu.up.x + rayBodyY * enu.up.y + rayBodyZ * enu.up.z
 
-        // 条带明暗差压到 ±18%：再大就像斑马，真实气巨相邻带的对比只有这个量级。
-        // 与 T1 代理共用同一个函数（bandBrightness），否则远近两种画法会给出不同条纹。
-        val bandScale = bandBrightness(latitude, bandCount)
-
-        val octaves = octavesForTexel(sample.texelGroundM)
-        val swirl =
-            if (octaves <= 0) {
-                0.0
-            } else {
-                SeededNoise.fbm(
-                    seed = seed,
-                    x = directionX,
-                    y = directionY,
-                    z = directionZ,
-                    frequency = SWIRL_FREQUENCY,
-                    octaves = octaves,
-                )
-            }
-        val swirlBrightness = (1.0 + SWIRL_AMPLITUDE * swirl).toFloat()
-
-        biomeScratch.set(if (body.hasAtmosphere) BASE_COLOR else BASE_COLOR_AIRLESS)
-        biomeScratch.scale(
-            bandScale * swirlBrightness * cloudBrightness(directionX, directionY, directionZ, sample.texelGroundM),
-        )
-        SurfaceColorizer.shadeInto(
-            biome = biomeScratch,
-            normalX = directionX,
-            normalY = directionY,
-            normalZ = directionZ,
-            sunX = sunDirectionBody.x,
-            sunY = sunDirectionBody.y,
-            sunZ = sunDirectionBody.z,
-            distanceM = 0.0,
-            viewDistanceM = 0.0,
-            hasAtmosphere = body.hasAtmosphere,
+        skin.seaColorInto(
+            rayEast = rayEast,
+            rayNorth = rayNorth,
+            rayUp = rayUp,
+            distanceM = sample.distanceM,
+            eyeAltitudeM = eyeAltitudeM,
             out = out,
         )
     }
 
     /**
-     * **云层细节**的亮度调制（≈ 1 ± [CLOUD_AMPLITUDE]）。
+     * 地平线以上（射线没有命中流体层顶）画什么：**完全不透明的云墙 + 贴身云团**。
      *
-     * ## 为什么不能只用 [SWIRL_FREQUENCY]（2026-11-03 离线预览实录）
+     * 不画太阳盘、不画星空：云墙的 alpha 就是 1，抬头只有云。
      *
-     * 涡旋的基础频率是每弧度 2.2 个特征 ⇒ 木星上约 **32,000 km** 一块。可是曲壳带里
-     * 舷窗的视野跨度随高度从 1,200 km 一路缩到 12 km：贴到云顶时整块画面只是
-     * "一块云的内部"，条带与涡旋都退化成常数 —— 离线预览实测 R 通道范围
-     * **202..202（0 级差）**，画面是一片平涂。
-     *
-     * 所以再叠一层**多尺度**云层，并且用 [SeededNoise.bandLimitedFbm]
-     * （分辨到的每层等权）而不是普通 fBm（振幅 1/2^k，高层小到看不见）：
-     * 基础特征 [CLOUD_FEATURE_WIDTH_M]（3,000 km），最多 [MAX_CLOUD_OCTAVES] 层，
-     * 每层按"特征跨几个纹素"连续淡入。这样任何高度下画面里都有"几十个纹素大小"的云团，
-     * 而且降高度时新增的只是更细的层，粗层不动 —— 不会出现"云在游动"。
-     *
-     * @param direction 天体坐标系单位方向
-     * @param texelGroundM 该纹素覆盖的地表米数（物理米）
+     * @param rayX 从眼睛出发的单位射线 X 分量（天球坐标，与 [colorInto] 收到的射线同一系）
+     * @param rayY 同上，Y 分量
+     * @param rayZ 同上，Z 分量
+     * @param out 写入线性 RGB（0–1）；由光栅器负责 `clamp`
+     * @return `true` = 已写入（该像素不透明）；`false` = 保持透明（无大气天体）
      */
-    private fun cloudBrightness(
-        directionX: Double,
-        directionY: Double,
-        directionZ: Double,
-        texelGroundM: Double,
-    ): Float {
-        if (texelGroundM <= 0.0 || !texelGroundM.isFinite()) return 1f
-        val baseFrequency = cloudFrequency()
-        val noise =
-            SeededNoise.bandLimitedFbm(
-                seed = seed xor CLOUD_SEED_OFFSET,
-                x = directionX,
-                y = directionY,
-                z = directionZ,
-                frequency = baseFrequency,
-                octaves = MAX_CLOUD_OCTAVES,
-                baseFeatureMeters = CLOUD_FEATURE_WIDTH_M,
-                texelGroundM = texelGroundM,
-            )
-        return (1.0 + CLOUD_AMPLITUDE * noise).toFloat()
-    }
-
-    /**
-     * 云层噪声的角频率（每弧度多少个特征）：`半径 / 云团宽度`。
-     *
-     * 上下限保护：低于 1 时整颗行星放不下一个完整云团（整片画面变成单调渐变），
-     * 高于 1e5 时格点坐标吃掉双精度的有效小数位。
-     */
-    internal fun cloudFrequency(): Double =
-        (body.radiusM / CLOUD_FEATURE_WIDTH_M).coerceIn(MIN_CLOUD_FREQUENCY, MAX_CLOUD_FREQUENCY)
-
-    /**
-     * 该纹素地距能分辨的 octave 数。
-     *
-     * 最粗特征波长 = `1 / SWIRL_FREQUENCY` 弧度 → 米数 `radiusM / SWIRL_FREQUENCY`。
-     * 一个可分辨特征至少要跨 [TEXELS_PER_FEATURE] 个纹素（Nyquist + 工程余量），所以
-     * `octaves = floor(log2(特征米数 / (4 × 纹素地距))) + 1`，再夹到 `0..MAX_OCTAVES`。
-     *
-     * @param texelGroundM 一个纹素覆盖的地表米数
-     */
-    internal fun octavesForTexel(texelGroundM: Double): Int {
-        if (texelGroundM <= 0.0 || !texelGroundM.isFinite()) return MAX_OCTAVES
-        val coarsestFeatureM = body.radiusM / SWIRL_FREQUENCY
-        val ratio = coarsestFeatureM / (TEXELS_PER_FEATURE * texelGroundM)
-        if (ratio < 1.0) return 0
-        val octaves = (log10(ratio) / log10(2.0)).toInt() + 1
-        return octaves.coerceIn(0, MAX_OCTAVES)
-    }
-
-    private fun toBodyDirection(stageDirection: DoubleVec3): DoubleVec3 =
-        DoubleVec3(
-            DoubleVec3.dot(stageDirection, toBodyX),
-            DoubleVec3.dot(stageDirection, toBodyY),
-            DoubleVec3.dot(stageDirection, toBodyZ),
+    override fun skyColorInto(
+        rayX: Double,
+        rayY: Double,
+        rayZ: Double,
+        out: MutableLinearRgb,
+    ): Boolean {
+        if (!body.hasAtmosphere) return false
+        val rayBodyX = rayX * toBodyX.x + rayY * toBodyX.y + rayZ * toBodyX.z
+        val rayBodyY = rayX * toBodyY.x + rayY * toBodyY.y + rayZ * toBodyY.z
+        val rayBodyZ = rayX * toBodyZ.x + rayY * toBodyZ.y + rayZ * toBodyZ.z
+        val rayEast = rayBodyX * enu.east.x + rayBodyY * enu.east.y + rayBodyZ * enu.east.z
+        val rayNorth = rayBodyX * enu.north.x + rayBodyY * enu.north.y + rayBodyZ * enu.north.z
+        val rayUp = rayBodyX * enu.up.x + rayBodyY * enu.up.y + rayBodyZ * enu.up.z
+        skin.skyColorInto(
+            directionBodyX = rayBodyX,
+            directionBodyY = rayBodyY,
+            directionBodyZ = rayBodyZ,
+            rayEast = rayEast,
+            rayNorth = rayNorth,
+            rayUp = rayUp,
+            eyeAltitudeM = eyeAltitudeM,
+            noise = noise,
+            out = out,
         )
-
-    companion object {
-
-        /** 纬向条带数（初值）。按天气带量级给，真机再调。 */
-        const val DEFAULT_BAND_COUNT = 9.0
-
-        /** 条带相位（弧度）。固定的非零值，避免赤道正好落在最亮的一条上。 */
-        private const val PHASE_RAD = 0.7
-
-        /**
-         * **纬向条带的亮度系数**（约 1 ± 18%）。
-         *
-         * 从 [colorInto] 里抽出来，是因为 T1 的球面代理（`SphereProxy.buildBandedShell`）
-         * 也要用它：气巨在 12°–26° 是"一颗球"，那一段如果还用岩质顶点色就会长出大陆斑
-         * （`landing-next-implementation-plan.md` §8 风险表）。两条路径共用同一个函数，
-         * 才不会出现"远处条带、近处条纹方向不同"。
-         *
-         * @param latitudeRad 天体坐标系的纬度（弧度，`asin(direction.y)`）
-         * @param bandCount 纬向条带数；默认与曲壳带同一个值
-         */
-        internal fun bandBrightness(latitudeRad: Double, bandCount: Double = DEFAULT_BAND_COUNT): Float =
-            (0.82 + 0.36 * (0.5 + 0.5 * sin(latitudeRad * bandCount + PHASE_RAD))).toFloat()
-
-        /**
-         * 条带**基色**：有大气（暖米黄 / 褐）与无大气（冰巨偏蓝）两份。
-         *
-         * 与 [colorInto] 里 `biomeScratch.set(...)` 用的是同一对常量，
-         * 供 T1 代理的顶点色复用。
-         */
-        internal fun baseColor(hasAtmosphere: Boolean): LinearRgb =
-            if (hasAtmosphere) BASE_COLOR else BASE_COLOR_AIRLESS
-
-        /** 涡旋基础频率（每弧度多少个特征）。2.2 ⇒ 最粗特征约 0.45 rad。 */
-        const val SWIRL_FREQUENCY = 2.2
-
-        /** 涡旋最多叠几层。再叠就细于 8 位色深能表达的对比度。 */
-        const val MAX_OCTAVES = 7
-
-        /** 一个可分辨特征至少要跨几个纹素（Nyquist 的工程余量）。 */
-        private const val TEXELS_PER_FEATURE = 4.0
-
-        /** 涡旋对亮度的调制幅度。0.18 ≈ ±18%，读作"云层翻卷"而不是"噪点"。 */
-        const val SWIRL_AMPLITUDE = 0.18
-
-        /**
-         * 云团基准宽度（米）：**3,000 km**。
-         *
-         * 木星大红斑约 16,000 km，普通云带上的涡旋直径在 1,000–5,000 km 量级。
-         * 取 3,000 km 作为最粗一层，下面靠 octave 叠到 1.5 km —— 这是"贴到云顶时
-         * 画面里仍有云团"的关键（只有 32,000 km 的涡旋时实测 0 级差）。
-         */
-        const val CLOUD_FEATURE_WIDTH_M = 3_000_000.0
-
-        /**
-         * 云层最多叠几层：14 层 ⇒ 最细约 `3,000 km / 2¹³ ≈ 366 m`。
-         *
-         * 上限不按"色深能否表达"给，而按**采样成本**给：每层一次 8 格点三线性插值，
-         * 14 层 = 每纹素 112 次格点取值。144×108 = 15,552 纹素 ⇒ 单帧约 1.7 M 次取值，
-         * 实测仍在 30 ms 预算内（离线预览 29 ms/帧）。
-         *
-         * 层数上限不需要和"贴到云顶的高度"对齐：贴到 50 m 以上时纹素地距已小于 1 m，
-         * 更高频的层也只会被 [SeededNoise.resolutionWeight] 判成可分辨——
-         * 但那时 [CLOUD_FEATURE_WIDTH_M] 之外的涡旋层已经在提供结构，不再需要往细叠。
-         */
-        const val MAX_CLOUD_OCTAVES = 14
-
-        /** 云层对亮度的调制幅度：±22%。近景时它是唯一的结构来源，太弱会看成平涂。 */
-        const val CLOUD_AMPLITUDE = 0.22
-
-        /** 云层噪声的种子偏移（与条带涡旋用互不相关的随机流）。 */
-        private const val CLOUD_SEED_OFFSET = 0x2545F4914F6CDD1DL
-
-        /** 云层角频率下限（每弧度）：低于 1 时整颗行星放不下一个云团。 */
-        private const val MIN_CLOUD_FREQUENCY = 1.0
-
-        /** 云层角频率上限（每弧度）：1e5 时格点仍有约 11 位有效小数。 */
-        private const val MAX_CLOUD_FREQUENCY = 1e5
-
-        /** 气巨基色（暖米黄 / 褐）。 */
-        private val BASE_COLOR = LinearRgb(0.62f, 0.55f, 0.42f)
-
-        /** 无大气时的基色（冰巨偏蓝）。 */
-        private val BASE_COLOR_AIRLESS = LinearRgb(0.42f, 0.58f, 0.66f)
+        return true
     }
+
+    /** 诊断读数：这颗天体的光谱色 / 云色 / 云团格子（截不到空间层时靠日志取证）。 */
+    internal fun describeAtmosphere(): String = "${atmosphere.describe()} ${skin.describe()}"
+
+    /** 诊断读数：光谱色（测试与日志都从这里读，避免第二个来源）。 */
+    internal fun spectralColorOfSkin(): com.spacetraveler.celestial.color.LinearColor = skin.spectralColor
 }

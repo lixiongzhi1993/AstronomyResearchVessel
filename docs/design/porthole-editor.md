@@ -109,6 +109,35 @@ enum class FrameThickness(val bandWidthM: Float) {
 enum class FrameColor { RED, BLACK, BLUE, WHITE }
 ```
 
+### 2.1 布置存档（`PortholeSnapshot` v1，2026-11-23）
+
+存档单位是**整份布置**，不是"每扇窗一个键"：一份布置里的状态 / 墙面 / 重心 / 几何必须同时成立，
+拆键写会出现"墙是新墙、形状是旧形状"而每个键单独看都合法。
+
+```
+v=1
+next=4
+w=1;REAL;MEDIUM;BLACK;-0.23374914;0.16488838
+host=15702528;3.275614;1.6039953
+out=4;-3.155614;1.4839953;-2.1037426;-1.4839953;...;3.155614;1.4839953
+end
+```
+
+| 约定 | 内容 |
+| --- | --- |
+| 版本 | `v=1`；不认识的版本**整份拒绝**（不是"尽力读"） |
+| id 单调 | 连 `next` 一起存，恢复后新建窗不会覆盖已恢复的 id |
+| 拒绝条件 | 缺少 `v`/`next`、版本不认识、记录块没配对的 `end`、未知键、未知枚举名、浮点非有限、`id ≤ 0`、id 重复、`next` 不大于最大 id、`REAL` 缺外轮廓 / 虚拟窗缺图元 / 两者同时出现、坐标超 `MAX_COORDINATE_M = 50 m`、图元与顶点数超上限 |
+| 失败后果 | `decode` 返回 `null` → 组合根装默认窗；日志 `PORTHOLE-SAVE: 布置存档无效（长度=N），回默认布置` |
+| IO | `SharedPreferences("porthole_layout")` 单键 + `commit()`；变更后 1 s 内最多写一次，`dispose()` 补一次 |
+| 空布置 | **不落盘**（写 0 扇 = 清空存档）⇒ 删光窗后重启回默认整墙观察窗，不会出现"满墙无窗且没有出口" |
+| 恢复顺序 | 必须在任何 `install*Viewport` **之前**，否则玩家的布置会被默认窗顶掉 |
+| 宿主重建 | `reconcileHosts`：平面 id 不在当前扫描 / 重心离墙边超过 `RESTORE_WALL_SLACK_M = 0.05 m` ⇒ `host = null`（转背面玻璃），**绝不挪到另一面墙**；平面还在时用**当前扫描**的半宽 / 半高替换存档值 |
+
+> **差额**：真正的**空间锚点**仍未做。存的是 `planeId` + 墙面平面坐标，与 `CabinLayoutStore`
+> 同一口径 —— 跨"重启应用"稳定，跨"换设备 / 重扫房间导致平面 id 变化"不稳定（会转悬浮）。
+> 见 [`cockpit-systems.md`](cockpit-systems.md) §8 #7。
+
 ---
 
 ## 3. 纯几何核心（`window/shape`，零 SDK 依赖）
@@ -267,8 +296,12 @@ Cy = 1/(6A) Σ (y_i + y_{i+1})(x_i·y_{i+1} − x_{i+1}·y_i)
 2. 样式取组内**真实舷窗中面积最大者**（并列取 id 最小）——ADR-0006 D12「真实为准」的落地细则；
 3. 新建一个 `REAL` 舷窗（`outline` = 新轮廓，`anchor` = 新轮廓重心）；
 4. 销毁组内全部旧舷窗（含它们的 Portal 与 mesh 资源）；
-5. **重心越界检查**：新重心是否落在当前 `WallPlane` 的矩形范围（`|u| ≤ halfWidth`、`|v| ≤ halfHeight`）内；
-   不在 → 把新舷窗的 `planeId` 置空（脱离墙面），日志提示「需重新吸附后才能再次融合」。
+5. **重心越界检查**（ADR-0006 D10，2026-11-24 修订）：新重心是否落在当前 `WallPlane` 的矩形范围
+   （`|u| ≤ halfWidth`、`|v| ≤ halfHeight`）内；不在 → **拒绝这次融合**
+   （`MergeRefusal.CENTROID_OUT_OF_WALL`），原班窗一个都不动，平板提示
+   「融合后重心会出墙：先把这扇窗往墙内挪一点，再融合」。
+   旧的"把 `planeId` 置空、变成悬空窗"口径已作废（见
+   [修改报告](../changes/2026-11-24-porthole-undo-redo.md)）。
 
 ### 5.3 复制
 
@@ -279,9 +312,88 @@ Cy = 1/(6A) Σ (y_i + y_{i+1})(x_i·y_{i+1} − x_{i+1}·y_i)
 
 > 这条是 D3「标点几何一律凸包」的直接后果，必须显式告知玩家，否则会以为复制坏了。
 
+### 5.4 真实窗的移动 / 换墙 / 删除（2026-11-23）
+
+| 动作 | 领域入口（`PortholeEditSession`） | 规则 |
+| --- | --- | --- |
+| 平移 | `moveWindow(id, delta)` | 真实窗平移**外轮廓**、虚拟窗平移全部图元。重心离开墙面 ⇒ `DETACHED_OUT_OF_WALL`，宿主按 D10 置空（背面玻璃），平面坐标保留 |
+| 换墙 | `attachWindowTo(id, host, targetAnchor)` | 整扇窗按"旧重心 → 新落点"的位移平移，宿主换成目标平面；落点不在目标墙内 ⇒ `OUT_OF_WALL`（由调用方用 `clampIntoWall` 夹进去） |
+| 删除 | `deleteWindow(id)` | 真实窗与虚拟窗都删；`PortholeScene.pruneVisuals` 回收实体与**该窗独有**的宇宙世界 |
+
+- **换墙落点**：`nextWallOption` 按「前 → 后 → 左 → 右 → 地板 → 天花板」轮换（顺序来自
+  `buildRoomSurfaces`），`clampIntoWall` 把重心夹进目标墙并留 `WALL_ANCHOR_MARGIN_M = 0.05 m`
+  边距 —— 贴边的窗会被下一次恢复判成"重心出墙"。
+- **步长**：平板四向移动按钮 `PORTHOLE_MOVE_STEP_M = 0.05 m`（一次 5 cm，20 次 = 1 m）。
+- **入口为什么在平板**：模拟器给不了手柄位姿、也命中不了任意 3D 实体（KB C15 / V12），
+  3D 抓取只能在真机验。平板按钮与 `porthole move|attach|delete` 调试指令驱动的是**同一套**
+  `PortholeEditSession`，真机抓到之后接同一个入口即可。
+- **换墙会重建实体**：`PortholeVisual` 的坐标系在创建时固定，换一面朝向不同的墙只改位置不够
+  （窗会侧着贴在墙上），`PortholeScene.ensureVisual` 在宿主变化时重建（一次实体创建，不是网格创建）。
+
+### 5.5 撤销 / 重做（2026-11-24，缺口 #30）
+
+- **栈在 `window/session/PortholeEditHistory`**：元素是一份不可变快照
+  `PortholeEditSnapshot(records, editingId)` —— 注册表本身就是"整体替换列表"的写模型，
+  所以快照就是当时那一整份布置。
+- **入栈时机**：`PortholeEditSession` 的每个写方法都走 `mutating { … }`：动作前后比对
+  `registry.revision`。**没真改动的动作不占一步**（例如平移被真实窗互斥挡住、删除不存在的 id）；
+  revision 变了才压栈并清空重做栈。
+- **容量 50**（`DEFAULT_UNDO_CAPACITY`）：满栈从栈底丢最旧的。按 5 cm 移动步长算，
+  50 步 ≈ 2.5 m 的连续移动，够走完一次布置。
+- **`nextId` 不回卷**：撤销恢复旧 id，但注册表的 `nextId` 继续递增 —— 避免"同一个 id 先后
+  指两扇不同的窗"污染日志与场景实体；代价是 id 会出现空洞。
+- **入口**：平板「保存与融合」页底部的「撤销」「重做」两颗按钮（按 `canUndo` / `canRedo` 置灰）
+  + `porthole undo` / `porthole redo` 调试指令（回执带 `可撤销=<n> 可重做=<n>` 与当前清单）。
+- **不覆盖落盘**：撤销只改内存里的布置，存档仍按既有 1 s 节流写；要立刻落盘用 `porthole save`。
+- **不变式**：撤销 / 重做之后 `editingId` 一定指向存在的窗或 `null`
+  （`PortholeEditorState.syncEditingIdFromSession()` 在代码里保证）。
+
+### 5.6 叠加落点与上限（2026-11-24，缺口 #31）
+
+- **尺寸上限在领域层**：`window/model/PortholeShapeLimits.kt` 是区间的唯一来源
+  （`MIN_SHAPE_RADIUS_M` / `MAX_SHAPE_RADIUS_M`，外接半径 0.10–0.60 m）。
+  `beginVirtual` / `addShape` / `replaceShape` 三处入口都过 `clampedToSizeRange`（等比夹取，
+  支点是自身重心）；**凸包不夹** —— 它来自「复制真实窗」，尺寸是那扇窗的尺寸。
+  平板滑块只读这两个常量，不再自己定义一份。
+- **每窗最多 6 块图元**（`MAX_SHAPES_PER_WINDOW`）：`addShape` 返回 `AddShapeResult`，
+  到上限时 `SHAPES_LIMIT_REACHED`，注册表不动、也不占一步撤销。
+- **落点夹取**（`window/session/StackPlacement.kt` 的 `stackedShapeCenterM`）：
+  第一块用组合根给的墙内落点；之后沿 `x` 每块 0.18 m，并按"整块图元都在墙面内"夹取
+  （四边留 5 cm）。夹完与已有图元重心重合（1 mm 内）⇒ 返回 `null`，平板提示
+  「墙面已经放不下更多图元了：先删一块，或把窗往墙内挪一点」。
+  悬浮窗（`host == null`）不夹取。
+- **为什么"整块图元在墙内"而不是"重心在墙内"**：并集是各图元的子集，前者更强，
+  顺带保证 D10 的不变式；而只看重心时，一块 0.6 m 半径的图元可以有一半挂在墙外却仍算合法。
+- **调试入口**：`porthole stack <n>` 走同一条 `PortholeEditorState.addShapeToCurrent`，
+  回执带"请求 n 次 → 图元 x→y（上限 6）· 最后一句话 · 当前记录"。
+- **已知限制**：落点基准仍是**墙心**（`spawnCenterM`），不是当前窗的重心 ——
+  把窗挪到墙边再叠加，新图元会落在墙心附近、可能与已有图元不连通（与"在墙上点选落点"一起改）。
+
 ---
 
 ## 6. 吸附
+
+### 6.0 承载面准入（2026-11-24，缺口 #32）
+
+**只有准入通过的面才能装舷窗。** 判定唯一实现在 `room/HostSurfaceRules.kt`（纯几何 + 纯语义、零 SDK），
+适配层只负责造数据，渲染与选墙都不得自己再写一份。
+
+| 面 | 准入条件 | 拒绝原因 |
+| --- | --- | --- |
+| 墙 | 语义 ∈ {`WALL`, `UNKNOWN`, `NONE`} 且 `\|n.y\| ≤ 0.7071`（45°） | `NOT_STRUCTURAL`（门 / 窗 / 家具）· `TOO_OBLIQUE`（坡面） |
+| 地板 | `\|n.y\| ≥ 0.7071` 且高出**最低那块地板** ≤ `FLOOR_LEVEL_BAND_M = 0.20 m` | `ABOVE_FLOOR_BAND`（桌面 / 床面） |
+| 天花板 | `\|n.y\| ≥ 0.7071` 且离最低地板 ≥ `CEILING_MIN_HEADROOM_M = 1.80 m` | `BELOW_HEADROOM`（桌面 / 柜顶 / 书架隔板） |
+
+- **45° 是唯一分界线**：`cos 45° ≈ 0.7071`；恰好 45° 按坡面处理（稳定、不随浮点摇）。
+- **高度一律相对最低地板**，不用绝对高度：模拟器地板实测在 `y ≈ 0.39 m`（KB C51），
+  Stage 原点不在玩家脚下。
+- **没扫到地板**时天花板以 `y = 0` 兜底（宁可多认一块天花板，也不让头顶的窗整片消失）。
+- **已知边界**：这间屋只扫到一块 `FLOOR` 候选时，它就是基准、任何高度都判不出来 ⇒ 一律准入
+  （错认一块桌面看得见，整间屋无承载面则等于装不上窗）。
+- **语义主导**：一面墙被门洞切开时按三角形面积计票取主导语义；合并碎片时取面片最大者的语义。
+- **状态机**：`READY` 要求 `hostWalls()` 非空；有墙但 0 面可承载 ⇒ `NO_WALL` + 理由，
+  走「重新扫描 / 演示房间」两个出口。
+- **调试**：`room surfaces` 逐项打出准入 / 拒绝原因、地板基准、各方位承载面。
 
 ### 6.1 判定
 
@@ -418,10 +530,33 @@ sealed interface EditGesture {
 | 新建 | 类型：正多边形（3–8）/ 圆·椭圆 / 标点；尺寸输入 |
 | 当前形状 | 图元列表（可选中/删除）、边数与半径、旋转角、焦点间距 |
 | 边框 | 粗细三档单选（4 / 7 / 11 cm）× 颜色四选（红/黑/蓝/白） |
-| 动作 | 图形确定 / 取消确定 / 取消保存 / 融合保存 / 复制 |
+| 动作 | 图形确定 / 取消确定 / 取消保存 / 融合保存 / 复制 / **撤销 / 重做**（保存与融合页底部一行；按 `canUndo` / `canRedo` 置灰） |
 | 状态 | 当前舷窗状态、是否吸附中、是否可融合（含不可融合的原因） |
 
 - **选中对象**：看向真实舷窗按扳机 → 它成为平板的「当前对象」。
+
+### 8.1 设置页与操作说明（2026-11-23，缺口 #26）
+
+设置页（齿轮图标 → `tablet/settings/SettingsAppScreen.kt`）自 2026-11-23 起分八组：
+
+| 组 | 控件 | 落地状态 |
+| --- | --- | --- |
+| 宇宙数据 | 「开启虚拟天体」开关 | 已有 |
+| 导航球 | 半径滑块、标定物显隐、目标可见范围滑块 | 已有 |
+| 分级渲染 | 注视分区（Toggle）+ 注视区半角（Stepper） | 已有 |
+| 画质预设 | 三行（流畅 / 标准 / 精细）+ 一行当前档说明 | **2026-11-23 新增**。预设**不存自己的状态**：`targetOf` 写「星空贴图 + 注视分区」两项，`presetOf` 由这两项反推；玩家手工改过任一项就显示「自定义」。映射 流畅 = 2K + 注视分区开、标准 = 4K + 注视分区开、精细 = 8K + 注视分区关；**模拟器的精细落 4K**（8K 约 134 MB 撑不住，KB C30） |
+| 星空贴图 | 2K / 4K / 8K 三选 | 已有 |
+| 显示与文字 | 平板字号三档（小 0.90 / 标准 1.00 / 大 1.15）、天体视界圈显示开关 | **2026-11-23 新增**。字号经 `TabletPanelDensity(fontScale)` 只灌 `Density.fontScale`，**只缩 sp、不动 dp**（行高与卡片内边距不变，`TabletMetrics` 的 137 处引用零改动）；视界圈开关**只决定画不画这条线**，`WorldHorizon.speedCapKmPerSecond` / `forcesSublevelAt` 的调用一行未改 ⇒ 隐藏后仍然限速、仍然强制退跃迁 / 超巡 |
+| 语言 | 中文 / English 两行（勾选当前项）+ 一行边界说明 | **2026-11-23 新增**（缺口 #27）。存 `app.language`，`TabletShell` 用 `Context.localizedContext(语言)` 供一份本地化 `LocalContext`，**切换立刻生效、不重启进程**；日志与调试读数**不随它变**。**边界说明写在页脚**：飞行 / 航线 / 星图读数已随语言切换（`P3-C8b`，2026-11-23）；舱内 HUD 四面板也已随语言切换（`P3-C8c`，同日，标题与行标签取 `NAV` / `FLY` / `SKY` / `AUX` 等缩写守住行宽）；**专名走显示层映射**（`P3-C8d`，同日）：`ReadoutTexts.displayName` 把 `水星` 渲染成 `Mercury`、`星系群 PGC 1014` 渲染成 `cluster PGC 1014`，而 `Planet.name` / `StarMapTargets.name` 与 `WarpTarget.id` **不动**（存档、航线草稿、搜索输入、锁定匹配仍用数据名）。未收录的真实专名原样显示。**2026-11-24 补齐尾项**（`P3-C8e`）：桌边星图触摸面板（`StarMapTabletPanel`，挂在驱动台沿、不在 `TabletShell` 树下）的标题 / 锁定状态 / 三个按钮 / 平移盘提示 / 旋转轮提示 / 状态行也随语言切换——它拿不到平板的 `LocalContext`，语言经 `StarMapSandboxHost.panelTexts`（state，由 `PortholeEditorHost.registerPanel` 写）进面板；**重新登记面板不会重跑登记 lambda**，所以 `CompositionLocal` 注入无效。状态行改成结构化 `StarMapMessage`（25 变体），句子只在 `ReadoutTexts.starMapMessage`，日志与调试回执固定中文。星图搜索接受列表标签原样回填（`· 星系` / `· galaxy` / `· 行星系 #4` / `· planetary system #4`），写明层级时只回那一条。**触摸端字母键盘仍不做** |
+| 帮助 | 一行「操作说明」入口 | **2026-11-23 新增**。进独立页 `TabletRoute.HelpApp`（`tablet/help/HelpAppScreen.kt`），按载体分六段（平板 / 驾驶台 / 导航 / 舷窗 / 舱内与窗外 / HUD 四面板）；`back()` 回**设置页**而不是主屏 |
+
+**五条长期约束**（改这里之前先读）：
+
+1. **预设不许变成第三种状态**。再想加画质项时，先加到 `targetOf` / `presetOf` 的映射里，不要让预设自己存一份值。
+2. **字号只缩 sp**。任何需要"整体放大"的需求都不走这个开关（那是另一件事，会改布局与信息量）。
+3. **视界圈开关只影响绘制**。任何"关掉圈顺便放宽限速"的提议都违反 [first-principles.mdc](../../.cursor/rules/first-principles.mdc) §四。
+4. **语言只有两档，且不跟随系统**。第三档会造出"选了一个没有完整译文的档"；语言变更只许换 `LocalContext`，不许改成"重启应用才生效"或"顺手改全局 Configuration"（那会让日志也跟着漂）。
+5. **明确不摆的控件**：音量（项目零音频）、舒适暗角（平台无主画面后处理入口）。理由见 [修改报告](../changes/2026-11-23-settings-completion.md) §5；设置页自己也不许把"还没实现的项目"先摆上来。
 
 ---
 
@@ -433,11 +568,20 @@ app/src/main/java/com/spacetraveler/
     shape/      Point2 Point3 MeshTriangle3 Shape2D PolygonUnion PortholeSolid
                 PlaneGeometry Triangulation ConvexHull                            ← 零 SDK
     model/      PortholeRecord PortholeStyle PortholeState HostPlane PlaneId
-    session/    PortholeRegistry PortholeEditSession MergePlanner                          ← 零 SDK
-    render/     PlaneFrame FrameMaterialPalette PortholeSurface PortholeVisual             ← 唯一碰 SDK
-    ui/         PortholeEditorState PortholeTabletPanel                            ← Compose，不碰 SDK 渲染
+                PortholeShapeLimits（尺寸 / 数量上限的唯一来源）
+    session/    PortholeRegistry PortholeEditSession MergePlanner StackPlacement
+                PortholeRegistrySubscription（监听成对：换表先摘旧 / detach 幂等）
+                PortholeRegistryCodec（存档编解码）PortholeWallOptions（换墙 / 夹取）    ← 零 SDK
+    render/     PlaneFrame FrameMaterialPalette PortholeSurface PortholeVisual       ← 唯一碰 SDK
+    editing/    PortholeEditorState PortholeTexts                                   ← 平板状态机，零 SDK
+    pages/      PortholeApp PortholePage OverviewPage ShapePage FramePage
+                SavePage ListPage CopyPage PageFormat PageScaffold                  ← Compose，不碰 SDK 渲染
+    activity/   EyeTrustGate GazeDirectionSmoother WindowActivityCulling WorldContentTier ← 分档活性判定
+    demo/       FlightViewportLayout MarkedWallViewport MultiPortholeLayout WallMarkerOutline ← 默认窗 / 演示布置
     probe/      MeshRebuildProbe（R3） PortholeRenderProbe（R4）
+  platform/     PortholeStore（`SharedPreferences("porthole_layout")` 单键存档 IO）
   tablet/       SettingsTablet（背板 + 面板挂载） PortholeEditorHost（组合根）
+  room/         HostSurfaceRules（承载面准入的唯一判定源：门 / 窗 / 坡面 / 桌面床面）   ← 零 SDK
 ```
 
 - `PlaneFrame` 放在 `render/` 而不是 `model/`：它持有 `Vector3` / `Quat`，属于平面适配层。
@@ -458,8 +602,14 @@ app/src/main/java/com/spacetraveler/
 | --- | --- | --- |
 | 边框粗细档 | 4 / 7 / 11 cm | 4 cm 接近现有 6 cm 的下限；11 cm 足够区分 |
 | 默认外接尺寸 | 1.0 m | 原舷窗 1.2 × 0.8，正方形取中间值 |
-| 尺寸范围 | 0.2 – 3.0 m | 小于 0.2 看不清星空；大于 3.0 一般超出墙面 |
+| **单图元**尺寸范围 | **外接半径 0.10 – 0.60 m**（外接尺寸 0.2 – 1.2 m） | 0.10 m 是"还能看清窗内星空"的下限；0.60 m 等于旧矩形观察窗的宽度。**旧值「0.2 – 3.0 m」是整扇窗的口径**（融合后 / 复制真实窗可以更大），不是单块图元的上限 —— 2026-11-24 修正（ADR-0006 D15） |
+| 每窗图元数上限 | **6** | 并集是 O(n²)，桌面 JVM 实测 6 个 96 段圆 9.94 ms、8 个 14.04 ms、12 个 25.70 ms；重建预算 16 ms，取 6 留 1.6 倍余量给真机。见 [修改报告](../changes/2026-11-24-porthole-size-and-stack-limits.md) §2.2 |
+| 叠加错开步长 | 0.18 m | 默认半径的 0.7 倍：两块必然重叠、又能一眼看出加了一块 |
+| 叠加落点边距 | 5 cm | 与换墙（`WALL_ANCHOR_MARGIN_M`）、存档恢复同一档；夹取要保证"整块图元在墙内"，不是只看重心 |
 | 悬浮阈值 | 0.6 m | 约一臂；再远玩家够不到 |
+| **承载面倾角分界** | **`HOST_TILT_AXIS_COMPONENT = 0.7071`**（`\|n.y\|`） | `cos 45°`：墙要 ≤ 它、水平面要 ≥ 它。超过 45° 的斜顶 / 斜坡 / 台阶面既不是墙也不是地板天花板。恰好 45° 按坡面处理（稳定、不随浮点摇） |
+| **同一层地面的高度带** | **`FLOOR_LEVEL_BAND_M = 0.20 m`** | 相对**最低那块地板**：住宅台阶 0.15–0.20 m 能过，桌面 / 床面（高出地板 0.45 m 以上，**本项目未实测**）被排除。模拟器地板在 `y ≈ 0.39 m`（KB C51），不能拿绝对高度判 |
+| **天花板最小净高** | **`CEILING_MIN_HEADROOM_M = 1.80 m`** | 人眼高 1.6 m + 20 cm 余量（与 `MIN_NOSE_WALL_HEIGHT_M` 同口径）；比这矮的"天花板"是桌面 / 柜顶 / 书架隔板。模拟器层高 3.30 m，正常天花板不会被误伤 |
 | 椭圆采样 | 96 段 | ≤1.5 m 时弦高 < 1 mm |
 | 焦点夹取 | `c ≤ 0.98·a` | 避免退化 |
 | 埋墙深度 | 2 cm | 沿用旧值，避免 z-fighting |
@@ -485,7 +635,15 @@ app/src/main/java/com/spacetraveler/
 | 模拟器 | 三类图元出画面、叠放预览、融合后只剩外轮廓、平板可用、复制可用 |
 | 真机 | 扳机拖点 / 握持搬动的按键手感、吸附手感、真实舷窗互斥的手感 |
 | 模拟器（已验证） | R1 非凸 Portal、R2 Compose 附件面板、R3 网格重建开销（见 11.1–11.4） |
+| 模拟器（2026-11-24 已验证） | 撤销 / 重做：20 次 `porthole move` ±0.01 m → 20 次 `undo` 回到 `(-0.184,0.165)`、第 21 次回最初 `(-0.234,0.165)` → 21 次 `redo` 逐步复原；空栈回执「没有可撤销的编辑」 |
+| JVM（2026-11-24 已验证） | 融合重心出墙拒绝：`MergePlannerTest` 断言 `plan == null` + `refusal == CENTROID_OUT_OF_WALL`；`PortholeEditorStateTest` 断言提示原文且注册表未被改。**模拟器 UI 路径未走**（无 `porthole merge` 指令，越界几何要手工摆） |
+| 模拟器（2026-11-24 已验证） | 叠加上限：`porthole stack 8` ⇒ `图元 0→6（上限 6）` + 回执「一扇窗最多 6 块图元」；叠满后 `stack 2` 仍是 6 块、且不吃撤销步；6 次 undo / redo 图元 6→0→6 |
+| JVM（2026-11-24 已验证） | 尺寸上限与叠加夹取：`PortholeShapeLimitsTest` 6 例（外接半径 / 夹取 / 凸包豁免）、`StackPlacementTest` 5 例（步长 / 窄墙夹取 / 放不下返回 null / 悬浮不夹）；`PortholeEditSessionTest` 断言 2 m 半径写进记录是 0.6 m、0.01 m 变 0.10 m。**叠加夹取的模拟器路径未验**（演示房间的墙远宽于 6 块总跨度，夹取不可达） |
 | 模拟器（部分验证） | R4 渲染层：网格/实体生命周期与凹轮廓窗面可证，四层同帧可见未拿到（见 11.6） |
+| 模拟器（2026-11-24 已验证） | 承载面准入读数：`room surfaces` ⇒ `墙 11→准入 11`、`FLOOR@0.39 准入`、`CEILING@3.69 准入`、`地板基准=0.39m`、`承载面=12 方位 + FLOOR + CEILING`；`room status` 仍是 `READY 墙=11`（准入没有把真实房间扫空） |
+| JVM（2026-11-24 已验证） | 承载面准入：`HostSurfaceRulesTest` 23 例（门 / 窗 / 家具语义拒绝、44° 准入与 45°/53° 拒绝、未归一化与零长法线、地板基准取最低、桌面 / 床面拒绝、台阶准入、低天花板拒绝、无地板兜底、只有一块地板时的边界、方位 45° 分档与 alignment）。**模拟器上没有门 / 窗语义面与家具候选**，那几支只有 JVM 覆盖 |
+| 模拟器（2026-11-24 已验证） | 场景重建的监听不增长：`room retry` ×3 与 `room demo → retry` 后 `porthole list` 恒 `监听=3`（持久化 / 面板 / 场景各 1）；重建日志 `注册表监听=1`（旧场景 / 旧 space / 旧面板状态释放后只剩持久化），每次重建只 `建窗排队 本次入队=1`；`porthole side` 复测 `窗=1 Portal=开 显示=星空` |
+| JVM（2026-11-24 已验证） | 监听成对：`PortholeRegistrySubscriptionTest` 6 例（订阅一次 / 同表重复订阅不叠 / 换表先摘旧 / detach 幂等 / 脱开后无回调 / 10 次重建后恒 1）；`PortholeEditorStateTest` 断言 `detach()` 后 `listenerCount` 回 0 且不再镜像注册表 |
 | 未验证（真机） | R3 的绝对耗时（模拟器数字不能当性能预算） |
 
 ### 11.1 R1 已验证：Portal 支持非凸自定义 mesh（2026-10-31，模拟器 6.1.9）
@@ -604,14 +762,14 @@ app/src/main/java/com/spacetraveler/
 
 | 措施 | 为什么 | 什么时候撤 |
 | --- | --- | --- |
-| 叠加的图元沿 `x` 错开 0.18 m | 控制点拖动没做，完全重合等于"点了没反应" | 拖动落地后改回同点 |
+| 叠加的图元沿 `x` 错开 0.18 m | 控制点拖动没做，完全重合等于"点了没反应" | 拖动落地后改成"由玩家摆位置"；**错开步长 + 落点夹取**本身是长期规则（ADR-0006 D15） |
 | 新窗落在墙面中央（`x=0`） | 还没有"在墙上点选落点"的交互 | 点选交互落地后 |
 
 ### 11.5 已实现（当前进度）
 
 **已完成**：
 - 几何核心 `window/shape/`（并集 / 边框带 / 三角化 / 凸包 / 控制点定义）；
-- 模型与状态机 `window/model/` + `window/session/`（含"仅吸附可融合""重心出墙则下次融合失败"）；
+- 模型与状态机 `window/model/` + `window/session/`（含"仅吸附可融合""融合重心出墙即拒绝""撤销快照栈"）；
 - **渲染层 `window/render/`**（2026-10-31 新增）：
 
 | 文件 | 内容 |
@@ -631,12 +789,20 @@ app/src/main/java/com/spacetraveler/
 | `ui/PortholeTabletPanel.kt` | Compose 面板：6 个分区（状态 / 形状 / 边框 / 动作 / 复制 / 反馈） |
 | `tablet/SettingsTablet.kt` | 背板实体 + `AttachmentPanel` 登记与挂载（守 R2 的三条约束：挂模型实体下、每次重组都登记、内容 lambda 内读状态） |
 | `tablet/PortholeEditorHost.kt` | 组合根：三路异步输入（场景容器 / 房间扫描 / 星空贴图）合流；建注册表、会话、场景绑定；`DEBUG_PORTHOLE_EDIT_DEMO` 自动演示 |
-| `universe/PortholeSpace.kt` | 「窗外宇宙」工厂：**全场景唯一**的 `SharedUniverseWorld`（锚 Stage 原点，被 N 扇窗的 Portal 面共同引用）+ 星空球 + 几何星点；天球球心跟眼睛走（不跟窗心） |
+| `porthole/PortholeSpace.kt` | 「窗外宇宙」工厂：**全场景唯一**的 `SharedUniverseWorld`（锚 Stage 原点，被 N 扇窗的 Portal 面共同引用）+ 星空球 + 几何星点；天球球心跟眼睛走（不跟窗心） |
 
 **未开始**：
-- 控制点拖动 / 搬动 / 吸附的输入适配（领域层手势类型已在 §7.1 定义）；
+- 控制点拖动 / 搬动 / 吸附的输入适配（领域层手势类型已在 §7.1 定义；**移动 / 换墙 / 删除已在平板与调试通道落地**，见 §5.4，缺的是 3D 抓取这一层）；
 - 旧矩形舷窗改成注册表里的一条 `REAL` 记录（现在两套并存，融合因"没有真实窗成员"而必然被拒）；
 - 「标点凸包」图元的 3D 点选入口（面板只给了正多边形与圆）。
+
+**2026-11-23 追加（`P3-C1`）**：
+- 布置存档：`PortholeSnapshot` v1（`window/session/PortholeRegistryCodec` + `platform/PortholeStore`，
+  组合根"先恢复再装默认窗" + 变更后 1 s 节流落盘），细节见 §2.1；
+- 真实窗编辑：`moveWindow` / `attachWindowTo` / `deleteWindow` + `PortholeWallOptions`
+  （换墙轮换、夹进目标墙留 5 cm），平板「全部舷窗」操作卡，细节见 §5.4；
+- 模拟器实测：重启后 id / 轮廓 / 重心 / 平面 id 逐项一致；坏存档整份回默认。
+  判据与未覆盖项见 [修改报告](../changes/2026-11-23-porthole-persistence-and-editing.md)。
 
 
 **几何核心** `app/src/main/java/com/spacetraveler/window/shape/`（纯几何，零 SDK 依赖）：
@@ -654,22 +820,28 @@ app/src/main/java/com/spacetraveler/
 | 文件 | 内容 |
 | --- | --- |
 | `model/PortholeModel.kt` | `PlaneId`、`HostPlane`（平面坐标以墙心为原点，`contains` 判"重心出墙"）、`FrameThickness`（4/7/11 cm）、`FrameColor`（红/黑/蓝/白）、`PortholeStyle`、`PortholeState`（EDITING/CONFIRMED/REAL）、`PortholeRecord` |
+| `model/PortholeShapeLimits.kt` | 单图元尺寸区间的**唯一来源**：`MIN_SHAPE_RADIUS_M` / `MAX_SHAPE_RADIUS_M`（外接半径 0.10–0.60 m）、`MAX_SHAPES_PER_WINDOW`（6，附实测表）、`enclosingRadiusMOf`、`clampedToSizeRange`（凸包豁免） |
 | `session/PortholeRegion.kt` | 从记录取区域多边形、并集、面积重心、面积 |
 | `session/PortholeRegistry.kt` | 唯一写者；快照 + 变更回调 + 融合落地 |
-| `session/MergePlanner.kt` | 融合计划：连通组扩张、真实窗优先、重心出墙降级、样式取面积最大的真实窗 |
-| `session/PortholeEditSession.kt` | 状态机：新建/加图元/改图元/平移/换样式/吸附/确定/取消确定/取消保存/**融合保存**/**复制为虚拟** |
+| `session/MergePlanner.kt` | 融合计划：连通组扩张、真实窗优先、**重心出墙即拒绝**（`MergeOutcome` / `MergeRefusal` 唯一判定入口）、样式取面积最大的真实窗 |
+| `session/PortholeEditSession.kt` | 状态机：新建/加图元/改图元/平移/换样式/吸附/确定/取消确定/取消保存/**融合保存**/**复制为虚拟**/**撤销 / 重做**（写方法统一走 `mutating{}`；`addShape` 返回 `AddShapeResult`） |
+| `session/PortholeEditHistory.kt` | 撤销 / 重做的快照栈：`PortholeEditSnapshot(records, editingId)`、容量 50、`nextId` 不回卷；`onChanged` 驱动平板按钮可用性 |
+| `session/StackPlacement.kt` | 叠加落点：`STACKED_SHAPE_STEP_M`（0.18 m）、`STACKED_SHAPE_WALL_MARGIN_M`（5 cm）、`stackedShapeCenterM`（夹到整块图元在墙内；没位置返回 `null`） |
 
-对应单测 `app/src/test/.../window/` 共 **103 个用例**：
+对应单测 `app/src/test/.../window/` 共 **131 个用例**：
 
 - `PolygonUnionTest`（10）：相交/包含/共边/部分共边/分离、U 形封口产生孔洞、两圆并集与解析值 1.3471 m² 对齐；
 - `Shape2DTest`（13）：正 n 边形面积与朝向、椭圆采样面积、焦点夹取、凸包剔除、重心、边界判定；
 - `FrameBandTest`（8）：边框带面积 `P·w + πw²`、外扩恰好一个宽度、缩放不改宽度、L 形与并集轮廓三角化面积守恒；
-- `PortholeSolidTest`（11）：实体窗框体积 = 带面积 × 厚度、`z` 覆盖 `[0, depth]`、玻璃内凹与夹取、逐面法线朝向、无零面积三角形、并集轮廓无 NaN、**凸轮廓网格严格闭合 / 并集轮廓无缺口**、平面环面全部逆时针；
-- `MergePlannerTest`（10）：只能吸附时融合、整组被吃、样式取真实窗、重心出墙降级、跨墙不融合、编辑中的窗不被误吃；
-- `PortholeEditSessionTest`（12）：两级保存、不连通拒绝确定、取消确定/取消保存、融合后只剩一扇真实窗、复制（凸包无损 / 非凸被简化）；
+- `PortholeSolidTest`（12）：实体窗框体积 = 带面积 × 厚度、`z` 覆盖 `[0, depth]`、玻璃内凹与夹取、逐面法线朝向、无零面积三角形、并集轮廓无 NaN、**凸轮廓网格严格闭合 / 并集轮廓无缺口**、平面环面全部逆时针；
+- `MergePlannerTest`（11）：只能吸附时融合、整组被吃、样式取真实窗、**重心出墙拒绝且不产出悬空窗**、跨墙不融合、编辑中的窗不被误吃；
+- `PortholeEditHistoryTest`（9）：快照栈入栈 / 清重做 / 容量裁剪、20 次连续**平移**逐步撤销与重做（重心逐位回读；图元数有上限，不能再用叠加刷步数）、融合撤销后原班窗回来、空操作不占一步、`nextId` 不复用；
+- `PortholeEditSessionTest`（20）：两级保存、不连通拒绝确定、取消确定/取消保存、融合后只剩一扇真实窗、复制（凸包无损 / 非凸被简化）、**图元数到上限被拒不占撤销步**、**玩家尺寸被夹进 0.10–0.60 m**；
 - `PolygonUnionRobustnessTest`（2）：控制点连续拖动穿过近相切构型时并集不得为空、外轮廓不得凭空分裂；
 - `PolygonUnionTangencyTest`（3）：圆心距 0.18→0.50 m 全程扫描无空轮廓、曾经的必现点 0.196 m 必须连通、完全分离时必须两条外轮廓；
 - `PortholeRenderGeometryTest`（7）：渲染层"画什么"的契约 —— 虚拟窗取并集轮廓（逆时针、面积介于最大图元与两者之和）、真实窗轮廓原样使用且保留凹角、空白窗返回空轮廓、三类图元各自的控制点数量与位置；
-- `PortholeEditorStateTest`（10）：平板动作 → 会话 → 注册表（新建/叠加错开/圆与多边形/图形确定后不能再叠/另建一扇不删上一扇/取消保存）+ 反馈文案（`describeConfirm` 四种结果、`describeMergeFailure` 缺什么就说什么）。
+- `PortholeEditorStateTest`（25）：平板动作 → 会话 → 注册表（新建/叠加错开/圆与多边形/图形确定后不能再叠/另建一扇不删上一扇/取消保存）+ 反馈文案（`describeConfirm` 四种结果、`describeMergeFailure` 缺什么就说什么）+ **撤销 / 重做可用性联动与融合越界提示** + **叠到上限 / 窄墙夹取 / 放不下三种回执**；
+- `PortholeShapeLimitsTest`（6）：外接半径（多边形 / 圆 / 凸包）、超大缩放并保留边数与旋转、过小放大、凸包不夹；
+- `StackPlacementTest`（5）：首块用基础落点、按 0.18 m 步进、窄墙夹到整块在图内、没位置返回 `null`、悬浮窗不夹。
 
 运行：`gradlew testDebugUnitTest --tests "com.spacetraveler.window.*"`

@@ -8,6 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.acos
 import kotlin.math.abs
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.closeTo
 
 /**
  * `Δ` / `R` / `A` 三分量的**跨量关系锁**（ADR-0015 §5.4）。

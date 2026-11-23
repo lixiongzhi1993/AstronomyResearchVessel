@@ -12,13 +12,17 @@ import com.spacetraveler.warp.WarpLocation
  * 第二个剖面还不存在，先建会成为没有实现的抽象层"。虚空档（阶段 C）是**第二个剖面**，
  * 所以现在建它是"出现第二个实现才抽接口"，不是提前设计。
  *
- * ## 三档（本轮三档都已有实现）
+ * ## 三档（2026-11-13 起三档全部是程序化天球）
  *
  * | 档 | 何时 | 内容 | 状态 |
  * | --- | --- | --- | --- |
- * | 照片档 [PHOTO] | 开局 / 母星系（银河系）内 | ESO 银河全景 + HYG 星点 + OpenNGC 深空 | 已实现 |
- * | 程序化档 [PROCEDURAL] | 跃迁进入的**别的**星系内 | 密度场沿视线积分烘成天图（阶段 D） | 本轮实现弥散层 |
+ * | 母星系档 [HOME] | 开局 / 母星系（银河系）内 | 离线烘好的母星系天球（三档贴图）+ HYG 星点 + OpenNGC 深空 | 已实现 |
+ * | 程序化档 [PROCEDURAL] | 跃迁进入的**别的**星系内 | 同一个模型，运行时烘 1024×512 的弥散层 | 本轮实现弥散层 |
  * | 虚空档 [VOID] | 团内虚空 / 团外深空 | 纯黑底 + 团成员星系 + 深空层增亮 | 已实现 |
+ *
+ * ⚠️ **"母星系档"这个名字 2026-11-13 才改**：原来叫"照片档"，因为窗外是那张 ESO
+ * 银河全景照片。负责人定下"天空背景全面替换"之后，窗外换成了子项目渲染的母星系天球，
+ * 照片不再出现 —— 名字若还叫"照片档"，读代码的人会以为窗外仍是实拍素材。
  *
  * ⚠️ **程序化档本轮只做弥散星光**：亮星层（按星等切分，调研稿 §4.8）还没做，
  * 所以那一片天是"有带、有核球、有尘埃，但没有一颗颗星"。这是已知缺口，
@@ -34,11 +38,11 @@ enum class SkyProfile(
     /** 中文一档名，直接进日志与（将来的）致谢面板，不在这里再做翻译。 */
     val label: String,
     /**
-     * 是否显示那张银河全景照片（盘面 + 尘埃带）。
+     * 是否显示那张烘好的母星系全景贴图（盘面 + 尘埃带）。
      *
-     * `false` 时窗外背景换成纯黑或程序化天图：别处没有"我们自己星系的盘面"可看。
+     * `false` 时窗外背景换成纯黑或现场烘的程序化天图：别处没有"我们自己星系的盘面"可看。
      */
-    val usesPhotoBackdrop: Boolean,
+    val usesBakedPanorama: Boolean,
     /**
      * 是否显示 HYG 星点 / 晕圈两层。
      *
@@ -57,7 +61,7 @@ enum class SkyProfile(
     /**
      * 深空天体层的亮度倍数（1.0 = 星表原来的显示强度）。
      *
-     * 虚空里没有银河照片与星点抢对比度，深空天体是**唯一**有层次的远景，
+     * 虚空里没有银河带与星点抢对比度，深空天体是**唯一**有层次的远景，
      * 所以按 [VOID_DEEP_SKY_BRIGHTNESS_SCALE] 提亮。倍数乘在顶点色上、
      * 结果夹到 1.0，所以"已经很亮的天体"不会再变亮（只提暗的那些）。
      */
@@ -65,14 +69,19 @@ enum class SkyProfile(
     /**
      * 是否等待一张**现场生成**的天图（[PROCEDURAL]）。
      *
-     * 组合根用它决定走"等生成完再换底图"还是"立刻换黑底 / 照片"。
+     * 组合根用它决定走"等生成完再换底图"还是"立刻换黑底 / 已就绪的母星系图"。
      */
     val usesProceduralBackdrop: Boolean,
 ) {
-    /** 照片档：开局与母星系内。窗外是真实观测到的那张全景。 */
-    PHOTO(
-        label = "照片档",
-        usesPhotoBackdrop = true,
+    /**
+     * 母星系档：开局与母星系内。
+     *
+     * 底图是 `assets/stars/home_galaxy_equirect_*.jpg`，由 `tools/sky/bake_home_sky.py`
+     * 从预研工程渲染的等距柱面图重投影并按档导出。**不是照片**，没有署名义务。
+     */
+    HOME(
+        label = "母星系档",
+        usesBakedPanorama = true,
         usesStarCatalog = true,
         usesDeepSky = true,
         deepSkyBrightnessScale = 1f,
@@ -86,7 +95,7 @@ enum class SkyProfile(
      */
     PROCEDURAL(
         label = "程序化档",
-        usesPhotoBackdrop = false,
+        usesBakedPanorama = false,
         usesStarCatalog = false,
         usesDeepSky = false,
         deepSkyBrightnessScale = 1f,
@@ -96,10 +105,32 @@ enum class SkyProfile(
     /** 虚空档：团内虚空 / 团外深空。纯黑底 + 团成员星系 + 增亮的深空层。 */
     VOID(
         label = "虚空档",
-        usesPhotoBackdrop = false,
+        usesBakedPanorama = false,
         usesStarCatalog = false,
         usesDeepSky = true,
         deepSkyBrightnessScale = VOID_DEEP_SKY_BRIGHTNESS_SCALE,
+        usesProceduralBackdrop = false,
+    ),
+
+    /**
+     * 跃迁疾驰档：高速跃迁的**巡航段**（`tier ≥ JUMP_SECTOR`）。
+     *
+     * 四层全关：那一段窗外只剩星尘光束与船尾后掠的星系模型，
+     * 另外叠一层红移色层（见 `WarpShearVision` 与
+     * [`warp-vision-filter.md`](../../../../docs/design/warp-vision-filter.md)）。
+     *
+     * ## 为什么干脆不显示天球
+     *
+     * 疾驰档的速度让 0.3 kpc 的重烘阈值 0.48 s 就跨一次，而重烘要 9.3 s ——
+     * 显示一张**追不上船的位置**的天球比不显示更假。而"我在高速掠过"本身就由
+     * 光束 + 后掠星系表达完了，天球在这一段不是必需品。
+     */
+    WARP_SHEAR(
+        label = "跃迁疾驰档",
+        usesBakedPanorama = false,
+        usesStarCatalog = false,
+        usesDeepSky = false,
+        deepSkyBrightnessScale = 1f,
         usesProceduralBackdrop = false,
     ),
 }
@@ -121,8 +152,8 @@ const val VOID_DEEP_SKY_BRIGHTNESS_SCALE = 1.6f
  *
  * | 层级 | 剖面 | 依据 |
  * | --- | --- | --- |
- * | 母星系内（开局 / 回到银河系） | [SkyProfile.PHOTO] | 只有太阳附近有真实照片 |
- * | 别的星系内 | [SkyProfile.PROCEDURAL] | 照片在别处不成立，用密度场积分出一片新天 |
+ * | 母星系内（开局 / 回到银河系） | [SkyProfile.HOME] | 只有母星系有一份离线烘好的天球贴图 |
+ * | 别的星系内 | [SkyProfile.PROCEDURAL] | 别处没有那张贴图，用同一个模型现场烘一片天 |
  * | 团内虚空 / 团外深空 | [SkyProfile.VOID] | 窗外不该再有银河盘面，只剩别的星系 |
  *
  * @param location 飞船所在层级（来自飞行会话，只读）
@@ -132,9 +163,12 @@ const val VOID_DEEP_SKY_BRIGHTNESS_SCALE = 1.6f
 fun skyProfileOf(
     location: WarpLocation,
     homeGalaxyId: String = HomeGalaxy.ID,
+    warpShear: Boolean = false,
 ): SkyProfile =
     when {
+        // 疾驰档优先于层级：它只描述"这一段怎么飞"，不改变"我在哪"
+        warpShear && location.isInsideGalaxy -> SkyProfile.WARP_SHEAR
         !location.isInsideGalaxy -> SkyProfile.VOID
-        location.galaxyId == homeGalaxyId -> SkyProfile.PHOTO
+        location.galaxyId == homeGalaxyId -> SkyProfile.HOME
         else -> SkyProfile.PROCEDURAL
     }

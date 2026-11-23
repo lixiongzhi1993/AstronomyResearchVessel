@@ -42,6 +42,14 @@ import java.util.Locale
  */
 class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.chooseTypeface()) {
 
+    /*
+     * 线程约定：三个 `render*` 方法都是 `@Synchronized`。
+     * 它们复用了同一组可变 `Paint`（字号 / 颜色每行重设），而 HUD 贴图的上传已改为
+     * 在后台线程光栅化（冷启动首帧 5 s 的主因）。没有这把锁，主线程顺手重画一次
+     * 就会让后台正在画的那一张出现字号 / 颜色串味（画面表现为某行文字错色）。
+     * 三个方法共用一把锁：代价是序列化，但同一时刻本来也只有一张要画。
+     */
+
     /** 主文字画笔；颜色每行按亮度重设。 */
     private val textPaint =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
@@ -58,6 +66,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
      * @param content 该槽位的内容
      * @return 640 × 288 的位图（**调用方负责 `recycle()`**）
      */
+    @Synchronized
     fun render(content: HudPanelContent): Bitmap {
         val bitmap =
             Bitmap.createBitmap(
@@ -134,6 +143,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
      *
      * @return 128 × 128 的位图（**调用方负责 `recycle()`**）
      */
+    @Synchronized
     fun renderHubBall(): Bitmap {
         val sizePx = HUB_TEXTURE_PX
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -173,6 +183,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
      *
      * @return [CURSOR_TEXTURE_PX] 见方的位图（**调用方负责 `recycle()`**）
      */
+    @Synchronized
     fun renderPointerDot(): Bitmap {
         val sizePx = CURSOR_TEXTURE_PX
         val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)

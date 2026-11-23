@@ -11,6 +11,8 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.math.FlightQuat
 
 /**
  * "锁定目标按速度层级分类"的单测（负责人 2026-11-01 明确要求）。
@@ -167,7 +169,7 @@ class FlightSessionBodyLockTest {
             )
         session.setSystemBodies(listOf(star()))
         // 直接落到跃迁档（产品代码里由档位状态机做，这里用调试入口）
-        session.setTier(ThrottleTier.JUMP_SYSTEM)
+        session.setTier(ThrottleTier.JUMP_STELLAR)
         session.advanceBy(frame)
         assertEquals(
             "跃迁档的候选必须只认上层结构",
@@ -239,6 +241,42 @@ class FlightSessionBodyLockTest {
         // 空表 → 非空（刚抵达）：也算换表，允许清
         session.setSystemBodies(emptyList())
         assertNull("换层级（空表）要作废星体锁", session.warpTarget())
+    }
+
+    @Test
+    fun `锁着的星体方向与距离必须跟着船位每帧刷新`() {
+        // BUG-0063：星体表每帧刷新，但锁住的那份 `WarpTarget` 是锁定那一刻的快照 ——
+        // 目标光点钉在球面上不再移动，HUD 的"偏 X°"也冻住
+        // （实测船位从 352 AU 飞到 363 AU，读数一位没变）。
+        // 这条锁守的是：同一 id 刷新时，**锁的几何**也要换成这一帧的。
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(listOf(siblingSystem(offAxis(45f)))),
+                initialLocation = inSystem,
+            )
+        val locked = planet(6f)
+        session.setSystemBodies(listOf(star(offAxis(30f)), locked))
+        assertEquals("先锁住行星", "S1 b", session.lockHeading()?.id)
+
+        // 船飞出去了：同一颗行星的相对方向与距离都变了
+        val moved = locked.copy(direction = offAxis(40f), distanceLightYears = 9.9e-6)
+        session.setSystemBodies(listOf(star(offAxis(30f)), moved))
+
+        val refreshed = session.warpTarget()
+        assertEquals("锁不能丢", "S1 b", refreshed?.id)
+        val expected = offAxis(40f)
+        val dot = Vec3.dot(refreshed!!.direction, expected).coerceIn(-1f, 1f)
+        val offDegrees = Math.toDegrees(Math.acos(dot.toDouble())).toFloat()
+        assertTrue(
+            "锁定方向必须等于这一帧星体表里的方向，实际差 ${"%.2f".format(offDegrees)}°",
+            offDegrees < 0.5f,
+        )
+        assertEquals(
+            "锁定距离必须等于这一帧星体表里的距离",
+            9.9e-6,
+            refreshed.distanceLightYears,
+            1e-12,
+        )
     }
 
     @Test

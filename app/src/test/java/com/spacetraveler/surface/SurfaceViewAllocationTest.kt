@@ -1,6 +1,8 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.WindowViewport
+import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.star.PhotosphereSurfacePainter
 import com.spacetraveler.star.StarAppearance
@@ -79,8 +81,7 @@ class SurfaceViewAllocationTest {
         val painter =
             GasGiantSurfacePainter(
                 body = gasGiant,
-                seed = gasGiant.seed,
-                toBodyX = bodyX,
+                                toBodyX = bodyX,
                 toBodyY = bodyY,
                 toBodyZ = bodyZ,
                 sunDirectionBody = sunDirection,

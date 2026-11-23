@@ -1,0 +1,168 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// 顶点阶段探针场景（ADR-0022 §2「序 3」欠的那一笔）。
+//
+// ## 结论（2026-11-19，`模拟器已验证`）
+//
+// `Custom Function` **可以**在顶点着色器阶段求值：把它接到 `Geometry Modifier`
+// （`ND_geometrymodifier_vertexshader`）的 `color` 端口，写进顶点色的插值通道，
+// 片元再用 `Geom Color`（`ND_geomcolor_color3`）读回来 —— 全链路通。
+//
+// ## 唯一正确的 material 端口名
+//
+// ```usda
+// token outputs:spatial:vertex.connect = <.../GeometryModifier.outputs:out>
+// ```
+//
+// 前缀是 **`spatial:`**，不是 `mtlx:`。依据 = 编辑器自带
+// `SpatialEditor/resources/builtin/scenes/default_shadergraph.usda`：
+//
+// ```usda
+// token outputs:mtlx:surface.connect = </Root/Material/PreviewSurface.outputs:out>
+// token outputs:spatial:vertex
+// ```
+//
+// **写错前缀的代价**（本探针 2026-11-19 实测）：`outputs:mtlx:vertex` /
+// `outputs:mtlx:vertexshader` / `outputs:mtlx:modifier` 三种写法都会让
+// **整份材质从 bundle 里静默消失**（`AssetInfo.json` 不再列它，`pack` 仍退出码 0），
+// 或者被错接到 `surfaceshader`（mtlx 里能看到 `surfaceshader nodename="GeometryModifier"`）。
+// 已证伪的那两份材质已删除，只留这一份正确写法。
+//
+// ## 判据（为什么顶点 hash 能区分阶段）
+//
+// 顶点阶段函数 `vertexProbe`（见 `../Assets/vertexProbe.glsl`）：
+// 输入 object 空间位置与法线，输出 `color4`（r = 逐顶点 hash、g = 法线 y 编码、b = 0.25 哨兵）。
+//
+//   | 实际执行阶段 | 出图形态 |
+//   | --- | --- |
+//   | 顶点（实测结果） | 面内**平滑线性渐变**，只有一条对角分界 |
+//   | 片元（若被降级） | `floor(position * 4.0)` 在面内切出 **2×2 硬色块** |
+//   | 完全没生效 | 网格自带顶点色（本探针传纯白） |
+//
+// 实测证据（模拟器截图 A/B 差异区，`模拟器已验证`）：
+// 面内 r 通道相邻差中位 4 / 90 分位 14（平滑），无 2×2 硬格；
+// sRGB 均值 (150, 188, 131) 对应线性 (0.30, 0.50, 0.25)——b 正好是哨兵 0.25、
+// g 正好是侧面法线 `0*0.5+0.5 = 0.5`。
+//
+// ## 前提条件（引擎侧硬约束）
+//
+// `Geometry Modifier` 写 `color` 需要网格**本身带顶点色属性**
+// （`mx_geometrymodifier_vertexshader.glsl` 里 `#if defined(HAS_ATTRIBUTE_COLOR)`）。
+// UV 通道同理需要 `HAS_ATTRIBUTE_UV0..7` —— 当前 `MeshModel` 不暴露 UV，所以
+// **Color 是唯一可用的插值通道**。
+def Xform "Root"
+{
+    reorder nameChildren = ["VertexStageA"]
+
+    def Plane "VertexStageA" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/VertexStageA/VertexStageMaterialA>
+        double width = 1
+        float3 xformOp:scale = (0.6, 0.6, 0.6)
+        float3 xformOp:translate = (-0.8, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "VertexStageMaterialA" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            // 正确端口名：`outputs:spatial:vertex`（依据 = 编辑器自带的
+            // `SpatialEditor/resources/builtin/scenes/default_shadergraph.usda`：
+            //   token outputs:mtlx:surface.connect = <.../PreviewSurface.outputs:out>
+            //   token outputs:spatial:vertex
+            // 前缀不是 mtlx: —— 这解释了 `mtlx:vertex` / `mtlx:vertexshader` /
+            // `mtlx:modifier` 三个候选为什么都失败：都被当成 surface 通道。）
+            reorder properties = ["outputs:mtlx:surface", "outputs:spatial:vertex"]
+            token outputs:mtlx:surface.connect = </Root/VertexStageA/VertexStageMaterialA/UnlitSurface.outputs:out>
+            token outputs:spatial:vertex.connect = </Root/VertexStageA/VertexStageMaterialA/GeometryModifier.outputs:out>
+
+            // object 空间位置（米）：顶点阶段函数的参数来源。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            // object 空间法线：验证法线通道在顶点阶段同样可用。
+            def Shader "Normal"
+            {
+                uniform token info:id = "ND_normal_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "outputs:Default_2"]
+
+                // 1 = position（连线，不进参数表）
+                vector3f inputs:Default
+                vector3f inputs:Default.connect = </Root/VertexStageA/VertexStageMaterialA/Position.outputs:out>
+
+                // 2 = normal（连线，不进参数表）
+                vector3f inputs:Default_1
+                vector3f inputs:Default_1.connect = </Root/VertexStageA/VertexStageMaterialA/Normal.outputs:out>
+
+                string inputs:functionName = "vertexProbe"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/vertexProbe.glsl@
+                asset inputs:sourceFile.connect = None
+                // 3 = color4（输出）：r = 逐顶点 hash，g = 法线 y 编码，b = 哨兵 0.25
+                color4f outputs:Default_2
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            // 顶点着色器阶段：把自定义函数的 color4 写进顶点色的插值通道。
+            def Shader "GeometryModifier"
+            {
+                uniform token info:id = "ND_geometrymodifier_vertexshader"
+                color4f inputs:color.connect = </Root/VertexStageA/VertexStageMaterialA/CustomFunction.outputs:Default_2>
+                token outputs:out
+            }
+
+            // 片元侧读回顶点色（`Geom Color`，ND_geomcolor_color3）。
+            def Shader "GeomColor"
+            {
+                uniform token info:id = "ND_geomcolor_color3"
+                int inputs:index = 0
+                color3f outputs:out
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/VertexStageA/VertexStageMaterialA/GeomColor.outputs:out>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

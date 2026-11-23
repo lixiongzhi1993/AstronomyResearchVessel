@@ -15,6 +15,13 @@
 | 兼容联接 | `C:\Users\MSI1\AppData\Local\PICO\sdk` → Junction → `E:\PicoKnowledge\pico-sdk` |
 | CLI 环境记录 | `E:\PicoKnowledge\pico-cli-knowledge\.pico-env.json`<br>`{"agentVaultWorkspace":"6.1/agent-vault/spatial","version":"6.1","platform":"spatial"}` |
 
+**2026-11-14 本机补充**（旧表是第一台机器的路径，这里已经不存在 `E:\PicoKnowledge`）：
+`pico-cli` 0.7.0 的 `knowledge pull` 把 **agent-vault 6.2.1**（9.64 MB）装到
+`%LOCALAPPDATA%\PICO\sdk\6.2\agent-vault`。6.1 语料仍在同级的 `sdk\6.1`。
+仓库里的 `docs/pico-cli-corpus/` 还是 6.1 副本，没有把 6.2 正文抄进来。
+6.2 相对 6.1 与本项目有关的一条：空间网格 / 平面检测新增运行时权限，见
+[`../pico-emulator/05-observed-limits.md`](../pico-emulator/05-observed-limits.md) **C66**。
+
 **为什么要有 Junction**：`pico-cli` 默认把语料写到 `%LOCALAPPDATA%\PICO\sdk`，
 不听 `--projectRoot`（那只控制 `.pico-env.json` 的位置）。
 把实体搬到 E 盘、再用目录联接把原路径指回去，两边都满足：
@@ -32,7 +39,7 @@
 npx -y @picoxr/pico-cli@latest knowledge pull
 
 # 指定版本
-npx -y @picoxr/pico-cli@0.6.1 knowledge pull 6.1 --platform spatial `
+npx -y @picoxr/pico-cli@0.7.0 knowledge pull 6.1 --platform spatial `
   --projectRoot "E:\PicoKnowledge\pico-cli-knowledge"
 ```
 
@@ -117,8 +124,52 @@ rg -n "MeshInstancesResource" "$V\sample-snippets"
 | `knowledge server` | 起一个 MCP server 暴露语料 | 可选；本目录的 Markdown 已够用 |
 | `emulator list` | 只列 `%USERPROFILE%\.pico\avd` 下的 AVD | ❌ 我们没用它建的模拟器 |
 | `perf live run -app <pkg>` | 拿 App/Sys FPS、CPU、GPU、GPU 频率与温度 | ⏳ 真机阶段再用 |
+| `editor install --editor-version 6.2` | 装 Spatial Editor（`spatialbundle.exe` 来源） | ✅ 已用，但**会假失败**，见下 |
 | `setup` | 给 AI 宿主装提示词与 MCP | ❌ 会写全局配置，没必要 |
+
+**`editor install` 的假失败（本机已验证，2026-11-14）**：日志先打印
+`Successfully installed editor to C:\Users\<用户>\.pico\6.2\editor`，随后仍报
+`Error: ... version 6.2 was not discovered under PICO_HOME` 并以**退出码 3** 结束。
+实际已装好（`spatialbundle.exe` 61.6 MB，`pack` 可跑）。判断标准是
+`spatialbundle pack` 能否跑通，**不看 CLI 退出码**；详见
+[`../pico-emulator/06-api-surface.md`](../pico-emulator/06-api-surface.md) §4.0.3。
 
 **环境提醒**：跑 `pico-cli` 前把 `ANDROID_HOME` 指向 **`E:\AndroidDev\sdk`**
 （有 platform 35），不要指向 `E:\AndroidDev\pico-sdk`（那是模拟器运行时，只有 android-34）。
 见 [`../pico-emulator/02-environment.md`](../pico-emulator/02-environment.md) §1.3。
+
+## 5. `spatialbundle pack`：单材质编译失败是"跳过"，不是"失败"（模拟器已验证，2026-11-17）
+
+**事实**：`spatialbundle.exe pack` 对**单个材质**的着色器编译失败**不报错**。
+
+- 退出码仍是 **0**，构建日志不出现任何 error / warning；
+- 该材质的 `shader`（`.shader.data`）与 `materialinstance`（`.materialinstance.data`）**条目不写进 bundle**，
+  但场景 / 网格条目照常写入；
+- 运行时表现：`ShaderGraphMaterial.loadFromAssetBundle(...)` 抛
+  `ResourceLoadingException: {error code: NO_ENTRY, message: No entry for path: <场景>/<节点>/<材质名>}`；
+  Kotlin 侧的"槽位建满 N/N"计数**照样是满的**（计数的是槽位、不是材质），
+  于是日志看起来一切正常，画面上**这个材质的东西整个不画**（本例：24 块地形消失，只剩天空穹顶）。
+
+**证据（本机，2026-11-17）**：`terrainChunk.glsl` 被 PowerShell `Set-Content -Encoding utf8`
+写入 **UTF-8 BOM**（`EF BB BF`）之后重打包：
+
+| 量 | 正常 | 带 BOM |
+| --- | --- | --- |
+| `editor-asset.bundle` 体积 | **585 051 B** | **423 880 B** |
+| bundle 内该材质条目 | 有 | 无 |
+| `pack` 退出码 | 0 | **0** |
+| 构建日志 | 无错误 | **无错误** |
+| 运行时 | `着色=24/24`、地面可见 | `NO_ENTRY`、地面消失 |
+
+去掉 BOM（`[System.IO.File]::WriteAllText(..., New-Object System.Text.UTF8Encoding($false))`）
+重建后体积回到 585 051 B、`pm path` 拉出的 APK 内 bundle 与构建产物 sha256 相同、地面回来。
+
+**影响**：
+1. **bundle 体积是唯一可靠的构建期判据** —— 每次重打包对比字节数，掉到 4xx KB 级就是缺材质；
+2. 在 Windows 上写 GLSL / `.usda` / `.mtlx` **一律用无 BOM 的 UTF8**，
+   `Set-Content -Encoding utf8`（PS 5.1）与 `Out-File` 默认都会带 BOM；
+3. "改了着色器画面没变"要先分两种：**体积不变** = §3 的缓存问题；
+   **体积变小** = 本节（材质被跳过）；**体积变大且画面出现标记色** = 改动生效；
+4. 这条与 §3.1 的"端口留空会让材质静默退化成空壳"同型：`pack` 对材质级错误一律静默。
+
+追踪记录：`docs/bugs/BUG-0124-silent-material-drop-on-shader-compile-failure.md`。

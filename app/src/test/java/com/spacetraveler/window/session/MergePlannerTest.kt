@@ -23,7 +23,7 @@ import org.junit.Test
  * 1. 只有**吸附在墙上**才能融合（D9）；
  * 2. 融合吃掉的是**整组重叠**的舷窗，不是只吃掉触发的那一扇（D7）；
  * 3. 样式**以真实舷窗为准**（D12）；
- * 4. 融合后重心**出墙**就要降级为"脱离墙面"，下次融合失败（D10）。
+ * 4. 融合后重心**出墙**就**拒绝这次融合**（D10 于 2026-11-24 修订：不再产出 `host = null` 的悬空窗）。
  */
 class MergePlannerTest {
 
@@ -97,7 +97,6 @@ class MergePlannerTest {
         // 并集 = [-1, 0.5] × [-0.5, 0.5] = 1.5 m²，重心 x = -0.25
         assertEquals(1.5f, polygonArea(plan.mergedRecord.outline), 1e-3f)
         assertEquals(-0.25f, polygonCentroid(plan.mergedRecord.outline).x, 1e-3f)
-        assertTrue(plan.centroidInsideWall)
         assertEquals(host, plan.mergedRecord.host)
     }
 
@@ -185,19 +184,47 @@ class MergePlannerTest {
     }
 
     @Test
-    fun `a merged porthole whose centroid leaves the wall becomes detached`() {
+    fun `a merge whose centroid leaves the wall is refused instead of producing a floating window`() {
         // 两个 1 × 1 的窗拼在墙右侧，合起来的重心 x ≈ 2.55，超出 halfWidth = 2
         val real = realRecord(1, 1.8f, 0f, 2.8f, 1f)
         val virtual = virtualRecord(2, 2.3f, 0f, 3.3f, 1f)
 
-        val plan = MergePlanner.plan(listOf(real, virtual), triggerId = 2, newId = 9)!!
+        assertNull(MergePlanner.plan(listOf(real, virtual), triggerId = 2, newId = 9))
+        assertEquals(
+            MergeRefusal.CENTROID_OUT_OF_WALL,
+            MergePlanner.refusal(listOf(real, virtual), triggerId = 2),
+        )
+    }
 
-        assertTrue(!plan.centroidInsideWall)
-        assertNull(plan.mergedRecord.host)
-        // 形状本身仍然生成（本次融合成功），只是下一次融合会失败
-        assertEquals(PortholeState.REAL, plan.mergedRecord.state)
-        // 并集 = [1.8, 3.3] × [0, 1] = 1.5 m²
-        assertEquals(1.5f, polygonArea(plan.mergedRecord.outline), 1e-3f)
-        assertTrue(polygonCentroid(plan.mergedRecord.outline).x > host.halfWidthM)
+    @Test
+    fun `each refusal reason is reported instead of a silent null`() {
+        val real = realRecord(1, -1f, -0.5f, 0f, 0.5f)
+        val editing = virtualRecord(2, -0.5f, -0.5f, 0.5f, 0.5f, state = PortholeState.EDITING)
+        val floating = virtualRecord(3, -0.5f, -0.5f, 0.5f, 0.5f, host = null)
+        val virtualA = virtualRecord(4, -0.5f, -0.5f, 0.5f, 0.5f)
+        val virtualB = virtualRecord(5, -0.2f, -0.5f, 0.8f, 0.5f)
+
+        assertEquals(MergeRefusal.TRIGGER_MISSING, MergePlanner.refusal(listOf(real), triggerId = null))
+        assertEquals(
+            MergeRefusal.TRIGGER_MISSING,
+            MergePlanner.refusal(listOf(real), triggerId = 99),
+        )
+        assertEquals(
+            MergeRefusal.TRIGGER_NOT_CONFIRMED,
+            MergePlanner.refusal(listOf(real, editing), triggerId = 2),
+        )
+        assertEquals(
+            MergeRefusal.TRIGGER_IS_REAL,
+            MergePlanner.refusal(listOf(real, virtualA), triggerId = 1),
+        )
+        assertEquals(
+            MergeRefusal.TRIGGER_FLOATING,
+            MergePlanner.refusal(listOf(real, floating), triggerId = 3),
+        )
+        // 两扇虚拟窗互相重叠、但组内没有真实窗：不凭空造真实窗
+        assertEquals(
+            MergeRefusal.NO_REAL_MEMBER,
+            MergePlanner.refusal(listOf(virtualA, virtualB), triggerId = 4),
+        )
     }
 }
