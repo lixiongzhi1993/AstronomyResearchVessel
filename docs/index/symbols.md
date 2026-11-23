@@ -9,9 +9,9 @@
 
 ## 统计
 
-- 文件：906
-- 声明：9208（类/对象 1480 · 函数 4855 · 顶层常量 2873）
-- 模块：32
+- 文件：921
+- 声明：9336（类/对象 1518 · 函数 4903 · 顶层常量 2915）
+- 模块：33
 
 ## `app`（1 文件 · 3 声明）
 
@@ -2072,6 +2072,248 @@
 | 333 | val | `reason` | reason · drive |  |
 | 334 | val | `requiresCharge` | requires · charge · drive |  |
 | 335 | val | `speedAtShiftKmPerSecond` | speed · shift · per · second · drive |  |
+
+## `egress`（13 文件 · 123 声明）
+
+### `SurfaceShipRig.kt`
+
+`app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt`
+
+> 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 29 | val | `TAG_SURFACE_SHIP` | tag · surface · ship · 日志标签 · 一次筛出 · egress | 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。 |
+| 32 | val | `SHIP_ASSET` | ship · asset · 飞船整机 · egress | 飞船整机在 APK assets 里的路径（来源与尺寸见 `app/src/main/assets/starship/… |
+| 40 | val | `DEPLOY_ANIMATION_NAME` | deploy · animation · name · egress | 停靠姿态才播的动画名。 |
+| 43 | val | `HATCH_RING_INNER_RADIUS_M` | hatch · ring · inner · radius · 出舱口光环 · 半径 · egress | 出舱口光环的内 / 外半径（米）。 |
+| 44 | val | `HATCH_RING_OUTER_RADIUS_M` | hatch · ring · outer · radius · egress |  |
+| 47 | val | `PILLAR_COLOR` | pillar · color · 加法混合下不参 · 强度写 · egress | 接引光柱与出舱口光环的浅蓝色（加法混合下不参与 alpha，强度写在 RGB）。 |
+| 72 | class | `SurfaceShipRig` | surface · ship · rig · 飞船整机 · 加载 · 接地摆放 · 起落架动画 · 接引光柱 · 出舱口光环 · egress | 飞船整机**在地表场景里的适配层：加载、接地摆放、起落架动画、接引光柱、出舱口光环。 |
+| 73 | val | `root` | root · egress |  |
+| 74 | val | `pillarMesh` | pillar · mesh · egress |  |
+| 75 | val | `pillarMaterial` | pillar · material · egress |  |
+| 76 | val | `ringMesh` | ring · mesh · egress |  |
+| 77 | val | `ringMaterial` | ring · material · egress |  |
+| 78 | val | `pillars` | pillars · egress |  |
+| 79 | val | `rings` | rings · egress |  |
+| 80 | val | `skeletonRoots` | skeleton · roots · egress |  |
+| 81 | val | `deployAnimation` | deploy · animation · egress |  |
+| 114 | fun | `SurfaceShipRig.applyContent` | apply · content · 一次性写入整机 · 光柱 · SurfaceShipRig · egress | 按 [EgressSceneContent] 一次性写入整机 / 光柱 / 光环的可见性。 |
+| 144 | fun | `SurfaceShipRig.place` | place · 飞船摆到地面 · SurfaceShipRig · egress | 把飞船摆到地面上，并同步重算三根光柱的跨度。 |
+| 179 | fun | `SurfaceShipRig.playDeployOnce` | play · deploy · once · 播一次 · 起落架放 · SurfaceShipRig · egress | 播一次 `LandingGear_Deploy`（起落架放下）。 |
+| 219 | fun | `SurfaceShipRig.close` | close · SurfaceShipRig · egress | 释放实体与自建资源。 |
+| 240 | fun | `SurfaceShipRig.updatePillar` | update · pillar · SurfaceShipRig · egress | 重算一根光柱的位置、长度与可见性。 |
+| 282 | fun | `load` | load · 初始不可见 · egress | 加载整机并挂进场景（**初始不可见**）。 |
+| 303 | fun | `build` | build · 找出骨骼根 · 动画 · 建光柱 · 光环 · 挂进场景 · egress | 把已加载的实体装配成整机 rig：找出骨骼根与 Deploy 动画、建光柱 / 光环、挂进场景。 |
+| 392 | fun | `findAnimationByName` | find · animation · name · 骨骼根上按名字找 · 动画 · egress | 在骨骼根上按名字找 Deploy 动画。 |
+| 403 | fun | `transformOf` | transform · 取实体变换组件 · 实体没建成 · egress | 取实体变换组件；`null` = 平台没给（实体没建成）。 |
+| 407 | fun | `yawQuaternion` | yaw · quaternion · 偏航四元数 · 弧度 · egress | 绕 +Y 的偏航四元数（弧度）。 |
+| 413 | fun | `setEntityVisible` | set · entity · visible · 单实体显隐 · egress | 单实体显隐（`ModelComponent` 不在根上时是空操作，见 [setSubtreeVisible]）。 |
+| 425 | fun | `setSubtreeVisible` | set · subtree · visible · 整棵子树显隐 · egress | 整棵子树显隐。 |
+| 443 | fun | `hatchRingMeshModel` | hatch · ring · mesh · model · 圆环 · 平面 · 两根圆 · 法线 · egress | 出舱口光环的几何：XZ 平面上的**圆环**（内 / 外两根圆，法线 +Y）。 |
+| 482 | fun | `hatchRingBoundingBox` | hatch · ring · bounding · box · 光环包围盒 · 本地坐标 · 覆盖外圈 · 余量方便剔除判定 · egress | 光环包围盒（本地坐标）：覆盖外圈，Y 给 1 cm 余量方便剔除判定。 |
+
+### `EgressGate.kt`
+
+`app/src/main/java/com/spacetraveler/egress/EgressGate.kt`
+
+> 传送门此刻能做什么（UI 只读这个，不自己算）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `EgressAvailability` | egress · availability · 不自己算 | 传送门此刻能做什么（UI 只读这个，不自己算）。 |
+| 38 | interface | `EgressRequestResult` | egress · request · result | 一次请求的回执。 |
+| 40 | class | `EgressRequestResult.Accepted` | accepted · 受理 · EgressRequestResult · egress | 受理；`next` 是立刻进入的过渡阶段。 |
+| 43 | class | `EgressRequestResult.Refused` | refused · 拒绝 · EgressRequestResult · egress | 拒绝；`message` 是可以直接给玩家看的一句话。 |
+| 69 | interface | `EgressGate` | egress · gate · 唯一入口 · 出舱 · 回舱 | 出舱 / 回舱的**唯一入口**（`design/egress.md` §3.5）。 |
+| 72 | fun | `EgressGate.availability` | availability · 回舱 · 不自己算 · EgressGate · egress | 当前能不能出舱 / 回舱；UI 只读这个，不自己算。 |
+| 80 | fun | `EgressGate.request` | request · 请求出舱 · 回舱 · EgressGate · egress | 请求出舱 / 回舱。 |
+| 89 | object | `EgressMessages` | egress · messages | 把拒绝原因翻成给玩家看的一句话。 |
+| 92 | fun | `EgressMessages.text` | text · 玩家可读文案 · EgressMessages · egress | 拒绝原因 → 玩家可读文案。 |
+| 110 | fun | `egressAvailabilityOf` | egress · availability · 纯函数 · 适配层 | 由 [EgressConditions] 计算传送门可用性（纯函数，适配层与 UI 共用）。 |
+
+### `EgressPhase.kt`
+
+`app/src/main/java/com/spacetraveler/egress/EgressPhase.kt`
+
+> 出舱状态（**只有一个写者**：组合根里的出舱控制器）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 17 | class | `EgressPhase` | egress · phase · 只有一个写者 · 出舱状态 · 有一个写者 | 出舱状态（**只有一个写者**：组合根里的出舱控制器）。 |
+| 32 | class | `EgressAction` | egress · action · 出舱 | 出舱 / 回舱的动作。 |
+| 41 | class | `EgressRefusal` | egress · refusal | 请求被拒绝的原因；每一种都要能映射成一句给玩家看的话（见 [EgressGate]）。 |
+| 65 | interface | `EgressDecision` | egress · decision | 一次请求的判定结果。 |
+| 67 | class | `EgressDecision.Accepted` | accepted · 受理 · EgressDecision · egress | 受理，并给出进入的下一个阶段。 |
+| 70 | class | `EgressDecision.Refused` | refused · 未改变 · 拒绝 · 回执 · 文案 · EgressDecision · egress | 拒绝；`reason` 用于回执与 UI 文案，`phase` 是**未改变**的当前阶段。 |
+| 83 | class | `EgressConditions` | egress · conditions · 请求出舱 | 请求出舱 / 回舱时能读到的全部前置条件。 |
+| 84 | val | `docked` | docked · egress |  |
+| 85 | val | `standingInPortal` | standing · portal · egress |  |
+| 86 | val | `terrainStandability` | terrain · standability · egress |  |
+| 87 | val | `atReturnPoint` | return · point · egress |  |
+| 96 | object | `EgressStateMachine` | egress · state · machine · 出舱状态机 · 纯函数 | 出舱状态机（纯函数）。 |
+| 104 | fun | `EgressStateMachine.request` | request · 处理一次出舱 · 回舱请求 · EgressStateMachine · egress | 处理一次出舱 / 回舱请求。 |
+| 118 | fun | `EgressStateMachine.requestEgress` | request · egress · EgressStateMachine |  |
+| 134 | fun | `EgressStateMachine.requestReturn` | request · return · EgressStateMachine · egress |  |
+| 157 | fun | `EgressStateMachine.afterTransition` | after · transition · EgressStateMachine · egress | 过渡结束后的落点阶段。 |
+
+### `EgressPlacement.kt`
+
+`app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt`
+
+> 水平面上的一点（**米**）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 18 | class | `HorizontalPoint` | horizontal · point · egress | 水平面上的一点（**米**）。 |
+| 21 | fun | `HorizontalPoint.distanceTo` | distance · HorizontalPoint · egress | 到另一点的水平距离（米）。 |
+| 24 | fun | `HorizontalPoint.plus` | plus · 两点相加 · 落点 · 移量 · HorizontalPoint · egress | 两点相加（用于"落点 + 外移量"）。 |
+| 28 | fun | `HorizontalPoint.minus` | minus · 两点相减 · 指向 · 位移 · HorizontalPoint · egress | 两点相减（`a - b` = 从 b 指向 a 的位移）。 |
+| 32 | fun | `HorizontalPoint.times` | times · 沿单位方向外移 · HorizontalPoint · egress | 乘以标量（用于沿单位方向外移）。 |
+| 40 | fun | `HorizontalPoint.normalizedOrNull` | normalized · null · 单位化 · 长度接近 · 返回 · HorizontalPoint · egress | 单位化；长度接近 0 时返回 `null`。 |
+| 53 | class | `TerrainStandability` | terrain · standability · egress | 出舱落点的地形可站立性。 |
+| 65 | class | `OutwardShiftReason` | outward · shift · reason · egress | 外移原因：日志要能说清是哪条判据没满足。 |
+| 85 | class | `OutwardShift` | outward · shift · egress | 外移结果。 |
+| 86 | val | `point` | point · egress |  |
+| 87 | val | `shiftM` | shift · egress |  |
+| 88 | val | `reason` | reason · egress |  |
+| 89 | val | `satisfied` | satisfied · egress |  |
+| 98 | object | `EgressPlacement` | egress · placement · 纯函数 · 集合 | 出舱落点与回舱判定的**纯函数**集合（不 import SDK，JVM 可测）。 |
+| 142 | fun | `EgressPlacement.isStandingInPortal` | standing · portal · EgressPlacement · egress | 玩家是否站在传送门里（用于 `EgressAvailability.ARMED`）。 |
+| 161 | fun | `EgressPlacement.landingPoint` | landing · point · 竖直投影 · 坐标 · EgressPlacement · egress | 出舱口在水平面上的**竖直投影**（米，Stage 坐标）。 |
+| 181 | fun | `EgressPlacement.tailDirection` | tail · direction · 船尾方向 · 水平单位向量 · 坐标 · EgressPlacement · egress | 船尾方向（水平单位向量，Stage 坐标）。 |
+| 201 | fun | `EgressPlacement.outwardShift` | outward · shift · 机腹净空不足 · EgressPlacement · egress | 机腹净空不足时，沿机身纵向外移落点。 |
+| 242 | fun | `EgressPlacement.worldShift` | world · shift · 世界平移量 · 地表世界根平移到 · EgressPlacement · egress | 世界平移量（米）：把地表世界根平移到"光柱落点正好在玩家脚下"。 |
+| 250 | fun | `EgressPlacement.isAtReturnPoint` | return · point · 光柱落点 · EgressPlacement · egress | 玩家是否在回舱范围内（光柱落点 0.6 m 内）。 |
+| 265 | fun | `EgressPlacement.standability` | standability · 坡度 · 有地形 · EgressPlacement · egress | 落点能不能站：坡度 ≤ 35° 且有地形。 |
+| 280 | fun | `EgressPlacement.outwardShiftLogLine` | outward · shift · log · line · 追到 · 模型没长好 · EgressPlacement · egress | 外移的日志行：**必须**可读，能追到"模型没长好"。 |
+
+### `EgressScenePolicy.kt`
+
+`app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt`
+
+> 两个**互斥**的渲染场景（不是两个楼层，也不是同一空间的两半）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 12 | class | `EgressScene` | egress · scene · 互斥 · 两个 · 渲染场景 | 两个**互斥**的渲染场景（不是两个楼层，也不是同一空间的两半）。 |
+| 30 | class | `EgressSceneContent` | egress · scene · content · 渲染预算 · 白名单 | 一个场景里允许出现的全部内容（渲染预算的"白名单"）。 |
+| 31 | val | `cabinRoom` | cabin · room · egress |  |
+| 32 | val | `portal` | portal · egress |  |
+| 33 | val | `shipHull` | ship · hull · egress |  |
+| 34 | val | `lightPillarCount` | light · pillar · count · egress |  |
+| 35 | val | `surfaceTerrain` | surface · terrain · egress |  |
+| 36 | val | `avatar` | avatar · egress |  |
+| 65 | object | `EgressScenePolicy` | egress · scene · policy · 哪个阶段、在哪个场景、允许画什么 · 场景内容策略 · 哪个阶段 · 哪个场景 · 允许画什么 | 场景内容策略：**哪个阶段、在哪个场景、允许画什么**。 |
+| 75 | fun | `EgressScenePolicy.contentFor` | content · for · EgressScenePolicy · egress | 计算某场景在某阶段允许的内容。 |
+| 113 | fun | `EgressScenePolicy.litPillarCount` | lit · pillar · count · EgressScenePolicy · egress | 联机时该点亮几根光柱。 |
+| 121 | fun | `EgressScenePolicy.litPillarSlots` | lit · pillar · slots · 标即槽位 · EgressScenePolicy · egress | 该点亮的槽位（下标即槽位）。 |
+
+### `HatchAnchor.kt`
+
+`app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt`
+
+> 一个出舱口在**飞船局部坐标**里的锚点（米）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `HatchAnchor` | hatch · anchor · 飞船局部坐标 · 一个出舱口 · egress | 一个出舱口在**飞船局部坐标**里的锚点（米）。 |
+| 15 | val | `slot` | slot · egress |  |
+| 16 | val | `label` | label · egress |  |
+| 17 | val | `xM` | egress |  |
+| 18 | val | `yM` | egress |  |
+| 19 | val | `zM` | egress |  |
+| 50 | object | `HatchAnchors` | hatch · anchors · 三个出舱口 · 单机默认口 · egress | 三个出舱口 + 单机默认口。 |
+| 86 | fun | `HatchAnchors.forSlot` | for · slot · 按玩家槽位取锚点 · HatchAnchors · egress | 按玩家槽位取锚点；越界一律回退到中间口。 |
+
+### `LightPillar.kt`
+
+`app/src/main/java/com/spacetraveler/egress/LightPillar.kt`
+
+> 接引光柱在**飞船局部坐标**里的竖直跨度（米）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 28 | class | `LightPillarSpan` | light · pillar · span · 飞船局部坐标 · 接引光柱 · egress | 接引光柱在**飞船局部坐标**里的竖直跨度（米）。 |
+| 29 | val | `lengthM` | length · egress |  |
+| 30 | val | `centerLocalYM` | center · local · egress |  |
+| 31 | val | `topWorldYM` | top · world · egress |  |
+| 32 | val | `bottomWorldYM` | bottom · world · egress |  |
+| 46 | object | `LightPillar` | light · pillar · 设计见 · egress | 接引光柱的几何口径（设计见 `docs/design/egress.md` §2.2）。 |
+| 74 | fun | `LightPillar.span` | span · LightPillar · egress | 算一根光柱的跨度。 |
+| 99 | fun | `LightPillar.spanLogLine` | span · log · line · 调试口令 · LightPillar · egress | 光柱跨度的日志行（调试口令 `egress status` 用）。 |
+
+### `ShipLandingPose.kt`
+
+`app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt`
+
+> 飞船在**地表世界**里的放置姿态（纯数据，不碰 SDK）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `ShipPose` | ship · pose · 地表世界 · 飞船 · 纯数据 · 不碰 · egress | 飞船在**地表世界**里的放置姿态（纯数据，不碰 SDK）。 |
+| 14 | val | `originHeightM` | origin · height · egress |  |
+| 15 | val | `yawRadians` | yaw · radians · egress |  |
+| 16 | val | `pitchRadians` | pitch · radians · egress |  |
+| 17 | val | `rollRadians` | roll · radians · egress |  |
+| 43 | object | `ShipLandingPose` | ship · landing · pose · 地形接触面高度 · egress | 把"地形接触面高度"换算成飞船的放置姿态。 |
+| 51 | fun | `ShipLandingPose.of` | ShipLandingPose · egress | 由地形接触面高度构造飞船姿态。 |
+| 72 | fun | `ShipLandingPose.gearContactHeightM` | gear · contact · height · 接触高度 · 起落架 · ShipLandingPose · egress | 起落架的**接触高度**（米）。 |
+| 75 | fun | `ShipLandingPose.noseGearFloatM` | nose · gear · float · 低点贴地 · 实测约 · ShipLandingPose · egress | 只让最低点贴地时，前起落架会离地多高（米，实测约 0.230 m）。 |
+| 78 | fun | `ShipLandingPose.rightGearFloatM` | right · gear · float · 低点贴地 · 实测约 · ShipLandingPose · egress | 只让最低点贴地时，右主起落架会离地多高（米，实测约 0.017 m）。 |
+
+### `EgressPhaseTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/egress/EgressPhaseTest.kt`
+
+> [EgressStateMachine]：**只有一个写者**的状态迁移。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `EgressPhaseTest` | egress · phase · test · 只有一个写者 · 有一个写者 · 状态迁移 | [EgressStateMachine]：**只有一个写者**的状态迁移。 |
+
+### `EgressPlacementTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/egress/EgressPlacementTest.kt`
+
+> [EgressPlacement]：站立判定 / 落点 / 外移 / 世界平移 / 回舱半径 / 可站立性。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `EgressPlacementTest` | egress · placement · test · 站立判定 · 落点 · 世界平移 · 回舱半径 · 站立性 | [EgressPlacement]：站立判定 / 落点 / 外移 / 世界平移 / 回舱半径 / 可站立性。 |
+| 219 | object | `EgressPlacementTest.ShipLandingGearForTest` | ship · landing · gear · for · test · 避免 · EgressPlacementTest · egress | 测试里只用一个常量，避免把 `ShipLandingGear` 的整条依赖拖进本用例。 |
+
+### `EgressScenePolicyTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/egress/EgressScenePolicyTest.kt`
+
+> [EgressScenePolicy]：**舱内永不画飞船、出舱后才见飞船**。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 15 | class | `EgressScenePolicyTest` | egress · scene · policy · test · 舱内永不画飞船、出舱后才见飞船 · 舱内永不画飞船 | [EgressScenePolicy]：**舱内永不画飞船、出舱后才见飞船**。 |
+
+### `LightPillarTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/egress/LightPillarTest.kt`
+
+> [LightPillar] 的几何口径。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `LightPillarTest` | light · pillar · test · 几何口径 · egress | [LightPillar] 的几何口径。 |
+| 75 | fun | `LightPillarTest.spanOrFail` | span · fail · 者不返回非空值 · 拿不到后续 · LightPillarTest · egress | `requireNotNull` 而不是 JUnit 的 `assertNotNull`：后者不返回非空值，拿不到后续… |
+
+### `ShipLandingPoseTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/egress/ShipLandingPoseTest.kt`
+
+> [ShipLandingPose]：**驾驶舱 5 m 不参与飞船摆放**。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `ShipLandingPoseTest` | ship · landing · pose · test · 驾驶舱 5 m 不参与飞船摆放 · 驾驶舱 · egress | [ShipLandingPose]：**驾驶舱 5 m 不参与飞船摆放**。 |
 
 ## `flight`（34 文件 · 286 声明）
 
@@ -4153,7 +4395,7 @@
 | 26 | class | `HudSnapshotTest` | hud · snapshot · test | 面板内容成型的单测。 |
 | 29 | fun | `HudSnapshotTest.telemetry` | telemetry · 余字段走默认值 · HudSnapshotTest · hud | 最小可用的遥测快照（其余字段走默认值）。 |
 
-## `landing`（11 文件 · 67 声明）
+## `landing`（13 文件 · 72 声明）
 
 ### `LandingHologram.kt`
 
@@ -4219,9 +4461,9 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 48 | object | `LandingFootprint` | landing · footprint · 降落足迹 · 外接圆 · 降落区域 · 接圆 | 降落区域（**降落足迹**）：三个起落架接地点构成三角形的**外接圆**。 |
-| 112 | fun | `LandingFootprint.circumradiusM` | circumradius · 三点外接圆半径 · 输入同单位 · LandingFootprint · landing | 三点外接圆半径（与输入同单位）。 |
-| 131 | fun | `LandingFootprint.distance` | distance · 两点距离 · 同单位 · LandingFootprint · landing | 两点距离（同单位）。 |
+| 37 | object | `LandingFootprint` | landing · footprint · 降落足迹 · 外接圆 · 降落区域 · 接圆 | 降落区域（**降落足迹**）：三个起落架接地点构成三角形的**外接圆**。 |
+| 70 | fun | `LandingFootprint.circumradiusM` | circumradius · 三点外接圆半径 · 输入同单位 · LandingFootprint · landing | 三点外接圆半径（与输入同单位）。 |
+| 89 | fun | `LandingFootprint.distance` | distance · 两点距离 · 同单位 · LandingFootprint · landing | 两点距离（同单位）。 |
 
 ### `LandingReadout.kt`
 
@@ -4278,6 +4520,19 @@
 | 71 | fun | `ReactionSpeedLaw.nextHeightM` | next · height · ReactionSpeedLaw · landing | 一步之后还差多少米。 |
 | 90 | fun | `ReactionSpeedLaw.secondsToCoverM` | seconds · cover · 解析解 · ReactionSpeedLaw · landing | 从 [fromM] 米走完需要的秒数（解析解，只用于判据与文档，不参与逐帧推进）。 |
 
+### `ShipLandingGear.kt`
+
+`app/src/main/java/com/spacetraveler/landing/ShipLandingGear.kt`
+
+> `starship_v1_rigged.glb` 在**起落架放下姿态**下的实测几何（飞船局部坐标，米）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 29 | object | `ShipLandingGear` | ship · landing · gear · 起落架放下姿态 · 实测几何 · 飞船局部坐标 | `starship_v1_rigged.glb` 在**起落架放下姿态**下的实测几何（飞船局部坐标，米）。 |
+| 39 | class | `ShipLandingGear.Contact` | contact · 飞船局部坐标 · ShipLandingGear · landing | 一个起落架的接地点（飞船局部坐标，米）。 |
+| 100 | fun | `ShipLandingGear.originHeightM` | origin · height · 飞船原点的高度 · 换算成 · 坐标 · ShipLandingGear · landing | 把"最低接地点要落在地形接触面上"换算成**飞船原点的高度**（米，Stage 坐标）。 |
+| 112 | fun | `ShipLandingGear.floatHeightM` | float · height · 最低 · 条腿贴地 · ShipLandingGear · landing | 只让**最低**那条腿贴地时，某个接地点会离地多高（米）。 |
+
 ### `LandingDescentTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/landing/LandingDescentTest.kt`
@@ -4308,8 +4563,8 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 27 | class | `LandingSiteTest` | landing · site · test · 判据 | [LandingSite] / [LandingFootprint] / [LandingDescent] 的判据（纯… |
-| 220 | fun | `LandingSiteTest.deepSeaDirection` | deep · sea · direction · 深海 · 扫出一处 · 方向 · 地形高 · LandingSiteTest · landing | 扫出一处**深海**方向（天体坐标系单位向量）：地形高 ≤ −[minDepthM]。 |
-| 247 | fun | `LandingSiteTest.patchOf` | patch · 一块人造足迹 · LandingSiteTest · landing | 一块人造足迹：中心 + [LandingSite.RING_COUNT] 环 × [LandingSite.SECTO… |
+| 218 | fun | `LandingSiteTest.deepSeaDirection` | deep · sea · direction · 深海 · 扫出一处 · 方向 · 地形高 · LandingSiteTest · landing | 扫出一处**深海**方向（天体坐标系单位向量）：地形高 ≤ −[minDepthM]。 |
+| 245 | fun | `LandingSiteTest.patchOf` | patch · 一块人造足迹 · LandingSiteTest · landing | 一块人造足迹：中心 + [LandingSite.RING_COUNT] 环 × [LandingSite.SECTO… |
 
 ### `ReactionSpeedLawTest.kt`（测试）
 
@@ -4320,6 +4575,16 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 15 | class | `ReactionSpeedLawTest` | reaction · speed · law · test · 判据 · 纯函数 · landing | [ReactionSpeedLaw] 的判据（纯函数，JVM 可测）。 |
+
+### `ShipLandingGearTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/landing/ShipLandingGearTest.kt`
+
+> [ShipLandingGear] 与 [LandingFootprint] 的**实测值锁**。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 18 | class | `ShipLandingGearTest` | ship · landing · gear · test · 实测值锁 | [ShipLandingGear] 与 [LandingFootprint] 的**实测值锁**。 |
 
 ## `lighting`（3 文件 · 19 声明）
 
@@ -10015,14 +10280,14 @@
 | 20 | val | `title` | title · 日志 · surface | 日志 / 调试面板用的中文名。 |
 | 22 | val | `hasRealTerrain` | has · real · terrain · 真实地形几何 · 立方球分块 · surface | 这一带是否有**真实地形几何**（立方球分块）。 |
 | 55 | object | `SurfaceBandSpec` | surface · band · spec · 角度边界 · 分带 · 回滞 · 淡入常量 | 分带的**角度边界**（度）与回滞、淡入常量。 |
-| 119 | fun | `SurfaceBandSpec.boundaryDeg` | boundary · deg · SurfaceBandSpec · surface | 第 [index] 带与第 [index]+1 带之间的角度边界（度）。 |
-| 137 | fun | `SurfaceBandSpec.boundaryRad` | boundary · rad · 弧度 · SurfaceBandSpec · surface | 同上，但直接给**弧度** —— 比较一律在这里做。 |
-| 149 | object | `SurfaceBandRules` | surface · band · rules · 纯函数选带 · 无回滞 | 无回滞的**纯函数选带**：只根据当前状态算出"物理上应该在哪一带"。 |
-| 159 | fun | `SurfaceBandRules.bandOf` | band · 无回滞 · SurfaceBandRules · surface | 按张角与高度选带（无回滞）。 |
-| 186 | class | `SurfaceBandSelector` | surface · band · selector · 回滞 · 分带选择器 · 唯一一处决定 · 地方 | 带**回滞**的分带选择器：唯一一处决定"现在在哪一带"的地方。 |
-| 208 | fun | `SurfaceBandSelector.update` | update · 推进一帧 · SurfaceBandSelector · surface | 推进一帧，返回本帧结束时的带。 |
-| 240 | fun | `SurfaceBandSelector.advanceAngular` | advance · angular · 返回新带 · SurfaceBandSelector · surface | 在 T0–T3 这条角度梯子上按回滞移动，返回新带。 |
-| 270 | fun | `SurfaceBandSelector.reset` | reset · 传送 · 降落伞模式返回 · 调试跳转 · SurfaceBandSelector · surface | 强制把带设为 [band]（传送、从降落伞模式返回、调试跳转之后用）。 |
+| 121 | fun | `SurfaceBandSpec.boundaryDeg` | boundary · deg · SurfaceBandSpec · surface | 第 [index] 带与第 [index]+1 带之间的角度边界（度）。 |
+| 139 | fun | `SurfaceBandSpec.boundaryRad` | boundary · rad · 弧度 · SurfaceBandSpec · surface | 同上，但直接给**弧度** —— 比较一律在这里做。 |
+| 151 | object | `SurfaceBandRules` | surface · band · rules · 纯函数选带 · 无回滞 | 无回滞的**纯函数选带**：只根据当前状态算出"物理上应该在哪一带"。 |
+| 161 | fun | `SurfaceBandRules.bandOf` | band · 无回滞 · SurfaceBandRules · surface | 按张角与高度选带（无回滞）。 |
+| 188 | class | `SurfaceBandSelector` | surface · band · selector · 回滞 · 分带选择器 · 唯一一处决定 · 地方 | 带**回滞**的分带选择器：唯一一处决定"现在在哪一带"的地方。 |
+| 210 | fun | `SurfaceBandSelector.update` | update · 推进一帧 · SurfaceBandSelector · surface | 推进一帧，返回本帧结束时的带。 |
+| 242 | fun | `SurfaceBandSelector.advanceAngular` | advance · angular · 返回新带 · SurfaceBandSelector · surface | 在 T0–T3 这条角度梯子上按回滞移动，返回新带。 |
+| 272 | fun | `SurfaceBandSelector.reset` | reset · 传送 · 降落伞模式返回 · 调试跳转 · SurfaceBandSelector · surface | 强制把带设为 [band]（传送、从降落伞模式返回、调试跳转之后用）。 |
 
 ### `SurfaceBandBodyFrame.kt`
 
@@ -10062,11 +10327,11 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 29 | object | `SurfaceContact` | surface · contact · 接触判定 · 解析高度场 | 解析高度场的**接触判定**（`landing-and-terrain.md` §7.2「不能穿地」）。 |
-| 72 | class | `SurfaceContact.Sample` | sample · SurfaceContact · surface | 一次高度采样的结果。 |
-| 88 | fun | `SurfaceContact.sample` | sample · SurfaceContact · surface | 求单点的真实离地高度。 |
-| 124 | fun | `SurfaceContact.minimumAlong` | minimum · along · 最小 · 扫掠 · 返回 · SurfaceContact · surface | 沿 `fromAu → toAu` 扫掠，返回**最小**离地高度的采样。 |
-| 164 | fun | `SurfaceContact.reachedFloor` | reached · floor · 判定 · SurfaceContact · surface | 判定"要不要把船重置回地板高度"：最小离地高度已到 [floorAltitudeM] 或更低。 |
-| 198 | fun | `SurfaceContact.holdDistanceM` | hold · distance · 反算刷回距离 · 表面半径 · 接触面高度 · 地板高度 · SurfaceContact · surface | 从"最小采样的方向"反算刷回距离：`表面半径 + 接触面高度 + 地板高度`（米）。 |
+| 82 | class | `SurfaceContact.Sample` | sample · SurfaceContact · surface | 一次高度采样的结果。 |
+| 98 | fun | `SurfaceContact.sample` | sample · SurfaceContact · surface | 求单点的真实离地高度。 |
+| 134 | fun | `SurfaceContact.minimumAlong` | minimum · along · 最小 · 扫掠 · 返回 · SurfaceContact · surface | 沿 `fromAu → toAu` 扫掠，返回**最小**离地高度的采样。 |
+| 174 | fun | `SurfaceContact.reachedFloor` | reached · floor · 判定 · SurfaceContact · surface | 判定"要不要把船重置回地板高度"：最小离地高度已到 [floorAltitudeM] 或更低。 |
+| 208 | fun | `SurfaceContact.holdDistanceM` | hold · distance · 反算刷回距离 · 表面半径 · 接触面高度 · 地板高度 · SurfaceContact · surface | 从"最小采样的方向"反算刷回距离：`表面半径 + 接触面高度 + 地板高度`（米）。 |
 
 ### `SurfaceContactMode.kt`
 

@@ -2,8 +2,8 @@
   "generated_by": "tools/index/build_index.py",
   "note": "自动生成：改代码后重跑本脚本；不要手改本文件",
   "counts": {
-    "files": 906,
-    "symbols": 9208
+    "files": 921,
+    "symbols": 9336
   },
   "symbols": [
     {
@@ -18856,6 +18856,1767 @@
       ]
     },
     {
+      "kind": "val",
+      "name": "TAG_SURFACE_SHIP",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 29,
+      "summary": "日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。",
+      "probes": [
+        "tag",
+        "surface",
+        "ship",
+        "日志标签",
+        "一次筛出",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "SHIP_ASSET",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 32,
+      "summary": "飞船整机在 APK assets 里的路径（来源与尺寸见 `app/src/main/assets/starship/…",
+      "probes": [
+        "ship",
+        "asset",
+        "飞船整机",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "DEPLOY_ANIMATION_NAME",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 40,
+      "summary": "停靠姿态才播的动画名。",
+      "probes": [
+        "deploy",
+        "animation",
+        "name",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "HATCH_RING_INNER_RADIUS_M",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 43,
+      "summary": "出舱口光环的内 / 外半径（米）。",
+      "probes": [
+        "hatch",
+        "ring",
+        "inner",
+        "radius",
+        "出舱口光环",
+        "半径",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "HATCH_RING_OUTER_RADIUS_M",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 44,
+      "summary": "",
+      "probes": [
+        "hatch",
+        "ring",
+        "outer",
+        "radius",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "PILLAR_COLOR",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 47,
+      "summary": "接引光柱与出舱口光环的浅蓝色（加法混合下不参与 alpha，强度写在 RGB）。",
+      "probes": [
+        "pillar",
+        "color",
+        "加法混合下不参",
+        "强度写",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "SurfaceShipRig",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 72,
+      "summary": "飞船整机**在地表场景里的适配层：加载、接地摆放、起落架动画、接引光柱、出舱口光环。",
+      "probes": [
+        "surface",
+        "ship",
+        "rig",
+        "飞船整机",
+        "加载",
+        "接地摆放",
+        "起落架动画",
+        "接引光柱",
+        "出舱口光环",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "root",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 73,
+      "summary": "",
+      "probes": [
+        "root",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "pillarMesh",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 74,
+      "summary": "",
+      "probes": [
+        "pillar",
+        "mesh",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "pillarMaterial",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 75,
+      "summary": "",
+      "probes": [
+        "pillar",
+        "material",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "ringMesh",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 76,
+      "summary": "",
+      "probes": [
+        "ring",
+        "mesh",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "ringMaterial",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 77,
+      "summary": "",
+      "probes": [
+        "ring",
+        "material",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "pillars",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 78,
+      "summary": "",
+      "probes": [
+        "pillars",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "rings",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 79,
+      "summary": "",
+      "probes": [
+        "rings",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "skeletonRoots",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 80,
+      "summary": "",
+      "probes": [
+        "skeleton",
+        "roots",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "deployAnimation",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 81,
+      "summary": "",
+      "probes": [
+        "deploy",
+        "animation",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "applyContent",
+      "owner": "SurfaceShipRig",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 114,
+      "summary": "按 [EgressSceneContent] 一次性写入整机 / 光柱 / 光环的可见性。",
+      "probes": [
+        "apply",
+        "content",
+        "一次性写入整机",
+        "光柱",
+        "SurfaceShipRig",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "place",
+      "owner": "SurfaceShipRig",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 144,
+      "summary": "把飞船摆到地面上，并同步重算三根光柱的跨度。",
+      "probes": [
+        "place",
+        "飞船摆到地面",
+        "SurfaceShipRig",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "playDeployOnce",
+      "owner": "SurfaceShipRig",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 179,
+      "summary": "播一次 `LandingGear_Deploy`（起落架放下）。",
+      "probes": [
+        "play",
+        "deploy",
+        "once",
+        "播一次",
+        "起落架放",
+        "SurfaceShipRig",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "close",
+      "owner": "SurfaceShipRig",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 219,
+      "summary": "释放实体与自建资源。",
+      "probes": [
+        "close",
+        "SurfaceShipRig",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "updatePillar",
+      "owner": "SurfaceShipRig",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 240,
+      "summary": "重算一根光柱的位置、长度与可见性。",
+      "probes": [
+        "update",
+        "pillar",
+        "SurfaceShipRig",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "load",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 282,
+      "summary": "加载整机并挂进场景（**初始不可见**）。",
+      "probes": [
+        "load",
+        "初始不可见",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "build",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 303,
+      "summary": "把已加载的实体装配成整机 rig：找出骨骼根与 Deploy 动画、建光柱 / 光环、挂进场景。",
+      "probes": [
+        "build",
+        "找出骨骼根",
+        "动画",
+        "建光柱",
+        "光环",
+        "挂进场景",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "findAnimationByName",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 392,
+      "summary": "在骨骼根上按名字找 Deploy 动画。",
+      "probes": [
+        "find",
+        "animation",
+        "name",
+        "骨骼根上按名字找",
+        "动画",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "transformOf",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 403,
+      "summary": "取实体变换组件；`null` = 平台没给（实体没建成）。",
+      "probes": [
+        "transform",
+        "取实体变换组件",
+        "实体没建成",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "yawQuaternion",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 407,
+      "summary": "绕 +Y 的偏航四元数（弧度）。",
+      "probes": [
+        "yaw",
+        "quaternion",
+        "偏航四元数",
+        "弧度",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "setEntityVisible",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 413,
+      "summary": "单实体显隐（`ModelComponent` 不在根上时是空操作，见 [setSubtreeVisible]）。",
+      "probes": [
+        "set",
+        "entity",
+        "visible",
+        "单实体显隐",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "setSubtreeVisible",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 425,
+      "summary": "整棵子树显隐。",
+      "probes": [
+        "set",
+        "subtree",
+        "visible",
+        "整棵子树显隐",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "hatchRingMeshModel",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 443,
+      "summary": "出舱口光环的几何：XZ 平面上的**圆环**（内 / 外两根圆，法线 +Y）。",
+      "probes": [
+        "hatch",
+        "ring",
+        "mesh",
+        "model",
+        "圆环",
+        "平面",
+        "两根圆",
+        "法线",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "hatchRingBoundingBox",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt",
+      "line": 482,
+      "summary": "光环包围盒（本地坐标）：覆盖外圈，Y 给 1 cm 余量方便剔除判定。",
+      "probes": [
+        "hatch",
+        "ring",
+        "bounding",
+        "box",
+        "光环包围盒",
+        "本地坐标",
+        "覆盖外圈",
+        "余量方便剔除判定",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressAvailability",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 16,
+      "summary": "传送门此刻能做什么（UI 只读这个，不自己算）。",
+      "probes": [
+        "egress",
+        "availability",
+        "不自己算"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "EgressRequestResult",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 38,
+      "summary": "一次请求的回执。",
+      "probes": [
+        "egress",
+        "request",
+        "result"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Accepted",
+      "owner": "EgressRequestResult",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 40,
+      "summary": "受理；`next` 是立刻进入的过渡阶段。",
+      "probes": [
+        "accepted",
+        "受理",
+        "EgressRequestResult",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Refused",
+      "owner": "EgressRequestResult",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 43,
+      "summary": "拒绝；`message` 是可以直接给玩家看的一句话。",
+      "probes": [
+        "refused",
+        "拒绝",
+        "EgressRequestResult",
+        "egress"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "EgressGate",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 69,
+      "summary": "出舱 / 回舱的**唯一入口**（`design/egress.md` §3.5）。",
+      "probes": [
+        "egress",
+        "gate",
+        "唯一入口",
+        "出舱",
+        "回舱"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "availability",
+      "owner": "EgressGate",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 72,
+      "summary": "当前能不能出舱 / 回舱；UI 只读这个，不自己算。",
+      "probes": [
+        "availability",
+        "回舱",
+        "不自己算",
+        "EgressGate",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "request",
+      "owner": "EgressGate",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 80,
+      "summary": "请求出舱 / 回舱。",
+      "probes": [
+        "request",
+        "请求出舱",
+        "回舱",
+        "EgressGate",
+        "egress"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "EgressMessages",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 89,
+      "summary": "把拒绝原因翻成给玩家看的一句话。",
+      "probes": [
+        "egress",
+        "messages"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "text",
+      "owner": "EgressMessages",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 92,
+      "summary": "拒绝原因 → 玩家可读文案。",
+      "probes": [
+        "text",
+        "玩家可读文案",
+        "EgressMessages",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "egressAvailabilityOf",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressGate.kt",
+      "line": 110,
+      "summary": "由 [EgressConditions] 计算传送门可用性（纯函数，适配层与 UI 共用）。",
+      "probes": [
+        "egress",
+        "availability",
+        "纯函数",
+        "适配层"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressPhase",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 17,
+      "summary": "出舱状态（**只有一个写者**：组合根里的出舱控制器）。",
+      "probes": [
+        "egress",
+        "phase",
+        "只有一个写者",
+        "出舱状态",
+        "有一个写者"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressAction",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 32,
+      "summary": "出舱 / 回舱的动作。",
+      "probes": [
+        "egress",
+        "action",
+        "出舱"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressRefusal",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 41,
+      "summary": "请求被拒绝的原因；每一种都要能映射成一句给玩家看的话（见 [EgressGate]）。",
+      "probes": [
+        "egress",
+        "refusal"
+      ]
+    },
+    {
+      "kind": "interface",
+      "name": "EgressDecision",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 65,
+      "summary": "一次请求的判定结果。",
+      "probes": [
+        "egress",
+        "decision"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Accepted",
+      "owner": "EgressDecision",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 67,
+      "summary": "受理，并给出进入的下一个阶段。",
+      "probes": [
+        "accepted",
+        "受理",
+        "EgressDecision",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Refused",
+      "owner": "EgressDecision",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 70,
+      "summary": "拒绝；`reason` 用于回执与 UI 文案，`phase` 是**未改变**的当前阶段。",
+      "probes": [
+        "refused",
+        "未改变",
+        "拒绝",
+        "回执",
+        "文案",
+        "EgressDecision",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressConditions",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 83,
+      "summary": "请求出舱 / 回舱时能读到的全部前置条件。",
+      "probes": [
+        "egress",
+        "conditions",
+        "请求出舱"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "docked",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 84,
+      "summary": "",
+      "probes": [
+        "docked",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "standingInPortal",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 85,
+      "summary": "",
+      "probes": [
+        "standing",
+        "portal",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "terrainStandability",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 86,
+      "summary": "",
+      "probes": [
+        "terrain",
+        "standability",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "atReturnPoint",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 87,
+      "summary": "",
+      "probes": [
+        "return",
+        "point",
+        "egress"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "EgressStateMachine",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 96,
+      "summary": "出舱状态机（纯函数）。",
+      "probes": [
+        "egress",
+        "state",
+        "machine",
+        "出舱状态机",
+        "纯函数"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "request",
+      "owner": "EgressStateMachine",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 104,
+      "summary": "处理一次出舱 / 回舱请求。",
+      "probes": [
+        "request",
+        "处理一次出舱",
+        "回舱请求",
+        "EgressStateMachine",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "requestEgress",
+      "owner": "EgressStateMachine",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 118,
+      "summary": "",
+      "probes": [
+        "request",
+        "egress",
+        "EgressStateMachine"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "requestReturn",
+      "owner": "EgressStateMachine",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 134,
+      "summary": "",
+      "probes": [
+        "request",
+        "return",
+        "EgressStateMachine",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "afterTransition",
+      "owner": "EgressStateMachine",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPhase.kt",
+      "line": 157,
+      "summary": "过渡结束后的落点阶段。",
+      "probes": [
+        "after",
+        "transition",
+        "EgressStateMachine",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "HorizontalPoint",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 18,
+      "summary": "水平面上的一点（**米**）。",
+      "probes": [
+        "horizontal",
+        "point",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "distanceTo",
+      "owner": "HorizontalPoint",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 21,
+      "summary": "到另一点的水平距离（米）。",
+      "probes": [
+        "distance",
+        "HorizontalPoint",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "plus",
+      "owner": "HorizontalPoint",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 24,
+      "summary": "两点相加（用于\"落点 + 外移量\"）。",
+      "probes": [
+        "plus",
+        "两点相加",
+        "落点",
+        "移量",
+        "HorizontalPoint",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "minus",
+      "owner": "HorizontalPoint",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 28,
+      "summary": "两点相减（`a - b` = 从 b 指向 a 的位移）。",
+      "probes": [
+        "minus",
+        "两点相减",
+        "指向",
+        "位移",
+        "HorizontalPoint",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "times",
+      "owner": "HorizontalPoint",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 32,
+      "summary": "乘以标量（用于沿单位方向外移）。",
+      "probes": [
+        "times",
+        "沿单位方向外移",
+        "HorizontalPoint",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "normalizedOrNull",
+      "owner": "HorizontalPoint",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 40,
+      "summary": "单位化；长度接近 0 时返回 `null`。",
+      "probes": [
+        "normalized",
+        "null",
+        "单位化",
+        "长度接近",
+        "返回",
+        "HorizontalPoint",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "TerrainStandability",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 53,
+      "summary": "出舱落点的地形可站立性。",
+      "probes": [
+        "terrain",
+        "standability",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "OutwardShiftReason",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 65,
+      "summary": "外移原因：日志要能说清是哪条判据没满足。",
+      "probes": [
+        "outward",
+        "shift",
+        "reason",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "OutwardShift",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 85,
+      "summary": "外移结果。",
+      "probes": [
+        "outward",
+        "shift",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "point",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 86,
+      "summary": "",
+      "probes": [
+        "point",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "shiftM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 87,
+      "summary": "",
+      "probes": [
+        "shift",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "reason",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 88,
+      "summary": "",
+      "probes": [
+        "reason",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "satisfied",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 89,
+      "summary": "",
+      "probes": [
+        "satisfied",
+        "egress"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "EgressPlacement",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 98,
+      "summary": "出舱落点与回舱判定的**纯函数**集合（不 import SDK，JVM 可测）。",
+      "probes": [
+        "egress",
+        "placement",
+        "纯函数",
+        "集合"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "isStandingInPortal",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 142,
+      "summary": "玩家是否站在传送门里（用于 `EgressAvailability.ARMED`）。",
+      "probes": [
+        "standing",
+        "portal",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "landingPoint",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 161,
+      "summary": "出舱口在水平面上的**竖直投影**（米，Stage 坐标）。",
+      "probes": [
+        "landing",
+        "point",
+        "竖直投影",
+        "坐标",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "tailDirection",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 181,
+      "summary": "船尾方向（水平单位向量，Stage 坐标）。",
+      "probes": [
+        "tail",
+        "direction",
+        "船尾方向",
+        "水平单位向量",
+        "坐标",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "outwardShift",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 201,
+      "summary": "机腹净空不足时，沿机身纵向外移落点。",
+      "probes": [
+        "outward",
+        "shift",
+        "机腹净空不足",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "worldShift",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 242,
+      "summary": "世界平移量（米）：把地表世界根平移到\"光柱落点正好在玩家脚下\"。",
+      "probes": [
+        "world",
+        "shift",
+        "世界平移量",
+        "地表世界根平移到",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "isAtReturnPoint",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 250,
+      "summary": "玩家是否在回舱范围内（光柱落点 0.6 m 内）。",
+      "probes": [
+        "return",
+        "point",
+        "光柱落点",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "standability",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 265,
+      "summary": "落点能不能站：坡度 ≤ 35° 且有地形。",
+      "probes": [
+        "standability",
+        "坡度",
+        "有地形",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "outwardShiftLogLine",
+      "owner": "EgressPlacement",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt",
+      "line": 280,
+      "summary": "外移的日志行：**必须**可读，能追到\"模型没长好\"。",
+      "probes": [
+        "outward",
+        "shift",
+        "log",
+        "line",
+        "追到",
+        "模型没长好",
+        "EgressPlacement",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressScene",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 12,
+      "summary": "两个**互斥**的渲染场景（不是两个楼层，也不是同一空间的两半）。",
+      "probes": [
+        "egress",
+        "scene",
+        "互斥",
+        "两个",
+        "渲染场景"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressSceneContent",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 30,
+      "summary": "一个场景里允许出现的全部内容（渲染预算的\"白名单\"）。",
+      "probes": [
+        "egress",
+        "scene",
+        "content",
+        "渲染预算",
+        "白名单"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "cabinRoom",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 31,
+      "summary": "",
+      "probes": [
+        "cabin",
+        "room",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "portal",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 32,
+      "summary": "",
+      "probes": [
+        "portal",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "shipHull",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 33,
+      "summary": "",
+      "probes": [
+        "ship",
+        "hull",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "lightPillarCount",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 34,
+      "summary": "",
+      "probes": [
+        "light",
+        "pillar",
+        "count",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "surfaceTerrain",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 35,
+      "summary": "",
+      "probes": [
+        "surface",
+        "terrain",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "avatar",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 36,
+      "summary": "",
+      "probes": [
+        "avatar",
+        "egress"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "EgressScenePolicy",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 65,
+      "summary": "场景内容策略：**哪个阶段、在哪个场景、允许画什么**。",
+      "probes": [
+        "egress",
+        "scene",
+        "policy",
+        "哪个阶段、在哪个场景、允许画什么",
+        "场景内容策略",
+        "哪个阶段",
+        "哪个场景",
+        "允许画什么"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "contentFor",
+      "owner": "EgressScenePolicy",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 75,
+      "summary": "计算某场景在某阶段允许的内容。",
+      "probes": [
+        "content",
+        "for",
+        "EgressScenePolicy",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "litPillarCount",
+      "owner": "EgressScenePolicy",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 113,
+      "summary": "联机时该点亮几根光柱。",
+      "probes": [
+        "lit",
+        "pillar",
+        "count",
+        "EgressScenePolicy",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "litPillarSlots",
+      "owner": "EgressScenePolicy",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt",
+      "line": 121,
+      "summary": "该点亮的槽位（下标即槽位）。",
+      "probes": [
+        "lit",
+        "pillar",
+        "slots",
+        "标即槽位",
+        "EgressScenePolicy",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "HatchAnchor",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 14,
+      "summary": "一个出舱口在**飞船局部坐标**里的锚点（米）。",
+      "probes": [
+        "hatch",
+        "anchor",
+        "飞船局部坐标",
+        "一个出舱口",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "slot",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 15,
+      "summary": "",
+      "probes": [
+        "slot",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "label",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 16,
+      "summary": "",
+      "probes": [
+        "label",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "xM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 17,
+      "summary": "",
+      "probes": [
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "yM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 18,
+      "summary": "",
+      "probes": [
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "zM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 19,
+      "summary": "",
+      "probes": [
+        "egress"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "HatchAnchors",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 50,
+      "summary": "三个出舱口 + 单机默认口。",
+      "probes": [
+        "hatch",
+        "anchors",
+        "三个出舱口",
+        "单机默认口",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "forSlot",
+      "owner": "HatchAnchors",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt",
+      "line": 86,
+      "summary": "按玩家槽位取锚点；越界一律回退到中间口。",
+      "probes": [
+        "for",
+        "slot",
+        "按玩家槽位取锚点",
+        "HatchAnchors",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "LightPillarSpan",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 28,
+      "summary": "接引光柱在**飞船局部坐标**里的竖直跨度（米）。",
+      "probes": [
+        "light",
+        "pillar",
+        "span",
+        "飞船局部坐标",
+        "接引光柱",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "lengthM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 29,
+      "summary": "",
+      "probes": [
+        "length",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "centerLocalYM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 30,
+      "summary": "",
+      "probes": [
+        "center",
+        "local",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "topWorldYM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 31,
+      "summary": "",
+      "probes": [
+        "top",
+        "world",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "bottomWorldYM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 32,
+      "summary": "",
+      "probes": [
+        "bottom",
+        "world",
+        "egress"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "LightPillar",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 46,
+      "summary": "接引光柱的几何口径（设计见 `docs/design/egress.md` §2.2）。",
+      "probes": [
+        "light",
+        "pillar",
+        "设计见",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "span",
+      "owner": "LightPillar",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 74,
+      "summary": "算一根光柱的跨度。",
+      "probes": [
+        "span",
+        "LightPillar",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "spanLogLine",
+      "owner": "LightPillar",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/LightPillar.kt",
+      "line": 99,
+      "summary": "光柱跨度的日志行（调试口令 `egress status` 用）。",
+      "probes": [
+        "span",
+        "log",
+        "line",
+        "调试口令",
+        "LightPillar",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "ShipPose",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 13,
+      "summary": "飞船在**地表世界**里的放置姿态（纯数据，不碰 SDK）。",
+      "probes": [
+        "ship",
+        "pose",
+        "地表世界",
+        "飞船",
+        "纯数据",
+        "不碰",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "originHeightM",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 14,
+      "summary": "",
+      "probes": [
+        "origin",
+        "height",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "yawRadians",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 15,
+      "summary": "",
+      "probes": [
+        "yaw",
+        "radians",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "pitchRadians",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 16,
+      "summary": "",
+      "probes": [
+        "pitch",
+        "radians",
+        "egress"
+      ]
+    },
+    {
+      "kind": "val",
+      "name": "rollRadians",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 17,
+      "summary": "",
+      "probes": [
+        "roll",
+        "radians",
+        "egress"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "ShipLandingPose",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 43,
+      "summary": "把\"地形接触面高度\"换算成飞船的放置姿态。",
+      "probes": [
+        "ship",
+        "landing",
+        "pose",
+        "地形接触面高度",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "of",
+      "owner": "ShipLandingPose",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 51,
+      "summary": "由地形接触面高度构造飞船姿态。",
+      "probes": [
+        "ShipLandingPose",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "gearContactHeightM",
+      "owner": "ShipLandingPose",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 72,
+      "summary": "起落架的**接触高度**（米）。",
+      "probes": [
+        "gear",
+        "contact",
+        "height",
+        "接触高度",
+        "起落架",
+        "ShipLandingPose",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "noseGearFloatM",
+      "owner": "ShipLandingPose",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 75,
+      "summary": "只让最低点贴地时，前起落架会离地多高（米，实测约 0.230 m）。",
+      "probes": [
+        "nose",
+        "gear",
+        "float",
+        "低点贴地",
+        "实测约",
+        "ShipLandingPose",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "rightGearFloatM",
+      "owner": "ShipLandingPose",
+      "module": "egress",
+      "path": "app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt",
+      "line": 78,
+      "summary": "只让最低点贴地时，右主起落架会离地多高（米，实测约 0.017 m）。",
+      "probes": [
+        "right",
+        "gear",
+        "float",
+        "低点贴地",
+        "实测约",
+        "ShipLandingPose",
+        "egress"
+      ]
+    },
+    {
       "kind": "object",
       "name": "AccelerationModel",
       "owner": "",
@@ -35659,7 +37420,7 @@
       "owner": "",
       "module": "landing",
       "path": "app/src/main/java/com/spacetraveler/landing/LandingFootprint.kt",
-      "line": 48,
+      "line": 37,
       "summary": "降落区域（**降落足迹**）：三个起落架接地点构成三角形的**外接圆**。",
       "probes": [
         "landing",
@@ -35676,7 +37437,7 @@
       "owner": "LandingFootprint",
       "module": "landing",
       "path": "app/src/main/java/com/spacetraveler/landing/LandingFootprint.kt",
-      "line": 112,
+      "line": 70,
       "summary": "三点外接圆半径（与输入同单位）。",
       "probes": [
         "circumradius",
@@ -35692,7 +37453,7 @@
       "owner": "LandingFootprint",
       "module": "landing",
       "path": "app/src/main/java/com/spacetraveler/landing/LandingFootprint.kt",
-      "line": 131,
+      "line": 89,
       "summary": "两点距离（同单位）。",
       "probes": [
         "distance",
@@ -36123,6 +37884,73 @@
         "cover",
         "解析解",
         "ReactionSpeedLaw",
+        "landing"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "ShipLandingGear",
+      "owner": "",
+      "module": "landing",
+      "path": "app/src/main/java/com/spacetraveler/landing/ShipLandingGear.kt",
+      "line": 29,
+      "summary": "`starship_v1_rigged.glb` 在**起落架放下姿态**下的实测几何（飞船局部坐标，米）。",
+      "probes": [
+        "ship",
+        "landing",
+        "gear",
+        "起落架放下姿态",
+        "实测几何",
+        "飞船局部坐标"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Contact",
+      "owner": "ShipLandingGear",
+      "module": "landing",
+      "path": "app/src/main/java/com/spacetraveler/landing/ShipLandingGear.kt",
+      "line": 39,
+      "summary": "一个起落架的接地点（飞船局部坐标，米）。",
+      "probes": [
+        "contact",
+        "飞船局部坐标",
+        "ShipLandingGear",
+        "landing"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "originHeightM",
+      "owner": "ShipLandingGear",
+      "module": "landing",
+      "path": "app/src/main/java/com/spacetraveler/landing/ShipLandingGear.kt",
+      "line": 100,
+      "summary": "把\"最低接地点要落在地形接触面上\"换算成**飞船原点的高度**（米，Stage 坐标）。",
+      "probes": [
+        "origin",
+        "height",
+        "飞船原点的高度",
+        "换算成",
+        "坐标",
+        "ShipLandingGear",
+        "landing"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "floatHeightM",
+      "owner": "ShipLandingGear",
+      "module": "landing",
+      "path": "app/src/main/java/com/spacetraveler/landing/ShipLandingGear.kt",
+      "line": 112,
+      "summary": "只让**最低**那条腿贴地时，某个接地点会离地多高（米）。",
+      "probes": [
+        "float",
+        "height",
+        "最低",
+        "条腿贴地",
+        "ShipLandingGear",
         "landing"
       ]
     },
@@ -82342,7 +84170,7 @@
       "owner": "SurfaceBandSpec",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 119,
+      "line": 121,
       "summary": "第 [index] 带与第 [index]+1 带之间的角度边界（度）。",
       "probes": [
         "boundary",
@@ -82357,7 +84185,7 @@
       "owner": "SurfaceBandSpec",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 137,
+      "line": 139,
       "summary": "同上，但直接给**弧度** —— 比较一律在这里做。",
       "probes": [
         "boundary",
@@ -82373,7 +84201,7 @@
       "owner": "",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 149,
+      "line": 151,
       "summary": "无回滞的**纯函数选带**：只根据当前状态算出\"物理上应该在哪一带\"。",
       "probes": [
         "surface",
@@ -82389,7 +84217,7 @@
       "owner": "SurfaceBandRules",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 159,
+      "line": 161,
       "summary": "按张角与高度选带（无回滞）。",
       "probes": [
         "band",
@@ -82404,7 +84232,7 @@
       "owner": "",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 186,
+      "line": 188,
       "summary": "带**回滞**的分带选择器：唯一一处决定\"现在在哪一带\"的地方。",
       "probes": [
         "surface",
@@ -82422,7 +84250,7 @@
       "owner": "SurfaceBandSelector",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 208,
+      "line": 210,
       "summary": "推进一帧，返回本帧结束时的带。",
       "probes": [
         "update",
@@ -82437,7 +84265,7 @@
       "owner": "SurfaceBandSelector",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 240,
+      "line": 242,
       "summary": "在 T0–T3 这条角度梯子上按回滞移动，返回新带。",
       "probes": [
         "advance",
@@ -82453,7 +84281,7 @@
       "owner": "SurfaceBandSelector",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt",
-      "line": 270,
+      "line": 272,
       "summary": "强制把带设为 [band]（传送、从降落伞模式返回、调试跳转之后用）。",
       "probes": [
         "reset",
@@ -82672,7 +84500,7 @@
       "owner": "SurfaceContact",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceContact.kt",
-      "line": 72,
+      "line": 82,
       "summary": "一次高度采样的结果。",
       "probes": [
         "sample",
@@ -82686,7 +84514,7 @@
       "owner": "SurfaceContact",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceContact.kt",
-      "line": 88,
+      "line": 98,
       "summary": "求单点的真实离地高度。",
       "probes": [
         "sample",
@@ -82700,7 +84528,7 @@
       "owner": "SurfaceContact",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceContact.kt",
-      "line": 124,
+      "line": 134,
       "summary": "沿 `fromAu → toAu` 扫掠，返回**最小**离地高度的采样。",
       "probes": [
         "minimum",
@@ -82718,7 +84546,7 @@
       "owner": "SurfaceContact",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceContact.kt",
-      "line": 164,
+      "line": 174,
       "summary": "判定\"要不要把船重置回地板高度\"：最小离地高度已到 [floorAltitudeM] 或更低。",
       "probes": [
         "reached",
@@ -82734,7 +84562,7 @@
       "owner": "SurfaceContact",
       "module": "surface",
       "path": "app/src/main/java/com/spacetraveler/surface/SurfaceContact.kt",
-      "line": 198,
+      "line": 208,
       "summary": "从\"最小采样的方向\"反算刷回距离：`表面半径 + 接触面高度 + 地板高度`（米）。",
       "probes": [
         "hold",
@@ -135356,6 +137184,129 @@
     },
     {
       "kind": "class",
+      "name": "EgressPhaseTest",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/test/java/com/spacetraveler/egress/EgressPhaseTest.kt",
+      "line": 14,
+      "summary": "[EgressStateMachine]：**只有一个写者**的状态迁移。",
+      "probes": [
+        "egress",
+        "phase",
+        "test",
+        "只有一个写者",
+        "有一个写者",
+        "状态迁移"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressPlacementTest",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/test/java/com/spacetraveler/egress/EgressPlacementTest.kt",
+      "line": 13,
+      "summary": "[EgressPlacement]：站立判定 / 落点 / 外移 / 世界平移 / 回舱半径 / 可站立性。",
+      "probes": [
+        "egress",
+        "placement",
+        "test",
+        "站立判定",
+        "落点",
+        "世界平移",
+        "回舱半径",
+        "站立性"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "ShipLandingGearForTest",
+      "owner": "EgressPlacementTest",
+      "module": "egress",
+      "path": "app/src/test/java/com/spacetraveler/egress/EgressPlacementTest.kt",
+      "line": 219,
+      "summary": "测试里只用一个常量，避免把 `ShipLandingGear` 的整条依赖拖进本用例。",
+      "probes": [
+        "ship",
+        "landing",
+        "gear",
+        "for",
+        "test",
+        "避免",
+        "EgressPlacementTest",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "EgressScenePolicyTest",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/test/java/com/spacetraveler/egress/EgressScenePolicyTest.kt",
+      "line": 15,
+      "summary": "[EgressScenePolicy]：**舱内永不画飞船、出舱后才见飞船**。",
+      "probes": [
+        "egress",
+        "scene",
+        "policy",
+        "test",
+        "舱内永不画飞船、出舱后才见飞船",
+        "舱内永不画飞船"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "LightPillarTest",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/test/java/com/spacetraveler/egress/LightPillarTest.kt",
+      "line": 14,
+      "summary": "[LightPillar] 的几何口径。",
+      "probes": [
+        "light",
+        "pillar",
+        "test",
+        "几何口径",
+        "egress"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "spanOrFail",
+      "owner": "LightPillarTest",
+      "module": "egress",
+      "path": "app/src/test/java/com/spacetraveler/egress/LightPillarTest.kt",
+      "line": 75,
+      "summary": "`requireNotNull` 而不是 JUnit 的 `assertNotNull`：后者不返回非空值，拿不到后续…",
+      "probes": [
+        "span",
+        "fail",
+        "者不返回非空值",
+        "拿不到后续",
+        "LightPillarTest",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "ShipLandingPoseTest",
+      "owner": "",
+      "module": "egress",
+      "path": "app/src/test/java/com/spacetraveler/egress/ShipLandingPoseTest.kt",
+      "line": 14,
+      "summary": "[ShipLandingPose]：**驾驶舱 5 m 不参与飞船摆放**。",
+      "probes": [
+        "ship",
+        "landing",
+        "pose",
+        "test",
+        "驾驶舱 5 m 不参与飞船摆放",
+        "驾驶舱",
+        "egress"
+      ]
+    },
+    {
+      "kind": "class",
       "name": "AccelerationModelTest",
       "owner": "",
       "module": "flight",
@@ -137449,7 +139400,7 @@
       "owner": "LandingSiteTest",
       "module": "landing",
       "path": "app/src/test/java/com/spacetraveler/landing/LandingSiteTest.kt",
-      "line": 220,
+      "line": 218,
       "summary": "扫出一处**深海**方向（天体坐标系单位向量）：地形高 ≤ −[minDepthM]。",
       "probes": [
         "deep",
@@ -137469,7 +139420,7 @@
       "owner": "LandingSiteTest",
       "module": "landing",
       "path": "app/src/test/java/com/spacetraveler/landing/LandingSiteTest.kt",
-      "line": 247,
+      "line": 245,
       "summary": "一块人造足迹：中心 + [LandingSite.RING_COUNT] 环 × [LandingSite.SECTO…",
       "probes": [
         "patch",
@@ -137494,6 +139445,22 @@
         "判据",
         "纯函数",
         "landing"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "ShipLandingGearTest",
+      "owner": "",
+      "module": "landing",
+      "path": "app/src/test/java/com/spacetraveler/landing/ShipLandingGearTest.kt",
+      "line": 18,
+      "summary": "[ShipLandingGear] 与 [LandingFootprint] 的**实测值锁**。",
+      "probes": [
+        "ship",
+        "landing",
+        "gear",
+        "test",
+        "实测值锁"
       ]
     },
     {

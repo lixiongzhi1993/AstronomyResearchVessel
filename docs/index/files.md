@@ -436,6 +436,19 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/window/shape/Shape2D.kt` | 图元, 正多边形, 圆, 椭圆, 标点 | 可拼叠的二维图元 |
 | `app/src/main/java/com/spacetraveler/window/shape/Triangulation.kt` | 三角化, 耳切法 | 简单多边形的耳切三角化 |
 
+## `egress` · 出舱、接引光柱与场景白名单（2026-11-24 起）
+
+| 文件 | 关键词探针 | 一句话职责 |
+| --- | --- | --- |
+| `app/src/main/java/com/spacetraveler/egress/EgressPhase.kt` | 出舱状态机, 四阶段, 单一写者, 过渡锁, 请求拒绝 | 出舱 / 回舱的四阶段状态与迁移：只有一个写者，过渡期拒绝第二次请求 |
+| `app/src/main/java/com/spacetraveler/egress/EgressGate.kt` | 出舱闸, 可用性, 请求受理, 拒绝原因, 玩家文案 | 出舱 / 回舱的唯一入口契约：UI 只读可用性，不自己算 |
+| `app/src/main/java/com/spacetraveler/egress/EgressPlacement.kt` | 门内判定, 落点投影, 纵向外移, 世界平移, 回舱半径, 坡度门槛 | 出舱几何纯函数：站进门里、光柱落点、外移、世界偏移、回舱半径 |
+| `app/src/main/java/com/spacetraveler/egress/EgressScenePolicy.kt` | 舱内不画飞船, 出舱才见整机, 光柱点亮槽位, 场景白名单 | 两个互斥场景的内容白名单：舱内永不画船，地表才见整机与光柱 |
+| `app/src/main/java/com/spacetraveler/egress/HatchAnchor.kt` | 三个出舱口, 蓝圈, 局部锚点, 默认中间口, 待视觉校准 | 三个出舱口的飞船局部锚点与单机默认槽位（临时几何值） |
+| `app/src/main/java/com/spacetraveler/egress/LightPillar.kt` | 光柱长度, 中心高度, 顶底世界Y, 最小可见长度 | 接引光柱跨度纯函数：从出舱口打到落点地形接触面 |
+| `app/src/main/java/com/spacetraveler/egress/ShipLandingPose.kt` | 原点高度, 地形接触面, 最低点贴地, 不读5米 | 地形接触面 → 飞船放置高度；驾驶舱 5 m 不参与 |
+| `app/src/main/java/com/spacetraveler/egress/adapter/SurfaceShipRig.kt` | 飞船整机, 整机加载, 起落架展开, 接地摆放, 接引光柱, 出舱口光环, 按策略显隐 | 地表场景的飞船整机适配层：加载、Deploy 动画、接地摆放、三根光柱与光环 |
+
 ## 测试（`app/src/test`）
 
 | 文件 | 关键词探针 | 一句话职责 |
@@ -937,7 +950,8 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/landing/adapter/LandingHologram.kt` | 全息地形盘, 凌空显示, 面向眼睛, 加色混合, 绿红切换, 不写深度, 实体装配 | 全息地形盘的 ECS 实体：凌空悬在座舱里、永远朝向玩家眼睛，绿/红只换材质基色不重建网格。 |
 | `app/src/main/java/com/spacetraveler/landing/LandingDescent.kt` | 自动降落, 下沉速度, 200米起, 5米悬停, 反应时间限速, 委托ReactionSpeedLaw, 不越底, 纯函数 | 自动降落的下沉速度剖面（纯函数）：委托 [ReactionSpeedLaw]，速度上限 max(h/5, 1 m/s)，5 m 为悬停底，逐帧积分不越底。 |
 | `app/src/main/java/com/spacetraveler/landing/LandingDiskGeometry.kt` | 全息地形盘, 网格几何, 径向条, 同心圈, 起伏归一化, 7.5厘米, 纯函数 | 全息地形盘的网格几何（纯函数）：径向 + 同心条带拼成线框，局部起伏压到盘面 14% 以内。 |
-| `app/src/main/java/com/spacetraveler/landing/LandingFootprint.kt` | 降落足迹, 起落架, 三点外接圆, 站立高度5米, 14.4倍, 3.333米, 足迹半径 | 降落足迹：三个起落架接地点构成三角形的外接圆（按站立高度 5 m 缩放后 R = 3.333 m），即飞船落地必须整片平整的范围。 |
+| `app/src/main/java/com/spacetraveler/landing/LandingFootprint.kt` | 降落足迹, 起落架, 三点外接圆, 4.0221米, 实测几何, 足迹半径 | 降落足迹：三个起落架接地点构成三角形的外接圆（半径 4.0221 m 由 `ShipLandingGear` 实测值现算；旧 3.333 m / 站立高度 5 m / 14.4 倍已删）。 |
+| `app/src/main/java/com/spacetraveler/landing/ShipLandingGear.kt` | 三接地点, 净空0.6646, 足迹4.0221, 最低局部Y, 原点高度 | 起落架放下姿态的实测几何单一数值源：三点接触、机腹净空、足迹半径、飞船原点高度。 |
 | `app/src/main/java/com/spacetraveler/landing/LandingReadout.kt` | 降落读数, 按钮文案, 状态解释, 坡度, 起伏, 离地, 已格式化 | 驾驶台「降落」那一块的读数：判定档、坡度、起伏、离地高度、按钮可用性与文案，界面只负责画。 |
 | `app/src/main/java/com/spacetraveler/landing/LandingSite.kt` | 降落判定, 船正下方一块, 37点采样, 最小二乘拟合, 30度坡度, 3米残差, 太陡, 太崎岖, 平面拟合, 洋面可降落, 海面足迹, 接触面高度 | 能不能在这里降落：对船正下方足迹内的 37 点做最小二乘平面拟合，判坡度 ≤30°、起伏 ≤3 m、离地 ≤200 m。 |
 | `app/src/main/java/com/spacetraveler/landing/ReactionSpeedLaw.kt` | 反应时间限速, 距离除五, 一秒每米下限, 降落与起飞共用, 指数段, 解析时长, 不穿模 | 反应时间限速（降落末段与起飞共用一条律）：速度上限 = max(h / 5 s, 1 m/s)，并给出解析时长与逐帧推进。 |
@@ -1071,3 +1085,9 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/room/HostSurfaceRulesTest.kt` | 准入回归, 门窗拒绝, 坡面拒绝, 桌面拒绝, 床面拒绝, 台阶准入, 矮天花板, 只有一块地板, 方位分档, 对齐度 | 承载面准入的行为锁：语义拒绝、44° 与 45° 两侧、家具高度拒绝、无地板兜底与"只有一块地板"的已知边界 |
 | `app/src/main/java/com/spacetraveler/window/session/PortholeRegistrySubscription.kt` | 订阅成对, 摘监听, detach 幂等, 换表先摘旧, 回调只一个, 场景重建不叠监听, 缺口 34 | 注册表订阅的**成对**持有者：`subscribe` 幂等、换注册表先摘旧的、`detach` 幂等；`PortholeScene` 与面板状态都用它，保证"重建 N 次只有一个监听"（缺口 #34） |
 | `app/src/test/java/com/spacetraveler/window/session/PortholeRegistrySubscriptionTest.kt` | 监听计数, listenerCount, 重建 10 次恒 1, 脱开无回调, 换表, 幂等 | 注册表订阅成对性的 JVM 判据（缺口 #34）：订阅一次 / 同表重复订阅不叠 / 换表先摘旧 / detach 幂等 / 脱开后无回调 / 10 次重建后恒 1 |
+| `app/src/test/java/com/spacetraveler/egress/EgressPhaseTest.kt` | 状态迁移, 单一写者, 过渡锁, 拒绝回执, 四阶段 | 出舱状态机的回归锁：合法迁移、过渡期拒绝第二次请求、回执原因不被吞 |
+| `app/src/test/java/com/spacetraveler/egress/EgressPlacementTest.kt` | 站立判定, 落点投影, 纵向外移, 世界偏移, 回舱半径, 35度 | 出舱几何的回归锁：0.45 m 门内、外移 1 m 用尽、Δ = 玩家脚下 − 光柱落点、0.6 m 回舱 |
+| `app/src/test/java/com/spacetraveler/egress/EgressScenePolicyTest.kt` | 舱内无船, 地表有船, 单机一根光柱, 阶段门 | 场景白名单的回归锁：舱内 `shipHull` 恒 false、地表只在 ON_SURFACE / BOARDING 为 true |
+| `app/src/test/java/com/spacetraveler/egress/LightPillarTest.kt` | 光柱长度, 斜坡变短, 退化隐藏, 最小可见长度, 日志行 | 接引光柱跨度的回归锁：长度 = 顶 − 底、斜坡按差值缩短、地形高于出舱口时不出柱 |
+| `app/src/test/java/com/spacetraveler/egress/ShipLandingPoseTest.kt` | 5米不参与, 最低点贴地, 偏航零, 原点高度 | 飞船摆放的回归锁：驾驶舱 5 m 不参与运算、只让最低接地点贴地 |
+| `app/src/test/java/com/spacetraveler/landing/ShipLandingGearTest.kt` | 三接地点, 净空0.6646, 足迹4.0221, 实测值锁 | 起落架实测几何的数值锁：三点坐标、净空、足迹半径与原点高度改了就必须变红 |

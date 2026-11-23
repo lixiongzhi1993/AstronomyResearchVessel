@@ -334,7 +334,9 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 | `landing/ShipLandingGear.kt` | 三个接地点 + 净空 + 足迹半径的**单一数值来源** | ✅ 已实现（数值来自 §1.4） |
 | `landing/LandingFootprint.kt` | 足迹半径改为由 `ShipLandingGear` 现算；旧 3.333 m / 14.40 倍整条删除 | ✅ 已改 |
 | `egress/adapter/EgressPortalRig.kt` | 圆盘实体、材质、脉动动画 | ⏳ 待接线（`P4-D6c` 适配层） |
-| `egress/adapter/SurfaceShipRig.kt` | 整机加载、`LandingGear_Deploy`、接地摆放、三根光柱 | ⏳ 待接线（`P4-D6d`） |
+| `egress/adapter/SurfaceShipRig.kt` | 整机加载、`LandingGear_Deploy`、接地摆放、三根光柱、三圈出舱口光环 | ✅ 已实现（**未接线、未上机**；按 `EgressSceneContent` 一次写入显隐） |
+| `egress/LightPillar.kt` | 光柱跨度（长度 / 中心 Y / 两端世界高度）纯函数 | ✅ 已实现（JVM 单测 `LightPillarTest` 7 例） |
+
 | 组合根（`content/`） | 选实现、接线，一处开关；Stage 切换与世界平移 | ⏳ 待接线（`P4-D6d`） |
 
 > **接地点为什么不在 `HatchAnchor.kt`**：`LandingFootprint` 已存在且降落判定必须复用同一份数值；
@@ -363,7 +365,7 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 | # | 待验 | 为什么必须先验 | 失败时怎么办 |
 | --- | --- | --- | --- |
 | **V1** | 模拟器能否 `openStage(style = Full)` 并画出虚拟内容 | 出舱没有 `Full` 就不成立（`Mixed` 会露出真实房间） | 报告平台限制；`P4-D6d` 停在"方案可行、平台不支持" |
-| **V2** | `starship_v1_rigged.glb` 在模拟器里加载 + `playAnimation(Deploy)` 真的动 | README 只核对了签名，**从未播过** | 退回"静态放下姿态"（用 Deploy 末帧烘焙一份静态几何），动画留真机 |
+| **V2** | `starship_v1_rigged.glb` 在模拟器里加载 + `playAnimation(Deploy)` 真的动 | README 只核对了签名，**从未播过** | 退回"静态放下姿态"（用 Deploy 末帧烘焙一份静态几何），动画留真机。**现状：适配层 `SurfaceShipRig` 已按此实现（按动画名取、失败降级静态），但尚未接线与上机** |
 | **V3** | 9 joint（含 `neutral_bone`）的 skin 运行时是否接受 | 不接受则整机不能播 | 删 `neutral_bone` 重导 |
 | **V4** | 起落架接地点 / 净空 / 三个出舱口锚点 | 落点与外移全依赖它 | **接地点 / 净空 / 足迹已量（文件级已验证，§1.4）；蓝圈视觉校准未做（§2.1）** |
 | **V5** | 3 张 2048² 贴图的显存占用（一体机预算未测） | 超预算要降到 1024² | 降采样后重导 |
