@@ -34,8 +34,12 @@ import com.spacetraveler.platform.perfTrace
 import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
+import com.spacetraveler.blackhole.BlackHoleGlowPaths
+import com.spacetraveler.blackhole.adapter.BlackHoleLensBakeJob
+import com.spacetraveler.blackhole.adapter.createBlackHoleLensTexture
 import com.spacetraveler.star.StarApproach
 import com.spacetraveler.star.StarBillboardBatch
+import com.spacetraveler.star.StarCorona
 import com.spacetraveler.star.StarLayerLayout
 import com.spacetraveler.star.StarSphere
 import com.spacetraveler.star.adapter.StarLayerEntities
@@ -1362,6 +1366,21 @@ class PortholeSpace(
     private var starCoronaMesh: MeshResource? = null
     private var starProminenceMesh: MeshResource? = null
     private var starCoronaTexture: TextureResource? = null
+
+    /**
+     * 黑洞的**引力透镜贴图**（后台烘焙完成后上载的那一张）。
+     *
+     * 与 [starAccretionTexture]（旧吸积环，现在的降级路径）分开缓存：两者边缘比例不同，
+     * 混用一个字段会让"降级后比例还是烘焙的 0.28"这种错位无声发生。
+     */
+    private var starBlackHoleTexture: TextureResource? = null
+
+    /** [starBlackHoleTexture] 是按哪个种子烘的：种子决定盘面条纹，换黑洞必须作废。 */
+    private var starBlackHoleTextureSeed: Long? = null
+
+    /** 正在后台烘焙的作业；`null` = 没在烘。 */
+    private var blackHoleBakeJob: BlackHoleLensBakeJob? = null
+
     private var starAccretionTexture: TextureResource? = null
     private var starProminenceTexture: TextureResource? = null
 
@@ -1421,7 +1440,8 @@ class PortholeSpace(
      * @param photosphereMesh 单位球（顶点色已烘好）
      * @param coronaMesh 半边长 1 的光晕公告板（日冕 / 吸积盘共用同一块几何）
      * @param prominenceMesh 单位圆上的日珥弧板
-     * @param coronaTexture 光晕贴图：恒星 / 中子星是日冕，黑洞是吸积盘亮环
+     * @param coronaTexture 光晕贴图：恒星 / 中子星是日冕，黑洞是引力透镜烘焙的吸积盘
+     * @param coronaEdgeRatio 光晕贴图里圆面半径占板半边的比例（与 [coronaTexture] 配套）
      * @param prominenceTexture 日珥贴图
      * @param surface 表面参数（基色 / 日珥开关 / 光晕色都从这里读）
      */
@@ -1430,8 +1450,23 @@ class PortholeSpace(
         val coronaMesh: MeshResource,
         val prominenceMesh: MeshResource,
         val coronaTexture: TextureResource,
+        val coronaEdgeRatio: Double,
         val prominenceTexture: TextureResource,
         val surface: CenterBodySurface,
+    )
+
+    /**
+     * 一份光晕贴图与它配套的**边缘比例**。
+     *
+     * 两件事必须一起传递：贴图决定"圆面在贴图里的位置"，边缘比例决定"板子多大"，
+     * 分开传过一次就会错位（环套在球外面 / 缩进球里）。
+     *
+     * @param texture 平台贴图
+     * @param edgeRatio 圆面半径占板半边的比例
+     */
+    private class GlowTexture(
+        val texture: TextureResource,
+        val edgeRatio: Double,
     )
 
     /** 累计补建成功的图层数（日志用；0 表示一次都没缺过）。 */
@@ -1725,11 +1760,14 @@ class PortholeSpace(
      *
      * @return 世界级装配；建失败时抛异常
      */
-    private fun buildSharedUniverseWorld(): SharedUniverseWorld {
+    private fun buildSharedUniverseWorld(apertureless: Boolean = false): SharedUniverseWorld {
         val world =
             Entity().apply {
-                setName("UniverseWorld@shared")
-                components.set(PortalWorldComponent())
+                setName(if (apertureless) "SurfaceWorld@shared" else "UniverseWorld@shared")
+                // 舷窗世界必须持 `PortalWorldComponent`：内容只从 Portal 里可见。
+                // 地表世界**不能**持它 —— 没有窗，Portal 世界的内容不会出现在画面上
+                // （docs/design/surface-world.md §3）。
+                if (!apertureless) components.set(PortalWorldComponent())
             }
         world.components[TransformComponent::class.java]?.setPosition(Vector3.ZERO)
         content.addEntity(world)
@@ -1778,7 +1816,93 @@ class PortholeSpace(
             sphere = skyEntity,
             sphereMaterial = skyMaterial,
             rotatingEntities = mutableListOf(skyEntity),
+            apertureless = apertureless,
         )
+    }
+
+    /**
+     * 建**地表世界**的宇宙根：与舷窗共用全部天空层，但世界根**不持 Portal**。
+     *
+     * ## 与 [createUniverseWorld] 的差别只有两条
+     *
+     * 1. 世界根是普通实体（没有 `PortalWorldComponent`），所以银河带 / 星点 / 穹顶 / 太阳盘
+     *    直接进画面，不需要窗；
+     * 2. 登记一个 `windowId` 为负的 [SkyRig]（"虚拟窗"）：它只承担"HUD / 图层挂在哪个天球根下"，
+     *    不参与 T2 曲壳带、不挂星尘、不参与休眠判定。
+     *
+     * ## 为什么复用而不是另写一套天空
+     *
+     * 星等、银河带贴图、地面穹顶色、云量口径都在 `PortholeSpace` 里是**唯一实现**。
+     * 地表若另起一套，"出舱后满天的星不一样"这类漂移无法定位（`docs/design/surface-world.md` §3）。
+     *
+     * @param eyeWorldM 当前眼睛位置（米，Stage 坐标）。天球球心会先 snap 到这里，
+     *   否则第一帧玩家会站在天球外/贴边
+     * @return `true` = 世界已就绪（重复调用幂等）
+     */
+    fun createSurfaceWorld(eyeWorldM: Vec3): Boolean =
+        runCatching {
+            val worldStartNanos = System.nanoTime()
+            var worldCreated = false
+            val state =
+                sharedWorld
+                    ?: buildSharedUniverseWorld(apertureless = true).also {
+                        sharedWorld = it
+                        worldCreated = true
+                        universeWorlds += it.world
+                    }
+            if (!state.apertureless) {
+                // 舷窗世界已经存在（玩家从舱内走过来却没关 Stage）：拒绝在地表复用它。
+                // 症状会是"地表看不到天空"，所以这里必须说清而不是静默通过。
+                Log.w(
+                    TAG_PORTHOLE_SPACE,
+                    "PORTHOLE-SPACE: 地表世界请求被拒 —— 当前共享世界是舷窗世界（$worldCreated）",
+                )
+                return false
+            }
+            state.openWindowCount++
+            val initialAnchorM = SkyEyeAnchor.snap(eyeWorldM)
+            state.anchorWorldM = initialAnchorM
+            setEntityPosition(state.skyAnchor, (initialAnchorM - state.originM).toVector3())
+            // 虚拟窗：windowId 用负数，与真实窗的 id 空间不重叠（不会误删 / 误唤醒）。
+            val rig =
+                SkyRig(
+                    windowId = SURFACE_WINDOW_ID,
+                    worldState = state,
+                    windowCenterM = initialAnchorM,
+                    viewport = null,
+                )
+            skyRigs += rig
+            if (state.cover == null) state.cover = attachSkyCover(state.skyAnchor)
+            attachSkyLayers(rig)
+            Log.i(
+                TAG_PORTHOLE_SPACE,
+                "PORTHOLE-SPACE: 地表宇宙世界就绪 天球半径=${skyRadiusM.round2()}m " +
+                    "球心=$initialAnchorM 星点=${state.starPoints != null} " +
+                    "深空=${state.deepSky != null} 新建=$worldCreated 耗时=" +
+                    "${(System.nanoTime() - worldStartNanos) / NANOS_PER_MILLISECOND}ms",
+            )
+            true
+        }
+            .onFailure {
+                Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 地表宇宙世界创建失败 -> ${it.message}")
+            }
+            .getOrDefault(false)
+
+    /**
+     * 写**地表加载遮罩**（"循环光影"）的颜色与不透明度。
+     *
+     * 复用世界的背景闪光壳（[SkyBackdropCover]）：它挂在**天球根**下，天球根每帧跟眼，
+     * 所以这层壳永远以眼睛为球心、半径 0.92 R，任何朝向都被覆盖，不需要跟头姿。
+     *
+     * @param red / green / blue 加法光颜色（0–1）
+     * @param opacity 0–1；0 时实体直接摘出渲染队列
+     * @return `false` = 还没有地表世界（调用方照常往下跑，只是没有遮罩）
+     */
+    fun setSurfaceCover(red: Float, green: Float, blue: Float, opacity: Float): Boolean {
+        val cover = sharedWorld?.cover ?: return false
+        cover.setColor(red, green, blue)
+        cover.setOpacity(opacity)
+        return true
     }
 
     /**
@@ -2253,6 +2377,8 @@ class PortholeSpace(
      * @return `true` = 用它的每一扇窗都休眠（没有窗也按休眠处理）
      */
     private fun worldFullyDormant(state: SharedUniverseWorld): Boolean {
+        // 地表世界没有窗：不存在"全部窗都休眠"，天球必须每帧跟眼（否则走动时星空漂移）
+        if (state.apertureless) return false
         var hasWindow = false
         skyRigs.forEach { rig ->
             if (rig.worldState !== state) return@forEach
@@ -6292,6 +6418,7 @@ class PortholeSpace(
                             prominenceTexture = resources.prominenceTexture,
                             photosphereColor = resources.surface.appearance.baseColor,
                             glowColor = resources.surface.glowColor,
+                            glowEdgeRatio = resources.coronaEdgeRatio,
                             prominencesVisible = resources.surface.prominencesVisible,
                             approach = approach,
                             starSkyDirection = direction.toVector3(),
@@ -6361,7 +6488,8 @@ class PortholeSpace(
         if (starResourcesSurface != surface) {
             // 先摘掉实体再关资源：实体还引用着旧网格时 close 会留下悬空句柄
             detachStarLayer()
-            releaseStarResources()
+            // 黑洞透镜贴图要留：一张 10 s 才烘出来，而"去趟中子星再回黑洞"很常见
+            releaseStarResources(keepBlackHoleLensTexture = true)
             starResourcesSurface = surface
             Log.i(
                 TAG_PORTHOLE_SPACE,
@@ -6418,23 +6546,23 @@ class PortholeSpace(
                     ).also { starProminenceMesh = it }
                 }
 
-        val coronaTexture =
+        val glow =
             when (surface.style) {
-                // 黑洞没有日冕：它的"光晕"是吸积盘亮环（阴影内部为 0、轮廓处一圈细亮环）。
-                // 用日冕贴图会画成放射状冕流，读起来像"会喷火的黑色圆点"
-                CenterBodySurfaceStyle.ACCRETION_SHADOW ->
-                    starAccretionTexture
-                        ?: persistSharedResource(
-                            createAccretionRingTexture(seed = starSeed),
-                            "吸积盘贴图",
-                        ).also { starAccretionTexture = it }
+                // 黑洞没有日冕：它的"光晕"是**引力透镜成像的吸积盘** —— 阴影内部纯黑、
+                // 盘的后方被弯到阴影边缘上方形成次级像、朝向侧多普勒增亮。
+                // 用日冕贴图会画成放射状冕流，读起来像"会喷火的黑色圆点"（AccretionRing 文件头）
+                CenterBodySurfaceStyle.ACCRETION_SHADOW -> ensureBlackHoleGlow()
 
                 CenterBodySurfaceStyle.PHOTOSPHERE, CenterBodySurfaceStyle.SMOOTH_COMPACT ->
-                    starCoronaTexture
-                        ?: persistSharedResource(
-                            createCoronaTexture(seed = starSeed),
-                            "日冕贴图",
-                        ).also { starCoronaTexture = it }
+                    GlowTexture(
+                        texture =
+                            starCoronaTexture
+                                ?: persistSharedResource(
+                                    createCoronaTexture(seed = starSeed),
+                                    "日冕贴图",
+                                ).also { starCoronaTexture = it },
+                        edgeRatio = StarCorona.DISC_EDGE_RATIO.toDouble(),
+                    )
             }
         val prominenceTexture =
             starProminenceTexture
@@ -6445,9 +6573,138 @@ class PortholeSpace(
             photosphereMesh = photosphereMesh,
             coronaMesh = coronaMesh,
             prominenceMesh = prominenceMesh,
-            coronaTexture = coronaTexture,
+            coronaTexture = glow.texture,
+            coronaEdgeRatio = glow.edgeRatio,
             prominenceTexture = prominenceTexture,
             surface = surface,
+        )
+    }
+
+    /**
+     * 黑洞的光晕贴图：**优先引力透镜烘焙**，未就绪 / 失败时退回旧的吸积环贴图（降级路径）。
+     *
+     * ## 两条路径的取舍
+     *
+     * | 路径 | 画什么 | 什么时候用 |
+     * | --- | --- | --- |
+     * | 透镜烘焙（[BlackHoleLensPixels]） | 逐像素零测地线：阴影 / 光子环 / 盘的主像与次级像 / 多普勒色差 | 烘焙完成后的每一帧 |
+     * | 吸积环（[createAccretionRingTexture]） | 一圈高斯亮环 + 幂律衰减的盘面，**没有透镜结构** | 抵达的那几秒（烘焙还没完成）/ 烘焙抛异常 |
+     *
+     * 降级必须换**边缘比例**：吸积环的圆面在贴图里占 0.45，透镜贴图只占 0.28
+     * （`BlackHoleGlowPaths.BAKED_EDGE_RATIO`）。用错比例的症状是"环套在球外面/缩进球里"。
+     *
+     * ## 为什么是异步
+     *
+     * 512² 在模拟器上实测 ≈ 5.6 s（2026-11-25）。同步烘会把抵达那一帧冻住 5.6 s，
+     * 违反"逐帧渐变"。所以这里**只启动后台作业并立刻返回吸积环**，
+     * 贴图到达后由 [pollBlackHoleBake] 换到活着的实体上（[StarLayerEntities.replaceGlowTexture]）。
+     * 烘焙完成时若已换了别的天体，结果只进缓存、不往上贴（种子比对，见下）。
+     *
+     * ## 种子作废
+     *
+     * 盘面条纹由种子（天体名派生）决定。缓存里的贴图与当前 [starSeed] 不一致时必须丢掉，
+     * 否则换个黑洞会看到"上一颗黑洞的盘"，而它静止不动，很难被发现。
+     */
+    private fun ensureBlackHoleGlow(): GlowTexture {
+        starBlackHoleTexture?.let { cached ->
+            if (starBlackHoleTextureSeed == starSeed) {
+                return GlowTexture(cached, BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble())
+            }
+            // 种子变了：旧盘作废。这里是唯一关它的地方之一（另一处是 releaseStarResources）
+            runCatching { cached.close() }
+            starBlackHoleTexture = null
+            starBlackHoleTextureSeed = null
+        }
+        startBlackHoleBakeIfNeeded()
+        val ring =
+            starAccretionTexture
+                ?: persistSharedResource(
+                    // 降级贴图用与烘焙相同的边长：它在抵达那一刻**同步**生成，
+                    // 1024² 要 600 ms 量级，512² 只要 150 ms —— 降级路径本来就该是最便宜的
+                    createAccretionRingTexture(
+                        sizePx = BlackHoleGlowPaths.BAKED_TEXTURE_SIZE_PX,
+                        seed = starSeed,
+                    ),
+                    "吸积盘贴图（降级）",
+                ).also { starAccretionTexture = it }
+        return GlowTexture(ring, StarCorona.DISC_EDGE_RATIO.toDouble())
+    }
+
+    /**
+     * 需要时启动黑洞透镜贴图的后台烘焙（同一颗黑洞只会启一次）。
+     *
+     * 判据用种子而不是"有没有作业"：换了黑洞（种子变了）必须重烘，
+     * 而同一颗黑洞在重挂窗口时不该重复烧 5 s CPU。
+     */
+    private fun startBlackHoleBakeIfNeeded() {
+        val running = blackHoleBakeJob
+        if (running != null && running.seed == starSeed && !running.finished) return
+        if (running != null) running.cancel()
+        val job = BlackHoleLensBakeJob(seed = starSeed).start()
+        blackHoleBakeJob = job
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 黑洞透镜贴图开始后台烘焙 " +
+                "尺寸=${job.sizePx} 倾角=${"%.1f".format(job.inclinationDegrees)}° " +
+                "种子=0x${java.lang.Long.toHexString(job.seed)}（完成前用吸积环降级）",
+        )
+    }
+
+    /**
+     * 检查后台烘焙是否完成；完成就上载贴图并换到活着的实体上。**每帧调一次**（几纳秒的判空）。
+     *
+     * ## 只看缓存、不看当前天体
+     *
+     * 烘焙期间玩家可能已经跃迁走了。此时贴图照样上载进缓存（下次回到这颗黑洞直接用），
+     * 但**不往上贴** —— 判据是"缓存的那份是不是当前种子的"（[starBlackHoleTextureSeed]）。
+     * 反过来"烘焙完成就贴"会让跃迁途中的画面突然从吸积环换成透镜盘，像换了一张脸。
+     */
+    private fun pollBlackHoleBake() {
+        val job = blackHoleBakeJob ?: return
+        if (!job.finished) return
+        blackHoleBakeJob = null
+        val pixels = job.pixels
+        if (pixels == null) {
+            val reason = job.failure?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "已取消"
+            Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 黑洞透镜贴图烘焙未产出（$reason），继续用吸积环")
+            return
+        }
+        if (starBlackHoleTexture != null && starBlackHoleTextureSeed == job.seed) return
+        val texture =
+            runCatching { createBlackHoleLensTexture(pixels = pixels, sizePx = job.sizePx) }
+                .onFailure {
+                    Log.w(
+                        TAG_PORTHOLE_SPACE,
+                        "PORTHOLE-SPACE: 黑洞透镜贴图上载失败，继续用吸积环 -> ${it.message}",
+                    )
+                }
+                .getOrNull()
+                ?: return
+        starBlackHoleTexture?.let { runCatching { it.close() } }
+        val active = persistSharedResource(texture, "黑洞透镜贴图")
+        starBlackHoleTexture = active
+        starBlackHoleTextureSeed = job.seed
+        if (starSeed != job.seed) {
+            // 烘焙期间换了天体：贴图只进缓存，等下次回到这颗黑洞时由 ensureBlackHoleGlow 取用
+            Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 黑洞透镜贴图已缓存（当前已是别的天体）")
+            return
+        }
+        var swapped = 0
+        worldRigs.forEach { rig ->
+            val layer = rig.star ?: return@forEach
+            val ok =
+                runCatching {
+                    layer.replaceGlowTexture(
+                        texture = active,
+                        edgeRatio = BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble(),
+                    )
+                }.isSuccess
+            if (ok) swapped++
+        }
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 黑洞透镜贴图已换上（窗数=$swapped，" +
+                "边缘比例=${"%.2f".format(BlackHoleGlowPaths.BAKED_EDGE_RATIO)}）",
         )
     }
 
@@ -6512,6 +6769,7 @@ class PortholeSpace(
             starCoronaMesh,
             starProminenceMesh,
             starCoronaTexture,
+            starBlackHoleTexture,
             starAccretionTexture,
             starProminenceTexture,
         ).any { !it.valid }
@@ -6549,6 +6807,9 @@ class PortholeSpace(
      * @param deltaSeconds 距上一帧的秒数（抵达逼近动画按它推进）；`<= 0` 不推进动画
      */
     fun updateStarAnimation(elapsedSeconds: Float, deltaSeconds: Float = 0f) {
+        // 后台烘焙完成的贴图在这里换到活着的实体上：帧线程只做 setPixels + 建贴图（几毫秒），
+        // 零测地线的 5.6 s 在后台线程里跑完（BlackHoleLensBakeJob）
+        pollBlackHoleBake()
         // 抵达逼近进度必须先推进、且与"窗外有没有真球"无关：
         // 恒星在远处还是个 impostor 时（`starBody == null`），进度若被那句早退拦住，
         // 就会永远停在 0 —— 旧的"扑面只动真球"实现正好把这个缺陷遮住了。
@@ -7651,22 +7912,39 @@ class PortholeSpace(
      *
      * ## 这里是唯一的释放点
      *
-     * 六份资源在 [ensureStarResources] 里都 `toGlobal()` 过（[persistSharedResource]），
+     * 八份资源在 [ensureStarResources] 里都 `toGlobal()` 过（[persistSharedResource]），
      * 平台不再替我们回收 —— 换一种说法：**忘记在这里关就等于泄漏**，
      * 而"别处也关一下"会把共用的那一份关掉，下一次挂载就撞
      * `closed MeshResource`（BUG-0112）。新增星体资源请一并加进这里。
+     *
+     * ## 黑洞透镜贴图例外：换天体时留着
+     *
+     * 它是**每张 9.7 s** 烘出来的（模拟器 512²，2026-11-25 日志），而"去趟中子星再回黑洞"
+     * 在演示里很常见。清掉等于每次回来都要再冻 10 s 的降级画面。所以换表面时
+     * 传 `keepBlackHoleLensTexture = true`，只在关闭场景（`dispose`）时真关。
+     * 代价是至多一张 512² 贴图（≈1 MB）常驻，仍在预算内。
+     *
+     * @param keepBlackHoleLensTexture 换天体时保留已烘好的黑洞透镜贴图
      */
-    private fun releaseStarResources() {
+    private fun releaseStarResources(keepBlackHoleLensTexture: Boolean = false) {
         starPhotosphereMesh?.let { closeQuietly(it, "光球网格") }
         starCoronaMesh?.let { closeQuietly(it, "日冕网格") }
         starProminenceMesh?.let { closeQuietly(it, "日珥网格") }
         starCoronaTexture?.let { runCatching { it.close() } }
+        if (!keepBlackHoleLensTexture) {
+            starBlackHoleTexture?.let { runCatching { it.close() } }
+            starBlackHoleTexture = null
+            starBlackHoleTextureSeed = null
+        }
         starAccretionTexture?.let { runCatching { it.close() } }
         starProminenceTexture?.let { runCatching { it.close() } }
         starPhotosphereMesh = null
         starCoronaMesh = null
         starProminenceMesh = null
         starCoronaTexture = null
+        // 烘焙作业在跑就取消：它的结果已经没人要了（换天体 / 关场景），没必要烧完 10 s
+        blackHoleBakeJob?.cancel()
+        blackHoleBakeJob = null
         starAccretionTexture = null
         starProminenceTexture = null
         starResourcesSurface = null

@@ -71,15 +71,21 @@ object StarLayerLayout {
     }
 
     /**
-     * 日冕公告板的半边长（米）。
+     * 光晕公告板的半边长（米）。
      *
-     * 贴图里圆面只占 [StarCorona.DISC_EDGE_RATIO]，所以板子要比光球大
-     * `1 / DISC_EDGE_RATIO` 倍，圆面才会正好对齐光球轮廓。
+     * 贴图里圆面只占 `glowEdgeRatio`，所以板子要比光球大 `1 / glowEdgeRatio` 倍，
+     * 圆面才会正好对齐光球轮廓。
      *
      * @param photosphereRadiusM 光球渲染半径（米）
+     * @param glowEdgeRatio 光晕贴图里"圆面半径占板半边的比例"。恒星 / 中子星是
+     *   [StarCorona.DISC_EDGE_RATIO]（0.45）；黑洞的引力透镜贴图要把 8.5 R_s 的盘装进板里，
+     *   阴影只占 0.28（`BlackHoleGlowPaths.BAKED_EDGE_RATIO`）。**必须与所用贴图一致**，
+     *   否则阴影轮廓与光球错位（环套在球外面或缩进球里）
      */
-    fun coronaHalfSizeM(photosphereRadiusM: Double): Double =
-        photosphereRadiusM / StarCorona.DISC_EDGE_RATIO
+    fun coronaHalfSizeM(
+        photosphereRadiusM: Double,
+        glowEdgeRatio: Double = StarCorona.DISC_EDGE_RATIO.toDouble(),
+    ): Double = photosphereRadiusM / glowEdgeRatio
 
     /**
      * 日冕板相对光球中心的 Z 偏移（米）：**朝观察者一侧**挪一点。
@@ -189,6 +195,8 @@ object StarLayerLayout {
      * @param positionEyeWorldM 用来**定位置**的眼睛位置（米，Stage 坐标）：抵达逼近时
      *   冻结在挂上星体那一刻，这样玩家走动时天体的角位置会平移（视差），而不是跟着头走。
      *   默认等于 [eyeWorldM]（= 无限远的"贴纸"行为）
+     * @param glowEdgeRatio 光晕贴图里圆面半径占板半边的比例（见 [coronaHalfSizeM]）。
+     *   默认按恒星日冕的 [StarCorona.DISC_EDGE_RATIO]
      * @return 各层摆位；法线恒等于"星球中心 → 眼睛"
      */
     fun placementOf(
@@ -198,6 +206,7 @@ object StarLayerLayout {
         skyRootWorldM: DoubleVec3,
         eyeWorldM: DoubleVec3,
         positionEyeWorldM: DoubleVec3 = eyeWorldM,
+        glowEdgeRatio: Double = StarCorona.DISC_EDGE_RATIO.toDouble(),
     ): StarPlacement {
         require(starDistanceM > 0.0) { "眼睛到星球中心的距离必须为正：$starDistanceM" }
         val direction =
@@ -214,7 +223,7 @@ object StarLayerLayout {
         return StarPlacement(
             photosphereCenterM = centerLocalM,
             photosphereRadiusM = radiusM,
-            coronaHalfSizeM = coronaHalfSizeM(radiusM),
+            coronaHalfSizeM = coronaHalfSizeM(radiusM, glowEdgeRatio),
             coronaCenterM = centerLocalM + normal * coronaForwardOffsetM(radiusM),
             prominenceCenterM = centerLocalM + normal * prominenceForwardOffsetM(radiusM),
             billboardNormal = normal,

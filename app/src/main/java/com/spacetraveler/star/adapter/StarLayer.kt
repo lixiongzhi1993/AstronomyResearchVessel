@@ -16,6 +16,7 @@ import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.star.StarAnimationCadence
 import com.spacetraveler.star.StarApproach
+import com.spacetraveler.star.StarCorona
 import com.spacetraveler.star.StarLayerLayout
 import kotlin.math.cos
 import kotlin.math.sin
@@ -78,7 +79,11 @@ import kotlin.math.sin
  * @param prominenceTexture 日珥贴图
  * @param photosphereColor 光球基色（取自 `SkyBody` 的顶点色）
  * @param glowColor 光晕基色。恒星 / 中子星传 `null` = 由光球色推日冕色（[coronaGlowColor]）；
- *   黑洞要传吸积盘自己的颜色 —— 盘的温度与"阴影"无关，不能从阴影色推
+ *   黑洞传**中性白** —— 盘的颜色已经按黑体谱烘进贴图（`createBlackHoleLensTexture`），
+ *   这里再乘一个天体色会把两侧的色温差洗掉
+ * @param glowEdgeRatio 光晕贴图里"圆面半径占板半边的比例"，必须与 [coronaTexture] 一致：
+ *   恒星 / 中子星的日冕贴图是 [StarCorona.DISC_EDGE_RATIO]，黑洞的透镜贴图是
+ *   `BlackHoleGlowPaths.BAKED_EDGE_RATIO`（阴影只占 0.28，盘才装得进板里）
  * @param prominencesVisible 是否画日珥弧。只有恒星有日冕磁环：中子星没有色球、
  *   黑洞没有发光表面，给它们画日珥会变成"会喷火的点"
  * @param approach 抵达逼近的时间线：光球半径 R 与到站距离 d 的唯一真值（见 [StarApproach]）
@@ -96,6 +101,7 @@ fun attachStarLayer(
     prominenceTexture: TextureResource,
     photosphereColor: LinearRgb,
     glowColor: LinearRgb? = null,
+    glowEdgeRatio: Double = StarCorona.DISC_EDGE_RATIO.toDouble(),
     prominencesVisible: Boolean = true,
     approach: StarApproach,
     starSkyDirection: Vector3,
@@ -151,6 +157,7 @@ fun attachStarLayer(
         eyeWorldM = eyeWorldM,
         approach = approach,
         approachProgress = approachProgress,
+        glowEdgeRatio = glowEdgeRatio,
         prominencesVisible = prominencesVisible,
     )
 }
@@ -192,6 +199,7 @@ fun attachStarLayer(
  * @param eyeWorldM 眼睛位置（Stage 坐标）：**挂上那一刻**的值，定位用，之后不再跟随
  * @param approach 抵达逼近的时间线（光球半径与到站距离的唯一真值）
  * @param approachProgress 初始逼近进度（0 = 远点、1 = 到站）
+ * @param glowEdgeRatio 光晕贴图里圆面半径占板半边的比例（与 [attachStarLayer] 的同名参数一致）
  * @param prominencesVisible 这一层是否有日珥。`false`（中子星 / 黑洞）时
  *   [setVisible] 也不会把它打开 —— 否则换天体后"日珥又长回来了"
  */
@@ -210,6 +218,7 @@ class StarLayerEntities(
     /** 抵达逼近的时间线：半径与到站距离的唯一真值（日志也要读它）。 */
     val approach: StarApproach,
     approachProgress: Float = 1f,
+    private var glowEdgeRatio: Double = StarCorona.DISC_EDGE_RATIO.toDouble(),
     private val prominencesVisible: Boolean = true,
 ) {
 
@@ -398,6 +407,7 @@ class StarLayerEntities(
                 eyeWorldM = eyeWorldM.toDoubleVec3(),
                 // 定位眼冻结在挂上那一刻：天体钉在世界上，走动才有视差（阶段 E）
                 positionEyeWorldM = anchorEyeWorldM.toDoubleVec3(),
+                glowEdgeRatio = glowEdgeRatio,
             )
         val radius = placement.photosphereRadiusM.toFloat()
         photosphere.components[TransformComponent::class.java]?.apply {
@@ -465,6 +475,27 @@ class StarLayerEntities(
                 1f,
             ),
         )
+    }
+
+    /**
+     * 换光晕贴图（黑洞的引力透镜烘焙完成时用）。
+     *
+     * ## 为什么要连边缘比例一起换
+     *
+     * 公告板半边长 = `半径 / glowEdgeRatio`：贴图里"圆面"占多少，板子就要放大多少倍
+     * （见 `StarLayerLayout.placementOf`）。吸积环是 0.45、透镜贴图是 0.28，
+     * 只换贴图不换比例，阴影会缩进球里（或盘子溢出板外被裁掉）。
+     * 换完必须 [applyLayout]，否则下一次重算位置之前板子还是旧尺寸。
+     *
+     * @param texture 新的光晕贴图（调用方持有生命周期）
+     * @param edgeRatio 新贴图里圆面半径占板半边的比例
+     */
+    fun replaceGlowTexture(texture: TextureResource, edgeRatio: Double) {
+        if (!(edgeRatio > 0.0) || !edgeRatio.isFinite()) return
+        runCatching { coronaMaterial.setBaseColorTexture(texture) }
+            .onFailure { return }
+        glowEdgeRatio = edgeRatio
+        applyLayout()
     }
 
     /** 设置可见性（离开行星系时隐藏，不释放资源）。 */

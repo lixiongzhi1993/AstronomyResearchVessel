@@ -29,7 +29,8 @@ import com.spacetraveler.star.StarAppearance
  *
  * @param style 表面类型（决定光晕贴图与几何的用法）
  * @param appearance 光球外观（基色 / 种子 / 米粒幅度 / 黑子覆盖率），直接喂给 `StarSphere.build`
- * @param glowColor 光晕基色；`null` = 用恒星那套"由光球基色推日冕色"的默认算法
+ * @param glowColor 光晕基色；`null` = 用恒星那套"由光球基色推日冕色"的默认算法。
+ *   黑洞给**中性白**：盘的颜色已经烘在贴图里（见 [centerBodySurfaceOf] 的说明）
  * @param prominencesVisible 是否画日珥弧（只有恒星有日冕磁环）
  */
 data class CenterBodySurface(
@@ -119,9 +120,10 @@ fun centerBodySurfaceOf(body: SkyBody, seed: Long): CenterBodySurface? =
                         granulationAmplitude = 0f,
                         spotCoverage = 0f,
                     ),
-                // 盘的颜色直接用天体色（吸积盘亮温），不再向白色插值：
-                // 日冕那道"向白插值"是给恒星大气用的，套到盘上会把内缘的蓝白洗掉
-                glowColor = baseColorOf(body) * ACCRETION_GLOW_BRIGHTNESS,
+                // 盘的颜色**已经按黑体谱 + 多普勒频移烘进贴图**（`AccretionDiskLight`），
+                // 这里传中性白：再乘一道天体色会把朝向侧的蓝白与背离侧的橙红洗成同一个色调。
+                // 天体色仍然通过 `SkyBody` 影响 impostor 那一层（远处看到的点）
+                glowColor = ACCRETION_GLOW_TINT,
                 prominencesVisible = false,
             )
 
@@ -153,8 +155,10 @@ private const val PHOTOSPHERE_BRIGHTNESS = 1f
 private const val SHADOW_LEVEL = 0.02f
 
 /**
- * 吸积盘光晕相对天体色的亮度。
+ * 吸积盘光晕的基色：**中性白**。
  *
- * 0.95：盘是加法层，乘以纹理（峰值 1.0）后要能压过背景星，但不能把窗面糊白。
+ * 颜色不能在这里给 —— 盘面的蓝白 / 橙红色差来自 `g⁴` 亮度与 `g` 色温的逐像素变化
+ * （朝观察者运动的一侧蓝移、背离侧红移），已经由 `createBlackHoleLensTexture`
+ * 烘进贴图。材质基色只负责整体亮度（脉动也乘在它上面），所以取白。
  */
-private const val ACCRETION_GLOW_BRIGHTNESS = 0.95f
+private val ACCRETION_GLOW_TINT = LinearRgb(1f, 1f, 1f)
