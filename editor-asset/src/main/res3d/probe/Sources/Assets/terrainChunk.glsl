@@ -28,6 +28,25 @@
 // ─── 光照 / 雾 / 天空常量：与 `SurfaceColorizer` 同名同值（两侧不能漂）────────
 const float TC_AMBIENT_WITH_ATMOSPHERE = 0.30;
 const float TC_AMBIENT_AIRLESS = 0.22;
+// ─── 环境光随太阳仰角衰减（2026-11-24）────────────────────────────────────────
+//
+// **为什么必须做**：环境光这一项代表"天光"（大气散射 + 气辉 + 星光），它只可能在
+// 太阳照到这片天顶时存在。把它写成常量 0.30 的后果是**夜面地面和正午一样亮**
+// （实测脚下仍 `92/255`，太阳仰角 −14° 时 `lightFactor` 恒 0.30）——
+// 于是"夜面"只体现在天空色上，地面永远是一块均匀的暖沙。
+//
+// 曲线：`sunUp`（当地太阳仰角的正弦）在 `TC_AMBIENT_SUN_LOW … TC_AMBIENT_SUN_FULL`
+// （−12.7° … +12.7°）之间平滑过渡，两端外各自夹住。**满昼取原值**（白天一格不变），
+// 只有晨昏线与夜面变暗 —— 这样不需要重新标定白天的任何配色。
+//
+// 夜面地板（不是 0）：
+//   * 有大气 → `0.06`，代表气辉 + 星光散射（天空底色本身是 `TC_SKY_NIGHT_AIRGLOW`）；
+//   * 无大气 → `0.03`，代表纯星光（天空底色是 `TC_SKY_NIGHT`，比地面更黑才对）。
+// 地板值只影响"夜里能看清多少"，不影响白天的画面；调它也只需改这两个数。
+const float TC_AMBIENT_NIGHT_WITH_ATMOSPHERE = 0.06;
+const float TC_AMBIENT_NIGHT_AIRLESS = 0.03;
+const float TC_AMBIENT_SUN_LOW = -0.22;
+const float TC_AMBIENT_SUN_FULL = 0.22;
 const float TC_DIFFUSE = 0.70;
 // 雾从"本带边缘"的哪一段开始起雾 / 到哪一段完全饱和（都是 `viewDistanceM` 的倍数）。
 //
@@ -578,8 +597,23 @@ float tcTerrainShadow(
     return smoothstep(-TC_HORIZON_SOFT_DEG, TC_HORIZON_SOFT_DEG, sunElevationDeg - horizonDeg);
 }
 
-// ─── 主函数：端口顺序必须与 `TerrainChunkScene.usda` 的声明顺序一致 ──────
+// ─── 环境光：随当地太阳仰角衰减 ────────────────────────────────────────────
 //
+// @param sunUp 当地太阳仰角的正弦 = `dot(sunDirBody, anchorDirectionBody)`（−1…1）
+// @param hasAtmosphere 1 = 有大气（天光更强、夜面地板是气辉而不是纯黑）
+// @return 环境光占比（满昼 0.30 / 0.22，夜面 0.06 / 0.03）
+//
+// 为什么单独成函数而不是写在调用点：CPU 顶点色路径（`SurfaceColorizer.ambientOf`）
+// 必须与本函数逐值一致，否则同一个点在 T2 ↔ T3 之间换带时会跳明暗。
+float tcAmbientAt(float sunUp, float hasAtmosphere)
+{
+    float dayAmbient = (hasAtmosphere > 0.5) ? TC_AMBIENT_WITH_ATMOSPHERE : TC_AMBIENT_AIRLESS;
+    float nightAmbient =
+        (hasAtmosphere > 0.5) ? TC_AMBIENT_NIGHT_WITH_ATMOSPHERE : TC_AMBIENT_NIGHT_AIRLESS;
+    return mix(nightAmbient, dayAmbient, smoothstep(TC_AMBIENT_SUN_LOW, TC_AMBIENT_SUN_FULL, sunUp));
+}
+
+// ─── 主函数：端口顺序必须与 `TerrainChunkScene.usda` 的声明顺序一致 ──────
 // 端口 1–2 由节点图连线喂（`ND_position_vector3` / `ND_normal_vector3`），
 // 其余 3–20 是材质参数（Kotlin `setParameter("CustomFunction_Default_N")` 写）。
 // 写错一位不会报错，只会画错画面（KB 06 §4.0.4 第 2 条）。
@@ -770,7 +804,11 @@ void terrainChunk(
         n = mix(n, shadedNormal, detailFade);
     }
 
-    float ambient = (hasAtmosphere > 0.5) ? TC_AMBIENT_WITH_ATMOSPHERE : TC_AMBIENT_AIRLESS;
+    // 当地太阳仰角（正弦）：环境光（天光）只在太阳照到这片天顶时才存在。
+    // 用**锚点方向**（当地天顶）而不是表面法线 n：昼夜是"这块地方转没转到向阳面"，
+    // 与脚下这一小片坡朝哪边无关（用 n 的话背阴坡会在大白天被判成夜里）。
+    float sunUp = dot(normalize(sunDirBody), normalize(anchorDirectionBody));
+    float ambient = tcAmbientAt(sunUp, hasAtmosphere);
     float lambert = max(0.0, dot(n, sunDirBody));
 
     // 地形自阴影：只乘**直射项**，不乘环境光。山影里还有天光与散射，
@@ -793,8 +831,8 @@ void terrainChunk(
     // 距离雾：与 CPU `SurfaceColorizer.shadeInto` 同公式（距离 / 0.6×视距，向天空插值）。
     // 天空色随太阳高度（与 `AtmosphereSky.horizonColor` 同常量、同 smoothstep），
     // 白昼色由 `daySky` 端口按气候档给（火星暖、地球蓝）。
-    float sunUp = dot(normalize(sunDirBody), normalize(anchorDirectionBody));
-    float skyFactor = smoothstep(TC_SKY_SUN_LOW, TC_SKY_SUN_FULL, sunUp);
+    float sunUpSky = dot(normalize(sunDirBody), normalize(anchorDirectionBody));
+    float skyFactor = smoothstep(TC_SKY_SUN_LOW, TC_SKY_SUN_FULL, sunUpSky);
     if (hasAtmosphere < 0.5) skyFactor = 0.0;
     // 夜空底色按大气有无分档（与 Kotlin `AtmosphereSky.nightSkyOf` 同值）：
     // 有大气 → 气辉微光；无大气 → 近黑。两条都必须与穹顶基色一致，否则地面边缘出现色阶缝。

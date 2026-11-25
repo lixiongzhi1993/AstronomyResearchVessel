@@ -21,9 +21,10 @@ import com.spacetraveler.egress.EgressPlacement
 import com.spacetraveler.egress.EgressSceneContent
 import com.spacetraveler.egress.HatchAnchor
 import com.spacetraveler.egress.HatchAnchors
-import com.spacetraveler.egress.HorizontalPoint
+import com.spacetraveler.math.HorizontalPoint
 import com.spacetraveler.egress.LightPillar
 import com.spacetraveler.egress.ShipPose
+import com.spacetraveler.landing.ShipLandingGear
 
 /** 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。 */
 private const val TAG_SURFACE_SHIP = "SpaceTraveler"
@@ -39,6 +40,23 @@ private const val SHIP_ASSET = "asset://starship/starship_v1_rigged.glb"
  */
 private const val DEPLOY_ANIMATION_NAME = "LandingGear_Deploy"
 
+/**
+ * 起落架动画"钉在末帧"的安全边距（秒）。
+ *
+ * 不到 `duration` 的整整末尾取姿态，是为了避开平台把 `time == duration` 直接回绕成 0
+ * 的实现差异（回绕 = 一帧闪回绑定位姿，看起来像抽了一下）。0.02 s ≈ 50 Hz 下的一帧，
+ * 肉眼看不出少走了最后一帧。
+ */
+private const val DEPLOY_END_MARGIN_S = 0.02f
+
+/**
+ * 冻结后允许的末帧时刻偏差（秒）：超过它就重写一次 `setTime`（自愈）。
+ *
+ * 平台若在 `pause()` 之后仍推进时间（或外部又调了一次 `playAnimation`），
+ * 只冻结一次是不够的；这里用一个很小的容差判断"是否需要再钉一次"。
+ */
+private const val DEPLOY_END_TOLERANCE_S = 0.05f
+
 /** 出舱口光环的内 / 外半径（米）。外径 ≈ 0.68 m，贴在蓝圈内侧不挡贴图。 */
 private const val HATCH_RING_INNER_RADIUS_M = 0.26f
 private const val HATCH_RING_OUTER_RADIUS_M = 0.34f
@@ -47,7 +65,28 @@ private const val HATCH_RING_OUTER_RADIUS_M = 0.34f
 private val PILLAR_COLOR: Color4 = Color4(0.55f, 0.78f, 1.0f, 1f)
 
 /**
+ * 光柱加法强度的最小写入间隔。
+ *
+ * 低于 2% 的变化在加法混合下肉眼不可辨（浅蓝基色乘 0.98 ≈ 差 1/255），
+ * 每帧都写材质纯属浪费；2% 也保证 0.45 m → 1.20 m 这段过渡有约 50 级台阶。
+ */
+private const val BEACON_INTENSITY_STEP: Float = 0.02f
+
+/**
  * **飞船整机**在地表场景里的适配层：加载、接地摆放、起落架动画、接引光柱、出舱口光环。
+ *
+ * ## 实体结构（缩放隔离）
+ *
+ * ```
+ * root（容器：位置 = 飞船原点、绕 +Y 偏航、缩放恒 1）
+ * ├── hull（GLB 整机：缩放 = ShipLandingGear.DISPLAY_SCALE）
+ * ├── pillar×3（接引光柱：世界米，不受整机缩放影响）
+ * └── ring×3（出舱口光环：世界米位置，XZ 缩放跟随整机）
+ * ```
+ *
+ * 为什么分两层：整机要放大（负责人 2026-11-24），而光柱的长度是**世界米**
+ * （从出舱口打到地形接触面）。若光柱挂在被缩放过的整机下，它的 Y 缩放会被再乘一次
+ * 缩放因子，长度就错了。容器恒 `scale = 1` 把这两件事分开。
  *
  * ## 它只在 `ON_SURFACE` / `BOARDING` 出现
  *
@@ -70,7 +109,10 @@ private val PILLAR_COLOR: Color4 = Color4(0.55f, 0.78f, 1.0f, 1f)
  * - 动画资源**属于实体**，不能在这里 `close()`，否则实体销毁时会二次释放。
  */
 class SurfaceShipRig private constructor(
+    /** 容器实体：位置 / 偏航的**唯一写者**，缩放恒 1（子实体的坐标因此都是世界米）。 */
     private val root: Entity,
+    /** 整机实体（GLB 根）：只写缩放，不写位置 / 旋转（由 [root] 承载）。 */
+    private val hull: Entity,
     private val pillarMesh: MeshResource,
     private val pillarMaterial: UnlitMaterial,
     private val ringMesh: MeshResource,
@@ -85,9 +127,25 @@ class SurfaceShipRig private constructor(
     var originM: Vector3 = Vector3.ZERO
         private set
 
+    /** 当前整机显示缩放（无单位）；[place] 写入，默认 [ShipLandingGear.DISPLAY_SCALE]。 */
+    var displayScale: Float = ShipLandingGear.DISPLAY_SCALE.toFloat()
+        private set
+
     /** 起落架展开是否已经播过（每份加载只播一次；重播要显式 [playDeployOnce]）。 */
     var deployPlayed: Boolean = false
         private set
+
+    /**
+     * 起落架动画是否已经**冻结在末帧**（`true` = 不再推进，也不会再回绕）。
+     *
+     * 平台播完会从头再来（实测：展开一次后无限循环），所以"播完停住"必须由本类
+     * 按累计时间在 [update] 里主动钉住，见 [freezeDeployAtEnd]。
+     */
+    var deployFrozen: Boolean = false
+        private set
+
+    /** 起落架动画已累计推进的秒数（只由 [update] 写；用于到点冻结）。 */
+    private var deployElapsedS: Float = 0f
 
     /** 最近一次播放控制器（调试回执读时长 / 进度；完成事件由平台发）。 */
     var deployController: AnimationPlaybackController? = null
@@ -101,6 +159,44 @@ class SurfaceShipRig private constructor(
      * 在这里写会被下一次策略刷新覆盖。
      */
     private val pillarWithoutSpan = mutableSetOf<Int>()
+
+    /**
+     * 当前已写进材质的加法强度（0…1）。
+     *
+     * 光柱与光环是**加法混合**：强度写在基色 RGB 上（alpha 不参与）。
+     * 缓存它是为了只在跨过 [{@link BEACON_INTENSITY_STEP}] 时才调 `setBaseColor`，
+     * 否则每帧一次材质写入会在 72 Hz 下变成无意义的开销。
+     */
+    private var beaconIntensity: Float = 1f
+
+    /**
+     * 按相机到光柱轴心的水平距离调光柱 / 光环的加法强度。
+     *
+     * 为什么需要它：出舱后玩家**就站在光柱轴心上**（光柱落点 = 钉在脚下的锚点）。
+     * 加法圆柱 + 不剔除背面 ⇒ 相机在柱内时整屏被加亮成浅蓝白（实测均值 184.84，
+     * 关掉飞船同帧 69.40），地形与天空全部看不见。见 [LightPillar.beaconIntensity]。
+     *
+     * 强度按**基色 RGB 缩放**而不是 `setOpacity`：加法混合下 alpha 不参与合成，
+     * 只有 RGB 会加到画面上。
+     *
+     * @param factor 0 = 完全不画（站在柱内），1 = 原色（远看）
+     */
+    fun setBeaconIntensity(factor: Float) {
+        val clamped = if (factor.isFinite()) factor.coerceIn(0f, 1f) else 1f
+        if (kotlin.math.abs(clamped - beaconIntensity) < BEACON_INTENSITY_STEP) return
+        beaconIntensity = clamped
+        val scaled =
+            Color4(
+                PILLAR_COLOR.red * clamped,
+                PILLAR_COLOR.green * clamped,
+                PILLAR_COLOR.blue * clamped,
+                1f,
+            )
+        runCatching { pillarMaterial.setBaseColor(scaled) }
+            .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 光柱强度写入失败 -> ${it.message}") }
+        runCatching { ringMaterial.setBaseColor(scaled) }
+            .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 光环强度写入失败 -> ${it.message}") }
+    }
 
     /**
      * 按 [EgressSceneContent] 一次性写入整机 / 光柱 / 光环的可见性。
@@ -126,7 +222,8 @@ class SurfaceShipRig private constructor(
         if (hullVisible) {
             Log.i(
                 TAG_SURFACE_SHIP,
-                "EGRESS: 飞船整机可见 原点=$originM 光柱槽位=${litSet - pillarWithoutSpan} 起落架动画=$deployPlayed",
+                "EGRESS: 飞船整机可见 原点=$originM 缩放=$displayScale " +
+                    "光柱槽位=${litSet - pillarWithoutSpan} 起落架动画=$deployPlayed 冻结末帧=$deployFrozen",
             )
         }
     }
@@ -140,28 +237,47 @@ class SurfaceShipRig private constructor(
      * @param pose 由 [com.spacetraveler.egress.ShipLandingPose.of] 得到（只吃地形接触面高度）
      * @param worldXZ 飞船原点在 Stage 水平面上的位置（米）
      * @param terrainContactHeightAt 给定落点时该处的地形接触面高度（米）；由调用方接高度场
+     * @param landingShiftM 光柱落点相对出舱口的**机尾向外移量**（米，0 = 不移动）。
+     *   机腹净空不足时由 `EgressPlacement.hatchLandingShift` 给出：人站在光柱里要站得直，
+     *   光柱就必须和落点一起挪到机尾外侧（`design/egress.md` §2.3）。光环不挪 —— 它贴在机背的圈上。
      */
     fun place(
         pose: ShipPose,
         worldXZ: HorizontalPoint,
         terrainContactHeightAt: (HorizontalPoint) -> Double,
+        landingShiftM: Double = 0.0,
+        scale: Double = ShipLandingGear.DISPLAY_SCALE,
     ) {
+        displayScale = scale.toFloat()
         originM = Vector3(worldXZ.xM.toFloat(), pose.originHeightM.toFloat(), worldXZ.zM.toFloat())
         root.components[TransformComponent::class.java]?.apply {
             setPosition(originM)
             setQuaternion(yawQuaternion(pose.yawRadians))
-            // 资产按真实尺寸建好（scale = 1）：这里显式写一次，防止平台带入 glTF 根缩放
+            // 容器缩放恒 1：光柱 / 光环的坐标都是世界米（整机缩放写在 hull 上）
             setScaleVector(Vector3(1f, 1f, 1f))
         }
+        transformOf(hull)?.setScaleVector(
+            Vector3(displayScale, displayScale, displayScale),
+        )
         for ((slot, pillar) in pillars) {
-            val anchor = HatchAnchors.forSlot(slot)
-            updatePillar(pillar, anchor, pose, worldXZ, terrainContactHeightAt)
+            val anchor = HatchAnchors.forSlot(slot).scaledBy(scale)
+            val beamAnchor =
+                if (landingShiftM == 0.0) {
+                    anchor
+                } else {
+                    anchor.copy(zM = anchor.zM + landingShiftM)
+                }
+            updatePillar(pillar, beamAnchor, pose, worldXZ, terrainContactHeightAt)
         }
         for ((slot, ring) in rings) {
-            val anchor = HatchAnchors.forSlot(slot)
-            ring.components[TransformComponent::class.java]?.setPosition(
-                Vector3(anchor.xM.toFloat(), anchor.yM.toFloat(), anchor.zM.toFloat()),
-            )
+            val anchor = HatchAnchors.forSlot(slot).scaledBy(scale)
+            // 光环贴在机背蓝圈上：位置跟着整机放大，自身半径也要同比放大（否则描不上圈）
+            transformOf(ring)?.apply {
+                setPosition(
+                    Vector3(anchor.xM.toFloat(), anchor.yM.toFloat(), anchor.zM.toFloat()),
+                )
+                setScaleVector(Vector3(displayScale, 1f, displayScale))
+            }
         }
     }
 
@@ -195,6 +311,8 @@ class SurfaceShipRig private constructor(
                 }
                 .getOrNull()
         deployPlayed = deployController != null
+        deployElapsedS = 0f
+        deployFrozen = false
         deployController?.let { controller ->
             Log.i(
                 TAG_SURFACE_SHIP,
@@ -211,12 +329,104 @@ class SurfaceShipRig private constructor(
     }
 
     /**
+     * 每帧推进起落架动画，并在播完后把它**钉在末帧**。
+     *
+     * ## 为什么要自己钉
+     *
+     * 平台的 `playAnimation` 播完会从头再来（2026-11-24 实测：起落架展开后无限循环），
+     * 而这段动画是**一次性动作**（放下起落架，`docs/resources/starship_v1_rigged/README.md`
+     * "收起 / 展开是一次性的"）。所以到点后主动 `setTime(末帧)` + `pause()`：
+     * 姿态停在"三条腿支好"的那一帧，不再回绕。
+     *
+     * ## 为什么按累计时间而不是读 `isComplete()`
+     *
+     * 循环播放时 `isComplete()` 永远不为真（状态被回绕清掉），只能自己数。
+     * 累计时间只由本函数写、只增不减；`pause` 之后若平台仍推进（或外部再播一次），
+     * 用 [DEPLOY_END_TOLERANCE_S] 判据重钉一次，做到自愈。
+     *
+     * @param deltaSeconds 距上一帧的秒数（≤ 0 或非有限值时只做自愈检查，不累计）
+     */
+    fun update(deltaSeconds: Float) {
+        val controller = deployController ?: return
+        // 控制器可能随实体销毁而失效：所有读取都包在 runCatching 里，
+        // 拿不到时长（0 / 抛异常）就当成"没有动画在跑"，不影响其它模块。
+        val durationS = runCatching { controller.getDuration() }.getOrDefault(0f)
+        if (!durationS.isFinite() || durationS <= 0f) return
+        val endTimeS = (durationS - DEPLOY_END_MARGIN_S).coerceAtLeast(0f)
+        if (deployFrozen) {
+            // 自愈：平台若在暂停后又推进了时间，把它拨回末帧（只在真的偏了才写）
+            val timeS = runCatching { controller.getTime() }.getOrNull() ?: return
+            val stillPlaying = runCatching { controller.isPlaying() }.getOrDefault(false)
+            if (stillPlaying && kotlin.math.abs(timeS - endTimeS) > DEPLOY_END_TOLERANCE_S) {
+                runCatching { controller.setTime(endTimeS) }
+            }
+            return
+        }
+        if (deltaSeconds.isFinite() && deltaSeconds > 0f) {
+            deployElapsedS += deltaSeconds
+        }
+        if (deployElapsedS + DEPLOY_END_MARGIN_S < durationS) return
+        freezeDeployAtEnd(controller, endTimeS, durationS)
+    }
+
+    /**
+     * 把起落架动画冻结在末帧（只做一次）。
+     *
+     * 顺序是**先定位、再暂停**：`setTime` 写姿态，`pause` 只停止推进 —— 反过来
+     * 先暂停再定位在部分实现里会被当成"暂停时忽略写入"。
+     *
+     * 失败（控制器已在别处被停掉）时只打日志并把 [deployFrozen] 置真：
+     * 起落架停住是靠 `pause`，停不住也不该让整机跟着出问题。
+     *
+     * @param controller 播放控制器（刚播完的那一段）
+     * @param endTimeS 末帧时刻（秒，已减去 [DEPLOY_END_MARGIN_S]）
+     * @param durationS 动画总时长（秒，只用于日志）
+     */
+    private fun freezeDeployAtEnd(
+        controller: AnimationPlaybackController,
+        endTimeS: Float,
+        durationS: Float,
+    ) {
+        runCatching {
+            controller.setTime(endTimeS)
+            controller.pause()
+        }.onFailure {
+            Log.w(TAG_SURFACE_SHIP, "EGRESS: 起落架末帧冻结失败（停不住也不会回绕）-> ${it.message}")
+        }
+        deployFrozen = true
+        Log.i(
+            TAG_SURFACE_SHIP,
+            String.format(
+                java.util.Locale.US,
+                "EGRESS: 起落架展开已冻结在末帧 t=%.2fs / 总长=%.2fs（不再循环）",
+                endTimeS,
+                durationS,
+            ),
+        )
+    }
+
+    /**
+     * 整机（含光柱 / 光环）显隐，**只给调试取证用**。
+     *
+     * `emulator-screenshot` §3 的纪律：要判断"某一片白/黑是谁画的"，只能逐层关掉做 A/B。
+     * 产品路径不调它（产品里飞船一直在）。
+     *
+     * @param visible `false` 时连同子节点一起隐藏
+     */
+    fun setVisible(visible: Boolean) {
+        setSubtreeVisible(root, visible)
+    }
+
+    /**
      * 释放实体与自建资源。
      *
      * 顺序按 BUG-0091：先停动画、销毁实体（连同子树），再关网格 / 材质。
      * 动画资源不在这里关（属于实体）。
      */
     fun close() {
+        // 骨骼根上的控制器不一定挂在容器上：两处都停，避免解析到已销毁实体
+        runCatching { skeletonRoots.forEach { it.stopAllAnimations() } }
+            .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 停骨骼动画失败 -> ${it.message}") }
         runCatching { root.stopAllAnimations() }
             .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 停动画失败 -> ${it.message}") }
         runCatching { root.destroy() }
@@ -234,8 +444,11 @@ class SurfaceShipRig private constructor(
     /**
      * 重算一根光柱的位置、长度与可见性。
      *
-     * 光柱挂在飞船根下，方向就是飞船本地 +Y（负责人：竖直相对飞船本身平面）。
+     * 光柱挂在**容器**（未缩放）下，所以这里的坐标都是**世界米**：
+     * [anchor] 必须已经乘过显示缩放（[HatchAnchor.scaledBy]），方向就是容器本地 +Y。
      * 圆柱网格是**单位高度**（1 m，几何中心在原点），所以长度写进 Y 缩放。
+     *
+     * @param anchor 出舱口锚点（世界米，以飞船原点为基准）
      */
     private fun updatePillar(
         pillar: ModelEntity,
@@ -280,28 +493,34 @@ class SurfaceShipRig private constructor(
          * @param content 地表世界的场景内容容器（与地形同一个根）
          */
         suspend fun load(content: SpatialViewContent): SurfaceShipRig? {
-            val root =
+            val hull =
                 runCatching { Entity.loadSuspend(SHIP_ASSET) }
                     .onFailure {
                         Log.w(TAG_SURFACE_SHIP, "EGRESS: 飞船整机加载失败（本场景不显示飞船）-> ${it.message}")
                     }
                     .getOrNull()
                     ?: return null
-            return runCatching { build(content, root) }
+            return runCatching { build(content, hull) }
                 .onFailure {
                     Log.w(TAG_SURFACE_SHIP, "EGRESS: 飞船整机装配失败（本场景不显示飞船）-> ${it.message}")
-                    runCatching { root.destroy() }
+                    runCatching { hull.destroy() }
                 }
                 .getOrNull()
         }
 
         /**
-         * 把已加载的实体装配成整机 rig：找出骨骼根与 Deploy 动画、建光柱 / 光环、挂进场景。
+         * 把已加载的整机装配成 rig：建容器、找出骨骼根与 Deploy 动画、建光柱 / 光环、挂进场景。
          *
-         * 装配失败时调用方负责销毁 [root]（[load] 已经处理）。
+         * 装配失败时调用方负责销毁 [hull]（[load] 已经处理）。
+         *
+         * @param content 场景内容容器
+         * @param hull `Entity.loadSuspend` 加载出来的整机实体（会成为容器的子实体）
          */
-        private fun build(content: SpatialViewContent, root: Entity): SurfaceShipRig {
-            root.setName("SurfaceShip")
+        private fun build(content: SpatialViewContent, hull: Entity): SurfaceShipRig {
+            hull.setName("SurfaceShipHull")
+            // 容器承载位置 / 偏航：整机缩放写在 hull 上，光柱与光环挂在容器下用世界米
+            val root = Entity().apply { setName("SurfaceShip") }
+            root.addChild(hull)
             // 进场景前先隐藏：策略层在 ON_SURFACE 之前不允许看见任何船体
             setSubtreeVisible(root, false)
 
@@ -323,6 +542,7 @@ class SurfaceShipRig private constructor(
                 val pillar = ModelEntity(mesh = pillarMesh, material = pillarMaterial).apply {
                     setName("SurfaceShipPillar${anchor.slot}")
                     transformOf(this)?.apply {
+                        // 初始位置按模型米写，真正位置由 [place] 按显示缩放写一次
                         setPosition(Vector3(anchor.xM.toFloat(), anchor.yM.toFloat(), anchor.zM.toFloat()))
                         setScaleVector(Vector3(1f, 0f, 1f))
                     }
@@ -356,22 +576,24 @@ class SurfaceShipRig private constructor(
 
             content.addEntity(root)
 
-            val skeletonRoots = runCatching { root.findSkeletonRootEntity(true).toList() }
+            val skeletonRoots = runCatching { hull.findSkeletonRootEntity(true).toList() }
                 .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 骨骼根查找失败 -> ${it.message}") }
                 .getOrDefault(emptyList())
-            val deployAnimation = findAnimationByName(skeletonRoots)
+            val deployAnimation = findAnimationByName(skeletonRoots, hull)
             if (!HatchAnchors.VISUALLY_CALIBRATED) {
                 Log.i(TAG_SURFACE_SHIP, "EGRESS: 出舱口锚点为临时几何值（未视觉校准），光柱位置仅作参考")
             }
             val animationNames =
-                runCatching { root.getAnimationResources().map { it.getName() } }
+                runCatching { hull.getAnimationResources().map { it.getName() } }
                     .getOrDefault(emptyList())
             Log.i(
                 TAG_SURFACE_SHIP,
-                "EGRESS: 飞船整机已加载 骨架根=${skeletonRoots.size} 动画=$animationNames 光柱=3 光环=3",
+                "EGRESS: 飞船整机已加载 骨架根=${skeletonRoots.size} 动画=$animationNames 光柱=3 光环=3 " +
+                    "显示缩放=${ShipLandingGear.DISPLAY_SCALE}",
             )
             return SurfaceShipRig(
                 root = root,
+                hull = hull,
                 pillarMesh = pillarMesh,
                 pillarMaterial = pillarMaterial,
                 ringMesh = ringMesh,
@@ -388,9 +610,13 @@ class SurfaceShipRig private constructor(
          *
          * 骨骼根优先：平台文档明确"骨骼根才是 Skin 动画的播放入口"；
          * 找不到骨骼根时退回整机实体的资源（单网格资产常见），仍然按名字匹配。
+         *
+         * @param skeletonRoots 找到的骨骼根（可能为空）
+         * @param hull 整机实体（骨骼根为空时的兜底来源）
          */
-        private fun findAnimationByName(skeletonRoots: List<Entity>): AnimationResource? {
+        private fun findAnimationByName(skeletonRoots: List<Entity>, hull: Entity): AnimationResource? {
             val resources = skeletonRoots.flatMap { it.getAnimationResources().toList() }
+                .ifEmpty { hull.getAnimationResources().toList() }
             return resources.firstOrNull { it.getName() == DEPLOY_ANIMATION_NAME }
         }
 

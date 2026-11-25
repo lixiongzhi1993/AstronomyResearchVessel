@@ -149,6 +149,40 @@ class FlightSession(
     }
 
     /**
+     * 姿态是否正被**外部自动流程**（地表接近 / 起飞 / 停靠）接管。
+     *
+     * 那些流程通过 [FlightControl.setAxis] 发轴位（见 `PortholeEditorHost` 的系内瞄准），
+     * 与自动朝向抢的是同一个自由度。本类不 import `autopilot`（会成环），
+     * 所以由组合根每帧把结论写进来一次，自动朝向据此让位。
+     */
+    private var externalAttitudeOwnership: Boolean = false
+
+    /**
+     * 由组合根每帧写一次"姿态是否被外部自动流程占用"。
+     *
+     * @param owned `true` = 地表接近 / 起飞 / 停靠正在发轴位，自动朝向本帧停手
+     */
+    fun setExternalAttitudeOwnership(owned: Boolean) {
+        externalAttitudeOwnership = owned
+    }
+
+    /**
+     * 本帧是否由**自动朝向**接管了姿态（推越界档 + 锁定目标，见 [AutoFacingGuidance]）。
+     *
+     * 只读；HUD / 日志用它证明"玩家的偏航输入被闸住了，不是没响应"。
+     */
+    var autoFacingActive: Boolean = false
+        private set
+
+    /**
+     * 本帧自动朝向的两轴命令（含四段剖面标记）；未接管时为 [AutoFacingCommand.NONE]。
+     *
+     * 只读；日志与将来的 HUD 指示用。**不要**拿它去写姿态 —— 唯一持有者是 [advanceBy]。
+     */
+    var autoFacingCommand: AutoFacingCommand = AutoFacingCommand.NONE
+        private set
+
+    /**
      * **仅调试摆位用**：直接改写层级。
      *
      * 层级平时只有 [advanceBy] 能写（"我到哪了"必须与抵达记录同时更新）。
@@ -1057,15 +1091,16 @@ class FlightSession(
                 mutableState.value = current
             }
         }
-        // ---- ⑦ 积分 ----
+        // ---- ⑦ 自动朝向：推越界档 + 锁定目标时接管姿态轴 ----
+        // 必须排在积分之前；跃迁时间线已启动时 `warpOwnsAttitude` 为真，这里不接管
+        // （与 `applyWarpAlignment` 同一个自由度的单一所有者判定）。
+        val playerInput = inputFilter(approachAdjustedInput(inputState.snapshot()))
+        val finalInput = applyAutoFacing(current, playerInput, deltaSeconds)
+
+        // ---- ⑧ 积分 ----
         // 逼近接管期间速度指令来自调度器（需求 3），不是杆位；见 [approachAdjustedInput]。
         // 最后再过一次输入装饰链：停靠输入闸在这里生效（默认恒等，不改变任何既有行为）。
-        val next =
-            FlightDynamics.step(
-                current,
-                inputFilter(approachAdjustedInput(inputState.snapshot())),
-                deltaSeconds,
-            )
+        val next = FlightDynamics.step(current, finalInput, deltaSeconds)
         mutableState.value = next
         return next
     }
@@ -1712,6 +1747,64 @@ class FlightSession(
             )
         predictedLanding = predictedLandingFor(current)
         return current
+    }
+
+    /**
+     * 自动朝向：推越界档 + 锁定目标时，按四段剖面把船头转向目标，并**闸住玩家的姿态轴**。
+     *
+     * ## 为什么在这里替换输入，而不是在组合根里 `setAxis`
+     *
+     * 玩家输入（平板摇杆 / 未来的虚拟操纵杆）与自动朝向写的是同一组轴位。若在组合根里
+     * 先发玩家的、再发自动的，后发的赢，但"闸住"就变成一条没人保证的时序假设。
+     * 在**积分前一步**做替换，闸门与姿态积分在同一帧同一处生效，没有中间态。
+     *
+     * ## 与 [applyWarpAlignment] 的单一所有者
+     *
+     * `warp.phase != IDLE`（对齐 / 充能 / 跃迁途中）时本方法直接不接管；
+     * 反过来 `applyWarpAlignment` 只在相位非 `IDLE` 时写姿态。两者不可能同帧都生效。
+     *
+     * ## 让位条件（任一成立就交回玩家）
+     *
+     * - 杆离开越界档（松杆 / 降档 = 取消，负责人 2026-11-25）；
+     * - 档位已升到跃迁档（接下来由跃迁时间线接管）；
+     * - 姿态被地表接近 / 起飞 / 停靠占用（[setExternalAttitudeOwnership]）。
+     *
+     * @param current 本帧积分前的状态（取当前船头与角速度）
+     * @param input 玩家输入（已过输入装饰链）
+     * @param deltaSeconds 本帧秒数
+     * @return 姿态轴被替换后的输入；不接管时原样返回
+     */
+    private fun applyAutoFacing(
+        current: FlightState,
+        input: FlightInput,
+        deltaSeconds: Float,
+    ): FlightInput {
+        val target = warp.target
+        val active =
+            deltaSeconds > 0f &&
+                AutoFacingGuidance.isActive(
+                    hasLockedTarget = target != null,
+                    leverInOverdrive = ThrottleLever.isOverdrive(inputState.throttleLever()),
+                    tierIsJump = tierController.tier.isJump,
+                    warpOwnsAttitude = warp.phase != WarpPhase.IDLE,
+                    attitudeOwnedExternally = externalAttitudeOwnership,
+                )
+        autoFacingActive = active
+        if (!active || target == null) {
+            autoFacingCommand = AutoFacingCommand.NONE
+            return input
+        }
+        // 目标方向 → 船体局部（+X 右 / +Y 上 / −Z 前），两轴各自走四段剖面
+        val bearingLocal = current.shipAttitude.conjugate().rotate(target.direction)
+        val command =
+            AutoFacingGuidance.command(
+                bearingLocal = bearingLocal,
+                yawRateRadPerSecond = current.yawRateRadPerSecond,
+                pitchRateRadPerSecond = current.pitchRateRadPerSecond,
+                deltaSeconds = deltaSeconds.toDouble(),
+            )
+        autoFacingCommand = command
+        return input.copy(yaw = command.yawAxis, pitch = command.pitchAxis, roll = 0f)
     }
 
     /**

@@ -2,6 +2,7 @@ package com.spacetraveler.debug.command
 
 import com.spacetraveler.autopilot.RoutePlan
 import com.spacetraveler.autopilot.RoutePlanParse
+import com.spacetraveler.avatar.AvatarRig
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.hud.HudPointerSource
@@ -66,6 +67,7 @@ object DebugCommandParser {
         SpaceTraveler 调试指令（仅可调试包；指令下发后在下一帧执行，结果同步回在 HTTP 响应里）
           help                     显示本帮助
           status                   打一行当前状态（档位 / 速度 / 船位 / 干扰 / 锥 / 天体数）
+          log [on|off|status|reset] 飞行追踪日志开关 / 读数 / 清计数（默认关；探针见 docs/design/flight-trace.md）
           disc [atlas]             打一行 T0 圆面图集的每槽统计（覆盖 / 实体 / 均色 / 条带对比）
           planet <半角°> [行星下标] 摆到某颗行星近旁（半角是行星的物理半角；缺省取最外侧行星）
           land <高度m> [行星下标]   摆到某颗行星表面上方指定高度（贴地；半角按 R/(R+h) 反解）
@@ -180,6 +182,9 @@ object DebugCommandParser {
           light dir <方位°> <仰角°|auto>  把光的方向固定（0 = 正前方、+90 = 右手边；auto = 跟随恒星）
           res [status]             打一份本进程资源读数（CPU 单核/整机 + 热线程 / 内存 PSS·RSS / 帧统计 / GPU）
           res reset                清零资源峰值与帧统计
+          egress                   出舱：把本帧交接单交给地表 Stage（Full），模拟器可复现的舱门
+          board                    回舱（只在出舱后的地表 Stage 里有效；切回舱内 Mixed）
+          surface world [terrain|dome|cloud|ship|indicator|sun] [on|off]  地表 Stage 的图层读数 / 逐层显隐（截图 A/B 用）
           galaxy model [on|off]    星系 3D 模型探针的显隐（截图 A/B 用；需 DEBUG_GALAXY_MODEL_PROBE 打开）
           galaxy model shift <dy> [dz]  把探针整体上/下、前/后挪（米；模拟器没有头显位姿，见探针常量）
           galaxy disk [blend add|opaque|alpha] [debug 0-3]  底盘着色器体检（混合方式 / 调试档）
@@ -214,6 +219,7 @@ object DebugCommandParser {
         return when (verb) {
             "help", "?" -> DebugCommandParseResult.Help
             "status", "st" -> DebugCommandParseResult.Accepted(DebugCommand.Status)
+            "log", "trace", "日志" -> parseTraceLog(args)
             "disc" -> parseDiscAtlas(args)
             // ⚠️ `surface` 不能再当 `nearstar` 的别名：`surface gpu ...` 是 GPU 表面探针，
             // 撞名时这里先命中、`rejectExtraArgs` 会把 gpu 拒掉（2026-11-16 实测踩过）。
@@ -253,8 +259,15 @@ object DebugCommandParser {
             "virtual", "universe", "宇宙" -> parseVirtual(args)
             "light" -> parseLight(args)
             "res", "resource", "resources", "perf" -> parseResource(args)
+            "egress", "出舱" ->
+                rejectExtraArgs(verb, args)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.EgressToSurface)
+            "board", "回舱" ->
+                rejectExtraArgs(verb, args)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.BoardShip)
             "galaxy" -> parseGalaxyProbe(args)
             "surface", "surf" -> parseSurfaceArgs(args)
+            "avatar", "形象" -> parseAvatar(args)
             "horizon", "hzn" -> parseHorizon(args)
             "ring", "rings" -> parseRing(args)
             "textscale", "字号" -> parseTextScale(args)
@@ -286,6 +299,33 @@ object DebugCommandParser {
         return DebugCommandParseResult.Rejected(
             "不认识的 disc 子指令「$subject」（支持 `disc` / `disc atlas`）",
         )
+    }
+
+    /**
+     * `log` / `log on|off|status|reset`：飞行追踪日志的开关与读数。
+     *
+     * 无参数等价于 `log status`。中文别名（开 / 关 / 清零）与英文等价 —— 调试时
+     * 手敲中文比切输入法更快，但脚本里仍应写英文。
+     *
+     * @param args `log` 之后的参数
+     */
+    private fun parseTraceLog(args: List<String>): DebugCommandParseResult {
+        if (args.size > 1) {
+            return DebugCommandParseResult.Rejected(
+                "`log` 最多一个参数：on / off / status / reset",
+            )
+        }
+        val action =
+            when (args.firstOrNull()?.lowercase(Locale.US)) {
+                null, "", "status", "状态" -> TraceLogAction.STATUS
+                "on", "开" -> TraceLogAction.ON
+                "off", "关" -> TraceLogAction.OFF
+                "reset", "清零" -> TraceLogAction.RESET
+                else -> return DebugCommandParseResult.Rejected(
+                    "不认识的 log 子指令「${args[0]}」（支持 on / off / status / reset）",
+                )
+            }
+        return DebugCommandParseResult.Accepted(DebugCommand.SetTraceLog(action))
     }
 
     /**
@@ -2304,6 +2344,324 @@ object DebugCommandParser {
      *
      * @param args `surface` 之后的参数
      */
+    /**
+     * `surface world [terrain|dome|cloud|ship|indicator|sun|env] [on|off]`：地表 Stage 的图层读数 / 显隐。
+     *
+     * 环境光另有两条标定口子：`surface world env exponent <0…8>`（引擎强度指数）与
+     * `surface world env bounce <0…1>`（下半球地面反弹份额，用于分离"朝下的面吃哪半个半球"）。
+     *
+     * 为什么单开一个子组而不是复用 `surface gpu`：那个是**舱内窗面**的着色体检，
+     * 与"出舱后这六层谁盖了谁"是两件事，混在一起会让 `surface <名字>` 的主语变模糊。
+     *
+     * @param args `world` 之后的参数（空 = 读状态）
+     */
+    private fun parseSurfaceWorld(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.SurfaceWorldStatus)
+        if (subject == "status" || subject == "state") {
+            return rejectExtraArgs("surface world", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SurfaceWorldStatus)
+        }
+        val layer =
+            when (subject) {
+                "terrain", "地形", "land" -> DebugCommand.SurfaceWorldLayer.TERRAIN
+                "dome", "sky", "天空", "穹顶" -> DebugCommand.SurfaceWorldLayer.SKY_DOME
+                "cloud", "clouds", "云" -> DebugCommand.SurfaceWorldLayer.CLOUD
+                "ship", "飞船", "hull" -> DebugCommand.SurfaceWorldLayer.SHIP
+                "indicator", "aim", "指示器", "弧" -> DebugCommand.SurfaceWorldLayer.INDICATOR
+                "sun", "sunlight", "light", "太阳", "阳光", "平行光" -> DebugCommand.SurfaceWorldLayer.SUNLIGHT
+                "env", "ambient", "ibl", "环境光", "天空光", "间接光" -> DebugCommand.SurfaceWorldLayer.AMBIENT
+                else ->
+                    return DebugCommandParseResult.Rejected(
+                        "不认识的 surface world 层「$subject」（支持 terrain / dome / cloud / ship / indicator / sun / env，" +
+                            "或裸发 `surface world` 读状态）",
+                    )
+            }
+        val visible =
+            when (args.getOrNull(1)?.lowercase(Locale.US)) {
+                "on", "show", "true", "1" -> true
+                "off", "hide", "false", "0" -> false
+                "exponent" -> {
+                    // `surface world env exponent <f>`：只给环境光用（标定 intensityExponent）
+                    if (layer != DebugCommand.SurfaceWorldLayer.AMBIENT) {
+                        return DebugCommandParseResult.Rejected(
+                            "exponent 只对环境光有效（例：`surface world env exponent 1`）",
+                        )
+                    }
+                    val text = args.getOrNull(2)
+                        ?: return DebugCommandParseResult.Rejected(
+                            "surface world env exponent 需要一个数（例：`surface world env exponent 1.5`）",
+                        )
+                    val exponent = text.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected("环境光指数必须是数字，收到「$text」")
+                    if (exponent < 0f || exponent > AMBIENT_EXPONENT_MAX) {
+                        return DebugCommandParseResult.Rejected(
+                            "环境光指数必须在 0…$AMBIENT_EXPONENT_MAX 之间，收到「$text」",
+                        )
+                    }
+                    return rejectExtraArgs("surface world", args.drop(3))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.SetSurfaceAmbientExponent(exponent))
+                }
+                "bounce" -> {
+                    // `surface world env bounce <f>`：只给环境光用（分离"朝下的面吃哪半个半球"）
+                    if (layer != DebugCommand.SurfaceWorldLayer.AMBIENT) {
+                        return DebugCommandParseResult.Rejected(
+                            "bounce 只对环境光有效（例：`surface world env bounce 0`）",
+                        )
+                    }
+                    val text = args.getOrNull(2)
+                        ?: return DebugCommandParseResult.Rejected(
+                            "surface world env bounce 需要一个数（例：`surface world env bounce 0.22`）",
+                        )
+                    val share = text.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected("环境光地面反弹份额必须是数字，收到「$text」")
+                    if (share < 0f || share > AMBIENT_BOUNCE_MAX) {
+                        return DebugCommandParseResult.Rejected(
+                            "环境光地面反弹份额必须在 0…$AMBIENT_BOUNCE_MAX 之间，收到「$text」",
+                        )
+                    }
+                    return rejectExtraArgs("surface world", args.drop(3))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.SetSurfaceAmbientGroundBounce(share))
+                }
+                null ->
+                    return DebugCommandParseResult.Rejected(
+                        "surface world $subject 需要 on|off（例：`surface world terrain off`）",
+                    )
+                else ->
+                    return DebugCommandParseResult.Rejected(
+                        "surface world $subject 的开关只接受 on|off，收到「${args[1]}」",
+                    )
+            }
+        return rejectExtraArgs("surface world", args.drop(2))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetSurfaceWorldLayer(layer, visible))
+    }
+
+    /** 环境光强度指数的调试上限（`surface world env exponent`）。见 [DebugCommand.SetSurfaceAmbientExponent]。 */
+    private const val AMBIENT_EXPONENT_MAX = 8f
+
+    /**
+     * 环境光**地面反弹份额**的调试上限（`surface world env bounce`）。
+     *
+     * 1.0 = 下半球与地平线同亮（比任何真实地表都亮，雪地也只有 0.8）。上限留到 1.0 是为了
+     * 做"下半球到底有没有贡献"的极端对照，不是产品取值区间
+     * （产品值 0.22，见 `SurfaceAmbientLightModel.GROUND_BOUNCE_SHARE`）。
+     */
+    private const val AMBIENT_BOUNCE_MAX = 1f
+
+    /**
+     * `avatar aim <米>` / `avatar aim clear` / `avatar status`：地表移动的调试入口。
+     *
+     * ## 为什么需要它
+     *
+     * 模拟器没有可用的手柄摇杆轴（KB C15：`left`/`right` 恒为 null），而落点解算、
+     * 地形采样、指示弧的画法都必须在模拟器上可验（`design/avatar-and-locomotion.md` §6）。
+     * 所以这里按**距离**给固定输入，走产品路径同一个 `Holoport.resolveAim`。
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `avatar aim <米>` | 在头部正前方画一次落点指示器（0…8 m，超出夹取） |
+     * | `avatar aim clear` | 收起指示器（相当于松杆） |
+     * | `avatar stick <0…1> [yaw°]` | 设一个**持续**推杆：形象朝落点走；`stick 0` 触发对齐 |
+     * | `avatar stick live` | 把推杆来源交回右手柄摇杆（产品口径） |
+     * | `avatar lamp on|off` | 形象随身隐形光源开关 |
+     * | `avatar lamp intensity <f>` | 随身光源强度（原生量纲，现场扫值用） |
+     * | `avatar jump` | 请求一次跳跃（上升沿触发，站住时生效） |
+     * | `avatar body on|off` | 形象本体显隐（第三人称 A/B 取证） |
+     * | `avatar probe` | 骨架关节可写性探针（V1：写一根骨 → 读回 → 还原）+ 布下跨帧保持探针 |
+     * | `avatar probe report` | 读跨帧保持探针的结论（写入会不会被动画系统下一帧盖掉） |
+     * | `avatar probe hold <骨> [度]` | 换骨 / 换角度布下跨帧保持探针（视觉取证用头 / 脊椎 60–90°） |
+     * | `avatar status` | 读一行地表移动读数 |
+     *
+     * @param args `avatar` 之后的参数
+     */
+    private fun parseAvatar(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.AvatarStatus)
+        return when (subject) {
+            "status", "state", "状态" ->
+                rejectExtraArgs("avatar status", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarStatus)
+            "stick", "杆", "推杆" -> parseAvatarStick(args.drop(1))
+            "lamp", "灯", "光源" -> parseAvatarLamp(args.drop(1))
+            "jump", "跳", "跳跃" ->
+                rejectExtraArgs("avatar jump", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarJump)
+            "body", "本体", "形象" ->
+                parseAvatarBody(args.drop(1))
+            "probe", "探针", "关节" -> {
+                val mode = args.getOrNull(1)?.lowercase(Locale.US)
+                when {
+                    mode == "report" || mode == "报告" || mode == "结果" -> {
+                        rejectExtraArgs("avatar probe report", args.drop(2))
+                            ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarJointProbeReport)
+                    }
+                    mode == "hold" || mode == "保持" -> parseAvatarProbeHold(args.drop(2))
+                    else -> {
+                        rejectExtraArgs("avatar probe", args.drop(1))
+                            ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarJointProbe)
+                    }
+                }
+            }
+            "aim", "瞄准", "落点" -> {
+                val argument = args.getOrNull(1)?.lowercase(Locale.US)
+                if (argument == "clear" || argument == "off" || argument == "hide") {
+                    rejectExtraArgs("avatar aim clear", args.drop(2))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.ClearAvatarAim)
+                } else {
+                    val distanceM = argument?.toDoubleOrNull()
+                        ?: return DebugCommandParseResult.Rejected(
+                            "avatar aim 需要一个距离（米，0…8）或 clear，收到「${args.getOrNull(1) ?: "空"}」",
+                        )
+                    if (!distanceM.isFinite() || distanceM <= 0.0) {
+                        return DebugCommandParseResult.Rejected("avatar aim 的距离必须是正数（米）：$distanceM")
+                    }
+                    rejectExtraArgs("avatar aim", args.drop(2))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarAim(distanceM))
+                }
+            }
+            else ->
+                DebugCommandParseResult.Rejected(
+                    "不认识的 avatar 子指令「$subject」（支持 aim <米> / aim clear / stick <0…1> [yaw°] / " +
+                        "stick live / lamp on|off / lamp intensity <f> / jump / body on|off / " +
+                        "probe [hold <骨> [度]] / probe report / status）",
+                )
+        }
+    }
+
+    /**
+     * `avatar body <on|off>`：形象本体显隐（第三人称 A/B 取证）。
+     *
+     * 只接受 on / off（不像图层开关那样接受 true/false 别名）：
+     * 这条指令的用途是截图对比，写错一次就白拍一轮，宁可拒得死一点。
+     *
+     * @param args `body` 之后的参数（只允许一个开关）
+     */
+    private fun parseAvatarBody(args: List<String>): DebugCommandParseResult {
+        val switch = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("avatar body 需要 on 或 off")
+        val visible =
+            when (switch) {
+                "on", "show", "true", "1", "开" -> true
+                "off", "hide", "false", "0", "关" -> false
+                else -> return DebugCommandParseResult.Rejected("avatar body 只接受 on / off，收到「$switch」")
+            }
+        return rejectExtraArgs("avatar body", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetAvatarBodyVisible(visible))
+    }
+
+    /**
+     * `avatar stick <0…1> [yaw°]`：伪造**摇杆读数**（不是摆位）。
+     *
+     * 推杆量是产品路径的输入，所以允许 0（= 松杆，触发世界平移）与 1；
+     * 超出范围直接拒绝而不是夹取 —— 夹取会让"脚本写错了"表现为"在动但幅度不对"。
+     *
+     * @param args `stick` 之后的参数（第一项推杆量，可选第二项方位角）
+     */
+    private fun parseAvatarStick(args: List<String>): DebugCommandParseResult {
+        val magnitudeText = args.firstOrNull()
+            ?: return DebugCommandParseResult.Rejected("avatar stick 需要一个推杆量（0…1）")
+        if (magnitudeText.equals("live", ignoreCase = true) || magnitudeText == "手柄") {
+            return rejectExtraArgs("avatar stick live", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarStickLive)
+        }
+        val magnitude = magnitudeText.toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected("avatar stick 的推杆量不是数字：「$magnitudeText」")
+        if (!magnitude.isFinite() || magnitude < 0f || magnitude > 1f) {
+            return DebugCommandParseResult.Rejected("avatar stick 的推杆量必须在 0…1 之间：$magnitude")
+        }
+        val yawText = args.getOrNull(1)
+        val yawDegrees =
+            if (yawText == null) {
+                null
+            } else {
+                val parsed = yawText.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("avatar stick 的方位不是数字（度）：「$yawText」")
+                if (!parsed.isFinite()) {
+                    return DebugCommandParseResult.Rejected("avatar stick 的方位不是有限数（度）：$parsed")
+                }
+                parsed
+            }
+        return rejectExtraArgs("avatar stick", args.drop(if (yawText == null) 1 else 2))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarStick(magnitude, yawDegrees))
+    }
+
+    /**
+     * `avatar lamp on|off` / `avatar lamp intensity <f>`：随身隐形光源。
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `avatar lamp on` / `off` | 点亮 / 熄灭（不改强度，重新点亮回到原值） |
+     * | `avatar lamp intensity <f>` | 改强度（原生量纲，0…2000，超出由模型层夹取） |
+     *
+     * 强度只能现场扫值（平台无单位文档），所以解析层**不**替产品值做主：
+     * 允许 0（关灯）与到 2000 的上界，中间任何有限数都放行。
+     *
+     * @param args `lamp` 之后的参数
+     */
+    private fun parseAvatarLamp(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("avatar lamp 需要 on / off / intensity <f>")
+        return when (subject) {
+            "on", "show", "true", "1", "开", "亮" ->
+                rejectExtraArgs("avatar lamp on", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetAvatarLampVisible(true))
+            "off", "hide", "false", "0", "关", "灭" ->
+                rejectExtraArgs("avatar lamp off", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetAvatarLampVisible(false))
+            "intensity", "强度" -> {
+                val valueText = args.getOrNull(1)
+                    ?: return DebugCommandParseResult.Rejected("avatar lamp intensity 需要一个强度值")
+                val value = valueText.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("avatar lamp intensity 的强度不是数字：「$valueText」")
+                if (!value.isFinite() || value < 0f) {
+                    return DebugCommandParseResult.Rejected("avatar lamp intensity 必须是非负有限数：$value")
+                }
+                rejectExtraArgs("avatar lamp intensity", args.drop(2))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetAvatarLampIntensity(value))
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 avatar lamp 子指令「$subject」（支持 on / off / intensity <f>）",
+            )
+        }
+    }
+
+    /**
+     * `avatar probe hold <骨> <度>`：按指定骨 / 角度布下跨帧保持探针。
+     *
+     * `<骨>` 只接受 [AVATAR_PROBE_BONES] 里的口语名（手 / 头 / 脊椎 / 臂 / 腿）与 VRM 节点名：
+     * 探针是调试手段，允许写错骨名会让"读数一直是 0°"伪装成"关节可写"，
+     * 所以这里宁可拒得死一点（同 `avatar body` 的理由）。
+     *
+     * @param args `probe hold` 之后的参数（骨名，可选角度）
+     */
+    private fun parseAvatarProbeHold(args: List<String>): DebugCommandParseResult {
+        val boneText = args.firstOrNull()
+            ?: return DebugCommandParseResult.Rejected(
+                "avatar probe hold 需要骨名（${AVATAR_PROBE_BONES.keys.joinToString(" / ")} 或 VRM 节点名）",
+            )
+        val boneName = AVATAR_PROBE_BONES[boneText.lowercase(Locale.US)] ?: boneText
+        if (!boneName.startsWith("J_Bip_")) {
+            return DebugCommandParseResult.Rejected(
+                "不认识的骨「$boneText」（口语名：${AVATAR_PROBE_BONES.keys.joinToString(" / ")}；" +
+                    "也可以直接写 VRM 节点名，形如 J_Bip_C_Head）",
+            )
+        }
+        val angleText = args.getOrNull(1)
+        val yawDegrees =
+            if (angleText == null) {
+                AVATAR_PROBE_DEFAULT_DEGREES
+            } else {
+                val parsed = angleText.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("avatar probe hold 的角度不是数字（度）：「$angleText」")
+                if (!parsed.isFinite() || parsed <= -180f || parsed >= 180f) {
+                    return DebugCommandParseResult.Rejected("avatar probe hold 的角度必须在 ±180° 之间：$parsed")
+                }
+                parsed
+            }
+        return rejectExtraArgs("avatar probe hold", args.drop(if (angleText == null) 1 else 2))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarJointHold(boneName, yawDegrees))
+    }
+
     private fun parseSurfaceArgs(args: List<String>): DebugCommandParseResult {
         val subject = args.firstOrNull()?.lowercase(Locale.US)
             // 单选 `surface` 保留了旧语义（= `nearstar`：贴到中心天体表面刷高度）。
@@ -2332,10 +2690,12 @@ object DebugCommandParser {
         if (subject == "attitude" || subject == "pose" || subject == "orient") {
             return parseSurfaceAttitude(args.drop(1))
         }
+        if (subject == "world" || subject == "地表") return parseSurfaceWorld(args.drop(1))
         if (subject != "gpu" && subject != "shader") {
             return DebugCommandParseResult.Rejected(
                 "不认识的 surface 子指令「$subject」（支持 `surface gpu [on|off] [debug 0-13] [preset near|far|gas]` / " +
                     "`surface where` / `surface attitude <航向°> <俯仰°> [翻滚°]` / " +
+                    "`surface world [terrain|dome|cloud|ship|indicator|sun] [on|off]` / " +
                     "`surface depth [on|off] [distance <m>]` / `surface mm [distance <m>] [cos <c>] [angle <mrad>] [gap]` / " +
                     "`surface pin [run] [alt <m>] [cruise <m>] [frames <n>] [slots <n>]`）",
             )
@@ -3307,6 +3667,34 @@ object DebugCommandParser {
      * 超范围直接拒，不悄悄钳制：钳到 0 会让人误以为"换档没生效"。
      */
     private const val DEBUG_MODE_MAX = 29f
+
+    /**
+     * `avatar probe hold` 拆开面用的探针默认角度（度）。
+     *
+     * 60°：第三人称看形象时"头 / 脊椎明显转过去"，又不会让关节翻折到穿模。
+     */
+    private const val AVATAR_PROBE_DEFAULT_DEGREES = 60f
+
+    /**
+     * `avatar probe hold <骨>` 的口语名 → VRM 节点名。
+     *
+     * 只覆盖 V1 / 视觉取证真正会用到的几根：手（逐指手势的根）、头（最直观的视觉判据）、
+     * 脊椎（整体上身前倾 / 转身）、上臂与大腿（肢体伸展类手势）。
+     * 不认识的词一律拒绝，避免"骨名写错 ⇒ 探针静默不改任何东西 ⇒ 误判成关节不可写"。
+     */
+    private val AVATAR_PROBE_BONES: Map<String, String> =
+        mapOf(
+            "hand" to AvatarRig.Bones.HAND_L,
+            "手" to AvatarRig.Bones.HAND_L,
+            "head" to AvatarRig.Bones.HEAD,
+            "头" to AvatarRig.Bones.HEAD,
+            "spine" to AvatarRig.Bones.SPINE,
+            "脊椎" to AvatarRig.Bones.SPINE,
+            "arm" to "J_Bip_L_UpperArm",
+            "臂" to "J_Bip_L_UpperArm",
+            "leg" to "J_Bip_L_UpperLeg",
+            "腿" to "J_Bip_L_UpperLeg",
+        )
 
     private val WHITESPACE = Regex("\\s+")
 }

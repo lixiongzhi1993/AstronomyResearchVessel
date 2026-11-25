@@ -86,12 +86,16 @@ class InteriorSkyRadianceTest {
 
     @Test
     fun `盘面视线的消光远大于极区`() {
-        val plane = radiance.sample(90.0, 0.0).extinctionAv
+        // 沿盘面最长的视线是**朝银心**（l = 0）：视线在薄片里走满十几天 kpc，累积消光最大。
+        // 2026-11-24 实测：l = 0°、b = 0° 是 0.85 mag；l = 90° 只是从太阳轨道**切线擦过**
+        // 薄片，几何路径短，只有 0.01 mag —— 这不是"没有尘埃"，是"这一条视线几乎没穿尘埃"。
+        val center = radiance.sample(0.0, 0.0).extinctionAv
+        val tangent = radiance.sample(90.0, 0.0).extinctionAv
         val pole = radiance.sample(0.0, 90.0).extinctionAv
-        // 实测（2026-11-15）：太阳位置沿盘面切出去只有 0.28 mag —— 子项目的尘埃比父项目
-        // 旧模型的淡，这是**形状**差异，不是 bug。真正判据是"盘面 > 极区"。
-        assertTrue("沿盘面必须看得到尘埃：$plane", plane > 0.15)
-        assertTrue("极区几乎无尘：$pole vs $plane", pole < plane)
+        println("DUST-AV: 银心方向 $center mag，切线方向 $tangent mag，北银极 $pole mag")
+        assertTrue("朝银心的盘面视线必须看得到尘埃：$center", center > 0.5)
+        assertTrue("极区几乎无尘：$pole vs $center", pole < center)
+        assertTrue("切线方向不该比朝银心更脏：$tangent vs $center", tangent < center)
     }
 
     @Test

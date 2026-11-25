@@ -309,6 +309,42 @@ class GalaxyModel(val parameters: GalaxyParameters) {
             sin(azimuthRadians - warpPhaseRadians)
     }
 
+    /**
+     * 尘埃层中面的高度（kpc）= 翘曲 + 波纹。
+     *
+     * 恒星盘只叠翘曲（[warpHeightKpc]）；尘埃层额外叠一层沿方位起伏的波纹
+     * （[GalaxyParameters.dustCorrugationKpc]）。波纹只在 `R > 2 kpc` 长起来：
+     * 内盘由棒前缘尘带主导，再叠一层反而会把核球糊成一块。
+     *
+     * @param radiusKpc 盘面内半径
+     * @param azimuthRadians 盘面方位角（弧度）
+     * @return 中面高度（kpc，正值朝盘面法线 +Y）
+     */
+    fun dustMidplaneHeightKpc(radiusKpc: Double, azimuthRadians: Double): Double {
+        val warp = warpHeightKpc(radiusKpc, azimuthRadians)
+        val amplitude = parameters.dustCorrugationKpc
+        if (amplitude <= 0.0) return warp
+        val onset = smoothstep(1.2, 3.0, radiusKpc)
+        if (onset <= 0.0) return warp
+        val xKpc = radiusKpc * cos(azimuthRadians)
+        val zKpc = radiusKpc * sin(azimuthRadians)
+        // 三组平面波而不是 `sin(k·θ)`：方位角的频率在盘心会无限快，
+        // 用 θ 写会在 R < 1 kpc 抖出比纹素还细的丝；平面波在空间里处处光滑。
+        // 三组方向互成约 60°，所以叠出来是斑块状的起伏，不是一组平行波纹。
+        val ripple = (
+            sin(CORRUGATION_WAVE_A_K * (xKpc * CORRUGATION_WAVE_A_X + zKpc * CORRUGATION_WAVE_A_Z)) +
+                0.55 * sin(
+                    CORRUGATION_WAVE_B_K * (xKpc * CORRUGATION_WAVE_B_X + zKpc * CORRUGATION_WAVE_B_Z) +
+                        CORRUGATION_PHASE_MID,
+                ) +
+                0.30 * sin(
+                    CORRUGATION_WAVE_C_K * (xKpc * CORRUGATION_WAVE_C_X + zKpc * CORRUGATION_WAVE_C_Z) +
+                        CORRUGATION_PHASE_SHORT,
+                )
+            ) / 1.85
+        return warp + amplitude * onset * ripple
+    }
+
     // ------------------------------------------------------------------
     // 旋臂
     // ------------------------------------------------------------------
@@ -672,7 +708,7 @@ class GalaxyModel(val parameters: GalaxyParameters) {
         radiusKpc: Double,
         azimuthRadians: Double,
     ): Double {
-        val warpedHeight = yKpc - warpHeightKpc(radiusKpc, azimuthRadians)
+        val warpedHeight = yKpc - dustMidplaneHeightKpc(radiusKpc, azimuthRadians)
         val sheet = exp(-radiusKpc / parameters.dustScaleLengthKpc) *
             exp(-abs(warpedHeight) / parameters.dustScaleHeightKpc)
         val arm = dustArmProfile(radiusKpc, azimuthRadians)
@@ -1096,6 +1132,36 @@ class GalaxyModel(val parameters: GalaxyParameters) {
          * 0.35 是分母里的软化，避免棒的边缘一刀切。
          */
         const val BAR_DISK_REPLACED: Double = 0.62
+
+        /**
+         * 尘埃波纹三组平面波的方向与波数。
+         *
+         * `K = 2π / 波长`：三条波长 6.7 / 4.1 / 2.6 kpc。沿一条穿过盘心、长约 16 kpc
+         * 的视线，每条分量各走 2.4 / 3.9 / 6.2 个周期 —— 中面因此会多次穿过观察者高度，
+         * 视线只能**断续**命中 75 pc 薄片。
+         *
+         * 方向互成约 60°（8°/68°/128°）而不是共线：共线三组叠起来仍是一组平行波纹，
+         * 侧面看会露出规则的"百叶窗"；三个方向叠出来是斑块状起伏。
+         * 相位与 [GalaxyParameters.warpPhaseDegrees] 无关：翘曲是 m=1 的大尺度抬升，
+         * 波纹是更高阶起伏；具体取值只决定暗纹落在盘上哪一段，没有观测依据可对。
+         */
+        private const val CORRUGATION_PHASE_MID: Double = 1.7
+        private const val CORRUGATION_PHASE_SHORT: Double = 3.1
+
+        /** 波纹 A：波长 6.7 kpc，方向约 8°。 */
+        private const val CORRUGATION_WAVE_A_K: Double = 0.938
+        private const val CORRUGATION_WAVE_A_X: Double = 0.990
+        private const val CORRUGATION_WAVE_A_Z: Double = 0.139
+
+        /** 波纹 B：波长 4.1 kpc，方向约 68°。 */
+        private const val CORRUGATION_WAVE_B_K: Double = 1.532
+        private const val CORRUGATION_WAVE_B_X: Double = 0.375
+        private const val CORRUGATION_WAVE_B_Z: Double = 0.927
+
+        /** 波纹 C：波长 2.6 kpc，方向约 128°。 */
+        private const val CORRUGATION_WAVE_C_K: Double = 2.417
+        private const val CORRUGATION_WAVE_C_X: Double = -0.616
+        private const val CORRUGATION_WAVE_C_Z: Double = 0.788
 
         /**
          * 环对当地盘密度的附加倍数。

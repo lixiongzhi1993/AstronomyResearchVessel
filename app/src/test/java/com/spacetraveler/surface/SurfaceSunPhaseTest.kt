@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.debug.probe.surface.SurfaceSunPhase
+import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.universe.SkyBodyKind
@@ -139,5 +140,25 @@ class SurfaceSunPhaseTest {
         val sun = requireNotNull(replaced.sunDirectionStage)
         assertEquals(1f, sun.length(), 1e-4f)
         assertEquals(sin(Math.toRadians(30.0)).toFloat(), sinElevationOf(sun), 1e-4f)
+    }
+
+    /**
+     * 天顶的优先级：T3 锚点 > 调试摆位点。
+     *
+     * 回归守护（BUG-0150 第 2 次，2026-11-24）：冷启恢复停靠态时摆位路径没跑过，
+     * `landingSunZenithBody` 还是初值 `(0,0,−1)` ⇒ `sun phase 45` 实测仰角 −48.9°。
+     * 这条锁住"有 T3 锚点时它必须赢"，不依赖宿主状态。
+     */
+    @Test
+    fun `有 T3 锚点时天顶用锚点而不是摆位点`() {
+        val t3Anchor = DoubleVec3(0.160, 0.391, 0.907).normalized()
+        val placement = DoubleVec3(0.0, 0.0, -1.0)
+        assertEquals(t3Anchor, SurfaceSunPhase.zenithOf(t3Anchor, placement))
+    }
+
+    @Test
+    fun `没有 T3 锚点时天顶退回摆位点`() {
+        val placement = DoubleVec3(0.0, 0.0, -1.0)
+        assertEquals(placement, SurfaceSunPhase.zenithOf(null, placement))
     }
 }

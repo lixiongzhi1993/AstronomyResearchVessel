@@ -533,8 +533,9 @@ D 是最大的一块，排在 B 之后，且要先解决 §6.1 #8。
 > ⑦：`universe/SkyBodyKind.kt`（在 `SkyBody.kt` 内）把"是不是恒星"换成天体类型，
 > 真球与抵达逼近的判据改成 `kind.isSystemCenter`（恒星 / 中子星 / 黑洞）；
 > `universe/CenterBodySurface.kt` 按类型给表面（光球 / 平滑高温面 / 近黑阴影），
-> `star/AccretionRing.kt` 给黑洞一条"阴影内为 0、光子环压在轮廓上、盘面外暗"的亮环贴图。
-> 见 `universe-visuals.md` §6.17。
+> 黑洞的光晕贴图 2026-11-25 起改成**引力透镜烘焙**（`blackhole/BlackHoleLensPixels` + 后台
+> `BlackHoleLensBakeJob`），未就绪时降级为旧的 `star/AccretionRing.kt` 亮环。
+> 见 `universe-visuals.md` §6.17 与 `changes/2026-11-25-black-hole-lensing-bake.md`。
 > 验证档位：单测全量 831 条 / 79 套件通过、日志 `中心天体球已装上 … 类型=黑洞 … 表面=吸积盘阴影`
 > 与 `逼近=0.00 距=200.0m 半角=0.71°` → `逼近=1.00 距=10.0m 半角=14.00°`
 > （`模拟器已验证`）；窗内观感与贴图颜色空间**未验证**（模拟器截不到空间层，KB C20）。

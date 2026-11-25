@@ -20,6 +20,8 @@ import com.spacetraveler.universe.BodyAddress
  *   `target angle` 的船体系方位 / 俯仰、HUD 目标标记全和重启前不同（2026-11-22 实测差 56.56°） |
  * | [frameForward] | 系内局部 +Z 在天球上的方向 | 同一船位下星空会整体绕视轴转一圈，天体与轨道线对不上 |
  * | [lockedTargetId] | 当时锁定的目标 | 锁定是驾驶会话的状态，重建会话时无处可读 |
+ * | [docked] | 这个船位是一个**已停靠落点** | 回舱 / 重启后模式回到 `FLIGHT`，100 m 地板把船从 5 m 顶上去，
+ *   读数变成"要重新降落一次"（`P4-D6d-2` / 审查 S4） |
  *
  * ## 为什么位置要存两份（ly 与 AU）
  *
@@ -38,6 +40,9 @@ import com.spacetraveler.universe.BodyAddress
  *   v1 存档没有这一项，解码时给零向量，恢复侧会退回"按世界竖直摆平"的旧行为。
  * @param frameForward 系内局部 +Z 在天球上的方向（`SystemSkyFromCruise` 的基，决定星空绕视轴的朝向）
  * @param lockedTargetId 当时锁定的目标 id；`null` = 未锁定
+ * @param docked 该船位是否是**已停靠**（降落模式 5 m + 锁存）的状态。
+ *   恢复侧据此把 `surfaceMode` / 接近阶段直接恢复到 `LANDING / DOCKED`，不必再降一次。
+ *   v1 / v2 存档没有这一项，解码时给 `false` —— 那正是旧版本的实际语义（旧版本从不记停靠）。
  */
 data class FlightSave(
     val address: BodyAddress,
@@ -47,6 +52,7 @@ data class FlightSave(
     val upDirection: Vec3,
     val frameForward: Vec3,
     val lockedTargetId: String?,
+    val docked: Boolean = false,
 ) {
 
     /** 一行摘要（日志用）。 */
@@ -61,5 +67,6 @@ data class FlightSave(
             "上=(${"%.3f".format(java.util.Locale.US, upDirection.x)}, " +
             "${"%.3f".format(java.util.Locale.US, upDirection.y)}, " +
             "${"%.3f".format(java.util.Locale.US, upDirection.z)}) " +
+            "停靠=${if (docked) "是" else "否"} " +
             "锁定=${lockedTargetId ?: "-"}"
 }

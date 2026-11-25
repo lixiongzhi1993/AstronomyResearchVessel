@@ -1,5 +1,7 @@
 package com.spacetraveler.egress
 
+import com.spacetraveler.surface.TerrainStandability
+
 /**
  * 传送门此刻能做什么（UI 只读这个，不自己算）。
  *

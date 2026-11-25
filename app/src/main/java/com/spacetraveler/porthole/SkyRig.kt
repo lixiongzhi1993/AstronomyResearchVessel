@@ -30,6 +30,14 @@ import com.spacetraveler.window.activity.WorldContentTier
  *   它跟着眼睛走，不再是窗心；星体的渲染半径要按"眼睛到球心 + 天球半径"算，
  *   见 `StarLayerLayout` 的文件头
  */
+/**
+ * 地表世界"虚拟窗"的 rig id。
+ *
+ * 地表没有窗，但天空层（星点 / 银河带 / 穹顶）要挂在一棵天球根下。复用 [SkyRig] 时给它
+ * 一个**负数** id：真实窗 id 由注册表从 1 起分配，两者永不重叠，误删 / 误唤醒都不可能。
+ */
+internal const val SURFACE_WINDOW_ID = -1L
+
 internal class SkyRig(
     /** 这扇窗的记录 id（共享世界下用它区分"哪扇窗在休眠 / 哪个视口"）。 */
     val windowId: Long,
@@ -292,6 +300,14 @@ internal class SharedUniverseWorld(
     val sphereMaterial: UnlitMaterial,
     val rotatingEntities: MutableList<Entity>,
     val originM: Vec3 = Vec3.ZERO,
+    /**
+     * 这个世界是否**没有舷窗**（地表 Stage 专用）。
+     *
+     * `true` 时世界根不持 `PortalWorldComponent`（内容直接进画面），
+     * 且 [PortholeSpace.worldFullyDormant] 对它恒返回 `false` ——
+     * 没有窗就没有"全部窗都休眠"这回事，天球必须每帧跟眼。
+     */
+    val apertureless: Boolean = false,
 ) {
     /** 天球球心的当前世界位置（Stage 坐标，米）。 */
     var anchorWorldM: Vec3 = Vec3.ZERO

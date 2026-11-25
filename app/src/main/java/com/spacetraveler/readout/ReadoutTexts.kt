@@ -253,10 +253,15 @@ class ReadoutTexts(val language: ReadoutLanguage) {
     }
 
     /**
-     * 跃迁面板第二行：距离 + 角距（以及"要不要自己转向"）。
+     * 跃迁面板第二行：距离 + 角距。
      *
      * @param hasTarget 是否锁了目标；`false` 时整行是提示语或停靠读数
      * @param behind 角距超出确认锥（在视野外）
+     *
+     * ## 为什么不再写"需自行转向"（2026-11-25）
+     *
+     * 自动朝向取代了旧的 60° 锥规则：推到底之后船会自己转过去，让玩家"自己转"是错的。
+     * 这里只保留事实（在视野外），转向交给 `跃迁准备` 流程。
      */
     fun warpDetail(
         distanceText: String?,
@@ -272,9 +277,9 @@ class ReadoutTexts(val language: ReadoutLanguage) {
         val angleText = angleDegrees?.let { "${pick("偏", "Off")} ${formatTwoSignificantDigits(it.toDouble())}°" } ?: ""
         return if (behind) {
             if (isChinese) {
-                "$distance · $angleText（在视野外，需自行转向）"
+                "$distance · $angleText（在视野外）"
             } else {
-                "$distance · $angleText (out of view, turn to face)"
+                "$distance · $angleText (out of view)"
             }
         } else {
             "$distance · $angleText"
@@ -354,6 +359,23 @@ class ReadoutTexts(val language: ReadoutLanguage) {
 
     /** 充能进度条右侧标签：`充能 45%`。 */
     fun chargeLabel(percent: Int): String = pick("充能 $percent%", "Charge $percent%")
+
+    /**
+     * 准星下方两态提示之一：`跃迁准备`（`nav-sphere.md` §14）。
+     *
+     * 出现条件由 `navsphere.navWarpHintOf` 判定；本函数只给措辞。
+     */
+    fun warpHintReady(): String = pick("跃迁准备", "Warp ready")
+
+    /**
+     * 准星下方两态提示之二：`跃迁升级 x 秒`。
+     *
+     * `x` = **充能剩余**秒数（负责人 2026-11-25 拍板口径，不是"距下一档总量"）。
+     *
+     * @param secondsLeft 充能剩余秒数（已向上取整、`≥ 0`）
+     */
+    fun warpHintTierUp(secondsLeft: Int): String =
+        pick("跃迁升级 $secondsLeft 秒", "Warp tier-up ${secondsLeft}s")
 
     /** 退出窗口进度条右侧标签：`跳出窗口 6.4 s`。 */
     fun exitWindowLabel(secondsText: String): String =

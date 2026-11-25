@@ -16,10 +16,18 @@ class ShipLandingPoseTest {
     @Test
     fun `飞船原点高度只由地形接触面决定`() {
         val pose = ShipLandingPose.of(contactHeightM = 123.4)
-        assertEquals(123.4 + 0.222845, pose.originHeightM, 1e-6)
+        // 偏移 = 模型接地点抬高（0.222845 m）× 显示缩放（默认 1.25）
+        assertEquals(123.4 + 0.222845 * 1.25, pose.originHeightM, 1e-6)
         assertEquals(0.0f, pose.yawRadians, 0f)
         assertEquals(0.0f, pose.pitchRadians, 0f)
         assertEquals(0.0f, pose.rollRadians, 0f)
+    }
+
+    @Test
+    fun `显式缩放等于一回到模型真实米制`() {
+        // 缩放是**显示**取舍，不是模型事实：传 1.0 必须回到量出来的 0.222845 m 偏移。
+        val pose = ShipLandingPose.of(contactHeightM = 123.4, scale = 1.0)
+        assertEquals(123.4 + 0.222845, pose.originHeightM, 1e-6)
     }
 
     @Test
@@ -47,8 +55,9 @@ class ShipLandingPoseTest {
 
     @Test
     fun `只让最低点贴地时前腿悬空约二十三厘米`() {
-        assertEquals(0.230051, ShipLandingPose.noseGearFloatM(), 1e-5)
-        assertEquals(0.017040, ShipLandingPose.rightGearFloatM(), 1e-5)
+        // 默认按显示缩放（1.25）：悬空高度同比放大到约 0.288 m，仍然是"船头微微抬起"
+        assertEquals(0.230051 * 1.25, ShipLandingPose.noseGearFloatM(), 1e-5)
+        assertEquals(0.017040 * 1.25, ShipLandingPose.rightGearFloatM(), 1e-5)
         assertTrue(ShipLandingPose.noseGearFloatM() < 0.5)
         assertFalse(ShipLandingPose.noseGearFloatM() < 0.0)
     }

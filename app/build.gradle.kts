@@ -66,6 +66,14 @@ android {
 // 测试里读到的永远是 null，"打开性能粗筛"这条命令会静默失效。
 tasks.withType<Test>().configureEach {
     System.getProperty("spacetraveler.perf")?.let { systemProperty("spacetraveler.perf", it) }
+    // 同理转发黑洞贴图预览的三个开关（`BlackHoleVisualPreviewTest`）。
+    // 不用环境变量：Gradle 守护进程是在设置变量之前起的，测试 JVM 读到的是旧环境，
+    // 预览会静默跳过，看起来像"跑过了但没图"。
+    listOf(
+        "blackhole.preview.dir",
+        "blackhole.preview.size",
+        "blackhole.preview.inclinations",
+    ).forEach { key -> System.getProperty(key)?.let { systemProperty(key, it) } }
 }
 
 dependencies {

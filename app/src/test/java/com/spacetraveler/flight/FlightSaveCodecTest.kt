@@ -6,6 +6,7 @@ import com.spacetraveler.math.UniversalPosition
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.BodyAddress
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,7 @@ class FlightSaveCodecTest {
             upDirection = Vec3(0f, 1f, 0f),
             frameForward = Vec3(0f, 1f, 0f),
             lockedTargetId = "chart:group/12345/g0/s3",
+            docked = true,
         )
 
     @Test
@@ -61,8 +63,37 @@ class FlightSaveCodecTest {
 
     @Test
     fun `版本不认识必须整体拒绝`() {
-        val text = withField(FlightSaveCodec.encode(sampleSave()), "v", "3")
+        val text = withField(FlightSaveCodec.encode(sampleSave()), "v", "4")
         assertNull("未来版本的字段含义不同，不能按当前版本解释", FlightSaveCodec.decode(text))
+    }
+
+    @Test
+    fun `v2 存档没有停靠位时按未停靠读回`() {
+        // v2 只缺 docked：旧版本本来就不记停靠，按 false 读是逐字复现旧行为，不是猜
+        val v2Text =
+            FlightSaveCodec.encode(sampleSave())
+                .lineSequence()
+                .filterNot { it.startsWith("docked=") }
+                .joinToString("\n")
+                .replaceFirst("v=3", "v=2")
+        val decoded = FlightSaveCodec.decode(v2Text)
+        assertTrue("v2 存档必须仍能读回", decoded != null)
+        assertFalse("旧存档的语义是'没记停靠'", decoded!!.docked)
+        assertEquals("其余字段不受影响（滚转参考仍在）", Vec3(0f, 1f, 0f), decoded.upDirection)
+        assertEquals("船位不受影响", sampleSave().systemPositionAu, decoded.systemPositionAu)
+    }
+
+    @Test
+    fun `v3 缺 docked 或值写坏都必须整体拒绝`() {
+        val missing =
+            FlightSaveCodec.encode(sampleSave())
+                .lineSequence()
+                .filterNot { it.startsWith("docked=") }
+                .joinToString("\n")
+        assertNull("v3 的 docked 是必需字段，缺了不能当 false", FlightSaveCodec.decode(missing))
+
+        val garbage = withField(FlightSaveCodec.encode(sampleSave()), "docked", "也许")
+        assertNull("写坏成别的字符串必须拒（静默按 false 会变成'悬在 5 m 的飞行态'）", FlightSaveCodec.decode(garbage))
     }
 
     @Test
@@ -73,11 +104,12 @@ class FlightSaveCodecTest {
                 .lineSequence()
                 .filterNot { it.startsWith("ux=") || it.startsWith("uy=") || it.startsWith("uz=") }
                 .joinToString("\n")
-                .replaceFirst("v=2", "v=1")
+                .replaceFirst("v=3", "v=1")
         val decoded = FlightSaveCodec.decode(v1Text)
         assertTrue("v1 存档必须仍能读回", decoded != null)
         assertEquals("缺滚转参考 = 零向量（恢复侧据此退回按世界竖直摆平）", Vec3.ZERO, decoded?.upDirection)
         assertEquals("其余字段不受影响", Vec3(0f, 0f, -1f), decoded?.heading)
+        assertFalse("v1 没有停靠位，按未停靠读", decoded!!.docked)
     }
 
     @Test
@@ -104,7 +136,7 @@ class FlightSaveCodecTest {
     @Test
     fun `缺任意一个必需字段都是没有存档`() {
         val required =
-            listOf("xLy", "yLy", "zLy", "ax", "ay", "az", "hx", "hy", "hz", "ux", "uy", "uz", "fx", "fy", "fz")
+            listOf("xLy", "yLy", "zLy", "ax", "ay", "az", "hx", "hy", "hz", "ux", "uy", "uz", "fx", "fy", "fz", "docked")
         for (key in required) {
             val text =
                 FlightSaveCodec.encode(sampleSave())

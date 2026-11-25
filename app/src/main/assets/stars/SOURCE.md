@@ -7,7 +7,7 @@
 
 | 文件 | 来源 | 作者 / 维护者 | 许可证 | 获取日期 | 完整说明 |
 | --- | --- | --- | --- | --- | --- |
-| `home_galaxy_equirect_2048.jpg`<br>`home_galaxy_equirect_4096.jpg`<br>`home_galaxy_equirect_8192.jpg` | **本项目自研**：`E:\pico\labs\pre_dev_sky_lab` 的程序化银河渲染 + `tools/sky/bake_home_sky.py` 重投影导出 | 本项目 | 项目自有（无第三方义务） | 2026-11-13 | `tools/sky/README.md` |
+| `home_galaxy_equirect_2048.jpg`<br>`home_galaxy_equirect_4096.jpg`<br>`home_galaxy_equirect_8192.jpg` | **本项目自研**：`E:\pico\labs\pre_dev_sky_lab` 的程序化银河渲染 + `tools/sky/bake_home_sky.py` 重投影导出 | 本项目 | 项目自有（无第三方义务） | 2026-11-13（重烤 2026-11-25） | `tools/sky/README.md` |
 | `star_catalog.bin` | HYG Database v4.1，<https://github.com/astronexus/HYG-Database> | David Nash（astronexus） | **CC BY-SA 4.0** | 2026-10-30 | `docs/astronomy/SOURCE.md` |
 
 ## 署名义务

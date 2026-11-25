@@ -3,11 +3,11 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-20 |
-| 最后更新 | 2026-11-20 |
+| 最后更新 | 2026-11-24 |
 | 状态 | 已修复 · 模拟器已验证（数值判据） |
-| 复现次数 | 1（自查） |
+| 复现次数 | **2**（2026-11-20 自查 · 2026-11-24 引入地表平行光时发现） |
 | 影响模块 | `surface`（`SurfaceSunPhase`）· `tablet`（`PortholeEditorHost` 组合根） |
-| 回归锁 | `SurfaceSunPhaseTest.任意经纬度落点按自己的天顶算仰角` / `换天顶后方位角绕新天顶保持不变` / `天顶是零向量时退回旧落点而不是产出零太阳` |
+| 回归锁 | `SurfaceSunPhaseTest.任意经纬度落点按自己的天顶算仰角` / `换天顶后方位角绕新天顶保持不变` / `天顶是零向量时退回旧落点而不是产出零太阳` / **`T3 锚点天顶优先于放置天顶` / `T3 锚点缺失时退回放置天顶`** |
 | 相关文档 | [BUG-0123](BUG-0123-surface-dark-and-flat-when-grounded.md)（`sun phase` 的引入理由）· [`docs/changes/2026-11-20-terrain-relief-runtime-switch.md`](../changes/2026-11-20-terrain-relief-runtime-switch.md) |
 
 ## 1. 现象（关键词优先）
@@ -73,6 +73,7 @@
 | 1 | `overrideSunElevation` 增加 `zenithBody` 参数（缺省仍是旧 `(0,0,−1)`，旧落点逐位不变）；水平分量改成"投影扣除天顶"，不再置零某个坐标轴 | `surface/SurfaceSunPhase.kt` |
 | 2 | 天顶退化（零/NaN）时退回旧常量，不产出零太阳（零太阳会让天空与地面同时变黑且无日志） | 同上 |
 | 3 | 组合根新增 `landingSunZenithBody`，由 `installDebugPlanetAhead` 的子点方向写入（缺省 `(0,0,−1)`，卫星/旧路径行为不变），每帧传给 `overrideSunElevation` | `tablet/PortholeEditorHost.kt` |
+| 4（2026-11-24 复发修复） | 天顶来源改成**两级**：`SurfaceSunPhase.zenithOf(t3AnchorBody, placementZenithBody)` 优先用 T3 地形实际锚点方向；`advanceTerrainBand` 里写 `terrainSunZenithBody = anchorDirection`。放置值降级为兜底（贴地前 / 无 T3） | `surface/SurfaceSunPhase.kt` · `tablet/PortholeEditorHost.kt` |
 
 **不变式**：`sun phase <度>` 之后 `T3-DIAG` 的 `太阳·地法线` 必须等于 `sin(度)`，
 与落点经纬度无关。
@@ -110,11 +111,17 @@
 
 **如果只能留一句**：凡是"当前落点/当前设备碰巧满足"的常量，都要在参数变成可配的那一天重新验一次。
 
+4. **（2026-11-24 复发后新增）修"谁传参数"时要把所有进入路径列全**：上次只补了 `land` 这条路，
+   读档恢复 / 回舱重建是另外两条。判据不该只看"调用方传对了"，而要看"**默认值被用到的次数**"——
+   给 `landingSunZenithBody` 加一行"用了缺省值"的日志，第一次冷启就会暴露。
+   同样的坑在本项目已出现多次（见 BUG-0180 系列），统一记法：**缺省值必须有日志，且日志里带"为什么用了缺省"**。
+
 ## 8. 复现历史
 
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-11-20 | 模拟器 | `land ... 23 10` + `sun phase 30` | —（首次） | — |
+| 2 | 2026-11-24 | 模拟器（冷启直读存档 / `board` 回舱） | 不进 `land`，让 `docked` 存档恢复直接把船放回撒哈拉，再 `sun phase 45` | **上次的修复只喂了 `land` 这一条路**：`landingSunZenithBody` 只在调试摆位 `installDebugPlanetAhead` 里写；读档恢复走 `advanceTerrainBand`，那条路从未写过它，于是天顶停留在缺省 `(0,0,−1)`（旧赤道落点）。回归锁也只覆盖 `overrideSunElevation(天顶显式传入)`，没锁"谁负责给天顶" | 症状变成**太阳平行光看不见**（`仰角=-48.9° 可见=false 强度=0.0`），而不是窗内发黑 —— 因为这条链路的消费者从着色器换成了 `SurfaceSunLight`。修法：`advanceTerrainBand` 记 `terrainSunZenithBody = anchorDirection`，`SurfaceSunPhase.zenithOf(t3Anchor, placement)` **优先 T3 实际锚点**，放置值只作兜底 |
 
 ## 9. 未决 / 边界
 

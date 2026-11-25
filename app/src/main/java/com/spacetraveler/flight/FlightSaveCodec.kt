@@ -18,7 +18,7 @@ import com.spacetraveler.universe.BodyAddress
  * ## 格式
  *
  * ```
- * v=2
+ * v=3
  * cluster=chart:group/123
  * galaxy=-
  * system=Sol
@@ -28,14 +28,17 @@ import com.spacetraveler.universe.BodyAddress
  * ux=0.1
  * uy=0.98
  * uz=0.02
+ * docked=0
  * lock=-
  * ```
  *
- * - `v=2` 必须是**第一个非空行**：以后字段变了，旧版本读新存档要能被明确拒绝，
+ * - `v=3` 必须是**第一个非空行**：以后字段变了，旧版本读新存档要能被明确拒绝，
  *   而不是"缺了几个键就用默认值"（那会把"回太阳系"伪装成"读档成功"）。
  * - v1 → v2 的唯一变化是多了 `ux/uy/uz`（船体 +Y，滚转参考）。v1 存档仍可读，
  *   此时 `upDirection` 是零向量，恢复侧退回"按世界竖直摆平"的旧行为 ——
  *   玩家不该因为升级而丢掉上一次的位置。
+ * - v2 → v3 的唯一变化是多了 `docked`（该船位是否是已停靠落点）。v1 / v2 存档仍可读，
+ *   `docked` 给 `false`：旧版本本来就不记停靠，这是逐字复现旧行为，不是猜。
  * - `-` 表示 `null` id；空值也按 `null` 处理（旧版本可能写空串）。
  * - 未知键忽略；数字解析失败 / 非有限 → 整个存档无效。
  */
@@ -46,16 +49,26 @@ object FlightSaveCodec {
      *
      * v1 → v2（2026-11-22）：新增 `ux/uy/uz`。原因：重启后位置与船头都能还原，
      * 但船体绕船头的滚转没存 ⇒ 翻滚差 56.56°、船体系方位 / 俯仰全变。
+     *
+     * v2 → v3（2026-11-24）：新增 `docked`。原因：回舱会重建组合根并读这份存档，
+     * 位置回到了 5 m 落点，但模式是 `FLIGHT`（100 m 地板）⇒ 船被顶上去、必须重新降落
+     * 才能再出舱（`P4-D6d-2` / 审查 S4）。
      */
-    const val VERSION: Int = 2
+    const val VERSION: Int = 3
 
     /**
      * 仍可读的旧版本。
      *
-     * 只放"字段是当前版本的子集、缺失项有明确降级语义"的版本。v1 缺的只有 `upDirection`，
-     * 降级成"没有滚转参考"是安全的；再往前没有这样的版本。
+     * 只放"字段是当前版本的子集、缺失项有明确降级语义"的版本：
+     * - v1 缺 `upDirection` → 降级成"没有滚转参考"（按世界竖直摆平）；
+     * - v2 缺 `docked` → 降级成 `false`（旧版本从不记停靠）。
+     *
+     * 再往前没有这样的版本。
      */
     private const val LEGACY_VERSION_WITHOUT_UP: Int = 1
+
+    /** 缺 `docked` 的旧版本（v2）：读回时按"未停靠"处理。 */
+    private const val LEGACY_VERSION_WITHOUT_DOCKED: Int = 2
 
     /** `null` 的占位符（不能用空串：`key=` 在文本编辑器里分不清"没写"与"写了空"）。 */
     const val NULL_PLACEHOLDER: String = "-"
@@ -88,6 +101,7 @@ object FlightSaveCodec {
             append("fx=").append(save.frameForward.x).append('\n')
             append("fy=").append(save.frameForward.y).append('\n')
             append("fz=").append(save.frameForward.z).append('\n')
+            append("docked=").append(if (save.docked) "1" else "0").append('\n')
             append("lock=").append(save.lockedTargetId ?: NULL_PLACEHOLDER).append('\n')
         }
     }
@@ -117,7 +131,12 @@ object FlightSaveCodec {
             fields[key] = value
         }
         // 只认当前版本与明确写了降级语义的旧版本；其余一律整体拒绝
-        if (version != VERSION && version != LEGACY_VERSION_WITHOUT_UP) return null
+        if (version != VERSION &&
+            version != LEGACY_VERSION_WITHOUT_DOCKED &&
+            version != LEGACY_VERSION_WITHOUT_UP
+        ) {
+            return null
+        }
 
         val xLy = fields["xLy"]?.toDoubleOrNull() ?: return null
         val yLy = fields["yLy"]?.toDoubleOrNull() ?: return null
@@ -142,6 +161,19 @@ object FlightSaveCodec {
         val fx = fields["fx"]?.toFloatOrNull() ?: return null
         val fy = fields["fy"]?.toFloatOrNull() ?: return null
         val fz = fields["fz"]?.toFloatOrNull() ?: return null
+        // v3 起才有 `docked`。**必须有值且只认 0 / 1**：写坏了当成 `false` 会让
+        // "回到停靠"静默变成"悬在 5 m 的飞行态"，症状（船被顶到 100 m）与根因隔了很远。
+        // v1 / v2 存档缺这一项是有明确语义的旧格式（当时不记停靠），按 `false` 读。
+        val docked =
+            if (version == VERSION) {
+                when (fields["docked"]) {
+                    "1" -> true
+                    "0" -> false
+                    else -> return null
+                }
+            } else {
+                false
+            }
 
         val position = UniversalPosition(xLy, yLy, zLy)
         // 非有限值必须拒：NaN 坐标会让后续每一次距离比较都变成 false，
@@ -165,6 +197,7 @@ object FlightSaveCodec {
             upDirection = up,
             frameForward = Vec3(fx, fy, fz),
             lockedTargetId = idOf(fields["lock"]),
+            docked = docked,
         )
     }
 

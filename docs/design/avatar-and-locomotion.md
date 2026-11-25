@@ -1,7 +1,10 @@
 # 虚拟形象与地表移动（物理行走 / 全息移动）
 
-- 状态：**方案已定（2026-11-24），未实现**。实施拆项见
-  [`plans/2026-11-22-gap-closure-plan.md`](../plans/2026-11-22-gap-closure-plan.md) 的 `P4-D6e`–`P4-D6g`。
+- 状态：**已实现（2026-11-24，`P4-D6e` 两套移动 + `P4-D6f` 资产与运行时 + `P4-D6g` 上传校验纯函数）；
+  手势三档与上传的"真导入"未实现**（校验通过后怎么替换资产属于后续）。
+  交付口径的实测修正见 [`changes/2026-11-24-avatar-rig-delivery.md`](../changes/2026-11-24-avatar-rig-delivery.md)；
+  上传契约的落地细节见 [`changes/2026-11-24-avatar-import-contract.md`](../changes/2026-11-24-avatar-import-contract.md)。
+  实施拆项见 [`plans/2026-11-22-gap-closure-plan.md`](../plans/2026-11-22-gap-closure-plan.md) 的 `P4-D6e`–`P4-D6g`。
 - 需求来源：项目负责人 2026-11-24 口述（原文见
   [`requirements/notes-2026-11-24.md`](../requirements/notes-2026-11-24.md) 第 2 节）。
 - 配套：[`egress.md`](egress.md)（怎么出舱 / 世界怎么摆）、
@@ -22,7 +25,7 @@
 | 约束 | 事实 | 对本方案的后果 |
 | --- | --- | --- |
 | **没有相机控制权** | API 里没有 `CameraComponent`，也没有离屏渲染 / render target（[`core-experience.md`](core-experience.md) C1） | 一切"视角移动"= 移动世界或移动形象 |
-| **没有骨骼写入口** | 只有 `findSkeletonRootEntity()` + `getAnimationResources()` + `playAnimation(clip, AnimationPlayConfig)`；API 参考里查不到任何 bone / joint 的读写方法 | 手部 IK **必须先验证**"skeleton root 的子实体是不是可写关节"（§7 V1）；否则只能预烘焙手势 |
+| **关节可写；写了不出画** | `findSkeletonRootEntity()` 的子实体带 `TransformComponent`，`setQuaternion` 能写、能跨帧保持（150 帧偏差 0.00°）；但**写进去的旋转不改变渲染姿态**（脊椎 90° / 头 90° 的第三人称 A/B 差 1.18–1.20%，低于同一姿势空闲摆动基线 2.22%）。平台没有公开的骨骼/关节写入通道 | 手部 IK **不可做**（写 ECS 变换无效）；手势只能**预烘焙片段**（§7 V1 已判） |
 | **有动画混合** | `AnimationPlayConfig(transitionDuration, transitionMode, blendLayer, blendWeight)`，skeletal 默认 `CROSSFADE`；`AnimationPlaybackController` 有 `setSpeed` / `setTime` / `pause` / `stop` / `isPlaying` / `getDuration` | walk↔run↔jump 可以交叉淡入；行走速度能同步到片段播放速度 |
 | **有动画完成事件** | `AnimationEvents.Completed` | 起落架展开、跳跃落地可以串起来 |
 | **不做物理** | 地表用解析高度场（`SurfaceContact` / `TerrainHeightField.contactHeightM`），不用 `PhysicsWorldComponent` | 形象不做刚体：脚下高度每帧采样，不用碰撞体 |
@@ -52,7 +55,7 @@
 | 形象根位置 | **HMD 的水平位置**（`HmdPoseSource.current()` 的 `positionM` 去掉 Y），Y = 脚下的 `contactHeightM` | — |
 | 形象朝向 | 头部**偏航**（绕 Y），俯仰不跟 | — |
 | 腿 / 躯干 | `Idle` / `Walk` / `Run` 循环，用 `setSpeed` 把播放速率与**实测水平速度**挂钩：`speed = clamp(v / 1.4, 0.6, 1.6)` | 位移来自真实身体，所以是"片段近似自动足步"，不是程序化步态 |
-| 手 | **V1 通过** ⇒ 两骨 IK（肩→肘→腕）+ 每指 3 骨弯曲量由握持 / 扳机给出；**V1 失败** ⇒ 预烘焙手势三档（张开 / 握持 / 指向），交叉淡入 0.15 s | 负责人 2026-11-24 已确认可接受降级 |
+| 手 | **V1 已判"不可用"**（ECS 关节变换写了不出画）⇒ 预烘焙手势三档（张开 / 握持 / 指向），交叉淡入 0.15 s；每指独立弯曲不做 | 负责人 2026-11-24 已确认可接受降级 |
 | 可见性 | 第一人称：**隐藏头部子网格**（`head`），保留身体与手臂 | 单网格形象无法只隐头 ⇒ 见 §3.4 |
 | 起步 / 停下 | 由实测速度判定的阈值 + 0.15 s 交叉淡入 | 不做"按键选走/跑" |
 | 跳跃 | 手柄按键触发 `Jump` 片段；**不做真实弹道**（不离开地面），或做 0.35 s 的垂直位移（见 §2.4） | 负责人要求"角色动作包括跳跃"，不是"跳跃物理" |
@@ -65,6 +68,19 @@
 这就是 VRChat 的 **Holoport Locomotion**（官方设置页称"third person locomotion / Holoport Locomotion"）：
 推杆出现落点指针 → 形象朝目标走、视野不动（第三人称观察）→ 松手时视野瞬移到形象处。
 **我们照这个语义实现，不自创。**
+
+#### 2.3.0 输入来源（2026-11-24 增加真输入）
+
+| 层 | 文件 | 职责 |
+| --- | --- | --- |
+| 适配层 | `locomotion/adapter/ThumbstickInput.kt` | **唯一** import `com.pico.spatial.tracking.controller.*` 的地方；只把最新一次摇杆回调的原始 `(x, y)` 交出来，不做业务 |
+| 纯函数 | `locomotion/ThumbstickSteering.kt` | 死区 `0.15` → `magnitude 0…1` + 相对**头部偏航**的 `yawRadians`；前后符号只在 `FORWARD_SIGN` 一处 |
+| 领域层 | `locomotion/HoloportDriver.kt` | `IDLE / AIM / SETTLE` 状态机；**与调试指令 `avatar stick <0…1>` 同一个入口**，所以两条通道行为逐帧一致 |
+
+平台事实（档位 `未验证`，不要写成已验证）：`ControllerActionData.right.thumbstickValue` 字段存在
+（`javap` 核对 `tracking-6.2.8.aar`），但**回调里带不带读数、`x/y` 正负、回调频率**都没在真机上量过。
+模拟器没有手柄轴（KB C15），所以只能验纯函数与调试通道。为了不掩盖这条欠账，适配层**不做超时清零**：
+它只保存最后一个读数，不会因为"没回调"就假装松杆。
 
 #### 2.3.1 纯函数（可 JVM 单测）
 
@@ -117,74 +133,124 @@ data class HoloportAim(
 > **为什么"对齐"是移动世界而不是移动人**：人确实动不了（相机不在我们手里），
 > 而世界平移在观感上等价于 VRChat 把玩家挪到形象处——见 `egress.md` §5 的同一条论证。
 
+**"相机真的不动"的像素判据（2026-11-24，模拟器首次取证）**：
+`avatar stick 0.7` 之后隔 4 s 各拍一张，逐像素比对 → 平均差 `0.514`、最大 `228`、
+`0.49%` 像素差 > 8，且**只落在一个 8×8 块**（形象所在块，`29.1`）⇒ 画面里只有形象动画在变，
+相机与世界都没动。松杆 `avatar stick 0` 的回执：`SETTLE` 世界平移 `(-1.36, 5.00)`、
+`累计平移=(-1.36, 5.00)`、`脚下地面=-0.00m`、`形象-玩家=0.00m`、`可见=否`（回第一人称）。
+
 ### 2.4 跳跃
 
 | 项 | 口径 |
 | --- | --- |
-| 触发 | 手柄按键（VRChat 用 A 键；本项目按键映射见后续交互设计） |
-| 表现 | 播 `Jump` 片段 + **0.35 s / 0.6 m** 的垂直位移（纯运动学，不是弹道），落地后回 `Idle` |
-| 限制 | 空中不接受摇杆落点变更（避免半空改落点） |
-| 不做 | 不做重力积分、不做边缘坠落、不做跳跃越障判定（v1） |
+| 触发 | 手柄按键（VRChat 用 A 键；本项目按键映射见后续交互设计）；调试入口 `avatar jump` |
+| 表现 | 播 `Jump` 片段（交付件 2.23 s，一次性），**v1 不做垂直位移** —— 片段自带起跳与落地，叠加程序化位移会"跳两次"；播完按速度回落到站 / 走 / 跑 |
+| 限制 | 空中不接受摇杆落点变更（避免半空改落点）；空中再按跳跃键不重播 |
+| 不做 | 不做重力积分、不做边缘坠落、不做跳跃越障判定（v1）；跳跃与斜坡 / 台阶的交互也未做 |
+
+### 2.5 随身隐形光源（出舱后的"跟着人走的一盏灯"）
+
+负责人原话："改为玩家出舱后的角色模型自带隐形光源照亮四周。"
+它不是装饰：场景的全局环境光（`SurfaceAmbientLightModel`）与玩家位置无关，
+抬份额会让所有朝下的 PBR 面一起亮，没有空间感；随身光源是**唯一有因果、有衰减**的那盏灯。
+
+| 路 | 实现 | 照什么 | 参数（产品值） |
+| --- | --- | --- | --- |
+| 点光源 | `avatar/AvatarLamp.kt` + `avatar/adapter/AvatarLampRig.kt`（PICO `PointLightComponent`，挂在形象根容器、缩放 `1.0`） | **标准光照材质**：形象自己、贴地飞船舱底 | `800 lm`、衰减半径 `8 m`、高度 `1.15 m`（形象胸口）、色 `(1.00,0.94,0.86)`、夹取 `0…2000 lm` |
+| 贴地光池 | `avatar/AvatarLampGlow.kt`（纯函数几何）+ `avatar/adapter/AvatarGroundGlow.kt` | **地形** | 半径 `6 m`、`5 环 × 32 段`、抬 `0.05 m`、加法混合、不写深度、增益上限 `0.30`（默认强度下 = `0.30`） |
+
+**为什么必须两路**（2026-11-24 模拟器实测）：地形走自己的着色器图（`terrainChunk.glsl`，unlit surface），
+**不采样场景动态光源** —— 点光源 `0` vs `2000 lm` 对地形**整帧 0 像素变化**。
+反过来，光池是加法贴片，不写深度、不参与遮挡，只解决"脚下这一片看得见"。
+
+**实测（同一机位只改灯）**：
+
+| 场景 | 全帧平均差 | 最大 | 差 > 8 占比 | 脚下区域平均亮度 |
+| --- | --- | --- | --- | --- |
+| 夜面（`反弹=0.15（有效=0.00）`） | `1.269` | `22` | `4.28%` | `92.32 → 96.13`（`+4.1%`） |
+| 白天（`sun phase 45`） | `0.962` | `12` | `1.85%` | `140.18 → 142.00`（`+1.3%`） |
+
+局部峰值夜面 `+23/255`；第三人称视角下是形象脚下一圈**看得见的暖光**（半径约 4–5 个形象高），
+第一人称只看得见脚下那一小段 —— 符合"灯在脚下、人朝前看"的几何。
+
+**写入纪律**：根实体位置每帧可写（廉价）；顶点**只在**位移 > `0.5 m` 或亮度变化 > `0.02` 时重建
+（`replaceWithMeshModel`），否则不动；关灯 / 解析不到地面时把整棵子树挪到 `Y=-60 m`
+（不用 `isVisible` 反复切，那是已知坑）。
+
+**调试入口**：`avatar lamp on|off`、`avatar lamp intensity <0…2000>`、
+`avatar status` 里的 `随身光=开关=… 点光源=[…] 光池=[…]`。
+
+**没做的**：光池不参与遮挡（走到岩壁后仍会画在壁上）；不按地表材质分档；真机强度 `未验证`。
 
 ---
 
 ## 3. 虚拟形象契约
 
-### 3.1 骨骼表（**51 骨**，含每手 15 根指骨）
+### 3.1 骨骼表（**55 关节**，含每手 15 根指骨）
 
-名称用 Mixamo / VRM 兼容写法（后缀 `.L` / `.R`），**不认中文、不认其它别称**。
+**骨名唯一权威是交付件**（Tripo `spec=vrm` 产出的 VRM 0.x 命名），**不认中文、不认其它别称**。
+Mixamo 的**两套**写法（点号 `UpperArm.L` / 原生 `LeftArm`）只作别名存在
+[`AvatarRig.Bones.BONE_ALIASES`](../../app/src/main/java/com/spacetraveler/avatar/AvatarRig.kt)，
+**只在上传校验时换算，运行时永远用 VRM 名**（§4.2.3）。
 
 | 组 | 骨名 | 数量 |
 | --- | --- | --- |
-| 躯干 | `Hips` `Spine` `Chest` `Neck` `Head` | 5 |
-| 肩臂 | `Shoulder.L/R` `UpperArm.L/R` `LowerArm.L/R` `Hand.L/R` | 8 |
-| 手指 | `Thumb1-3` `Index1-3` `Middle1-3` `Ring1-3` `Little1-3` × L/R | **30** |
-| 腿 | `UpperLeg.L/R` `LowerLeg.L/R` `Foot.L/R` `Toes.L/R` | 8 |
-| 合计 | | **51** |
+| 躯干 | `J_Bip_C_Hips` `J_Bip_C_Spine` `J_Bip_C_Chest` `J_Bip_C_UpperChest` `J_Bip_C_Neck` `J_Bip_C_Head` | 6 |
+| 肩臂 | `J_Bip_L/R_Shoulder` `J_Bip_L/R_UpperArm` `J_Bip_L/R_LowerArm` `J_Bip_L/R_Hand` | 8 |
+| 手指 | `J_Bip_L/R_<Thumb\|Index\|Middle\|Ring\|Little><1..3>` | **30** |
+| 腿 | `J_Bip_L/R_UpperLeg` `J_Bip_L/R_LowerLeg` `J_Bip_L/R_Foot` `J_Bip_L/R_ToeBase` | 8 |
+| 眼 | `J_Adj_L/R_Eye` | 2 |
+| 合计 | | **55** |
 
-- **必需**：躯干 + 肩臂 + 腿 = **21 骨**（缺任何一根 ⇒ 拒绝导入，见 §4）。
+- **必需**：躯干 5（`Hips`/`Spine`/`Chest`/`Neck`/`Head`）+ 肩臂 8 + 腿 8 = **21 骨**（缺任何一根 ⇒ 拒绝导入，见 §4）。
+  `UpperChest` 与眼球可选。
 - **可选**：手指 30 根。缺手指 ⇒ 手势只保留"张开 / 握持 / 指向"三档（不再有逐指弯曲）。
-- 上限 **72 骨**（ADR-0014 §2.3），51 骨留 21 根余量给裙摆 / 头发 / 配件。
+- 上限 **72 骨**（ADR-0014 §2.3），55 关节留 17 根余量给裙摆 / 头发 / 配件。
 
-### 3.2 动画片段（6 段）
+### 3.2 动画片段（交付 4 段）
 
-| 片段 | 时长 | 循环 | 用途 |
-| --- | --- | --- | --- |
-| `Idle` | 2.0 s | ✅ | 站着 |
-| `Walk` | 1.0 s | ✅ | 1.4 m/s 基准；`setSpeed` 按实测速度微调 |
-| `Run` | 0.7 s | ✅ | 3.2 m/s |
-| `Jump` | 0.6 s | ❌ | 单次 |
-| `GestureOpen` | 0.4 s | ❌（末帧驻留） | 手张开 |
-| `GestureGrip` / `GesturePoint` | 0.3 s | ❌（末帧驻留） | 握持 / 指向 |
+| 片段名（GLB） | 设计名 | 原长 | 目标循环 | 循环 | 用途 |
+| --- | --- | --- | --- | --- | --- |
+| `idle` | `Idle` | 15.37 s | —（按原速） | ✅ | 站着 |
+| `walk` | `Walk` | 2.37 s | 1.05 s | ✅ | 1.4 m/s 基准 |
+| `run` | `Run` | 1.27 s | 0.75 s | ✅ | 3.2 m/s |
+| `jump` | `Jump` | 2.23 s | — | ❌ | 单次 |
 
+- **档位由实测速度反推**（不按键选档）：`< 0.15 m/s` 站、`< 2.2 m/s` 走、否则跑；
+  跳跃是一次性状态，播完回落到速度档。
+- **播放速率**：`clamp(v / v_base, 0.6, 1.6) × (原长 / 目标循环)`，最终夹在 `0.3–3.2`。
+  后一项是资产补偿（交付件是演示节奏：走 2.37 s 一圈，真人约 1.05 s）。
 - **片段名是唯一标识**，不要用下标（同飞船模型的教训）。
 - 过渡一律 `AnimationPlayConfig(transitionDuration = 0.15f)`（skeletal 默认 `CROSSFADE`）。
-- 缺某段 ⇒ 降级到 `Idle` 并记一条警告日志（不许崩溃、不许静默）。
+- 缺某段 ⇒ 降级到 `idle` 并记一条警告日志（不许崩溃、不许静默）。
+- 手势三段（`GestureOpen` / `GestureGrip` / `GesturePoint`）**未交付**：Tripo 预设动作里没有手势，
+  且 §7 V1 已判定"ECS 关节写变换不出画"⇒ 只有**预烘焙片段**一条路（需要在 Blender 里做三段手势再导出）。
 
 ### 3.3 预算（不可协商）
 
 | 项 | 目标 | 硬上限 | 依据 |
 | --- | --- | --- | --- |
 | 三角面 | **≤ 10,000** | 15,000 | VRChat 移动端 rank 参考：Excellent 7,500 / Good 10,000 / Medium 15,000；本项目比 VRChat 多一个"每帧采样地形"的负担，取 Good 档 |
-| 骨骼 | 51 | **72** | ADR-0014 §2.3 |
+| 骨骼 | 55 | **72** | ADR-0014 §2.3 |
 | 每顶点权重 | 4 | 4 | 同上 |
-| 蒙皮网格 | 1（身体）+ 1（头部，可选） | 2 | 头部单独成网格是为了第一人称隐头（§3.4） |
+| 蒙皮网格 | 1（身体，交付件现状） | 2 | 头部单独成网格是为了第一人称隐头（§3.4）；交付件是单网格 ⇒ 走整体隐藏分支 |
 | 材质 | 1 | 1 | draw call |
-| 贴图 | 1024² | 1024² | 一体机显存；`crew_member_v1` 已按这个口径交付 |
+| 贴图 | 1024² | 1024² | 一体机显存；`crew_member_rigged_v1` 已按这个口径交付 |
 | 朝向 | 模型本地 **+X** 为面朝 | — | Tripo 产物的实测朝向；导入时绕 Y **+90°** 对齐 Stage 的 −Z 正前方 |
 | 原点 | 脚底（`pivot_bottom_offset_m`） | — | 便于按地形高度摆放 |
-| 身高 | **1.60 m** | 1.45–1.85 m | 与现有 `crew_member_v1` 一致；IK 与眼高都按它算 |
+| 身高 | **1.60 m** | 1.45–1.85 m | 交付件本身 1.00 m，运行时乘 `DISPLAY_SCALE = 1.6`（不烘进 GLB）；IK 与眼高都按它算 |
 
 ### 3.4 第一人称可见性（必须先定）
 
 | 情形 | 表现 |
 | --- | --- |
 | 形象 GLB 含独立 `head` 蒙皮网格 | 第一人称只隐藏 `head`，身体与手臂可见（VRChat 同款观感） |
-| 只有一个整体网格 | 第一人称**整体隐藏**形象，只留手势提示；第三人称（全息移动中）正常显示 |
-| 全息移动 `WALK` 阶段 | 一定显示整体（玩家在第三人称观察自己的形象） |
+| 只有一个整体网格（**交付件现状**） | 第一人称**整体隐藏**形象（`setVisible(false)`）；第三人称（全息移动中）正常显示 |
+| 全息移动 `AIM` 阶段 | 一定显示整体（玩家在第三人称观察自己的形象）；调试旁路：`avatar body on\|off` 强制显隐做 A/B 取证 |
 
 > 这条写进形象交付要求：**尽量把头部单独拆一个蒙皮网格**（同骨架、同材质可共用），
 > 成本只有一次顶点分组，但决定了第一人称能不能看见自己的身体。
+> 当前交付件没有拆，所以走的是"整体隐藏"分支，已在代码里落地。
 
 ---
 
@@ -220,9 +286,53 @@ data class HoloportAim(
 | 贴图 | ≤ 1024²，缺尺寸信息则拒绝 | "贴图大于 1024×1024" |
 | 动画 | 可带 6 段（名字严格匹配）；不带则用默认片段**按骨名重定向** | "缺少 `Walk`，已使用默认动作" |
 
-**校验是一个纯函数**（`avatar/AvatarImport.validate(manifest) : ImportVerdict`），
+**校验是一个纯函数**（`avatar/AvatarImport.validate(manifest) : AvatarImportVerdict`），
 返回**全部**拒绝原因（不是只报第一条），并且**不 import SDK** —— 这样上传校验能在 JVM 上跑，
 也不会因为"文件打不开"就把应用卡住。
+
+#### 4.2.1 输入清单（`AvatarManifest`）与判定顺序
+
+适配层只负责**量数**，判定全在纯函数里。清单字段（全部可量测，量不出来的用 `0` / `null` / `false`）：
+
+`format` · `skinnedMeshCount` · `boneNames` · `triangleCount` · `materialCount` · `textureMaxPixel` ·
+`heightM` · `facing` · `restPose` · `zeroLengthBoneCount` · `hipsAboveLegs` · `rollConsistent` ·
+`maxVertexWeights` · `animationClipNames` · `texturesEmbedded`
+
+判定顺序 = **玩家最容易理解、也最容易修的在前**：格式 → 蒙皮 → 骨架（含别名换算）→ 姿态 →
+尺度 → 预算 / 材质 / 贴图。顺序固定是为了回执截图能逐条对照。
+
+#### 4.2.2 两个通道：拒绝 vs 警告
+
+| 通道 | 含义 | 处理 |
+| --- | --- | --- |
+| 拒绝（`AvatarRejection`） | 不满足硬契约，**不能导入** | 一次给全所有类别，每类带 `detail`（实际数值 / 缺的骨名） |
+| 警告（`AvatarWarning`） | 能导入，但有东西不生效或代价更高 | 不许静默吞掉，也不许升级成拒绝 |
+
+警告类别：`FACING_NOT_DECLARED`（按 +X 处理）· `TWO_MATERIALS`（多一次 draw call）·
+`MISSING_CLIPS`（回落默认动作）· `UNKNOWN_CLIPS`（名字不认识，忽略）·
+`BONE_ALIASES_APPLIED`（换算过骨名）· `TRIANGLES_ABOVE_TARGET`（> 7 500 面，仍在上限内）。
+
+#### 4.2.3 骨名换算（重定向映射表）
+
+**只认两套 Mixamo 写法**（`avatar/AvatarRig.kt` 的 `Bones.BONE_ALIASES`）：
+
+| 写法 | 例子 | 从哪来 |
+| --- | --- | --- |
+| 点号写法 | `UpperArm.L` / `UpperLeg.L` / `ToeBase.R` | Blender / Unity 导入 Mixamo 后常见 |
+| 原生写法（剥掉前缀后） | `LeftArm` / `LeftUpLeg` / `RightForeArm` | `mixamorig:` 前缀剥掉之后的原始名 |
+
+- 前缀 `mixamorig:` / `mixamorig1:` **只剥不算**：前缀不是骨名的一部分，不进别名表。
+- Mixamo 的三节脊柱 `Spine` / `Spine1` / `Spine2` → 本项目 `Spine` / `Chest` / `UpperChest`。
+- 表外名字**原样保留**（裙摆 / 头发 / 配件合法），只受关节总数 ≤ 72 约束；但 21 根必需骨必须命中，
+  否则按契约口径（VRM 名）报"缺少必需骨骼"。
+- 指骨不做逐根白名单（缺就降级手势）。
+
+#### 4.2.4 身高的不对称（有意为之）
+
+上传通道要求**真实米制 1.45–1.85 m**，运行时统一缩到 `1.60 m`（`displayScale = 1.60 / 实测身高`）。
+**自家交付件是缩放前的 1.00 m**，因此它**不走上传校验**，直接由 `AvatarRig.DISPLAY_SCALE = 1.6` 放大。
+两条路的数值口径不同但结果同高；单测 `AvatarImportTest."交付件本身 1 米高会被身高区间拒绝"` 锁住这个不对称，
+防止以后把"自家资产"也塞进上传通道时被判成"合法"。
 
 ### 4.3 明确不做
 
@@ -240,8 +350,9 @@ data class HoloportAim(
 | `avatar/AvatarRig.kt` | 骨骼表 / 片段名 / 预算常量（**唯一数值来源**） | 纯 Kotlin |
 | `avatar/AvatarMotion.kt` | 动画状态机（Idle/Walk/Run/Jump/手势）+ 速度→播放速率 | 纯 Kotlin，输出"要播哪段、多快、混合多久" |
 | `avatar/AvatarBinding.kt` | 把 HMD / 手柄位姿换算成形象根位姿 + 手部目标（**纯函数**） | JVM 可测（喂假位姿） |
-| `avatar/AvatarImport.kt` | 上传校验（§4.2），返回全部原因 | 纯函数 |
+| `avatar/AvatarImport.kt` | 上传校验（§4.2–§4.2.4）：清单 → 拒绝（全给）+ 警告 + 换算骨名 + 缩放 | 纯函数，JVM 可测 |
 | `avatar/adapter/AvatarRigEntity.kt` | 加载 GLB、播片段、隐藏头部、销毁 | 只这里 import SDK |
+| *(未实现)* `avatar/AvatarBinding.kt` | 把 HMD / 手柄位姿换算成形象根位姿 + 手部目标（**纯函数**） | JVM 可测（喂假位姿）；`P4-D6e` 走的是移动状态机，暂不需要 |
 | `locomotion/Holoport.kt` | 落点解算 / 夹取 / 弧线采样（§2.3.1） | 纯函数 |
 | `locomotion/HoloportDriver.kt` | `AIM → WALK → SETTLE` 状态机 + 世界平移量 | 纯 Kotlin，输出 `WorldShift` |
 | `locomotion/adapter/HoloportIndicator.kt` | 弧线 + 落点圈的网格（模拟器可画） | 只这里 import SDK |
@@ -257,7 +368,7 @@ data class HoloportAim(
 | --- | --- | --- |
 | 落点解算 / 夹取 / 世界平移量 | JVM：≥ 15 例（含 8 m 边界、35° 边界、无地面、离房间中心过远） | JVM |
 | `AvatarMotion` 状态迁移 | JVM：速度阈值 + 交叉淡入时长 + 缺片段降级 | JVM |
-| `AvatarImport` 拒绝原因 | JVM：每类各 1 例，含"多原因同时命中" | JVM |
+| `AvatarImport` 拒绝原因 | JVM：每类各 1 例，含"多原因同时命中"（`AvatarImportTest` 15 例：15 类拒绝全覆盖 + 警告不升级 + 别名两套写法 + 身高不对称） | JVM ✅ 2026-11-24 |
 | 形象加载 / 动画播放 / 头部隐藏 | `avatar` 调试口令 + 日志（片段名 / 时长 / 是否循环 / 播放速率） | 模拟器 |
 | 全息移动弧线与落点 | `avatar aim <distance>` 调试口令（固定输入）+ 截图 | 模拟器（**画面类结论受 KB C63/C64 限制，见注意事项**） |
 | 手部跟随 | 真机（模拟器手柄位姿恒定） | **真机** |
@@ -270,7 +381,7 @@ data class HoloportAim(
 
 | # | 待验 | 为什么关键 | 失败时怎么办 |
 | --- | --- | --- | --- |
-| **V1** | `findSkeletonRootEntity()` 返回的 skeleton root，其 `getChildren()` 是否就是关节实体、`TransformComponent` 是否可写 | 决定"手部 IK"能不能做 | 退化为预烘焙手势三档（负责人已确认可接受） |
+| **V1** | ✅ **已验（2026-11-24，模拟器）**：`findSkeletonRootEntity()` 的子实体就是关节（节点名 = VRM 骨名），`TransformComponent` **可写且不被动画回写**；但**写进去的旋转不改变渲染姿态** | 决定"手部 IK"能不能做 | **判失败 ⇒ 手势走预烘焙三档**（负责人已确认可接受）。判据：`avatar probe` 同帧写→读 0.00°；`avatar probe report` 跨 45/150 帧偏差 0.00°；第三人称 A/B：`avatar body` 开/关差 4.35%（证明方法能看见形象），脊椎 90° / 头 90° 只有 1.18–1.20%，**低于同一姿势空闲摆动基线 2.22%** |
 | **V2** | 51 骨 / 2 蒙皮网格在模拟器与真机的加载与播放 | 预算是否被运行时接受 | 减骨（去小指）或合并网格 |
 | **V3** | 头部子网格隐藏后，身体是否正常显示（蒙皮不会被一起裁掉） | 第一人称观感 | 退回"整体隐藏 + 手势提示" |
 | **V4** | 地形每帧采样 + 形象骨骼播放的帧开销 | 一体机预算 | 降低形象面数 / 采样降到每 2 帧 |
@@ -286,6 +397,8 @@ data class HoloportAim(
 - ❌ 每帧重算骨骼 IK 却不做超时与降级（V1 失败必须能退回片段手势）
 - ❌ 为"将来可能支持 FBT"先建 8 tracker 的抽象（只为已经出现的第二个实现抽接口）
 - ❌ 做通用重定向器 / Unity Humanoid 映射（明确不做）
+- ❌ 把警告升级成拒绝，或把拒绝压成警告（两个通道各有各的判据）
+- ❌ 在上传校验里 import SDK / 解析字节流（它只吃 `AvatarManifest`）
 - ❌ 让形象在舱内加载（只在 `ON_SURFACE`；回舱必须销毁）
 - ❌ 把手柄位姿当成"真机一定给"（模拟器是静态占位，KB C37）
 - ❌ 用 UI 按钮名或文案决定逻辑（`EgressGate` / `AvatarMotion` 只回答状态）

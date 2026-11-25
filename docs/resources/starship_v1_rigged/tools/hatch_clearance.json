@@ -1,0 +1,51 @@
+{
+ "glb": "starship_v1_rigged.glb",
+ "clip": "LandingGear_Deploy",
+ "sampled_time_s": 2.0,
+ "note": "出舱口局部净空 = 该口 XZ 邻域（半径 stand_radius_m）内**船体**（非起落架顶点）最低 Y − 三腿最低 Y。这是'人能不能站在出舱口正下方并站直'的判据；不要用 landing_pose.json 的全船 belly_clearance_m（最低点在机头侧龙骨，与出舱口相距 11 m）。本文件由 measure_hatch_clearance.py 生成，改模型后必须重跑。",
+ "gear_min_y_m": -0.222845,
+ "hull_lowest_m": {
+  "y_m": 0.441748,
+  "x_m": 0.293954,
+  "z_m": -6.539426
+ },
+ "hatches": {
+  "左": {
+   "hatch_x_m": -2.4,
+   "hatch_z_m": 5.0,
+   "stand_radius_m": 0.7,
+   "hull_local_min_y_m": 2.350323,
+   "local_clearance_m": 2.573168,
+   "deepest_at_m": [
+    -1.929875,
+    4.494524
+   ],
+   "sample_vertices": 53
+  },
+  "中": {
+   "hatch_x_m": 0.0,
+   "hatch_z_m": 5.0,
+   "stand_radius_m": 0.7,
+   "hull_local_min_y_m": 2.205476,
+   "local_clearance_m": 2.428321,
+   "deepest_at_m": [
+    -0.00426,
+    5.039831
+   ],
+   "sample_vertices": 69
+  },
+  "右": {
+   "hatch_x_m": 2.4,
+   "hatch_z_m": 5.0,
+   "stand_radius_m": 0.7,
+   "hull_local_min_y_m": 2.350323,
+   "local_clearance_m": 2.573168,
+   "deepest_at_m": [
+    1.929877,
+    4.494524
+   ],
+   "sample_vertices": 51
+  }
+ },
+ "minimum_local_clearance_m": 2.428321
+}

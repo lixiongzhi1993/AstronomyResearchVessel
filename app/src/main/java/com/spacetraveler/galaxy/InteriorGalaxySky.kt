@@ -143,7 +143,7 @@ class InteriorGalaxySky(
             if (radius < diskRadiusKpc * 1.02) {
                 val azimuth = model.azimuthRadians(sampleX, sampleZ)
                 val dust = model.dustDensityAt(sampleX, sampleY, sampleZ, radius, azimuth)
-                if (dust > 0.0) opticalDepth += dust * stepLength * tauPerKpc
+                if (dust > 0.0) opticalDepth += dust * stepLength * tauPerKpc * parameters.dustOpacityScale
             }
             distance += stepLength
         }

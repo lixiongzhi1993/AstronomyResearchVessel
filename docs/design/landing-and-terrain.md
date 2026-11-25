@@ -792,7 +792,7 @@ B 路有两条硬约束（来自 `gpu-dual-path.mdc`，不是建议）：
 
 | 量 | 值 | 说明 |
 | --- | --- | --- |
-| `AMBIENT` | 0.30 | 无大气天体取 0.22（对比更强） |
+| `AMBIENT` | 满昼 0.30 · 夜面 0.06 | **随当地太阳仰角衰减**（`SurfaceColorizer.ambientOf` / GLSL `tcAmbientAt`）：`sunUp = dot(指向主星, 当地天顶)` 在 −0.22…+0.22（±12.7°）之间 smoothstep。无大气取 0.22 / 0.03（对比更强）。见 [`changes/2026-11-24-terrain-ambient-follows-sun.md`](../changes/2026-11-24-terrain-ambient-follows-sun.md) |
 | `DIFFUSE` | 0.70 | Lambert，法线由解析差分算（不依赖网格） |
 | `D_haze` | 0.6 × 视距 | 收边处与天空同色，看不出是几何尽头 |
 

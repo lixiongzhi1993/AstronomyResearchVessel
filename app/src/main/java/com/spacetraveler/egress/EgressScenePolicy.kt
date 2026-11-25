@@ -69,20 +69,21 @@ object EgressScenePolicy {
      *
      * @param scene 当前打开的 Stage 属于哪个场景
      * @param phase 出舱阶段（单一写者维护）
-     * @param docked 是否已降落（决定舱内传送门显不显示）
      * @param playerCount 联机人数；单机传 1（或 0，按 1 处理）
      */
     fun contentFor(
         scene: EgressScene,
         phase: EgressPhase,
-        docked: Boolean,
         playerCount: Int = 1,
     ): EgressSceneContent =
         when (scene) {
             EgressScene.CABIN ->
                 EgressSceneContent(
                     cabinRoom = true,
-                    portal = docked && phase == EgressPhase.IN_CABIN,
+                    // 舱内**永远**画传送门：未降临时是"灰环、内盘不发光"（design/egress.md §3.4），
+                    // 而不是整块消失 —— 一块门凭空出现会读成"换了个房间"。
+                    // 能不能出舱由 `EgressAvailability` 表达，不由"画不画"表达。
+                    portal = phase == EgressPhase.IN_CABIN,
                     // 硬不变式：舱内永不画飞船外形（见类注释第 1 条）
                     shipHull = false,
                     lightPillarCount = 0,

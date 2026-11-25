@@ -20,7 +20,6 @@ class EgressScenePolicyTest {
             val content = EgressScenePolicy.contentFor(
                 scene = EgressScene.CABIN,
                 phase = phase,
-                docked = true,
             )
             assertFalse("舱内 ${phase} 画出了飞船外壳", content.shipHull)
             assertEquals("舱内 ${phase} 点亮了光柱", 0, content.lightPillarCount)
@@ -30,15 +29,15 @@ class EgressScenePolicyTest {
     }
 
     @Test
-    fun `舱内只在已降落且未出舱时显示传送门`() {
+    fun `舱内未降落也画传送门 只是灰环不发光`() {
+        // 设计 §3.4：未降落 / 飞行中 / 跃迁中 → 圆盘**灰环**、内盘不发光。
+        // "能不能出舱"由 `EgressAvailability` 表达；整块消失会读成"换了个房间"。
         assertTrue(
-            EgressScenePolicy.contentFor(EgressScene.CABIN, EgressPhase.IN_CABIN, docked = true).portal,
+            EgressScenePolicy.contentFor(EgressScene.CABIN, EgressPhase.IN_CABIN).portal,
         )
         assertFalse(
-            EgressScenePolicy.contentFor(EgressScene.CABIN, EgressPhase.IN_CABIN, docked = false).portal,
-        )
-        assertFalse(
-            EgressScenePolicy.contentFor(EgressScene.CABIN, EgressPhase.EGRESSING, docked = true).portal,
+            "出舱过渡期（Stage 正在关）不该再画",
+            EgressScenePolicy.contentFor(EgressScene.CABIN, EgressPhase.EGRESSING).portal,
         )
     }
 
@@ -47,7 +46,6 @@ class EgressScenePolicyTest {
         val content = EgressScenePolicy.contentFor(
             scene = EgressScene.SURFACE,
             phase = EgressPhase.ON_SURFACE,
-            docked = true,
             playerCount = 1,
         )
         assertTrue(content.shipHull)
@@ -64,7 +62,6 @@ class EgressScenePolicyTest {
         val content = EgressScenePolicy.contentFor(
             scene = EgressScene.SURFACE,
             phase = EgressPhase.EGRESSING,
-            docked = true,
         )
         assertFalse(content.shipHull)
         assertEquals(0, content.lightPillarCount)
@@ -101,7 +98,6 @@ class EgressScenePolicyTest {
         val content = EgressScenePolicy.contentFor(
             scene = EgressScene.SURFACE,
             phase = EgressPhase.BOARDING,
-            docked = true,
         )
         assertTrue(content.shipHull)
         assertFalse(content.cabinRoom)

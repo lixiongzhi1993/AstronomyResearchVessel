@@ -57,16 +57,62 @@ object LightPillar {
     const val MIN_VISIBLE_LENGTH_M: Double = 0.05
 
     /**
+     * 「站在光柱里」的内圈半径（米）：水平距离小于它时**完全不画**光柱。
+     *
+     * 为什么必须是 0 而不是"变暗一点"：光柱是加法混合、且不剔除背面
+     * （`MaterialCullingMode.NONE`）。相机**进到圆柱里面**时，四面内壁把整屏都加上
+     * 一次 `(0.55, 0.78, 1.0)` —— 2026-11-24 实测均值 184.84（关掉飞船同一帧是 69.40），
+     * 画面一片浅蓝白，地形与天空全被淹没。0.45 m = 半径 0.35 m + 0.10 m 余量，
+     * 眼位在轴心 0.45 m 内时内壁必在视野里，只能整根不画。
+     */
+    const val BEACON_INSIDE_RADIUS_M: Double = 0.45
+
+    /**
+     * 光柱完全强度的水平距离（米）：超过它按原色 100% 画。
+     *
+     * 1.20 m ≈ 3.4 倍半径：绕到 1.2 m 外时圆柱的立体角已经很小，
+     * 加法叠加不会把远处的天空顶亮（实测 5 m 外均值与关闭光柱差 < 2）。
+     */
+    const val BEACON_FULL_RADIUS_M: Double = 1.20
+
+    /**
+     * 光柱 / 光环按"相机与光柱轴心的水平距离"算出的加法强度（0…1）。
+     *
+     * 口径（纯函数，JVM 单测锁住）：
+     *
+     * ```
+     * d ≤ 0.45 m            → 0        （站在光柱里：整屏会被加亮，必须不画）
+     * 0.45 m < d < 1.20 m   → smoothstep 过渡
+     * d ≥ 1.20 m            → 1        （看着它走，原色）
+     * ```
+     *
+     * @param horizontalDistanceM 相机投影到水平面后与光柱轴心的距离（米）；
+     *   非有限值按 1 处理（宁可亮一点，也不要因为坏数据把光柱整根吞掉）
+     * @return 加法混合的强度系数，直接乘到基色 RGB 上
+     */
+    fun beaconIntensity(horizontalDistanceM: Double): Float {
+        if (!horizontalDistanceM.isFinite()) return 1f
+        if (horizontalDistanceM <= BEACON_INSIDE_RADIUS_M) return 0f
+        if (horizontalDistanceM >= BEACON_FULL_RADIUS_M) return 1f
+        val t =
+            (horizontalDistanceM - BEACON_INSIDE_RADIUS_M) /
+                (BEACON_FULL_RADIUS_M - BEACON_INSIDE_RADIUS_M)
+        val smooth = t * t * (3.0 - 2.0 * t)
+        return smooth.toFloat()
+    }
+
+    /**
      * 算一根光柱的跨度。
      *
      * ```
-     * top    = 飞船原点世界 Y + 出舱口局部 Y
+     * top    = 飞船原点世界 Y + 出舱口 Y（世界米，已乘显示缩放）
      * bottom = 落点处的地形接触面 Y
      * length = top − bottom
-     * center = 出舱口局部 Y − length / 2      ← 局部坐标，父实体已带飞船姿态
+     * center = 出舱口 Y − length / 2      ← 世界米；光柱挂在**未缩放**的容器下
      * ```
      *
-     * @param hatchLocalYM 出舱口在飞船局部的 Y（米，来自 [HatchAnchor.yM]）
+     * @param hatchLocalYM 出舱口相对飞船原点的 Y（米）。注意是**世界米**：
+     *   值为 `HatchAnchor.yM × ShipLandingGear.DISPLAY_SCALE`（整机放大了，出舱口也跟着抬高）
      * @param shipOriginWorldYM 飞船原点在世界里的 Y（米，来自 [ShipPose.originHeightM]）
      * @param bottomWorldYM 光柱落点处的地形接触面高度（米）
      * @return `null` 表示长度不足 [MIN_VISIBLE_LENGTH_M]（或输入非有限），适配层应隐藏光柱
@@ -84,7 +130,7 @@ object LightPillar {
         if (lengthM < MIN_VISIBLE_LENGTH_M) return null
         return LightPillarSpan(
             lengthM = lengthM,
-            // 父实体带飞船姿态，因此中心用局部 Y；length 是世界单位（飞船无缩放，1:1）
+            // 父实体（容器）不带缩放，因此中心直接用世界米；length 也是世界米
             centerLocalYM = hatchLocalYM - lengthM / 2.0,
             topWorldYM = topWorldYM,
             bottomWorldYM = bottomWorldYM,

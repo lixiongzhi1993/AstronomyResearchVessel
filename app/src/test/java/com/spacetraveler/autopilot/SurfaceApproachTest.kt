@@ -364,4 +364,229 @@ class SurfaceApproachTest {
         heldAltitudeM = 150.0
         assertEquals(SurfacePhase.LEVEL, approach.begin(heldAltitudeM))
     }
+
+    /**
+     * **停靠恢复**（`P4-D6d-2` / 审查 S4）：回舱 / 读档时把状态机摆回 DOCKED，
+     * 一个位移都不做 —— 船位由存档给，控制器只负责"它本来停在这里"。
+     */
+    @Test
+    fun `恢复停靠后阶段是停靠且每帧重申五米`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 5.0
+
+        assertTrue("空闲态应能恢复到停靠", approach.restoreDocked())
+        assertEquals(SurfacePhase.DOCKED, approach.phase)
+        assertTrue(approach.isDocked)
+        assertTrue("停靠也算接近中，否则输入闸不会生效", approach.isActive)
+
+        val steady = tick(approach)
+        assertEquals("恢复后不许把船挪走", 5.0, steady.targetAltitudeM ?: Double.NaN, 1e-9)
+        assertTrue(steady.docked)
+        assertFalse("恢复不是'刚到位'那一帧，不该报 finished", steady.finished)
+        assertEquals(5.0, heldAltitudeM, 1e-9)
+    }
+
+    @Test
+    fun `重复恢复停靠是幂等的`() {
+        val approach = SurfaceApproach()
+        assertTrue(approach.restoreDocked())
+        assertTrue("重复调用不该改变状态", approach.restoreDocked())
+        assertEquals(SurfacePhase.DOCKED, approach.phase)
+    }
+
+    @Test
+    fun `接近流程进行中拒绝恢复停靠 不覆盖正在跑的那条`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 500.0
+        approach.begin(heldAltitudeM)
+        assertEquals(SurfacePhase.APPROACH, approach.phase)
+
+        assertFalse("已有流程在跑时不该被恢复硬改成停靠", approach.restoreDocked())
+        assertEquals("阶段必须原样保留", SurfacePhase.APPROACH, approach.phase)
+    }
+
+    @Test
+    fun `取证悬停中拒绝恢复停靠`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 100.0
+        approach.begin(heldAltitudeM)
+        approach.hoverAt(86.0)
+
+        assertFalse("悬停是正在进行的取证，不是停靠", approach.restoreDocked())
+        assertEquals(SurfacePhase.HOVER, approach.phase)
+    }
+
+    @Test
+    fun `恢复停靠后可以直接起飞到一百米`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 5.0
+        approach.restoreDocked()
+
+        assertTrue("恢复出来的停靠必须和降落到位一样可起飞", approach.beginTakeoff())
+        assertEquals(SurfacePhase.TAKEOFF, approach.phase)
+
+        val reached = runUntil(approach, maxSeconds = 60.0) { it.finished }
+        assertNotNull("应能在 60 s 内升到 100 m", reached)
+        assertEquals(100.0, heldAltitudeM, 1e-9)
+    }
+
+    /**
+     * **落点对准**（BUG-0191）：还有横向偏差时不许开始下降。
+     *
+     * 下降段是沿径向摆位的 —— 一旦开始下降，落点就固定在当时正下方，
+     * 后面的摆平 / 扫描都不会再把它改回请求的经纬度。
+     */
+    @Test
+    fun `有横向偏差时保持高度先横移不下降`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 300_000.0
+        approach.begin(heldAltitudeM)
+        assertEquals(SurfacePhase.APPROACH, approach.phase)
+
+        val command =
+            approach.step(
+                SurfaceTelemetry(
+                    altitudeM = heldAltitudeM,
+                    tiltDegrees = 0.0,
+                    siteReady = false,
+                    lateralErrorM = 5_000.0,
+                ),
+                dt,
+            )
+
+        assertEquals("仍在对准段，不许切走", SurfacePhase.APPROACH, command.phase)
+        assertEquals("高度必须保持（不降）", heldAltitudeM, command.targetAltitudeM ?: Double.NaN, 1e-9)
+        // 速度仍走同一条反应时间律：剩余 5 km ⇒ 1 km/s。
+        assertEquals(1_000.0, command.lateralSpeedM, 1e-6)
+    }
+
+    @Test
+    fun `横向对准到容差内才开始下降`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 300_000.0
+        approach.begin(heldAltitudeM)
+
+        var lateralErrorM = 20_000.0
+        var frame = 0
+        val maxFrames = 60 * 300
+        var descentStarted = false
+        while (frame < maxFrames && !descentStarted) {
+            val command =
+                approach.step(
+                    SurfaceTelemetry(
+                        altitudeM = heldAltitudeM,
+                        tiltDegrees = 0.0,
+                        siteReady = false,
+                        lateralErrorM = lateralErrorM,
+                    ),
+                    dt,
+                )
+            if (lateralErrorM > 100.0) {
+                // 宿主会按指令横移：这一步把误差按同一速度律减掉。
+                lateralErrorM = (lateralErrorM - command.lateralSpeedM * dt).coerceAtLeast(0.0)
+                assertTrue("对准段不许下降", (command.targetAltitudeM ?: Double.NaN) >= 290_000.0)
+            } else {
+                descentStarted = true
+                assertEquals(SurfacePhase.APPROACH, command.phase)
+                assertTrue(
+                    "对准完成后应开始下降，实际目标高度 ${command.targetAltitudeM}",
+                    (command.targetAltitudeM ?: Double.MAX_VALUE) < heldAltitudeM,
+                )
+            }
+            command.targetAltitudeM?.let { heldAltitudeM = it }
+            frame++
+        }
+        assertTrue("应能在 300 s 内完成对准", descentStarted)
+    }
+
+    @Test
+    fun `没有落点读数时照旧直接下降`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 300_000.0
+        approach.begin(heldAltitudeM)
+
+        // `lateralErrorM` 缺省就是 NaN —— 与改动前的行为必须逐帧一致。
+        val command =
+            approach.step(
+                SurfaceTelemetry(altitudeM = heldAltitudeM, tiltDegrees = 0.0, siteReady = false),
+                dt,
+            )
+        assertEquals(SurfacePhase.APPROACH, command.phase)
+        assertTrue(
+            "没有落点请求时应照常下降，实际目标高度 ${command.targetAltitudeM}",
+            (command.targetAltitudeM ?: Double.MAX_VALUE) < heldAltitudeM,
+        )
+        assertEquals(0.0, command.lateralSpeedM, 1e-9)
+    }
+
+    /**
+     * **低空入口**：进入接近时本来就不高于 200 m，会直接进 `LEVEL`；
+     * 这时落点还差很远也必须先在同一高度横移对准，再去摆平 / 扫描 / 下降。
+     */
+    @Test
+    fun `低空入口先横移对准再摆平`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 150.0
+        assertEquals(SurfacePhase.LEVEL, approach.begin(150.0))
+
+        val command =
+            approach.step(
+                SurfaceTelemetry(
+                    altitudeM = heldAltitudeM,
+                    tiltDegrees = 0.0,
+                    siteReady = false,
+                    lateralErrorM = 4_000.0,
+                ),
+                dt,
+            )
+        assertEquals(SurfacePhase.LEVEL, command.phase)
+        assertEquals("对准期间高度保持 150 m", 150.0, command.targetAltitudeM ?: Double.NaN, 1e-9)
+        assertTrue("应给出横向速度（4000 m / 5 s = 800 m/s）", command.lateralSpeedM > 0.0)
+        assertTrue("对准期间仍要求摆平", command.levelAttitude)
+    }
+
+    /**
+     * **扫掠上限必须真的生效**：3000 km 残差在 200 km 高度上不许给出 625 km/s。
+     *
+     * 这条是"速度上限随尺度自动调节"在横向这一类的验收判据：
+     * 同样 3000 km 残差，**低空**要被压住，**高空**（天体半径很小 / 高度很大）允许更快。
+     */
+    @Test
+    fun `大残差的横速被扫掠上限压住`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 200_000.0
+        approach.begin(heldAltitudeM)
+
+        val command =
+            approach.step(
+                SurfaceTelemetry(
+                    altitudeM = heldAltitudeM,
+                    tiltDegrees = 0.0,
+                    siteReady = false,
+                    lateralErrorM = 3_000_000.0,
+                    bodyRadiusM = 6_371_000.0,
+                ),
+                dt,
+            )
+        assertEquals(SurfacePhase.APPROACH, command.phase)
+        // 地球 200 km 高度：可见地面直径 ≈ 3218 km ÷ 20 s ≈ 161 km/s
+        assertTrue(
+            "横速 ${command.lateralSpeedM} 应被压到约 161 km/s",
+            command.lateralSpeedM < 170_000.0,
+        )
+        assertTrue("但必须仍然在飞（不是 0）", command.lateralSpeedM > 100_000.0)
+
+        // 半径未知（旧调用方）时退回反应律：3 000 km / 5 s = 600 km/s
+        val legacy =
+            approach.step(
+                SurfaceTelemetry(
+                    altitudeM = heldAltitudeM,
+                    tiltDegrees = 0.0,
+                    siteReady = false,
+                    lateralErrorM = 3_000_000.0,
+                ),
+                dt,
+            )
+        assertEquals(600_000.0, legacy.lateralSpeedM, 1e-6)
+    }
 }

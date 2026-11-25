@@ -91,6 +91,14 @@
 网格建在单位球上按半径缩放，实现"线宽与字号不随半径变化"。见
 [`../changes/2026-11-04-nav-sphere-anchor-and-other-space-cabin.md`](../changes/2026-11-04-nav-sphere-anchor-and-other-space-cabin.md)。
 
+**飞行遥测与探针台账（2026-11-25 已实现）**：
+[`flight-trace.md`](flight-trace.md)——`FlightTrace` 三级开关（编译期常量 / `log on|off` /
+会话计数）、六个通道（跃迁 / 天球 / 星系贴图 / 档位 / 导航 / 航线降落），以及
+**P01–P17 探针台账**（位置、行号、判据、上线清理方式），用来记录"渲染了哪些星系、
+切了几次天空球、换挡几次、导航球光点与准星差多少"。导航球球面坐标口径见
+[`nav-sphere.md`](nav-sphere.md) §3.1；光点偏离准心的三个来源见
+[`../bugs/BUG-0190-nav-target-dot-off-reticle.md`](../bugs/BUG-0190-nav-target-dot-off-reticle.md)。
+
 **天空背景与抵达逼近（2026-11-02 夜，方案稿；三条已拍板、代码未动）**：
 [`sky-backdrop-and-approach.md`](sky-backdrop-and-approach.md)——三件事：
 ① 背景是一份**只在太阳附近成立**的观测数据，切换的单位是「天空剖面」（底图 + 星点源 + 深空源），

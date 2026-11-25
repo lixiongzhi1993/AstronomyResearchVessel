@@ -390,6 +390,8 @@ object TerrainChunkMeshBuilder {
             hasAtmosphere = body.hasAtmosphere,
             // 顶点色烘进的就是"这块地形在雾里收敛到的颜色"，必须与穹顶、GPU 片元路径同源
             daySky = GroundSkyPalette.daySkyOf(body.climate),
+            // 天顶 = 该顶点的径向方向；`normal` 是坡面法线，不能拿它判昼夜（同 T2）
+            upDirection = direction,
         )
     }
 

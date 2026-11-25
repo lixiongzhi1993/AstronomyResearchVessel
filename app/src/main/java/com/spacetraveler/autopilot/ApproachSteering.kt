@@ -45,13 +45,15 @@ data class SteeringCommand(
 object ApproachSteering {
 
     /**
-     * 死区（弧度，约 1.0°）。
+     * 死区（弧度，约 1.0°）：与自动朝向剖面共用
+     * [`com.spacetraveler.flight.FlightDynamics.ATTITUDE_DEADBAND_RADIANS`] 这一个值。
      *
      * 没有死区时轴位会在 0 附近逐帧抖动，杆位读数与日志都会被噪声填满；
      * 1° 在 0.01 AU 处约 260 km 横向误差，但真正的到达判据是球心距（不是朝向），
      * 所以这 1° 不影响命中。
      */
-    const val DEADBAND_RADIANS: Double = 0.0175
+    const val DEADBAND_RADIANS: Double =
+        com.spacetraveler.flight.FlightDynamics.ATTITUDE_DEADBAND_RADIANS
 
     /**
      * 误差角达到这个值时轴位给满（弧度，约 28.6°）。

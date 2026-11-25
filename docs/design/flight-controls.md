@@ -137,6 +137,46 @@ interface FlightControl {
 参照量程按**档**取（`FlightInput.forwardSpeedRangeKmPerSecond`），因为亚光速 2998 km/s
 与星系团跃迁约 1.7×10²² km/s 差 19 个数量级，同一个 km/s² 常数会让高挡"一帧到位"。
 
+### 2.2 自动朝向的转向剖面（2026-11-25 实现）
+
+`跃迁准备`流程的自动朝向**不能**沿用比例控制（`ApproachSteering`，角速度 ∝ 误差角），
+也不能沿用跃迁对准的 `slerp` 位置控制 —— 两者都读不出"船有重量"。要求四段：
+
+| 段 | 判据 | 观感 |
+| --- | --- | --- |
+| ① 加速转向 | 角速度从当前值按 `ROTATION_RAMP` 爬升 | 船"开始动起来"有延迟，像舵面受力 |
+| ② 恒速转向 | 角速度**钉在**本轴上限（偏航 0.44 / 俯仰 0.35 rad/s） | 主体过程，观众能读出"在转" |
+| ③ 减速转向 | 剩余角进入刹车段，角速度按同一斜坡回落 | 船"刹住"，不是突然停 |
+| ④ 锁定 | 剩余角 ≤ 死区（建议沿用 1.0°）且角速度 ≈ 0 | 姿态稳定，不再微抖 |
+
+- ②**可以不存在**：剩余角小到爬不到上限就进 ③（短角转向是"加速→减速"两段）。
+- 上限**必须存在**：否则 180° 时比例控制会把角速度推到任意大，一帧转过去就是跳变
+  （原则 2：逐帧渐变）。
+- 刹车段的角度阈值应当由"以当前角速度按斜坡减到 0 所转过的角度"反解，
+  不要拍一个固定角度 —— 否则不同剩余角下会出现"刹过头"或"停不住"两种观感。
+- 落地形态：纯函数 `(剩余角, 当前角速度, 本轴上限, dt) → 下帧角速度`，JVM 可测；
+  姿态积分仍由 `FlightDynamics` 做，自动朝向只**发轴位**（与 `ApproachSteering` 同一条路）。
+- 玩家输入在自动朝向期间被闸住（见 [`throttle-tiers-and-warp.md`](throttle-tiers-and-warp.md) §6.3.1）。
+
+**已实现（文件与分工）**：
+
+| 文件 | 职责 |
+| --- | --- |
+| [`flight/AutoFacingTurn.kt`](../../app/src/main/java/com/spacetraveler/flight/AutoFacingTurn.kt) | 单轴四段剖面：刹车角 `v²/(2a)` 反解、单帧变化夹在 `a·dt` |
+| [`flight/AutoFacingGuidance.kt`](../../app/src/main/java/com/spacetraveler/flight/AutoFacingGuidance.kt) | 启停五条件 + 目标方向（船体局部）→ 两轴轴位（**符号转换只在这里做一次**） |
+| `flight/FlightSession.kt` | 积分前一步替换姿态轴；跃迁时间线启动后让位 `applyWarpAlignment` |
+
+- 死区唯一来源：[`FlightDynamics.ATTITUDE_DEADBAND_RADIANS`](../../app/src/main/java/com/spacetraveler/flight/FlightDynamics.kt)（1.0°），
+  自动朝向与 `ApproachSteering` 共用，避免"判据说到了、剖面还在转"。
+- 为什么放在 `flight` 包而不是 `autopilot`：`FlightSession` 要用它，而 `autopilot` 已经 import
+  `flight`（`ApproachSteering` → `FlightDynamics.ATTITUDE_DEADBAND_RADIANS`）。放在 `autopilot`
+  会形成 `flight ⇄ autopilot` 包级环（与 `TierController` 注释里刻意避开的 `warp → drive → flight` 同类）。
+- 验证：`AutoFacingTurnTest`（11 例）、`AutoFacingGuidanceTest`（9 例）、
+  `FlightSessionAutoFacingTest`（5 例），JVM 已验证；**真机 / 模拟器画面观感未取证**。
+- 日志：接管 / 交回各打一行 `AUTO-FACE: 接管 目标=… 偏航段=… 俯仰段=… 偏航轴=… 俯仰轴=…`
+  / `AUTO-FACE: 交回（档位=… 相位=…）`（`PortholeEditorHost.logWarpState`，只在边沿触发）。
+  模拟器上"按了没反应"时，先看这两行判断姿态是谁在写。
+
 ---
 
 ## 3. 三个旋转：`Δ`（标定）/ `R`（天球）/ `A`（船在天球里的姿态）

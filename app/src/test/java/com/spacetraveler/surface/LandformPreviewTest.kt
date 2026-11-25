@@ -69,8 +69,32 @@ class LandformPreviewTest {
             halfHeightM = 0.1139,
         )
 
-    /** 太阳斜射 35°：有明暗分界，坡向才看得出来。 */
-    private val sunDirection = DoubleVec3(0.45, 0.35, 0.82).normalized()
+    /**
+     * 太阳方向：把机位天顶朝"东"倾斜 35°（即仰角 55°、斜射）。
+     *
+     * ## 为什么不是写死的固定方向
+     *
+     * 原来写死 `(0.45, 0.35, 0.82)`。但机位是**按地形起伏**挑出来的（[strongestReliefSite]），
+     * 与那个方向无关：当时实测挑出的机位 `(-0.0699, 0.7431, -0.6655)` 与它的点积是 **−0.32**
+     * —— 地平线下 18.5° 的**夜面**。旧实现照样出图，只因为环境光是常量 `0.30`
+     * （`lambert = 0` 时 `lightFactor` 恒 0.30）；那条常量正是"夜面地面和正午一样亮"的成因，
+     * 2026-11-24 已随 [SurfaceColorizer.ambientOf] 改成随太阳仰角衰减，同一机位会正确变黑。
+     *
+     * 于是改成由机位反推太阳：`dot(太阳, 天顶) = cos 35°` 恒成立。机位只决定地形、
+     * 太阳只决定光照，两个用例（2500 m / 300 km）仍是同一机位 + 同一太阳，可以逐像素比。
+     *
+     * @param site 机位正下方的单位方向（天体坐标系）
+     * @return 指向主星的方向（单位，天体坐标系）
+     */
+    private fun sunFor(site: DoubleVec3): DoubleVec3 {
+        val eastCandidate = DoubleVec3(0.0, 1.0, 0.0).cross(site)
+        // 机位在极点附近时"东"退化：换一条固定切线，避免归一化零向量得到 NaN
+        val east =
+            if (eastCandidate.lengthSquared() < 1e-12) DoubleVec3(1.0, 0.0, 0.0)
+            else eastCandidate.normalized()
+        val tilt = Math.toRadians(35.0)
+        return (site * kotlin.math.cos(tilt) + east * kotlin.math.sin(tilt)).normalized()
+    }
 
     private val bodyX = DoubleVec3(1.0, 0.0, 0.0)
     private val bodyY = DoubleVec3(0.0, 1.0, 0.0)
@@ -173,6 +197,9 @@ class LandformPreviewTest {
      * 取 **装饰后高度减未装饰高度** 的极差；极差最大的方向就是机位。
      * 只比地貌那一层（差值），所以选出来的机位对"叠不叠地貌"这一变量是无偏的。
      *
+     * **必须落在日面**（[sunFor]）：否则测的是"夜面能看见多少"，而旧实现会因为
+     * "环境光是常量"而照样出图 —— 见 [sunFor] 的说明。
+     *
      * @param altitudeM 机位高度（米，相对海平面），决定窗内跨距：窗跨 ≈ 2·h·tan(半张角)
      */
     private fun strongestReliefSite(altitudeM: Double): DoubleVec3 {
@@ -238,7 +265,7 @@ class LandformPreviewTest {
                 toBodyX = bodyX,
                 toBodyY = bodyY,
                 toBodyZ = bodyZ,
-                sunDirectionBody = sunDirection,
+                sunDirectionBody = sunFor(site),
                 centerDirectionUnit = -site,
                 eyeDistanceM = mars.radiusM + altitudeM,
             )

@@ -1310,6 +1310,156 @@ def cmd_upload(args: argparse.Namespace) -> int:
     return 0
 
 
+def resolve_model_input(client: TripoClient, value: str) -> str:
+    """把 `--input` 的两种写法统一成 API 认的 `file_token`。
+
+    - 本地存在的文件 → 先上传（绑骨 25 credits、重定向 10 credits/段，不该因为路径写错重跑）
+    - 其它（`file_token` / `task_id` / URL）→ 原样透传
+
+    为什么允许透传：失败重试时上一步的 `file_token` 还在有效期内，
+    重新上传只会多传一次 0.6–5 MB 的文件，不会扣额度，但会让日志里出现两个 token。
+    """
+    path = Path(value)
+    if path.is_file():
+        token = client.upload(path)
+        print(f"[upload] {path} -> {token}")
+        return token
+    return value
+
+
+def print_skin_report(path: Path) -> None:
+    """打印骨骼 / 动画 / 蒙皮概况 —— 验收「有没有指骨、片段多长」靠这一行，不靠看模型。
+
+    读的是 GLB 的 JSON 块（`validate_glb.read_glb`），不需要解码器：
+    `skins[].joints` 里每个下标都指 `nodes[]`，骨名就是 `nodes[i].name`；
+    片段时长取每个 sampler 输入 accessor 的 `max`（导出的关键帧时间轴首点恒 0）。
+    """
+    doc, _bin = validate_glb.read_glb(path)
+    nodes = doc.get("nodes") or []
+    accessors = doc.get("accessors") or []
+    skins = doc.get("skins") or []
+    joint_names: List[str] = []
+    for skin in skins:
+        for index in skin.get("joints") or []:
+            if 0 <= index < len(nodes):
+                joint_names.append(str(nodes[index].get("name") or f"node[{index}]"))
+    finger_like = [
+        n for n in joint_names if any(k in n.lower() for k in ("thumb", "index", "middle", "ring", "little", "pinky"))
+    ]
+    clips: List[str] = []
+    for i, animation in enumerate(doc.get("animations") or []):
+        name = str(animation.get("name") or f"animations[{i}]")
+        duration = 0.0
+        for sampler in animation.get("samplers") or []:
+            acc = accessors[sampler["input"]] if 0 <= sampler.get("input", -1) < len(accessors) else {}
+            peak = acc.get("max") or [0.0]
+            duration = max(duration, float(peak[0]))
+        channels = len(animation.get("channels") or [])
+        clips.append(f"{name}({duration:.2f}s/{channels}ch)")
+    print(f"[skin  ] {path.name}: 蒙皮={len(skins)} 关节={len(joint_names)} 指骨={len(finger_like)} 片段={clips}")
+    if joint_names:
+        print(f"[bones ] {', '.join(joint_names)}")
+
+
+def download_task_model(
+    client: TripoClient,
+    task: Dict[str, Any],
+    out_path: Path,
+) -> Dict[str, Any]:
+    """把任务产物下载到 `out_path` 并跑一遍静态检查（面数 / 骨 / 材质 / 贴图）。"""
+    output = task.get("output") or {}
+    model_url = output.get("model_url")
+    if not model_url:
+        raise TripoError(f"任务成功但没有 model_url：{json.dumps(task, ensure_ascii=False)[:400]}", payload=task)
+    out_path = Path(out_path)
+    digest = client.download(model_url, out_path, verify_glb=True)
+    info = validate_glb.inspect(out_path)
+    print(
+        f"[saved ] {out_path}: {info['triangles']} tris, {fmt_size(info['size_m'])}, "
+        f"mats={info['materials']}, tex={info['texture_sizes']}, skins={info['skins']}, "
+        f"anims={info['animations']}, sha256={digest}"
+    )
+    print_skin_report(out_path)
+    return info
+
+
+def cmd_rig_check(args: argparse.Namespace) -> int:
+    """`rig-check`（**免费**）：先问「这张网格能不能绑骨、推荐哪种拓扑」。
+
+    先用它是纪律：绑骨 25 credits 起，而这一步 0 credits 就能挡掉
+    「机械件 / 非人形 / 拓扑太差」这类必然白花钱的输入。
+    """
+    client = make_client(False)
+    payload: Dict[str, Any] = {"input": resolve_model_input(client, args.input)}
+    if args.model:
+        payload["model"] = args.model
+    task_id = client.rig_check(payload)
+    print(f"rig-check task: {task_id}")
+    task = client.wait(task_id, timeout=args.timeout)
+    print(json.dumps(task, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_rig(args: argparse.Namespace) -> int:
+    """`rig`（25 credits）：按生物拓扑自动出骨架；`--spec` 决定骨名规范。
+
+    `--spec vrm` 的意义：VRM 规范的骨架**允许带手指骨**，是本项目 51 骨口径
+    唯一有可能一次到位的选择（设计 `avatar-and-locomotion.md` §7 V5）。
+    """
+    client = make_client(False)
+    payload: Dict[str, Any] = {"input": resolve_model_input(client, args.input)}
+    if args.rig_type:
+        payload["rig_type"] = args.rig_type
+    if args.spec:
+        payload["spec"] = args.spec
+    if args.model:
+        payload["model"] = args.model
+    task_id = client.rig(payload)
+    print(f"rig task: {task_id}")
+    task = client.wait(task_id, timeout=args.timeout)
+    if args.out:
+        download_task_model(client, task, Path(args.out))
+    else:
+        print(json.dumps(task, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_retarget(args: argparse.Namespace) -> int:
+    """`retarget`（10 credits/段）：给已绑骨的模型套**预设**动作片段。
+
+    `input` 只认**绑骨任务的 task_id**（不是 file_token）：服务端要先在云端那份骨架上重定向，
+    给它一个本地文件它反而不认（实测报 `input only accepts task_id of a rigged model`）。
+
+    没有自定义关键帧入口（2026-11-07 实测），所以手势这类非标动作只能另想办法
+    （预烘焙片段或运行时写关节）；v3.0 骨架的预设只有
+    `idle / walk / run / dive / climb / jump / slash / shoot / hurt / fall / turn` 十一支。
+
+    `--in-place` 对应 `animate_in_place=true`：走 / 跑预设默认**带位移**，
+    而我们的位移由 `HoloportDriver` 给，两处都动会走两遍。
+    """
+    client = make_client(False)
+    payload: Dict[str, Any] = {"input": args.input}
+    if args.animations:
+        names = [item.strip() for item in args.animations.split(",") if item.strip()]
+        if len(names) > 5:
+            raise TripoError(f"一次最多 5 段（收到 {len(names)} 段）：{names}")
+        payload["animations"] = names
+    elif args.animation:
+        payload["animation"] = args.animation
+    if args.in_place:
+        payload["animate_in_place"] = True
+    if args.model:
+        payload["model"] = args.model
+    task_id = client.retarget(payload)
+    print(f"retarget task: {task_id}")
+    task = client.wait(task_id, timeout=args.timeout)
+    if args.out:
+        download_task_model(client, task, Path(args.out))
+    else:
+        print(json.dumps(task, ensure_ascii=False, indent=2))
+    return 0
+
+
 def cmd_validate(args: argparse.Namespace) -> int:
     failures = 0
     for pattern in args.glbs:
@@ -1581,6 +1731,31 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("upload", help="上传参考图/模型，返回 file_token")
     p.add_argument("file")
     p.set_defaults(func=cmd_upload)
+
+    p = sub.add_parser("rig-check", help="**免费**：问这张网格能不能绑骨、推荐哪种拓扑")
+    p.add_argument("--input", required=True, help="本地 GLB 路径（自动上传）或已有 file_token")
+    p.add_argument("--model", help="绑骨模型版本，默认由服务端选")
+    p.add_argument("--timeout", type=float, default=600.0)
+    p.set_defaults(func=cmd_rig_check)
+
+    p = sub.add_parser("rig", help="自动绑骨（25 credits）；--spec vrm 才可能带手指骨")
+    p.add_argument("--input", required=True, help="本地 GLB 路径（自动上传）或已有 file_token")
+    p.add_argument("--rig-type", help="生物拓扑：biped / quadruped / …（缺省由服务端判定）")
+    p.add_argument("--spec", help="骨名规范：vrm / actorcore / unity / unreal")
+    p.add_argument("--model", help="绑骨模型版本，默认由服务端选")
+    p.add_argument("--out", help="产物落盘路径（不给就只打印任务 JSON）")
+    p.add_argument("--timeout", type=float, default=1200.0)
+    p.set_defaults(func=cmd_rig)
+
+    p = sub.add_parser("retarget", help="套预设动作片段（10 credits/段，一次最多 5 段）")
+    p.add_argument("--input", required=True, help="**绑骨任务的 task_id**（不是 file_token）")
+    p.add_argument("--animation", help="单个预设片段，如 preset:walk")
+    p.add_argument("--animations", help="多个预设片段，逗号分隔，最多 5 个")
+    p.add_argument("--in-place", action="store_true", help="原地播放（去掉预设自带的根位移）")
+    p.add_argument("--model", help="重定向模型版本，默认由服务端选")
+    p.add_argument("--out", help="产物落盘路径（不给就只打印任务 JSON）")
+    p.add_argument("--timeout", type=float, default=1200.0)
+    p.set_defaults(func=cmd_retarget)
 
     p = sub.add_parser("validate", help="检查本地 GLB 是否符合项目预算")
     p.add_argument("glbs", nargs="+")

@@ -104,9 +104,15 @@ skeletonRoot.playAnimation(retract)
 1. **不要用 `use { }` 包动画资源**。播放期间资源必须保持打开；用 `use` 会在块结束时释放，
    表现为「播一下就停」。切换动画用 `stopAllAnimations()`，只在 ViewModel 销毁时 `close()`。
 2. **收起 / 展开是一次性的**。播完停在末帧即可；要驻留姿态可用 `AnimationResource.repeat(1)`。
+   **2026-11-24 实测修正**：平台 `playAnimation` 播完会**从头再来**（起落架无限循环，[BUG-0188](../../bugs/BUG-0188-landing-gear-deploy-loops-forever.md)），
+   本项目改为在帧循环里累计时间后 `setTime(duration − 0.02 s)` + `pause()` 钉在末帧
+   （`SurfaceShipRig.update`）；`repeat(1)` 未被采用（会新建资源，所有权不清）。
 3. `land02.*` 没有自己的关键帧，姿态完全跟随 `land01.*`；不要给它们单独加动画。
 
 > 上述 API 只核对了 SDK 签名，本项目**尚未在模拟器 / 真机上验证播放效果**。
+> **2026-11-24 更新**：已在模拟器验证"加载 + 播放 + 播完冻结"（见 BUG-0188 §5）；真机仍未验。
+> 另：资产本身仍按 1:1 米制，**不要把缩放烤进 GLB**；地表世界的放大是摆放层开关
+> （`ShipLandingGear.DISPLAY_SCALE = 1.25`，见 [修改报告](../../changes/2026-11-24-ship-display-scale-and-deploy-freeze.md)）。
 
 ## 5. 重新导出 / 重新出图
 

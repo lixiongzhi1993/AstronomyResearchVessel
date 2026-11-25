@@ -1,5 +1,6 @@
 package com.spacetraveler.egress
 
+import com.spacetraveler.surface.TerrainStandability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

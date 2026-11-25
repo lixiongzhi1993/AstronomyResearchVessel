@@ -209,6 +209,20 @@ fun UniverseStage() {
         windowNavigator?.let { editor.attachWindowNavigator(it) }
     }
 
+    // 出舱回调：宿主只负责"把交接单 publish 进闩 + 通知这里"，
+    // 真正的 `closeStage() → openStage(Full)` 由进程级 [EgressStageTransition] 执行 ——
+    // 因为 closeStage() 会销毁本组合树，任何组合作用域都活不到后半句（见该文件的注释）。
+    DisposableEffect(editor, windowNavigator) {
+        editor.onEgressRequested = {
+            if (windowNavigator == null) {
+                Log.w(TAG, "EGRESS: 导航句柄缺失，无法切 Stage")
+            } else {
+                EgressStageTransition.requestSurface(windowNavigator, reason = "出舱")
+            }
+        }
+        onDispose { editor.onEgressRequested = null }
+    }
+
     // 首帧画面资源：真实星表 + 深空星表 + 一张银河带贴图。
     //
     // ## 为什么必须 remember

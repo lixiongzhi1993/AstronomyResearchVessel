@@ -4,6 +4,7 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.math.PhaseBasis
+import com.spacetraveler.math.sRgbByteOfLinear
 import kotlin.math.sqrt
 
 /**
@@ -167,17 +168,11 @@ object EarthDiscBake {
     /**
      * 线性分量 → sRGB 字节（IEC 61966-2-1）。
      *
-     * 为什么必须转：`UnlitMaterial` 的贴图按 sRGB 采样（硬件解码回线性），
-     * 而 `EarthSkin` 给的是线性反照率。直接写 `linear × 255` 会让整颗星球**发暗**
-     * （线性 0.25 写进 sRGB 会读回线性 0.05，暗 5 倍）——
-     * 这是"真实数据接上了但颜色明显不对"时最先要排除的一条。
+     * 实现已下沉到 [`com.spacetraveler.math.sRgbByteOfLinear`]（环境光等其它模块也要用同一套传输函数）；
+     * 这里保留同名入口，历史调用点与测试不必改。
      *
      * @param linear 线性分量（`[0, 1]`，超界会被夹住）
      * @return `0..255`
      */
-    fun srgbByteOf(linear: Float): Int {
-        val v = linear.coerceIn(0f, 1f).toDouble()
-        val encoded = if (v <= 0.0031308) v * 12.92 else 1.055 * Math.pow(v, 1.0 / 2.4) - 0.055
-        return (encoded * 255.0 + 0.5).toInt().coerceIn(0, 255)
-    }
+    fun srgbByteOf(linear: Float): Int = sRgbByteOfLinear(linear)
 }

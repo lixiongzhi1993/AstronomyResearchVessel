@@ -91,11 +91,33 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 
 | 想看什么 | 用什么调试指令 |
 | --- | --- |
+| 舷窗报 `显示=玻璃 Portal=未挂` | **先 `porthole attach <id> front`**（窗面形态卡在 `DETACHED_GLASS` 时 Portal 根本不会挂，见下方 §四点五） |
 | 站到墙外看舷窗 | `porthole side <x> <y> <z>`（假想眼位试算）+ `porthole force back` |
 | 把某颗天体摆到正前方 | `face star` / `face body <下标>` |
 | 把船掉头（整片星空跟着转） | `turn <偏航°> <俯仰°> [翻滚°]` |
 | 准星对准某扇窗 | `nav aim window` |
 | 让某个世界点出现在视野中心 | `nav aim <x> <y> <z>` |
+
+### 四点五、舷窗取证：`Portal=未挂` 先查窗面形态，别去摆行星
+
+2026-11-25 实测：`porthole side` 报 `显示=玻璃 Portal=未挂`，`porthole force back` 也不变，
+logcat 里是 `PORTHOLE-RENDER: 舷窗 id=1 窗面形态 -> DETACHED_GLASS` ——
+窗没挂在房间的准入墙上（模拟器房间扫描给的墙面和上次摆放的位置对不上），
+**跟飞船贴在行星表面、离地多高都没有关系**。修法是重新挂一次：
+
+```powershell
+.\tools\debug\send-command.ps1 "room surfaces"          # 墙 10→准入 10 才有得挂
+.\tools\debug\send-command.ps1 "porthole attach 1 front" # 换成前墙
+.\tools\debug\send-command.ps1 "porthole side"           # 必须报 Portal=开 / 显示=星空
+```
+
+挂上之后再 `panel hide` + `tablet hide` + `face escape`，窗区亮度会从"玻璃/舱壁"的
+0.5 以上掉到 **0.07 上下**（深空），这时取到的帧才是"窗外的天"。
+
+**仍然拿不到的东西**：项目没有"把船头/窗面对准某个天球方向 (l, b)"的调试指令，
+`face window` 只接 `body` / `star`。想拍银道带只能 `turn` 盲扫，而转艏会同时转动
+太阳方向（舱壁受光变化）并可能把恒星本体摆进窗框（p90 = 1.000 饱和），
+固定屏幕框里的亮度因此**不能**当作"带亮不亮"的判据。
 
 **唯一可能"重放一段人工视角操作"的东西**是 `adb emu automation record <file>` /
 `adb emu automation play <file>`（录制 / 回放设备状态宏）；本项目尚未用过，写结论前先实测。
@@ -116,3 +138,9 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 - 调试指令全集：`python tools/debug/send-command.ps1 "help"`
 - 星空专项筛帧：`tools/emulator/analyze_frames.py`（判据是「孤立亮点 + 深空黑」，
   只在验舷窗星空时用；通用取证不需要）
+- 飞船各区域（机腹 / 受光面 / 下半球）的单独读数：`tools/emulator/ship_belly_stats.py`
+  （用「飞船层 on/off」+「平行光 on/off」两张差分切出机腹，再逐帧报均值；出舱机位下
+  `surface world ship off` 会把引光柱一起收起，所以不能只用轮廓均值当机腹。
+  加 `--lower-on / --lower-off` 两张**只差下半球内容**的帧（产品默认 vs `surface world env bounce 0`）
+  可切出**下半球掩码** = 法线朝下、只吃地面反弹的面，并报出下半球贡献的 Δ 与 `R−B` 色相判据；
+  这组必须在白天拍，夜面有效份额为 0 时差分恒空）

@@ -58,6 +58,17 @@ object FlightDynamics {
     const val ROLL_RATE_RAD_PER_SECOND = 0.79f
 
     /**
+     * 自动转向 / 瞄准的**死区**（弧度，约 1.0°）。
+     *
+     * 自动朝向（[AutoFacingTurn]）与比例转向（`autopilot/ApproachSteering`）必须共用同一个值：
+     * 两处各写一个会出现"对准判据说到了、剖面还在转"的僵持。
+     *
+     * 1° 在 0.01 AU 处约 260 km 横向误差，但真正的到达判据是球心距（不是朝向），
+     * 所以这 1° 不影响命中；再小则轴位会在 0 附近逐帧抖动。
+     */
+    const val ATTITUDE_DEADBAND_RADIANS = 0.0175
+
+    /**
      * 转向的参照量程（弧度/秒）：三轴里取最大的翻滚速率。
      *
      * 三个轴共用同一个参照，于是**满行程到达满速的时间一样**（都是

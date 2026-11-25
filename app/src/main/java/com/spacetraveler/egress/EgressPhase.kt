@@ -1,5 +1,7 @@
 package com.spacetraveler.egress
 
+import com.spacetraveler.surface.TerrainStandability
+
 /**
  * 出舱状态（**只有一个写者**：组合根里的出舱控制器）。
  *

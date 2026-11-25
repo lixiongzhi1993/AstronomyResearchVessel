@@ -2,6 +2,9 @@ package com.spacetraveler.universe
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.spacetraveler.trace.FlightTrace
+import com.spacetraveler.trace.TraceChannel
+import com.spacetraveler.trace.TraceCounters
 import java.util.concurrent.Executors
 
 /**
@@ -147,6 +150,13 @@ object GalaxySkyTextureCache {
                         " 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
                         " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc",
                 )
+                // TRACE-PROBE(P16) 程序化天图烘好：记录"这一趟为哪些星系出过天图"。
+                // 后台线程调用；FlightTrace 的计数与出口都是线程安全的。
+                FlightTrace.event(TraceChannel.GALAXY, TraceCounters.GALAXY_SKY_READY) {
+                    "天图烘好 星系=${order.galaxyId} 尺寸=${bitmap.width}x${bitmap.height}" +
+                        " 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
+                        " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc"
+                }
             }
         }
     }

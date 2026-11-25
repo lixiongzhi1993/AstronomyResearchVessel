@@ -1,5 +1,7 @@
 package com.spacetraveler.egress
 
+import com.spacetraveler.math.HorizontalPoint
+import com.spacetraveler.surface.TerrainStandability
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -154,6 +156,99 @@ class EgressPlacementTest {
         assertFalse(shift.satisfied)
     }
 
+    // ---- 船体包围盒距离 / 出舱口落点外移（2026-11-24 实测口径） ----
+
+    @Test
+    fun `包围盒内距离为零`() {
+        assertEquals(0.0, EgressPlacement.hullBoxDistance(HorizontalPoint(0.0, 0.0), 7.09, 8.72), 0.0)
+        assertEquals(0.0, EgressPlacement.hullBoxDistance(HorizontalPoint(3.0, -6.0), 7.09, 8.72), 0.0)
+    }
+
+    @Test
+    fun `包围盒外按最近边算距离`() {
+        // 机尾外侧 0.6 m
+        assertEquals(0.6, EgressPlacement.hullBoxDistance(HorizontalPoint(0.0, 9.32), 7.09, 8.72), 1e-9)
+        // 正侧方：X 超出 1 m、Z 在盒内 ⇒ 距离只看 X
+        assertEquals(1.0, EgressPlacement.hullBoxDistance(HorizontalPoint(8.09, 0.0), 7.09, 8.72), 1e-9)
+        // 斜角：两轴都超出 ⇒ 欧氏距离
+        assertEquals(
+            kotlin.math.hypot(0.3, 0.4),
+            EgressPlacement.hullBoxDistance(HorizontalPoint(7.39, 9.12), 7.09, 8.72),
+            1e-9,
+        )
+    }
+
+    @Test
+    fun `默认不出舱口外移 人站在出舱口圆形正下方`() {
+        // 2026-11-24 二次实测：出舱口正下方局部净空 2.4283 m ≥ 2.2 m（BUG-0186）。
+        // 之前误用全船最低点 0.6646 m（机头侧龙骨，离出舱口 11 m），把每次出舱都推到机尾外侧 4.4 m。
+        val shift = EgressPlacement.hatchLandingShift(HatchAnchors.middle)
+        assertEquals(0.0, shift.shiftM, 0.0)
+        assertEquals(OutwardShiftReason.NONE, shift.reason)
+        assertTrue(shift.satisfied)
+        assertEquals(HatchAnchors.middle.zM, shift.point.zM, 1e-9)
+        assertEquals(HatchAnchors.middle.xM, shift.point.xM, 1e-9)
+    }
+
+    @Test
+    fun `局部净空真的不足时仍外移到机尾外侧零点六米`() {
+        // 兜底分支：局部净空 < 2.2 m 时（例如起落架陷进地形、或换成更矮的飞船模型），
+        // 舱口局部 z=+5.0、机尾 +8.7207 ⇒ 至少外移 4.32 m；步长 0.1 m 落到 4.4 m。
+        val shift =
+            EgressPlacement.hatchLandingShift(
+                HatchAnchors.middle,
+                bellyClearanceM = ShipLandingGearForTest.BELLY_CLEARANCE_M,
+            )
+        assertEquals(OutwardShiftReason.BELLY_CLEARANCE, shift.reason)
+        assertTrue("外移必须满足离船体 0.6 m：${shift.shiftM}", shift.satisfied)
+        assertTrue("外移量必须小于上限：${shift.shiftM}", shift.shiftM < EgressPlacement.MAX_OUTWARD_SHIFT_M)
+        assertEquals(HatchAnchors.middle.zM + shift.shiftM, shift.point.zM, 1e-9)
+        assertTrue(
+            "外移后离船体必须 ≥ 0.6 m",
+            EgressPlacement.hullBoxDistance(
+                HorizontalPoint(0.0, shift.point.zM),
+                ShipLandingGearForTest.HULL_HALF_WIDTH_M,
+                ShipLandingGearForTest.HULL_HALF_LENGTH_M,
+            ) >= EgressPlacement.MIN_HULL_DISTANCE_M,
+        )
+    }
+
+    @Test
+    fun `机腹净空够时不挪出舱口`() {
+        val shift = EgressPlacement.hatchLandingShift(HatchAnchors.middle, bellyClearanceM = 2.3)
+        assertEquals(0.0, shift.shiftM, 0.0)
+        assertEquals(OutwardShiftReason.NONE, shift.reason)
+    }
+
+    @Test
+    fun `外移后的落点反解出的飞船位置让光柱仍落在玩家脚下`() {
+        // 用兜底路径（局部净空不足）验反解：这时光柱跟着落点一起外移。
+        val shift =
+            EgressPlacement.hatchLandingShift(
+                HatchAnchors.middle,
+                bellyClearanceM = ShipLandingGearForTest.BELLY_CLEARANCE_M,
+            )
+        val beamAnchor = HatchAnchors.middle.copy(zM = HatchAnchors.middle.zM + shift.shiftM)
+        val player = HorizontalPoint(0.0, 0.0)
+        val ship = EgressPlacement.shipWorldForLandingPoint(beamAnchor, player, yawRadians = 0f)
+        val landing = EgressPlacement.landingPoint(beamAnchor, ship, yawRadians = 0f)
+        assertEquals(player.xM, landing.xM, 1e-9)
+        assertEquals(player.zM, landing.zM, 1e-9)
+        // 反解出的飞船原点必须落在 −Z 方向（机头朝前），且比不外移时更远
+        assertTrue(ship.zM < -8.0)
+    }
+
+    @Test
+    fun `不外移时飞船原点恰好让中间出舱口落在玩家脚下`() {
+        // 默认路径：shift = 0 ⇒ 飞船原点 z = −舱口局部 z = −5.0（机头朝 Stage −Z）。
+        val shift = EgressPlacement.hatchLandingShift(HatchAnchors.middle)
+        val beamAnchor = HatchAnchors.middle.copy(zM = HatchAnchors.middle.zM + shift.shiftM)
+        val player = HorizontalPoint(0.0, 0.0)
+        val ship = EgressPlacement.shipWorldForLandingPoint(beamAnchor, player, yawRadians = 0f)
+        assertEquals(0.0, ship.xM, 1e-9)
+        assertEquals(-HatchAnchors.middle.zM, ship.zM, 1e-9)
+    }
+
     @Test
     fun `外移日志带两位小数与原因`() {
         val line = EgressPlacement.outwardShiftLogLine(
@@ -218,5 +313,9 @@ class EgressPlacementTest {
     /** 测试里只用一个常量，避免把 `ShipLandingGear` 的整条依赖拖进本用例。 */
     private object ShipLandingGearForTest {
         const val BELLY_CLEARANCE_M = 0.664594
+
+        /** 2026-11-24 实测包围盒半尺寸（`ShipLandingGear.HULL_HALF_*_M` 的同值副本）。 */
+        const val HULL_HALF_WIDTH_M = 7.0932525
+        const val HULL_HALF_LENGTH_M = 8.7206545
     }
 }

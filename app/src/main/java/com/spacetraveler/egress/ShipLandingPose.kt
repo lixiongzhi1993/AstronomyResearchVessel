@@ -47,10 +47,16 @@ object ShipLandingPose {
      *
      * @param contactHeightM 出舱落点处的地形接触面高度（米，`TerrainHeightField.contactHeightM`）
      * @param yawRadians 偏航（弧度），本轮由调用方传 0
+     * @param scale 整机显示缩放（无单位，默认 [ShipLandingGear.DISPLAY_SCALE]）：
+     *   缩放越大，"最低接地点到原点"这段距离同比变长，原点必须抬得更高
      */
-    fun of(contactHeightM: Double, yawRadians: Float = 0.0f): ShipPose =
+    fun of(
+        contactHeightM: Double,
+        yawRadians: Float = 0.0f,
+        scale: Double = ShipLandingGear.DISPLAY_SCALE,
+    ): ShipPose =
         ShipPose(
-            originHeightM = ShipLandingGear.originHeightM(contactHeightM),
+            originHeightM = ShipLandingGear.originHeightM(contactHeightM, scale),
             yawRadians = yawRadians,
             pitchRadians = 0.0f,
             rollRadians = 0.0f,

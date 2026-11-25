@@ -6,6 +6,7 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * 把「高度 + 法线 + 距离」算成**顶点色**（`landing-and-terrain.md` §5.5）。
@@ -24,11 +25,44 @@ import kotlin.math.max
  */
 object SurfaceColorizer {
 
-    /** 有大气时的环境光占比（§5.5 的 AMBIENT）。 */
+    /** 有大气时的环境光占比（§5.5 的 AMBIENT）**满昼值**。 */
     const val AMBIENT_WITH_ATMOSPHERE = 0.30f
 
     /** 无大气时的环境光占比。更低 ⇒ 明暗面对比更强，读起来像"没有散射的空气"。 */
     const val AMBIENT_AIRLESS = 0.22f
+
+    /**
+     * 夜面环境光（有大气）：气辉 + 星光散射的天光地板。
+     *
+     * 2026-11-24 起环境光不再是常量：太阳落到地平线以下就没有天光（见 [ambientOf]）。
+     * 这个值决定"夜里能看清多少地面" —— 0 会变成纯黑，0.30 就是改之前那种
+     * "夜面地面和正午一样亮"。按模拟器实测 `0.06` 落在脚下约 `40/255`
+     * （改前 `92/255`），低于同一片天空的气辉底色，夜里读起来才是夜。
+     */
+    const val AMBIENT_NIGHT_WITH_ATMOSPHERE = 0.06f
+
+    /**
+     * 夜面环境光（无大气）：只剩星光。
+     *
+     * 比 [AMBIENT_NIGHT_WITH_ATMOSPHERE] 更低，因为无大气天体的夜空本身近黑
+     * （`AtmosphereSky.NIGHT_SKY`，屏幕上 ≤ 2/255），地面不该比自己的天空更亮。
+     */
+    const val AMBIENT_NIGHT_AIRLESS = 0.03f
+
+    /** 环境光开始衰减的太阳仰角正弦（−0.22 ≈ 地平线下 12.7°）。与 GLSL `TC_AMBIENT_SUN_LOW` 同值。 */
+    const val AMBIENT_SUN_LOW = -0.22
+
+    /** 环境光到达满值的太阳仰角正弦（+0.22 ≈ 地平线上 12.7°）。与 GLSL `TC_AMBIENT_SUN_FULL` 同值。 */
+    const val AMBIENT_SUN_FULL = 0.22
+
+    /**
+     * 方向向量长度的下限：低于它按"没有主星 / 方向未定义"处理。
+     *
+     * 为什么是 1e-12 而不是 0：`sunDirection` 有时来自归一化后的 double 计算，
+     * 理论上不会恰好为 0，但比较平方长度比比较向量相等更省，也不需要精确语义 ——
+     * 长度 < 1e-6 的方向在天体坐标系里已经没有任何意义。
+     */
+    private const val NO_STAR_EPSILON = 1e-12
 
     /** 漫反射占比（§5.5 的 DIFFUSE）。 */
     const val DIFFUSE = 0.70f
@@ -154,6 +188,7 @@ object SurfaceColorizer {
         viewDistanceM: Double,
         hasAtmosphere: Boolean,
         daySky: LinearRgb = AtmosphereSky.DAY_SKY,
+        upDirection: DoubleVec3 = normal,
     ): LinearRgb {
         val biomeCarrier = MutableLinearRgb()
         biomeCarrier.set(biome)
@@ -171,6 +206,9 @@ object SurfaceColorizer {
             hasAtmosphere = hasAtmosphere,
             out = out,
             daySky = daySky,
+            upX = upDirection.x,
+            upY = upDirection.y,
+            upZ = upDirection.z,
         )
         return out.toLinearRgb()
     }
@@ -204,8 +242,14 @@ object SurfaceColorizer {
         hasAtmosphere: Boolean,
         out: MutableLinearRgb,
         daySky: LinearRgb = AtmosphereSky.DAY_SKY,
+        upX: Double = normalX,
+        upY: Double = normalY,
+        upZ: Double = normalZ,
     ) {
-        val ambient = if (hasAtmosphere) AMBIENT_WITH_ATMOSPHERE else AMBIENT_AIRLESS
+        // 环境光随当地太阳仰角衰减（2026-11-24）：天顶默认取法线 —— 球面代理 / 地球皮肤 /
+        // 程序化球体的顶点法线就是径向方向，这两者本来就相等；地形块与 T2 光栅的
+        // "坡"与"天顶"不同，调用方必须显式传锚点方向，否则背阴坡会在白天被判成夜里。
+        val ambient = ambientOf(hasAtmosphere, sunUpOf(upX, upY, upZ, sunX, sunY, sunZ))
         val lambert = max(0.0, normalX * sunX + normalY * sunY + normalZ * sunZ).toFloat()
         val lightFactor = ambient + DIFFUSE * lambert
         val sky = if (hasAtmosphere) daySky else SKY_AIRLESS
@@ -218,6 +262,51 @@ object SurfaceColorizer {
             (biome.green * lightFactor).let { it + (sky.green - it) * haze }.coerceIn(0f, 1f),
             (biome.blue * lightFactor).let { it + (sky.blue - it) * haze }.coerceIn(0f, 1f),
         )
+    }
+
+    /**
+     * 环境光占比：**随当地太阳仰角衰减**（与 GLSL `tcAmbientAt` 逐值一致）。
+     *
+     * ## 为什么不是常量
+     *
+     * 环境光代表"天光"（大气散射 + 气辉 + 星光）。把它写成常量 0.30 的后果是
+     * 夜面地面和正午一样亮 —— 夜里 `lambert = 0`，`lightFactor` 恒等于 0.30，
+     * 逐像素完全均匀（[BUG-0123](../../../../../docs/bugs/BUG-0123-surface-dark-and-flat-when-grounded.md) §14
+     * 记录过同一形态）。
+     *
+     * ## 曲线
+     *
+     * `sunUp` 在 [AMBIENT_SUN_LOW]（−12.7°）到 [AMBIENT_SUN_FULL]（+12.7°）之间平滑过渡，
+     * 两端外各自夹住：**满昼取原值**（白天的画面一格不变），只有晨昏线与夜面变暗。
+     *
+     * @param hasAtmosphere 有大气 → 天光更强、夜面地板是气辉
+     * @param sunUp 当地太阳仰角的正弦 = `dot(当地天顶, 指向主星的方向)`，取值 −1…1
+     *   （**不是** `dot(normal, sun)`：用表面法线会把背阴坡在大白天判成夜里）
+     * @return 环境光占比（满昼 0.30 / 0.22，夜面 0.06 / 0.03）
+     */
+    fun ambientOf(hasAtmosphere: Boolean, sunUp: Double): Float {
+        val day = if (hasAtmosphere) AMBIENT_WITH_ATMOSPHERE else AMBIENT_AIRLESS
+        val night = if (hasAtmosphere) AMBIENT_NIGHT_WITH_ATMOSPHERE else AMBIENT_NIGHT_AIRLESS
+        val dayShare = smoothstep(AMBIENT_SUN_LOW, AMBIENT_SUN_FULL, sunUp)
+        return night + (day - night) * dayShare
+    }
+
+    /**
+     * 当地太阳仰角的正弦：`dot(天顶, 指向主星)`。
+     *
+     * 没有主星（深空天体，`sun` 为零向量）时返回 1（按满昼处理）：那个环境光不是
+     * "天光"而是星云 / 星光的常量底，没有昼夜可分，不能因为"太阳在 0 方向"就被砍一半。
+     *
+     * @param upX 当地天顶（天体坐标系单位向量，通常是顶点 / 锚点的径向方向）
+     * @param sunX 指向主星的方向（天体坐标系单位向量；全 0 表示没有主星）
+     */
+    @Suppress("LongParameterList")
+    private fun sunUpOf(upX: Double, upY: Double, upZ: Double, sunX: Double, sunY: Double, sunZ: Double): Double {
+        val sunLengthSquared = sunX * sunX + sunY * sunY + sunZ * sunZ
+        if (sunLengthSquared < NO_STAR_EPSILON) return 1.0
+        val upLength = sqrt(upX * upX + upY * upY + upZ * upZ)
+        if (upLength < NO_STAR_EPSILON) return 1.0
+        return (upX * sunX + upY * sunY + upZ * sunZ) / (upLength * sqrt(sunLengthSquared))
     }
 
     /**

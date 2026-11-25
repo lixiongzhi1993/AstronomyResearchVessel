@@ -95,13 +95,29 @@ class CenterBodySurfaceTest {
     }
 
     @Test
+    fun `黑洞的光晕基色是中性白`() {
+        // 盘面的蓝白 / 橙红色差来自逐像素的多普勒频移，已经烘进贴图
+        // （`createBlackHoleLensTexture`）。材质基色再乘一个天体的蓝白色，
+        // 会把朝向侧与背离侧的色温差洗成同一个色调 —— 那正是黑洞最好认的特征。
+        val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.BLACK_HOLE), seed = 11L)!!
+        val glow = surface.glowColor ?: error("黑洞的光晕（吸积盘）必须有基色（脉动要乘在它上面）")
+        assertEquals("三通道必须相等（中性白）", glow.red, glow.green, 1e-6f)
+        assertEquals("三通道必须相等（中性白）", glow.green, glow.blue, 1e-6f)
+        assertEquals("基色必须是白（1.0）：亮度已经由贴图的曝光决定", 1f, glow.red, 1e-6f)
+    }
+
+    @Test
     fun `黑洞阴影与吸积盘温度无关`() {
-        // 同一种子、两种极端盘温（偏红 / 偏蓝）：阴影必须完全一样，盘色必须不同。
+        // 两种极端盘温（偏红 / 偏蓝）：阴影必须完全一样。
         // 这一条防的是"把天体色乘一个系数当阴影"的写法 —— 那样盘越蓝阴影越蓝。
         val cool = centerBodySurfaceOf(bodyOf(SkyBodyKind.BLACK_HOLE, 1f, 0.55f, 0.35f), seed = 11L)!!
         val hot = centerBodySurfaceOf(bodyOf(SkyBodyKind.BLACK_HOLE, 0.7f, 0.82f, 1f), seed = 11L)!!
         assertEquals("阴影是纯黑的，不该跟着盘的温度变", cool.appearance.baseColor, hot.appearance.baseColor)
-        assertNotEquals("盘色必须跟着盘温变，否则日冕色逻辑被误用到盘上", cool.glowColor, hot.glowColor)
+        assertEquals(
+            "光晕基色是中性白，也不该跟着天体色变（颜色在贴图里）",
+            cool.glowColor,
+            hot.glowColor,
+        )
     }
 
     @Test

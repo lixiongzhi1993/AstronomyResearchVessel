@@ -392,6 +392,62 @@ object NavSphereSpec {
      */
     const val TARGET_READOUT_REUPLOAD_NANOS = 500_000_000L
 
+    // ---- 准星下方提示：跃迁准备 / 跃迁升级（2026-11-25）----
+
+    /**
+     * 提示块**上边缘**离准星圆心的角距（度）。
+     *
+     * 2.6° = 圆弧半径 1.6° + 1.0° 留白（`nav-sphere.md` §14.2）：
+     * 贴在弧外起排，既不压弧、也不至于离准星太远要低头找。
+     */
+    const val WARP_HINT_TOP_POLAR_DEGREES = 2.6f
+
+    /**
+     * 提示块的角高（度）。
+     *
+     * 1.4°：单行字，与锁定读数的单行高度同档（两行 2.0° 的一半），
+     * 在默认 5 m 球上约 12 cm 高，读起来是"准星下方一行小字"。
+     */
+    const val WARP_HINT_HEIGHT_DEGREES = 1.4f
+
+    /**
+     * 提示块的角宽（度）。
+     *
+     * 5.0°：比锁定读数（6.4°）窄，因为文字最多八个字（`跃迁升级 3 秒`）；
+     * 比指向环带外沿（5.2°）略窄一点点，视觉上正好落在环带以内。
+     */
+    const val WARP_HINT_WIDTH_DEGREES = 5.0f
+
+    /**
+     * "准星圈"半径（度）= **指向环外沿** 5.2°（负责人 2026-11-25 拍板）。
+     *
+     * 为什么不用准星弧 1.6°：圈内等于已经对准，提示"推到底我来转"没有意义；
+     * 为什么不用目标可见范围（默认 15°）：那是可调设置，做成触发条件会让手感随设置漂移。
+     */
+    const val WARP_HINT_RING_DEGREES = TARGET_ARROW_BAND_OUTER_DEGREES
+
+    /**
+     * 提示贴图的宽度（像素）。
+     *
+     * 512：与锁定读数同一档。文字最多八个汉字，56 px 字号下 8 字约 448 px，放得下。
+     */
+    const val WARP_HINT_TEXTURE_WIDTH_PX = 512
+
+    /**
+     * 提示贴图的高度（像素）。
+     *
+     * 144 ≈ 宽高比 3.56 = 5.0° ÷ 1.4° 的角宽比，字不会被拉扁。
+     */
+    const val WARP_HINT_TEXTURE_HEIGHT_PX = 144
+
+    /**
+     * 提示内容最短重传间隔（纳秒）。
+     *
+     * 0.5 s 与锁定读数共用同一量级：倒计时按整秒变化（`3 / 2 / 1`），
+     * 2 Hz 足够，也不会让后台贴图线程堆积（`TextureResource.create` 模拟器 0.8–0.9 s，KB C50）。
+     */
+    const val WARP_HINT_REUPLOAD_NANOS = 500_000_000L
+
     /** 半径钳制到 [MIN_RADIUS_M]..[MAX_RADIUS_M]；`NaN` 退回默认值。 */
     fun clampRadius(radiusM: Float): Float =
         if (!radiusM.isFinite()) DEFAULT_RADIUS_M else radiusM.coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)

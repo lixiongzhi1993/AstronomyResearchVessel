@@ -101,3 +101,9 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 - 调试指令全集：`python tools/debug/send-command.ps1 "help"`
 - 星空专项筛帧：`tools/emulator/analyze_frames.py`（判据是「孤立亮点 + 深空黑」，
   只在验舷窗星空时用；通用取证不需要）
+- 飞船各区域（机腹 / 受光面 / 下半球）的单独读数：`tools/emulator/ship_belly_stats.py`
+  （用「飞船层 on/off」+「平行光 on/off」两张差分切出机腹，再逐帧报均值；出舱机位下
+  `surface world ship off` 会把引光柱一起收起，所以不能只用轮廓均值当机腹。
+  加 `--lower-on / --lower-off` 两张**只差下半球内容**的帧（产品默认 vs `surface world env bounce 0`）
+  可切出**下半球掩码** = 法线朝下、只吃地面反弹的面，并报出下半球贡献的 Δ 与 `R−B` 色相判据；
+  这组必须在白天拍，夜面有效份额为 0 时差分恒空）

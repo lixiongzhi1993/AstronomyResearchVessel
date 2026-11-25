@@ -42,6 +42,21 @@ class InteriorSkyParameters(
     val poleRollDegrees: Double = 18.0,
     val marchSteps: Int = 192,
     val diffuseGain: Double = 1.0,
+    /**
+     * 内景天图里尘埃不透明度的压缩系数（1 = 物理值）。
+     *
+     * 为什么不是 1：尘埃用 `exp(-|y − 中面|/h)` 的解析薄片铺满盘面，`h` 只有 75 pc，
+     * 观察者又落在中面上，于是 `b = 0` 的视线可以整条躺在薄片里走 16 kpc，
+     * 累积 `A_V ≈ 2.5 mag`（未加波纹时 8.9）——把银河带正中间刻成一条 360° 的暗槽。
+     * 真实银河的暗带是**团块化的、偏轴的**，不会在中心线上等宽地连续一条（大裂隙也
+     * 只覆盖部分银经、并且偏离几何中线）。外景视角的尘埃**不受这个系数影响**（见
+     * [GalaxyParameters.dustTauPerKpc]），因为从外面看穿过薄片的路径只有 0.2 kpc，
+     * 暗纹正好落在"看得见"的量级。
+     *
+     * 所以这是**显示层的取舍**，不是物理量：内景保留一点斑驳的暗纹，但不许它压住中心线。
+     * 与 [bandContrastGamma] 同类——那个也是"按眼睛适应性定的曲线"，不是观测常数。
+     */
+    val dustOpacityScale: Double = INTERIOR_DUST_OPACITY_SCALE,
     val bandContrastGamma: Double = 1.45,
     val minimumTransmission: Double = 0.10,
     val deepSpaceColor: LinearColor = LinearColor(0.0016, 0.0022, 0.0045),
@@ -52,6 +67,7 @@ class InteriorSkyParameters(
         require(diffuseGain >= 0.0) { "diffuseGain 不能为负" }
         require(bandContrastGamma in 0.2..3.0) { "bandContrastGamma 必须在 0.2–3.0" }
         require(minimumTransmission in 0.0..1.0) { "minimumTransmission 必须在 0–1" }
+        require(dustOpacityScale in 0.0..1.0) { "dustOpacityScale 必须在 0–1（现在是 $dustOpacityScale）" }
     }
 
     companion object {
@@ -65,6 +81,16 @@ class InteriorSkyParameters(
 
         /** 出图用的步数：**设备侧实测** 192 步要 91.8 s（模拟器，256×128 包络），只能降。 */
         const val BAKE_MARCH_STEPS: Int = 64
+
+        /**
+         * 内景尘埃不透明度的默认压缩系数（见 [InteriorSkyParameters.dustOpacityScale]）。
+         *
+         * 0.10 是 2026-11-24 按中心线剖面定的：不压缩时 `l = 0°` 的 `b = 0` 只剩峰值的 0.28
+         * （加波纹后 0.51），压到 0.20 是 0.85，压到 0.10 是 0.93 —— 中心线回到峰值一侧，
+         * 仍留有 0.8 mag 的斑驳暗纹（`A_V` 取自 [InteriorSkyRadianceSample.extinctionAv]）。
+         * 这是**显示取舍**，不是观测常数；换星系配方时跟着重看一遍即可。
+         */
+        const val INTERIOR_DUST_OPACITY_SCALE: Double = 0.10
 
         /**
          * 出图用的参数预设。

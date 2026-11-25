@@ -1,5 +1,6 @@
 package com.spacetraveler.debug.probe.surface
 
+import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.SkyBody
 import kotlin.math.abs
@@ -41,6 +42,26 @@ import kotlin.math.sqrt
  *   这是取证开关，不是产品行为；星盘位置与本函数无关。
  */
 object SurfaceSunPhase {
+
+    /**
+     * `sun phase` 覆盖仰角时用哪个天顶：**T3 实际锚点**优先，缺省退回调试摆位给的点。
+     *
+     * ## 为什么需要这条优先级（BUG-0150 复发，2026-11-24）
+     *
+     * 上一轮把天顶参数交给了**调试摆位路径**（`land` / `planet` 里写 `landingSunZenithBody`）。
+     * 但冷启时"停靠态恢复"不走那条路径 —— 船直接回到 5 m 停靠位，天顶仍是初值 `(0,0,−1)`。
+     * 实测 `sun phase 45` 得到 `太阳平行光 … 仰角=−48.9°`（要求 +45°），
+     * 于是"把太阳抬到日面"这个取证开关在冷启场景下完全反了。
+     *
+     * 真值只有一个：T3 真正拿去建地形的那条锚向（`frame.anchorDirection`）。
+     * 它存在时就该赢；不存在（还没贴地）才退回摆位点，保持旧行为。
+     *
+     * @param t3AnchorBody T3 当前锚点的子点方向（天体固定系）；`null` = 本帧没有 T3
+     * @param placementZenithBody 调试摆位路径写入的天顶（天体固定系）
+     * @return 用于覆盖仰角的天顶（天体固定系）
+     */
+    fun zenithOf(t3AnchorBody: DoubleVec3?, placementZenithBody: DoubleVec3): DoubleVec3 =
+        t3AnchorBody ?: placementZenithBody
 
     /**
      * **旧落点**的当地天顶在**天体坐标**里的方向 = `(0,0,−1)`。

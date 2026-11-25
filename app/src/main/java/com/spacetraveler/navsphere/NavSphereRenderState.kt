@@ -42,6 +42,7 @@ import com.spacetraveler.math.Vec3
  * @property targetVisibleHalfAngleDegrees 目标可见范围（半角，度）；只用于预览圆与状态行
  * @property targetVisiblePreviewActive 是否正在拖"目标可见范围"滑块（拖时画出预览圆）
  * @property targetReadout 准星右侧的锁定读数（简名 / 距离）；`null` = 没有锁定，整块字不画
+ * @property warpHint 准星下方的跃迁提示（`跃迁准备` / `跃迁升级 x 秒`）；`null` = 整块隐藏
  */
 data class NavSphereRenderState(
     val centerM: Vec3,
@@ -58,6 +59,7 @@ data class NavSphereRenderState(
     val targetVisibleHalfAngleDegrees: Float = NavSphereSpec.TARGET_VISIBLE_HALF_ANGLE_DEFAULT_DEGREES,
     val targetVisiblePreviewActive: Boolean = false,
     val targetReadout: NavTargetReadout? = null,
+    val warpHint: NavWarpHint? = null,
 )
 
 /**
@@ -70,6 +72,7 @@ data class NavSphereRenderState(
  * @property targetDots 目标光点：线条可见 **且** 至少有一个目标
  * @property targetVisiblePreview 可见范围预览圆：线条可见 **且** 正在拖滑块
  * @property targetReadout 锁定读数：线条可见 **且** 有锁定目标（`hud hide` 一起收）
+ * @property warpHint 准星下方提示：线条可见 **且** 这一帧有提示内容
  */
 data class NavSphereLayerVisibility(
     val reticle: Boolean,
@@ -79,6 +82,7 @@ data class NavSphereLayerVisibility(
     val targetDots: Boolean = false,
     val targetVisiblePreview: Boolean = false,
     val targetReadout: Boolean = false,
+    val warpHint: Boolean = false,
 )
 
 /**
@@ -104,6 +108,7 @@ fun navSphereLayerVisibility(state: NavSphereRenderState?): NavSphereLayerVisibi
             targetDots = false,
             targetVisiblePreview = false,
             targetReadout = false,
+            warpHint = false,
         )
     }
     return NavSphereLayerVisibility(
@@ -116,6 +121,8 @@ fun navSphereLayerVisibility(state: NavSphereRenderState?): NavSphereLayerVisibi
         targetVisiblePreview = state.linesVisible && state.targetVisiblePreviewActive,
         // 读数与目标光点同一道门：`hud hide` 的用途是拍干净的场景图，字也是叠加层
         targetReadout = state.linesVisible && state.targetReadout != null,
+        // 与读数同一道门：不能只藏球面线条而留下准星下方那块字
+        warpHint = state.linesVisible && state.warpHint != null,
     )
 }
 

@@ -180,6 +180,11 @@ class TerrainSurfacePainter(
             out = out,
             // 雾的饱和色必须与穹顶 / T3 着色器同一个值，否则带间切换时地面和天空对不上
             daySky = daySky,
+            // 天顶 = 该纹素的径向方向（`d*`）；法线是坡面法线，两者不能混用：
+            // 用坡面法线算昼夜，背阴坡会在正午被判成夜面，缩略图里出现"整片山坡发黑"。
+            upX = dx,
+            upY = dy,
+            upZ = dz,
         )
         // 云：与 GLSL 窗面同一套云场（`CloudField`），走**体积步进**（`GpuCloudMarch`）。
         // 无大气 / 云量 0 时直接返回，不付采样。

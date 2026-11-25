@@ -325,6 +325,17 @@ sealed interface DebugCommand {
     data object Status : DebugCommand
 
     /**
+     * 飞行追踪日志（`log [on|off|status|reset]`）。
+     *
+     * 它与产品日志是**两条通道**：产品日志一直在打，追踪通道默认关闭，
+     * 只有调试者显式打开后才按会话时钟与计数输出跃迁 / 天空球 / 换挡 / 导航球坐标。
+     * 探针位置见 [`docs/design/flight-trace.md`](../../../../../../docs/design/flight-trace.md)。
+     *
+     * @param action 开 / 关 / 读状态 / 清计数
+     */
+    data class SetTraceLog(val action: TraceLogAction) : DebugCommand
+
+    /**
      * 打一行 **T0 圆面图集** 的每槽统计（覆盖像素 / 实体像素 / 均色 / 行对比），不改任何东西。
      *
      * 验收 B1「四类圆面肉眼可分、各槽位都有像素」时用：空间层截图不可靠（KB C20），
@@ -1659,6 +1670,230 @@ object ApplyProceduralSkyProbe : DebugCommand
      * @param tier 覆盖用的档位；`null` = 用真实档位（`auto`）
      */
     data class SetShearCurtainTier(val tier: ThrottleTier?) : DebugCommand
+
+    /**
+     * 出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Full`）。
+     *
+     * ## 它做什么 / 不做什么
+     *
+     * 只**发起**一次出舱请求：组合根把本帧的 `SurfaceHandover` 交给 `EgressHandoverLatch`，
+     * 再由 Compose 侧执行 `closeStage()` → `openStage(SURFACE_STAGE_ID, Full)`。
+     * 不传送、不改船位、不伪造"已经在外面" —— 与 `.cursor/rules/first-principles.mdc` §四
+     * 的"自动驾驶不得摆位"同一条纪律。
+     *
+     * 前置条件由产品路径自己判（必须在 T3 贴地带、交接单自洽），不满足时回执说明缺什么。
+     * 存在这条指令的唯一理由：模拟器点不到 3D 舱门，而出舱过渡必须在模拟器上可复现。
+     */
+    data object EgressToSurface : DebugCommand
+
+    /**
+     * 回舱（`board`）：从地表 Stage 切回舱内 Stage（`Mixed`）。
+     *
+     * 与 [EgressToSurface] 对称：只发起切换请求，座舱重新装配由舱内组合根负责。
+     * 玩家没动过，所以不需要任何坐标运算（`docs/design/egress.md` §6）。
+     */
+    data object BoardShip : DebugCommand
+
+    /**
+     * 地表世界的**图层名**（`surface world <层> <on|off>` 用）。
+     *
+     * 只在出舱后的地表 Stage 生效：那里没有 `PortholeEditorHost`，六层（地形 / 天空穹顶 /
+     * 云 / 飞船 / 落点指示器 / 太阳平行光）叠在一起，取证时必须能逐层关掉才知道
+     * "这一片白到底是哪一层画的"（`emulator-screenshot` §3 的 A/B 纪律）。
+     */
+    enum class SurfaceWorldLayer {
+        /** 流式地形块（`TerrainSurfaceRig` 的整片地表）。 */
+        TERRAIN,
+
+        /** 地面天空穹顶（大气散射那一层，地平线就是它的颜色）。 */
+        SKY_DOME,
+
+        /** 云（穹顶 + 云团粒子两层一起）。 */
+        CLOUD,
+
+        /** 飞船整机（含接引光柱与出舱口光环）。 */
+        SHIP,
+
+        /**
+         * 落点指示器（全息移动的弧 + 落点圈）。
+         *
+         * 单独一层是为了 A/B：弧很细（几十个像素宽），不关图层就分不清"画面变化"
+         * 是弧在动还是地形 / 云在流式刷新。
+         */
+        INDICATOR,
+
+        /**
+         * 太阳平行光（地表 Stage 唯一的方向光）。
+         *
+         * 单独一层是为了回答"这块暗是**没有光**还是**光没照到**"：关掉它
+         * 机腹 / 船身背光面会整体变暗（只剩自发光），而开着的截图能看出亮面朝向太阳。
+         * 它不影响地形（地形走自己的着色器），只影响 PBR 实体（飞船整机）。
+         */
+        SUNLIGHT,
+
+        /**
+         * 环境光 / IBL（天空半球 + 地面反弹，`StageEnvironmentLightingComponent`）。
+         *
+         * 与 [SUNLIGHT] 是两条通道，回答的是**另一类**问题：太阳平行光照不到的面
+         * （机腹、背光面、夜侧）由它给一个基础亮度。单独一层是为了 A/B 取证
+         * "这块暗到底是缺直射光还是缺环境光" —— 只关太阳时机腹不变，就说明方向光
+         * 对它没有贡献（2026-11-24 实测：机腹 `10.5/255` 在开关太阳时逐像素相同）。
+         */
+        AMBIENT,
+    }
+
+    /** 读一行地表世界读数（地形块数 / 眼高 / 遮罩阶段 / 图层开关 / 锚点）。 */
+    data object SurfaceWorldStatus : DebugCommand
+
+    /**
+     * 显隐地表世界的某一层（取证 A/B 用）。
+     *
+     * @property layer 哪一层
+     * @property visible `true` = 显示
+     */
+    data class SetSurfaceWorldLayer(
+        val layer: SurfaceWorldLayer,
+        val visible: Boolean,
+    ) : DebugCommand
+
+    /**
+     * 改环境光的强度指数（`surface world env exponent <f>`）。
+     *
+     * 平台没有文档说明 `StageEnvironmentLightingComponent` 的 `intensityExponent` 语义，
+     * 只能用"同一场景换一个值、逐像素求差"来标定。用途是**标定与调光**，
+     * 不是产品开关：产品值仍由 `SurfaceAmbientLightModel.INTENSITY_EXPONENT` 决定。
+     *
+     * @property exponent 交给平台的强度指数（解析层限制 0…8，超出拒绝）
+     */
+    data class SetSurfaceAmbientExponent(val exponent: Float) : DebugCommand
+
+    /**
+     * 改环境光下半球的**地面反弹份额**（`surface world env bounce <0…1>`）。
+     *
+     * 为什么要这个入口：机腹法线朝下、理论上只吃下半球，但 2026-11-24 实测机腹的增益
+     * 集中在蓝通道（红 `+0.4` / 蓝 `+8.6`），更像是上半球天空色渗进漫反射卷积。
+     * 判断"下半球到底有没有在起作用"的唯一办法就是把这一半设成 0 再拍同一组；
+     * 做成运行时参数是为了**一次编译扫一串值**，而不是每个值重编译一次。
+     *
+     * 用途是**分离归属 / 标定**，不是产品开关：产品值仍由
+     * `SurfaceAmbientLightModel.GROUND_BOUNCE_SHARE`（0.22）决定，Stage 重建后回到产品值。
+     *
+     * @property share 下半球辐照占地平线色的份额（解析层限制 0…1，超出拒绝）
+     */
+    data class SetSurfaceAmbientGroundBounce(val share: Float) : DebugCommand
+
+    /**
+     * 地表移动：按"推杆到 [distanceM]"画一次落点指示器（`avatar aim <米>`）。
+     *
+     * 固定输入而不是伪造状态：推杆量由 [com.spacetraveler.locomotion.Holoport.stickMagnitudeFor]
+     * 反算，落点仍由产品路径的 `Holoport.resolveAim` 沿地形采样得出 ——
+     * 与 `.cursor/rules/first-principles.mdc` §四"自动驾驶不得摆位"同一条纪律。
+     *
+     * @property distanceM 期望水平距离（米，0…8；超出由解算层夹取）
+     */
+    data class AvatarAim(val distanceM: Double) : DebugCommand
+
+    /**
+     * 地表移动：设置**摇杆读数**（`avatar stick <0…1> [yaw°]`），下一帧起走产品路径。
+     *
+     * 与 [AvatarAim] 的区别：那条只画一次弧（探针），这条是**持续的输入**——
+     * 形象会朝落点走、推杆变化会重锚、`stick 0` 会触发世界平移（`avatar align`）。
+     * 唯一伪造的是摇杆这个量本身，落点 / 行走 / 对齐仍由 `HoloportDriver` 按设计算。
+     *
+     * @property magnitude 推杆量（0…1；≤ 死区视为松杆）
+     * @property yawDegrees 推杆方位覆盖（度，绕 +Y）；`null` = 用头部偏航（产品口径）
+     */
+    data class AvatarStick(val magnitude: Float, val yawDegrees: Float? = null) : DebugCommand
+
+    /**
+     * 地表移动：把推杆量交回**右手柄摇杆**（`avatar stick live`）。
+     *
+     * 与 [AvatarStick] 配对：`avatar stick` 会切到调试通道，之后产品输入不再生效；
+     * 这条把来源切回去，避免"验完调试忘了交回、真机上推杆没反应"。
+     */
+    data object AvatarStickLive : DebugCommand
+
+    /**
+     * 地表移动：形象**随身隐形光源**的开关（`avatar lamp on|off`）。
+     *
+     * 这盏灯挂在形象容器下、没有网格，第一人称（身体隐藏）时照常亮：
+     * 它替代的是"把全局地面反弹抬得很高"那条做法（2026-11-24 用户反馈）。
+     */
+    data class SetAvatarLampVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 地表移动：随身光源的强度（`avatar lamp intensity <f>`，原生量纲）。
+     *
+     * 平台没有该字段的单位文档，只能现场扫值；范围由
+     * [com.spacetraveler.avatar.AvatarLamp.clampIntensity] 夹到 `0…2000`。
+     *
+     * @property intensity 期望强度（0 = 关灯）
+     */
+    data class SetAvatarLampIntensity(val intensity: Float) : DebugCommand
+
+    /**
+     * 地表移动：请求一次跳跃（`avatar jump`）。
+     *
+     * 与 `avatar stick` 同一条纪律：只伪造**输入**（按下跳跃键），
+     * "能不能跳 / 跳多久 / 落地回哪一档"仍由 `AvatarMotion` 状态机决定。
+     */
+    data object AvatarJump : DebugCommand
+
+    /** 地表移动：形象本体显隐（`avatar body on|off`，第三人称 A/B 取证用）。 */
+    data class SetAvatarBodyVisible(val visible: Boolean) : DebugCommand
+
+    /** 地表移动：收起落点指示器（`avatar aim clear`，相当于松杆）。 */
+    data object ClearAvatarAim : DebugCommand
+
+    /** 地表移动：读一行读数（`avatar status`）。 */
+    data object AvatarStatus : DebugCommand
+
+    /**
+     * 地表移动：**骨架关节可写性探针**（`avatar probe`，`avatar-and-locomotion.md` §7 的 V1）。
+     *
+     * 只做一次"写一根骨 → 立刻读回 → 还原"，用来决定手势走 IK 还是预烘焙片段；
+     * 不改产品状态、不播片段、不影响后续帧的姿态。
+     */
+    data object AvatarJointProbe : DebugCommand
+
+    /**
+     * 地表移动：读**跨帧关节保持探针**的结论（`avatar probe report`）。
+     *
+     * `avatar probe` 布下探针后要跨约 2 s 的帧窗口才能回答"写进去的关节姿态会不会被动画系统
+     * 下一帧盖掉"——这条只读结果，不触发新的写入。
+     */
+    data object AvatarJointProbeReport : DebugCommand
+
+    /**
+     * 地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。
+     *
+     * 为什么允许换骨和角度：默认的左手 30° 适合数值判据，但"写进去能不能**出画**"要第三人称
+     * 看一具会走的形象 —— 那个判据需要一根肉眼明显的骨（头 / 脊椎）和大角度。
+     *
+     * @property boneName 目标骨节点名（VRM 口径，如 `J_Bip_C_Head`）
+     * @property yawDegrees 绕 +Y 的偏航（度）
+     */
+    data class AvatarJointHold(val boneName: String, val yawDegrees: Float) : DebugCommand
+}
+
+/**
+ * `log` 指令的四个动作。
+ *
+ * @property token 指令文本里接受的英文词（也用于 `describe()` 回显）
+ */
+enum class TraceLogAction(val token: String) {
+
+    /** 打开追踪通道：之后开始输出会话日志并累计计数。 */
+    ON("on"),
+
+    /** 关闭追踪通道：关闭前先吐一行汇总。 */
+    OFF("off"),
+
+    /** 只读状态：开关 / 会话时长 / 非零计数。 */
+    STATUS("status"),
+
+    /** 清空计数（不改开关）。 */
+    RESET("reset"),
 }
 
 /**
@@ -1783,6 +2018,7 @@ fun DebugCommand.describe(): String =
             )
         is DebugCommand.Face -> "face ${target.name} 下标=$bodyIndex"
         DebugCommand.Status -> "status"
+        is DebugCommand.SetTraceLog -> "log ${action.token}"
         DebugCommand.DiscAtlasStatus -> "disc atlas"
         is DebugCommand.SetHomePanelVisible -> "panel ${if (visible) "show" else "hide"}"
         is DebugCommand.SetTabletVisible -> "tablet ${if (visible) "show" else "hide"}"
@@ -2008,4 +2244,29 @@ fun DebugCommand.describe(): String =
             }
         DebugCommand.ResourceStatus -> "res"
         DebugCommand.ResetResourcePeaks -> "res reset"
+        DebugCommand.EgressToSurface -> "egress 出舱"
+        DebugCommand.BoardShip -> "board 回舱"
+        DebugCommand.SurfaceWorldStatus -> "surface world"
+        is DebugCommand.SetSurfaceWorldLayer ->
+            "surface world ${layer.name.lowercase()} ${if (visible) "on" else "off"}"
+        is DebugCommand.SetSurfaceAmbientExponent ->
+            String.format(Locale.US, "surface world env exponent %.2f", exponent)
+        is DebugCommand.SetSurfaceAmbientGroundBounce ->
+            String.format(Locale.US, "surface world env bounce %.2f", share)
+        is DebugCommand.AvatarAim -> "avatar aim ${"%.2f".format(distanceM)}m"
+        is DebugCommand.AvatarStick ->
+            "avatar stick ${"%.2f".format(magnitude)}" +
+                (yawDegrees?.let { " yaw=${"%.1f".format(it)}°" } ?: "")
+        DebugCommand.AvatarStickLive -> "avatar stick live"
+        is DebugCommand.SetAvatarLampVisible -> "avatar lamp ${if (visible) "on" else "off"}"
+        is DebugCommand.SetAvatarLampIntensity ->
+            String.format(Locale.US, "avatar lamp intensity %.1f", intensity)
+        DebugCommand.ClearAvatarAim -> "avatar aim clear"
+        DebugCommand.AvatarJump -> "avatar jump"
+        is DebugCommand.SetAvatarBodyVisible -> "avatar body ${if (visible) "on" else "off"}"
+        DebugCommand.AvatarStatus -> "avatar status"
+        DebugCommand.AvatarJointProbe -> "avatar probe"
+        DebugCommand.AvatarJointProbeReport -> "avatar probe report"
+        is DebugCommand.AvatarJointHold ->
+            "avatar probe hold ${boneName.substringAfterLast('_')} ${"%.0f".format(yawDegrees)}°"
     }

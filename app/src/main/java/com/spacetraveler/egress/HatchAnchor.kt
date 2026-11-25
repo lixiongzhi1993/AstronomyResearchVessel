@@ -17,7 +17,21 @@ data class HatchAnchor(
     val xM: Double,
     val yM: Double,
     val zM: Double,
-)
+) {
+    /**
+     * 按**整机显示缩放**放大后的锚点（仍以飞船原点为基准，单位米）。
+     *
+     * 为什么需要：本数据类装的是模型局部米（`scale = 1` 的实测值），而地表世界里
+     * 整机按 `ShipLandingGear.DISPLAY_SCALE` 放大摆放，出舱口的真实位置因此变成
+     * `局部 × scale`。凡是"锚点 → 世界位置"的换算（飞船原点反解、光柱、光环）
+     * 都必须走这个函数，不要在两处各乘一次。
+     *
+     * @param factor 显示缩放（无单位；1.0 = 模型原始米制）
+     * @return 放大后的锚点（`slot` / `label` 不变）
+     */
+    fun scaledBy(factor: Double): HatchAnchor =
+        copy(xM = xM * factor, yM = yM * factor, zM = zM * factor)
+}
 
 /**
  * 三个出舱口 + 单机默认口。

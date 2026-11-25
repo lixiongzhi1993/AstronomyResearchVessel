@@ -108,6 +108,13 @@ class NavSphereRig private constructor(
      * （[close] 一起释放），与其余几层一视同仁。
      */
     private val readout: NavTargetReadoutQuad?,
+    /**
+     * 准星**下方**的跃迁提示（`跃迁准备` / `跃迁升级 x 秒`）。`null` = 建不出来，提示不显示。
+     *
+     * 与 [readout] 同一套所有权：组合根建好交进来（需要共享四边形 / 后台执行器 / 字体），
+     * [close] 一起释放。
+     */
+    private val hint: NavWarpHintQuad?,
 ) {
 
     /**
@@ -274,6 +281,12 @@ class NavSphereRig private constructor(
             // 换贴图必须在主线程：后台只负责光栅化与建贴图
             readoutLayer.pump()
         }
+        // ---- 跃迁提示：与准星同源（`Δ` + 同一个球心与半径），局部偏移在建层时写死 ----
+        val hintLayer = hint
+        if (hintLayer != null) {
+            hintLayer.place(center, modelQuat, radiusM)
+            hintLayer.pump()
+        }
 
         applyRingGeometry(state)
         applyTargetGeometry(state)
@@ -293,6 +306,8 @@ class NavSphereRig private constructor(
         // 读数：`visible.targetReadout` 已经算进 `hud hide` 与"没有锁定就没有读数"；
         // 本层再加一道贴图闸（名字对不上先不显示，见 NavTargetReadoutQuad）
         readoutLayer?.update(state.targetReadout, visible.targetReadout)
+        // 跃迁提示：与读数同一道可见性闸；内容闸在本层内部（字对不上先不显示）
+        hintLayer?.update(state.warpHint, visible.warpHint)
     }
 
     /** 释放材质与网格（**幂等**；网格是本类自己建的，不共享）。 */
@@ -315,6 +330,7 @@ class NavSphereRig private constructor(
         runCatching { previewMesh.close() }
         // 读数的贴图 / 材质是本类持有的（单位四边形网格是进程级共享，由 HUD 那边管）
         readout?.close()
+        hint?.close()
     }
 
     /** 锚点模型是否已经落位（状态行 / 日志用；`false` = 还在加载或加载失败）。 */
@@ -576,12 +592,14 @@ class NavSphereRig private constructor(
          * @param content 场景内容容器（与 HUD 同一个根：导航球不属于任何一扇窗）
          * @param initialRadiusM 初始球半径（米），之后由设置驱动
          * @param readout 准星右侧的锁定读数层（组合根建好；`null` = 读数不显示）
+         * @param hint 准星下方的跃迁提示层（组合根建好；`null` = 提示不显示）
          * @return 句柄；任一网格 / 材质建不出来时返回 `null`（整层不显示，不影响飞行）
          */
         fun attach(
             content: SpatialViewContent,
             initialRadiusM: Float,
             readout: NavTargetReadoutQuad? = null,
+            hint: NavWarpHintQuad? = null,
         ): NavSphereRig? =
             runCatching {
                     val reticleMesh = MeshResource.createWithMeshModel(
@@ -664,6 +682,7 @@ class NavSphereRig private constructor(
                         previewMesh = previewMesh,
                         targetMaterial = targetMaterial,
                         readout = readout,
+                        hint = hint,
                     ).also { rig -> rig.startAnchorModelLoad(content) }
                 }
                 .onFailure { Log.w(TAG_NAV_SPHERE, "NAV: 导航球建立失败（整层不显示）-> ${it.message}") }

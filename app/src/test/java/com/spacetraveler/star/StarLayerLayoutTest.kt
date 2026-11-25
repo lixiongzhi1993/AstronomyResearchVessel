@@ -1,5 +1,7 @@
 package com.spacetraveler.star
 
+import com.spacetraveler.blackhole.AccretionDiskLight
+import com.spacetraveler.blackhole.BlackHoleGlowPaths
 import com.spacetraveler.math.DoubleVec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,6 +49,31 @@ class StarLayerLayoutTest {
         // 贴图里的圆面半径 = 半边长 × DISC_EDGE_RATIO，必须等于光球半径
         assertEquals(radius, half * StarCorona.DISC_EDGE_RATIO, 1e-6)
         assertTrue("日冕板应该比光球大", half > radius)
+    }
+
+    @Test
+    fun `黑洞的板把整个吸积盘装进贴图、阴影轮廓对齐光球`() {
+        // 黑洞用引力透镜贴图（`createBlackHoleLensTexture`），阴影只占板半边的 0.28：
+        // 板必须比日冕的大一圈，否则 8.5 R_s 的盘会被裁在贴图边界上（一条直边）。
+        val radiusM = 2.0
+        val blackHoleHalfSize =
+            StarLayerLayout.coronaHalfSizeM(radiusM, BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble())
+        assertEquals(
+            "阴影轮廓必须正好落在光球半径上",
+            radiusM,
+            blackHoleHalfSize * BlackHoleGlowPaths.BAKED_EDGE_RATIO,
+            1e-9,
+        )
+        assertTrue(
+            "黑洞的板必须比恒星日冕的板大（阴影只占 0.28 而不是 0.45）",
+            blackHoleHalfSize > StarLayerLayout.coronaHalfSizeM(radiusM),
+        )
+        // 贴图能表达的碰撞参数上限 = 阴影（2.598 R_s）/ 0.28 ≈ 9.28 R_s，必须包住盘外缘
+        val impactLimitRs = BlackHoleGlowPaths.SHADOW_RADIUS_RS / BlackHoleGlowPaths.BAKED_EDGE_RATIO
+        assertTrue(
+            "贴图必须装得下整个盘（上限 $impactLimitRs R_s vs 盘外缘 ${AccretionDiskLight.OUTER_RADIUS_RS} R_s）",
+            impactLimitRs > AccretionDiskLight.OUTER_RADIUS_RS,
+        )
     }
 
     @Test

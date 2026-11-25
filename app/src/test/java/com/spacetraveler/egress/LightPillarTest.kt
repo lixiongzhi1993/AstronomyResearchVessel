@@ -71,6 +71,51 @@ class LightPillarTest {
         assertTrue(line.contains("底=+10.000"))
     }
 
+    @Test
+    fun `站在光柱轴上时强度为零`() {
+        // 出舱瞬间：锚点就钉在脚下，光柱落点与相机轴心重合 ⇒ 整屏会被加法圆柱顶亮
+        assertEquals(0f, LightPillar.beaconIntensity(0.0), 0f)
+        assertEquals(0f, LightPillar.beaconIntensity(LightPillar.BEACON_INSIDE_RADIUS_M), 0f)
+    }
+
+    @Test
+    fun `走到内圈外一点时强度仍是零`() {
+        // 内圈含 0.10 m 余量：眼位在圆柱内壁附近时依然不该画
+        assertTrue(LightPillar.beaconIntensity(LightPillar.RADIUS_M + 0.05) < 0.001f)
+    }
+
+    @Test
+    fun `过渡段单调递增`() {
+        var previous = 0f
+        var distance = LightPillar.BEACON_INSIDE_RADIUS_M
+        while (distance < LightPillar.BEACON_FULL_RADIUS_M) {
+            val intensity = LightPillar.beaconIntensity(distance)
+            assertTrue("距离 ${distance}m 处强度回退了：$intensity < $previous", intensity >= previous)
+            previous = intensity
+            distance += 0.01
+        }
+    }
+
+    @Test
+    fun `超过全强度距离后按原色画`() {
+        assertEquals(1f, LightPillar.beaconIntensity(LightPillar.BEACON_FULL_RADIUS_M), 0f)
+        assertEquals(1f, LightPillar.beaconIntensity(5.0), 0f)
+        assertEquals(1f, LightPillar.beaconIntensity(Double.POSITIVE_INFINITY), 0f)
+    }
+
+    @Test
+    fun `非有限距离按原色处理`() {
+        // 坏数据（NaN）不应该把光柱整根吞掉：宁可亮一点，也要能看见"可以从这里回去"
+        assertEquals(1f, LightPillar.beaconIntensity(Double.NaN), 0f)
+    }
+
+    @Test
+    fun `过渡段中点约等于半强度`() {
+        val mid = (LightPillar.BEACON_INSIDE_RADIUS_M + LightPillar.BEACON_FULL_RADIUS_M) / 2.0
+        // smoothstep 在 t = 0.5 处正好 0.5
+        assertEquals(0.5f, LightPillar.beaconIntensity(mid), 1e-6f)
+    }
+
     /** `requireNotNull` 而不是 JUnit 的 `assertNotNull`：后者不返回非空值，拿不到后续断言的对象。 */
     private fun spanOrFail(
         hatchLocalYM: Double,

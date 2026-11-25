@@ -140,8 +140,8 @@ class FlightReadoutsTest {
                 warpDistance = TargetDistance.LightYears(1.2),
                 warpAngleDegrees = 75f,
             )
-        assertEquals("1.2 ly · 偏 75°（在视野外，需自行转向）", snapshot.warpDetail(chinese))
-        assertEquals("1.2 ly · Off 75° (out of view, turn to face)", snapshot.warpDetail(english))
+        assertEquals("1.2 ly · 偏 75°（在视野外）", snapshot.warpDetail(chinese))
+        assertEquals("1.2 ly · Off 75° (out of view)", snapshot.warpDetail(english))
     }
 
     @Test

@@ -51,11 +51,17 @@ enum class SurfacePhase {
  * @param altitudeM 船正下方**离接触面**的高度（米，见 `SurfaceContact.sample`）
  * @param tiltDegrees 船底与当地水平面的夹角（度，0 = 完全水平）
  * @param siteReady 脚下足迹的 37 点判定是不是 `READY`（可降落）
+ * @param lateralErrorM 船正下方那一点到**请求落点**的大圆距离（米）；
+ *   `NaN` = 这次接近没有请求落点（手动降落 / 调试摆位），横向对准整段跳过
+ * @param bodyRadiusM 脚下天体的**半径**（米）：横向对准的扫掠限速要它算可见地面直径。
+ *   `NaN` = 未知 ⇒ 横向只走反应律（与加扫掠限速之前一致）
  */
 data class SurfaceTelemetry(
     val altitudeM: Double,
     val tiltDegrees: Double,
     val siteReady: Boolean,
+    val lateralErrorM: Double = Double.NaN,
+    val bodyRadiusM: Double = Double.NaN,
 )
 
 /**
@@ -221,6 +227,34 @@ class SurfaceApproach {
     }
 
     /**
+     * **恢复到已停靠**（回舱 / 重启读档时用，`P4-D6d-2`）。
+     *
+     * ## 为什么这不是"跳过降落"
+     *
+     * 这里一个位移都不做：船位由存档里的 `systemPositionAu` 直接给（就是原先停靠的那个
+     * 5 m 落点），本方法只把**状态机**摆回它当时所在的位置。所以画面不会出现
+     * "从 100 m 降下来"的过程 —— 也不该出现，玩家是在舱内、原本就停在那片地上。
+     *
+     * 与 [hoverAt] / [cancel] 的分工：那两个是"改变正在进行的流程"，本方法是"流程本来
+     * 就停在这里"。因此**只在 IDLE 时受理**：已经有接近流程在跑时说明调用方拿错了状态源，
+     * 静默改写会让两套状态互相覆盖（`modular-decoupling.mdc` 的单一所有者）。
+     *
+     * @return 是否真的切到了 [SurfacePhase.DOCKED]；已经在 DOCKED（重复调用）或流程
+     *   正在进行时返回 `false`
+     */
+    fun restoreDocked(): Boolean {
+        if (phase == SurfacePhase.DOCKED) return true
+        if (phase != SurfacePhase.IDLE) return false
+        phase = SurfacePhase.DOCKED
+        phaseElapsedSeconds = 0.0
+        levelHeldSeconds = 0.0
+        holdAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M
+        hoverAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M
+        phaseBeforeHover = null
+        return true
+    }
+
+    /**
      * **取证悬停**：切到 [SurfacePhase.HOVER]，把离地高度慢慢走到 [altitudeM]。
      *
      * ## 为什么不是一个"直接摆位"的调试入口
@@ -292,6 +326,25 @@ class SurfaceApproach {
             SurfacePhase.IDLE -> Unit
 
             SurfacePhase.APPROACH -> {
+                // 落点对准（BUG-0191）：还有横向偏差时**保持当前高度先横移**，
+                // 对上了再下降。理由：下降段是沿径向摆位，一旦开始下降，
+                // 落点就被钉在"开始下降那一刻正下方" —— 再也不会变。
+                val lateralErrorM = telemetry.lateralErrorM
+                if (lateralErrorM.isFinite() && lateralErrorM > ALIGN_TOLERANCE_M) {
+                    val altitudeForCapM = if (altitudeM.isFinite()) altitudeM else holdAltitudeM
+                    return command(
+                        // 高度保持不变：读数为 NaN 时退回进入接近时的高度，不凭空造一个数
+                        targetAltitudeM = altitudeForCapM,
+                        // 反应律与扫掠律取小（`LateralSweepLaw`）：残差大时压住"地面刷屏"。
+                        lateralSpeedM =
+                            LateralSweepLaw.cappedSpeedM(
+                                remainingM = lateralErrorM,
+                                altitudeM = altitudeForCapM,
+                                bodyRadiusM = telemetry.bodyRadiusM,
+                            ),
+                        levelAttitude = false,
+                    )
+                }
                 val remainingM = altitudeM - LEVEL_ALTITUDE_M
                 if (!remainingM.isFinite() || remainingM <= ARRIVAL_EPSILON_M) {
                     enter(SurfacePhase.LEVEL)
@@ -308,6 +361,22 @@ class SurfaceApproach {
             }
 
             SurfacePhase.LEVEL -> {
+                // 落点对准（BUG-0191，低空入口）：如果是因为"进入接近时本来就不高于 200 m"
+                // 直接进了 LEVEL，落点还差很远，也要先在同一高度横移对上去，否则
+                // 扫描段一漂、下降段一落，最终落点就差出几十上百公里。
+                val lateralErrorM = telemetry.lateralErrorM
+                if (lateralErrorM.isFinite() && lateralErrorM > ALIGN_TOLERANCE_M) {
+                    return command(
+                        targetAltitudeM = holdAltitudeM,
+                        lateralSpeedM =
+                            LateralSweepLaw.cappedSpeedM(
+                                remainingM = lateralErrorM,
+                                altitudeM = holdAltitudeM,
+                                bodyRadiusM = telemetry.bodyRadiusM,
+                            ),
+                        levelAttitude = true,
+                    )
+                }
                 val tilt = telemetry.tiltDegrees
                 if (tilt.isFinite() && tilt <= LEVEL_TOLERANCE_DEGREES) {
                     levelHeldSeconds += dt
@@ -483,5 +552,15 @@ class SurfaceApproach {
 
         /** 到位判据（米）：1 cm，与 `SurfaceContact.FLOOR_COMPARE_TOLERANCE_M` 同量级。 */
         private const val ARRIVAL_EPSILON_M: Double = 0.01
+
+        /**
+         * 落点对准的收敛判据（米，地表大圆距离）。
+         *
+         * 取 100 m 的理由：比它更小的偏差在行星尺度上没有叙事意义（地球 100 m ≈ 0.0009°），
+         * 而扫描段本来还会横向漂最多 1.2 km 去找平地。
+         * 下限不能取 0：`ReactionSpeedLaw` 的速度下限是 1 m/s，最后几十米会拖很久；
+         * 取 100 m 时尾段只多约 5 s（100 m 从 20 m/s 指数收敛）。
+         */
+        private const val ALIGN_TOLERANCE_M: Double = 100.0
     }
 }
