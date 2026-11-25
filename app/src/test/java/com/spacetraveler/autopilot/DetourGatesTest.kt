@@ -254,4 +254,36 @@ class DetourGatesTest {
         assertNull(course.gateDirectionUnit)
         assertEquals(0, course.legsFlown)
     }
+
+    /**
+     * 承诺：门一旦算出，船头转向门之后 `clamped` 必然变回 false（夹角从 155° 掉到 77°），
+     * 这一帧**不许**撤销门。模拟器实测（2026-11-25）就是在这里失守的：
+     * 门被清 → 船拉回直线 → 超巡一帧飞过 40 081 km 的门，3 s 后到了 0.40 AU。
+     */
+    @Test
+    fun `状态机转向门之后不再夹取也继续飞门`() {
+        val course = DetourCourse()
+        val target = dir(0.0, 155.0)
+        val first = course.advance(dir(0.0, 0.0), target, clamped = true, distanceAu = 10.0, shellRadiusAu = 1.0, gateRadiusAu = 6.0)
+        val gate = first.gateDirectionUnit!!
+        // 船已转到门方向：与落点的夹角 77° < 80°，`WaypointAim` 不再夹取
+        val onGateHeading = course.advance(gate, target, clamped = false, distanceAu = 10.0, shellRadiusAu = 1.0, gateRadiusAu = 6.0)
+        assertEquals("门必须保持", gate, onGateHeading.gateDirectionUnit)
+        assertNull(onGateHeading.newLeg)
+        assertEquals(1, course.legsFlown)
+    }
+
+    /** 到门之后剩余角已进安全锥：清门并交给直线瞄准（不再生成第三段）。 */
+    @Test
+    fun `状态机末段到门后清门`() {
+        val course = DetourCourse()
+        val target = dir(0.0, 155.0)
+        val first = course.advance(dir(0.0, 0.0), target, clamped = true, distanceAu = 10.0, shellRadiusAu = 1.0, gateRadiusAu = 6.0)
+        val gate = first.gateDirectionUnit!!
+        // 分离已收到 77°：到门后直接下降，不生成第二段
+        val arrived = course.advance(gate, target, clamped = false, distanceAu = 6.0, shellRadiusAu = 1.0, gateRadiusAu = 6.0)
+        assertNull(arrived.gateDirectionUnit)
+        assertNull(arrived.newLeg)
+        assertEquals(1, course.legsFlown)
+    }
 }

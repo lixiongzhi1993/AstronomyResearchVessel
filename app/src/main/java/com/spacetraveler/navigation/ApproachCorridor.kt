@@ -134,4 +134,54 @@ object ApproachCorridor {
         }
         return if (requestedAu < 0.0) -magnitude else magnitude
     }
+
+    /**
+     * **到瞄准点**的总步长上限：与 [clampedStepAu] 同一条 10 s 到站律，但**不看方向**。
+     *
+     * ## 为什么天体只需要闭合分量、瞄准点却要总步长
+     *
+     * 天体是"撞上去才算输"，横着掠过没有任何代价，所以 [clampedStepAu] 只压闭合分量。
+     * 瞄准点不一样：这条航路要求"下一帧还在往它走"，而超巡的**速度与船头刚性耦合**
+     * （速度 = 船头 × 档位速度，见 `status` 读数）。于是"转身"在大速度下等于**瞬移**：
+     *
+     * ```
+     * 2026-11-25 模拟器：船到门后要转身 154°，偏差从 1° 跳到 154.5°，
+     * 这 2 s 里沿旧船头方向飞了 0.16 AU，第 14 s 到 1.386 AU —— 再被走廊拉回。
+     * ```
+     *
+     * 用同一条律把**总步长**也压成 `d(1 − e^(−Δt/10))`，转身期间到瞄准点的距离最坏按
+     * `e^(t/10)` 增长，几秒的转身只放大到 1–2 倍，不会变成跨 AU 的跳变。
+     *
+     * ## 为什么不会卡死交接
+     *
+     * 交接判据看的是**到天体中心的距离**（`≤ 1.02 × 接近壳`），不是 `d_aim`。
+     * 瞄准点在壳面上，`d_aim → 0` 时球心距还在 1.02 壳之外，交接照样触发
+     * （地球量级：从 6×壳 走到 1.02×壳 约 16 s）。
+     *
+     * ## 输入不合法时原样返回（限速器，不是闸门）
+     *
+     * @param stepAu 本帧原始位移（AU，可正可负）
+     * @param aimPointAu 当前瞄准点（AU，系内局部坐标）
+     * @param shipAu 本帧起点船位（AU，系内局部）
+     * @param deltaSeconds 帧时长（秒）
+     * @return 限速后的位移（AU，与 [stepAu] 同号）
+     */
+    fun cappedStepTowardAim(
+        stepAu: Double,
+        aimPointAu: DoubleVec3,
+        shipAu: DoubleVec3,
+        deltaSeconds: Double,
+    ): Double {
+        if (stepAu == 0.0 || !stepAu.isFinite()) return stepAu
+        if (!(deltaSeconds > 0.0) || !deltaSeconds.isFinite()) return stepAu
+        val dx = aimPointAu.x - shipAu.x
+        val dy = aimPointAu.y - shipAu.y
+        val dz = aimPointAu.z - shipAu.z
+        val distance = sqrt(dx * dx + dy * dy + dz * dz)
+        if (!distance.isFinite() || distance <= 0.0) return stepAu
+        val decay = exp(-deltaSeconds / TIME_TO_IMPACT_SECONDS)
+        if (!decay.isFinite() || decay >= 1.0) return stepAu
+        val allowedMagnitude = distance * (1.0 - decay)
+        return if (abs(stepAu) <= allowedMagnitude) stepAu else if (stepAu < 0.0) -allowedMagnitude else allowedMagnitude
+    }
 }

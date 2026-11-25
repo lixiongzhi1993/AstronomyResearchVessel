@@ -49,7 +49,7 @@
 | `app/src/main/java/com/spacetraveler/autopilot/LateralSweepLaw.kt` | 横向限速, 可见地面直径, 地平线, 高度越高允许越快, 二十秒扫完, 与反应律取小, 低空自动让位, 半径未知退回, 与帧率无关, 速度上限随尺度 | 贴着天体表面横向移动时的限速律：上限 = 可见地面直径 / 20 s，与 `ReactionSpeedLaw` 取小；只在残差异常大时生效，低空自动让位给反应律。 |
 | `app/src/main/java/com/spacetraveler/autopilot/RouteWaypointCheck.kt` | 航线航点校验, 活星体表, 名字或 id 命中, 跃迁后起不来, 母星系星表写死, 第一个未知航点, 纯函数, 不判能不能飞 | 把「航线里每个航点能否按名字 / id 在当前行星系活星体表命中」抽成一条纯判定，`route start` 用它代替写死的母星系星表（BUG-0178）；不判断可达性，那不归它管。 |
 | `app/src/main/java/com/spacetraveler/autopilot/WaypointAim.kt` | 巡航瞄落点, 接近壳点, 偏轴, 安全锥, 夹到八十度, 硬顶八十九度, 大圆弧夹取, 不穿模, 退化与对跖不出NaN, 纯几何 | 系内接近的转向目标：从"天体中心"改成"落点方向上的接近壳点"，偏轴超过安全锥时沿大圆弧夹住 —— 允许瞄不准，不许穿模。 |
-| `app/src/main/java/com/spacetraveler/autopilot/DetourGates.kt` | 背面落点, 绕行航路, 绕行门, 静态门, 六倍接近壳, 单段七十八度, 到门判据, 角度加半径带, 极限环, 两段上限, 末段相切, 不穿壳, 状态机, DetourCourse, 换段, 清门, 段数只增不减, 纯几何 | 背面落点的绕行门规划：夹取式瞄准是极限环（瞄准点跟着船头转），改成静态门 + 最多两段直线；门半径 6×壳由"末段在落点处相切"反推，到门要求角度与高度同时成立；`DetourCourse` 是门 / 段数的唯一所有者（组合根只打日志）。 |
+| `app/src/main/java/com/spacetraveler/autopilot/DetourGates.kt` | 背面落点, 绕行航路, 绕行门, 静态门, 六倍接近壳, 单段七十八度, 到门判据, 角度加半径带, 极限环, 两段上限, 末段相切, 不穿壳, 状态机, DetourCourse, 换段, 清门, 段数只增不减, 纯几何, 门必须飞到, 承诺, 转向后继续飞门, 每帧重新论证 | 背面落点的绕行门规划：夹取式瞄准是极限环（瞄准点跟着船头转），改成静态门 + 最多两段直线；门半径 6×壳由"末段在落点处相切"反推，到门要求角度与高度同时成立；`DetourCourse` 是门 / 段数的唯一所有者（组合根只打日志），并且**门一旦算出就必须飞到**（`clamped` 只在起段时参与判定，船转向之后不再撤销门）。 |
 | `app/src/main/java/com/spacetraveler/autopilot/RouteDraft.kt` | 航线草稿, 加入锁定目标, 追加不去重, 再飞回来, 移除越界原样返回, 清空, 存盘文本, 坏文本整份当没有, 不可变, 不启动执行器 | 玩家在导航页一点点拼出来、还没开始跑的那条航线：只描述想飞什么、不启动任何东西；每次编辑返回新实例，文本编解码复用 `RoutePlan`。 |
 | `app/src/main/java/com/spacetraveler/autopilot/RouteRunInfo.kt` | 执行快照, 只读, 人读序号从一, 草稿下标, 跳过几次, 提前结束原因, 已跳过下标, 相等不触发重组, 不推进状态 | 每帧末尾把 `RouteRunner` 抽成不可变快照给导航页订阅：界面只消费数值，不读阶段机、也改不了阶段。 |
 
@@ -224,7 +224,7 @@
 
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
-| `app/src/main/java/com/spacetraveler/navigation/ApproachCorridor.kt` | 接近走廊, 逼近减速, 一帧穿过星球, 闭合速度, 10 秒到撞, 退出壳, 径向分量, 倒车保号, 帧率无关, 纯函数 | 逼近段限速：每帧闭合量 ≤ `d·(1−e^(−Δt/10s))`，对船头行进锥内的每颗天体取最小（纯函数，不碰 SDK） |
+| `app/src/main/java/com/spacetraveler/navigation/ApproachCorridor.kt` | 接近走廊, 逼近减速, 一帧穿过星球, 闭合速度, 10 秒到撞, 退出壳, 径向分量, 倒车保号, 帧率无关, 纯函数, 瞄准点总步长, 目标点限速, 转身瞬移, 绕行门, cappedStepTowardAim | 逼近段限速：每帧闭合量 ≤ `d·(1−e^(−Δt/10s))`，对船头行进锥内的每颗天体取最小（纯函数，不碰 SDK）。**另有 `cappedStepTowardAim`**：航点飞行时对"到当前瞄准点的总步长"压同一条律（不看方向），因为超巡速度与船头刚性耦合、转身在大速度下就是瞬移（BUG-0193 根因 C）。 |
 | `app/src/main/java/com/spacetraveler/navigation/FlightTelemetry.kt` | hud, 遥测, 快照, 读数, 跃迁面板, 升档进度, 已抵达小节, 仅前进提示, 重锁文案, 停靠结构, 观测距 | 驾驶 HUD 的一次性快照：**只存数值与状态**（距离 `TargetDistance` / 层级枚举 / `WarpStatus`），措辞交给 `readout` 包 |
 | `app/src/main/java/com/spacetraveler/navigation/FlightTelemetryReadouts.kt` | 遥测读数, 航程, 油门, 运动, 层级链, 跃迁头部, 跃迁细节, 抵达成员行, 锁定按钮, 进度条标签, 按语言渲染 | `FlightTelemetry` 的措辞扩展（`odometerReadout(texts)` / `warpHeadline(texts)` …），中文逐字复刻旧实现，英文复用同一套规则 |
 | `app/src/main/java/com/spacetraveler/navigation/adapter/SkyFlightRig.kt` | 天球, 姿态, 抖动, 旋转写反, 初始姿态, 水平正放, 银心, 大舷窗, 只读姿态导出 | 把 `skyRotation`（R）接到窗外天球的唯一转换处（抖动只叠在 R 上），与舷窗无关；开局 `Δ₀ = I`、`A₀ = 银心方向`、`R₀ = A₀⁻¹`（"窗外正前方是银心"与"模型水平正放"同时成立） |
@@ -512,7 +512,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/autopilot/LandingTargetGuardTest.kt` | 同名放行, 气巨挑到岩石天体拒绝, 无导航目标放行, 候选无名放行 | `LandingTargetGuard` 的锁：只有"导航目标 = 降落候选"才放行（BUG-0172） |
 | `app/src/test/java/com/spacetraveler/autopilot/LateralSweepLawTest.kt` | 可见地面直径随高度变大, 两百公里一百六十公里每秒, 大残差被压住, 小残差与反应律逐位一致, 低空让位不改变降落剖面, 半径未知退回, 非法几何返回NaN不是零 | 横向扫掠限速的回归锁：必须真的压住极端残差，同时日常情况与反应律逐位一致（否则降落标定被拖慢） |
 | `app/src/test/java/com/spacetraveler/autopilot/WaypointAimTest.kt` | 同向不夹, 三十度原样, 对跖夹到八十度, 一百二十度沿大圆弧夹取, 超过九十度硬顶八十九度, 退化输入不出NaN, 极点与对跖安全 | 巡航瞄准落点的回归锁：夹角在安全锥内必须直指落点，超出必须夹住且不穿模 |
-| `app/src/test/java/com/spacetraveler/autopilot/DetourGatesTest.kt` | 锥内不绕, 一百五十五度一段进锥, 正背面两段进锥, 门半径六倍, 到门角度加高度, 低空误触发被拦, 两门弦不低于两倍壳, 末段只在落点碰壳, 低空爬升不穿壳, 退化输入, 状态机同侧不绕, 到门换段, 进锥清门, 低空放弃, reset清段数 | 绕行航路的回归锁：几何不变式（门处剩余进锥、末段在落点相切、爬升段不穿壳）+ `DetourCourse` 生命周期（保持门不动、到门换段、进锥清门、段数只增不减） |
+| `app/src/test/java/com/spacetraveler/autopilot/DetourGatesTest.kt` | 锥内不绕, 一百五十五度一段进锥, 正背面两段进锥, 门半径六倍, 到门角度加高度, 低空误触发被拦, 两门弦不低于两倍壳, 末段只在落点碰壳, 低空爬升不穿壳, 退化输入, 状态机同侧不绕, 到门换段, 进锥清门, 低空放弃, reset清段数, 转向门后继续飞门, 末段到门清门, 承诺 | 绕行航路的回归锁：几何不变式（门处剩余进锥、末段在落点相切、爬升段不穿壳）+ `DetourCourse` 生命周期（保持门不动、到门换段、进锥清门、**转向门之后不再夹取也继续飞门**、段数只增不减） |
 | `app/src/test/java/com/spacetraveler/flight/AutoFacingTurnTest.kt` | 首帧加速, 一百八十度经过恒速段, 刹车角四点二度, 短角无恒速段, 收敛到死区不冲过头, 背离目标先刹住再反向, 非法输入命令停止, 轴位夹到正负一 | 四段剖面的回归锁：上限与斜坡不许被越过、长短角转向的段序列、刹车角反解、死区收敛 |
 | `app/src/test/java/com/spacetraveler/flight/AutoFacingGuidanceTest.kt` | 五个条件齐备, 缺一不接管, 目标在右正轴, 目标在左负轴, 正上方只给俯仰, 左转中目标在右先刹车, 轴位夹到正负一, 退化不转 | 自动朝向启停与两轴映射的回归锁：五条件缺一必须交回玩家、轴位符号、单帧不超过斜坡、退化输入不出 NaN |
 | `app/src/test/java/com/spacetraveler/flight/FlightSessionAutoFacingTest.kt` | 推越界档自动转向, 玩家偏航被闸住, 松杆立刻交回, 跃迁启动后让位, 地表流程占用不接管 | 自动朝向接线的回归锁：会话里真的接管、真的闸住玩家输入、真的在松杆 / 跃迁启动 / 外部占用时交回 |
@@ -546,7 +546,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/flight/TierControllerTest.kt` | 状态机单测, 升档条件, 降档, 充能 | 档位迁移规则 |
 | `app/src/test/java/com/spacetraveler/flight/TierControlModeTest.kt` | 档位控制形态, 自动降档被挡, 只有 LOCKED 挡自动, HOLD 不挡, AUTO 不挡, 枚举无状态 | 锁住"只有 `LOCKED` 才挡自动升降档"这一条：`HOLD` 与 `AUTO` 的 `automaticTierChangeBlocked` 必须为 false（把 `HOLD` 做成半锁的回归会在这里红） |
 | `app/src/test/java/com/spacetraveler/math/Vec3Test.kt` | 向量单测, 点积, 叉乘 | Vec3 基础运算 |
-| `app/src/test/java/com/spacetraveler/navigation/ApproachCorridorTest.kt` | 接近走廊单测, 一帧穿过星球, BUG-0130, 十秒到撞, 4度全速不穿壳, 倒车保号, 多天体取最小, 帧率无关, 非法输入 | BUG-0130 的行为锁（13 例）：全速正面逼近不得单帧穿过天体、4° 全速不得穿出退出壳、背离/横穿必须原样放行、倒车保号且限速、多天体取最紧一档、30/120 fps 同轨迹、NaN/零距离不抛 |
+| `app/src/test/java/com/spacetraveler/navigation/ApproachCorridorTest.kt` | 接近走廊单测, 一帧穿过星球, BUG-0130, 十秒到撞, 4度全速不穿壳, 倒车保号, 多天体取最小, 帧率无关, 非法输入, 瞄准点总步长, 背对瞄准点, 转身瞬移, 三秒背离放大 | BUG-0130 的行为锁（13 例）：全速正面逼近不得单帧穿过天体、4° 全速不得穿出退出壳、背离/横穿必须原样放行、倒车保号且限速、多天体取最紧一档、30/120 fps 同轨迹、NaN/零距离不抛；另 5 例锁 BUG-0193：到瞄准点的总步长（背对 / 侧向 / 上限内放行 / 瞄准点上放行 / 3 s 背离放大 < 1.5 倍） |
 | `app/src/test/java/com/spacetraveler/navigation/SkyFlightRigTest.kt` | 天球方向单测, 写反, 抖动, 银心, 初始姿态水平正放, 安装基准, 画面等价 | 天球旋转方向（写反整个飞行体验就是反的）+ 开局姿态水平正放与"窗外正前方仍是银心"的等价性 |
 | `app/src/test/java/com/spacetraveler/navigation/StarDustFieldTest.kt` | 星尘单测, Stage流向, 亮度, 长度档, 回收, 窗裁剪上限 | P1 世界场不变量：流向 / 亮度 / 档位长度 / 前窗裁剪 |
 | `app/src/test/java/com/spacetraveler/navigation/StarDustRigTest.kt` | 多窗单测, 流向投影, Delta标脏, 侧窗翻滚上下, 残转轴, 烘完残余为零, 条数恒定, 重生聚簇回归 | P1 跨窗：`Δ` 脏刷新 / 侧窗纯滚无前后 / 残转轴 / 烘序与重生分布的回归锁 |

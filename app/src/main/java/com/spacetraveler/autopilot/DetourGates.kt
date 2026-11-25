@@ -43,6 +43,8 @@ data class DetourDecision(
  * ## 不变式
  *
  * - 门一旦算出就**不再跟着船头转**（`gateDirectionUnit` 只在换段 / 清门时改）；
+ * - 门一旦算出就**必须飞到**：`clamped` 只在"起第一段"时参与判定，之后不再看它
+ * （见 [advance] 的"承诺"一节）；
  * - `legsFlown` 只增不减（除 [reset]）：读到它就知道这个航点绕过几段；
  * - 任何"不需要绕行"的帧都会清门，但**不清段数**（读数与到达日志还要用它）。
  */
@@ -65,7 +67,16 @@ class DetourCourse {
     /**
      * 推进一帧。
      *
-     * @param clamped `WaypointAim` 是否判定为夹取（落点在安全锥外）
+     * ## 承诺（2026-11-25 模拟器实测后补）
+     *
+     * `clamped` **只在"起第一段"时**参与判定。门一旦算出，就必须飞到门，之后不再看它。
+     *
+     * 为什么：`clamped` 是"**当前船头** vs 落点"的夹角。船朝门转过去之后，夹角从 155° 掉到
+     * 78° 的补角 ≈ 77°，`WaypointAim` 立刻判定"不再夹取" —— 实测（`emulator-5554`）
+     * 门在第一帧之后就被撤销，绕行等于没生效，船转回直线并被超巡带着冲到 1.4 AU。
+     * 判定"还欠不欠绕行"是**起段时**的问题，不是每帧的问题。
+     *
+     * @param clamped `WaypointAim` 是否判定为夹取（落点在安全锥外）；只在没有门时生效
      * @param distanceAu 船到天体中心的距离（AU）
      * @param shellRadiusAu 接近壳半径（AU）
      * @param gateRadiusAu 门半径（AU，[DetourGates.gateRadiusAu]）
@@ -78,26 +89,34 @@ class DetourCourse {
         shellRadiusAu: Double,
         gateRadiusAu: Double,
     ): DetourDecision {
-        val needed =
-            targetDirectionUnit != null &&
-                clamped &&
+        val target = targetDirectionUnit
+        val usable =
+            target != null &&
                 gateRadiusAu.isFinite() &&
                 shellRadiusAu.isFinite() &&
-                distanceAu > shellRadiusAu * DetourGates.MIN_CORRIDOR_DISTANCE_SHELL_MULTIPLE
-        if (!needed) {
-            // 分离角已收进安全锥 / 太靠近壳：清门但保留段数（读数与到达日志要用）
+                distanceAu.isFinite()
+        if (!usable) {
             gateDirectionUnit = null
             return DetourDecision(gateDirectionUnit = null, newLeg = null)
         }
-        val target = targetDirectionUnit ?: return DetourDecision(null, null)
+        // 太靠近壳：横向残差本来就归地表接近段，爬升到 6×壳 不划算（也不安全）
+        if (distanceAu <= shellRadiusAu * DetourGates.MIN_CORRIDOR_DISTANCE_SHELL_MULTIPLE) {
+            gateDirectionUnit = null
+            return DetourDecision(gateDirectionUnit = null, newLeg = null)
+        }
         val existing = gateDirectionUnit
-        if (existing != null &&
-            !DetourGates.isGateReached(shipDirectionUnit, existing, distanceAu, gateRadiusAu)
-        ) {
-            return DetourDecision(gateDirectionUnit = existing, newLeg = null)
+        if (existing != null) {
+            // 已承诺飞这道门：不看 `clamped`，飞到门为止
+            if (!DetourGates.isGateReached(shipDirectionUnit, existing, distanceAu, gateRadiusAu)) {
+                return DetourDecision(gateDirectionUnit = existing, newLeg = null)
+            }
+        } else if (!clamped) {
+            // 没有门、也不需要绕行：清门但保留段数（读数与到达日志要用）
+            return DetourDecision(gateDirectionUnit = null, newLeg = null)
         }
         val leg = DetourGates.nextLeg(shipDirectionUnit, target, legsFlown + 1)
         if (leg == null) {
+            // 分离角已收进安全锥：本航点的绕行到此为止
             gateDirectionUnit = null
             return DetourDecision(gateDirectionUnit = null, newLeg = null)
         }

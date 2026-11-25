@@ -1380,6 +1380,29 @@ class PortholeEditorHost(context: Context) {
      */
     private val waypointDetour = DetourCourse()
 
+    /**
+     * 当前绕行门在**系内局部坐标**里的绝对位置（AU）；`null` = 没有门。
+     *
+     * 用途：喂给接近走廊（[ApproachCorridor]）当"虚拟天体"。
+     *
+     * 为什么必须给：走廊只限"往天体收"的闭合速度；门在天体**外侧**，从壳内飞向门是
+     * **往外**飞，完全没有限速。模拟器实测（2026-11-25）船跨过 `2×接近壳` 就翻超巡
+     * 26 246 888 km/s，40 081 km 处的门一帧就飞过去了（1 s 后已到 0.00034 AU，
+     * 3 s 后 0.40 AU）。把门当成"目标点"喂进同一条 10 s 到站限速律之后，
+     * 绕行段变成一段看得见的指数逼近，而且不新增任何控制律。
+     */
+    private var waypointCorridorGatePointAu: DoubleVec3? = null
+
+    /**
+     * 当前**瞄准点**在系内局部坐标里的绝对位置（AU）；`null` = 没有在飞航点。
+     *
+     * 绕行门、落点壳点、球心都可能成为瞄准点，所以它比 [waypointCorridorGatePointAu] 更宽：
+     * 那一项只给"门当虚拟天体"的闭合限速用，这一项给"到瞄准点的**总步长**"限速用。
+     * 见 [ApproachCorridor.cappedStepTowardAim]：超巡速度与船头刚性耦合，拐弯在大速度下
+     * 就是瞬移，只压"往天体收"的分量挡不住转身那几秒（实测 2 s 飞了 0.16 AU）。
+     */
+    private var waypointAimPointAu: DoubleVec3? = null
+
     /** 本航点已经飞过的绕行段数（0 = 不需要绕行）；只给读数与日志用。 */
     private val waypointCorridorLegsFlown: Int
         get() = waypointDetour.legsFlown
@@ -1391,6 +1414,8 @@ class PortholeEditorHost(context: Context) {
     /** 绕行状态清零：换航点 / 取消 / 到达时调用（门与段数一起清，避免读到上一个航点的段数）。 */
     private fun clearWaypointCorridor() {
         waypointDetour.reset()
+        waypointCorridorGatePointAu = null
+        waypointAimPointAu = null
     }
 
     /** 落点对准日志的上一行时间（纳秒，`System.nanoTime`）；0 = 本段还没打过。 */
@@ -13023,6 +13048,13 @@ class PortholeEditorHost(context: Context) {
         val aimXAu = geometry.centerAu.x + (steerUnit?.x ?: 0.0) * steerRadiusAu
         val aimYAu = geometry.centerAu.y + (steerUnit?.y ?: 0.0) * steerRadiusAu
         val aimZAu = geometry.centerAu.z + (steerUnit?.z ?: 0.0) * steerRadiusAu
+        // 门的位置同时交给接近走廊当"虚拟天体"：门在天体外侧，往外飞时天体闭合量为负，
+        // 走廊不会限速（实测一帧就飞过门）。不喂这一项，绕行段必然刹不住。
+        waypointCorridorGatePointAu =
+            if (gateDirection != null) DoubleVec3(aimXAu, aimYAu, aimZAu) else null
+        // 瞄准点本身（门 / 落点壳点 / 球心）：给"到瞄准点的总步长"限速用。
+        // 只限"往天体收"拦不住转身那几秒 —— 超巡速度跟着船头走，转身就是瞬移。
+        waypointAimPointAu = DoubleVec3(aimXAu, aimYAu, aimZAu)
         val ax = aimXAu - cruise.xAu
         val ay = aimYAu - cruise.yAu
         val az = aimZAu - cruise.zAu
@@ -13249,25 +13281,41 @@ class PortholeEditorHost(context: Context) {
                     forwardKmPerSecond = forwardKmPerSecond,
                     deltaSeconds = deltaSeconds.toDouble(),
                 )
-            // 接近走廊（A1）：按"到最近天体的闭合速度 ≤ 距离 ÷ 10 s"限速。
+            // 接近走廊（A1）：按"到目标点的闭合速度 ≤ 距离 ÷ 10 s"限速。
             // 没有它，超巡一帧位移约 10⁶ km（≈78 个地球直径），会直接穿过退出壳
             // 到地表以下再被刷回 —— 那是救援，不是降落（见 `ApproachCorridor` 类注释）。
+            // 天体之后还要追加当前**绕行门**：门在天体外侧，往外飞时"到天体的闭合量"为负，
+            // 走廊对这一段本来完全不限速（实测一帧飞过门、3 s 到 0.40 AU）。门也是目标点，
+            // 用同一条 10 s 到站律，绕行段就成了一可见的指数逼近。
+            val corridorTargets =
+                buildList(planetCenters.size + moonEntries.size + 2) {
+                    add(DoubleVec3.ZERO)
+                    addAll(planetCenters)
+                    moonEntries.forEach { (_, center) -> add(center) }
+                    waypointCorridorGatePointAu?.let { add(it) }
+                }
             val corridorAu =
                 ApproachCorridor.clampedStepAu(
                     requestedAu = requestedAu,
                     headingLocal = headingLocal,
                     shipAu = DoubleVec3(cruise.xAu, cruise.yAu, cruise.zAu),
-                    bodyCentersAu =
-                        buildList(planetCenters.size + moonEntries.size + 1) {
-                            add(DoubleVec3.ZERO)
-                            addAll(planetCenters)
-                            moonEntries.forEach { (_, center) -> add(center) }
-                        },
+                    bodyCentersAu = corridorTargets,
                     deltaSeconds = deltaSeconds.toDouble(),
                 )
+            // 到瞄准点的**总步长**也压同一常数：只限"往天体收"挡不住转身那几秒，
+            // 超巡速度跟着船头走，拐个 154° 就从 0.00035 AU 飞到 0.167 AU（实测）。
+            val aimCappedAu =
+                waypointAimPointAu?.let { aimPoint ->
+                    ApproachCorridor.cappedStepTowardAim(
+                        stepAu = corridorAu,
+                        aimPointAu = aimPoint,
+                        shipAu = DoubleVec3(cruise.xAu, cruise.yAu, cruise.zAu),
+                        deltaSeconds = deltaSeconds.toDouble(),
+                    )
+                } ?: corridorAu
             val stepAu =
                 SystemCruiseState.gravityWellCappedStepAu(
-                    requestedAu = corridorAu,
+                    requestedAu = aimCappedAu,
                     distanceToStarAu = cruise.distanceToStarAu(),
                     arrivalDistanceAu = arrivalAu,
                     deltaSeconds = deltaSeconds.toDouble(),

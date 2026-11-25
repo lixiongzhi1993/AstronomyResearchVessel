@@ -314,4 +314,128 @@ class ApproachCorridorTest {
             0.0,
         )
     }
+
+    // ---- 到瞄准点的总步长（2026-11-25 模拟器实测后补：转身在大速度下就是瞬移） ----
+
+    /**
+     * 背对瞄准点时的超巡步长也必须被压住。
+     *
+     * 缺陷现场（2026-11-25）：船到绕行门之后要转身 154° 去瞄落点，这 2 s 沿旧船头
+     * 飞了 0.16 AU、第 14 s 到 1.386 AU。旧的 [ApproachCorridor.clampedStepAu] 对此
+     * **完全不限**（闭合余弦为负），所以必须另有一条"到瞄准点的总步长"限制。
+     */
+    @Test
+    fun `背对瞄准点时总步长也压到十秒到站律`() {
+        val aimDistanceAu = 0.0003
+        val aim = DoubleVec3(0.0, 0.0, -aimDistanceAu) // 船后
+        val requested = supercruiseAuPerSecond * frame
+
+        val step =
+            ApproachCorridor.cappedStepTowardAim(
+                stepAu = requested,
+                aimPointAu = aim,
+                shipAu = DoubleVec3.ZERO,
+                deltaSeconds = frame,
+            )
+
+        val allowed = aimDistanceAu * (1.0 - Math.exp(-frame / ApproachCorridor.TIME_TO_IMPACT_SECONDS))
+        assertEquals("背对时也要压到同一上限", allowed, step, allowed * 1e-6)
+        assertTrue("原请求位移必须远大于上限（否则用例没意义）", requested > allowed * 100.0)
+    }
+
+    /** 侧向（纯横向）也不许放行：任何方向走太远都是瞬移。 */
+    @Test
+    fun `侧向飞离瞄准点时同样限速`() {
+        val aimDistanceAu = 0.0003
+        val aim = DoubleVec3(aimDistanceAu, 0.0, 0.0)
+        val requested = supercruiseAuPerSecond * frame
+
+        val step =
+            ApproachCorridor.cappedStepTowardAim(
+                stepAu = requested,
+                aimPointAu = aim,
+                shipAu = DoubleVec3.ZERO,
+                deltaSeconds = frame,
+            )
+
+        val allowed = aimDistanceAu * (1.0 - Math.exp(-frame / ApproachCorridor.TIME_TO_IMPACT_SECONDS))
+        assertEquals(allowed, step, allowed * 1e-6)
+    }
+
+    /** 请求位移本来就在上限内：原样放行（不倒车、不改方向）。 */
+    @Test
+    fun `请求位移在上限内原样放行`() {
+        val aim = DoubleVec3(0.0, 0.0, 1.0)
+        val requested = 1e-9
+        assertEquals(
+            requested,
+            ApproachCorridor.cappedStepTowardAim(requested, aim, DoubleVec3.ZERO, frame),
+            0.0,
+        )
+        val backward = -1e-9
+        assertEquals(
+            backward,
+            ApproachCorridor.cappedStepTowardAim(backward, aim, DoubleVec3.ZERO, frame),
+            0.0,
+        )
+    }
+
+    /**
+     * 极限：已经在瞄准点上时没有"剩余距离"可限，原样放行（限速器不是闸门）；
+     * 非法输入同样原样返回。
+     *
+     * 交接判据看的是**到天体中心**的距离（`≤ 1.02 × 接近壳`），不是 `d_aim`；
+     * 瞄准点在壳面上，交接时 `d_aim` 还有约 0.2 壳，所以这里不会卡死交接。
+     */
+    @Test
+    fun `瞄准点上原样放行且非法输入原样返回`() {
+        val aim = DoubleVec3(0.0, 0.0, 0.0)
+        assertEquals(
+            1e-6,
+            ApproachCorridor.cappedStepTowardAim(1e-6, aim, DoubleVec3.ZERO, frame),
+            0.0,
+        )
+        assertEquals(
+            -1e-6,
+            ApproachCorridor.cappedStepTowardAim(-1e-6, aim, DoubleVec3.ZERO, frame),
+            0.0,
+        )
+        val validAim = DoubleVec3(0.0, 0.0, 1.0)
+        assertEquals(
+            1.0,
+            ApproachCorridor.cappedStepTowardAim(1.0, validAim, DoubleVec3.ZERO, 0.0),
+            0.0,
+        )
+        assertEquals(
+            Double.NaN,
+            ApproachCorridor.cappedStepTowardAim(Double.NaN, validAim, DoubleVec3.ZERO, frame),
+            0.0,
+        )
+    }
+
+    /** 转身期间到瞄准点的距离最多按 `e^(t/T)` 放大：3 s 的转身不许放大到 1.5 倍以上。 */
+    @Test
+    fun `转身三秒内到瞄准点的距离放大不超过一点五倍`() {
+        val aimDistanceAu = 0.0003
+        val aim = DoubleVec3(0.0, 0.0, -aimDistanceAu)
+        val dt = frame
+        var travelledAwayAu = 0.0
+        var elapsed = 0.0
+        while (elapsed < 3.0) {
+            val step =
+                ApproachCorridor.cappedStepTowardAim(
+                    stepAu = supercruiseAuPerSecond * dt,
+                    aimPointAu = aim,
+                    shipAu = DoubleVec3(0.0, 0.0, travelledAwayAu),
+                    deltaSeconds = dt,
+                )
+            travelledAwayAu += step
+            elapsed += dt
+        }
+        val finalDistanceAu = aimDistanceAu + travelledAwayAu
+        assertTrue(
+            "3 s 背离后到瞄准点的距离 ${finalDistanceAu / aimDistanceAu} 倍，必须 < 1.5 倍",
+            finalDistanceAu < aimDistanceAu * 1.5,
+        )
+    }
 }
