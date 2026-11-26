@@ -14335,6 +14335,20 @@ class PortholeEditorHost(context: Context) {
                 contactBodyLabel = null
                 contactAltitudeM = 0.0
                 contactHalfAngleDegrees = 0f
+                // **本帧到此 return**，走不到下面的天体聚合 ⇒ 干扰读数与降落评估会停在
+                // 「离开那一刻」（BUG-0214 实测：起飞后立刻跃迁，`status` 一直报
+                // `干扰=是`、`landing status` 一直报 `离地=100 m 天体=地球`，
+                // 座舱里还画着那颗已经销毁的天体的逃逸圈）。所以这里显式归零：
+                // 不在这个系里 = 没有天体在干扰，也没有脚下可落的地。
+                session.setSurfaceInterference(false, false)
+                updateLandingAssessment(
+                    bodyCenterAu = null,
+                    terrain = null,
+                    surfaceRadiusM = 0.0,
+                    upUnit = null,
+                    altitudeM = Double.NaN,
+                    label = null,
+                )
                 Log.i(
                     TAG_EDITOR_HOST,
                     "SYSTEM-DETACH: 已离开 ${system.id}（日距=${"%.1f".format(liveDistanceAu)}AU，" +
