@@ -186,6 +186,12 @@ ED 里相机固定在飞船上，飞船在宇宙里飞。
 - 点云用**一个 `MeshModel`**（顶点 + 顶点色）或 `MeshInstancesResource`，**不允许一星一实体**
 - 交互用射线 + 包围球，不用物理
 - 沙盘本身**不渲染真实天体**，只渲染点/线/图标（否则等于再开一个宇宙）
+- **点云层允许"空"**：当前取景下一个点都画不出（像素下限 / 抽样全被筛掉）是合法结果，
+  但"空"不等于"不建"。点云层只有唯一一条创建出口：`StarMapRig.createDotsLayer(view)`；
+  它由开局与 `requestDotsCreate` 共用，空云 / 建件失败 / 材质失败三条出口都写签名并打日志。
+  **任何时刻**只要取景变化到能画出点，最迟 2.5 s（`StarMapBuildPacer.CREATE_INTERVAL_NANOS`）内必须存在
+  `dotsEntity`，且同一份取景签名上不得重复发起生成（判据见 `starmap/StarMapRebuildGate.kt`，
+  回归锁 `StarMapRebuildGateTest`）。
 
 ### 2.5 实现状态（2026-11-13 起）
 

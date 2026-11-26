@@ -43,4 +43,37 @@ if ($HostName -eq "127.0.0.1") {
 
 $encoded = [System.Uri]::EscapeDataString($Command)
 $uri = "http://${HostName}:$Port/cmd?c=$encoded"
-(Invoke-WebRequest -UseBasicParsing -Uri $uri -TimeoutSec 8).Content
+
+# 被拒绝的指令回 400，但正文里就是原因 + 帮助。`Invoke-WebRequest` 在 400 上会先抛
+# WebException，如果只用 `(...).Content`，调用方看到的是 PowerShell 异常、正文被吞掉
+# （2026-11-27 排查 `nav target` 时踩过）。这里直接用 WebRequest，把正文取出来打印。
+# 退出码：200 → 0；被拒绝 → 1（脚本调用方据此判断，不要靠解析文本）。
+$request = [System.Net.WebRequest]::Create($uri)
+$request.Method = "GET"
+$request.Timeout = 8000
+try {
+    $response = $request.GetResponse()
+    $status = [int]$response.StatusCode
+    $reader = New-Object System.IO.StreamReader($response.GetResponseStream())
+    try {
+        $reader.ReadToEnd()
+    } finally {
+        $reader.Dispose()
+        $response.Dispose()
+    }
+    if ($status -ne 200) { exit 1 }
+} catch [System.Net.WebException] {
+    $failed = $_.Exception.Response
+    if ($null -eq $failed) {
+        Write-Output "error: $($_.Exception.Message)"
+        exit 1
+    }
+    $reader = New-Object System.IO.StreamReader($failed.GetResponseStream())
+    try {
+        $reader.ReadToEnd()
+    } finally {
+        $reader.Dispose()
+        $failed.Dispose()
+    }
+    exit 1
+}

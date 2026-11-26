@@ -1718,6 +1718,18 @@ class PortholeEditorHost(context: Context) {
      */
     private val landingDescentActive: Boolean get() = surfaceApproach.isActive
 
+    /**
+     * 读数用的「下降中」：只表示**正在向下移动**的阶段（[SurfacePhase.APPROACH] / [SurfacePhase.DESCENT]）。
+     *
+     * [landingDescentActive] 的口径是"阶段 ≠ IDLE"，含 `DOCKED`（已经停在 5 m）与 `TAKEOFF`（正在升空）。
+     * 拿它当"下降中"会让读数自相矛盾：2026-11-27 实测 `阶段=DOCKED 下降中=true`、
+     * `阶段=TAKEOFF 下降中=true`。逻辑侧仍然用 [landingDescentActive]（判"在流程里"），
+     * **读数**必须与阶段同名同义。
+     */
+    private val landingDescendingNow: Boolean
+        get() = surfaceApproach.phase == SurfacePhase.APPROACH ||
+            surfaceApproach.phase == SurfacePhase.DESCENT
+
     /** 自动下降的目标：天体中心（AU，双精度）。 */
     private var landingTargetCenterAu: DoubleVec3? = null
 
@@ -8039,7 +8051,7 @@ class PortholeEditorHost(context: Context) {
         val verdict = reading?.verdict?.name ?: "—"
         val altitude = reading?.altitudeM ?: Double.NaN
         return "LANDING-DISK · 建立=${hologram != null} 位置=$where $posText " +
-            "判定=$verdict 离地=${formatFixed(altitude.toFloat())}m 下降中=$landingDescentActive"
+            "判定=$verdict 离地=${formatFixed(altitude.toFloat())}m 下降中=$landingDescendingNow"
     }
 
     /**
@@ -8056,7 +8068,7 @@ class PortholeEditorHost(context: Context) {
         return "LANDING · 模式=${surfaceMode.name} " +
             "阶段=${surfaceApproach.phase.name} " +
             "地板=${formatFixed(surfaceMode.floorAltitudeM.toFloat())}m " +
-            "锁存=$landedLatched 下降中=$landingDescentActive " +
+            "锁存=$landedLatched 下降中=$landingDescendingNow " +
             "悬停=${if (surfaceApproach.phase == SurfacePhase.HOVER) "%.2fm".format(Locale.US, surfaceApproach.hoverAltitudeM) else "—"} " +
             "判定=$verdict 离地=${formatFixed(altitude.toFloat())}m " +
             "天体=${landingBodyLabel ?: "—"} " +

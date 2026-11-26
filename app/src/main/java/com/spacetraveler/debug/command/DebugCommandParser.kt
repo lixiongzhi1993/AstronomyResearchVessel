@@ -1936,7 +1936,7 @@ object DebugCommandParser {
             "layer", "show", "hide" -> {
                 val name = rest.getOrNull(0)?.lowercase(Locale.US)
                     ?: return DebugCommandParseResult.Rejected(
-                        "starmap layer 需要层名：table / ring / tier / dots / shell / ship",
+                        "starmap layer 需要层名：table / ring / tier / dots / shell / ship / waypoints",
                     )
                 val flag = rest.getOrNull(1)?.lowercase(Locale.US)
                 val visible =

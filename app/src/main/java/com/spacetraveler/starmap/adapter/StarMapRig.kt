@@ -46,6 +46,7 @@ import com.spacetraveler.starmap.StarMapLevel
 import com.spacetraveler.starmap.StarMapLockReader
 import com.spacetraveler.starmap.StarMapMaterialLatch
 import com.spacetraveler.starmap.StarMapPointCloud
+import com.spacetraveler.starmap.StarMapRebuildSignature
 import com.spacetraveler.starmap.StarMapSandbox
 import com.spacetraveler.starmap.StarMapDotSize
 import com.spacetraveler.starmap.StarMapScale
@@ -56,6 +57,8 @@ import com.spacetraveler.starmap.StarMapView
 import com.spacetraveler.starmap.StarMapWaypointLayout
 import com.spacetraveler.starmap.StarMapShipLinkTone
 import com.spacetraveler.starmap.radarFaceArgb
+import com.spacetraveler.starmap.starMapNeedsRebuild
+import com.spacetraveler.starmap.starMapSignature
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -281,12 +284,9 @@ class StarMapRig internal constructor(
     /** 统计延续的密度格。点云不画它，体积雾用它补上可观测宇宙的外层。 */
     private var tracerVolume: ChartTracerVolume? = null
 
-    /** 抽样换过几版。和 [builtFillRevision] 不一致时必须重建点云。 */
+    /** 抽样换过几版。和 [builtSignature] 里的版本不一致时必须重建点云。 */
     @Volatile
     private var fillRevision: Int = 0
-
-    /** 当前网格是按哪一版抽样建的。-1 表示还没建过带抽样的网格。 */
-    private var builtFillRevision: Int = -1
 
     /** 读示踪文件的任务。销毁沙盘时取消，避免回调写到已拆掉的实体。 */
     private var fillJob: Job? = null
@@ -313,13 +313,21 @@ class StarMapRig internal constructor(
     }
 
     // ---- 重建记账 ----
-    private var buildFocusMpc: ChartVector = StarMapView.HOME.focusMpc
-    private var buildZoom: Double = StarMapScale.mapZoom(StarMapView.HOME)
-    private var buildLevel: Int = StarMapView.HOME.level.ordinal
-    private var buildGalaxyPgc: Int? = null
 
-    /** 上次点云是不是行星系取景。跨过这条线要换掉整团星系光点。 */
-    private var buildShowsSystem: Boolean = false
+    /**
+     * 现有光点网格对应的内容签名；`null` = **还没有网格**（开局空云或建件失败）。
+     *
+     * 创建与替换两个出口都写这一份（见 [StarMapRebuildSignature]）：
+     * `null` 时 [maybeRebuild] 会走补建，而不是像旧实现那样直接返回（BUG-0210）。
+     */
+    private var builtSignature: StarMapRebuildSignature? = null
+
+    /** 上一次补建尝试时的取景；`null` = 还没试过。用来"取景真的变了才再试"。 */
+    private var dotsCreateAttemptView: StarMapView? = null
+
+    /** 上一次补建尝试的时刻（`System.nanoTime()`）；0 = 还没试过。 */
+    private var lastDotsCreateAttemptNanos: Long = 0L
+
     private var lastRebuildNanos: Long = 0L
     private var rebuildCount: Long = 0L
 
@@ -451,7 +459,13 @@ class StarMapRig internal constructor(
     fun update(view: StarMapView, marker: ShipMarker, eyePositionM: Vector3) {
         latestEyeStageM = eyePositionM
         buildNextIfDue()
-        val pose = StarMapScenePose.of(view, buildFocusMpc, buildZoom)
+        // 网格的顶点是按 `builtSignature` 那一份取景烘的；还没有网格时用一个等价于"当前帧"的占位。
+        val built = builtSignature
+        val pose = if (built == null) {
+            StarMapScenePose.of(view, view.focusMpc, StarMapScale.mapZoom(view))
+        } else {
+            StarMapScenePose.of(view, built.focusMpc, built.zoom)
+        }
         applyDotsPose(pose)
         applyFogPose(pose)
         // 壳不透明时内部不画。半透明或壳已隐藏时才看见光点与絮状结构。
@@ -601,18 +615,7 @@ class StarMapRig internal constructor(
      * @return 是否命中了一个已知层名
      */
     fun debugSetLayerVisible(name: String, visible: Boolean): Boolean {
-        val key =
-            when (name.lowercase()) {
-                "table", "桌" -> "table"
-                "ring", "圈" -> "ring"
-                "tier", "标记", "层级标记" -> "tier"
-                "dots", "点云" -> "dots"
-                "shell", "壳" -> "shell"
-                // 航点层（绿色亮点 + 虚线）：单独显隐才能对"团内虚空里航点有没有消失"做 A/B
-                "waypoints", "waypoint", "航点" -> "waypoints"
-                "ship", "飞船" -> "ship"
-                else -> return false
-            }
+        val key = debugLayerKey(name) ?: return false
         if (key == "table") {
             // 桌子由两个实体组成（GLB 桌面 + 雷达屏）：显隐必须一起改，
             // 只关其中一个会留下"屏浮在半空"或"桌子没屏"的半截观感
@@ -635,6 +638,36 @@ class StarMapRig internal constructor(
         entity.showOrHide(visible)
         return true
     }
+
+    /**
+     * 层名是否认识（**不论实体建没建出来**）。
+     *
+     * 存在的理由：`debugSetLayerVisible` 返回 `false` 时，调用方分不清
+     * "层名写错了"与"层名对、但这一层还没建"（例如开局空云时的 `dots`，
+     * 那时打印"没有这一层「dots」"会把排查引到解析器上，BUG-0210）。
+     *
+     * @param name 调试指令里的层名（可带中文别名）
+     */
+    fun debugKnowsLayer(name: String): Boolean = debugLayerKey(name) != null
+
+    /**
+     * 把调试层名的别名收成一个层键。
+     *
+     * @param name 指令里的原始层名
+     * @return 层键；`null` = 不认识这个名字
+     */
+    private fun debugLayerKey(name: String): String? =
+        when (name.lowercase()) {
+            "table", "桌" -> "table"
+            "ring", "圈" -> "ring"
+            "tier", "标记", "层级标记" -> "tier"
+            "dots", "点云" -> "dots"
+            "shell", "壳" -> "shell"
+            // 航点层（绿色亮点 + 虚线）：单独显隐才能对"团内虚空里航点有没有消失"做 A/B
+            "waypoints", "waypoint", "航点" -> "waypoints"
+            "ship", "飞船" -> "ship"
+            else -> null
+        }
 
     /**
      * 按"每帧规则 + 调试强制值"显示 / 隐藏一层。
@@ -1006,24 +1039,64 @@ class StarMapRig internal constructor(
      *
      * 上传在 [uploadPendingMesh]。头的移动不进这里：几千个点的网格重传一次要几十到几百毫秒，
      * 眼位在模拟器里一直在变，跟着传就会周期性把主线程占住。
+     *
+     * ## 还没有网格时走补建，不是"什么都不做"
+     *
+     * 旧实现第一行是 `if (dotsMesh == null) return`。开局视半径下光点会被像素下限全部筛掉
+     * （允许的），于是实体没建出来；此后放大到任何方向都进不了重建，**光点层永不出现**
+     * （BUG-0210）。现在交给 [requestDotsCreate] 补一次创建。
+     *
+     * @param view 当前视角
      */
     private fun maybeRebuild(view: StarMapView) {
-        if (dotsMesh == null) return
-        val zoom = StarMapScale.mapZoom(view)
-        val galaxyPgc = focusedGalaxyPgc(view)
-        val showSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
-        val zoomDrift = if (buildZoom > 0.0) abs(zoom / buildZoom - 1.0) else 1.0
-        val focusDrift = (view.focusMpc - buildFocusMpc).length()
-        val contentChanged = zoomDrift > REBUILD_ZOOM_TOLERANCE ||
-            focusDrift > view.viewRadiusMpc * REBUILD_FOCUS_TOLERANCE ||
-            view.level.ordinal != buildLevel ||
-            galaxyPgc != buildGalaxyPgc ||
-            showSystem != buildShowsSystem ||
-            fillRevision != builtFillRevision
-        if (!contentChanged) return
+        if (dotsMesh == null) {
+            requestDotsCreate(view)
+            return
+        }
+        val current = starMapSignature(catalog, view, fillRevision)
+        if (!starMapNeedsRebuild(builtSignature, current, view.viewRadiusMpc)) return
         pendingView = view
         dotsUploadPending = true
         fogUploadPending = true
+    }
+
+    /**
+     * 光点层还没建时补建一次（BUG-0210 的恢复出口）。
+     *
+     * 三条闸门，缺一条都会出问题：
+     *
+     * | 闸门 | 为什么 |
+     * | --- | --- |
+     * | 建件队列非空就等 | 开局那件「光点云」还在排队时补建会建两份 |
+     * | 取景没变不重试 | 同一份空云重试多少次都是空，只会刷日志 |
+     * | 与建件闸门同档（2.5 s） | 补建同样要 `createWithMeshModel`（0.5–1 s / 次），不能逐帧 |
+     *
+     * @param view 当前视角（会被当作补建请求的取景快照）
+     */
+    private fun requestDotsCreate(view: StarMapView) {
+        if (buildQueue.isNotEmpty()) return
+        val attempt = dotsCreateAttemptView
+        val changed = attempt == null ||
+            starMapNeedsRebuild(
+                starMapSignature(catalog, attempt, fillRevision),
+                starMapSignature(catalog, view, fillRevision),
+                view.viewRadiusMpc,
+            )
+        if (!changed) return
+        val now = System.nanoTime()
+        if (lastDotsCreateAttemptNanos != 0L &&
+            now - lastDotsCreateAttemptNanos < StarMapBuildPacer.CREATE_INTERVAL_NANOS
+        ) {
+            return
+        }
+        lastDotsCreateAttemptNanos = now
+        dotsCreateAttemptView = view
+        buildQueue += BuildStep("光点云（补建）") { createDotsLayer(view) }
+        Log.i(
+            TAG_STAR_MAP,
+            "STARMAP: 光点层还没建，按当前取景补建（${view.level}，视半径 " +
+                "${StarMapScale.formatRadius(view.viewRadiusMpc)}）",
+        )
     }
 
     /**
@@ -1071,7 +1144,6 @@ class StarMapRig internal constructor(
     private fun startDotBuild(view: StarMapView) {
         val mesh = dotsMesh ?: return
         if (dotTicket.isRunning) return
-        val zoom = StarMapScale.mapZoom(view)
         val galaxyPgc = focusedGalaxyPgc(view)
         val showSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
         val offsetM = StarMapSandbox.contentOffsetM(view.focusMpc, view)
@@ -1104,7 +1176,7 @@ class StarMapRig internal constructor(
                 }
             }
             val generateMs = (System.nanoTime() - startedAt) / 1_000_000.0
-            applyDots(mesh, built, view, zoom, fillAtRequest, generateMs)
+            applyDots(mesh, built, view, fillAtRequest, generateMs)
         }
     }
 
@@ -1166,7 +1238,6 @@ class StarMapRig internal constructor(
         mesh: MeshResource,
         built: DotBuild,
         view: StarMapView,
-        zoom: Double,
         fillAtRequest: Int,
         generateMs: Double,
     ) {
@@ -1176,6 +1247,9 @@ class StarMapRig internal constructor(
         val model = built.model
         if (model == null) {
             applyLayerVisibility("dots", entity, false)
+            // 空云也是"这一份取景的结果"：不记账的话下一帧又判内容变了，
+            // 每过一个上传闸门就白跑一次后台生成（放大到星系之间的空隙时会持续发生）。
+            builtSignature = starMapSignature(catalog, view, fillAtRequest)
             return
         }
         val uploadStartedAt = System.nanoTime()
@@ -1185,12 +1259,7 @@ class StarMapRig internal constructor(
             return
         }
         applyLayerVisibility("dots", entity, StarMapScale.interiorVisible(view))
-        buildFocusMpc = view.focusMpc
-        buildZoom = zoom
-        buildLevel = view.level.ordinal
-        buildGalaxyPgc = focusedGalaxyPgc(view)
-        buildShowsSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
-        builtFillRevision = fillAtRequest
+        builtSignature = starMapSignature(catalog, view, fillAtRequest)
         noteDotPose(view)
         rebuildCount++
         val uploadMs = (System.nanoTime() - uploadStartedAt) / 1_000_000.0
@@ -1398,32 +1467,84 @@ class StarMapRig internal constructor(
         }
     }
 
+    /**
+     * 排队建光点层（开局那一次）。
+     *
+     * 开局视半径下光点可能一个都过不了像素下限（允许的），所以这一件**可能建出空层**；
+     * 空层不建实体，之后由 [requestDotsCreate] 在取景变化时补建（BUG-0210）。
+     */
     private fun enqueueDots() {
-        buildQueue += BuildStep("光点云") {
-            val home = StarMapView.HOME
-            val cloud = StarMapPointCloud.universeCloud(catalog, home, home.focusMpc, fill = fillSample)
-            cachedCloud = cloud
-            val model = buildDotMeshModel(
-                cloud,
-                StarMapSandbox.contentOffsetM(home.focusMpc, home),
-                eyeInMeshSpace(home),
-                constantScreenSize = screenSizeLocked(home),
+        buildQueue += BuildStep("光点云") { createDotsLayer(StarMapView.HOME) }
+    }
+
+    /**
+     * 建光点层：算云 → 展开顶点 → `createWithMeshModel` → 挂到沙盘根。
+     *
+     * 只有"还没有 `dotsMesh`"时才会走到这里（之后都走 `replaceWithMeshModel`）。
+     * 三条出口都必须**写回 [builtSignature]**：
+     *
+     * | 出口 | 为什么必须记账 |
+     * | --- | --- |
+     * | 建好 | 下一次 [maybeRebuild] 要用它判"内容变没变" |
+     * | 空云 | 不记的话每一帧都会再请求一次补建（同一份空云重算没有意义） |
+     * | 建件抛异常 | 不记的话 [requestDotsCreate] 把它当成"还没试过"，立刻再试一次（死循环刷建件） |
+     *
+     * 建件失败时**不吞**：打一行 `Log.w`，并把网格资源关掉，等取景再变时重建。
+     *
+     * @param view 这一层要按哪一份取景去建（开局是 [StarMapView.HOME]，补建是当前帧）
+     */
+    private fun createDotsLayer(view: StarMapView) {
+        val galaxyPgc = focusedGalaxyPgc(view)
+        val showSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
+        val built =
+            buildDots(
+                view = view,
+                galaxyPgc = galaxyPgc,
+                showSystem = showSystem,
+                offsetM = StarMapSandbox.contentOffsetM(view.focusMpc, view),
+                eyeLocalM = eyeInMeshSpace(view),
+                constantScreenSize = screenSizeLocked(view),
+                fill = fillSample,
             )
-            if (model != null) {
-                val mesh = MeshResource.createWithMeshModel(model, dotCloudBoundingBox(), "StarMapDots")
+        cachedCloud = built.cloud
+        val model = built.model
+        if (model == null) {
+            // 空云是合法结果（开局视半径 / 星系之间的空隙），不是故障。
+            builtSignature = starMapSignature(catalog, view, fillRevision)
+            Log.i(
+                TAG_STAR_MAP,
+                "STARMAP: 光点层为空（${view.level}，视半径 " +
+                    "${StarMapScale.formatRadius(view.viewRadiusMpc)}）→ 放大到有光点的取景再建",
+            )
+            return
+        }
+        val mesh =
+            runCatching {
+                MeshResource.createWithMeshModel(model, dotCloudBoundingBox(), "StarMapDots")
+            }.getOrElse { failure ->
+                Log.w(TAG_STAR_MAP, "STARMAP: 光点层建件失败 -> ${failure.message}")
+                return
+            }
+        val entity =
+            runCatching {
                 val material = createDotMaterial()
                 bindDotSprite(material)
-                val entity = ModelEntity(mesh = mesh, material = material)
-                entity.setName("StarMapDots")
-                dotsMesh = mesh
-                dotsEntity = entity
-                builtFillRevision = fillRevision
-                noteDotPose(home)
-                rigRoot.addChild(entity)
-            } else {
-                Log.w(TAG_STAR_MAP, "STARMAP: 开局点云为空，星图没有光点层")
+                ModelEntity(mesh = mesh, material = material).apply { setName("StarMapDots") }
+            }.getOrElse { failure ->
+                Log.w(TAG_STAR_MAP, "STARMAP: 光点层材质失败 -> ${failure.message}")
+                runCatching { mesh.close() }
+                return
             }
-        }
+        dotsMesh = mesh
+        dotsEntity = entity
+        builtSignature = starMapSignature(catalog, view, fillRevision)
+        noteDotPose(view)
+        rigRoot.addChild(entity)
+        Log.i(
+            TAG_STAR_MAP,
+            "STARMAP: 光点层建好 ${built.cloud.count} 点 / ${built.cloud.dotVertexCount} 顶点" +
+                "（${view.level}，视半径 ${StarMapScale.formatRadius(view.viewRadiusMpc)}）",
+        )
     }
 
     private fun enqueueFog() {
@@ -1975,9 +2096,6 @@ private val TRANSIT_COLOR = Color4(
 /** 途中标记的材质基色（顶点色是红色，这里只压透明度）。 */
 private val TRANSIT_TINT = Color4(1f, 1f, 1f, 0.55f)
 
-/** 放大倍数变化超过 5% 才重建（更小的变化由实体缩放精确补齐）。 */
-private const val REBUILD_ZOOM_TOLERANCE = 0.05
-
 /** 为保持屏幕像素而重传光点的最小间隔。200 ms：眼距要变一成才进这里，不会每帧都传。 */
 private const val SCREEN_RESIZE_INTERVAL_NANOS = 200_000_000L
 
@@ -1992,9 +2110,6 @@ private const val ROTATION_DRAG_INTERVAL_NANOS = 500_000_000L
 
 /** 判定"朝向还在被拖"的弧度阈值：1e-6 弧度 ≈ 0.00006°，只用来区分"变了/没变"。 */
 private const val ROTATION_EPSILON_RADIANS = 1e-6
-
-/** 焦点移动超过视半径的这个比例才重建（更小的移动由实体平移精确补齐）。 */
-private const val REBUILD_FOCUS_TOLERANCE = 0.12
 
 /** 重建耗时超过这个值才打日志（毫秒）。 */
 private const val REBUILD_LOG_THRESHOLD_MS = 120.0

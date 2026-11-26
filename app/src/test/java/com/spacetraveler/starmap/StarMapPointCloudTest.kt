@@ -125,6 +125,29 @@ class StarMapPointCloudTest {
         assertEquals(2f, StarMapDotSize.distanceScale(2.4f), 1e-4f)
     }
 
+    /**
+     * BUG-0210 的可复现前提：**开局视半径下一次都可以是空云**。
+     *
+     * 只带一个低质量群时，`StarMapDotSize.pixels(zoom = 1, grade = 0)` = 0 ⇒ 一个点都不过；
+     * 放大 4 倍后同一个群画得出来。旧实现把"开局空云"当成终态（不建实体、之后也不补建），
+     * 所以这条测试锁住"空是允许的，但换取景必须能画出来"。
+     */
+    @Test
+    fun `低质量群开局一个点都画不出放大后必须画出`() {
+        val catalog =
+            ChartCatalog(
+                groups = listOf(GalaxyGroupRecord(1, 1, ChartVector(10.0, 0.0, 0.0))),
+                linkFrom = IntArray(0),
+                linkTo = IntArray(0),
+            )
+        val home = StarMapPointCloud.universeCloud(catalog, StarMapView.HOME, ChartVector.ZERO, budget = 8)
+        assertEquals("开局视半径下光点全被像素下限筛掉（允许，但必须能补建）", 0, home.count)
+        val zoomedView =
+            StarMapView.HOME.copy(viewRadiusMpc = StarMapView.HOME_VIEW_RADIUS_MPC / 4.0)
+        val zoomed = StarMapPointCloud.universeCloud(catalog, zoomedView, ChartVector.ZERO, budget = 8)
+        assertEquals(1, zoomed.count)
+    }
+
     @Test
     fun `外盘在盘半径九分之一处让位给盘心`() {
         val disk = 0.030

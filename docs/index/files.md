@@ -1254,3 +1254,5 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/starmap/StarMapLinkagePlannerTest.kt` | 回归锁, 三档父结构, 降级链, 百分之二容差, 跨团比例, 段跳过, 并进取景, 段运动 | 锁住联动决策：LCA 三档与降级链、缩小容差、跨团取景比例、段跳过与合并、缩小时只改视半径。 |
 | `app/src/main/java/com/spacetraveler/starmap/StarMapBuildTicket.kt` | 后台建网格, 单飞, 票据, 过期结果, 已应用, 放弃, 跨档重帧 | 后台生成网格的票据簿记：能不能再发一张、回来的结果还算不算数、这张有没有换上。 |
 | `app/src/test/java/com/spacetraveler/starmap/StarMapBuildTicketTest.kt` | 单飞, 过期票据, 结账, 放弃不清账, 不重复应用 | 锁住票据的四条不变式：单飞、只认当前、过期不清账、放弃不伪造已应用。 |
+| `app/src/main/java/com/spacetraveler/starmap/StarMapRebuildGate.kt` | 取景签名, 创建与替换共用, 缩放漂移, 焦点漂移, 空云, 层级切换, 示踪版本 | 光点层"要不要重建"的唯一判据：一份顶点对应哪份取景 / 哪版示踪，创建与替换共用，空网格也算一次记账（BUG-0210）。 |
+| `app/src/test/java/com/spacetraveler/starmap/StarMapRebuildGateTest.kt` | 空网格必重建, 缩放四倍, 焦点一成二, 层级切换, 示踪版本, 不重复生成 | 锁住光点层重建判据的两个方向：没有网格 / 取景明显变了必须重建，同一取景不得反复发起生成。 |

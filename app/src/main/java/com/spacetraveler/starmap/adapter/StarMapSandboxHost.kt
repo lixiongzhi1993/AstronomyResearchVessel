@@ -993,10 +993,17 @@ class StarMapSandboxHost(
     fun debugSetLayerVisible(layer: String, visible: Boolean): String {
         val current = rig ?: return "沙盘还没建，不能显隐 $layer"
         val hit = current.debugSetLayerVisible(layer, visible)
-        return if (hit) {
-            "沙盘层 $layer → ${if (visible) "显示" else "隐藏"}"
-        } else {
-            "没有这一层「$layer」（支持 table / ring / tier / dots / shell / ship / waypoints）"
+        return when {
+            hit -> "沙盘层 $layer → ${if (visible) "显示" else "隐藏"}"
+            // 层名认识、但实体还没建（开局空云或建件失败）：报成"没有这一层"会把排查引到解析器上
+            current.debugKnowsLayer(layer) ->
+                "沙盘层 $layer 还没建出来（这一层存在，只是当前没有实体；" +
+                    if (layer == "dots") {
+                        "放大到有光点的取景会自动补建）"
+                    } else {
+                        "等建件队列排到它）"
+                    }
+            else -> "没有这一层「$layer」（支持 table / ring / tier / dots / shell / ship / waypoints）"
         }
     }
 
