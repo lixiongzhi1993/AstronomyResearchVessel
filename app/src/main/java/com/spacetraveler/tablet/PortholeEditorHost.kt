@@ -14349,6 +14349,12 @@ class PortholeEditorHost(context: Context) {
                     altitudeM = Double.NaN,
                     label = null,
                 )
+                // 逃逸圈也是同一类派生读数：轴与"画不画"分开存（`lastEscapeAxisStageDirection`
+                // + `space.showEscapeRing`），只清 session 的干扰位不会让它消失。
+                // 2026-11-27 Loop 3 实测：拆场后 `status` 已报 `干扰=否`，`nav status` 仍报
+                // `逃逸圈=有（半角 30°）`，窗内也确实还画着圈。
+                lastEscapeAxisStageDirection = null
+                space?.clearEscapeRing()
                 Log.i(
                     TAG_EDITOR_HOST,
                     "SYSTEM-DETACH: 已离开 ${system.id}（日距=${"%.1f".format(liveDistanceAu)}AU，" +

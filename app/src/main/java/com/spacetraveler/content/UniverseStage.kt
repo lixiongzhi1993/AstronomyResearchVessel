@@ -2,6 +2,7 @@ package com.spacetraveler.content
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -272,12 +273,16 @@ fun UniverseStage() {
         if (editor.skyQuality.appliedQuality == quality) return@LaunchedEffect
 
         Log.i(TAG, "SKY-QUALITY: 开始切换 -> ${quality.title}（${quality.assetPath}）")
-        // 解码放 IO：4096×2048 约 33 MB，8192×4096 约 134 MB，
-        // 在主线程解码会直接卡住一帧甚至被 watchdog 打死。
+        // 解码与 **GPU 注册**都放 IO：4096×2048 约 33 MB，8192×4096 约 134 MB。
+        // 2026-11-27 实测 BUG-0213：4K 的 `TextureResource.create` 留在主线程会卡 1.2–6.6 s；
+        // KB C50 已实测「create 可以在后台线程调用，主线程只绑材质」。所以两步一起搬。
         // 解码失败/GPU 拒绝注册时降级到 2K，而不是直接退回程序化星空。
         val loaded =
             loadSkyTextureWithFallback(quality) { attempted ->
-                withContext(Dispatchers.IO) { loadHomeGalaxyPanorama(context, attempted.assetPath) }
+                withContext(Dispatchers.IO) {
+                    loadHomeGalaxyPanorama(context, attempted.assetPath)
+                        ?.let { bitmap -> createSkyTexture(bitmap, attempted.assetPath) }
+                }
             }
         if (loaded == null) {
             editor.skyQuality.markFailed("${quality.title} 与兜底档都加载失败")
@@ -995,27 +1000,36 @@ private fun skyQualityAttempts(requested: SkyPanoramaQuality): List<SkyPanoramaQ
     if (requested == FALLBACK_SKY_QUALITY) listOf(requested) else listOf(requested, FALLBACK_SKY_QUALITY)
 
 /**
+ * GPU 注册超过这个毫秒数就记一行警告（[loadSkyTextureWithFallback]）。
+ *
+ * 500 ms 是"肉眼能看出停顿"的下限，也是本站 `preset` 计时判据（800 ms）留出一档余量的位置：
+ * 低于它属于正常路径噪声，不必进日志；高于它才需要和 BUG-0213 的实测值对齐。
+ */
+private const val SLOW_SKY_TEXTURE_CREATE_MS = 500L
+
+/**
  * 按 [skyQualityAttempts] 依次尝试加载，第一档成功即停。
  *
- * `inline` 是故意的：`decode` 在**冷启动**路径里同步解码（首个 `content` lambda 之前就要有图），
- * 在**热切换**路径里包着 `Dispatchers.IO`。内联之后同一个函数就能在两处使用，
- * 而"解码在哪个线程"始终由调用点决定 —— GPU 注册（[createSkyTexture]）则在两条路径里
- * 都留在调用线程（主线程）。
+ * `inline` 是故意的：调用点决定**解码与 GPU 注册**在哪个线程做。
+ * 冷启动路径（首个 `content` lambda 之前就要有图）同步做；
+ * 热切换路径把两步都包进 `Dispatchers.IO`（KB C50：`TextureResource.create` 可以在后台线程调用，
+ * 主线程只 `setBaseColorTexture` + `close(旧图)`）。2026-11-27 实测：4K 的 `create`
+ * 留在主线程会把整帧卡住 1.2–6.6 s（BUG-0213）。
  *
  * @param requested 优先尝试的档位
- * @param decode 把一档解码成位图；返回 null = 解码失败（函数会继续试下一档）
+ * @param load 把一档做成已注册的贴图；返回 null = 这一档失败（函数会继续试下一档）。
+ *             `createSkyTexture` 负责回收位图，所以这里不要把位图的回收写在别处
  * @return 成功时为 [SkyTextureLoad]；全部失败返回 null（调用方退回程序化星空）
  */
 private inline fun loadSkyTextureWithFallback(
     requested: SkyPanoramaQuality,
-    decode: (SkyPanoramaQuality) -> Bitmap?,
+    load: (SkyPanoramaQuality) -> TextureResource?,
 ): SkyTextureLoad? {
     for (quality in skyQualityAttempts(requested)) {
         if (quality != requested) {
             Log.w(TAG, "MILKYWAY: ${requested.title} 不可用，降级到 ${quality.title}")
         }
-        val bitmap = decode(quality) ?: continue
-        val texture = createSkyTexture(bitmap, quality.assetPath) ?: continue
+        val texture = load(quality) ?: continue
         return SkyTextureLoad(texture, quality, degraded = quality != requested)
     }
     return null
@@ -1069,6 +1083,7 @@ private fun prepareStageAssets(context: Context, skyQuality: SkyQualitySettings)
     val loaded =
         loadSkyTextureWithFallback(requested) { quality ->
             loadHomeGalaxyPanorama(context, quality.assetPath)
+                ?.let { bitmap -> createSkyTexture(bitmap, quality.assetPath) }
         }
     val skyTexture =
         loaded?.texture
@@ -1195,8 +1210,17 @@ private fun closeQuietly(material: UnlitMaterial?, label: String) {
 
 private fun createSkyTexture(bitmap: Bitmap, assetPath: String): TextureResource? =
     try {
+        val startedMs = SystemClock.elapsedRealtime()
         TextureResource.create(bitmap).also {
             Log.i(TAG, "MILKYWAY: 贴图已注册 $assetPath ${bitmap.width}x${bitmap.height}")
+            // 注册耗时按线程记账（BUG-0213）：热切换走 IO，冷启动走主线程；判据是"慢的那次在哪个线程"。
+            val costMs = SystemClock.elapsedRealtime() - startedMs
+            if (costMs >= SLOW_SKY_TEXTURE_CREATE_MS) {
+                Log.w(
+                    TAG,
+                    "SKY-QUALITY: 贴图注册偏慢 ${costMs}ms 档=$assetPath 线程=${Thread.currentThread().name}",
+                )
+            }
         }
     } catch (t: Throwable) {
         Log.w(
