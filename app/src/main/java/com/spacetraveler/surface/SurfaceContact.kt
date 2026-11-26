@@ -177,6 +177,50 @@ object SurfaceContact {
     }
 
     /**
+     * 判定"要不要把船重置回地板高度"，并且**只在船没有爬升出去时**才刷回。
+     *
+     * ## 为什么不能只看 [reachedFloor]（2026-11-25 模拟器实测）
+     *
+     * [minimumAlong] 从**本帧起点**开始采样（`t = 0`，起点必须能发现"上一帧就已经在地形里"）。
+     * 船停在地板上抬头起飞时，起点的离地高度恰好等于地板 ⇒ "最小高度 ≤ 地板"每帧成立 ⇒
+     * 每帧把船按回地板高度，**这一帧的爬升被整帧撤销**。飞船于是永久钉在 100 m：
+     * `route start LAND|火星|…` 从地表起飞后 180 s 内 `status` 的速度恒为 0、
+     * `surface where` 的离地恒为 100.0 m，火星航点被判"航点不可达"（BUG-0194）。
+     *
+     * ## 两个必要条件（满足任一才刷回）
+     *
+     * 1. **本帧结束时已经穿到地板以下** —— 真的进了地面（下降、被地形顶起来都走这条）。
+     *    "正好停在地板高度上"**不算**：否则悬停在 100 m 的船每帧都被判触地、速度被清零，
+     *    抬头推杆也起不来（2026-11-25 火星复现，见 BUG-0194 形态 B）；
+     * 2. **本帧确实穿到了地板以下，且结束高度没有比起点更高** —— 水平掠地时前方有山，
+     *    起点与终点都在地板附近、中间却进了山里，这时必须刷回（保住扫掠的原始用途）。
+     *
+     * 爬升的情况被两条都排除：结束高度严格高于地板（①不成立），且结束高于起点（②不成立）。
+     *
+     * @param minimumAltitudeM 本帧扫掠的最小离地高度（米，[minimumAlong] 的读数）
+     * @param startAltitudeM 本帧**起点**的离地高度（米，单点采样；非有限时按终点处理）
+     * @param endAltitudeM 本帧**终点**的离地高度（米，单点采样）
+     * @param floorAltitudeM 该模式的地板高度（米）
+     * @return `true` = 要把船刷回地板高度
+     */
+    fun needsFloorReset(
+        minimumAltitudeM: Double,
+        startAltitudeM: Double,
+        endAltitudeM: Double,
+        floorAltitudeM: Double,
+    ): Boolean {
+        if (!minimumAltitudeM.isFinite() || !endAltitudeM.isFinite()) return false
+        // 条件 ① 必须写成"**严格低于**地板"，不能写成 `<= 地板 + 容差`：
+        // 船正好停在**地板高度上**（起飞剖面收尾、悬停）时终点也等于地板，
+        // 那样每帧都判触地 ⇒ 组合根每帧 `haltForwardSpeed()` ⇒ 前进速度恒为 0，
+        // 抬头推满杆也永远离不开地面（2026-11-25 火星落地后复现，BUG-0194 形态 B）。
+        if (endAltitudeM < floorAltitudeM - FLOOR_COMPARE_TOLERANCE_M) return true
+        val startM = if (startAltitudeM.isFinite()) startAltitudeM else endAltitudeM
+        val dippedBelowFloorM = minimumAltitudeM < floorAltitudeM - FLOOR_COMPARE_TOLERANCE_M
+        return dippedBelowFloorM && endAltitudeM <= startM + FLOOR_COMPARE_TOLERANCE_M
+    }
+
+    /**
      * 地板比较的容差（米）：吸收"两条路径算出同一个高度"时的末位差。
      *
      * 1 mm 是量级上"无意义但一定能盖住浮点误差"的取值：真实地形在 1 mm 尺度上

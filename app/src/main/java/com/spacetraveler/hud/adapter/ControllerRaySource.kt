@@ -1,6 +1,7 @@
 package com.spacetraveler.hud.adapter
 
 import android.util.Log
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.tracking.controller.ControllerActionData
 import com.pico.spatial.tracking.controller.ControllerTrackingProvider
@@ -84,6 +85,14 @@ class ControllerRaySource {
     /** 是否收到过任何一次握持事件（= 这个输入源有握持能力）。 */
     @Volatile private var gripSignalSeen = false
 
+    /**
+     * **左手**握持键当前是否按住。
+     *
+     * 与 [gripHeldNow] 分开：双手捏合需要两只手各自的握持状态，而模拟器恒不返回左手
+     * （KB C15）—— 此时它永远是 `false`，双手手势自然退化成单手 / 不生效。
+     */
+    @Volatile private var leftGripHeldNow = false
+
     /** 扳机动作监听器；`stop()` 时要用同一个实例摘掉。 */
     private val actionListener =
         object : ControllerTrackingProvider.ControllerActionListener {
@@ -97,6 +106,11 @@ class ControllerRaySource {
                 // 握持是"按住才拖"的会话开关（BUG-0022）：按下与松开都要记，不能只记按下
                 right?.let { action ->
                     gripHeldNow = action.gripPressed
+                    gripSignalSeen = true
+                }
+                // 左手单独记：双手捏合要用两只手各自的握持状态（模拟器恒为 null，KB C15）
+                data.left?.let { action ->
+                    leftGripHeldNow = action.gripPressed
                     gripSignalSeen = true
                 }
             }
@@ -143,6 +157,51 @@ class ControllerRaySource {
             )
         }
         return HudPointer(originM = originM, direction = direction)
+    }
+
+    /**
+     * 读**双手**的位姿与握持状态（星图手势用）。
+     *
+     * 与 [currentRay] 的区别：那个只给右手的一条射线（HUD 指向），这个给两只手的
+     * 位置 + 朝向，因为"抓住三维物体拖拽 / 扭转 / 双手捏合"需要手在世界里的摆放。
+     *
+     * ## 平台事实
+     *
+     * 模拟器恒不返回左手（KB C15），右手是静态占位位姿（KB C37）⇒ 模拟器上
+     * 拿到的列表永远只有右手、且不会动 ⇒ 手势链路在模拟器上**无法验证**，
+     * 只能验"没有输入时不乱动"。真机待测。
+     *
+     * @return 有数据的那些手；未启动 / 平台没给数据时是空列表
+     */
+    fun currentHandPoses(): List<ControllerHandPose> {
+        if (!started) return emptyList()
+        val data = runCatching { provider.latestData }.getOrNull() ?: return emptyList()
+        val hands = ArrayList<ControllerHandPose>(2)
+        data.right?.let {
+            hands += handPoseOf(ControllerHandPose.Hand.RIGHT, it.position, it.rotation, gripHeldNow)
+        }
+        data.left?.let {
+            hands += handPoseOf(ControllerHandPose.Hand.LEFT, it.position, it.rotation, leftGripHeldNow)
+        }
+        return hands
+    }
+
+    /** 一只手的 SDK 位姿 → 项目自己的 [ControllerHandPose]（Stage 坐标，米）。 */
+    private fun handPoseOf(
+        hand: ControllerHandPose.Hand,
+        position: Vector3,
+        rotation: Quat,
+        gripHeld: Boolean,
+    ): ControllerHandPose {
+        val forward = rotateVector(rotation, LOCAL_FORWARD).toVec3().normalized()
+        val up = rotateVector(rotation, LOCAL_UP).toVec3().normalized()
+        return ControllerHandPose(
+            hand = hand,
+            positionM = position.toVec3(),
+            forward = forward,
+            up = up,
+            gripHeld = gripHeld,
+        )
     }
 
     /**
@@ -199,6 +258,33 @@ class ControllerRaySource {
 
 /** 手柄局部的射线方向（Stage 约定下 `−Z`；SDK 的 `Vector3.FORWARD` 是 `+Z`，别混）。 */
 private val LOCAL_FORWARD = Vector3(0f, 0f, -1f)
+
+/** 手柄局部的上方向（Stage 约定下 +Y），用来算手腕扭转。 */
+private val LOCAL_UP = Vector3(0f, 1f, 0f)
+
+/**
+ * 一只手的位姿（Stage 坐标，米）+ 握持状态。**不含任何星图语义**。
+ *
+ * 放在 HUD 适配层而不是星图包：星图的手势判定是纯函数（`StarMapGesture`），
+ * 组合根负责把"手柄"翻译成它认识的输入（`modular-decoupling.mdc` §四）。
+ *
+ * @param hand 左手 / 右手
+ * @param positionM 手的位置（Stage 米）
+ * @param forward 手的前向（单位向量）
+ * @param up 手的上方向（单位向量）。与 [forward] 正交，用来算手腕扭转
+ * @param gripHeld 握持键是否按住。**没收到过握持事件时为 `false`**（见 `gripSignalSeen`）
+ */
+data class ControllerHandPose(
+    val hand: Hand,
+    val positionM: Vec3,
+    val forward: Vec3,
+    val up: Vec3,
+    val gripHeld: Boolean,
+) {
+
+    /** 哪只手。 */
+    enum class Hand { LEFT, RIGHT }
+}
 
 /** 纳秒 → 秒。手柄回调给的时刻与业务帧同一时钟（`System.nanoTime()`），不需要再校正。 */
 private const val NANOS_TO_SECONDS = 1e-9

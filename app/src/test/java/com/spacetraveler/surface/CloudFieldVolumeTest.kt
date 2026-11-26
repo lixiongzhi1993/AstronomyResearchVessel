@@ -232,6 +232,11 @@ class CloudFieldVolumeTest {
     @Test
     fun `代理密度随足迹变大而更平滑`() {
         val sampler = CloudField.Sampler(testSeed)
+        // 云量 0.5（标称）：2026-11-26 起云量按纬度分区（`CloudLatitudeBands`），
+        // 赤道的增益 1.14 ⇒ 标称 0.8 会被抬到 0.91（阈值 0.09），整条赤道饱和成
+        // 一片云、任何足迹的相邻跳变都是 0.0，这条单调性判据就退化成 0 < 0。
+        // 0.5 落在"有云也有晴空"的对比区间，才测得到面积平均的平滑效果。
+        val coverage = 0.5
         val footprints =
             doubleArrayOf(
                 0.0,
@@ -245,7 +250,7 @@ class CloudFieldVolumeTest {
             while (angle < 0.5) {
                 val x = cos(angle)
                 val z = sin(angle)
-                val value = sampler.proxyDensity(x, 0.0, z, footprintRad, 0.8)
+                val value = sampler.proxyDensity(x, 0.0, z, footprintRad, coverage)
                 if (!previous.isNaN()) maxStep = maxOf(maxStep, abs(value - previous))
                 previous = value
                 angle += 1e-4
@@ -275,6 +280,11 @@ class CloudFieldVolumeTest {
      * 真正难看的正是落在云边上的那一小撮三角形，p99 才是它们。
      *
      * 实测（2026-11-21，种子 987654，云量 0.8，780 段）：新 p99 ≈ 0.10 / 旧 p99 ≈ 0.49。
+     *
+     * 2026-11-26 起云量按纬度分区（`CloudLatitudeBands`）：标称 0.8 会被赤道（增益 1.14）
+     * 与 ±60°（1.26）抬到饱和（有效云量 ≥0.91 ⇒ 阈值 ≤0.09），那两条纬线上的密度恒为 1、
+     * 偏差恒为 0，混算会把 p99 摊平、让比值判据失效。所以只取 ±20° / ±40° 这四条
+     * **有云也有晴空**的纬线，逐纬线比较。
      */
     @Test
     fun `顶点色线性插值能表达面积平均后的云`() {
@@ -284,9 +294,10 @@ class CloudFieldVolumeTest {
         val vertexCount = 60
         val arcRad = 0.60
 
-        val newDeviations = ArrayList<Double>()
-        val oldDeviations = ArrayList<Double>()
-        for (latitudeDeg in -60..60 step 20) {
+        var measurableLatitudes = 0
+        for (latitudeDeg in listOf(-40, -20, 20, 40)) {
+            val newDeviations = ArrayList<Double>()
+            val oldDeviations = ArrayList<Double>()
             val latitude = Math.toRadians(latitudeDeg.toDouble())
             val cosLatitude = cos(latitude)
             val sinLatitude = sin(latitude)
@@ -310,18 +321,28 @@ class CloudFieldVolumeTest {
                 val oldMiddle = sampler.envelopeDensity(middle[0], middle[1], middle[2], coverage)
                 oldDeviations += abs(0.5 * (oldStart + oldEnd) - oldMiddle)
             }
-        }
 
-        val newP99 = percentile(newDeviations, 0.99)
-        val oldP99 = percentile(oldDeviations, 0.99)
+            val newP99 = percentile(newDeviations, 0.99)
+            val oldP99 = percentile(oldDeviations, 0.99)
+            assertTrue(
+                "纬度 $latitudeDeg° 面积平均后的插值偏差 p99=$newP99 太大 —— 云边上的三角形仍会看出直线段",
+                newP99 < 0.20,
+            )
+            // 只有旧路径真的踩到云边（p99 明显非零）的纬线才比较"改善倍数"：
+            // 整条纬线都饱和时旧 p99 也是 0，比值没有意义。
+            if (oldP99 > 0.05) {
+                measurableLatitudes++
+                assertTrue(
+                    "纬度 $latitudeDeg° 面积平均没有改善插值偏差（新 p99=$newP99 / 旧 p99=$oldP99）：" +
+                        "proxyDensity 的面积平均半径或采样点数不对（BUG-0156 根因 B）",
+                    newP99 < oldP99 * 0.5,
+                )
+            }
+        }
         assertTrue(
-            "面积平均后的插值偏差 p99=$newP99 太大 —— 云边上的三角形仍会看出直线段",
-            newP99 < 0.20,
-        )
-        assertTrue(
-            "面积平均没有改善插值偏差（新 p99=$newP99 / 旧 p99=$oldP99）：" +
-                "proxyDensity 的面积平均半径或采样点数不对（BUG-0156 根因 B）",
-            newP99 < oldP99 * 0.5,
+            "四条测试纬线里没有任何一条处在云边上（旧 p99 都 ≤ 0.05）—— 判据失效，" +
+                "检查 `CloudLatitudeBands` 的增益是否把 ±20°/±40° 也抬成了饱和",
+            measurableLatitudes >= 1,
         )
     }
 

@@ -55,17 +55,18 @@ object BlackHoleImage {
     const val OBSERVER_RADIUS_RS = 60.0
 
     /**
-     * 色调映射的曝光（无量纲）：1.10。
+     * 色调映射的曝光（无量纲）：0.95。
      *
      * 线性亮度 `x` 先乘曝光、再走 `x/(1+x)` 软膝、最后做 sRGB 编码（γ 2.2）。
      *
-     * 旧值 0.55 是配 [AccretionDiskLight.DISPLAY_PEAK_TEMPERATURE_K] = 24 000 K 调的；
-     * 2026-11-25 把画面温度峰值降到 8000 K 后，同一处盘面的 `g⁴` 通量整体变低，
-     * 曝光必须跟着提上来。1.10 是扫参结果：盘面均值 93、峰值 213、过曝 0.00%，
-     * 阴影边缘的次级像（主像的 10% 量级）仍在 8 位色深以上。
-     * 再高（1.4）会把盘面内侧压向纯白，色相被软膝吃掉。
+     * 历史：0.55 配的是 24 000 K 白盘；1.10 配的是 8000 K 中性白盘（盘面均值 93）。
+     * 2026-11-26 吸积盘改为**暗金**（[AccretionDiskLight.DISPLAY_PEAK_TEMPERATURE_K]
+     * = 3400 K）后，负责人要求"暗"，所以曝光比 1.10 低一档：盘环带均值落在 75–90、
+     * 峰值通道基本不过 230，金/琥珀的色相因此不会被软膝压成米白。
+     *
+     * 不要低于 0.7：阴影外第一圈的次级像会掉到 8 位色深以下（看起来"光子环断了"）。
      */
-    const val DEFAULT_EXPOSURE = 1.10
+    const val DEFAULT_EXPOSURE = 0.95
 
     /** 一次烘焙的像平面基（不可变，可被多个像素复用）。 */
     class Camera(
@@ -135,24 +136,28 @@ object BlackHoleImage {
     }
 
     /**
-     * 烘焙一个像素：把归一化像平面坐标换算成碰撞参数，追踪光线并按命中结果写 [out]。
+     * 只做**零测地线追踪**，不做着色：结果写进 [path]，返回"是否打中盘面"。
+     *
+     * ## 为什么把追踪与着色拆开
+     *
+     * 光线路径**与时间无关**：盘面花纹在动，光线怎么弯不变。所以动画帧不必重跑 RK4：
+     * 追踪一次（[com.spacetraveler.blackhole.BlackHoleLensPixels.bakeGeometry]），
+     * 之后每帧只按存下来的 `(半径, 多普勒余弦, 方位角)` 重新着色（几十毫秒）。
+     * 512² 重跑一次 ODE 在模拟器上要 5.6 s，6 帧就是 34 s —— 拆开之后只付一次。
      *
      * @param normalizedX 像平面横坐标：-1 = 贴图左边，+1 = 右边
      * @param normalizedY 像平面纵坐标：-1 = 贴图下边，+1 = 上边
      * @param camera 像平面基（倾角 / 距离）
-     * @param seed 盘面湍流种子
-     * @param path 复用的积分结果实例
-     * @param out 复用的 HDR 输出（未命中盘面的像素写 0）
+     * @param path 复用的积分结果实例（本函数会先 `reset`）
+     * @return `true` = 打中盘面（`path.hitRadiusRs > 0`）
      */
-    fun radianceAt(
+    fun traceAt(
         normalizedX: Double,
         normalizedY: Double,
         camera: Camera,
-        seed: Long,
         path: SchwarzschildLens.RayPath,
-        out: HdrRgb,
-    ) {
-        out.clear()
+    ): Boolean {
+        path.reset()
         val scale = SchwarzschildLens.CRITICAL_IMPACT_PARAMETER_RS / SHADOW_RATIO_IN_IMAGE
         val offsetX = (camera.rightX * normalizedX + camera.upX * normalizedY) * scale
         val offsetY = (camera.rightY * normalizedX + camera.upY * normalizedY) * scale
@@ -160,7 +165,7 @@ object BlackHoleImage {
         val impact = sqrt(offsetX * offsetX + offsetY * offsetY + offsetZ * offsetZ)
         if (impact <= 1e-9) {
             // 正中心：b = 0，全部落入视界
-            return
+            return false
         }
         val sinAlpha = (impact / OBSERVER_RADIUS_RS).coerceAtMost(1.0)
         val cosAlpha = sqrt(1.0 - sinAlpha * sinAlpha)
@@ -185,7 +190,7 @@ object BlackHoleImage {
         val e2Length = sqrt(e2x * e2x + e2y * e2y + e2z * e2z)
         if (e2Length <= 1e-12) {
             // 径向光线（正对黑洞中心）：没有切向基，落视界
-            return
+            return false
         }
         e2x /= e2Length
         e2y /= e2Length
@@ -208,7 +213,29 @@ object BlackHoleImage {
             // 8.5 R_s 之外出射的光线不可能再回到盘上（半径单调增），见 traceRay 的说明。
             diskOuterRadiusRs = AccretionDiskLight.OUTER_RADIUS_RS,
         )
-        if (path.hitRadiusRs <= 0.0) return
+        return path.hitRadiusRs > 0.0
+    }
+
+    /**
+     * 烘焙一个像素：把归一化像平面坐标换算成碰撞参数，追踪光线并按命中结果写 [out]。
+     *
+     * @param normalizedX 像平面横坐标：-1 = 贴图左边，+1 = 右边
+     * @param normalizedY 像平面纵坐标：-1 = 贴图下边，+1 = 上边
+     * @param camera 像平面基（倾角 / 距离）
+     * @param seed 盘面湍流种子
+     * @param path 复用的积分结果实例
+     * @param out 复用的 HDR 输出（未命中盘面的像素写 0）
+     */
+    fun radianceAt(
+        normalizedX: Double,
+        normalizedY: Double,
+        camera: Camera,
+        seed: Long,
+        path: SchwarzschildLens.RayPath,
+        out: HdrRgb,
+    ) {
+        out.clear()
+        if (!traceAt(normalizedX, normalizedY, camera, path)) return
         AccretionDiskLight.radiance(
             radiusRs = path.hitRadiusRs,
             orbitalCosine = path.hitOrbitalCosine,

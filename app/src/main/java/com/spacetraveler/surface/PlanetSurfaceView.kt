@@ -38,6 +38,9 @@ object PlanetSurfaceView {
      *   [TerrainHeightField.MOON_BASE_AMPLITUDE_M]（设计口径见 `landing-and-terrain.md` §5.2）
      * @param relief 起伏来源（生成途径）；`null` = 程序化（旧行为）。
      *   **必须与碰撞侧传同一个实例的同一 id**，否则"画的山"与"撞的山"不是同一座
+     * @param sphereRadiusM 光栅器求交的球面半径（米）：默认 = [BodyScale] 的平均球面。
+     *   盆地里眼会落在平均球面以下，必须传"平均球面 + 脚下接触面高度"（见
+     *   [TerrainSurfacePainter] 的同名参数）。气巨 / 恒星忽略此参数。
      */
     fun painter(
         kind: PlanetSurfaceKind,
@@ -47,6 +50,7 @@ object PlanetSurfaceView {
         eyeDistanceM: Double,
         terrainBaseAmplitudeM: Double = TerrainHeightField.BASE_AMPLITUDE_M,
         relief: TerrainRelief? = null,
+        sphereRadiusM: Double = body.radiusM,
     ): SurfaceViewPainter =
         when (kind) {
             PlanetSurfaceKind.ROCKY ->
@@ -64,6 +68,7 @@ object PlanetSurfaceView {
                     sunDirectionBody = sunDirectionBody,
                     centerDirectionUnit = centerDirectionUnit,
                     eyeDistanceM = eyeDistanceM,
+                    sphereRadiusM = sphereRadiusM,
                 )
 
             PlanetSurfaceKind.GAS_GIANT, PlanetSurfaceKind.ICE_GIANT ->

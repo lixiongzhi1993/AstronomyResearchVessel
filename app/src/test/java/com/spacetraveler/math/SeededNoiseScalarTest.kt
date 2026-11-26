@@ -102,8 +102,7 @@ class SeededNoiseScalarTest {
 
     /** 没有任何层可分辨时必须返回 0（不是 NaN、不是常数偏移）。 */
     @Test
-    fun `所有层都不可分辨时返回零`() {
-        val tinyTexels = SeededNoise.bandLimitedFbm(
+    fun `所有层都不可分辨时返回零`() {        val tinyTexels = SeededNoise.bandLimitedFbm(
             seed = 1L,
             x = 0.3,
             y = 0.5,
@@ -115,5 +114,56 @@ class SeededNoiseScalarTest {
             texelGroundM = 2_000.0,
         )
         assertEquals("全部不可分辨时应为 0", 0.0, tinyTexels, 0.0)
+    }
+
+    /**
+     * [SeededNoise.value3] 与"逐角点调 `hashToUnit` 再三线性插值"**逐位相同**。
+     *
+     * 为什么必须锁：`value3` 为了让 1024² 圆面贴图能在主线程烘完，改成
+     * "八个角点共享一次坐标乘法、其余靠 `+步长` 递推"。这条优化只有在
+     * 结果与逐个 `hashToUnit` 完全一致时才允许 —— 否则整个宇宙（地形高度场、
+     * 星面米粒）会在同一坐标上换一套噪声，而且**不抛异常**，只表现成"地图变了"。
+     *
+     * 参照式就是文档里写的定义：八个角点各自 `hashToUnit` → `×2−1` → 三线性插值。
+     */
+    @Test
+    fun `value3 与 hashToUnit 组合式逐位相同`() {
+        val seeds = listOf(0L, 7_301L, -99_991L)
+        // 采样点避开整格点（fx = 0 时差异被插值权重掩盖），并跨过多个格点边界
+        val coordinates =
+            listOf(
+                Triple(0.31, -0.72, 0.62),
+                Triple(-0.11, 0.05, 0.99),
+                Triple(120.37, -52.61, 9.83),
+                Triple(-0.0001, 0.0001, 0.5),
+                Triple(3.999, 4.001, -7.5),
+            )
+        for (seed in seeds) {
+            for ((x, y, z) in coordinates) {
+                assertEquals(
+                    "value3(seed=$seed, x=$x, y=$y, z=$z)",
+                    referenceValue3(seed, x, y, z),
+                    SeededNoise.value3(seed, x, y, z),
+                    0.0,
+                )
+            }
+        }
+    }
+
+    /** `value3` 的定义式（参照实现，只用于上面那条逐位相同的锁；不进热路径）。 */
+    private fun referenceValue3(seed: Long, x: Double, y: Double, z: Double): Double {
+        val x0 = kotlin.math.floor(x).toInt()
+        val y0 = kotlin.math.floor(y).toInt()
+        val z0 = kotlin.math.floor(z).toInt()
+        fun smooth(t: Double): Double = t * t * (3.0 - 2.0 * t)
+        val fx = smooth(x - x0)
+        val fy = smooth(y - y0)
+        val fz = smooth(z - z0)
+        fun lattice(dx: Int, dy: Int, dz: Int): Double =
+            SeededNoise.hashToUnit(seed, x0 + dx, y0 + dy, z0 + dz) * 2.0 - 1.0
+        fun lerp(a: Double, b: Double, t: Double): Double = a + (b - a) * t
+        val bottom = lerp(lerp(lattice(0, 0, 0), lattice(1, 0, 0), fx), lerp(lattice(0, 1, 0), lattice(1, 1, 0), fx), fy)
+        val top = lerp(lerp(lattice(0, 0, 1), lattice(1, 0, 1), fx), lerp(lattice(0, 1, 1), lattice(1, 1, 1), fx), fy)
+        return lerp(bottom, top, fz)
     }
 }

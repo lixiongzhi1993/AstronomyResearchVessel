@@ -8,21 +8,36 @@ import com.spacetraveler.blackhole.BlackHoleLensPixels
 private const val TAG_BLACK_HOLE_BAKE = "SpaceTraveler"
 
 /**
- * 黑洞透镜贴图的**后台烘焙作业**。
+ * 黑洞透镜贴图的**后台烘焙作业**：一次零测地线 + 若干帧着色（吸积盘流转）。
  *
  * ## 为什么要后台
  *
- * 512² 在模拟器上实测 ≈ 5.6 s（2026-11-25 日志）。同步烘会把那一帧卡住 5.6 s ——
- * 抵达动画硬停、帧率归零，违反"逐帧渐变"（`first-principles.mdc` 原则 2）。
- * 所以像素计算放这里，帧线程只做 `Bitmap.setPixels` + 建贴图（几毫秒）。
+ * 几何（ODE）在模拟器上实测 ≈ 3 s @384²、≈5.6 s @512²（2026-11-25 日志）。
+ * 同步烘会把那一帧卡住几秒 —— 抵达动画硬停、帧率归零，违反"逐帧渐变"
+ * （`first-principles.mdc` 原则 2）。所以像素计算放这里，帧线程只做
+ * `Bitmap.setPixels` + 建贴图（几毫秒 / 帧）。
+ *
+ * ## 为什么产出**多帧**
+ *
+ * 光路与时间无关，只有盘面花纹在动（见 [BlackHoleLensPixels]）。
+ * 所以先 [BlackHoleLensPixels.bakeGeometry] 一次，再用不同的 `timeRs`
+ * 着色 [BlackHoleGlowPaths.ANIMATION_FRAME_COUNT] 次：
+ *
+ * | 步骤 | 模拟器成本 |
+ * | --- | --- |
+ * | 几何（一次） | ≈3 s @384² |
+ * | 每帧着色 | ≈0.3–0.8 s @384² |
+ * | 合计（6 帧） | ≈5–8 s |
+ *
+ * 每帧重跑 ODE 的方案要 18–34 s，且每帧都要重新付"光线追踪"这笔钱，已放弃。
  *
  * ## 使用方式
  *
  * ```
- * val job = BlackHoleLensBakeJob(seed = starSeed, sizePx = 512).start()
+ * val job = BlackHoleLensBakeJob(seed = starSeed).start()
  * // 帧循环里：
  * if (job.finished) {
- *     val pixels = job.pixels   // null = 失败 / 被取消
+ *     val frames = job.frames   // null = 失败 / 被取消
  * }
  * ```
  *
@@ -30,22 +45,29 @@ private const val TAG_BLACK_HOLE_BAKE = "SpaceTraveler"
  * 不画空场景。作业是守护线程：场景关掉时进程退出不会被它拖住；
  * 关场景 / 换天体会 [cancel]，避免白烧 CPU。
  *
- * @param seed 盘面湍流种子（由天体名派生；同一个种子给出同一张盘）
+ * @param seed 盘面湍流种子（由天体名派生；同一个种子给出同一套盘）
  * @param sizePx 贴图边长（纹素）
  * @param inclinationDegrees 盘面倾角（度）
  * @param exposure 色调映射曝光
+ * @param frameCount 动画帧数（≥ 1；1 = 不动的静态盘）
+ * @param phaseStepRs 相邻帧之间的时间步（`R_s/c`）
  */
 class BlackHoleLensBakeJob(
     val seed: Long,
-    val sizePx: Int = BlackHoleGlowPaths.BAKED_TEXTURE_SIZE_PX,
+    val sizePx: Int = BlackHoleGlowPaths.ANIMATION_TEXTURE_SIZE_PX,
     val inclinationDegrees: Double = BlackHoleGlowPaths.BAKED_INCLINATION_DEGREES,
     val exposure: Double = BlackHoleImage.DEFAULT_EXPOSURE,
+    val frameCount: Int = BlackHoleGlowPaths.ANIMATION_FRAME_COUNT,
+    val phaseStepRs: Double = BlackHoleGlowPaths.ANIMATION_PHASE_STEP_RS,
 ) {
 
-    /** 烘焙结果（行优先 ARGB）；`null` = 还没好 / 失败 / 被取消。 */
+    /** 全部动画帧（行优先 ARGB）；`null` = 还没好 / 失败 / 被取消。 */
     @Volatile
-    var pixels: IntArray? = null
+    var frames: List<IntArray>? = null
         private set
+
+    /** 第一帧（= 静态帧）；帧线程在"只想要一张图"的路径上用它。 */
+    val firstFrame: IntArray? get() = frames?.firstOrNull()
 
     /** 失败原因（帧线程打日志用）；取消不算失败。 */
     @Volatile
@@ -67,24 +89,39 @@ class BlackHoleLensBakeJob(
             {
                 val startedAtNanos = System.nanoTime()
                 try {
-                    val result =
-                        BlackHoleLensPixels.bake(
+                    val geometry =
+                        BlackHoleLensPixels.bakeGeometry(
                             sizePx = sizePx,
-                            seed = seed,
                             inclinationDegrees = inclinationDegrees,
-                            exposure = exposure,
                             isCancelled = { cancelled },
                         )
-                    pixels = result
-                    val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000
-                    if (result == null) {
-                        Log.i(TAG_BLACK_HOLE_BAKE, "BLACKHOLE: 透镜贴图烘焙被取消（已用 ${elapsedMs}ms）")
+                    if (geometry == null) {
+                        Log.i(TAG_BLACK_HOLE_BAKE, "BLACKHOLE: 透镜几何烘焙被取消")
                     } else {
+                        val geometryMs = (System.nanoTime() - startedAtNanos) / 1_000_000
+                        val produced = ArrayList<IntArray>(frameCount.coerceAtLeast(1))
+                        for (frame in 0 until frameCount.coerceAtLeast(1)) {
+                            val shaded =
+                                BlackHoleLensPixels.shade(
+                                    geometry = geometry,
+                                    seed = seed,
+                                    timeRs = frame * phaseStepRs,
+                                    exposure = exposure,
+                                    isCancelled = { cancelled },
+                                )
+                            if (shaded == null) break
+                            produced += shaded
+                        }
+                        if (produced.size == frameCount.coerceAtLeast(1)) {
+                            frames = produced
+                        }
+                        val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000
                         Log.i(
                             TAG_BLACK_HOLE_BAKE,
-                            "BLACKHOLE: 透镜贴图烘焙完成 ${sizePx}x${sizePx} " +
-                                "倾角=${"%.1f".format(inclinationDegrees)}° " +
-                                "种子=0x${java.lang.Long.toHexString(seed)} 耗时=${elapsedMs}ms",
+                            "BLACKHOLE: 透镜贴图烘焙完成 ${sizePx}x$sizePx 帧数=${produced.size} " +
+                                "命中像素=${geometry.hitCount()} 几何=${geometryMs}ms " +
+                                "合计=${elapsedMs}ms 倾角=${"%.1f".format(inclinationDegrees)}° " +
+                                "种子=0x${java.lang.Long.toHexString(seed)}",
                         )
                     }
                 } catch (t: Throwable) {

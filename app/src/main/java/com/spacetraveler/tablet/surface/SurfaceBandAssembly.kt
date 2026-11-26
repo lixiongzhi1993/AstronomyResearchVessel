@@ -428,6 +428,9 @@ internal class SurfaceBandAssembly(
                 eyeDistanceM = geometry.distanceAu * AstronomicalUnit.METERS_PER_AU,
                 // 与碰撞侧 `terrainFieldOf(planet)` 同一条途径：画的与撞的必须是同一座山
                 relief = reliefOf(planet.name, bodyScale),
+                // 求交球面抬到**脚下接触面**：盆地里眼会低于平均球面，不抬就会判成
+                // "眼在天体内"而整幅跳过（2026-11-26 火星 −2336 m 盆地实测）
+                sphereRadiusM = geometry.paintingRadiusM,
             )
         }
         // 卫星：与岩质行星同一条着色器链（种子来自 `<系统>/moon/<名>`，无大气壳）
@@ -443,7 +446,9 @@ internal class SurfaceBandAssembly(
                 eyeDistanceM = geometry.distanceAu * AstronomicalUnit.METERS_PER_AU,
                 // 与碰撞侧 `terrainFieldOf(systemId, moon)` 同一个振幅常量
                 terrainBaseAmplitudeM = TerrainHeightField.MOON_BASE_AMPLITUDE_M,
-                    relief = reliefOf(moon.name, bodyScale),
+                relief = reliefOf(moon.name, bodyScale),
+                // 同行星那条：卫星也有盆地，求交球面必须落在脚下接触面
+                sphereRadiusM = geometry.paintingRadiusM,
             )
         }
         // 中心天体：只有恒星 / 中子星有可表达的球面；黑洞的"表面"是吸积盘

@@ -156,6 +156,47 @@ object SurfaceProximity {
     }
 
     /**
+     * **带本帧位移**的安全壳刷回判据（无高度场天体专用，BUG-0201 的结构性修法）。
+     *
+     * ## 为什么不能直接用 [shouldSnapToSurface]
+     *
+     * 那个判据是 `离面 ≤ 间隙`（`<=`）。把船刷到 `R + 间隙` 之后，下一帧的离面高度
+     * **恰好等于间隙** ⇒ 判据仍然成立 ⇒ 每帧都"刷回"（位置上是空操作）+ 每帧
+     * `haltForwardSpeed()` + 每帧打一行"贴到地板"。2026-11-25 在黑洞 `BH-Test` 旁实测：
+     * 速度钉在 2.6 km/s、`SURFACE-GATE: 贴到地板` 13 s 内 241 行。
+     *
+     * 正确的判据只问一句：**这一帧结束时还有没有穿在壳里**。
+     *
+     * | 情况 | 判 | 理由 |
+     * | --- | --- | --- |
+     * | 终点严格低于壳面 | 刷回 | 真的撞进去了（含"摆位就摆在壳内"） |
+     * | 终点恰好停在壳面上 | **不刷回** | 静止在安全壳外，没有可纠正的量 |
+     * | 本帧从壳内飞到壳外 | 不刷回 | 已经在外面，再钳位只是把船按住 |
+     *
+     * 留在外面的残余风险：一帧位移（亚光速 200 km/s × 16 ms = 3.2 km）远小于
+     * `间隙`（≥100 km），所以不会"穿过去"；真正的高速穿越由超巡到干扰壳的钳制
+     * （`clampOutsideCruiseShell`）先一步拦住。
+     *
+     * @param endSurfaceAltitudeAu 本帧**终点**的离面高度（AU）
+     * @param radiusAu 天体半径（AU）
+     */
+    fun shouldSnapToClearanceShell(
+        endSurfaceAltitudeAu: Double,
+        radiusAu: Double,
+    ): Boolean {
+        if (!endSurfaceAltitudeAu.isFinite() || !(radiusAu > 0.0)) return false
+        return endSurfaceAltitudeAu < clearanceAu(radiusAu) - CLEARANCE_COMPARE_TOLERANCE_AU
+    }
+
+    /**
+     * 安全壳比较的容差（AU）：1 m。
+     *
+     * 刷回时目标距离是 `R + clearance`，再减回去只剩浮点末位误差（相对 1e-16 量级，
+     * 折成 AU 远小于 1e-12）。取 1 m 既盖住误差，又不会把"其实还差几米"的穿模放过。
+     */
+    const val CLEARANCE_COMPARE_TOLERANCE_AU: Double = 1.0 / METERS_PER_AU
+
+    /**
      * 是否**禁止升档**（天体干扰范围）。
      *
      * ## 判据与「强制退超巡」同源，但多一个锁存

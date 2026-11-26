@@ -1285,6 +1285,12 @@ const float PS_CLOUD_BAND_PARTICLE_GONE_PX = 56.0; // 颗粒量化完全退场�
 const float PS_CLOUD_PUFF_NOISE_LOW = 0.27;         // 云团遮罩噪声低阈值（0–1，跨格连续）
 const float PS_CLOUD_PUFF_NOISE_HIGH = 0.47;       // 云团遮罩噪声高阈值（0–1）
 const float PS_CLOUD_CLEAR_MAX = 0.98;             // 晴空阈值上限（云量 0 时也不到 1）
+// 云的纬度带（与 `CloudLatitudeBands` 同值）：六倍角 / 二倍角振幅，以及增益安全夹。
+// 赤道与中纬多云（cos 6φ = +1）、副热带干（−1）；二倍角把极区从"最干"抬回中等偏少。
+const float PS_CLOUD_LATITUDE_SIXFOLD = 0.20;
+const float PS_CLOUD_LATITUDE_TWOFOLD = -0.08;
+const float PS_CLOUD_LATITUDE_GAIN_MIN = 0.60;
+const float PS_CLOUD_LATITUDE_GAIN_MAX = 1.40;
 
 // 壳高度（米，相对平均半径）：下标即壳序号，与 `CloudField.SHELL_ALTITUDES_M` 一致。
 float psCloudShellAltitude(int shell)
@@ -1486,11 +1492,35 @@ float psCloudPuff(vec3 direction, float scale, uvec2 shellSeed)
  * @param coverage  云量（`PlanetAppearance.cloudCoverage`：0 = 无云、1 = 全云）
  * @param shellSeed 该壳的噪声种子（`CloudField.shellSeed`）
  */
+/**
+ * 云的**纬度带**增益（1 = 标称云量）：与 `CloudLatitudeBands.coverageGain` 逐字同构。
+ *
+ * 地球的纬向平均云量可粗拟合为六倍角余弦：赤道（ITCZ）与 ±60°（风暴带）多云、
+ * ±30°（副热带下沉）最干；再叠二倍角把极区抬回"中等偏少"。
+ * 只按纬度、不按经度，所以同一颗天体在四条绘制路径上取到的云量一致。
+ *
+ * @param directionY 天体坐标系单位方向的 y 分量（极轴 +Y），即 `sin(纬度)`
+ */
+float psCloudLatitudeGain(float directionY)
+{
+    float y = clamp(directionY, -1.0, 1.0);
+    float y2 = y * y;
+    float y4 = y2 * y2;
+    // cos(6φ) = 1 − 18y² + 48y⁴ − 32y⁶、cos(2φ) = 1 − 2y²（y = sinφ 的切比雪夫形式）
+    float sixfold = 1.0 - 18.0 * y2 + 48.0 * y4 - 32.0 * y4 * y2;
+    float twofold = 1.0 - 2.0 * y2;
+    return clamp(
+        1.0 + PS_CLOUD_LATITUDE_SIXFOLD * sixfold + PS_CLOUD_LATITUDE_TWOFOLD * twofold,
+        PS_CLOUD_LATITUDE_GAIN_MIN,
+        PS_CLOUD_LATITUDE_GAIN_MAX);
+}
+
 float psCloudDensityWarped(vec3 direction, vec3 warp, float radiusM, float footprintM, float coverage, uvec2 shellSeed)
 {
     // 云量是"多少云"，阈值是"多少晴" —— 必须取反。
     // 直接拿云量当阈值会让干旱天体反向变成全云（火星 0.07 ⇒ 阈值 0.07 ⇒ 近满云）。
-    float threshold = clamp(1.0 - coverage, 0.0, PS_CLOUD_CLEAR_MAX);
+    // 云量再按纬度分区（赤道辐合带 / 副热带干旱 / 中纬风暴带），否则整颗行星是一层均匀云毯。
+    float threshold = clamp(1.0 - coverage * psCloudLatitudeGain(direction.y), 0.0, PS_CLOUD_CLEAR_MAX);
     float envelope = psCloudEnvelope(direction * PS_CLOUD_ENVELOPE_SCALE + warp, radiusM, footprintM, shellSeed);
     float density = smoothstep(threshold, threshold + PS_CLOUD_EDGE_SOFTNESS, envelope);
     if (density <= 0.0) return 0.0;
@@ -1935,7 +1965,8 @@ vec3 psCloudDensityDebug(
     vec3 cloudDir = normalize(camBody + rayBody * t);
     uvec2 layerSeed = psXor64(cloudSeed, uvec2(2u, 0x9E3779B9u));
     float shellCoverage = psCloudShellCoverage(1, coverage);
-    float threshold = clamp(1.0 - shellCoverage, 0.0, PS_CLOUD_CLEAR_MAX);
+    // 与 `psCloudDensityWarped` 同一条纬度带增益，否则副热带干旱带里"包络"与"密度"不同口径
+    float threshold = clamp(1.0 - shellCoverage * psCloudLatitudeGain(cloudDir.y), 0.0, PS_CLOUD_CLEAR_MAX);
     vec3 warp = psCloudWarp(cloudDir * PS_CLOUD_ENVELOPE_SCALE, layerSeed);
     float envelope = psCloudEnvelope(cloudDir * PS_CLOUD_ENVELOPE_SCALE + warp, radiusM, footprintM, layerSeed);
     float envelopeDensity = smoothstep(threshold, threshold + PS_CLOUD_EDGE_SOFTNESS, envelope);
@@ -2019,21 +2050,189 @@ const float PS_SKY_NIGHT_FLOOR = 0.012;
 /** 太阳路径消光对天空的染色权重：1 = 整片天随落日变橙（过火），0.85 接近真实。 */
 const float PS_SKY_SUN_TINT_MIX = 0.85;
 
+// ─── 夜空 v1：程序化星点 + 地平线气辉（BUG-0137 §11）──────────────────────
+//
+// ## 为什么要有这一层
+//
+// v2 的 `psSky` 在夜面只剩 `PS_SKY_NIGHT_FLOOR = 0.012` 一块**均匀**的近黑，
+// 而 T2 窗面四边形是 OPAQUE（`PlanetSurfaceShaderSurface`），把背后的
+// `starPoints` / `SkyDome` 全遮住 ⇒ 实测窗内 0 颗星、平均 (30, 21, 16)，
+// 肉眼像"一块透明黑玻璃"。所以星空必须在**着色器里**现画。
+//
+// ## 三条不变式
+//
+// 1. 只依赖方向（不含时间）⇒ 视线转动时星不动、不闪；
+// 2. 亮度来自格哈希 ⇒ 同一方向永远是同一颗星，截图可回归；
+// 3. 先判"出不出星"再算偏移 ⇒ 90% 的像素只花一次哈希，不与地形噪声抢预算。
+//
+// ## 网格与代价
+//
+// 视线经**立方体面投影**落到 6 个面 × 60×60 的 2D 格上，每格至多一颗星，**只查视线所在格**。
+// 为什么不用 `dir * N` 的 3D 格：格子与球面不相切，星的径向偏差（±0.5 格）会把整颗星
+// 推离本格，出现"星算出来了但永远看不见"。面投影的格与球面一一对应，没有这个问题。
+// 格边上的星会被切掉一小块（约占 7%），肉眼不可见，换来常数开销而不是 9 格邻域。
+
+/** 每个立方体面的格数：60 ⇒ 每格 1.5°×1.5°，全天约 2.2 万格。 */
+const float PS_STAR_CELLS = 60.0;
+
+/** 每格出星概率：0.10 ⇒ 全天约 2000 颗，舷窗一屏（≈60°×45°）约 140 颗。 */
+const float PS_STAR_DENSITY = 0.10;
+
+/** 星点核心锐度（格单位平方的倒数）：4000 ⇒ 可见半径 ≈ 0.024 格 ≈ 0.036° ≈ 1.3 像素。 */
+const float PS_STAR_SHARPNESS = 4000.0;
+
+/** 星点峰值亮度（显示域）：1.0 = 满白，只有最亮的那几颗到顶。 */
+const float PS_STAR_GAIN = 1.0;
+
+/** 地平线消光带（天顶余弦）：0 → 0.25 渐显；贴地的星被大气吃掉。 */
+const float PS_STAR_HORIZON_FADE = 0.25;
+
+/** 最暗星的相对亮度：0.08 ⇒ 峰值约 20/255，在近黑底上仍数得出来。 */
+const float PS_STAR_MIN_MAGNITUDE = 0.08;
+
+/** 星点色：略偏蓝白（比纯白更像真空里的恒星，也不会在近黑底上发灰）。 */
+const vec3 PS_STAR_TINT = vec3(0.92, 0.96, 1.0);
+
+/** 气辉带峰值亮度（显示域）：0.045 ≈ 11/255，能看出"地平线不是纯黑"又不抢星。 */
+const float PS_AIRGLOW_STRENGTH = 0.045;
+
+/** 气辉带衰减指数：6 ⇒ 地平线 1、仰角 30° 剩 2%、天顶基本为 0。 */
+const float PS_AIRGLOW_FALLOFF = 6.0;
+
+/** 气辉色：青绿（氧原子 557.7 nm 夜气辉的方向），比夜面底色亮一档。 */
+const vec3 PS_AIRGLOW_TINT = vec3(0.55, 1.0, 0.75);
+
+/**
+ * 星点专用 32 位混洗：与 Kotlin `SurfaceStars.hash01` **逐位一致**。
+ *
+ * 与地形噪声的哈希分开命名，改地形哈希不会把星空打乱（星图要能稳定截图回归）。
+ */
+uint psStarHashU32(ivec3 cell, uint seed)
+{
+    uint h = seed;
+    h ^= uint(cell.x) * 0x9E3779B1u;
+    h ^= uint(cell.y) * 0x85EBCA77u;
+    h ^= uint(cell.z) * 0xC2B2AE3Du;
+    h ^= h >> 15;
+    h *= 0x2C1B3C6Du;
+    h ^= h >> 12;
+    h *= 0x297A2D39u;
+    h ^= h >> 15;
+    return h;
+}
+
+/** [0,1) 均匀：取低 24 位，正好是 float32 的尾数位数，除法不引入额外量化。 */
+float psStarHash01(ivec3 cell, uint seed)
+{
+    return float(psStarHashU32(cell, seed) & 0xFFFFFFu) / 16777216.0;
+}
+
+/**
+ * 把单位视线映射到立方体面网格：`cell.xy` = 面内格坐标，`cell.z` = 面号（0–5），
+ * `local` = 格内坐标 [0,1)²。
+ *
+ * 六个面各自独立成图（面间会有接缝，星在接缝处会被切一半 —— 概率极低且看不出来）。
+ */
+void psStarCellUv(vec3 dirBody, out ivec3 cell, out vec2 local)
+{
+    vec3 a = abs(dirBody);
+    vec2 uv;
+    int face;
+    if (a.x >= a.y && a.x >= a.z)
+    {
+        face = dirBody.x >= 0.0 ? 0 : 1;
+        uv = dirBody.zy / a.x;
+    }
+    else if (a.y >= a.z)
+    {
+        face = dirBody.y >= 0.0 ? 2 : 3;
+        uv = dirBody.xz / a.y;
+    }
+    else
+    {
+        face = dirBody.z >= 0.0 ? 4 : 5;
+        uv = dirBody.xy / a.z;
+    }
+    // uv ∈ [−1,1] → 格坐标 [0, PS_STAR_CELLS)；夹一下防止面边处出现第 61 格。
+    vec2 grid = clamp((uv * 0.5 + 0.5) * PS_STAR_CELLS, vec2(0.0), vec2(PS_STAR_CELLS - 0.001));
+    cell = ivec3(ivec2(floor(grid)), face);
+    local = grid - floor(grid);
+}
+
+/**
+ * 程序化星点亮度（显示域，0–PS_STAR_GAIN）。
+ *
+ * @param dirBody     单位视线（天体坐标）
+ * @param night       1 = 完全入夜，0 = 白天（= `1 − day`）
+ * @param horizonFade 地平线消光：1 = 不受影响，0 = 完全吃掉
+ */
+float psStarField(vec3 dirBody, float night, float horizonFade)
+{
+    if (night <= 0.001) return 0.0;
+
+    ivec3 cell;
+    vec2 local;
+    psStarCellUv(dirBody, cell, local);
+    // 先判"这格有没有星"：约 90% 的格没有 ⇒ 到此为止，不再算两个偏移。
+    float lottery = psStarHash01(cell, 0x1B873593u);
+    if (lottery > PS_STAR_DENSITY) return 0.0;
+
+    // 星在格内 [0.2, 0.8]：避开格边，减少被邻格裁掉的比例。
+    vec2 offset = vec2(
+        psStarHash01(cell + ivec3(0, 0, 1), 0x9E3779B9u),
+        psStarHash01(cell + ivec3(0, 0, 2), 0x85EBCA77u));
+    vec2 delta = local - (0.2 + 0.6 * offset);
+    float core = exp(-dot(delta, delta) * PS_STAR_SHARPNESS);
+    if (core < 0.01) return 0.0;
+
+    // 星等：lottery 越小越亮（0 ⇒ 1.0，DENSITY ⇒ 0.08）；三次方把大多数压暗。
+    float rank = clamp(lottery / PS_STAR_DENSITY, 0.0, 1.0);
+    float magnitude = mix(PS_STAR_MIN_MAGNITUDE, 1.0, pow(1.0 - rank, 3.0));
+    return core * magnitude * PS_STAR_GAIN * night * horizonFade;
+}
+
+/**
+ * 气辉带（显示域 RGB）：夜面地平线上方的薄发光层。
+ *
+ * 简化成一条按天顶余弦 `(1−y)^6` 衰减的带，色偏青绿；再乘眼高处密度
+ * ⇒ 60 km 之上没有气辉（那里已经没有大气）。
+ *
+ * @param upness  单位视线在当地天顶上的分量（−1–1，内部夹到 0–1）
+ * @param density 眼高处相对海平面的密度（0–1）
+ * @param night   1 = 完全入夜，0 = 白天
+ */
+vec3 psAirglow(float upness, float density, float night)
+{
+    float band = pow(1.0 - clamp(upness, 0.0, 1.0), PS_AIRGLOW_FALLOFF);
+    return PS_AIRGLOW_TINT * (PS_AIRGLOW_STRENGTH * band * density * night);
+}
+
 /**
  * 天空色（显示域，已在函数内做 `1−exp(−L)` 曝光）。
  *
  * @param rayBody      单位视线（天体坐标；`.y` = 当地天顶分量）
  * @param sunDirBody   指向太阳的单位方向（天体坐标）
  * @param eyeAltitudeM 眼睛离地表高度（米）：60 km 应由"天蓝"变成"太空黑"
- * @param hasAtmosphere 1 = 有大气；<0.5 走深空底色且不留太阳盘
+ * @param hasAtmosphere 1 = 有大气；<0.5 走深空底色与星点，不留太阳盘与气辉
  * @param hazeTint     该天体气候档的白昼天空色（线性光）：只用来偏色，不改亮度
+ *
+ * 夜空额外两层（BUG-0137 §11）：气辉带（只在大气内）+ 星点（无大气天体也有）。
+ * 两层都乘 `night` ⇒ 白昼与暮光里不会冒星。
  */
 vec3 psSky(vec3 rayBody, vec3 sunDirBody, float eyeAltitudeM, float hasAtmosphere, vec3 hazeTint)
 {
+    // 昼夜：太阳落到地平线下 0.10 完全入夜（−0.10 → 0.08 是暮光带）。
+    float day = smoothstep(-0.10, 0.08, sunDirBody.y);
+    float night = 1.0 - day;
+    // 星点：贴地视线被大气消光吃掉（真实夜空里地平线附近也基本没有星）。
+    float starHorizonFade = smoothstep(0.0, PS_STAR_HORIZON_FADE, rayBody.y);
+    vec3 starField = PS_STAR_TINT * psStarField(rayBody, night, starHorizonFade);
+
     if (hasAtmosphere < 0.5)
     {
-        // 无大气：天空是深空底色（CPU 侧 `SKY_AIRLESS` 同一口径），不留太阳盘。
-        return vec3(0.02, 0.02, 0.03);
+        // 无大气：天空是深空底色（CPU 侧 `SKY_AIRLESS` 同一口径）+ 星点；
+        // 不留太阳盘（太阳由天体表面自己画），也没有气辉。
+        return vec3(0.02, 0.02, 0.03) + starField;
     }
 
     // 眼高处相对海平面的密度：60 km ⇒ 8.6e-4，20 km ⇒ 0.095。
@@ -2056,8 +2255,6 @@ vec3 psSky(vec3 rayBody, vec3 sunDirBody, float eyeAltitudeM, float hasAtmospher
     // 太阳自身路径的消光：落日时只剩红通道 ⇒ 天空被染暖。
     vec3 sunTransmit = exp(-(PS_SKY_TAU_RAYLEIGH / max(sunDirBody.y, PS_SKY_MIN_COS)));
     vec3 sunTint = mix(vec3(1.0), sunTransmit, PS_SKY_SUN_TINT_MIX);
-    // 昼夜：太阳落到地平线下 0.10 完全入夜（−0.10 → 0.08 是暮光带）。
-    float day = smoothstep(-0.10, 0.08, sunDirBody.y);
 
     // 尘霾色只改**偏色**不改亮度：先归一化到峰值 1，避免亮气候把天空点爆。
     vec3 hazeUnit = hazeTint / max(max(hazeTint.r, max(hazeTint.g, hazeTint.b)), 1e-3);
@@ -2071,7 +2268,11 @@ vec3 psSky(vec3 rayBody, vec3 sunDirBody, float eyeAltitudeM, float hasAtmospher
 
     // 曝光：与 CPU 侧 `AtmosphericSky` 同为 `1−exp(−L)`，把 HDR 压回显示区间。
     vec3 sky = vec3(1.0) - exp(-radiance);
-    sky = max(sky, vec3(PS_SKY_NIGHT_FLOOR) * (1.0 - day));
+    sky = max(sky, vec3(PS_SKY_NIGHT_FLOOR) * night);
+
+    // 夜空补两层：气辉带（乘眼高密度 ⇒ 60 km 之上没有）与星点。
+    // 放在曝光之后是有意的：两者是**显示域**的发光量，参与 `1−exp` 会把暗星光压没。
+    sky += psAirglow(clamp(rayBody.y, 0.0, 1.0), density, night) + starField;
 
     // 太阳盘：角半径 ≈0.27°，透过大气后按消光染色。
     float sunDisc = smoothstep(0.9990, 0.9997, mu) * day;

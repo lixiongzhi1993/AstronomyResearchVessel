@@ -5,10 +5,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 日冕 / 日珥强度函数的回归锁。
+ * 日冕强度函数的回归锁。
  *
- * 只断言**形状与边界**（圆面内为 0、边界严格归零、有角向条纹），
- * 不断言具体某个纹素的数值——那些是观感参数，会随真机调。
+ * 只断言**形状与边界**（圆面内为 0、贴图边界严格归零、有角向条纹、径向指数衰减），
+ * 不断言具体某个纹素的数值 —— 那些是观感参数，会随真机调。
+ *
+ * ## 2026-11-26 改了锁的对象
+ *
+ * 旧的 `baumbachKCorona`（1–10 R☉ 的幂律拟合）与 `prominenceIntensityAt`
+ * （3 条抛物线日珥弧）都已删除：前者把整扇窗糊成灰雾，后者在 25° 圆面上读作
+ * 三条白钩子（负责人判定为低质量日冕）。现在锁的是**指数冕流剖面**
+ * [StarCorona.plumeProfile] 与角向条纹 [StarCorona.streamerShape]。
  */
 class StarCoronaTest {
 
@@ -25,8 +32,8 @@ class StarCoronaTest {
 
     @Test
     fun `贴图边界处严格归零 —— 否则会看到方框`() {
-        assertEquals(1f.let { StarCorona.intensityAt(it, 0.0, seed) }, 0f, 0f)
-        assertEquals(StarCorona.intensityAt(0.9999f, 0.0, seed) < 0.02f, true)
+        assertEquals(0f, StarCorona.intensityAt(1f, 0.0, seed), 0f)
+        assertTrue(StarCorona.intensityAt(0.9999f, 0.0, seed) < 0.02f)
     }
 
     @Test
@@ -70,24 +77,44 @@ class StarCoronaTest {
     }
 
     @Test
-    fun `日珥弧是一条拱起来的线，不是一团亮斑`() {
-        val apex = StarCorona.PROMINENCE_APEX_DEFAULT
-        // 弧顶附近（u=0.5, v≈apex）应该亮
-        val onArc = StarCorona.prominenceIntensityAt(0.5f, apex, thickness = 0.05f, apexHeight = apex, tilt = 0f)
-        // 弧顶正上方很远的地方应该暗（如果做成"一团"，这里也会亮）
-        val aboveArc =
-            StarCorona.prominenceIntensityAt(0.5f, 0.98f, thickness = 0.05f, apexHeight = apex, tilt = 0f)
-        assertTrue("弧上 $onArc 不够亮", onArc > 0.5f)
-        assertTrue("弧外 $aboveArc 不该亮", aboveArc < 0.05f)
+    fun `冕流径向剖面 —— 轮廓处归一为 1，且指数衰减到贴图边界时几乎没有`() {
+        // 光球轮廓处为 1（贴图亮度不随系数整体漂移）
+        assertEquals(1.0, StarCorona.plumeProfile(1.0), 1e-6)
+        // 单调下降
+        var previous = StarCorona.plumeProfile(1.0)
+        for (step in 1..20) {
+            val radius = 1.0 + step * 0.05
+            val current = StarCorona.plumeProfile(radius)
+            assertTrue("r=$radius 处亮度 $current 没有低于上一档 $previous", current < previous)
+            previous = current
+        }
+        // 数量级判据：1.5 R 处应在 10% 以内（幂律长尾会在这里还在 40% 以上，即"整窗灰雾"）
+        assertTrue("1.5 R 处 ${StarCorona.plumeProfile(1.5)} 仍太亮", StarCorona.plumeProfile(1.5) < 0.10)
+        // 2 R 处基本看不出来
+        assertTrue("2 R 处 ${StarCorona.plumeProfile(2.0)} 仍太亮", StarCorona.plumeProfile(2.0) < 0.02)
     }
 
     @Test
-    fun `日珥两端淡出`() {
-        val apex = StarCorona.PROMINENCE_APEX_DEFAULT
-        val atFoot = StarCorona.prominenceIntensityAt(0.001f, 0f, thickness = 0.05f, apexHeight = apex, tilt = 0f)
-        val atMiddle = StarCorona.prominenceIntensityAt(0.5f, apex, thickness = 0.05f, apexHeight = apex, tilt = 0f)
-        assertTrue("足点 $atFoot 没有淡出（应为满亮度的千分之一量级）", atFoot < atMiddle * 0.01f)
-        // 真正越界才是硬零
-        assertEquals(0f, StarCorona.prominenceIntensityAt(0f, 0f, 0.05f, apex, 0f), 0f)
+    fun `冕流径向剖面对非法半径返回 0 而不是 NaN`() {
+        assertEquals(0.0, StarCorona.plumeProfile(Double.NaN), 0.0)
+        assertEquals(0.0, StarCorona.plumeProfile(Double.POSITIVE_INFINITY), 0.0)
+        // 半径小于 1（圆面内部）按 1 处理：那块被光球挡住，但不得算出 NaN / 大于 1
+        assertEquals(1.0, StarCorona.plumeProfile(0.5), 0.0)
+    }
+
+    @Test
+    fun `非法边缘比例给出全零而不是崩溃`() {
+        // 0 / 1 / 负数都意味着"圆面占满或超出贴图"，此时整张图应当全黑
+        assertEquals(0f, StarCorona.intensityAt(0.5f, 0.3, seed, discEdgeRatio = 0f), 0f)
+        assertEquals(0f, StarCorona.intensityAt(0.5f, 0.3, seed, discEdgeRatio = 1f), 0f)
+        assertEquals(0f, StarCorona.intensityAt(0.5f, 0.3, seed, discEdgeRatio = -0.2f), 0f)
+    }
+
+    @Test
+    fun `日冕板只铺到约 1点72 倍圆面半径`() {
+        // 板半边 / 圆面半径 = 1 / 0.58 ≈ 1.72。旧值 0.45 是 2.22 倍，会把整窗糊住
+        val ratio = 1.0 / StarCorona.DISC_EDGE_RATIO
+        assertTrue("圆面只占板的 ${"%.2f".format(1f / ratio)}", StarCorona.DISC_EDGE_RATIO in 0.55f..0.62f)
+        assertTrue("板放大倍数 $ratio 过大", ratio < 1.8)
     }
 }

@@ -13,6 +13,7 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
+import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.ecs.resource.PrimitiveSphereTopology
@@ -38,6 +39,7 @@ import com.spacetraveler.starmap.ShipMarker
 import com.spacetraveler.starmap.ShipMarkerStyle
 import com.spacetraveler.starmap.StarMapCloud
 import com.spacetraveler.starmap.StarMapBuildPacer
+import com.spacetraveler.starmap.StarMapBuildTicket
 import com.spacetraveler.starmap.StarMapMeshUpload
 import com.spacetraveler.starmap.nextStarMapMeshUpload
 import com.spacetraveler.starmap.StarMapLevel
@@ -51,6 +53,8 @@ import com.spacetraveler.starmap.StarMapScenePose
 import com.spacetraveler.starmap.StarMapTierMarks
 import com.spacetraveler.starmap.StarMapTierShape
 import com.spacetraveler.starmap.StarMapView
+import com.spacetraveler.starmap.StarMapWaypointLayout
+import com.spacetraveler.starmap.StarMapShipLinkTone
 import com.spacetraveler.starmap.radarFaceArgb
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -148,6 +152,108 @@ class StarMapRig internal constructor(
      * 形状变化时才换网格（一次 12–32 顶点，3 ms 级），不随缩放逐帧重建。
      */
     private var tierEntity: ModelEntity? = null
+
+    /**
+     * 设定航点层这一帧要画什么（宿主每帧调，幂等）。
+     *
+     * @param layout 航点布局；[StarMapWaypointLayout.EMPTY] = 不画
+     */
+    fun setWaypointLayout(layout: StarMapWaypointLayout) {
+        if (layout === waypointLayout) return
+        waypointLayout = layout
+    }
+
+    /**
+     * 航点层的显隐 + 变换 + 按需重建。
+     *
+     * 位置来自布局（沙盘米，旋转前），所以实体只写"内容姿态"这一处变换，
+     * 与光点 / 体积雾共用同一套 `pose`：星图转起来时光点跟着转，不会贴在桌子上。
+     *
+     * 重建闸门（[WAYPOINT_REBUILD_INTERVAL_NANOS] / 眼动阈值）与点云同一条理由：
+     * 联动时航点每帧都在动，但重建一次要占用主线程毫秒级，不能逐帧做。
+     */
+    private fun applyWaypointLayer(pose: StarMapScenePose, view: StarMapView) {
+        val entity = waypointEntity ?: return
+        val offset = pose.rotation.rotate(pose.offsetM)
+        entity.components[TransformComponent::class.java]?.apply {
+            setPosition(Vector3(offset.x.toFloat(), offset.y.toFloat(), offset.z.toFloat()))
+            setQuaternion(pose.rotation.toQuat())
+            setScaleVector(Vector3(1f, 1f, 1f))
+        }
+        val layout = waypointLayout
+        val hasContent = layout.dots.isNotEmpty() || layout.segments.isNotEmpty()
+        applyLayerVisibility("waypoints", entity, hasContent)
+        if (!hasContent) return
+        val eye = eyeInMeshSpace(view)
+        val now = System.nanoTime()
+        // 被瞄准的那一站是否已经落在瞄准圈里（= 绿圈已经"替换"了它）
+        val hideAimedDot = layout.dots.any {
+            it.aimed && it.positionM.length() <= WAYPOINT_DOT_UNDER_RETICLE_M
+        }
+        val layoutChanged = layout != builtWaypointLayout
+        val eyeMoved = builtWaypointEye?.let { (it - eye).length() > WAYPOINT_EYE_REBUILD_M } ?: true
+        val hideChanged = hideAimedDot != builtHideAimedDot
+        if (!layoutChanged && !eyeMoved && !hideChanged) return
+        if (now - lastWaypointBuildNanos < WAYPOINT_REBUILD_INTERVAL_NANOS) return
+        val mesh = waypointMesh ?: return
+        val model = buildWaypointLayerMeshModel(
+            layout = layout,
+            eyeLocalM = eye,
+            dotRadiusM = StarMapSandbox.WAYPOINT_DOT_RADIUS_M,
+            lineWidthM = WAYPOINT_LINE_WIDTH_M,
+            dotColor = WAYPOINT_GREEN,
+            lineColor = WAYPOINT_GREEN,
+            hideAimedDot = hideAimedDot,
+            // 起点段的颜色跟着飞船标志走（同一个 tone），进 layout 值域 ⇒ 换色会让
+            // `layout != builtWaypointLayout` 成立，不需要再加一条"标脏"通知链。
+            shipLinkColor = when (layout.shipLink?.tone) {
+                StarMapShipLinkTone.TRANSIT -> WAYPOINT_SHIP_LINK_TRANSIT
+                StarMapShipLinkTone.DOCKED -> WAYPOINT_GREEN
+                null -> null
+            },
+        ) ?: return
+        val replaced = runCatching { mesh.replaceWithMeshModel(model, dotCloudBoundingBox()) }.getOrDefault(false)
+        if (!replaced) {
+            Log.w(TAG_STAR_MAP, "STARMAP: 航点层替换失败，保持上一帧")
+            return
+        }
+        lastWaypointBuildNanos = now
+        builtWaypointLayout = layout
+        builtWaypointEye = eye
+        builtHideAimedDot = hideAimedDot
+    }
+
+    /**
+     * 航点层实体：一张网格装下全部绿色光点与虚线。
+     *
+     * 点与线同材质（加法 + 顶点色）、同显隐规则，合成一张网格后联动期间每帧只需
+     * 一次 `replaceWithMeshModel`（≤ 200 顶点，3 ms 级）。分成"一点一实体"会把
+     * 建件队列拉长到 20 s（[StarMapBuildPacer] 每件至少隔 2.5 s），而且没有收益。
+     */
+    private var waypointEntity: ModelEntity? = null
+
+    /** 航点层的网格资源（本类持有，`dispose` 里显式 close）。 */
+    private var waypointMesh: MeshResource? = null
+
+    /** 宿主给的最新航点布局；空布局 = 不画。 */
+    private var waypointLayout: StarMapWaypointLayout = StarMapWaypointLayout.EMPTY
+
+    /** 上次建进网格的布局（相等就不重建）。 */
+    private var builtWaypointLayout: StarMapWaypointLayout? = null
+
+    /**
+     * 上次建网格时的眼睛位置（内容空间，米）。
+     *
+     * 光点四边形的朝向是**烘进顶点**的（与点云同一条做法），眼一动它就偏；
+     * 偏差超过 [WAYPOINT_EYE_REBUILD_M] 才重建，避免头部噪声把主线程占住。
+     */
+    private var builtWaypointEye: Vector3? = null
+
+    /** 上次重建航点层的时刻（`System.nanoTime()`）；0 = 还没建过。 */
+    private var lastWaypointBuildNanos: Long = 0L
+
+    /** 上次建进网格时有没有跳过"已被绿圈取代"的航点点。翻转的那一帧要重建。 */
+    private var builtHideAimedDot: Boolean = false
 
     // ---- 资源 ----
     private var dotsMesh: MeshResource? = null
@@ -263,6 +369,30 @@ class StarMapRig internal constructor(
     /** 这次待上传用的取景。两档都传完就清空。 */
     private var pendingView: StarMapView? = null
 
+    /**
+     * 光点云**后台生成**的票据（单飞，见 [StarMapBuildTicket]）。
+     *
+     * 为什么需要：点云生成是纯 CPU 活（[StarMapPointCloud] 一次扫 38 053 个星系群），
+     * 跨档重建实测占主线程 900 ms 级（BUG-0049 第 20 次）。生成搬进
+     * `Dispatchers.Default` 之后，回来的结果可能对应已经过时的取景，必须有票据判定。
+     */
+    private var dotTicket: StarMapBuildTicket = StarMapBuildTicket()
+
+    /** 体积雾后台生成的票据。与光点各一张：帘门里两档本来就是分开的，互不顶掉。 */
+    private var fogTicket: StarMapBuildTicket = StarMapBuildTicket()
+
+    /** 在飞的光点生成任务。`dispose()` 要 cancel，避免往已 close 的网格写。 */
+    private var dotBuildJob: Job? = null
+
+    /** 在飞的体积雾生成任务，用途同 [dotBuildJob]。 */
+    private var fogBuildJob: Job? = null
+
+    /**
+     * 已经 `dispose()`。后台结果回来后一律不写回：网格与贴图都已 close，
+     * 再 `replaceWithMeshModel` 就是往已释放的原生资源上写（BUG-0091 同一类坑）。
+     */
+    private var disposed: Boolean = false
+
     // ---- 标记 / 材质状态 ----
     private var markerMeshStyle: ShipMarkerStyle = ShipMarkerStyle.DOCKED_OUTLINE
     private var ringLocked: Boolean = false
@@ -305,6 +435,7 @@ class StarMapRig internal constructor(
         enqueueShell()
         enqueueShip()
         enqueueTierMarker()
+        enqueueWaypoints()
         startCmbLoad()
         startTableModelLoad()
         startFillLoad()
@@ -330,6 +461,7 @@ class StarMapRig internal constructor(
         applyRing(eyePositionM)
         applyTierMarker(eyePositionM)
         applyShipMarker(marker, pose, eyePositionM)
+        applyWaypointLayer(pose, view)
         maybeRebuild(view)
         uploadPendingMesh()
         refreshDotsForView(view)
@@ -379,6 +511,15 @@ class StarMapRig internal constructor(
      * 幂等：关完字段一律置 `null`，重复调用只剩几次判空。
      */
     fun dispose() {
+        // 先断后台结果：cancel 之后 withContext 的返回处就抛 CancellationException，
+        // 应用结果那半段不会执行；disposed 再兜一层（取消不是瞬间生效的）。
+        disposed = true
+        dotBuildJob?.cancel()
+        dotBuildJob = null
+        fogBuildJob?.cancel()
+        fogBuildJob = null
+        dotTicket = dotTicket.abandon()
+        fogTicket = fogTicket.abandon()
         cmbJob?.cancel()
         cmbJob = null
         tableLoadJob?.cancel()
@@ -401,6 +542,8 @@ class StarMapRig internal constructor(
         shipMesh = null
         runCatching { tierMesh?.close() }
         tierMesh = null
+        runCatching { waypointMesh?.close() }
+        waypointMesh = null
         runCatching { cmbTexture?.close() }
         cmbTexture = null
     }
@@ -440,6 +583,10 @@ class StarMapRig internal constructor(
         parts += "壳=" + describeChild(shellEntity)
         parts += "层级=" + describeChild(tierEntity) + " " + describeTierMarker()
         parts += "飞船=" + describeChild(shipEntity)
+        val layout = waypointLayout
+        parts += "航点=" + describeChild(waypointEntity) +
+            " ${layout.dots.size}点/${layout.segments.size}段" +
+            " 折叠${layout.mergedAwayCount} 展开=${"%.2f".format(layout.spread)}"
         return "STARMAP 沙盘 · " + parts.joinToString(" · ")
     }
 
@@ -449,7 +596,7 @@ class StarMapRig internal constructor(
      * 只改可见性、不动任何状态；下一次 [update] 里壳与飞船标记会按各自规则重新写回来，
      * 所以调试壳/标记时要先停一帧再截图 —— 读数行里会写明"当前是否被强制"。
      *
-     * @param name `table` / `ring` / `tier` / `dots` / `shell` / `ship`
+     * @param name `table` / `ring` / `tier` / `dots` / `shell` / `ship` / `waypoints`
      * @param visible true = 显示
      * @return 是否命中了一个已知层名
      */
@@ -461,6 +608,8 @@ class StarMapRig internal constructor(
                 "tier", "标记", "层级标记" -> "tier"
                 "dots", "点云" -> "dots"
                 "shell", "壳" -> "shell"
+                // 航点层（绿色亮点 + 虚线）：单独显隐才能对"团内虚空里航点有没有消失"做 A/B
+                "waypoints", "waypoint", "航点" -> "waypoints"
                 "ship", "飞船" -> "ship"
                 else -> return false
             }
@@ -479,6 +628,7 @@ class StarMapRig internal constructor(
                 "tier" -> tierEntity
                 "dots" -> dotsEntity
                 "shell" -> shellEntity
+                "waypoints" -> waypointEntity
                 else -> shipEntity
             } ?: return false
         if (visible) debugHiddenLayers -= key else debugHiddenLayers += key
@@ -789,7 +939,8 @@ class StarMapRig internal constructor(
      * 光点层被壳挡住时不重算。
      */
     private fun refreshDotsForView(view: StarMapView) {
-        if (dotsUploadPending || fogUploadPending || buildQueue.isNotEmpty()) return
+        // 在飞的后台结果会写同一个 MeshResource：这里也重算就会互相覆盖，记账也跟着乱。
+        if (dotsUploadPending || fogUploadPending || dotTicket.isRunning || buildQueue.isNotEmpty()) return
         val mesh = dotsMesh ?: return
         val cloud = cachedCloud
         if (cloud.count == 0) return
@@ -876,118 +1027,270 @@ class StarMapRig internal constructor(
     }
 
     /**
-     * 按闸门上传一张网格。光点和体积雾各占一档，不会落在同一帧。
+     * 按闸门**发出**一次重建。光点和体积雾各占一档，不会落在同一帧。
      *
-     * 构件队列还没空时让路，避免和「建下一件」叠在同一次主线程占用里。
+     * 主线程在这里只做三件事：判闸门、抓取景快照、签票据。真正的 CPU 生成在
+     * `Dispatchers.Default` 上（[startDotBuild] / [startFogBuild]），上传回到主线程。
+     *
+     * ## 在飞时不判闸门
+     *
+     * 票据还在飞就说明这一档已经有请求。此时若照常走 [nextStarMapMeshUpload] 并把
+     * `lastBuildStartNanos` 写成"现在"，闸门钟会被每帧推后，结果回来后**永远**等不到
+     * 下一次上传，点云就停在旧帧。所以先按票据把 pending 掩掉，让 decision 落到 NONE。
      */
     private fun uploadPendingMesh() {
         val view = pendingView ?: return
         val now = System.nanoTime()
         val decision = nextStarMapMeshUpload(
             pieceQueueBusy = buildQueue.isNotEmpty(),
-            dotsPending = dotsUploadPending,
-            fogPending = fogUploadPending,
+            dotsPending = dotsUploadPending && !dotTicket.isRunning,
+            fogPending = fogUploadPending && !fogTicket.isRunning,
             lastStartNanos = lastBuildStartNanos,
             nowNanos = now,
         )
         if (decision == StarMapMeshUpload.NONE) return
-        val mesh = dotsMesh ?: return
         lastBuildStartNanos = now
         lastRebuildNanos = now
         when (decision) {
-            StarMapMeshUpload.DOTS -> {
-                val zoom = StarMapScale.mapZoom(view)
-                val galaxyPgc = focusedGalaxyPgc(view)
-                val showSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
-                val cloud =
-                    if (showSystem) {
-                        StarMapPointCloud.systemCloud(catalog, view, view.focusMpc)
-                    } else if (view.level == StarMapLevel.GALAXY && galaxyPgc != null) {
-                        val group = catalog.groupOf(galaxyPgc)
-                        if (group == null) {
-                            StarMapPointCloud.EMPTY_CLOUD
-                        } else {
-                            StarMapPointCloud.galaxyCloud(galaxyPgc, group.positionMpc, view, view.focusMpc)
-                        }
-                    } else {
-                        StarMapPointCloud.universeCloud(catalog, view, view.focusMpc, fill = fillSample)
-                    }
-                cachedCloud = cloud
-                applyCloud(mesh, cloud, view, zoom)
-                dotsUploadPending = false
-            }
-            StarMapMeshUpload.FOG -> {
-                applyFog(view)
-                fogUploadPending = false
-                pendingView = null
-            }
+            StarMapMeshUpload.DOTS -> startDotBuild(view)
+            StarMapMeshUpload.FOG -> startFogBuild(view)
             StarMapMeshUpload.NONE -> Unit
         }
     }
 
     /**
-     * 换体积雾网格。星系以上才有内容；真机着色器未绑定时走模拟器版。
+     * 发一次后台光点重建（签名账 + 抓快照，生成在 `Dispatchers.Default`）。
      *
-     * @param view 当前视角
+     * **快照必须在主线程抓**：`eyeInMeshSpace` 读 `latestEyeStageM`、`screenSizeLocked`
+     * 读 `smoothedScreenDistanceM`，两者都由渲染线程每帧写；后台只拿值，不碰字段。
+     *
+     * 结果回来时若已被 `dispose()` 或已不是当前票据，直接丢弃（见 [StarMapBuildTicket]）。
+     *
+     * @param view 请求时的取景（数据类快照，后台可以安全持有）
      */
-    private fun applyFog(view: StarMapView) {
+    private fun startDotBuild(view: StarMapView) {
+        val mesh = dotsMesh ?: return
+        if (dotTicket.isRunning) return
+        val zoom = StarMapScale.mapZoom(view)
+        val galaxyPgc = focusedGalaxyPgc(view)
+        val showSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
+        val offsetM = StarMapSandbox.contentOffsetM(view.focusMpc, view)
+        val eyeLocalM = eyeInMeshSpace(view)
+        val constantScreenSize = screenSizeLocked(view)
+        val fill = fillSample
+        val fillAtRequest = fillRevision
+        // pending 在这里清：生成期间若取景又漂了，maybeRebuild 会重新记账，下一档闸门再发。
+        dotsUploadPending = false
+        val ticket = dotTicket.issue()
+        dotTicket = ticket
+        val serial = ticket.runningSerial
+        dotBuildJob = scope.launch {
+            val startedAt = System.nanoTime()
+            val result = withContext(Dispatchers.Default) {
+                runCatching {
+                    buildDots(view, galaxyPgc, showSystem, offsetM, eyeLocalM, constantScreenSize, fill)
+                }
+            }
+            if (disposed || !dotTicket.isCurrent(serial)) return@launch
+            dotTicket = dotTicket.complete(serial)
+            val built = result.getOrElse {
+                Log.w(TAG_STAR_MAP, "STARMAP: 光点云后台生成失败，退回主线程 -> ${it.message}")
+                // 降级：主线程同步算一次（旧行为）。宁可卡一次，也不留空场景。
+                runCatching {
+                    buildDots(view, galaxyPgc, showSystem, offsetM, eyeLocalM, constantScreenSize, fill)
+                }.getOrElse { failure ->
+                    Log.w(TAG_STAR_MAP, "STARMAP: 光点云重建放弃 -> ${failure.message}")
+                    return@launch
+                }
+            }
+            val generateMs = (System.nanoTime() - startedAt) / 1_000_000.0
+            applyDots(mesh, built, view, zoom, fillAtRequest, generateMs)
+        }
+    }
+
+    /**
+     * 光点云的纯生成（后台线程）：星表 → 点云 → 顶点模型。
+     *
+     * 只读入参。`catalog` 与 `fill` 构造后不再改，`view` 是数据类快照，
+     * 平台对象一个都不碰 —— 这也是它能放到 `Dispatchers.Default` 上的前提。
+     *
+     * @param galaxyPgc 锁定星系所在群的 pgc（星系层用；其它层传 `null`）
+     * @param showSystem 是否画整颗行星系（[StarMapScale.showsWholeSystem] 的结果）
+     * @param offsetM 沙盘平移（米），供顶点换算用
+     * @param eyeLocalM 眼睛在光点网格局部坐标里的位置（米），决定四边形朝向
+     * @param constantScreenSize 是否按眼距放大世界半径
+     * @param fill 类星体抽样；还没读完时为 `null`
+     * @return 点云 + 展开好的模型（空云时模型为 `null`）
+     */
+    private fun buildDots(
+        view: StarMapView,
+        galaxyPgc: Int?,
+        showSystem: Boolean,
+        offsetM: ChartVector,
+        eyeLocalM: Vector3,
+        constantScreenSize: Boolean,
+        fill: StarMapFillSample?,
+    ): DotBuild {
+        val cloud =
+            if (showSystem) {
+                StarMapPointCloud.systemCloud(catalog, view, view.focusMpc)
+            } else if (view.level == StarMapLevel.GALAXY && galaxyPgc != null) {
+                val group = catalog.groupOf(galaxyPgc)
+                if (group == null) {
+                    StarMapPointCloud.EMPTY_CLOUD
+                } else {
+                    StarMapPointCloud.galaxyCloud(galaxyPgc, group.positionMpc, view, view.focusMpc)
+                }
+            } else {
+                StarMapPointCloud.universeCloud(catalog, view, view.focusMpc, fill = fill)
+            }
+        val model = if (cloud.count == 0 && cloud.linkCount == 0) {
+            null
+        } else {
+            buildDotMeshModel(cloud, offsetM, eyeLocalM, constantScreenSize = constantScreenSize)
+        }
+        return DotBuild(cloud, model)
+    }
+
+    /**
+     * 把后台算好的光点换上网格（主线程）。
+     *
+     * 取景用**请求时的那一份**（`view`），不是当前帧：网格顶点与实体位姿必须同源，
+     * 否则点云会和外壳 / 桌面错位。当前帧若又漂了，[maybeRebuild] 会重新记账，
+     * 下一档闸门再发一次 —— 与旧实现"隔一段换一次"的节奏一致，不会变成逐帧重建。
+     *
+     * @param fillAtRequest 请求时的示踪版本号。**不能用当前的**：示踪读完后会推进版本号，
+     * 用当前值记账会让"补齐类星体"的那次重建被误判为已完成
+     */
+    private fun applyDots(
+        mesh: MeshResource,
+        built: DotBuild,
+        view: StarMapView,
+        zoom: Double,
+        fillAtRequest: Int,
+        generateMs: Double,
+    ) {
+        val entity = dotsEntity ?: return
+        val cloud = built.cloud
+        cachedCloud = cloud
+        val model = built.model
+        if (model == null) {
+            applyLayerVisibility("dots", entity, false)
+            return
+        }
+        val uploadStartedAt = System.nanoTime()
+        val replaced = runCatching { mesh.replaceWithMeshModel(model, dotCloudBoundingBox()) }.getOrDefault(false)
+        if (!replaced) {
+            Log.w(TAG_STAR_MAP, "STARMAP: 光点云替换失败")
+            return
+        }
+        applyLayerVisibility("dots", entity, StarMapScale.interiorVisible(view))
+        buildFocusMpc = view.focusMpc
+        buildZoom = zoom
+        buildLevel = view.level.ordinal
+        buildGalaxyPgc = focusedGalaxyPgc(view)
+        buildShowsSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
+        builtFillRevision = fillAtRequest
+        noteDotPose(view)
+        rebuildCount++
+        val uploadMs = (System.nanoTime() - uploadStartedAt) / 1_000_000.0
+        if (generateMs + uploadMs > REBUILD_LOG_THRESHOLD_MS || rebuildCount <= 3) {
+            Log.i(
+                TAG_STAR_MAP,
+                "STARMAP: 光点云重建 #$rebuildCount ${cloud.count} 点 / ${cloud.dotVertexCount} 顶点 " +
+                    "生成 ${"%.0f".format(generateMs)} ms + 上传 ${"%.1f".format(uploadMs)} ms（${view.level}）",
+            )
+        }
+    }
+
+    /**
+     * 发一次后台体积雾重建。票据与快照规则同 [startDotBuild]，两档各签各的票。
+     *
+     * @param view 请求时的取景
+     */
+    private fun startFogBuild(view: StarMapView) {
+        if (fogTicket.isRunning) return
         val mesh = fogMesh ?: return
+        val tracer = tracerVolume
+        fogUploadPending = false
+        val ticket = fogTicket.issue()
+        fogTicket = ticket
+        val serial = ticket.runningSerial
+        fogBuildJob = scope.launch {
+            val startedAt = System.nanoTime()
+            val result = withContext(Dispatchers.Default) {
+                runCatching { buildFog(view, tracer) }
+            }
+            if (disposed || !fogTicket.isCurrent(serial)) return@launch
+            fogTicket = fogTicket.complete(serial)
+            val model = result.getOrElse {
+                Log.w(TAG_STAR_MAP, "STARMAP: 体积雾后台生成失败，退回主线程 -> ${it.message}")
+                runCatching { buildFog(view, tracer) }.getOrElse { failure ->
+                    Log.w(TAG_STAR_MAP, "STARMAP: 体积雾重建放弃 -> ${failure.message}")
+                    return@launch
+                }
+            }
+            val generateMs = (System.nanoTime() - startedAt) / 1_000_000.0
+            applyFogModel(mesh, model, view, generateMs)
+        }
+    }
+
+    /**
+     * 体积雾的纯生成（后台线程）：密度场 → 三组轴向薄片。
+     *
+     * @param view 取景快照
+     * @param tracer 示踪体积（读完后不再改；`null` = 只用程序化密度）
+     * @return 网格模型；没有可见密度时为 `null`
+     */
+    private fun buildFog(view: StarMapView, tracer: ChartTracerVolume?): MeshModel? {
+        val field = StarMapVolumeFog.field(catalog, view, tracer)
+        return buildDensitySliceMesh(field, view, view.focusMpc)
+    }
+
+    /**
+     * 把后台算好的雾换上网格（主线程）。取景、可见性与光点同一条规则。
+     *
+     * @param mesh 雾的网格资源（`startFogBuild` 抓的那一份）
+     * @param model 后台算好的模型；`null` = 没有可见密度
+     * @param view 请求时的取景
+     * @param generateMs 后台生成耗时（只用于日志）
+     */
+    private fun applyFogModel(
+        mesh: MeshResource,
+        model: MeshModel?,
+        view: StarMapView,
+        generateMs: Double,
+    ) {
         val entity = fogEntity ?: return
-        val field = StarMapVolumeFog.field(catalog, view, tracerVolume)
-        val model = buildDensitySliceMesh(field, view, view.focusMpc)
         fogVisible = model != null && StarMapScale.interiorVisible(view)
         if (!fogVisible || model == null) {
             applyLayerVisibility("fog", entity, false)
             return
         }
+        val uploadStartedAt = System.nanoTime()
         val replaced = runCatching { mesh.replaceWithMeshModel(model, dotCloudBoundingBox()) }.getOrDefault(false)
         if (!replaced) {
             Log.w(TAG_STAR_MAP, "STARMAP: 体积雾替换失败，保持上一帧")
             return
         }
         applyLayerVisibility("fog", entity, true)
-    }
-
-    private fun applyCloud(mesh: MeshResource, cloud: StarMapCloud, view: StarMapView, zoom: Double) {
-        val entity = dotsEntity
-        if (cloud.count == 0 && cloud.linkCount == 0) {
-            entity?.let { applyLayerVisibility("dots", it, false) }
-            return
-        }
-        val model = buildDotMeshModel(
-            cloud,
-            StarMapSandbox.contentOffsetM(view.focusMpc, view),
-            eyeInMeshSpace(view),
-            constantScreenSize = screenSizeLocked(view),
-        )
-        if (model == null) {
-            entity?.let { applyLayerVisibility("dots", it, false) }
-            return
-        }
-        val startedAt = System.nanoTime()
-        val replaced = runCatching { mesh.replaceWithMeshModel(model, dotCloudBoundingBox()) }.getOrDefault(false)
-        if (!replaced) {
-            Log.w(TAG_STAR_MAP, "STARMAP: 光点云替换失败")
-            return
-        }
-        entity?.let { applyLayerVisibility("dots", it, StarMapScale.interiorVisible(view)) }
-        buildFocusMpc = view.focusMpc
-        buildZoom = zoom
-        buildLevel = view.level.ordinal
-        buildGalaxyPgc = focusedGalaxyPgc(view)
-        buildShowsSystem = StarMapScale.showsWholeSystem(catalog, view.focusMpc, view.viewRadiusMpc)
-        builtFillRevision = fillRevision
-        noteDotPose(view)
-        rebuildCount++
-        val costMs = (System.nanoTime() - startedAt) / 1_000_000.0
-        if (costMs > REBUILD_LOG_THRESHOLD_MS || rebuildCount <= 3) {
+        val uploadMs = (System.nanoTime() - uploadStartedAt) / 1_000_000.0
+        if (generateMs + uploadMs > REBUILD_LOG_THRESHOLD_MS) {
             Log.i(
                 TAG_STAR_MAP,
-                "STARMAP: 光点云重建 #$rebuildCount ${cloud.count} 点 / ${cloud.dotVertexCount} 顶点 " +
-                    "耗时 ${"%.1f".format(costMs)} ms（${view.level}）",
+                "STARMAP: 体积雾重建 生成 ${"%.0f".format(generateMs)} ms + " +
+                    "上传 ${"%.1f".format(uploadMs)} ms（${view.level}）",
             )
         }
     }
+
+    /**
+     * 后台算好的一团光点。
+     *
+     * @param cloud 已换算成沙盘米的点云（可能为空）
+     * @param model 展开好的顶点模型；空云为 `null`
+     */
+    private class DotBuild(val cloud: StarMapCloud, val model: MeshModel?)
 
     /** 当前取景的那颗星系（星系层才用）。 */
     private fun focusedGalaxyPgc(view: StarMapView): Int? =
@@ -1214,6 +1517,23 @@ class StarMapRig internal constructor(
                 TAG_STAR_MAP,
                 "STARMAP: 层级标记就绪（${shape.label} · ${StarMapTierMarks.describe(shape)}）",
             )
+        }
+    }
+
+    /** 航点层实体：网格先占位（透明极小四边形），布局到了再逐次替换。 */
+    private fun enqueueWaypoints() {
+        buildQueue += BuildStep("航点层") {
+            val mesh = MeshResource.createWithMeshModel(
+                emptyWaypointMesh(),
+                dotCloudBoundingBox(),
+                "StarMapWaypoints",
+            )
+            val entity = ModelEntity(mesh = mesh, material = createAdditiveMaterial())
+            entity.setName("StarMapWaypoints")
+            entity.showOrHide(false)
+            waypointMesh = mesh
+            waypointEntity = entity
+            rigRoot.addChild(entity)
         }
     }
 
@@ -1559,6 +1879,56 @@ private fun Entity.showOrHide(visible: Boolean) {
     }
 }
 
+/** 航点绿色（与锁定圈的绿同一支，见 [LOCKED_RING]）：`(0.35, 1.00, 0.45)`。 */
+private val WAYPOINT_GREEN = Color4(
+    StarMapShipLinkTone.DOCKED.red.toFloat(),
+    StarMapShipLinkTone.DOCKED.green.toFloat(),
+    StarMapShipLinkTone.DOCKED.blue.toFloat(),
+    1f,
+)
+
+/**
+ * 起点段在"途中"的颜色：**与飞船标志同一支红**，但 alpha = 1。
+ *
+ * RGB 取自 [StarMapShipLinkTone.TRANSIT]（与 [TRANSIT_COLOR] 同源），
+ * alpha 不能照抄 0.55：航点层走加法混合，半透明在深色沙盘上等于把这一段弄丢，
+ * 而起点段恰恰是联动时最需要看清的那一段（规格 §6.5 第 2 条）。
+ */
+private val WAYPOINT_SHIP_LINK_TRANSIT = Color4(
+    StarMapShipLinkTone.TRANSIT.red.toFloat(),
+    StarMapShipLinkTone.TRANSIT.green.toFloat(),
+    StarMapShipLinkTone.TRANSIT.blue.toFloat(),
+    1f,
+)
+
+/**
+ * 航点虚线的线宽（米）。1.4 mm。
+ *
+ * 与瞄准圈线宽同量级（圈线约 1.6 mm），但比光点直径（7 mm）细一半，
+ * 这样"点比线醒目"：玩家先看到下一站在哪，再顺着线看整条链。
+ */
+private const val WAYPOINT_LINE_WIDTH_M: Float = 0.0014f
+
+/**
+ * 航点层重建的最小间隔（纳秒）。80 ms。
+ *
+ * 联动时布局每帧都在变，而一次 `replaceWithMeshModel`（≈200 顶点）要 2–4 ms；
+ * 按 80 ms 一次最多占主线程 5%，同时 12.5 Hz 的更新在"持续几秒的放大"里看不出卡顿。
+ */
+private const val WAYPOINT_REBUILD_INTERVAL_NANOS = 80_000_000L
+
+/** 眼动超过这个距离（米）才重建航点层：光点朝向烘在顶点里，与点云同一条判据。 */
+private const val WAYPOINT_EYE_REBUILD_M: Float = 0.02f
+
+/**
+ * 被瞄准的航点在沙盘中心多少米以内算是"已经被绿圈取代"（米）。10 mm。
+ *
+ * 取 10 mm：比光点直径（7 mm）略大，留出一次重建间隔（80 ms）内的位移余量；
+ * 又远小于瞄准圈半径（8 mm）量级 —— 超过这个距离说明圈还没追上它，
+ * 此时藏掉光点会让人以为目标凭空消失（平移途中就是这样）。
+ */
+private const val WAYPOINT_DOT_UNDER_RETICLE_M: Double = 0.010
+
 /** 日志标签（与全局一致，便于 `adb logcat -s SpaceTraveler`）。 */
 private const val TAG_STAR_MAP = "SpaceTraveler"
 
@@ -1578,14 +1948,29 @@ private val AIM_RING = Color4(1f, 0.78f, 0.22f, 1f)
 /** 雷达屏贴图建不出来时的兜底底色（与 `RadarFaceStyle.backgroundArgb` 同一个绿）。 */
 private val RADAR_DARK_GREEN = Color4(0.047f, 0.165f, 0.094f, 1f)
 
-/** 瞄准圈锁定后的颜色：草绿。 */
-private val LOCKED_RING = Color4(0.35f, 1f, 0.45f, 1f)
+/** 瞄准圈锁定后的颜色：草绿（与航点绿、起点段的停靠色同一支）。 */
+private val LOCKED_RING = Color4(
+    StarMapShipLinkTone.DOCKED.red.toFloat(),
+    StarMapShipLinkTone.DOCKED.green.toFloat(),
+    StarMapShipLinkTone.DOCKED.blue.toFloat(),
+    1f,
+)
 
 /** 飞船轮廓（常规）：绿色线条。 */
 private val SHIP_OUTLINE_COLOR = Color4(0.35f, 1f, 0.5f, 1f)
 
-/** 飞船标记（途中）：红色半透明填充。 */
-private val TRANSIT_COLOR = Color4(1f, 0.22f, 0.18f, 0.55f)
+/**
+ * 飞船标记（途中）：红色半透明填充。
+ *
+ * RGB 与起点段的途中色同源（[StarMapShipLinkTone.TRANSIT]）；alpha 0.55 只属于**标记**，
+ * 连线层用 [WAYPOINT_SHIP_LINK_TRANSIT] 的 alpha = 1。
+ */
+private val TRANSIT_COLOR = Color4(
+    StarMapShipLinkTone.TRANSIT.red.toFloat(),
+    StarMapShipLinkTone.TRANSIT.green.toFloat(),
+    StarMapShipLinkTone.TRANSIT.blue.toFloat(),
+    0.55f,
+)
 
 /** 途中标记的材质基色（顶点色是红色，这里只压透明度）。 */
 private val TRANSIT_TINT = Color4(1f, 1f, 1f, 0.55f)

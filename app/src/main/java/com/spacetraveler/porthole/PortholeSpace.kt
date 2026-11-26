@@ -35,21 +35,31 @@ import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.blackhole.BlackHoleGlowPaths
+import com.spacetraveler.blackhole.GravitationalLens
 import com.spacetraveler.blackhole.adapter.BlackHoleLensBakeJob
 import com.spacetraveler.blackhole.adapter.createBlackHoleLensTexture
+import com.spacetraveler.compact.CompactStructure
 import com.spacetraveler.star.StarApproach
-import com.spacetraveler.star.StarBillboardBatch
 import com.spacetraveler.star.StarCorona
-import com.spacetraveler.star.StarLayerLayout
-import com.spacetraveler.star.StarSphere
+import com.spacetraveler.star.StarDisc
+import com.spacetraveler.star.StarExposure
+import com.spacetraveler.star.StarLimbStructures
+import com.spacetraveler.star.StarSurfaceDisc
+import com.spacetraveler.star.buildJetMesh
 import com.spacetraveler.star.adapter.StarLayerEntities
+import com.spacetraveler.star.adapter.StarSurfaceBakeJob
+import com.spacetraveler.star.adapter.CORONA_TEXTURE_SIZE_PX
+import com.spacetraveler.star.adapter.PLACEHOLDER_TEXTURE_SIZE_PX
 import com.spacetraveler.star.adapter.attachStarLayer
 import com.spacetraveler.star.adapter.createAccretionRingTexture
 import com.spacetraveler.star.adapter.createCoronaTexture
-import com.spacetraveler.star.adapter.createProminenceTexture
+import com.spacetraveler.star.adapter.createLimbStructureTexture
 import com.spacetraveler.star.adapter.createStarMeshResource
+import com.spacetraveler.star.adapter.createStarSurfaceTexture
+import com.spacetraveler.star.adapter.limbGlowColor
 import com.spacetraveler.star.adapter.starBillboardBoundingBox
-import com.spacetraveler.star.adapter.unitStarBoundingBox
+import com.spacetraveler.star.adapter.textureFromArgbPixels
+import com.spacetraveler.star.adapter.unitStarDiscBoundingBox
 import com.spacetraveler.star.starBillboardMesh
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.CrossBandFade
@@ -137,6 +147,7 @@ import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
 import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.PlanetRings
 import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.RenderTier
 import com.spacetraveler.universe.SKY_ADDITIVE_DRAW_STYLE
 import com.spacetraveler.universe.SKY_BACKGROUND_DRAW_STYLE
 import com.spacetraveler.universe.SkyBackdropCover
@@ -151,6 +162,7 @@ import com.spacetraveler.universe.SkyLayerRadii
 import com.spacetraveler.universe.SkyTint
 import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.StarGlare
+import com.spacetraveler.universe.StarGlareModel
 import com.spacetraveler.universe.StarfieldSpec
 import com.spacetraveler.universe.UniverseWorldDecorator
 import com.spacetraveler.universe.VoidGalaxy
@@ -158,6 +170,7 @@ import com.spacetraveler.universe.VoidGalaxyImpostor
 import com.spacetraveler.universe.VoidGalaxyImpostorScale
 import com.spacetraveler.universe.bodyImpostorBoundingBox
 import com.spacetraveler.universe.centerBodySurfaceOf
+import com.spacetraveler.universe.compactStructureKindOf
 import com.spacetraveler.universe.createBodyImpostorMesh
 import com.spacetraveler.universe.createBodyImpostorMeshModel
 import com.spacetraveler.universe.createClosedSkyLineMeshModel
@@ -1205,6 +1218,120 @@ class PortholeSpace(
     private var skyRotation: FlightQuat? = null
 
     /**
+     * 本帧的**渲染分级计划**（`天体 id → 层级`）；空 = 按旧判据（单一角径阈值）画。
+     *
+     * ## 它解决什么
+     *
+     * 方案 `docs/design/render-target-tiers-and-leg-pacing.md` §10 第 7 步要求"按层级选建件
+     * 路径"。分级判据（`universe/RenderTiers`）是纯函数，画法是本类的事 —— 中间必须有一份
+     * **只读的计划**，否则本类就得自己再判一次角径与角色，两套判据必然漂移。
+     *
+     * ## 语义
+     *
+     * - `null` 之外的空表 = 分级关闭（`render tiers off`）：所有分支退回旧阈值；
+     * - 表里没有某个天体 = 这一档不由分级决定，同样退回旧阈值。
+     *
+     * 写者只有一个：组合根（`PortholeEditorHost.advanceRenderTiers`）。
+     */
+    var renderTierPlan: Map<String, RenderTier> = emptyMap()
+
+    /**
+     * 本帧**实际画出来**的层级（`天体 id → 层级`）；空 = 这一帧窗外没有分级管理的天体。
+     *
+     * ## 它和 [renderTierPlan] 的分工（这一对不能合并）
+     *
+     * | 表 | 谁写 | 含义 |
+     * | --- | --- | --- |
+     * | [renderTierPlan] | 组合根 | **要求**画到哪一档（分级判据的结论） |
+     * | `drawnTierPlan` | 本类 | **实际**画到了哪一档（这一帧真的走了哪条画法） |
+     *
+     * 两张表在正常帧里应当一致；不一致就是"渲染侧没能兑现计划"（例如代理网格建失败退回
+     * impostor）。分级装载流水线要的就位事件只能取自后者 —— 拿计划当就位等于"没有实体也报
+     * 就位"（方案 §8.1 的硬约束）。
+     *
+     * ## 为什么按天体拆开（§15.3 S3「逐天体拆档」）
+     *
+     * 旧实现只有一句笼统的"天体层建好了"。抵达门问的是**主目标那一颗**是否到位，
+     * 而画法有四条互斥路径（T2 窗面 / T3 地形 / 球面代理 / impostor 合批）。不逐天体记账，
+     * 就只能回答"这一层里有没有东西"，那会把"别人画好了"当成"它画好了"。
+     *
+     * ## 取值口径
+     *
+     * - `WORLD` / `SHELL`：T3 地形 / T2 窗面接管；
+     * - `PROXY`：球面代理且物理半角 ≥ 12°；
+     * - `LOW`：球面代理且物理半角 < 12°（低模球，方案 §4），或中心天体真球；
+     * - `PLATE`：离屏圆面 / impostor 合批里的四边形；
+     * - 表里**没有**某个天体 = 这一帧它一个实体都没有（建件失败 / 不在视野）。
+     *
+     * 写者只有一个：本类的天体层刷新（[updateCruiseSkyBodies] / [showSkyBodies]）；
+     * 读者只有一个：组合根（`PortholeEditorHost.advanceRenderTiers` 转给分级泵）。
+     */
+    var drawnTierPlan: Map<String, RenderTier> = emptyMap()
+        private set
+
+    /**
+     * 本帧**建件失败**的天体（`天体 id → 原本要建的层级`）；空 = 没有失败。
+     *
+     * ## 为什么必须和 [drawnTierPlan] 分开
+     *
+     * "这一帧没画出来"有两种完全不同的原因，混在一起就会把前者当成后者：
+     *
+     * | 原因 | 正确反应 |
+     * | --- | --- |
+     * | 本来就不该画（不在注视锥 / 分级计划只要求贴片） | **什么都不做**，下一帧还在就还在 |
+     * | 该画却没画出来（网格 / 材质建失败） | 报 `reportFailed`，让装载流水线降级 |
+     *
+     * 只看"计划 ≠ 实际"分不出这两种：注视锥外的行星计划是 `PROXY`、实际是贴片，
+     * 那是设计如此，报失败会把入场级别降掉。所以失败由**真正尝试建件的那一处**记账，
+     * 组合根只负责转发。
+     *
+     * 写者只有一个：本类的天体层刷新；读者只有一个：组合根（`advanceRenderTiers`）。
+     */
+    var failedTierPlan: Map<String, RenderTier> = emptyMap()
+        private set
+
+    /**
+     * 天体在本项目里的**目标 id**：`bodyId` 优先，老快照没有时退回显示名。
+     *
+     * 必须与组合根 `renderTargetIdOf` 同一条规则，否则"计划"与"实际"对不上号。
+     *
+     * @param body 窗外天体
+     */
+    private fun drawnTierIdOf(body: SkyBody): String = body.bodyId ?: body.label
+
+    /**
+     * 窗外这个天体在本帧分级计划里应走哪一档；分级关闭 / 没登记时 `null`。
+     *
+     * @param body 窗外天体
+     */
+    private fun plannedTierOf(body: SkyBody): RenderTier? =
+        renderTierPlan[body.bodyId ?: body.label]
+
+    /**
+     * 中心天体是否按**真球**画（[showCenterBodySphere]）。
+     *
+     * ## 为什么 `LOW` 就画真球
+     *
+     * `typeCeiling(STAR) = LOW` 的意思是"恒星没有地表带，低模球就是它的终态"
+     * （`RenderTiers.typeCeiling` 的 KDoc），**不是**"要画得比现在差"。
+     * 现有 `showCenterBodySphere` 画的正是这颗恒星的终态（光球 + 光晕，没有地形），
+     * 所以分级接管时 `LOW` 及以上都走它 —— 与旧阈值 2° 的结果逐段相同。
+     *
+     * ## 分级关闭时的旧判据
+     *
+     * `halfAngleDegrees > SPHERE_STAR_MIN_HALF_ANGLE_DEG`（2°）：抵达时 14°、远景 0.6°，
+     * 两者都不落在模糊带上。
+     *
+     * @param body 中心天体
+     * @return `true` = 真球；`false` = impostor 纸板
+     */
+    private fun shouldDrawCenterBodyAsSphere(body: SkyBody): Boolean {
+        val planned = plannedTierOf(body)
+        if (planned != null) return planned.ordinal >= RenderTier.LOW.ordinal
+        return body.halfAngleDegrees > SPHERE_STAR_MIN_HALF_ANGLE_DEG
+    }
+
+    /**
      * 地面天空的**天球朝向覆盖**（切片 H，`t3-terrain-implementation-plan.md` §6.7 / R-T3-4）。
      *
      * 贴地（T3 地形）时，星空层的朝向来源从"飞行姿态"换成"当地地平线基"
@@ -1356,39 +1483,124 @@ class PortholeSpace(
     private var coverFailureLogged = false
 
     /**
-     * 星体（光球 / 日冕 / 日珥）三层网格与两张贴图，**全场景共用一份**。
+     * 星体（光球圆面 / 日冕）两层网格与两张贴图，**全场景共用一份**。
      *
      * 网格都是**单位几何**，各窗只差实体缩放（见 `star/adapter/StarLayer`）。
      * 共用是必须的：每份 `createWithMeshModel` 约 0.5–1.0 s（KB 06 §7.4.1），
      * 每扇窗各建一份会让多舷窗启动慢好几秒。
+     *
+     * 2026-11-26 之前光球是 L6 二十面体（40 962 顶点、顶点色烘米粒），
+     * 现在换成 **64 段圆盘 + 1024² 圆面贴图**（65 顶点）：顶点数降三个数量级，
+     * 而米粒/纤维的分辨率从"每顶点 1.08°"变成"每纹素 0.1°"。
+     * 依据见 `docs/changes/2026-11-26-star-corona-and-surface.md`。
      */
-    private var starPhotosphereMesh: MeshResource? = null
+    private var starDiscMesh: MeshResource? = null
     private var starCoronaMesh: MeshResource? = null
-    private var starProminenceMesh: MeshResource? = null
     private var starCoronaTexture: TextureResource? = null
 
     /**
-     * 黑洞的**引力透镜贴图**（后台烘焙完成后上载的那一张）。
+     * 圆面外结构（日珥 / 针状体）贴图。`null` = 当前天体没有这一层，
+     * 或还没烘出来（占位与成品都记在这一个字段里）。
+     */
+    private var starLimbTexture: TextureResource? = null
+
+    /**
+     * 中子星两极射流的共享网格（核 / 鞘两份，单位 = 星体半径）。
+     *
+     * 与圆盘 / 日冕网格同一份生命周期：`ensureStarResources` 建、[releaseStarResources] 关。
+     * 网格里不含种子（弯折相位固定），换一颗中子星只改磁轴与颜色 —— 重建一次要 0.5 s
+     * （KB 06 §7.4），而射流形状的差异玩家看不出来。
+     */
+    private var starJetCoreMesh: MeshResource? = null
+    private var starJetSheathMesh: MeshResource? = null
+
+    /**
+     * 光球圆面贴图（1024²，ARGB 无 alpha：圆外会被网格裁掉，不需要透明）。
+     *
+     * 缓存的键是 [starResourcesSurface]：换中心天体时整组作废（见 [releaseStarResources]）。
+     * 只烘一次 —— 每帧重烘一张 1 M 纹素的贴图约 200 ms，远不够 72 Hz。
+     */
+    private var starSurfaceTexture: TextureResource? = null
+
+    /**
+     * 后台烘焙作业：圆面 + 日冕两张 512² 贴图（见 [StarSurfaceBakeJob]）。
+     *
+     * `null` = 没在烘。成品由 [pollStarBake] 取走并写进材质；换星 / 关场景时
+     * [releaseStarResources] 会 `cancel()` + `close()`。
+     */
+    private var starBakeJob: StarSurfaceBakeJob? = null
+
+    /**
+     * [starSurfaceTexture] / [starCoronaTexture] 是按哪个种子烘的。
+     *
+     * 与 `starSeed` 不等 ⇒ 缓存的是上一颗星（占位或成品都算），必须重烘。
+     * 单独一个字段而不是复用 [starResourcesSurface]：同一套表面配两个种子
+     * （换一个同类别的恒星）也必须重烘。
+     */
+    private var starTextureSeed: Long? = null
+
+    /**
+     * 黑洞的**引力透镜贴图帧**（后台烘焙完成后上载的那一组）。
      *
      * 与 [starAccretionTexture]（旧吸积环，现在的降级路径）分开缓存：两者边缘比例不同，
      * 混用一个字段会让"降级后比例还是烘焙的 0.28"这种错位无声发生。
+     *
+     * 为什么是"一组"而不是一张：吸积盘有**流转**（`BlackHoleGlowPaths.ANIMATION_FRAME_COUNT`
+     * 帧），每帧是同一套几何 + 不同 `timeRs` 的着色结果。动画由
+     * [animateBlackHoleGlow] 用两层公告板交叉淡化实现，换帧时只改材质上的贴图。
      */
-    private var starBlackHoleTexture: TextureResource? = null
+    private var starBlackHoleFrames: List<TextureResource> = emptyList()
 
-    /** [starBlackHoleTexture] 是按哪个种子烘的：种子决定盘面条纹，换黑洞必须作废。 */
-    private var starBlackHoleTextureSeed: Long? = null
+    /** [starBlackHoleFrames] 是按哪个种子烘的：种子决定盘面条纹，换黑洞必须作废。 */
+    private var starBlackHoleFrameSeed: Long? = null
+
+    /**
+     * 当前**前层**用的是第几帧（`0..帧数-1`）。
+     *
+     * 交叉淡化时前层权重由 1 降到 0，降到 0 的那一刻前层整体换帧、权重回到 1，
+     * 而后层（一直是下一帧）成为新的前层 —— 于是画面连续，看不到"跳帧"。
+     */
+    private var starBlackHoleFrameIndex: Int = 0
+
+    /** 吸积盘流转的累计秒数（只在有黑洞帧时推进；换天体时归零，避免"回来时花纹跳一段"）。 */
+    private var starBlackHoleGlowSeconds: Float = 0f
 
     /** 正在后台烘焙的作业；`null` = 没在烘。 */
     private var blackHoleBakeJob: BlackHoleLensBakeJob? = null
 
     private var starAccretionTexture: TextureResource? = null
-    private var starProminenceTexture: TextureResource? = null
 
     /** 当前正在画的那颗恒星（`null` = 这一层没装）。 */
     private var starBody: SkyBody? = null
 
+    /**
+     * 当前背景星空生效的**引力透镜**（`null` = 不透镜）。
+     *
+     * 只有"黑洞当中心天体、且已到站"时才非空。它是星点网格的**烘焙输入**，
+     * 一变就得重建三层星点（见 [applySkyLens]）。
+     *
+     * ## 为什么用固定角径而不是跟着阴影的瞬时角径
+     *
+     * 超巡中各扇窗的阴影角径被 `CelestialDepthCompression` 连续压缩（2°–14°），
+     * 星点网格的建造成本约 0.3–0.5 s/层。若角径逐帧变化就逐帧重建，
+     * 一次进近会卡十几次。所以取**到站角径**（[LENS_SHADOW_HALF_ANGLE_DEG] 由
+     * 到站 14° 阴影定标）作常量：进近过程中阴影还很小，环看着略大一点，
+     * 到站时环正好压在阴影外侧 —— 观感上就是"越来越像一个黑洞"。
+     */
+    private var skyLens: GravitationalLens? = null
+
     /** 星体表面扰动的种子；同一个种子始终给出同一个表面（便于 A/B 对比截图）。 */
     private var starSeed: Long = STAR_DEFAULT_SEED
+
+    /**
+     * 当前行星系中心天体的有效温度（K）；`NaN` = 还没有系统数据。
+     *
+     * 只用来决定光球的米粒对比度与黑子覆盖率（[StarAppearance.activityOfTemperatureK]）：
+     * O/B 型没有对流米粒，M 型的米粒与星斑更强。由 [updateCruiseSkyBodies] 从
+     * `PlanetarySystem.centerTemperatureK` 灌进来 —— 那一条是**唯一**的温度来源，
+     * 这里不重新算温度（否则"颜色由温度定"与"质感由温度定"会各有一个成因）。
+     */
+    private var centerTemperatureK: Double = Double.NaN
 
     /**
      * 当前这份中心天体资源是按哪套**表面**烘出来的。
@@ -1435,24 +1647,29 @@ class PortholeSpace(
     private var starArrivalApproachElapsedSeconds: Float? = null
 
     /**
-     * 中心天体三层需要的共享资源。
+     * 中心天体两层需要的共享资源。
      *
-     * @param photosphereMesh 单位球（顶点色已烘好）
+     * @param discMesh 单位圆盘（64 段三角扇，UV 覆盖 [0,1]²，正对眼睛摆放）
      * @param coronaMesh 半边长 1 的光晕公告板（日冕 / 吸积盘共用同一块几何）
-     * @param prominenceMesh 单位圆上的日珥弧板
+     * @param surfaceTexture 光球圆面贴图（1024²，随 [surface] 一起重建）
      * @param coronaTexture 光晕贴图：恒星 / 中子星是日冕，黑洞是引力透镜烘焙的吸积盘
      * @param coronaEdgeRatio 光晕贴图里圆面半径占板半边的比例（与 [coronaTexture] 配套）
-     * @param prominenceTexture 日珥贴图
-     * @param surface 表面参数（基色 / 日珥开关 / 光晕色都从这里读）
+     * @param limbTexture 圆面外结构（日珥 / 针状体）贴图；`null` = 这个天体没有这一层
+     *   （致密残骸、无对流恒星、黑洞）
+     * @param surface 表面参数（基色 / 光晕色都从这里读）
      */
     private class StarResources(
-        val photosphereMesh: MeshResource,
+        val discMesh: MeshResource,
         val coronaMesh: MeshResource,
-        val prominenceMesh: MeshResource,
+        val surfaceTexture: TextureResource,
         val coronaTexture: TextureResource,
         val coronaEdgeRatio: Double,
-        val prominenceTexture: TextureResource,
+        val limbTexture: TextureResource?,
         val surface: CenterBodySurface,
+        /** 射流核网格（单位 = 星体半径）；`null` = 这个天体没有射流。 */
+        val jetCoreMesh: MeshResource? = null,
+        /** 射流鞘网格（单位 = 星体半径）；`null` = 没有射流。 */
+        val jetSheathMesh: MeshResource? = null,
     )
 
     /**
@@ -1467,6 +1684,30 @@ class PortholeSpace(
     private class GlowTexture(
         val texture: TextureResource,
         val edgeRatio: Double,
+    )
+
+    /**
+     * 一次行星球面代理刷新（[updatePlanetSphereProxies]）的结论。
+     *
+     * ## 为什么分两列返回，而不是一个 `Map<label, tier>`
+     *
+     * 两张表要回答两个不同的问题，键的规则也不同：
+     *
+     * 1. **谁还留给 impostor**：按显示名（`SkyBody.label`）过滤，因为 impostor 合批按它去重；
+     * 2. **每个天体实际画到了哪一档**：按目标 id（`bodyId ?: label`）记账，因为分级流水线的
+     *    目标 id 就是这一条（与组合根 `renderTargetIdOf` 同源）。
+     *
+     * 合成一张表就只能二选一，另一边必然要做一次"这个词到底是谁"的转换 —— BUG-0117 / 0180
+     * 都是这么来的。
+     *
+     * @param labels 本帧已接管（圆面 / 代理 / T2 / T3）的天体**显示名**集合
+     * @param tiersById 本帧实际画出来的层级（`天体 id → 层级`）
+     * @param failuresById 本帧尝试建件但失败的天体（`天体 id → 原本要建的层级`）
+     */
+    private class PlanetProxyDrawResult(
+        val labels: Set<String>,
+        val tiersById: Map<String, RenderTier>,
+        val failuresById: Map<String, RenderTier>,
     )
 
     /** 累计补建成功的图层数（日志用；0 表示一次都没缺过）。 */
@@ -3161,16 +3402,41 @@ class PortholeSpace(
     }
 
     /**
-     * 隐藏虚空星系层（回到母星系档时调）。
+     * **销毁**虚空星系层（离开星系团尺度时调：进团内某个星系 / 转疾驰档 / 回到母星系档）。
      *
-     * 只隐藏实体、**不关网格**：同一个团来回进出时，隐藏再显示是一帧的事，
-     * 关掉再建要付一次 `createWithMeshModel`（约 0.5 s）。网格由 [dispose] 统一关闭。
+     * ## 为什么不再"只隐藏"
+     *
+     * 负责人 2026-11-25 的世界尺度契约：进入下一级天文结构也算离开上级。
+     * 团成员层的实体以前只 `isVisible=false`，记账却已清空 —— 下一次 `showVoidGalaxies`
+     * 走"已有网格"分支原地替换，实体仍在旧世界树里。这正是 BUG-0103 那类
+     * "记账清了、东西还在"的半清形态。销毁之后这条缝不存在。
+     *
+     * ## 代价
+     *
+     * 再回团外要付一次 `createWithMeshModel`（约 0.5 s）。换来的确定性：窗外不可能残留
+     * 上一档的星系网格。团是"最后一个世界"（没有更上层），回访频率低，这个代价可接受。
      */
     fun clearVoidGalaxies() {
         if (voidGalaxies.isEmpty() && voidGalaxyMesh == null) return
+        var entities = 0
+        worldRigs.forEach { rig ->
+            rig.voidGalaxies?.let { entity ->
+                runCatching { rig.skyAnchor.removeChild(entity) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "VOID-DISPOSE: 摘团成员实体失败 -> ${it.message}") }
+                rig.rotatingEntities.remove(entity)
+                entities++
+            }
+            rig.voidGalaxies = null
+        }
+        voidGalaxyMesh?.let {
+            closeQuietly(it, "虚空星系网格（拆场）")
+        }
+        voidGalaxyMesh = null
         voidGalaxies = emptyList()
-        worldRigs.forEach { rig -> rig.voidGalaxies?.let { setEntityVisible(it, false) } }
-        Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 虚空星系层已隐藏")
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 虚空星系层已销毁 实体=${entities}件 网格=1件",
+        )
     }
 
     /**
@@ -3180,7 +3446,7 @@ class PortholeSpace(
      *
      * 旧实现让它**顶替**团成员层（`showVoidGalaxies(listOf(impostor))`），于是"清占位"和
      * "恢复团成员"搅在一起，一旦有一边没做就是"目的星系的小贴片永远留在窗外"
-     * （[BUG-0103]）。现在它是自己的一份实体：清占位只需隐藏它，团成员层原样不动。
+     * （[BUG-0103]）。现在它是自己的一份实体：清占位只动它自己，团成员层原样不动。
      *
      * ## 角径与亮度不进网格
      *
@@ -3192,6 +3458,8 @@ class PortholeSpace(
      *
      * 同一颗星系（同 label / 图集格 / 方位）重复调用只确保可见，不重建任何资源。
      * 换一颗才重建一次网格（tint 与图集格烘在顶点色 / UV 里）。
+     *
+     * 清场走 [clearVoidGalaxyImpostor]：**摘实体 + 关网格 + 关材质**（世界尺度契约）。
      *
      * [BUG-0103]: ../../../../docs/bugs/BUG-0103-galaxy-impostor-lingering-after-arrival.md
      * [BUG-0104]: ../../../../docs/bugs/BUG-0104-approach-impostor-rebuilt-every-frame.md
@@ -3271,17 +3539,16 @@ class PortholeSpace(
     }
 
     /**
-     * 隐藏目的地占位（贴脸段之后 / 退出窗口时调）。
+     * **销毁**目的地占位（贴脸段之后 / 退出窗口时调）。
      *
-     * 只隐藏，不摘实体、不关网格：同一趟跃迁里可能"贴脸后又拉远"，重建一次要付
-     * `createWithMeshModel`。实体与网格由 [dispose] / 换星系统一释放。
+     * 按世界尺度契约（`docs/changes/2026-11-25-world-scale-scene-teardown.md`），
+     * 这一段（逼近窗口）结束后占位就该没：**摘实体 + 关网格 + 关材质**，不留"不可见的实体"。
+     * 它只有一块四边形，重建成本可以忽略；留下不可证实已隐藏的实体才是真代价。
      */
     fun clearVoidGalaxyImpostor() {
-        val entity = voidGalaxyImpostor ?: return
-        setEntityVisible(entity, false)
-        voidGalaxyImpostorKey = null
-        voidGalaxyImpostorHalfSizeM = -1f
-        voidGalaxyImpostorBrightness = -1f
+        if (voidGalaxyImpostor == null && voidGalaxyImpostorMesh == null) return
+        detachVoidGalaxyImpostor()
+        Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 目的地占位已销毁（实体+网格+材质）")
     }
 
     /**
@@ -3381,18 +3648,53 @@ class PortholeSpace(
             clearSkyBodies()
             return
         }
+        // 中央恒星的眩光：**与这一帧画出来的那颗星同一个数据源**（颜色取它的顶点色）。
+        // 以前只有巡航路径（`PortholeEditorHost.advanceSystemCruise`）驱动它，
+        // 到站快照 / 调试摆位走不到那里 —— 于是"从远处看恒星不发光"（2026-11-26 负责人报）。
+        showStarGlareOf(bodies)
         // 行星系中心天体（恒星 / 中子星 / 黑洞）的角径超过"纸板能撑住的上限"时改用真球，
-        // 见 showCenterBodySphere。阈值见 SPHERE_STAR_MIN_HALF_ANGLE_DEG（2°）：抵达时半角 14°，
+        // 见 showCenterBodySphere。判据优先取**分级计划**（`shouldDrawCenterBodyAsSphere`），
+        // 分级关闭时退回旧阈值 SPHERE_STAR_MIN_HALF_ANGLE_DEG（2°）：抵达时半角 14°，
         // 远景层的星系成员只有 0.6°，两者都不落在"看不出差别"的模糊带上。
         val lead = bodies.firstOrNull()
-        if (lead != null &&
-            lead.kind.isSystemCenter &&
-            lead.halfAngleDegrees > SPHERE_STAR_MIN_HALF_ANGLE_DEG
-        ) {
+        // 中子星的本体只有约 0.7°，分级计划会判成 POINT；但这一帧要画的是**射流**
+        // （结构占 60°），所以有射流时强制挂真球 —— 与 `updateCruiseSkyBodies` 同一判据。
+        val forceCenterSphere =
+            lead != null && CompactStructure.hasJets(compactStructureKindOf(lead.kind))
+        if (lead != null && lead.kind.isSystemCenter && (forceCenterSphere || shouldDrawCenterBodyAsSphere(lead))) {
             showCenterBodySphere(lead)
+            // 真球装上去了才算画到 `LOW`；建件失败的降级分支会退回 impostor，
+            // 那种情况下面那一行 `PLATE` 才是真的（判据是实体存在，不是"调过这个函数"）。
+            drawnTierPlan =
+                if (worldRigs.any { it.star != null }) {
+                    mapOf(drawnTierIdOf(lead) to RenderTier.LOW)
+                } else {
+                    platePlanOf(bodies)
+                }
+            // 星体层懒挂（首帧可能还没挂上）：不把"还没挂"当"建失败"，理由同 `updateCruiseSkyBodies`
+            failedTierPlan = emptyMap()
             return
         }
         showBodyImpostors(bodies)
+        drawnTierPlan = platePlanOf(bodies)
+        // 快照路径没有"按天体建件"的失败：`showBodyImpostors` 建不出来时 `platePlanOf` 返回空表，
+        // 那就是"一个都没画出来"，由调用方按空表处理。
+        failedTierPlan = emptyMap()
+    }
+
+    /**
+     * "这一批天体由 impostor 合批画出来"的实际档位账本（`PLATE`）。
+     *
+     * impostor 网格建失败时返回空表 —— 表里没有天体 = 这一帧一个实体都没有，
+     * 分级流水线据此判失败 / 降级，而不是把"打算画"当"已经画"。
+     *
+     * @param bodies 交给 impostor 合批的天体
+     */
+    private fun platePlanOf(bodies: List<SkyBody>): Map<String, RenderTier> {
+        if (bodyImpostorMesh == null) return emptyMap()
+        val plan = HashMap<String, RenderTier>(bodies.size)
+        for (body in bodies) plan[drawnTierIdOf(body)] = RenderTier.PLATE
+        return plan
     }
 
     /**
@@ -3424,9 +3726,19 @@ class PortholeSpace(
         if (bodies.isEmpty()) {
             clearSkyBodies()
             clearPlanetSphereProxies()
+            // `clearSkyBodies` 在"本来就空"时会提前返回，这两份账必须在这里归零 ——
+            // 否则离开行星系之后组合根还会把上一帧的"就位"当成本帧的事实
+            drawnTierPlan = emptyMap()
+            failedTierPlan = emptyMap()
             return
         }
         val lead = bodies.first()
+        // 眩光跟着"这一帧窗外画的那颗星"走（颜色 / 方向都取它，不另算一遍）
+        showStarGlareOf(bodies)
+        // 中心天体的温度：只影响**光球质感**（米粒对比度 / 黑子覆盖率），颜色由顶点色给。
+        // 放在这里是因为它是本类唯一拿得到 `PlanetarySystem` 的地方（`ensureStarResources`
+        // 只有 `SkyBody`，从颜色反推温度会造出第二个温度来源）。
+        centerTemperatureK = system.centerTemperatureK
         // T0 地球圆面的云层：**必须在任何 impostor 重建之前**定下来，
         // 因为 `showBodyImpostors` / `replaceBodyImpostorsWithoutDetachingStar`
         // 里都会按这个字段去请求重烘（BUG-0156 复现 #4：T0 以前完全不画云）。
@@ -3439,9 +3751,14 @@ class PortholeSpace(
         val eyeToSkyRootM = windowPlaneDistanceM()
         val centerEyeClearanceM =
             eyeToSkyRootM + CelestialDepthCompression.MIN_EYE_CLEARANCE_M
+        // 结构包络（星体半径倍数）：中子星 = 射流网格的外包络球（≈72.9），其余 = 1（本体）。
+        // 摆位用包络半径，本体半径由包络除以同一个倍数得到 —— 两个角径同时保真：
+        // 射流占 60° 全角时本体只剩约 0.7°（用户 2026-11-26 的口径）。
+        val structureKind = compactStructureKindOf(lead.kind)
+        val envelopeRadii = CompactStructure.envelopeRadii(structureKind)
         val placement =
             CelestialDepthCompression.placementOf(
-                radiusAu = centerRadiusAu,
+                radiusAu = centerRadiusAu * envelopeRadii,
                 distanceAu = centerDistanceAu,
                 arrivalDistanceAu = arrivalDistanceAu,
                 arrivalRenderDistanceM = arrivalRenderM,
@@ -3449,15 +3766,32 @@ class PortholeSpace(
                 maxRenderDistanceM = skyRadiusM * SKY_BODY_DEPTH_FRACTION,
                 minEyeClearanceM = centerEyeClearanceM,
             )
+        val bodyRenderRadiusM = placement.renderRadiusM / envelopeRadii
+        val bodyHalfAngleDegrees =
+            if (placement.renderDistanceM > 0.0) {
+                Math.toDegrees(asin((bodyRenderRadiusM / placement.renderDistanceM).coerceIn(0.0, 1.0)))
+            } else {
+                0.0
+            }
         val displayLead =
-            lead.copy(halfAngleDegrees = placement.halfAngleDegrees.toFloat().coerceAtLeast(0.001f))
+            lead.copy(
+                halfAngleDegrees = bodyHalfAngleDegrees.toFloat().coerceAtLeast(0.001f),
+                physicalHalfAngleDegrees =
+                    Math.toDegrees(
+                        asin((centerRadiusAu / centerDistanceAu).coerceIn(0.0, 1.0)),
+                    ).toFloat(),
+            )
         skyBodies = bodies.mapIndexed { index, body ->
             if (index == 0) displayLead else body
         }
 
+        // 中子星：分级计划会把 0.7° 的本体判成 POINT，但这一帧要画的是**射流**
+        // （结构占 60°）。所以有射流时强制走真球层 —— 射流挂在星体层里，
+        // 星体层不在就没有射流（`CompactStructure.hasJets` 的定义见领域层）。
+        val hasJets = CompactStructure.hasJets(structureKind)
         val useCenterSphere =
             displayLead.kind.isSystemCenter &&
-                placement.halfAngleDegrees > SPHERE_STAR_MIN_HALF_ANGLE_DEG.toDouble()
+                (hasJets || shouldDrawCenterBodyAsSphere(displayLead))
 
         if (useCenterSphere) {
             if (skyRigs.none { it.star != null }) {
@@ -3470,7 +3804,7 @@ class PortholeSpace(
                     val windowArrivalM = star.approach.arrivalDistanceM
                     val windowPlacement =
                         CelestialDepthCompression.placementOf(
-                            radiusAu = centerRadiusAu,
+                            radiusAu = centerRadiusAu * envelopeRadii,
                             distanceAu = centerDistanceAu,
                             arrivalDistanceAu = arrivalDistanceAu,
                             arrivalRenderDistanceM = windowArrivalM,
@@ -3479,8 +3813,21 @@ class PortholeSpace(
                         )
                     star.setRenderPlacement(
                         distanceM = windowPlacement.renderDistanceM,
-                        radiusM = windowPlacement.renderRadiusM,
+                        // 星体层画的是**本体**，结构包络只用于摆位
+                        radiusM = windowPlacement.renderRadiusM / envelopeRadii,
                         skyDirection = direction,
+                    )
+                    // 射流亮度按**结构**半角淡出：飞进射流内部时网格内壁会露馅，
+                    // 所以贴近后把它化成 0（画面只剩本体表面）。
+                    // 这里必须用"本体角 × 48"反算的结构角：包络球半角在抵达时是 61°，
+                    // 直接喂进去会把射流整层关掉（2026-11-26 自查发现）。
+                    star.setJetLevel(
+                        CompactStructure.jetLevel(
+                            CompactStructure.structureHalfAngleDegrees(
+                                structureKind,
+                                bodyHalfAngleDegrees,
+                            ),
+                        ),
                     )
                 }
             }
@@ -3499,12 +3846,14 @@ class PortholeSpace(
                     Triple(placement.renderDistanceM, placement.renderRadiusM, eyeClearanceM)
                 Log.i(
                     TAG_PORTHOLE_SPACE,
-                    "PORTHOLE-SPACE: 中心天体摆位 ${"%.2f".format(placement.physicalHalfAngleDegrees)}°(物理) " +
+                    "PORTHOLE-SPACE: 中心天体摆位 ${"%.2f".format(placement.physicalHalfAngleDegrees)}°(结构物理) " +
+                        "本体=${"%.2f".format(bodyHalfAngleDegrees)}° 射流=${hasJets} " +
                         "距=${"%.2f".format(placement.renderDistanceM)}m " +
-                        "半径=${"%.2f".format(placement.renderRadiusM)}m " +
+                        "结构半径=${"%.2f".format(placement.renderRadiusM)}m " +
+                        "本体半径=${"%.2f".format(bodyRenderRadiusM)}m " +
                         "眼净空=${"%.2f".format(eyeClearanceM)}m " +
                         "眼到窗=${"%.2f".format(windowPlaneM)}m " +
-                        (if (eyeClearanceM >= windowPlaneM) "球面在窗外" else "▲球面插进房间"),
+                        (if (eyeClearanceM >= windowPlaneM) "结构在窗外" else "▲球面插进房间"),
                 )
             }
         } else {
@@ -3519,11 +3868,11 @@ class PortholeSpace(
         val planetBodies = bodies.drop(1)
         // 代理链单独切片：它里面既有"每帧都跑的算术"（placement / 注视锥 / Transform 写入），
         // 也有"跨细分档才发生的建网格"。不分开就只能看到一个笼统的 `ST/cruiseSkyUpdate`。
-        val proxyLabels = perfTrace("ST/skyProxy") { updatePlanetSphereProxies(system, cruise, planetBodies) }
+        val proxyDraw = perfTrace("ST/skyProxy") { updatePlanetSphereProxies(system, cruise, planetBodies) }
         // T3 地形接管的天体同样不许留 impostor：球被跳过之后它会落进"没代理"的名单，
         // 于是窗外又出现一张贴在天球上的纸板（与代理球同一个根因，只是换个画法）。
         val impostorPlanets =
-            planetBodies.filter { it.label !in proxyLabels && it.label != terrainOwnedBodyLabel }
+            planetBodies.filter { it.label !in proxyDraw.labels && it.label != terrainOwnedBodyLabel }
         // 中心体没有走真球时，它自己也必须留一张 impostor，否则窗外少了中心天体
         val impostorBodies =
             (if (useCenterSphere) emptyList() else listOf(displayLead)) + impostorPlanets
@@ -3532,6 +3881,28 @@ class PortholeSpace(
         } else {
             worldRigs.forEach { rig -> rig.bodies?.let { setEntityVisible(it, false) } }
         }
+        // ---- 逐天体的**实际**档位账本（分级装载的就位事件只认这一份）----
+        val drawn = HashMap<String, RenderTier>(proxyDraw.tiersById.size + impostorBodies.size + 1)
+        drawn.putAll(proxyDraw.tiersById)
+        if (useCenterSphere) {
+            // 中心天体的真球就是它的终态（`typeCeiling(STAR) = LOW`，见 `shouldDrawCenterBodyAsSphere`）。
+            // 只有星体层真的挂上去了才算画出来：建件失败会退回 impostor，那时 `PLATE` 才是真的。
+            if (worldRigs.any { it.star != null }) {
+                drawn[drawnTierIdOf(displayLead)] = RenderTier.LOW
+            }
+        }
+        // impostor 合批建不出来时**一个都不报**：表里没有 = 这一帧没有实体，
+        // 分级流水线要据此判失败 / 降级，而不是拿"打算画"当"已经画"。
+        if (impostorBodies.isNotEmpty() && bodyImpostorMesh != null) {
+            for (body in impostorBodies) drawn[drawnTierIdOf(body)] = RenderTier.PLATE
+        }
+        drawnTierPlan = drawn
+        // ---- 建件失败的账：只转"真的去建了但没建出来"的那些（锥外 / 门槛不到不在此列）----
+        // 中心天体真球的降级不在这里记：星体层是懒挂的（首帧可能还没挂上），
+        // 把"还没挂"当"建失败"会让入场级别被无端降掉。它建不出来时 `drawn` 里就是 `PLATE`，
+        // 流水线看到的是"只到贴片"，不会误判成"已经到位"。
+        failedTierPlan = proxyDraw.failuresById
+
     }
 
     /**
@@ -3617,13 +3988,21 @@ class PortholeSpace(
      *
      * 网格按 label+细分缓存；每帧只改位置/缩放。近域落点用该行星「表面间隙」对齐壳，
      * 不用主星到站距（避免深度错位）。
-     */
+     *
+     * @return 已接管的 label 集合（调用方用它决定谁还留给 impostor）+ **逐天体实际档位**
+     *   （`天体 id → 层级`，见 `drawnTierPlan`）。两者键不同：前者是显示名（与
+     *   `SkyBody.label` 同源），后者是 `bodyId ?: label`（与分级流水线的目标 id 同源）。
+   */
     private fun updatePlanetSphereProxies(
         system: PlanetarySystem,
         cruise: SystemCruiseState,
         planetBodies: List<SkyBody>,
-    ): Set<String> {
+    ): PlanetProxyDrawResult {
         val active = HashSet<String>()
+        // 本帧**实际画出来**的层级：逐天体一条，写进 `drawnTierPlan`。
+        val drawnTiers = HashMap<String, RenderTier>()
+        // 本帧**建件失败**的天体：只有"真的去建了、建不出来"才记，跳过（锥外 / 门槛不到）不记。
+        val buildFailures = HashMap<String, RenderTier>()
         // 跨带淡化的本帧步长（秒）。取不到时钟（首帧）按 0：不让斜坡在"第一帧"凭空走一步
         val frameDeltaSeconds = planetProxyFadeDeltaSeconds()
             // 本帧激活代理的读数（天体 / 细分 / 半角 / 渲染距 / 半径），只在集合变化时打一行
@@ -3659,6 +4038,9 @@ class PortholeSpace(
                     if (sky.label == terrainOwnedBodyLabel) "T3 地形接管" else "T2 窗面接管",
                 )
                 active += sky.label
+                // T3 地形 / T2 窗面自己画这颗天体：实际档位就是它们各自的层级
+                drawnTiers[drawnTierIdOf(sky)] =
+                    if (sky.label == terrainOwnedBodyLabel) RenderTier.WORLD else RenderTier.SHELL
                 // 跨带混合（2026-11-18）：T2 窗面 / T3 地形已经接管这颗天体，
                 // 但球面代理不"立刻消失"，而是按斜坡淡出（`CrossBandFade`）。
                 // 淡到 0 之后才由 [applyPlanetProxyFade] 收起实体 —— 两层在同一帧里共画一段时间，
@@ -3746,8 +4128,16 @@ class PortholeSpace(
             // 它也覆盖 T0（1.2°–12°）：那一档原本是离线烘焙的 T0 圆面贴片（只有径向亮度剖面），
             // 云同样是贴图，而这正是"外部视角云最差"的一段。圆面接管之后 impostor 会被
             // `active` 名单过滤掉，见 [showBodyImpostors] 的调用点。
+            // 分级计划要求 `LOW` 及以上的天体走**低模球**（方案 §4：`LOW` = icosphere L4 的低模球）。
+            // 2°–12° 这一档此前由 T0 圆面（`MIN_DISC_HALF_ANGLE_DEG` 起）画成贴片 ——
+            // 圆面在 12° 附近边缘是一块纸板，正是 `LOW` 要替掉的那一段。
+            // `render tiers off` 时计划为空 ⇒ 逐字退回旧行为（圆面照旧接管）。
+            val wantsLowSphere =
+                plannedTierOf(sky)?.let { it.ordinal >= RenderTier.LOW.ordinal } == true
             val discRecipe =
-                if (SKY_DISC_PLANETS_ENABLED && sky.halfAngleDegrees >= MIN_DISC_HALF_ANGLE_DEG) {
+                if (SKY_DISC_PLANETS_ENABLED && !wantsLowSphere &&
+                    sky.halfAngleDegrees >= MIN_DISC_HALF_ANGLE_DEG
+                ) {
                     skyDiscRecipeOf(
                         source = source,
                         sky = sky,
@@ -3765,6 +4155,8 @@ class PortholeSpace(
                 // 混成一句"参数不可用"时，读数里 `半角=0.00°` 会被误当成配置错误（2026-11-21 排查时踩过）。
                 val skipReason =
                     when {
+                        wantsLowSphere ->
+                            "分级计划要求低模球（半角=${"%.2f".format(sky.halfAngleDegrees)}°）"
                         !SKY_DISC_PLANETS_ENABLED ->
                             "开关关闭（天体半角=${"%.2f".format(sky.halfAngleDegrees)}°）"
                         sky.halfAngleDegrees < MIN_DISC_HALF_ANGLE_DEG ->
@@ -3804,6 +4196,8 @@ class PortholeSpace(
                     disc.setVisible(true)
                     active += sky.label
                     discLabels += sky.label
+                    // 圆面 = 一张离屏烘焙的贴片，按分级口径就是 `PLATE`
+                    drawnTiers[drawnTierIdOf(sky)] = RenderTier.PLATE
                     // 这一帧由圆面画：球面代理必须收起（否则顶点色球会盖住圆面）
                     worldRigs.firstOrNull()?.planetProxies?.get(sky.label)?.let { setEntityVisible(it, false) }
                     // 跨带斜坡归零：圆面没有 alpha 淡入，留着斜坡只会让下一次回退时闪一下
@@ -3817,8 +4211,11 @@ class PortholeSpace(
                     return@forEach
                 }
             }
-            // 圆面没接管（关闭 / 建件失败）：≥ T0→T1 边界仍走球面代理，更小的留给 impostor
-            if (sky.halfAngleDegrees < SurfaceBandSpec.T0_T1_BOUNDARY_DEG) return@forEach
+            // 圆面没接管（关闭 / 建件失败 / 分级要求低模球）：≥ T0→T1 边界仍走球面代理；
+            // 2°–12° 若分级计划给的是 `LOW` 也走低模球（`LOW` = 低模球，方案 §4）。
+            if (sky.halfAngleDegrees < SurfaceBandSpec.T0_T1_BOUNDARY_DEG && !wantsLowSphere) {
+                return@forEach
+            }
             val skinKey = if (useEarthSkin) "#earth" else ""
             val viewKey = if (useEarthSkin) quantizedViewDirectionKey(viewDirectionBody) else ""
             // 皮肤采样要用的"天球 → 天体固定系"映射（BUG-0149 根因 C）：它的三个轴参与顶点色，
@@ -3887,7 +4284,19 @@ class PortholeSpace(
                                 }
                                 .onFailure { logLayerBuildFailure("行星球面代理", it) }
                                 .getOrNull()
-                                ?: return@forEach
+                                ?: run {
+                                    // 真的去建了、建不出来 ⇒ 记失败（这条会转发给分级流水线降级）。
+                                    // 与"锥外 / 门槛不到"的跳过严格区分，见 `failedTierPlan` 的 KDoc。
+                                    buildFailures[drawnTierIdOf(sky)] =
+                                        if (placement.physicalHalfAngleDegrees <
+                                            SurfaceBandSpec.T0_T1_BOUNDARY_DEG
+                                        ) {
+                                            RenderTier.LOW
+                                        } else {
+                                            RenderTier.PROXY
+                                        }
+                                    return@forEach
+                                }
                         // 代理网格按天体名 + 细分 + 光照方向缓存，跨"离开 / 重进这个行星系"复用；
                         // 而 `clearPlanetSphereProxies()` 会把实体摘下去（之后可能被 GC 掉）。
                         // 不钉成全局资源的话，平台会连带把这份网格关掉 ⇒ 再进 T1 时
@@ -3898,6 +4307,15 @@ class PortholeSpace(
                             }
                     }
             active += sky.label
+            // 球面代理的实际档位：≥ 12° 是 `PROXY`（T1 真球面），2°–12° 是 `LOW`（低模球）。
+            // 判据用**物理**半角（`placement.physicalHalfAngleDegrees`）—— 与分级判据同一把尺子。
+            drawnTiers[drawnTierIdOf(sky)] =
+                if (placement.physicalHalfAngleDegrees < SurfaceBandSpec.T0_T1_BOUNDARY_DEG) {
+                    RenderTier.LOW
+                } else {
+                    RenderTier.PROXY
+                }
+
             val distanceM = placement.renderDistanceM
             val radiusM = placement.renderRadiusM
             // 行星代理挂在**天球根**下，而天球根跟着眼睛走（`followEye`），
@@ -3994,7 +4412,11 @@ class PortholeSpace(
                 )
             }
         }
-        return active
+        return PlanetProxyDrawResult(
+            labels = active,
+            tiersById = drawnTiers,
+            failuresById = buildFailures,
+        )
     }
 
     /**
@@ -5696,6 +6118,56 @@ class PortholeSpace(
     fun isTerrainActive(): Boolean = terrainOwnedBodyLabel != null
 
     /**
+     * 窗外画面**归属读数**（只读，1 Hz 探针用）：各图层此刻到底有没有在画。
+     *
+     * ## 为什么需要它（2026-11-25，用户报"飞往火星时舷窗下半部还是地面"）
+     *
+     * 已有日志打的是**状态与指令**（`SURFACE-EXIT: 撤贴地所有权`、`T2 曲壳带 退出`、
+     * `天空穹顶 收起`），它们只能证明"我们叫了清理"，**证明不了实体真的没画**。
+     * 旧场景没清干净时两组事实会分叉，而分叉只存在于 ECS 里 —— 事后看日志全是"已撤"，
+     * 画面上却还有一块地面，这种矛盾没有读数就只能靠重装复现去二分。
+     *
+     * 本函数读的是**实体自己的可见性**（GPU 窗面读 [PlanetSurfaceShaderSurface.isDiscVisible]，
+     * 因为它的隐藏方式是"挪出视野"而不是切换 `isVisible`）。`曲壳带=关` 而 `T2窗面>0`
+     * 就是"没闭环"的判据。
+     *
+     * @return 一行可 grep 的读数；一扇窗都没建时返回 `未建`
+     */
+    fun windowOwnershipProbe(): String {
+        // 「世界」这一项必须打：贴地走的是 SurfaceStage 的无窗世界（只进 `universeWorlds`，
+        // 不进 `sharedWorld`），`SharedUniverseWorld` 里的天穹 / 云 / 太阳盘都读不到。
+        // 少了这一项会把"这层本来就没有"误判成"这层被撤掉了"。
+        val state = sharedWorld
+        val worldText =
+            when {
+                state != null -> "共享"
+                universeWorlds.isNotEmpty() -> "无窗(${universeWorlds.size})"
+                else -> "无"
+            }
+        // T2 逐窗计数：CPU 四边形读实体可见性，GPU 窗面读它自己的记录值（见函数注释）
+        val t2Windows =
+            skyRigs.count { rig ->
+                rig.surface?.let { isEntityVisible(it.entity) } == true ||
+                    rig.shaderSurface?.isDiscVisible == true
+            }
+        val dustWindows = skyRigs.count { rig -> rig.dust?.let { isEntityVisible(it) } == true }
+        // 贴地点缀层只有在共享世界里才有实体：没有就把四项写成 `-`（不是"关"）
+        fun layer(visible: Boolean?): String =
+            when (visible) {
+                null -> "-"
+                true -> "开"
+                false -> "关"
+            }
+        return "世界=$worldText 曲壳带=${if (hasSurfaceView()) "开" else "关"} 窗面=${t2Windows}扇" +
+            " T3=${if (isTerrainActive()) "接管" else "无"}" +
+            " 天穹=${layer(state?.dome?.isVisible)}" +
+            " 云穹=${layer(state?.cloudDome?.isVisible)}" +
+            " 云团=${layer(state?.cloudPuffs?.isVisible)}" +
+            " 太阳盘=${layer(state?.sunDisk?.isVisible)}" +
+            " 星尘=${dustWindows}扇"
+    }
+
+    /**
      * 退出 **T2 曲壳带**：隐藏窗面四边形（保留贴图与材质，下一次进带不用重建）。
      *
      * 贴图不在这里关：它只占几十 KB，而反复 `TextureResource.create` 会把渲染池
@@ -5739,6 +6211,121 @@ class PortholeSpace(
     /** 窗外当前是否在画 T2 曲壳带（日志与调试用）。 */
     fun hasSurfaceView(): Boolean =
         skyRigs.any { it.surface != null || it.shaderSurface != null } && surfaceViewActive
+
+    /**
+     * 「天体表面世界」现在还有没有**任何**场景内容（实体或资源）。
+     *
+     * 与 [hasSurfaceView] 的区别：那个回答"这一刻在不在画"，本函数回答"拆场之后还有没有东西可拆"。
+     * 拆场排队用它当判据 —— 已经拆干净（`false`）就不必再排队，否则会在太空里每 2 s 排一次空队。
+     *
+     * 只统计表面世界自己的东西：T2 窗面（CPU / GPU 两条路）、共享窗面网格、天空四件。
+     * 星点 / 深空 / 天球底图属于更高尺度，不算在这里（拆错了会把整片星空带走）。
+     */
+    fun hasSurfaceWorldContent(): Boolean {
+        if (surfaceViewQuadMesh != null) return true
+        if (skyRigs.any { it.surface != null || it.shaderSurface != null }) return true
+        val state = sharedWorld ?: return false
+        return state.dome != null || state.cloudDome != null ||
+            state.cloudPuffs != null || state.sunDisk != null
+    }
+
+    /**
+     * **销毁**「天体表面世界」的全部场景：T2 曲壳带窗面 + 地面天空四件（天穹 / 云穹 / 云团 / 太阳盘）。
+     *
+     * ## 与 [hideSurfaceView] 的分工（2026-11-25，负责人要求）
+     *
+     * | | [hideSurfaceView] | 本函数 |
+     * | --- | --- | --- |
+     * | 什么时候用 | 带内的临时收起（换画法、视距不够的上一帧） | **离开这个天文尺度**时 |
+     * | 做什么 | 置不可见 / 挪到视野外，资源留着 | 摘实体 + `close()` 网格 / 材质 / 贴图 |
+     * | 再进来的代价 | 0（一帧的事） | 重建（天穹 / 云穹 / 云团 / 太阳盘各约 0.5 s） |
+     *
+     * 负责人口径：「离开天体表面世界就销毁地形场景，而不是 isVisible 切换」。
+     * 身份（`bodyPath`）不在这里保存 —— 它由调用方持有，场景一律按身份重建（ADR-0018）。
+     *
+     * ## 为什么连"世界级一份"的穹顶也拆
+     *
+     * 天穹 / 云穹 / 云团 / 太阳盘只属于**表面世界**：在太空里它们一件都不该存在。
+     * 留着它们的代价不只是显存，还有"下一次落地时看得见上一颗天体的天空色"这类残留
+     * （`SkyDome` 的基色是逐天体写的，实体留着就有被重新显示出来的机会）。
+     *
+     * @param reason 日志用：哪条路径拆的（出带超时 / 跃迁 / 飞出星系）
+     * @return 一行读数（窗面数 / 天空件数），给组合根拼进 `世界拆场` 日志
+     */
+    fun disposeSurfaceWorld(reason: String): String {
+        var windows = 0
+        skyRigs.forEach { rig ->
+            rig.surface?.let { entry ->
+                runCatching { rig.world.removeChild(entry.entity) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SURFACE-DISPOSE: 摘窗面实体失败 -> ${it.message}") }
+                runCatching { entry.slot.close() }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SURFACE-DISPOSE: 关窗面失败 -> ${it.message}") }
+                windows++
+            }
+            rig.surface = null
+            rig.shaderSurface?.let { surface ->
+                runCatching { surface.close() }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SURFACE-DISPOSE: 关 GPU 窗面失败 -> ${it.message}") }
+                windows++
+            }
+            rig.shaderSurface = null
+        }
+        var skyPieces = 0
+        val state = sharedWorld
+        if (state != null) {
+            state.dome?.let {
+                releaseDome(state, it, atmosphereDomeMesh, "地面天空穹顶网格（拆场）")
+                skyPieces++
+            }
+            atmosphereDomeMesh = null
+            state.dome = null
+            state.cloudDome?.let {
+                releaseDome(state, it, cloudDomeMesh, "地面天空云穹顶网格（拆场）")
+                skyPieces++
+            }
+            cloudDomeMesh = null
+            state.cloudDome = null
+            state.cloudPuffs?.let {
+                releaseDome(state, it, cloudPuffMesh, "云团粒子层网格（拆场）")
+                skyPieces++
+            }
+            cloudPuffMesh = null
+            state.cloudPuffs = null
+            state.sunDisk?.let {
+                releaseDome(state, it, sunDiskMesh, "地面太阳盘网格（拆场）")
+                skyPieces++
+            }
+            sunDiskMesh = null
+            state.sunDisk = null
+            // 方向 / 半角一并清：留着的话下一次 `showSunDisk` 会以为"方向没变"，不重建网格
+            sunDiskDirectionEnu = null
+            sunDiskHalfAngleDeg = -1f
+        }
+        // 共享窗面网格：所有窗都用它，拆场时必须一起关（否则每拆一次漏一份）
+        surfaceViewQuadMesh?.let { closeQuietly(it, "曲壳带窗面网格（拆场）") }
+        surfaceViewQuadMesh = null
+        // 记账归零：下一次进带按"新的一轮"重新交接
+        surfaceViewActive = false
+        surfaceViewBodyLabel = null
+        surfaceTextureBodyLabel = null
+        surfaceViewFirstFramePending = true
+        lastSurfaceViewRasterNanos = Long.MIN_VALUE
+        lastSurfaceViewReadout = null
+        surfaceRasterNanosByWindow.clear()
+        surfaceRasterFrameByWindow.clear()
+        lastFootprintByWindow.clear()
+        gpuGateReasonByWindow.clear()
+        gpuSurfaceWindowIds.clear()
+        sunElevationCosByWindow.clear()
+        surfaceRenderTasks.clear()
+        t2TakeoverGate.reset()
+        lastT2TakeoverReadout = null
+        surfaceViewFade.snapTo(0f)
+        lastSurfaceFadeNanos = 0L
+        val readout = "T2窗面=${windows}件 天空件=${skyPieces}件"
+        Log.i(TAG_PORTHOLE_SPACE, "SURFACE-DISPOSE: 表面世界已销毁（$reason）$readout")
+        return readout
+    }
 
     /**
      * 切换产品舷窗的 **GPU 窗面**（`surface gpu product on|off`），返回切换后的状态。
@@ -6338,12 +6925,35 @@ class PortholeSpace(
      * @param body 中心天体（[SkyBodyKind.isSystemCenter] 为真，角径已超过
      *   [SPHERE_STAR_MIN_HALF_ANGLE_DEG]）
      */
+    /**
+     * 中子星磁轴在**天球坐标**里的方向：与来船方向垂直，方位由天体种子定。
+     *
+     * 与来船方向垂直 = 抵达时看到的是**磁赤道视角**：两条射流分列本体两侧，
+     * 本体只占中间一小块（子项目 `DescentScene.shellLanding` 的构图）。
+     * 如果让磁轴随机指，有一半概率"射流正对镜头"，那会退化成一根迎面顶来的管子。
+     *
+     * @param direction 天体在天球坐标里的方向（= 抵达时来船方向的反向）
+     * @param seed 天体种子（`starSeedOf(label)`），保证同一颗星每次都是同一个侧向
+     */
+    private fun jetAxisSkyOf(direction: Vec3, seed: Long): Vector3 {
+        val phase = ((seed ushr 16) and 0xFFFFL) / 65_536.0 * 2.0 * PI
+        val axis =
+            CompactStructure.equatorViewAxis(
+                DoubleVec3(direction.x.toDouble(), direction.y.toDouble(), direction.z.toDouble()),
+                phase,
+            )
+        return axis.toVector3()
+    }
+
     private fun showCenterBodySphere(body: SkyBody) {
         // 退避期直接返回：上一轮已经失败，窗外挂着 impostor 纸板，再喊一遍只会重复失败
         if (starLayerRetryAtMs > 0L && nowMilliseconds() < starLayerRetryAtMs) return
         val direction = body.direction
         if (direction.lengthSquared() < 0.5f) return
         starBody = body
+        // 到站后再挂球（新开窗 / 换窗）：透镜已经该生效，挂完就得让星空跟着扭曲，
+        // 否则补建出来的星点与"这一刻的黑洞"对不上
+        refreshSkyLens()
         skyBodies = listOf(body)
         // 每个天体一套自己的表面：种子由**天体名**派生（label 是系统的稳定编号，如
         // `A1656-G3-S2 A`）。同一个系统永远是同一张表面，换一个系统就换一套米粒 /
@@ -6411,26 +7021,49 @@ class PortholeSpace(
                 runCatching {
                         attachStarLayer(
                             world = rig.skyAnchor,
-                            photosphereMesh = resources.photosphereMesh,
+                            discMesh = resources.discMesh,
                             coronaMesh = resources.coronaMesh,
-                            prominenceMesh = resources.prominenceMesh,
+                            surfaceTexture = resources.surfaceTexture,
                             coronaTexture = resources.coronaTexture,
-                            prominenceTexture = resources.prominenceTexture,
                             photosphereColor = resources.surface.appearance.baseColor,
                             glowColor = resources.surface.glowColor,
                             glowEdgeRatio = resources.coronaEdgeRatio,
-                            prominencesVisible = resources.surface.prominencesVisible,
                             approach = approach,
                             starSkyDirection = direction.toVector3(),
                             skyRootWorldM = rig.anchorWorldM.toVector3(),
                             eyeWorldM = eye.toVector3(),
                             approachProgress = starApproachProgress,
+                            // 黑洞要双层光晕才能做交叉淡化流转；恒星 / 中子星省一次 draw call
+                            glowCrossfade =
+                                resources.surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW,
+                            // 圆面外结构（日珥）：只有光球类表面且真正活跃的恒星才有贴图
+                            limbTexture = resources.limbTexture,
+                            limbColor =
+                                resources.limbTexture?.let {
+                                    limbGlowColor(resources.surface.appearance.baseColor)
+                                },
+                            // 射流：只有中子星有网格。磁轴与来船方向垂直（磁赤道视角），
+                            // 方位由种子定 —— 抵达时两条射流分列本体两侧，不是一根管子迎面顶来。
+                            jetCoreMesh = resources.jetCoreMesh,
+                            jetSheathMesh = resources.jetSheathMesh,
+                            jetAxisSky = jetAxisSkyOf(direction, starSeed),
+                            jetColor = JET_SYNCHROTRON_COLOR,
                         )
                     }
                     .onFailure { logLayerBuildFailure("中心天体实体", it) }
                     .getOrNull()
                     ?: return@forEach
             rig.star = layer
+            // 快照路径没有逐帧的 `updateCruiseSkyBodies`：射流亮度必须在这里就定下来，
+            // 否则 `JetEntities` 初始 level=0，射流一直不可见（只有巡航帧才会点亮它）。
+            layer.setJetLevel(
+                CompactStructure.jetLevel(
+                    CompactStructure.structureHalfAngleDegrees(
+                        compactStructureKindOf(body.kind),
+                        body.halfAngleDegrees.toDouble(),
+                    ),
+                ),
+            )
             // 新窗要立刻对上当前姿态：天体的位置由天球方向决定，晚一帧就会"先出现在正前方"
             skyRotation?.let { layer.applySkyOrientation(it.toSdkQuat(), eye.toVector3()) }
             installed++
@@ -6451,7 +7084,8 @@ class PortholeSpace(
                 "视直径=${"%.2f".format(2f * body.halfAngleDegrees)}° 窗数=$installed " +
                 "天球方向=${direction.describe()} " +
                 "逼近=${"%.2f".format(starApproachProgress)} " +
-                "光球顶点=${StarSphere.vertexCount()} 光晕板=1 日珥弧=${StarLayerLayout.PROMINENCE_COUNT} " +
+                "圆盘顶点=${StarDisc.VERTEX_COUNT} 圆面贴图=${StarSurfaceDisc.TEXTURE_SIZE_PX}² " +
+                "光晕板=1 " +
                 resources.surface.describe(),
         )
     }
@@ -6466,7 +7100,7 @@ class PortholeSpace(
      */
     private fun ensureStarResources(body: SkyBody): StarResources {
         val surface =
-            centerBodySurfaceOf(body, starSeed)
+            centerBodySurfaceOf(body, starSeed, centerTemperatureK)
                 ?: error("中心天体类型不合法：${body.kind.label}（${body.label}）")
 
         // 缓存被平台收掉时先清空再重建：不清的话每一帧都会拿到同一份 closed 网格（BUG-0112）。
@@ -6480,8 +7114,8 @@ class PortholeSpace(
             releaseStarResources()
         }
 
-        // 光球的顶点色是**烘死**的（临边昏暗 / 米粒 / 黑子都写进顶点），
-        // 所以"换了一个颜色或表面不同的天体"必须重建网格，不能沿用上一份缓存。
+        // 圆面贴图是**烘死**的（临边昏暗 / 米粒 / 黑子都写进纹素），
+        // 所以"换了一个颜色或表面不同的天体"必须重建贴图，不能沿用上一份缓存。
         // 不重建的症状：抵达第二个恒星系时圆面还是上一颗的颜色（只有光晕色调会变）。
         // 比较整份 surface 而不是只比 appearance：黑洞 → 中子星这种"颜色接近但表面类型不同"
         // 的切换必须同时换光晕贴图（日冕 ⇄ 吸积盘）。
@@ -6499,15 +7133,32 @@ class PortholeSpace(
             )
         }
 
-        val photosphereMesh =
-            starPhotosphereMesh
+        val discMesh =
+            starDiscMesh
                 ?: run {
-                    val meshData = StarSphere.build(surface.appearance)
+                    // 单位圆盘：半径 1、位于 z=0、UV 覆盖 [0,1]²，尺寸由实体缩放给。
+                    // 没有顶点色 —— 一切表面细节都在圆面贴图里（`StarSurfaceDisc`）
+                    val meshData = StarDisc.build()
                     persistSharedResource(
-                        createStarMeshResource(meshData, unitStarBoundingBox(), "StarPhotosphere"),
-                        "光球网格",
-                    ).also { starPhotosphereMesh = it }
+                        createStarMeshResource(meshData, unitStarDiscBoundingBox(), "StarDisc"),
+                        "圆盘网格",
+                    ).also { starDiscMesh = it }
                 }
+
+        // 两张贴图：先 96² 占位（一帧量级），512² 在后台烘（BUG-0203 / KB C50）。
+        // 成品到达前星体已经能画 —— 占位与成品同配方，只差清晰度。
+        ensureStarTextures(
+            surface = surface,
+            bakeCorona = surface.style != CenterBodySurfaceStyle.ACCRETION_SHADOW,
+        )
+        // 占位建失败（内存不足这类极端情况）时**这里再试一次**：拿不到圆面贴图就没有星面，
+        // 只能退回 impostor（调用方统一降级），不能把 null 传进 StarResources。
+        val surfaceTexture =
+            starSurfaceTexture
+                ?: persistSharedResource(
+                    createStarSurfaceTexture(PLACEHOLDER_TEXTURE_SIZE_PX, surface.appearance),
+                    "圆面贴图（兜底）",
+                ).also { starSurfaceTexture = it }
 
         val coronaMesh =
             starCoronaMesh
@@ -6528,24 +7179,6 @@ class PortholeSpace(
                     ).also { starCoronaMesh = it }
                 }
 
-        val prominenceMesh =
-            starProminenceMesh
-                ?: run {
-                    val meshData =
-                        StarBillboardBatch.build(
-                            boards = StarLayerLayout.unitProminenceBoards(starSeed),
-                            color = LinearRgb(1f, 1f, 1f),
-                        )
-                    persistSharedResource(
-                        createStarMeshResource(
-                            meshData,
-                            starBillboardBoundingBox(meshData),
-                            "StarProminences",
-                        ),
-                        "日珥网格",
-                    ).also { starProminenceMesh = it }
-                }
-
         val glow =
             when (surface.style) {
                 // 黑洞没有日冕：它的"光晕"是**引力透镜成像的吸积盘** —— 阴影内部纯黑、
@@ -6558,25 +7191,281 @@ class PortholeSpace(
                         texture =
                             starCoronaTexture
                                 ?: persistSharedResource(
-                                    createCoronaTexture(seed = starSeed),
-                                    "日冕贴图",
+                                    createCoronaTexture(
+                                        sizePx = PLACEHOLDER_TEXTURE_SIZE_PX,
+                                        seed = starSeed,
+                                    ),
+                                    "日冕贴图（兜底）",
                                 ).also { starCoronaTexture = it },
                         edgeRatio = StarCorona.DISC_EDGE_RATIO.toDouble(),
                     )
             }
-        val prominenceTexture =
-            starProminenceTexture
-                ?: persistSharedResource(createProminenceTexture(), "日珥贴图")
-                    .also { starProminenceTexture = it }
+
+        // 两极射流：只有中子星有。网格以**星体半径**为单位，换星只改磁轴与颜色，
+        // 所以核 / 鞘两份网格常驻（建一次 0.5 s，换一次星不能重付这个代价）。
+        val hasJets = CompactStructure.hasJets(compactStructureKindOf(body.kind))
+        val jetCore =
+            if (hasJets) {
+                starJetCoreMesh
+                    ?: run {
+                        val data =
+                            buildJetMesh(
+                                phaseRadians = JET_SHAPE_PHASE_RADIANS,
+                                radiusTan = CompactStructure.JET_CORE_TAN,
+                                red = 1f,
+                                green = 1f,
+                                blue = 1f,
+                            )
+                        persistSharedResource(
+                            createStarMeshResource(
+                                data,
+                                starBillboardBoundingBox(data),
+                                "JetCore",
+                            ),
+                            "射流核网格",
+                        ).also { starJetCoreMesh = it }
+                    }
+            } else {
+                null
+            }
+        val jetSheath =
+            if (hasJets) {
+                starJetSheathMesh
+                    ?: run {
+                        val data =
+                            buildJetMesh(
+                                phaseRadians = JET_SHAPE_PHASE_RADIANS,
+                                radiusTan = CompactStructure.JET_SHEATH_TAN,
+                                red = 1f,
+                                green = 1f,
+                                blue = 1f,
+                            )
+                        persistSharedResource(
+                            createStarMeshResource(
+                                data,
+                                starBillboardBoundingBox(data),
+                                "JetSheath",
+                            ),
+                            "射流鞘网格",
+                        ).also { starJetSheathMesh = it }
+                    }
+            } else {
+                null
+            }
+
+        // 圆面外结构：只有"光球 + 有对流"的星才有。占位 96² 先挂上（一帧量级），
+        // 1024² 成品由后台作业补（`StarSurfaceBakeJob.bakeLimb`）。
+        val limbTexture =
+            if (surface.style == CenterBodySurfaceStyle.PHOTOSPHERE &&
+                StarLimbStructures.hasStructures(surface.appearance)
+            ) {
+                starLimbTexture
+                    ?: runCatching {
+                            persistSharedResource(
+                                createLimbStructureTexture(
+                                    sizePx = PLACEHOLDER_TEXTURE_SIZE_PX,
+                                    appearance = surface.appearance,
+                                ),
+                                "日珥贴图（占位）",
+                            )
+                        }
+                        .onFailure {
+                            Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 日珥占位贴图失败 -> ${it.message}")
+                        }
+                        .getOrNull()
+            } else {
+                null
+            }
 
         return StarResources(
-            photosphereMesh = photosphereMesh,
+            discMesh = discMesh,
             coronaMesh = coronaMesh,
-            prominenceMesh = prominenceMesh,
+            surfaceTexture = surfaceTexture,
             coronaTexture = glow.texture,
             coronaEdgeRatio = glow.edgeRatio,
-            prominenceTexture = prominenceTexture,
+            limbTexture = limbTexture,
             surface = surface,
+            jetCoreMesh = jetCore,
+            jetSheathMesh = jetSheath,
+        )
+    }
+
+    /**
+     * 保证"当前这颗恒星的两张贴图"存在：**先放 96² 占位，再起后台作业烘 512²**。
+     *
+     * ## 为什么不是"等烘完再挂星"（交接里的前置问题）
+     *
+     * 等 = 主线程停约 **1.3 s**（模拟器实测：圆面 910 ms + 日冕 400 ms），正是 BUG-0203。
+     * 占位与成品用**同一套配方**（同一个 [StarSurfaceBakeJob.appearance] / 种子），
+     * 所以换图那一刻只差清晰度：轮廓、颜色、临边昏暗、冕流相位全都不变，
+     * 不是"换一张脸"（`first-principles.mdc` 原则 2 的硬切禁令）。
+     *
+     * ## 幂等
+     *
+     * 判据是 [starTextureSeed]：同一个种子已经挂着贴图（占位或成品）就直接返回。
+     * 作业在途时也不会重复起第二个 —— 重新进入 `ensureStarResources` 的路径只有
+     * "窗外一个星体都没有"，此时占位已经挂上。
+     *
+     * @param surface 中心天体表面（外观参数进光栅）
+     * @param bakeCorona `false` = 只要圆面（黑洞的光晕走引力透镜烘焙）
+     */
+    private fun ensureStarTextures(surface: CenterBodySurface, bakeCorona: Boolean) {
+        if (starTextureSeed == starSeed && starSurfaceTexture != null) return
+        // 上一颗星的作业先停：它的结果已经没人要了（换星 / 换种子）
+        starBakeJob?.let { job ->
+            job.cancel()
+            job.close()
+        }
+        starBakeJob = null
+        val startedAtNanos = System.nanoTime()
+        starSurfaceTexture =
+            runCatching {
+                    persistSharedResource(
+                        createStarSurfaceTexture(PLACEHOLDER_TEXTURE_SIZE_PX, surface.appearance),
+                        "圆面贴图（占位）",
+                    )
+                }
+                .onFailure {
+                    Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 圆面占位贴图失败 -> ${it.message}")
+                }
+                .getOrNull()
+        starCoronaTexture =
+            if (bakeCorona) {
+                runCatching {
+                        persistSharedResource(
+                            createCoronaTexture(PLACEHOLDER_TEXTURE_SIZE_PX, seed = starSeed),
+                            "日冕贴图（占位）",
+                        )
+                    }
+                    .onFailure {
+                        Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 日冕占位贴图失败 -> ${it.message}")
+                    }
+                    .getOrNull()
+            } else {
+                null
+            }
+        starLimbTexture =
+            if (surface.style == CenterBodySurfaceStyle.PHOTOSPHERE &&
+                StarLimbStructures.hasStructures(surface.appearance)
+            ) {
+                runCatching {
+                        persistSharedResource(
+                            createLimbStructureTexture(PLACEHOLDER_TEXTURE_SIZE_PX, surface.appearance),
+                            "日珥贴图（占位）",
+                        )
+                    }
+                    .onFailure {
+                        Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 日珥占位贴图失败 -> ${it.message}")
+                    }
+                    .getOrNull()
+            } else {
+                null
+            }
+        starTextureSeed = starSeed
+        starBakeJob =
+            StarSurfaceBakeJob(
+                appearance = surface.appearance,
+                seed = starSeed,
+                bakeCorona = bakeCorona,
+            ).start()
+        val placeholderMs = (System.nanoTime() - startedAtNanos) / 1_000_000
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 恒星贴图改后台烘焙 占位=${PLACEHOLDER_TEXTURE_SIZE_PX}² " +
+                "占位耗时=${placeholderMs}ms 成品=${StarSurfaceDisc.TEXTURE_SIZE_PX}²" +
+                (if (bakeCorona) "" else "（日冕走透镜烘焙，跳过）"),
+        )
+    }
+
+    /**
+     * 取回后台烘好的星体贴图并写进材质。**每帧一次**，通常只是两次 volatile 读。
+     *
+     * ## 为什么主线程还要兜一手
+     *
+     * 后台建图依赖 KB C50 的结论（`TextureResource.create` 没有线程亲和）。万一平台
+     * 换了实现、后台调用抛异常，作业会把**已经烘好的像素数组**留下来，这里在主线程补建
+     * —— 慢（约 300 ms），但不会让星体没有表面。补建失败只影响观感，不抛到帧循环。
+     */
+    private fun pollStarBake() {
+        val job = starBakeJob ?: return
+        job.takeSurfaceTexture()?.let { bindStarSurfaceTexture(it) }
+        job.takeCoronaTexture()?.let { bindStarCoronaTexture(it) }
+        job.takeLimbTexture()?.let { bindStarLimbTexture(it) }
+        job.takeSurfacePixels()?.let { pixels ->
+            runCatching { textureFromArgbPixels(pixels, job.surfaceSizePx) }
+                .onSuccess { bindStarSurfaceTexture(it) }
+                .onFailure {
+                    Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 主线程补建圆面贴图失败 -> ${it.message}")
+                }
+        }
+        job.takeCoronaPixels()?.let { pixels ->
+            runCatching { textureFromArgbPixels(pixels, job.coronaSizePx) }
+                .onSuccess { bindStarCoronaTexture(it) }
+                .onFailure {
+                    Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 主线程补建日冕贴图失败 -> ${it.message}")
+                }
+        }
+        job.takeLimbPixels()?.let { pixels ->
+            runCatching { textureFromArgbPixels(pixels, job.limbSizePx) }
+                .onSuccess { bindStarLimbTexture(it) }
+                .onFailure {
+                    Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 主线程补建日珥贴图失败 -> ${it.message}")
+                }
+        }
+    }
+
+    /**
+     * 把 512² 圆面贴图换到所有活着的星体层上。
+     *
+     * 旧图在这里关：它是全场景共用的全局资源，**每个活着的实体都已经换成新图之后**
+     * 才关，否则会留下悬空句柄（BUG-0112 的同族）。实体重建时用字段里的这一份。
+     *
+     * @param texture 新贴图（所有权转给本类）
+     */
+    private fun bindStarSurfaceTexture(texture: TextureResource) {
+        if (starSurfaceTexture === texture) return
+        val previous = starSurfaceTexture
+        starSurfaceTexture = persistSharedResource(texture, "圆面贴图")
+        worldRigs.forEach { rig -> rig.star?.replaceSurfaceTexture(texture) }
+        previous?.let { runCatching { it.close() } }
+        Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 圆面贴图已换成后台成品（${StarSurfaceDisc.TEXTURE_SIZE_PX}²）")
+    }
+
+    /**
+     * 把 512² 日冕贴图换到所有活着的星体层上；旧图在全部实体换完之后关。
+     *
+     * 只对"有日冕"的层生效：黑洞的光晕是引力透镜帧，作业根本没烘日冕
+     * （`bakeCorona = false`），所以这里不会被调用到黑洞层上。
+     *
+     * @param texture 新贴图（所有权转给本类）
+     */
+    private fun bindStarCoronaTexture(texture: TextureResource) {
+        if (starCoronaTexture === texture) return
+        val previous = starCoronaTexture
+        starCoronaTexture = persistSharedResource(texture, "日冕贴图")
+        worldRigs.forEach { rig ->
+            rig.star?.replaceGlowTexture(texture, StarCorona.DISC_EDGE_RATIO.toDouble())
+        }
+        previous?.let { runCatching { it.close() } }
+        Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 日冕贴图已换成后台成品（${CORONA_TEXTURE_SIZE_PX}²）")
+    }
+
+    /**
+     * 把 1024² 日珥贴图换到所有活着的星体层上；旧图在全部实体换完之后关。
+     *
+     * 只对"有这一层"的层生效（致密残骸 / 无对流恒星根本没建）。
+     *
+     * @param texture 新贴图（所有权转给本类）
+     */
+    private fun bindStarLimbTexture(texture: TextureResource) {
+        if (starLimbTexture === texture) return
+        val previous = starLimbTexture
+        starLimbTexture = persistSharedResource(texture, "日珥贴图")
+        worldRigs.forEach { rig -> rig.star?.replaceLimbTexture(texture) }
+        previous?.let { runCatching { it.close() } }
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 日珥贴图已换成后台成品（${StarLimbStructures.TEXTURE_SIZE_PX}²）",
         )
     }
 
@@ -6606,14 +7495,13 @@ class PortholeSpace(
      * 否则换个黑洞会看到"上一颗黑洞的盘"，而它静止不动，很难被发现。
      */
     private fun ensureBlackHoleGlow(): GlowTexture {
-        starBlackHoleTexture?.let { cached ->
-            if (starBlackHoleTextureSeed == starSeed) {
+        val cached = starBlackHoleFrames.firstOrNull()
+        if (cached != null) {
+            if (starBlackHoleFrameSeed == starSeed) {
                 return GlowTexture(cached, BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble())
             }
             // 种子变了：旧盘作废。这里是唯一关它的地方之一（另一处是 releaseStarResources）
-            runCatching { cached.close() }
-            starBlackHoleTexture = null
-            starBlackHoleTextureSeed = null
+            closeBlackHoleFrames()
         }
         startBlackHoleBakeIfNeeded()
         val ring =
@@ -6645,7 +7533,8 @@ class PortholeSpace(
         Log.i(
             TAG_PORTHOLE_SPACE,
             "PORTHOLE-SPACE: 黑洞透镜贴图开始后台烘焙 " +
-                "尺寸=${job.sizePx} 倾角=${"%.1f".format(job.inclinationDegrees)}° " +
+                "尺寸=${job.sizePx} 帧数=${job.frameCount} " +
+                "倾角=${"%.1f".format(job.inclinationDegrees)}° " +
                 "种子=0x${java.lang.Long.toHexString(job.seed)}（完成前用吸积环降级）",
         )
     }
@@ -6656,34 +7545,41 @@ class PortholeSpace(
      * ## 只看缓存、不看当前天体
      *
      * 烘焙期间玩家可能已经跃迁走了。此时贴图照样上载进缓存（下次回到这颗黑洞直接用），
-     * 但**不往上贴** —— 判据是"缓存的那份是不是当前种子的"（[starBlackHoleTextureSeed]）。
+     * 但**不往上贴** —— 判据是"缓存的那份是不是当前种子的"（[starBlackHoleFrameSeed]）。
      * 反过来"烘焙完成就贴"会让跃迁途中的画面突然从吸积环换成透镜盘，像换了一张脸。
      */
     private fun pollBlackHoleBake() {
         val job = blackHoleBakeJob ?: return
         if (!job.finished) return
         blackHoleBakeJob = null
-        val pixels = job.pixels
-        if (pixels == null) {
+        val baked = job.frames
+        if (baked.isNullOrEmpty()) {
             val reason = job.failure?.let { "${it.javaClass.simpleName}: ${it.message}" } ?: "已取消"
             Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 黑洞透镜贴图烘焙未产出（$reason），继续用吸积环")
             return
         }
-        if (starBlackHoleTexture != null && starBlackHoleTextureSeed == job.seed) return
-        val texture =
-            runCatching { createBlackHoleLensTexture(pixels = pixels, sizePx = job.sizePx) }
-                .onFailure {
-                    Log.w(
-                        TAG_PORTHOLE_SPACE,
-                        "PORTHOLE-SPACE: 黑洞透镜贴图上载失败，继续用吸积环 -> ${it.message}",
-                    )
-                }
-                .getOrNull()
-                ?: return
-        starBlackHoleTexture?.let { runCatching { it.close() } }
-        val active = persistSharedResource(texture, "黑洞透镜贴图")
-        starBlackHoleTexture = active
-        starBlackHoleTextureSeed = job.seed
+        if (starBlackHoleFrames.isNotEmpty() && starBlackHoleFrameSeed == job.seed) return
+        // 帧线程只做 setPixels + 建贴图；像素计算早就在后台算完了（BlackHoleLensBakeJob）
+        val uploaded = ArrayList<TextureResource>(baked.size)
+        for (pixels in baked) {
+            val texture =
+                runCatching { createBlackHoleLensTexture(pixels = pixels, sizePx = job.sizePx) }
+                    .onFailure {
+                        Log.w(
+                            TAG_PORTHOLE_SPACE,
+                            "PORTHOLE-SPACE: 黑洞透镜贴图上载失败，继续用吸积环 -> ${it.message}",
+                        )
+                    }
+                    .getOrNull()
+                    ?: break
+            uploaded += persistSharedResource(texture, "黑洞透镜贴图")
+        }
+        if (uploaded.isEmpty()) return
+        closeBlackHoleFrames()
+        starBlackHoleFrames = uploaded
+        starBlackHoleFrameSeed = job.seed
+        starBlackHoleFrameIndex = 0
+        starBlackHoleGlowSeconds = 0f
         if (starSeed != job.seed) {
             // 烘焙期间换了天体：贴图只进缓存，等下次回到这颗黑洞时由 ensureBlackHoleGlow 取用
             Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 黑洞透镜贴图已缓存（当前已是别的天体）")
@@ -6695,17 +7591,91 @@ class PortholeSpace(
             val ok =
                 runCatching {
                     layer.replaceGlowTexture(
-                        texture = active,
+                        texture = uploaded.first(),
                         edgeRatio = BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble(),
                     )
+                    // 后层先挂"下一帧"、权重给 0：交叉淡化从第一帧正放开始，不会先闪一下
+                    if (layer.hasGlowCrossfade) {
+                        layer.replaceGlowTexture(
+                            texture = uploaded[1 % uploaded.size],
+                            edgeRatio = BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble(),
+                            back = true,
+                        )
+                        layer.setGlowCrossfade(1f)
+                    }
                 }.isSuccess
             if (ok) swapped++
         }
         Log.i(
             TAG_PORTHOLE_SPACE,
-            "PORTHOLE-SPACE: 黑洞透镜贴图已换上（窗数=$swapped，" +
+            "PORTHOLE-SPACE: 黑洞透镜贴图已换上（窗数=$swapped，帧数=${uploaded.size}，" +
                 "边缘比例=${"%.2f".format(BlackHoleGlowPaths.BAKED_EDGE_RATIO)}）",
         )
+    }
+
+    /**
+     * 推进吸积盘的**流转**（两层公告板交叉淡化）。**每帧调一次**。
+     *
+     * ## 为什么用交叉淡化而不是"逐帧换贴图"
+     *
+     * 换贴图只有 6 档（`ANIMATION_FRAME_COUNT`），直接按时间轮换会看到 6 次/循环的跳变。
+     * 两层同时画、权重互补（`w` / `1−w`）之后，任意时刻都是"A 淡出、B 淡入"的
+     * 连续画面；换帧只发生在其中一层权重正好为 0 的时刻，所以看不出来
+     * （见 [com.spacetraveler.blackhole.BlackHoleGlowPaths.ANIMATION_CYCLE_SECONDS]）。
+     *
+     * ## 成本
+     *
+     * 每帧只有几次浮点运算；真正的 ECS 写入（两层的基色 = 权重）由
+     * [StarLayerEntities.setGlowCrossfade] 攒到星体动画的 12 Hz 节流点一起提交。
+     * 换帧时各写一次贴图（每循环 6×2 次），不随帧率增长。
+     *
+     * @param deltaSeconds 距上一帧的秒数；`<= 0` 不推进（暂停时画面停住）
+     */
+    private fun animateBlackHoleGlow(deltaSeconds: Float) {
+        val frames = starBlackHoleFrames
+        if (frames.size <= 1) return
+        if (!(deltaSeconds > 0f) || !deltaSeconds.isFinite()) return
+        val frameCount = frames.size
+        starBlackHoleGlowSeconds += deltaSeconds
+        val cycleSeconds = BlackHoleGlowPaths.ANIMATION_CYCLE_SECONDS.coerceAtLeast(0.1f)
+        // 相位 = 已经走过几个"帧步"（含小数）。卡顿时可能一次跨过多步，所以直接按累计时间算，
+        // 而不是"每帧 +1"——后者会让丢帧变成"动画变慢"。
+        val phase = (starBlackHoleGlowSeconds / cycleSeconds) * frameCount
+        val stepIndex = kotlin.math.floor(phase).toInt()
+        val newIndex = ((stepIndex % frameCount) + frameCount) % frameCount
+        val fraction = (phase - kotlin.math.floor(phase)).toFloat()
+        // 前层是"当前帧"，权重从 1 降到 0；后层一直是"下一帧"
+        val frontWeight = 1f - fraction
+        if (newIndex != starBlackHoleFrameIndex) {
+            starBlackHoleFrameIndex = newIndex
+            val nextIndex = (newIndex + 1) % frameCount
+            val edgeRatio = BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble()
+            worldRigs.forEach { rig ->
+                val layer = rig.star ?: return@forEach
+                if (!layer.hasGlowCrossfade) return@forEach
+                runCatching {
+                    layer.replaceGlowTexture(frames[newIndex], edgeRatio)
+                    layer.replaceGlowTexture(frames[nextIndex], edgeRatio, back = true)
+                }
+            }
+        }
+        worldRigs.forEach { rig ->
+            rig.star?.takeIf { it.hasGlowCrossfade }?.setGlowCrossfade(frontWeight)
+        }
+    }
+
+    /**
+     * 关掉所有黑洞透镜帧（换种子 / 关场景）。
+     *
+     * 只在这里与 [releaseStarResources] 关它们 —— 账只有一处，见
+     * [persistSharedResource] 的说明。
+     */
+    private fun closeBlackHoleFrames() {
+        starBlackHoleFrames.forEach { runCatching { it.close() } }
+        starBlackHoleFrames = emptyList()
+        starBlackHoleFrameSeed = null
+        starBlackHoleFrameIndex = 0
+        starBlackHoleGlowSeconds = 0f
     }
 
     /**
@@ -6724,6 +7694,128 @@ class PortholeSpace(
         // 它会以"远点"尺寸出现，看起来像一颗坏掉的恒星
         starArrivalApproachElapsedSeconds = null
         starApproachProgress = 1f
+        // 中心天体没了 ⇒ 黑洞那种"星空被拽向一点"的扭曲也必须撤掉，
+        // 否则离开黑洞系之后整片星空仍然是变形的（且再也解释不了）
+        applySkyLens(null)
+    }
+
+    /**
+     * 让背景星空按**当前中心天体**施加 / 撤销引力透镜（黑洞周围的环境扭曲）。
+     *
+     * ## 为什么必须重建网格
+     *
+     * 透镜改的是**星点位置**（顶点），平台没有"按材质参数扭曲顶点"的通道；
+     * 星点 / 晕圈 / 轻量星点三份网格又是全场景共用的。所以只能
+     * 摘实体 → 关共用网格 → 重新登记 (`requestedSharedLayers`)，
+     * 由 [pumpSkyLayers] 分帧建（一层一帧，见它的说明）。
+     * 观感代价：星点在 1 s 内逐层消失再逐层回来；只在**进站 / 离站**各发生一次。
+     *
+     * ## 幂等
+     *
+     * 上游每帧都会调（`setStarApproachProgress` / `showCenterBodySphere`），
+     * 判据是 [GravitationalLens.matches]（方向 2°、角径 10% 容差）：
+     * 落在容差里就只更新引用，**不重建**。
+     *
+     * ## 网格还没建时
+     *
+     * 什么都不做 —— 下一次 `buildSharedLayerMesh` 取网格时自然带上新透镜。
+     *
+     * @param lens 新透镜；`null` = 撤销（未透镜的星空）
+     */
+    private fun applySkyLens(lens: GravitationalLens?) {
+        if ((lens == null && skyLens == null) || (lens != null && lens.matches(skyLens))) return
+        skyLens = lens
+        val layers =
+            buildList {
+                if (sharedStarPointMesh != null) add(SharedSkyLayer.STAR_POINTS)
+                if (sharedStarHaloMesh != null) add(SharedSkyLayer.STAR_HALOS)
+                if (sharedStarPointLightMesh != null) add(SharedSkyLayer.STAR_POINTS_LIGHT)
+            }
+        if (layers.isEmpty()) {
+            Log.i(
+                TAG_PORTHOLE_SPACE,
+                "PORTHOLE-SPACE: 星空引力透镜已登记（网格未建，下次建时生效） ${
+                    lens?.let { describeLens(it) } ?: "无"
+                }",
+            )
+            return
+        }
+        var detached = 0
+        worldRigs.forEach { rig ->
+            rig.starPoints?.let { entity ->
+                runCatching { rig.skyAnchor.removeChild(entity) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "LENS-REBUILD: 摘星点实体失败 -> ${it.message}") }
+                rig.rotatingEntities.remove(entity)
+                rig.starPoints = null
+                detached++
+            }
+            rig.starHalos?.let { entity ->
+                runCatching { rig.skyAnchor.removeChild(entity) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "LENS-REBUILD: 摘晕圈实体失败 -> ${it.message}") }
+                rig.rotatingEntities.remove(entity)
+                rig.starHalos = null
+                detached++
+            }
+            rig.lightStarPoints?.let { entity ->
+                runCatching { rig.skyAnchor.removeChild(entity) }
+                    .onFailure {
+                        Log.w(TAG_PORTHOLE_SPACE, "LENS-REBUILD: 摘轻量星点实体失败 -> ${it.message}")
+                    }
+                rig.rotatingEntities.remove(entity)
+                rig.lightStarPoints = null
+                detached++
+            }
+        }
+        // 关掉共用网格：下一次 `pumpSkyLayers` 会用新透镜重新烘顶点
+        sharedStarPointMesh?.let { closeQuietly(it, "星点网格（透镜重建）") }
+        sharedStarPointMesh = null
+        sharedStarHaloMesh?.let { closeQuietly(it, "晕圈网格（透镜重建）") }
+        sharedStarHaloMesh = null
+        sharedStarPointLightMesh?.let { closeQuietly(it, "轻量星点网格（透镜重建）") }
+        sharedStarPointLightMesh = null
+        requestedSharedLayers += layers
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 星空引力透镜${if (lens == null) "撤销" else "生效"} ${
+                lens?.let { describeLens(it) } ?: "无"
+            } 摘实体=${detached}件 重建层=${layers.joinToString("/") { it.label }}",
+        )
+    }
+
+    /** 透镜的一行读数（日志用）：阴影半角 / 爱因斯坦环半角 / 中心方向。 */
+    private fun describeLens(lens: GravitationalLens): String =
+        "阴影=${"%.2f".format(Math.toDegrees(lens.shadowHalfAngleRad))}° " +
+            "环=${"%.2f".format(Math.toDegrees(lens.einsteinHalfAngleRad))}°"
+
+    /**
+     * 按"当前中心天体 + 到站进度"决定透镜该开还是该关（幂等，可每帧调）。
+     *
+     * 开：中心天体是黑洞，且已到站（[LENS_APPLY_PROGRESS]）—— 此时阴影已到 14°，
+     * 环落在 20° 的一圈上。
+     * 关：其余全部情况（恒星 / 中子星 / 白矮星 / 还没到站 / 已经离站）。
+     *
+     * 走 `applySkyLens` 而不是直接写字段，是因为"开 / 关"都可能要重建三层星点网格 ——
+     * 那份逻辑只该有一处。
+     */
+    private fun refreshSkyLens() {
+        val body = starBody
+        val lens =
+            if (body != null &&
+                body.kind == SkyBodyKind.BLACK_HOLE &&
+                starApproachProgress >= LENS_APPLY_PROGRESS
+            ) {
+                GravitationalLens.of(
+                    DoubleVec3(
+                        body.direction.x.toDouble(),
+                        body.direction.y.toDouble(),
+                        body.direction.z.toDouble(),
+                    ),
+                    Math.toRadians(LENS_SHADOW_HALF_ANGLE_DEG),
+                )
+            } else {
+                null
+            }
+        applySkyLens(lens)
     }
 
     /**
@@ -6765,13 +7857,13 @@ class PortholeSpace(
      */
     private fun starResourceCacheIsClosed(): Boolean =
         listOfNotNull(
-            starPhotosphereMesh,
+            starDiscMesh,
+            starSurfaceTexture,
             starCoronaMesh,
-            starProminenceMesh,
             starCoronaTexture,
-            starBlackHoleTexture,
+            starLimbTexture,
+            starBlackHoleFrames.firstOrNull(),
             starAccretionTexture,
-            starProminenceTexture,
         ).any { !it.valid }
 
     /**
@@ -6810,13 +7902,62 @@ class PortholeSpace(
         // 后台烘焙完成的贴图在这里换到活着的实体上：帧线程只做 setPixels + 建贴图（几毫秒），
         // 零测地线的 5.6 s 在后台线程里跑完（BlackHoleLensBakeJob）
         pollBlackHoleBake()
+        // 星面 / 日冕的 512² 贴图同理（StarSurfaceBakeJob）：占位先顶着，成品到达后换图
+        pollStarBake()
+        // 吸积盘流转：只在黑洞帧就绪后动（帧数 ≤ 1 时是几次字段判断）
+        animateBlackHoleGlow(deltaSeconds)
         // 抵达逼近进度必须先推进、且与"窗外有没有真球"无关：
         // 恒星在远处还是个 impostor 时（`starBody == null`），进度若被那句早退拦住，
         // 就会永远停在 0 —— 旧的"扑面只动真球"实现正好把这个缺陷遮住了。
         advanceStarArrivalApproach(deltaSeconds)
         if (starBody == null) return
         val eye = eyeWorldM.toVector3()
-        worldRigs.forEach { it.star?.updateAnimation(elapsedSeconds, eye) }
+        worldRigs.forEach { rig ->
+            val star = rig.star ?: return@forEach
+            // 视觉光照自适应：近看压暗光球与日冕，让米粒 / 黑子的层次回来；
+            // 远看满亮度（"越远看起来越亮"）。增益只写材质基色，不动几何。
+            star.setSurfaceExposure(surfaceExposureGainOf(star))
+            star.updateAnimation(elapsedSeconds, eye)
+        }
+    }
+
+    /**
+     * 一颗星当前的**表面曝光增益**（见 `StarExposure`）。
+     *
+     * 视半角由这一层的渲染几何反推：`asin(R / d)`，`R` 与 `d` 都取
+     * [StarLayerEntities.currentRadiusM] / [StarLayerEntities.currentDistanceM] ——
+     * 也就是**画面里真正画出来的那一个角径**（超巡压缩后可能与物理角径不同，
+     * 但自适应跟的是画面，不是物理量）。
+     *
+     * @param star 星体层（多扇窗各有一份，位姿可能不同 ⇒ 各自算）
+     * @return 增益，范围见 `StarExposure.CLOSE_SURFACE_GAIN..1`
+     */
+    private fun surfaceExposureGainOf(star: StarLayerEntities): Float {
+        val distanceM = star.currentDistanceM()
+        val radiusM = star.currentRadiusM()
+        if (!(distanceM > 0.0) || !(radiusM > 0.0)) return 1f
+        val ratio = (radiusM / distanceM).coerceIn(0.0, 1.0)
+        val halfAngleDeg = Math.toDegrees(kotlin.math.asin(ratio)).toFloat()
+        return StarExposure.surfaceGain(halfAngleDeg)
+    }
+
+    /**
+     * `star seam`：把**每一扇窗**的星层接缝读数合成一行（没有星层时 `null`）。
+     *
+     * 多扇窗各有一份星层、位姿可能不同（`worldRigs`），所以逐窗列出，
+     * 不做平均 —— 平均值会把"只有一扇窗有黑边"这种情况抹平。
+     *
+     * @return 一行读数；当前没有任何星层时 `null`
+     */
+    fun starSeamReport(): String? {
+        val reports =
+            worldRigs.mapNotNull { rig ->
+                rig.star?.seamReportLine()?.let { line -> rig.windowId to line }
+            }
+        if (reports.isEmpty()) return null
+        return reports.joinToString(" | ") { (windowId, line) ->
+            if (windowId == SURFACE_WINDOW_ID) "地表窗: $line" else "窗#$windowId: $line"
+        }
     }
 
     /**
@@ -7307,6 +8448,44 @@ class PortholeSpace(
         )
 
     /**
+     * 按**这一帧窗外画的天体表**驱动中央恒星的眩光（`showStarGlare`）。
+     *
+     * ## 为什么放在 `PortholeSpace` 而不是组合根
+     *
+     * 眩光必须盖在**同一颗、同一种颜色**的恒星上（BUG-0057 的教训：两套数据源画同一件事
+     * 必然错位）。组合根以前只在自己那条巡航路径上算一次，到站快照 / 调试摆位
+     * （走 [showSkyBodies]）就没有眩光 —— 负责人报的"恒星从远处看不发光"正是这个缺口。
+     * 现在两条路径都在本类里，方向与颜色都取自同一份 `bodies`。
+     *
+     * ## 什么时候不画
+     *
+     * - 中心天体不是恒星（行星 / 黑洞 / 中子星没有"刺眼"这一说）；
+     * - 贴地带（T3）内：那一段天球被切到当地 ENU 基，巡航眩光的方向对不上号，
+     *   真正的太阳亮斑由 `advanceTerrainBand` 的地面太阳盘负责 —— 两团光会同时出现。
+     *
+     * @param bodies 窗外天体（主星在前，见 `SystemSkyLayout.bodiesOf`）
+     */
+    private fun showStarGlareOf(bodies: List<SkyBody>) {
+        if (isTerrainActive()) {
+            clearStarGlare()
+            return
+        }
+        val lead = bodies.firstOrNull()
+        if (lead == null || !lead.isStar) {
+            clearStarGlare()
+            return
+        }
+        val glare =
+            StarGlareModel.glareOfBody(
+                physicalHalfAngleDeg = lead.halfAngleDegrees,
+                red = lead.red,
+                green = lead.green,
+                blue = lead.blue,
+            )
+        showStarGlare(lead.direction, glare)
+    }
+
+    /**
      * 显示 / 刷新**中央恒星的眩光**（视觉适应后的圆形平面光源）。
      *
      * ## 为什么单独一层，而不是把恒星 impostor 画大一点
@@ -7595,6 +8774,9 @@ class PortholeSpace(
         if (next == starApproachProgress) return
         starApproachProgress = next
         worldRigs.forEach { it.star?.setApproachProgress(next) }
+        // 到站（及离站）时开 / 关黑洞的星空引力透镜。中间进度不动：
+        // 透镜用的是到站角径，进近时开会让"小阴影配大环"（见 LENS_APPLY_PROGRESS）
+        refreshSkyLens()
     }
 
     /**
@@ -7626,15 +8808,160 @@ class PortholeSpace(
      * 而 `createWithMeshModel` 的 0.5 s 代价比分一次显存更贵。
      */
     fun clearSkyBodies() {
-        if (skyBodies.isEmpty() && bodyImpostorMesh == null && planetProxyMeshes.isEmpty()) return
+        if (skyBodies.isEmpty() && bodyImpostorMesh == null && planetProxyMeshes.isEmpty() &&
+            starGlareMesh == null
+        ) {
+            return
+        }
         skyBodies = emptyList()
+        drawnTierPlan = emptyMap()
+        failedTierPlan = emptyMap()
         detachStarLayer()
         clearPlanetSphereProxies()
+        // 眩光是"中央恒星"的一层，天体层清空后它必须一起走：留着就是天球上一个没有本体的光斑
+        clearStarGlare()
         // 天体层清空后旧签名不再代表任何画面：不清掉，重进同一个行星系的首帧会被挡掉
         bodyImpostorGate.reset()
         hideSurfaceView()
         worldRigs.forEach { rig -> rig.bodies?.let { setEntityVisible(it, false) } }
         Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 天体层已隐藏")
+    }
+
+    /**
+     * 行星系层现在还有没有内容（实体或网格缓存）。
+     *
+     * 判据是"销毁真的有事可做"，不是"窗外看不看得见"：只隐藏过的实体也在这里算有内容 ——
+     * 那正是要拆掉的那一类。组合根据此决定要不要叫 [disposePlanetSystemWorld]。
+     */
+    fun hasPlanetSystemWorldContent(): Boolean {
+        if (bodyImpostorMesh != null || starGlareMesh != null) return true
+        if (planetProxyMeshes.isNotEmpty() || planetRingMeshes.isNotEmpty()) return true
+        if (orbitGroupMeshes.any { it != null }) return true
+        if (starDiscMesh != null || starSurfaceTexture != null || starCoronaMesh != null) return true
+        return worldRigs.any { rig ->
+            rig.bodies != null ||
+                rig.star != null ||
+                rig.glare != null ||
+                rig.planetProxies.isNotEmpty() ||
+                rig.planetRings.isNotEmpty() ||
+                rig.planetDiscs.isNotEmpty() ||
+                (0 until ORBIT_RING_GROUP_COUNT).any { rig.orbitGroup(it) != null }
+        }
+    }
+
+    /**
+     * **销毁**行星系层（离开这个行星系时调）：代理 / 星环 / 轨道环 / 系统天体 /
+     * 恒星眩光 / 中心天体三层，实体与 GPU 资源一起没了。
+     *
+     * ## 为什么不再"留缓存下次用"
+     *
+     * 负责人 2026-11-25 定的世界尺度契约：离开某级世界就销毁该级场景，只保留稳定 id
+     * （`system.id` / `bodyPath`），回访时按同一 id 重建。理由不是省显存，而是
+     * **显隐 / 停车这类"只藏不拆"的状态会让残留实体在下一次换天 / 换世界树之后
+     * 被重新解释到别的相对方位上**（BUG-0103 的形态）。销毁之后没有"谁忘了清"这个问题。
+     *
+     * ## 顺序
+     *
+     * 先摘实体、再关资源。反过来的话平台可能还在用已关闭的网格画这一帧
+     * （表现为闪一下黑，见 [GalaxyModelRig.close] 的同一条注释）。
+     *
+     * @param reason 调用原因（只进日志：`SYSTEM-DETACH` / 调试指令）
+     * @return 一行读数（实体数 / 网格数），写进组合根日志
+     */
+    fun disposePlanetSystemWorld(reason: String): String {
+        if (!hasPlanetSystemWorldContent()) {
+            Log.i(TAG_PORTHOLE_SPACE, "SYSTEM-DISPOSE: 行星系层已销毁（$reason）无内容")
+            return "无内容"
+        }
+        var entities = 0
+        var meshes = 0
+
+        // 1. 逐窗摘"世界级"实体：系统天体 / 轨道线 / 恒星眩光
+        worldRigs.forEach { rig ->
+            rig.bodies?.let { entity ->
+                runCatching { rig.skyAnchor.removeChild(entity) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SYSTEM-DISPOSE: 摘系统天体实体失败 -> ${it.message}") }
+                rig.rotatingEntities.remove(entity)
+                entities++
+            }
+            rig.bodies = null
+            for (groupIndex in 0 until ORBIT_RING_GROUP_COUNT) {
+                rig.orbitGroup(groupIndex)?.let { entity ->
+                    runCatching { rig.skyAnchor.removeChild(entity) }
+                        .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SYSTEM-DISPOSE: 摘轨道线实体失败 -> ${it.message}") }
+                    rig.rotatingEntities.remove(entity)
+                    entities++
+                }
+                rig.setOrbitGroup(groupIndex, null)
+            }
+            rig.glare?.let { entity ->
+                runCatching { rig.skyAnchor.removeChild(entity) }
+                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SYSTEM-DISPOSE: 摘恒星眩光实体失败 -> ${it.message}") }
+                rig.rotatingEntities.remove(entity)
+                entities++
+            }
+            rig.glare = null
+        }
+
+        // 2. 行星代理 / 星环 / 圆面：实体在这里摘掉，材质随实体一起丢
+        clearPlanetSphereProxies()
+
+        // 3. 代理与环的网格缓存（真正占 GPU 的那一份）
+        planetProxyMeshes.values.forEach {
+            closeQuietly(it.mesh, "行星球面代理网格（拆场）")
+            meshes++
+        }
+        planetProxyMeshes.clear()
+        planetRingMeshes.values.forEach {
+            closeQuietly(it, "行星星环代理网格（拆场）")
+            meshes++
+        }
+        planetRingMeshes.clear()
+
+        // 4. 轨道环网格与登记表
+        orbitGroupMeshes.forEachIndexed { index, mesh ->
+            mesh?.let {
+                closeQuietly(it, "轨道环网格$index（拆场）")
+                meshes++
+            }
+        }
+        orbitGroupMeshes.fill(null)
+        orbitGroupDrawnPaths.fill(null)
+        orbitGroupPendingPaths.clear()
+        orbitRingsVisible = false
+
+        // 5. 系统天体层 / 恒星眩光：网格 + 材质引用一起丢
+        bodyImpostorMesh?.let {
+            closeQuietly(it, "系统天体网格（拆场）")
+            meshes++
+        }
+        bodyImpostorMesh = null
+        bodyImpostorMaterial = null
+        starGlareMesh?.let {
+            closeQuietly(it, "恒星光斑网格（拆场）")
+            meshes++
+        }
+        starGlareMesh = null
+        starGlareDirection = null
+        starGlareHalfAngleDeg = -1f
+        starGlareBrightness = -1f
+
+        // 6. 中心天体三层：摘实体 + 释放共享网格 / 贴图
+        //    黑洞透镜图**留着**：它是每张 9.7 s 烘出来的，拆一次行星系不等一次重烘
+        //    （同 `releaseStarResources` 的注释）。
+        detachStarLayer()
+        releaseStarResources(keepBlackHoleLensTexture = true)
+
+        // 7. 本层的记账字段全部归零：销毁之后不允许留"字段还在、资源已关"的中间态
+        skyBodies = emptyList()
+        bodyImpostorGate.reset()
+        lastActivePlanetProxyLabels = emptySet()
+        planetProxyFades.clear()
+        discSkipReasons.clear()
+
+        val readout = "实体=${entities}件 网格=${meshes}件 恒星三层=已释放"
+        Log.i(TAG_PORTHOLE_SPACE, "SYSTEM-DISPOSE: 行星系层已销毁（$reason）$readout")
+        return readout
     }
 
     /**
@@ -7818,6 +9145,10 @@ class PortholeSpace(
         atmosphereDomeMesh = null
         cloudDomeMesh?.let { closeQuietly(it, "地面天空云穹顶网格") }
         cloudDomeMesh = null
+        // 云团粒子层的网格以前**漏关**（2026-11-25 审计）：拆舞台时只关了天穹 / 云穹 / 太阳盘，
+        // 这一份每进出一次 Stage 就漏一张。与上面三个同生同死的资源，必须一起关。
+        cloudPuffMesh?.let { closeQuietly(it, "云团粒子层网格") }
+        cloudPuffMesh = null
         sunDiskMesh?.let { closeQuietly(it, "地面太阳盘网格") }
         sunDiskMesh = null
         sunDiskDirectionEnu = null
@@ -7919,34 +9250,43 @@ class PortholeSpace(
      *
      * ## 黑洞透镜贴图例外：换天体时留着
      *
-     * 它是**每张 9.7 s** 烘出来的（模拟器 512²，2026-11-25 日志），而"去趟中子星再回黑洞"
-     * 在演示里很常见。清掉等于每次回来都要再冻 10 s 的降级画面。所以换表面时
+     * 它是**一组**烘出来的帧（模拟器 384² × 6 帧，一次几何 + 5 次着色），而"去趟中子星再回黑洞"
+     * 在演示里很常见。清掉等于每次回来都要再冻几秒的降级画面。所以换表面时
      * 传 `keepBlackHoleLensTexture = true`，只在关闭场景（`dispose`）时真关。
-     * 代价是至多一张 512² 贴图（≈1 MB）常驻，仍在预算内。
+     * 代价是至多 6 张 384² 贴图（≈3.4 MB）常驻，仍在预算内。
      *
-     * @param keepBlackHoleLensTexture 换天体时保留已烘好的黑洞透镜贴图
+     * @param keepBlackHoleLensTexture 换天体时保留已烘好的黑洞透镜帧
      */
     private fun releaseStarResources(keepBlackHoleLensTexture: Boolean = false) {
-        starPhotosphereMesh?.let { closeQuietly(it, "光球网格") }
+        starDiscMesh?.let { closeQuietly(it, "圆盘网格") }
+        starSurfaceTexture?.let { runCatching { it.close() } }
         starCoronaMesh?.let { closeQuietly(it, "日冕网格") }
-        starProminenceMesh?.let { closeQuietly(it, "日珥网格") }
         starCoronaTexture?.let { runCatching { it.close() } }
+        starLimbTexture?.let { runCatching { it.close() } }
+        starJetCoreMesh?.let { closeQuietly(it, "射流核网格") }
+        starJetSheathMesh?.let { closeQuietly(it, "射流鞘网格") }
         if (!keepBlackHoleLensTexture) {
-            starBlackHoleTexture?.let { runCatching { it.close() } }
-            starBlackHoleTexture = null
-            starBlackHoleTextureSeed = null
+            closeBlackHoleFrames()
         }
         starAccretionTexture?.let { runCatching { it.close() } }
-        starProminenceTexture?.let { runCatching { it.close() } }
-        starPhotosphereMesh = null
+        starDiscMesh = null
+        starSurfaceTexture = null
         starCoronaMesh = null
-        starProminenceMesh = null
         starCoronaTexture = null
+        starLimbTexture = null
+        starJetCoreMesh = null
+        starJetSheathMesh = null
         // 烘焙作业在跑就取消：它的结果已经没人要了（换天体 / 关场景），没必要烧完 10 s
         blackHoleBakeJob?.cancel()
         blackHoleBakeJob = null
+        // 星面 / 日冕的后台作业同理；作业里还没被取走的贴图由它自己关
+        starBakeJob?.let { job ->
+            job.cancel()
+            job.close()
+        }
+        starBakeJob = null
+        starTextureSeed = null
         starAccretionTexture = null
-        starProminenceTexture = null
         starResourcesSurface = null
     }
 
@@ -8445,13 +9785,13 @@ class PortholeSpace(
      */
     private fun sharedStarPointMesh(stars: StarCatalog, radiusM: Float): MeshResource {
         sharedStarPointMesh?.let { return it }
-        return createStarPointMesh(stars, radiusM).also { sharedStarPointMesh = it }
+        return createStarPointMesh(stars, radiusM, lens = skyLens).also { sharedStarPointMesh = it }
     }
 
     /** 取（必要时建）共用的亮星晕圈网格；与 [sharedStarPointMesh] 同一套理由。 */
     private fun sharedStarHaloMesh(stars: StarCatalog, radiusM: Float): MeshResource {
         sharedStarHaloMesh?.let { return it }
-        return createStarHaloMesh(stars, radiusM).also { sharedStarHaloMesh = it }
+        return createStarHaloMesh(stars, radiusM, lens = skyLens).also { sharedStarHaloMesh = it }
     }
 
     /**
@@ -8467,6 +9807,7 @@ class PortholeSpace(
                 radiusM = radiusM,
                 magnitudeLimit = PERIPHERAL_STAR_MAGNITUDE_LIMIT,
                 name = "StarPointsLight",
+                lens = skyLens,
             )
             .also { sharedStarPointLightMesh = it }
     }
@@ -8527,6 +9868,23 @@ class PortholeSpace(
 
 /** 日志里保留两位小数（米）。 */
 private fun Float.round2(): String = String.format("%.2f", this)
+
+/**
+ * 中子星射流的基色：同步辐射的蓝白（线性 RGB）。
+ *
+ * `(0.42, 0.70, 1.00)` 取自子项目 `ShellBody.photosphere` 的 `jets` 分支。
+ * 不跟着表面色走：射流与光球的物理来源不同，跟着 10⁶ K 的归一化蓝白会被洗成同一个色块。
+ */
+private val JET_SYNCHROTRON_COLOR = LinearRgb(0.42f, 0.70f, 1.00f)
+
+/**
+ * 射流网格的**形状相位**（弯折绕轴的起始角，弧度）。
+ *
+ * 固定 0 是因为核 / 鞘两份网格在换星时**不重建**（建一次 0.5 s，KB 06 §7.4）：
+ * 每颗星的差异放在磁轴方位上（由种子派生），形状本身共用一份。
+ * 若将来要"每颗星的弯折都不一样"，这里换成按种子派生并接受重建代价。
+ */
+private const val JET_SHAPE_PHASE_RADIANS = 0.0
 
 /** 图层建失败日志的抽样间隔（每 N 次打一条）。 */
 private const val LAYER_FAILURE_SUMMARY_EVERY = 20

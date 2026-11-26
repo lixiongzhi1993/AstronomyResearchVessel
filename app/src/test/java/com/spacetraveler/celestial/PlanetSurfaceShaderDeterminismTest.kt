@@ -108,14 +108,16 @@ class PlanetSurfaceShaderDeterminismTest {
      * 火星 `cloudCoverage = 0.07` 被画成近满云，而金星（0.94）反而接近晴空。
      *
      * 锁三件事：
-     * 1. 地球式（0.50）阈值仍是 0.50 —— 这一档的观感已人工验收过，不能顺带改掉；
+     * 1. 地球式（云量 0.44）阈值是 0.56 —— 2026-11-26 用户反馈"云太密且太均匀"之后，
+     *    地球式云量从 0.50 降到 0.44，并交给 `CloudLatitudeBands` 按纬度分区。
+     *    旧的"0.50 已人工验收"口径已作废（见 `docs/changes/2026-11-26-cloud-latitude-bands.md`）；
      * 2. 干旱天体（≤0.12）阈值 ≥ 0.88 —— 一定不能是"满云"；
      * 3. 阈值随云量单调递减，且被夹在 `[0, 0.98]`。
      */
     @Test
     fun `云量越大晴空阈值越低且干旱天体不会满云`() {
         val earthlike = PlanetAppearance.of(PlanetPreset.EARTHLIKE, 3L)
-        assertEquals("地球式 0.50 的阈值必须仍是 0.50（观感已验收）", 0.50, earthlike.cloudClearThreshold, 1e-9)
+        assertEquals("地球式云量 0.44 的阈值必须是 0.56", 0.56, earthlike.cloudClearThreshold, 1e-9)
 
         val arid = PlanetAppearance.of(PlanetPreset.MARTIAN, 3L)
         assertTrue("火星式云量 ${arid.cloudCoverage} 的阈值不能低于 0.88", arid.cloudClearThreshold >= 0.88)

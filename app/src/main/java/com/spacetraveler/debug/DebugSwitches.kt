@@ -328,11 +328,20 @@ const val DEBUG_START_IN_FRONT_OF_STAR = false
  * 再飞跃迁 + 10 s 倒计时，而且落点不可指定。模拟器截不到空间层（KB C20），
  * 能自动验的是日志：`PORTHOLE-SPACE: 中心天体球已装上 … 类型=黑洞 … 表面=吸积盘阴影`。
  *
- * ## 距离与姿态
+ * ## 距离、姿态与船位
  *
  * 姿态取**单位四元数**、天体方向取 [Vec3.FORWARD]（与 [DEBUG_START_IN_FRONT_OF_STAR] 同一套约定）。
- * 观测距离按 `SystemSkyLayout.arrivalDistanceAu` 反算（目标半角 14°）——
- * 中子星半径只有 12 km，用"恒星兜底距离"会让它在窗外小到看不见。
+ * 观测距离按 `SystemSkyLayout.arrivalDistanceAu` 反算。
+ *
+ * **2026-11-26 起这个距离按"结构包络"算，不再是 14° 本体全角**：中子星有 48 R 的两极射流，
+ * 到站时射流尖端落在 ±30°、本体只剩 ≈0.69° 半角（详见 `CompactStructure` 与
+ * `docs/design/universe-visuals.md` §6.20）。沿用旧的"本体占 14°"口径会把整扇窗糊成一块蓝面。
+ *
+ * **本入口会把飞船真的搬进该系统**（`installDebugCenterBodyAhead(moveShip = true)`）。
+ * 只挂天体层而不写船位时，下一帧 `updateCruiseSkyBodies` 会按旧系统的船位重算并把刚挂上的
+ * 中心天体顶掉 —— 表现为日志 `射流=false 本体=38.62°`（画的是旧系统那颗主序星）。
+ * 船位取亚光速并当场归零：到站距对中子星是 48R/tan30° ≈ 83 R（这颗星约 986 km），
+ * 超巡一帧就是几十公里。
  *
  * **产品构建里必须为 false**：与 [DEBUG_START_IN_FRONT_OF_STAR] 同理，它伪造"已抵达"状态。
  */

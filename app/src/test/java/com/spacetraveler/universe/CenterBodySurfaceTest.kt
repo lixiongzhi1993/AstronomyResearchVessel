@@ -2,6 +2,7 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.star.StarAppearance
+import com.spacetraveler.star.StarSurfaceDisc
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -15,12 +16,14 @@ import org.junit.Test
  * ## 为什么这一层要单测
  *
  * 黑洞 / 中子星 / 恒星在**位置与角径**上完全一样（都是抵达时正前方的 14° 中心天体），
- * 差别只在表面：有没有米粒、有没有黑子、日珥开不开、光晕用日冕还是吸积盘。
+ * 差别只在表面：有没有米粒、有没有黑子、光晕用日冕还是吸积盘。
  * 这些参数一旦写错，窗外看到的是"长着米粒的黑洞"或"会喷火的中子星" ——
  * 而空间层截不到图（KB C20），只能靠人眼在真机前发现。所以把它钉在数值上。
  *
  * 这里**不**断言颜色数值（那是黑体拟合的事），只断言"类型 → 表面"的映射：
- * 阴影必须近黑、日珥必须关、光晕必须有颜色且不依赖阴影。
+ * 阴影必须近黑、致密残骸必须平滑、光晕必须有颜色且不依赖阴影。
+ *
+ * 2026-11-26 起日珥层删除，`prominencesVisible` 字段随之移除（`docs/bugs/BUG-0202`）。
  */
 class CenterBodySurfaceTest {
 
@@ -42,7 +45,7 @@ class CenterBodySurfaceTest {
         )
 
     @Test
-    fun `恒星走光球并且有日珥`() {
+    fun `恒星走光球`() {
         val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L)!!
         assertEquals(CenterBodySurfaceStyle.PHOTOSPHERE, surface.style)
         assertEquals(
@@ -57,26 +60,23 @@ class CenterBodySurfaceTest {
             surface.appearance.spotCoverage,
             1e-6f,
         )
-        assertTrue("恒星有日冕磁环，日珥必须画", surface.prominencesVisible)
         assertNull("恒星的光晕色沿用'由光球色推日冕色'，不要在这里另编一个", surface.glowColor)
     }
 
     @Test
-    fun `中子星是平滑高温面且没有日珥`() {
+    fun `中子星是平滑高温面`() {
         val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.NEUTRON_STAR), seed = 7L)!!
         assertEquals(CenterBodySurfaceStyle.SMOOTH_COMPACT, surface.style)
         assertEquals("中子星外壳没有对流米粒", 0f, surface.appearance.granulationAmplitude, 1e-6f)
         assertEquals("中子星没有黑子", 0f, surface.appearance.spotCoverage, 1e-6f)
-        assertFalse("中子星没有色球，画日珥会变成会喷火的星", surface.prominencesVisible)
     }
 
     @Test
-    fun `白矮星是平滑高温面且没有日珥`() {
+    fun `白矮星是平滑高温面`() {
         val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.WHITE_DWARF), seed = 7L)!!
         assertEquals(CenterBodySurfaceStyle.SMOOTH_COMPACT, surface.style)
         assertEquals("白矮星是简并电子气表面，没有对流米粒", 0f, surface.appearance.granulationAmplitude, 1e-6f)
         assertEquals("白矮星没有黑子", 0f, surface.appearance.spotCoverage, 1e-6f)
-        assertFalse("白矮星没有色球，画日珥会变成会喷火的星", surface.prominencesVisible)
     }
 
     @Test
@@ -89,7 +89,6 @@ class CenterBodySurfaceTest {
             shadow.red < 0.05f && shadow.green < 0.05f && shadow.blue < 0.05f,
         )
         assertTrue("阴影必须三通道中性：有色调就不是'什么都看不见'", shadow.red == shadow.green && shadow.green == shadow.blue)
-        assertFalse("黑洞没有发光表面，日珥必须关", surface.prominencesVisible)
         val glow = surface.glowColor ?: error("黑洞的光晕（吸积盘）必须有颜色")
         assertTrue("吸积盘要能压过背景星（峰值 > 0.5）", maxOf(glow.red, glow.green, glow.blue) > 0.5f)
     }
@@ -127,6 +126,72 @@ class CenterBodySurfaceTest {
             "星系 / 核球是深空光斑，不是球体（它的角径是显示约定）",
             centerBodySurfaceOf(bodyOf(SkyBodyKind.GALAXY), seed = 1L),
         )
+    }
+
+    @Test
+    fun `温度改变光球质感 —— 热星更平、冷星更斑驳`() {
+        // 同一颗星、同一个种子，只换温度：米粒与黑子必须跟着谱型走
+        val sun = centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L, effectiveTemperatureK = 5_772.0)!!
+        val hot = centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L, effectiveTemperatureK = 20_000.0)!!
+        val cool = centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L, effectiveTemperatureK = 3_200.0)!!
+        assertTrue(
+            "B 型外层是辐射区，米粒 ${hot.appearance.granulationAmplitude} 必须弱于太阳 " +
+                "${sun.appearance.granulationAmplitude}",
+            hot.appearance.granulationAmplitude < sun.appearance.granulationAmplitude,
+        )
+        assertTrue(
+            "M 型深对流，米粒 ${cool.appearance.granulationAmplitude} 必须强于太阳 " +
+                "${sun.appearance.granulationAmplitude}",
+            cool.appearance.granulationAmplitude > sun.appearance.granulationAmplitude,
+        )
+        assertEquals("没有对流区就没有黑子", 0f, hot.appearance.spotCoverage, 0f)
+    }
+
+    @Test
+    fun `缺省温度就是太阳档`() {
+        // 传入的缺省值必须与显式给太阳温度逐位相同（否则单测与生产路径画两种表面）
+        val implicit = centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L)!!
+        val explicit =
+            centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L, effectiveTemperatureK = 5_772.0)!!
+        assertEquals(implicit, explicit)
+    }
+
+    @Test
+    fun `圆面贴图配方能吃三种表面 —— 恒星有颗粒起伏、致密残骸严格平滑、黑洞近黑`() {
+        // 取同一半径的一圈方向：只有临边昏暗时亮度必须处处相等；
+        // 有米粒 / 黑子时才会有起伏。这一条同时卡住"致密残骸浮出米粒"与"黑洞画出表面"。
+        fun ringBrightness(surface: CenterBodySurface): List<Float> {
+            val out = FloatArray(3)
+            return (0..15).map { step ->
+                val angle = step * Math.PI / 8.0
+                val x = 0.5 * kotlin.math.cos(angle)
+                val y = 0.5 * kotlin.math.sin(angle)
+                val z = kotlin.math.sqrt(1.0 - x * x - y * y)
+                StarSurfaceDisc.colorInto(x, y, z, surface.appearance, out)
+                maxOf(out[0], out[1], out[2])
+            }
+        }
+
+        val star = centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L)!!
+        val neutron = centerBodySurfaceOf(bodyOf(SkyBodyKind.NEUTRON_STAR), seed = 7L)!!
+        val whiteDwarf = centerBodySurfaceOf(bodyOf(SkyBodyKind.WHITE_DWARF), seed = 7L)!!
+        val hole = centerBodySurfaceOf(bodyOf(SkyBodyKind.BLACK_HOLE), seed = 7L)!!
+
+        val starRing = ringBrightness(star)
+        assertTrue(
+            "恒星同一半径上的亮度必须有起伏（米粒 / 黑子），实际 ${starRing.max() - starRing.min()}",
+            starRing.max() - starRing.min() > 0.01f,
+        )
+        listOf("中子星" to neutron, "白矮星" to whiteDwarf).forEach { (label, surface) ->
+            val ring = ringBrightness(surface)
+            assertEquals(
+                "$label 的同一半径上只该有临边昏暗，不该有起伏",
+                0f,
+                ring.max() - ring.min(),
+                1e-6f,
+            )
+        }
+        assertTrue("黑洞阴影整片必须近黑", ringBrightness(hole).max() < 0.05f)
     }
 
     @Test

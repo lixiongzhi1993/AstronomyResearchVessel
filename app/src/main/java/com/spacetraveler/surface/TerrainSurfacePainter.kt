@@ -32,6 +32,10 @@ import kotlin.math.sqrt
  * @param sunDirectionBody 指向主星的方向（天体坐标系，单位）
  * @param centerDirectionUnit 眼睛 → 天体中心的单位方向（**天球坐标**）
  * @param eyeDistanceM 眼睛到天体中心的距离（米）
+ * @param sphereRadiusM 光栅器**实际求交的球面半径**（米，默认 = 平均球面）。
+ *   盆地 / 海沟里眼会落在平均球面以下：那时必须传"平均球面 + 脚下接触面高度"，
+ *   否则光栅器判成"眼在天体内"整幅跳过（2026-11-26 火星盆地实测：覆盖 0%）。
+ *   只影响**几何**（求交 / 地平线 / 纹素地距），高度场的采样与色板仍按 [body]。
  */
 class TerrainSurfacePainter(
     private val body: BodyScale,
@@ -50,10 +54,11 @@ class TerrainSurfacePainter(
      * 两层实现读同一个 `CloudField`，换回来时云的形状不跳，只是少了上下沿与自阴影。
      */
     private val useVolumeMarch: Boolean = true,
+    private val sphereRadiusM: Double = body.radiusM,
 ) : SurfaceViewPainter {
 
-    /** 半径直接取 [BodyScale]：整个项目里"这是多大一颗球"只有这一个来源。 */
-    override val radiusM: Double get() = body.radiusM
+    /** 半径取**求交球面**：平均球面在盆地里会高于眼睛（见构造参数注释）。 */
+    override val radiusM: Double get() = sphereRadiusM
 
     /** 细节法线的复用容器（逐纹素复用；本类只被光栅循环在单线程里调用）。 */
     private val normalScratch = MutableVec3()

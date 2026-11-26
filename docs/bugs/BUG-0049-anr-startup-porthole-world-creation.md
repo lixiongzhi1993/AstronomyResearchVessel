@@ -260,6 +260,30 @@ Phase 2，2026-11-06 已落地）**修不了本缺陷** —— 它按头朝向�
 再往下拆只能拆 `PortholeVisual.update` 内部的三次原生创建（窗面 / 边框 / 轮廓），
 那是下一轮的事（§9）。
 
+### 4.5 第 20 次的修复：CPU 生成搬出主线程 + 抽稀不再逐次重算（2026-11-27）
+
+**定位**：`STARMAP: 光点云重建` 那条日志的「耗时」只包住 `replaceWithMeshModel`，跨档时它**没有**
+超过 120 ms 的日志阈值 ⇒ 919 ms 里有约 **800 ms 是纯 CPU 生成**
+（`StarMapPointCloud.*Cloud` + `buildDotMeshModel`），不是上传、不是联动。
+
+**两处改动**（详见 [修改报告](../changes/2026-11-27-starmap-rebuild-offload.md)）：
+
+1. **生成搬进 `Dispatchers.Default`**，主线程只留 `replaceWithMeshModel` 与记账；
+   用 `StarMapBuildTicket`（单飞 + 票据号）判定过期结果，`dispose()` 时 cancel + 丢弃。
+   快照（眼位 / 常数屏幕尺 / 平移 / 示踪版本）在主线程抓，后台不读任何主线程可变字段。
+2. **`thin()` 不再让比较器逐次重算哈希**：`sortedBy { fnv1a64("dot/$key") }` 等价于
+   `sortedWith(compareBy(selector))`，38 053 个候选要算约 **120 万次字符串拼接**。
+   先算键数组再排序，**抽稀结果逐项不变**（有单测锁住），生成耗时从 1350–2594 ms 降到 **79–273 ms**。
+
+**复测（模拟器，debug 包，2026-11-27 03:22）**：
+
+| 读数 | 修复前 | 修复后 |
+| --- | --- | --- |
+| 跨档单帧 `明细：…@ST/starMap` | **919–1284 ms** | 上传 43–101 ms（生成不在帧里） |
+| `光点云生成` | 与帧同源 | **79–273 ms**（后台） |
+| 四段联动序列（缩小 → 取景 → 锁定） | 跨档两帧 1231 / 1279 ms | 序列照常完成（`圈=绿（已锁定）` / `起点段=DOCKED`），无 > 33 ms 帧体 |
+| `am_anr` | 0 | 0 |
+
 ## 5. 验证
 
 | 手段 | 结论 | 档位 |
@@ -276,6 +300,8 @@ Phase 2，2026-11-06 已落地）**修不了本缺陷** —— 它按头朝向�
 | 2026-11-10 冷启动 6 次（本轮修复后） | 第 1 帧 1075 ms、第 2 帧 3071 ms、第 3 帧 2036 ms；`am_anr` **0 次**；`ST/updateHud` 4985 → 15–36 ms；建窗 `阶段=建树 1031 ms` / `阶段=灌窗面 63–1033 ms`；`HUD: 贴图已就绪` 5 行 | `模拟器已验证`（模拟器数字，不填真机预算） |
 | `.\gradlew.bat :app:testDebugUnitTest` | 1494 条全通过（含 `SurfaceViewPreviewTest` 的单帧光栅化粗筛 30–33 ms；并行编译时会因机器负载假红到 93 ms，串行复跑通过） | `模拟器已验证`（JVM） |
 | 2026-11-18 贴地带分帧建槽（第 19 次修复后） | 清 events 后冷启动 + `land 5`：`am_anr` **0 次**、`lastanr` 仍是修复前 00:46:43 那条；`T3-POOL: 槽位建满 36 个 合计=1081.2ms 均=30.0ms`（摊在 ~1.76 s 内，每帧一份）、`T3-RIG: 已装好天体 … 着色=36/36`；随后 `T3-DIAG` 逐帧 `上传=1次`，最终 `槽位=36 占用=36 在画=36 上传=36次 失败=0`；20 s 内 540 帧（~27 fps 无卡死） | `模拟器已验证`（"这一轮没弹"仍需宿主高负载复测兜底，见 §2 判据） |
+
+| 2026-11-27 03:22 星图跨档（第 20 次修复后） | `starmap view 0.02 → 14000` ×3 + 四段联动一次：`光点云重建` 读数 `生成 79–273 ms（后台）+ 上传 43–101 ms`；`FRAME` 帧体最大 **33 ms**（`ST/starMap` 3–12 ms）；联动 `缩小 4.5s → 跳过平移 → 取景 2.66s → 锁定` 完整跑完、`圈=绿（已锁定）`、`起点段=DOCKED`；`am_anr` **0 次** | `模拟器已验证` |
 
 **未验证的部分**：
 
@@ -357,6 +383,7 @@ adb logcat -d -s SpaceTraveler | Select-String "FRAME:"
 | 17 | 2026-11-13 07:24 | 模拟器（debug 包） | 进 Stage 后星图沙盘开始建件（5 个构件连排） | **"建资源要过时间闸门"只写在 `PortholeBuildQueue` 里，没变成全工程约定**：新加的 `StarMapRig` 自己写了一个"每帧建一件"的队列，没有帧间时间预算 —— 模拟器 12–15 fps 下 5 个连续帧 ≈ 0.8 s 一轮、被帧循环啃掉 5 s 输入派发窗口。修法同 Phase 1，但**闸门是新的**（`StarMapBuildPacer`，2.5 s 间隔） | 生产者从舷窗换成星图（`dumpsys activity lastanr`：`Input dispatching timed out … SpatialStubActivity … Waited 5000ms for MotionEvent`）；`FRAME: 帧体=2505 ms 明细：2272ms@ST/starMap`。修后建件间隔 2.8–3.6 s、单件 11–1125 ms、`FRAME` 无 >500 ms 帧、`帧体最大 39.1 ms`、`am_anr` 0 |
 | 18 | 2026-11-15 00:27 | 模拟器（debug 包） | 进场景后弹「没有响应」；之后头一动，`ST/starMap` 反复 64–995 ms | 第 17 次的闸门只包住**开局建件**。取景重建和「头动重摆光点法线」直接 `replaceWithMeshModel`，光点和体积雾还在同一帧。眼位约每秒变几十次，上传就跟着来 | `am_anr`：`Waited 5000ms for FocusEvent`。`00:34:33` 帧体 1000 ms，其中 `995ms@ST/starMap`。修法：头动不再上传；光点与雾各占一档，且让路给还没建完的构件 |
 | 19 | 2026-11-18 00:46 | 模拟器（debug 包） | 进 Stage 贴地（`land 5`）触发 T3 真几何地形**首次装配** | §7 教训 8 预言的"第三个生产者"真的来了：T3 地形（`TerrainSurfaceRig.attach → TerrainMeshPool.prepare`）把 36 份 `createWithMeshModel`（每份 ~0.5 s）在**主线程帧回调**里一次同步建满 ≈ 十几秒，从头到尾没接任何分帧 / 时间闸门 | 栈从 PortholeBuildQueue / StarMapBuildPacer 之外的**第三条链路**来：`AndroidUiDispatcher → advanceFlight → advanceSystemCruise → advanceSurfaceShellBand → advanceTerrainBand → TerrainSurfaceRig.attach → TerrainMeshPool.prepare → MeshResource.createWithMeshModel`（`Waited 5000ms for FocusEvent(hasFocus=false)`，`anr_2026-11-18-00-46-43-883`）。修法：`TerrainMeshPool` 拆 `beginPrepare` + `pumpPrepare`（时间闸门 100 ms/帧、至少建 1 个），`TerrainSurfaceRig.attach` 只清池 + 后台生成占位网格，`update` 每帧 `pumpPreparing` 建满前不驱动 `TerrainStreamer`（避免 upload 找不到未建槽） |
+| 20 | 2026-11-27 03:06 | 模拟器（debug 包，星图导航联动第二轮） | 星图视半径跨档：`starmap view 0.02 → 14000`；联动的缩小 / 取景段跨档时走同一条重建 | 第 17 / 18 次的闸门只限**频率**（2.5 s 间隔、光点与雾分档、让路给建件），**不限单次时长**：`StarMapPointCloud.universeCloud` 一次要建 38 053 群 + 示踪 2746 / 1350 个点，单次 **1061–1284 ms** | 不涉及联动也能复现（`starmap view` 跳档同样 **1061 ms**，`明细：1061ms@ST/starMap`），所以**不归因于联动**；联动四段序列跨档 2 次，实测出现两帧 **1279 / 1231 ms**，`am_anr` 0。本轮未改代码，按"已知代价"记账：要根治得把顶点批量生成挪出主线程或做 LOD（另开一轮决策）→ **同日已修，见 §4.5** |
 
 ## 9. 未决 / 边界
 

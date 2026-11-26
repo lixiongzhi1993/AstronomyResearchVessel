@@ -364,6 +364,29 @@ internal const val BAND_YAW_AXIS_EPSILON_SQUARED = 1e-9f
 internal const val SPHERE_STAR_MIN_HALF_ANGLE_DEG = 2f
 
 /**
+ * 黑洞背景星空引力透镜的**阴影半角**（度）：用抵达时的阴影角径定标。
+ *
+ * 为什么是常量而不是跟着瞬时角径：见 `PortholeSpace.skyLens` 的说明 ——
+ * 超巡中阴影角径被连续压缩（2°–14°），逐帧跟随会让 0.3–0.5 s/层的星点重建
+ * 卡十几次。14° 是抵达时的阴影半角（`SystemSkyLayout.arrivalDistanceAu` 定标），
+ * 此时爱因斯坦环落在 20.3°（= 14° × 1.45），正好压在阴影外侧一圈。
+ *
+ * 调到 10° 以下：环会贴进阴影边缘（进近时"环在阴影里"，看不见）；
+ * 调到 18° 以上：环跑到窗面视场（约 12°）之外，抵达时反而看不到。
+ */
+internal const val LENS_SHADOW_HALF_ANGLE_DEG = 14.0
+
+/**
+ * 开引力透镜所需的**到站进度**（0–1）。
+ *
+ * 0.95：进近的最后 5%（约 0.07 s）才开。理由与 [LENS_SHADOW_HALF_ANGLE_DEG] 同源 ——
+ * 进近过程中阴影球在放大（0.7°→14°），而透镜用的是到站角径，
+ * 早开会看到"小阴影配大环"持续 1.4 s（`STAR_ARRIVAL_APPROACH_SECONDS`）。
+ * 0.95 之后阴影已经 ≥ 13°，环与阴影边缘对得上。
+ */
+internal const val LENS_APPLY_PROGRESS = 0.95f
+
+/**
  * 纳秒 → 秒（`1e-9`）：注视锥的"最短停留"以秒表达（人眼可分辨量级），
  * 而帧循环里的单调时钟是 `System.nanoTime()` 的纳秒，这里是唯一换算处。
  */

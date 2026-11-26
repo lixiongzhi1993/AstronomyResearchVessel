@@ -552,9 +552,34 @@ object StarMapPointCloud {
      * @param budget 保留多少个
      * @param keyOf 下标 → 稳定 key（星表用 PGC，星场用光点序号）
      */
-    private fun thin(candidates: List<Int>, budget: Int, keyOf: (Int) -> Int): List<Int> {
+    /**
+     * 抽稀。
+     *
+     * 用 `fnv1a64(key)` 排序取前 budget 个：与位置、迭代顺序都无关，
+     * 所以同一份星表在任何缩放档位下抽出的**相对顺序**一致，
+     * 重新出现的光点不会"跳位置"。
+     *
+     * ## 为什么先算一遍哈希数组
+     *
+     * 旧写法是 `candidates.sortedBy { fnv1a64("dot/${keyOf(it)}") }`。`sortedBy` 等价于
+     * `sortedWith(compareBy(selector))`，而 `compareBy` **每次比较都会重算选择器**
+     * ⇒ 38 053 个候选要算约 120 万次字符串拼接（每次两个新字符串）。跨档重建实测被这一行
+     * 拖到 **1.3–2.6 s**（BUG-0049 第 20 次）。先把键算成数组、排序时只读数组，
+     * 次数降到 n 次。
+     *
+     * **结果完全一致**：键值与比较顺序都没变，`sortedBy` 稳定 ⇒ 等键仍按原候选顺序，
+     * 所以抽出来的子集与旧实现逐项相同（这条不变式由
+     * `StarMapPointCloudTest.抽稀结果与逐次重算哈希一致` 锁住）。
+     *
+     * @param candidates 候选下标
+     * @param budget 保留多少个
+     * @param keyOf 下标 → 稳定 key（星表用 PGC，星场用光点序号）
+     */
+    internal fun thin(candidates: List<Int>, budget: Int, keyOf: (Int) -> Int): List<Int> {
         if (candidates.size <= budget) return candidates
-        return candidates.sortedBy { fnv1a64("dot/${keyOf(it)}") }.subList(0, budget)
+        val hashes = LongArray(candidates.size) { fnv1a64("dot/${keyOf(candidates[it])}") }
+        val order = candidates.indices.sortedBy { hashes[it] }
+        return order.take(budget).map { candidates[it] }
     }
 
     /** 抽稀后的连线：两端都落在边界里才画。 */

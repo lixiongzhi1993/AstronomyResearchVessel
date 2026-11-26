@@ -12,7 +12,10 @@ import kotlin.math.tan
  * 星体层几何布局的回归锁。
  *
  * 重点卡三件事：**张角保真**（按眼睛距离算，不是按天球半径）、
- * **日冕对齐光球轮廓**、**日珥落在圆面边缘而不是圆面中央**。
+ * **日冕对齐光球轮廓**、**圆盘与日冕都正对眼睛且不共面**。
+ *
+ * 2026-11-26 起日珥弧整层删除（低质量日冕，见 `docs/bugs/BUG-0202`），
+ * 相关的落位断言一并移除。
  */
 class StarLayerLayoutTest {
 
@@ -45,10 +48,44 @@ class StarLayerLayoutTest {
     @Test
     fun `日冕板的半边长让圆面对齐光球轮廓`() {
         val radius = 3.0
-        val half = StarLayerLayout.coronaHalfSizeM(radius)
-        // 贴图里的圆面半径 = 半边长 × DISC_EDGE_RATIO，必须等于光球半径
-        assertEquals(radius, half * StarCorona.DISC_EDGE_RATIO, 1e-6)
+        val distanceM = 14.0
+        val half = StarLayerLayout.coronaHalfSizeM(radius, distanceM)
+        // 板被朝眼睛挪了 2% ⇒ 半边长要按板自己的深度反算（否则内缘会被放大到轮廓外，
+        // 近看那一圈黑边就是这么来的），再收 `CORONA_SEAM_OVERLAP` 让亮环**压进**轮廓。
+        val boardDistanceM = distanceM - StarLayerLayout.coronaForwardOffsetM(radius)
+        val innerEdgeM = half * StarCorona.DISC_EDGE_RATIO
+        val overlap = StarLayerLayout.CORONA_SEAM_OVERLAP
+        assertEquals(
+            "内缘必须落在光球轮廓以内、压入比例等于 CORONA_SEAM_OVERLAP",
+            radius * (1.0 - overlap),
+            innerEdgeM * distanceM / boardDistanceM,
+            radius * 1e-6,
+        )
+        assertTrue("内缘不许落到轮廓外（那就是黑边）", innerEdgeM * distanceM <= boardDistanceM * radius)
         assertTrue("日冕板应该比光球大", half > radius)
+        // 压入必须足够盖住临边昏暗 + mip 软化：实测 0.6% 不够（2026-11-26 那圈黑边）
+        assertTrue("压入 $overlap 太小，盖不住轮廓的暗带", overlap >= 0.015)
+        // 但也不能大到让日冕明显缩进球里
+        assertTrue("压入 $overlap 太大，日冕会缩进光球里", overlap <= 0.04)
+    }
+
+    @Test
+    fun `日冕内缘的透视修正抵消板子前移，距离变化不影响对齐`() {
+        val radius = 3.0
+        val overlap = StarLayerLayout.CORONA_SEAM_OVERLAP
+        // 两种距离下，"内缘的视半角"都必须等于光球轮廓的视半角乘 (1 − 压入)。
+        listOf(1.5, 14.0, 120.0).forEach { distanceM ->
+            val half = StarLayerLayout.coronaHalfSizeM(radius, distanceM)
+            val boardDistanceM = distanceM - StarLayerLayout.coronaForwardOffsetM(radius)
+            val innerEdgeAngle = kotlin.math.atan2(half * StarCorona.DISC_EDGE_RATIO, boardDistanceM)
+            val limbAngle = kotlin.math.atan2(radius * (1.0 - overlap), distanceM)
+            assertEquals(
+                "距离 ${distanceM}m 时内缘视半角应与轮廓同比例（压入 $overlap）",
+                limbAngle,
+                innerEdgeAngle,
+                1e-3 * limbAngle,
+            )
+        }
     }
 
     @Test
@@ -56,54 +93,25 @@ class StarLayerLayoutTest {
         // 黑洞用引力透镜贴图（`createBlackHoleLensTexture`），阴影只占板半边的 0.28：
         // 板必须比日冕的大一圈，否则 8.5 R_s 的盘会被裁在贴图边界上（一条直边）。
         val radiusM = 2.0
+        val distanceM = 14.0
         val blackHoleHalfSize =
-            StarLayerLayout.coronaHalfSizeM(radiusM, BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble())
+            StarLayerLayout.coronaHalfSizeM(radiusM, distanceM, BlackHoleGlowPaths.BAKED_EDGE_RATIO.toDouble())
+        val boardDistanceM = distanceM - StarLayerLayout.coronaForwardOffsetM(radiusM)
         assertEquals(
-            "阴影轮廓必须正好落在光球半径上",
-            radiusM,
-            blackHoleHalfSize * BlackHoleGlowPaths.BAKED_EDGE_RATIO,
-            1e-9,
+            "阴影轮廓的视半角必须落在光球半径的 (1 − 压入) 处",
+            radiusM * (1.0 - StarLayerLayout.CORONA_SEAM_OVERLAP),
+            blackHoleHalfSize * BlackHoleGlowPaths.BAKED_EDGE_RATIO * distanceM / boardDistanceM,
+            radiusM * 1e-6,
         )
         assertTrue(
-            "黑洞的板必须比恒星日冕的板大（阴影只占 0.28 而不是 0.45）",
-            blackHoleHalfSize > StarLayerLayout.coronaHalfSizeM(radiusM),
+            "黑洞的板必须比恒星日冕的板大（阴影只占 0.28 而不是 0.58）",
+            blackHoleHalfSize > StarLayerLayout.coronaHalfSizeM(radiusM, distanceM),
         )
         // 贴图能表达的碰撞参数上限 = 阴影（2.598 R_s）/ 0.28 ≈ 9.28 R_s，必须包住盘外缘
         val impactLimitRs = BlackHoleGlowPaths.SHADOW_RADIUS_RS / BlackHoleGlowPaths.BAKED_EDGE_RATIO
         assertTrue(
             "贴图必须装得下整个盘（上限 $impactLimitRs R_s vs 盘外缘 ${AccretionDiskLight.OUTER_RADIUS_RS} R_s）",
             impactLimitRs > AccretionDiskLight.OUTER_RADIUS_RS,
-        )
-    }
-
-    @Test
-    fun `日珥板贴在圆面边缘、并且朝外拱`() {
-        val boards = StarLayerLayout.unitProminenceBoards(seed = 42L)
-        assertEquals(StarLayerLayout.PROMINENCE_COUNT, boards.size)
-        boards.forEach { board ->
-            val centerRadius = kotlin.math.sqrt(board.centerX * board.centerX + board.centerY * board.centerY)
-            // 板心 = 圆面半径 1 + 半边长 ⇒ 弧的基线（板内 v=0 的那条边）正好落在圆周上
-            assertEquals(1f + board.halfSizeM, centerRadius, 1e-4f)
-            assertTrue("板心落在圆面内部：$centerRadius", centerRadius > 1f)
-            // 几何都在 z=0 平面上，Z 由实体位置与朝向给（见 StarLayerLayout 的文件头）
-            assertEquals(0f, board.centerZ, 0f)
-        }
-    }
-
-    @Test
-    fun `日珥布局是确定性的`() {
-        val first = StarLayerLayout.unitProminenceBoards(seed = 7L)
-        val second = StarLayerLayout.unitProminenceBoards(seed = 7L)
-        first.zip(second).forEach { (a, b) ->
-            assertEquals(a.centerX, b.centerX, 0f)
-            assertEquals(a.centerY, b.centerY, 0f)
-            assertEquals(a.halfSizeM, b.halfSizeM, 0f)
-        }
-        // 换种子必须换布局，否则"每颗星的日珥位置一样"
-        val other = StarLayerLayout.unitProminenceBoards(seed = 8L)
-        assertTrue(
-            "换种子后日珥落点没变",
-            first.zip(other).any { (a, b) -> kotlin.math.abs(a.centerX - b.centerX) > 1e-4f },
         )
     }
 
@@ -176,7 +184,7 @@ class StarLayerLayoutTest {
     }
 
     @Test
-    fun `日冕与日珥沿法线朝眼睛前移且不共面`() {
+    fun `日冕沿法线朝眼睛前移且不与圆盘共面`() {
         val placement =
             StarLayerLayout.placementOf(
                 starStageDirection = DoubleVec3(0.0, 0.0, -1.0),
@@ -188,10 +196,15 @@ class StarLayerLayoutTest {
         val normal = placement.billboardNormal
         val center = placement.photosphereCenterM
         val coronaDepth = DoubleVec3.dot(placement.coronaCenterM - center, normal)
-        val prominenceDepth = DoubleVec3.dot(placement.prominenceCenterM - center, normal)
         assertTrue("日冕必须朝眼睛一侧：$coronaDepth", coronaDepth > 0.0)
-        assertTrue("日珥必须比日冕更靠前：$prominenceDepth vs $coronaDepth", prominenceDepth > coronaDepth)
-        assertEquals(3.0, placement.coronaHalfSizeM * StarCorona.DISC_EDGE_RATIO, 1e-9)
+        // 前移量很小（半径的 2%）：离开共面即可，不能浮成"两层"
+        assertTrue("日冕前移太多：$coronaDepth", coronaDepth < 3.0 * 0.05)
+        // 内缘视半角 = 光球轮廓的 (1 − 压入)（透视修正见 coronaHalfSizeM）
+        assertEquals(
+            3.0 * (1.0 - StarLayerLayout.CORONA_SEAM_OVERLAP),
+            placement.coronaHalfSizeM * StarCorona.DISC_EDGE_RATIO * 14.0 / (14.0 - coronaDepth),
+            3.0 * 1e-6,
+        )
     }
 
     @Test
@@ -212,9 +225,23 @@ class StarLayerLayoutTest {
                 skyRootWorldM = skyRoot,
                 eyeWorldM = eye,
             )
-        // 半径与日冕板尺寸是"天体尺寸"，不随距离变 —— 抵达逼近只挪位置
+        // 半径与日冕板尺寸是"天体尺寸"，不随距离变 —— 抵达逼近只挪位置。
+        // 板半边长会带一个透视修正（见 coronaHalfSizeM）：这里比的是"内缘的视半径
+        // 与光球轮廓的视半径之比"，它必须与距离无关、且只差那 `CORONA_SEAM_OVERLAP` 的压入。
         assertEquals(3.0, far.photosphereRadiusM, 1e-9)
-        assertEquals(near.coronaHalfSizeM, far.coronaHalfSizeM, 1e-9)
+        val overlap = StarLayerLayout.CORONA_SEAM_OVERLAP
+        listOf(14.0 to near.coronaHalfSizeM, 56.0 to far.coronaHalfSizeM).forEach { (distance, half) ->
+            val offset = StarLayerLayout.coronaForwardOffsetM(3.0)
+            val innerEdgeAngleRatio = half * StarCorona.DISC_EDGE_RATIO / (distance - offset)
+            val limbRatio = 3.0 / distance
+            assertEquals(
+                "距离 ${distance}m：内缘视半径必须是轮廓的 (1 − $overlap)",
+                limbRatio * (1.0 - overlap),
+                innerEdgeAngleRatio,
+                limbRatio * 1e-6,
+            )
+            assertTrue("内缘只能压进轮廓里，不许落到外面", innerEdgeAngleRatio <= limbRatio)
+        }
         // 球心沿视线后移到 56 m 处（方向恒为 -Z；局部坐标要减天球球心）
         assertEquals(eye.z - 56.0 - skyRoot.z, far.photosphereCenterM.z, 1e-9)
         assertEquals("朝向不变（仍在正前方）", 1.0, far.billboardNormal.z, 1e-6)

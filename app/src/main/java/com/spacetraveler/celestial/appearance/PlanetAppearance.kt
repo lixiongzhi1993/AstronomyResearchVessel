@@ -150,6 +150,19 @@ data class PlanetAppearance(
     val cloudClearThreshold: Double
         get() = (1.0 - cloudCoverage).coerceIn(0.0, CLOUD_CLEAR_THRESHOLD_MAX)
 
+    /**
+     * 某个纬度上的**晴空阈值**（见 [CloudLatitudeBands]）：云量随纬度分区后的阈值。
+     *
+     * T0 圆面（[com.spacetraveler.universe.BodyImpostorTexture] 经本对象的 CPU 着色）
+     * 用它取代 [cloudClearThreshold]；T1/T2/T3 走 `CloudField.clearThresholdAt`，
+     * 两者共用 [CloudLatitudeBands.coverageGain]，所以同一纬度上的云量一致。
+     *
+     * @param directionY 天体坐标系单位方向的 y 分量（极轴 +Y），即 `sin(纬度)`
+     */
+    fun cloudClearThresholdAt(directionY: Double): Double =
+        (1.0 - CloudLatitudeBands.coverageAt(directionY, cloudCoverage))
+            .coerceIn(0.0, CLOUD_CLEAR_THRESHOLD_MAX)
+
     companion object {
         /** 晴空阈值上限：留 0.02 的余量，避免"全云"时噪声恰好卡在 1.0 边缘产生没有云的洞。 */
         const val CLOUD_CLEAR_THRESHOLD_MAX = 0.98
@@ -184,8 +197,10 @@ data class PlanetAppearance(
                     bandFrequency = 0.0,
                     bandTurbulence = 0.0,
                     stormStrength = 0.0,
-                    // 0.50：42% 时云层实际盖住大半张脸，地球会洗成白球。
-                    cloudCoverage = 0.50,
+                    // 0.44：配合 `CloudLatitudeBands` 的纬向分区 —— 赤道 / 中纬约 48–59% 有云、
+                    // 副热带只剩约 10%（沙漠带）、极区约 13%。旧值 0.50 是"与纬度无关的一层
+                    // 均匀云毯"，从太空看把地球洗成白球（用户 2026-11-26 反馈），不要再调回去。
+                    cloudCoverage = 0.44,
                     cloudScale = 2.35,
                     subsurface = 0.25,
                     atmosphere = AtmosphereSpec(

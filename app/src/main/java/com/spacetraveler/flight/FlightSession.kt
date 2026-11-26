@@ -1,6 +1,7 @@
 package com.spacetraveler.flight
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.RenderTier
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
 import com.spacetraveler.warp.WarpAim
@@ -8,10 +9,14 @@ import com.spacetraveler.warp.WarpEvent
 import com.spacetraveler.warp.WarpLocation
 import com.spacetraveler.warp.WarpLanding
 import com.spacetraveler.warp.LandingSite
-import com.spacetraveler.warp.ApproachCommand
 import com.spacetraveler.warp.ApproachPhase
-import com.spacetraveler.warp.ApproachRun
-import com.spacetraveler.warp.WarpApproachPlanner
+import com.spacetraveler.warp.LegBudget
+import com.spacetraveler.warp.LegCommand
+import com.spacetraveler.warp.LegLoadStage
+import com.spacetraveler.warp.LegPacingPlanner
+import com.spacetraveler.warp.LegPhase
+import com.spacetraveler.warp.LegRun
+import com.spacetraveler.universe.LoadTimeEstimator
 import com.spacetraveler.warp.WarpPhase
 import com.spacetraveler.warp.SystemBodyTargeting
 import com.spacetraveler.warp.WarpDescent
@@ -440,18 +445,42 @@ class FlightSession(
     private var warpLeverDownshiftSeconds = 0f
 
     /**
-     * 当前航段的**逼近调度状态**（`null` = 还没接管）。
+     * 当前航段的**装载驱动节奏状态**（`null` = 还没接管）。
      *
-     * 一个航段只锁一份预算（[WarpApproachPlanner.budgetFor]），换目标就作废重建。
+     * 一个航段只锁一份预算（[LegPacingPlanner.budgetFor]），换目标就作废重建。
      * 生命周期与 [WarpTransit] 的那一段行程同步：抵达 / 错过 / 取消跃迁都会清掉。
      */
-    private var approachRun: ApproachRun? = null
+    private var legRun: LegRun? = null
 
     /** 本帧调度输出的指令；`CRUISE` 表示不接管速度。 */
-    private var approachCommand: ApproachCommand = ApproachCommand.NONE
+    private var legCommand: LegCommand = LegCommand.NONE
 
     /**
-     * [approachRun] 属于哪个目标。
+     * 各装载阶段的实际耗时估计（实测自适应）。
+     *
+     * 排期的第一优先级是装载时间，而它随机器 / 天体规模差一个量级，
+     * 所以估计值来自本机实测（见 [LoadTimeEstimator]），不写死常量。
+     */
+    private val loadTimeEstimator = LoadTimeEstimator()
+
+    /**
+     * 装载就绪探针：`true` = 该阶段、该渲染层级的入场前提已经可用。
+     *
+     * 组合根每帧设置它（天图是否换上、天体层是否 Ready、分级装载流水线里
+     * `arrivalTier` 是否已就位）。**默认 `true`**：
+     * 单测与不接渲染的调用方没有装载可等，装载阶段应当一帧坍缩 ——
+     * 默认 `false` 会让所有既有测试凭空多等十几秒。
+     *
+     * ## 为什么要带层级（2026-11-26 方案 §8.1）
+     *
+     * 旧签名只回答"ready / not ready"，而天体层冷启实测 73 s（KB C86）——
+     * 这 73 s 里抵达表演一次也开不了。现在问的是"**入场级别**就位了没有"
+     * （[LegBudget.arrivalTier]），其余级别在抵达表演的装配窗口里热替换。
+     */
+    private var legLoadReadyProbe: (LegLoadStage, RenderTier) -> Boolean = { _, _ -> true }
+
+    /**
+     * [legRun] 属于哪个目标。
      *
      * 用 id 而不是对象引用：航点续飞时 `warp.target` 会换成"航段副本"，
      * 引用不等但 id 相同的那一段**仍然是同一段**（不该重建预算）；
@@ -572,6 +601,15 @@ class FlightSession(
      * 各算一次必然出现"预告了一个行星系、真到了另一个"（旧实现就是这么漂移的）。
      */
     private var lockedLanding: LandingSite? = null
+
+    /**
+     * 锁定那一刻定下的落点（只读；`null` = 本段没有落点）。
+     *
+     * 与 [predictedLanding] 的区别：后者是"**现在该不该**提前生成"的闸门（还要看相位），
+     * 本属性只回答"这一段预定落在哪" —— 装载就绪探针要用它，因为探针在
+     * `predictedLanding` 重算之前就被调用（同帧，见 [advanceApproach]）。
+     */
+    val plannedLanding: LandingSite? get() = lockedLanding
 
     /**
      * **刚被越过**的那个目标的层级（`null` = 没有待补的目标）。
@@ -1110,8 +1148,63 @@ class FlightSession(
      *
      * 组合根用它决定窗外该放哪一段视觉（需求 4 的多尺度过渡：
      * 星点放大 → 模型浮现 → 贴脸 → 白光换天球）。**只读**，推进在 [advanceBy] 里。
+     *
+     * 对外仍暴露旧的 [ApproachPhase]（视觉层 `WarpShearVision` 与时间线只认它）：
+     * 装载与飞行表演都属于"还在飞"（`APPROACH`），抵达表演才是 `PERFORMANCE`。
      */
-    val approachPhase: ApproachPhase get() = approachRun?.phase ?: ApproachPhase.CRUISE
+    val approachPhase: ApproachPhase
+        get() =
+            when (legRun?.phase) {
+                LegPhase.LOAD, LegPhase.FLIGHT -> ApproachPhase.APPROACH
+                LegPhase.ARRIVE -> ApproachPhase.PERFORMANCE
+                LegPhase.DONE -> ApproachPhase.DONE
+                LegPhase.CRUISE, null -> ApproachPhase.CRUISE
+            }
+
+    /**
+     * 装载阶段是否还在进行（组合根据此显示"正在装载目标"的提示）。
+     */
+    val isAwaitingTargetLoad: Boolean get() = legRun?.phase == LegPhase.LOAD
+
+    /**
+     * 设置装载就绪探针（组合根每帧调用；默认恒 `true`，见字段注释）。
+     *
+     * @param probe (装载阶段, 入场级别) → 该级别的入场前提是否已经可用
+     */
+    fun setLegLoadReadyProbe(probe: (LegLoadStage, RenderTier) -> Boolean) {
+        legLoadReadyProbe = probe
+    }
+
+    /**
+     * 记下"某阶段的装载已经开始"（组合根在发出预加载请求时调用）。
+     *
+     * @param stage 装载阶段
+     * @param nowMillis 当前毫秒（与 [noteLoadFinished] 同一时钟来源）
+     */
+    fun noteLoadStarted(stage: LegLoadStage, nowMillis: Long) {
+        loadTimeEstimator.beginLoad(stage, nowMillis)
+    }
+
+    /**
+     * 记下"某阶段的装载已经完成"，并把实测耗时并入估计。
+     *
+     * @param stage 装载阶段
+     * @param nowMillis 当前毫秒
+     * @return 本次实测秒数；没有对应 [noteLoadStarted] 时 `null`
+     */
+    fun noteLoadFinished(stage: LegLoadStage, nowMillis: Long): Double? =
+        loadTimeEstimator.recordLoaded(stage, nowMillis)
+
+    /**
+     * 某阶段当前的装载耗时估计（秒）：日志 / 探针用。
+     *
+     * @param stage 装载阶段
+     */
+    fun loadEstimateSecondsOf(stage: LegLoadStage): Double =
+        loadTimeEstimator.estimateSecondsOf(stage)
+
+    /** 一行装载估计读数（三个阶段的估计与样本数）。 */
+    fun loadEstimatorReading(): String = loadTimeEstimator.describe()
 
     /**
      * 本航段已经飞过的光年数（只累加前进分量；换段 / 抵达时归零）。
@@ -1144,7 +1237,10 @@ class FlightSession(
      * 视觉时间线 [com.spacetraveler.warp.WarpApproachTimeline] 拿它当唯一时钟 ——
      * 不要用"跃迁剩余时间"或帧计数另开一条，否则两段对不齐（表演时长是 5–10 s 可变的）。
      */
-    fun approachPerformanceSecondsLeft(): Double? = approachCommand.performanceSecondsLeft
+    fun approachPerformanceSecondsLeft(): Double? {
+        val run = legRun ?: return null
+        return if (run.phase == LegPhase.ARRIVE) run.arrivalSecondsLeft else null
+    }
 
     /**
      * 本次逼近的**表演段总时长**（秒，5–10）；没接管时 `null`。
@@ -1153,7 +1249,7 @@ class FlightSession(
      * 比例固定、整体压缩。不传的话时间线按默认 10 s 处理 ——
      * 预算缩到 5 s 时会出现"表演已经放完、时间线还在第 ③ 段"的错位。
      */
-    fun approachPerformanceSeconds(): Double? = approachRun?.budget?.performanceSeconds
+    fun approachPerformanceSeconds(): Double? = legRun?.budget?.arrivalSeconds
 
     /**
      * 一行逼近状态文本（日志用）；没接管时 `null`。
@@ -1161,10 +1257,162 @@ class FlightSession(
      * 只在日志里出现，**不要**拿它当界面文案 —— 界面文案由 HUD 自己排版。
      */
     fun approachStatusText(): String? {
-        val run = approachRun ?: return null
+        val run = legRun ?: return null
         val target = warp.target ?: return null
-        return WarpApproachPlanner.statusText(run, remainingLightYearsToTarget(target), tierController.tier)
+        return LegPacingPlanner.statusText(run, remainingLightYearsToTarget(target))
     }
+
+    /**
+     * `PACE` 探针的追加读数（§9.1：`入场级别=` / `装配窗口剩余=` / `超时=`）；没接管时 `null`。
+     */
+    fun approachPaceDetailText(): String? =
+        legRun?.let { LegPacingPlanner.paceDetailText(it) }?.takeIf { it.isNotEmpty() }
+
+    /**
+     * `PACE` 探针的**语义状态签名**（变化检测用，BUG-0206）。
+     *
+     * ## 为什么不能直接比文本
+     *
+     * [approachStatusText] 与 [approachPaceDetailText] 里带 `%.1f` 的秒数、科学计数法的
+     * 光年数，**每帧都不一样**。组合根若拿整串文本做"变化即记"，一条 100 s 的航段会打出
+     * 1000+ 行（实测 70 s / 1080 行），把 logcat 环缓冲冲掉，真正要查的
+     * `WARP-PHASE` / `TIER-SWITCH` 全被淹没。
+     *
+     * 所以这里只保留**离散语义**：航段、相位、档位、入场级别、两个降级标记、装载完成与否。
+     * 连续量的进度由组合根按心跳（`PaceTraceGate`）补一行。
+     *
+     * @return 状态签名；没接管（或没有锁定目标）时 `null`，与 [approachStatusText] 的出口一致
+     */
+    fun approachPaceTraceKey(): String? {
+        val run = legRun ?: return null
+        val target = warp.target ?: return null
+        return buildString {
+            append(approachTargetId ?: target.id)
+            append('|').append(run.phase.name)
+            append('|').append(tierController.tier.name)
+            append('|').append(run.budget.arrivalTier.name)
+            append('|').append(run.loadCompleted)
+            append('|').append(run.flightCompressedToFloor)
+            append('|').append(run.loadHandoverEarly)
+            // 有过装载超时（>0）才算一个状态，不把具体秒数写进签名
+            append('|').append(run.loadOverrunSeconds > 0.0)
+            // 换段时预算会变（同一目标重算 / 新目标仍可能撞 id），把两个时长带上
+            append('|').append(run.budget.flightSeconds.toInt())
+            append('|').append(run.budget.arrivalSeconds)
+        }
+    }
+
+    /**
+     * 本段的**入场级别**（抵达表演开始前必须就位的最低渲染层级）；没接管时 `null`。
+     *
+     * 组合根用它回答装载探针（`LoadPipeline.isArrivalReady`）。
+     */
+    fun approachArrivalTier(): RenderTier? = legRun?.budget?.arrivalTier
+
+    /**
+     * 装载超时后是否该**降一档入场级别**（§6.3 ③）；不需要时 `null`。
+     *
+     * 只在"飞行段已经压到最低段仍消化不完 Δ"时为真（[LegRun.flightCompressedToFloor]），
+     * 且本段还没降过（同一段只降一次，避免一路降到贴片）。
+     *
+     * ## 抵达表演内一律返回 `null`（方案 §16.6 ①）
+     *
+     * 降级的目的是保护**抵达门**（宁可贴片先上，也不让装载把整段拉长），不是让表演中途换脸。
+     * 闸门必须放在这里而不是组合根：标志 [arrivalTierDegradedLegId] 的所有者是本类，
+     * 让调用方自己判相位会出现"两条路径都能消费"的二义性。
+     * 返回 `null` 前把本段标记为**已处理**，这样表演结束后不会补降一次。
+     */
+    fun takeArrivalTierDegradation(): RenderTier? {
+        val run = legRun ?: return null
+        if (!LegPacingPlanner.mayDegradeArrivalTier(run)) {
+            // 表演已开始：本段不再降级（不改变画面），但要把标志销掉，
+            // 这样表演结束后不会补降一次（方案 §16.6 ①）。
+            if (run.phase == LegPhase.ARRIVE) arrivalTierDegradedLegId = approachTargetId
+            return null
+        }
+        if (arrivalTierDegradedLegId == approachTargetId) return null
+        val next = LegPacingPlanner.degradedArrivalTier(run.budget.arrivalTier) ?: return null
+        arrivalTierDegradedLegId = approachTargetId
+        legRun = run.copy(budget = run.budget.copy(arrivalTier = next))
+        return next
+    }
+
+    /**
+     * 本帧是否存在"本该降级、但在抵达表演内被作废"的请求（探针用，每段一次）。
+     *
+     * [takeArrivalTierDegradation] 在 `ARRIVE` 返回 `null` 时**看不出**"本来要降、被规则拦下"
+     * 与"根本不满足降级条件"的区别。这条读数把前者单独标出来，`ASSEMBLY: 忽略降级` 用它，
+     * 否则现场只能靠"`PACE` 里装配窗口剩余还有、等级却没变"去猜。
+     *
+     * @return `true` = 这一行该打；`false` = 不在表演 / 没压到地板 / 本段已经打过
+     */
+    fun markArrivalDegradationIgnored(): Boolean {
+        val run = legRun ?: return false
+        if (run.phase != LegPhase.ARRIVE) return false
+        if (!run.flightCompressedToFloor) return false
+        val id = approachTargetId ?: return false
+        if (arrivalDegradeIgnoredLegId == id) return false
+        arrivalDegradeIgnoredLegId = id
+        return true
+    }
+
+    /**
+     * 预算未达成读数（§6.6）：本段"剩余距离 ÷ 剩余时间"要求的速度超过本档上限时给一行。
+     *
+     * 设计明确**不自动升档**（升档要玩家按住 1.8 s），所以这里只回答"需要多少、
+     * 上限多少、要顺延多少秒"，由组合根加 `PACE-BUDGET: ` 前缀打一行。
+     *
+     * ## 不要把这段文字拿去做"变化检测"（BUG-0206）
+     *
+     * `需=` / `顺延=` 是**连续浮点**，每帧都不一样。组合根必须用
+     * [markPaceBudgetWarned] 的"航段 × 档位"去重，否则爬档那 3 s 能打出 180+ 行。
+     *
+     * @return 一行读数（**不含**日志前缀）；预算能达成 / 没接管时 `null`
+     */
+    fun paceBudgetDeficitText(): String? {
+        val run = legRun ?: return null
+        val target = warp.target ?: return null
+        val secondsLeft = run.remainingSeconds
+        if (!secondsLeft.isFinite() || secondsLeft <= 0.0) return null
+        val needLyPerSecond = remainingLightYearsToTarget(target) / secondsLeft
+        val capLyPerSecond = tierController.tier.maxLightYearsPerSecond
+        if (!capLyPerSecond.isFinite() || capLyPerSecond <= 0.0) return null
+        if (needLyPerSecond <= capLyPerSecond) return null
+        val delaySeconds = remainingLightYearsToTarget(target) / capLyPerSecond - secondsLeft
+        val format = java.util.Locale.US
+        return "预算未达成 需=${"%.3g".format(format, needLyPerSecond)}ly/s" +
+            " 上限=${"%.3g".format(format, capLyPerSecond)}ly/s" +
+            " 档=${tierController.tier.titleZh}" +
+            " 顺延=${"%.1f".format(format, delaySeconds)}s"
+    }
+
+    /**
+     * 本段的这一档是否**还没**打过 `PACE-BUDGET`（同一「航段 × 档位」只打一次）。
+     *
+     * ## 为什么要按档位而不是按航段
+     *
+     * 缺口是"当前档吃不下"的判据：玩家升一档之后上限变了，缺口量与顺延秒数完全不同，
+     * 那一行是新的信息。而同**一**档里缺口会在整个爬档过程中每帧成立 —— 必须靠这里拦住
+     * （实测未接闸门时 9 s 打了 188 行，见 BUG-0206）。
+     *
+     * @return `true` = 这一行该打；`false` = 没接管，或这一档已经打过
+     */
+    fun markPaceBudgetWarned(): Boolean {
+        val id = approachTargetId ?: return false
+        val key = "$id|${tierController.tier.name}"
+        if (paceBudgetWarnedKey == key) return false
+        paceBudgetWarnedKey = key
+        return true
+    }
+
+    /** 已经打过 `PACE-BUDGET` 的「航段 id｜档位」；换段或换档才允许再打一行。 */
+    private var paceBudgetWarnedKey: String? = null
+
+    /** 已经降过入场级别的航段 id（同一段只降一次，§6.3 ③）。 */
+    private var arrivalTierDegradedLegId: String? = null
+
+    /** 已经打过 `ASSEMBLY: 忽略降级` 的航段 id（同一段一次，方案 §16.9）。 */
+    private var arrivalDegradeIgnoredLegId: String? = null
 
     /**
      * 逼近接管期间把杆位给出的速度指令换成调度器的指令（需求 2 / 3）。
@@ -1183,7 +1431,7 @@ class FlightSession(
      * @return 接管期间换过速度指令的输入；没接管时原样返回
      */
     private fun approachAdjustedInput(input: FlightInput): FlightInput {
-        val command = approachCommand
+        val command = legCommand
         if (!command.isControlling) return input
         val planned = command.targetSpeedKmPerSecond ?: return input
         return input.copy(
@@ -1239,35 +1487,38 @@ class FlightSession(
         // 按剩余算的话，越接近目标上限越低，速度会被自己压成爬行（旧缺陷的另一种形态）。
         val ceilingKmPerSecond =
             ThrottleTier.tierForDistance(target.distanceLightYears).maxKmPerSecond
-        var run = approachRun
+        val stage = LegPacingPlanner.stageFor(target.kind)
+        var run = legRun
         if (run == null) {
-            // 加载提前量进"触发视界"但不进速度闭环：目标天体要提前摊出来，
-            // 但它不该串行占掉飞行时间（见 `ApproachBudget.loadLeadSeconds`）。
-            val budget =
-                WarpApproachPlanner.budgetFor(
-                    seed = target.id.hashCode().toLong(),
-                    loadLeadSeconds = ARRIVAL_PRELOAD_LEAD_SECONDS,
-                )
-            if (!WarpApproachPlanner.shouldBegin(distance, ceilingKmPerSecond, budget)) {
-                approachCommand = ApproachCommand.NONE
+            // 预算的**第一优先级是装载时间**（负责人 2026-11-26）：
+            // 装载估计来自本机实测（[LoadTimeEstimator]），飞行 / 抵达表演时长随后抽签。
+            val budget = budgetOf(target, stage)
+            if (!LegPacingPlanner.shouldBegin(distance, ceilingKmPerSecond, budget)) {
+                legCommand = LegCommand.NONE
                 approachDecelerating = false
                 return current
             }
-            run = WarpApproachPlanner.begin(budget)
+            run = LegPacingPlanner.begin(budget)
             approachTargetId = target.id
+            // 先挂上再问探针：`predictedLanding` / 探针都按"装载阶段已开始"判断，
+            // 晚一帧挂就会让第一帧的装载阶段白跑（探测到的是上一帧的 null）。
+            legRun = run
         }
+        // 按**入场级别**问探针（§8.1）：抵达表演只要求这一级就位，更高层级装配窗口内换。
+        val loadCompleted = legLoadReadyProbe(stage, run.budget.arrivalTier)
         run =
-            WarpApproachPlanner.advance(
-                run,
-                distance,
-                tier,
-                overdrive,
-                deltaSeconds.toDouble(),
-                ceilingKmPerSecond,
+            LegPacingPlanner.advance(
+                run = run,
+                distanceLy = distance,
+                tier = tier,
+                overdrive = overdrive,
+                deltaSeconds = deltaSeconds.toDouble(),
+                ceilingKmPerSecond = ceilingKmPerSecond,
+                loadCompleted = loadCompleted,
             )
-        approachRun = run
+        legRun = run
         var command =
-            WarpApproachPlanner.command(run, distance, tier, overdrive, ceilingKmPerSecond)
+            LegPacingPlanner.command(run, distance, tier, overdrive, ceilingKmPerSecond)
         val downshift = command.downshiftTo
         val planned = command.targetSpeedKmPerSecond
         // **一次只降一档**（2026-11-16）：调度器给出的是"能容纳要求速度"的那一档，
@@ -1302,7 +1553,7 @@ class FlightSession(
                     targetSpeedKmPerSecond = stepSpeed.coerceIn(band.min, band.max),
                 )
         }
-        approachCommand = command
+        legCommand = command
         // 本帧是否在"往下压"（见字段注释）：指令速度低于当前档上限 ⇒ 封住升档
         val commandSpeed = command.targetSpeedKmPerSecond
         approachDecelerating =
@@ -1330,11 +1581,31 @@ class FlightSession(
 
     /** 作废当前航段的逼近调度（抵达 / 错过 / 取消跃迁 / 换目标时调用）。 */
     private fun clearApproach() {
-        approachRun = null
-        approachCommand = ApproachCommand.NONE
+        legRun = null
+        legCommand = LegCommand.NONE
         approachTargetId = null
         approachDecelerating = false
+        paceBudgetWarnedKey = null
     }
+
+    /**
+     * 本段的预算（同目标同种子 ⇒ 同一份，不缓存是因为装载估计会随实测更新）。
+     *
+     * 抽出它是为了让"选档上限"（[upshiftCeilingFor]）与"逼近调度"（[advanceApproach]）
+     * **用同一份预算**：两处各算一遍迟早会漂（例如一处忘了算抵达段）。
+     *
+     * @param target 航段目标
+     * @param stage 装载阶段（`null` 时按目标层级推）
+     */
+    private fun budgetOf(
+        target: WarpTarget,
+        stage: LegLoadStage = LegPacingPlanner.stageFor(target.kind),
+    ): LegBudget =
+        LegPacingPlanner.budgetFor(
+            seed = target.id.hashCode().toLong(),
+            stage = stage,
+            loadEstimateSeconds = loadTimeEstimator.estimateSecondsOf(stage),
+        )
 
     /**
      * 推进距离降档的 **5 s 节拍**（每帧一次，这是唯一累加处）。
@@ -1426,7 +1697,7 @@ class FlightSession(
         if (automaticTierChangeBlocked) return current
         val target = warp.target ?: return current
         if (!warp.isInTransit || !tierController.tier.isJump) return current
-        if (approachRun?.isControlling == true) return current
+        if (legRun?.isControlling == true) return current
         // 同一帧已经降过一档（航点 / 拉杆 / 调度）：这一帧不再降第二档
         if (descendedThisFrame) return current
         val remaining = remainingLightYearsToTarget(target)
@@ -1843,17 +2114,24 @@ class FlightSession(
     }
 
     /**
-     * 抵达前的落点预告（还要 [ARRIVAL_PRELOAD_LEAD_SECONDS] 秒以内才给）。
+     * 抵达前的落点预告（**装载阶段开始**时给，2026-11-26 改）。
      *
      * 落点用的是锁定那一刻算好的 [lockedLanding]（`WarpLanding.siteForArrival` 的产物）。
      * 在这里重算一次必然漂移 —— 重算会随船头变，而漂移的表现是
      * "预先加载了一个行星系、真到了另一个"。
      *
+     * ## 为什么闸门从"剩余 30 s"改成"装载阶段已开始"
+     *
+     * 旧闸门是固定 30 s，与排期脱钩：装载估计若是 8 s，玩家要白白飞 22 s 才开始生成；
+     * 若是 40 s，请求又发得太晚。现在装载是时间轴的第一段，请求必须与它同刻发出 ——
+     * 判据直接问 [legRun] 有没有建起来（它就是在触发视界那一刻建的），
+     * 于是"预加载请求"与"装载阶段"是同一个时刻，不会再对不齐。
+     *
      * ## 为什么只给**最终下行航段**（2026-11-15）
      *
-     * 航段（团 → 星系 → 行星系）的行程只有一两秒到几秒，`remaining ≤ 30 s` 在航点航段上
-     * 从第一帧就成立。若那时就把最终落点的天体绑进窗外，玩家会在飞往**星系**的路上
-     * 看到最终要落的那个行星系 —— 中间还隔着一次降档与转向。所以航点航段一律不预告。
+     * 航点航段（团 → 星系 → 行星系）换的不是最终落点。若那时就把最终落点的天体
+     * 绑进窗外，玩家会在飞往**星系**的路上看到最终要落的那个行星系 ——
+     * 中间还隔着一次降档与转向。所以航点航段一律不预告。
      *
      * @param current 当前状态（取船头方向，边缘成员的选择依赖它）
      * @return 落点；还早 / 不在跃迁途中 / 这一段不是最终下行时返回 `null`
@@ -1861,8 +2139,8 @@ class FlightSession(
     private fun predictedLandingFor(current: FlightState): LandingSite? {
         if (warp.phase != WarpPhase.TRANSIT || warp.overshot) return null
         if (warp.target?.kind != WarpTargetKind.PLANETARY_SYSTEM) return null
-        val remaining = remainingSecondsToTarget(current) ?: return null
-        if (remaining > ARRIVAL_PRELOAD_LEAD_SECONDS) return null
+        // 装载阶段已经建起来 = 预加载该开始了（两者同一个时刻）
+        if (legRun == null) return null
         // 锁定那一刻已经定好了落点（`lockedLanding`）：这里只做"提前多久生成"的时间闸门，
         // 不再每帧重算一遍 —— 重算会随船头漂移，生成的天体层与真正停靠的那颗可能不是同一个
         return lockedLanding
@@ -2025,6 +2303,13 @@ class FlightSession(
      * 逐级降档那条时序不受影响：它由**抵达时的结构层级**驱动（`WarpDescent`），
      * 与升档上限无关 —— 两轴各管各的，才不会互相打脸。
      *
+     * ## 2026-11-26 起改由**本次预算**反推（方案 §6.2）
+     *
+     * 写死的 60 s 参考被换成 `v_avg = D / (L_est + F + A)` 能容纳的最低跃迁档：
+     * 装载估计 8 s 与 40 s 的两段同样距离，全程平均速度不同，允许的档位就该不同。
+     * `v_avg` 低于底档下限（不该走跃迁）时退回几何阶梯 —— 让逼近调度自己按
+     * `shouldBegin` 决定接不接管，而不是在这里把上限砍到超巡。
+     *
      * 无目标（自由跃迁 / 调试）不设上限：没有距离就没有"这一档够不够"这个问题。
      *
      * @param target 当前航段的飞行目标
@@ -2032,7 +2317,9 @@ class FlightSession(
     private fun upshiftCeilingFor(target: WarpTarget?): ThrottleTier {
         if (target == null) return ThrottleTier.JUMP_OBSERVABLE
         if (target.kind.isCelestialBody) return ThrottleTier.JUMP_OBSERVABLE
-        return ThrottleTier.tierForDistance(remainingLightYearsToTarget(target))
+        val distance = remainingLightYearsToTarget(target)
+        return LegPacingPlanner.tierForBudget(budgetOf(target), distance)
+            ?: ThrottleTier.tierForDistance(distance)
     }
 
     /**
@@ -2215,19 +2502,19 @@ class FlightSession(
      * @return 剩余秒数；`null` = 不知道（没有目标 / 不在前进）
      */
     private fun arrivalGateSeconds(current: FlightState): Double? {
-        val run = approachRun
+        val run = legRun
         if (run != null) {
             return when (run.phase) {
-                // 逼近 / 表演：到站门关着（> 0）。表演段喂的是"表演剩余"，
+                // 装载 / 飞行 / 抵达表演：到站门关着（> 0）。抵达表演段喂的是"抵达剩余"，
                 // 于是门在表演放完的那一帧才开 —— 这就是"贴脸放到 60° 再开窗口"。
-                ApproachPhase.APPROACH, ApproachPhase.PERFORMANCE -> run.remainingSeconds
+                LegPhase.LOAD, LegPhase.FLIGHT, LegPhase.ARRIVE -> run.remainingSeconds
                 // 表演放完 = 到站门打开：行星系在这里开 10 s 捕获窗口（需求 4），
                 // 星系 / 团是航点，不开窗口，当帧就判到站降档。
                 //
                 // 必须显式给 0 而不是退回 `距离 ÷ 速度`：那一刻飞船可能还剩几百光年
                 // （表演期间没有再前进），退回算出来是一个巨大正数，门永远不开。
-                ApproachPhase.DONE -> 0.0
-                ApproachPhase.CRUISE -> remainingSecondsToTarget(current)
+                LegPhase.DONE -> 0.0
+                LegPhase.CRUISE -> remainingSecondsToTarget(current)
             }
         }
         return remainingSecondsToTarget(current)

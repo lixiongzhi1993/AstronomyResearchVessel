@@ -32,8 +32,13 @@ import com.spacetraveler.galaxy.GalaxyPlate
  *
  * ## 失败时的行为
  *
- * 着色器底盘建不出来时：**星点照画**，日志写明"盘面缺失"，不抛异常、不画空场景。
+ * 着色器底盘参数缺失 / 建不出来时：**退回 CPU 贴片**（盘面可以糙，但不能没有）；
+ * 连贴片也没有时才只剩星点，并在日志里写明"盘面缺失"。不抛异常、不画空场景。
  * 真正的兜底发生在组合根（可用性探测失败就直接走 CPU 烘贴片那一路）。
+ *
+ * **换装（2026-11-25，BUG-0200）**：旧实现"星点照画、盘面静默消失"，因为
+ * `WarpApproachRig.prepare` 那一路烘了贴片（`diskProperties == null`）却按着色器路建件。
+ * 现在建件前先判"参数齐不齐"，不齐就改用贴片；而调用点也已改成统一的 `bake(...)`。
  */
 class GalaxyModelView(
     content: SpatialViewContent,
@@ -91,20 +96,30 @@ class GalaxyModelView(
         axisRatio: Double,
     ): GalaxyModelBuildReport? {
         val shader = disk
-        val report = if (shader != null) {
-            stars.showStarsOnly(cloud = cloud, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
-        } else {
-            if (plate == null) {
-                Log.w(TAG, "GALAXY-MODEL: CPU 底盘路缺少贴片，模型不建（应该走着色器路）")
-                return null
-            }
-            stars.show(cloud = cloud, plate = plate, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
-        } ?: return null
+        // 着色器路只有"参数齐备"才成立。参数缺失时旧实现"星点照画、盘面静默消失"
+        // （BUG-0200 实测：跃迁到银河时天图已烘焙完成 ⇒ 走到这里 `diskProperties == null`，
+        // 整块盘面不见了）。现在**退回 CPU 贴片**：盘面可以糙，但不能没有。
+        val shaderUsable = shader != null && diskProperties != null
+        if (shader != null && diskProperties == null) {
+            Log.w(
+                TAG,
+                "GALAXY-MODEL: 着色器底盘路缺少参数，回退 CPU 贴片路" +
+                    if (plate == null) "（贴片也没给，盘面只能缺失）" else "",
+            )
+        }
+        val report =
+            if (shaderUsable) {
+                stars.showStarsOnly(cloud = cloud, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
+            } else {
+                if (plate == null) {
+                    Log.w(TAG, "GALAXY-MODEL: 两条底盘路都缺料（无贴片 / 无参数），模型不建")
+                    return null
+                }
+                stars.show(cloud = cloud, plate = plate, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
+            } ?: return null
 
-        if (shader != null) {
-            if (diskProperties == null) {
-                Log.w(TAG, "GALAXY-MODEL: 着色器底盘路缺少参数，盘面不建（只有星点）")
-            } else if (!shader.show(diskProperties, diskRadiusM)) {
+        if (shaderUsable) {
+            if (!shader.show(diskProperties, diskRadiusM)) {
                 Log.w(TAG, "GALAXY-MODEL: 着色器底盘建件失败，本件只有星点")
             } else {
                 // 补上此前记下的变换状态：建件顺序里底盘可能刚建出来
@@ -126,33 +141,35 @@ class GalaxyModelView(
         lastCenterM = centerM
         lastTowardViewerM = towardViewerM
         stars.placeAt(centerM, towardViewerM)
-        disk?.placeAt(centerM, towardViewerM)
+        // **只对已建好的底盘摆位**：没建出来时它没有 `TransformComponent`，旧实现每帧
+        // 打一条"实体没有变换组件，摆位被跳过"（BUG-0200 实测 65 行）。
+        disk?.takeIf { it.isBuilt }?.placeAt(centerM, towardViewerM)
     }
 
     /** 设置曝光倍率（逼近第 ③ 段的过曝回落）。 */
     fun setExposure(exposure: Float) {
         lastExposure = exposure
         stars.setExposure(exposure)
-        disk?.setExposure(exposure)
+        disk?.takeIf { it.isBuilt }?.setExposure(exposure)
     }
 
     /** 设置沿视线方向的拉伸倍率（逼近第 ⑤ 段的拉线）。 */
     fun setStretch(stretch: Float) {
         stars.setStretch(stretch)
-        disk?.setStretch(stretch)
+        disk?.takeIf { it.isBuilt }?.setStretch(stretch)
     }
 
     /** 显示 / 隐藏（不释放资源）。 */
     fun setVisible(visible: Boolean) {
         lastVisible = visible
         stars.setVisible(visible)
-        disk?.setVisible(visible)
+        disk?.takeIf { it.isBuilt }?.setVisible(visible)
     }
 
     /** 迁到当前的共享宇宙世界根下（幂等，每帧可调）。 */
     fun ensureUniverseHosted() {
         stars.ensureUniverseHosted()
-        disk?.ensureUniverseHosted()
+        disk?.takeIf { it.isBuilt }?.ensureUniverseHosted()
     }
 
     /**

@@ -1,5 +1,6 @@
 ﻿package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudLatitudeBands
 import com.spacetraveler.celestial.noise.ValueNoise3
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.MutableLinearRgb
@@ -450,6 +451,21 @@ object CloudField {
     fun clearThreshold(coverage: Double): Double =
         (1.0 - coverage).coerceIn(0.0, CLOUD_CLEAR_THRESHOLD_MAX)
 
+    /**
+     * 某个**纬度**上的晴空阈值：云量先按 [CloudLatitudeBands] 分区，再取反。
+     *
+     * 四条绘制路径（T1 球面代理 / T2 CPU 光栅 / T2 GPU 窗面 / T3 天空穹顶）与
+     * T0 圆面的 CPU 着色器（`PlanetSurfaceShader` → `PlanetAppearance.cloudClearThresholdAt`）
+     * 共用这一条规则，所以同一纬度上的云量在任何视距下都一致。
+     *
+     * @param directionY 天体坐标系单位方向的 y 分量（极轴 +Y），即 `sin(纬度)`。
+     *   体积云路径传的是 `方向 × (1 + h/R)`，半径放大误差 ≤ 0.2%（纬度 0.13°），
+     *   远小于云带宽度，所以不做归一化。
+     * @param coverage 标称云量（`PlanetAppearance.cloudCoverage`）
+     */
+    fun clearThresholdAt(directionY: Double, coverage: Double): Double =
+        clearThreshold(CloudLatitudeBands.coverageAt(directionY, coverage))
+
     // ─── 体积云的垂直剖面（纯函数，单测的主要目标） ────────────────────────
 
     /**
@@ -578,7 +594,8 @@ object CloudField {
             noise: ValueNoise3,
         ): Double {
             if (coverage <= 0.0) return 0.0
-            val threshold = clearThreshold(coverage)
+            // 云量按纬度分区（ITCZ / 副热带干旱 / 中纬风暴带），见 `CloudLatitudeBands`
+            val threshold = clearThresholdAt(dirY, coverage)
 
             // 包络：云系落在哪里（域扭曲 + 5 层倍频，见 `envelopeField`）。
             val envelope = envelopeField(dirX, dirY, dirZ, radiusM, footprintM, noise)
@@ -788,7 +805,7 @@ object CloudField {
          */
         fun envelopeDensity(dirX: Double, dirY: Double, dirZ: Double, coverage: Double): Double {
             if (coverage <= 0.0) return 0.0
-            val threshold = clearThreshold(coverage)
+            val threshold = clearThresholdAt(dirY, coverage)
             // 顶点色路径没有"像素足迹"，所以 5 层全开：面积平均（[proxyDensity]）已经把
             // 比顶点间距细的层平滑掉了，这里再按像素淡入只会把大尺度云带也一起压掉。
             val envelope = envelopeField(dirX, dirY, dirZ, radiusM = 0.0, footprintM = 0.0, shellNoise[0])

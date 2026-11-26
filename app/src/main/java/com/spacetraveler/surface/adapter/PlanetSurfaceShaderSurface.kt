@@ -180,6 +180,30 @@ class PlanetSurfaceShaderSurface(
     private var albedoBound = false
 
     /**
+     * 下一次允许重试"贴图端口绑定"的时刻（`System.nanoTime`）；`0` = 立即可试。
+     *
+     * 绑定失败是**稳态**错误（句柄被关掉时每帧都抛），所以必须退避：见
+     * [TEXTURE_BIND_RETRY_INTERVAL_NANOS] 与 BUG-0199。
+     */
+    private var textureBindRetryAtNanos = 0L
+
+    /**
+     * 本次"贴图绑定失败"是否已经报过一行。
+     *
+     * 退避重试会持续几秒到几分钟；每次重试都报等于没节流。自愈时再报一行"已恢复"，
+     * 于是日志里一个失败 episode 恰好两行（开始 / 结束），取证时不会淹掉别的证据。
+     */
+    private var textureBindFailureReported = false
+
+    /**
+     * "实体没有变换组件"的警告是否已经报过。
+     *
+     * 摆位是逐帧调用的，缺组件时旧实现每帧一行（BUG-0200 实测 65 行）。这里只报一次，
+     * 实体重建（[close]）时复位，下一次重建还能再看到。
+     */
+    private var missingTransformWarningReported = false
+
+    /**
      * 圆面外圈的**临边大气光晕**（只有天球圆面 + 有大气时才有；见 [PlanetLimbHalo]）。
      *
      * 它是圆面的**附属件**：位置 / 尺寸 / 显隐全部由本类转发，外面只看到一块圆面。
@@ -192,6 +216,17 @@ class PlanetSurfaceShaderSurface(
 
     /** 圆面当前是否应当可见（[setVisible] 的记录值）：光晕跟着它一起显隐。 */
     private var discVisible = false
+
+    /**
+     * GPU 窗面此刻是否"应当可见"（[setVisible] 的记录值）。
+     *
+     * 为什么必须对外暴露（2026-11-25，窗外画面归属探针）：
+     * GPU 窗面的隐藏**不是** `ModelComponent.isVisible=false`，而是把实体挪到
+     * [PARKED_HEIGHT_M]（见 [setVisible] 的注释，反复切 `isVisible` 平台不再恢复绘制）。
+     * 所以"读实体可见性"这条路对它永远是 `true` —— 要判断旧场景有没有清干净，
+     * 只能读这个记录值。
+     */
+    val isDiscVisible: Boolean get() = discVisible
 
     /** 是否已经建好（建好之后 [show] 才会跳过重建）。 */
     val isBuilt: Boolean get() = entity != null
@@ -388,7 +423,11 @@ class PlanetSurfaceShaderSurface(
         }
         val transform = entity?.components?.get(TransformComponent::class.java)
         if (transform == null) {
-            Log.w(TAG, "SURFACE-GPU: 实体没有变换组件，摆位被跳过（窗面会停在原点）")
+            // 每帧都会走到这里（摆位是逐帧的），只在**第一次**说一句（BUG-0200 实测 65 行）。
+            if (!missingTransformWarningReported) {
+                missingTransformWarningReported = true
+                Log.w(TAG, "SURFACE-GPU: 实体没有变换组件，摆位被跳过（窗面会停在原点；本条只报一次）")
+            }
             return
         }
         centerStageM?.let { transform.setPosition(it) }
@@ -687,6 +726,16 @@ class PlanetSurfaceShaderSurface(
                 .onFailure { Log.w(TAG, "SURFACE-GPU: 释放材质失败 -> ${it.message}") }
         }
         material = null
+        // 材质换了 ⇒ 贴图端口全部回到"没绑"。不清的话：同一个实例换到下一颗天体时，
+        // 新材质上的 image 端口会一直挂着 `.usda` 占位图（8 条灰带），因为绑定循环
+        // 只看这几个布尔量，而它们还留着上一件材质的"已绑"（BUG-0199 的同族）。
+        demElevationBound = false
+        demMapBound = false
+        demNeighborBound = false
+        albedoBound = false
+        textureBindRetryAtNanos = 0L
+        textureBindFailureReported = false
+        missingTransformWarningReported = false
     }
 
     /** 把尺寸与朝向写回实体（窗面顶点是单位四边形，尺寸靠缩放）。 */
@@ -829,60 +878,94 @@ class PlanetSurfaceShaderSurface(
             allWritten = false
         }
 
-        // ─── P2：DEM 贴图（`<image 节点名>_file`，KB 06 §4.0.10）──────────────
-        // 只在第一次成功绑上之后跳过；绑不上不算参数写失败（占位图仍是 8 条灰带，
-        // 画面能看出"贴图没进来"，但窗面照常出图）。
-        val demTexture = demTextureProvider?.invoke()
-        if (!demElevationBound && demTexture != null) {
-            runCatching { material.setParameter(PARAMETER_DEM_ELEVATION_FILE, demTexture) }
-                .onSuccess {
-                    demElevationBound = true
-                    Log.i(TAG, "SURFACE-GPU: DEM 贴图已绑 -> $PARAMETER_DEM_ELEVATION_FILE")
-                }
-                .onFailure {
-                    Log.w(
-                        TAG,
-                        "SURFACE-GPU: DEM 贴图绑定失败 -> ${it.javaClass.simpleName}: ${it.message}（继续用占位图）",
-                    )
-                }
-        }
-        // 整幅预览通道（debug 22）用**同一张**贴图；两个 image 节点各自要绑一次。
-        if (!demMapBound && demTexture != null) {
-            runCatching { material.setParameter(PARAMETER_DEM_MAP_FILE, demTexture) }
-                .onSuccess {
-                    demMapBound = true
-                    Log.i(TAG, "SURFACE-GPU: DEM 预览贴图已绑 -> $PARAMETER_DEM_MAP_FILE")
-                }
-                .onFailure {
-                    Log.w(
-                        TAG,
-                        "SURFACE-GPU: DEM 预览贴图绑定失败 -> ${it.javaClass.simpleName}: ${it.message}（继续用占位图）",
-                    )
-                }
-        }
-        // P3 · N1：四个邻域采样节点也是**独立**的 image 节点，各绑一次同一张 `TextureResource`。
-        // 漏绑的后果很隐蔽：邻域继续采 `.usda` 占位图（8 条灰带），画面不报错但法线全错
-        // （2026-11-20 实测：debug 23 满屏接近纯白，正是"邻域拿到的是占位斜坡"的样子）。
-        if (!demNeighborBound && demTexture != null) {
-            val neighborParameters = listOf(
-                PARAMETER_DEM_NORTH_FILE,
-                PARAMETER_DEM_SOUTH_FILE,
-                PARAMETER_DEM_EAST_FILE,
-                PARAMETER_DEM_WEST_FILE,
-            )
-            val bound = neighborParameters.map { name ->
-                runCatching { material.setParameter(name, demTexture) }
-                    .onFailure {
-                        Log.w(
-                            TAG,
-                            "SURFACE-GPU: DEM 邻域贴图绑定失败 -> $name ${it.javaClass.simpleName}: ${it.message}",
-                        )
-                    }
-                    .isSuccess
+        // ─── P2：DEM / 反照率贴图（`<image 节点名>_file`，KB 06 §4.0.10）──────────────
+        // 只在"还有端口没绑上"时尝试，失败后**退避 2 s**（BUG-0199）。
+        // 为什么必须退避：贴图句柄被平台关掉时 `setParameter` 是**每帧都抛**的稳态错误，
+        // 六个端口 × 6 行/秒 = 23 548 行，logcat 环形缓冲被冲掉，真正的证据全丢。
+        // 退避只是止血；真正的自愈在 provider（`EarthDemTexture` / `EarthAlbedoTexture`
+        // 用 `valid` 判句柄、必要时重建）。
+        if (needsSurfaceTextureBinding()) {
+            val nowNanos = System.nanoTime()
+            if (nowNanos >= textureBindRetryAtNanos) {
+                bindSurfaceTextures(material, nowNanos)
             }
-            demNeighborBound = bound.all { it }
-            if (demNeighborBound) {
-                Log.i(TAG, "SURFACE-GPU: DEM 四向邻域贴图已绑 -> $neighborParameters")
+        }
+        return allWritten
+    }
+
+    /** 是否还有贴图端口没绑上（DEM 三个节点组 + 反照率，各自独立）。 */
+    private fun needsSurfaceTextureBinding(): Boolean =
+        !demElevationBound || !demMapBound || !demNeighborBound || !albedoBound
+
+    /**
+     * 尝试把 DEM / 反照率贴图绑到各自的 image 端口（幂等：已绑上的不再绑）。
+     *
+     * ## 失败处理（BUG-0199）
+     *
+     * - **每次尝试最多报一行**：六个端口一起失败时只报第一条原因，其余只计数；
+     * - 失败后 2 s 内不再尝试（[TEXTURE_BIND_RETRY_INTERVAL_NANOS]），期间连 provider
+     *   都不取，避免每帧一次字符串拼接；
+     * - 句柄失效（`valid == false`）时不绑，交给 provider 下一次重建。
+     *
+     * @param material 窗面材质
+     * @param nowNanos 本次尝试的时刻（`System.nanoTime`），用于排退避
+     */
+    private fun bindSurfaceTextures(material: ShaderGraphMaterial, nowNanos: Long) {
+        var failureCount = 0
+        var firstFailure: String? = null
+        fun noteFailure(port: String, error: Throwable) {
+            failureCount++
+            if (firstFailure == null) {
+                firstFailure = "$port ${error.javaClass.simpleName}: ${error.message}"
+            }
+        }
+
+        val demTexture = demTextureProvider?.invoke()
+        if (demTexture != null && !demTexture.valid) {
+            // provider 交来一个已关闭的句柄：不绑，下一次它会重建一张（见类注释）
+            failureCount++
+            if (firstFailure == null) firstFailure = "DEM 贴图句柄已关闭（等待重建）"
+        } else if (demTexture != null) {
+            if (!demElevationBound) {
+                runCatching { material.setParameter(PARAMETER_DEM_ELEVATION_FILE, demTexture) }
+                    .onSuccess {
+                        demElevationBound = true
+                        Log.i(TAG, "SURFACE-GPU: DEM 贴图已绑 -> $PARAMETER_DEM_ELEVATION_FILE")
+                    }
+                    .onFailure { noteFailure(PARAMETER_DEM_ELEVATION_FILE, it) }
+            }
+            // 整幅预览通道（debug 22）用**同一张**贴图；两个 image 节点各自要绑一次。
+            if (!demMapBound) {
+                runCatching { material.setParameter(PARAMETER_DEM_MAP_FILE, demTexture) }
+                    .onSuccess {
+                        demMapBound = true
+                        Log.i(TAG, "SURFACE-GPU: DEM 预览贴图已绑 -> $PARAMETER_DEM_MAP_FILE")
+                    }
+                    .onFailure { noteFailure(PARAMETER_DEM_MAP_FILE, it) }
+            }
+            // P3 · N1：四个邻域采样节点也是**独立**的 image 节点，各绑一次同一张句柄。
+            // 漏绑的后果很隐蔽：邻域继续采 `.usda` 占位图（8 条灰带），画面不报错但法线全错
+            // （2026-11-20 实测：debug 23 满屏接近纯白，正是"邻域拿到的是占位斜坡"的样子）。
+            if (!demNeighborBound) {
+                val neighborParameters =
+                    listOf(
+                        PARAMETER_DEM_NORTH_FILE,
+                        PARAMETER_DEM_SOUTH_FILE,
+                        PARAMETER_DEM_EAST_FILE,
+                        PARAMETER_DEM_WEST_FILE,
+                    )
+                var allNeighborsBound = true
+                for (name in neighborParameters) {
+                    runCatching { material.setParameter(name, demTexture) }
+                        .onFailure {
+                            allNeighborsBound = false
+                            noteFailure(name, it)
+                        }
+                }
+                demNeighborBound = allNeighborsBound
+                if (demNeighborBound) {
+                    Log.i(TAG, "SURFACE-GPU: DEM 四向邻域贴图已绑 -> $neighborParameters")
+                }
             }
         }
         // ─── P2-B4：真实反照率贴图（`AlbedoImage_file`）────────────────────────
@@ -891,21 +974,38 @@ class PlanetSurfaceShaderSurface(
         // 于是 `debug 28` 会看到 8 条灰带 —— 一眼能判"贴图没进来"。
         if (!albedoBound) {
             val albedoTexture = albedoTextureProvider?.invoke()
-            if (albedoTexture != null) {
+            if (albedoTexture != null && !albedoTexture.valid) {
+                failureCount++
+                if (firstFailure == null) firstFailure = "反照率贴图句柄已关闭（等待重建）"
+            } else if (albedoTexture != null) {
                 runCatching { material.setParameter(PARAMETER_ALBEDO_FILE, albedoTexture) }
                     .onSuccess {
                         albedoBound = true
                         Log.i(TAG, "SURFACE-GPU: 反照率贴图已绑 -> $PARAMETER_ALBEDO_FILE")
                     }
-                    .onFailure {
-                        Log.w(
-                            TAG,
-                            "SURFACE-GPU: 反照率贴图绑定失败 -> ${it.javaClass.simpleName}: ${it.message}（继续用占位图）",
-                        )
-                    }
+                    .onFailure { noteFailure(PARAMETER_ALBEDO_FILE, it) }
             }
         }
-        return allWritten
+
+        if (failureCount > 0) {
+            textureBindRetryAtNanos = nowNanos + TEXTURE_BIND_RETRY_INTERVAL_NANOS
+            // 同一次失败只报一行：退避重试会持续几秒到几分钟，每次重试都报就等于没节流。
+            if (!textureBindFailureReported) {
+                textureBindFailureReported = true
+                Log.w(
+                    TAG,
+                    "SURFACE-GPU: 地表贴图绑定失败 -> $firstFailure" +
+                        "（共 $failureCount 个端口；继续用占位图，" +
+                        "${TEXTURE_BIND_RETRY_INTERVAL_NANOS / 1_000_000_000}s 后重试，此次失败只报这一行）",
+                )
+            }
+        } else {
+            textureBindRetryAtNanos = 0L
+            if (textureBindFailureReported) {
+                textureBindFailureReported = false
+                Log.i(TAG, "SURFACE-GPU: 地表贴图已恢复（DEM / 反照率端口全部绑上）")
+            }
+        }
     }
 
     /** 从资产包加载窗面材质；失败返回 `null` 并记日志。 */
@@ -930,6 +1030,15 @@ class PlanetSurfaceShaderSurface(
 
         /** 实体名（从实体列表里一眼认出来）。 */
         private const val ENTITY_NAME = "PlanetSurfaceShaderSurface"
+
+        /**
+         * 贴图端口绑定失败后的重试间隔（纳秒）：2 s。
+         *
+         * 取 2 s：贴图自愈需要 provider 重建（200 ms 级），而"每帧重试"会把
+         * 6 个端口 × 6 行/秒的失败日志灌进 logcat（BUG-0199 实测 23 548 行）。
+         * 2 s 足够让重建完成，又能在正常进入地表带时最多晚 2 s 出真实地形。
+         */
+        private const val TEXTURE_BIND_RETRY_INTERVAL_NANOS = 2_000_000_000L
 
         /** 随 APK 打包的资产包（`editor-asset` 模块产出）。 */
         private const val BUNDLE_URL = "asset://editor-asset.bundle"

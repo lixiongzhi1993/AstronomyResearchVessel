@@ -74,6 +74,21 @@ data class SkyBody(
      * `BodyImpostorMesh` 只负责把 UV 平移进槽里，装配逻辑完全不区分天体。
      */
     val discSkin: BodyDiscSkin = BodyDiscSkin.GENERIC,
+    /**
+     * **物理**半角（度，`asin(R/d)`，**不截断**）；`null` = 生产者没留这一份。
+     *
+     * ## 为什么必须单独记
+     *
+     * [halfAngleDegrees] 是**显示**半角：它被生产者夹过下限（恒星 0.6° / 行星 0.35°）
+     * 又截过 60°（`SystemSkyLayout.MAX_HALF_ANGLE_DEG`）。渲染分级（方案
+     * `docs/design/render-target-tiers-and-leg-pacing.md` §4.1 R1）判层级必须用物理值：
+     * 拿显示值判，一颗物理 0.01° 的远星会被当成 0.6° 的 `PLATE`，`POINT` / `BLOB`
+     * 两档永远选不中，`SHELL` / `WORLD` 又只在截断边缘恰好可达。
+     *
+     * 判据与探针各用各的：层级用 [effectivePhysicalHalfAngleDegrees]，
+     * 摆位 / HUD 用 [halfAngleDegrees]，`RENDER-TARGET` / `TIER-SWITCH` 两个值都打（R17）。
+     */
+    val physicalHalfAngleDegrees: Float? = null,
 ) {
     /**
      * 是否是**恒星**（有光球的那一类）。
@@ -83,6 +98,15 @@ data class SkyBody(
      * 恰好相反 —— 它们要真球，但不是恒星。
      */
     val isStar: Boolean get() = kind == SkyBodyKind.STAR
+
+    /**
+     * 判层级用的**物理**半角（度）。
+     *
+     * 有 [physicalHalfAngleDegrees] 就用它；老快照 / 生产者没写时退回 [halfAngleDegrees]
+     * （宁可把显示值当物理值，也不要因为 `null` 让整颗天体从分级里消失）。
+     */
+    val effectivePhysicalHalfAngleDegrees: Float
+        get() = physicalHalfAngleDegrees ?: halfAngleDegrees
 
     /** 两个天体是否几乎在同一条视线上（调试 / 去重判断用，单位度）。 */
     fun angularSeparationDegrees(other: SkyBody): Float = angularDistanceDegrees(direction, other.direction)

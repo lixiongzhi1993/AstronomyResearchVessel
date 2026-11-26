@@ -232,6 +232,28 @@ class RouteRunner(plan: RoutePlan = RoutePlan()) {
         phase = if (progress.isFinished) RouteRunPhase.FINISHED else RouteRunPhase.SEEKING
     }
 
+    /**
+     * 下降段超时（**没有进展**，不是"总共太久"）：航线到此为止，不把该航点记成"跳过"。
+     *
+     * ## 为什么不像以前那样跳过继续下一点（BUG-0197）
+     *
+     * 跳过会把"这一站没落到"记成一次成功处理，航线报 `FINISHED`，而船还悬在空中 ——
+     * 一份 `FINISHED + 跳过=1` 的读数与事实相反。航线是玩家"去这些点上落一下"的意图，
+     * 其中一站落不下去就是整条意图失败：结束 + 记 [abortReason] 是唯一与事实一致的写法
+     * （与 [noteTakeoffTimeout] 同一套口径）。
+     *
+     * 接近本身由 [RouteDirector] 在调用本方法**之前**中止（`abortLanding`），
+     * 所以船会回到正常飞行，不是被丢在下降剖面里。
+     *
+     * @param reason 结束原因（通常是 [RouteSkipReason.DESCENT_TIMEOUT]）
+     */
+    fun noteDescentTimeout(reason: RouteSkipReason) {
+        if (phase != RouteRunPhase.DESCENDING) return
+        abortReason = reason
+        phase = RouteRunPhase.FINISHED
+        siteWaitSeconds = 0.0
+    }
+
     /** 外部停止（`route stop`）：不再推进任何阶段。 */
     fun stop() {
         phase = RouteRunPhase.IDLE

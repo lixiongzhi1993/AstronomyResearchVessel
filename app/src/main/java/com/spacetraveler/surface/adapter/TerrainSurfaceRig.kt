@@ -216,6 +216,56 @@ class TerrainSurfaceRig(
     val isReady: Boolean get() = pool.isFull
 
     /**
+     * 当前**真正可见**的地形槽位数（读 ECS `ModelComponent.isVisible`，不是流式器记账）。
+     *
+     * ## 为什么要单列这一项（BUG-0127）
+     *
+     * 带外每帧都会调 [reset]（幂等），但"调过 reset"与"实体已经不可见"是两件事：
+     * `占用 / 在画 / 裙边` 全是记账，撤所有权时它们能被清成 0，而 ECS 里的槽位
+     * 仍可能是 `isVisible = true`。用户报"起飞后带着地表一起飞"时，旧读数全显示干净，
+     * 正是缺这一项。判据只有它：带外读它必须为 0。
+     */
+    val visibleSlotCount: Int get() = pool.visibleSlotCount
+
+    /**
+     * 画面归属是否还在这套地形上（组合根在离开贴地带时置 `false`）。
+     *
+     * ## 为什么要有这个门（BUG-0127 的结构修复）
+     *
+     * 旧实现只靠"调用方在每条退出路径上调 [reset]"来保证不残留。退出路径已经出现过
+     * 五条（半角 / 视距 / 无天体 / 跃迁档 / SYSTEM-DETACH），而 `advanceSystemCruise`
+     * 还有若干提前 `return` 到不了半角判据。声明式归属让"漏调 reset"退化成
+     * "这一帧不多画一块"，而不是"地形永久留在舱室里"。
+     *
+     * 置 `false` 时**立刻**把全部槽位关可见（不等下一帧）；之后的 [update] 只记流式状态，
+     * 不上传、不 `show`。置回 `true` 由 [advanceTerrainBand] 在真正要画的那一帧做。
+     */
+    private var ownershipActive: Boolean = true
+
+    /**
+     * 声明"窗外画面是否归这套地形"。
+     *
+     * 幂等；`false` 时顺带隐藏全部槽位并打一行日志（只在真的藏掉了东西时打，
+     * 长时间跃迁不会每帧刷屏）。`true` 不会立刻画任何东西 —— 下一帧 [update] 按
+     * 流式计划重新上传 / 上屏（与旧的"进带重新流式"完全一致）。
+     *
+     * @param active `true` = 地形可以画；`false` = 交还画面，槽位必须全部不可见
+     */
+    fun setOwnershipActive(active: Boolean) {
+        if (ownershipActive == active) return
+        ownershipActive = active
+        if (!active) {
+            val hidden = pool.hideAll()
+            streamer.reset()
+            builtMeshes.clear()
+            completedBuilds.clear()
+            if (hidden > 0) {
+                Log.i(TAG, "T3-RIG: 交还画面归属（隐藏 $hidden 块地形，后续帧不再上屏）")
+            }
+        }
+    }
+
+    /**
      * 是否正在渐进装配（[attach] 置位，[pumpPreparing] 建满后复位）。
      *
      * 装配期 [update] 只建槽、不驱动流式调度 —— 否则 [TerrainStreamer] 会按 36 个槽位
@@ -295,6 +345,9 @@ class TerrainSurfaceRig(
         isTerrainEnabled: Boolean,
     ): TerrainStreamTick {
         val currentBody = body ?: return emptyTick(isTerrainEnabled)
+        // 画面归属已交还（离开贴地带 / 跃迁 / 飞出星系）：本帧只回 IDLE，不摆位、不上传、不 show。
+        // 判据只看归属，不看调用方是不是漏了 reset —— 这正是 BUG-0127 的结构闸门。
+        if (!ownershipActive) return emptyTick(isTerrainEnabled)
         ensureTerrainRootAttached()
         placeTerrainRoot(frame, skyToStage, viewpointWorldM, eyeAboveGroundM)
 
@@ -563,6 +616,8 @@ class TerrainSurfaceRig(
     /** 一行读数（`T3-RIG` 日志用）。 */
     fun describe(): String =
         "槽位=${pool.readySlotCount} 占用=${pool.occupiedSlotCount} 海面=${pool.seaSurfaceSlotCount} " +
+            // 可见槽位（ECS 真实 isVisible）：带外必须为 0，否则就是"地形跟着船飞"（BUG-0127）
+            "可见=${pool.visibleSlotCount} " +
             // 裙边槽位数：产品路径必须每一块都带裙边。只读 `ChunkMesh` 的字段证明不了接线，
             // 这里取的是**真正上传进槽位的那份网格**的计数（`TerrainMeshPool.upload` 写入）。
             "裙边=${pool.skirtSlotCount}/${pool.occupiedSlotCount} " +

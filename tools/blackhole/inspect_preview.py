@@ -130,6 +130,22 @@ def describe(path: Path) -> None:
     outer = radius > shadow * 1.6
     outer_fraction = float((luminance[outer] > 20.0).mean() * 100.0) if outer.any() else 0.0
 
+    # 暗金判据（2026-11-26 负责人定调）：盘环带的平均颜色必须是 R > G > B 的暖金色，
+    # 即 B/R 明显小于 1（中性白盘约为 1，蓝盘大于 1）。同时看红移侧是否更红。
+    def mean_rgb(mask: np.ndarray) -> tuple[float, float, float]:
+        """该区域的平均 (R, G, B)。"""
+        if not mask.any():
+            return 0.0, 0.0, 0.0
+        return (
+            float(rgb[..., 0][mask].mean()),
+            float(rgb[..., 1][mask].mean()),
+            float(rgb[..., 2][mask].mean()),
+        )
+
+    disk_r, disk_g, disk_b = mean_rgb(band)
+    bright_r, bright_g, bright_b = mean_rgb(bright_mask)
+    dim_r, dim_g, dim_b = mean_rgb(dim_mask)
+
     print(
         f"{path.name}\n"
         f"  阴影半径={shadow:.1f}px（半边 {min(height, width) / 2:.0f}px，比例 {shadow / (min(height, width) / 2):.3f}）"
@@ -138,6 +154,9 @@ def describe(path: Path) -> None:
         f"  外侧>20 占比={outer_fraction:.2f}%\n"
         f"  左右 mean={left_mean:.1f} / {right_mean:.1f}  不对称={asymmetry:.3f}"
         f"  亮侧 B/R 比暗侧={blue_ratio:.3f}\n"
+        f"  盘环带 RGB=({disk_r:.0f}, {disk_g:.0f}, {disk_b:.0f}) B/R={disk_b / max(disk_r, 1e-6):.3f}"
+        f"  亮侧 RGB=({bright_r:.0f}, {bright_g:.0f}, {bright_b:.0f}) B/R={bright_b / max(bright_r, 1e-6):.3f}"
+        f"  暗侧 RGB=({dim_r:.0f}, {dim_g:.0f}, {dim_b:.0f}) B/R={dim_b / max(dim_r, 1e-6):.3f}\n"
         f"  整图 mean={luminance.mean():.1f} p99={np.percentile(luminance, 99):.0f}",
     )
 

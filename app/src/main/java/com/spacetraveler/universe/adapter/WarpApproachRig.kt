@@ -101,7 +101,11 @@ class WarpApproachRig(
         requestedGalaxyId = galaxyId
         bakeExecutor.execute {
             val result =
-                runCatching { GalaxyModelBake.bake(galaxyId) }
+                // **必须走 [bake]（带 `withPlate = bakesPlate`）**：这里曾直接调
+                // `GalaxyModelBake.bake(galaxyId)`，默认 `withPlate = true`，于是着色器底盘路
+                // 拿到的 `diskProperties == null`，盘面整块不建（BUG-0200 实测）。
+                // 现在"要不要烘贴片"只有一个定义处，调用点不会再各写一份。
+                runCatching { bake(galaxyId) }
                     .onFailure {
                         Log.w(
                             TAG_APPROACH,
@@ -233,17 +237,33 @@ class WarpApproachRig(
     }
 
     /**
-     * 隐藏模型并复位曝光 / 拉伸（**不释放资源**）。
+     * **收掉**模型：摘实体并释放它的网格 / 贴图 / 材质（**不**结束烘焙线程）。
      *
-     * 逼近窗口关掉之后（拉到站、越过、取消跃迁）必须调：模型是"摆在窗外 2.4 m 的一盘亮光"，
-     * 忘掉隐藏就是一颗过曝的白饼永远挂在船头。下一次逼近同一个星系时直接
-     * `setVisible(true)` + `prepare` 即可，不用重建（一次重建 0.5–1.0 s）。
+     * ## 为什么是销毁而不是 `isVisible = false`
+     *
+     * 逼近窗口关掉之后（拉到站、越过、取消跃迁），模型是"摆在窗外 2.4 m 的一盘亮光"。
+     * 以前只置不可见，实体留在共享宇宙世界树里：
+     *
+     * 1. `ModelComponent.isVisible` 在**着色器图材质**实体上反复切换后不再恢复绘制
+     *    （KB 06 §4.0.4.1，2026-11-16 实测）；反过来，"设了 false 但平台仍画"同样不可证伪。
+     * 2. 换天 / 换世界树之后，同一份实体会被重新解释到新的相对方位上 ——
+     *    负责人 2026-11-25 描述的"贴脸白闪后，同一颗星系从后方出现再远去"就是这个形态
+     *    （[BUG-0103](../../../../docs/bugs/BUG-0103-galaxy-impostor-lingering-after-arrival.md)）。
+     *
+     * 按世界尺度契约（[`docs/changes/2026-11-25-world-scale-scene-teardown.md`]）：
+     * 这一段表演已经结束，场景就该没。下一次逼近会重新烘一颗（1.3 s），而窗口有 10 s 预算。
      */
     fun clearVisible() {
-        if (!rig.isBuilt) return
-        rig.setVisible(false)
-        rig.setExposure(WarpApproachTimeline.NORMAL_EXPOSURE)
-        rig.setStretch(1f)
+        // 早退：窗口关着时这个函数**每帧**都会被调（`advanceWarpApproach` 的关闭分支），
+        // 不早退就会每帧 close 一遍并刷一行日志。三个字段都空 = 真的没东西可收。
+        if (!rig.isBuilt && baked == null && requestedGalaxyId == null) return
+        // 幂等：星点没建出来时也可能已经建了底盘（`.isBuilt` 只看星点那一半），
+        // 所以无条件让 View 自己收两半 —— 它会跳过不存在的部分。
+        rig.close()
+        baked = null
+        requestedGalaxyId = null
+        lastLoggedStage = null
+        Log.i(TAG_APPROACH, "WARP-APPROACH: 模型已收起并释放（下一次逼近重新烘）")
     }
 
     /**

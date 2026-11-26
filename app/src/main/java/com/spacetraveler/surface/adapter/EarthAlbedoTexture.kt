@@ -46,7 +46,13 @@ object EarthAlbedoTexture {
      * @return 贴图；失败返回 `null`（调用方降级到占位图）
      */
     fun texture(context: Context): TextureResource? {
-        texture?.let { return it }
+        texture?.let { cached ->
+            // 与 [EarthDemTexture] 同一条：平台随最后一个材质释放贴图（BUG-0199），
+            // 句柄失效就重建，不许把死句柄继续发给材质。
+            if (cached.valid) return cached
+            runCatching { cached.close() }
+            texture = null
+        }
         if (failed) return null
         var builtWidth = 0
         var builtHeight = 0
@@ -58,6 +64,10 @@ object EarthAlbedoTexture {
             // [flipRowsForBottomUpSampler]）。不翻的话纬度会被镜像，采到对跖点的像素。
             val flipped = flipRowsForBottomUpSampler(bitmap)
             val created = TextureResource.create(flipped)
+            // 进程级共用 ⇒ 必须钉成全局：不加这一句，上一件窗面材质释放时平台会连带
+            // 关掉它（BUG-0199，与 `sharedBodyImpostorTexture` 同一条）。
+            runCatching { created.toGlobal() }
+                .onFailure { Log.w(TAG, "反照率贴图转全局资源失败 -> ${it.message}") }
             // 只留 SDK 池里的那份，两张位图都可以回收（与 EarthDemTexture 同一个理由）。
             flipped.recycle()
             bitmap.recycle()

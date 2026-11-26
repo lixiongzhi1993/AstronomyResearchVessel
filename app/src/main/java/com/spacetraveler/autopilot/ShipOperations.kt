@@ -50,6 +50,9 @@ data class ShipWaypoint(
  *   或本帧拿不到几何。它是航线执行器判断"控制器还在进展"的唯一依据（A2）：
  *   固定总时长会在远处航点上误判（接近走廊把闭合速度压到 `距离 ÷ 10 s`，
  *   2 AU 的航点光指数逼近段就要 130 s 以上），所以超时要看"距离有没有真的在缩"。
+ * @param alignErrorM 地表接近时船到**请求落点**的大圆距离（米）；`NaN` = 没有落点请求
+ *   （手动降落 / 调试摆位）或本帧拿不到读数。与 [targetDistanceAu] 同一个用途：
+ *   下降段的超时也按"横距有没有在缩"判进展，而不是按总时长（BUG-0197）。
  */
 data class ShipTelemetry(
     val surfacePhase: SurfacePhase = SurfacePhase.IDLE,
@@ -60,6 +63,7 @@ data class ShipTelemetry(
     val tier: ThrottleTier = ThrottleTier.SUBLIGHT,
     val arrivedBodyLabel: String? = null,
     val targetDistanceAu: Double = Double.NaN,
+    val alignErrorM: Double = Double.NaN,
 )
 
 /**

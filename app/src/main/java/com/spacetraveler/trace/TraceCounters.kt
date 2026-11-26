@@ -55,6 +55,18 @@ object TraceCounters {
     /** 停靠到位。 */
     const val LAND_DOCKED = "land.docked"
 
+    /** 全流程阶段事件条数（`FLOW` 通道）。 */
+    const val FLOW_STAGE = "flow.stage"
+
+    /** 闸门拒绝 / 未就绪条数（`GATE pass=false`）。 */
+    const val GATE_REFUSED = "gate.refused"
+
+    /** 模型 / 贴图 / 地形分块就绪条数（`MODEL` 通道）。 */
+    const val MODEL_READY = "model.ready"
+
+    /** 画面登台 / 撤台条数（`RENDER` 通道）。 */
+    const val RENDER_SHOWN = "render.shown"
+
     /**
      * 汇总行的输出顺序与人读标签。
      *
@@ -76,5 +88,9 @@ object TraceCounters {
             NAV_DRIFT to "光点偏离",
             LAND_REQUEST to "降落请求",
             LAND_DOCKED to "停靠",
+            FLOW_STAGE to "流程段",
+            GATE_REFUSED to "闸门拒绝",
+            MODEL_READY to "资源就绪",
+            RENDER_SHOWN to "画面登台",
         )
 }

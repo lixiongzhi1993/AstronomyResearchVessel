@@ -244,9 +244,9 @@ object SystemSkyFromCruise {
         // 长不满视野（见 CelestialDepthCompression 的对照表）。
         // 算法只留一份在 `AngularSize`：远处（30 AU）的 Float 相减误差已达 540 km，
         // 这条路径必须全程双精度，只在最后投影成 Float（缺口 #33）。
+        val physicalHalfAngle = AngularSize.degreesOf(dist, radiusAu).toFloat()
         val halfAngle =
-            AngularSize.degreesOf(dist, radiusAu)
-                .toFloat()
+            physicalHalfAngle
                 .coerceIn(0.001f, SystemSkyLayout.MAX_HALF_ANGLE_DEG)
         val (red, green, blue) =
             when {
@@ -274,6 +274,7 @@ object SystemSkyFromCruise {
         return SkyBody(
             direction = stageDir,
             halfAngleDegrees = halfAngle,
+            physicalHalfAngleDegrees = physicalHalfAngle,
             red = red,
             green = green,
             blue = blue,

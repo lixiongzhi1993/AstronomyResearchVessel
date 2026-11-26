@@ -704,11 +704,24 @@ class TerrainMeshPool(
         slots.getOrNull(slotIndex)?.entity?.components?.get(ModelComponent::class.java)?.isVisible = true
     }
 
+    /**
+     * 真正处于**可见**状态的槽位数（读 `ModelComponent.isVisible`，不是流式器记账）。
+     *
+     * 为什么要单独有这个读数（BUG-0127 复现 #3，2026-11-26）：
+     * `占用 / 在画 / 裙边` 全都是**记账**——撤所有权时记账能被清成 0，而 ECS 实体的
+     * `isVisible` 仍可能是 true（`hideAll` 少扫一个槽、或某条退出路径根本没调到它）。
+     * 用户报"起飞后带着地形飞"时，旧读数全显示干净，正是缺这一项。
+     */
+    val visibleSlotCount: Int
+        get() = slots.count { slot ->
+            slot.entity.components[ModelComponent::class.java]?.isVisible == true
+        }
+
     /** 一行读数（回执与日志用）。`着色` = 装上着色器材质的槽位数 / 已建槽位数；`海面` = 压成海面的槽位数。 */
     fun describe(): String =
-        "槽位=$slotCapacity/建件${slots.size} 占用=$occupiedSlotCount 着色=$shaderSlotCount " +
-            "海面=${slots.count { it.seaSurface }} 裙边=$skirtSlotCount 上传=$uploadCount 次 " +
-            "均=%.2fms 最坏=%.2fms 失败=$uploadFailureCount"
+        "槽位=$slotCapacity/建件${slots.size} 占用=$occupiedSlotCount 可见=$visibleSlotCount " +
+            "着色=$shaderSlotCount 海面=${slots.count { it.seaSurface }} 裙边=$skirtSlotCount " +
+            "上传=$uploadCount 次 均=%.2fms 最坏=%.2fms 失败=$uploadFailureCount"
                 .format(uploadAverageMs, uploadMaxMs)
 
     /** 释放全部资源与实体（幂等）。场景拆掉 / 探针结束时必须调：池子不在应用堆里（ADR-0009）。 */

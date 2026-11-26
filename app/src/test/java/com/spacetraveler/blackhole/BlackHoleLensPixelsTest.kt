@@ -1,5 +1,7 @@
 package com.spacetraveler.blackhole
 
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -65,6 +67,40 @@ class BlackHoleLensPixelsTest {
     fun `取消后不再产出像素`() {
         val result = BlackHoleLensPixels.bake(sizePx = 128, seed = 0x5EA7L, isCancelled = { true })
         assertNull("取消必须返回 null（而不是半张图）", result)
+    }
+
+    @Test
+    fun `动画帧复用几何 只有花纹在动`() {
+        // 拆成"几何 + 着色"之后必须满足两件事：
+        // 1. 几何 + timeRs=0 着色与一次性 bake 逐位相同（预览 / 基线不受重构影响）；
+        // 2. 时间推进只改盘面花纹，阴影与空天一个像素都不许变（几何不随时间变）。
+        val size = 128
+        val geometry =
+            requireNotNull(
+                BlackHoleLensPixels.bakeGeometry(sizePx = size, inclinationDegrees = 72.0),
+            ) { "未传取消时几何烘焙不应返回 null" }
+        val first = requireNotNull(BlackHoleLensPixels.shade(geometry, seed = 0x5EA7L, timeRs = 0.0))
+        val direct = requireNotNull(BlackHoleLensPixels.bake(sizePx = size, seed = 0x5EA7L))
+        assertArrayEquals("几何 + t=0 着色必须与一次性烘焙逐位一致", direct, first)
+
+        val later = requireNotNull(BlackHoleLensPixels.shade(geometry, seed = 0x5EA7L, timeRs = 1.0))
+        val changed = first.indices.count { first[it] != later[it] }
+        assertTrue("时间推进后应有可观比例的像素变化，实测 $changed", changed > 64)
+
+        // 阴影（中心 ±2 像素）与四角空天：不在盘上，时间对它们没有影响
+        val center = size / 2
+        for (dy in -2..2) {
+            for (dx in -2..2) {
+                val index = (center + dy) * size + (center + dx)
+                assertEquals("阴影内像素不能随时间改变（offset=($dx,$dy)）", first[index], later[index])
+            }
+        }
+        listOf(0, size - 1).forEach { row ->
+            listOf(0, size - 1).forEach { column ->
+                val index = row * size + column
+                assertEquals("板角空天不能随时间改变", first[index], later[index])
+            }
+        }
     }
 
     /** 用固定种子烘一张 128²；`null` 视为缺陷（这几次调用都没传取消）。 */

@@ -1206,4 +1206,53 @@ class FlightSessionWarpTest {
         assertTrue("表演段应 ≥ 5 s（实际 %.1f s）".format(performanceSeconds), performanceSeconds >= 4.5)
         assertTrue("表演段应 ≤ 10 s（实际 %.1f s）".format(performanceSeconds), performanceSeconds <= 10.5)
     }
+
+    /**
+     * 装载驱动节奏在**会话层**的耦合（负责人 2026-11-26）。
+     *
+     * 纯函数锁（`LegPacingPlannerTest`）只能证明公式对，证明不了 `FlightSession`
+     * 真的把探针接上了。这条锁三件事：
+     *
+     * 1. 探针报"没装好"时，相位停在装载、**速度压到本档下限但不降档**；
+     * 2. 装载期间不进抵达表演（`approachPhase` 保持 `APPROACH`）；
+     * 3. 探针报"装好了"后当帧离开装载。
+     */
+    @Test
+    fun `装载未完成时降速不降档且不进抵达表演`() {
+        val layering = layeredTargets(distanceLightYears = 400.0)
+        val session =
+            FlightSession(
+                targeting = WarpTargeting(layering.all),
+                initialLocation = layering.origin,
+            )
+        session.runUntilTransit()
+        session.setThrottleLever(0.5f)
+        session.setLegLoadReadyProbe { _, _ -> false }
+
+        var frames = 0
+        while (session.approachPhase == ApproachPhase.CRUISE && frames < 2_000) {
+            session.advanceBy(frame)
+            frames++
+        }
+        assertEquals("逼近应已接管", ApproachPhase.APPROACH, session.approachPhase)
+        assertTrue("装载未完成时应标记为等待装载", session.isAwaitingTargetLoad)
+
+        val tierDuringLoad = session.tier()
+        repeat(120) { session.advanceBy(frame) } // 2 s
+        assertEquals("装载阶段不许降档", tierDuringLoad, session.tier())
+        assertEquals("装载期间不许进抵达表演", ApproachPhase.APPROACH, session.approachPhase)
+        assertTrue("装载期间仍在等", session.isAwaitingTargetLoad)
+
+        // 速度必须被压到本档下限附近（不是 0，也不是本档上限）
+        val speedKmPerSecond = session.state.value.velocity.forwardKmPerSecond.toDouble()
+        val band = tierDuringLoad.speedBandKmPerSecond()
+        assertTrue(
+            "装载阶段速度应压到本档下限：速度=%.3g 下限=%.3g".format(speedKmPerSecond, band.min),
+            speedKmPerSecond <= band.min * 1.05 + 1.0,
+        )
+
+        session.setLegLoadReadyProbe { _, _ -> true }
+        session.advanceBy(frame)
+        assertFalse("装载完成后应当离开装载阶段", session.isAwaitingTargetLoad)
+    }
 }

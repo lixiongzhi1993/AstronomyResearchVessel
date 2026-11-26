@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.compact.CompactStructureKind
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.star.StarAppearance
 
@@ -13,36 +14,40 @@ import com.spacetraveler.star.StarAppearance
  * 于是和其它 impostor 一样画成一张 14° 的纸板（`BodyImpostorMesh` 的文件头写了
  * 12° 以上纸板一眼能看出来）。
  *
- * 现在中心天体一律走**真球 + 抵达逼近**（`PortholeSpace.showCenterBodySphere`），
- * 差异就落到了"球的表面怎么画"这件事上。三类天体的表面对应三种完全不同的物理：
+ * 现在中心天体一律走**真圆面 + 抵达逼近**（`PortholeSpace.showCenterBodySphere`），
+ * 差异就落到了"圆面怎么画"这件事上。三类天体的表面对应三种完全不同的物理：
  *
  * | 类型 | 表面 | 光晕 |
  * | --- | --- | --- |
- * | 恒星 | 光球：米粒组织 + 黑子 + 临边昏暗 | 日冕 + 日珥 |
- * | 中子星 | **平滑**高温表面（没有对流米粒、没有黑子） | 热辐射光晕，无日珥 |
- * | 黑洞 | **近黑阴影**（不是发光面） | 吸积盘亮环（`AccretionRing`），无日珥 |
+ * | 恒星 | 光球：米粒组织 + 黑子 + 临边昏暗 | 日冕 |
+ * | 中子星 | **平滑**高温表面（没有对流米粒、没有黑子） | 热辐射光晕 |
+ * | 黑洞 | **近黑阴影**（不是发光面） | 吸积盘亮环（`AccretionRing`） |
+ *
+ * ## 2026-11-26：走"圆面贴图"
+ *
+ * 三类天体最终都画成一张**正对眼睛的圆盘** + 一张烘好的圆面贴图
+ * （见 `StarSurfaceDisc` / `StarDisc`）。所以这里不再区分球体细分级别，
+ * 也不再有"日珥开关"（那个功能已整层删除，见 `docs/bugs/BUG-0202`）。
  *
  * ## 单位与坐标系
  *
  * 与 [StarAppearance] 一致：颜色是**线性 RGB**，`SkyBody` 的顶点色已经乘过亮度，
  * 这里只在黑洞的阴影上把它压暗（阴影不是发光体，不该跟着盘的温度变亮）。
  *
- * @param style 表面类型（决定光晕贴图与几何的用法）
- * @param appearance 光球外观（基色 / 种子 / 米粒幅度 / 黑子覆盖率），直接喂给 `StarSphere.build`
+ * @param style 表面类型（决定光晕贴图与圆面贴图的配方）
+ * @param appearance 光球外观（基色 / 种子 / 米粒幅度 / 黑子覆盖率），直接喂给圆面贴图
  * @param glowColor 光晕基色；`null` = 用恒星那套"由光球基色推日冕色"的默认算法。
  *   黑洞给**中性白**：盘的颜色已经烘在贴图里（见 [centerBodySurfaceOf] 的说明）
- * @param prominencesVisible 是否画日珥弧（只有恒星有日冕磁环）
  */
 data class CenterBodySurface(
     val style: CenterBodySurfaceStyle,
     val appearance: StarAppearance,
     val glowColor: LinearRgb?,
-    val prominencesVisible: Boolean,
 ) {
 
     /** 一行说明，写进抵达日志：换了一种天体时能立刻看出表面为什么变了。 */
     fun describe(): String =
-        "表面=${style.label} ${appearance.describe()} 日珥=${if (prominencesVisible) "开" else "关"}" +
+        "表面=${style.label} ${appearance.describe()}" +
             (glowColor?.let { " 光晕基色=${"%.2f/%.2f/%.2f".format(it.red, it.green, it.blue)}" } ?: "")
 }
 
@@ -75,39 +80,64 @@ enum class CenterBodySurfaceStyle(val label: String) {
  *
  * @param body 天体（只读 [SkyBody.kind] 与三个颜色分量）
  * @param seed 表面扰动种子（由天体名派生，同一种子同一张表面）
- * @return 表面参数；**不是中心天体**（行星 / 星系）时返回 `null` —— 它们不该走真球
+ * @param effectiveTemperatureK 中心天体有效温度（K）。**只影响恒星**的米粒对比度与
+ *   黑子覆盖率（见 [StarAppearance.activityOfTemperatureK]）：O/B 型外层是辐射区、
+ *   没有对流米粒，M 型的米粒与星斑更强。缺省用太阳温度，因为单测与老调用方没有温度；
+ *   生产路径（`PortholeSpace.ensureStarResources`）会传 `system.centerTemperatureK`
+ * @return 表面参数；**不是中心天体**（行星 / 星系）时返回 `null` —— 它们不该走真圆面
  */
-fun centerBodySurfaceOf(body: SkyBody, seed: Long): CenterBodySurface? =
+fun centerBodySurfaceOf(
+    body: SkyBody,
+    seed: Long,
+    effectiveTemperatureK: Double = SUN_EFFECTIVE_TEMPERATURE_K,
+): CenterBodySurface? =
     when (body.kind) {
-        SkyBodyKind.STAR ->
+        SkyBodyKind.STAR -> {
+            val activity = StarAppearance.activityOfTemperatureK(effectiveTemperatureK)
             CenterBodySurface(
                 style = CenterBodySurfaceStyle.PHOTOSPHERE,
                 appearance =
                     StarAppearance(
                         baseColor = baseColorOf(body),
                         seed = seed,
-                        granulationAmplitude = StarAppearance.DEFAULT_GRANULATION_AMPLITUDE,
-                        spotCoverage = StarAppearance.DEFAULT_SPOT_COVERAGE,
+                        granulationAmplitude = activity.granulationAmplitude,
+                        spotCoverage = activity.spotCoverage,
                     ),
                 glowColor = null,
-                prominencesVisible = true,
             )
+        }
 
-        SkyBodyKind.NEUTRON_STAR, SkyBodyKind.WHITE_DWARF ->
+        SkyBodyKind.NEUTRON_STAR ->
             CenterBodySurface(
                 style = CenterBodySurfaceStyle.SMOOTH_COMPACT,
                 appearance =
                     StarAppearance(
                         baseColor = baseColorOf(body),
                         seed = seed,
-                        // 中子星外壳是固态地壳 + 极强磁场，白矮星是简并电子气表面，
-                        // 两者都没有对流米粒，也没有黑子。给 0 不是"懒得画"，而是画上去就是错的
+                        // 中子星外壳是固态地壳 + 极强磁场，没有对流米粒，也没有黑子。
+                        // 给 0 不是"懒得画"，而是画上去就是错的
                         granulationAmplitude = 0f,
                         spotCoverage = 0f,
                     ),
                 glowColor = null,
-                // 日珥是色球磁环。致密残骸没有色球，画上去会变成"会喷火的星"
-                prominencesVisible = false,
+            )
+
+        SkyBodyKind.WHITE_DWARF ->
+            CenterBodySurface(
+                style = CenterBodySurfaceStyle.SMOOTH_COMPACT,
+                appearance =
+                    StarAppearance(
+                        baseColor = baseColorOf(body),
+                        seed = seed,
+                        // 白矮星是简并电子气表面，也没有对流米粒与黑子
+                        granulationAmplitude = 0f,
+                        spotCoverage = 0f,
+                    ),
+                // 白矮星的日冕**比主序星薄**：子项目按 0.28 的冕流强度出图
+                // （`DescentScene.shellSpec`，12 000 K / 频率 18），在父项目里等价于
+                // "同一张日冕贴图、基色压到 0.35"。不压的话 7 000 km 的白矮星会顶着一圈
+                // 和太阳一样厚的冕流，读起来像"小号太阳"而不是致密残骸。
+                glowColor = baseColorOf(body) * WHITE_DWARF_GLOW_SHARE,
             )
 
         SkyBodyKind.BLACK_HOLE ->
@@ -124,7 +154,6 @@ fun centerBodySurfaceOf(body: SkyBody, seed: Long): CenterBodySurface? =
                 // 这里传中性白：再乘一道天体色会把朝向侧的蓝白与背离侧的橙红洗成同一个色调。
                 // 天体色仍然通过 `SkyBody` 影响 impostor 那一层（远处看到的点）
                 glowColor = ACCRETION_GLOW_TINT,
-                prominencesVisible = false,
             )
 
         SkyBodyKind.PLANET, SkyBodyKind.GALAXY -> null
@@ -147,6 +176,14 @@ private fun baseColorOf(body: SkyBody): LinearRgb =
 private const val PHOTOSPHERE_BRIGHTNESS = 1f
 
 /**
+ * 缺省的中心天体有效温度（K）：太阳。
+ *
+ * 单测与"没有温度来源"的调用方走这一档，结果与 2026-11-26 之前完全一致
+ * （太阳档的米粒 0.35 / 黑子 0.06 就是旧常量值）。
+ */
+private const val SUN_EFFECTIVE_TEMPERATURE_K = 5_772.0
+
+/**
  * 黑洞阴影的亮度（线性 RGB 三通道相同）。
  *
  * 0.02 是"接近纯黑但仍能被深度遮挡判断为非透明"的量级：纯 0 在加法混合的
@@ -162,3 +199,44 @@ private const val SHADOW_LEVEL = 0.02f
  * 烘进贴图。材质基色只负责整体亮度（脉动也乘在它上面），所以取白。
  */
 private val ACCRETION_GLOW_TINT = LinearRgb(1f, 1f, 1f)
+
+/**
+ * 白矮星日冕相对主序星的亮度比例。
+ *
+ * 0.35：子项目的白矮星冕流强度是 0.28（主序星 0.8 以上），压到这一档后
+ * 7 000 km 的白矮星只有一圈很薄的亮边，与"小而热"的致密残骸读法一致。
+ */
+private const val WHITE_DWARF_GLOW_SHARE = 0.35f
+
+/**
+ * 窗外天体类型 → 结构尺度类型（是否画射流、包络多大）。
+ *
+ * 行星 / 星系没有"结构层"，按本体处理（[CompactStructureKind.MAIN_SEQUENCE] 的
+ * 包络是 1.0）；它们本来也不会走到中心天体的构图路径。
+ *
+ * @param kind 窗外天体类型
+ */
+fun compactStructureKindOf(kind: SkyBodyKind): CompactStructureKind =
+    when (kind) {
+        SkyBodyKind.STAR -> CompactStructureKind.MAIN_SEQUENCE
+        SkyBodyKind.NEUTRON_STAR -> CompactStructureKind.NEUTRON_STAR
+        SkyBodyKind.WHITE_DWARF -> CompactStructureKind.WHITE_DWARF
+        SkyBodyKind.BLACK_HOLE -> CompactStructureKind.BLACK_HOLE
+        SkyBodyKind.PLANET, SkyBodyKind.GALAXY -> CompactStructureKind.MAIN_SEQUENCE
+    }
+
+/**
+ * 行星系中心类型 → 结构尺度类型。
+ *
+ * 与 [compactStructureKindOf] 分成两个重载，而不是让 `SystemCenterKind` 反过来依赖
+ * `SkyBodyKind`：两套枚举各自在数据层与渲染层使用，映射只在这里出现一次。
+ *
+ * @param kind 中心天体类型
+ */
+fun compactStructureKindOf(kind: SystemCenterKind): CompactStructureKind =
+    when (kind) {
+        SystemCenterKind.STAR -> CompactStructureKind.MAIN_SEQUENCE
+        SystemCenterKind.NEUTRON_STAR -> CompactStructureKind.NEUTRON_STAR
+        SystemCenterKind.WHITE_DWARF -> CompactStructureKind.WHITE_DWARF
+        SystemCenterKind.BLACK_HOLE -> CompactStructureKind.BLACK_HOLE
+    }

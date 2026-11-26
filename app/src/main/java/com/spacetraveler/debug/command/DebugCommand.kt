@@ -336,6 +336,13 @@ sealed interface DebugCommand {
     data class SetTraceLog(val action: TraceLogAction) : DebugCommand
 
     /**
+     * 设置追踪通道掩码（`log all` / `log only flow,land`）。
+     *
+     * @param channels `null` = 全部通道；非空 = 只输出这些通道（空集合由解析器拒绝）
+     */
+    data class SetTraceChannels(val channels: Set<String>?) : DebugCommand
+
+    /**
      * 打一行 **T0 圆面图集** 的每槽统计（覆盖像素 / 实体像素 / 均色 / 行对比），不改任何东西。
      *
      * 验收 B1「四类圆面肉眼可分、各槽位都有像素」时用：空间层截图不可靠（KB C20），
@@ -835,6 +842,37 @@ sealed interface DebugCommand {
      * @param bodyIndex 星体表下标；越界时命令返回"失败：下标越界"
      */
     data class LockSystemBody(val bodyIndex: Int) : DebugCommand
+
+    /**
+     * 打印**当前锁定天体**在行星系里的位置，以及它是否落在自己的轨道上（`nav orbit`）。
+     *
+     * ## 为什么需要这条探针
+     *
+     * 窗外位置（`SystemSkyFromCruise` 的确定性方位角）与轨道线（`SystemOrbitRings`
+     * 的半长轴）是两段独立代码。改动其中一边、另一边没跟上时，画面现象是
+     * "黄线从行星旁边空过去"——但只看截图分不清是点错了还是线错了。
+     * 这条指令把画面用的位置与轨道定义当场对账（残差以 AU / 米给出）。
+     *
+     * 质量相近的多星系统里位置按"以主星为圆心"摆（`PlanetarySystem` 的已知近似），
+     * 此时不判定、只说明原因（负责人 2026-11-26 允许这种情况不画轨道）。
+     *
+     * 只读：不改锁定、不改船位、不写任何状态。
+     */
+    data object ProbeLockedBodyOrbit : DebugCommand
+
+    /**
+     * 打印**光球轮廓 vs 日冕内缘**的接缝读数（`star seam`）。
+     *
+     * ## 为什么需要这条探针
+     *
+     * 负责人 2026-11-26 贴出照片：近看时圆面外有一圈黑色边界。这条缝的宽度只有
+     * 圆面半径的 1% 量级（25° 圆面上约 4 px），截图里量不准、也算不出来 ——
+     * 它取决于两层各自按**自己深度**做的透视修正是否抵消了板子的 2% 前移。
+     *
+     * 这条指令把"轮廓的视半径"与"日冕内缘的视半径"当场对账，正数 = 压进去
+     * （有重叠、不会有黑边），负数 = 落到轮廓外（一定有黑边）。纯只读。
+     */
+    data object StarSeam : DebugCommand
 
     /**
      * 按**星图目标 id** 锁定一个跃迁目标（`warp lock <id>`）。
@@ -1543,6 +1581,22 @@ object ApplyProceduralSkyProbe : DebugCommand
     data object ClearEyeTrustDrop : DebugCommand
 
     /**
+     * 打一行**渲染分级**读数（`render tiers`）。
+     *
+     * 与 [RenderGazeStatus] 不是一件事：那个是舷窗活跃度档（A/B/C），
+     * 这个是七档渲染目标分级 + 分级装载队列。读数包含模式、主 / 次 / 背景数、
+     * 队列状态与帧预算 —— 判"是不是分级在起作用"只看这一行。
+     */
+    data object RenderTiersStatus : DebugCommand
+
+    /**
+     * 打开 / 关闭**渲染分级**（`render tiers on|off`，迁移开关，评审 R18）。
+     *
+     * @param enabled `true` = 新分级生效；`false` = 完整退回按角径单一判定的旧实现
+     */
+    data class SetRenderTiers(val enabled: Boolean) : DebugCommand
+
+    /**
      * 打一行注视分区读数（`render gaze`）。
      *
      * 读数包含：注视分区开关 / 半角 / 是否拿到眼动数据 / **平滑后**的注视方向 /
@@ -2019,6 +2073,8 @@ fun DebugCommand.describe(): String =
         is DebugCommand.Face -> "face ${target.name} 下标=$bodyIndex"
         DebugCommand.Status -> "status"
         is DebugCommand.SetTraceLog -> "log ${action.token}"
+        is DebugCommand.SetTraceChannels ->
+            if (channels == null) "log all" else "log only ${channels.joinToString(separator = ",")}"
         DebugCommand.DiscAtlasStatus -> "disc atlas"
         is DebugCommand.SetHomePanelVisible -> "panel ${if (visible) "show" else "hide"}"
         is DebugCommand.SetTabletVisible -> "tablet ${if (visible) "show" else "hide"}"
@@ -2076,6 +2132,8 @@ fun DebugCommand.describe(): String =
             }
         is DebugCommand.LockSystemBody ->
             "nav lock ${bodyIndex}"
+        DebugCommand.ProbeLockedBodyOrbit -> "nav orbit"
+        DebugCommand.StarSeam -> "star seam"
         is DebugCommand.SetNavSphereRadius ->
             String.format(Locale.US, "nav radius %.2fm", radiusM)
         is DebugCommand.SetNavTargetVisibleRange ->
@@ -2224,6 +2282,8 @@ fun DebugCommand.describe(): String =
         DebugCommand.DropEyeTrustSample -> "render trust drop"
         DebugCommand.ClearEyeTrustDrop -> "render trust ok"
         DebugCommand.RenderGazeStatus -> "render gaze"
+        DebugCommand.RenderTiersStatus -> "render tiers"
+        is DebugCommand.SetRenderTiers -> "render tiers ${if (enabled) "on" else "off"}"
         is DebugCommand.SetGazePartition -> "render gaze ${if (enabled) "on" else "off"}"
         is DebugCommand.SetGazeHalfAngle -> String.format(Locale.US, "render gaze %.1f°", degrees)
         is DebugCommand.SetVirtualBodies ->

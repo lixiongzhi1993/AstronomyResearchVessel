@@ -138,6 +138,10 @@ logcat 里是 `PORTHOLE-RENDER: 舷窗 id=1 窗面形态 -> DETACHED_GLASS` —�
 - 调试指令全集：`python tools/debug/send-command.ps1 "help"`
 - 星空专项筛帧：`tools/emulator/analyze_frames.py`（判据是「孤立亮点 + 深空黑」，
   只在验舷窗星空时用；通用取证不需要）
+- 舷窗「窗内是天空还是地形」：`tools/emulator/window_content_stats.py`
+  （**必须同机位**取 `porthole force room` / `force back` 两帧当窗面膜，再量测量帧：
+  亮度 / 暗像素 / 最大亮连通块 / 船艏转过 45° 后的旋转不变份额。判据口径见
+  `docs/bugs/BUG-0127-terrain-follows-warp.md` §6 第 6 条 —— 旧的「暗像素 ≥ 90%」不要再引用）
 - 飞船各区域（机腹 / 受光面 / 下半球）的单独读数：`tools/emulator/ship_belly_stats.py`
   （用「飞船层 on/off」+「平行光 on/off」两张差分切出机腹，再逐帧报均值；出舱机位下
   `surface world ship off` 会把引光柱一起收起，所以不能只用轮廓均值当机腹。

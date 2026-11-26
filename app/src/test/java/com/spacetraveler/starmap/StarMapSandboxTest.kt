@@ -309,33 +309,38 @@ class StarMapSandboxTest {
 
     // -------------------------------------------------------------- 交互状态
 
-    /** 锁定后禁止缩放（需求原文：目标锁定后星图无法放大和缩小）。 */
+    /**
+     * 锁定**也**能缩放（2026-11-27 星图导航联动起）。
+     *
+     * 旧需求是"锁定后星图无法放大和缩小"；联动引入后瞄准圈跟着"下一个航点"走，
+     * 不再靠冻结视角维持对齐，星图按"可以抓住的三维物体"对待 —— 玩家随时能放大。
+     */
     @Test
-    fun `锁定后不能缩放`() {
+    fun `锁定后仍可缩放`() {
         val catalog = syntheticCatalog()
         val locked = StarMapControls().copy(lockedId = "chart:group/1", lockedName = "星系群 PGC 1")
         val zoomed = locked.zoom(-2, catalog)
-        assertEquals(locked.view, zoomed.view)
-        assertTrue(zoomed.noticeText().contains("解锁"))
-        assertFalse(zoomed.canZoom)
+        assertTrue(zoomed.view.viewRadiusMpc < locked.view.viewRadiusMpc)
+        assertTrue(zoomed.canZoom)
+        assertEquals(locked.lockedId, zoomed.lockedId)
     }
 
     /**
-     * 锁定后不能拖动星图（负责人 2026-11-15 决定）。
+     * 锁定**也**能拖动星图（2026-11-27 星图导航联动起）。
      *
-     * 与「定位」同一条理由：移动焦点会让锁定目标与瞄准圈错位。
-     * 旋转**不受限制** —— 它绕焦点转，圈里咬住的东西不变。
+     * 与「定位」不同：定位会把焦点抢到飞船身上、把瞄准圈从目标挪开，所以仍锁着；
+     * 拖拽是玩家的主动操作，属于"抓住三维物体"的常规手势。
      */
     @Test
-    fun `锁定后不能平移星图`() {
+    fun `锁定后仍可平移星图`() {
         val locked = StarMapControls().copy(lockedId = "chart:group/1", lockedName = "星系群 PGC 1")
-        val blocked = locked.pan(rightMeters = 0.05, upMeters = 0.0, forwardMeters = 0.0)
-        assertEquals(locked.view, blocked.view)
-        assertTrue(blocked.noticeText().contains("解锁"))
-        assertFalse(blocked.canPan)
+        val panned = locked.pan(rightMeters = 0.05, upMeters = 0.0, forwardMeters = 0.0)
+        assertTrue(panned.view != locked.view)
+        assertTrue(panned.canPan)
+        assertEquals(locked.lockedId, panned.lockedId)
         // 旋转仍可用
         assertTrue(locked.orbit(0.2, 0.0).view != locked.view)
-        // 未锁定时平移照常生效（守锁不能顺手把功能关掉）
+        // 未锁定时平移照常生效
         val free = StarMapControls()
         assertTrue(free.pan(0.05, 0.0, 0.0).view != free.view)
         assertTrue(free.canPan)

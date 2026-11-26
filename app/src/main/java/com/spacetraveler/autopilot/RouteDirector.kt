@@ -90,7 +90,7 @@ enum class RouteEventKind {
  * @param ship 飞船操作接口（唯一通道；通常外面还套着 [DockedShipOperations]）
  * @param seekTimeoutSeconds 等"已到航点上空"的上限（秒）
  * @param siteTimeoutSeconds 等"脚下可请求 + 产品受理"的上限（秒）
- * @param descentTimeoutSeconds 等"产品报停靠"的上限（秒）；超时即中止接近并跳过该航点
+ * @param descentTimeoutSeconds 等"产品报停靠"的**无进展**上限（秒）；超时即中止接近并结束航线
  * @param takeoffTimeoutSeconds 等"起飞到位"的上限（秒）；超时即结束航线（那一站已停靠成功）
  */
 class RouteDirector(
@@ -126,8 +126,17 @@ class RouteDirector(
     /** 产品最近一次拒绝 / 暂不可请求的**具体**原因；超时跳过时原样记进事件。 */
     private var lastLandingRejectReason: LandingRejectReason? = null
 
-    /** 当前航点已经在 [RouteRunPhase.DESCENDING] 里等了多少秒。 */
+    /** 当前航点已经在 [RouteRunPhase.DESCENDING] 里**没有进展**地等了多少秒。 */
     private var descentElapsedSeconds: Double = 0.0
+
+    /**
+     * 下降段"上一次判定为有进展"时的落点横距（米）；`+Inf` = 还没有有效读数。
+     *
+     * 与 [seekProgressDistanceAu] 同一套方法：横距比它再缩 [DESCENT_PROGRESS_FRACTION]
+     * 就把无进展计时清零。这样超时的含义是"产品卡住了"，而不是"这段路本来就要走很久"——
+     * 低空对准 2 190 km 时要 274 s，旧口径的 240 s 总时长会把正常航段判成卡住（BUG-0197）。
+     */
+    private var descentProgressErrorM: Double = Double.POSITIVE_INFINITY
 
     /** 当前航点已经在 [RouteRunPhase.TAKING_OFF] 里等了多少秒。 */
     private var takeoffElapsedSeconds: Double = 0.0
@@ -148,6 +157,7 @@ class RouteDirector(
         landingRetriesForIndex = 0
         lastLandingRejectReason = null
         descentElapsedSeconds = 0.0
+        descentProgressErrorM = Double.POSITIVE_INFINITY
         takeoffElapsedSeconds = 0.0
         return runner.start()
     }
@@ -167,6 +177,7 @@ class RouteDirector(
         landingRetriesForIndex = 0
         lastLandingRejectReason = null
         descentElapsedSeconds = 0.0
+        descentProgressErrorM = Double.POSITIVE_INFINITY
         takeoffElapsedSeconds = 0.0
     }
 
@@ -319,6 +330,7 @@ class RouteDirector(
                     landingRetriesForIndex = 0
                     lastLandingRejectReason = null
                     descentElapsedSeconds = 0.0
+                    descentProgressErrorM = Double.POSITIVE_INFINITY
                     events +=
                         event(
                             RouteEventKind.LANDING_REQUESTED,
@@ -419,11 +431,34 @@ class RouteDirector(
             events += event(RouteEventKind.SKIPPED, target, index, RouteSkipReason.APPROACH_ABORTED)
             return
         }
+        // 进展判据（BUG-0197）：横距再缩 [DESCENT_PROGRESS_FRACTION] 就清零无进展计时。
+        // 低空对准的绝对时长由"横距 ÷ 扫掠上限"决定，可以远超一个固定总时长；
+        // 但**卡住**（产品停在某一段不动）仍然必须能被这个上限抓到。
+        val alignErrorM = telemetry.alignErrorM
+        if (alignErrorM.isFinite() && alignErrorM > 0.0) {
+            if (!descentProgressErrorM.isFinite() ||
+                alignErrorM < descentProgressErrorM * (1.0 - DESCENT_PROGRESS_FRACTION)
+            ) {
+                descentProgressErrorM = alignErrorM
+                descentElapsedSeconds = 0.0
+            }
+        }
         descentElapsedSeconds += deltaSeconds
         if (descentElapsedSeconds >= descentTimeoutSeconds) {
+            // 先中止接近再结束航线：否则船会停在下降剖面里，而航线已经报"结束"。
             ship.abortLanding()
-            runner.noteDescentAborted(RouteSkipReason.DESCENT_TIMEOUT)
-            events += event(RouteEventKind.SKIPPED, target, index, RouteSkipReason.DESCENT_TIMEOUT)
+            // **不跳过**：这一站确实没落到，航线也不该假装还有下一步可走（BUG-0197）。
+            runner.noteDescentTimeout(RouteSkipReason.DESCENT_TIMEOUT)
+            events +=
+                event(
+                    RouteEventKind.ROUTE_ABORTED,
+                    target,
+                    index,
+                    RouteSkipReason.DESCENT_TIMEOUT,
+                    altitudeM = telemetry.altitudeM,
+                )
+            descentElapsedSeconds = 0.0
+            descentProgressErrorM = Double.POSITIVE_INFINITY
         }
     }
 
@@ -519,14 +554,28 @@ class RouteDirector(
         const val DEFAULT_SITE_TIMEOUT_SECONDS: Double = 30.0
 
         /**
-         * 等"产品报停靠"的上限（秒）。
+         * 下降段算作"有进展"的最小横距改善比例：横距缩 5% 即清零无进展计时。
          *
-         * 取 240 s。A2 起地表接近的 `APPROACH` 段从**接近壳**（地球约 311 km 高度）开始，
-         * 按 `ReactionSpeedLaw`（`v = max(h/5, 1 m/s)`）算：300 km → 200 m 约 60 s，
-         * 之后 `SCAN` 最多 60 s、`DESCENT` 约 23 s，最坏 143 s。旧值 120 s 会在
-         * "高空进入 + 扫描满一分钟"这条最坏路径上把**正常**的接近误判成停住，
-         * 于是中止一次接近并跳过该航点（与 A4 的失败判据正好相反）。
-         * 超时**不是**失败判据，而是"产品停住了"的兜底：先中止接近再跳过该航点。
+         * 取 5%（比 [SEEK_PROGRESS_FRACTION] 的 1% 宽）：横距的收敛在低空是**匀速**
+         * （扫掠上限是常数），1% 在 2 190 km 上是 21.9 km、在 36 km/s 下每 0.6 s 就触发一次，
+         * 计时器几乎没有机会累加；5% 给"每 3 s 一次"的量级，既不漏卡死、也不至于把
+         * 一次正常的帧抖动当成进展。
+         */
+        private const val DESCENT_PROGRESS_FRACTION: Double = 0.05
+
+        /**
+         * 等"产品报停靠"的**无进展**上限（秒）。
+         *
+         * 2026-11-25（BUG-0197）起它不再表示"这一段总共允许多久"：每帧比较
+         * [ShipTelemetry.alignErrorM]，横距缩 [DESCENT_PROGRESS_FRACTION] 就清零计时。
+         * 原因是横移的时长由"横距 ÷ 扫掠上限"决定，而扫掠上限**随高度变**：500 m 高度上
+         * 2 190 km 要 274 s，比旧的 240 s 总时长还长，于是正常航段被判成卡住。
+         *
+         * 取值仍为 240 s：它现在只兜"产品停在某一段不动"（卡住 / 目标地形丢了），
+         * 而正常最坏路径（300 km → 200 m 约 60 s + 扫描 60 s + 下降 23 s ≈ 143 s）有 1.7 倍余量。
+         *
+         * 超时的后果也改了：**中止接近 + 结束航线**（`ROUTE_ABORTED` + `abortReason`），
+         * 不再"跳过该航点继续下一点"—— 后者会报 `FINISHED + 跳过=1`，与"船还在空中"的事实相反。
          */
         const val DEFAULT_DESCENT_TIMEOUT_SECONDS: Double = 240.0
 

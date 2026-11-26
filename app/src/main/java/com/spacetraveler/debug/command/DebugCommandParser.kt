@@ -67,7 +67,7 @@ object DebugCommandParser {
         SpaceTraveler 调试指令（仅可调试包；指令下发后在下一帧执行，结果同步回在 HTTP 响应里）
           help                     显示本帮助
           status                   打一行当前状态（档位 / 速度 / 船位 / 干扰 / 锥 / 天体数）
-          log [on|off|status|reset] 飞行追踪日志开关 / 读数 / 清计数（默认关；探针见 docs/design/flight-trace.md）
+          log [on|off|status|reset|all|only <通道>] 飞行追踪日志开关 / 读数 / 通道掩码（默认关；探针见 docs/design/log-probe-system.md）
           disc [atlas]             打一行 T0 圆面图集的每槽统计（覆盖 / 实体 / 均色 / 条带对比）
           planet <半角°> [行星下标] 摆到某颗行星近旁（半角是行星的物理半角；缺省取最外侧行星）
           land <高度m> [行星下标]   摆到某颗行星表面上方指定高度（贴地；半角按 R/(R+h) 反解）
@@ -167,12 +167,14 @@ object DebugCommandParser {
           room retry               重扫房间（等同平板失败态点「重新扫描」；扫描中会忽略）
           room demo                进入演示房间（等同平板失败态点「使用演示房间」；不读不写舷窗存档）
           starmap [status]         打一行沙盘读数（锚点 / 桌子与模型半径 / 壳半径与不透明度 / 各构件位置与可见性）
-          starmap layer <table|ring|tier|dots|shell|ship> <on|off>  单独显隐一层（截图 A/B 用）
+          starmap layer <table|ring|tier|dots|shell|ship|waypoints> <on|off>  单独显隐一层（截图 A/B 用）
           starmap place <x> <y> <z>  把整个沙盘搬到 Stage 某点（摆位试验用）
           starmap view <Mpc>       直接设定视半径（例：`starmap view 0.2` 进入星系层；不受锁定限制）
           starmap orbit <偏航°> <俯仰°>  转动星图（例：`starmap orbit 40 20`；面板旋转轮的调试入口）
           render tier              打一行活跃度分级读数（阈值 / 强制档 / 每窗档位与夹角）
           render tier force <a|b|c|auto>  强制活跃度档（a=注视区 b=边缘 c=休眠 auto=按头朝向）
+          render tiers [on|off|auto|status]  渲染目标分级（七档 POINT…WORLD + 分级装载）的读数与开关
+                            多一个 s 的那条管**天体画到哪一档**；`off` 退回按角径单一判定
           render gaze              打一行注视分区读数（开关 / 半角 / 平滑方向 / 每窗档位）
           render gaze <on|off>     打开 / 关闭注视分区（与平板设置同一条写路径）
           render gaze <半角>       改注视区半角（度，5–30，例如 `render gaze 8`）
@@ -212,7 +214,7 @@ object DebugCommandParser {
      * @return 三种结果之一，**不抛异常**
      */
     fun parse(text: String): DebugCommandParseResult {
-        val tokens = text.trim().split(WHITESPACE).filter { it.isNotEmpty() }
+        val tokens = tokenize(text.trim())
         if (tokens.isEmpty()) return DebugCommandParseResult.Help
         val verb = tokens[0].lowercase(Locale.US)
         val args = tokens.drop(1)
@@ -302,31 +304,66 @@ object DebugCommandParser {
     }
 
     /**
-     * `log` / `log on|off|status|reset`：飞行追踪日志的开关与读数。
+     * `log` / `log on|off|status|reset|all|only <通道>`：飞行追踪日志的开关、读数与通道掩码。
      *
      * 无参数等价于 `log status`。中文别名（开 / 关 / 清零）与英文等价 —— 调试时
      * 手敲中文比切输入法更快，但脚本里仍应写英文。
      *
+     * 通道掩码让一次取证只留要判的段：`log only flow,gate,render` 之后
+     * 导航球 1 Hz 采样与窗口倒计时都不会把流程证据淹掉。`log all` 恢复全通道。
+     *
      * @param args `log` 之后的参数
      */
     private fun parseTraceLog(args: List<String>): DebugCommandParseResult {
+        val first = args.firstOrNull()?.lowercase(Locale.US)
+        // `log only flow,land` / `log only flow land` 两种写法都接受（手敲与脚本各一种）
+        if (first == "only" || first == "仅") {
+            val tokens =
+                args.drop(1)
+                    .flatMap { it.split(',', '，') }
+                    .map { it.trim().uppercase(Locale.US) }
+                    .filter { it.isNotEmpty() }
+            if (tokens.isEmpty()) {
+                return DebugCommandParseResult.Rejected(
+                    "`log only` 需要至少一个通道：${traceChannelTokens().joinToString(separator = ",")}",
+                )
+            }
+            val unknown = tokens.filter { it !in traceChannelTokens() }
+            if (unknown.isNotEmpty()) {
+                return DebugCommandParseResult.Rejected(
+                    "不认识的追踪通道「${unknown.joinToString(separator = ",")}」" +
+                        "（支持 ${traceChannelTokens().joinToString(separator = ",")}）",
+                )
+            }
+            return DebugCommandParseResult.Accepted(
+                DebugCommand.SetTraceChannels(tokens.toSet()),
+            )
+        }
+        if (first == "all" || first == "全部") {
+            if (args.size > 1) return DebugCommandParseResult.Rejected("`log all` 不接受多余参数")
+            return DebugCommandParseResult.Accepted(DebugCommand.SetTraceChannels(null))
+        }
         if (args.size > 1) {
             return DebugCommandParseResult.Rejected(
-                "`log` 最多一个参数：on / off / status / reset",
+                "`log` 最多一个参数：on / off / status / reset / all / only <通道>",
             )
         }
         val action =
-            when (args.firstOrNull()?.lowercase(Locale.US)) {
+            when (first) {
                 null, "", "status", "状态" -> TraceLogAction.STATUS
                 "on", "开" -> TraceLogAction.ON
                 "off", "关" -> TraceLogAction.OFF
                 "reset", "清零" -> TraceLogAction.RESET
                 else -> return DebugCommandParseResult.Rejected(
-                    "不认识的 log 子指令「${args[0]}」（支持 on / off / status / reset）",
+                    "不认识的 log 子指令「${args[0]}」（支持 on / off / status / reset / all / only）",
                 )
             }
         return DebugCommandParseResult.Accepted(DebugCommand.SetTraceLog(action))
     }
+
+    /** 可用的追踪通道令牌（与 [com.spacetraveler.trace.TraceChannel] 一一对应）。 */
+    private fun traceChannelTokens(): List<String> =
+        com.spacetraveler.trace.TraceChannel.entries.map { it.label }
 
     /**
      * `light` / `light status` / `light intensity <0..8|auto>` / `light dir <方位°> <仰角°|auto>`：
@@ -474,13 +511,15 @@ object DebugCommandParser {
         val first = args.firstOrNull()?.lowercase(Locale.US)
             ?: return DebugCommandParseResult.Rejected(
                 "render 需要子指令：`render tier` / `render tier force <a|b|c|auto>` / " +
+                    "`render tiers [on|off|auto|status]` / " +
                     "`render gaze` / `render gaze on|off` / `render gaze <半角>`",
             )
         if (first == "gaze") return parseRenderGaze(args)
         if (first == "trust") return parseRenderTrust(args)
+        if (first == "tiers") return parseRenderTiers(args)
         if (first != "tier") {
             return DebugCommandParseResult.Rejected(
-                "不认识的 render 子指令「$first」（支持 `tier`、`gaze` 与 `trust`）",
+                "不认识的 render 子指令「$first」（支持 `tier`、`tiers`、`gaze` 与 `trust`）",
             )
         }
         if (args.size == 1) return DebugCommandParseResult.Accepted(DebugCommand.RenderTierStatus)
@@ -503,6 +542,41 @@ object DebugCommandParser {
                     )
             }
         return DebugCommandParseResult.Accepted(DebugCommand.ForceWindowActivityTier(tier))
+    }
+
+    /**
+     * `render tiers` / `render tiers on|off|auto`：**渲染分级**（不是窗口活跃度档）的读数与开关。
+     *
+     * ## 与 `render tier` 的区别（只差一个 s，别混）
+     *
+     * | 指令 | 管什么 |
+     * | --- | --- |
+     * | `render tier force a|b|c|auto` | 舷窗活跃度档（ADR-0017，按注视方向关 Portal） |
+     * | `render tiers on|off|auto` | 渲染目标分级（七档 `POINT…WORLD` + 分级装载） |
+     *
+     * 开关只接受 `on` / `off` / `auto` 三个值，不给"只对某个天体生效"这种粒度：
+     * 迁移开关的意义是**整条新判据能一键退回去**（评审 R18），有粒度就退不干净。
+     * 裸发 `render tiers` 与 `render tiers status` 等价（都只读）；`status` 也接受，
+     * 因为本项目其它读数指令（`tier status` / `log status`）都是这个写法，
+     * 少这一个词就会出现"照着别处的习惯敲，结果被拒"的落差（2026-11-26 实测踩到）。
+     *
+     * @param args `render` 之后的参数（`args[0]` 一定是 `tiers`）
+     */
+    private fun parseRenderTiers(args: List<String>): DebugCommandParseResult {
+        val value = args.getOrNull(1)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.RenderTiersStatus)
+        if (args.size > 2) {
+            return DebugCommandParseResult.Rejected("render tiers 只接受一个参数（on / off / auto / status）")
+        }
+        return when (value) {
+            "on", "auto", "开", "自动" -> DebugCommandParseResult.Accepted(DebugCommand.SetRenderTiers(true))
+            "off", "关", "旧" -> DebugCommandParseResult.Accepted(DebugCommand.SetRenderTiers(false))
+            "status", "读", "状态" -> DebugCommandParseResult.Accepted(DebugCommand.RenderTiersStatus)
+            else ->
+                DebugCommandParseResult.Rejected(
+                    "render tiers 只接受 on / off / auto / status（收到「$value」）",
+                )
+        }
     }
 
     /**
@@ -943,6 +1017,11 @@ object DebugCommandParser {
     }
 
     private fun parseStar(args: List<String>): DebugCommandParseResult {
+        // `star seam`：接缝读数探针（只读）。放在距离解析之前，否则 "seam" 会被当成非法距离。
+        if (args.firstOrNull()?.equals("seam", ignoreCase = true) == true) {
+            return rejectExtraArgs("star seam", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.StarSeam)
+        }
         val distance = args.getOrNull(0)?.toDoubleOrNull()
             ?: return DebugCommandParseResult.Rejected(
                 "star 需要距离（AU），例如 `star 0.0103`",
@@ -1465,6 +1544,10 @@ object DebugCommandParser {
                 }
                 DebugCommandParseResult.Accepted(DebugCommand.LockSystemBody(bodyIndex = index))
             }
+            "orbit", "probe" -> {
+                rejectExtraArgs("nav orbit", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.ProbeLockedBodyOrbit)
+            }
             "target", "goal" -> parseNavTarget(rest)
             "lines", "line" -> {
                 val flag = rest.getOrNull(0)?.lowercase(Locale.US)
@@ -1500,6 +1583,7 @@ object DebugCommandParser {
             }
             else -> DebugCommandParseResult.Rejected(
                 "不认识的 nav 子指令「$action」（支持 status / radius <米> / " +
+                    "orbit / " +
                     "lines on|off|auto / " +
                     "anchor show|hide|place [米]|pos <x> <y> <z>|rot <方位°> <俯仰°> <滚转°>|grab|release / " +
                     "target visible <度>|preview on|off / " +
@@ -3696,5 +3780,40 @@ object DebugCommandParser {
             "腿" to "J_Bip_L_UpperLeg",
         )
 
-    private val WHITESPACE = Regex("\\s+")
+    /**
+     * 按空白分词，但允许用**成对引号**把含空格的参数包成一个 token。
+     *
+     * 为什么需要：母星系返航目标的 id 是 `galaxy:Milky Way`（星系名本身带空格）。
+     * 旧实现按空白硬切，`warp lock galaxy:Milky Way` 会被拆成两个参数而拒绝，
+     * 结果"从别的星系飞回太阳系"在调试通道里只能改用 `target lock 太阳` 绕过
+     * （2026-11-25 模拟器实测，见 `docs/bugs/BUG-0195-warp-lock-cannot-express-space-id.md`）。
+     *
+     * 规则：
+     * - `"..."` 与 `'...'` 都支持，引号本身不进 token；
+     * - 引号内的空白保留；
+     * - **引用未闭合**时不抛异常：已积累的内容按一个 token 收下（保持"解析器不失败"的旧约定）。
+     *
+     * @param text 已 trim 的指令原文
+     * @return 分词结果；不会有空 token
+     */
+    private fun tokenize(text: String): List<String> {
+        val tokens = ArrayList<String>()
+        val current = StringBuilder()
+        var quote: Char? = null
+        for (character in text) {
+            when {
+                quote != null -> if (character == quote) quote = null else current.append(character)
+                character == '"' || character == '\'' -> quote = character
+                character.isWhitespace() -> {
+                    if (current.isNotEmpty()) {
+                        tokens.add(current.toString())
+                        current.clear()
+                    }
+                }
+                else -> current.append(character)
+            }
+        }
+        if (current.isNotEmpty()) tokens.add(current.toString())
+        return tokens
+    }
 }

@@ -36,7 +36,7 @@ data class StarGlare(
  * | --- | --- | --- |
  * | 远（恒星的双眼视差不可分辨） | 一个圆形**平面**光源，比真实角径大一圈 | [GLARE_FLOOR_HALF_ANGLE_DEG] 主导 |
  * | 中（接近中） | 光源**放大、变暗**，边缘开始看出球面 | Θ 随 θ 增大，亮度按 1/Θ² 掉 |
- * | 近 | 眩光消失，直接看见恒星表面纹理 | 亮度 < [HIDE_BELOW_BRIGHTNESS] ⇒ 返回 `null` |
+ * | 近 | 只剩恒星表面纹理，外晕褪到看不见 | 2°–[HANDOFF_HALF_ANGLE_DEG] 平滑淡出，表面亮度另按 `StarExposure` 降档 |
  *
  * ## 为什么是 `Θ = √(θ² + G²)` 与 `L = (G/Θ)²`
  *
@@ -51,9 +51,11 @@ data class StarGlare(
  * ## 与 3D 恒星球的交接
  *
  * 恒星角径超过 `SPHERE_STAR_MIN_HALF_ANGLE_DEG = 2°` 时，渲染层换成真正的 3D 恒星球
- * （`PortholeSpace.showCenterBodySphere`）。眩光层必须在**同一处**退场，否则换球那一帧
- * 会出现"亮点没了 / 亮点突然出现"的跳变。所以亮度里乘一个按 θ 的交叉淡出因子，
- * 让它在 [HANDOFF_START_FRACTION] × 交接角 到 交接角 之间平滑归零。
+ * （`PortholeSpace.showCenterBodySphere`）。眩光**不会**因此消失：它是独立的一层，
+ * 光斑半角 `Θ = √(θ² + G²)` 永远 ≥ 恒星真实角径（所以"填满整个恒星"），
+ * 亮度按 `(G/Θ)²` 随角径继续下降。交接带内（2°–6°）它只剩一圈很淡的外晕，
+ * 到 [HANDOFF_HALF_ANGLE_DEG] 才平滑归零 —— 2026-11-26 之前它在 2° 就归零，
+ * 于是"远看发光、近看没有光晕"之间是一刀切的，负责人报的就是这个跳变感。
  */
 object StarGlareModel {
 
@@ -69,33 +71,70 @@ object StarGlareModel {
     /**
      * 低于这个亮度直接不画。
      *
-     * 0.04：模型在 Θ ≈ 4°（相当于太阳 0.07 AU ≈ 1 000 万 km）处降到这个值，
-     * 而 3D 恒星球在 2° 就接手了 —— 所以眩光实际上是在交接淡出里消失的，
-     * 这个阈值只是"万一交叉淡出没生效"时的兜底。
+     * 0.01：1% 的加法白光叠在恒星轮廓上肉眼不可分辨，所以在这里收掉不会看到"亮点没了"。
+     * 旧值 0.04 会让眩光在两个交接判据（亮度阈值 / 交接淡出）里**先撞上哪个就断在哪个**，
+     * 实测断点落在 4° 附近 —— 表现为"星越大、外晕越突然消失"。
      */
-    const val HIDE_BELOW_BRIGHTNESS = 0.04f
+    const val HIDE_BELOW_BRIGHTNESS = 0.01f
 
     /**
      * 交接淡出的起点占交接角的比例。
      *
-     * 0.6：从 1.2° 开始压暗，到 2° 归零，给出约 1.2° 的过渡带（舷窗上约 24 px）。
+     * 0.6：从 3.6° 开始压暗，到 6° 归零，给出约 2.4° 的过渡带（舷窗上约 48 px）。
      */
     const val HANDOFF_START_FRACTION = 0.6f
 
     /**
-     * 算一颗中央恒星的眩光。
+     * 眩光完全退场的半角（度）。
+     *
+     * 6°：恒星在舷窗里已经占满视野的三分之一，此时光照自适应基本到位（表面纹理是主角），
+     * 再保留外晕只会让米粒发灰。**必须 ≥ `SPHERE_STAR_MIN_HALF_ANGLE_DEG`（2°）**，
+     * 否则一换 3D 球眩光就断（那正是 2026-11-26 之前的写法）。
+     */
+    const val HANDOFF_HALF_ANGLE_DEG = 6f
+
+    /**
+     * 算一颗中央恒星的眩光（按**色温**上色）。
      *
      * @param physicalHalfAngleDeg 恒星**真实**角半径（度，= `asin(R/d)`，来自 `SkyBody.halfAngleDegrees`）
      * @param temperatureK 色温（K），用来给光斑上色；≤ 0 时按太阳 5 778 K 处理
-     * @param handoffHalfAngleDeg 交给 3D 恒星球的角径（度），默认与渲染层的 2° 一致
+     * @param handoffHalfAngleDeg 眩光退场的角径（度），默认 [HANDOFF_HALF_ANGLE_DEG]
      * @return 眩光；亮度已低到不值得画时返回 `null`
      */
     fun glareOf(
         physicalHalfAngleDeg: Float,
         temperatureK: Float,
-        handoffHalfAngleDeg: Float = 2f,
+        handoffHalfAngleDeg: Float = HANDOFF_HALF_ANGLE_DEG,
+    ): StarGlare? {
+        val (red, green, blue) = kelvinToRgb(max(temperatureK, 1f))
+        return glareOfBody(physicalHalfAngleDeg, red, green, blue, handoffHalfAngleDeg)
+    }
+
+    /**
+     * 算一颗中央恒星的眩光（按**窗外那一帧的顶点色**上色）。
+     *
+     * ## 为什么要有这个版本
+     *
+     * 窗外 impostor 的颜色来自 `SkyBody` 的顶点色（生产者已经乘过亮度），
+     * 眩光必须盖在**同一颗、同一种颜色**上 —— 再按色温推一次颜色就是第二个数据源，
+     * 冷星 / 双色星上会出现"本体偏黄、光晕偏白"（与 BUG-0057 同一族错误）。
+     *
+     * @param physicalHalfAngleDeg 恒星真实角半径（度）
+     * @param red 恒星顶点色 R（0..1，已含亮度）
+     * @param green 恒星顶点色 G
+     * @param blue 恒星顶点色 B
+     * @param handoffHalfAngleDeg 眩光退场的角径（度），默认 [HANDOFF_HALF_ANGLE_DEG]
+     * @return 眩光；亮度已低到不值得画时返回 `null`
+     */
+    fun glareOfBody(
+        physicalHalfAngleDeg: Float,
+        red: Float,
+        green: Float,
+        blue: Float,
+        handoffHalfAngleDeg: Float = HANDOFF_HALF_ANGLE_DEG,
     ): StarGlare? {
         if (!(physicalHalfAngleDeg > 0f)) return null
+        if (!red.isFinite() || !green.isFinite() || !blue.isFinite()) return null
         val theta = physicalHalfAngleDeg
         val floor = GLARE_FLOOR_HALF_ANGLE_DEG
         // 恒星光通量守恒：总亮度 × 面积 = 常数（常数取 G²）
@@ -104,14 +143,13 @@ object StarGlareModel {
         val handoffFade = 1f - smoothStep(HANDOFF_START_FRACTION * handoffHalfAngleDeg, handoffHalfAngleDeg, theta)
         val brightness = fluxBrightness * handoffFade
         if (brightness < HIDE_BELOW_BRIGHTNESS || handoffFade <= 0f) return null
-        val (red, green, blue) = kelvinToRgb(max(temperatureK, 1f))
         // 光斑颜色 = 恒星光色，亮度压到 0..1；越靠近越暗（同一份光摊到更大面积上）
         val tint = brightness.coerceIn(0f, 1f)
         return StarGlare(
             halfAngleDegrees = widened.coerceAtLeast(theta),
-            red = red * tint,
-            green = green * tint,
-            blue = blue * tint,
+            red = red.coerceIn(0f, 1f) * tint,
+            green = green.coerceIn(0f, 1f) * tint,
+            blue = blue.coerceIn(0f, 1f) * tint,
         )
     }
 

@@ -19,8 +19,9 @@ import com.spacetraveler.universe.WarpTarget
  * | [notice] | 一行给玩家看的结果（结构化：已锁定 / 已复位 / 被拒…） | 上面两条路径 |
  *
  * **锁定不改变视角**：锁定只是记住"圈里咬住的那个目标"，星图停住不动，
- * 玩家才能看清自己锁了什么。锁定期间**缩放 / 平移 / 定位 / 复位全部不可用**
- * （任何移动焦点的操作都会让目标与瞄准圈错位），只有旋转仍可用。
+ * 玩家才能看清自己锁了什么。锁定期间**缩放 / 平移 / 旋转全部可用**
+ * （2026-11-27 星图导航联动起：星图按"可抓住的三维物体"对待，瞄准圈跟着下一个航点走），
+ * 只有「定位飞船」「复位」仍被禁用 —— 它们会把焦点从锁定目标上抢走。
  *
  * @param view 当前视角
  * @param lockedId 已锁定的目标 id（`chart:group/<PGC>[/g0[/s<n>]]`）；`null` = 未锁定
@@ -35,7 +36,7 @@ data class StarMapControls(
     val notice: StarMapMessage? = null,
 ) {
 
-    /** 是否已锁定。锁定期间禁止缩放（需求原文第 2 条）。 */
+    /** 是否已锁定。锁定期间仍可缩放 / 平移 / 旋转（2026-11-27 起，见 [canZoom]）。 */
     val isLocked: Boolean get() = lockedId != null
 
     /** 当前的瞄准圈读数（冻结的纯函数，不在状态里缓存）。 */
@@ -44,11 +45,18 @@ data class StarMapControls(
     /** 「锁定」按钮此刻能不能点：未锁定且圈里咬住了东西。 */
     fun canLock(catalog: ChartCatalog): Boolean = !isLocked && reading(catalog).isLockable
 
-    /** 缩放是否可用：锁定后一律不可用。 */
-    val canZoom: Boolean get() = !isLocked
+    /**
+     * 缩放是否可用。
+     *
+     * **2026-11-27 起锁定也允许缩放**（在此之前一律禁用）。原因：星图导航联动会由程序
+     * 驱动"平移 + 放大"，而需求同时要求"星图模拟一个可以任意拖拽平移/旋转/缩放的
+     * 3 维物体" —— 玩家抓住星图就该能缩放。旧规则的存在理由是"移动焦点会让锁定目标
+     * 与瞄准圈错位"；联动引入后瞄准圈本来就跟着"下一个航点"走，不再靠冻结视角维持对齐。
+     */
+    val canZoom: Boolean get() = true
 
-    /** 平移（拖动星图）是否可用：锁定后不可用，与缩放 / 定位 / 复位同一口径。 */
-    val canPan: Boolean get() = !isLocked
+    /** 平移（拖动星图）是否可用。与 [canZoom] 同一条（2026-11-27 起锁定也可用）。 */
+    val canPan: Boolean get() = true
 
     /** 「定位飞船」可用条件：未锁定，且知道飞船位置（调用方传 `null` 表示不知道）。 */
     fun canLocateShip(shipWorldMpc: ChartVector?): Boolean = !isLocked && shipWorldMpc != null
@@ -59,15 +67,14 @@ data class StarMapControls(
     /**
      * 缩放 [steps] 格（正 = 往外拉远）。
      *
-     * 锁定时是**空操作**：需求要求"目标锁定后星图无法放大和缩小"，
-     * 而且必须给出提示，否则玩家会以为按钮坏了。
+     * 锁定期间同样生效（2026-11-27 设计变更，见 [canZoom]）：星图是一个可抓住的三维物体，
+     * 玩家任何时候都能放大 / 缩小。程序的联动动画会先被取消（调用方负责）。
      *
      * @param steps 滚轮格数（-6..6）
      * @param catalog 星系群表（算缩放下限要用它）
      */
     fun zoom(steps: Int, catalog: ChartCatalog): StarMapControls {
         if (steps == 0) return this
-        if (isLocked) return copy(notice = StarMapMessage.ZoomBlocked(lockedName))
         val unclamped = view.zoomedBy(steps, StarMapScale.MIN_VIEW_MPC)
         val focus = StarMapScale.presentedFocus(catalog, unclamped.focusMpc, unclamped.viewRadiusMpc)
         val floor = StarMapScale.zoomFloorMpc(catalog, focus)
@@ -103,12 +110,13 @@ data class StarMapControls(
     }
 
     /**
-     * 平移瞄准圈。三个方向都是**沙盘米**（触摸盘给的位移），这里换成世界 Mpc。
+     * 平移瞄准圈。三个方向都是**沙盘米**（触摸盘 / 手柄给的位移），这里换成世界 Mpc。
      *
      * 正 [rightMeters] = 焦点往画面右侧走（内容看起来向左滑），
      * 与"按住地图往左拖"一致。
      *
-     * **锁定时是空操作**（负责人 2026-11-15 决定），只留一句提示。
+     * **锁定期间同样生效**（2026-11-27 设计变更，见 [canPan]）：玩家抓住星图就能拖。
+     * 旋转本来就一直可用。
      *
      * @param rightMeters 右方向位移（米）
      * @param upMeters 上方向位移（米）
@@ -116,11 +124,33 @@ data class StarMapControls(
      */
     fun pan(rightMeters: Double, upMeters: Double, forwardMeters: Double): StarMapControls {
         if (rightMeters == 0.0 && upMeters == 0.0 && forwardMeters == 0.0) return this
-        // 锁定时禁止移动焦点（与「定位」同一条理由：目标会与瞄准圈错位）。
-        // 旋转仍允许：绕焦点转，圈里咬住的东西不变。
-        if (isLocked) return copy(notice = StarMapMessage.PanBlocked(lockedName))
         val scale = StarMapSandbox.worldLengthMpc(1.0, view)
         val next = view.panned(rightMeters * scale, upMeters * scale, forwardMeters * scale)
+        return copy(view = next)
+    }
+
+    /**
+     * 按倍率缩放（手柄捏合 / 联动用，连续量）。
+     *
+     * 与 [zoom] 的差别：不看滚轮格数、也不做 `presentedFocus` 的"落到最近恒星"吸附 ——
+     * 捏合是连续手势，吸附会让画面在手心里跳。下限仍是 [StarMapScale.zoomFloorMpc]。
+     *
+     * @param radiusFactor 视半径倍率，`> 1` = 放远（画面变小）
+     * @param catalog 星系群表（算缩放下限要用它）
+     */
+    fun pinchZoom(radiusFactor: Double, catalog: ChartCatalog): StarMapControls {
+        if (!radiusFactor.isFinite() || radiusFactor == 1.0) return this
+        val floor = StarMapScale.zoomFloorMpc(catalog, view.focusMpc)
+        val next = view.zoomedByFactor(radiusFactor, floor)
+        if (next == view) {
+            return copy(
+                notice = if (radiusFactor > 1.0) {
+                    StarMapMessage.ZoomAtFarthest
+                } else {
+                    StarMapMessage.ZoomAtNearest
+                },
+            )
+        }
         return copy(view = next)
     }
 

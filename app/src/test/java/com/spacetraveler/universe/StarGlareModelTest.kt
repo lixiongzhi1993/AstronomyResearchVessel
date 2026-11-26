@@ -75,20 +75,45 @@ class StarGlareModelTest {
     }
 
     @Test
-    fun `角径进入三地球交接区就消失`() {
-        val justBefore = StarGlareModel.glareOf(1.0f, sunKelvin)
-        val atHandoff = StarGlareModel.glareOf(2.0f, sunKelvin)
-        val pastHandoff = StarGlareModel.glareOf(3.0f, sunKelvin)
-        assertNotNull("1° 时还要画（3D 球还没接手）", justBefore)
-        assertNull("2° = 3D 恒星球接手，眩光必须为 null", atHandoff)
-        assertNull("更大当然也不画", pastHandoff)
-        // 交接必须是"淡到 0"，不是"突然关掉"：1.8° 必须明显比 1.0° 暗
-        val nearHandoff = StarGlareModel.glareOf(1.8f, sunKelvin)
-        val brightnessNear = nearHandoff?.let { (it.red + it.green + it.blue) / 3f } ?: 0f
-        val brightnessFar = (justBefore!!.red + justBefore.green + justBefore.blue) / 3f
+    fun `眩光在交接带里淡到 0，而不是 2 度就断`() {
+        // 2026-11-26 负责人反馈：恒星越大、外晕越突然消失（旧实现在 2° 一刀切）。
+        // 现在交接带到 HANDOFF_HALF_ANGLE_DEG（6°）才归零，2° 仍在画。
+        val atSphereHandoff = StarGlareModel.glareOf(2.0f, sunKelvin)
+        assertNotNull("2° = 3D 恒星球接手，但眩光必须继续存在（只是更淡）", atSphereHandoff)
+        assertNotNull("4° 仍在外晕里（很淡）", StarGlareModel.glareOf(4.0f, sunKelvin))
+        assertNull(
+            "6° = 交接角，眩光必须归零",
+            StarGlareModel.glareOf(StarGlareModel.HANDOFF_HALF_ANGLE_DEG, sunKelvin),
+        )
+        assertNull("更大当然也不画", StarGlareModel.glareOf(7.0f, sunKelvin))
+        // 交接必须是"淡到 0"，不是"突然关掉"
+        val brightnessAtOneDegree = StarGlareModel.glareOf(1.0f, sunKelvin)!!.let { (it.red + it.green + it.blue) / 3f }
+        val brightnessAtFourDegrees = StarGlareModel.glareOf(4.0f, sunKelvin)!!.let { (it.red + it.green + it.blue) / 3f }
         assertTrue(
-            "1.8° 的亮度 $brightnessNear 必须远小于 1.0° 的 $brightnessFar",
-            brightnessNear < brightnessFar * 0.5f,
+            "4° 的亮度 $brightnessAtFourDegrees 必须远小于 1° 的 $brightnessAtOneDegree",
+            brightnessAtFourDegrees < brightnessAtOneDegree * 0.2f,
+        )
+        // 交接带必须整体落在 3D 球已经出现的区间内：不能早于 2° 就开始压暗
+        assertTrue(
+            "交接带起点必须 ≥ 2°（换球之前不能压暗）",
+            StarGlareModel.HANDOFF_START_FRACTION * StarGlareModel.HANDOFF_HALF_ANGLE_DEG >= 2f,
+        )
+    }
+
+    @Test
+    fun `按天体顶点色算的眩光与按色温算的一致量级`() {
+        // 两条入口共用同一套亮度模型：颜色来自窗外那一帧（避免第二个颜色源）
+        val (r, g, b) = kelvinToRgb(sunKelvin)
+        val byColor = StarGlareModel.glareOfBody(sunHalfAngleAtOneAu, r, g, b)!!
+        val byKelvin = StarGlareModel.glareOf(sunHalfAngleAtOneAu, sunKelvin)!!
+        assertEquals(byKelvin.halfAngleDegrees, byColor.halfAngleDegrees, 1e-4f)
+        assertEquals(byKelvin.red, byColor.red, 1e-4f)
+        assertEquals(byKelvin.green, byColor.green, 1e-4f)
+        assertEquals(byKelvin.blue, byColor.blue, 1e-4f)
+        // 非法颜色不许算出 NaN
+        assertNull(
+            "NaN 颜色返回 null（宁可没有光斑，也不要把天球涂黑）",
+            StarGlareModel.glareOfBody(sunHalfAngleAtOneAu, Float.NaN, 1f, 1f),
         )
     }
 

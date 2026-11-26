@@ -131,10 +131,11 @@ class AccretionDiskLightTest {
     }
 
     @Test
-    fun `多普勒两侧的色相必须分开`() {
-        // 2026-11-25 把画面峰值温度从 24000 K 降到 8000 K 的原因就在这条：
-        // 24000 K 时两侧都钳在蓝色平台，B/R 比都是 1.39，蓝移侧只更亮、不更蓝。
-        // 现在要求色相也要分开：朝向侧偏蓝白、背离侧偏橙。
+    fun `多普勒两侧的色相必须分开且落在暗金区间`() {
+        // 2026-11-26 负责人定调：吸积盘是**暗金**，不是中性白（旧值 8000 K 被判为"灰白"）。
+        // 因此这里的判据从"朝向侧偏蓝"改成"整条盘都是金 / 琥珀，两侧只差在明度与暖度"：
+        // - 朝向侧（g>1）：浅金 / 淡黄，B/R 落在 0.22–0.55，且 R > G > B；
+        // - 背离侧（g<1）：深橙红，B/R 更低（< 0.22）。
         val radius = 4.2
         val azimuth = 0.9
         val approaching = HdrRgb()
@@ -143,21 +144,48 @@ class AccretionDiskLightTest {
         AccretionDiskLight.radiance(radius, -0.85, azimuth, SEED, receding)
         val brightRatio = blueToRed(approaching)
         val dimRatio = blueToRed(receding)
-        assertTrue("朝向侧必须偏蓝（B/R=$brightRatio）", brightRatio > 1.5)
-        assertTrue("背离侧必须偏橙（B/R=$dimRatio）", dimRatio < 0.6)
+        val brightGreenToRed = approaching.green / approaching.red.coerceAtLeast(1.0e-12)
+        val dimGreenToRed = receding.green / receding.red.coerceAtLeast(1.0e-12)
         assertTrue(
-            "两侧色相必须分得开（朝=$brightRatio 离=$dimRatio）",
-            brightRatio > dimRatio * 2.0,
+            "朝向侧必须是金色（R>G>B，实测 ${approaching.red}/${approaching.green}/${approaching.blue}）",
+            approaching.red > approaching.green && approaching.green > approaching.blue,
+        )
+        assertTrue("朝向侧 B/R 必须落在金色区间（实测 $brightRatio）", brightRatio in 0.20..0.45)
+        assertTrue("背离侧必须是深橙红（G/R=$dimGreenToRed）", dimGreenToRed < 0.35)
+        assertTrue(
+            "两侧暖度必须分得开（朝 G/R=$brightGreenToRed 离 G/R=$dimGreenToRed）",
+            brightGreenToRed > dimGreenToRed * 1.8,
         )
     }
 
     @Test
     fun `调好的观感参数不许悄悄漂移`() {
-        // 这三个数是 2026-11-25 用 tools/blackhole/tune_sweep.py 扫出来的，
+        // 这三个数是 2026-11-26 按"暗金"重新定标的结果，
         // 改动必须同时更新 AccretionDiskLight 里那张对照表与 preview PNG，不能只改常量。
-        assertEquals("画面温度峰值（K）", 8_000.0, AccretionDiskLight.DISPLAY_PEAK_TEMPERATURE_K, 0.0)
-        assertEquals("色离度夸张", 1.8, AccretionDiskLight.DISPLAY_CHROMA, 0.0)
-        assertEquals("色调映射曝光", 1.10, BlackHoleImage.DEFAULT_EXPOSURE, 0.0)
+        assertEquals("画面温度峰值（K）", 3_700.0, AccretionDiskLight.DISPLAY_PEAK_TEMPERATURE_K, 0.0)
+        assertEquals("色离度夸张", 1.55, AccretionDiskLight.DISPLAY_CHROMA, 0.0)
+        assertEquals("色调映射曝光", 0.95, BlackHoleImage.DEFAULT_EXPOSURE, 0.0)
+    }
+
+    @Test
+    fun `湍流随时间流转`() {
+        // 动画帧的判据：同一个半径 + 同一个方位角，时间推进后花纹必须变；
+        // 而 t = 0 必须与"没有时间参数"的历史行为逐位相同（静态烘焙与预览基线不变）。
+        val radius = 5.0
+        val azimuth = 1.1
+        val atZero = AccretionDiskLight.patternGain(radius, azimuth, SEED, timeRs = 0.0)
+        assertEquals(
+            "t=0 必须与旧行为完全一致",
+            AccretionDiskLight.patternGain(radius, azimuth, SEED),
+            atZero,
+            0.0,
+        )
+        val later = AccretionDiskLight.patternGain(radius, azimuth, SEED, timeRs = 1.0)
+        assertNotEquals("时间推进后花纹必须变化", atZero, later)
+        // 差分转动的判据：同一时间步、同一位相，内圈扫过的角度必须大于外圈
+        val inner = AccretionDiskLight.orbitalAngularSpeed(4.0)
+        val outer = AccretionDiskLight.orbitalAngularSpeed(8.0)
+        assertTrue("内圈角速度必须大于外圈（内=$inner 外=$outer）", inner > outer * 2.0)
     }
 
     /** 亮度（线性 RGB 的简单加权，够用来比较两侧明暗）。 */

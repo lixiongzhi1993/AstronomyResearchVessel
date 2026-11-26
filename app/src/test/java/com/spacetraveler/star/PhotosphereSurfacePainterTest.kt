@@ -64,7 +64,7 @@ class PhotosphereSurfacePainterTest {
     private fun rayAt(psi: Double): DoubleVec3 = DoubleVec3(sin(psi), 0.0, -cos(psi)).normalized()
 
     /**
-     * 临边昏暗必须**逐纹素**由真实射线决定：正对的中心比接近地平线的边缘亮得多。
+     * 临边昏暗必须**逐纹素**由真实射线决定，且**逐通道**：蓝端暗得更快 ⇒ 边缘偏橙。
      *
      * 理论值：`I(μ)/I(1) = 1 − u₁(1−μ) − u₂(1−μ)²`，取 `StarPhotosphere` 的系数。
      */
@@ -83,9 +83,13 @@ class PhotosphereSurfacePainterTest {
         val edgeHit = SurfaceRaycast.hit(edgeRay, toCenter, eyeDistanceM, solarRadiusM)!!
         val edgeColor = instance.colorAt(edgeHit, edgeRay, 1.0)
 
-        val mu = DoubleVec3.dot(edgeHit.surfaceNormal, -edgeRay)
-        val expected = StarPhotosphere.limbDarkening(mu.toFloat()).toDouble()
-        assertEquals("边缘红通道应等于 基色 × 临边昏暗(μ)", baseColor.red * expected, edgeColor.red.toDouble(), 1e-5)
+        val mu = DoubleVec3.dot(edgeHit.surfaceNormal, -edgeRay).toFloat()
+        val expectedRed = StarPhotosphere.limbDarkeningRed(mu)
+        val expectedGreen = StarPhotosphere.limbDarkeningGreen(mu)
+        val expectedBlue = StarPhotosphere.limbDarkeningBlue(mu)
+        assertEquals("边缘红通道应等于 基色 × 红通道临边昏暗", baseColor.red * expectedRed, edgeColor.red, 1e-5f)
+        assertEquals("边缘绿通道应等于 基色 × 绿通道临边昏暗", baseColor.green * expectedGreen, edgeColor.green, 1e-5f)
+        assertEquals("边缘蓝通道应等于 基色 × 蓝通道临边昏暗", baseColor.blue * expectedBlue, edgeColor.blue, 1e-5f)
         assertTrue(
             "边缘亮度 ${edgeColor.red} 必须明显低于中心 ${centerColor.red}",
             edgeColor.red < centerColor.red * 0.9f,

@@ -55,6 +55,9 @@ enum class SurfacePhase {
  *   `NaN` = 这次接近没有请求落点（手动降落 / 调试摆位），横向对准整段跳过
  * @param bodyRadiusM 脚下天体的**半径**（米）：横向对准的扫掠限速要它算可见地面直径。
  *   `NaN` = 未知 ⇒ 横向只走反应律（与加扫掠限速之前一致）
+ * @param alignCeilingM 对准段允许爬升到的**最高离地高度**（米，离接触面）。
+ *   `NaN` = 不允许爬升（保持"在进入高度上横移"的旧行为）。由宿主按分带 / 表面世界还活着的
+ *   尺度算出（见 `PortholeEditorHost.alignCeilingAltitudeM`），控制器不猜这个上限。
  */
 data class SurfaceTelemetry(
     val altitudeM: Double,
@@ -62,6 +65,7 @@ data class SurfaceTelemetry(
     val siteReady: Boolean,
     val lateralErrorM: Double = Double.NaN,
     val bodyRadiusM: Double = Double.NaN,
+    val alignCeilingM: Double = Double.NaN,
 )
 
 /**
@@ -129,6 +133,16 @@ class SurfaceApproach {
     private var holdAltitudeM: Double = LEVEL_ALTITUDE_M
 
     /**
+     * 对准段**当前保持**的离地高度（米）：初始 = 进入接近时的高度，远距离对准时会按
+     * [LateralSweepLaw.alignAltitudeM] 抬高（只升不降，见 [alignmentAltitudeCommand]）。
+     *
+     * 与 [holdAltitudeM] 的分工：那个是"摆平 / 扫描"的高度（≤ 200 m 的摆平高度），
+     * 这个是"横移到落点正上方时踩在哪一层"。对准收敛后船必须先从这一层回到 [holdAltitudeM]
+     * 再进扫描（[SurfacePhase.LEVEL] 的降回分支）。
+     */
+    private var alignHoldAltitudeM: Double = LEVEL_ALTITUDE_M
+
+    /**
      * **取证悬停**的目标高度（米，离接触面）：[hoverAt] 写入，[SurfacePhase.HOVER] 每帧朝它走。
      *
      * 初值取 [LEVEL_ALTITUDE_M]：不在悬停时这个数没有含义，但读数里出现 `0 m` 会让人以为
@@ -167,6 +181,9 @@ class SurfaceApproach {
         phaseBeforeHover = null
         holdAltitudeM =
             if (altitudeM.isFinite()) altitudeM.coerceAtMost(LEVEL_ALTITUDE_M) else LEVEL_ALTITUDE_M
+        // 对准高度从"进入时的高度"起步：低空入口（500 m）先在这一层横移，只有横距太大
+        // 才会按扫掠律反解爬高（BUG-0197）；高空入口（接近壳）本来就在这一层以上，不爬。
+        alignHoldAltitudeM = if (altitudeM.isFinite()) altitudeM else LEVEL_ALTITUDE_M
         phase =
             if (altitudeM.isFinite() && altitudeM > LEVEL_ALTITUDE_M) {
                 SurfacePhase.APPROACH
@@ -200,6 +217,7 @@ class SurfaceApproach {
         phaseElapsedSeconds = 0.0
         levelHeldSeconds = 0.0
         phaseBeforeHover = null
+        alignHoldAltitudeM = LEVEL_ALTITUDE_M
     }
 
     /**
@@ -222,6 +240,7 @@ class SurfaceApproach {
         phaseElapsedSeconds = 0.0
         levelHeldSeconds = 0.0
         holdAltitudeM = LEVEL_ALTITUDE_M
+        alignHoldAltitudeM = LEVEL_ALTITUDE_M
         hoverAltitudeM = LEVEL_ALTITUDE_M
         phaseBeforeHover = null
     }
@@ -249,6 +268,7 @@ class SurfaceApproach {
         phaseElapsedSeconds = 0.0
         levelHeldSeconds = 0.0
         holdAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M
+        alignHoldAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M
         hoverAltitudeM = SurfaceContact.LANDING_HOVER_ALTITUDE_M
         phaseBeforeHover = null
         return true
@@ -331,7 +351,16 @@ class SurfaceApproach {
                 // 落点就被钉在"开始下降那一刻正下方" —— 再也不会变。
                 val lateralErrorM = telemetry.lateralErrorM
                 if (lateralErrorM.isFinite() && lateralErrorM > ALIGN_TOLERANCE_M) {
-                    val altitudeForCapM = if (altitudeM.isFinite()) altitudeM else holdAltitudeM
+                    // 远距离对准先爬高（BUG-0197）：低空 500 m 的扫掠上限只有 8 km/s，
+                    // 2 190 km 要 274 s，必然撞上下降超时。爬多高由扫掠律反解，一帧一步。
+                    val altitudeForCapM =
+                        alignmentAltitudeCommand(
+                            remainingM = lateralErrorM,
+                            altitudeM = altitudeM,
+                            bodyRadiusM = telemetry.bodyRadiusM,
+                            ceilingM = telemetry.alignCeilingM,
+                            deltaSeconds = dt,
+                        )
                     return command(
                         // 高度保持不变：读数为 NaN 时退回进入接近时的高度，不凭空造一个数
                         targetAltitudeM = altitudeForCapM,
@@ -366,14 +395,33 @@ class SurfaceApproach {
                 // 扫描段一漂、下降段一落，最终落点就差出几十上百公里。
                 val lateralErrorM = telemetry.lateralErrorM
                 if (lateralErrorM.isFinite() && lateralErrorM > ALIGN_TOLERANCE_M) {
+                    val altitudeForCapM =
+                        alignmentAltitudeCommand(
+                            remainingM = lateralErrorM,
+                            altitudeM = altitudeM,
+                            bodyRadiusM = telemetry.bodyRadiusM,
+                            ceilingM = telemetry.alignCeilingM,
+                            deltaSeconds = dt,
+                        )
                     return command(
-                        targetAltitudeM = holdAltitudeM,
+                        targetAltitudeM = altitudeForCapM,
                         lateralSpeedM =
                             LateralSweepLaw.cappedSpeedM(
                                 remainingM = lateralErrorM,
-                                altitudeM = holdAltitudeM,
+                                altitudeM = altitudeForCapM,
                                 bodyRadiusM = telemetry.bodyRadiusM,
                             ),
+                        levelAttitude = true,
+                    )
+                }
+                // 对准可能把船爬高过（`alignHoldAltitudeM`），对准收敛后必须**先回到摆平高度**
+                // 再进扫描：扫描段要贴地找落点，停在 10 km 上扫是没有意义的。
+                val aboveHoldM = altitudeM - holdAltitudeM
+                if (aboveHoldM.isFinite() && aboveHoldM > ARRIVAL_EPSILON_M) {
+                    val nextRemainingM = ReactionSpeedLaw.nextHeightM(aboveHoldM, dt)
+                    return command(
+                        targetAltitudeM = holdAltitudeM + nextRemainingM,
+                        lateralSpeedM = 0.0,
                         levelAttitude = true,
                     )
                 }
@@ -495,6 +543,57 @@ class SurfaceApproach {
         levelHeldSeconds = 0.0
     }
 
+    /**
+     * 对准段的**高度指令**：横距太大时先按连续剖面爬高，否则保持当前高度。
+     *
+     * ## 为什么要爬高（BUG-0197）
+     *
+     * 横向速度上限是"可见地面直径 ÷ 20 s"（[LateralSweepLaw]），它在 500 m 高度上只有
+     * 7.98 km/s：2 190 km 的横距要 274 s，比航线的下降超时还长，整段航点被判超时。
+     * 而这条上限**随高度自动变快**（10.4 km 处约 36 km/s），所以正确的剖面是
+     * "先爬高、再横移、最后下降"，爬多高由 [LateralSweepLaw.alignAltitudeM] 反解。
+     *
+     * ## 连续性与单调性
+     *
+     * - 一帧只走"限速律那一步"（[ReactionSpeedLaw]），和垂直起降 / 取证悬停同一条法；
+     *   所以画面上看得出船在升，不是瞬移（`first-principles.mdc` §四）。
+     * - [alignHoldAltitudeM] **只升不降**：横距收敛后由调用方（[SurfacePhase.LEVEL]）负责
+     *   降回摆平高度，这里不降，否则会与"对准时保持高度"的老行为打架。
+     * - 只有横距 ≥ [CLIMB_MIN_REMAINING_M] 才考虑爬高：100 m 的尾段在 500 m 高度上只要
+     *   0.013 s，爬高纯属浪费，也会让尾段收敛变慢。
+     *
+     * @param remainingM 到落点的大圆距离（米）
+     * @param altitudeM 本帧离地高度（米，`NaN` = 未知 ⇒ 用 [alignHoldAltitudeM] 兜底）
+     * @param bodyRadiusM 天体半径（米）
+     * @param ceilingM 允许爬升的最高离地高度（米）；`NaN` = **不爬**（保持旧行为）
+     * @param deltaSeconds 本帧秒数（0 只算目标、不推进）
+     * @return 本帧要把船摆到的离地高度（米）
+     */
+    private fun alignmentAltitudeCommand(
+        remainingM: Double,
+        altitudeM: Double,
+        bodyRadiusM: Double,
+        ceilingM: Double,
+        deltaSeconds: Double,
+    ): Double {
+        val currentM = if (altitudeM.isFinite()) altitudeM else alignHoldAltitudeM
+        if (remainingM >= CLIMB_MIN_REMAINING_M && ceilingM.isFinite()) {
+            val neededM = LateralSweepLaw.alignAltitudeM(remainingM, bodyRadiusM)
+            if (neededM.isFinite()) {
+                val cappedM = minOf(neededM, ceilingM)
+                if (cappedM > alignHoldAltitudeM) alignHoldAltitudeM = cappedM
+            }
+        }
+        if (!currentM.isFinite()) return alignHoldAltitudeM
+        // 已经在目标层（或更高）：保持当前高度。跨过上限时**不降**，交给调用方的降回分支。
+        if (currentM >= alignHoldAltitudeM - ALIGN_ARRIVAL_EPSILON_M) {
+            return maxOf(currentM, alignHoldAltitudeM)
+        }
+        val gapM = alignHoldAltitudeM - currentM
+        val stepM = gapM - ReactionSpeedLaw.nextHeightM(gapM, deltaSeconds)
+        return currentM + stepM
+    }
+
     /** 组装指令：`docked` 由阶段自动带上，避免宿主各判一遍。 */
     private fun command(
         targetAltitudeM: Double?,
@@ -562,5 +661,17 @@ class SurfaceApproach {
          * 取 100 m 时尾段只多约 5 s（100 m 从 20 m/s 指数收敛）。
          */
         private const val ALIGN_TOLERANCE_M: Double = 100.0
+
+        /**
+         * 值得为对准爬高的**最小横距**（米）：5 km。
+         *
+         * 依据：地球 500 m 高度上扫掠上限 7.98 km/s，5 km 只要 0.63 s —— 爬高带来的复杂度
+         * （一段额外的垂直剖面、额外的阶段边沿）远大于省下的 0.6 s。只有横距进入"分钟级"
+         * （即 ≥ 5 km 时才会在低空明显变慢）才爬。
+         */
+        private const val CLIMB_MIN_REMAINING_M: Double = 5_000.0
+
+        /** 对准高度到位判据（米）：1 cm，与 [ARRIVAL_EPSILON_M] 同量级。 */
+        private const val ALIGN_ARRIVAL_EPSILON_M: Double = 0.01
     }
 }

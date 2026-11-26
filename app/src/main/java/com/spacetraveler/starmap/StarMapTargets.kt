@@ -209,6 +209,37 @@ object StarMapTargets {
     }
 
     /**
+     * id → 它指向的**那一级结构**（2026-11-27，星图联动用）。
+     *
+     * 与 [pgcOf] 是同一套解析规则，区别只在"要 PGC"还是"要层级 + 序号"：
+     * - `chart:group/<PGC>` → 星系团区域
+     * - `chart:group/<PGC>/g0` → 星系
+     * - `chart:group/<PGC>/g0/s<n>` → 行星系
+     *
+     * 母星系（`galaxy:Milky Way`）等非星图 id 返回 `null`：它们在星图上没有
+     * "可放大的结构"（银河系就是星表原点），由调用方按空链处理。
+     *
+     * @param id 目标 id（可能来自星图锁定、搜索、自动锁定）
+     * @return 结构引用；不是星图目标时返回 `null`
+     */
+    fun structureOf(id: String?): StarMapStructureRef? {
+        if (id == null || !id.startsWith(ID_PREFIX)) return null
+        val parts = id.removePrefix(ID_PREFIX).split('/')
+        val pgc = parts.firstOrNull()?.toIntOrNull() ?: return null
+        if (parts.size >= 2 && parts[1] != CENTER_GALAXY_PATH) return null
+        if (parts.size <= 2) {
+            return if (parts.size == 2) {
+                StarMapStructureRef(StarMapStructureRef.Kind.GALAXY, pgc)
+            } else {
+                StarMapStructureRef(StarMapStructureRef.Kind.GALAXY_CLUSTER, pgc)
+            }
+        }
+        val ordinal = parts[2].removePrefix(SYSTEM_PATH_PREFIX).toIntOrNull()
+            ?: return StarMapStructureRef(StarMapStructureRef.Kind.GALAXY, pgc)
+        return StarMapStructureRef(StarMapStructureRef.Kind.PLANETARY_SYSTEM, pgc, ordinal)
+    }
+
+    /**
      * 飞船所在层级 → 星图位置（Mpc）：按**行星系 → 星系 → 星系团**依次尝试，取第一个能解析的。
      *
      * ## 为什么必须降级（负责人 2026-11-15 决定）

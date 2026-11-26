@@ -91,6 +91,65 @@ object SystemLightModel {
     }
 
     /**
+     * 中心天体在船上看到的**视半角**（度）。
+     *
+     * 舱内光的"自适应"与"补光"都按这个角走：它同时是"恒星在窗里有多大"和
+     * "人眼被照到什么程度"的同一个量，一处算清，两处共用（BUG-0057 的老账）。
+     *
+     * @param radiusSolar 中心天体半径（太阳半径）；非正 / 非有限 → 0（当作点光源）
+     * @param distanceAu 船到中心天体的距离（AU）；非正 / 非有限 → 0
+     * @return 视半角（度，0–90）
+     */
+    fun apparentHalfAngleDeg(radiusSolar: Double, distanceAu: Double): Float {
+        if (!radiusSolar.isFinite() || radiusSolar <= 0.0) return 0f
+        if (!distanceAu.isFinite() || distanceAu <= 0.0) return 0f
+        val ratio = radiusSolar * AU_PER_SOLAR_RADIUS / distanceAu
+        if (!ratio.isFinite()) return 0f
+        return Math.toDegrees(kotlin.math.atan(ratio)).toFloat().coerceIn(0f, 90f)
+    }
+
+    /**
+     * "整颗恒星是一盏灯"的**补光份额**（占主光强度的比例）。
+     *
+     * ## 为什么要补光
+     *
+     * 只有一盏平行光时，房间的明暗完全由主光方向决定：恒星在 1 AU 和贴到 0.02 AU，
+     * 窗框上的明暗**一模一样**（平行光与距离无关）。但那两种情况下窗外是
+     * "0.27° 的一个点"和"占满整扇窗的一片亮面"，房间不该长得一样 ——
+     * 后者会把光从窗口整面散进来，背光侧也是亮的。
+     *
+     * 平台只有 `DirectionalLightComponent`（没有面光源 / 环境光，KB C42 同一族），
+     * 所以用一盏**反向的弱平行光**近似"窗口那片大发光面经房间反弹后的补光"：
+     * 主光照向房间内，补光从玩家背后照向窗口 —— 正好填平主光打不到的背面。
+     *
+     * 份额按**立体角**（∝ sin²θ，用 sin θ 线性插值即可）从 0 升到
+     * [FILL_MAX_SHARE]：0.27°（1 AU）时是 0，12° 以上到顶。
+     * 这个量是观感参数，不是物理量：真实反弹比它复杂得多，这里只要
+     * "贴脸时房间不再是单侧硬光"。
+     *
+     * @param halfAngleDeg 中心天体视半角（度），见 [apparentHalfAngleDeg]
+     * @return 0–[FILL_MAX_SHARE]
+     */
+    fun fillShareOf(halfAngleDeg: Float): Float {
+        if (!halfAngleDeg.isFinite() || halfAngleDeg <= 0f) return 0f
+        val sinTheta = kotlin.math.sin(Math.toRadians(halfAngleDeg.toDouble())).toFloat()
+        val t = ((sinTheta - SIN_FLOOR) / (SIN_FULL - SIN_FLOOR)).coerceIn(0f, 1f)
+        return FILL_MAX_SHARE * t
+    }
+
+    /** 补光份额的上限。0.28：贴脸时背光侧亮度约为向阳侧的 1/4，读起来像"整窗在发光的房间"。 */
+    private const val FILL_MAX_SHARE = 0.28f
+
+    /** 补光开始出现的 sinθ（≈0.5°）：1 AU 的恒星（0.27°）还只是"一个点"，不该有补光。 */
+    private val SIN_FLOOR = kotlin.math.sin(Math.toRadians(0.5)).toFloat()
+
+    /** 补光到顶的 sinθ（≈12°）：再大就只是"更满的窗"，补光不必继续涨。 */
+    private val SIN_FULL = kotlin.math.sin(Math.toRadians(12.0)).toFloat()
+
+    /** 1 太阳半径 = 多少 AU（IAU 2015 标称值）。 */
+    private const val AU_PER_SOLAR_RADIUS = 0.004650467
+
+    /**
      * 中心天体的色温 → 光色（峰值归一化到 1）。
      *
      * @param temperatureK 有效温度（K）；非有限或 ≤ 0 返回暖白（[FALLBACK_COLOR]）

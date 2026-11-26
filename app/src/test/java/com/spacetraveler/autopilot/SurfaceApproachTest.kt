@@ -589,4 +589,125 @@ class SurfaceApproachTest {
             )
         assertEquals(600_000.0, legacy.lateralSpeedM, 1e-6)
     }
+
+    /**
+     * **对准爬升**（BUG-0197）：500 m 高度上 2 190 km 的横距要 274 s（扫掠上限 7.98 km/s），
+     * 比航线的下降超时还长。正确剖面是"先爬高再横移"：爬多高由扫掠律反解（约 10.4 km），
+     * 而且是**一帧一步的连续剖面**，不是瞬移。
+     */
+    @Test
+    fun `远距离对准先爬高再横移`() {
+        val approach = SurfaceApproach()
+        val bodyRadiusM = 6_371_000.0
+        heldAltitudeM = 500.0
+        var lateralErrorM = 2_190_000.0
+        assertEquals(SurfacePhase.APPROACH, approach.begin(heldAltitudeM))
+
+        var peakAltitudeM = heldAltitudeM
+        var maxFrameStepM = 0.0
+        var seconds = 0.0
+        while (seconds < 180.0 && approach.phase != SurfacePhase.LEVEL) {
+            val altitudeBeforeM = heldAltitudeM
+            val command =
+                approach.step(
+                    SurfaceTelemetry(
+                        altitudeM = heldAltitudeM,
+                        tiltDegrees = 0.0,
+                        siteReady = false,
+                        lateralErrorM = lateralErrorM,
+                        bodyRadiusM = bodyRadiusM,
+                        alignCeilingM = 280_000.0,
+                    ),
+                    dt,
+                )
+            command.targetAltitudeM?.let { heldAltitudeM = it }
+            maxFrameStepM = maxOf(maxFrameStepM, kotlin.math.abs(heldAltitudeM - altitudeBeforeM))
+            peakAltitudeM = maxOf(peakAltitudeM, heldAltitudeM)
+            lateralErrorM = (lateralErrorM - command.lateralSpeedM * dt).coerceAtLeast(0.0)
+            seconds += dt
+        }
+
+        assertTrue("对准应爬高（500 m 的扫掠上限只有 7.98 km/s），实际峰值 $peakAltitudeM", peakAltitudeM > 9_000.0)
+        assertTrue(
+            "2 190 km 按扫掠律反解约 10.4 km，不该冲到接近壳（280 km），实际峰值 $peakAltitudeM",
+            peakAltitudeM < 20_000.0,
+        )
+        assertTrue(
+            "爬升必须是连续剖面（一帧最多走限速律一步），实际单帧最大 ${maxFrameStepM}m",
+            maxFrameStepM < 100.0,
+        )
+        assertEquals("对准收敛后应进入摆平段", SurfacePhase.LEVEL, approach.phase)
+    }
+
+    /**
+     * 上限为 `NaN`（宿主没给 / 半径未知）时**不许爬高**：保持改动前的"在进入高度上横移"。
+     * 这条锁保证"没有上限信息"不会变成"往上冲"。
+     */
+    @Test
+    fun `没有对准上限时不爬高`() {
+        val approach = SurfaceApproach()
+        heldAltitudeM = 500.0
+        approach.begin(heldAltitudeM)
+
+        val command =
+            approach.step(
+                SurfaceTelemetry(
+                    altitudeM = heldAltitudeM,
+                    tiltDegrees = 0.0,
+                    siteReady = false,
+                    lateralErrorM = 2_190_000.0,
+                    bodyRadiusM = 6_371_000.0,
+                    alignCeilingM = Double.NaN,
+                ),
+                dt,
+            )
+        assertEquals("没有上限就不该动高度", 500.0, command.targetAltitudeM ?: Double.NaN, 1e-9)
+        // 500 m 高度上的扫掠上限仍是 7.98 km/s（改动前行为）。
+        assertTrue("横速应被 500 m 的扫掠上限压住，实际 ${command.lateralSpeedM}", command.lateralSpeedM < 8_100.0)
+    }
+
+    /**
+     * 低空入口（直接进 `LEVEL`）爬高对准后，**必须先降回摆平高度**再进扫描：
+     * 扫描段要贴地找落点，停在 8 km 上扫没有意义。
+     */
+    @Test
+    fun `低空入口爬高对准后降回摆平高度再扫描`() {
+        val approach = SurfaceApproach()
+        val bodyRadiusM = 6_371_000.0
+        heldAltitudeM = 150.0
+        var lateralErrorM = 2_000_000.0
+        assertEquals(SurfacePhase.LEVEL, approach.begin(heldAltitudeM))
+
+        var peakAltitudeM = heldAltitudeM
+        var seconds = 0.0
+        var sawScan = false
+        while (seconds < 240.0) {
+            val command =
+                approach.step(
+                    SurfaceTelemetry(
+                        altitudeM = heldAltitudeM,
+                        tiltDegrees = 0.0,
+                        siteReady = false,
+                        lateralErrorM = lateralErrorM,
+                        bodyRadiusM = bodyRadiusM,
+                        alignCeilingM = 280_000.0,
+                    ),
+                    dt,
+                )
+            command.targetAltitudeM?.let { heldAltitudeM = it }
+            peakAltitudeM = maxOf(peakAltitudeM, heldAltitudeM)
+            if (command.phase == SurfacePhase.SCAN) {
+                sawScan = true
+                break
+            }
+            if (lateralErrorM > 0.0) {
+                lateralErrorM = (lateralErrorM - command.lateralSpeedM * dt).coerceAtLeast(0.0)
+            }
+            seconds += dt
+        }
+
+        assertTrue("2 000 km 的横距应爬高到千米量级，实际峰值 $peakAltitudeM", peakAltitudeM > 3_000.0)
+        assertTrue("应在 240 s 内进扫描", sawScan)
+        assertEquals("进扫描时必须已经回到摆平高度", 150.0, heldAltitudeM, 0.5)
+    }
 }

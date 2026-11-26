@@ -222,6 +222,57 @@ class SurfaceProximityTest {
         assertFalse(SurfaceProximity.shouldSnapToSurface(clearance * 2.0, radius))
     }
 
+    // ---- BUG-0201：无高度场天体的安全壳刷回必须"带位移" ----
+
+    @Test
+    fun `安全壳_停在壳面上不刷回_否则每帧卡住船`() {
+        // 黑洞场景（2026-11-25 实测）：刷回到 R + clearance 之后，下一帧离面高度
+        // **恰好等于** clearance。旧判据 `<=` 仍然成立 ⇒ 每帧刷回 + 每帧 haltForwardSpeed
+        // ⇒ 速度钉在 2.6 km/s；13 s 内 241 行「贴到地板」。
+        val radius = 1.0e-8
+        val clearance = SurfaceProximity.clearanceAu(radius)
+        assertFalse(
+            "恰好在壳面上 = 没有可纠正的量",
+            SurfaceProximity.shouldSnapToClearanceShell(clearance, radius),
+        )
+    }
+
+    @Test
+    fun `安全壳_本帧终点进壳内则刷回`() {
+        val radius = 1.0e-8
+        val clearance = SurfaceProximity.clearanceAu(radius)
+        assertTrue(
+            "终点严格低于壳面：真的撞进去了",
+            SurfaceProximity.shouldSnapToClearanceShell(clearance * 0.5, radius),
+        )
+        assertTrue(
+            "调试摆位把船摆在壳内（`bh` 就是这样进来的）",
+            SurfaceProximity.shouldSnapToClearanceShell(clearance * 0.05, radius),
+        )
+    }
+
+    @Test
+    fun `安全壳_本帧已离开则不刷回_不要按住正在飞的船`() {
+        val radius = 1.0e-8
+        val clearance = SurfaceProximity.clearanceAu(radius)
+        assertFalse(
+            "终点在壳外",
+            SurfaceProximity.shouldSnapToClearanceShell(clearance * 3.0, radius),
+        )
+        assertFalse(
+            "终点刚过壳面 1 m 以内（容差内视为已在外）",
+            SurfaceProximity.shouldSnapToClearanceShell(clearance + 1.0 / SurfaceProximity.METERS_PER_AU * 0.5, radius),
+        )
+        assertFalse(
+            "非有限值不刷",
+            SurfaceProximity.shouldSnapToClearanceShell(Double.NaN, radius),
+        )
+        assertFalse(
+            "半径非法不刷",
+            SurfaceProximity.shouldSnapToClearanceShell(0.0, 0.0),
+        )
+    }
+
     @Test
     fun `干扰范围内禁止升档_锁存到解锁角才恢复`() {
         val exit = SurfaceProximity.CRUISE_EXIT_HALF_ANGLE_RAD

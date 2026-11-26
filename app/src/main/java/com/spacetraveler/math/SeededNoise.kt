@@ -38,6 +38,20 @@ object SeededNoise {
     private const val OCTAVE_SEED_STRIDE = 0x9E3779B9L
 
     /**
+     * 三个整数轴各自的格点步长（与 [hashToUnit] 里用的一模一样）。
+     *
+     * 抽成常量是为了让 [value3] 用加法递推八个角点：`x0+1` 的组合值 = `x0` 的组合值
+     * + 这个步长。改成别的数就必须同步改 [hashToUnit]，否则同一坐标采出两套噪声。
+     */
+    private val X_LATTICE_STRIDE = 0x9E3779B97F4A7C15uL.toLong()
+
+    /** 见 [X_LATTICE_STRIDE]。 */
+    private val Y_LATTICE_STRIDE = 0xC2B2AE3D27D4EB4FuL.toLong()
+
+    /** 见 [X_LATTICE_STRIDE]。 */
+    private val Z_LATTICE_STRIDE = 0x165667B19E3779F9uL.toLong()
+
+    /**
      * splitmix64 的混淆函数（Steele / Lea / Flood 2014，公有领域算法）。
      *
      * 为什么不用 `Random(seed)`：这里要的是**任意 (seed, x, y, z) → 确定值**，
@@ -61,9 +75,20 @@ object SeededNoise {
     fun hashToUnit(seed: Long, x: Int, y: Int, z: Int): Double {
         val combined =
             seed +
-                x.toLong() * 0x9E3779B97F4A7C15uL.toLong() +
-                y.toLong() * 0xC2B2AE3D27D4EB4FuL.toLong() +
-                z.toLong() * 0x165667B19E3779F9uL.toLong()
+                x.toLong() * X_LATTICE_STRIDE +
+                y.toLong() * Y_LATTICE_STRIDE +
+                z.toLong() * Z_LATTICE_STRIDE
+        return unitOfCombined(combined)
+    }
+
+    /**
+     * 已经算好"格点组合值"的哈希 → `[0,1)`。
+     *
+     * 从 [hashToUnit] 拆出来是为了让 [value3] 的八个角点**共享一次坐标乘法**：
+     * 组合值对 `x/y/z` 都是线性的，所以 `x0` 的乘积只算一次，`x0+1` 就是加上
+     * 同一个常量（`Long` 加法按 2⁶⁴ 回绕，与直接乘的结果逐位相同）。
+     */
+    private fun unitOfCombined(combined: Long): Double {
         val bits = mix(combined)
         // 取高 53 位：低位在 splitmix 里质量最差
         return (bits ushr 11).toDouble() * INVERSE_TWO_POW_53
@@ -88,14 +113,28 @@ object SeededNoise {
         val fy = smoothstep(y - y0)
         val fz = smoothstep(z - z0)
 
-        val c000 = latticeValue(seed, x0, y0, z0)
-        val c100 = latticeValue(seed, x0 + 1, y0, z0)
-        val c010 = latticeValue(seed, x0, y0 + 1, z0)
-        val c110 = latticeValue(seed, x0 + 1, y0 + 1, z0)
-        val c001 = latticeValue(seed, x0, y0, z0 + 1)
-        val c101 = latticeValue(seed, x0 + 1, y0, z0 + 1)
-        val c011 = latticeValue(seed, x0, y0 + 1, z0 + 1)
-        val c111 = latticeValue(seed, x0 + 1, y0 + 1, z0 + 1)
+        // 八个角点共享坐标乘法：组合值 = seed + x0·Cx + y0·Cy + z0·Cz 是线性的，
+        // 所以 x0+1 的角点只需 +Cx。结果与逐点调用 hashToUnit 逐位相同
+        // （单测 `value3 与 hashToUnit 组合式逐位相同` 锁住），
+        // 但每个角点省掉 3 次长整数乘法 —— 1024² 圆面贴图的热循环靠这一条才降到可接受。
+        val base = seed + x0.toLong() * X_LATTICE_STRIDE + y0.toLong() * Y_LATTICE_STRIDE +
+            z0.toLong() * Z_LATTICE_STRIDE
+        val nextX = base + X_LATTICE_STRIDE
+        val nextY = base + Y_LATTICE_STRIDE
+        val nextXY = nextX + Y_LATTICE_STRIDE
+        val nextZ = base + Z_LATTICE_STRIDE
+        val nextXZ = nextX + Z_LATTICE_STRIDE
+        val nextYZ = nextY + Z_LATTICE_STRIDE
+        val nextXYZ = nextXY + Z_LATTICE_STRIDE
+
+        val c000 = unitOfCombined(base) * 2.0 - 1.0
+        val c100 = unitOfCombined(nextX) * 2.0 - 1.0
+        val c010 = unitOfCombined(nextY) * 2.0 - 1.0
+        val c110 = unitOfCombined(nextXY) * 2.0 - 1.0
+        val c001 = unitOfCombined(nextZ) * 2.0 - 1.0
+        val c101 = unitOfCombined(nextXZ) * 2.0 - 1.0
+        val c011 = unitOfCombined(nextYZ) * 2.0 - 1.0
+        val c111 = unitOfCombined(nextXYZ) * 2.0 - 1.0
 
         val bottom = lerp(lerp(c000, c100, fx), lerp(c010, c110, fx), fy)
         val top = lerp(lerp(c001, c101, fx), lerp(c011, c111, fx), fy)

@@ -95,11 +95,80 @@ class LateralSweepLawTest {
     @Test
     fun `几何非法时上限是 NaN 而不是零`() {
         assertTrue(
-            "未知不等于 0：0 会把船钉在原地",
-            LateralSweepLaw.maxSpeedM(Double.NaN, earthRadiusM).isNaN(),
+            "未知不等于 0：半径未知会把船钉在原地",
+            LateralSweepLaw.maxSpeedM(200_000.0, Double.NaN).isNaN(),
         )
-        assertTrue(LateralSweepLaw.maxSpeedM(0.0, earthRadiusM).isNaN())
+        assertTrue(LateralSweepLaw.maxSpeedM(Double.NaN, earthRadiusM).isNaN())
         assertTrue(LateralSweepLaw.maxSpeedM(200_000.0, 0.0).isNaN())
         assertFalse(LateralSweepLaw.maxSpeedM(200_000.0, earthRadiusM).isNaN())
+    }
+
+    @Test
+    fun `船在地形里时上限是有限小值而不是未定义`() {
+        // BUG-0194 第二条根因：读数 ≤ 0（船已在地形 / 海面内部）以前返回 NaN，
+        // 调用方退回反应律，3 949 km 残差给出 789 km/s —— 等于没有上限。
+        val belowGroundCapM = LateralSweepLaw.maxSpeedM(-73.0, earthRadiusM)
+        assertFalse("在地形里不是'未知'，不能是 NaN", belowGroundCapM.isNaN())
+        assertEquals("≈ 357 m/s（1 m 高度上的可见地面直径 ÷ 20 s）", 357.0, belowGroundCapM, 1.0)
+        assertTrue("必须远低于反应律的 789 km/s", belowGroundCapM < 1_000.0)
+    }
+
+    @Test
+    fun `船在地形里时横向速度不退回反应律`() {
+        val remainingM = 3_949_000.0
+        val capped =
+            LateralSweepLaw.cappedSpeedM(
+                remainingM = remainingM,
+                altitudeM = -73.0,
+                bodyRadiusM = earthRadiusM,
+            )
+        assertTrue(
+            "反应律本来会给 ${ReactionSpeedLaw.speedM(remainingM)}m/s",
+            ReactionSpeedLaw.speedM(remainingM) > 700_000.0,
+        )
+        assertTrue("落点对准必须被压到几百米每秒以内（实际 $capped）", capped < 1_000.0)
+    }
+
+    /**
+     * **反解**（BUG-0197）：2 190 km 的横距在 500 m 高度上要 274 s；要让它在 60 s 内扫完，
+     * 需要约 10.4 km 的高度。这条锁住"爬多高"是算出来的，不是拍出来的。
+     */
+    @Test
+    fun `两千一百九十公里在六十秒预算下约需十点四公里高度`() {
+        val altitudeM = LateralSweepLaw.alignAltitudeM(2_190_000.0, earthRadiusM)
+        assertEquals(10_400.0, altitudeM, 500.0)
+
+        // 反解的正确性判据：这个高度上的扫掠上限 × 预算 ≥ 横距。
+        val capMps = LateralSweepLaw.maxSpeedM(altitudeM, earthRadiusM)
+        assertTrue(
+            "反解高度上的上限 ${capMps}m/s 应能在 ${LateralSweepLaw.ALIGN_SWEEP_BUDGET_SECONDS}s 内走完",
+            capMps * LateralSweepLaw.ALIGN_SWEEP_BUDGET_SECONDS >= 2_190_000.0 * 0.98,
+        )
+        // 再低一档就不够：构造上必须"刚好"。
+        assertTrue(
+            "低 20% 的高度不应满足预算",
+            LateralSweepLaw.maxSpeedM(altitudeM * 0.8, earthRadiusM) *
+                LateralSweepLaw.ALIGN_SWEEP_BUDGET_SECONDS < 2_190_000.0,
+        )
+    }
+
+    @Test
+    fun `反解高度随横距单调增大且短横距很小`() {
+        val near = LateralSweepLaw.alignAltitudeM(20_000.0, earthRadiusM)
+        val mid = LateralSweepLaw.alignAltitudeM(500_000.0, earthRadiusM)
+        val far = LateralSweepLaw.alignAltitudeM(5_000_000.0, earthRadiusM)
+        assertTrue("横距越大要爬得越高：$near / $mid / $far", near < mid && mid < far)
+        // 20 km：h ≈ (20 km / 6)² / (2R) ≈ 8.7 m —— 低空横移本来就只要 2.5 s，不该爬。
+        assertTrue("20 km 的横距只需米级高度，实际 $near m", near in 0.0..100.0)
+    }
+
+    @Test
+    fun `反解在几何非法时返回 NaN`() {
+        assertTrue(LateralSweepLaw.alignAltitudeM(Double.NaN, earthRadiusM).isNaN())
+        assertTrue(LateralSweepLaw.alignAltitudeM(0.0, earthRadiusM).isNaN())
+        assertTrue(LateralSweepLaw.alignAltitudeM(-1.0, earthRadiusM).isNaN())
+        assertTrue(LateralSweepLaw.alignAltitudeM(1_000.0, Double.NaN).isNaN())
+        assertTrue(LateralSweepLaw.alignAltitudeM(1_000.0, 0.0).isNaN())
+        assertTrue(LateralSweepLaw.alignAltitudeM(1_000.0, earthRadiusM, 0.0).isNaN())
     }
 }

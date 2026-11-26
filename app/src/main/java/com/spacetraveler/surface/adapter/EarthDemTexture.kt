@@ -45,7 +45,14 @@ object EarthDemTexture {
      * @return 贴图；失败返回 `null`（调用方降级到占位图）
      */
     fun texture(context: Context): TextureResource? {
-        texture?.let { return it }
+        texture?.let { cached ->
+            // 平台会随"最后一个持有它的材质"一起回收贴图（BUG-0199 实测：同进程第二次
+            // 进地表带时，七个端口全部抛 `closed TextureResource`，23 548 次）。句柄失效
+            // 就不能再发出去，必须重建 —— 否则缓存会一直把死句柄喂给材质。
+            if (cached.valid) return cached
+            runCatching { cached.close() }
+            texture = null
+        }
         if (failed) return null
         var builtWidth = 0
         var builtHeight = 0
@@ -58,6 +65,11 @@ object EarthDemTexture {
             // 陆地被判成海盆（BUG-0154 §10.9 的实测读数）。
             val flipped = flipRowsForBottomUpSampler(bitmap)
             val created = TextureResource.create(flipped)
+            // **必须钉成全局资源**：本对象是进程级单例，而材质释放时平台会连带关掉
+            // 挂在它上面的贴图（与 `sharedBodyImpostorTexture` 同一条，BUG-0112/0115/0199）。
+            // 少了这一句，第一次离开地表带就等于把这张贴图关掉，第二次进来必然抛。
+            runCatching { created.toGlobal() }
+                .onFailure { Log.w(TAG, "DEM 贴图转全局资源失败 -> ${it.message}") }
             // 只留一份贴图，两张位图可以回收：`create` 已经把像素拷进 SDK 的池子。
             flipped.recycle()
             bitmap.recycle()

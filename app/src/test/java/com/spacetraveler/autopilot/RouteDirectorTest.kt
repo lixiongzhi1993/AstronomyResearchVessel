@@ -445,10 +445,11 @@ class RouteDirectorTest {
     }
 
     /**
-     * 审查 #13 的锁：下降阶段超时必须**先中止接近再跳过**，不能永久挂在 `DESCENDING`。
+     * BUG-0197 的锁：下降段**没有进展**超时必须**先中止接近、再结束航线**，
+     * 不能"跳过该航点继续下一点" —— 那会报 `FINISHED + 跳过=1`，而船还悬在空中。
      */
     @Test
-    fun `下降超时中止接近并跳过该航点`() {
+    fun `下降无进展超时中止接近并结束航线`() {
         val ship = FakeShip(overBody("谷神星"))
         val director =
             RouteDirector(
@@ -461,15 +462,58 @@ class RouteDirectorTest {
         director.advance(deltaSeconds = 0.1f) // 请求降落
         assertEquals(RouteRunPhase.DESCENDING, director.phase)
 
-        // 产品一直不报停靠：阶段停在 DESCENT。
-        ship.telemetry = overBody("谷神星").copy(surfacePhase = SurfacePhase.DESCENT)
+        // 产品一直不报停靠、横距也不缩：阶段停在 DESCENT。
+        ship.telemetry =
+            overBody("谷神星")
+                .copy(surfacePhase = SurfacePhase.DESCENT, alignErrorM = 750_000.0)
         assertTrue(director.advance(deltaSeconds = 0.6f).isEmpty())
         val events = director.advance(deltaSeconds = 0.5f)
 
-        assertEquals(listOf(RouteEventKind.SKIPPED), events.map { it.kind })
+        assertEquals(listOf(RouteEventKind.ROUTE_ABORTED), events.map { it.kind })
         assertEquals(RouteSkipReason.DESCENT_TIMEOUT, events[0].reason)
-        assertEquals(1, director.runner.currentIndex)
         assertTrue("超时必须先中止接近", ship.received.contains("abort"))
+        assertEquals("超时不能把该站记成跳过", 0, director.runner.skippedWaypoints.size)
+        assertEquals(
+            "航线要以 abortReason 结束（不是静默走完）",
+            RouteSkipReason.DESCENT_TIMEOUT,
+            director.runner.abortReason,
+        )
+        assertTrue(director.runner.isFinished)
+    }
+
+    /**
+     * BUG-0197 的另一半：横距一直在缩时**不能**超时。
+     *
+     * 低空 500 m 高度上 2 190 km 的横距要飞 274 s，比默认 240 s 还长 ——
+     * 旧的总时长判据会把这种**正常**航段判成卡住。现在的判据是"没有进展"：
+     * 每缩 5% 就清零计时，所以 2 190 km 全程都在缩时不会触发。
+     */
+    @Test
+    fun `下降横距持续收敛时不判超时`() {
+        val ship = FakeShip(overBody("谷神星"))
+        val director =
+            RouteDirector(
+                runner = RouteRunner(twoLandPlan()),
+                ship = ship,
+                descentTimeoutSeconds = 1.0,
+            )
+        director.start()
+        director.advance(deltaSeconds = 0.1f) // 到点
+        director.advance(deltaSeconds = 0.1f) // 请求降落
+        assertEquals(RouteRunPhase.DESCENDING, director.phase)
+
+        // 每帧缩 10%（> 5% 的进展门槛）：总共 3 s，远超 1 s 的"无进展"上限。
+        var errorM = 2_190_000.0
+        repeat(30) {
+            ship.telemetry =
+                overBody("谷神星")
+                    .copy(surfacePhase = SurfacePhase.APPROACH, alignErrorM = errorM)
+            val events = director.advance(deltaSeconds = 0.1f)
+            assertTrue("横距在缩时不应报任何中止 / 跳过，实际 ${events.map { it.kind }}", events.isEmpty())
+            errorM *= 0.9
+        }
+        assertEquals(RouteRunPhase.DESCENDING, director.phase)
+        assertEquals(null, director.runner.abortReason)
     }
 
     /**

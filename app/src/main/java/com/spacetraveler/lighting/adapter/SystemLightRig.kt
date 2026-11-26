@@ -43,13 +43,21 @@ class SystemLightRig private constructor(
     private val content: SpatialViewContent,
     private val entity: Entity,
     private val light: DirectionalLightComponent,
+    private val fillEntity: Entity?,
+    private val fillLight: DirectionalLightComponent?,
 ) {
 
     /** 当前已写入的强度（`NaN` = 还没写过）。 */
     private var appliedIntensity = Float.NaN
 
-    /** 当前已写入的照射方向（天球 −恒星方向，单位向量）；`null` = 还没写过。 */
+    /** 主光照向的方向（天球 −恒星方向，单位向量）；`null` = 还没写过。 */
     private var appliedTravel: Vec3? = null
+
+    /** 当前已写入的补光强度（`NaN` = 还没写过）。 */
+    private var appliedFillIntensity = Float.NaN
+
+    /** 补光照向的方向（= 恒星方向：从房间背后照向窗口）；`null` = 还没写过。 */
+    private var appliedFillTravel: Vec3? = null
 
     /**
      * 让光从**恒星方向**照进房间。
@@ -59,6 +67,8 @@ class SystemLightRig private constructor(
      * @param green 光色绿分量
      * @param blue 光色蓝分量
      * @param intensity 强度（0 = 关灯）；见 [SystemLightModel.intensityOf]
+     * @param fillIntensity 补光强度（0 = 不补）："窗口那片大发光面"经房间反弹后的近似，
+     *   见 [SystemLightModel.fillShareOf]。方向与主光**相反**，专门照亮主光打不到的背面
      */
     fun update(
         directionToStar: Vec3,
@@ -66,6 +76,7 @@ class SystemLightRig private constructor(
         green: Float,
         blue: Float,
         intensity: Float,
+        fillIntensity: Float = 0f,
     ) {
         if (!intensity.isFinite() || intensity <= MIN_VISIBLE_INTENSITY) {
             hide()
@@ -84,7 +95,10 @@ class SystemLightRig private constructor(
             !appliedIntensity.isFinite() ||
                 kotlin.math.abs(appliedIntensity - intensity) > INTENSITY_EPSILON
         val colorChanged = colorChanged(red, green, blue)
-        if (!travelChanged && !intensityChanged && !colorChanged) return
+        if (!travelChanged && !intensityChanged && !colorChanged) {
+            updateFill(star, red, green, blue, fillIntensity)
+            return
+        }
 
         if (travelChanged) {
             // 平行光没有方向字段：把实体转到"局部 +Z = 照射方向"
@@ -102,19 +116,75 @@ class SystemLightRig private constructor(
             light.intensity = intensity
             appliedIntensity = intensity
         }
+        updateFill(star, red, green, blue, fillIntensity)
     }
 
-    /** 关灯（强度归零）。方向与颜色保留，重新点亮时不会闪一下旧方向。 */
+    /**
+     * 写补光。方向恒为**恒星方向**（= 主光的反向）：光从房间背后飞向窗口。
+     *
+     * 主光很亮时补光也按同一色温着色 —— 补光与主光是同一颗恒星的光，
+     * 不是第二盏灯（否则窗框会出现两种色温的分界）。
+     *
+     * @param star 船 → 恒星的单位方向
+     * @param fillIntensity 补光强度（0 = 关）
+     */
+    private fun updateFill(
+        star: Vec3,
+        red: Float,
+        green: Float,
+        blue: Float,
+        fillIntensity: Float,
+    ) {
+        val entity = fillEntity ?: return
+        val fill = fillLight ?: return
+        if (!fillIntensity.isFinite() || fillIntensity <= MIN_VISIBLE_INTENSITY) {
+            if (appliedFillIntensity != 0f) {
+                fill.intensity = 0f
+                appliedFillIntensity = 0f
+            }
+            return
+        }
+        val travelChanged =
+            appliedFillTravel?.let { previous -> Vec3.dot(previous, star) < DIRECTION_DOT_EPSILON } ?: true
+        if (travelChanged) {
+            val rotation = quatFromTo(LIGHT_TRAVEL_LOCAL_AXIS, star.toVector3())
+            entity.components[TransformComponent::class.java]?.setQuaternion(rotation)
+            appliedFillTravel = star
+        }
+        if (colorChanged(red, green, blue)) {
+            fill.color = Color4(red.coerceIn(0f, 1f), green.coerceIn(0f, 1f), blue.coerceIn(0f, 1f), 1f)
+            appliedRed = red
+            appliedGreen = green
+            appliedBlue = blue
+        }
+        if (!appliedFillIntensity.isFinite() ||
+            kotlin.math.abs(appliedFillIntensity - fillIntensity) > INTENSITY_EPSILON
+        ) {
+            fill.intensity = fillIntensity
+            appliedFillIntensity = fillIntensity
+        }
+    }
+
+    /** 关灯（主光与补光强度归零）。方向与颜色保留，重新点亮时不会闪一下旧方向。 */
     fun hide() {
-        if (appliedIntensity == 0f) return
-        light.intensity = 0f
-        appliedIntensity = 0f
+        if (appliedIntensity != 0f) {
+            light.intensity = 0f
+            appliedIntensity = 0f
+        }
+        if (fillEntity != null && appliedFillIntensity != 0f) {
+            fillLight?.intensity = 0f
+            appliedFillIntensity = 0f
+        }
     }
 
     /** Stage 拆除时摘掉实体（幂等）。 */
     fun release() {
         runCatching { content.removeEntity(entity) }
             .onFailure { Log.w(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 摘除失败 -> ${it.message}") }
+        fillEntity?.let { fill ->
+            runCatching { content.removeEntity(fill) }
+                .onFailure { Log.w(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 补光摘除失败 -> ${it.message}") }
+        }
     }
 
     private fun colorChanged(red: Float, green: Float, blue: Float): Boolean =
@@ -152,8 +222,33 @@ class SystemLightRig private constructor(
                             components.set(light)
                         }
                     content.addEntity(entity)
-                    Log.i(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 平行光已挂上（初始强度 0，方向待首帧写入）")
-                    SystemLightRig(content, entity, light)
+                    // 补光（"整颗恒星是一盏灯"）：同一颗星的第二盏弱平行光，方向相反。
+                    // 建不出来只少一层补光，主光照常（**不抛异常**）。
+                    val fillAttached =
+                        runCatching {
+                            val fillLight = DirectionalLightComponent(Color4(1f, 1f, 1f, 1f), 0f, false)
+                            val fillEntity =
+                                Entity().apply {
+                                    setName("SystemLightFill")
+                                    components.set(fillLight)
+                                }
+                            content.addEntity(fillEntity)
+                            fillEntity to fillLight
+                        }.onFailure {
+                            Log.w(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 补光建不出来，只保留主光 -> ${it.message}")
+                        }.getOrNull()
+                    Log.i(
+                        TAG_SYSTEM_LIGHT,
+                        "SYSTEM-LIGHT: 平行光已挂上（初始强度 0，方向待首帧写入）" +
+                            if (fillAttached == null) "；补光=无" else "；补光=已挂",
+                    )
+                    SystemLightRig(
+                        content = content,
+                        entity = entity,
+                        light = light,
+                        fillEntity = fillAttached?.first,
+                        fillLight = fillAttached?.second,
+                    )
                 }
                 .onFailure {
                     Log.w(TAG_SYSTEM_LIGHT, "SYSTEM-LIGHT: 平行光建不出来，舱内材质保持自发光兜底 -> ${it.message}")

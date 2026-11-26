@@ -130,6 +130,18 @@ class PlanetSurfaceShaderParityTest {
             "PS_SKY_HAZE_MIX",
             "PS_SKY_NIGHT_FLOOR",
             "PS_SKY_SUN_TINT_MIX",
+            // 夜空 v1（BUG-0137 §11）：星点与气辉。两份必须同值，
+            // 否则"模拟器上数得出的星"到真机会换密度、换亮度、换气辉高度。
+            "PS_STAR_CELLS",
+            "PS_STAR_DENSITY",
+            "PS_STAR_SHARPNESS",
+            "PS_STAR_GAIN",
+            "PS_STAR_HORIZON_FADE",
+            "PS_STAR_MIN_MAGNITUDE",
+            "PS_STAR_TINT",
+            "PS_AIRGLOW_STRENGTH",
+            "PS_AIRGLOW_FALLOFF",
+            "PS_AIRGLOW_TINT",
         )
         for (name in required) {
             assertTrue("真机版缺少常量 $name", product.containsKey(name))

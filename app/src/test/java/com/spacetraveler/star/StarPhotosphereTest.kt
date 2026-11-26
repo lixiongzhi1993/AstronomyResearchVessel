@@ -18,14 +18,18 @@ class StarPhotosphereTest {
         StarAppearance(baseColor = LinearRgb(1f, 1f, 1f), seed = 12345L)
 
     @Test
-    fun `圆面中心最亮、边缘降到三成`() {
+    fun `圆面中心最亮、边缘降到约五成`() {
         // 中心（μ=1）满亮度
         assertEquals(1f, StarPhotosphere.limbDarkening(1f), 1e-4f)
-        // 边缘（μ=0）：1 − u₁ − u₂ = 1 − 0.55 − 0.15 = 0.30
+        // 边缘（μ=0）：1 − u₁ − u₂ = 1 − 0.38 − 0.08 = 0.54（EUV 式配色，见 LIMB_LINEAR 的注释）
         assertEquals(
             1f - StarPhotosphere.LIMB_LINEAR - StarPhotosphere.LIMB_QUADRATIC,
             StarPhotosphere.limbDarkening(0f),
             1e-4f,
+        )
+        assertTrue(
+            "边缘应仍在中心的一半上下（太低会像橙色乒乓球，太高就没有体积感）",
+            StarPhotosphere.limbDarkening(0f) in 0.5f..0.6f,
         )
     }
 
@@ -118,6 +122,93 @@ class StarPhotosphereTest {
     }
 
     @Test
+    fun `逐通道临边昏暗 —— 蓝端暗得更快，边缘偏橙`() {
+        // 边缘（μ=0）：红 1−0.32−0.05=0.63、绿 0.54、蓝 1−0.50−0.12=0.38
+        assertEquals(0.63f, StarPhotosphere.limbDarkeningRed(0f), 1e-4f)
+        assertEquals(0.54f, StarPhotosphere.limbDarkeningGreen(0f), 1e-4f)
+        assertEquals(0.38f, StarPhotosphere.limbDarkeningBlue(0f), 1e-4f)
+        // 绿通道是亮度基准：与旧口径逐位相同
+        for (step in 0..20) {
+            val mu = step / 20f
+            assertEquals(
+                "μ=$mu 处绿通道偏离亮度基准",
+                StarPhotosphere.limbDarkening(mu),
+                StarPhotosphere.limbDarkeningGreen(mu),
+                0f,
+            )
+        }
+        // 严格顺序：红 > 绿 > 蓝（这就是"边缘偏橙"的来源）；μ=1 三通道同为 1，不含在内
+        for (step in 1..19) {
+            val mu = step / 20f
+            assertTrue(
+                "μ=$mu 处通道顺序错乱：红 ${StarPhotosphere.limbDarkeningRed(mu)} " +
+                    "绿 ${StarPhotosphere.limbDarkeningGreen(mu)} 蓝 ${StarPhotosphere.limbDarkeningBlue(mu)}",
+                StarPhotosphere.limbDarkeningRed(mu) > StarPhotosphere.limbDarkeningGreen(mu) &&
+                    StarPhotosphere.limbDarkeningGreen(mu) > StarPhotosphere.limbDarkeningBlue(mu),
+            )
+        }
+    }
+
+    @Test
+    fun `三档米粒 —— 档数越多结构越细，且各档不共用随机流`() {
+        val direction = DoubleVec3(0.3, 0.5, 0.8).normalized()
+        val one = StarPhotosphere.granulationAt(direction, appearance.seed, StarPhotosphere.BANDS_L5 - 1)
+        val two = StarPhotosphere.granulationAt(direction, appearance.seed, StarPhotosphere.BANDS_L5)
+        val three = StarPhotosphere.granulationAt(direction, appearance.seed, StarPhotosphere.BANDS_L6)
+        // 每加一档都会改变取值（否则三档退化成一档，三层结构塌成一层）
+        assertTrue("加第二档没有改变取值", kotlin.math.abs(one - two) > 1e-4f)
+        assertTrue("加第三档没有改变取值", kotlin.math.abs(two - three) > 1e-4f)
+        // 越界档数按上限夹住，不抛异常
+        assertEquals(three, StarPhotosphere.granulationAt(direction, appearance.seed, 99), 0f)
+    }
+
+    @Test
+    fun `三档米粒在 L6 上仍不混叠`() {
+        // L6 顶点间距 ≈ 1.08°。三档叠加后相邻顶点的跳变必须仍远小于混叠参照
+        val step = Math.toRadians(1.08)
+        var worst = 0f
+        var previous = StarPhotosphere.granulationAt(DoubleVec3(0.0, 0.0, 1.0), appearance.seed, StarPhotosphere.BANDS_L6)
+        for (index in 1..160) {
+            val angle = step * index
+            val direction = DoubleVec3(kotlin.math.sin(angle), 0.0, kotlin.math.cos(angle))
+            val current = StarPhotosphere.granulationAt(direction, appearance.seed, StarPhotosphere.BANDS_L6)
+            worst = maxOf(worst, kotlin.math.abs(current - previous))
+            previous = current
+        }
+        // 满幅为 2；三档叠加后 0.35 以内说明最细一档仍被网格分辨
+        assertTrue("三档米粒在 L6 上的相邻跳变 $worst 过大（最细一档已混叠）", worst < 0.35f)
+    }
+
+    @Test
+    fun `黑子有两层 —— 暗核之外还有一圈灰晕`() {
+        // 在球面上撒点，收齐所有压暗系数
+        var darkest = 1f
+        var penumbraOnlyCount = 0
+        var umbraCount = 0
+        val umbraFloor = 1f - StarPhotosphere.SPOT_DARKENING
+        val penumbraFloor = 1f - StarPhotosphere.SPOT_PENUMBRA_DARKENING
+        for (index in 0 until 2_000) {
+            // Fibonacci 球面采样：方向均匀，且确定性可复现
+            val y = 1.0 - 2.0 * (index + 0.5) / 2_000.0
+            val radius = kotlin.math.sqrt(1.0 - y * y)
+            val phi = index * GOLDEN_ANGLE_RAD
+            val direction = DoubleVec3(radius * kotlin.math.cos(phi), y, radius * kotlin.math.sin(phi))
+            val factor = StarPhotosphere.spotFactorAt(direction, appearance)
+            darkest = minOf(darkest, factor)
+            // 只被半影压暗：落在 (本影底 + 余量, 半影底 − 余量) 之间
+            if (factor > umbraFloor + 0.02f && factor < penumbraFloor - 0.02f) penumbraOnlyCount++
+            // 吃到本影的额外压暗
+            if (factor < umbraFloor + 0.02f) umbraCount++
+        }
+        assertEquals("最深的黑子应压到 1 − SPOT_DARKENING", umbraFloor, darkest, 0.03f)
+        assertTrue(
+            "没有任何只被半影压暗的点（$(penumbraOnlyCount) 个）⇒ 黑子还是单层灰斑",
+            penumbraOnlyCount > 0,
+        )
+        assertTrue("没有吃到本影压暗的点（$(umbraCount) 个）⇒ 暗核没画出来", umbraCount > 0)
+    }
+
+    @Test
     fun `每颗恒星一套独立且可复现的表面种子`() {
         // 固定种子会让所有恒星长成同一张脸（米粒 / 黑子 / 冕流 / 日珥全一样），
         // 但"随机"又会让回访时表面变了 —— 所以必须由天体名派生、且可复现。
@@ -135,5 +226,8 @@ class StarPhotosphereTest {
          * 拿它当"混叠了会怎样"的对照，比写死一个绝对阈值更能反映"是否超出了顶点带宽"。
          */
         const val ALIASING_REFERENCE_FREQUENCY = 24.0
+
+        /** 黄金角（弧度）：Fibonacci 球面采样的步进角 `π(3−√5)`。 */
+        val GOLDEN_ANGLE_RAD: Double = Math.PI * (3.0 - kotlin.math.sqrt(5.0))
     }
 }

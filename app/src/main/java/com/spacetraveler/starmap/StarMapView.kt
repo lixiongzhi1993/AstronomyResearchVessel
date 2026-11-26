@@ -71,7 +71,26 @@ data class StarMapView(
     }
 
     /**
-     * 绕焦点转动。
+     * 按**倍率**缩放（连续量，供手柄捏合与联动使用）。
+     *
+     * 与 [zoomedBy] 的区别：[zoomedBy] 是滚轮格数（离散步进、每格 ×2.05），
+     * 这个接受任意倍率 —— 双手拉开 10% 就是 ×1.10，不需要为了连续而把格数写成分数。
+     * **焦点不动**（绕瞄准圈放大），超过开局视半径的一律夹回开局。
+     *
+     * @param radiusFactor 视半径倍率：`> 1` = 放远（缩小画面），`< 1` = 拉近（放大画面）
+     * @param floorMpc 允许的最小视半径（Mpc）
+     */
+    fun zoomedByFactor(
+        radiusFactor: Double,
+        floorMpc: Double = StarMapScale.MIN_VIEW_MPC,
+    ): StarMapView {
+        if (!radiusFactor.isFinite() || radiusFactor <= 0.0) return this
+        val next = (viewRadiusMpc * radiusFactor).coerceIn(floorMpc, HOME_VIEW_RADIUS_MPC)
+        return if (next == viewRadiusMpc) this else copy(viewRadiusMpc = next)
+    }
+
+    /**
+     * 绕瞄准圈转。
      *
      * 仰角夹在 ±66°：再往下/往上转，超星系平面会退化成一条线，
      * 圈里什么都看不出来（玩家会以为星图坏了）。

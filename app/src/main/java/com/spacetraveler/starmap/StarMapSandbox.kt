@@ -125,6 +125,24 @@ object StarMapSandbox {
     const val SHIP_MARKER_RADIUS_M: Float =
         RETICLE_RADIUS_M * 0.82f * SHIP_MARKER_AREA_DOUBLE_FACTOR
 
+    /**
+     * 航点**实心绿色光点**的半径（米）。3.5 mm。
+     *
+     * 需求原文："航点绿色光点应该比星图中心的目标瞄准/锁定光圈更小"。
+     * 瞄准圈半径 [RETICLE_RADIUS_M] = 8 mm，这里取它的 0.4375 倍 ⇒ 面积约 1/5。
+     * 再小（< 2 mm）在 1.16 m 视距、模拟器 2.7 cm/px 的分辨率下会不足 1 像素。
+     */
+    const val WAYPOINT_DOT_RADIUS_M: Float = 0.0035f
+
+    /**
+     * 两个航点光点相距小于这个值（沙盘米）就**合并成一个**。9 mm。
+     *
+     * 判据是"看起来重合"：光点直径 7 mm，9 mm 时两个圆已经叠在一起、分不出是几个；
+     * 12 mm 起就能看出是两颗。取 9 mm 是"不叠住"与"不误合并"的折中。
+     * 注意这是**沙盘米**：地图放大时光点间距变大，所以同一对航点会在某个倍率上自动分开。
+     */
+    const val WAYPOINT_MERGE_RADIUS_M: Float = 0.009f
+
     /** 1 沙盘米对应多少 Mpc（开局尺度下）。 */
     fun mpcPerSandboxMeter(): Double =
         StarMapScale.modelBoundaryRadiusMpc() / MODEL_RADIUS_M.toDouble()

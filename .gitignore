@@ -52,8 +52,17 @@ editor-asset/src/main/res3d/**/*.bundle
 # 构建 / 单测的一次性日志（"看一眼就扔"；结论进 docs/ 或交接）
 /build-*.log
 
+# 仓库根下的一切 .log（logcat 落盘、trace、模拟器 stdout/stderr）：
+# 2026-11-25 清理时发现 11 个未忽略的落盘文件（app-full.log / emu-out.log / trace-*.log 等，
+# 其中 trace-live.log 单文件 957 MB）。根目录只放工程文件，判据 = 结论进 docs/bugs 或交接。
+# 必须锚定根目录（/*），`docs/` 与 `tools/` 下若将来要留文本日志不受影响。
+/*.log
+
 # 本机临时工作目录（截图连拍、logcat 落盘、SDK 反编译核对，全是本地产物）
 /.tmp/
+# 同一个用途、没有点前缀的写法（2026-11-25 端到端取证时新建：`tmp/shots/boot.png` 等三张截图，
+# 判据写在日志与 docs/bugs 里，图片可由模拟器重新截）
+/tmp/
 
 # 模拟器取证的截图与放大的截图（"看一眼就扔"；判据写在日志里，不靠图片存档）
 /build-artifacts/
@@ -61,6 +70,9 @@ editor-asset/src/main/res3d/**/*.bundle
 # 单测导出的离线预览（`SurfaceViewPreviewTest` 写 `artifacts/t2/`）与本机取证截图 / 日志：
 # 可由测试与模拟器重新生成，不入库（赛事要求公开仓库，图片会让仓库膨胀）。
 /artifacts/
+# 单测写进模块目录的离线预览（2026-11-26 发现 `app/tmp/preview/` 下 100+ 张黑洞 / 恒星 PNG，
+# 全部由预览测试重新生成）。锚定 `app/` 内，不影响 `app/src/main/assets/` 的贴图。
+/app/tmp/
 
 # 仓库根下的调试截图与 uiautomator dump：
 # 根目录只放工程文件，这些是「看一眼就扔」的取证材料。

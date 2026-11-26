@@ -15,6 +15,7 @@ import com.spacetraveler.starmap.StarMapScale
 import com.spacetraveler.starmap.StarMapTierMarks
 import com.spacetraveler.starmap.StarMapTierShape
 import com.spacetraveler.starmap.StarMapView
+import com.spacetraveler.starmap.StarMapWaypointLayout
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -254,6 +255,35 @@ fun emptyFogSliceMesh(): MeshModel {
     return densityMesh(positions, normals, colors, uvs, 1)
 }
 
+/**
+ * 航点层还没有布局时占住网格资源。
+ *
+ * 与 [emptyFogSliceMesh] 同一条理由：`MeshResource` 必须先建出来才有对象可以
+ * `replaceWithMeshModel`。这里给一个 alpha = 0 的极小四边形 —— 画出来完全透明，
+ * 不会在沙盘中心留下一个绿点。
+ */
+fun emptyWaypointMesh(): MeshModel {
+    val positions = arrayListOf(
+        Vector3(0f, 0f, 0f),
+        Vector3(0.001f, 0f, 0f),
+        Vector3(0.001f, 0.001f, 0f),
+        Vector3(0f, 0.001f, 0f),
+    )
+    val normals = ArrayList<Vector3>(4)
+    val colors = ArrayList<Color4>(4)
+    repeat(4) {
+        normals += Vector3.FORWARD
+        colors += Color4(0f, 0f, 0f, 0f)
+    }
+    return MeshModel(
+        positions = positions,
+        triangleIndices = quadIndices(1),
+        normals = normals,
+        colors = colors,
+        uv0 = emptyList(),
+    )
+}
+
 /** 薄片网格的共同收口。 */
 private fun densityMesh(
     positions: List<Vector3>,
@@ -416,12 +446,282 @@ fun buildTierMarkerMeshModel(
 }
 
 /**
+ * 航点层的**一整张网格**：实心光点 + 绿色细虚线。
+ *
+ * ## 为什么点与线共用一张网格
+ *
+ * 两者材质相同（白色加法 + 顶点色）、显隐规则相同（只在有锁定目标时画）。
+ * 分成两个实体就要两套资源、两次 `replaceWithMeshModel`；合成一张之后
+ * 联动期间每帧只需要重建一次（≤ 200 顶点，实测 3 ms 级）。
+ *
+ * ## 朝向
+ *
+ * 光点是"朝向眼睛"的四边形，虚线段是"朝向眼睛"的带子（宽度方向 = `跨段方向 × 指向眼睛`）。
+ * 眼睛必须**与顶点同一套坐标**（内容空间，相对沙盘中心、未旋转）——
+ * 传 Stage 坐标会让光点在星图转到侧面时变成扁片。
+ *
+ * @param layout 本帧的航点布局（点已在沙盘米、连线已按模型边界裁剪）
+ * @param eyeLocalM 眼睛在内容空间里的位置（米）
+ * @param dotRadiusM 光点半径（米）
+ * @param lineWidthM 虚线线宽（米）
+ * @param dotColor 光点颜色
+ * @param lineColor 虚线颜色
+ * @param dashCount 每条连线的虚线段数（长度变化时靠段距拉伸，不重建结构）
+ * @param hideAimedDot 是否跳过"已被锁定圈取代"的航点光点。
+ *   **只在它正好落在瞄准圈里时才为 true**（见 `StarMapRig.applyWaypointLayer`）：
+ *   平移途中圈还没追上它，这时把点藏掉会让人以为目标消失了
+ * @param shipLinkColor 起点段（`[飞船标志] → 下一航点`）的颜色；`null` = 不画起点段。
+ *   由宿主按 [com.spacetraveler.starmap.StarMapShipLinkTone] 映射，**alpha 必须是 1**
+ *   （加法混合下半透明等于看不见）
+ * @return 网格；没有可画的点与线时 `null`
+ */
+fun buildWaypointLayerMeshModel(
+    layout: StarMapWaypointLayout,
+    eyeLocalM: Vector3,
+    dotRadiusM: Float,
+    lineWidthM: Float,
+    dotColor: Color4,
+    lineColor: Color4,
+    dashCount: Int = 20,
+    hideAimedDot: Boolean = false,
+    shipLinkColor: Color4? = null,
+): MeshModel? {
+    val drawShipLink = layout.shipLink != null && shipLinkColor != null
+    val quadBudget =
+        layout.dots.size * 4 +
+            layout.segments.size * dashCount * 4 +
+            (if (drawShipLink) dashCount * 4 else 0)
+    val positions = ArrayList<Vector3>(quadBudget)
+    val normals = ArrayList<Vector3>(quadBudget)
+    val colors = ArrayList<Color4>(quadBudget)
+    val indices = ArrayList<Int>(quadBudget / 2)
+    for (dot in layout.dots) {
+        if (!dot.insideModel) continue
+        // 折叠时只画一个点：被折进来的航点不再单独画（见 StarMapWaypoints）
+        // 已被锁定绿圈取代的那一站也不画点（需求：绿点"替换为"锁定小圆圈）
+        if (hideAimedDot && dot.aimed) continue
+        val center = Vector3(
+            dot.positionM.x.toFloat(),
+            dot.positionM.y.toFloat(),
+            dot.positionM.z.toFloat(),
+        )
+        val face = eyeLocalM.minus(center).normalize()
+        val normal = if (face.length() < 0.5f) Vector3.FORWARD else face
+        val reference = if (kotlin.math.abs(normal.y) > 0.95f) Vector3(1f, 0f, 0f) else Vector3.UP
+        val right = crossProduct(normal, reference).normalize()
+        val up = crossProduct(right, normal).normalize()
+        val base = positions.size
+        positions += center.minus(right.times(dotRadiusM)).minus(up.times(dotRadiusM))
+        positions += center.plus(right.times(dotRadiusM)).minus(up.times(dotRadiusM))
+        positions += center.plus(right.times(dotRadiusM)).plus(up.times(dotRadiusM))
+        positions += center.minus(right.times(dotRadiusM)).plus(up.times(dotRadiusM))
+        repeat(4) {
+            normals += normal
+            colors += dotColor
+        }
+        appendQuadIndices(indices, base)
+    }
+    for (segment in layout.segments) {
+        appendDashedLine(
+            positions = positions,
+            normals = normals,
+            colors = colors,
+            indices = indices,
+            fromM = segment.fromM,
+            toM = segment.toM,
+            eyeLocalM = eyeLocalM,
+            lineWidthM = lineWidthM,
+            color = lineColor,
+            dashCount = dashCount,
+        )
+    }
+    // 起点段：单独一支颜色（跟随飞船标志）。画在航点段之后，重叠时它在上。
+    val shipLink = layout.shipLink
+    if (shipLink != null && shipLinkColor != null) {
+        appendDashedLine(
+            positions = positions,
+            normals = normals,
+            colors = colors,
+            indices = indices,
+            fromM = shipLink.fromM,
+            toM = shipLink.toM,
+            eyeLocalM = eyeLocalM,
+            lineWidthM = lineWidthM,
+            color = shipLinkColor,
+            dashCount = dashCount,
+        )
+    }
+    if (positions.isEmpty()) return null
+    return MeshModel(
+        positions = positions,
+        triangleIndices = indices,
+        normals = normals,
+        colors = colors,
+        uv0 = emptyList(),
+    )
+}
+
+/**
+ * 往缓冲里追加一段"朝向眼睛"的虚线。
+ *
+ * 航点之间的段与起点段共用这一个函数：线宽、段距、朝向算法必须**完全一致**，
+ * 否则同一张图里会出现两种粗细的虚线（起点段看起来像另一种东西）。
+ *
+ * @param positions 顶点（局部坐标，米，相对沙盘中心、未旋转）
+ * @param normals 法线（每个顶点一份）
+ * @param colors 顶点色（每个顶点一份）
+ * @param indices 三角形下标
+ * @param fromM 起点（沙盘米）
+ * @param toM 终点（沙盘米）
+ * @param eyeLocalM 眼睛位置（与顶点同一套坐标）
+ * @param lineWidthM 线宽（米）
+ * @param color 这一段虚线的顶点色
+ * @param dashCount 段数
+ */
+private fun appendDashedLine(
+    positions: MutableList<Vector3>,
+    normals: MutableList<Vector3>,
+    colors: MutableList<Color4>,
+    indices: MutableList<Int>,
+    fromM: ChartVector,
+    toM: ChartVector,
+    eyeLocalM: Vector3,
+    lineWidthM: Float,
+    color: Color4,
+    dashCount: Int,
+) {
+    if (dashCount <= 0) return
+    val from = Vector3(fromM.x.toFloat(), fromM.y.toFloat(), fromM.z.toFloat())
+    val to = Vector3(toM.x.toFloat(), toM.y.toFloat(), toM.z.toFloat())
+    val along = to.minus(from)
+    val length = along.length()
+    if (length < 1e-6f) return
+    val direction = along.times(1f / length)
+    val mid = from.plus(along.times(0.5f))
+    val toEye = eyeLocalM.minus(mid).normalize()
+    var side = crossProduct(direction, toEye)
+    if (side.length() < 1e-4f) {
+        // 连线正对着眼睛：任取一个垂直方向，画出来是一条短横线而不是消失
+        val reference = if (kotlin.math.abs(direction.y) > 0.95f) Vector3(1f, 0f, 0f) else Vector3.UP
+        side = crossProduct(direction, reference)
+    }
+    side = side.normalize().times(lineWidthM * 0.5f)
+    val faceNormal = crossProduct(direction, side).normalize()
+    val step = 1.0f / dashCount
+    val fill = 0.55f
+    for (index in 0 until dashCount) {
+        val x0 = index * step
+        val x1 = x0 + step * fill
+        val start = from.plus(direction.times(length * x0))
+        val end = from.plus(direction.times(length * x1))
+        val base = positions.size
+        positions += start.minus(side)
+        positions += end.minus(side)
+        positions += end.plus(side)
+        positions += start.plus(side)
+        repeat(4) {
+            normals += faceNormal
+            colors += color
+        }
+        appendQuadIndices(indices, base)
+    }
+}
+
+/**
  * 层级标记的固定包围盒（单位半径 1.05）。
  *
  * **必须稳定**：与瞄准圈、飞船标记同一条教训 —— 逐帧微动的包围盒会让
  * `replaceWithMeshModel` 慢 4–7 倍（KB 06 §7.4.1 / BUG-0065 §16）。
  */
 fun tierMarkerBoundingBox(): BoundingBox = BoundingBox(Vector3.ZERO, Vector3(1.05f, 1.05f, 0.05f))
+
+/**
+ * 航点**实心光点**：一个单位半径的实心圆面（法线朝局部 +Z）。
+ *
+ * 为什么是实心圆而不是环：需求原文要求"实心绿色亮点"，而瞄准 / 锁定圈本身就是环
+ * （[buildRingMeshModel]）—— 两者在形状上就分得开，不必靠颜色硬区分。
+ *
+ * @param segments 圆周分段。16 段在 3.5 mm 半径上每段 1.4 mm，肉眼已看不出多边形
+ * @param color 填充色（顶点色；材质保持白色加法）
+ */
+fun buildWaypointDotMeshModel(
+    segments: Int = 16,
+    color: Color4 = Color4.WHITE,
+): MeshModel {
+    val positions = ArrayList<Vector3>(segments + 1)
+    val normals = ArrayList<Vector3>(segments + 1)
+    val colors = ArrayList<Color4>(segments + 1)
+    positions += Vector3.ZERO
+    for (index in 0 until segments) {
+        val angle = 2.0 * PI * index / segments
+        positions += Vector3(cos(angle).toFloat(), sin(angle).toFloat(), 0f)
+    }
+    repeat(positions.size) {
+        normals += Vector3.FORWARD
+        colors += color
+    }
+    val indices = ArrayList<Int>(segments * 3)
+    for (index in 0 until segments) {
+        indices.add(0)
+        indices.add(index + 1)
+        indices.add((index + 1) % segments + 1)
+    }
+    return MeshModel(
+        positions = positions,
+        triangleIndices = indices,
+        normals = normals,
+        colors = colors,
+        uv0 = emptyList(),
+    )
+}
+
+/**
+ * 航点之间的**绿色细虚线**：单位长度的一段虚线，沿局部 +X 从 0 铺到 1。
+ *
+ * ## 为什么做成"单位长度 + 实体缩放"而不按真实长度重建
+ *
+ * 联动时航点每帧都在动（平移 + 放大，持续几秒）。若每帧重建网格，7 段 × N 个点
+ * 会让主线程每秒付十几次 `replaceWithMeshModel`。做成单位长度后，每帧只写
+ * **位置 / 旋转 / 缩放**三个变换：虚线长度随缩放同步拉伸，正好就是需求里
+ * "距离尺度足够的航点之间需要随着星图放大而同步拉伸距离"。
+ *
+ * 缩放只作用在 X（长度）上，Y 上的线宽由调用方按米给，所以虚线不会随距离变粗。
+ *
+ * @param dashCount 虚线段数。20 段在 0.6 m 长的连线上每段 3 cm，看得出是虚线又不是斑点
+ * @param duty 每段里"实线"占的比例（0–1）
+ * @param color 线色（顶点色）
+ */
+fun buildDashedSegmentMeshModel(
+    dashCount: Int = 20,
+    duty: Float = 0.55f,
+    color: Color4 = Color4.WHITE,
+): MeshModel {
+    val count = dashCount.coerceAtLeast(1)
+    val fill = duty.coerceIn(0.05f, 0.95f)
+    val step = 1.0f / count
+    val positions = ArrayList<Vector3>(count * 4)
+    val normals = ArrayList<Vector3>(count * 4)
+    val colors = ArrayList<Color4>(count * 4)
+    for (index in 0 until count) {
+        val x0 = index * step
+        val x1 = x0 + step * fill
+        positions += Vector3(x0, -0.5f, 0f)
+        positions += Vector3(x1, -0.5f, 0f)
+        positions += Vector3(x1, 0.5f, 0f)
+        positions += Vector3(x0, 0.5f, 0f)
+        repeat(4) {
+            normals += Vector3.FORWARD
+            colors += color
+        }
+    }
+    return MeshModel(
+        positions = positions,
+        triangleIndices = quadIndices(count),
+        normals = normals,
+        colors = colors,
+        uv0 = emptyList(),
+    )
+}
 
 /**
  * 飞船标记的**实心**图标（途中用）：同一个轮廓三角化成扇形。
@@ -530,6 +830,16 @@ private fun quadIndices(quadCount: Int): List<Int> {
         indices.add(base + 3)
     }
     return indices
+}
+
+/** 追加一个四边形的两个三角形索引（顶点从 [base] 开始，顺序 0-1-2 / 0-2-3）。 */
+private fun appendQuadIndices(indices: MutableList<Int>, base: Int) {
+    indices.add(base)
+    indices.add(base + 1)
+    indices.add(base + 2)
+    indices.add(base)
+    indices.add(base + 2)
+    indices.add(base + 3)
 }
 
 /** 追加一个以 [normal] 为法线、边长 2×[halfSize] 的四边形。 */

@@ -68,10 +68,16 @@ I/ST-TRACE(29661): [ 529.065s] [NAV   ] 自动驾驶到达 天体=地球 球心�
 [会话秒] [通道  ] 消息
 ```
 
-通道标签只影响可读性，**当前是单总开关**（没有按通道分别开关）。
+通道标签影响可读性，也决定**通道掩码**（`log only flow,gate,render`）是否放行；
+开关本身仍是单总开关（`log on|off`），掩码只改出口、不改探针是否被调用。
 
 | 通道 | 记什么 |
 | --- | --- |
+| `FLOW` | **全流程阶段**（机器可读）：`FLOW run= stage= step=`，见 [`log-probe-system.md`](log-probe-system.md) |
+| `STATE` | 状态变更：模式切换、锁存、姿态所有权、输入闸 |
+| `GATE` | 闸门判定：`GATE name=… pass=true\|false`（T2 / T3 接管、地板刷回、停靠输入闸） |
+| `RENDER` | 画面渲染：这一帧窗外画了什么（T2 窗面 / T3 地形 / 穹顶 / 云 / 太阳盘） |
+| `MODEL` | 模型与贴图生成：地形分块流送、烘焙完成、资源就绪 |
 | `WARP` | 跃迁相位、退出窗口与每秒倒计时、航点降档 |
 | `SKY` | 窗外天空剖面（用户口语“背景天空球”）、窗口期换天、虚空星系层 |
 | `GALAXY` | 星系逼近模型登台、程序化天图烘焙完成 |
@@ -97,6 +103,10 @@ I/ST-TRACE(29661): [ 529.065s] [NAV   ] 自动驾驶到达 天体=地球 球心�
 | `nav.drift` | 光点偏离 | 眼位夹角 > 0.30° 的采样条数 |
 | `land.request` | 降落请求 | 降落请求次数（含被拒） |
 | `land.docked` | 停靠 | 停靠到位次数 |
+| `flow.stage` | 流程段 | `FLOW` 阶段事件条数（`FLOW_STAGE`） |
+| `gate.refused` | 闸门拒绝 | `GATE pass=false` 条数（接管门 / 地板 / 输入闸） |
+| `model.ready` | 资源就绪 | 地形分块 / 贴图就绪条数（`MODEL` 通道） |
+| `render.shown` | 画面登台 | 画面组件登台 / 撤台条数（`RENDER` 通道） |
 
 `log status` 只输出**非零**项，因此一趟纯系内降落不会出现一长串 `天空球切换=0`。
 
@@ -106,6 +116,10 @@ I/ST-TRACE(29661): [ 529.065s] [NAV   ] 自动驾驶到达 天体=地球 球心�
 
 > **行号会随改动漂移**。检索键是注释 `// TRACE-PROBE(Pxx)`，不是行号；
 > 下表行号以 2026-11-25 为准，用于快速定位。
+>
+> **全流程（跃迁 → 抵达 → 降落 → 起飞）的 `FLOW` / `GATE` / `RENDER` / `MODEL` 探针不在本表**，
+> 见 [`log-probe-system.md`](log-probe-system.md)：那里按阶段列出探针调用点、`step` 令牌、
+> 看门狗上限与 `tools/debug/flow-check.ps1` 的判据。
 
 | ID | 文件 | 行 | 所在函数 | 触发 | 计数键 | 说明 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -129,6 +143,8 @@ I/ST-TRACE(29661): [ 529.065s] [NAV   ] 自动驾驶到达 天体=地球 球心�
 | P17 | `tablet/PortholeEditorHost.kt` | 14333 | `logWaypointDescent` | 官方航点降档 | `warp.waypoint` | 到站结构 → 下一目标、档位、速度、原因 |
 | P18 | `tablet/PortholeEditorHost.kt` | `advanceSurfaceApproach` | 落点对准（`APPROACH` / 低空 `LEVEL`） | 1 Hz | `land.align` | 当前 / 请求经纬度、剩余大圆距离（km）、横向速度、**扫掠上限**（`LateralSweepLaw` 给出的 `km/s`）、离地高度；停靠那一帧另打 `落点到达`（实际 / 请求 / 残差）。`横速 == 扫掠上限` 表示这一刻是扫掠律在压、不是反应律 |
 | P19 | `tablet/PortholeEditorHost.kt` | `advanceWaypointApproach` | 1 Hz（与 P13 同一处节流） | `nav.aim` | 巡航瞄准：**瞄落点 / 瞄球心**、偏轴角、是否被夹到安全锥（`（夹到安全锥）`）、球心距与接近壳距（AU）。偏轴 0° 且无"夹取"= 直指落点；偏轴 = 80° 且带"夹取"= 落点在背面，剩余偏差交给横向对准 |
+| P20 | `tablet/PortholeEditorHost.kt` | `probeSurfaceFrame`（`advanceSystemCruise` 里调） | 1 Hz | `surface.frame` | `窗外·归属` + `船位` 合成一行：`世界=共享/无窗(N)/无`、`曲壳带`、`窗面=N扇`、`T3`、`天穹/云穹/云团/太阳盘`（无共享世界时为 `-`，不是"关"）、`星尘=N扇`；船位给天体固定系的纬度 / 经度 / 离地 / 离面 / 接触面高 / 航向 / 俯仰 / 翻滚 / 模式 / 接近阶段。**离面 ≥ 1 000 km 只打 `船位 远场 离面=…m`（无经纬度语义）** |
+| P21 | 同上 | 贴地循环里（`advanceSurfaceShellBand` 之后） | 1 Hz，只对离地 < 1 000 km 的天体 | `surface.contact` | `贴地·接触`：扫掠最低高度 / 起点 / 终点 / `穿地=`（负离地取正，> 0 即穿模）/ 地板高度 / 地板余量（负 = 被地板刷回按住，BUG-0194）/ 模式；**无论刷不刷回都写** |
 
 > P05 挂在 `updateShake` 的“新迁移对象”分支，因为那里是档位迁移的**单一边沿**；
 > 不要为了日志再在 `FlightSession` 里加第二个边沿判定（两处会漂）。

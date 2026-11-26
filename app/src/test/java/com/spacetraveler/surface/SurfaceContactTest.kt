@@ -149,6 +149,39 @@ class SurfaceContactTest {
     }
 
     @Test
+    fun `致密天体的平坦伪高度场刷回目标恰为光球半径加地板`() {
+        // BUG-0201 第 2 次的场景（2026-11-26，中子星 R=12 km、船在光球上方 20 m）：
+        // 这里的量级与行星差 5 个数量级（8e-8 AU），而地板是固定 100 m。
+        // 必须锁住三件事：读数、刷回目标、刷回后的读数 —— 三者用同一套算术，
+        // 否则日志会出现"扫掠最低 39.65 m / 地板 100.0 m「已重置到地板高度」"这种自相矛盾。
+        val starRadiusM = 12_000.0
+        val flat = TerrainHeightField.flat(bodySeed = 20_261_126L, surfaceRadiusM = starRadiusM)
+        val floor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
+        val starCenter = DoubleVec3(0.0, 0.0, 0.0)
+        val ship =
+            DoubleVec3(
+                0.0,
+                0.0,
+                -(starRadiusM + 20.0) / SurfaceProximity.METERS_PER_AU,
+            )
+        val sample = SurfaceContact.sample(ship, starCenter, starRadiusM, flat)
+        assertEquals(20.0, sample.altitudeM, 1e-6)
+        val hold =
+            SurfaceContact.holdDistanceM(
+                sample = sample,
+                surfaceRadiusM = starRadiusM,
+                field = flat,
+                floorAltitudeM = floor,
+                shipDirectionUnit = sample.directionUnit,
+            )
+        // 刷回目标是"球心距"，不是"离地高度"：必须正好是 光球半径 + 地板
+        assertEquals(starRadiusM + floor, hold, 1e-6)
+        val snapped = DoubleVec3(0.0, 0.0, -hold / SurfaceProximity.METERS_PER_AU)
+        val after = SurfaceContact.sample(snapped, starCenter, starRadiusM, flat)
+        assertEquals(floor, after.altitudeM, 1e-6)
+    }
+
+    @Test
     fun `扫掠的最小高度不超过起点与终点`() {
         // 从"地表上方 10 km"一路穿到"地表下 1 km"：扫掠必须发现 ≤ −1000 m 的采样
         val from = shipAtSurfacePlus(10_000.0)
@@ -164,6 +197,124 @@ class SurfaceContactTest {
         val to = from + DoubleVec3(3_000.0, 0.0, 0.0) / SurfaceProximity.METERS_PER_AU
         val worst = SurfaceContact.minimumAlong(from, to, CENTER, earth.radiusM, field)
         assertTrue("水平位移不该触地，实际最小离地=${worst.altitudeM}", worst.altitudeM > 1_000.0)
+    }
+
+    @Test
+    fun `停在地板上爬升时不刷回`() {
+        // BUG-0194：扫掠从本帧起点开始采样，停在地板抬头起飞时最小高度恒等于地板。
+        // 只看最小高度会把这一帧的爬升整帧撤销，飞船永久钉在 100 m。
+        val floor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
+        assertFalse(
+            "起点=地板、终点=地板+2.5 m（爬升）不该刷回",
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = floor,
+                startAltitudeM = floor,
+                endAltitudeM = floor + 2.5,
+                floorAltitudeM = floor,
+            ),
+        )
+        assertFalse(
+            "继续爬升（起点已在地板上方）更不该刷回",
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = floor + 2.5,
+                startAltitudeM = floor + 2.5,
+                endAltitudeM = floor + 5.0,
+                floorAltitudeM = floor,
+            ),
+        )
+    }
+
+    @Test
+    fun `正好停在地板上不算穿地_不刷回`() {
+        // BUG-0194 形态 B：起飞剖面把船送到精确的 100 m 后，船的前进速度是 0。
+        // 若"终点=地板"就判触地，组合根每帧 `haltForwardSpeed()` ⇒ 推满杆也起不来。
+        val floor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
+        assertFalse(
+            "起点=终点=地板（悬停 / 起飞剖面收尾）不该刷回",
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = floor,
+                startAltitudeM = floor,
+                endAltitudeM = floor,
+                floorAltitudeM = floor,
+            ),
+        )
+        assertFalse(
+            "地板上下 1 mm 以内的抖动也不该刷回",
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = floor - 0.0005,
+                startAltitudeM = floor,
+                endAltitudeM = floor - 0.0005,
+                floorAltitudeM = floor,
+            ),
+        )
+        assertTrue(
+            "从 150 m 掉到 90 m（真的穿到地板以下）必须刷回",
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = 90.0,
+                startAltitudeM = 150.0,
+                endAltitudeM = 90.0,
+                floorAltitudeM = floor,
+            ),
+        )
+        assertTrue(
+            "已经埋在地板下方、正在往上爬，也要先托回地板（否则会一路从地形里穿出去）",
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = -500.0,
+                startAltitudeM = -800.0,
+                endAltitudeM = -500.0,
+                floorAltitudeM = floor,
+            ),
+        )
+    }
+
+    @Test
+    fun `水平掠地穿过山时仍然刷回`() {
+        // 条件 ②：扫掠里真的进了地形、结束高度没有比起点更高 ⇒ 刷回（扫掠的原始用途）
+        val floor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
+        assertTrue(
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = -95.0,
+                startAltitudeM = 105.0,
+                endAltitudeM = 105.0,
+                floorAltitudeM = floor,
+            ),
+        )
+    }
+
+    @Test
+    fun `爬升越过山脊时不刷回`() {
+        // 起点 105 m、终点 300 m：中间虽然扫到山里，但这一帧确实在向上走 ——
+        // 刷回会把"爬升"变成"被按回山脚"。下一帧不再爬升时条件 ② 仍会兜底救援。
+        val floor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
+        assertFalse(
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = -95.0,
+                startAltitudeM = 105.0,
+                endAltitudeM = 300.0,
+                floorAltitudeM = floor,
+            ),
+        )
+    }
+
+    @Test
+    fun `地板判定对非有限输入不抛也不乱判`() {
+        val floor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
+        assertFalse(
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = Double.NaN,
+                startAltitudeM = floor,
+                endAltitudeM = floor + 1.0,
+                floorAltitudeM = floor,
+            ),
+        )
+        assertFalse(
+            SurfaceContact.needsFloorReset(
+                minimumAltitudeM = floor,
+                startAltitudeM = floor,
+                endAltitudeM = Double.POSITIVE_INFINITY,
+                floorAltitudeM = floor,
+            ),
+        )
     }
 
     @Test

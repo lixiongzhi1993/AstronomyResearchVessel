@@ -335,6 +335,24 @@ class DebugCommandParserTest {
     }
 
     @Test
+    fun `warp lock 引号包住带空格的 id`() {
+        // 母星系返航目标的 id 是 `galaxy:Milky Way`（名称本身带空格）。
+        // 旧实现按空白硬切 ⇒ 这条指令在调试通道里根本发不出去，只能改走 `target lock 太阳`。
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.WarpLock("galaxy:Milky Way")),
+            DebugCommandParser.parse("warp lock \"galaxy:Milky Way\""),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.WarpLock("galaxy:Milky Way")),
+            DebugCommandParser.parse("warp lock 'galaxy:Milky Way'"),
+        )
+        // 不加引号仍是两个参数：必须继续拒绝，否则会悄悄锁一个错误目标
+        assertTrue(
+            DebugCommandParser.parse("warp lock galaxy:Milky Way") is DebugCommandParseResult.Rejected,
+        )
+    }
+
+    @Test
     fun `sky follow status 只认这一种写法`() {
         assertEquals(
             DebugCommandParseResult.Accepted(DebugCommand.ShowSkyFollowStatus),

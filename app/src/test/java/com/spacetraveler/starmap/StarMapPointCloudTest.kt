@@ -1,5 +1,6 @@
 package com.spacetraveler.starmap
 
+import com.spacetraveler.universe.fnv1a64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -374,6 +375,24 @@ class StarMapPointCloudTest {
         val y = packed[index * 3 + 1].toDouble()
         val z = packed[index * 3 + 2].toDouble()
         return sqrt(x * x + y * y + z * z)
+    }
+
+    /**
+     * 抽稀的**结果**与逐次重算哈希的旧写法逐项相同。
+     *
+     * 锁的是 BUG-0049 第 20 次的优化：`sortedBy` 的比较器每次比较都重算选择器，
+     * 38 053 个候选要算约 120 万次字符串拼接（1.3–2.6 s）。改成先算键数组之后
+     * 不能再改动"抽到哪一批点"，否则每次重建都会换一批星星。
+     */
+    @Test
+    fun `抽稀结果与逐次重算哈希一致`() {
+        val candidates = (0 until 500).toList()
+        val budget = 64
+
+        val expected = candidates.sortedBy { fnv1a64("dot/$it") }.take(budget)
+        val actual = StarMapPointCloud.thin(candidates, budget) { it }
+
+        assertEquals(expected, actual)
     }
 
     /**

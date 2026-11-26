@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.compact.CompactStructure
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.planet.BodyScale
@@ -7,6 +8,7 @@ import com.spacetraveler.planet.SurfaceClimate
 import com.spacetraveler.planet.SurfaceClimateRules
 import kotlin.math.asin
 import kotlin.math.sin
+import kotlin.math.tan
 
 /**
  * 把一个 [PlanetarySystem] 摊成"窗外看得见的天体"：[SkyBody] 列表。
@@ -266,18 +268,20 @@ object SystemSkyLayout {
         val forward = starDirection.normalized().let { if (it.lengthSquared() < 0.5f) Vec3.FORWARD else it }
         val basis = tangentBasisOf(forward)
 
+        val starPhysicalHalfAngleDegrees =
+            physicalHalfAngleDegrees(
+                system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
+                observerDistanceAu,
+            )
         val star =
             SkyBody(
                 direction = forward,
                 halfAngleDegrees =
                     displayHalfAngleDegrees(
-                        physicalDegrees =
-                            physicalHalfAngleDegrees(
-                                system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
-                                observerDistanceAu,
-                            ),
+                        physicalDegrees = starPhysicalHalfAngleDegrees,
                         floorDegrees = STAR_HALF_ANGLE_FLOOR_DEG,
                     ),
+                physicalHalfAngleDegrees = starPhysicalHalfAngleDegrees,
                 red = 0f,
                 green = 0f,
                 blue = 0f,
@@ -300,8 +304,12 @@ object SystemSkyLayout {
             }
 
         val count = system.planets.size
-        // 最内侧角距必须避开恒星轮廓（大太阳下固定 1.6° 会把前几颗行星藏进圆面）
-        val innermostOffsetDegrees = planetInnermostOffsetDegrees(star.halfAngleDegrees)
+        // 最内侧角距必须避开中心天体的**轮廓**（大太阳下固定 1.6° 会把前几颗行星藏进圆面）。
+        // 中子星用射流占的 30°（`layoutHalfAngleDegrees`），否则行星会落进射流锥里。
+        val innermostOffsetDegrees =
+            planetInnermostOffsetDegrees(
+                layoutHalfAngleDegrees(system, star.halfAngleDegrees),
+            )
         val planets =
             system.planets.mapIndexed { index, planet ->
                 val offsetDegrees = offsetDegreesOf(index, count, innermostOffsetDegrees)
@@ -311,17 +319,19 @@ object SystemSkyLayout {
                     (PLANET_BRIGHTNESS_BASE + PLANET_BRIGHTNESS_PER_ALBEDO * planet.albedo.toFloat())
                         .coerceIn(0f, 1f)
                 val tint = tintOf(planet)
+                val planetPhysicalHalfAngleDegrees =
+                    physicalHalfAngleDegrees(
+                        planet.radiusEarth / EARTH_RADII_PER_AU,
+                        observerDistanceAu,
+                    )
                 SkyBody(
                     direction = direction,
                     halfAngleDegrees =
                         displayHalfAngleDegrees(
-                            physicalDegrees =
-                                physicalHalfAngleDegrees(
-                                    planet.radiusEarth / EARTH_RADII_PER_AU,
-                                    observerDistanceAu,
-                                ),
+                            physicalDegrees = planetPhysicalHalfAngleDegrees,
                             floorDegrees = PLANET_HALF_ANGLE_FLOOR_DEG,
                         ),
+                    physicalHalfAngleDegrees = planetPhysicalHalfAngleDegrees,
                     red = tint.red * brightness,
                     green = tint.green * brightness,
                     blue = tint.blue * brightness,
@@ -342,17 +352,19 @@ object SystemSkyLayout {
                 val azimuthDegrees = azimuthDegreesOf(system.id, index, system.companions.size)
                 val direction = offsetDirectionOf(forward, basis, offsetDegrees, azimuthDegrees)
                 val (red, green, blue) = kelvinToRgb(companion.temperatureK.toFloat())
+                val companionPhysicalHalfAngleDegrees =
+                    physicalHalfAngleDegrees(
+                        companion.radiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
+                        observerDistanceAu,
+                    )
                 SkyBody(
                     direction = direction,
                     halfAngleDegrees =
                         displayHalfAngleDegrees(
-                            physicalDegrees =
-                                physicalHalfAngleDegrees(
-                                    companion.radiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
-                                    observerDistanceAu,
-                                ),
+                            physicalDegrees = companionPhysicalHalfAngleDegrees,
                             floorDegrees = STAR_HALF_ANGLE_FLOOR_DEG,
                         ),
+                    physicalHalfAngleDegrees = companionPhysicalHalfAngleDegrees,
                     red = red * STAR_BRIGHTNESS,
                     green = green * STAR_BRIGHTNESS,
                     blue = blue * STAR_BRIGHTNESS,
@@ -365,7 +377,7 @@ object SystemSkyLayout {
     }
 
     /**
-     * 抵达距离（AU）：按"想要的角径"从恒星半径反算，`d = R / sin(θ)`。
+     * 抵达距离（AU）：按"想要的角径"从**结构半径**反算，`d = R_结构 / tan(θ)`。
      *
      * ## 为什么用半径反算，而不是固定 AU 区间
      *
@@ -374,9 +386,23 @@ object SystemSkyLayout {
      * **每颗星抵达时看起来是同一个大小**，而且距离永远是物理上自洽的
      * （HUD 上的距离与窗外角径一致）。
      *
+     * ## 2026-11-26：致密天体按"看得见的结构"反算，不按光球
+     *
+     * 中子星的可辨识结构是**沿磁轴伸出 48 倍半径的两极射流**（`CompactStructure`），
+     * 光球只占中间一小块。若仍按光球半径反算（`d = R/sin30°` = 2 R），
+     * 射流会被放大到窗外、本体糊满视野 —— 用户 2026-11-26 报的就是这个现象。
+     *
+     * 所以这里改成 `d = R_横向 / tan(θ)`：`R_横向 = framingRadii × R_本体`，
+     * 让**射流两端**恰好落在目标半角上（30° 时射流占满 60° 全角），
+     * 本体角径只剩约 0.7°。用 `tan` 而不是 `asin` 是因为这里量的是
+     * "横向偏移 / 距离"，不是"球体相切角"。
+     *
+     * 无射流的天体 `framingRadii = 1`，仍走原来的 `d = R / sin(θ)`
+     * （球体相切角的定义式），**行为与 2026-11-26 之前逐位相同**。
+     *
      * 下限由 [MIN_ARRIVAL_DISTANCE_RADII] 兜底，保证不会停进星体内部。
      *
-     * @param system 行星系（取中心天体半径）
+     * @param system 行星系（取中心天体半径与类型）
      * @param halfAngleDegrees 目标半角（度），默认 [ARRIVAL_HALF_ANGLE_DEG]
      * @return 距离（AU）；半径非法时退回 [observerDistanceAu]
      */
@@ -384,11 +410,33 @@ object SystemSkyLayout {
         system: PlanetarySystem,
         halfAngleDegrees: Float = ARRIVAL_HALF_ANGLE_DEG,
     ): Double {
-        val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
-        val sine = sin(Math.toRadians(halfAngleDegrees.toDouble()))
-        if (radiusAu <= 0.0 || sine <= 0.0) return observerDistanceAu(system)
-        return (radiusAu / sine).coerceAtLeast(MIN_ARRIVAL_DISTANCE_RADII * radiusAu)
+        val structureKind = compactStructureKindOf(system.centerKind)
+        val framingRadii = CompactStructure.framingRadii(structureKind)
+        val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU * framingRadii
+        val radians = Math.toRadians(halfAngleDegrees.toDouble())
+        // 有射流：横向尖端落在目标半角（tan）；无射流：球体相切角（sin，旧口径）
+        val denominator =
+            if (CompactStructure.hasJets(structureKind)) tan(radians) else sin(radians)
+        if (radiusAu <= 0.0 || denominator <= 0.0) return observerDistanceAu(system)
+        return (radiusAu / denominator)
+            .coerceAtLeast(MIN_ARRIVAL_DISTANCE_RADII * radiusAu)
     }
+
+    /**
+     * 行星排布该避开的**半角**（度）。
+     *
+     * 有射流的中子星：射流本身就是占满 60° 的那层结构，行星必须排在它外面，
+     * 所以用 [ARRIVAL_HALF_ANGLE_DEG] 当"主星轮廓"；否则用本体半角（旧行为）。
+     *
+     * @param system 行星系
+     * @param bodyHalfAngleDegrees 本体（光球）半角（度）
+     */
+    fun layoutHalfAngleDegrees(system: PlanetarySystem, bodyHalfAngleDegrees: Float): Float =
+        if (CompactStructure.hasJets(compactStructureKindOf(system.centerKind))) {
+            maxOf(bodyHalfAngleDegrees, ARRIVAL_HALF_ANGLE_DEG)
+        } else {
+            bodyHalfAngleDegrees
+        }
 
     /**
      * 最内侧行星的显示角距（度）：至少 [INNERMOST_OFFSET_DEG]，且必须留在恒星轮廓之外。

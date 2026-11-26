@@ -72,7 +72,12 @@ class PhotosphereSurfacePainter(
             (-(sample.normalX * sample.rayX + sample.normalY * sample.rayY + sample.normalZ * sample.rayZ))
                 .coerceIn(0.0, 1.0)
                 .toFloat()
-        val limb = StarPhotosphere.limbDarkening(mu)
+        // 逐通道临边昏暗（2026-11-26）：蓝端暗得更快 ⇒ 圆面边缘偏橙。
+        // 三通道分开算而不是拿一个亮度乘基色 —— 否则 T2 边缘与 T1 边缘色调对不上，
+        // 玩家在接管门附近会看到"颜色跳一下"。
+        val limbRed = StarPhotosphere.limbDarkeningRed(mu)
+        val limbGreen = StarPhotosphere.limbDarkeningGreen(mu)
+        val limbBlue = StarPhotosphere.limbDarkeningBlue(mu)
 
         // Stage → 天体坐标：三行点积（与 toBodyDirection 同一个表达式，只是不收向量）
         val directionX =
@@ -96,11 +101,14 @@ class PhotosphereSurfacePainter(
                 ) * granulationWeight
             }
 
-        val brightness =
-            limb *
-                (1f + appearance.granulationAmplitude * granulation.toFloat()) *
+        val modulation =
+            (1f + appearance.granulationAmplitude * granulation.toFloat()) *
                 StarPhotosphere.spotFactorAt(directionX, directionY, directionZ, appearance)
-        out.set(appearance.baseColor.red * brightness, appearance.baseColor.green * brightness, appearance.baseColor.blue * brightness)
+        out.set(
+            appearance.baseColor.red * limbRed * modulation,
+            appearance.baseColor.green * limbGreen * modulation,
+            appearance.baseColor.blue * limbBlue * modulation,
+        )
         out.clamp()
     }
 

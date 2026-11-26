@@ -1,5 +1,6 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudLatitudeBands
 import com.spacetraveler.math.DoubleVec3
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -179,6 +180,11 @@ class CloudFieldParityTest {
                 "PS_CLOUD_SHELL_GAP_FULL_PX" to CloudField.SHELL_GAP_PRESENCE_FULL_PX,
                 "PS_CLOUD_PUFF_NOISE_LOW" to CloudField.PUFF_NOISE_LOW,
                 "PS_CLOUD_PUFF_NOISE_HIGH" to CloudField.PUFF_NOISE_HIGH,
+                // 云的纬度带（`CloudLatitudeBands`）：四条路径 + T0 圆面共用同一条曲线。
+                "PS_CLOUD_LATITUDE_SIXFOLD" to CloudLatitudeBands.SIXFOLD_AMPLITUDE,
+                "PS_CLOUD_LATITUDE_TWOFOLD" to CloudLatitudeBands.TWOFOLD_AMPLITUDE,
+                "PS_CLOUD_LATITUDE_GAIN_MIN" to CloudLatitudeBands.GAIN_MIN,
+                "PS_CLOUD_LATITUDE_GAIN_MAX" to CloudLatitudeBands.GAIN_MAX,
             )
         for (file in shaders) {
             val constants = floatConstants(file)
@@ -409,6 +415,37 @@ class CloudFieldParityTest {
                 body.contains("psValueNoise("),
             )
             assertTrue("${file.name} 的 psCloudPuff 不应再按格取哈希", !body.contains("cell"))
+        }
+    }
+
+    /**
+     * 云量必须**按纬度分区**：两份着色器的 `psCloudDensityWarped` 都要乘
+     * `psCloudLatitudeGain(direction.y)`，且增益函数本体用 `sin(纬度)` 的切比雪夫多项式。
+     *
+     * 只锁常量锁不住这条：把 `* psCloudLatitudeGain(...)` 删掉，四个常量一个都没变，
+     * 画面却退回"与纬度无关的均匀云毯"（正是用户 2026-11-26 报的现象）。
+     */
+    @Test
+    fun `两份着色器的云量都按纬度分区`() {
+        for (file in shaders) {
+            val source = sourceOf(file)
+            val gainStart = source.indexOf("float psCloudLatitudeGain(")
+            assertTrue("${file.name} 里找不到 psCloudLatitudeGain", gainStart >= 0)
+            val gainBody = source.substring(gainStart, source.indexOf("\n}", gainStart))
+            assertTrue(
+                "${file.name} 的 psCloudLatitudeGain 必须是 sin(纬度) 的三次多项式（切比雪夫形式）",
+                gainBody.contains("- 18.0 * y2") && gainBody.contains("48.0 * y4") &&
+                    gainBody.contains("- 32.0 * y4 * y2") && gainBody.contains("- 2.0 * y2"),
+            )
+
+            val densityStart = source.indexOf("float psCloudDensityWarped(")
+            assertTrue("${file.name} 里找不到 psCloudDensityWarped", densityStart >= 0)
+            val densityBody = source.substring(densityStart, source.indexOf("\n}", densityStart))
+            assertTrue(
+                "${file.name} 的 psCloudDensityWarped 必须把云量乘上纬向增益" +
+                    "（`coverage * psCloudLatitudeGain(direction.y)`），否则又变成均匀云毯",
+                densityBody.contains("coverage * psCloudLatitudeGain(direction.y)"),
+            )
         }
     }
 

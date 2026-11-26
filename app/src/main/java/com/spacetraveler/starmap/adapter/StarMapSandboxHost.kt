@@ -25,11 +25,24 @@ import com.spacetraveler.starmap.ChartCatalog
 import com.spacetraveler.starmap.ChartVector
 import com.spacetraveler.starmap.ShipMarkerStyle
 import com.spacetraveler.starmap.StarMapControls
+import com.spacetraveler.starmap.StarMapFlightFeed
+import com.spacetraveler.starmap.StarMapFoldRadii
+import com.spacetraveler.starmap.StarMapFraming
+import com.spacetraveler.starmap.StarMapLinkage
+import com.spacetraveler.starmap.StarMapLinkageGoal
+import com.spacetraveler.starmap.StarMapLinkagePlanner
+import com.spacetraveler.starmap.StarMapLinkageStage
+import com.spacetraveler.starmap.StarMapMotion
 import com.spacetraveler.starmap.StarMapSandbox
 import com.spacetraveler.starmap.StarMapScale
+import com.spacetraveler.starmap.StarMapShipLinkTone
+import com.spacetraveler.starmap.StarMapStructureRef
 import com.spacetraveler.starmap.StarMapTargets
 import com.spacetraveler.starmap.StarMapTierMarks
 import com.spacetraveler.starmap.StarMapView
+import com.spacetraveler.starmap.StarMapWaypoint
+import com.spacetraveler.starmap.StarMapWaypointLayout
+import com.spacetraveler.starmap.StarMapWaypoints
 import com.spacetraveler.starmap.shipMarkerOf
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.warp.WarpLocation
@@ -61,7 +74,6 @@ import kotlinx.coroutines.launch
  * @param context 取资产用（内部转 applicationContext）
  * @param scope 长生命周期协程作用域（跟场景走；`GlobalScope` 不许用）
  * @param applyExternalLock 把锁定写进飞行会话；`null` = 解除。返回是否被接受
- * @param currentLock 飞行会话当前的目标（星图镜像用）
  * @param virtualBodies 是否允许锁定生成出来的下级目标（「开启虚拟天体」，默认开）。
  *   关闭时星图只锁到**群**这一级：成员星系 / 行星系是生成物，真实数据模式里不存在
  *   （`docs/design/virtual-body-mode.md` §1）。**每次点击现取**，切换开关后立刻生效。
@@ -70,7 +82,6 @@ class StarMapSandboxHost(
     context: Context,
     private val scope: CoroutineScope,
     private val applyExternalLock: (WarpTarget?) -> Boolean,
-    private val currentLock: () -> WarpTarget?,
     private val virtualBodies: () -> Boolean = { true },
 ) {
 
@@ -176,6 +187,69 @@ class StarMapSandboxHost(
 
     /** 上一帧的"是否在途中"，用来只在切换那一帧打日志。 */
     private var lastInTransit: Boolean = false
+
+    /**
+     * 正在进行的**程序驱动**联动动画（当前这一段）；`null` = 这一段走完 / 没有动画。
+     *
+     * 它与玩家操作互斥：任何手动平移 / 缩放都会取消**整条序列**（"玩家把手放上去，程序就松手"）。
+     * 推进在 [frame] 里按真实帧间隔走，曲线与时长见 [StarMapLinkage]。
+     */
+    private var motion: StarMapMotion? = null
+
+    /**
+     * 当前联动序列剩下的段（按播放顺序）；空 = 没有在排队的段。
+     *
+     * 只存"段名"，不存预生成的动画：每段开始时用**当时的视角**现算
+     * （取景半径依赖飞行中的飞船位置，见 ADR-0028 D2）。
+     */
+    private val linkageStages = ArrayDeque<StarMapLinkageStage>()
+
+    /** 当前联动序列的目标参数；`null` = 没有序列。 */
+    private var linkageGoal: StarMapLinkageGoal? = null
+
+    /**
+     * 瞄准圈是否还停在"瞄准中"（黄）。
+     *
+     * 序列开始置 true，**自然播到锁定段**才置 false；被玩家打断时**保持** true ——
+     * 圈没走到位就说"已锁定"是另一种错位（规格 §7.2 / 验收 #9）。
+     */
+    private var aimPending: Boolean = false
+
+    /** 玩家是否正握着星图（手柄握持）。握持期间联动不起段，并立刻取消进行中的序列。 */
+    private var playerHolding: Boolean = false
+
+    /** 当前链的三对折叠阈值（链变化时算一次；见 [StarMapWaypoints.foldRadiiOf]）。 */
+    private var foldRadii: StarMapFoldRadii = StarMapFoldRadii.LEGACY
+
+    /** 上一帧的时刻（`System.nanoTime()`）；0 = 还没跑过帧。 */
+    private var lastFrameNanos: Long = 0L
+
+    /** 上一帧的锁定 id，用来判断"锁定换了一个新目标"（只平移、不放大）。 */
+    private var lastLockedId: String? = null
+
+    /**
+     * 上一帧实际画出去的航点链。
+     *
+     * 只为"途中被清空锁定"那一段兜底：`WARP-TARGET: 清空（所在=团内虚空）` 之后，
+     * 没有它航线会在最长的那几段中途整条消失（见 [StarMapWaypoints.retainedChain]）。
+     */
+    private var lastChain: List<com.spacetraveler.starmap.StarMapWaypoint> = emptyList()
+
+    /** [lastChain] 的 id 拼串，用来只在"链真的变了"那一帧打日志（不是每帧）。 */
+    private var lastChainKey: String = ""
+
+    /**
+     * 上一帧飞船所在层级的**深度**（`WarpLocation` 里非空 id 的个数）。
+     *
+     * "抵达一个新层级"的判据就是它变大：团内 1 → 星系内 2 → 行星系旁 3。
+     * 用深度而不是比较 id，是因为下潜链每一级都换 id，但"换 id"也可能是同层级的
+     * 另一个目标（例如从 A 星系跳到 B 星系），那种情况不该触发"放大到这一层"。
+     */
+    private var lastShipDepth: Int = 0
+
+    /** 本帧的航点布局（调试读数 / 面板可用）。 */
+    var waypointLayout: StarMapWaypointLayout = StarMapWaypointLayout.EMPTY
+        private set
 
     /** 面板是否已挂上（挂过一次就不再重复建背板）。 */
     private var panelAttached: Boolean = false
@@ -314,38 +388,389 @@ class StarMapSandboxHost(
         catalog?.let { ensureRig(sceneContent, it) }
     }
 
-    /** 每帧推进：先建一件网格，再刷新变换与标记。 */
-    fun frame(eyePositionM: Vector3, shipWorldMpcIn: ChartVector?, inTransit: Boolean) {
-        shipWorldMpc = shipWorldMpcIn
+    /**
+     * 每帧推进：推进联动序列、刷新航点层、刷新标记。
+     *
+     * ## 联动的两个触发点（规格 §7.1 的 T4 / T3）
+     *
+     * | 触发 | 动作 |
+     * | --- | --- |
+     * | 锁定换了一个目标（自动驾驶 / 搜索 / 无目标跃迁自动锁） | **完整序列**：缩小（看情况）→ 平移 → 取景 → 锁定 |
+     * | 飞船抵达新层级（团 / 星系 / 行星系） | **只取景**：把刚抵达的结构放大到刚好占满星图 |
+     *
+     * 两者都走 [StarMapMotion]（几秒的缓动），不是瞬间改视角。
+     * 序列的段由 [StarMapLinkagePlanner] 决定，动画由每帧的 `advance` 推进（不用 `delay()`）。
+     *
+     * @param eyePositionM 玩家眼睛位置（Stage 米）
+     * @param feed 飞行侧这一帧的只读快照（位置 / 途中 / 层级 / 锁定 / 是否在路上）。
+     *   星图不持有飞行会话：快照是唯一入口（ADR-0028 D1）
+     */
+    fun frame(
+        eyePositionM: Vector3,
+        feed: StarMapFlightFeed,
+    ) {
+        shipWorldMpc = feed.shipWorldMpc
         val chart = catalog ?: return
         val sceneContent = content ?: return
         ensureRig(sceneContent, chart)
         val rig = rig ?: return
+        val deltaSeconds = frameDeltaSeconds()
         // 星图的锁定真值在飞行会话：每帧镜像一次，外部锁定/解锁星图都能跟上
-        val locked = currentLock()
-        val mirrored = controls.mirrorLock(locked)
+        val mirrored = controls.mirrorLock(feed.lockedTarget)
         if (mirrored !== controls) {
             controls = mirrored
             status = if (mirrored.isLocked) StarMapMessage.Locked(mirrored.lockedName.orEmpty()) else StarMapMessage.MirrorUnlocked
         }
-        rig.setRingLocked(controls.isLocked)
-        // 层级形态：锁定三层结构时跟着目标走，否则表示"正在看哪一层"（判定见 StarMapTierMarks）
-        rig.setTierMarker(StarMapTierMarks.shapeOf(locked?.kind, controls.view.level))
+        advanceLinkage(deltaSeconds)
+        // 航点链：锁定目标的下潜链（团 → 星系 → 行星系）。
+        // 途中被 WARP 清空锁定（团内虚空）时沿用上一条链，避免最长的那几段航线中途消失。
+        val freshChain = StarMapWaypoints.chainOf(feed.lockedTarget, chart)
+        val chain = StarMapWaypoints.retainedChain(
+            previous = lastChain,
+            fresh = freshChain,
+            lockedNow = controls.isLocked,
+            inTransit = feed.routeInProgress,
+        )
+        val chainKey = chain.joinToString(",") { it.id }
+        if (chainKey != lastChainKey) {
+            lastChainKey = chainKey
+            // 折叠阈值只在链变化时算一次：星系取景半径要遍历 4 200 个光点（约 1 ms）
+            foldRadii = if (chain.isEmpty()) {
+                StarMapFoldRadii.LEGACY
+            } else {
+                StarMapWaypoints.foldRadiiOf(chart, chain)
+            }
+            when {
+                freshChain.isNotEmpty() ->
+                    Log.i(TAG, "STARMAP: 航点链 ${freshChain.size} 站（${freshChain.joinToString(" → ") { it.tier.name }}）")
+                chain.isNotEmpty() ->
+                    Log.i(TAG, "STARMAP: 锁定已清空（途中）航点层沿用上一条链 ${chain.size} 站")
+                else ->
+                    Log.i(TAG, "STARMAP: 航点层清空（无锁定且不在途中）")
+            }
+        }
+        lastChain = chain
+        val shipIds = shipIdsOf(feed.shipLocation)
+        val nextIndex = StarMapWaypoints.nextIndex(chain, shipIds)
+        driveLinkage(chart, chain, nextIndex, feed)
+        // 飞船标志先算：起点段的显隐与配色**与标记同源**（同一个 visible / style）
         val marker = shipMarkerOf(
-            shipWorldMpc = shipWorldMpc,
+            shipWorldMpc = feed.shipWorldMpc,
             view = controls.view,
-            inTransit = inTransit,
+            inTransit = feed.inTransit,
             ageSeconds = 0f,
         )
+        val layout = StarMapWaypoints.layout(
+            chain = chain,
+            view = controls.view,
+            nextIndex = nextIndex,
+            fold = foldRadii,
+            shipOriginM = if (marker.visible) marker.positionM else null,
+            shipTone = if (marker.style == ShipMarkerStyle.TRANSIT_SOLID) {
+                StarMapShipLinkTone.TRANSIT
+            } else {
+                StarMapShipLinkTone.DOCKED
+            },
+        )
+        waypointLayout = layout
+        rig.setWaypointLayout(layout)
+        // 瞄准 / 取景还没走完时保持黄圈：需求是"先平移让光圈瞄准，然后变绿锁定"。
+        // 被玩家打断时 `aimPending` 也保持 true（圈没到位就不说自己锁定）。
+        rig.setRingLocked(controls.isLocked && !aimPending)
+        // 层级形态：锁定三层结构时跟着目标走，否则表示"正在看哪一层"（判定见 StarMapTierMarks）
+        rig.setTierMarker(StarMapTierMarks.shapeOf(feed.lockedTarget?.kind, controls.view.level))
         rig.update(controls.view, marker, eyePositionM)
-        if (inTransit != lastInTransit) {
-            lastInTransit = inTransit
+        if (feed.inTransit != lastInTransit) {
+            lastInTransit = feed.inTransit
             Log.i(
                 TAG,
-                "STARMAP: 飞船标记 -> ${if (inTransit) "红色半透明（途中）" else "绿色线框（停靠）"} " +
+                "STARMAP: 飞船标记 -> ${if (feed.inTransit) "红色半透明（途中）" else "绿色线框（停靠）"} " +
                     "位置=${marker.style} 可见=${marker.style != ShipMarkerStyle.HIDDEN}",
             )
         }
+    }
+
+    /** 帧间隔（秒），夹到 [StarMapLinkage.MAX_STEP_SECONDS] 以内。 */
+    private fun frameDeltaSeconds(): Double {
+        val now = System.nanoTime()
+        val previous = lastFrameNanos
+        lastFrameNanos = now
+        if (previous == 0L) return 0.0
+        return ((now - previous) / 1_000_000_000.0)
+            .coerceIn(0.0, StarMapLinkage.MAX_STEP_SECONDS)
+    }
+
+    /**
+     * 推进联动序列一帧。
+     *
+     * 一次只推进**当前这一段**；走完那一帧用 [StarMapMotion.endView] 精确落地，
+     * 然后立刻取下一段（同一帧内，不留"暂停一格"）。序列由每帧调用推进，
+     * **不用 `delay()`**：飞行侧只发事件与提供只读快照。
+     */
+    private fun advanceLinkage(deltaSeconds: Double) {
+        val current = motion
+        if (current != null) {
+            val next = current.advance(deltaSeconds)
+            if (next != null) {
+                motion = next
+                controls = controls.copy(view = next.viewAt(controls.view))
+                return
+            }
+            controls = controls.copy(view = current.endView(controls.view))
+            motion = null
+            Log.i(TAG, "STARMAP: 联动完成一段（${current.describe()}）")
+        }
+        startNextStage()
+    }
+
+    /**
+     * 从队列里取下一段并起动画；该段的条件已满足则跳过它继续取。
+     *
+     * 全部取完（或取到"锁定"段）即认为序列结束：圈变绿、清空目标参数。
+     */
+    private fun startNextStage() {
+        val goal = linkageGoal ?: return
+        while (motion == null) {
+            val stage = linkageStages.removeFirstOrNull() ?: run {
+                finishLinkage(goal)
+                return
+            }
+            if (stage == StarMapLinkageStage.LOCK) {
+                linkageStages.clear()
+                finishLinkage(goal)
+                return
+            }
+            val next = StarMapLinkagePlanner.motionFor(stage, controls.view, goal)
+            if (next == null) {
+                Log.i(TAG, "STARMAP: 联动跳过 ${stage.label}（条件已满足）")
+                continue
+            }
+            motion = next
+            Log.i(TAG, "STARMAP: 联动开始 ${next.describe()}")
+            return
+        }
+    }
+
+    /** 序列自然走完：瞄准圈可以变绿了。 */
+    private fun finishLinkage(goal: StarMapLinkageGoal) {
+        linkageGoal = null
+        aimPending = false
+        Log.i(
+            TAG,
+            "STARMAP: 联动完成（锁定）· 下一航点=${goal.waypoint.tier.name} " +
+                "视半径=${StarMapScale.formatRadius(controls.view.viewRadiusMpc)}",
+        )
+    }
+
+    /**
+     * 判定本帧该不该起一条新的联动序列。
+     *
+     * ## 触发只有两类（规格 §7.1 的 T3 / T4）
+     *
+     * | 事件 | 序列 |
+     * | --- | --- |
+     * | 锁定换了一个目标（T4） | 完整序列：缩小（可选）→ 平移 → 取景 → 锁定 |
+     * | 飞船抵达新层级（T3） | 只取景：把刚抵达的结构放大到刚好占满画面 |
+     *
+     * T1/T2（航线推进）要等航线模型带星图 id（G3/G8），本阶段**不冒充已实现**。
+     *
+     * ## 玩家握持期间吞掉触发
+     *
+     * 边沿状态（`lastLockedId` / `lastShipDepth`）**照常推进**，只是不起段。
+     * 否则松手后会把"握持期间的抵达"补播一次，违反"松手不续播"（规格 §7.2）。
+     *
+     * @param chart 星系群表
+     * @param chain 落点链
+     * @param nextIndex 下一个航点下标（-1 = 链为空）
+     * @param feed 本帧快照
+     */
+    private fun driveLinkage(
+        chart: ChartCatalog,
+        chain: List<StarMapWaypoint>,
+        nextIndex: Int,
+        feed: StarMapFlightFeed,
+    ) {
+        val depth = shipIdsOf(feed.shipLocation).size
+        // 解锁（`lockedId` 变 null）不算"换了目标"：途中被 WARP 清空时不该再平移一次
+        val lockChanged = controls.lockedId != null && controls.lockedId != lastLockedId
+        lastLockedId = controls.lockedId
+        val arrived = depth > lastShipDepth
+        lastShipDepth = depth
+        if (!lockChanged && !arrived) return
+        if (playerHolding) {
+            Log.i(
+                TAG,
+                "STARMAP: 联动跳过（玩家握持中：${if (arrived) "抵达层级" else "锁定变化"}）",
+            )
+            return
+        }
+        if (chain.isEmpty() || nextIndex < 0) return
+        val waypoint = chain[nextIndex]
+        // 抵达比锁定新（规格 §4.2）：同一帧两者都成立时按抵达处理
+        if (arrived) {
+            startArrivalFraming(chart, waypoint, feed)
+        } else {
+            startWaypointSequence(chart, waypoint, feed)
+        }
+    }
+
+    /**
+     * T4：锁定新目标 → 完整序列（缩小 / 平移 / 取景 / 锁定）。
+     *
+     * 段列表在这里定下来（纯函数），每段的具体动画在 [startNextStage] 里现算。
+     */
+    private fun startWaypointSequence(
+        chart: ChartCatalog,
+        waypoint: StarMapWaypoint,
+        feed: StarMapFlightFeed,
+    ) {
+        val shipStructure = StarMapLinkagePlanner.structureOfLocation(feed.shipLocation)
+        val parent = StarMapLinkagePlanner.commonParentOf(shipStructure, waypoint)
+        val goal = StarMapLinkageGoal(
+            waypoint = waypoint,
+            zoomOutRadiusMpc = StarMapLinkagePlanner.zoomOutRadiusMpc(
+                catalog = chart,
+                ship = shipStructure,
+                waypoint = waypoint,
+                focusMpc = controls.view.focusMpc,
+            ),
+            frameRadiusMpc = StarMapLinkagePlanner.frameRadiusMpc(
+                catalog = chart,
+                waypoint = waypoint,
+                shipWorldMpc = feed.shipWorldMpc,
+                parent = parent,
+            ),
+            label = "下一航点",
+        )
+        beginSequence(goal, "锁定变化")
+    }
+
+    /**
+     * T3：抵达新层级 → 只取景（含焦点校正）。
+     *
+     * 不使用 [StarMapLinkagePlanner.stagesOf]：那会带出"平移"段，
+     * 而抵达时焦点本来就该落在刚抵达的结构上（第一版行为，模拟器已验过）。
+     */
+    private fun startArrivalFraming(
+        chart: ChartCatalog,
+        waypoint: StarMapWaypoint,
+        feed: StarMapFlightFeed,
+    ) {
+        val location = feed.shipLocation ?: return
+        val structure = arrivedStructureOf(location) ?: return
+        val radius = StarMapFraming.framingRadiusMpc(chart, structure, waypoint.worldMpc) ?: return
+        val goal = StarMapLinkageGoal(
+            waypoint = waypoint,
+            zoomOutRadiusMpc = null,
+            frameRadiusMpc = radius,
+            label = "抵达 ${StarMapFraming.describe(structure)}",
+        )
+        val stages = listOf(StarMapLinkageStage.FRAME, StarMapLinkageStage.LOCK)
+        beginSequence(goal, "抵达层级", stages)
+    }
+
+    /**
+     * 起一条序列（覆盖进行中的那条：新事件从**当前视角**起算，不是从旧序列起点）。
+     *
+     * @param goal 目标参数
+     * @param reason 日志用触发原因
+     * @param stages 段列表；`null` = 由 [StarMapLinkagePlanner.stagesOf] 按前置判断算
+     */
+    private fun beginSequence(
+        goal: StarMapLinkageGoal,
+        reason: String,
+        stages: List<StarMapLinkageStage>? = null,
+    ) {
+        val planned = stages ?: StarMapLinkagePlanner.stagesOf(controls.view, goal)
+        linkageStages.clear()
+        linkageStages.addAll(planned)
+        linkageGoal = goal
+        motion = null
+        aimPending = true
+        Log.i(
+            TAG,
+            "STARMAP: 联动开始 ${planned.joinToString(" → ") { it.label }}（$reason）· " +
+                "视半径 ${StarMapScale.formatRadius(controls.view.viewRadiusMpc)} → " +
+                "缩小 ${goal.zoomOutRadiusMpc?.let { StarMapScale.formatRadius(it) } ?: "不需要"} / " +
+                "取景 ${goal.frameRadiusMpc?.let { StarMapScale.formatRadius(it) } ?: "不取景"}",
+        )
+        startNextStage()
+    }
+
+    /**
+     * 手动操作接管：取消**整条**序列（玩家抓住星图，程序就松手）。
+     *
+     * 段的起点是上一段的终点，暂停再续会让起点过期；"续播"也已被否掉
+     * （规格 §7.2），所以这里只清状态，不补播。
+     *
+     * **不**清 [aimPending]：圈还没走到位，保持黄（验收 #9）。
+     */
+    private fun cancelMotion(reason: String) {
+        val current = motion
+        val hadSequence = current != null || linkageStages.isNotEmpty() || linkageGoal != null
+        if (!hadSequence) return
+        motion = null
+        linkageStages.clear()
+        linkageGoal = null
+        if (current != null) {
+            Log.i(TAG, "STARMAP: 联动被 $reason 中断（${current.describe()}）")
+        } else {
+            Log.i(TAG, "STARMAP: 联动被 $reason 取消（还没起段）")
+        }
+    }
+
+    /**
+     * 玩家是否正握着星图（手柄握持）——握持期间联动不起段。
+     *
+     * 与 [applyGesture] 分开：握持**不动**时没有任何手势增量，但玩家仍然是"正在操作"，
+     * 必须能取消序列、并吞掉握持期间发生的触发事件（规格 R10 / §7.2）。
+     *
+     * @param holding true = 至少一只手按着握持键
+     */
+    fun setPlayerHolding(holding: Boolean) {
+        if (holding == playerHolding) return
+        playerHolding = holding
+        if (holding) cancelMotion("玩家握持")
+    }
+
+    /**
+     * 飞船所在的三个层级 id（只保留非空的）。
+     *
+     * 用来回答"这一站是不是已经在里面了"（[StarMapWaypoints.nextIndex]）。
+     */
+    private fun shipIdsOf(location: WarpLocation?): Set<String> {
+        if (location == null) return emptySet()
+        val ids = HashSet<String>(3)
+        location.clusterId?.let { ids += it }
+        location.galaxyId?.let { ids += it }
+        location.systemId?.let { ids += it }
+        return ids
+    }
+
+    /**
+     * 飞船刚抵达的那个**可放大结构**：按 行星系 → 星系 → 星系团 取第一个能解析的。
+     *
+     * 只用星图 id（`chart:group/…`）：开局 `"Sol"` / `galaxy:Milky Way` 这类
+     * 不在星表里的层级没有"结构边界"可算，返回 `null` 时保持当前视半径（不乱放大）。
+     */
+    private fun arrivedStructureOf(location: WarpLocation): StarMapStructureRef? =
+        sequenceOf(location.systemId, location.galaxyId, location.clusterId)
+            .firstNotNullOfOrNull { StarMapTargets.structureOf(it) }
+
+    /** 当前联动动画的一行读数（`starmap status` / 日志用）；没有时是 `无`。 */
+    fun motionStatus(): String = motion?.describe() ?: "无"
+
+    /**
+     * 当前联动序列的一段读数：`缩小` / `平移` / `取景` / `待开始` / `待锁定` / `锁定` / `无`。
+     *
+     * 验收用（规格 §11.2 第 4 步）：序列中途能看到段名，走完报"锁定"。
+     */
+    private fun sequenceStatus(): String = when {
+        motion != null -> motion!!.stage.label
+        linkageGoal != null -> "待开始"
+        aimPending -> "待锁定"
+        controls.isLocked -> "锁定"
+        else -> "无"
     }
 
     // -------------------------------------------------------------- 面板动作
@@ -402,6 +827,7 @@ class StarMapSandboxHost(
      * @param forwardM 视线方向位移（沙盘米）
      */
     fun panBy(rightM: Double, upM: Double, forwardM: Double) {
+        cancelMotion("手动拖拽")
         val before = controls
         val next = before.pan(rightM, upM, forwardM)
         // 锁定时的空操作会带回一句提示（view 不变）；不要把它读成"焦点已经变了"。
@@ -426,6 +852,7 @@ class StarMapSandboxHost(
     fun orbitBy(deltaYawRadians: Double, deltaPitchRadians: Double) {
         val next = controls.orbit(deltaYawRadians, deltaPitchRadians)
         if (next === controls) return
+        cancelMotion("手动旋转")
         controls = next
     }
 
@@ -470,6 +897,7 @@ class StarMapSandboxHost(
 
     /** 「定位飞船」：把焦点移到飞船位置（标记落到瞄准圈里）。 */
     fun locateShip() {
+        cancelMotion("定位飞船")
         val next = controls.locateShip(shipWorldMpc)
         if (next === controls) {
             status = controls.notice ?: StarMapMessage.ShipUnknown
@@ -481,6 +909,7 @@ class StarMapSandboxHost(
 
     /** 「一键复位」：回到开局的可观测宇宙。 */
     fun resetMap() {
+        cancelMotion("复位")
         val next = controls.reset()
         if (next === controls) {
             controls.notice?.let { status = it }
@@ -543,13 +972,21 @@ class StarMapSandboxHost(
         val current = rig
             ?: return "STARMAP 沙盘 · 还没建（星表=${if (catalogReady) "就绪" else "载入中"} " +
                 "内容=${if (content != null) "已接" else "未接"}）"
-        return current.debugStatusLine(controls.view, eyePositionM)
+        val line = current.debugStatusLine(controls.view, eyePositionM)
+        val next = waypointLayout.nextWaypointId
+        val ring = when {
+            aimPending -> "黄（瞄准中）"
+            controls.isLocked -> "绿（已锁定）"
+            else -> "黄"
+        }
+        return "$line · 序列=${sequenceStatus()} 联动=${motionStatus()} 圈=$ring " +
+            "起点段=${waypointLayout.shipLink?.tone?.name ?: "无"} 下一航点=${next ?: "无"}"
     }
 
     /**
      * `starmap layer <层名> on|off`：单独显隐一层（截图 A/B 用）。
      *
-     * @param layer `table` / `ring` / `dots` / `shell` / `ship`
+     * @param layer `table` / `ring` / `tier` / `dots` / `shell` / `ship` / `waypoints`
      * @param visible true = 显示
      * @return 一行结果
      */
@@ -559,7 +996,7 @@ class StarMapSandboxHost(
         return if (hit) {
             "沙盘层 $layer → ${if (visible) "显示" else "隐藏"}"
         } else {
-            "没有这一层「$layer」（支持 table / ring / dots / shell / ship）"
+            "没有这一层「$layer」（支持 table / ring / tier / dots / shell / ship / waypoints）"
         }
     }
 
@@ -631,10 +1068,38 @@ class StarMapSandboxHost(
 
     private fun applyZoom(steps: Int) {
         val chart = catalog ?: return
+        cancelMotion("手动缩放")
         val next = controls.zoom(steps, chart)
         if (next === controls) return
         controls = next
         next.notice?.let { status = it }
+    }
+
+    /**
+     * 应用一帧**手柄手势**（拖拽 / 扭转 / 捏合）。
+     *
+     * 与 [panBy] / [orbitBy] / 缩放走同一批 `StarMapControls` 方法：手势只是另一个
+     * "生产者"，领域层不认识手柄（`modular-decoupling.mdc` §四）。
+     *
+     * 判定在纯函数 [com.spacetraveler.starmap.StarMapGesture] 里，组合根只负责"谁来调"。
+     *
+     * @param delta 手势增量；`null` / 无动作时什么都不做
+     */
+    fun applyGesture(delta: com.spacetraveler.starmap.StarMapGestureDelta?) {
+        if (delta == null || !delta.isActive) return
+        val chart = catalog ?: return
+        cancelMotion("手柄手势")
+        var next = controls
+        if (delta.zoomFactor != 1.0) {
+            next = next.pinchZoom(delta.zoomFactor, chart)
+        }
+        if (delta.yawRadians != 0.0 || delta.pitchRadians != 0.0) {
+            next = next.orbit(delta.yawRadians, delta.pitchRadians)
+        }
+        if (delta.rightM != 0.0 || delta.upM != 0.0 || delta.forwardM != 0.0) {
+            next = next.pan(delta.rightM, delta.upM, delta.forwardM)
+        }
+        controls = next
     }
 
     /** 建沙盘（幂等；只在星表与内容容器都就绪时生效）。 */

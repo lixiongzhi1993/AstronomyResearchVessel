@@ -6,6 +6,7 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.blackhole.GravitationalLens
 import com.spacetraveler.platform.toVector3
 import kotlin.math.cos
 import kotlin.math.ln
@@ -48,6 +49,8 @@ import kotlin.math.tan
  * @param catalog 星表
  * @param radiusM 星点所在球半径（米）。**必须略小于背景银河带球的半径**，
  *   否则两者共面会 z-fighting
+ * @param lens 引力透镜（黑洞在场时非空）：星点会按爱因斯坦偏折**移到主像的位置**
+ *   （阴影背后的星从环里透出来，不会被丢弃）。null = 不透镜（与旧行为逐顶点一致）
  * @return 可直接喂给 [MeshResource.createWithMeshModel] 的模型
  */
 fun createStarPointMeshModel(
@@ -55,6 +58,7 @@ fun createStarPointMeshModel(
     radiusM: Float,
     /** 星等上限；默认 [GEOMETRIC_STAR_MAGNITUDE_LIMIT]（全质量档） */
     magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+    lens: GravitationalLens? = null,
 ): MeshModel =
     buildStarQuadModel(
         catalog = catalog,
@@ -62,6 +66,7 @@ fun createStarPointMeshModel(
         halfAngleDegrees = ::coreHalfAngleDegrees,
         intensity = ::coreIntensity,
         magnitudeLimit = magnitudeLimit,
+        lens = lens,
     )
 
 /**
@@ -81,7 +86,11 @@ fun createStarPointMeshModel(
  *
  * @return 可直接喂给 [MeshResource.createWithMeshModel] 的模型
  */
-fun createStarHaloMeshModel(catalog: StarCatalog, radiusM: Float): MeshModel =
+fun createStarHaloMeshModel(
+    catalog: StarCatalog,
+    radiusM: Float,
+    lens: GravitationalLens? = null,
+): MeshModel =
     buildStarQuadModel(
         catalog = catalog,
         radiusM = radiusM,
@@ -93,6 +102,7 @@ fun createStarHaloMeshModel(catalog: StarCatalog, radiusM: Float): MeshModel =
             HALO_INTENSITY_BASE + HALO_INTENSITY_PER_BRIGHTNESS * brightness
         },
         withUv = true,
+        lens = lens,
     )
 
 /**
@@ -103,6 +113,8 @@ fun createStarHaloMeshModel(catalog: StarCatalog, radiusM: Float): MeshModel =
  * @param intensity 顶点色强度（0–1，乘到色温色上）。加法混合下这就是"加多少光"
  * @param withUv 是否输出 UV（晕圈要采样径向衰减贴图；核心不需要，省内存）
  * @param magnitudeLimit 星等上限；越小星越少（世界级降档用，见 [PERIPHERAL_STAR_MAGNITUDE_LIMIT]）
+ * @param lens 引力透镜。非空时每颗星先求"主像的方向"，再在像的位置建四边形。
+ *   落在阴影角径内的源**也会保留**（它的主像在环上），见 `GravitationalLens` 的类注释
  */
 private fun buildStarQuadModel(
     catalog: StarCatalog,
@@ -111,6 +123,7 @@ private fun buildStarQuadModel(
     intensity: (normalizedBrightness: Float) -> Float,
     withUv: Boolean = false,
     magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+    lens: GravitationalLens? = null,
 ): MeshModel {
     // 只给亮星建几何点：设备实测可用内存仅约 120 MB（MemTotal 4 GB），
     // 8920 颗星 × 每颗 10 个对象会直接 OOM。5.0 等是"一眼看得见"的分界
@@ -128,8 +141,29 @@ private fun buildStarQuadModel(
     // 只有晕圈需要 UV（要采样径向衰减贴图）；核心不加，省下 1638×4 个 Vector2
     val uvs = if (withUv) ArrayList<Vector2>(starCount * 4) else null
 
+    // 透镜输出复用同一个数组：1638 颗星不该分配 1638 个 DoubleArray
+    val lensOutput = if (lens != null) DoubleArray(LENS_OUTPUT_SIZE) else null
+
     stars.forEach { star ->
-        val direction = celestialDirection(star.rightAscensionHours, star.declinationDegrees)
+        var direction = celestialDirection(star.rightAscensionHours, star.declinationDegrees)
+        // 透镜增益（1 = 不动）。星点核心 / 晕圈各自乘一次，环上的星会被"拉亮"，
+        // 与"爱因斯坦环上是同一颗星的多个像叠在一起"的观感一致。
+        var lensGain = 1f
+        if (lens != null) {
+            val output = lensOutput!!
+            val hasImage = lens.imageOf(
+                direction.x.toDouble(),
+                direction.y.toDouble(),
+                direction.z.toDouble(),
+                output,
+            )
+            // 目前恒为 true（主像总在阴影外）；保留判断是为了"以后真出现被吞的源"时
+            // 不必改这里的结构
+            if (!hasImage) return@forEach
+            direction = Vector3(output[0].toFloat(), output[1].toFloat(), output[2].toFloat())
+            val magnification = output[3].toFloat()
+            lensGain = 1f + (magnification - 1f) * LENS_BRIGHTNESS_GAIN
+        }
         val center = direction.times(radiusM)
 
         // 归一化亮度：由视星等按辐照度 E ∝ 10^(−0.4·m) 换算，再取对数压缩到 0–1。
@@ -173,8 +207,13 @@ private fun buildStarQuadModel(
         // 实现，文档没写；把强度放进色值，两种实现结果一致（a 不参与）。
         // 代价是单通道上限 1.0，超过的部分靠"加法叠层"（核心 + 晕圈 + 贴图）自然饱和，
         // 这也更接近真实相机的过曝行为。
-        val brightnessIntensity = intensity(brightness).coerceIn(0f, 1f)
-        val color = Color4(red * brightnessIntensity, green * brightnessIntensity, blue * brightnessIntensity, 1f)
+        val brightnessIntensity = intensity(brightness).coerceIn(0f, 1f) * lensGain
+        val color = Color4(
+            (red * brightnessIntensity).coerceIn(0f, 1f),
+            (green * brightnessIntensity).coerceIn(0f, 1f),
+            (blue * brightnessIntensity).coerceIn(0f, 1f),
+            1f,
+        )
 
         // 朝向球心：从房间内部看是正面
         val normal = direction.times(-1f)
@@ -325,6 +364,22 @@ private const val HALO_INTENSITY_BASE = 0.18f
 /** 晕圈强度的亮度增量。 */
 private const val HALO_INTENSITY_PER_BRIGHTNESS = 0.30f
 
+/**
+ * 引力透镜输出的分量数：`[0..2]` 像的方向 + `[3]` 亮度放大率。
+ * 与 [GravitationalLens.imageOf] 的约定一致。
+ */
+private const val LENS_OUTPUT_SIZE = 4
+
+/**
+ * 放大率落到顶点色上的**转换系数**：`color ×= 1 + (μ − 1) × 0.35`。
+ *
+ * 理论放大率在阴影边缘附近可达 5 倍，但顶点色的上限是 1.0（加法混合会自然饱和），
+ * 直接把 μ 乘上去会让环上所有星一律变成纯白点，反而看不出"环"是一圈星。
+ * 取 0.35 后 μ = 5 只提亮 2.4 倍：亮星略微过曝、暗星明显变亮，层次还在。
+ * 要更亮的环就调大这个系数（代价是环变成一条白线）。
+ */
+private const val LENS_BRIGHTNESS_GAIN = 0.35f
+
 
 /**
  * 赤经 / 赤纬 → 天球单位方向（**Stage 坐标**：+Y 向上 = 北天极）。
@@ -348,14 +403,16 @@ fun celestialDirection(raHours: Float, decDegrees: Float): Vector3 =
  * @param radiusM 星点球半径（米）
  * @param magnitudeLimit 星等上限（越小星越少）；默认全质量档
  * @param name 资源名（日志 / 调试辨识用）
+ * @param lens 引力透镜（黑洞在场时非空）；null = 不透镜
  */
 fun createStarPointMesh(
     catalog: StarCatalog,
     radiusM: Float,
     magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
     name: String = "StarPoints",
+    lens: GravitationalLens? = null,
 ): MeshResource {
-    val model = createStarPointMeshModel(catalog, radiusM, magnitudeLimit)
+    val model = createStarPointMeshModel(catalog, radiusM, magnitudeLimit, lens)
     return MeshResource.createWithMeshModel(
         model,
         starShellBoundingBox(radiusM),
@@ -380,9 +437,14 @@ internal fun starShellBoundingBox(radiusM: Float): BoundingBox =
  *
  * @param radiusM 晕圈球半径（米）。必须与核心 mesh **完全相同**，
  *   否则两层的星点会错位（同一颗星的核心与晕圈不在一条视线上）
+ * @param lens 引力透镜，必须与核心 mesh 传**同一个实例**，否则核心与晕圈错位
  */
-fun createStarHaloMesh(catalog: StarCatalog, radiusM: Float): MeshResource {
-    val model = createStarHaloMeshModel(catalog, radiusM)
+fun createStarHaloMesh(
+    catalog: StarCatalog,
+    radiusM: Float,
+    lens: GravitationalLens? = null,
+): MeshResource {
+    val model = createStarHaloMeshModel(catalog, radiusM, lens)
     return MeshResource.createWithMeshModel(
         model,
         starShellBoundingBox(radiusM),

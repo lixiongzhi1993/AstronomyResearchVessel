@@ -171,6 +171,8 @@ object PlanetSurfaceShader {
         // 云层：独立频率的噪声。`cloudCoverage` 是**云量**（0 = 无云、1 = 全云），
         // 于是"晴空阈值"必须取反 —— 早先直接拿云量当阈值，火星（0.07）反而近满云，
         // 与 T2 着色器的口径也不一致（2026-11-18）。
+        // 阈值按纬度分区（`CloudLatitudeBands`）：赤道与中纬多云、副热带干，否则整颗
+        // 行星是一层均匀云毯（用户 2026-11-26 反馈）。
         if (appearance.cloudCoverage > 0.001) {
             noise.warpInto(
                 normalX * appearance.cloudScale,
@@ -181,7 +183,7 @@ object PlanetSurfaceShader {
                 scratch.warp,
             )
             val density = noise.fbm(scratch.warp[0], scratch.warp[1], scratch.warp[2], octaves = 6)
-            val threshold = appearance.cloudClearThreshold
+            val threshold = appearance.cloudClearThresholdAt(normalY)
             val clouds = smoothstep(threshold, threshold + 0.22, density)
             out.mixToward(appearance.cloudColor, clouds * 0.72)
         }

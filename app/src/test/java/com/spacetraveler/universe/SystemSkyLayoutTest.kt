@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.compact.CompactStructure
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -358,6 +359,60 @@ class SystemSkyLayoutTest {
         val bodies = SystemSkyLayout.bodiesOf(system!!, target.direction)
         assertEquals(system.planets.size + 1, bodies.size)
         assertTrue("抵达后必须至少看得见主星", bodies.first().halfAngleDegrees > 0f)
+    }
+
+    /**
+     * 扫出一个中子星系统。中子星只占生成器样本的一小部分，
+     * 手写系统又容易与生成器字段漂移（见 [sampleSystem] 的注释）。
+     */
+    private fun neutronStarSystem(): PlanetarySystem =
+        (0 until 400)
+            .map { PlanetarySystemGenerator.generate("A1656-G3-N$it") }
+            .first { it.centerKind == SystemCenterKind.NEUTRON_STAR }
+
+    @Test
+    fun `中子星抵达距离按射流尖端反算`() {
+        // 负责人 2026-11-26：跃迁"突脸"时占大面积视野的是**两极射流**，本体只是中心一个小点。
+        // 所以到达距离必须用射流的 48R 反算（d = 48R / tan 30°），而不是本体半径。
+        // 用本体半径算会停到 24 km，12 km 的中子星糊满整个窗口（用户报的"全蓝屏"）。
+        val system = neutronStarSystem()
+        val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
+        val expected =
+            CompactStructure.JET_OUTER_RADII * radiusAu /
+                kotlin.math.tan(Math.toRadians(SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG.toDouble()))
+        val distance = SystemSkyLayout.arrivalDistanceAu(system)
+        assertEquals("射流尖端必须落在 30° 半角上", expected, distance, expected * 1e-6)
+
+        val bodyHalfAngle = SystemSkyLayout.physicalHalfAngleDegrees(radiusAu, distance)
+        assertTrue("本体半角 $bodyHalfAngle° 太大，射流就不是构图主体了", bodyHalfAngle < 1.2f)
+        assertTrue("本体半角 $bodyHalfAngle° 太小，就看不见星体了", bodyHalfAngle > 0.2f)
+    }
+
+    @Test
+    fun `中子星抵达时本体只占中心一小块且行星铺在射流外`() {
+        val system = neutronStarSystem()
+        val distance = SystemSkyLayout.arrivalDistanceAu(system)
+        val bodies = SystemSkyLayout.bodiesOf(system, starDirection, distance)
+        val star = bodies.first()
+        assertEquals("中子星不能被标成恒星", SkyBodyKind.NEUTRON_STAR, star.kind)
+        assertEquals(
+            "本体角径必须按物理半径算（射流不吃这个角）",
+            SystemSkyLayout.physicalHalfAngleDegrees(
+                system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
+                distance,
+            ),
+            star.halfAngleDegrees,
+            1e-2f,
+        )
+        bodies.drop(1).filter { it.kind == SkyBodyKind.PLANET }.forEachIndexed { index, planet ->
+            val separation = planet.angularSeparationDegrees(star)
+            // 只卡**位置**：真实产品路径用 `SystemSkyFromCruise`（按飞船真实位置算角径），
+            // 这里传的是结构抵达距离，行星的物理角径会失真到 60°（不是这条测试的范围）。
+            assertTrue(
+                "第 $index 颗行星角距 $separation°（名 ${planet.label}）落在射流包络（30°）里，会被射流穿过",
+                separation >= SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG,
+            )
+        }
     }
 
     @Test

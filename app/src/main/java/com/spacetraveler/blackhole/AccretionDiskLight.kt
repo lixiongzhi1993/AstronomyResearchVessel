@@ -57,35 +57,53 @@ object AccretionDiskLight {
     const val OUTER_RADIUS_RS = 8.5
 
     /**
-     * 画面温度峰值（K）：8000 K。
+     * 画面温度峰值（K）：3700 K —— **暗金**的主色来源。
      *
-     * **为什么从 24000 K 降下来（2026-11-25，预览 PNG 扫参得结论）**：
-     * `blackbodyLinearColor` 返回的是"最大通道归一化为 1"的相对色，
-     * 24 000 K 时多普勒蓝移侧（≈33 000 K）与红移侧（≈17 000 K）**都落在蓝色平台区**，
-     * 两侧的 B/R 比值都是 1.39 —— 蓝移侧只更亮、不更蓝，多普勒色差在画面上完全消失
-     * （`tools/blackhole/inspect_preview.py` 实测 `blue_side_ratio ≈ 1.00`）。
+     * ## 为什么是 3700 K（2026-11-26，负责人要求吸积盘为暗金色）
      *
-     * 降到 8000 K 后：盘面本体是中性白（≈8000 K），蓝移侧升到 ≈11 000 K（偏蓝白）、
-     * 红移侧降到 ≈4500–5000 K（暖橙）。实测色相展布 +0.217、盘面均值 93、过曝 0.00%。
-     * 再低于 6000 K 盘面整体偏橙，"蓝移侧发蓝"会读成"整条盘是橙色"。
+     * `blackbodyLinearColor` 返回"最大通道归一化为 1"的相对色，所以这个常量只决定**色相**，
+     * 亮度仍由 `flux · g⁴` 与 [com.spacetraveler.blackhole.BlackHoleImage.DEFAULT_EXPOSURE] 决定。
+     *
+     * 3700 K 配上 [DISPLAY_CHROMA] 的色离度夸张后，盘面本体的线性色约
+     * `(1.00, 0.72, 0.42)`、显示值约 `(184, 152, 82)` —— 即"暗金 / 黄铜"。
+     *
+     * 多普勒把色相沿这条轨迹拉开，而不是推到蓝色平台：
+     * - 蓝移侧 `g ≈ 1.21` ⇒ 约 4480 K（浅金 / 米黄，display ≈ (184, 162, 127)），
+     * - 红移侧 `g ≈ 0.60` ⇒ 约 2220 K（深橙红，display ≈ (184, 110, 0)）。
+     * 两条都落在暖色区，冷的那侧只是更浅、不是更蓝 —— 这正是"暗金色盘"该有的样子。
+     *
+     * ## 历史值（不要随手改回去）
+     *
+     * 24 000 K（2026-11-25 之前）两侧都钳在蓝色平台，多普勒色差为 0；
+     * 8000 K 给出中性白盘（盘面均值 93），2026-11-26 被负责人判为"灰白、不像吸积盘"。
      */
-    const val DISPLAY_PEAK_TEMPERATURE_K = 8_000.0
+    const val DISPLAY_PEAK_TEMPERATURE_K = 3_700.0
 
     /**
-     * 盘面黑体色的**色离度夸张倍数**：1.8。
+     * 盘面黑体色的**色离度夸张倍数**：1.55。
      *
-     * 黑体色在 6000–9000 K 这一段本身就接近白，多普勒造成的冷热差在画面上只剩"一点点"。
-     * 1.8 是实测折中（512²、倾角 72°、e=1.10；判据取自 `inspect_preview.py` 的
-     * 「亮侧 B/R ÷ 暗侧 B/R」）：不夸张时 1.20，1.8 时 **1.43**，盘面平均亮度只降 2；
-     * 2.6 时比值继续上升但盘面外侧开始发紫（黑体色被推离可见光色域）。
+     * 3700 K 附近的黑体色本身已是暖色，但不夸张时经 sRGB 编码会读成"米白"。
+     * `luma + (c − luma) × k` 只放大色相、不改亮度剖面，所以暗的一侧不会被压成黑。
      *
-     * 只放大**色相**、不改亮度剖面：`luma + (c − luma) × k` 后重新归一化，
-     * 所以不会把"暗的一侧压成黑"。
+     * 1.55 的取值依据（`tools/blackhole/inspect_preview.py` 与 `tools/blackhole/tune_sweep.py`
+     * 的同一套公式扫参）：盘面本体显示值 `(184, 152, 82)`（B/R ≈ 0.45），
+     * 蓝移侧 `(184, 162, 127)`（B/R ≈ 0.69），红移侧 `(184, 110, 0)`（深橙红）。
+     * 再高（1.7+）中间调 B 被钳到 0，盘面变"酱油色"；再低（1.2）盘面回落到米白。
      */
-    const val DISPLAY_CHROMA = 1.8
+    const val DISPLAY_CHROMA = 1.55
 
-    /** 湍流对通量的调制幅度（±）：0.45 = 最亮与最暗处相差近一倍，读得出"在流动"。 */
-    const val PATTERN_AMPLITUDE = 0.45
+    /**
+     * 湍流对通量的调制幅度（±）：0.85。
+     *
+     * `1 + 0.85 × fbm`，而 `fbm` 的实际标准差约 0.10–0.15（5 层加权平均），
+     * 所以盘面亮度被调制约 ±10–13%：静态看起来是"有结构的湍流盘"而不是塑料环，
+     * 动画（见 [com.spacetraveler.blackhole.BlackHoleGlowPaths.ANIMATION_PHASE_STEP_RS]）
+     * 一帧之间的局部变化约 7–8/255，看得出"在流"。
+     *
+     * 旧值 0.45 时局部变化只有 3.5/255，实测（360² 预览逐像素比对）接近"看不出在动"。
+     * 再大（>1.2）噪声谷底会被钳到 0，盘面开始出现黑斑，像是"盘碎了"。
+     */
+    const val PATTERN_AMPLITUDE = 0.85
 
     /**
      * 湍流的"曝光时间"（`R_s/c`）：55。
@@ -159,6 +177,20 @@ object AccretionDiskLight {
     }
 
     /**
+     * 盘面物质在半径 [radiusRs] 处的**开普勒角速度**（`rad / (R_s/c)`）。
+     *
+     * `Ω = √(M/r³)`，`M = 0.5 R_s`。这个量同时决定两件事，所以单独抽成函数：
+     * 1. 差分转动剪切出的螺旋强度（[patternGain] 的静态曝光项）；
+     * 2. 动画帧之间花纹扫过的角度（`Δφ = Ω·Δt`，`Δt` 见
+     *    [com.spacetraveler.blackhole.BlackHoleGlowPaths.ANIMATION_PHASE_STEP_RS]）。
+     *
+     * @param radiusRs 半径（史瓦西半径的倍数）；必须 > 0
+     * @return 角速度（无量纲，单位是"每 `R_s/c` 弧度"）
+     */
+    fun orbitalAngularSpeed(radiusRs: Double): Double =
+        sqrt(KEPLERIAN_MASS_RS / (radiusRs * radiusRs * radiusRs))
+
+    /**
      * 湍流对通量的调制系数（无量纲，典型 0.55–1.45）。
      *
      * ## 为什么是"被剪切的噪声"而不是几条角向条纹
@@ -168,14 +200,30 @@ object AccretionDiskLight {
      * **同一半径整圈相位相同**（所以图案是绕轴的螺旋带，不是散点），
      * 不同半径的相位差随 `Ω(r)` 变（所以带被剪弯）。
      *
+     * ## 时间参数与动画
+     *
+     * [timeRs] 以 `R_s/c` 为单位加在静态曝光时间 [PATTERN_SHEAR_TIME_RS] 上。
+     * `timeRs = 0` 时结果与"引入时间参数之前"**逐位相同**（静态烘焙 / 预览基线的口径）。
+     * 动画帧就是同一套几何 + 不同 `timeRs` 重新着色（见
+     * [com.spacetraveler.blackhole.BlackHoleLensPixels.bakeGeometry]）。
+     *
+     * 为什么动画**不必**重跑零测地线：光线的路径与时间无关，只有盘面花纹在变；
+     * 每帧重跑 ODE 要 5.6 s/帧，而重新着色只要几十毫秒（`gpu-dual-path.mdc` 的取舍）。
+     *
      * @param radiusRs 半径（史瓦西半径的倍数）
      * @param azimuthRadians 盘面方位角（弧度，[SchwarzschildLens.diskAzimuthRadians] 给出）
      * @param seed 种子：同一个黑洞永远同一套花纹
+     * @param timeRs 动画时间（`R_s/c`，0 = 静态烘焙的那一帧）
      * @return 调制系数，已钳到 ≥ 0
      */
-    fun patternGain(radiusRs: Double, azimuthRadians: Double, seed: Long): Double {
-        val omega = sqrt(KEPLERIAN_MASS_RS / (radiusRs * radiusRs * radiusRs))
-        val sheared = azimuthRadians + omega * PATTERN_SHEAR_TIME_RS
+    fun patternGain(
+        radiusRs: Double,
+        azimuthRadians: Double,
+        seed: Long,
+        timeRs: Double = 0.0,
+    ): Double {
+        val omega = orbitalAngularSpeed(radiusRs)
+        val sheared = azimuthRadians + omega * (PATTERN_SHEAR_TIME_RS + timeRs)
         val logRadius = kotlin.math.ln(radiusRs / INNER_RADIUS_RS)
         val noise =
             SeededNoise.fbm(
@@ -200,6 +248,7 @@ object AccretionDiskLight {
      * @param azimuthRadians 盘面方位角（弧度）
      * @param seed 湍流种子
      * @param out 复用的输出实例
+     * @param timeRs 动画时间（`R_s/c`，0 = 静态帧；见 [patternGain]）
      */
     fun radiance(
         radiusRs: Double,
@@ -207,6 +256,7 @@ object AccretionDiskLight {
         azimuthRadians: Double,
         seed: Long,
         out: HdrRgb,
+        timeRs: Double = 0.0,
     ) {
         val baseFlux = flux(radiusRs)
         if (baseFlux <= 0.0) {
@@ -220,7 +270,9 @@ object AccretionDiskLight {
         }
         val temperature = temperatureK(radiusRs) * shift
         val colour = exaggeratedChroma(blackbodyLinearColor(temperature))
-        val gain = baseFlux * patternGain(radiusRs, azimuthRadians, seed) * shift * shift * shift * shift
+        val gain =
+            baseFlux * patternGain(radiusRs, azimuthRadians, seed, timeRs) *
+                shift * shift * shift * shift
         out.set(colour.r * gain, colour.g * gain, colour.b * gain)
     }
 

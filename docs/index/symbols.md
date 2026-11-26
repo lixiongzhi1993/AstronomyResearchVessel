@@ -9,9 +9,9 @@
 
 ## 统计
 
-- 文件：1002
-- 声明：10105（类/对象 1672 · 函数 5253 · 顶层常量 3180）
-- 模块：37
+- 文件：1070
+- 声明：10903（类/对象 1804 · 函数 5702 · 顶层常量 3397）
+- 模块：38
 
 ## `app`（1 文件 · 5 声明）
 
@@ -88,7 +88,7 @@
 | 256 | fun | `DeepAtmosphereTest.luminanceOf` | luminance · 线性光三通道 · 双精度 · DeepAtmosphereTest · atmosphere | 线性光三通道之和（`LinearColor` 是双精度）。 |
 | 259 | fun | `DeepAtmosphereTest.luminanceOf` | luminance · 线性光三通道 · 单精度 · DeepAtmosphereTest · atmosphere | 线性光三通道之和（`MutableLinearRgb` 是单精度）。 |
 
-## `autopilot`（39 文件 · 291 声明）
+## `autopilot`（41 文件 · 318 声明）
 
 ### `ApproachSteering.kt`
 
@@ -202,7 +202,8 @@
 | 47 | object | `LateralSweepLaw` | lateral · sweep · law · 横向扫掠限速律 · 速度上限 · 见地面直径 · autopilot | 横向扫掠限速律**：贴着天体表面横向移动时，速度上限 = 可见地面直径 ÷ [GROUND_SWEEP_SECONDS… |
 | 72 | fun | `LateralSweepLaw.visibleGroundDiameterM` | visible · ground · diameter · 直径 · 见地面圆 · LateralSweepLaw · autopilot | 可见地面圆的**直径**（米）：`2 · √(h² + 2Rh)`。 |
 | 86 | fun | `LateralSweepLaw.maxSpeedM` | max · speed · LateralSweepLaw · autopilot | 该高度下允许的最大横向速度（米/秒）。 |
-| 105 | fun | `LateralSweepLaw.cappedSpeedM` | capped · speed · 取小 · LateralSweepLaw · autopilot | 横向对准本帧该走多快：反应律与扫掠律**取小**。 |
+| 139 | fun | `LateralSweepLaw.alignAltitudeM` | align · altitude · 至少 · 反解本律 · 扫完 · 离接触面 · LateralSweepLaw · autopilot | 反解本律：要让 [remainingM] 在 [budgetSeconds] 内扫完，**至少**要多高（米，离接触面… |
+| 167 | fun | `LateralSweepLaw.cappedSpeedM` | capped · speed · 取小 · LateralSweepLaw · autopilot | 横向对准本帧该走多快：反应律与扫掠律**取小**。 |
 
 ### `RouteDirector.kt`
 
@@ -228,16 +229,16 @@
 | 100 | val | `siteTimeoutSeconds` | site · timeout · seconds · autopilot |  |
 | 101 | val | `descentTimeoutSeconds` | descent · timeout · seconds · autopilot |  |
 | 102 | val | `takeoffTimeoutSeconds` | takeoff · timeout · seconds · autopilot |  |
-| 143 | fun | `RouteDirector.start` | start · RouteDirector · autopilot | 启动航线并清空本类的计时状态。 |
-| 160 | fun | `RouteDirector.stop` | stop · 停止航线 · RouteDirector · autopilot | 停止航线：不再发任何意图，并取消未完成的导航请求。 |
-| 179 | fun | `RouteDirector.advance` | advance · 推进一帧 · RouteDirector · autopilot | 推进一帧。 |
-| 206 | fun | `RouteDirector.noteProductAbort` | note · product · abort · 主动放弃 · 扫描超 · RouteDirector · autopilot | 产品层在接近中途**主动放弃**并给出了原因（目前唯一来源：`SurfaceApproach` 扫描超时）。 |
-| 221 | fun | `RouteDirector.seek` | seek · 发一次导航意图 · RouteDirector · autopilot | [RouteRunPhase.SEEKING]：发一次导航意图，然后只等遥测报"已到"。 |
-| 286 | fun | `RouteDirector.isAtWaypoint` | waypoint · 判据 · RouteDirector · autopilot | "已到航点上空"的判据。 |
-| 303 | fun | `RouteDirector.waitForLandingSite` | wait · for · landing · site · 请求产品开始接近 · 受理后进入下降 · RouteDirector · autopilot | [RouteRunPhase.WAITING_SITE]：请求产品开始接近，受理后进入下降。 |
-| 396 | fun | `RouteDirector.waitForDock` | wait · for · dock · 产品报停靠 · RouteDirector · autopilot | [RouteRunPhase.DESCENDING]：等产品报停靠；接近被取消或超时则跳过该航点。 |
-| 436 | fun | `RouteDirector.waitForTakeoff` | wait · for · takeoff · RouteDirector · autopilot | [RouteRunPhase.TAKING_OFF]：等起飞到位后前进一个航点；超时则结束航线。 |
-| 466 | fun | `RouteDirector.event` | event · 组一条事件 · RouteDirector · autopilot | 组一条事件。 |
+| 152 | fun | `RouteDirector.start` | start · RouteDirector · autopilot | 启动航线并清空本类的计时状态。 |
+| 170 | fun | `RouteDirector.stop` | stop · 停止航线 · RouteDirector · autopilot | 停止航线：不再发任何意图，并取消未完成的导航请求。 |
+| 190 | fun | `RouteDirector.advance` | advance · 推进一帧 · RouteDirector · autopilot | 推进一帧。 |
+| 217 | fun | `RouteDirector.noteProductAbort` | note · product · abort · 主动放弃 · 扫描超 · RouteDirector · autopilot | 产品层在接近中途**主动放弃**并给出了原因（目前唯一来源：`SurfaceApproach` 扫描超时）。 |
+| 232 | fun | `RouteDirector.seek` | seek · 发一次导航意图 · RouteDirector · autopilot | [RouteRunPhase.SEEKING]：发一次导航意图，然后只等遥测报"已到"。 |
+| 297 | fun | `RouteDirector.isAtWaypoint` | waypoint · 判据 · RouteDirector · autopilot | "已到航点上空"的判据。 |
+| 314 | fun | `RouteDirector.waitForLandingSite` | wait · for · landing · site · 请求产品开始接近 · 受理后进入下降 · RouteDirector · autopilot | [RouteRunPhase.WAITING_SITE]：请求产品开始接近，受理后进入下降。 |
+| 408 | fun | `RouteDirector.waitForDock` | wait · for · dock · 产品报停靠 · RouteDirector · autopilot | [RouteRunPhase.DESCENDING]：等产品报停靠；接近被取消或超时则跳过该航点。 |
+| 471 | fun | `RouteDirector.waitForTakeoff` | wait · for · takeoff · RouteDirector · autopilot | [RouteRunPhase.TAKING_OFF]：等起飞到位后前进一个航点；超时则结束航线。 |
+| 501 | fun | `RouteDirector.event` | event · 组一条事件 · RouteDirector · autopilot | 组一条事件。 |
 
 ### `RouteDraft.kt`
 
@@ -336,8 +337,9 @@
 | 200 | fun | `RouteRunner.noteTakeoffFinished` | note · takeoff · finished · 起飞到位 · 地表阶段回到 · 进一个航点 · RouteRunner · autopilot | 起飞到位（地表阶段回到 `IDLE`）：前进一个航点。 |
 | 214 | fun | `RouteRunner.noteNavigationFailed` | note · navigation · failed · 待到达超 · RouteRunner · autopilot | 到不了当前航点（导航意图被拒 / 等待到达超时）时跳过它。 |
 | 229 | fun | `RouteRunner.noteDescentAborted` | note · descent · aborted · 扫描超 · 目标地形丢失 · 玩家取消 · RouteRunner · autopilot | 地表接近在中途被取消（扫描超时 / 目标地形丢失 / 玩家取消）。 |
-| 236 | fun | `RouteRunner.stop` | stop · 部停止 · RouteRunner · autopilot | 外部停止（`route stop`）：不再推进任何阶段。 |
-| 250 | fun | `RouteRunner.noteTakeoffTimeout` | note · takeoff · timeout · 起飞超 · RouteRunner · autopilot | 起飞超时：航线到此为止，船仍停在该航点的 5 m。 |
+| 250 | fun | `RouteRunner.noteDescentTimeout` | note · descent · timeout · 没有进展 · 降段超 · 总共太久 · 跳过 · RouteRunner · autopilot | 下降段超时（**没有进展**，不是"总共太久"）：航线到此为止，不把该航点记成"跳过"。 |
+| 258 | fun | `RouteRunner.stop` | stop · 部停止 · RouteRunner · autopilot | 外部停止（`route stop`）：不再推进任何阶段。 |
+| 272 | fun | `RouteRunner.noteTakeoffTimeout` | note · takeoff · timeout · 起飞超 · RouteRunner · autopilot | 起飞超时：航线到此为止，船仍停在该航点的 5 m。 |
 
 ### `RouteTarget.kt`
 
@@ -411,35 +413,36 @@
 | 18 | val | `bodyLabel` | body · label · autopilot |  |
 | 19 | val | `latitudeDegrees` | latitude · degrees · autopilot |  |
 | 20 | val | `longitudeDegrees` | longitude · degrees · autopilot |  |
-| 54 | class | `ShipTelemetry` | ship · telemetry · autopilot | 一帧的只读遥测**：航线执行器能看到的全部世界状态。 |
-| 55 | val | `surfacePhase` | surface · phase · autopilot |  |
-| 56 | val | `docked` | docked · autopilot |  |
-| 57 | val | `altitudeM` | altitude · autopilot |  |
-| 58 | val | `siteBodyLabel` | site · body · label · autopilot |  |
-| 59 | val | `siteReady` | site · ready · autopilot |  |
-| 60 | val | `tier` | tier · autopilot |  |
-| 61 | val | `arrivedBodyLabel` | arrived · body · label · autopilot |  |
-| 62 | val | `targetDistanceAu` | target · distance · autopilot |  |
-| 72 | interface | `ShipManeuverControl` | ship · maneuver · control · 姿态与推力 · 力一 · 意图 · autopilot | 能力一：**姿态与推力**意图。 |
-| 82 | fun | `ShipManeuverControl.requestAttitude` | request · attitude · ShipManeuverControl · autopilot | 请求本帧的转动意图。 |
-| 93 | fun | `ShipManeuverControl.requestThrustLever` | request · thrust · lever · 请求推力杆位置 · ShipManeuverControl · autopilot | 请求推力杆位置（`0..1`，四段分区的含义见 `ThrottleLever`）。 |
-| 97 | interface | `ShipTierControl` | ship · tier · control · 档位请求 · 力二 · 降档 · autopilot | 能力二：**档位请求**（升 / 降档）。 |
-| 108 | fun | `ShipTierControl.requestTier` | request · tier · 请求切到某一档 · ShipTierControl · autopilot | 请求切到某一档。 |
-| 117 | interface | `ShipNavigationControl` | ship · navigation · control · 导航 · 力三 · 意图 · autopilot | 能力三：**导航**意图（去哪、取消去哪）。 |
-| 128 | fun | `ShipNavigationControl.requestWaypointApproach` | request · waypoint · approach · ShipNavigationControl · autopilot | 请求把船开到某个航点附近。 |
-| 135 | fun | `ShipNavigationControl.cancelWaypointApproach` | cancel · waypoint · approach · 玩家接管 · 航线停止 · ShipNavigationControl · autopilot | 取消当前的接近请求（玩家接管 / 航线停止）。 |
-| 144 | class | `LandingRejectReason` | landing · reject · reason · 具体原因 · 产品拒绝 · 开始地表接近 · 人读 · autopilot | 产品拒绝"开始地表接近"的**具体原因**（人读），由组合根翻译成一句人话。 |
-| 172 | interface | `LandingAttempt` | landing · attempt · 开始地表接近 · autopilot | 产品对一次「开始地表接近」请求的回答。 |
-| 175 | object | `LandingAttempt.Accepted` | accepted · 重复请求 · LandingAttempt · autopilot | 已经受理（含"本来就在接近中"的重复请求）。 |
-| 182 | class | `LandingAttempt.Retryable` | retryable · LandingAttempt · autopilot | 现在不行、下一帧可能就行（评估还没刷出来 / 目标还没记下）。 |
-| 187 | class | `LandingAttempt.Rejected` | rejected · LandingAttempt · autopilot | 这一趟就是落不下去（没有会话 / 已停靠等）：调用方应记下 [reason] 并结束该航点。 |
-| 191 | interface | `ShipSurfaceControl` | ship · surface · control · 地表起降 · 力四 · 意图 · autopilot | 能力四：**地表起降**意图。 |
-| 202 | fun | `ShipSurfaceControl.requestLanding` | request · landing · 请求开始地表接近 · 四段 · 摆平 · 扫描 · 垂直下降 · 停靠 · ShipSurfaceControl · autopilot | 请求开始地表接近（四段：摆平 → 扫描 → 垂直下降 → 5 m 停靠）。 |
-| 209 | fun | `ShipSurfaceControl.requestTakeoff` | request · takeoff · 请求起飞 · 受理 · ShipSurfaceControl · autopilot | 请求起飞（只有 `DOCKED` 才应受理）。 |
-| 216 | fun | `ShipSurfaceControl.abortLanding` | abort · landing · 回到正常飞行 · ShipSurfaceControl · autopilot | 取消正在进行的接近（回到正常飞行）。 |
-| 220 | interface | `ShipTelemetryReader` | ship · telemetry · reader · autopilot | 只读遥测的入口。 |
-| 223 | fun | `ShipTelemetryReader.readTelemetry` | read · telemetry · 不可变 · ShipTelemetryReader · autopilot | @return 本帧的只读快照（不可变；每帧一次，内部不要做重活） |
-| 242 | interface | `ShipOperations` | ship · operations · 读遥测 · autopilot | 飞船操作接口的完整契约**：四个能力 + 只读遥测。 |
+| 57 | class | `ShipTelemetry` | ship · telemetry · autopilot | 一帧的只读遥测**：航线执行器能看到的全部世界状态。 |
+| 58 | val | `surfacePhase` | surface · phase · autopilot |  |
+| 59 | val | `docked` | docked · autopilot |  |
+| 60 | val | `altitudeM` | altitude · autopilot |  |
+| 61 | val | `siteBodyLabel` | site · body · label · autopilot |  |
+| 62 | val | `siteReady` | site · ready · autopilot |  |
+| 63 | val | `tier` | tier · autopilot |  |
+| 64 | val | `arrivedBodyLabel` | arrived · body · label · autopilot |  |
+| 65 | val | `targetDistanceAu` | target · distance · autopilot |  |
+| 66 | val | `alignErrorM` | align · error · autopilot |  |
+| 76 | interface | `ShipManeuverControl` | ship · maneuver · control · 姿态与推力 · 力一 · 意图 · autopilot | 能力一：**姿态与推力**意图。 |
+| 86 | fun | `ShipManeuverControl.requestAttitude` | request · attitude · ShipManeuverControl · autopilot | 请求本帧的转动意图。 |
+| 97 | fun | `ShipManeuverControl.requestThrustLever` | request · thrust · lever · 请求推力杆位置 · ShipManeuverControl · autopilot | 请求推力杆位置（`0..1`，四段分区的含义见 `ThrottleLever`）。 |
+| 101 | interface | `ShipTierControl` | ship · tier · control · 档位请求 · 力二 · 降档 · autopilot | 能力二：**档位请求**（升 / 降档）。 |
+| 112 | fun | `ShipTierControl.requestTier` | request · tier · 请求切到某一档 · ShipTierControl · autopilot | 请求切到某一档。 |
+| 121 | interface | `ShipNavigationControl` | ship · navigation · control · 导航 · 力三 · 意图 · autopilot | 能力三：**导航**意图（去哪、取消去哪）。 |
+| 132 | fun | `ShipNavigationControl.requestWaypointApproach` | request · waypoint · approach · ShipNavigationControl · autopilot | 请求把船开到某个航点附近。 |
+| 139 | fun | `ShipNavigationControl.cancelWaypointApproach` | cancel · waypoint · approach · 玩家接管 · 航线停止 · ShipNavigationControl · autopilot | 取消当前的接近请求（玩家接管 / 航线停止）。 |
+| 148 | class | `LandingRejectReason` | landing · reject · reason · 具体原因 · 产品拒绝 · 开始地表接近 · 人读 · autopilot | 产品拒绝"开始地表接近"的**具体原因**（人读），由组合根翻译成一句人话。 |
+| 176 | interface | `LandingAttempt` | landing · attempt · 开始地表接近 · autopilot | 产品对一次「开始地表接近」请求的回答。 |
+| 179 | object | `LandingAttempt.Accepted` | accepted · 重复请求 · LandingAttempt · autopilot | 已经受理（含"本来就在接近中"的重复请求）。 |
+| 186 | class | `LandingAttempt.Retryable` | retryable · LandingAttempt · autopilot | 现在不行、下一帧可能就行（评估还没刷出来 / 目标还没记下）。 |
+| 191 | class | `LandingAttempt.Rejected` | rejected · LandingAttempt · autopilot | 这一趟就是落不下去（没有会话 / 已停靠等）：调用方应记下 [reason] 并结束该航点。 |
+| 195 | interface | `ShipSurfaceControl` | ship · surface · control · 地表起降 · 力四 · 意图 · autopilot | 能力四：**地表起降**意图。 |
+| 206 | fun | `ShipSurfaceControl.requestLanding` | request · landing · 请求开始地表接近 · 四段 · 摆平 · 扫描 · 垂直下降 · 停靠 · ShipSurfaceControl · autopilot | 请求开始地表接近（四段：摆平 → 扫描 → 垂直下降 → 5 m 停靠）。 |
+| 213 | fun | `ShipSurfaceControl.requestTakeoff` | request · takeoff · 请求起飞 · 受理 · ShipSurfaceControl · autopilot | 请求起飞（只有 `DOCKED` 才应受理）。 |
+| 220 | fun | `ShipSurfaceControl.abortLanding` | abort · landing · 回到正常飞行 · ShipSurfaceControl · autopilot | 取消正在进行的接近（回到正常飞行）。 |
+| 224 | interface | `ShipTelemetryReader` | ship · telemetry · reader · autopilot | 只读遥测的入口。 |
+| 227 | fun | `ShipTelemetryReader.readTelemetry` | read · telemetry · 不可变 · ShipTelemetryReader · autopilot | @return 本帧的只读快照（不可变；每帧一次，内部不要做重活） |
+| 246 | interface | `ShipOperations` | ship · operations · 读遥测 · autopilot | 飞船操作接口的完整契约**：四个能力 + 只读遥测。 |
 
 ### `SurfaceApproach.kt`
 
@@ -450,31 +453,33 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 13 | class | `SurfacePhase` | surface · phase · 阶段 · 地表接近流程 · 起飞 · autopilot | 地表接近流程的**阶段**（2026-11-20 拍板的四段 + 起飞）。 |
-| 59 | class | `SurfaceTelemetry` | surface · telemetry · autopilot | 一帧的地表读数（由宿主每帧采集后喂给控制器）。 |
-| 60 | val | `altitudeM` | altitude · autopilot |  |
-| 61 | val | `tiltDegrees` | tilt · degrees · autopilot |  |
-| 62 | val | `siteReady` | site · ready · autopilot |  |
-| 63 | val | `lateralErrorM` | lateral · error · autopilot |  |
-| 64 | val | `bodyRadiusM` | body · radius · autopilot |  |
-| 79 | class | `SurfaceCommand` | surface · command · 本帧指令 · autopilot | 控制器给出的**本帧指令**（宿主负责把它落成船位）。 |
-| 80 | val | `phase` | phase · autopilot |  |
-| 81 | val | `targetAltitudeM` | target · altitude · autopilot |  |
-| 82 | val | `lateralSpeedM` | lateral · speed · autopilot |  |
-| 83 | val | `levelAttitude` | level · attitude · autopilot |  |
-| 84 | val | `docked` | docked · autopilot |  |
-| 85 | val | `finished` | finished · autopilot |  |
-| 86 | val | `skipReason` | skip · reason · autopilot |  |
-| 110 | class | `SurfaceApproach` | surface · approach · 地表接近状态机 · 纯逻辑 · autopilot | 地表接近状态机**（纯逻辑，JVM 可测）。 |
-| 163 | fun | `SurfaceApproach.begin` | begin · 开始接近地表 · SurfaceApproach · autopilot | 开始接近地表。 |
-| 184 | fun | `SurfaceApproach.beginTakeoff` | begin · takeoff · 开始起飞 · SurfaceApproach · autopilot | 开始起飞（只有停靠状态才有意义）。 |
-| 197 | fun | `SurfaceApproach.cancel` | cancel · 取消接近 · 玩家中途放弃 · 回到 · SurfaceApproach · autopilot | 取消接近（玩家中途放弃 / 目标天体丢了地形）：回到 [SurfacePhase.IDLE]。 |
-| 220 | fun | `SurfaceApproach.resetForDebugTeleport` | reset · for · debug · teleport · 强制归零 · 摆位 · SurfaceApproach · autopilot | 强制归零（只给调试换系 / 摆位用）**。 |
-| 245 | fun | `SurfaceApproach.restoreDocked` | restore · docked · 回舱 · 重启读档 · SurfaceApproach · autopilot | 恢复到已停靠**（回舱 / 重启读档时用，`P4-D6d-2`）。 |
-| 278 | fun | `SurfaceApproach.hoverAt` | hover · 取证悬停 · 切到 · 离地高度慢慢走到 · SurfaceApproach · autopilot | 取证悬停**：切到 [SurfacePhase.HOVER]，把离地高度慢慢走到 [altitudeM]。 |
-| 302 | fun | `SurfaceApproach.cancelHover` | cancel · hover · 撤出取证悬停 · SurfaceApproach · autopilot | 撤出取证悬停：恢复到进悬停前的阶段（没有则回 [SurfacePhase.IDLE]）。 |
-| 320 | fun | `SurfaceApproach.step` | step · 推进一帧 · SurfaceApproach · autopilot | 推进一帧。 |
-| 492 | fun | `SurfaceApproach.enter` | enter · SurfaceApproach · autopilot | 换阶段并清零该阶段的计时。 |
-| 499 | fun | `SurfaceApproach.command` | command · 组装指令 · 由阶段自动带 · SurfaceApproach · autopilot | 组装指令：`docked` 由阶段自动带上，避免宿主各判一遍。 |
+| 62 | class | `SurfaceTelemetry` | surface · telemetry · autopilot | 一帧的地表读数（由宿主每帧采集后喂给控制器）。 |
+| 63 | val | `altitudeM` | altitude · autopilot |  |
+| 64 | val | `tiltDegrees` | tilt · degrees · autopilot |  |
+| 65 | val | `siteReady` | site · ready · autopilot |  |
+| 66 | val | `lateralErrorM` | lateral · error · autopilot |  |
+| 67 | val | `bodyRadiusM` | body · radius · autopilot |  |
+| 68 | val | `alignCeilingM` | align · ceiling · autopilot |  |
+| 83 | class | `SurfaceCommand` | surface · command · 本帧指令 · autopilot | 控制器给出的**本帧指令**（宿主负责把它落成船位）。 |
+| 84 | val | `phase` | phase · autopilot |  |
+| 85 | val | `targetAltitudeM` | target · altitude · autopilot |  |
+| 86 | val | `lateralSpeedM` | lateral · speed · autopilot |  |
+| 87 | val | `levelAttitude` | level · attitude · autopilot |  |
+| 88 | val | `docked` | docked · autopilot |  |
+| 89 | val | `finished` | finished · autopilot |  |
+| 90 | val | `skipReason` | skip · reason · autopilot |  |
+| 114 | class | `SurfaceApproach` | surface · approach · 地表接近状态机 · 纯逻辑 · autopilot | 地表接近状态机**（纯逻辑，JVM 可测）。 |
+| 177 | fun | `SurfaceApproach.begin` | begin · 开始接近地表 · SurfaceApproach · autopilot | 开始接近地表。 |
+| 201 | fun | `SurfaceApproach.beginTakeoff` | begin · takeoff · 开始起飞 · SurfaceApproach · autopilot | 开始起飞（只有停靠状态才有意义）。 |
+| 214 | fun | `SurfaceApproach.cancel` | cancel · 取消接近 · 玩家中途放弃 · 回到 · SurfaceApproach · autopilot | 取消接近（玩家中途放弃 / 目标天体丢了地形）：回到 [SurfacePhase.IDLE]。 |
+| 238 | fun | `SurfaceApproach.resetForDebugTeleport` | reset · for · debug · teleport · 强制归零 · 摆位 · SurfaceApproach · autopilot | 强制归零（只给调试换系 / 摆位用）**。 |
+| 264 | fun | `SurfaceApproach.restoreDocked` | restore · docked · 回舱 · 重启读档 · SurfaceApproach · autopilot | 恢复到已停靠**（回舱 / 重启读档时用，`P4-D6d-2`）。 |
+| 298 | fun | `SurfaceApproach.hoverAt` | hover · 取证悬停 · 切到 · 离地高度慢慢走到 · SurfaceApproach · autopilot | 取证悬停**：切到 [SurfacePhase.HOVER]，把离地高度慢慢走到 [altitudeM]。 |
+| 322 | fun | `SurfaceApproach.cancelHover` | cancel · hover · 撤出取证悬停 · SurfaceApproach · autopilot | 撤出取证悬停：恢复到进悬停前的阶段（没有则回 [SurfacePhase.IDLE]）。 |
+| 340 | fun | `SurfaceApproach.step` | step · 推进一帧 · SurfaceApproach · autopilot | 推进一帧。 |
+| 540 | fun | `SurfaceApproach.enter` | enter · SurfaceApproach · autopilot | 换阶段并清零该阶段的计时。 |
+| 572 | fun | `SurfaceApproach.alignmentAltitudeCommand` | alignment · altitude · command · 高度指令 · 准段 · SurfaceApproach · autopilot | 对准段的**高度指令**：横距太大时先按连续剖面爬高，否则保持当前高度。 |
+| 598 | fun | `SurfaceApproach.command` | command · 组装指令 · 由阶段自动带 · SurfaceApproach · autopilot | 组装指令：`docked` 由阶段自动带上，避免宿主各判一遍。 |
 
 ### `SurfaceGeometry.kt`
 
@@ -502,6 +507,33 @@
 | 16 | val | `clamped` | clamped · autopilot |  |
 | 54 | object | `WaypointAim` | waypoint · aim · 巡航段瞄准落点 · 纯几何 · 结构性修法 · autopilot | 巡航段瞄准落点**的纯几何（BUG-0191 的结构性修法）。 |
 | 82 | fun | `WaypointAim.aimDirectionOf` | aim · direction · WaypointAim · autopilot | 算出这一帧该瞄准的方向。 |
+
+### `WaypointClearance.kt`
+
+`app/src/main/java/com/spacetraveler/autopilot/WaypointClearance.kt`
+
+> 参与"视野遮挡"判定的一个天体。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 17 | class | `SkyBodyDatum` | sky · body · datum · 视野遮挡 · autopilot | 参与"视野遮挡"判定的一个天体。 |
+| 18 | val | `label` | label · autopilot |  |
+| 19 | val | `centerAu` | center · autopilot |  |
+| 20 | val | `radiusAu` | radius · autopilot |  |
+| 31 | class | `SkyObstruction` | sky · obstruction · autopilot | 本帧占视野最大的那颗天体（= 挡住指向的那一颗）。 |
+| 32 | val | `label` | label · autopilot |  |
+| 33 | val | `centerAu` | center · autopilot |  |
+| 34 | val | `radiusAu` | radius · autopilot |  |
+| 35 | val | `halfAngleRad` | half · angle · rad · autopilot |  |
+| 71 | object | `WaypointClearance` | waypoint · clearance · 巡航途 · 纯几何 · 结构性修法 · autopilot | 巡航途中"别把船头指进天体盘面"的纯几何（BUG-0192 的结构性修法）。 |
+| 100 | fun | `WaypointClearance.obstructerOf` | obstructer · 占视野最大 · 挑出本帧 · 天体 · WaypointClearance · autopilot | 挑出本帧**占视野最大**的天体（物理半角最大者）。 |
+| 121 | fun | `WaypointClearance.isSameBody` | same · body · WaypointClearance · autopilot | 两个中心是否指同一颗天体（见 [SAME_BODY_TOLERANCE_AU]）。 |
+| 125 | fun | `WaypointClearance.radialOutUnit` | radial · out · unit · 径向背离 · 方向 · 单位 · WaypointClearance · autopilot | 船相对天体中心的**径向背离**方向（单位）；船与中心重合时返回 `null`。 |
+| 143 | fun | `WaypointClearance.escapeDirectionOf` | escape · direction · 径向离场 · WaypointClearance · autopilot | 本帧要不要飞"径向离场"段，要飞就返回朝哪飞。 |
+| 177 | fun | `WaypointClearance.clearingDirectionUnit` | clearing · direction · unit · 方向 · WaypointClearance · autopilot | "朝目标但不穿盘面"的方向。 |
+| 212 | fun | `WaypointClearance.anyPerpendicularUnit` | any · perpendicular · unit · 稳定 · WaypointClearance · autopilot | 与 [axis] 垂直的任意单位向量（取绝对值最小的坐标轴做叉积，最稳定）。 |
+| 229 | fun | `WaypointClearance.angleDegreesBetween` | angle · degrees · between · 读数 · WaypointClearance · autopilot | 两个方向之间的夹角（度）；任一退化时返回 `NaN`（只用于读数，不参与判定）。 |
+| 239 | fun | `WaypointClearance.lengthOf` | length · 单测断言 · WaypointClearance · autopilot | 单位向量的模长（单测断言用；正常运行路径不需要）。 |
 
 ### `ApproachSteeringTest.kt`（测试）
 
@@ -727,6 +759,19 @@
 | --- | --- | --- | --- | --- |
 | 21 | class | `WaypointAimTest` | waypoint · aim · test · autopilot | 巡航瞄准落点的回归锁。 |
 | 26 | fun | `WaypointAimTest.angleDegrees` | angle · degrees · WaypointAimTest · autopilot |  |
+
+### `WaypointClearanceTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/autopilot/WaypointClearanceTest.kt`
+
+> 天体遮挡规避（BUG-0192）的纯几何锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 22 | class | `WaypointClearanceTest` | waypoint · clearance · test · 天体遮挡规避 · 纯几何锁 · autopilot | 天体遮挡规避（BUG-0192）的纯几何锁。 |
+| 33 | fun | `WaypointClearanceTest.body` | body · 造一颗 · 正前方 · 天体 · 轴上距离 · WaypointClearanceTest · autopilot | 造一颗"正前方"的天体：中心在 `x` 轴上距离 `distanceAu` 处。 |
+| 244 | object | `WaypointClearanceTest.SurfaceProximityAngles` | surface · proximity · angles · 解锁角 · 弧度 · WaypointClearanceTest · autopilot | 解锁角（弧度）——直接引用领域常量，避免测试里再抄一个数。 |
+| 249 | fun | `WaypointClearanceTest.obstructionWithHalfAngle` | obstruction · with · half · angle · 航点同体 · 定向验证 · WaypointClearanceTest · autopilot | 把一颗天体的半角改成指定值（只用于"航点同体"的定向验证）。 |
 
 ## `avatar`（13 文件 · 143 声明）
 
@@ -990,7 +1035,7 @@
 | --- | --- | --- | --- | --- |
 | 25 | class | `AvatarRigTest` | avatar · rig · test | 形象交付口径的回归锁（`P4-D6f`）。 |
 
-## `blackhole`（13 文件 · 56 声明）
+## `blackhole`（15 文件 · 78 声明）
 
 ### `AccretionDiskLight.kt`
 
@@ -1001,15 +1046,16 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 44 | object | `AccretionDiskLight` | accretion · disk · light · 辐射模型 · 吸积盘 · 温度剖面 · 湍流 · 多普勒 · 引力红移 · blackhole | 吸积盘的**辐射模型**：温度剖面 + 湍流 + 相对论频移（多普勒 + 引力红移）。 |
-| 113 | fun | `AccretionDiskLight.temperatureK` | temperature · 画面对温度 · 盘面某一半径处 · 不含频移 · AccretionDiskLight · blackhole | 盘面某一半径处的**画面对温度**（K），不含频移。 |
-| 123 | fun | `AccretionDiskLight.flux` | flux · 相对通量 · 盘面某一半径处 · 峰值归一化 · AccretionDiskLight · blackhole | 盘面某一半径处的**相对通量**（峰值归一化为 1），不含频移与湍流。 |
-| 137 | fun | `AccretionDiskLight.orbitalBeta` | orbital · beta · 轨道速度 · 盘面物质 · AccretionDiskLight · blackhole | 盘面物质的**轨道速度**（`β = v/c`，局部静态观测者测得）。 |
-| 151 | fun | `AccretionDiskLight.observedShift` | observed · shift · AccretionDiskLight · blackhole | 总频移因子** `g = ν_obs / ν_emit`（远场静态观察者相对盘面物质）。 |
-| 176 | fun | `AccretionDiskLight.patternGain` | pattern · gain · 无量纲 · 典型 · AccretionDiskLight · blackhole | 湍流对通量的调制系数（无量纲，典型 0.55–1.45）。 |
-| 204 | fun | `AccretionDiskLight.radiance` | radiance · 观测辐亮度 · 盘面某点 · 线性 · AccretionDiskLight · blackhole | 盘面某点的**观测辐亮度**（线性 HDR）。 |
-| 237 | fun | `AccretionDiskLight.exaggeratedChroma` | exaggerated · chroma · 放大 · 保持色相角 · 大通道仍归一化 · AccretionDiskLight · blackhole | 把黑体色的色离度按 [DISPLAY_CHROMA] 放大（保持色相角，最大通道仍归一化为 1）。 |
-| 248 | fun | `AccretionDiskLight.chromaChannel` | chroma · channel · 夹到非负 · AccretionDiskLight · blackhole | 单个通道的色离度放大：`luma + (c − luma) × k`，夹到非负。 |
-| 252 | fun | `AccretionDiskLight.profile` | profile · 峰值 · AccretionDiskLight · blackhole | 温度剖面的形状函数，`y = √(r_in/r)`；峰值在 `y = 6/7`。 |
+| 131 | fun | `AccretionDiskLight.temperatureK` | temperature · 画面对温度 · 盘面某一半径处 · 不含频移 · AccretionDiskLight · blackhole | 盘面某一半径处的**画面对温度**（K），不含频移。 |
+| 141 | fun | `AccretionDiskLight.flux` | flux · 相对通量 · 盘面某一半径处 · 峰值归一化 · AccretionDiskLight · blackhole | 盘面某一半径处的**相对通量**（峰值归一化为 1），不含频移与湍流。 |
+| 155 | fun | `AccretionDiskLight.orbitalBeta` | orbital · beta · 轨道速度 · 盘面物质 · AccretionDiskLight · blackhole | 盘面物质的**轨道速度**（`β = v/c`，局部静态观测者测得）。 |
+| 169 | fun | `AccretionDiskLight.observedShift` | observed · shift · AccretionDiskLight · blackhole | 总频移因子** `g = ν_obs / ν_emit`（远场静态观察者相对盘面物质）。 |
+| 190 | fun | `AccretionDiskLight.orbitalAngularSpeed` | orbital · angular · speed · 开普勒角速度 · AccretionDiskLight · blackhole | 盘面物质在半径 [radiusRs] 处的**开普勒角速度**（`rad / (R_s/c)`）。 |
+| 219 | fun | `AccretionDiskLight.patternGain` | pattern · gain · 无量纲 · 典型 · AccretionDiskLight · blackhole | 湍流对通量的调制系数（无量纲，典型 0.55–1.45）。 |
+| 253 | fun | `AccretionDiskLight.radiance` | radiance · 观测辐亮度 · 盘面某点 · 线性 · AccretionDiskLight · blackhole | 盘面某点的**观测辐亮度**（线性 HDR）。 |
+| 289 | fun | `AccretionDiskLight.exaggeratedChroma` | exaggerated · chroma · 放大 · 保持色相角 · 大通道仍归一化 · AccretionDiskLight · blackhole | 把黑体色的色离度按 [DISPLAY_CHROMA] 放大（保持色相角，最大通道仍归一化为 1）。 |
+| 300 | fun | `AccretionDiskLight.chromaChannel` | chroma · channel · 夹到非负 · AccretionDiskLight · blackhole | 单个通道的色离度放大：`luma + (c − luma) × k`，夹到非负。 |
+| 304 | fun | `AccretionDiskLight.profile` | profile · 峰值 · AccretionDiskLight · blackhole | 温度剖面的形状函数，`y = √(r_in/r)`；峰值在 `y = 6/7`。 |
 
 ### `BlackHoleLensBakeJob.kt`
 
@@ -1018,13 +1064,15 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 8 | val | `TAG_BLACK_HOLE_BAKE` | tag · black · hole · bake · blackhole |  |
-| 38 | class | `BlackHoleLensBakeJob` | black · hole · lens · bake · job · 后台烘焙作业 · 黑洞透镜贴图 · 台烘焙作业 · blackhole | 黑洞透镜贴图的**后台烘焙作业**。 |
-| 39 | val | `seed` | seed · blackhole |  |
-| 40 | val | `sizePx` | size · blackhole |  |
-| 41 | val | `inclinationDegrees` | inclination · degrees · blackhole |  |
-| 42 | val | `exposure` | exposure · blackhole |  |
-| 104 | fun | `BlackHoleLensBakeJob.start` | start · 启动后台烘焙 · BlackHoleLensBakeJob · blackhole | 启动后台烘焙（幂等：重复调用只会启动一次）。 |
-| 111 | fun | `BlackHoleLensBakeJob.cancel` | cancel · 取消 · 场景关闭 · 换天体 · BlackHoleLensBakeJob · blackhole | 取消（场景关闭 / 换天体）。 |
+| 55 | class | `BlackHoleLensBakeJob` | black · hole · lens · bake · job · 后台烘焙作业 · 黑洞透镜贴图 · 台烘焙作业 · 一次零测地线 · 干帧着色 | 黑洞透镜贴图的**后台烘焙作业**：一次零测地线 + 若干帧着色（吸积盘流转）。 |
+| 56 | val | `seed` | seed · blackhole |  |
+| 57 | val | `sizePx` | size · blackhole |  |
+| 58 | val | `inclinationDegrees` | inclination · degrees · blackhole |  |
+| 59 | val | `exposure` | exposure · blackhole |  |
+| 60 | val | `frameCount` | frame · count · blackhole |  |
+| 61 | val | `phaseStepRs` | phase · step · blackhole |  |
+| 141 | fun | `BlackHoleLensBakeJob.start` | start · 启动后台烘焙 · BlackHoleLensBakeJob · blackhole | 启动后台烘焙（幂等：重复调用只会启动一次）。 |
+| 148 | fun | `BlackHoleLensBakeJob.cancel` | cancel · 取消 · 场景关闭 · 换天体 · BlackHoleLensBakeJob · blackhole | 取消（场景关闭 / 换天体）。 |
 
 ### `BlackHoleLensTexture.kt`
 
@@ -1058,9 +1106,10 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 42 | object | `BlackHoleImage` | black · hole · image · 黑洞贴图 · 逐像素成像 · 观察者眼睛 · 像平面 · 零测地线 · 盘面辐射 · blackhole | 黑洞贴图**的逐像素成像：观察者眼睛 → 像平面 → 零测地线 → 盘面辐射。 |
-| 71 | class | `BlackHoleImage.Camera` | camera · 不可变 · 多个像素复 · BlackHoleImage · blackhole | 一次烘焙的像平面基（不可变，可被多个像素复用）。 |
-| 147 | fun | `BlackHoleImage.radianceAt` | radiance · 烘焙一个像素 · BlackHoleImage · blackhole | 烘焙一个像素：把归一化像平面坐标换算成碰撞参数，追踪光线并按命中结果写 [out]。 |
-| 231 | fun | `BlackHoleImage.toDisplayByte` | display · byte · 显示值 · 含曝光 · 软膝 · 编码 · BlackHoleImage · blackhole | 线性的单通道亮度 → 0..255 的显示值（含曝光、软膝、sRGB 编码）。 |
+| 72 | class | `BlackHoleImage.Camera` | camera · 不可变 · 多个像素复 · BlackHoleImage · blackhole | 一次烘焙的像平面基（不可变，可被多个像素复用）。 |
+| 154 | fun | `BlackHoleImage.traceAt` | trace · 零测地线追踪 · 返回 · 打中盘面 · BlackHoleImage · blackhole | 只做**零测地线追踪**，不做着色：结果写进 [path]，返回"是否打中盘面"。 |
+| 229 | fun | `BlackHoleImage.radianceAt` | radiance · 烘焙一个像素 · BlackHoleImage · blackhole | 烘焙一个像素：把归一化像平面坐标换算成碰撞参数，追踪光线并按命中结果写 [out]。 |
+| 258 | fun | `BlackHoleImage.toDisplayByte` | display · byte · 显示值 · 含曝光 · 软膝 · 编码 · BlackHoleImage · blackhole | 线性的单通道亮度 → 0..255 的显示值（含曝光、软膝、sRGB 编码）。 |
 
 ### `BlackHoleLensPixels.kt`
 
@@ -1070,8 +1119,30 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 25 | object | `BlackHoleLensPixels` | black · hole · lens · pixels · 逐像素烘焙 · 黑洞贴图 · 纯函数 · 零平台依赖 · blackhole | 黑洞贴图的**逐像素烘焙**（纯函数，零平台依赖）。 |
-| 39 | fun | `BlackHoleLensPixels.bake` | bake · BlackHoleLensPixels · blackhole | 烘一张贴图的像素数组。 |
+| 37 | object | `BlackHoleLensPixels` | black · hole · lens · pixels · 逐像素烘焙 · 黑洞贴图 · 纯函数 · 零平台依赖 · blackhole | 黑洞贴图的**逐像素烘焙**（纯函数，零平台依赖）。 |
+| 47 | class | `BlackHoleLensPixels.GeometryBuffer` | geometry · buffer · 几何缓冲 · 一张贴图 · BlackHoleLensPixels · blackhole | 一张贴图的**几何缓冲**：每个像素光线打中盘面时留下的三个量。 |
+| 61 | fun | `GeometryBuffer.hitCount` | hit · count · GeometryBuffer · blackhole | 打中盘面的像素数（用来算命中率，日志与预算核对用）。 |
+| 72 | fun | `BlackHoleLensPixels.bakeGeometry` | bake · geometry · 零测地线 · 产出几何缓冲 · 不含任何颜色 · BlackHoleLensPixels · blackhole | 只跑**零测地线**，产出几何缓冲（不含任何颜色 / 时间）。 |
+| 113 | fun | `BlackHoleLensPixels.shade` | shade · 重新着色 · 按几何缓冲 · 一帧 · BlackHoleLensPixels · blackhole | 按几何缓冲 + 时间**重新着色**一帧（不做光线追踪）。 |
+| 162 | fun | `BlackHoleLensPixels.bake` | bake · 静态 · 烘一张 · BlackHoleLensPixels · blackhole | 烘一张**静态**贴图的像素数组（= [bakeGeometry] 之后 [shade] 在 `timeRs = 0`… |
+
+### `GravitationalLens.kt`
+
+`app/src/main/java/com/spacetraveler/blackhole/GravitationalLens.kt`
+
+> 背景星点绕过黑洞的**引力透镜偏折**（纯几何，不依赖任何 SDK 类型）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 60 | class | `GravitationalLens` | gravitational · lens · 引力透镜偏折 · 背景星点绕过黑洞 · 纯几何 · 不依赖任何 · 类型 · blackhole | 背景星点绕过黑洞的**引力透镜偏折**（纯几何，不依赖任何 SDK 类型）。 |
+| 62 | val | `centerX` | center · 单位向量 · 天球坐标 · blackhole | 透镜中心的天球方向（单位向量，天球坐标）。 |
+| 63 | val | `centerY` | center · blackhole |  |
+| 64 | val | `centerZ` | center · blackhole |  |
+| 69 | val | `shadowHalfAngleRad` | shadow · half · angle · rad · 阴影半角 · 弧度 · blackhole | 阴影半角（弧度）：黑洞圆面的可见半径。 |
+| 71 | val | `einsteinHalfAngleRad` | einstein · half · angle · rad · 弧度 · blackhole | 爱因斯坦半径（弧度）：源被推到这一圈附近堆成环。 |
+| 123 | fun | `GravitationalLens.imageOf` | image · 主像 · 一个源方向映射成 · 方向 · GravitationalLens · blackhole | 把一个源方向映射成**主像**的方向（阴影外侧那一支）。 |
+| 194 | fun | `GravitationalLens.matches` | matches · 足够等价 · 两个透镜 · 不必重建星点网格 · 方向 · 角径 · GravitationalLens · blackhole | 两个透镜是否**足够等价**（不必重建星点网格）：方向 2°、角径 10% 以内视为同一个。 |
+| 244 | fun | `of` | 建一个透镜 · 不透镜 · 绝不画错位星空 · blackhole | 建一个透镜；参数非法时返回 `null`（调用方退回"不透镜"，绝不画错位星空）。 |
 
 ### `HdrRgb.kt`
 
@@ -1115,8 +1186,8 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 21 | class | `AccretionDiskLightTest` | accretion · disk · light · test · 温度剖面 · 频移 · 湍流 · blackhole | 吸积盘辐射模型的回归锁：温度剖面、频移、湍流。 |
-| 164 | fun | `AccretionDiskLightTest.luminance` | luminance · 亮度 · 线性 · 简单加权 · AccretionDiskLightTest · blackhole | 亮度（线性 RGB 的简单加权，够用来比较两侧明暗）。 |
-| 167 | fun | `AccretionDiskLightTest.blueToRed` | blue · red · 蓝红比 · 灰度 · AccretionDiskLightTest · blackhole | 蓝红比：色相分离的量化判据（灰度时等于 1）。 |
+| 192 | fun | `AccretionDiskLightTest.luminance` | luminance · 亮度 · 线性 · 简单加权 · AccretionDiskLightTest · blackhole | 亮度（线性 RGB 的简单加权，够用来比较两侧明暗）。 |
+| 195 | fun | `AccretionDiskLightTest.blueToRed` | blue · red · 蓝红比 · 灰度 · AccretionDiskLightTest · blackhole | 蓝红比：色相分离的量化判据（灰度时等于 1）。 |
 
 ### `BlackHoleImageTest.kt`（测试）
 
@@ -1138,8 +1209,8 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 21 | class | `BlackHoleLensPixelsTest` | black · hole · lens · pixels · test · 阴影够黑 · 盘面够亮 · 同种子可复算 · 取消 · blackhole | [BlackHoleLensPixels] 的行为锁：阴影够黑、盘面够亮、同种子可复算、可取消。 |
-| 71 | fun | `BlackHoleLensPixelsTest.bake` | bake · 固定种子烘一张 · BlackHoleLensPixelsTest · blackhole | 用固定种子烘一张 128²；`null` 视为缺陷（这几次调用都没传取消）。 |
+| 23 | class | `BlackHoleLensPixelsTest` | black · hole · lens · pixels · test · 阴影够黑 · 盘面够亮 · 同种子可复算 · 取消 · blackhole | [BlackHoleLensPixels] 的行为锁：阴影够黑、盘面够亮、同种子可复算、可取消。 |
+| 107 | fun | `BlackHoleLensPixelsTest.bake` | bake · 固定种子烘一张 · BlackHoleLensPixelsTest · blackhole | 用固定种子烘一张 128²；`null` 视为缺陷（这几次调用都没传取消）。 |
 
 ### `BlackHoleVisualPreviewTest.kt`（测试）
 
@@ -1150,6 +1221,20 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 29 | class | `BlackHoleVisualPreviewTest` | black · hole · visual · preview · test · 黑洞贴图烘成 · blackhole | 临时工具**：在 JVM 上把黑洞贴图烘成 PNG，用来在没有头显时判观感。 |
+
+### `GravitationalLensTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/blackhole/GravitationalLensTest.kt`
+
+> 背景星空引力透镜的锁（用户 2026-11-26 报"黑洞周围环境没有扭曲"）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 23 | class | `GravitationalLensTest` | gravitational · lens · test · blackhole | 背景星空引力透镜的锁（用户 2026-11-26 报"黑洞周围环境没有扭曲"）。 |
+| 27 | fun | `GravitationalLensTest.normalize` | normalize · GravitationalLensTest · blackhole |  |
+| 33 | fun | `GravitationalLensTest.sourceAt` | source · 角距 · 处造一个源方向 · 平面 · GravitationalLensTest · blackhole | 在 `center` 的角距 [angleRad] 处造一个源方向（位于 X–Z 平面，便于验大圆）。 |
+| 36 | fun | `GravitationalLensTest.angleBetween` | angle · between · GravitationalLensTest · blackhole |  |
+| 39 | fun | `GravitationalLensTest.lens` | lens · GravitationalLensTest · blackhole |  |
 
 ### `SchwarzschildLensTest.kt`（测试）
 
@@ -1163,7 +1248,19 @@
 | 147 | fun | `SchwarzschildLensTest.capturedAt` | captured · 沿极轴方向 · 打一条光线 · SchwarzschildLensTest · blackhole | 沿极轴方向（不与盘面相交）打一条光线，返回是否落视界。 |
 | 172 | fun | `SchwarzschildLensTest.trace` | trace · 打一条光线 · 半径 · 切向角 · SchwarzschildLensTest · blackhole | 打一条光线：观察者位于盘面之上 30°、半径 [OBSERVER_RADIUS_RS]，切向角 [tangentAng… |
 
-## `celestial`（18 文件 · 252 声明）
+## `celestial`（20 文件 · 260 声明）
+
+### `CloudLatitudeBands.kt`
+
+`app/src/main/java/com/spacetraveler/celestial/appearance/CloudLatitudeBands.kt`
+
+> 云的**纬度带**：把"整颗行星到处一样密"改成地球那种**纬向分区**的云量。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 46 | object | `CloudLatitudeBands` | cloud · latitude · bands · 纬度带 · 纬向分区 · 云量 · celestial | 云的**纬度带**：把"整颗行星到处一样密"改成地球那种**纬向分区**的云量。 |
+| 83 | fun | `CloudLatitudeBands.coverageGain` | coverage · gain · 标称云量 · CloudLatitudeBands · celestial | 某个纬度上的云量倍率（1 = 标称云量）。 |
+| 101 | fun | `CloudLatitudeBands.coverageAt` | coverage · 有效云量 · 某个纬度 · 标称云量 · 夹到 · CloudLatitudeBands · celestial | 某个纬度上的**有效云量**（0–1）：标称云量 × [coverageGain]，并夹到 0–1。 |
 
 ### `PlanetAppearance.kt`
 
@@ -1202,8 +1299,9 @@
 | 126 | val | `subsurface` | subsurface · 次表面通透感 · 浅海 · celestial | 次表面通透感（冰 / 浅海），0–1。 |
 | 127 | val | `atmosphere` | atmosphere · celestial |  |
 | 128 | val | `light` | light · celestial |  |
-| 162 | fun | `of` | celestial | 按预置生成外观配方。 |
-| 352 | fun | `srgb` | srgb · 预置里 · 写色号 · 读性比一串 · 小数好 · celestial | 预置里用 8 位 sRGB 写色号，可读性比一串 0–1 小数好。 |
+| 162 | fun | `PlanetAppearance.cloudClearThresholdAt` | cloud · clear · threshold · 晴空阈值 · 某个纬度 · PlanetAppearance · celestial | 某个纬度上的**晴空阈值**（见 [CloudLatitudeBands]）：云量随纬度分区后的阈值。 |
+| 175 | fun | `of` | celestial | 按预置生成外观配方。 |
+| 367 | fun | `srgb` | srgb · 预置里 · 写色号 · 读性比一串 · 小数好 · celestial | 预置里用 8 位 sRGB 写色号，可读性比一串 0–1 小数好。 |
 
 ### `Blackbody.kt`
 
@@ -1431,10 +1529,10 @@
 | 65 | fun | `PlanetSurfaceShader.sample` | sample · PlanetSurfaceShader · celestial | 按天体类型分派表面配色（分配结果的版本）。 |
 | 88 | fun | `PlanetSurfaceShader.sampleInto` | sample · into · 零分配版本 · 水面标志写进 · PlanetSurfaceShader · celestial | [sample] 的**零分配版本**：先把结果写进 [scratch] 的 `color`，水面标志写进 `isWa… |
 | 110 | fun | `PlanetSurfaceShader.rockySurfaceInto` | rocky · surface · into · 岩石行星 · 大陆 · 海洋 · 极冠 · PlanetSurfaceShader · celestial | 岩石行星：大陆 / 海洋 / 极冠 / 云。 |
-| 193 | fun | `PlanetSurfaceShader.gasSurfaceInto` | gas · surface · into · 气态巨行星 · 纬向带纹 · 湍流 · 涡旋 · 无固体表面 · PlanetSurfaceShader · celestial | 气态巨行星：纬向带纹 + 湍流 + 涡旋，无固体表面。 |
-| 238 | fun | `PlanetSurfaceShader.iceSurfaceInto` | ice · surface · into · 冰质天体 · 冰壳 · 裂隙 · 极冠 · PlanetSurfaceShader · celestial | 冰质天体：冰壳 / 裂隙 / 极冠。 |
-| 292 | fun | `PlanetSurfaceShader.mixInto` | mix · into · 零分配 · 同定义 · 同钳位 · PlanetSurfaceShader · celestial | 两段色板之间插值后写入 [out]（零分配；与 `LinearColor.mix` 同定义、同钳位）。 |
-| 302 | fun | `PlanetSurfaceShader.smoothstep` | smoothstep · 三阶 · 返回阶跃 · 避免除零 · PlanetSurfaceShader · celestial | 三阶 smoothstep；`edge0 >= edge1` 时返回阶跃，避免除零。 |
+| 195 | fun | `PlanetSurfaceShader.gasSurfaceInto` | gas · surface · into · 气态巨行星 · 纬向带纹 · 湍流 · 涡旋 · 无固体表面 · PlanetSurfaceShader · celestial | 气态巨行星：纬向带纹 + 湍流 + 涡旋，无固体表面。 |
+| 240 | fun | `PlanetSurfaceShader.iceSurfaceInto` | ice · surface · into · 冰质天体 · 冰壳 · 裂隙 · 极冠 · PlanetSurfaceShader · celestial | 冰质天体：冰壳 / 裂隙 / 极冠。 |
+| 294 | fun | `PlanetSurfaceShader.mixInto` | mix · into · 零分配 · 同定义 · 同钳位 · PlanetSurfaceShader · celestial | 两段色板之间插值后写入 [out]（零分配；与 `LinearColor.mix` 同定义、同钳位）。 |
+| 304 | fun | `PlanetSurfaceShader.smoothstep` | smoothstep · 三阶 · 返回阶跃 · 避免除零 · PlanetSurfaceShader · celestial | 三阶 smoothstep；`edge0 >= edge1` 时返回阶跃，避免除零。 |
 
 ### `SurfaceScratch.kt`
 
@@ -1532,6 +1630,19 @@
 | --- | --- | --- | --- | --- |
 | 25 | class | `CelestialNoiseAndColorTest` | celestial · noise · and · color · test · 阶段 | 噪声与色彩管线的确定性锁（ADR-0021 阶段 A）。 |
 
+### `CloudLatitudeBandsTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/celestial/CloudLatitudeBandsTest.kt`
+
+> 云的**纬度带**（[CloudLatitudeBands]）的纯函数判据。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 31 | class | `CloudLatitudeBandsTest` | cloud · latitude · bands · test · 纬度带 · 纯函数判据 · celestial | 云的**纬度带**（[CloudLatitudeBands]）的纯函数判据。 |
+| 34 | fun | `CloudLatitudeBandsTest.yOf` | 纬度 · 分量 · 极轴 · CloudLatitudeBandsTest · celestial | 纬度（度）→ 天体坐标系单位方向的 y 分量（极轴 +Y）。 |
+| 37 | fun | `CloudLatitudeBandsTest.gainAt` | gain · CloudLatitudeBandsTest · celestial | 某个纬度上的增益。 |
+| 152 | fun | `meanDensity` | mean · density · celestial |  |
+
 ### `PlanetSurfaceShaderDeterminismTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/celestial/PlanetSurfaceShaderDeterminismTest.kt`
@@ -1541,8 +1652,8 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 35 | class | `PlanetSurfaceShaderDeterminismTest` | planet · surface · shader · determinism · test · 阶段 · 父项目侧新增 · celestial | 行星表面着色公式的确定性锁（ADR-0021 阶段 A，父项目侧新增）。 |
-| 147 | fun | `PlanetSurfaceShaderDeterminismTest.warmth` | warmth · 红减蓝 · 线性空间 · 正数表示偏暖 · PlanetSurfaceShaderDeterminismTest · celestial | 某预置在整球面上的平均"红减蓝"（线性空间），正数表示偏暖。 |
-| 166 | fun | `PlanetSurfaceShaderDeterminismTest.fibonacciSphere` | fibonacci · sphere · PlanetSurfaceShaderDeterminismTest · celestial | 斐波那契球采样：球面上近似均匀分布的单位向量。 |
+| 149 | fun | `PlanetSurfaceShaderDeterminismTest.warmth` | warmth · 红减蓝 · 线性空间 · 正数表示偏暖 · PlanetSurfaceShaderDeterminismTest · celestial | 某预置在整球面上的平均"红减蓝"（线性空间），正数表示偏暖。 |
+| 168 | fun | `PlanetSurfaceShaderDeterminismTest.fibonacciSphere` | fibonacci · sphere · PlanetSurfaceShaderDeterminismTest · celestial | 斐波那契球采样：球面上近似均匀分布的单位向量。 |
 
 ### `RingOpticsTest.kt`（测试）
 
@@ -1578,6 +1689,46 @@
 | --- | --- | --- | --- | --- |
 | 29 | class | `TerrainLandformTest` | terrain · landform · test · 地貌成形器 · 回归锁 · celestial | 地貌成形器（Gap #19）的回归锁。 |
 | 340 | fun | `TerrainLandformTest.sphereDirections` | sphere · directions · 确定性 · 同一条构造 · TerrainLandformTest · celestial | 斐波那契球面点：确定性、近似等面积（与 `SurfaceTerrain.landFraction` 同一条构造）。 |
+
+## `compact`（2 文件 · 20 声明）
+
+### `CompactStructure.kt`
+
+`app/src/main/java/com/spacetraveler/compact/CompactStructure.kt`
+
+> 致密天体的**结构尺度**与两极射流的形状（纯函数，不碰 SDK、不读时钟）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 34 | object | `CompactStructure` | compact · structure · 结构尺度 · 致密天体 · 纯函数 · 不碰 | 致密天体的**结构尺度**与两极射流的形状（纯函数，不碰 SDK、不读时钟）。 |
+| 94 | fun | `CompactStructure.hasJets` | has · jets · 画两极射流 · CompactStructure · compact | 是否画两极射流。 |
+| 103 | fun | `CompactStructure.framingRadii` | framing · radii · 横向半尺寸 · 构图 · 星体半径倍数 · CompactStructure · compact | 构图用的**横向半尺寸**（星体半径倍数）：射流尖端到轴的距离。 |
+| 111 | fun | `CompactStructure.envelopeRadii` | envelope · radii · 外包络半径 · 近域安全 · 包络半径 · 星体半径倍数 · CompactStructure · compact | 近域安全用的**外包络半径**（星体半径倍数）。 |
+| 125 | fun | `CompactStructure.structureHalfAngleDegrees` | structure · half · angle · degrees · 本体 · 结构 · 半角反算 · 半角 · CompactStructure · compact | 由**本体**半角反算**结构**半角（度）：`tan(结构) = framingRadii × tan(本体)`。 |
+| 142 | fun | `CompactStructure.jetLevel` | jet · level · 射流 · 结构半角 · 亮度系数 · CompactStructure · compact | 射流在"结构半角"为 [structureHalfAngleDegrees] 时的亮度系数（0–1）。 |
+| 173 | fun | `CompactStructure.equatorViewAxis` | equator · view · axis · 磁轴方向 · 抵达构图 · 磁赤道视角 · 方位由 · CompactStructure · compact | 抵达构图用的**磁轴方向**：与来船方向垂直（磁赤道视角），方位由 [phaseRadians] 定。 |
+| 200 | fun | `CompactStructure.crossOf` | cross · 叉积 · 没有自带 · 部工具 · CompactStructure · compact | 叉积（`DoubleVec3` 没有自带，且 `compact` 不该依赖 `star` 的内部工具）。 |
+| 215 | fun | `CompactStructure.centerline` | centerline · 单位 · 星体半径 · CompactStructure · compact | 正极中心线上轴向距离为 [axialRadii] 的点（单位：星体半径）。 |
+| 231 | fun | `CompactStructure.stationAxialRadii` | station · axial · radii · 半径倍数 · CompactStructure · compact | 第 [station] 个折点沿磁轴的轴向距离（半径倍数）。 |
+| 247 | fun | `CompactStructure.coneTangent` | cone · tangent · 心线 · 单位向量 · 未取反 · CompactStructure · compact | 中心线在 [axialRadii] 处的切向（单位向量，未取反）。 |
+| 276 | fun | `CompactStructure.coneFrame` | cone · frame · 单位化 · 切向正交 · CompactStructure · compact | 给一个切向配一对正交的环向基（都单位化、与切向正交）。 |
+| 294 | fun | `CompactStructure.ringDirection` | ring · direction · 环向单位向量 · 锥面上第 · CompactStructure · compact | 锥面上第 [segment] 段（共 [JET_RING_SEGMENTS] 段）的**环向单位向量**。 |
+| 310 | fun | `CompactStructure.conePoint` | cone · point · 锥面上一点 · 单位 · 星体半径 · 正极 · CompactStructure · compact | 锥面上一点（单位 = 星体半径，正极）。 |
+| 324 | fun | `CompactStructure.maxConeRadii` | max · cone · radii · 最大原点距 · 锥面 · 单极 · 网格顶点 · 大原点距 · CompactStructure · compact | 锥面（单极）网格顶点的**最大原点距**：用连续圆环的解析最远点，不用采样。 |
+| 339 | fun | `CompactStructure.normalizedOr` | normalized · 归一化 · 返回零向量 · CompactStructure · compact | 归一化；长度退化时返回 [fallback]（`DoubleVec3.normalized` 会返回零向量）。 |
+| 352 | fun | `CompactStructure.falloff` | falloff · CompactStructure · compact | 射流沿长度方向的亮度衰减（1 = 近端最亮，0 = 外端）。 |
+| 361 | fun | `CompactStructure.smoothstep` | smoothstep · 平滑插值 · 返回 · 间三次平滑 · CompactStructure · compact | 平滑插值：`x ≤ edge0` 返回 0，`x ≥ edge1` 返回 1，中间三次平滑。 |
+| 378 | class | `CompactStructureKind` | compact · structure · kind · 类型 · 结构尺度 · 决定有没有射流 · 包络多大 | 结构尺度的**类型**：决定有没有射流、包络多大。 |
+
+### `CompactStructureTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/compact/CompactStructureTest.kt`
+
+> 致密天体**结构尺度**与射流形状的回归锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 20 | class | `CompactStructureTest` | compact · structure · test · 结构尺度 · 致密天体 | 致密天体**结构尺度**与射流形状的回归锁。 |
 
 ## `content`（4 文件 · 70 声明）
 
@@ -1687,7 +1838,7 @@
 | 1217 | val | `TAG` | tag · content |  |
 | 1220 | val | `POINTER_LOG_LIMIT` | pointer · log · limit · 指针事件日志上限 · content | 指针事件日志上限（前 N 条）。 |
 
-## `debug`（31 文件 · 636 声明）
+## `debug`（31 文件 · 644 声明）
 
 ### `DebugCommand.kt`
 
@@ -1724,150 +1875,155 @@
 | 318 | class | `DebugCommand.Face` | face · 绝对 · 船头 · DebugCommand · debug | 把船头**绝对**对准某个已在窗外的东西。 |
 | 325 | object | `DebugCommand.Status` | status · 档位 · 速度 · 船位 · 干扰 · 逃逸锥 · 天体数 · 不改任何东西 · DebugCommand · debug | 打一行当前状态（档位 / 速度 / 船位 / 干扰 / 逃逸锥 / 天体数），不改任何东西。 |
 | 336 | class | `DebugCommand.SetTraceLog` | set · trace · log · 飞行追踪日志 · DebugCommand · debug | 飞行追踪日志（`log [on\|off\|status\|reset]`）。 |
-| 344 | object | `DebugCommand.DiscAtlasStatus` | disc · atlas · status · T0 圆面图集 · 打一行 · 圆面图集 · 覆盖像素 · 实体像素 · 均色 · 不改任何东西 | 打一行 **T0 圆面图集** 的每槽统计（覆盖像素 / 实体像素 / 均色 / 行对比），不改任何东西。 |
-| 352 | class | `DebugCommand.SetHomePanelVisible` | set · home · panel · visible · 默认窗口容器 · 收起 · 恢复 · 首页面板 · DebugCommand · debug | 收起 / 恢复**默认窗口容器**（房间里那张 2D 首页面板）。 |
-| 361 | class | `DebugCommand.SetTabletVisible` | set · tablet · visible · Stage 里的模拟平板 · 收起 · 召唤 · DebugCommand · debug | 收起 / 召唤**Stage 里的模拟平板**。 |
-| 364 | class | `DebugCommand.OpenTabletApp` | open · tablet · app · 回主屏 · DebugCommand · debug | 模拟点平板主屏上的应用图标（或回主屏）。 |
-| 372 | class | `DebugCommand.ShowTabletPage` | show · tablet · page · DebugCommand · debug | 模拟在舷窗应用里切页。 |
-| 375 | object | `DebugCommand.TabletBack` | tablet · back · 模拟按平板导航栏 · 返回 · 子页 · 概览 · 主屏 · DebugCommand · debug | 模拟按平板导航栏的「返回」（应用子页 → 概览 → 主屏）。 |
-| 378 | object | `DebugCommand.TabletStop` | tablet · stop · 全停 · 点击同一条 · DebugCommand · debug | 模拟按驾驶台上的红色「全停」（与点击同一条 `FlightControl.press(STOP)`）。 |
-| 386 | class | `DebugCommand.TabletAxis` | tablet · axis · 翻滚条 · 界面同一条 · DebugCommand · debug | 模拟推平板上的轮盘 / 翻滚条（与界面同一条 `FlightControl.setAxis`）。 |
-| 389 | object | `DebugCommand.TabletStatus` | tablet · status · 打一行平板状态 · 层级 · 页面 · DebugCommand · debug | 打一行平板状态（层级 / 页面 / 背板是否可见）。 |
-| 399 | class | `DebugCommand.SetHudVisible` | set · hud · visible · 虚拟信息面板 · 整块显示 · 隐藏 · DebugCommand · debug | 整块显示 / 隐藏**虚拟信息面板**（HUD）。 |
-| 408 | class | `DebugCommand.SetHudExpanded` | set · hud · expanded · 展开 · 收起 · 图标 · DebugCommand · debug | 展开 / 收起（只剩中间那个 3° 图标）。 |
-| 418 | class | `DebugCommand.SetHudAzimuth` | set · hud · azimuth · 直接设面板方位角 · 正前方 · 右手边 · DebugCommand · debug | 直接设面板方位角（度，Stage 绝对方位：0 = 正前方、+90 = 右手边）。 |
-| 432 | class | `DebugCommand.SetHudElevation` | set · hud · elevation · 仰角 · 抬高面板 · DebugCommand · debug | 临时改面板**仰角**（度，正 = 抬高面板）。 |
-| 435 | object | `DebugCommand.HudToggle` | hud · toggle · 翻转面板可见性 · 展开 · 整块隐藏 · 三态轮换 · DebugCommand · debug | 翻转面板可见性（展开 ⇄ 收起为图标 ⇄ 整块隐藏，三态轮换）。 |
-| 446 | class | `DebugCommand.SetHudPointerSource` | set · hud · pointer · source · 自动 · 认注视 · 认手柄 · DebugCommand · debug | 选"谁在指"：自动 / 只认注视 / 只认手柄。 |
-| 463 | class | `DebugCommand.SetHudRay` | set · hud · ray · 假的手柄射线 · 注入一条 · 方位 · 仰角 · 调试 · DebugCommand · debug | 注入一条**假的手柄射线**（`hud ray <方位°> <仰角°>` / `hud ray off`，**调试用*… |
-| 480 | object | `DebugCommand.ReleaseHudGrab` | release · hud · grab · DebugCommand · debug | 松开正在被拖动的中央球（`hud release`）。 |
-| 483 | object | `DebugCommand.HudStatus` | hud · status · 打一行 · 状态 · 展开态 · 方位 · 注视命 · 行星行 · 箭头数 · 近一次内容 | 打一行 HUD 状态（展开态 / 方位 / 注视命中 / 行星行 / 箭头数 / 最近一次内容）。 |
-| 491 | object | `DebugCommand.LandingDiskStatus` | landing · disk · status · 全息地形盘 · 打一行 · 状态 · 盘心位置 · DebugCommand · debug | 打一行**全息地形盘**状态（是否已建立 / 盘心位置 / 是不是调试取证位）。 |
-| 504 | class | `DebugCommand.CenterLandingDisk` | center · landing · disk · 视线正中 · 调试取证用 · 全息地形盘搬到 · 视线正 · 搬回产品位 · 调试取证 · DebugCommand | 把全息地形盘搬到**视线正中**或搬回产品位（`hologram center\|default`，**调试取证用**）。 |
-| 515 | object | `DebugCommand.LandingModeStatus` | landing · mode · status · 降落模式 · 打一行 · 读数 · 模式 · 地板高度 · 锁存 · 自动下降 | 打一行**降落模式**读数（模式 / 地板高度 / 是否锁存 / 是否在自动下降 / 判定 / 离地）。 |
-| 524 | object | `DebugCommand.StartLanding` | start · landing · 进自动降落 · 沿径向沉到 · DebugCommand · debug | 进自动降落（`landing start`）：切 `SurfaceContactMode.LANDING`，沿径向沉到… |
-| 532 | object | `DebugCommand.CancelLanding` | cancel · landing · 取消自动降落 · 切回 · 地板回 · DebugCommand · debug | 取消自动降落（`landing cancel`）：切回 `SurfaceContactMode.FLIGHT`，地板回… |
-| 542 | object | `DebugCommand.TakeoffLanding` | takeoff · landing · 同一个 · 起飞 · 驾驶台 · 按钮调 · DebugCommand · debug | 起飞（`landing takeoff`）：与驾驶台「起飞」按钮调**同一个** * `PortholeEditorH… |
-| 574 | class | `DebugCommand.HoverSurface` | hover · surface · 停在 · 取证悬停 · 指定离地高度 · 不下降 · 不摆平 · 不漂移 · DebugCommand · debug | 取证悬停（`landing hover <米>`）：把船**停在**指定离地高度，不下降、不摆平、不漂移。 |
-| 582 | object | `DebugCommand.RouteStatus` | route · status · 航线执行读数 · 打一行 · DebugCommand · debug | 打一行**航线执行读数**（`route status`）。 |
-| 590 | object | `DebugCommand.StopRoute` | stop · route · 停止航线 · 清掉执行器 · DebugCommand · debug | 停止航线（`route stop`）：清掉执行器；正在下降则一并取消接近。 |
-| 611 | class | `DebugCommand.StartRoute` | start · route · 启动一条航线 · 航点 · DebugCommand · debug | 启动一条航线（`route start <航点;航点>`）。 |
-| 619 | object | `DebugCommand.RouteDraftStatus` | route · draft · status · 航线草稿 · 打一行 · 读数 · DebugCommand · debug | 打一行**航线草稿**读数（`route draft`）。 |
-| 629 | class | `DebugCommand.AddRouteWaypoint` | add · route · waypoint · 名称 · DebugCommand · debug | 往草稿里加一个航点（`route add <名称\|id>`）。 |
-| 636 | class | `DebugCommand.RemoveRouteWaypoint` | remove · route · waypoint · 序号 · DebugCommand · debug | 从草稿里移除一个航点（`route remove <序号>`）。 |
-| 639 | object | `DebugCommand.ClearRouteDraft` | clear · route · draft · 清空航线草稿 · 连同存档一起清掉 · 次启动回空草稿 · DebugCommand · debug | 清空航线草稿（`route clear`）：连同存档一起清掉，下次启动回空草稿。 |
-| 647 | object | `DebugCommand.StartDraftRoute` | start · draft · route · 草稿 · 启动 · 不带参数 · DebugCommand · debug | 启动**草稿**里的航线（`route start` 不带参数）。 |
-| 657 | class | `DebugCommand.SetNavTargetVisibleRange` | set · nav · target · visible · range · 半角 · 目标可见范围 · DebugCommand · debug | 设"目标可见范围"（`nav target visible <度>`，**半角**）。 |
-| 667 | class | `DebugCommand.SetNavTargetPreview` | set · nav · target · preview · 关可见范围预览圆 · DebugCommand · debug | 开 / 关可见范围预览圆（`nav target preview on\|off`）。 |
-| 677 | class | `DebugCommand.SetNavSphereRadius` | set · nav · sphere · radius · 设导航球半径 · DebugCommand · debug | 设导航球半径（`nav radius <米>`）。 |
-| 690 | class | `DebugCommand.SetNavPortalMirror` | set · nav · portal · mirror · 窗外侧镜像 · 关导航球 · DebugCommand · debug | 开 / 关导航球的**窗外侧镜像**（`nav portal <on\|off>`）。 |
-| 700 | class | `DebugCommand.SetCloudDomeVisible` | set · cloud · dome · visible · 云穹顶 · 显隐贴地天空 · DebugCommand · debug | 显隐贴地天空的**云穹顶**（`sky cloud <on\|off>`）。 |
-| 712 | class | `DebugCommand.SetCloudPuffsVisible` | set · cloud · puffs · visible · 云团粒子层 · 单独开关贴地天空 · DebugCommand · debug | 单独开关贴地天空的**云团粒子层**（`sky puffs <on\|off>`）。 |
-| 722 | class | `DebugCommand.SetNavLinesVisible` | set · nav · lines · visible · 球面线条 · 单独开关导航球 · DebugCommand · debug | 单独开关导航球**球面线条**（`nav lines on\|off\|auto`，见 BUG-0162）。 |
-| 732 | class | `DebugCommand.SetNavAnchorVisible` | set · nav · anchor · visible · 显示 · 隐藏飞船标定物 · DebugCommand · debug | 显示 / 隐藏飞船标定物（`nav anchor show\|hide`）。 |
-| 742 | class | `DebugCommand.PlaceNavAnchor` | place · nav · anchor · 向米 · DebugCommand · debug | 把标定物摆到玩家正前方（`nav anchor place [前向米]`）。 |
-| 753 | class | `DebugCommand.SetNavAnchorPosition` | set · nav · anchor · position · 直接设标定物 · 坐标 · DebugCommand · debug | 直接设标定物的 Stage 坐标（`nav anchor pos <x> <y> <z>`）。 |
-| 765 | class | `DebugCommand.SetNavAnchorRotation` | set · nav · anchor · rotation · 模型（标定物）在房间里 · 模型 · 标定物 · 房间里 · 姿态 · 方位 | 设**模型（标定物）在房间里**的姿态（`nav anchor rot <方位°> <俯仰°> <滚转°>`）。 |
-| 778 | object | `DebugCommand.GrabNavAnchor` | grab · nav · anchor · 调试用 · 调试 · DebugCommand · debug | 强制开始拖动标定物（`nav anchor grab`，**调试用**）。 |
-| 781 | object | `DebugCommand.ReleaseNavAnchor` | release · nav · anchor · DebugCommand · debug | 结束拖动并写回姿态（`nav anchor release`）；同时清掉调试握持覆盖。 |
-| 799 | class | `DebugCommand.AimNavReticleAtPoint` | aim · nav · reticle · point · 世界点 · DebugCommand · debug | 把准星对准一个 Stage 世界点（`nav aim <x> <y> <z>`）。 |
-| 808 | object | `DebugCommand.AimNavReticleAtWindow` | aim · nav · reticle · window · 面积最大 · DebugCommand · debug | 把准星对准**面积最大**舷窗的窗心（`nav aim window`）。 |
-| 817 | object | `DebugCommand.FaceNavAnchorAtLargestWindow` | face · nav · anchor · largest · window · 面积最大 · DebugCommand · debug | 把锚点模型船头对齐**面积最大**舷窗的窗外法线（`nav face window`）。 |
-| 820 | object | `DebugCommand.NavStatus` | nav · status · 打一行导航球状态 · 半径 · 模型可见性 · 标定位置 · 船体三轴 · 逃逸圈 · 抓握 · DebugCommand | 打一行导航球状态（半径 / 模型可见性 / 标定位置 / 船体三轴 / 逃逸圈 / 抓握）。 |
-| 837 | class | `DebugCommand.LockSystemBody` | lock · system · body · 下标 · 锁定本系星体 · 同一顺序 · DebugCommand · debug | 按**下标**锁定本系星体（`nav lock <下标>`），下标与 `systemBodyList()` 同一顺序 … |
-| 855 | class | `DebugCommand.WarpLock` | warp · lock · 星图目标 id · 星图目标 · 锁定一个跃迁目标 · DebugCommand · debug | 按**星图目标 id** 锁定一个跃迁目标（`warp lock <id>`）。 |
-| 863 | object | `DebugCommand.PortholeSideStatus` | porthole · side · status · 打一行 · DebugCommand · debug | 打一行"舷窗从哪一侧看"（`porthole side`）。 |
-| 872 | object | `DebugCommand.PortholeListStatus` | porthole · list · status · 打一行舷窗清单 · 状态 · 重心 · 存档概况 · DebugCommand · debug | 打一行舷窗清单（`porthole list`）：每扇窗的 id / 状态 / 所在墙面 / 重心 / 存档概况。 |
-| 880 | object | `DebugCommand.PortholeUndo` | porthole · undo · 撤销一步舷窗编辑 · DebugCommand · debug | 撤销一步舷窗编辑（`porthole undo`）。 |
-| 887 | object | `DebugCommand.PortholeRedo` | porthole · redo · DebugCommand · debug | 重做一步被撤销的舷窗编辑（`porthole redo`）。 |
-| 900 | class | `DebugCommand.PortholeStack` | porthole · stack · 块图元 · DebugCommand · debug | 连续往当前编辑中的虚拟舷窗上叠 [count] 块图元（`porthole stack <n>`）。 |
-| 912 | class | `DebugCommand.PortholeMove` | porthole · move · 沿墙面平移一扇窗 · DebugCommand · debug | 沿墙面平移一扇窗（`porthole move <id> <dxM> <dyM>`）。 |
-| 922 | class | `DebugCommand.PortholeAttach` | porthole · attach · DebugCommand · debug | 把一扇窗换到指定方位的承载面（`porthole attach <id> <front\|back\|left\|right… |
-| 929 | class | `DebugCommand.PortholeDelete` | porthole · delete · 真实窗也可以 · 删除一扇窗 · 真实窗 · DebugCommand · debug | 删除一扇窗（`porthole delete <id>`），**真实窗也可以**。 |
-| 936 | object | `DebugCommand.PortholeSaveNow` | porthole · save · now · 节流 · DebugCommand · debug | 立刻把当前布置落盘（`porthole save`），不等 1 s 节流。 |
-| 943 | object | `DebugCommand.PortholeClearSave` | porthole · clear · save · 次启动回默认布置 · DebugCommand · debug | 清掉落盘的布置（`porthole clear`），下次启动回默认布置。 |
-| 952 | object | `DebugCommand.RoomScanStatusLine` | room · scan · status · line · 四态 · 墙数 · 失败理由 · DebugCommand · debug | 打一行房间扫描读数（`room status`）：四态 / 墙数 / 来源 / 失败理由。 |
-| 961 | object | `DebugCommand.RoomSurfacesLine` | room · surfaces · line · 打承载面准入读数 · 哪些墙 · 地板 · DebugCommand · debug | 打承载面准入读数（`room surfaces`）：哪些墙 / 地板 / 天花板能装舷窗、被拒的是为什么。 |
-| 969 | object | `DebugCommand.RoomScanRetry` | room · scan · retry · 重新扫描一次房间 · 平板 · 重新扫描 · 按钮同一条路径 · DebugCommand · debug | 重新扫描一次房间（`room retry`），与平板上的「重新扫描」按钮同一条路径。 |
-| 976 | object | `DebugCommand.RoomScanUseDemo` | room · scan · use · demo · 切到演示房间 · 平板 · 演示房间 · 按钮同一条路径 · DebugCommand · debug | 切到演示房间（`room demo`），与平板上的「使用演示房间」按钮同一条路径。 |
-| 985 | object | `DebugCommand.StarMapStatus` | star · map · status · 打一行沙盘读数 · DebugCommand · debug | 打一行沙盘读数（`starmap status`）。 |
-| 996 | class | `DebugCommand.SetStarMapLayerVisible` | set · star · map · layer · visible · 层名 · DebugCommand · debug | 单独显隐沙盘的一层（`starmap layer <层名> on\|off`）。 |
-| 1007 | class | `DebugCommand.PlaceStarMap` | place · star · map · 整个沙盘搬到 · 某点 · DebugCommand · debug | 把整个沙盘搬到 Stage 的某点（`starmap place <x> <y> <z>`）。 |
-| 1018 | class | `DebugCommand.SetStarMapViewRadius` | set · star · map · view · radius · DebugCommand · debug | 直接设定星图视半径（`starmap view <Mpc>`）。 |
-| 1032 | class | `DebugCommand.OrbitStarMap` | orbit · star · map · 转动星图 · 偏航 · 俯仰 · DebugCommand · debug | 转动星图（`starmap orbit <偏航°> <俯仰°>`）。 |
-| 1043 | class | `DebugCommand.StarMapSearchQuery` | star · map · search · query · 查询 · 缺口 · DebugCommand · debug | 在星图搜索里打一份候选（`starmap search <查询>`，缺口 #20）。 |
-| 1053 | class | `DebugCommand.LockStarMapTarget` | lock · star · map · target · 按星图 · 查询锁定目标 · 查询 · 缺口 · DebugCommand · debug | 按星图 id / 查询锁定目标（`starmap lock <查询>`，缺口 #20）。 |
-| 1060 | class | `DebugCommand.ToggleStarMapBookmark` | toggle · star · map · bookmark · 收藏 · DebugCommand · debug | 收藏 / 取消收藏一个星图目标（`starmap bookmark <id\|PGC>`）。 |
-| 1067 | class | `DebugCommand.StarMapNavStatus` | star · map · nav · status · 打一份书签 · 近访问 · 清空历史 · DebugCommand · debug | 打一份书签 + 最近访问（`starmap nav`）与清空历史（`starmap history clear`）。 |
-| 1078 | class | `DebugCommand.SetGalaxyModelProbeVisible` | set · galaxy · model · probe · visible · 星系 · DebugCommand · debug | 星系 3D 模型探针的显隐（`galaxy model [on\|off]`）。 |
-| 1096 | class | `DebugCommand.ShiftGalaxyModelProbe` | shift · galaxy · model · probe · 平移星系探针 · 单位米 · 坐标 · DebugCommand · debug | 平移星系探针（`galaxy model shift <dy> [dz]`，单位米，Stage 坐标）。 |
-| 1116 | class | `DebugCommand.TunePlanetSurfaceProbe` | tune · planet · surface · probe · DebugCommand · debug | GPU 行星表面探针的体检指令（`surface gpu [on\|off\|debug <0-9>\|preset <ne… |
-| 1146 | class | `DebugCommand.TuneGalaxyDiskShader` | tune · galaxy · disk · shader · 底盘着色器 · 星系 · 运行期体检 · DebugCommand · debug | 星系**底盘着色器**的运行期体检（`galaxy disk blend <add\|opaque\|alpha>` / … |
-| 1165 | class | `DebugCommand.ShowGalaxyDistanceChart` | show · galaxy · distance · chart · 距离测试图 · 一次建件 · DebugCommand · debug | 距离测试图（`galaxy chart [on\|off]`）：一次建件、四块等张角不同距离的板。 |
-| 1207 | class | `DebugCommand.ShowDepthPrecisionChart` | show · depth · precision · chart · 深度精度图卡 · DebugCommand · debug | 深度精度图卡（`surface depth [on\|off] [distance <m>]`）：V3 探针的那一半，要… |
-| 1237 | class | `DebugCommand.ShowMillimeterTier` | show · millimeter · tier · 毫米档读数 · 入射余弦 · 毫弧度 · DebugCommand · debug | 毫米档读数（`surface mm [distance <米>] [cos <入射余弦>] [angle <毫弧度>]… |
-| 1266 | class | `DebugCommand.ShowTerrainPinning` | show · terrain · pinning · DebugCommand · debug | T3 流式调度的设备侧驱动探针（`surface pin [run] [alt <米>] [cruise <米>] [… |
-| 1293 | class | `DebugCommand.SetTerrainHorizon` | set · terrain · horizon · DebugCommand · debug | 换地形自阴影的地平线图数据源（`horizon [0..90\|off\|bake]`）。 |
-| 1296 | object | `DebugCommand.ShowTerrainHorizon` | show · terrain · horizon · 模式 · 次烘焙耗 · 图中心序号 · 绑定张数 · DebugCommand · debug | 读地形自阴影的状态（`horizon`）：模式 / 上次烘焙耗时 / 图中心序号 / 绑定张数。 |
-| 1309 | object | `DebugCommand.RingStatus` | ring · status · 两条天空圈 · DebugCommand · debug | 读**两条天空圈**的轴向与它们各自被施加的天球旋转（`ring [status]`）。 |
-| 1320 | class | `DebugCommand.SetTabletTextScale` | set · tablet · text · scale · 设置平板字号档位 · DebugCommand · debug | 设置平板字号档位（`textscale small\|standard\|large`）。 |
-| 1323 | object | `DebugCommand.ShowTabletTextScale` | show · tablet · text · scale · 读平板字号档位 · DebugCommand · debug | 读平板字号档位（`textscale` / `textscale status`）。 |
-| 1333 | class | `DebugCommand.SetAppLanguage` | set · app · language · 设置界面语言 · DebugCommand · debug | 设置界面语言（`locale zh\|en`）。 |
-| 1336 | object | `DebugCommand.ShowAppLanguage` | show · app · language · 读界面语言 · DebugCommand · debug | 读界面语言（`locale` / `locale status`）。 |
-| 1345 | class | `DebugCommand.SetHorizonRingVisible` | set · horizon · ring · visible · DebugCommand · debug | 天体世界视界圈是否绘制（`ring horizon on\|off`）。 |
-| 1354 | class | `DebugCommand.ApplyGraphicsPreset` | apply · graphics · preset · 画质预设 · DebugCommand · debug | 应用画质预设（`preset flow\|standard\|fine`）。 |
-| 1357 | object | `DebugCommand.ShowGraphicsPreset` | show · graphics · preset · DebugCommand · debug | 读当前推导出来的画质预设（`preset` / `preset status`）。 |
-| 1373 | class | `DebugCommand.PlayGalaxyApproachDemo` | play · galaxy · approach · demo · 逼近演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**逼近演示**（`galaxy approach [星系id] [倍率]`）。 |
-| 1376 | object | `DebugCommand.StopGalaxyApproachDemo` | stop · galaxy · approach · demo · 停止逼近演示 · DebugCommand · debug | 停止逼近演示（`galaxy approach off`），立即隐藏模型并清掉白闪。 |
-| 1394 | class | `DebugCommand.PlayGalaxyDepartureDemo` | play · galaxy · departure · demo · 星系离别演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**星系离别演示**（`galaxy leave [星系id] [倍率]`）。 |
-| 1401 | object | `DebugCommand.StopGalaxyDepartureDemo` | stop · galaxy · departure · demo · 停止离别演示 · 立即隐藏模型 · DebugCommand · debug | 停止离别演示（`galaxy leave off`），立即隐藏模型。 |
-| 1409 | object | `DebugCommand.ShowGalaxyBoundaryStatus` | show · galaxy · boundary · status · 打印 · 盘外边界 · 读数 · DebugCommand · debug | 打印「盘外边界」读数（`galaxy boundary status`）。 |
-| 1418 | object | `DebugCommand.CrossGalaxyBoundary` | cross · galaxy · boundary · 立即按 · 飞出盘 · DebugCommand · debug | 立即按「飞出盘外」的规则清层级（`galaxy boundary cross`）。 |
-| 1429 | class | `DebugCommand.BakeGalaxySky` | bake · galaxy · sky · 烘一次内部天图 · 星系 · 不换天 · 不动场景 · DebugCommand · debug | 只烘一次内部天图（`galaxy sky [星系id]`），不换天、不动场景。 |
-| 1442 | class | `DebugCommand.SkyBakeFail` | sky · bake · fail · 当场判成烘不出来 · 星系 · DebugCommand · debug | 把某个星系的天图**当场判成烘不出来**（`sky fail [星系id]`），用来在模拟器上验失败分支。 |
-| 1453 | object | `DebugCommand.ShowSkyFollowStatus` | show · sky · follow · status · DebugCommand · debug | 打一行天球跟随状态（`sky follow status`）。 |
-| 1465 | object | `DebugCommand.ApplyProceduralSkyProbe` | apply · procedural · sky · probe · 程序化档 · DebugCommand · debug | 当场把窗外切到**程序化档**（`sky procedural`），不等真实跃迁抵达。 |
-| 1482 | class | `DebugCommand.PortholeSideProbe` | porthole · side · probe · 窗心沿法线偏移 · 假设眼睛 · 某距离处 · DebugCommand · debug | 假设眼睛在**窗心沿法线偏移**某距离处，问每扇窗会判成哪一侧 * （`porthole side back [米]`… |
-| 1493 | class | `DebugCommand.PortholeSideProbeAt` | porthole · side · probe · DebugCommand · debug | 假设眼睛在某个绝对点，问每扇窗会判成哪一侧（`porthole side <x> <y> <z>`）。 |
-| 1505 | class | `DebugCommand.ForcePortholeSide` | force · porthole · side · 调试用 · 调试 · DebugCommand · debug | 强制所有舷窗按某一侧渲染（`porthole force <auto\|room\|back>`，**调试用**）。 |
-| 1514 | object | `DebugCommand.RenderTierStatus` | render · tier · status · 打一行 · 活跃度分级 · 读数 · DebugCommand · debug | 打一行「活跃度分级」读数（`render tier status`）。 |
-| 1526 | class | `DebugCommand.ForceWindowActivityTier` | force · window · activity · tier · 调试用 · 调试 · DebugCommand · debug | 强制所有窗按某一档渲染（`render tier force <a\|b\|c\|auto>`，**调试用**）。 |
-| 1540 | object | `DebugCommand.DropEyeTrustSample` | drop · eye · trust · sample · 下一帧 · 调试用 · 一帧 · 眼位按 · 不可信 · 调试 | 让**下一帧**的眼位按"不可信"上报（`render trust drop`，**调试用**），或取消该设置 * （… |
-| 1543 | object | `DebugCommand.ClearEyeTrustDrop` | clear · eye · trust · drop · 取消 · DebugCommand · debug | 取消 [DropEyeTrustSample] 留下的单帧标记（`render trust ok`）。 |
-| 1551 | object | `DebugCommand.RenderGazeStatus` | render · gaze · status · DebugCommand · debug | 打一行注视分区读数（`render gaze`）。 |
-| 1561 | class | `DebugCommand.SetGazePartition` | set · gaze · partition · 调试用 · 打开 · 关闭注视分区 · 调试 · DebugCommand · debug | 打开 / 关闭注视分区（`render gaze on\|off`，**调试用**）。 |
-| 1571 | class | `DebugCommand.SetGazeHalfAngle` | set · gaze · half · angle · 调试用 · 改注视区半角 · 半角 · 调试 · DebugCommand · debug | 改注视区半角（`render gaze <半角>`，**调试用**）。 |
-| 1590 | class | `DebugCommand.SetVirtualBodies` | set · virtual · bodies · 调试用 · 打开 · 关闭 · 开启虚拟天体 · 调试 · 无参数 · 打一行读数 | 打开 / 关闭「开启虚拟天体」（`virtual on\|off`，**调试用**），无参数 = 打一行读数。 |
-| 1593 | object | `DebugCommand.LightStatus` | light · status · 方向 · 强度 · 颜色 · 跟随恒星 · DebugCommand · debug | 打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）。 |
-| 1609 | class | `DebugCommand.SetSystemLightIntensity` | set · system · light · intensity · DebugCommand · debug | 直接设舱内平行光的强度（`light intensity <0..200000>` / `light intensit… |
-| 1622 | class | `DebugCommand.SetSystemLightDirection` | set · system · light · direction · 方位 · 仰角 · 恢复跟随恒星 · DebugCommand · debug | 把平行光的方向固定到某个天球方向（`light dir <方位°> <仰角°>`），或恢复跟随恒星。 |
-| 1635 | object | `DebugCommand.ResourceStatus` | resource · status · 本进程资源读数 · 打一份 · DebugCommand · debug | 打一份**本进程资源读数**（`res`）。 |
-| 1638 | object | `DebugCommand.ResetResourcePeaks` | reset · resource · peaks · DebugCommand · debug | 清空资源监视器的峰值与帧统计（`res reset`），从零开始统计一段新的负载。 |
-| 1655 | class | `DebugCommand.SetShearCurtainFlip` | set · shear · curtain · flip · 红移 / 蓝移水幕 · 红移 · 蓝移水幕 · 调试 · DebugCommand · debug | 把**红移 / 蓝移水幕**相对船头翻 180°（`shear curtain flip\|normal`，**调试用*… |
-| 1672 | class | `DebugCommand.SetShearCurtainTier` | set · shear · curtain · tier · 水幕 · 调试用 · 按某一档画 · 档位名 · 调试 · DebugCommand | 只把**水幕**按某一档画（`shear tier <档位名\|auto>`，**调试用**）。 |
-| 1687 | object | `DebugCommand.EgressToSurface` | egress · surface · 地表 Stage · 出舱 · 贴地带切到 · 地表 · DebugCommand · debug | 出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Full`）。 |
-| 1695 | object | `DebugCommand.BoardShip` | board · ship · 回舱 · 地表 · 切回舱 · DebugCommand · debug | 回舱（`board`）：从地表 Stage 切回舱内 Stage（`Mixed`）。 |
-| 1704 | class | `DebugCommand.SurfaceWorldLayer` | surface · world · layer · 图层名 · 地表世界 · DebugCommand · debug | 地表世界的**图层名**（`surface world <层> <on\|off>` 用）。 |
-| 1746 | object | `DebugCommand.SurfaceWorldStatus` | surface · world · status · 地形块数 · 眼高 · 遮罩阶段 · 图层开关 · 锚点 · DebugCommand · debug | 读一行地表世界读数（地形块数 / 眼高 / 遮罩阶段 / 图层开关 / 锚点）。 |
-| 1754 | class | `DebugCommand.SetSurfaceWorldLayer` | set · surface · world · layer · 取证 · DebugCommand · debug | 显隐地表世界的某一层（取证 A/B 用）。 |
-| 1768 | class | `DebugCommand.SetSurfaceAmbientExponent` | set · surface · ambient · exponent · DebugCommand · debug | 改环境光的强度指数（`surface world env exponent <f>`）。 |
-| 1783 | class | `DebugCommand.SetSurfaceAmbientGroundBounce` | set · surface · ambient · ground · bounce · 地面反弹份额 · 改环境光下半球 · DebugCommand · debug | 改环境光下半球的**地面反弹份额**（`surface world env bounce <0…1>`）。 |
-| 1794 | class | `DebugCommand.AvatarAim` | avatar · aim · 地表移动 · 推杆到 · 画一次落点指示器 · DebugCommand · debug | 地表移动：按"推杆到 [distanceM]"画一次落点指示器（`avatar aim <米>`）。 |
-| 1806 | class | `DebugCommand.AvatarStick` | avatar · stick · 摇杆读数 · 地表移动 · 设置 · 一帧起走产品路径 · DebugCommand · debug | 地表移动：设置**摇杆读数**（`avatar stick <0…1> [yaw°]`），下一帧起走产品路径。 |
-| 1814 | object | `DebugCommand.AvatarStickLive` | avatar · stick · live · 右手柄摇杆 · 地表移动 · 推杆量交回 · DebugCommand · debug | 地表移动：把推杆量交回**右手柄摇杆**（`avatar stick live`）。 |
-| 1822 | class | `DebugCommand.SetAvatarLampVisible` | set · avatar · lamp · visible · 随身隐形光源 · 地表移动 · 形象 · 开关 · DebugCommand · debug | 地表移动：形象**随身隐形光源**的开关（`avatar lamp on\|off`）。 |
-| 1832 | class | `DebugCommand.SetAvatarLampIntensity` | set · avatar · lamp · intensity · 地表移动 · 原生量纲 · DebugCommand · debug | 地表移动：随身光源的强度（`avatar lamp intensity <f>`，原生量纲）。 |
-| 1840 | object | `DebugCommand.AvatarJump` | avatar · jump · 地表移动 · 请求一次跳跃 · DebugCommand · debug | 地表移动：请求一次跳跃（`avatar jump`）。 |
-| 1843 | class | `DebugCommand.SetAvatarBodyVisible` | set · avatar · body · visible · 地表移动 · 形象本体显隐 · 第三人称 · 取证 · DebugCommand · debug | 地表移动：形象本体显隐（`avatar body on\|off`，第三人称 A/B 取证用）。 |
-| 1846 | object | `DebugCommand.ClearAvatarAim` | clear · avatar · aim · 地表移动 · 收起落点指示器 · DebugCommand · debug | 地表移动：收起落点指示器（`avatar aim clear`，相当于松杆）。 |
-| 1849 | object | `DebugCommand.AvatarStatus` | avatar · status · 地表移动 · 读一行读数 · DebugCommand · debug | 地表移动：读一行读数（`avatar status`）。 |
-| 1857 | object | `DebugCommand.AvatarJointProbe` | avatar · joint · probe · 骨架关节可写性探针 · 地表移动 · DebugCommand · debug | 地表移动：**骨架关节可写性探针**（`avatar probe`，`avatar-and-locomotion.md… |
-| 1865 | object | `DebugCommand.AvatarJointProbeReport` | avatar · joint · probe · report · 跨帧关节保持探针 · 地表移动 · 结论 · DebugCommand · debug | 地表移动：读**跨帧关节保持探针**的结论（`avatar probe report`）。 |
-| 1876 | class | `DebugCommand.AvatarJointHold` | avatar · joint · hold · 指定骨 / 指定角度 · 地表移动 · 指定骨 · 指定角度 · 跨帧保持探针 · DebugCommand · debug | 地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。 |
-| 1884 | class | `TraceLogAction` | trace · log · action · debug | `log` 指令的四个动作。 |
-| 1905 | class | `TabletAppTarget` | tablet · app · target · 平板 · debug | 平板上能被"点"到的应用入口。 |
-| 1940 | class | `FaceTarget` | face · target · debug | [DebugCommand.Face] 可以对准的目标。 |
-| 1960 | fun | `describe` | describe · debug | 日志用的一行描述。 |
+| 343 | class | `DebugCommand.SetTraceChannels` | set · trace · channels · 设置追踪通道掩码 · DebugCommand · debug | 设置追踪通道掩码（`log all` / `log only flow,land`）。 |
+| 351 | object | `DebugCommand.DiscAtlasStatus` | disc · atlas · status · T0 圆面图集 · 打一行 · 圆面图集 · 覆盖像素 · 实体像素 · 均色 · 不改任何东西 | 打一行 **T0 圆面图集** 的每槽统计（覆盖像素 / 实体像素 / 均色 / 行对比），不改任何东西。 |
+| 359 | class | `DebugCommand.SetHomePanelVisible` | set · home · panel · visible · 默认窗口容器 · 收起 · 恢复 · 首页面板 · DebugCommand · debug | 收起 / 恢复**默认窗口容器**（房间里那张 2D 首页面板）。 |
+| 368 | class | `DebugCommand.SetTabletVisible` | set · tablet · visible · Stage 里的模拟平板 · 收起 · 召唤 · DebugCommand · debug | 收起 / 召唤**Stage 里的模拟平板**。 |
+| 371 | class | `DebugCommand.OpenTabletApp` | open · tablet · app · 回主屏 · DebugCommand · debug | 模拟点平板主屏上的应用图标（或回主屏）。 |
+| 379 | class | `DebugCommand.ShowTabletPage` | show · tablet · page · DebugCommand · debug | 模拟在舷窗应用里切页。 |
+| 382 | object | `DebugCommand.TabletBack` | tablet · back · 模拟按平板导航栏 · 返回 · 子页 · 概览 · 主屏 · DebugCommand · debug | 模拟按平板导航栏的「返回」（应用子页 → 概览 → 主屏）。 |
+| 385 | object | `DebugCommand.TabletStop` | tablet · stop · 全停 · 点击同一条 · DebugCommand · debug | 模拟按驾驶台上的红色「全停」（与点击同一条 `FlightControl.press(STOP)`）。 |
+| 393 | class | `DebugCommand.TabletAxis` | tablet · axis · 翻滚条 · 界面同一条 · DebugCommand · debug | 模拟推平板上的轮盘 / 翻滚条（与界面同一条 `FlightControl.setAxis`）。 |
+| 396 | object | `DebugCommand.TabletStatus` | tablet · status · 打一行平板状态 · 层级 · 页面 · DebugCommand · debug | 打一行平板状态（层级 / 页面 / 背板是否可见）。 |
+| 406 | class | `DebugCommand.SetHudVisible` | set · hud · visible · 虚拟信息面板 · 整块显示 · 隐藏 · DebugCommand · debug | 整块显示 / 隐藏**虚拟信息面板**（HUD）。 |
+| 415 | class | `DebugCommand.SetHudExpanded` | set · hud · expanded · 展开 · 收起 · 图标 · DebugCommand · debug | 展开 / 收起（只剩中间那个 3° 图标）。 |
+| 425 | class | `DebugCommand.SetHudAzimuth` | set · hud · azimuth · 直接设面板方位角 · 正前方 · 右手边 · DebugCommand · debug | 直接设面板方位角（度，Stage 绝对方位：0 = 正前方、+90 = 右手边）。 |
+| 439 | class | `DebugCommand.SetHudElevation` | set · hud · elevation · 仰角 · 抬高面板 · DebugCommand · debug | 临时改面板**仰角**（度，正 = 抬高面板）。 |
+| 442 | object | `DebugCommand.HudToggle` | hud · toggle · 翻转面板可见性 · 展开 · 整块隐藏 · 三态轮换 · DebugCommand · debug | 翻转面板可见性（展开 ⇄ 收起为图标 ⇄ 整块隐藏，三态轮换）。 |
+| 453 | class | `DebugCommand.SetHudPointerSource` | set · hud · pointer · source · 自动 · 认注视 · 认手柄 · DebugCommand · debug | 选"谁在指"：自动 / 只认注视 / 只认手柄。 |
+| 470 | class | `DebugCommand.SetHudRay` | set · hud · ray · 假的手柄射线 · 注入一条 · 方位 · 仰角 · 调试 · DebugCommand · debug | 注入一条**假的手柄射线**（`hud ray <方位°> <仰角°>` / `hud ray off`，**调试用*… |
+| 487 | object | `DebugCommand.ReleaseHudGrab` | release · hud · grab · DebugCommand · debug | 松开正在被拖动的中央球（`hud release`）。 |
+| 490 | object | `DebugCommand.HudStatus` | hud · status · 打一行 · 状态 · 展开态 · 方位 · 注视命 · 行星行 · 箭头数 · 近一次内容 | 打一行 HUD 状态（展开态 / 方位 / 注视命中 / 行星行 / 箭头数 / 最近一次内容）。 |
+| 498 | object | `DebugCommand.LandingDiskStatus` | landing · disk · status · 全息地形盘 · 打一行 · 状态 · 盘心位置 · DebugCommand · debug | 打一行**全息地形盘**状态（是否已建立 / 盘心位置 / 是不是调试取证位）。 |
+| 511 | class | `DebugCommand.CenterLandingDisk` | center · landing · disk · 视线正中 · 调试取证用 · 全息地形盘搬到 · 视线正 · 搬回产品位 · 调试取证 · DebugCommand | 把全息地形盘搬到**视线正中**或搬回产品位（`hologram center\|default`，**调试取证用**）。 |
+| 522 | object | `DebugCommand.LandingModeStatus` | landing · mode · status · 降落模式 · 打一行 · 读数 · 模式 · 地板高度 · 锁存 · 自动下降 | 打一行**降落模式**读数（模式 / 地板高度 / 是否锁存 / 是否在自动下降 / 判定 / 离地）。 |
+| 531 | object | `DebugCommand.StartLanding` | start · landing · 进自动降落 · 沿径向沉到 · DebugCommand · debug | 进自动降落（`landing start`）：切 `SurfaceContactMode.LANDING`，沿径向沉到… |
+| 539 | object | `DebugCommand.CancelLanding` | cancel · landing · 取消自动降落 · 切回 · 地板回 · DebugCommand · debug | 取消自动降落（`landing cancel`）：切回 `SurfaceContactMode.FLIGHT`，地板回… |
+| 549 | object | `DebugCommand.TakeoffLanding` | takeoff · landing · 同一个 · 起飞 · 驾驶台 · 按钮调 · DebugCommand · debug | 起飞（`landing takeoff`）：与驾驶台「起飞」按钮调**同一个** * `PortholeEditorH… |
+| 581 | class | `DebugCommand.HoverSurface` | hover · surface · 停在 · 取证悬停 · 指定离地高度 · 不下降 · 不摆平 · 不漂移 · DebugCommand · debug | 取证悬停（`landing hover <米>`）：把船**停在**指定离地高度，不下降、不摆平、不漂移。 |
+| 589 | object | `DebugCommand.RouteStatus` | route · status · 航线执行读数 · 打一行 · DebugCommand · debug | 打一行**航线执行读数**（`route status`）。 |
+| 597 | object | `DebugCommand.StopRoute` | stop · route · 停止航线 · 清掉执行器 · DebugCommand · debug | 停止航线（`route stop`）：清掉执行器；正在下降则一并取消接近。 |
+| 618 | class | `DebugCommand.StartRoute` | start · route · 启动一条航线 · 航点 · DebugCommand · debug | 启动一条航线（`route start <航点;航点>`）。 |
+| 626 | object | `DebugCommand.RouteDraftStatus` | route · draft · status · 航线草稿 · 打一行 · 读数 · DebugCommand · debug | 打一行**航线草稿**读数（`route draft`）。 |
+| 636 | class | `DebugCommand.AddRouteWaypoint` | add · route · waypoint · 名称 · DebugCommand · debug | 往草稿里加一个航点（`route add <名称\|id>`）。 |
+| 643 | class | `DebugCommand.RemoveRouteWaypoint` | remove · route · waypoint · 序号 · DebugCommand · debug | 从草稿里移除一个航点（`route remove <序号>`）。 |
+| 646 | object | `DebugCommand.ClearRouteDraft` | clear · route · draft · 清空航线草稿 · 连同存档一起清掉 · 次启动回空草稿 · DebugCommand · debug | 清空航线草稿（`route clear`）：连同存档一起清掉，下次启动回空草稿。 |
+| 654 | object | `DebugCommand.StartDraftRoute` | start · draft · route · 草稿 · 启动 · 不带参数 · DebugCommand · debug | 启动**草稿**里的航线（`route start` 不带参数）。 |
+| 664 | class | `DebugCommand.SetNavTargetVisibleRange` | set · nav · target · visible · range · 半角 · 目标可见范围 · DebugCommand · debug | 设"目标可见范围"（`nav target visible <度>`，**半角**）。 |
+| 674 | class | `DebugCommand.SetNavTargetPreview` | set · nav · target · preview · 关可见范围预览圆 · DebugCommand · debug | 开 / 关可见范围预览圆（`nav target preview on\|off`）。 |
+| 684 | class | `DebugCommand.SetNavSphereRadius` | set · nav · sphere · radius · 设导航球半径 · DebugCommand · debug | 设导航球半径（`nav radius <米>`）。 |
+| 697 | class | `DebugCommand.SetNavPortalMirror` | set · nav · portal · mirror · 窗外侧镜像 · 关导航球 · DebugCommand · debug | 开 / 关导航球的**窗外侧镜像**（`nav portal <on\|off>`）。 |
+| 707 | class | `DebugCommand.SetCloudDomeVisible` | set · cloud · dome · visible · 云穹顶 · 显隐贴地天空 · DebugCommand · debug | 显隐贴地天空的**云穹顶**（`sky cloud <on\|off>`）。 |
+| 719 | class | `DebugCommand.SetCloudPuffsVisible` | set · cloud · puffs · visible · 云团粒子层 · 单独开关贴地天空 · DebugCommand · debug | 单独开关贴地天空的**云团粒子层**（`sky puffs <on\|off>`）。 |
+| 729 | class | `DebugCommand.SetNavLinesVisible` | set · nav · lines · visible · 球面线条 · 单独开关导航球 · DebugCommand · debug | 单独开关导航球**球面线条**（`nav lines on\|off\|auto`，见 BUG-0162）。 |
+| 739 | class | `DebugCommand.SetNavAnchorVisible` | set · nav · anchor · visible · 显示 · 隐藏飞船标定物 · DebugCommand · debug | 显示 / 隐藏飞船标定物（`nav anchor show\|hide`）。 |
+| 749 | class | `DebugCommand.PlaceNavAnchor` | place · nav · anchor · 向米 · DebugCommand · debug | 把标定物摆到玩家正前方（`nav anchor place [前向米]`）。 |
+| 760 | class | `DebugCommand.SetNavAnchorPosition` | set · nav · anchor · position · 直接设标定物 · 坐标 · DebugCommand · debug | 直接设标定物的 Stage 坐标（`nav anchor pos <x> <y> <z>`）。 |
+| 772 | class | `DebugCommand.SetNavAnchorRotation` | set · nav · anchor · rotation · 模型（标定物）在房间里 · 模型 · 标定物 · 房间里 · 姿态 · 方位 | 设**模型（标定物）在房间里**的姿态（`nav anchor rot <方位°> <俯仰°> <滚转°>`）。 |
+| 785 | object | `DebugCommand.GrabNavAnchor` | grab · nav · anchor · 调试用 · 调试 · DebugCommand · debug | 强制开始拖动标定物（`nav anchor grab`，**调试用**）。 |
+| 788 | object | `DebugCommand.ReleaseNavAnchor` | release · nav · anchor · DebugCommand · debug | 结束拖动并写回姿态（`nav anchor release`）；同时清掉调试握持覆盖。 |
+| 806 | class | `DebugCommand.AimNavReticleAtPoint` | aim · nav · reticle · point · 世界点 · DebugCommand · debug | 把准星对准一个 Stage 世界点（`nav aim <x> <y> <z>`）。 |
+| 815 | object | `DebugCommand.AimNavReticleAtWindow` | aim · nav · reticle · window · 面积最大 · DebugCommand · debug | 把准星对准**面积最大**舷窗的窗心（`nav aim window`）。 |
+| 824 | object | `DebugCommand.FaceNavAnchorAtLargestWindow` | face · nav · anchor · largest · window · 面积最大 · DebugCommand · debug | 把锚点模型船头对齐**面积最大**舷窗的窗外法线（`nav face window`）。 |
+| 827 | object | `DebugCommand.NavStatus` | nav · status · 打一行导航球状态 · 半径 · 模型可见性 · 标定位置 · 船体三轴 · 逃逸圈 · 抓握 · DebugCommand | 打一行导航球状态（半径 / 模型可见性 / 标定位置 / 船体三轴 / 逃逸圈 / 抓握）。 |
+| 844 | class | `DebugCommand.LockSystemBody` | lock · system · body · 下标 · 锁定本系星体 · 同一顺序 · DebugCommand · debug | 按**下标**锁定本系星体（`nav lock <下标>`），下标与 `systemBodyList()` 同一顺序 … |
+| 861 | object | `DebugCommand.ProbeLockedBodyOrbit` | probe · locked · body · orbit · 当前锁定天体 · 打印 · DebugCommand · debug | 打印**当前锁定天体**在行星系里的位置，以及它是否落在自己的轨道上（`nav orbit`）。 |
+| 875 | object | `DebugCommand.StarSeam` | star · seam · 光球轮廓 vs 日冕内缘 · 打印 · 光球轮廓 · 日冕内缘 · 接缝读数 · DebugCommand · debug | 打印**光球轮廓 vs 日冕内缘**的接缝读数（`star seam`）。 |
+| 893 | class | `DebugCommand.WarpLock` | warp · lock · 星图目标 id · 星图目标 · 锁定一个跃迁目标 · DebugCommand · debug | 按**星图目标 id** 锁定一个跃迁目标（`warp lock <id>`）。 |
+| 901 | object | `DebugCommand.PortholeSideStatus` | porthole · side · status · 打一行 · DebugCommand · debug | 打一行"舷窗从哪一侧看"（`porthole side`）。 |
+| 910 | object | `DebugCommand.PortholeListStatus` | porthole · list · status · 打一行舷窗清单 · 状态 · 重心 · 存档概况 · DebugCommand · debug | 打一行舷窗清单（`porthole list`）：每扇窗的 id / 状态 / 所在墙面 / 重心 / 存档概况。 |
+| 918 | object | `DebugCommand.PortholeUndo` | porthole · undo · 撤销一步舷窗编辑 · DebugCommand · debug | 撤销一步舷窗编辑（`porthole undo`）。 |
+| 925 | object | `DebugCommand.PortholeRedo` | porthole · redo · DebugCommand · debug | 重做一步被撤销的舷窗编辑（`porthole redo`）。 |
+| 938 | class | `DebugCommand.PortholeStack` | porthole · stack · 块图元 · DebugCommand · debug | 连续往当前编辑中的虚拟舷窗上叠 [count] 块图元（`porthole stack <n>`）。 |
+| 950 | class | `DebugCommand.PortholeMove` | porthole · move · 沿墙面平移一扇窗 · DebugCommand · debug | 沿墙面平移一扇窗（`porthole move <id> <dxM> <dyM>`）。 |
+| 960 | class | `DebugCommand.PortholeAttach` | porthole · attach · DebugCommand · debug | 把一扇窗换到指定方位的承载面（`porthole attach <id> <front\|back\|left\|right… |
+| 967 | class | `DebugCommand.PortholeDelete` | porthole · delete · 真实窗也可以 · 删除一扇窗 · 真实窗 · DebugCommand · debug | 删除一扇窗（`porthole delete <id>`），**真实窗也可以**。 |
+| 974 | object | `DebugCommand.PortholeSaveNow` | porthole · save · now · 节流 · DebugCommand · debug | 立刻把当前布置落盘（`porthole save`），不等 1 s 节流。 |
+| 981 | object | `DebugCommand.PortholeClearSave` | porthole · clear · save · 次启动回默认布置 · DebugCommand · debug | 清掉落盘的布置（`porthole clear`），下次启动回默认布置。 |
+| 990 | object | `DebugCommand.RoomScanStatusLine` | room · scan · status · line · 四态 · 墙数 · 失败理由 · DebugCommand · debug | 打一行房间扫描读数（`room status`）：四态 / 墙数 / 来源 / 失败理由。 |
+| 999 | object | `DebugCommand.RoomSurfacesLine` | room · surfaces · line · 打承载面准入读数 · 哪些墙 · 地板 · DebugCommand · debug | 打承载面准入读数（`room surfaces`）：哪些墙 / 地板 / 天花板能装舷窗、被拒的是为什么。 |
+| 1007 | object | `DebugCommand.RoomScanRetry` | room · scan · retry · 重新扫描一次房间 · 平板 · 重新扫描 · 按钮同一条路径 · DebugCommand · debug | 重新扫描一次房间（`room retry`），与平板上的「重新扫描」按钮同一条路径。 |
+| 1014 | object | `DebugCommand.RoomScanUseDemo` | room · scan · use · demo · 切到演示房间 · 平板 · 演示房间 · 按钮同一条路径 · DebugCommand · debug | 切到演示房间（`room demo`），与平板上的「使用演示房间」按钮同一条路径。 |
+| 1023 | object | `DebugCommand.StarMapStatus` | star · map · status · 打一行沙盘读数 · DebugCommand · debug | 打一行沙盘读数（`starmap status`）。 |
+| 1034 | class | `DebugCommand.SetStarMapLayerVisible` | set · star · map · layer · visible · 层名 · DebugCommand · debug | 单独显隐沙盘的一层（`starmap layer <层名> on\|off`）。 |
+| 1045 | class | `DebugCommand.PlaceStarMap` | place · star · map · 整个沙盘搬到 · 某点 · DebugCommand · debug | 把整个沙盘搬到 Stage 的某点（`starmap place <x> <y> <z>`）。 |
+| 1056 | class | `DebugCommand.SetStarMapViewRadius` | set · star · map · view · radius · DebugCommand · debug | 直接设定星图视半径（`starmap view <Mpc>`）。 |
+| 1070 | class | `DebugCommand.OrbitStarMap` | orbit · star · map · 转动星图 · 偏航 · 俯仰 · DebugCommand · debug | 转动星图（`starmap orbit <偏航°> <俯仰°>`）。 |
+| 1081 | class | `DebugCommand.StarMapSearchQuery` | star · map · search · query · 查询 · 缺口 · DebugCommand · debug | 在星图搜索里打一份候选（`starmap search <查询>`，缺口 #20）。 |
+| 1091 | class | `DebugCommand.LockStarMapTarget` | lock · star · map · target · 按星图 · 查询锁定目标 · 查询 · 缺口 · DebugCommand · debug | 按星图 id / 查询锁定目标（`starmap lock <查询>`，缺口 #20）。 |
+| 1098 | class | `DebugCommand.ToggleStarMapBookmark` | toggle · star · map · bookmark · 收藏 · DebugCommand · debug | 收藏 / 取消收藏一个星图目标（`starmap bookmark <id\|PGC>`）。 |
+| 1105 | class | `DebugCommand.StarMapNavStatus` | star · map · nav · status · 打一份书签 · 近访问 · 清空历史 · DebugCommand · debug | 打一份书签 + 最近访问（`starmap nav`）与清空历史（`starmap history clear`）。 |
+| 1116 | class | `DebugCommand.SetGalaxyModelProbeVisible` | set · galaxy · model · probe · visible · 星系 · DebugCommand · debug | 星系 3D 模型探针的显隐（`galaxy model [on\|off]`）。 |
+| 1134 | class | `DebugCommand.ShiftGalaxyModelProbe` | shift · galaxy · model · probe · 平移星系探针 · 单位米 · 坐标 · DebugCommand · debug | 平移星系探针（`galaxy model shift <dy> [dz]`，单位米，Stage 坐标）。 |
+| 1154 | class | `DebugCommand.TunePlanetSurfaceProbe` | tune · planet · surface · probe · DebugCommand · debug | GPU 行星表面探针的体检指令（`surface gpu [on\|off\|debug <0-9>\|preset <ne… |
+| 1184 | class | `DebugCommand.TuneGalaxyDiskShader` | tune · galaxy · disk · shader · 底盘着色器 · 星系 · 运行期体检 · DebugCommand · debug | 星系**底盘着色器**的运行期体检（`galaxy disk blend <add\|opaque\|alpha>` / … |
+| 1203 | class | `DebugCommand.ShowGalaxyDistanceChart` | show · galaxy · distance · chart · 距离测试图 · 一次建件 · DebugCommand · debug | 距离测试图（`galaxy chart [on\|off]`）：一次建件、四块等张角不同距离的板。 |
+| 1245 | class | `DebugCommand.ShowDepthPrecisionChart` | show · depth · precision · chart · 深度精度图卡 · DebugCommand · debug | 深度精度图卡（`surface depth [on\|off] [distance <m>]`）：V3 探针的那一半，要… |
+| 1275 | class | `DebugCommand.ShowMillimeterTier` | show · millimeter · tier · 毫米档读数 · 入射余弦 · 毫弧度 · DebugCommand · debug | 毫米档读数（`surface mm [distance <米>] [cos <入射余弦>] [angle <毫弧度>]… |
+| 1304 | class | `DebugCommand.ShowTerrainPinning` | show · terrain · pinning · DebugCommand · debug | T3 流式调度的设备侧驱动探针（`surface pin [run] [alt <米>] [cruise <米>] [… |
+| 1331 | class | `DebugCommand.SetTerrainHorizon` | set · terrain · horizon · DebugCommand · debug | 换地形自阴影的地平线图数据源（`horizon [0..90\|off\|bake]`）。 |
+| 1334 | object | `DebugCommand.ShowTerrainHorizon` | show · terrain · horizon · 模式 · 次烘焙耗 · 图中心序号 · 绑定张数 · DebugCommand · debug | 读地形自阴影的状态（`horizon`）：模式 / 上次烘焙耗时 / 图中心序号 / 绑定张数。 |
+| 1347 | object | `DebugCommand.RingStatus` | ring · status · 两条天空圈 · DebugCommand · debug | 读**两条天空圈**的轴向与它们各自被施加的天球旋转（`ring [status]`）。 |
+| 1358 | class | `DebugCommand.SetTabletTextScale` | set · tablet · text · scale · 设置平板字号档位 · DebugCommand · debug | 设置平板字号档位（`textscale small\|standard\|large`）。 |
+| 1361 | object | `DebugCommand.ShowTabletTextScale` | show · tablet · text · scale · 读平板字号档位 · DebugCommand · debug | 读平板字号档位（`textscale` / `textscale status`）。 |
+| 1371 | class | `DebugCommand.SetAppLanguage` | set · app · language · 设置界面语言 · DebugCommand · debug | 设置界面语言（`locale zh\|en`）。 |
+| 1374 | object | `DebugCommand.ShowAppLanguage` | show · app · language · 读界面语言 · DebugCommand · debug | 读界面语言（`locale` / `locale status`）。 |
+| 1383 | class | `DebugCommand.SetHorizonRingVisible` | set · horizon · ring · visible · DebugCommand · debug | 天体世界视界圈是否绘制（`ring horizon on\|off`）。 |
+| 1392 | class | `DebugCommand.ApplyGraphicsPreset` | apply · graphics · preset · 画质预设 · DebugCommand · debug | 应用画质预设（`preset flow\|standard\|fine`）。 |
+| 1395 | object | `DebugCommand.ShowGraphicsPreset` | show · graphics · preset · DebugCommand · debug | 读当前推导出来的画质预设（`preset` / `preset status`）。 |
+| 1411 | class | `DebugCommand.PlayGalaxyApproachDemo` | play · galaxy · approach · demo · 逼近演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**逼近演示**（`galaxy approach [星系id] [倍率]`）。 |
+| 1414 | object | `DebugCommand.StopGalaxyApproachDemo` | stop · galaxy · approach · demo · 停止逼近演示 · DebugCommand · debug | 停止逼近演示（`galaxy approach off`），立即隐藏模型并清掉白闪。 |
+| 1432 | class | `DebugCommand.PlayGalaxyDepartureDemo` | play · galaxy · departure · demo · 星系离别演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**星系离别演示**（`galaxy leave [星系id] [倍率]`）。 |
+| 1439 | object | `DebugCommand.StopGalaxyDepartureDemo` | stop · galaxy · departure · demo · 停止离别演示 · 立即隐藏模型 · DebugCommand · debug | 停止离别演示（`galaxy leave off`），立即隐藏模型。 |
+| 1447 | object | `DebugCommand.ShowGalaxyBoundaryStatus` | show · galaxy · boundary · status · 打印 · 盘外边界 · 读数 · DebugCommand · debug | 打印「盘外边界」读数（`galaxy boundary status`）。 |
+| 1456 | object | `DebugCommand.CrossGalaxyBoundary` | cross · galaxy · boundary · 立即按 · 飞出盘 · DebugCommand · debug | 立即按「飞出盘外」的规则清层级（`galaxy boundary cross`）。 |
+| 1467 | class | `DebugCommand.BakeGalaxySky` | bake · galaxy · sky · 烘一次内部天图 · 星系 · 不换天 · 不动场景 · DebugCommand · debug | 只烘一次内部天图（`galaxy sky [星系id]`），不换天、不动场景。 |
+| 1480 | class | `DebugCommand.SkyBakeFail` | sky · bake · fail · 当场判成烘不出来 · 星系 · DebugCommand · debug | 把某个星系的天图**当场判成烘不出来**（`sky fail [星系id]`），用来在模拟器上验失败分支。 |
+| 1491 | object | `DebugCommand.ShowSkyFollowStatus` | show · sky · follow · status · DebugCommand · debug | 打一行天球跟随状态（`sky follow status`）。 |
+| 1503 | object | `DebugCommand.ApplyProceduralSkyProbe` | apply · procedural · sky · probe · 程序化档 · DebugCommand · debug | 当场把窗外切到**程序化档**（`sky procedural`），不等真实跃迁抵达。 |
+| 1520 | class | `DebugCommand.PortholeSideProbe` | porthole · side · probe · 窗心沿法线偏移 · 假设眼睛 · 某距离处 · DebugCommand · debug | 假设眼睛在**窗心沿法线偏移**某距离处，问每扇窗会判成哪一侧 * （`porthole side back [米]`… |
+| 1531 | class | `DebugCommand.PortholeSideProbeAt` | porthole · side · probe · DebugCommand · debug | 假设眼睛在某个绝对点，问每扇窗会判成哪一侧（`porthole side <x> <y> <z>`）。 |
+| 1543 | class | `DebugCommand.ForcePortholeSide` | force · porthole · side · 调试用 · 调试 · DebugCommand · debug | 强制所有舷窗按某一侧渲染（`porthole force <auto\|room\|back>`，**调试用**）。 |
+| 1552 | object | `DebugCommand.RenderTierStatus` | render · tier · status · 打一行 · 活跃度分级 · 读数 · DebugCommand · debug | 打一行「活跃度分级」读数（`render tier status`）。 |
+| 1564 | class | `DebugCommand.ForceWindowActivityTier` | force · window · activity · tier · 调试用 · 调试 · DebugCommand · debug | 强制所有窗按某一档渲染（`render tier force <a\|b\|c\|auto>`，**调试用**）。 |
+| 1578 | object | `DebugCommand.DropEyeTrustSample` | drop · eye · trust · sample · 下一帧 · 调试用 · 一帧 · 眼位按 · 不可信 · 调试 | 让**下一帧**的眼位按"不可信"上报（`render trust drop`，**调试用**），或取消该设置 * （… |
+| 1581 | object | `DebugCommand.ClearEyeTrustDrop` | clear · eye · trust · drop · 取消 · DebugCommand · debug | 取消 [DropEyeTrustSample] 留下的单帧标记（`render trust ok`）。 |
+| 1590 | object | `DebugCommand.RenderTiersStatus` | render · tiers · status · 渲染分级 · 打一行 · 读数 · DebugCommand · debug | 打一行**渲染分级**读数（`render tiers`）。 |
+| 1597 | class | `DebugCommand.SetRenderTiers` | set · render · tiers · 渲染分级 · 打开 · 关闭 · 迁移开关 · 评审 · DebugCommand · debug | 打开 / 关闭**渲染分级**（`render tiers on\|off`，迁移开关，评审 R18）。 |
+| 1605 | object | `DebugCommand.RenderGazeStatus` | render · gaze · status · DebugCommand · debug | 打一行注视分区读数（`render gaze`）。 |
+| 1615 | class | `DebugCommand.SetGazePartition` | set · gaze · partition · 调试用 · 打开 · 关闭注视分区 · 调试 · DebugCommand · debug | 打开 / 关闭注视分区（`render gaze on\|off`，**调试用**）。 |
+| 1625 | class | `DebugCommand.SetGazeHalfAngle` | set · gaze · half · angle · 调试用 · 改注视区半角 · 半角 · 调试 · DebugCommand · debug | 改注视区半角（`render gaze <半角>`，**调试用**）。 |
+| 1644 | class | `DebugCommand.SetVirtualBodies` | set · virtual · bodies · 调试用 · 打开 · 关闭 · 开启虚拟天体 · 调试 · 无参数 · 打一行读数 | 打开 / 关闭「开启虚拟天体」（`virtual on\|off`，**调试用**），无参数 = 打一行读数。 |
+| 1647 | object | `DebugCommand.LightStatus` | light · status · 方向 · 强度 · 颜色 · 跟随恒星 · DebugCommand · debug | 打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）。 |
+| 1663 | class | `DebugCommand.SetSystemLightIntensity` | set · system · light · intensity · DebugCommand · debug | 直接设舱内平行光的强度（`light intensity <0..200000>` / `light intensit… |
+| 1676 | class | `DebugCommand.SetSystemLightDirection` | set · system · light · direction · 方位 · 仰角 · 恢复跟随恒星 · DebugCommand · debug | 把平行光的方向固定到某个天球方向（`light dir <方位°> <仰角°>`），或恢复跟随恒星。 |
+| 1689 | object | `DebugCommand.ResourceStatus` | resource · status · 本进程资源读数 · 打一份 · DebugCommand · debug | 打一份**本进程资源读数**（`res`）。 |
+| 1692 | object | `DebugCommand.ResetResourcePeaks` | reset · resource · peaks · DebugCommand · debug | 清空资源监视器的峰值与帧统计（`res reset`），从零开始统计一段新的负载。 |
+| 1709 | class | `DebugCommand.SetShearCurtainFlip` | set · shear · curtain · flip · 红移 / 蓝移水幕 · 红移 · 蓝移水幕 · 调试 · DebugCommand · debug | 把**红移 / 蓝移水幕**相对船头翻 180°（`shear curtain flip\|normal`，**调试用*… |
+| 1726 | class | `DebugCommand.SetShearCurtainTier` | set · shear · curtain · tier · 水幕 · 调试用 · 按某一档画 · 档位名 · 调试 · DebugCommand | 只把**水幕**按某一档画（`shear tier <档位名\|auto>`，**调试用**）。 |
+| 1741 | object | `DebugCommand.EgressToSurface` | egress · surface · 地表 Stage · 出舱 · 贴地带切到 · 地表 · DebugCommand · debug | 出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Full`）。 |
+| 1749 | object | `DebugCommand.BoardShip` | board · ship · 回舱 · 地表 · 切回舱 · DebugCommand · debug | 回舱（`board`）：从地表 Stage 切回舱内 Stage（`Mixed`）。 |
+| 1758 | class | `DebugCommand.SurfaceWorldLayer` | surface · world · layer · 图层名 · 地表世界 · DebugCommand · debug | 地表世界的**图层名**（`surface world <层> <on\|off>` 用）。 |
+| 1800 | object | `DebugCommand.SurfaceWorldStatus` | surface · world · status · 地形块数 · 眼高 · 遮罩阶段 · 图层开关 · 锚点 · DebugCommand · debug | 读一行地表世界读数（地形块数 / 眼高 / 遮罩阶段 / 图层开关 / 锚点）。 |
+| 1808 | class | `DebugCommand.SetSurfaceWorldLayer` | set · surface · world · layer · 取证 · DebugCommand · debug | 显隐地表世界的某一层（取证 A/B 用）。 |
+| 1822 | class | `DebugCommand.SetSurfaceAmbientExponent` | set · surface · ambient · exponent · DebugCommand · debug | 改环境光的强度指数（`surface world env exponent <f>`）。 |
+| 1837 | class | `DebugCommand.SetSurfaceAmbientGroundBounce` | set · surface · ambient · ground · bounce · 地面反弹份额 · 改环境光下半球 · DebugCommand · debug | 改环境光下半球的**地面反弹份额**（`surface world env bounce <0…1>`）。 |
+| 1848 | class | `DebugCommand.AvatarAim` | avatar · aim · 地表移动 · 推杆到 · 画一次落点指示器 · DebugCommand · debug | 地表移动：按"推杆到 [distanceM]"画一次落点指示器（`avatar aim <米>`）。 |
+| 1860 | class | `DebugCommand.AvatarStick` | avatar · stick · 摇杆读数 · 地表移动 · 设置 · 一帧起走产品路径 · DebugCommand · debug | 地表移动：设置**摇杆读数**（`avatar stick <0…1> [yaw°]`），下一帧起走产品路径。 |
+| 1868 | object | `DebugCommand.AvatarStickLive` | avatar · stick · live · 右手柄摇杆 · 地表移动 · 推杆量交回 · DebugCommand · debug | 地表移动：把推杆量交回**右手柄摇杆**（`avatar stick live`）。 |
+| 1876 | class | `DebugCommand.SetAvatarLampVisible` | set · avatar · lamp · visible · 随身隐形光源 · 地表移动 · 形象 · 开关 · DebugCommand · debug | 地表移动：形象**随身隐形光源**的开关（`avatar lamp on\|off`）。 |
+| 1886 | class | `DebugCommand.SetAvatarLampIntensity` | set · avatar · lamp · intensity · 地表移动 · 原生量纲 · DebugCommand · debug | 地表移动：随身光源的强度（`avatar lamp intensity <f>`，原生量纲）。 |
+| 1894 | object | `DebugCommand.AvatarJump` | avatar · jump · 地表移动 · 请求一次跳跃 · DebugCommand · debug | 地表移动：请求一次跳跃（`avatar jump`）。 |
+| 1897 | class | `DebugCommand.SetAvatarBodyVisible` | set · avatar · body · visible · 地表移动 · 形象本体显隐 · 第三人称 · 取证 · DebugCommand · debug | 地表移动：形象本体显隐（`avatar body on\|off`，第三人称 A/B 取证用）。 |
+| 1900 | object | `DebugCommand.ClearAvatarAim` | clear · avatar · aim · 地表移动 · 收起落点指示器 · DebugCommand · debug | 地表移动：收起落点指示器（`avatar aim clear`，相当于松杆）。 |
+| 1903 | object | `DebugCommand.AvatarStatus` | avatar · status · 地表移动 · 读一行读数 · DebugCommand · debug | 地表移动：读一行读数（`avatar status`）。 |
+| 1911 | object | `DebugCommand.AvatarJointProbe` | avatar · joint · probe · 骨架关节可写性探针 · 地表移动 · DebugCommand · debug | 地表移动：**骨架关节可写性探针**（`avatar probe`，`avatar-and-locomotion.md… |
+| 1919 | object | `DebugCommand.AvatarJointProbeReport` | avatar · joint · probe · report · 跨帧关节保持探针 · 地表移动 · 结论 · DebugCommand · debug | 地表移动：读**跨帧关节保持探针**的结论（`avatar probe report`）。 |
+| 1930 | class | `DebugCommand.AvatarJointHold` | avatar · joint · hold · 指定骨 / 指定角度 · 地表移动 · 指定骨 · 指定角度 · 跨帧保持探针 · DebugCommand · debug | 地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。 |
+| 1938 | class | `TraceLogAction` | trace · log · action · debug | `log` 指令的四个动作。 |
+| 1959 | class | `TabletAppTarget` | tablet · app · target · 平板 · debug | 平板上能被"点"到的应用入口。 |
+| 1994 | class | `FaceTarget` | face · target · debug | [DebugCommand.Face] 可以对准的目标。 |
+| 2014 | fun | `describe` | describe · debug | 日志用的一行描述。 |
 
 ### `DebugCommandInbox.kt`
 
@@ -1898,88 +2054,91 @@
 | 38 | class | `DebugCommandParseResult.Rejected` | rejected · 解析失败 · DebugCommandParseResult · debug | 解析失败。 |
 | 41 | object | `DebugCommandParseResult.Help` | help · DebugCommandParseResult · debug | 请求的是帮助（空指令也算）。 |
 | 58 | object | `DebugCommandParser` | debug · command · parser · 文本指令 · 唯一解析处 | 文本指令 → [DebugCommand] 的唯一解析处。 |
-| 214 | fun | `DebugCommandParser.parse` | parse · 解析一条指令文本 · DebugCommandParser · debug | 解析一条指令文本。 |
-| 291 | fun | `DebugCommandParser.parseDiscAtlas` | parse · disc · atlas · DebugCommandParser · debug | `disc` / `disc atlas`：T0 圆面图集的每槽统计（只读）。 |
-| 312 | fun | `DebugCommandParser.parseTraceLog` | parse · trace · log · DebugCommandParser · debug | `log` / `log on\|off\|status\|reset`：飞行追踪日志的开关与读数。 |
-| 340 | fun | `DebugCommandParser.parseLight` | parse · light · DebugCommandParser · debug | `light` / `light status` / `light intensity <0..8\|auto>` / … |
-| 413 | fun | `DebugCommandParser.parseResource` | parse · resource · DebugCommandParser · debug | `res` / `res status` / `res reset`：本进程资源读数的查询与清零。 |
-| 440 | fun | `DebugCommandParser.parseVirtual` | parse · virtual · 开启虚拟天体 · 调试 · 无参数 · 打一行读数 · DebugCommandParser · debug | `virtual` / `virtual on\|off`：拨「开启虚拟天体」（调试用），无参数 = 打一行读数。 |
-| 473 | fun | `DebugCommandParser.parseRender` | parse · render · DebugCommandParser · debug | `render tier` / `render tier force <a\|b\|c\|auto>` / `render … |
-| 516 | fun | `DebugCommandParser.parseRenderGaze` | parse · render · gaze · 半角 · DebugCommandParser · debug | `render gaze` / `render gaze on\|off` / `render gaze <半角>`：注… |
-| 550 | fun | `DebugCommandParser.parseRenderTrust` | parse · render · trust · 调试用 · 注入一次 · 眼位不可信 · 调试 · DebugCommandParser · debug | `render trust drop\|ok`：注入一次"眼位不可信"（**调试用**）。 |
-| 566 | fun | `DebugCommandParser.parsePlanet` | parse · planet · DebugCommandParser · debug |  |
-| 605 | fun | `DebugCommandParser.parseLand` | parse · land · 解析 · 高度 · 行星下标 · 纬度 · 经度 · DebugCommandParser · debug | 解析 `land <高度m> [行星下标] [纬度] [经度]`（[DebugCommand.PlaceAtSurfa… |
-| 683 | fun | `DebugCommandParser.parseSun` | parse · sun · 解析 · DebugCommandParser · debug | 解析 `sun phase <度>\|auto`（[DebugCommand.SetSunPhase]）。 |
-| 724 | fun | `DebugCommandParser.parseRelief` | parse · relief · 解析 · 标识 · DebugCommandParser · debug | 解析 `relief <标识>`（[DebugCommand.SetTerrainRelief]）。 |
-| 765 | fun | `DebugCommandParser.parseHorizon` | parse · horizon · 解析 · DebugCommandParser · debug | 解析 `horizon [0..90\|off\|bake\|status]`（[DebugCommand.SetTerra… |
-| 800 | fun | `DebugCommandParser.parseRing` | parse · ring · 解析 · DebugCommandParser · debug | 解析 `ring [status]` 与 `ring horizon <on\|off>`。 |
-| 835 | fun | `DebugCommandParser.parseTextScale` | parse · text · scale · 解析 · 平板字号 · DebugCommandParser · debug | 解析 `textscale [small\|standard\|large\|status]`（平板字号）。 |
-| 863 | fun | `DebugCommandParser.parseLocale` | parse · locale · 解析 · 界面语言 · DebugCommandParser · debug | 解析 `locale [zh\|en\|status]`（界面语言）。 |
-| 890 | fun | `DebugCommandParser.parsePreset` | parse · preset · 解析 · 画质预设 · DebugCommandParser · debug | 解析 `preset [flow\|standard\|fine\|status]`（画质预设）。 |
-| 917 | fun | `DebugCommandParser.parseMoon` | parse · moon · 解析 · 半角 · 卫星下标 · DebugCommandParser · debug | 解析 `moon <半角°> [卫星下标]`（[DebugCommand.PlaceNearMoon]）。 |
-| 945 | fun | `DebugCommandParser.parseStar` | parse · star · DebugCommandParser · debug |  |
-| 956 | fun | `DebugCommandParser.parseArrival` | parse · arrival · DebugCommandParser · debug |  |
-| 974 | fun | `DebugCommandParser.parseTier` | parse · tier · DebugCommandParser · debug |  |
-| 1036 | fun | `DebugCommandParser.parseShipOps` | parse · ship · ops · 档位 · DebugCommandParser · debug | `shipops [status]` / `shipops tier <档位>` / `shipops abort`：… |
-| 1082 | fun | `DebugCommandParser.parseTarget` | parse · target · 名称 · 按名字找目标 · 锁定 · 解算夹角 · DebugCommandParser · debug | `target find\|lock\|angle <名称\|id>`：按名字找目标 / 锁定 / 解算夹角。 |
-| 1124 | fun | `DebugCommandParser.resolveTierName` | resolve · tier · name · 档位名解析成枚举 · 先查 · 别名 · 查枚举英文名 · DebugCommandParser · debug | 把档位名解析成枚举：先查"玩家会打错的那几个"别名，再查枚举英文名。 |
-| 1155 | fun | `DebugCommandParser.parseWarp` | parse · warp · 目标 · 绕过平板点击 · 直接锁定星图目标 · DebugCommandParser · debug | `warp lock <目标id>`：绕过平板点击，直接锁定星图目标。 |
-| 1169 | fun | `DebugCommandParser.parseLever` | parse · lever · DebugCommandParser · debug |  |
-| 1178 | fun | `DebugCommandParser.parseTurn` | parse · turn · DebugCommandParser · debug |  |
-| 1196 | fun | `DebugCommandParser.parseFace` | parse · face · DebugCommandParser · debug |  |
-| 1237 | fun | `DebugCommandParser.parseFaceViaWindow` | parse · face · via · window · DebugCommandParser · debug | `face window body [下标]` / `face window star`：把**面积最大舷窗的窗外法线… |
-| 1273 | fun | `DebugCommandParser.parsePanel` | parse · panel · 默认窗口 · 首页 · 收起 · 恢复 · DebugCommandParser · debug | `panel hide\|show`：默认窗口（2D 首页）的收起 / 恢复。 |
-| 1296 | fun | `DebugCommandParser.parseTablet` | parse · tablet · 平板 · DebugCommandParser · debug | `tablet ...`：平板（Stage 里那块面板）的可见性与控制模拟。 |
-| 1354 | fun | `DebugCommandParser.parseHud` | parse · hud · 虚拟信 · DebugCommandParser · debug | `hud [show\|hide\|expand\|collapse\|toggle\|azimuth\|status]`：虚拟信… |
-| 1434 | fun | `DebugCommandParser.parseNav` | parse · nav · 导航球 · 第三层虚拟数据 · DebugCommandParser · debug | `nav [status\|radius\|anchor ...]`：导航球（第三层虚拟数据）。 |
-| 1522 | fun | `DebugCommandParser.parseNavTarget` | parse · nav · target · 目标标记 · 指向箭头 · 光点 · 见范围预览圆 · 调试入口 · DebugCommandParser · debug | `nav target ...`：目标标记（指向箭头 / 光点 / 可见范围预览圆）的调试入口。 |
-| 1565 | fun | `DebugCommandParser.parseNavFace` | parse · nav · face · DebugCommandParser · debug | `nav face window`：锚点机头对齐面积最大舷窗的窗外法线。 |
-| 1588 | fun | `DebugCommandParser.parsePorthole` | parse · porthole · 打一行 · DebugCommandParser · debug | `porthole side`：打一行"每扇窗从哪一侧看、当前显示窗面还是背面玻璃"。 |
-| 1611 | fun | `DebugCommandParser.parsePortholeList` | parse · porthole · list · 读清单 · 不接受任何参数 · DebugCommandParser · debug | `porthole list`：只读清单，不接受任何参数。 |
-| 1617 | fun | `DebugCommandParser.parsePortholeSave` | parse · porthole · save · 立刻落盘 · 不接受任何参数 · DebugCommandParser · debug | `porthole save`：立刻落盘，不接受任何参数。 |
-| 1623 | fun | `DebugCommandParser.parsePortholeUndo` | parse · porthole · undo · 撤销一步编辑 · 不接受任何参数 · DebugCommandParser · debug | `porthole undo`：撤销一步编辑，不接受任何参数。 |
-| 1629 | fun | `DebugCommandParser.parsePortholeRedo` | parse · porthole · redo · 不接受任何参数 · DebugCommandParser · debug | `porthole redo`：重做一步被撤销的编辑，不接受任何参数。 |
-| 1641 | fun | `DebugCommandParser.parsePortholeStack` | parse · porthole · stack · 连续 · 叠加一块 · DebugCommandParser · debug | `porthole stack <n>`：连续"叠加一块" n 次（n = 1..[MAX_PORTHOLE_STAC… |
-| 1654 | fun | `DebugCommandParser.parsePortholeClearSave` | parse · porthole · clear · save · 清掉落盘布置 · 不接受任何参数 · DebugCommandParser · debug | `porthole clear`：清掉落盘布置，不接受任何参数。 |
-| 1665 | fun | `DebugCommandParser.parsePortholeMove` | parse · porthole · move · 沿墙面平移一扇窗 · DebugCommandParser · debug | `porthole move <id> <dx米> <dy米>`：沿墙面平移一扇窗。 |
-| 1692 | fun | `DebugCommandParser.parsePortholeAttach` | parse · porthole · attach · DebugCommandParser · debug | `porthole attach <id> <front\|back\|left\|right\|floor\|ceiling>… |
-| 1710 | fun | `DebugCommandParser.parsePortholeDelete` | parse · porthole · delete · 删除一扇窗 · 真实窗 · DebugCommandParser · debug | `porthole delete <id>`：删除一扇窗（真实窗也可以）。 |
-| 1721 | fun | `DebugCommandParser.parsePortholeId` | parse · porthole · 舷窗 · 解析 · DebugCommandParser · debug | 舷窗 id 解析：必须是正整数（0 / 负数只可能是输错）。 |
-| 1734 | fun | `DebugCommandParser.parseRoom` | parse · room · 缺口 · DebugCommandParser · debug | `room [status\|surfaces\|retry\|demo]`：房间扫描的读数与两条恢复动作（缺口 #3）， … |
-| 1767 | fun | `DebugCommandParser.parsePortholeForce` | parse · porthole · force · 调试 · DebugCommandParser · debug | `porthole force <auto\|room\|back>`：强制窗面按某一侧渲染（调试用）。 |
-| 1789 | fun | `DebugCommandParser.parsePortholeSide` | parse · porthole · side · DebugCommandParser · debug | `porthole side` / `porthole side <back\|room> [米]` / `portho… |
-| 1843 | fun | `DebugCommandParser.parseStarMap` | parse · star · map · DebugCommandParser · debug | `starmap ...`：舱内那张全息沙盘的读数与调试操作。 |
-| 1977 | fun | `DebugCommandParser.parseHologram` | parse · hologram · DebugCommandParser · debug | `hologram [status]` / `hologram center\|view` / `hologram de… |
-| 2013 | fun | `DebugCommandParser.parseLandingMode` | parse · landing · mode · 解析 · DebugCommandParser · debug | 解析 `landing [status\|start\|cancel]`（[DebugCommand.StartLandi… |
-| 2050 | fun | `DebugCommandParser.parseLandingHover` | parse · landing · hover · 取证悬停 · 入口 · DebugCommandParser · debug | `landing hover <米>`：取证悬停（`P2-B4` 的 A/B 入口）。 |
-| 2089 | fun | `DebugCommandParser.parseRoute` | parse · route · DebugCommandParser · debug | `route [status]` / `route draft` / `route add\|remove\|clear`… |
-| 2161 | fun | `DebugCommandParser.parseNavAim` | parse · nav · aim · DebugCommandParser · debug |  |
-| 2197 | fun | `DebugCommandParser.parseNavAnchor` | parse · nav · anchor · 飞船标定物 · 球心 · 调试操作 · DebugCommandParser · debug | `nav anchor ...`：飞船标定物（球心）的调试操作。 |
-| 2282 | fun | `DebugCommandParser.parseGalaxyProbe` | parse · galaxy · probe · 星系 · 截图 · DebugCommandParser · debug | `galaxy model [on\|off]`：星系 3D 模型探针的显隐（截图 A/B 用）。 |
-| 2358 | fun | `DebugCommandParser.parseSurfaceWorld` | parse · surface · world · DebugCommandParser · debug | `surface world [terrain\|dome\|cloud\|ship\|indicator\|sun\|env] … |
-| 2477 | fun | `DebugCommandParser.parseAvatar` | parse · avatar · 地表移 · DebugCommandParser · debug | `avatar aim <米>` / `avatar aim clear` / `avatar status`：地表移… |
-| 2539 | fun | `DebugCommandParser.parseAvatarBody` | parse · avatar · body · 形象本体显隐 · 第三人称 · 取证 · DebugCommandParser · debug | `avatar body <on\|off>`：形象本体显隐（第三人称 A/B 取证）。 |
-| 2560 | fun | `DebugCommandParser.parseAvatarStick` | parse · avatar · stick · 摇杆读数 · 伪造 · DebugCommandParser · debug | `avatar stick <0…1> [yaw°]`：伪造**摇杆读数**（不是摆位）。 |
-| 2601 | fun | `DebugCommandParser.parseAvatarLamp` | parse · avatar · lamp · 随身隐形光源 · DebugCommandParser · debug | `avatar lamp on\|off` / `avatar lamp intensity <f>`：随身隐形光源。 |
-| 2637 | fun | `DebugCommandParser.parseAvatarProbeHold` | parse · avatar · probe · hold · 按指定骨 · DebugCommandParser · debug | `avatar probe hold <骨> <度>`：按指定骨 / 角度布下跨帧保持探针。 |
-| 2665 | fun | `DebugCommandParser.parseSurfaceArgs` | parse · surface · args · DebugCommandParser · debug |  |
-| 2803 | fun | `DebugCommandParser.parseSurfaceDepth` | parse · surface · depth · DebugCommandParser · debug | `surface depth [on\|off]` / `surface depth <米> [behind] [roo… |
-| 2923 | fun | `DebugCommandParser.parseSurfaceMillimeter` | parse · surface · millimeter · 余弦 · 毫弧度 · DebugCommandParser · debug | `surface mm [distance <米>] [cos <余弦>] [angle <毫弧度>] [gap]`：… |
-| 3039 | fun | `DebugCommandParser.parseSurfacePin` | parse · surface · pin · DebugCommandParser · debug | `surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slo… |
-| 3138 | fun | `DebugCommandParser.parseSurfaceAttitude` | parse · surface · attitude · 航向 · 俯仰 · 翻滚 · DebugCommandParser · debug | `surface attitude <航向°> <俯仰°> [翻滚°]`：解算并执行天体表面姿态。 |
-| 3175 | fun | `DebugCommandParser.parseGalaxyDiskShader` | parse · galaxy · disk · shader · 底盘着 · DebugCommandParser · debug | `galaxy disk [blend <add\|opaque\|alpha>] [debug <0-10>]`：底盘着… |
-| 3216 | fun | `DebugCommandParser.parseGalaxyDistanceChart` | parse · galaxy · distance · chart · 距离 · 距离测试图 · 探针 · DebugCommandParser · debug | `galaxy chart [on\|off]` / `galaxy chart <距离…>`：距离测试图（P0 探针）。 |
-| 3253 | fun | `DebugCommandParser.parseGalaxySky` | parse · galaxy · sky · 星系 · 烘一次内部天图 · DebugCommandParser · debug | `galaxy sky [星系id]`：只烘一次内部天图，返回耗时与锚点读数。 |
-| 3266 | fun | `DebugCommandParser.parseSky` | parse · sky · DebugCommandParser · debug | `sky follow status`：只读地打一行天球跟随状态。 |
-| 3322 | fun | `DebugCommandParser.parseShear` | parse · shear · 红移 · DebugCommandParser · debug | `shear curtain <normal\|flip>`：把红移 / 蓝移水幕相对航向翻 180°。 |
-| 3356 | fun | `DebugCommandParser.parseGalaxyApproach` | parse · galaxy · approach · DebugCommandParser · debug |  |
-| 3386 | fun | `DebugCommandParser.parseGalaxyBoundary` | parse · galaxy · boundary · 盘外边界 · 产品触发条件 · DebugCommandParser · debug | `galaxy boundary [status\|cross]`：盘外边界（需求 1b 的产品触发条件）。 |
-| 3413 | fun | `DebugCommandParser.parseGalaxyDeparture` | parse · galaxy · departure · 星系 · 倍率 · DebugCommandParser · debug | `galaxy leave [星系id] [倍率] [hold <秒>]` / `galaxy leave off`：… |
-| 3468 | fun | `DebugCommandParser.parseHudRay` | parse · hud · ray · 调试用 · 方位 · 仰角 · 调试 · DebugCommandParser · debug | `hud ray <方位°> <仰角°>` / `hud ray off`：注入一条假的手柄射线（**调试用**）。 |
-| 3505 | fun | `DebugCommandParser.parseHudAngle` | parse · hud · angle · 解析 · 子指令 · DebugCommandParser · debug | 解析 `hud <子指令> <度>`（方位角与仰角共用）。 |
-| 3522 | fun | `DebugCommandParser.parseTabletPage` | parse · tablet · page · DebugCommandParser · debug |  |
-| 3543 | fun | `DebugCommandParser.parseTabletAxis` | parse · tablet · axis · DebugCommandParser · debug |  |
-| 3574 | fun | `DebugCommandParser.rejectExtraArgs` | reject · extra · args · DebugCommandParser · debug | 不接受参数的动词：多给一个词就是拼错了，直接报错而不是默默忽略。 |
+| 216 | fun | `DebugCommandParser.parse` | parse · 解析一条指令文本 · DebugCommandParser · debug | 解析一条指令文本。 |
+| 293 | fun | `DebugCommandParser.parseDiscAtlas` | parse · disc · atlas · DebugCommandParser · debug | `disc` / `disc atlas`：T0 圆面图集的每槽统计（只读）。 |
+| 317 | fun | `DebugCommandParser.parseTraceLog` | parse · trace · log · 通道 · DebugCommandParser · debug | `log` / `log on\|off\|status\|reset\|all\|only <通道>`：飞行追踪日志的开关、读… |
+| 365 | fun | `DebugCommandParser.traceChannelTokens` | trace · channel · tokens · 追踪通道令牌 · 一一 · DebugCommandParser · debug | 可用的追踪通道令牌（与 [com.spacetraveler.trace.TraceChannel] 一一对应）。 |
+| 377 | fun | `DebugCommandParser.parseLight` | parse · light · DebugCommandParser · debug | `light` / `light status` / `light intensity <0..8\|auto>` / … |
+| 450 | fun | `DebugCommandParser.parseResource` | parse · resource · DebugCommandParser · debug | `res` / `res status` / `res reset`：本进程资源读数的查询与清零。 |
+| 477 | fun | `DebugCommandParser.parseVirtual` | parse · virtual · 开启虚拟天体 · 调试 · 无参数 · 打一行读数 · DebugCommandParser · debug | `virtual` / `virtual on\|off`：拨「开启虚拟天体」（调试用），无参数 = 打一行读数。 |
+| 510 | fun | `DebugCommandParser.parseRender` | parse · render · DebugCommandParser · debug | `render tier` / `render tier force <a\|b\|c\|auto>` / `render … |
+| 565 | fun | `DebugCommandParser.parseRenderTiers` | parse · render · tiers · 渲染分级 · DebugCommandParser · debug | `render tiers` / `render tiers on\|off\|auto`：**渲染分级**（不是窗口活跃… |
+| 590 | fun | `DebugCommandParser.parseRenderGaze` | parse · render · gaze · 半角 · DebugCommandParser · debug | `render gaze` / `render gaze on\|off` / `render gaze <半角>`：注… |
+| 624 | fun | `DebugCommandParser.parseRenderTrust` | parse · render · trust · 调试用 · 注入一次 · 眼位不可信 · 调试 · DebugCommandParser · debug | `render trust drop\|ok`：注入一次"眼位不可信"（**调试用**）。 |
+| 640 | fun | `DebugCommandParser.parsePlanet` | parse · planet · DebugCommandParser · debug |  |
+| 679 | fun | `DebugCommandParser.parseLand` | parse · land · 解析 · 高度 · 行星下标 · 纬度 · 经度 · DebugCommandParser · debug | 解析 `land <高度m> [行星下标] [纬度] [经度]`（[DebugCommand.PlaceAtSurfa… |
+| 757 | fun | `DebugCommandParser.parseSun` | parse · sun · 解析 · DebugCommandParser · debug | 解析 `sun phase <度>\|auto`（[DebugCommand.SetSunPhase]）。 |
+| 798 | fun | `DebugCommandParser.parseRelief` | parse · relief · 解析 · 标识 · DebugCommandParser · debug | 解析 `relief <标识>`（[DebugCommand.SetTerrainRelief]）。 |
+| 839 | fun | `DebugCommandParser.parseHorizon` | parse · horizon · 解析 · DebugCommandParser · debug | 解析 `horizon [0..90\|off\|bake\|status]`（[DebugCommand.SetTerra… |
+| 874 | fun | `DebugCommandParser.parseRing` | parse · ring · 解析 · DebugCommandParser · debug | 解析 `ring [status]` 与 `ring horizon <on\|off>`。 |
+| 909 | fun | `DebugCommandParser.parseTextScale` | parse · text · scale · 解析 · 平板字号 · DebugCommandParser · debug | 解析 `textscale [small\|standard\|large\|status]`（平板字号）。 |
+| 937 | fun | `DebugCommandParser.parseLocale` | parse · locale · 解析 · 界面语言 · DebugCommandParser · debug | 解析 `locale [zh\|en\|status]`（界面语言）。 |
+| 964 | fun | `DebugCommandParser.parsePreset` | parse · preset · 解析 · 画质预设 · DebugCommandParser · debug | 解析 `preset [flow\|standard\|fine\|status]`（画质预设）。 |
+| 991 | fun | `DebugCommandParser.parseMoon` | parse · moon · 解析 · 半角 · 卫星下标 · DebugCommandParser · debug | 解析 `moon <半角°> [卫星下标]`（[DebugCommand.PlaceNearMoon]）。 |
+| 1019 | fun | `DebugCommandParser.parseStar` | parse · star · DebugCommandParser · debug |  |
+| 1035 | fun | `DebugCommandParser.parseArrival` | parse · arrival · DebugCommandParser · debug |  |
+| 1053 | fun | `DebugCommandParser.parseTier` | parse · tier · DebugCommandParser · debug |  |
+| 1115 | fun | `DebugCommandParser.parseShipOps` | parse · ship · ops · 档位 · DebugCommandParser · debug | `shipops [status]` / `shipops tier <档位>` / `shipops abort`：… |
+| 1161 | fun | `DebugCommandParser.parseTarget` | parse · target · 名称 · 按名字找目标 · 锁定 · 解算夹角 · DebugCommandParser · debug | `target find\|lock\|angle <名称\|id>`：按名字找目标 / 锁定 / 解算夹角。 |
+| 1203 | fun | `DebugCommandParser.resolveTierName` | resolve · tier · name · 档位名解析成枚举 · 先查 · 别名 · 查枚举英文名 · DebugCommandParser · debug | 把档位名解析成枚举：先查"玩家会打错的那几个"别名，再查枚举英文名。 |
+| 1234 | fun | `DebugCommandParser.parseWarp` | parse · warp · 目标 · 绕过平板点击 · 直接锁定星图目标 · DebugCommandParser · debug | `warp lock <目标id>`：绕过平板点击，直接锁定星图目标。 |
+| 1248 | fun | `DebugCommandParser.parseLever` | parse · lever · DebugCommandParser · debug |  |
+| 1257 | fun | `DebugCommandParser.parseTurn` | parse · turn · DebugCommandParser · debug |  |
+| 1275 | fun | `DebugCommandParser.parseFace` | parse · face · DebugCommandParser · debug |  |
+| 1316 | fun | `DebugCommandParser.parseFaceViaWindow` | parse · face · via · window · DebugCommandParser · debug | `face window body [下标]` / `face window star`：把**面积最大舷窗的窗外法线… |
+| 1352 | fun | `DebugCommandParser.parsePanel` | parse · panel · 默认窗口 · 首页 · 收起 · 恢复 · DebugCommandParser · debug | `panel hide\|show`：默认窗口（2D 首页）的收起 / 恢复。 |
+| 1375 | fun | `DebugCommandParser.parseTablet` | parse · tablet · 平板 · DebugCommandParser · debug | `tablet ...`：平板（Stage 里那块面板）的可见性与控制模拟。 |
+| 1433 | fun | `DebugCommandParser.parseHud` | parse · hud · 虚拟信 · DebugCommandParser · debug | `hud [show\|hide\|expand\|collapse\|toggle\|azimuth\|status]`：虚拟信… |
+| 1513 | fun | `DebugCommandParser.parseNav` | parse · nav · 导航球 · 第三层虚拟数据 · DebugCommandParser · debug | `nav [status\|radius\|anchor ...]`：导航球（第三层虚拟数据）。 |
+| 1606 | fun | `DebugCommandParser.parseNavTarget` | parse · nav · target · 目标标记 · 指向箭头 · 光点 · 见范围预览圆 · 调试入口 · DebugCommandParser · debug | `nav target ...`：目标标记（指向箭头 / 光点 / 可见范围预览圆）的调试入口。 |
+| 1649 | fun | `DebugCommandParser.parseNavFace` | parse · nav · face · DebugCommandParser · debug | `nav face window`：锚点机头对齐面积最大舷窗的窗外法线。 |
+| 1672 | fun | `DebugCommandParser.parsePorthole` | parse · porthole · 打一行 · DebugCommandParser · debug | `porthole side`：打一行"每扇窗从哪一侧看、当前显示窗面还是背面玻璃"。 |
+| 1695 | fun | `DebugCommandParser.parsePortholeList` | parse · porthole · list · 读清单 · 不接受任何参数 · DebugCommandParser · debug | `porthole list`：只读清单，不接受任何参数。 |
+| 1701 | fun | `DebugCommandParser.parsePortholeSave` | parse · porthole · save · 立刻落盘 · 不接受任何参数 · DebugCommandParser · debug | `porthole save`：立刻落盘，不接受任何参数。 |
+| 1707 | fun | `DebugCommandParser.parsePortholeUndo` | parse · porthole · undo · 撤销一步编辑 · 不接受任何参数 · DebugCommandParser · debug | `porthole undo`：撤销一步编辑，不接受任何参数。 |
+| 1713 | fun | `DebugCommandParser.parsePortholeRedo` | parse · porthole · redo · 不接受任何参数 · DebugCommandParser · debug | `porthole redo`：重做一步被撤销的编辑，不接受任何参数。 |
+| 1725 | fun | `DebugCommandParser.parsePortholeStack` | parse · porthole · stack · 连续 · 叠加一块 · DebugCommandParser · debug | `porthole stack <n>`：连续"叠加一块" n 次（n = 1..[MAX_PORTHOLE_STAC… |
+| 1738 | fun | `DebugCommandParser.parsePortholeClearSave` | parse · porthole · clear · save · 清掉落盘布置 · 不接受任何参数 · DebugCommandParser · debug | `porthole clear`：清掉落盘布置，不接受任何参数。 |
+| 1749 | fun | `DebugCommandParser.parsePortholeMove` | parse · porthole · move · 沿墙面平移一扇窗 · DebugCommandParser · debug | `porthole move <id> <dx米> <dy米>`：沿墙面平移一扇窗。 |
+| 1776 | fun | `DebugCommandParser.parsePortholeAttach` | parse · porthole · attach · DebugCommandParser · debug | `porthole attach <id> <front\|back\|left\|right\|floor\|ceiling>… |
+| 1794 | fun | `DebugCommandParser.parsePortholeDelete` | parse · porthole · delete · 删除一扇窗 · 真实窗 · DebugCommandParser · debug | `porthole delete <id>`：删除一扇窗（真实窗也可以）。 |
+| 1805 | fun | `DebugCommandParser.parsePortholeId` | parse · porthole · 舷窗 · 解析 · DebugCommandParser · debug | 舷窗 id 解析：必须是正整数（0 / 负数只可能是输错）。 |
+| 1818 | fun | `DebugCommandParser.parseRoom` | parse · room · 缺口 · DebugCommandParser · debug | `room [status\|surfaces\|retry\|demo]`：房间扫描的读数与两条恢复动作（缺口 #3）， … |
+| 1851 | fun | `DebugCommandParser.parsePortholeForce` | parse · porthole · force · 调试 · DebugCommandParser · debug | `porthole force <auto\|room\|back>`：强制窗面按某一侧渲染（调试用）。 |
+| 1873 | fun | `DebugCommandParser.parsePortholeSide` | parse · porthole · side · DebugCommandParser · debug | `porthole side` / `porthole side <back\|room> [米]` / `portho… |
+| 1927 | fun | `DebugCommandParser.parseStarMap` | parse · star · map · DebugCommandParser · debug | `starmap ...`：舱内那张全息沙盘的读数与调试操作。 |
+| 2061 | fun | `DebugCommandParser.parseHologram` | parse · hologram · DebugCommandParser · debug | `hologram [status]` / `hologram center\|view` / `hologram de… |
+| 2097 | fun | `DebugCommandParser.parseLandingMode` | parse · landing · mode · 解析 · DebugCommandParser · debug | 解析 `landing [status\|start\|cancel]`（[DebugCommand.StartLandi… |
+| 2134 | fun | `DebugCommandParser.parseLandingHover` | parse · landing · hover · 取证悬停 · 入口 · DebugCommandParser · debug | `landing hover <米>`：取证悬停（`P2-B4` 的 A/B 入口）。 |
+| 2173 | fun | `DebugCommandParser.parseRoute` | parse · route · DebugCommandParser · debug | `route [status]` / `route draft` / `route add\|remove\|clear`… |
+| 2245 | fun | `DebugCommandParser.parseNavAim` | parse · nav · aim · DebugCommandParser · debug |  |
+| 2281 | fun | `DebugCommandParser.parseNavAnchor` | parse · nav · anchor · 飞船标定物 · 球心 · 调试操作 · DebugCommandParser · debug | `nav anchor ...`：飞船标定物（球心）的调试操作。 |
+| 2366 | fun | `DebugCommandParser.parseGalaxyProbe` | parse · galaxy · probe · 星系 · 截图 · DebugCommandParser · debug | `galaxy model [on\|off]`：星系 3D 模型探针的显隐（截图 A/B 用）。 |
+| 2442 | fun | `DebugCommandParser.parseSurfaceWorld` | parse · surface · world · DebugCommandParser · debug | `surface world [terrain\|dome\|cloud\|ship\|indicator\|sun\|env] … |
+| 2561 | fun | `DebugCommandParser.parseAvatar` | parse · avatar · 地表移 · DebugCommandParser · debug | `avatar aim <米>` / `avatar aim clear` / `avatar status`：地表移… |
+| 2623 | fun | `DebugCommandParser.parseAvatarBody` | parse · avatar · body · 形象本体显隐 · 第三人称 · 取证 · DebugCommandParser · debug | `avatar body <on\|off>`：形象本体显隐（第三人称 A/B 取证）。 |
+| 2644 | fun | `DebugCommandParser.parseAvatarStick` | parse · avatar · stick · 摇杆读数 · 伪造 · DebugCommandParser · debug | `avatar stick <0…1> [yaw°]`：伪造**摇杆读数**（不是摆位）。 |
+| 2685 | fun | `DebugCommandParser.parseAvatarLamp` | parse · avatar · lamp · 随身隐形光源 · DebugCommandParser · debug | `avatar lamp on\|off` / `avatar lamp intensity <f>`：随身隐形光源。 |
+| 2721 | fun | `DebugCommandParser.parseAvatarProbeHold` | parse · avatar · probe · hold · 按指定骨 · DebugCommandParser · debug | `avatar probe hold <骨> <度>`：按指定骨 / 角度布下跨帧保持探针。 |
+| 2749 | fun | `DebugCommandParser.parseSurfaceArgs` | parse · surface · args · DebugCommandParser · debug |  |
+| 2887 | fun | `DebugCommandParser.parseSurfaceDepth` | parse · surface · depth · DebugCommandParser · debug | `surface depth [on\|off]` / `surface depth <米> [behind] [roo… |
+| 3007 | fun | `DebugCommandParser.parseSurfaceMillimeter` | parse · surface · millimeter · 余弦 · 毫弧度 · DebugCommandParser · debug | `surface mm [distance <米>] [cos <余弦>] [angle <毫弧度>] [gap]`：… |
+| 3123 | fun | `DebugCommandParser.parseSurfacePin` | parse · surface · pin · DebugCommandParser · debug | `surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slo… |
+| 3222 | fun | `DebugCommandParser.parseSurfaceAttitude` | parse · surface · attitude · 航向 · 俯仰 · 翻滚 · DebugCommandParser · debug | `surface attitude <航向°> <俯仰°> [翻滚°]`：解算并执行天体表面姿态。 |
+| 3259 | fun | `DebugCommandParser.parseGalaxyDiskShader` | parse · galaxy · disk · shader · 底盘着 · DebugCommandParser · debug | `galaxy disk [blend <add\|opaque\|alpha>] [debug <0-10>]`：底盘着… |
+| 3300 | fun | `DebugCommandParser.parseGalaxyDistanceChart` | parse · galaxy · distance · chart · 距离 · 距离测试图 · 探针 · DebugCommandParser · debug | `galaxy chart [on\|off]` / `galaxy chart <距离…>`：距离测试图（P0 探针）。 |
+| 3337 | fun | `DebugCommandParser.parseGalaxySky` | parse · galaxy · sky · 星系 · 烘一次内部天图 · DebugCommandParser · debug | `galaxy sky [星系id]`：只烘一次内部天图，返回耗时与锚点读数。 |
+| 3350 | fun | `DebugCommandParser.parseSky` | parse · sky · DebugCommandParser · debug | `sky follow status`：只读地打一行天球跟随状态。 |
+| 3406 | fun | `DebugCommandParser.parseShear` | parse · shear · 红移 · DebugCommandParser · debug | `shear curtain <normal\|flip>`：把红移 / 蓝移水幕相对航向翻 180°。 |
+| 3440 | fun | `DebugCommandParser.parseGalaxyApproach` | parse · galaxy · approach · DebugCommandParser · debug |  |
+| 3470 | fun | `DebugCommandParser.parseGalaxyBoundary` | parse · galaxy · boundary · 盘外边界 · 产品触发条件 · DebugCommandParser · debug | `galaxy boundary [status\|cross]`：盘外边界（需求 1b 的产品触发条件）。 |
+| 3497 | fun | `DebugCommandParser.parseGalaxyDeparture` | parse · galaxy · departure · 星系 · 倍率 · DebugCommandParser · debug | `galaxy leave [星系id] [倍率] [hold <秒>]` / `galaxy leave off`：… |
+| 3552 | fun | `DebugCommandParser.parseHudRay` | parse · hud · ray · 调试用 · 方位 · 仰角 · 调试 · DebugCommandParser · debug | `hud ray <方位°> <仰角°>` / `hud ray off`：注入一条假的手柄射线（**调试用**）。 |
+| 3589 | fun | `DebugCommandParser.parseHudAngle` | parse · hud · angle · 解析 · 子指令 · DebugCommandParser · debug | 解析 `hud <子指令> <度>`（方位角与仰角共用）。 |
+| 3606 | fun | `DebugCommandParser.parseTabletPage` | parse · tablet · page · DebugCommandParser · debug |  |
+| 3627 | fun | `DebugCommandParser.parseTabletAxis` | parse · tablet · axis · DebugCommandParser · debug |  |
+| 3658 | fun | `DebugCommandParser.rejectExtraArgs` | reject · extra · args · DebugCommandParser · debug | 不接受参数的动词：多给一个词就是拼错了，直接报错而不是默默忽略。 |
+| 3799 | fun | `DebugCommandParser.tokenize` | tokenize · 成对引号 · 按空白分词 · DebugCommandParser · debug | 按空白分词，但允许用**成对引号**把含空格的参数包成一个 token。 |
 
 ### `DebugCommandServer.kt`
 
@@ -2037,36 +2196,36 @@
 | 274 | val | `DEBUG_TABLET_START_IN_FLIGHT` | debug · tablet · start · flight | 房间扫完后直接把平板停在驾驶台页面。 |
 | 285 | val | `DEBUG_WARP_AIM_TARGET` | debug · warp · aim · target | 开局把船头直接对准最近的一个星系团目标。 |
 | 315 | val | `DEBUG_START_IN_FRONT_OF_STAR` | debug · start · front · star · 一颗主序星的正前方 · 距离 | 开局把飞船直接摆在**一颗主序星的正前方**（船头对准该星，距离 * [DEBUG_STAR_VIEW_DISTANC… |
-| 339 | val | `DEBUG_START_IN_FRONT_OF_COMPACT` | debug · start · front · compact · 一个致密中心天体（黑洞 / 中子星）的正前方 · 一个致密中心天体 · 黑洞 · 子星 · 正前方 | 开局把飞船摆在**一个致密中心天体（黑洞 / 中子星）的正前方**，并把该行星系的天体挂到窗外。 |
-| 348 | val | `DEBUG_COMPACT_SYSTEM_ID_PREFIX` | debug · compact · system · prefix · 系统 | [DEBUG_START_IN_FRONT_OF_COMPACT] 的系统 id 前缀。 |
-| 371 | val | `DEBUG_START_NEAR_PLANET` | debug · start · near · planet · 某个行星的近旁 · 超巡档 · 起步 · 阶段 · 验收入口 | 开局把飞船摆在**某个行星的近旁**，并以**超巡档**起步（阶段 V 的验收入口）。 |
-| 388 | val | `DEBUG_PLANET_VIEW_HALF_ANGLE_DEG` | debug · planet · view · half · angle · deg · 起始半角 | [DEBUG_START_NEAR_PLANET] 的起始半角（度）。 |
-| 409 | val | `DEBUG_START_NEAR_STAR` | debug · start · near · star · 主星表面刷回高度的正前方 · 超巡档起步 | 开局把飞船摆在**主星表面刷回高度的正前方**，以超巡档起步。 |
-| 425 | val | `DEBUG_STAR_VIEW_DISTANCE_AU` | debug · star · view · distance · 观测距离 | [DEBUG_START_IN_FRONT_OF_STAR] 的观测距离（AU）。 |
-| 433 | val | `DEBUG_STAR_SYSTEM_ID_PREFIX` | debug · star · system · prefix · 系统 | [DEBUG_START_IN_FRONT_OF_STAR] 的系统 id 前缀。 |
-| 441 | val | `DEBUG_SENSE_PROBES` | debug · sense · probes · 平面 · 网格 · 手柄 · 材质四项 | 空间感知能力探针总开关（平面 / 网格 / 手柄 / Portal 材质四项）。 |
-| 444 | val | `DEBUG_TABLET_ATTACHMENT_PROBE` | debug · tablet · attachment · probe · 验证 · 挂到自定义 · 实体 | 平板挂载能力探针（R2）：验证 `AttachmentPanel` 能否挂到自定义 mesh 的 Stage 实体上。 |
-| 454 | val | `DEBUG_STAR_DUST_LOG` | debug · star · dust · log · 星尘层状态日志 · 打一行 · 活动度 · 拖尾长度 · 亮度 · 回收数 | 星尘层状态日志：每 2 s 打一行"活动度 / 拖尾长度 / 亮度 / 回收数 / 换网格次数"。 |
-| 466 | val | `DEBUG_STAR_DUST_RED_PROBE` | debug · star · dust · red · probe · 临时排查用，产品构建必须为 false · 星尘材质红色探针 · 产品构建必须 | 星尘材质红色探针（**临时排查用，产品构建必须为 false**）。 |
-| 475 | val | `DEBUG_FLIGHT_INPUT_LOG` | debug · flight · input · log · 控件输入日志 · 打一行 · 翻滚 · 推力杆位置 | 控件输入日志：每 0.5 s 打一行"两个轮盘的轴值 / 翻滚 / 推力杆位置 / 由它算出的前后输入"。 |
-| 484 | val | `DEBUG_RESOURCE_POOL_PROBE` | debug · resource · pool · probe | 空间渲染资源池探针（R5）：测 `TextureResource.close()` / `MeshResource.c… |
-| 487 | val | `DEBUG_PORTAL_SHAPE_PROBE` | debug · portal · shape · probe · 验证 | Portal 非凸多面能力探针（R1）：验证 Portal 能否挂在自定义轮廓的 mesh 上。 |
-| 495 | val | `DEBUG_PORTAL_SHARE_WORLD_PROBE` | debug · portal · share · world · probe · 两块 Portal 共用同一个世界 · 探针 · 两块 · 决定后续 · 个世界合成 | ADR-0017 探针 A：**两块 Portal 共用同一个世界**（决定后续能否把 6 个世界合成 1 个）。 |
-| 503 | val | `DEBUG_PORTAL_DISJOINT_MASK_PROBE` | debug · portal · disjoint · mask · probe · 多岛窗面 · 探针 | ADR-0017 探针 B：**多岛窗面**（一块窗面网格里两个互不相连的方块）。 |
-| 520 | val | `DEBUG_SKY_BACKDROP_DEMO` | debug · sky · backdrop · demo · 背景切换 · 闪光遮挡 · 演示 · 开局 · 自动发起一次切换 | 背景切换（闪光遮挡）演示：开局 [SKY_SWAP_DEMO_DELAY_SECONDS] 秒后**自动发起一次切换*… |
-| 539 | val | `DEBUG_VOID_SKY_DEMO` | debug · void · sky · demo · 最近的那个星系团 · 虚空档演示 · 开局 · 强制切到虚空档 · 纯黑底 · 团成员星系 | 虚空档演示：开局把**最近的那个星系团**当作"所在团"，强制切到虚空档（纯黑底 + * 团成员星系 + 深空层增亮）。 |
-| 558 | val | `DEBUG_PROCEDURAL_SKY_DEMO` | debug · procedural · sky · demo · 第一个不是银河系的星系 · 程序化档演示 · 开局挑 · 强制切到程序化档 · 现场烘一张天图 | 程序化档演示：开局挑**第一个不是银河系的星系**，强制切到程序化档（现场烘一张天图）。 |
-| 578 | val | `DEBUG_APPROACH_DEMO` | debug · approach · demo · 退到起点 · 抵达逼近 · 阶段 · 演示 · 走一遍 | 抵达逼近（阶段 E）演示：开局先让窗外那颗调试恒星**退到起点**，0.5 s 后再走一遍 * 真实的抵近动画，并每 … |
-| 581 | val | `DEBUG_MESH_REBUILD_PROBE` | debug · mesh · rebuild · probe · 编辑期反复重建 | 编辑期反复重建 `MeshResource` 的开销与释放探针（R3）。 |
-| 595 | val | `DEBUG_TERRAIN_BUDGET_PROBE` | debug · terrain · budget · probe · 资源预算 · 探针 · 地形网格 | S0 探针 A/B：地形网格的**资源预算**（`debug/probe/surface/TerrainMeshBud… |
-| 614 | val | `DEBUG_GALAXY_MODEL_PROBE` | debug · galaxy · model · probe · 探针 · 星系 · 模型 · 底盘面 · 星点 · 单图集 | P2 探针：星系 3D 模型（底盘面 + 6 k 星点，单 mesh 单图集）建出来摆到眼前。 |
-| 646 | val | `DEBUG_SKY_RADIUS_M` | debug · sky · radius · 背景壳半径 · 探针 · 窗外天球 · 产品 · 不放大 | S0 探针 C/D：把窗外天球的**背景壳半径**从产品的 10 m 放大到这个值（米），0 = 不放大。 |
-| 665 | val | `DEBUG_PORTAL_BACKGROUND_PROBE` | debug · portal · background · probe · 判定通道 · 探针 · 清屏色改成纯洋红 | S0 探针 C 的**判定通道**：把窗内 Portal 的清屏色改成纯洋红（`SOLID_COLOR`）。 |
-| 668 | val | `DEBUG_PORTHOLE_RENDER_PROBE` | debug · porthole · render · probe · 渲染层探针 · 边框带 · 窗面 · 轮廓线 · 控制点 · 原地换形状 | 渲染层探针（R4）：边框带 / 窗面 / 轮廓线 / 控制点，以及原地换形状。 |
-| 678 | val | `DEBUG_HMD_TRACKING_LOG` | debug · hmd · tracking · log · 头姿调试日志 · 打一行 | 头姿调试日志：每 1 s 打一行 `HMD-TRACK: pos=... forward=...`。 |
-| 700 | val | `DEBUG_TABLET_POINTER_LOG` | debug · tablet · pointer · log · 平板指针事件诊断 · 排查 · 触摸拖拽经常没反 | 平板指针事件诊断（排查"触摸拖拽经常没反应"）。 |
-| 735 | val | `DEBUG_PLANET_SURFACE_PROBE` | debug · planet · surface · probe · 行星表面探针 | GPU 行星表面探针（`debug/probe/surface/PlanetSurfaceGpuProbe.kt`）。 |
-| 758 | val | `DEBUG_DEM_RAMP` | debug · dem · ramp · 传递函数标定 · 贴图 · 换成一条 · 级灰阶斜坡 · 产品构建必须 | DEM 贴图**传递函数标定**：把 DEM 换成一条 256 级灰阶斜坡（临时取证用，产品构建必须为 false）。 |
+| 348 | val | `DEBUG_START_IN_FRONT_OF_COMPACT` | debug · start · front · compact · 一个致密中心天体（黑洞 / 中子星）的正前方 · 一个致密中心天体 · 黑洞 · 子星 · 正前方 | 开局把飞船摆在**一个致密中心天体（黑洞 / 中子星）的正前方**，并把该行星系的天体挂到窗外。 |
+| 357 | val | `DEBUG_COMPACT_SYSTEM_ID_PREFIX` | debug · compact · system · prefix · 系统 | [DEBUG_START_IN_FRONT_OF_COMPACT] 的系统 id 前缀。 |
+| 380 | val | `DEBUG_START_NEAR_PLANET` | debug · start · near · planet · 某个行星的近旁 · 超巡档 · 起步 · 阶段 · 验收入口 | 开局把飞船摆在**某个行星的近旁**，并以**超巡档**起步（阶段 V 的验收入口）。 |
+| 397 | val | `DEBUG_PLANET_VIEW_HALF_ANGLE_DEG` | debug · planet · view · half · angle · deg · 起始半角 | [DEBUG_START_NEAR_PLANET] 的起始半角（度）。 |
+| 418 | val | `DEBUG_START_NEAR_STAR` | debug · start · near · star · 主星表面刷回高度的正前方 · 超巡档起步 | 开局把飞船摆在**主星表面刷回高度的正前方**，以超巡档起步。 |
+| 434 | val | `DEBUG_STAR_VIEW_DISTANCE_AU` | debug · star · view · distance · 观测距离 | [DEBUG_START_IN_FRONT_OF_STAR] 的观测距离（AU）。 |
+| 442 | val | `DEBUG_STAR_SYSTEM_ID_PREFIX` | debug · star · system · prefix · 系统 | [DEBUG_START_IN_FRONT_OF_STAR] 的系统 id 前缀。 |
+| 450 | val | `DEBUG_SENSE_PROBES` | debug · sense · probes · 平面 · 网格 · 手柄 · 材质四项 | 空间感知能力探针总开关（平面 / 网格 / 手柄 / Portal 材质四项）。 |
+| 453 | val | `DEBUG_TABLET_ATTACHMENT_PROBE` | debug · tablet · attachment · probe · 验证 · 挂到自定义 · 实体 | 平板挂载能力探针（R2）：验证 `AttachmentPanel` 能否挂到自定义 mesh 的 Stage 实体上。 |
+| 463 | val | `DEBUG_STAR_DUST_LOG` | debug · star · dust · log · 星尘层状态日志 · 打一行 · 活动度 · 拖尾长度 · 亮度 · 回收数 | 星尘层状态日志：每 2 s 打一行"活动度 / 拖尾长度 / 亮度 / 回收数 / 换网格次数"。 |
+| 475 | val | `DEBUG_STAR_DUST_RED_PROBE` | debug · star · dust · red · probe · 临时排查用，产品构建必须为 false · 星尘材质红色探针 · 产品构建必须 | 星尘材质红色探针（**临时排查用，产品构建必须为 false**）。 |
+| 484 | val | `DEBUG_FLIGHT_INPUT_LOG` | debug · flight · input · log · 控件输入日志 · 打一行 · 翻滚 · 推力杆位置 | 控件输入日志：每 0.5 s 打一行"两个轮盘的轴值 / 翻滚 / 推力杆位置 / 由它算出的前后输入"。 |
+| 493 | val | `DEBUG_RESOURCE_POOL_PROBE` | debug · resource · pool · probe | 空间渲染资源池探针（R5）：测 `TextureResource.close()` / `MeshResource.c… |
+| 496 | val | `DEBUG_PORTAL_SHAPE_PROBE` | debug · portal · shape · probe · 验证 | Portal 非凸多面能力探针（R1）：验证 Portal 能否挂在自定义轮廓的 mesh 上。 |
+| 504 | val | `DEBUG_PORTAL_SHARE_WORLD_PROBE` | debug · portal · share · world · probe · 两块 Portal 共用同一个世界 · 探针 · 两块 · 决定后续 · 个世界合成 | ADR-0017 探针 A：**两块 Portal 共用同一个世界**（决定后续能否把 6 个世界合成 1 个）。 |
+| 512 | val | `DEBUG_PORTAL_DISJOINT_MASK_PROBE` | debug · portal · disjoint · mask · probe · 多岛窗面 · 探针 | ADR-0017 探针 B：**多岛窗面**（一块窗面网格里两个互不相连的方块）。 |
+| 529 | val | `DEBUG_SKY_BACKDROP_DEMO` | debug · sky · backdrop · demo · 背景切换 · 闪光遮挡 · 演示 · 开局 · 自动发起一次切换 | 背景切换（闪光遮挡）演示：开局 [SKY_SWAP_DEMO_DELAY_SECONDS] 秒后**自动发起一次切换*… |
+| 548 | val | `DEBUG_VOID_SKY_DEMO` | debug · void · sky · demo · 最近的那个星系团 · 虚空档演示 · 开局 · 强制切到虚空档 · 纯黑底 · 团成员星系 | 虚空档演示：开局把**最近的那个星系团**当作"所在团"，强制切到虚空档（纯黑底 + * 团成员星系 + 深空层增亮）。 |
+| 567 | val | `DEBUG_PROCEDURAL_SKY_DEMO` | debug · procedural · sky · demo · 第一个不是银河系的星系 · 程序化档演示 · 开局挑 · 强制切到程序化档 · 现场烘一张天图 | 程序化档演示：开局挑**第一个不是银河系的星系**，强制切到程序化档（现场烘一张天图）。 |
+| 587 | val | `DEBUG_APPROACH_DEMO` | debug · approach · demo · 退到起点 · 抵达逼近 · 阶段 · 演示 · 走一遍 | 抵达逼近（阶段 E）演示：开局先让窗外那颗调试恒星**退到起点**，0.5 s 后再走一遍 * 真实的抵近动画，并每 … |
+| 590 | val | `DEBUG_MESH_REBUILD_PROBE` | debug · mesh · rebuild · probe · 编辑期反复重建 | 编辑期反复重建 `MeshResource` 的开销与释放探针（R3）。 |
+| 604 | val | `DEBUG_TERRAIN_BUDGET_PROBE` | debug · terrain · budget · probe · 资源预算 · 探针 · 地形网格 | S0 探针 A/B：地形网格的**资源预算**（`debug/probe/surface/TerrainMeshBud… |
+| 623 | val | `DEBUG_GALAXY_MODEL_PROBE` | debug · galaxy · model · probe · 探针 · 星系 · 模型 · 底盘面 · 星点 · 单图集 | P2 探针：星系 3D 模型（底盘面 + 6 k 星点，单 mesh 单图集）建出来摆到眼前。 |
+| 655 | val | `DEBUG_SKY_RADIUS_M` | debug · sky · radius · 背景壳半径 · 探针 · 窗外天球 · 产品 · 不放大 | S0 探针 C/D：把窗外天球的**背景壳半径**从产品的 10 m 放大到这个值（米），0 = 不放大。 |
+| 674 | val | `DEBUG_PORTAL_BACKGROUND_PROBE` | debug · portal · background · probe · 判定通道 · 探针 · 清屏色改成纯洋红 | S0 探针 C 的**判定通道**：把窗内 Portal 的清屏色改成纯洋红（`SOLID_COLOR`）。 |
+| 677 | val | `DEBUG_PORTHOLE_RENDER_PROBE` | debug · porthole · render · probe · 渲染层探针 · 边框带 · 窗面 · 轮廓线 · 控制点 · 原地换形状 | 渲染层探针（R4）：边框带 / 窗面 / 轮廓线 / 控制点，以及原地换形状。 |
+| 687 | val | `DEBUG_HMD_TRACKING_LOG` | debug · hmd · tracking · log · 头姿调试日志 · 打一行 | 头姿调试日志：每 1 s 打一行 `HMD-TRACK: pos=... forward=...`。 |
+| 709 | val | `DEBUG_TABLET_POINTER_LOG` | debug · tablet · pointer · log · 平板指针事件诊断 · 排查 · 触摸拖拽经常没反 | 平板指针事件诊断（排查"触摸拖拽经常没反应"）。 |
+| 744 | val | `DEBUG_PLANET_SURFACE_PROBE` | debug · planet · surface · probe · 行星表面探针 | GPU 行星表面探针（`debug/probe/surface/PlanetSurfaceGpuProbe.kt`）。 |
+| 767 | val | `DEBUG_DEM_RAMP` | debug · dem · ramp · 传递函数标定 · 贴图 · 换成一条 · 级灰阶斜坡 · 产品构建必须 | DEM 贴图**传递函数标定**：把 DEM 换成一条 256 级灰阶斜坡（临时取证用，产品构建必须为 false）。 |
 
 ### `FrameBudgetMeter.kt`
 
@@ -3118,7 +3277,7 @@
 | 22 | class | `SurfaceHandoverTest` | surface · handover · test · egress | [SurfaceHandover] / [EgressHandoverLatch] / `EgressPlacemen… |
 | 33 | fun | `SurfaceHandoverTest.handover` | handover · SurfaceHandoverTest · egress |  |
 
-## `flight`（39 文件 · 313 声明）
+## `flight`（39 文件 · 326 声明）
 
 ### `AccelerationModel.kt`
 
@@ -3290,93 +3449,106 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 76 | class | `FlightSession` | flight · session · 飞行状态的唯一所有者 | 一次驾驶会话：**飞行状态的唯一所有者**。 |
-| 78 | val | `clock` | clock · flight |  |
-| 81 | val | `arrivalReadiness` | arrival · readiness · flight |  |
-| 82 | val | `inputFilter` | input · filter · flight |  |
-| 147 | fun | `FlightSession.setStructureApproachBlocked` | set · structure · approach · blocked · 停靠结构挡路 · FlightSession · flight | 由组合根每帧写一次"停靠结构挡路"。 |
-| 165 | fun | `FlightSession.setExternalAttitudeOwnership` | set · external · attitude · ownership · FlightSession · flight | 由组合根每帧写一次"姿态是否被外部自动流程占用"。 |
-| 194 | fun | `FlightSession.forceLocationForDebug` | force · location · for · debug · 仅调试摆位 · 直接改写层级 · FlightSession · flight | 仅调试摆位用**：直接改写层级。 |
-| 223 | fun | `FlightSession.crossGalaxyBoundary` | cross · galaxy · boundary · 盘外边界 · 飞到星系盘 · 层级 · 星系 · 退回 · 团内虚空 · FlightSession | 盘外边界**：飞到星系盘外之后，层级从「星系内」退回「团内虚空」。 |
-| 287 | fun | `FlightSession.setUpshiftLocked` | set · upshift · locked · FlightSession · flight | 由组合根每帧写一次升档锁。 |
-| 315 | fun | `FlightSession.setSurfaceInterference` | set · surface · interference · 逃逸锥读数 · FlightSession · flight | 由组合根每帧写一次天体干扰 / 逃逸锥读数。 |
-| 620 | fun | `FlightSession.press` | press · FlightSession · flight |  |
-| 624 | fun | `FlightSession.release` | release · FlightSession · flight |  |
-| 628 | fun | `FlightSession.releaseAll` | release · all · FlightSession · flight |  |
-| 632 | fun | `FlightSession.setAxis` | set · axis · FlightSession · flight |  |
-| 636 | fun | `FlightSession.setThrottle` | set · throttle · FlightSession · flight |  |
-| 640 | fun | `FlightSession.setThrottleLever` | set · throttle · lever · FlightSession · flight |  |
-| 644 | fun | `FlightSession.throttleLever` | throttle · lever · FlightSession · flight |  |
-| 654 | fun | `FlightSession.setTier` | set · tier · 换档 · 调试 · 落点 · 异常恢复 · FlightSession · flight | 换档（调试 / 落点 / 异常恢复用）。 |
-| 664 | fun | `FlightSession.tier` | tier · FlightSession · flight |  |
-| 672 | fun | `FlightSession.setTierControl` | set · tier · control · 控制模式 · 入口 · FlightSession · flight | 指令设定档位并选择**控制模式**（`tier hold` / `tier lock` 的入口）。 |
-| 685 | fun | `FlightSession.clearTierControl` | clear · tier · control · 解除档位控制覆盖 · 回到自动判档 · FlightSession · flight | 解除档位控制覆盖，回到自动判档（`tier auto`）。 |
-| 713 | fun | `FlightSession.setSupercruiseBand` | set · supercruise · band · 实际速度区间 · 写入行星系超巡 · 按系尺度定标 · FlightSession · flight | 写入行星系超巡的**实际速度区间**（按系尺度定标，见 `SystemCruiseBand`）。 |
-| 730 | fun | `FlightSession.supercruiseBand` | supercruise · band · FlightSession · flight | 当前生效的超巡区间（km/s）。 |
-| 743 | fun | `FlightSession.haltForwardSpeed` | halt · forward · speed · 立刻归零 · 进速度 · 不动档位 · 不动杆位 · FlightSession · flight | 把前进速度**立刻归零**（不动档位、不动杆位）。 |
-| 764 | fun | `FlightSession.clampSpeedKmPerSecond` | clamp · speed · per · second · 合速度 · 压到 · 方向不变 · FlightSession · flight | 把**合速度**压到 [capKmPerSecond] 以下（方向不变，三个分量等比缩）。 |
-| 791 | fun | `FlightSession.overdriveHoldFraction` | overdrive · hold · fraction · 越界档 · 按住 · FlightSession · flight | 越界档"按住"升档的进度（`0..1`）。 |
-| 794 | fun | `FlightSession.warpTarget` | warp · target · 瞄准锥 · FlightSession · flight | 当前锁定的跃迁目标；`null` = 8° 瞄准锥与 60° 兜底锥里都没有可捕获目标。 |
-| 802 | fun | `FlightSession.navigationTarget` | navigation · target · 最初锁定的那个天文结构 · FlightSession · flight | 导航栏该显示的目标：**最初锁定的那个天文结构**。 |
-| 823 | fun | `FlightSession.setSystemBodies` | set · system · bodies · 换掉 · 抵达行星系 · FlightSession · flight | 换掉"本系可锁定的星体"表（抵达行星系 / 抵达别的层级时由组合根调用）。 |
-| 859 | fun | `FlightSession.systemBodyList` | system · body · list · 只读快照 · 本系可锁定星体 · 读快照 · 主星 · 行星 · FlightSession · flight | 本系可锁定星体的**只读快照**（主星在前、行星在后）。 |
-| 876 | fun | `FlightSession.lockTarget` | lock · target · 直接锁定 · 列表 · 一个目标 · FlightSession · flight | 从列表**直接锁定**一个目标（平板导航页点一行时走这里）。 |
-| 916 | fun | `FlightSession.addWarpTargets` | add · warp · targets · 返回新增条数 · FlightSession · flight | 按需补表**：把一批目标并进跃迁目标表，返回新增条数（2026-11-16，BUG-0107）。 |
-| 947 | fun | `FlightSession.setHomeReturnTargets` | set · home · return · targets · 刷新返航目标 · 母星系 · 太阳系 · 缺口 · FlightSession · flight | 刷新返航目标对**（母星系 `galaxy:Milky Way` + 太阳系 `Sol`），2026-11-22，缺口… |
-| 978 | fun | `FlightSession.inputSnapshot` | input · snapshot · 只读视图 · 读视图 · FlightSession · flight | 当前输入快照的**只读视图**。 |
-| 988 | fun | `FlightSession.tick` | tick · 推进一帧 · FlightSession · flight | 推进一帧，按内部时钟算 dt。 |
-| 1014 | fun | `FlightSession.advanceBy` | advance · 显式 · 推进一帧 · 单测 · 回放 · 固定步长驱动 · FlightSession · flight | 用显式 dt 推进一帧（单测、回放、固定步长驱动用）。 |
-| 1147 | fun | `FlightSession.approachPerformanceSecondsLeft` | approach · performance · seconds · left · 表演段剩余秒 · FlightSession · flight | 表演段剩余秒；不在表演段时 `null`。 |
-| 1156 | fun | `FlightSession.approachPerformanceSeconds` | approach · performance · seconds · 表演段总时长 · 本次逼近 · 没接管 · FlightSession · flight | 本次逼近的**表演段总时长**（秒，5–10）；没接管时 `null`。 |
-| 1163 | fun | `FlightSession.approachStatusText` | approach · status · text · 一行逼近状态文本 · 日志 · 没接管 · FlightSession · flight | 一行逼近状态文本（日志用）；没接管时 `null`。 |
-| 1185 | fun | `FlightSession.approachAdjustedInput` | approach · adjusted · input · FlightSession · flight | 逼近接管期间把杆位给出的速度指令换成调度器的指令（需求 2 / 3）。 |
-| 1221 | fun | `FlightSession.advanceApproach` | advance · approach · 自动降档 · 推进逼近调度 · FlightSession · flight | 推进逼近调度（需求 2 / 3），必要时**自动降档**。 |
-| 1332 | fun | `FlightSession.clearApproach` | clear · approach · 抵达 · 错过 · 取消跃迁 · FlightSession · flight | 作废当前航段的逼近调度（抵达 / 错过 / 取消跃迁 / 换目标时调用）。 |
-| 1350 | fun | `FlightSession.tickDistanceDescentClock` | tick · distance · descent · clock · 5 s 节拍 · 推进距离降档 · 节拍 · 唯一累加处 · FlightSession · flight | 推进距离降档的 **5 s 节拍**（每帧一次，这是唯一累加处）。 |
-| 1368 | fun | `FlightSession.distanceDescentReady` | distance · descent · ready · 距离条件成立 · FlightSession · flight | 这一拍能不能做一次距离降档（节拍已满 + 距离条件成立）。 |
-| 1393 | fun | `FlightSession.boundaryDescentsRemaining` | boundary · descents · remaining · 触界降档 · 星系 · FlightSession · flight | 本航段还要走几次**触界降档**（团 → 星系 → 行星系各一次）。 |
-| 1423 | fun | `FlightSession.advanceDistanceDescent` | advance · distance · descent · 距离降档阶梯 · 负责人规 · 触界降档 · 装不进下一档 · FlightSession · flight | 距离降档阶梯**（2026-11-16，负责人规则）：触界降档之后，剩余距离每缩到 * "装不进下一档的 60 s 行… |
-| 1487 | fun | `FlightSession.refreshHeadingCandidate` | refresh · heading · candidate · 不写锁定状态 · 重算 · FlightSession · flight | 重算"船头对着的可锁定目标"（[headingCandidate]），**不写锁定状态**。 |
-| 1522 | fun | `FlightSession.lockHeadingCandidate` | lock · heading · candidate · 锁定 · 平板飞行控制界面 · FlightSession · flight | 把当前候选**锁定**下来（平板飞行控制界面的"锁定"按钮走这里）。 |
-| 1561 | fun | `FlightSession.downshiftWarpIfLeverPulledBack` | downshift · warp · lever · pulled · back · 逐档降档，降到最低跃迁档之后再退出跃迁 · 推力杆拉回降档区 · 逐档降档 · 新规 · FlightSession | 推力杆拉回降档区 → **逐档降档，降到最低跃迁档之后再退出跃迁**（2026-11-16 新规则）。 |
-| 1628 | fun | `FlightSession.advanceWarp` | advance · warp · FlightSession · flight | 推进跃迁时间线并处理一次性事件。 |
-| 1724 | fun | `FlightSession.adoptTargetWhileTargetless` | adopt · target · while · targetless · 无目标跃迁 · 越界档 · FlightSession · flight | 无目标跃迁 + 越界档**：在兜底锥里自动捕获下一个目标（§4.4 第 3 行）。 |
-| 1777 | fun | `FlightSession.applyAutoFacing` | apply · auto · facing · 闸住玩家的姿态轴 · 自动朝向 · 推越界档 · 锁定目标 · FlightSession · flight | 自动朝向：推越界档 + 锁定目标时，按四段剖面把船头转向目标，并**闸住玩家的姿态轴**。 |
-| 1827 | fun | `FlightSession.applyWarpAlignment` | apply · warp · alignment · 船头 · 平滑转到目标方向 · FlightSession · flight | 自动对准：把船头从 [alignmentStartAttitude] 平滑转到目标方向。 |
-| 1861 | fun | `FlightSession.predictedLandingFor` | predicted · landing · for · FlightSession · flight | 抵达前的落点预告（还要 [ARRIVAL_PRELOAD_LEAD_SECONDS] 秒以内才给）。 |
-| 1881 | fun | `FlightSession.targetBodiesReady` | target · bodies · ready · 组合根通过 · 探针回报 · FlightSession · flight | 目标位置的天体是否已经就绪（组合根通过 `arrivalReadiness` 探针回报）。 |
-| 1898 | fun | `FlightSession.advanceTier` | advance · tier · FlightSession · flight | 判档并应用迁移；对齐 / 充能期间整个跳过。 |
-| 2032 | fun | `FlightSession.upshiftCeilingFor` | upshift · ceiling · for · 到目标的剩余距离 · 新规 · FlightSession · flight | 本次跃迁允许升到的最高档 = **到目标的剩余距离**（2026-11-15 新规则）。 |
-| 2054 | fun | `FlightSession.catalogGeometryOf` | catalog · geometry · 星表里的几何 · 一个目标 · 方向 · 日心距离 · FlightSession · flight | 一个目标在**星表里的几何**（方向 + 日心距离）。 |
-| 2068 | fun | `FlightSession.plannedChildOf` | planned · child · 哪一个 · 子结构 · FlightSession · flight | 航点要下潜到**哪一个**子结构：锁定那一刻预定好的落点链上那一级。 |
-| 2114 | fun | `FlightSession.resetForwardSpeedOnDownshift` | reset · forward · speed · downshift · 直接归 0 · 直接归 · 负责人 · FlightSession · flight | 降档时把前进速度**直接归 0**（负责人 2026-11-01 明确的行为）。 |
-| 2133 | fun | `FlightSession.rescaleSpeedToTier` | rescale · speed · tier · 重标定 · 到新档 · 不归 · FlightSession · flight | 退出跃迁时把前进速度**重标定**到新档（不归 0）。 |
-| 2147 | fun | `FlightSession.accumulateTravelledDistance` | accumulate · travelled · distance · 累加 · FlightSession · flight | 累加"已经飞过的光年数"，供下一帧算剩余时间。 |
-| 2166 | fun | `FlightSession.accumulateOdometer` | accumulate · odometer · 累计飞行里程 · FlightSession · flight | 累计飞行里程：把本帧前进分量换成光年加到 [odometerLightYears] 上。 |
-| 2180 | fun | `FlightSession.remainingSecondsToTarget` | remaining · seconds · target · FlightSession · flight | 到目标还剩多少秒。 |
-| 2194 | fun | `FlightSession.remainingLightYearsToTarget` | remaining · light · years · target · 已飞距离 · 先按 · 折算 · 夹到 · FlightSession · flight | 到目标还剩多少光年（先按**已飞距离**折算，再夹到 0）。 |
-| 2217 | fun | `FlightSession.arrivalGateSeconds` | arrival · gate · seconds · 逼近调度接管时换成它的时钟 · FlightSession · flight | 喂给 [WarpTransit.tick] 的"到目标还剩多少秒" —— **逼近调度接管时换成它的时钟**。 |
-| 2252 | fun | `FlightSession.handleArrival` | handle · arrival · 航点继续飞，终点才落点 · 航点继续飞 · FlightSession · flight | 到站后的分岔：**航点继续飞，终点才落点**（`galaxy-model-and-approach.md` §4.1）。 |
-| 2305 | fun | `FlightSession.descendToWaypoint` | descend · waypoint · 航点 · 不清零 · 抵达 · 降一档 · 转向下一级子结构 · 速度按新档重标定 · FlightSession · flight | 抵达**航点**：降一档、转向下一级子结构、速度按新档重标定（**不清零**）。 |
-| 2404 | fun | `FlightSession.releaseAfterWaypoint` | release · after · waypoint · 无处可落 · 只清目标 · 没有成员 · 越界档冲过航点 · 清目标 · FlightSession · flight | 到站了但这一级**无处可落**（没有成员 / 已是最低跃迁档 / 越界档冲过航点）： * **只清目标**，档位与速度… |
-| 2475 | fun | `FlightSession.arriveAtTarget` | arrive · target · 抵达 · 目标 · 某个行星系捕获 · 退出到超巡 · FlightSession · flight | 抵达**目标：被某个行星系捕获 → 停在它的中心天体旁 → 退出到超巡。 |
-| 2537 | fun | `FlightSession.exitWarpToVoid` | exit · warp · void · 空中退出 · 负责人 · 补充 · FlightSession · flight | 空中退出**：没到导航目标就脱离跃迁，飞船停在虚空（负责人 2026-11-01 补充）。 |
-| 2574 | fun | `FlightSession.crossingLevelOf` | crossing · level · 跃迁档 · 虚空层级截断 · FlightSession · flight | 跃迁档 → 它正在跨越的层级（虚空层级截断用）。 |
-| 2585 | fun | `FlightSession.dockAtTarget` | dock · target · 停靠姿态 · FlightSession · flight | 停靠姿态：船头正对目标、三轴速度与角速度全部归零。 |
-| 2619 | fun | `FlightSession.exitWarpToSupercruise` | exit · warp · supercruise · FlightSession · flight | 退出跃迁并落到超巡档。 |
-| 2650 | fun | `FlightSession.abortWarp` | abort · warp · 主动退出跃迁 · 按确认键 · FlightSession · flight | 主动退出跃迁（玩家把推力杆拉回 / 按确认键）。 |
-| 2683 | fun | `FlightSession.clearWarpTarget` | clear · warp · target · 一次 · 重算 · 船头候选 · FlightSession · flight | 清掉当前锁定目标（下一次 [advanceBy] 会重算"船头候选"）。 |
-| 2697 | fun | `FlightSession.lastTierTransition` | last · tier · transition · 近一次档位迁移 · 界面提示 · 日志 · 没迁移过 · FlightSession · flight | 最近一次档位迁移（界面提示 / 日志用）；还没迁移过时是 `null`。 |
-| 2700 | fun | `FlightSession.lastWarpEventValue` | last · warp · event · value · 近一次跃迁事件 · 日志 · FlightSession · flight | 最近一次跃迁事件（日志用）。 |
-| 2711 | fun | `FlightSession.drainArrivals` | drain · arrivals · 按发生先后排序 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部抵达（按发生先后排序），并清空内部队列。 |
-| 2727 | fun | `FlightSession.drainVoidExits` | drain · void · exits · 空中退出 · 记录 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部**空中退出**记录，并清空内部队列。 |
-| 2743 | fun | `FlightSession.drainWaypoints` | drain · waypoints · 航点 · 抵达 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部**航点**抵达，并清空内部队列。 |
-| 2758 | fun | `FlightSession.drainPassedBy` | drain · passed · 飞越 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部**飞越**，并清空内部队列。 |
-| 2766 | fun | `FlightSession.lastDescentPlanValue` | last · descent · plan · value · 日志 · 没抵达过航点 · FlightSession · flight | 最近一次分级下潜的判定（HUD / 日志用）；没抵达过航点时是 `null`。 |
-| 2774 | fun | `FlightSession.resetShipAttitude` | reset · ship · attitude · 天球 · 直接设置 · 姿态 · 推杆复位 · 调试 · FlightSession · flight | 直接设置**天球**姿态（推杆复位 / 调试 / 跃迁对准用）。 |
-| 2784 | fun | `FlightSession.setModelAttitude` | set · model · attitude · 舱室标定 · 直接设置 · 图像 · 抓握拖动 · FlightSession · flight | 直接设置**舱室标定**图像 `Δ`（抓握拖动 / `nav anchor rot` 用）。 |
-| 2789 | fun | `FlightSession.resetPosition` | reset · position · 回到出发线 · 星空不受影响 · FlightSession · flight | 清空累计位移与速度（"回到出发线"，星空不受影响）。 |
-| 2840 | fun | `smoothstep` | smoothstep · 平滑步进曲线 · flight | 平滑步进曲线 `3t² − 2t³`（`t` 已夹紧到 `0..1`）。 |
+| 81 | class | `FlightSession` | flight · session · 飞行状态的唯一所有者 | 一次驾驶会话：**飞行状态的唯一所有者**。 |
+| 83 | val | `clock` | clock · flight |  |
+| 86 | val | `arrivalReadiness` | arrival · readiness · flight |  |
+| 87 | val | `inputFilter` | input · filter · flight |  |
+| 152 | fun | `FlightSession.setStructureApproachBlocked` | set · structure · approach · blocked · 停靠结构挡路 · FlightSession · flight | 由组合根每帧写一次"停靠结构挡路"。 |
+| 170 | fun | `FlightSession.setExternalAttitudeOwnership` | set · external · attitude · ownership · FlightSession · flight | 由组合根每帧写一次"姿态是否被外部自动流程占用"。 |
+| 199 | fun | `FlightSession.forceLocationForDebug` | force · location · for · debug · 仅调试摆位 · 直接改写层级 · FlightSession · flight | 仅调试摆位用**：直接改写层级。 |
+| 228 | fun | `FlightSession.crossGalaxyBoundary` | cross · galaxy · boundary · 盘外边界 · 飞到星系盘 · 层级 · 星系 · 退回 · 团内虚空 · FlightSession | 盘外边界**：飞到星系盘外之后，层级从「星系内」退回「团内虚空」。 |
+| 292 | fun | `FlightSession.setUpshiftLocked` | set · upshift · locked · FlightSession · flight | 由组合根每帧写一次升档锁。 |
+| 320 | fun | `FlightSession.setSurfaceInterference` | set · surface · interference · 逃逸锥读数 · FlightSession · flight | 由组合根每帧写一次天体干扰 / 逃逸锥读数。 |
+| 658 | fun | `FlightSession.press` | press · FlightSession · flight |  |
+| 662 | fun | `FlightSession.release` | release · FlightSession · flight |  |
+| 666 | fun | `FlightSession.releaseAll` | release · all · FlightSession · flight |  |
+| 670 | fun | `FlightSession.setAxis` | set · axis · FlightSession · flight |  |
+| 674 | fun | `FlightSession.setThrottle` | set · throttle · FlightSession · flight |  |
+| 678 | fun | `FlightSession.setThrottleLever` | set · throttle · lever · FlightSession · flight |  |
+| 682 | fun | `FlightSession.throttleLever` | throttle · lever · FlightSession · flight |  |
+| 692 | fun | `FlightSession.setTier` | set · tier · 换档 · 调试 · 落点 · 异常恢复 · FlightSession · flight | 换档（调试 / 落点 / 异常恢复用）。 |
+| 702 | fun | `FlightSession.tier` | tier · FlightSession · flight |  |
+| 710 | fun | `FlightSession.setTierControl` | set · tier · control · 控制模式 · 入口 · FlightSession · flight | 指令设定档位并选择**控制模式**（`tier hold` / `tier lock` 的入口）。 |
+| 723 | fun | `FlightSession.clearTierControl` | clear · tier · control · 解除档位控制覆盖 · 回到自动判档 · FlightSession · flight | 解除档位控制覆盖，回到自动判档（`tier auto`）。 |
+| 751 | fun | `FlightSession.setSupercruiseBand` | set · supercruise · band · 实际速度区间 · 写入行星系超巡 · 按系尺度定标 · FlightSession · flight | 写入行星系超巡的**实际速度区间**（按系尺度定标，见 `SystemCruiseBand`）。 |
+| 768 | fun | `FlightSession.supercruiseBand` | supercruise · band · FlightSession · flight | 当前生效的超巡区间（km/s）。 |
+| 781 | fun | `FlightSession.haltForwardSpeed` | halt · forward · speed · 立刻归零 · 进速度 · 不动档位 · 不动杆位 · FlightSession · flight | 把前进速度**立刻归零**（不动档位、不动杆位）。 |
+| 802 | fun | `FlightSession.clampSpeedKmPerSecond` | clamp · speed · per · second · 合速度 · 压到 · 方向不变 · FlightSession · flight | 把**合速度**压到 [capKmPerSecond] 以下（方向不变，三个分量等比缩）。 |
+| 829 | fun | `FlightSession.overdriveHoldFraction` | overdrive · hold · fraction · 越界档 · 按住 · FlightSession · flight | 越界档"按住"升档的进度（`0..1`）。 |
+| 832 | fun | `FlightSession.warpTarget` | warp · target · 瞄准锥 · FlightSession · flight | 当前锁定的跃迁目标；`null` = 8° 瞄准锥与 60° 兜底锥里都没有可捕获目标。 |
+| 840 | fun | `FlightSession.navigationTarget` | navigation · target · 最初锁定的那个天文结构 · FlightSession · flight | 导航栏该显示的目标：**最初锁定的那个天文结构**。 |
+| 861 | fun | `FlightSession.setSystemBodies` | set · system · bodies · 换掉 · 抵达行星系 · FlightSession · flight | 换掉"本系可锁定的星体"表（抵达行星系 / 抵达别的层级时由组合根调用）。 |
+| 897 | fun | `FlightSession.systemBodyList` | system · body · list · 只读快照 · 本系可锁定星体 · 读快照 · 主星 · 行星 · FlightSession · flight | 本系可锁定星体的**只读快照**（主星在前、行星在后）。 |
+| 914 | fun | `FlightSession.lockTarget` | lock · target · 直接锁定 · 列表 · 一个目标 · FlightSession · flight | 从列表**直接锁定**一个目标（平板导航页点一行时走这里）。 |
+| 954 | fun | `FlightSession.addWarpTargets` | add · warp · targets · 返回新增条数 · FlightSession · flight | 按需补表**：把一批目标并进跃迁目标表，返回新增条数（2026-11-16，BUG-0107）。 |
+| 985 | fun | `FlightSession.setHomeReturnTargets` | set · home · return · targets · 刷新返航目标 · 母星系 · 太阳系 · 缺口 · FlightSession · flight | 刷新返航目标对**（母星系 `galaxy:Milky Way` + 太阳系 `Sol`），2026-11-22，缺口… |
+| 1016 | fun | `FlightSession.inputSnapshot` | input · snapshot · 只读视图 · 读视图 · FlightSession · flight | 当前输入快照的**只读视图**。 |
+| 1026 | fun | `FlightSession.tick` | tick · 推进一帧 · FlightSession · flight | 推进一帧，按内部时钟算 dt。 |
+| 1052 | fun | `FlightSession.advanceBy` | advance · 显式 · 推进一帧 · 单测 · 回放 · 固定步长驱动 · FlightSession · flight | 用显式 dt 推进一帧（单测、回放、固定步长驱动用）。 |
+| 1174 | fun | `FlightSession.setLegLoadReadyProbe` | set · leg · load · ready · probe · 默认恒 · 见字段注释 · FlightSession · flight | 设置装载就绪探针（组合根每帧调用；默认恒 `true`，见字段注释）。 |
+| 1184 | fun | `FlightSession.noteLoadStarted` | note · load · started · FlightSession · flight | 记下"某阶段的装载已经开始"（组合根在发出预加载请求时调用）。 |
+| 1195 | fun | `FlightSession.noteLoadFinished` | note · load · finished · FlightSession · flight | 记下"某阶段的装载已经完成"，并把实测耗时并入估计。 |
+| 1203 | fun | `FlightSession.loadEstimateSecondsOf` | load · estimate · seconds · 日志 · 探针 · FlightSession · flight | 某阶段当前的装载耗时估计（秒）：日志 / 探针用。 |
+| 1207 | fun | `FlightSession.loadEstimatorReading` | load · estimator · reading · 一行装载估计读数 · FlightSession · flight | 一行装载估计读数（三个阶段的估计与样本数）。 |
+| 1240 | fun | `FlightSession.approachPerformanceSecondsLeft` | approach · performance · seconds · left · 表演段剩余秒 · FlightSession · flight | 表演段剩余秒；不在表演段时 `null`。 |
+| 1252 | fun | `FlightSession.approachPerformanceSeconds` | approach · performance · seconds · 表演段总时长 · 本次逼近 · 没接管 · FlightSession · flight | 本次逼近的**表演段总时长**（秒，5–10）；没接管时 `null`。 |
+| 1259 | fun | `FlightSession.approachStatusText` | approach · status · text · 一行逼近状态文本 · 日志 · 没接管 · FlightSession · flight | 一行逼近状态文本（日志用）；没接管时 `null`。 |
+| 1268 | fun | `FlightSession.approachPaceDetailText` | approach · pace · detail · text · 入场级别 · 装配窗口剩余 · 没接管 · FlightSession · flight | `PACE` 探针的追加读数（§9.1：`入场级别=` / `装配窗口剩余=` / `超时=`）；没接管时 `null… |
+| 1286 | fun | `FlightSession.approachPaceTraceKey` | approach · pace · trace · key · 语义状态签名 · 探针 · 变化检测 · FlightSession · flight | `PACE` 探针的**语义状态签名**（变化检测用，BUG-0206）。 |
+| 1310 | fun | `FlightSession.approachArrivalTier` | approach · arrival · tier · 入场级别 · 本段 · 没接管 · FlightSession · flight | 本段的**入场级别**（抵达表演开始前必须就位的最低渲染层级）；没接管时 `null`。 |
+| 1325 | fun | `FlightSession.takeArrivalTierDegradation` | take · arrival · tier · degradation · 降一档入场级别 · FlightSession · flight | 装载超时后是否该**降一档入场级别**（§6.3 ③）；不需要时 `null`。 |
+| 1349 | fun | `FlightSession.markArrivalDegradationIgnored` | mark · arrival · degradation · ignored · 请求 · 探针 · FlightSession · flight | 本帧是否存在"本该降级、但在抵达表演内被作废"的请求（探针用，每段一次）。 |
+| 1372 | fun | `FlightSession.paceBudgetDeficitText` | pace · budget · deficit · text · 预算未达成读数 · 本段 · 剩余距离 · FlightSession · flight | 预算未达成读数（§6.6）：本段"剩余距离 ÷ 剩余时间"要求的速度超过本档上限时给一行。 |
+| 1400 | fun | `FlightSession.markPaceBudgetWarned` | mark · pace · budget · warned · 还没 · 打过 · 同一 · 航段 · 档位 · 打一次 | 本段的这一档是否**还没**打过 `PACE-BUDGET`（同一「航段 × 档位」只打一次）。 |
+| 1433 | fun | `FlightSession.approachAdjustedInput` | approach · adjusted · input · FlightSession · flight | 逼近接管期间把杆位给出的速度指令换成调度器的指令（需求 2 / 3）。 |
+| 1469 | fun | `FlightSession.advanceApproach` | advance · approach · 自动降档 · 推进逼近调度 · FlightSession · flight | 推进逼近调度（需求 2 / 3），必要时**自动降档**。 |
+| 1583 | fun | `FlightSession.clearApproach` | clear · approach · 抵达 · 错过 · 取消跃迁 · FlightSession · flight | 作废当前航段的逼近调度（抵达 / 错过 / 取消跃迁 / 换目标时调用）。 |
+| 1600 | fun | `FlightSession.budgetOf` | budget · 同目标同种子 · 同一份 · FlightSession · flight | 本段的预算（同目标同种子 ⇒ 同一份，不缓存是因为装载估计会随实测更新）。 |
+| 1621 | fun | `FlightSession.tickDistanceDescentClock` | tick · distance · descent · clock · 5 s 节拍 · 推进距离降档 · 节拍 · 唯一累加处 · FlightSession · flight | 推进距离降档的 **5 s 节拍**（每帧一次，这是唯一累加处）。 |
+| 1639 | fun | `FlightSession.distanceDescentReady` | distance · descent · ready · 距离条件成立 · FlightSession · flight | 这一拍能不能做一次距离降档（节拍已满 + 距离条件成立）。 |
+| 1664 | fun | `FlightSession.boundaryDescentsRemaining` | boundary · descents · remaining · 触界降档 · 星系 · FlightSession · flight | 本航段还要走几次**触界降档**（团 → 星系 → 行星系各一次）。 |
+| 1694 | fun | `FlightSession.advanceDistanceDescent` | advance · distance · descent · 距离降档阶梯 · 负责人规 · 触界降档 · 装不进下一档 · FlightSession · flight | 距离降档阶梯**（2026-11-16，负责人规则）：触界降档之后，剩余距离每缩到 * "装不进下一档的 60 s 行… |
+| 1758 | fun | `FlightSession.refreshHeadingCandidate` | refresh · heading · candidate · 不写锁定状态 · 重算 · FlightSession · flight | 重算"船头对着的可锁定目标"（[headingCandidate]），**不写锁定状态**。 |
+| 1793 | fun | `FlightSession.lockHeadingCandidate` | lock · heading · candidate · 锁定 · 平板飞行控制界面 · FlightSession · flight | 把当前候选**锁定**下来（平板飞行控制界面的"锁定"按钮走这里）。 |
+| 1832 | fun | `FlightSession.downshiftWarpIfLeverPulledBack` | downshift · warp · lever · pulled · back · 逐档降档，降到最低跃迁档之后再退出跃迁 · 推力杆拉回降档区 · 逐档降档 · 新规 · FlightSession | 推力杆拉回降档区 → **逐档降档，降到最低跃迁档之后再退出跃迁**（2026-11-16 新规则）。 |
+| 1899 | fun | `FlightSession.advanceWarp` | advance · warp · FlightSession · flight | 推进跃迁时间线并处理一次性事件。 |
+| 1995 | fun | `FlightSession.adoptTargetWhileTargetless` | adopt · target · while · targetless · 无目标跃迁 · 越界档 · FlightSession · flight | 无目标跃迁 + 越界档**：在兜底锥里自动捕获下一个目标（§4.4 第 3 行）。 |
+| 2048 | fun | `FlightSession.applyAutoFacing` | apply · auto · facing · 闸住玩家的姿态轴 · 自动朝向 · 推越界档 · 锁定目标 · FlightSession · flight | 自动朝向：推越界档 + 锁定目标时，按四段剖面把船头转向目标，并**闸住玩家的姿态轴**。 |
+| 2098 | fun | `FlightSession.applyWarpAlignment` | apply · warp · alignment · 船头 · 平滑转到目标方向 · FlightSession · flight | 自动对准：把船头从 [alignmentStartAttitude] 平滑转到目标方向。 |
+| 2139 | fun | `FlightSession.predictedLandingFor` | predicted · landing · for · 装载阶段开始 · FlightSession · flight | 抵达前的落点预告（**装载阶段开始**时给，2026-11-26 改）。 |
+| 2159 | fun | `FlightSession.targetBodiesReady` | target · bodies · ready · 组合根通过 · 探针回报 · FlightSession · flight | 目标位置的天体是否已经就绪（组合根通过 `arrivalReadiness` 探针回报）。 |
+| 2176 | fun | `FlightSession.advanceTier` | advance · tier · FlightSession · flight | 判档并应用迁移；对齐 / 充能期间整个跳过。 |
+| 2317 | fun | `FlightSession.upshiftCeilingFor` | upshift · ceiling · for · 到目标的剩余距离 · 新规 · FlightSession · flight | 本次跃迁允许升到的最高档 = **到目标的剩余距离**（2026-11-15 新规则）。 |
+| 2341 | fun | `FlightSession.catalogGeometryOf` | catalog · geometry · 星表里的几何 · 一个目标 · 方向 · 日心距离 · FlightSession · flight | 一个目标在**星表里的几何**（方向 + 日心距离）。 |
+| 2355 | fun | `FlightSession.plannedChildOf` | planned · child · 哪一个 · 子结构 · FlightSession · flight | 航点要下潜到**哪一个**子结构：锁定那一刻预定好的落点链上那一级。 |
+| 2401 | fun | `FlightSession.resetForwardSpeedOnDownshift` | reset · forward · speed · downshift · 直接归 0 · 直接归 · 负责人 · FlightSession · flight | 降档时把前进速度**直接归 0**（负责人 2026-11-01 明确的行为）。 |
+| 2420 | fun | `FlightSession.rescaleSpeedToTier` | rescale · speed · tier · 重标定 · 到新档 · 不归 · FlightSession · flight | 退出跃迁时把前进速度**重标定**到新档（不归 0）。 |
+| 2434 | fun | `FlightSession.accumulateTravelledDistance` | accumulate · travelled · distance · 累加 · FlightSession · flight | 累加"已经飞过的光年数"，供下一帧算剩余时间。 |
+| 2453 | fun | `FlightSession.accumulateOdometer` | accumulate · odometer · 累计飞行里程 · FlightSession · flight | 累计飞行里程：把本帧前进分量换成光年加到 [odometerLightYears] 上。 |
+| 2467 | fun | `FlightSession.remainingSecondsToTarget` | remaining · seconds · target · FlightSession · flight | 到目标还剩多少秒。 |
+| 2481 | fun | `FlightSession.remainingLightYearsToTarget` | remaining · light · years · target · 已飞距离 · 先按 · 折算 · 夹到 · FlightSession · flight | 到目标还剩多少光年（先按**已飞距离**折算，再夹到 0）。 |
+| 2504 | fun | `FlightSession.arrivalGateSeconds` | arrival · gate · seconds · 逼近调度接管时换成它的时钟 · FlightSession · flight | 喂给 [WarpTransit.tick] 的"到目标还剩多少秒" —— **逼近调度接管时换成它的时钟**。 |
+| 2539 | fun | `FlightSession.handleArrival` | handle · arrival · 航点继续飞，终点才落点 · 航点继续飞 · FlightSession · flight | 到站后的分岔：**航点继续飞，终点才落点**（`galaxy-model-and-approach.md` §4.1）。 |
+| 2592 | fun | `FlightSession.descendToWaypoint` | descend · waypoint · 航点 · 不清零 · 抵达 · 降一档 · 转向下一级子结构 · 速度按新档重标定 · FlightSession · flight | 抵达**航点**：降一档、转向下一级子结构、速度按新档重标定（**不清零**）。 |
+| 2691 | fun | `FlightSession.releaseAfterWaypoint` | release · after · waypoint · 无处可落 · 只清目标 · 没有成员 · 越界档冲过航点 · 清目标 · FlightSession · flight | 到站了但这一级**无处可落**（没有成员 / 已是最低跃迁档 / 越界档冲过航点）： * **只清目标**，档位与速度… |
+| 2762 | fun | `FlightSession.arriveAtTarget` | arrive · target · 抵达 · 目标 · 某个行星系捕获 · 退出到超巡 · FlightSession · flight | 抵达**目标：被某个行星系捕获 → 停在它的中心天体旁 → 退出到超巡。 |
+| 2824 | fun | `FlightSession.exitWarpToVoid` | exit · warp · void · 空中退出 · 负责人 · 补充 · FlightSession · flight | 空中退出**：没到导航目标就脱离跃迁，飞船停在虚空（负责人 2026-11-01 补充）。 |
+| 2861 | fun | `FlightSession.crossingLevelOf` | crossing · level · 跃迁档 · 虚空层级截断 · FlightSession · flight | 跃迁档 → 它正在跨越的层级（虚空层级截断用）。 |
+| 2872 | fun | `FlightSession.dockAtTarget` | dock · target · 停靠姿态 · FlightSession · flight | 停靠姿态：船头正对目标、三轴速度与角速度全部归零。 |
+| 2906 | fun | `FlightSession.exitWarpToSupercruise` | exit · warp · supercruise · FlightSession · flight | 退出跃迁并落到超巡档。 |
+| 2937 | fun | `FlightSession.abortWarp` | abort · warp · 主动退出跃迁 · 按确认键 · FlightSession · flight | 主动退出跃迁（玩家把推力杆拉回 / 按确认键）。 |
+| 2970 | fun | `FlightSession.clearWarpTarget` | clear · warp · target · 一次 · 重算 · 船头候选 · FlightSession · flight | 清掉当前锁定目标（下一次 [advanceBy] 会重算"船头候选"）。 |
+| 2984 | fun | `FlightSession.lastTierTransition` | last · tier · transition · 近一次档位迁移 · 界面提示 · 日志 · 没迁移过 · FlightSession · flight | 最近一次档位迁移（界面提示 / 日志用）；还没迁移过时是 `null`。 |
+| 2987 | fun | `FlightSession.lastWarpEventValue` | last · warp · event · value · 近一次跃迁事件 · 日志 · FlightSession · flight | 最近一次跃迁事件（日志用）。 |
+| 2998 | fun | `FlightSession.drainArrivals` | drain · arrivals · 按发生先后排序 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部抵达（按发生先后排序），并清空内部队列。 |
+| 3014 | fun | `FlightSession.drainVoidExits` | drain · void · exits · 空中退出 · 记录 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部**空中退出**记录，并清空内部队列。 |
+| 3030 | fun | `FlightSession.drainWaypoints` | drain · waypoints · 航点 · 抵达 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部**航点**抵达，并清空内部队列。 |
+| 3045 | fun | `FlightSession.drainPassedBy` | drain · passed · 飞越 · 清空内部队列 · FlightSession · flight | 取走自上次调用以来发生的全部**飞越**，并清空内部队列。 |
+| 3053 | fun | `FlightSession.lastDescentPlanValue` | last · descent · plan · value · 日志 · 没抵达过航点 · FlightSession · flight | 最近一次分级下潜的判定（HUD / 日志用）；没抵达过航点时是 `null`。 |
+| 3061 | fun | `FlightSession.resetShipAttitude` | reset · ship · attitude · 天球 · 直接设置 · 姿态 · 推杆复位 · 调试 · FlightSession · flight | 直接设置**天球**姿态（推杆复位 / 调试 / 跃迁对准用）。 |
+| 3071 | fun | `FlightSession.setModelAttitude` | set · model · attitude · 舱室标定 · 直接设置 · 图像 · 抓握拖动 · FlightSession · flight | 直接设置**舱室标定**图像 `Δ`（抓握拖动 / `nav anchor rot` 用）。 |
+| 3076 | fun | `FlightSession.resetPosition` | reset · position · 回到出发线 · 星空不受影响 · FlightSession · flight | 清空累计位移与速度（"回到出发线"，星空不受影响）。 |
+| 3127 | fun | `smoothstep` | smoothstep · 平滑步进曲线 · flight | 平滑步进曲线 `3t² − 2t³`（`t` 已夹紧到 `0..1`）。 |
 
 ### `FlightState.kt`
 
@@ -4708,7 +4880,7 @@
 | --- | --- | --- | --- | --- |
 | 19 | class | `WorldHorizonTest` | world · horizon · test · 包络数值 · 圈角半径 · 限速梯度 · 退巡航边界 | 世界视界三条推论的锁：包络数值、圈角半径、限速梯度、退巡航边界。 |
 
-## `hud`（27 文件 · 334 声明）
+## `hud`（27 文件 · 344 声明）
 
 ### `ControllerRaySource.kt`
 
@@ -4718,18 +4890,28 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 52 | class | `ControllerRaySource` | controller · ray · source · 适配层 · 手柄射线 · 唯一 · hud | 手柄射线的**适配层**（唯一 import `com.pico.spatial.tracking.controlle… |
-| 90 | fun | `onControllerAction` | controller · action · hud |  |
-| 110 | fun | `ControllerRaySource.start` | start · 启动手柄追踪 · ControllerRaySource · hud | 启动手柄追踪。 |
-| 130 | fun | `ControllerRaySource.currentRay` | current · ray · 读一次右手柄射线 · ControllerRaySource · hud | 读一次右手柄射线。 |
-| 167 | fun | `ControllerRaySource.consumeTriggerClick` | consume · trigger · click · 取走一次扳机点击 · 读后清 · ControllerRaySource · hud | 取走一次扳机点击（读后清）。 |
-| 179 | fun | `ControllerRaySource.gripHeld` | grip · held · ControllerRaySource · hud | 握持键当前是否按住。 |
-| 188 | fun | `ControllerRaySource.gripSignalSeen` | grip · signal · seen · 真的 · 个输入源 · ControllerRaySource · hud | 这个输入源是否**真的**有握持能力（收到过任何一次握持事件）。 |
-| 191 | fun | `ControllerRaySource.stop` | stop · 停止追踪 · ControllerRaySource · hud | 停止追踪。 |
-| 201 | val | `LOCAL_FORWARD` | local · forward · 约定 · 别混 · hud | 手柄局部的射线方向（Stage 约定下 `−Z`；SDK 的 `Vector3.FORWARD` 是 `+Z`，别混）。 |
-| 204 | val | `NANOS_TO_SECONDS` | nanos · seconds · 纳秒 · hud | 纳秒 → 秒。 |
-| 213 | val | `TRIGGER_CLICK_MAX_AGE_SECONDS` | trigger · click · max · age · seconds · hud | 一次未认领的扳机点击最多滞留多久（秒）。 |
-| 215 | val | `TAG_CTRL_RAY` | tag · ctrl · ray · hud |  |
+| 53 | class | `ControllerRaySource` | controller · ray · source · 适配层 · 手柄射线 · 唯一 · hud | 手柄射线的**适配层**（唯一 import `com.pico.spatial.tracking.controlle… |
+| 99 | fun | `onControllerAction` | controller · action · hud |  |
+| 124 | fun | `ControllerRaySource.start` | start · 启动手柄追踪 · ControllerRaySource · hud | 启动手柄追踪。 |
+| 144 | fun | `ControllerRaySource.currentRay` | current · ray · 读一次右手柄射线 · ControllerRaySource · hud | 读一次右手柄射线。 |
+| 176 | fun | `ControllerRaySource.currentHandPoses` | current · hand · poses · 双手 · 星图手势 · ControllerRaySource · hud | 读**双手**的位姿与握持状态（星图手势用）。 |
+| 190 | fun | `ControllerRaySource.handPoseOf` | hand · pose · 位姿 · 项目自己 · 坐标 · ControllerRaySource · hud | 一只手的 SDK 位姿 → 项目自己的 [ControllerHandPose]（Stage 坐标，米）。 |
+| 226 | fun | `ControllerRaySource.consumeTriggerClick` | consume · trigger · click · 取走一次扳机点击 · 读后清 · ControllerRaySource · hud | 取走一次扳机点击（读后清）。 |
+| 238 | fun | `ControllerRaySource.gripHeld` | grip · held · ControllerRaySource · hud | 握持键当前是否按住。 |
+| 247 | fun | `ControllerRaySource.gripSignalSeen` | grip · signal · seen · 真的 · 个输入源 · ControllerRaySource · hud | 这个输入源是否**真的**有握持能力（收到过任何一次握持事件）。 |
+| 250 | fun | `ControllerRaySource.stop` | stop · 停止追踪 · ControllerRaySource · hud | 停止追踪。 |
+| 260 | val | `LOCAL_FORWARD` | local · forward · 约定 · 别混 · hud | 手柄局部的射线方向（Stage 约定下 `−Z`；SDK 的 `Vector3.FORWARD` 是 `+Z`，别混）。 |
+| 263 | val | `LOCAL_UP` | local · 约定 · hud | 手柄局部的上方向（Stage 约定下 +Y），用来算手腕扭转。 |
+| 277 | class | `ControllerHandPose` | controller · hand · pose · 坐标 · 握持状态 · hud | 一只手的位姿（Stage 坐标，米）+ 握持状态。 |
+| 278 | val | `hand` | hand · hud |  |
+| 279 | val | `positionM` | position · hud |  |
+| 280 | val | `forward` | forward · hud |  |
+| 281 | val | `up` | hud |  |
+| 282 | val | `gripHeld` | grip · held · hud |  |
+| 286 | class | `ControllerHandPose.Hand` | hand · ControllerHandPose · hud | 哪只手。 |
+| 290 | val | `NANOS_TO_SECONDS` | nanos · seconds · 纳秒 · hud | 纳秒 → 秒。 |
+| 299 | val | `TRIGGER_CLICK_MAX_AGE_SECONDS` | trigger · click · max · age · seconds · hud | 一次未认领的扳机点击最多滞留多久（秒）。 |
+| 301 | val | `TAG_CTRL_RAY` | tag · ctrl · ray · hud |  |
 
 ### `HudDeckCropMesh.kt`
 
@@ -5477,7 +5659,7 @@
 | --- | --- | --- | --- | --- |
 | 18 | class | `ShipLandingGearTest` | ship · landing · gear · test · 实测值锁 | [ShipLandingGear] 与 [LandingFootprint] 的**实测值锁**。 |
 
-## `lighting`（3 文件 · 19 声明）
+## `lighting`（3 文件 · 24 声明）
 
 ### `SystemLightRig.kt`
 
@@ -5491,17 +5673,20 @@
 | 43 | val | `content` | content · lighting |  |
 | 44 | val | `entity` | entity · lighting |  |
 | 45 | val | `light` | light · lighting |  |
-| 63 | fun | `SystemLightRig.update` | update · 恒星方向 · 照进房间 · SystemLightRig · lighting | 让光从**恒星方向**照进房间。 |
-| 108 | fun | `SystemLightRig.hide` | hide · 关灯 · 强度归零 · SystemLightRig · lighting | 关灯（强度归零）。 |
-| 115 | fun | `SystemLightRig.release` | release · SystemLightRig · lighting | Stage 拆除时摘掉实体（幂等）。 |
-| 120 | fun | `SystemLightRig.colorChanged` | color · changed · SystemLightRig · lighting |  |
-| 141 | fun | `attach` | attach · 世界里建一盏 · 初始关闭 · 平行光 · lighting | 在 Stage 世界里建一盏（初始关闭的）平行光。 |
-| 165 | val | `TAG_SYSTEM_LIGHT` | tag · system · light · lighting |  |
-| 177 | val | `LIGHT_TRAVEL_LOCAL_AXIS` | light · travel · local · axis · 局部轴 · 平行光 · 照向哪 · 实体 · lighting | 平行光"照向哪"对应的实体**局部轴**。 |
-| 180 | val | `DIRECTION_DOT_EPSILON` | direction · dot · epsilon · 方向变化阈值 · lighting | 方向变化阈值：约 0.05°，远小于一个像素的角分辨率。 |
-| 183 | val | `INTENSITY_EPSILON` | intensity · epsilon · 强度变化阈值 · lighting | 强度变化阈值：1% 的相对变化看不出来，不必每帧写一次属性。 |
-| 186 | val | `COLOR_EPSILON` | color · epsilon · 颜色变化阈值 · 单通道 · lighting | 颜色变化阈值（单通道 0–1）。 |
-| 189 | val | `MIN_VISIBLE_INTENSITY` | min · visible · intensity · 没有光 · 引擎里 · lighting | 强度低于它就当作"没有光"：引擎里 0.001 级的光也会参与一次光照计算，但看不出差别。 |
+| 46 | val | `fillEntity` | fill · entity · lighting |  |
+| 47 | val | `fillLight` | fill · light · lighting |  |
+| 73 | fun | `SystemLightRig.update` | update · 恒星方向 · 照进房间 · SystemLightRig · lighting | 让光从**恒星方向**照进房间。 |
+| 131 | fun | `SystemLightRig.updateFill` | update · fill · 写补光 · SystemLightRig · lighting | 写补光。 |
+| 169 | fun | `SystemLightRig.hide` | hide · 关灯 · SystemLightRig · lighting | 关灯（主光与补光强度归零）。 |
+| 181 | fun | `SystemLightRig.release` | release · SystemLightRig · lighting | Stage 拆除时摘掉实体（幂等）。 |
+| 190 | fun | `SystemLightRig.colorChanged` | color · changed · SystemLightRig · lighting |  |
+| 211 | fun | `attach` | attach · 世界里建一盏 · 初始关闭 · 平行光 · lighting | 在 Stage 世界里建一盏（初始关闭的）平行光。 |
+| 260 | val | `TAG_SYSTEM_LIGHT` | tag · system · light · lighting |  |
+| 272 | val | `LIGHT_TRAVEL_LOCAL_AXIS` | light · travel · local · axis · 局部轴 · 平行光 · 照向哪 · 实体 · lighting | 平行光"照向哪"对应的实体**局部轴**。 |
+| 275 | val | `DIRECTION_DOT_EPSILON` | direction · dot · epsilon · 方向变化阈值 · lighting | 方向变化阈值：约 0.05°，远小于一个像素的角分辨率。 |
+| 278 | val | `INTENSITY_EPSILON` | intensity · epsilon · 强度变化阈值 · lighting | 强度变化阈值：1% 的相对变化看不出来，不必每帧写一次属性。 |
+| 281 | val | `COLOR_EPSILON` | color · epsilon · 颜色变化阈值 · 单通道 · lighting | 颜色变化阈值（单通道 0–1）。 |
+| 284 | val | `MIN_VISIBLE_INTENSITY` | min · visible · intensity · 没有光 · 引擎里 · lighting | 强度低于它就当作"没有光"：引擎里 0.001 级的光也会参与一次光照计算，但看不出差别。 |
 
 ### `SystemLightModel.kt`
 
@@ -5513,7 +5698,9 @@
 | --- | --- | --- | --- | --- |
 | 30 | object | `SystemLightModel` | system · light · model · 央恒星 · 舱内平行光 · 换算 · 纯函数 · 脱机单测 · lighting | 中央恒星 → 舱内平行光**的换算（纯函数，可脱机单测）。 |
 | 84 | fun | `SystemLightModel.intensityOf` | intensity · SystemLightModel · lighting | 由中心天体的光度与船到它的距离算出平行光强度。 |
-| 99 | fun | `SystemLightModel.colorOf` | color · 光色 · 峰值归一化到 · SystemLightModel · lighting | 中心天体的色温 → 光色（峰值归一化到 1）。 |
+| 103 | fun | `SystemLightModel.apparentHalfAngleDeg` | apparent · half · angle · deg · 视半角 · SystemLightModel · lighting | 中心天体在船上看到的**视半角**（度）。 |
+| 133 | fun | `SystemLightModel.fillShareOf` | fill · share · 补光份额 · SystemLightModel · lighting | "整颗恒星是一盏灯"的**补光份额**（占主光强度的比例）。 |
+| 158 | fun | `SystemLightModel.colorOf` | color · 光色 · 峰值归一化到 · SystemLightModel · lighting | 中心天体的色温 → 光色（峰值归一化到 1）。 |
 
 ### `SystemLightModelTest.kt`（测试）
 
@@ -5730,7 +5917,7 @@
 | --- | --- | --- | --- | --- |
 | 26 | class | `ThumbstickSteeringTest` | thumbstick · steering · test · 回归锁 · locomotion | [ThumbstickSteering] 的回归锁：摇杆方向如何解到世界里。 |
 
-## `math`（26 文件 · 179 声明）
+## `math`（26 文件 · 184 声明）
 
 ### `AngularSize.kt`
 
@@ -5991,19 +6178,20 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 27 | object | `SeededNoise` | seeded · noise · 零依赖、纯函数、可复现 · 零依赖 · 纯函数 · 复现 · math | 确定性随机与三维值噪声（**零依赖、纯函数、可复现**）。 |
-| 46 | fun | `SeededNoise.mix` | mix · 混淆函数 · 公有领域算法 · SeededNoise · math | splitmix64 的混淆函数（Steele / Lea / Flood 2014，公有领域算法）。 |
-| 61 | fun | `SeededNoise.hashToUnit` | hash · unit · 整数格点映射到 · SeededNoise · math | 把整数格点映射到 [0,1)。 |
-| 73 | fun | `SeededNoise.latticeValue` | lattice · value · 范围 · SeededNoise · math | 整数格点上的值噪声基元，范围 [−1,1]。 |
-| 83 | fun | `SeededNoise.value3` | value3 · 三维值噪声 · 插值曲线 · 一阶导连续 · SeededNoise · math | 三维值噪声：对 8 个格点做三线性插值，插值曲线用 smoothstep（一阶导连续）。 |
-| 113 | fun | `SeededNoise.fbm` | fbm · 分形叠加 · 振幅 · SeededNoise · math | 分形叠加（fBm）：每层频率 ×2、振幅 ×0.5。 |
-| 128 | fun | `SeededNoise.fbm` | fbm · 标量版本 · 直接收三个分量 · SeededNoise · math | [fbm] 的**标量版本**：直接收三个分量，热循环里不再建 `DoubleVec3`。 |
-| 157 | fun | `SeededNoise.ridged` | ridged · 脊状噪声 · 叠加 · SeededNoise · math | 脊状噪声（ridged）：`(1 − \|v\|)²` 叠加，用来造山脊线而不是圆丘。 |
-| 170 | fun | `SeededNoise.ridged` | ridged · 标量版本 · SeededNoise · math | [ridged] 的**标量版本**（与向量版同一个表达式）。 |
-| 229 | fun | `SeededNoise.bandLimitedFbm` | band · limited · fbm · 带限 · 连续淡出 · SeededNoise · math | 带限 fBm**：每层等权，但按"这层的特征在本帧跨几个纹素"连续淡出。 |
-| 280 | fun | `SeededNoise.bandLimitedFbm` | band · limited · fbm · 标量版本 · 权重按 · 特征宽度 · 纹素地距 · SeededNoise · math | [bandLimitedFbm] 的**标量版本**，权重按"特征宽度 / 纹素地距"闭式给出。 |
-| 321 | fun | `SeededNoise.resolutionWeight` | resolution · weight · SeededNoise · math | 一层噪声的可分辨权重（0–1）。 |
-| 329 | fun | `SeededNoise.smoothstep` | smoothstep · 端点一阶导 · SeededNoise · math | smoothstep：`3t² − 2t³`，端点一阶导为 0，插值结果不会在格点处折出棱。 |
-| 332 | fun | `SeededNoise.lerp` | lerp · 线性插值 · SeededNoise · math | 线性插值。 |
+| 60 | fun | `SeededNoise.mix` | mix · 混淆函数 · 公有领域算法 · SeededNoise · math | splitmix64 的混淆函数（Steele / Lea / Flood 2014，公有领域算法）。 |
+| 75 | fun | `SeededNoise.hashToUnit` | hash · unit · 整数格点映射到 · SeededNoise · math | 把整数格点映射到 [0,1)。 |
+| 91 | fun | `SeededNoise.unitOfCombined` | unit · combined · 格点组合值 · 哈希 · SeededNoise · math | 已经算好"格点组合值"的哈希 → `[0,1)`。 |
+| 98 | fun | `SeededNoise.latticeValue` | lattice · value · 范围 · SeededNoise · math | 整数格点上的值噪声基元，范围 [−1,1]。 |
+| 108 | fun | `SeededNoise.value3` | value3 · 三维值噪声 · 插值曲线 · 一阶导连续 · SeededNoise · math | 三维值噪声：对 8 个格点做三线性插值，插值曲线用 smoothstep（一阶导连续）。 |
+| 152 | fun | `SeededNoise.fbm` | fbm · 分形叠加 · 振幅 · SeededNoise · math | 分形叠加（fBm）：每层频率 ×2、振幅 ×0.5。 |
+| 167 | fun | `SeededNoise.fbm` | fbm · 标量版本 · 直接收三个分量 · SeededNoise · math | [fbm] 的**标量版本**：直接收三个分量，热循环里不再建 `DoubleVec3`。 |
+| 196 | fun | `SeededNoise.ridged` | ridged · 脊状噪声 · 叠加 · SeededNoise · math | 脊状噪声（ridged）：`(1 − \|v\|)²` 叠加，用来造山脊线而不是圆丘。 |
+| 209 | fun | `SeededNoise.ridged` | ridged · 标量版本 · SeededNoise · math | [ridged] 的**标量版本**（与向量版同一个表达式）。 |
+| 268 | fun | `SeededNoise.bandLimitedFbm` | band · limited · fbm · 带限 · 连续淡出 · SeededNoise · math | 带限 fBm**：每层等权，但按"这层的特征在本帧跨几个纹素"连续淡出。 |
+| 319 | fun | `SeededNoise.bandLimitedFbm` | band · limited · fbm · 标量版本 · 权重按 · 特征宽度 · 纹素地距 · SeededNoise · math | [bandLimitedFbm] 的**标量版本**，权重按"特征宽度 / 纹素地距"闭式给出。 |
+| 360 | fun | `SeededNoise.resolutionWeight` | resolution · weight · SeededNoise · math | 一层噪声的可分辨权重（0–1）。 |
+| 368 | fun | `SeededNoise.smoothstep` | smoothstep · 端点一阶导 · SeededNoise · math | smoothstep：`3t² − 2t³`，端点一阶导为 0，插值结果不会在格点处折出棱。 |
+| 371 | fun | `SeededNoise.lerp` | lerp · 线性插值 · SeededNoise · math | 线性插值。 |
 
 ### `SkyToBodyFrame.kt`
 
@@ -6121,6 +6309,10 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 19 | class | `SeededNoiseScalarTest` | seeded · noise · scalar · test · 必须逐位相同 · 事实锁 · math | 标量重载与向量重载**必须逐位相同**的事实锁。 |
+| 154 | fun | `SeededNoiseScalarTest.referenceValue3` | reference · value3 · 定义式 · 参照实现 · 不进热路径 · SeededNoiseScalarTest · math | `value3` 的定义式（参照实现，只用于上面那条逐位相同的锁；不进热路径）。 |
+| 158 | fun | `smooth` | smooth · math |  |
+| 162 | fun | `lattice` | lattice · math |  |
+| 164 | fun | `lerp` | lerp · math |  |
 
 ### `SkyToBodyFrameTest.kt`（测试）
 
@@ -6143,7 +6335,7 @@
 | --- | --- | --- | --- | --- |
 | 16 | class | `Vec3Test` | vec3 · test · 基础运算测试 · math | [Vec3] 的基础运算测试。 |
 
-## `navigation`（48 文件 · 412 声明）
+## `navigation`（50 文件 · 435 声明）
 
 ### `SkyFlightRig.kt`
 
@@ -6588,6 +6780,36 @@
 | 172 | fun | `SurfaceGeo.fromEnuComponents` | from · enu · components · 分量 · 天体固定系方向 · SurfaceGeo · navigation | 当地 ENU 分量 → 天体固定系方向（[toEnuComponents] 的逆）。 |
 | 190 | fun | `SurfaceGeo.directionOf` | direction · 水平系方向 · 由航向 · 俯仰构造一个 · 不含翻滚 · SurfaceGeo · navigation | 由航向 / 俯仰构造一个**水平系方向**（不含翻滚）。 |
 
+### `SystemBodyOrbitProbe.kt`
+
+`app/src/main/java/com/spacetraveler/navigation/SystemBodyOrbitProbe.kt`
+
+> 一个天体"在行星系里的位置是否落在它自己的轨道上"的**体检读数**（纯数据）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 37 | class | `BodyOrbitProbe` | body · orbit · probe · 体检读数 · 一个天体 · 纯数据 · navigation | 一个天体"在行星系里的位置是否落在它自己的轨道上"的**体检读数**（纯数据）。 |
+| 39 | val | `bodyId` | body · 天体身份键 · 同规 · navigation | 天体身份键（与 `WarpTarget.id` 同规则：中心天体是恒星级代号，其余是 `Planet.name` 等）。 |
+| 41 | val | `label` | label · 显示名 · navigation | 显示名（窗外那一帧的 `SkyBody.label`；与 [bodyId] 不一定是同一个串）。 |
+| 43 | val | `kindLabel` | kind · label · 恒星 · 岩石行星 · 卫星 · 子星 · navigation | 类型的中文标签（恒星 / 岩石行星 / 卫星 / 中子星…）。 |
+| 45 | val | `positionAu` | position · 系内局部位置 · 双精度 · 原点 · 主星中心 · 黄道面 · navigation | 系内局部位置（AU，双精度；原点 = 主星中心，黄道面 `y = 0`）。 |
+| 47 | val | `radiusAu` | radius · navigation | 到原点的距离（AU）。 |
+| 49 | val | `orbitRadiusAu` | orbit · radius · 行星 · 半长轴 · 卫星 · 伴星 · navigation | 轨道定义给出的半径（AU）：行星 = 半长轴，卫星 = 绕母行星的轨道半径，伴星 = 半长轴。 |
+| 51 | val | `radialResidualAu` | radial · residual · 实际半径 · 轨道半径 · navigation | `实际半径 − 轨道半径`（AU）。 |
+| 53 | val | `planeOffsetAu` | plane · offset · navigation | 出黄道面的偏移（AU，= `\|position.y\|`）。 |
+| 55 | val | `azimuthDegrees` | azimuth · degrees · 方位角 · 局部 · 量向 · navigation | 方位角（度，从局部 `+X` 量向 `+Z`）。 |
+| 57 | val | `shipDistanceAu` | ship · distance · navigation | 船到该天体的距离（AU）；调用方没给船位时为 `null`。 |
+| 59 | val | `verdict` | verdict · navigation | 判定结果。 |
+| 61 | val | `note` | note · 判定说明 · 人读 · navigation | 判定说明（人读；跳过判定时必须说明为什么）。 |
+| 65 | fun | `BodyOrbitProbe.readout` | readout · 键名 · BodyOrbitProbe · navigation | 一行给人看 / 日志用的读数（ASCII 键名，便于 `adb logcat \| findstr NAV-ORBIT`… |
+| 97 | class | `BodyOrbitVerdict` | body · orbit · verdict · navigation | 轨道体检的三种结论。 |
+| 120 | object | `SystemBodyOrbitProbe` | system · body · orbit · probe · 轨道对账 · 系内天体位置 · 纯函数 · 单测 · navigation | 系内天体位置的**轨道对账**（纯函数，可 JVM 单测）。 |
+| 151 | fun | `SystemBodyOrbitProbe.isComparableMassMultipleStar` | comparable · mass · multiple · star · 质量近似 · 多星系统 · 双星 · 三星 · SystemBodyOrbitProbe · navigation | 这个行星系是不是"质量近似"的多星系统（双星 / 三星…）。 |
+| 167 | fun | `SystemBodyOrbitProbe.probeOf` | probe · 账一个天体 · SystemBodyOrbitProbe · navigation | 对账一个天体。 |
+| 259 | fun | `SystemBodyOrbitProbe.verdictOf` | verdict · 按残差判定结论 · SystemBodyOrbitProbe · navigation | 按残差判定结论。 |
+| 274 | fun | `SystemBodyOrbitProbe.multipleStarNote` | multiple · star · note · SystemBodyOrbitProbe · navigation | 多星系统的说明文字（不是多星时为 `null`）。 |
+| 291 | fun | `SystemBodyOrbitProbe.reading` | reading · 组装一条读数 · 半径 · 方位 · SystemBodyOrbitProbe · navigation | 组装一条读数（半径 / 方位 / 船距都在这里算，避免调用方各算一遍）。 |
+
 ### `SystemCruiseState.kt`
 
 `app/src/main/java/com/spacetraveler/navigation/SystemCruiseState.kt`
@@ -6658,21 +6880,21 @@
 | 73 | fun | `SystemSkyFromCruise.bodiesOf` | bodies · SystemSkyFromCruise · navigation | 由船位生成窗外天体列表。 |
 | 211 | fun | `SystemSkyFromCruise.moonDesignationIndices` | moon · designation · indices · 母行星序号 · 决定 · 一段 · 罗马数字 · SystemSkyFromCruise · navigation | 卫星在虚拟名字里的两个序号：母行星序号（决定 `-b` 那一段）与同母行星下的卫星序号（罗马数字）。 |
 | 221 | fun | `SystemSkyFromCruise.bodyAt` | body · SystemSkyFromCruise · navigation |  |
-| 314 | fun | `SystemSkyFromCruise.localToStage` | local · stage · 方向 · 系内局部 · 天球方向 · SystemSkyFromCruise · navigation | 系内局部**方向** → 天球方向。 |
-| 338 | fun | `SystemSkyFromCruise.stageDirectionOf` | stage · direction · 系内局部方向 · 换成天球方向 · 公开包装 · 供导航辅助线 · SystemSkyFromCruise · navigation | 把**系内局部方向**换成天球方向（公开包装，供导航辅助线用）。 |
-| 368 | fun | `SystemSkyFromCruise.localDirectionOf` | local · direction · 天球方向 → 系内局部方向 · 天球方向 · 系内局部方向 · SystemSkyFromCruise · navigation | [stageDirectionOf] 的逆：**天球方向 → 系内局部方向**。 |
-| 390 | fun | `SystemSkyFromCruise.localBasisOf` | local · basis · 系内局部基 · SystemSkyFromCruise · navigation | 系内局部基 → 天球的三个轴。 |
-| 396 | fun | `SystemSkyFromCruise.toDoubleVec3` | double · vec3 · 单精度方向 · 双精度 · SystemSkyFromCruise · navigation | 单精度方向 → 双精度（只在本文件的基换算里用；不做单位化）。 |
-| 400 | fun | `SystemSkyFromCruise.toVec3` | vec3 · 双精度方向 · 单精度 · 量级 · SystemSkyFromCruise · navigation | 双精度方向 → 单精度（只在本文件的基换算里用；量级是 1，不存在精度问题）。 |
-| 410 | fun | `SystemSkyFromCruise.planetCentersLocalAu` | planet · centers · local · 黄道面 · SystemSkyFromCruise · navigation | 行星在系内局部坐标的中心位置（AU；黄道面 y=0）。 |
-| 430 | fun | `SystemSkyFromCruise.planetCentersLocalAuDouble` | planet · centers · local · double · 双精度 · SystemSkyFromCruise · navigation | 行星在系内局部坐标的中心位置（AU，**双精度**）。 |
-| 459 | fun | `SystemSkyFromCruise.moonCentersLocalAuDouble` | moon · centers · local · double · 双精度 · SystemSkyFromCruise · navigation | 卫星在系内局部坐标的中心位置（AU，**双精度**）。 |
-| 474 | fun | `SystemSkyFromCruise.moonsWithCentersLocalAu` | moons · with · centers · local · 只含母行星存在的那些 · 卫星 · 双精度 · SystemSkyFromCruise · navigation | 卫星 + 它们在系内局部坐标的中心（AU，双精度），**只含母行星存在的那些**。 |
-| 502 | fun | `SystemSkyFromCruise.moonAzimuthRadians` | moon · azimuth · radians · 方位角 · 卫星绕母行星 · 弧度 · 局部 · 量向 · SystemSkyFromCruise · navigation | 卫星绕母行星的**方位角**（弧度，从局部 +X 量向 +Z）。 |
-| 525 | fun | `SystemSkyFromCruise.companionAzimuthRadians` | companion · azimuth · radians · 方位角 · 弧度 · 局部 · 量向 · SystemSkyFromCruise · navigation | 伴生致密天体在系内黄道面上的**方位角**（弧度，从局部 +X 量向 +Z）。 |
-| 537 | fun | `SystemSkyFromCruise.companionCentersLocalAuDouble` | companion · centers · local · double · 双精度 · 黄道面 · SystemSkyFromCruise · navigation | 伴生致密天体在系内局部坐标的中心位置（AU，**双精度**；黄道面 y=0）。 |
-| 559 | fun | `SystemSkyFromCruise.planetAzimuthRadians` | planet · azimuth · radians · 方位角 · 弧度 · 局部 · 量向 · SystemSkyFromCruise · navigation | 行星在系内黄道面上的**方位角**（弧度，从局部 +X 量向 +Z）。 |
-| 591 | fun | `SystemSkyFromCruise.bodyAzimuthRadians` | body · azimuth · radians · 方位角 · 同一系统里第 · 个天体 · 行星 · 伴星 · 弧度 · SystemSkyFromCruise | 同一系统里第 [index] 个天体（行星 / 伴星）的**方位角**（弧度）。 |
+| 315 | fun | `SystemSkyFromCruise.localToStage` | local · stage · 方向 · 系内局部 · 天球方向 · SystemSkyFromCruise · navigation | 系内局部**方向** → 天球方向。 |
+| 339 | fun | `SystemSkyFromCruise.stageDirectionOf` | stage · direction · 系内局部方向 · 换成天球方向 · 公开包装 · 供导航辅助线 · SystemSkyFromCruise · navigation | 把**系内局部方向**换成天球方向（公开包装，供导航辅助线用）。 |
+| 369 | fun | `SystemSkyFromCruise.localDirectionOf` | local · direction · 天球方向 → 系内局部方向 · 天球方向 · 系内局部方向 · SystemSkyFromCruise · navigation | [stageDirectionOf] 的逆：**天球方向 → 系内局部方向**。 |
+| 391 | fun | `SystemSkyFromCruise.localBasisOf` | local · basis · 系内局部基 · SystemSkyFromCruise · navigation | 系内局部基 → 天球的三个轴。 |
+| 397 | fun | `SystemSkyFromCruise.toDoubleVec3` | double · vec3 · 单精度方向 · 双精度 · SystemSkyFromCruise · navigation | 单精度方向 → 双精度（只在本文件的基换算里用；不做单位化）。 |
+| 401 | fun | `SystemSkyFromCruise.toVec3` | vec3 · 双精度方向 · 单精度 · 量级 · SystemSkyFromCruise · navigation | 双精度方向 → 单精度（只在本文件的基换算里用；量级是 1，不存在精度问题）。 |
+| 411 | fun | `SystemSkyFromCruise.planetCentersLocalAu` | planet · centers · local · 黄道面 · SystemSkyFromCruise · navigation | 行星在系内局部坐标的中心位置（AU；黄道面 y=0）。 |
+| 431 | fun | `SystemSkyFromCruise.planetCentersLocalAuDouble` | planet · centers · local · double · 双精度 · SystemSkyFromCruise · navigation | 行星在系内局部坐标的中心位置（AU，**双精度**）。 |
+| 460 | fun | `SystemSkyFromCruise.moonCentersLocalAuDouble` | moon · centers · local · double · 双精度 · SystemSkyFromCruise · navigation | 卫星在系内局部坐标的中心位置（AU，**双精度**）。 |
+| 475 | fun | `SystemSkyFromCruise.moonsWithCentersLocalAu` | moons · with · centers · local · 只含母行星存在的那些 · 卫星 · 双精度 · SystemSkyFromCruise · navigation | 卫星 + 它们在系内局部坐标的中心（AU，双精度），**只含母行星存在的那些**。 |
+| 503 | fun | `SystemSkyFromCruise.moonAzimuthRadians` | moon · azimuth · radians · 方位角 · 卫星绕母行星 · 弧度 · 局部 · 量向 · SystemSkyFromCruise · navigation | 卫星绕母行星的**方位角**（弧度，从局部 +X 量向 +Z）。 |
+| 526 | fun | `SystemSkyFromCruise.companionAzimuthRadians` | companion · azimuth · radians · 方位角 · 弧度 · 局部 · 量向 · SystemSkyFromCruise · navigation | 伴生致密天体在系内黄道面上的**方位角**（弧度，从局部 +X 量向 +Z）。 |
+| 538 | fun | `SystemSkyFromCruise.companionCentersLocalAuDouble` | companion · centers · local · double · 双精度 · 黄道面 · SystemSkyFromCruise · navigation | 伴生致密天体在系内局部坐标的中心位置（AU，**双精度**；黄道面 y=0）。 |
+| 560 | fun | `SystemSkyFromCruise.planetAzimuthRadians` | planet · azimuth · radians · 方位角 · 弧度 · 局部 · 量向 · SystemSkyFromCruise · navigation | 行星在系内黄道面上的**方位角**（弧度，从局部 +X 量向 +Z）。 |
+| 592 | fun | `SystemSkyFromCruise.bodyAzimuthRadians` | body · azimuth · radians · 方位角 · 同一系统里第 · 个天体 · 行星 · 伴星 · 弧度 · SystemSkyFromCruise | 同一系统里第 [index] 个天体（行星 / 伴星）的**方位角**（弧度）。 |
 
 ### `ApproachCorridorTest.kt`（测试）
 
@@ -6913,6 +7135,17 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 17 | class | `SystemAsteroidBeltTest` | system · asteroid · belt · test · 天球投影淡带 · 小行星带 · 投影锁 · 阶段 · navigation | 小行星带**天球投影淡带**的投影锁（阶段 2.4）。 |
+
+### `SystemBodyOrbitProbeTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/navigation/SystemBodyOrbitProbeTest.kt`
+
+> 轨道对账探针的回归锁（`nav orbit`）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 26 | class | `SystemBodyOrbitProbeTest` | system · body · orbit · probe · test · navigation | 轨道对账探针的回归锁（`nav orbit`）。 |
+| 215 | fun | `SystemBodyOrbitProbeTest.proceduralSystem` | procedural · system · 行星按半长轴升序 · 方位角由系统 · SystemBodyOrbitProbeTest · navigation | 用生成器产出一个真实行星系（行星按半长轴升序、方位角由系统 id 定）。 |
 
 ### `SystemCruiseStateTest.kt`（测试）
 
@@ -7876,7 +8109,7 @@
 | --- | --- | --- | --- | --- |
 | 12 | class | `WifiSignalLevelTest` | wifi · signal · level · test · 阈值表测试 · platform | [wifiSignalLevelFromRssi] 的阈值表测试。 |
 
-## `porthole`（11 文件 · 378 声明）
+## `porthole`（11 文件 · 407 声明）
 
 ### `PortholeSpace.kt`
 
@@ -7884,226 +8117,253 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 250 | class | `PortholeSpace` | porthole · space · 工厂 · 世界 · 星空球 · 星点 · 深空天体 | 「窗外那个宇宙」的工厂：按窗的位置建一套 Portal 世界 + 星空球 + 星点 + 深空天体。 |
-| 251 | val | `content` | content · porthole |  |
-| 252 | val | `texture` | texture · porthole |  |
-| 253 | val | `catalog` | catalog · porthole |  |
-| 254 | val | `deepSky` | deep · sky · porthole |  |
-| 255 | val | `skyRadiusM` | sky · radius · porthole |  |
-| 256 | val | `deepSkyAtlasProvider` | deep · sky · atlas · provider · porthole |  |
-| 257 | val | `earthSkinProvider` | earth · skin · provider · porthole |  |
-| 258 | val | `starStageDirectionProvider` | star · stage · direction · provider · porthole |  |
-| 259 | val | `terrainReliefProvider` | terrain · relief · provider · porthole |  |
-| 265 | val | `demTextureProvider` | dem · texture · provider · porthole | DEM 贴图来源（ADR-0024 §4 的 P2）：交给 GPU 窗面材质当 `DemElevationImage_… |
-| 272 | val | `albedoTextureProvider` | albedo · texture · provider · porthole | 真实反照率来源（P2-B4 / Gap 17b）：交给 GPU 窗面材质当 `AlbedoImage_file`。 |
-| 554 | fun | `PortholeSpace.skyToBodyFrameOf` | sky · body · frame · 天球系 · 天体固定系 · 映射 · 按到站船头缓存 · PortholeSpace · porthole | 天球系 → 天体固定系 的映射（按到站船头缓存，换系时重算）。 |
-| 829 | fun | `PortholeSpace.logDiscSkip` | log · disc · skip · 类别 · 记一次 · 圆面没接管 · 同一天体 · 同一 · 打一次日志 · PortholeSpace | 记一次「圆面没接管」的原因（同一天体、同一**类别**只打一次日志）。 |
-| 1448 | class | `PortholeSpace.StarResources` | star · resources · PortholeSpace · porthole | 中心天体三层需要的共享资源。 |
-| 1467 | class | `PortholeSpace.GlowTexture` | glow · texture · 边缘比例 · PortholeSpace · porthole | 一份光晕贴图与它配套的**边缘比例**。 |
-| 1497 | fun | `PortholeSpace.setWorldDecorator` | set · world · decorator · 窗外侧的导航球 · 注册 · PortholeSpace · porthole | 注册"宇宙世界的附加层"（组合根用它把**窗外侧的导航球**挂进每扇窗）。 |
-| 1530 | fun | `PortholeSpace.removeUniverseWorld` | remove · universe · world · PortholeSpace · porthole | 摘掉一扇窗的宇宙世界：把本类对它的全部引用一起丢掉。 |
-| 1576 | fun | `PortholeSpace.updateUniverseViewport` | update · universe · viewport · 窗面位姿 · 缩放 · 拖动 · PortholeSpace · porthole | 窗被改形状 / 缩放 / 拖动后，刷新这扇窗的**窗面位姿**。 |
-| 1598 | fun | `PortholeSpace.sharedSkySphereMesh` | shared · sky · sphere · mesh · 全场景共用 · 全场景共 · 天球球面网格 · PortholeSpace · porthole | 取（必要时建立）**全场景共用**的天球球面网格。 |
-| 1633 | fun | `PortholeSpace.createUniverseWorld` | create · universe · world · PortholeSpace · porthole | 建一个宇宙世界并加进场景。 |
-| 1763 | fun | `PortholeSpace.buildSharedUniverseWorld` | build · shared · universe · world · 全场景唯一 · 宇宙世界 · PortholeSpace · porthole | 建**全场景唯一**的宇宙世界（ADR-0017 §10 / Phase 3）。 |
-| 1842 | fun | `PortholeSpace.createSurfaceWorld` | create · surface · world · 地表世界 · 不持 Portal · 宇宙根 · 不持 · PortholeSpace · porthole | 建**地表世界**的宇宙根：与舷窗共用全部天空层，但世界根**不持 Portal**。 |
-| 1901 | fun | `PortholeSpace.setSurfaceCover` | set · surface · cover · 地表加载遮罩 · 循环光影 · PortholeSpace · porthole | 写**地表加载遮罩**（"循环光影"）的颜色与不透明度。 |
-| 1925 | fun | `PortholeSpace.attachSkyLayers` | attach · sky · layers · 星点 · 晕圈 · PortholeSpace · porthole | 把星点 / 晕圈 / 深空三层挂到一个宇宙世界上（已挂的层跳过）。 |
-| 2007 | fun | `PortholeSpace.pumpSkyLayers` | pump · sky · layers · 共用天空层网格 · 逐帧补建 · 扇窗剩 · 摊到多帧 · PortholeSpace · porthole | 逐帧补建**共用天空层网格**（Phase 1.5：把第 1 扇窗剩下的 1 s 摊到多帧）。 |
-| 2043 | fun | `PortholeSpace.buildSharedLayerMesh` | build · shared · layer · mesh · 共用网格 · 建出某一层 · 不建实体 · PortholeSpace · porthole | 建出某一层的**共用网格**（不建实体）。 |
-| 2071 | fun | `PortholeSpace.sharedLayerMesh` | shared · layer · mesh · 没建 · PortholeSpace · porthole | 某一层当前握着的共用网格（`null` = 还没建）。 |
-| 2089 | fun | `PortholeSpace.attachSkyCover` | attach · sky · cover · 背景切换闪光壳 · 失败返回 · PortholeSpace · porthole | 给一扇窗挂上**背景切换闪光壳**（[SkyBackdropCover]），失败返回 null。 |
-| 2141 | fun | `PortholeSpace.maintainSkyLayers` | maintain · sky · layers · 失败自愈 · 节流 · PortholeSpace · porthole | 补建缺失的图层（**失败自愈**），按 [SKY_LAYER_REPAIR_INTERVAL_NANOS] 节流。 |
-| 2171 | fun | `PortholeSpace.logLayerBuildFailure` | log · layer · build · failure · 日志节流 · PortholeSpace · porthole | 记录一次图层建失败（日志节流）。 |
-| 2210 | fun | `PortholeSpace.applySkyOrientation` | apply · sky · orientation · 飞行姿态的唯一入口 · PortholeSpace · porthole | 设置整个天球的朝向（**飞行姿态的唯一入口**）。 |
-| 2231 | fun | `PortholeSpace.setGroundSkyOrientation` | set · ground · sky · orientation · 地面天空的天球朝向覆盖 · 设置 · 解除 · 切片 · PortholeSpace · porthole | 设置 / 解除**地面天空的天球朝向覆盖**（切片 H）。 |
-| 2247 | fun | `PortholeSpace.closeEnoughQuat` | close · enough · quat · 两个四元数 · 几乎相同 · 曼哈顿距离 · 表示同一姿态 · PortholeSpace · porthole | 两个四元数是否"几乎相同"（曼哈顿距离，`q` 与 `−q` 表示同一姿态）。 |
-| 2264 | fun | `PortholeSpace.applyRotationToStarLayer` | apply · rotation · star · layer · 银河带球 · 星点 · 晕圈 · 深空 · 天体 · 星体 | 把星空各层（银河带球 / 星点 / 晕圈 / 深空 / 天体 impostor / 星体）摆到给定朝向。 |
-| 2298 | fun | `PortholeSpace.setGalaxyBandYaw` | set · galaxy · band · yaw · 银河带方位角 · 设置 · 弧度 · 方案 · PortholeSpace · porthole | 设置**银河带方位角**（弧度）：星系内位移带来的额外偏航（方案 §3.2）。 |
-| 2335 | fun | `PortholeSpace.followEye` | follow · eye · 眼睛 · 天球跟着 · 天球跟眼 · PortholeSpace · porthole | 让天球跟着**眼睛**走（Stage A：天球跟眼）。 |
-| 2379 | fun | `PortholeSpace.worldFullyDormant` | world · fully · dormant · 所有 · 个世界 · PortholeSpace · porthole | 这个世界的**所有**窗是不是都在休眠档。 |
-| 2392 | fun | `PortholeSpace.eyeWorldM` | eye · world · 坐标 · PortholeSpace · porthole | 当前眼睛位置（米，Stage 坐标）；星体公告板与包住判据都用它。 |
-| 2407 | fun | `PortholeSpace.sharedUniverseWorldRoot` | shared · universe · world · root · 共享宇宙世界 · 根实体 · 没有任何舷窗 · PortholeSpace · porthole | 共享宇宙世界**的根实体（`null` = 还没有任何舷窗 / 世界已随最后一扇窗销毁）。 |
-| 2426 | fun | `PortholeSpace.nearestWindowCenterM` | nearest · window · center · 最近 · 离眼睛 · 坐标 · 没有窗 · PortholeSpace · porthole | 离眼睛**最近**的那扇窗的窗心（米，Stage 坐标）；没有窗时为 `null`。 |
-| 2465 | fun | `PortholeSpace.setDormantWindows` | set · dormant · windows · 休眠档 · 标记哪些窗进入 · 视锥 · PortholeSpace · porthole | 标记哪些窗进入**休眠档**（视锥 + R 度之外，见 `ADR-0017`）。 |
-| 2489 | fun | `PortholeSpace.dormantWindowFlags` | dormant · window · flags · 顺序 · PortholeSpace · porthole | 逐窗的休眠标记，顺序 = [starDustWindowFrames]（= [skyRigs] 的顺序）。 |
-| 2500 | fun | `PortholeSpace.setPeripheralWindows` | set · peripheral · windows · 外周档 · 设置哪些窗处 · 周档 · PortholeSpace · porthole | 设置哪些窗处于**外周档**（B 档）。 |
-| 2522 | fun | `PortholeSpace.peripheralWindowFlags` | peripheral · window · flags · 顺序 · PortholeSpace · porthole | 逐窗的外周标记，顺序 = [starDustWindowFrames]（= [skyRigs] 的顺序）。 |
-| 2555 | fun | `PortholeSpace.setWorldContentTier` | set · world · content · tier · 世界级内容档 · 设置 · PortholeSpace · porthole | 设置**世界级内容档**（[WorldContentTier]，ADR-0017 §6.5）。 |
-| 2563 | fun | `PortholeSpace.worldContentTierOf` | world · content · tier · 调试读数 · PortholeSpace · porthole | 当前世界级内容档（调试读数用）。 |
-| 2572 | fun | `PortholeSpace.surfaceRasterStatsOf` | surface · raster · stats · 尾巴 · PortholeSpace · porthole | 曲壳带光栅化的累计读数（`render gaze` 的尾巴）；不在 T2 带里时返回 `null`。 |
-| 2596 | fun | `PortholeSpace.surfaceBandStatusText` | surface · band · status · text · 逐窗实际状态 · 曲壳带 · 读数 · 诊断 · PortholeSpace · porthole | T2 曲壳带的**逐窗实际状态**（`surface gpu status` 的读数，诊断"窗外为什么什么都没有"用）。 |
-| 2628 | fun | `PortholeSpace.appliedSkyRotation` | applied · sky · rotation · 实际生效 · 天球姿态 · 天球坐标 · 坐标 · 没建天球 · PortholeSpace · porthole | 当前**实际生效**的天球姿态 `R`（天球坐标 → Stage 坐标）；还没建天球时 `null`。 |
-| 2639 | fun | `PortholeSpace.stageDirectionOfBody` | stage · direction · body · 这一帧 · 某颗天体 · 一帧 · 单位向量 · PortholeSpace · porthole | 某颗天体**这一帧**在 Stage 里的中心方向（单位向量，已乘实际生效的天球姿态）。 |
-| 2669 | fun | `PortholeSpace.skyDiscStatesText` | sky · disc · states · text · 天体一个括号 · 天球圆面 · 读数 · PortholeSpace · porthole | 天球圆面（ADR-0026 Phase B）的 ECS 读数：每颗被接管的**天体一个括号**。 |
-| 2695 | fun | `PortholeSpace.liveWindowAngleText` | live · window · angle · text · 此刻 · 天体 · 生效天球旋转现算 · PortholeSpace · porthole | 天体**此刻**离最近窗法线的夹角（度），从 [skyBodies] + 生效天球旋转现算。 |
-| 2723 | fun | `PortholeSpace.prepareLightStarPoints` | prepare · light · star · points · 轻量档星点网格 · 预建 · 注视分区 · PortholeSpace · porthole | 预建**轻量档星点网格**（开「注视分区」时调用一次）。 |
-| 2752 | fun | `PortholeSpace.applyWorldContentTier` | apply · world · content · tier · 落到星点 · 晕圈 · PortholeSpace · porthole | 把 [worldContentTier] 与 [starCatalogSuppressed] 落到星点 / 晕圈 / … |
-| 2807 | fun | `PortholeSpace.setSkyCoverOpacity` | set · sky · cover · opacity · PortholeSpace · porthole | 设置背景切换闪光壳的不透明度（0–1）。 |
-| 2838 | fun | `PortholeSpace.showRedshiftCurtain` | show · redshift · curtain · 红移 / 蓝移遮罩 · 刷新 · 跃迁疾驰档 · 红移 · 蓝移遮罩 · PortholeSpace · porthole | 换上（或刷新）跃迁疾驰档的**红移 / 蓝移遮罩**（需求 2 / 4）。 |
-| 2870 | fun | `PortholeSpace.orientRedshiftCurtain` | orient · redshift · curtain · 朝向 · 新红移遮罩 · 不重建网格 · PortholeSpace · porthole | 只更新红移遮罩的**朝向**（不重建网格）。 |
-| 2881 | fun | `PortholeSpace.hideRedshiftCurtain` | hide · redshift · curtain · 隐藏红移遮罩 · 退出疾驰档 · 降到 · PortholeSpace · porthole | 隐藏红移遮罩（退出疾驰档 / 降到 0 之后调）。 |
-| 2889 | fun | `PortholeSpace.createRedshiftCurtain` | create · redshift · curtain · 材质 · 网格 · 失败返回 · 降级 · 没有遮罩 · PortholeSpace · porthole | 首次进入疾驰档时建实体 + 材质 + 网格；失败返回 `null`（降级为"没有遮罩"）。 |
-| 2945 | fun | `PortholeSpace.applyRedshiftCurtainOrientation` | apply · redshift · curtain · orientation · 透镜系 · 船头 · 右手 · PortholeSpace · porthole | 把船头方向写成实体的四元数（透镜系：`+z` = 船头、`+x` = 右手、`+y` = 上）。 |
-| 2955 | fun | `PortholeSpace.detachRedshiftCurtain` | detach · redshift · curtain · 材质 · 换世界 · PortholeSpace · porthole | 摘掉红移遮罩并关掉网格 / 材质（换世界 / 释放时调）。 |
-| 2977 | fun | `PortholeSpace.pushSkyCover` | push · sky · cover · 背景切换白闪 · 写进闪光壳 · PortholeSpace · porthole | 把"背景切换白闪"写进闪光壳。 |
-| 3003 | fun | `PortholeSpace.replaceSkyTexture` | replace · sky · texture · 换星空贴图 · 热切换 · PortholeSpace · porthole | 换星空贴图（4K ⇄ 8K 热切换）。 |
-| 3035 | fun | `PortholeSpace.setStarCatalogVisible` | set · star · catalog · visible · 星点 / 晕圈 · 按剖面开关 · 星点 · 晕圈 · 两层 · PortholeSpace | 按剖面开关**星点 / 晕圈**两层。 |
-| 3062 | fun | `PortholeSpace.setDeepSkyVisible` | set · deep · sky · visible · 深空层 · 按剖面开关 · 程序化档关闭 · PortholeSpace · porthole | 按剖面开关**深空层**（程序化档关闭）。 |
-| 3091 | fun | `PortholeSpace.setDeepSkyBrightness` | set · deep · sky · brightness · PortholeSpace · porthole | 设置深空层的亮度倍数（剖面切换时由组合根调）。 |
-| 3126 | fun | `PortholeSpace.showVoidGalaxies` | show · void · galaxies · 团成员星系 · 换上虚空档 · 一个网格 · 一次 · PortholeSpace · porthole | 换上虚空档的**团成员星系**（一个网格、一次 draw call）。 |
-| 3169 | fun | `PortholeSpace.clearVoidGalaxies` | clear · void · galaxies · 隐藏虚空星系层 · PortholeSpace · porthole | 隐藏虚空星系层（回到母星系档时调）。 |
-| 3201 | fun | `PortholeSpace.showVoidGalaxyImpostor` | show · void · galaxy · impostor · 目的地星系占位 · 挂上跃迁逼近 · 独立实体 · 单位四边形 · PortholeSpace · porthole | 挂上跃迁逼近时的**目的地星系占位**（独立实体、单位四边形）。 |
-| 3268 | fun | `PortholeSpace.setVoidGalaxyImpostorLook` | set · void · galaxy · impostor · look · 角径与亮度 · 新占位 · 不重建网格 · PortholeSpace · porthole | 更新占位的**角径与亮度**（每帧可调，不重建网格）。 |
-| 3279 | fun | `PortholeSpace.clearVoidGalaxyImpostor` | clear · void · galaxy · impostor · 贴脸段 · PortholeSpace · porthole | 隐藏目的地占位（贴脸段之后 / 退出窗口时调）。 |
-| 3293 | fun | `PortholeSpace.applyVoidGalaxyImpostorLook` | apply · void · galaxy · impostor · look · 实体缩放 · 位置 · 亮度 · 材质基色 · 写进占位 | 本帧把角径（实体缩放 + 位置）与亮度（材质基色）写进占位。 |
-| 3326 | fun | `PortholeSpace.detachVoidGalaxyImpostor` | detach · void · galaxy · impostor · 换一颗星系 · 释放 · PortholeSpace · porthole | 摘掉占位实体并关掉它的网格（换一颗星系 / 释放）。 |
-| 3357 | fun | `PortholeSpace.voidGalaxyImpostorKeyOf` | void · galaxy · impostor · key · 同一颗星系 · 图集格 · 方位 · 同一个占位 · PortholeSpace · porthole | 占位的身份指纹：同一颗星系（label + 图集格 + 方位）才算"同一个占位"。 |
-| 3379 | fun | `PortholeSpace.showSkyBodies` | show · sky · bodies · 天体 · 行星 · 星系 · 成员 · 清空 · PortholeSpace · porthole | 换上"抵达的那个目标"的天体（行星系的主星 + 行星，或星系 / 星系团的核心 + 成员），或清空。 |
-| 3416 | fun | `PortholeSpace.updateCruiseSkyBodies` | update · cruise · sky · bodies · 角径保真径向压缩 · T1 行星球面代理 · 系内超巡 · 行星球面代理 · PortholeSpace · porthole | 系内超巡 / 近域每帧更新窗外天体：**角径保真径向压缩** + **T1 行星球面代理**。 |
-| 3572 | fun | `PortholeSpace.earthDiscCloudOf` | earth · disc · cloud · 本系地球 · 没有地球 · 没有大气 · 云量 · PortholeSpace · porthole | 本系地球在 T0 圆面上要叠的云层；`null` = 没有地球 / 没有大气 / 云量为 0。 |
-| 3581 | fun | `PortholeSpace.proxyBodiesOf` | proxy · bodies · PortholeSpace · porthole |  |
-| 3621 | fun | `PortholeSpace.updatePlanetSphereProxies` | update · planet · sphere · proxies · 半角 · 集合 · PortholeSpace · porthole | 把半角 ≥ T0→T1 边界的行星升格为球面代理；返回已代理的 label 集合。 |
-| 4034 | fun | `PortholeSpace.isPlanetInsideWindowGazeCone` | planet · inside · window · gaze · cone · 第 [rigIndex] 扇窗的注视锥 · 带回滞 · 短停留 · PortholeSpace · porthole | 这颗行星是否落在**第 [rigIndex] 扇窗的注视锥**内（带回滞 + 最短停留）。 |
-| 4050 | fun | `PortholeSpace.gazeKey` | gaze · key · 注视锥成员资格 · 行星 · 窗序号 · PortholeSpace · porthole | 注视锥成员资格的 key：`行星 label@窗序号`（两个维度都必须进 key，否则多窗会互相覆盖）。 |
-| 4061 | fun | `PortholeSpace.minWindowNormalAngleDeg` | min · window · normal · angle · deg · 最近的窗法线 · 差多少度 · PortholeSpace · porthole | 这颗天体的中心方向离**最近的窗法线**还差多少度（取所有窗里最小的那个）。 |
-| 4091 | fun | `PortholeSpace.applyPlanetProxyFade` | apply · planet · proxy · fade · 跨带淡化 · PortholeSpace · porthole | 推进某个天体球面代理的**跨带淡化**，并把结果写进它的材质。 |
-| 4133 | fun | `PortholeSpace.snapPlanetProxyFade` | snap · planet · proxy · fade · 直接归零 · 没有过渡 · PortholeSpace · porthole | 把某个天体的代理淡化**直接归零**（没有过渡）。 |
-| 4148 | fun | `PortholeSpace.planetProxyFadeDeltaSeconds` | planet · proxy · fade · delta · seconds · PortholeSpace · porthole | 本帧的淡化步长（秒），并把时钟推进到这一刻。 |
-| 4165 | fun | `PortholeSpace.ensurePlanetProxyEntity` | ensure · planet · proxy · entity · 这一扇窗 · 保证 · 一扇窗 · PortholeSpace · porthole | 保证**这一扇窗**有该行星的代理实体；细分换档时重建 * （`createWithMeshModel` 贵，只在 4… |
-| 4232 | fun | `PortholeSpace.ensurePlanetRingEntity` | ensure · planet · ring · entity · 阶段 · 世界级一份 · PortholeSpace · porthole | 保证该行星的星环代理实体存在（阶段 2.4，世界级一份）。 |
-| 4266 | fun | `PortholeSpace.ensureSkyDisc` | ensure · sky · disc · 天球圆面 · 世界级一份 · PortholeSpace · porthole | 保证该天体有一块**天球圆面**（ADR-0026 Phase B，世界级一份，幂等）。 |
-| 4355 | fun | `PortholeSpace.skyDiscRecipeOf` | sky · disc · recipe · 天球圆面 · 构造一份 · 参数 · 逐天体 · PortholeSpace · porthole | 为**天球圆面**构造一份 `planetSurface.glsl` 参数（逐天体，逐帧变的部分只有方向与距离）。 |
-| 4455 | fun | `PortholeSpace.placePlanetRingProxy` | place · planet · ring · proxy · PortholeSpace · porthole | 摆一颗行星的星环代理（幂等；没有环系统的天体直接返回）。 |
-| 4483 | fun | `PortholeSpace.clearPlanetSphereProxies` | clear · planet · sphere · proxies · 不关网格缓存 · 一次进 · PortholeSpace · porthole | 摘掉所有行星球面代理实体（不关网格缓存，下一次进 T1 还要用）。 |
-| 4548 | fun | `PortholeSpace.showSurfaceView` | show · surface · view · T2 曲壳带 · 显示 · 刷新 · 曲壳带 · PortholeSpace · porthole | 显示 / 刷新 **T2 曲壳带**：窗外是一整片地表，而不是一个球。 |
-| 4880 | fun | `PortholeSpace.logT2TakeoverIfChanged` | log · takeover · changed · 只在读数变化时 · 读数变化 · 打一行 · PortholeSpace · porthole | 把 T2 接管门的判定打进日志（**只在读数变化时**打一行）。 |
-| 4922 | fun | `PortholeSpace.useShaderSurface` | use · shader · surface · 整块交给 GPU 着色器 · 着色器 · PortholeSpace · porthole | 这一扇窗这一帧要不要**整块交给 GPU 着色器**（`planetSurface.glsl`）。 |
-| 5122 | fun | `PortholeSpace.gpuGateReasonOf` | gpu · gate · reason · 原因名 · PortholeSpace · porthole | GPU 判据被拒的**原因名**（只用于日志与状态读数）。 |
-| 5150 | fun | `PortholeSpace.reportGpuGate` | report · gpu · gate · 只在原因变化时 · 记一条 · 打日志 · PortholeSpace · porthole | 记一条"GPU 判据拒绝原因"，**只在原因变化时**打日志。 |
-| 5177 | fun | `PortholeSpace.landformPortsTextOf` | landform · ports · text · 接管日志 · 大坑 · PortholeSpace · porthole | 地貌五槽的一行读数（接管日志用）：`无` / `大坑0.20@45000 中坑0.11@12000 …`。 |
-| 5181 | fun | `append` | append · porthole |  |
-| 5200 | fun | `PortholeSpace.skyDirectionToStage` | sky · direction · stage · 天球方向 · 方向 · 同一个旋转 · PortholeSpace · porthole | 天球方向 → Stage 方向（同一个旋转，天体基三轴必须一起转才是正交基）。 |
-| 5218 | fun | `PortholeSpace.createShaderSurface` | create · shader · surface · 扇窗建一块 · 窗面 · 失败返回 · 记一条日志 · 本帧退回 · PortholeSpace · porthole | 为这扇窗建一块 GPU 窗面（幂等；失败返回 `null` 并记一条日志，本帧退回 CPU）。 |
-| 5260 | fun | `PortholeSpace.submitBackgroundUpload` | submit · background · upload · 提交到后台 · 一张窗面图像 · 建贴图 · PortholeSpace · porthole | 把一张窗面图像**提交到后台**建贴图，建好后回主线程换绑。 |
-| 5305 | fun | `PortholeSpace.setTerrainOwnedBody` | set · terrain · owned · body · T3 真几何地形 · 声明 · 真几何地形 · 负责 · 解除声明 · PortholeSpace | 声明"这颗天体的窗外部分由 **T3 真几何地形**负责"，或解除声明（`null`）。 |
-| 5337 | fun | `PortholeSpace.showSkyDome` | show · sky · dome · 地面天空穹顶 · 显示 · 切片 · PortholeSpace · porthole | 显示 / 更新**地面天空穹顶**（切片 H，`t3-terrain-implementation-plan.md` … |
-| 5357 | fun | `PortholeSpace.hideSkyDome` | hide · sky · dome · 隐藏地面天空穹顶 · 离开 · 贴地带 · PortholeSpace · porthole | 隐藏地面天空穹顶（离开 T3 贴地带 / 地形没接管时调）。 |
-| 5371 | fun | `PortholeSpace.buildSkyDome` | build · sky · dome · 世界级一份 · PortholeSpace · porthole | 建穹顶资源与实体（世界级一份）。 |
-| 5399 | fun | `PortholeSpace.releaseDome` | release · dome · 拆掉一份旧穹顶 · 摘实体 · PortholeSpace · porthole | 拆掉一份旧穹顶：从 `skyAnchor` 下摘实体、关掉它的网格。 |
-| 5423 | fun | `PortholeSpace.buildDome` | build · dome · 天空 · PortholeSpace · porthole | 建一份穹顶的网格与实体 —— 天空 / 云 / 太阳盘三个穹顶唯一的建件路径。 |
-| 5474 | fun | `PortholeSpace.showCloudDome` | show · cloud · dome · 地面天空云穹顶 · 显示 · 阶段 · 模拟器版 · PortholeSpace · porthole | 显示 / 更新**地面天空云穹顶**（阶段 1.3 模拟器版）。 |
-| 5492 | fun | `PortholeSpace.hideCloudDome` | hide · cloud · dome · 离开 · 贴地带 · PortholeSpace · porthole | 隐藏地面天空云穹顶（离开 T3 贴地带 / 地形没接管时调）。 |
-| 5506 | fun | `PortholeSpace.buildCloudDome` | build · cloud · dome · 世界级一份 · PortholeSpace · porthole | 建云穹顶资源与实体（世界级一份）。 |
-| 5540 | fun | `PortholeSpace.showCloudPuffs` | show · cloud · puffs · 云团粒子层 · 显示 · 穹顶 · 粒子 · PortholeSpace · porthole | 显示 / 更新**云团粒子层**（"穹顶 + 粒子"混合方案的粒子那一半）。 |
-| 5571 | fun | `PortholeSpace.hideCloudPuffs` | hide · cloud · puffs · 隐藏云团粒子层 · 没进 · 没烘好 · PortholeSpace · porthole | 隐藏云团粒子层（没进 T3 / 还没烘好 / 云层被调试开关关掉时调）。 |
-| 5585 | fun | `PortholeSpace.buildCloudPuffs` | build · cloud · puffs · 世界级一份 · PortholeSpace · porthole | 建云团粒子层的网格与实体（世界级一份）。 |
-| 5620 | fun | `PortholeSpace.showSunDisk` | show · sun · disk · 地面天空太阳盘 · 显示 · PortholeSpace · porthole | 显示 / 更新**地面天空太阳盘**（Phase 2.2）。 |
-| 5691 | fun | `PortholeSpace.hideSunDisk` | hide · sun · disk · 离开 · 贴地带 · PortholeSpace · porthole | 隐藏地面天空太阳盘（离开 T3 贴地带 / 太阳落到地平线以下时调）。 |
-| 5696 | fun | `PortholeSpace.isTerrainActive` | terrain · active · 地形接管 · 贴地带 · PortholeSpace · porthole | 当前是否有天体由 T3 地形接管（`true` = 贴地带内，巡航眩光应让位给地面太阳盘）。 |
-| 5704 | fun | `PortholeSpace.hideSurfaceView` | hide · surface · view · T2 曲壳带 · 退出 · 曲壳带 · 隐藏窗面四边形 · PortholeSpace · porthole | 退出 **T2 曲壳带**：隐藏窗面四边形（保留贴图与材质，下一次进带不用重建）。 |
-| 5740 | fun | `PortholeSpace.hasSurfaceView` | has · surface · view · 曲壳带 · PortholeSpace · porthole | 窗外当前是否在画 T2 曲壳带（日志与调试用）。 |
-| 5752 | fun | `PortholeSpace.setProductShaderSurfaceEnabled` | set · product · shader · surface · enabled · GPU 窗面 · 切换产品舷窗 · 窗面 · PortholeSpace · porthole | 切换产品舷窗的 **GPU 窗面**（`surface gpu product on\|off`），返回切换后的状态。 |
-| 5760 | fun | `PortholeSpace.isProductShaderSurfaceEnabled` | product · shader · surface · enabled · 窗面 · 调试读数 · PortholeSpace · porthole | 产品舷窗当前是否允许 GPU 窗面（调试读数用）。 |
-| 5779 | fun | `PortholeSpace.setProductShaderDebugMode` | set · product · shader · debug · mode · 产品舷窗 · 真实 · 窗面 · 着色器写入 · 端口 | 给**产品舷窗**（真实 T2 窗面）的着色器写入 `debugMode` 端口。 |
-| 5803 | fun | `PortholeSpace.setSkyDiscHaloEnabled` | set · sky · disc · halo · enabled · 临边大气光晕 · 天球圆面外圈 · 总开关 · PortholeSpace · porthole | 天球圆面外圈**临边大气光晕**的总开关（`surface gpu halo on\|off`）。 |
-| 5830 | fun | `PortholeSpace.surfaceShellHandoverDeg` | surface · shell · handover · deg · 角径保真 · 球面代理 · PortholeSpace · porthole | T1 球面代理**角径保真**的上限（度），以及 T2 窗面贴图的接管阈值。 |
-| 5856 | fun | `PortholeSpace.surfaceQuadCoverageDeg` | surface · quad · coverage · deg · 逐像素窗面四边形 · PortholeSpace · porthole | 让**逐像素窗面四边形**安全接管这颗天体所需的最小物理半角（度）；`null` = 没有窗能被它盖满。 |
-| 5878 | fun | `PortholeSpace.ensureSurfaceViewQuadMesh` | ensure · surface · view · quad · mesh · 窗面四边形网格 · PortholeSpace · porthole | 取（必要时建）T2 窗面四边形网格。 |
-| 5898 | fun | `PortholeSpace.ensureSurfaceWindowEntry` | ensure · surface · window · entry · 一扇窗建 · 窗面实体 · PortholeSpace · porthole | 为一扇窗建 T2 窗面实体（已建则直接返回）。 |
-| 5943 | fun | `PortholeSpace.applySurfaceWindowTransform` | apply · surface · window · transform · 当前 · 窗面位姿写进 · 位置 · 朝向 · 尺寸 · PortholeSpace | 把**当前**窗面位姿写进 T2 四边形实体的变换（位置 / 朝向 / 尺寸）。 |
-| 6008 | fun | `PortholeSpace.windowPlaneDistanceM` | window · plane · distance · 窗平面 · 眼睛到 · 距离 · PortholeSpace · porthole | 眼睛到**窗平面**的距离（米）。 |
-| 6026 | fun | `PortholeSpace.arrivalRenderDistanceM` | arrival · render · distance · 眼睛 · 窗锚 · 天球半径 · 同式 · PortholeSpace · porthole | 当前窗的到站渲染距（米）：眼睛 → 窗锚 + 天球半径，与 [showCenterBodySphere] 同式。 |
-| 6043 | fun | `PortholeSpace.replaceBodyImpostorsWithoutDetachingStar` | replace · body · impostors · without · detaching · star · 替换天体 · 网格 · PortholeSpace · porthole | 只替换天体 impostor 网格，**不** [detachStarLayer]。 |
-| 6112 | fun | `PortholeSpace.requestEarthDiscRefresh` | request · earth · disc · refresh · 地球圆面 · 请求 · 重烘成 · PortholeSpace · porthole | 按本帧画在窗外的天体，请求把**地球圆面**重烘成"正对观察者的那半球"。 |
-| 6150 | fun | `PortholeSpace.applyEarthDiscAtlas` | apply · earth · disc · atlas · 主线程 · PortholeSpace · porthole | 新地球圆面图集烘好了：把每个窗的天体材质换绑过去（**主线程**）。 |
-| 6194 | fun | `PortholeSpace.logBodyImpostorRebuild` | log · body · impostor · rebuild · PortholeSpace · porthole | 天体层重建时的取证行（每次真正重建只打一行）。 |
-| 6235 | fun | `PortholeSpace.bodyDiscSlotSummary` | body · disc · slot · summary · 天体层重建日志里 · PortholeSpace · porthole | 天体层重建日志里的「哪颗天体走了哪个图集槽」摘要。 |
-| 6247 | fun | `PortholeSpace.showBodyImpostors` | show · body · impostors · 天体画成 · 四边形 · 实现 · 服务 · 小角径 · 情形 · PortholeSpace | 把天体画成 impostor 四边形（原 [showSkyBodies] 的实现，只服务"小角径"情形）。 |
-| 6301 | fun | `PortholeSpace.describeFirstBody` | describe · first · body · 日志片段 · 首个天体 · 主星 · PortholeSpace · porthole | 日志片段：首个天体（主星）的名字与视直径。 |
-| 6341 | fun | `PortholeSpace.showCenterBodySphere` | show · center · body · sphere · 中心天体 · 行星系 · 心天体 · 画成真球 · 恒星 · 子星 | 把行星系**中心天体**画成真球（恒星 / 中子星 / 黑洞，大角径专用）。 |
-| 6467 | fun | `PortholeSpace.ensureStarResources` | ensure · star · resources · 网格 · 贴图 · PortholeSpace · porthole | 准备中心天体的共享资源（网格 + 贴图），已建过则直接复用。 |
-| 6608 | fun | `PortholeSpace.ensureBlackHoleGlow` | ensure · black · hole · glow · 优先引力透镜烘焙 · 降级路径 · PortholeSpace · porthole | 黑洞的光晕贴图：**优先引力透镜烘焙**，未就绪 / 失败时退回旧的吸积环贴图（降级路径）。 |
-| 6639 | fun | `PortholeSpace.startBlackHoleBakeIfNeeded` | start · black · hole · bake · needed · PortholeSpace · porthole | 需要时启动黑洞透镜贴图的后台烘焙（同一颗黑洞只会启一次）。 |
-| 6662 | fun | `PortholeSpace.pollBlackHoleBake` | poll · black · hole · bake · PortholeSpace · porthole | 检查后台烘焙是否完成；完成就上载贴图并换到活着的实体上。 |
-| 6716 | fun | `PortholeSpace.detachStarLayer` | detach · star · layer · 换星体 · 退回 · PortholeSpace · porthole | 摘掉所有窗上的星体三层（换星体 / 退回 impostor 时用）。 |
-| 6735 | fun | `PortholeSpace.scheduleStarLayerRetry` | schedule · star · layer · retry · 安排一次延迟重试 · 连续失败按 · 退避 · PortholeSpace · porthole | 安排一次延迟重试：连续失败按 1 → 2 → 4 → 8 s 退避（上限 8 s）。 |
-| 6746 | fun | `PortholeSpace.resetStarLayerRetry` | reset · star · layer · retry · 清掉退避 · 次换星体立刻生效 · PortholeSpace · porthole | 中心天体已经装上了：清掉退避，下次换星体立刻生效。 |
-| 6766 | fun | `PortholeSpace.starResourceCacheIsClosed` | star · resource · cache · closed · 有没有已经被平台关掉的 · PortholeSpace · porthole | 中心天体三层的共享资源缓存里，**有没有已经被平台关掉的**。 |
-| 6795 | fun | `PortholeSpace.persistSharedResource` | persist · shared · resource · 全场景共用 · 一份 · 全场景共 · 资源钉成全局资源 · PortholeSpace · porthole | 把一份**全场景共用**的资源钉成全局资源（`toGlobal`）。 |
-| 6809 | fun | `PortholeSpace.updateStarAnimation` | update · star · animation · 推进星体动画 · 位置朝向 · 自转 · 亮度脉动 · 抵达逼近 · PortholeSpace · porthole | 推进星体动画（位置朝向 / 自转 / 亮度脉动 / 抵达逼近）。 |
-| 6832 | fun | `PortholeSpace.beginStarApproach` | begin · star · approach · 星体摆到 · 起点 · PortholeSpace · porthole | 把星体摆到"还很远"的起点：跃迁抵达前的状态。 |
-| 6846 | fun | `PortholeSpace.setCenterBodyVisible` | set · center · body · visible · 显示 · 隐藏中心天体真球 · 跃迁窗口期隐藏 · PortholeSpace · porthole | 显示/隐藏中心天体真球（跃迁窗口期隐藏，抵达时再亮）。 |
-| 6858 | fun | `PortholeSpace.showWarpExitBeacon` | show · warp · exit · beacon · 新跃迁退出信标 · 正前方光斑 · PortholeSpace · porthole | 更新跃迁退出信标（正前方光斑）。 |
-| 6890 | fun | `PortholeSpace.clearWarpExitBeacon` | clear · warp · exit · beacon · 关掉跃迁信标 · PortholeSpace · porthole | 关掉跃迁信标（抵达或空中退出时）。 |
-| 6910 | fun | `PortholeSpace.showOrbitRings` | show · orbit · rings · 行星轨道线 · 黄色实线 · 刷新系 · 按天文尺度投影 · PortholeSpace · porthole | 刷新系内**行星轨道线**（细**黄色实线**，按天文尺度投影，见 `navigation/SystemOrbitRi… |
-| 6962 | fun | `PortholeSpace.splitIntoOrbitGroups` | split · into · orbit · groups · 列表顺序 · 均分成 · PortholeSpace · porthole | 把一条轨道线列表按半长轴（= 列表顺序）均分成 [ORBIT_RING_GROUP_COUNT] 份。 |
-| 6984 | fun | `PortholeSpace.needsOrbitGroupRebuild` | needs · orbit · group · rebuild · PortholeSpace · porthole | 这一组轨道线是否需要重新烘网格。 |
-| 6997 | fun | `PortholeSpace.replaceOrbitGroupMesh` | replace · orbit · group · mesh · 某一组 · 原地替换 · PortholeSpace · porthole | 原地替换**某一组**轨道线的网格，并记下这次烘进去的线。 |
-| 7019 | fun | `PortholeSpace.pumpPendingOrbitGroupBuilds` | pump · pending · orbit · group · builds · 推进 · 轨道线网格分组建 · 待办 · PortholeSpace · porthole | 推进"轨道线网格分组建"的待办（组合根每帧调一次）。 |
-| 7042 | fun | `PortholeSpace.pumpOrbitGroupBuilds` | pump · orbit · group · builds · 两阶段 · PortholeSpace · porthole | 每帧最多建**一个**组的轨道线网格（两阶段：本帧只建，下一帧起才参与替换）。 |
-| 7074 | fun | `PortholeSpace.clearOrbitRings` | clear · orbit · rings · 清空轨道环 · PortholeSpace · porthole | 清空轨道环。 |
-| 7103 | fun | `PortholeSpace.showEscapeRing` | show · escape · ring · 逃逸锥虚线圈 · 显示 · 刷新 · PortholeSpace · porthole | 显示 / 刷新**逃逸锥虚线圈**（干扰范围内背对天体时允许升档的边界）。 |
-| 7169 | fun | `PortholeSpace.clearEscapeRing` | clear · escape · ring · 收起逃逸圈 · PortholeSpace · porthole | 收起逃逸圈（离开干扰范围时由组合根调用）。 |
-| 7214 | fun | `PortholeSpace.showWorldHorizonRing` | show · world · horizon · ring · 天体世界视界线 · 画出 · 一圈实心细线 · PortholeSpace · porthole | 画出**天体世界视界线**：一圈实心细线，圈住当前所在天体的世界视界。 |
-| 7267 | fun | `PortholeSpace.clearWorldHorizonRing` | clear · world · horizon · ring · 收起世界视界线 · PortholeSpace · porthole | 收起世界视界线（飞出视界时由组合根调用）。 |
-| 7281 | fun | `PortholeSpace.isGroundSkyActive` | ground · sky · active · 一帧天球 · 贴地覆盖 · 接管 · PortholeSpace · porthole | 这一帧天球是否被"贴地覆盖"接管（`groundSkyRotation != null`）。 |
-| 7295 | fun | `PortholeSpace.skyRingAxes` | sky · ring · axes · 当前画在哪 · 两条天空圈 · 读快照 · 调试指令 · PortholeSpace · porthole | 两条天空圈**当前画在哪**的只读快照（调试指令 `ring status` 用）。 |
-| 7329 | fun | `PortholeSpace.showStarGlare` | show · star · glare · 中央恒星的眩光 · 显示 · 刷新 · PortholeSpace · porthole | 显示 / 刷新**中央恒星的眩光**（视觉适应后的圆形平面光源）。 |
-| 7392 | fun | `PortholeSpace.clearStarGlare` | clear · star · glare · 收起恒星眩光 · 恒星球 · PortholeSpace · porthole | 收起恒星眩光（恒星已经近到能看清表面，交给 3D 恒星球）。 |
-| 7406 | fun | `PortholeSpace.starGlareBrightnessOf` | star · glare · brightness · 眩光 · 亮度标量 · 三通道均值 · PortholeSpace · porthole | 眩光的"亮度标量"（三通道均值）：只用于判断要不要重建网格。 |
-| 7409 | fun | `PortholeSpace.attachStarGlareIfReady` | attach · star · glare · ready · PortholeSpace · porthole | 把恒星眩光实体挂到一扇窗的天球根上。 |
-| 7421 | fun | `PortholeSpace.attachWarpBeaconIfReady` | attach · warp · beacon · ready · PortholeSpace · porthole | 把信标实体挂到一扇窗的天球根上（网格已就绪时）。 |
-| 7437 | fun | `PortholeSpace.attachOrbitRingGroupIfReady` | attach · orbit · ring · group · ready · PortholeSpace · porthole | 把某一组轨道线实体挂到天球根上（该组网格已就绪时）。 |
-| 7449 | fun | `PortholeSpace.attachOrbitRingsIfReady` | attach · orbit · rings · ready · PortholeSpace · porthole | 把各组轨道线实体都挂上（已挂的跳过）。 |
-| 7468 | fun | `PortholeSpace.createAdditiveLineEntity` | create · additive · line · entity · 无贴图 · 建一份 · 加法线实体 · 轨道弧 · PortholeSpace · porthole | 建一份**无贴图**的加法线实体（轨道弧 / 将来的导航辅助线用）。 |
-| 7489 | fun | `PortholeSpace.attachEscapeRingIfReady` | attach · escape · ring · ready · PortholeSpace · porthole | 把逃逸锥虚线圈挂到一扇窗的天球根上。 |
-| 7508 | fun | `PortholeSpace.attachWorldHorizonRingIfReady` | attach · world · horizon · ring · ready · PortholeSpace · porthole | 把天体世界视界线挂到一扇窗的天球根上。 |
-| 7524 | fun | `PortholeSpace.createAdditiveSkyEntity` | create · additive · sky · entity · PortholeSpace · porthole | 创建一份与系统天体 impostor 同材质风格的加法实体。 |
-| 7552 | fun | `PortholeSpace.startStarArrivalApproach` | start · star · arrival · approach · 动画 · PortholeSpace · porthole | 退出跃迁时启动"目标天体由远及近"的动画。 |
-| 7562 | fun | `PortholeSpace.hasStarLayer` | has · star · layer · PortholeSpace · porthole | 窗外是否有星体层（抵达逼近演示与日志用；`false` = 没有可动的星体）。 |
-| 7565 | fun | `PortholeSpace.starApproachProgress` | star · approach · progress · 远点 · 到站 · PortholeSpace · porthole | 当前抵达逼近进度（0 = 远点、1 = 到站）；日志与单测用。 |
-| 7573 | fun | `PortholeSpace.starApproachReadout` | star · approach · readout · 进度 · 距离 · 半角 · 光球局部位置 · PortholeSpace · porthole | 抵达逼近状态的一行读数：进度 / 距离 / 半角 / 光球局部位置。 |
-| 7592 | fun | `PortholeSpace.setStarApproachProgress` | set · star · approach · progress · PortholeSpace · porthole | 把进度写到每一扇窗的星体层（新层创建时也会读到同一个值）。 |
-| 7608 | fun | `PortholeSpace.advanceStarArrivalApproach` | advance · star · arrival · approach · 推进抵达逼近动画 · PortholeSpace · porthole | 推进抵达逼近动画。 |
-| 7628 | fun | `PortholeSpace.clearSkyBodies` | clear · sky · bodies · 清空天体层 · PortholeSpace · porthole | 清空天体层（离开当前抵达的目标时）。 |
-| 7658 | fun | `PortholeSpace.discAtlasEnabled` | disc · atlas · enabled · 图集槽位 · 天体网格 · 分配 · PortholeSpace · porthole | 天体网格的 UV 是否按**图集槽位**分配。 |
-| 7675 | fun | `PortholeSpace.attachBodyImpostorIfReady` | attach · body · impostor · ready · PortholeSpace · porthole | 给一扇窗挂上系统天体实体（网格还没建时直接返回）。 |
-| 7737 | fun | `PortholeSpace.setEntityVisible` | set · entity · visible · PortholeSpace · porthole | 改一个实体的可见性。 |
-| 7750 | fun | `PortholeSpace.isEntityVisible` | entity · visible · PortholeSpace · porthole | 读实体的可见性。 |
-| 7761 | fun | `PortholeSpace.surfaceFadeDeltaSeconds` | surface · fade · delta · seconds · 本帧 · 钟推进到 · PortholeSpace · porthole | 本帧 T2 淡化斜坡的步长（秒），并把时钟推进到 [nowNanos]。 |
-| 7779 | fun | `PortholeSpace.dispose` | dispose · 释放本类独占 · 资源 · 星点 · 晕圈 · 深空 · PortholeSpace · porthole | 释放本类独占的 GPU 资源（星点 / 晕圈 / 深空 / 星尘四份共用网格）。 |
-| 7929 | fun | `PortholeSpace.releaseStarResources` | release · star · resources · 缓存清空 · 重建 · PortholeSpace · porthole | 关掉星体三层独占的网格与贴图，并把缓存清空（下次 [ensureStarResources] 会重建）。 |
-| 7977 | fun | `PortholeSpace.applyDustField` | apply · dust · field · 几何按窗重烘，运动仍是全帧率 · 几何按窗重烘 · PortholeSpace · porthole | 设置星尘层这一帧的摆位：**几何按窗重烘，运动仍是全帧率**。 |
-| 7991 | fun | `PortholeSpace.applyDustIntensity` | apply · dust · intensity · PortholeSpace · porthole | 把本帧亮度写进共享材质（变化小于阈值就不写）。 |
-| 8013 | fun | `PortholeSpace.starDustWindowFrames` | star · dust · window · frames · 坐标 · 顺序 · PortholeSpace · porthole | 每扇窗的尘埃坐标系（Stage 坐标），顺序 = [skyRigs] 的顺序，供组合根逐窗驱动模型。 |
-| 8024 | fun | `PortholeSpace.hasStarDustGeometry` | has · star · dust · geometry · PortholeSpace · porthole | 这扇窗的星尘几何是否已经建出来。 |
-| 8043 | fun | `PortholeSpace.updateStarDust` | update · star · dust · 一扇窗 · 刷新 · 星尘几何 · 逐粒子重烘 · PortholeSpace · porthole | 刷新**一扇窗**的星尘几何（逐粒子重烘，见 `navigation/StarDustField`）。 |
-| 8071 | fun | `PortholeSpace.createStarDustLayer` | create · star · dust · layer · 建网格 · 挂一个实体 · PortholeSpace · porthole | 第一次刷新时才真正给这扇窗建星尘层：建网格 + 挂一个实体。 |
-| 8095 | fun | `PortholeSpace.attachStarDustIfReady` | attach · star · dust · ready · PortholeSpace · porthole | 给一个宇宙世界挂上星尘实体（网格还没建时直接返回）。 |
-| 8157 | fun | `PortholeSpace.placeStarDust` | place · star · dust · 轴向 · PortholeSpace · porthole | 把一扇窗的星尘实体摆到位（P1：几何已是 Stage 轴向、相对窗心）。 |
-| 8182 | fun | `PortholeSpace.starDustRenderProbe` | star · dust · render · probe · 渲染侧 · 调试 · 读回某扇窗星尘 · 真实状态 · 复现排查 · PortholeSpace | 调试：读回某扇窗星尘在**渲染侧**的真实状态（BUG-0055 复现排查用）。 |
-| 8210 | fun | `PortholeSpace.onDustOrientationChanged` | dust · orientation · changed · 逐扇窗重新摆位 · PortholeSpace · porthole | 逐扇窗重新摆位（坐标系或残余刚体运动变了都要走一遍）。 |
-| 8228 | fun | `PortholeSpace.dustFrameOf` | dust · frame · PortholeSpace · porthole | 一扇窗的尘埃坐标系。 |
-| 8262 | fun | `PortholeSpace.applyRotation` | apply · rotation · PortholeSpace · porthole | 把四元数写进实体变换（SDK 类型转换集中在这里）。 |
-| 8267 | fun | `PortholeSpace.setEntityPosition` | set · entity · position · 位置写进实体变换 · PortholeSpace · porthole | 把位置写进实体变换（SDK 类型转换集中在这里）。 |
-| 8280 | fun | `PortholeSpace.addStarPoints` | add · star · points · 几何星点 · PortholeSpace · porthole | 几何星点。 |
-| 8327 | fun | `PortholeSpace.addStarHalos` | add · star · halos · 裙近似 · PortholeSpace · porthole | 亮星的晕圈层（PSF 裙近似）。 |
-| 8369 | fun | `PortholeSpace.addLightStarPoints` | add · light · star · points · 轻量档 · 星点层 · PortholeSpace · porthole | 轻量档**星点层（4.0 等上限，约 500 颗；ADR-0017 §6.5）。 |
-| 8407 | fun | `PortholeSpace.addDeepSky` | add · deep · sky · 深空天体层 · 星系 · 星云 · 星团 · 星系团 · PortholeSpace · porthole | 深空天体层（星系 / 星云 / 星团 / 星系团）。 |
-| 8446 | fun | `PortholeSpace.sharedStarPointMesh` | shared · star · point · mesh · PortholeSpace · porthole | 取（必要时建）共用的星点网格。 |
-| 8452 | fun | `PortholeSpace.sharedStarHaloMesh` | shared · star · halo · mesh · 同一套理由 · PortholeSpace · porthole | 取（必要时建）共用的亮星晕圈网格；与 [sharedStarPointMesh] 同一套理由。 |
-| 8463 | fun | `PortholeSpace.sharedStarPointLightMesh` | shared · star · point · light · mesh · 轻量档星点网格 · PortholeSpace · porthole | 取（必要时建）**轻量档星点网格**（4.0 等上限，约 500 颗；ADR-0017 §6.5）。 |
-| 8475 | fun | `PortholeSpace.sharedDeepSkyMesh` | shared · deep · sky · mesh · 理由同 · PortholeSpace · porthole | 取（必要时建）共用的深空天体网格；理由同上，2000 多个天体不该每窗建一遍。 |
-| 8489 | fun | `PortholeSpace.attachVoidGalaxiesIfReady` | attach · void · galaxies · ready · 虚空星系 · 实体 · PortholeSpace · porthole | 给一扇窗挂上**虚空星系**实体（网格还没建时直接返回）。 |
-| 8529 | fun | `round2` | round2 · porthole | 日志里保留两位小数（米）。 |
-| 8532 | val | `LAYER_FAILURE_SUMMARY_EVERY` | layer · failure · summary · every · 次打一条 · porthole | 图层建失败日志的抽样间隔（每 N 次打一条）。 |
-| 8540 | val | `DISC_SLOT_SUMMARY_BODY_COUNT` | disc · slot · summary · body · count · 天体层重建 · 按半角降序取前几 · porthole | 「天体层重建」那行日志里列几颗天体的图集槽位（按半角降序取前几）。 |
-| 8549 | val | `SKY_DISC_PLANETS_ENABLED` | sky · disc · planets · enabled · 天球圆面总开关 · porthole | 天球圆面总开关（ADR-0026 Phase B）。 |
-| 8558 | val | `MIN_DISC_HALF_ANGLE_DEG` | min · disc · half · angle · deg · porthole | 圆面接管的最小半角（度）。 |
-| 8561 | val | `SKY_DISC_ENTITY_PREFIX` | sky · disc · entity · prefix · 圆面实体名前缀 · 场景树 · 日志里认得出 · 一天体一份 · porthole | 圆面实体名前缀（场景树 / 日志里认得出；`label` 拼在后面，一天体一份）。 |
-| 8573 | val | `SKY_DISC_WINDOW_WIDTH_PX` | sky · disc · window · width · 窗面像素宽 · 天球圆面 · 纹素 · 带限 · porthole | 天球圆面的**窗面像素宽**（纹素），只喂 `PlanetSurfaceRecipe.footprintM` 的带限。 |
-| 8588 | fun | `discSkipLogCategory` | disc · skip · log · category · 类别键 · 圆面没接管 · porthole | 「圆面没接管」原因串 → 去重用的**类别键**（取第一个全角括号之前的文字）。 |
+| 263 | class | `PortholeSpace` | porthole · space · 工厂 · 世界 · 星空球 · 星点 · 深空天体 | 「窗外那个宇宙」的工厂：按窗的位置建一套 Portal 世界 + 星空球 + 星点 + 深空天体。 |
+| 264 | val | `content` | content · porthole |  |
+| 265 | val | `texture` | texture · porthole |  |
+| 266 | val | `catalog` | catalog · porthole |  |
+| 267 | val | `deepSky` | deep · sky · porthole |  |
+| 268 | val | `skyRadiusM` | sky · radius · porthole |  |
+| 269 | val | `deepSkyAtlasProvider` | deep · sky · atlas · provider · porthole |  |
+| 270 | val | `earthSkinProvider` | earth · skin · provider · porthole |  |
+| 271 | val | `starStageDirectionProvider` | star · stage · direction · provider · porthole |  |
+| 272 | val | `terrainReliefProvider` | terrain · relief · provider · porthole |  |
+| 278 | val | `demTextureProvider` | dem · texture · provider · porthole | DEM 贴图来源（ADR-0024 §4 的 P2）：交给 GPU 窗面材质当 `DemElevationImage_… |
+| 285 | val | `albedoTextureProvider` | albedo · texture · provider · porthole | 真实反照率来源（P2-B4 / Gap 17b）：交给 GPU 窗面材质当 `AlbedoImage_file`。 |
+| 567 | fun | `PortholeSpace.skyToBodyFrameOf` | sky · body · frame · 天球系 · 天体固定系 · 映射 · 按到站船头缓存 · PortholeSpace · porthole | 天球系 → 天体固定系 的映射（按到站船头缓存，换系时重算）。 |
+| 842 | fun | `PortholeSpace.logDiscSkip` | log · disc · skip · 类别 · 记一次 · 圆面没接管 · 同一天体 · 同一 · 打一次日志 · PortholeSpace | 记一次「圆面没接管」的原因（同一天体、同一**类别**只打一次日志）。 |
+| 1300 | fun | `PortholeSpace.drawnTierIdOf` | drawn · tier · 目标 id · 目标 · 优先 · PortholeSpace · porthole | 天体在本项目里的**目标 id**：`bodyId` 优先，老快照没有时退回显示名。 |
+| 1307 | fun | `PortholeSpace.plannedTierOf` | planned · tier · 分级关闭 · 没登记 · PortholeSpace · porthole | 窗外这个天体在本帧分级计划里应走哪一档；分级关闭 / 没登记时 `null`。 |
+| 1328 | fun | `PortholeSpace.shouldDrawCenterBodyAsSphere` | should · draw · center · body · sphere · 真球 · PortholeSpace · porthole | 中心天体是否按**真球**画（[showCenterBodySphere]）。 |
+| 1661 | class | `PortholeSpace.StarResources` | star · resources · PortholeSpace · porthole | 中心天体两层需要的共享资源。 |
+| 1684 | class | `PortholeSpace.GlowTexture` | glow · texture · 边缘比例 · PortholeSpace · porthole | 一份光晕贴图与它配套的**边缘比例**。 |
+| 1707 | class | `PortholeSpace.PlanetProxyDrawResult` | planet · proxy · draw · result · 结论 · PortholeSpace · porthole | 一次行星球面代理刷新（[updatePlanetSphereProxies]）的结论。 |
+| 1738 | fun | `PortholeSpace.setWorldDecorator` | set · world · decorator · 窗外侧的导航球 · 注册 · PortholeSpace · porthole | 注册"宇宙世界的附加层"（组合根用它把**窗外侧的导航球**挂进每扇窗）。 |
+| 1771 | fun | `PortholeSpace.removeUniverseWorld` | remove · universe · world · PortholeSpace · porthole | 摘掉一扇窗的宇宙世界：把本类对它的全部引用一起丢掉。 |
+| 1817 | fun | `PortholeSpace.updateUniverseViewport` | update · universe · viewport · 窗面位姿 · 缩放 · 拖动 · PortholeSpace · porthole | 窗被改形状 / 缩放 / 拖动后，刷新这扇窗的**窗面位姿**。 |
+| 1839 | fun | `PortholeSpace.sharedSkySphereMesh` | shared · sky · sphere · mesh · 全场景共用 · 全场景共 · 天球球面网格 · PortholeSpace · porthole | 取（必要时建立）**全场景共用**的天球球面网格。 |
+| 1874 | fun | `PortholeSpace.createUniverseWorld` | create · universe · world · PortholeSpace · porthole | 建一个宇宙世界并加进场景。 |
+| 2004 | fun | `PortholeSpace.buildSharedUniverseWorld` | build · shared · universe · world · 全场景唯一 · 宇宙世界 · PortholeSpace · porthole | 建**全场景唯一**的宇宙世界（ADR-0017 §10 / Phase 3）。 |
+| 2083 | fun | `PortholeSpace.createSurfaceWorld` | create · surface · world · 地表世界 · 不持 Portal · 宇宙根 · 不持 · PortholeSpace · porthole | 建**地表世界**的宇宙根：与舷窗共用全部天空层，但世界根**不持 Portal**。 |
+| 2142 | fun | `PortholeSpace.setSurfaceCover` | set · surface · cover · 地表加载遮罩 · 循环光影 · PortholeSpace · porthole | 写**地表加载遮罩**（"循环光影"）的颜色与不透明度。 |
+| 2166 | fun | `PortholeSpace.attachSkyLayers` | attach · sky · layers · 星点 · 晕圈 · PortholeSpace · porthole | 把星点 / 晕圈 / 深空三层挂到一个宇宙世界上（已挂的层跳过）。 |
+| 2248 | fun | `PortholeSpace.pumpSkyLayers` | pump · sky · layers · 共用天空层网格 · 逐帧补建 · 扇窗剩 · 摊到多帧 · PortholeSpace · porthole | 逐帧补建**共用天空层网格**（Phase 1.5：把第 1 扇窗剩下的 1 s 摊到多帧）。 |
+| 2284 | fun | `PortholeSpace.buildSharedLayerMesh` | build · shared · layer · mesh · 共用网格 · 建出某一层 · 不建实体 · PortholeSpace · porthole | 建出某一层的**共用网格**（不建实体）。 |
+| 2312 | fun | `PortholeSpace.sharedLayerMesh` | shared · layer · mesh · 没建 · PortholeSpace · porthole | 某一层当前握着的共用网格（`null` = 还没建）。 |
+| 2330 | fun | `PortholeSpace.attachSkyCover` | attach · sky · cover · 背景切换闪光壳 · 失败返回 · PortholeSpace · porthole | 给一扇窗挂上**背景切换闪光壳**（[SkyBackdropCover]），失败返回 null。 |
+| 2382 | fun | `PortholeSpace.maintainSkyLayers` | maintain · sky · layers · 失败自愈 · 节流 · PortholeSpace · porthole | 补建缺失的图层（**失败自愈**），按 [SKY_LAYER_REPAIR_INTERVAL_NANOS] 节流。 |
+| 2412 | fun | `PortholeSpace.logLayerBuildFailure` | log · layer · build · failure · 日志节流 · PortholeSpace · porthole | 记录一次图层建失败（日志节流）。 |
+| 2451 | fun | `PortholeSpace.applySkyOrientation` | apply · sky · orientation · 飞行姿态的唯一入口 · PortholeSpace · porthole | 设置整个天球的朝向（**飞行姿态的唯一入口**）。 |
+| 2472 | fun | `PortholeSpace.setGroundSkyOrientation` | set · ground · sky · orientation · 地面天空的天球朝向覆盖 · 设置 · 解除 · 切片 · PortholeSpace · porthole | 设置 / 解除**地面天空的天球朝向覆盖**（切片 H）。 |
+| 2488 | fun | `PortholeSpace.closeEnoughQuat` | close · enough · quat · 两个四元数 · 几乎相同 · 曼哈顿距离 · 表示同一姿态 · PortholeSpace · porthole | 两个四元数是否"几乎相同"（曼哈顿距离，`q` 与 `−q` 表示同一姿态）。 |
+| 2505 | fun | `PortholeSpace.applyRotationToStarLayer` | apply · rotation · star · layer · 银河带球 · 星点 · 晕圈 · 深空 · 天体 · 星体 | 把星空各层（银河带球 / 星点 / 晕圈 / 深空 / 天体 impostor / 星体）摆到给定朝向。 |
+| 2539 | fun | `PortholeSpace.setGalaxyBandYaw` | set · galaxy · band · yaw · 银河带方位角 · 设置 · 弧度 · 方案 · PortholeSpace · porthole | 设置**银河带方位角**（弧度）：星系内位移带来的额外偏航（方案 §3.2）。 |
+| 2576 | fun | `PortholeSpace.followEye` | follow · eye · 眼睛 · 天球跟着 · 天球跟眼 · PortholeSpace · porthole | 让天球跟着**眼睛**走（Stage A：天球跟眼）。 |
+| 2620 | fun | `PortholeSpace.worldFullyDormant` | world · fully · dormant · 所有 · 个世界 · PortholeSpace · porthole | 这个世界的**所有**窗是不是都在休眠档。 |
+| 2633 | fun | `PortholeSpace.eyeWorldM` | eye · world · 坐标 · PortholeSpace · porthole | 当前眼睛位置（米，Stage 坐标）；星体公告板与包住判据都用它。 |
+| 2648 | fun | `PortholeSpace.sharedUniverseWorldRoot` | shared · universe · world · root · 共享宇宙世界 · 根实体 · 没有任何舷窗 · PortholeSpace · porthole | 共享宇宙世界**的根实体（`null` = 还没有任何舷窗 / 世界已随最后一扇窗销毁）。 |
+| 2667 | fun | `PortholeSpace.nearestWindowCenterM` | nearest · window · center · 最近 · 离眼睛 · 坐标 · 没有窗 · PortholeSpace · porthole | 离眼睛**最近**的那扇窗的窗心（米，Stage 坐标）；没有窗时为 `null`。 |
+| 2706 | fun | `PortholeSpace.setDormantWindows` | set · dormant · windows · 休眠档 · 标记哪些窗进入 · 视锥 · PortholeSpace · porthole | 标记哪些窗进入**休眠档**（视锥 + R 度之外，见 `ADR-0017`）。 |
+| 2730 | fun | `PortholeSpace.dormantWindowFlags` | dormant · window · flags · 顺序 · PortholeSpace · porthole | 逐窗的休眠标记，顺序 = [starDustWindowFrames]（= [skyRigs] 的顺序）。 |
+| 2741 | fun | `PortholeSpace.setPeripheralWindows` | set · peripheral · windows · 外周档 · 设置哪些窗处 · 周档 · PortholeSpace · porthole | 设置哪些窗处于**外周档**（B 档）。 |
+| 2763 | fun | `PortholeSpace.peripheralWindowFlags` | peripheral · window · flags · 顺序 · PortholeSpace · porthole | 逐窗的外周标记，顺序 = [starDustWindowFrames]（= [skyRigs] 的顺序）。 |
+| 2796 | fun | `PortholeSpace.setWorldContentTier` | set · world · content · tier · 世界级内容档 · 设置 · PortholeSpace · porthole | 设置**世界级内容档**（[WorldContentTier]，ADR-0017 §6.5）。 |
+| 2804 | fun | `PortholeSpace.worldContentTierOf` | world · content · tier · 调试读数 · PortholeSpace · porthole | 当前世界级内容档（调试读数用）。 |
+| 2813 | fun | `PortholeSpace.surfaceRasterStatsOf` | surface · raster · stats · 尾巴 · PortholeSpace · porthole | 曲壳带光栅化的累计读数（`render gaze` 的尾巴）；不在 T2 带里时返回 `null`。 |
+| 2837 | fun | `PortholeSpace.surfaceBandStatusText` | surface · band · status · text · 逐窗实际状态 · 曲壳带 · 读数 · 诊断 · PortholeSpace · porthole | T2 曲壳带的**逐窗实际状态**（`surface gpu status` 的读数，诊断"窗外为什么什么都没有"用）。 |
+| 2869 | fun | `PortholeSpace.appliedSkyRotation` | applied · sky · rotation · 实际生效 · 天球姿态 · 天球坐标 · 坐标 · 没建天球 · PortholeSpace · porthole | 当前**实际生效**的天球姿态 `R`（天球坐标 → Stage 坐标）；还没建天球时 `null`。 |
+| 2880 | fun | `PortholeSpace.stageDirectionOfBody` | stage · direction · body · 这一帧 · 某颗天体 · 一帧 · 单位向量 · PortholeSpace · porthole | 某颗天体**这一帧**在 Stage 里的中心方向（单位向量，已乘实际生效的天球姿态）。 |
+| 2910 | fun | `PortholeSpace.skyDiscStatesText` | sky · disc · states · text · 天体一个括号 · 天球圆面 · 读数 · PortholeSpace · porthole | 天球圆面（ADR-0026 Phase B）的 ECS 读数：每颗被接管的**天体一个括号**。 |
+| 2936 | fun | `PortholeSpace.liveWindowAngleText` | live · window · angle · text · 此刻 · 天体 · 生效天球旋转现算 · PortholeSpace · porthole | 天体**此刻**离最近窗法线的夹角（度），从 [skyBodies] + 生效天球旋转现算。 |
+| 2964 | fun | `PortholeSpace.prepareLightStarPoints` | prepare · light · star · points · 轻量档星点网格 · 预建 · 注视分区 · PortholeSpace · porthole | 预建**轻量档星点网格**（开「注视分区」时调用一次）。 |
+| 2993 | fun | `PortholeSpace.applyWorldContentTier` | apply · world · content · tier · 落到星点 · 晕圈 · PortholeSpace · porthole | 把 [worldContentTier] 与 [starCatalogSuppressed] 落到星点 / 晕圈 / … |
+| 3048 | fun | `PortholeSpace.setSkyCoverOpacity` | set · sky · cover · opacity · PortholeSpace · porthole | 设置背景切换闪光壳的不透明度（0–1）。 |
+| 3079 | fun | `PortholeSpace.showRedshiftCurtain` | show · redshift · curtain · 红移 / 蓝移遮罩 · 刷新 · 跃迁疾驰档 · 红移 · 蓝移遮罩 · PortholeSpace · porthole | 换上（或刷新）跃迁疾驰档的**红移 / 蓝移遮罩**（需求 2 / 4）。 |
+| 3111 | fun | `PortholeSpace.orientRedshiftCurtain` | orient · redshift · curtain · 朝向 · 新红移遮罩 · 不重建网格 · PortholeSpace · porthole | 只更新红移遮罩的**朝向**（不重建网格）。 |
+| 3122 | fun | `PortholeSpace.hideRedshiftCurtain` | hide · redshift · curtain · 隐藏红移遮罩 · 退出疾驰档 · 降到 · PortholeSpace · porthole | 隐藏红移遮罩（退出疾驰档 / 降到 0 之后调）。 |
+| 3130 | fun | `PortholeSpace.createRedshiftCurtain` | create · redshift · curtain · 材质 · 网格 · 失败返回 · 降级 · 没有遮罩 · PortholeSpace · porthole | 首次进入疾驰档时建实体 + 材质 + 网格；失败返回 `null`（降级为"没有遮罩"）。 |
+| 3186 | fun | `PortholeSpace.applyRedshiftCurtainOrientation` | apply · redshift · curtain · orientation · 透镜系 · 船头 · 右手 · PortholeSpace · porthole | 把船头方向写成实体的四元数（透镜系：`+z` = 船头、`+x` = 右手、`+y` = 上）。 |
+| 3196 | fun | `PortholeSpace.detachRedshiftCurtain` | detach · redshift · curtain · 材质 · 换世界 · PortholeSpace · porthole | 摘掉红移遮罩并关掉网格 / 材质（换世界 / 释放时调）。 |
+| 3218 | fun | `PortholeSpace.pushSkyCover` | push · sky · cover · 背景切换白闪 · 写进闪光壳 · PortholeSpace · porthole | 把"背景切换白闪"写进闪光壳。 |
+| 3244 | fun | `PortholeSpace.replaceSkyTexture` | replace · sky · texture · 换星空贴图 · 热切换 · PortholeSpace · porthole | 换星空贴图（4K ⇄ 8K 热切换）。 |
+| 3276 | fun | `PortholeSpace.setStarCatalogVisible` | set · star · catalog · visible · 星点 / 晕圈 · 按剖面开关 · 星点 · 晕圈 · 两层 · PortholeSpace | 按剖面开关**星点 / 晕圈**两层。 |
+| 3303 | fun | `PortholeSpace.setDeepSkyVisible` | set · deep · sky · visible · 深空层 · 按剖面开关 · 程序化档关闭 · PortholeSpace · porthole | 按剖面开关**深空层**（程序化档关闭）。 |
+| 3332 | fun | `PortholeSpace.setDeepSkyBrightness` | set · deep · sky · brightness · PortholeSpace · porthole | 设置深空层的亮度倍数（剖面切换时由组合根调）。 |
+| 3367 | fun | `PortholeSpace.showVoidGalaxies` | show · void · galaxies · 团成员星系 · 换上虚空档 · 一个网格 · 一次 · PortholeSpace · porthole | 换上虚空档的**团成员星系**（一个网格、一次 draw call）。 |
+| 3419 | fun | `PortholeSpace.clearVoidGalaxies` | clear · void · galaxies · 销毁 · 虚空星系层 · 进团内某个星系 · 转疾驰档 · 回到母星系档 · PortholeSpace · porthole | 销毁**虚空星系层（离开星系团尺度时调：进团内某个星系 / 转疾驰档 / 回到母星系档）。 |
+| 3469 | fun | `PortholeSpace.showVoidGalaxyImpostor` | show · void · galaxy · impostor · 目的地星系占位 · 挂上跃迁逼近 · 独立实体 · 单位四边形 · PortholeSpace · porthole | 挂上跃迁逼近时的**目的地星系占位**（独立实体、单位四边形）。 |
+| 3536 | fun | `PortholeSpace.setVoidGalaxyImpostorLook` | set · void · galaxy · impostor · look · 角径与亮度 · 新占位 · 不重建网格 · PortholeSpace · porthole | 更新占位的**角径与亮度**（每帧可调，不重建网格）。 |
+| 3548 | fun | `PortholeSpace.clearVoidGalaxyImpostor` | clear · void · galaxy · impostor · 销毁 · 贴脸段 · PortholeSpace · porthole | 销毁**目的地占位（贴脸段之后 / 退出窗口时调）。 |
+| 3560 | fun | `PortholeSpace.applyVoidGalaxyImpostorLook` | apply · void · galaxy · impostor · look · 实体缩放 · 位置 · 亮度 · 材质基色 · 写进占位 | 本帧把角径（实体缩放 + 位置）与亮度（材质基色）写进占位。 |
+| 3593 | fun | `PortholeSpace.detachVoidGalaxyImpostor` | detach · void · galaxy · impostor · 换一颗星系 · 释放 · PortholeSpace · porthole | 摘掉占位实体并关掉它的网格（换一颗星系 / 释放）。 |
+| 3624 | fun | `PortholeSpace.voidGalaxyImpostorKeyOf` | void · galaxy · impostor · key · 同一颗星系 · 图集格 · 方位 · 同一个占位 · PortholeSpace · porthole | 占位的身份指纹：同一颗星系（label + 图集格 + 方位）才算"同一个占位"。 |
+| 3646 | fun | `PortholeSpace.showSkyBodies` | show · sky · bodies · 天体 · 行星 · 星系 · 成员 · 清空 · PortholeSpace · porthole | 换上"抵达的那个目标"的天体（行星系的主星 + 行星，或星系 / 星系团的核心 + 成员），或清空。 |
+| 3693 | fun | `PortholeSpace.platePlanOf` | plate · plan · 一批天体由 · 实际档位账本 · PortholeSpace · porthole | "这一批天体由 impostor 合批画出来"的实际档位账本（`PLATE`）。 |
+| 3718 | fun | `PortholeSpace.updateCruiseSkyBodies` | update · cruise · sky · bodies · 角径保真径向压缩 · T1 行星球面代理 · 系内超巡 · 行星球面代理 · PortholeSpace · porthole | 系内超巡 / 近域每帧更新窗外天体：**角径保真径向压缩** + **T1 行星球面代理**。 |
+| 3943 | fun | `PortholeSpace.earthDiscCloudOf` | earth · disc · cloud · 本系地球 · 没有地球 · 没有大气 · 云量 · PortholeSpace · porthole | 本系地球在 T0 圆面上要叠的云层；`null` = 没有地球 / 没有大气 / 云量为 0。 |
+| 3952 | fun | `PortholeSpace.proxyBodiesOf` | proxy · bodies · PortholeSpace · porthole |  |
+| 3996 | fun | `PortholeSpace.updatePlanetSphereProxies` | update · planet · sphere · proxies · 半角 · 集合 · PortholeSpace · porthole | 把半角 ≥ T0→T1 边界的行星升格为球面代理；返回已代理的 label 集合。 |
+| 4456 | fun | `PortholeSpace.isPlanetInsideWindowGazeCone` | planet · inside · window · gaze · cone · 第 [rigIndex] 扇窗的注视锥 · 带回滞 · 短停留 · PortholeSpace · porthole | 这颗行星是否落在**第 [rigIndex] 扇窗的注视锥**内（带回滞 + 最短停留）。 |
+| 4472 | fun | `PortholeSpace.gazeKey` | gaze · key · 注视锥成员资格 · 行星 · 窗序号 · PortholeSpace · porthole | 注视锥成员资格的 key：`行星 label@窗序号`（两个维度都必须进 key，否则多窗会互相覆盖）。 |
+| 4483 | fun | `PortholeSpace.minWindowNormalAngleDeg` | min · window · normal · angle · deg · 最近的窗法线 · 差多少度 · PortholeSpace · porthole | 这颗天体的中心方向离**最近的窗法线**还差多少度（取所有窗里最小的那个）。 |
+| 4513 | fun | `PortholeSpace.applyPlanetProxyFade` | apply · planet · proxy · fade · 跨带淡化 · PortholeSpace · porthole | 推进某个天体球面代理的**跨带淡化**，并把结果写进它的材质。 |
+| 4555 | fun | `PortholeSpace.snapPlanetProxyFade` | snap · planet · proxy · fade · 直接归零 · 没有过渡 · PortholeSpace · porthole | 把某个天体的代理淡化**直接归零**（没有过渡）。 |
+| 4570 | fun | `PortholeSpace.planetProxyFadeDeltaSeconds` | planet · proxy · fade · delta · seconds · PortholeSpace · porthole | 本帧的淡化步长（秒），并把时钟推进到这一刻。 |
+| 4587 | fun | `PortholeSpace.ensurePlanetProxyEntity` | ensure · planet · proxy · entity · 这一扇窗 · 保证 · 一扇窗 · PortholeSpace · porthole | 保证**这一扇窗**有该行星的代理实体；细分换档时重建 * （`createWithMeshModel` 贵，只在 4… |
+| 4654 | fun | `PortholeSpace.ensurePlanetRingEntity` | ensure · planet · ring · entity · 阶段 · 世界级一份 · PortholeSpace · porthole | 保证该行星的星环代理实体存在（阶段 2.4，世界级一份）。 |
+| 4688 | fun | `PortholeSpace.ensureSkyDisc` | ensure · sky · disc · 天球圆面 · 世界级一份 · PortholeSpace · porthole | 保证该天体有一块**天球圆面**（ADR-0026 Phase B，世界级一份，幂等）。 |
+| 4777 | fun | `PortholeSpace.skyDiscRecipeOf` | sky · disc · recipe · 天球圆面 · 构造一份 · 参数 · 逐天体 · PortholeSpace · porthole | 为**天球圆面**构造一份 `planetSurface.glsl` 参数（逐天体，逐帧变的部分只有方向与距离）。 |
+| 4877 | fun | `PortholeSpace.placePlanetRingProxy` | place · planet · ring · proxy · PortholeSpace · porthole | 摆一颗行星的星环代理（幂等；没有环系统的天体直接返回）。 |
+| 4905 | fun | `PortholeSpace.clearPlanetSphereProxies` | clear · planet · sphere · proxies · 不关网格缓存 · 一次进 · PortholeSpace · porthole | 摘掉所有行星球面代理实体（不关网格缓存，下一次进 T1 还要用）。 |
+| 4970 | fun | `PortholeSpace.showSurfaceView` | show · surface · view · T2 曲壳带 · 显示 · 刷新 · 曲壳带 · PortholeSpace · porthole | 显示 / 刷新 **T2 曲壳带**：窗外是一整片地表，而不是一个球。 |
+| 5302 | fun | `PortholeSpace.logT2TakeoverIfChanged` | log · takeover · changed · 只在读数变化时 · 读数变化 · 打一行 · PortholeSpace · porthole | 把 T2 接管门的判定打进日志（**只在读数变化时**打一行）。 |
+| 5344 | fun | `PortholeSpace.useShaderSurface` | use · shader · surface · 整块交给 GPU 着色器 · 着色器 · PortholeSpace · porthole | 这一扇窗这一帧要不要**整块交给 GPU 着色器**（`planetSurface.glsl`）。 |
+| 5544 | fun | `PortholeSpace.gpuGateReasonOf` | gpu · gate · reason · 原因名 · PortholeSpace · porthole | GPU 判据被拒的**原因名**（只用于日志与状态读数）。 |
+| 5572 | fun | `PortholeSpace.reportGpuGate` | report · gpu · gate · 只在原因变化时 · 记一条 · 打日志 · PortholeSpace · porthole | 记一条"GPU 判据拒绝原因"，**只在原因变化时**打日志。 |
+| 5599 | fun | `PortholeSpace.landformPortsTextOf` | landform · ports · text · 接管日志 · 大坑 · PortholeSpace · porthole | 地貌五槽的一行读数（接管日志用）：`无` / `大坑0.20@45000 中坑0.11@12000 …`。 |
+| 5603 | fun | `append` | append · porthole |  |
+| 5622 | fun | `PortholeSpace.skyDirectionToStage` | sky · direction · stage · 天球方向 · 方向 · 同一个旋转 · PortholeSpace · porthole | 天球方向 → Stage 方向（同一个旋转，天体基三轴必须一起转才是正交基）。 |
+| 5640 | fun | `PortholeSpace.createShaderSurface` | create · shader · surface · 扇窗建一块 · 窗面 · 失败返回 · 记一条日志 · 本帧退回 · PortholeSpace · porthole | 为这扇窗建一块 GPU 窗面（幂等；失败返回 `null` 并记一条日志，本帧退回 CPU）。 |
+| 5682 | fun | `PortholeSpace.submitBackgroundUpload` | submit · background · upload · 提交到后台 · 一张窗面图像 · 建贴图 · PortholeSpace · porthole | 把一张窗面图像**提交到后台**建贴图，建好后回主线程换绑。 |
+| 5727 | fun | `PortholeSpace.setTerrainOwnedBody` | set · terrain · owned · body · T3 真几何地形 · 声明 · 真几何地形 · 负责 · 解除声明 · PortholeSpace | 声明"这颗天体的窗外部分由 **T3 真几何地形**负责"，或解除声明（`null`）。 |
+| 5759 | fun | `PortholeSpace.showSkyDome` | show · sky · dome · 地面天空穹顶 · 显示 · 切片 · PortholeSpace · porthole | 显示 / 更新**地面天空穹顶**（切片 H，`t3-terrain-implementation-plan.md` … |
+| 5779 | fun | `PortholeSpace.hideSkyDome` | hide · sky · dome · 隐藏地面天空穹顶 · 离开 · 贴地带 · PortholeSpace · porthole | 隐藏地面天空穹顶（离开 T3 贴地带 / 地形没接管时调）。 |
+| 5793 | fun | `PortholeSpace.buildSkyDome` | build · sky · dome · 世界级一份 · PortholeSpace · porthole | 建穹顶资源与实体（世界级一份）。 |
+| 5821 | fun | `PortholeSpace.releaseDome` | release · dome · 拆掉一份旧穹顶 · 摘实体 · PortholeSpace · porthole | 拆掉一份旧穹顶：从 `skyAnchor` 下摘实体、关掉它的网格。 |
+| 5845 | fun | `PortholeSpace.buildDome` | build · dome · 天空 · PortholeSpace · porthole | 建一份穹顶的网格与实体 —— 天空 / 云 / 太阳盘三个穹顶唯一的建件路径。 |
+| 5896 | fun | `PortholeSpace.showCloudDome` | show · cloud · dome · 地面天空云穹顶 · 显示 · 阶段 · 模拟器版 · PortholeSpace · porthole | 显示 / 更新**地面天空云穹顶**（阶段 1.3 模拟器版）。 |
+| 5914 | fun | `PortholeSpace.hideCloudDome` | hide · cloud · dome · 离开 · 贴地带 · PortholeSpace · porthole | 隐藏地面天空云穹顶（离开 T3 贴地带 / 地形没接管时调）。 |
+| 5928 | fun | `PortholeSpace.buildCloudDome` | build · cloud · dome · 世界级一份 · PortholeSpace · porthole | 建云穹顶资源与实体（世界级一份）。 |
+| 5962 | fun | `PortholeSpace.showCloudPuffs` | show · cloud · puffs · 云团粒子层 · 显示 · 穹顶 · 粒子 · PortholeSpace · porthole | 显示 / 更新**云团粒子层**（"穹顶 + 粒子"混合方案的粒子那一半）。 |
+| 5993 | fun | `PortholeSpace.hideCloudPuffs` | hide · cloud · puffs · 隐藏云团粒子层 · 没进 · 没烘好 · PortholeSpace · porthole | 隐藏云团粒子层（没进 T3 / 还没烘好 / 云层被调试开关关掉时调）。 |
+| 6007 | fun | `PortholeSpace.buildCloudPuffs` | build · cloud · puffs · 世界级一份 · PortholeSpace · porthole | 建云团粒子层的网格与实体（世界级一份）。 |
+| 6042 | fun | `PortholeSpace.showSunDisk` | show · sun · disk · 地面天空太阳盘 · 显示 · PortholeSpace · porthole | 显示 / 更新**地面天空太阳盘**（Phase 2.2）。 |
+| 6113 | fun | `PortholeSpace.hideSunDisk` | hide · sun · disk · 离开 · 贴地带 · PortholeSpace · porthole | 隐藏地面天空太阳盘（离开 T3 贴地带 / 太阳落到地平线以下时调）。 |
+| 6118 | fun | `PortholeSpace.isTerrainActive` | terrain · active · 地形接管 · 贴地带 · PortholeSpace · porthole | 当前是否有天体由 T3 地形接管（`true` = 贴地带内，巡航眩光应让位给地面太阳盘）。 |
+| 6136 | fun | `PortholeSpace.windowOwnershipProbe` | window · ownership · probe · 归属读数 · 窗外画面 · 探针 · PortholeSpace · porthole | 窗外画面**归属读数**（只读，1 Hz 探针用）：各图层此刻到底有没有在画。 |
+| 6155 | fun | `layer` | layer · porthole | 贴地点缀层只有在共享世界里才有实体：没有就把四项写成 `-`（不是"关"） |
+| 6176 | fun | `PortholeSpace.hideSurfaceView` | hide · surface · view · T2 曲壳带 · 退出 · 曲壳带 · 隐藏窗面四边形 · PortholeSpace · porthole | 退出 **T2 曲壳带**：隐藏窗面四边形（保留贴图与材质，下一次进带不用重建）。 |
+| 6212 | fun | `PortholeSpace.hasSurfaceView` | has · surface · view · 曲壳带 · PortholeSpace · porthole | 窗外当前是否在画 T2 曲壳带（日志与调试用）。 |
+| 6224 | fun | `PortholeSpace.hasSurfaceWorldContent` | has · surface · world · content · 任何 · 天体表面世界 · 场景内容 · PortholeSpace · porthole | 「天体表面世界」现在还有没有**任何**场景内容（实体或资源）。 |
+| 6255 | fun | `PortholeSpace.disposeSurfaceWorld` | dispose · surface · world · 销毁 · 天体表面世界 · 全部场景 · 曲壳带窗面 · 地面天空四件 · 天穹 · 云穹 | 销毁**「天体表面世界」的全部场景：T2 曲壳带窗面 + 地面天空四件（天穹 / 云穹 / 云团 / 太阳盘）。 |
+| 6339 | fun | `PortholeSpace.setProductShaderSurfaceEnabled` | set · product · shader · surface · enabled · GPU 窗面 · 切换产品舷窗 · 窗面 · PortholeSpace · porthole | 切换产品舷窗的 **GPU 窗面**（`surface gpu product on\|off`），返回切换后的状态。 |
+| 6347 | fun | `PortholeSpace.isProductShaderSurfaceEnabled` | product · shader · surface · enabled · 窗面 · 调试读数 · PortholeSpace · porthole | 产品舷窗当前是否允许 GPU 窗面（调试读数用）。 |
+| 6366 | fun | `PortholeSpace.setProductShaderDebugMode` | set · product · shader · debug · mode · 产品舷窗 · 真实 · 窗面 · 着色器写入 · 端口 | 给**产品舷窗**（真实 T2 窗面）的着色器写入 `debugMode` 端口。 |
+| 6390 | fun | `PortholeSpace.setSkyDiscHaloEnabled` | set · sky · disc · halo · enabled · 临边大气光晕 · 天球圆面外圈 · 总开关 · PortholeSpace · porthole | 天球圆面外圈**临边大气光晕**的总开关（`surface gpu halo on\|off`）。 |
+| 6417 | fun | `PortholeSpace.surfaceShellHandoverDeg` | surface · shell · handover · deg · 角径保真 · 球面代理 · PortholeSpace · porthole | T1 球面代理**角径保真**的上限（度），以及 T2 窗面贴图的接管阈值。 |
+| 6443 | fun | `PortholeSpace.surfaceQuadCoverageDeg` | surface · quad · coverage · deg · 逐像素窗面四边形 · PortholeSpace · porthole | 让**逐像素窗面四边形**安全接管这颗天体所需的最小物理半角（度）；`null` = 没有窗能被它盖满。 |
+| 6465 | fun | `PortholeSpace.ensureSurfaceViewQuadMesh` | ensure · surface · view · quad · mesh · 窗面四边形网格 · PortholeSpace · porthole | 取（必要时建）T2 窗面四边形网格。 |
+| 6485 | fun | `PortholeSpace.ensureSurfaceWindowEntry` | ensure · surface · window · entry · 一扇窗建 · 窗面实体 · PortholeSpace · porthole | 为一扇窗建 T2 窗面实体（已建则直接返回）。 |
+| 6530 | fun | `PortholeSpace.applySurfaceWindowTransform` | apply · surface · window · transform · 当前 · 窗面位姿写进 · 位置 · 朝向 · 尺寸 · PortholeSpace | 把**当前**窗面位姿写进 T2 四边形实体的变换（位置 / 朝向 / 尺寸）。 |
+| 6595 | fun | `PortholeSpace.windowPlaneDistanceM` | window · plane · distance · 窗平面 · 眼睛到 · 距离 · PortholeSpace · porthole | 眼睛到**窗平面**的距离（米）。 |
+| 6613 | fun | `PortholeSpace.arrivalRenderDistanceM` | arrival · render · distance · 眼睛 · 窗锚 · 天球半径 · 同式 · PortholeSpace · porthole | 当前窗的到站渲染距（米）：眼睛 → 窗锚 + 天球半径，与 [showCenterBodySphere] 同式。 |
+| 6630 | fun | `PortholeSpace.replaceBodyImpostorsWithoutDetachingStar` | replace · body · impostors · without · detaching · star · 替换天体 · 网格 · PortholeSpace · porthole | 只替换天体 impostor 网格，**不** [detachStarLayer]。 |
+| 6699 | fun | `PortholeSpace.requestEarthDiscRefresh` | request · earth · disc · refresh · 地球圆面 · 请求 · 重烘成 · PortholeSpace · porthole | 按本帧画在窗外的天体，请求把**地球圆面**重烘成"正对观察者的那半球"。 |
+| 6737 | fun | `PortholeSpace.applyEarthDiscAtlas` | apply · earth · disc · atlas · 主线程 · PortholeSpace · porthole | 新地球圆面图集烘好了：把每个窗的天体材质换绑过去（**主线程**）。 |
+| 6781 | fun | `PortholeSpace.logBodyImpostorRebuild` | log · body · impostor · rebuild · PortholeSpace · porthole | 天体层重建时的取证行（每次真正重建只打一行）。 |
+| 6822 | fun | `PortholeSpace.bodyDiscSlotSummary` | body · disc · slot · summary · 天体层重建日志里 · PortholeSpace · porthole | 天体层重建日志里的「哪颗天体走了哪个图集槽」摘要。 |
+| 6834 | fun | `PortholeSpace.showBodyImpostors` | show · body · impostors · 天体画成 · 四边形 · 实现 · 服务 · 小角径 · 情形 · PortholeSpace | 把天体画成 impostor 四边形（原 [showSkyBodies] 的实现，只服务"小角径"情形）。 |
+| 6888 | fun | `PortholeSpace.describeFirstBody` | describe · first · body · 日志片段 · 首个天体 · 主星 · PortholeSpace · porthole | 日志片段：首个天体（主星）的名字与视直径。 |
+| 6938 | fun | `PortholeSpace.jetAxisSkyOf` | jet · axis · sky · 天球坐标 · 子星磁轴 · 方位由天体种子定 · PortholeSpace · porthole | 中子星磁轴在**天球坐标**里的方向：与来船方向垂直，方位由天体种子定。 |
+| 6948 | fun | `PortholeSpace.showCenterBodySphere` | show · center · body · sphere · PortholeSpace · porthole |  |
+| 7101 | fun | `PortholeSpace.ensureStarResources` | ensure · star · resources · 网格 · 贴图 · PortholeSpace · porthole | 准备中心天体的共享资源（网格 + 贴图），已建过则直接复用。 |
+| 7312 | fun | `PortholeSpace.ensureStarTextures` | ensure · star · textures · 先放 96² 占位，再起后台作业烘 512² · 保证 · 先放 · 占位 · 起后台作业烘 · PortholeSpace · porthole | 保证"当前这颗恒星的两张贴图"存在：**先放 96² 占位，再起后台作业烘 512²**。 |
+| 7389 | fun | `PortholeSpace.pollStarBake` | poll · star · bake · PortholeSpace · porthole | 取回后台烘好的星体贴图并写进材质。 |
+| 7425 | fun | `PortholeSpace.bindStarSurfaceTexture` | bind · star · surface · texture · PortholeSpace · porthole | 把 512² 圆面贴图换到所有活着的星体层上。 |
+| 7442 | fun | `PortholeSpace.bindStarCoronaTexture` | bind · star · corona · texture · PortholeSpace · porthole | 把 512² 日冕贴图换到所有活着的星体层上；旧图在全部实体换完之后关。 |
+| 7460 | fun | `PortholeSpace.bindStarLimbTexture` | bind · star · limb · texture · PortholeSpace · porthole | 把 1024² 日珥贴图换到所有活着的星体层上；旧图在全部实体换完之后关。 |
+| 7497 | fun | `PortholeSpace.ensureBlackHoleGlow` | ensure · black · hole · glow · 优先引力透镜烘焙 · 降级路径 · PortholeSpace · porthole | 黑洞的光晕贴图：**优先引力透镜烘焙**，未就绪 / 失败时退回旧的吸积环贴图（降级路径）。 |
+| 7527 | fun | `PortholeSpace.startBlackHoleBakeIfNeeded` | start · black · hole · bake · needed · PortholeSpace · porthole | 需要时启动黑洞透镜贴图的后台烘焙（同一颗黑洞只会启一次）。 |
+| 7551 | fun | `PortholeSpace.pollBlackHoleBake` | poll · black · hole · bake · PortholeSpace · porthole | 检查后台烘焙是否完成；完成就上载贴图并换到活着的实体上。 |
+| 7634 | fun | `PortholeSpace.animateBlackHoleGlow` | animate · black · hole · glow · 流转 · 推进吸积盘 · PortholeSpace · porthole | 推进吸积盘的**流转**（两层公告板交叉淡化）。 |
+| 7673 | fun | `PortholeSpace.closeBlackHoleFrames` | close · black · hole · frames · 换种子 · 关场景 · PortholeSpace · porthole | 关掉所有黑洞透镜帧（换种子 / 关场景）。 |
+| 7686 | fun | `PortholeSpace.detachStarLayer` | detach · star · layer · 换星体 · 退回 · PortholeSpace · porthole | 摘掉所有窗上的星体三层（换星体 / 退回 impostor 时用）。 |
+| 7725 | fun | `PortholeSpace.applySkyLens` | apply · sky · lens · 当前中心天体 · 背景星空按 · 施加 · 撤销引力透镜 · PortholeSpace · porthole | 让背景星空按**当前中心天体**施加 / 撤销引力透镜（黑洞周围的环境扭曲）。 |
+| 7786 | fun | `PortholeSpace.describeLens` | describe · lens · 日志 · 阴影半角 · 心方向 · PortholeSpace · porthole | 透镜的一行读数（日志用）：阴影半角 / 爱因斯坦环半角 / 中心方向。 |
+| 7800 | fun | `PortholeSpace.refreshSkyLens` | refresh · sky · lens · 到站进度 · PortholeSpace · porthole | 按"当前中心天体 + 到站进度"决定透镜该开还是该关（幂等，可每帧调）。 |
+| 7827 | fun | `PortholeSpace.scheduleStarLayerRetry` | schedule · star · layer · retry · 安排一次延迟重试 · 连续失败按 · 退避 · PortholeSpace · porthole | 安排一次延迟重试：连续失败按 1 → 2 → 4 → 8 s 退避（上限 8 s）。 |
+| 7838 | fun | `PortholeSpace.resetStarLayerRetry` | reset · star · layer · retry · 清掉退避 · 次换星体立刻生效 · PortholeSpace · porthole | 中心天体已经装上了：清掉退避，下次换星体立刻生效。 |
+| 7858 | fun | `PortholeSpace.starResourceCacheIsClosed` | star · resource · cache · closed · 有没有已经被平台关掉的 · PortholeSpace · porthole | 中心天体三层的共享资源缓存里，**有没有已经被平台关掉的**。 |
+| 7887 | fun | `PortholeSpace.persistSharedResource` | persist · shared · resource · 全场景共用 · 一份 · 全场景共 · 资源钉成全局资源 · PortholeSpace · porthole | 把一份**全场景共用**的资源钉成全局资源（`toGlobal`）。 |
+| 7901 | fun | `PortholeSpace.updateStarAnimation` | update · star · animation · 推进星体动画 · 位置朝向 · 自转 · 亮度脉动 · 抵达逼近 · PortholeSpace · porthole | 推进星体动画（位置朝向 / 自转 / 亮度脉动 / 抵达逼近）。 |
+| 7935 | fun | `PortholeSpace.surfaceExposureGainOf` | surface · exposure · gain · 表面曝光增益 · PortholeSpace · porthole | 一颗星当前的**表面曝光增益**（见 `StarExposure`）。 |
+| 7952 | fun | `PortholeSpace.starSeamReport` | star · seam · report · 每一扇窗 · 没有星层 · PortholeSpace · porthole | `star seam`：把**每一扇窗**的星层接缝读数合成一行（没有星层时 `null`）。 |
+| 7973 | fun | `PortholeSpace.beginStarApproach` | begin · star · approach · 星体摆到 · 起点 · PortholeSpace · porthole | 把星体摆到"还很远"的起点：跃迁抵达前的状态。 |
+| 7987 | fun | `PortholeSpace.setCenterBodyVisible` | set · center · body · visible · 显示 · 隐藏中心天体真球 · 跃迁窗口期隐藏 · PortholeSpace · porthole | 显示/隐藏中心天体真球（跃迁窗口期隐藏，抵达时再亮）。 |
+| 7999 | fun | `PortholeSpace.showWarpExitBeacon` | show · warp · exit · beacon · 新跃迁退出信标 · 正前方光斑 · PortholeSpace · porthole | 更新跃迁退出信标（正前方光斑）。 |
+| 8031 | fun | `PortholeSpace.clearWarpExitBeacon` | clear · warp · exit · beacon · 关掉跃迁信标 · PortholeSpace · porthole | 关掉跃迁信标（抵达或空中退出时）。 |
+| 8051 | fun | `PortholeSpace.showOrbitRings` | show · orbit · rings · 行星轨道线 · 黄色实线 · 刷新系 · 按天文尺度投影 · PortholeSpace · porthole | 刷新系内**行星轨道线**（细**黄色实线**，按天文尺度投影，见 `navigation/SystemOrbitRi… |
+| 8103 | fun | `PortholeSpace.splitIntoOrbitGroups` | split · into · orbit · groups · 列表顺序 · 均分成 · PortholeSpace · porthole | 把一条轨道线列表按半长轴（= 列表顺序）均分成 [ORBIT_RING_GROUP_COUNT] 份。 |
+| 8125 | fun | `PortholeSpace.needsOrbitGroupRebuild` | needs · orbit · group · rebuild · PortholeSpace · porthole | 这一组轨道线是否需要重新烘网格。 |
+| 8138 | fun | `PortholeSpace.replaceOrbitGroupMesh` | replace · orbit · group · mesh · 某一组 · 原地替换 · PortholeSpace · porthole | 原地替换**某一组**轨道线的网格，并记下这次烘进去的线。 |
+| 8160 | fun | `PortholeSpace.pumpPendingOrbitGroupBuilds` | pump · pending · orbit · group · builds · 推进 · 轨道线网格分组建 · 待办 · PortholeSpace · porthole | 推进"轨道线网格分组建"的待办（组合根每帧调一次）。 |
+| 8183 | fun | `PortholeSpace.pumpOrbitGroupBuilds` | pump · orbit · group · builds · 两阶段 · PortholeSpace · porthole | 每帧最多建**一个**组的轨道线网格（两阶段：本帧只建，下一帧起才参与替换）。 |
+| 8215 | fun | `PortholeSpace.clearOrbitRings` | clear · orbit · rings · 清空轨道环 · PortholeSpace · porthole | 清空轨道环。 |
+| 8244 | fun | `PortholeSpace.showEscapeRing` | show · escape · ring · 逃逸锥虚线圈 · 显示 · 刷新 · PortholeSpace · porthole | 显示 / 刷新**逃逸锥虚线圈**（干扰范围内背对天体时允许升档的边界）。 |
+| 8310 | fun | `PortholeSpace.clearEscapeRing` | clear · escape · ring · 收起逃逸圈 · PortholeSpace · porthole | 收起逃逸圈（离开干扰范围时由组合根调用）。 |
+| 8355 | fun | `PortholeSpace.showWorldHorizonRing` | show · world · horizon · ring · 天体世界视界线 · 画出 · 一圈实心细线 · PortholeSpace · porthole | 画出**天体世界视界线**：一圈实心细线，圈住当前所在天体的世界视界。 |
+| 8408 | fun | `PortholeSpace.clearWorldHorizonRing` | clear · world · horizon · ring · 收起世界视界线 · PortholeSpace · porthole | 收起世界视界线（飞出视界时由组合根调用）。 |
+| 8422 | fun | `PortholeSpace.isGroundSkyActive` | ground · sky · active · 一帧天球 · 贴地覆盖 · 接管 · PortholeSpace · porthole | 这一帧天球是否被"贴地覆盖"接管（`groundSkyRotation != null`）。 |
+| 8436 | fun | `PortholeSpace.skyRingAxes` | sky · ring · axes · 当前画在哪 · 两条天空圈 · 读快照 · 调试指令 · PortholeSpace · porthole | 两条天空圈**当前画在哪**的只读快照（调试指令 `ring status` 用）。 |
+| 8468 | fun | `PortholeSpace.showStarGlareOf` | show · star · glare · 这一帧窗外画的天体表 · PortholeSpace · porthole | 按**这一帧窗外画的天体表**驱动中央恒星的眩光（`showStarGlare`）。 |
+| 8508 | fun | `PortholeSpace.showStarGlare` | show · star · glare · 中央恒星的眩光 · 显示 · 刷新 · PortholeSpace · porthole | 显示 / 刷新**中央恒星的眩光**（视觉适应后的圆形平面光源）。 |
+| 8571 | fun | `PortholeSpace.clearStarGlare` | clear · star · glare · 收起恒星眩光 · 恒星球 · PortholeSpace · porthole | 收起恒星眩光（恒星已经近到能看清表面，交给 3D 恒星球）。 |
+| 8585 | fun | `PortholeSpace.starGlareBrightnessOf` | star · glare · brightness · 眩光 · 亮度标量 · 三通道均值 · PortholeSpace · porthole | 眩光的"亮度标量"（三通道均值）：只用于判断要不要重建网格。 |
+| 8588 | fun | `PortholeSpace.attachStarGlareIfReady` | attach · star · glare · ready · PortholeSpace · porthole | 把恒星眩光实体挂到一扇窗的天球根上。 |
+| 8600 | fun | `PortholeSpace.attachWarpBeaconIfReady` | attach · warp · beacon · ready · PortholeSpace · porthole | 把信标实体挂到一扇窗的天球根上（网格已就绪时）。 |
+| 8616 | fun | `PortholeSpace.attachOrbitRingGroupIfReady` | attach · orbit · ring · group · ready · PortholeSpace · porthole | 把某一组轨道线实体挂到天球根上（该组网格已就绪时）。 |
+| 8628 | fun | `PortholeSpace.attachOrbitRingsIfReady` | attach · orbit · rings · ready · PortholeSpace · porthole | 把各组轨道线实体都挂上（已挂的跳过）。 |
+| 8647 | fun | `PortholeSpace.createAdditiveLineEntity` | create · additive · line · entity · 无贴图 · 建一份 · 加法线实体 · 轨道弧 · PortholeSpace · porthole | 建一份**无贴图**的加法线实体（轨道弧 / 将来的导航辅助线用）。 |
+| 8668 | fun | `PortholeSpace.attachEscapeRingIfReady` | attach · escape · ring · ready · PortholeSpace · porthole | 把逃逸锥虚线圈挂到一扇窗的天球根上。 |
+| 8687 | fun | `PortholeSpace.attachWorldHorizonRingIfReady` | attach · world · horizon · ring · ready · PortholeSpace · porthole | 把天体世界视界线挂到一扇窗的天球根上。 |
+| 8703 | fun | `PortholeSpace.createAdditiveSkyEntity` | create · additive · sky · entity · PortholeSpace · porthole | 创建一份与系统天体 impostor 同材质风格的加法实体。 |
+| 8731 | fun | `PortholeSpace.startStarArrivalApproach` | start · star · arrival · approach · 动画 · PortholeSpace · porthole | 退出跃迁时启动"目标天体由远及近"的动画。 |
+| 8741 | fun | `PortholeSpace.hasStarLayer` | has · star · layer · PortholeSpace · porthole | 窗外是否有星体层（抵达逼近演示与日志用；`false` = 没有可动的星体）。 |
+| 8744 | fun | `PortholeSpace.starApproachProgress` | star · approach · progress · 远点 · 到站 · PortholeSpace · porthole | 当前抵达逼近进度（0 = 远点、1 = 到站）；日志与单测用。 |
+| 8752 | fun | `PortholeSpace.starApproachReadout` | star · approach · readout · 进度 · 距离 · 半角 · 光球局部位置 · PortholeSpace · porthole | 抵达逼近状态的一行读数：进度 / 距离 / 半角 / 光球局部位置。 |
+| 8771 | fun | `PortholeSpace.setStarApproachProgress` | set · star · approach · progress · PortholeSpace · porthole | 把进度写到每一扇窗的星体层（新层创建时也会读到同一个值）。 |
+| 8790 | fun | `PortholeSpace.advanceStarArrivalApproach` | advance · star · arrival · approach · 推进抵达逼近动画 · PortholeSpace · porthole | 推进抵达逼近动画。 |
+| 8810 | fun | `PortholeSpace.clearSkyBodies` | clear · sky · bodies · 清空天体层 · PortholeSpace · porthole | 清空天体层（离开当前抵达的目标时）。 |
+| 8836 | fun | `PortholeSpace.hasPlanetSystemWorldContent` | has · planet · system · world · content · PortholeSpace · porthole | 行星系层现在还有没有内容（实体或网格缓存）。 |
+| 8871 | fun | `PortholeSpace.disposePlanetSystemWorld` | dispose · planet · system · world · 销毁 · 行星系层 · 代理 · 星环 · 轨道环 · 系统天体 | 销毁**行星系层（离开这个行星系时调）：代理 / 星环 / 轨道环 / 系统天体 / * 恒星眩光 / 中心天体三层，… |
+| 8985 | fun | `PortholeSpace.discAtlasEnabled` | disc · atlas · enabled · 图集槽位 · 天体网格 · 分配 · PortholeSpace · porthole | 天体网格的 UV 是否按**图集槽位**分配。 |
+| 9002 | fun | `PortholeSpace.attachBodyImpostorIfReady` | attach · body · impostor · ready · PortholeSpace · porthole | 给一扇窗挂上系统天体实体（网格还没建时直接返回）。 |
+| 9064 | fun | `PortholeSpace.setEntityVisible` | set · entity · visible · PortholeSpace · porthole | 改一个实体的可见性。 |
+| 9077 | fun | `PortholeSpace.isEntityVisible` | entity · visible · PortholeSpace · porthole | 读实体的可见性。 |
+| 9088 | fun | `PortholeSpace.surfaceFadeDeltaSeconds` | surface · fade · delta · seconds · 本帧 · 钟推进到 · PortholeSpace · porthole | 本帧 T2 淡化斜坡的步长（秒），并把时钟推进到 [nowNanos]。 |
+| 9106 | fun | `PortholeSpace.dispose` | dispose · 释放本类独占 · 资源 · 星点 · 晕圈 · 深空 · PortholeSpace · porthole | 释放本类独占的 GPU 资源（星点 / 晕圈 / 深空 / 星尘四份共用网格）。 |
+| 9260 | fun | `PortholeSpace.releaseStarResources` | release · star · resources · 缓存清空 · 重建 · PortholeSpace · porthole | 关掉星体三层独占的网格与贴图，并把缓存清空（下次 [ensureStarResources] 会重建）。 |
+| 9317 | fun | `PortholeSpace.applyDustField` | apply · dust · field · 几何按窗重烘，运动仍是全帧率 · 几何按窗重烘 · PortholeSpace · porthole | 设置星尘层这一帧的摆位：**几何按窗重烘，运动仍是全帧率**。 |
+| 9331 | fun | `PortholeSpace.applyDustIntensity` | apply · dust · intensity · PortholeSpace · porthole | 把本帧亮度写进共享材质（变化小于阈值就不写）。 |
+| 9353 | fun | `PortholeSpace.starDustWindowFrames` | star · dust · window · frames · 坐标 · 顺序 · PortholeSpace · porthole | 每扇窗的尘埃坐标系（Stage 坐标），顺序 = [skyRigs] 的顺序，供组合根逐窗驱动模型。 |
+| 9364 | fun | `PortholeSpace.hasStarDustGeometry` | has · star · dust · geometry · PortholeSpace · porthole | 这扇窗的星尘几何是否已经建出来。 |
+| 9383 | fun | `PortholeSpace.updateStarDust` | update · star · dust · 一扇窗 · 刷新 · 星尘几何 · 逐粒子重烘 · PortholeSpace · porthole | 刷新**一扇窗**的星尘几何（逐粒子重烘，见 `navigation/StarDustField`）。 |
+| 9411 | fun | `PortholeSpace.createStarDustLayer` | create · star · dust · layer · 建网格 · 挂一个实体 · PortholeSpace · porthole | 第一次刷新时才真正给这扇窗建星尘层：建网格 + 挂一个实体。 |
+| 9435 | fun | `PortholeSpace.attachStarDustIfReady` | attach · star · dust · ready · PortholeSpace · porthole | 给一个宇宙世界挂上星尘实体（网格还没建时直接返回）。 |
+| 9497 | fun | `PortholeSpace.placeStarDust` | place · star · dust · 轴向 · PortholeSpace · porthole | 把一扇窗的星尘实体摆到位（P1：几何已是 Stage 轴向、相对窗心）。 |
+| 9522 | fun | `PortholeSpace.starDustRenderProbe` | star · dust · render · probe · 渲染侧 · 调试 · 读回某扇窗星尘 · 真实状态 · 复现排查 · PortholeSpace | 调试：读回某扇窗星尘在**渲染侧**的真实状态（BUG-0055 复现排查用）。 |
+| 9550 | fun | `PortholeSpace.onDustOrientationChanged` | dust · orientation · changed · 逐扇窗重新摆位 · PortholeSpace · porthole | 逐扇窗重新摆位（坐标系或残余刚体运动变了都要走一遍）。 |
+| 9568 | fun | `PortholeSpace.dustFrameOf` | dust · frame · PortholeSpace · porthole | 一扇窗的尘埃坐标系。 |
+| 9602 | fun | `PortholeSpace.applyRotation` | apply · rotation · PortholeSpace · porthole | 把四元数写进实体变换（SDK 类型转换集中在这里）。 |
+| 9607 | fun | `PortholeSpace.setEntityPosition` | set · entity · position · 位置写进实体变换 · PortholeSpace · porthole | 把位置写进实体变换（SDK 类型转换集中在这里）。 |
+| 9620 | fun | `PortholeSpace.addStarPoints` | add · star · points · 几何星点 · PortholeSpace · porthole | 几何星点。 |
+| 9667 | fun | `PortholeSpace.addStarHalos` | add · star · halos · 裙近似 · PortholeSpace · porthole | 亮星的晕圈层（PSF 裙近似）。 |
+| 9709 | fun | `PortholeSpace.addLightStarPoints` | add · light · star · points · 轻量档 · 星点层 · PortholeSpace · porthole | 轻量档**星点层（4.0 等上限，约 500 颗；ADR-0017 §6.5）。 |
+| 9747 | fun | `PortholeSpace.addDeepSky` | add · deep · sky · 深空天体层 · 星系 · 星云 · 星团 · 星系团 · PortholeSpace · porthole | 深空天体层（星系 / 星云 / 星团 / 星系团）。 |
+| 9786 | fun | `PortholeSpace.sharedStarPointMesh` | shared · star · point · mesh · PortholeSpace · porthole | 取（必要时建）共用的星点网格。 |
+| 9792 | fun | `PortholeSpace.sharedStarHaloMesh` | shared · star · halo · mesh · 同一套理由 · PortholeSpace · porthole | 取（必要时建）共用的亮星晕圈网格；与 [sharedStarPointMesh] 同一套理由。 |
+| 9803 | fun | `PortholeSpace.sharedStarPointLightMesh` | shared · star · point · light · mesh · 轻量档星点网格 · PortholeSpace · porthole | 取（必要时建）**轻量档星点网格**（4.0 等上限，约 500 颗；ADR-0017 §6.5）。 |
+| 9816 | fun | `PortholeSpace.sharedDeepSkyMesh` | shared · deep · sky · mesh · 理由同 · PortholeSpace · porthole | 取（必要时建）共用的深空天体网格；理由同上，2000 多个天体不该每窗建一遍。 |
+| 9830 | fun | `PortholeSpace.attachVoidGalaxiesIfReady` | attach · void · galaxies · ready · 虚空星系 · 实体 · PortholeSpace · porthole | 给一扇窗挂上**虚空星系**实体（网格还没建时直接返回）。 |
+| 9870 | fun | `round2` | round2 · porthole | 日志里保留两位小数（米）。 |
+| 9878 | val | `JET_SYNCHROTRON_COLOR` | jet · synchrotron · color · 线性 · porthole | 中子星射流的基色：同步辐射的蓝白（线性 RGB）。 |
+| 9887 | val | `JET_SHAPE_PHASE_RADIANS` | jet · shape · phase · radians · 形状相位 · 射流网格 · 弧度 · porthole | 射流网格的**形状相位**（弯折绕轴的起始角，弧度）。 |
+| 9890 | val | `LAYER_FAILURE_SUMMARY_EVERY` | layer · failure · summary · every · 次打一条 · porthole | 图层建失败日志的抽样间隔（每 N 次打一条）。 |
+| 9898 | val | `DISC_SLOT_SUMMARY_BODY_COUNT` | disc · slot · summary · body · count · 天体层重建 · 按半角降序取前几 · porthole | 「天体层重建」那行日志里列几颗天体的图集槽位（按半角降序取前几）。 |
+| 9907 | val | `SKY_DISC_PLANETS_ENABLED` | sky · disc · planets · enabled · 天球圆面总开关 · porthole | 天球圆面总开关（ADR-0026 Phase B）。 |
+| 9916 | val | `MIN_DISC_HALF_ANGLE_DEG` | min · disc · half · angle · deg · porthole | 圆面接管的最小半角（度）。 |
+| 9919 | val | `SKY_DISC_ENTITY_PREFIX` | sky · disc · entity · prefix · 圆面实体名前缀 · 场景树 · 日志里认得出 · 一天体一份 · porthole | 圆面实体名前缀（场景树 / 日志里认得出；`label` 拼在后面，一天体一份）。 |
+| 9931 | val | `SKY_DISC_WINDOW_WIDTH_PX` | sky · disc · window · width · 窗面像素宽 · 天球圆面 · 纹素 · 带限 · porthole | 天球圆面的**窗面像素宽**（纹素），只喂 `PlanetSurfaceRecipe.footprintM` 的带限。 |
+| 9946 | fun | `discSkipLogCategory` | disc · skip · log · category · 类别键 · 圆面没接管 · porthole | 「圆面没接管」原因串 → 去重用的**类别键**（取第一个全角括号之前的文字）。 |
 
 ### `ProxyBodies.kt`
 
@@ -8206,17 +8466,19 @@
 | 337 | val | `BAND_YAW_EPSILON_RADIANS` | band · yaw · epsilon · radians · 写入阈值 · 银河带方位角 · 弧度 · porthole | 银河带方位角的**写入阈值**（弧度）。 |
 | 345 | val | `BAND_YAW_AXIS_EPSILON_SQUARED` | band · yaw · axis · epsilon · squared · 长度平方下限 · 方位角旋转轴 · porthole | 方位角旋转轴的**长度平方下限**。 |
 | 364 | val | `SPHERE_STAR_MIN_HALF_ANGLE_DEG` | sphere · star · min · half · angle · deg · 主星改画 · 真球 · 日冕 · 半角阈值 | 主星改画"真球 + 日冕"的半角阈值（度）。 |
-| 370 | val | `NANOS_TO_SECONDS` | nanos · seconds · 纳秒 · 注视锥 · 短停留 · 秒表达 · 人眼可分辨量级 · porthole | 纳秒 → 秒（`1e-9`）：注视锥的"最短停留"以秒表达（人眼可分辨量级）， * 而帧循环里的单调时钟是 `Syst… |
-| 384 | val | `SKY_BODY_DEPTH_FRACTION` | sky · body · depth · fraction · porthole | 天体球心最远能放到天球壳的多少比例。 |
-| 392 | val | `STAR_ARRIVAL_APPROACH_SECONDS` | star · arrival · approach · seconds · porthole | 抵达逼近动画的时长（秒）。 |
-| 405 | val | `APPROACH_MAX_START_DISTANCE_M` | approach · max · start · distance · 起点距离上限 · 抵达逼近 · 远平面预算下限 · porthole | 抵达逼近的**起点距离上限**（米）：远平面预算下限，不是天文事实。 |
-| 414 | val | `STAR_DEFAULT_SEED` | star · default · seed · porthole | 星体表面的默认种子。 |
-| 425 | fun | `starSeedOf` | star · seed · porthole | 由天体名派生星体表面种子。 |
-| 437 | fun | `closeQuietly` | close · quietly · 关掉一个 · 网格资源 · porthole | 关掉一个 GPU 网格资源，失败只记日志。 |
-| 448 | val | `NANOS_PER_MILLISECOND` | nanos · per · millisecond · 纳秒 · porthole | 纳秒 → 毫秒的除数。 |
-| 456 | fun | `nowMilliseconds` | now · milliseconds · porthole | 单调时钟的毫秒数（`System.nanoTime` 时基）。 |
-| 459 | val | `STAR_LAYER_RETRY_INITIAL_DELAY_MS` | star · layer · retry · initial · delay · 毫秒 · porthole | 中心天体建失败后的首次重试间隔（毫秒）。 |
-| 462 | val | `STAR_LAYER_RETRY_MAX_DELAY_MS` | star · layer · retry · max · delay · 毫秒 · porthole | 中心天体建失败后的重试间隔上限（毫秒）。 |
+| 377 | val | `LENS_SHADOW_HALF_ANGLE_DEG` | lens · shadow · half · angle · deg · 阴影半角 · porthole | 黑洞背景星空引力透镜的**阴影半角**（度）：用抵达时的阴影角径定标。 |
+| 387 | val | `LENS_APPLY_PROGRESS` | lens · apply · progress · 到站进度 · porthole | 开引力透镜所需的**到站进度**（0–1）。 |
+| 393 | val | `NANOS_TO_SECONDS` | nanos · seconds · 纳秒 · 注视锥 · 短停留 · 秒表达 · 人眼可分辨量级 · porthole | 纳秒 → 秒（`1e-9`）：注视锥的"最短停留"以秒表达（人眼可分辨量级）， * 而帧循环里的单调时钟是 `Syst… |
+| 407 | val | `SKY_BODY_DEPTH_FRACTION` | sky · body · depth · fraction · porthole | 天体球心最远能放到天球壳的多少比例。 |
+| 415 | val | `STAR_ARRIVAL_APPROACH_SECONDS` | star · arrival · approach · seconds · porthole | 抵达逼近动画的时长（秒）。 |
+| 428 | val | `APPROACH_MAX_START_DISTANCE_M` | approach · max · start · distance · 起点距离上限 · 抵达逼近 · 远平面预算下限 · porthole | 抵达逼近的**起点距离上限**（米）：远平面预算下限，不是天文事实。 |
+| 437 | val | `STAR_DEFAULT_SEED` | star · default · seed · porthole | 星体表面的默认种子。 |
+| 448 | fun | `starSeedOf` | star · seed · porthole | 由天体名派生星体表面种子。 |
+| 460 | fun | `closeQuietly` | close · quietly · 关掉一个 · 网格资源 · porthole | 关掉一个 GPU 网格资源，失败只记日志。 |
+| 471 | val | `NANOS_PER_MILLISECOND` | nanos · per · millisecond · 纳秒 · porthole | 纳秒 → 毫秒的除数。 |
+| 479 | fun | `nowMilliseconds` | now · milliseconds · porthole | 单调时钟的毫秒数（`System.nanoTime` 时基）。 |
+| 482 | val | `STAR_LAYER_RETRY_INITIAL_DELAY_MS` | star · layer · retry · initial · delay · 毫秒 · porthole | 中心天体建失败后的首次重试间隔（毫秒）。 |
+| 485 | val | `STAR_LAYER_RETRY_MAX_DELAY_MS` | star · layer · retry · max · delay · 毫秒 · porthole | 中心天体建失败后的重试间隔上限（毫秒）。 |
 
 ### `SkyRig.kt`
 
@@ -9079,7 +9341,7 @@
 | 163 | fun | `TestPngDecoder.paeth` | paeth · 预测子 · 规范 · TestPngDecoder · skin | Paeth 预测子（PNG 规范 9.4）。 |
 | 176 | fun | `TestPngDecoder.readInt` | read · int · 大端 · 位整数 · TestPngDecoder · skin | 大端 32 位整数。 |
 
-## `star`（19 文件 · 144 声明）
+## `star`（31 文件 · 265 声明）
 
 ### `AccretionRing.kt`
 
@@ -9093,31 +9355,63 @@
 | 101 | fun | `AccretionRing.intensityAt` | intensity · 归一化半径 · AccretionRing · star | 归一化半径 [radius] 处的吸积盘强度。 |
 | 134 | fun | `AccretionRing.streakFactor` | streak · factor · 角向条纹 · AccretionRing · star | 角向条纹（`1 ± 0.35`）：让盘面看起来在转、不是一张均匀的环。 |
 
+### `JetLayer.kt`
+
+`app/src/main/java/com/spacetraveler/star/adapter/JetLayer.kt`
+
+> 中子星的**两极射流层**：两层加法混合的锥面网格（实心核 + 暗鞘）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 41 | class | `JetEntities` | jet · entities · 两极射流层 · 子星 · 实心核 · 暗鞘 · star | 中子星的**两极射流层**：两层加法混合的锥面网格（实心核 + 暗鞘）。 |
+| 42 | val | `parentWorld` | parent · world · star |  |
+| 44 | val | `core` | core · 射流核 · 层锥面 · 实体 · star | 射流核（内层锥面）实体。 |
+| 46 | val | `sheath` | sheath · 射流鞘 · 层锥面 · 实体 · star | 射流鞘（外层锥面）实体。 |
+| 48 | val | `coreMaterial` | core · material · star | 核的材质：每帧按亮度写基色。 |
+| 50 | val | `sheathMaterial` | sheath · material · star | 鞘的材质：同上，但基色更低。 |
+| 52 | val | `coreColor` | core · color · 线性 · star | 核的基色（线性 RGB）；鞘取同一色相的低亮度。 |
+| 54 | val | `axisSky` | axis · sky · 天球坐标 · 磁轴 · 方向 · 单位向量 · star | 磁轴在**天球坐标**下的方向（单位向量）；Stage 方向每帧由天球姿态旋转得到。 |
+| 73 | fun | `JetEntities.setAxis` | set · axis · 改磁轴 · 换系统 · 重摆天体 · JetEntities · star | 改磁轴（换系统 / 重摆天体时）。 |
+| 87 | fun | `JetEntities.applyPlacement` | apply · placement · 写位置 · 缩放 · 朝向 · JetEntities · star | 写位置 / 缩放 / 朝向。 |
+| 110 | fun | `JetEntities.setLevel` | set · level · 写亮度 · JetEntities · star | 写亮度。 |
+| 131 | fun | `JetEntities.currentLevel` | current · level · 日志 · 调试 · JetEntities · star | 当前亮度（日志 / 调试用）。 |
+| 141 | fun | `JetEntities.setVisible` | set · visible · 设置可见性 · 不释放资源 · JetEntities · star | 设置可见性（离开行星系时隐藏，不释放资源）。 |
+| 150 | fun | `JetEntities.detach` | detach · 换系统 · JetEntities · star | 从父实体上摘掉并销毁两个实体（换系统时）。 |
+| 178 | fun | `attach` | attach · 建两层射流实体 · star | 建两层射流实体。 |
+| 201 | val | `JET_CORE_NAME` | jet · core · name · star | 射流核的实体名（出现在平台日志里）。 |
+| 204 | val | `JET_SHEATH_NAME` | jet · sheath · name · star | 射流鞘的实体名。 |
+
 ### `StarAdapter.kt`
 
 `app/src/main/java/com/spacetraveler/star/adapter/StarAdapter.kt`
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 44 | val | `TAG_STAR_ADAPTER` | tag · star · adapter · SDK 适配层 · 适配层 | `star` 域的 **SDK 适配层**：把纯网格数据与程序化强度函数交给平台。 |
-| 51 | fun | `createStarMeshModel` | create · star · mesh · model · 星体网格 | 星体网格 → `MeshModel`。 |
-| 87 | fun | `createStarMeshResource` | create · star · mesh · resource | 建星体某一层的网格资源。 |
-| 96 | fun | `unitStarBoundingBox` | unit · star · bounding · box | 单位球的包围盒。 |
-| 107 | fun | `starBillboardBoundingBox` | star · billboard · bounding · box · 按实际半边长给 | 公告板网格的包围盒（**按实际半边长给**）。 |
-| 130 | fun | `createPhotosphereMaterial` | create · photosphere · material · 不透明 + 写深度 · 光球材质 · 不透明 · 写深度 · star | 光球材质：**不透明 + 写深度**。 |
-| 148 | fun | `createGlowMaterial` | create · glow · material · 发光层材质 · 日冕 · 日珥 · 加法混合 · 不写深度 · star | 发光层材质（日冕 / 日珥）：加法混合、不写深度。 |
-| 168 | fun | `createCoronaTexture` | create · corona · texture · 日冕 · 生成 · 贴图 · 灰度 · 强度写 · star | 生成**日冕**贴图（灰度，强度写在 RGB、alpha 恒为 255）。 |
-| 209 | fun | `createAccretionRingTexture` | create · accretion · ring · texture · 吸积盘亮环 · 生成 · 贴图 · 灰度 · 强度写 · star | 生成**吸积盘亮环**贴图（灰度，强度写在 RGB、alpha 恒为 255）。 |
-| 244 | fun | `createProminenceTexture` | create · prominence · texture · 日珥弧 · 生成 · 贴图 · 灰度 · 强度 · star | 生成**日珥弧**贴图（灰度，强度在 RGB）。 |
-| 280 | fun | `coronaGlowColor` | corona · glow · color · star | 由恒星颜色推出日冕的发光色。 |
-| 288 | fun | `prominenceGlowColor` | prominence · glow · color · 耀斑 · 发光色 · star | 由恒星颜色推出日珥（耀斑）的发光色：比日冕更亮更白，因为它是最热的等离子体。 |
-| 292 | val | `CORONA_TEXTURE_SIZE_PX` | corona · texture · size · 日冕贴图边长 · 纹素 · star | 日冕贴图边长（纹素）。 |
-| 295 | val | `PROMINENCE_TEXTURE_SIZE_PX` | prominence · texture · size · 日珥贴图边长 · 纹素 · star | 日珥贴图边长（纹素）。 |
-| 298 | val | `CORONA_WHITENING` | corona · whitening · star | 日冕向白色的插值比例。 |
-| 301 | val | `CORONA_BRIGHTNESS` | corona · brightness · 日冕整体亮度 · star | 日冕整体亮度（加法层的峰值增量）。 |
-| 304 | val | `PROMINENCE_WHITENING` | prominence · whitening · star | 日珥向白色的插值比例。 |
-| 307 | val | `PROMINENCE_BRIGHTNESS` | prominence · brightness · 日珥整体亮度 · star | 日珥整体亮度。 |
-| 310 | val | `PROMINENCE_THICKNESS` | prominence · thickness · 归一化 · star | 日珥弧的线宽（归一化）。 |
+| 47 | val | `TAG_STAR_ADAPTER` | tag · star · adapter · SDK 适配层 · 适配层 | `star` 域的 **SDK 适配层**：把纯网格数据与程序化强度函数交给平台。 |
+| 54 | fun | `createStarMeshModel` | create · star · mesh · model · 星体网格 | 星体网格 → `MeshModel`。 |
+| 89 | fun | `createStarMeshResource` | create · star · mesh · resource | 建星体某一层的网格资源。 |
+| 99 | fun | `unitStarDiscBoundingBox` | unit · star · disc · bounding · box | 单位圆盘的包围盒。 |
+| 110 | fun | `starBillboardBoundingBox` | star · billboard · bounding · box · 按实际半边长给 | 公告板网格的包围盒（**按实际半边长给**）。 |
+| 138 | fun | `createPhotosphereMaterial` | create · photosphere · material · 不透明 + 写深度 + 圆面贴图 · 光球材质 · 不透明 · 写深度 · 圆面贴图 · star | 光球材质：**不透明 + 写深度 + 圆面贴图**。 |
+| 160 | fun | `createGlowMaterial` | create · glow · material · 发光层材质 · 日冕 · 加法混合 · 不写深度 · star | 发光层材质（日冕）：加法混合、不写深度。 |
+| 183 | fun | `coronaArgbPixels` | corona · argb · pixels · 日冕 · 灰度 · 强度写 · star | 日冕**贴图的逐纹素 ARGB（灰度，强度写在 RGB、alpha 恒为 255）。 |
+| 201 | fun | `createCoronaTexture` | create · corona · texture · 日冕 · 生成 · 贴图 · 灰度 · 强度写 · star | 生成**日冕**贴图（灰度，强度写在 RGB、alpha 恒为 255）。 |
+| 232 | fun | `textureFromArgbPixels` | texture · from · argb · pixels · 逐纹素 · 平台贴图 · star | 逐纹素 ARGB → 平台贴图（`Bitmap` + `TextureResource.create`）。 |
+| 260 | fun | `starSurfaceArgbPixels` | star · surface · argb · pixels · 恒星圆面贴图 · 逐纹素 · 临边昏暗 · 米粒 · 黑子 | 恒星圆面贴图**的逐纹素 ARGB（颜色已含基色 / 临边昏暗 / 米粒 / 黑子）。 |
+| 273 | fun | `createStarSurfaceTexture` | create · star · surface · texture · 恒星圆面贴图 · 生成 · 临边昏暗 · 米粒 · 黑子 | 生成**恒星圆面贴图**（ARGB，颜色已含基色 / 临边昏暗 / 米粒 / 黑子）。 |
+| 305 | fun | `createLimbStructureTexture` | create · limb · structure · texture · 圆面外立体结构 · 生成 · 日珥 · 针状体 · 贴图 · 灰度 | 生成**圆面外立体结构**（日珥 / 针状体）贴图（灰度，强度写在 RGB、alpha 恒为 255）。 |
+| 330 | fun | `limbGlowColor` | limb · glow · color · 日珥 · 压亮度 · star | 日珥 / 针状体的发光色：光球色向白色插一点，再压亮度。 |
+| 342 | fun | `createLimbGlowMaterial` | create · limb · glow · material · 加法混合 · 不写深度 · 不剔除背面 · star | 圆面外结构层的材质：加法混合、不写深度、不剔除背面。 |
+| 363 | fun | `createAccretionRingTexture` | create · accretion · ring · texture · 吸积盘亮环 · 生成 · 贴图 · 灰度 · 强度写 · star | 生成**吸积盘亮环**贴图（灰度，强度写在 RGB、alpha 恒为 255）。 |
+| 399 | fun | `coronaGlowColor` | corona · glow · color · star | 由恒星颜色推出日冕的发光色。 |
+| 414 | val | `PLACEHOLDER_TEXTURE_SIZE_PX` | placeholder · texture · size · 纹素 · star | 换星占位贴图的边长（纹素）。 |
+| 423 | val | `CORONA_TEXTURE_SIZE_PX` | corona · texture · size · 日冕贴图边长 · 纹素 · star | 日冕贴图边长（纹素）。 |
+| 432 | val | `ACCRETION_RING_TEXTURE_SIZE_PX` | accretion · ring · texture · size · 纹素 · star | 吸积盘亮环贴图边长（纹素）。 |
+| 435 | val | `CORONA_WHITENING` | corona · whitening · star | 日冕向白色的插值比例。 |
+| 438 | val | `LIMB_WHITENING` | limb · whitening · 比日冕低 · star | 日珥向白色的插值比例（比日冕低：色球结构保留更多温度色相）。 |
+| 441 | val | `LIMB_BRIGHTNESS` | limb · brightness · 日珥整体亮度 · star | 日珥整体亮度（加法层的峰值增量）。 |
+| 444 | val | `CORONA_BRIGHTNESS` | corona · brightness · 日冕整体亮度 · star | 日冕整体亮度（加法层的峰值增量）。 |
+| 454 | val | `SURFACE_TEXTURE_SRGB` | surface · texture · srgb · 编码写入 · star | 圆面贴图是否按 sRGB 编码写入。 |
 
 ### `StarLayer.kt`
 
@@ -9125,51 +9419,103 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 95 | fun | `attachStarLayer` | attach · star · layer | 装配一颗星的三层实体。 |
-| 206 | class | `StarLayerEntities` | star · layer · entities · 三层实体与其可变状态 · 一颗星 | 一颗星的**三层实体与其可变状态**。 |
-| 207 | val | `parentWorld` | parent · world · star |  |
-| 208 | val | `photosphere` | photosphere · star |  |
-| 209 | val | `corona` | corona · star |  |
-| 210 | val | `prominences` | prominences · star |  |
-| 211 | val | `coronaMaterial` | corona · material · star |  |
-| 212 | val | `prominenceMaterial` | prominence · material · star |  |
-| 213 | val | `coronaColor` | corona · color · star |  |
-| 214 | val | `prominenceColor` | prominence · color · star |  |
-| 215 | val | `starSkyDirection` | star · sky · direction |  |
-| 216 | val | `skyRootWorldM` | sky · root · world · star |  |
-| 217 | val | `eyeWorldM` | eye · world · star |  |
-| 219 | val | `approach` | approach · star | 抵达逼近的时间线：半径与到站距离的唯一真值（日志也要读它）。 |
-| 221 | val | `glowEdgeRatio` | glow · edge · ratio · star |  |
-| 222 | val | `prominencesVisible` | prominences · visible · star |  |
-| 287 | fun | `StarLayerEntities.moveSkyRoot` | move · sky · root · 天球球心移动 · 天球跟眼 · StarLayerEntities · star | 天球球心移动了（天球跟眼：`PortholeSpace.followEye`）。 |
-| 304 | fun | `StarLayerEntities.applySkyOrientation` | apply · sky · orientation · StarLayerEntities · star | 套用天球姿态：重算三层的位置与公告板朝向。 |
-| 331 | fun | `StarLayerEntities.updateAnimation` | update · animation · 推进动画 · 光球自转 · 日冕 · 亮度脉动 · StarLayerEntities · star | 推进动画：光球自转 + 日冕 / 日珥绕自身法线慢转 + 亮度脉动。 |
-| 351 | fun | `StarLayerEntities.setApproachProgress` | set · approach · progress · 只改距离，不改半径 · 改距离 · 不改半径 · StarLayerEntities · star | 设置抵达逼近的进度：**只改距离，不改半径**（见 [StarApproach]）。 |
-| 371 | fun | `StarLayerEntities.setRenderPlacement` | set · render · placement · 不重建网格 · 角径保真 · StarLayerEntities · star | 超巡每帧位姿：距离与半径一起写（角径保真），**不重建网格**。 |
-| 383 | fun | `StarLayerEntities.currentDistanceM` | current · distance · 超巡覆盖优先 · 由逼近进度换算 · StarLayerEntities · star | 当前眼睛到天体中心的距离（米）：超巡覆盖优先，否则由逼近进度换算。 |
-| 387 | fun | `StarLayerEntities.currentRadiusM` | current · radius · 超巡覆盖优先 · StarLayerEntities · star | 当前光球渲染半径（米）：超巡覆盖优先。 |
-| 395 | fun | `StarLayerEntities.applyLayout` | apply · layout · 缩放 · 公告板朝向 · StarLayerEntities · star | 重算三层的位置 / 缩放 / 公告板朝向。 |
-| 438 | fun | `StarLayerEntities.applyRotations` | apply · rotations · StarLayerEntities · star | 写三个实体的四元数。 |
-| 455 | fun | `StarLayerEntities.pulse` | pulse · 亮度脉动 · StarLayerEntities · star | 亮度脉动。 |
-| 493 | fun | `StarLayerEntities.replaceGlowTexture` | replace · glow · texture · 换光晕贴图 · StarLayerEntities · star | 换光晕贴图（黑洞的引力透镜烘焙完成时用）。 |
-| 502 | fun | `StarLayerEntities.setVisible` | set · visible · 设置可见性 · 不释放资源 · StarLayerEntities · star | 设置可见性（离开行星系时隐藏，不释放资源）。 |
-| 528 | fun | `StarLayerEntities.detach` | detach · 销毁 · 换星体 · 关闭场景 · StarLayerEntities · star | 把实体从场景里摘掉并**销毁**（换星体 / 关闭场景时用）。 |
-| 535 | fun | `StarLayerEntities.setRotation` | set · rotation · StarLayerEntities · star |  |
-| 548 | fun | `spinZ` | spin · 绕局部 · 轴转 · 四元数 · star | 绕局部 +Z 轴转 [angleDegrees] 的四元数。 |
-| 554 | val | `PHOTOSPHERE_SPIN_DEG_PER_SECOND` | photosphere · spin · deg · per · second · 光球自转角速度 · star | 光球自转角速度（度/秒）。 |
-| 557 | val | `CORONA_SPIN_DEG_PER_SECOND` | corona · spin · deg · per · second · 日冕自转角速度 · star | 日冕自转角速度（度/秒）。 |
-| 560 | val | `PROMINENCE_PULSE_SECONDS` | prominence · pulse · seconds · 日珥脉动周期 · star | 日珥脉动周期（秒）。 |
-| 563 | val | `PROMINENCE_PULSE_BASE` | prominence · pulse · base · 日珥脉动基准 · 基色原亮度 · star | 日珥脉动基准（1 = 基色原亮度）。 |
-| 566 | val | `PROMINENCE_PULSE_AMPLITUDE` | prominence · pulse · amplitude · 日珥脉动幅度 · star | 日珥脉动幅度（±）。 |
-| 569 | val | `CORONA_PULSE_SECONDS` | corona · pulse · seconds · 日冕脉动周期 · star | 日冕脉动周期（秒）。 |
-| 572 | val | `CORONA_PULSE_BASE` | corona · pulse · base · 日冕脉动基准 · star | 日冕脉动基准。 |
-| 575 | val | `CORONA_PULSE_AMPLITUDE` | corona · pulse · amplitude · 日冕脉动幅度 · star | 日冕脉动幅度（±）。 |
-| 578 | val | `TWO_PI` | two · star | 2π。 |
-| 581 | val | `GLOW_MATERIAL_INTENSITY` | glow · material · intensity · 材质基色里 · 亮度 · 基色 · star | 材质基色里"亮度"这一路的占位值：实际强度在顶点色/基色的 RGB 里，alpha 恒为 1。 |
-| 584 | val | `STAR_PHOTOSPHERE_NAME` | star · photosphere · name · 光球实体名 | 光球实体名（出现在平台日志里，便于排查"哪一层没画出来"）。 |
-| 587 | val | `STAR_CORONA_NAME` | star · corona · name · 日冕实体名 | 日冕实体名。 |
-| 590 | val | `STAR_PROMINENCE_NAME` | star · prominence · name · 日珥实体名 | 日珥实体名。 |
-| 598 | val | `BILLBOARD_LOCAL_NORMAL` | billboard · local · normal · star | 公告板网格在自身局部坐标里的法线。 |
+| 116 | fun | `attachStarLayer` | attach · star · layer | 装配一颗星的两层实体。 |
+| 261 | class | `StarLayerEntities` | star · layer · entities · 两层实体与其可变状态 · 一颗星 | 一颗星的**两层实体与其可变状态**。 |
+| 262 | val | `parentWorld` | parent · world · star |  |
+| 263 | val | `photosphere` | photosphere · star |  |
+| 264 | val | `photosphereMaterial` | photosphere · material · star |  |
+| 265 | val | `photosphereColor` | photosphere · color · star |  |
+| 266 | val | `corona` | corona · star |  |
+| 267 | val | `coronaMaterial` | corona · material · star |  |
+| 268 | val | `coronaColor` | corona · color · star |  |
+| 269 | val | `starSkyDirection` | star · sky · direction |  |
+| 270 | val | `skyRootWorldM` | sky · root · world · star |  |
+| 271 | val | `eyeWorldM` | eye · world · star |  |
+| 273 | val | `approach` | approach · star | 抵达逼近的时间线：半径与到站距离的唯一真值（日志也要读它）。 |
+| 275 | val | `glowEdgeRatio` | glow · edge · ratio · star |  |
+| 276 | val | `coronaBack` | corona · back · star |  |
+| 277 | val | `coronaBackMaterial` | corona · back · material · star |  |
+| 279 | val | `limb` | limb · 圆面外结构层 · 日珥 · 针状体 · 致密残骸 · star | 圆面外结构层（日珥 / 针状体）；`null` = 没有这一层（致密残骸 / 无对流恒星）。 |
+| 280 | val | `limbMaterial` | limb · material · star |  |
+| 282 | val | `limbColor` | limb · color · 日珥发光色 · 原色 · star | 日珥发光色（原色，曝光增益乘在它上面；见 [pulse]）。 |
+| 284 | val | `jets` | jets · 子星两极射流层 · 个天体没有射流 · 恒星 · 白矮星 · 黑洞 · star | 中子星两极射流层；`null` = 这个天体没有射流（恒星 / 白矮星 / 黑洞）。 |
+| 355 | fun | `StarLayerEntities.seamReportLine` | seam · report · line · 一行读数 · StarLayerEntities · star | `star seam` 的一行读数：光球轮廓与日冕内缘的视半径比较（见 [seamReportOf]）。 |
+| 377 | fun | `StarLayerEntities.moveSkyRoot` | move · sky · root · 天球球心移动 · 天球跟眼 · StarLayerEntities · star | 天球球心移动了（天球跟眼：`PortholeSpace.followEye`）。 |
+| 394 | fun | `StarLayerEntities.applySkyOrientation` | apply · sky · orientation · StarLayerEntities · star | 套用天球姿态：重算两层的位置与公告板朝向。 |
+| 421 | fun | `StarLayerEntities.updateAnimation` | update · animation · 推进动画 · 光球自转 · 日冕反向慢转 · 亮度脉动 · StarLayerEntities · star | 推进动画：光球自转 + 日冕反向慢转 + 亮度脉动。 |
+| 441 | fun | `StarLayerEntities.setApproachProgress` | set · approach · progress · 只改距离，不改半径 · 改距离 · 不改半径 · StarLayerEntities · star | 设置抵达逼近的进度：**只改距离，不改半径**（见 [StarApproach]）。 |
+| 461 | fun | `StarLayerEntities.setRenderPlacement` | set · render · placement · 不重建网格 · 角径保真 · StarLayerEntities · star | 超巡每帧位姿：距离与半径一起写（角径保真），**不重建网格**。 |
+| 473 | fun | `StarLayerEntities.currentDistanceM` | current · distance · 超巡覆盖优先 · 由逼近进度换算 · StarLayerEntities · star | 当前眼睛到天体中心的距离（米）：超巡覆盖优先，否则由逼近进度换算。 |
+| 477 | fun | `StarLayerEntities.currentRadiusM` | current · radius · 超巡覆盖优先 · StarLayerEntities · star | 当前光球渲染半径（米）：超巡覆盖优先。 |
+| 485 | fun | `StarLayerEntities.applyLayout` | apply · layout · 缩放 · 公告板朝向 · StarLayerEntities · star | 重算两层的位置 / 缩放 / 公告板朝向。 |
+| 547 | fun | `StarLayerEntities.seamReportOf` | seam · report · 接缝读数 · 近一次布局 · 调试指令 · 纯字符串 · 不改任何状态 · StarLayerEntities · star | 最近一次布局的**接缝读数**（`star seam` 调试指令用；纯字符串，不改任何状态）。 |
+| 584 | fun | `StarLayerEntities.applyRotations` | apply · rotations · StarLayerEntities · star | 写两个实体的四元数。 |
+| 602 | fun | `StarLayerEntities.pulse` | pulse · 亮度脉动 · StarLayerEntities · star | 亮度脉动（两层光晕按交叉淡化权重分别写基色）。 |
+| 662 | fun | `StarLayerEntities.setGlowCrossfade` | set · glow · crossfade · 交叉淡化位置 · 设置双层光晕 · 显示后层 · 显示前层 · StarLayerEntities · star | 设置双层光晕的**交叉淡化位置**（0 = 只显示后层，1 = 只显示前层）。 |
+| 683 | fun | `StarLayerEntities.replaceGlowTexture` | replace · glow · texture · 换光晕贴图 · StarLayerEntities · star | 换光晕贴图（黑洞的引力透镜烘焙完成时用）。 |
+| 709 | fun | `StarLayerEntities.replaceSurfaceTexture` | replace · surface · texture · 换光球圆面贴图 · 台烘焙完成 · StarLayerEntities · star | 换光球圆面贴图（后台烘焙完成时用）。 |
+| 721 | fun | `StarLayerEntities.replaceLimbTexture` | replace · limb · texture · 换圆面外结构贴图 · 台烘焙完成 · StarLayerEntities · star | 换圆面外结构贴图（后台烘焙完成时用）。 |
+| 742 | fun | `StarLayerEntities.setSurfaceExposure` | set · surface · exposure · 表面曝光增益 · 设置 · 视觉光照自适 · StarLayerEntities · star | 设置**表面曝光增益**（视觉光照自适应，见 [com.spacetraveler.star.StarExposure… |
+| 762 | fun | `StarLayerEntities.setVisible` | set · visible · 设置可见性 · 不释放资源 · StarLayerEntities · star | 设置可见性（离开行星系时隐藏，不释放资源）。 |
+| 784 | fun | `StarLayerEntities.detach` | detach · 销毁 · 换星体 · 关闭场景 · StarLayerEntities · star | 把实体从场景里摘掉并**销毁**（换星体 / 关闭场景时用）。 |
+| 800 | fun | `StarLayerEntities.setJetLevel` | set · jet · level · 写射流亮度 · 熄灭 · StarLayerEntities · star | 写射流亮度（0 = 熄灭）。 |
+| 805 | fun | `StarLayerEntities.jetLevel` | jet · level · 调试指令 · StarLayerEntities · star | 当前射流亮度（调试指令 `star jets` 用）。 |
+| 811 | fun | `StarLayerEntities.describeJets` | describe · jets · 射流读数 · 长度 · StarLayerEntities · star | 射流读数：长度（米）与当前亮度，供调试指令与日志核对 * "射流是不是跟着星体半径一起缩放了"。 |
+| 818 | fun | `StarLayerEntities.setRotation` | set · rotation · StarLayerEntities · star |  |
+| 831 | fun | `spinZ` | spin · 绕局部 · 轴转 · 四元数 · star | 绕局部 +Z 轴转 [angleDegrees] 的四元数。 |
+| 837 | val | `PHOTOSPHERE_SPIN_DEG_PER_SECOND` | photosphere · spin · deg · per · second · 光球自转角速度 · star | 光球自转角速度（度/秒）。 |
+| 840 | val | `CORONA_SPIN_DEG_PER_SECOND` | corona · spin · deg · per · second · 日冕自转角速度 · star | 日冕自转角速度（度/秒）。 |
+| 843 | val | `CORONA_PULSE_SECONDS` | corona · pulse · seconds · 日冕脉动周期 · star | 日冕脉动周期（秒）。 |
+| 846 | val | `CORONA_PULSE_BASE` | corona · pulse · base · 日冕脉动基准 · star | 日冕脉动基准。 |
+| 849 | val | `CORONA_PULSE_AMPLITUDE` | corona · pulse · amplitude · 日冕脉动幅度 · star | 日冕脉动幅度（±）。 |
+| 852 | val | `TWO_PI` | two · star | 2π。 |
+| 855 | val | `GLOW_MATERIAL_INTENSITY` | glow · material · intensity · 材质基色里 · 亮度 · 基色 · star | 材质基色里"亮度"这一路的占位值：实际强度在顶点色/基色的 RGB 里，alpha 恒为 1。 |
+| 858 | val | `SURFACE_EXPOSURE_WRITE_STEP` | surface · exposure · write · step · 亮度 · 肉眼看不出阶跃 · star | 曝光增益变化多少才值得写一次材质基色（0.01 ≈ 1% 亮度，肉眼看不出阶跃）。 |
+| 861 | val | `STAR_PHOTOSPHERE_NAME` | star · photosphere · name · 光球实体名 | 光球实体名（出现在平台日志里，便于排查"哪一层没画出来"）。 |
+| 864 | val | `STAR_CORONA_NAME` | star · corona · name · 日冕实体名 | 日冕实体名。 |
+| 867 | val | `STAR_CORONA_BACK_NAME` | star · corona · back · name · 第二层日冕 · 实体名 | 第二层日冕（黑洞吸积盘交叉淡化）实体名。 |
+| 870 | val | `STAR_LIMB_NAME` | star · limb · name · 圆面外结构 · 日珥 · 针状体 · 实体名 | 圆面外结构（日珥 / 针状体）实体名。 |
+| 879 | val | `LIMB_FORWARD_SHARE` | limb · forward · share · star | 日珥板相对日冕板再朝眼睛挪的比例（光球半径为单位）。 |
+| 887 | val | `BILLBOARD_LOCAL_NORMAL` | billboard · local · normal · star | 公告板网格在自身局部坐标里的法线。 |
+
+### `StarSurfaceBakeJob.kt`
+
+`app/src/main/java/com/spacetraveler/star/adapter/StarSurfaceBakeJob.kt`
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 10 | val | `TAG_STAR_BAKE` | tag · star · bake |  |
+| 54 | class | `StarSurfaceBakeJob` | star · surface · bake · job · 圆面 + 日冕贴图 · 恒星 · 圆面 · 日冕贴图 · 台烘焙作业 | 恒星**圆面 + 日冕贴图**的后台烘焙作业。 |
+| 55 | val | `appearance` | appearance · star |  |
+| 56 | val | `seed` | seed · star |  |
+| 57 | val | `surfaceSizePx` | surface · size · star |  |
+| 58 | val | `coronaSizePx` | corona · size · star |  |
+| 59 | val | `bakeCorona` | bake · corona · star |  |
+| 60 | val | `limbSizePx` | limb · size · star |  |
+| 61 | val | `bakeLimb` | bake · limb · star |  |
+| 113 | fun | `StarSurfaceBakeJob.start` | start · 启动后台烘焙 · StarSurfaceBakeJob · star | 启动后台烘焙（幂等：重复调用只会启动一次）。 |
+| 120 | fun | `StarSurfaceBakeJob.cancel` | cancel · 取消 · StarSurfaceBakeJob · star | 取消：后台线程在下一个检查点退出。 |
+| 129 | fun | `StarSurfaceBakeJob.takeSurfaceTexture` | take · surface · texture · StarSurfaceBakeJob · star | 取走已经建好的圆面贴图。 |
+| 134 | fun | `StarSurfaceBakeJob.takeCoronaTexture` | take · corona · texture · 没好 · StarSurfaceBakeJob · star | 取走已经建好的日冕贴图；`null` = 还没好。 |
+| 139 | fun | `StarSurfaceBakeJob.takeLimbTexture` | take · limb · texture · 没好 · StarSurfaceBakeJob · star | 取走已经建好的日珥贴图；`null` = 还没好 / 本星没有这一层。 |
+| 148 | fun | `StarSurfaceBakeJob.takeSurfacePixels` | take · surface · pixels · StarSurfaceBakeJob · star | 取走后台建图失败时留下的圆面像素（帧线程在主线程补建）。 |
+| 153 | fun | `StarSurfaceBakeJob.takeCoronaPixels` | take · corona · pixels · 语义 · 相同 · StarSurfaceBakeJob · star | 取走后台建图失败的日冕像素；语义与 [takeSurfacePixels] 相同。 |
+| 158 | fun | `StarSurfaceBakeJob.takeLimbPixels` | take · limb · pixels · 语义 · 相同 · StarSurfaceBakeJob · star | 取走后台建图失败的日珥像素；语义与 [takeSurfacePixels] 相同。 |
+| 168 | fun | `StarSurfaceBakeJob.close` | close · StarSurfaceBakeJob · star | 关闭本作业还留着的贴图（调用方没取走的那部分）。 |
+| 185 | fun | `StarSurfaceBakeJob.run` | run · 台线程主体 · 先圆面 · 日冕 · 日珥 · StarSurfaceBakeJob · star | 后台线程主体：先圆面、再日冕、再日珥；每段都检查取消与关闭。 |
+| 208 | fun | `StarSurfaceBakeJob.bakeSurface` | bake · surface · 圆面 · 光栅 · 台建图 · 发布 · StarSurfaceBakeJob · star | 圆面：光栅 → 后台建图 → 发布（失败则留像素给主线程）。 |
+| 249 | fun | `StarSurfaceBakeJob.bakeCorona` | bake · corona · 日冕 · 圆面同一套流程 · StarSurfaceBakeJob · star | 日冕：与圆面同一套流程。 |
+| 290 | fun | `StarSurfaceBakeJob.bakeLimb` | bake · limb · 日珥 · 圆面同一套流程 · 通常比日冕快 · StarSurfaceBakeJob · star | 日珥：与圆面同一套流程（1024²，光栅是高斯泼溅，通常比日冕快）。 |
+
+### `JetMesh.kt`
+
+`app/src/main/java/com/spacetraveler/star/JetMesh.kt`
+
+> 中子星**两极射流**的网格（纯数据，单位 = 星体半径）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 35 | fun | `buildJetMesh` | build · jet · mesh · 两极射流 · 子星 · 网格 · 纯数据 · 单位 · 星体半径 · star | 中子星**两极射流**的网格（纯数据，单位 = 星体半径）。 |
 
 ### `PhotosphereSurfacePainter.kt`
 
@@ -9185,10 +9531,10 @@
 | 53 | val | `toBodyY` | body · star |  |
 | 54 | val | `toBodyZ` | body · star |  |
 | 69 | fun | `PhotosphereSurfacePainter.colorInto` | color · into · PhotosphereSurfacePainter · star | 该纹素的光球颜色。 |
-| 117 | fun | `PhotosphereSurfacePainter.granulationFrequency` | granulation · frequency · 角频率 · 米粒组织 · PhotosphereSurfacePainter · star | 米粒组织的**角频率**（每弧度多少个特征）。 |
-| 132 | fun | `PhotosphereSurfacePainter.granulationWeightForTexel` | granulation · weight · for · texel · 剩临边昏暗 · 全部米粒 · PhotosphereSurfacePainter · star | 米粒细节的权重（0 = 只剩临边昏暗，1 = 全部米粒）。 |
-| 155 | fun | `PhotosphereSurfacePainter.octavesForTexel` | octaves · for · texel · PhotosphereSurfacePainter · star | 该纹素能表达的 octave 数。 |
-| 164 | fun | `PhotosphereSurfacePainter.toBodyDirection` | body · direction · 方向 · 天体坐标方向 · 三行点积 · 转置矩阵乘向量 · PhotosphereSurfacePainter · star | Stage 方向 → 天体坐标方向（三行点积 = 转置矩阵乘向量）。 |
+| 125 | fun | `PhotosphereSurfacePainter.granulationFrequency` | granulation · frequency · 角频率 · 米粒组织 · PhotosphereSurfacePainter · star | 米粒组织的**角频率**（每弧度多少个特征）。 |
+| 140 | fun | `PhotosphereSurfacePainter.granulationWeightForTexel` | granulation · weight · for · texel · 剩临边昏暗 · 全部米粒 · PhotosphereSurfacePainter · star | 米粒细节的权重（0 = 只剩临边昏暗，1 = 全部米粒）。 |
+| 163 | fun | `PhotosphereSurfacePainter.octavesForTexel` | octaves · for · texel · PhotosphereSurfacePainter · star | 该纹素能表达的 octave 数。 |
+| 172 | fun | `PhotosphereSurfacePainter.toBodyDirection` | body · direction · 方向 · 天体坐标方向 · 三行点积 · 转置矩阵乘向量 · PhotosphereSurfacePainter · star | Stage 方向 → 天体坐标方向（三行点积 = 转置矩阵乘向量）。 |
 
 ### `StarAnimationCadence.kt`
 
@@ -9215,6 +9561,14 @@
 | 25 | val | `granulationAmplitude` | granulation · amplitude · star |  |
 | 26 | val | `spotCoverage` | spot · coverage · star |  |
 | 30 | fun | `StarAppearance.describe` | describe · StarAppearance · star | 表面扰动的种子是否一致（用于日志与单测，不参与渲染）。 |
+| 80 | fun | `activityOfTemperatureK` | activity · temperature · 纯函数 · 单测 · star | 按有效温度给出米粒对比度与黑子覆盖率（**纯函数**，可单测）。 |
+| 140 | class | `PhotosphereActivity` | photosphere · activity · 对流活跃度 · 一颗恒星光球 · 流活跃度 · star | 一颗恒星光球的**对流活跃度**：米粒对比度与黑子覆盖率。 |
+| 141 | val | `granulationAmplitude` | granulation · amplitude · star |  |
+| 142 | val | `spotCoverage` | spot · coverage · star |  |
+| 152 | class | `ActivityKnot` | activity · knot · 一行 · star | [StarAppearance.ACTIVITY_KNOTS] 的一行：某个温度下的活跃度。 |
+| 153 | val | `temperatureK` | temperature · star |  |
+| 154 | val | `granulationAmplitude` | granulation · amplitude · star |  |
+| 155 | val | `spotCoverage` | spot · coverage · star |  |
 
 ### `StarApproach.kt`
 
@@ -9237,13 +9591,34 @@
 
 `app/src/main/java/com/spacetraveler/star/StarCorona.kt`
 
+> 日冕的**程序化强度函数**（贴图由适配层用这里的结果逐纹素生成，本文件不碰 Bitmap）。
+
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 32 | object | `StarCorona` | star · corona · 程序化强度函数 · 日冕 · 本文件不碰 | 日冕的**程序化强度函数**（贴图由适配层用这里的结果逐纹素生成，本文件不碰 Bitmap）。 |
-| 70 | fun | `StarCorona.intensityAt` | intensity · 归一化半径 · StarCorona · star | 归一化半径 [radius] 处的日冕强度。 |
-| 98 | fun | `StarCorona.streamerShape` | streamer · shape · 角向条纹形状 · 多个谐波叠加 · StarCorona · star | 角向条纹形状（0–1）：多个谐波叠加，再用幂次拉开对比。 |
-| 131 | fun | `StarCorona.prominenceIntensityAt` | prominence · intensity · 耀斑 · 日珥 · StarCorona · star | 耀斑（日珥）弧的强度。 |
-| 155 | fun | `StarCorona.smoothstep` | smoothstep · 端点一阶导 · StarCorona · star | smoothstep：`3t² − 2t³`，端点一阶导为 0。 |
+| 61 | object | `StarCorona` | star · corona · 程序化强度函数 · 日冕 · 本文件不碰 | 日冕的**程序化强度函数**（贴图由适配层用这里的结果逐纹素生成，本文件不碰 Bitmap）。 |
+| 98 | fun | `StarCorona.intensityAt` | intensity · 归一化半径 · StarCorona · star | 归一化半径 [radius] 处的日冕强度。 |
+| 146 | fun | `StarCorona.plumeProfile` | plume · profile · 径向剖面 · 冕流 · StarCorona · star | 冕流的**径向剖面**：`e^{-(r−1)/PLUME_SCALE_RADII}`，`r = 1` 处为 1。 |
+| 166 | fun | `StarCorona.renderArgb` | render · argb · 行优先 ARGB · 整张日冕贴图烘成 · 行优先 · 单测 · 不碰 · StarCorona · star | 把整张日冕贴图烘成**行优先 ARGB**（纯 Kotlin，可 JVM 单测，不碰 `Bitmap`）。 |
+| 198 | fun | `StarCorona.boundaryFade` | boundary · fade · 压到 · StarCorona · star | 贴图边界的归零淡出：`t` 从 [BOUNDARY_FADE_START] 到 1 时从 1 压到 0。 |
+| 210 | fun | `StarCorona.streamerShape` | streamer · shape · 角向条纹形状 · 多个谐波叠加 · StarCorona · star | 角向条纹形状（0–1）：多个谐波叠加，再用幂次拉开对比。 |
+| 241 | fun | `StarCorona.helmetShape` | helmet · shape · 盔状冕流 · 角向倍增系数 · StarCorona · star | 盔状冕流**（helmet streamer）的角向倍增系数。 |
+| 267 | fun | `StarCorona.spiculeModulation` | spicule · modulation · 针状体 · 亮环 · 调制 · 两支高次谐波相乘 · StarCorona · star | 亮环上的**针状体**调制（0–1）：两支高次谐波相乘，只有波峰重叠处才亮。 |
+| 276 | fun | `StarCorona.angularDelta` | angular · delta · 弧度 · StarCorona · star | 两个角度之间的最小夹角（弧度，0..π）。 |
+| 283 | fun | `StarCorona.square` | square · 平方 · StarCorona · star | 平方（写成函数是为了让上面三处高斯式读起来一致）。 |
+| 286 | fun | `StarCorona.smoothStepUnit` | smooth · step · unit · 端点一阶导 · StarCorona · star | smoothstep：`3t² − 2t³`，端点一阶导为 0。 |
+
+### `StarExposure.kt`
+
+`app/src/main/java/com/spacetraveler/star/StarExposure.kt`
+
+> 恒星**表面与光晕**的曝光增益（视觉光照自适应，纯函数）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 42 | object | `StarExposure` | star · exposure · 表面与光晕 · 恒星 · 曝光增益 · 视觉光照自适 · 纯函数 | 恒星**表面与光晕**的曝光增益（视觉光照自适应，纯函数）。 |
+| 76 | fun | `StarExposure.surfaceGain` | surface · gain · StarExposure · star | 按视半角算表面曝光增益。 |
+| 88 | fun | `StarExposure.lerp` | lerp · 线性插值 · StarExposure · star | 线性插值（`a + (b − a) × t`）。 |
+| 91 | fun | `StarExposure.smoothStep` | smooth · step · 平滑阶跃 · 两端导数 · StarExposure · star | 平滑阶跃（两端导数为 0，所以两档之间没有可见的折角）。 |
 
 ### `StarLayerLayout.kt`
 
@@ -9253,31 +9628,33 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 47 | object | `StarLayerLayout` | star · layer · layout · 几何布局 · 纯数学 · 单测 | 星体各层的**几何布局**（纯数学，可单测）。 |
-| 68 | fun | `StarLayerLayout.photosphereRadiusM` | photosphere · radius · StarLayerLayout · star | 光球的渲染半径（米）。 |
-| 85 | fun | `StarLayerLayout.coronaHalfSizeM` | corona · half · size · StarLayerLayout · star | 光晕公告板的半边长（米）。 |
-| 98 | fun | `StarLayerLayout.coronaForwardOffsetM` | corona · forward · offset · 朝观察者一侧 · 偏移 · 挪一点 · StarLayerLayout · star | 日冕板相对光球中心的 Z 偏移（米）：**朝观察者一侧**挪一点。 |
-| 107 | fun | `StarLayerLayout.prominenceForwardOffsetM` | prominence · forward · offset · 同样朝眼睛一侧挪 · StarLayerLayout · star | 日珥批次相对光球中心的偏移（米）：同样朝眼睛一侧挪，比日冕再远一点。 |
-| 124 | fun | `StarLayerLayout.unitProminenceBoards` | unit · prominence · boards · 单位圆 · 日珥 · 耀斑弧 · 公告板布局 · 版本 · 光球半径 · StarLayerLayout | 日珥（耀斑弧）的公告板布局，**单位圆**版本（光球半径 = 1）。 |
-| 175 | class | `StarLayerLayout.StarPlacement` | star · placement · 天球根实体局部坐标 · 一颗星 · StarLayerLayout | 一颗星在**天球根实体局部坐标**里的摆放结果。 |
-| 202 | fun | `StarLayerLayout.placementOf` | placement · StarLayerLayout · star | 算出一颗星在某一扇窗里的完整摆位。 |
+| 45 | object | `StarLayerLayout` | star · layer · layout · 几何布局 · 纯数学 · 单测 | 星体各层的**几何布局**（纯数学，可单测）。 |
+| 56 | fun | `StarLayerLayout.photosphereRadiusM` | photosphere · radius · StarLayerLayout · star | 光球圆盘的渲染半径（米）。 |
+| 84 | fun | `StarLayerLayout.coronaHalfSizeM` | corona · half · size · 按光晕板自己的深度 · StarLayerLayout · star | 光晕公告板的半边长（米）—— **按光晕板自己的深度**算，不是按光球中心的深度。 |
+| 136 | fun | `StarLayerLayout.coronaForwardOffsetM` | corona · forward · offset · 朝观察者一侧 · 偏移 · 挪一点 · StarLayerLayout · star | 日冕板相对光球中心的 Z 偏移（米）：**朝观察者一侧**挪一点。 |
+| 151 | class | `StarLayerLayout.StarPlacement` | star · placement · 天球根实体局部坐标 · 一颗星 · StarLayerLayout | 一颗星在**天球根实体局部坐标**里的摆放结果。 |
+| 177 | fun | `StarLayerLayout.placementOf` | placement · StarLayerLayout · star | 算出一颗星在某一扇窗里的完整摆位。 |
 
-### `StarPhotosphere.kt`
+### `StarLimbStructures.kt`
 
-`app/src/main/java/com/spacetraveler/star/StarPhotosphere.kt`
+`app/src/main/java/com/spacetraveler/star/StarLimbStructures.kt`
+
+> 恒星**圆面之外的立体结构**：日珥（limb prominence）、喷射（surge）、针状体（spicule）。
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 39 | object | `StarPhotosphere` | star · photosphere · 程序化着色 · 光球 · 临边昏暗 · 米粒组织 · 黑子 | 光球的**程序化着色**：临边昏暗 + 米粒组织 + 黑子。 |
-| 101 | fun | `StarPhotosphere.photosphereColorAt` | photosphere · color · 单个顶点 · 纹素方向 · 光球颜色 · StarPhotosphere · star | 单个顶点（或纹素方向）的光球颜色。 |
-| 120 | fun | `StarPhotosphere.limbDarkening` | limb · darkening · 二次临边昏暗律 · StarPhotosphere · star | 二次临边昏暗律：`I(μ)/I(1) = 1 − u₁(1−μ) − u₂(1−μ)²`。 |
-| 133 | fun | `StarPhotosphere.granulationAt` | granulation · 未乘幅度 · 米粒组织 · 带限 · 返回 · 亮度偏移 · StarPhotosphere · star | 米粒组织：带限 fBm，返回 [−1,1] 的亮度偏移（**未乘幅度**）。 |
-| 151 | fun | `StarPhotosphere.spotFactorAt` | spot · factor · 无黑子 · 越小越暗 · StarPhotosphere · star | 黑子对亮度的乘系数（1 = 无黑子，越小越暗）。 |
-| 162 | fun | `StarPhotosphere.spotFactorAt` | spot · factor · 标量版本 · 热循环 · StarPhotosphere · star | [spotFactorAt] 的**标量版本**（热循环用；与向量版同一个表达式）。 |
+| 45 | object | `StarLimbStructures` | star · limb · structures · 圆面之外的立体结构 · 恒星 · 日珥 · 喷射 · 针状体 | 恒星**圆面之外的立体结构**：日珥（limb prominence）、喷射（surge）、针状体（spicule）。 |
+| 97 | fun | `StarLimbStructures.hasStructures` | has · structures · StarLimbStructures · star | 这一颗星有没有圆面外结构。 |
+| 108 | fun | `StarLimbStructures.activityLevel` | activity · level · 流活跃度 · 按太阳档归一 · StarLimbStructures · star | 磁 / 对流活跃度（0–1）：米粒与黑子覆盖率的加权，按太阳档归一。 |
+| 127 | fun | `StarLimbStructures.arcCount` | arc · count · StarLimbStructures · star | 这一颗星该有几条日珥。 |
+| 141 | fun | `StarLimbStructures.renderArgb` | render · argb · 日珥层 · 烘一张 · 贴图 · 灰度强度写 · StarLimbStructures · star | 烘一张**日珥层**贴图（灰度强度写在 RGB、alpha 恒为 255）。 |
+| 186 | fun | `StarLimbStructures.rasterizeArc` | rasterize · arc · 一条日珥 · 多股 · StarLimbStructures · star | 一条日珥（多股）。 |
+| 265 | fun | `StarLimbStructures.rasterizeSpicules` | rasterize · spicules · 针状体 · StarLimbStructures · star | 圆面边缘的一圈**针状体**（spicule）：短、细、暗的径向毛刺。 |
+| 313 | fun | `StarLimbStructures.splat` | splat · StarLimbStructures · star | 把一个高斯光斑加到累加缓冲上（双线性式的行写，不做抗锯齿以外的事）。 |
 
-### `StarSphereMesh.kt`
+### `StarMesh.kt`
 
-`app/src/main/java/com/spacetraveler/star/StarSphereMesh.kt`
+`app/src/main/java/com/spacetraveler/star/StarMesh.kt`
 
 > 星体某一层的**纯网格数据**（单精度、局部坐标，不含任何 SDK 类型）。
 
@@ -9290,13 +9667,57 @@
 | 23 | val | `uvs` | uvs · star |  |
 | 24 | val | `indices` | indices · star |  |
 | 34 | fun | `StarMeshData.describe` | describe · 一行说明 · StarMeshData · star | 一行说明，用于日志与预算核对。 |
-| 54 | object | `StarSphere` | star · sphere · 带顶点色的单位球 · 光球 | 光球：**带顶点色的单位球**。 |
-| 73 | fun | `StarSphere.vertexCount` | vertex · count · StarSphere · star | 某个细分级别的顶点数：`10 × 4^level + 2`。 |
-| 144 | fun | `starBillboardMesh` | star · billboard · mesh · 正方形公告板 · 朝向观察者 · 平面 | 朝向观察者、位于局部 `z = -distanceM` 平面上的**正方形公告板**。 |
-| 191 | object | `StarBillboardBatch` | star · billboard · batch · 单个网格 · 一组公告板拼成 | 一组公告板拼成的**单个网格**（多个三角形段共用一份材质与贴图）。 |
-| 199 | fun | `StarBillboardBatch.build` | build · StarBillboardBatch · star | 把若干块板拼进一个网格。 |
-| 265 | class | `StarBillboardBatch.Board` | board · 一块公告板 · StarBillboardBatch · star | 一块公告板。 |
-| 283 | class | `UvRect` | rect · 公告板 · 矩形 · star | 公告板的 UV 矩形。 |
+| 61 | object | `StarDisc` | star · disc · 圆盘公告板 · 恒星 · 半径 · 平面 · 法线 · 铺满 | 恒星**圆盘公告板**：半径 1、位于 `z = 0` 平面、法线 `+Z`、UV 铺满 `[0,1]²`。 |
+| 74 | fun | `StarDisc.build` | build · 构建单位圆盘网格 · 半径 · 法线 · StarDisc · star | 构建单位圆盘网格（半径 1，球心在原点，法线 `+Z`）。 |
+| 132 | fun | `starBillboardMesh` | star · billboard · mesh · 正方形公告板 · 朝向观察者 · 平面 | 朝向观察者、位于局部 `z = -distanceM` 平面上的**正方形公告板**。 |
+
+### `StarPhotosphere.kt`
+
+`app/src/main/java/com/spacetraveler/star/StarPhotosphere.kt`
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 44 | object | `StarPhotosphere` | star · photosphere · 程序化着色 · 光球 · 临边昏暗 · 米粒组织 · 黑子 | 光球的**程序化着色**：临边昏暗 + 米粒组织 + 黑子。 |
+| 224 | fun | `StarPhotosphere.photosphereColorAt` | photosphere · color · 单个顶点 · 纹素方向 · 光球颜色 · StarPhotosphere · star | 单个顶点（或纹素方向）的光球颜色。 |
+| 251 | fun | `StarPhotosphere.limbDarkening` | limb · darkening · 绿色通道（亮度基准） · 二次临边昏暗律 · 绿色通道 · 亮度基准 · StarPhotosphere · star | 二次临边昏暗律：`I(μ)/I(1) = 1 − u₁(1−μ) − u₂(1−μ)²`，**绿色通道（亮度基准）**。 |
+| 266 | fun | `StarPhotosphere.limbDarkeningChannels` | limb · darkening · channels · StarPhotosphere · star | 逐通道的临边昏暗乘数：`[红, 绿, 蓝]`。 |
+| 279 | fun | `StarPhotosphere.limbDarkeningInto` | limb · darkening · into · 无分配 · 版本 · StarPhotosphere · star | [limbDarkeningChannels] 的**无分配**版本：写进调用方给的数组。 |
+| 295 | fun | `StarPhotosphere.limbDarkeningRed` | limb · darkening · red · 无分配 · 逐纹素热循环 · StarPhotosphere · star | 红**通道的临边昏暗乘数（无分配，供 T2 逐纹素热循环用）。 |
+| 298 | fun | `StarPhotosphere.limbDarkeningGreen` | limb · darkening · green · StarPhotosphere · star | 绿**通道的临边昏暗乘数。 |
+| 301 | fun | `StarPhotosphere.limbDarkeningBlue` | limb · darkening · blue · StarPhotosphere · star | 蓝**通道的临边昏暗乘数：暗得最快，所以圆面边缘整体偏橙。 |
+| 310 | fun | `StarPhotosphere.quadraticLimb` | quadratic · limb · 二次律本体 · 夹到 · StarPhotosphere · star | 二次律本体：`1 − u₁(1−μ) − u₂(1−μ)²`，夹到 `[0,1]`。 |
+| 326 | fun | `StarPhotosphere.granulationAt` | granulation · 三档尺度的带限 fBm 之和 · 未乘幅度 · 米粒组织 · 返回 · 亮度偏移 · StarPhotosphere · star | 米粒组织：**三档尺度的带限 fBm 之和**，返回 [−1,1] 的亮度偏移（**未乘幅度**）。 |
+| 344 | fun | `StarPhotosphere.granulationAt` | granulation · 标量版本 · 热循环 · StarPhotosphere · star | [granulationAt] 的**标量版本**（热循环用；与向量版同一个表达式）。 |
+| 380 | fun | `StarPhotosphere.spotFactorAt` | spot · factor · 无黑子 · 越小越暗 · StarPhotosphere · star | 黑子对亮度的乘系数（1 = 无黑子，越小越暗）。 |
+| 391 | fun | `StarPhotosphere.spotFactorAt` | spot · factor · 标量版本 · 热循环 · StarPhotosphere · star | [spotFactorAt] 的**标量版本**（热循环用；与向量版同一个表达式）。 |
+| 405 | fun | `StarPhotosphere.spotNoiseAt` | spot · noise · 黑子噪声本身 · StarPhotosphere · star | 黑子噪声本身（−1..1）。 |
+| 430 | fun | `StarPhotosphere.spotFactorAtNoise` | spot · factor · noise · 已经采好的 · 无黑子 · StarPhotosphere · star | 由**已经采好的**噪声值给出黑子压暗系数（1 = 无黑子）。 |
+| 442 | fun | `StarPhotosphere.smoothStepUnit` | smooth · step · unit · 端点一阶导 · StarPhotosphere · star | 把 `[0,1]` 的进度做二次平滑（`3t² − 2t³`），端点一阶导为 0。 |
+
+### `StarSurfaceDisc.kt`
+
+`app/src/main/java/com/spacetraveler/star/StarSurfaceDisc.kt`
+
+> 恒星**圆面贴图**的程序化配方（纯函数，不碰 Bitmap / SDK）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 56 | object | `StarSurfaceDisc` | star · surface · disc · 圆面贴图 · 恒星 · 程序化配方 · 纯函数 · 不碰 | 恒星**圆面贴图**的程序化配方（纯函数，不碰 Bitmap / SDK）。 |
+| 203 | fun | `StarSurfaceDisc.directionAt` | direction · 球面方向 · 圆盘上归一化坐标 · StarSurfaceDisc · star | 圆盘上归一化坐标 `(x, y)` 对应的**球面方向**。 |
+| 223 | fun | `StarSurfaceDisc.colorInto` | color · into · 最终颜色 · 圆盘上某个方向 · 终颜色 · 线性 · StarSurfaceDisc · star | 圆盘上某个方向的**最终颜色**（线性 RGB，已乘基色与全部明暗项）。 |
+| 290 | fun | `StarSurfaceDisc.colorAt` | color · 向量版 · 预览 · 单测 · 热路径请 · StarSurfaceDisc · star | [colorInto] 的**向量版**（预览 / 单测用；每纹素一次会分配对象，热路径请用 [colorInto]）。 |
+| 309 | fun | `StarSurfaceDisc.granulationAt` | granulation · 米粒亮度 · 圆面某点 · StarSurfaceDisc · star | 圆面某点的**米粒亮度**（0–1）：三档湍流噪声的加权和。 |
+| 344 | fun | `StarSurfaceDisc.activeRegionAt` | active · region · 活动区 · 掩膜 · 谱斑 · StarSurfaceDisc · star | 活动区**（active region）的掩膜（0–1）：成片的强磁场区域，谱斑 / 光斑长在里面。 |
+| 369 | fun | `StarSurfaceDisc.fibreNetworkAt` | fibre · network · 纤维状亮网络 · 活动区内部 · StarSurfaceDisc · star | 活动区内部的**纤维状亮网络**（0–1）。 |
+| 395 | fun | `StarSurfaceDisc.flareKernelAt` | flare · kernel · 耀斑核 · 亮度 · 加到基色 · StarSurfaceDisc · star | 耀斑核**的亮度（0–1，乘 [FLARE_GAIN] 后加到基色上）。 |
+| 422 | fun | `StarSurfaceDisc.filamentMaskAt` | filament · mask · 暗条 · 遮暗掩膜 · StarSurfaceDisc · star | 暗条**（filament）的遮暗掩膜（0–1）：过球心的大圆带。 |
+| 440 | fun | `StarSurfaceDisc.smoothStepUnit` | smooth · step · unit · 端点一阶导 · 入参按 · 钳制 · StarSurfaceDisc · star | smoothstep：`3t² − 2t³`，端点一阶导为 0；入参按 0..1 钳制。 |
+| 452 | fun | `StarSurfaceDisc.edgeDirectionAt` | edge · direction · 贴图里 · 圆面 · StarSurfaceDisc · star | 贴图里"圆面外"的像素也填上边缘色，避免双线性采样在轮廓处吸到黑边。 |
+| 466 | fun | `StarSurfaceDisc.normalizedYOfRow` | normalized · row · 纹素行号 · 圆盘归一化 · 位图第 · 圆盘 · StarSurfaceDisc · star | 纹素行号 → 圆盘归一化 Y（位图第 0 行在顶部，而圆盘 +Y 向上）。 |
+| 470 | fun | `StarSurfaceDisc.normalizedXOfColumn` | normalized · column · 纹素列号 · 圆盘归一化 · StarSurfaceDisc · star | 纹素列号 → 圆盘归一化 X。 |
+| 493 | fun | `StarSurfaceDisc.renderArgb` | render · argb · 行优先 ARGB · 整张圆面贴图烘成 · 行优先 · 单测 · 不碰 · StarSurfaceDisc · star | 把整张圆面贴图烘成**行优先 ARGB**（纯 Kotlin，可 JVM 单测，不碰 `Bitmap`）。 |
+| 517 | fun | `StarSurfaceDisc.encode` | encode · 线性亮度 · 写进 · StarSurfaceDisc · star | 线性亮度 → 写进 8 位贴图的值（见 [renderArgb] 的 `srgbEncoded`）。 |
+| 528 | fun | `StarSurfaceDisc.channelByte` | channel · byte · 向下取整成 · 字节值 · StarSurfaceDisc · star | 向下取整成 0..255 的字节值（浮点做 floor 而不是整数截断，负数才不会翻正）。 |
 
 ### `AccretionRingTest.kt`（测试）
 
@@ -9307,6 +9728,19 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 24 | class | `AccretionRingTest` | accretion · ring · test · 回归锁 · star | 「吸积盘贴图该长什么样」的回归锁。 |
+
+### `JetMeshTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/star/JetMeshTest.kt`
+
+> 射流网格的几何回归锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `JetMeshTest` | jet · mesh · test · star | 射流网格的几何回归锁。 |
+| 23 | fun | `JetMeshTest.coreMesh` | core · mesh · JetMeshTest · star |  |
+| 172 | fun | `JetMeshTest.centroidOf` | centroid · 网格位置 · 单位 · 星体半径 · JetMeshTest · star | 某一圈顶点的质心（网格位置，单位 = 星体半径）。 |
+| 186 | fun | `JetMeshTest.distanceTo` | distance · 两点距离 · 入参 · 出参 · JetMeshTest · star | 两点距离（Float 入参、Double 出参）。 |
 
 ### `PhotosphereSurfacePainterTest.kt`（测试）
 
@@ -9331,6 +9765,16 @@
 | --- | --- | --- | --- | --- |
 | 16 | class | `StarAnimationCadenceTest` | star · animation · cadence · test | 星体动画写入节流的回归锁。 |
 
+### `StarAppearanceActivityTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/star/StarAppearanceActivityTest.kt`
+
+> `温度 → 光球对流活跃度` 的回归锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `StarAppearanceActivityTest` | star · appearance · activity · test · 温度 · 回归锁 | `温度 → 光球对流活跃度` 的回归锁。 |
+
 ### `StarApproachTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/star/StarApproachTest.kt`
@@ -9346,11 +9790,31 @@
 
 `app/src/test/java/com/spacetraveler/star/StarCoronaTest.kt`
 
-> 日冕 / 日珥强度函数的回归锁。
+> 日冕强度函数的回归锁。
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 13 | class | `StarCoronaTest` | star · corona · test · 日冕 | 日冕 / 日珥强度函数的回归锁。 |
+| 20 | class | `StarCoronaTest` | star · corona · test | 日冕强度函数的回归锁。 |
+
+### `StarDiscTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/star/StarDiscTest.kt`
+
+> 光球**圆盘网格**与**圆面贴图配方**的几何回归锁（纯 JVM，不需要 SDK）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 17 | class | `StarDiscTest` | star · disc · test · 圆盘网格 · 圆面贴图配方 · 光球 · 几何回归锁 | 光球**圆盘网格**与**圆面贴图配方**的几何回归锁（纯 JVM，不需要 SDK）。 |
+
+### `StarExposureTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/star/StarExposureTest.kt`
+
+> 恒星表面曝光（视觉光照自适应）的回归锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `StarExposureTest` | star · exposure · test · 恒星表面曝光 · 视觉光照自适 · 回归锁 | 恒星表面曝光（视觉光照自适应）的回归锁。 |
 
 ### `StarLayerLayoutTest.kt`（测试）
 
@@ -9360,7 +9824,18 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 17 | class | `StarLayerLayoutTest` | star · layer · layout · test | 星体层几何布局的回归锁。 |
+| 20 | class | `StarLayerLayoutTest` | star · layer · layout · test | 星体层几何布局的回归锁。 |
+
+### `StarLimbStructuresTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/star/StarLimbStructuresTest.kt`
+
+> 圆面外结构（日珥 / 针状体）生成器的回归锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 20 | class | `StarLimbStructuresTest` | star · limb · structures · test · 圆面外结构 · 日珥 · 针状体 | 圆面外结构（日珥 / 针状体）生成器的回归锁。 |
+| 149 | fun | `StarLimbStructuresTest.assertArrayEqualsInts` | assert · array · equals · ints · StarLimbStructuresTest · star |  |
 
 ### `StarPhotosphereTest.kt`（测试）
 
@@ -9371,7 +9846,21 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 15 | class | `StarPhotosphereTest` | star · photosphere · test · 光球着色 · 临边昏暗 · 米粒 · 黑子 · 回归锁 | 光球着色（临边昏暗 / 米粒 / 黑子）的回归锁。 |
-| 90 | fun | `StarPhotosphereTest.worstNeighbourJump` | worst · neighbour · jump · 沿一条大圆走 · 个顶点间距 · StarPhotosphereTest · star | 沿一条大圆走 80 个顶点间距，返回相邻采样之间的最大跳变。 |
+| 94 | fun | `StarPhotosphereTest.worstNeighbourJump` | worst · neighbour · jump · 沿一条大圆走 · 个顶点间距 · StarPhotosphereTest · star | 沿一条大圆走 80 个顶点间距，返回相邻采样之间的最大跳变。 |
+
+### `StarSeamContinuityTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/star/StarSeamContinuityTest.kt`
+
+> 断言用的下限（线性亮度）：**"不是黑的"**。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | val | `MIN_VISIBLE_AT_LIMB` | min · visible · limb · "不是黑的" · 线性亮度 · star | 断言用的下限（线性亮度）：**"不是黑的"**。 |
+| 19 | val | `MIN_VISIBLE_RIM` | min · visible · rim · 轮廓外侧紧邻处 · star | 轮廓外侧紧邻处（1.00–1.04 R）必须有的亮度：色球亮环存在的最小证据。 |
+| 40 | class | `StarSeamContinuityTest` | star · seam · continuity · test · 光球轮廓 · 日冕内缘 · 接缝连续性锁 · 负责人 · 近看一圈黑边 | 光球轮廓 ↔ 日冕内缘**的接缝连续性锁（负责人 2026-11-26 报"近看一圈黑边"）。 |
+| 93 | class | `StarSeamContinuityTest.Sample` | sample · 屏幕角半径 · 光球轮廓角半径 · StarSeamContinuityTest · star | 剖面上的一点：`kRatio` 是"屏幕角半径 / 光球轮廓角半径"。 |
+| 104 | fun | `StarSeamContinuityTest.profile` | profile · 线性亮度 · 未归一 · StarSeamContinuityTest · star | 按产品公式算一条穿过轮廓的合成亮度剖面（线性亮度，未归一）。 |
 
 ### `StarVisualPreviewTest.kt`（测试）
 
@@ -9379,14 +9868,16 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 36 | class | `StarVisualPreviewTest` | star · visual · preview · test · 离线画成 | 临时工具**：在 JVM 上把"舷窗里看到的恒星"离线画成 PNG，用来在没有头显时判观感。 |
-| 165 | fun | `StarVisualPreviewTest.rasterizePhotosphere` | rasterize · photosphere · StarVisualPreviewTest · star | 光球的透视光栅化：逐三角形插值顶点色（与 GPU 的顶点着色结果等价）。 |
-| 236 | fun | `toPixelX` | pixel · star |  |
-| 239 | fun | `toPixelY` | pixel · star |  |
-| 283 | fun | `StarVisualPreviewTest.photosphereWhitened` | photosphere · whitened · 同一算 · StarVisualPreviewTest · star | 与 `StarAdapter.coronaGlowColor` / `prominenceGlowColor` 同一算… |
-| 287 | fun | `StarVisualPreviewTest.encodeChannel` | encode · channel · 线性值 · 求观感可比 · StarVisualPreviewTest · star | 线性值 → 8 位（预览用的简化曝光 + gamma，只求观感可比）。 |
+| 33 | class | `StarVisualPreviewTest` | star · visual · preview · test · 离线画成 | 临时工具**：在 JVM 上把"舷窗里看到的恒星"离线画成 PNG，用来在没有头显时判观感。 |
+| 230 | fun | `StarVisualPreviewTest.writeDiscTexture` | write · disc · texture · 原始圆面贴图 · 正面视角 · 逐纹素逻辑一致 · StarVisualPreviewTest · star | 原始圆面贴图（正面视角，1024²），与 `createStarSurfaceTexture` 的逐纹素逻辑一致。 |
+| 264 | fun | `StarVisualPreviewTest.sampleGrayscale` | sample · grayscale · 通道 · StarVisualPreviewTest · star | 双线性采样日珥贴图的灰度（R 通道）。 |
+| 272 | fun | `at` | star |  |
+| 288 | fun | `StarVisualPreviewTest.writeGrayscalePng` | write · grayscale · png · 日珥层 · 灰度贴图 · 强度 · 写成 · StarVisualPreviewTest · star | 把日珥层的 ARGB 灰度贴图（强度在 RGB）写成 PNG，供放大检查细丝是否连续。 |
+| 300 | fun | `StarVisualPreviewTest.photosphereWhitened` | photosphere · whitened · 同一算式 · StarVisualPreviewTest · star | 与 `StarAdapter.coronaGlowColor` 同一算式。 |
+| 312 | fun | `StarVisualPreviewTest.encodeChannel` | encode · channel · 线性值 · StarVisualPreviewTest · star | 线性值 → 8 位。 |
+| 315 | fun | `StarVisualPreviewTest.encodeSrgb` | encode · srgb · 线性值 · 字节 · 编码一致 · StarVisualPreviewTest · star | 线性值 → sRGB 字节（与 `createStarSurfaceTexture` 的编码一致）。 |
 
-## `starmap`（60 文件 · 609 声明）
+## `starmap`（73 文件 · 799 声明）
 
 ### `ChartCatalogLoader.kt`
 
@@ -9435,92 +9926,106 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 96 | class | `StarMapRig` | star · map · rig · 实体层 · 圆柱桌 · 光点云 · 微波背景壳 · 瞄准圈 · 飞船标记 · starmap | 舱内那张全息星图沙盘的**实体层**：圆柱桌 + 光点云 + 微波背景壳 + 瞄准圈 + 飞船标记。 |
-| 97 | val | `appContext` | app · context · starmap |  |
-| 98 | val | `catalog` | catalog · starmap |  |
-| 99 | val | `content` | content · starmap |  |
-| 101 | val | `scope` | scope · starmap |  |
-| 294 | fun | `StarMapRig.start` | start · 建沙盘 · 不阻塞 · StarMapRig · starmap | 建沙盘（不阻塞：网格在后续帧里按时间闸门逐件建，见 [StarMapBuildPacer]）。 |
-| 320 | fun | `StarMapRig.update` | update · StarMapRig · starmap | 每帧更新。 |
-| 346 | fun | `StarMapRig.buildNextIfDue` | build · next · due · 按闸门取一件建 · StarMapRig · starmap | 按闸门取一件建。 |
-| 381 | fun | `StarMapRig.dispose` | dispose · StarMapRig · starmap | 释放网格与贴图（场景销毁时调）。 |
-| 419 | fun | `StarMapRig.debugStatusLine` | debug · status · line · 读数 · 一行 · 锚点 · StarMapRig · starmap | `starmap status` 的读数（一行）：锚点、模型与桌子的半径、各构件位置与可见性。 |
-| 456 | fun | `StarMapRig.debugSetLayerVisible` | debug · set · layer · visible · 名字 · 单独显隐一层 · 取证 · StarMapRig · starmap | `starmap layer <名字> on\|off`：单独显隐一层，用来做 A/B 取证。 |
-| 499 | fun | `StarMapRig.applyLayerVisibility` | apply · layer · visibility · 调试强制值 · 显示 · 隐藏一层 · StarMapRig · starmap | 按"每帧规则 + 调试强制值"显示 / 隐藏一层。 |
-| 512 | fun | `StarMapRig.moveTo` | move · 整个沙盘搬到 · 某点 · StarMapRig · starmap | 把整个沙盘搬到 Stage 的某点。 |
-| 526 | fun | `StarMapRig.describeTierMarker` | describe · tier · marker · 形状 · 段数 · StarMapRig · starmap | 层级标记的读数：形状 + 段数（可核对）+ 是否还没换到请求的形状。 |
-| 534 | fun | `StarMapRig.describeChild` | describe · child · 见性 · 局部位置 · 缩放 · 半径 · StarMapRig · starmap | 一个构件实体的读数：可见性 + 局部位置 + 缩放（半径）。 |
-| 552 | fun | `StarMapRig.setRingLocked` | set · ring · locked · 瞄准圈锁定状态 · StarMapRig · starmap | 瞄准圈锁定状态（黄 → 绿）。 |
-| 572 | fun | `StarMapRig.setTierMarker` | set · tier · marker · 设定层级形态标记 · 星系团 · 星系 · 行星系三种几何 · StarMapRig · starmap | 设定层级形态标记（星系团 / 星系 / 行星系三种几何，见 [StarMapTierMarks]）。 |
-| 586 | fun | `StarMapRig.rebuildTierMesh` | rebuild · tier · mesh · 层级标记换形状 · 一次 · 顶点 · StarMapRig · starmap | 层级标记换形状：一次 `replaceWithMeshModel`（12–32 顶点，3 ms 级）。 |
-| 601 | fun | `StarMapRig.applyDotsPose` | apply · dots · pose · StarMapRig · starmap | -----------------------------------------------------------… |
-| 622 | fun | `StarMapRig.applyFogPose` | apply · fog · pose · StarMapRig · starmap | 体积雾跟着光点同一套平移和旋转，点径同样不随放大变。 |
-| 639 | fun | `StarMapRig.applyShellPose` | apply · shell · pose · 微波背景壳 · 球心 · 半径 · 壳半径 · 放大倍数 · StarMapRig · starmap | 微波背景壳：球心 = 模型中心在当前沙盘里的位置，半径 = 壳半径 × 放大倍数。 |
-| 672 | fun | `StarMapRig.applyRing` | apply · ring · 瞄准圈 · StarMapRig · starmap | 瞄准圈：钉在沙盘中心，正对玩家眼睛。 |
-| 688 | fun | `StarMapRig.applyTierMarker` | apply · tier · marker · 层级形态标记 · 瞄准圈同轴 · 同朝向 · 半径 · 瞄准圈 · StarMapRig · starmap | 层级形态标记：与瞄准圈同轴、同朝向，半径 = 瞄准圈 × [StarMapTierMarks.RETICLE_GAP_… |
-| 706 | fun | `StarMapRig.applyShipMarker` | apply · ship · marker · 朝向始终对着玩家 · 飞船标记 · 位置跟着沙盘转 · StarMapRig · starmap | 飞船标记：位置跟着沙盘转，**朝向始终对着玩家**（否则轮廓会缩成一条线）。 |
-| 740 | fun | `StarMapRig.eyeInMeshSpace` | eye · mesh · space · StarMapRig · starmap | 眼睛在光点网格局部坐标里的位置（米）。 |
-| 759 | fun | `StarMapRig.screenSizeLocked` | screen · size · locked · StarMapRig · starmap | 行星系以上才锁屏幕像素。 |
-| 767 | fun | `StarMapRig.noteDotPose` | note · dot · pose · StarMapRig · starmap | 记下这次网格对应的眼距和内容旋转。 |
-| 776 | fun | `StarMapRig.eyeDistanceM` | eye · distance · StarMapRig · starmap | 眼睛到沙盘中心的距离（米）。 |
-| 791 | fun | `StarMapRig.refreshDotsForView` | refresh · dots · for · view · StarMapRig · starmap | 眼距变了大约一成，或星图被拖转了大约 3°，就用缓存点云重算光点朝向和半径。 |
-| 847 | fun | `StarMapRig.isOrbitingNow` | orbiting · now · StarMapRig · starmap | 这一帧的内容朝向是否还在被拖。 |
-| 859 | fun | `StarMapRig.maybeRebuild` | maybe · rebuild · 一帧不上传 · StarMapRig · starmap | 取景变了就记账，这一帧不上传。 |
-| 883 | fun | `StarMapRig.uploadPendingMesh` | upload · pending · mesh · StarMapRig · starmap | 按闸门上传一张网格。 |
-| 933 | fun | `StarMapRig.applyFog` | apply · fog · 换体积雾网格 · StarMapRig · starmap | 换体积雾网格。 |
-| 951 | fun | `StarMapRig.applyCloud` | apply · cloud · StarMapRig · starmap |  |
-| 993 | fun | `StarMapRig.focusedGalaxyPgc` | focused · galaxy · pgc · 星系层 · StarMapRig · starmap | 当前取景的那颗星系（星系层才用）。 |
-| 1007 | fun | `StarMapRig.enqueueRadarFace` | enqueue · radar · face · 桌面雷达屏 · 程序化圆盘网格 · 程序化贴图 · 同心圆 · 十字轴 · StarMapRig · starmap | 桌面雷达屏：程序化圆盘网格 + 程序化贴图（同心圆 + 十字轴）。 |
-| 1042 | fun | `StarMapRig.startTableModelLoad` | start · table · model · load · 台加载 · StarMapRig · starmap | 后台加载 Tripo 生成的星图桌 GLB（`assets/starmap/hologram_table_v1.glb… |
-| 1072 | fun | `StarMapRig.enqueueRing` | enqueue · ring · StarMapRig · starmap |  |
-| 1098 | fun | `StarMapRig.enqueueDots` | enqueue · dots · StarMapRig · starmap |  |
-| 1126 | fun | `StarMapRig.enqueueFog` | enqueue · fog · StarMapRig · starmap |  |
-| 1152 | fun | `StarMapRig.enqueueShell` | enqueue · shell · StarMapRig · starmap |  |
-| 1173 | fun | `StarMapRig.enqueueShip` | enqueue · ship · StarMapRig · starmap |  |
-| 1198 | fun | `StarMapRig.enqueueTierMarker` | enqueue · tier · marker · 层级形态标记实体 · 瞄准圈同轴 · StarMapRig · starmap | 层级形态标记实体：与瞄准圈同轴，只有形状变化时才换网格（见 [setTierMarker]）。 |
-| 1221 | fun | `StarMapRig.replaceShipMesh` | replace · ship · mesh · 轮廓 · 实心 · StarMapRig · starmap | 样式切换时换网格（轮廓 ↔ 实心）。 |
-| 1241 | fun | `StarMapRig.startFillLoad` | start · fill · load · 台读示踪文件 · 通知点云重建 · StarMapRig · starmap | 后台读示踪文件，抽出类星体和统计延续，再通知点云重建。 |
-| 1269 | fun | `StarMapRig.bindDotSprite` | bind · dot · sprite · StarMapRig · starmap | 把径向软边贴图绑到光点材质。 |
-| 1285 | fun | `StarMapRig.createFogMaterial` | create · fog · material · 体积雾材质 · StarMapRig · starmap | 体积雾材质。 |
-| 1296 | fun | `StarMapRig.bindFogSprite` | bind · fog · sprite · StarMapRig · starmap | 把没有实心核的雾贴图绑上。 |
-| 1327 | fun | `StarMapRig.startCmbLoad` | start · cmb · load · 后台注册纹理 · 台解码 · 微波背景图 · 台注册纹理 · StarMapRig · starmap | 后台解码 Planck 微波背景图 → **后台注册纹理** → 主线程只绑材质。 |
-| 1366 | fun | `createAdditiveMaterial` | create · additive · material · 加法混合材质 · 瞄准圈 · 飞船标记 · starmap | 加法混合材质（瞄准圈 / 飞船标记）。 |
-| 1384 | fun | `createDotMaterial` | create · dot · material · 光点材质 · 普通透明混合 · starmap | 光点材质：普通透明混合。 |
-| 1403 | fun | `createShellMaterial` | create · shell · material · 微波背景壳 · 普通透明混合 · 贴图球 · starmap | 微波背景壳：普通透明混合（它是一张「贴图球」，不是发光层）。 |
-| 1420 | fun | `createRadarFaceMaterial` | create · radar · face · material · 桌面雷达屏 · 不受光 · 程序化贴图 · starmap | 桌面雷达屏：不受光（`Unlit`）+ 程序化贴图。 |
-| 1454 | fun | `buildRadarFaceTexture` | build · radar · face · texture · starmap | 现场画一张雷达屏贴图（512²）。 |
-| 1477 | fun | `toQuat` | quat · 四元数搬到 · 类型 · starmap | 把纯 Kotlin 的四元数搬到 SDK 类型（适配层唯一该做坐标搬运的地方）。 |
-| 1485 | fun | `billboardRotation` | billboard · rotation · 局部 · starmap | 让局部 +Z 正对眼睛的四元数。 |
-| 1507 | fun | `brightenModelMaterials` | brighten · model · materials · 材质调到 · 一档 · starmap | 把 Tripo GLB 自带的白金属 PBR 材质调到"舱内弱光下也读得出白色"的一档。 |
-| 1534 | val | `TABLE_MODEL_METALLIC` | table · model · metallic · 星图桌金属度 · 留金属感 · 整块反射成黑 · starmap | 星图桌金属度：0.25 —— 留金属感，又让漫反射能照亮机身（1.0 会整块反射成黑）。 |
-| 1537 | val | `TABLE_MODEL_ROUGHNESS` | table · model · roughness · 星图桌粗糙度 · starmap | 星图桌粗糙度：0.35 —— 有光泽但不在单一角度才亮。 |
-| 1540 | val | `TABLE_MODEL_EMISSIVE` | table · model · emissive · 星图桌自发光 · 冷白 · starmap | 星图桌自发光：冷白 0.16，弱光舱内也能看出白色机身轮廓，又不至于像灯管一样发亮。 |
-| 1550 | fun | `showOrHide` | show · hide · 显示 · 隐藏一个实体 · starmap | 显示 / 隐藏一个实体。 |
-| 1563 | val | `TAG_STAR_MAP` | tag · star · map · 日志标签 · 全局一致 · starmap | 日志标签（与全局一致，便于 `adb logcat -s SpaceTraveler`）。 |
-| 1570 | class | `BuildStep` | build · step · 键名 · 日志 · 闭包 · starmap | 建网格队列里的一件：键名（日志用）+ 真正建资源并挂到 [StarMapRig.rigRoot] 的闭包。 |
-| 1573 | val | `CMB_ASSET` | cmb · asset · 微波背景贴图 · 距圆柱 · 银道坐标 · starmap | 微波背景贴图（2:1 等距圆柱，银道坐标；来源与许可见 `assets/starmap/SOURCE.md`）。 |
-| 1576 | val | `AIM_RING` | aim · ring · 琥珀黄 · starmap | 瞄准圈未锁定时的颜色：琥珀黄。 |
-| 1579 | val | `RADAR_DARK_GREEN` | radar · dark · green · 同一个绿 · starmap | 雷达屏贴图建不出来时的兜底底色（与 `RadarFaceStyle.backgroundArgb` 同一个绿）。 |
-| 1582 | val | `LOCKED_RING` | locked · ring · 草绿 · starmap | 瞄准圈锁定后的颜色：草绿。 |
-| 1585 | val | `SHIP_OUTLINE_COLOR` | ship · outline · color · 飞船轮廓 · 常规 · 绿色线条 · starmap | 飞船轮廓（常规）：绿色线条。 |
-| 1588 | val | `TRANSIT_COLOR` | transit · color · 飞船标记 · 红色半透明填充 · starmap | 飞船标记（途中）：红色半透明填充。 |
-| 1591 | val | `TRANSIT_TINT` | transit · tint · starmap | 途中标记的材质基色（顶点色是红色，这里只压透明度）。 |
-| 1594 | val | `REBUILD_ZOOM_TOLERANCE` | rebuild · zoom · tolerance · 放大倍数变化超过 · 重建 · starmap | 放大倍数变化超过 5% 才重建（更小的变化由实体缩放精确补齐）。 |
-| 1597 | val | `SCREEN_RESIZE_INTERVAL_NANOS` | screen · resize · interval · nanos · starmap | 为保持屏幕像素而重传光点的最小间隔。 |
-| 1606 | val | `ROTATION_DRAG_INTERVAL_NANOS` | rotation · drag · interval · nanos · starmap | 正在被拖动时，重算光点朝向的最小间隔。 |
-| 1609 | val | `ROTATION_EPSILON_RADIANS` | rotation · epsilon · radians · 判定 · 弧度阈值 · 弧度 · 没变 · starmap | 判定"朝向还在被拖"的弧度阈值：1e-6 弧度 ≈ 0.00006°，只用来区分"变了/没变"。 |
-| 1612 | val | `REBUILD_FOCUS_TOLERANCE` | rebuild · focus · tolerance · starmap | 焦点移动超过视半径的这个比例才重建（更小的移动由实体平移精确补齐）。 |
-| 1615 | val | `REBUILD_LOG_THRESHOLD_MS` | rebuild · log · threshold · 毫秒 · starmap | 重建耗时超过这个值才打日志（毫秒）。 |
-| 1618 | class | `StarMapRigParams` | star · map · rig · params · 沙盘构造参数 · starmap | 沙盘构造参数。 |
-| 1619 | val | `context` | context · starmap |  |
-| 1620 | val | `content` | content · starmap |  |
-| 1621 | val | `catalog` | catalog · starmap |  |
-| 1622 | val | `anchor` | anchor · starmap |  |
-| 1623 | val | `scope` | scope · starmap |  |
-| 1627 | fun | `createStarMapRig` | create · star · map · rig · 建一个沙盘 · 不阻塞主线程 · 见类注释 · starmap | 由 [StarMapRigParams] 建一个沙盘（不阻塞主线程，见类注释）。 |
-| 1657 | fun | `defaultStarMapAnchorM` | default · star · map · anchor · 玩家左侧 45°、1.15 m · 沙盘中心 · 玩家左侧 · starmap | 沙盘中心在 Stage 里的默认位置：**玩家左侧 45°、1.15 m**（2026-11-19 第 5 条）。 |
-| 1678 | val | `CABIN_SIDE_AZIMUTH_DEGREES_FOR_STARMAP` | cabin · side · azimuth · degrees · for · starmap · 星图桌默认方位 · 左手边 | 星图桌默认方位（度）：−45°（左手边）。 |
-| 1681 | val | `STARMAP_ANCHOR_DISTANCE_M` | starmap · anchor · distance · 星图桌中心到 · 推导见 | 星图桌中心到 Stage 原点的水平距离（米）：1.15 m（推导见 [defaultStarMapAnchorM]）。 |
+| 100 | class | `StarMapRig` | star · map · rig · 实体层 · 圆柱桌 · 光点云 · 微波背景壳 · 瞄准圈 · 飞船标记 · starmap | 舱内那张全息星图沙盘的**实体层**：圆柱桌 + 光点云 + 微波背景壳 + 瞄准圈 + 飞船标记。 |
+| 101 | val | `appContext` | app · context · starmap |  |
+| 102 | val | `catalog` | catalog · starmap |  |
+| 103 | val | `content` | content · starmap |  |
+| 105 | val | `scope` | scope · starmap |  |
+| 161 | fun | `StarMapRig.setWaypointLayout` | set · waypoint · layout · StarMapRig · starmap | 设定航点层这一帧要画什么（宿主每帧调，幂等）。 |
+| 175 | fun | `StarMapRig.applyWaypointLayer` | apply · waypoint · layer · 变换 · StarMapRig · starmap | 航点层的显隐 + 变换 + 按需重建。 |
+| 424 | fun | `StarMapRig.start` | start · 建沙盘 · 不阻塞 · StarMapRig · starmap | 建沙盘（不阻塞：网格在后续帧里按时间闸门逐件建，见 [StarMapBuildPacer]）。 |
+| 451 | fun | `StarMapRig.update` | update · StarMapRig · starmap | 每帧更新。 |
+| 478 | fun | `StarMapRig.buildNextIfDue` | build · next · due · 按闸门取一件建 · StarMapRig · starmap | 按闸门取一件建。 |
+| 513 | fun | `StarMapRig.dispose` | dispose · StarMapRig · starmap | 释放网格与贴图（场景销毁时调）。 |
+| 562 | fun | `StarMapRig.debugStatusLine` | debug · status · line · 读数 · 一行 · 锚点 · StarMapRig · starmap | `starmap status` 的读数（一行）：锚点、模型与桌子的半径、各构件位置与可见性。 |
+| 603 | fun | `StarMapRig.debugSetLayerVisible` | debug · set · layer · visible · 名字 · 单独显隐一层 · 取证 · StarMapRig · starmap | `starmap layer <名字> on\|off`：单独显隐一层，用来做 A/B 取证。 |
+| 649 | fun | `StarMapRig.applyLayerVisibility` | apply · layer · visibility · 调试强制值 · 显示 · 隐藏一层 · StarMapRig · starmap | 按"每帧规则 + 调试强制值"显示 / 隐藏一层。 |
+| 662 | fun | `StarMapRig.moveTo` | move · 整个沙盘搬到 · 某点 · StarMapRig · starmap | 把整个沙盘搬到 Stage 的某点。 |
+| 676 | fun | `StarMapRig.describeTierMarker` | describe · tier · marker · 形状 · 段数 · StarMapRig · starmap | 层级标记的读数：形状 + 段数（可核对）+ 是否还没换到请求的形状。 |
+| 684 | fun | `StarMapRig.describeChild` | describe · child · 见性 · 局部位置 · 缩放 · 半径 · StarMapRig · starmap | 一个构件实体的读数：可见性 + 局部位置 + 缩放（半径）。 |
+| 702 | fun | `StarMapRig.setRingLocked` | set · ring · locked · 瞄准圈锁定状态 · StarMapRig · starmap | 瞄准圈锁定状态（黄 → 绿）。 |
+| 722 | fun | `StarMapRig.setTierMarker` | set · tier · marker · 设定层级形态标记 · 星系团 · 星系 · 行星系三种几何 · StarMapRig · starmap | 设定层级形态标记（星系团 / 星系 / 行星系三种几何，见 [StarMapTierMarks]）。 |
+| 736 | fun | `StarMapRig.rebuildTierMesh` | rebuild · tier · mesh · 层级标记换形状 · 一次 · 顶点 · StarMapRig · starmap | 层级标记换形状：一次 `replaceWithMeshModel`（12–32 顶点，3 ms 级）。 |
+| 751 | fun | `StarMapRig.applyDotsPose` | apply · dots · pose · StarMapRig · starmap | -----------------------------------------------------------… |
+| 772 | fun | `StarMapRig.applyFogPose` | apply · fog · pose · StarMapRig · starmap | 体积雾跟着光点同一套平移和旋转，点径同样不随放大变。 |
+| 789 | fun | `StarMapRig.applyShellPose` | apply · shell · pose · 微波背景壳 · 球心 · 半径 · 壳半径 · 放大倍数 · StarMapRig · starmap | 微波背景壳：球心 = 模型中心在当前沙盘里的位置，半径 = 壳半径 × 放大倍数。 |
+| 822 | fun | `StarMapRig.applyRing` | apply · ring · 瞄准圈 · StarMapRig · starmap | 瞄准圈：钉在沙盘中心，正对玩家眼睛。 |
+| 838 | fun | `StarMapRig.applyTierMarker` | apply · tier · marker · 层级形态标记 · 瞄准圈同轴 · 同朝向 · 半径 · 瞄准圈 · StarMapRig · starmap | 层级形态标记：与瞄准圈同轴、同朝向，半径 = 瞄准圈 × [StarMapTierMarks.RETICLE_GAP_… |
+| 856 | fun | `StarMapRig.applyShipMarker` | apply · ship · marker · 朝向始终对着玩家 · 飞船标记 · 位置跟着沙盘转 · StarMapRig · starmap | 飞船标记：位置跟着沙盘转，**朝向始终对着玩家**（否则轮廓会缩成一条线）。 |
+| 890 | fun | `StarMapRig.eyeInMeshSpace` | eye · mesh · space · StarMapRig · starmap | 眼睛在光点网格局部坐标里的位置（米）。 |
+| 909 | fun | `StarMapRig.screenSizeLocked` | screen · size · locked · StarMapRig · starmap | 行星系以上才锁屏幕像素。 |
+| 917 | fun | `StarMapRig.noteDotPose` | note · dot · pose · StarMapRig · starmap | 记下这次网格对应的眼距和内容旋转。 |
+| 926 | fun | `StarMapRig.eyeDistanceM` | eye · distance · StarMapRig · starmap | 眼睛到沙盘中心的距离（米）。 |
+| 941 | fun | `StarMapRig.refreshDotsForView` | refresh · dots · for · view · StarMapRig · starmap | 眼距变了大约一成，或星图被拖转了大约 3°，就用缓存点云重算光点朝向和半径。 |
+| 998 | fun | `StarMapRig.isOrbitingNow` | orbiting · now · StarMapRig · starmap | 这一帧的内容朝向是否还在被拖。 |
+| 1010 | fun | `StarMapRig.maybeRebuild` | maybe · rebuild · 一帧不上传 · StarMapRig · starmap | 取景变了就记账，这一帧不上传。 |
+| 1041 | fun | `StarMapRig.uploadPendingMesh` | upload · pending · mesh · 发出 · 按闸门 · 一次重建 · StarMapRig · starmap | 按闸门**发出**一次重建。 |
+| 1071 | fun | `StarMapRig.startDotBuild` | start · dot · build · 签名账 · 抓快照 · 生成 · StarMapRig · starmap | 发一次后台光点重建（签名账 + 抓快照，生成在 `Dispatchers.Default`）。 |
+| 1125 | fun | `StarMapRig.buildDots` | build · dots · 台线程 · 星表 · 点云 · 顶点模型 · StarMapRig · starmap | 光点云的纯生成（后台线程）：星表 → 点云 → 顶点模型。 |
+| 1165 | fun | `StarMapRig.applyDots` | apply · dots · 主线程 · StarMapRig · starmap | 把后台算好的光点换上网格（主线程）。 |
+| 1211 | fun | `StarMapRig.startFogBuild` | start · fog · build · StarMapRig · starmap | 发一次后台体积雾重建。 |
+| 1245 | fun | `StarMapRig.buildFog` | build · fog · 台线程 · 密度场 · 三组轴向薄片 · StarMapRig · starmap | 体积雾的纯生成（后台线程）：密度场 → 三组轴向薄片。 |
+| 1258 | fun | `StarMapRig.applyFogModel` | apply · fog · model · 主线程 · StarMapRig · starmap | 把后台算好的雾换上网格（主线程）。 |
+| 1293 | class | `StarMapRig.DotBuild` | dot · build · StarMapRig · starmap | 后台算好的一团光点。 |
+| 1296 | fun | `StarMapRig.focusedGalaxyPgc` | focused · galaxy · pgc · 星系层 · StarMapRig · starmap | 当前取景的那颗星系（星系层才用）。 |
+| 1310 | fun | `StarMapRig.enqueueRadarFace` | enqueue · radar · face · 桌面雷达屏 · 程序化圆盘网格 · 程序化贴图 · 同心圆 · 十字轴 · StarMapRig · starmap | 桌面雷达屏：程序化圆盘网格 + 程序化贴图（同心圆 + 十字轴）。 |
+| 1345 | fun | `StarMapRig.startTableModelLoad` | start · table · model · load · 台加载 · StarMapRig · starmap | 后台加载 Tripo 生成的星图桌 GLB（`assets/starmap/hologram_table_v1.glb… |
+| 1375 | fun | `StarMapRig.enqueueRing` | enqueue · ring · StarMapRig · starmap |  |
+| 1401 | fun | `StarMapRig.enqueueDots` | enqueue · dots · StarMapRig · starmap |  |
+| 1429 | fun | `StarMapRig.enqueueFog` | enqueue · fog · StarMapRig · starmap |  |
+| 1455 | fun | `StarMapRig.enqueueShell` | enqueue · shell · StarMapRig · starmap |  |
+| 1476 | fun | `StarMapRig.enqueueShip` | enqueue · ship · StarMapRig · starmap |  |
+| 1501 | fun | `StarMapRig.enqueueTierMarker` | enqueue · tier · marker · 层级形态标记实体 · 瞄准圈同轴 · StarMapRig · starmap | 层级形态标记实体：与瞄准圈同轴，只有形状变化时才换网格（见 [setTierMarker]）。 |
+| 1524 | fun | `StarMapRig.enqueueWaypoints` | enqueue · waypoints · 航点层实体 · 网格先占位 · 透明极小四边形 · StarMapRig · starmap | 航点层实体：网格先占位（透明极小四边形），布局到了再逐次替换。 |
+| 1541 | fun | `StarMapRig.replaceShipMesh` | replace · ship · mesh · 轮廓 · 实心 · StarMapRig · starmap | 样式切换时换网格（轮廓 ↔ 实心）。 |
+| 1561 | fun | `StarMapRig.startFillLoad` | start · fill · load · 台读示踪文件 · 通知点云重建 · StarMapRig · starmap | 后台读示踪文件，抽出类星体和统计延续，再通知点云重建。 |
+| 1589 | fun | `StarMapRig.bindDotSprite` | bind · dot · sprite · StarMapRig · starmap | 把径向软边贴图绑到光点材质。 |
+| 1605 | fun | `StarMapRig.createFogMaterial` | create · fog · material · 体积雾材质 · StarMapRig · starmap | 体积雾材质。 |
+| 1616 | fun | `StarMapRig.bindFogSprite` | bind · fog · sprite · StarMapRig · starmap | 把没有实心核的雾贴图绑上。 |
+| 1647 | fun | `StarMapRig.startCmbLoad` | start · cmb · load · 后台注册纹理 · 台解码 · 微波背景图 · 台注册纹理 · StarMapRig · starmap | 后台解码 Planck 微波背景图 → **后台注册纹理** → 主线程只绑材质。 |
+| 1686 | fun | `createAdditiveMaterial` | create · additive · material · 加法混合材质 · 瞄准圈 · 飞船标记 · starmap | 加法混合材质（瞄准圈 / 飞船标记）。 |
+| 1704 | fun | `createDotMaterial` | create · dot · material · 光点材质 · 普通透明混合 · starmap | 光点材质：普通透明混合。 |
+| 1723 | fun | `createShellMaterial` | create · shell · material · 微波背景壳 · 普通透明混合 · 贴图球 · starmap | 微波背景壳：普通透明混合（它是一张「贴图球」，不是发光层）。 |
+| 1740 | fun | `createRadarFaceMaterial` | create · radar · face · material · 桌面雷达屏 · 不受光 · 程序化贴图 · starmap | 桌面雷达屏：不受光（`Unlit`）+ 程序化贴图。 |
+| 1774 | fun | `buildRadarFaceTexture` | build · radar · face · texture · starmap | 现场画一张雷达屏贴图（512²）。 |
+| 1797 | fun | `toQuat` | quat · 四元数搬到 · 类型 · starmap | 把纯 Kotlin 的四元数搬到 SDK 类型（适配层唯一该做坐标搬运的地方）。 |
+| 1805 | fun | `billboardRotation` | billboard · rotation · 局部 · starmap | 让局部 +Z 正对眼睛的四元数。 |
+| 1827 | fun | `brightenModelMaterials` | brighten · model · materials · 材质调到 · 一档 · starmap | 把 Tripo GLB 自带的白金属 PBR 材质调到"舱内弱光下也读得出白色"的一档。 |
+| 1854 | val | `TABLE_MODEL_METALLIC` | table · model · metallic · 星图桌金属度 · 留金属感 · 整块反射成黑 · starmap | 星图桌金属度：0.25 —— 留金属感，又让漫反射能照亮机身（1.0 会整块反射成黑）。 |
+| 1857 | val | `TABLE_MODEL_ROUGHNESS` | table · model · roughness · 星图桌粗糙度 · starmap | 星图桌粗糙度：0.35 —— 有光泽但不在单一角度才亮。 |
+| 1860 | val | `TABLE_MODEL_EMISSIVE` | table · model · emissive · 星图桌自发光 · 冷白 · starmap | 星图桌自发光：冷白 0.16，弱光舱内也能看出白色机身轮廓，又不至于像灯管一样发亮。 |
+| 1870 | fun | `showOrHide` | show · hide · 显示 · 隐藏一个实体 · starmap | 显示 / 隐藏一个实体。 |
+| 1883 | val | `WAYPOINT_GREEN` | waypoint · green · 航点绿色 · starmap | 航点绿色（与锁定圈的绿同一支，见 [LOCKED_RING]）：`(0.35, 1.00, 0.45)`。 |
+| 1897 | val | `WAYPOINT_SHIP_LINK_TRANSIT` | waypoint · ship · link · transit · 与飞船标志同一支红 · 起点段 · 颜色 · 飞船标志同一支红 · starmap | 起点段在"途中"的颜色：**与飞船标志同一支红**，但 alpha = 1。 |
+| 1910 | val | `WAYPOINT_LINE_WIDTH_M` | waypoint · line · width · starmap | 航点虚线的线宽（米）。 |
+| 1918 | val | `WAYPOINT_REBUILD_INTERVAL_NANOS` | waypoint · rebuild · interval · nanos · 纳秒 · starmap | 航点层重建的最小间隔（纳秒）。 |
+| 1921 | val | `WAYPOINT_EYE_REBUILD_M` | waypoint · eye · rebuild · 重建航点层 · 点云同一条判据 · starmap | 眼动超过这个距离（米）才重建航点层：光点朝向烘在顶点里，与点云同一条判据。 |
+| 1930 | val | `WAYPOINT_DOT_UNDER_RETICLE_M` | waypoint · dot · under · reticle · starmap | 被瞄准的航点在沙盘中心多少米以内算是"已经被绿圈取代"（米）。 |
+| 1933 | val | `TAG_STAR_MAP` | tag · star · map · 日志标签 · 全局一致 · starmap | 日志标签（与全局一致，便于 `adb logcat -s SpaceTraveler`）。 |
+| 1940 | class | `BuildStep` | build · step · 键名 · 日志 · 闭包 · starmap | 建网格队列里的一件：键名（日志用）+ 真正建资源并挂到 [StarMapRig.rigRoot] 的闭包。 |
+| 1943 | val | `CMB_ASSET` | cmb · asset · 微波背景贴图 · 距圆柱 · 银道坐标 · starmap | 微波背景贴图（2:1 等距圆柱，银道坐标；来源与许可见 `assets/starmap/SOURCE.md`）。 |
+| 1946 | val | `AIM_RING` | aim · ring · 琥珀黄 · starmap | 瞄准圈未锁定时的颜色：琥珀黄。 |
+| 1949 | val | `RADAR_DARK_GREEN` | radar · dark · green · 同一个绿 · starmap | 雷达屏贴图建不出来时的兜底底色（与 `RadarFaceStyle.backgroundArgb` 同一个绿）。 |
+| 1952 | val | `LOCKED_RING` | locked · ring · 草绿 · 航点绿 · starmap | 瞄准圈锁定后的颜色：草绿（与航点绿、起点段的停靠色同一支）。 |
+| 1960 | val | `SHIP_OUTLINE_COLOR` | ship · outline · color · 飞船轮廓 · 常规 · 绿色线条 · starmap | 飞船轮廓（常规）：绿色线条。 |
+| 1968 | val | `TRANSIT_COLOR` | transit · color · 飞船标记 · 红色半透明填充 · starmap | 飞船标记（途中）：红色半透明填充。 |
+| 1976 | val | `TRANSIT_TINT` | transit · tint · starmap | 途中标记的材质基色（顶点色是红色，这里只压透明度）。 |
+| 1979 | val | `REBUILD_ZOOM_TOLERANCE` | rebuild · zoom · tolerance · 放大倍数变化超过 · 重建 · starmap | 放大倍数变化超过 5% 才重建（更小的变化由实体缩放精确补齐）。 |
+| 1982 | val | `SCREEN_RESIZE_INTERVAL_NANOS` | screen · resize · interval · nanos · starmap | 为保持屏幕像素而重传光点的最小间隔。 |
+| 1991 | val | `ROTATION_DRAG_INTERVAL_NANOS` | rotation · drag · interval · nanos · starmap | 正在被拖动时，重算光点朝向的最小间隔。 |
+| 1994 | val | `ROTATION_EPSILON_RADIANS` | rotation · epsilon · radians · 判定 · 弧度阈值 · 弧度 · 没变 · starmap | 判定"朝向还在被拖"的弧度阈值：1e-6 弧度 ≈ 0.00006°，只用来区分"变了/没变"。 |
+| 1997 | val | `REBUILD_FOCUS_TOLERANCE` | rebuild · focus · tolerance · starmap | 焦点移动超过视半径的这个比例才重建（更小的移动由实体平移精确补齐）。 |
+| 2000 | val | `REBUILD_LOG_THRESHOLD_MS` | rebuild · log · threshold · 毫秒 · starmap | 重建耗时超过这个值才打日志（毫秒）。 |
+| 2003 | class | `StarMapRigParams` | star · map · rig · params · 沙盘构造参数 · starmap | 沙盘构造参数。 |
+| 2004 | val | `context` | context · starmap |  |
+| 2005 | val | `content` | content · starmap |  |
+| 2006 | val | `catalog` | catalog · starmap |  |
+| 2007 | val | `anchor` | anchor · starmap |  |
+| 2008 | val | `scope` | scope · starmap |  |
+| 2012 | fun | `createStarMapRig` | create · star · map · rig · 建一个沙盘 · 不阻塞主线程 · 见类注释 · starmap | 由 [StarMapRigParams] 建一个沙盘（不阻塞主线程，见类注释）。 |
+| 2042 | fun | `defaultStarMapAnchorM` | default · star · map · anchor · 玩家左侧 45°、1.15 m · 沙盘中心 · 玩家左侧 · starmap | 沙盘中心在 Stage 里的默认位置：**玩家左侧 45°、1.15 m**（2026-11-19 第 5 条）。 |
+| 2063 | val | `CABIN_SIDE_AZIMUTH_DEGREES_FOR_STARMAP` | cabin · side · azimuth · degrees · for · starmap · 星图桌默认方位 · 左手边 | 星图桌默认方位（度）：−45°（左手边）。 |
+| 2066 | val | `STARMAP_ANCHOR_DISTANCE_M` | starmap · anchor · distance · 星图桌中心到 · 推导见 | 星图桌中心到 Stage 原点的水平距离（米）：1.15 m（推导见 [defaultStarMapAnchorM]）。 |
 
 ### `StarMapSandboxHost.kt`
 
@@ -9530,49 +10035,63 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 69 | class | `StarMapSandboxHost` | star · map · sandbox · host · 组合根 · 全息星图 · 纯逻辑 · 点云 · 标记 · starmap | 全息星图的**组合根**：把纯逻辑（`StarMapControls` / 点云 / 标记）接到场景与面板上。 |
-| 71 | val | `scope` | scope · starmap |  |
-| 72 | val | `applyExternalLock` | apply · external · lock · starmap |  |
-| 73 | val | `currentLock` | current · lock · starmap |  |
-| 74 | val | `virtualBodies` | virtual · bodies · starmap |  |
-| 106 | fun | `StarMapSandboxHost.updatePanelTexts` | update · panel · texts · 切换面板文案语言 · 同值不触发重组 · StarMapSandboxHost · starmap | 切换面板文案语言（幂等：同值不触发重组）。 |
-| 208 | fun | `StarMapSandboxHost.attachContent` | attach · content · 接上场景内容容器 · 开始读星表 · StarMapSandboxHost · starmap | 接上场景内容容器：开始读星表。 |
-| 223 | fun | `StarMapSandboxHost.prefetch` | prefetch · 提前开始读星表 · StarMapSandboxHost · starmap | 提前开始读星表（不等场景）。 |
-| 255 | fun | `StarMapSandboxHost.setFloorHeightM` | set · floor · height · 告知房间地板 · StarMapSandboxHost · starmap | 告知房间地板在 Stage 里的高度（米）。 |
-| 280 | fun | `StarMapSandboxHost.setAnchorOverride` | set · anchor · override · 换一个锚点 · 次放置位置 · StarMapSandboxHost · starmap | 换一个锚点（跨会话恢复"上次放置位置"，需求 5a）。 |
-| 296 | fun | `StarMapSandboxHost.placedAnchorStageM` | placed · anchor · stage · 宿主 · 写回布局记录 · StarMapSandboxHost · starmap | 沙盘当前所在的锚点（Stage 米）：宿主在 dispose 时写回布局记录。 |
-| 306 | fun | `StarMapSandboxHost.bindPanel` | bind · panel · 绑定触摸面板实体 · StarMapSandboxHost · starmap | 绑定触摸面板实体（`attachments.entity` 取回的那一个）。 |
-| 318 | fun | `StarMapSandboxHost.frame` | frame · 先建一件网格 · StarMapSandboxHost · starmap | 每帧推进：先建一件网格，再刷新变换与标记。 |
-| 354 | fun | `StarMapSandboxHost.canLock` | can · lock · 锁定 · StarMapSandboxHost · starmap | 「锁定」按钮此刻能不能点（圈里咬住了东西且未锁定）。 |
-| 360 | fun | `StarMapSandboxHost.canLocateShip` | can · locate · ship · 定位飞船 · StarMapSandboxHost · starmap | 「定位飞船」按钮能否点（未锁定且知道飞船位置）。 |
-| 363 | fun | `StarMapSandboxHost.canReset` | can · reset · 复位 · 未锁定 · StarMapSandboxHost · starmap | 「复位」按钮能否点（未锁定）。 |
-| 373 | fun | `StarMapSandboxHost.chartPositionOf` | chart · position · 目标 · 层级 · 星图世界位置 · StarMapSandboxHost · starmap | 目标 / 层级 id → 星图世界位置（Mpc）。 |
-| 386 | fun | `StarMapSandboxHost.shipChartPositionOf` | ship · chart · position · 行星系 · 星系 · 星系团依次试 · StarMapSandboxHost · starmap | 飞船在星图上的位置（Mpc）：行星系 → 星系 → 星系团依次试，取第一个能解析的。 |
-| 392 | fun | `StarMapSandboxHost.zoomIn` | zoom · 放大 · 一格 · 视半径变小 · StarMapSandboxHost · starmap | 「放大」一格（视半径变小）。 |
-| 395 | fun | `StarMapSandboxHost.zoomOut` | zoom · out · 缩小 · 一格 · 视半径变大 · StarMapSandboxHost · starmap | 「缩小」一格（视半径变大）。 |
-| 404 | fun | `StarMapSandboxHost.panBy` | pan · 平移瞄准圈 · StarMapSandboxHost · starmap | 平移瞄准圈。 |
-| 426 | fun | `StarMapSandboxHost.orbitBy` | orbit · 转动星图 · StarMapSandboxHost · starmap | 转动星图。 |
-| 437 | fun | `StarMapSandboxHost.toggleLock` | toggle · lock · 锁定 · 解锁 · StarMapSandboxHost · starmap | 锁定 / 解锁。 |
-| 472 | fun | `StarMapSandboxHost.locateShip` | locate · ship · 定位飞船 · 焦点移到飞船位置 · 标记落到瞄准圈里 · StarMapSandboxHost · starmap | 「定位飞船」：把焦点移到飞船位置（标记落到瞄准圈里）。 |
-| 483 | fun | `StarMapSandboxHost.resetMap` | reset · map · 一键复位 · StarMapSandboxHost · starmap | 「一键复位」：回到开局的可观测宇宙。 |
-| 502 | fun | `StarMapSandboxHost.dispose` | dispose · 网格 · 材质 · 贴图 · 协程 · StarMapSandboxHost · starmap | 释放本类持有的一切原生资源（网格 / 材质 / 贴图 / 协程）。 |
-| 542 | fun | `StarMapSandboxHost.debugStatusLine` | debug · status · line · StarMapSandboxHost · starmap | `starmap status`：沙盘的几何读数。 |
-| 556 | fun | `StarMapSandboxHost.debugSetLayerVisible` | debug · set · layer · visible · 层名 · 单独显隐一层 · 截图 · StarMapSandboxHost · starmap | `starmap layer <层名> on\|off`：单独显隐一层（截图 A/B 用）。 |
-| 572 | fun | `StarMapSandboxHost.debugMoveTo` | debug · move · 整个沙盘搬到 · 某点 · 摆位试验 · StarMapSandboxHost · starmap | `starmap place <x> <y> <z>`：把整个沙盘搬到 Stage 某点（摆位试验用）。 |
-| 590 | fun | `StarMapSandboxHost.debugSetViewRadius` | debug · set · view · radius · 直接设定视半径 · StarMapSandboxHost · starmap | `starmap view <Mpc>`：直接设定视半径，用来跳到星系层取证。 |
-| 610 | fun | `StarMapSandboxHost.debugOrbitBy` | debug · orbit · 转动星图 · 偏航 · 俯仰 · StarMapSandboxHost · starmap | 转动星图（`starmap orbit <偏航°> <俯仰°>`）：面板旋转轮的调试入口。 |
-| 630 | fun | `StarMapSandboxHost.statusText` | status · text · 中文 · 一份 · 不随界面语言漂移 · StarMapSandboxHost · starmap | 当前状态的**中文**那一份：日志与调试回执固定中文，不随界面语言漂移 * （与 `WarpTransit.statu… |
-| 632 | fun | `StarMapSandboxHost.applyZoom` | apply · zoom · StarMapSandboxHost · starmap |  |
-| 641 | fun | `StarMapSandboxHost.ensureRig` | ensure · rig · 建沙盘 · StarMapSandboxHost · starmap | 建沙盘（幂等；只在星表与内容容器都就绪时生效）。 |
-| 665 | fun | `StarMapSandboxHost.attachPanelIfReady` | attach · panel · ready · 面板挂到背板 · StarMapSandboxHost · starmap | 把面板挂到背板下。 |
-| 693 | fun | `StarMapSandboxHost.attachConsoleArm` | attach · console · arm · 块支臂 · StarMapSandboxHost · starmap | 建"从桌沿挑出去"的那块支臂。 |
-| 720 | fun | `StarMapSandboxHost.createPanelBackplate` | create · panel · backplate · StarMapSandboxHost · starmap |  |
-| 768 | val | `PANEL_CORNER_RADIUS_M` | panel · corner · radius · 背板圆角 · starmap | 背板圆角（米）。 |
-| 771 | val | `PANEL_COLOR` | panel · color · 背板颜色 · 深灰 · 压住 · starmap | 背板颜色：深灰，压住 Compose 面板的边框，避免纯黑在房间里像块洞。 |
-| 778 | val | `CONSOLE_ARM_COLOR` | console · arm · color · 支臂颜色 · starmap | 支臂颜色：比背板亮一档的冷灰。 |
-| 785 | fun | `panelPositionM` | panel · position · 背板面心 · 沙盘中心 · 凸台局部坐标 · 沿法线外移半厚 · starmap | 背板面心在 Stage 里的位置（米）= 沙盘中心 + 凸台局部坐标 + 沿法线外移半厚。 |
-| 794 | fun | `consoleArmPositionM` | console · arm · position · 支臂中心 · starmap | 支臂中心在 Stage 里的位置（米）。 |
-| 798 | val | `TAG` | tag · 日志标签 · starmap | 日志标签。 |
+| 81 | class | `StarMapSandboxHost` | star · map · sandbox · host · 组合根 · 全息星图 · 纯逻辑 · 点云 · 标记 · starmap | 全息星图的**组合根**：把纯逻辑（`StarMapControls` / 点云 / 标记）接到场景与面板上。 |
+| 83 | val | `scope` | scope · starmap |  |
+| 84 | val | `applyExternalLock` | apply · external · lock · starmap |  |
+| 85 | val | `virtualBodies` | virtual · bodies · starmap |  |
+| 117 | fun | `StarMapSandboxHost.updatePanelTexts` | update · panel · texts · 切换面板文案语言 · 同值不触发重组 · StarMapSandboxHost · starmap | 切换面板文案语言（幂等：同值不触发重组）。 |
+| 282 | fun | `StarMapSandboxHost.attachContent` | attach · content · 接上场景内容容器 · 开始读星表 · StarMapSandboxHost · starmap | 接上场景内容容器：开始读星表。 |
+| 297 | fun | `StarMapSandboxHost.prefetch` | prefetch · 提前开始读星表 · StarMapSandboxHost · starmap | 提前开始读星表（不等场景）。 |
+| 329 | fun | `StarMapSandboxHost.setFloorHeightM` | set · floor · height · 告知房间地板 · StarMapSandboxHost · starmap | 告知房间地板在 Stage 里的高度（米）。 |
+| 354 | fun | `StarMapSandboxHost.setAnchorOverride` | set · anchor · override · 换一个锚点 · 次放置位置 · StarMapSandboxHost · starmap | 换一个锚点（跨会话恢复"上次放置位置"，需求 5a）。 |
+| 370 | fun | `StarMapSandboxHost.placedAnchorStageM` | placed · anchor · stage · 宿主 · 写回布局记录 · StarMapSandboxHost · starmap | 沙盘当前所在的锚点（Stage 米）：宿主在 dispose 时写回布局记录。 |
+| 380 | fun | `StarMapSandboxHost.bindPanel` | bind · panel · 绑定触摸面板实体 · StarMapSandboxHost · starmap | 绑定触摸面板实体（`attachments.entity` 取回的那一个）。 |
+| 408 | fun | `StarMapSandboxHost.frame` | frame · 推进联动序列 · 刷新航点层 · 刷新标记 · StarMapSandboxHost · starmap | 每帧推进：推进联动序列、刷新航点层、刷新标记。 |
+| 494 | fun | `StarMapSandboxHost.frameDeltaSeconds` | frame · delta · seconds · 帧间隔 · 夹到 · StarMapSandboxHost · starmap | 帧间隔（秒），夹到 [StarMapLinkage.MAX_STEP_SECONDS] 以内。 |
+| 510 | fun | `StarMapSandboxHost.advanceLinkage` | advance · linkage · 推进联动序列一帧 · StarMapSandboxHost · starmap | 推进联动序列一帧。 |
+| 531 | fun | `StarMapSandboxHost.startNextStage` | start · next · stage · StarMapSandboxHost · starmap | 从队列里取下一段并起动画；该段的条件已满足则跳过它继续取。 |
+| 555 | fun | `StarMapSandboxHost.finishLinkage` | finish · linkage · 序列自然走完 · StarMapSandboxHost · starmap | 序列自然走完：瞄准圈可以变绿了。 |
+| 587 | fun | `StarMapSandboxHost.driveLinkage` | drive · linkage · StarMapSandboxHost · starmap | 判定本帧该不该起一条新的联动序列。 |
+| 622 | fun | `StarMapSandboxHost.startWaypointSequence` | start · waypoint · sequence · 锁定新目标 · 完整序列 · 缩小 · 平移 · 取景 · 锁定 · StarMapSandboxHost | T4：锁定新目标 → 完整序列（缩小 / 平移 / 取景 / 锁定）。 |
+| 654 | fun | `StarMapSandboxHost.startArrivalFraming` | start · arrival · framing · 抵达新层级 · 取景 · 含焦点校正 · StarMapSandboxHost · starmap | T3：抵达新层级 → 只取景（含焦点校正）。 |
+| 679 | fun | `StarMapSandboxHost.beginSequence` | begin · sequence · 当前视角 · 起一条序列 · 新事件 · 起算 · StarMapSandboxHost · starmap | 起一条序列（覆盖进行中的那条：新事件从**当前视角**起算，不是从旧序列起点）。 |
+| 708 | fun | `StarMapSandboxHost.cancelMotion` | cancel · motion · 整条 · 手动操作接管 · 取消 · 序列 · 玩家抓住星图 · StarMapSandboxHost · starmap | 手动操作接管：取消**整条**序列（玩家抓住星图，程序就松手）。 |
+| 730 | fun | `StarMapSandboxHost.setPlayerHolding` | set · player · holding · 手柄握持 · StarMapSandboxHost · starmap | 玩家是否正握着星图（手柄握持）——握持期间联动不起段。 |
+| 741 | fun | `StarMapSandboxHost.shipIdsOf` | ship · ids · 保留非空 · StarMapSandboxHost · starmap | 飞船所在的三个层级 id（只保留非空的）。 |
+| 756 | fun | `StarMapSandboxHost.arrivedStructureOf` | arrived · structure · 可放大结构 · 放大结构 · 行星系 · 星系 · 星系团 · StarMapSandboxHost · starmap | 飞船刚抵达的那个**可放大结构**：按 行星系 → 星系 → 星系团 取第一个能解析的。 |
+| 761 | fun | `StarMapSandboxHost.motionStatus` | motion · status · 日志 · StarMapSandboxHost · starmap | 当前联动动画的一行读数（`starmap status` / 日志用）；没有时是 `无`。 |
+| 768 | fun | `StarMapSandboxHost.sequenceStatus` | sequence · status · 缩小 · 平移 · 取景 · 待开始 · 待锁定 · 锁定 · StarMapSandboxHost · starmap | 当前联动序列的一段读数：`缩小` / `平移` / `取景` / `待开始` / `待锁定` / `锁定` / `无`。 |
+| 779 | fun | `StarMapSandboxHost.canLock` | can · lock · 锁定 · StarMapSandboxHost · starmap | 「锁定」按钮此刻能不能点（圈里咬住了东西且未锁定）。 |
+| 785 | fun | `StarMapSandboxHost.canLocateShip` | can · locate · ship · 定位飞船 · StarMapSandboxHost · starmap | 「定位飞船」按钮能否点（未锁定且知道飞船位置）。 |
+| 788 | fun | `StarMapSandboxHost.canReset` | can · reset · 复位 · 未锁定 · StarMapSandboxHost · starmap | 「复位」按钮能否点（未锁定）。 |
+| 798 | fun | `StarMapSandboxHost.chartPositionOf` | chart · position · 目标 · 层级 · 星图世界位置 · StarMapSandboxHost · starmap | 目标 / 层级 id → 星图世界位置（Mpc）。 |
+| 811 | fun | `StarMapSandboxHost.shipChartPositionOf` | ship · chart · position · 行星系 · 星系 · 星系团依次试 · StarMapSandboxHost · starmap | 飞船在星图上的位置（Mpc）：行星系 → 星系 → 星系团依次试，取第一个能解析的。 |
+| 817 | fun | `StarMapSandboxHost.zoomIn` | zoom · 放大 · 一格 · 视半径变小 · StarMapSandboxHost · starmap | 「放大」一格（视半径变小）。 |
+| 820 | fun | `StarMapSandboxHost.zoomOut` | zoom · out · 缩小 · 一格 · 视半径变大 · StarMapSandboxHost · starmap | 「缩小」一格（视半径变大）。 |
+| 829 | fun | `StarMapSandboxHost.panBy` | pan · 平移瞄准圈 · StarMapSandboxHost · starmap | 平移瞄准圈。 |
+| 852 | fun | `StarMapSandboxHost.orbitBy` | orbit · 转动星图 · StarMapSandboxHost · starmap | 转动星图。 |
+| 864 | fun | `StarMapSandboxHost.toggleLock` | toggle · lock · 锁定 · 解锁 · StarMapSandboxHost · starmap | 锁定 / 解锁。 |
+| 899 | fun | `StarMapSandboxHost.locateShip` | locate · ship · 定位飞船 · 焦点移到飞船位置 · 标记落到瞄准圈里 · StarMapSandboxHost · starmap | 「定位飞船」：把焦点移到飞船位置（标记落到瞄准圈里）。 |
+| 911 | fun | `StarMapSandboxHost.resetMap` | reset · map · 一键复位 · StarMapSandboxHost · starmap | 「一键复位」：回到开局的可观测宇宙。 |
+| 931 | fun | `StarMapSandboxHost.dispose` | dispose · 网格 · 材质 · 贴图 · 协程 · StarMapSandboxHost · starmap | 释放本类持有的一切原生资源（网格 / 材质 / 贴图 / 协程）。 |
+| 971 | fun | `StarMapSandboxHost.debugStatusLine` | debug · status · line · StarMapSandboxHost · starmap | `starmap status`：沙盘的几何读数。 |
+| 993 | fun | `StarMapSandboxHost.debugSetLayerVisible` | debug · set · layer · visible · 层名 · 单独显隐一层 · 截图 · StarMapSandboxHost · starmap | `starmap layer <层名> on\|off`：单独显隐一层（截图 A/B 用）。 |
+| 1009 | fun | `StarMapSandboxHost.debugMoveTo` | debug · move · 整个沙盘搬到 · 某点 · 摆位试验 · StarMapSandboxHost · starmap | `starmap place <x> <y> <z>`：把整个沙盘搬到 Stage 某点（摆位试验用）。 |
+| 1027 | fun | `StarMapSandboxHost.debugSetViewRadius` | debug · set · view · radius · 直接设定视半径 · StarMapSandboxHost · starmap | `starmap view <Mpc>`：直接设定视半径，用来跳到星系层取证。 |
+| 1047 | fun | `StarMapSandboxHost.debugOrbitBy` | debug · orbit · 转动星图 · 偏航 · 俯仰 · StarMapSandboxHost · starmap | 转动星图（`starmap orbit <偏航°> <俯仰°>`）：面板旋转轮的调试入口。 |
+| 1067 | fun | `StarMapSandboxHost.statusText` | status · text · 中文 · 一份 · 不随界面语言漂移 · StarMapSandboxHost · starmap | 当前状态的**中文**那一份：日志与调试回执固定中文，不随界面语言漂移 * （与 `WarpTransit.statu… |
+| 1069 | fun | `StarMapSandboxHost.applyZoom` | apply · zoom · StarMapSandboxHost · starmap |  |
+| 1088 | fun | `StarMapSandboxHost.applyGesture` | apply · gesture · 手柄手势 · 一帧 · 拖拽 · 扭转 · 捏合 · StarMapSandboxHost · starmap | 应用一帧**手柄手势**（拖拽 / 扭转 / 捏合）。 |
+| 1106 | fun | `StarMapSandboxHost.ensureRig` | ensure · rig · 建沙盘 · StarMapSandboxHost · starmap | 建沙盘（幂等；只在星表与内容容器都就绪时生效）。 |
+| 1130 | fun | `StarMapSandboxHost.attachPanelIfReady` | attach · panel · ready · 面板挂到背板 · StarMapSandboxHost · starmap | 把面板挂到背板下。 |
+| 1158 | fun | `StarMapSandboxHost.attachConsoleArm` | attach · console · arm · 块支臂 · StarMapSandboxHost · starmap | 建"从桌沿挑出去"的那块支臂。 |
+| 1185 | fun | `StarMapSandboxHost.createPanelBackplate` | create · panel · backplate · StarMapSandboxHost · starmap |  |
+| 1233 | val | `PANEL_CORNER_RADIUS_M` | panel · corner · radius · 背板圆角 · starmap | 背板圆角（米）。 |
+| 1236 | val | `PANEL_COLOR` | panel · color · 背板颜色 · 深灰 · 压住 · starmap | 背板颜色：深灰，压住 Compose 面板的边框，避免纯黑在房间里像块洞。 |
+| 1243 | val | `CONSOLE_ARM_COLOR` | console · arm · color · 支臂颜色 · starmap | 支臂颜色：比背板亮一档的冷灰。 |
+| 1250 | fun | `panelPositionM` | panel · position · 背板面心 · 沙盘中心 · 凸台局部坐标 · 沿法线外移半厚 · starmap | 背板面心在 Stage 里的位置（米）= 沙盘中心 + 凸台局部坐标 + 沿法线外移半厚。 |
+| 1259 | fun | `consoleArmPositionM` | console · arm · position · 支臂中心 · starmap | 支臂中心在 Stage 里的位置（米）。 |
+| 1263 | val | `TAG` | tag · 日志标签 · starmap | 日志标签。 |
 
 ### `StarMapSandboxMesh.kt`
 
@@ -9580,28 +10099,34 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 48 | val | `GLOW_QUAD_SCALE` | glow · quad · scale · starmap | 光晕四边形相对亮核半径的倍数。 |
-| 61 | fun | `buildDotMeshModel` | build · dot · mesh · model · 朝向眼睛 · 光点云 · 四边形 · starmap | 光点云：每个光点 1 个**朝向眼睛**的四边形（见 [StarMapCloud.VERTICES_PER_DOT]）。 |
-| 161 | fun | `dotCloudBoundingBox` | dot · cloud · bounding · box · 半径 · 影响视锥剔除 · starmap | 光点云的固定包围盒（半径 × 1.05，只影响视锥剔除）。 |
-| 177 | fun | `buildDensitySliceMesh` | build · density · slice · mesh · 铺满模型球 · starmap | 密度场切成三组轴向薄片，铺满模型球。 |
-| 194 | fun | `cornerAlpha` | corner · alpha · starmap |  |
-| 202 | fun | `emit` | emit · starmap |  |
-| 239 | fun | `emptyFogSliceMesh` | empty · fog · slice · mesh · starmap | 还没有密度时占住网格资源，后面的替换才有对象可换。 |
-| 258 | fun | `densityMesh` | density · mesh · starmap | 薄片网格的共同收口。 |
-| 283 | fun | `buildRingMeshModel` | build · ring · mesh · model · 瞄准圈 · 法线朝局部 · starmap | 瞄准圈：单位半径的圆环（内径 [innerRatio]），法线朝局部 +Z。 |
-| 323 | fun | `buildShipOutlineMeshModel` | build · ship · outline · mesh · model · 轮廓线 · 飞船标记 · 单位半径 · 局部 · 机头 | 飞船标记的**轮廓线**（单位半径，局部 +X 是机头，画面朝 +Z）。 |
-| 379 | fun | `buildTierMarkerMeshModel` | build · tier · marker · mesh · model · 星图层级标记 · 单位半径 · 法线朝局部 · starmap | 星图层级标记：把 [StarMapTierShape] 的线段表展开成细四边形（单位半径，法线朝局部 +Z）。 |
-| 424 | fun | `tierMarkerBoundingBox` | tier · marker · bounding · box · 单位半径 · starmap | 层级标记的固定包围盒（单位半径 1.05）。 |
-| 431 | fun | `buildShipSilhouetteMeshModel` | build · ship · silhouette · mesh · model · 实心 · 飞船标记 · 图标 · starmap | 飞船标记的**实心**图标（途中用）：同一个轮廓三角化成扇形。 |
-| 478 | fun | `buildRadarDiscMeshModel` | build · radar · disc · mesh · model · 雷达屏圆盘 · 法线朝 · starmap | 雷达屏圆盘（法线朝 +Y，带 UV）。 |
-| 515 | val | `ORBIT_RIBBON_HALF_WIDTH_M` | orbit · ribbon · half · width · starmap | 行星轨道色带的半宽（米）。 |
-| 518 | fun | `orbitRibbonColor` | orbit · ribbon · color · starmap | 轨道色带的顶点色。 |
-| 521 | fun | `quadIndices` | quad · indices · 偏移 · starmap | 每 4 个顶点一个四边形的索引（0,1,2 / 0,2,3 偏移）。 |
-| 536 | fun | `appendQuad` | append · quad · 追加一个 · 法线 · 边长 · 四边形 · starmap | 追加一个以 [normal] 为法线、边长 2×[halfSize] 的四边形。 |
-| 558 | fun | `tangentOf` | tangent · 法线接近 · 避免叉积退化 · starmap | 与 [normal] 正交的一个切向；法线接近 ±Y 时改用 +X 当参考轴（避免叉积退化）。 |
-| 565 | fun | `crossProduct` | cross · product · 叉积 · 里自己写 · starmap | 叉积（SDK 静态方法的签名在不同版本里不一致，这里自己写）。 |
-| 572 | val | `triangleScratch` | triangle · scratch · starmap | 手写索引时的临时缓冲（避免每段都新建一个 ArrayList）。 |
-| 582 | val | `SHIP_OUTLINE` | ship · outline · 飞船俯视轮廓 · 单位半径 · 机头 · starmap | 飞船俯视轮廓（单位半径，+X 机头）。 |
+| 49 | val | `GLOW_QUAD_SCALE` | glow · quad · scale · starmap | 光晕四边形相对亮核半径的倍数。 |
+| 62 | fun | `buildDotMeshModel` | build · dot · mesh · model · 朝向眼睛 · 光点云 · 四边形 · starmap | 光点云：每个光点 1 个**朝向眼睛**的四边形（见 [StarMapCloud.VERTICES_PER_DOT]）。 |
+| 162 | fun | `dotCloudBoundingBox` | dot · cloud · bounding · box · 半径 · 影响视锥剔除 · starmap | 光点云的固定包围盒（半径 × 1.05，只影响视锥剔除）。 |
+| 178 | fun | `buildDensitySliceMesh` | build · density · slice · mesh · 铺满模型球 · starmap | 密度场切成三组轴向薄片，铺满模型球。 |
+| 195 | fun | `cornerAlpha` | corner · alpha · starmap |  |
+| 203 | fun | `emit` | emit · starmap |  |
+| 240 | fun | `emptyFogSliceMesh` | empty · fog · slice · mesh · starmap | 还没有密度时占住网格资源，后面的替换才有对象可换。 |
+| 265 | fun | `emptyWaypointMesh` | empty · waypoint · mesh · starmap | 航点层还没有布局时占住网格资源。 |
+| 288 | fun | `densityMesh` | density · mesh · starmap | 薄片网格的共同收口。 |
+| 313 | fun | `buildRingMeshModel` | build · ring · mesh · model · 瞄准圈 · 法线朝局部 · starmap | 瞄准圈：单位半径的圆环（内径 [innerRatio]），法线朝局部 +Z。 |
+| 353 | fun | `buildShipOutlineMeshModel` | build · ship · outline · mesh · model · 轮廓线 · 飞船标记 · 单位半径 · 局部 · 机头 | 飞船标记的**轮廓线**（单位半径，局部 +X 是机头，画面朝 +Z）。 |
+| 409 | fun | `buildTierMarkerMeshModel` | build · tier · marker · mesh · model · 星图层级标记 · 单位半径 · 法线朝局部 · starmap | 星图层级标记：把 [StarMapTierShape] 的线段表展开成细四边形（单位半径，法线朝局部 +Z）。 |
+| 478 | fun | `buildWaypointLayerMeshModel` | build · waypoint · layer · mesh · model · 一整张网格 · 航点层 · 实心光点 · 绿色细虚线 · starmap | 航点层的**一整张网格**：实心光点 + 绿色细虚线。 |
+| 581 | fun | `appendDashedLine` | append · dashed · line · 往缓冲里追加一段 · 朝向眼睛 · 虚线 · starmap | 往缓冲里追加一段"朝向眼睛"的虚线。 |
+| 636 | fun | `tierMarkerBoundingBox` | tier · marker · bounding · box · 单位半径 · starmap | 层级标记的固定包围盒（单位半径 1.05）。 |
+| 647 | fun | `buildWaypointDotMeshModel` | build · waypoint · dot · mesh · model · 实心光点 · 航点 · 法线朝局部 · starmap | 航点**实心光点**：一个单位半径的实心圆面（法线朝局部 +Z）。 |
+| 694 | fun | `buildDashedSegmentMeshModel` | build · dashed · segment · mesh · model · 绿色细虚线 · 沿局部 · 铺到 · starmap | 航点之间的**绿色细虚线**：单位长度的一段虚线，沿局部 +X 从 0 铺到 1。 |
+| 731 | fun | `buildShipSilhouetteMeshModel` | build · ship · silhouette · mesh · model · 实心 · 飞船标记 · 图标 · starmap | 飞船标记的**实心**图标（途中用）：同一个轮廓三角化成扇形。 |
+| 778 | fun | `buildRadarDiscMeshModel` | build · radar · disc · mesh · model · 雷达屏圆盘 · 法线朝 · starmap | 雷达屏圆盘（法线朝 +Y，带 UV）。 |
+| 815 | val | `ORBIT_RIBBON_HALF_WIDTH_M` | orbit · ribbon · half · width · starmap | 行星轨道色带的半宽（米）。 |
+| 818 | fun | `orbitRibbonColor` | orbit · ribbon · color · starmap | 轨道色带的顶点色。 |
+| 821 | fun | `quadIndices` | quad · indices · 偏移 · starmap | 每 4 个顶点一个四边形的索引（0,1,2 / 0,2,3 偏移）。 |
+| 836 | fun | `appendQuadIndices` | append · quad · indices · 顶点 · 开始 · 顺序 · starmap | 追加一个四边形的两个三角形索引（顶点从 [base] 开始，顺序 0-1-2 / 0-2-3）。 |
+| 846 | fun | `appendQuad` | append · quad · 追加一个 · 法线 · 边长 · 四边形 · starmap | 追加一个以 [normal] 为法线、边长 2×[halfSize] 的四边形。 |
+| 868 | fun | `tangentOf` | tangent · 法线接近 · 避免叉积退化 · starmap | 与 [normal] 正交的一个切向；法线接近 ±Y 时改用 +X 当参考轴（避免叉积退化）。 |
+| 875 | fun | `crossProduct` | cross · product · 叉积 · 里自己写 · starmap | 叉积（SDK 静态方法的签名在不同版本里不一致，这里自己写）。 |
+| 882 | val | `triangleScratch` | triangle · scratch · starmap | 手写索引时的临时缓冲（避免每段都新建一个 ArrayList）。 |
+| 892 | val | `SHIP_OUTLINE` | ship · outline · 飞船俯视轮廓 · 单位半径 · 机头 · starmap | 飞船俯视轮廓（单位半径，+X 机头）。 |
 
 ### `StarMapTableModel.kt`
 
@@ -9860,6 +10385,23 @@
 | 64 | class | `StarMapMeshUpload` | star · map · mesh · upload · starmap | 这一帧允许上传哪一张星图网格。 |
 | 87 | fun | `nextStarMapMeshUpload` | next · star · map · mesh · upload · 体积雾 · starmap | 决定这一帧上传光点、体积雾，还是什么都不传。 |
 
+### `StarMapBuildTicket.kt`
+
+`app/src/main/java/com/spacetraveler/starmap/StarMapBuildTicket.kt`
+
+> 一张「后台建网格」票据的簿记：谁在飞、回来的结果还算不算数。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 32 | class | `StarMapBuildTicket` | star · map · build · ticket · 一张 · 台建网格 · starmap | 一张「后台建网格」票据的簿记：谁在飞、回来的结果还算不算数。 |
+| 33 | val | `issuedSerial` | issued · serial · starmap |  |
+| 34 | val | `runningSerial` | running · serial · starmap |  |
+| 35 | val | `lastAppliedSerial` | last · applied · serial · starmap |  |
+| 49 | fun | `StarMapBuildTicket.issue` | issue · 申请一张新票据 · StarMapBuildTicket · starmap | 申请一张新票据。 |
+| 63 | fun | `StarMapBuildTicket.isCurrent` | current · StarMapBuildTicket · starmap | 后台结果回来了，这张还算不算数。 |
+| 75 | fun | `StarMapBuildTicket.complete` | complete · 结账 · StarMapBuildTicket · starmap | 结果已经换上网格（或确认无需上传）后结账。 |
+| 90 | fun | `StarMapBuildTicket.abandon` | abandon · StarMapBuildTicket · starmap | 放弃在飞的那张（例如 `dispose()`）。 |
+
 ### `StarMapControls.kt`
 
 `app/src/main/java/com/spacetraveler/starmap/StarMapControls.kt`
@@ -9868,23 +10410,24 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 31 | class | `StarMapControls` | star · map · controls · 交互状态机 · 全息星图 · 纯函数 · 依赖 · starmap | 全息星图的**交互状态机**（纯函数，零 SDK 依赖）。 |
-| 32 | val | `view` | view · starmap |  |
-| 33 | val | `lockedId` | locked · starmap |  |
-| 34 | val | `lockedName` | locked · name · starmap |  |
-| 35 | val | `notice` | notice · starmap |  |
-| 42 | fun | `StarMapControls.reading` | reading · StarMapControls · starmap | 当前的瞄准圈读数（冻结的纯函数，不在状态里缓存）。 |
-| 45 | fun | `StarMapControls.canLock` | can · lock · 锁定 · StarMapControls · starmap | 「锁定」按钮此刻能不能点：未锁定且圈里咬住了东西。 |
-| 54 | fun | `StarMapControls.canLocateShip` | can · locate · ship · 定位飞船 · 条件 · 未锁定 · 知道飞船位置 · 表示不知道 · StarMapControls · starmap | 「定位飞船」可用条件：未锁定，且知道飞船位置（调用方传 `null` 表示不知道）。 |
-| 68 | fun | `StarMapControls.zoom` | zoom · 缩放 · 往外拉远 · StarMapControls · starmap | 缩放 [steps] 格（正 = 往外拉远）。 |
-| 94 | fun | `StarMapControls.debugViewRadius` | debug · view · radius · 调试 · StarMapControls · starmap | 调试用：直接把视半径设成 [viewRadiusMpc]（Mpc）。 |
-| 117 | fun | `StarMapControls.pan` | pan · 平移瞄准圈 · StarMapControls · starmap | 平移瞄准圈。 |
-| 133 | fun | `StarMapControls.orbit` | orbit · 绕瞄准圈转 · StarMapControls · starmap | 绕瞄准圈转。 |
-| 146 | fun | `StarMapControls.toggleLock` | toggle · lock · 锁定 · 解锁 · StarMapControls · starmap | 锁定 / 解锁。 |
-| 170 | fun | `StarMapControls.mirrorLock` | mirror · lock · 由外部 · 驾驶台 · 自动锁定 · 星图同步显示 · StarMapControls · starmap | 由外部（驾驶台 / 自动锁定）写入的锁定，星图同步显示。 |
-| 177 | fun | `StarMapControls.unlock` | unlock · 清锁定 · StarMapControls · starmap | 只清锁定（外部解锁时同步用）。 |
-| 187 | fun | `StarMapControls.locateShip` | locate · ship · 当前缩放尺度下 · 定位飞船 · 焦点移到飞船位置 · StarMapControls · starmap | 定位飞船：在**当前缩放尺度下**把焦点移到飞船位置，标记就落到瞄准圈里。 |
-| 197 | fun | `StarMapControls.reset` | reset · 一键复位 · 回到开局姿势 · 观测宇宙 · 微波背景壳 · StarMapControls · starmap | 一键复位：回到开局姿势（可观测宇宙 + 微波背景壳）。 |
+| 32 | class | `StarMapControls` | star · map · controls · 交互状态机 · 全息星图 · 纯函数 · 依赖 · starmap | 全息星图的**交互状态机**（纯函数，零 SDK 依赖）。 |
+| 33 | val | `view` | view · starmap |  |
+| 34 | val | `lockedId` | locked · starmap |  |
+| 35 | val | `lockedName` | locked · name · starmap |  |
+| 36 | val | `notice` | notice · starmap |  |
+| 43 | fun | `StarMapControls.reading` | reading · StarMapControls · starmap | 当前的瞄准圈读数（冻结的纯函数，不在状态里缓存）。 |
+| 46 | fun | `StarMapControls.canLock` | can · lock · 锁定 · StarMapControls · starmap | 「锁定」按钮此刻能不能点：未锁定且圈里咬住了东西。 |
+| 62 | fun | `StarMapControls.canLocateShip` | can · locate · ship · 定位飞船 · 条件 · 未锁定 · 知道飞船位置 · 表示不知道 · StarMapControls · starmap | 「定位飞船」可用条件：未锁定，且知道飞船位置（调用方传 `null` 表示不知道）。 |
+| 76 | fun | `StarMapControls.zoom` | zoom · 缩放 · 往外拉远 · StarMapControls · starmap | 缩放 [steps] 格（正 = 往外拉远）。 |
+| 101 | fun | `StarMapControls.debugViewRadius` | debug · view · radius · 调试 · StarMapControls · starmap | 调试用：直接把视半径设成 [viewRadiusMpc]（Mpc）。 |
+| 125 | fun | `StarMapControls.pan` | pan · 平移瞄准圈 · StarMapControls · starmap | 平移瞄准圈。 |
+| 141 | fun | `StarMapControls.pinchZoom` | pinch · zoom · 按倍率缩放 · 手柄捏合 · 联动 · 连续量 · StarMapControls · starmap | 按倍率缩放（手柄捏合 / 联动用，连续量）。 |
+| 163 | fun | `StarMapControls.orbit` | orbit · 绕瞄准圈转 · StarMapControls · starmap | 绕瞄准圈转。 |
+| 176 | fun | `StarMapControls.toggleLock` | toggle · lock · 锁定 · 解锁 · StarMapControls · starmap | 锁定 / 解锁。 |
+| 200 | fun | `StarMapControls.mirrorLock` | mirror · lock · 由外部 · 驾驶台 · 自动锁定 · 星图同步显示 · StarMapControls · starmap | 由外部（驾驶台 / 自动锁定）写入的锁定，星图同步显示。 |
+| 207 | fun | `StarMapControls.unlock` | unlock · 清锁定 · StarMapControls · starmap | 只清锁定（外部解锁时同步用）。 |
+| 217 | fun | `StarMapControls.locateShip` | locate · ship · 当前缩放尺度下 · 定位飞船 · 焦点移到飞船位置 · StarMapControls · starmap | 定位飞船：在**当前缩放尺度下**把焦点移到飞船位置，标记就落到瞄准圈里。 |
+| 227 | fun | `StarMapControls.reset` | reset · 一键复位 · 回到开局姿势 · 观测宇宙 · 微波背景壳 · StarMapControls · starmap | 一键复位：回到开局姿势（可观测宇宙 + 微波背景壳）。 |
 
 ### `StarMapDensityField.kt`
 
@@ -9932,6 +10475,21 @@
 | 36 | fun | `StarMapDotSprite.argb` | argb · 生成一张中心实 · 行优先 · StarMapDotSprite · starmap | 生成一张中心实、边缘透明的白点，ARGB，行优先。 |
 | 61 | fun | `StarMapDotSprite.coverageAt` | coverage · StarMapDotSprite · starmap | 归一化半径平方处的覆盖度。 |
 
+### `StarMapFlightFeed.kt`
+
+`app/src/main/java/com/spacetraveler/starmap/StarMapFlightFeed.kt`
+
+> 飞行侧 → 星图的**一帧只读快照**。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 31 | class | `StarMapFlightFeed` | star · map · flight · feed · 一帧只读快照 · 飞行侧 · 星图 · starmap | 飞行侧 → 星图的**一帧只读快照**。 |
+| 32 | val | `shipWorldMpc` | ship · world · mpc · starmap |  |
+| 33 | val | `inTransit` | transit · starmap |  |
+| 34 | val | `shipLocation` | ship · location · starmap |  |
+| 35 | val | `lockedTarget` | locked · target · starmap |  |
+| 36 | val | `routeInProgress` | route · progress · starmap |  |
+
 ### `StarMapFogSprite.kt`
 
 `app/src/main/java/com/spacetraveler/starmap/StarMapFogSprite.kt`
@@ -9942,6 +10500,118 @@
 | --- | --- | --- | --- | --- |
 | 9 | object | `StarMapFogSprite` | star · map · fog · sprite · starmap | 体积雾模拟器版用的软边贴图。 |
 | 22 | fun | `StarMapFogSprite.argb` | argb · 心半透明 · 边缘 · 白点 · StarMapFogSprite · starmap | 中心半透明、边缘为 0 的白点。 |
+
+### `StarMapFraming.kt`
+
+`app/src/main/java/com/spacetraveler/starmap/StarMapFraming.kt`
+
+> 星图联动要放大的**那一个天文结构**（行星系 / 星系 / 星系团）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 21 | class | `StarMapStructureRef` | star · map · structure · ref · 那一个天文结构 · 一个天文结构 · 行星系 · 星系 · 星系团 · starmap | 星图联动要放大的**那一个天文结构**（行星系 / 星系 / 星系团）。 |
+| 22 | val | `kind` | kind · starmap |  |
+| 23 | val | `pgc` | pgc · starmap |  |
+| 24 | val | `starIndex` | star · index · starmap |  |
+| 28 | class | `StarMapStructureRef.Kind` | kind · 结构层级 · StarMapStructureRef · starmap | 结构层级。 |
+| 60 | object | `StarMapFraming` | star · map · framing · starmap | 把一颗结构放大到刚好占满星图**要用的视半径。 |
+| 122 | fun | `StarMapFraming.clusterRadiusMpc` | cluster · radius · mpc · 边界半径 · 星系团区域 · 由成员星系数反推 · StarMapFraming · starmap | 星系团区域的**边界半径**（Mpc），由成员星系数反推。 |
+| 137 | fun | `StarMapFraming.galaxyExtentMpc` | galaxy · extent · mpc · 一颗星系盘上离 · StarMapFraming · starmap | 这一颗星系盘上离 [fromPointMpc] 最远的点（Mpc，绝对距离）。 |
+| 163 | fun | `StarMapFraming.framingRadiusMpc` | framing · radius · mpc · StarMapFraming · starmap | 把 [structure] 放大到刚好占满星图所需的视半径（Mpc）。 |
+| 202 | fun | `StarMapFraming.describe` | describe · 日志 · 调试读数 · StarMapFraming · starmap | 结构在星图上的中文名（日志 / 调试读数用，不画在画面上）。 |
+
+### `StarMapGesture.kt`
+
+`app/src/main/java/com/spacetraveler/starmap/StarMapGesture.kt`
+
+> 一只手的抓取姿态（**Stage 坐标**，米）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 21 | class | `StarMapHand` | star · map · hand · Stage 坐标 · 坐标 · starmap | 一只手的抓取姿态（**Stage 坐标**，米）。 |
+| 22 | val | `gripHeld` | grip · held · starmap |  |
+| 23 | val | `positionM` | position · starmap |  |
+| 24 | val | `forward` | forward · starmap |  |
+| 25 | val | `up` | starmap |  |
+| 36 | class | `StarMapGestureInput` | star · map · gesture · input · starmap | 某一帧的双手输入 + 星图当前朝向。 |
+| 37 | val | `yawRadians` | yaw · radians · starmap |  |
+| 38 | val | `pitchRadians` | pitch · radians · starmap |  |
+| 39 | val | `left` | left · starmap |  |
+| 40 | val | `right` | right · starmap |  |
+| 49 | class | `StarMapGestureSource` | star · map · gesture · source · 日志 · 读数 · starmap | 这一次手势的来源（日志 / 读数用）。 |
+| 72 | class | `StarMapGestureDelta` | star · map · gesture · delta · starmap | 一帧的手势增量（已换算成 [StarMapControls] 认识的量）。 |
+| 73 | val | `rightM` | right · starmap |  |
+| 74 | val | `upM` | starmap |  |
+| 75 | val | `forwardM` | forward · starmap |  |
+| 76 | val | `yawRadians` | yaw · radians · starmap |  |
+| 77 | val | `pitchRadians` | pitch · radians · starmap |  |
+| 78 | val | `zoomFactor` | zoom · factor · starmap |  |
+| 79 | val | `source` | source · starmap |  |
+| 116 | object | `StarMapGesture` | star · map · gesture · 手柄手势 · 星图操作 · 纯函数 · 依赖 · starmap | 手柄手势 → 星图操作**的纯函数（零 SDK 依赖，可 JVM 测）。 |
+| 155 | fun | `StarMapGesture.resolve` | resolve · StarMapGesture · starmap | 算一帧的手势增量。 |
+| 171 | fun | `StarMapGesture.singleHandDelta` | single · hand · delta · StarMapGesture · starmap |  |
+| 195 | fun | `StarMapGesture.twoHandDelta` | two · hand · delta · StarMapGesture · starmap |  |
+| 231 | fun | `StarMapGesture.deltaOf` | delta · StarMapGesture · starmap |  |
+| 251 | fun | `StarMapGesture.wristYaw` | wrist · yaw · 弧度 · 右分量 · 画面内分量 · StarMapGesture · starmap | 手腕在水平面内的朝向角（弧度）：`atan2(右分量, 画面内分量)`。 |
+| 255 | fun | `StarMapGesture.wristPitch` | wrist · pitch · 弧度 · StarMapGesture · starmap | 手腕的俯仰（弧度）：向上为正。 |
+| 264 | class | `StarMapGesture.ScreenAxes` | screen · axes · 坐标 · StarMapGesture · starmap | 星图内容的三条画面轴（Stage 坐标）。 |
+| 268 | fun | `of` | starmap |  |
+| 286 | fun | `rotate` | rotate · starmap | 把 [vector] 按 `Rx(pitch)·Ry(yaw)` 转过去（与 `ChartRotation.yawPi… |
+
+### `StarMapLinkage.kt`
+
+`app/src/main/java/com/spacetraveler/starmap/StarMapLinkage.kt`
+
+> 联动序列里的一段（词汇表口径：**联动序列** = 最多四段）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `StarMapLinkageStage` | star · map · linkage · stage · 联动序列 · 词汇表口径 · 多四段 · starmap | 联动序列里的一段（词汇表口径：**联动序列** = 最多四段）。 |
+| 56 | class | `StarMapMotion` | star · map · motion · 程序驱动 · 平移 · 不可变 · starmap | 星图的一次**程序驱动**平移 / 放大的进行中状态（不可变，每帧换一个新值）。 |
+| 57 | val | `startView` | start · view · starmap |  |
+| 58 | val | `focusToMpc` | focus · mpc · starmap |  |
+| 59 | val | `radiusToMpc` | radius · mpc · starmap |  |
+| 60 | val | `elapsedSeconds` | elapsed · seconds · starmap |  |
+| 61 | val | `durationSeconds` | duration · seconds · starmap |  |
+| 62 | val | `label` | label · starmap |  |
+| 63 | val | `stage` | stage · starmap |  |
+| 74 | fun | `StarMapMotion.eased` | eased · 两端速度 · StarMapMotion · starmap | 缓动后的进度（smoothstep：两端速度为 0，中段最快）。 |
+| 86 | fun | `StarMapMotion.viewAt` | view · StarMapMotion · starmap | 本帧应当呈现的视角。 |
+| 101 | fun | `StarMapMotion.endView` | end · view · 终点视角 · 精确 · StarMapMotion · starmap | 终点视角（精确），走完那一帧用它落地。 |
+| 110 | fun | `StarMapMotion.advance` | advance · 推进一帧 · StarMapMotion · starmap | 推进一帧。 |
+| 119 | fun | `StarMapMotion.describe` | describe · 一行读数 · 日志 · 段名 · 进度 · 目标视半径 · 标签 · StarMapMotion · starmap | 一行读数（`starmap status` / 日志）：段名 + 进度 + 目标视半径 + 标签。 |
+| 130 | object | `StarMapLinkage` | star · map · linkage · 时间曲线与时长 · 联动 · 纯函数 · starmap | 联动的**时间曲线与时长**（纯函数）。 |
+| 170 | fun | `StarMapLinkage.ease` | ease · 平滑缓动 · StarMapLinkage · starmap | 平滑缓动（smoothstep）：`3t² − 2t³`。 |
+| 185 | fun | `StarMapLinkage.interpolateRadius` | interpolate · radius · StarMapLinkage · starmap | 视半径的对数插值。 |
+| 208 | fun | `StarMapLinkage.zoomOutMotion` | zoom · out · motion · 缩小 · 焦点不动 · 视半径扩大到 · StarMapLinkage · starmap | 只缩小：焦点不动，视半径扩大到 [toRadiusMpc]。 |
+| 240 | fun | `StarMapLinkage.panMotion` | pan · motion · 平移 · 锁定新目标 · StarMapLinkage · starmap | 只平移：锁定新目标时，让瞄准圈平滑地移到目标航点上。 |
+| 265 | fun | `StarMapLinkage.frameMotion` | frame · motion · 平移 · 放大 · 飞船抵达新层级 · StarMapLinkage · starmap | 平移 + 放大：飞船抵达新层级时，把整颗结构放大到刚好占满星图。 |
+
+### `StarMapLinkagePlanner.kt`
+
+`app/src/main/java/com/spacetraveler/starmap/StarMapLinkagePlanner.kt`
+
+> 飞船与下一个星图航点的**公共父结构**（LCA）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `StarMapCommonParent` | star · map · common · parent · 公共父结构 · starmap | 飞船与下一个星图航点的**公共父结构**（LCA）。 |
+| 34 | class | `StarMapLinkageGoal` | star · map · linkage · goal · 目标参数 · 一次联动 · 纯数据 · 不含动画状态 · starmap | 一次联动的**目标参数**（纯数据，不含动画状态）。 |
+| 35 | val | `waypoint` | waypoint · starmap |  |
+| 36 | val | `zoomOutRadiusMpc` | zoom · out · radius · mpc · starmap |  |
+| 37 | val | `frameRadiusMpc` | frame · radius · mpc · starmap |  |
+| 38 | val | `label` | label · starmap |  |
+| 59 | object | `StarMapLinkagePlanner` | star · map · linkage · planner · 纯逻辑 · 联动序列 · 依赖 · starmap | 联动序列的**纯逻辑**（零 SDK 依赖，可 JVM 测）。 |
+| 97 | fun | `StarMapLinkagePlanner.crossClusterFitPerDistance` | cross · cluster · fit · per · distance · 视半径 · 飞船 · 目标 · 比值 · StarMapLinkagePlanner | 飞船标志贴着模型边界时，视半径与 `\|飞船 − 目标\|` 的比值。 |
+| 107 | fun | `StarMapLinkagePlanner.crossClusterFitRadiusMpc` | cross · cluster · fit · radius · mpc · 跨团取景半径 · StarMapLinkagePlanner · starmap | 跨团取景半径：要求"飞船标志与目标同时可见，标志贴在显示边缘"。 |
+| 119 | fun | `StarMapLinkagePlanner.structureOfLocation` | structure · location · 最深的一个星图结构 · 行星系 · 星系 · StarMapLinkagePlanner · starmap | 飞船所在层级里**最深的一个星图结构**（行星系 → 星系 → 团，取第一个能解析的）。 |
+| 136 | fun | `StarMapLinkagePlanner.commonParentOf` | common · parent · 公共父结构 · StarMapLinkagePlanner · starmap | 公共父结构：起点与下一站在星表里从哪一层开始分叉。 |
+| 161 | fun | `StarMapLinkagePlanner.zoomOutRadiusMpc` | zoom · out · radius · mpc · 焦点不动 · 张开视野 · StarMapLinkagePlanner · starmap | 缩小段的目标视半径（焦点不动，只张开视野）。 |
+| 202 | fun | `StarMapLinkagePlanner.frameRadiusMpc` | frame · radius · mpc · StarMapLinkagePlanner · starmap | 取景段的终点视半径。 |
+| 228 | fun | `StarMapLinkagePlanner.needsZoomOut` | needs · zoom · out · StarMapLinkagePlanner · starmap | 当前尺度是否比需要的父结构更细（= 要先缩小）。 |
+| 241 | fun | `StarMapLinkagePlanner.stagesOf` | stages · 段列表 · 一轮联动 · 按播放顺序 · 跳过 · StarMapLinkagePlanner · starmap | 这一轮联动的**段列表**（按播放顺序，可被跳过 / 合并）。 |
+| 267 | fun | `StarMapLinkagePlanner.motionFor` | motion · for · 播什么 · StarMapLinkagePlanner · starmap | 某一段此刻该不该播、播什么。 |
+| 311 | fun | `StarMapLinkagePlanner.labelOf` | label · 日志 · 缩小 · 一航点 · 行星系 · StarMapLinkagePlanner · starmap | 日志 / 读数里的一段说明：`缩小 → 下一航点（行星系）`。 |
 
 ### `StarMapLock.kt`
 
@@ -10075,9 +10745,9 @@
 | 438 | fun | `StarMapPointCloud.systemCloud` | system · cloud · 行星系取景 · 恒星 · 行星 · 单星 · StarMapPointCloud · starmap | 行星系取景：恒星、行星，以及单星 / 双星的圆轨道。 |
 | 461 | fun | `StarMapPointCloud.systemCloud` | system · cloud · StarMapPointCloud · starmap | 把一颗已经确定的行星系画成沙盘点云。 |
 | 500 | fun | `StarMapPointCloud.orbitLinks` | orbit · links · StarMapPointCloud · starmap | 单星和双星的圆轨道，每条 72 段。 |
-| 555 | fun | `StarMapPointCloud.thin` | thin · StarMapPointCloud · starmap | 按稳定哈希等概率抽稀到 [budget] 个。 |
-| 561 | fun | `StarMapPointCloud.linkSegments` | link · segments · StarMapPointCloud · starmap | 抽稀后的连线：两端都落在边界里才画。 |
-| 594 | class | `StarMapPointCloud.LinkSegments` | link · segments · StarMapPointCloud · starmap | 连线顶点缓冲与其条数。 |
+| 578 | fun | `StarMapPointCloud.thin` | thin · 抽稀 · StarMapPointCloud · starmap | 抽稀。 |
+| 586 | fun | `StarMapPointCloud.linkSegments` | link · segments · StarMapPointCloud · starmap | 抽稀后的连线：两端都落在边界里才画。 |
+| 619 | class | `StarMapPointCloud.LinkSegments` | link · segments · StarMapPointCloud · starmap | 连线顶点缓冲与其条数。 |
 
 ### `StarMapRadarFace.kt`
 
@@ -10105,35 +10775,35 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 30 | object | `StarMapSandbox` | star · map · sandbox · 几何与姿态 · starmap | 舱内那张全息沙盘的**几何与姿态**。 |
-| 129 | fun | `StarMapSandbox.mpcPerSandboxMeter` | mpc · per · sandbox · meter · 开局尺度 · StarMapSandbox · starmap | 1 沙盘米对应多少 Mpc（开局尺度下）。 |
-| 133 | fun | `StarMapSandbox.sandboxMetersPerMpc` | sandbox · meters · per · mpc · 多少沙盘米 · 开局尺度 · StarMapSandbox · starmap | 1 Mpc 对应多少沙盘米（开局尺度下）。 |
-| 142 | fun | `StarMapSandbox.sandboxPositionM` | sandbox · position · 含当前放大倍数 · 世界点 · StarMapSandbox · starmap | 世界点 → 相对沙盘中心的位移（米），**含当前放大倍数**。 |
-| 155 | fun | `StarMapSandbox.localPointM` | local · point · 重建那一刻的焦点 · StarMapSandbox · starmap | 顶点重建时用的局部坐标（米）：相对**重建那一刻的焦点**，已乘放大倍数。 |
-| 166 | fun | `StarMapSandbox.contentOffsetM` | content · offset · StarMapSandbox · starmap | 点云实体的平移量（米）：把"建在旧焦点上的顶点"搬回当前焦点下。 |
-| 177 | fun | `StarMapSandbox.worldLengthMpc` | world · length · mpc · 屏幕 · 沙盘 · 一个长度 · 换算成世界长度 · StarMapSandbox · starmap | 屏幕（沙盘）上的一个长度，换算成世界长度（Mpc）。 |
-| 195 | class | `ChartRotation` | chart · rotation · 世界坐标 → 沙盘显示 · 世界坐标 · 沙盘显示 · 旋转 · starmap | 沙盘内容的姿态：**世界坐标 → 沙盘显示**的旋转。 |
-| 196 | val | `x` | starmap |  |
-| 197 | val | `y` | starmap |  |
-| 198 | val | `z` | starmap |  |
-| 199 | val | `w` | starmap |  |
-| 203 | fun | `ChartRotation.rotate` | rotate · 旋转一个向量 · ChartRotation · starmap | 旋转一个向量（`this · v · this⁻¹`）。 |
-| 230 | fun | `rotationStale` | rotation · stale · starmap | 偏航或俯仰相对上次上传变了大约 3°，光点法线就要重算。 |
-| 258 | fun | `yawPitch` | yaw · pitch · 由偏航 · 俯仰构造内容旋转 · starmap | 由偏航 + 俯仰构造内容旋转：`R = Rx(pitch) · Ry(yaw)`。 |
-| 268 | fun | `ChartRotation.times` | times · 四元数乘法 · 自己 · ChartRotation · starmap | 四元数乘法：先应用 [other]，再应用自己（`this · other`）。 |
-| 284 | class | `StarMapScenePose` | star · map · scene · pose · 容摆放 · 实体位置 · 旋转 · starmap | 沙盘上的一帧"内容摆放"：实体位置、旋转，以及"顶点是按哪个放大倍数建的"。 |
-| 285 | val | `offsetM` | offset · starmap |  |
-| 286 | val | `rotation` | rotation · starmap |  |
-| 287 | val | `buildZoom` | build · zoom · starmap |  |
-| 288 | val | `transientScale` | transient · scale · starmap |  |
-| 299 | fun | `of` | 放大倍数 · starmap | 由当前视角与"顶点重建时的焦点 + 放大倍数"算出这一帧的摆放。 |
-| 318 | fun | `dotEntityScale` | dot · entity · scale · starmap | 光点与体积雾实体的缩放。 |
-| 323 | class | `ShipMarkerStyle` | ship · marker · style · 求原文第 · starmap | 飞船位置标记在沙盘上的三种样子（需求原文第 3、5 条）。 |
-| 348 | class | `ShipMarker` | ship · marker · starmap | 飞船位置标记这一帧的样子。 |
-| 349 | val | `style` | style · starmap |  |
-| 350 | val | `positionM` | position · starmap |  |
-| 351 | val | `radiusM` | radius · starmap |  |
-| 352 | val | `ageSeconds` | age · seconds · starmap |  |
-| 378 | fun | `shipMarkerOf` | ship · marker · 算出标记 · starmap | 由"飞船的世界位置 + 当前视角 + 是否在途中"算出标记。 |
+| 147 | fun | `StarMapSandbox.mpcPerSandboxMeter` | mpc · per · sandbox · meter · 开局尺度 · StarMapSandbox · starmap | 1 沙盘米对应多少 Mpc（开局尺度下）。 |
+| 151 | fun | `StarMapSandbox.sandboxMetersPerMpc` | sandbox · meters · per · mpc · 多少沙盘米 · 开局尺度 · StarMapSandbox · starmap | 1 Mpc 对应多少沙盘米（开局尺度下）。 |
+| 160 | fun | `StarMapSandbox.sandboxPositionM` | sandbox · position · 含当前放大倍数 · 世界点 · StarMapSandbox · starmap | 世界点 → 相对沙盘中心的位移（米），**含当前放大倍数**。 |
+| 173 | fun | `StarMapSandbox.localPointM` | local · point · 重建那一刻的焦点 · StarMapSandbox · starmap | 顶点重建时用的局部坐标（米）：相对**重建那一刻的焦点**，已乘放大倍数。 |
+| 184 | fun | `StarMapSandbox.contentOffsetM` | content · offset · StarMapSandbox · starmap | 点云实体的平移量（米）：把"建在旧焦点上的顶点"搬回当前焦点下。 |
+| 195 | fun | `StarMapSandbox.worldLengthMpc` | world · length · mpc · 屏幕 · 沙盘 · 一个长度 · 换算成世界长度 · StarMapSandbox · starmap | 屏幕（沙盘）上的一个长度，换算成世界长度（Mpc）。 |
+| 213 | class | `ChartRotation` | chart · rotation · 世界坐标 → 沙盘显示 · 世界坐标 · 沙盘显示 · 旋转 · starmap | 沙盘内容的姿态：**世界坐标 → 沙盘显示**的旋转。 |
+| 214 | val | `x` | starmap |  |
+| 215 | val | `y` | starmap |  |
+| 216 | val | `z` | starmap |  |
+| 217 | val | `w` | starmap |  |
+| 221 | fun | `ChartRotation.rotate` | rotate · 旋转一个向量 · ChartRotation · starmap | 旋转一个向量（`this · v · this⁻¹`）。 |
+| 248 | fun | `rotationStale` | rotation · stale · starmap | 偏航或俯仰相对上次上传变了大约 3°，光点法线就要重算。 |
+| 276 | fun | `yawPitch` | yaw · pitch · 由偏航 · 俯仰构造内容旋转 · starmap | 由偏航 + 俯仰构造内容旋转：`R = Rx(pitch) · Ry(yaw)`。 |
+| 286 | fun | `ChartRotation.times` | times · 四元数乘法 · 自己 · ChartRotation · starmap | 四元数乘法：先应用 [other]，再应用自己（`this · other`）。 |
+| 302 | class | `StarMapScenePose` | star · map · scene · pose · 容摆放 · 实体位置 · 旋转 · starmap | 沙盘上的一帧"内容摆放"：实体位置、旋转，以及"顶点是按哪个放大倍数建的"。 |
+| 303 | val | `offsetM` | offset · starmap |  |
+| 304 | val | `rotation` | rotation · starmap |  |
+| 305 | val | `buildZoom` | build · zoom · starmap |  |
+| 306 | val | `transientScale` | transient · scale · starmap |  |
+| 317 | fun | `of` | 放大倍数 · starmap | 由当前视角与"顶点重建时的焦点 + 放大倍数"算出这一帧的摆放。 |
+| 336 | fun | `dotEntityScale` | dot · entity · scale · starmap | 光点与体积雾实体的缩放。 |
+| 341 | class | `ShipMarkerStyle` | ship · marker · style · 求原文第 · starmap | 飞船位置标记在沙盘上的三种样子（需求原文第 3、5 条）。 |
+| 366 | class | `ShipMarker` | ship · marker · starmap | 飞船位置标记这一帧的样子。 |
+| 367 | val | `style` | style · starmap |  |
+| 368 | val | `positionM` | position · starmap |  |
+| 369 | val | `radiusM` | radius · starmap |  |
+| 370 | val | `ageSeconds` | age · seconds · starmap |  |
+| 396 | fun | `shipMarkerOf` | ship · marker · 算出标记 · starmap | 由"飞船的世界位置 + 当前视角 + 是否在途中"算出标记。 |
 
 ### `StarMapScale.kt`
 
@@ -10251,7 +10921,8 @@
 | 159 | fun | `StarMapTargets.systemIdOf` | system · 行星系 · StarMapTargets · starmap | 行星系的 id。 |
 | 175 | fun | `StarMapTargets.pgcOf` | pgc · 星图目标 · StarMapTargets · starmap | 星图目标 id → 它所属的星系群 PGC（2026-11-16，按需补表用）。 |
 | 198 | fun | `StarMapTargets.positionOf` | position · 星图位置 · StarMapTargets · starmap | id → 星图位置（Mpc）。 |
-| 226 | fun | `StarMapTargets.positionOfLocation` | position · location · 行星系 → 星系 → 星系团 · 星图位置 · 行星系 · 星系 · 星系团 · 依次尝试 · StarMapTargets · starmap | 飞船所在层级 → 星图位置（Mpc）：按**行星系 → 星系 → 星系团**依次尝试，取第一个能解析的。 |
+| 225 | fun | `StarMapTargets.structureOf` | structure · 那一级结构 · 一级结构 · 星图联动 · StarMapTargets · starmap | id → 它指向的**那一级结构**（2026-11-27，星图联动用）。 |
+| 257 | fun | `StarMapTargets.positionOfLocation` | position · location · 行星系 → 星系 → 星系团 · 星图位置 · 行星系 · 星系 · 星系团 · 依次尝试 · StarMapTargets · starmap | 飞船所在层级 → 星图位置（Mpc）：按**行星系 → 星系 → 星系团**依次尝试，取第一个能解析的。 |
 
 ### `StarMapTierMarks.kt`
 
@@ -10291,11 +10962,12 @@
 | 37 | fun | `StarMapView.cmbOpacity` | cmb · opacity · 不画 · StarMapView · starmap | 微波背景壳的不透明度（0 = 不画）。 |
 | 48 | fun | `StarMapView.zoomedBy` | zoomed · 缩放一格 · StarMapView · starmap | 缩放一格。 |
 | 66 | fun | `StarMapView.panned` | panned · 平移焦点 · StarMapView · starmap | 沿画面的右、上、前平移焦点。 |
-| 82 | fun | `StarMapView.orbited` | orbited · 绕焦点转动 · StarMapView · starmap | 绕焦点转动。 |
-| 92 | fun | `StarMapView.centeredOn` | centered · 视半径不变 · 定位飞船 · StarMapView · starmap | 平移焦点到指定世界点，**视半径不变**（"定位飞船"用）。 |
-| 95 | fun | `StarMapView.eyeMpc` | eye · mpc · 眼睛位置 · StarMapView · starmap | 眼睛位置（Mpc）。 |
-| 134 | fun | `formatMegaparsecs` | format · megaparsecs · 距离文字 · starmap | 距离文字（Mpc）。 |
-| 148 | class | `StarMapLevel` | star · map · level · 词汇表口径 · 观测宇宙 · 星系 · 行星系 · starmap | 星图当前展示的层级（词汇表口径：可观测宇宙 / 星系 / 行星系）。 |
+| 83 | fun | `StarMapView.zoomedByFactor` | zoomed · factor · 倍率 · 缩放 · 连续量 · StarMapView · starmap | 按**倍率**缩放（连续量，供手柄捏合与联动使用）。 |
+| 101 | fun | `StarMapView.orbited` | orbited · 绕瞄准圈转 · StarMapView · starmap | 绕瞄准圈转。 |
+| 111 | fun | `StarMapView.centeredOn` | centered · 视半径不变 · 定位飞船 · StarMapView · starmap | 平移焦点到指定世界点，**视半径不变**（"定位飞船"用）。 |
+| 114 | fun | `StarMapView.eyeMpc` | eye · mpc · 眼睛位置 · StarMapView · starmap | 眼睛位置（Mpc）。 |
+| 153 | fun | `formatMegaparsecs` | format · megaparsecs · 距离文字 · starmap | 距离文字（Mpc）。 |
+| 167 | class | `StarMapLevel` | star · map · level · 词汇表口径 · 观测宇宙 · 星系 · 行星系 · starmap | 星图当前展示的层级（词汇表口径：可观测宇宙 / 星系 / 行星系）。 |
 
 ### `StarMapVolumeFog.kt`
 
@@ -10319,6 +10991,65 @@
 | 116 | fun | `GpuVolumeFog.march` | march · 沿一条视线积分 · GpuVolumeFog · starmap | 沿一条视线积分。 |
 | 157 | object | `GpuVolumeFogShader` | gpu · volume · fog · shader · 导出 · starmap | 真机着色器还没从 Spatial Editor 导出。 |
 | 171 | fun | `GpuVolumeFogShader.cloud` | cloud · GpuVolumeFogShader · starmap | 真机版的网格。 |
+
+### `StarMapWaypoints.kt`
+
+`app/src/main/java/com/spacetraveler/starmap/StarMapWaypoints.kt`
+
+> 航点在星图上的层级（与 [StarMapStructureRef.Kind] 一一对应，只是多了"链"的顺序语义）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 11 | class | `StarMapWaypointTier` | star · map · waypoint · tier · 一一 · 顺序语义 · starmap | 航点在星图上的层级（与 [StarMapStructureRef.Kind] 一一对应，只是多了"链"的顺序语义）。 |
+| 33 | class | `StarMapWaypoint` | star · map · waypoint · 预设航点 · starmap | 锁定目标推出来的一个**预设航点**（= 落点链上的一站）。 |
+| 34 | val | `id` | starmap |  |
+| 35 | val | `tier` | tier · starmap |  |
+| 36 | val | `worldMpc` | world · mpc · starmap |  |
+| 50 | class | `StarMapWaypointDot` | star · map · waypoint · dot · starmap | 星图上的一个航点光点（可能由多个航点折叠而成）。 |
+| 51 | val | `id` | starmap |  |
+| 52 | val | `tier` | tier · starmap |  |
+| 53 | val | `worldMpc` | world · mpc · starmap |  |
+| 54 | val | `memberIds` | member · ids · starmap |  |
+| 55 | val | `aimed` | aimed · starmap |  |
+| 56 | val | `insideModel` | inside · model · starmap |  |
+| 57 | val | `positionM` | position · starmap |  |
+| 76 | class | `StarMapWaypointSegment` | star · map · waypoint · segment · starmap | 两个显示中的航点之间的一段绿色细虚线。 |
+| 77 | val | `fromId` | from · starmap |  |
+| 78 | val | `toId` | starmap |  |
+| 79 | val | `fromM` | from · starmap |  |
+| 80 | val | `toM` | starmap |  |
+| 81 | val | `clipped` | clipped · starmap |  |
+| 96 | class | `StarMapShipLinkTone` | star · map · ship · link · tone · 不含 SDK 颜色类型 · 纯数据 · 不含 · 颜色类型 · 钉死 | 起点段的配色档（纯数据，**不含 SDK 颜色类型**，所以能在 JVM 上钉死）。 |
+| 97 | val | `red` | red · starmap |  |
+| 98 | val | `green` | green · starmap |  |
+| 99 | val | `blue` | blue · starmap |  |
+| 120 | class | `StarMapShipLink` | star · map · ship · link · 起点段 · 飞船标志 · 一个星图航点 · 一段虚线 · 规格 · starmap | 起点段：`[飞船标志] → 下一个星图航点` 的那一段虚线（规格 §6.5 / R15）。 |
+| 121 | val | `fromM` | from · starmap |  |
+| 122 | val | `toM` | starmap |  |
+| 123 | val | `clipped` | clipped · starmap |  |
+| 124 | val | `tone` | tone · starmap |  |
+| 145 | class | `StarMapFoldRadii` | star · map · fold · radii · 当前链上那个结构自己的取景半径 · 规格 · starmap | 三对折叠阈值（Mpc）：每一对都取自**当前链上那个结构自己的取景半径**（规格 §6.2）。 |
+| 146 | val | `clusterMpc` | cluster · mpc · starmap |  |
+| 147 | val | `galaxyMpc` | galaxy · mpc · starmap |  |
+| 148 | val | `systemMpc` | system · mpc · starmap |  |
+| 172 | class | `StarMapWaypointLayout` | star · map · waypoint · layout · 虚线 · starmap | 一帧的航点布局（点 + 虚线）。 |
+| 173 | val | `dots` | dots · starmap |  |
+| 174 | val | `segments` | segments · starmap |  |
+| 175 | val | `nextWaypointId` | next · waypoint · starmap |  |
+| 176 | val | `spread` | spread · starmap |  |
+| 177 | val | `shipLink` | ship · link · starmap |  |
+| 209 | object | `StarMapWaypoints` | star · map · waypoints · 锁定目标 · 星图航点层 · 纯逻辑 · 依赖 · starmap | 锁定目标 → 星图航点层**的纯逻辑（零 SDK 依赖，可 JVM 测）。 |
+| 220 | fun | `StarMapWaypoints.chainOf` | chain · 锁定目标 · 落点链 · 星系 · 行星系 · StarMapWaypoints · starmap | 锁定目标 → 落点链（团 → 星系 → 行星系）。 |
+| 262 | fun | `StarMapWaypoints.nextIndex` | next · index · 一个航点 · StarMapWaypoints · starmap | 下一个航点（瞄准圈要指的那一站）。 |
+| 283 | fun | `StarMapWaypoints.retainedChain` | retained · chain · StarMapWaypoints · starmap | 这一帧该画哪一条链。 |
+| 304 | fun | `StarMapWaypoints.spreadAt` | spread · 折叠展开度 · 由视半径决定 · StarMapWaypoints · starmap | 折叠展开度（0–1，由视半径决定）。 |
+| 314 | fun | `StarMapWaypoints.spreadAt` | spread · 折叠展开度 · StarMapWaypoints · starmap | 折叠展开度（0–1）：按"这一站与它的祖先"那一对的阈值算。 |
+| 356 | fun | `StarMapWaypoints.foldRadiiOf` | fold · radii · StarMapWaypoints · starmap | 按当前链算三对折叠阈值（Mpc）。 |
+| 405 | fun | `StarMapWaypoints.layout` | layout · StarMapWaypoints · starmap | 算一帧的布局。 |
+| 484 | fun | `StarMapWaypoints.buildShipLink` | build · ship · link · 起点段 · 飞船标志 · StarMapWaypoints · starmap | 起点段：`飞船标志 → 被瞄准的那个显示点`。 |
+| 514 | fun | `StarMapWaypoints.ancestorOf` | ancestor · 不折 · StarMapWaypoints · starmap | 某一站当前该折到链上的哪一站（`null` = 不折）。 |
+| 532 | fun | `StarMapWaypoints.buildSegments` | build · segments · 按模型边界球裁剪 · StarMapWaypoints · starmap | 相邻显示点之间连线，按模型边界球裁剪。 |
+| 558 | fun | `StarMapWaypoints.clipSegmentToSphere` | clip · segment · sphere · 线段 · 裁到 · 半径 · StarMapWaypoints · starmap | 把线段 `a → b` 裁到"以原点为心、半径 [radiusM] 的球"里。 |
 
 ### `ChartCatalogTest.kt`（测试）
 
@@ -10391,6 +11122,61 @@
 | --- | --- | --- | --- | --- |
 | 14 | class | `StarMapBuildPacerTest` | star · map · build · pacer · test · starmap | [StarMapBuildPacer] 的锁。 |
 
+### `StarMapBuildTicketTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/starmap/StarMapBuildTicketTest.kt`
+
+> [StarMapBuildTicket] 的不变式。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `StarMapBuildTicketTest` | star · map · build · ticket · test · 不变式 · starmap | [StarMapBuildTicket] 的不变式。 |
+
+### `StarMapFramingTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/starmap/StarMapFramingTest.kt`
+
+> 联动取景半径（纯函数）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `StarMapFramingTest` | star · map · framing · test · 联动取景半径 · 纯函数 · starmap | 联动取景半径（纯函数）。 |
+
+### `StarMapGestureTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/starmap/StarMapGestureTest.kt`
+
+> 手柄握持手势 → 星图操作（纯函数）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `StarMapGestureTest` | star · map · gesture · test · 手柄握持手势 · 星图操作 · 纯函数 · starmap | 手柄握持手势 → 星图操作（纯函数）。 |
+| 21 | fun | `StarMapGestureTest.hand` | hand · StarMapGestureTest · starmap |  |
+| 34 | fun | `StarMapGestureTest.input` | input · StarMapGestureTest · starmap |  |
+
+### `StarMapLinkagePlannerTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/starmap/StarMapLinkagePlannerTest.kt`
+
+> 联动序列的**纯逻辑**（ADR-0028 D2）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `StarMapLinkagePlannerTest` | star · map · linkage · planner · test · 纯逻辑 · 联动序列 · starmap | 联动序列的**纯逻辑**（ADR-0028 D2）。 |
+| 32 | fun | `StarMapLinkagePlannerTest.viewOn` | view · StarMapLinkagePlannerTest · starmap |  |
+| 39 | fun | `StarMapLinkagePlannerTest.waypointOfCluster` | waypoint · cluster · StarMapLinkagePlannerTest · starmap |  |
+| 45 | fun | `StarMapLinkagePlannerTest.waypointOfSystem` | waypoint · system · StarMapLinkagePlannerTest · starmap |  |
+
+### `StarMapLinkageTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/starmap/StarMapLinkageTest.kt`
+
+> 星图联动的时间曲线（纯函数）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `StarMapLinkageTest` | star · map · linkage · test · 纯函数 · starmap | 星图联动的时间曲线（纯函数）。 |
+
 ### `StarMapMaterialLatchTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/starmap/StarMapMaterialLatchTest.kt`
@@ -10420,13 +11206,13 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 20 | class | `StarMapPointCloudTest` | star · map · point · cloud · test · starmap | 光点送进透明材质之前的色相与覆盖度。 |
-| 247 | fun | `StarMapPointCloudTest.gap` | gap · StarMapPointCloudTest · starmap | 两颗光点在沙盘上的距离（米）。 |
-| 254 | fun | `StarMapPointCloudTest.assertChroma` | assert · chroma · StarMapPointCloudTest · starmap |  |
-| 347 | fun | `StarMapPointCloudTest.outerSample` | outer · sample · 一个类星体 · StarMapPointCloudTest · starmap | 一个类星体在 10000 Mpc，唯一够亮的延续格在立方体远角。 |
-| 364 | fun | `StarMapPointCloudTest.pointLength` | point · length · 点云里第 · StarMapPointCloudTest · starmap | 点云里第 [index] 个点到沙盘原点的距离（米）。 |
-| 372 | fun | `StarMapPointCloudTest.pointLengthMpc` | point · length · mpc · StarMapPointCloudTest · starmap | 抽样数组第一点到原点的距离（Mpc）。 |
-| 383 | fun | `StarMapPointCloudTest.innerAndOuterFog` | inner · and · outer · fog · 格子 · 半宽 · StarMapPointCloudTest · starmap | 4³ 格子、半宽 2000 Mpc。 |
+| 21 | class | `StarMapPointCloudTest` | star · map · point · cloud · test · starmap | 光点送进透明材质之前的色相与覆盖度。 |
+| 248 | fun | `StarMapPointCloudTest.gap` | gap · StarMapPointCloudTest · starmap | 两颗光点在沙盘上的距离（米）。 |
+| 255 | fun | `StarMapPointCloudTest.assertChroma` | assert · chroma · StarMapPointCloudTest · starmap |  |
+| 348 | fun | `StarMapPointCloudTest.outerSample` | outer · sample · 一个类星体 · StarMapPointCloudTest · starmap | 一个类星体在 10000 Mpc，唯一够亮的延续格在立方体远角。 |
+| 365 | fun | `StarMapPointCloudTest.pointLength` | point · length · 点云里第 · StarMapPointCloudTest · starmap | 点云里第 [index] 个点到沙盘原点的距离（米）。 |
+| 373 | fun | `StarMapPointCloudTest.pointLengthMpc` | point · length · mpc · StarMapPointCloudTest · starmap | 抽样数组第一点到原点的距离（Mpc）。 |
+| 402 | fun | `StarMapPointCloudTest.innerAndOuterFog` | inner · and · outer · fog · 格子 · 半宽 · StarMapPointCloudTest · starmap | 4³ 格子、半宽 2000 Mpc。 |
 
 ### `StarMapRadarFaceTest.kt`（测试）
 
@@ -10452,9 +11238,9 @@
 | 19 | class | `StarMapSandboxTest` | star · map · sandbox · test · 坐标变换 · 飞船标记 · 交互状态机 · starmap | 全息沙盘的纯逻辑：坐标变换、点云预算与剔除、飞船标记、交互状态机。 |
 | 26 | fun | `StarMapSandboxTest.noticeText` | notice · text · 日志 · 调试回执 · StarMapSandboxTest · starmap | 提示的中文那一份（日志 / 调试回执 / 中文界面都用它）。 |
 | 287 | fun | `StarMapSandboxTest.shiftedShellView` | shifted · shell · view · 壳半透明视图 · 开局姿势平移 · StarMapSandboxTest · starmap | 壳半透明视图：开局姿势平移 2 Mpc。 |
-| 502 | fun | `StarMapSandboxTest.assertVectorEquals` | assert · vector · equals · 断言两个 · 逐分量接近 · StarMapSandboxTest · starmap | 断言两个 `ChartVector` 逐分量接近。 |
-| 516 | fun | `StarMapSandboxTest.syntheticCatalog` | synthetic · catalog · 比真表小得多 · 位置 · 成员数 · 近邻连线 · StarMapSandboxTest · starmap | 一份合成的星系群表：比真表小得多，但结构一致（位置 / 成员数 / 近邻连线）。 |
-| 519 | fun | `nextDouble` | next · double · starmap |  |
+| 507 | fun | `StarMapSandboxTest.assertVectorEquals` | assert · vector · equals · 断言两个 · 逐分量接近 · StarMapSandboxTest · starmap | 断言两个 `ChartVector` 逐分量接近。 |
+| 521 | fun | `StarMapSandboxTest.syntheticCatalog` | synthetic · catalog · 比真表小得多 · 位置 · 成员数 · 近邻连线 · StarMapSandboxTest · starmap | 一份合成的星系群表：比真表小得多，但结构一致（位置 / 成员数 / 近邻连线）。 |
+| 524 | fun | `nextDouble` | next · double · starmap |  |
 
 ### `StarMapScaleTest.kt`（测试）
 
@@ -10533,7 +11319,19 @@
 | 126 | fun | `StarMapVolumeFogTest.spiralPgc` | spiral · pgc · 抽到旋涡 · StarMapVolumeFogTest · starmap | 抽到旋涡（蓝高于红）的一个 PGC。 |
 | 132 | fun | `StarMapVolumeFogTest.fogVolume` | fog · volume · 密度格 · 半宽 · StarMapVolumeFogTest · starmap | 4³ 密度格、半宽 2000 Mpc。 |
 
-## `surface`（151 文件 · 1234 声明）
+### `StarMapWaypointsTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/starmap/StarMapWaypointsTest.kt`
+
+> 锁定目标 → 星图航点层（纯逻辑）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 18 | class | `StarMapWaypointsTest` | star · map · waypoints · test · 锁定目标 · 星图航点层 · 纯逻辑 · starmap | 锁定目标 → 星图航点层（纯逻辑）。 |
+| 29 | fun | `StarMapWaypointsTest.targetOf` | target · StarMapWaypointsTest · starmap |  |
+| 41 | fun | `StarMapWaypointsTest.viewOn` | view · StarMapWaypointsTest · starmap |  |
+
+## `surface`（154 文件 · 1225 声明）
 
 ### `AtmosphereDomeMesh.kt`
 
@@ -10656,8 +11454,8 @@
 | --- | --- | --- | --- | --- |
 | 32 | object | `EarthAlbedoTexture` | earth · albedo · texture · 能写进材质参数 · 变成一张 · 写进材质参数 · 贴图 · surface | 把 `assets/earth/albedo_4096.png` 变成一张**能写进材质参数**的贴图（P2-B4 /… |
 | 48 | fun | `EarthAlbedoTexture.texture` | texture · 反照率贴图 · EarthAlbedoTexture · surface | 取（必要时先建）反照率贴图。 |
-| 76 | fun | `EarthAlbedoTexture.clear` | clear · 清掉缓存 · 调试 · EarthAlbedoTexture · surface | 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 |
-| 96 | fun | `EarthAlbedoTexture.decode` | decode · 解码反照率图 · EarthAlbedoTexture · surface | 解码反照率图（`inSampleSize = 2` → 2048×1024）。 |
+| 86 | fun | `EarthAlbedoTexture.clear` | clear · 清掉缓存 · 调试 · EarthAlbedoTexture · surface | 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 |
+| 106 | fun | `EarthAlbedoTexture.decode` | decode · 解码反照率图 · EarthAlbedoTexture · surface | 解码反照率图（`inSampleSize = 2` → 2048×1024）。 |
 
 ### `EarthDemTexture.kt`
 
@@ -10669,9 +11467,9 @@
 | --- | --- | --- | --- | --- |
 | 31 | object | `EarthDemTexture` | earth · dem · texture · 能写进材质参数 · 变成一张 · 写进材质参数 · 贴图 · surface | 把 `assets/earth/height_2048.png` 变成一张**能写进材质参数**的贴图（ADR-002… |
 | 47 | fun | `EarthDemTexture.texture` | texture · 贴图 · EarthDemTexture · surface | 取（必要时先建）DEM 贴图。 |
-| 77 | fun | `EarthDemTexture.clear` | clear · 清掉缓存 · 调试 · EarthDemTexture · surface | 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 |
-| 84 | fun | `EarthDemTexture.decode` | decode · 解码高程图 · 灰度 · 解成 · 三通道相同 · 着色器取 · EarthDemTexture · surface | 解码高程图：灰度 PNG 解成 ARGB 后三通道相同，着色器取 `.r` 即可。 |
-| 101 | fun | `EarthDemTexture.rampBitmap` | ramp · bitmap · 标定 · 级水平斜坡 · 列灰度 · EarthDemTexture · surface | 标定用的 256 级水平斜坡（见 [DEBUG_DEM_RAMP]）：第 x 列灰度 = x，所有行相同。 |
+| 89 | fun | `EarthDemTexture.clear` | clear · 清掉缓存 · 调试 · EarthDemTexture · surface | 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 |
+| 96 | fun | `EarthDemTexture.decode` | decode · 解码高程图 · 灰度 · 解成 · 三通道相同 · 着色器取 · EarthDemTexture · surface | 解码高程图：灰度 PNG 解成 ARGB 后三通道相同，着色器取 `.r` 即可。 |
+| 113 | fun | `EarthDemTexture.rampBitmap` | ramp · bitmap · 标定 · 级水平斜坡 · 列灰度 · EarthDemTexture · surface | 标定用的 256 级水平斜坡（见 [DEBUG_DEM_RAMP]）：第 x 列灰度 = x，所有行相同。 |
 
 ### `EarthSkinLoader.kt`
 
@@ -10767,40 +11565,43 @@
 | 81 | val | `albedoTextureProvider` | albedo · texture · provider · 不绑 · 继续采占位斜 · surface | 真实反照率贴图来源（P2-B4 / Gap 17b）：`null` = 不绑，`AlbedoImage` 继续采占位斜… |
 | 90 | val | `carrier` | carrier · 载体形状 · 窗面矩形 · 曲壳带 · 天球圆面 · 部观察视角 · surface | 载体形状：窗面矩形（T2 曲壳带）或天球圆面（T1/T0 外部观察视角，ADR-0026）。 |
 | 92 | val | `entityName` | entity · name · 实体名 · surface | 实体名（从实体列表里一眼认出是哪颗天体的圆面）。 |
-| 210 | fun | `PlanetSurfaceShaderSurface.debugStateText` | debug · state · text · 实际 ECS 状态 · 一块 · 窗面 · 实际 · 状态 · 读数 · PlanetSurfaceShaderSurface | 一块 GPU 窗面的**实际 ECS 状态**（`surface gpu status` 读数用）。 |
-| 235 | fun | `PlanetSurfaceShaderSurface.describe3` | describe3 · 三行读数 · 日志 · 调试 · PlanetSurfaceShaderSurface · surface | `Vector3` 三行读数（日志 / 调试用）。 |
-| 245 | fun | `PlanetSurfaceShaderSurface.show` | show · 覆盖 · 一块 · PlanetSurfaceShaderSurface · surface | 建出窗面并挂进场景（**覆盖**之前那一块）。 |
-| 315 | fun | `PlanetSurfaceShaderSurface.apply` | apply · 写一份新参数 · PlanetSurfaceShaderSurface · surface | 写一份新参数（不重建网格与实体）。 |
-| 331 | fun | `PlanetSurfaceShaderSurface.setLimbHaloEnabled` | set · limb · halo · enabled · 光晕总开关 · PlanetSurfaceShaderSurface · surface | 光晕总开关（`surface gpu halo on\|off`）。 |
-| 358 | fun | `PlanetSurfaceShaderSurface.placeAt` | place · 真实位姿 · 摆位 · 窗面放到窗 · 位置 · 三轴 · 尺寸 · 记下眼睛位置 · PlanetSurfaceShaderSurface · surface | 摆位：把窗面放到窗的**真实位姿**上（位置 / 三轴 / 尺寸），并记下眼睛位置。 |
-| 432 | fun | `PlanetSurfaceShaderSurface.updateDisc` | update · disc · 天球圆面 · 摆到 · 天体 · 方向 · 按渲染角径定尺寸 · PlanetSurfaceShaderSurface · surface | 把**天球圆面**摆到「眼 → 天体」方向上，并按渲染角径定尺寸（ADR-0026 Phase B）。 |
-| 476 | fun | `PlanetSurfaceShaderSurface.placeDisc` | place · disc · 摆位 · 不写参数 · 半段 · PlanetSurfaceShaderSurface · surface | 只摆位、不写参数（[updateDisc] 的前半段，也供"先摆位再建件"使用）。 |
-| 526 | fun | `PlanetSurfaceShaderSurface.setVisible` | set · visible · 不用 · 挪到 · 视野 · 挪回原位 · 反复切 · PlanetSurfaceShaderSurface · surface | 挪到"视野外"藏起来 / 挪回原位（**不用** `ModelComponent.isVisible`：反复切之后 *… |
-| 541 | fun | `PlanetSurfaceShaderSurface.ensureLimbHalo` | ensure · limb · halo · 保证光晕件存 · 有天球圆面 · PlanetSurfaceShaderSurface · surface | 保证光晕件存在（幂等；只有天球圆面 + 有大气时才建）。 |
-| 569 | fun | `PlanetSurfaceShaderSurface.syncLimbHalo` | sync · limb · halo · PlanetSurfaceShaderSurface · surface | 把圆面的位姿与大气色转发给光晕（每帧调用，无光晕时是空转）。 |
-| 600 | fun | `PlanetSurfaceShaderSurface.setDebugMode` | set · debug · mode · 运行期改 · 端口 · 正常 · 高度灰度 · 法线色 · 天空 · 纯品红 | 运行期改 `debugMode` 端口（0 正常 / 1 高度灰度 / 2 法线色 / 3 天空 / 4 纯品红 / … |
-| 622 | fun | `PlanetSurfaceShaderSurface.rebindContent` | rebind · content · PlanetSurfaceShaderSurface · surface | 平台换了一个新的场景容器（`SpatialView` 的 content lambda 可能给新实例）。 |
-| 638 | fun | `PlanetSurfaceShaderSurface.ensureUniverseHosted` | ensure · universe · hosted · 当前 · 迁到 · 共享宇宙世界根 · 世界重建后必须调 · PlanetSurfaceShaderSurface · surface | 迁到**当前**的共享宇宙世界根下（幂等；世界重建后必须调）。 |
-| 661 | fun | `PlanetSurfaceShaderSurface.close` | close · 释放整件资源 · 材质 · 光晕 · PlanetSurfaceShaderSurface · surface | 释放整件资源（幂等；先摘实体再关网格 / 材质 / 光晕）。 |
-| 693 | fun | `PlanetSurfaceShaderSurface.applyTransform` | apply · transform · 尺寸靠缩放 · PlanetSurfaceShaderSurface · surface | 把尺寸与朝向写回实体（窗面顶点是单位四边形，尺寸靠缩放）。 |
-| 709 | fun | `PlanetSurfaceShaderSurface.applyParameters` | apply · parameters · 固定顺序 · 个端口 · 读回校验两个 · PlanetSurfaceShaderSurface · surface | 按**固定顺序**写 31 个端口，并读回校验两个。 |
-| 912 | fun | `PlanetSurfaceShaderSurface.loadMaterial` | load · material · 失败返回 · 记日志 · PlanetSurfaceShaderSurface · surface | 从资产包加载窗面材质；失败返回 `null` 并记日志。 |
-| 1175 | fun | `bundle` | bundle · 取资产包 · 懒加载 · 进程内缓存 · 拿不到返回 · surface | 取资产包（懒加载 + 进程内缓存）；拿不到返回 `null`。 |
-| 1197 | fun | `isAvailable` | available · 组合根 · surface | 组合根用：这一次运行能不能走着色器窗面。 |
-| 1219 | class | `SurfaceCarrier` | surface · carrier · 载体形状 · 块着色器面 | 这块着色器面的**载体形状**（ADR-0026）。 |
-| 1233 | fun | `dotNormalized` | dot · normalized · 先归一化 · 没变 · surface | 两个向量的夹角余弦（都先归一化；任一侧退化时返回 `1` = "没变"）。 |
-| 1241 | val | `MIN_NORMALIZED_LENGTH` | min · normalized · length · 归一化除零下限 · 同一量级 · surface | 归一化除零下限（与 `MINIMUM_DIRECTION_LENGTH` 同一量级，单独命名是因为用途不同）。 |
-| 1254 | val | `HOST_IN_UNIVERSE_WORLD` | host · universe · world · 共享宇宙世界 · 诊断开关 · 舷窗 · 棵树 · surface | 诊断开关（BUG-0154 §10.7）：窗面实体是否挂进**共享宇宙世界**（舷窗 Portal 那棵树）。 |
-| 1271 | fun | `createPlanetSurfaceQuadMeshModel` | create · planet · surface · quad · mesh · model · 单位四边形 · 空间 · 版同一顺序 | 单位四边形（object 空间 ±0.5，+Z 朝外、uv 与 CPU 版同一顺序）。 |
-| 1304 | fun | `planetSurfaceQuadBoundingBox` | planet · surface · quad · bounding · box · 关于实体原点对称 | 单位四边形的包围盒（**关于实体原点对称** ±[PLANET_QUAD_BOUNDING_EXTENT]）。 |
-| 1311 | val | `PLANET_QUAD_BOUNDING_EXTENT` | planet · quad · bounding · extent · 包围盒半尺寸 · 几何 · 影响视锥剔除 · surface | 包围盒半尺寸：几何 ±0.5 再留 5%（只影响视锥剔除）。 |
-| 1336 | fun | `createPlanetDiscMeshModel` | create · planet · disc · mesh · model · 圆面 · 单位 · 三角扇形 · 空间半径 · surface | 单位**圆面**（三角扇形）：object 空间半径 0.5、`z = 0`、+Z 朝外（ADR-0026 Phase… |
-| 1375 | fun | `planetDiscBoundingBox` | planet · disc · bounding · box · 关于原点对称 · surface | 圆面网格的包围盒：**关于原点对称** ±[PLANET_QUAD_BOUNDING_EXTENT]。 |
-| 1382 | val | `PLANET_DISC_SEGMENTS` | planet · disc · segments · 弦高误差 · 半径 · surface | 圆面圆周分段数的默认值（弦高误差 ≈ 0.12% 半径，见 [createPlanetDiscMeshModel]）。 |
-| 1385 | val | `MINIMUM_DISC_SEGMENTS` | minimum · disc · segments · surface | 圆周分段数的下限：再少就是一个可见的多边形。 |
-| 1390 | fun | `subtract` | subtract · 逐分量相减 · surface | 逐分量相减。 |
-| 1394 | fun | `toVector3` | vector3 · 色板一段 · 平台 · 顺次填进 · surface | 色板一段 → 平台 `Vector3`（rgb 顺次填进 xyz）。 |
-| 1402 | fun | `toVector3` | vector3 · 地貌槽 · 平台 · 强度 · 特征尺度米 · 密度 · surface | 地貌槽 → 平台 `Vector3`（xyz = 强度 / 特征尺度米 / 密度）。 |
+| 245 | fun | `PlanetSurfaceShaderSurface.debugStateText` | debug · state · text · 实际 ECS 状态 · 一块 · 窗面 · 实际 · 状态 · 读数 · PlanetSurfaceShaderSurface | 一块 GPU 窗面的**实际 ECS 状态**（`surface gpu status` 读数用）。 |
+| 270 | fun | `PlanetSurfaceShaderSurface.describe3` | describe3 · 三行读数 · 日志 · 调试 · PlanetSurfaceShaderSurface · surface | `Vector3` 三行读数（日志 / 调试用）。 |
+| 280 | fun | `PlanetSurfaceShaderSurface.show` | show · 覆盖 · 一块 · PlanetSurfaceShaderSurface · surface | 建出窗面并挂进场景（**覆盖**之前那一块）。 |
+| 350 | fun | `PlanetSurfaceShaderSurface.apply` | apply · 写一份新参数 · PlanetSurfaceShaderSurface · surface | 写一份新参数（不重建网格与实体）。 |
+| 366 | fun | `PlanetSurfaceShaderSurface.setLimbHaloEnabled` | set · limb · halo · enabled · 光晕总开关 · PlanetSurfaceShaderSurface · surface | 光晕总开关（`surface gpu halo on\|off`）。 |
+| 393 | fun | `PlanetSurfaceShaderSurface.placeAt` | place · 真实位姿 · 摆位 · 窗面放到窗 · 位置 · 三轴 · 尺寸 · 记下眼睛位置 · PlanetSurfaceShaderSurface · surface | 摆位：把窗面放到窗的**真实位姿**上（位置 / 三轴 / 尺寸），并记下眼睛位置。 |
+| 471 | fun | `PlanetSurfaceShaderSurface.updateDisc` | update · disc · 天球圆面 · 摆到 · 天体 · 方向 · 按渲染角径定尺寸 · PlanetSurfaceShaderSurface · surface | 把**天球圆面**摆到「眼 → 天体」方向上，并按渲染角径定尺寸（ADR-0026 Phase B）。 |
+| 515 | fun | `PlanetSurfaceShaderSurface.placeDisc` | place · disc · 摆位 · 不写参数 · 半段 · PlanetSurfaceShaderSurface · surface | 只摆位、不写参数（[updateDisc] 的前半段，也供"先摆位再建件"使用）。 |
+| 565 | fun | `PlanetSurfaceShaderSurface.setVisible` | set · visible · 不用 · 挪到 · 视野 · 挪回原位 · 反复切 · PlanetSurfaceShaderSurface · surface | 挪到"视野外"藏起来 / 挪回原位（**不用** `ModelComponent.isVisible`：反复切之后 *… |
+| 580 | fun | `PlanetSurfaceShaderSurface.ensureLimbHalo` | ensure · limb · halo · 保证光晕件存 · 有天球圆面 · PlanetSurfaceShaderSurface · surface | 保证光晕件存在（幂等；只有天球圆面 + 有大气时才建）。 |
+| 608 | fun | `PlanetSurfaceShaderSurface.syncLimbHalo` | sync · limb · halo · PlanetSurfaceShaderSurface · surface | 把圆面的位姿与大气色转发给光晕（每帧调用，无光晕时是空转）。 |
+| 639 | fun | `PlanetSurfaceShaderSurface.setDebugMode` | set · debug · mode · 运行期改 · 端口 · 正常 · 高度灰度 · 法线色 · 天空 · 纯品红 | 运行期改 `debugMode` 端口（0 正常 / 1 高度灰度 / 2 法线色 / 3 天空 / 4 纯品红 / … |
+| 661 | fun | `PlanetSurfaceShaderSurface.rebindContent` | rebind · content · PlanetSurfaceShaderSurface · surface | 平台换了一个新的场景容器（`SpatialView` 的 content lambda 可能给新实例）。 |
+| 677 | fun | `PlanetSurfaceShaderSurface.ensureUniverseHosted` | ensure · universe · hosted · 当前 · 迁到 · 共享宇宙世界根 · 世界重建后必须调 · PlanetSurfaceShaderSurface · surface | 迁到**当前**的共享宇宙世界根下（幂等；世界重建后必须调）。 |
+| 700 | fun | `PlanetSurfaceShaderSurface.close` | close · 释放整件资源 · 材质 · 光晕 · PlanetSurfaceShaderSurface · surface | 释放整件资源（幂等；先摘实体再关网格 / 材质 / 光晕）。 |
+| 742 | fun | `PlanetSurfaceShaderSurface.applyTransform` | apply · transform · 尺寸靠缩放 · PlanetSurfaceShaderSurface · surface | 把尺寸与朝向写回实体（窗面顶点是单位四边形，尺寸靠缩放）。 |
+| 758 | fun | `PlanetSurfaceShaderSurface.applyParameters` | apply · parameters · 固定顺序 · 个端口 · 读回校验两个 · PlanetSurfaceShaderSurface · surface | 按**固定顺序**写 31 个端口，并读回校验两个。 |
+| 897 | fun | `PlanetSurfaceShaderSurface.needsSurfaceTextureBinding` | needs · surface · texture · binding · 有贴图端口没绑 · 三个节点组 · 反照率 · PlanetSurfaceShaderSurface | 是否还有贴图端口没绑上（DEM 三个节点组 + 反照率，各自独立）。 |
+| 913 | fun | `PlanetSurfaceShaderSurface.bindSurfaceTextures` | bind · surface · textures · 尝试 · 端口 · PlanetSurfaceShaderSurface | 尝试把 DEM / 反照率贴图绑到各自的 image 端口（幂等：已绑上的不再绑）。 |
+| 916 | fun | `noteFailure` | note · failure · surface |  |
+| 1012 | fun | `PlanetSurfaceShaderSurface.loadMaterial` | load · material · 失败返回 · 记日志 · PlanetSurfaceShaderSurface · surface | 从资产包加载窗面材质；失败返回 `null` 并记日志。 |
+| 1284 | fun | `bundle` | bundle · 取资产包 · 懒加载 · 进程内缓存 · 拿不到返回 · surface | 取资产包（懒加载 + 进程内缓存）；拿不到返回 `null`。 |
+| 1306 | fun | `isAvailable` | available · 组合根 · surface | 组合根用：这一次运行能不能走着色器窗面。 |
+| 1328 | class | `SurfaceCarrier` | surface · carrier · 载体形状 · 块着色器面 | 这块着色器面的**载体形状**（ADR-0026）。 |
+| 1342 | fun | `dotNormalized` | dot · normalized · 先归一化 · 没变 · surface | 两个向量的夹角余弦（都先归一化；任一侧退化时返回 `1` = "没变"）。 |
+| 1350 | val | `MIN_NORMALIZED_LENGTH` | min · normalized · length · 归一化除零下限 · 同一量级 · surface | 归一化除零下限（与 `MINIMUM_DIRECTION_LENGTH` 同一量级，单独命名是因为用途不同）。 |
+| 1363 | val | `HOST_IN_UNIVERSE_WORLD` | host · universe · world · 共享宇宙世界 · 诊断开关 · 舷窗 · 棵树 · surface | 诊断开关（BUG-0154 §10.7）：窗面实体是否挂进**共享宇宙世界**（舷窗 Portal 那棵树）。 |
+| 1380 | fun | `createPlanetSurfaceQuadMeshModel` | create · planet · surface · quad · mesh · model · 单位四边形 · 空间 · 版同一顺序 | 单位四边形（object 空间 ±0.5，+Z 朝外、uv 与 CPU 版同一顺序）。 |
+| 1413 | fun | `planetSurfaceQuadBoundingBox` | planet · surface · quad · bounding · box · 关于实体原点对称 | 单位四边形的包围盒（**关于实体原点对称** ±[PLANET_QUAD_BOUNDING_EXTENT]）。 |
+| 1420 | val | `PLANET_QUAD_BOUNDING_EXTENT` | planet · quad · bounding · extent · 包围盒半尺寸 · 几何 · 影响视锥剔除 · surface | 包围盒半尺寸：几何 ±0.5 再留 5%（只影响视锥剔除）。 |
+| 1445 | fun | `createPlanetDiscMeshModel` | create · planet · disc · mesh · model · 圆面 · 单位 · 三角扇形 · 空间半径 · surface | 单位**圆面**（三角扇形）：object 空间半径 0.5、`z = 0`、+Z 朝外（ADR-0026 Phase… |
+| 1484 | fun | `planetDiscBoundingBox` | planet · disc · bounding · box · 关于原点对称 · surface | 圆面网格的包围盒：**关于原点对称** ±[PLANET_QUAD_BOUNDING_EXTENT]。 |
+| 1491 | val | `PLANET_DISC_SEGMENTS` | planet · disc · segments · 弦高误差 · 半径 · surface | 圆面圆周分段数的默认值（弦高误差 ≈ 0.12% 半径，见 [createPlanetDiscMeshModel]）。 |
+| 1494 | val | `MINIMUM_DISC_SEGMENTS` | minimum · disc · segments · surface | 圆周分段数的下限：再少就是一个可见的多边形。 |
+| 1499 | fun | `subtract` | subtract · 逐分量相减 · surface | 逐分量相减。 |
+| 1503 | fun | `toVector3` | vector3 · 色板一段 · 平台 · 顺次填进 · surface | 色板一段 → 平台 `Vector3`（rgb 顺次填进 xyz）。 |
+| 1511 | fun | `toVector3` | vector3 · 地貌槽 · 平台 · 强度 · 特征尺度米 · 密度 · surface | 地貌槽 → 平台 `Vector3`（xyz = 强度 / 特征尺度米 / 密度）。 |
 
 ### `RingProxyAdapter.kt`
 
@@ -11014,12 +11815,12 @@
 | 669 | fun | `TerrainMeshPool.hideAll` | hide · all · 全部 · 隐藏 · 不关资源 · TerrainMeshPool · surface | 隐藏**全部**槽位并清空占用记账（不关资源）。 |
 | 692 | fun | `TerrainMeshPool.place` | place · 实体摆到 · 原点 · 体固定 · TerrainMeshPool · surface | 把 [slotIndex] 的实体摆到 [bodyOffsetM]（相对 `terrainRoot` 原点的**体固定… |
 | 703 | fun | `TerrainMeshPool.show` | show · 显示 · 实体 · TerrainMeshPool · surface | 显示 [slotIndex] 的实体（产品路径在上传 + [place] 之后调）。 |
-| 708 | fun | `TerrainMeshPool.describe` | describe · 一行读数 · TerrainMeshPool · surface | 一行读数（回执与日志用）。 |
-| 715 | fun | `TerrainMeshPool.close` | close · TerrainMeshPool · surface | 释放全部资源与实体（幂等）。 |
-| 830 | fun | `bundle` | bundle · 取资产包 · 懒加载 · 进程内缓存 · 拿不到返回 · surface | 取资产包（懒加载 + 进程内缓存）；拿不到返回 `null`。 |
-| 855 | fun | `boundingBoxOf` | bounding · box · 按顶点算包围盒 · surface | 按顶点算包围盒。 |
-| 892 | fun | `chunkMeshModel` | chunk · mesh · model · 个分量 · 顺序一一 · surface | 把 [ChunkMesh] 的平铺数组转成平台模型（每顶点 3 个分量，顺序一一对应）。 |
-| 919 | fun | `toVector3` | vector3 · 色板一段 · 平台 · 顺次填进 · surface | 色板一段 → 平台 `Vector3`（rgb 顺次填进 xyz）。 |
+| 721 | fun | `TerrainMeshPool.describe` | describe · 一行读数 · TerrainMeshPool · surface | 一行读数（回执与日志用）。 |
+| 728 | fun | `TerrainMeshPool.close` | close · TerrainMeshPool · surface | 释放全部资源与实体（幂等）。 |
+| 843 | fun | `bundle` | bundle · 取资产包 · 懒加载 · 进程内缓存 · 拿不到返回 · surface | 取资产包（懒加载 + 进程内缓存）；拿不到返回 `null`。 |
+| 868 | fun | `boundingBoxOf` | bounding · box · 按顶点算包围盒 · surface | 按顶点算包围盒。 |
+| 905 | fun | `chunkMeshModel` | chunk · mesh · model · 个分量 · 顺序一一 · surface | 把 [ChunkMesh] 的平铺数组转成平台模型（每顶点 3 个分量，顺序一一对应）。 |
+| 932 | fun | `toVector3` | vector3 · 色板一段 · 平台 · 顺次填进 · surface | 色板一段 → 平台 `Vector3`（rgb 顺次填进 xyz）。 |
 
 ### `TerrainSurfaceRig.kt`
 
@@ -11037,22 +11838,23 @@
 | 101 | val | `shaderMaterialPath` | shader · material · path · 片元着色器材质 · 全路径 · 顶点色路径 · 默认 · surface | 片元着色器材质的 bundle 内全路径；`null` = 顶点色路径（默认）。 |
 | 108 | val | `horizonSource` | horizon · source · 组合根唯一开关 · 默认 · surface | 地形自阴影的数据源（组合根唯一开关，默认 [DisabledHorizonShadowSource]）。 |
 | 175 | fun | `TerrainSurfaceRig.applySunDirection` | apply · sun · direction · 不重建 · 部光照场 · 槽位 · 不碰 · 渐进装配状态 · TerrainSurfaceRig · surface | 应用新的太阳方向（外部光照场），**不重建**槽位、不碰 [body] / [field] / 渐进装配状态。 |
-| 254 | fun | `TerrainSurfaceRig.attach` | attach · 开始 · 换天体 · 首次装配 · 重建高度场上下文 · 渐进建槽 · 建满由 · 逐帧泵 · TerrainSurfaceRig · surface | 换天体（或首次装配）：重建高度场上下文，**开始**渐进建槽（建满由 [update] 逐帧泵）。 |
-| 288 | fun | `TerrainSurfaceRig.update` | update · 推进一帧 · 摆位 · 驱动流式调度 · 执行上传 · 提交生成 · TerrainSurfaceRig · surface | 推进一帧：更新 [terrainRoot] 摆位、驱动流式调度、执行上传 / 归还 / 提交生成。 |
-| 407 | fun | `TerrainSurfaceRig.pumpHorizonShadow` | pump · horizon · shadow · 所有已占用槽位 · 取样基重写一遍 · TerrainSurfaceRig · surface | 推进地平线图数据源：有新图就绑贴图，并把**所有已占用槽位**的取样基重写一遍。 |
-| 448 | fun | `TerrainSurfaceRig.writeShaderParamsIfEnabled` | write · shader · params · enabled · 顶点色路径跳过 · TerrainSurfaceRig · surface | 片元路径下写一块地形的着色器参数（顶点色路径跳过）。 |
-| 522 | fun | `TerrainSurfaceRig.reset` | reset · 离开 · 进跃迁档 · 场景拆掉 · 清空全部记账 · TerrainSurfaceRig · surface | 离开 T3 / 进跃迁档 / 场景拆掉前：撤掉画面上的全部地形块，并清空全部记账。 |
-| 538 | fun | `TerrainSurfaceRig.horizonReadout` | horizon · readout · 地平线图一行读数 · 调试指令 · TerrainSurfaceRig · surface | 地平线图一行读数（`horizon` 调试指令用）。 |
-| 550 | fun | `TerrainSurfaceRig.dispose` | dispose · TerrainSurfaceRig · surface | 释放全部资源与实体（幂等）。 |
-| 564 | fun | `TerrainSurfaceRig.describe` | describe · 一行读数 · 日志 · TerrainSurfaceRig · surface | 一行读数（`T3-RIG` 日志用）。 |
-| 586 | fun | `TerrainSurfaceRig.ensureTerrainRootAttached` | ensure · terrain · root · attached · 确保 · TerrainSurfaceRig · surface | 确保 [terrainRoot] 挂在当前宇宙世界根下。 |
-| 603 | fun | `TerrainSurfaceRig.placeTerrainRoot` | place · terrain · root · 两行公式 · TerrainSurfaceRig · surface | 更新 [terrainRoot] 的 position 与 rotation（§6.3 的两行公式）。 |
-| 631 | fun | `TerrainSurfaceRig.drainCompletedBuilds` | drain · completed · builds · TerrainSurfaceRig · surface | 认领后台算完的生成结果，转交给 [TerrainStreamer.onBuildFinished]。 |
-| 651 | fun | `TerrainSurfaceRig.submitBuilds` | submit · builds · TerrainSurfaceRig · surface | 把本帧排出来的生成任务提交到后台 [buildScope]。 |
-| 688 | fun | `TerrainSurfaceRig.blockCenterBodyM` | block · center · body · 含高度场偏移 · 锚点一致 · TerrainSurfaceRig · surface | 块中心在天体坐标系里的位置（米，含高度场偏移，与 [TerrainChunkMeshBuilder] 的锚点一致）。 |
-| 702 | fun | `TerrainSurfaceRig.submitPlaceholderBuild` | submit · placeholder · build · 台生成占位网格 · 调一次 · TerrainSurfaceRig · surface | 后台生成占位网格（[attach] 调一次；[pumpPreparing] 每帧认领）。 |
-| 739 | fun | `TerrainSurfaceRig.pumpPreparing` | pump · preparing · 泵渐进装配 · TerrainSurfaceRig · surface | 泵渐进装配（[update] 每帧调，[preparing] 为真时）。 |
-| 759 | fun | `TerrainSurfaceRig.emptyTick` | empty · tick · 空读数 · 不驱动 · TerrainSurfaceRig · surface | [body] 还没 attach 时的空读数（不驱动，只回 IDLE）。 |
+| 254 | fun | `TerrainSurfaceRig.setOwnershipActive` | set · ownership · active · 声明 · TerrainSurfaceRig · surface | 声明"窗外画面是否归这套地形"。 |
+| 304 | fun | `TerrainSurfaceRig.attach` | attach · 开始 · 换天体 · 首次装配 · 重建高度场上下文 · 渐进建槽 · 建满由 · 逐帧泵 · TerrainSurfaceRig · surface | 换天体（或首次装配）：重建高度场上下文，**开始**渐进建槽（建满由 [update] 逐帧泵）。 |
+| 338 | fun | `TerrainSurfaceRig.update` | update · 推进一帧 · 摆位 · 驱动流式调度 · 执行上传 · 提交生成 · TerrainSurfaceRig · surface | 推进一帧：更新 [terrainRoot] 摆位、驱动流式调度、执行上传 / 归还 / 提交生成。 |
+| 460 | fun | `TerrainSurfaceRig.pumpHorizonShadow` | pump · horizon · shadow · 所有已占用槽位 · 取样基重写一遍 · TerrainSurfaceRig · surface | 推进地平线图数据源：有新图就绑贴图，并把**所有已占用槽位**的取样基重写一遍。 |
+| 501 | fun | `TerrainSurfaceRig.writeShaderParamsIfEnabled` | write · shader · params · enabled · 顶点色路径跳过 · TerrainSurfaceRig · surface | 片元路径下写一块地形的着色器参数（顶点色路径跳过）。 |
+| 575 | fun | `TerrainSurfaceRig.reset` | reset · 离开 · 进跃迁档 · 场景拆掉 · 清空全部记账 · TerrainSurfaceRig · surface | 离开 T3 / 进跃迁档 / 场景拆掉前：撤掉画面上的全部地形块，并清空全部记账。 |
+| 591 | fun | `TerrainSurfaceRig.horizonReadout` | horizon · readout · 地平线图一行读数 · 调试指令 · TerrainSurfaceRig · surface | 地平线图一行读数（`horizon` 调试指令用）。 |
+| 603 | fun | `TerrainSurfaceRig.dispose` | dispose · TerrainSurfaceRig · surface | 释放全部资源与实体（幂等）。 |
+| 617 | fun | `TerrainSurfaceRig.describe` | describe · 一行读数 · 日志 · TerrainSurfaceRig · surface | 一行读数（`T3-RIG` 日志用）。 |
+| 641 | fun | `TerrainSurfaceRig.ensureTerrainRootAttached` | ensure · terrain · root · attached · 确保 · TerrainSurfaceRig · surface | 确保 [terrainRoot] 挂在当前宇宙世界根下。 |
+| 658 | fun | `TerrainSurfaceRig.placeTerrainRoot` | place · terrain · root · 两行公式 · TerrainSurfaceRig · surface | 更新 [terrainRoot] 的 position 与 rotation（§6.3 的两行公式）。 |
+| 686 | fun | `TerrainSurfaceRig.drainCompletedBuilds` | drain · completed · builds · TerrainSurfaceRig · surface | 认领后台算完的生成结果，转交给 [TerrainStreamer.onBuildFinished]。 |
+| 706 | fun | `TerrainSurfaceRig.submitBuilds` | submit · builds · TerrainSurfaceRig · surface | 把本帧排出来的生成任务提交到后台 [buildScope]。 |
+| 743 | fun | `TerrainSurfaceRig.blockCenterBodyM` | block · center · body · 含高度场偏移 · 锚点一致 · TerrainSurfaceRig · surface | 块中心在天体坐标系里的位置（米，含高度场偏移，与 [TerrainChunkMeshBuilder] 的锚点一致）。 |
+| 757 | fun | `TerrainSurfaceRig.submitPlaceholderBuild` | submit · placeholder · build · 台生成占位网格 · 调一次 · TerrainSurfaceRig · surface | 后台生成占位网格（[attach] 调一次；[pumpPreparing] 每帧认领）。 |
+| 794 | fun | `TerrainSurfaceRig.pumpPreparing` | pump · preparing · 泵渐进装配 · TerrainSurfaceRig · surface | 泵渐进装配（[update] 每帧调，[preparing] 为真时）。 |
+| 814 | fun | `TerrainSurfaceRig.emptyTick` | empty · tick · 空读数 · 不驱动 · TerrainSurfaceRig · surface | [body] 还没 attach 时的空读数（不驱动，只回 IDLE）。 |
 
 ### `AtmosphereSky.kt`
 
@@ -11112,31 +11914,32 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 63 | object | `CloudField` | cloud · field · 分级细节场 · 越近越细 · surface | 云的**分级细节场**：三层结构叠出来的"越近越细"。 |
-| 366 | fun | `CloudField.cloudSeed` | cloud · seed · CloudField · surface | 天体的云噪声种子：`bodySeed xor (CLOUD_DOMAIN_HI << 32 \| CLOUD_DOMAI… |
-| 374 | fun | `CloudField.shellSeed` | shell · seed · CloudField · surface | 某一层壳的种子：与 GLSL `psXor64(cloudSeed, uvec2(layer + 1, 0x9E377… |
-| 386 | fun | `CloudField.cellPixels` | cell · pixels · CloudField · surface | 一个细节频带的一格在屏幕上占几个像素。 |
-| 396 | fun | `CloudField.presenceWeight` | presence · weight · 出现权重 · 频带 · CloudField · surface | 频带的**出现权重**：1.5 像素以下不画，4 像素以上全权重。 |
-| 406 | fun | `CloudField.particleWeight` | particle · weight · 颗粒量化权重 · 频带 · 一颗颗圆团 · CloudField · surface | 频带的**颗粒量化权重**：该档的格子该不该画成"一颗颗圆团"。 |
-| 419 | fun | `CloudField.coreFill` | core · fill · 实心云核 · 权重 · 老写法 · 层侵蚀不封顶云顶 · CloudField · surface | 实心云核**的权重（0 = 老写法，1 = 中层侵蚀不封顶云顶）。 |
-| 436 | fun | `CloudField.shellAltitudeWeight` | shell · altitude · weight · 补层 · 权重 · CloudField · surface | 补层（下标 0 = 2 km、2 = 9 km）的权重：与最近主层的高度差在屏上要够几个像素。 |
-| 450 | fun | `CloudField.clearThreshold` | clear · threshold · 云量 · 晴空阈值 · CloudField · surface | 云量 → 晴空阈值（`1 − 云量`）。 |
-| 465 | fun | `CloudField.verticalProfile` | vertical · profile · 垂直密度剖面 · 体积云 · CloudField · surface | 体积云的**垂直密度剖面**（0–1）：四层云壳摊成有厚度的四团高斯。 |
-| 489 | fun | `CloudField.litCloudColor` | lit · cloud · color · 线性光 · CloudField · surface | 受太阳照亮后的云色（线性光），写入调用方的三元素数组。 |
-| 506 | class | `CloudField.Sampler` | sampler · CloudField · surface | 一颗天体的云采样器。 |
-| 547 | fun | `Sampler.shellDensity` | shell · density · Sampler · surface | 一层云壳在那条视线上的覆盖度（0–1）。 |
-| 571 | fun | `Sampler.shapeDensity` | shape · density · 形状 · 包络 · 层侵蚀 · 细带云团 · Sampler · surface | 云**形状**（0–1）：包络 → 中层侵蚀 → 细带云团。 |
-| 629 | fun | `Sampler.deckDensity` | deck · density · 任意方向 · 云顶覆盖 · 不考虑视差 · Sampler · surface | 任意方向上的"云顶覆盖"（不考虑视差）：给云影、T1 球面代理与贴地天空穹顶用。 |
-| 663 | fun | `Sampler.volumeDensity` | volume · density · 体积云 · 连续垂直剖面 · 三维形状场 · Sampler · surface | 体积云**在一点上的密度（0–1）：连续垂直剖面 × 三维形状场。 |
-| 711 | fun | `Sampler.proxyDensity` | proxy · density · 面积平均 · 顶点色路径 · 球面代理 · 贴地云穹顶 · 云密度 · 包络场 · Sampler · surface | 顶点色路径（T1 球面代理、贴地云穹顶）上的云密度：包络场的**面积平均**。 |
-| 789 | fun | `Sampler.envelopeDensity` | envelope · density · 包络带 · 覆盖度 · Sampler · surface | 只用**包络带**的覆盖度（不铺中层与云团）。 |
-| 820 | fun | `Sampler.envelopeField` | envelope · field · 包络场 · 域扭曲 · 多层倍频 · 逐层按 · 淡入 · Sampler · surface | 包络场（0–1）：域扭曲 + 多层倍频，逐层按"这一档在屏上几个像素"淡入。 |
-| 882 | fun | `Sampler.compositeInto` | composite · into · 已经受过光 · 云合成到 · 地表色 · 含云影 · 线性光 · Sampler · surface | 把云合成到**已经受过光**的地表色上（含云影），结果写进 [out]（线性光）。 |
-| 995 | fun | `Sampler.puffMask` | puff · mask · 跨格连续 · 云团遮罩 · 三维值噪声阈值场 · Sampler · surface | 云团遮罩：**跨格连续**的三维值噪声阈值场。 |
-| 1005 | fun | `Sampler.shellHit` | shell · hit · Sampler · surface | 视线与一张云壳的最近交点距离（米）；眼睛在壳内或没打到时返回 -1。 |
-| 1025 | fun | `smoothstep` | smoothstep · 平滑阶跃 · 两端斜率 · 同一语义 · surface | 平滑阶跃（两端斜率 0），与 GLSL `smoothstep` 同一语义。 |
-| 1032 | fun | `mix` | mix · 线性插值 · surface | 线性插值。 |
-| 1043 | val | `PROXY_SAMPLE_AZIMUTHS` | proxy · sample · azimuths · 弧度 · 正交十字 · surface | 面积平均的四个方位角（弧度）：正交十字，避免任意方向的采样偏置。 |
+| 64 | object | `CloudField` | cloud · field · 分级细节场 · 越近越细 · surface | 云的**分级细节场**：三层结构叠出来的"越近越细"。 |
+| 367 | fun | `CloudField.cloudSeed` | cloud · seed · CloudField · surface | 天体的云噪声种子：`bodySeed xor (CLOUD_DOMAIN_HI << 32 \| CLOUD_DOMAI… |
+| 375 | fun | `CloudField.shellSeed` | shell · seed · CloudField · surface | 某一层壳的种子：与 GLSL `psXor64(cloudSeed, uvec2(layer + 1, 0x9E377… |
+| 387 | fun | `CloudField.cellPixels` | cell · pixels · CloudField · surface | 一个细节频带的一格在屏幕上占几个像素。 |
+| 397 | fun | `CloudField.presenceWeight` | presence · weight · 出现权重 · 频带 · CloudField · surface | 频带的**出现权重**：1.5 像素以下不画，4 像素以上全权重。 |
+| 407 | fun | `CloudField.particleWeight` | particle · weight · 颗粒量化权重 · 频带 · 一颗颗圆团 · CloudField · surface | 频带的**颗粒量化权重**：该档的格子该不该画成"一颗颗圆团"。 |
+| 420 | fun | `CloudField.coreFill` | core · fill · 实心云核 · 权重 · 老写法 · 层侵蚀不封顶云顶 · CloudField · surface | 实心云核**的权重（0 = 老写法，1 = 中层侵蚀不封顶云顶）。 |
+| 437 | fun | `CloudField.shellAltitudeWeight` | shell · altitude · weight · 补层 · 权重 · CloudField · surface | 补层（下标 0 = 2 km、2 = 9 km）的权重：与最近主层的高度差在屏上要够几个像素。 |
+| 451 | fun | `CloudField.clearThreshold` | clear · threshold · 云量 · 晴空阈值 · CloudField · surface | 云量 → 晴空阈值（`1 − 云量`）。 |
+| 466 | fun | `CloudField.clearThresholdAt` | clear · threshold · 纬度 · 某个 · 晴空阈值 · 云量先按 · 分区 · 取反 · CloudField · surface | 某个**纬度**上的晴空阈值：云量先按 [CloudLatitudeBands] 分区，再取反。 |
+| 481 | fun | `CloudField.verticalProfile` | vertical · profile · 垂直密度剖面 · 体积云 · CloudField · surface | 体积云的**垂直密度剖面**（0–1）：四层云壳摊成有厚度的四团高斯。 |
+| 505 | fun | `CloudField.litCloudColor` | lit · cloud · color · 线性光 · CloudField · surface | 受太阳照亮后的云色（线性光），写入调用方的三元素数组。 |
+| 522 | class | `CloudField.Sampler` | sampler · CloudField · surface | 一颗天体的云采样器。 |
+| 563 | fun | `Sampler.shellDensity` | shell · density · Sampler · surface | 一层云壳在那条视线上的覆盖度（0–1）。 |
+| 587 | fun | `Sampler.shapeDensity` | shape · density · 形状 · 包络 · 层侵蚀 · 细带云团 · Sampler · surface | 云**形状**（0–1）：包络 → 中层侵蚀 → 细带云团。 |
+| 646 | fun | `Sampler.deckDensity` | deck · density · 任意方向 · 云顶覆盖 · 不考虑视差 · Sampler · surface | 任意方向上的"云顶覆盖"（不考虑视差）：给云影、T1 球面代理与贴地天空穹顶用。 |
+| 680 | fun | `Sampler.volumeDensity` | volume · density · 体积云 · 连续垂直剖面 · 三维形状场 · Sampler · surface | 体积云**在一点上的密度（0–1）：连续垂直剖面 × 三维形状场。 |
+| 728 | fun | `Sampler.proxyDensity` | proxy · density · 面积平均 · 顶点色路径 · 球面代理 · 贴地云穹顶 · 云密度 · 包络场 · Sampler · surface | 顶点色路径（T1 球面代理、贴地云穹顶）上的云密度：包络场的**面积平均**。 |
+| 806 | fun | `Sampler.envelopeDensity` | envelope · density · 包络带 · 覆盖度 · Sampler · surface | 只用**包络带**的覆盖度（不铺中层与云团）。 |
+| 837 | fun | `Sampler.envelopeField` | envelope · field · 包络场 · 域扭曲 · 多层倍频 · 逐层按 · 淡入 · Sampler · surface | 包络场（0–1）：域扭曲 + 多层倍频，逐层按"这一档在屏上几个像素"淡入。 |
+| 899 | fun | `Sampler.compositeInto` | composite · into · 已经受过光 · 云合成到 · 地表色 · 含云影 · 线性光 · Sampler · surface | 把云合成到**已经受过光**的地表色上（含云影），结果写进 [out]（线性光）。 |
+| 1012 | fun | `Sampler.puffMask` | puff · mask · 跨格连续 · 云团遮罩 · 三维值噪声阈值场 · Sampler · surface | 云团遮罩：**跨格连续**的三维值噪声阈值场。 |
+| 1022 | fun | `Sampler.shellHit` | shell · hit · Sampler · surface | 视线与一张云壳的最近交点距离（米）；眼睛在壳内或没打到时返回 -1。 |
+| 1042 | fun | `smoothstep` | smoothstep · 平滑阶跃 · 两端斜率 · 同一语义 · surface | 平滑阶跃（两端斜率 0），与 GLSL `smoothstep` 同一语义。 |
+| 1049 | fun | `mix` | mix · 线性插值 · surface | 线性插值。 |
+| 1060 | val | `PROXY_SAMPLE_AZIMUTHS` | proxy · sample · azimuths · 弧度 · 正交十字 · surface | 面积平均的四个方位角（弧度）：正交十字，避免任意方向的采样偏置。 |
 
 ### `CloudLayer.kt`
 
@@ -11565,8 +12368,8 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 22 | object | `PlanetSurfaceView` | planet · surface · view · 哪颗行星 · 往哪看 · 变成 | T2 曲壳带的行星星做着色器工厂：把"哪颗行星、在哪、往哪看"变成 [SurfaceViewPainter]。 |
-| 42 | fun | `PlanetSurfaceView.painter` | painter · PlanetSurfaceView · surface | 构造一个行星星做着色器。 |
-| 100 | fun | `PlanetSurfaceView.shaderRequest` | shader · request · GPU 版参数 · 同一个行星 · 版参数 · 一半 · PlanetSurfaceView · surface | 同一个行星的 **GPU 版参数**（`planetSurface.glsl` 用的那一半）。 |
+| 45 | fun | `PlanetSurfaceView.painter` | painter · PlanetSurfaceView · surface | 构造一个行星星做着色器。 |
+| 105 | fun | `PlanetSurfaceView.shaderRequest` | shader · request · GPU 版参数 · 同一个行星 · 版参数 · 一半 · PlanetSurfaceView · surface | 同一个行星的 **GPU 版参数**（`planetSurface.glsl` 用的那一半）。 |
 
 ### `RingProxy.kt`
 
@@ -11724,7 +12527,8 @@
 | 98 | fun | `SurfaceContact.sample` | sample · SurfaceContact · surface | 求单点的真实离地高度。 |
 | 134 | fun | `SurfaceContact.minimumAlong` | minimum · along · 最小 · 扫掠 · 返回 · SurfaceContact · surface | 沿 `fromAu → toAu` 扫掠，返回**最小**离地高度的采样。 |
 | 174 | fun | `SurfaceContact.reachedFloor` | reached · floor · 判定 · SurfaceContact · surface | 判定"要不要把船重置回地板高度"：最小离地高度已到 [floorAltitudeM] 或更低。 |
-| 208 | fun | `SurfaceContact.holdDistanceM` | hold · distance · 反算刷回距离 · 表面半径 · 接触面高度 · 地板高度 · SurfaceContact · surface | 从"最小采样的方向"反算刷回距离：`表面半径 + 接触面高度 + 地板高度`（米）。 |
+| 206 | fun | `SurfaceContact.needsFloorReset` | needs · floor · reset · 只在船没有爬升出去时 · 判定 · 刷回 · SurfaceContact · surface | 判定"要不要把船重置回地板高度"，并且**只在船没有爬升出去时**才刷回。 |
+| 252 | fun | `SurfaceContact.holdDistanceM` | hold · distance · 反算刷回距离 · 表面半径 · 接触面高度 · 地板高度 · SurfaceContact · surface | 从"最小采样的方向"反算刷回距离：`表面半径 + 接触面高度 + 地板高度`（米）。 |
 
 ### `SurfaceContactMode.kt`
 
@@ -11800,19 +12604,20 @@
 | 120 | fun | `SurfaceProximity.shouldForceSublight` | should · force · sublight · 强制退出超巡 · SurfaceProximity · surface | 是否应强制退出超巡（天体物理半角已到 [CRUISE_EXIT_HALF_ANGLE_DEG]）。 |
 | 142 | fun | `SurfaceProximity.shouldApplyForcedSublight` | should · apply · forced · sublight · SurfaceProximity · surface | 干扰已触发时，是否还要把当前档压到亚光速。 |
 | 153 | fun | `SurfaceProximity.shouldSnapToSurface` | should · snap · surface · SurfaceProximity | 是否已穿入或贴在间隙内（需要逼停并刷回）。 |
-| 172 | fun | `SurfaceProximity.blocksUpshift` | blocks · upshift · 禁止升档 · 天体干扰范围 · SurfaceProximity · surface | 是否**禁止升档**（天体干扰范围）。 |
-| 188 | fun | `SurfaceProximity.isInEscapeCone` | escape · cone · 逃逸锥 · SurfaceProximity · surface | 船头是否落在**逃逸锥**内（背对天体）。 |
-| 209 | fun | `SurfaceProximity.escapeConeDot` | escape · cone · dot · 船头 · 背离天体 · SurfaceProximity · surface | `船头 · 背离天体`：给 [isInEscapeCone] 用的内积。 |
-| 239 | fun | `SurfaceProximity.escapeConeDotFromSkyHeading` | escape · cone · dot · from · sky · heading · 天球船头 · 直接判 · 船头 · 背离天体 | 用**天球船头**直接判"船头 · 背离天体"：内部先把船头换算成系内局部分量。 |
-| 266 | fun | `SurfaceProximity.upshiftLockedThisFrame` | upshift · locked · this · frame · 生效的 · 本帧 · 生效 · 升档锁 · SurfaceProximity · surface | 本帧**生效的**升档锁。 |
-| 281 | fun | `SurfaceProximity.shouldForceSublightInCone` | should · force · sublight · cone · 强制退超巡 · SurfaceProximity · surface | 本帧是否仍要**强制退超巡**。 |
-| 296 | fun | `SurfaceProximity.nearestSurfaceAltitudeAu` | nearest · surface · altitude · 多个天体 · 近干扰高度 · SurfaceProximity | 多个天体的"最近干扰高度"：取最小值。 |
-| 306 | fun | `SurfaceProximity.snapOutsideBody` | snap · outside · body · 船位刷到球心 · SurfaceProximity · surface | 把船位刷到球心外 `R + clearance` 处（沿当前径向；若在球心则退到 −Z）。 |
-| 333 | fun | `SurfaceProximity.snapToDistanceAu` | snap · distance · 船位刷到距 · 恰好 · 球心处退到 · SurfaceProximity · surface | 把船位刷到距 [bodyLocalAu] 恰好 `targetDistanceAu` 处（沿当前径向；球心处退到 −Z… |
-| 360 | fun | `SurfaceProximity.snapOutsideStar` | snap · outside · star · SurfaceProximity · surface | 主星在原点时的刷回（等价于 [snapOutsideBody] 且 body=0）。 |
-| 370 | fun | `SurfaceProximity.snapOutsideBodyDouble` | snap · outside · body · double · 双精度中心点 · 版本 · SurfaceProximity · surface | [snapOutsideBody] 的**双精度中心点**版本：近域碰撞走这条（见 [snapToDistanceAu… |
-| 392 | fun | `SurfaceProximity.clampOutsideCruiseShell` | clamp · outside · cruise · shell · 船位收到 · 半角恰好 · 层壳 · SurfaceProximity · surface | 把船位收到"半角恰好等于 [CRUISE_EXIT_HALF_ANGLE_DEG]"的那层壳上。 |
-| 414 | fun | `SurfaceProximity.clampOutsideCruiseShellDouble` | clamp · outside · cruise · shell · double · 双精度中心点 · 版本 · SurfaceProximity · surface | [clampOutsideCruiseShell] 的**双精度中心点**版本。 |
+| 183 | fun | `SurfaceProximity.shouldSnapToClearanceShell` | should · snap · clearance · shell · 带本帧位移 · 安全壳刷回判据 · 无高度场天体专 · 结构性修法 · SurfaceProximity · surface | 带本帧位移**的安全壳刷回判据（无高度场天体专用，BUG-0201 的结构性修法）。 |
+| 213 | fun | `SurfaceProximity.blocksUpshift` | blocks · upshift · 禁止升档 · 天体干扰范围 · SurfaceProximity · surface | 是否**禁止升档**（天体干扰范围）。 |
+| 229 | fun | `SurfaceProximity.isInEscapeCone` | escape · cone · 逃逸锥 · SurfaceProximity · surface | 船头是否落在**逃逸锥**内（背对天体）。 |
+| 250 | fun | `SurfaceProximity.escapeConeDot` | escape · cone · dot · 船头 · 背离天体 · SurfaceProximity · surface | `船头 · 背离天体`：给 [isInEscapeCone] 用的内积。 |
+| 280 | fun | `SurfaceProximity.escapeConeDotFromSkyHeading` | escape · cone · dot · from · sky · heading · 天球船头 · 直接判 · 船头 · 背离天体 | 用**天球船头**直接判"船头 · 背离天体"：内部先把船头换算成系内局部分量。 |
+| 307 | fun | `SurfaceProximity.upshiftLockedThisFrame` | upshift · locked · this · frame · 生效的 · 本帧 · 生效 · 升档锁 · SurfaceProximity · surface | 本帧**生效的**升档锁。 |
+| 322 | fun | `SurfaceProximity.shouldForceSublightInCone` | should · force · sublight · cone · 强制退超巡 · SurfaceProximity · surface | 本帧是否仍要**强制退超巡**。 |
+| 337 | fun | `SurfaceProximity.nearestSurfaceAltitudeAu` | nearest · surface · altitude · 多个天体 · 近干扰高度 · SurfaceProximity | 多个天体的"最近干扰高度"：取最小值。 |
+| 347 | fun | `SurfaceProximity.snapOutsideBody` | snap · outside · body · 船位刷到球心 · SurfaceProximity · surface | 把船位刷到球心外 `R + clearance` 处（沿当前径向；若在球心则退到 −Z）。 |
+| 374 | fun | `SurfaceProximity.snapToDistanceAu` | snap · distance · 船位刷到距 · 恰好 · 球心处退到 · SurfaceProximity · surface | 把船位刷到距 [bodyLocalAu] 恰好 `targetDistanceAu` 处（沿当前径向；球心处退到 −Z… |
+| 401 | fun | `SurfaceProximity.snapOutsideStar` | snap · outside · star · SurfaceProximity · surface | 主星在原点时的刷回（等价于 [snapOutsideBody] 且 body=0）。 |
+| 411 | fun | `SurfaceProximity.snapOutsideBodyDouble` | snap · outside · body · double · 双精度中心点 · 版本 · SurfaceProximity · surface | [snapOutsideBody] 的**双精度中心点**版本：近域碰撞走这条（见 [snapToDistanceAu… |
+| 433 | fun | `SurfaceProximity.clampOutsideCruiseShell` | clamp · outside · cruise · shell · 船位收到 · 半角恰好 · 层壳 · SurfaceProximity · surface | 把船位收到"半角恰好等于 [CRUISE_EXIT_HALF_ANGLE_DEG]"的那层壳上。 |
+| 455 | fun | `SurfaceProximity.clampOutsideCruiseShellDouble` | clamp · outside · cruise · shell · double · 双精度中心点 · 版本 · SurfaceProximity · surface | [clampOutsideCruiseShell] 的**双精度中心点**版本。 |
 
 ### `SurfaceQuadCoverage.kt`
 
@@ -11842,6 +12647,23 @@
 | 200 | fun | `SurfaceSky.luminance` | luminance · 权重 · 测试 · 块天空有多亮 · SurfaceSky · surface | 显示域的感知亮度（Rec. 709 权重）：测试用，判"这块天空有多亮"。 |
 | 203 | fun | `SurfaceSky.mix` | mix · SurfaceSky · surface |  |
 | 206 | fun | `SurfaceSky.smoothStep` | smooth · step · 同式 · SurfaceSky · surface | 与 GLSL `smoothstep` 同式。 |
+
+### `SurfaceStars.kt`
+
+`app/src/main/java/com/spacetraveler/surface/SurfaceStars.kt`
+
+> 夜空星点与地平线气辉的 **Kotlin 镜像**（`planetSurface.glsl` / `planetSur…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 48 | object | `SurfaceStars` | surface · stars · Kotlin 镜像 · 镜像 | 夜空星点与地平线气辉的 **Kotlin 镜像**（`planetSurface.glsl` / `planetSur… |
+| 99 | fun | `SurfaceStars.hashU32` | hash · u32 · 星点专 · 位混洗 · 逐个 · 相同 · SurfaceStars · surface | 星点专用 32 位混洗（逐个与 GLSL `psStarHashU32` 相同）。 |
+| 117 | fun | `SurfaceStars.hash01` | hash01 · 均匀分布 · 相同 · 取低 · 正好 · 尾数位 · SurfaceStars · surface | [0,1) 均匀分布（与 GLSL `psStarHash01` 相同：取低 24 位，正好是 float32 尾数位… |
+| 127 | class | `SurfaceStars.StarCell` | star · cell · SurfaceStars · surface | 视线在立方体面网格上的落点。 |
+| 136 | fun | `SurfaceStars.starCellOf` | star · cell · 同式 · SurfaceStars · surface | 把单位视线投影到立方体面网格（与 GLSL `psStarCellUv` 同式）。 |
+| 182 | fun | `SurfaceStars.brightnessAt` | brightness · 显示域 · SurfaceStars · surface | 给定视线方向的星点亮度（显示域，0–[GAIN]）。 |
+| 218 | fun | `SurfaceStars.airglowInto` | airglow · into · 气辉带颜色 · 显示域 · 写入 · SurfaceStars · surface | 气辉带颜色（显示域 RGB，写入 [out]）。 |
+| 229 | fun | `SurfaceStars.starInto` | star · into · 着色器里 · SurfaceStars · surface | 星点色与亮度相乘后逐通道写入 [out]（着色器里 `PS_STAR_TINT * psStarField(...)`… |
 
 ### `SurfaceSunLight.kt`
 
@@ -12162,17 +12984,18 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 36 | class | `TerrainSurfacePainter` | terrain · surface · painter · 岩质 / 冰质天体 · 曲壳带 · 岩质 · 冰质天体 · 着色器 · 一个命中点变成 · 里长什么样 | T2 曲壳带的**岩质 / 冰质天体**着色器：把一个命中点变成"那里长什么样"。 |
-| 37 | val | `body` | body · surface |  |
-| 38 | val | `field` | field · surface |  |
-| 39 | val | `toBodyX` | body · surface |  |
-| 40 | val | `toBodyY` | body · surface |  |
-| 41 | val | `toBodyZ` | body · surface |  |
-| 42 | val | `sunDirectionBody` | sun · direction · body · surface |  |
-| 52 | val | `useVolumeMarch` | use · volume · march · 两版 · surface | 云走体积步进还是四层球壳兜底（`gpu-dual-path.mdc` 两版）。 |
-| 121 | fun | `TerrainSurfacePainter.colorInto` | color · into · TerrainSurfacePainter · surface |  |
-| 281 | fun | `TerrainSurfacePainter.baseColorInto` | base · color · into · 底色 · 不含近景纹理 · 同源 · TerrainSurfacePainter · surface | T2 的**底色**（不含近景纹理、光照与云）：与 T1 `SphereProxy.baseColorAt` 同源的那… |
-| 303 | fun | `TerrainSurfacePainter.skyColorInto` | sky · color · into · 地平线 · 有大气 · 太阳盘 · 散射 · 无大气 · 透明 · TerrainSurfacePainter | 地平线以上：有大气 → [AtmosphericSky]（太阳盘 + 散射 + 云）；无大气 → 透明。 |
+| 40 | class | `TerrainSurfacePainter` | terrain · surface · painter · 岩质 / 冰质天体 · 曲壳带 · 岩质 · 冰质天体 · 着色器 · 一个命中点变成 · 里长什么样 | T2 曲壳带的**岩质 / 冰质天体**着色器：把一个命中点变成"那里长什么样"。 |
+| 41 | val | `body` | body · surface |  |
+| 42 | val | `field` | field · surface |  |
+| 43 | val | `toBodyX` | body · surface |  |
+| 44 | val | `toBodyY` | body · surface |  |
+| 45 | val | `toBodyZ` | body · surface |  |
+| 46 | val | `sunDirectionBody` | sun · direction · body · surface |  |
+| 56 | val | `useVolumeMarch` | use · volume · march · 两版 · surface | 云走体积步进还是四层球壳兜底（`gpu-dual-path.mdc` 两版）。 |
+| 57 | val | `sphereRadiusM` | sphere · radius · surface |  |
+| 126 | fun | `TerrainSurfacePainter.colorInto` | color · into · TerrainSurfacePainter · surface |  |
+| 286 | fun | `TerrainSurfacePainter.baseColorInto` | base · color · into · 底色 · 不含近景纹理 · 同源 · TerrainSurfacePainter · surface | T2 的**底色**（不含近景纹理、光照与云）：与 T1 `SphereProxy.baseColorAt` 同源的那… |
+| 308 | fun | `TerrainSurfacePainter.skyColorInto` | sky · color · into · 地平线 · 有大气 · 太阳盘 · 散射 · 无大气 · 透明 · TerrainSurfacePainter | 地平线以上：有大气 → [AtmosphericSky]（太阳盘 + 散射 + 云）；无大气 → 透明。 |
 
 ### `TerrainTakeoverGate.kt`
 
@@ -12296,57 +13119,24 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 22 | class | `CloudFieldParityTest` | cloud · field · parity · test · 常量 / 公式镜像锁 · 云场 · 两份着色器 · 常量 · 公式镜像锁 · surface | 云场（`CloudField`）与两份着色器的**常量 / 公式镜像锁**。 |
-| 38 | fun | `CloudFieldParityTest.sourceOf` | source · 读一份着色器源码 · 宁可构建红 · CloudFieldParityTest · surface | 读一份着色器源码；文件不存在就直接判失败（宁可构建红，也不要静默跳过）。 |
-| 49 | fun | `CloudFieldParityTest.numericReturns` | numeric · returns · 按顺序 · 抽出一个 · 函数体里 · 出现 · CloudFieldParityTest · surface | 抽出一个 `float psXxx(...)` 函数体里**按顺序**出现在 `return` 后面的数字。 |
-| 64 | fun | `CloudFieldParityTest.floatConstants` | float · constants · 数值表 · CloudFieldParityTest · surface | 抽 `const float PS_X = <数>;` 的数值表。 |
-| 72 | fun | `CloudFieldParityTest.intConstants` | int · constants · 整数 · 数值表 · CloudFieldParityTest · surface | 抽 `const int PS_X = <整数>;` 的数值表（步数用它锁）。 |
-| 268 | val | `densityBody` | density · body · surface |  |
-| 308 | val | `constants` | constants · surface |  |
-| 332 | val | `constants` | constants · surface |  |
-| 377 | val | `angle` | angle · surface |  |
-| 378 | val | `density` | density · surface |  |
-| 399 | val | `source` | source · surface |  |
-| 400 | val | `start` | start · surface |  |
-| 402 | val | `bodyStart` | body · start · surface |  |
-| 405 | val | `body` | body · surface |  |
-| 478 | val | `azimuth` | azimuth · surface |  |
-| 479 | val | `x` | surface |  |
-| 480 | val | `y` | surface |  |
-| 481 | val | `z` | surface |  |
-| 482 | val | `a` | surface |  |
-| 483 | val | `b` | surface |  |
-| 484 | val | `c` | surface |  |
-| 522 | val | `y` | 均匀铺满整球 · surface | 斐波那契球：均匀铺满整球 |
-| 523 | val | `ringRadius` | ring · radius · surface |  |
-| 524 | val | `theta` | theta · surface |  |
-| 529 | val | `envelopeHit` | envelope · hit · surface |  |
-| 530 | val | `covered` | covered · surface |  |
-| 531 | val | `saturated` | saturated · surface |  |
-| 532 | val | `densitySum` | density · sum · surface |  |
-| 544 | val | `total` | total · surface |  |
-| 545 | val | `envelopeFraction` | envelope · fraction · surface |  |
-| 546 | val | `coveredFraction` | covered · fraction · surface |  |
-| 547 | val | `saturatedFraction` | saturated · fraction · surface |  |
-| 548 | val | `meanDensity` | mean · density · surface |  |
-| 593 | val | `y` | surface |  |
-| 594 | val | `ringRadius` | ring · radius · surface |  |
-| 595 | val | `theta` | theta · surface |  |
-| 600 | val | `envelopeHit` | envelope · hit · surface |  |
-| 601 | val | `densityHit` | density · hit · surface |  |
-| 602 | val | `ratios` | ratios · surface |  |
-| 615 | val | `sorted` | sorted · surface |  |
-| 616 | val | `low` | low · surface |  |
-| 617 | val | `middle` | middle · surface |  |
-| 618 | val | `high` | high · surface |  |
-| 678 | val | `elevation` | elevation · surface |  |
-| 703 | val | `fill` | fill · surface |  |
-| 723 | val | `y` | surface |  |
-| 724 | val | `ringRadius` | ring · radius · surface |  |
-| 725 | val | `theta` | theta · surface |  |
-| 728 | fun | `measure` | measure · surface |  |
-| 729 | val | `clear` | clear · surface |  |
-| 730 | val | `solid` | solid · surface |  |
+| 23 | class | `CloudFieldParityTest` | cloud · field · parity · test · 常量 / 公式镜像锁 · 云场 · 两份着色器 · 常量 · 公式镜像锁 · surface | 云场（`CloudField`）与两份着色器的**常量 / 公式镜像锁**。 |
+| 39 | fun | `CloudFieldParityTest.sourceOf` | source · 读一份着色器源码 · 宁可构建红 · CloudFieldParityTest · surface | 读一份着色器源码；文件不存在就直接判失败（宁可构建红，也不要静默跳过）。 |
+| 50 | fun | `CloudFieldParityTest.numericReturns` | numeric · returns · 按顺序 · 抽出一个 · 函数体里 · 出现 · CloudFieldParityTest · surface | 抽出一个 `float psXxx(...)` 函数体里**按顺序**出现在 `return` 后面的数字。 |
+| 65 | fun | `CloudFieldParityTest.floatConstants` | float · constants · 数值表 · CloudFieldParityTest · surface | 抽 `const float PS_X = <数>;` 的数值表。 |
+| 73 | fun | `CloudFieldParityTest.intConstants` | int · constants · 整数 · 数值表 · CloudFieldParityTest · surface | 抽 `const int PS_X = <整数>;` 的数值表（步数用它锁）。 |
+| 274 | val | `densityBody` | density · body · surface |  |
+| 314 | val | `constants` | constants · surface |  |
+| 338 | val | `constants` | constants · surface |  |
+| 383 | val | `angle` | angle · surface |  |
+| 384 | val | `density` | density · surface |  |
+| 405 | val | `source` | source · surface |  |
+| 406 | val | `start` | start · surface |  |
+| 408 | val | `bodyStart` | body · start · surface |  |
+| 411 | val | `body` | body · surface |  |
+| 431 | val | `source` | source · surface |  |
+| 432 | val | `gainStart` | gain · start · surface |  |
+| 434 | val | `gainBody` | gain · body · surface |  |
+| 765 | fun | `measure` | measure · surface |  |
 
 ### `CloudFieldVolumeTest.kt`（测试）
 
@@ -12357,9 +13147,9 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 26 | class | `CloudFieldVolumeTest` | cloud · field · volume · test · 垂直剖面 · 体积密度 · 顶点色的面积平均 · surface | 体积云的三条纯函数判据：**垂直剖面**、**体积密度**、**顶点色的面积平均**。 |
-| 329 | fun | `CloudFieldVolumeTest.direction` | direction · 球面上某一纬度 · 测试 · CloudFieldVolumeTest · surface | 球面上某一纬度、某一经向角处的单位方向（测试用）。 |
-| 361 | fun | `CloudFieldVolumeTest.percentile` | percentile · 分位 · 地排序 · CloudFieldVolumeTest · surface | 第 [fraction] 分位（0–1）；`list` 会被就地排序。 |
-| 368 | fun | `CloudFieldVolumeTest.normalize` | normalize · 归一化一个方向 · 测试里构造视线 · CloudFieldVolumeTest · surface | 归一化一个方向（测试里构造视线用）。 |
+| 350 | fun | `CloudFieldVolumeTest.direction` | direction · 球面上某一纬度 · 测试 · CloudFieldVolumeTest · surface | 球面上某一纬度、某一经向角处的单位方向（测试用）。 |
+| 382 | fun | `CloudFieldVolumeTest.percentile` | percentile · 分位 · 地排序 · CloudFieldVolumeTest · surface | 第 [fraction] 分位（0–1）；`list` 会被就地排序。 |
+| 389 | fun | `CloudFieldVolumeTest.normalize` | normalize · 归一化一个方向 · 测试里构造视线 · CloudFieldVolumeTest · surface | 归一化一个方向（测试里构造视线用）。 |
 
 ### `CloudLayerTest.kt`（测试）
 
@@ -12816,7 +13606,7 @@
 | --- | --- | --- | --- | --- |
 | 19 | class | `SurfaceContactTest` | surface · contact · test | 解析高度场接触判定（`landing-and-terrain.md` §7.2）。 |
 | 39 | fun | `SurfaceContactTest.shipAtSurfacePlus` | ship · surface · plus · 离平均球面 · 换成系 · 坐标 · SurfaceContactTest | 把"离平均球面 `altitudeM` 米"换成系内 AU 坐标。 |
-| 242 | fun | `SurfaceContactTest.firstDirectionWhere` | first · direction · where · SurfaceContactTest · surface | 扫出第一个满足条件的方向（天体坐标系单位向量）。 |
+| 393 | fun | `SurfaceContactTest.firstDirectionWhere` | first · direction · where · SurfaceContactTest · surface | 扫出第一个满足条件的方向（天体坐标系单位向量）。 |
 
 ### `SurfaceDrawDistanceTest.kt`（测试）
 
@@ -12871,6 +13661,17 @@
 | 39 | fun | `SurfaceRaycastTest.rayAt` | ray · 看向球心 · 轴上偏 · 角构造一条射线 · 即向 · SurfaceRaycastTest · surface | 在"看向球心"的轴上偏 ψ 角构造一条射线（绕 +Y 轴，即向 +X 偏）。 |
 | 43 | fun | `SurfaceRaycastTest.sinTheta` | sin · theta · 物理半角 · SurfaceRaycastTest · surface | 物理半角 `sinθ = R / d`。 |
 
+### `SurfaceShellBasinTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/surface/SurfaceShellBasinTest.kt`
+
+> T2 曲壳带在**盆地 / 海沟**里的求交球面（BUG-0205）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 23 | class | `SurfaceShellBasinTest` | surface · shell · basin · test · 盆地 / 海沟 · 曲壳带 · 盆地 · 海沟 | T2 曲壳带在**盆地 / 海沟**里的求交球面（BUG-0205）。 |
+| 90 | fun | `SurfaceShellBasinTest.rasterCoverage` | raster · coverage · 返回命中像素数 · SurfaceShellBasinTest · surface | 用给定求交球面渲染一小扇窗，返回命中像素数。 |
+
 ### `SurfaceSkyTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/surface/SurfaceSkyTest.kt`
@@ -12885,6 +13686,21 @@
 | 73 | fun | `SurfaceSkyTest.sourceOf` | source · 读一份着色器源码 · 缺文件直接失败 · 宁可红 · SurfaceSkyTest · surface | 读一份着色器源码；缺文件直接失败（宁可红，也不要静默跳过）。 |
 | 79 | fun | `SurfaceSkyTest.skyConstants` | sky · constants · 抽出 · SurfaceSkyTest · surface | 抽出 `const float PS_SKY_X = <数>;` 与 `const vec3 PS_SKY_X = v… |
 | 85 | fun | `SurfaceSkyTest.vec3Of` | vec3 · 里取三个数 · SurfaceSkyTest · surface | 从 `vec3(a, b, c)` 里取三个数。 |
+
+### `SurfaceStarsTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/surface/SurfaceStarsTest.kt`
+
+> [SurfaceStars]（夜空星点 + 气辉）的**常量镜像锁**与**行为锁**。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 25 | class | `SurfaceStarsTest` | surface · stars · test · 常量镜像锁 · 行为锁 · 夜空星点 · 气辉 | [SurfaceStars]（夜空星点 + 气辉）的**常量镜像锁**与**行为锁**。 |
+| 37 | fun | `SurfaceStarsTest.sourceOf` | source · 读一份着色器源码 · 缺文件直接失败 · 宁可红 · SurfaceStarsTest · surface | 读一份着色器源码；缺文件直接失败（宁可红，也不要静默跳过）。 |
+| 43 | fun | `SurfaceStarsTest.constants` | constants · 抽出 · SurfaceStarsTest · surface | 抽出 `const float PS_X = <数>;` 与 `const vec3 PS_X = vec3(…);`。 |
+| 49 | fun | `SurfaceStarsTest.vec3Of` | vec3 · 里取三个数 · SurfaceStarsTest · surface | 从 `vec3(a, b, c)` 里取三个数。 |
+| 60 | fun | `SurfaceStarsTest.functionBody` | function · body · 函数体 · 抽出某个函数 · 到配 · SurfaceStarsTest · surface | 抽出某个函数的**函数体**（从签名后的第一个 `{` 到配对的 `}`）。 |
+| 140 | fun | `pseudoRandomDirections` | pseudo · random · directions · 确定性伪随机方向 · 线性同余 · 测试不 · surface | 确定性伪随机方向（线性同余）：测试不用 `Random`，同一次运行永远同结果。 |
 
 ### `SurfaceSunLightTest.kt`（测试）
 
@@ -13114,7 +13930,7 @@
 | --- | --- | --- | --- | --- |
 | 13 | class | `TerrainTakeoverLatchTest` | terrain · takeover · latch · test · 回归锁 · 一旦接管 · 块数抖动退回 · surface | [TerrainTakeoverLatch] 的回归锁：T3 一旦接管，就不再因为换 LOD 的块数抖动退回 T2。 |
 
-## `tablet`（40 文件 · 796 声明）
+## `tablet`（40 文件 · 831 声明）
 
 ### `ActivityPoseSample.kt`
 
@@ -13372,498 +14188,531 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 505 | class | `RestoredFlightScene` | restored · flight · scene · tablet | 开局能从存档还原的那一份场景（P1-A7）。 |
-| 506 | val | `save` | save · tablet |  |
-| 507 | val | `system` | system · tablet |  |
-| 508 | val | `ship` | ship · tablet |  |
-| 509 | val | `frameForward` | frame · forward · tablet |  |
-| 535 | class | `PortholeEditorHost` | porthole · editor · host · 组合根 · 舷窗编辑系统 · 房间扫描 · 场景容器 · 贴图 · tablet | 舷窗编辑系统的**组合根**：把"房间扫描 / 场景容器 / 贴图"三路异步输入合成一套编辑状态。 |
-| 979 | fun | `PortholeEditorHost.terrainHorizonSource` | terrain · horizon · source · 取地平线图数据源 · PortholeEditorHost · tablet | 取地平线图数据源（首次调用时建）。 |
-| 1415 | fun | `PortholeEditorHost.clearWaypointCorridor` | clear · waypoint · corridor · 绕行状态清零 · 换航点 · 取消 · PortholeEditorHost · tablet | 绕行状态清零：换航点 / 取消 / 到达时调用（门与段数一起清，避免读到上一个航点的段数）。 |
-| 1739 | class | `PortholeEditorHost.LandRequest` | land · request · 近一次 · PortholeEditorHost · tablet | 最近一次 `land` 摆位的入参；`null` = 本会话还没贴地摆过位。 |
-| 1766 | class | `PortholeEditorHost.PendingFaceCheck` | pending · face · check · PortholeEditorHost · tablet | 一次待校验的对准。 |
-| 2338 | class | `PortholeEditorHost.PendingSkySwap` | pending · sky · swap · PortholeEditorHost · tablet | 一次已受理、尚未执行的背景切换。 |
-| 2383 | fun | `PortholeEditorHost.registerPanel` | register · panel · PortholeEditorHost · tablet | 在 `attachments` 作用域里登记平板面板。 |
-| 2398 | fun | `PortholeEditorHost.registerTabletTerminal` | register · tablet · terminal · 打开平板终端 · PortholeEditorHost | 把"打开平板终端"的处理器接到跨容器通道上（`Stage` 组合好之后调用一次）。 |
-| 2412 | fun | `PortholeEditorHost.attachWindowNavigator` | attach · window · navigator · PortholeEditorHost · tablet | 注入容器的导航句柄（`UniverseStage` 组合好之后调用）。 |
-| 2436 | fun | `PortholeEditorHost.requestEgressToSurface` | request · egress · surface · 请求出舱 · 本帧 · PortholeEditorHost · tablet | 请求出舱：把本帧的 [lastSurfaceHandover] 交给 [EgressHandoverLatch] 并触… |
-| 2478 | fun | `PortholeEditorHost.ensureEgressPortal` | ensure · egress · portal · 建舱内传送门圆盘 · 第一次 · PortholeEditorHost · tablet | 建舱内传送门圆盘（幂等，只在第一次 [sync] 时真的建）。 |
-| 2506 | fun | `PortholeEditorHost.advanceEgressPortal` | advance · egress · portal · 先摆（需要时）→ 再算可用性 → 再写外观 · 先摆 · 写外观 · PortholeEditorHost · tablet | 每帧推进传送门：**先摆（需要时）→ 再算可用性 → 再写外观**。 |
-| 2525 | fun | `PortholeEditorHost.placeEgressPortal` | place · egress · portal · 摆一次圆盘 · 记一次 · PortholeEditorHost · tablet | 摆一次圆盘；没有可用地板时只记一行日志（每个 `scanToken` 只记一次）。 |
-| 2573 | fun | `PortholeEditorHost.currentEgressAvailability` | current · egress · availability · PortholeEditorHost · tablet | 本帧的传送门可用性。 |
-| 2603 | fun | `PortholeEditorHost.standingInPortal` | standing · portal · PortholeEditorHost · tablet | 玩家是否站在传送门里（`design/egress.md` §3.3）。 |
-| 2628 | fun | `PortholeEditorHost.showTabletTerminal` | show · tablet · terminal · 玩家当前视角附近 · 模拟平板搬到 · PortholeEditorHost | 把模拟平板搬到**玩家当前视角附近**（默认窗口的按钮走 [TabletTerminalLink] 调到这里）。 |
-| 2642 | fun | `PortholeEditorHost.placeTabletInFrontOfViewer` | place · tablet · front · viewer · 摆一次平板 · PortholeEditorHost | 按"玩家当前视角前方"摆一次平板（首次出现与每次召唤走同一条规则）。 |
-| 2668 | fun | `PortholeEditorHost.applyTabletPose` | apply · tablet · pose · PortholeEditorHost | 按一份头姿摆放平板背板。 |
-| 2718 | fun | `PortholeEditorHost.retryTabletRefresh` | retry · tablet · refresh · 到头姿 · 背板 · 落地 · PortholeEditorHost | 帧循环里的重试：等到头姿 / 背板可用时把[挂起的请求][tabletRefreshPending]落地。 |
-| 2737 | fun | `PortholeEditorHost.ensureHeadPose` | ensure · head · pose · PortholeEditorHost · tablet | 取（必要时启动）头姿来源。 |
-| 2763 | fun | `PortholeEditorHost.currentEyePositionM` | current · eye · position · 坐标 · PortholeEditorHost · tablet | 当前眼睛位置（米，Stage 坐标）：天球跟眼的输入。 |
-| 2790 | fun | `PortholeEditorHost.bindContent` | bind · content · PortholeEditorHost · tablet | 场景容器与面板实体就绪（`SpatialView` 的 `initial`）。 |
-| 2836 | fun | `PortholeEditorHost.bindStarMapPanel` | bind · star · map · panel · PortholeEditorHost · tablet | 星图控制面板实体就绪（`attachments.entity(STAR_MAP_PANEL_KEY)`）。 |
-| 2857 | fun | `PortholeEditorHost.supplyRoom` | supply · room · 房间扫描产出到达 · 扫描协程调 · PortholeEditorHost · tablet | 房间扫描产出到达（`UniverseStage` 的扫描协程调用）。 |
-| 2899 | fun | `PortholeEditorHost.retryRoomScan` | retry · room · scan · 玩家点 · 重新扫描 · 平板失败态 · PortholeEditorHost · tablet | 玩家点了「重新扫描」（平板失败态 / `room retry`）。 |
-| 2920 | fun | `PortholeEditorHost.useDemoRoom` | use · demo · room · 玩家点 · 演示房间 · 平板失败态 · PortholeEditorHost · tablet | 玩家点了「使用演示房间」（平板失败态 / `room demo`）。 |
-| 2963 | fun | `PortholeEditorHost.startTabletShellLoad` | start · tablet · shell · load · PortholeEditorHost | 起一次平板壳体的后台加载（幂等）。 |
-| 2991 | fun | `PortholeEditorHost.supplyAssets` | supply · assets · 里生成后回传 · PortholeEditorHost · tablet | 星空贴图与星表到达（`content` lambda 里生成后回传）。 |
-| 3037 | fun | `PortholeEditorHost.buildWarpTargeting` | build · warp · targeting · 程序化成员 · PortholeEditorHost · tablet | 由深空星表建跃迁目标表（团 + 程序化成员）。 |
-| 3120 | fun | `PortholeEditorHost.warpTargetingOrBuild` | warp · targeting · build · 当场补建一次 · 拿跃迁目标表 · PortholeEditorHost · tablet | 拿跃迁目标表：没有就**当场补建一次**。 |
-| 3137 | fun | `PortholeEditorHost.refreshReturnTargetsAfterTargetingBuild` | refresh · return · targets · after · targeting · build · 当前全局位置 · 目标表刚建好 · 换过 · 重新登记返航目标 | 目标表刚建好 / 换过之后，按**当前全局位置**重新登记返航目标。 |
-| 3147 | fun | `PortholeEditorHost.ensureChartTargeting` | ensure · chart · targeting · PortholeEditorHost · tablet |  |
-| 3173 | fun | `PortholeEditorHost.registerChartGroupForLock` | register · chart · group · for · lock · 按需补表 · 锁定 · PortholeEditorHost · tablet | 锁定前**按需补表**：把目标所属的星系群展开进飞行会话的目标表（2026-11-16，BUG-0107）。 |
-| 3204 | fun | `PortholeEditorHost.chartTargetById` | chart · target · 星表 · 不依赖抽样目标表 · PortholeEditorHost · tablet | 按 id 在**星表**里解析一个星图目标（不依赖抽样目标表）。 |
-| 3223 | fun | `PortholeEditorHost.warpAimAttitude` | warp · aim · attitude · 最近的真实星系团 · 调试 · PortholeEditorHost · tablet | 调试：开局姿态对齐到**最近的真实星系团**（[DEBUG_WARP_AIM_TARGET]）。 |
-| 3257 | fun | `PortholeEditorHost.installDebugStarAhead` | install · debug · star · ahead · 一颗主序星的正前方 · 调试 · 飞船摆 · PortholeEditorHost · tablet | 调试：把飞船摆在**一颗主序星的正前方**，并把该行星系的天体挂到窗外 * （[DEBUG_START_IN_FRON… |
-| 3276 | fun | `PortholeEditorHost.installDebugCompactAhead` | install · debug · compact · ahead · 一个致密中心天体（黑洞 / 中子星）的正前方 · 调试 · 飞船摆 · 一个致密中心天体 · 黑洞 · 子星 | 调试：把飞船摆在**一个致密中心天体（黑洞 / 中子星）的正前方** * （[DEBUG_START_IN_FRONT… |
-| 3292 | fun | `PortholeEditorHost.installDebugCenterBodyAhead` | install · debug · center · body · ahead · 两个调试入口共 · PortholeEditorHost · tablet | 把一个系统的中心天体挂到窗外正前方（两个调试入口共用）。 |
-| 3360 | fun | `PortholeEditorHost.installDebugPlanetAhead` | install · debug · planet · ahead · 某颗行星的近旁 · 调试 · 飞船摆 · 超巡档起步 · PortholeEditorHost · tablet | 调试：把飞船摆在**某颗行星的近旁**并以超巡档起步（[DEBUG_START_NEAR_PLANET]）。 |
-| 3498 | fun | `PortholeEditorHost.installDebugLand` | install · debug · land · 某颗行星表面上方指定高度 · 调试 · 飞船摆 · 高度 · 行星下标 · PortholeEditorHost · tablet | 调试：把飞船摆在**某颗行星表面上方指定高度**（`land <高度m> [行星下标]`）。 |
-| 3614 | fun | `PortholeEditorHost.installDebugMoonAhead` | install · debug · moon · ahead · 某颗卫星的近旁 · 调试 · 飞船摆 · 半角 · 卫星下标 · 超巡档起步 | 调试：把飞船摆在**某颗卫星的近旁**（`moon <半角°> [卫星下标]`），并以超巡档起步。 |
-| 3719 | fun | `PortholeEditorHost.solarSystemForDebugMoon` | solar · system · for · debug · moon · 太阳系 · PortholeEditorHost · tablet | 调试卫星摆位用哪个行星系：**太阳系**（目前唯一带卫星数据的系统）。 |
-| 3745 | fun | `PortholeEditorHost.installDebugStarNear` | install · debug · star · near · 主星表面 · 调试 · 飞船摆 · PortholeEditorHost · tablet | 调试：把飞船摆在**主星表面**正前方并以超巡档起步 * （[DEBUG_START_NEAR_STAR]，`surf… |
-| 3811 | fun | `PortholeEditorHost.startDebugCommandServerIfDebuggable` | start · debug · command · server · debuggable · PortholeEditorHost · tablet | 可调试包才启动局域网指令通道。 |
-| 3853 | fun | `PortholeEditorHost.drainDebugCommands` | drain · debug · commands · 帧循环入口 · PortholeEditorHost · tablet | 帧循环入口：把排队中的指令一次执行完。 |
-| 3889 | fun | `PortholeEditorHost.executeDebugCommand` | execute · debug · command · 只在帧循环线程 · 执行一条指令 · 帧循环线程 · PortholeEditorHost · tablet | 执行一条指令（**只在帧循环线程**调用）。 |
-| 4095 | fun | `PortholeEditorHost.setHomePanelVisible` | set · home · panel · visible · 收起 · 恢复默认窗口容器 · 首页面板 · PortholeEditorHost · tablet | 收起 / 恢复默认窗口容器（房间里那张 2D 首页面板）。 |
-| 4142 | fun | `PortholeEditorHost.setTabletVisible` | set · tablet · visible · 召唤 · 收起 · PortholeEditorHost | 召唤 / 收起 Stage 里的模拟平板。 |
-| 4171 | fun | `PortholeEditorHost.openTabletApp` | open · tablet · app · 回主屏 · PortholeEditorHost | 模拟点平板主屏上的应用图标 / 回主屏。 |
-| 4191 | fun | `PortholeEditorHost.lockFlightTarget` | lock · flight · target · 船头朝向的候选 · 驾驶台 · 锁定 · 按钮 · PortholeEditorHost · tablet | 驾驶台"锁定"按钮：把**船头朝向的候选**锁下来（导航球不再自动锁定）。 |
-| 4221 | fun | `PortholeEditorHost.lockNavigationTarget` | lock · navigation · target · 同一份 · 导航页点一行 · 锁定状态 · PortholeEditorHost · tablet | 导航页点一行：锁定该目标（与 HUD 读的是**同一份**锁定状态）。 |
-| 4244 | fun | `PortholeEditorHost.clearNavigationTarget` | clear · navigation · target · 导航页解除锁定 · 一次 · PortholeEditorHost · tablet | 导航页解除锁定（下一次 [FlightSession.advanceBy] 会重新在瞄准锥里找目标）。 |
-| 4262 | fun | `PortholeEditorHost.appendStarMapQueryDigit` | append · star · map · query · digit · PortholeEditorHost · tablet | 数字键盘按下一个键。 |
-| 4280 | fun | `PortholeEditorHost.backspaceStarMapQuery` | backspace · star · map · query · 数字键盘退格 · PortholeEditorHost · tablet | 数字键盘退格。 |
-| 4292 | fun | `PortholeEditorHost.clearStarMapQuery` | clear · star · map · query · 清空查询 · 键盘 · 清空 · PortholeEditorHost · tablet | 清空查询（键盘上的「清空」键）。 |
-| 4308 | fun | `PortholeEditorHost.toggleStarMapBookmark` | toggle · star · map · bookmark · 收藏 · PortholeEditorHost · tablet | 收藏 / 取消收藏一个星图目标。 |
-| 4336 | fun | `PortholeEditorHost.clearStarMapHistory` | clear · star · map · history · 书签不动 · PortholeEditorHost · tablet | 清空最近访问（书签不动）。 |
-| 4367 | fun | `PortholeEditorHost.lockStarMapTarget` | lock · star · map · target · 星图点一行 · 缺口 · 验收动作 · PortholeEditorHost · tablet | 星图点一行 = 定位并锁定（缺口 #20 的验收动作）。 |
-| 4397 | fun | `PortholeEditorHost.recordStarMapHistory` | record · star · map · history · PortholeEditorHost · tablet | 把一次成功的星图锁定记进最近访问（同一目标只留一条，最近的在前）。 |
-| 4411 | fun | `PortholeEditorHost.lockStarMapTargetByQuery` | lock · star · map · target · query · 按查询串锁定 · 调试指令 · 先按 · 精确解析 · PortholeEditorHost | 按查询串锁定（调试指令用）：先按 id 精确解析，再退到搜索的第一条。 |
-| 4443 | fun | `PortholeEditorHost.starMapSearchReport` | star · map · search · report · PortholeEditorHost · tablet | 星图搜索的文本读数（`starmap search`）。 |
-| 4470 | fun | `PortholeEditorHost.starMapNavReport` | star · map · nav · report · 书签 · PortholeEditorHost · tablet | 书签 + 最近访问的文本读数（`starmap nav`）。 |
-| 4493 | fun | `PortholeEditorHost.showTabletPage` | show · tablet · page · PortholeEditorHost | 模拟在舷窗应用里切页。 |
-| 4504 | class | `PortholeEditorHost.TargetMatch` | target · match · 一条 · 目标名 · 匹配强度 · 记录 · 数字越小越精确 · PortholeEditorHost · tablet | 一条"目标名 → 匹配强度"的记录：数字越小越精确。 |
-| 4524 | fun | `PortholeEditorHost.rankTargetMatches` | rank · target · matches · 可导航目标 · 按名称 · 导航目标 · 里查找 · PortholeEditorHost · tablet | 按名称 / id 在**可导航目标**里查找（`target find` / `target lock` / `tar… |
-| 4556 | fun | `PortholeEditorHost.targetFindLine` | target · find · line · 查询 · 列出候选 · 不改任何状态 · PortholeEditorHost · tablet | `target find <查询>`：列出候选，不改任何状态。 |
-| 4584 | fun | `PortholeEditorHost.targetLockLine` | target · lock · line · 查询 · 按名称 · 锁定 · PortholeEditorHost · tablet | `target lock <查询>`：按名称 / id 锁定，走与平板点击同一个 [lockNavigationTar… |
-| 4622 | fun | `PortholeEditorHost.resolveTargetById` | resolve · target · 按完整 · 解析一个目标 · 兜底入口 · PortholeEditorHost · tablet | 按完整 id 解析一个目标（`target lock <id>` 的兜底入口）。 |
-| 4639 | fun | `PortholeEditorHost.lockResolvedTarget` | lock · resolved · target · 兜底 · PortholeEditorHost · tablet | 锁定一个已经解析好的目标（`target lock <id>` 兜底用）。 |
-| 4657 | fun | `PortholeEditorHost.targetAngleLine` | target · angle · line · 名称 · PortholeEditorHost · tablet | `target angle [名称\|id]`：解算船头与目标的夹角。 |
-| 4709 | fun | `PortholeEditorHost.targetDistanceText` | target · distance · text · PortholeEditorHost · tablet | 目标距离的显示文本（`target angle` 用）。 |
-| 4721 | fun | `PortholeEditorHost.geometricDistanceText` | geometric · distance · text · PortholeEditorHost · tablet | 本系天体的几何距离文本（`target angle` 用）。 |
-| 4764 | class | `PortholeEditorHost.SurfaceNavigationSnapshot` | surface · navigation · snapshot · 读回共 · PortholeEditorHost · tablet | 当前天体表面导航读数（`surface where` 与 `surface attitude` 的读回共用）。 |
-| 4794 | fun | `PortholeEditorHost.currentSurfaceNavigationSnapshot` | current · surface · navigation · snapshot · PortholeEditorHost · tablet | 采集天体表面导航读数。 |
-| 4830 | fun | `PortholeEditorHost.surfaceWhereLine` | surface · where · line · 高度 · 航向 · 俯仰 · 翻滚 · PortholeEditorHost · tablet | `surface where`：读天体表面的经纬度 / 高度 / 航向 / 俯仰 / 翻滚。 |
-| 4897 | fun | `PortholeEditorHost.surfaceAttitudeLine` | surface · attitude · line · 航向 · 俯仰 · 翻滚 · PortholeEditorHost · tablet | `surface attitude <航向°> <俯仰°> [翻滚°]`：解算并执行天体表面姿态。 |
-| 4938 | fun | `PortholeEditorHost.pressTabletBack` | press · tablet · back · 模拟按平板 · 返回 · PortholeEditorHost | 模拟按平板的「返回」；已在主屏时说明"不再退"。 |
-| 4949 | fun | `PortholeEditorHost.pressTabletStop` | press · tablet · stop · 模拟按驾驶台 · 全停 · PortholeEditorHost | 模拟按驾驶台的「全停」。 |
-| 4970 | fun | `PortholeEditorHost.pushTabletAxis` | push · tablet · axis · 翻滚条 · PortholeEditorHost | 模拟推平板上的轮盘 / 翻滚条。 |
-| 4977 | fun | `PortholeEditorHost.tabletStatusLine` | tablet · status · line · 打一行平板状态 · 层级 · 背板可见性 · 近一次导航 · PortholeEditorHost | 打一行平板状态：层级 / 当前页 / 背板可见性 / 最近一次导航。 |
-| 4993 | fun | `PortholeEditorHost.executeFlightDebugCommand` | execute · flight · debug · command · 依赖飞行会话 · 执行一条 · 指令 · PortholeEditorHost · tablet | 执行一条**依赖飞行会话**的指令。 |
-| 5192 | fun | `PortholeEditorHost.installDebugArrival` | install · debug · arrival · 到站位置 · 飞船摆到 · 进入超巡 · 指令 · PortholeEditorHost · tablet | 把飞船摆到**到站位置**并进入超巡（`arrival` 指令）。 |
-| 5260 | fun | `PortholeEditorHost.installDebugBlackHoleTest` | install · debug · black · hole · test · 黑洞测试行星系 · 调试 · 直达 · 进入超巡 · 指令 | 调试：直达**黑洞测试行星系**并进入超巡（`bh` 指令）。 |
-| 5322 | fun | `PortholeEditorHost.faceDebugDirection` | face · debug · direction · 天球方向 · 指令 · PortholeEditorHost · tablet | 把船头对准一个**天球方向**（`face` 指令）。 |
-| 5438 | fun | `PortholeEditorHost.verifyPendingFaceAlignment` | verify · pending · face · alignment · 实际生效 · 校验 · PortholeEditorHost · tablet | `face window` 的**实际生效**校验（写入后的下一帧打一行日志）。 |
-| 5474 | fun | `PortholeEditorHost.sameRotation` | same · rotation · 同一个姿态 · 同一个旋转 · PortholeEditorHost · tablet | 两个四元数是否表示**同一个姿态**（`q` 与 `−q` 是同一个旋转）。 |
-| 5505 | fun | `PortholeEditorHost.discAtlasStatusLine` | disc · atlas · status · line · PortholeEditorHost · tablet | `disc atlas`：T0 圆面图集每槽统计（只读）。 |
-| 5519 | fun | `PortholeEditorHost.setTraceLogLine` | set · trace · log · line · 执行端 · PortholeEditorHost · tablet | `log on\|off\|status\|reset` 的执行端。 |
-| 5530 | fun | `PortholeEditorHost.debugStatusLine` | debug · status · line · PortholeEditorHost · tablet |  |
-| 5590 | fun | `PortholeEditorHost.debugPlanetSystem` | debug · planet · system · 太阳系 · 行星 · 真实观测值 · PortholeEditorHost · tablet | 行星 / 贴地调试摆位用哪个行星系：**太阳系**（真实观测值）。 |
-| 5602 | fun | `PortholeEditorHost.distanceAuBetween` | distance · between · PortholeEditorHost · tablet | 两个系内局部坐标之间的语义距离（AU）。 |
-| 5618 | fun | `PortholeEditorHost.distanceAuFrom` | distance · from · 双精度 · PortholeEditorHost · tablet | 船位到天体中心的距离（AU，**双精度**）。 |
-| 5647 | fun | `PortholeEditorHost.terrainFieldOf` | terrain · field · 非岩质给平坦伪高度场 · PortholeEditorHost · tablet | 行星的解析高度场：岩质给真实地形，**非岩质给平坦伪高度场**（`P2-B7`）。 |
-| 5681 | fun | `PortholeEditorHost.centerTerrainFieldOf` | center · terrain · field · 平坦伪高度场 · 恒星 · 子星 · PortholeEditorHost · tablet | 中心天体的解析高度场（`P2-B7`）：恒星 / 中子星 / 白矮星给**平坦伪高度场**。 |
-| 5703 | fun | `PortholeEditorHost.terrainFieldOf` | terrain · field · 直接走岩质链 · PortholeEditorHost · tablet | 卫星的解析高度场（卫星一律是固体，直接走岩质链）。 |
-| 5737 | fun | `PortholeEditorHost.terrainReliefFor` | terrain · relief · for · 地形生成途径 · PortholeEditorHost · tablet | 这个天体该用哪条**地形生成途径**（`surface/TerrainRelief.kt`）。 |
-| 5766 | fun | `PortholeEditorHost.terrainFieldCached` | terrain · field · cached · 最低带半径 · 缓存一份高度场 · 低带半径 · PortholeEditorHost · tablet | 按 `cacheKey` 缓存一份高度场，并把它对齐到**最低带半径**。 |
-| 5810 | fun | `PortholeEditorHost.logLandformSurvey` | log · landform · survey · 地貌巡测 · 打一行 · 峰值 · 谷值 · 高差谱 · PortholeEditorHost · tablet | 打一行**地貌巡测**：每种地貌的球面覆盖率 / 峰值 / 谷值 / 高差谱。 |
-| 5851 | fun | `PortholeEditorHost.logTerrainReliefSamples` | log · terrain · relief · samples · 有真实答案的地点 · 三个 · 采一遍高度 · 撒哈拉 · 太平洋 · 珠峰 | 在三个**有真实答案的地点**采一遍高度（撒哈拉 / 太平洋 / 珠峰），打一行日志； * 途径有真实反照率时再打一行… |
-| 5889 | fun | `PortholeEditorHost.directionOf` | direction · 经纬度 · PortholeEditorHost · tablet | 经纬度（度）→ 天体坐标系单位方向。 |
-| 5911 | fun | `PortholeEditorHost.nearestSurfaceAltitudeAu` | nearest · surface · altitude · PortholeEditorHost · tablet | 离最近天体表面的高度（AU）。 |
-| 5951 | fun | `PortholeEditorHost.debugCenterSystem` | debug · center · system · 确定性 · 同一个 · 永远同一个系统 · PortholeEditorHost · tablet | 从固定前缀里找一个中心天体类型符合要求的系统（确定性的：同一个 id 永远同一个系统）。 |
-| 5995 | fun | `PortholeEditorHost.replaceSkyTexture` | replace · sky · texture · 换星空贴图 · 热切换 · PortholeEditorHost · tablet | 换星空贴图（4K ⇄ 8K 热切换）。 |
-| 6026 | fun | `PortholeEditorHost.requestSkySwap` | request · sky · swap · 带遮挡 · 请求一次 · 天空背景切换 · 抬盖 · 执行 · 揭盖 · PortholeEditorHost | 请求一次**带遮挡**的天空背景切换：抬盖 0.12 s → 执行 [apply] → 揭盖 0.18 s。 |
-| 6045 | fun | `PortholeEditorHost.advanceSkyBackdrop` | advance · sky · backdrop · 推进背景切换 · PortholeEditorHost · tablet | 推进背景切换（每帧一次，由 [advanceFlight] 调）。 |
-| 6093 | fun | `PortholeEditorHost.pushSkyCoverOpacity` | push · sky · cover · opacity · 背景切换 · 逼近白闪 · PortholeEditorHost · tablet | 把"背景切换"与"逼近白闪"两个来源合成一次写入闪光壳。 |
-| 6110 | fun | `PortholeEditorHost.runApproachDemo` | run · approach · demo · 驱动 · PortholeEditorHost · tablet | [DEBUG_APPROACH_DEMO] 的驱动：把窗外的调试恒星退到起点，再走一遍真实抵近动画。 |
-| 6149 | fun | `PortholeEditorHost.runSkyBackdropDemo` | run · sky · backdrop · demo · 驱动 · 开局 · PortholeEditorHost · tablet | [DEBUG_SKY_BACKDROP_DEMO] 的驱动：开局 [SKY_SWAP_DEMO_DELAY_SECON… |
-| 6182 | fun | `PortholeEditorHost.runVoidSkyDemo` | run · void · sky · demo · 驱动 · 强制切到虚空档 · PortholeEditorHost · tablet | [DEBUG_VOID_SKY_DEMO] 的驱动：把最近的那个星系团当作"所在团"，强制切到虚空档。 |
-| 6222 | fun | `PortholeEditorHost.runProceduralSkyDemo` | run · procedural · sky · demo · 不是银河系 · 驱动 · 挑一个 · 星系 · 强制切到程序化档 · PortholeEditorHost | [DEBUG_PROCEDURAL_SKY_DEMO] 的驱动：挑一个**不是银河系**的星系，强制切到程序化档。 |
-| 6248 | fun | `PortholeEditorHost.dispose` | dispose · 资源 · PortholeEditorHost · tablet | 拆舞台时释放本宿主持有的 GPU 资源。 |
-| 6472 | fun | `PortholeEditorHost.sync` | sync · 尝试建成编辑器 · PortholeEditorHost · tablet | 尝试建成编辑器；输入不全时直接返回（幂等）。 |
-| 7269 | fun | `PortholeEditorHost.newHudTextureExecutor` | new · hud · texture · executor · 新建一个 · 贴图上传线程 · 初值 · 关不重建 · PortholeEditorHost · tablet | 新建一个 HUD 贴图上传线程（`val` + 初值：`dispose()` 只关不重建， * 否则每次拆窗泄漏一个常… |
-| 7354 | class | `PortholeEditorHost.StarMapNavSectionKey` | star · map · nav · section · key · PortholeEditorHost · tablet | 星图区快照的缓存键：任何一项变了都要重建行（但滚动 / 别的状态变化不必重建）。 |
-| 7439 | fun | `PortholeEditorHost.restoreStarMapNavIfNeeded` | restore · star · map · nav · needed · 惰性恢复书签 · 历史 · PortholeEditorHost · tablet | 惰性恢复书签 / 历史。 |
-| 7503 | fun | `PortholeEditorHost.ensureHudEntities` | ensure · hud · entities · 建面板实体 · PortholeEditorHost · tablet | 建面板实体（场景就绪后由 [sync] 调用；幂等）。 |
-| 7563 | fun | `PortholeEditorHost.ensureNavSphereRig` | ensure · nav · sphere · rig · 建导航球实体 · PortholeEditorHost · tablet | 建导航球实体（场景就绪后由 [sync] 调用；幂等）。 |
-| 7630 | fun | `PortholeEditorHost.ensureSystemLight` | ensure · system · light · 平行光 · PortholeEditorHost · tablet | 建舱内那盏**平行光**（幂等）。 |
-| 7650 | fun | `PortholeEditorHost.updateSystemLight` | update · system · light · 落成一盏平行光 · PortholeEditorHost · tablet | 把"窗外那颗主星"落成一盏平行光（每帧调用，内部按阈值跳过重复写入）。 |
-| 7688 | fun | `PortholeEditorHost.systemLightStatusLine` | system · light · status · line · 一行读数 · 方向 · 强度 · 颜色 · PortholeEditorHost · tablet | `light status` 的一行读数（方向 / 强度 / 颜色 / 覆盖来源）。 |
-| 7700 | fun | `PortholeEditorHost.ensureLandingHologram` | ensure · landing · hologram · PortholeEditorHost · tablet | 全息地形盘只挂一次。 |
-| 7715 | fun | `PortholeEditorHost.centerLandingDiskLine` | center · landing · disk · line · 调试取证用 · 搬回产品位 · 调试取证 · PortholeEditorHost · tablet | `hologram center\|default`：把全息地形盘搬到视线正中 / 搬回产品位（**调试取证用**）。 |
-| 7736 | fun | `PortholeEditorHost.landingDiskStatusLine` | landing · disk · status · line · 一行全息盘读数 · PortholeEditorHost · tablet | `hologram status`：一行全息盘读数。 |
-| 7765 | fun | `PortholeEditorHost.landingModeStatusLine` | landing · mode · status · line · 一行降落模式读数 · 模式 · 地板 · 锁存 · 判定 · 离地 | `landing status`：一行降落模式读数（模式 / 地板 / 锁存 / 下降中 / 判定 / 离地 / 杆位… |
-| 7793 | fun | `PortholeEditorHost.startLandingLine` | start · landing · line · 同一个 · 进自动降落 · 驾驶台 · 降落 · 按钮调 · PortholeEditorHost · tablet | `landing start`：进自动降落 —— 与驾驶台「降落」按钮调**同一个** [requestLanding… |
-| 7820 | fun | `PortholeEditorHost.cancelLandingLine` | cancel · landing · line · 取消自动下降 · 切回 · 地板回到 · PortholeEditorHost · tablet | `landing cancel`：取消自动下降，切回 [SurfaceContactMode.FLIGHT]（地板回到… |
-| 7842 | fun | `PortholeEditorHost.takeoffLine` | takeoff · line · 地表停靠起飞 · 驾驶台 · 起飞 · 按钮同一条路径 · PortholeEditorHost · tablet | `landing takeoff`：从地表停靠起飞（与驾驶台「起飞」按钮同一条路径）。 |
-| 7858 | fun | `PortholeEditorHost.routeStatusLine` | route · status · line · 一行航线执行读数 · PortholeEditorHost · tablet | `route [status]`：一行航线执行读数。 |
-| 7889 | fun | `PortholeEditorHost.routeDraftStatusLine` | route · draft · status · line · 一行航线草稿读数 · 草稿内容 · 执行状态 · 存档判据 · PortholeEditorHost · tablet | `route draft`：一行航线草稿读数（草稿内容 + 执行状态 + 存档判据）。 |
-| 7918 | fun | `PortholeEditorHost.startRouteLine` | start · route · line · 启动航线 · PortholeEditorHost · tablet | `route start`：启动航线（调试用最小执行器）。 |
-| 7969 | fun | `PortholeEditorHost.stopRouteLine` | stop · route · line · 停止航线 · PortholeEditorHost · tablet | `route stop`：停止航线；正在下降则一并取消接近。 |
-| 7992 | fun | `PortholeEditorHost.addLockedRouteWaypoint` | add · locked · route · waypoint · 导航页 · 加入锁定目标 · 按钮 · PortholeEditorHost · tablet | 导航页「加入锁定目标」按钮：把当前锁定的本系天体加成一个降落航点。 |
-| 8006 | fun | `PortholeEditorHost.canAddLockedRouteWaypoint` | can · add · locked · route · waypoint · 当前星体表里 · 加入锁定目标 · 一颗 · PortholeEditorHost · tablet | 「加入锁定目标」是否可点：锁定的必须是**当前星体表里**的一颗。 |
-| 8023 | fun | `PortholeEditorHost.addRouteWaypoint` | add · route · waypoint · 按名字 · 加入航点 · 导航页传显示名 · 传玩家输入 · PortholeEditorHost · tablet | 按名字 / id 加入航点（导航页传显示名，`route add` 传玩家输入）。 |
-| 8042 | fun | `PortholeEditorHost.appendRouteWaypoint` | append · route · waypoint · 导航页 · 共同落点 · PortholeEditorHost · tablet | 把一颗本系天体追加成航点（导航页与 `route add` 的共同落点）。 |
-| 8065 | fun | `PortholeEditorHost.removeRouteWaypoint` | remove · route · waypoint · 导航页某一行 · 移除 · PortholeEditorHost · tablet | 导航页某一行「移除」：按草稿下标删掉一个航点。 |
-| 8082 | fun | `PortholeEditorHost.clearRouteDraft` | clear · route · draft · 导航页 · 清空 · PortholeEditorHost · tablet | 导航页「清空」：丢掉整条草稿并清掉存档。 |
-| 8098 | fun | `PortholeEditorHost.startRouteFromDraft` | start · route · from · draft · 导航页 · 开始航线 · 校验 · 停机旧航线 · PortholeEditorHost · tablet | 导航页「开始航线」：把草稿交给 [startRouteLine]（校验、停机旧航线、建执行器都在那里）。 |
-| 8113 | fun | `PortholeEditorHost.stopRouteFromDraft` | stop · route · from · draft · 导航页 · 停止 · 停掉执行器 · 同一条路 · PortholeEditorHost · tablet | 导航页「停止」：停掉执行器；正在下降则一并取消接近（与 `route stop` 同一条路）。 |
-| 8124 | fun | `PortholeEditorHost.restoreRouteDraftIfNeeded` | restore · route · draft · needed · 惰性恢复航线草稿 · 第一次读 · 执行 · PortholeEditorHost · tablet | 惰性恢复航线草稿（第一次读 [routeDraft] 时执行）。 |
-| 8141 | fun | `PortholeEditorHost.publishRouteDraft` | publish · route · draft · 草稿唯一写入口 · 发布状态 · 落盘 · 刷新执行读数 · PortholeEditorHost · tablet | 草稿唯一写入口：发布状态 + 落盘 + 刷新执行读数。 |
-| 8152 | fun | `PortholeEditorHost.publishRouteRunInfo` | publish · route · run · info · 同值不触发重组 · PortholeEditorHost · tablet | 把执行器抽成只读快照发布；同值不触发重组（帧循环里每帧调用）。 |
-| 8163 | fun | `PortholeEditorHost.publishRouteNotice` | publish · route · notice · 导航页显示 · PortholeEditorHost · tablet | 记一条航线操作反馈并原样返回（导航页显示 + 调试通道回执共用同一句话）。 |
-| 8190 | fun | `PortholeEditorHost.advanceRoute` | advance · route · 航线推进 · 一帧 · 判定落成意图 · 事件翻译成日志 · PortholeEditorHost · tablet | 一帧的**航线推进**：把 [RouteDirector] 的判定落成意图，再把事件翻译成日志。 |
-| 8213 | fun | `PortholeEditorHost.altitudeTextFor` | altitude · text · for · 航线日志里 · 离地 · 片段 · PortholeEditorHost · tablet | 航线日志里的"离地"片段。 |
-| 8227 | fun | `PortholeEditorHost.logRouteEvent` | log · route · event · PortholeEditorHost · tablet | 把航线事件翻译成一行日志。 |
-| 8311 | fun | `PortholeEditorHost.hostShipOperations` | host · ship · operations · 不含停靠闸 · 闸套 · PortholeEditorHost · tablet | 组合根实现的那份 [ShipOperations]（**不含停靠闸**，闸套在 [dockedShipOperatio… |
-| 8313 | fun | `requestAttitude` | request · attitude · tablet |  |
-| 8321 | fun | `requestThrustLever` | request · thrust · lever · tablet |  |
-| 8327 | fun | `requestTier` | request · tier · tablet |  |
-| 8333 | fun | `requestWaypointApproach` | request · waypoint · approach · tablet |  |
-| 8401 | fun | `cancelWaypointApproach` | cancel · waypoint · approach · tablet |  |
-| 8420 | fun | `requestLanding` | request · landing · tablet |  |
-| 8423 | fun | `requestTakeoff` | request · takeoff · tablet |  |
-| 8428 | fun | `abortLanding` | abort · landing · tablet |  |
-| 8430 | fun | `readTelemetry` | read · telemetry · tablet |  |
-| 8454 | fun | `PortholeEditorHost.dockedShipOperations` | docked · ship · operations · 停靠闸 · 单一判据 · PortholeEditorHost · tablet | 给消费者套上**停靠闸**（[DockedInputGate] 的单一判据）。 |
-| 8466 | fun | `PortholeEditorHost.shipOpsStatusLine` | ship · ops · status · line · 契约层 · 打一行 · 读数 · 阶段 · 停靠 · 档位 | `shipops status`：打一行**契约层**读数（阶段 / 停靠 / 档位 / 各闸判定）。 |
-| 8482 | fun | `PortholeEditorHost.shipOpsTierLine` | ship · ops · tier · line · 契约 · 档位 · 请求档位 · 打出 · 受理 · 拒绝 | `shipops tier <档位>`：经**契约**请求档位，并打出"受理 / 拒绝 + 档位前后值"。 |
-| 8495 | fun | `PortholeEditorHost.shipOpsAbortLine` | ship · ops · abort · line · 契约 · 止地表接近 · 打出模式 · PortholeEditorHost · tablet | `shipops abort`：经**契约**中止地表接近，并打出模式 / 阶段的前后值。 |
-| 8510 | fun | `PortholeEditorHost.isSamePoint` | same · point · 两个 · 容差 · PortholeEditorHost · tablet | 两个 Stage 点是否重合（米，容差 1 mm）。 |
-| 8537 | fun | `PortholeEditorHost.updateLandingAssessment` | update · landing · assessment · 降落评估 · PortholeEditorHost · tablet | 每帧的**降落评估**：判船正下方那块足迹能不能落，并把结果同步给全息盘。 |
-| 8649 | fun | `PortholeEditorHost.requestLanding` | request · landing · 地表接近流程 · 驾驶台按 · 降落 · 切到 · 开始 · PortholeEditorHost · tablet | 驾驶台按下「降落」：切到 [SurfaceContactMode.LANDING]，开始**地表接近流程**。 |
-| 8721 | fun | `PortholeEditorHost.requestTakeoff` | request · takeoff · 解锁地表停靠 · 驾驶台按 · 起飞 · 自动升到 · 交回自动控制 · PortholeEditorHost · tablet | 驾驶台按下「起飞」：**解锁地表停靠**并自动升到 100 m，之后交回自动控制。 |
-| 8749 | fun | `PortholeEditorHost.cancelLanding` | cancel · landing · 取消自动降落 · 玩家中途放弃 · PortholeEditorHost · tablet | 取消自动降落（玩家中途放弃 / 目标天体丢了解析地形）。 |
-| 8779 | fun | `PortholeEditorHost.resetLandingForDebugTeleport` | reset · landing · for · debug · teleport · 调试换系 · PortholeEditorHost · tablet | 调试换系 / 摆位前把上一个系的降落状态清干净**（`BUG-0176`）。 |
-| 8820 | fun | `PortholeEditorHost.setDebugHover` | set · debug · hover · 取证悬停 · 推到 · PortholeEditorHost · tablet | 取证悬停**（`landing hover <米>`）：把 [SurfaceApproach] 推到 [Surface… |
-| 8870 | fun | `PortholeEditorHost.advanceSurfaceApproach` | advance · surface · approach · PortholeEditorHost · tablet | 一帧的地表接近：把读数喂给 [surfaceApproach]，再按它给的指令摆船位。 |
-| 9018 | fun | `PortholeEditorHost.onSurfaceApproachFinished` | surface · approach · finished · 流程收尾 · 停靠到位 · 起飞到位 · PortholeEditorHost · tablet | 流程收尾：停靠到位 / 起飞到位。 |
-| 9074 | fun | `PortholeEditorHost.advanceRestoreDocked` | advance · restore · docked · 审查 · 接近控制器推到 · PortholeEditorHost · tablet | 停靠恢复的第二步**（`P4-D6d-2` / 审查 S4）：把接近控制器推到 `DOCKED`。 |
-| 9126 | fun | `PortholeEditorHost.currentSurfaceTiltDegrees` | current · surface · tilt · degrees · PortholeEditorHost · tablet | 当前船体相对当地水平面的倾角（度）。 |
-| 9142 | fun | `PortholeEditorHost.levelShipTowardLocalHorizon` | level · ship · toward · local · horizon · 船体慢慢转到 · 姿态 · PortholeEditorHost · tablet | 把船体慢慢转到"船底对当地水平面"的姿态。 |
-| 9162 | fun | `PortholeEditorHost.atDirection` | direction · 指定方向 · 船位沿 · 双精度 · 不经过 · 投影 · PortholeEditorHost · tablet | 把船位沿**指定方向**摆到指定的球心距上（双精度，不经过 Float 投影）。 |
-| 9182 | fun | `PortholeEditorHost.currentLandingReadout` | current · landing · readout · 降落读数 · 送进 · 驾驶台 · PortholeEditorHost · tablet | 送进 HUD / 驾驶台的**降落读数**：按最近一次评估成形（界面只负责画）。 |
-| 9212 | fun | `PortholeEditorHost.setSystemLightIntensityLine` | set · system · light · intensity · line · 回到自动 · PortholeEditorHost · tablet | `light intensity <0..8\|auto>`：临时覆盖平行光强度（`null` = 回到自动）。 |
-| 9229 | fun | `PortholeEditorHost.setSystemLightDirectionLine` | set · system · light · direction · line · 方位 · 仰角 · 跟随恒星 · PortholeEditorHost · tablet | `light dir <方位°> <仰角°\|auto>`：把光的方向固定到某个天球方向（`null` = 跟随恒星）。 |
-| 9256 | fun | `PortholeEditorHost.stageDirectionOfAzimuthElevation` | stage · direction · azimuth · elevation · Stage 天球方向 · 方位角 · 仰角 · 天球方向 · 方位 · 正前方 | 方位角 / 仰角 → **Stage 天球方向**（方位 0 = 正前方 −Z、+90 = 右手边 +X）。 |
-| 9283 | fun | `PortholeEditorHost.defaultNavAnchorPosition` | default · nav · anchor · position · 默认 · 标定物 · 摆位 · 玩家正前方 · 眼高下方 · PortholeEditorHost | 标定物的**默认**摆位：玩家正前方 [NAV_ANCHOR_DEFAULT_FORWARD_M] 米、眼高下方 * … |
-| 9298 | fun | `PortholeEditorHost.hudSlotEntityName` | hud · slot · entity · name · 日志 · 调试 · PortholeEditorHost · tablet | 某个槽位的实体名（日志 / 调试用）。 |
-| 9316 | fun | `PortholeEditorHost.ensureHudPortalDecor` | ensure · hud · portal · decor · 建四条 · 门框 · 随面板一起建 · PortholeEditorHost · tablet | 建四条"门框"竖线与每组方形光效（幂等；随面板一起建）。 |
-| 9348 | fun | `PortholeEditorHost.ensureHudIcon` | ensure · hud · icon · 取收起态图标实体 · PortholeEditorHost · tablet | 取收起态图标实体（必要时补建；幂等）。 |
-| 9360 | fun | `PortholeEditorHost.currentViewerPose` | current · viewer · pose · 头姿没到 · 眼高 · 正前方 · PortholeEditorHost · tablet | 当前观察者位姿（头姿没到 / 平台给零值占位时退回"眼高 + Stage 正前方"）。 |
-| 9392 | fun | `PortholeEditorHost.activityPoseSample` | activity · pose · sample · 判档 · 本帧 · 眼位 · 向采样 · 附带 · PortholeEditorHost · tablet | 本帧**判档**用的眼位 / 前向采样，附带「是否可信」。 |
-| 9421 | fun | `PortholeEditorHost.hudExtrasOf` | hud · extras · 表面接触 · 干扰 · 本系信息 · 行星行 · 方位 · PortholeEditorHost · tablet | 面板独有的读数（表面接触 / 干扰 / 本系信息 / 行星行 / 方位）。 |
-| 9468 | fun | `PortholeEditorHost.hudPlanetRowsCached` | hud · planet · rows · cached · 本系行星行 · 带缓存 · PortholeEditorHost · tablet | 本系行星行（带缓存）。 |
-| 9495 | fun | `PortholeEditorHost.formatContactAltitude` | format · contact · altitude · PortholeEditorHost · tablet | 离面高度的读数文本。 |
-| 9539 | fun | `PortholeEditorHost.updateNavSphere` | update · nav · sphere · 第三层虚拟数据 · 抓握 · 实体变换 · PortholeEditorHost · tablet | 每帧推进导航球（第三层虚拟数据）：抓握 → 标定物的位姿 → 实体变换。 |
-| 9719 | fun | `PortholeEditorHost.logNavSphereProbe` | log · nav · sphere · probe · 导航球 · 目标光点 · 准星 · 坐标采样 · PortholeEditorHost · tablet | 导航球"目标光点 vs 准星"坐标采样（1 Hz）。 |
-| 9775 | fun | `PortholeEditorHost.navStatusLine` | nav · status · line · 导航球状态行 · 抓握日志 · 建层日志共 · PortholeEditorHost · tablet | 导航球状态行（`nav status` / 抓握日志 / 建层日志共用）。 |
-| 9844 | fun | `PortholeEditorHost.navLinesText` | nav · lines · text · 显式开 · 跟随 · PortholeEditorHost · tablet | `nav status` 里的线条开关读数：显式开 / 关 / 跟随 HUD（见 [setNavLinesVisibl… |
-| 9853 | fun | `PortholeEditorHost.navTargetStatusText` | nav · target · status · text · PortholeEditorHost · tablet | 目标标记的读数（`nav status` 第一行的末尾）。 |
-| 9877 | fun | `PortholeEditorHost.skyRotationTurnDegrees` | sky · rotation · turn · degrees · 范围 · PortholeEditorHost · tablet | 四元数代表的旋转角（度）：`2·acos(\|w\|)`，范围 `[0, 180]`。 |
-| 9889 | fun | `PortholeEditorHost.invariantResidual` | invariant · residual · 不变式 · 残差 · 逐分量 · PortholeEditorHost · tablet | 不变式 I1 的残差：`max \|R − Δ·A⁻¹\|`（逐分量）。 |
-| 9909 | fun | `PortholeEditorHost.navPortalStatusLine` | nav · portal · status · line · 窗外侧镜像 · 读数 · 第二行 · PortholeEditorHost · tablet | 窗外侧镜像的 ECS 读数（`nav status` 的第二行）。 |
-| 9947 | fun | `PortholeEditorHost.updateHud` | update · hud · 摆位 · 重画内容 · 指向 · 边缘箭头 · PortholeEditorHost · tablet | 每帧推进 HUD：摆位（每帧）+ 重画内容（4 Hz）+ 指向（每帧）+ 边缘箭头（每帧）。 |
-| 9989 | fun | `PortholeEditorHost.applyHudPlacement` | apply · hud · placement · 见性写到实体 · PortholeEditorHost · tablet | 把当前姿态 / 可见性写到实体上。 |
-| 10109 | fun | `PortholeEditorHost.logHudGlowSquaresIfStarted` | log · hud · glow · squares · started · 方形光效 · 变成 · 打一条日志 · PortholeEditorHost · tablet | 方形光效从"没有"变成"有"时打一条日志。 |
-| 10135 | fun | `PortholeEditorHost.logHudPortalPhaseIfChanged` | log · hud · portal · phase · changed · 模拟器 · 唯一证据 · PortholeEditorHost · tablet | 开合阶段变化时打一条日志（模拟器上"动画播完了没有"的唯一证据）。 |
-| 10155 | fun | `PortholeEditorHost.applyHudCropWindow` | apply · hud · crop · window · 露出比例 · 写成两张网格 · 窗口 · 同值不重建 · PortholeEditorHost · tablet | 把"露出比例"写成两张网格的 UV 窗口（左 / 右各一次，同值不重建）。 |
-| 10175 | fun | `PortholeEditorHost.applyHudPortalDecor` | apply · hud · portal · decor · PortholeEditorHost · tablet | 摆四条门框竖线与伸出时的方形光效。 |
-| 10229 | fun | `PortholeEditorHost.redrawHudIfDue` | redraw · hud · due · PortholeEditorHost · tablet | 按节流间隔重画四块面板内容（内容没变的那块不上传）。 |
-| 10268 | fun | `PortholeEditorHost.pumpHudUploads` | pump · hud · uploads · 台建好 · 贴图换绑到材质 · 主线程 · PortholeEditorHost · tablet | 把后台建好的 HUD 贴图换绑到材质上（主线程，每帧一次，代价只有几次原子读）。 |
-| 10305 | fun | `PortholeEditorHost.advanceHudPointer` | advance · hud · pointer · 注视与手柄射线走同一条路 · 推进 · 指向链路 · PortholeEditorHost · tablet | 推进"指向链路"：**注视与手柄射线走同一条路**，谁有数据用谁。 |
-| 10448 | fun | `PortholeEditorHost.advanceCollapsedHudPointer` | advance · collapsed · hud · pointer · 认中央图标 · 面板空位 · 看不见面板行 · PortholeEditorHost · tablet | 收起态的指向：只认中央图标 / 面板空位，看不见面板行。 |
-| 10499 | fun | `PortholeEditorHost.collapsedDeckHit` | collapsed · deck · hit · 本该在 · 收起态 · 央图标 · 某块面板 · 块空处 · PortholeEditorHost · tablet | 收起态"这条指向打到了什么"：中央图标，或某块面板**本该在**的那块空处。 |
-| 10525 | fun | `PortholeEditorHost.collapsedHitOf` | collapsed · hit · 先判中央图标 · 容差 · PortholeEditorHost · tablet | 一条指向在收起态下的命中：先判中央图标（3° 容差），再判四块面板的空位。 |
-| 10550 | fun | `PortholeEditorHost.controllerRayOf` | controller · ray · 调试开关控制 · PortholeEditorHost · tablet | 本帧的手柄射线（受 `hud pointer` 调试开关控制）。 |
-| 10575 | fun | `PortholeEditorHost.applyHudCursor` | apply · hud · cursor · PortholeEditorHost · tablet | 把指向光标摆到本帧的落点上（只有手柄射线才画）。 |
-| 10607 | fun | `PortholeEditorHost.hudCursorAnchorM` | hud · cursor · anchor · PortholeEditorHost · tablet | 光标该贴在哪个世界点上。 |
-| 10642 | fun | `PortholeEditorHost.ensureHudCursor` | ensure · hud · cursor · 取指向光标实体 · PortholeEditorHost · tablet | 取指向光标实体（必要时补建；幂等）。 |
-| 10657 | fun | `PortholeEditorHost.lockHudPlanet` | lock · hud · planet · 同一条 · 指向锁定一颗行星 · 平板导航页走 · 入口 · PortholeEditorHost · tablet | 指向锁定一颗行星（与平板导航页走**同一条**入口，所以相位守卫只有一份）。 |
-| 10663 | fun | `PortholeEditorHost.resetHudGaze` | reset · hud · gaze · 隐藏 · 收起 · PortholeEditorHost · tablet | 清空指向链路的状态（隐藏 / 收起 / 换场景时调；不调的话旧计时会跨状态生效）。 |
-| 10683 | fun | `PortholeEditorHost.publishNavigationState` | publish · navigation · state · 本系星体表 · 锁定目标 · 发布成 · 状态 · 导航页订阅 · PortholeEditorHost · tablet | 把"本系星体表 / 锁定目标 / 所在系统"发布成 Compose 状态（导航页订阅）。 |
-| 10706 | fun | `PortholeEditorHost.setHudPanelVisible` | set · hud · panel · visible · 整块显示 · 隐藏面板 · PortholeEditorHost · tablet | 整块显示 / 隐藏面板（`hud show\|hide`）。 |
-| 10739 | fun | `PortholeEditorHost.setHudExpanded` | set · hud · expanded · 展开 · 收起 · 图标 · PortholeEditorHost · tablet | 展开 / 收起（收起后只剩四条门框竖线 + 中央 3° 图标）。 |
-| 10760 | fun | `PortholeEditorHost.markDeckSeen` | mark · deck · seen · 展开 · PortholeEditorHost · tablet | 把四个槽位都标成"刚被看过"（展开 / 首次创建时调一次，避免自动收起立刻触发）。 |
-| 10766 | fun | `PortholeEditorHost.toggleHudPanel` | toggle · hud · panel · 三态轮换 · 展开 · 整块隐藏 · PortholeEditorHost · tablet | 三态轮换：展开 → 收起为图标 → 整块隐藏 → 展开。 |
-| 10778 | fun | `PortholeEditorHost.setHudAzimuth` | set · hud · azimuth · 直接设整组旋转角 · PortholeEditorHost · tablet | 直接设整组旋转角（`hud azimuth <度>`；握球拖动写的是同一个状态）。 |
-| 10794 | fun | `PortholeEditorHost.releaseHudGrab` | release · hud · grab · PortholeEditorHost · tablet | 松开正在拖动的中央球（`hud release`）。 |
-| 10812 | fun | `PortholeEditorHost.setNavSphereRadius` | set · nav · sphere · radius · 设球半径 · PortholeEditorHost · tablet | 设球半径（`nav radius <米>`）。 |
-| 10829 | fun | `PortholeEditorHost.setNavTargetVisibleRange` | set · nav · target · visible · range · 设目标可见范围 · 半角 · PortholeEditorHost · tablet | 设目标可见范围（`nav target visible <度>`，半角）。 |
-| 10846 | fun | `PortholeEditorHost.setNavTargetPreview` | set · nav · target · preview · 关可见范围预览圆 · PortholeEditorHost · tablet | 开 / 关可见范围预览圆（`nav target preview on\|off`）。 |
-| 10864 | fun | `PortholeEditorHost.setNavPortalMirror` | set · nav · portal · mirror · 窗外侧镜像 · 关导航球 · PortholeEditorHost · tablet | 开 / 关导航球的**窗外侧镜像**（`nav portal on\|off`）。 |
-| 10894 | fun | `PortholeEditorHost.setNavLinesVisible` | set · nav · lines · visible · 球面线条 · 单独开关导航球 · PortholeEditorHost · tablet | 单独开关导航球**球面线条**（`nav lines on\|off\|auto`，见 BUG-0162）。 |
-| 10909 | fun | `PortholeEditorHost.setNavAnchorVisible` | set · nav · anchor · visible · 显示 · 隐藏飞船标定物 · PortholeEditorHost · tablet | 显示 / 隐藏飞船标定物（`nav anchor show\|hide`）。 |
-| 10928 | fun | `PortholeEditorHost.placeNavAnchorInFront` | place · nav · anchor · front · 向米 · PortholeEditorHost · tablet | 把标定物摆到玩家正前方（`nav anchor place [前向米]`）。 |
-| 10949 | fun | `PortholeEditorHost.setNavAnchorPosition` | set · nav · anchor · position · 直接设标定物 · 坐标 · PortholeEditorHost · tablet | 直接设标定物的 Stage 坐标（`nav anchor pos <x> <y> <z>`）。 |
-| 10965 | fun | `PortholeEditorHost.setNavAnchorRotation` | set · nav · anchor · rotation · 设标定物 · 模型 · 姿态 · 方位 · 俯仰 · 滚转 | 设标定物（= 模型 = 飞船在房间里）的姿态（`nav anchor rot <方位°> <俯仰°> <滚转°>`）。 |
-| 10992 | fun | `PortholeEditorHost.aimNavReticleAtWindow` | aim · nav · reticle · window · 面积最大 · PortholeEditorHost · tablet | 把准星对准**面积最大**舷窗的窗心（`nav aim window`）。 |
-| 11011 | fun | `PortholeEditorHost.faceNavAnchorAtLargestWindow` | face · nav · anchor · largest · window · PortholeEditorHost · tablet | 锚点机头对齐面积最大舷窗的窗外法线（`nav face window`）。 |
-| 11047 | fun | `PortholeEditorHost.largestPortholeViewport` | largest · porthole · viewport · 半宽 · 半高 · 无窗 · PortholeEditorHost · tablet | 当前面积最大的舷窗（半宽 × 半高）；无窗时 `null`。 |
-| 11073 | fun | `PortholeEditorHost.aimNavReticleAt` | aim · nav · reticle · 解出 · 眼睛看到准星落 · 方向 · PortholeEditorHost · tablet | 解出"眼睛看到准星落在 [targetM] 方向上"的船体姿态并写回飞行会话（`nav aim`）。 |
-| 11128 | fun | `PortholeEditorHost.portholeSideLine` | porthole · side · line · 读数 · PortholeEditorHost · tablet | `porthole side` 的读数：每扇窗从哪一侧看、现在显示哪块面。 |
-| 11190 | fun | `PortholeEditorHost.forcePortholeSideLine` | force · porthole · side · line · 执行 · 切强制侧 · PortholeEditorHost · tablet | `porthole force` 的执行：切强制侧，并把执行后的真实状态回读一遍。 |
-| 11229 | fun | `PortholeEditorHost.surfaceKindLabel` | surface · kind · label · PortholeEditorHost · tablet | 承载面的中文方位名。 |
-| 11255 | fun | `PortholeEditorHost.restorePortholesIfNeeded` | restore · portholes · needed · 只尝试一次 · 存档恢复舷窗 · 尝试一次 · PortholeEditorHost · tablet | 从存档恢复舷窗（**只尝试一次**）。 |
-| 11292 | fun | `PortholeEditorHost.attachPortholePersistence` | attach · porthole · persistence · 注册表变 · 落盘 · 监听 · PortholeEditorHost · tablet | 挂上"注册表变更 → 1 s 内落盘"的监听（幂等）。 |
-| 11301 | fun | `PortholeEditorHost.markPortholeSavePending` | mark · porthole · save · pending · 标记 · 布置变 · 节流 · PortholeEditorHost · tablet | 标记"布置变了"；真正的写入由 [persistPortholesIfDue] 节流。 |
-| 11313 | fun | `PortholeEditorHost.persistPortholesIfDue` | persist · portholes · due · 一次 · PortholeEditorHost · tablet | 每帧检查是否该落盘（变更后最多 1 s 一次）。 |
-| 11329 | fun | `PortholeEditorHost.writePortholes` | write · portholes · PortholeEditorHost · tablet | 把当前注册表写成一份布置存档。 |
-| 11357 | fun | `PortholeEditorHost.describePortholeRecord` | describe · porthole · record · 清单 · 换墙回执共 · PortholeEditorHost · tablet | 一扇窗的一行可读描述（清单 / 换墙回执共用）。 |
-| 11374 | fun | `PortholeEditorHost.describePortholeById` | describe · porthole · 回读一行 · PortholeEditorHost · tablet | 按 id 回读一行（指令执行后的真实状态，不是回显参数）。 |
-| 11384 | fun | `PortholeEditorHost.portholeListLine` | porthole · list · line · 清单 · 存档概况 · 注册表监听数 · PortholeEditorHost · tablet | `porthole list`：清单 + 存档概况 + 注册表监听数。 |
-| 11402 | fun | `PortholeEditorHost.portholeMoveLine` | porthole · move · line · 平移一扇窗 · 平板按钮同一条规 · PortholeEditorHost · tablet | `porthole move <id> <dx> <dy>`：平移一扇窗（与平板按钮同一条规则）。 |
-| 11425 | fun | `PortholeEditorHost.portholeUndoLine` | porthole · undo · line · PortholeEditorHost · tablet | `porthole undo` / `porthole redo`：撤销或重做一步编辑。 |
-| 11453 | fun | `PortholeEditorHost.portholeStackLine` | porthole · stack · line · 连续 · 叠加一块 · PortholeEditorHost · tablet | `porthole stack <n>`：连续「叠加一块」n 次（与平板按钮同一条代码）。 |
-| 11478 | fun | `PortholeEditorHost.portholeAttachLine` | porthole · attach · line · 方位 · 换到另一面承载面 · PortholeEditorHost · tablet | `porthole attach <id> <方位>`：换到另一面承载面。 |
-| 11503 | fun | `PortholeEditorHost.portholeDeleteLine` | porthole · delete · line · 删除一扇窗 · 真实窗 · PortholeEditorHost · tablet | `porthole delete <id>`：删除一扇窗（真实窗也可以）。 |
-| 11516 | fun | `PortholeEditorHost.portholeSaveNowLine` | porthole · save · now · line · 立刻落盘 · PortholeEditorHost · tablet | `porthole save`：立刻落盘（重启回读判据的前提）。 |
-| 11533 | fun | `PortholeEditorHost.portholeClearSaveLine` | porthole · clear · save · line · 清掉落盘布置 · PortholeEditorHost · tablet | `porthole clear`：清掉落盘布置（当前这轮仍生效）。 |
-| 11548 | fun | `PortholeEditorHost.roomSurfacesLine` | room · surfaces · line · 读数 · 承载面准入 · 缺口 · PortholeEditorHost · tablet | `room surfaces` 的读数：承载面准入（缺口 #32）。 |
-| 11578 | fun | `PortholeEditorHost.wallFacingTextOf` | wall · facing · text · 界面文案另有资源 · PortholeEditorHost · tablet | 方位的中文名（只用于调试回执与日志，界面文案另有资源）。 |
-| 11592 | fun | `PortholeEditorHost.roomScanStatusLine` | room · scan · status · line · 读数 · 四态 · 墙数 · 理由 · 演示房间 · PortholeEditorHost | `room status` 的读数：四态 / 墙数 / 来源 / 理由 / 是否演示房间 / 编辑器是否已建。 |
-| 11614 | fun | `PortholeEditorHost.formatMeters` | format · meters · 读数 · PortholeEditorHost · tablet | 米 → 两位小数的文本（只用于读数）。 |
-| 11626 | fun | `PortholeEditorHost.planetSurfaceProbeLine` | planet · surface · probe · line · 执行 · PortholeEditorHost · tablet | `surface gpu ...` 的执行：把指令转给 [PlanetSurfaceGpuProbe]。 |
-| 11673 | fun | `PortholeEditorHost.setShearCurtainFlipLine` | set · shear · curtain · flip · line · 执行 · 红移 · PortholeEditorHost · tablet | `shear curtain normal\|flip` 的执行：把红移 / 蓝移水幕相对航向翻 180°。 |
-| 11692 | fun | `PortholeEditorHost.setShearCurtainTierLine` | set · shear · curtain · tier · line · 水幕 · 档位名 · 执行 · 覆盖 · 按哪一档画 | `shear tier <档位名\|auto>` 的执行：只覆盖**水幕**按哪一档画。 |
-| 11713 | fun | `PortholeEditorHost.renderTierStatusLine` | render · tier · status · line · 执行 · 打一行活跃度读数 · PortholeEditorHost · tablet | `render tier` 的执行：打一行活跃度读数。 |
-| 11728 | fun | `PortholeEditorHost.forceWindowActivityTierLine` | force · window · activity · tier · line · 执行 · PortholeEditorHost · tablet | `render tier force <a\|b\|c\|auto>` 的执行：写强制档并回读下一帧的判定依据。 |
-| 11749 | fun | `PortholeEditorHost.eyeTrustProbeLine` | eye · trust · probe · line · 注入一次 · 眼位不可信 · PortholeEditorHost · tablet | 注入一次"眼位不可信"（`render trust drop`），或清掉尚未消费的注入标记。 |
-| 11769 | fun | `PortholeEditorHost.applyGazePartitionIfNeeded` | apply · gaze · partition · needed · 只在值真的变了时 · 分级渲染设置 · 注视分区开关 · 半角 · 灌进场景 · 写一次 | 把分级渲染设置（注视分区开关 + 半角）灌进场景，**只在值真的变了时**写一次。 |
-| 11788 | fun | `PortholeEditorHost.renderGazeStatusLine` | render · gaze · status · line · 执行 · PortholeEditorHost · tablet | `render gaze` 的执行：打一行注视分区读数。 |
-| 11812 | fun | `PortholeEditorHost.worldContentTierText` | world · content · tier · text · 世界级内容档读数 · 尾巴 · 整层降配 · PortholeEditorHost · tablet | 世界级内容档读数（`render gaze` 的尾巴，用来验证"整层降配"有没有真的生效）。 |
-| 11825 | fun | `PortholeEditorHost.starDustBakeCountsText` | star · dust · bake · counts · text · 逐窗重烘次数 · 尾巴 · PortholeEditorHost · tablet | 逐窗重烘次数（`render gaze` 的尾巴，用来验证 B 档真的降了频）。 |
-| 11840 | fun | `PortholeEditorHost.setGazePartitionLine` | set · gaze · partition · line · 执行 · 拨注视分区开关 · PortholeEditorHost · tablet | `render gaze on\|off` 的执行：拨注视分区开关。 |
-| 11855 | fun | `PortholeEditorHost.setGazeHalfAngleLine` | set · gaze · half · angle · line · 半角 · 执行 · 改注视区半角 · PortholeEditorHost · tablet | `render gaze <半角>` 的执行：改注视区半角（度）。 |
-| 11873 | fun | `PortholeEditorHost.setVirtualBodiesLine` | set · virtual · bodies · line · 停靠层级 · 执行 · 开启虚拟天体 · 影响 · PortholeEditorHost · tablet | `virtual on\|off` 的执行：拨「开启虚拟天体」，并回报这次切换对**停靠层级**的影响。 |
-| 11904 | fun | `PortholeEditorHost.grabNavAnchor` | grab · nav · anchor · 调试用 · 强制抓住标定物 · 调试 · PortholeEditorHost · tablet | 强制抓住标定物（`nav anchor grab`，**调试用**）。 |
-| 11943 | fun | `PortholeEditorHost.releaseNavAnchor` | release · nav · anchor · 松开标定物 · 清调试握持覆盖 · PortholeEditorHost · tablet | 松开标定物（`nav anchor release`）：清调试握持覆盖 + 结束拖动会话。 |
-| 11959 | fun | `PortholeEditorHost.setHudElevation` | set · hud · elevation · 调试用 · 调试 · PortholeEditorHost · tablet | 临时改整组仰角偏移（`hud elevation <度>`，**调试用**）。 |
-| 11975 | fun | `PortholeEditorHost.setHudPointerSource` | set · hud · pointer · source · 调试用 · 调试 · PortholeEditorHost · tablet | 选"谁在指"（`hud pointer auto\|gaze\|controller`，**调试用**）。 |
-| 11993 | fun | `PortholeEditorHost.setHudRay` | set · hud · ray · 调试用 · 注入 · 调试 · PortholeEditorHost · tablet | 注入 / 关闭一条假的手柄射线（`hud ray`，**调试用**）。 |
-| 12015 | fun | `PortholeEditorHost.hudStatusLine` | hud · status · line · 一行 · 状态 · PortholeEditorHost · tablet | 一行 HUD 状态（`hud status`）。 |
-| 12105 | fun | `PortholeEditorHost.describeHudPortal` | describe · hud · portal · 开合表现 · 一行判读文本 · 开合 · 收起 · 竖线亮 · PortholeEditorHost · tablet | 开合表现 → 一行判读文本（`开合=0.42 收起中 竖线亮`）。 |
-| 12127 | fun | `PortholeEditorHost.describeViewerDirection` | describe · viewer · direction · 仰角 · 正前方 · PortholeEditorHost · tablet | 当前头朝向的方位 / 仰角（度，与本项目的面板方位约定一致：0 = Stage 正前方，正 = 右）。 |
-| 12146 | fun | `PortholeEditorHost.describeHudHit` | describe · hud · hit · 指向命 · 一行短描述 · 日志 · PortholeEditorHost · tablet | 指向命中 → 一行短描述（日志用）。 |
-| 12161 | fun | `PortholeEditorHost.hudDeckLineLabelAtOrNull` | hud · deck · line · label · null · 标签 · 判读 · PortholeEditorHost · tablet | 命中点落在哪一行（标签），判读用。 |
-| 12179 | fun | `PortholeEditorHost.advanceFlight` | advance · flight · 推进一帧飞行 · 帧循环调 · PortholeEditorHost · tablet | 推进一帧飞行（由 `UniverseStage` 的帧循环调用）。 |
-| 12521 | fun | `PortholeEditorHost.buildLocationChain` | build · location · chain · 星系团 · 星系 · 行星系 · 星体 · PortholeEditorHost · tablet | 把"所在层级"拼成驾驶台顶部那四级链条（星系团 / 星系 / 行星系 / 星体）。 |
-| 12545 | fun | `PortholeEditorHost.advanceStarMap` | advance · star · map · 推进全息星图一帧 · PortholeEditorHost · tablet | 推进全息星图一帧：位置与飞行状态一起喂进去。 |
-| 12598 | fun | `PortholeEditorHost.preloadArrivalBodies` | preload · arrival · bodies · 后台 · 抵达 · 预加载落点天体 · 主线程 · PortholeEditorHost · tablet | 抵达前**后台**预加载落点天体，主线程只 bind（2026-11-03）。 |
-| 12629 | fun | `PortholeEditorHost.bindPreloadedArrival` | bind · preloaded · arrival · 落点天体绑到窗 · 真天体隐藏 · 逼近归零 · 锁定候选 · PortholeEditorHost · tablet | 把后台 Ready 的落点天体绑到窗外：真天体隐藏 + 逼近归零 + 锁定候选。 |
-| 12650 | fun | `PortholeEditorHost.updateWarpExitBeacon` | update · warp · exit · beacon · PortholeEditorHost · tablet | 10 s 窗口内推进跃迁信标；窗口未开则清信标。 |
-| 12684 | fun | `PortholeEditorHost.advanceArrivalApproach` | advance · arrival · approach · 推进抵达扑面 · 观测距 · 看得见整个行星系 · 收到落点距 · 负责人 · 口径 · PortholeEditorHost | 推进抵达扑面：观测距从"看得见整个行星系"收到落点距（负责人 2026-11-15 口径）。 |
-| 12765 | class | `PortholeEditorHost.WaypointBodyGeometry` | waypoint · body · geometry · 几何 · 系内局部坐标 · PortholeEditorHost · tablet | 导航任务的目标天体在当前行星系里的**几何**（系内局部坐标，AU）。 |
-| 12786 | fun | `PortholeEditorHost.waypointBodyGeometryOf` | waypoint · body · geometry · 当前行星系 · 按标签 · 行星 · 卫星 · PortholeEditorHost · tablet | 按标签在**当前行星系**里找目标天体的中心与半径（行星在前、卫星在后）。 |
-| 12819 | fun | `PortholeEditorHost.clearWaypointApproachAxes` | clear · waypoint · approach · axes · 清空三个姿态轴 · 导航任务结束 · 取消 · 不转 · 不写姿态 · PortholeEditorHost | 清空三个姿态轴（导航任务结束 / 取消时用；只发"不转"，不写姿态）。 |
-| 12849 | fun | `PortholeEditorHost.detourGateDirectionOf` | detour · gate · direction · 背面落点绕行门 · 按接近壳点 · 球心 · PortholeEditorHost · tablet | 本帧该不该飞**背面落点绕行门**：该飞就返回门方向，`null` = 按接近壳点 / 球心。 |
-| 12909 | fun | `PortholeEditorHost.advanceWaypointApproach` | advance · waypoint · approach · 每帧推进 · 航线导航 · 转向目标天体 · 请求档位 · PortholeEditorHost · tablet | 航线导航的**每帧推进**（A2）：转向目标天体 → 请求档位 → 给杆位 → 到接近壳就交回。 |
-| 13188 | fun | `PortholeEditorHost.updateSupercruiseBand` | update · supercruise · band · 直径 · 折成超巡速度区间 · PortholeEditorHost · tablet | 把当前行星系的**直径**折成超巡速度区间，写进飞行会话（2026-11-18 负责人需求）。 |
-| 13212 | fun | `PortholeEditorHost.advanceSystemCruise` | advance · system · cruise · PortholeEditorHost · tablet |  |
-| 13442 | fun | `applyProximity` | apply · proximity · 处理一个天体 · 判刷回 · 退出超巡 · tablet | 处理一个天体：先把跨过退出壳的那一帧收回到壳上，再判刷回 / 退出超巡。 |
-| 13984 | fun | `PortholeEditorHost.departureDetachDistanceAu` | departure · detach · distance · PortholeEditorHost · tablet | 飞出这个行星系的判据：到主星距离超过最外轨道 4 倍（下限 * [com.spacetraveler.navigati… |
-| 14005 | fun | `PortholeEditorHost.refreshOrbitRings` | refresh · orbit · rings · 唯一入口 · PortholeEditorHost · tablet | 按当前船位重建行星轨道线（**唯一入口**）。 |
-| 14089 | fun | `PortholeEditorHost.advanceSurfaceShellBand` | advance · surface · shell · band · T2 曲壳带 · 推进 · 曲壳带 · PortholeEditorHost · tablet | 推进 **T2 曲壳带**：把窗外最大那颗天体投影成一张逐纹素光栅化的窗面图像。 |
-| 14212 | fun | `PortholeEditorHost.dropSurfaceOwnership` | drop · surface · ownership · 撤掉一切 · 贴地 · 贴空 · 地形槽 · 窗面 · 地面天空 · 体积云 | 撤掉一切"贴地 / 贴空"的画面所有权：T3 地形槽、T2 窗面、地面天空、体积云、太阳盘、天球朝向。 |
-| 14272 | fun | `PortholeEditorHost.advanceTerrainBand` | advance · terrain · band · T3 真几何地形 · 真几何地形 · 切片 · 第一档 · 顶点色 · PortholeEditorHost · tablet | 尝试把本帧交给 **T3 真几何地形**（切片 D 第一档：1 km 壳 + 顶点色 `UnlitMaterial`）。 |
-| 14693 | fun | `PortholeEditorHost.logTerrainGateRejectOnce` | log · terrain · gate · reject · once · 只在原因变化时 · PortholeEditorHost · tablet | T3 建带被拒时打一行日志，**只在原因变化时**打。 |
-| 14714 | fun | `PortholeEditorHost.handleWarpExit` | handle · warp · exit · 读数 · 主星方向 · 正午 · 晨昏线 · 夜面 · PortholeEditorHost · tablet | 读数：主星方向与"眼正下方那一点"外法线的夹角余弦（1 = 正午，0 = 晨昏线，负 = 夜面）。 |
-| 14762 | fun | `PortholeEditorHost.logPassedBy` | log · passed · PortholeEditorHost · tablet | 飞越的一行日志：到了航点，但这一级没有可用下一级。 |
-| 14778 | fun | `PortholeEditorHost.logWaypointDescent` | log · waypoint · descent · 星系 · 行星系 · PortholeEditorHost · tablet | 航点下潜的一行日志（团 → 星系 → 行星系）。 |
-| 14823 | fun | `PortholeEditorHost.applySkyProfileOf` | apply · sky · profile · 所在层级 · 切换窗外剖面 · 母星系档 · 程序化档 · 虚空档 · PortholeEditorHost · tablet | 按**所在层级**切换窗外剖面（母星系档 ⇄ 程序化档 ⇄ 虚空档）。 |
-| 14885 | fun | `PortholeEditorHost.applySkyProfileNow` | apply · sky · profile · now · 视觉状态 · 一档剖面 · 一次性写到窗 · PortholeEditorHost · tablet | 把一档剖面的**视觉状态**一次性写到窗外（必须同帧做完，不能分帧）。 |
-| 14981 | fun | `PortholeEditorHost.proceduralSkyStatusOf` | procedural · sky · status · 纯判据 · PortholeEditorHost · tablet | 该订单的天图现在处于哪一阶段（喂给 [ProceduralSkyFallback] 的纯判据）。 |
-| 14997 | fun | `PortholeEditorHost.proceduralSkyBackdropOf` | procedural · sky · backdrop · 组合根封装 · PortholeEditorHost · tablet | 这一帧窗外底图该做什么（[ProceduralSkyFallback.backdropFor] 的组合根封装）。 |
-| 15020 | fun | `PortholeEditorHost.dropProceduralSkyToBlack` | drop · procedural · sky · black · 改黑底 · 缺口 · PortholeEditorHost · tablet | 天图烘不出来 / 绑不上去时**改黑底**（缺口 #22 后半）。 |
-| 15065 | fun | `PortholeEditorHost.bindProceduralSkyTexture` | bind · procedural · sky · texture · 没烘好 · PortholeEditorHost · tablet | 把某个星系的程序化天图绑到窗外；还没烘好 / 注册失败时返回 `false`。 |
-| 15132 | fun | `PortholeEditorHost.closeProceduralSkyTexture` | close · procedural · sky · texture · PortholeEditorHost · tablet | 关掉本类持有的程序化天图（幂等）。 |
-| 15154 | fun | `PortholeEditorHost.dumpGalaxySkyBitmap` | dump · galaxy · sky · bitmap · PortholeEditorHost · tablet | 把烘焙好的天图导出成 PNG（只在 [DEBUG_PROCEDURAL_SKY_DEMO] 打开时调用）。 |
-| 15180 | fun | `PortholeEditorHost.advanceWarpSkyHandoff` | advance · warp · sky · handoff · 跃迁逼近 · 天空交接 · PortholeEditorHost · tablet | 跃迁逼近 + 天空交接（每帧一次，P3）。 |
-| 15256 | fun | `PortholeEditorHost.advanceSkyFollow` | advance · sky · follow · 天球跟随 · 星系内位移 · 银河带偏航 · 按桶重烘 · 方案 · PortholeEditorHost · tablet | 天球跟随：星系内位移 → 银河带偏航 + 按桶重烘（方案 §3.1 / §3.2）。 |
-| 15332 | fun | `PortholeEditorHost.leaveSkyFollow` | leave · sky · follow · PortholeEditorHost · tablet | 停止天球跟随并把偏航复位（幂等；不在跟踪时只把偏航写 0）。 |
-| 15368 | fun | `PortholeEditorHost.advanceWarpShear` | advance · warp · shear · 跃迁疾驰档 · 切片 · 熄天球 · 直线光束 · 船尾星系后掠 · 红移色层 · PortholeEditorHost | 跃迁疾驰档（切片 1：R1 熄天球 / R2 直线光束 / R3 船尾星系后掠 / R4 红移色层）。 |
-| 15432 | fun | `PortholeEditorHost.advanceRedshiftCurtain` | advance · redshift · curtain · 蓝移遮罩 · 几何按 · PortholeEditorHost · tablet | 每帧推进红移 / 蓝移遮罩：朝向每帧写，几何按 [WarpRedshiftCurtain.REBUILD_INTERV… |
-| 15489 | fun | `PortholeEditorHost.advanceShearCurtainTuning` | advance · shear · curtain · tuning · 只在这里推 · 里推 · PortholeEditorHost · tablet | 每帧把遮罩外观往目标档位推进一步（**只在这里推**，一帧只推一次）。 |
-| 15514 | fun | `PortholeEditorHost.startShearDeparture` | start · shear · departure · 船尾 · 疾驰档 · 船尾星系后掠 · 方向取 · PortholeEditorHost · tablet | 疾驰档的"船尾星系后掠"（R3）：复用 [GalaxyDepartureRig]，方向取**船尾**、时钟 ×5。 |
-| 15551 | fun | `PortholeEditorHost.advanceWarpApproach` | advance · warp · approach · 推进逼近 · PortholeEditorHost · tablet | 推进逼近的 3D 模型与外层视觉（P3）。 |
-| 15647 | fun | `PortholeEditorHost.logApproachStageTableIfChanged` | log · approach · stage · table · changed · 段表 · 含换天 · 过站 · 本段不换天 · 目标 | 段表换了就留一行日志：`WARP-APPROACH: 段表=含换天 / 过站（本段不换天） 目标=…`。 |
-| 15670 | fun | `PortholeEditorHost.debugApproachSecondsLeft` | debug · approach · seconds · left · 剩余秒 · PortholeEditorHost · tablet | 演示模式的逼近时钟（剩余秒）；已经过点则返回 `0.0`。 |
-| 15674 | fun | `PortholeEditorHost.debugApproachElapsedSeconds` | debug · approach · elapsed · seconds · 演示时间 · 真实秒相同 · PortholeEditorHost · tablet | 演示已走过的**演示时间**（秒，已乘倍率）；`1×` 下与真实秒相同。 |
-| 15687 | fun | `PortholeEditorHost.demoApproachDirection` | demo · approach · direction · 眼睛 → 最大那扇窗的窗心 · 眼睛 · PortholeEditorHost · tablet | 演示时模型该沿哪个方向摆：**眼睛 → 最大那扇窗的窗心**。 |
-| 15700 | fun | `PortholeEditorHost.windowFacingDirection` | window · facing · direction · 眼睛 · 单位方向 · 正前方 · PortholeEditorHost · tablet | "眼睛 → 最大那扇窗的窗心"的单位方向（没有窗时退回 Stage 正前方）。 |
-| 15761 | fun | `PortholeEditorHost.advanceGalaxyBoundary` | advance · galaxy · boundary · 盘外边界 · 星系 · 退回 · 团内虚空 · PortholeEditorHost · tablet | 「盘外边界」：飞出星系盘面后把层级从「星系内」退回「团内虚空」。 |
-| 15823 | fun | `PortholeEditorHost.advanceGalaxyDeparture` | advance · galaxy · departure · 星系离别 · 层级 · 某星系 · 掉到 · 虚空 · 启动退远动画 · PortholeEditorHost | 星系离别：层级从"某星系内"掉到"虚空"时启动退远动画（需求 1b）。 |
-| 15890 | fun | `PortholeEditorHost.galaxyDepartureLine` | galaxy · departure · line · 演示 · 开始一段 · 星系离别 · 指令 · PortholeEditorHost · tablet | 开始一段**演示**的星系离别（`galaxy leave` 指令）。 |
-| 15926 | fun | `PortholeEditorHost.stopGalaxyDepartureDemo` | stop · galaxy · departure · demo · PortholeEditorHost · tablet | 结束离别演示并收掉模型（幂等）。 |
-| 15942 | fun | `PortholeEditorHost.debugApproachFlashFade` | debug · approach · flash · fade · 不淡 · PortholeEditorHost · tablet | 演示收尾时白闪的淡出系数（1 = 不淡、0 = 已淡完）。 |
-| 15963 | fun | `PortholeEditorHost.startDebugApproach` | start · debug · approach · 演示 · 开始一次 · 逼近 · 指令 · PortholeEditorHost · tablet | 开始一次**演示**的逼近（`galaxy approach` 指令）。 |
-| 15979 | fun | `PortholeEditorHost.stopDebugApproach` | stop · debug · approach · 白闪 · PortholeEditorHost · tablet | 结束演示并收掉模型 / 白闪（幂等）。 |
-| 15994 | fun | `PortholeEditorHost.playGalaxyApproachDemoLine` | play · galaxy · approach · demo · line · 执行入口 · PortholeEditorHost · tablet | `galaxy approach …` 的执行入口，返回给调试通道的一行回执。 |
-| 16017 | fun | `PortholeEditorHost.bakeGalaxySkyLine` | bake · galaxy · sky · line · 星系 · 执行入口 · PortholeEditorHost · tablet | `galaxy sky [星系id]` 的执行入口：烘一次内部天图并回报读数。 |
-| 16035 | fun | `PortholeEditorHost.dumpRequestedSkyIfReady` | dump · requested · sky · ready · 判断 · PortholeEditorHost · tablet | `galaxy sky` 要的那张天图烘好后就落盘（每帧调；没有待导出时是一次 `null` 判断）。 |
-| 16048 | fun | `PortholeEditorHost.skyFollowStatusLine` | sky · follow · status · line · 读数 · PortholeEditorHost · tablet | `sky follow status` 的读数（只读）。 |
-| 16065 | fun | `PortholeEditorHost.galaxyBoundaryLine` | galaxy · boundary · line · 回执 · PortholeEditorHost · tablet | `galaxy boundary [status\|cross]` 的回执。 |
-| 16106 | fun | `PortholeEditorHost.galaxyDistanceChartLine` | galaxy · distance · chart · line · 处理 · 显隐 · 读状态 · 探针 · PortholeEditorHost · tablet | `galaxy chart [on\|off]` 的处理：建 / 显隐 / 读状态（P0 探针，见 `GalaxyDis… |
-| 16164 | fun | `PortholeEditorHost.depthPrecisionChartLine` | depth · precision · chart · line · 回执 · 深度精度图卡 · 一屏一个距 · PortholeEditorHost · tablet | `surface depth [on\|off] [distance <m>]` 的回执：V3 深度精度图卡（一屏一个距… |
-| 16240 | fun | `PortholeEditorHost.millimeterTierLine` | millimeter · tier · line · 回执 · 毫米档读数 · 设计见 · PortholeEditorHost · tablet | `surface mm ...` 的回执：毫米档读数（设计见 `docs/design/millimeter-tier… |
-| 16279 | fun | `PortholeEditorHost.terrainPinningLine` | terrain · pinning · line · 回执 · 流式调度探针 · 驱动代码见 · PortholeEditorHost · tablet | `surface pin ...` 的回执：T3 流式调度探针（驱动代码见 `debug/probe/surface/… |
-| 16315 | fun | `PortholeEditorHost.setTerrainHorizonLine` | set · terrain · horizon · line · 返回一行回执 · PortholeEditorHost · tablet | 换地形自阴影数据源（`horizon <度\|off\|bake>`），返回一行回执。 |
-| 16335 | fun | `PortholeEditorHost.terrainHorizonLine` | terrain · horizon · line · 地平线图读数 · 模式 · PortholeEditorHost · tablet | 地平线图读数（`horizon`）：模式 / 上次烘焙耗时与序号 / 已绑定张数 / 当前图中心。 |
-| 16368 | fun | `PortholeEditorHost.ringWorldAxis` | ring · world · axis · 天球方向 · 画圈用的世界（Stage）方向 · 换成 · 方向 · PortholeEditorHost · tablet | 把**天球方向**换成**画圈用的世界（Stage）方向**。 |
-| 16397 | fun | `PortholeEditorHost.ringStatusLine` | ring · status · line · 轴指向哪儿 · 半角多少 · PortholeEditorHost · tablet | 两条天空圈的读数（`ring` / `ring status`）：轴指向哪儿、半角多少。 |
-| 16455 | fun | `PortholeEditorHost.setHorizonRingVisibleLine` | set · horizon · ring · visible · line · 执行 · PortholeEditorHost · tablet | `ring horizon on\|off` 的执行：改"天体世界视界圈画不画"。 |
-| 16474 | fun | `PortholeEditorHost.setTabletTextScaleLine` | set · tablet · text · scale · line · 执行 · 改平板字号档位 · PortholeEditorHost | `textscale small\|standard\|large` 的执行：改平板字号档位。 |
-| 16484 | fun | `PortholeEditorHost.tabletTextScaleLine` | tablet · text · scale · line · 读读数 · PortholeEditorHost | `textscale` 的只读读数：当前档位与倍率。 |
-| 16499 | fun | `PortholeEditorHost.setAppLanguageLine` | set · app · language · line · 执行 · 改界面语言 · PortholeEditorHost · tablet | `locale zh\|en` 的执行：改界面语言。 |
-| 16510 | fun | `PortholeEditorHost.appLanguageLine` | app · language · line · 读读数 · PortholeEditorHost · tablet | `locale` 的只读读数：当前语言。 |
-| 16527 | fun | `PortholeEditorHost.applyGraphicsPresetLine` | apply · graphics · preset · line · 执行 · 画质预设 · PortholeEditorHost · tablet | `preset flow\|standard\|fine` 的执行：应用画质预设。 |
-| 16553 | fun | `PortholeEditorHost.graphicsPresetLine` | graphics · preset · line · 读读数 · 自定义 · PortholeEditorHost · tablet | `preset` 的只读读数：当前两项设置推导出来是哪一档（可能是「自定义」）。 |
-| 16580 | fun | `PortholeEditorHost.shellPlacementLine` | shell · placement · line · 薄壳落位一行 · PortholeEditorHost · tablet | 薄壳落位一行。 |
-| 16618 | fun | `PortholeEditorHost.depthChartHalfAngleDeg` | depth · chart · half · angle · deg · 大窗上会放大 · 按窗孔填充率算 · PortholeEditorHost · tablet | 深度图卡的每格半角（度）：按窗孔填充率算，**大窗上会放大**。 |
-| 16650 | fun | `PortholeEditorHost.chartAngularScaleOf` | chart · angular · scale · 窗面半高 · 换算成视角 · PortholeEditorHost · tablet | 窗孔有多大的角度余量：把"窗面半高 / 半宽里较小的那个"换算成视角，再除以设计布局的半幅。 |
-| 16665 | fun | `PortholeEditorHost.largestWindowViewport` | largest · window · viewport · PortholeEditorHost · tablet | 半角最大的那扇窗（探针要落进去的那扇）。 |
-| 16677 | fun | `PortholeEditorHost.applyProceduralSkyProbeLine` | apply · procedural · sky · probe · line · 回执 · 报告切没切 · 切到哪颗星系 · PortholeEditorHost · tablet | `sky procedural` 的回执：报告切没切、切到哪颗星系、天图是否已绑。 |
-| 16701 | fun | `PortholeEditorHost.skyBakeFailLine` | sky · bake · fail · line · 星系 · 执行入口 · PortholeEditorHost · tablet | `sky fail [星系id]` 的执行入口：把该星系天图判成烘不出来，看窗外会不会改黑底。 |
-| 16717 | fun | `PortholeEditorHost.stopGalaxyApproachDemoLine` | stop · galaxy · approach · demo · line · PortholeEditorHost · tablet |  |
-| 16728 | fun | `PortholeEditorHost.approachVoidGalaxyTintOf` | approach · void · galaxy · tint · 满亮 · 描述摊成一颗 · 亮度另走材质基色 · PortholeEditorHost · tablet | 把途中 impostor 描述摊成一颗 [VoidGalaxy]（**满亮** tint；亮度另走材质基色）。 |
-| 16754 | fun | `PortholeEditorHost.clearWarpApproachImpostorIfNeeded` | clear · warp · approach · impostor · needed · PortholeEditorHost · tablet | 清掉跃迁途中挂上的目的地星系占位。 |
-| 16781 | fun | `PortholeEditorHost.windowImpostorOf` | window · impostor · 窗口 · 逼近 · 光点 · 光斑 · 占位 · PortholeEditorHost · tablet | 窗口内（10 s 逼近）该画的"光点 / 光斑"占位。 |
-| 16812 | fun | `PortholeEditorHost.commitDestinationProceduralSkyAtWindow` | commit · destination · procedural · sky · window · 退出窗口一开始 · 闪光换底 · PortholeEditorHost · tablet | 10 s 退出窗口一开始：提交目标星系程序化天（闪光换底）。 |
-| 16851 | fun | `PortholeEditorHost.prefetchProceduralSky` | prefetch · procedural · sky · 排进后台队列 · PortholeEditorHost · tablet | 每帧把"该烘的天图"排进后台队列。 |
-| 16867 | fun | `PortholeEditorHost.destinationGalaxyIdOf` | destination · galaxy · 预烘天图 · PortholeEditorHost · tablet | 跃迁目标所属的星系 id（用于预烘天图）。 |
-| 16880 | fun | `PortholeEditorHost.applyPendingProceduralSky` | apply · pending · procedural · sky · 盖满那一帧 · 程序化天图烘好 · PortholeEditorHost · tablet | 程序化天图烘好后，在**盖满那一帧**把它换到窗外（每帧一次，空跑很便宜）。 |
-| 16938 | fun | `PortholeEditorHost.voidGalaxiesOf` | void · galaxies · PortholeEditorHost · tablet | 当前所在星系团的成员星系（虚空档的天图内容）。 |
-| 16970 | fun | `PortholeEditorHost.membersOfCluster` | members · cluster · 目标表口径 · 一个星系团 · 有哪些成员星系 · PortholeEditorHost · tablet | 一个星系团在**目标表口径**下有哪些成员星系。 |
-| 16989 | fun | `PortholeEditorHost.showVoidExitOf` | show · void · exit · 空中退出 · 展示一次 · PortholeEditorHost · tablet | 展示一次**空中退出**：飞船没到目标就跳出跃迁，停在虚空。 |
-| 17050 | fun | `PortholeEditorHost.installOpeningSolarSystem` | install · opening · solar · system · 开局落点 · 太阳系 · 海王星轨道外侧 · 黄道面上方 · 档位亚光速 · 目标未锁定 | 开局落点**：太阳系 · 海王星轨道外侧（黄道面上方 70 AU），档位亚光速、目标未锁定。 |
-| 17094 | fun | `PortholeEditorHost.installSystemScene` | install · system · scene · 开局 · PortholeEditorHost · tablet | 把一套行星系按给定系内船位挂到窗外（开局 / 存档还原共用）。 |
-| 17154 | fun | `PortholeEditorHost.resolveRestoredFlightScene` | resolve · restored · flight · scene · 能真的还原窗外 · 场景 · PortholeEditorHost · tablet | 读存档并解析出一份**能真的还原窗外**的场景；解析不出来返回 `null`。 |
-| 17204 | fun | `PortholeEditorHost.applyRestoredFlightScene` | apply · restored · flight · scene · 产品 · 状态里 · PortholeEditorHost · tablet | 把解析好的存档场景装到窗外的**产品**状态里（层级已由 `initialLocation` 给定）。 |
-| 17281 | fun | `PortholeEditorHost.retryPendingLockRestore` | retry · pending · lock · restore · 补锁一帧 · 通常 · PortholeEditorHost · tablet | 补锁一帧：存档里的锁定要等星表解析完才可能解析到（1.8 MB，通常 1–3 s）。 |
-| 17311 | fun | `PortholeEditorHost.persistFlightIfDue` | persist · flight · due · 余按 · PortholeEditorHost · tablet | 每帧检查是否该写盘（层级变化当场写，其余按 [FLIGHT_SAVE_INTERVAL_SECONDS]）。 |
-| 17341 | fun | `PortholeEditorHost.writeFlightSave` | write · flight · save · PortholeEditorHost · tablet | 把当前会话写成一份存档（P1-A7）。 |
-| 17424 | fun | `PortholeEditorHost.skipSave` | skip · save · 记一行日志 · PortholeEditorHost · tablet | 跳过这一轮写盘并（只在原因变化时）记一行日志。 |
-| 17442 | fun | `PortholeEditorHost.updateHomeReturnTargets` | update · home · return · targets · 保持 · 返航目标 · PortholeEditorHost · tablet | 保持"返航目标"与船的全局位置一致（母星系在原点，无法静态存进目标表）。 |
-| 17480 | fun | `PortholeEditorHost.syncReturnTargetsIntoLookupTable` | sync · return · targets · into · lookup · table · 查询用 · 查询 · 目标表 · 字段 | 把返航目标并进**查询用**的目标表（字段 `warpTargeting`）。 |
-| 17493 | fun | `PortholeEditorHost.normalizedOrForward` | normalized · forward · 方向向量 · 归一化 · PortholeEditorHost · tablet | 方向向量的"能用就用、不能用退回 +Z"归一化（存档里的姿态 / 基向量可能是坏数据）。 |
-| 17537 | fun | `PortholeEditorHost.startStructureDockOf` | start · structure · dock · 开始停靠演出 · 没有内部目标 · 星系 · 星系团 · PortholeEditorHost · tablet | 开始停靠演出**：抵达的是一个"没有内部目标"的星系 / 星系团（`isDockingTerminal`）。 |
-| 17580 | fun | `PortholeEditorHost.describeDockScaleOf` | describe · dock · scale · 写成一行日志 · PortholeEditorHost · tablet | 把"要飞多远才看得出角径变了"写成一行日志（第一性原则的取证）。 |
-| 17603 | fun | `PortholeEditorHost.clearStructureDock` | clear · structure · dock · 结束停靠演出 · PortholeEditorHost · tablet | 结束停靠演出（幂等）。 |
-| 17635 | fun | `PortholeEditorHost.advanceStructureDock` | advance · structure · dock · 推进停靠演出一帧 · PortholeEditorHost · tablet | 推进停靠演出一帧（`dt` 秒）。 |
-| 17653 | fun | `PortholeEditorHost.logDockSweepSettledOnce` | log · dock · sweep · settled · once · 滑行结束 · 打一行几何读数 · 证明 · 亚光速 · PortholeEditorHost | 滑行结束（4 s）时打一行几何读数：证明"构图半角现在由真实位移决定"， * 并且此刻的漂移确实是 0（亚光速 / 超… |
-| 17675 | fun | `PortholeEditorHost.dockedGeometricDriftDeg` | docked · geometric · drift · deg · 角径漂移 · 本帧 · 几何半角 · 停靠半角 · 靠近变大 · 远离变小 | 本帧的**角径漂移**（度）= 几何半角 − 停靠半角；正 = 靠近变大，负 = 远离变小。 |
-| 17693 | fun | `PortholeEditorHost.logDockGeometryIfVisible` | log · dock · geometry · visible · 因几何变化 · 构图 · PortholeEditorHost · tablet | 构图**因几何变化**而重建时打一行（每 1% 直径最多一行）。 |
-| 17736 | fun | `PortholeEditorHost.advanceDockedRadialTravel` | advance · docked · radial · travel · 沿径向 · 累加 · 位移 · 速度 · 靠近 · PortholeEditorHost | 累加**沿径向**的位移（`速度 · 指向结构的方向 × dt`，正 = 靠近）。 |
-| 17767 | fun | `PortholeEditorHost.dockedHalfAngleDeg` | docked · half · angle · deg · 半角 · 刹车滑行曲线 · PortholeEditorHost · tablet | 本帧构图该占的**半角**（度）= 刹车滑行曲线 + 真实径向位移带来的角径漂移。 |
-| 17794 | fun | `PortholeEditorHost.applyDockedComposition` | apply · docked · composition · PortholeEditorHost · tablet | 把当前半角下的停靠构图交给窗外。 |
-| 17858 | fun | `PortholeEditorHost.dockCompositionOf` | dock · composition · 团停靠构图 · 核心光点 · 成员贴图 · 体积雾 · PortholeEditorHost · tablet | 团停靠构图（核心光点 + 成员贴图 + 体积雾），与 `voidGalaxiesOf` 共用同一份数据来源。 |
-| 17881 | fun | `PortholeEditorHost.dockedMemberCountOf` | docked · member · count · 成员星系数 · PortholeEditorHost · tablet | 停靠构图要用的**成员星系数**。 |
-| 17893 | fun | `PortholeEditorHost.ensureWarpApproachRig` | ensure · warp · approach · rig · 跃迁逼近 · 停靠模型装配 · PortholeEditorHost · tablet | 取（必要时新建）跃迁逼近/停靠模型装配。 |
-| 17914 | fun | `PortholeEditorHost.dockedStructureTargetOf` | docked · structure · target · 话里 · 目标 · 没有停靠结构 · PortholeEditorHost · tablet | 会话里"正在停靠的那座结构"对应的目标；`null` = 没有停靠结构。 |
-| 17930 | fun | `PortholeEditorHost.advanceStructureApproachGate` | advance · structure · approach · gate · 挡路闸门 · 没锁目标 · 不许升跃迁档 · PortholeEditorHost · tablet | 挡路闸门**：停在结构旁、船头仍对着它、且没锁目标 ⇒ 不许升跃迁档。 |
-| 17972 | fun | `PortholeEditorHost.showArrivalOf` | show · arrival · PortholeEditorHost · tablet |  |
-| 18076 | fun | `PortholeEditorHost.landingHeadlineOf` | landing · headline · PortholeEditorHost · tablet | 抵达面板的一行摘要。 |
-| 18107 | fun | `PortholeEditorHost.logDock` | log · dock · 停靠证据 · 记一行 · PortholeEditorHost · tablet | 记一行**停靠证据**：到站后船是停住的、船头正对落点中心天体。 |
-| 18148 | fun | `PortholeEditorHost.updateShake` | update · shake · 事件 · 推进抖动波形 · PortholeEditorHost · tablet | 判定本帧是否发生了需要抖动的**事件**，并推进抖动波形。 |
-| 18185 | fun | `PortholeEditorHost.triggerShake` | trigger · shake · PortholeEditorHost · tablet | 触发一段抖动并打一行日志。 |
-| 18204 | fun | `PortholeEditorHost.logHmdTracking` | log · hmd · tracking · 调试 · 秒打一行头姿 · 位置 · PortholeEditorHost · tablet | 调试：每 [HMD_TRACKING_LOG_INTERVAL_S] 秒打一行头姿（位置 + 前向）。 |
-| 18235 | fun | `PortholeEditorHost.logFlightInput` | log · flight · input · 调试 · 打一行操作面输入 · PortholeEditorHost · tablet | 调试：每 0.5 s 打一行操作面输入。 |
-| 18274 | fun | `PortholeEditorHost.logTierTransition` | log · tier · transition · 迁移那一次 · 调试 · 档位 · 打一行 · PortholeEditorHost · tablet | 调试：档位**迁移那一次**打一行（不是每帧）。 |
-| 18327 | fun | `PortholeEditorHost.logWarpState` | log · warp · state · 变化那一次 · 调试 · 打一行 · PortholeEditorHost · tablet | 调试：跃迁目标与相位**变化那一次**打一行，倒计时期间每秒打一行。 |
-| 18508 | fun | `PortholeEditorHost.inputAxisMaxDelta` | input · axis · max · delta · 变化量最大 · 个轴 · PortholeEditorHost · tablet | 两组输入之间**变化量最大**的那个轴。 |
-| 18544 | fun | `PortholeEditorHost.logStarDustState` | log · star · dust · state · 调试 · PortholeEditorHost · tablet | 调试：每 [STAR_DUST_LOG_INTERVAL_SECONDS] 秒打一组星尘状态行。 |
-| 18628 | fun | `PortholeEditorHost.runTabletTour` | run · tablet · tour · 调试 · PortholeEditorHost | 调试：没有点击也把平板的三级界面走一遍。 |
-| 18662 | fun | `PortholeEditorHost.runAutoDemo` | run · auto · demo · 调试自动演示 · 编辑状态 · 场景实体 · 条链路 · PortholeEditorHost · tablet | 调试自动演示：没有点击也要能验证"编辑状态 → 场景实体"这条链路。 |
-| 18685 | fun | `PortholeEditorHost.applyAutopilot` | apply · autopilot · 调试自动飞行 · PortholeEditorHost · tablet | 调试自动飞行：没有点击也把六个自由度走一遍。 |
-| 18716 | fun | `PortholeEditorHost.advanceSession` | advance · session · 真实时间 · 话按 · 进一帧 · PortholeEditorHost · tablet | 让会话按**真实时间**前进一帧；档位钻取打开时改成多个固定子步。 |
-| 18738 | fun | `PortholeEditorHost.applyTierDrill` | apply · tier · drill · 调试 · PortholeEditorHost · tablet | 调试：按时间表摆推力杆（M2 档位钻取的唯一驱动）。 |
-| 18762 | val | `drillEnabled` | drill · enabled · 钻取 · 档位钻取 · 跃迁钻取二选一 · tablet | 是否启用"按时间表摆推力杆"的钻取（M2 档位钻取 / M3 跃迁钻取二选一）。 |
-| 18768 | val | `HUD_REFRESH_INTERVAL_NANOS` | hud · refresh · interval · nanos · 刷新间隔 · 纳秒 · tablet | HUD 刷新间隔（纳秒）：10 Hz。 |
-| 18777 | val | `LANDING_ASSESS_INTERVAL_NANOS` | landing · assess · interval · nanos · 纳秒 · tablet | 降落评估的刷新间隔（纳秒）：5 Hz（200 ms）。 |
-| 18786 | val | `FACE_CHECK_MAX_WAIT_FRAMES` | face · check · max · wait · frames · 天球层换到新姿态 · tablet | `face window` 的有效性校验最多等多少帧（等天球层换到新姿态）。 |
-| 18795 | val | `FLIGHT_SAVE_INTERVAL_SECONDS` | flight · save · interval · seconds · 游戏秒 · tablet | 飞行存档的周期写盘间隔（游戏秒）。 |
-| 18805 | val | `RESTORE_DOCKED_TIMEOUT_SECONDS` | restore · docked · timeout · seconds · 游戏秒 · tablet | 停靠状态恢复的最长等待（游戏秒，`P4-D6d-2`）。 |
-| 18814 | val | `PORTAL_STANDING_EYE_HEIGHT_M` | portal · standing · eye · height · tablet | "站在传送门里"判定用的站立眼高（米）。 |
-| 18823 | val | `PORTHOLE_SAVE_INTERVAL_SECONDS` | porthole · save · interval · seconds · 舷窗布置落盘节流 · tablet | 舷窗布置落盘节流（秒）。 |
-| 18831 | val | `PORTHOLE_WALL_ANCHOR_MARGIN_M` | porthole · wall · anchor · margin · tablet | 换墙时重心距墙边的最小留白（米）。 |
-| 18840 | val | `FLIGHT_SAVE_MAX_SYSTEM_DISTANCE_AU` | flight · save · max · system · distance · 写进存档 · 系内船位 · tablet | 写进存档的"系内船位"上限（AU）：1 ly ≈ 63 241 AU。 |
-| 18848 | val | `FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS` | flight · save · lock · retry · timeout · seconds · tablet | 补锁的超时（秒）：星表还没解析到存档里的目标时，最多等这么久。 |
-| 18856 | val | `LEVEL_ATTITUDE_TAU_SECONDS` | level · attitude · tau · seconds · 自动接近 · 摆平姿态 · 间常数 · tablet | 自动接近时"摆平姿态"的时间常数（秒）。 |
-| 18864 | val | `DEGENERATE_DISTANCE_AU` | degenerate · distance · tablet | 自动下降的退化判据（AU）：船位与天体中心距离小于它时不推进。 |
-| 18872 | val | `AUTOPILOT_CRUISE_LEVER` | autopilot · cruise · lever · tablet | 航线导航的巡航杆位（`0..1`）。 |
-| 18881 | val | `WAYPOINT_SUPERCRUISE_SHELL_MULTIPLE` | waypoint · supercruise · shell · multiple · 接近壳距 · tablet | 导航控制器把档位从超巡切到亚光速的距离倍数：`2.0 × 接近壳距`。 |
-| 18892 | val | `WAYPOINT_ARRIVAL_SHELL_TOLERANCE` | waypoint · arrival · shell · tolerance · 余量 · 比例 · 船心距 · 壳距 · tablet | 到达判据的接近壳**余量**（比例）：船心距 ≤ `壳距 × (1 + 该值)` 就交接给地表接近。 |
-| 18899 | val | `WAYPOINT_STEER_LOG_INTERVAL_NANOS` | waypoint · steer · log · interval · nanos · 纳秒 · tablet | 航线导航读数日志的间隔（纳秒）：1 Hz。 |
-| 18907 | val | `WAYPOINT_ALIGN_LOG_INTERVAL_NANOS` | waypoint · align · log · interval · nanos · 纳秒 · tablet | 落点对准日志的间隔（纳秒）：1 Hz。 |
-| 18915 | val | `NAV_PROBE_LOG_INTERVAL_NANOS` | nav · probe · log · interval · nanos · 导航球目标光点 · 纳秒 · tablet | 导航球目标光点 / 准星坐标采样的间隔（纳秒）：1 Hz。 |
-| 18923 | val | `TRACE_GALAXY_LIST_LIMIT` | trace · galaxy · list · limit · 追踪日志里 · 虚空星系层 · tablet | 追踪日志里"虚空星系层"名单最多列几颗。 |
-| 18931 | val | `DOCKED_COMPOSITION_STEP_DEG` | docked · composition · step · deg · tablet | 停靠构图重建的包络半角步长（度）。 |
-| 18941 | val | `DOCKED_COMPOSITION_COOLDOWN_SECONDS` | docked · composition · cooldown · seconds · tablet | 停靠构图重建的最小间隔（秒）：4 次/秒。 |
-| 18950 | val | `HUD_PANEL_REDRAW_INTERVAL_NANOS` | hud · panel · redraw · interval · nanos · 纳秒 · tablet | HUD 面板内容的重画间隔（纳秒）：4 Hz。 |
-| 18953 | val | `NANOS_PER_MILLISECOND` | nanos · per · millisecond · 纳秒 · 毫秒 · tablet | 纳秒 / 毫秒。 |
-| 18961 | val | `DEMO_FLASH_HOLD_SECONDS` | demo · flash · hold · seconds · 演示秒 · tablet | 逼近演示里白闪峰值的停留时长（演示秒）。 |
-| 18968 | val | `DEMO_FLASH_FADE_SECONDS` | demo · flash · fade · seconds · 演示秒 · tablet | 逼近演示里白闪的淡出时长（演示秒）。 |
-| 18971 | val | `MINIMUM_DIRECTION_LENGTH_SQUARED` | minimum · direction · length · squared · 方向退化判据 · 退回正前方 · tablet | 方向退化判据（米²）：平方长度小于它就不信这条视线，退回正前方。 |
-| 18979 | val | `MINIMUM_DIRECTION_LENGTH` | minimum · direction · length · 存档里 · 方向 · 判据 · 单位向量长度 · tablet | 存档里"方向可用"的判据（单位向量长度）：0.01。 |
-| 18987 | val | `MINIMUM_FORWARD_LENGTH_SQUARED` | minimum · forward · length · squared · 透镜船头 · 判据 · 单位向量平方长度 · tablet | 「透镜船头可用」的判据（单位向量平方长度）。 |
-| 18995 | val | `DEMO_SKY_GALAXY_ID` | demo · sky · galaxy · tablet | `galaxy sky` 不指定星系时用的演示 id。 |
-| 19007 | val | `STARTUP_HEAVY_BUDGET_MS` | startup · heavy · budget · 启动期单帧 · 延后重活 · 预算 · 毫秒 · tablet | 启动期单帧"可延后重活"的预算（毫秒）。 |
-| 19016 | val | `PROCEDURAL_SKY_POLE_TILT_DEGREES` | procedural · sky · pole · tilt · degrees · 滚转 · tablet | 程序化天图的盘面倾角 / 滚转（度）。 |
-| 19019 | val | `PROCEDURAL_SKY_POLE_ROLL_DEGREES` | procedural · sky · pole · roll · degrees · tablet | 程序化天图的滚转（度）；见 [PROCEDURAL_SKY_POLE_TILT_DEGREES]。 |
-| 19027 | val | `HUD_AUTOCOLLAPSE_SECONDS` | hud · autocollapse · seconds · tablet | 视线离开四块面板多久自动收起（秒）。 |
-| 19030 | val | `HUD_AZIMUTH_DEAD_ZONE_DEGREES` | hud · azimuth · dead · zone · degrees · 避免姿态微颤 · tablet | 拖动整组方位的死区（度）：小于它的变化不写状态，避免姿态微颤。 |
-| 19039 | val | `HUD_HUB_DRAG_ELEVATION_LIMIT_DEGREES` | hud · hub · drag · elevation · limit · degrees · tablet | 抓取期间球能跟到多高的仰角上限（度，正负对称）。 |
-| 19042 | val | `NANOS_TO_SECONDS` | nanos · seconds · 纳秒 · tablet | 纳秒 → 秒。 |
-| 19045 | val | `HUD_PANEL_ENTITY_PREFIX` | hud · panel · entity · prefix · 面接槽位名 · 日志里唯一标识 · tablet | 四块面板实体的名字前缀，后面接槽位名（日志里唯一标识）。 |
-| 19048 | val | `HUD_HUB_ENTITY_NAME` | hud · hub · entity · name · 实体名 · tablet | 中央那颗球（整组旋转把手）的实体名。 |
-| 19051 | val | `HUD_ICON_ENTITY_NAME` | hud · icon · entity · name · tablet | 收起态图标的实体名。 |
-| 19054 | val | `HUD_CURSOR_ENTITY_NAME` | hud · cursor · entity · name · tablet | 手柄指向光标的实体名。 |
-| 19057 | val | `HUD_EDGE_LINE_ENTITY_PREFIX` | hud · edge · line · entity · prefix · 面板外侧 · 门框 · 面接槽位名 · tablet | 面板外侧"门框"竖线实体名的前缀，后面接槽位名。 |
-| 19066 | val | `NAV_ANCHOR_DEFAULT_FORWARD_M` | nav · anchor · default · forward · tablet | 标定物的默认前向距离（米）。 |
-| 19074 | val | `NAV_ANCHOR_DEFAULT_BELOW_EYE_M` | nav · anchor · default · below · eye · tablet | 标定物默认摆在眼高下方多少米。 |
-| 19082 | val | `CHART_MINIMUM_FORWARD_LENGTH_M` | chart · minimum · forward · length · tablet | 距离测试图的朝向下限（米）。 |
-| 19090 | val | `MAX_TARGET_MATCHES` | max · target · matches · 多列出多少条候选 · tablet | `target find` / `target lock` 最多列出多少条候选。 |
-| 19099 | val | `DEFAULT_MILLIMETER_TIER_ANGLE_RAD` | default · millimeter · tier · angle · rad · 像素张角 · 弧度 · tablet | `surface mm` 不给 `angle` 时用的像素张角（弧度）。 |
-| 19107 | val | `MILLIMETER_TIER_MAX_NORMAL_OFFSET_M` | millimeter · tier · max · normal · offset · 同值 · tablet | 薄壳法线让位的硬上限（米），与 [MillimeterTier.MAX_NORMAL_OFFSET_M] 同值。 |
-| 19115 | val | `CHART_DESIGN_HALF_SPAN_DEGREES` | chart · design · half · span · degrees · 大偏移 · 板半角 · tablet | 距离测试图设计布局的半幅（度）= 最大偏移 7° + 板半角 2°。 |
-| 19124 | val | `DEFAULT_DEPTH_CHART_DISTANCE_M` | default · depth · chart · distance · tablet | 深度图卡首次建件的默认距离（米）。 |
-| 19132 | val | `DEPTH_CHART_FILL_SHARE` | depth · chart · fill · share · 填充率 · tablet | 深度图卡对窗孔短边的**填充率**：0.85。 |
-| 19140 | val | `DEPTH_CHART_MIN_HALF_ANGLE_DEG` | depth · chart · min · half · angle · deg · tablet | 深度图卡每格半角的下限（度）：0.8。 |
-| 19148 | val | `DEPTH_CHART_MAX_HALF_ANGLE_DEG` | depth · chart · max · half · angle · deg · tablet | 深度图卡每格半角的上限（度）：6.4。 |
-| 19156 | val | `AIM_MIN_DISTANCE_M` | aim · min · distance · 目标点太近 · 方向没有意义 · 距离下限 · tablet | `nav aim` 认为"目标点太近、方向没有意义"的距离下限（米）。 |
-| 19159 | val | `HUD_PORTAL_GLOW_ENTITY_PREFIX` | hud · portal · glow · entity · prefix · tablet | 方形光效实体名的前缀，后面接槽位名与序号。 |
-| 19167 | val | `EYE_SAMPLE_INTERVAL_NANOS` | eye · sample · interval · nanos · 眼睛位置采样间隔 · 纳秒 · 历史 · 常量仅留兼容 · tablet | 眼睛位置采样间隔（纳秒）：历史 10 Hz；2026-11-03 起跟死每帧读，常量仅留兼容。 |
-| 19170 | val | `EYE_LOG_VERBOSE_LIMIT` | eye · log · verbose · limit · 次一条 · tablet | 眼位日志前几次逐条打（之后每 [EYE_LOG_EVERY] 次一条，避免走动时刷屏）。 |
-| 19173 | val | `EYE_LOG_EVERY` | eye · log · every · tablet | 眼位日志的抽样间隔。 |
-| 19183 | val | `STAR_DUST_LOG_INTERVAL_SECONDS` | star · dust · log · interval · seconds · 星尘状态日志间隔 · tablet | 星尘状态日志间隔（秒）。 |
-| 19191 | val | `RESIDUAL_AXIS_OMEGA_EPSILON` | residual · axis · omega · epsilon · 残转轴取证 · 不打印点积 · tablet | 残转轴取证：船体角速度低于此值（rad/s）视为静止，不打印点积。 |
-| 19198 | val | `RESIDUAL_AXIS_LENGTH_SQ_EPSILON` | residual · axis · length · epsilon · 残转轴 · 点积判据不适 · tablet | 残转轴 / 期望轴模长平方低于此值视为零向量（点积判据不适用）。 |
-| 19206 | val | `METERS_PER_AU` | meters · per · 天文单位 · 多少米 · tablet | 1 天文单位 = 多少米。 |
-| 19215 | val | `NEAR_SURFACE_READOUT_M` | near · surface · readout · 离地 · 读数上限 · 离平均球面 · tablet | `target angle` 的「离地」读数上限（米，离平均球面）。 |
-| 19225 | val | `TABLET_PARKED_POSITION_M` | tablet · parked · position · 平板 · 收到视野 · 坐标 | 平板被"收到视野外"时背板所在的 Stage 坐标（米）。 |
-| 19233 | val | `INPUT_LOG_INTERVAL_SECONDS` | input · log · interval · seconds · tablet | 操作面输入日志的间隔（秒）。 |
-| 19241 | val | `HMD_TRACKING_LOG_INTERVAL_S` | hmd · tracking · log · interval · tablet | 头姿调试日志的间隔（秒）。 |
-| 19249 | val | `WARP_COUNTDOWN_LOG_INTERVAL_SECONDS` | warp · countdown · log · interval · seconds · tablet | 跃迁倒计时日志的间隔（秒）。 |
-| 19256 | val | `INPUT_LOG_CHANGE_THRESHOLD` | input · log · change · threshold · tablet | 边沿触发的阈值：任一轴变化超过这个量就立刻记一行。 |
-| 19273 | val | `APPROACH_DEMO_WAIT` | approach · demo · wait · 状态机阶段 · tablet | [DEBUG_APPROACH_DEMO] 的状态机阶段。 |
-| 19276 | val | `APPROACH_DEMO_HOLD_FAR` | approach · demo · hold · far · 远点保持阶段 · tablet | 远点保持阶段。 |
-| 19279 | val | `APPROACH_DEMO_WATCH` | approach · demo · watch · 抵近进行 · 按间隔打读数 · tablet | 抵近进行中（按间隔打读数）。 |
-| 19282 | val | `APPROACH_DEMO_DONE` | approach · demo · done · 演示结束 · tablet | 演示结束。 |
-| 19285 | val | `APPROACH_DEMO_DELAY_SECONDS` | approach · demo · delay · seconds · 星空演示错开 · tablet | 开场多少秒后开始演示：与星空演示错开，避免两批日志混在一起。 |
-| 19288 | val | `APPROACH_DEMO_FAR_HOLD_SECONDS` | approach · demo · far · hold · seconds · 远点保持多久 · 半角 · tablet | 远点保持多久（秒）：足以让日志里出现一次"距≈286 m、半角≈0.7°"。 |
-| 19296 | val | `APPROACH_DEMO_LOG_INTERVAL_SECONDS` | approach · demo · log · interval · seconds · 读数间隔 · tablet | 读数间隔（秒）。 |
-| 19298 | val | `TAG_EDITOR_HOST` | tag · editor · host · tablet |  |
-| 19309 | val | `TERRAIN_PROBE_POINTS` | terrain · probe · points · 探针点 · 地形途径 · 名字 · 纬度 · 经度 · tablet | 地形途径的**探针点**：`(名字, 纬度°, 经度°)`。 |
-| 19323 | val | `ALBEDO_PROBE_FOOTPRINT_M` | albedo · probe · footprint · 地形颜色 · tablet | `[地形颜色]` 探针的采样足迹（米）。 |
-| 19336 | val | `TERRAIN_CHUNK_SHADER_PATH` | terrain · chunk · shader · path · 切片 · 组合根开关 · 全路径 · tablet | 切片 F 组合根开关：T3 地形块的片元着色器材质路径（bundle 内全路径）。 |
+| 524 | class | `RestoredFlightScene` | restored · flight · scene · tablet | 开局能从存档还原的那一份场景（P1-A7）。 |
+| 525 | val | `save` | save · tablet |  |
+| 526 | val | `system` | system · tablet |  |
+| 527 | val | `ship` | ship · tablet |  |
+| 528 | val | `frameForward` | frame · forward · tablet |  |
+| 554 | class | `PortholeEditorHost` | porthole · editor · host · 组合根 · 舷窗编辑系统 · 房间扫描 · 场景容器 · 贴图 · tablet | 舷窗编辑系统的**组合根**：把"房间扫描 / 场景容器 / 贴图"三路异步输入合成一套编辑状态。 |
+| 1005 | fun | `PortholeEditorHost.terrainHorizonSource` | terrain · horizon · source · 取地平线图数据源 · PortholeEditorHost · tablet | 取地平线图数据源（首次调用时建）。 |
+| 1516 | fun | `PortholeEditorHost.clearWaypointCorridor` | clear · waypoint · corridor · 绕行状态清零 · 换航点 · 取消 · PortholeEditorHost · tablet | 绕行状态清零：换航点 / 取消 / 到达时调用（门与段数一起清，避免读到上一个航点的段数）。 |
+| 1858 | class | `PortholeEditorHost.LandRequest` | land · request · 近一次 · PortholeEditorHost · tablet | 最近一次 `land` 摆位的入参；`null` = 本会话还没贴地摆过位。 |
+| 1885 | class | `PortholeEditorHost.PendingFaceCheck` | pending · face · check · PortholeEditorHost · tablet | 一次待校验的对准。 |
+| 2486 | class | `PortholeEditorHost.PendingSkySwap` | pending · sky · swap · PortholeEditorHost · tablet | 一次已受理、尚未执行的背景切换。 |
+| 2531 | fun | `PortholeEditorHost.registerPanel` | register · panel · PortholeEditorHost · tablet | 在 `attachments` 作用域里登记平板面板。 |
+| 2546 | fun | `PortholeEditorHost.registerTabletTerminal` | register · tablet · terminal · 打开平板终端 · PortholeEditorHost | 把"打开平板终端"的处理器接到跨容器通道上（`Stage` 组合好之后调用一次）。 |
+| 2560 | fun | `PortholeEditorHost.attachWindowNavigator` | attach · window · navigator · PortholeEditorHost · tablet | 注入容器的导航句柄（`UniverseStage` 组合好之后调用）。 |
+| 2584 | fun | `PortholeEditorHost.requestEgressToSurface` | request · egress · surface · 请求出舱 · 本帧 · PortholeEditorHost · tablet | 请求出舱：把本帧的 [lastSurfaceHandover] 交给 [EgressHandoverLatch] 并触… |
+| 2626 | fun | `PortholeEditorHost.ensureEgressPortal` | ensure · egress · portal · 建舱内传送门圆盘 · 第一次 · PortholeEditorHost · tablet | 建舱内传送门圆盘（幂等，只在第一次 [sync] 时真的建）。 |
+| 2654 | fun | `PortholeEditorHost.advanceEgressPortal` | advance · egress · portal · 先摆（需要时）→ 再算可用性 → 再写外观 · 先摆 · 写外观 · PortholeEditorHost · tablet | 每帧推进传送门：**先摆（需要时）→ 再算可用性 → 再写外观**。 |
+| 2673 | fun | `PortholeEditorHost.placeEgressPortal` | place · egress · portal · 摆一次圆盘 · 记一次 · PortholeEditorHost · tablet | 摆一次圆盘；没有可用地板时只记一行日志（每个 `scanToken` 只记一次）。 |
+| 2721 | fun | `PortholeEditorHost.currentEgressAvailability` | current · egress · availability · PortholeEditorHost · tablet | 本帧的传送门可用性。 |
+| 2751 | fun | `PortholeEditorHost.standingInPortal` | standing · portal · PortholeEditorHost · tablet | 玩家是否站在传送门里（`design/egress.md` §3.3）。 |
+| 2776 | fun | `PortholeEditorHost.showTabletTerminal` | show · tablet · terminal · 玩家当前视角附近 · 模拟平板搬到 · PortholeEditorHost | 把模拟平板搬到**玩家当前视角附近**（默认窗口的按钮走 [TabletTerminalLink] 调到这里）。 |
+| 2790 | fun | `PortholeEditorHost.placeTabletInFrontOfViewer` | place · tablet · front · viewer · 摆一次平板 · PortholeEditorHost | 按"玩家当前视角前方"摆一次平板（首次出现与每次召唤走同一条规则）。 |
+| 2816 | fun | `PortholeEditorHost.applyTabletPose` | apply · tablet · pose · PortholeEditorHost | 按一份头姿摆放平板背板。 |
+| 2866 | fun | `PortholeEditorHost.retryTabletRefresh` | retry · tablet · refresh · 到头姿 · 背板 · 落地 · PortholeEditorHost | 帧循环里的重试：等到头姿 / 背板可用时把[挂起的请求][tabletRefreshPending]落地。 |
+| 2885 | fun | `PortholeEditorHost.ensureHeadPose` | ensure · head · pose · PortholeEditorHost · tablet | 取（必要时启动）头姿来源。 |
+| 2911 | fun | `PortholeEditorHost.currentEyePositionM` | current · eye · position · 坐标 · PortholeEditorHost · tablet | 当前眼睛位置（米，Stage 坐标）：天球跟眼的输入。 |
+| 2938 | fun | `PortholeEditorHost.bindContent` | bind · content · PortholeEditorHost · tablet | 场景容器与面板实体就绪（`SpatialView` 的 `initial`）。 |
+| 2984 | fun | `PortholeEditorHost.bindStarMapPanel` | bind · star · map · panel · PortholeEditorHost · tablet | 星图控制面板实体就绪（`attachments.entity(STAR_MAP_PANEL_KEY)`）。 |
+| 3005 | fun | `PortholeEditorHost.supplyRoom` | supply · room · 房间扫描产出到达 · 扫描协程调 · PortholeEditorHost · tablet | 房间扫描产出到达（`UniverseStage` 的扫描协程调用）。 |
+| 3047 | fun | `PortholeEditorHost.retryRoomScan` | retry · room · scan · 玩家点 · 重新扫描 · 平板失败态 · PortholeEditorHost · tablet | 玩家点了「重新扫描」（平板失败态 / `room retry`）。 |
+| 3068 | fun | `PortholeEditorHost.useDemoRoom` | use · demo · room · 玩家点 · 演示房间 · 平板失败态 · PortholeEditorHost · tablet | 玩家点了「使用演示房间」（平板失败态 / `room demo`）。 |
+| 3111 | fun | `PortholeEditorHost.startTabletShellLoad` | start · tablet · shell · load · PortholeEditorHost | 起一次平板壳体的后台加载（幂等）。 |
+| 3139 | fun | `PortholeEditorHost.supplyAssets` | supply · assets · 里生成后回传 · PortholeEditorHost · tablet | 星空贴图与星表到达（`content` lambda 里生成后回传）。 |
+| 3185 | fun | `PortholeEditorHost.buildWarpTargeting` | build · warp · targeting · 程序化成员 · PortholeEditorHost · tablet | 由深空星表建跃迁目标表（团 + 程序化成员）。 |
+| 3268 | fun | `PortholeEditorHost.warpTargetingOrBuild` | warp · targeting · build · 当场补建一次 · 拿跃迁目标表 · PortholeEditorHost · tablet | 拿跃迁目标表：没有就**当场补建一次**。 |
+| 3285 | fun | `PortholeEditorHost.refreshReturnTargetsAfterTargetingBuild` | refresh · return · targets · after · targeting · build · 当前全局位置 · 目标表刚建好 · 换过 · 重新登记返航目标 | 目标表刚建好 / 换过之后，按**当前全局位置**重新登记返航目标。 |
+| 3295 | fun | `PortholeEditorHost.ensureChartTargeting` | ensure · chart · targeting · PortholeEditorHost · tablet |  |
+| 3321 | fun | `PortholeEditorHost.registerChartGroupForLock` | register · chart · group · for · lock · 按需补表 · 锁定 · PortholeEditorHost · tablet | 锁定前**按需补表**：把目标所属的星系群展开进飞行会话的目标表（2026-11-16，BUG-0107）。 |
+| 3352 | fun | `PortholeEditorHost.chartTargetById` | chart · target · 星表 · 不依赖抽样目标表 · PortholeEditorHost · tablet | 按 id 在**星表**里解析一个星图目标（不依赖抽样目标表）。 |
+| 3371 | fun | `PortholeEditorHost.warpAimAttitude` | warp · aim · attitude · 最近的真实星系团 · 调试 · PortholeEditorHost · tablet | 调试：开局姿态对齐到**最近的真实星系团**（[DEBUG_WARP_AIM_TARGET]）。 |
+| 3405 | fun | `PortholeEditorHost.installDebugStarAhead` | install · debug · star · ahead · 一颗主序星的正前方 · 调试 · 飞船摆 · PortholeEditorHost · tablet | 调试：把飞船摆在**一颗主序星的正前方**，并把该行星系的天体挂到窗外 * （[DEBUG_START_IN_FRON… |
+| 3424 | fun | `PortholeEditorHost.installDebugCompactAhead` | install · debug · compact · ahead · 一个致密中心天体（黑洞 / 中子星）的正前方 · 调试 · 飞船摆 · 一个致密中心天体 · 黑洞 · 子星 | 调试：把飞船摆在**一个致密中心天体（黑洞 / 中子星）的正前方** * （[DEBUG_START_IN_FRONT… |
+| 3448 | fun | `PortholeEditorHost.installDebugCenterBodyAhead` | install · debug · center · body · ahead · 两个调试入口共 · PortholeEditorHost · tablet | 把一个系统的中心天体挂到窗外正前方（两个调试入口共用）。 |
+| 3541 | fun | `PortholeEditorHost.installDebugPlanetAhead` | install · debug · planet · ahead · 某颗行星的近旁 · 调试 · 飞船摆 · 超巡档起步 · PortholeEditorHost · tablet | 调试：把飞船摆在**某颗行星的近旁**并以超巡档起步（[DEBUG_START_NEAR_PLANET]）。 |
+| 3679 | fun | `PortholeEditorHost.installDebugLand` | install · debug · land · 某颗行星表面上方指定高度 · 调试 · 飞船摆 · 高度 · 行星下标 · PortholeEditorHost · tablet | 调试：把飞船摆在**某颗行星表面上方指定高度**（`land <高度m> [行星下标]`）。 |
+| 3795 | fun | `PortholeEditorHost.installDebugMoonAhead` | install · debug · moon · ahead · 某颗卫星的近旁 · 调试 · 飞船摆 · 半角 · 卫星下标 · 超巡档起步 | 调试：把飞船摆在**某颗卫星的近旁**（`moon <半角°> [卫星下标]`），并以超巡档起步。 |
+| 3900 | fun | `PortholeEditorHost.solarSystemForDebugMoon` | solar · system · for · debug · moon · 太阳系 · PortholeEditorHost · tablet | 调试卫星摆位用哪个行星系：**太阳系**（目前唯一带卫星数据的系统）。 |
+| 3926 | fun | `PortholeEditorHost.installDebugStarNear` | install · debug · star · near · 主星表面 · 调试 · 飞船摆 · PortholeEditorHost · tablet | 调试：把飞船摆在**主星表面**正前方并以超巡档起步 * （[DEBUG_START_NEAR_STAR]，`surf… |
+| 3992 | fun | `PortholeEditorHost.startDebugCommandServerIfDebuggable` | start · debug · command · server · debuggable · PortholeEditorHost · tablet | 可调试包才启动局域网指令通道。 |
+| 4034 | fun | `PortholeEditorHost.drainDebugCommands` | drain · debug · commands · 帧循环入口 · PortholeEditorHost · tablet | 帧循环入口：把排队中的指令一次执行完。 |
+| 4070 | fun | `PortholeEditorHost.executeDebugCommand` | execute · debug · command · 只在帧循环线程 · 执行一条指令 · 帧循环线程 · PortholeEditorHost · tablet | 执行一条指令（**只在帧循环线程**调用）。 |
+| 4278 | fun | `PortholeEditorHost.setHomePanelVisible` | set · home · panel · visible · 收起 · 恢复默认窗口容器 · 首页面板 · PortholeEditorHost · tablet | 收起 / 恢复默认窗口容器（房间里那张 2D 首页面板）。 |
+| 4325 | fun | `PortholeEditorHost.setTabletVisible` | set · tablet · visible · 召唤 · 收起 · PortholeEditorHost | 召唤 / 收起 Stage 里的模拟平板。 |
+| 4354 | fun | `PortholeEditorHost.openTabletApp` | open · tablet · app · 回主屏 · PortholeEditorHost | 模拟点平板主屏上的应用图标 / 回主屏。 |
+| 4374 | fun | `PortholeEditorHost.lockFlightTarget` | lock · flight · target · 船头朝向的候选 · 驾驶台 · 锁定 · 按钮 · PortholeEditorHost · tablet | 驾驶台"锁定"按钮：把**船头朝向的候选**锁下来（导航球不再自动锁定）。 |
+| 4404 | fun | `PortholeEditorHost.lockNavigationTarget` | lock · navigation · target · 同一份 · 导航页点一行 · 锁定状态 · PortholeEditorHost · tablet | 导航页点一行：锁定该目标（与 HUD 读的是**同一份**锁定状态）。 |
+| 4427 | fun | `PortholeEditorHost.clearNavigationTarget` | clear · navigation · target · 导航页解除锁定 · 一次 · PortholeEditorHost · tablet | 导航页解除锁定（下一次 [FlightSession.advanceBy] 会重新在瞄准锥里找目标）。 |
+| 4451 | fun | `PortholeEditorHost.lockedBodyOrbitLine` | locked · body · orbit · line · 当前锁定天体 · PortholeEditorHost · tablet | `nav orbit`：对账**当前锁定天体**在行星系里的位置是否落在自己的轨道上。 |
+| 4478 | fun | `PortholeEditorHost.starSeamLine` | star · seam · line · 光球轮廓 · 日冕内缘 · 视半径 · PortholeEditorHost · tablet | `star seam`：对账**光球轮廓**与**日冕内缘**的视半径（近看那圈黑边的探针）。 |
+| 4494 | fun | `PortholeEditorHost.appendStarMapQueryDigit` | append · star · map · query · digit · PortholeEditorHost · tablet | 数字键盘按下一个键。 |
+| 4512 | fun | `PortholeEditorHost.backspaceStarMapQuery` | backspace · star · map · query · 数字键盘退格 · PortholeEditorHost · tablet | 数字键盘退格。 |
+| 4524 | fun | `PortholeEditorHost.clearStarMapQuery` | clear · star · map · query · 清空查询 · 键盘 · 清空 · PortholeEditorHost · tablet | 清空查询（键盘上的「清空」键）。 |
+| 4540 | fun | `PortholeEditorHost.toggleStarMapBookmark` | toggle · star · map · bookmark · 收藏 · PortholeEditorHost · tablet | 收藏 / 取消收藏一个星图目标。 |
+| 4568 | fun | `PortholeEditorHost.clearStarMapHistory` | clear · star · map · history · 书签不动 · PortholeEditorHost · tablet | 清空最近访问（书签不动）。 |
+| 4599 | fun | `PortholeEditorHost.lockStarMapTarget` | lock · star · map · target · 星图点一行 · 缺口 · 验收动作 · PortholeEditorHost · tablet | 星图点一行 = 定位并锁定（缺口 #20 的验收动作）。 |
+| 4629 | fun | `PortholeEditorHost.recordStarMapHistory` | record · star · map · history · PortholeEditorHost · tablet | 把一次成功的星图锁定记进最近访问（同一目标只留一条，最近的在前）。 |
+| 4643 | fun | `PortholeEditorHost.lockStarMapTargetByQuery` | lock · star · map · target · query · 按查询串锁定 · 调试指令 · 先按 · 精确解析 · PortholeEditorHost | 按查询串锁定（调试指令用）：先按 id 精确解析，再退到搜索的第一条。 |
+| 4675 | fun | `PortholeEditorHost.starMapSearchReport` | star · map · search · report · PortholeEditorHost · tablet | 星图搜索的文本读数（`starmap search`）。 |
+| 4702 | fun | `PortholeEditorHost.starMapNavReport` | star · map · nav · report · 书签 · PortholeEditorHost · tablet | 书签 + 最近访问的文本读数（`starmap nav`）。 |
+| 4725 | fun | `PortholeEditorHost.showTabletPage` | show · tablet · page · PortholeEditorHost | 模拟在舷窗应用里切页。 |
+| 4736 | class | `PortholeEditorHost.TargetMatch` | target · match · 一条 · 目标名 · 匹配强度 · 记录 · 数字越小越精确 · PortholeEditorHost · tablet | 一条"目标名 → 匹配强度"的记录：数字越小越精确。 |
+| 4756 | fun | `PortholeEditorHost.rankTargetMatches` | rank · target · matches · 可导航目标 · 按名称 · 导航目标 · 里查找 · PortholeEditorHost · tablet | 按名称 / id 在**可导航目标**里查找（`target find` / `target lock` / `tar… |
+| 4788 | fun | `PortholeEditorHost.targetFindLine` | target · find · line · 查询 · 列出候选 · 不改任何状态 · PortholeEditorHost · tablet | `target find <查询>`：列出候选，不改任何状态。 |
+| 4816 | fun | `PortholeEditorHost.targetLockLine` | target · lock · line · 查询 · 按名称 · 锁定 · PortholeEditorHost · tablet | `target lock <查询>`：按名称 / id 锁定，走与平板点击同一个 [lockNavigationTar… |
+| 4854 | fun | `PortholeEditorHost.resolveTargetById` | resolve · target · 按完整 · 解析一个目标 · 兜底入口 · PortholeEditorHost · tablet | 按完整 id 解析一个目标（`target lock <id>` 的兜底入口）。 |
+| 4871 | fun | `PortholeEditorHost.lockResolvedTarget` | lock · resolved · target · 兜底 · PortholeEditorHost · tablet | 锁定一个已经解析好的目标（`target lock <id>` 兜底用）。 |
+| 4889 | fun | `PortholeEditorHost.targetAngleLine` | target · angle · line · 名称 · PortholeEditorHost · tablet | `target angle [名称\|id]`：解算船头与目标的夹角。 |
+| 4941 | fun | `PortholeEditorHost.targetDistanceText` | target · distance · text · PortholeEditorHost · tablet | 目标距离的显示文本（`target angle` 用）。 |
+| 4953 | fun | `PortholeEditorHost.geometricDistanceText` | geometric · distance · text · PortholeEditorHost · tablet | 本系天体的几何距离文本（`target angle` 用）。 |
+| 4996 | class | `PortholeEditorHost.SurfaceNavigationSnapshot` | surface · navigation · snapshot · 读回共 · PortholeEditorHost · tablet | 当前天体表面导航读数（`surface where` 与 `surface attitude` 的读回共用）。 |
+| 5026 | fun | `PortholeEditorHost.currentSurfaceNavigationSnapshot` | current · surface · navigation · snapshot · PortholeEditorHost · tablet | 采集天体表面导航读数。 |
+| 5062 | fun | `PortholeEditorHost.surfaceWhereLine` | surface · where · line · 高度 · 航向 · 俯仰 · 翻滚 · PortholeEditorHost · tablet | `surface where`：读天体表面的经纬度 / 高度 / 航向 / 俯仰 / 翻滚。 |
+| 5129 | fun | `PortholeEditorHost.surfaceAttitudeLine` | surface · attitude · line · 航向 · 俯仰 · 翻滚 · PortholeEditorHost · tablet | `surface attitude <航向°> <俯仰°> [翻滚°]`：解算并执行天体表面姿态。 |
+| 5170 | fun | `PortholeEditorHost.pressTabletBack` | press · tablet · back · 模拟按平板 · 返回 · PortholeEditorHost | 模拟按平板的「返回」；已在主屏时说明"不再退"。 |
+| 5181 | fun | `PortholeEditorHost.pressTabletStop` | press · tablet · stop · 模拟按驾驶台 · 全停 · PortholeEditorHost | 模拟按驾驶台的「全停」。 |
+| 5202 | fun | `PortholeEditorHost.pushTabletAxis` | push · tablet · axis · 翻滚条 · PortholeEditorHost | 模拟推平板上的轮盘 / 翻滚条。 |
+| 5209 | fun | `PortholeEditorHost.tabletStatusLine` | tablet · status · line · 打一行平板状态 · 层级 · 背板可见性 · 近一次导航 · PortholeEditorHost | 打一行平板状态：层级 / 当前页 / 背板可见性 / 最近一次导航。 |
+| 5225 | fun | `PortholeEditorHost.executeFlightDebugCommand` | execute · flight · debug · command · 依赖飞行会话 · 执行一条 · 指令 · PortholeEditorHost · tablet | 执行一条**依赖飞行会话**的指令。 |
+| 5427 | fun | `PortholeEditorHost.installDebugArrival` | install · debug · arrival · 到站位置 · 飞船摆到 · 进入超巡 · 指令 · PortholeEditorHost · tablet | 把飞船摆到**到站位置**并进入超巡（`arrival` 指令）。 |
+| 5495 | fun | `PortholeEditorHost.installDebugBlackHoleTest` | install · debug · black · hole · test · 黑洞测试行星系 · 调试 · 直达 · 进入超巡 · 指令 | 调试：直达**黑洞测试行星系**并进入超巡（`bh` 指令）。 |
+| 5557 | fun | `PortholeEditorHost.faceDebugDirection` | face · debug · direction · 天球方向 · 指令 · PortholeEditorHost · tablet | 把船头对准一个**天球方向**（`face` 指令）。 |
+| 5673 | fun | `PortholeEditorHost.verifyPendingFaceAlignment` | verify · pending · face · alignment · 实际生效 · 校验 · PortholeEditorHost · tablet | `face window` 的**实际生效**校验（写入后的下一帧打一行日志）。 |
+| 5709 | fun | `PortholeEditorHost.sameRotation` | same · rotation · 同一个姿态 · 同一个旋转 · PortholeEditorHost · tablet | 两个四元数是否表示**同一个姿态**（`q` 与 `−q` 是同一个旋转）。 |
+| 5740 | fun | `PortholeEditorHost.discAtlasStatusLine` | disc · atlas · status · line · PortholeEditorHost · tablet | `disc atlas`：T0 圆面图集每槽统计（只读）。 |
+| 5754 | fun | `PortholeEditorHost.setTraceLogLine` | set · trace · log · line · 执行端 · PortholeEditorHost · tablet | `log on\|off\|status\|reset` 的执行端。 |
+| 5772 | fun | `PortholeEditorHost.setTraceChannelsLine` | set · trace · channels · line · 通道 · 设置通道掩码 · PortholeEditorHost · tablet | `log all` / `log only <通道>`：设置通道掩码。 |
+| 5777 | fun | `PortholeEditorHost.debugStatusLine` | debug · status · line · PortholeEditorHost · tablet |  |
+| 5837 | fun | `PortholeEditorHost.debugPlanetSystem` | debug · planet · system · 太阳系 · 行星 · 真实观测值 · PortholeEditorHost · tablet | 行星 / 贴地调试摆位用哪个行星系：**太阳系**（真实观测值）。 |
+| 5849 | fun | `PortholeEditorHost.distanceAuBetween` | distance · between · PortholeEditorHost · tablet | 两个系内局部坐标之间的语义距离（AU）。 |
+| 5865 | fun | `PortholeEditorHost.distanceAuFrom` | distance · from · 双精度 · PortholeEditorHost · tablet | 船位到天体中心的距离（AU，**双精度**）。 |
+| 5894 | fun | `PortholeEditorHost.terrainFieldOf` | terrain · field · 非岩质给平坦伪高度场 · PortholeEditorHost · tablet | 行星的解析高度场：岩质给真实地形，**非岩质给平坦伪高度场**（`P2-B7`）。 |
+| 5928 | fun | `PortholeEditorHost.centerTerrainFieldOf` | center · terrain · field · 平坦伪高度场 · 恒星 · 子星 · PortholeEditorHost · tablet | 中心天体的解析高度场（`P2-B7`）：恒星 / 中子星 / 白矮星给**平坦伪高度场**。 |
+| 5950 | fun | `PortholeEditorHost.terrainFieldOf` | terrain · field · 直接走岩质链 · PortholeEditorHost · tablet | 卫星的解析高度场（卫星一律是固体，直接走岩质链）。 |
+| 5984 | fun | `PortholeEditorHost.terrainReliefFor` | terrain · relief · for · 地形生成途径 · PortholeEditorHost · tablet | 这个天体该用哪条**地形生成途径**（`surface/TerrainRelief.kt`）。 |
+| 6013 | fun | `PortholeEditorHost.terrainFieldCached` | terrain · field · cached · 最低带半径 · 缓存一份高度场 · 低带半径 · PortholeEditorHost · tablet | 按 `cacheKey` 缓存一份高度场，并把它对齐到**最低带半径**。 |
+| 6057 | fun | `PortholeEditorHost.logLandformSurvey` | log · landform · survey · 地貌巡测 · 打一行 · 峰值 · 谷值 · 高差谱 · PortholeEditorHost · tablet | 打一行**地貌巡测**：每种地貌的球面覆盖率 / 峰值 / 谷值 / 高差谱。 |
+| 6098 | fun | `PortholeEditorHost.logTerrainReliefSamples` | log · terrain · relief · samples · 有真实答案的地点 · 三个 · 采一遍高度 · 撒哈拉 · 太平洋 · 珠峰 | 在三个**有真实答案的地点**采一遍高度（撒哈拉 / 太平洋 / 珠峰），打一行日志； * 途径有真实反照率时再打一行… |
+| 6136 | fun | `PortholeEditorHost.directionOf` | direction · 经纬度 · PortholeEditorHost · tablet | 经纬度（度）→ 天体坐标系单位方向。 |
+| 6158 | fun | `PortholeEditorHost.nearestSurfaceAltitudeAu` | nearest · surface · altitude · PortholeEditorHost · tablet | 离最近天体表面的高度（AU）。 |
+| 6198 | fun | `PortholeEditorHost.debugCenterSystem` | debug · center · system · 确定性 · 同一个 · 永远同一个系统 · PortholeEditorHost · tablet | 从固定前缀里找一个中心天体类型符合要求的系统（确定性的：同一个 id 永远同一个系统）。 |
+| 6242 | fun | `PortholeEditorHost.replaceSkyTexture` | replace · sky · texture · 换星空贴图 · 热切换 · PortholeEditorHost · tablet | 换星空贴图（4K ⇄ 8K 热切换）。 |
+| 6273 | fun | `PortholeEditorHost.requestSkySwap` | request · sky · swap · 带遮挡 · 请求一次 · 天空背景切换 · 抬盖 · 执行 · 揭盖 · PortholeEditorHost | 请求一次**带遮挡**的天空背景切换：抬盖 0.12 s → 执行 [apply] → 揭盖 0.18 s。 |
+| 6292 | fun | `PortholeEditorHost.advanceSkyBackdrop` | advance · sky · backdrop · 推进背景切换 · PortholeEditorHost · tablet | 推进背景切换（每帧一次，由 [advanceFlight] 调）。 |
+| 6340 | fun | `PortholeEditorHost.pushSkyCoverOpacity` | push · sky · cover · opacity · 背景切换 · 逼近白闪 · PortholeEditorHost · tablet | 把"背景切换"与"逼近白闪"两个来源合成一次写入闪光壳。 |
+| 6357 | fun | `PortholeEditorHost.runApproachDemo` | run · approach · demo · 驱动 · PortholeEditorHost · tablet | [DEBUG_APPROACH_DEMO] 的驱动：把窗外的调试恒星退到起点，再走一遍真实抵近动画。 |
+| 6396 | fun | `PortholeEditorHost.runSkyBackdropDemo` | run · sky · backdrop · demo · 驱动 · 开局 · PortholeEditorHost · tablet | [DEBUG_SKY_BACKDROP_DEMO] 的驱动：开局 [SKY_SWAP_DEMO_DELAY_SECON… |
+| 6429 | fun | `PortholeEditorHost.runVoidSkyDemo` | run · void · sky · demo · 驱动 · 强制切到虚空档 · PortholeEditorHost · tablet | [DEBUG_VOID_SKY_DEMO] 的驱动：把最近的那个星系团当作"所在团"，强制切到虚空档。 |
+| 6469 | fun | `PortholeEditorHost.runProceduralSkyDemo` | run · procedural · sky · demo · 不是银河系 · 驱动 · 挑一个 · 星系 · 强制切到程序化档 · PortholeEditorHost | [DEBUG_PROCEDURAL_SKY_DEMO] 的驱动：挑一个**不是银河系**的星系，强制切到程序化档。 |
+| 6495 | fun | `PortholeEditorHost.dispose` | dispose · 资源 · PortholeEditorHost · tablet | 拆舞台时释放本宿主持有的 GPU 资源。 |
+| 6719 | fun | `PortholeEditorHost.sync` | sync · 尝试建成编辑器 · PortholeEditorHost · tablet | 尝试建成编辑器；输入不全时直接返回（幂等）。 |
+| 7539 | fun | `PortholeEditorHost.newHudTextureExecutor` | new · hud · texture · executor · 新建一个 · 贴图上传线程 · 初值 · 关不重建 · PortholeEditorHost · tablet | 新建一个 HUD 贴图上传线程（`val` + 初值：`dispose()` 只关不重建， * 否则每次拆窗泄漏一个常… |
+| 7624 | class | `PortholeEditorHost.StarMapNavSectionKey` | star · map · nav · section · key · PortholeEditorHost · tablet | 星图区快照的缓存键：任何一项变了都要重建行（但滚动 / 别的状态变化不必重建）。 |
+| 7709 | fun | `PortholeEditorHost.restoreStarMapNavIfNeeded` | restore · star · map · nav · needed · 惰性恢复书签 · 历史 · PortholeEditorHost · tablet | 惰性恢复书签 / 历史。 |
+| 7773 | fun | `PortholeEditorHost.ensureHudEntities` | ensure · hud · entities · 建面板实体 · PortholeEditorHost · tablet | 建面板实体（场景就绪后由 [sync] 调用；幂等）。 |
+| 7833 | fun | `PortholeEditorHost.ensureNavSphereRig` | ensure · nav · sphere · rig · 建导航球实体 · PortholeEditorHost · tablet | 建导航球实体（场景就绪后由 [sync] 调用；幂等）。 |
+| 7900 | fun | `PortholeEditorHost.ensureSystemLight` | ensure · system · light · 平行光 · PortholeEditorHost · tablet | 建舱内那盏**平行光**（幂等）。 |
+| 7920 | fun | `PortholeEditorHost.updateSystemLight` | update · system · light · 落成一盏平行光 · PortholeEditorHost · tablet | 把"窗外那颗主星"落成一盏平行光（每帧调用，内部按阈值跳过重复写入）。 |
+| 7974 | fun | `PortholeEditorHost.systemLightStatusLine` | system · light · status · line · 一行读数 · 方向 · 强度 · 颜色 · PortholeEditorHost · tablet | `light status` 的一行读数（方向 / 强度 / 颜色 / 覆盖来源）。 |
+| 7986 | fun | `PortholeEditorHost.ensureLandingHologram` | ensure · landing · hologram · PortholeEditorHost · tablet | 全息地形盘只挂一次。 |
+| 8001 | fun | `PortholeEditorHost.centerLandingDiskLine` | center · landing · disk · line · 调试取证用 · 搬回产品位 · 调试取证 · PortholeEditorHost · tablet | `hologram center\|default`：把全息地形盘搬到视线正中 / 搬回产品位（**调试取证用**）。 |
+| 8022 | fun | `PortholeEditorHost.landingDiskStatusLine` | landing · disk · status · line · 一行全息盘读数 · PortholeEditorHost · tablet | `hologram status`：一行全息盘读数。 |
+| 8051 | fun | `PortholeEditorHost.landingModeStatusLine` | landing · mode · status · line · 一行降落模式读数 · 模式 · 地板 · 锁存 · 判定 · 离地 | `landing status`：一行降落模式读数（模式 / 地板 / 锁存 / 下降中 / 判定 / 离地 / 杆位… |
+| 8079 | fun | `PortholeEditorHost.startLandingLine` | start · landing · line · 同一个 · 进自动降落 · 驾驶台 · 降落 · 按钮调 · PortholeEditorHost · tablet | `landing start`：进自动降落 —— 与驾驶台「降落」按钮调**同一个** [requestLanding… |
+| 8106 | fun | `PortholeEditorHost.cancelLandingLine` | cancel · landing · line · 取消自动下降 · 切回 · 地板回到 · PortholeEditorHost · tablet | `landing cancel`：取消自动下降，切回 [SurfaceContactMode.FLIGHT]（地板回到… |
+| 8128 | fun | `PortholeEditorHost.takeoffLine` | takeoff · line · 地表停靠起飞 · 驾驶台 · 起飞 · 按钮同一条路径 · PortholeEditorHost · tablet | `landing takeoff`：从地表停靠起飞（与驾驶台「起飞」按钮同一条路径）。 |
+| 8144 | fun | `PortholeEditorHost.routeStatusLine` | route · status · line · 一行航线执行读数 · PortholeEditorHost · tablet | `route [status]`：一行航线执行读数。 |
+| 8178 | fun | `PortholeEditorHost.routeDraftStatusLine` | route · draft · status · line · 一行航线草稿读数 · 草稿内容 · 执行状态 · 存档判据 · PortholeEditorHost · tablet | `route draft`：一行航线草稿读数（草稿内容 + 执行状态 + 存档判据）。 |
+| 8207 | fun | `PortholeEditorHost.startRouteLine` | start · route · line · 启动航线 · PortholeEditorHost · tablet | `route start`：启动航线（调试用最小执行器）。 |
+| 8258 | fun | `PortholeEditorHost.stopRouteLine` | stop · route · line · 停止航线 · PortholeEditorHost · tablet | `route stop`：停止航线；正在下降则一并取消接近。 |
+| 8281 | fun | `PortholeEditorHost.addLockedRouteWaypoint` | add · locked · route · waypoint · 导航页 · 加入锁定目标 · 按钮 · PortholeEditorHost · tablet | 导航页「加入锁定目标」按钮：把当前锁定的本系天体加成一个降落航点。 |
+| 8295 | fun | `PortholeEditorHost.canAddLockedRouteWaypoint` | can · add · locked · route · waypoint · 当前星体表里 · 加入锁定目标 · 一颗 · PortholeEditorHost · tablet | 「加入锁定目标」是否可点：锁定的必须是**当前星体表里**的一颗。 |
+| 8312 | fun | `PortholeEditorHost.addRouteWaypoint` | add · route · waypoint · 按名字 · 加入航点 · 导航页传显示名 · 传玩家输入 · PortholeEditorHost · tablet | 按名字 / id 加入航点（导航页传显示名，`route add` 传玩家输入）。 |
+| 8331 | fun | `PortholeEditorHost.appendRouteWaypoint` | append · route · waypoint · 导航页 · 共同落点 · PortholeEditorHost · tablet | 把一颗本系天体追加成航点（导航页与 `route add` 的共同落点）。 |
+| 8354 | fun | `PortholeEditorHost.removeRouteWaypoint` | remove · route · waypoint · 导航页某一行 · 移除 · PortholeEditorHost · tablet | 导航页某一行「移除」：按草稿下标删掉一个航点。 |
+| 8371 | fun | `PortholeEditorHost.clearRouteDraft` | clear · route · draft · 导航页 · 清空 · PortholeEditorHost · tablet | 导航页「清空」：丢掉整条草稿并清掉存档。 |
+| 8387 | fun | `PortholeEditorHost.startRouteFromDraft` | start · route · from · draft · 导航页 · 开始航线 · 校验 · 停机旧航线 · PortholeEditorHost · tablet | 导航页「开始航线」：把草稿交给 [startRouteLine]（校验、停机旧航线、建执行器都在那里）。 |
+| 8402 | fun | `PortholeEditorHost.stopRouteFromDraft` | stop · route · from · draft · 导航页 · 停止 · 停掉执行器 · 同一条路 · PortholeEditorHost · tablet | 导航页「停止」：停掉执行器；正在下降则一并取消接近（与 `route stop` 同一条路）。 |
+| 8413 | fun | `PortholeEditorHost.restoreRouteDraftIfNeeded` | restore · route · draft · needed · 惰性恢复航线草稿 · 第一次读 · 执行 · PortholeEditorHost · tablet | 惰性恢复航线草稿（第一次读 [routeDraft] 时执行）。 |
+| 8430 | fun | `PortholeEditorHost.publishRouteDraft` | publish · route · draft · 草稿唯一写入口 · 发布状态 · 落盘 · 刷新执行读数 · PortholeEditorHost · tablet | 草稿唯一写入口：发布状态 + 落盘 + 刷新执行读数。 |
+| 8441 | fun | `PortholeEditorHost.publishRouteRunInfo` | publish · route · run · info · 同值不触发重组 · PortholeEditorHost · tablet | 把执行器抽成只读快照发布；同值不触发重组（帧循环里每帧调用）。 |
+| 8452 | fun | `PortholeEditorHost.publishRouteNotice` | publish · route · notice · 导航页显示 · PortholeEditorHost · tablet | 记一条航线操作反馈并原样返回（导航页显示 + 调试通道回执共用同一句话）。 |
+| 8479 | fun | `PortholeEditorHost.advanceRoute` | advance · route · 航线推进 · 一帧 · 判定落成意图 · 事件翻译成日志 · PortholeEditorHost · tablet | 一帧的**航线推进**：把 [RouteDirector] 的判定落成意图，再把事件翻译成日志。 |
+| 8502 | fun | `PortholeEditorHost.altitudeTextFor` | altitude · text · for · 航线日志里 · 离地 · 片段 · PortholeEditorHost · tablet | 航线日志里的"离地"片段。 |
+| 8516 | fun | `PortholeEditorHost.logRouteEvent` | log · route · event · PortholeEditorHost · tablet | 把航线事件翻译成一行日志。 |
+| 8600 | fun | `PortholeEditorHost.hostShipOperations` | host · ship · operations · 不含停靠闸 · 闸套 · PortholeEditorHost · tablet | 组合根实现的那份 [ShipOperations]（**不含停靠闸**，闸套在 [dockedShipOperatio… |
+| 8602 | fun | `requestAttitude` | request · attitude · tablet |  |
+| 8610 | fun | `requestThrustLever` | request · thrust · lever · tablet |  |
+| 8616 | fun | `requestTier` | request · tier · tablet |  |
+| 8622 | fun | `requestWaypointApproach` | request · waypoint · approach · tablet |  |
+| 8690 | fun | `cancelWaypointApproach` | cancel · waypoint · approach · tablet |  |
+| 8709 | fun | `requestLanding` | request · landing · tablet |  |
+| 8712 | fun | `requestTakeoff` | request · takeoff · tablet |  |
+| 8717 | fun | `abortLanding` | abort · landing · tablet |  |
+| 8719 | fun | `readTelemetry` | read · telemetry · tablet |  |
+| 8744 | fun | `PortholeEditorHost.dockedShipOperations` | docked · ship · operations · 停靠闸 · 单一判据 · PortholeEditorHost · tablet | 给消费者套上**停靠闸**（[DockedInputGate] 的单一判据）。 |
+| 8756 | fun | `PortholeEditorHost.shipOpsStatusLine` | ship · ops · status · line · 契约层 · 打一行 · 读数 · 阶段 · 停靠 · 档位 | `shipops status`：打一行**契约层**读数（阶段 / 停靠 / 档位 / 各闸判定）。 |
+| 8772 | fun | `PortholeEditorHost.shipOpsTierLine` | ship · ops · tier · line · 契约 · 档位 · 请求档位 · 打出 · 受理 · 拒绝 | `shipops tier <档位>`：经**契约**请求档位，并打出"受理 / 拒绝 + 档位前后值"。 |
+| 8785 | fun | `PortholeEditorHost.shipOpsAbortLine` | ship · ops · abort · line · 契约 · 止地表接近 · 打出模式 · PortholeEditorHost · tablet | `shipops abort`：经**契约**中止地表接近，并打出模式 / 阶段的前后值。 |
+| 8800 | fun | `PortholeEditorHost.isSamePoint` | same · point · 两个 · 容差 · PortholeEditorHost · tablet | 两个 Stage 点是否重合（米，容差 1 mm）。 |
+| 8827 | fun | `PortholeEditorHost.updateLandingAssessment` | update · landing · assessment · 降落评估 · PortholeEditorHost · tablet | 每帧的**降落评估**：判船正下方那块足迹能不能落，并把结果同步给全息盘。 |
+| 8939 | fun | `PortholeEditorHost.requestLanding` | request · landing · 地表接近流程 · 驾驶台按 · 降落 · 切到 · 开始 · PortholeEditorHost · tablet | 驾驶台按下「降落」：切到 [SurfaceContactMode.LANDING]，开始**地表接近流程**。 |
+| 8972 | fun | `PortholeEditorHost.requestLandingInternal` | request · landing · internal · 本体 · PortholeEditorHost · tablet | [requestLanding] 的本体（三态判定与状态机接线）。 |
+| 9044 | fun | `PortholeEditorHost.requestTakeoff` | request · takeoff · 解锁地表停靠 · 驾驶台按 · 起飞 · 自动升到 · 交回自动控制 · PortholeEditorHost · tablet | 驾驶台按下「起飞」：**解锁地表停靠**并自动升到 100 m，之后交回自动控制。 |
+| 9096 | fun | `PortholeEditorHost.cancelLanding` | cancel · landing · 取消自动降落 · 玩家中途放弃 · PortholeEditorHost · tablet | 取消自动降落（玩家中途放弃 / 目标天体丢了解析地形）。 |
+| 9128 | fun | `PortholeEditorHost.resetLandingForDebugTeleport` | reset · landing · for · debug · teleport · 调试换系 · PortholeEditorHost · tablet | 调试换系 / 摆位前把上一个系的降落状态清干净**（`BUG-0176`）。 |
+| 9170 | fun | `PortholeEditorHost.setDebugHover` | set · debug · hover · 取证悬停 · 推到 · PortholeEditorHost · tablet | 取证悬停**（`landing hover <米>`）：把 [SurfaceApproach] 推到 [Surface… |
+| 9233 | fun | `PortholeEditorHost.alignCeilingAltitudeM` | align · ceiling · altitude · 接近壳 · PortholeEditorHost · tablet | 对准段允许爬升到的最高离地高度（米）：接近壳的 90%。 |
+| 9240 | fun | `PortholeEditorHost.advanceSurfaceApproach` | advance · surface · approach · PortholeEditorHost · tablet |  |
+| 9417 | fun | `PortholeEditorHost.onSurfaceApproachFinished` | surface · approach · finished · 流程收尾 · 停靠到位 · 起飞到位 · PortholeEditorHost · tablet | 流程收尾：停靠到位 / 起飞到位。 |
+| 9485 | fun | `PortholeEditorHost.advanceRestoreDocked` | advance · restore · docked · 审查 · 接近控制器推到 · PortholeEditorHost · tablet | 停靠恢复的第二步**（`P4-D6d-2` / 审查 S4）：把接近控制器推到 `DOCKED`。 |
+| 9537 | fun | `PortholeEditorHost.currentSurfaceTiltDegrees` | current · surface · tilt · degrees · PortholeEditorHost · tablet | 当前船体相对当地水平面的倾角（度）。 |
+| 9553 | fun | `PortholeEditorHost.levelShipTowardLocalHorizon` | level · ship · toward · local · horizon · 船体慢慢转到 · 姿态 · PortholeEditorHost · tablet | 把船体慢慢转到"船底对当地水平面"的姿态。 |
+| 9573 | fun | `PortholeEditorHost.atDirection` | direction · 指定方向 · 船位沿 · 双精度 · 不经过 · 投影 · PortholeEditorHost · tablet | 把船位沿**指定方向**摆到指定的球心距上（双精度，不经过 Float 投影）。 |
+| 9593 | fun | `PortholeEditorHost.currentLandingReadout` | current · landing · readout · 降落读数 · 送进 · 驾驶台 · PortholeEditorHost · tablet | 送进 HUD / 驾驶台的**降落读数**：按最近一次评估成形（界面只负责画）。 |
+| 9623 | fun | `PortholeEditorHost.setSystemLightIntensityLine` | set · system · light · intensity · line · 回到自动 · PortholeEditorHost · tablet | `light intensity <0..8\|auto>`：临时覆盖平行光强度（`null` = 回到自动）。 |
+| 9640 | fun | `PortholeEditorHost.setSystemLightDirectionLine` | set · system · light · direction · line · 方位 · 仰角 · 跟随恒星 · PortholeEditorHost · tablet | `light dir <方位°> <仰角°\|auto>`：把光的方向固定到某个天球方向（`null` = 跟随恒星）。 |
+| 9667 | fun | `PortholeEditorHost.stageDirectionOfAzimuthElevation` | stage · direction · azimuth · elevation · Stage 天球方向 · 方位角 · 仰角 · 天球方向 · 方位 · 正前方 | 方位角 / 仰角 → **Stage 天球方向**（方位 0 = 正前方 −Z、+90 = 右手边 +X）。 |
+| 9694 | fun | `PortholeEditorHost.defaultNavAnchorPosition` | default · nav · anchor · position · 默认 · 标定物 · 摆位 · 玩家正前方 · 眼高下方 · PortholeEditorHost | 标定物的**默认**摆位：玩家正前方 [NAV_ANCHOR_DEFAULT_FORWARD_M] 米、眼高下方 * … |
+| 9709 | fun | `PortholeEditorHost.hudSlotEntityName` | hud · slot · entity · name · 日志 · 调试 · PortholeEditorHost · tablet | 某个槽位的实体名（日志 / 调试用）。 |
+| 9727 | fun | `PortholeEditorHost.ensureHudPortalDecor` | ensure · hud · portal · decor · 建四条 · 门框 · 随面板一起建 · PortholeEditorHost · tablet | 建四条"门框"竖线与每组方形光效（幂等；随面板一起建）。 |
+| 9759 | fun | `PortholeEditorHost.ensureHudIcon` | ensure · hud · icon · 取收起态图标实体 · PortholeEditorHost · tablet | 取收起态图标实体（必要时补建；幂等）。 |
+| 9771 | fun | `PortholeEditorHost.currentViewerPose` | current · viewer · pose · 头姿没到 · 眼高 · 正前方 · PortholeEditorHost · tablet | 当前观察者位姿（头姿没到 / 平台给零值占位时退回"眼高 + Stage 正前方"）。 |
+| 9803 | fun | `PortholeEditorHost.activityPoseSample` | activity · pose · sample · 判档 · 本帧 · 眼位 · 向采样 · 附带 · PortholeEditorHost · tablet | 本帧**判档**用的眼位 / 前向采样，附带「是否可信」。 |
+| 9832 | fun | `PortholeEditorHost.hudExtrasOf` | hud · extras · 表面接触 · 干扰 · 本系信息 · 行星行 · 方位 · PortholeEditorHost · tablet | 面板独有的读数（表面接触 / 干扰 / 本系信息 / 行星行 / 方位）。 |
+| 9879 | fun | `PortholeEditorHost.hudPlanetRowsCached` | hud · planet · rows · cached · 本系行星行 · 带缓存 · PortholeEditorHost · tablet | 本系行星行（带缓存）。 |
+| 9906 | fun | `PortholeEditorHost.formatContactAltitude` | format · contact · altitude · PortholeEditorHost · tablet | 离面高度的读数文本。 |
+| 9950 | fun | `PortholeEditorHost.updateNavSphere` | update · nav · sphere · 第三层虚拟数据 · 抓握 · 实体变换 · PortholeEditorHost · tablet | 每帧推进导航球（第三层虚拟数据）：抓握 → 标定物的位姿 → 实体变换。 |
+| 10130 | fun | `PortholeEditorHost.logNavSphereProbe` | log · nav · sphere · probe · 导航球 · 目标光点 · 准星 · 坐标采样 · PortholeEditorHost · tablet | 导航球"目标光点 vs 准星"坐标采样（1 Hz）。 |
+| 10186 | fun | `PortholeEditorHost.navStatusLine` | nav · status · line · 导航球状态行 · 抓握日志 · 建层日志共 · PortholeEditorHost · tablet | 导航球状态行（`nav status` / 抓握日志 / 建层日志共用）。 |
+| 10255 | fun | `PortholeEditorHost.navLinesText` | nav · lines · text · 显式开 · 跟随 · PortholeEditorHost · tablet | `nav status` 里的线条开关读数：显式开 / 关 / 跟随 HUD（见 [setNavLinesVisibl… |
+| 10264 | fun | `PortholeEditorHost.navTargetStatusText` | nav · target · status · text · PortholeEditorHost · tablet | 目标标记的读数（`nav status` 第一行的末尾）。 |
+| 10288 | fun | `PortholeEditorHost.skyRotationTurnDegrees` | sky · rotation · turn · degrees · 范围 · PortholeEditorHost · tablet | 四元数代表的旋转角（度）：`2·acos(\|w\|)`，范围 `[0, 180]`。 |
+| 10300 | fun | `PortholeEditorHost.invariantResidual` | invariant · residual · 不变式 · 残差 · 逐分量 · PortholeEditorHost · tablet | 不变式 I1 的残差：`max \|R − Δ·A⁻¹\|`（逐分量）。 |
+| 10320 | fun | `PortholeEditorHost.navPortalStatusLine` | nav · portal · status · line · 窗外侧镜像 · 读数 · 第二行 · PortholeEditorHost · tablet | 窗外侧镜像的 ECS 读数（`nav status` 的第二行）。 |
+| 10358 | fun | `PortholeEditorHost.updateHud` | update · hud · 摆位 · 重画内容 · 指向 · 边缘箭头 · PortholeEditorHost · tablet | 每帧推进 HUD：摆位（每帧）+ 重画内容（4 Hz）+ 指向（每帧）+ 边缘箭头（每帧）。 |
+| 10400 | fun | `PortholeEditorHost.applyHudPlacement` | apply · hud · placement · 见性写到实体 · PortholeEditorHost · tablet | 把当前姿态 / 可见性写到实体上。 |
+| 10520 | fun | `PortholeEditorHost.logHudGlowSquaresIfStarted` | log · hud · glow · squares · started · 方形光效 · 变成 · 打一条日志 · PortholeEditorHost · tablet | 方形光效从"没有"变成"有"时打一条日志。 |
+| 10546 | fun | `PortholeEditorHost.logHudPortalPhaseIfChanged` | log · hud · portal · phase · changed · 模拟器 · 唯一证据 · PortholeEditorHost · tablet | 开合阶段变化时打一条日志（模拟器上"动画播完了没有"的唯一证据）。 |
+| 10566 | fun | `PortholeEditorHost.applyHudCropWindow` | apply · hud · crop · window · 露出比例 · 写成两张网格 · 窗口 · 同值不重建 · PortholeEditorHost · tablet | 把"露出比例"写成两张网格的 UV 窗口（左 / 右各一次，同值不重建）。 |
+| 10586 | fun | `PortholeEditorHost.applyHudPortalDecor` | apply · hud · portal · decor · PortholeEditorHost · tablet | 摆四条门框竖线与伸出时的方形光效。 |
+| 10640 | fun | `PortholeEditorHost.redrawHudIfDue` | redraw · hud · due · PortholeEditorHost · tablet | 按节流间隔重画四块面板内容（内容没变的那块不上传）。 |
+| 10679 | fun | `PortholeEditorHost.pumpHudUploads` | pump · hud · uploads · 台建好 · 贴图换绑到材质 · 主线程 · PortholeEditorHost · tablet | 把后台建好的 HUD 贴图换绑到材质上（主线程，每帧一次，代价只有几次原子读）。 |
+| 10716 | fun | `PortholeEditorHost.advanceHudPointer` | advance · hud · pointer · 注视与手柄射线走同一条路 · 推进 · 指向链路 · PortholeEditorHost · tablet | 推进"指向链路"：**注视与手柄射线走同一条路**，谁有数据用谁。 |
+| 10859 | fun | `PortholeEditorHost.advanceCollapsedHudPointer` | advance · collapsed · hud · pointer · 认中央图标 · 面板空位 · 看不见面板行 · PortholeEditorHost · tablet | 收起态的指向：只认中央图标 / 面板空位，看不见面板行。 |
+| 10910 | fun | `PortholeEditorHost.collapsedDeckHit` | collapsed · deck · hit · 本该在 · 收起态 · 央图标 · 某块面板 · 块空处 · PortholeEditorHost · tablet | 收起态"这条指向打到了什么"：中央图标，或某块面板**本该在**的那块空处。 |
+| 10936 | fun | `PortholeEditorHost.collapsedHitOf` | collapsed · hit · 先判中央图标 · 容差 · PortholeEditorHost · tablet | 一条指向在收起态下的命中：先判中央图标（3° 容差），再判四块面板的空位。 |
+| 10961 | fun | `PortholeEditorHost.controllerRayOf` | controller · ray · 调试开关控制 · PortholeEditorHost · tablet | 本帧的手柄射线（受 `hud pointer` 调试开关控制）。 |
+| 10986 | fun | `PortholeEditorHost.applyHudCursor` | apply · hud · cursor · PortholeEditorHost · tablet | 把指向光标摆到本帧的落点上（只有手柄射线才画）。 |
+| 11018 | fun | `PortholeEditorHost.hudCursorAnchorM` | hud · cursor · anchor · PortholeEditorHost · tablet | 光标该贴在哪个世界点上。 |
+| 11053 | fun | `PortholeEditorHost.ensureHudCursor` | ensure · hud · cursor · 取指向光标实体 · PortholeEditorHost · tablet | 取指向光标实体（必要时补建；幂等）。 |
+| 11068 | fun | `PortholeEditorHost.lockHudPlanet` | lock · hud · planet · 同一条 · 指向锁定一颗行星 · 平板导航页走 · 入口 · PortholeEditorHost · tablet | 指向锁定一颗行星（与平板导航页走**同一条**入口，所以相位守卫只有一份）。 |
+| 11074 | fun | `PortholeEditorHost.resetHudGaze` | reset · hud · gaze · 隐藏 · 收起 · PortholeEditorHost · tablet | 清空指向链路的状态（隐藏 / 收起 / 换场景时调；不调的话旧计时会跨状态生效）。 |
+| 11094 | fun | `PortholeEditorHost.publishNavigationState` | publish · navigation · state · 本系星体表 · 锁定目标 · 发布成 · 状态 · 导航页订阅 · PortholeEditorHost · tablet | 把"本系星体表 / 锁定目标 / 所在系统"发布成 Compose 状态（导航页订阅）。 |
+| 11117 | fun | `PortholeEditorHost.setHudPanelVisible` | set · hud · panel · visible · 整块显示 · 隐藏面板 · PortholeEditorHost · tablet | 整块显示 / 隐藏面板（`hud show\|hide`）。 |
+| 11150 | fun | `PortholeEditorHost.setHudExpanded` | set · hud · expanded · 展开 · 收起 · 图标 · PortholeEditorHost · tablet | 展开 / 收起（收起后只剩四条门框竖线 + 中央 3° 图标）。 |
+| 11171 | fun | `PortholeEditorHost.markDeckSeen` | mark · deck · seen · 展开 · PortholeEditorHost · tablet | 把四个槽位都标成"刚被看过"（展开 / 首次创建时调一次，避免自动收起立刻触发）。 |
+| 11177 | fun | `PortholeEditorHost.toggleHudPanel` | toggle · hud · panel · 三态轮换 · 展开 · 整块隐藏 · PortholeEditorHost · tablet | 三态轮换：展开 → 收起为图标 → 整块隐藏 → 展开。 |
+| 11189 | fun | `PortholeEditorHost.setHudAzimuth` | set · hud · azimuth · 直接设整组旋转角 · PortholeEditorHost · tablet | 直接设整组旋转角（`hud azimuth <度>`；握球拖动写的是同一个状态）。 |
+| 11205 | fun | `PortholeEditorHost.releaseHudGrab` | release · hud · grab · PortholeEditorHost · tablet | 松开正在拖动的中央球（`hud release`）。 |
+| 11223 | fun | `PortholeEditorHost.setNavSphereRadius` | set · nav · sphere · radius · 设球半径 · PortholeEditorHost · tablet | 设球半径（`nav radius <米>`）。 |
+| 11240 | fun | `PortholeEditorHost.setNavTargetVisibleRange` | set · nav · target · visible · range · 设目标可见范围 · 半角 · PortholeEditorHost · tablet | 设目标可见范围（`nav target visible <度>`，半角）。 |
+| 11257 | fun | `PortholeEditorHost.setNavTargetPreview` | set · nav · target · preview · 关可见范围预览圆 · PortholeEditorHost · tablet | 开 / 关可见范围预览圆（`nav target preview on\|off`）。 |
+| 11275 | fun | `PortholeEditorHost.setNavPortalMirror` | set · nav · portal · mirror · 窗外侧镜像 · 关导航球 · PortholeEditorHost · tablet | 开 / 关导航球的**窗外侧镜像**（`nav portal on\|off`）。 |
+| 11305 | fun | `PortholeEditorHost.setNavLinesVisible` | set · nav · lines · visible · 球面线条 · 单独开关导航球 · PortholeEditorHost · tablet | 单独开关导航球**球面线条**（`nav lines on\|off\|auto`，见 BUG-0162）。 |
+| 11320 | fun | `PortholeEditorHost.setNavAnchorVisible` | set · nav · anchor · visible · 显示 · 隐藏飞船标定物 · PortholeEditorHost · tablet | 显示 / 隐藏飞船标定物（`nav anchor show\|hide`）。 |
+| 11339 | fun | `PortholeEditorHost.placeNavAnchorInFront` | place · nav · anchor · front · 向米 · PortholeEditorHost · tablet | 把标定物摆到玩家正前方（`nav anchor place [前向米]`）。 |
+| 11360 | fun | `PortholeEditorHost.setNavAnchorPosition` | set · nav · anchor · position · 直接设标定物 · 坐标 · PortholeEditorHost · tablet | 直接设标定物的 Stage 坐标（`nav anchor pos <x> <y> <z>`）。 |
+| 11376 | fun | `PortholeEditorHost.setNavAnchorRotation` | set · nav · anchor · rotation · 设标定物 · 模型 · 姿态 · 方位 · 俯仰 · 滚转 | 设标定物（= 模型 = 飞船在房间里）的姿态（`nav anchor rot <方位°> <俯仰°> <滚转°>`）。 |
+| 11403 | fun | `PortholeEditorHost.aimNavReticleAtWindow` | aim · nav · reticle · window · 面积最大 · PortholeEditorHost · tablet | 把准星对准**面积最大**舷窗的窗心（`nav aim window`）。 |
+| 11422 | fun | `PortholeEditorHost.faceNavAnchorAtLargestWindow` | face · nav · anchor · largest · window · PortholeEditorHost · tablet | 锚点机头对齐面积最大舷窗的窗外法线（`nav face window`）。 |
+| 11458 | fun | `PortholeEditorHost.largestPortholeViewport` | largest · porthole · viewport · 半宽 · 半高 · 无窗 · PortholeEditorHost · tablet | 当前面积最大的舷窗（半宽 × 半高）；无窗时 `null`。 |
+| 11484 | fun | `PortholeEditorHost.aimNavReticleAt` | aim · nav · reticle · 解出 · 眼睛看到准星落 · 方向 · PortholeEditorHost · tablet | 解出"眼睛看到准星落在 [targetM] 方向上"的船体姿态并写回飞行会话（`nav aim`）。 |
+| 11539 | fun | `PortholeEditorHost.portholeSideLine` | porthole · side · line · 读数 · PortholeEditorHost · tablet | `porthole side` 的读数：每扇窗从哪一侧看、现在显示哪块面。 |
+| 11601 | fun | `PortholeEditorHost.forcePortholeSideLine` | force · porthole · side · line · 执行 · 切强制侧 · PortholeEditorHost · tablet | `porthole force` 的执行：切强制侧，并把执行后的真实状态回读一遍。 |
+| 11640 | fun | `PortholeEditorHost.surfaceKindLabel` | surface · kind · label · PortholeEditorHost · tablet | 承载面的中文方位名。 |
+| 11666 | fun | `PortholeEditorHost.restorePortholesIfNeeded` | restore · portholes · needed · 只尝试一次 · 存档恢复舷窗 · 尝试一次 · PortholeEditorHost · tablet | 从存档恢复舷窗（**只尝试一次**）。 |
+| 11703 | fun | `PortholeEditorHost.attachPortholePersistence` | attach · porthole · persistence · 注册表变 · 落盘 · 监听 · PortholeEditorHost · tablet | 挂上"注册表变更 → 1 s 内落盘"的监听（幂等）。 |
+| 11712 | fun | `PortholeEditorHost.markPortholeSavePending` | mark · porthole · save · pending · 标记 · 布置变 · 节流 · PortholeEditorHost · tablet | 标记"布置变了"；真正的写入由 [persistPortholesIfDue] 节流。 |
+| 11724 | fun | `PortholeEditorHost.persistPortholesIfDue` | persist · portholes · due · 一次 · PortholeEditorHost · tablet | 每帧检查是否该落盘（变更后最多 1 s 一次）。 |
+| 11740 | fun | `PortholeEditorHost.writePortholes` | write · portholes · PortholeEditorHost · tablet | 把当前注册表写成一份布置存档。 |
+| 11768 | fun | `PortholeEditorHost.describePortholeRecord` | describe · porthole · record · 清单 · 换墙回执共 · PortholeEditorHost · tablet | 一扇窗的一行可读描述（清单 / 换墙回执共用）。 |
+| 11785 | fun | `PortholeEditorHost.describePortholeById` | describe · porthole · 回读一行 · PortholeEditorHost · tablet | 按 id 回读一行（指令执行后的真实状态，不是回显参数）。 |
+| 11795 | fun | `PortholeEditorHost.portholeListLine` | porthole · list · line · 清单 · 存档概况 · 注册表监听数 · PortholeEditorHost · tablet | `porthole list`：清单 + 存档概况 + 注册表监听数。 |
+| 11813 | fun | `PortholeEditorHost.portholeMoveLine` | porthole · move · line · 平移一扇窗 · 平板按钮同一条规 · PortholeEditorHost · tablet | `porthole move <id> <dx> <dy>`：平移一扇窗（与平板按钮同一条规则）。 |
+| 11836 | fun | `PortholeEditorHost.portholeUndoLine` | porthole · undo · line · PortholeEditorHost · tablet | `porthole undo` / `porthole redo`：撤销或重做一步编辑。 |
+| 11864 | fun | `PortholeEditorHost.portholeStackLine` | porthole · stack · line · 连续 · 叠加一块 · PortholeEditorHost · tablet | `porthole stack <n>`：连续「叠加一块」n 次（与平板按钮同一条代码）。 |
+| 11889 | fun | `PortholeEditorHost.portholeAttachLine` | porthole · attach · line · 方位 · 换到另一面承载面 · PortholeEditorHost · tablet | `porthole attach <id> <方位>`：换到另一面承载面。 |
+| 11914 | fun | `PortholeEditorHost.portholeDeleteLine` | porthole · delete · line · 删除一扇窗 · 真实窗 · PortholeEditorHost · tablet | `porthole delete <id>`：删除一扇窗（真实窗也可以）。 |
+| 11927 | fun | `PortholeEditorHost.portholeSaveNowLine` | porthole · save · now · line · 立刻落盘 · PortholeEditorHost · tablet | `porthole save`：立刻落盘（重启回读判据的前提）。 |
+| 11944 | fun | `PortholeEditorHost.portholeClearSaveLine` | porthole · clear · save · line · 清掉落盘布置 · PortholeEditorHost · tablet | `porthole clear`：清掉落盘布置（当前这轮仍生效）。 |
+| 11959 | fun | `PortholeEditorHost.roomSurfacesLine` | room · surfaces · line · 读数 · 承载面准入 · 缺口 · PortholeEditorHost · tablet | `room surfaces` 的读数：承载面准入（缺口 #32）。 |
+| 11989 | fun | `PortholeEditorHost.wallFacingTextOf` | wall · facing · text · 界面文案另有资源 · PortholeEditorHost · tablet | 方位的中文名（只用于调试回执与日志，界面文案另有资源）。 |
+| 12003 | fun | `PortholeEditorHost.roomScanStatusLine` | room · scan · status · line · 读数 · 四态 · 墙数 · 理由 · 演示房间 · PortholeEditorHost | `room status` 的读数：四态 / 墙数 / 来源 / 理由 / 是否演示房间 / 编辑器是否已建。 |
+| 12025 | fun | `PortholeEditorHost.formatMeters` | format · meters · 读数 · PortholeEditorHost · tablet | 米 → 两位小数的文本（只用于读数）。 |
+| 12037 | fun | `PortholeEditorHost.planetSurfaceProbeLine` | planet · surface · probe · line · 执行 · PortholeEditorHost · tablet | `surface gpu ...` 的执行：把指令转给 [PlanetSurfaceGpuProbe]。 |
+| 12084 | fun | `PortholeEditorHost.setShearCurtainFlipLine` | set · shear · curtain · flip · line · 执行 · 红移 · PortholeEditorHost · tablet | `shear curtain normal\|flip` 的执行：把红移 / 蓝移水幕相对航向翻 180°。 |
+| 12103 | fun | `PortholeEditorHost.setShearCurtainTierLine` | set · shear · curtain · tier · line · 水幕 · 档位名 · 执行 · 覆盖 · 按哪一档画 | `shear tier <档位名\|auto>` 的执行：只覆盖**水幕**按哪一档画。 |
+| 12124 | fun | `PortholeEditorHost.renderTierStatusLine` | render · tier · status · line · 执行 · 打一行活跃度读数 · PortholeEditorHost · tablet | `render tier` 的执行：打一行活跃度读数。 |
+| 12139 | fun | `PortholeEditorHost.forceWindowActivityTierLine` | force · window · activity · tier · line · 执行 · PortholeEditorHost · tablet | `render tier force <a\|b\|c\|auto>` 的执行：写强制档并回读下一帧的判定依据。 |
+| 12160 | fun | `PortholeEditorHost.eyeTrustProbeLine` | eye · trust · probe · line · 注入一次 · 眼位不可信 · PortholeEditorHost · tablet | 注入一次"眼位不可信"（`render trust drop`），或清掉尚未消费的注入标记。 |
+| 12180 | fun | `PortholeEditorHost.applyGazePartitionIfNeeded` | apply · gaze · partition · needed · 只在值真的变了时 · 分级渲染设置 · 注视分区开关 · 半角 · 灌进场景 · 写一次 | 把分级渲染设置（注视分区开关 + 半角）灌进场景，**只在值真的变了时**写一次。 |
+| 12199 | fun | `PortholeEditorHost.renderGazeStatusLine` | render · gaze · status · line · 执行 · PortholeEditorHost · tablet | `render gaze` 的执行：打一行注视分区读数。 |
+| 12223 | fun | `PortholeEditorHost.worldContentTierText` | world · content · tier · text · 世界级内容档读数 · 尾巴 · 整层降配 · PortholeEditorHost · tablet | 世界级内容档读数（`render gaze` 的尾巴，用来验证"整层降配"有没有真的生效）。 |
+| 12236 | fun | `PortholeEditorHost.starDustBakeCountsText` | star · dust · bake · counts · text · 逐窗重烘次数 · 尾巴 · PortholeEditorHost · tablet | 逐窗重烘次数（`render gaze` 的尾巴，用来验证 B 档真的降了频）。 |
+| 12251 | fun | `PortholeEditorHost.setGazePartitionLine` | set · gaze · partition · line · 执行 · 拨注视分区开关 · PortholeEditorHost · tablet | `render gaze on\|off` 的执行：拨注视分区开关。 |
+| 12266 | fun | `PortholeEditorHost.setGazeHalfAngleLine` | set · gaze · half · angle · line · 半角 · 执行 · 改注视区半角 · PortholeEditorHost · tablet | `render gaze <半角>` 的执行：改注视区半角（度）。 |
+| 12284 | fun | `PortholeEditorHost.setRenderTiersLine` | set · render · tiers · line · 渲染分级 · 执行 · 迁移开关 · PortholeEditorHost · tablet | `render tiers on` / `render tiers off` 的执行：切**渲染分级**的迁移开关（评… |
+| 12308 | fun | `PortholeEditorHost.setVirtualBodiesLine` | set · virtual · bodies · line · 停靠层级 · 执行 · 开启虚拟天体 · 影响 · PortholeEditorHost · tablet | `virtual on\|off` 的执行：拨「开启虚拟天体」，并回报这次切换对**停靠层级**的影响。 |
+| 12339 | fun | `PortholeEditorHost.grabNavAnchor` | grab · nav · anchor · 调试用 · 强制抓住标定物 · 调试 · PortholeEditorHost · tablet | 强制抓住标定物（`nav anchor grab`，**调试用**）。 |
+| 12378 | fun | `PortholeEditorHost.releaseNavAnchor` | release · nav · anchor · 松开标定物 · 清调试握持覆盖 · PortholeEditorHost · tablet | 松开标定物（`nav anchor release`）：清调试握持覆盖 + 结束拖动会话。 |
+| 12394 | fun | `PortholeEditorHost.setHudElevation` | set · hud · elevation · 调试用 · 调试 · PortholeEditorHost · tablet | 临时改整组仰角偏移（`hud elevation <度>`，**调试用**）。 |
+| 12410 | fun | `PortholeEditorHost.setHudPointerSource` | set · hud · pointer · source · 调试用 · 调试 · PortholeEditorHost · tablet | 选"谁在指"（`hud pointer auto\|gaze\|controller`，**调试用**）。 |
+| 12428 | fun | `PortholeEditorHost.setHudRay` | set · hud · ray · 调试用 · 注入 · 调试 · PortholeEditorHost · tablet | 注入 / 关闭一条假的手柄射线（`hud ray`，**调试用**）。 |
+| 12450 | fun | `PortholeEditorHost.hudStatusLine` | hud · status · line · 一行 · 状态 · PortholeEditorHost · tablet | 一行 HUD 状态（`hud status`）。 |
+| 12540 | fun | `PortholeEditorHost.describeHudPortal` | describe · hud · portal · 开合表现 · 一行判读文本 · 开合 · 收起 · 竖线亮 · PortholeEditorHost · tablet | 开合表现 → 一行判读文本（`开合=0.42 收起中 竖线亮`）。 |
+| 12562 | fun | `PortholeEditorHost.describeViewerDirection` | describe · viewer · direction · 仰角 · 正前方 · PortholeEditorHost · tablet | 当前头朝向的方位 / 仰角（度，与本项目的面板方位约定一致：0 = Stage 正前方，正 = 右）。 |
+| 12581 | fun | `PortholeEditorHost.describeHudHit` | describe · hud · hit · 指向命 · 一行短描述 · 日志 · PortholeEditorHost · tablet | 指向命中 → 一行短描述（日志用）。 |
+| 12596 | fun | `PortholeEditorHost.hudDeckLineLabelAtOrNull` | hud · deck · line · label · null · 标签 · 判读 · PortholeEditorHost · tablet | 命中点落在哪一行（标签），判读用。 |
+| 12614 | fun | `PortholeEditorHost.advanceFlight` | advance · flight · 推进一帧飞行 · 帧循环调 · PortholeEditorHost · tablet | 推进一帧飞行（由 `UniverseStage` 的帧循环调用）。 |
+| 12974 | fun | `PortholeEditorHost.buildLocationChain` | build · location · chain · 星系团 · 星系 · 行星系 · 星体 · PortholeEditorHost · tablet | 把"所在层级"拼成驾驶台顶部那四级链条（星系团 / 星系 / 行星系 / 星体）。 |
+| 12998 | fun | `PortholeEditorHost.advanceStarMap` | advance · star · map · 推进全息星图一帧 · PortholeEditorHost · tablet | 推进全息星图一帧：位置与飞行状态一起喂进去。 |
+| 13038 | fun | `PortholeEditorHost.advanceStarMapGesture` | advance · star · map · gesture · 手柄握持手势 · 星图 · 扭转 · 捏合 · PortholeEditorHost · tablet | 手柄握持手势 → 星图（模拟玩家用手把星图当三维物体拖拽 / 扭转 / 捏合）。 |
+| 13056 | fun | `PortholeEditorHost.toStarMapHand` | star · map · hand · 星图手势层认识 · PortholeEditorHost · tablet | HUD 适配层的手部位姿 → 星图手势层认识的 [StarMapHand]。 |
+| 13106 | fun | `PortholeEditorHost.preloadArrivalBodies` | preload · arrival · bodies · 后台 · 抵达 · 预加载落点天体 · 主线程 · PortholeEditorHost · tablet | 抵达前**后台**预加载落点天体，主线程只 bind（2026-11-03）。 |
+| 13178 | fun | `PortholeEditorHost.traceLegPacing` | trace · leg · pacing · 变化即记 · 装载驱动节奏 · 探针 · PortholeEditorHost · tablet | 装载驱动节奏的**变化即记**探针（2026-11-26）。 |
+| 13226 | fun | `PortholeEditorHost.advanceRenderTiers` | advance · render · tiers · 渲染分级 · 方案 · PortholeEditorHost · tablet | 每帧推进**渲染分级**（方案 `docs/design/render-target-tiers-and-leg-pa… |
+| 13312 | fun | `PortholeEditorHost.drawnTierReading` | drawn · tier · reading · PortholeEditorHost · tablet | 逐天体实际档位的一行读数（`render tiers status` 用）。 |
+| 13345 | fun | `PortholeEditorHost.reportDrawnTiersOfLastFrame` | report · drawn · tiers · last · frame · 逐天体实际档位 · 本帧 · PortholeEditorHost · tablet | 把 `PortholeSpace` 本帧的**逐天体实际档位**转给分级泵（`reportDrawn`）。 |
+| 13369 | fun | `PortholeEditorHost.reportTierBuildFailures` | report · tier · build · failures · 建件失败 · 本帧 · PortholeEditorHost · tablet | 把 `PortholeSpace` 本帧**建件失败**的天体转给分级泵（`reportFailed`）。 |
+| 13383 | fun | `PortholeEditorHost.drainRenderTierLogs` | drain · render · tier · logs · PortholeEditorHost · tablet | 落本泵攒下的探针行（`RENDER-TARGET` / `TIER-SWITCH` / `LOAD-RELEASE` … |
+| 13391 | fun | `PortholeEditorHost.renderTargetIdOf` | render · target · 目标 id · 目标 · 优先 · 同规 · PortholeEditorHost · tablet | 窗外天体在本项目里的**目标 id**：`bodyId` 优先（与 `WarpTarget.id` 同规则）， * 老… |
+| 13398 | fun | `PortholeEditorHost.bindPreloadedArrival` | bind · preloaded · arrival · 落点天体绑到窗 · 真天体隐藏 · 逼近归零 · 锁定候选 · PortholeEditorHost · tablet | 把后台 Ready 的落点天体绑到窗外：真天体隐藏 + 逼近归零 + 锁定候选。 |
+| 13425 | fun | `PortholeEditorHost.updateWarpExitBeacon` | update · warp · exit · beacon · PortholeEditorHost · tablet | 10 s 窗口内推进跃迁信标；窗口未开则清信标。 |
+| 13459 | fun | `PortholeEditorHost.advanceArrivalApproach` | advance · arrival · approach · 推进抵达扑面 · 观测距 · 看得见整个行星系 · 收到落点距 · 负责人 · 口径 · PortholeEditorHost | 推进抵达扑面：观测距从"看得见整个行星系"收到落点距（负责人 2026-11-15 口径）。 |
+| 13547 | class | `PortholeEditorHost.WaypointBodyGeometry` | waypoint · body · geometry · 几何 · 系内局部坐标 · PortholeEditorHost · tablet | 导航任务的目标天体在当前行星系里的**几何**（系内局部坐标，AU）。 |
+| 13568 | fun | `PortholeEditorHost.waypointBodyGeometryOf` | waypoint · body · geometry · 当前行星系 · 按标签 · 行星 · 卫星 · PortholeEditorHost · tablet | 按标签在**当前行星系**里找目标天体的中心与半径（行星在前、卫星在后）。 |
+| 13601 | fun | `PortholeEditorHost.clearWaypointApproachAxes` | clear · waypoint · approach · axes · 清空三个姿态轴 · 导航任务结束 · 取消 · 不转 · 不写姿态 · PortholeEditorHost | 清空三个姿态轴（导航任务结束 / 取消时用；只发"不转"，不写姿态）。 |
+| 13631 | fun | `PortholeEditorHost.detourGateDirectionOf` | detour · gate · direction · 背面落点绕行门 · 按接近壳点 · 球心 · PortholeEditorHost · tablet | 本帧该不该飞**背面落点绕行门**：该飞就返回门方向，`null` = 按接近壳点 / 球心。 |
+| 13691 | fun | `PortholeEditorHost.advanceWaypointApproach` | advance · waypoint · approach · 每帧推进 · 航线导航 · 转向目标天体 · 请求档位 · PortholeEditorHost · tablet | 航线导航的**每帧推进**（A2）：转向目标天体 → 请求档位 → 给杆位 → 到接近壳就交回。 |
+| 14063 | fun | `PortholeEditorHost.obstructionBodiesOf` | obstruction · bodies · 本帧参 · 视野遮挡 · 主星 · 行星 · 卫星 · PortholeEditorHost · tablet | 本帧参与"视野遮挡"判定的天体表（主星 + 行星 + 卫星）。 |
+| 14134 | fun | `PortholeEditorHost.updateSupercruiseBand` | update · supercruise · band · 直径 · 折成超巡速度区间 · PortholeEditorHost · tablet | 把当前行星系的**直径**折成超巡速度区间，写进飞行会话（2026-11-18 负责人需求）。 |
+| 14158 | fun | `PortholeEditorHost.advanceSystemCruise` | advance · system · cruise · PortholeEditorHost · tablet |  |
+| 14427 | fun | `applyProximity` | apply · proximity · 处理一个天体 · 判刷回 · 退出超巡 · tablet | 处理一个天体：先把跨过退出壳的那一帧收回到壳上，再判刷回 / 退出超巡。 |
+| 15131 | fun | `PortholeEditorHost.departureDetachDistanceAu` | departure · detach · distance · PortholeEditorHost · tablet | 飞出这个行星系的判据：到主星距离超过最外轨道 4 倍（下限 * [com.spacetraveler.navigati… |
+| 15152 | fun | `PortholeEditorHost.refreshOrbitRings` | refresh · orbit · rings · 唯一入口 · PortholeEditorHost · tablet | 按当前船位重建行星轨道线（**唯一入口**）。 |
+| 15236 | fun | `PortholeEditorHost.advanceSurfaceShellBand` | advance · surface · shell · band · T2 曲壳带 · 推进 · 曲壳带 · PortholeEditorHost · tablet | 推进 **T2 曲壳带**：把窗外最大那颗天体投影成一张逐纹素光栅化的窗面图像。 |
+| 15393 | fun | `PortholeEditorHost.contactHeightAt` | contact · height · 接触面 · 高度 · PortholeEditorHost · tablet | 脚下**接触面**高度（米，相对平均球面）：T2 求交球面要抬到这一点。 |
+| 15429 | fun | `PortholeEditorHost.dropSurfaceOwnership` | drop · surface · ownership · 撤掉一切 · 贴地 · 贴空 · 地形槽 · 窗面 · 地面天空 · 体积云 | 撤掉一切"贴地 / 贴空"的画面所有权：T3 地形槽、T2 窗面、地面天空、体积云、太阳盘、天球朝向。 |
+| 15514 | fun | `PortholeEditorHost.queueSurfaceWorldTeardown` | queue · surface · world · teardown · 表面世界拆场 · 排队 · PortholeEditorHost · tablet | 给「表面世界拆场」排队（幂等；已在排队时什么也不做）。 |
+| 15536 | fun | `PortholeEditorHost.advanceSurfaceWorldTeardown` | advance · surface · world · teardown · PortholeEditorHost · tablet | 每帧推进拆场倒计时：到点就调用 [destroySurfaceWorld]。 |
+| 15567 | fun | `PortholeEditorHost.destroySurfaceWorld` | destroy · surface · world · 销毁 · 天体表面世界 · 地形 · 槽实体 · 网格 · 片元材质 · 地平线贴图 | 销毁**「天体表面世界」：T3 地形 rig（36 槽实体 + 网格 + 片元材质 + 地平线贴图） * 与 [Por… |
+| 15620 | fun | `PortholeEditorHost.probeSurfaceFrame` | probe · surface · frame · 窗外画面 · 船位探针 · 通道 · PortholeEditorHost · tablet | 窗外画面 + 船位探针（1 Hz，`STATE` 通道）。 |
+| 15710 | fun | `PortholeEditorHost.advanceTerrainBand` | advance · terrain · band · T3 真几何地形 · 真几何地形 · 切片 · 第一档 · 顶点色 · PortholeEditorHost · tablet | 尝试把本帧交给 **T3 真几何地形**（切片 D 第一档：1 km 壳 + 顶点色 `UnlitMaterial`）。 |
+| 16169 | fun | `PortholeEditorHost.logTerrainGateRejectOnce` | log · terrain · gate · reject · once · 只在原因变化时 · PortholeEditorHost · tablet | T3 建带被拒时打一行日志，**只在原因变化时**打。 |
+| 16192 | fun | `PortholeEditorHost.handleWarpExit` | handle · warp · exit · 读数 · 主星方向 · 正午 · 晨昏线 · 夜面 · PortholeEditorHost · tablet | 读数：主星方向与"眼正下方那一点"外法线的夹角余弦（1 = 正午，0 = 晨昏线，负 = 夜面）。 |
+| 16254 | fun | `PortholeEditorHost.logPassedBy` | log · passed · PortholeEditorHost · tablet | 飞越的一行日志：到了航点，但这一级没有可用下一级。 |
+| 16276 | fun | `PortholeEditorHost.logWaypointDescent` | log · waypoint · descent · 星系 · 行星系 · PortholeEditorHost · tablet | 航点下潜的一行日志（团 → 星系 → 行星系）。 |
+| 16328 | fun | `PortholeEditorHost.applySkyProfileOf` | apply · sky · profile · 所在层级 · 切换窗外剖面 · 母星系档 · 程序化档 · 虚空档 · PortholeEditorHost · tablet | 按**所在层级**切换窗外剖面（母星系档 ⇄ 程序化档 ⇄ 虚空档）。 |
+| 16390 | fun | `PortholeEditorHost.applySkyProfileNow` | apply · sky · profile · now · 视觉状态 · 一档剖面 · 一次性写到窗 · PortholeEditorHost · tablet | 把一档剖面的**视觉状态**一次性写到窗外（必须同帧做完，不能分帧）。 |
+| 16486 | fun | `PortholeEditorHost.proceduralSkyStatusOf` | procedural · sky · status · 纯判据 · PortholeEditorHost · tablet | 该订单的天图现在处于哪一阶段（喂给 [ProceduralSkyFallback] 的纯判据）。 |
+| 16502 | fun | `PortholeEditorHost.proceduralSkyBackdropOf` | procedural · sky · backdrop · 组合根封装 · PortholeEditorHost · tablet | 这一帧窗外底图该做什么（[ProceduralSkyFallback.backdropFor] 的组合根封装）。 |
+| 16525 | fun | `PortholeEditorHost.dropProceduralSkyToBlack` | drop · procedural · sky · black · 改黑底 · 缺口 · PortholeEditorHost · tablet | 天图烘不出来 / 绑不上去时**改黑底**（缺口 #22 后半）。 |
+| 16570 | fun | `PortholeEditorHost.bindProceduralSkyTexture` | bind · procedural · sky · texture · 没烘好 · PortholeEditorHost · tablet | 把某个星系的程序化天图绑到窗外；还没烘好 / 注册失败时返回 `false`。 |
+| 16637 | fun | `PortholeEditorHost.closeProceduralSkyTexture` | close · procedural · sky · texture · PortholeEditorHost · tablet | 关掉本类持有的程序化天图（幂等）。 |
+| 16659 | fun | `PortholeEditorHost.dumpGalaxySkyBitmap` | dump · galaxy · sky · bitmap · PortholeEditorHost · tablet | 把烘焙好的天图导出成 PNG（只在 [DEBUG_PROCEDURAL_SKY_DEMO] 打开时调用）。 |
+| 16685 | fun | `PortholeEditorHost.advanceWarpSkyHandoff` | advance · warp · sky · handoff · 跃迁逼近 · 天空交接 · PortholeEditorHost · tablet | 跃迁逼近 + 天空交接（每帧一次，P3）。 |
+| 16761 | fun | `PortholeEditorHost.advanceSkyFollow` | advance · sky · follow · 天球跟随 · 星系内位移 · 银河带偏航 · 按桶重烘 · 方案 · PortholeEditorHost · tablet | 天球跟随：星系内位移 → 银河带偏航 + 按桶重烘（方案 §3.1 / §3.2）。 |
+| 16837 | fun | `PortholeEditorHost.leaveSkyFollow` | leave · sky · follow · PortholeEditorHost · tablet | 停止天球跟随并把偏航复位（幂等；不在跟踪时只把偏航写 0）。 |
+| 16873 | fun | `PortholeEditorHost.advanceWarpShear` | advance · warp · shear · 跃迁疾驰档 · 切片 · 熄天球 · 直线光束 · 船尾星系后掠 · 红移色层 · PortholeEditorHost | 跃迁疾驰档（切片 1：R1 熄天球 / R2 直线光束 / R3 船尾星系后掠 / R4 红移色层）。 |
+| 16937 | fun | `PortholeEditorHost.advanceRedshiftCurtain` | advance · redshift · curtain · 蓝移遮罩 · 几何按 · PortholeEditorHost · tablet | 每帧推进红移 / 蓝移遮罩：朝向每帧写，几何按 [WarpRedshiftCurtain.REBUILD_INTERV… |
+| 16994 | fun | `PortholeEditorHost.advanceShearCurtainTuning` | advance · shear · curtain · tuning · 只在这里推 · 里推 · PortholeEditorHost · tablet | 每帧把遮罩外观往目标档位推进一步（**只在这里推**，一帧只推一次）。 |
+| 17019 | fun | `PortholeEditorHost.startShearDeparture` | start · shear · departure · 船尾 · 疾驰档 · 船尾星系后掠 · 方向取 · PortholeEditorHost · tablet | 疾驰档的"船尾星系后掠"（R3）：复用 [GalaxyDepartureRig]，方向取**船尾**、时钟 ×5。 |
+| 17056 | fun | `PortholeEditorHost.advanceWarpApproach` | advance · warp · approach · 推进逼近 · PortholeEditorHost · tablet | 推进逼近的 3D 模型与外层视觉（P3）。 |
+| 17152 | fun | `PortholeEditorHost.logApproachStageTableIfChanged` | log · approach · stage · table · changed · 段表 · 含换天 · 过站 · 本段不换天 · 目标 | 段表换了就留一行日志：`WARP-APPROACH: 段表=含换天 / 过站（本段不换天） 目标=…`。 |
+| 17175 | fun | `PortholeEditorHost.debugApproachSecondsLeft` | debug · approach · seconds · left · 剩余秒 · PortholeEditorHost · tablet | 演示模式的逼近时钟（剩余秒）；已经过点则返回 `0.0`。 |
+| 17179 | fun | `PortholeEditorHost.debugApproachElapsedSeconds` | debug · approach · elapsed · seconds · 演示时间 · 真实秒相同 · PortholeEditorHost · tablet | 演示已走过的**演示时间**（秒，已乘倍率）；`1×` 下与真实秒相同。 |
+| 17192 | fun | `PortholeEditorHost.demoApproachDirection` | demo · approach · direction · 眼睛 → 最大那扇窗的窗心 · 眼睛 · PortholeEditorHost · tablet | 演示时模型该沿哪个方向摆：**眼睛 → 最大那扇窗的窗心**。 |
+| 17205 | fun | `PortholeEditorHost.windowFacingDirection` | window · facing · direction · 眼睛 · 单位方向 · 正前方 · PortholeEditorHost · tablet | "眼睛 → 最大那扇窗的窗心"的单位方向（没有窗时退回 Stage 正前方）。 |
+| 17266 | fun | `PortholeEditorHost.advanceGalaxyBoundary` | advance · galaxy · boundary · 盘外边界 · 星系 · 退回 · 团内虚空 · PortholeEditorHost · tablet | 「盘外边界」：飞出星系盘面后把层级从「星系内」退回「团内虚空」。 |
+| 17328 | fun | `PortholeEditorHost.advanceGalaxyDeparture` | advance · galaxy · departure · 星系离别 · 层级 · 某星系 · 掉到 · 虚空 · 启动退远动画 · PortholeEditorHost | 星系离别：层级从"某星系内"掉到"虚空"时启动退远动画（需求 1b）。 |
+| 17395 | fun | `PortholeEditorHost.galaxyDepartureLine` | galaxy · departure · line · 演示 · 开始一段 · 星系离别 · 指令 · PortholeEditorHost · tablet | 开始一段**演示**的星系离别（`galaxy leave` 指令）。 |
+| 17431 | fun | `PortholeEditorHost.stopGalaxyDepartureDemo` | stop · galaxy · departure · demo · PortholeEditorHost · tablet | 结束离别演示并收掉模型（幂等）。 |
+| 17447 | fun | `PortholeEditorHost.debugApproachFlashFade` | debug · approach · flash · fade · 不淡 · PortholeEditorHost · tablet | 演示收尾时白闪的淡出系数（1 = 不淡、0 = 已淡完）。 |
+| 17468 | fun | `PortholeEditorHost.startDebugApproach` | start · debug · approach · 演示 · 开始一次 · 逼近 · 指令 · PortholeEditorHost · tablet | 开始一次**演示**的逼近（`galaxy approach` 指令）。 |
+| 17484 | fun | `PortholeEditorHost.stopDebugApproach` | stop · debug · approach · 白闪 · PortholeEditorHost · tablet | 结束演示并收掉模型 / 白闪（幂等）。 |
+| 17499 | fun | `PortholeEditorHost.playGalaxyApproachDemoLine` | play · galaxy · approach · demo · line · 执行入口 · PortholeEditorHost · tablet | `galaxy approach …` 的执行入口，返回给调试通道的一行回执。 |
+| 17522 | fun | `PortholeEditorHost.bakeGalaxySkyLine` | bake · galaxy · sky · line · 星系 · 执行入口 · PortholeEditorHost · tablet | `galaxy sky [星系id]` 的执行入口：烘一次内部天图并回报读数。 |
+| 17540 | fun | `PortholeEditorHost.dumpRequestedSkyIfReady` | dump · requested · sky · ready · 判断 · PortholeEditorHost · tablet | `galaxy sky` 要的那张天图烘好后就落盘（每帧调；没有待导出时是一次 `null` 判断）。 |
+| 17553 | fun | `PortholeEditorHost.skyFollowStatusLine` | sky · follow · status · line · 读数 · PortholeEditorHost · tablet | `sky follow status` 的读数（只读）。 |
+| 17570 | fun | `PortholeEditorHost.galaxyBoundaryLine` | galaxy · boundary · line · 回执 · PortholeEditorHost · tablet | `galaxy boundary [status\|cross]` 的回执。 |
+| 17611 | fun | `PortholeEditorHost.galaxyDistanceChartLine` | galaxy · distance · chart · line · 处理 · 显隐 · 读状态 · 探针 · PortholeEditorHost · tablet | `galaxy chart [on\|off]` 的处理：建 / 显隐 / 读状态（P0 探针，见 `GalaxyDis… |
+| 17669 | fun | `PortholeEditorHost.depthPrecisionChartLine` | depth · precision · chart · line · 回执 · 深度精度图卡 · 一屏一个距 · PortholeEditorHost · tablet | `surface depth [on\|off] [distance <m>]` 的回执：V3 深度精度图卡（一屏一个距… |
+| 17745 | fun | `PortholeEditorHost.millimeterTierLine` | millimeter · tier · line · 回执 · 毫米档读数 · 设计见 · PortholeEditorHost · tablet | `surface mm ...` 的回执：毫米档读数（设计见 `docs/design/millimeter-tier… |
+| 17784 | fun | `PortholeEditorHost.terrainPinningLine` | terrain · pinning · line · 回执 · 流式调度探针 · 驱动代码见 · PortholeEditorHost · tablet | `surface pin ...` 的回执：T3 流式调度探针（驱动代码见 `debug/probe/surface/… |
+| 17820 | fun | `PortholeEditorHost.setTerrainHorizonLine` | set · terrain · horizon · line · 返回一行回执 · PortholeEditorHost · tablet | 换地形自阴影数据源（`horizon <度\|off\|bake>`），返回一行回执。 |
+| 17840 | fun | `PortholeEditorHost.terrainHorizonLine` | terrain · horizon · line · 地平线图读数 · 模式 · PortholeEditorHost · tablet | 地平线图读数（`horizon`）：模式 / 上次烘焙耗时与序号 / 已绑定张数 / 当前图中心。 |
+| 17873 | fun | `PortholeEditorHost.ringWorldAxis` | ring · world · axis · 天球方向 · 画圈用的世界（Stage）方向 · 换成 · 方向 · PortholeEditorHost · tablet | 把**天球方向**换成**画圈用的世界（Stage）方向**。 |
+| 17902 | fun | `PortholeEditorHost.ringStatusLine` | ring · status · line · 轴指向哪儿 · 半角多少 · PortholeEditorHost · tablet | 两条天空圈的读数（`ring` / `ring status`）：轴指向哪儿、半角多少。 |
+| 17960 | fun | `PortholeEditorHost.setHorizonRingVisibleLine` | set · horizon · ring · visible · line · 执行 · PortholeEditorHost · tablet | `ring horizon on\|off` 的执行：改"天体世界视界圈画不画"。 |
+| 17979 | fun | `PortholeEditorHost.setTabletTextScaleLine` | set · tablet · text · scale · line · 执行 · 改平板字号档位 · PortholeEditorHost | `textscale small\|standard\|large` 的执行：改平板字号档位。 |
+| 17989 | fun | `PortholeEditorHost.tabletTextScaleLine` | tablet · text · scale · line · 读读数 · PortholeEditorHost | `textscale` 的只读读数：当前档位与倍率。 |
+| 18004 | fun | `PortholeEditorHost.setAppLanguageLine` | set · app · language · line · 执行 · 改界面语言 · PortholeEditorHost · tablet | `locale zh\|en` 的执行：改界面语言。 |
+| 18015 | fun | `PortholeEditorHost.appLanguageLine` | app · language · line · 读读数 · PortholeEditorHost · tablet | `locale` 的只读读数：当前语言。 |
+| 18032 | fun | `PortholeEditorHost.applyGraphicsPresetLine` | apply · graphics · preset · line · 执行 · 画质预设 · PortholeEditorHost · tablet | `preset flow\|standard\|fine` 的执行：应用画质预设。 |
+| 18058 | fun | `PortholeEditorHost.graphicsPresetLine` | graphics · preset · line · 读读数 · 自定义 · PortholeEditorHost · tablet | `preset` 的只读读数：当前两项设置推导出来是哪一档（可能是「自定义」）。 |
+| 18085 | fun | `PortholeEditorHost.shellPlacementLine` | shell · placement · line · 薄壳落位一行 · PortholeEditorHost · tablet | 薄壳落位一行。 |
+| 18123 | fun | `PortholeEditorHost.depthChartHalfAngleDeg` | depth · chart · half · angle · deg · 大窗上会放大 · 按窗孔填充率算 · PortholeEditorHost · tablet | 深度图卡的每格半角（度）：按窗孔填充率算，**大窗上会放大**。 |
+| 18155 | fun | `PortholeEditorHost.chartAngularScaleOf` | chart · angular · scale · 窗面半高 · 换算成视角 · PortholeEditorHost · tablet | 窗孔有多大的角度余量：把"窗面半高 / 半宽里较小的那个"换算成视角，再除以设计布局的半幅。 |
+| 18170 | fun | `PortholeEditorHost.largestWindowViewport` | largest · window · viewport · PortholeEditorHost · tablet | 半角最大的那扇窗（探针要落进去的那扇）。 |
+| 18182 | fun | `PortholeEditorHost.applyProceduralSkyProbeLine` | apply · procedural · sky · probe · line · 回执 · 报告切没切 · 切到哪颗星系 · PortholeEditorHost · tablet | `sky procedural` 的回执：报告切没切、切到哪颗星系、天图是否已绑。 |
+| 18206 | fun | `PortholeEditorHost.skyBakeFailLine` | sky · bake · fail · line · 星系 · 执行入口 · PortholeEditorHost · tablet | `sky fail [星系id]` 的执行入口：把该星系天图判成烘不出来，看窗外会不会改黑底。 |
+| 18222 | fun | `PortholeEditorHost.stopGalaxyApproachDemoLine` | stop · galaxy · approach · demo · line · PortholeEditorHost · tablet |  |
+| 18233 | fun | `PortholeEditorHost.approachVoidGalaxyTintOf` | approach · void · galaxy · tint · 满亮 · 描述摊成一颗 · 亮度另走材质基色 · PortholeEditorHost · tablet | 把途中 impostor 描述摊成一颗 [VoidGalaxy]（**满亮** tint；亮度另走材质基色）。 |
+| 18259 | fun | `PortholeEditorHost.clearWarpApproachImpostorIfNeeded` | clear · warp · approach · impostor · needed · PortholeEditorHost · tablet | 清掉跃迁途中挂上的目的地星系占位。 |
+| 18286 | fun | `PortholeEditorHost.windowImpostorOf` | window · impostor · 窗口 · 逼近 · 光点 · 光斑 · 占位 · PortholeEditorHost · tablet | 窗口内（10 s 逼近）该画的"光点 / 光斑"占位。 |
+| 18317 | fun | `PortholeEditorHost.commitDestinationProceduralSkyAtWindow` | commit · destination · procedural · sky · window · 退出窗口一开始 · 闪光换底 · PortholeEditorHost · tablet | 10 s 退出窗口一开始：提交目标星系程序化天（闪光换底）。 |
+| 18356 | fun | `PortholeEditorHost.prefetchProceduralSky` | prefetch · procedural · sky · 排进后台队列 · PortholeEditorHost · tablet | 每帧把"该烘的天图"排进后台队列。 |
+| 18372 | fun | `PortholeEditorHost.destinationGalaxyIdOf` | destination · galaxy · 预烘天图 · PortholeEditorHost · tablet | 跃迁目标所属的星系 id（用于预烘天图）。 |
+| 18385 | fun | `PortholeEditorHost.applyPendingProceduralSky` | apply · pending · procedural · sky · 盖满那一帧 · 程序化天图烘好 · PortholeEditorHost · tablet | 程序化天图烘好后，在**盖满那一帧**把它换到窗外（每帧一次，空跑很便宜）。 |
+| 18443 | fun | `PortholeEditorHost.voidGalaxiesOf` | void · galaxies · PortholeEditorHost · tablet | 当前所在星系团的成员星系（虚空档的天图内容）。 |
+| 18475 | fun | `PortholeEditorHost.membersOfCluster` | members · cluster · 目标表口径 · 一个星系团 · 有哪些成员星系 · PortholeEditorHost · tablet | 一个星系团在**目标表口径**下有哪些成员星系。 |
+| 18494 | fun | `PortholeEditorHost.showVoidExitOf` | show · void · exit · 空中退出 · 展示一次 · PortholeEditorHost · tablet | 展示一次**空中退出**：飞船没到目标就跳出跃迁，停在虚空。 |
+| 18555 | fun | `PortholeEditorHost.installOpeningSolarSystem` | install · opening · solar · system · 开局落点 · 太阳系 · 海王星轨道外侧 · 黄道面上方 · 档位亚光速 · 目标未锁定 | 开局落点**：太阳系 · 海王星轨道外侧（黄道面上方 70 AU），档位亚光速、目标未锁定。 |
+| 18599 | fun | `PortholeEditorHost.installSystemScene` | install · system · scene · 开局 · PortholeEditorHost · tablet | 把一套行星系按给定系内船位挂到窗外（开局 / 存档还原共用）。 |
+| 18659 | fun | `PortholeEditorHost.resolveRestoredFlightScene` | resolve · restored · flight · scene · 能真的还原窗外 · 场景 · PortholeEditorHost · tablet | 读存档并解析出一份**能真的还原窗外**的场景；解析不出来返回 `null`。 |
+| 18709 | fun | `PortholeEditorHost.applyRestoredFlightScene` | apply · restored · flight · scene · 产品 · 状态里 · PortholeEditorHost · tablet | 把解析好的存档场景装到窗外的**产品**状态里（层级已由 `initialLocation` 给定）。 |
+| 18786 | fun | `PortholeEditorHost.retryPendingLockRestore` | retry · pending · lock · restore · 补锁一帧 · 通常 · PortholeEditorHost · tablet | 补锁一帧：存档里的锁定要等星表解析完才可能解析到（1.8 MB，通常 1–3 s）。 |
+| 18816 | fun | `PortholeEditorHost.persistFlightIfDue` | persist · flight · due · 余按 · PortholeEditorHost · tablet | 每帧检查是否该写盘（层级变化当场写，其余按 [FLIGHT_SAVE_INTERVAL_SECONDS]）。 |
+| 18846 | fun | `PortholeEditorHost.writeFlightSave` | write · flight · save · PortholeEditorHost · tablet | 把当前会话写成一份存档（P1-A7）。 |
+| 18929 | fun | `PortholeEditorHost.skipSave` | skip · save · 记一行日志 · PortholeEditorHost · tablet | 跳过这一轮写盘并（只在原因变化时）记一行日志。 |
+| 18947 | fun | `PortholeEditorHost.updateHomeReturnTargets` | update · home · return · targets · 保持 · 返航目标 · PortholeEditorHost · tablet | 保持"返航目标"与船的全局位置一致（母星系在原点，无法静态存进目标表）。 |
+| 18985 | fun | `PortholeEditorHost.syncReturnTargetsIntoLookupTable` | sync · return · targets · into · lookup · table · 查询用 · 查询 · 目标表 · 字段 | 把返航目标并进**查询用**的目标表（字段 `warpTargeting`）。 |
+| 18998 | fun | `PortholeEditorHost.normalizedOrForward` | normalized · forward · 方向向量 · 归一化 · PortholeEditorHost · tablet | 方向向量的"能用就用、不能用退回 +Z"归一化（存档里的姿态 / 基向量可能是坏数据）。 |
+| 19042 | fun | `PortholeEditorHost.startStructureDockOf` | start · structure · dock · 开始停靠演出 · 没有内部目标 · 星系 · 星系团 · PortholeEditorHost · tablet | 开始停靠演出**：抵达的是一个"没有内部目标"的星系 / 星系团（`isDockingTerminal`）。 |
+| 19085 | fun | `PortholeEditorHost.describeDockScaleOf` | describe · dock · scale · 写成一行日志 · PortholeEditorHost · tablet | 把"要飞多远才看得出角径变了"写成一行日志（第一性原则的取证）。 |
+| 19108 | fun | `PortholeEditorHost.clearStructureDock` | clear · structure · dock · 结束停靠演出 · PortholeEditorHost · tablet | 结束停靠演出（幂等）。 |
+| 19140 | fun | `PortholeEditorHost.advanceStructureDock` | advance · structure · dock · 推进停靠演出一帧 · PortholeEditorHost · tablet | 推进停靠演出一帧（`dt` 秒）。 |
+| 19158 | fun | `PortholeEditorHost.logDockSweepSettledOnce` | log · dock · sweep · settled · once · 滑行结束 · 打一行几何读数 · 证明 · 亚光速 · PortholeEditorHost | 滑行结束（4 s）时打一行几何读数：证明"构图半角现在由真实位移决定"， * 并且此刻的漂移确实是 0（亚光速 / 超… |
+| 19180 | fun | `PortholeEditorHost.dockedGeometricDriftDeg` | docked · geometric · drift · deg · 角径漂移 · 本帧 · 几何半角 · 停靠半角 · 靠近变大 · 远离变小 | 本帧的**角径漂移**（度）= 几何半角 − 停靠半角；正 = 靠近变大，负 = 远离变小。 |
+| 19198 | fun | `PortholeEditorHost.logDockGeometryIfVisible` | log · dock · geometry · visible · 因几何变化 · 构图 · PortholeEditorHost · tablet | 构图**因几何变化**而重建时打一行（每 1% 直径最多一行）。 |
+| 19241 | fun | `PortholeEditorHost.advanceDockedRadialTravel` | advance · docked · radial · travel · 沿径向 · 累加 · 位移 · 速度 · 靠近 · PortholeEditorHost | 累加**沿径向**的位移（`速度 · 指向结构的方向 × dt`，正 = 靠近）。 |
+| 19272 | fun | `PortholeEditorHost.dockedHalfAngleDeg` | docked · half · angle · deg · 半角 · 刹车滑行曲线 · PortholeEditorHost · tablet | 本帧构图该占的**半角**（度）= 刹车滑行曲线 + 真实径向位移带来的角径漂移。 |
+| 19299 | fun | `PortholeEditorHost.applyDockedComposition` | apply · docked · composition · PortholeEditorHost · tablet | 把当前半角下的停靠构图交给窗外。 |
+| 19363 | fun | `PortholeEditorHost.dockCompositionOf` | dock · composition · 团停靠构图 · 核心光点 · 成员贴图 · 体积雾 · PortholeEditorHost · tablet | 团停靠构图（核心光点 + 成员贴图 + 体积雾），与 `voidGalaxiesOf` 共用同一份数据来源。 |
+| 19386 | fun | `PortholeEditorHost.dockedMemberCountOf` | docked · member · count · 成员星系数 · PortholeEditorHost · tablet | 停靠构图要用的**成员星系数**。 |
+| 19398 | fun | `PortholeEditorHost.ensureWarpApproachRig` | ensure · warp · approach · rig · 跃迁逼近 · 停靠模型装配 · PortholeEditorHost · tablet | 取（必要时新建）跃迁逼近/停靠模型装配。 |
+| 19419 | fun | `PortholeEditorHost.dockedStructureTargetOf` | docked · structure · target · 话里 · 目标 · 没有停靠结构 · PortholeEditorHost · tablet | 会话里"正在停靠的那座结构"对应的目标；`null` = 没有停靠结构。 |
+| 19435 | fun | `PortholeEditorHost.advanceStructureApproachGate` | advance · structure · approach · gate · 挡路闸门 · 没锁目标 · 不许升跃迁档 · PortholeEditorHost · tablet | 挡路闸门**：停在结构旁、船头仍对着它、且没锁目标 ⇒ 不许升跃迁档。 |
+| 19477 | fun | `PortholeEditorHost.showArrivalOf` | show · arrival · PortholeEditorHost · tablet |  |
+| 19610 | fun | `PortholeEditorHost.landingHeadlineOf` | landing · headline · PortholeEditorHost · tablet | 抵达面板的一行摘要。 |
+| 19641 | fun | `PortholeEditorHost.logDock` | log · dock · 停靠证据 · 记一行 · PortholeEditorHost · tablet | 记一行**停靠证据**：到站后船是停住的、船头正对落点中心天体。 |
+| 19682 | fun | `PortholeEditorHost.updateShake` | update · shake · 事件 · 推进抖动波形 · PortholeEditorHost · tablet | 判定本帧是否发生了需要抖动的**事件**，并推进抖动波形。 |
+| 19719 | fun | `PortholeEditorHost.triggerShake` | trigger · shake · PortholeEditorHost · tablet | 触发一段抖动并打一行日志。 |
+| 19738 | fun | `PortholeEditorHost.logHmdTracking` | log · hmd · tracking · 调试 · 秒打一行头姿 · 位置 · PortholeEditorHost · tablet | 调试：每 [HMD_TRACKING_LOG_INTERVAL_S] 秒打一行头姿（位置 + 前向）。 |
+| 19769 | fun | `PortholeEditorHost.logFlightInput` | log · flight · input · 调试 · 打一行操作面输入 · PortholeEditorHost · tablet | 调试：每 0.5 s 打一行操作面输入。 |
+| 19808 | fun | `PortholeEditorHost.logTierTransition` | log · tier · transition · 迁移那一次 · 调试 · 档位 · 打一行 · PortholeEditorHost · tablet | 调试：档位**迁移那一次**打一行（不是每帧）。 |
+| 19871 | fun | `PortholeEditorHost.flowStage` | flow · stage · 全流程阶段 · 写一行 · 日志 · PortholeEditorHost · tablet | 写一行**全流程阶段**日志，并让 [flowWatchdog] 按该阶段重新计时。 |
+| 19877 | fun | `PortholeEditorHost.flowStageOf` | flow · stage · 全流程阶段 · 服务日志词汇表 · PortholeEditorHost · tablet | `WarpPhase` → 全流程阶段（只服务日志词汇表，不参与任何判定）。 |
+| 19889 | fun | `PortholeEditorHost.flowStageOf` | flow · stage · 全流程阶段 · 流程结束 · 未开始 · PortholeEditorHost · tablet | `SurfacePhase` → 全流程阶段（`IDLE` = 流程结束 / 未开始）。 |
+| 19907 | fun | `PortholeEditorHost.tickFlowWatchdog` | tick · flow · watchdog · PortholeEditorHost · tablet | 每秒推进一次看门狗；某段停留超过正常上限时写 `FLOW … step=STALL`。 |
+| 19930 | fun | `PortholeEditorHost.enterSurfaceMode` | enter · surface · mode · 切换地表模式 · 写一行 · PortholeEditorHost · tablet | 切换地表模式（`FLIGHT` ⇄ `LANDING`），并写一行 `STATE` / `FLOW`。 |
+| 19958 | fun | `PortholeEditorHost.noteRenderVisibility` | note · render · visibility · 可见性边沿 · 见性边沿 · 天空穹顶 · 云穹顶 · 云团 · 太阳盘 · PortholeEditorHost | 记录贴地带四层装饰的**可见性边沿**（天空穹顶 / 云穹顶 / 云团 / 太阳盘）。 |
+| 19992 | fun | `PortholeEditorHost.logWarpState` | log · warp · state · PortholeEditorHost · tablet |  |
+| 20217 | fun | `PortholeEditorHost.inputAxisMaxDelta` | input · axis · max · delta · 变化量最大 · 个轴 · PortholeEditorHost · tablet | 两组输入之间**变化量最大**的那个轴。 |
+| 20253 | fun | `PortholeEditorHost.logStarDustState` | log · star · dust · state · 调试 · PortholeEditorHost · tablet | 调试：每 [STAR_DUST_LOG_INTERVAL_SECONDS] 秒打一组星尘状态行。 |
+| 20337 | fun | `PortholeEditorHost.runTabletTour` | run · tablet · tour · 调试 · PortholeEditorHost | 调试：没有点击也把平板的三级界面走一遍。 |
+| 20371 | fun | `PortholeEditorHost.runAutoDemo` | run · auto · demo · 调试自动演示 · 编辑状态 · 场景实体 · 条链路 · PortholeEditorHost · tablet | 调试自动演示：没有点击也要能验证"编辑状态 → 场景实体"这条链路。 |
+| 20394 | fun | `PortholeEditorHost.applyAutopilot` | apply · autopilot · 调试自动飞行 · PortholeEditorHost · tablet | 调试自动飞行：没有点击也把六个自由度走一遍。 |
+| 20425 | fun | `PortholeEditorHost.advanceSession` | advance · session · 真实时间 · 话按 · 进一帧 · PortholeEditorHost · tablet | 让会话按**真实时间**前进一帧；档位钻取打开时改成多个固定子步。 |
+| 20447 | fun | `PortholeEditorHost.applyTierDrill` | apply · tier · drill · 调试 · PortholeEditorHost · tablet | 调试：按时间表摆推力杆（M2 档位钻取的唯一驱动）。 |
+| 20471 | val | `drillEnabled` | drill · enabled · 钻取 · 档位钻取 · 跃迁钻取二选一 · tablet | 是否启用"按时间表摆推力杆"的钻取（M2 档位钻取 / M3 跃迁钻取二选一）。 |
+| 20477 | val | `HUD_REFRESH_INTERVAL_NANOS` | hud · refresh · interval · nanos · 刷新间隔 · 纳秒 · tablet | HUD 刷新间隔（纳秒）：10 Hz。 |
+| 20486 | val | `LANDING_ASSESS_INTERVAL_NANOS` | landing · assess · interval · nanos · 纳秒 · tablet | 降落评估的刷新间隔（纳秒）：5 Hz（200 ms）。 |
+| 20494 | val | `FLOOR_TAKEOFF_PROBE_MARGIN_M` | floor · takeoff · probe · margin · 起飞段 · 地板复查 · 报带宽 · tablet | 起飞段"地板复查"的上报带宽（米）：终点离地在这个带宽内才写一行。 |
+| 20503 | val | `FLOOR_CONTACT_RELEASE_MARGIN_M` | floor · contact · release · margin · 释放余量 · 地板接触锁存 · 脚下离地高 · 地板 · 解除 · 贴到地板 | 地板接触锁存的**释放余量**（米）：脚下离地高于「地板 + 它」才解除"贴到地板"锁存。 |
+| 20512 | val | `SHELL_SNAP_LOG_INTERVAL_NANOS` | shell · snap · log · interval · nanos · 安全壳刷回 · 纳秒 · tablet | 「安全壳刷回」日志的最小间隔（纳秒）：1 s。 |
+| 20521 | val | `SURFACE_CONTACT_PROBE_MAX_ALTITUDE_M` | surface · contact · probe · max · altitude · 贴地 · 接触 · 探针 · 天体上报 · tablet | `贴地·接触` 探针只对"离地小于这个高度"的天体上报（米）。 |
+| 20536 | val | `SURFACE_TEARDOWN_DELAY_SECONDS` | surface · teardown · delay · seconds · 表面世界拆场 · tablet | 「表面世界拆场」的出带确认时间（秒）。 |
+| 20545 | val | `FACE_CHECK_MAX_WAIT_FRAMES` | face · check · max · wait · frames · 天球层换到新姿态 · tablet | `face window` 的有效性校验最多等多少帧（等天球层换到新姿态）。 |
+| 20554 | val | `FLIGHT_SAVE_INTERVAL_SECONDS` | flight · save · interval · seconds · 游戏秒 · tablet | 飞行存档的周期写盘间隔（游戏秒）。 |
+| 20564 | val | `RESTORE_DOCKED_TIMEOUT_SECONDS` | restore · docked · timeout · seconds · 游戏秒 · tablet | 停靠状态恢复的最长等待（游戏秒，`P4-D6d-2`）。 |
+| 20573 | val | `PORTAL_STANDING_EYE_HEIGHT_M` | portal · standing · eye · height · tablet | "站在传送门里"判定用的站立眼高（米）。 |
+| 20582 | val | `PORTHOLE_SAVE_INTERVAL_SECONDS` | porthole · save · interval · seconds · 舷窗布置落盘节流 · tablet | 舷窗布置落盘节流（秒）。 |
+| 20590 | val | `PORTHOLE_WALL_ANCHOR_MARGIN_M` | porthole · wall · anchor · margin · tablet | 换墙时重心距墙边的最小留白（米）。 |
+| 20599 | val | `FLIGHT_SAVE_MAX_SYSTEM_DISTANCE_AU` | flight · save · max · system · distance · 写进存档 · 系内船位 · tablet | 写进存档的"系内船位"上限（AU）：1 ly ≈ 63 241 AU。 |
+| 20607 | val | `FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS` | flight · save · lock · retry · timeout · seconds · tablet | 补锁的超时（秒）：星表还没解析到存档里的目标时，最多等这么久。 |
+| 20615 | val | `LEVEL_ATTITUDE_TAU_SECONDS` | level · attitude · tau · seconds · 自动接近 · 摆平姿态 · 间常数 · tablet | 自动接近时"摆平姿态"的时间常数（秒）。 |
+| 20623 | val | `DEGENERATE_DISTANCE_AU` | degenerate · distance · tablet | 自动下降的退化判据（AU）：船位与天体中心距离小于它时不推进。 |
+| 20631 | val | `AUTOPILOT_CRUISE_LEVER` | autopilot · cruise · lever · tablet | 航线导航的巡航杆位（`0..1`）。 |
+| 20640 | val | `WAYPOINT_SUPERCRUISE_SHELL_MULTIPLE` | waypoint · supercruise · shell · multiple · 接近壳距 · tablet | 导航控制器把档位从超巡切到亚光速的距离倍数：`2.0 × 接近壳距`。 |
+| 20651 | val | `WAYPOINT_ARRIVAL_SHELL_TOLERANCE` | waypoint · arrival · shell · tolerance · 余量 · 比例 · 船心距 · 壳距 · tablet | 到达判据的接近壳**余量**（比例）：船心距 ≤ `壳距 × (1 + 该值)` 就交接给地表接近。 |
+| 20658 | val | `WAYPOINT_STEER_LOG_INTERVAL_NANOS` | waypoint · steer · log · interval · nanos · 纳秒 · tablet | 航线导航读数日志的间隔（纳秒）：1 Hz。 |
+| 20666 | val | `WAYPOINT_ALIGN_LOG_INTERVAL_NANOS` | waypoint · align · log · interval · nanos · 纳秒 · tablet | 落点对准日志的间隔（纳秒）：1 Hz。 |
+| 20675 | val | `ALIGN_CEILING_SHELL_FRACTION` | align · ceiling · shell · fraction · 接近壳高度 · 比例 · tablet | 对准爬升的高度上限相对"接近壳高度"的比例：0.9。 |
+| 20683 | val | `NAV_PROBE_LOG_INTERVAL_NANOS` | nav · probe · log · interval · nanos · 导航球目标光点 · 纳秒 · tablet | 导航球目标光点 / 准星坐标采样的间隔（纳秒）：1 Hz。 |
+| 20691 | val | `TRACE_GALAXY_LIST_LIMIT` | trace · galaxy · list · limit · 追踪日志里 · 虚空星系层 · tablet | 追踪日志里"虚空星系层"名单最多列几颗。 |
+| 20699 | val | `DOCKED_COMPOSITION_STEP_DEG` | docked · composition · step · deg · tablet | 停靠构图重建的包络半角步长（度）。 |
+| 20709 | val | `DOCKED_COMPOSITION_COOLDOWN_SECONDS` | docked · composition · cooldown · seconds · tablet | 停靠构图重建的最小间隔（秒）：4 次/秒。 |
+| 20718 | val | `HUD_PANEL_REDRAW_INTERVAL_NANOS` | hud · panel · redraw · interval · nanos · 纳秒 · tablet | HUD 面板内容的重画间隔（纳秒）：4 Hz。 |
+| 20721 | val | `NANOS_PER_MILLISECOND` | nanos · per · millisecond · 纳秒 · 毫秒 · tablet | 纳秒 / 毫秒。 |
+| 20729 | val | `DEMO_FLASH_HOLD_SECONDS` | demo · flash · hold · seconds · 演示秒 · tablet | 逼近演示里白闪峰值的停留时长（演示秒）。 |
+| 20736 | val | `DEMO_FLASH_FADE_SECONDS` | demo · flash · fade · seconds · 演示秒 · tablet | 逼近演示里白闪的淡出时长（演示秒）。 |
+| 20739 | val | `MINIMUM_DIRECTION_LENGTH_SQUARED` | minimum · direction · length · squared · 方向退化判据 · 退回正前方 · tablet | 方向退化判据（米²）：平方长度小于它就不信这条视线，退回正前方。 |
+| 20747 | val | `MINIMUM_DIRECTION_LENGTH` | minimum · direction · length · 存档里 · 方向 · 判据 · 单位向量长度 · tablet | 存档里"方向可用"的判据（单位向量长度）：0.01。 |
+| 20755 | val | `MINIMUM_FORWARD_LENGTH_SQUARED` | minimum · forward · length · squared · 透镜船头 · 判据 · 单位向量平方长度 · tablet | 「透镜船头可用」的判据（单位向量平方长度）。 |
+| 20763 | val | `DEMO_SKY_GALAXY_ID` | demo · sky · galaxy · tablet | `galaxy sky` 不指定星系时用的演示 id。 |
+| 20775 | val | `STARTUP_HEAVY_BUDGET_MS` | startup · heavy · budget · 启动期单帧 · 延后重活 · 预算 · 毫秒 · tablet | 启动期单帧"可延后重活"的预算（毫秒）。 |
+| 20784 | val | `PROCEDURAL_SKY_POLE_TILT_DEGREES` | procedural · sky · pole · tilt · degrees · 滚转 · tablet | 程序化天图的盘面倾角 / 滚转（度）。 |
+| 20787 | val | `PROCEDURAL_SKY_POLE_ROLL_DEGREES` | procedural · sky · pole · roll · degrees · tablet | 程序化天图的滚转（度）；见 [PROCEDURAL_SKY_POLE_TILT_DEGREES]。 |
+| 20795 | val | `HUD_AUTOCOLLAPSE_SECONDS` | hud · autocollapse · seconds · tablet | 视线离开四块面板多久自动收起（秒）。 |
+| 20798 | val | `HUD_AZIMUTH_DEAD_ZONE_DEGREES` | hud · azimuth · dead · zone · degrees · 避免姿态微颤 · tablet | 拖动整组方位的死区（度）：小于它的变化不写状态，避免姿态微颤。 |
+| 20807 | val | `HUD_HUB_DRAG_ELEVATION_LIMIT_DEGREES` | hud · hub · drag · elevation · limit · degrees · tablet | 抓取期间球能跟到多高的仰角上限（度，正负对称）。 |
+| 20810 | val | `NANOS_TO_SECONDS` | nanos · seconds · 纳秒 · tablet | 纳秒 → 秒。 |
+| 20813 | val | `HUD_PANEL_ENTITY_PREFIX` | hud · panel · entity · prefix · 面接槽位名 · 日志里唯一标识 · tablet | 四块面板实体的名字前缀，后面接槽位名（日志里唯一标识）。 |
+| 20816 | val | `HUD_HUB_ENTITY_NAME` | hud · hub · entity · name · 实体名 · tablet | 中央那颗球（整组旋转把手）的实体名。 |
+| 20819 | val | `HUD_ICON_ENTITY_NAME` | hud · icon · entity · name · tablet | 收起态图标的实体名。 |
+| 20822 | val | `HUD_CURSOR_ENTITY_NAME` | hud · cursor · entity · name · tablet | 手柄指向光标的实体名。 |
+| 20825 | val | `HUD_EDGE_LINE_ENTITY_PREFIX` | hud · edge · line · entity · prefix · 面板外侧 · 门框 · 面接槽位名 · tablet | 面板外侧"门框"竖线实体名的前缀，后面接槽位名。 |
+| 20834 | val | `NAV_ANCHOR_DEFAULT_FORWARD_M` | nav · anchor · default · forward · tablet | 标定物的默认前向距离（米）。 |
+| 20842 | val | `NAV_ANCHOR_DEFAULT_BELOW_EYE_M` | nav · anchor · default · below · eye · tablet | 标定物默认摆在眼高下方多少米。 |
+| 20850 | val | `CHART_MINIMUM_FORWARD_LENGTH_M` | chart · minimum · forward · length · tablet | 距离测试图的朝向下限（米）。 |
+| 20858 | val | `MAX_TARGET_MATCHES` | max · target · matches · 多列出多少条候选 · tablet | `target find` / `target lock` 最多列出多少条候选。 |
+| 20867 | val | `DEFAULT_MILLIMETER_TIER_ANGLE_RAD` | default · millimeter · tier · angle · rad · 像素张角 · 弧度 · tablet | `surface mm` 不给 `angle` 时用的像素张角（弧度）。 |
+| 20875 | val | `MILLIMETER_TIER_MAX_NORMAL_OFFSET_M` | millimeter · tier · max · normal · offset · 同值 · tablet | 薄壳法线让位的硬上限（米），与 [MillimeterTier.MAX_NORMAL_OFFSET_M] 同值。 |
+| 20883 | val | `CHART_DESIGN_HALF_SPAN_DEGREES` | chart · design · half · span · degrees · 大偏移 · 板半角 · tablet | 距离测试图设计布局的半幅（度）= 最大偏移 7° + 板半角 2°。 |
+| 20892 | val | `DEFAULT_DEPTH_CHART_DISTANCE_M` | default · depth · chart · distance · tablet | 深度图卡首次建件的默认距离（米）。 |
+| 20900 | val | `DEPTH_CHART_FILL_SHARE` | depth · chart · fill · share · 填充率 · tablet | 深度图卡对窗孔短边的**填充率**：0.85。 |
+| 20908 | val | `DEPTH_CHART_MIN_HALF_ANGLE_DEG` | depth · chart · min · half · angle · deg · tablet | 深度图卡每格半角的下限（度）：0.8。 |
+| 20916 | val | `DEPTH_CHART_MAX_HALF_ANGLE_DEG` | depth · chart · max · half · angle · deg · tablet | 深度图卡每格半角的上限（度）：6.4。 |
+| 20924 | val | `AIM_MIN_DISTANCE_M` | aim · min · distance · 目标点太近 · 方向没有意义 · 距离下限 · tablet | `nav aim` 认为"目标点太近、方向没有意义"的距离下限（米）。 |
+| 20927 | val | `HUD_PORTAL_GLOW_ENTITY_PREFIX` | hud · portal · glow · entity · prefix · tablet | 方形光效实体名的前缀，后面接槽位名与序号。 |
+| 20935 | val | `EYE_SAMPLE_INTERVAL_NANOS` | eye · sample · interval · nanos · 眼睛位置采样间隔 · 纳秒 · 历史 · 常量仅留兼容 · tablet | 眼睛位置采样间隔（纳秒）：历史 10 Hz；2026-11-03 起跟死每帧读，常量仅留兼容。 |
+| 20938 | val | `EYE_LOG_VERBOSE_LIMIT` | eye · log · verbose · limit · 次一条 · tablet | 眼位日志前几次逐条打（之后每 [EYE_LOG_EVERY] 次一条，避免走动时刷屏）。 |
+| 20941 | val | `EYE_LOG_EVERY` | eye · log · every · tablet | 眼位日志的抽样间隔。 |
+| 20951 | val | `STAR_DUST_LOG_INTERVAL_SECONDS` | star · dust · log · interval · seconds · 星尘状态日志间隔 · tablet | 星尘状态日志间隔（秒）。 |
+| 20959 | val | `RESIDUAL_AXIS_OMEGA_EPSILON` | residual · axis · omega · epsilon · 残转轴取证 · 不打印点积 · tablet | 残转轴取证：船体角速度低于此值（rad/s）视为静止，不打印点积。 |
+| 20966 | val | `RESIDUAL_AXIS_LENGTH_SQ_EPSILON` | residual · axis · length · epsilon · 残转轴 · 点积判据不适 · tablet | 残转轴 / 期望轴模长平方低于此值视为零向量（点积判据不适用）。 |
+| 20974 | val | `METERS_PER_AU` | meters · per · 天文单位 · 多少米 · tablet | 1 天文单位 = 多少米。 |
+| 20983 | val | `NEAR_SURFACE_READOUT_M` | near · surface · readout · 离地 · 读数上限 · 离平均球面 · tablet | `target angle` 的「离地」读数上限（米，离平均球面）。 |
+| 20993 | val | `TABLET_PARKED_POSITION_M` | tablet · parked · position · 平板 · 收到视野 · 坐标 | 平板被"收到视野外"时背板所在的 Stage 坐标（米）。 |
+| 21001 | val | `INPUT_LOG_INTERVAL_SECONDS` | input · log · interval · seconds · tablet | 操作面输入日志的间隔（秒）。 |
+| 21009 | val | `HMD_TRACKING_LOG_INTERVAL_S` | hmd · tracking · log · interval · tablet | 头姿调试日志的间隔（秒）。 |
+| 21017 | val | `WARP_COUNTDOWN_LOG_INTERVAL_SECONDS` | warp · countdown · log · interval · seconds · tablet | 跃迁倒计时日志的间隔（秒）。 |
+| 21024 | val | `INPUT_LOG_CHANGE_THRESHOLD` | input · log · change · threshold · tablet | 边沿触发的阈值：任一轴变化超过这个量就立刻记一行。 |
+| 21041 | val | `APPROACH_DEMO_WAIT` | approach · demo · wait · 状态机阶段 · tablet | [DEBUG_APPROACH_DEMO] 的状态机阶段。 |
+| 21044 | val | `APPROACH_DEMO_HOLD_FAR` | approach · demo · hold · far · 远点保持阶段 · tablet | 远点保持阶段。 |
+| 21047 | val | `APPROACH_DEMO_WATCH` | approach · demo · watch · 抵近进行 · 按间隔打读数 · tablet | 抵近进行中（按间隔打读数）。 |
+| 21050 | val | `APPROACH_DEMO_DONE` | approach · demo · done · 演示结束 · tablet | 演示结束。 |
+| 21053 | val | `APPROACH_DEMO_DELAY_SECONDS` | approach · demo · delay · seconds · 星空演示错开 · tablet | 开场多少秒后开始演示：与星空演示错开，避免两批日志混在一起。 |
+| 21056 | val | `APPROACH_DEMO_FAR_HOLD_SECONDS` | approach · demo · far · hold · seconds · 远点保持多久 · 半角 · tablet | 远点保持多久（秒）：足以让日志里出现一次"距≈286 m、半角≈0.7°"。 |
+| 21064 | val | `APPROACH_DEMO_LOG_INTERVAL_SECONDS` | approach · demo · log · interval · seconds · 读数间隔 · tablet | 读数间隔（秒）。 |
+| 21066 | val | `TAG_EDITOR_HOST` | tag · editor · host · tablet |  |
+| 21077 | val | `TERRAIN_PROBE_POINTS` | terrain · probe · points · 探针点 · 地形途径 · 名字 · 纬度 · 经度 · tablet | 地形途径的**探针点**：`(名字, 纬度°, 经度°)`。 |
+| 21091 | val | `ALBEDO_PROBE_FOOTPRINT_M` | albedo · probe · footprint · 地形颜色 · tablet | `[地形颜色]` 探针的采样足迹（米）。 |
+| 21104 | val | `TERRAIN_CHUNK_SHADER_PATH` | terrain · chunk · shader · path · 切片 · 组合根开关 · 全路径 · tablet | 切片 F 组合根开关：T3 地形块的片元着色器材质路径（bundle 内全路径）。 |
 
 ### `SettingsAppScreen.kt`
 
@@ -13975,13 +14824,13 @@
 | 326 | fun | `SurfaceBandAssembly.shaderRequest` | shader · request · GPU 版参数 · 曲壳带准备 · 版参数 · SurfaceBandAssembly · tablet | 为 T2 曲壳带准备 **GPU 版参数**（`planetSurface.glsl`）。 |
 | 383 | fun | `SurfaceBandAssembly.withGasGiantSeaPalette` | with · gas · giant · sea · palette · 光谱海配方 · 气巨 · 冰巨 · 色板换成 · 光栅同一份 | 气巨 / 冰巨的 GPU 色板换成**光谱海配方**（与 CPU 光栅同一份）。 |
 | 411 | fun | `SurfaceBandAssembly.painter` | painter · SurfaceBandAssembly · tablet | 为 T2 曲壳带选一个地表着色器。 |
-| 479 | fun | `SurfaceBandAssembly.sunDirectionOf` | sun · direction · 天体固定系 · 单位向量 · SurfaceBandAssembly · tablet | T2 曲壳带的光源方向（**天体固定系**单位向量）。 |
-| 501 | fun | `SurfaceBandAssembly.bodyFrameOf` | body · frame · 天球系 · 天体固定系 · 映射 · 由到站船头决定 · SurfaceBandAssembly · tablet | 天球系 → 天体固定系 的映射（由到站船头决定）。 |
-| 510 | fun | `SurfaceBandAssembly.sunFacingText` | sun · facing · text · 一行 · 光向 · 视线 · 读数 · 按日面 · 晨昏线 · 夜面分档 | 一行"光向·视线"读数：太阳方向与视线方向夹角的余弦，按日面 / 晨昏线 / 夜面分档。 |
-| 532 | fun | `SurfaceBandAssembly.ensureAtmosphereDome` | ensure · atmosphere · dome · 整个会话只建一次 · 惰性 · SurfaceBandAssembly · tablet | 地面天空穹顶的网格模型（**整个会话只建一次**，惰性）。 |
-| 556 | fun | `SurfaceBandAssembly.ensureCloudDome` | ensure · cloud · dome · 按 (种子, 云量, 落点格) 缓存，会话内复用 · 阶段 · 模拟器版 · 种子 · 云量 · 落点格 · 缓存 | 地面天空云穹顶的网格模型（阶段 1.3 模拟器版）：**按 (种子, 云量, 落点格) 缓存，会话内复用**。 |
-| 595 | fun | `SurfaceBandAssembly.ensureCloudPuffs` | ensure · cloud · puffs · 云团粒子层 · 地面天空 · 网格模型 · 方块 · SurfaceBandAssembly · tablet | 地面天空**云团粒子层**的网格模型：软边的四边形云片，补上穹顶顶点插值造成的"方块"边。 |
-| 619 | fun | `SurfaceBandAssembly.cloudDomeAnchorKey` | cloud · dome · anchor · key · 落点格 · 云穹顶缓存键里 · 锚点方向量化到约 · 格子 · 火星上约 · SurfaceBandAssembly | 云穹顶缓存键里的**落点格**：把锚点方向量化到约 1.8° 的格子（火星上约 106 km）。 |
+| 484 | fun | `SurfaceBandAssembly.sunDirectionOf` | sun · direction · 天体固定系 · 单位向量 · SurfaceBandAssembly · tablet | T2 曲壳带的光源方向（**天体固定系**单位向量）。 |
+| 506 | fun | `SurfaceBandAssembly.bodyFrameOf` | body · frame · 天球系 · 天体固定系 · 映射 · 由到站船头决定 · SurfaceBandAssembly · tablet | 天球系 → 天体固定系 的映射（由到站船头决定）。 |
+| 515 | fun | `SurfaceBandAssembly.sunFacingText` | sun · facing · text · 一行 · 光向 · 视线 · 读数 · 按日面 · 晨昏线 · 夜面分档 | 一行"光向·视线"读数：太阳方向与视线方向夹角的余弦，按日面 / 晨昏线 / 夜面分档。 |
+| 537 | fun | `SurfaceBandAssembly.ensureAtmosphereDome` | ensure · atmosphere · dome · 整个会话只建一次 · 惰性 · SurfaceBandAssembly · tablet | 地面天空穹顶的网格模型（**整个会话只建一次**，惰性）。 |
+| 561 | fun | `SurfaceBandAssembly.ensureCloudDome` | ensure · cloud · dome · 按 (种子, 云量, 落点格) 缓存，会话内复用 · 阶段 · 模拟器版 · 种子 · 云量 · 落点格 · 缓存 | 地面天空云穹顶的网格模型（阶段 1.3 模拟器版）：**按 (种子, 云量, 落点格) 缓存，会话内复用**。 |
+| 600 | fun | `SurfaceBandAssembly.ensureCloudPuffs` | ensure · cloud · puffs · 云团粒子层 · 地面天空 · 网格模型 · 方块 · SurfaceBandAssembly · tablet | 地面天空**云团粒子层**的网格模型：软边的四边形云片，补上穹顶顶点插值造成的"方块"边。 |
+| 624 | fun | `SurfaceBandAssembly.cloudDomeAnchorKey` | cloud · dome · anchor · key · 落点格 · 云穹顶缓存键里 · 锚点方向量化到约 · 格子 · 火星上约 · SurfaceBandAssembly | 云穹顶缓存键里的**落点格**：把锚点方向量化到约 1.8° 的格子（火星上约 106 km）。 |
 
 ### `SurfaceBandGeometry.kt`
 
@@ -13991,14 +14840,16 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 30 | class | `SurfaceBandGeometry` | surface · band · geometry · 近域分带几何 · 方向 · 物理半角 · tablet | 当前生效的**近域分带几何**：眼到天体的距离、方向、物理半角。 |
-| 31 | val | `body` | body · tablet |  |
-| 32 | val | `planet` | planet · tablet |  |
-| 34 | val | `moon` | moon · 卫星 · 互斥 · 两者 · 心天体 · tablet | 卫星；与 [planet] 互斥（两者都为 `null` = 中心天体） |
-| 35 | val | `radiusAu` | radius · tablet |  |
-| 36 | val | `distanceAu` | distance · tablet |  |
-| 37 | val | `centerDirection` | center · direction · tablet |  |
-| 38 | val | `outwardDirectionUnit` | outward · direction · unit · tablet |  |
+| 33 | class | `SurfaceBandGeometry` | surface · band · geometry · 近域分带几何 · 方向 · 物理半角 · tablet | 当前生效的**近域分带几何**：眼到天体的距离、方向、物理半角。 |
+| 34 | val | `body` | body · tablet |  |
+| 35 | val | `planet` | planet · tablet |  |
+| 37 | val | `moon` | moon · 卫星 · 互斥 · 两者 · 心天体 · tablet | 卫星；与 [planet] 互斥（两者都为 `null` = 中心天体） |
+| 38 | val | `radiusAu` | radius · tablet |  |
+| 39 | val | `distanceAu` | distance · tablet |  |
+| 40 | val | `centerDirection` | center · direction · tablet |  |
+| 41 | val | `outwardDirectionUnit` | outward · direction · unit · tablet |  |
+| 42 | val | `contactHeightM` | contact · height · tablet |  |
+| 78 | fun | `SurfaceBandGeometry.withContactHeightM` | with · contact · height · 余字段不变 · SurfaceBandGeometry · tablet | 复制一份并写入脚下接触面高度；其余字段不变。 |
 
 ### `TabletAttachmentProbe.kt`
 
@@ -14284,7 +15135,7 @@
 | 63 | fun | `pixelDiffStat` | pixel · diff · stat · 逐通道最大差 · 统计 · testing | 两张同尺寸窗面图像的**逐通道最大差**统计（A/B 用）。 |
 | 87 | fun | `channelStatsOf` | channel · stats · 逐通道取值范围 · 统计命中像素 · testing | 逐通道取值范围（只统计命中像素），用来判断"细节是不是被压成一条平线"。 |
 
-## `trace`（2 文件 · 15 声明）
+## `trace`（6 文件 · 40 声明）
 
 ### `FlightTrace.kt`
 
@@ -14295,19 +15146,58 @@
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
 | 47 | object | `FlightTrace` | flight · trace · 唯一开关与出口 · 飞行追踪日志 | 飞行追踪日志的**唯一开关与出口**。 |
-| 97 | fun | `FlightTrace.setEnabled` | set · enabled · 打开 · 关闭通道 · FlightTrace · trace | 打开 / 关闭通道。 |
-| 111 | fun | `FlightTrace.resetCounters` | reset · counters · 不改变开关 · FlightTrace · trace | 清空计数与会话时钟（不改变开关）。 |
-| 123 | fun | `FlightTrace.mark` | mark · 不写日志 · FlightTrace · trace | 给某个事件计数（不写日志）。 |
-| 129 | fun | `FlightTrace.emit` | emit · 探针请 · FlightTrace · trace | 写一行已经格式化好的消息（内部用；探针请用 [event] / [line]）。 |
-| 141 | fun | `FlightTrace.event` | event · 带计数 · 记一个 · 事件 · FlightTrace · trace | 记一个**带计数**的事件。 |
-| 152 | fun | `FlightTrace.line` | line · 不计数 · 记一行 · 过程日志 · 倒计 · FlightTrace · trace | 记一行**不计数**的过程日志（倒计时、转向读数等高频信息）。 |
-| 158 | fun | `FlightTrace.counterOf` | counter · 没记过 · FlightTrace · trace | 某个计数键的当前值；没记过为 0。 |
-| 161 | fun | `FlightTrace.elapsedSeconds` | elapsed · seconds · FlightTrace · trace | 当前会话已经过的秒数（关掉时也会继续走，便于"开之前跑了多久"）。 |
-| 167 | fun | `FlightTrace.summaryLine` | summary · line · 跃迁相位 · 航点降档 · 换挡 · 天空球切换 · 换天提交 · FlightTrace · trace | 非零计数的一行汇总，例如： * `跃迁相位=4 航点降档=2 换挡=9 天空球切换=3 换天提交=2`. |
-| 177 | fun | `FlightTrace.statusLine` | status · line · 整行回执 · FlightTrace · trace | `log status` 的整行回执。 |
-| 183 | fun | `FlightTrace.emitDirect` | emit · direct · 不受 · 开始 · 结束 · FlightTrace · trace | 不受 [enabled] 门控的直接输出：只给开关自身的"开始 / 结束"用。 |
-| 189 | fun | `FlightTrace.formatSeconds` | format · seconds · FlightTrace · trace |  |
-| 200 | class | `TraceChannel` | trace · channel · 追踪通道 | 追踪通道。 |
+| 124 | fun | `FlightTrace.setEnabled` | set · enabled · 打开 · 关闭通道 · FlightTrace · trace | 打开 / 关闭通道。 |
+| 139 | fun | `FlightTrace.resetCounters` | reset · counters · 清空计数 · 不改变开关 · 不改通道掩码 · FlightTrace · trace | 清空计数、节流游标与会话时钟（不改变开关，也不改通道掩码）。 |
+| 153 | fun | `FlightTrace.setChannels` | set · channels · 设置通道掩码 · FlightTrace · trace | 设置通道掩码。 |
+| 160 | fun | `FlightTrace.isChannelEnabled` | channel · enabled · 通道掩码共同决定 · FlightTrace · trace | 某通道当前是否会输出（受 [enabled] 与通道掩码共同决定）。 |
+| 167 | fun | `FlightTrace.channelsLine` | channels · line · 全部 · FlightTrace · trace | 通道掩码的可读描述（`全部` 或逗号分隔的标签）。 |
+| 178 | fun | `FlightTrace.mark` | mark · 不写日志 · FlightTrace · trace | 给某个事件计数（不写日志）。 |
+| 184 | fun | `FlightTrace.emit` | emit · 探针请 · FlightTrace · trace | 写一行已经格式化好的消息（内部用；探针请用 [event] / [line] / [flow]）。 |
+| 196 | fun | `FlightTrace.event` | event · 带计数 · 记一个 · 事件 · FlightTrace · trace | 记一个**带计数**的事件。 |
+| 207 | fun | `FlightTrace.line` | line · 不计数 · 记一行 · 过程日志 · 倒计 · FlightTrace · trace | 记一行**不计数**的过程日志（倒计时、转向读数等高频信息）。 |
+| 230 | fun | `FlightTrace.flow` | flow · 全流程阶段 · 记一行 · 日志 · 通道 · 机器可读 · FlightTrace · trace | 记一行**全流程阶段**日志（`FLOW` 通道，机器可读）。 |
+| 242 | fun | `FlightTrace.emitFlow` | emit · flow · 出口 · FlightTrace · trace | [flow] 的出口（`inline` 调用方无法直接碰私有时序，故单独一个公开函数）。 |
+| 257 | fun | `FlightTrace.gate` | gate · 闸门判定 · 记一行 · 通道 · 接管门 · 地板 · 输入闸 · FlightTrace · trace | 记一行**闸门判定**（`GATE` 通道）：接管门 / 地板 / 输入闸 / 停靠锁这一类的"放行还是拒绝"。 |
+| 282 | fun | `FlightTrace.gateThrottled` | gate · throttled · 节流版 · 同一个 · 输出一次 · FlightTrace · trace | 节流版 [gate]：同一个 [key] 在 [intervalSeconds] 内只输出一次。 |
+| 310 | fun | `FlightTrace.lineThrottled` | line · throttled · 节流写一行 · 同一个 · 输出一次 · FlightTrace · trace | 节流写一行：同一个 [key] 在 [intervalSeconds] 内只输出一次。 |
+| 327 | fun | `FlightTrace.passThrottle` | pass · throttle · 节流判据 · 公开入口 · FlightTrace · trace | 节流判据（[lineThrottled] 的公开入口，供 `inline` 调用）。 |
+| 337 | fun | `FlightTrace.counterOf` | counter · 没记过 · FlightTrace · trace | 某个计数键的当前值；没记过为 0。 |
+| 340 | fun | `FlightTrace.elapsedSeconds` | elapsed · seconds · FlightTrace · trace | 当前会话已经过的秒数（关掉时也会继续走，便于"开之前跑了多久"）。 |
+| 346 | fun | `FlightTrace.summaryLine` | summary · line · 跃迁相位 · 航点降档 · 换挡 · 天空球切换 · 换天提交 · FlightTrace · trace | 非零计数的一行汇总，例如： * `跃迁相位=4 航点降档=2 换挡=9 天空球切换=3 换天提交=2`. |
+| 356 | fun | `FlightTrace.statusLine` | status · line · 整行回执 · FlightTrace · trace | `log status` 的整行回执。 |
+| 363 | fun | `FlightTrace.emitDirect` | emit · direct · 不受 · 开始 · 结束 · FlightTrace · trace | 不受 [enabled] 门控的直接输出：只给开关自身的"开始 / 结束"用。 |
+| 369 | fun | `FlightTrace.formatSeconds` | format · seconds · FlightTrace · trace |  |
+| 380 | class | `TraceChannel` | trace · channel · 追踪通道 | 追踪通道。 |
+| 438 | object | `FlowLineFormat` | flow · line · format · 人读日志 · 一次 · 事件 · trace | 一次 `FLOW` 事件在**人读日志**里的样子（单测与文档共用这一份口径）。 |
+| 448 | fun | `FlowLineFormat.format` | format · 拼一行 · 正文 · 不含 · FlowLineFormat · trace | 拼一行 `FLOW` 正文（不含 `[FLOW]` 前缀与时间）。 |
+
+### `FlowStage.kt`
+
+`app/src/main/java/com/spacetraveler/trace/FlowStage.kt`
+
+> 全流程阶段令牌**：把「跃迁 → 抵达 → 降落 → 起飞」拆成一组稳定、可检索、可排序的英文键。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 30 | class | `FlowStage` | flow · stage · 全流程阶段令牌 · 跃迁 · 抵达 · 降落 · 起飞 · 拆成一组稳定 · 检索 · trace | 全流程阶段令牌**：把「跃迁 → 抵达 → 降落 → 起飞」拆成一组稳定、可检索、可排序的英文键。 |
+| 32 | val | `token` | token · 日志里 · 英文大写 · 划线 · trace | 日志里 `stage=` 后面的稳定令牌（英文大写、下划线）。 |
+| 34 | val | `labelZh` | label · 报错里 · 不进机器判据 · trace | 给人看的中文名（只出现在汇总 / 报错里，不进机器判据）。 |
+| 36 | val | `order` | order · 流程先后序号 · 同一趟里单调不减 · trace | 流程先后序号（同一趟里单调不减；重复回到更早的段属于合法回退）。 |
+| 115 | fun | `byToken` | token · 按令牌反查 · 未知令牌返回 · 脚本 · 日志解析 · 不抛异常 · trace | 按令牌反查；未知令牌返回 `null`（脚本 / 日志解析用，不抛异常）。 |
+
+### `FlowWatchdog.kt`
+
+`app/src/main/java/com/spacetraveler/trace/FlowWatchdog.kt`
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 47 | class | `FlowWatchdog` | flow · watchdog · 全流程卡滞看门狗 · 报告一次 · trace | 全流程卡滞看门狗**：某一段阶段停留超过该段的正常上限时，报告一次。 |
+| 49 | val | `limits` | limits · 阶段 · trace | 阶段 → 该段允许的最长停留秒数；不在表里的阶段不监控。 |
+| 51 | val | `unmonitoredSteps` | unmonitored · steps · trace | 不判卡滞的动作令牌（无界等待与终态），见 [UNMONITORED_STEPS]。 |
+| 62 | class | `FlowWatchdog.Stall` | stall · 一次卡滞报告 · FlowWatchdog · trace | 一次卡滞报告。 |
+| 90 | fun | `FlowWatchdog.note` | note · 登记一次阶段事件 · FlowWatchdog · trace | 登记一次阶段事件。 |
+| 111 | fun | `FlowWatchdog.tick` | tick · 推进一次判定 · FlowWatchdog · trace | 推进一次判定。 |
+| 126 | fun | `FlowWatchdog.reset` | reset · 换天体 · 清空流程 · FlowWatchdog · trace | 忘掉当前阶段（换天体 / 清空流程 / 重新开始取证时调用）。 |
 
 ### `TraceCounters.kt`
 
@@ -14319,7 +15209,27 @@
 | --- | --- | --- | --- | --- |
 | 17 | object | `TraceCounters` | trace · counters · 会被计数 · 飞行追踪日志里 · 计数 · 事件键 | 飞行追踪日志里**会被计数**的事件键。 |
 
-## `universe`（158 文件 · 1361 声明）
+### `FlightTraceThrottleTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/trace/FlightTraceThrottleTest.kt`
+
+> 节流判据 [FlightTrace.passThrottle] 的回归锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 21 | class | `FlightTraceThrottleTest` | flight · trace · throttle · test · 节流判据 · 回归锁 | 节流判据 [FlightTrace.passThrottle] 的回归锁。 |
+
+### `FlowWatchdogTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/trace/FlowWatchdogTest.kt`
+
+> 全流程卡滞看门狗**的判定锁。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 23 | class | `FlowWatchdogTest` | flow · watchdog · test · 全流程卡滞看门狗 · 判定锁 · trace | 全流程卡滞看门狗**的判定锁。 |
+
+## `universe`（177 文件 · 1574 声明）
 
 ### `GalaxyDepartureRig.kt`
 
@@ -14522,17 +15432,17 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 38 | class | `GalaxyModelView` | galaxy · model · view · 两版合一 · 星系贴脸模型 · 着色器 · universe | 星系贴脸模型的**两版合一**：星点那一半恒走 CPU，底盘那一半可走 CPU 或着色器。 |
-| 42 | val | `useShaderDisk` | use · shader · disk · 底盘走着色器 · 底盘走 · 贴片 · universe | `true` = 底盘走着色器；`false` = 底盘走 CPU 烘的 32² 贴片。 |
-| 86 | fun | `GalaxyModelView.show` | show · 覆盖 · 建出整件模型 · 一件 · GalaxyModelView · universe | 建出整件模型（**覆盖**之前那一件）。 |
-| 125 | fun | `GalaxyModelView.placeAt` | place · 模型摆到 · 某点 · GalaxyModelView · universe | 把模型摆到 Stage 某点，并让它正对观察者。 |
-| 133 | fun | `GalaxyModelView.setExposure` | set · exposure · 设置曝光倍率 · 逼近第 · GalaxyModelView · universe | 设置曝光倍率（逼近第 ③ 段的过曝回落）。 |
-| 140 | fun | `GalaxyModelView.setStretch` | set · stretch · 逼近第 · GalaxyModelView · universe | 设置沿视线方向的拉伸倍率（逼近第 ⑤ 段的拉线）。 |
-| 146 | fun | `GalaxyModelView.setVisible` | set · visible · 显示 · 隐藏 · 不释放资源 · GalaxyModelView · universe | 显示 / 隐藏（不释放资源）。 |
-| 153 | fun | `GalaxyModelView.ensureUniverseHosted` | ensure · universe · hosted · GalaxyModelView | 迁到当前的共享宇宙世界根下（幂等，每帧可调）。 |
-| 164 | fun | `GalaxyModelView.setDiskBlending` | set · disk · blending · 底盘 · 运行期改 · 混合方式 · 调试探针 · GalaxyModelView · universe | 运行期改**底盘**的混合方式（调试探针用；产品路径不改它）。 |
-| 172 | fun | `GalaxyModelView.setDiskDebugMode` | set · disk · debug · mode · 底盘 · 运行期改 · 端口 · 调试探针 · GalaxyModelView · universe | 运行期改**底盘**的 `debugMode` 端口（调试探针用）。 |
-| 175 | fun | `GalaxyModelView.close` | close · 释放整件资源 · GalaxyModelView · universe | 释放整件资源（幂等）。 |
+| 43 | class | `GalaxyModelView` | galaxy · model · view · 两版合一 · 星系贴脸模型 · 着色器 · universe | 星系贴脸模型的**两版合一**：星点那一半恒走 CPU，底盘那一半可走 CPU 或着色器。 |
+| 47 | val | `useShaderDisk` | use · shader · disk · 底盘走着色器 · 底盘走 · 贴片 · universe | `true` = 底盘走着色器；`false` = 底盘走 CPU 烘的 32² 贴片。 |
+| 91 | fun | `GalaxyModelView.show` | show · 覆盖 · 建出整件模型 · 一件 · GalaxyModelView · universe | 建出整件模型（**覆盖**之前那一件）。 |
+| 140 | fun | `GalaxyModelView.placeAt` | place · 模型摆到 · 某点 · GalaxyModelView · universe | 把模型摆到 Stage 某点，并让它正对观察者。 |
+| 150 | fun | `GalaxyModelView.setExposure` | set · exposure · 设置曝光倍率 · 逼近第 · GalaxyModelView · universe | 设置曝光倍率（逼近第 ③ 段的过曝回落）。 |
+| 157 | fun | `GalaxyModelView.setStretch` | set · stretch · 逼近第 · GalaxyModelView · universe | 设置沿视线方向的拉伸倍率（逼近第 ⑤ 段的拉线）。 |
+| 163 | fun | `GalaxyModelView.setVisible` | set · visible · 显示 · 隐藏 · 不释放资源 · GalaxyModelView · universe | 显示 / 隐藏（不释放资源）。 |
+| 170 | fun | `GalaxyModelView.ensureUniverseHosted` | ensure · universe · hosted · GalaxyModelView | 迁到当前的共享宇宙世界根下（幂等，每帧可调）。 |
+| 181 | fun | `GalaxyModelView.setDiskBlending` | set · disk · blending · 底盘 · 运行期改 · 混合方式 · 调试探针 · GalaxyModelView · universe | 运行期改**底盘**的混合方式（调试探针用；产品路径不改它）。 |
+| 189 | fun | `GalaxyModelView.setDiskDebugMode` | set · disk · debug · mode · 底盘 · 运行期改 · 端口 · 调试探针 · GalaxyModelView · universe | 运行期改**底盘**的 `debugMode` 端口（调试探针用）。 |
+| 192 | fun | `GalaxyModelView.close` | close · 释放整件资源 · GalaxyModelView · universe | 释放整件资源（幂等）。 |
 
 ### `ParticleProbe.kt`
 
@@ -14566,14 +15476,51 @@
 | 39 | class | `WarpApproachRig` | warp · approach · rig · 模型一侧 · 跃迁逼近 · universe | 跃迁逼近的**模型一侧**：把 [WarpApproachTimeline] 的每帧参数落成场景里的一个实体。 |
 | 40 | val | `content` | content · universe |  |
 | 95 | fun | `WarpApproachRig.prepare` | prepare · WarpApproachRig · universe | 请求后台烘某个星系的底盘与点云（幂等，每帧调只花几次比较）。 |
-| 136 | fun | `WarpApproachRig.advance` | advance · 推进一帧 · 模型摆到位 · WarpApproachRig · universe | 推进一帧：算出该画成什么样，并把模型摆到位。 |
-| 195 | fun | `WarpApproachRig.holdDocked` | hold · docked · 停靠保持 · 模型摆 · 整个盘面正好占 · 张角 · WarpApproachRig · universe | 停靠保持**：把模型摆在"整个盘面正好占 [halfAngleDeg] 张角"的距离上并保持可见。 |
-| 226 | fun | `WarpApproachRig.close` | close · WarpApproachRig · universe | 释放模型与烘焙线程（幂等）。 |
-| 242 | fun | `WarpApproachRig.clearVisible` | clear · visible · 不释放资源 · 拉伸 · WarpApproachRig · universe | 隐藏模型并复位曝光 / 拉伸（**不释放资源**）。 |
-| 255 | fun | `WarpApproachRig.bake` | bake · 台烘一次 · 底盘 · 点云 · WarpApproachRig · universe | 后台烘一次：底盘 + 点云。 |
-| 264 | fun | `WarpApproachRig.takeBakeIfReady` | take · bake · ready · 立刻 · 建件 · WarpApproachRig · universe | 后台结果到了就**立刻**建件（趁光斑还盖着）。 |
-| 283 | fun | `WarpApproachRig.logStageChange` | log · stage · change · 模型显现 · 剩余 · WarpApproachRig · universe | 段变化时打一行（`WARP-APPROACH: 段 → 模型显现（剩余 2.40 s）`）。 |
-| 300 | fun | `WarpApproachRig.normalizeOrForward` | normalize · forward · 视线退化 · 零向量 · 退回 · 正前方 · 避免归一化出 · WarpApproachRig · universe | 视线退化（零向量 / NaN）时退回 Stage 正前方，避免归一化出 NaN。 |
+| 140 | fun | `WarpApproachRig.advance` | advance · 推进一帧 · 模型摆到位 · WarpApproachRig · universe | 推进一帧：算出该画成什么样，并把模型摆到位。 |
+| 199 | fun | `WarpApproachRig.holdDocked` | hold · docked · 停靠保持 · 模型摆 · 整个盘面正好占 · 张角 · WarpApproachRig · universe | 停靠保持**：把模型摆在"整个盘面正好占 [halfAngleDeg] 张角"的距离上并保持可见。 |
+| 230 | fun | `WarpApproachRig.close` | close · WarpApproachRig · universe | 释放模型与烘焙线程（幂等）。 |
+| 256 | fun | `WarpApproachRig.clearVisible` | clear · visible · 模型：摘实体并释放它的网格 / 贴图 / 材质（ · 收掉 · 模型 · 贴图 · 材质 · 结束烘焙线程 · WarpApproachRig · universe | 收掉**模型：摘实体并释放它的网格 / 贴图 / 材质（**不**结束烘焙线程）。 |
+| 275 | fun | `WarpApproachRig.bake` | bake · 台烘一次 · 底盘 · 点云 · WarpApproachRig · universe | 后台烘一次：底盘 + 点云。 |
+| 284 | fun | `WarpApproachRig.takeBakeIfReady` | take · bake · ready · 立刻 · 建件 · WarpApproachRig · universe | 后台结果到了就**立刻**建件（趁光斑还盖着）。 |
+| 303 | fun | `WarpApproachRig.logStageChange` | log · stage · change · 模型显现 · 剩余 · WarpApproachRig · universe | 段变化时打一行（`WARP-APPROACH: 段 → 模型显现（剩余 2.40 s）`）。 |
+| 320 | fun | `WarpApproachRig.normalizeOrForward` | normalize · forward · 视线退化 · 零向量 · 退回 · 正前方 · 避免归一化出 · WarpApproachRig · universe | 视线退化（零向量 / NaN）时退回 Stage 正前方，避免归一化出 NaN。 |
+
+### `ArrivalAssembly.kt`
+
+`app/src/main/java/com/spacetraveler/universe/ArrivalAssembly.kt`
+
+> 装配窗口的**相位**（方案 `docs/design/render-target-tiers-and-leg-pac…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `AssemblyPhase` | assembly · phase · 相位 · 装配窗口 · 方案 · universe | 装配窗口的**相位**（方案 `docs/design/render-target-tiers-and-leg-pac… |
+| 35 | class | `AssemblyInput` | assembly · input · 不含任何平台类型 · 组合根 · universe | 装配窗口的一帧输入（组合根 / 泵每帧填一次，**不含任何平台类型**）。 |
+| 36 | val | `primaryId` | primary · universe |  |
+| 37 | val | `arrivalSecondsLeft` | arrival · seconds · left · universe |  |
+| 38 | val | `deltaSeconds` | delta · seconds · universe |  |
+| 39 | val | `targetTier` | target · tier · universe |  |
+| 40 | val | `lastDrawnTier` | last · drawn · tier · universe |  |
+| 41 | val | `entryTier` | entry · tier · universe |  |
+| 42 | val | `primaryBuildFailed` | primary · build · failed · universe |  |
+| 54 | class | `AssemblyOutput` | assembly · output · universe | 装配窗口的一帧输出。 |
+| 55 | val | `phase` | phase · universe |  |
+| 56 | val | `planId` | plan · universe |  |
+| 57 | val | `planTier` | plan · tier · universe |  |
+| 58 | val | `allowBuild` | allow · build · universe |  |
+| 59 | val | `logLines` | log · lines · universe |  |
+| 99 | class | `ArrivalAssembly` | arrival · assembly · 装配窗口状态机 · 方案 · universe | 装配窗口状态机**（方案 §16；纯 Kotlin，可 JVM 测）。 |
+| 149 | fun | `ArrivalAssembly.advance` | advance · 推进一帧 · ArrivalAssembly · universe | 推进一帧。 |
+| 184 | fun | `ArrivalAssembly.reset` | reset · 静默复位 · 未接线 · 不落日志 · 不保留锁 · ArrivalAssembly · universe | 静默复位（`render tiers off` / 未接线时用）：不落日志、不保留锁）。 |
+| 203 | fun | `ArrivalAssembly.open` | open · 开窗 · ArrivalAssembly · universe | 开窗（`reopen = true` 表示主目标变化导致的第二次开窗）。 |
+| 246 | fun | `ArrivalAssembly.maintain` | maintain · 窗口内维持 · 不改写计划 · ArrivalAssembly · universe | 窗口内维持：不改写计划，只在分类给出更低目标时抑制。 |
+| 283 | fun | `ArrivalAssembly.freeze` | freeze · 冻结 · 零改写 · ArrivalAssembly · universe | 冻结：锁为"上一帧已画层级"，之后零改写。 |
+| 311 | fun | `ArrivalAssembly.hold` | hold · 不建件 · ArrivalAssembly · universe | 冻结后的每一帧：计划恒等于锁值，不建件。 |
+| 321 | fun | `ArrivalAssembly.fallbackOnFailure` | fallback · failure · 建件失败 · ArrivalAssembly · universe | 建件失败：锁为"失败前的已画层级"，本段不再升（§16.6 ②）。 |
+| 347 | fun | `ArrivalAssembly.close` | close · 离开抵达表演 · 落一行 · 结束 · 回到 · ArrivalAssembly · universe | 离开抵达表演：落一行"结束"，回到 `CLOSED`。 |
+| 393 | fun | `ArrivalAssembly.withLines` | with · lines · ArrivalAssembly · universe | 把本帧的换件日志并进状态转移的输出。 |
+| 397 | fun | `ArrivalAssembly.freezeThresholdSeconds` | freeze · threshold · seconds · 冻结线 · 计划 · 屏幕差一帧 · ArrivalAssembly · universe | 冻结线：`2 s + max(dt, 0.1 s)`（计划 → 屏幕差一帧，§16.3）。 |
+| 407 | fun | `ArrivalAssembly.detectSwapAndBelowEntry` | detect · swap · and · below · entry · 实际画出 · 换件 · 检测 · 层级 · 不看计划 | 换件与"低于入场级别"的检测（看**实际画出**的层级，不看计划）。 |
+| 432 | fun | `ArrivalAssembly.belowEntryGap` | below · entry · gap · 缺陷诊断 · 没低 · ArrivalAssembly · universe | 已画层级低于入场级别的一行读数（P2 缺陷诊断）；没低时为 `null`。 |
 
 ### `ArrivalBodyPreload.kt`
 
@@ -14815,18 +15762,21 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 36 | class | `CenterBodySurface` | center · body · surface · 中心天体 · 一个行星系 · 心天体 · 恒星 · 子星 · 黑洞 · universe | 一个行星系**中心天体**（恒星 / 中子星 / 黑洞）在窗外该长什么样。 |
-| 37 | val | `style` | style · universe |  |
-| 38 | val | `appearance` | appearance · universe |  |
-| 39 | val | `glowColor` | glow · color · universe |  |
-| 40 | val | `prominencesVisible` | prominences · visible · universe |  |
-| 44 | fun | `CenterBodySurface.describe` | describe · 一行说明 · 写进抵达日志 · CenterBodySurface · universe | 一行说明，写进抵达日志：换了一种天体时能立刻看出表面为什么变了。 |
-| 54 | class | `CenterBodySurfaceStyle` | center · body · surface · style · universe | 中心天体的表面类型。 |
-| 80 | fun | `centerBodySurfaceOf` | center · body · surface · universe | 按天体类型算出一套表面参数。 |
-| 139 | fun | `baseColorOf` | base · color · 天体色 · 表面基色 · universe | 天体色 → 表面基色。 |
-| 147 | val | `PHOTOSPHERE_BRIGHTNESS` | photosphere · brightness · universe | 光球基色的亮度归一化系数。 |
-| 155 | val | `SHADOW_LEVEL` | shadow · level · 线性 · 三通道相同 · universe | 黑洞阴影的亮度（线性 RGB 三通道相同）。 |
-| 164 | val | `ACCRETION_GLOW_TINT` | accretion · glow · tint · 中性白 · 性白 · universe | 吸积盘光晕的基色：**中性白**。 |
+| 42 | class | `CenterBodySurface` | center · body · surface · 中心天体 · 一个行星系 · 心天体 · 恒星 · 子星 · 黑洞 · universe | 一个行星系**中心天体**（恒星 / 中子星 / 黑洞）在窗外该长什么样。 |
+| 43 | val | `style` | style · universe |  |
+| 44 | val | `appearance` | appearance · universe |  |
+| 45 | val | `glowColor` | glow · color · universe |  |
+| 49 | fun | `CenterBodySurface.describe` | describe · 一行说明 · 写进抵达日志 · CenterBodySurface · universe | 一行说明，写进抵达日志：换了一种天体时能立刻看出表面为什么变了。 |
+| 59 | class | `CenterBodySurfaceStyle` | center · body · surface · style · universe | 中心天体的表面类型。 |
+| 89 | fun | `centerBodySurfaceOf` | center · body · surface · universe | 按天体类型算出一套表面参数。 |
+| 168 | fun | `baseColorOf` | base · color · 天体色 · 表面基色 · universe | 天体色 → 表面基色。 |
+| 176 | val | `PHOTOSPHERE_BRIGHTNESS` | photosphere · brightness · universe | 光球基色的亮度归一化系数。 |
+| 184 | val | `SUN_EFFECTIVE_TEMPERATURE_K` | sun · effective · temperature · 太阳 · universe | 缺省的中心天体有效温度（K）：太阳。 |
+| 192 | val | `SHADOW_LEVEL` | shadow · level · 线性 · 三通道相同 · universe | 黑洞阴影的亮度（线性 RGB 三通道相同）。 |
+| 201 | val | `ACCRETION_GLOW_TINT` | accretion · glow · tint · 中性白 · 性白 · universe | 吸积盘光晕的基色：**中性白**。 |
+| 209 | val | `WHITE_DWARF_GLOW_SHARE` | white · dwarf · glow · share · universe | 白矮星日冕相对主序星的亮度比例。 |
+| 219 | fun | `compactStructureKindOf` | compact · structure · kind · 窗外天体类型 · 结构尺度类型 · 画射流 · 包络多大 · universe | 窗外天体类型 → 结构尺度类型（是否画射流、包络多大）。 |
+| 236 | fun | `compactStructureKindOf` | compact · structure · kind · 行星系中心类型 · 结构尺度类型 · universe | 行星系中心类型 → 结构尺度类型。 |
 
 ### `ClusterDockLayout.kt`
 
@@ -15343,6 +16293,82 @@
 | 76 | val | `TAG_HOME_SKY` | tag · home · sky · universe |  |
 | 83 | val | `DEFAULT_HOME_SKY_ASSET_PATH` | default · home · sky · asset · path · 母星系天球贴图 · 模拟器默认 · universe | 母星系天球贴图在 assets 里的默认路径（2K 档，模拟器默认）。 |
 
+### `LoadPipeline.kt`
+
+`app/src/main/java/com/spacetraveler/universe/LoadPipeline.kt`
+
+> 一个装载项的**建件状态**。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 9 | class | `LoadStageState` | load · stage · state · 建件状态 · 一个装载项 · universe | 一个装载项的**建件状态**。 |
+| 31 | class | `LoadJob` | load · job · 真正开始建 · 一项 · universe | 本帧要**真正开始建**的一项（组合根拿它去调具体建件器）。 |
+| 32 | val | `id` | universe |  |
+| 33 | val | `tier` | tier · universe |  |
+| 34 | val | `role` | role · universe |  |
+| 35 | val | `estimatedCostMs` | estimated · cost · universe |  |
+| 46 | class | `LoadDegrade` | load · degrade · 日志 · universe | 一次失败降级的记录（对应日志 `LOAD-DEGRADE`）。 |
+| 47 | val | `id` | universe |  |
+| 48 | val | `fromTier` | from · tier · universe |  |
+| 49 | val | `toTier` | tier · universe |  |
+| 50 | val | `reason` | reason · universe |  |
+| 60 | class | `LoadRelease` | load · release · 日志 · universe | 闲置释放的记录（对应日志 `LOAD-RELEASE`）。 |
+| 61 | val | `id` | universe |  |
+| 62 | val | `releasedTier` | released · tier · universe |  |
+| 63 | val | `keptTier` | kept · tier · universe |  |
+| 74 | class | `LoadTick` | load · tick · universe | 一帧装载泵的结果。 |
+| 75 | val | `started` | started · universe |  |
+| 76 | val | `spentMs` | spent · universe |  |
+| 77 | val | `released` | released · universe |  |
+| 78 | val | `skippedByBudget` | skipped · budget · universe |  |
+| 91 | class | `LoadStatus` | load · status · 探针 · universe | 一个装载项的对外读数（`LOAD-STAGE` 探针用）。 |
+| 92 | val | `id` | universe |  |
+| 93 | val | `role` | role · universe |  |
+| 94 | val | `arrivalTier` | arrival · tier · universe |  |
+| 95 | val | `readyTier` | ready · tier · universe |  |
+| 96 | val | `state` | state · universe |  |
+| 97 | val | `idleSeconds` | idle · seconds · universe |  |
+| 129 | class | `LoadPipeline` | load · pipeline · 分级装载流水线 · 方案 · universe | 分级装载流水线**（纯 Kotlin，可 JVM 测；方案 §8）。 |
+| 130 | val | `tierCostMs` | tier · cost · universe |  |
+| 134 | class | `LoadPipeline.Entry` | entry · 读快照 · LoadPipeline · universe | 一个目标在流水线里的全部状态（可变；外部只能经 [statusOf] 读快照）。 |
+| 171 | fun | `LoadPipeline.request` | request · 请求 · LoadPipeline · universe | 请求（或更新）一个目标的装载。 |
+| 210 | fun | `LoadPipeline.cancel` | cancel · 目标离开视野 · 目标改变 · LoadPipeline · universe | 取消一个目标的排队（目标离开视野 / 目标改变）。 |
+| 223 | fun | `LoadPipeline.markActive` | mark · active · 标记本帧 · 目标集合 · LoadPipeline · universe | 标记本帧"仍属于某个角色"的目标集合；其余目标的闲置计时开始累积。 |
+| 236 | fun | `LoadPipeline.advance` | advance · 推进一帧 · 先处理闲置释放 · 按预算开始建件 · LoadPipeline · universe | 推进一帧：先处理闲置释放，再按预算开始建件。 |
+| 268 | fun | `LoadPipeline.onReady` | ready · LoadPipeline · universe | 报告某一层就位。 |
+| 288 | fun | `LoadPipeline.onFailed` | failed · 立刻降级 · 报告某一层失败 · LoadPipeline · universe | 报告某一层失败：**立刻降级**，不等它成功。 |
+| 299 | fun | `LoadPipeline.arrivalTierOf` | arrival · tier · 入场级别 · 未请求 · LoadPipeline · universe | 入场级别（抵达表演开始前必须就位的最低层级）；`null` = 已判失败 / 未请求。 |
+| 302 | fun | `LoadPipeline.isArrivalReady` | arrival · ready · LoadPipeline · universe | 入场级别是否已就位。 |
+| 310 | fun | `LoadPipeline.statusOf` | status · 探针 · LoadPipeline · universe | 目标的当前读数（探针用）。 |
+| 323 | fun | `LoadPipeline.describe` | describe · 一行汇总 · 探针 · LoadPipeline · universe | 一行汇总（`RENDER-TARGET` / `LOAD-STAGE` 探针用）。 |
+| 338 | fun | `LoadPipeline.buildCeilingOf` | build · ceiling · LoadPipeline · universe | 本目标允许建到的最高层级。 |
+| 359 | fun | `LoadPipeline.nextJob` | next · job · LoadPipeline · universe | 选本帧要开始建的那一项。 |
+| 391 | class | `LoadPipeline.JobSelection` | job · selection · LoadPipeline · universe | [nextJob] 的结果：选中的任务（可空）+ 因预算顺延的项数。 |
+| 399 | fun | `LoadPipeline.nextTierToBuild` | next · tier · build · LoadPipeline · universe | 这个目标下一步该建哪一层。 |
+| 413 | fun | `LoadPipeline.tierAfter` | tier · after · 一层 · 序数 · LoadPipeline · universe | 下一层（序数 +1）；`WORLD` 之后没有。 |
+| 422 | fun | `LoadPipeline.lowerTier` | lower · tier · 下一档 · 失败后降到 · 一档 · 由共享层承载 · LoadPipeline · universe | 失败后降到的**下一档**；`PLATE` 之下没有可独立建的档（`POINT` / `BLOB` 由共享层承载）。 |
+| 428 | fun | `LoadPipeline.releaseIdle` | release · idle · 释放闲置目标 · 连续 · 降到 · LoadPipeline · universe | 释放闲置目标：连续 [IDLE_RELEASE_SECONDS] 秒不属于任何角色 ⇒ 降到 `PLATE` 以下。 |
+| 446 | fun | `LoadPipeline.roleRank` | role · rank · LoadPipeline · universe |  |
+
+### `LoadTimeEstimator.kt`
+
+`app/src/main/java/com/spacetraveler/universe/LoadTimeEstimator.kt`
+
+> 按**装载阶段**自适应的耗时估计器（纯 Kotlin，可 JVM 测）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 36 | class | `LoadTimeEstimator` | load · time · estimator · 装载阶段 · universe | 按**装载阶段**自适应的耗时估计器（纯 Kotlin，可 JVM 测）。 |
+| 37 | val | `priors` | priors · universe |  |
+| 38 | val | `window` | window · universe |  |
+| 56 | fun | `LoadTimeEstimator.estimateSecondsOf` | estimate · seconds · LoadTimeEstimator · universe | 本阶段当前的耗时估计（秒）。 |
+| 68 | fun | `LoadTimeEstimator.sampleCountOf` | sample · count · 探针 · 日志 · LoadTimeEstimator · universe | 该阶段已经有多少次实测（探针 / 日志用）。 |
+| 76 | fun | `LoadTimeEstimator.beginLoad` | begin · load · 开始装载 · LoadTimeEstimator · universe | 记下"开始装载"的时刻。 |
+| 90 | fun | `LoadTimeEstimator.recordLoaded` | record · loaded · 装载完成 · LoadTimeEstimator · universe | 记下"装载完成"，并用实测耗时更新样本。 |
+| 100 | fun | `LoadTimeEstimator.reset` | reset · 换存档 · 换设备调试 · LoadTimeEstimator · universe | 清空所有样本（换存档 / 换设备调试时用）。 |
+| 106 | fun | `LoadTimeEstimator.describe` | describe · 一行读数 · LoadTimeEstimator · universe | 一行读数（探针与日志用）。 |
+| 113 | fun | `LoadTimeEstimator.clamp` | clamp · LoadTimeEstimator · universe | 估计值的合法范围：装载不可能瞬间完成，也不会值得等一分钟以上。 |
+
 ### `MeshProbe.kt`
 
 `app/src/main/java/com/spacetraveler/universe/MeshProbe.kt`
@@ -15631,6 +16657,126 @@
 | 303 | val | `equilibriumTemperatureK` | equilibrium · temperature · universe |  |
 | 304 | val | `semiMajorAxisAu` | semi · major · axis · universe |  |
 
+### `RenderTargetClassifier.kt`
+
+`app/src/main/java/com/spacetraveler/universe/RenderTargetClassifier.kt`
+
+> 一个**候选渲染目标**（方案 §5.1 的输入）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 23 | class | `RenderCandidate` | render · candidate · 候选渲染目标 · 方案 · 输入 · universe | 一个**候选渲染目标**（方案 §5.1 的输入）。 |
+| 24 | val | `id` | universe |  |
+| 25 | val | `direction` | direction · universe |  |
+| 26 | val | `physicalHalfAngleDegrees` | physical · half · angle · degrees · universe |  |
+| 27 | val | `displayHalfAngleDegrees` | display · half · angle · degrees · universe |  |
+| 28 | val | `kind` | kind · universe |  |
+| 29 | val | `approachRateDegreesPerSecond` | approach · rate · degrees · per · second · universe |  |
+| 30 | val | `halfAngleGrowthRateDegreesPerSecond` | half · angle · growth · rate · degrees · per · second · universe |  |
+| 31 | val | `altitudeAboveGroundM` | altitude · above · ground · universe |  |
+| 43 | class | `RenderTargetEntry` | render · target · entry · 分类结果 · universe | 一个候选在本帧的**分类结果**。 |
+| 44 | val | `id` | universe |  |
+| 45 | val | `role` | role · universe |  |
+| 46 | val | `sighted` | sighted · universe |  |
+| 47 | val | `angleToViewCenterDegrees` | angle · view · center · degrees · universe |  |
+| 48 | val | `entersViewSeconds` | enters · view · seconds · universe |  |
+| 60 | class | `RenderTargetFrame` | render · target · frame · universe | 一帧的分类结果。 |
+| 61 | val | `entries` | entries · universe |  |
+| 62 | val | `primaryId` | primary · universe |  |
+| 63 | val | `secondaryIds` | secondary · ids · universe |  |
+| 64 | val | `ambientCount` | ambient · count · universe |  |
+| 65 | val | `primarySource` | primary · source · universe |  |
+| 68 | class | `RenderTargetFrame.PrimarySource` | primary · source · RenderTargetFrame · universe | 主目标来自哪条判据（`RENDER-TARGET` 探针要能一眼看出"为什么它是主目标"）。 |
+| 80 | fun | `RenderTargetFrame.roleOf` | role · RenderTargetFrame · universe | 某个候选的角色；不在本帧输入里时按背景处理。 |
+| 108 | object | `RenderTargetClassifier` | render · target · classifier · 渲染目标分类 · 纯函数 · 方案 · universe | 渲染目标分类**（纯函数，可 JVM 测；方案 §5）。 |
+| 146 | fun | `RenderTargetClassifier.prefetchWindowSeconds` | prefetch · window · seconds · 上一帧 · 预判窗 · 一帧 · 避免循环依赖 · 评审 · RenderTargetClassifier · universe | 预判窗（秒）：用**上一帧**角色的层级估装载，避免循环依赖（评审 R3）。 |
+| 153 | fun | `RenderTargetClassifier.isRenderTarget` | render · target · 渲染目标 · RenderTargetClassifier · universe | 是否是渲染目标（两条门槛同时成立）。 |
+| 166 | fun | `RenderTargetClassifier.angleToForwardDegrees` | angle · forward · degrees · 视线夹角 · RenderTargetClassifier · universe | 视线夹角 δ（度）：`acos(f̂ · d̂)`。 |
+| 190 | fun | `RenderTargetClassifier.entersViewSeconds` | enters · view · seconds · 圆面外沿 · 预判 · 多久 · 进入视野 · RenderTargetClassifier · universe | 预判 ①：多久之后**圆面外沿**进入视野（秒）。 |
+| 215 | fun | `RenderTargetClassifier.growsToRenderTargetSeconds` | grows · render · target · seconds · 预判 · 门槛 · RenderTargetClassifier · universe | 预判 ②：多久之后物理半角跨过 0.5° 门槛（秒）。 |
+| 236 | fun | `RenderTargetClassifier.classify` | classify · 唯一入口 · 分类 · RenderTargetClassifier · universe | 分类（**唯一入口**）。 |
+| 356 | fun | `RenderTargetClassifier.entersWithinWindow` | enters · within · window · RenderTargetClassifier · universe | 预判量是否落在窗口内（`0` 也算：已经 / 即将成立；`null` = 不会发生）。 |
+| 366 | fun | `RenderTargetClassifier.tierOf` | tier · RenderTargetClassifier · universe | 一帧的层级（把分类结果与 [RenderTiers] 接起来）。 |
+| 380 | fun | `RenderTargetClassifier.cosineOfDegrees` | cosine · degrees · 预计光束宽度 · 便利封装 · RenderTargetClassifier · universe | 预计光束宽度（度）→ `cos` 的便利封装：给"预判窗内是否已入视"之类的离线计算用。 |
+
+### `RenderTierPump.kt`
+
+`app/src/main/java/com/spacetraveler/universe/RenderTierPump.kt`
+
+> 一帧的输入（组合根每帧填一次）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 21 | class | `RenderTierFrameInput` | render · tier · frame · input · universe | 一帧的输入（组合根每帧填一次）。 |
+| 22 | val | `nowSeconds` | now · seconds · universe |  |
+| 23 | val | `deltaSeconds` | delta · seconds · universe |  |
+| 24 | val | `candidates` | candidates · universe |  |
+| 25 | val | `forward` | forward · universe |  |
+| 26 | val | `navTargetId` | nav · target · universe |  |
+| 27 | val | `loadEstimateSeconds` | load · estimate · seconds · universe |  |
+| 28 | val | `arrivalTier` | arrival · tier · universe |  |
+| 29 | val | `overBudget` | over · budget · universe |  |
+| 30 | val | `budgetCeiling` | budget · ceiling · universe |  |
+| 31 | val | `arrivalSecondsLeft` | arrival · seconds · left · universe |  |
+| 43 | class | `RenderTierFrameOutput` | render · tier · frame · output · universe | 一帧的输出（组合根读它决定"每个目标画到哪一档"）。 |
+| 44 | val | `roles` | roles · universe |  |
+| 45 | val | `tiers` | tiers · universe |  |
+| 46 | val | `primaryId` | primary · universe |  |
+| 47 | val | `secondaryCount` | secondary · count · universe |  |
+| 48 | val | `ambientCount` | ambient · count · universe |  |
+| 51 | fun | `RenderTierFrameOutput.tierOf` | tier · RenderTierFrameOutput · universe | 某个目标的层级；不在本帧输出里时 `null`（= 调用方按旧判据画）。 |
+| 54 | fun | `RenderTierFrameOutput.roleOf` | role · RenderTierFrameOutput · universe | 某个目标的角色；不在本帧输出里时按背景处理。 |
+| 112 | class | `RenderTierPump` | render · tier · pump · 渲染分级泵 · 分类 · 层级 · 分级装载 · 探针 · universe | 渲染分级泵**：把"分类 → 层级 → 分级装载 → 探针"串成一帧一次的动作（纯 Kotlin，可 JVM 测）。 |
+| 113 | val | `pipeline` | pipeline · universe |  |
+| 114 | val | `budgetLatch` | budget · latch · universe |  |
+| 115 | val | `pipelineCeiling` | pipeline · ceiling · universe |  |
+| 116 | val | `buildsPerTier` | builds · per · tier · universe |  |
+| 120 | class | `RenderTierPump.Mode` | mode · 迁移开关 · 方案 · 完整退回 · 按角径单一判定 · 旧实现 · RenderTierPump · universe | 迁移开关（方案 R18）：`OFF` = 完整退回"按角径单一判定"的旧实现。 |
+| 168 | fun | `RenderTierPump.update` | update · 推进一帧 · RenderTierPump · universe | 推进一帧。 |
+| 260 | fun | `RenderTierPump.reportDrawn` | report · drawn · 报告 · RenderTierPump · universe | 报告"这个目标已经画到了某一层"（组合根在刷完窗外之后调用）。 |
+| 276 | fun | `RenderTierPump.reportFailed` | report · failed · 报告某层建件失败 · RenderTierPump · universe | 报告某层建件失败（§8.2 第 4 条）。 |
+| 293 | fun | `RenderTierPump.isArrivalReady` | arrival · ready · 入场级别 · 主目标 · RenderTierPump · universe | 主目标的**入场级别**是否已经就位。 |
+| 310 | fun | `RenderTierPump.isPrimaryArrivalReady` | primary · arrival · ready · 抵达门 · RenderTierPump · universe | 当前主目标**的入场级别是否已就位（抵达门用）。 |
+| 323 | fun | `RenderTierPump.degradePrimaryArrivalTier` | degrade · primary · arrival · tier · RenderTierPump · universe | 把主目标的入场级别降一档（§6.3 ③）。 |
+| 343 | fun | `RenderTierPump.drainLogLines` | drain · log · lines · 取走即清空 · 组合根逐行 · RenderTierPump · universe | 取出待写的日志行（取走即清空；组合根逐行 `Log.i`）。 |
+| 351 | fun | `RenderTierPump.describe` | describe · 一行状态 · RenderTierPump · universe | 一行状态（`render tiers status` 用）。 |
+| 393 | fun | `RenderTierPump.applyAssemblyWindow` | apply · assembly · window · 装配窗口 · 方案 · RenderTierPump · universe | 把**装配窗口**的结论作用到本帧计划表上（方案 §16）。 |
+| 443 | fun | `RenderTierPump.resolveTier` | resolve · tier · 立即 · 余三条上限 · 生效 · RenderTierPump · universe | 一个候选的最终层级：滞回只看角径，其余三条上限**立即**生效。 |
+| 499 | fun | `RenderTierPump.arrivalTierFor` | arrival · tier · for · RenderTierPump · universe | 这个目标在抵达表演前必须就位的层级。 |
+| 511 | fun | `RenderTierPump.announceTierSwitch` | announce · tier · switch · RenderTierPump · universe | `TIER-SWITCH`：每次层级变化打一行（§9.1）。 |
+| 538 | fun | `RenderTierPump.announceRenderTarget` | announce · render · target · RenderTierPump · universe | `RENDER-TARGET`：分类结果变化时打一行（§5.4 / §9.1）。 |
+| 545 | fun | `describe` | describe · universe |  |
+| 571 | fun | `RenderTierPump.viewAngleDegrees` | view · angle · degrees · RenderTierPump · universe | 分类结果里某个候选的视线夹角（度）。 |
+| 591 | fun | `renderBodyKindOf` | render · body · kind · 天体类型 · 窗外天体 · 渲染分级 · universe | 窗外天体 → 渲染分级用的**天体类型**（[RenderBodyKind]）。 |
+
+### `RenderTiers.kt`
+
+`app/src/main/java/com/spacetraveler/universe/RenderTiers.kt`
+
+> 一个渲染目标的**画法档位**（七档，方案 * `docs/design/render-target-tiers-an…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 25 | class | `RenderTier` | render · tier · 画法档位 · 一个渲染目标 · 七档 · 方案 · universe | 一个渲染目标的**画法档位**（七档，方案 * `docs/design/render-target-tiers-an… |
+| 55 | class | `RenderRole` | render · role · 角色 · 渲染目标 · 方案 · universe | 渲染目标的**角色**（方案 §5）。 |
+| 80 | class | `RenderBodyKind` | render · body · kind · 类型 · 天体 · 层级上限 · universe | 天体**类型**（只用于层级上限，不是天文分类的完整表达）。 |
+| 123 | object | `RenderTiers` | render · tiers · 渲染层级判定 · 纯函数 · universe | 渲染层级判定**（纯函数，可 JVM 测）。 |
+| 193 | fun | `RenderTiers.tierFromAngle` | tier · from · angle · 物理 · 半角判层级 · 不含高度 · 类型 · 角色 · 预算 · RenderTiers | 由**物理**半角判层级（不含高度、类型、角色、预算）。 |
+| 211 | fun | `RenderTiers.upperBoundaryDegrees` | upper · boundary · degrees · 上界 · RenderTiers · universe | [tier] 的**上界**（度）：升到下一档所需的最小物理半角。 |
+| 227 | fun | `RenderTiers.lowerBoundaryDegrees` | lower · boundary · degrees · 下界 · RenderTiers · universe | [tier] 的**下界**（度）：跌到下一档所需的最大物理半角。 |
+| 247 | fun | `RenderTiers.typeCeiling` | type · ceiling · 类型 · 天体 · 评审 · RenderTiers · universe | 天体**类型**决定的层级上限（评审 R5）。 |
+| 264 | fun | `RenderTiers.roleCeiling` | role · ceiling · RenderTiers · universe | 角色决定的层级上限。 |
+| 281 | fun | `RenderTiers.isSurfaceBand` | surface · band · 贴地带 · 语义边界 · 评审 · RenderTiers · universe | 是否处于"贴地带"（`SHELL` / `WORLD` 的语义边界，评审 R16）。 |
+| 303 | fun | `RenderTiers.resolve` | resolve · 取严 · 四条上限 · RenderTiers · universe | 四条上限**取严**（层级序数的最小值）。 |
+| 339 | fun | `RenderTiers.applyBudgetCeiling` | apply · budget · ceiling · 评审 · 三条边界 · RenderTiers · universe | 预算上限的实际作用（评审 R2 的三条边界）。 |
+| 369 | fun | `RenderTiers.applyHysteresis` | apply · hysteresis · 滞回 · 层级切换 · 评审 · RenderTiers · universe | 层级切换的**滞回**（评审 R11）。 |
+| 395 | fun | `RenderTiers.hysteresisMarginDegrees` | hysteresis · margin · degrees · 滞回余量 · 比值余量 · RenderTiers · universe | 滞回余量（度）：`max(比值余量, 0.02°)`。 |
+| 399 | fun | `RenderTiers.strictest` | strictest · 取严 · RenderTiers · universe | 层级序数的最小值（取严）。 |
+| 411 | class | `BudgetCeilingLatch` | budget · ceiling · latch · 3 秒滞回 · 预算上限 · 秒滞回 · 评审 · 连续超预算 · 恢复 · 抬回 | 预算上限的**3 秒滞回**（评审 R2 第 3 条：只在连续超预算 3 s 后下压，恢复 3 s 才抬回）。 |
+| 412 | val | `holdSeconds` | hold · seconds · universe |  |
+| 437 | fun | `BudgetCeilingLatch.update` | update · 推进一帧 · BudgetCeilingLatch · universe | 推进一帧。 |
+| 456 | fun | `BudgetCeilingLatch.describe` | describe · 探针 · 一行读数 · BudgetCeilingLatch · universe | `RENDER-TARGET` 探针用：一行读数。 |
+
 ### `ResourcePoolProbe.kt`
 
 `app/src/main/java/com/spacetraveler/universe/ResourcePoolProbe.kt`
@@ -15716,11 +16862,12 @@
 | 51 | val | `sunDirectionStage` | sun · direction · stage · universe |  |
 | 65 | val | `bodyId` | body · 哪一个可锁定目标 · 个光点 · 装饰光点 · universe | 这个光点对应**哪一个可锁定目标**（`WarpTarget.id`）；`null` = 只是装饰光点。 |
 | 76 | val | `discSkin` | disc · skin · 哪个图集槽 · universe | 这颗天体在窗外圆面（T0）上用**哪个图集槽**画。 |
-| 88 | fun | `SkyBody.angularSeparationDegrees` | angular · separation · degrees · 调试 · 单位度 · SkyBody · universe | 两个天体是否几乎在同一条视线上（调试 / 去重判断用，单位度）。 |
-| 108 | fun | `SkyBody.matchesBodyName` | matches · body · name · 卫星表里名叫 · 一颗 · SkyBody · universe | 这个光点是不是行星 / 卫星表里名叫 [bodyName] 的那一颗。 |
-| 121 | fun | `SkyBody.matchesLabelOrBodyName` | matches · label · body · name · 显示名与生产者名两种口径都收 · 一颗 · SkyBody · universe | 这个光点是不是名叫 [name] 的那一颗 —— **显示名与生产者名两种口径都收**。 |
-| 139 | class | `SkyBodyKind` | sky · body · kind · 类型 · universe | 一个 [SkyBody] 的类型。 |
-| 182 | fun | `centerKindToSkyBodyKind` | center · kind · sky · body · universe | 行星系中心天体的类型 → 窗外要画的类型。 |
+| 91 | val | `physicalHalfAngleDegrees` | physical · half · angle · degrees · 半角（度，`asin(R/d)`， · 物理 · 半角 · 不截断 · universe | 物理**半角（度，`asin(R/d)`，**不截断**）；`null` = 生产者没留这一份。 |
+| 112 | fun | `SkyBody.angularSeparationDegrees` | angular · separation · degrees · 调试 · 单位度 · SkyBody · universe | 两个天体是否几乎在同一条视线上（调试 / 去重判断用，单位度）。 |
+| 132 | fun | `SkyBody.matchesBodyName` | matches · body · name · 卫星表里名叫 · 一颗 · SkyBody · universe | 这个光点是不是行星 / 卫星表里名叫 [bodyName] 的那一颗。 |
+| 145 | fun | `SkyBody.matchesLabelOrBodyName` | matches · label · body · name · 显示名与生产者名两种口径都收 · 一颗 · SkyBody · universe | 这个光点是不是名叫 [name] 的那一颗 —— **显示名与生产者名两种口径都收**。 |
+| 163 | class | `SkyBodyKind` | sky · body · kind · 类型 · universe | 一个 [SkyBody] 的类型。 |
+| 206 | fun | `centerKindToSkyBodyKind` | center · kind · sky · body · universe | 行星系中心天体的类型 → 窗外要画的类型。 |
 
 ### `SkyBodyImpostorGate.kt`
 
@@ -16001,9 +17148,10 @@
 | 19 | val | `red` | red · universe |  |
 | 20 | val | `green` | green · universe |  |
 | 21 | val | `blue` | blue · universe |  |
-| 58 | object | `StarGlareModel` | star · glare · model · 纯函数 · 模型 · universe | 恒星眩光与视觉适应的**纯函数**模型。 |
-| 93 | fun | `StarGlareModel.glareOf` | glare · StarGlareModel · universe | 算一颗中央恒星的眩光。 |
-| 119 | fun | `StarGlareModel.smoothStep` | smooth · step · 平滑阶跃 · 份同义 · StarGlareModel · universe | 平滑阶跃（与 `SystemOrbitRings` 内那份同义，仅本文件的淡出使用）。 |
+| 60 | object | `StarGlareModel` | star · glare · model · 纯函数 · 模型 · universe | 恒星眩光与视觉适应的**纯函数**模型。 |
+| 104 | fun | `StarGlareModel.glareOf` | glare · 色温 · StarGlareModel · universe | 算一颗中央恒星的眩光（按**色温**上色）。 |
+| 129 | fun | `StarGlareModel.glareOfBody` | glare · body · 窗外那一帧的顶点色 · StarGlareModel · universe | 算一颗中央恒星的眩光（按**窗外那一帧的顶点色**上色）。 |
+| 157 | fun | `StarGlareModel.smoothStep` | smooth · step · 平滑阶跃 · 份同义 · StarGlareModel · universe | 平滑阶跃（与 `SystemOrbitRings` 内那份同义，仅本文件的淡出使用）。 |
 
 ### `StarGlareTexture.kt`
 
@@ -16070,29 +17218,31 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 53 | fun | `createStarPointMeshModel` | create · star · point · mesh · model · 几何四边形 · 画星点 · universe | 用**几何四边形**画星点，而不是把星点烘进星空贴图。 |
-| 84 | fun | `createStarHaloMeshModel` | create · star · halo · mesh · model · 晕圈 · 亮星 · 网格 · 同一批星 · 同一个球心 | 亮星的**晕圈**网格（与 [createStarPointMeshModel] 同一批星、同一个球心）。 |
-| 107 | fun | `buildStarQuadModel` | build · star · quad · model · 星表里 · 肉眼可辨 · universe | 把星表里"肉眼可辨"的星批量做成四边形集合（单 mesh、单 draw call）。 |
-| 227 | val | `GEOMETRIC_STAR_MAGNITUDE_LIMIT` | geometric · star · magnitude · limit · universe | 几何星点的星等上限。 |
-| 239 | val | `PERIPHERAL_STAR_MAGNITUDE_LIMIT` | peripheral · star · magnitude · limit · 世界级轻量档 · universe | 世界级轻量档**下星点的星等上限（ADR-0017 §6.5）。 |
-| 247 | val | `REFERENCE_STAR_MAGNITUDE` | reference · star · magnitude · universe | 归一化亮度的参照星等（星等越小越亮）。 |
-| 255 | val | `MAX_RELATIVE_IRRADIANCE` | max · relative · irradiance · 最大辐照度倍数 · 亮度归一化 · 大辐照度倍数 · 天狼星 · universe | 亮度归一化用的**最大辐照度倍数**：天狼星（−1.46 等）相对 4 等星的比例。 |
-| 270 | fun | `normalizedBrightness` | normalized · brightness · 视星 · 归一化亮度 · universe | 视星等 → 归一化亮度（0–1）。 |
-| 282 | fun | `coreHalfAngleDegrees` | core · half · angle · degrees · 核心 · 星点 · universe | 星点**核心**四边形的半角（度）。 |
-| 291 | fun | `coreIntensity` | core · intensity · 核心 · 星点 · 顶点色强度 · universe | 星点**核心**的顶点色强度（0–1）。 |
-| 295 | val | `CORE_HALF_ANGLE_BASE_DEG` | core · half · angle · base · deg · universe | 最暗星的核心半角（度）。 |
-| 298 | val | `CORE_HALF_ANGLE_PER_BRIGHTNESS_DEG` | core · half · angle · per · brightness · deg · universe | 最亮星额外增加的半角（度）。 |
-| 301 | val | `CORE_INTENSITY_BASE` | core · intensity · base · universe | 最暗星的核心强度。 |
-| 304 | val | `CORE_INTENSITY_PER_BRIGHTNESS` | core · intensity · per · brightness · universe | 最亮星额外增加的核心强度。 |
-| 312 | val | `HALO_HALF_ANGLE_FACTOR_BASE` | halo · half · angle · factor · base · 最小 · 放大倍数 · 暗星 · universe | 晕圈相对核心的**最小**放大倍数（最暗星）。 |
-| 320 | val | `HALO_HALF_ANGLE_FACTOR_PER_BRIGHTNESS` | halo · half · angle · factor · per · brightness · universe | 亮度每满 1 时晕圈额外放大的倍数。 |
-| 323 | val | `HALO_INTENSITY_BASE` | halo · intensity · base · 晕圈中心强度 · 暗星 · universe | 晕圈中心强度（最暗星）。 |
-| 326 | val | `HALO_INTENSITY_PER_BRIGHTNESS` | halo · intensity · per · brightness · universe | 晕圈强度的亮度增量。 |
-| 338 | fun | `celestialDirection` | celestial · direction · Stage 坐标 · 赤经 · 赤纬 · 天球单位方向 · 坐标 · 北天极 · universe | 赤经 / 赤纬 → 天球单位方向（**Stage 坐标**：+Y 向上 = 北天极）。 |
-| 352 | fun | `createStarPointMesh` | create · star · point · mesh · 建星点 · 资源 · universe | 建星点 mesh 资源。 |
-| 375 | fun | `starShellBoundingBox` | star · shell · bounding · box · 以实体原点为中心 · 星点球壳 · 核心 · 晕圈共 · 包围盒 · 称盒 | 星点球壳（核心 / 晕圈共用）的包围盒：**以实体原点为中心**的对称盒 `±radiusM`。 |
-| 384 | fun | `createStarHaloMesh` | create · star · halo · mesh · 晕圈 · 建星点 · 资源 · universe | 建星点**晕圈** mesh 资源（与 [createStarPointMesh] 成对使用）。 |
-| 399 | fun | `crossProduct` | cross · product · 三维叉乘 · universe | 三维叉乘。 |
+| 56 | fun | `createStarPointMeshModel` | create · star · point · mesh · model · 几何四边形 · 画星点 · universe | 用**几何四边形**画星点，而不是把星点烘进星空贴图。 |
+| 89 | fun | `createStarHaloMeshModel` | create · star · halo · mesh · model · 晕圈 · 亮星 · 网格 · 同一批星 · 同一个球心 | 亮星的**晕圈**网格（与 [createStarPointMeshModel] 同一批星、同一个球心）。 |
+| 119 | fun | `buildStarQuadModel` | build · star · quad · model · 星表里 · 肉眼可辨 · universe | 把星表里"肉眼可辨"的星批量做成四边形集合（单 mesh、单 draw call）。 |
+| 266 | val | `GEOMETRIC_STAR_MAGNITUDE_LIMIT` | geometric · star · magnitude · limit · universe | 几何星点的星等上限。 |
+| 278 | val | `PERIPHERAL_STAR_MAGNITUDE_LIMIT` | peripheral · star · magnitude · limit · 世界级轻量档 · universe | 世界级轻量档**下星点的星等上限（ADR-0017 §6.5）。 |
+| 286 | val | `REFERENCE_STAR_MAGNITUDE` | reference · star · magnitude · universe | 归一化亮度的参照星等（星等越小越亮）。 |
+| 294 | val | `MAX_RELATIVE_IRRADIANCE` | max · relative · irradiance · 最大辐照度倍数 · 亮度归一化 · 大辐照度倍数 · 天狼星 · universe | 亮度归一化用的**最大辐照度倍数**：天狼星（−1.46 等）相对 4 等星的比例。 |
+| 309 | fun | `normalizedBrightness` | normalized · brightness · 视星 · 归一化亮度 · universe | 视星等 → 归一化亮度（0–1）。 |
+| 321 | fun | `coreHalfAngleDegrees` | core · half · angle · degrees · 核心 · 星点 · universe | 星点**核心**四边形的半角（度）。 |
+| 330 | fun | `coreIntensity` | core · intensity · 核心 · 星点 · 顶点色强度 · universe | 星点**核心**的顶点色强度（0–1）。 |
+| 334 | val | `CORE_HALF_ANGLE_BASE_DEG` | core · half · angle · base · deg · universe | 最暗星的核心半角（度）。 |
+| 337 | val | `CORE_HALF_ANGLE_PER_BRIGHTNESS_DEG` | core · half · angle · per · brightness · deg · universe | 最亮星额外增加的半角（度）。 |
+| 340 | val | `CORE_INTENSITY_BASE` | core · intensity · base · universe | 最暗星的核心强度。 |
+| 343 | val | `CORE_INTENSITY_PER_BRIGHTNESS` | core · intensity · per · brightness · universe | 最亮星额外增加的核心强度。 |
+| 351 | val | `HALO_HALF_ANGLE_FACTOR_BASE` | halo · half · angle · factor · base · 最小 · 放大倍数 · 暗星 · universe | 晕圈相对核心的**最小**放大倍数（最暗星）。 |
+| 359 | val | `HALO_HALF_ANGLE_FACTOR_PER_BRIGHTNESS` | halo · half · angle · factor · per · brightness · universe | 亮度每满 1 时晕圈额外放大的倍数。 |
+| 362 | val | `HALO_INTENSITY_BASE` | halo · intensity · base · 晕圈中心强度 · 暗星 · universe | 晕圈中心强度（最暗星）。 |
+| 365 | val | `HALO_INTENSITY_PER_BRIGHTNESS` | halo · intensity · per · brightness · universe | 晕圈强度的亮度增量。 |
+| 371 | val | `LENS_OUTPUT_SIZE` | lens · output · size · 亮度放大率 · universe | 引力透镜输出的分量数：`[0..2]` 像的方向 + `[3]` 亮度放大率。 |
+| 381 | val | `LENS_BRIGHTNESS_GAIN` | lens · brightness · gain · 转换系数 · 放大率落到顶点色 · universe | 放大率落到顶点色上的**转换系数**：`color ×= 1 + (μ − 1) × 0.35`。 |
+| 393 | fun | `celestialDirection` | celestial · direction · Stage 坐标 · 赤经 · 赤纬 · 天球单位方向 · 坐标 · 北天极 · universe | 赤经 / 赤纬 → 天球单位方向（**Stage 坐标**：+Y 向上 = 北天极）。 |
+| 408 | fun | `createStarPointMesh` | create · star · point · mesh · 建星点 · 资源 · universe | 建星点 mesh 资源。 |
+| 432 | fun | `starShellBoundingBox` | star · shell · bounding · box · 以实体原点为中心 · 星点球壳 · 核心 · 晕圈共 · 包围盒 · 称盒 | 星点球壳（核心 / 晕圈共用）的包围盒：**以实体原点为中心**的对称盒 `±radiusM`。 |
+| 442 | fun | `createStarHaloMesh` | create · star · halo · mesh · 晕圈 · 建星点 · 资源 · universe | 建星点**晕圈** mesh 资源（与 [createStarPointMesh] 成对使用）。 |
+| 461 | fun | `crossProduct` | cross · product · 三维叉乘 · universe | 三维叉乘。 |
 
 ### `StellarModel.kt`
 
@@ -16166,20 +17316,21 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 49 | object | `SystemSkyLayout` | system · sky · layout · 摊成 · 列表 · universe | 把一个 [PlanetarySystem] 摊成"窗外看得见的天体"：[SkyBody] 列表。 |
-| 145 | fun | `SystemSkyLayout.sweepStartHalfAngleDeg` | sweep · start · half · angle · deg · 停稳 · 半角 · SystemSkyLayout · universe | 给定**停稳**时的半角，算出刹车表演的起始半角。 |
-| 261 | fun | `SystemSkyLayout.bodiesOf` | bodies · SystemSkyLayout · universe | 摊开一个行星系的天体。 |
-| 383 | fun | `SystemSkyLayout.arrivalDistanceAu` | arrival · distance · 抵达距离 · 恒星半径反算 · SystemSkyLayout · universe | 抵达距离（AU）：按"想要的角径"从恒星半径反算，`d = R / sin(θ)`。 |
-| 401 | fun | `SystemSkyLayout.planetInnermostOffsetDegrees` | planet · innermost · offset · degrees · 至少 · SystemSkyLayout · universe | 最内侧行星的显示角距（度）：至少 [INNERMOST_OFFSET_DEG]，且必须留在恒星轮廓之外。 |
-| 414 | fun | `SystemSkyLayout.observerDistanceAu` | observer · distance · 默认值 · 侧半长轴 · SystemSkyLayout · universe | 抵达时观测距离的**默认值**：`1.4 × 最外侧半长轴`，并按 [MIN_OBSERVER_DISTANCE_AU… |
-| 428 | fun | `SystemSkyLayout.offsetDegreesOf` | offset · degrees · 颗行星 · 按半长轴升序 · SystemSkyLayout · universe | 第 [index] 颗行星（按半长轴升序）到主星的角距（度）。 |
-| 443 | fun | `SystemSkyLayout.offsetDegreesOf` | offset · degrees · 避开恒星轮廓 · SystemSkyLayout · universe | 同上，但最内侧角距由调用方给（避开恒星轮廓，见 [planetInnermostOffsetDegrees]）。 |
-| 461 | fun | `SystemSkyLayout.azimuthDegreesOf` | azimuth · degrees · SystemSkyLayout · universe | 第 [index] 颗行星的方位角（度，0–360）。 |
-| 479 | fun | `SystemSkyLayout.physicalHalfAngleDegrees` | physical · half · angle · degrees · 物理半角 · 超过 · 限截断 · SystemSkyLayout · universe | 物理半角（度）：`asin(R / d)`，超过 90° 按 12° 上限截断。 |
-| 491 | fun | `SystemSkyLayout.displayHalfAngleDegrees` | display · half · angle · degrees · 截到 · SystemSkyLayout · universe | 物理张角与显示下限取大，再截到 [MAX_HALF_ANGLE_DEG]。 |
-| 501 | fun | `SystemSkyLayout.tintOf` | tint · 未乘亮度 · SystemSkyLayout · universe | 行星的顶点色（未乘亮度）。 |
-| 530 | fun | `SystemSkyLayout.tintOf` | tint · 类型 + 平衡温度 · 类型 · 平衡温度 · 取色 · 纯参数版本 · SystemSkyLayout · universe | 按**类型 + 平衡温度**取色（[tintOf] 的纯参数版本）。 |
-| 555 | class | `SkyTint` | sky · tint · 顶点色 · 未乘亮度 · universe | 顶点色（0–1，未乘亮度）。 |
+| 51 | object | `SystemSkyLayout` | system · sky · layout · 摊成 · 列表 · universe | 把一个 [PlanetarySystem] 摊成"窗外看得见的天体"：[SkyBody] 列表。 |
+| 147 | fun | `SystemSkyLayout.sweepStartHalfAngleDeg` | sweep · start · half · angle · deg · 停稳 · 半角 · SystemSkyLayout · universe | 给定**停稳**时的半角，算出刹车表演的起始半角。 |
+| 263 | fun | `SystemSkyLayout.bodiesOf` | bodies · SystemSkyLayout · universe | 摊开一个行星系的天体。 |
+| 409 | fun | `SystemSkyLayout.arrivalDistanceAu` | arrival · distance · 结构半径 · 抵达距离 · 反算 · 结构 · SystemSkyLayout · universe | 抵达距离（AU）：按"想要的角径"从**结构半径**反算，`d = R_结构 / tan(θ)`。 |
+| 434 | fun | `SystemSkyLayout.layoutHalfAngleDegrees` | layout · half · angle · degrees · 半角 · SystemSkyLayout · universe | 行星排布该避开的**半角**（度）。 |
+| 449 | fun | `SystemSkyLayout.planetInnermostOffsetDegrees` | planet · innermost · offset · degrees · 至少 · SystemSkyLayout · universe | 最内侧行星的显示角距（度）：至少 [INNERMOST_OFFSET_DEG]，且必须留在恒星轮廓之外。 |
+| 462 | fun | `SystemSkyLayout.observerDistanceAu` | observer · distance · 默认值 · 侧半长轴 · SystemSkyLayout · universe | 抵达时观测距离的**默认值**：`1.4 × 最外侧半长轴`，并按 [MIN_OBSERVER_DISTANCE_AU… |
+| 476 | fun | `SystemSkyLayout.offsetDegreesOf` | offset · degrees · 颗行星 · 按半长轴升序 · SystemSkyLayout · universe | 第 [index] 颗行星（按半长轴升序）到主星的角距（度）。 |
+| 491 | fun | `SystemSkyLayout.offsetDegreesOf` | offset · degrees · 避开恒星轮廓 · SystemSkyLayout · universe | 同上，但最内侧角距由调用方给（避开恒星轮廓，见 [planetInnermostOffsetDegrees]）。 |
+| 509 | fun | `SystemSkyLayout.azimuthDegreesOf` | azimuth · degrees · SystemSkyLayout · universe | 第 [index] 颗行星的方位角（度，0–360）。 |
+| 527 | fun | `SystemSkyLayout.physicalHalfAngleDegrees` | physical · half · angle · degrees · 物理半角 · 超过 · 限截断 · SystemSkyLayout · universe | 物理半角（度）：`asin(R / d)`，超过 90° 按 12° 上限截断。 |
+| 539 | fun | `SystemSkyLayout.displayHalfAngleDegrees` | display · half · angle · degrees · 截到 · SystemSkyLayout · universe | 物理张角与显示下限取大，再截到 [MAX_HALF_ANGLE_DEG]。 |
+| 549 | fun | `SystemSkyLayout.tintOf` | tint · 未乘亮度 · SystemSkyLayout · universe | 行星的顶点色（未乘亮度）。 |
+| 578 | fun | `SystemSkyLayout.tintOf` | tint · 类型 + 平衡温度 · 类型 · 平衡温度 · 取色 · 纯参数版本 · SystemSkyLayout · universe | 按**类型 + 平衡温度**取色（[tintOf] 的纯参数版本）。 |
+| 603 | class | `SkyTint` | sky · tint · 顶点色 · 未乘亮度 · universe | 顶点色（0–1，未乘亮度）。 |
 
 ### `UniverseWorldDecorator.kt`
 
@@ -16325,6 +17476,17 @@
 | 153 | val | `orbitalRadiusAu` | orbital · radius · universe |  |
 | 154 | val | `memberCount` | member · count · universe |  |
 
+### `ArrivalAssemblyTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/ArrivalAssemblyTest.kt`
+
+> 装配窗口状态机**的行为锁（方案 `render-target-tiers-and-leg-pacing.md` §1…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 25 | class | `ArrivalAssemblyTest` | arrival · assembly · test · 装配窗口状态机 · 方案 · universe | 装配窗口状态机**的行为锁（方案 `render-target-tiers-and-leg-pacing.md` §1… |
+| 28 | fun | `ArrivalAssemblyTest.input` | input · 构造一帧输入 · 缺省值 · 目标球面代理 · ArrivalAssemblyTest · universe | 构造一帧输入；缺省值就是"正在抵达、还剩 5 s、目标球面代理、已画贴片"。 |
+
 ### `ArrivalBodyPreloadTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/universe/ArrivalBodyPreloadTest.kt`
@@ -16466,8 +17628,9 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 25 | class | `CenterBodySurfaceTest` | center · body · surface · test · 回归锁 · universe | 「中心天体的表面该长什么样」的回归锁。 |
-| 28 | fun | `CenterBodySurfaceTest.bodyOf` | body · 造一个天体 · 决定表面 · CenterBodySurfaceTest · universe | 造一个天体：[kind] 决定表面，颜色随便给一个蓝白（吸积盘亮温的样子）。 |
+| 28 | class | `CenterBodySurfaceTest` | center · body · surface · test · 回归锁 · universe | 「中心天体的表面该长什么样」的回归锁。 |
+| 31 | fun | `CenterBodySurfaceTest.bodyOf` | body · 造一个天体 · 决定表面 · CenterBodySurfaceTest · universe | 造一个天体：[kind] 决定表面，颜色随便给一个蓝白（吸积盘亮温的样子）。 |
+| 163 | fun | `ringBrightness` | ring · brightness · 有米粒 · universe | 有米粒 / 黑子时才会有起伏。 |
 
 ### `ClosedSkyLineMeshTest.kt`（测试）
 
@@ -16684,6 +17847,27 @@
 | 27 | class | `GalaxySpectrumTest` | galaxy · spectrum · test · 星系颜色 · 恒星族 · 色度 · 回归锁 · universe | 星系颜色（恒星族 → CIE 色度）的回归锁。 |
 | 268 | fun | `GalaxySpectrumTest.averageChroma` | average · chroma · GalaxySpectrumTest · universe | 某一格在固定半径上一圈的平均色度（避开单点落在噪声谷造成的偶然）。 |
 
+### `LoadPipelineTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/LoadPipelineTest.kt`
+
+> 分级装载流水线（方案 §8、§9.2）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 20 | class | `LoadPipelineTest` | load · pipeline · test · 分级装载流水线 · 方案 · universe | 分级装载流水线（方案 §8、§9.2）。 |
+
+### `LoadTimeEstimatorTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/LoadTimeEstimatorTest.kt`
+
+> 装载耗时估计器的**行为锁**（负责人 2026-11-26：实测自适应）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 17 | class | `LoadTimeEstimatorTest` | load · time · estimator · test · 行为锁 · 负责人 · 实测自适 · universe | 装载耗时估计器的**行为锁**（负责人 2026-11-26：实测自适应）。 |
+| 20 | fun | `LoadTimeEstimatorTest.estimator` | estimator · LoadTimeEstimatorTest · universe | 三个阶段的先验都可以注入，避免测试依赖产品默认值。 |
+
 ### `MoonBodyTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/universe/MoonBodyTest.kt`
@@ -16800,6 +17984,103 @@
 | 14 | class | `ProceduralUniverseTest` | procedural · universe · test · 真实星系团锚点 + 程序化成员 · 真实星系团锚点 · 程序化成员 | 语义宇宙骨架的单测：**真实星系团锚点 + 程序化成员**。 |
 | 17 | fun | `ProceduralUniverseTest.cluster` | cluster · 造一条星系团记录 · ProceduralUniverseTest · universe | 造一条星系团记录（Abell 只带方向与红移距离）。 |
 | 35 | fun | `ProceduralUniverseTest.catalogOf` | catalog · ProceduralUniverseTest · universe |  |
+
+### `RenderPrefetchNoCycleTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderPrefetchNoCycleTest.kt`
+
+> 评审 R3 的锁**：预判窗不得读取本帧角色。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 21 | class | `RenderPrefetchNoCycleTest` | render · prefetch · cycle · test · 评审 · universe | 评审 R3 的锁**：预判窗不得读取本帧角色。 |
+| 25 | fun | `RenderPrefetchNoCycleTest.direction` | direction · RenderPrefetchNoCycleTest · universe |  |
+| 28 | fun | `RenderPrefetchNoCycleTest.candidate` | candidate · RenderPrefetchNoCycleTest · universe |  |
+| 44 | fun | `RenderPrefetchNoCycleTest.inputs` | inputs · 同一批候选 · 入视 · RenderPrefetchNoCycleTest · universe | 同一批候选：一个已入视、一个 20 s 后才入视。 |
+
+### `RenderPrefetchTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderPrefetchTest.kt`
+
+> 预判公式（方案 §5.3、§9.2）：`tEnter` / `tGrow` / 预判窗。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `RenderPrefetchTest` | render · prefetch · test · 预判公式 · 方案 · 预判窗 · universe | 预判公式（方案 §5.3、§9.2）：`tEnter` / `tGrow` / 预判窗。 |
+
+### `RenderTargetClassifyTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderTargetClassifyTest.kt`
+
+> 渲染目标分类（方案 §5、§9.2）：主目标唯一 / 导航目标优先 / `SALIENT` 不等于 `PRIMARY`…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 18 | class | `RenderTargetClassifyTest` | render · target · classify · test · 渲染目标分类 · 方案 · 主目标唯一 · 导航目标优先 · universe | 渲染目标分类（方案 §5、§9.2）：主目标唯一 / 导航目标优先 / `SALIENT` 不等于 `PRIMARY`… |
+| 24 | fun | `RenderTargetClassifyTest.direction` | direction · 夹角 · 单位方向 · 平面 · RenderTargetClassifyTest · universe | 与 [forward] 夹角为 [degrees] 的单位方向（在 XY 平面内）。 |
+| 35 | fun | `RenderTargetClassifyTest.candidate` | candidate · 造一个候选 · RenderTargetClassifyTest · universe | 造一个候选。 |
+
+### `RenderTierBudgetCeilingTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderTierBudgetCeilingTest.kt`
+
+> 评审 R2 的锁**：预算只压"可以压"的目标。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `RenderTierBudgetCeilingTest` | render · tier · budget · ceiling · test · 评审 · 目标 · universe | 评审 R2 的锁**：预算只压"可以压"的目标。 |
+
+### `RenderTierPhysicalAngleTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderTierPhysicalAngleTest.kt`
+
+> 评审 R1（致命项）的锁**：判层级必须用**物理**半角 `asin(R/d)`，不能用被截到 60° 的 * 显示…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 17 | class | `RenderTierPhysicalAngleTest` | render · tier · physical · angle · test · ：判层级必须用 · 评审 · 致命项 · 判层级必须 · 物理 | 评审 R1（致命项）的锁**：判层级必须用**物理**半角 `asin(R/d)`，不能用被截到 60° 的 * 显示… |
+
+### `RenderTierPumpTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderTierPumpTest.kt`
+
+> 渲染分级泵的行为锁**（方案 §10 第 6 步）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 20 | class | `RenderTierPumpTest` | render · tier · pump · test · 方案 · universe | 渲染分级泵的行为锁**（方案 §10 第 6 步）。 |
+| 28 | fun | `RenderTierPumpTest.candidate` | candidate · RenderTierPumpTest · universe |  |
+| 41 | fun | `RenderTierPumpTest.input` | input · RenderTierPumpTest · universe |  |
+
+### `RenderTierShellHeightTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderTierShellHeightTest.kt`
+
+> 评审 R16 的锁**：`SHELL` / `WORLD` 只允许在"贴地"时使用。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 14 | class | `RenderTierShellHeightTest` | render · tier · shell · height · test · 评审 · 允许 · 贴地 · universe | 评审 R16 的锁**：`SHELL` / `WORLD` 只允许在"贴地"时使用。 |
+
+### `RenderTierTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderTierTest.kt`
+
+> 七档阈值的**边界**与**滞回**（方案 `render-target-tiers-and-leg-pacing.m…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `RenderTierTest` | render · tier · test · 边界 · 滞回 · 七档阈值 · 方案 · universe | 七档阈值的**边界**与**滞回**（方案 `render-target-tiers-and-leg-pacing.m… |
+
+### `RenderTierTypeCeilingTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/RenderTierTypeCeilingTest.kt`
+
+> 评审 R5 的锁**：类型上限让"没有那种东西"的天体到不了那一档。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `RenderTierTypeCeilingTest` | render · tier · type · ceiling · test · 评审 · 类型上限 · universe | 评审 R5 的锁**：类型上限让"没有那种东西"的天体到不了那一档。 |
 
 ### `SkyBackdropTransitionTest.kt`（测试）
 
@@ -16978,6 +18259,18 @@
 | 16 | class | `StarPointMagnitudeLimitTest` | star · point · magnitude · limit · test · universe | 星点限额的锁（ADR-0017 §6.5）。 |
 | 19 | fun | `StarPointMagnitudeLimitTest.syntheticCatalog` | synthetic · catalog · 造一条覆盖 · 合成星表 · 一颗 · StarPointMagnitudeLimitTest · universe | 造一条覆盖 -1.5 … 6.0 等的合成星表，每 0.1 等一颗。 |
 
+### `StarPointMeshLensTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/universe/StarPointMeshLensTest.kt`
+
+> 星点网格接上引力透镜的锁（`StarPointMesh` × `GravitationalLens`）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 21 | class | `StarPointMeshLensTest` | star · point · mesh · lens · test · universe | 星点网格接上引力透镜的锁（`StarPointMesh` × `GravitationalLens`）。 |
+| 33 | fun | `StarPointMeshLensTest.starAt` | star · StarPointMeshLensTest · universe | 一颗在透镜中心角距 [deg] 处的星。 |
+| 41 | fun | `StarPointMeshLensTest.lens` | lens · StarPointMeshLensTest · universe |  |
+
 ### `StellarModelTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/universe/StellarModelTest.kt`
@@ -17041,8 +18334,9 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 29 | class | `SystemSkyLayoutTest` | system · sky · layout · test · 抵达行星系 · 回归锁 · universe | 「抵达行星系后，窗外能不能看见主星与行星」的回归锁（BDD / TDD）。 |
-| 35 | fun | `SystemSkyLayoutTest.sampleSystem` | sample · system · 真实生成器造系统 · SystemSkyLayoutTest · universe | 用真实生成器造系统：手写系统容易与生成器的字段约定漂移。 |
+| 30 | class | `SystemSkyLayoutTest` | system · sky · layout · test · 抵达行星系 · 回归锁 · universe | 「抵达行星系后，窗外能不能看见主星与行星」的回归锁（BDD / TDD）。 |
+| 36 | fun | `SystemSkyLayoutTest.sampleSystem` | sample · system · 真实生成器造系统 · SystemSkyLayoutTest · universe | 用真实生成器造系统：手写系统容易与生成器的字段约定漂移。 |
+| 368 | fun | `SystemSkyLayoutTest.neutronStarSystem` | neutron · star · system · SystemSkyLayoutTest · universe | 扫出一个中子星系统。 |
 
 ### `VirtualDesignationTest.kt`（测试）
 
@@ -17090,7 +18384,7 @@
 | 27 | class | `VoidSkyLayoutTest` | void · sky · layout · test · 回归锁 · universe | 「虚空档的天图摊得对不对」的回归锁（BDD / TDD）。 |
 | 33 | fun | `VoidSkyLayoutTest.sampleCluster` | sample · cluster · 星系团样本 · 方向 · 产物一致 · VoidSkyLayoutTest · universe | 星系团样本（id 与方向都与 `ProceduralUniverse.clusterTargets` 的产物一致）。 |
 
-## `warp`（35 文件 · 264 声明）
+## `warp`（42 文件 · 317 声明）
 
 ### `GalaxyDepartureTimeline.kt`
 
@@ -17115,6 +18409,67 @@
 | 159 | fun | `GalaxyDepartureTimeline.visualAt` | visual · GalaxyDepartureTimeline · warp | 本帧该画成什么样。 |
 | 189 | fun | `GalaxyDepartureTimeline.clampSeconds` | clamp · seconds · 无穷按 · 处理 · GalaxyDepartureTimeline · warp | 已走秒数夹到 `0..DEPARTURE_SECONDS`；`NaN` / 无穷按 0 处理。 |
 | 195 | fun | `GalaxyDepartureTimeline.progressOf` | progress · 归一化进度 · 分母恒正 · GalaxyDepartureTimeline · warp | 归一化进度 `0..1`（`DEPARTURE_SECONDS` 时分母恒正，不需要额外保护）。 |
+
+### `LegPacing.kt`
+
+`app/src/main/java/com/spacetraveler/warp/LegPacing.kt`
+
+> 一条航段的**装载阶段**（世界层级切换时真正要准备的那一份数据）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 28 | class | `LegLoadStage` | leg · load · stage · 装载阶段 · 一条航段 · warp | 一条航段的**装载阶段**（世界层级切换时真正要准备的那一份数据）。 |
+| 64 | class | `LegBudget` | leg · budget · 时间预算 · 一条航段 · 间预算 · warp | 一条航段的**时间预算**（锁定那一刻算一次，之后只在装载实测偏离时改飞行段速度）。 |
+| 65 | val | `stage` | stage · warp |  |
+| 66 | val | `loadEstimateSeconds` | load · estimate · seconds · warp |  |
+| 67 | val | `flightSeconds` | flight · seconds · warp |  |
+| 68 | val | `arrivalSeconds` | arrival · seconds · warp |  |
+| 69 | val | `arrivalTier` | arrival · tier · warp |  |
+| 91 | class | `LegPhase` | leg · phase · warp | 一条航段的相位。 |
+| 131 | class | `LegRun` | leg · run · 不可变 · 换一个新值 · warp | 一条航段的运行时状态（不可变；每帧由 [LegPacingPlanner.advance] 换一个新值）。 |
+| 132 | val | `budget` | budget · warp |  |
+| 133 | val | `phase` | phase · warp |  |
+| 134 | val | `loadElapsedSeconds` | load · elapsed · seconds · warp |  |
+| 135 | val | `loadCompleted` | load · completed · warp |  |
+| 136 | val | `flightSecondsLeft` | flight · seconds · left · warp |  |
+| 137 | val | `arrivalSecondsLeft` | arrival · seconds · left · warp |  |
+| 138 | val | `loadOverrunSeconds` | load · overrun · seconds · warp |  |
+| 139 | val | `flightCompressedToFloor` | flight · compressed · floor · warp |  |
+| 140 | val | `loadHandoverEarly` | load · handover · early · warp |  |
+| 185 | class | `LegCommand` | leg · command · 本帧指令 · 速度 · 相位 · 降档建议 · warp | 本帧指令（速度 + 相位 + 降档建议）。 |
+| 186 | val | `phase` | phase · warp |  |
+| 187 | val | `targetSpeedKmPerSecond` | target · speed · per · second · warp |  |
+| 188 | val | `downshiftTo` | downshift · warp |  |
+| 189 | val | `loadSecondsLeft` | load · seconds · left · warp |  |
+| 245 | object | `LegPacingPlanner` | leg · pacing · planner · 纯函数 · warp | 装载驱动的航段节奏**（纯函数，可 JVM 测）。 |
+| 298 | fun | `LegPacingPlanner.stageFor` | stage · for · 目标层级 · 本段装载阶段 · LegPacingPlanner · warp | 目标层级 → 本段装载阶段。 |
+| 316 | fun | `LegPacingPlanner.budgetFor` | budget · for · 同种子同预算 · 测试可复现 · LegPacingPlanner · warp | 由种子生成一份航段预算（同种子同预算，测试可复现）。 |
+| 347 | fun | `LegPacingPlanner.shouldBegin` | should · begin · 触发视界 · LegPacingPlanner · warp | 触发视界：是否已经该接管速度。 |
+| 375 | fun | `LegPacingPlanner.loadWaitCapSeconds` | load · wait · cap · seconds · 估计 · LegPacingPlanner · warp | 装载阶段的最长等待（秒）：`clamp(3 × 估计 + 20, 30, 120)`。 |
+| 404 | fun | `LegPacingPlanner.compressedFlightSeconds` | compressed · flight · seconds · 飞行段应压到多少秒 · 装载超 · 限反射 · LegPacingPlanner · warp | 装载超时后**飞行段应压到多少秒**（§6.3 ①，含 R6 的上限反射）。 |
+| 435 | fun | `LegPacingPlanner.degradedArrivalTier` | degraded · arrival · tier · 入场级别降一档 · LegPacingPlanner · warp | 入场级别降一档（§6.3 ③）：`PROXY → LOW → PLATE`。 |
+| 459 | fun | `LegPacingPlanner.mayDegradeArrivalTier` | may · degrade · arrival · tier · 装载超 · 入场级别降一档 · 置闸门 · 方案 · LegPacingPlanner · warp | 本帧是否允许"装载超时 ⇒ 入场级别降一档"（§6.3 ③ 的前置闸门；方案 §16.6 ①）。 |
+| 470 | fun | `LegPacingPlanner.shouldAbandonLoadHold` | should · abandon · load · hold · 放弃等待 · LegPacingPlanner · warp | 待命圈是否该**放弃等待**（§6.3 ④ 第 3 条）：剩余距离已经不够按本档下限飞 1 s。 |
+| 492 | fun | `LegPacingPlanner.tierForBudget` | tier · for · budget · 本次预算 · 方案 · LegPacingPlanner · warp | 由**本次预算**反推本段该用的跃迁档（方案 §6.2）。 |
+| 507 | fun | `LegPacingPlanner.begin` | begin · 开始一条航段 · 相位 · 钟归零 · LegPacingPlanner · warp | 开始一条航段（相位 [LegPhase.LOAD]，时钟归零）。 |
+| 522 | fun | `LegPacingPlanner.speedCapKmPerSecond` | speed · cap · per · second · 不因装载阶段而降档 · 本帧速度上限 · LegPacingPlanner · warp | 本帧速度上限：**不因装载阶段而降档**，只受本档上限与本段距离上限约束。 |
+| 565 | fun | `LegPacingPlanner.requiredFlightSpeedKmPerSecond` | required · flight · speed · per · second · LegPacingPlanner · warp | 要求的飞行速度（km/s）。 |
+| 615 | fun | `LegPacingPlanner.advance` | advance · 推进一帧 · LegPacingPlanner · warp | 推进一帧。 |
+| 743 | fun | `LegPacingPlanner.downshiftTarget` | downshift · target · 装载段永不降档 · 飞行表演段 · LegPacingPlanner · warp | 建议降到的档位（只用在飞行表演段；**装载段永不降档**）。 |
+| 780 | fun | `LegPacingPlanner.command` | command · 本帧速度指令 · LegPacingPlanner · warp | 本帧速度指令。 |
+| 845 | fun | `LegPacingPlanner.statusText` | status · text · 一行状态文本 · 日志 · LegPacingPlanner · warp | 一行状态文本（HUD / 日志用）。 |
+| 869 | fun | `LegPacingPlanner.paceDetailText` | pace · detail · text · 追加读数 · 探针 · 新增 · 入场级别 · 装配窗口剩余 · LegPacingPlanner · warp | `PACE` 探针的**追加读数**（§9.1：新增 `入场级别=` 与 `装配窗口剩余=`）。 |
+
+### `PaceTraceGate.kt`
+
+`app/src/main/java/com/spacetraveler/warp/PaceTraceGate.kt`
+
+> "变化才记"探针的节流闸门**（纯状态机，可 JVM 测）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 28 | class | `PaceTraceGate` | pace · trace · gate · 纯状态机 · warp | "变化才记"探针的节流闸门**（纯状态机，可 JVM 测）。 |
+| 46 | fun | `PaceTraceGate.shouldLog` | should · log · PaceTraceGate · warp | 这一帧该不该打一行。 |
 
 ### `StructureApproachGate.kt`
 
@@ -17506,6 +18861,50 @@
 | --- | --- | --- | --- | --- |
 | 17 | class | `HomeReturnTargetingTest` | home · return · targeting · test · 能不能真的被锁到 · 返航目标 · 接线锁 · 缺口 · warp | 返航目标**能不能真的被锁到**的接线锁（P1-A7，缺口 #8）。 |
 
+### `LegPacingArrivalPriorityTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/warp/LegPacingArrivalPriorityTest.kt`
+
+> 三段优先级的行为锁**（方案 §6：装载 > 抵达 > 飞行）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 20 | class | `LegPacingArrivalPriorityTest` | leg · pacing · arrival · priority · test · 方案 · 装载 · 抵达 · 飞行 · warp | 三段优先级的行为锁**（方案 §6：装载 > 抵达 > 飞行）。 |
+| 30 | fun | `LegPacingArrivalPriorityTest.budget` | budget · LegPacingArrivalPriorityTest · warp |  |
+
+### `LegPacingLoadFloorTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/warp/LegPacingLoadFloorTest.kt`
+
+> 装载段的下限纪律**（方案 §6.3 `T_load_cap` 与 §6.6 R10）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 17 | class | `LegPacingLoadFloorTest` | leg · pacing · load · floor · test · 方案 · warp | 装载段的下限纪律**（方案 §6.3 `T_load_cap` 与 §6.6 R10）。 |
+| 25 | fun | `LegPacingLoadFloorTest.budget` | budget · LegPacingLoadFloorTest · warp |  |
+
+### `LegPacingPlannerTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/warp/LegPacingPlannerTest.kt`
+
+> 装载驱动节奏的**行为锁**（负责人 2026-11-26 的设计）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 17 | class | `LegPacingPlannerTest` | leg · pacing · planner · test · 行为锁 · 装载驱动节奏 · 负责人 · 设计 · warp | 装载驱动节奏的**行为锁**（负责人 2026-11-26 的设计）。 |
+| 38 | fun | `LegPacingPlannerTest.budget` | budget · LegPacingPlannerTest · warp |  |
+| 54 | fun | `LegPacingPlannerTest.runLeg` | run · leg · 跑一次完整航段 · 装载按 · 完成 · 返回 · LegPacingPlannerTest · warp | 跑一次完整航段：装载按 [loadActualSeconds] 完成，返回（飞行段第一帧的速度、飞行段实测时长）。 |
+
+### `PaceTraceGateTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/warp/PaceTraceGateTest.kt`
+
+> `PACE` 探针节流闸门的锁**（BUG-0206）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 13 | class | `PaceTraceGateTest` | pace · trace · gate · test · warp | `PACE` 探针节流闸门的锁**（BUG-0206）。 |
+
 ### `StructureApproachGateTest.kt`（测试）
 
 `app/src/test/java/com/spacetraveler/warp/StructureApproachGateTest.kt`
@@ -17516,6 +18915,17 @@
 | --- | --- | --- | --- | --- |
 | 17 | class | `StructureApproachGateTest` | structure · approach · gate · test · 停靠结构挡路闸门 · warp | 停靠结构挡路闸门（[StructureApproachGate]）的行为锁。 |
 | 27 | fun | `StructureApproachGateTest.directionAt` | direction · 轴偏航 · StructureApproachGateTest · warp | 造一个与船头成 [angleDeg] 夹角的单位方向（绕 Y 轴偏航）。 |
+
+### `ThrottleTierFromBudgetTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/warp/ThrottleTierFromBudgetTest.kt`
+
+> 由预算反推跃迁档的锁**（方案 §6.2 / §10 第 5 步）。
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 22 | class | `ThrottleTierFromBudgetTest` | throttle · tier · from · budget · test · 方案 · warp | 由预算反推跃迁档的锁**（方案 §6.2 / §10 第 5 步）。 |
+| 25 | fun | `ThrottleTierFromBudgetTest.budget` | budget · 飞行 · 装载估计可变 · ThrottleTierFromBudgetTest · warp | 装配一份固定时长的预算（飞行 + 抵达给定，装载估计可变）。 |
 
 ### `WarpApproachPlannerTest.kt`（测试）
 

@@ -81,12 +81,74 @@ object LateralSweepLaw {
      *
      * @param altitudeM 离接触面高度（米）
      * @param bodyRadiusM 天体半径（米）
-     * @return 上限（米/秒）；几何非法时返回 [Double.NaN]（调用方据此退回"只走反应律"）
+     * @return 上限（米/秒）；**半径未知**时返回 [Double.NaN]（调用方据此退回"只走反应律"）
      */
     fun maxSpeedM(altitudeM: Double, bodyRadiusM: Double): Double {
-        val diameterM = visibleGroundDiameterM(altitudeM, bodyRadiusM)
+        if (!altitudeM.isFinite() || !bodyRadiusM.isFinite() || bodyRadiusM <= 0.0) return Double.NaN
+        // 读数 ≤ 0 = 船已经在地形 / 海面内部（**已知**状态，不是"未知"）：
+        // 用 [MIN_SWEEP_ALTITUDE_M] 当有效高度，给一个有限的小上限。
+        // 不能返回 NaN —— NaN 会让调用方退回反应律（`剩余 / 5 s`），实测 3 949 km 残差
+        // 会给出 789 km/s，等于没有上限（BUG-0194 第二条根因）。
+        val effectiveAltitudeM = altitudeM.coerceAtLeast(MIN_SWEEP_ALTITUDE_M)
+        val diameterM = visibleGroundDiameterM(effectiveAltitudeM, bodyRadiusM)
         if (!diameterM.isFinite() || diameterM <= 0.0) return Double.NaN
         return diameterM / GROUND_SWEEP_SECONDS
+    }
+
+    /**
+     * 有效高度的下限（米）：低于它按它算。
+     *
+     * 1 m 的依据：地平线直径 = 2·√(2Rh) ≈ 7.1 km（地球）⇒ 上限 ≈ 357 m/s。
+     * 它只在"船已经在地形里"这种需要救援的状态下生效，比 0（把船钉死、落点对准永远
+     * 收敛不了）与 NaN（退回反应律、变成 789 km/s）都更接近真实：既不能高速扫掠，
+     * 也还能慢慢挪出来。
+     */
+    const val MIN_SWEEP_ALTITUDE_M: Double = 1.0
+
+    /**
+     * 一次落点对准允许花在"扫完可见地面"上的秒数（[visibleGroundDiameterM] 的时间预算）。
+     *
+     * 为什么需要它：本律是**速度上限**，不是"多久到达"。在 500 m 高度上它给 7.98 km/s，
+     * 而 2 190 km 的横距要 274 s —— 比航线执行器的下降超时（240 s）还长，于是整段航点被
+     * 判成超时（[BUG-0197](../../../../../../../docs/bugs/BUG-0197-route-descent-timeout-skips-waypoint.md)）。
+     * 取 60 s：比 [GROUND_SWEEP_SECONDS] 宽 3 倍，仍远小于超时；意味着"对准到能看见落点"
+     * 这件事最多爬升到让可见地面在 1 分钟内扫完的高度，而不是无限等。
+     */
+    const val ALIGN_SWEEP_BUDGET_SECONDS: Double = 60.0
+
+    /**
+     * 反解本律：要让 [remainingM] 在 [budgetSeconds] 内扫完，**至少**要多高（米，离接触面）。
+     *
+     * `速度上限 = 可见地面直径 / 20 s`，所以"在 B 秒内走完 remaining"要求
+     * `直径 ≥ remaining × 20 / B`；再把 `直径 = 2√(h² + 2Rh)` 反解成
+     * `h = √(R² + (直径/2)²) − R`。
+     *
+     * ## 为什么用它（而不是"动态放大超时"）
+     *
+     * 低空横移的慢是**设计**（可见地面直径 ÷ 20 s 是"看得清"的门槛，见类注释），
+     * 放大超时只会让船在 500 m 高度上以 8 km/s 飞 4 分钟，画面是刷屏的地面。
+     * 正确的飞行剖面是"先爬高再横移"，爬多高由这条反解给出 —— 这个高度是**由尺度算出来的**，
+     * 不是新造的经验值。
+     *
+     * @param remainingM 到落点的大圆距离（米）
+     * @param bodyRadiusM 天体半径（米）
+     * @param budgetSeconds 时间预算（秒），默认 [ALIGN_SWEEP_BUDGET_SECONDS]
+     * @return 需要的高度（米，≥ 0）；输入非有限 / 半径未知 / 预算非正时返回 [Double.NaN]
+     *   （调用方据此**不要爬升**，保持原行为）
+     */
+    fun alignAltitudeM(
+        remainingM: Double,
+        bodyRadiusM: Double,
+        budgetSeconds: Double = ALIGN_SWEEP_BUDGET_SECONDS,
+    ): Double {
+        if (!remainingM.isFinite() || remainingM <= 0.0) return Double.NaN
+        if (!bodyRadiusM.isFinite() || bodyRadiusM <= 0.0) return Double.NaN
+        if (!budgetSeconds.isFinite() || budgetSeconds <= 0.0) return Double.NaN
+        val neededDiameterM = remainingM * GROUND_SWEEP_SECONDS / budgetSeconds
+        val reachM = neededDiameterM / 2.0
+        // h = √(R² + reach²) − R：比 reach²/(2R) 少一次近似，短距离也不会变成 0 或负数。
+        val altitudeM = sqrt(bodyRadiusM * bodyRadiusM + reachM * reachM) - bodyRadiusM
+        return if (altitudeM.isFinite() && altitudeM > 0.0) altitudeM else Double.NaN
     }
 
     /**
@@ -105,7 +167,8 @@ object LateralSweepLaw {
     fun cappedSpeedM(remainingM: Double, altitudeM: Double, bodyRadiusM: Double): Double {
         val reactionM = ReactionSpeedLaw.speedM(remainingM)
         val sweepCapM = maxSpeedM(altitudeM, bodyRadiusM)
-        if (!sweepCapM.isFinite() || sweepCapM <= 0.0) return reactionM
+        // 只有"半径未知"才退回反应律；"船在地形里"是已知状态，必须被扫掠律压住
+        if (sweepCapM.isNaN() || sweepCapM <= 0.0) return reactionM
         return minOf(reactionM, sweepCapM)
     }
 }
