@@ -490,7 +490,10 @@ object GpuCloudMarch {
         val groundDisc = b * b - (cameraSquared - radiusM * radiusM)
         val groundHitM =
             when {
-                camRadiusM <= radiusM -> 0.0
+                // 严格低于地表才算"从地下看"：眼睛恰在地表（锚点系里 eyeRadius == radiusM）
+                // 必须走下面的求交分支。旧写法用 `<=` 把整片天空判成地下
+                // （BUG-0167 §17：盆地/平地锚点下云穹顶全透明、云团 0 顶点）。
+                camRadiusM < radiusM -> 0.0
                 // 视线不碰行星，或**碰点在身后**（朝上看）：都不构成遮挡。
                 groundDisc <= 0.0 -> Double.POSITIVE_INFINITY
                 else -> {

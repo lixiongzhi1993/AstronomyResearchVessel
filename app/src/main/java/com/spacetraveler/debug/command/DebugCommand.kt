@@ -1643,6 +1643,35 @@ object ApplyProceduralSkyProbe : DebugCommand
      */
     data class SetVirtualBodies(val enabled: Boolean?) : DebugCommand
 
+    /**
+     * 打一份**当前场景物体类别与分布**读数（`scene objects`）。
+     *
+     * ## 它回答什么
+     *
+     * 容器里**实际存在**哪些类别的实体（网格 / 粒子 / 灯光 / 传送门 / 音频……）、每类多少个、
+     * 可见多少个、离眼位最近多远、落在哪几个方位扇区与哪段仰角、以及每类里出现最多的名字。
+     * 排查"画面上少了东西"时先用它确认"那个东西到底有没有被实例化"，
+     * 再去查它的材质 / 可见性 / 资源 —— 这一步能把问题空间砍掉一半。
+     *
+     * 只读，不改任何实体。
+     */
+    data object SceneObjectsStatus : DebugCommand
+
+    /**
+     * 开关**按类别打印已实例化物体状态**的周期日志（`scene objects log on|off|<秒>`）。
+     *
+     * ## 依赖关系（用户口径）
+     *
+     * 它**依赖** [SceneObjectsStatus] 的分类结果：日志里出现的类别就是 `scene objects`
+     * 数出来的那些，**场景里没有实例化的类别一行都不打**。所以"天空没云"这类问题
+     * 只需看日志里有没有"粒子"那一项，不必逐帧截图。
+     *
+     * @param enabled `true` = 开；`false` = 关；`null` = 只读当前状态
+     * @param intervalSeconds 打印间隔（秒）；`null` = 沿用当前值（首次默认 2 s）。
+     *   下限见 [SCENE_LOG_MIN_INTERVAL_SECONDS]：再快的日志在读的时候反而看不出趋势。
+     */
+    data class SetSceneObjectLog(val enabled: Boolean?, val intervalSeconds: Float? = null) : DebugCommand
+
     /** 打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）。 */
     data object LightStatus : DebugCommand
 
@@ -2329,4 +2358,22 @@ fun DebugCommand.describe(): String =
         DebugCommand.AvatarJointProbeReport -> "avatar probe report"
         is DebugCommand.AvatarJointHold ->
             "avatar probe hold ${boneName.substringAfterLast('_')} ${"%.0f".format(yawDegrees)}°"
+        DebugCommand.SceneObjectsStatus -> "scene objects"
+        is DebugCommand.SetSceneObjectLog ->
+            when {
+                enabled == null -> "scene objects log status"
+                !enabled -> "scene objects log off"
+                intervalSeconds != null ->
+                    String.format(Locale.US, "scene objects log on %.1fs", intervalSeconds)
+                else -> "scene objects log on"
+            }
     }
+
+/** `scene objects log` 允许的最短间隔（秒）：1 s 已接近人读日志的下限，再短只会淹掉别的通道。 */
+internal const val SCENE_LOG_MIN_INTERVAL_SECONDS: Float = 1f
+
+/** `scene objects log` 允许的最长间隔（秒）：60 s 足够看清趋势，又不至于一条都不打。 */
+internal const val SCENE_LOG_MAX_INTERVAL_SECONDS: Float = 60f
+
+/** `scene objects log` 首次打开时的默认间隔（秒）：2 s 对上"人眼扫一眼日志再抬头"的节奏。 */
+internal const val SCENE_LOG_DEFAULT_INTERVAL_SECONDS: Float = 2f

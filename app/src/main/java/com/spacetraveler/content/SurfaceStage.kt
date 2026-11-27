@@ -26,7 +26,13 @@ import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.spacetraveler.debug.command.DebugCommand
 import com.spacetraveler.debug.command.DebugCommandInbox
 import com.spacetraveler.debug.command.DebugCommandServer
+import com.spacetraveler.debug.command.SCENE_LOG_DEFAULT_INTERVAL_SECONDS
+import com.spacetraveler.debug.command.SCENE_LOG_MAX_INTERVAL_SECONDS
+import com.spacetraveler.debug.command.SCENE_LOG_MIN_INTERVAL_SECONDS
 import com.spacetraveler.debug.command.describe
+import com.spacetraveler.debug.probe.scene.SceneObjectInventory
+import com.spacetraveler.debug.probe.scene.SceneObjectProbe
+import com.spacetraveler.debug.probe.scene.SceneObjectSnapshot
 import com.spacetraveler.egress.EgressHandoverLatch
 import com.spacetraveler.egress.SurfaceHandover
 import com.spacetraveler.locomotion.Holoport
@@ -55,6 +61,9 @@ private const val TAG_SURFACE_STAGE = "SpaceTraveler"
  * 再拼一句"（有效=0.40）"只会让那一行变长而不带信息。
  */
 private const val BOUNCE_READOUT_EPSILON = 0.005f
+
+/** 纳秒 / 秒。`scene objects log` 的间隔换算用（间隔是秒，时钟是纳秒）。 */
+private const val NANOS_PER_SECOND = 1_000_000_000L
 
 /**
  * 地表 Stage 的**产品路径**（`P4-D6d`）。
@@ -184,6 +193,20 @@ private class SurfaceWorldScene(
     private var space: PortholeSpace? = null
     private var rig: SurfaceWorldRig? = null
 
+    /**
+     * `scene objects log` 是否开着（按类别打印**已实例化**物体的状态）。
+     *
+     * 地表 Stage 与舱内各自一份：两边是不同的容器与实体树，共用一份开关会让
+     * "在舱内打开、出舱后还在打"变成隐式行为。
+     */
+    private var sceneObjectLogEnabled = false
+
+    /** 周期日志的打印间隔（秒）；夹取范围见 `SCENE_LOG_MIN/MAX_INTERVAL_SECONDS`。 */
+    private var sceneObjectLogIntervalSeconds = SCENE_LOG_DEFAULT_INTERVAL_SECONDS
+
+    /** 上一次打印 `SCENE-LOG` 的时刻（`System.nanoTime`）；0 = 还没打过，下一帧立刻打一次。 */
+    private var sceneObjectLogLastNanos = 0L
+
     /** 本类自建的银河带贴图（`PortholeSpace` 不持有所有权，`release` 里由本类关）。 */
     private var skyTexture: TextureResource? = null
 
@@ -209,6 +232,7 @@ private class SurfaceWorldScene(
     /** 每帧推进（主线程）。 */
     fun frame(deltaSeconds: Float) {
         drainDebugCommands()
+        tickSceneObjectLog()
         val rig = rig ?: return
         val pose = hmd.current()
         val tick = rig.update(pose?.positionM, pose?.forward, FLOOR_Y_M, deltaSeconds.toDouble())
@@ -243,6 +267,9 @@ private class SurfaceWorldScene(
             .onFailure { Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 停止头显追踪失败 -> ${it.message}") }
         content = null
         built = false
+        // 容器已死：周期日志必须一起停，否则下一帧会去遍历一个空容器（读数全是 0 看着像"场景空了"）
+        sceneObjectLogEnabled = false
+        sceneObjectLogLastNanos = 0L
         Log.i(TAG_SURFACE_STAGE, "SURFACE-STAGE: 地表世界已释放")
     }
 
@@ -392,7 +419,10 @@ private class SurfaceWorldScene(
                         }
                         DebugCommand.ClearAvatarAim -> rig?.clearAimIndicator() ?: "地表世界还没装配"
                         DebugCommand.AvatarStatus -> avatarStatusLine()
-                        else -> "地表 Stage 只处理 board / surface world（收到「${command.describe()}」）"
+                        DebugCommand.SceneObjectsStatus -> sceneObjectsLine()
+                        is DebugCommand.SetSceneObjectLog ->
+                            setSceneObjectLogLine(command.enabled, command.intervalSeconds)
+                        else -> "地表 Stage 只处理 board / surface world / scene objects（收到「${command.describe()}」）"
                     }
                 } catch (t: Throwable) {
                     Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 指令执行失败 -> ${t.message}")
@@ -400,6 +430,72 @@ private class SurfaceWorldScene(
                 }
             request.complete(line)
         }
+    }
+
+    /**
+     * 当前场景的物体清单（`scene objects`）。
+     *
+     * 与舱内那条同一份实现（`SceneObjectProbe` / `SceneObjectInventory`），只是容器与眼位来源不同：
+     * 地表 Stage 没有 `PortholeEditorHost`，眼位从自己的 [hmd] 取。
+     *
+     * @return 多行读数；容器还没就绪时是一行说明
+     */
+    private fun sceneObjectsLine(): String {
+        val snapshot = sceneObjectSnapshot()
+            ?: return "SCENE 物体 · 地表场景容器还没就绪（Stage 尚未 attach），读数不可用"
+        return SceneObjectInventory.describe(snapshot)
+    }
+
+    /**
+     * 开关周期日志（`scene objects log ...`），并回报当前状态。
+     *
+     * @param enabled `true` = 开；`false` = 关；`null` = 只读
+     * @param intervalSeconds 新间隔（秒）；`null` = 不改
+     */
+    private fun setSceneObjectLogLine(enabled: Boolean?, intervalSeconds: Float?): String {
+        if (intervalSeconds != null) {
+            sceneObjectLogIntervalSeconds =
+                intervalSeconds.coerceIn(SCENE_LOG_MIN_INTERVAL_SECONDS, SCENE_LOG_MAX_INTERVAL_SECONDS)
+        }
+        if (enabled != null) {
+            val turningOn = enabled && !sceneObjectLogEnabled
+            sceneObjectLogEnabled = enabled
+            // 刚打开时立刻打一份：等一个周期才出现第一行会让人以为没生效
+            if (turningOn || !enabled) sceneObjectLogLastNanos = 0L
+        }
+        val kinds = sceneObjectSnapshot()?.buckets?.size
+        return "SCENE-LOG · 状态=${if (sceneObjectLogEnabled) "开" else "关"} " +
+            "间隔=%.1fs · %s".format(
+                java.util.Locale.US,
+                sceneObjectLogIntervalSeconds,
+                kinds?.let { "$it 类已实例化" } ?: "容器未就绪",
+            )
+    }
+
+    /**
+     * 每帧检查周期日志是否到期；到期就按类别打一行。
+     *
+     * 只在开着时才算快照：`scene objects` 要遍历整棵实体树，常态下一帧都不该碰它。
+     */
+    private fun tickSceneObjectLog() {
+        if (!sceneObjectLogEnabled) return
+        val now = System.nanoTime()
+        val intervalNanos = (sceneObjectLogIntervalSeconds * NANOS_PER_SECOND).toLong()
+        if (sceneObjectLogLastNanos != 0L && now - sceneObjectLogLastNanos < intervalNanos) return
+        sceneObjectLogLastNanos = now
+        val snapshot = sceneObjectSnapshot() ?: return
+        Log.i(TAG_SURFACE_STAGE, SceneObjectInventory.logLine(snapshot))
+    }
+
+    /**
+     * 读一份场景快照（容器未就绪时 `null`）。
+     *
+     * 眼位取头部追踪的当前值，拿不到时退回默认头位 —— 与 [frame] 里地形更新用的
+     * 同一个兜底，读数与画面才不会各算一套。
+     */
+    private fun sceneObjectSnapshot(): SceneObjectSnapshot? {
+        val eye = hmd.current()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+        return SceneObjectProbe.snapshot(content, eye)
     }
 
     /**

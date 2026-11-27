@@ -168,10 +168,10 @@ class CloudPuffMeshTest {
         val meanRad = halfAngles.average()
         val variance = halfAngles.sumOf { (it - meanRad) * (it - meanRad) } / puffCount
         val coefficientOfVariation = sqrt(variance) / meanRad
-        // 量程是 0.0122–0.0698；中位数应明显偏下段
+        // 量程是 0.0350–0.1920（2026-11-27 第二轮上调，见 BUG-0167 §18）；中位数应明显偏下段
         assertTrue(
-            "中位角径 ${"%.4f".format(medianRad)} rad 太大：尺寸退化成一样大（量程中段约 0.031）",
-            medianRad < 0.0280,
+            "中位角径 ${"%.4f".format(medianRad)} rad 太大：尺寸退化成一样大（量程中段约 0.114）",
+            medianRad < 0.100,
         )
         assertTrue(
             "角径离散系数 ${"%.3f".format(coefficientOfVariation)} 太小：云片尺寸过于一致",
@@ -254,6 +254,25 @@ class CloudPuffMeshTest {
         assertTrue(
             "有 ${"%.1f".format(clampedShare * 100)}% 的片被钳在云白：明暗差被钳位吃掉",
             clampedShare <= 0.25,
+        )
+    }
+
+    @Test
+    fun 盆地锚点不能把整片云判成地下() {
+        // 缺陷（2026-11-27，BUG-0167 §17）：锚点高度传的是**地形高**（盆地为负），
+        // 而 `slabSpan` 用平均球面 R 判"地面遮挡"，`camRadius < R` 直接给遮挡距离 0
+        // ⇒ 盆地里仰望的天空整片判成"地下"，云穹顶全透明、云团 0 顶点。
+        // 判据：盆地（-4 576 m）与平地（+5 m）必须都能生成云团。
+        val basinFrame =
+            SurfaceFrame(
+                anchorDirection = DoubleVec3(0.0, 0.0, 1.0),
+                bodyRadiusM = earthRadiusM,
+                anchorAltitudeM = -4_576.2,
+            )
+        val basin = cloudPuffMeshModel(domeRadiusM, seed = 42L, coverage = 0.95, enu = basinFrame)
+        assertTrue(
+            "盆地锚点（-4576 m）下云团一片都没有：地面遮挡把向上视线判成了地下",
+            basin.positions.size > 0,
         )
     }
 

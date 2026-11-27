@@ -205,6 +205,8 @@ object DebugCommandParser {
           surface depth [on|off] | surface depth <米> [behind]  V3 深度精度图卡（一屏三格：间隔 0.1/1/10 m；behind = 判据反向的对照）
           surface mm [distance <米>] [cos <余弦>] [angle <毫弧度>] [used <毫米>] [gap]  毫米档读数（档半径 / 量子 / 余量 / 薄壳让位；used 审计某个实际数值；gap 只回落位）
           surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slots <n>]  T3 流式调度探针（合成位姿跑生成/上传/常驻；run 起一次，裸发读回执）
+          scene objects            打一份当前场景物体类别与分布读数（各类数量 / 可见 / 最近距离 / 方位扇 / 仰角 / 名字）
+          scene objects log [on|off|<秒>|status]  按类别打印**已实例化**物体的状态日志（默认 2 s，间隔夹取 1–60 s）
         """.trimIndent()
 
     /**
@@ -277,6 +279,7 @@ object DebugCommandParser {
             "preset", "画质预设" -> parsePreset(args)
             "sky" -> parseSky(args)
             "shear" -> parseShear(args)
+            "scene" -> parseScene(args)
             else -> DebugCommandParseResult.Rejected("未知指令「$verb」，发 help 看支持的指令")
         }
     }
@@ -3779,6 +3782,90 @@ object DebugCommandParser {
             "leg" to "J_Bip_L_UpperLeg",
             "腿" to "J_Bip_L_UpperLeg",
         )
+
+    /**
+     * `scene` / `scene objects` / `scene objects log [on|off|<秒>|status]`：
+     * **当前场景物体类别与分布**的读数，以及"按类别打印已实例化物体状态"的周期日志。
+     *
+     * ## 为什么分成"读一次"和"开日志"两档
+     *
+     * 一次读到的是**这一帧**的清单，适合"摆好机位看一眼"。而"这类物体是什么时候消失的"
+     * 只能靠时间轴，所以另有周期日志。日志只列**已实例化**的类别（同一份分类结果），
+     * 场景里没有的类别一个字都不打 —— 这正是"天空有没有云"最省事的判据。
+     *
+     * 只认 `objects` 这一个子指令：本通道的动词已经很多（`surface` / `sc` 这类缩写
+     * 容易与 GPU 表面探针撞名，见 `parse()` 里 `nearstar` 的注释），所以不复用缩写。
+     *
+     * @param args `scene` 之后的参数
+     */
+    private fun parseScene(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == null || subject == "objects" || subject == "object") {
+            val rest = args.drop(1)
+            if (rest.isEmpty()) {
+                return DebugCommandParseResult.Accepted(DebugCommand.SceneObjectsStatus)
+            }
+            return parseSceneLog(rest)
+        }
+        return DebugCommandParseResult.Rejected(
+            "不认识的 scene 子指令「$subject」（只支持 `scene objects` 与 `scene objects log ...`）",
+        )
+    }
+
+    /**
+     * `scene objects log` / `scene objects log on [秒]` / `off` / `status`。
+     *
+     * 裸发与 `status` 都只读：本项目其它读数指令（`tier status` / `log status`）都是这个写法。
+     * 间隔夹取到 `1…60 s`，超范围**接受并夹取**而不是拒绝 —— 取证时手敲 `600`
+     * 想的是"尽量慢"，拒绝会让人以为通道坏了。
+     *
+     * @param args `objects` 之后的参数（`args[0]` 一定是 `log`）
+     */
+    private fun parseSceneLog(args: List<String>): DebugCommandParseResult {
+        if (args.firstOrNull()?.lowercase(Locale.US) != "log") {
+            return DebugCommandParseResult.Rejected(
+                "scene objects 只支持 `log`（收到「${args.first()}」）",
+            )
+        }
+        val action = args.getOrNull(1)?.lowercase(Locale.US)
+        if (action == null || action == "status" || action == "状态" || action == "读") {
+            if (args.size > 2) {
+                return DebugCommandParseResult.Rejected("scene objects log status 不收多余参数")
+            }
+            return DebugCommandParseResult.Accepted(DebugCommand.SetSceneObjectLog(enabled = null))
+        }
+        when (action) {
+            "on", "开" -> {
+                val seconds = args.getOrNull(2)
+                if (args.size > 3) {
+                    return DebugCommandParseResult.Rejected("scene objects log on 只接受一个间隔（秒）")
+                }
+                val interval = seconds?.toFloatOrNull()
+                if (seconds != null && interval == null) {
+                    return DebugCommandParseResult.Rejected("scene objects log on 的间隔必须是秒数（收到「$seconds」）")
+                }
+                return DebugCommandParseResult.Accepted(
+                    DebugCommand.SetSceneObjectLog(
+                        enabled = true,
+                        intervalSeconds = interval?.coerceIn(
+                            SCENE_LOG_MIN_INTERVAL_SECONDS,
+                            SCENE_LOG_MAX_INTERVAL_SECONDS,
+                        ),
+                    ),
+                )
+            }
+            "off", "关" -> {
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("scene objects log off 不收多余参数")
+                }
+                return DebugCommandParseResult.Accepted(DebugCommand.SetSceneObjectLog(enabled = false))
+            }
+            else ->
+                return DebugCommandParseResult.Rejected(
+                    "scene objects log 只接受 on / off / status（收到「$action」）",
+                )
+        }
+    }
 
     /**
      * 按空白分词，但允许用**成对引号**把含空格的参数包成一个 token。

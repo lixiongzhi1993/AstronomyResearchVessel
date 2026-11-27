@@ -55,7 +55,7 @@ import kotlin.math.tan
  *
  * | 观感 | 做法 | 常量 |
  * | --- | --- | --- |
- * | 有大块、有多小的碎云 | 半角按 `u^2.2` 抽样：中位数只到量程的 22% | [PUFF_SIZE_POWER] |
+ * | 有大块、有多小的碎云 | 半角按 `u^1.70` 抽样：中位数只到量程的 32% | [PUFF_SIZE_POWER] |
  * | 云是"长上去"的柱体，不是平铺的饼 | 厚云方向沿当地竖直方向叠 2–3 片，每上一片缩小、变淡、变亮 | [TOWER_RISE_SHARE] / [TOWER_SHRINK_PER_STEP] |
  * | 云团自己是个球，不是一张圆纸 | 片内顶点亮度按"在该片竖直方向上的位置"加减 | [PUFF_SHADE_GRADIENT] |
  *
@@ -67,7 +67,7 @@ import kotlin.math.tan
  * 本项目的地面天空是**房间尺度的天球**（天球半径 40 km 档、云穹顶 `0.97 × 天球半径`）。云层真实
  * 高度（2–13 km）只用来**采样密度与亮度**（[CloudDomeShading] 的体积步进），不参与顶点位置 ——
  * 一旦把顶点放到真实的公里级，云会插在远处地形块中间，违反"天空是远处背景"的分层约定。
- * 所以粒子分三层壳（`0.975 / 0.988 / 0.998 × 穹顶半径`）：远近视差来自"层与层"，
+ * 所以粒子分三层壳（`0.960 / 0.978 / 0.996 × 穹顶半径`）：远近视差来自"层与层"，
  * 不来自真实公里数（见 `PortholeSpec` 的距离压缩说明）。
  *
  * ## 每片云团烘什么（建网格时一次算完）
@@ -202,8 +202,8 @@ private fun scratchedBrightness(scratch: CloudDomeShading.Scratch, random: PuffR
  *
  * 均匀抽样时每片角径都落在 `[MIN_HALF_ANGLE_RAD, MAX_HALF_ANGLE_RAD]` 的中段，
  * 一片天空全是同样大小的圆 —— 这正是"均匀气泡毯"的来源。
- * `u^[PUFF_SIZE_POWER]` 把中位数压到量程的 22%（约 1.2°），只留约 5% 的大片在 3° 以上，
- * 于是画面里有"大块的云主体 + 一群碎云"，层次就出来了。
+ * `u^[PUFF_SIZE_POWER]` 把中位数压到量程的 27% 左右（约 2.2°），只留约 8% 的片在
+ * 4° 以上，于是画面里有"大块的云主体 + 一群碎云"，层次就出来了。
  *
  * @param random 本帧的确定性随机流
  * @return 半角（弧度），范围 `[MIN_HALF_ANGLE_RAD, MAX_HALF_ANGLE_RAD]`
@@ -259,12 +259,21 @@ private fun emitPuff(
     // 切向基：世界"上"取本系的 +Z（穹顶局部系的 up 分量）
     val tangent = normalizedOrFallback(centerY.toDouble(), -centerX.toDouble(), 0.0)
     val bitangent = crossProduct(centerX, centerY, centerZ, tangent)
-    val halfWidth = halfSize
-    val halfHeight = halfSize * aspect
+    // 临时极端取证（BUG-0167 §18）：开关打开时把每片放大 3 倍、alpha 拉满、颜色改纯红。
+    // 目的只有一条 —— 一次判定"云团到底有没有被画出来"：若画面出现大片红，说明通道通、
+    // 问题是 alpha/尺寸太小；若仍无红，问题在遮挡、剔除或深度，不在调参。
+    // 取证完必须把开关置回 false，禁止随产品提交。
+    val sizeScale = if (PUFF_EXTREME_DEBUG) 3f else 1f
+    val halfWidth = halfSize * sizeScale
+    val halfHeight = halfSize * aspect * sizeScale
     val alpha =
-        (opacity.pow(0.75) * PUFF_ALPHA_SHARE * alphaScale *
-            (PUFF_ALPHA_JITTER_MIN + PUFF_ALPHA_JITTER_RANGE * random.nextFloat().toDouble()))
-            .toFloat()
+        if (PUFF_EXTREME_DEBUG) {
+            1f
+        } else {
+            (opacity.pow(0.75) * PUFF_ALPHA_SHARE * alphaScale *
+                (PUFF_ALPHA_JITTER_MIN + PUFF_ALPHA_JITTER_RANGE * random.nextFloat().toDouble()))
+                .toFloat()
+        }
     // 面朝观察者：法线指回原点（与星点四边形同约定，剔除会被关掉）。
     // 中心到原点的长度就是壳半径，直接用除法归一化，不再建临时向量
     val inverseShellRadius = 1f / shellRadius
@@ -281,7 +290,12 @@ private fun emitPuff(
     // 盘心：alpha 最高；法线朝原点
     positions += Vector3(centerX, centerY, centerZ)
     normals += normal
-    colors += Color4(puffBrightness, puffBrightness, puffBrightness, alpha)
+    colors +=
+        if (PUFF_EXTREME_DEBUG) {
+            Color4(1f, 0f, 0f, alpha)
+        } else {
+            Color4(puffBrightness, puffBrightness, puffBrightness, alpha)
+        }
     val stepRad = TWO_PI_F / PUFF_SEGMENTS
     for (ring in 0 until RING_SHARES.size) {
         val radialShare = RING_SHARES[ring]
@@ -295,11 +309,14 @@ private fun emitPuff(
             // 椭圆：切向按 halfWidth、副切向按 halfHeight
             val offsetWidth = cosAngle * radialShare * halfWidth
             val offsetHeight = sinAngle * radialShare * halfHeight
-            positions += Vector3(
-                centerX + tangent.first * offsetWidth + bitangent.first * offsetHeight,
-                centerY + tangent.second * offsetWidth + bitangent.second * offsetHeight,
-                centerZ + tangent.third * offsetWidth + bitangent.third * offsetHeight,
-            )
+            val rawX = centerX + tangent.first * offsetWidth + bitangent.first * offsetHeight
+            val rawY = centerY + tangent.second * offsetWidth + bitangent.second * offsetHeight
+            val rawZ = centerZ + tangent.third * offsetWidth + bitangent.third * offsetHeight
+            // 投影回壳球面：角径 ≤ 11° 的大片若留在切平面里，远端顶点半径会到 1.02 R，
+            // 伸出天球被裁掉（单测 `所有顶点必须落在云穹顶内侧的比例壳上` 会失败）。
+            // 球面投影后椭圆略微穹顶化，视觉上更贴天空，也让"片在壳上"这条不变式重新成立。
+            val rawInverseLength = shellRadius / sqrt(rawX * rawX + rawY * rawY + rawZ * rawZ)
+            positions += Vector3(rawX * rawInverseLength, rawY * rawInverseLength, rawZ * rawInverseLength)
             normals += normal
             // 片内上下明暗：这一点的"上"分量就是参数化纬度（−1 下缘、+1 上缘）。
             // 没有它，每片都是一个亮度均匀的圆纸片，几十片叠起来是一床被子；
@@ -492,13 +509,18 @@ private const val TOWER_TOP_BRIGHTEN: Float = 0.05f
 private const val TOWER_AZIMUTH_JITTER_SHARE: Double = 0.35
 
 /**
- * 半角抽样的幂指数：`u^2.2`，把中位数压到量程的 22%。
+ * 半角抽样的幂指数：`u^1.70`，把中位数压到量程的 32% 左右。
  *
  * 均匀抽样 ⇒ 满屏同样大小的圆（"气泡毯"）。幂律之后约一半的片是量程下段的碎云，
- * 只有 ~5% 超过量程的 70%（大块云主体）。1.0 等于均匀、3.0 又太极端（大片太少，
- * 云带会显得碎且稀）。2.2 是"大块 + 一群小的"这个比例。
+ * 只有 ~12% 超过量程的 70%（大块云主体）。1.0 等于均匀、3.0 又太极端（大片太少，
+ * 云带会显得碎且稀）。
+ *
+ * **2026-11-27 2.2 → 1.9 → 1.70（BUG-0167 §18）**：2.2 时中位角径只有 1.2°
+ * （≈14 px 半径），A/B 实测粒子层在日面只贡献 0.79 级 / 1.2% 像素，肉眼读成
+ * "没有云团"；1.9 时中位约 2.2°、净贡献 0.55 级，仍不够。1.70 让大片（云主体）
+ * 占比再上一档 —— 云团要成"团"，靠的是大片的轮廓，碎云只是边缘。
  */
-private const val PUFF_SIZE_POWER: Double = 2.2
+private const val PUFF_SIZE_POWER: Double = 1.70
 
 /**
  * 片内竖直方向的亮度梯度（±0.22：上缘 ×1.22、下缘 ×0.78）。
@@ -529,11 +551,14 @@ private const val PUFF_SEGMENTS: Int = 12
 private val RING_SHARES: FloatArray = floatArrayOf(0.45f, 0.72f, 1.0f)
 
 /**
- * 各圈相对盘心的 alpha 份额：内圈 0.90、中圈 0.50、最外圈 0（软边）。
+ * 各圈相对盘心的 alpha 份额：内圈 0.92、中圈 0.62、最外圈 0（软边）。
  *
  * 外圈必须归零 —— 这是"看不到云团边界"的唯一来源（几何软边，不走贴图，见文件头）。
+ *
+ * **2026-11-27 中圈 0.50 → 0.62（BUG-0167 §18）**：0.50 时从盘心到 0.72 半径之间塌得太快，
+ * 每片的有效不透明面积只有名义面积的一半左右，734 片叠起来也只影响 1.2% 像素。
  */
-private val RING_ALPHA_SHARES: FloatArray = floatArrayOf(0.90f, 0.50f, 0.0f)
+private val RING_ALPHA_SHARES: FloatArray = floatArrayOf(0.95f, 0.68f, 0.0f)
 
 /** 每片云团的顶点数：盘心 1 + 三圈 × 12 段。 */
 private const val VERTICES_PER_PUFF: Int = 1 + 3 * PUFF_SEGMENTS
@@ -541,27 +566,39 @@ private const val VERTICES_PER_PUFF: Int = 1 + 3 * PUFF_SEGMENTS
 /** 每片云团消耗的索引数：盘心扇 3 个 + 两道环带 2×6 个，共 15 个 / 分段。 */
 private const val INDICES_PER_PUFF: Int = 15 * PUFF_SEGMENTS
 
-/** 三层壳相对云穹顶半径的比例：比云穹顶靠外一丁点，粒子才不会被那张半透明片整片盖住。 */
-private val PUFF_SHELL_SHARES: FloatArray = floatArrayOf(0.975f, 0.988f, 0.998f)
+/**
+ * 三层壳相对云穹顶半径的比例：全部**比云穹顶靠内**，粒子才不会被那张半透明片整片盖住。
+ *
+ * **2026-11-27 从 0.975/0.988/0.998 拉开到 0.960/0.978/0.996（BUG-0167 §18）**：
+ * 原三层的间距只有 0.7%–1.0%（半径 ~7–10 m），从窗口看过去几乎没有视差，
+ * 几十片叠起来像一张平面贴纸。拉开后层距 ~1.8%（~17 m），转头时才有"云有厚度"的读数。
+ */
+private val PUFF_SHELL_SHARES: FloatArray = floatArrayOf(0.960f, 0.978f, 0.996f)
 
 /** 低于这个不透明度不生成粒子：几乎透明的方向再叠一片只是白烧顶点。 */
 private const val MIN_PUFF_OPACITY: Double = 0.12
 
 /**
- * 粒子自身的 alpha 份额：不透明度先压到 0.78，再和穹顶底图叠。
+ * 粒子自身的 alpha 份额：`alpha = opacity^0.75 × 本值 × 抖动`，再和穹顶底图叠。
  *
- * **0.78 的来历（2026-11-22 第三轮实测后从 0.55 提高）**：0.55 时盘心 alpha 实测
- * p50 = 0.38 / p90 = 0.47（`seed=23`、云量 0.7、1200 片）⇒ 云只盖住背景的不到四成，
- * 剩下六成天空透上来，人眼读成"一层很淡的白雾"（用户原话"云太淡"）。
- * 0.78 把盘心 p50 提到 ~0.54 / p90 ~0.66：云自己的明暗（[PUFF_CONTRAST_PIVOT] 那条拉伸）
- * 才盖得住天空，同时**没有**改变云的外形 —— 外圈 alpha 仍是 0，软边仍是几何做的。
- * 再往上（0.95）叠片处 alpha 累加接近饱和，云会重新变成"一张白纸"。
+ * 历次值（都在 `BUG-0167` 里有实测依据）：
+ * - 0.55 → 0.78（2026-11-22 第三轮）：0.55 时盘心 p50 = 0.38 / p90 = 0.47，
+ *   云只盖住背景不到四成，人眼读成"一层很淡的白雾"（用户原话"云太淡"）。
+ * - 0.78 → 0.92（2026-11-22 第四轮）：把盘心 p50 提到 ~0.54 / p90 ~0.66，
+ *   同时**没有**改变外形 —— 外圈 alpha 仍是 0，软边仍是几何做的。
+ * - 0.92 → 1.10（2026-11-27，§18）：日面 A/B 实测粒子净贡献只有 0.79 级，
+ *   而 a=0.2 的穹顶底图有 35.9 级 ⇒ 粒子的"存在感"远低于它应承担的比例。
+ *   允许本值 > 1（写入顶点色时按 1 钳位），等于把中低不透明的片整体提实一档。
+ * - 1.10 → 2.20 → 1.60（2026-11-27，§18 第二轮）：1.10 时净贡献只有 0.55 级；
+ *   "3 倍尺寸 + alpha 1.0"极端取证能做到 16.8 级 ⇒ 与穹顶同量级需要约 30 倍墨量。
+ *   本轮先用 2.20 测：净贡献 26.3 级 / 32% 像素，**超过**穹顶的 17.1 级，
+ *   窗外读成"一整片云墙"而不是"几朵云"。回落到 1.60 并放宽中圈，
+ *   让单层半透、只有重叠处才实 —— 目标是云团与穹顶同级（15–18 级）。
  *
- * 穹顶底图那层被压到 `0.2`（`CloudDomeBaseAlphaShare`）：底图只负责"这片天空是阴的"，
- * 云的**轮廓**由粒子给 —— 底图的边是顶点色线性插值出来的直边，哪怕压到 0.5 也还看得见
- * （2026-11-22 实测：压到 0.5 时粒子叠上去只有 1.3% 像素变化，等于两者互相抵消）。
+ * 上限提醒：再往上叠片处 alpha 累加会接近饱和，云重新变成"一张白纸"
+ * （2026-11-22 实测 0.95 时局部已开始饱和；2026-11-27 实测 2.20 时整片天空已饱和）。
  */
-private const val PUFF_ALPHA_SHARE: Double = 0.92
+private const val PUFF_ALPHA_SHARE: Double = 1.60
 
 /**
  * 逐片 alpha 抖动范围（相对值，0.88–1.12）。
@@ -575,6 +612,15 @@ private const val PUFF_ALPHA_JITTER_MIN: Double = 0.88
 
 /** 逐片 alpha 抖动的幅度。见 [PUFF_ALPHA_JITTER_MIN]。 */
 private const val PUFF_ALPHA_JITTER_RANGE: Double = 0.24
+
+/**
+ * 临时极端取证开关（BUG-0167 §18）。
+ *
+ * 2026-11-27 已用它完成取证（极端版净贡献 16.8 级 / 17% 像素，确认通道正常、
+ * 缺的是覆盖面积），现在置回 false。留着这条开关是为了下次"云团看不出来"时
+ * 能一次判定是通道问题还是参数问题；不开时对几何与材质零影响。
+ */
+private const val PUFF_EXTREME_DEBUG: Boolean = false
 
 /**
  * 云团亮度对比度的**输入白点**：自阴影相对亮度等于这个值时，云团被映射成纯云白（1.0）。
@@ -605,21 +651,27 @@ private const val PUFF_BRIGHTNESS_JITTER_MIN: Double = 0.94
 private const val PUFF_BRIGHTNESS_JITTER_RANGE: Double = 0.12
 
 /**
- * 云团角径下限（弧度）：约 0.7°，2160 宽画面上约 15 像素。
+ * 云团角径下限（弧度）：约 2.0°，2064 宽画面上约 40 像素。
  *
  * 旧值 0.28°（约 7 px）实测铺不过云带：一片云在屏上只有一个点，
- * 粒子层与穹顶同色时等于不存在。0.7° 是幂律抽样下"最小的一团碎云"的量级
- * （中位数约 1.2°，见 [PUFF_SIZE_POWER]）。
+ * 粒子层与穹顶同色时等于不存在。1.0° 是本轮上一档，A/B 仍只有 0.55 级油墨。
+ *
+ * **2026-11-27 0.7° → 1.0° → 2.0°（BUG-0167 §18）**：与上限同步翻倍，保持幂律分布形状；
+ * 下限单独上调会把所有片挤成同一尺寸（气泡毯），必须与 [MAX_HALF_ANGLE_RAD] 同比例动。
  */
-private const val MIN_HALF_ANGLE_RAD: Double = 0.0122
+private const val MIN_HALF_ANGLE_RAD: Double = 0.0350
 
 /**
- * 云团角径上限（弧度）：约 4.0°。
+ * 云团角径上限（弧度）：约 11.0°。
  *
- * 再大就不是"云团"而是糊在天上的一整块棉花：4° 在 14° 高的云带里刚好是一簇云主体，
- * 3–4 簇叠起来是一片云。贴地仰望时真实积云单团角径 2°–6°，取这一段的下半。
+ * 再大就不是"云团"而是糊在天上的一整块棉花：11° 在 40° 高的云带里是一簇云主体。
+ *
+ * **2026-11-27 4.0° → 5.5° → 11.0°（BUG-0167 §18）**：5.5° 时 A/B 实测粒子层
+ * 净贡献仍只有 0.55 级（穹顶 17.1 级），而"3 倍尺寸 + alpha 1.0 + 纯红"的极端取证
+ * 能把贡献抬到 16.8 级 —— 说明**缺的是覆盖面积，不是不透明度**。面积与角径平方成正比，
+ * 5.5° → 11.0° 即 4 倍覆盖；再配 `PUFF_ALPHA_SHARE` 与片数，合计约 11 倍墨量。
  */
-private const val MAX_HALF_ANGLE_RAD: Double = 0.0698
+private const val MAX_HALF_ANGLE_RAD: Double = 0.1920
 
 /** 候选仰角下限（弧度）：约 2.5°，贴地平线的粒子会被地形挡住，白生成。 */
 private const val MIN_ELEVATION_RAD: Double = 0.0436

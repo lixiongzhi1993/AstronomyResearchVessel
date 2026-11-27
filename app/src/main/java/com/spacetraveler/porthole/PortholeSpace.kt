@@ -1440,6 +1440,21 @@ class PortholeSpace(
     private var puffProbeLogged: Boolean = false
 
     /**
+     * 云团粒子层诊断日志的上一行时刻（纳秒）。
+     *
+     * 为什么需要它（2026-11-27，BUG-0167 §18）：T3 里"云穹顶在画、云团几乎零贡献"，
+     * 但探针看不到共享世界里的实体，只能靠这条日志区分「没调 show」与「调了但没画」。
+     * 每 2 s 一行：`show` 次数一直涨 + `visible=true` ⇒ 渲染侧问题；`hide` 一直涨 ⇒ 模型为 null。
+     */
+    private var puffDebugLastNanos: Long = 0L
+
+    /** 云团粒子层的 `showCloudPuffs` 累计调用次数（诊断日志用）。 */
+    private var puffShowCount: Int = 0
+
+    /** 云团粒子层的 `hideCloudPuffs` 累计调用次数（诊断日志用）。 */
+    private var puffHideCount: Int = 0
+
+    /**
      * 红移 / 蓝移遮罩的实体（**世界级一份**，挂在第一扇窗的 `skyAnchor` 下）。
      *
      * 遮罩是"绕眼睛的梭形水幕"，与具体哪扇窗无关：所有窗共用同一套顶点与材质。
@@ -5971,6 +5986,8 @@ class PortholeSpace(
         applyRotation(puffs.entity, rotation.toSdkQuat())
         puffs.setColor(red, green, blue)
         puffs.setVisible(true)
+        puffShowCount++
+        logPuffDebug("show", puffs, rotation)
         if (!puffProbeLogged) {
             puffProbeLogged = true
             val first = model.positions.first()
@@ -5991,7 +6008,32 @@ class PortholeSpace(
      * 只切可见性、不释放网格，与 [hideCloudDome] 同一条理由。
      */
     fun hideCloudPuffs() {
+        puffHideCount++
         sharedWorld?.cloudPuffs?.setVisible(false)
+        logPuffDebug("hide", sharedWorld?.cloudPuffs, null)
+    }
+
+    /**
+     * 云团粒子层的诊断日志（2 s 一行）。
+     *
+     * 只记"调用到了没有 / 实体在不在 / 可见不可见"，不记每帧几何 —— 这条日志是为
+     * BUG-0167 §18「云穹顶在画、云团零贡献」取证用的，取证完可以删（不影响任何行为）。
+     *
+     * @param action `show` 或 `hide`
+     * @param dome 当前的云团实体；`null` = 世界或实体还不存在
+     * @param rotation `ENU → Stage` 的旋转；`hide` 路径传 `null`
+     */
+    private fun logPuffDebug(action: String, dome: SkyDome?, rotation: FlightQuat?) {
+        val now = System.nanoTime()
+        if (puffDebugLastNanos != 0L && now - puffDebugLastNanos < PUFF_DEBUG_INTERVAL_NANOS) return
+        puffDebugLastNanos = now
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PUFF-DBG $action 次数=show$puffShowCount/hide$puffHideCount " +
+                "实体=${if (dome != null) "有" else "无"} " +
+                "可见=${dome?.isVisible} 顶点数=${dome?.model?.positions?.size ?: 0} " +
+                "四元数=${rotation?.let { "(${it.x},${it.y},${it.z},${it.w})" } ?: "-"}",
+        )
     }
 
     /**
@@ -9929,6 +9971,14 @@ private const val SKY_DISC_ENTITY_PREFIX = "SkyDisc-"
  * 真机上窗面像素更多，这一档只会更保守，不会画错。
  */
 private const val SKY_DISC_WINDOW_WIDTH_PX = 1776
+
+/**
+ * 云团粒子层诊断日志的节流间隔（纳秒，2 s）。
+ *
+ * 只在 `BUG-0167 §18` 的取证期存在：它要区分「每帧都调了 show」与「每帧都在 hide」。
+ * 间隔不能更短 —— 这条日志每行要读几个字段，1 s 以内会挤掉正常的 `T3-SKY` 行。
+ */
+private const val PUFF_DEBUG_INTERVAL_NANOS: Long = 2_000_000_000L
 
 /**
  * 「圆面没接管」原因串 → 去重用的**类别键**（取第一个全角括号之前的文字）。

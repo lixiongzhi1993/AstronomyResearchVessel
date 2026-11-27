@@ -1256,3 +1256,7 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/starmap/StarMapBuildTicketTest.kt` | 单飞, 过期票据, 结账, 放弃不清账, 不重复应用 | 锁住票据的四条不变式：单飞、只认当前、过期不清账、放弃不伪造已应用。 |
 | `app/src/main/java/com/spacetraveler/starmap/StarMapRebuildGate.kt` | 取景签名, 创建与替换共用, 缩放漂移, 焦点漂移, 空云, 层级切换, 示踪版本 | 光点层"要不要重建"的唯一判据：一份顶点对应哪份取景 / 哪版示踪，创建与替换共用，空网格也算一次记账（BUG-0210）。 |
 | `app/src/test/java/com/spacetraveler/starmap/StarMapRebuildGateTest.kt` | 空网格必重建, 缩放四倍, 焦点一成二, 层级切换, 示踪版本, 不重复生成 | 锁住光点层重建判据的两个方向：没有网格 / 取景明显变了必须重建，同一取景不得反复发起生成。 |
+| `app/src/main/java/com/spacetraveler/debug/probe/scene/SceneObjectInventory.kt` | 分类优先级, 八方位扇, 仰角跨度, 可见计数, 最近距离, 只列已实例化, 纯函数 | 场景物体探针的分类与聚合口径（不 import 平台 SDK）：一个实体算哪一类、按方位扇与仰角怎么分桶、`logLine` 只列已出现的类别。 |
+| `app/src/main/java/com/spacetraveler/debug/probe/scene/SceneObjectProbe.kt` | 遍历根实体, 深度上限, 数量上限, 组件名集合, 不抛异常, 眼睛位置 | 把当前 `SpatialViewContent` 的实体树读成一份快照：有界递归、缺组件不炸、位置缺 `TransformComponent` 时不参与最近距离。 |
+| `app/src/test/java/com/spacetraveler/debug/command/DebugCommandSceneParseTest.kt` | 回归锁, 子指令分流, 间隔夹取, 非法参数拒绝, 缺省两秒 | 锁住 `scene objects` / `scene objects log` 的解析：子指令分流、秒数夹在 1–60、非数字拒绝、省略参数取默认。 |
+| `app/src/test/java/com/spacetraveler/debug/probe/scene/SceneObjectInventoryTest.kt` | 回归锁, 分类优先级, 方位扇掩码, 仰角, 缺变换, 名字排序, 只列已实例化 | 锁住场景物体探针：组件优先级、八扇分布、仰角、无位置实体、Top 名字、日志只列已出现的类别。 |

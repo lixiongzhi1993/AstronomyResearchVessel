@@ -198,11 +198,14 @@ object CloudDomeShading {
             return false
         }
 
-        // 眼睛在锚点高度（贴地时几米），云带在 2–13 km：这个高度差就是"从地面看云"的全部视差来源
-        val eyeRadiusM = frame.bodyRadiusM + frame.anchorAltitudeM
-        val camX = frame.up.x * eyeRadiusM
-        val camY = frame.up.y * eyeRadiusM
-        val camZ = frame.up.z * eyeRadiusM
+        // 眼睛在锚点高度（贴地时几米），云带在 2–13 km：这个高度差就是"从地面看云"的全部视差来源。
+        // 这里的锚点高度是**地形高**（相对平均球面，盆地里为负），不是眼高：
+        // 云带与"地面遮挡"都必须以这层真实地表为基准，否则盆地里仰望会让
+        // `slabSpan` 把整片天空判成"在地下"（BUG-0167 §17：云穹顶全透明、云团 0 顶点）。
+        val groundRadiusM = frame.bodyRadiusM + frame.anchorAltitudeM
+        val camX = frame.up.x * groundRadiusM
+        val camY = frame.up.y * groundRadiusM
+        val camZ = frame.up.z * groundRadiusM
 
         // 一个顶点在云带中高处的足迹（米）：斜距 × 顶点角间隔
         val footprintM = vertexFootprintM(elevationRad)
@@ -224,7 +227,7 @@ object CloudDomeShading {
                 rayBodyX = dirX,
                 rayBodyY = dirY,
                 rayBodyZ = dirZ,
-                radiusM = frame.bodyRadiusM,
+                radiusM = groundRadiusM,
                 footprintM = footprintM,
                 coverage = coverage,
                 // 烘进顶点色的只有"天顶光下的自阴影"这一半，方位相关的部分留给材质基色

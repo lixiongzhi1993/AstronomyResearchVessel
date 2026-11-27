@@ -311,6 +311,12 @@ import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
 import com.spacetraveler.debug.probe.surface.DepthPrecisionChart
 import com.spacetraveler.debug.probe.surface.DepthPrecisionModel
 import com.spacetraveler.debug.probe.surface.TerrainStreamProbe
+import com.spacetraveler.debug.probe.scene.SceneObjectInventory
+import com.spacetraveler.debug.probe.scene.SceneObjectProbe
+import com.spacetraveler.debug.probe.scene.SceneObjectSnapshot
+import com.spacetraveler.debug.command.SCENE_LOG_DEFAULT_INTERVAL_SECONDS
+import com.spacetraveler.debug.command.SCENE_LOG_MAX_INTERVAL_SECONDS
+import com.spacetraveler.debug.command.SCENE_LOG_MIN_INTERVAL_SECONDS
 import com.spacetraveler.universe.celestialBodySeedOf
 import com.spacetraveler.universe.PlanetModel
 import com.spacetraveler.universe.PlanetarySystem
@@ -770,6 +776,19 @@ class PortholeEditorHost(context: Context) {
 
     private var content: SpatialViewContent? = null
     private var scan: RoomScan? = null
+
+    /**
+     * `scene objects log` 是否开着（**按类别打印已实例化物体的状态**）。
+     *
+     * 默认关：它是取证工具，产品路径不该往 logcat 里写周期日志。
+     */
+    private var sceneObjectLogEnabled = false
+
+    /** 周期日志的打印间隔（秒）；夹取范围见 `SCENE_LOG_MIN/MAX_INTERVAL_SECONDS`。 */
+    private var sceneObjectLogIntervalSeconds = SCENE_LOG_DEFAULT_INTERVAL_SECONDS
+
+    /** 上一次打印 `SCENE-LOG` 的时刻（`System.nanoTime`）；0 = 还没打过，下一帧立刻打一次。 */
+    private var sceneObjectLogLastNanos = 0L
 
     /**
      * 扫描序号：每次"换一份房间数据"（真扫描 / 重试 / 演示房间）+1。
@@ -4049,6 +4068,10 @@ class PortholeEditorHost(context: Context) {
         // 之后所有取证都发不出指令（BUG-0187）。这里重试是安全的：`start()` 幂等，
         // 起成功后 `debugCommandServer != null` 直接返回。
         startDebugCommandServerIfDebuggable()
+        // `scene objects log` 的周期打印：与有没有指令无关，所以必须排在下一次早退之前。
+        // 本方法每帧会被调两次（帧循环一次、advanceFlight 开头一次），到期判定在 tick 内部，
+        // 不会重复打印。
+        tickSceneObjectLog()
         val requests = debugCommandInbox.drain()
         if (requests.isEmpty()) return
         requests.forEach { request ->
@@ -4260,6 +4283,9 @@ class PortholeEditorHost(context: Context) {
             is DebugCommand.SetSystemLightDirection ->
                 setSystemLightDirectionLine(command.azimuthDegrees, command.elevationDegrees)
             DebugCommand.ResourceStatus -> ProcessResourceMonitor.describe()
+            DebugCommand.SceneObjectsStatus -> sceneObjectsLine()
+            is DebugCommand.SetSceneObjectLog ->
+                setSceneObjectLogLine(command.enabled, command.intervalSeconds)
             DebugCommand.ResetResourcePeaks -> {
                 ProcessResourceMonitor.resetPeaks()
                 "RES: 已请求清零峰值与帧统计（下一个采样窗口生效）"
@@ -17916,6 +17942,79 @@ class PortholeEditorHost(context: Context) {
         )
 
     /**
+     * 当前场景的物体清单（`scene objects`）。
+     *
+     * 读的是本帧容器里**实际存在**的实体，不是"应该有什么"：所以它既能回答
+     * "那个东西建出来了没有"，也能回答"是不是多建了一份"。
+     *
+     * @return 多行读数；容器还没就绪时是一行说明（不是异常）
+     */
+    private fun sceneObjectsLine(): String {
+        val snapshot = sceneObjectSnapshot()
+            ?: return "SCENE 物体 · 场景容器还没就绪（Stage 尚未 attach），读数不可用"
+        return SceneObjectInventory.describe(snapshot)
+    }
+
+    /**
+     * 开关周期日志（`scene objects log ...`），并回报当前状态。
+     *
+     * @param enabled `true` = 开；`false` = 关；`null` = 只读
+     * @param intervalSeconds 新间隔（秒）；`null` = 不改
+     * @return 一行回执（含"当前是否开着 / 间隔 / 这次会数到几类"）
+     */
+    private fun setSceneObjectLogLine(enabled: Boolean?, intervalSeconds: Float?): String {
+        if (intervalSeconds != null) {
+            sceneObjectLogIntervalSeconds =
+                intervalSeconds.coerceIn(SCENE_LOG_MIN_INTERVAL_SECONDS, SCENE_LOG_MAX_INTERVAL_SECONDS)
+        }
+        if (enabled != null) {
+            val turningOn = enabled && !sceneObjectLogEnabled
+            sceneObjectLogEnabled = enabled
+            // 刚打开时立刻打一份：等 2 s 才出现第一行会让人以为没生效。
+            if (turningOn) sceneObjectLogLastNanos = 0L
+            if (!enabled) sceneObjectLogLastNanos = 0L
+        }
+        val state = if (sceneObjectLogEnabled) "开" else "关"
+        val kinds = sceneObjectSnapshot()?.buckets?.size
+        val kindsText = kinds?.let { "$it 类已实例化" } ?: "容器未就绪"
+        return "SCENE-LOG · 状态=$state 间隔=%.1fs · %s".format(
+            Locale.US,
+            sceneObjectLogIntervalSeconds,
+            kindsText,
+        )
+    }
+
+    /**
+     * 每帧检查周期日志是否到期；到期就按类别打一行。
+     *
+     * ## 为什么放在 [drainDebugCommands] 里
+     *
+     * 那条路径**每帧无条件**被调用（`UniverseStage` 的帧循环，BUG-0094 之后不再依赖飞行会话），
+     * 而周期日志同样不该依赖"有没有起飞"。重复调用的代价只是两次 `nanoTime` 比较。
+     *
+     * 只在开着时才算快照：`scene objects` 要遍历整棵实体树，常态下（探针关着）
+     * 一帧都不该碰它。
+     */
+    private fun tickSceneObjectLog() {
+        if (!sceneObjectLogEnabled) return
+        val now = System.nanoTime()
+        val intervalNanos = (sceneObjectLogIntervalSeconds * NANOS_PER_SECOND).toLong()
+        if (sceneObjectLogLastNanos != 0L && now - sceneObjectLogLastNanos < intervalNanos) return
+        sceneObjectLogLastNanos = now
+        val snapshot = sceneObjectSnapshot() ?: return
+        Log.i(TAG_EDITOR_HOST, SceneObjectInventory.logLine(snapshot))
+    }
+
+    /**
+     * 读一份场景快照（容器未就绪时 `null`）。
+     *
+     * 眼位用 [currentEyePositionM]：方位 / 仰角 / 最近距离全以玩家眼睛为原点，
+     * 与"玩家看到的东西在哪个方向"是同一个口径。
+     */
+    private fun sceneObjectSnapshot(): SceneObjectSnapshot? =
+        SceneObjectProbe.snapshot(content, currentEyePositionM())
+
+    /**
      * 两条天空圈的读数（`ring` / `ring status`）：轴指向哪儿、半角多少。
      *
      * ## 为什么只打印"轴"就够
@@ -20751,6 +20850,9 @@ private const val HUD_PANEL_REDRAW_INTERVAL_NANOS = 250_000_000L
 
 /** 纳秒 / 毫秒。帧预算判断用它换算（`System.nanoTime` 只给纳秒）。 */
 private const val NANOS_PER_MILLISECOND = 1_000_000L
+
+/** 纳秒 / 秒。`scene objects log` 的间隔换算用（间隔是秒，时钟是纳秒）。 */
+private const val NANOS_PER_SECOND = 1_000_000_000L
 
 /**
  * 逼近演示里白闪峰值的停留时长（演示秒）。
