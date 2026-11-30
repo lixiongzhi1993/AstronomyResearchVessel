@@ -9,6 +9,7 @@ import com.spacetraveler.planet.BodyScale
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -96,13 +97,9 @@ object CloudField {
     /** 云影压暗地表的比例（0 = 无影，1 = 全黑）。 */
     const val SHADOW_STRENGTH: Double = 0.34
 
-    /**
-     * 云影用的云量系数：影子只由**最低那层**（2 km 层云）决定，而层云只覆盖一部分天气。
-     *
-     * 0.80 是旧实现里的写死值，现在提出来让球壳版与体积版读同一个数（否则两条路径的
-     * 云影深浅会在换绘制方式时跳一次）。与 `planetSurface*.glsl` 的 `coverage * 0.80` 同值。
-     */
-    const val SHADOW_COVERAGE_FACTOR: Double = 0.80
+    // 2026-11-28：旧的 `SHADOW_COVERAGE_FACTOR = 0.80`（影子只算最低那层的一部分天）已删。
+    // 云影改成与可见云同一个 `coverage` 的太阳方向光程（[Sampler.sunTransmittance]），
+    // 再乘一个固定系数会让影子与画出来的云对不上。
 
     /**
      * 补层（2 km / 9 km）的视差门槛：与**最近的主层**高度差在屏上要有几个像素。
@@ -217,6 +214,16 @@ object CloudField {
      * 正好是主积云层的量级。与 GLSL `PS_CLOUD_LIGHT_STEP_M` 同值。
      */
     const val LIGHT_STEP_M: Double = 1_200.0
+
+    /**
+     * CPU 光栅档的**云影**光程步数。
+     *
+     * GPU 两档是 3 / 2 步（`CloudLayer.LIGHT_STEPS_FULL/LITE`，自阴影与云影共用同一段代码），
+     * CPU 光栅档每像素已经付了 5 步视线积分，再付 3 步影子会把那条降级路拖得更慢，
+     * 所以取 2 步 —— 影子因此比 GPU 档略淡，这是**降级档接受的差异**，不是缺陷。
+     * 几何（偏移方向）两档一致，不会出现"CPU 影子在云下、GPU 影子在背光侧"的切换跳变。
+     */
+    const val SHADOW_STEPS_CPU: Int = 2
 
     /**
      * 顶点色路径（T1 球面代理 / 贴地云穹顶）的**面积平均半径系数**。
@@ -358,6 +365,124 @@ object CloudField {
     /** 晴空阈值上限：云量 0 时阈值 1.0（永不出云），但夹到 0.98 避免除零式硬边。 */
     const val CLOUD_CLEAR_THRESHOLD_MAX: Double = 0.98
 
+    // ─── 云的形状核（2026-11-27，参考 Petalwake 的密度场结构） ────────────────
+    //
+    // 来源：`github.com/jjcm/petalwake` 的 `src/world/clouds.js`（MIT）。
+    // 只借**方法**（反相 worley + 每格塔高 + 垂直剖面收顶），常量按本项目云带
+    // （2–13 km）与"输出线性色、无后处理"重新标定，不是照抄它的数值。
+
+    /**
+     * 云塔高度噪声的格尺度（米）：一格 3.4 km。
+     *
+     * 为什么是这个量级：它要落在"云团"与"云块"之间 —— 比 850 档（≈7.5 km）细一档，
+     * 比 8 500 档（≈750 m）粗一档。太粗会变成"整片云一起高"，太细则每个顶点一个高度。
+     */
+    const val TOWER_CELL_M: Double = 3_400.0
+
+    /**
+     * 塔高下限占云带厚度的比例：`0.24 × (13 − 2) km + 2 km ≈ 4.6 km`。
+     *
+     * 低于它，低层云（2 km）也还完整；高于它，云塔才有可见的起伏。
+     */
+    const val TOWER_TOP_SHARE_MIN: Double = 0.24
+
+    /** 塔顶软边厚度（米）：云塔顶部在 800 m 内收到 0，避免"被刀切平的顶"。 */
+    const val TOWER_TOP_SOFT_M: Double = 800.0
+
+    /** 塔高噪声的独立层号：与四层壳共用 [shellSeed] 的混洗链，但不与任何一层重合。 */
+    const val TOWER_SEED_LAYER: Int = 4
+
+    /**
+     * 反相 worley 在云团遮罩里的权重（0 = 旧的值噪声，1 = 纯 worley）。
+     *
+     * 0.32 是"形状"与"不破坏现有云量"之间的折中：值噪声保证云系的低频走向，
+     * worley 只把云块**内部**改成圆润凸起。1.0 会让云的分布整片换掉（换带时看得见）。
+     *
+     * 为什么不是 0.55（2026-11-27 实测）：反相 worley 经 `smoothstep` 之后的均值明显低于
+     * 值噪声遮罩，混 0.55 会把 `密度/包络` 中位数从约 0.44 压到 0.254 —— 低于
+     * `CloudFieldParityTest` 的 0.30 下限，云会整体变稀（BUG-0136 的回归形态）。
+     * 0.32 时实测中位数回到 0.33 附近，形状核仍然可见。
+     */
+    const val WORLEY_WEIGHT: Double = 0.32
+
+    /** worley 遮罩的下阈值：反相 worley 的分布与值噪声不同，不能沿用值噪声那对阈值。 */
+    const val WORLEY_LOW: Double = 0.16
+
+    /** worley 遮罩的上阈值：见 [WORLEY_LOW]。 */
+    const val WORLEY_HIGH: Double = 0.58
+
+    // ─── 云的受光模型（2026-11-27） ──────────────────────────────────────────
+    //
+    // 旧式 `0.30 + 0.70·T` 只有一个透射项，厚云顶最多 0.62、云底一律 0.30 的灰。
+    // 下面三项分开：多散射（厚处的下限）、高度环境光（底蓝紫、顶亮白）、相位（银边）。
+    // 方法出处同 Petalwake；多次散射近似的口径同 Hillaire 2020。
+
+    /** 多散射下限：厚处按 `0.62 × T^0.22` 衰减，而不是直接归零。 */
+    const val MULTI_SCATTER_FLOOR: Double = 0.62
+
+    /** 多散射衰减指数：0.22 让 T=0.05 时仍有 0.32，而不是 0.05。 */
+    const val MULTI_SCATTER_DECAY: Double = 0.22
+
+    /** 前向散射 HG 的 g：0.8 = 强前向，靠近太阳的云边会被提亮。 */
+    const val HG_G_FORWARD: Double = 0.80
+
+    /** 后向散射 HG 的 g：−0.3 = 弱后向，给背光面一点轮廓。 */
+    const val HG_G_BACK: Double = -0.30
+
+    /** 相位的常数底：三叶相位在无前向 / 后向时的基准。 */
+    const val PHASE_BASE: Double = 0.74
+
+    /** 前向叶权重。 */
+    const val PHASE_FORWARD: Double = 2.30
+
+    /** 后向叶权重。 */
+    const val PHASE_BACK: Double = 0.50
+
+    /**
+     * 相位归一化基准：`mu = 0`（视线与太阳垂直）处的相位值。
+     *
+     * Petalwake 有 HDR + bloom + ACES，能把 9 倍的相位峰值吃掉；我们**输出线性色、无后处理**，
+     * 所以必须把相位归一到 1 附近再夹上限，否则正对太阳的云会直接过曝。
+     */
+    const val PHASE_REFERENCE: Double = 0.79
+
+    /** 相位下限：背光面不至于比旧实现更黑。 */
+    const val PHASE_MIN: Double = 0.75
+
+    /**
+     * 相位上限：**1.35**，不是 Petalwake 的 9。
+     *
+     * 本项目输出线性色、没有 bloom / ACES 兜底，相位峰值直接乘到云色上；
+     * 2.2 倍就会让 `CloudDomeShading` 的归一化亮度被 `coerceIn(0, 1)` 全部钳到 1.0
+     * （2026-11-27 实测：`云底比云顶暗` 与 `云团明暗跨度` 两条锁同时变成"最暗 1.0 / 最亮 1.0"）。
+     * 1.35 只保留"银边"这一档，配合多散射把云底抬起来，量级与旧实现（0.30–1.0）持平。
+     */
+    const val PHASE_MAX: Double = 1.35
+
+    /** 环境光在云底（`hf = 0`）的相对亮度。 */
+    const val AMBIENT_BOTTOM: Double = 0.55
+
+    /** 环境光在云顶（`hf = 1`）的相对亮度。 */
+    const val AMBIENT_TOP: Double = 1.00
+
+    /** 云底的环境光蓝色偏置（天空散射偏蓝）：只加在蓝通道，量随 `1 − hf` 衰减。 */
+    const val AMBIENT_BLUE_BIAS: Double = 0.18
+
+    /** 太阳项在最终系数里的份额：与 [LIGHT_AMB_SHARE] 相加为 1。 */
+    const val LIGHT_SUN_SHARE: Double = 0.62
+
+    /** 环境项在最终系数里的份额。 */
+    const val LIGHT_AMB_SHARE: Double = 0.38
+
+    /**
+     * 球壳版用密度近似透射率的系数：`T ≈ 1 − density × 0.6`。
+     *
+     * 为什么是 0.6：球壳路径没有朝太阳的步进（那是体积版才付得起的代价），
+     * 但云色不能因此换一套。0.6 让 `density = 1` 的云顶落到 `T = 0.4`，
+     * 与体积版在高云量下实测的 T 分布中位数接近（`BUG-0167` §18 的 4 层净 19 级那一轮）。
+     */
+    const val SHELL_DENSITY_TRANSMITTANCE_LOSS: Double = 0.6
+
     /**
      * 天体的云噪声种子：`bodySeed xor (CLOUD_DOMAIN_HI << 32 | CLOUD_DOMAIN_LO)`。
      *
@@ -434,14 +559,18 @@ object CloudField {
      * @param shellIndex 壳下标（0..3）
      * @param footprintM 一个像素覆盖的地表米数（米）
      */
-    fun shellAltitudeWeight(shellIndex: Int, footprintM: Double): Double {
-        if (shellIndex !in SHELL_ALTITUDES_M.indices) return 0.0
+    fun shellAltitudeWeight(
+        shellIndex: Int,
+        footprintM: Double,
+        deck: CloudDeck = CloudDeck.EARTH,
+    ): Double {
+        if (shellIndex !in deck.altitudesM.indices) return 0.0
         // 主层：索引 1 与 3
         if (shellIndex == 1 || shellIndex == 3) return 1.0
         if (footprintM <= 0.0) return 0.0
-        val altitudeM = SHELL_ALTITUDES_M[shellIndex]
+        val altitudeM = deck.altitudesM[shellIndex]
         val nearestPrimaryM =
-            if (shellIndex == 0) SHELL_ALTITUDES_M[1] else SHELL_ALTITUDES_M[3]
+            if (shellIndex == 0) deck.altitudesM[1] else deck.altitudesM[3]
         val gapM = kotlin.math.abs(nearestPrimaryM - altitudeM)
         val gapPx = gapM / footprintM
         return smoothstep(SHELL_GAP_PRESENCE_MIN_PX, SHELL_GAP_PRESENCE_FULL_PX, gapPx)
@@ -476,21 +605,85 @@ object CloudField {
      * 换绘制路径时云的高度与浓淡都不跳，只是从"四张薄片"变成"四团有厚度的云"。
      *
      * @param altitudeM 相对平均半径的高度（米）
+     * @param deck 该天体的云带高度表（默认地球档，见 [CloudDeck]）
      * @return 0 = 不在云带内；1 = 主积云层中心
      */
-    fun verticalProfile(altitudeM: Double): Double {
+    fun verticalProfile(altitudeM: Double, deck: CloudDeck = CloudDeck.EARTH): Double {
         if (!altitudeM.isFinite()) return 0.0
-        if (altitudeM <= VOLUME_BASE_ALTITUDE_M || altitudeM >= VOLUME_TOP_ALTITUDE_M) return 0.0
+        if (altitudeM <= deck.baseAltitudeM || altitudeM >= deck.topAltitudeM) return 0.0
         var peak = 0.0
-        for (shell in SHELL_ALTITUDES_M.indices) {
-            val normalized = (altitudeM - SHELL_ALTITUDES_M[shell]) / VOLUME_LOBE_HALF_WIDTH_M
-            val lobe = SHELL_ALPHA_MAX[shell] * exp(-normalized * normalized)
+        for (shell in deck.altitudesM.indices) {
+            val normalized = (altitudeM - deck.altitudesM[shell]) / deck.lobeHalfWidthM
+            val lobe = deck.alphaMax[shell] * exp(-normalized * normalized)
             if (lobe > peak) peak = lobe
         }
-        // 带边软起落：不然 2 km 与 13 km 处的密度会从 0 直接跳到一个非零值。
-        val ramp = smoothstep(VOLUME_BASE_ALTITUDE_M, VOLUME_BASE_ALTITUDE_M + VOLUME_EDGE_RAMP_M, altitudeM) *
-            (1.0 - smoothstep(VOLUME_TOP_ALTITUDE_M - VOLUME_EDGE_RAMP_M, VOLUME_TOP_ALTITUDE_M, altitudeM))
+        // 带边软起落：不然下沿与上沿处的密度会从 0 直接跳到一个非零值。
+        val ramp = smoothstep(deck.baseAltitudeM, deck.baseAltitudeM + deck.edgeRampM, altitudeM) *
+            (1.0 - smoothstep(deck.topAltitudeM - deck.edgeRampM, deck.topAltitudeM, altitudeM))
         return (peak * ramp).coerceIn(0.0, 1.0)
+    }
+
+    /**
+     * 一段云样本的**受光系数**（线性光，未乘云色）。
+     *
+     * 与旧式 `0.30 + 0.70·T` 的差别，就是 BUG-0167 §18.5「云色偏暗」的另外一半原因：
+     *
+     * | 项 | 旧式 | 现在 | 解决什么 |
+     * | --- | --- | --- | --- |
+     * | 透射 | `0.30 + 0.70·T` | `max(T, 0.62·T^0.22)`（多散射） | 厚云顶不会一路压到 0.30 的灰 |
+     * | 环境 | 灰度 | 底 0.55 偏蓝紫 → 顶 1.0 亮白 | 云底不再是一块无彩度的灰 |
+     * | 相位 | 无 | 归一化 HG 三叶，夹 `[0.70, 2.20]` | 太阳在云后时云边有"银边" |
+     *
+     * 方法出处：Petalwake `src/world/clouds.js`（MIT）的多散射 / 高度环境光 / 三叶相位；
+     * 多次散射近似同 Hillaire 2020 的口径。**常量是本项目重新标定的**，不是它的数值
+     * （它的环境光按 `uSkyZenith` 那套解析天空给，我们是 Rayleigh + Mie）。
+     *
+     * 为什么要把相位**归一化**：Petalwake 有 HDR + bloom + ACES，能吃掉 9 倍的相位峰值；
+     * 本项目输出线性色、无后处理，照搬会让正对太阳的云直接过曝。
+     *
+     * @param sunTransmittance 沿太阳方向的透射率（0 = 全挡，1 = 无遮挡）
+     * @param altitudeShare 采样点在云带内的归一化高度（0 = 2 km，1 = 13 km）
+     * @param sunDot 太阳方向 · 视线方向（−1 = 背对，+1 = 正对）
+     * @param out 长度 ≥ 3 的复用数组，写入 rgb 系数（可乘到云色上）
+     */
+    fun cloudLight(
+        sunTransmittance: Double,
+        altitudeShare: Double,
+        sunDot: Double,
+        out: DoubleArray,
+    ) {
+        require(out.size >= 3) { "云受光输出数组至少 3 个元素，收到 ${out.size}" }
+        val transmission = sunTransmittance.coerceIn(0.0, 1.0)
+        // 多散射：厚处不是归零，而是按 0.22 倍的光学厚度继续衰减。
+        val beer = max(transmission, MULTI_SCATTER_FLOOR * transmission.pow(MULTI_SCATTER_DECAY))
+        val heightShare = altitudeShare.coerceIn(0.0, 1.0)
+        val phaseRaw = PHASE_BASE +
+            PHASE_FORWARD * hgPhase(sunDot, HG_G_FORWARD) +
+            PHASE_BACK * hgPhase(sunDot, HG_G_BACK)
+        val phase = (phaseRaw / PHASE_REFERENCE).coerceIn(PHASE_MIN, PHASE_MAX)
+            // 峰值必须 ≤ 1：本函数输出的是**乘到云白上的受光系数**，超过 1 就只是过曝。
+            // 2026-11-27 实测：不钳时薄云方向的系数可达 1.21，`CloudDomeShading` 的归一化亮度
+            // 被 `coerceIn(0, 1)` 全部压成 1.0 ⇒ 云穹顶与云团都读成"一片纯白"，明暗层次归零。
+            val sunTerm = minOf(beer * phase, 1.0)
+        // 环境光：底暗顶亮；云底蓝通道多给一点（天空散射偏蓝），量随高度衰减。
+        val ambientBase = mix(AMBIENT_BOTTOM, AMBIENT_TOP, heightShare)
+        val lowShare = 1.0 - heightShare
+        out[0] = LIGHT_SUN_SHARE * sunTerm + LIGHT_AMB_SHARE * ambientBase
+        out[1] = LIGHT_SUN_SHARE * sunTerm + LIGHT_AMB_SHARE * ambientBase
+        out[2] = LIGHT_SUN_SHARE * sunTerm +
+            LIGHT_AMB_SHARE * (ambientBase + AMBIENT_BLUE_BIAS * lowShare)
+    }
+
+    /**
+     * Henyey–Greenstein 相位函数（归一化到 `1/(4π)` 口径）。
+     *
+     * @param mu 入射方向与出射方向的余弦（−1–1）
+     * @param g 各向异性系数（0 = 各向同性，正 = 前向）
+     */
+    private fun hgPhase(mu: Double, g: Double): Double {
+        val g2 = g * g
+        val denominator = 1.0 + g2 - 2.0 * g * mu.coerceIn(-1.0, 1.0)
+        return (1.0 - g2) / (12.566 * denominator.pow(1.5))
     }
 
     /**
@@ -518,15 +711,20 @@ object CloudField {
      * （[scratch] / [warpScratch]），不跨调用保留任何语义。
      *
      * @param bodySeed 天体种子（`BodyScale.seed`）
+     * @param deck 该天体的云带高度表（`CloudDeck.of(AtmosphereProfile.of(body))`）。
+     *   默认地球档 ⇒ 既有调用点与单测的行为逐值不变。
      */
-    class Sampler(bodySeed: Long) {
+    class Sampler(
+        bodySeed: Long,
+        val deck: CloudDeck = CloudDeck.EARTH,
+    ) {
 
         /** 云域种子（四条路径共用的唯一派生点）。 */
         val seed: Long = cloudSeed(bodySeed)
 
         /** 每层壳一个噪声实例（种子不同 ⇒ 云层位置不重合）。 */
         private val shellNoise: Array<ValueNoise3> =
-            Array(SHELL_ALTITUDES_M.size) { index -> ValueNoise3(shellSeed(seed, index)) }
+            Array(deck.altitudesM.size) { index -> ValueNoise3(shellSeed(seed, index)) }
 
         /** 云影用最低那层（2 km）的覆盖 —— 影子落在地表上，最近的一层最有遮挡力。 */
         private val shadowNoise: ValueNoise3 = ValueNoise3(shellSeed(seed, 0))
@@ -540,8 +738,19 @@ object CloudField {
          */
         private val volumeNoise: ValueNoise3 = shellNoise[0]
 
+        /**
+         * 云塔高度的噪声：独立一层（[TOWER_SEED_LAYER]），与包络 / 细带不相关。
+         *
+         * 用同一个种子会让"云塔最高的地方"正好落在"云最厚的地方"，起伏被云量掩掉；
+         * 独立种子才能看到"一片云里有一两座塔"。
+         */
+        private val towerNoise: ValueNoise3 = ValueNoise3(shellSeed(seed, TOWER_SEED_LAYER))
+
         /** 视线求交等中间量的复用容器（逐纹素复用）。 */
         private val scratch = DoubleArray(3)
+
+        /** 球壳版受光系数的复用容器（[compositeInto] 逐壳写、逐壳读）。 */
+        private val lightScratch = DoubleArray(3)
 
         /**
          * 包络域扭曲的位移量（三元素，基础格单位），逐纹素复用。
@@ -687,8 +896,14 @@ object CloudField {
             coverage: Double,
         ): Double {
             if (coverage <= 0.0 || radiusM <= 0.0 || !altitudeM.isFinite()) return 0.0
-            val profile = verticalProfile(altitudeM)
+            val profile = verticalProfile(altitudeM, deck)
             if (profile <= 0.0) return 0.0
+            // 云塔：这一格自己有一个"能长多高"的上限（W1，Petalwake 的 per-cell top）。
+            // 没有它，四层壳各自是常数高度，同一片云看起来像一块等厚的板。
+            val towerTopM = deck.baseAltitudeM +
+                deck.thicknessM * towerTopShare(dirX, dirY, dirZ, radiusM)
+            val towerCut = 1.0 - smoothstep(towerTopM - deck.towerSoftM, towerTopM, altitudeM)
+            if (towerCut <= 0.0) return 0.0
             val radiusScale = (radiusM + altitudeM) / radiusM
             val shape =
                 shapeDensity(
@@ -700,7 +915,81 @@ object CloudField {
                     coverage,
                     volumeNoise,
                 )
-            return (shape * profile).coerceIn(0.0, 1.0)
+            return (shape * profile * towerCut).coerceIn(0.0, 1.0)
+        }
+
+        /**
+         * 云影的太阳方向透过率（0–1）：1 = 这段光程上没有云。
+         *
+         * 与 GLSL `psCloudSunTransmittance` 同一条式子：从地表点沿太阳方向走 `steps` 步，
+         * 每步按 [LIGHT_STEP_M] 的（按仰角放大后的）步长积分 [volumeDensity]。
+         * 这条路给出的是**斜投影**：低日角时影子落在云的背光侧，位移 ≈ 云高 / tan(仰角)。
+         * 2026-11-28 之前 CPU 侧用的是 `deckDensity(surfaceDir)` 的垂直投影，与云形逐像素同形。
+         *
+         * @param surfaceDirX/Y/Z 地表命中点的单位方向（天体坐标系，即当地天顶）
+         * @param sunDirX/Y/Z 指向主星的方向（天体坐标系，单位）
+         * @param radiusM 天体平均半径（米）
+         * @param footprintM 一个像素覆盖的地表米数（米）
+         * @param coverage 云量（0–1；用与可见云**同一个**数，影子才对得上画出来的云）
+         * @param steps 光程步数（CPU 档取 [SHADOW_STEPS_CPU]，GPU 两档 3 / 2）
+         * @return `exp(−τ)`：0 = 完全挡住、1 = 一路晴空
+         */
+        fun sunTransmittance(
+            surfaceDirX: Double,
+            surfaceDirY: Double,
+            surfaceDirZ: Double,
+            sunDirX: Double,
+            sunDirY: Double,
+            sunDirZ: Double,
+            radiusM: Double,
+            footprintM: Double,
+            coverage: Double,
+            steps: Int,
+        ): Double {
+            if (coverage <= 0.0 || radiusM <= 0.0 || steps <= 0) return 1.0
+            val sunUp = surfaceDirX * sunDirX + surfaceDirY * sunDirY + surfaceDirZ * sunDirZ
+            // 步长按 1/sin(仰角) 放大（封顶 3 倍）：低日角时 3 步才够升到云底。
+            // 0.08 的下限 ≈ 4.6°，再低时直射项本来就接近 0，影子淡出即可。
+            val stepM = LIGHT_STEP_M * (1.0 / maxOf(sunUp, 0.08)).coerceIn(1.0, 3.0)
+            var opticalDepth = 0.0
+            for (step in 0 until steps) {
+                val distanceM = (step + 0.5) * stepM
+                val px = surfaceDirX * radiusM + sunDirX * distanceM
+                val py = surfaceDirY * radiusM + sunDirY * distanceM
+                val pz = surfaceDirZ * radiusM + sunDirZ * distanceM
+                val sampleRadiusM = sqrt(px * px + py * py + pz * pz)
+                if (sampleRadiusM <= 0.0) continue
+                val density =
+                    volumeDensity(
+                        px / sampleRadiusM,
+                        py / sampleRadiusM,
+                        pz / sampleRadiusM,
+                        sampleRadiusM - radiusM,
+                        radiusM,
+                        footprintM,
+                        coverage,
+                    )
+                if (density <= 0.0) continue
+                opticalDepth += density * EXTINCTION_PER_M * stepM
+            }
+            return exp(-opticalDepth)
+        }
+
+        /**
+         * 这一格的云塔顶占云带厚度的比例（[TOWER_TOP_SHARE_MIN]–1）。
+         *
+         * 纯函数：同一 `(天体, 方向)` 在 T1 / T2 / T3 上得到同一个塔高，
+         * 所以换带时云的起伏不会重洗（与云系位置同一条不变式）。
+         *
+         * @param dirX/Y/Z 单位方向（天体坐标系）
+         * @param radiusM 天体半径（米）：把 3.4 km 换成"一格多少弧度"（`radiusM / TOWER_CELL_M`）
+         * @return `[TOWER_TOP_SHARE_MIN, 1]`
+         */
+        fun towerTopShare(dirX: Double, dirY: Double, dirZ: Double, radiusM: Double): Double {
+            if (radiusM <= 0.0) return 1.0
+            val scale = radiusM / TOWER_CELL_M
+            val sample = towerNoise.value(dirX * scale, dirY * scale, dirZ * scale)
+            return mix(TOWER_TOP_SHARE_MIN, 1.0, sample)
         }
 
         /**
@@ -927,18 +1216,24 @@ object CloudField {
             val litG = mix(CLOUD_WHITE_G, hazeGreen * HAZE_GAIN + HAZE_LIFT, HAZE_MIX)
             val litB = mix(CLOUD_WHITE_B, hazeBlue * HAZE_GAIN + HAZE_LIFT, HAZE_MIX)
 
-            // 云影：地表正上方最低那层的覆盖，直接压暗底色。
-            // 系数与 GLSL `coverage * 0.80` 同值（`SHADOW_COVERAGE_FACTOR`），否则 CPU 与 GPU 两条路的影子深浅不同。
-            val overhead =
-                deckDensity(
+            // 云影：从地表点沿**太阳方向**求云带的透过率（与 GLSL `psCloudSunTransmittance`
+            // 同一式，2026-11-28 起）。旧式是 `deckDensity(surfaceDir)` 的垂直投影：
+            // 影子永远在云正下方、与云形逐像素同形，见
+            // `docs/plans/2026-11-28-cloud-shadow-option-analysis.md`。
+            val sunT =
+                sunTransmittance(
                     surfaceDirX,
                     surfaceDirY,
                     surfaceDirZ,
+                    sunDirX,
+                    sunDirY,
+                    sunDirZ,
                     radiusM,
                     footprintM,
-                    coverage * SHADOW_COVERAGE_FACTOR,
+                    coverage,
+                    SHADOW_STEPS_CPU,
                 )
-            val shadow = 1.0 - SHADOW_STRENGTH * overhead
+            val shadow = 1.0 - SHADOW_STRENGTH * (1.0 - sunT)
             var accumulatedR = baseRed * shadow
             var accumulatedG = baseGreen * shadow
             var accumulatedB = baseBlue * shadow
@@ -956,10 +1251,10 @@ object CloudField {
             rayY /= rayLength
             rayZ /= rayLength
 
-            for (shellIndex in SHELL_ALTITUDES_M.indices) {
-                val shellWeight = shellAltitudeWeight(shellIndex, footprintM)
+            for (shellIndex in deck.altitudesM.indices) {
+                val shellWeight = shellAltitudeWeight(shellIndex, footprintM, deck)
                 if (shellWeight <= 0.0) continue
-                val shellRadiusM = radiusM + SHELL_ALTITUDES_M[shellIndex]
+                val shellRadiusM = radiusM + deck.altitudesM[shellIndex]
                 val hitDistance =
                     shellHit(eyeBodyX, eyeBodyY, eyeBodyZ, rayX, rayY, rayZ, shellRadiusM)
                 if (hitDistance < 0.0) continue
@@ -977,15 +1272,22 @@ object CloudField {
                     shellDensity(cloudX, cloudY, cloudZ, radiusM, footprintM, coverage, shellIndex)
                 if (density <= 0.0) continue
 
-                // 单次散射：朝太阳一侧亮，背光落到云底灰；密度越高越接近"厚云顶"。
+                // 受光（W2）：球壳版没有朝太阳的步进，用"密度越高越透不过去"近似透射率，
+                // 其余（多散射 / 高度环境光 / 相位）与体积版同一条 `cloudLight`，
+                // 这样 T1/T2 球壳路径与 T2 体积路径换绘制方式时云色不跳。
                 val sunDot = cloudX * sunDirX + cloudY * sunDirY + cloudZ * sunDirZ
-                val lit = smoothstep(-0.25, 0.75, sunDot)
-                val baseBright = SHELL_BASE_BRIGHT[shellIndex]
-                val cloudR = mix(litR * baseBright, litR, lit * (0.45 + 0.55 * density))
-                val cloudG = mix(litG * baseBright, litG, lit * (0.45 + 0.55 * density))
-                val cloudB = mix(litB * baseBright, litB, lit * (0.45 + 0.55 * density))
+                val altitudeShare = deck.altitudeShareAt(deck.altitudesM[shellIndex])
+                CloudField.cloudLight(
+                    sunTransmittance = 1.0 - density * SHELL_DENSITY_TRANSMITTANCE_LOSS,
+                    altitudeShare = altitudeShare,
+                    sunDot = sunDot,
+                    out = lightScratch,
+                )
+                val cloudR = litR * lightScratch[0]
+                val cloudG = litG * lightScratch[1]
+                val cloudB = litB * lightScratch[2]
 
-                val alpha = (density * SHELL_ALPHA_MAX[shellIndex] * shellWeight).coerceIn(0.0, 1.0)
+                val alpha = (density * deck.alphaMax[shellIndex] * shellWeight).coerceIn(0.0, 1.0)
                 accumulatedR += (cloudR - accumulatedR) * alpha
                 accumulatedG += (cloudG - accumulatedG) * alpha
                 accumulatedB += (cloudB - accumulatedB) * alpha
@@ -1011,7 +1313,60 @@ object CloudField {
          */
         private fun puffMask(dirX: Double, dirY: Double, dirZ: Double, scale: Double, noise: ValueNoise3): Double {
             val sample = noise.value(dirX * scale, dirY * scale, dirZ * scale)
-            return smoothstep(PUFF_NOISE_LOW, PUFF_NOISE_HIGH, sample)
+            val valueMask = smoothstep(PUFF_NOISE_LOW, PUFF_NOISE_HIGH, sample)
+            if (WORLEY_WEIGHT <= 0.0) return valueMask
+            // 形状核（W1）：值噪声保证云系的低频走向，worley 只把云块内部改成圆润凸起。
+            // 两者用**不同的阈值**：反相 worley 的分布均值比值噪声低（格边多、团心少），
+            // 沿用同一对阈值会让遮罩整体偏空，云量悄悄变少。
+            val cellular = worleyMask(dirX * scale, dirY * scale, dirZ * scale, noise)
+            val cellularMask = smoothstep(WORLEY_LOW, WORLEY_HIGH, cellular)
+            return mix(valueMask, cellularMask, WORLEY_WEIGHT)
+        }
+
+        /**
+         * 反相 worley（cellular）遮罩：0 = 格边（凹槽），1 = 团心（凸起）。
+         *
+         * 为什么需要它：值噪声的等值面在 2–3 个倍频之后仍是"云絮"，没有明确的团边界；
+         * 反相 worley 的等值面天然是球状凸起 —— 人眼读成"积云"的正是这个形状。
+         *
+         * 方法出处：Steven Worley, *A Cellular Texture Basis Function*, SIGGRAPH 1996
+         * （公开文献，按 `algorithm-provenance.mdc` 第 1 档就地实现）。
+         *
+         * @param sampleX/Y/Z 已乘频率的采样坐标（格单位）
+         * @param noise 提供 3×3×3 邻域的晶格哈希（[ValueNoise3.cellHash]）
+         * @return `[0, 1]`
+         */
+        private fun worleyMask(sampleX: Double, sampleY: Double, sampleZ: Double, noise: ValueNoise3): Double {
+            val baseX = kotlin.math.floor(sampleX)
+            val baseY = kotlin.math.floor(sampleY)
+            val baseZ = kotlin.math.floor(sampleZ)
+            val cellX = baseX.toInt()
+            val cellY = baseY.toInt()
+            val cellZ = baseZ.toInt()
+            val fractionalX = sampleX - baseX
+            val fractionalY = sampleY - baseY
+            val fractionalZ = sampleZ - baseZ
+            var nearest = Double.MAX_VALUE
+            for (offsetZ in -1..1) {
+                for (offsetY in -1..1) {
+                    for (offsetX in -1..1) {
+                        val x = cellX + offsetX
+                        val y = cellY + offsetY
+                        val z = cellZ + offsetZ
+                        // 三次排列取三个独立分量：同一 64 位混洗的三个不同投影，
+                        // 相关性远低于"三个分量都用同一个值"。零分配，热循环里可直接调。
+                        val jitterX = noise.cellHash(x, y, z)
+                        val jitterY = noise.cellHash(y, z, x)
+                        val jitterZ = noise.cellHash(z, x, y)
+                        val deltaX = offsetX + jitterX - fractionalX
+                        val deltaY = offsetY + jitterY - fractionalY
+                        val deltaZ = offsetZ + jitterZ - fractionalZ
+                        val distance = deltaX * deltaX + deltaY * deltaY + deltaZ * deltaZ
+                        if (distance < nearest) nearest = distance
+                    }
+                }
+            }
+            return (1.0 - sqrt(nearest)).coerceIn(0.0, 1.0)
         }
 
         /**

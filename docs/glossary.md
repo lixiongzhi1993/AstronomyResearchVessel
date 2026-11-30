@@ -213,7 +213,9 @@
 | **地面绘制尺度** | ground draw distance · `groundDrawDistanceM` | 接管完成后的地形视距 = `min(1.2 × D(h), 40 km)`（`k = 1.2`，2026-11-17 拍板），**每帧由 `h` 重算**。判据 **≥ 地平线距离**（否则地平线外露出"世界尽头"）。**这一档允许、而且必须**为地面精度缩水。`k = 1.2` 的 40 km 上限只支撑到 **h = 87 m（θ ≈ 89.70°）**，不能直接取 T3 分带入口 85°（那时 h = 24.3 km、地平线 557 km）。**它是"从眼睛算起、地面画多远"的距离，不是摄像机高度** | 地面视距、地形视距、远壳、**摄像机高度**（禁止） | 同上 §2.3 |
 | **参考天空球** | sky reference sphere · `SkyReference` | **该天体所在位置**的宇宙天空辐亮度（方向函数 + 星表 + 深空），**不直接作为画面**。在太空段它就是窗外那片天；在表面世界它是"地面天空"的**数据源**。**一颗天体一张**：星系侧重烘阈值 0.30 kpc 与天体周长差 13 个数量级，走到天体任何地方都不需要重烘 | 太空天空球（禁止：把实体当数据） | [changes/2026-11-17-ground-sky-and-airless-stars.md](changes/2026-11-17-ground-sky-and-airless-stars.md) §2.4 |
 | **地面天空** | ground sky · `GroundSky` | 以**当地天顶**为极、仰角 ∈ [−1.5°, 90°] 的半球表现，内容取自**参考天空球**。朝向 = `StageFromENU ∘ ENUFromBody ∘ BodyFromSky`，**每帧转基**。无大气天体 = 星空（不纯黑）；有大气天体 = 散射 + 星空（靠近地平线渐亮属散射） | 天空盒、天球（指那层容器时） | 同上 §2.3 / §2.5 / §2.9 |
+| **空气透视层** | air dome · `AirDomeMesh` / `AerialPerspective` | **T3** 里"云前面那段空气"的独立球层：顶点色 = 该仰角的**天空份额 RGB + 消光 α**，基色 = 当帧地平线色 ⇒ 远处云被洗向天空色，而**空白天区逐像素不变**（恒等性质；前提是与天穹同一套球面剖分）。半径份额 **0.25**（在云团粒子之内、地形之外）。 | 雾穹顶（禁止）、霾层（禁止）、大气雾（禁止） | [changes/2026-11-28-aerial-perspective-air-dome.md](changes/2026-11-28-aerial-perspective-air-dome.md) |
 | **体积云** | volume cloud · `VolumetricCloud` | 有大气天体在**地表段**上空的 raymarch 云层（真机版；模拟器版降级为 2D 程序化云）。与「云量」(`cloudCoverage`，指 T2 球面外观配方里的平面云覆盖度) **不是**一回事。 | —— | [changes/2026-11-18-real-solar-system-and-black-hole-test.md](changes/2026-11-18-real-solar-system-and-black-hole-test.md) |
+| **云穹顶** | cloud dome · `CloudDomeMesh` / `CloudDomeShading` | **T3 模拟器版**的云载体：以眼位为心、按仰角剖分的网格，`CloudDomeShading` 在 CPU 上沿视线步进同一份云场，把**不透明度 + 自阴影亮度**烘进顶点色，配透明混合的 `UnlitMaterial`。它的分辨率上限 = 顶点格（方位 `DOME_VERTEX_FOOTPRINT_RAD` ≈ 2.8°、仰角近地平 0.45° / 12° 以上 3.6°），边缘能否再软取决于采样方式（见 `design/tellux-reference-analysis.md` §7 C5）。**不是**「体积云」（真机逐像素版）、**不是**「贴身云团」（粒子）。 | 体积云（泛指）、云层穹顶、天空盒云 | [design/tellux-reference-analysis.md](design/tellux-reference-analysis.md) §4 |
 | **气候档** | surface climate · `SurfaceClimate` / `SurfaceClimateRules.of` | 决定一颗天体**外观走哪一档**的判据：`TEMPERATE`（类地）/ `ARID`（冷或热、无液态水，走 `MARTIAN`）/ `CLOUDED`（反照率 ≥ 0.55 的厚云）/ `AIRLESS`（无大气）。由「有大气 + 反照率 + 平衡温度」三个**既有物理量**判定，不引入生成参数，所以同一颗天体在任何会话里都是同一档。**不要与「有没有大气」混用**：火星有大气但属 `ARID`。 | 外观档、生物群系档（禁止） | [bugs/BUG-0132](bugs/BUG-0132-mars-rendered-with-earth-template.md) · [changes/2026-11-18-surface-climate-and-terrain-takeover-gate.md](changes/2026-11-18-surface-climate-and-terrain-takeover-gate.md) §2.1 |
 | **天体基准姿态** | body sky orientation · `BodySkyOrientation` | 把**天体固定系**映到**参考球基**的纯旋转，由 `BodyScale.seed` 确定性派生（同一天体任何会话同一姿态）。**叙事用**，不是真实自转轴；天体自转引起的时间变化不覆盖 | 天体自转轴 | 同上 §2.8 |
 | **表面角位移** | surface angular travel · `surfaceAngularTravelRad` | 玩家在球面上的角位移 `σ = s/R`（弧度）；**地球走 111.2 km = 1°，1 km 小行星走 17.5 m = 1°**。星空相对当地地平线的转角**就等于它**，与天体半径无关 ⇒ **阈值必须用角度，不能用米** | 行走距离、位移米数（当阈值用时） | 同上 §2.2 |
@@ -297,14 +299,39 @@
 | **渲染层级** | render tier | 七档：`POINT` 光点 / `BLOB` 光斑 / `PLATE` 贴片 / `LOW` 低模 / `PROXY` 球面代理 / `SHELL` 曲壳 / `WORLD` 世界。阈值沿用 T 分带（2° / 12° / 60° / 85°）。 | 画质档、LOD 等级（LOD 是手段，层级是产品名词） | 同上 §4 |
 | **层级上限** | tier ceiling · `roleCeiling` | 由角色决定的**最高**层级：`PRIMARY → WORLD` · `SECONDARY → PROXY` · `AMBIENT → BLOB`。最终层级 = 角径档、角色上限、帧预算三者**取严**。 | 优先级（优先级是三段时间的，不是渲染的） | 同上 §4.1 |
 | **入场级别** | arrival tier | 抵达表演开始前**必须就位**的最低层级。缺它就不开抵达表演（宁可待命），有它就可以"边演边换"。 | 最低画质、降级档 | 同上 §6.4 |
-| **装配窗口** | assembly window | 抵达表演里用于把主目标从入场级别热替换到完整层级的时间窗 = `抵达表演时长 − 2 s`。替换不是叠层。 | 加载窗口、缓冲时间 | 同上 §6.4 / §16 |
-| **换件** | swap | 装配窗口里主目标**计划层级的一次改写**（`PLATE → PROXY` 这类）。一段抵达表演至多一次；越早越好，**不在表演尾段**发生。只改"画法"，不改位置与角径。 | 切档、升级（那两个指跃迁档位）、加载 | 同上 §16.3 |
-| **装配窗口冻结** | assembly freeze | 抵达剩余 ≤ `2 s + 1 帧` 时把主目标计划锁为**上一帧实际画出的层级**，之后不再改计划、不再开建件、不接受降级请求。锁值取"已画"而不是"目标"，所以冻结本身对画面零影响。 | 暂停加载、锁档（后者指跃迁档） | 同上 §16.3 / §16.6 |
+| **抵达帧定档** | arrival tier pin · `ArrivalTierPin` | 抵达表演里天体层级**只在到站那一帧决定一次**（那一帧白闪满盖），之后整段扑面 5 s 不再分类、不再换档。定档依据是**扑面终点**角径，不是本帧角径。 | **装配窗口**（旧称，指已删除的"表演内热替换时间窗"）、换件（那个指一次层级改写） | [render-target-tiers-and-leg-pacing.md](design/render-target-tiers-and-leg-pacing.md) §16 |
+| **换件** | swap | 主目标**计划层级的一次改写**（`PLATE → LOW` 这类）。落地形态是**到站帧的那一次定档**：一段抵达表演恰好一次，发生在白闪里；扑面 5 s 内不再有。只改"画法"，不改位置与角径。 | 切档、升级（那两个指跃迁档位） | 同上 §16.5 |
+| **装配窗口冻结** | ✝ 已删除（assembly freeze） | 旧设计的"抵达剩余 ≤ 2 s 锁已画层级"已随装配窗口一起删除：定档期间计划恒定，不存在"要冻结的变化"。仍保留的历史说明见 [BUG-0208](bugs/BUG-0208-assembly-window-never-opens-on-real-warp.md)。 | 定档（现行做法） | 同上 §16.2 |
 | **装载流水线** | load pipeline · `LoadPipeline` | 按渲染层级分级的装载队列：每级独立 ETA 与就位事件，主目标全级优先、次目标封顶贴片、每帧 6 ms 预算、失败即降级。 | 预加载（那指"提前装载"这件事，不是这条流水线） | 同上 §8 |
 | **物理半角** | physical half angle · `θ_phys` | `asin(天体半径 / 距离)`，**不截断**。只用于**渲染层级判定**（`SHELL`/`WORLD` 靠它才可达）与 `tGrow` 预判。 | 半角、角径（都要说清是物理还是显示） | 同上 §4 |
 | **显示半角** | display half angle · `θ_disp` | 物理半角与显示下限取大、再截到 `MAX_HALF_ANGLE_DEG = 60°`。只用于摆位、1° 渲染目标门槛、探针读数。 | 半角、角径 | 同上 §4 / §5.1 |
 | **显著目标** | salient · `SALIENT` | 视野渲染目标里**角径最大、但不是导航目标**的那一个。至多 1 个，**层级上限 `PROXY`**（真球），拿不到 `WORLD`。存在理由：无目标飞行时别为路过的行星建真地形、开降落判定。 | 主渲染目标（`PRIMARY` 只给导航目标） | 同上 §5.2 |
 | **天体类型上限** | type ceiling · `typeCeiling` | 由天体**类型**决定的最高层级：恒星 / 黑洞 → `LOW`、气巨 / 冰巨 → `SHELL`（无地表，永不到 `WORLD`）、岩质行星 / 卫星 → `WORLD`。 | 角色上限（那个按主次分） | 同上 §4.1 |
+
+### 8.4 生成路径（2026-11-28 新增）
+
+> **分带 ≠ 路径 ≠ 载体**。分带是"玩家现在离天体多远"（T0–T4，由张角与高度定）；
+> 路径是"这一带里画什么由谁生产"；载体是"画在什么几何上"。
+> 一带可以有多条路径，一条路径可以跨带。**路径不新增 T 编号**（不会出现 `T5`）。
+
+| 统一名 | 英文 / 代码（拟定） | 一句话定义 | 不要写成 | 详见 |
+| --- | --- | --- | --- | --- |
+| **生成路径** | generation path | 某一带（或某一类天体）的内容由谁生产。外观路径用 `APP-n`，表面世界路径用 `SURF-n`。删路径只标"已废弃"，不删行。 | 分带、渲染层级、LOD 档（三者都是别的东西） | [generation-paths-inventory.md](design/generation-paths-inventory.md) |
+| **环带地形路径** | ring-band terrain · `SURF-2` / `TerrainLodPolicy` | 以**脚下**为中心取 4 环、每环 3×3 块，向外每环粗 2 级；覆盖 **1948 m**（5 m 眼高），地平线以外没有地面。槽位 36，`DEGRADED` 时冻结最外环。 | 地形带（那是分带 T3）、地形 LOD（LOD 是手段） | 同上 §2.3 |
+| **瓦片流地表世界路径** | tiled terrain · `SURF-12` / `TiledTerrain`（**已实现，`T3` 默认**） | 从**立方球四叉树**根开始，按**屏幕空间误差**（顶点间距 / 距离，**目标 1 px**）细化，视锥外只保基础层；瓦片有 LRU 缓存，子级未就位时**父级兜底**（不出现空洞）。瓦片源仍是程序化高度场，不接网络、不接**逐瓦片影像**（允许单张全局细节贴图，见下条）。 | 瓦片流地形（可以，但要说清"不接 Cesium"）、四叉树地形（不够具体） | [tiled-terrain-path.md](design/tiled-terrain-path.md) |
+| **细节贴图** | detail texture | **单张、全局、可平铺**的纹理，按物理边长（现 3.0 m）平铺，**只贡献相对亮度**（灰度），色相仍由天体决定。宏观变异是同一张图的第二次采样（3.7× ≈ 11.1 m）。 | 影像贴图（那是逐瓦片、带色相、来自卫星影像）、反照率贴图 | [tiled-terrain-path.md](design/tiled-terrain-path.md) §8.1.1 |
+| **影像贴图 / overlay** | imagery overlay | **逐瓦片**合成、带色相与层叠（10 层上限、昼夜透明度）的卫星影像贴图。我们**不接**：没有可商用数据源，且逐瓦片重建材质与每槽一份 `ShaderGraphMaterial` 的成本相乘。 | 细节贴图（单张全局、只进亮度）、反照率贴图 | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §4.3 |
+| **云光栅步进路径** | cloud raymarch · `SURF-13`（**已实现，`cloud gpu on` 默认**） | `T3` 云穹顶换成 **GPU 逐像素 16/12/4 步**（主步进 + 向阳光学厚度），取代顶点烘焙穹顶（`SURF-8`，降为兜底）。形态与光照参数对齐 tellux 后按本项目实测重标。 | 体积云（那是 T2 窗外那条）、云穹顶（那是 `SURF-8`） | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §2 |
+| **云层组** | cloud layer group | 云的**可分别配置的一组**：云底高度、厚度、密度尺度、形状/细节量、剖面、是否投影。tellux 用 4 组（低 / 中 / 高 / 卷云），**不是"四层贴图"**。 | 云层（含糊）、云带（那是气巨的旧几何口径，已作废） | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §1.1 |
+| **形状腐蚀** | shape erosion | 用低频 3D 噪声把"均匀的天气图密度"啃掉一部分：`density = remap(density, (1 − shape)·shapeAmount, 1)`。这是云"有被咬过的边"的唯一来源，**不是**靠提高分辨率。 | 侵蚀（太泛）、噪声位移 | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §1 |
+| **覆盖度映射** | coverage mapping | 先按半圆剖面算 `factor = 1 − coverage·shape`，再把天气值 remap 进 `[factor, factor + 滤宽]`。它让云"从边缘开始消失"而不是"整体变淡"。 | 云量（那是 `coverage` 这个数）、不透明度 | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §1 |
+| **云影级联图** | cascaded cloud shadow map · BSM | 从太阳方向对云层做一次低分辨率步进，按 3 级联存"到云顶的光学厚度"；主步进查表代替逐像素向阳光学厚度。我们**不做**这张图，改用 2 步向阳光学厚度近似。 | 阴影贴图（那是地形阴影）、云阴影 | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §1.1 |
+| **预补偿 LUT** | tone-mapping precompensation LUT | 平台对材质的色调映射曲线是固定的（KB C56 六点实测）⇒ 想让屏幕出目标色，就把"反解出来的输入"写进材质。**不是**曝光补偿，**不是**改色调映射。 | 反色调映射（那是 tellux 的 AgX 解析反求）、提亮 | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §5 |
+| **父级兜底** | parent fallback | 子级瓦片未就位期间**保留父级可见**（粗一档，但没有洞），子级全部 `RESIDENT` 后才允许父级退场。这是"槽位不够时还能降级"的前提。 | 降级（太泛）、保留旧块（不准） | [tiled-terrain-path.md](design/tiled-terrain-path.md) §5 |
+| **屏幕空间误差** | screen-space error · `ε` | `顶点间距 / (距离 × 每像素张角)`，单位像素。超过目标值就细分。**不是**屏幕上的几何误差像素数（那是量出来的，这是判据）。 | 几何误差（那是三维量）、LOD 偏差 | [tiled-terrain-path.md](design/tiled-terrain-path.md) §4.3 |
+| **细节 ε** | detail screen-space error · `ε_detail` | `细节格宽 / (距离 × tan θ_px)`，单位像素。它衡量"程序化细节在屏幕上还剩几个像素"，> 1 px 必须淡出该八度。tellux 用"影像 ε"（影像地距 / resolution / 距离）做同一件事。 | 屏幕空间误差（那是几何的 `ε`）、纹理 LOD 偏差 | [tellux-visual-alignment.md](design/tellux-visual-alignment.md) §4.5 |
+| **带宽限制** | band-limiting · M1 | 用像素足迹（实现取 `min(|dFdx|, |dFdy|)`，**不是** `fwidth`）求"这一格在屏幕上占几像素"，足迹 > 1 格就淡出该噪声八度。它是纹理 mip 三线性的**程序化替代**，同时给出"细节 ε"。**不是**模糊（模糊只降对比，不消除混叠）。 | 抗锯齿（那只是目的）、雾化 | [tiled-terrain-path.md](design/tiled-terrain-path.md) §8.2 |
+| **曲率 AO** | curvature AO · M2 | 用高度场二阶差分 `∇²h` 在沟谷压暗、山脊提亮，替代影像贴图里天然存在的沟谷阴影。钳到 `[0.55, 1.12]`，随细节 ε 淡出。 | 环境光遮蔽（那是全向的 `aoMap`）、阴影 | [tiled-terrain-path.md](design/tiled-terrain-path.md) §8.2 |
 
 ---
 
@@ -428,6 +455,7 @@
 | 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
 | --- | --- | --- | --- | --- |
 | **乘员角色** | crew member · `character/crew_member` | 舱内的人形角色资产（Tripo 图生模型，1.60 m 静态站姿，**面朝本地 +X**）。2026-11-15 只有资产，**没有玩法、没有代码加载**。 | ❌「NPC」❌「主角」（都没定，别提前用） | [assets/character/SOURCE.md](../app/src/main/assets/character/SOURCE.md) |
+| **低空飞行器**（地面载具） | low-altitude vehicle · `vehicle/hover_lowalt` | 地面 / 低空悬浮的整机载具（Tripo **纯文本**生成，7,120 面，**机头 −Z**、底面 `y=0`、机长 4.6 m）。**不是飞船**：不进舱、不走跃迁、不共用 `starship` 的资产 id。2026-11-29 只有资产，**没有代码加载、没有驾驶物理**。 | ❌「悬浮车」（形体的长宽比是 1:1 飞翼，不是车）❌「飞行器」单独出现（会与飞船混） | [assets/vehicle/SOURCE.md](../app/src/main/assets/vehicle/SOURCE.md) |
 
 ### 12.2 抵达、节拍与数据真实性（2026-11-16 新增）
 
@@ -492,6 +520,16 @@
 > **2026-11-23 状态（`P2-B7`）**：气巨 / 冰巨 / 恒星 / 中子星 / 白矮星**已接入**平坦伪高度场与 5 m 停靠
 > （模拟器已验证：太阳 5.000 m 停靠、判定 `READY`）；**黑洞仍不开放**，等上面的画面口径拍板
 > （`PlanetLanding.centerProfileOf` 对黑洞返回 `null`，单测 `CenterBodyLandingTest` 钉住这条）。
+>
+> **2026-11-30 状态（登陆许可）**：上两条的"已接入"描述的是**机制可用**，不是"产品开放"。
+> 已验收登陆效果的天体只有**类地行星**，其余四类的近域画面仍在研发。主分支由
+> **登陆许可**（`planet/LandingPermission`）关闭它们：不接管 T2/T3、降落返回
+> `BODY_NOT_PERMITTED`、不产生出舱交接单。口径见 [设计 §3.1](design/landing-and-terrain.md)、
+> 研发在 `lab/celestial-lab` 分支（[规范](labs/celestial-lab-branch-spec.md)）。
+
+| 统一名 | 英文 / 代码名 | 一句话定义 | 旧称 / 不要写 |
+| --- | --- | --- | --- |
+| **登陆许可** | landing permission · `LandingPermission` | **这一版**允许降落并进入近域（T2/T3）的**天体类别**集合，代码常量、用户不可见。主分支只含「类地行星」；四类未验收天体在 `lab/celestial-lab` 分支研发。关掉一类 ⇒ 该类天体的近域不接管、接近请求返回 `BODY_NOT_PERMITTED`、不发出舱交接单。 | 降落白名单、天体开关、解锁表（都是口头说法，不要写进文档） |
 
 ### 气巨 / 冰巨：深度剖面与光谱海（2026-11-23，同日两版）
 
@@ -505,7 +543,7 @@
 | 统一名 | 英文 / 符号 | 一句话定义 | 旧称 / 不要写 |
 | --- | --- | --- | --- |
 | **流体层顶** | fluid layer top | 气巨 / 冰巨的**接触面**：10 bar 层（木星约 −90 km、T≈340 K），可见光光学厚度 ≈ 1。降落 5 m 停靠停在这里。**这一层画出来就是光谱海**（同一高度，一个说高程、一个说画面） | 云顶（作接触面时）、"表面" |
-| **光谱海** | spectral sea · `GasGiantSeaSkin` | 气巨 / 冰巨**表面 100% 的液态海面**：解析涟漪（45 m 波长）+ 涟漪亮部 + 900 m 距离雾。颜色 = 天体的**光谱色**（由 `BodyScale.seed` 确定性取深红 / 深琥珀 / 深绿 / 深青 / 深蓝 / 深紫之一），不是云顶反照率 | 液面（口语）、超临界流体、海洋（岩质的） |
+| **光谱海** | spectral sea · `GasGiantSeaSkin` | 气巨 / 冰巨**表面 100% 的液态海面**：解析涟漪（45 m 波长）+ 涟漪亮部 + **随眼高的距离雾**（流体层顶 4 500 m → 云底 900 m，2026-11-30 起；此前恒 900 m）。颜色 = 天体的**光谱色**（由 `BodyScale.seed` 确定性取深红 / 深琥珀 / 深绿 / 深青 / 深蓝 / 深紫之一），不是云顶反照率 | 液面（口语）、超临界流体、海洋（岩质的） |
 | **云墙** | cloud wall | 气巨天空的**完全不透明**底：任何方向都只有云，没有星空、没有太阳盘、没有地平线亮边。`skyColorInto` 恒返回 true | 天空盒、大气霾、渐变天 |
 | **贴身云团** | local cloud blobs | 玩家身边 84 m 格子里的云团（半径 26–62 m）：格子锚在**眼位**、z 用**绝对高程** ⇒ 任何高度身边都有云，玩家是**穿过**它们而非抬头才有 | 体积云（泛指）、云层带、贴图云 |
 | **流体层** | fluid layer | 流体层顶以下的流体（气液不分）。**只保留高程 / 接触语义，画面口径已作废**（2026-11-23 第二版不再做软相位过渡） | 海洋、液态表面、熔岩海 |

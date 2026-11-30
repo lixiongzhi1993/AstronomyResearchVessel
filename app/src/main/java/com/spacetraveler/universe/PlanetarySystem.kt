@@ -249,11 +249,17 @@ data class CompanionBody(
  * 每处调用点：调用点有 5 个（HUD 层级链、窗外标签、锁定目标表、天体摘要、
  * 天体层布局），任何一处漏改就会同屏出现"太阳"和"Sol A"两个名字。
  *
+ * **具名致密天体**（[CompactRemnantCatalog]）同理：显示真实名称（"天鹅座X-1"），
+ * 不能把内部 id（`remnant:cygnus-x-1 A`）摆到界面上。
+ *
  * @param systemId 行星系 id
  * @return 中心天体显示名
  */
 fun centerDesignationOf(systemId: String): String =
-    if (systemId == SolarSystem.ID) SolarSystem.CENTER_NAME else "$systemId A"
+    when {
+        systemId == SolarSystem.ID -> SolarSystem.CENTER_NAME
+        else -> CompactRemnantCatalog.centerNameOf(systemId) ?: "$systemId A"
+    }
 
 /**
  * 一个**程序化生成**的行星系。

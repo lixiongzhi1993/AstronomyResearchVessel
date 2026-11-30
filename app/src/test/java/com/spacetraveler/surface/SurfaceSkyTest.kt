@@ -132,17 +132,19 @@ class SurfaceSkyTest {
             val source = sourceOf(file)
             assertTrue(
                 "${file.name} 的天空必须接收 eyeAltitudeM（BUG-0137）",
-                source.contains("float eyeAltitudeM, float hasAtmosphere"),
+                Regex("""float\s+eyeAltitudeM,\s*float\s+hasAtmosphere""").containsMatchIn(source),
             )
             assertTrue(
                 "${file.name} 必须在主函数里算出 eyeAltitudeM = eyeDistanceM − radius",
                 source.contains("float eyeAltitudeM = max(eyeDistanceM - radius, 0.0);"),
             )
             assertEquals(
-                "${file.name} 的三处 psSky 调用都要传高度与尘霾色（漏一处就有一个分支仍是恒亮板）",
+                "${file.name} 的三处 psSky 调用都要传高度、尘霾色与 V1 的臭氧 / 云量、V7 的日盘角径" +
+                    "（漏一处就有一个分支仍是恒亮板、没有臭氧或日盘大小对不上）",
                 3,
-                Regex("""psSky\(rayBody, sunDirBody, eyeAltitudeM, hasAtmosphere, hazeColor\)""")
-                    .findAll(source).count(),
+                Regex(
+                    """psSky\(rayBody,\s*sunDirBody,\s*eyeAltitudeM,\s*hasAtmosphere,\s*hazeColor,\s*ozoneTau,\s*sunHalfAngleDeg,\s*cloudCoverage\)""",
+                ).findAll(source).count(),
             )
             assertFalse(
                 "${file.name} 又出现了 v1 的恒亮天蓝 `mix(vec3(0.62, 0.70, 0.82), …)`（BUG-0137 复现）",

@@ -319,7 +319,12 @@ class WarpTargeting(val targets: List<WarpTarget>) {
                 val galaxy = target.parentId?.let { byId[it] }
                 WarpLocation(
                     clusterId = galaxy?.parentId,
-                    galaxyId = galaxy?.id,
+                    // 上级星系不在表里时仍用 `parentId` 保住"在某星系内"这一层：
+                    // 具名致密天体（`CompactRemnantCatalog`，parentId = 母星系）与返航的
+                    // `Sol` 都属于这种情形。写成 `galaxy?.id` 会让飞船到站后层级变成
+                    // "团外深空" —— 回程目标与同星系目标全部锁不到（`priorityOf` 要求
+                    // `isInsideGalaxy`），是导航上的死路。
+                    galaxyId = galaxy?.id ?: target.parentId,
                     systemId = target.id,
                 )
             }

@@ -14,6 +14,10 @@
 还有一条硬约束：**空间层不一定进每一张截图**（KB C20）——
 所以"要拿来做判断"的截图必须连拍 + 逐帧筛，单张不能用来断言"没渲染出来"。
 
+连拍的挑帧判据**不是方差最大**：空间层偶尔只合成上半幅、下半幅纯黑，这类半帧的方差
+比正常帧更大（2026-11-28 实测 96.2 vs 68.6），按方差挑恰好会挑中它，再拿去做开云/关云
+相减就会把下半幅全判成云。现在按"**最长纯黑横带占比**"先剔除半帧，再在可用帧里取方差最大。
+
 ## 用法
 
     python tools/emulator/shot.py                            # 一帧 -> .tmp-shots/shot.png
@@ -49,6 +53,12 @@ WHITE_STD_THRESHOLD = 12.0
 
 # 连拍间隔。太快会拿到同一帧，太慢又会错过动态场景（与 capture-burst.ps1 一致）
 BURST_INTERVAL_SECONDS = 0.30
+
+# 半帧判据：最长纯黑横带超过整幅高度的这个比例就判"不可用"。
+#
+# 8% ≈ 176 行（2064×2208）。正常帧的纯黑行只有顶部/底部的 UI 留白（实测 0–26 行），
+# 而半帧是成片的 1000+ 行；取 8% 是为了不把"底部一条黑边"当半帧，同时抓住半帧。
+INCOMPLETE_BLACK_RUN_FRACTION = 0.08
 
 # 舷窗取证的「挡视野三件套」：2D 首页面板悬在正前方 1.5 m、模拟平板浮在眼前、
 # 房间沙盘（星图）占了桌子一大块，任何一件不收起都会盖住窗内画面。
@@ -224,15 +234,34 @@ CAPTURE_METHODS = {
 
 
 def describe(path: pathlib.Path) -> dict[str, float]:
-    """读一帧算统计量，并给出「这张图能不能用」的判定。"""
+    """读一帧算统计量，并给出「这张图能不能用」的判定。
+
+    除了全局亮度与方差，还要量**最长纯黑横带占整幅高度的比例**（`black_run`）：
+
+    * 空间层截图会拿到「只合成了上半部分」的半帧（2026-11-28 实测：整幅 2064×2208，
+      y≥1018 全为 0，方差 96 比正常帧还大）。这类帧看上去"有内容"，
+      但拿去做开云/关云相减会把下半幅全判成云（area 0.509 / 0.589 这类假读数）。
+    * 纯黑横带必须是**成片的**才算坏帧：夜空帧是低亮度但不等于 0，测出来 `black_run`
+      只有 0–2 行，不会被误判。
+    """
     with Image.open(path) as raw:
         pixels = np.asarray(raw.convert("RGB")).astype(np.float32)
     luminance = pixels.mean(axis=2)
+    row_means = luminance.mean(axis=1)
+    longest_dark_run = 0
+    current_dark_run = 0
+    for row_mean in row_means:
+        if row_mean < BLACK_MEAN_THRESHOLD:
+            current_dark_run += 1
+            longest_dark_run = max(longest_dark_run, current_dark_run)
+        else:
+            current_dark_run = 0
     return {
         "width": float(pixels.shape[1]),
         "height": float(pixels.shape[0]),
         "mean": float(luminance.mean()),
         "std": float(luminance.std()),
+        "black_run": float(longest_dark_run),
     }
 
 
@@ -242,6 +271,11 @@ def verdict(stats: dict[str, float]) -> str:
         return "全黑：截图通道没拿到内容（KB C21），先做 2D 首页对照，再怀疑渲染"
     if stats["mean"] > WHITE_MEAN_THRESHOLD and stats["std"] < WHITE_STD_THRESHOLD:
         return "全白：多半是宿主抓屏被 GPU 合成层挡住，改用 --method adb"
+    if stats["height"] > 0 and stats["black_run"] > INCOMPLETE_BLACK_RUN_FRACTION * stats["height"]:
+        return (
+            f"半帧：纯黑横带 {int(stats['black_run'])} 行"
+            f"（>{INCOMPLETE_BLACK_RUN_FRACTION:.0%} 幅高），空间层只合成了一部分"
+        )
     return "可用"
 
 
@@ -344,7 +378,8 @@ def pick_best(frames: list[pathlib.Path]) -> tuple[pathlib.Path, dict[str, float
             continue
         print(
             f"{frame.name:<10} {int(stats['width'])}x{int(stats['height'])} "
-            f"均值={stats['mean']:6.2f} 方差={stats['std']:6.2f} -> {verdict(stats)}"
+            f"均值={stats['mean']:6.2f} 方差={stats['std']:6.2f} "
+            f"黑带={int(stats['black_run'])}行 -> {verdict(stats)}"
         )
         if verdict(stats) == "可用":
             scored.append((frame, stats))
@@ -415,7 +450,8 @@ def main(argv: list[str]) -> int:
             CAPTURE_METHODS[arguments.method](output)
             stats = describe(output)
             print(f"{output}  {int(stats['width'])}x{int(stats['height'])} "
-                  f"均值={stats['mean']:.2f} 方差={stats['std']:.2f} -> {verdict(stats)}")
+                  f"均值={stats['mean']:.2f} 方差={stats['std']:.2f} "
+                  f"黑带={int(stats['black_run'])}行 -> {verdict(stats)}")
             if verdict(stats) != "可用":
                 return 2
 

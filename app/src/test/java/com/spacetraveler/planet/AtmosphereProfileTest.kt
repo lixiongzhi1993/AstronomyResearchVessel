@@ -146,6 +146,22 @@ class AtmosphereProfileTest {
     }
 
     @Test
+    fun `臭氧光学厚度按通道递减且随气柱缩放`() {
+        val earthOzone = AtmosphereProfile.EARTH.tauOzoneRgb
+        println("[ATMOS] 地球臭氧 τ=(${"%.4f".format(earthOzone[0])}, ${"%.4f".format(earthOzone[1])}, ${"%.4f".format(earthOzone[2])})")
+        assertTrue("Chappuis 带峰在 600 nm ⇒ R > G > B", earthOzone[0] > earthOzone[1] && earthOzone[1] > earthOzone[2])
+        assertEquals("AIRS 无臭氧", 0.0, AtmosphereProfile.AIRLESS.tauOzoneRgb.max(), 0.0)
+        // 臭氧柱与 Rayleigh / Mie 同一条 1/g：重力翻倍 ⇒ 减半
+        val heavier = AtmosphereProfile.of(earth.copy(gravityG = 2.0))
+        assertEquals(
+            "臭氧 τ 按 g原型/g 缩放",
+            earthOzone[0] / 2.0,
+            heavier.tauOzoneRgb[0],
+            1e-12,
+        )
+    }
+
+    @Test
     fun `参数表每一条都带出处`() {
         for (profile in listOf(AtmosphereProfile.EARTH, AtmosphereProfile.MARS, AtmosphereProfile.VENUS, AtmosphereProfile.AIRLESS)) {
             assertTrue("出处不能为空：$profile", profile.source.isNotBlank())

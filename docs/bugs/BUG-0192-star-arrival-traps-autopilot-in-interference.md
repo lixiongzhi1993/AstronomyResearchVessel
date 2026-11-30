@@ -126,7 +126,7 @@
    朝外也升不了档 ⇒ 191 km/s 爬 380 s。现在生效的升档锁改用**不分干扰内外**的锥
    （`SurfaceProximity.upshiftLockedThisFrame` + `isInEscapeCone(escapeDot)`），
    锁存状态仍按 `blocksUpshift` 记（回滞不因转身被重置）。设计口径见
-   [`../changes/2026-11-25-upshift-deadband-escape-cone.md`](../changes/2026-11-25-upshift-deadband-escape-cone.md)。
+   [`../changes/2026-11-25-autopilot-obstruction-clearance.md`](../changes/2026-11-25-autopilot-obstruction-clearance.md)。
 
 **不变式（修好后必须成立）**：
 

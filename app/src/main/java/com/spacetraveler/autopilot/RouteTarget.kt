@@ -64,6 +64,10 @@ data class RouteTarget(
      * 导航只关心去哪、不关心到了做不做降落，所以把动作截掉之后，
      * [ShipNavigationControl] 的消费者不需要认识航线与航点动作。
      *
+     * 唯一的例外是**到达距离**：`FLYBY` 必须停在天体外面（看星环 / 不触碰）
+     * 而不是产品的接近壳，所以把 [FLYBY_STANDOFF_MULTIPLE] 一起交出去。
+     * 它是"去哪"的一部分（去多远），不是动作。
+     *
      * @return 等价坐标的 [ShipWaypoint]
      */
     fun toShipWaypoint(): ShipWaypoint =
@@ -71,11 +75,32 @@ data class RouteTarget(
             bodyLabel = bodyLabel,
             latitudeDegrees = latitudeDegrees,
             longitudeDegrees = normalizedLongitude(),
+            standoffMultiple =
+                if (action == RouteAction.FLYBY) FLYBY_STANDOFF_MULTIPLE else 0.0,
         )
 
-    /** 航线文本里的一行（不含换行）。与 [RoutePlan.decode] 的解析规则成对，改这里必须同时改那边。 */
+    /**
+     * 航线文本里的一行（不含换行）。与 [RoutePlan.decode] 的解析规则成对，改这里必须同时改那边。
+     */
     fun encodeLine(): String {
         val actionToken = if (action == RouteAction.LAND) "LAND" else "FLYBY"
         return "$actionToken|$bodyLabel|$latitudeDegrees|${normalizedLongitude()}"
+    }
+
+    companion object {
+
+        /**
+         * `FLYBY` 的观测距离（天体半径倍数）。
+         *
+         * **8 R**：土星光环外缘 = `2.27 R`（见 `PlanetRings` 的 `saturnBands`），
+         * 8 R 让整圈光环落在 8–16° 的视场里（4K 舷窗约 26 px/°），既看得清环缝，
+         * 又不会因为太近而让母星占满窗口。木星（无环）在这个距离上也仍能看到
+         * 云带与四颗伽利略卫星的位置关系。
+         *
+         * 为什么不做成航线可配：航线文本格式是 `动作|天体|纬度|经度` 四段，加第五段
+         * 会让既有航线全部解析失败（`RoutePlan.decode` 是严格四段）。先固定一个
+         * 对"看环"最合适的值；要按天体区分时再升格式并写修改报告。
+         */
+        const val FLYBY_STANDOFF_MULTIPLE: Double = 8.0
     }
 }

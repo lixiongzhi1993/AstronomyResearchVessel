@@ -8,7 +8,7 @@
 | 复现次数 | 1（交接文档把它列为「根因未结案」；本轮完整复现并结案） |
 | 影响模块 | `surface/gpu`（T2 产品窗面）· `editor-asset`（着色器打包） |
 | 回归锁 | 无 JVM 锁（打包产物 + GPU 光栅）。判据见 §6，核心是「包里的 `.mat` 必须含最新 GLSL 的函数名」 |
-| 相关文档 | [BUG-0134](BUG-0134-cloud-decks-invisible-and-inverted-amount.md)（§10 更正）· [KB 06 §4.0.3.1](../../knowledge-base/pico-emulator/06-api-surface.md) · [`handoff-2026-11-18.md` §9.5](../handover/handoff-2026-11-18.md) |
+| 相关文档 | [BUG-0134](BUG-0134-cloud-decks-invisible-and-inverted-amount.md)（§10 更正）· [KB 06 §4.0.3.1](../knowledge-base/pico-emulator/06-api-surface.md) · [`handoff-2026-11-18.md` §9.5](../handover/handoff-2026-11-18.md) |
 
 ## 1. 现象（关键词优先，写用户原话）
 
@@ -73,7 +73,7 @@
 
 **为什么以前没发现**：
 
-- 这个坑本身在 [KB 06 §4.0.3.1](../../knowledge-base/pico-emulator/06-api-surface.md) 与
+- 这个坑本身在 [KB 06 §4.0.3.1](../knowledge-base/pico-emulator/06-api-surface.md) 与
   [BUG-0123](BUG-0123-surface-dark-and-flat-when-grounded.md) §13 里已经写过两次，
   交接文档 §9.7 注意事项 2 甚至写了「改 GLSL 后 … 并清 MaterialCache」——
   但**上一轮取证时没有照做**，于是把"旧代码的表现"当成了"新代码的缺陷"去查。

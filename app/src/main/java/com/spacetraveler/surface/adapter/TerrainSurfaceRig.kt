@@ -4,6 +4,7 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
+import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
@@ -24,11 +25,18 @@ import com.spacetraveler.surface.TerrainChunkMeshBuilder.VertexColorRole
 import com.spacetraveler.surface.TerrainHeightField
 import com.spacetraveler.surface.TerrainChunkSlotTask
 import com.spacetraveler.surface.TerrainLodPolicy
+import com.spacetraveler.surface.TerrainPath
 import com.spacetraveler.surface.TerrainStreamRequest
 import com.spacetraveler.surface.TerrainStreamState
 import com.spacetraveler.surface.TerrainStreamTick
 import com.spacetraveler.surface.TerrainStreamer
+import com.spacetraveler.surface.tiled.TerrainTilePlan
+import com.spacetraveler.surface.tiled.TileBudget
+import com.spacetraveler.surface.tiled.TileResidency
+import com.spacetraveler.surface.tiled.TiledPlannerSettings
+import com.spacetraveler.surface.tiled.TiledTerrainPlanner
 import com.spacetraveler.surface.gpu.PaletteColor
+import com.spacetraveler.surface.gpu.DetailTextureFrame
 import com.spacetraveler.surface.gpu.TerrainChunkDetailFrame
 import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.BodyScale
@@ -106,6 +114,13 @@ class TerrainSurfaceRig(
      * 顶点色路径没有贴图通道。取证实现在 [ConstantHorizonShadowSource]。
      */
     private val horizonSource: HorizonShadowSource = DisabledHorizonShadowSource,
+    /**
+     * 地形载体路径（`design/tiled-terrain-path.md` §9）。
+     *
+     * 只在构造时决定一次：两条路径的槽位数量不同（环带 36 / 瓦片流 64），
+     * 换路径要重建槽位池，代价是"整片地形重建一遍"。所以运行时改这个开关必须重新落地。
+     */
+    private val terrainPath: TerrainPath = TerrainPath.RING_BAND,
 ) {
 
     /** ENU → Stage 的根变换实体。只存 Transform，不存网格（§6.3）。 */
@@ -130,7 +145,58 @@ class TerrainSurfaceRig(
         }
 
     /** 流式调度状态机（纯逻辑）。 */
-    private val streamer = TerrainStreamer(slotCapacity = slotCapacity)
+    private val streamer =
+        TerrainStreamer(
+            slotCapacity = slotCapacity,
+            // 两条路径的稳态更换速率不同：环带整环刷新（8 块/秒足够），
+            // 瓦片流逐块生长且与地速成正比（50 m/s 约 24 块/秒），
+            // 准入低于它就会"永久欠账"，见 `TileBudget.DEFAULT_NEW_TILES_PER_SECOND`。
+            maxNewChunksPerSecond =
+                if (terrainPath == TerrainPath.TILED) {
+                    TileBudget.DEFAULT_NEW_TILES_PER_SECOND
+                } else {
+                    TerrainStreamer.DEFAULT_MAX_NEW_CHUNKS_PER_SECOND
+                },
+        )
+
+    /**
+     * 瓦片流规划器（`SURF-12`）。只在 [terrainPath] 为 [TerrainPath.TILED] 时使用。
+     *
+     * 叶子数上限 = 槽位数：计划里**每一块都必须有槽**，否则最外环会被 `take(slotCapacity)` 截掉，
+     * 表现为"脚下到中景都在、远处一条硬边"（环带历史上就是这么踩的）。
+     */
+    private val tiledPlanner = TiledTerrainPlanner(TiledPlannerSettings(maxLeafCount = slotCapacity))
+
+    /** 最近一帧的瓦片流计划（日志与雾距标定用；环带路径恒为 `null`）。 */
+    private var lastTiledPlan: TerrainTilePlan? = null
+
+    /**
+     * 上一帧的脚下方向（天体坐标，单位向量）：用来算**地速**。
+     *
+     * 为什么不用飞船遥测的速度：载体只需要知道"地形每秒要被换掉多少块"，
+     * 那是**相对地面**的切向速度（垂直起降时它接近 0，哪怕爬升很快也不需要换块）。
+     * 用脚下点的角位移 × 半径 / dt 得到的就是这个量，与飞船的绝对速度、姿态都无关。
+     */
+    private var previousAnchorDirection: DoubleVec3? = null
+
+    /**
+     * 平滑后的地速（米/秒）。只升不降的**快升慢降**包络：`max(本帧, 上帧 × 0.9)`。
+     *
+     * 上升立即生效（不然起飞那一刻会先欠一批块），下降约 10 帧（0.3 s）消退，
+     * 免得一帧卡顿把速度读数打到 0、计划又突然变细、下一帧再变粗 —— 那就是自己造的一次 LOD 抖动。
+     */
+    private var smoothedGroundSpeedMps: Double = 0.0
+
+    /**
+     * 上一帧瓦片流的叶子集合：喂回规划器做**分裂/合并滞回**。
+     *
+     * 规划器本身是无状态的纯函数，滞回所需的"这块上一帧是不是已经拆开了"必须由调用方保存。
+     * 只有 64 个键，每帧重建一次的成本可以忽略。
+     */
+    private var previousTiledLeaves: Set<TerrainChunkKey> = emptySet()
+
+    /** `T3-TILED` 日志的帧计数：每 [TILED_LOG_EVERY_FRAMES] 帧打一行，不做逐帧日志。 */
+    private var tiledLogFrames: Long = 0L
 
     /** 当前天体尺度（含种子 / 半径 / 是否有大气）。 */
     private var body: BodyScale? = null
@@ -158,8 +224,45 @@ class TerrainSurfaceRig(
         get() = vertexColorRole == TerrainChunkMeshBuilder.VertexColorRole.LIT_SURFACE
 
     /**
-     * 应用新的太阳方向（外部光照场），**不重建**槽位、不碰 [body] / [field] / 渐进装配状态。
+     * 把当前的近景视差深度倍率（`DebugSwitches.terrainReliefDepthScale`）重写到全部片元槽位。
      *
+     * 与 [applySunDirection] 同一分工：倍率只进一个 uniform，几何 / 顶点色 / 法线都不变，
+     * 所以**不重建、不重新上传**。`surface relief <倍率>` 走这里 —— 这是"同一机位扫深度"
+     * 的唯一通道（跨构建 A/B 会连机位一起换掉，读数不可比，见 BUG-0220）。
+     *
+     * 顶点色路径（[bakesLightIntoVertexColor]）没有片元着色器，返回 0：
+     * 那条路径本来就没有视差（降级路径），不需要也不该假装生效。
+     *
+     * @return 实际写入的槽位数
+     */
+    fun applyReliefDepthScale(): Int =
+        if (bakesLightIntoVertexColor) 0 else pool.setReliefDepthScale(DebugSwitches.terrainReliefDepthScale)
+
+    /**
+     * 把照片细节贴图（T4）的混合权重重写到全部片元槽位。
+     *
+     * 与 [applyReliefDepthScale] 同一条分工：权重只进一个 uniform，贴图与 UV 不变，
+     * 所以同一机位上 `surface texture 0` 与 `surface texture 1` 的差就是**贴图这一层**。
+     * 权重 0 时片元里的 `texWeight > 0.002` 不成立 ⇒ 与 T4 之前的画面逐位相同。
+     *
+     * @return 实际写入的槽位数（顶点色路径恒 0：那条路径没有贴图通道）
+     */
+    fun applyDetailTextureMix(): Int =
+        if (bakesLightIntoVertexColor) 0 else pool.setDetailTextureMix(DebugSwitches.terrainDetailTextureMix)
+
+    /**
+     * 把照片细节贴图**宏观层**的强度重写到全部片元槽位（T5，2026-11-29）。
+     *
+     * 宏观层与细节层是同一张图的两次取样，但解决两个问题：细节层管"近处像不像土"，
+     * 宏观层管"30 m 外有没有网格"。分开一个入口，才能在**同一机位**上说清是哪一层起了作用。
+     *
+     * @return 实际写入的槽位数（顶点色路径恒 0：那条路径没有贴图通道）
+     */
+    fun applyDetailMacroStrength(): Int =
+        if (bakesLightIntoVertexColor) 0 else pool.setDetailMacroStrength(DebugSwitches.terrainMacroStrength)
+
+    /**
+     * 应用新的太阳方向（外部光照场），**不重建**槽位、不碰 [body] / [field] / 渐进装配状态。     *
      * 与 [attach] 的分工（第一性原理）：
      * - [attach] 只在**天体身份**变化时调（半径 / 高度场 / 种子）—— 那会改顶点布局；
      * - 本函数只改"这一帧谁在照它"—— 片元路径**只重写 uniform**，已上传的块立刻按新太阳着色；
@@ -195,6 +298,29 @@ class TerrainSurfaceRig(
     /** 已绑定的地平线图中心（米，天体坐标系），只用于日志去重与"这次要不要重绑"的判断。 */
     private var horizonBoundCenterBodyM: DoubleVec3? = null
 
+    /**
+     * 细节贴图（T4）的**固定**取样框架：落地时按落点方向建一次，之后不随玩家移动更新。
+     *
+     * 为什么不跟着地平线图的 east/north 走：那两条轴随玩家位置转动，而偏置是
+     * `dot(块锚点, 东向) / TILE_M`，锚点在 6.4e6 量级 ⇒ 轴转 0.0006 rad 就是 4 km 的点积变化，
+     * 整片贴图会重新掷一次（见 [DetailTextureFrame] 的类注释）。
+     *
+     * 名字里带 `Texture` 不是啰嗦：[writeShaderParamsIfEnabled] 里有一个局部
+     * `val detailFrame = TerrainChunkDetailFrame.of(...)`（噪声格号），字段若也叫 `detailFrame`
+     * 会在那个函数里被局部变量遮蔽，编译期直接报"找不到 `biasFor`"（2026-11-29 踩过）。
+     */
+    private var detailTextureFrame: DetailTextureFrame? = null
+
+    /** 细节贴图加载结果（**后台线程写**，主线程读）。`null` = 还没加载完 / 加载失败。 */
+    @Volatile
+    private var detailTextureBundle: GroundDetailTextures.Bundle? = null
+
+    /** 是否已经发起过细节贴图加载（只发一次）。 */
+    private var detailTextureLoadStarted = false
+
+    /** 是否已经把细节贴图绑进池子（只绑一次）。 */
+    private var detailTexturesBound = false
+
     /** 当前天体外观（色板 / 海平面）。片元路径用它构造 [TerrainChunkShaderParams]；顶点色路径不读。 */
     private var appearance: PlanetAppearance? = null
 
@@ -205,6 +331,19 @@ class TerrainSurfaceRig(
      * 算错过一次（整跨当半径），所以必须能一条日志读到，而不是靠看图猜。
      */
     private var lastViewDistanceM: Double = 0.0
+
+    /**
+     * 本帧地形**真实画到多远**（米）= 传给着色器的雾饱和距离（[lastViewDistanceM]）。
+     *
+     * ## 为什么组合根要读它（BUG-0217）
+     *
+     * 地表天空层（穹顶 / 云 / 太阳盘）是"读深度、不写深度"的透明层，只有**比地形远**
+     * 才会被地形挡住。地形画到多远这个数只有本类知道（由 LOD 环带算出来），
+     * 所以天空层半径必须从这里反算，不能在组合根另写一个常数（眼高变了覆盖就变）。
+     *
+     * `0` = 这一帧还没算（还没 attach / 首帧）⇒ 调用方按"地形很小"处理。
+     */
+    val viewDistanceM: Double get() = lastViewDistanceM
 
     /** 后台算完、还没被主线程认领的生成结果（键 → 网格；`null` = 生成失败）。 */
     private val completedBuilds = ConcurrentLinkedQueue<Pair<TerrainChunkKey, ChunkMesh?>>()
@@ -243,6 +382,57 @@ class TerrainSurfaceRig(
     private var ownershipActive: Boolean = true
 
     /**
+     * 是否允许把已上传的块**上屏**（`ModelComponent.isVisible = true`）。
+     *
+     * ## 它治的是"接管点由流送速度决定"（BUG-0160 根因 F-b 的剩余部分）
+     *
+     * 实测：视距门在 543.5 m 打开，但"内环 9 块"要再等 **12 s** 才凑齐
+     * （`在画` 0→9，期间地平距从 69.5 km 缩到 55.0 km，每次换块都要重烘），
+     * 于是接管落在 **230 m**。这 12 s 与"门什么时候开"无关，只与"块什么时候传上来"有关。
+     *
+     * 拆法：带内把 `publishingVisible = false`，**上传照做、可见性关闭**；视距门一开
+     * 就把这一位翻成 `true`，[TerrainMeshPool.showAllOccupied] 一帧内把已装好的块全部显出来。
+     * 实测预装配带内（2 180 m 起）已经有足够时间把内环传完。
+     *
+     * ## 与 [ownershipActive] 的分工（不许合并成一位）
+     *
+     * | 位 | `false` 的含义 | 副作用 |
+     * | --- | --- | --- |
+     * | [ownershipActive] | "这套地形不负责这一帧的画面" | 一并隐藏全部槽位、**清空**流式记账与已建网格 |
+     * | 本字段 | "这块地形现在不该被看见" | 只影响 `show()`，**记账与网格全部保留** |
+     *
+     * 合并会让"预装配"每次都被清空（`setOwnershipActive(false)` 会 `builtMeshes.clear()`），
+     * 预上传就白做了 —— 这正是 2026-11-30 第一轮只用 `pumpAssemblyOnly()` 的原因。
+     */
+    private var publishingVisible: Boolean = true
+
+    /**
+     * 是否允许已上传的块上屏；`true` 时把**已经占用但隐藏**的槽位一次性显出来。
+     *
+     * 幂等。上游的调用点只有两处：视距门打开那一刻置 `true`，离开贴地带时置 `false`
+     * （由 [setOwnershipActive] 与 [reset] 覆盖，不需要重复调用）。
+     *
+     * @param visible `true` = 允许上屏（并在本帧翻牌）；`false` = 只传不显
+     * @return 本次翻牌真正显示出来的槽位数（`0` = 没有需要翻的）
+     */
+    fun setPublishingVisible(visible: Boolean): Int {
+        if (publishingVisible == visible) return 0
+        publishingVisible = visible
+        if (!visible) {
+            // 每进一次预装配带重新采一次"单块生成用时"（取证口径，不是产品行为）
+            logSlowBuildsRemaining = 12
+            // **只关可见性，不清记账**：预装配攒下的块要能原样显回来，
+            // 流式器也必须仍然认为它们在画（见 TerrainMeshPool.hideAllOccupied 的注释）。
+            val hidden = pool.hideAllOccupied()
+            if (hidden > 0) Log.i(TAG, "T3-RIG: 上屏收起（预装配转隐藏）收起 $hidden 块")
+            return hidden
+        }
+        val shown = pool.showAllOccupied()
+        if (shown > 0) Log.i(TAG, "T3-RIG: 上屏翻牌（预装配转可见）显示 $shown 块")
+        return shown
+    }
+
+    /**
      * 声明"窗外画面是否归这套地形"。
      *
      * 幂等；`false` 时顺带隐藏全部槽位并打一行日志（只在真的藏掉了东西时打，
@@ -273,6 +463,9 @@ class TerrainSurfaceRig(
      */
     private var preparing: Boolean = false
 
+    /** 仍要记录"建块用时"的条数（只记前若干块，取证够用且不刷屏）。 */
+    private var logSlowBuildsRemaining: Int = 12
+
     /** 占位网格（后台生成，[pumpPreparing] 认领后建槽）。`@Volatile`：写线程是 [buildScope]，读线程是主线程。 */
     @Volatile
     private var placeholderChunk: ChunkMesh? = null
@@ -301,13 +494,21 @@ class TerrainSurfaceRig(
      *
      * @return `true` = 已开始装配；`false` = 上下文缺失（调用方已判过，这里是防御）
      */
-    fun attach(body: BodyScale, field: TerrainHeightField, sunDirection: DoubleVec3): Boolean {
+    fun attach(
+        body: BodyScale,
+        field: TerrainHeightField,
+        sunDirection: DoubleVec3,
+        appearanceOverride: PlanetAppearance? = null,
+    ): Boolean {
         this.body = body
         this.field = field
         this.sunDirection = sunDirection
-        // 外观配方：T3 地形块只可能是岩质地表（气巨没有实心地表，不进本 rig）。
-        // 与 `TerrainChunkMeshBuilder.colorOf` 同一个映射入口，保证片元路径与顶点色路径同貌。
-        this.appearance = PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
+        // 外观配方：与 `TerrainChunkMeshBuilder.colorOf` 同一个映射入口，保证片元路径与
+        // 顶点色路径同貌。默认按岩质取；
+        // 气巨 / 冰巨站在流体层顶上时由组合根传光谱海色板（`GasGiantSeaFloor.appearanceOf`），
+        // 不能在这里再判一次类别 —— 否则"谁决定颜色"就有两个写者。
+        this.appearance =
+            appearanceOverride ?: PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
         pool.close()
         streamer.reset()
         builtMeshes.clear()
@@ -315,6 +516,10 @@ class TerrainSurfaceRig(
         preparing = true
         placeholderChunk = null
         placeholderSubmitted = false
+        logSlowBuildsRemaining = 12
+        // 换天体 / 重新落地：取样框架按新落点重建（[update] 首帧用锚点方向建）。
+        // 贴图本身是进程级资源，不重建（两张 512² 约 1 MB，重载一次 ≈ 1.8 s，KB C50）。
+        detailTextureFrame = null
         submitPlaceholderBuild(body, field, sunDirection)
         return true
     }
@@ -351,6 +556,11 @@ class TerrainSurfaceRig(
         ensureTerrainRootAttached()
         placeTerrainRoot(frame, skyToStage, viewpointWorldM, eyeAboveGroundM)
 
+        // 细节贴图（T4）：框架按**首帧落点**建一次；贴图后台加载完这一帧就绑定。
+        // 放在摆位之后、流式之前：绑定只需成功一次，晚一帧不影响任何判定。
+        if (detailTextureFrame == null) detailTextureFrame = DetailTextureFrame.of(frame.anchorDirection)
+        pumpDetailTextures()
+
         // 观察者位置（天体坐标，米）：锚点（脚下地形面）沿径向再加眼离地高度。
         // 片元雾与顶点色雾都用它，不传则 `TerrainChunkMeshBuilder` 不烘距离雾，
         // 地形块边缘会硬切到天空色（§5.5）。
@@ -377,11 +587,56 @@ class TerrainSurfaceRig(
                 subPointDirection = frame.anchorDirection,
                 eyeAltitudeM = eyeAboveGroundM,
             )
-        val pinned =
-            if (isTerrainEnabled) {
-                TerrainLodPolicy.millimeterPinnedChunks(plan, currentBody.radiusM, frame.anchorDirection, eyeAboveGroundM)
+        // ---- 载体路径二选一（组合根唯一开关，渲染循环里不再判断）----
+        //
+        // 瓦片流：立方球四叉树 + 屏幕空间误差。计划由 `TiledTerrainPlanner` 每帧算一次，
+        // 整份喂给 streamer（`externalPlan`），槽位账本仍由 `TerrainStreamer` 持有。
+        // 环带：保持原样（`TerrainLodPolicy` 的 4 环 × 3×3）。
+        val groundSpeedMps = updateGroundSpeed(frame.anchorDirection, currentBody.radiusM, deltaSeconds)
+        val tiledPlan: TerrainTilePlan? =
+            if (terrainPath == TerrainPath.TILED) {
+                tiledPlanner.plan(
+                    bodySeed = currentBody.seed,
+                    bodyRadiusM = currentBody.radiusM,
+                    subPointDirection = frame.anchorDirection,
+                    eyeAltitudeM = eyeAboveGroundM,
+                    viewDirection = viewDirectionBody,
+                    // 地速决定"每秒要换掉多少块"：规划器据此抬高叶子边长下限，
+                    // 把需求压回每帧一块的上传预算内（见 `TiledPlannerSettings.leafCrossSeconds`）
+                    speedMps = groundSpeedMps,
+                    // 上一帧的叶子：滞回的死区靠它，避免相机停在阈值上逐帧拆/合
+                    previousLeaves = previousTiledLeaves,
+                )
             } else {
-                emptySet()
+                null
+            }
+        lastTiledPlan = tiledPlan
+        if (tiledPlan != null) previousTiledLeaves = tiledPlan.ranked.mapTo(HashSet()) { it.key }
+        if (tiledPlan != null) {
+            tiledLogFrames++
+            if (tiledLogFrames % TILED_LOG_EVERY_FRAMES == 0L) {
+                Log.i(
+                    TAG,
+                    "T3-TILED: ${tiledPlan.describe()} 地速=${"%.1f".format(groundSpeedMps)}m/s " +
+                        "| ${streamer.statusText()}",
+                )
+            }
+        }
+        val pinned =
+            when {
+                !isTerrainEnabled -> emptySet()
+                tiledPlan != null ->
+                    // 父级兜底（Cesium 的 `forbidHoles`）：计划里还没上屏的叶子，
+                    // 如果它的某个**祖先已经在画**，那个祖先这一帧不许淘汰 ——
+                    // 这样"新叶子还在生成"的那几帧，屏幕上画的是粗一级的父块，而不是天空。
+                    // 只保护最近的一个祖先，理由见 `TileResidency.protectedAncestors`。
+                    TileResidency.protectedAncestors(
+                        leaves = tiledPlan.ranked.map { it.key },
+                        occupiedKeys = streamer.residentKeys(),
+                        isResident = streamer::isResident,
+                    )
+                else ->
+                    TerrainLodPolicy.millimeterPinnedChunks(plan, currentBody.radiusM, frame.anchorDirection, eyeAboveGroundM)
             }
         val tick =
             streamer.update(
@@ -394,6 +649,7 @@ class TerrainSurfaceRig(
                     deltaSeconds = deltaSeconds,
                     isTerrainEnabled = isTerrainEnabled,
                     pinnedChunks = pinned,
+                    externalPlan = tiledPlan?.ranked,
                 ),
             )
         drainCompletedBuilds()
@@ -409,8 +665,16 @@ class TerrainSurfaceRig(
         //
         // 注意 `BAND_OUTER_RING_HALF_SPAN` 是**半径**（1.5 块），不是 3×3 的整跨（3 块）：
         // 旧值按整跨算过一份，雾饱和点因此是真实覆盖的 2 倍，边缘永远停在半雾（2026-11-18 修）。
+        //
+        // 瓦片流直接用计划自带的 `coverageM`（已夹到地平距）：它的覆盖不是"最外环"，而是
+        // "视锥内画到多远"，与雾的语义一一对应，不需要再乘环带常数。
         val bandEdgeM = plan.lastOrNull()?.let { it.chunkEdgeM * BAND_OUTER_RING_HALF_SPAN } ?: 0.0
-        val viewDistanceM = if (bandEdgeM > 0.0) minOf(drawDistanceM, bandEdgeM) else drawDistanceM
+        val viewDistanceM =
+            when {
+                tiledPlan != null && tiledPlan.coverageM > 0.0 -> minOf(drawDistanceM, tiledPlan.coverageM)
+                bandEdgeM > 0.0 -> minOf(drawDistanceM, bandEdgeM)
+                else -> drawDistanceM
+            }
         lastViewDistanceM = viewDistanceM
 
         for (task in tick.uploads) {
@@ -425,7 +689,9 @@ class TerrainSurfaceRig(
                 val bodyOffset = frame.toBodyOffset(chunk.anchorPositionM)
                 pool.place(task.slotIndex, bodyOffset)
                 writeShaderParamsIfEnabled(task, chunk, observerPositionM, viewDistanceM)
-                pool.show(task.slotIndex)
+                // 预装配期（视距门还没开）只传不显：槽位留着网格、`isVisible` 保持 false。
+                // 门一开由 `setPublishingVisible(true)` 一帧内把已装的块全部显出来。
+                if (publishingVisible) pool.show(task.slotIndex)
                 streamer.onUploadFinished(task.key)
             } else {
                 streamer.onUploadFailed(task.key)
@@ -482,6 +748,37 @@ class TerrainSurfaceRig(
         Log.i(
             TAG,
             "T3-RIG: 地平线图已绑 贴图写入=$bound 次 取样基重写=$rewritten 槽 序号=${frame.bakedAtSerial}",
+        )
+    }
+
+    /**
+     * 细节贴图（T4）的一次性加载与绑定。
+     *
+     * 平台贴图加载必须在后台（`TextureResource.load` 实测 800–919 ms/张，KB C50），
+     * 所以这里只做"发起 / 认领"两件事，每帧调一次：
+     *
+     * 1. 没发过 → 在 [buildScope] 里加载，结果进 [detailTextureBundle]；
+     * 2. 加载好了、还没绑 → 写进池子里材质（一次就够，材质是共享的）。
+     *
+     * 失败不报错也不重试：没有细节层就是 T3 原来的程序化地表（`detailTexMix` 收不到贴图时
+     * 片元里的权重分支不会生效），画面仍是"豹纹但能看"，但日志里必须留证据。
+     */
+    private fun pumpDetailTextures() {
+        // 顶点色路径没有贴图通道：不加载，省 1 MB 与 1.8 s。
+        if (shaderMaterialPath == null) return
+        if (!detailTextureLoadStarted) {
+            detailTextureLoadStarted = true
+            buildScope.launch { detailTextureBundle = GroundDetailTextures.load() }
+            return
+        }
+        val bundle = detailTextureBundle ?: return
+        if (detailTexturesBound) return
+        detailTexturesBound = true
+        val bound = pool.bindDetailTextures(bundle.albedo, bundle.normal)
+        Log.i(
+            TAG,
+            "T4-RIG: 细节贴图已绑 写入=$bound 次 边长=${GroundDetailTextures.TILE_M} m " +
+                "均值=${GroundDetailTextures.MEAN_LUMINANCE} 权重=${DebugSwitches.terrainDetailTextureMix}",
         )
     }
 
@@ -556,6 +853,24 @@ class TerrainSurfaceRig(
                 usesVertexAlbedo = vertexColorRole == VertexColorRole.PURE_ALBEDO && currentField.usesRealAlbedo,
             )
         pool.setShaderParams(task.slotIndex, params)
+        // 细节贴图（T4）的取样基：与 `detailTextureFrame`（不随玩家移动）配套，
+        // 由池子把 **两条轴 + 两个偏置** 一起写进材质（轴不能写死在 `.usda`，
+        // 见 `TerrainMeshPool.setDetailUv` 的说明）。
+        detailTextureFrame?.let { frame ->
+            val (biasU, biasV) = frame.biasFor(anchorBodyM, GroundDetailTextures.TILE_M)
+            val invTile = 1.0 / GroundDetailTextures.TILE_M
+            pool.setDetailUv(
+                task.slotIndex,
+                (frame.eastBody * invTile).toVector3(),
+                (frame.northBody * invTile).toVector3(),
+                biasU,
+                biasV,
+            )
+            // 宏观层（T5）：轴由节点图从细节轴 × 1/3.7 得到，这里只写偏置。
+            // 偏置必须按**宏观边长**单独算，否则块边界上宏观层会差出非整数格（直线接缝）。
+            val (macroBiasU, macroBiasV) = frame.biasFor(anchorBodyM, GroundDetailTextures.MACRO_TILE_M)
+            pool.setDetailMacroUv(task.slotIndex, macroBiasU, macroBiasV)
+        }
     }
 
     /**
@@ -578,6 +893,12 @@ class TerrainSurfaceRig(
         builtMeshes.clear()
         completedBuilds.clear()
         lastViewDistanceM = 0.0
+        lastTiledPlan = null
+        // 滞回与地速的历史也必须清：换天体 / 重进贴地带后，上一段飞行的叶子集合与速度
+        // 对新场景完全无效，留着会让第一帧就按"高速"选择粗块、并把旧键当成本帧的已展开节点。
+        previousTiledLeaves = emptySet()
+        previousAnchorDirection = null
+        smoothedGroundSpeedMps = 0.0
         return hidden
     }
 
@@ -599,6 +920,24 @@ class TerrainSurfaceRig(
         return "T3：绑定贴图=${pool.boundHorizonTextureCount} 槽位=${pool.readySlotCount} 图=$frameText"
     }
 
+    /**
+     * 瓦片流一行读数（`terrain status` 调试指令用）；环带路径返回 `null`。
+     *
+     * 两个部分都要打：计划（叶数 / 覆盖 / 误差 / 失衡）说明"几何应该是什么"，
+     * 驻留（在画 / 建 / 传 / 槽）说明"现在已经画出来多少"。只看一个会误判 ——
+     * 计划涨到 64 而槽位停在 3，说明卡在建块（不是计划错）。
+     */
+    fun tiledReadout(): String? =
+        lastTiledPlan?.let { "T3-TILED：${it.describe()} | ${streamer.statusText()}" }
+
+    /**
+     * 本 rig 的槽位容量（几何同屏叶子上限）。
+     *
+     * 只给 `T3-FRAME` 读数用：槽位是可调常量（64 → 96 的 P3 门控），
+     * 日志里必须能读到**这一次构建真的用了几个槽**，否则 A/B 两次构建的读数分不清。
+     */
+    fun slotCapacityValue(): Int = slotCapacity
+
     /** 释放全部资源与实体（幂等）。场景拆掉 / 换天体时调。 */
     fun dispose() {
         pool.close()
@@ -615,7 +954,7 @@ class TerrainSurfaceRig(
 
     /** 一行读数（`T3-RIG` 日志用）。 */
     fun describe(): String =
-        "槽位=${pool.readySlotCount} 占用=${pool.occupiedSlotCount} 海面=${pool.seaSurfaceSlotCount} " +
+        "路径=$terrainPath 槽位=${pool.readySlotCount} 占用=${pool.occupiedSlotCount} 海面=${pool.seaSurfaceSlotCount} " +
             // 可见槽位（ECS 真实 isVisible）：带外必须为 0，否则就是"地形跟着船飞"（BUG-0127）
             "可见=${pool.visibleSlotCount} " +
             // 裙边槽位数：产品路径必须每一块都带裙边。只读 `ChunkMesh` 的字段证明不了接线，
@@ -682,6 +1021,45 @@ class TerrainSurfaceRig(
         transform.setQuaternion(skyToStage.toSdkQuat())
     }
 
+    /**
+     * 更新并返回**平滑后的地速**（米/秒）：脚下点沿地面的切向速度。
+     *
+     * ## 为什么用角位移而不是"飞船速度"
+     *
+     * 地形块只关心"脚下这片地面相对镜头移动了多少"：垂直爬升（哪怕 100 m/s）
+     * 不需要换块，切向滑行 1 m 就要换。角位移 × 半径 / dt 正好是这个量，
+     * 与飞船的绝对速度、姿态、是否有轨道辅助都无关。
+     *
+     * ## 快升慢降
+     *
+     * `max(本帧, 上帧 × 0.9)`：上升当帧生效（起飞那一刻不该先欠一批块）；
+     * 下降约 10 帧（30 fps 下 0.33 s）消退，避免一帧卡顿把读数打到 0，
+     * 计划突然变细、下一帧又变粗 —— 那是自己制造的一次 LOD 抖动。
+     *
+     * @param anchorDirection 本帧脚下方向（天体坐标，单位向量）
+     * @param radiusM 天体半径（米）
+     * @param deltaSeconds 本帧时长（秒）；非有限或 ≤ 0 时不更新（返回上一帧的读数）
+     * @return 平滑后的地速（米/秒，≥ 0）
+     */
+    private fun updateGroundSpeed(
+        anchorDirection: DoubleVec3,
+        radiusM: Double,
+        deltaSeconds: Double,
+    ): Double {
+        val previous = previousAnchorDirection
+        previousAnchorDirection = anchorDirection
+        if (previous == null || !deltaSeconds.isFinite() || deltaSeconds <= 1e-4 || radiusM <= 0.0) {
+            return smoothedGroundSpeedMps
+        }
+        // 两个单位向量的夹角 = 脚下点在地面上走过的弧长 / 半径
+        val cosine = DoubleVec3.dot(previous, anchorDirection).coerceIn(-1.0, 1.0)
+        val arcMeters = kotlin.math.acos(cosine) * radiusM
+        val instantMps = arcMeters / deltaSeconds
+        smoothedGroundSpeedMps =
+            kotlin.math.max(instantMps, smoothedGroundSpeedMps * GROUND_SPEED_DECAY_PER_FRAME)
+        return smoothedGroundSpeedMps
+    }
+
     /** 认领后台算完的生成结果，转交给 [TerrainStreamer.onBuildFinished]。 */
     private fun drainCompletedBuilds() {
         while (true) {
@@ -709,6 +1087,7 @@ class TerrainSurfaceRig(
         val sun = sunDirection
         for (task in tick.builds) {
             buildScope.launch {
+                val startedNs = System.nanoTime()
                 val chunk =
                     runCatching {
                         TerrainChunkMeshBuilder.build(
@@ -729,6 +1108,18 @@ class TerrainSurfaceRig(
                             flattenSubmergedToSeaLevel = shaderMaterialPath != null,
                         )
                     }.getOrNull()
+                val elapsedMs = (System.nanoTime() - startedNs) / 1_000_000.0
+                // 建块耗时取证（2026-11-30 第二轮）：实测预装配带里 5 s 只装出 6 块，
+                // 而"在飞=3 / 待传=0"说明限流不是瓶颈 —— 必须知道单块生成到底花多久，
+                // 才能判断该加带宽还是该降分辨率。只记前 12 块（足够看清量级，不刷屏）。
+                if (logSlowBuildsRemaining > 0) {
+                    logSlowBuildsRemaining--
+                    Log.i(
+                        TAG,
+                        "T3-BUILD ${task.key.path()} 用时=${"%.1f".format(elapsedMs)}ms " +
+                            "顶点=${chunk?.vertexCount ?: -1}",
+                    )
+                }
                 completedBuilds.add(task.key to chunk)
             }
         }
@@ -784,6 +1175,35 @@ class TerrainSurfaceRig(
                     .getOrNull()
         }
     }
+
+    /**
+     * 门外预装配：只泵槽位建件，**不摆位、不流式、不上屏**。
+     *
+     * ## 状态
+     *
+     * 2026-11-30 第二轮起，产品路径改成走 [setPublishingVisible] + 正常 [update]
+     * （预装配带里就建块、上传，只是不上屏）。本方法保留给"只想先把槽位建满"的
+     * 取证场景（`terrain preload` 调试口），**不再由 `advanceTerrainBand` 调用**。
+     *
+     * ## 为什么保留而不是删掉
+     *
+     * 建槽（`pumpPreparing`，2.2 s / 64 槽）与建块上传是两件事。想单看"槽位建满要多快"
+     * 时不需要付流式调度的代价，本方法就是那条最小路径。
+     *
+     * @return `true` = 仍在装配；`false` = 已装好 / 无事可做
+     */
+    fun pumpAssemblyOnly(): Boolean {
+        if (!preparing) return false
+        pumpPreparing()
+        return preparing
+    }
+
+    /**
+     * 是否仍在渐进装配（[pumpAssemblyOnly] 返回 `false` 的那一天）。
+     *
+     * 只给日志用：`T3-PRELOAD` 行靠它回答"门外到底装完了没有"。
+     */
+    val isAssembling: Boolean get() = preparing
 
     /**
      * 泵渐进装配（[update] 每帧调，[preparing] 为真时）。
@@ -859,5 +1279,21 @@ class TerrainSurfaceRig(
          * 对视觉随机性没有可见损失（种子只决定噪声起伏的相位）。
          */
         const val DETAIL_SEED_MASK = 0xFFFFFFL
+
+        /**
+         * `T3-TILED` 日志间隔（帧）：每 30 帧打一行。
+         *
+         * 为什么不逐帧：一行日志 ≈ 200 字节，30 fps 下逐帧写 6 KB/s，会把 logcat 淹掉，
+         * 真正要看的"块数在涨还是不动了"反而被挤掉。30 帧 = 1 s（30 fps）到 2.5 s（模拟器）。
+         */
+        const val TILED_LOG_EVERY_FRAMES = 30L
+
+        /**
+         * 地速包络的每帧衰减系数（无量纲）。
+         *
+         * 0.9 ⇒ 半衰期约 6.6 帧（30 fps 下 0.22 s）：速度读数在下滑时缓慢回落，
+         * 但不会"记住"十秒前的速度。这个值只影响 LOD 下限的平滑，不参与任何判据。
+         */
+        const val GROUND_SPEED_DECAY_PER_FRAME = 0.9
     }
 }

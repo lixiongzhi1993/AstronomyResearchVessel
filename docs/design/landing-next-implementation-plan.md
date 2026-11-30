@@ -19,7 +19,7 @@
 | S2 行星 T1 `SphereProxy` | ✅ 组合根已接线（2026-11-03 修结构缺陷） | `PortholeSpace.updatePlanetSphereProxies`（θ≥12°）；原实现被「中心体 <2° 就整表 impostor」的早退分支挡死，现已解耦 |
 | 主星近域视觉仍为星体三层 | ✅ 有意保留 | `showCenterBodySphere` / `StarLayer`（类型登陆视觉未做） |
 | 注视锥 LOD（ADR-0012） | ✅ 已接线（2026-11-03） | `surface/GazeConeLod.kt` + `PortholeSpace.isPlanetInsideWindowGazeCone`：锥轴 = **每扇窗的外法线**，逐窗成员资格、±2° 回滞、0.4 s 最短停留；`landing-and-terrain.md` §10.3 |
-| 分类型登陆视觉（岩质/气巨/恒星/致密） | 🔶 L0 已接线（2026-11-03） | `surface/LandingVisualProfile.kt` + `universe/PlanetLanding.kt`：岩质 / 云顶 / 光球 / 吸积盘四档；气巨·冰巨最低带 = 云顶 ×1.02、禁位移；T1 条带壳与 T2 共用 `celestial` 气巨公式（2026-11-16 起，旧 `bandBrightness` 已删）。**未做**：恒星观光带、大气辉光壳、冰巨独立色板 |
+| 分类型登陆视觉（岩质/气巨/恒星/致密） | ✅ 四档已接线（2026-11-03；2026-11-23 接触面改口径） | `surface/LandingVisualProfile.kt` + `universe/PlanetLanding.kt`：岩质 / **流体层顶 10 bar** / 光球 / 吸积盘四档；气巨·冰巨最低带 = `LandingVisualProfiles.fluidTop`（**不是** 旧 `× 1.02` 云顶）、禁位移；T1 条带壳与 T2 共用 `celestial` 气巨公式（2026-11-16 起，旧 `bandBrightness` 已删）。**未做**：恒星观光带、大气辉光壳、冰巨独立色板 |
 | T2 曲壳带 | 🔶 窗面贴图已实现（2026-11-03） | `surface/SurfaceView.kt` + 三种 painter；**不是** §4.2 的环带网格，取舍未拍板（`landing-and-terrain.md` §10.2） |
 | T3 流式地形 + 解析碰撞 | ❌ 域层 S3 有网格生成；无组合根 / 无 streamer | S3 ✅ 几何；S5/S6 ❌ |
 | T4 落地 5 m / 出舱 | ❌ 未做 | S7 |
@@ -177,22 +177,25 @@ star/StellarNearfieldCue.kt         // 可选：光球观光带参数（若放 s
 
 ### 3.5 气巨「可降落」的语义（必须先写进设计再写代码）
 
+> **2026-11-23 已作废并改口径（本节的数字不要再引用）**：本节原写"最低带 = 云顶参考半径 +
+> clearance、`cloudDeckRadiusAu = radiusAu × 1.02`"。现行口径是**流体层顶（10 bar）**：
+> 木星对名义半径 **−90 km**、冰巨 **+20 km**，`LandingVisualProfiles.fluidTop` 与
+> `universe/PlanetLanding` 是唯一入口。`× 1.02` 对木星是名义半径 **+1 430 km**（约 25 个标高、
+> 气压 ~10⁻¹¹ bar），那是外层空间，不是云。见
+> [`changes/2026-11-23-gas-giant-deep-atmosphere.md`](../changes/2026-11-23-gas-giant-deep-atmosphere.md)
+> 与 [`landing-and-terrain.md`](landing-and-terrain.md) §10.1 / §11 #10。
+
 ```
 可降落 = 可进入该天体的近域状态机，并停在类型允许的最低高度带
-气巨最低带 = 云顶参考半径 + clearance（不是固体 R）
-固体 R 对气巨仅作「参考壳」，碰撞用 cloudDeckRadiusAu
+气巨最低带 = 流体层顶（10 bar）            ← 2026-11-23 起（旧：云顶参考半径 + clearance）
+固体 R 对气巨仅作「参考壳」；接触面 = 流体层顶，平坦伪高度场（contactHeightM 恒 0）
 ```
-
-常量建议：
-
-- `cloudDeckRadiusAu = radiusAu * 1.02`（初值，真机调）
-- 强制退超巡仍用 `SurfaceProximity`，但 `radiusAu` 传入云顶半径
 
 ### 3.6 验收
 
 - 单测：每种 profile 对同一 seed 色稳定；气巨高度场振幅为 0 或禁用 displacement
 - 模拟器：气巨近域不出现岩质大陆斑；恒星近域仍是光球而非石头球
-- 文档：回写 `landing-and-terrain.md` §11 新拍板行（云顶语义）
+- 文档：回写 `landing-and-terrain.md` §11 新拍板行（**流体层顶 10 bar** 语义；原"云顶"口径 2026-11-23 作废）
 
 ---
 
@@ -281,7 +284,7 @@ Idle → Warming (跃迁期预热槽位)
 
 - **解析高度场** `heightM(up)`，不用渲染网格（design §12 禁止项）。
 - 飞船约束：`altitudeM >= heightAt(up) + 5 m`（T4）或巡航间隙。
-- 气巨：碰撞高度改为云顶函数（常值或极低频），避免「落到核」.
+- 气巨：碰撞高度改为**流体层顶（10 bar）的常值**（`TerrainHeightField.flat`，`contactHeightM` 恒 0），避免「落到核」——2026-11-23 已按此实现，旧"云顶函数"作废
 
 ### 5.4 与浮点原点
 
@@ -310,7 +313,7 @@ Idle → Warming (跃迁期预热槽位)
 ```
 V（验收 P0+S2）
  → G（注视锥 LOD 接线）
- → L0（LandingVisualProfile + 气巨云顶语义 + 恒星观光带参数）【可与 G 部分并行，但合并前各自可测】
+ → L0（`LandingVisualProfile` + 气巨**流体层顶 10 bar** 语义 + 恒星观光带参数）【可与 G 部分并行，但合并前各自可测】
  → T2（SurfacePosition 切换 + 曲壳）
  → T3（Streamer + 碰撞）
  → T4

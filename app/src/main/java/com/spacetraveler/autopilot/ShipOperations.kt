@@ -18,6 +18,15 @@ data class ShipWaypoint(
     val bodyLabel: String,
     val latitudeDegrees: Double = 0.0,
     val longitudeDegrees: Double = 0.0,
+    /**
+     * 到达距离（以天体半径为单位）；`0` = 产品默认的接近壳（半角 72.5°）。
+     *
+     * 存在的理由：`FLYBY`（飞越 / 观察）航点要求"到附近但不进接近壳"。
+     * 接近壳只有 `1.049 R`，土星的光环外缘到 `2.27 R` —— 用默认壳距飞越等于
+     * 从**光环内部**穿过去，既穿模也看不出环形。飞越的观测距离由调用方给定，
+     * 导航消费者只负责"按这个距离把船送过去"。
+     */
+    val standoffMultiple: Double = 0.0,
 )
 
 /**
@@ -165,6 +174,15 @@ enum class LandingRejectReason(val label: String) {
 
     /** 已经停在 5 m：离开停靠的唯一入口是起飞。 */
     ALREADY_DOCKED("已停靠，离开停靠只有起飞"),
+
+    /**
+     * 这一类天体的登陆**尚未开放**（[com.spacetraveler.planet.LandingPermission]）。
+     *
+     * 与 [NO_TERRAIN] 的区别：这是**产品口径**，不是数据缺失 —— 下一帧重试也不会变，
+     * 调用方应结束该航点。当前主分支只开放类地行星，其余类别由 `labs/celestial-lab`
+     * 分支继续研发（见 `docs/labs/celestial-lab-branch-spec.md`）。
+     */
+    BODY_NOT_PERMITTED("这一类天体的登陆尚未开放"),
 }
 
 /**

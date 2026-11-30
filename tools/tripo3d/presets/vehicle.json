@@ -1,0 +1,50 @@
+{
+  "name": "vehicle",
+  "description": "地面 / 低空载具整机外形（不是飞船，不进舱内）。与 starship 同一套哑光陶瓷白风格，但尺度是 4–6 m 级、贴地悬浮、本地 X 轴为长轴。单独成组只为一个原因：资产 id 要落在 vehicle/ 下，混进 starship/ 会让下游按飞船去找。参考图为 docs/resources/vehicle/refs/ 下的绿幕正交视图。",
+  "size_m": 4.6,
+  "target_axis": "x",
+  "max_triangles": 8000,
+  "style_suffix": "smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+  "negative_prompt": "photorealistic, grunge texture, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, wheels, tires, wheel arches, greebles, asymmetric",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 7000,
+    "texture": false,
+    "pbr": false
+  },
+  "items": [
+    {
+      "name": "hover_car",
+      "subject": "a wide flat manta-ray shaped futuristic hover craft, four rounded lobes around a low smooth body, long low arched canopy, two hemispherical hover thrusters under the belly, seamless matte ceramic white body, strict bilateral symmetry, no wheels, no text, no logos",
+      "tags": ["vehicle", "exterior"],
+      "size_m": 4.6,
+      "target_axis": "z",
+      "max_triangles": 8000
+    },
+    {
+      "name": "hover_lowalt",
+      "subject": "a low altitude ground effect hover vehicle, very wide flat delta planform with a blunt rounded nose and two long swept-back tapered wing tips, razor thin aerodynamic wing section at the tips and a thicker fuselage core, one low arched cockpit canopy recessed into the upper deck with a raised frame lip around it, the canopy is a solid dark tinted panel, two large circular lift fan nacelles hanging under the belly with thick annular nozzle lips, four shallow circumferential panel seams wrapping the hull, smooth continuous seamless shell, matte pearl white painted ceramic body with a dark gray underside, one single object centered in frame, no wheels, no landing gear, no text, no logos, no thin antennas",
+      "tags": ["vehicle", "exterior", "text-only"],
+      "size_m": 4.6,
+      "target_axis": "z",
+      "max_triangles": 8000
+    },
+    {
+      "name": "hover_lowalt3",
+      "subject": "a symmetric twin-hull ground effect hover vehicle, two identical long rounded side hulls mirrored left and right, joined by a wide low central deck at the front and a narrow bridge at the back, a shallow round tinted glass canopy centred between the hulls, one large circular lift fan recessed in the flat underside of each hull with a raised ring lip, the plan outline is a broad rounded shape about twice as long as it is wide, the body is very low and flat with the height about one fifth of the length, four wide shallow panel seams, smooth continuous seamless composite shell, matte pearl white ceramic body with a dark gray underside, both halves are exact mirror images, one single isolated object, no wheels, no landing gear, no antennas, no text, no logos",
+      "negative_prompt": "photorealistic, grunge, decals, text, logo, watermark, thin wires, transparent glass, floating parts, blurry, low quality, broken mesh, wheels, tires, greebles, asymmetric, one sided, single wing, half model, cutaway, flight pose, rotor blades",
+      "tags": ["vehicle", "exterior", "text-only"],
+      "size_m": 4.6,
+      "target_axis": "z",
+      "max_triangles": 8000
+    },
+    {
+      "name": "hover_lowalt2",
+      "subject": "a futuristic ground effect hover car, one single symmetric flat slab body, two identical rounded side pods mirrored left and right, a wide low nose deck joining the pods at the front, a shallow round tinted glass dome canopy centred on the deck, one large circular lift fan under each side pod with a thick rim ring, flat smooth underside, overall much wider than it is tall, the left half is an exact mirror image of the right half, smooth continuous seamless shell, matte pearl white painted ceramic body with a dark gray underside, one single object centered in frame, no wheels, no landing gear, no propellers, no text, no logos",
+      "tags": ["vehicle", "exterior", "text-only"],
+      "size_m": 4.6,
+      "target_axis": "z",
+      "max_triangles": 8000
+    }
+  ]
+}

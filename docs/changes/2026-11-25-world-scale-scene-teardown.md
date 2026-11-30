@@ -33,7 +33,7 @@
 
 > 为什么要写"进入下级也算离开"：上一版审计里唯一真正的**半清**就是这一条 ——
 > `clearVoidGalaxies()` 只把实体置不可见，而"记账已空"⇒ 下一次 `showVoidGalaxies` 走"已有网格"分支
-> 直接 `replaceWithMeshModel`，实体仍在旧世界树里（与 [BUG-0103](../../bugs/BUG-0103-galaxy-impostor-lingering-after-arrival.md)
+> 直接 `replaceWithMeshModel`，实体仍在旧世界树里（与 [BUG-0103](../bugs/BUG-0103-galaxy-impostor-lingering-after-arrival.md)
 > 的"记账清了、东西还在"同一形态）。
 
 ### 2.2 现状审计（2026-11-25 代码事实）
@@ -48,7 +48,7 @@
 | 星系团 | `clearVoidGalaxies()` 只 `setEntityVisible(false)` | `voidGalaxyMesh` 整份网格 + 团成员实体（`PortholeSpace.kt:3169`） |
 
 **结论**：八层里只有"行星系代理实体"和"程序化天图"是真销毁，其余六层都是显隐 / 停地下 / 挪位置。
-用户报的"舷窗下半截还留着上一个天体的地面"就是第一行这一条的直接后果（[BUG-0127](../../bugs/BUG-0127-t3-terrain-follows-into-warp.md)）。
+用户报的"舷窗下半截还留着上一个天体的地面"就是第一行这一条的直接后果（[BUG-0127](../bugs/BUG-0127-terrain-follows-warp.md)）。
 
 > **2026-11-25 晚已改**：本表是改动**前**的审计快照，保留用于对照。改完之后的落点与实测见 §2.7。
 
@@ -112,7 +112,7 @@ interface WorldSceneOwner {
   残留实体在换天 / 换世界树之后被重新解释到新的相对方位。
 
 判据（复测用）：抓 `WARP-APPROACH: 已清途中星系占位` / `GALAXY-DEPARTURE: …` / `WARP-SHEAR: 船尾星系后掠开始`
-三行的时间戳，与画面出现的时刻对齐。已在 [BUG-0103](../../bugs/BUG-0103-galaxy-impostor-lingering-after-arrival.md) §8 记第 2 行（待确认）。
+三行的时间戳，与画面出现的时刻对齐。已在 [BUG-0103](../bugs/BUG-0103-galaxy-impostor-lingering-after-arrival.md) §8 记第 2 行（待确认）。
 
 **2026-11-25 晚的结构性处置**：A / B 两种可能不再需要逐帧分辨 ——
 

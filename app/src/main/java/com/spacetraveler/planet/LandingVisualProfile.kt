@@ -62,7 +62,7 @@ data class LandingVisualProfile(
 /**
  * 降落近域的视觉类别。
  *
- * 只有四种，因为只有四种**几何形态**：有固体地表、只有云顶、光球、吸积盘。
+ * 只有五种，因为只有五种**几何形态**：有固体地表、只有云顶、光球、视界、吸积盘。
  * 新增"熔岩行星 / 海洋行星"这类变体应改配色（`SurfaceColorizer`），不要新增本枚举 ——
  * 枚举一旦按叙事分型增长，下游的 `when` 就会永远补不完。
  */
@@ -81,7 +81,21 @@ enum class LandingSurfaceKind {
     /** 恒星 / 中子星：光球（米粒 + 临边昏暗），不做岩石地形。 */
     PHOTOSPHERE,
 
-    /** 黑洞：吸积盘阴影。**不接管 T2 窗面**（盘不是球面）。 */
+    /**
+     * 黑洞的**事件视界**：纯黑地面 + 被引力透镜压缩到头顶的天空（`P2-B11`，2026-11-30）。
+     *
+     * 与 [ACCRETION_SHADOW] 的区别是"停在哪个面"：`ACCRETION_SHADOW` 是盘外安全壳
+     * （发光区 `3 R_s`，画出来的那个圆），本档是**视界 `1 R_s`**（可站的那个面）。
+     * 两者相差 3 倍，近域判据（半角 / 地平线 / 停靠高度）必须分开，不能混用。
+     */
+    HORIZON,
+
+    /**
+     * 黑洞的吸积盘阴影（**外部视角**的发光区，`3 R_s`）。
+     *
+     * 保留它是因为远场圆面 / 光晕仍按这个尺寸画；近域停靠已改用 [HORIZON]。
+     * 不要再把它当"可停靠面"：那会让船悬在视界外 2 R_s 处、窗外一片虚空。
+     */
     ACCRETION_SHADOW,
 }
 
@@ -138,6 +152,23 @@ object LandingVisualProfiles {
             kind = LandingSurfaceKind.PHOTOSPHERE,
             referenceRadiusM = radiusM,
             surfaceRadiusM = radiusM,
+            displacementEnabled = false,
+        )
+
+    /**
+     * 黑洞**事件视界**的视觉档（`P2-B11`，2026-11-30，负责人拍板"透镜天穹 + 纯黑地面"）。
+     *
+     * 接触面 = 事件视界 `R_s`，与 [accretionShadow] 的发光区 `3 R_s` **不是同一个面**：
+     * 后者是远场画出来的圆面尺寸，前者才是"船停在哪、人站在哪"。
+     * 没有位移（视界没有地形），画面由 `blackhole/HorizonSurfacePainter` 的 T2 窗面负责。
+     *
+     * @param horizonRadiusM 事件视界半径（米，`2GM/c²`）
+     */
+    fun horizon(horizonRadiusM: Double): LandingVisualProfile =
+        LandingVisualProfile(
+            kind = LandingSurfaceKind.HORIZON,
+            referenceRadiusM = horizonRadiusM,
+            surfaceRadiusM = horizonRadiusM,
             displacementEnabled = false,
         )
 

@@ -142,6 +142,13 @@ class PlanetSurfaceShaderParityTest {
             "PS_AIRGLOW_STRENGTH",
             "PS_AIRGLOW_FALLOFF",
             "PS_AIRGLOW_TINT",
+            // 太阳盘外形（V7，2026-11-28）：三带必须读同一条曲线，否则换带时"太阳的形状"会变
+            // （BUG-0168 的角径跳变就是这个形状不一致的表现）。
+            "PS_SUN_HALO_SCALE",
+            "PS_SUN_LIMB_DARKENING",
+            "PS_SUN_RIM_START",
+            "PS_SUN_GLOW_EDGE",
+            "PS_SUN_GAIN",
         )
         for (name in required) {
             assertTrue("真机版缺少常量 $name", product.containsKey(name))
@@ -398,9 +405,10 @@ class PlanetSurfaceShaderParityTest {
                 source.contains("PS_HAZE_COLOR"),
             )
             assertTrue(
-                "${file.name} 的主函数必须在 colorOut 之前接收 vec3 hazeColor、六个探针端口、demRealElevation 开关（P3）与五个地貌槽（P2-B5b）",
+                "${file.name} 的主函数必须在 colorOut 之前接收 vec3 hazeColor、六个探针端口、demRealElevation 开关（P3）、" +
+                    "五个地貌槽（P2-B5b）、V1 的云带 / 天空光学三端口与 V7 的日盘角径端口",
                 Regex(
-                    """vec3\s+hazeColor\s*,\s*vec3\s+probeTexColor\s*,\s*vec3\s+probeUvColor\s*,\s*vec3\s+probeDemColor\s*,\s*vec3\s+probeDemMapColor\s*,\s*vec3\s+probeDemNorth\s*,\s*vec3\s+probeDemSouth\s*,\s*vec3\s+probeDemEast\s*,\s*vec3\s+probeDemWest\s*,\s*float\s+demRealElevation\s*,\s*vec3\s+probeAlbedoColor\s*,\s*vec3\s+landformCraterLarge\s*,\s*vec3\s+landformCraterSmall\s*,\s*vec3\s+landformCanyon\s*,\s*vec3\s+landformVolcano\s*,\s*vec3\s+landformDune\s*,\s*out\s+vec3\s+colorOut""",
+                    """vec3\s+hazeColor\s*,\s*vec3\s+probeTexColor\s*,\s*vec3\s+probeUvColor\s*,\s*vec3\s+probeDemColor\s*,\s*vec3\s+probeDemMapColor\s*,\s*vec3\s+probeDemNorth\s*,\s*vec3\s+probeDemSouth\s*,\s*vec3\s+probeDemEast\s*,\s*vec3\s+probeDemWest\s*,\s*float\s+demRealElevation\s*,\s*vec3\s+probeAlbedoColor\s*,\s*vec3\s+landformCraterLarge\s*,\s*vec3\s+landformCraterSmall\s*,\s*vec3\s+landformCanyon\s*,\s*vec3\s+landformVolcano\s*,\s*vec3\s+landformDune\s*,\s*vec3\s+cloudDeck\s*,\s*vec3\s+cloudDeckEdge\s*,\s*vec3\s+ozoneTau\s*,\s*float\s+sunHalfAngleDeg\s*,\s*out\s+vec3\s+colorOut""",
                 ).containsMatchIn(source),
             )
             assertTrue(
@@ -418,14 +426,36 @@ class PlanetSurfaceShaderParityTest {
             Regex("""float3\s+inputs:Default_32\b""").findAll(sceneText).count(),
         )
         assertEquals(
-            "输出端口必须顺延到 Default_48（P0 / P1 / P2 / P3 七条连线 + P2-B4 反照率 + P2-B5b 五个地貌槽各占一个输入端口）",
+            "输出端口必须顺延到 Default_52（P0 / P1 / P2 / P3 七条连线 + P2-B4 反照率 + P2-B5b 五个地貌槽 + V1 三个云带 / 天空端口 + V7 日盘角径）",
             2,
-            Regex("""color3f\s+outputs:Default_48\b""").findAll(sceneText).count(),
+            Regex("""color3f\s+outputs:Default_52\b""").findAll(sceneText).count(),
         )
         assertEquals(
-            "UnlitSurface 必须接到 Default_48",
+            "UnlitSurface 必须接到 Default_52",
             2,
-            sceneText.split("CustomFunction.outputs:Default_48").size - 1,
+            sceneText.split("CustomFunction.outputs:Default_52").size - 1,
+        )
+        assertEquals(
+            "两份材质都要有 V7 的日盘角径端口 float inputs:Default_51（标量、未接线、默认 1 AU）",
+            2,
+            Regex("""float\s+inputs:Default_51\s*=""").findAll(sceneText).count(),
+        )
+        assertEquals(
+            "USDA 的 Default_51 默认值必须等于 Kotlin 的 1 AU 兜底值 0.26644（漏传时两边画同一个大小）",
+            2,
+            Regex("""float\s+inputs:Default_51\s*=\s*0\.26644""").findAll(sceneText).count(),
+        )
+        assertEquals(
+            "两份材质都要有 V1 的三个参数端口 float3 inputs:Default_48..50（每档 3 × 2 = 6）",
+            listOf(48 to 2, 49 to 2, 50 to 2),
+            listOf(48, 49, 50).map { index ->
+                index to Regex("""float3\s+inputs:Default_$index\b""").findAll(sceneText).count()
+            },
+        )
+        assertEquals(
+            "V1 的三个端口必须是**参数**（未接线，地球档默认值）而不是连线",
+            6,
+            Regex("""float3\s+inputs:Default_(?:48|49|50)\s*=""").findAll(sceneText).count(),
         )
         assertEquals(
             "两份材质都要有 P2-B5b 的五个地貌参数端口 float3 inputs:Default_43..47（每档 5 × 2 = 10）",
@@ -560,6 +590,14 @@ class PlanetSurfaceShaderParityTest {
             "PARAMETER_HAZE_COLOR 必须指向 CustomFunction_Default_32",
             Regex("""const\s+val\s+PARAMETER_HAZE_COLOR\s*=\s*"CustomFunction_Default_32"""").containsMatchIn(surfaceText),
         )
+        assertTrue(
+            "V7 的日盘角径必须由 PARAMETER_SUN_HALF_ANGLE = CustomFunction_Default_51 写入（写错名字会静默停在 1 AU 默认值）",
+            Regex("""const\s+val\s+PARAMETER_SUN_HALF_ANGLE\s*=\s*"CustomFunction_Default_51"""").containsMatchIn(surfaceText),
+        )
+        assertTrue(
+            "PARAMETER_SUN_HALF_ANGLE 必须真的被 setParameter 写进材质（常量定义了却不用 = 日盘永远 1 AU 档）",
+            Regex("""PARAMETER_SUN_HALF_ANGLE\s+to\s+recipe\.sunHalfAngleDeg""").containsMatchIn(surfaceText),
+        )
     }
 
     /**
@@ -693,14 +731,14 @@ class PlanetSurfaceShaderParityTest {
         )
         assertTrue(
             "DEBUG_MODE_MAX 必须 ≥ 28（debug 28 = 反照率采样标定）",
-            Regex("""const\s+val\s+DEBUG_MODE_MAX\s*=\s*2[89]f""").containsMatchIn(surfaceText),
+            Regex("""const\s+val\s+DEBUG_MODE_MAX\s*=\s*(2[89]|[3-9]\d)f""").containsMatchIn(surfaceText),
         )
 
         val parser = File("src/main/java/com/spacetraveler/debug/command/DebugCommandParser.kt")
         assertTrue("找不到调试指令解析器：${parser.absolutePath}", parser.isFile)
         assertTrue(
             "调试解析器的 DEBUG_MODE_MAX 也必须 ≥ 28，否则 `surface gpu debug 28` 直接被拒",
-            Regex("""const\s+val\s+DEBUG_MODE_MAX\s*=\s*2[89]f""").containsMatchIn(parser.readText()),
+            Regex("""const\s+val\s+DEBUG_MODE_MAX\s*=\s*(2[89]|[3-9]\d)f""").containsMatchIn(parser.readText()),
         )
 
         for (file in listOf(production, lite)) {

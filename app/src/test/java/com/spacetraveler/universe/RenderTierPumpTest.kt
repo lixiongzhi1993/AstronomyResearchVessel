@@ -46,7 +46,6 @@ class RenderTierPumpTest {
         arrivalTier: RenderTier = RenderTier.PROXY,
         overBudget: Boolean = false,
         budgetCeiling: RenderTier? = null,
-        arrivalSecondsLeft: Double? = null,
     ) = RenderTierFrameInput(
         nowSeconds = nowSeconds,
         deltaSeconds = deltaSeconds,
@@ -57,7 +56,6 @@ class RenderTierPumpTest {
         arrivalTier = arrivalTier,
         overBudget = overBudget,
         budgetCeiling = budgetCeiling,
-        arrivalSecondsLeft = arrivalSecondsLeft,
     )
 
     /** 导航目标是主目标；团内成员（0.7–1.5°）落在贴片以下，永远不升模型。 */
@@ -218,46 +216,174 @@ class RenderTierPumpTest {
     }
 
     /**
-     * 装配窗口冻结（方案 §16.3）：抵达剩余 ≤ 2 s + 1 帧时，主目标计划锁为**已画层级**。
+     * 抵达帧定档（BUG-0208 方案 A+）：定档之后，主星层级**不随本帧角径变化**。
      *
-     * 为什么锁"已画"而不是"目标"：锁本身必须对画面零影响。这里已画 `PLATE`、目标 `PROXY`，
-     * 冻结后计划必须是 `PLATE`；改成 `PROXY` 就会在表演尾巴上再请求一次换件。
+     * 为什么必须锁：抵达帧 `arrivedBodies` 摆在扑面**远点**（恒星半角约 0.05°），
+     * 按本帧角径只会得到贴片；整段 5 s 扑面里这颗星被拉大成一张纸板，到扑面结束才换成真球，
+     * 就是"换脸"。定档输入的是**扑面终点**角径（按它算出来是低模球），所以这里必须报 `LOW`。
      */
     @Test
-    fun `抵达尾段把主目标计划锁为已画层级`() {
-        val pump = RenderTierPump()
-        pump.update(
-            input(
-                candidates = listOf(candidate("nav", 20.0)),
-                navTargetId = "nav",
-                arrivalSecondsLeft = 5.0,
-            ),
+    fun `抵达帧定档让主星不随本帧角径换档`() {
+        val unpinned = RenderTierPump()
+        val loose =
+            unpinned.update(
+                input(listOf(candidate("nav", 0.05, kind = RenderBodyKind.STAR)), navTargetId = "nav"),
+            )
+        assertTrue(
+            "未定档时远点那颗星只能到贴片：" + loose.tierOf("nav"),
+            loose.tierOf("nav")!!.ordinal <= RenderTier.PLATE.ordinal,
         )
-        pump.reportDrawn("nav", RenderTier.PLATE, nowSeconds = 2.0)
-        val frozen =
+        val pump = RenderTierPump()
+        pump.pinArrivalTarget(
+            id = "nav",
+            endHalfAngleDeg = 14.0,
+            kind = RenderBodyKind.STAR,
+            nowSeconds = 1.0,
+            durationSeconds = 5.0,
+        )
+        val pinned =
             pump.update(
                 input(
-                    candidates = listOf(candidate("nav", 20.0)),
+                    listOf(candidate("nav", 0.05, kind = RenderBodyKind.STAR)),
                     navTargetId = "nav",
-                    nowSeconds = 2.1,
-                    arrivalSecondsLeft = 2.0,
+                    nowSeconds = 1.2,
                 ),
             )
-        assertEquals("冻结后计划必须等于已画层级", RenderTier.PLATE, frozen.tierOf("nav"))
+        assertEquals("定档后必须按终点角径画低模真球", RenderTier.LOW, pinned.tierOf("nav"))
         val lines = pump.drainLogLines()
         assertTrue(
-            "必须留装配行：$lines",
-            lines.any { it.startsWith("ASSEMBLY: ") },
+            "定档必须留痕：$lines",
+            lines.any { it.startsWith("ASSEMBLY: 定档") && it.contains("扑面终点") },
         )
     }
 
-    /** 不传 `arrivalSecondsLeft`（旧调用方）时，输出与改动前逐值一致且没有 ASSEMBLY 行。 */
+    /**
+     * 定档到期 / 显式解档后交回常规分级。
+     *
+     * 解档是**无感**的：扑面结束时那颗星本来就已经长到终态角径，交回分类算出来还是同一档。
+     * 这里锁两件事：到期一定解档（不会永久钉住一颗不该钉的星），解档只留一行。
+     */
     @Test
-    fun `不带抵达剩余秒时装配窗口不介入`() {
+    fun `定档到期交回常规分级`() {
         val pump = RenderTierPump()
-        val output = pump.update(input(listOf(candidate("nav", 20.0)), navTargetId = "nav"))
-        assertEquals(RenderTier.PROXY, output.tierOf("nav"))
+        pump.pinArrivalTarget(
+            id = "nav",
+            endHalfAngleDeg = 14.0,
+            kind = RenderBodyKind.STAR,
+            nowSeconds = 1.0,
+            durationSeconds = 5.0,
+        )
+        pump.update(
+            input(
+                listOf(candidate("nav", 0.05, kind = RenderBodyKind.STAR)),
+                navTargetId = "nav",
+                nowSeconds = 2.0,
+            ),
+        )
+        pump.drainLogLines()
+        // 到期末帧：解档，并把降档滞回跑完（1 s 停留后才允许降回去）
+        var now = 6.1
+        var output = pump.update(input(listOf(candidate("nav", 0.05, kind = RenderBodyKind.STAR)), navTargetId = "nav", nowSeconds = now))
+        repeat(40) {
+            now += 0.1
+            output =
+                pump.update(
+                    input(
+                        listOf(candidate("nav", 0.05, kind = RenderBodyKind.STAR)),
+                        navTargetId = "nav",
+                        nowSeconds = now,
+                    ),
+                )
+        }
         val lines = pump.drainLogLines()
-        assertTrue("旧调用方不该看到装配日志：$lines", lines.none { it.startsWith("ASSEMBLY: ") })
+        assertEquals("到期后必须只解一次档", 1, lines.count { it.startsWith("ASSEMBLY: 解档") })
+        assertTrue(
+            "解档后必须交回分类（回到贴片）：" + output.tierOf("nav"),
+            output.tierOf("nav")!!.ordinal <= RenderTier.PLATE.ordinal,
+        )
+    }
+
+    /** 解档幂等：重复调用只留一行（扑面结束 + 离开行星系可能连着来）。 */
+    @Test
+    fun `重复解档只留一行`() {
+        val pump = RenderTierPump()
+        pump.pinArrivalTarget("nav", 14.0, RenderBodyKind.STAR, nowSeconds = 1.0, durationSeconds = 5.0)
+        pump.releaseArrivalPin("扑面结束")
+        pump.releaseArrivalPin("离开行星系")
+        assertEquals(
+            "解档必须幂等",
+            1,
+            pump.drainLogLines().count { it.startsWith("ASSEMBLY: 解档") },
+        )
+    }
+
+    /**
+     * 定档名单里的**伴星**同样生效（BUG-0208 尾巴：41% 的系里至少一颗伴星在扑面里跨档）。
+     *
+     * 锁三件事：
+     * 1. 伴星按**扑面终点**角径定档（0.02° 的当前角径不能把它拉回 `POINT`）；
+     * 2. 定档期间跟随角径变化**不产生 `TIER-SWITCH`**（换档被藏进白闪）；
+     * 3. 解档日志要写明伴星数量（否则看日志的人会以为只钉了中心天体）。
+     */
+    @Test
+    fun `定档覆盖会跨档的伴星`() {
+        val pump = RenderTierPump()
+        pump.pinArrivalTargets(
+            requests =
+                listOf(
+                    ArrivalPinRequest(
+                        id = "star",
+                        endHalfAngleDeg = 14.0,
+                        kind = RenderBodyKind.STAR,
+                        role = RenderRole.PRIMARY,
+                    ),
+                    // 0.066°(BLOB) → 3.66°(LOW)：实测星表里最坏的一例
+                    ArrivalPinRequest(
+                        id = "companion",
+                        endHalfAngleDeg = 3.66,
+                        kind = RenderBodyKind.ROCKY,
+                        role = RenderRole.SECONDARY,
+                    ),
+                ),
+            nowSeconds = 1.0,
+            durationSeconds = 5.0,
+        )
+        pump.update(
+            input(
+                candidates =
+                    listOf(
+                        candidate("star", 0.05, kind = RenderBodyKind.STAR),
+                        candidate("companion", 0.066),
+                    ),
+                navTargetId = "star",
+                nowSeconds = 1.2,
+            ),
+        )
+        val pinned =
+            pump.update(
+                input(
+                    candidates =
+                        listOf(
+                            candidate("star", 2.0, kind = RenderBodyKind.STAR),
+                            // 扑面中途已经长到 3.0°：按分类本该是 LOW
+                            candidate("companion", 3.0),
+                        ),
+                    navTargetId = "star",
+                    nowSeconds = 2.0,
+                ),
+            )
+        assertEquals("伴星必须按终点角径定档为低模", RenderTier.LOW, pinned.tierOf("companion"))
+        val lines = pump.drainLogLines()
+        assertTrue(
+            "伴星定档必须留痕：$lines",
+            lines.any { it.startsWith("ASSEMBLY: 定档 伴=companion") },
+        )
+        assertTrue(
+            "伴星定档期间不许有 TIER-SWITCH：$lines",
+            lines.none { it.startsWith("TIER-SWITCH:") && it.contains("companion") },
+        )
+        pump.releaseArrivalPin("扑面结束")
+        val release = pump.drainLogLines().first { it.startsWith("ASSEMBLY: 解档") }
+        assertTrue("解档必须写伴星数量：$release", release.contains("伴=1"))
     }
 }

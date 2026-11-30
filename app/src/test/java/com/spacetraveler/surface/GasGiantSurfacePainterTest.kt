@@ -39,7 +39,16 @@ class GasGiantSurfacePainterTest {
     private val sunDirection = DoubleVec3(0.3, 0.4, -0.87).normalized()
     private val centerDirection = DoubleVec3(0.0, 0.0, -1.0)
 
-    /** 眼距取 1.05 R：贴着液面看，此时涟漪与云团最显眼。 */
+    /**
+     * 眼距取 `R + 20 m`：T2 窗面**只在云顶以下**用这个 painter（2026-11-30 起
+     * `advanceSurfaceShellBand` 在 85 km 以上就撤所有权、交给球面代理），
+     * 所以"贴着液面看"才是它唯一的产品工况。
+     *
+     * 旧值是 `1.05 R`（≈3570 km 高空）：那个高度早已在云顶之上，白化恒为 1，
+     * 涟漪 / 云团的调制全被盖掉 —— 拿它测"液面不能平涂"测的是不存在的工况。
+     */
+    private val testEyeAltitudeM: Double = 20.0
+
     private fun painterOf(body: BodyScale = jupiter): GasGiantSurfacePainter =
         GasGiantSurfacePainter(
             body = body,
@@ -48,7 +57,7 @@ class GasGiantSurfacePainterTest {
             toBodyZ = toBodyZ,
             sunDirectionBody = sunDirection,
             centerDirectionUnit = centerDirection,
-            eyeDistanceM = body.radiusM * 1.05,
+            eyeDistanceM = body.radiusM + testEyeAltitudeM,
         )
 
     /** 造一个命中：法线取任意单位方向，距离由调用方给（决定涟漪频率与雾的浓度）。 */
@@ -60,7 +69,7 @@ class GasGiantSurfacePainterTest {
     fun `半径与眼距原样透出`() {
         val instance = painterOf()
         assertEquals(jupiter.radiusM, instance.radiusM, 0.0)
-        assertEquals(jupiter.radiusM * 1.05, instance.eyeDistanceM, 0.0)
+        assertEquals(jupiter.radiusM * 1.0 + testEyeAltitudeM, instance.eyeDistanceM, 0.0)
         assertEquals(0.0, instance.centerDirectionUnit.distanceTo(centerDirection), 0.0)
     }
 
@@ -130,7 +139,7 @@ class GasGiantSurfacePainterTest {
         assertEquals("B 与光谱海配方不一致", expected.blue, color.blue, 1e-6f)
     }
 
-    /** 极远处（500 km 以上）必须被雾吃成云墙色：否则地平线会出现一条硬边。 */
+    /** 极远处（500 km 以上）必须被雾吃成**这一高度的**云墙色：否则地平线会出现一条硬边。 */
     @Test
     fun `远处液面被雾吃成云墙色`() {
         val instance = painterOf()
@@ -138,10 +147,13 @@ class GasGiantSurfacePainterTest {
         val direction = DoubleVec3(0.0, 0.0, -1.0)
         val far = instance.colorAt(hitAt(direction, 500_000.0), direction, 1.0)
         val wall = skin.cloudWall
-        val wallLuminance: Double = wall.r + wall.g + wall.b
+        // 云墙要乘下降剖面（天空那条路乘同一组系数，所以地平线仍然连续）
+        val depthGain = skin.descent.depthGain(testEyeAltitudeM)
+        val blueGain = skin.descent.blueGain(testEyeAltitudeM)
+        val wallLuminance: Double = wall.r * depthGain + wall.g * depthGain + wall.b * blueGain
         val farLuminance: Double = far.red.toDouble() + far.green + far.blue
         assertTrue(
-            "500 km 外的液面亮度 $farLuminance 应接近云墙 $wallLuminance",
+            "500 km 外的液面亮度 $farLuminance 应接近本高度云墙 $wallLuminance",
             farLuminance > wallLuminance * 0.8,
         )
     }

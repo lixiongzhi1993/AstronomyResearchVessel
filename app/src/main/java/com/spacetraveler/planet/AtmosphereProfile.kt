@@ -41,6 +41,9 @@ package com.spacetraveler.planet
  * @param cloudShellBaseM 云壳下沿（米，相对海平面）
  * @param cloudShellTopM 云壳上沿（米）
  * @param cloudCoverage01 该档的典型云量（0–1），与 `CloudField.CUMULUS` 同口径
+ * @param tauOzoneRgb 海平面**垂直**臭氧光学厚度（Chappuis 带，逐通道 R/G/B）。
+ *   口径见 [SkyOptics]：600 nm 吸收最强、450 nm 几乎不吸收 ⇒ `R > G > B`。
+ *   默认全 0（无臭氧）：旧调用点与既有天空读数因此逐值不变。
  * @param source 这一组参数的出处（人看的一行；改动必须同时改这里的注）
  */
 data class AtmosphereProfile(
@@ -55,9 +58,11 @@ data class AtmosphereProfile(
     val cloudShellTopM: Double,
     val cloudCoverage01: Double,
     val source: String,
+    val tauOzoneRgb: DoubleArray = doubleArrayOf(0.0, 0.0, 0.0),
 ) {
     init {
         require(tauRayleighRgb.size == 3) { "Rayleigh 光学厚度必须是 R/G/B 三个值：${tauRayleighRgb.size}" }
+        require(tauOzoneRgb.size == 3) { "臭氧光学厚度必须是 R/G/B 三个值：${tauOzoneRgb.size}" }
         require(scaleHeightM >= 0.0 && scaleHeightM.isFinite()) { "标高必须非负有限：$scaleHeightM" }
         require(cloudShellTopM >= cloudShellBaseM) {
             "云壳上沿不能低于下沿：${cloudShellBaseM}..${cloudShellTopM}"
@@ -126,6 +131,11 @@ data class AtmosphereProfile(
                 cloudShellTopM = 13_000.0,
                 cloudCoverage01 = 0.55,
                 source = "ICAO 标准大气（288.15 K / 101.325 kPa）+ SurfaceSky 标定的 τ（Nishita 1993）",
+                // 臭氧（W7）：Chappuis 带 300 DU 气柱的等效垂直光学厚度。
+                // 推导：300 DU ⇒ 8.07e18 molec/cm²；σ(600 nm)≈4e-21 cm² ⇒ τ≈0.032，
+                // σ(550 nm)≈2.5e-21 ⇒ 0.020，σ(450 nm)≈0.4e-21 ⇒ 0.003（按 0.004 取）。
+                // 这就是"天顶更蓝、暮光不越过紫红"的来源；量级与公开大气辐射教材同档。
+                tauOzoneRgb = doubleArrayOf(0.032, 0.020, 0.004),
             )
 
         /**
@@ -150,6 +160,9 @@ data class AtmosphereProfile(
                 cloudShellTopM = 25_000.0,
                 cloudCoverage01 = 0.12,
                 source = "NASA Mars Fact Sheet（210 K / 636 Pa / CO₂）+ TES 尘埃光学厚度 ~0.9 + MCS 云带高度",
+                // 火星臭氧总量比地球低两个量级（1–10 µm-atm，非极区约 1 DU）⇒ τ<0.001。
+                // 取 0.001：只让暮光段"红"略收一点，不改变火星的奶油色主调。
+                tauOzoneRgb = doubleArrayOf(0.0010, 0.0006, 0.0001),
             )
 
         /**
@@ -177,6 +190,9 @@ data class AtmosphereProfile(
                 cloudShellTopM = 70_000.0,
                 cloudCoverage01 = 0.95,
                 source = "NASA Venus Fact Sheet（737 K / 9.2 MPa / CO₂）+ 硫酸云顶 45–70 km（Pioneer Venus）；τR 为云顶等效值",
+                // 金星云顶的主要吸收体是 SO₂（不在本模型内），臭氧数据未核实 ⇒ 按 0 处理。
+                // 留字段而不是删掉，是为了让"这一档为什么没有臭氧"有一个可读的位置。
+                tauOzoneRgb = doubleArrayOf(0.0, 0.0, 0.0),
             )
 
         /** 无大气（卫星 / 矮行星）：没有散射、没有云，云壳高度也归零。 */
@@ -193,6 +209,7 @@ data class AtmosphereProfile(
                 cloudShellTopM = 0.0,
                 cloudCoverage01 = 0.0,
                 source = "无大气档（口径见 SurfaceClimate.AIRLESS：大气全透明、无体积云）",
+                tauOzoneRgb = doubleArrayOf(0.0, 0.0, 0.0),
             )
 
         /**
@@ -239,6 +256,13 @@ data class AtmosphereProfile(
                 cloudShellTopM = archetype.cloudShellTopM * heightScale,
                 cloudCoverage01 = archetype.cloudCoverage01,
                 source = "${archetype.source}；按 g=%.2f 插值".format(java.util.Locale.US, gravity),
+                // 臭氧柱 ∝ 气柱质量，与 Rayleigh / Mie 同一条 columnScale（同一份 1/g 口径）。
+                tauOzoneRgb =
+                    doubleArrayOf(
+                        archetype.tauOzoneRgb[0] * columnScale,
+                        archetype.tauOzoneRgb[1] * columnScale,
+                        archetype.tauOzoneRgb[2] * columnScale,
+                    ),
             )
         }
 

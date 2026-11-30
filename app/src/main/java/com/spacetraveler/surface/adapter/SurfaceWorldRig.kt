@@ -23,6 +23,7 @@ import com.spacetraveler.egress.SurfaceHandover
 import com.spacetraveler.egress.adapter.SurfaceShipRig
 import com.spacetraveler.landing.ShipLandingGear
 import com.spacetraveler.lighting.adapter.SystemLightRig
+import com.spacetraveler.lighting.SystemLightModel
 import com.spacetraveler.locomotion.Holoport
 import com.spacetraveler.locomotion.HoloportAimResult
 import com.spacetraveler.locomotion.HoloportDriver
@@ -38,10 +39,17 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.platform.toVec3
+import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.porthole.PortholeSpace
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.SunAngularSize
 import com.spacetraveler.surface.AtmosphereSky
+import com.spacetraveler.surface.CloudDeck
 import com.spacetraveler.surface.CloudLayer
+import com.spacetraveler.surface.GasGiantSeaFloor
+import com.spacetraveler.surface.GroundShadow
 import com.spacetraveler.surface.GroundSkyLook
 import com.spacetraveler.surface.GroundSkyOrientation
 import com.spacetraveler.surface.GroundSkyPalette
@@ -51,9 +59,18 @@ import com.spacetraveler.surface.SurfaceAmbientLight
 import com.spacetraveler.surface.SurfaceAmbientLightModel
 import com.spacetraveler.surface.SurfaceColorizer
 import com.spacetraveler.surface.SurfaceFrame
+import com.spacetraveler.surface.SurfaceSkyDistance
 import com.spacetraveler.surface.SurfaceSunLight
 import com.spacetraveler.surface.SurfaceSunLightModel
 import com.spacetraveler.surface.TerrainHeightField
+import com.spacetraveler.surface.TerrainPath
+import com.spacetraveler.surface.TerrainStreamer
+import com.spacetraveler.surface.cloud.CloudDomeParams
+import com.spacetraveler.surface.cloud.CloudDomeGpuSteps
+import com.spacetraveler.surface.cloud.CloudLayerSpec
+import com.spacetraveler.surface.cloud.SurfaceSkyDomeParams
+import com.spacetraveler.surface.tiled.TileBudget
+import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.surface.TerrainTakeoverGate
 import com.spacetraveler.surface.groundSkyLook
 import com.spacetraveler.tablet.TERRAIN_CHUNK_SHADER_PATH
@@ -62,10 +79,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlin.math.cos
 import kotlin.math.sin
 
 /** 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。 */
 private const val TAG_SURFACE_WORLD = "SpaceTraveler"
+
+/** 一秒的纳秒数（`Double` 形式，给云演化时间等需要小数秒的地方用）。 */
+private const val NANOS_PER_SECOND = 1_000_000_000.0
 
 /**
  * 加载遮罩（"循环光影"）的颜色：浅蓝白。加法混合下它就是"加多少光"。
@@ -101,6 +122,44 @@ private const val MIN_EYE_HEIGHT_M = 0.8
 private const val MAX_EYE_HEIGHT_M = 2.5
 
 /**
+ * 人偶影子的**半影宽度**（米）。
+ *
+ * 真实半影来自太阳张角（0.27°）× 离地高度，1.7 m 的人只有几毫米；但纯硬边影子
+ * 在低分辨率移动 VR 上会闪成一排锯齿。0.10 m 是"看得软、又不糊掉腿的缺口"的取值。
+ */
+private const val AVATAR_SHADOW_PENUMBRA_M = 0.10
+
+/**
+ * 飞船影子的**半影宽度**（米）。
+ *
+ * 船体离地 3–6 m，半影按几何本该更宽（≈ 0.5 m）；取 0.45 m 让翼尖边缘不至于糊成一团，
+ * 同时保留"椭圆盘"那种贴纸感的反面 —— 翼与机身之间要能看出缺口。
+ */
+private const val SHIP_SHADOW_PENUMBRA_M = 0.45
+
+/**
+ * 人偶影子网格每边采样点数：20×20 = 400 顶点。
+ *
+ * 人偶的覆盖矩形约 1 m 见方 ⇒ 格距 5 cm，两条腿（半径 0.10 m、间距 0.21 m）分得开；
+ * `replaceWithMeshModel` 约 4.6 ms/次（KB 06 §7.4.1 的 11.5 ms/千顶点）。
+ */
+private const val AVATAR_SHADOW_RESOLUTION = 20
+
+/**
+ * 飞船影子网格每边采样点数：26×26 = 676 顶点（约 7.8 ms/次）。
+ *
+ * 船的覆盖矩形低太阳时会到 40 m 量级 ⇒ 格距 1.5 m；再高就超出重建预算，
+ * 再低则翼展（半径 1.1 m）会被采样成一条糊边。船停着时几乎不重建，所以取上限。
+ */
+private const val SHIP_SHADOW_RESOLUTION = 26
+
+/** 影子浓度系数的上限（`surface world shadow strength` 用；产品恒 1）。 */
+private const val MAX_SHADOW_STRENGTH = 2f
+
+/** 取一半的除数（用于"船体中心高度 = 船高 / 2"这类换算，避免散落的 0.5 字面量）。 */
+private const val HALF_SHARE = 0.5
+
+/**
  * 房间中心（米，Stage 水平坐标）：`DemoRoom` 的口径 —— Stage 原点就是房间中心 / 玩家脚下。
  *
  * 只用于摇杆走"对齐"的舒适度判据（玩家离中心 > 1.2 m 时拒绝本次对齐）。
@@ -128,6 +187,23 @@ private const val AVATAR_VISUAL_HOLD_FRAMES = 150
  * 真实反照率贴图的 mip 由这个足迹选择，所以它同时决定"看到的是哪一级贴图"。
  */
 private const val AMBIENT_GROUND_ALBEDO_FOOTPRINT_M = 2.0
+
+/**
+ * `T3-CLOUD` 读数行的最小间隔（纳秒）。
+ *
+ * 2 s：与 `docs/design/tellux-visual-alignment.md` §8 的"每 2 s 一行"同值。
+ * 更密会让日志淹没帧日志（这条与 `T3-DIAG` 一样是逐帧可打的），更疏则抓不到
+ * "云量在某一帧突变"的时刻。
+ */
+private const val CLOUD_READOUT_INTERVAL_NANOS = 2_000_000_000L
+
+/**
+ * `T3-FRAME` 环形缓冲的样本数：120 帧 ≈ 2 s（60 Hz）。
+ *
+ * 取 2 s 是为了让 p95 落在**同一批**瓦片上传（几秒一次）之内 —— 窗口跨过两次上传时
+ * p95 会被摊平，"放开槽位后峰值帧时"就量不出来了。
+ */
+private const val FRAME_SAMPLE_CAPACITY = 120
 
 /** 遮罩所处的阶段。 */
 enum class SurfaceCurtainPhase {
@@ -205,6 +281,14 @@ class SurfaceWorldRig(
     /** 地形流式 rig。槽位数与舱内同一个默认值：两边的"能画几块"预算必须一致。 */
     private var terrainRig: TerrainSurfaceRig? = null
 
+    /**
+     * 天空层半径顶到上限的告警是否已经打过（BUG-0217）。
+     *
+     * 顶到上限意味着"加法天空层比地形远"这条不变式失效，画面会出现那圈硬边；
+     * 只在第一次越线时打一条 `SURFACE-WORLD` 告警，避免高高度时每帧刷屏。
+     */
+    private var skyLayerCeilingWarned: Boolean = false
+
     /** 摇杆走的落点指示器（弧 + 落点圈）；`null` = 还没建 / 建失败。 */
     private var indicator: HoloportIndicator? = null
 
@@ -215,6 +299,52 @@ class SurfaceWorldRig(
      * 地形不吃点光源（自写着色器图），"照亮脚下"这件事只能由它画出来。
      */
     private var groundGlow: AvatarGroundGlow? = null
+
+    /**
+     * 贴身软影子（`surface/adapter/GroundShadowDisc`）：人偶 / 飞船各一块。
+     *
+     * ## 为什么这里自己画，而不是开平台阴影
+     *
+     * 地形是自写着色器图，平台 `DirectionalLightComponent` 的阴影贴图投不到它上面；
+     * 官方 `GroundShadowComponent` 又固定"影子在物体正下方"（跟着光源不动）。
+     * 所以要"影子随太阳偏"这件事只能由这两个贴地面片画出来，几何与浓度见 [GroundShadow]。
+     *
+     * `null` = 还没建 / 建失败（只少一层影子，地形与船照常）。
+     */
+    private var avatarShadow: GroundShadowDisc? = null
+    private var shipShadow: GroundShadowDisc? = null
+
+    /**
+     * 影子总开关（产品值 = 开）。**唯一的写者**是 [setShadowVisible] / 调试通道。
+     *
+     * 关掉时把 `strength = 0` 传进 `tick`，两类影子一起隐藏 —— 取证 A/B 只需要一次调用，
+     * 不用在两个实体上各切一次（那会让"关了一半"变成可能的中间态）。
+     */
+    private var shadowVisible: Boolean = true
+
+    /** 影子浓度系数（产品值 = 1，0–2；调试通道可加倍用于 A/B 判读）。 */
+    private var shadowStrength: Float = 1f
+
+    /**
+     * 最近一帧的**太阳 Stage 方向**（单位向量，Stage 坐标）；`null` = 还没算过。
+     *
+     * 与太阳圆盘 / 平行光 / 穹顶同一个 `sunEnu` 乘 `look.enuToStage`（`applySky` 里写）。
+     * 影子方向必须与"画面上的太阳在哪"同源 —— 两套方向会让影子相对太阳错位（BUG-0057 的形态）。
+     */
+    private var lastSunStage: Vec3? = null
+
+    /** 最近一次摆船时的船体原点（Stage 水平坐标，米）；`null` = 还没摆过。 */
+    private var lastShipXZ: HorizontalPoint? = null
+
+    /** 最近一次摆船时的船体中心离地高度（米，已乘显示缩放）；`0` = 还没摆过。 */
+    private var lastShipCenterHeightM: Double = 0.0
+
+    /**
+     * 最近一次摆船时的机头偏航（弧度；与 `Stage` 口径一致：0 = 机头朝 −Z）。
+     *
+     * 影子骨架的 +X = 机头、+Z = 右翼，靠它转到 Stage；不另存一套朝向。
+     */
+    private var lastShipYawRadians: Double = 0.0
 
     /**
      * 随身光开关（产品值 = 开）。**唯一的写者**是 [setAvatarLampEnabled] / 调试通道。
@@ -285,6 +415,16 @@ class SurfaceWorldRig(
     /** 交接单（只读；`null` = 还没 attach）。 */
     private var handover: SurfaceHandover? = null
 
+    /**
+     * 本场景地表外观配方（在 [attach] 里按交接单的表面类别选定一次）。
+     *
+     * 岩质 = `PlanetAppearanceSource.appearanceOf(ROCKY, body)`；
+     * 气巨 / 冰巨 = [GasGiantSeaFloor.appearanceOf]（光谱海色板）。
+     * 天空穹顶（[applySky]）与落点底色（[groundAlbedoOf]）都读它 ——
+     * 三处各取一次 `appearanceOf` 迟早会分叉成"地面灰白、天空地球蓝"。
+     */
+    private var surfaceAppearance: com.spacetraveler.celestial.appearance.PlanetAppearance? = null
+
     /** 锚点（米，Stage 坐标）：进场那一刻的脚下点。`null` = 还没拿到有效头姿。 */
     private var originStageM: Vec3? = null
 
@@ -328,6 +468,14 @@ class SurfaceWorldRig(
 
     /** 上一次 [update] 的脚下水平位置（米，Stage）：调试回执与对齐日志用；`null` = 还没头姿。 */
     private var lastEyeGround: HorizontalPoint? = null
+
+    /**
+     * 最近一帧的**头部偏航**（弧度，绕 +Y，`Holoport.yawOf` 口径）。
+     *
+     * 调试虚拟位移（`avatar travel`）没给方位时沿它走：取头部而不是取推杆方位，
+     * 因为"往哪走"在取证时就是"往哪看"，而推杆方位可能被调试覆盖写过。
+     */
+    private var lastHeadYawRadians: Float = 0f
 
     /**
      * 上一次为"指示弧出现"打日志时的落点距离（米）；`NaN` = 当前没有弧。
@@ -386,6 +534,14 @@ class SurfaceWorldRig(
     /** 进场时刻（`System.nanoTime()`）：超时判定用。 */
     private var attachNanos: Long = 0L
 
+    /**
+     * 本进程的起点（`System.nanoTime()`，构造时取）：**云演化时间**的零点。
+     *
+     * 为什么不用 [attachNanos]：进出一次 Stage 就会重置，云会在着陆瞬间"跳回"初始形态
+     * —— 那是穿过云层时最容易被看见的破绽。用进程起点，云的漂移在整段会话里连续。
+     */
+    private val sessionStartNanos: Long = System.nanoTime()
+
     /** 飞船加载是否**已有结论**（成功或失败都算）：遮罩不能无限等一个失败。 */
     private var shipSettled: Boolean = false
 
@@ -395,6 +551,64 @@ class SurfaceWorldRig(
     /** 最近一帧的读数。 */
     var lastTick: SurfaceWorldTick? = null
         private set
+
+    /**
+     * 最近一帧**真的写进 GPU 云穹顶着色器**的参数；`null` = 这一帧走的是 CPU 云
+     * （或还没开启 GPU 实现）。
+     *
+     * 单一写者 [applySky]。`cloud status` 靠它回答"云量 / 眼高 / 太阳方向到底喂了什么"，
+     * 而不是靠"开关是开的"推测 —— 材质加载失败会静默退回 CPU，那种情况下开关仍是 `true`。
+     */
+    private var lastGpuCloudParams: CloudDomeParams? = null
+
+    /**
+     * 最近一帧**真的写进 GPU 合成天空穹顶**的云参数；`null` = 这一帧走的是
+     * 顶点色穹顶 + 独立云穹顶。
+     *
+     * 单一写者 [applySky]。`cloud status` 用它在"合成天空"与"两条独立层"之间给出判据 ——
+     * 只看 `DebugSwitches.cloudGpu` 会把"材质加载失败已降级"误报成"GPU 在画"。
+     */
+    private var lastGpuSkyParams: CloudDomeParams? = null
+
+    /**
+     * 上一次打 `T3-CLOUD` 读数行的时刻（`System.nanoTime()`）。
+     *
+     * 每 2 s 一行（`docs/design/tellux-visual-alignment.md` §8 的日志判据）：帧循环每帧都调
+     * [applySky]，不节流会把日志淹没；而这一行是"云到底喂了什么参数"的唯一可引证据。
+     */
+    private var lastCloudLogNanos: Long = 0L
+
+    /**
+     * `cloud freeze on` 锁存的演化时刻（秒）：第一次看到开关打开时的实时秒数，冻结期间一直用。
+     *
+     * 为什么要锁存而不是取 0：`cloud freeze on` 的语义是"**停在现在这一片云上**"，
+     * 取 0 会让每朵云都回到种子初态，看起来像"云瞬移"，取证时两张图的云形也会一起变。
+     * `cloud freeze <秒>` 走显式值，不经过这个字段。
+     */
+    private var cloudEvolutionLatchedSec: Double? = null
+
+    /**
+     * 最近 [FRAME_SAMPLE_CAPACITY] 帧的帧间隔（毫秒）与地形 tick 耗时（毫秒）。
+     *
+     * 为什么要在产品路径里恒量：`SURF-12` 的槽位数（64 / 96）到底能不能放开，
+     * 唯一判据是"放开之后还掉不掉帧"。没有这条读数，`P3` 只能靠"看起来卡不卡"决定，
+     * 而模拟器帧时不能当真机帧时（`shared-knowledge-base.mdc` 的档位纪律）。
+     *
+     * 环形缓冲、单线程写（只在 [update] 里写），不参与任何渲染决策。
+     */
+    private val frameIntervalMs = DoubleArray(FRAME_SAMPLE_CAPACITY)
+
+    /** 同 [frameIntervalMs]：本帧地形 tick（计划 + 调度 + 上传）的墙钟耗时（毫秒）。 */
+    private val terrainTickMs = DoubleArray(FRAME_SAMPLE_CAPACITY)
+
+    /** 环形缓冲当前写位置（0..[FRAME_SAMPLE_CAPACITY]−1）。 */
+    private var frameSampleCursor: Int = 0
+
+    /** 环形缓冲里已有的样本数（≤ [FRAME_SAMPLE_CAPACITY]）。 */
+    private var frameSampleCount: Int = 0
+
+    /** 上一次打 `T3-FRAME` 读数行的时刻；节流口径与 `T3-CLOUD` 相同（每 2 s）。 */
+    private var lastFrameLogNanos: Long = 0L
 
     // ---- 调试图层开关（只给 `surface world <层> <on|off>` 用；产品恒为 true）----
     // 存在的理由：地表画面由四层叠出来，判断"这一片白是谁画的"必须能逐层关掉做 A/B
@@ -408,6 +622,14 @@ class SurfaceWorldRig(
 
     /** 云层（穹顶 + 云团）是否可见。 */
     var debugCloudVisible: Boolean = true
+
+    /**
+     * 空气透视层（云前面那段空气，见 `AerialPerspective`）是否可见。
+     *
+     * 与 [debugCloudVisible] 分开：这一层的核心契约是"空白天区逐像素不变"，
+     * 只有单独开关它才能量出这条恒等性质（连带云一起关，差值里混着云）。
+     */
+    var debugAirVisible: Boolean = true
 
     /** 飞船整机是否可见。 */
     var debugShipVisible: Boolean = true
@@ -524,12 +746,33 @@ class SurfaceWorldRig(
                     "高度场=${handover.field.contactHeightM(handover.anchorDirection)}）",
             )
         }
-        if (handover.surfaceKind != PlanetSurfaceKind.ROCKY) {
+        // 气巨 / 冰巨：站在**光谱海面**上（P2-B10 第二阶段，2026-11-30）。
+        // 交接单里的高度场已经是恒 0 的伪高度场（`TerrainHeightField.flat`，接触面 = 流体层顶
+        // 10 bar），所以海面本来就是平的，地形 rig 不需要为它换一套网格生成器。
+        // 唯一要换的是**颜色**：条带色板是"从太空看这颗星"，脚下要的是光谱海色板。
+        // 组合根在这里选定外观（`GasGiantSeaFloor`），rig 自己不判类别。
+        val seaFloor = GasGiantSeaFloor.isSeaFloor(handover.surfaceKind)
+        if (handover.surfaceKind != PlanetSurfaceKind.ROCKY && !seaFloor) {
             Log.w(
                 TAG_SURFACE_WORLD,
                 "SURFACE-WORLD: 表面类型=${handover.surfaceKind} 不是岩质（只会画天空与飞船）",
             )
             return false
+        }
+        surfaceAppearance =
+            if (seaFloor) {
+                GasGiantSeaFloor.appearanceOf(handover.surfaceKind, handover.body)
+            } else {
+                PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, handover.body)
+            }
+        if (seaFloor) {
+            Log.i(
+                TAG_SURFACE_WORLD,
+                "SURFACE-WORLD: 气态天体的光谱海地表 类型=${handover.surfaceKind} " +
+                    "流层顶高=${handover.groundHeightM}m 海面色=(${"%.3f".format(surfaceAppearance!!.palette.first().r)}, " +
+                    "${"%.3f".format(surfaceAppearance!!.palette.first().g)}, " +
+                    "${"%.3f".format(surfaceAppearance!!.palette.first().b)})",
+            )
         }
         // 太阳平行光先挂：它是"看得见飞船"的前提，且不依赖地形 / 飞船加载
         // （建不出来只降级成"没有直射光"，画面里就是既有的暗部欠账）。
@@ -541,6 +784,15 @@ class SurfaceWorldRig(
                     content = content,
                     universeWorld = { space.sharedUniverseWorldRoot() },
                     buildScope = buildScope,
+                    // 与舷窗路径同一套槽位口径：瓦片流 64、环带 36（`DebugSwitches.terrainPath`）。
+                    // 这里只在 `attach`（落地 / 出舱）读一次：走在地表时改路径要重新进出一次。
+                    slotCapacity =
+                        if (DebugSwitches.terrainPath == TerrainPath.TILED) {
+                            TileBudget.SLOT_CAPACITY_TARGET
+                        } else {
+                            TerrainStreamer.DEFAULT_SLOT_CAPACITY
+                        },
+                    terrainPath = DebugSwitches.terrainPath,
                     // 与舱内同一个片元路径：两条路径的色板 / 雾 / 光照口径不同，
                     // 地表若降级成顶点色，出舱瞬间地形会换个脸色（`gpu-dual-path.mdc` 同一理由）
                     shaderMaterialPath = TERRAIN_CHUNK_SHADER_PATH,
@@ -555,7 +807,13 @@ class SurfaceWorldRig(
                 .getOrNull()
                 ?: return false
         terrainRig = rig
-        val attached = rig.attach(handover.body, handover.field, handover.sunDirectionBody)
+        val attached =
+            rig.attach(
+                body = handover.body,
+                field = handover.field,
+                sunDirection = handover.sunDirectionBody,
+                appearanceOverride = surfaceAppearance,
+            )
         Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 地形上下文已挂 attach=$attached")
         return attached
     }
@@ -672,6 +930,7 @@ class SurfaceWorldRig(
             // 锚点的 Y 不是恒 0：世界平移后它表示"锚点那片地在 Stage 里的高度"（见 applyWorldShift）。
             val currentOrigin = originStageM ?: origin
             val viewpoint = Vec3(currentOrigin.x, (currentOrigin.y + eyeHeightM).toFloat(), currentOrigin.z)
+            val tickStartedNanos = System.nanoTime()
             val tick =
                 terrainRig?.update(
                     frame = frame,
@@ -683,10 +942,12 @@ class SurfaceWorldRig(
                     deltaSeconds = deltaSeconds,
                     isTerrainEnabled = debugTerrainVisible,
                 )
+            recordFrameSample(deltaSeconds, (System.nanoTime() - tickStartedNanos) / 1_000_000.0)
             resident = tick?.residentChunkCount ?: 0
             wanted = tick?.wantedChunkCount ?: 0
         }
         applySky(handover, eye)
+        tickShadows()
         applyBeacon(eye, originStageM)
         // 起落架动画：每帧推进并在播完后钉在末帧（平台会自己循环，见 SurfaceShipRig.update）
         shipRig?.update(deltaSeconds.toFloat())
@@ -695,6 +956,7 @@ class SurfaceWorldRig(
             shipSettled && wanted > 0 &&
                 resident >= TerrainTakeoverGate.requiredResidentChunks(wanted)
         advanceCurtain(nowNanos, ready)
+        logFrameReadoutOnce(eyeHeightM, resident, wanted)
         return SurfaceWorldTick(
             residentChunks = resident,
             wantedChunks = wanted,
@@ -727,6 +989,12 @@ class SurfaceWorldRig(
         runCatching { groundGlow?.close() }
             .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 随身光池释放失败 -> ${it.message}") }
         groundGlow = null
+        runCatching { avatarShadow?.close() }
+            .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 人偶影子释放失败 -> ${it.message}") }
+        avatarShadow = null
+        runCatching { shipShadow?.close() }
+            .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 飞船影子释放失败 -> ${it.message}") }
+        shipShadow = null
         groundSampler = null
         runCatching { terrainRig?.dispose() }
             .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 地形释放失败 -> ${it.message}") }
@@ -784,6 +1052,22 @@ class SurfaceWorldRig(
                 .getOrNull()
         if (groundGlow == null) {
             Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 随身光池不可用（地面只剩环境光）")
+        }
+        // 贴地软影子（人偶 / 飞船）：与光池同一时机创建，因为两者都要求"能按地面高度重采顶点"。
+        // 建不出来只降级成"地上没有影子"，不阻塞移动与形象。
+        avatarShadow =
+            runCatching { GroundShadowDisc.create(content, "AvatarGroundShadow", AVATAR_SHADOW_RESOLUTION) }
+                .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 人偶影子创建失败 -> ${it.message}") }
+                .getOrNull()
+        shipShadow =
+            runCatching { GroundShadowDisc.create(content, "ShipGroundShadow", SHIP_SHADOW_RESOLUTION) }
+                .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 飞船影子创建失败 -> ${it.message}") }
+                .getOrNull()
+        if (avatarShadow == null || shipShadow == null) {
+            Log.w(
+                TAG_SURFACE_WORLD,
+                "SURFACE-WORLD: 影子不完整（人偶=${avatarShadow != null} 飞船=${shipShadow != null}）—— 缺的那块不画",
+            )
         }
     }
 
@@ -935,6 +1219,69 @@ class SurfaceWorldRig(
     }
 
     /**
+     * 贴地软影子总开关（`surface world shadow on|off`）。
+     *
+     * 一次管两块（人偶 + 飞船）：取证 A/B 要的是"同一机位、同一太阳下有没有影子"，
+     * 分两次切会留下"只关了一半"的中间态，差值就不再是影子的贡献。
+     *
+     * @param visible `true` = 按当前浓度画
+     * @return 一行回执（含当前浓度与两块影子是否装配）
+     */
+    fun setShadowVisible(visible: Boolean): String {
+        shadowVisible = visible
+        return "surface world：影子 -> ${if (visible) "显示" else "隐藏"} ${shadowLine()}"
+    }
+
+    /**
+     * 影子"探针色"开关（`surface world shadow tint probe|normal`，只用于取证）。
+     *
+     * ## 为什么需要它
+     *
+     * 2026-11-29 实测：影子开关读回正常（`人偶=在画`），但同机位 A/B **整帧 0 像素差**。
+     * 这时有两种完全不同的原因 —— "几何没被光栅化"和"黑色压深色地面看不出来"，
+     * 截图分不开。把顶点 RGB 换成品红后：出画面 ⇒ 光栅化正常，问题在浓度/轮廓；
+     * 仍不出 ⇒ 实体/材质/包围盒没进渲染。产品恒 `normal`。
+     *
+     * @param probe `true` = 品红实色，`false` = 正常透明黑
+     * @return 一行回执
+     */
+    fun setShadowProbeTint(probe: Boolean): String {
+        avatarShadow?.setProbeTint(probe)
+        shipShadow?.setProbeTint(probe)
+        return "surface world：影子探针色=${if (probe) "品红" else "正常"} ${shadowLine()}"
+    }
+
+    /**
+     * 影子浓度系数（`surface world shadow strength <f>`，0–2）。
+     *
+     * 产品值恒 1；>1 只用于判读"影子到底压在哪些像素上"（1.5 时差异更容易从截图里量出来）。
+     *
+     * @param strength 期望系数（夹在 0–2）
+     * @return 一行回执
+     */
+    fun setShadowStrength(strength: Float): String {
+        if (!strength.isFinite()) return "surface world：影子浓度必须是有限数（当前 $strength）"
+        shadowStrength = strength.coerceIn(0f, MAX_SHADOW_STRENGTH)
+        return "surface world：影子浓度=${"%.2f".format(shadowStrength)} ${shadowLine()}"
+    }
+
+    /**
+     * 影子一行读数：开关 / 浓度 / 两块是否装配 / 本帧太阳高度。
+     *
+     * 太阳高度要在这里报：`shadow off` 的画面差异为 0 时，"太阳是不是已经下山了"
+     * 与"影子没画出来"是两种完全不同的原因，从截图上分不开。
+     */
+    fun shadowLine(): String {
+        val sun = lastSunStage
+        val sunText =
+            sun?.let { "太阳上分量=${"%.2f".format(it.y)}" } ?: "太阳方向还没算过"
+        return "开关=${if (shadowVisible) "on" else "off"} 浓度=${"%.2f".format(shadowStrength)} " +
+            "人偶=${if (avatarShadow == null) "未接入" else if (avatarShadow!!.isVisible) "在画" else "隐藏"} " +
+            "飞船=${if (shipShadow == null) "未接入" else if (shipShadow!!.isVisible) "在画" else "隐藏"} " +
+            sunText
+    }
+
+    /**
      * 随身光一行读数（`avatar status`）：点光源（PBR 那半）+ 光池（地形那半）。
      *
      * 两半必须分开报：只报"点光源已挂"会让人以为地面也被照亮了（模拟器上它照不亮地形）。
@@ -1060,7 +1407,9 @@ class SurfaceWorldRig(
     private fun advanceLocomotion(headForward: Vec3?, deltaSeconds: Double) {
         val sampler = groundSampler ?: return
         val eyeGround = lastEyeGround ?: return
-        val command = resolveStickCommand(headForward)
+        val headYaw = Holoport.yawOf(headForward?.x ?: 0f, headForward?.z ?: -1f)
+        lastHeadYawRadians = headYaw
+        val command = resolveStickCommand(headForward, headYaw)
         stickMagnitude = command.magnitude
         val yaw = command.yawRadians
         val step =
@@ -1072,13 +1421,24 @@ class SurfaceWorldRig(
                     stickMagnitude = command.magnitude,
                     // 房间中心 = Stage 原点（`DemoRoom` 的口径：Stage 原点就是玩家脚下 / 房间中心）
                     roomCenter = ROOM_CENTER_STAGE,
+                    // 出舱 = 整片星球，没有墙；平台的全景边界（约 1.5 m 物理球）也不是应用能取消的，
+                    // 所以"玩家离房间中心太远"这条拒绝在Stage 里不成立（见 HoloportInput 的注释）。
+                    enforceRoomCenterLimit = false,
                 ),
                 sampler,
             )
         lastLocomotion = step
         when (step.phase) {
             HoloportPhase.SETTLE -> {
-                applyWorldShift(step, sampler, eyeGround)
+                val shift = step.worldShift
+                if (shift != null) {
+                    applyWorldShift(
+                        shift = shift,
+                        avatarGround = step.avatarGround,
+                        sampler = sampler,
+                        eyeGround = eyeGround,
+                    )
+                }
                 indicator?.hide()
                 lastLoggedAimDistanceM = Double.NaN
             }
@@ -1101,9 +1461,9 @@ class SurfaceWorldRig(
      * 调试通道只是**输入**的替身，落点 / 行走 / 对齐仍走产品路径（`first-principles.mdc` §四）。
      *
      * @param headForward 头部前向（Stage，不必单位化）；`null` = 头姿不可用
+     * @param headYaw 本帧头部偏航（弧度，`Holoport.yawOf` 口径）：调试通道没给方位时用它
      */
-    private fun resolveStickCommand(headForward: Vec3?): StickCommand {
-        val headYaw = Holoport.yawOf(headForward?.x ?: 0f, headForward?.z ?: -1f)
+    private fun resolveStickCommand(headForward: Vec3?, headYaw: Float): StickCommand {
         if (stickSource == StickSource.DEBUG) {
             return StickCommand(
                 magnitude = debugStickMagnitude,
@@ -1199,6 +1559,81 @@ class SurfaceWorldRig(
     }
 
     /**
+     * 每帧写两块**贴地剪影影子**（人偶 + 飞船）。
+     *
+     * ## 太阳方向从哪来
+     *
+     * [lastSunStage] 由 `applySky` 每帧写（与太阳圆盘 / 平行光同源）。还没写过（首帧）就
+     * 整帧不画：宁可晚一帧出现，也不要先画一块"方向随便"的影子、下一帧再跳过去。
+     *
+     * ## 形状从哪来
+     *
+     * 两块都是 `GroundShadow` 的**骨架投影**（不是椭圆）：人偶 = 躯干 + 头 + 两条腿；
+     * 飞船 = 机身 + 翼展 + 尾部。每个骨架点按自己的高度沿背太阳方向平移，
+     * 所以低太阳时影子会被几何自身拉长，不需要额外的 `1/sin` 拟合。
+     *
+     * ## 失败形态
+     *
+     * 任何一块建不出来（[avatarShadow] / [shipShadow] 为 `null`）就只少那一块；
+     * 太阳落地平线下 / 地面采样失败时 [GroundShadowDisc] 自己挪到隐藏位。
+     */
+    private fun tickShadows() {
+        val sampler = groundSampler ?: return
+        val sun = lastSunStage ?: return
+        val sunStageX = sun.x.toDouble()
+        val sunStageZ = sun.z.toDouble()
+        val sunUp = sun.y.toDouble()
+        val strength = if (shadowVisible) shadowStrength else 0f
+        val groundYAt = sampler::stageGroundYAt
+
+        avatarShadow?.tick(
+            shape =
+                lastLocomotion?.let { step ->
+                    val yaw = step.avatarYawRadians.toDouble()
+                    GroundShadow.shapeOf(
+                        anchor = step.avatarGround,
+                        // 骨架高度已经是"从脚下算起"的绝对高度，接地点不再额外抬升
+                        heightM = 0.0,
+                        bones = GroundShadow.avatarBones(),
+                        axisX = sin(yaw),
+                        axisZ = -cos(yaw),
+                        sunStageX = sunStageX,
+                        sunStageZ = sunStageZ,
+                        sunUp = sunUp,
+                        penumbraM = AVATAR_SHADOW_PENUMBRA_M,
+                    )
+                },
+            strength = strength,
+            groundYAt = groundYAt,
+        )
+
+        shipShadow?.tick(
+            shape =
+                lastShipXZ?.let { shipXZ ->
+                    val scale = ShipLandingGear.DISPLAY_SCALE
+                    GroundShadow.shapeOf(
+                        anchor = shipXZ,
+                        heightM = lastShipCenterHeightM,
+                        bones =
+                            GroundShadow.shipBones(
+                                halfLengthM = ShipLandingGear.hullHalfLengthM(scale),
+                                halfWidthM = ShipLandingGear.hullHalfWidthM(scale),
+                                halfHeightM = ShipLandingGear.MODEL_HEIGHT_M * scale * HALF_SHARE,
+                            ),
+                        axisX = sin(lastShipYawRadians),
+                        axisZ = -cos(lastShipYawRadians),
+                        sunStageX = sunStageX,
+                        sunStageZ = sunStageZ,
+                        sunUp = sunUp,
+                        penumbraM = SHIP_SHADOW_PENUMBRA_M,
+                    )
+                },
+            strength = strength,
+            groundYAt = groundYAt,
+        )
+    }
+
+    /**
      * 把当前开关 / 强度同步到形象的 PBR 点光源（形象没装配时静默跳过）。
      *
      * 点光源与光池是**同一盏灯的两半**：前者照会受光的材质（飞船 / 形象），
@@ -1265,16 +1700,18 @@ class SurfaceWorldRig(
      * 竖直必须同时挪 `−(落点相对高度)`，否则玩家会"陷进地里 / 浮在空中"（8 m、5° 的坡约 0.7 m）。
      * 判据写在一行日志里：`脚下地面=` 必须回到 `0.00m`（`avatar status` 每帧也在报这个数）。
      *
-     * @param step 本帧的移动结果（`worldShift` 必须有值）
+     * @param shift 要执行的世界平移（米，Stage 水平面）；`null` 已在调用方过滤
+     * @param avatarGround 平移后形象应该落在哪（米，世界水平坐标）；对齐时 = 玩家脚下
      * @param sampler 地面采样器（平移要同时改它的锚点）
      * @param eyeGround 玩家的脚下水平位置（米，Stage）——对齐后形象必须落在这里
      */
     private fun applyWorldShift(
-        step: HoloportStep,
+        shift: HorizontalPoint,
+        avatarGround: HorizontalPoint,
         sampler: StageGroundSampler,
         eyeGround: HorizontalPoint,
+        logLabel: String = "avatar align",
     ) {
-        val shift = step.worldShift ?: return
         val before = originStageM ?: return
         // 1) 水平：锚点与整片地形一起挪 Δ（玩家不动、世界动）
         sampler.shiftStage(shift.xM, 0.0, shift.zM)
@@ -1289,14 +1726,82 @@ class SurfaceWorldRig(
         // 3) 世界里不跟地形重算的东西（飞船 / 光柱）按同一次平移重摆
         handover?.let { placeShipIfReady(it) }
         val groundUnderFeet = sampler.stageGroundYAt(eyeGround)
-        val avatarToPlayerM = step.avatarGround.distanceTo(eyeGround)
+        // 平移**之后**形象与玩家的水平差：正确时恒为 0（平移前差多少由调用方各自负责：
+        // 产品对齐是"形象走了多远"，调试平移是"指令给的距离"）。写 0 才是一条可断言的判据。
+        val avatarToPlayerM = (avatarGround + shift).distanceTo(eyeGround)
         val line =
-            "avatar align：世界平移=${shift.describe()} 竖直=${
+            "$logLabel：世界平移=${shift.describe()} 竖直=${
                 "%.2f".format(dy)
             }m 累计=${totalWorldShiftM.describe()} 脚下地面=${
                 groundUnderFeet?.let { "%.2f".format(it) } ?: "—"
             }m 形象-玩家=${"%.2f".format(avatarToPlayerM)}m"
         Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: $line")
+    }
+
+    /**
+     * 调试取证：让玩家**虚拟前进** [distanceM]（世界反方向平移同样距离）。
+     *
+     * ## 为什么需要它
+     *
+     * 平台的全景边界是**沉浸空间约 1.5 m 的物理球**（官方 `space-status`：走出球外，
+     * 系统切透视并显示应用入口）。应用无法取消这条安全边界，所以"出舱后走到飞船外"只能
+     * 走**世界动、人不动**这条路 —— 与产品 `avatar align` 共用 [applyWorldShift]，
+     * 区别只有"距离由指令给"，不是"形象走到落点"。
+     *
+     * ## 它是调试摆位，不是行走
+     *
+     * 跳过行走过程，但**不跳过**两件事：
+     * 1. 落点必须落在地形上（高度场解析不出来就拒绝，不把人放进虚空）；
+     * 2. 竖直由 [StageGroundSampler] 接高度场（[applyWorldShift] 里统一处理），不会浮空 / 入地。
+     *
+     * 坡度不拒绝但会写进回执：取证要看的是天空，站在 40° 的坡上不影响；
+     * 若拒绝，取证者还得先找一块平地，反而要试很多次。
+     *
+     * 只接调试通道，**不得**被产品路径复用（`first-principles.mdc` §四）。
+     *
+     * @param distanceM 前进距离（米，> 0；解析层限单次上限，可重复调用累加）
+     * @param yawDegrees 世界方位（度，0 = Stage 正前方、+90 = 右手边）；`null` = 头部偏航
+     * @return 一行回执（成功含落点坡度 / 累计平移 / 脚下地面；失败说明原因）
+     */
+    fun debugTravel(distanceM: Double, yawDegrees: Float?): String {
+        val sampler = groundSampler ?: return "avatar travel：地表世界还没装配（地面采样器未建立）"
+        val player = lastEyeGround ?: return "avatar travel：还没拿到有效头姿（锚点未钉住）"
+        if (!distanceM.isFinite() || distanceM <= 0.0) {
+            return "avatar travel：距离必须是正数（米）：$distanceM"
+        }
+        val yaw = yawDegrees?.let { Math.toRadians(it.toDouble()).toFloat() } ?: lastHeadYawRadians
+        val destination = player + Holoport.forwardOf(yaw) * distanceM
+        val sample = sampler.sample(destination)
+        if (!sample.hasTerrain) {
+            return "avatar travel：落点解析不到地形（$destination）——换个方位或缩短距离"
+        }
+        // 形象与玩家一起被"搬到"落点：世界反向平移 Δ = 玩家 − 落点（与松杆对齐同一个式子）。
+        applyWorldShift(
+            shift = player - destination,
+            avatarGround = destination,
+            sampler = sampler,
+            eyeGround = player,
+            logLabel = "avatar travel（调试平移）",
+        )
+        driver.resetAvatar(destination, lastHeadYawRadians)
+        // 回填一帧"已站定"读数：`avatar status` 与形象摆位都读它，否则调试平移之后
+        // 会显示"未推进"，而形象还停在旧位置。
+        lastLocomotion =
+            HoloportStep(
+                phase = HoloportPhase.SETTLE,
+                avatarGround = destination,
+                avatarYawRadians = lastHeadYawRadians,
+                avatarSpeedMps = 0.0,
+                aim = HoloportAimResult.Idle,
+                worldShift = null,
+                settleRefusal = HoloportSettleRefusal.NONE,
+            )
+        lastLocomotion?.let { applyAvatarPose(it, 0.0) }
+        val groundUnderFeet = sampler.stageGroundYAt(player)
+        return "avatar travel：前进=${"%.2f".format(distanceM)}m 方位=${"%.1f".format(Math.toDegrees(yaw.toDouble()))}° " +
+            "落点坡度=${"%.1f".format(sample.slopeDegrees)}° 累计平移=${totalWorldShiftM.describe()} " +
+            "脚下地面=${groundUnderFeet?.let { "%.2f".format(it) } ?: "—"}m" +
+            "（**调试平移**，不是行走；`avatar status` 读回）"
     }
 
     /** 飞船就绪时重摆一次（对齐 / 首批头姿；没就绪就等 [loadShip] 自己摆）。 */
@@ -1352,6 +1857,12 @@ class SurfaceWorldRig(
                 landing = landingStageXZ,
                 yawRadians = handover.shipYawRadians,
             )
+        // 影子用：船体水平中心 + 中心离地高度（船高的一半 + 接地点上抬量）。
+        // 不另算一套尺寸 —— 全部由 ShipLandingGear 的派生函数给。
+        lastShipXZ = shipXZ
+        lastShipYawRadians = handover.shipYawRadians.toDouble()
+        lastShipCenterHeightM =
+            (pose.originHeightM - groundY) + ShipLandingGear.MODEL_HEIGHT_M * scale * HALF_SHARE
         rig.place(
             pose = pose,
             worldXZ = shipXZ,
@@ -1412,13 +1923,30 @@ class SurfaceWorldRig(
                 anchorAltitudeM = handover.groundHeightM,
             )
         val body = handover.body
+        // 外观只在 attach 里定一次（气巨 = 光谱海色板）；这里不重新 `appearanceOf`，
+        // 否则天空会按条带色板算而地面是海色，地平线上一条色差带（原则 2）。
+        val appearance = surfaceAppearance
+            ?: PlanetAppearanceSource.appearanceOf(handover.surfaceKind, body)
+        val atmosphere = AtmosphereProfile.of(body)
+        val deck = CloudDeck.of(atmosphere)
+        val seaFloor = GasGiantSeaFloor.isSeaFloor(handover.surfaceKind)
         val look =
             groundSkyLook(
                 frame = frame,
                 sunDirectionBody = handover.sunDirectionBody,
                 skyToStage = handover.skyToStage,
                 hasAtmosphere = body.hasAtmosphere,
-                daySky = GroundSkyPalette.daySkyOf(body.climate),
+                // 气巨抬头看到的是云墙，不是地球蓝：白昼天空色直接取光谱海的云墙色。
+                daySky =
+                    if (seaFloor) {
+                        GasGiantSeaFloor.daySkyColorOf(handover.surfaceKind, body)
+                    } else {
+                        GroundSkyPalette.daySkyOf(body.climate)
+                    },
+                // 云感知（W7）：阴天穹顶与环境光一起压暗去饱和
+                cloudCoverage01 = atmosphere.cloudCoverage01,
+                // 逐通道天顶份额（V3）：没有它天顶就是"地平线同色相压暗"，臭氧的蓝看不见
+                profile = atmosphere,
             )
         // 一次性日志：与舱内 `T3-DIAG` 的「锚向 / 接触面高 / 天空=」逐项对比，
         // 是"出舱前后是同一片天、同一座山"的唯一数值判据（肉眼对比截图不算）。
@@ -1433,27 +1961,116 @@ class SurfaceWorldRig(
                     "${"%.3f".format(look.horizon.blue)}) 大气=${body.hasAtmosphere} 种子=${handover.body.seed}",
             )
         }
-        space.showSkyDome(
-            model = bands.ensureAtmosphereDome(skyRadiusM),
-            rotation = look.enuToStage,
-            red = look.horizon.red,
-            green = look.horizon.green,
-            blue = look.horizon.blue,
-        )
-        // 调试图层开关：A/B 时把穹顶真藏掉（而不是留一层不写），否则"地平线色"与
-        // "地形雾色"分不清是谁。产品路径恒为 true。
-        if (!debugSkyDomeVisible) space.hideSkyDome()
+        // 天空层半径（BUG-0217）：这四层是"读深度、不写深度"的透明层，必须**比地形远**，
+        // 否则加法天空层会通过深度测试压在地面上，只在脚下 10 m 以内被地形挡掉 ⇒ 一圈硬边。
+        // 半径只能由地形自己报（覆盖半径随眼高变），所以这里按它的真实覆盖反算，不写常数。
+        applySkyLayerRadius()
 
-        val appearance = PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
         val sunUp = AtmosphereSky.sunUp(handover.sunDirectionBody, frame.up)
         val cloudColor = CloudLayer.cloudBaseColor(body.hasAtmosphere, sunUp)
+
+        // ── 天空实现二选一（SURF-13 / C2）─────────────────────────────────────────
+        //
+        // GPU 合成天空：大气渐变 + 体积云在**同一次片元**里合成（`out = 天空 × 透射率 + 散射`）。
+        // 顶点色穹顶 + 独立云穹顶：加法混合下"云 = 天空 + 散射光"，晴天基色蓝通道已 0.88，
+        // 再加一层不透明的云必然饱和 —— 2026-11-28 实测整片天顶 `(237,239,245)`、
+        // 逐行标准差 < 2，云只剩一块白板。所以 GPU 路径下三者（顶点色穹顶 / CPU 云 / GPU 云）
+        // 全部让位，整片天由它一个负责；材质加载失败时退回原来的两条。
+        val gpuSkyWant = DebugSwitches.cloudGpu && debugSkyDomeVisible
+        val gpuCloudParams =
+            if (gpuSkyWant) {
+                cloudDomeParamsOf(
+                    handover = handover,
+                    frame = frame,
+                    look = look,
+                    sunUp = sunUp,
+                    // 没有大气就没有云：合成天空只画渐变（`coverage = 0` 时步进直接空转）。
+                    // 调试图层开关也要走这里（2026-11-28）：`surface world cloud off` 在合成天空
+                    // 路径下拉 `coverage = 0`，天空照常画 —— 否则「关云」在合成路径上无效，
+                    // 取证时拿不到"同一片天的无云参照"，云面积 / 云边判据都测不了。
+                    coverage =
+                        if (body.hasAtmosphere && debugCloudVisible) {
+                            // 调试覆盖优先（`cloud coverage`，标定用）；null = 行星自己的云量
+                            DebugSwitches.cloudCoverageOverride?.toDouble() ?: appearance.cloudCoverage
+                        } else {
+                            0.0
+                        },
+                    eye = eye,
+                    // 云底环境光取**未压暗**的天空色：压暗是为了造假阴天，真实云自己会挡光
+                    skyColor = look.clearHorizon,
+                )
+            } else {
+                null
+            }
+        val gpuSkyShown =
+            gpuCloudParams != null &&
+                space.showGpuSkyDome(
+                    SurfaceSkyDomeParams.of(gpuCloudParams, look.clearHorizon, look.zenithShares),
+                    look.enuToStage,
+                )
+        if (gpuSkyShown) {
+            // 合成天空独占整片天：另外三条都必须隐藏，否则同一片天空被加两遍
+            space.hideSkyDome()
+            space.hideCloudDome()
+            space.hideGpuCloudDome()
+            lastGpuSkyParams = gpuCloudParams
+            lastGpuCloudParams = null
+            logCloudReadoutOnce(gpuCloudParams, look)
+        } else {
+            space.hideGpuSkyDome()
+            lastGpuSkyParams = null
+        }
+
+        if (!gpuSkyShown) {
+            space.showSkyDome(
+                model = bands.ensureAtmosphereDome(skyRadiusM, look.zenithShares),
+                rotation = look.enuToStage,
+                red = look.horizon.red,
+                green = look.horizon.green,
+                blue = look.horizon.blue,
+            )
+            // 调试图层开关：A/B 时把穹顶真藏掉（而不是留一层不写），否则"地平线色"与
+            // "地形雾色"分不清是谁。产品路径恒为 true。
+            if (!debugSkyDomeVisible) space.hideSkyDome()
+        }
+
+        // ── 独立的云穹顶（只在合成天空没接管时走）─────────────────────────────────
+        //
+        // 两条**不能同屏**（同一个球位置叠两份云 = 双倍亮度），所以这里是一个显式的
+        // 互斥分支，不是"两个开关各管一份"。GPU 不可用（材质没加载）时**退回 CPU**，
+        // 绝不允许画成"一片没有云的天" —— 那在截图上看不出是降级还是没云。
+        val gpuCloudWant = !gpuSkyShown && DebugSwitches.cloudGpu && debugCloudVisible && body.hasAtmosphere
+        val legacyCloudParams =
+            if (gpuCloudWant) {
+                cloudDomeParamsOf(
+                    handover = handover,
+                    frame = frame,
+                    look = look,
+                    sunUp = sunUp,
+                    coverage = appearance.cloudCoverage,
+                    eye = eye,
+                    skyColor = look.horizon,
+                )
+            } else {
+                null
+            }
+        val gpuCloudShown = legacyCloudParams != null && space.showGpuCloudDome(legacyCloudParams, look.enuToStage)
+        if (!gpuCloudShown) space.hideGpuCloudDome()
+        // 读数只保留"这一帧真的写进着色器"的那一份（降级到 CPU 时置空，别让日志说 GPU 在画）
+        lastGpuCloudParams = if (gpuCloudShown) legacyCloudParams else null
+
+        // 合成天空（GPU）接管时**连建都不建** CPU 云穹顶：它在 13:49 实测里白烘了 11.2 s
+        // 后台，而且因为"先建后藏"的顺序（本帧先按 gpuSkyShown 藏、再按 cloudDome != null 显示）
+        // 会被重新显示在合成天空之上 —— 加法叠一层 α=0 的空穹顶看不出来，但一旦覆盖率
+        // 让 α 非零就是"同一朵云画两遍"。判据只留一处：`gpuSkyShown`。
         val cloudDome =
-            if (body.hasAtmosphere) {
+            if (body.hasAtmosphere && !gpuCloudShown && !gpuSkyShown) {
                 bands.ensureCloudDome(
                     skyRadiusM = skyRadiusM,
                     seed = body.seed,
                     coverage = appearance.cloudCoverage,
                     frame = frame,
+                    deck = deck,
                 )
             } else {
                 null
@@ -1469,14 +2086,17 @@ class SurfaceWorldRig(
                 blue = cloudColor.blue,
             )
         }
+        // 云团粒子层是 CPU 版的"软边"手段（逐片扇形 alpha）；GPU 版云边由片元给出，
+        // 再叠粒子层等于把同一朵云画两遍 —— 所以 GPU 路径下**连建都不建**（建一次几百毫秒）。
         // 云团粒子层：与穹顶同源（种子 / 云量 / 落点），烘焙没完成时返回 null ⇒ 不画
         val cloudPuffs =
-            if (body.hasAtmosphere) {
+            if (body.hasAtmosphere && !gpuCloudShown && !gpuSkyShown) {
                 bands.ensureCloudPuffs(
                     skyRadiusM = skyRadiusM,
                     seed = body.seed,
                     coverage = appearance.cloudCoverage,
                     frame = frame,
+                    deck = deck,
                 )
             } else {
                 null
@@ -1489,13 +2109,68 @@ class SurfaceWorldRig(
             blue = cloudColor.blue,
         )
 
+        // 空气透视层：云前面那段空气。必须**最后 show**（半径 0.25 档比云穹顶与云团都靠内，
+        // "远 → 近"排序由半径决定，不需要额外的排序开关）。
+        // 基色取 horizon（与天空穹顶同一个值）—— 这一层的恒等性质全靠它；
+        // 整体不透明度写昼夜因子：夜里整层退场，否则气辉底光会把星星洗灰。
+        //
+        // 可见性**不跟云层联动**：这一层在空白天区上是恒等的（等于没画），
+        // 所以"关掉云"不该顺带关掉它；独立开关才能做 `cloud off` 下的恒等性 A/B。
+        //
+        // ## 合成天空接管时必须整层退场（2026-11-28 实测）
+        //
+        // 恒等性质的推导前提是"这一层混进的那片天与它自己是同一个颜色"。CPU 路径满足
+        // （天空穹顶的基色就是 `look.horizon`），合成天空**不满足**：它用 `look.clearHorizon`
+        // （比压暗后的 horizon 亮一档），于是这一层变成"在已经更亮的天上再叠一层"。
+        // 实测（地球 23°N 10°E、太阳 45°、`terrain path tiled` + `cloud gpu on`）：
+        // 同一机位 `surface world air off` → 天顶蓝 `241`，`air on` → `250`，
+        // 低仰角被夹到 `255`，**蓝通道整片饱和**、渐变被吃掉。
+        // 所以两条实现二选一：合成天空在着色器里已经按透射率把远处云压向天空色，
+        // 不能再叠一层外部雾。
+        val airDome =
+            if (body.hasAtmosphere && !gpuSkyShown) {
+                bands.ensureAirDome(
+                    skyRadiusM = skyRadiusM,
+                    seed = body.seed,
+                    frame = frame,
+                    zenithShares = look.zenithShares,
+                    profile = atmosphere,
+                    deck = deck,
+                )
+            } else {
+                null
+            }
+        val airVisible = airDome != null && debugAirVisible
+        if (!airVisible) {
+            space.hideAirDome()
+        } else {
+            space.showAirDome(
+                model = airDome,
+                rotation = look.enuToStage,
+                red = look.horizon.red,
+                green = look.horizon.green,
+                blue = look.horizon.blue,
+                opacity = AtmosphereSky.dayFactor(body.hasAtmosphere, sunUp).toFloat(),
+            )
+        }
+
         val sunEnu = SurfaceSunLightModel.enuDirectionOf(handover.sunDirectionBody, frame)
+        // 影子的方向来源：与太阳圆盘 / 平行光 / 穹顶**同一个** `sunEnu`，只转到 Stage 系。
+        // 不在这里算第二套太阳（BUG-0057 的教训：两套数据源画同一件事必然错位）。
+        lastSunStage = SurfaceSunLightModel.stageDirectionOf(sunEnu, look.enuToStage)
         val sunBrightness = SunDisk.brightness(sunUp)
         if (sunBrightness > 0f) {
+            // 半角按**真实角径**现算（V7）：交接单只带光度与温度，用 Stefan–Boltzmann 反解半径，
+            // 与 T1 / T2 同一个 `SunAngularSize` 入口。固定 0.267° 会把火星的太阳画大 52%。
+            val starRadiusSolar =
+                SunAngularSize.radiusSolarOfLuminosity(handover.starLuminositySolar, handover.starTemperatureK)
+            val starRadiusAu = starRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
+            val sunHalfAngleDeg = SunAngularSize.halfAngleDegreesOfAu(starRadiusAu, handover.starDistanceAu)
             space.showSunDisk(
                 directionEnu = sunEnu,
                 rotation = look.enuToStage,
-                halfAngleDeg = SunDisk.HALF_ANGLE_DEG,
+                halfAngleDeg =
+                    if (sunHalfAngleDeg > 0f) sunHalfAngleDeg else SunDisk.HALF_ANGLE_DEG,
                 red = SunDisk.DISK_COLOR_RED * sunBrightness,
                 green = SunDisk.DISK_COLOR_GREEN * sunBrightness,
                 blue = SunDisk.DISK_COLOR_BLUE * sunBrightness,
@@ -1515,6 +2190,159 @@ class SurfaceWorldRig(
         )
         // 天球跟眼：站得越远，银河带 / 星点必须仍在"无穷远"上
         eye?.let { space.followEye(it) }
+    }
+
+    /**
+     * 每帧把**地表天空层**（穹顶 / 云 / 云团 / 太阳盘）的半径推到地形之外（BUG-0217）。
+     *
+     * ## 为什么每帧算、却几乎不写 ECS
+     *
+     * 需要的半径 = `1.5 × 地形真实覆盖半径`（[SurfaceSkyDistance.layerRadiusM]），
+     * 而覆盖半径只在换 LOD 档时变一档，眼高连续变化只让它抖几个百分点。
+     * `PortholeSpace.setSkyLayerRadiusM` 自带 2% 阈值，所以稳态下一帧零写入。
+     *
+     * ## 为什么必须先于 `showSkyDome`
+     *
+     * 四层是懒建的：第一次 `show` 时才建网格与实体。缩放要在建件那一刻就生效
+     * （`buildDome` / `showSunDisk` 会读当前缩放），否则第一帧又会看到那个 10 m 小球。
+     */
+    private fun applySkyLayerRadius() {
+        val reachM = terrainRig?.viewDistanceM ?: 0.0
+        val radiusM = SurfaceSkyDistance.layerRadiusM(reachM)
+        space.setSkyLayerRadiusM(radiusM.toFloat())
+        // 顶到上限时不变式就保不住了（天空层会重新落进地形里）—— 必须留下一条告警，
+        // 而不是让"半径够不够"这件事静默失效。只打一次，避免高高度时刷屏。
+        if (!skyLayerCeilingWarned && SurfaceSkyDistance.exceedsCeiling(reachM)) {
+            skyLayerCeilingWarned = true
+            Log.w(
+                TAG_SURFACE_WORLD,
+                "SURFACE-WORLD: 天空层半径顶到上限 ${"%.0f".format(SurfaceSkyDistance.MAX_LAYER_RADIUS_M)}m —— " +
+                    "地形已画到 ${"%.0f".format(reachM)}m，加法天空层可能重新落进地面（BUG-0217 的不变式失效）",
+            )
+        }
+    }
+
+    /**
+     * 把近景视差（R1）的深度倍率写到当前地形 rig（`surface relief` 的地表 Stage 入口）。
+     *
+     * 只重写一个 uniform，不重建网格 —— 这是"同一机位扫深度"的唯一通道
+     * （跨构建 A/B 会连机位一起换掉，读数不可比，见 BUG-0220）。
+     *
+     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前倍率）
+     */
+    fun applyReliefDepthScale(): Int = terrainRig?.applyReliefDepthScale() ?: 0
+
+    /**
+     * 把照片细节贴图（T4）的混合权重写到当前地形 rig（`surface texture` 的地表 Stage 入口）。
+     *
+     * 只重写一个 uniform：贴图与 UV 不变，"有关 / 无贴图"在同一机位上只差这一个数。
+     *
+     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前权重）
+     */
+    fun applyDetailTextureMix(): Int = terrainRig?.applyDetailTextureMix() ?: 0
+
+    /**
+     * 把照片细节贴图**宏观层**的强度写到当前地形 rig（`surface macro` 的地表 Stage 入口）。
+     *
+     * 与 [applyDetailTextureMix] 同一条：只重写一个 uniform，贴图与 UV 不变，
+     * 所以"有没有宏观层"在同一机位上只差这一个数（BUG-0220 的 A/B 纪律）。
+     *
+     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前强度）
+     */
+    fun applyDetailMacroStrength(): Int = terrainRig?.applyDetailMacroStrength() ?: 0
+
+    /**
+     * GPU 云穹顶的本帧读数（`cloud status` 用）。
+     *
+     * @return 一行读数；这一帧走 CPU 时说明"GPU 未激活"
+     */
+    fun gpuCloudReadout(): String {
+        lastGpuSkyParams?.let { return "GPU 天空+云（合成）=${it.describe()}" }
+        val params = lastGpuCloudParams ?: return "GPU 云=未激活（这一帧走 CPU 实现）"
+        return "GPU 云=${params.describe()}"
+    }
+
+    /**
+     * 本帧要写进 **GPU 云穹顶**的一组参数（`SURF-13` / C1）。
+     *
+     * ## 每一项的出处都必须与"别处画同一样东西"的那个量同源
+     *
+     * | 字段 | 出处 | 为什么不能用别的 |
+     * | --- | --- | --- |
+     * | 太阳方向 | [SurfaceSunLightModel.enuDirectionOf] | 与太阳圆盘 / 平行光 / 地形着色器同一个向量 |
+     * | 昼夜份额 | [SurfaceSunLightModel.daylightShare] | 与平行光同一档暮光带，否则云亮着而地面是黑的 |
+     * | 环境色 | `look.horizon` × 0.55 | 云底的环境光只能来自天空，取地平线色是唯一同源量 |
+     * | 眼高 | `groundHeightM + 眼在 Stage 的 y` | Stage 的 +Y 就是当地上方向（`SurfaceFrame` 的约定） |
+     * | 噪声锚点 | 眼睛在 ENU 里的水平投影 | 云必须钉在世界上：用眼位当原点，走路时云会跟着人走 |
+     *
+     * ## 为什么噪声锚点要投影到 ENU 而不是直接用 Stage 坐标
+     *
+     * ENU 与 Stage 之间只差一个 `enuToStage` 旋转，而着色器要的是"东 / 北 / 上"三个分量
+     * （它的半球判定用 z 当天顶）。直接喂 Stage 的 x/y 会让云跟着**船头朝向**转，
+     * 而穹顶本身是按 `enuToStage` 摆的 —— 两处用两套系就是"云在天上滑"的经典错位。
+     *
+     * @param handover 交接单（天体种子 / 半径 / 恒星参数）
+     * @param frame 锚点系（提供 ENU 基）
+     * @param look 本帧天空参数（提供 `enuToStage` 与地平线色）
+     * @param sunUp 太阳方向在上方向的分量（`sin(仰角)`）
+     * @param coverage 云量（0–1，来自 `PlanetAppearance`）
+     * @param eye 眼睛位置（米，Stage 坐标）；还没头姿时传 `null`
+     * @param skyColor 云底环境光的来源色（线性光）：独立云穹顶用 W7 压暗后的
+     *   `look.horizon`（它没有真实云，压暗就是"阴天"）；合成天空用 `look.clearHorizon`
+     *   （云自己会挡光，再压暗就是暗两次）
+     */
+    private fun cloudDomeParamsOf(
+        handover: SurfaceHandover,
+        frame: SurfaceFrame,
+        look: GroundSkyLook,
+        sunUp: Double,
+        coverage: Double,
+        eye: Vec3?,
+        skyColor: LinearRgb,
+    ): CloudDomeParams {
+        // ENU 的两条水平基旋到 Stage：眼睛在 Stage 里的位移点乘它们，就是"向东 / 向北走了多少米"
+        val eastStage = look.enuToStage.rotate(frame.east.toVec3())
+        val northStage = look.enuToStage.rotate(frame.north.toVec3())
+        val eyeEastM = eye?.let { Vec3.dot(it, eastStage) } ?: 0f
+        val eyeNorthM = eye?.let { Vec3.dot(it, northStage) } ?: 0f
+        val eyeAboveAnchorM = eye?.y ?: 0f
+        val (starRed, starGreen, starBlue) = SystemLightModel.colorOf(handover.starTemperatureK)
+        return CloudDomeParams.of(
+            sunDirectionEnu = SurfaceSunLightModel.enuDirectionOf(handover.sunDirectionBody, frame),
+            daylight = SurfaceSunLightModel.daylightShare(sunUp),
+            starRed = starRed,
+            starGreen = starGreen,
+            starBlue = starBlue,
+            skyColor = skyColor,
+            eyeEnuEastM = eyeEastM,
+            eyeEnuNorthM = eyeNorthM,
+            eyeAltitudeM = handover.groundHeightM + eyeAboveAnchorM,
+            planetRadiusM = handover.surfaceRadiusM,
+            coverage = coverage,
+            timeSec = cloudEvolutionSeconds(),
+            seed = handover.body.seed,
+            debugMode = DebugSwitches.cloudGpuDebugMode,
+        )
+    }
+
+    /**
+     * 这一帧云场用的演化时刻（秒）。
+     *
+     * 正常路径 = 进入地表世界后经过的秒数。`cloud freeze on` 时改成**锁存值**：第一次
+     * 发现开关打开时把当前秒数记下来，之后一直用这个值 —— 这样"开云 / 关云"两张图是
+     * 同一片云在动与不动之间的同一时刻，差异只来自云量（`BUG-0220` 的测量纪律）。
+     *
+     * @return 演化时间（秒，≥ 0）
+     */
+    private fun cloudEvolutionSeconds(): Double {
+        val live = (System.nanoTime() - sessionStartNanos) / NANOS_PER_SECOND
+        if (!DebugSwitches.cloudEvolutionFrozen) {
+            cloudEvolutionLatchedSec = null
+            return live
+        }
+        DebugSwitches.cloudEvolutionFrozenSec?.let { return it.toDouble() }
+        cloudEvolutionLatchedSec?.let { return it }
+        return live.also { cloudEvolutionLatchedSec = it }
     }
 
     /**
@@ -1613,6 +2441,8 @@ class SurfaceWorldRig(
                 groundBounceShare = ambientGroundBounceShareOverride,
                 groundAlbedo = groundAlbedoOf(handover),
                 sunlightShare = sunlightShare,
+                // 与穹顶同一组逐通道份额：否则船体吃到的上半球是灰的、窗外天顶是蓝的
+                zenithShares = look.zenithShares,
             )
         rig.update(light)
         logAmbientOnce(light, sunUp)
@@ -1660,7 +2490,8 @@ class SurfaceWorldRig(
                         SurfaceColorizer.biomeColor(
                             heightRatio = heightRatio,
                             appearance =
-                                PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, handover.body),
+                                surfaceAppearance
+                                    ?: PlanetAppearanceSource.appearanceOf(handover.surfaceKind, handover.body),
                         )
                     }
                 }
@@ -1670,6 +2501,147 @@ class SurfaceWorldRig(
                     .getOrNull()
         }
         return ambientGroundAlbedo
+    }
+
+    /**
+     * 每 2 s 打一行 `T3-FRAME` 读数（P3 的槽位门控判据）。
+     *
+     * ## 为什么这条读数在产品路径里常开
+     *
+     * 槽位 64 是先验值、96 是目标值（`TileBudget.SLOT_CAPACITY_TARGET` 的注释），
+     * "能不能放开"只能由**实测帧时**回答。这一行把三件事放在一起：
+     * 当前槽位（几何容量）、帧间隔分位（掉不掉帧）、地形 tick 分位（主线程里地形吃了多少）。
+     *
+     * 判据（写死在这里，避免下次重新解释）：
+     * - `tick p95` < 8 ms：还可以继续加槽；
+     * - `tick p95` ≥ 16 ms：整帧被地形吃掉一半，**不许**再加槽（先降每帧上传上限）。
+     *
+     * ## 分位怎么算
+     *
+     * 直接对 [FRAME_SAMPLE_CAPACITY] 个样本排序取 p50 / p95，不维护滑窗直方图：
+     * 120 个 double 排序约 10 µs，2 s 一次，可以忽略。
+     *
+     * @param eyeAboveGroundM 眼离地高度（米，只进日志，用来分辨"贴地"与"半空"两种负载）
+     * @param residentChunks 在画块数（与槽位一起读，才知道槽位是不是真的用满了）
+     * @param wantedChunks 计划块数
+     */
+    private fun logFrameReadoutOnce(eyeAboveGroundM: Double, residentChunks: Int, wantedChunks: Int) {
+        val now = System.nanoTime()
+        if (now - lastFrameLogNanos < CLOUD_READOUT_INTERVAL_NANOS) return
+        lastFrameLogNanos = now
+        if (frameSampleCount <= 0) return
+        val stats = frameStats()
+        Log.i(
+            TAG_SURFACE_WORLD,
+            "T3-FRAME 样本=${stats.sampleCount} 帧间隔=(${"%.1f".format(stats.intervalP50Ms)}/${
+                "%.1f".format(stats.intervalP95Ms)
+            })ms 地形tick=(${"%.1f".format(stats.tickP50Ms)}/${"%.1f".format(stats.tickP95Ms)})ms " +
+                "槽位=${stats.slotCapacity} 在画=$residentChunks/计划=$wantedChunks " +
+                "眼高=${"%.1f".format(eyeAboveGroundM)}m",
+        )
+    }
+
+    /**
+     * 一帧耗时读数（`T3-FRAME` 日志与 `surface world` 回执共用）。
+     *
+     * @param sampleCount 窗口内样本数
+     * @param intervalP50Ms 帧间隔 p50（毫秒）：越小越顺
+     * @param intervalP95Ms 帧间隔 p95（毫秒）：掉帧时这一项先炸
+     * @param tickP50Ms 地形 tick p50（毫秒）
+     * @param tickP95Ms 地形 tick p95（毫秒）：槽位能不能放开看这一项
+     * @param slotCapacity 本 rig 的槽位数（几何叶子上限）
+     */
+    private data class FrameStats(
+        val sampleCount: Int,
+        val intervalP50Ms: Double,
+        val intervalP95Ms: Double,
+        val tickP50Ms: Double,
+        val tickP95Ms: Double,
+        val slotCapacity: Int,
+    )
+
+    /** 按当前环形缓冲算一次分位（样本为空时返回全 0，槽位仍如实给出）。 */
+    private fun frameStats(): FrameStats {
+        val slots = terrainRig?.slotCapacityValue() ?: 0
+        if (frameSampleCount <= 0) {
+            return FrameStats(0, 0.0, 0.0, 0.0, 0.0, slots)
+        }
+        val frames = DoubleArray(frameSampleCount) { frameIntervalMs[it] }
+        val ticks = DoubleArray(frameSampleCount) { terrainTickMs[it] }
+        frames.sort()
+        ticks.sort()
+        fun p50(values: DoubleArray): Double = values[(values.size * 50) / 100]
+        fun p95(values: DoubleArray): Double = values[minOf(values.size - 1, (values.size * 95) / 100)]
+        return FrameStats(
+            sampleCount = frameSampleCount,
+            intervalP50Ms = p50(frames),
+            intervalP95Ms = p95(frames),
+            tickP50Ms = p50(ticks),
+            tickP95Ms = p95(ticks),
+            slotCapacity = slots,
+        )
+    }
+
+    /** `surface world` 回执里的帧时片段（`T3-FRAME` 的同一份数）。 */
+    fun frameReadout(): String {
+        val stats = frameStats()
+        if (stats.sampleCount <= 0) return "帧=无样本 槽位=${stats.slotCapacity}"
+        return "帧=(${"%.1f".format(stats.intervalP50Ms)}/${"%.1f".format(stats.intervalP95Ms)})ms " +
+            "地形tick=(${"%.1f".format(stats.tickP50Ms)}/${"%.1f".format(stats.tickP95Ms)})ms 槽位=${stats.slotCapacity}"
+    }
+
+    /**
+     * 记一帧样本（[FRAME_SAMPLE_CAPACITY] 环形缓冲）。
+     *
+     * `deltaSeconds` 非有限或 ≤ 0 时记 0：一帧坏数不该把 p95 拉飞。
+     * 地形 tick 耗时是墙钟（`System.nanoTime()`），含计划、调度与 `replaceWithMeshModel`。
+     *
+     * @param deltaSeconds 距上一帧的秒数
+     * @param tickWallClockMs 本帧地形 tick 的墙钟耗时（毫秒）
+     */
+    private fun recordFrameSample(deltaSeconds: Double, tickWallClockMs: Double) {
+        val intervalMs = if (deltaSeconds.isFinite() && deltaSeconds > 0.0) deltaSeconds * 1000.0 else 0.0
+        frameIntervalMs[frameSampleCursor] = intervalMs
+        terrainTickMs[frameSampleCursor] = if (tickWallClockMs.isFinite()) tickWallClockMs else 0.0
+        frameSampleCursor = (frameSampleCursor + 1) % FRAME_SAMPLE_CAPACITY
+        if (frameSampleCount < FRAME_SAMPLE_CAPACITY) frameSampleCount++
+    }
+
+    /**
+     * 每 2 s 打一行 `T3-CLOUD` 读数（`docs/design/tellux-visual-alignment.md` §8 的日志判据）。
+     *
+     * 写这一行的理由：云的观感全由**喂进端口的数字**决定（云量、演化时间、太阳/环境散射色、
+     * 渐变两端），而"开关是开的"不能证明这些数是对的 —— 材质加载失败会静默降级，
+     * 云量算错会画成另一片天。这一行把"这一帧实际合成用的参数"与截图绑在一起，
+     * 事后不用重跑就能对上号。
+     *
+     * 层数取 [CloudLayerSpec.DEFAULT_LAYERS]，步数取 [CloudDomeGpuSteps]（着色器
+     * `cloudDome.glsl` 的 `CD_LOW_STEPS` / `CD_MID_STEPS` / `CD_HIGH_STEPS` 在 Kotlin 侧的唯一副本，
+     * 由 `CloudDomeShaderParityTest` 逐项比对，改一边不改另一边会红）。
+     *
+     * @param params 本帧真的写进合成天空端口的云参数
+     * @param look 本帧的天空观感（取地平线淡色与天顶份额做两端读数）
+     */
+    private fun logCloudReadoutOnce(params: CloudDomeParams, look: GroundSkyLook) {
+        val now = System.nanoTime()
+        if (now - lastCloudLogNanos < CLOUD_READOUT_INTERVAL_NANOS) return
+        lastCloudLogNanos = now
+        val sky = SurfaceSkyDomeParams.of(params, look.clearHorizon, look.zenithShares)
+        Log.i(
+            TAG_SURFACE_WORLD,
+            "T3-CLOUD 层=${CloudLayerSpec.DEFAULT_LAYERS.size} 步=${CloudDomeGpuSteps.readout} " +
+                "覆盖=${"%.2f".format(params.coverage)} 演化=${"%.1f".format(params.timeSec)}s" +
+                (if (DebugSwitches.cloudEvolutionFrozen) "（冻结）" else " ") +
+                "眼高=${"%.0f".format(params.eyeAltitudeM)}m " +
+                "日照色=(${"%.2f".format(params.sunLight.x)}, ${"%.2f".format(params.sunLight.y)}, " +
+                "${"%.2f".format(params.sunLight.z)}) " +
+                "环境色=(${"%.2f".format(params.ambientLight.x)}, ${"%.2f".format(params.ambientLight.y)}, " +
+                "${"%.2f".format(params.ambientLight.z)}) " +
+                "地平淡=(${"%.3f".format(sky.horizonSky.red)}, ${"%.3f".format(sky.horizonSky.green)}, " +
+                "${"%.3f".format(sky.horizonSky.blue)}) " +
+                "天顶淡=(${"%.3f".format(sky.zenithSky.red)}, ${"%.3f".format(sky.zenithSky.green)}, " +
+                "${"%.3f".format(sky.zenithSky.blue)}) 合成=GPU",
+        )
     }
 
     /**

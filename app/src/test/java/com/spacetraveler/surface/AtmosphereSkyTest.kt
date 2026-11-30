@@ -1,7 +1,9 @@
 package com.spacetraveler.surface
 
+import com.pico.spatial.core.math.Color4
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.platform.toVec3
 import java.io.File
 import kotlin.math.PI
@@ -176,8 +178,131 @@ class AtmosphereSkyTest {
     }
 
     @Test
-    fun `glsl里的天空常量必须与Kotlin侧同值`() {
-        assertTrue("找不到着色器源文件：${shaderFile.absolutePath}", shaderFile.isFile)
+    fun `地球的天顶份额必须偏蓝_亮度锚仍是天顶份额`() {
+        val shares = AtmosphereSky.zenithShares(hasAtmosphere = true, profile = AtmosphereProfile.EARTH)
+        assertTrue(
+            "天顶份额必须按 R<G<B 递增（实测 ${shares.red}, ${shares.green}, ${shares.blue}）；" +
+                "否则天顶还是'地平线同色相压暗'",
+            shares.red < shares.green && shares.green < shares.blue,
+        )
+        assertTrue(
+            "天顶蓝份额必须明显高于红（实测 B/R=${shares.blue / shares.red}）；" +
+                "这个比值就是落地抬头看到的'天顶更蓝'",
+            shares.blue >= shares.red * 2.5f,
+        )
+        // 2026-11-29：亮度锚是"想要多暗"，但**任何通道都不许贴近 1.0**——份额 1.0 意味着
+        // 该通道从地平线到天顶完全不下降，天空会读成一块饱和蔚蓝（地球的蓝就是这一条）。
+        // 所以两条同时判：① 单通道不超过 [ZENITH_SHARE_CEILING]；② 亮度仍在"明显比地平线暗"
+        // 的区间里（0.30–0.55），不能因为上限把天顶压成黑。
+        val luminance = luminanceOf(shares)
+        val peak = maxOf(shares.red, shares.green, shares.blue)
+        assertTrue(
+            "天顶单通道份额必须留余量（实测峰值 $peak，上限 ${AtmosphereSky.ZENITH_SHARE_CEILING}）；" +
+                "到 1.0 的通道不会随仰角变深，天空会是一块饱和蔚蓝",
+            peak <= AtmosphereSky.ZENITH_SHARE_CEILING.toFloat() + 1e-4f,
+        )
+        assertTrue(
+            "天顶**亮度**份额必须在 0.30–0.55 之间（实测 $luminance）：" +
+                "高于 0.55 天顶不够深，低于 0.30 天顶会读出黄昏",
+            luminance <= AtmosphereSky.ZENITH_BRIGHTNESS_SHARE.toFloat() + 2e-3f && luminance >= 0.30f,
+        )
+        // 蓝通道必须真的能变深：这是"更深一些"的可断言形态（单通道余量 ≥ 15%）
+        assertTrue(
+            "天顶蓝份额必须给地平线留出至少 15% 的下降空间（实测蓝份额 ${shares.blue}）",
+            shares.blue <= 0.85f,
+        )
+    }
+
+    @Test
+    fun `火星天顶份额必须接近中性_尘埃主导不该出现地球蓝`() {
+        // 火星的 τMie=0.90 远大于 Rayleigh ⇒ 散射效率三通道几乎相等。
+        // 这一条挡住"把地球的深蓝天顶套到火星上"（火星天空是奶油色，不是蓝的）。
+        val shares = AtmosphereSky.zenithShares(hasAtmosphere = true, profile = AtmosphereProfile.MARS)
+        val spread = maxOf(shares.red, shares.green, shares.blue) - minOf(shares.red, shares.green, shares.blue)
+        assertTrue("火星天顶份额三通道差必须接近 0（实测 $spread）", spread < 0.03f)
+        // 火星的 Mie 主导 ⇒ 三通道几乎相等 ⇒ 不撞上限，亮度应逐值锚在常量上
+        assertEquals(AtmosphereSky.ZENITH_BRIGHTNESS_SHARE.toFloat(), luminanceOf(shares), 2e-3f)
+    }
+
+    @Test
+    fun `无大气或缺剖面时天顶份额逐值退回旧标量`() {
+        // 真空里没有散射，不该出现蓝色天顶；旧调用点（profile 默认 null）也必须逐值不变。
+        val uniform = AtmosphereSky.uniformZenithShares()
+        assertEquals(AtmosphereSky.ZENITH_BRIGHTNESS_SHARE.toFloat(), uniform.red, 1e-9f)
+        assertEquals("无大气档", uniform, AtmosphereSky.zenithShares(hasAtmosphere = false, profile = AtmosphereProfile.EARTH))
+        assertEquals("缺剖面", uniform, AtmosphereSky.zenithShares(hasAtmosphere = true, profile = null))
+        assertEquals("无大气剖面", uniform, AtmosphereSky.zenithShares(hasAtmosphere = true, profile = AtmosphereProfile.AIRLESS))
+    }
+
+    @Test
+    fun `逐通道份额在地平线处三通道都是1_天顶落到份额`() {
+        val shares = AtmosphereSky.zenithShares(hasAtmosphere = true, profile = AtmosphereProfile.EARTH)
+        val horizon = AtmosphereSky.shareAt(0.0, shares)
+        assertEquals(1f, horizon.red, 1e-6f)
+        assertEquals(1f, horizon.green, 1e-6f)
+        assertEquals(1f, horizon.blue, 1e-6f)
+        val zenith = AtmosphereSky.shareAt(PI / 2, shares)
+        assertEquals(shares.red, zenith.red, 1e-6f)
+        assertEquals(shares.green, zenith.green, 1e-6f)
+        assertEquals(shares.blue, zenith.blue, 1e-6f)
+        // 统一份额下必须与旧的标量曲线逐值相同（旧锁与旧调用点靠这一条兼容）
+        assertEquals(
+            AtmosphereSky.brightnessShare(Math.toRadians(6.0)),
+            AtmosphereSky.shareAt(Math.toRadians(6.0), AtmosphereSky.uniformZenithShares()).red,
+            1e-6f,
+        )
+    }
+
+    @Test
+    fun `地球白昼天顶必须比地平线更蓝_按B比R量而不是亮度`() {
+        // 判据用 B/R（色度）而不是 B−R（亮度差）：天顶整体暗五倍，绝对差必然更小，
+        // 而"更蓝"这件事在色度上是恒定的。屏幕采样同一条口径（见修改报告 §4）。
+        val shares = AtmosphereSky.zenithShares(hasAtmosphere = true, profile = AtmosphereProfile.EARTH)
+        val zenith = AtmosphereSky.DAY_SKY.modulate(shares)
+        val horizonRatio = AtmosphereSky.DAY_SKY.blue / AtmosphereSky.DAY_SKY.red
+        val zenithRatio = zenith.blue / zenith.red
+        assertTrue(
+            "天顶 B/R（${zenithRatio}）必须明显高于地平线（${horizonRatio}）",
+            zenithRatio >= horizonRatio * 1.5f,
+        )
+    }
+
+    @Test
+    fun `穹顶顶点色必须逐通道烘焙_地平线处三通道都是1`() {
+        val shares = AtmosphereSky.zenithShares(hasAtmosphere = true, profile = AtmosphereProfile.EARTH)
+        val model = com.spacetraveler.surface.adapter.atmosphereDomeMeshModel(980f, shares)
+        val colors = model.colors ?: error("穹顶模型必须带顶点色")
+        assertEquals(model.positions.size, colors.size)
+        // 天顶（ENU +Z）与地平线（+Z 分量 0）各取一个顶点，整条 Color4 比对
+        // （不读字段名：相等即"三通道都对"）
+        val zenithColor = Color4(shares.red, shares.green, shares.blue, 1f)
+        val horizonColor = Color4(1f, 1f, 1f, 1f)
+        // 天顶顶点要按**最大 z** 找，不能按"z > 0.99r"找第一个：仰角剖分是 3.75°/段，
+        // 第一个越过 0.99r 的顶点在 86.25°，渐变带宽改成 90° 后它的份额还没到天顶值
+        // （2026-11-28 实测差 0.013）。按最大值取，才与"天顶"这个词对得上。
+        val zenithIndex = model.positions.indices.maxByOrNull { model.positions[it].z }
+        var horizonChecked = false
+        val radius = 980f
+        for (index in model.positions.indices) {
+            val position = model.positions[index]
+            if (index == zenithIndex) {
+                assertEquals("天顶顶点色必须是逐通道份额（不是三通道相同的标量）", zenithColor, colors[index])
+            }
+            if (!horizonChecked && kotlin.math.abs(position.z) < radius * 1e-4f) {
+                horizonChecked = true
+                assertEquals("地平线顶点色三通道都必须是 1（与雾色无缝）", horizonColor, colors[index])
+            }
+        }
+        assertTrue("必须存在天顶顶点（+Z）", zenithIndex != null)
+        assertTrue("必须存在地平线顶点（z=0）", horizonChecked)
+    }
+
+    /** Rec.709 亮度：与 `SkyOptics.luminanceOf` / 环境光同一组权重。 */
+    private fun luminanceOf(color: com.spacetraveler.math.LinearRgb): Float =
+        0.2126f * color.red + 0.7152f * color.green + 0.0722f * color.blue
+
+    @Test
+    fun `glsl里的天空常量必须与Kotlin侧同值`() {        assertTrue("找不到着色器源文件：${shaderFile.absolutePath}", shaderFile.isFile)
         val source = shaderFile.readText()
         val day = parseVec3(source, "TC_SKY_DAY")
         assertEquals(AtmosphereSky.DAY_SKY.red, day[0], 1e-4f)

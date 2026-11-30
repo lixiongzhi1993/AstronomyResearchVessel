@@ -331,13 +331,17 @@ class SurfaceContactTest {
     }
 
     @Test
-    fun `飞行地板在地球的 T3 接管高度之上_五米才落在 T3 里`() {
-        // 为什么飞行模式是 100 m 而不是 5 m（设计依据，见 changes/2026-11-19-...）：
-        // 地球上 canUseTerrainBand 的判据是 1.2·√(2Rh+h²) ≤ 40 km ⇒ h ≤ 87.2 m。
-        // 100 m 已经进不了 T3（窗外是 T2 曲壳带），而降落模式的 5 m 才落在 T3 的真几何里。
+    fun `飞行地板与降落高度都落在 T3 真几何带内`() {
+        // **2026-11-30 口径变了**（`GROUND_DRAW_CEILING_M` 40 → 100 km）：
+        // 地球 `canUseTerrainBand` 的判据 `1.2·√(2Rh+h²) ≤ 上限` 反解出的接管高度
+        // 从 87.2 m 抬到 545 m，于是 **100 m 的飞行地板也进了 T3**。
+        //
+        // 这条改变是有意的（用户要求"丙方案治本"）：旧版在地板上飞时窗外是 T2 画的，
+        // 现在是真的地形。旧断言（"地板必须高于接管高度"）锁的是 87 m 时代的**副产物**，
+        // 不是设计目的 —— 设计目的只有一条：飞行模式不该贴到 5 m。
         val flightFloor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
-        assertFalse(
-            "飞行地板必须高于 T3 接管高度（地球 $flightFloor m 不该进 T3）",
+        assertTrue(
+            "飞行地板 $flightFloor m 应落在 T3 真几何带内（地球接管高度 545 m）",
             SurfaceDrawDistance.canUseTerrainBand(earth.radiusM, flightFloor),
         )
         assertTrue(
@@ -346,6 +350,10 @@ class SurfaceContactTest {
                 earth.radiusM,
                 SurfaceContact.LANDING_HOVER_ALTITUDE_M,
             ),
+        )
+        assertTrue(
+            "飞行地板必须仍然高于降落悬停高度（两种模式的分界不能翻）",
+            flightFloor > SurfaceContact.LANDING_HOVER_ALTITUDE_M,
         )
     }
 

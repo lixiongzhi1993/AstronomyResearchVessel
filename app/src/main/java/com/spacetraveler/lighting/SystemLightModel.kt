@@ -1,5 +1,6 @@
 package com.spacetraveler.lighting
 
+import com.spacetraveler.universe.SunAngularSize
 import com.spacetraveler.universe.kelvinToRgb
 import kotlin.math.max
 
@@ -96,6 +97,11 @@ object SystemLightModel {
      * 舱内光的"自适应"与"补光"都按这个角走：它同时是"恒星在窗里有多大"和
      * "人眼被照到什么程度"的同一个量，一处算清，两处共用（BUG-0057 的老账）。
      *
+     * 2026-11-28（V7）：公式搬到 [`SunAngularSize`]（三带唯一的角径来源），这里只做
+     * "太阳半径 → AU"的换算与委托。**由 `atan` 改成 `asin`**：球体的视半角是
+     * `asin(R/d)`（切点几何），两者在 `R/d ≤ 0.01` 时差 < 1e-4%（1 AU、10 AU 都一样），
+     * 只在贴脸（`d` 接近 `R`）时拉开 —— `2R` 处 atan 给 26.6°、asin 给 30°。
+     *
      * @param radiusSolar 中心天体半径（太阳半径）；非正 / 非有限 → 0（当作点光源）
      * @param distanceAu 船到中心天体的距离（AU）；非正 / 非有限 → 0
      * @return 视半角（度，0–90）
@@ -105,7 +111,7 @@ object SystemLightModel {
         if (!distanceAu.isFinite() || distanceAu <= 0.0) return 0f
         val ratio = radiusSolar * AU_PER_SOLAR_RADIUS / distanceAu
         if (!ratio.isFinite()) return 0f
-        return Math.toDegrees(kotlin.math.atan(ratio)).toFloat().coerceIn(0f, 90f)
+        return SunAngularSize.halfAngleDegreesOfRatio(ratio)
     }
 
     /**

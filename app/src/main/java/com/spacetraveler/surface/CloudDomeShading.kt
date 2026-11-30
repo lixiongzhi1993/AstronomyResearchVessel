@@ -117,12 +117,148 @@ object CloudDomeShading {
     private const val CLEAR_SKY_GATE: Double = 0.005
 
     /**
+     * 远云带**覆盖度**过渡的密度尺度（[CloudField.Sampler.proxyDensity] 的返回值，0–1）。
+     *
+     * 为什么不继续用 [CLEAR_SKY_GATE] 那种"过门槛就整格满值"的判据（2026-11-28 整改）：
+     * 贴地平视时视线在云带里走 30–300 km，`compositeVolumeInto` 的不透明度**在云带内部恒饱和**
+     * （实测同一行 128 个方位里 0.72–0.83，封顶后全是 0.36），而云带边缘只要有一点密度就饱和。
+     * 于是"不透明度"退化成一个 0/封顶 的二值判据，边界恰好落在**顶点格**上 ——
+     * 屏幕上是 2.8° × 0.45° 的方块台阶（用户 2026-11-28 截图）。
+     *
+     * 现在把边界交给连续量：`presence = smoothstep(0, 0.45, proxyDensity 的面积平均)`。
+     * 0.45 的取法：云带**内部**的代理密度实测 0.6–1.0（presence ≥ 0.96，带内不透明度不变），
+     * 云带**边缘**实测 0 → 0.18 → 0.4 → 0.6 跨 1–2 格（presence 0 → 0.35 → 0.96），
+     * 相邻顶点因此不再跳变，插值后是一条约一格宽的柔和过渡。
+     * 不再提高（≥0.6）：斜视时中等密度的薄云会被整体压淡，远云带重新变回"地平线薄纱"。
+     */
+    private const val PRESENCE_FADE_DENSITY: Double = 0.45
+
+    /**
+     * 覆盖度面积平均的 4 个对角子样本（单位：**半格**）。
+     *
+     * (±1, ±1) 覆盖横竖各 **一格**（半格 × 2 = 一格）—— 这就是 BUG-0156 根因 B 用过的
+     * "顶点色取角足迹内面积平均"，只是这次平均的是**覆盖度**而不是云密度：
+     * 远云带的形状信息只剩"这一格有几成是云"，点采样再加二值化就是台阶。
+     * 取一格而不是半格（2026-11-28 实测）：半格足迹下相邻顶点仍有 0.34 的一步跳变，
+     * 一格足迹把它摊到 1–2 格宽，代价只有 4 次代理噪声（无步进）。
+     */
+    private val PRESENCE_SAMPLE_OFFSETS: Array<Pair<Double, Double>> =
+        arrayOf(
+            -1.0 to -1.0,
+            1.0 to -1.0,
+            -1.0 to 1.0,
+            1.0 to 1.0,
+        )
+
+    /**
      * 可用的最小仰角正弦。
      *
-     * 0.05 ≈ 2.9°：低于它时 [CloudLayer.CLOUD_ELEVATION_LOW_RAD]（8°）的包络已经是 0，
+     * 0.02 ≈ 1.15°：低于它时 [ElevationBand.FAR_BAND] 的包络（下沿 1.2°）已经是 0，
      * 且斜距趋无穷（`1/sin` 发散）。提前返回比让除法去碰 1e-9 更安全。
+     *
+     * 2026-11-28 从 0.05（2.9°）降下来：远云带的下沿移到了 1.2°，
+     * 旧的 2.9° 会把 1.2°–2.9° 整段挡在门外（远云带等于没开）。足迹另有
+     * [MAX_FOOTPRINT_M] 兜底，所以这里不需要再靠抬高门槛来防发散。
      */
-    private const val MIN_SIN_ELEVATION: Double = 0.05
+    private const val MIN_SIN_ELEVATION: Double = 0.02
+
+    /**
+     * 远云带（[ElevationBand.FAR_BAND]）在地平线处的**不透明度上限**。
+     *
+     * 为什么必须有上限：贴地平视时视线在 2–13 km 的云带里走 30–300 km，
+     * [MARCH_STEPS] 步积分必然吃满（α → 1）。而这条路径上 haze 传的是 0
+     * （见 [sample] 的 `hazeRed` 注释），没有空气透视把云拉回天空色 ——
+     * 2026-11-22 实测只降门槛不做封顶的后果是**整片天空变成一面白墙**
+     * （A/B 截图差 49.8%、天空带亮度 83→175、方差 3–10 ⇒ 没有云斑）。
+     *
+     * 0.36 的量级依据：一层均匀 36% 的白纱 ≈ 远处层积云的观感（云底被
+     * 散射+空气透视洗淡），同时仍看得出"比天空亮一档"。
+     * 这个数**只有落机判据**能定：0–8° 条带的 alpha p50 要落在 [0.15, 0.55]、
+     * 饱和像素（≥0.98）占比 < 1%。改它只需改这一个数。
+     */
+    internal const val FAR_OPACITY_CAP_FLOOR: Double = 0.36
+
+    /**
+     * 不透明度上限爬到 1.0（= 不再封顶）的仰角：24°。
+     *
+     * 24° 与旧的 [CloudLayer.CLOUD_ELEVATION_HIGH_RAD]（22°）同档：
+     * 从这里往上，"远云带"已经不需要特殊对待 —— 视线在云带里的长度与中高天一样，
+     * 云该多实就多实。上下两端（3° / 24°）都连续，因此封顶曲线可以单独调而不会
+     * 在某个仰角上突然"放宽"。
+     */
+    internal val FAR_OPACITY_CAP_FULL_RAD: Double = Math.toRadians(24.0)
+
+    /**
+     * 穹顶底图的不透明度份额从 1.0 退到 `nearShare` 的过渡带（6° → 12°）。
+     *
+     * 为什么份额必须随仰角变（P1 的前提，不是 P4 的可选优化）：
+     * 中高天的云由**粒子层**承担细节，底图只留 0.2 的"阴天底盘"
+     * （`SurfaceBandAssembly.CLOUD_DOME_BASE_ALPHA_SHARE`）；但地平线附近**没有粒子**
+     * （[ElevationBand.NEAR_BAND] 从 8° 起），远云带全靠底图。
+     * 用同一个 0.2 去乘远云带 ⇒ 0.36 × 0.2 = 0.07，屏上几乎看不见，
+     * 等于"开了门但没有云"。所以远带份额必须是 1.0。
+     *
+     * 6° 而不是 8°：粒子的下沿是 8°，过渡带要压在它下面开始，
+     * 到 12° 时粒子已经铺满、底图可以彻底退回底盘 —— 中间不会出现"两层都不画"的空档。
+     */
+    internal val NEAR_SKY_FADE_LOW_RAD: Double = Math.toRadians(6.0)
+
+    /** 份额过渡带的另一端（12°）：从这里往上底图只承担 `nearShare`。 */
+    internal val NEAR_SKY_FADE_HIGH_RAD: Double = Math.toRadians(12.0)
+
+    /**
+     * 远云带的不透明度上限，作为仰角的函数（单调不减，[FAR_OPACITY_CAP_FLOOR] → 1）。
+     *
+     * @param elevationRad 仰角（弧度，地平线以上为正）
+     * @return 上限（0–1）；仰角 ≥ [FAR_OPACITY_CAP_FULL_RAD] 时为 1.0（不封顶）
+     */
+    internal fun farBandOpacityCap(elevationRad: Double): Double =
+        FAR_OPACITY_CAP_FLOOR +
+            (1.0 - FAR_OPACITY_CAP_FLOOR) *
+            smoothstep(ElevationBand.FAR_BAND.fullRad, FAR_OPACITY_CAP_FULL_RAD, elevationRad)
+
+    /**
+     * 穹顶底图在某仰角上的**不透明度份额**：地平线侧 1.0，中高天退到 `nearShare`。
+     *
+     * @param elevationRad 仰角（弧度）
+     * @param nearShare 中高天底图的份额（生产值 0.2，见
+     *   `SurfaceBandAssembly.CLOUD_DOME_BASE_ALPHA_SHARE`）
+     * @return [nearShare, 1.0]；ε ≤ 6° 恒为 1.0，ε ≥ 12° 恒为 `nearShare`
+     */
+    internal fun domeAlphaShare(elevationRad: Double, nearShare: Double): Double =
+        nearShare +
+            (1.0 - nearShare) *
+            (1.0 - smoothstep(NEAR_SKY_FADE_LOW_RAD, NEAR_SKY_FADE_HIGH_RAD, elevationRad))
+
+    /**
+     * 仰角开门的两档（P1，2026-11-28）。
+     *
+     * 同一份云场要被两层用：穹顶底图负责「远」，云团粒子负责「近 / 中」。
+     *
+     * | 档 | 下沿 → 满 | 封顶 alpha | 谁用 |
+     * | --- | --- | --- | --- |
+     * | [FAR_BAND] | 1.2° → 3.0° | 是（[FAR_OPACITY_CAP_FLOOR] 起） | 穹顶顶点色 |
+     * | [NEAR_BAND] | 8° → 22° | 否 | 云团粒子的候选方向 |
+     *
+     * 为什么远带要「先开门 + 再封顶」，两件事缺一不可（2026-11-22 的实测教训）：
+     * 只降门槛不做封顶 ⇒ 整片天空变白墙；只封顶不降门槛 ⇒ 地平线仍是空的，
+     * 「云太近、天空太远」没解决。
+     *
+     * @property lowRad 包络下沿（弧度）：低于它完全不画
+     * @property fullRad 包络满值（弧度）：高于它包络 = 1
+     * @property capsOpacity 是否把不透明度封在 [farBandOpacityCap]
+     */
+    enum class ElevationBand(
+        val lowRad: Double,
+        val fullRad: Double,
+        val capsOpacity: Boolean,
+    ) {
+        /** 远云带：穹顶底图用。地平线附近就开门，靠封顶避免白墙。 */
+        FAR_BAND(Math.toRadians(1.2), Math.toRadians(3.0), capsOpacity = true),
+
+        /** 近 / 中云带：云团粒子用。与 P1 之前的门槛完全一致。 */
+        NEAR_BAND(Math.toRadians(8.0), Math.toRadians(22.0), capsOpacity = false),
+    }
 
     /**
      * 逐顶点复用的中间容器（建穹顶网格时一个顶点调一次，几万次）。
@@ -159,6 +295,11 @@ object CloudDomeShading {
      * @param azimuthRad 方位角（弧度，0 = 北、+π/2 = 东）
      * @param coverage 云量（与 T2 着色器同一个值）
      * @param scratch 复用容器（**必传**）
+     * @param band 仰角开门的档位：穹顶底图传 [ElevationBand.FAR_BAND]，
+     *   云团粒子传 [ElevationBand.NEAR_BAND]（默认，与 P1 之前一致）
+     * @param elevationStepRad 该顶点在**仰角方向**上的格间距（弧度）：远云带做覆盖度面积平均时
+     *   用半格做子样本偏移。默认取经线方向的角足迹（**调用方传真实行距**时更准：
+     *   地平线附近 0.45°、天顶 3.6°，见 `domeVertexElevationRad`）
      * @return `true` = 这个方向有云（[Scratch.opacity] > 0）；`false` = 晴空或地平线以下
      */
     fun sample(
@@ -168,13 +309,15 @@ object CloudDomeShading {
         azimuthRad: Double,
         coverage: Double,
         scratch: Scratch,
+        band: ElevationBand = ElevationBand.NEAR_BAND,
+        elevationStepRad: Double = CloudLayer.DOME_VERTEX_FOOTPRINT_RAD,
     ): Boolean {
         scratch.opacity = 0.0
         scratch.brightness = 1.0
         if (coverage <= 0.0 || !elevationRad.isFinite() || !azimuthRad.isFinite()) return false
         val sinElevation = sin(elevationRad)
         if (sinElevation <= MIN_SIN_ELEVATION) return false
-        val envelope = smoothstep(CloudLayer.CLOUD_ELEVATION_LOW_RAD, CloudLayer.CLOUD_ELEVATION_HIGH_RAD, elevationRad)
+        val envelope = smoothstep(band.lowRad, band.fullRad, elevationRad)
         if (envelope <= 0.0) return false
 
         // 当地 ENU 方向 → 天体坐标系方向（云场只认天体坐标系）
@@ -183,20 +326,33 @@ object CloudDomeShading {
         val dirY = direction.y
         val dirZ = direction.z
 
-        // 晴空早退：先用 1 次面积平均的 `proxyDensity` 判"这个方向有没有云"。
-        // 有它就白白付 5×(1+6)=30 次体积密度（12.5k 顶点 × 30 在模拟器上 20–30 s，
-        // 见 `SurfaceBandAssembly.ensureCloudDome`）。阈值取很小：这条判据只筛掉
-        // **完全晴空**的方向，云斑边缘仍然走完整积分（否则云的轮廓会按代理网格长毛边）。
-        if (sampler.proxyDensity(
-                dirX,
-                dirY,
-                dirZ,
-                CloudLayer.DOME_VERTEX_FOOTPRINT_RAD,
-                coverage,
-            ) <= CLEAR_SKY_GATE
-        ) {
-            return false
-        }
+        // 覆盖度：**远云带**按顶点格面积平均（软边抗锯齿，见 [PRESENCE_FADE_DENSITY]）；
+        // **近带**保持原来的"晴空早退"（先 1 次面积平均的 `proxyDensity` 筛掉完全晴空的方向），
+        // 行为与 P1 之前逐值一致 —— 粒子层的不透明度没有饱和问题，不需要换判据。
+        val presence =
+            if (band.capsOpacity) {
+                footprintPresence(
+                    sampler = sampler,
+                    frame = frame,
+                    elevationRad = elevationRad,
+                    azimuthRad = azimuthRad,
+                    coverage = coverage,
+                    elevationStepRad = elevationStepRad,
+                )
+            } else {
+                if (sampler.proxyDensity(
+                        dirX,
+                        dirY,
+                        dirZ,
+                        CloudLayer.DOME_VERTEX_FOOTPRINT_RAD,
+                        coverage,
+                    ) <= CLEAR_SKY_GATE
+                ) {
+                    return false
+                }
+                1.0
+            }
+        if (presence <= 0.0) return false
 
         // 眼睛在锚点高度（贴地时几米），云带在 2–13 km：这个高度差就是"从地面看云"的全部视差来源。
         // 这里的锚点高度是**地形高**（相对平均球面，盆地里为负），不是眼高：
@@ -208,7 +364,7 @@ object CloudDomeShading {
         val camZ = frame.up.z * groundRadiusM
 
         // 一个顶点在云带中高处的足迹（米）：斜距 × 顶点角间隔
-        val footprintM = vertexFootprintM(elevationRad)
+        val footprintM = vertexFootprintM(elevationRad, sampler.deck)
 
         // 底色 0 + 雾 0：只取"云自己的贡献"，`litColor` 归一化后就是相对亮度。
         // 云影项（`shadow`）在底色为 0 时不影响结果，所以地表方向传当地天顶即可。
@@ -260,10 +416,69 @@ object CloudDomeShading {
                 ((redShare + greenShare + blueShare) / 3.0).coerceIn(0.0, 1.0)
             }
 
-        scratch.opacity = (alpha * envelope).coerceIn(0.0, 1.0)
+        val cappedAlpha =
+            if (band.capsOpacity) {
+                // 远云带：贴地平线时视线在云带里走几十到几百公里，积分必然饱和。
+                // 封顶而不是跳变 —— 曲线随仰角单调升到 1.0（24° 起不封顶）。
+                val cap = farBandOpacityCap(elevationRad)
+                if (alpha < cap) alpha else cap
+            } else {
+                alpha
+            }
+        scratch.opacity = (cappedAlpha * envelope * presence).coerceIn(0.0, 1.0)
         val shaded = Math.pow(normalized, SELF_SHADOW_GAMMA)
         scratch.brightness = SHADED_BRIGHTNESS_SHARE + (1.0 - SHADED_BRIGHTNESS_SHARE) * shaded
         return scratch.opacity > MIN_OPACITY
+    }
+
+    /**
+     * 一个顶点格内的**云覆盖度**（0–1，远云带专用）：软边抗锯齿的唯一入口。
+     *
+     * ## 为什么不能直接用步进的不透明度
+     *
+     * 贴地平视时视线在云带里走 30–300 km，光学厚度极大，`compositeVolumeInto` 的返回值
+     * 在云带内部与"刚有一点云"的边缘**都是饱和的**（2026-11-28 实测：同一行 128 个方位
+     * 里 0.72–0.83，而代理密度已经在 0.18 处）。饱和量没有中间值，任何边界都退化成一格宽的台阶。
+     * 覆盖度是**面积量**：这一格有几成是云。它天然连续，而且正是"顶点色插值能表达"的尺度
+     * （BUG-0156 根因 B 的同一条做法）。
+     *
+     * ## 面积平均
+     *
+     * 取 4 个对角子方向（±0.5 格），把 `smoothstep(0, [PRESENCE_FADE_DENSITY], proxyDensity)`
+     * 求平均 —— 相当于对这个顶点格做 box filter。子样本都走 [CloudField.Sampler.proxyDensity]
+     * （包络面积平均，不含步进），代价 4 次代理噪声，不起体积步进。
+     *
+     * @param elevationRad 顶点仰角（弧度）
+     * @param azimuthRad 顶点方位角（弧度）
+     * @param elevationStepRad 该处的**行距**（弧度）：子样本在仰角方向偏移 ±半步
+     * @return `[0, 1]`；0 = 这一格（含半格邻域）完全没有云
+     */
+    private fun footprintPresence(
+        sampler: CloudField.Sampler,
+        frame: SurfaceFrame,
+        elevationRad: Double,
+        azimuthRad: Double,
+        coverage: Double,
+        elevationStepRad: Double,
+    ): Double {
+        val azimuthHalfStep = 0.5 * CloudLayer.DOME_VERTEX_FOOTPRINT_RAD
+        val elevationHalfStep = 0.5 * elevationStepRad.coerceAtLeast(0.0)
+        var sum = 0.0
+        for (offset in PRESENCE_SAMPLE_OFFSETS) {
+            val subElevation = (elevationRad + offset.first * elevationHalfStep).coerceAtLeast(0.0)
+            val subAzimuth = azimuthRad + offset.second * azimuthHalfStep
+            val sub = frame.directionOf(subElevation, subAzimuth)
+            val density =
+                sampler.proxyDensity(
+                    sub.x,
+                    sub.y,
+                    sub.z,
+                    CloudLayer.DOME_VERTEX_FOOTPRINT_RAD,
+                    coverage,
+                )
+            sum += smoothstep(0.0, PRESENCE_FADE_DENSITY, density)
+        }
+        return sum / PRESENCE_SAMPLE_OFFSETS.size
     }
 
     /**
@@ -274,10 +489,12 @@ object CloudDomeShading {
      * 频带权重靠它决定，反过来会让天顶出斑点、地平线糊成一片。
      *
      * @param elevationRad 仰角（弧度）
+     * @param deck 该天体的云带高度表（默认地球档）。足迹取带中高处的斜距 × 顶点角间隔，
+     *   所以云带抬到 15–25 km 的火星上足迹自然更大一档（频带选择跟着变）
      */
-    fun vertexFootprintM(elevationRad: Double): Double {
+    fun vertexFootprintM(elevationRad: Double, deck: CloudDeck = CloudDeck.EARTH): Double {
         val sinElevation = max(sin(elevationRad), MIN_SIN_ELEVATION)
-        val midAltitudeM = 0.5 * (CloudField.VOLUME_BASE_ALTITUDE_M + CloudField.VOLUME_TOP_ALTITUDE_M)
+        val midAltitudeM = 0.5 * (deck.baseAltitudeM + deck.topAltitudeM)
         return (midAltitudeM / sinElevation * CloudLayer.DOME_VERTEX_FOOTPRINT_RAD)
             .coerceIn(MIN_FOOTPRINT_M, MAX_FOOTPRINT_M)
     }

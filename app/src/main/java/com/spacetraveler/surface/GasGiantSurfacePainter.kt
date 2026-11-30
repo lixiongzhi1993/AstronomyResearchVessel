@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.atmosphere.DeepAtmosphereProfile
+import com.spacetraveler.atmosphere.GasGiantDescent
 import com.spacetraveler.atmosphere.GasGiantSeaSkin
 import com.spacetraveler.atmosphere.LocalEnu
 import com.spacetraveler.celestial.noise.ValueNoise3
@@ -57,11 +58,11 @@ class GasGiantSurfacePainter(
     /** 半径直接取 [BodyScale]：这里已经是**流体层顶**（10 bar）半径，不是名义 1 bar 半径。 */
     override val radiusM: Double get() = body.radiusM
 
-    /** 光谱海 / 云墙 / 云团格子的唯一配方（与 GPU 窗面同一份色板）。 */
-    private val skin: GasGiantSeaSkin = GasGiantSeaSkin.of(body.seed)
-
-    /** 深度轴：只用来做诊断读数（1 bar 高程、标高）。 */
+    /** 深度轴：1 bar 高程与标高，同时也是 [GasGiantDescent] 的唯一输入。 */
     private val atmosphere: DeepAtmosphereProfile = DeepAtmosphereProfile.forPlanet(kind)
+
+    /** 光谱海 / 云墙 / 云团格子 + 下降剖面（与 GPU 窗面同一份色板）。 */
+    private val skin: GasGiantSeaSkin = GasGiantSeaSkin.of(body.seed, GasGiantDescent.of(atmosphere))
 
     /** 云墙噪声（与配方同一颗种子；构造一次，热循环里只读）。 */
     private val noise = ValueNoise3(body.seed)
@@ -99,6 +100,7 @@ class GasGiantSurfacePainter(
             rayUp = rayUp,
             distanceM = sample.distanceM,
             eyeAltitudeM = eyeAltitudeM,
+            timeSeconds = sample.timeSeconds,
             out = out,
         )
     }
@@ -112,6 +114,7 @@ class GasGiantSurfacePainter(
      * @param rayY 同上，Y 分量
      * @param rayZ 同上，Z 分量
      * @param out 写入线性 RGB（0–1）；由光栅器负责 `clamp`
+     * @param timeSeconds 天气演化时间（秒）：云墙明暗与云团位置都随它变化
      * @return `true` = 已写入（该像素不透明）；`false` = 保持透明（无大气天体）
      */
     override fun skyColorInto(
@@ -119,6 +122,7 @@ class GasGiantSurfacePainter(
         rayY: Double,
         rayZ: Double,
         out: MutableLinearRgb,
+        timeSeconds: Double,
     ): Boolean {
         if (!body.hasAtmosphere) return false
         val rayBodyX = rayX * toBodyX.x + rayY * toBodyX.y + rayZ * toBodyX.z
@@ -136,6 +140,7 @@ class GasGiantSurfacePainter(
             rayUp = rayUp,
             eyeAltitudeM = eyeAltitudeM,
             noise = noise,
+            timeSeconds = timeSeconds,
             out = out,
         )
         return true

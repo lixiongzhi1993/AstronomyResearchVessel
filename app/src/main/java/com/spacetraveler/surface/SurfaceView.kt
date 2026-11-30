@@ -114,6 +114,15 @@ class SurfaceSample {
     /** 眼睛到命中点的距离（米） */
     var distanceM: Double = 0.0
 
+    /**
+     * 这一帧的**天气演化时间**（秒，单调递增，来自 `System.nanoTime()`）。
+     *
+     * 只有需要时间演化的配方（气巨 / 冰巨的 [com.spacetraveler.atmosphere.GasGiantWeather]）
+     * 会读它；岩质行星不看。由 [SurfaceViewRasterizer.SliceJob] 在**建任务时**写死一次 ——
+     * 分片任务跨多帧，时间必须冻结在"这张图的时刻"，否则片与片之间会断层。
+     */
+    var timeSeconds: Double = 0.0
+
     /** 一次性写入命中几何（光栅器内部用）。 */
     fun setHit(normalX: Double, normalY: Double, normalZ: Double, distanceM: Double) {
         this.normalX = normalX
@@ -207,9 +216,16 @@ interface SurfaceViewPainter {
      * @param rayY 同上，Y 分量
      * @param rayZ 同上，Z 分量
      * @param out 写入线性 RGB（0–1）
+     * @param timeSeconds 天气演化时间（秒）；只有气巨 / 冰巨会读它
      * @return `true` = 已写入（该像素不透明）；`false` = 保持透明
      */
-    fun skyColorInto(rayX: Double, rayY: Double, rayZ: Double, out: MutableLinearRgb): Boolean = false
+    fun skyColorInto(
+        rayX: Double,
+        rayY: Double,
+        rayZ: Double,
+        out: MutableLinearRgb,
+        timeSeconds: Double = 0.0,
+    ): Boolean = false
 
     /**
      * 命中点的表面颜色（**会分配对象**的便利版本）。
@@ -460,6 +476,7 @@ object SurfaceViewRasterizer {
         private val painter: SurfaceViewPainter,
         val widthPx: Int,
         val heightPx: Int,
+        private val timeSeconds: Double = 0.0,
     ) {
         /** 逐像素 ARGB；未完成时只有已渲染过的行有意义。 */
         private val pixels = IntArray(widthPx * heightPx)
@@ -502,6 +519,9 @@ object SurfaceViewRasterizer {
 
         init {
             require(widthPx > 0 && heightPx > 0) { "图像尺寸必须为正：${widthPx}x$heightPx" }
+            // 时间在**建任务时**冻结：分片跨多帧跑，若逐片取当前时刻，
+            // 上半张与下半张会来自不同时刻，云在接缝处断层（贴地低速时尤其明显）。
+            sample.timeSeconds = timeSeconds
             val windowDistanceM = (viewport.centerM - eyeM).length()
             val tooClose = windowDistanceM <= MIN_WINDOW_DISTANCE_M
             val insideBody = !(eyeDistanceM > painter.radiusM)
@@ -673,7 +693,8 @@ object SurfaceViewRasterizer {
         painter: SurfaceViewPainter,
         widthPx: Int,
         heightPx: Int,
-    ): SliceJob = SliceJob(eyeM, viewport, painter, widthPx, heightPx)
+        timeSeconds: Double = 0.0,
+    ): SliceJob = SliceJob(eyeM, viewport, painter, widthPx, heightPx, timeSeconds)
 
     /**
      * 光栅化一张窗面图像。
@@ -696,10 +717,11 @@ object SurfaceViewRasterizer {
         painter: SurfaceViewPainter,
         widthPx: Int,
         heightPx: Int,
+        timeSeconds: Double = 0.0,
     ): SurfaceViewImage {
         // 一次性渲染 = 把分片任务跑到完再收尾。分帧推进走 `newJob`（见 `SliceJob`），
         // 两条路径共用同一份主循环，行为与实际出图逐位一致。
-        val job = newJob(eyeM, viewport, painter, widthPx, heightPx)
+        val job = newJob(eyeM, viewport, painter, widthPx, heightPx, timeSeconds)
         while (!job.isComplete) {
             job.renderNextSlice()
         }
@@ -776,7 +798,7 @@ object SurfaceViewRasterizer {
             )
         if (!hit) {
             // 地平线以上：有大气的天体填大气渐变，其余保持透明（让背景星空透出）
-            if (!painter.skyColorInto(rayX, rayY, rayZ, color)) return SAMPLE_TRANSPARENT
+            if (!painter.skyColorInto(rayX, rayY, rayZ, color, sample.timeSeconds)) return SAMPLE_TRANSPARENT
             color.clamp()
             return SAMPLE_SKY
         }

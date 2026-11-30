@@ -191,6 +191,7 @@ python tools/tripo3d/tripo.py generate ... --no-view        # 批量/脚本里�
 | **重新画一套涂装** | `models/texture`（`tripo.py retexture`）+ 本地 `regrade_albedo.py` | 整套配色要换（底色/装饰色），手工改图不划算 | ✅ 已跑通（`hull/v15` → `v15_regrade`，20 credits）；**色相必须本地锁，提示词控不住**，见路径 C0R |
 | **在 3D 里手绘涂装 / 贴细线** | 外部绘制软件：SubCraft（当前）/ Blender | 要在曲面上画直线、字标，2D 改图做不到 | ✅ SubCraft 路线已实测，见路径 C0W |
 | **现有模型的小改** | 本地顶点形变 | 起落架收起、天线放倒、去掉凸起 | ✅ 工具已验证（`retract_gear.py`）；**但产出必须人眼验收** |
+| **构造能写死的机械件**（严格角度 / 分色 / 可换图的面板） | **本地程序化** `tools/asset/build_telescope.py` | 目镜必须 90° 朝上、支架灰黑筒身纯白、屏要能换图 —— 提示词改两轮还不对 | ✅ 已验证（2026-11-30 望远镜 v2）；判据见路径 D++ |
 | **纯文本** | `text-to-model` | 没有参考图，只有文字描述 | ⚠️ 接口可用，仅试产过；实测易超面数、对称性差 |
 | **只改面数 / 贴图 / 格式** | `decimate` / `convert` | 不改造型 | ⚠️ 未验证（路径 E） |
 | **已有模型要绑骨 / 加动画** | **本地 Blender 无头脚本** `tools/tripo3d/rig_landing_gear.py` | 机械件收放（起落架这类） | ✅ 已跑通（2026-11-07，`shipland_rigged.glb`）；**Tripo 不做**：`rig-check` 实测 `riggable=false`，`rig` 只支持生物拓扑且没有 `prompt` 字段，`retarget` 只有预设动作 |
@@ -283,6 +284,41 @@ python tools/tripo3d/tripo.py generate --preset starship --item hull --seed 3206
 - 因此：`face_limit` 必须留余量（要 8,000 就给 7,000 起试），质量门里的比例与对称判据
   一条都不能省
 - 若用户同时给了参考图，**优先走路径 A**：图生模型的形体可控性高得多
+
+**2026-11-29 在载具（`vehicle/hover_*`）上补测三条**（P2-20260801，face_limit 7,000）：
+
+| 事实 | 数字 |
+| --- | --- |
+| 单次成本 | 含贴图 **110 credits**，`--no-texture` 只省 10（100） |
+| 面数控制 | 7,030–7,120 面，**都在请求值 7,000 附近**，没有超预算 |
+| 镜像对称 | **都不达标**：顶点镜像吻合 0.8% / 3.0% / 5.5%，俯视镜像 IoU 0.58 / 0.81 / 0.86 |
+| 比例 | 长/宽 1.00 / 1.39 / 1.44（参考 1.95），长/高 1.79 / 3.32 / 2.95（参考 4.36） |
+
+结论：**文本路径给不出"对称 + 比例对"的整机**，提示词里写 `strict bilateral symmetry`、
+`左半是右半的镜像`、把 `asymmetric / one sided / half model` 放进负面词，都只把 IoU 从
+0.58 抬到 0.86。要交付就得**本地切半镜像**（0 额度）：沿 x=0 裁掉一半、保留面数较少的一半、
+把 UV 一起插值后镜像拼回、再按目标长/宽/高非均匀缩放。实测可做到顶点镜像 100%、
+俯视镜像 IoU 0.99，面数落到 5,334。代价：**形体族仍是 AI 给的**，镜像只是消掉不对称。
+
+⚠️ 本地切半会改拓扑（面数、顶点序都变），**必须作为 derived 资产单独登记**，
+不要覆盖原 `text_to_model` 记录，否则 manifest 里的 seed 就与磁盘上的几何对不上了。
+
+### 路径 B 的收尾一步：归位（`align_vehicle.py`）
+
+纯文本 / 图生整机的**朝向与尺度都是随机的**，交付前统一走一个脚本，别在 Editor 里手调：
+
+```powershell
+python tools/tripo3d/align_vehicle.py tools/tripo3d/out/vehicle/<name>/v1.glb `
+    --out tools/tripo3d/out/vehicle/<name>/v2.glb --yaw-source auto --length 4.6 `
+    --asset-id vehicle/<name>/v2 --derived-from vehicle/<name>/v1
+```
+
+- **判机头不靠眼睛**：沿机身轴切片看另一水平轴的跨度 —— 单调递减 ⇒ 该轴是机长、收尖端是尾部；
+  再核对「上表面暗色玻璃质心」落在哪一侧，两判据一致才旋转。
+- 旋转到 **机头 −Z**、+Y 向上、底面 `y=0`、左右前后居中；等比缩放到目标机长。
+- **坑**：旋转角写成 `atan2(−v.x, −v.z)` 会把机头转到 **+Z**（前后颠倒）。正解 `atan2(v.x, −v.z)`
+  （2026-11-29 实测，现已在代码注释里锁住）。
+- 贴图在同一个命令里降到 1024² 并重编码成 JPEG（2048² 一定超预算，降完 1.6 MB → 238 KB）。
 
 ### 路径 C0：只换贴图（最轻、不扣额度，优先试这条）
 
@@ -677,6 +713,60 @@ python tools/tripo3d/retract_gear.py tools/tripo3d/out/starship/hull/v2.glb \
 > 4 骨硬权重 + `gear_retract` / `gear_deploy` 两段 2.0 s 片段，同样是 0 额度、0 Tripo 任务。
 > 两者的区别：`retract_gear.py` 只改顶点（一份静态几何），`rig_landing_gear.py` 改的是骨架与关键帧（一份能播的资产）。
 
+#### 路径 D+：机械关节要"能转"时 —— 拆两件，别绑骨（2026-11-30 已验证）
+
+被问「给个会转的镜筒 / 舱门 / 机械臂，加骨骼绑定」时，先看这条，不要直接开 Blender：
+
+| 事实 | 出处 | 后果 |
+| --- | --- | --- |
+| 机械刚性关节**不许**用骨骼（起落架是单独立例，明写不推广） | ADR-0014 §2.3 | 加骨骼要先开例外 |
+| 写关节 `TransformComponent` **不出画**，只有 `playAnimation` + `setTime` 采样才改姿态 | KB `06-api-surface.md` §7.5（模拟器实测） | 带骨骼的关节只能用"线性片段当角度旋钮" |
+| Tripo 不做绑定（`riggable=false`） | 技能 §「已有模型要绑骨」 | 骨骼路线必须本地装 Blender |
+
+做法：一套几何拆成「固定件 + 转动件」两个 GLB，转动件的原点烘到关节，运行时
+`TransformComponent` 转那一根轴。示例 `tools/tripo3d/split_telescope.py`（望远镜）：
+
+```powershell
+python tools/tripo3d/split_telescope.py tools/tripo3d/out/ship/telescope/v1.glb `
+  --out-dir tools/tripo3d/out/telescope --stem telescope --height 1.60 --radius-limit 0.115 `
+  --asset-id-mount telescope/mount/v1 --asset-id-tube telescope/tube/v1 `
+  --derived-from ship/telescope/v1
+```
+
+它体现了三个可复用的判据，换别的机械件时照抄思路而不是照抄参数：
+
+1. **判转动件的轴**：转动件（镜筒）是绕自身轴线半径近似恒定的回转体 ⇒ 用上半身 PCA 主轴，
+   并**把 Y 分量清零**（寻星镜 / 叉架会带出几度仰角，不清零筒壁会被切出斜口）。
+2. **别用连通块分件**：Tripo 产物合并顶点后仍有几十个连通块，分不出"镜筒"和"支架"。
+3. **镜像面必须过轴线，不能过包围盒中心**：按包围盒切会切在筒壁侧面（实测 764 / 7,059 面、
+   转动件判据零命中）。
+
+**关节区间要量不要猜**：逐 10° 用射线奇偶判据（两个不共线方向都判"在内"才算）查转动件
+有没有扎进固定件；v1（Tripo 版）实测 −70°…+70° 安全、+80° 起尾部扫进立柱、−80° 起前端扫到三脚架；
+v2（程序化版，见下）实测 −40°…+70°。
+
+#### 路径 D++：构造语义能写死时，直接程序化建，别生成（2026-11-30 望远镜 v2）
+
+被要求「造型要专业 + 某个零件必须朝某个方向 + 分色 + 加一块能换图的屏」时，先判断这几条
+**是不是能写成常量**。能写，就不要再调提示词：
+
+| 信号 | 例子（望远镜 v2） | 为什么生成物做不到 |
+| --- | --- | --- |
+| 有严格角度 / 朝向 | 目镜必须与筒轴 90° 朝上（90° 天顶镜） | 提示词 `eyepiece points up` 出来的是随机斜筒 |
+| 有分色要求 | 支架灰黑 `(0.105,0.112,0.122)`、筒身白漆 `(0.885,0.895,0.905)` | 同一提示词三次能出三种色相 |
+| 有"可换图的面" | 控制屏 0.186×0.112 m 独占图集一格 + 自发光 | 生成物里没法新增独占材质的区域 |
+| 同一处已改过两轮还不对 | v1 支架缺件 / 叉架退化成鞍座 / 三脚架偏细 | 生成是重新掷骰子，不是改这一处 |
+
+做法：`tools/asset/build_telescope.py` 是可抄袭的骨架 —— `Builder`（四边面 + 轴对齐盒 +
+任意轴圆柱 / 圆台 / 矩形梁）+ 4×4 格图集（每格一种材质，圆柱侧面按格平铺）+ 单材质导出 +
+自带验收（面数 / 包围盒 / 镜像误差 / 软光栅四视图）+ `--check-pitch`（与 `split_telescope.py`
+共用射线奇偶判据）。三份 GLB（支架 / 镜筒 / 屏幕）各 1 材质、1024² 贴图，合计 3,186 面。
+
+**什么时候仍然要用 Tripo / 找素材**：有机形体（生物、手作器物、雕花）别程序化；
+能用第 0–2 档拿到的也先用（见 `asset-sourcing.mdc`）。程序化的代价是**脚本要自己维护**，
+所以只在"构造可以一句话说清、且已经改了两轮还不对"时才切。
+
+
 ### 路径 E：只改面数 / 贴图尺寸 / 格式（接口可用，未验证）
 
 | 需求 | 命令 | 代价 |
@@ -774,6 +864,8 @@ python tools/tripo3d/retract_gear.py tools/tripo3d/out/starship/hull/v2.glb \
 - **`model` 必填**：`text-to-model` / `image-to-model` / `multiview-to-model` 都必须显式传几何模型
   （`P1-20260311` / `P2-20260801` / `v3.x-…`）。不传就是 `400 code=1004`，
   所以 `--dry-run` 阶段就拦（`_validate_task_params`）
+- **`negative_prompt` ≤ 255 字符**：超长直接 `400 code=1004`（2026-11-29 实测：243 字符通过、
+  260 字符被拒）。负面词要挑最贵的几类，不要堆同义词
 - **`face_limit` 区间**：P1 50–20,000；P2 三角面 48–50,000、`quad=true` 时 48–25,000。超区间同样 400
 - **异步**：创建任务拿 `task_id`，轮询 `GET /tasks/{task_id}`；间隔 2 s，全局限速 1 req/s
 - **创建任务的 POST 不重试、不换区**：5xx 与超时都可能「已接单但回包丢了」，重发会扣两次额度。
@@ -838,6 +930,8 @@ python tools/tripo3d/tripo.py doctor
 - 模型查看器（生成后自动打开）：[`tools/model-viewer/README.md`](../../../tools/model-viewer/README.md)
 - 视图质量体检（暗 / 脏 / 糊 的量化）：[`tools/model-viewer/view_stats.py`](../../../tools/model-viewer/view_stats.py)
 - 派生变体（起落架收起这类局部形变）：[`tools/tripo3d/retract_gear.py`](../../../tools/tripo3d/retract_gear.py)
+- 机械关节拆件（支架 / 镜筒这类"会转的件"）：[`tools/tripo3d/split_telescope.py`](../../../tools/tripo3d/split_telescope.py)
+- 程序化建构造件（严格角度 / 分色 / 可换图面板）：[`tools/asset/build_telescope.py`](../../../tools/asset/build_telescope.py)
 - 只换贴图：[`tools/tripo3d/extract_texture.py`](../../../tools/tripo3d/extract_texture.py) · [`replace_texture.py`](../../../tools/tripo3d/replace_texture.py) · [`glb_texture.py`](../../../tools/tripo3d/glb_texture.py)（GUI 与命令行共用的实现）
 - 带窗口的贴图替换入口：[`tools/blender-glb/README.md`](../../../tools/blender-glb/README.md)（「仅贴图」导出模式）
 - 用 SubCraft 画涂装的完整步骤：[`docs/resources/starship/subcraft-workflow.md`](../../../docs/resources/starship/subcraft-workflow.md)

@@ -1,5 +1,7 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.SunAngularSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,10 +44,13 @@ class SunDiskTest {
 
     @Test
     fun `半角是1AU处太阳的物理张角`() {
-        assertEquals(0.267f, SunDisk.HALF_ANGLE_DEG, 1e-6f)
-        // 全角 0.53°：太阳半径 696340 km，1 AU = 1.495978707e8 km
+        // V7：不再抄一份 0.267°，直接复用 SunAngularSize 的 1 AU 常量（0.26644°）
+        assertEquals(SunAngularSize.HALF_ANGLE_AT_ONE_AU_DEG, SunDisk.HALF_ANGLE_DEG, 0f)
+        // 全角 0.533°：半径取项目自己的 PlanetModel.SUN_RADIUS_IN_AU（695 631 km），
+        // 教科书值 696 340 km 会大 0.05% —— 本项目以生成侧的半径为唯一来源。
         val fullAngleDeg = 2.0 * SunDisk.HALF_ANGLE_DEG.toDouble()
-        val expectedFullAngle = Math.toDegrees(2.0 * Math.asin(696_340.0 / 149_597_870.7))
-        assertEquals(expectedFullAngle, fullAngleDeg, 0.01)
+        val expectedFullAngle = Math.toDegrees(2.0 * Math.asin(PlanetModel.SUN_RADIUS_IN_AU))
+        assertEquals(expectedFullAngle, fullAngleDeg, 1e-3)
+        assertTrue("全角必须落在 0.53° 附近（实际 $fullAngleDeg）", fullAngleDeg in 0.52..0.54)
     }
 }

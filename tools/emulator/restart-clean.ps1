@@ -30,6 +30,20 @@
     - `-no-snapshot-save`：退出时不把当前（可能已满的）池子写进快照。
       注意：不带 save 意味着下次仍是冷启动（约 60 s），这是有意的取舍。
 
+    ## 并发保护（2026-11-28 加）
+
+    同一台机器上**同时跑两个本脚本**会把模拟器彻底弄坏：两边都发 `emu kill`、
+    都等 qemu 退出、然后各起一个 qemu 抢同一个 AVD（`-writable-system` 会锁 userdata），
+    表现为起不来、或起来后应用侧读不到设备。这不是理论：本会话里就出现过重复调用。
+
+    判据用**命名互斥体**（`Local\SpaceTraveler-EmulatorRestart`），不用锁文件：
+
+    - 进程崩溃/被杀时互斥体由内核释放，**不会留下需要人工删的死锁文件**；
+    - `WaitOne(0)` 非阻塞：拿不到就立刻退出（退出码 **2**），不去等、也不去猜"另一个是不是卡住了"；
+    - 上一次持有者异常退出会抛 `AbandonedMutexException`，这种情况视同拿到锁（上一轮确实已经没了）。
+
+    拿不到锁时的唯一正确做法是**等前一个跑完再决定**，不要在同一个终端里连发第二次。
+
     ## 用法
 
         powershell -File tools/emulator/restart-clean.ps1
@@ -78,57 +92,87 @@ if (-not (Test-Path $AvdHome)) {
     throw "找不到 AVD 目录：$AvdHome（用 -AvdHome 指定）"
 }
 
-# 三个环境变量缺任何一个都会启动失败（缺 ANDROID_AVD_HOME = Unknown AVD name）
-$env:ANDROID_AVD_HOME = $AvdHome
-$env:ANDROID_SDK_ROOT = Join-Path $portableRoot "pico-sdk"
-$env:ANDROID_HOME = $env:ANDROID_SDK_ROOT
-
-# adb 常态往 stderr 打进度，在 ErrorActionPreference=Stop 下会被当成异常，
-# 这类"探测型"调用统一降级为 Continue，用输出内容判断成功与否。
-$ErrorActionPreference = "Continue"
-
-# adb 优先用仓库内 platform-tools（新机器上 PATH 里通常没有 adb）；
-# 找不到才退回 PATH 上的同名命令。
-$repoAdb = Join-Path $portableRoot "pico-sdk\platform-tools\adb.exe"
-$adbExe = if (Test-Path $repoAdb) { $repoAdb } else { "adb" }
-Write-Host "adb：$adbExe"
-
-Write-Host "[1/4] 关闭模拟器（adb emu kill）..."
-& $adbExe emu kill 2>&1 | Out-Null
-& $adbExe kill-server 2>&1 | Out-Null
-
-# 等 qemu 真正退出：只发 kill 就立刻重启，会出现"两个实例抢同一个 AVD"
-Write-Host "[2/4] 等待 qemu 进程退出..."
-for ($elapsed = 0; $elapsed -lt 120; $elapsed += 3) {
-    $qemu = Get-Process -Name qemu-system-x86_64 -ErrorAction SilentlyContinue
-    if (-not $qemu) { break }
-    Start-Sleep -Seconds 3
+# ---------------------------------------------------------------------------
+# 并发保护：同一个「杀 + 起」序列只能有一个执行者（见文件头「并发保护」）。
+# 放在所有前置检查之后：路径写错时不该占着锁不让别人跑。
+# ---------------------------------------------------------------------------
+$restartMutexName = "Local\SpaceTraveler-EmulatorRestart"
+$restartMutex = [System.Threading.Mutex]::new($false, $restartMutexName)
+$restartMutexHeld = $false
+try {
+    # 超时 0 = 不等待。第二个实例必须立刻退出，而不是排队（排队会变成「先杀两次再起两次」）。
+    $restartMutexHeld = $restartMutex.WaitOne(0)
+} catch [System.Threading.AbandonedMutexException] {
+    # 上一个持有者异常终止（没走 finally）。内核把所有权交给本次调用 ⇒ 视同拿到。
+    $restartMutexHeld = $true
 }
-if (Get-Process -Name qemu-system-x86_64 -ErrorAction SilentlyContinue) {
-    Write-Warning "qemu 仍在运行，可能还有别的实例；继续启动前请手动确认"
+if (-not $restartMutexHeld) {
+    $restartMutex.Dispose()
+    Write-Warning "另一个 restart-clean 正在运行（互斥体 $restartMutexName 被占用）；本次直接退出。"
+    Write-Warning "等前一个打印「完成」之后再决定要不要重启；同一个终端里连发两次会把 AVD 抢坏。"
+    exit 2
 }
 
-$argumentList = @("-avd", $Avd, "-gpu", "angle_indirect", "-allow-host-audio", "-writable-system")
-if (-not $UseSnapshot) { $argumentList += @("-no-snapshot-load", "-no-snapshot-save") }
+try {
 
-Write-Host "[3/4] 启动模拟器：$EmulatorExe $($argumentList -join ' ')"
-# 必须重定向 qemu 的 stdout/stderr：否则它继承本脚本的控制台句柄，
-# 脚本的输出管道会一直等 EOF（表现为"脚本永远不结束"，实际模拟器早已起来）。
-$emulatorLog = Join-Path $env:TEMP "st-emulator-console.log"
-Start-Process -FilePath $EmulatorExe -ArgumentList $argumentList -WorkingDirectory (Split-Path -Parent $EmulatorExe) `
-    -RedirectStandardOutput $emulatorLog -RedirectStandardError "$emulatorLog.err" | Out-Null
+    # 三个环境变量缺任何一个都会启动失败（缺 ANDROID_AVD_HOME = Unknown AVD name）
+    $env:ANDROID_AVD_HOME = $AvdHome
+    $env:ANDROID_SDK_ROOT = Join-Path $portableRoot "pico-sdk"
+    $env:ANDROID_HOME = $env:ANDROID_SDK_ROOT
 
-Write-Host "[4/4] 等待设备就绪（最多 ${WaitSeconds}s）..."
-$ready = $false
-for ($elapsed = 0; $elapsed -lt $WaitSeconds; $elapsed += 5) {
-    Start-Sleep -Seconds 5
-    $device = & $adbExe devices 2>$null | Select-String -Pattern "emulator-\d+\s+device"
-    if ($device) { $ready = $true; break }
+    # adb 常态往 stderr 打进度，在 ErrorActionPreference=Stop 下会被当成异常，
+    # 这类"探测型"调用统一降级为 Continue，用输出内容判断成功与否。
+    $ErrorActionPreference = "Continue"
+
+    # adb 优先用仓库内 platform-tools（新机器上 PATH 里通常没有 adb）；
+    # 找不到才退回 PATH 上的同名命令。
+    $repoAdb = Join-Path $portableRoot "pico-sdk\platform-tools\adb.exe"
+    $adbExe = if (Test-Path $repoAdb) { $repoAdb } else { "adb" }
+    Write-Host "adb：$adbExe"
+
+    Write-Host "[1/4] 关闭模拟器（adb emu kill）..."
+    & $adbExe emu kill 2>&1 | Out-Null
+    & $adbExe kill-server 2>&1 | Out-Null
+
+    # 等 qemu 真正退出：只发 kill 就立刻重启，会出现"两个实例抢同一个 AVD"
+    Write-Host "[2/4] 等待 qemu 进程退出..."
+    for ($elapsed = 0; $elapsed -lt 120; $elapsed += 3) {
+        $qemu = Get-Process -Name qemu-system-x86_64 -ErrorAction SilentlyContinue
+        if (-not $qemu) { break }
+        Start-Sleep -Seconds 3
+    }
+    if (Get-Process -Name qemu-system-x86_64 -ErrorAction SilentlyContinue) {
+        Write-Warning "qemu 仍在运行，可能还有别的实例；继续启动前请手动确认"
+    }
+
+    $argumentList = @("-avd", $Avd, "-gpu", "angle_indirect", "-allow-host-audio", "-writable-system")
+    if (-not $UseSnapshot) { $argumentList += @("-no-snapshot-load", "-no-snapshot-save") }
+
+    Write-Host "[3/4] 启动模拟器：$EmulatorExe $($argumentList -join ' ')"
+    # 必须重定向 qemu 的 stdout/stderr：否则它继承本脚本的控制台句柄，
+    # 脚本的输出管道会一直等 EOF（表现为"脚本永远不结束"，实际模拟器早已起来）。
+    $emulatorLog = Join-Path $env:TEMP "st-emulator-console.log"
+    Start-Process -FilePath $EmulatorExe -ArgumentList $argumentList -WorkingDirectory (Split-Path -Parent $EmulatorExe) `
+        -RedirectStandardOutput $emulatorLog -RedirectStandardError "$emulatorLog.err" | Out-Null
+
+    Write-Host "[4/4] 等待设备就绪（最多 ${WaitSeconds}s）..."
+    $ready = $false
+    for ($elapsed = 0; $elapsed -lt $WaitSeconds; $elapsed += 5) {
+        Start-Sleep -Seconds 5
+        $device = & $adbExe devices 2>$null | Select-String -Pattern "emulator-\d+\s+device"
+        if ($device) { $ready = $true; break }
+    }
+    if (-not $ready) {
+        throw "等了 ${WaitSeconds}s 设备仍未就绪；看模拟器窗口是否有报错"
+    }
+
+    Write-Host "完成：空间渲染资源池已随冷启动清零。"
+    Write-Host "下一步：.\gradlew.bat :app:installDebug"
+    Write-Host "提示：装包后若仍见 NO_MEMORY，先等 30 s 再重试，不要连着重启应用（池子回收有滞后）。"
+} finally {
+    # 显式释放：脚本被 `&` 调用（同一 PowerShell 进程）时，进程不结束、内核不会自动释放。
+    if ($restartMutexHeld) {
+        $restartMutex.ReleaseMutex()
+        $restartMutex.Dispose()
+    }
 }
-if (-not $ready) {
-    throw "等了 ${WaitSeconds}s 设备仍未就绪；看模拟器窗口是否有报错"
-}
-
-Write-Host "完成：空间渲染资源池已随冷启动清零。"
-Write-Host "下一步：.\gradlew.bat :app:installDebug"
-Write-Host "提示：装包后若仍见 NO_MEMORY，先等 30 s 再重试，不要连着重启应用（池子回收有滞后）。"

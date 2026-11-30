@@ -1,7 +1,6 @@
 package com.spacetraveler.universe
 
 import kotlin.math.max
-import kotlin.math.sqrt
 
 /**
  * 一颗**发光中央天体**在眼底形成的眩光（视觉适应结果）。
@@ -9,7 +8,7 @@ import kotlin.math.sqrt
  * 只有三个量：占多大角、什么颜色、多亮。三者都直接喂给 impostor 网格
  * （`PortholeSpace.showStarGlare`），不需要任何颜色后处理通道。
  *
- * @param halfAngleDegrees 眩光光斑的半角（度，≥ 恒星真实半角）
+ * @param halfAngleDegrees 眩光**圆面**的半角（度）：恒等于恒星的显示角径（V7 起不再放大）
  * @param red 顶点色 R（0..1；加法混合叠在恒星 impostor 之上）
  * @param green 顶点色 G
  * @param blue 顶点色 B
@@ -34,39 +33,42 @@ data class StarGlare(
  *
  * | 距离 | 玩家看到 | 模型对应 |
  * | --- | --- | --- |
- * | 远（恒星的双眼视差不可分辨） | 一个圆形**平面**光源，比真实角径大一圈 | [GLARE_FLOOR_HALF_ANGLE_DEG] 主导 |
- * | 中（接近中） | 光源**放大、变暗**，边缘开始看出球面 | Θ 随 θ 增大，亮度按 1/Θ² 掉 |
- * | 近 | 只剩恒星表面纹理，外晕褪到看不见 | 2°–[HANDOFF_HALF_ANGLE_DEG] 平滑淡出，表面亮度另按 `StarExposure` 降档 |
+ * | 远（物理角径不可分辨） | 一个**圆形**光源，比本体略亮 | 角径吃显示下限，亮度饱和到 1 |
+ * | 中（接近中） | 本体大小按物理角径长，光晕变淡 | 角径不变，亮度按 `(G/θ)²` 掉 |
+ * | 近 | 只剩恒星表面纹理，外晕消失 | 2°–[HANDOFF_HALF_ANGLE_DEG] 平滑淡出 |
  *
- * ## 为什么是 `Θ = √(θ² + G²)` 与 `L = (G/Θ)²`
+ * ## 2026-11-28（V7）：眩光**不再**把圆面放大
  *
- * 真实眼球的眩光源自"光强过载后扩散到周围像素"。把总光通量守恒写成一个约束：
- * `L · Θ² = 常数`（常数取 `G²`，即"在眩光下限角上亮度为 1"）。
- * 于是 θ 变大（离得近）时 Θ 变大、亮度按面积反比下降 —— 放大与变暗是**同一个**参数的两面，
- * 不会出现"只放大不变暗"（那会让恒星糊满视野还刺眼）或"只变暗不放大"（那会突然出现一个点）。
+ * 旧模型是 `Θ = √(θ² + G²)`、`L = (G/Θ)²`：把眩光画成比恒星本体更大的圆盘，
+ * 靠"面积变大、亮度同比下降"来守恒总光通量。物理上说得通（眼球的过载扩散），
+ * 但这一层用的是**圆面贴图**（`sharedBodyImpostorTexture`）而不是点扩散函数，
+ * 于是在 1 AU 处画出一个 **0.843° 半角的实心亮盘**（物理 0.267° 的 3.16 倍）——
+ * 比恒星本体（显示下限 0.6°）还大，用户看到的就是"太阳太大 / 两个太阳"（BUG-0168）。
  *
- * 取 `G = 0.8°`：太阳在 1 AU 处的真实半角是 0.267°，模型给出的光斑半角 0.843°、
- * 亮度 0.90 —— 比真实圆面大一圈但仍是一眼能认出的"圆盘"，与肉眼所见一致。
+ * 现在改成 `Θ = max(θ, G)`、`L = (G/Θ)²`：
  *
- * ## 与 3D 恒星球的交接
+ * - **角径恒等于恒星本体的显示角径**，眩光层只负责"多亮"，不可能再画出第二个盘；
+ * - 总光通量守恒仍然成立（`L · Θ² = G²` 对任意 θ）；
+ * - "越近越暗"仍然成立（θ 涨 ⇒ L 按 1/θ² 掉），交接带淡出照旧。
  *
- * 恒星角径超过 `SPHERE_STAR_MIN_HALF_ANGLE_DEG = 2°` 时，渲染层换成真正的 3D 恒星球
- * （`PortholeSpace.showCenterBodySphere`）。眩光**不会**因此消失：它是独立的一层，
- * 光斑半角 `Θ = √(θ² + G²)` 永远 ≥ 恒星真实角径（所以"填满整个恒星"），
- * 亮度按 `(G/Θ)²` 随角径继续下降。交接带内（2°–6°）它只剩一圈很淡的外晕，
- * 到 [HANDOFF_HALF_ANGLE_DEG] 才平滑归零 —— 2026-11-26 之前它在 2° 就归零，
- * 于是"远看发光、近看没有光晕"之间是一刀切的，负责人报的就是这个跳变感。
+ * `G` 的语义因此从"眩光下限角"变成"**亮度为 1 的参考角**"：
+ * 显示角径 ≤ G 时眩光满亮（远距恒星看起来是个亮源），更大就按面积反比变淡。
+ * 取值与显示下限同源（[SunAngularSize.DISPLAY_FLOOR_HALF_ANGLE_DEG]），
+ * 于是"什么时候开始变淡"与"什么时候不再需要显示下限"是同一个距离。
  */
 object StarGlareModel {
 
     /**
-     * 眩光**下限**半角（度）。
+     * 眩光亮度为 1 的**参考半角**（度）= 0.15°。
      *
-     * 0.8°：太阳在 1 AU 处真实半角 0.267° 的 3 倍，对应 2K 舷窗上约 16 px 的光斑 ——
-     * 足够"看起来是个光源"，又不至于把行星吞掉（水星最大角径 0.02°）。
-     * 调大的代价是远距恒星变成一个白饼；调小则远看像一颗普通亮星。
+     * 与 [`SunAngularSize.DISPLAY_FLOOR_HALF_ANGLE_DEG`] 同值：显示角径小于它时
+     * 物理角径已不可分辨（≤ 1.78 AU 之外的星点），此时眩光满亮；
+     * 角径更大的天体（1 AU 处太阳 0.267°、贴脸恒星 2°+）按 `(G/θ)²` 变淡。
+     *
+     * 旧名 `GLARE_FLOOR_HALF_ANGLE_DEG` 的 0.8° 不做"下限"用而是参与 `√(θ²+G²)`
+     * 放大，正是 BUG-0168 的根源之一。
      */
-    const val GLARE_FLOOR_HALF_ANGLE_DEG = 0.8f
+    const val GLARE_UNITY_HALF_ANGLE_DEG = SunAngularSize.DISPLAY_FLOOR_HALF_ANGLE_DEG
 
     /**
      * 低于这个亮度直接不画。
@@ -74,6 +76,9 @@ object StarGlareModel {
      * 0.01：1% 的加法白光叠在恒星轮廓上肉眼不可分辨，所以在这里收掉不会看到"亮点没了"。
      * 旧值 0.04 会让眩光在两个交接判据（亮度阈值 / 交接淡出）里**先撞上哪个就断在哪个**，
      * 实测断点落在 4° 附近 —— 表现为"星越大、外晕越突然消失"。
+     *
+     * 新模型下这条阈值等价于"半角 > 1.5° 不再画眩光"（`G/√0.01`），
+     * 恰好落在 3D 恒星球接手（2°）之后、交接淡出带（3.6°–6°）之前。
      */
     const val HIDE_BELOW_BRIGHTNESS = 0.01f
 
@@ -136,17 +141,18 @@ object StarGlareModel {
         if (!(physicalHalfAngleDeg > 0f)) return null
         if (!red.isFinite() || !green.isFinite() || !blue.isFinite()) return null
         val theta = physicalHalfAngleDeg
-        val floor = GLARE_FLOOR_HALF_ANGLE_DEG
-        // 恒星光通量守恒：总亮度 × 面积 = 常数（常数取 G²）
-        val widened = sqrt(theta * theta + floor * floor)
-        val fluxBrightness = (floor / widened) * (floor / widened)
+        val unity = GLARE_UNITY_HALF_ANGLE_DEG
+        // 角径**不放大**（V7）：取本体角径与参考角的较大者，避免亚像素天体在屏幕上抖
+        val angle = max(theta, unity)
+        // 恒星光通量守恒：L · Θ² = G²（Θ = 圆面角径，G = 亮度为 1 的参考角）
+        val fluxBrightness = (unity / angle) * (unity / angle)
         val handoffFade = 1f - smoothStep(HANDOFF_START_FRACTION * handoffHalfAngleDeg, handoffHalfAngleDeg, theta)
         val brightness = fluxBrightness * handoffFade
         if (brightness < HIDE_BELOW_BRIGHTNESS || handoffFade <= 0f) return null
         // 光斑颜色 = 恒星光色，亮度压到 0..1；越靠近越暗（同一份光摊到更大面积上）
         val tint = brightness.coerceIn(0f, 1f)
         return StarGlare(
-            halfAngleDegrees = widened.coerceAtLeast(theta),
+            halfAngleDegrees = angle,
             red = red.coerceIn(0f, 1f) * tint,
             green = green.coerceIn(0f, 1f) * tint,
             blue = blue.coerceIn(0f, 1f) * tint,

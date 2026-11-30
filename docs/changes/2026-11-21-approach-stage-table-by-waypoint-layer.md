@@ -65,7 +65,7 @@
 | [`galaxy-model-and-approach.md`](../design/galaxy-model-and-approach.md) | §3 加「3.2 段表按本段会不会换天分两套」；团航段那条旧说明（"没有模型"）改为现状 + 指向 §3.2；原 3.2 顺延为 3.3 |
 | [`BUG-0159-warp-two-leg-approach-duplicated.md`](../bugs/BUG-0159-warp-two-leg-approach-duplicated.md) | 状态、修复、验证、复测清单、未决 |
 | [`docs/bugs/README.md`](../bugs/README.md) | BUG-0159 的症状表与索引表该行 |
-| [`approach-pacing-and-sky-follow.md`](approach-pacing-and-sky-follow.md) | 未改（那段讲逼近速度预算，不涉及段表） |
+| [`approach-pacing-and-sky-follow.md`](../design/approach-pacing-and-sky-follow.md) | 未改（那段讲逼近速度预算，不涉及段表） |
 
 ## 4. 验证
 

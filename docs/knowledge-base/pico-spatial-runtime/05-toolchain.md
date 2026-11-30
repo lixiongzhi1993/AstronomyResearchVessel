@@ -172,4 +172,71 @@ rg -n "MeshInstancesResource" "$V\sample-snippets"
    **体积变小** = 本节（材质被跳过）；**体积变大且画面出现标记色** = 改动生效；
 4. 这条与 §3.1 的"端口留空会让材质静默退化成空壳"同型：`pack` 对材质级错误一律静默。
 
+**第二次踩（2026-11-29，复现 #3）**：同一个 BOM 陷阱在 `cloudDome.glsl` 上重演 ——
+脚本化改写 GLSL（Python `open(..., 'w').write(...)` 在某些环境、以及 PowerShell 的
+`Set-Content -Encoding utf8`）会把 BOM 带回来。表现换了一个材质名：
+
+| 量 | 正常 | 带 BOM |
+| --- | --- | --- |
+| `editor-asset.bundle` | **1 740 017 B**（91 条 / 14 个 shader） | 约 **1 424 000 B** |
+| 缺的条目 | — | `SurfaceSkyMaterial`（天空穹顶） |
+| 运行时 | 云 / 天空正常 | `GPU 天空穹顶: 材质加载失败（SurfaceSkyScene/…）-> NO_ENTRY`，回退常量色平天空 |
+
+**构建期自查（比体积更早、更便宜）**：`unzip -l editor-asset.bundle | grep Material`
+数条目 —— 掉一条就是这个症状；再对一遍源码字节：`python -c "print(open(p,'rb').read(3))"`
+必须是 `b'#ve'` 之类，不能是 `b'\xef\xbb\xbf'`。
+项目侧已把这条判据进 JVM 锁（`GlslReservedWordTest` 扫 `res3d` 下**全部** `.glsl` 并查 BOM），
+但**构建期 bundle 守卫仍未做**。
+
 追踪记录：`docs/bugs/BUG-0124-silent-material-drop-on-shader-compile-failure.md`。
+
+---
+
+## 6. `spatialbundle pack`：材质编译缓存不随 `.glsl` 改动失效（模拟器已验证，2026-11-28）
+
+**事实**：`spatialbundle pack` 把**着色器编译结果**缓存进**源码树**：
+
+```
+editor-asset/src/main/res3d/probe/.CacheData/MaterialCache/<Scene>_<Material>_<hash>.material
+```
+
+这个 `<hash>` 只由材质图与端口结构算出，**不看 `*.glsl` 的内容**。于是：
+
+| 你做了什么 | 实际发生 |
+| --- | --- |
+| 改 `.glsl` 里某个 `void` 函数的函数体（形参不变） | 材质 hash 不变 ⇒ 复用上次编译的 `.material` |
+| `gradlew :editor-asset:spatial_pack_task --rerun-tasks` | 插件打印 `Force build flag: true` / `Use bundle incremental flag: false`，但**不重编材质** |
+| 打包日志 | `Pack successful`、退出码 0、无任何 warning |
+| 装包后 | 画面一点没变；新加的调试分支永不出现 |
+
+**证据（2026-11-28）**：在 `surfaceSky` 里加 `debugMode 7 / 8` 两个分支与哨兵常量
+`vec3(0.4321, 0.8765, 0.1357)`，清缓存前后对比：
+
+| 量 | 清缓存前 | 清缓存后 |
+| --- | --- | --- |
+| `editor-asset.bundle` 体积 | 1 513 431 B | **1 527 616 B** |
+| bundle 内 `float 7.5` 出现次数 | 0 | 2 |
+| 机上 `cloud debug 7` 与 `0` | **逐像素相同** | 不同（7 = 灰度 196/196/196，0 = 云 + 蓝天空） |
+| 机上 `cloud debug 8` | 同 0 | 首层密度灰度（该机位 0） |
+
+**正确做法**：改任何 `.glsl` 之后走 `tools/asset/pack-shaders.ps1`
+（先清 `MaterialCache` 与 `BundleCache`，再 `--rerun-tasks` 打包，最后校验 bundle 时间戳前进）。
+
+**判据统计**："打包成功"不能当证据。三条能分辨的判据，按可靠性排序：
+
+1. **哨兵法**：改动里放一个唯一常量（如 `vec3(0.4321, 0.8765, 0.1357)`），打包后
+   用 `struct.pack("<f", v)` 在**未压缩的 `.material`**（`editor-asset/src/main/res3d/probe/.CacheData/MaterialCache/*.material`）里搜。
+   注意两件事：① 编译器会**常量折叠**掉部分取值（本次 `0.8765` 搜到 0 次、另两个各 1 次），
+   所以要放**三个不同**的数、命中 ≥ 1 即算进包；② **不要搜 bundle** —— 它是压缩容器，
+   浮点常量的字节序列不一定原样出现（2026-11-28 实测：新档 `10.5` / `11.5` 在 `.material`
+   里各 2 次、在 bundle 里 0 次，若只看 bundle 会误判"没进包"）。
+2. **bundle 体积**：正常全量重编比上次大 **≥ 1%**；只差几个字节基本就是没重编。
+3. **运行期调试档**：新档必须与 `debug 0` 有可见差异。相同即缓存未清。
+
+**影响**：
+- 项目里所有"改了着色器但观感没变"的结论都要按本条复核一次（此前几轮天空 / 云标定可能对着旧编译结果调的）；
+- `.CacheData/` 属**编译器内部缓存**，不应当作源码资产，也不要指望它自我失效；
+- 与 §5 的分工：**体积不变** = 本节（缓存没清）；**体积变小** = §5（材质编译失败被跳过）；
+  **体积变大且出现标记色** = 改动真的进包了。
+
+追踪记录：`docs/bugs/BUG-0219-glsl-edit-not-packed-stale-material-cache.md`。

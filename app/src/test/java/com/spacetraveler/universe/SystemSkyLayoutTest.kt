@@ -90,10 +90,13 @@ class SystemSkyLayoutTest {
             )
             assertTrue("半角 ${body.halfAngleDegrees}° 超过上限", body.halfAngleDegrees <= SystemSkyLayout.MAX_HALF_ANGLE_DEG)
         }
-        // 主星必须比行星显眼：否则"我停在恒星前面"看不出是恒星
+        // 主星必须比行星显眼。V7 把太阳显示下限降到 0.15° 之后，远距时它靠"更亮 + 发光裙"
+        // 而不是"圆面更大"来区分：圆面 0.15° 已小于行星圆面下限 0.35°，但 impostor 四边形
+        // 是圆面的 BODY_HALO_SCALE（2.6）倍，0.15 × 2.6 = 0.39° 仍不小于行星圆面。
         assertTrue(
-            "主星半角 ${star.halfAngleDegrees}° 不大于行星下限，画面上分不出哪颗是恒星",
-            star.halfAngleDegrees > SystemSkyLayout.PLANET_HALF_ANGLE_FLOOR_DEG,
+            "主星发光裙 ${star.halfAngleDegrees * BODY_HALO_SCALE}° 必须不小于行星圆面下限 " +
+                "${SystemSkyLayout.PLANET_HALF_ANGLE_FLOOR_DEG}°（否则远距时行星比太阳大一圈）",
+            star.halfAngleDegrees * BODY_HALO_SCALE >= SystemSkyLayout.PLANET_HALF_ANGLE_FLOOR_DEG - 1e-4f,
         )
     }
 

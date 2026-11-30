@@ -1,8 +1,8 @@
 # 飞船贴纸（模板笔刷素材）
 
 给 Blender **模板笔刷（Stencil）** 用的透明贴纸。全部由
-[`tools/tripo3d/make_stencil_decals.py`](../../../tools/tripo3d/make_stencil_decals.py) 程序化生成，
-不是外部素材，无第三方许可问题（字体另见 [`tools/tripo3d/fonts/SOURCE.md`](../../../tools/tripo3d/fonts/SOURCE.md)）。
+[`tools/tripo3d/make_stencil_decals.py`](../../../../tools/tripo3d/make_stencil_decals.py) 程序化生成，
+不是外部素材，无第三方许可问题（字体另见 [`tools/tripo3d/fonts/SOURCE.md`](../../../../tools/tripo3d/fonts/SOURCE.md)）。
 
 ![预览](PREVIEW.png)
 
@@ -79,7 +79,7 @@ python tools/tripo3d/replace_texture.py app/src/main/assets/starship/hull_v1.glb
 | 视口**模式下拉** | 视口**左上角**、当前写着 `Object Mode` 的那个下拉 → 选 `Texture Paint` | 必须**先选中船体**，否则该项是灰的 |
 | 快捷键 | 视口里 `Ctrl + Tab` → 弹出模式饼图 → 选 `Texture Paint` | 最快，但容易按错成 Edit Mode |
 
-![Texture Paint 模式的实际界面](_ui_texture_paint.png)
+![Texture Paint 模式的实际界面](../_ui_texture_paint.png)
 
 **怎么确认已经进去了**：左上角下拉显示 `Texture Paint`；左侧工具栏变成画笔图标（Draw / Soften / Clone）；
 视口 header 出现 `Texture Slot` 下拉。

@@ -70,7 +70,7 @@
 4096 贴图上偏 1 px 就是 1 cm。改为**程序化生成透明 PNG + Blender 模板笔刷（Stencil）盖章**。
 
 新增 `tools/tripo3d/make_stencil_decals.py`，产物在
-[`docs/resources/starship/decals/`](../../resources/starship/decals/README.md)：
+[`docs/resources/starship/decals/`](../resources/starship/decals/README.md)：
 
 | 素材 | 规格 | 说明 |
 | --- | --- | --- |
@@ -83,7 +83,7 @@
 - 线长 = 贴图长边，线宽**只能靠重新生成**改变（Stencil 缩放会等比失真）
 - 金属感来自横截面多段渐变（上缘 1 px 镜面高光 → 香槟金 → 下缘自阴影），不是平涂
 - 字体只取 OFL 1.1 白名单（Cinzel / Orbitron），许可与来源见
-  [`tools/tripo3d/fonts/SOURCE.md`](../../../tools/tripo3d/fonts/SOURCE.md)；
+  [`tools/tripo3d/fonts/SOURCE.md`](../../tools/tripo3d/fonts/SOURCE.md)；
   `.ttf` 不随包分发，只有渲染出的位图进贴图
 - **Stencil 是屏幕空间投影，不是模型空间镜像**，所以左右对称要靠"从正上方贴中线盖两次章"，
   不能指望 Texture Paint 的 `Symmetry → X`

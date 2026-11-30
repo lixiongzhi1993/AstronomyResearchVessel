@@ -115,7 +115,7 @@
 - **为什么必须在建会话之前换表**：星表解析实测 4.4–8.9 s，会话 1.88 s 就建好了 ——
   会话快照了当时的**降级表**，之后重建的表没人交给它。表现是"星图上锁了目标、驾驶台显示 `-`、
   飞过去落不到行星系"。这是本轮**实测发现并修掉的缺陷**，记录见
-  [BUG-0074](../../bugs/BUG-0074-chart-targets-not-in-session-table.md)。
+  [BUG-0074](../bugs/BUG-0074-chart-targets-not-in-session-table.md)。
 - **影响**：`universe/ChartUniverse.kt`、`PortholeEditorHost.buildWarpTargeting` / `ensureChartTargeting`、
   `StarMapSandboxHost.catalogUnavailable`。
 - **没覆盖的**：抽样 800 群之后，"星图上看得见但锁不上"的群仍是绝大多数（星图画全部 38 053 群）。

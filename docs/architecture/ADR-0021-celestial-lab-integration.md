@@ -6,7 +6,7 @@
   [`docs/changes/2026-11-16-celestial-lab-phase-a.md`](../changes/2026-11-16-celestial-lab-phase-a.md) 与
   [`docs/changes/2026-11-16-celestial-lab-phase-b-replacement.md`](../changes/2026-11-16-celestial-lab-phase-b-replacement.md)）
 - 相关：[ADR-0002 宇宙生成](ADR-0002-universe-generation.md) · [ADR-0008 领域 / SDK 边界](ADR-0008-domain-sdk-boundary.md) · [ADR-0018 种子化天体数据源](ADR-0018-seeded-celestial-sources.md) · [`gpu-dual-path.mdc`](../../.cursor/rules/gpu-dual-path.mdc) · [`modular-decoupling.mdc`](../../.cursor/rules/modular-decoupling.mdc)
-- 子项目：[`E:\pico\labs\pre_dev_celestial_lab`](../../../../labs/pre_dev_celestial_lab/README.md)（**已移出父仓库**，自带 Gradle wrapper）
+- 子项目：`E:\pico\labs\pre_dev_celestial_lab`（**已移出父仓库**，自带 Gradle wrapper；仓外路径，不随主仓分发）
 
 ## 1. 背景
 

@@ -2,6 +2,7 @@ package com.spacetraveler.surface
 
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.planet.AtmosphereProfile
+import com.spacetraveler.planet.SunPathOptics
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp
@@ -152,6 +153,10 @@ object AtmosphericSky {
      * 三者**都取默认值**时逐值等于 `P2-B6` 之前的行为（地球、海平面、无色偏）：
      * `AtmosphericSkyTest` 的四条相对判据因此不受影响。
      *
+     * **候选 A（2026-11-28）**：散射 RGB 额外乘一条 `SunPathOptics.transmittanceRatioOf` ——
+     * 太阳方向气柱的**相对**透过率（天顶 = 1）。天顶太阳时三通道都是 1，白昼逐值不变；
+     * 太阳压低后红留得比蓝多，暮光才从"偏橙"继续走到"深红"。
+     *
      * @param viewX/Y/Z 单位视线（天体坐标）
      * @param sunX/Y/Z 指向太阳的单位方向（天体坐标）
      * @param upX/Y/Z 天顶单位方向（= −球心方向）
@@ -229,18 +234,42 @@ object AtmosphericSky {
         val extG = mix(dayExtG, night, nightMix) * density
         val extB = mix(dayExtB, night, nightMix) * density
 
-        var red = (rayleigh * mieR * extR).toFloat()
-        var green = (rayleigh * mieG * extG).toFloat()
-        var blue = (rayleigh * mieB * extB).toFloat()
+        // —— 臭氧（W7）：Chappuis 带把长斜程里的红抽掉 ⇒ 天顶更蓝、暮光不越过紫红 ——
+        // airMass 乘上密度：高空空气稀薄，臭氧柱同样按 density 缩。
+        val airMass = SkyOptics.airMassOf(elevation) * density
+        val extOzoneR = extR * SkyOptics.ozoneTransmittanceOf(profile.tauOzoneRgb[0], airMass)
+        val extOzoneG = extG * SkyOptics.ozoneTransmittanceOf(profile.tauOzoneRgb[1], airMass)
+        val extOzoneB = extB * SkyOptics.ozoneTransmittanceOf(profile.tauOzoneRgb[2], airMass)
+
+        var red = (rayleigh * mieR * extOzoneR).toFloat()
+        var green = (rayleigh * mieG * extOzoneG).toFloat()
+        var blue = (rayleigh * mieB * extOzoneB).toFloat()
+
+        // —— 多次散射（W7）：单次散射在暮光 / 地平线偏暗，按光学厚度补回一小部分能量 ——
+        // 三通道同乘，只改亮度不改色相（多次散射在真实大气里近似各向同性）。
+        val opticalDepth =
+            profile.tauRayleighRgb[0] + profile.tauRayleighRgb[1] + profile.tauRayleighRgb[2] + profile.tauMie
+        val multipleScatter = SkyOptics.multipleScatterGain(opticalDepth, airMass).toFloat()
+        red *= multipleScatter
+        green *= multipleScatter
+        blue *= multipleScatter
+
+        // —— 太阳方向光学厚度（候选 A）：把"太阳越低 ⇒ 气柱越长 ⇒ 红留得比蓝多"补进来 ——
+        // 用**相对**透过率（天顶 = 1），所以白昼逐值不变（既有白昼判据不受影响），
+        // 只在低太阳角下逐帧红移 + 变暗。臭氧沿太阳方向一起积（Chappuis 带吃 600 nm）。
+        val sunTint = SunPathOptics.transmittanceRatioOf(profile, sunElevation)
+        red *= sunTint.red
+        green *= sunTint.green
+        blue *= sunTint.blue
 
         // —— 太阳盘：视线落在太阳角半径内时叠加强核心 ——
         val sunCos = cos(SUN_ANGULAR_RADIUS_RAD)
         if (mu >= sunCos && sunElevation > -0.05) {
             val edge = ((mu - sunCos) / (1.0 - sunCos)).coerceIn(0.0, 1.0).toFloat()
             val disc = edge * edge
-            red += SUN_CORE_R * disc * extR.toFloat()
-            green += SUN_CORE_G * disc * extG.toFloat()
-            blue += SUN_CORE_B * disc * extB.toFloat()
+            red += SUN_CORE_R * disc * extOzoneR.toFloat()
+            green += SUN_CORE_G * disc * extOzoneG.toFloat()
+            blue += SUN_CORE_B * disc * extOzoneB.toFloat()
         }
 
         // —— 云（opengl_sky：卷云一层 + 积云三层）——

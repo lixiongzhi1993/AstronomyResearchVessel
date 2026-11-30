@@ -4,6 +4,7 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.gpu.PlanetSurfaceShaderRequest
+import com.spacetraveler.universe.SunAngularSize
 
 /**
  * T2 曲壳带的行星星做着色器工厂：把"哪颗行星、在哪、往哪看"变成 [SurfaceViewPainter]。
@@ -16,8 +17,12 @@ import com.spacetraveler.surface.gpu.PlanetSurfaceShaderRequest
  *
  * ## 天体坐标系
  *
- * 当前三轴取单位阵（与 T1 的 `SphereProxy` 一致：那套代理也没做体自转）。
- * 等 T3 引入体固定坐标时，这里加一个"体姿态"参数即可，调用方不必改。
+ * 三轴默认取单位阵（旧行为；T1 的 `SphereProxy` 在缺 `skinFrame` 时也是单位阵）。
+ * **有到站船头时必须传天体固定系三轴**（[com.spacetraveler.math.SkyToBodyFrame] 的
+ * `right / up / forward`）：`sunDirectionBody` 一直是按天体固定系算的
+ * （`SurfaceBandAssembly.sunDirectionOf`），两侧不一致时"天顶 · 太阳"会差 180° 偏航 ——
+ * 2026-11-27 实测：太阳在天顶（`光向·视线 = 1.00`）时着色器读到 `dot = −0.885`，
+ * T2 天空射线的云被昼夜因子整片判成夜面（BUG-0167 根因 D）。
  */
 object PlanetSurfaceView {
 
@@ -41,6 +46,8 @@ object PlanetSurfaceView {
      * @param sphereRadiusM 光栅器求交的球面半径（米）：默认 = [BodyScale] 的平均球面。
      *   盆地里眼会落在平均球面以下，必须传"平均球面 + 脚下接触面高度"（见
      *   [TerrainSurfacePainter] 的同名参数）。气巨 / 恒星忽略此参数。
+     * @param toBodyX/Y/Z 投影坐标 → 天体固定系的行向量（默认单位阵 = 旧行为）。
+     *   **必须与 `sunDirectionBody` 同一个系**，否则昼夜相位会差 180° 偏航（见对象注释）。
      */
     fun painter(
         kind: PlanetSurfaceKind,
@@ -51,6 +58,9 @@ object PlanetSurfaceView {
         terrainBaseAmplitudeM: Double = TerrainHeightField.BASE_AMPLITUDE_M,
         relief: TerrainRelief? = null,
         sphereRadiusM: Double = body.radiusM,
+        toBodyX: DoubleVec3 = DoubleVec3.AXIS_X,
+        toBodyY: DoubleVec3 = DoubleVec3(0.0, 1.0, 0.0),
+        toBodyZ: DoubleVec3 = DoubleVec3(0.0, 0.0, 1.0),
     ): SurfaceViewPainter =
         when (kind) {
             PlanetSurfaceKind.ROCKY ->
@@ -62,9 +72,9 @@ object PlanetSurfaceView {
                         } else {
                             TerrainHeightField.forBody(body, terrainBaseAmplitudeM, relief)
                         },
-                    toBodyX = DoubleVec3.AXIS_X,
-                    toBodyY = DoubleVec3(0.0, 1.0, 0.0),
-                    toBodyZ = DoubleVec3(0.0, 0.0, 1.0),
+                    toBodyX = toBodyX,
+                    toBodyY = toBodyY,
+                    toBodyZ = toBodyZ,
                     sunDirectionBody = sunDirectionBody,
                     centerDirectionUnit = centerDirectionUnit,
                     eyeDistanceM = eyeDistanceM,
@@ -75,9 +85,9 @@ object PlanetSurfaceView {
                 GasGiantSurfacePainter(
                     kind = kind,
                     body = body,
-                    toBodyX = DoubleVec3.AXIS_X,
-                    toBodyY = DoubleVec3(0.0, 1.0, 0.0),
-                    toBodyZ = DoubleVec3(0.0, 0.0, 1.0),
+                    toBodyX = toBodyX,
+                    toBodyY = toBodyY,
+                    toBodyZ = toBodyZ,
                     sunDirectionBody = sunDirectionBody,
                     centerDirectionUnit = centerDirectionUnit,
                     eyeDistanceM = eyeDistanceM,
@@ -100,6 +110,10 @@ object PlanetSurfaceView {
      *   由 [PlanetSurfaceRecipe.supportsGpuPath] 自动退回 CPU 光栅；
      *   途径叠了地貌时同理，但配方会**传给着色器**（[TerrainRelief.landformRecipes]）：
      *   GLSL 的地貌块与 `TerrainLandform.kt` 逐位同源，所以足迹再小也照画
+     * @param toBodyX/Y/Z 投影坐标 → 天体固定系的行向量（默认单位阵 = 旧行为）。
+     *   **必须与 `sunDirectionBody` 同一个系**；`PortholeSpace.useShaderSurface` 会再乘一次
+     *   天球姿态把它们转到 Stage。缺这三轴时着色器的"眼位天顶"与太阳方向差 180° 偏航，
+     *   天空射线的云会被昼夜因子整片判成夜面（BUG-0167 根因 D）。
      * @return 逐窗量（中心方向 / 眼距 / 足迹）留给 `PortholeSpace` 补
      */
     fun shaderRequest(
@@ -108,6 +122,10 @@ object PlanetSurfaceView {
         sunDirectionBody: DoubleVec3 = DEFAULT_SUN_DIRECTION_BODY,
         terrainBaseAmplitudeM: Double = TerrainHeightField.BASE_AMPLITUDE_M,
         relief: TerrainRelief? = null,
+        toBodyX: DoubleVec3 = DoubleVec3.AXIS_X,
+        toBodyY: DoubleVec3 = DoubleVec3(0.0, 1.0, 0.0),
+        toBodyZ: DoubleVec3 = DoubleVec3(0.0, 0.0, 1.0),
+        sunHalfAngleDeg: Double = SunAngularSize.HALF_ANGLE_AT_ONE_AU_DEG.toDouble(),
     ): PlanetSurfaceShaderRequest =
         PlanetSurfaceShaderRequest(
             appearance = PlanetAppearanceSource.appearanceOf(kind, body),
@@ -117,5 +135,9 @@ object PlanetSurfaceView {
             usesRealElevation = relief?.usesRealElevation == true,
             seaLevel01Override = relief?.seaLevel01Override,
             landformRecipes = relief?.landformRecipes ?: emptyList(),
+            toBodyX = toBodyX,
+            toBodyY = toBodyY,
+            toBodyZ = toBodyZ,
+            sunHalfAngleDeg = sunHalfAngleDeg,
         )
 }

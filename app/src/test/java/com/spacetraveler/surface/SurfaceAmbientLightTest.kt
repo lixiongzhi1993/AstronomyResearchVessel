@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.LinearRgb
+import com.spacetraveler.planet.AtmosphereProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -98,6 +99,18 @@ class SurfaceAmbientLightTest {
     }
 
     @Test
+    fun `环境光指数停在机腹与受光面的比对得上地形的档位`() {
+        // 判据来自 2026-11-29 模拟器实测（报告：changes/2026-11-29-surface-ambient-exponent-10.md）：
+        // 机腹/受光面的**线性**比 —— 指数 7 → 0.040、9 → 0.132、10 → 0.262、11 → 0.454；
+        // 地形着色器（`terrainChunk.glsl`）的同一口径是 `lightFactor = 0.30 + 0.70 × lambert` ⇒ 0.30。
+        // 这条锁的不是"好看"，而是拦住"改回与平台默认环境光持平（7.0）"这类回退 ——
+        // 7.0 时船体是黑剪影（用户 2026-11-29 报的"暗淡无光"就是这个比值造成的）。
+        val exponent = SurfaceAmbientLightModel.INTENSITY_EXPONENT
+        assertTrue("环境光指数 $exponent < 9：阴影面/受光面远小于地形的 0.30", exponent >= 9f)
+        assertTrue("环境光指数 $exponent > 11：机腹会亮过受光面，成「发光」", exponent <= 11f)
+    }
+
+    @Test
     fun `地平线以上按穹顶同一条曲线压暗`() {
         val light = SurfaceAmbientLightModel.of(daySky)
         // 地平线处 = 天空色本身（与穹顶基色逐分量相等）
@@ -112,6 +125,24 @@ class SurfaceAmbientLightTest {
     }
 
     @Test
+    fun `天顶份额逐通道时环境光天顶也必须偏蓝`() {
+        // V3：穹顶顶点色已经是逐通道份额，如果环境光还用标量，船体吃到的上半球就是灰的
+        // （"天空看着蓝、船体却是"灰"的错位）。这里锁住两者用同一组份额。
+        val shares = AtmosphereSky.zenithShares(hasAtmosphere = true, profile = AtmosphereProfile.EARTH)
+        val light = SurfaceAmbientLightModel.of(daySky, zenithShares = shares)
+        val zenith = light.colorAtElevationRad(Math.PI / 2.0)
+        assertEquals(daySky.red * shares.red, zenith.red, 1e-5f)
+        assertEquals(daySky.green * shares.green, zenith.green, 1e-5f)
+        assertEquals(daySky.blue * shares.blue, zenith.blue, 1e-5f)
+        val horizonRatio = daySky.blue / daySky.red
+        val zenithRatio = zenith.blue / zenith.red
+        assertTrue("天顶 B/R（$zenithRatio）必须高于地平线（$horizonRatio）", zenithRatio > horizonRatio * 1.5f)
+        // 地平线仍必须逐分量等于天空色（与穹顶基色无缝）
+        assertEquals(daySky.red, light.colorAtElevationRad(0.0).red, 1e-6f)
+        assertEquals(daySky.blue, light.colorAtElevationRad(0.0).blue, 1e-6f)
+    }
+
+    @Test
     fun `地平线以下恒为地面反弹`() {
         val light = SurfaceAmbientLightModel.of(daySky)
         assertEquals(light.groundBounce.red, light.colorAtElevationRad(-0.001).red, 1e-6f)
@@ -120,9 +151,13 @@ class SurfaceAmbientLightTest {
 
     @Test
     fun `等距柱状贴图首行是天顶末行是天底`() {
-        // 方向判据不能用产品份额：0.15 已低于天顶份额 0.18，末行会比首行暗，
-        // 那样这条断言测的就不是"行序"而是"份额大小"。这里固定 0.5 只验方向。
-        val light = SurfaceAmbientLightModel.of(daySky, groundBounceShare = 0.5f)
+        // 方向判据不能用产品份额：份额一旦接近 0.5，末行（地面反弹）就可能比首行（天顶）亮，
+        // 那样这条断言测的就不是"行序"而是"份额大小"。这里显式钉一组"天顶远暗于地面"的份额只验方向。
+        val light = SurfaceAmbientLightModel.of(
+            daySky,
+            groundBounceShare = 0.5f,
+            zenithShares = LinearRgb(0.10f, 0.10f, 0.10f),
+        )
         val height = 4
         val pixels = light.equirectPixels(2, height, topIsZenith = true)
         assertEquals(2 * height, pixels.size)

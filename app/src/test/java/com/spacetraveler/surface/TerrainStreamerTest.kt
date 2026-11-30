@@ -210,17 +210,44 @@ class TerrainStreamerTest {
     // ---------------- 失败与丢弃 ----------------
 
     @Test
-    fun `视线转开后已算完但不需要的块被丢弃并归还槽位`() {
+    fun `移动一帧后算完的块仍然排进上传_移动时不白做`() {
+        val streamer = TerrainStreamer(slotCapacity = 64)
+        val tick = streamer.update(request())
+        val survivor = tick.builds.first().key
+        assertTrue(streamer.onBuildFinished(survivor))
+
+        // 换到星球的另一侧：这块已经不在**本帧**计划里
+        val moved = request(subPointDirection = groundDirection * -1.0)
+        val after = streamer.update(moved)
+        // 但它 1 帧前还被要过（生成延迟的必然产物）：必须照常上传。
+        // 判据改成"只认本帧计划"时，移动中每一次生成都会在算完那一刻被丢弃 —— 50 m/s 以上
+        // 上传数直接归零、地面全是洞（2026-11-29 `TiledStreamSimulationTest` 实测）。
+        assertTrue(
+            "最近还要过的块必须排进上传",
+            after.uploads.any { it.key == survivor },
+        )
+    }
+
+    @Test
+    fun `久不再需要的在画块最终被归还_槽位不泄漏`() {
         val streamer = TerrainStreamer(slotCapacity = 64)
         val tick = streamer.update(request())
         val victim = tick.builds.first().key
         assertTrue(streamer.onBuildFinished(victim))
+        val uploaded = streamer.update(request()).uploads.first()
+        assertEquals(victim, uploaded.key)
+        assertTrue(streamer.onUploadFinished(victim))
+        assertTrue(streamer.isResident(victim))
 
-        // 换到星球的另一侧：这块一定不在计划里
+        // 换到星球另一侧并跑若干帧：它不在计划里，LRU 每帧归还一块，最终必须让出槽位
         val moved = request(subPointDirection = groundDirection * -1.0)
-        streamer.update(moved)
-        assertNull("不需要的块必须当场归还槽位", streamer.slotIndexOf(victim))
-        assertFalse(streamer.isResident(victim))
+        var frames = 0
+        while (streamer.isResident(victim) && frames < 200) {
+            streamer.update(moved)
+            frames++
+        }
+        assertFalse("久不再需要的块必须被归还，实际 $frames 帧后仍在画", streamer.isResident(victim))
+        assertNull(streamer.slotIndexOf(victim))
     }
 
     @Test

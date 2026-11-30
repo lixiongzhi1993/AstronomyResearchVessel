@@ -1,5 +1,6 @@
 package com.spacetraveler.starmap
 
+import com.spacetraveler.universe.CompactRemnantCatalog
 import com.spacetraveler.universe.WarpTarget
 import java.util.Locale
 
@@ -86,6 +87,26 @@ object StarMapSearch {
         virtualBodies: Boolean = true,
     ): List<Hit> {
         if (limit <= 0) return emptyList()
+        // 具名致密天体（天鹅座 X-1 等）**不在星表里**，且名字里常带数字：
+        // `parse("天鹅座X-1")` 会把那个 1 当成 PGC 1 去查群，结果什么都查不到。
+        // 所以先查目录，命中就只回目录结果（它们是真实天体，比 PGC 更精确）。
+        val named = CompactRemnantCatalog.search(query, limit)
+        if (named.isNotEmpty()) {
+            return named.mapIndexed { index, remnant ->
+                Hit(
+                    target = remnant.warpTarget,
+                    label =
+                        String.format(
+                            Locale.US,
+                            "%s · %s · 距 %.3g ly",
+                            remnant.kind.label,
+                            remnant.name,
+                            remnant.distanceLightYears,
+                        ),
+                    rank = index,
+                )
+            }
+        }
         val parsed = parse(query) ?: return emptyList()
         // 前导零（如 `014`）不是"精确 PGC 14"：那是玩家在键盘上敲的一段前缀。
         // 拿它去查 14 号群会让"搜 014 却跳出 14 号群"看起来像 id 冲突。

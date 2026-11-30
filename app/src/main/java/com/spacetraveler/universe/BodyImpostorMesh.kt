@@ -436,7 +436,7 @@ fun bodyImpostorBoundingBox(radiusM: Float): BoundingBox {
  * @return `(east, north)`：贴图 +u 与贴图上方，均为单位向量且与 [direction] 垂直
  * @throws IllegalArgumentException [direction] 是零向量（调用方在建模型前已跳过该天体）
  */
-private fun discBasisOf(direction: Vector3): Pair<Vector3, Vector3> {
+internal fun discBasisOf(direction: Vector3): Pair<Vector3, Vector3> {
     val view =
         DoubleVec3(
             -direction.x.toDouble(),

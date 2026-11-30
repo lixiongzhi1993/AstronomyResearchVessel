@@ -1699,6 +1699,1587 @@
         "贴图 4096x4096 超过上限 1024"
       ],
       "created_at": "2026-11-14T20:25:39+00:00"
+    },
+    "ship/flight_console/v1": {
+      "id": "ship/flight_console/v1",
+      "category": "ship",
+      "name": "flight_console",
+      "variant": 1,
+      "tags": [
+        "interactive",
+        "control",
+        "cockpit"
+      ],
+      "dedupe_key": "97cb1bfdb961ab90",
+      "prompt": "a wide low spacecraft flight instrument console: a brushed silver metal body with a left and a right circular recessed tray, each holding a flat disc, and a wide dark rectangular display screen in the middle; a thin black rubber band runs around the lower body, the front edge is chamfered, no text, no buttons on the screen, low-poly stylized spaceship interior part, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view",
+      "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles",
+      "source_image": {
+        "path": "tools\\tripo3d\\refs\\flight_console-input.png",
+        "sha256": "5afaa3a7889a86d12ce399d799c8747dd9932c49199fa933ec8b1606254473a1"
+      },
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7500,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 985039736,
+        "texture_seed": 985039743,
+        "input": "file_4c380678-e963-4c96-8863-46066605036d"
+      },
+      "task_id": "493cd58a-874c-4e44-bb23-510cc9e8ccf7",
+      "task_type": "image_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\ship\\flight_console\\v1.glb",
+        "preview": "out\\ship\\flight_console\\v1_preview.png"
+      },
+      "sha256": "b3fd3adde8c89373c0bcef6bad95c8ca060fb5806b38ef4dcb66a645ba0d64d5",
+      "metrics": {
+        "triangles": 6832,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.5522,
+          0.3198,
+          0.9995
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.0944,
+        "pivot_bottom_offset_m": 0.175,
+        "target_size_m": 0.35,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024",
+        "最长轴是 z（1.000 m），与 target_axis=y 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-27T01:30:20+00:00"
+    },
+    "ship/throttle_lever/v1": {
+      "id": "ship/throttle_lever/v1",
+      "category": "ship",
+      "name": "throttle_lever",
+      "variant": 1,
+      "tags": [
+        "interactive",
+        "control",
+        "cockpit"
+      ],
+      "dedupe_key": "ddf6ceb7dc23e4de",
+      "prompt": "a spacecraft acceleration throttle quadrant: a low wide dark metal base, two parallel throttle grips raised on vertical shafts, a row of flat metal toggle switches and a small hat switch on the grip, an angular military industrial silhouette, no text, no logo, low-poly stylized spaceship interior part, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view",
+      "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles",
+      "source_image": {
+        "path": "tools\\tripo3d\\refs\\solr6\\throttle-ref.png",
+        "sha256": "e42ede09ea57144d23aaedd0364cd6f3fc74852c981cb1d787197016c8ed0ec6"
+      },
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7500,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 1866444995,
+        "texture_seed": 1866445002,
+        "input": "file_d06e48d9-3855-4239-8f78-a6de9f35f665"
+      },
+      "task_id": "46ff815e-ddee-4bbe-9aea-255212ede517",
+      "task_type": "image_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\ship\\throttle_lever\\v1.glb",
+        "preview": "out\\ship\\throttle_lever\\v1_preview.png"
+      },
+      "sha256": "eddfa31c002e7f660de97bbb51fd2241477a43c0449ede9317886df1ff92a10b",
+      "metrics": {
+        "triangles": 7681,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9995,
+          0.6108,
+          0.8179
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 0.3274,
+        "pivot_bottom_offset_m": 0.1,
+        "target_size_m": 0.2,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024",
+        "最长轴是 x（1.000 m），与 target_axis=y 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-27T02:38:55+00:00"
+    },
+    "ship/flight_stick/v1": {
+      "id": "ship/flight_stick/v1",
+      "category": "ship",
+      "name": "flight_stick",
+      "variant": 1,
+      "tags": [
+        "interactive",
+        "control",
+        "cockpit"
+      ],
+      "dedupe_key": "05d7dbbdd05ab3d0",
+      "prompt": "an ergonomic spacecraft flight control stick: a wide flat dark metal base with a raised heel rest, a thick metal grip with a two-stage trigger, three hat switches and a thumb rest, a short rubber boot at the base of the shaft, an angular military industrial silhouette, no text, no logo, low-poly stylized spaceship interior part, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view",
+      "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles",
+      "source_image": {
+        "path": "tools\\tripo3d\\refs\\warthog\\stick-ref.png",
+        "sha256": "b6f8e296f55be53ea40a93d7a51cc07c04e0f1b844adcb9e7a90935705d9b8f5"
+      },
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7500,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 201756586,
+        "texture_seed": 201756593,
+        "input": "file_d585a020-ae9f-41ac-9055-1d10236ae198"
+      },
+      "task_id": "baf87150-043e-4646-9387-8c51250d975a",
+      "task_type": "image_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\ship\\flight_stick\\v1.glb",
+        "preview": "out\\ship\\flight_stick\\v1_preview.png"
+      },
+      "sha256": "d289ff5c34995e7765fc0f7175071ab95c6040f1d0358eefa41743d61ebdbb5d",
+      "metrics": {
+        "triangles": 7380,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.7046,
+          0.9995,
+          0.6743
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 0.2901,
+        "pivot_bottom_offset_m": 0.145,
+        "target_size_m": 0.29,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-27T02:27:21+00:00"
+    },
+    "ship/flight_console/v5": {
+      "id": "ship/flight_console/v5",
+      "category": "ship",
+      "name": "flight_console",
+      "variant": 5,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "9fd146ea40a6a51e",
+      "prompt": "brushed titanium flight console housing, dark anodized glass display recesses, two round metal trays, crisp thin panel gaps, clean matte aerospace finish with subtle brushed metal sheen, no dirt, no scratches, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\console.glb",
+        "source_sha256": "6d90bf0d5f4c45fb994188600d89d16816f4a58d8fd46441a2608880d9609fb6"
+      },
+      "task_id": "ed376817-f0d5-47a5-876a-abe57a33fa66",
+      "task_type": "texture_model",
+      "credits": 30.0,
+      "files": {
+        "glb": "out\\ship\\flight_console\\v5.glb",
+        "preview": "out\\ship\\flight_console\\v5_preview.png"
+      },
+      "sha256": "eaf7be1ad3666df26889df98be3a11ec4ada02d1775d964de0317a8a82af602f",
+      "metrics": {
+        "triangles": 6832,
+        "materials": 1,
+        "textures": 2,
+        "texture_sizes": [
+          [
+            8192,
+            8192
+          ],
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          0.5525,
+          0.32,
+          1.0
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 21.7195,
+        "pivot_bottom_offset_m": 3.4751,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 21.7195,
+          "pivot_bottom_offset_m": 3.4751,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.3439,
+          "pivot_bottom_offset_m": 0.055,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 8192x8192 超过上限 2048",
+        "最长轴是 z（1.000 m），与 target_axis=x 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-27T03:00:57+00:00",
+      "pipeline": [
+        "ed376817-f0d5-47a5-876a-abe57a33fa66"
+      ],
+      "derived_from": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\console.glb"
+    },
+    "ship/throttle_lever/v5": {
+      "id": "ship/throttle_lever/v5",
+      "category": "ship",
+      "name": "throttle_lever",
+      "variant": 5,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "c75c4b249fbd5985",
+      "prompt": "matte black anodized aluminium base plate, graphite polymer throttle grip, brushed steel lever track, crisp machined panel seams, clean aerospace finish with subtle metallic sheen, no dirt, no scratches, no rust, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\throttle.glb",
+        "source_sha256": "f31ebb8ca0164d5b1cf6eda375acb12660f422687f8cb186c2b5eee2bde25e12"
+      },
+      "task_id": "e116c4db-9604-4948-99eb-74fcb8b22ecc",
+      "task_type": "texture_model",
+      "credits": 30.0,
+      "files": {
+        "glb": "out\\ship\\throttle_lever\\v5.glb",
+        "preview": "out\\ship\\throttle_lever\\v5_preview.png"
+      },
+      "sha256": "18e87392cc1248917ff29aaf7dcbe93194102f1c812648912751ec11cf177929",
+      "metrics": {
+        "triangles": 7681,
+        "materials": 1,
+        "textures": 2,
+        "texture_sizes": [
+          [
+            8192,
+            8192
+          ],
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.6111,
+          0.8183
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 3.6672,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 3.6672,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.0581,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 8192x8192 超过上限 2048"
+      ],
+      "created_at": "2026-11-27T03:09:32+00:00",
+      "pipeline": [
+        "e116c4db-9604-4948-99eb-74fcb8b22ecc"
+      ],
+      "derived_from": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\throttle.glb"
+    },
+    "ship/flight_stick/v5": {
+      "id": "ship/flight_stick/v5",
+      "category": "ship",
+      "name": "flight_stick",
+      "variant": 5,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "f89bf9b8b0c3d58e",
+      "prompt": "military grade matte black composite grip, gunmetal anodized aluminium gimbal base, brushed steel trigger and hat switches, crisp machined seams, clean aerospace finish with subtle metallic sheen, no dirt, no scratches, no rust, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\joystick.glb",
+        "source_sha256": "96810ba07649e88c29edb7257dbc23f4b9998104c371587052a31307137ca2d6"
+      },
+      "task_id": "1ab30590-1bb3-4821-bf32-34d6e4cd120b",
+      "task_type": "texture_model",
+      "credits": 30.0,
+      "files": {
+        "glb": "out\\ship\\flight_stick\\v5.glb",
+        "preview": "out\\ship\\flight_stick\\v5_preview.png"
+      },
+      "sha256": "f126e61f7657df0a185de7cd83eb8ca23d472b1c9b9363189da5d6d91a6daffa",
+      "metrics": {
+        "triangles": 7380,
+        "materials": 1,
+        "textures": 2,
+        "texture_sizes": [
+          [
+            8192,
+            8192
+          ],
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          0.7049,
+          1.0,
+          0.6746
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 17.0237,
+        "pivot_bottom_offset_m": 8.5119,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 17.0237,
+          "pivot_bottom_offset_m": 8.5119,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.2695,
+          "pivot_bottom_offset_m": 0.1348,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 8192x8192 超过上限 2048",
+        "最长轴是 y（1.000 m），与 target_axis=x 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-27T03:12:31+00:00",
+      "pipeline": [
+        "1ab30590-1bb3-4821-bf32-34d6e4cd120b"
+      ],
+      "derived_from": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\joystick.glb"
+    },
+    "ship/throttle_lever/v6": {
+      "id": "ship/throttle_lever/v6",
+      "category": "ship",
+      "name": "throttle_lever",
+      "variant": 6,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "43bb9dbdf2b7a28e",
+      "prompt": "detailed material separation, brushed aluminium lever plate with fine grain, textured black composite grip with visible moulded grip pattern, knurled metal bands, gunmetal machine screws, sharp machined panel seams, slight edge wear on metal edges only, factory new clean condition, no dirt, no scratches, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\throttle.glb",
+        "source_sha256": "f31ebb8ca0164d5b1cf6eda375acb12660f422687f8cb186c2b5eee2bde25e12"
+      },
+      "task_id": "56f1989b-1842-4eb8-a210-6c141df8cd44",
+      "task_type": "texture_model",
+      "credits": 30.0,
+      "files": {
+        "glb": "out\\ship\\throttle_lever\\v6.glb",
+        "preview": "out\\ship\\throttle_lever\\v6_preview.png"
+      },
+      "sha256": "b4f857cc2a9fa329e13a4d726e5ba081ab891198d138c1570d8ba5b7ec527c0e",
+      "metrics": {
+        "triangles": 7681,
+        "materials": 1,
+        "textures": 2,
+        "texture_sizes": [
+          [
+            8192,
+            8192
+          ],
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          1.0,
+          0.6111,
+          0.8183
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 12.0,
+        "pivot_bottom_offset_m": 3.6672,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 12.0,
+          "pivot_bottom_offset_m": 3.6672,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.19,
+          "pivot_bottom_offset_m": 0.0581,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 8192x8192 超过上限 2048"
+      ],
+      "created_at": "2026-11-27T03:16:40+00:00",
+      "pipeline": [
+        "56f1989b-1842-4eb8-a210-6c141df8cd44"
+      ],
+      "derived_from": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\throttle.glb"
+    },
+    "ship/flight_stick/v6": {
+      "id": "ship/flight_stick/v6",
+      "category": "ship",
+      "name": "flight_stick",
+      "variant": 6,
+      "tags": [
+        "hero",
+        "exterior",
+        "retexture"
+      ],
+      "dedupe_key": "6c409b18fdf9f0aa",
+      "prompt": "detailed material separation, ribbed rubber grip texture on the handle, brushed steel trigger and hat switches, gunmetal anodized aluminium base with fine grain, allen machine screws, sharp machined panel seams, slight edge wear on metal edges only, factory new clean condition, no dirt, no scratches, no text, no logos",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "source_glb": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\joystick.glb",
+        "source_sha256": "96810ba07649e88c29edb7257dbc23f4b9998104c371587052a31307137ca2d6"
+      },
+      "task_id": "b0716a8a-a007-4c9f-9a82-0e7d7a8b4cdb",
+      "task_type": "texture_model",
+      "credits": 30.0,
+      "files": {
+        "glb": "out\\ship\\flight_stick\\v6.glb",
+        "preview": "out\\ship\\flight_stick\\v6_preview.png"
+      },
+      "sha256": "4bbaf0680513ef8421fdc44464e350183617e9496ffa1ca6986f08a313970341",
+      "metrics": {
+        "triangles": 7380,
+        "materials": 1,
+        "textures": 2,
+        "texture_sizes": [
+          [
+            8192,
+            8192
+          ],
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          0.7049,
+          1.0,
+          0.6746
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 17.0237,
+        "pivot_bottom_offset_m": 8.5119,
+        "target_size_m": 12.0,
+        "target_axis": "x",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 17.0237,
+          "pivot_bottom_offset_m": 8.5119,
+          "target_size_m": 12.0,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        },
+        "anchor_model": {
+          "scale": 0.2695,
+          "pivot_bottom_offset_m": 0.1348,
+          "target_size_m": 0.19,
+          "target_axis": "x",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [
+        "贴图 8192x8192 超过上限 2048",
+        "最长轴是 y（1.000 m），与 target_axis=x 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-27T03:19:39+00:00",
+      "pipeline": [
+        "b0716a8a-a007-4c9f-9a82-0e7d7a8b4cdb"
+      ],
+      "derived_from": "E:\\pico\\SpaceTraveler\\app\\src\\main\\assets\\cockpit\\joystick.glb"
+    },
+    "vehicle/hover_car/v1": {
+      "id": "vehicle/hover_car/v1",
+      "category": "vehicle",
+      "name": "hover_car",
+      "variant": 1,
+      "tags": [
+        "vehicle",
+        "exterior"
+      ],
+      "dedupe_key": "c796f91da8248155",
+      "prompt": "a wide flat manta-ray shaped futuristic hover craft, four rounded lobes around a low smooth body, long low arched canopy, two hemispherical hover thrusters under the belly, seamless matte ceramic white body, strict bilateral symmetry, no wheels, no text, no logos, smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+      "negative_prompt": "photorealistic, grunge texture, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, wheels, tires, wheel arches, greebles, asymmetric",
+      "source_image": {
+        "path": "docs\\resources\\vehicle\\refs\\hover_top_crop.png",
+        "sha256": "9a9fad0d659fba00a74c9ef51b438d903f9e3c886632c0190bc4acf092b0ac41"
+      },
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7500,
+        "texture": false,
+        "pbr": false,
+        "model_seed": 1565435605,
+        "texture_seed": 1565435612,
+        "input": "file_6cdbf387-9762-4114-a002-2a04e70d98af"
+      },
+      "task_id": "658ce6dd-9b1d-4d51-a47e-b14af843a03f",
+      "task_type": "image_to_model",
+      "credits": 100.0,
+      "files": {
+        "glb": "out\\vehicle\\hover_car\\v1.glb",
+        "preview": "out\\vehicle\\hover_car\\v1_preview.png"
+      },
+      "sha256": "2bd17f87084640d35a5fa6adf6ecea3c07389c202122ef00f3655b82cfc33c54",
+      "metrics": {
+        "triangles": 7420,
+        "materials": 1,
+        "textures": 0,
+        "texture_sizes": [],
+        "size_m": [
+          0.4478,
+          0.5142,
+          0.9995
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 4.6023,
+        "pivot_bottom_offset_m": 1.1833,
+        "target_size_m": 4.6,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [],
+      "created_at": "2026-11-29T12:44:28+00:00"
+    },
+    "vehicle/hover_car/v2": {
+      "id": "vehicle/hover_car/v2",
+      "category": "vehicle",
+      "name": "hover_car",
+      "variant": 2,
+      "tags": [
+        "vehicle",
+        "exterior"
+      ],
+      "dedupe_key": "b0549d80e3eb16bc",
+      "prompt": "multiview reconstruction from 4 views",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "model": "v3.1-20260211",
+        "texture": true,
+        "face_limit": 8000,
+        "geometry_quality": "detailed",
+        "pbr": true,
+        "model_seed": 1584197552
+      },
+      "task_id": "fbf1d6bb-cbc8-491c-ab5c-ce3fa22c1f3e",
+      "task_type": "multiview_to_model",
+      "credits": 50.0,
+      "files": {
+        "glb": "out\\vehicle\\hover_car\\v2.glb",
+        "preview": "out\\vehicle\\hover_car\\v2_preview.png"
+      },
+      "sha256": "f14ebc002658d86c39f49518b2938b8a249f662ed2d899bf8a4fca49ddab42ca",
+      "metrics": {
+        "triangles": 7866,
+        "materials": 1,
+        "textures": 3,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9814,
+          0.236,
+          0.5009
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 9.1835,
+        "pivot_bottom_offset_m": 1.0855,
+        "target_size_m": 4.6,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024",
+        "贴图 2048x2048 超过上限 1024",
+        "贴图 2048x2048 超过上限 1024",
+        "最长轴是 x（0.981 m），与 target_axis=z 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-29T13:14:51+00:00",
+      "views": {
+        "front": {
+          "path": ".tmp-vehicle\\mv_front.png",
+          "sha256": "4a4da8bc24814b28d7ff723eb7f6da023128a982bd3cdf39d010a241a7ac463a"
+        },
+        "left": {
+          "path": ".tmp-vehicle\\mv_left.png",
+          "sha256": "6330598a66da9993231273828b5e456b0de3008013c1b8cc464db266d4889042"
+        },
+        "back": {
+          "path": ".tmp-vehicle\\mv_back.png",
+          "sha256": "c8cf2ef90b70d47dded2c27a8e438843863e6cb09e52a3a2f92138416ceb520f"
+        },
+        "right": {
+          "path": ".tmp-vehicle\\mv_right.png",
+          "sha256": "cc155a024c67420baa1485e194c9d2ebb661578b036fce14c12b819997f9e6ee"
+        }
+      }
+    },
+    "vehicle/hover_car/v3": {
+      "id": "vehicle/hover_car/v3",
+      "category": "vehicle",
+      "name": "hover_car",
+      "variant": 3,
+      "tags": [
+        "vehicle",
+        "exterior"
+      ],
+      "dedupe_key": "dcec94c7ef99d351",
+      "prompt": "multiview reconstruction from 4 views",
+      "negative_prompt": null,
+      "source_image": null,
+      "params": {
+        "model": "v3.1-20260211",
+        "texture": true,
+        "face_limit": 8000,
+        "geometry_quality": "detailed",
+        "pbr": true,
+        "model_seed": 830752894
+      },
+      "task_id": "e9a27521-3aff-4bba-bd0a-b95f9206ecba",
+      "task_type": "multiview_to_model",
+      "credits": 50.0,
+      "files": {
+        "glb": "out\\vehicle\\hover_car\\v3.glb",
+        "preview": "out\\vehicle\\hover_car\\v3_preview.png"
+      },
+      "sha256": "68c5245838c40d4279242c42a30b816ae82c7ca5559622175240cc250efbe674",
+      "metrics": {
+        "triangles": 7788,
+        "materials": 1,
+        "textures": 3,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ],
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9807,
+          0.2319,
+          0.5117
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 8.9896,
+        "pivot_bottom_offset_m": 1.041,
+        "target_size_m": 4.6,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024",
+        "贴图 2048x2048 超过上限 1024",
+        "贴图 2048x2048 超过上限 1024",
+        "最长轴是 x（0.981 m），与 target_axis=z 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-29T13:19:56+00:00",
+      "views": {
+        "front": {
+          "path": ".tmp-vehicle\\mv_front.png",
+          "sha256": "4a4da8bc24814b28d7ff723eb7f6da023128a982bd3cdf39d010a241a7ac463a"
+        },
+        "left": {
+          "path": ".tmp-vehicle\\mv_v3_left.png",
+          "sha256": "58fd1c00716425ea530ee7401a32d925b4b3f413d519201848f0e94c1613b1ce"
+        },
+        "back": {
+          "path": ".tmp-vehicle\\mv_back.png",
+          "sha256": "c8cf2ef90b70d47dded2c27a8e438843863e6cb09e52a3a2f92138416ceb520f"
+        },
+        "right": {
+          "path": ".tmp-vehicle\\mv_v3_right.png",
+          "sha256": "cdfa8de5e043b868ee01e0f0dfd969762ced691b30e9d77cd8bab92f86b37e82"
+        }
+      }
+    },
+    "vehicle/hover_lowalt/v1": {
+      "id": "vehicle/hover_lowalt/v1",
+      "category": "vehicle",
+      "name": "hover_lowalt",
+      "variant": 1,
+      "tags": [
+        "vehicle",
+        "exterior",
+        "text-only"
+      ],
+      "dedupe_key": "ff5ad3aa99b72851",
+      "prompt": "a low altitude ground effect hover vehicle, very wide flat delta planform with a blunt rounded nose and two long swept-back tapered wing tips, razor thin aerodynamic wing section at the tips and a thicker fuselage core, one low arched cockpit canopy recessed into the upper deck with a raised frame lip around it, the canopy is a solid dark tinted panel, two large circular lift fan nacelles hanging under the belly with thick annular nozzle lips, four shallow circumferential panel seams wrapping the hull, smooth continuous seamless shell, matte pearl white painted ceramic body with a dark gray underside, one single object centered in frame, no wheels, no landing gear, no text, no logos, no thin antennas, smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+      "negative_prompt": "photorealistic, grunge texture, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, wheels, tires, wheel arches, greebles, asymmetric",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 367208523,
+        "texture_seed": 367208530,
+        "prompt": "a low altitude ground effect hover vehicle, very wide flat delta planform with a blunt rounded nose and two long swept-back tapered wing tips, razor thin aerodynamic wing section at the tips and a thicker fuselage core, one low arched cockpit canopy recessed into the upper deck with a raised frame lip around it, the canopy is a solid dark tinted panel, two large circular lift fan nacelles hanging under the belly with thick annular nozzle lips, four shallow circumferential panel seams wrapping the hull, smooth continuous seamless shell, matte pearl white painted ceramic body with a dark gray underside, one single object centered in frame, no wheels, no landing gear, no text, no logos, no thin antennas, smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+        "negative_prompt": "photorealistic, grunge texture, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, wheels, tires, wheel arches, greebles, asymmetric"
+      },
+      "task_id": "b931af5d-8db3-463d-bcda-03fc6e728fa0",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\vehicle\\hover_lowalt\\v1.glb",
+        "preview": "out\\vehicle\\hover_lowalt\\v1_preview.png"
+      },
+      "sha256": "c29b0f51da3cf4b86d6be1d595086c814fd344ba650511bc4b08a48f81bdb7cc",
+      "metrics": {
+        "triangles": 7120,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.9995,
+          0.5571,
+          0.9995
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 4.6023,
+        "pivot_bottom_offset_m": 1.2822,
+        "target_size_m": 4.6,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024",
+        "最长轴是 x（1.000 m），与 target_axis=z 不一致：scale 会按另一条边放大"
+      ],
+      "created_at": "2026-11-29T13:46:59+00:00"
+    },
+    "vehicle/hover_lowalt2/v1": {
+      "id": "vehicle/hover_lowalt2/v1",
+      "category": "vehicle",
+      "name": "hover_lowalt2",
+      "variant": 1,
+      "tags": [
+        "vehicle",
+        "exterior",
+        "text-only"
+      ],
+      "dedupe_key": "9f506567446f8928",
+      "prompt": "a futuristic ground effect hover car, one single symmetric flat slab body, two identical rounded side pods mirrored left and right, a wide low nose deck joining the pods at the front, a shallow round tinted glass dome canopy centred on the deck, one large circular lift fan under each side pod with a thick rim ring, flat smooth underside, overall much wider than it is tall, the left half is an exact mirror image of the right half, smooth continuous seamless shell, matte pearl white painted ceramic body with a dark gray underside, one single object centered in frame, no wheels, no landing gear, no propellers, no text, no logos, smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+      "negative_prompt": "photorealistic, grunge texture, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, wheels, tires, wheel arches, greebles, asymmetric",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7000,
+        "texture": false,
+        "pbr": false,
+        "model_seed": 1988445081,
+        "texture_seed": 1988445088,
+        "prompt": "a futuristic ground effect hover car, one single symmetric flat slab body, two identical rounded side pods mirrored left and right, a wide low nose deck joining the pods at the front, a shallow round tinted glass dome canopy centred on the deck, one large circular lift fan under each side pod with a thick rim ring, flat smooth underside, overall much wider than it is tall, the left half is an exact mirror image of the right half, smooth continuous seamless shell, matte pearl white painted ceramic body with a dark gray underside, one single object centered in frame, no wheels, no landing gear, no propellers, no text, no logos, smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+        "negative_prompt": "photorealistic, grunge texture, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, wheels, tires, wheel arches, greebles, asymmetric"
+      },
+      "task_id": "fe6fcd11-6a12-48a8-8814-c0735ee0aee3",
+      "task_type": "text_to_model",
+      "credits": 100.0,
+      "files": {
+        "glb": "out\\vehicle\\hover_lowalt2\\v1.glb",
+        "preview": "out\\vehicle\\hover_lowalt2\\v1_preview.png"
+      },
+      "sha256": "5dbefd13d4f6c78e8bea42c9d55f4f470e3f33eb87d57f8a50b2cdd61b1975ad",
+      "metrics": {
+        "triangles": 7098,
+        "materials": 1,
+        "textures": 0,
+        "texture_sizes": [],
+        "size_m": [
+          0.7183,
+          0.3013,
+          0.9995
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 4.6023,
+        "pivot_bottom_offset_m": 0.6931,
+        "target_size_m": 4.6,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [],
+      "created_at": "2026-11-29T13:51:02+00:00"
+    },
+    "vehicle/hover_lowalt3/v1": {
+      "id": "vehicle/hover_lowalt3/v1",
+      "category": "vehicle",
+      "name": "hover_lowalt3",
+      "variant": 1,
+      "tags": [
+        "vehicle",
+        "exterior",
+        "text-only"
+      ],
+      "dedupe_key": "acbf5aed0592b649",
+      "prompt": "a symmetric twin-hull ground effect hover vehicle, two identical long rounded side hulls mirrored left and right, joined by a wide low central deck at the front and a narrow bridge at the back, a shallow round tinted glass canopy centred between the hulls, one large circular lift fan recessed in the flat underside of each hull with a raised ring lip, the plan outline is a broad rounded shape about twice as long as it is wide, the body is very low and flat with the height about one fifth of the length, four wide shallow panel seams, smooth continuous seamless composite shell, matte pearl white ceramic body with a dark gray underside, both halves are exact mirror images, one single isolated object, no wheels, no landing gear, no antennas, no text, no logos, smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+      "negative_prompt": "photorealistic, grunge, decals, text, logo, watermark, thin wires, transparent glass, floating parts, blurry, low quality, broken mesh, wheels, tires, greebles, asymmetric, one sided, single wing, half model, cutaway, flight pose, rotor blades",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 490776581,
+        "texture_seed": 490776588,
+        "prompt": "a symmetric twin-hull ground effect hover vehicle, two identical long rounded side hulls mirrored left and right, joined by a wide low central deck at the front and a narrow bridge at the back, a shallow round tinted glass canopy centred between the hulls, one large circular lift fan recessed in the flat underside of each hull with a raised ring lip, the plan outline is a broad rounded shape about twice as long as it is wide, the body is very low and flat with the height about one fifth of the length, four wide shallow panel seams, smooth continuous seamless composite shell, matte pearl white ceramic body with a dark gray underside, both halves are exact mirror images, one single isolated object, no wheels, no landing gear, no antennas, no text, no logos, smooth continuous curved integrated body, matte ceramic white surfaces, strict bilateral symmetry, clean readable silhouette, soft rounded surface transitions, no thin fragile parts, no micro detail, neutral lighting, product view on plain background",
+        "negative_prompt": "photorealistic, grunge, decals, text, logo, watermark, thin wires, transparent glass, floating parts, blurry, low quality, broken mesh, wheels, tires, greebles, asymmetric, one sided, single wing, half model, cutaway, flight pose, rotor blades"
+      },
+      "task_id": "81cd8ca9-a710-4e83-90e0-73a28e4c45ca",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\vehicle\\hover_lowalt3\\v1.glb",
+        "preview": "out\\vehicle\\hover_lowalt3\\v1_preview.png"
+      },
+      "sha256": "80bcd3475f29c994771cc679aa5997b772c72003ea108fb35e51c9230d4bef92",
+      "metrics": {
+        "triangles": 7030,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.6948,
+          0.3384,
+          0.9995
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 4.6023,
+        "pivot_bottom_offset_m": 0.7787,
+        "target_size_m": 4.6,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-29T13:53:36+00:00"
+    },
+    "vehicle/hover_lowalt/v2": {
+      "id": "vehicle/hover_lowalt/v2",
+      "category": "vehicle",
+      "name": "hover_lowalt",
+      "variant": 2,
+      "tags": [
+        "vehicle",
+        "exterior"
+      ],
+      "prompt": null,
+      "params": {
+        "tool": "tools/tripo3d/align_vehicle.py",
+        "target_length_m": 4.6,
+        "target_axis": "z"
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0.0,
+      "files": {
+        "glb": "out\\vehicle\\hover_lowalt\\v2.glb",
+        "preview": null
+      },
+      "sha256": "fb22291cc9a183123c3cb474ac9ae92efec6d069a1d097a81b3f0247dcf84100",
+      "metrics": {
+        "triangles": 7120,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          4.6,
+          2.564,
+          4.6
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.0,
+        "pivot_bottom_offset_m": -0.0,
+        "target_size_m": 4.6,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {
+        "exterior": {
+          "scale": 1.0,
+          "pivot_bottom_offset_m": -0.0,
+          "target_size_m": 4.6,
+          "target_axis": "z",
+          "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+        }
+      },
+      "warnings": [],
+      "derived_from": "vehicle/hover_lowalt/v1",
+      "created_at": "2026-11-29T14:04:32+00:00"
+    },
+    "portal/portal_frame/v1": {
+      "id": "portal/portal_frame/v1",
+      "category": "portal",
+      "name": "portal_frame",
+      "variant": 1,
+      "tags": [
+        "structure",
+        "portal",
+        "text-only"
+      ],
+      "dedupe_key": "ccbd185e6e1b4335",
+      "prompt": "one tall rectangular sci-fi portal gate frame standing upright, an open doorway through the middle about twice as tall as it is wide, a closed rectangular ring of four thick structural beams, the frame is deep like a short tunnel with thick inner walls, the front face is built from overlapping armor plates with crisp recessed panel seams between them, stepped chamfered outer edges, a recessed glowing violet energy strip running around the inner edge of the opening, a wide emitter housing with a bright light bar set into the top beam, three recessed vent slots stacked on each side pylon, one reinforced clamp block with bolts at each outer corner, two wide flat feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos, hard surface sci-fi machinery, crisp chamfered edges, flat machined panels, sharp silhouette, matte white ceramic with thin gold pinstripe and recessed violet glow, bold simple geometric forms, no thin fragile parts, product view on plain background",
+      "negative_prompt": "photorealistic, grunge, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, greebles, asymmetric, one sided, round ring, door panel, organic shape",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 1123926618,
+        "texture_seed": 1123926625,
+        "prompt": "one tall rectangular sci-fi portal gate frame standing upright, an open doorway through the middle about twice as tall as it is wide, a closed rectangular ring of four thick structural beams, the frame is deep like a short tunnel with thick inner walls, the front face is built from overlapping armor plates with crisp recessed panel seams between them, stepped chamfered outer edges, a recessed glowing violet energy strip running around the inner edge of the opening, a wide emitter housing with a bright light bar set into the top beam, three recessed vent slots stacked on each side pylon, one reinforced clamp block with bolts at each outer corner, two wide flat feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos, hard surface sci-fi machinery, crisp chamfered edges, flat machined panels, sharp silhouette, matte white ceramic with thin gold pinstripe and recessed violet glow, bold simple geometric forms, no thin fragile parts, product view on plain background",
+        "negative_prompt": "photorealistic, grunge, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, greebles, asymmetric, one sided, round ring, door panel, organic shape"
+      },
+      "task_id": "61b4f376-1e97-42b8-bc17-74476f32cb0c",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\portal\\portal_frame\\v1.glb",
+        "preview": "out\\portal\\portal_frame\\v1_preview.png"
+      },
+      "sha256": "cffc06663f70d019b12b7cc5745cd3da7d4ad3c7632ef17c6b2cf4912956c8ac",
+      "metrics": {
+        "triangles": 7390,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.4282,
+          0.9995,
+          0.9233
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 2.1411,
+        "pivot_bottom_offset_m": 1.0701,
+        "target_size_m": 2.14,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "三角面 7390 > 上限 7000",
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-29T14:55:33+00:00"
+    },
+    "portal/portal_frame/v2": {
+      "id": "portal/portal_frame/v2",
+      "category": "portal",
+      "name": "portal_frame",
+      "variant": 2,
+      "tags": [
+        "structure",
+        "portal",
+        "text-only"
+      ],
+      "dedupe_key": "fbd92a2748941661",
+      "prompt": "one tall rectangular sci-fi portal gate frame standing upright, an open doorway through the middle about twice as tall as it is wide, a closed rectangular ring of four thick structural beams, the frame is deep like a short tunnel with thick inner walls, the front face is built from overlapping armor plates with crisp recessed panel seams between them, stepped chamfered outer edges, a recessed glowing violet energy strip running around the inner edge of the opening, a wide emitter housing with a bright light bar set into the top beam, three recessed vent slots stacked on each side pylon, one reinforced clamp block with bolts at each outer corner, two wide flat feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos, hard surface sci-fi machinery, crisp chamfered edges, flat machined panels, sharp silhouette, matte white ceramic with thin gold pinstripe and recessed violet glow, bold simple geometric forms, no thin fragile parts, product view on plain background",
+      "negative_prompt": "photorealistic, grunge, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, greebles, asymmetric, one sided, round ring, door panel, organic shape",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 2077594798,
+        "texture_seed": 2077594805,
+        "prompt": "one tall rectangular sci-fi portal gate frame standing upright, an open doorway through the middle about twice as tall as it is wide, a closed rectangular ring of four thick structural beams, the frame is deep like a short tunnel with thick inner walls, the front face is built from overlapping armor plates with crisp recessed panel seams between them, stepped chamfered outer edges, a recessed glowing violet energy strip running around the inner edge of the opening, a wide emitter housing with a bright light bar set into the top beam, three recessed vent slots stacked on each side pylon, one reinforced clamp block with bolts at each outer corner, two wide flat feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos, hard surface sci-fi machinery, crisp chamfered edges, flat machined panels, sharp silhouette, matte white ceramic with thin gold pinstripe and recessed violet glow, bold simple geometric forms, no thin fragile parts, product view on plain background",
+        "negative_prompt": "photorealistic, grunge, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, greebles, asymmetric, one sided, round ring, door panel, organic shape"
+      },
+      "task_id": "d46e8fbe-a8f8-42fd-9bf1-b7ceadeb5757",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\portal\\portal_frame\\v2.glb",
+        "preview": "out\\portal\\portal_frame\\v2_preview.png"
+      },
+      "sha256": "39f44e275269175e1d434e811693bace2ed18b6797502913ca929d3f4f8cdd3d",
+      "metrics": {
+        "triangles": 7562,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.2866,
+          0.9995,
+          0.5942
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 2.1411,
+        "pivot_bottom_offset_m": 1.0701,
+        "target_size_m": 2.14,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "三角面 7562 > 上限 7000",
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-29T14:58:48+00:00"
+    },
+    "portal/portal_frame/v1_sym_fitted": {
+      "id": "portal/portal_frame/v1_sym_fitted",
+      "category": "portal",
+      "name": "portal_frame",
+      "variant": "1_sym_fitted",
+      "tags": [
+        "structure",
+        "portal",
+        "text-only",
+        "derived"
+      ],
+      "prompt": null,
+      "params": {
+        "tool": "tools/tripo3d/align_portal.py",
+        "target_height_m": 2.2,
+        "target_width_m": 1.7,
+        "max_depth_m": 0.55,
+        "mirror_side": "minus",
+        "texture_size": 1024
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0.0,
+      "files": {
+        "glb": "out\\portal\\portal_frame\\v1_sym_fitted.glb",
+        "preview": null
+      },
+      "sha256": "75b0bea6bd58d379ebc519011db35ec536c6f0b07604f030ba708ec7323a7a74",
+      "metrics": {
+        "triangles": 7750,
+        "materials": 1,
+        "textures": 2,
+        "texture_sizes": [
+          [
+            1024,
+            1024
+          ],
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          1.7,
+          2.2,
+          0.55
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.0,
+        "pivot_bottom_offset_m": 0.0,
+        "target_size_m": 2.2,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "warnings": [],
+      "derived_from": "portal/portal_frame/v1",
+      "created_at": "2026-11-29T15:10:00+00:00"
+    },
+    "portal/portal_frame_slim/v1": {
+      "id": "portal/portal_frame_slim/v1",
+      "category": "portal",
+      "name": "portal_frame_slim",
+      "variant": 1,
+      "tags": [
+        "structure",
+        "portal",
+        "text-only",
+        "slim"
+      ],
+      "dedupe_key": "42b95d34739b7ef0",
+      "prompt": "one tall rectangular sci-fi portal gate frame standing upright, a very large open doorway that takes up most of the front area, the frame is only a slim narrow border made of four flat narrow rails around the opening, each rail is about one tenth of the total width, the border is shallow and flat like a picture frame instead of a deep tunnel, small flat chamfer along the outer edge of each rail, a thin recessed glowing violet light strip inset along the inner edge of the opening, one small emitter block on the top rail, three short vent slits on each side rail, one thin corner plate on each corner, two short thin feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos, hard surface sci-fi machinery, crisp chamfered edges, flat machined panels, sharp silhouette, matte white ceramic with thin gold pinstripe and recessed violet glow, bold simple geometric forms, no thin fragile parts, product view on plain background",
+      "negative_prompt": "photorealistic, grunge, flat shading, decals, text, logo, watermark, thin wires, glass, floating parts, blurry, low quality, broken mesh, greebles, asymmetric, round ring, door panel, thick chunky border, deep tunnel frame, massive pylons, wide side posts",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 7000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 1612620550,
+        "texture_seed": 1612620557,
+        "prompt": "one tall rectangular sci-fi portal gate frame standing upright, a very large open doorway that takes up most of the front area, the frame is only a slim narrow border made of four flat narrow rails around the opening, each rail is about one tenth of the total width, the border is shallow and flat like a picture frame instead of a deep tunnel, small flat chamfer along the outer edge of each rail, a thin recessed glowing violet light strip inset along the inner edge of the opening, one small emitter block on the top rail, three short vent slits on each side rail, one thin corner plate on each corner, two short thin feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos, hard surface sci-fi machinery, crisp chamfered edges, flat machined panels, sharp silhouette, matte white ceramic with thin gold pinstripe and recessed violet glow, bold simple geometric forms, no thin fragile parts, product view on plain background",
+        "negative_prompt": "photorealistic, grunge, flat shading, decals, text, logo, watermark, thin wires, glass, floating parts, blurry, low quality, broken mesh, greebles, asymmetric, round ring, door panel, thick chunky border, deep tunnel frame, massive pylons, wide side posts"
+      },
+      "task_id": "59973036-959e-4e34-9cab-6dfcdd2e4cdd",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\portal\\portal_frame_slim\\v1.glb",
+        "preview": "out\\portal\\portal_frame_slim\\v1_preview.png"
+      },
+      "sha256": "a0d32a02a44192ccd241554dc26dd7f9e35514d0d471a62fa1f20618645af251",
+      "metrics": {
+        "triangles": 6951,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.3638,
+          0.9995,
+          0.5483
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 2.2011,
+        "pivot_bottom_offset_m": 1.1001,
+        "target_size_m": 2.2,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-29T15:42:13+00:00"
+    },
+    "portal/portal_frame_slim/v1_sym_fitted": {
+      "id": "portal/portal_frame_slim/v1_sym_fitted",
+      "category": "portal",
+      "name": "portal_frame_slim",
+      "variant": "1_sym_fitted",
+      "tags": [
+        "structure",
+        "portal",
+        "text-only",
+        "slim",
+        "derived"
+      ],
+      "prompt": null,
+      "params": {
+        "tool": "tools/tripo3d/align_portal.py",
+        "target_height_m": 2.2,
+        "target_width_m": 1.7,
+        "max_depth_m": 0.3,
+        "mirror_side": "minus",
+        "texture_size": 1024
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0.0,
+      "files": {
+        "glb": "out\\portal\\portal_frame_slim\\v1_sym_fitted.glb",
+        "preview": null
+      },
+      "sha256": "077c4823feec363a72196849454e7cc85d0d9b16cd997ca3020a2225a1056023",
+      "metrics": {
+        "triangles": 7968,
+        "materials": 1,
+        "textures": 2,
+        "texture_sizes": [
+          [
+            1024,
+            1024
+          ],
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          1.7,
+          2.2,
+          0.3
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.0,
+        "pivot_bottom_offset_m": 0.0,
+        "target_size_m": 2.2,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "warnings": [],
+      "derived_from": "portal/portal_frame_slim/v1",
+      "created_at": "2026-11-29T15:50:00+00:00"
+    },
+    "ship/telescope/v1": {
+      "id": "ship/telescope/v1",
+      "category": "ship",
+      "name": "telescope",
+      "variant": 1,
+      "tags": [
+        "interactive",
+        "instrument",
+        "observatory",
+        "rigid-joint"
+      ],
+      "dedupe_key": "a84da5dbaa18b6ee",
+      "prompt": "a tall professional astronomical refracting telescope: one long slim optical tube painted matte white, clearly thicker at the front objective end and tapering to a narrow rear eyepiece end, a flat black ring around the front lens, the tube lies horizontally between two thick parallel charcoal grey fork arms, a short thick axle joins each arm to the tube side with an open gap, the two arms rise from a chunky charcoal grey pier standing on three thick dark grey tripod legs, matte charcoal grey metal parts, pure white painted surfaces, strict bilateral symmetry, no text, no logos, low-poly stylized spaceship interior part, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view",
+      "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles",
+      "source_image": null,
+      "params": {
+        "model": "P2-20260801",
+        "face_limit": 8000,
+        "texture": true,
+        "pbr": false,
+        "model_seed": 1984918433,
+        "texture_seed": 1984918440,
+        "prompt": "a tall professional astronomical refracting telescope: one long slim optical tube painted matte white, clearly thicker at the front objective end and tapering to a narrow rear eyepiece end, a flat black ring around the front lens, the tube lies horizontally between two thick parallel charcoal grey fork arms, a short thick axle joins each arm to the tube side with an open gap, the two arms rise from a chunky charcoal grey pier standing on three thick dark grey tripod legs, matte charcoal grey metal parts, pure white painted surfaces, strict bilateral symmetry, no text, no logos, low-poly stylized spaceship interior part, clean readable silhouette, flat solid colors, simple geometric forms, no thin fragile struts, no micro detail, neutral lighting, product view",
+        "negative_prompt": "photorealistic, grunge texture, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, extreme detail, greebles"
+      },
+      "task_id": "07371bef-cc88-4931-9487-cf4e1ec053f9",
+      "task_type": "text_to_model",
+      "credits": 110.0,
+      "files": {
+        "glb": "out\\ship\\telescope\\v1.glb",
+        "preview": "out\\ship\\telescope\\v1_preview.png"
+      },
+      "sha256": "4a0b78cceb9d1e2b5f54bbbedfc69068705546cfede572ebde77422d3a1ae19f",
+      "metrics": {
+        "triangles": 8558,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            2048,
+            2048
+          ]
+        ],
+        "size_m": [
+          0.3462,
+          0.9995,
+          0.9878
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.6008,
+        "pivot_bottom_offset_m": 0.8001,
+        "target_size_m": 1.6,
+        "target_axis": "y",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "三角面 8558 > 上限 7000",
+        "贴图 2048x2048 超过上限 1024"
+      ],
+      "created_at": "2026-11-29T17:18:37+00:00"
+    },
+    "telescope/mount/v1": {
+      "id": "telescope/mount/v1",
+      "category": "telescope",
+      "name": "mount",
+      "variant": 1,
+      "tags": [
+        "instrument",
+        "telescope",
+        "derived",
+        "mount"
+      ],
+      "prompt": null,
+      "params": {
+        "tool": "tools/tripo3d/split_telescope.py",
+        "source_height_m": 1.6,
+        "radius_limit_m": 0.1841,
+        "joint_m": [
+          0.0,
+          1.46428,
+          0.10905
+        ],
+        "rotation_axis": "local X",
+        "texture_size": 1024,
+        "mirror_side": "small"
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0.0,
+      "files": {
+        "glb": "out\\telescope\\telescope_mount.glb",
+        "preview": null
+      },
+      "sha256": "c77dd116b0b60309d4dcac88cac884a875c11aa78f3e094d599926f571a64ed9",
+      "metrics": {
+        "triangles": 2412,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          0.635,
+          1.3335,
+          0.44
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.0,
+        "pivot_bottom_offset_m": 0.0,
+        "target_axis": "y",
+        "note": "支架：原点在底面中心，直接按 scale 摆放"
+      },
+      "warnings": [],
+      "derived_from": "ship/telescope/v1",
+      "created_at": "2026-11-29T16:43:56+00:00"
+    },
+    "telescope/tube/v1": {
+      "id": "telescope/tube/v1",
+      "category": "telescope",
+      "name": "tube",
+      "variant": 1,
+      "tags": [
+        "instrument",
+        "telescope",
+        "derived",
+        "tube"
+      ],
+      "prompt": null,
+      "params": {
+        "tool": "tools/tripo3d/split_telescope.py",
+        "source_height_m": 1.6,
+        "radius_limit_m": 0.1841,
+        "joint_m": [
+          0.0,
+          1.46428,
+          0.10905
+        ],
+        "rotation_axis": "local X",
+        "texture_size": 1024,
+        "mirror_side": "small"
+      },
+      "task_id": null,
+      "task_type": "derived",
+      "credits": 0.0,
+      "files": {
+        "glb": "out\\telescope\\telescope_tube.glb",
+        "preview": null
+      },
+      "sha256": "24b59d8f3b283eea7d1e06d14fcf6bce31d799ec850c9da277c9d0ba98f737db",
+      "metrics": {
+        "triangles": 6030,
+        "materials": 1,
+        "textures": 1,
+        "texture_sizes": [
+          [
+            1024,
+            1024
+          ]
+        ],
+        "size_m": [
+          0.2445,
+          0.3166,
+          1.3179
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 1.0,
+        "pivot_bottom_offset_m": 0.0,
+        "target_axis": "y",
+        "note": "镜筒：原点已烘到关节轴心（不是底面），与支架同一世界朝向；挂到支架下 position=0，绕本地 X 旋转即绕关节俯仰"
+      },
+      "warnings": [],
+      "derived_from": "ship/telescope/v1",
+      "created_at": "2026-11-29T16:43:56+00:00"
     }
   }
 }

@@ -1,0 +1,34 @@
+{
+  "name": "portal",
+  "description": "矩形传送门 / 舱门框这类「带发光科技纹路的立式框体」。单独成组只为一个原因：风格与 ship / props 的低模工业风不同 —— 它必须有发光条、金色描边、倒角台阶这些「科技感」线索，而那套 style_suffix 会把这些细节全部抹掉。尺度按真实房间（米）。",
+  "height_m": 2.20,
+  "target_axis": "y",
+  "max_triangles": 8000,
+  "style_suffix": "hard surface sci-fi machinery, crisp chamfered edges, flat machined panels, sharp silhouette, matte white ceramic with thin gold pinstripe and recessed violet glow, bold simple geometric forms, no thin fragile parts, product view on plain background",
+  "negative_prompt": "photorealistic, grunge, rust, decals, text, logo, watermark, thin wires, transparent glass, floating parts, cropped, blurry, low quality, broken mesh, greebles, asymmetric, one sided, round ring, door panel, organic shape",
+  "defaults": {
+    "model": "P2-20260801",
+    "face_limit": 7000,
+    "texture": true,
+    "pbr": false
+  },
+  "items": [
+    {
+      "name": "portal_frame",
+      "subject": "one tall rectangular sci-fi portal gate frame standing upright, an open doorway through the middle about twice as tall as it is wide, a closed rectangular ring of four thick structural beams, the frame is deep like a short tunnel with thick inner walls, the front face is built from overlapping armor plates with crisp recessed panel seams between them, stepped chamfered outer edges, a recessed glowing violet energy strip running around the inner edge of the opening, a wide emitter housing with a bright light bar set into the top beam, three recessed vent slots stacked on each side pylon, one reinforced clamp block with bolts at each outer corner, two wide flat feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos",
+      "tags": ["structure", "portal", "text-only"],
+      "size_m": 2.14,
+      "target_axis": "y",
+      "max_triangles": 7000
+    },
+    {
+      "name": "portal_frame_slim",
+      "subject": "one tall rectangular sci-fi portal gate frame standing upright, a very large open doorway that takes up most of the front area, the frame is only a slim narrow border made of four flat narrow rails around the opening, each rail is about one tenth of the total width, the border is shallow and flat like a picture frame instead of a deep tunnel, small flat chamfer along the outer edge of each rail, a thin recessed glowing violet light strip inset along the inner edge of the opening, one small emitter block on the top rail, three short vent slits on each side rail, one thin corner plate on each corner, two short thin feet, strict bilateral symmetry, empty doorway, no door panel, no glass, no text, no logos",
+      "negative_prompt": "photorealistic, grunge, flat shading, decals, text, logo, watermark, thin wires, glass, floating parts, blurry, low quality, broken mesh, greebles, asymmetric, round ring, door panel, thick chunky border, deep tunnel frame, massive pylons, wide side posts",
+      "tags": ["structure", "portal", "text-only", "slim"],
+      "size_m": 2.20,
+      "target_axis": "y",
+      "max_triangles": 7000
+    }
+  ]
+}

@@ -3,6 +3,7 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import com.spacetraveler.surface.TerrainPath
 
 /**
  * **全部调试开关的唯一入口**。
@@ -40,6 +41,110 @@ object DebugSwitches {
 
     /** 指针事件只打前几条日志，避免每帧刷屏。 */
     var pointerEventLogCount: Int = 0
+
+    /**
+     * 地形**载体路径**（`terrain path ring|tiled`，`SURF-12`）。
+     *
+     * 只在地形 rig **构造**时读：两条路径的槽位数不同（环带 36 / 瓦片流 64），
+     * 换路径要重建整片地形（新的 `TerrainSurfaceRig` + 64 个槽位）。所以改它之后
+     * 必须让 rig 重建一次，不是"下一帧就换"。
+     *
+     * 默认瓦片流（2026-11-28 切）：与环带的同机位 A/B 是"平均差 4.08 级、差异集中在
+     * 2 km 以外"，瓦片流覆盖 7.82 km、环带只到 1.95 km（远景山脊只有瓦片流画得出）。
+     * 现场若瓦片流出问题，`terrain path ring` 一条指令即可回落。
+     */
+    var terrainPath: TerrainPath = TerrainPath.TILED
+
+    /**
+     * 地表**云层实现**（`cloud gpu on|off`，`SURF-13`）：`true` = GPU 片元体积步进。
+     *
+     * 与 [terrainPath] 不同，这一条**下一帧就生效**：两份云都是世界级一份的实体，
+     * 切换只改"画哪一份 + 另一份藏起来"，不重建任何网格。
+     *
+     * 默认 GPU（`true`，2026-11-28 切）：同机位 A/B 里 CPU 版是"一堵平的浅蓝天 + 没有层次的云"，
+     * GPU 版有地平线→天顶的连续渐变与体积云；合成天空还会把 CPU 云的 11 s 后台烘焙整段省掉
+     * （见 `SurfaceWorldRig` 的 `gpuSkyShown` 门控）。
+     */
+    var cloudGpu: Boolean = true
+
+    /**
+     * GPU 云的调试档（`cloud debug <n>`）：0 正常 / 1 纯品红 / 2 密度灰度 /
+     * 3 透射率灰度 / 4 相函数灰度。CPU 路径忽略它。
+     */
+    var cloudGpuDebugMode: Float = 0f
+
+    /**
+     * GPU 云的**云量覆盖**（`cloud coverage <0..1>` / `cloud coverage off`，2026-11-28）。
+     *
+     * `null` = 用行星自己的云量（产品路径）。给了值就顶替它，用来在**同一次安装、
+     * 同一个机位**下扫"云量 → 云面积 / 云像素亮度"，不必反复重编译着色器。
+     *
+     * 为什么必须有这个口子：云面积对着色器里的覆盖度窗口极其敏感（窗口 0.50 → 云 36%，
+     * 0.52 → 44%，0.55 → 59%，0.60 → 86%），而每次改常量都要清 Spatial Editor 的
+     * 材质缓存 + 重打包（≈ 70 s）才能验证一次。标定时只动这一个数就能扫完整条曲线。
+     *
+     * **调试专用**：不得被产品路径复用（产品云量来自 `PlanetAppearance.cloudCoverage`）。
+     */
+    var cloudCoverageOverride: Float? = null
+
+    /**
+     * GPU 云的**演化时间冻结**开关（`cloud freeze on|off` / `cloud freeze <秒>`）。
+     *
+     * ## 为什么需要它（2026-11-28 实测）
+     *
+     * 云场随风漂移（`weatherPos += timeSec · (0.003, 0, 0.0011)`，约 19 m/s，
+     * 6.4 km 天气格 ≈ 5 分钟走完一格）。同一构建、同一机位间隔几分钟拍的"开云 / 关云"
+     * 两张图，云的中位亮度从 234 掉到 190、面积从 54% 涨到 57%、白色云核从 37% 掉到 7% ——
+     * 期间**没有任何参数变化**，只是另一片云被吹进了 0–25° 的视场。
+     *
+     * 于是"云面积 / 云核亮度"这类判据在漂移下根本不可比（`BUG-0220` 的同一类问题）。
+     * 冻结演化之后，开云 / 关云、改前 / 改后的两组图看的是**同一片云**，
+     * 差异只来自被改的那个参数。
+     *
+     * @property cloudEvolutionFrozen true = 冻结（`timeSec` 取 [cloudEvolutionFrozenSec]，
+     *   为 null 时取"刚打开开关那一帧"的值）
+     * @property cloudEvolutionFrozenSec 显式指定的演化时刻（秒）；null = 打开时锁存当前值
+     */
+    var cloudEvolutionFrozen: Boolean = false
+    var cloudEvolutionFrozenSec: Float? = null
+
+    /**
+     * 地形近景视差（R1）的**深度倍率**（`surface relief <倍率>`，2026-11-29）。
+     *
+     * 0 = 位移与自阴影都早退（基准帧），1 = `terrainChunk.glsl` 里的 `TC_RELIEF_DEPTH_M`。
+     *
+     * ## 为什么必须是运行期量
+     *
+     * 要证明"视差本身起了作用"，除它以外的一切都得相同 —— 同一个机位、同一个种子、
+     * 同一个太阳相位。而本项目改编译期常量就要重打 bundle + 重装，摆位会重跑：
+     * 2026-11-29 实测**同一构建**连拍两张，近景带均值 175.8 / 189.1、天空 212 / 210，
+     * 机位与帧状态都没能复现（`BUG-0220` 的同一类问题）。跨构建的 A/B 差值因此不可比。
+     *
+     * 写入口：[`TerrainMeshPool.setReliefDepthScale`]（只重写一个端口，不重建网格）。
+     * **调试专用**：产品路径写 1.0，不得把别的行为挂在这条开关上。
+     */
+    var terrainReliefDepthScale: Float = 1f
+
+    /**
+     * 照片细节贴图（T4）的混合权重（`surface texture <0–1>`，2026-11-29）。
+     *
+     * 0 = 这一层完全不存在（`terrainChunk.glsl` 里的 `texWeight` 恒 0，乘法项是 `mix(1, ·, 0)`
+     * ⇒ 逐位等于加这一层之前的帧）；1 = 贴图按 `TC_TEX_ALBEDO_STRENGTH` 全额调制。
+     *
+     * 与 [terrainReliefDepthScale] 同一条纪律：只在**同一机位**上扫，跨构建的 A/B 不可比
+     * （BUG-0220）。写入口是 [`TerrainMeshPool.setDetailTextureMix`]，只改一个端口。
+     */
+    var terrainDetailTextureMix: Float = 1f
+
+    /**
+     * 照片细节贴图**宏观层**的强度（`surface macro <0–1>`，2026-11-29）。
+     *
+     * 0 = 只剩细节层（与加宏观层之前的帧逐位相同）；产品值是 0.55
+     * （`GroundDetailTextures.MACRO_STRENGTH`，由 JVM 结构锁保证两处一致）。
+     * 宏观层解决的是"3 m 网格在 30 m 外的重复感"，与 [terrainDetailTextureMix]
+     * （近处像不像土）是两件事，所以必须能单独扫。
+     */
+    var terrainMacroStrength: Float = 0.55f
 }
 
 // ────────────────────────── 编译期开关（默认全 false） ──────────────────────────
@@ -648,9 +753,12 @@ const val DEBUG_GALAXY_MODEL_PROBE = false
  * 要把壳扩到 1 km 才能让贴地地形块（真实米制）落在壳内；1 km 已由 KB C71 复测可用。
  * 验证完几何链路后按 §8 步 6 再扩到 40 km 档。
  *
- * **2026-11-17 夜间：D 完整档按 §8 步 6 扩到 40 km**（`GROUND_DRAW_CEILING_M`，决定 T3 能画到
- * 地平线的上限）。判据见 `changes/2026-11-17-sky-shell-40km.md`：太空段星空三层照常、
+ * **2026-11-17 夜间：D 完整档按 §8 步 6 扩到 40 km**（当时的 `GROUND_DRAW_CEILING_M`）。
+ * 判据见 `changes/2026-11-17-sky-shell-40km.md`：太空段星空三层照常、
  * 贴地地形块落在壳内、PSS 增量可接受。回退只需把本值改回 1000f。
+ *
+ * 注意本值**不跟** `GROUND_DRAW_CEILING_M` 走：后者 2026-11-30 已抬到 100 km，
+ * 而天球壳半径只需覆盖"窗内星点/银河带要落多远处"，两者判据不同。
  */
 const val DEBUG_SKY_RADIUS_M = 1000f
 
@@ -740,6 +848,11 @@ const val DEBUG_TABLET_POINTER_LOG = false
  *
  * 2026-11-23 又发现它被留在 `true`（P2 DEM 标定那轮忘了复位），玩家侧表现是
  * "悬空的一块深绿地表格子、中间一团蓝（海）"——见 BUG-0181。再次复位为 `false`。
+ *
+ * 2026-11-29 第三次置 `true`：定位 BUG-0154（30 km 窗内是谁在画）。
+ * 读数：品红 18.96% 全帧（GPU 窗面在画）、`debug 17` 命中 80.7%、`debug 0` 暖沙 (206,189,166)
+ * vs `debug 3` 天空 (132,167,190) ⇒ **30 km 画的是地表**，原症状不复现（见 BUG-0154 §11.3）。
+ * 取证完已复位 `false` 并重装。
  */
 const val DEBUG_PLANET_SURFACE_PROBE = false
 

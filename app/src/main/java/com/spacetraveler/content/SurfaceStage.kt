@@ -23,6 +23,7 @@ import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
+import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.command.DebugCommand
 import com.spacetraveler.debug.command.DebugCommandInbox
 import com.spacetraveler.debug.command.DebugCommandServer
@@ -39,9 +40,11 @@ import com.spacetraveler.locomotion.Holoport
 import com.spacetraveler.math.HorizontalPoint
 import com.spacetraveler.porthole.PortholeSpace
 import com.spacetraveler.surface.adapter.SurfaceWorldRig
+import com.spacetraveler.surface.cloud.CloudStatusText
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.universe.DeepSkyCatalog
 import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
+import java.util.Locale
 import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.createStarMapTexture
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +56,13 @@ import kotlinx.coroutines.launch
 
 /** 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。 */
 private const val TAG_SURFACE_STAGE = "SpaceTraveler"
+
+/**
+ * 地表 Stage 的天球半径（米）。**实验值 1000**，用来验证"天空穹顶网格烘得太小、
+ * 靠实体缩放推到 2.7 km 之后不出像素"这一假设（见本轮排查记录）。
+ * 定稿后要么回到 [PORTHOLE_SKY_RADIUS_M]，要么把这条实验值写进 BUG 记录里的根因。
+ */
+private const val SURFACE_STAGE_SKY_RADIUS_M = 1_000f
 
 /**
  * 状态行里"基准反弹份额"与"有效份额"**打印**成不同值时用的阈值（无单位，0–1 份额）。
@@ -297,7 +307,7 @@ private class SurfaceWorldScene(
                 texture = texture,
                 catalog = catalog,
                 deepSky = deepSky,
-                skyRadiusM = PORTHOLE_SKY_RADIUS_M,
+                skyRadiusM = SURFACE_STAGE_SKY_RADIUS_M,
             )
         space = portholeSpace
 
@@ -310,7 +320,7 @@ private class SurfaceWorldScene(
             SurfaceWorldRig(
                 content = content,
                 space = portholeSpace,
-                skyRadiusM = PORTHOLE_SKY_RADIUS_M,
+                skyRadiusM = SURFACE_STAGE_SKY_RADIUS_M,
                 context = appContext,
             )
         rig = world
@@ -381,6 +391,22 @@ private class SurfaceWorldScene(
                         }
                         DebugCommand.SurfaceWorldStatus -> surfaceWorldLine()
                         is DebugCommand.SetSurfaceWorldLayer -> setSurfaceLayerLine(command)
+                        is DebugCommand.SetGroundShadow -> {
+                            val world = rig
+                            if (world == null) {
+                                "地表世界还没装配，影子开关未生效"
+                            } else {
+                                val lines = ArrayList<String>(3)
+                                command.visible?.let { lines.add(world.setShadowVisible(it)) }
+                                command.strength?.let { lines.add(world.setShadowStrength(it)) }
+                                command.probeTint?.let { lines.add(world.setShadowProbeTint(it)) }
+                                if (lines.isEmpty()) {
+                                    world.shadowLine()
+                                } else {
+                                    lines.joinToString("；")
+                                }
+                            }
+                        }
                         is DebugCommand.SetSurfaceAmbientExponent ->
                             if (rig?.debugSetAmbientExponent(command.exponent) == true) {
                                 "surface world：环境光指数 -> ${"%.2f".format(command.exponent)}（已重建贴图）"
@@ -396,6 +422,8 @@ private class SurfaceWorldScene(
                         is DebugCommand.AvatarAim -> avatarAimLine(command.distanceM)
                         is DebugCommand.AvatarStick ->
                             rig?.setSimulatedStick(command.magnitude, command.yawDegrees) ?: "地表世界还没装配"
+                        is DebugCommand.AvatarTravel ->
+                            rig?.debugTravel(command.distanceM, command.yawDegrees) ?: "地表世界还没装配"
                         DebugCommand.AvatarStickLive ->
                             rig?.useLiveStick() ?: "地表世界还没装配"
                         is DebugCommand.SetAvatarLampVisible ->
@@ -422,6 +450,123 @@ private class SurfaceWorldScene(
                         DebugCommand.SceneObjectsStatus -> sceneObjectsLine()
                         is DebugCommand.SetSceneObjectLog ->
                             setSceneObjectLogLine(command.enabled, command.intervalSeconds)
+                        is DebugCommand.SetCloudGpu -> {
+                            DebugSwitches.cloudGpu = command.enabled
+                            "云实现=${if (command.enabled) "GPU 片元体积步进" else "CPU 烘顶点色"}" +
+                                "（下一帧生效；GPU 建件在第一次绘制时付一次）"
+                        }
+                        is DebugCommand.SetCloudGpuDebug -> {
+                            DebugSwitches.cloudGpuDebugMode = command.mode
+                            "云调试档=${"%.0f".format(command.mode)}（GPU 实现下生效）"
+                        }
+                        is DebugCommand.SetCloudCoverage -> {
+                            DebugSwitches.cloudCoverageOverride = command.coverage
+                            val base =
+                                command.coverage?.let {
+                                    "云量覆盖=${"%.2f".format(it)}（调试用，顶替行星云量）"
+                                } ?: "云量覆盖已清除（回到行星云量）"
+                            // 图层关着时云量没有任何视觉含义（有效云量恒为 0）：必须当场说清，
+                            // 否则"改了云量画面不变"会被误读成着色器 / 标定出了问题（BUG-0226）。
+                            if (rig?.debugCloudVisible == false) {
+                                "$base；注意：云图层当前是 off（`surface world cloud on` 才会显示）"
+                            } else {
+                                base
+                            }
+                        }
+                        is DebugCommand.SetCloudEvolutionFreeze -> {
+                            DebugSwitches.cloudEvolutionFrozen = command.frozen
+                            DebugSwitches.cloudEvolutionFrozenSec = command.seconds
+                            when {
+                                !command.frozen -> "云演化已恢复实时"
+                                command.seconds != null -> "云演化冻结在 ${"%.1f".format(command.seconds)}s"
+                                else -> "云演化冻结在当前时刻（A/B 取证用；`cloud freeze off` 恢复）"
+                            }
+                        }
+                        DebugCommand.CloudStatus -> cloudStatusLine()
+                        is DebugCommand.SetTerrainReliefDepth -> {
+                            val scale = command.scale
+                            if (scale != null) {
+                                DebugSwitches.terrainReliefDepthScale = scale.coerceIn(0f, 2f)
+                            }
+                            val world = rig
+                            when {
+                                world == null -> String.format(
+                                    Locale.US,
+                                    "surface relief 倍率=%.2f（地表世界还没装配；新块上传时会带上它）",
+                                    DebugSwitches.terrainReliefDepthScale,
+                                )
+                                scale == null -> String.format(
+                                    Locale.US,
+                                    "surface relief 倍率=%.2f（0=关，1=标准）",
+                                    DebugSwitches.terrainReliefDepthScale,
+                                )
+                                else -> {
+                                    val written = world.applyReliefDepthScale()
+                                    String.format(
+                                        Locale.US,
+                                        "surface relief 倍率=%.2f 已写槽位=%d（下一帧生效）",
+                                        DebugSwitches.terrainReliefDepthScale,
+                                        written,
+                                    )
+                                }
+                            }
+                        }
+                        is DebugCommand.SetTerrainDetailTextureMix -> {
+                            val weight = command.weight
+                            if (weight != null) {
+                                DebugSwitches.terrainDetailTextureMix = weight.coerceIn(0f, 1f)
+                            }
+                            val world = rig
+                            when {
+                                world == null -> String.format(
+                                    Locale.US,
+                                    "surface texture 权重=%.2f（地表世界还没装配；新块上传时会带上它）",
+                                    DebugSwitches.terrainDetailTextureMix,
+                                )
+                                weight == null -> String.format(
+                                    Locale.US,
+                                    "surface texture 权重=%.2f（0=关，1=产品值）",
+                                    DebugSwitches.terrainDetailTextureMix,
+                                )
+                                else -> {
+                                    val written = world.applyDetailTextureMix()
+                                    String.format(
+                                        Locale.US,
+                                        "surface texture 权重=%.2f 已写槽位=%d（下一帧生效）",
+                                        DebugSwitches.terrainDetailTextureMix,
+                                        written,
+                                    )
+                                }
+                            }
+                        }
+                        is DebugCommand.SetTerrainDetailMacroStrength -> {
+                            val strength = command.strength
+                            if (strength != null) {
+                                DebugSwitches.terrainMacroStrength = strength.coerceIn(0f, 1f)
+                            }
+                            val world = rig
+                            when {
+                                world == null -> String.format(
+                                    Locale.US,
+                                    "surface macro 强度=%.2f（地表世界还没装配；新块上传时会带上它）",
+                                    DebugSwitches.terrainMacroStrength,
+                                )
+                                strength == null -> String.format(
+                                    Locale.US,
+                                    "surface macro 强度=%.2f（0=只剩细节层，0.55=产品值）",
+                                    DebugSwitches.terrainMacroStrength,
+                                )
+                                else -> {
+                                    val written = world.applyDetailMacroStrength()
+                                    String.format(
+                                        Locale.US,
+                                        "surface macro 强度=%.2f 已写槽位=%d（下一帧生效）",
+                                        DebugSwitches.terrainMacroStrength,
+                                        written,
+                                    )
+                                }
+                            }
+                        }
                         else -> "地表 Stage 只处理 board / surface world / scene objects（收到「${command.describe()}」）"
                     }
                 } catch (t: Throwable) {
@@ -499,6 +644,41 @@ private class SurfaceWorldScene(
     }
 
     /**
+     * `cloud status` 的回执：云实现 / 调试档 / **图层开关 + 云量来源** / 眼高 / 云量。
+     *
+     * 为什么云量要在这里单独读：GPU 云的密度完全来自着色器里的程序化噪声，CPU 侧的
+     * `CloudDomeShading` 不参与 —— 所以"云量喂进去了没有"只能靠这一行 + 截图，
+     * 光看实体在不在分辨不出"云量 0.44 还是 0"。
+     *
+     * ## 为什么必须把「图层」与「覆盖」分开打（2026-11-29，BUG-0226）
+     *
+     * 云量读数是 `图层可见 && 有大气 ? (覆盖 ?? 行星云量) : 0`，**三个不同的原因都显示 0.00**：
+     * ① 取证开关 `surface world cloud off` 关掉了整层；② `cloud coverage 0` 把覆盖度压成 0；
+     * ③ 天体自身没有大气（云量为 0）。上一次 A/B 取证把 ① 留在关闭状态，用户看到"云全没了"，
+     * 而 `cloud status` 只印 `云量=0.00`、不管 `cloud coverage off` 还是重写覆盖度都不会恢复 ——
+     * 现场看上去像"着色器坏了"。所以把两个原始开关各自印一项，先能分辨，再谈判据。
+     */
+    private fun cloudStatusLine(): String {
+        val tick = rig?.lastTick
+        val eyeHeight = tick?.eyeAboveGroundM
+        val layerText =
+            when (rig?.debugCloudVisible) {
+                null -> "未知"
+                true -> "on"
+                // 关着就等于零像素，必须把恢复指令写在读数里，否则下一个人照着"云量 0"去查着色器
+                false -> "off（`surface world cloud on` 恢复）"
+            }
+        val coverageText =
+            DebugSwitches.cloudCoverageOverride?.let { "覆盖=${"%.2f".format(it)}" } ?: "覆盖=行星"
+        val switches = CloudStatusText.describe(rig?.debugCloudVisible, DebugSwitches.cloudCoverageOverride)
+        return "CLOUD · 实现=${if (DebugSwitches.cloudGpu) "GPU" else "CPU"} " +
+            "调试档=${"%.0f".format(DebugSwitches.cloudGpuDebugMode)} " +
+            switches + " " +
+            "眼高=${eyeHeight?.let { "%.1f".format(it) } ?: "不可用"}m " +
+            (rig?.gpuCloudReadout() ?: "地表世界还没装配")
+    }
+
+    /**
      * `surface world` 的回执：把"现在到底画了几层、画到哪"一次说清。
      *
      * 取证时它和截图是一对：截图给像素，这行给"这一帧的状态"，
@@ -528,7 +708,9 @@ private class SurfaceWorldScene(
             if (rig.debugTerrainVisible) "on" else "off"
         } 块=${tick.residentChunks}/${tick.wantedChunks} 穹顶=${
             if (rig.debugSkyDomeVisible) "on" else "off"
-        } 云=${if (rig.debugCloudVisible) "on" else "off"} 飞船=${
+        } 云=${if (rig.debugCloudVisible) "on" else "off"} 空气=${
+            if (rig.debugAirVisible) "on" else "off"
+        } 飞船=${
             if (rig.debugShipVisible) "on" else "off"
         } 光=${if (rig.debugSunlightVisible) "on" else "off"} 环境光=${
             if (rig.debugAmbientVisible) "on" else "off"
@@ -539,7 +721,16 @@ private class SurfaceWorldScene(
         } 指示器=${
             if (rig.debugIndicatorVisible) "on" else "off"
         } 眼高=${eyeHeight}m 遮罩=${tick.curtain} 就绪=${tick.terrainReady}" +
-            (forward?.let { " forward=(${"%.2f".format(it.x)}, ${"%.2f".format(it.y)}, ${"%.2f".format(it.z)})" } ?: "")
+            " · ${rig.shadowLine()}" +
+            (forward?.let { " forward=(${"%.2f".format(it.x)}, ${"%.2f".format(it.y)}, ${"%.2f".format(it.z)})" } ?: "") +
+            // 图层归属（BUG-0216）：`太阳盘=开` 说明 ECS 里可见、问题在几何 / 父层级；
+            // `关` 说明被某个所有者同帧关掉了。只在地表 Stage 有 `space` 时追加。
+            (space?.let { " · ${it.windowOwnershipProbe()}" } ?: "") +
+            // 天穹实体读数（2026-11-28）：`天穹=开` 只说明应用写了可见性，
+            // "零像素"还要看实体变换 / 缩放 / 顶点数，见 `PortholeSpace.skyDomeDebugLine`。
+            (space?.let { " · ${it.skyDomeDebugLine()}" } ?: "") +
+            // 帧时读数（P3 槽位门控的唯一判据）：截图给像素，这一项给"掉不掉帧"。
+            " · ${rig.frameReadout()}"
     }
 
     /**
@@ -581,9 +772,22 @@ private class SurfaceWorldScene(
                     rig.debugAmbientVisible = command.visible
                     "环境光"
                 }
+                DebugCommand.SurfaceWorldLayer.AIR -> {
+                    rig.debugAirVisible = command.visible
+                    "空气透视"
+                }
             }
         val note =
-            if (command.layer == DebugCommand.SurfaceWorldLayer.TERRAIN) "（流式回收，约 1–2 帧后画面才变）" else ""
+            when {
+                command.layer == DebugCommand.SurfaceWorldLayer.TERRAIN -> "（流式回收，约 1–2 帧后画面才变）"
+                // 云是取证 A/B 里最常被单独关掉的一层，关掉之后**云量读数也会跟着变 0**，
+                // 而且 `cloud coverage off` 不会把它恢复回来（BUG-0226）⇒ 回执里必须给出恢复指令。
+                command.layer == DebugCommand.SurfaceWorldLayer.CLOUD && !command.visible ->
+                    "（云量读数随之变 0；用 `surface world cloud on` 恢复，`cloud coverage off` 不会恢复）"
+                command.layer == DebugCommand.SurfaceWorldLayer.CLOUD ->
+                    "（云量读数=${DebugSwitches.cloudCoverageOverride?.let { "覆盖/${"%.2f".format(it)}" } ?: "行星"}）"
+                else -> ""
+            }
         return "surface world：$name -> ${if (command.visible) "显示" else "隐藏"}$note"
     }
 

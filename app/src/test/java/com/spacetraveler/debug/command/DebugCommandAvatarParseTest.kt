@@ -204,6 +204,37 @@ class DebugCommandAvatarParseTest {
     }
 
     @Test
+    fun `avatar travel 解析出距离与可选方位`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.AvatarTravel(120.0)),
+            DebugCommandParser.parse("avatar travel 120"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.AvatarTravel(30.0, 90f)),
+            DebugCommandParser.parse("avatar travel 30 90"),
+        )
+        assertEquals("avatar travel 120.00m", DebugCommand.AvatarTravel(120.0).describe())
+        assertEquals("avatar travel 30.00m yaw=90.0°", DebugCommand.AvatarTravel(30.0, 90f).describe())
+        // 单次上限是 400 m：连发几条，每条都要过一次地形采样与竖直对齐
+        val maxTravelM = DebugCommandParser.AVATAR_TRAVEL_MAX_M
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.AvatarTravel(maxTravelM)),
+            DebugCommandParser.parse("avatar travel ${maxTravelM.toInt()}"),
+        )
+    }
+
+    @Test
+    fun `avatar travel 的非法距离与方位被拒绝`() {
+        assertTrue(DebugCommandParser.parse("avatar travel") is DebugCommandParseResult.Rejected)
+        assertTrue(DebugCommandParser.parse("avatar travel 0") is DebugCommandParseResult.Rejected)
+        assertTrue(DebugCommandParser.parse("avatar travel -5") is DebugCommandParseResult.Rejected)
+        assertTrue(DebugCommandParser.parse("avatar travel far") is DebugCommandParseResult.Rejected)
+        assertTrue(DebugCommandParser.parse("avatar travel 401") is DebugCommandParseResult.Rejected)
+        assertTrue(DebugCommandParser.parse("avatar travel 30 north") is DebugCommandParseResult.Rejected)
+        assertTrue(DebugCommandParser.parse("avatar travel 30 90 extra") is DebugCommandParseResult.Rejected)
+    }
+
+    @Test
     fun `avatar lamp 解析出开关与强度`() {
         assertEquals(
             DebugCommandParseResult.Accepted(DebugCommand.SetAvatarLampVisible(true)),

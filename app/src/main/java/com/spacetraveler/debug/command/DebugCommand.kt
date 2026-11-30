@@ -129,6 +129,114 @@ sealed interface DebugCommand {
     data class SetTerrainRelief(val reliefId: String) : DebugCommand
 
     /**
+     * 改近景视差（R1）的**深度倍率**（`surface relief <倍率>|on|off`，2026-11-29）。
+     *
+     * ## 为什么必须是运行期指令
+     *
+     * 要证明"视差本身起了作用"，除它以外的一切都得逐位相同：同一机位、同一种子、
+     * 同一太阳相位。而编译期常量每改一次都要重打 bundle + 重装，摆位跟着重跑 ——
+     * 2026-11-29 实测**同一构建**连拍两张，近景带均值 175.8 / 189.1，机位没能复现，
+     * 跨构建的 A/B 差值里混着机位差（`BUG-0220` 的同一类问题）。
+     *
+     * 这条指令只写**一个** uniform（端口 31），不重建网格、不重新上传几何，下一帧生效。
+     *
+     * @param scale 深度倍率（0–2）：0 = 位移与自阴影都早退（基准帧），1 = 标准深度，
+     *   2 = 两倍深度（超出现象学范围，只用于看"过头"长什么样）；`null` = 只读当前值
+     */
+    data class SetTerrainReliefDepth(val scale: Float? = null) : DebugCommand
+
+    /**
+     * 改照片细节贴图（T4）的混合权重（`surface texture <权重>|on|off`，2026-11-29）。
+     *
+     * 与 [SetTerrainReliefDepth] 同一条纪律：贴图是常量资产、UV 只随块锚点定，
+     * 所以"有贴图 / 没贴图"的差别可以**在同一机位**上只改这一个 uniform 做 A/B。
+     * 权重 0 时片元里的 `texWeight > 0.002` 不成立 ⇒ 与 T4 之前的画面逐位相同。
+     *
+     * @param weight 混合权重（0–1）：0 = 关（基准帧），1 = 全强度（产品值）；`null` = 只读当前值
+     */
+    data class SetTerrainDetailTextureMix(val weight: Float? = null) : DebugCommand
+
+    /**
+     * 改照片细节贴图**宏观层**的强度（`surface macro <强度>|on|off`，2026-11-29）。
+     *
+     * 宏观层与细节层是同一张图的两次取样：细节层 3 m 一格（近处像不像土），
+     * 宏观层 ≈11 m 一格（30 m 外有没有网格）。分开可测，才能说清"是哪一层起了作用"。
+     *
+     * @param strength 强度（0–1）：0 = 只剩细节层（与加宏观层之前逐位相同），
+     *   产品值见 [`GroundDetailTextures.MACRO_STRENGTH`]；`null` = 只读当前值
+     */
+    data class SetTerrainDetailMacroStrength(val strength: Float? = null) : DebugCommand
+
+    /**
+     * 切换地形**载体路径**（`terrain path ring|tiled`，`SURF-12`）。
+     *
+     * 环带（`ring`）是现行 4 环 × 3×3 = 36 槽；瓦片流（`tiled`）是立方球四叉树 + 屏幕空间误差，
+     * 64 槽。两条路径的槽位数不同 ⇒ 切换要**重建整片地形**（新的 `TerrainSurfaceRig`），
+     * 代价约数秒（占位网格逐帧建）。不是"改一个数立刻生效"。
+     *
+     * @param tiled `true` = 瓦片流；`false` = 环带
+     */
+    data class SetTerrainPath(val tiled: Boolean) : DebugCommand
+
+    /**
+     * 打一行瓦片流读数（`terrain status`）：计划叶数 / 覆盖 / 误差 / 失衡 / 槽位占用。
+     *
+     * 判据全在这一行里：覆盖应等于地平距、失衡应接近 0、槽位占用应爬到叶数。
+     * 环带路径下返回环带的读数（说明当前不是瓦片流）。
+     */
+    data object TerrainStatus : DebugCommand
+
+    /**
+     * 切换地表**云层实现**（`cloud gpu on|off`，`SURF-13`）。
+     *
+     * | 值 | 实现 | 网格 | 云边 |
+     * | --- | --- | --- | --- |
+     * | `off`（默认） | CPU 烘顶点色（`CloudDomeShading`） | 2 k 顶点球 | 2.8° 直线边 |
+     * | `on` | GPU 片元 8 + 2 步体积步进 | 单位球 + `ShaderGraphMaterial` | 逐像素 |
+     *
+     * 与地形路径不同，这一条**下一帧就生效**：两份云都是世界级一份的实体，
+     * 只切可见性，不重建地形。两条**不能同屏**（会叠成双倍亮度）。
+     *
+     * @param enabled `true` = GPU 片元步进；`false` = CPU 烘顶点色
+     */
+    data class SetCloudGpu(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 写 GPU 云的调试档（`cloud debug <n>`，`SURF-13`）。
+     *
+     * 0 正常 / 1 纯品红（0/1 出图判据）/ 2 首层密度灰度 / 3 透射率灰度 / 4 相函数灰度。
+     * 品红档能把"材质没加载 / 实体没挂上"与"云算错了"分开 —— 那是唯一不靠猜的判据。
+     *
+     * @param mode 档位（解析层已限制在 0–4）
+     */
+    data class SetCloudGpuDebug(val mode: Float) : DebugCommand
+
+    /**
+     * 顶替行星云量（`cloud coverage <0..1>` / `cloud coverage off`，2026-11-28 标定用）。
+     *
+     * 只改"喂给着色器的云量"，不改产品数据：用来在同一次安装、同一机位扫
+     * "云量 → 云面积 / 云像素亮度"曲线（详见 [com.spacetraveler.debug.DebugSwitches.cloudCoverageOverride]）。
+     *
+     * @param coverage 0..1 的云量；`null` = 恢复用行星自己的云量
+     */
+    data class SetCloudCoverage(val coverage: Float?) : DebugCommand
+
+    /**
+     * 冻结 / 恢复 GPU 云的演化时间（`cloud freeze on|off` / `cloud freeze <秒>`）。
+     *
+     * 用途：让"开云 / 关云"与"改前 / 改后"两组截图看**同一片云**。云场随风漂移约
+     * 19 m/s，6.4 km 天气格 5 分钟走完一格，不冻结时两次测量之间云会换掉一大片
+     * （2026-11-28 实测中位亮度 234 → 190，见 [com.spacetraveler.debug.DebugSwitches.cloudEvolutionFrozen]）。
+     *
+     * @param frozen true = 冻结，false = 恢复实时演化
+     * @param seconds 冻结到哪一刻（秒）；null = 打开开关那一刻的值
+     */
+    data class SetCloudEvolutionFreeze(val frozen: Boolean, val seconds: Float?) : DebugCommand
+
+    /** 打一行 GPU 云读数（`cloud status`）：实现 / 参数 / 实体是否在画。 */
+    data object CloudStatus : DebugCommand
+
+    /**
      * 把飞船摆到**中心天体正前方** [distanceAu] 处（到站视角：星球在窗中央）。
      *
      * @param distanceAu 观测距离（AU）：决定中心天体的物理张角
@@ -553,10 +661,11 @@ sealed interface DebugCommand {
      *
      * ## 为什么需要它
      *
-     * 87 m 是地球 T2（GPU 曲壳窗面）与 T3（地形块）的换层边界
-     * （`SurfaceDrawDistance.canUseTerrainBand`：`k·D(h) ≤ 40 km`），
-     * 验收口径是"同一落点、86 m 与 88 m 两帧逐像素比"。
-     * 产品路径里**没有**任何状态能把船停在 86 m：
+     * 87 m 是**旧版**（40 km 视距上限）地球 T2（GPU 曲壳窗面）与 T3（地形块）的换层边界
+     * （`SurfaceDrawDistance.canUseTerrainBand`：`k·D(h) ≤ 上限`）。2026-11-30 上限抬到
+     * 100 km 后该边界移到 **545 m**，悬停高度上限随之抬到 800 m。
+     * 验收口径是"同一落点、边界上下各一帧逐像素比"。
+     * 产品路径里**没有**任何状态能把船停在边界上：
      * `land` 在 `FLIGHT` 被 100 m 地板挡回、`landing start` 的下降段一路穿过边界、
      * `landing takeoff` 0.4 s 就冲过去（见 [BUG-0154](../bugs/BUG-0154-low-altitude-window-shows-sky-only.md) §10.7.4）。
      *
@@ -565,7 +674,7 @@ sealed interface DebugCommand {
      * - 只改"摆在哪个高度"：升降仍走 `ReactionSpeedLaw`，每帧只推进该走的距离，**不瞬移**；
      * - 不绕判据：限速、视界、停靠锁存、起飞解锁全部照旧；
      * - 只在接近流程进行中可用（先 `landing start`），停靠态要先 `landing takeoff`；
-     * - 高度钳到 `[5 m, 200 m]`（停靠高度到摆平高度）。
+     * - 高度钳到 `[5 m, 800 m]`（停靠高度到**换层边界之上**，见 [HOVER_MAX_ALTITUDE_M]）。
      *
      * 撤出只有两条路：再发一条 `landing hover <新高度>`（在原地改目标），
      * 或 `landing cancel`（整条接近流程作废、回飞行模式）。没有单独的 `off`
@@ -717,6 +826,18 @@ sealed interface DebugCommand {
      * @param visible `true` = 正常显示（产品行为）
      */
     data class SetCloudPuffsVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 单独开关**空气透视层**（`sky air <on|off>`，`AirDomeMesh`）。
+     *
+     * 为什么单独一层：这一层的核心契约是"空白天区逐像素不变"（代数恒等，
+     * 见 `AerialPerspective` 文件头）。要证这条，必须在**没有云的方向**上做 A/B，
+     * 差值应当只有远处云的洗淡量、晴空处为 0。用 `sky cloud off` 连带关掉它，
+     * 得到的差值里混着云本身，分不出恒等性是否成立。
+     *
+     * @param visible `true` = 正常显示（产品行为）
+     */
+    data class SetAirDomeVisible(val visible: Boolean) : DebugCommand
 
     /**
      * 单独开关导航球**球面线条**（`nav lines on|off|auto`，见 BUG-0162）。
@@ -1823,6 +1944,15 @@ object ApplyProceduralSkyProbe : DebugCommand
          * 对它没有贡献（2026-11-24 实测：机腹 `10.5/255` 在开关太阳时逐像素相同）。
          */
         AMBIENT,
+
+        /**
+         * 空气透视层（`AirDomeMesh`：云前面那段空气，见 `AerialPerspective`）。
+         *
+         * 单独一层是为了**证明这一层在空白天区上是恒等的**：`air on` / `air off` 在
+         * 没有云的方向上必须逐像素相同（代数恒等），只有远云方向才允许有差。
+         * 没有这个开关，就只能连带云层一起开关，把两件事混成一个差值。
+         */
+        AIR,
     }
 
     /** 读一行地表世界读数（地形块数 / 眼高 / 遮罩阶段 / 图层开关 / 锚点）。 */
@@ -1837,6 +1967,27 @@ object ApplyProceduralSkyProbe : DebugCommand
     data class SetSurfaceWorldLayer(
         val layer: SurfaceWorldLayer,
         val visible: Boolean,
+    ) : DebugCommand
+
+    /**
+     * 地表贴地影子的开关 / 浓度（`surface world shadow on|off|strength <f>`）。
+     *
+     * ## 为什么与 [SetSurfaceWorldLayer] 分开
+     *
+     * 影子是"两块贴地面片"（人偶 + 飞船），不是一条渲染图层；它还有第二个可调量
+     * （浓度系数）。塞进图层枚举会让 `surface world <层> on|off` 的语法多一种特例，
+     * 而取证要的恰恰是"语法只有一种解释"。
+     *
+     * 默认值都为 `null` = 该项不改（只改另一项）。
+     *
+     * @property visible `true` = 画、`false` = 隐藏；`null` = 不改
+     * @property strength 浓度系数（0–2，产品值 1）；`null` = 不改
+     * @property probeTint 影子顶点写成品红（取证：判"几何有没有进渲染"）；`null` = 不改
+     */
+    data class SetGroundShadow(
+        val visible: Boolean? = null,
+        val strength: Float? = null,
+        val probeTint: Boolean? = null,
     ) : DebugCommand
 
     /**
@@ -1887,6 +2038,26 @@ object ApplyProceduralSkyProbe : DebugCommand
      * @property yawDegrees 推杆方位覆盖（度，绕 +Y）；`null` = 用头部偏航（产品口径）
      */
     data class AvatarStick(val magnitude: Float, val yawDegrees: Float? = null) : DebugCommand
+
+    /**
+     * 地表移动：**调试虚拟位移**（`avatar travel <米> [yaw°]`）。
+     *
+     * ## 为什么不是产品功能
+     *
+     * 平台的全景边界是沉浸空间约 1.5 m 的**物理球**（官方 `space-status`：走出球外，
+     * 系统切透视 + 显示应用入口），应用无法取消。所以"走出飞船之外取证"只能让**世界动**：
+     * 与松杆对齐同一个平移实现，只是距离由指令给。
+     *
+     * 跳过行走过程（调试摆位），但落点仍要走地形采样、竖直仍接高度场；
+     * 只接调试通道，不得被产品路径复用（`first-principles.mdc` §四）。
+     *
+     * @property distanceM 前进距离（米，> 0；单次上限见解析器 [AVATAR_TRAVEL_MAX_M]）
+     * @property yawDegrees 世界方位（度，0 = Stage 正前方、+90 = 右手边）；`null` = 头部偏航
+     */
+    data class AvatarTravel(
+        val distanceM: Double,
+        val yawDegrees: Float? = null,
+    ) : DebugCommand
 
     /**
      * 地表移动：把推杆量交回**右手柄摇杆**（`avatar stick live`）。
@@ -2059,6 +2230,25 @@ fun DebugCommand.describe(): String =
         is DebugCommand.SetSunPhase ->
             phaseDegrees?.let { String.format(Locale.US, "sun phase %.0f°", it) } ?: "sun phase auto"
         is DebugCommand.SetTerrainRelief -> "relief $reliefId"
+        is DebugCommand.SetTerrainReliefDepth ->
+            scale?.let { String.format(Locale.US, "surface relief %.2f", it) } ?: "surface relief status"
+        is DebugCommand.SetTerrainDetailTextureMix ->
+            weight?.let { String.format(Locale.US, "surface texture %.2f", it) } ?: "surface texture status"
+        is DebugCommand.SetTerrainDetailMacroStrength ->
+            strength?.let { String.format(Locale.US, "surface macro %.2f", it) } ?: "surface macro status"
+        is DebugCommand.SetTerrainPath -> "terrain path " + if (tiled) "tiled" else "ring"
+        is DebugCommand.TerrainStatus -> "terrain status"
+        is DebugCommand.SetCloudGpu -> "cloud gpu " + if (enabled) "on" else "off"
+        is DebugCommand.SetCloudGpuDebug -> String.format(Locale.US, "cloud debug %.0f", mode)
+        is DebugCommand.SetCloudCoverage ->
+            coverage?.let { String.format(Locale.US, "cloud coverage %.2f", it) } ?: "cloud coverage off"
+        is DebugCommand.SetCloudEvolutionFreeze ->
+            when {
+                !frozen -> "cloud freeze off"
+                seconds != null -> String.format(Locale.US, "cloud freeze %.1f", seconds)
+                else -> "cloud freeze on"
+            }
+        is DebugCommand.CloudStatus -> "cloud status"
         is DebugCommand.PlaceNearMoon ->
             String.format(Locale.US, "moon 半角=%.2f° 卫星序=%s", halfAngleDegrees, moonIndex)
         is DebugCommand.PlaceNearCenterBody ->
@@ -2171,6 +2361,7 @@ fun DebugCommand.describe(): String =
         is DebugCommand.SetNavPortalMirror -> "nav portal ${if (enabled) "on" else "off"}"
         is DebugCommand.SetCloudDomeVisible -> "sky cloud ${if (visible) "on" else "off"}"
         is DebugCommand.SetCloudPuffsVisible -> "sky puffs ${if (visible) "on" else "off"}"
+        is DebugCommand.SetAirDomeVisible -> "sky air ${if (visible) "on" else "off"}"
         is DebugCommand.SetNavAnchorVisible -> "nav anchor ${if (visible) "show" else "hide"}"
         is DebugCommand.PlaceNavAnchor ->
             String.format(Locale.US, "nav anchor place 前向=%s", forwardM?.let { "%.2fm".format(Locale.US, it) } ?: "默认")
@@ -2338,6 +2529,12 @@ fun DebugCommand.describe(): String =
         DebugCommand.SurfaceWorldStatus -> "surface world"
         is DebugCommand.SetSurfaceWorldLayer ->
             "surface world ${layer.name.lowercase()} ${if (visible) "on" else "off"}"
+        is DebugCommand.SetGroundShadow ->
+            buildString {
+                append("surface world shadow")
+                visible?.let { append(if (it) " on" else " off") }
+                strength?.let { append(String.format(Locale.US, " strength %.2f", it)) }
+            }
         is DebugCommand.SetSurfaceAmbientExponent ->
             String.format(Locale.US, "surface world env exponent %.2f", exponent)
         is DebugCommand.SetSurfaceAmbientGroundBounce ->
@@ -2345,6 +2542,9 @@ fun DebugCommand.describe(): String =
         is DebugCommand.AvatarAim -> "avatar aim ${"%.2f".format(distanceM)}m"
         is DebugCommand.AvatarStick ->
             "avatar stick ${"%.2f".format(magnitude)}" +
+                (yawDegrees?.let { " yaw=${"%.1f".format(it)}°" } ?: "")
+        is DebugCommand.AvatarTravel ->
+            "avatar travel ${"%.2f".format(distanceM)}m" +
                 (yawDegrees?.let { " yaw=${"%.1f".format(it)}°" } ?: "")
         DebugCommand.AvatarStickLive -> "avatar stick live"
         is DebugCommand.SetAvatarLampVisible -> "avatar lamp ${if (visible) "on" else "off"}"

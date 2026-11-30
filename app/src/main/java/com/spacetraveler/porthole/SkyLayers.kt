@@ -8,6 +8,8 @@ import com.spacetraveler.math.FlightQuat
 import android.util.Log
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.TextureResource
+import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.spacetraveler.universe.ORBIT_LINE_HALF_WIDTH_DEG
 import com.spacetraveler.universe.SkyFrameGeometry
 import com.spacetraveler.universe.SkyLayerBlending
@@ -267,6 +269,32 @@ internal const val STAR_GLARE_REBUILD_HALF_ANGLE_DEG = 0.02f
 /** 恒星光斑重建的亮度阈值：三通道均值变化小于它就不重建。 */
 internal const val STAR_GLARE_REBUILD_BRIGHTNESS = 0.02f
 
+/**
+ * 地表天空层半径缩放的**写入阈值**（相对变化量，无量纲）。
+ *
+ * 组合根每帧都会调 `PortholeSpace.setSkyLayerRadiusM`，而眼高连续变化会让"地形覆盖半径"
+ * 在换 LOD 档前后抖一点。2% 在 2.9 km 的球上是 58 m —— 对深度测试的结果没有可见影响，
+ * 却能挡住"每帧一次 ECS 写 + 一行日志"。
+ */
+internal const val SKY_LAYER_SCALE_STEP = 0.02f
+
+/**
+ * `hideSunDisk` 前几次真的翻成隐藏时**附调用栈**的次数上限。
+ *
+ * 3：BUG-0216 要回答"谁把它关了"，调用栈是唯一能直接指到调用方的证据；但如果真有两个
+ * 所有者逐帧互抢，带栈日志会把 logcat 冲爆，所以只留前 3 次。
+ */
+internal const val SUN_DISK_HIDE_STACK_TRACE_COUNT = 3
+
+/**
+ * 云穹顶顶点 alpha 的"这条视线真的有云"判据下限（0–1，无量纲）。
+ *
+ * 只用于建件时那一行诊断（`T3-SKY: 云穹顶不透明度`）：alpha 0.02 以下与晴空（alpha 0）在
+ * 屏幕上的差不到半级灰阶，算进"有云"会把占比抬到误导性的高位。取值与
+ * [com.spacetraveler.surface.CloudDomeShading] 的晴空早退阈值同一量级。
+ */
+internal const val CLOUD_ALPHA_VISIBLE_THRESHOLD = 0.02f
+
 /* 轨道线的线宽 / 颜色已移到 `OrbitRingMesh.kt`：那条线现在完全由投影结果描述，
    线宽是它自己的属性（`ORBIT_LINE_HALF_WIDTH_DEG`），不再由本类持有第二份。 */
 
@@ -461,6 +489,20 @@ internal fun closeQuietly(mesh: MeshResource, label: String) {
     runCatching { mesh.close() }
         .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 释放$label 失败 -> ${it.message}") }
 }
+
+/**
+ * 把一张贴图交给无光照材质（**带有效性守卫**），供舷窗 / 星空各层统一使用。
+ *
+ * 平台这个写入是**异步生效**的（见 [com.spacetraveler.platform.TextureBinding] 文件头），
+ * 所以"贴图已关闭"必须在调用点就挡住：`runCatching` 拦不住线程池里那条协程的异常，
+ * 它会把整个组合作用域带走（2026-11-30 木星出舱闪退的成因）。
+ *
+ * @param texture 贴图（所有权仍归调用方，本函数不会 `close()`）
+ * @param site 日志站点短标签（例：`"星点晕圈"`）
+ * @return `true` = 已交给平台
+ */
+internal fun UnlitMaterial.bindGuarded(texture: TextureResource, site: String): Boolean =
+    com.spacetraveler.platform.TextureBinding.bindBaseColor(this, texture, site)
 
 /**
  * 纳秒 → 毫秒的除数。

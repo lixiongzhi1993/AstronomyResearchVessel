@@ -4,6 +4,7 @@ import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.surface.AtmosphereSky
 import kotlin.math.cos
 import kotlin.math.sin
@@ -13,9 +14,13 @@ import kotlin.math.sin
  *
  * ## 它是什么
  *
- * 一个半径 `radiusM` 的整球，顶点色 = [AtmosphereSky.brightnessShare]（灰度份额）。
+ * 一个半径 `radiusM` 的整球，顶点色 = [AtmosphereSky.shareAt]（**逐通道**亮度份额，
+ * 地平线三通道都是 1、天顶落到 [AtmosphereSky.zenithShares]）。
  * 配 `BlendingMode.ADD` 的 `UnlitMaterial` 之后，基色（地平线色）乘上顶点份额，
  * 加法叠到天球背景上 —— 天空就是"黑色的宇宙 + 一层大气散射光"。
+ *
+ * 三个通道各有自己的仰角曲线，这是"天顶比地平线蓝"的唯一来源：只用一个标量份额时
+ * 天顶就是"地平线同色相压暗五倍"，臭氧的天顶蓝在落地视角看不见（V3）。
  *
  * ## 为什么是整球，不是半球
  *
@@ -23,7 +28,7 @@ import kotlin.math.sin
  *
  * - 半球之外（地平线以下）如果没有东西，一旦地形带有洞 / 还没生成好，看到的就是
  *   "地平线以下露星空"——比"世界尽头"更坏；
- * - 整球的地平线以下一律按地平线色叠加（[AtmosphereSky.brightnessShare] 在 ≤ 0 时为 1），
+ * - 整球的地平线以下一律按地平线色叠加（[AtmosphereSky.shareAt] 在 ≤ 0 时为 1），
  *   于是地形没画到的地方是**雾**而不是星空；
  * - 顶点数从 3.1k 涨到 6.2k，建网格一次的代价由平台主导（约 0.5 s，KB 06 §7.4），
  *   差别在噪声级。
@@ -47,12 +52,18 @@ import kotlin.math.sin
  * 也不要用窗口截图里的绝对色反推份额。
  *
  * @param radiusM 球半径（米），必须大于 0
+ * @param zenithShares 天顶处的逐通道份额（[AtmosphereSky.zenithShares]）。
+ *   默认 [AtmosphereSky.uniformZenithShares] = 三通道相等 = V3 之前的标量行为，
+ *   于是真空档 / 旧单测逐值不变
  * @return 可直接喂给 `MeshResource.createWithMeshModel` 的模型
  */
-fun atmosphereDomeMeshModel(radiusM: Float): MeshModel {
+fun atmosphereDomeMeshModel(
+    radiusM: Float,
+    zenithShares: LinearRgb = AtmosphereSky.uniformZenithShares(),
+): MeshModel {
     require(radiusM > 0f) { "穹顶半径必须 > 0，收到 $radiusM" }
-    val parallelCount = DOME_PARALLEL_SEGMENTS
-    val meridianCount = DOME_MERIDIAN_SEGMENTS
+    val parallelCount = SKY_DOME_PARALLEL_SEGMENTS
+    val meridianCount = SKY_DOME_MERIDIAN_SEGMENTS
     val vertexCount = (parallelCount + 1) * (meridianCount + 1)
     val positions = ArrayList<Vector3>(vertexCount)
     val normals = ArrayList<Vector3>(vertexCount)
@@ -61,12 +72,13 @@ fun atmosphereDomeMeshModel(radiusM: Float): MeshModel {
 
     for (meridian in 0..meridianCount) {
         // 仰角从 -90°（正下方）线性铺到 +90°（天顶）
-        val elevation = -HALF_PI + PI * (meridian.toDouble() / meridianCount)
+        val elevation = skyDomeVertexElevationRad(meridian, meridianCount)
         val cosElevation = cos(elevation)
         val sinElevation = sin(elevation)
-        val share = AtmosphereSky.brightnessShare(elevation)
-        // 顶点色只承载"亮度份额"：基色（地平线色）在材质上，换昼夜不用重建网格
-        val color = Color4(share, share, share, 1f)
+        val share = AtmosphereSky.shareAt(elevation, zenithShares)
+        // 顶点色只承载"逐通道亮度份额"：基色（地平线色）在材质上，换昼夜不用重建网格，
+        // 而份额只跟天体剖面有关（会话级常量），所以也不怕烘死
+        val color = Color4(share.red, share.green, share.blue, 1f)
         for (parallel in 0..parallelCount) {
             val azimuth = TWO_PI * (parallel.toDouble() / parallelCount)
             val east = cosElevation * sin(azimuth)
@@ -133,15 +145,36 @@ fun atmosphereDomeBoundingBox(radiusM: Float): BoundingBox =
  * 经线（整圈）段数：64 段 ⇒ 约 `5.6°/段`。
  *
  * 顶点色在方位上是常数，段数只影响球面轮廓的圆滑度；64 段在这个半径上肉眼已看不出折线。
+ *
+ * **空气透视层（`AirDomeMesh`）必须用同一组剖分**：那一层的恒等性质
+ * （空白天区逐像素不变）依赖"两张球在同一片三角形上插值同一组顶点色"，
+ * 剖分不同，插值就不同，恒等立刻在地平线附近破掉（见 `AirDomeMesh` 文件头）。
  */
-private const val DOME_PARALLEL_SEGMENTS = 64
+internal const val SKY_DOME_PARALLEL_SEGMENTS = 64
 
 /**
- * 纬线（仰角）段数：48 段 ⇒ 约 `3.75°/段`。
+ * 经线（仰角）段数：48 段 ⇒ 约 `3.75°/段`。
  *
- * 地平线亮带占 `HORIZON_BAND_DEG = 12°`，即约 3.2 段；顶点色线性插值下这条带子看不出断层。
+ * 天空渐变带占 `HORIZON_BAND_DEG = 45°`（2026-11-28 从 12° 改宽，抬头即深蓝），
+ * 即约 12 段；顶点色线性插值下这条带子看不出断层。
  */
-private const val DOME_MERIDIAN_SEGMENTS = 48
+internal const val SKY_DOME_MERIDIAN_SEGMENTS = 48
+
+/**
+ * 第 [meridianIndex] 行顶点的仰角（弧度）：从 −90°（正下方）**均匀**铺到 +90°（天顶）。
+ *
+ * 均匀而不是地平线加密：天穹的份额曲线在三通道上都是缓变，均匀剖分已经够；
+ * 地平线加密留给云穹顶（那层的 α 梯度全在 0–8°）。
+ * 空气透视层复用同一个函数，是为了让「份额的插值」与天穹**逐像素相同**。
+ *
+ * @param meridianIndex 行号（`0..meridianCount`，0 = 正下方）
+ * @param meridianCount 纬线段数（生产值 [SKY_DOME_MERIDIAN_SEGMENTS]）
+ * @return 仰角（弧度，−π/2 … +π/2）
+ */
+internal fun skyDomeVertexElevationRad(meridianIndex: Int, meridianCount: Int): Double {
+    require(meridianCount > 0) { "纬线段数必须 > 0，收到 $meridianCount" }
+    return -HALF_PI + PI * (meridianIndex.toDouble() / meridianCount)
+}
 
 private const val PI = Math.PI
 private const val TWO_PI = Math.PI * 2.0

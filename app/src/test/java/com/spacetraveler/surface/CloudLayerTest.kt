@@ -395,6 +395,53 @@ class CloudLayerTest {
         assertEquals(0.3f, out.green, 0f)
         assertEquals(0.3f, out.blue, 0f)
     }
+
+    /**
+     * 云影透过率的边界（2026-11-28 起云影走太阳方向光程，见 [CloudField.Sampler.sunTransmittance]）：
+     * 晴空（云量 0）与"不走步"必须是 1（完全照到），否则地表会无故变暗。
+     */
+    @Test
+    fun `云影透过率_晴空与零步都是1`() {
+        val sampler = CloudField.Sampler(bodySeed = 7L)
+        val clear =
+            sampler.sunTransmittance(
+                0.0, 1.0, 0.0,
+                0.0, 1.0, 0.0,
+                earthRadiusM, testFootprintM, coverage = 0.0,
+                steps = CloudField.SHADOW_STEPS_CPU,
+            )
+        assertEquals(1.0, clear, 1e-12)
+        val zeroSteps =
+            sampler.sunTransmittance(
+                0.0, 1.0, 0.0,
+                0.0, 1.0, 0.0,
+                earthRadiusM, testFootprintM, coverage = 0.44,
+                steps = 0,
+            )
+        assertEquals(1.0, zeroSteps, 1e-12)
+    }
+
+    /**
+     * 云影透过率必须落在 (0, 1] 且**随云量单调不增**：
+     * 云越多，同一段太阳方向光程越暗。云影强度就是 `SHADOW_STRENGTH × (1 − T)`。
+     */
+    @Test
+    fun `云影透过率_随云量单调不增_且不越界`() {
+        val sampler = CloudField.Sampler(bodySeed = 7L)
+        var previous = 1.0
+        for (coverage in listOf(0.2, 0.4, 0.6, 0.8)) {
+            val t =
+                sampler.sunTransmittance(
+                    0.0, 1.0, 0.0,
+                    0.5, 0.8660254037844386, 0.0, // 太阳仰角 60°，方位 +X
+                    earthRadiusM, testFootprintM, coverage,
+                    CloudField.SHADOW_STEPS_CPU,
+                )
+            assertTrue("透过率必须落在 (0, 1]：$t", t > 0.0 && t <= 1.0)
+            assertTrue("云量增大时透过率不该变亮：$previous → $t", t <= previous + 1e-9)
+            previous = t
+        }
+    }
 }
 
 

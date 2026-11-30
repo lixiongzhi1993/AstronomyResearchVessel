@@ -79,25 +79,75 @@ class CloudFieldParityTest {
 
     // —— 常量镜像 ——
 
-    /** 四条壳的高度必须两份同值，且与 `CloudField` 一致（否则换带时云会挪到别的高度）。 */
+    /**
+     * 云壳的**相对位置**必须两份同值，且地球档要逐值回到 `CloudField.SHELL_ALTITUDES_M`。
+     *
+     * V1（2026-11-27）起壳高不再是函数里的四个常数：云带上下沿由端口 `cloudDeck` 给
+     * （火星 15–25 km、金星 45–70 km 以前全被画在 2–13 km），函数只剩
+     * `下沿 + 份额 × 厚度`。所以这里锁两件事：
+     * 1. `psCloudShellShare` 的四个份额 = `CloudDeck.SHELL_SHARES`（地球档反解值）；
+     * 2. `psCloudShellAltitude` 真的从端口 deck 换算，而不是又退回地球常数。
+     *
+     * 份额写错一位 = 地球档的云层整体挪高度（地球 2 / 6 / 9 / 13 km 不再对上）。
+     */
     @Test
-    fun `两份着色器的云壳高度与 CloudField 一致`() {
+    fun `两份着色器的云壳份额与 CloudDeck 一致`() {
+        val earth = CloudDeck.EARTH
+        val expectedShares = cloudDeckShellShares()
         for (file in shaders) {
-            val heights = numericReturns(file, "psCloudShellAltitude")
-            assertEquals(
-                "${file.name} 的云壳层数应与 CloudField.SHELL_ALTITUDES_M 相同",
-                CloudField.SHELL_ALTITUDES_M.size,
-                heights.size,
-            )
-            for (shell in heights.indices) {
+            val source = sourceOf(file)
+            val shareStart = source.indexOf("float psCloudShellShare(")
+            assertTrue("${file.name} 里找不到 psCloudShellShare（云带换算的中枢）", shareStart >= 0)
+            val shareBody = source.substring(shareStart, source.indexOf("\n}", shareStart))
+            val literals = Regex("""return\s+([0-9. /]+)\s*;""")
+                .findAll(shareBody)
+                .map { it.groupValues[1].trim() }
+                .toList()
+            assertEquals("${file.name} 的云壳份额个数", expectedShares.size, literals.size)
+            for (shell in literals.indices) {
+                val text = literals[shell]
+                val value =
+                    text.split('/').map { it.trim().toDouble() }.let { parts ->
+                        // 份额源码写成 `4.0 / 11.0`（地球 2–13 km 反解），要按除法求值。
+                        if (parts.size == 2) parts[0] / parts[1] else parts[0]
+                    }
                 assertEquals(
-                    "${file.name} 第 $shell 层壳高度",
-                    CloudField.SHELL_ALTITUDES_M[shell],
-                    heights[shell],
+                    "${file.name} 第 $shell 层份额（源码字面量 '$text'）",
+                    expectedShares[shell],
+                    value,
                     1e-9,
                 )
             }
+
+            val altitudeStart = source.indexOf("float psCloudShellAltitude(")
+            assertTrue("${file.name} 里找不到 psCloudShellAltitude", altitudeStart >= 0)
+            val altitudeBody = source.substring(altitudeStart, source.indexOf("\n}", altitudeStart))
+            assertTrue(
+                "${file.name} 的 psCloudShellAltitude 必须由端口 deck 换算（`deck.x + 份额 × max(deck.y − deck.x, 0)`）",
+                altitudeBody.contains("vec3 deck") &&
+                    altitudeBody.contains("deck.x") &&
+                    altitudeBody.contains("deck.y") &&
+                    altitudeBody.contains("psCloudShellShare("),
+            )
         }
+        assertEquals(
+            "地球档的云带厚度必须是 11 km（份额的分母）",
+            CloudDeck.EARTH_THICKNESS_M,
+            earth.thicknessM,
+            1e-9,
+        )
+    }
+
+    /**
+     * 地球档份额：`(h − 下沿) / 厚度`，逐层与 `CloudField.SHELL_ALTITUDES_M` 对齐。
+     *
+     * 不从 `CloudDeck` 读私有表：这里要用**独立的算式**验证它与 `CloudField` 一致，
+     * 否则两边同时写错也测不出来。
+     */
+    private fun cloudDeckShellShares(): List<Double> {
+        val base = CloudField.SHELL_ALTITUDES_M.first()
+        val thickness = CloudField.SHELL_ALTITUDES_M.last() - base
+        return CloudField.SHELL_ALTITUDES_M.map { (it - base) / thickness }
     }
 
     /** 各壳不透明度上限必须两份同值（厚薄差就是"云的层次感"本身）。 */
@@ -236,6 +286,91 @@ class CloudFieldParityTest {
     }
 
     /**
+     * W1 / W2（2026-11-27）：云塔高度、worley 遮罩、受光模型必须两份着色器与 Kotlin 逐字一致。
+     *
+     * 这三组是"云像不像云"的直接来源：塔高决定云顶起伏（没有它四层壳就是一块等厚的板）、
+     * worley 权重决定云块圆不圆、多散射 / 环境光决定云底是不是一片死灰。
+     * 漏一个不会编译失败，只会让真机与模拟器换一张云脸。
+     */
+    @Test
+    fun `两份着色器的云塔与受光模型常量与 CloudField 一致`() {
+        val expected =
+            mapOf(
+                "PS_CLOUD_TOWER_CELL_M" to CloudField.TOWER_CELL_M,
+                "PS_CLOUD_TOWER_TOP_SHARE_MIN" to CloudField.TOWER_TOP_SHARE_MIN,
+                "PS_CLOUD_WORLEY_WEIGHT" to CloudField.WORLEY_WEIGHT,
+                "PS_CLOUD_WORLEY_LOW" to CloudField.WORLEY_LOW,
+                "PS_CLOUD_WORLEY_HIGH" to CloudField.WORLEY_HIGH,
+                "PS_CLOUD_MULTI_SCATTER_FLOOR" to CloudField.MULTI_SCATTER_FLOOR,
+                "PS_CLOUD_MULTI_SCATTER_DECAY" to CloudField.MULTI_SCATTER_DECAY,
+                "PS_CLOUD_HG_G_FORWARD" to CloudField.HG_G_FORWARD,
+                "PS_CLOUD_HG_G_BACK" to CloudField.HG_G_BACK,
+                "PS_CLOUD_PHASE_BASE" to CloudField.PHASE_BASE,
+                "PS_CLOUD_PHASE_FORWARD" to CloudField.PHASE_FORWARD,
+                "PS_CLOUD_PHASE_BACK" to CloudField.PHASE_BACK,
+                "PS_CLOUD_PHASE_REFERENCE" to CloudField.PHASE_REFERENCE,
+                "PS_CLOUD_PHASE_MIN" to CloudField.PHASE_MIN,
+                "PS_CLOUD_PHASE_MAX" to CloudField.PHASE_MAX,
+                "PS_CLOUD_AMBIENT_BOTTOM" to CloudField.AMBIENT_BOTTOM,
+                "PS_CLOUD_AMBIENT_TOP" to CloudField.AMBIENT_TOP,
+                "PS_CLOUD_AMBIENT_BLUE_BIAS" to CloudField.AMBIENT_BLUE_BIAS,
+                "PS_CLOUD_LIGHT_SUN_SHARE" to CloudField.LIGHT_SUN_SHARE,
+                "PS_CLOUD_LIGHT_AMB_SHARE" to CloudField.LIGHT_AMB_SHARE,
+            )
+        for (file in shaders) {
+            val constants = floatConstants(file)
+            for ((glslName, kotlinValue) in expected) {
+                val actual =
+                    constants[glslName]
+                        ?: throw AssertionError("${file.name} 缺少常量 $glslName（W1/W2 镜像漏了）")
+                assertEquals("${file.name} 的 $glslName", kotlinValue, actual, 1e-9)
+            }
+        }
+    }
+
+    /**
+     * W7（2026-11-27）：云量对天空的压暗 / 去饱和 + 臭氧 + 多次散射补偿。
+     *
+     * 前三个与 `SkyOptics` 的公开常量同值；后四个在 `SkyOptics` 里是 private，
+     * 所以只锁"两份着色器互相同值 + 名字存在"，避免把实现常数抄成两份事实。
+     */
+    @Test
+    fun `两份着色器的天空光学常量与 SkyOptics 一致`() {
+        val publicConstants =
+            mapOf(
+                "PS_SKY_OVERCAST_DIMMING" to SkyOptics.MAX_OVERCAST_DIMMING,
+                "PS_SKY_OVERCAST_GRAY_MIX" to SkyOptics.MAX_OVERCAST_GRAY_MIX,
+                "PS_SKY_MULTIPLE_SCATTER_GAIN" to SkyOptics.MAX_MULTIPLE_SCATTER_GAIN,
+            )
+        for (file in shaders) {
+            val constants = floatConstants(file)
+            for ((glslName, kotlinValue) in publicConstants) {
+                val actual =
+                    constants[glslName]
+                        ?: throw AssertionError("${file.name} 缺少常量 $glslName（W7 天空光学漏了）")
+                assertEquals("${file.name} 的 $glslName", kotlinValue, actual, 1e-9)
+            }
+            for (privateGlslName in
+                listOf(
+                    "PS_SKY_OVERCAST_DIMMING_EXPONENT",
+                    "PS_SKY_OZONE_MIN_SIN",
+                    "PS_SKY_OZONE_MAX_AIR_MASS",
+                )) {
+                assertTrue(
+                    "${file.name} 缺少常量 $privateGlslName（W7：阴天指数 / 空气质量夹取）",
+                    constants.containsKey(privateGlslName),
+                )
+            }
+        }
+        // 两份必须逐值相同：模拟器上标定好的暮光装到真机上不能变。
+        val productionConstants = floatConstants(production)
+        val liteConstants = floatConstants(lite)
+        for (name in productionConstants.keys.filter { it.startsWith("PS_SKY_") }) {
+            assertEquals("$name 两份着色器必须同值", productionConstants.getValue(name), liteConstants.getValue(name), 1e-9)
+        }
+    }
+
+    /**
      * 两份着色器的包络都必须是「域扭曲 → 多层倍频」，不能再退回单次 `psFbm(…, 2)`。
      *
      * 只锁常量锁不住结构：把 `psCloudDensity` 里的 `psCloudEnvelope` 换回单次 fBm，
@@ -305,7 +440,6 @@ class CloudFieldParityTest {
                 "PS_CLOUD_MAX_STEP_ALPHA" to GpuCloudMarch.MAX_STEP_ALPHA,
                 "PS_CLOUD_MIN_TRANSMITTANCE" to GpuCloudMarch.MIN_TRANSMITTANCE,
                 "PS_CLOUD_BASE_BRIGHTNESS" to GpuCloudMarch.CLOUD_BASE_BRIGHTNESS,
-                "PS_CLOUD_SHADOW_COVERAGE" to CloudField.SHADOW_COVERAGE_FACTOR,
                 // 昼夜因子与云穹顶共用一条曲线，否则夜里"天黑了云还亮"。
                 "PS_CLOUD_DAY_LOW" to AtmosphereSky.SUN_UP_LOW,
                 "PS_CLOUD_DAY_FULL" to AtmosphereSky.SUN_UP_FULL,
@@ -319,6 +453,44 @@ class CloudFieldParityTest {
                 assertEquals("${file.name} 的 $glslName", kotlinValue, actual, 1e-9)
             }
         }
+    }
+
+    /**
+     * 云影必须是**太阳方向的光程**，不是垂直投影（2026-11-28 改动）。
+     *
+     * 判据（每条都能指向一行代码）：
+     * 1. 两份着色器都调用 `psCloudSunTransmittance` 并传入地表点 `anchorDir * radiusM`；
+     * 2. 影子强度写成 `1 − SHADOW_STRENGTH × (1 − sunT)`，即"没被挡住多少就暗多少"；
+     * 3. 旧的垂直投影（`coverage * PS_CLOUD_SHADOW_COVERAGE`）必须消失 —— 它的影子
+     *    与云形逐像素同形（实测同形 IoU 恒为 1.000）；
+     * 4. CPU 两条路（`CloudField.shade` / `CloudLayer.compositeVolumeInto`）调用同一个
+     *    `sunTransmittance`，否则换绘制方式时影子会从"背光侧"跳回"正下方"。
+     */
+    @Test
+    fun `云影按太阳方向求透过率_不再退回垂直投影`() {
+        for (file in shaders) {
+            val source = sourceOf(file)
+            assertTrue(
+                "${file.name} 的云影必须调用 psCloudSunTransmittance",
+                source.contains("float sunT = psCloudSunTransmittance("),
+            )
+            assertTrue(
+                "${file.name} 的云影必须从地表点起算（anchorDir × radiusM）",
+                source.contains("vec3 shadowPoint = anchorDir * radiusM;"),
+            )
+            assertTrue(
+                "${file.name} 的影子强度必须由透过率驱动",
+                source.contains("(1.0 - shadowAmount * PS_CLOUD_SHADOW_STRENGTH * (1.0 - sunT))"),
+            )
+            assertTrue(
+                "${file.name} 还残留垂直投影的云影（coverage × PS_CLOUD_SHADOW_COVERAGE）",
+                !source.contains("coverage * PS_CLOUD_SHADOW_COVERAGE"),
+            )
+        }
+        val cpuField = File("src/main/java/com/spacetraveler/surface/CloudField.kt").readText()
+        val cpuLayer = File("src/main/java/com/spacetraveler/surface/CloudLayer.kt").readText()
+        assertTrue("CloudField.shade 必须走 sunTransmittance", cpuField.contains("sunTransmittance("))
+        assertTrue("CloudLayer 必须走 sunTransmittance", cpuLayer.contains("sampler.sunTransmittance("))
     }
 
     /**
@@ -414,7 +586,12 @@ class CloudFieldParityTest {
                     "不能再用 floor(cell) 取单格哈希（BUG-0156 根因 A）",
                 body.contains("psValueNoise("),
             )
-            assertTrue("${file.name} 的 psCloudPuff 不应再按格取哈希", !body.contains("cell"))
+            assertTrue(
+                "${file.name} 的 psCloudPuff 不应再按格取哈希（BUG-0156 根因 A；" +
+                    "晶格哈希只许在 psCloudWorley 的 3×3×3 邻域里用）",
+                !body.contains("psHash3(") && !body.contains("psHashU32(cell") &&
+                    !body.contains("psCellHash64("),
+            )
         }
     }
 

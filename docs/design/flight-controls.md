@@ -239,7 +239,7 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
 
 写成 `A · R` 或 `R · A` 会得到"右转时星空往右跑"，转 180° 后左右完全颠倒。
 所以单测钉了三条方向断言
-（[`SkyFlightRigTest`](../../app/src/test/java/com/spacetraveler/navigation/adapter/SkyFlightRigTest.kt)）：
+（[`SkyFlightRigTest`](../../app/src/test/java/com/spacetraveler/navigation/SkyFlightRigTest.kt)）：
 
 - 右转 → 星空向玩家**左侧**移动；
 - 抬头 → 星空向**下方**移动；

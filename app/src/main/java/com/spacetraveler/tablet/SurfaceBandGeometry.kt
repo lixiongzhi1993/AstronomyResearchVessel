@@ -2,8 +2,10 @@ package com.spacetraveler.tablet
 
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.planet.LandingBodyClass
 import com.spacetraveler.universe.Moon
 import com.spacetraveler.universe.Planet
+import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.universe.SystemSkyLayout
 
@@ -66,6 +68,22 @@ internal class SurfaceBandGeometry(
      */
     val paintingRadiusM: Double
         get() = radiusAu * AstronomicalUnit.METERS_PER_AU + contactHeightM
+
+    /**
+     * 这颗天体在**登陆许可**里的类别（`LandingPermission` 的输入）。
+     *
+     * 三类身份各走各的唯一映射，不在这里按名字 / 半径猜：
+     * - 行星 → `PlanetLanding.landingClassOf`（岩质 / 气巨 / 冰巨）
+     * - 卫星 → 一律岩质（太阳系没有气态卫星）
+     * - 其余 → 系中心天体（黑洞单独一类，恒星 / 中子星 / 白矮星同为恒星体）
+     */
+    val landingBodyClass: LandingBodyClass
+        get() =
+            when {
+                planet != null -> PlanetLanding.landingClassOf(planet)
+                moon != null -> LandingBodyClass.TERRESTRIAL
+                else -> PlanetLanding.landingClassOfCenter(body.kind)
+            }
 
     /**
      * 复制一份并写入脚下接触面高度；其余字段不变。

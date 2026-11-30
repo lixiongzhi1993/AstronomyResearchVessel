@@ -3,6 +3,8 @@ package com.spacetraveler.surface.adapter
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.celestial.noise.ValueNoise3
+import com.spacetraveler.surface.CloudDeck
 import com.spacetraveler.surface.CloudDomeShading
 import com.spacetraveler.surface.CloudField
 import com.spacetraveler.surface.SurfaceFrame
@@ -39,14 +41,45 @@ import kotlin.math.tan
  *
  * 也就是说：**只要给这个材质绑了 `setBaseColorTexture`，实体就整批不画**，与混合模式、
  * 图集内容、贴图来源（自建 / 星点晕圈）都无关；不绑图时同一批四边形满屏可见。
- * 所以软边改成**几何做**：每片云团是一个 12 边、三圈的扇形椭圆盘，alpha 从中心
- * 按 [RING_ALPHA_SHARES] 降到边缘 0。代价是每片 37 个顶点（原来 4 个），
+ * 所以软边改成**几何做**：每片云团是一个 12 边、四圈的扇形椭圆盘，alpha 从中心
+ * 按 [RING_ALPHA_SHARES] 降到边缘 0。代价是每片 49 个顶点（原来 4 个），
  * 换来的是"没有任何贴图依赖、必定画得出来"。
  *
- * **为什么是 12 边三圈（2026-11-22 人眼复核）**：第一版 7 边两圈，alpha 等值线是 7 边形，
- * 3° 角径（约 70 px）的大云团上能看见"六 / 七边形直边"。12 边的内接多边形与外接圆
- * 在一个 70 px 的盘上偏差 < 1 px；三圈则把径向 alpha 从一段线性坡改成两段，
- * 消掉"中间那条转折环"。
+ * **为什么是 12 边四圈（2026-11-22 / 2026-11-28 两轮人眼复核）**：第一版 7 边两圈，
+ * alpha 等值线是 7 边形，3° 角径（约 70 px）的大云团上能看见"六 / 七边形直边"。
+ * 12 边的内接多边形与外接圆在一个 70 px 的盘上偏差 < 1 px；圈数则决定径向 alpha
+ * 能被几段折线逼近 —— 三圈时中圈（0.72 半径）到边缘只有一段 0.68 → 0 的直坡，
+ * 那片坡在屏幕上读成"实心白盘 + 一圈羽化"，而不是云团的薄边。
+ * 四圈把坡拆成三段（0.74 / 0.40 / 0），边缘多出一段**低 alpha 的宽边**。
+ *
+ * ## 2026-11-28：边缘半透明（P3）
+ *
+ * 用户反馈"云全部是不透明白色"。原因不在径向 ramp，而在三件事：
+ *
+ * 1. 盘心 `opacity^0.75 × 1.60` 常被钳到 1.0 ⇒ 每片云心都是一块**纯不透明**白；
+ * 2. 每片的 49 个顶点里只有半径不同，**同一圈上的 12 个顶点 alpha 完全一样** ⇒
+ *    轮廓是一个规整椭圆，内部没有浓淡；
+ * 3. 整片天空的云都是"一个亮度的圆盘"叠出来的，没有薄处。
+ *
+ * 所以本轮做两件事（都不改几何预算的阶，顶点只从 37 涨到 49）：
+ *
+ * | 做法 | 常量 | 作用 |
+ * | --- | --- | --- |
+ * | 逐顶点**细节密度**：在穹顶壳上按米数采一层 2 倍频值噪声，乘到 alpha 上 | [PUFF_DETAIL_CELL_M] / [PUFF_DETAIL_MIN] / [PUFF_DETAIL_MAX] | 同一片云出现薄处与厚处，边缘被"啃"出缺口，轮廓不再是椭圆 |
+ * | 单顶点 alpha 上限 | [PUFF_ALPHA_MAX] | 盘心不再 100% 不透明，最厚的云也透一点天光 |
+ *
+ * **为什么细节噪声用固定米数、不用 `CloudField.volumeDensity`**：云场最细频带在
+ * 天球上是 0.067°（[CloudField.BAND_SCALES] 的 850 那一档按方向空间换算），比一片
+ * 云团（1°–11°）细两个量级；逐顶点采它得到的是一圈互不相关的随机数 —— 看起来是
+ * 抖动噪点，不是"云有薄有厚"。细节噪声因此在**壳上的米数**里采，格距
+ * [PUFF_DETAIL_CELL_M]，同一片云、相邻的几片塔、以及旁边的云团共用同一个连续场，
+ * 叠在一起才有"整片云是同一个物体"的读数。
+ *
+ * **逆光银边没有做，原因**：这一层是**烘死**的顶点色，亮度只来自
+ * [CloudDomeShading] 的标量自阴影（太阳按天顶处理，不带方位角），建一次就复用、
+ * 不随太阳移动重建。要做方向性银边必须知道太阳方位，那会让网格缓存键跟着太阳走
+ * （每次太阳移动重建 1200 片 / 58.8k 顶点）。所以银边留给有 `psSunDir` 的 T2 GPU 路径
+ * （见 `.cursor/rules/gpu-dual-path.mdc`），本层只做**无方向**的薄边透光。
  *
  * ## 为什么还要"幂律尺寸 + 竖塔 + 上下明暗"（2026-11-22 第二轮人眼复核）
  *
@@ -73,7 +106,8 @@ import kotlin.math.tan
  * ## 每片云团烘什么（建网格时一次算完）
  *
  * 与穹顶走**同一个** [CloudDomeShading.sample]：
- * - alpha = 该方向的不透明度 `opacity^0.75 × PUFF_ALPHA_SHARE`（再乘径向衰减）
+ * - alpha = 该方向的不透明度 `opacity^0.75 × PUFF_ALPHA_SHARE`（再乘径向衰减
+ *   [RING_ALPHA_SHARES]、逐顶点细节密度 [puffDetailMask]，并夹在 [PUFF_ALPHA_MAX] 以下）
  * - RGB   = 自阴影相对亮度（云顶亮、云底暗）
  *
  * 两者都只依赖天体种子与落点，不随太阳移动 ⇒ 建一次就复用（与云穹顶同样的缓存键）。
@@ -89,12 +123,15 @@ fun cloudPuffMeshModel(
     seed: Long,
     coverage: Double,
     enu: SurfaceFrame? = null,
+    deck: CloudDeck = CloudDeck.EARTH,
 ): MeshModel {
     require(radiusM > 0f) { "云团半径必须 > 0，收到 $radiusM" }
-    val sampler = CloudField.Sampler(seed)
+    val sampler = CloudField.Sampler(seed, deck)
     val scratch = CloudDomeShading.Scratch()
     val frame = enu ?: fallbackFrame()
     val random = PuffRandom(seed xor PUFF_SEED_SALT)
+    // 云团表面的薄厚场：与方向流、穹顶底图分开的第三条随机流（见 PUFF_DETAIL_CELL_M）
+    val detailNoise = ValueNoise3(seed xor PUFF_DETAIL_SEED_SALT)
 
     val vertexBudget = MAX_PUFF_COUNT * VERTICES_PER_PUFF
     val positions = ArrayList<Vector3>(vertexBudget)
@@ -109,8 +146,9 @@ fun cloudPuffMeshModel(
     while (accepted < MAX_PUFF_COUNT && candidate < CANDIDATE_COUNT) {
         candidate++
         val azimuth = TWO_PI * random.nextDouble()
-        // 仰角偏向地平附近：u^2.4 让一半的候选落在 3.5°–10°，
-        // 高仰角留少量（高云 / 卷云带），否则云全挤在头顶一圈
+        // 仰角偏向地平附近：u^2.4 让一半的候选落在 3.6°–17°，
+        // 仰角越高越稀（高云 / 卷云带），但不封顶到 42° —— 封顶会让天顶空出一大片，
+        // 看起来"云层很低"（2026-11-27 用户反馈）。
         val elevation = MIN_ELEVATION_RAD +
             (MAX_ELEVATION_RAD - MIN_ELEVATION_RAD) * random.nextDouble().pow(2.4)
         val hasCloud =
@@ -121,6 +159,9 @@ fun cloudPuffMeshModel(
                 azimuthRad = azimuth,
                 coverage = coverage,
                 scratch = scratch,
+                // 粒子是「近 / 中云带」：门槛仍是 8°→22°，不参与远云带的封顶
+                // （远云带没有粒子，由穹顶底图单独承担）。见 CloudDomeShading.ElevationBand。
+                band = CloudDomeShading.ElevationBand.NEAR_BAND,
             )
         if (!hasCloud) continue
         val opacity = scratch.opacity
@@ -162,6 +203,7 @@ fun cloudPuffMeshModel(
                 brightness = brightness,
                 brightnessOffset = TOWER_TOP_BRIGHTEN * member,
                 alphaScale = 1.0 - TOWER_ALPHA_FADE * member,
+                detailNoise = detailNoise,
                 random = random,
             )
         }
@@ -216,13 +258,14 @@ private fun drawHalfAngleRad(random: PuffRandom): Double =
  * 生成一片朝向观察者的软边扇形椭圆盘，追加到调用方的顶点 / 索引缓冲。
  *
  * 顶点布局（每片 [VERTICES_PER_PUFF] 个）：
- * `[0]` 盘心 → `[1 .. 12]` 内圈（0.45 半径）→ `[13 .. 24]` 中圈（0.72）
- * → `[25 .. 36]` 外圈（1.0 半径，alpha 归零）。
+ * `[0]` 盘心 → `[1 .. 12]` 第 1 圈（0.32 半径）→ `[13 .. 24]` 第 2 圈（0.58）
+ * → `[25 .. 36]` 第 3 圈（0.80）→ `[37 .. 48]` 外圈（1.0 半径，alpha 归零）。
  * 索引布局见 [appendFanIndices]。
  *
  * @param halfAngleRad 本片半角（弧度）：由 [drawHalfAngleRad] 抽、塔身按节缩小
  * @param brightnessOffset 相对亮度增量（塔顶逐节 +[TOWER_TOP_BRIGHTEN]）
  * @param alphaScale 相对 alpha 份额（塔顶逐节 −[TOWER_ALPHA_FADE]）
+ * @param detailNoise 云团表面的细节密度场（与穹顶壳的米数坐标系同一套）
  */
 
 private fun emitPuff(
@@ -239,6 +282,7 @@ private fun emitPuff(
     brightness: Float,
     brightnessOffset: Float = 0f,
     alphaScale: Double = 1.0,
+    detailNoise: ValueNoise3,
     random: PuffRandom,
 ) {
     val cosElevation = cos(elevationRad)
@@ -273,6 +317,7 @@ private fun emitPuff(
             (opacity.pow(0.75) * PUFF_ALPHA_SHARE * alphaScale *
                 (PUFF_ALPHA_JITTER_MIN + PUFF_ALPHA_JITTER_RANGE * random.nextFloat().toDouble()))
                 .toFloat()
+                .coerceAtMost(PUFF_ALPHA_MAX)
         }
     // 面朝观察者：法线指回原点（与星点四边形同约定，剔除会被关掉）。
     // 中心到原点的长度就是壳半径，直接用除法归一化，不再建临时向量
@@ -285,6 +330,8 @@ private fun emitPuff(
     // 片内"上"的方向：副切向与本系 +Z 同侧才算上，反过来的话参数化角度是朝下的
     // （仰角 0° 时 `center × tangent` 恰好是 −Z，所以这里必须判号）
     val upwardSign = if (bitangent.third >= 0f) 1f else -1f
+    // 细节场的格距：按穹顶半径取份额（不是按本片半角），全天空共用一个连续场
+    val detailCellM = radiusM * PUFF_DETAIL_CELL_SHARE
 
     val baseIndex = positions.size
     // 盘心：alpha 最高；法线朝原点
@@ -294,7 +341,10 @@ private fun emitPuff(
         if (PUFF_EXTREME_DEBUG) {
             Color4(1f, 0f, 0f, alpha)
         } else {
-            Color4(puffBrightness, puffBrightness, puffBrightness, alpha)
+            val centerAlpha =
+                (alpha * puffDetailMask(detailNoise, detailCellM, centerX, centerY, centerZ))
+                    .coerceIn(0f, PUFF_ALPHA_MAX)
+            Color4(puffBrightness, puffBrightness, puffBrightness, centerAlpha)
         }
     val stepRad = TWO_PI_F / PUFF_SEGMENTS
     for (ring in 0 until RING_SHARES.size) {
@@ -316,7 +366,10 @@ private fun emitPuff(
             // 伸出天球被裁掉（单测 `所有顶点必须落在云穹顶内侧的比例壳上` 会失败）。
             // 球面投影后椭圆略微穹顶化，视觉上更贴天空，也让"片在壳上"这条不变式重新成立。
             val rawInverseLength = shellRadius / sqrt(rawX * rawX + rawY * rawY + rawZ * rawZ)
-            positions += Vector3(rawX * rawInverseLength, rawY * rawInverseLength, rawZ * rawInverseLength)
+            val vertexX = rawX * rawInverseLength
+            val vertexY = rawY * rawInverseLength
+            val vertexZ = rawZ * rawInverseLength
+            positions += Vector3(vertexX, vertexY, vertexZ)
             normals += normal
             // 片内上下明暗：这一点的"上"分量就是参数化纬度（−1 下缘、+1 上缘）。
             // 没有它，每片都是一个亮度均匀的圆纸片，几十片叠起来是一床被子；
@@ -324,17 +377,118 @@ private fun emitPuff(
             val verticalShare = sinAngle * radialShare * upwardSign
             val shade = 1f + PUFF_SHADE_GRADIENT * verticalShare
             val vertexBrightness = (ringBrightness * shade).coerceIn(0f, 1f)
-            colors += Color4(vertexBrightness, vertexBrightness, vertexBrightness, ringAlpha)
+            // 逐顶点细节密度：同一圈上的 12 个顶点不再同值 ⇒ 边缘被啃出缺口、内部有薄厚。
+            // 外圈（份额 0）必须保持恰好 0，否则"看不到云团边界"这条不变式会掉。
+            val vertexAlpha =
+                if (ringAlpha <= 0f) {
+                    0f
+                } else {
+                    (ringAlpha * puffDetailMask(detailNoise, detailCellM, vertexX, vertexY, vertexZ))
+                        .coerceIn(0f, PUFF_ALPHA_MAX)
+                }
+            colors += Color4(vertexBrightness, vertexBrightness, vertexBrightness, vertexAlpha)
         }
     }
+    if (!PUFF_EXTREME_DEBUG) {
+        enforceRadialFalloff(colors, baseIndex)
+    }
     appendFanIndices(indices, baseIndex)
+}
+
+/**
+ * 把刚写完的一片云团夹成**径向单调不增**，并把盘心提到本片最厚。
+ *
+ * 细节密度是逐顶点的，若不夹一次，外圈某个顶点可能比内圈更实 —— 屏幕上会看到
+ * "云团外沿比中心厚"的环，正好是软边要消掉的那种形态。夹完之后，每一条半径上都是
+ * "内实外薄"，而 12 个方向之间仍各厚各薄（这才是边缘被啃出缺口的样子）。
+ *
+ * 盘心先抬到第 1 圈的最大值再往下夹：盘心是云团的核，必须是最厚的一点；
+ * 直接夹会把一段噪声的偶然低值压成"空心云"。
+ *
+ * @param colors 顶点色列表（本片刚追加的那一段会被原地改写）
+ * @param baseIndex 本片盘心的下标
+ */
+private fun enforceRadialFalloff(colors: ArrayList<Color4>, baseIndex: Int) {
+    // 1) 盘心 = max(盘心自己, 第 1 圈的最大 alpha)
+    var coreAlpha = colors[baseIndex].alpha
+    for (segment in 0 until PUFF_SEGMENTS) {
+        val firstRingAlpha = colors[baseIndex + 1 + segment].alpha
+        if (firstRingAlpha > coreAlpha) coreAlpha = firstRingAlpha
+    }
+    val coreColor = colors[baseIndex]
+    if (coreAlpha != coreColor.alpha) {
+        colors[baseIndex] = Color4(coreColor.red, coreColor.green, coreColor.blue, coreAlpha)
+    }
+    // 2) 每个分段沿半径夹成不增
+    for (segment in 0 until PUFF_SEGMENTS) {
+        var runningAlpha = coreAlpha
+        for (ring in 0 until RING_SHARES.size) {
+            val index = baseIndex + 1 + ring * PUFF_SEGMENTS + segment
+            val color = colors[index]
+            val clampedAlpha = if (color.alpha < runningAlpha) color.alpha else runningAlpha
+            if (clampedAlpha != color.alpha) {
+                colors[index] = Color4(color.red, color.green, color.blue, clampedAlpha)
+            }
+            runningAlpha = clampedAlpha
+        }
+    }
+}
+
+/**
+ * 云团表面的**细节密度**：壳上位置（米）采一层两倍频值噪声，映射成 alpha 的乘数。
+ *
+ * 为什么用"壳上的米数"而不是 [CloudField] 的方向空间：云场最细频带在天球上约 0.067°，
+ * 比一片云团（1°–11°）细两个量级，逐顶点采它只会得到一圈互不相关的随机数（读成噪点）。
+ * 固定 [PUFF_DETAIL_CELL_M] 的格距让同一片云、相邻的塔节与旁边那片云共用一个连续场，
+ * 叠起来才是"一整片云有薄有厚"，而不是一千张各自花掉的圆片。
+ *
+ * @param detailNoise 与模型同一个种子的细节场
+ * @param cellM 细节场的格距（米）：由穹顶半径乘 [PUFF_DETAIL_CELL_SHARE] 得到，
+ *   同一帧内所有云团共用，细节场才连续
+ * @param x 顶点在壳上的位置 X（米，天体/ENU 局部的穹顶系）
+ * @param y 顶点在壳上的位置 Y（米）
+ * @param z 顶点在壳上的位置 Z（米）
+ * @return alpha 乘数，`[PUFF_DETAIL_MIN, PUFF_DETAIL_MAX]`，均值约 1.0（不改总体墨量）
+ */
+private fun puffDetailMask(
+    detailNoise: ValueNoise3,
+    cellM: Double,
+    x: Float,
+    y: Float,
+    z: Float,
+): Float {
+    val raw =
+        detailNoise.fbm(
+            x / cellM,
+            y / cellM,
+            z / cellM,
+            octaves = PUFF_DETAIL_OCTAVES,
+        )
+    // smoothstep 把值噪声本来就集中的中段拉开：云团要么被掏薄、要么留实，
+    // 而不是所有地方都"中间灰"（那样加完噪声看起来只是整体变淡）
+    val shaped = smoothStepUnit(PUFF_DETAIL_LOW, PUFF_DETAIL_HIGH, raw)
+    return (PUFF_DETAIL_MIN + (PUFF_DETAIL_MAX - PUFF_DETAIL_MIN) * shaped).toFloat()
+}
+
+/**
+ * 单段平滑阶跃：`x ≤ edge0` 返 0，`x ≥ edge1` 返 1，中间用三次 Hermite。
+ *
+ * @param edge0 下沿（返回 0 的一侧）
+ * @param edge1 上沿（返回 1 的一侧），必须大于 [edge0]
+ * @param x 输入值
+ * @return `[0, 1]`
+ */
+private fun smoothStepUnit(edge0: Double, edge1: Double, x: Double): Double {
+    if (edge1 <= edge0) return if (x < edge0) 0.0 else 1.0
+    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
 }
 
 /**
  * 往索引表追加一片云团扇形的三角形。
  *
  * 顶点布局（由 [cloudPuffMeshModel] 决定，这里必须与之一致）：
- * `0` = 盘心，之后每 [PUFF_SEGMENTS] 个一组、按 [RING_SHARES] 的顺序排三圈
+ * `0` = 盘心，之后每 [PUFF_SEGMENTS] 个一组、按 [RING_SHARES] 的顺序排四圈
  * （最外圈 alpha 为 0，即软边）。
  *
  * 盘心与第一圈之间是三角形扇；相邻两圈之间每段用四边形拆两个三角形。
@@ -451,11 +605,12 @@ private const val CANDIDATE_COUNT: Int = 4000
 /**
  * 一帧最多画多少片云团。
  *
- * 每片 37 个顶点 / 60 个三角形（见 [VERTICES_PER_PUFF] / [INDICES_PER_PUFF]），
- * 1200 片 = 44.4k 顶点 / 72k 三角形，是云穹顶（12.5k 顶点）的三倍半：
- * 这是有意的 —— 穹顶只当"阴天底盘"（alpha 分摊压到 0.2），云的轮廓与结构由粒子承担。
- * 上限卡在 44k 是因为 12 边扇的顶点数比 7 边贵一倍多，而天空中"能一眼看出多边形"的
- * 只在大片云团上，所以靠**尺寸**铺满、不靠片数堆。
+ * 每片 49 个顶点 / 84 个三角形（见 [VERTICES_PER_PUFF] / [INDICES_PER_PUFF]），
+ * 1200 片 = 58.8k 顶点 / 100.8k 三角形。顶点数比三圈时（44.4k）多 33%，但这是**一次静态
+ * 烘焙、一次 draw call、每片只占几十像素**的透明几何：手机上真正的瓶颈是填充率
+ * （片数 × 屏幕覆盖面积）而不是顶点吞吐，所以圈数从三改四时**没有**降片数 ——
+ * 降片数会直接减少覆盖面积，而覆盖面积正是 2026-11-27 实测最缺的那一项（BUG-0167 §18）。
+ * 上限卡在 1200 是因为云团的"结构"由大片的轮廓承担，不靠片数堆。
  */
 private const val MAX_PUFF_COUNT: Int = 1200
 
@@ -537,34 +692,48 @@ private const val PUFF_SHADE_GRADIENT: Float = 0.22f
  * 为什么从 7 改到 12（2026-11-22 人眼复核）：7 边扇的 alpha 等值线是 7 边形，
  * 大的云团（3° 角径 ≈ 70 px）在低不透明处一眼就能看出"六 / 七边形的直边"。
  * 12 边的内接多边形与外接圆在一个 70 px 的盘上最大偏差 < 1 px，等值线已是圆弧。
- * 代价是每片 37 个顶点（原 15）：1600 片 → 59k 顶点太多，所以片数同时降到 1200（44k）。
+ * 代价是每片 37 个顶点（原 15）；2026-11-28 加到四圈后是 49 个（58.8k / 1200 片），
+ * 见 [MAX_PUFF_COUNT] 里"为什么不降片数"。
  */
 private const val PUFF_SEGMENTS: Int = 12
 
 /**
  * 径向环的相对半径（相对半宽 / 半高）。
  *
- * **三圈**（0.45 / 0.72 / 1.0）：两圈时 alpha 从中心到边缘只有一段线性坡，
- * 中间那一圈的位置会形成一条"看得见的转折环"；三圈把坡分成两段，
- * 径向 profile 更接近云团的指数衰减边缘。
+ * **四圈**（0.32 / 0.58 / 0.80 / 1.0）：三圈时 0.72 → 1.0 是一段 0.68 → 0 的直坡，
+ * 坡太陡且只有一段，屏幕上的云读成"实心白盘 + 一圈细羽化"。四圈把同一份面积墨量
+ * 摊成"核（≤0.32）+ 过渡（0.58）+ 薄边（0.80）+ 归零（1.0）"，
+ * 薄边那一段 alpha 只有 0.40，透出天光 —— 这就是"边缘半透明"。
  */
-private val RING_SHARES: FloatArray = floatArrayOf(0.45f, 0.72f, 1.0f)
+private val RING_SHARES: FloatArray = floatArrayOf(0.32f, 0.58f, 0.80f, 1.0f)
 
 /**
- * 各圈相对盘心的 alpha 份额：内圈 0.92、中圈 0.62、最外圈 0（软边）。
+ * 各圈相对盘心的 alpha 份额：第 1 圈 1.0、第 2 圈 0.74、第 3 圈 0.40、最外圈 0（软边）。
  *
  * 外圈必须归零 —— 这是"看不到云团边界"的唯一来源（几何软边，不走贴图，见文件头）。
  *
- * **2026-11-27 中圈 0.50 → 0.62（BUG-0167 §18）**：0.50 时从盘心到 0.72 半径之间塌得太快，
- * 每片的有效不透明面积只有名义面积的一半左右，734 片叠起来也只影响 1.2% 像素。
+ * 历次值：
+ * - 三圈 0.95 / 0.68 / 0（2026-11-27 §18 把中圈 0.50 提到 0.62，再提到 0.68）；
+ * - 四圈 1.0 / 0.74 / 0.40 / 0（2026-11-28，P3）：按环带**面积加权**算总墨量
+ *   `Σ(r²ᵢ − r²ᵢ₋₁)·αᵢ`，四圈 = 0.397、三圈 = 0.407，两者只差 2.5% ——
+ *   换四圈不是为了加墨量，而是把同一份墨摊成"实心核 + 宽薄边"，中段更薄、边缘更散。
  */
-private val RING_ALPHA_SHARES: FloatArray = floatArrayOf(0.95f, 0.68f, 0.0f)
+private val RING_ALPHA_SHARES: FloatArray = floatArrayOf(1.0f, 0.74f, 0.40f, 0.0f)
 
-/** 每片云团的顶点数：盘心 1 + 三圈 × 12 段。 */
-private const val VERTICES_PER_PUFF: Int = 1 + 3 * PUFF_SEGMENTS
+/**
+ * 每片云团的 alpha 上限（单顶点）。
+ *
+ * 1.0 时 `opacity^0.75 × 1.60` 对绝大多数厚云都溢出到 1.0 ⇒ 盘心是一块纯不透明白，
+ * 这正是用户 2026-11-28 反馈的"云全部是不透明白色"。0.94 让最厚的部分也留 6% 天光，
+ * 而重叠的几片仍能叠到接近不透明（alpha 合成，不是取最大）。
+ */
+private const val PUFF_ALPHA_MAX: Float = 0.94f
 
-/** 每片云团消耗的索引数：盘心扇 3 个 + 两道环带 2×6 个，共 15 个 / 分段。 */
-private const val INDICES_PER_PUFF: Int = 15 * PUFF_SEGMENTS
+/** 每片云团的顶点数：盘心 1 + 四圈 × 12 段 = 49。 */
+private const val VERTICES_PER_PUFF: Int = 1 + 4 * PUFF_SEGMENTS
+
+/** 每片云团消耗的索引数：盘心扇 3 个 + 三道环带 3×6 个，共 21 个 / 分段。 */
+private const val INDICES_PER_PUFF: Int = 21 * PUFF_SEGMENTS
 
 /**
  * 三层壳相对云穹顶半径的比例：全部**比云穹顶靠内**，粒子才不会被那张半透明片整片盖住。
@@ -614,6 +783,50 @@ private const val PUFF_ALPHA_JITTER_MIN: Double = 0.88
 private const val PUFF_ALPHA_JITTER_RANGE: Double = 0.24
 
 /**
+ * 云团表面细节密度的格距，单位是**穹顶半径的份额**（0.0255）。
+ *
+ * 用份额而不是绝对米数，是因为穹顶半径随天空档变（见 [PortholeSpec] 的距离压缩）：
+ * 份额固定 ⇒ 细节在**角尺度**上固定（生产档 2 748.7 m 时 70 m ≈ 1.46°），
+ * 换天空档时云团的薄厚比例不会跟着变。
+ *
+ * 1.46° 是按"一片云团要摊到 1–7 格"反推的：云团半角量程 2.0°–11.0°（直径 4°–22°）。
+ * 太小（~0.2°）在小片上变成逐顶点噪点；太大（~6°）只有最大的片才有浓淡，
+ * 天空会重新回到"每片一个亮度"。
+ *
+ * 注意这是**全天空同一个场**（不是"每片自己的比例"）：固定格距才能让相邻的云团、
+ * 同一座塔的上下节共用同一个连续场（见 [puffDetailMask]）。
+ */
+private const val PUFF_DETAIL_CELL_SHARE: Double = 0.0255
+
+/** 细节密度噪声的倍频层数：2 层（70 m + 35 m）够出薄厚，再多就是逐顶点噪点。 */
+private const val PUFF_DETAIL_OCTAVES: Int = 2
+
+/**
+ * 细节密度的下沿：噪声 ≤ 0.34 处 alpha 乘 [PUFF_DETAIL_MIN]。
+ *
+ * 0.50 是"被掏薄"的下限：再低云心会被啃成空壳，一片云看起来像几个不相连的点。
+ */
+private const val PUFF_DETAIL_MIN: Double = 0.50
+
+/**
+ * 细节密度的上沿：噪声 ≥ 0.66 处 alpha 乘 [PUFF_DETAIL_MAX]。
+ *
+ * 1.45 与 [PUFF_DETAIL_MIN] 的组合均值 ≈ 0.98（两倍频值噪声的中段近似均匀），
+ * 即**总体墨量不变**，只是把同一份墨在云内重新分配成"薄处透光、厚处结实"。
+ * 上沿再高只会被 [PUFF_ALPHA_MAX] 钳掉，等于白乘。
+ */
+private const val PUFF_DETAIL_MAX: Double = 1.45
+
+/** 细节密度的拉开区间下沿（噪声值）：低于它一律按下沿算。 */
+private const val PUFF_DETAIL_LOW: Double = 0.34
+
+/** 细节密度的拉开区间上沿（噪声值）。见 [PUFF_DETAIL_LOW]。 */
+private const val PUFF_DETAIL_HIGH: Double = 0.66
+
+/** 云团表面细节场的种子盐：与粒子方向流、穹顶底图分开，否则三套图案会重合。 */
+private const val PUFF_DETAIL_SEED_SALT: Long = 0x2F6C_5B0E_9A17_3D41L
+
+/**
  * 临时极端取证开关（BUG-0167 §18）。
  *
  * 2026-11-27 已用它完成取证（极端版净贡献 16.8 级 / 17% 像素，确认通道正常、
@@ -625,24 +838,28 @@ private const val PUFF_EXTREME_DEBUG: Boolean = false
 /**
  * 云团亮度对比度的**输入白点**：自阴影相对亮度等于这个值时，云团被映射成纯云白（1.0）。
  *
- * 0.84 的依据：自阴影输出实测 p10–p90 = 0.53–0.74（`seed=23`、云量 0.7、1200 片，
- * 反推自 1.25 倍口径的 0.66–0.93）。取 0.84 略高于 p90，让约一成的厚云顶贴到纯白，
- * 其余按同一斜率往暗处铺开 —— 云才有"顶白、底灰"的柱状感，而不是整片一个亮度。
+ * 0.86 的依据（**2026-11-27 重标定**）：W2 换成多散射 + 高度环境光 + 相位之后，
+ * 自阴影输出不再是旧的 0.53–0.74，实测（`seed=23`、云量 0.7、仰角 3°–42°）为
+ * p10–p90 = 0.667–0.838、p50 = 0.742。取 0.86 略高于 p90，让约一成的厚云顶贴到纯白，
+ * 其余按同一斜率往暗处铺开 —— 云才有"顶白、底灰"的柱状感。
+ *
+ * 旧值 0.74 对应旧分布（p90 = 0.74）；W2 上移分布后它会让 p50 也贴近纯白，
+ * 片间跨度掉到 0.087（`云团明暗跨度` 锁实测）。
  */
-private const val PUFF_CONTRAST_WHITE_AT: Double = 0.74
+private const val PUFF_CONTRAST_WHITE_AT: Double = 0.86
 
 /** 云白在相对亮度里的上限：`out = 1.0` 就是材质基色（云白 × 昼夜因子）本身。 */
 private const val PUFF_CONTRAST_WHITE_BASE: Double = 1.0
 
 /**
- * 云团亮度对比度的**增益**（斜率）：`out = 1 + (in − 0.84) × gain`。
+ * 云团亮度对比度的**增益**（斜率）：`out = 1 + (in − 0.86) × gain`。
  *
- * 1.55 的依据：输入 p10 = 0.53 映射到 0.52 ⇒ 云底乘云白后 0.48，比该仰角天空的 0.62 暗
- * 0.14 线性（约 −17 级 sRGB，按中心 alpha 0.54 合成后约 −9）；p90 = 0.74 映射到 0.85
- * ⇒ 云顶 0.78，比天空亮 0.16（约 +35 级 sRGB）。
- * 再大（2.2）会有三成以上的片被钳在 1.0 / 0.0，层次反而变少。
+ * 2.50 的依据（2026-11-27 重标定）：新输入 p10 = 0.667 映射到 0.52 ⇒ 云底乘云白后
+ * 约 0.48，比该仰角天空的 0.62 暗 0.14 线性（约 −17 级 sRGB，按中心 alpha 0.54 合成后约 −9）；
+ * p90 = 0.838 映射到 0.945 ⇒ 云顶约 0.90，比天空亮。再大（3.0 以上）会把云底压到 0.4 以下，
+ * 阴天感过强。
  */
-private const val PUFF_CONTRAST_GAIN: Double = 1.67
+private const val PUFF_CONTRAST_GAIN: Double = 2.50
 
 /** 逐片亮度抖动的下限（相对值）：0.94–1.06，只给云面一点颗粒感，不参与明暗拉开。 */
 private const val PUFF_BRIGHTNESS_JITTER_MIN: Double = 0.94
@@ -676,8 +893,18 @@ private const val MAX_HALF_ANGLE_RAD: Double = 0.1920
 /** 候选仰角下限（弧度）：约 2.5°，贴地平线的粒子会被地形挡住，白生成。 */
 private const val MIN_ELEVATION_RAD: Double = 0.0436
 
-/** 候选仰角上限（弧度）：约 42°，再高就进了高空卷云区，本阶段不画。 */
-private const val MAX_ELEVATION_RAD: Double = 0.7330
+/**
+ * 候选仰角上限（弧度）：约 80°，即**几乎到天顶**。
+ *
+ * 2026-11-27 改：原来是 42°（`0.7330`），理由是"再高就进了高空卷云区"，但实测后果是
+ * **天顶那 48° 一颗云团都没有** —— 抬头看天是空的，再抬头看近地平线全是云，
+ * 人眼据此判断"云层很低"。云穹顶本身覆盖全天（`CloudDomeShading` 的包络在 22° 以上已是 1），
+ * 缺的只是粒子层的那一份结构，所以放开到 80° 让头顶也有云塔。
+ *
+ * 为什么不是 90°：`PUFF_SHELL_SHARES` 是三层同心球壳，极点是切向基的退化点
+ * （`centerX ≈ centerY ≈ 0`），留 10° 不采既不丢覆盖，也避开 `tan(89°)` 这种放大。
+ */
+private const val MAX_ELEVATION_RAD: Double = 1.3963
 
 /** 粒子与穹顶用不同的随机流：同一 seed 下两者不能抽到同一批方向。 */
 private const val PUFF_SEED_SALT: Long = 0x5FA9_1D27_9C3B_4461L

@@ -97,7 +97,7 @@ const float TC_HORIZON_MAX_ELEVATION_DEG = 90.0;
 // 注意雾只吃"地平线总色"：气辉层的均匀剖面不进 GLSL（雾到地平线就饱和，没有天顶可言）。
 // 0.140 / 0.160 / 0.200 是 2026-11-21 实测反推的：`UnlitMaterial` 基色直接出现在
 // 8 位缓冲里（0.52 → 133/255），所以"屏幕读数 = 基色 × 255"。这一档 ⇒ 36–51/255。
-const vec3 TC_SKY_DAY = vec3(0.52, 0.62, 0.78);
+const vec3 TC_SKY_DAY = vec3(0.60, 0.71, 0.88);
 const vec3 TC_SKY_NIGHT = vec3(0.0008, 0.0009, 0.0012);
 const vec3 TC_SKY_NIGHT_AIRGLOW = vec3(0.140, 0.160, 0.200);
 const float TC_SKY_SUN_LOW = -0.18;
@@ -171,6 +171,297 @@ const float TC_DETAIL_FADE_END_M = 14000.0;
 const float TC_DETAIL_BUMP_STEP_CELLS = 0.6;
 const float TC_DETAIL_BUMP_STRENGTH = 0.55;
 
+// ─── 近景材质分层（2026-11-28，用户反馈「地面材质非常粗糙」）─────────────────
+//
+// 现状的 2 m / 8 m 两档细节都是**同一种材质的明暗起伏**：整片地面只有一个基色，
+// 噪声只改亮度 ⇒ 贴地看是"一块被磨花的平色"，读不出"这里有砾石、那里是细沙"。
+// tellux 的近景信息量来自逐瓦片影像（真实地表的多材质混合），我们没有采样通道，
+// 只能用**程序化的地貌单元**去追它的信息量：多一种颜色、多一点结构，而不是把噪声调强。
+//
+// 三样东西，都只在近场起作用：
+//   1. 6 m 砾石斑块：在基色与去饱和压暗的"砾石色"之间按噪声切换（换材质，不只换亮度）；
+//   2. 2 m 脊线：ridged noise 把圆丘状的值噪声变成有方向感的脊 / 沟，贴地看像风蚀纹；
+//   3. 0.5 m 微法线：颗粒级法线起伏（原来只有 2 m 一档），低太阳角下才显形。
+//
+// 为什么 p 值取这些：
+// * 斑块 6 m：贴地 1.65 m 眼高时 6 m 在屏上约 2–8°，是"一眼能看出成片"的尺度；
+// * 斑块强度 0.18、砾石压暗 0.82：再强会与岩石化（坡度 4% 起）抢同一条视觉通道；
+// * 脊线 0.12：只当细节纹理，不能压过地形本身的明暗；
+// * 颗粒法线强度 0.45：0.5 m 起伏在 2 m 眼高下是"脚边的沙粒"，大了像碎玻璃。
+const float TC_PATCH_CELL_M = 6.0;
+// 2026-11-28：原来 0.18。加入 24 m 地貌带（T-A1）之后，6 m 砾石与 24 m 岩屑带是**同色系**，
+// 两档都开满会叠成"噪点状的脏斑"；降到 0.12 让 6 m 只做带内的颗粒质感。
+const float TC_PATCH_STRENGTH = 0.12;
+const float TC_PATCH_DARKEN = 0.82;
+const float TC_PATCH_DESATURATE = 0.35;
+const float TC_RIDGE_STRENGTH = 0.12;
+const float TC_GRAIN_BUMP_STEP_CELLS = 0.6;
+const float TC_GRAIN_BUMP_STRENGTH = 0.45;
+
+// ─── 近场对比度（B1 / B2 / B3）──────────────────────────────────────────────
+//
+// 依据：同机位三支探针（`docs/plans/2026-11-29-terrain-nearfield-contrast.md`）——
+// `detailFade = 1`、`grainFade = 1`、`detailMul` 真实起伏，但**原始反照率的逐像素水平
+// 梯度只有 0.03–0.69 / 255**。原因是每层振幅摊到像素 ≤1 级，且过渡都是宽 smoothstep：
+// "有材质、没边界"。
+//
+// ## 门禁：2026-11-29 改过一版足迹门，当天已回退
+//
+// 当天曾把门写成 `1 − smoothstep(0.08, 0.30, footprintM)`，理由是"观感由像素采样密度
+// 决定，与距离无关"。A/B 读数**不支持**：近景带横向梯度 0.72 → 0.25（0.35×），均值只动
+// 2.7 级，画面从"豹纹"变成"更平"。而同一轮另两支探针互相矛盾（距离读 400–2000 m，
+// 足迹按窗面张角反推只对应 85–95 m），说明这些读数本身还不可信，不足以当门的依据。
+// 见 `docs/plans/2026-11-29-nearfield-relief-techniques.md` §1 / §8。
+//
+// 所以回到已标定的距离门；"凹凸"交给下一轮的视差方案（同文档 §5 R1），
+// 不再继续调软噪声的强度 —— 那条路已经走到头（8 m 格的梯度在格心恒为 0）。
+const float TC_NEAR_CONTRAST_START_M = 30.0;
+const float TC_NEAR_CONTRAST_FULL_M = 120.0;
+// 近场斑块：边沿与强度。**第一次试做（0.28）实测把近景整体压暗 9 级、梯度只涨 0.13**
+// （`docs/plans/2026-11-29-terrain-nearfield-contrast.md` §7），所以斑块这一档不再承担
+// 近场对比度：6 m 格的边沿天生宽（10 m 距离上占 30–60 px），提强度只会得到"大片变暗"。
+const float TC_PATCH_STRENGTH_NEAR = 0.12;
+const float TC_PATCH_EDGE_NEAR_LOW = 0.50;
+const float TC_PATCH_EDGE_NEAR_HIGH = 0.62;
+
+// 近场颗粒：0.30 → 0.55。1σ 0.223 ⇒ ±12%（原来 ±6.7%），仍在"干土颗粒"范围，
+// 超过 0.7 会读成"雪花噪点"（2026-11-28 的 0.30 就是按这条上限定的）。
+const float TC_GRAIN_STRENGTH_NEAR = 0.55;
+// 脚边砾石（B2）：与沙色**换色相**的冷灰石。单靠压暗/去饱和会把近景色度拉平
+// （2026-11-28 实测 `a*`/`b*` 标准差掉了 14%/19%），所以 R<G<B 的冷灰是必须的。
+// 压暗只到 0.90：**第一次试做 0.88 + 覆盖 15% 就把近景带压暗 9 级**，超过了 ≤8 级的验收线，
+// 所以明暗交给"石头 / 石缝"两侧的对称调制（见 TC_NEAR_SAND_BRIGHTEN），平均亮度不靠压暗换对比度。
+const vec3 TC_STONE_TINT = vec3(0.90, 0.97, 1.08);
+const float TC_STONE_DESATURATE = 0.68;
+const float TC_STONE_DARKEN = 0.90;
+// 石头阈值：噪声标准化后取高段成片（约 30% 面积），边沿窄到读成"一颗颗"。
+// 第一次试做是 0.56→0.64（边沿 0.08），实测边沿仍宽到 8 px；收到 0.03 才是逐像素硬边。
+const float TC_STONE_THRESHOLD_LOW = 0.545;
+const float TC_STONE_THRESHOLD_HIGH = 0.575;
+// 石缝提亮：石头压暗多少，石缝就按补集提亮多少，保证近景带**平均亮度不漂**
+// （验收判据是 ±8 级；只压不补的话 30% 面积 × 10% 压暗 ≈ 3% ⇒ 5 级，再加颗粒就超）。
+const float TC_NEAR_SAND_BRIGHTEN = 1.05;
+
+// ─── 视差遮挡（R1，2026-11-29）────────────────────────────────────────────────
+//
+// 依据：`docs/plans/2026-11-29-nearfield-relief-techniques.md` §5 R1。值噪声的梯度在
+// 格心恒为 0，调幅度只得到更大或更小的软斑（"豹纹"）；有边的起伏要靠**沿视线在高度场里
+// 步进**，再在交点处重算材质 —— 这就是业界的视差遮挡映射（POM）。平台片元不能任意采样
+// 贴图（KB 06 §4.0.4.1），所以高度场是程序化的，算法结构照 Filament（Apache-2.0）的 POM 实现。
+//
+// 高度场格宽必须是 2 m 格号（CPU 给的整数）的**整数分频**：走 `tcMacroAt` 的
+// "绝对格号 × 系数"在 13 544 km 处格号已到 6.7e6（float32 间距 0.5），乘完会跳格，
+// 噪声整片碎掉。1 m = 2/2，与 `tcGrainAt` 的 0.5 m 同一手法。
+// A/B 开关：1 = 关掉视差与自阴影（`reliefWeight` 强制 0，代码路径与 R1 之前逐位相同）。
+// 为什么还留这个编译期宏：它证明的是"整段代码不存在"时的基准帧；日常 A/B 用运行期的
+// `surface relief <倍率>`（形参 30 `reliefDepthScale`），不必重打 bundle。
+// **验证完必须改回 0。**
+#define DEBUG_RELIEF_OFF 0
+
+const float TC_RELIEF_CELL_M = 1.0;
+// 挤出深度（米，倍率 1 时）：碎石 / 沙脊的真实起伏是 3–10 cm，取上限才有可见位移。
+// 掠射时的平面位移 ≈ 深度 / 视线仰角余弦（下限 0.15 截断）⇒ 10 cm 给约 0.6 m。
+// 为什么是 0.10 而不是更深的 0.20：0.20 那一版跑出过"整幅提亮 + 近景梯度反降"的读数，
+// 而当时跨构建的机位不可复现（同一构建连拍两张近景带均值 175.8 / 189.1），不能判定是深度
+// 本身的问题；先回到文档写明的 3–15 cm 区间内，用运行期倍率在同一机位上扫。
+const float TC_RELIEF_DEPTH_M = 0.10;
+// 位移上限（米，倍率 1 时）：按物理上限截断，避免纹理在掠射时"甩出去"。
+const float TC_RELIEF_MAX_OFFSET_M = 0.60;
+// 视线步数：5 步 + 层间线性插值。4 步开始出现层状条带，6 步以上收益递减。
+const int TC_RELIEF_VIEW_STEPS = 5;
+// 自阴影步数：从可见点朝太阳走 3 步，每步上升 5 cm（覆盖 15 cm，约两个深度）。
+const int TC_RELIEF_SHADOW_STEPS = 3;
+const float TC_RELIEF_SHADOW_STEP_M = 0.05;
+// 遮蔽上限：只压直射项，最暗到 0.45（全黑会让碎石区读成"洞"，与土质不符）。
+const float TC_RELIEF_SHADOW_STRENGTH = 0.55;
+
+// ─── 照片细节贴图（T4，2026-11-29）──────────────────────────────────────────
+//
+// 为什么加这一层（用户 2026-11-29「地面没有真实的土质或者岩质贴图，而是类似豹纹的纹路」）：
+// 值噪声是**标量场**，一阶差分的期望在格心恒为 0 ⇒ 无论叠多少档、怎么调强度，
+// 得到的都是"更大或更小的软斑"，也就是豹纹。真实土石的信息量在**逐像素的高频边界**上
+// （砾石棱边、砂粒、裂隙），这是噪声给不出来的，只有贴图能给。
+//
+// 平台通道（KB 06 §4.0.11 / §4.0.14）：`Custom Function` 里没有 `sampler`，贴图只能在
+// **节点图**里按 "object 空间位置 × 基向量" 算出的 UV 采样，再把 `color3f` 当端口传进来。
+// 所以本函数拿到的是"这个片元处的贴图颜色"，平铺与逐块对齐在节点图 + Kotlin 侧完成
+// （做法与地平线图相同，只是地址模式必须是 `periodic` 而不是 `clamp`）。
+//
+// 用法是**乘性细节**，不替换底色：底色仍由生物群系 / 顶点色 / 地貌省决定，贴图只贡献
+// 相对起伏 ⇒ 同一张灰岩图能同时用在暖沙与冷岩上（火星不会变成灰地球）。
+const float TC_TEX_FADE_START_M = 10.0;
+// 关闭距离按"一个纹素还占不占得到半个像素"定：1.5 m 贴图 512² ⇒ 2.9 mm/纹素，
+// 屏幕 1137 px/rad ⇒ 纹素在 d 米处占 3.3/d 像素，d = 160 m 时约 0.02 px。
+// 这个范围远小于"纹素/像素 = 1"，所以**必须依赖 mipmap**（`TextureCreateOption.mipmapMode`
+// 默认 `GENERATE_ALL`，见 KB 06 §4.0.10 与 `TextureResource` 伴生对象）。
+// 若实测发现在 60–160 m 出现摩尔纹，说明 sampler 没走 mip，先把这里收到 60 再谈 LOD 链。
+const float TC_TEX_FADE_END_M = 160.0;
+// 细节强度：1.0 = 完全按贴图的相对亮度调制。超过 1.3 会在低太阳角下读成"脏"。
+const float TC_TEX_ALBEDO_STRENGTH = 1.0;
+// 法线强度：贴图法线的 xy 放大倍数。1.0 是贴图原始起伏；碎石图在 2 m 眼高下按 1.0 用。
+const float TC_TEX_NORMAL_STRENGTH = 1.0;
+
+// ─── 中尺度地貌带（T-A1，2026-11-28）────────────────────────────────────────
+//
+// 用户反馈「近景材质非常粗糙」，参考 tellux 的近地效果（图 2）后判定：
+// 缺的不是更细的噪声（0.5 / 2 / 6 / 8 / 24 m 五档已做满，见计划 §4 的不做清单），
+// 而是**中尺度上"两种材质贴在一起"**。tellux 那里由逐瓦片影像提供，我们没有采样通道，
+// 所以复用 24 m 暖冷色层**已经采过的那一个噪声**当"材质族选择器"：
+//
+// * 高段（> 0.66）→ **砾石族**：去饱和 + 压暗 + 与 6 m 斑块同色系（岩屑 / 碎石地面）；
+// * 低段（< 0.34）→ **细沙族**：略亮、偏暖（风吹沉积的细颗粒）；
+// * 中间段不动 —— 三种地貌单元交替，才有"信息量"，而不是整片一个色。
+//
+// **零新增噪声采样**：`tint01` 是 tintNoise 的反归一化（`raw = 0.5 + n·σ`），只用两次乘加。
+// 这是本项能"零成本提高近景信息量"的原因，也是它排在 T-A2 之前做的理由。
+const float TC_BELT_HIGH_START = 0.66;
+const float TC_BELT_HIGH_FULL = 0.80;
+const float TC_BELT_LOW_START = 0.34;
+const float TC_BELT_LOW_FULL = 0.22;
+// 砾石族：去饱和 0.42、压暗 0.78，并把色相拉向**冷灰**（`TC_BELT_RUBBLE_TINT`）。
+// 为什么必须换色相而不只是压暗：只压暗/去饱和会把色度**拉平**（实测近景带
+// `a*`/`b*` 标准差 5.6/6.5 → 4.2/4.1），画面更"单色"；tellux 图 2 的信息量来自
+// "暖白沙 + 冷灰岩"两种**色相**贴在一起。
+const vec3 TC_BELT_RUBBLE_TINT = vec3(0.88, 0.95, 1.06);
+const float TC_BELT_RUBBLE_DESATURATE = 0.55;
+const float TC_BELT_RUBBLE_DARKEN = 0.84;
+// 细沙族：只提亮偏暖 4–6%，再大会与色层（F4）的冷暖通道抢同一件事。
+const vec3 TC_BELT_SAND_WARM = vec3(1.05, 1.02, 0.96);
+// 地貌带总强度：1.0 = 完全换成另一族。0.85 留一点基色，避免两种颜色硬拼成"贴纸"。
+const float TC_BELT_STRENGTH = 0.80;
+// 24 m 格在 0.03°/px 的窗面上约 1500 m 处降到 6 px、4000 m 处约 2 px；
+// 带是成片的色差（对比比噪声大），再远就会闪，所以 1.5 km 起淡、4 km 关闭。
+const float TC_BELT_FADE_START_M = 1500.0;
+const float TC_BELT_FADE_FULL_M = 4000.0;
+
+// ─── 大尺度地貌省（T-A3，2026-11-28）────────────────────────────────────────
+//
+// 参考图 2（tellux `ground-clamp`）判读：画面里**不是**一整片随机噪声，而是
+// "一大片浅色细沙平原 + 地平线上一道层理分明的白色台地 + 坡脚灰岩屑"三种单元
+// 各自成片。本项目 T-A1 的 24 m 地貌带只到"几十米见方"的斑块，再大就没有选择器了
+// ⇒ 近景读起来是"到处一样的粗糙"，这正是用户说的"非常粗糙"。
+//
+// 做法：两个**宏观**格宽的噪声（2.5 km 主 + 0.7 km 打碎边界）合成一个 z 值，
+// 按 z 切成三段：高段 = 岩 / 台地省、低段 = 沙原省、中段 = 坡积省（岩屑）。
+// 省只换**材质族**（底色 / 饱和度 / 层理 / 细节强度），不改高度场 ——
+// 高度参与碰撞与地平线，这里一格都不动（与 `NearSurfaceDetail` 的同一条边界）。
+const float TC_PROVINCE_CELL_COARSE_M = 2500.0;
+const float TC_PROVINCE_CELL_FINE_M = 700.0;
+// 主 / 次权重：主格决定"这一片是什么"，次格只把边界打碎成不规则形状。
+// 0.65 / 0.35 的比例让边界的蜿蜒幅度约等于 0.7 km 格的两个格点间距，
+// 再大就会把省切得太碎（一屏里出现三种单元，反而回到"斑驳"）。
+const float TC_PROVINCE_COARSE_WEIGHT = 0.65;
+const float TC_PROVINCE_FINE_WEIGHT = 0.35;
+// 合成 z 的标准差：两个独立值噪声各 1σ = `TC_VALUE_NOISE_SIGMA`，
+// 加权合成后 1σ = 0.15 × √(0.65² + 0.35²) = 0.1107。阈值全部按 z 写，
+// 所以这个数**必须**随权重一起改（权重不独立于它）。
+const float TC_PROVINCE_SIGMA = 0.1107;
+// 岩 / 台地省：z ∈ [0.50, 1.05] 渐入 ⇒ 面积约 20%（z 近似正态，0.5σ 以上约 31%，
+// 渐入取一半约 20%），与参考图里"台地占远景一道"的量级一致。
+const float TC_PROVINCE_MESA_START = 0.50;
+const float TC_PROVINCE_MESA_FULL = 1.05;
+// 沙原省：z < 0.10 全量、−0.45 以上渐出 ⇒ 面积约 40%。
+const float TC_PROVINCE_FLAT_START = -0.45;
+const float TC_PROVINCE_FLAT_FULL = 0.10;
+// 省总强度：0.72 留 28% 基色，避免三个色族硬拼成"贴纸"（与地貌带同一条理由）。
+const float TC_PROVINCE_STRENGTH = 0.72;
+// 沙原省：提亮 + 去饱和 + 偏暖。参考图 2 的平地是**低对比**的浅色细沙，
+// 当前实现平地也吃满 2/8/24 m 三层噪声，所以读起来"脏"。
+const vec3 TC_PROVINCE_FLAT_TINT = vec3(1.06, 1.02, 0.95);
+const float TC_PROVINCE_FLAT_DESATURATE = 0.12;
+const float TC_PROVINCE_FLAT_BRIGHTEN = 1.06;
+// 沙原省把反照率细节压到 55%：这是"近景不再粗糙"的主项，不是靠再加一层噪声。
+const float TC_PROVINCE_FLAT_DETAIL_SCALE = 0.55;
+// 沙原省压低 6 m 砾石斑块：沙原上没有成片碎石（有的话就成"砾石平原"了）。
+const float TC_PROVINCE_FLAT_PATCH_SCALE = 0.35;
+// ─── 风成沙纹（B3，2026-11-29）──────────────────────────────────────────────
+//
+// 为什么需要这一层：贴地机位实测（`DEBUG_FOOTPRINT_PROBE`）显示可见地面是**沙平原**，
+// 而沙原上原有的三档细节全部读不出来 ——
+//   * 0.5 m 颗粒档：掠射视角下横向足迹 ≥ 0.7 m/px，`grainOctaveFade` 实测恒为 0（已过采样）；
+//   * 2 m 细格：只剩 2–3 px，读成噪点而不是材质；
+//   * 6 m 斑块：被沙原省压到 0.35，且沙原本就不该有成片碎石。
+// 结果是整片读成"平涂纸"。沙原上真正该看见的是**风成波纹**：沿风向拉长的脊，
+// 这是"沙地"与"平色"的区别，也是参考图 2 里最显眼的近景线索。
+//
+// 只在近场（`nearContrast`）加，且只乘反照率、不碰法线：掠射下法线扰动会被光照
+// 放大成条纹噪声。远带读数因此逐位不变。
+const float TC_RIPPLE_CELL_M = 4.0;
+// 沿风向的拉伸比：风成波纹长宽比常见 2–4，取 2.4（横向 4 m、顺风 9.6 m）。
+const float TC_RIPPLE_STRETCH = 2.4;
+// 幅度 0.18 ⇒ 反照率 ±18%（160 级底色上约 ±29 级），能读出脊线又不至于变成搓板。
+const float TC_RIPPLE_STRENGTH = 0.18;
+// 风向（XZ 平面单位向量，天体本地坐标）。固定值即可：同一片沙原上风向一致才读得出来。
+const vec2 TC_RIPPLE_WIND = vec2(0.82, 0.57);
+// 岩 / 台地省：去饱和的浅色沉积岩，略压暗，色相偏暖白。
+const vec3 TC_PROVINCE_MESA_TINT = vec3(1.02, 0.98, 0.92);
+const float TC_PROVINCE_MESA_DESATURATE = 0.30;
+const float TC_PROVINCE_MESA_DARKEN = 0.94;
+// 坡积省：直接复用 T-A1 的砾石族色相（冷灰），压暗更多 ⇒ 坡脚比岩壁更暗。
+const float TC_PROVINCE_SCREE_STRENGTH = 0.60;
+const float TC_PROVINCE_SCREE_DARKEN = 0.88;
+
+// ─── 层理条带（T-A3）────────────────────────────────────────────────────────
+//
+// 参考图 2 的台地立面有一条条**水平**色带（沉积岩层理），这是"岩"与"土"最直观的
+// 区别，也是远景里唯一能读出"这是岩石"的线索。程序化地面没有竖向纹理通道，
+// 所以用**绝对高度**切带：同一高度在整个天体上是同一条带，跨块无缝（与细节噪声
+// 靠绝对格号对齐同一个理由）。
+const float TC_STRATA_BAND_M = 9.0;
+// 条带明暗幅度：±16%。再大就成了"斑马纹"（参考图 2 的层理对比约 10–20%）。
+const float TC_STRATA_CONTRAST = 0.16;
+// 层理只在**陡壁**露出来：坡度 < 0.06（≈3.4°）时看不到 —— 岩层顶面被风化成土。
+const float TC_STRATA_SLOPE_START = 0.06;
+const float TC_STRATA_SLOPE_FULL = 0.22;
+// 9 m 带在 0.03°/px 的窗面上 1.2 km 处约 2 px、3.5 km 处不到 1 px；
+// 越过 1 px 就会闪，所以 1.2 km 起淡、3.5 km 关闭（比地貌带的 1.5/4 km 更早）。
+const float TC_STRATA_FADE_START_M = 1200.0;
+const float TC_STRATA_FADE_FULL_M = 3500.0;
+
+// ─── 细节八度的带宽限制（M1，`design/tiled-terrain-path.md` §8.2）─────────────
+//
+// **为什么需要它**：远处一个像素覆盖的是一大片格子，2 m / 8 m 两个八度在该距离上
+// 已经"采样不足"。此时继续把噪声值当反照率倍率用，画面上不会变细腻，而是出现
+// **摩尔纹 / 闪烁**（相机一动，成片纹理在跳动）。这是程序化细节相对影像 mip 的
+// 天然劣势：影像有 mip 链，噪声没有。
+//
+// 判据（与设计文档同一条）：一个像素跨过的格数 `footprint = min(|dFdx|, |dFdy|)`
+// （各向异性，见 `tcOctaveFade` 的注释），超过 1 格就没有信息了。0.7 起淡出、
+// 1.4 完全淡出 —— 两端都留了余量，避免"正好 1 格"那条像素上出现硬边。
+//
+// 副作用（接受）：中景的局部对比会略降 —— 那正是"不再抖"的代价，与 tellux 的
+// mip 在远处变糊是同一件事。
+const float TC_OCTAVE_FADE_START = 0.7;
+const float TC_OCTAVE_FADE_END = 1.4;
+
+// 某八度的可见权重：1 = 每格还有 ≥ 1.4 px（信息充分），0 = 每像素已经跨 > 1 格。
+//
+// **必须在一致控制流里调用**（不要放进 `if (detailFade > ...)` 之类的逐像素分支）：
+// `fwidth` / `dFdx` 是屏幕导数，GLSL 要求导数在一致控制流中取值，否则同一 quad 里
+// 相邻像素可能拿到脏值 —— 表现是细节淡出边界上一条随镜头抖动的细带。
+//
+// ## 为什么取两个方向的**较小**者，而不是 `fwidth`（= |dFdx| + |dFdy|）
+//
+// 贴地看地面时，地面在屏幕上沿竖直方向被极度压缩（掠射）：`|dFdy|` 会爆到几十格/像素，
+// 而 `|dFdx|` 往往还很小。若按 `fwidth` 判，近处整片地面都会被判成"过采样"⇒
+// 微法线、反照率细节、颗粒全部退出，近景从"有颗粒的沙地"退化成"平涂色块"
+// （2026-11-28 模拟器实测：近景带均值从 230 掉到 174、标准差从 12 掉到 14→11，
+// 属于**画面倒退**，不是去摩尔纹）。
+//
+// 取较小者 = "只要能沿某一个屏幕方向分辨出这一格，就保留这一格"。代价是细节在被压缩的
+// 那一维上被拉长（呈条纹）—— 这比把近景压平要好：远处真正的摩尔纹来自两个方向都过采样，
+// 那时较小者同样会变大，淡出照常发生。
+//
+// @param cellCoord 以该八度格宽为单位的坐标（即 fragPos / 格宽）
+// @return 0…1
+float tcOctaveFade(vec3 cellCoord)
+{
+    float footprintX = length(dFdx(cellCoord));
+    float footprintY = length(dFdy(cellCoord));
+    float footprint = min(footprintX, footprintY);
+    return 1.0 - smoothstep(TC_OCTAVE_FADE_START, TC_OCTAVE_FADE_END, footprint);
+}
+
 // ── 近场颗粒（F3）────────────────────────────────────────────────────────────
 //
 // 为什么还要更细的一档：贴地时看得最清楚的一段是 **57–500 m**（5 m 眼高、10° 窗），
@@ -200,6 +491,29 @@ const float TC_FAKE_AO_DARKEN = 0.80;
 const float TC_FAKE_AO_BRIGHTEN = 1.12;
 // mound → [0,1] 的归一化跨度：1.5σ 折叠进 0.5 个区间宽度 ⇒ 系数 1/(2 × 1.5σ) = 1/(3σ)。
 const float TC_FAKE_AO_SPAN_SIGMAS = 3.0;
+
+// ─── 真实曲率遮蔽（T-A2，2026-11-28）────────────────────────────────────────
+//
+// 上一条假 AO 吃的是 **8 m 噪声当高度**：它只知道"这一片噪声低"，不知道"这里是个沟"。
+// 山体与沟壑的体积感要的是几何关系：凹处向上能看到的天更少 ⇒ 更暗。
+//
+// 做法：`tcPerturbNormal` 本来就在 2 m 高度场上采了中心 + 两个正向邻点求坡度，
+// 补两个反向邻点就能得到有限差分**拉普拉斯**（二阶导的离散版）：
+//
+//   lap = (h(+T) + h(−T) + h(+B) + h(−B) − 4·h0) / 步长²
+//
+// lap > 0 ⇒ 局部低点（沟 / 缝）⇒ 压暗；lap < 0 ⇒ 局部高点（脊 / 丘）⇒ 不压。
+// 只遮蔽、不增益：真实 AO 不会让凸起比无遮蔽更亮（那是假 AO 的提亮项在干的事）。
+//
+// 代价：近场 +2 次 2 m 噪声采样（远处的 `slopeFade` 权重为 0 时整段早退，不付这个代价）。
+const float TC_CURVATURE_DARKEN = 0.70;
+// 拉普拉斯 → [0,1] 的放大倍数：lap 以 1σ（0.15）为单位，×1.5 让 1σ 的凹凸占半档，
+// 既不会在平坦沙地上闪出斑点，也能在山脊 / 沟底拉开一档明暗。**这个数未经实测标定**，
+// 判据是"同机位曲率 AO 开 / 关的行均值差在 6–20 级之间"（<6 看不出，>20 变成脏斑）。
+const float TC_CURVATURE_SCALE = 1.5;
+// 近场权重：< 120 m 全额、420 m 之后交给 8 m 假 AO（两者权重互补，不叠乘两次遮蔽）。
+const float TC_CURVATURE_FADE_START_M = 120.0;
+const float TC_CURVATURE_FADE_FULL_M = 420.0;
 
 // ── 近地色层（F4）：与高度无关的色相 / 亮度层次 ───────────────────────────────
 //
@@ -390,6 +704,49 @@ float tcDetailAt(vec3 cellBase, vec3 cellFraction, vec3 localCells, uint seed)
     return tcCellNoise(cell, fract(q), seed);
 }
 
+// ─── 宏观采样（T-A3）：任意格宽的噪声 ────────────────────────────────────────
+//
+// `tcDetailAt` 只能查"2 m 格号 + 块内偏移"，格宽被 `TC_DETAIL_CELL_FINE_M` 写死。
+// 省要的是 2.5 km / 0.7 km 两档，所以先把片元换算回**绝对 2 m 格坐标**再乘到目标格宽：
+//
+//     absCells = fineBase + fineFraction + fragPos / 2          （天体绝对 2 m 格）
+//     q        = absCells × (2 / cellM)
+//
+// ## 精度（必须保住的一条）
+//
+// `absCells` 在地球赤道可达 6.7e6（13 544 km / 2 m），float32 在该量级的间距是 0.5
+// ⇒ 换算成 2.5 km 格后误差 4e-4 格 ≈ **1 m**。省的特征尺度是 700–2500 m，
+// 1 m 的采样抖动在画面上不可见（噪声在 1 m 内的变化 < 0.001）。
+// 这与 §9「先转整数再乘」那条不冲突：那条防的是**格号本身**相乘溢出尾数导致错格，
+// 这里乘完直接取 floor，误差只落在格内小数的末位，不会跳格。
+//
+// @param fineBase 2 m 格整数格号（CPU 传）
+// @param fineFraction 2 m 格格内小数（CPU 传）
+// @param fragPos 片元 object 空间位置（米）
+// @param cellM 目标格宽（米）
+// @return 0–1 的值噪声
+float tcMacroAt(vec3 fineBase, vec3 fineFraction, vec3 fragPos, float cellM, uint seed)
+{
+    vec3 absCells = fineBase + fineFraction + fragPos * (1.0 / TC_DETAIL_CELL_FINE_M);
+    vec3 q = absCells * (TC_DETAIL_CELL_FINE_M / cellM);
+    ivec3 cell = ivec3(floor(q));
+    return tcCellNoise(cell, fract(q), seed);
+}
+
+// 地貌省的合成 z 值：两个宏观八度加权后除以合成 1σ。
+//
+// @return 近似标准正态（负 = 沙原一侧，正 = 岩 / 台地一侧）
+float tcProvinceValue(vec3 fineBase, vec3 fineFraction, vec3 fragPos, uint seed)
+{
+    float coarse =
+        tcMacroAt(fineBase, fineFraction, fragPos, TC_PROVINCE_CELL_COARSE_M, seed ^ 0x2545F491u);
+    float fine =
+        tcMacroAt(fineBase, fineFraction, fragPos, TC_PROVINCE_CELL_FINE_M, seed ^ 0x1B873593u);
+    float combined =
+        (coarse - 0.5) * TC_PROVINCE_COARSE_WEIGHT + (fine - 0.5) * TC_PROVINCE_FINE_WEIGHT;
+    return combined / TC_PROVINCE_SIGMA;
+}
+
 // 反照率细节倍率：细 / 粗两个八度混合，**先归一化到 1σ = 1** 再乘强度。
 //
 // 返回值区间 [0.55, 1.45] 是 ±2σ 的截断（0.22 × 2 = 0.44），不是"最大振幅"：
@@ -400,12 +757,18 @@ float tcDetailMultiplier(
     vec3 coarseBase,
     vec3 coarseFraction,
     vec3 fragPos,
-    uint seed)
+    uint seed,
+    float fineFade,
+    float coarseFade)
 {
     float fine = tcDetailAt(fineBase, fineFraction, fragPos / TC_DETAIL_CELL_FINE_M, seed ^ 0x9E3779B1u);
     float coarse = tcDetailAt(coarseBase, coarseFraction, fragPos / TC_DETAIL_CELL_COARSE_M, seed ^ 0xC2B2AE35u);
     // 归一化后 wobble 的 1σ = 1（见 TC_OCTAVE_COMBINED_SIGMA 的注释）
-    float wobble = ((coarse - 0.5) * 0.55 + (fine - 0.5) * 0.45) / TC_OCTAVE_COMBINED_SIGMA;
+    //
+    // M1：每个八度先乘自己的带宽权重再合成。两个权重都到 0 时 wobble = 0 ⇒ 倍率 = 1，
+    // 也就是"该距离上不再往反照率里加任何噪声"，而不是"加一个常数偏移"。
+    float wobble =
+        ((coarse - 0.5) * 0.55 * coarseFade + (fine - 0.5) * 0.45 * fineFade) / TC_OCTAVE_COMBINED_SIGMA;
     return clamp(1.0 + wobble * TC_DETAIL_STRENGTH, 0.55, 1.45);
 }
 
@@ -434,8 +797,20 @@ float tcGrainAt(vec3 fineBase, vec3 fineFraction, vec3 fragPos, uint seed)
 }
 
 // 微法线：在切平面里沿两个方向各取一个噪声样本，用有限差分得到坡度，// 把插值顶点法线按坡度倾斜。片元级的"顶点之间"的起伏，不影响真实几何。
-vec3 tcPerturbNormal(vec3 n, vec3 fineBase, vec3 fineFraction, vec3 fragPos, uint seed)
+//
+// @param slopeFade 该八度的带宽权重（M1）：趋 0 时坡度也归零，否则远处的微法线
+//        会在像素内来回跳，表现成"远处地面有沙沙的噪点"。插值顶点法线本身是
+//        逐顶点的、天然做过 LOD，不需要这条保护。
+// @param curvatureOcclusion 出参：曲率遮蔽倍率（T-A2）。1 = 不遮蔽。**未计算时必须是 1**，
+//        不能让早退把"没算"读成"全暗"（那会让远处整片地面无故压暗 38%）。
+vec3 tcPerturbNormal(vec3 n, vec3 fineBase, vec3 fineFraction, vec3 fragPos, uint seed,
+                     float slopeFade, out float curvatureOcclusion)
 {
+    curvatureOcclusion = 1.0;
+    if (slopeFade <= 0.001)
+    {
+        return n;
+    }
     // 切平面基：辅助轴取与法线最不平行的坐标轴，避免叉积退化。
     vec3 helper = (abs(n.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
     vec3 tangent = normalize(cross(n, helper));
@@ -445,10 +820,201 @@ vec3 tcPerturbNormal(vec3 n, vec3 fineBase, vec3 fineFraction, vec3 fragPos, uin
     float h0 = tcDetailAt(fineBase, fineFraction, cellPos, seed);
     float h1 = tcDetailAt(fineBase, fineFraction, cellPos + tangent * TC_DETAIL_BUMP_STEP_CELLS, seed);
     float h2 = tcDetailAt(fineBase, fineFraction, cellPos + bitangent * TC_DETAIL_BUMP_STEP_CELLS, seed);
+    // 反向邻点：坡度只用到正向的两个，这两次采样**只为曲率**（T-A2）。
+    float h3 = tcDetailAt(fineBase, fineFraction, cellPos - tangent * TC_DETAIL_BUMP_STEP_CELLS, seed);
+    float h4 = tcDetailAt(fineBase, fineFraction, cellPos - bitangent * TC_DETAIL_BUMP_STEP_CELLS, seed);
 
     vec3 gradient =
         ((h1 - h0) * tangent + (h2 - h0) * bitangent) / TC_DETAIL_BUMP_STEP_CELLS;
-    return normalize(n - gradient * TC_DETAIL_BUMP_STRENGTH);
+
+    // 曲率：拉普拉斯 / 步长² 再按高度场 1σ 归一（`TC_CURVATURE_SCALE` 是标定倍数）。
+    // 用 `convexity` 而不是 `concavity`：凸（lap < 0）→ 1（不遮蔽），凹（lap > 0）→ 0。
+    float laplacian =
+        (h1 + h3 + h2 + h4 - 4.0 * h0) /
+        (TC_DETAIL_BUMP_STEP_CELLS * TC_DETAIL_BUMP_STEP_CELLS);
+    float convexity =
+        clamp(0.5 - laplacian / TC_VALUE_NOISE_SIGMA * TC_CURVATURE_SCALE, 0.0, 1.0);
+    curvatureOcclusion = mix(TC_CURVATURE_DARKEN, 1.0, convexity);
+
+    return normalize(n - gradient * TC_DETAIL_BUMP_STRENGTH * slopeFade);
+}
+
+// 脊状噪声：`1 − |2n − 1|` 把值噪声的圆丘变成有方向感的脊 / 沟（公开常用变换）。
+//
+// 用途：贴地看地面时，值噪声只给出"哪里亮一点"，ridged 给出"哪里是一条脊"，
+// 后者才是沙丘 / 风蚀纹的形态。均值仍是 0.5 左右，所以调用侧照常用 `(r − 0.5)`。
+float tcRidgedAt(vec3 cellBase, vec3 cellFraction, vec3 localCells, uint seed)
+{
+    float n = tcDetailAt(cellBase, cellFraction, localCells, seed);
+    return 1.0 - abs(2.0 * n - 1.0);
+}
+
+// ─── 视差遮挡（R1）：程序化高度场 + 视线步进 + 自阴影 ────────────────────────
+//
+// 三段分工：
+//   * `tcReliefHeightAt` —— 1 m 格的值噪声，当"挤出高度"；
+//   * `tcReliefMarch`    —— 沿视线步进，返回切平面内的位移（让细节随视点滑动）；
+//   * `tcReliefShadow`   —— 从可见点朝太阳步进，返回直射项的遮挡倍率（让背光面暗下去）。
+//
+// 三者都只读、无副作用；调用侧负责近场门（`weight`）与把位移应用到采样位置。
+
+// 地形切平面基：与 `tcPerturbNormal` 同一取轴规则（辅助轴取与法线最不平行的坐标轴）。
+void tcTerrainTangent(vec3 n, out vec3 tangent, out vec3 bitangent)
+{
+    vec3 helper = (abs(n.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    tangent = normalize(cross(n, helper));
+    bitangent = cross(n, tangent);
+}
+
+// 视差高度场：2 m 格号细分 2× 得到 1 m 格的值噪声（整数乘法，见 `TC_RELIEF_CELL_M`）。
+//
+// @param p 世界（body）空间的采样点，米
+// @return 0–1 的高度（1 = 最高），再乘 `TC_RELIEF_DEPTH_M` 换成米
+float tcReliefHeightAt(vec3 fineBase, vec3 fineFraction, vec3 p, uint seed)
+{
+    const float SUBDIVISION = TC_DETAIL_CELL_FINE_M / TC_RELIEF_CELL_M;
+    vec3 cellUnits = fineFraction + p / TC_DETAIL_CELL_FINE_M;
+    vec3 subUnits = cellUnits * SUBDIVISION;
+    ivec3 cell = ivec3(fineBase) * int(SUBDIVISION) + ivec3(floor(subUnits));
+    return tcCellNoise(cell, fract(subUnits), seed);
+}
+
+// 视差遮挡：沿视线在高度场里步进，返回切平面内的位移（米；x 沿 tangent，y 沿 bitangent）。
+//
+// 结构照 Filament `samples/sample_full_pbr.cpp` 的 POM（Apache-2.0）：层深线性递进、
+// 命中即早退、在"前一层"与"命中层"之间线性插值，避免固定层数的阶梯。差别只有一处 ——
+// 高度采样是程序化噪声而不是贴图（平台没有片元贴图采样通道）。
+//
+// 方向推导：眼睛在 (0, H)，凸起顶端在 (X, d)。视线打到顶端的射线与地面的交点在
+// X·H/(H−d) > X，即**比顶端更远**。所以采样点要往"远离眼睛"的方向挪，也就是 −v 的切平面分量。
+//
+// @param weight 近场 × 带宽权重；≤0.002 直接返回 0，一次也不采样
+// @param depthM 挤出深度（米）= `TC_RELIEF_DEPTH_M × 运行期倍率`；≤0 由调用侧置权重 0
+// @return 平面位移（米），长度已按 `TC_RELIEF_MAX_OFFSET_M` 截断
+vec2 tcReliefMarch(
+    vec3 p, vec3 n, vec3 eyePos,
+    vec3 tangent, vec3 bitangent,
+    vec3 fineBase, vec3 fineFraction, uint seed, float weight, float depthM)
+{
+    if (weight <= 0.002)
+    {
+        return vec2(0.0);
+    }
+    vec3 v = normalize(eyePos - p);
+    // 视线仰角余弦：掠射时位移发散，夹到 0.15（≈8.6°）把位移限制在约 6.7×深度以内。
+    float vz = max(dot(v, n), 0.15);
+    vec2 vTangent = vec2(dot(v, tangent), dot(v, bitangent));
+    float stepDepth = 1.0 / float(TC_RELIEF_VIEW_STEPS);
+    vec2 stepOffset = -vTangent * (depthM / (vz * float(TC_RELIEF_VIEW_STEPS)));
+
+    float rayDepth = 0.0;
+    float surfaceDepth = 1.0 - tcReliefHeightAt(fineBase, fineFraction, p, seed);
+    vec2 offset = vec2(0.0);
+    float prevRayDepth = 0.0;
+    float prevSurfaceDepth = surfaceDepth;
+    vec2 prevOffset = vec2(0.0);
+    bool hit = false;
+    for (int i = 0; i < TC_RELIEF_VIEW_STEPS; ++i)
+    {
+        prevRayDepth = rayDepth;
+        prevSurfaceDepth = surfaceDepth;
+        prevOffset = offset;
+        rayDepth += stepDepth;
+        offset += stepOffset;
+        surfaceDepth =
+            1.0 -
+            tcReliefHeightAt(
+                fineBase, fineFraction, p + offset.x * tangent + offset.y * bitangent, seed);
+        if (surfaceDepth < rayDepth)
+        {
+            hit = true;
+            break;
+        }
+    }
+    vec2 result = prevOffset;
+    if (hit)
+    {
+        // 层间线性插值：前一层光线还在表面上方，这一层已经在下方，按两段间隙的比例取交点。
+        float aboveGap = prevSurfaceDepth - prevRayDepth;
+        float belowGap = rayDepth - surfaceDepth;
+        float span = aboveGap + belowGap;
+        float w = span > 1e-4 ? clamp(aboveGap / span, 0.0, 1.0) : 1.0;
+        result = mix(prevOffset, offset, w);
+    }
+    // 物理上限截断：掠射时 `stepOffset` 会被 vz 拉得很大，不截断会看到纹理整片甩动。
+    float len = length(result);
+    if (len > TC_RELIEF_MAX_OFFSET_M)
+    {
+        result *= TC_RELIEF_MAX_OFFSET_M / len;
+    }
+    return result;
+}
+
+// 视差自阴影：从可见点朝太阳步进，返回**直射项**的遮挡倍率（1 = 不遮挡）。
+//
+// 每一步沿水平方向挪 `(L 的切平面分量 / L·n) × 上升米数`，即"光线在这段水平距离里升多高"；
+// 该处高度场比光线高 ⇒ 被邻近凸起挡住。做法同 Tatarchuk, I3D 2006 的 soft shadow 前半段
+// （只取硬遮蔽的加权和，不采样可见性滤波 —— 3 步也不够做滤波）。
+//
+// 只压直射项、不压环境光：山影 / 碎石阴影里仍有天光，乘环境光会变成"夜里更黑"。
+//
+// @param lightDir 指向太阳的单位向量（body 空间）
+// @param weight 近场 × 带宽权重；≤0.002 直接返回 1
+// @param depthM 挤出深度（米）：与 `tcReliefMarch` 同一值，两条通道必须看同一个高度场
+float tcReliefShadow(
+    vec3 p, vec3 n, vec3 lightDir,
+    vec3 tangent, vec3 bitangent,
+    vec3 fineBase, vec3 fineFraction, uint seed, float weight, float depthM)
+{
+    if (weight <= 0.002)
+    {
+        return 1.0;
+    }
+    float lightUp = dot(lightDir, n);
+    // 背光面由 `lambert` 处理；这里只管"迎光面被邻近凸起挡住"。
+    if (lightUp <= 0.05)
+    {
+        return 1.0;
+    }
+    vec2 lightTangent = vec2(dot(lightDir, tangent), dot(lightDir, bitangent));
+    float surfaceHeightM = tcReliefHeightAt(fineBase, fineFraction, p, seed) * depthM;
+    float occluded = 0.0;
+    for (int i = 1; i <= TC_RELIEF_SHADOW_STEPS; ++i)
+    {
+        float riseM = float(i) * TC_RELIEF_SHADOW_STEP_M;
+        vec2 stepM = lightTangent / lightUp * riseM;
+        float heightM =
+            tcReliefHeightAt(
+                fineBase, fineFraction, p + stepM.x * tangent + stepM.y * bitangent, seed) *
+            depthM;
+        occluded += clamp((heightM - (surfaceHeightM + riseM)) / max(depthM, 1e-4), 0.0, 1.0);
+    }
+    occluded /= float(TC_RELIEF_SHADOW_STEPS);
+    return 1.0 - TC_RELIEF_SHADOW_STRENGTH * occluded * weight;
+}
+
+// 0.5 m 颗粒级微法线：与 `tcPerturbNormal` 同构，只是高度样本换成 0.5 m 格。
+//
+// 为什么单独一档：2 m 那一档在脚边（1.65 m 眼高、正下方）跨 30–60°，是"色块"而不是
+// "颗粒"；真正让近景不"平"的是比像素略大的那一档。只在 `TC_GRAIN_FADE_*` 内使用
+// （900 m 外 0.5 m 已在亚像素，继续算就是闪）。
+vec3 tcPerturbNormalFine(vec3 n, vec3 fineBase, vec3 fineFraction, vec3 fragPos, uint seed, float slopeFade)
+{
+    if (slopeFade <= 0.001)
+    {
+        return n;
+    }
+    vec3 helper = (abs(n.y) < 0.9) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
+    vec3 tangent = normalize(cross(n, helper));
+    vec3 bitangent = cross(n, tangent);
+    float stepM = TC_GRAIN_BUMP_STEP_CELLS * TC_GRAIN_CELL_M;
+    float h0 = tcGrainAt(fineBase, fineFraction, fragPos, seed);
+    float h1 = tcGrainAt(fineBase, fineFraction, fragPos + tangent * stepM, seed);
+    float h2 = tcGrainAt(fineBase, fineFraction, fragPos + bitangent * stepM, seed);
+    // 导数按"格"归一（与 2 m 那档同量纲），所以强度常数可以直接比大小
+    vec3 gradient =
+        ((h1 - h0) * tangent + (h2 - h0) * bitangent) / TC_GRAIN_BUMP_STEP_CELLS;
+    return normalize(n - gradient * TC_GRAIN_BUMP_STRENGTH * slopeFade);
 }
 
 // ─── 水面波纹法线：与 tcPerturbNormal 同构（细格有限差分），强度更弱 ────────
@@ -655,6 +1221,20 @@ float tcAmbientAt(float sunUp, float hasAtmosphere)
 // @param usesVertexAlbedo 1 = 用 `vertexAlbedo` 当底色（真实贴图途径），0 = 程序化色板（默认）。
 //   只替换**底色**：岩石化 / 峰顶 / 细节 / 假 AO / 光照 / 雾一律照旧作用在它上面，
 //   否则上半段（程序化）与下半段（真实）在 87 m 带边界上会跳色。
+// @param reliefDepthScale 近景视差（R1）的**深度倍率**（0–2，1 = `TC_RELIEF_DEPTH_M`）。
+//   0 = 位移与自阴影都关掉，且与 `DEBUG_RELIEF_OFF` 同一条早退路径（逐位相同的基准帧）。
+//   产品写 1.0（`TerrainMeshPool.setShaderParams`）；只有调试指令 `surface relief` 改它。
+// @param detailTexMix 照片细节贴图的混合权重（0–1）。0 = 这一层完全不存在（逐位等于旧帧），
+//   产品写 1.0；调试指令 `surface texture <权重>` 在**同一机位**上扫它（BUG-0220 纪律）。
+// @param detailTexAlbedo 节点图按 object 空间 UV 采样出来的**反照率**（线性色），
+//   由 2 m 平铺、`periodic` 地址模式的 image 节点提供；未绑定时是中性灰占位图。
+// @param detailTexNormal 同一 UV 采样的**切线空间法线**（0–1 编码，OpenGL 约定）。
+// @param detailTexMean 反照率贴图的亮度均值（离线量的，运行期可写）：用来把贴图
+//   归一化成"以 1.0 为中心的相对起伏"，否则换一张明暗不同的图会整体变亮 / 变暗。
+// @param detailMacroAlbedo **宏观层**的反照率取样：同一张图、3.7× 尺度（≈11 m 一格）。
+//   与细节层分开只是为了打散重复 —— 两层乘在一起才构成"这张地表"。
+// @param detailMacroStrength 宏观层强度（0–1）。0 = 这一层不存在（与只有细节层时逐位相同）；
+//   产品写 0.55，调试指令 `surface macro` 扫它（同机位 A/B，BUG-0220 纪律）。
 // @param colorOut 输出线性色（0–1）
 void terrainChunk(
     vec3 fragPos,
@@ -687,6 +1267,13 @@ void terrainChunk(
     float hasLiquidWater,
     vec3 vertexAlbedo,
     float usesVertexAlbedo,
+    float reliefDepthScale,
+    float detailTexMix,
+    vec3 detailTexAlbedo,
+    vec3 detailTexNormal,
+    float detailTexMean,
+    vec3 detailMacroAlbedo,
+    float detailMacroStrength,
     out vec3 colorOut)
 {
     // 高度：块内径向分量 + 块中心高度 + 球面曲率项。
@@ -724,6 +1311,41 @@ void terrainChunk(
                          distanceM);
     // 近场颗粒的淡出：放在 `if` 外面是为了让链路判据（`DEBUG_PASS_FACTS`）也能读到它。
     float grainFade = 1.0 - smoothstep(TC_GRAIN_FADE_START_M, TC_GRAIN_FADE_END_M, distanceM);
+    // 近场对比度门（B1）：30 m 内全额、120 m 外归零。
+    // 用**距离**而不是像素足迹：2026-11-29 试过足迹门，A/B 读数不支持（见常量处的说明）。
+    float nearContrast =
+        1.0 - smoothstep(TC_NEAR_CONTRAST_START_M, TC_NEAR_CONTRAST_FULL_M, distanceM);
+
+    // M1 八度带宽权重：**必须在这里（无分支路径上）算**，见 `tcOctaveFade` 的注释。
+    // 四个八度各一份：0.5 m 颗粒、2 m 细格、6 m 斑块、8 m 粗格。
+    float grainOctaveFade = tcOctaveFade(fragPos / TC_GRAIN_CELL_M);
+    float fineOctaveFade = tcOctaveFade(fragPos / TC_DETAIL_CELL_FINE_M);
+    float patchOctaveFade = tcOctaveFade(fragPos / TC_PATCH_CELL_M);
+    // 风成沙纹的带宽权重（B3）：4 m 格在 0.7 m/px 的掠射带仍占 5–6 px，不该淡出；
+    // 与其它八度同样必须在本函数无分支路径上算（见 `tcOctaveFade` 的导数约束）。
+    float rippleOctaveFade = tcOctaveFade(fragPos / TC_RIPPLE_CELL_M);
+    // 1 m 视差高度场的带宽权重（R1）：与其它八度同样必须在本函数无分支路径上算。
+    float reliefOctaveFade = tcOctaveFade(fragPos / TC_RELIEF_CELL_M);
+    float coarseOctaveFade = tcOctaveFade(fragPos / TC_DETAIL_CELL_COARSE_M);
+    // 曲率遮蔽（T-A2）的近场权重：< 120 m 全额、420 m 之后归零。
+    // 必须在这里（无分支路径上）算：它与下面的 8 m 假 AO 分同一件事，两者权重互补，
+    // 近场只吃真实曲率、远处只吃假 AO，避免同一片地面被遮蔽两次（变成脏斑）。
+    float curvatureFade =
+        1.0 - smoothstep(TC_CURVATURE_FADE_START_M, TC_CURVATURE_FADE_FULL_M, distanceM);
+
+    // ── 大尺度地貌省（T-A3）：掩码在这里算，反照率混色在细节分支之后 ─────────────
+    // 为什么掩码在分支外：①省是**宏观材质分布**，10 km 外那道台地也必须读成"岩"，
+    // 不能随细节淡出变回一块平色；②噪声采样必须在统一控制流里（与八度带宽权重同一条）。
+    uint provinceSeed = uint(detailSeed);
+    float provinceZ = tcProvinceValue(detailFineBase, detailFineFraction, fragPos, provinceSeed);
+    float mesaMask = smoothstep(TC_PROVINCE_MESA_START, TC_PROVINCE_MESA_FULL, provinceZ);
+    float flatMask = 1.0 - smoothstep(TC_PROVINCE_FLAT_START, TC_PROVINCE_FLAT_FULL, provinceZ);
+    // 坡积省 = 中段；用补集算，三段权重加起来恒为 1（不会出现"谁都没盖住"的缝）。
+    float screeMask = clamp(1.0 - mesaMask - flatMask, 0.0, 1.0);
+    // 坡度（线性坡度 √(2(1−cosθ))）：省、层理、岩石化共用，提到分支外只算一次。
+    // 旧用 1−cosθ，在 2–5% 缓坡上只有 0.0014，永远进不了阈值（BUG-0123 §16）。
+    float linearSlope =
+        sqrt(max(2.0 * (1.0 - clamp(dot(n, anchorDirectionBody), 0.0, 1.0)), 0.0));
 
     vec3 albedo = biome;
     // 探针用：细节分支是否真的进入、以及它算出来的倍率（`DEBUG_PASS_FACTS == 3` 时输出）。
@@ -733,39 +1355,174 @@ void terrainChunk(
     // 与"细节做得弱"在画面上长得一模一样。
     float detailBranchFlag = 0.0;
     float detailMulProbe = 1.0;
+    // 视差遮挡（R1）的两个出口：位移后的采样点、自阴影倍率。
+    // 分支外先给"不变"值（1 / 原位），这样水面分支、远块、陆地早退都走原路径。
+    vec3 detailPos = fragPos;
+    float reliefShadow = 1.0;
     // 陆地细节：水下不做（海底不该有陆地纹理），远块按距离淡出（避免满屏摩尔纹）。
     if (detailFade > 0.002 && heightM >= 0.0)
     {
         detailBranchFlag = 1.0;
         uint seed = uint(detailSeed);
-        // 岩石化：坡度越大越去饱和、越暗。坡度用**线性坡度**（√(2(1−cosθ))，
-        // 与 F4 的 tiltLinear 同一个量纲）；旧用 1−cosθ，在 2–5% 缓坡上只有 0.0014，
-        // 永远进不了阈值 0.06（=20°），岩石层从不出现（BUG-0123 §16）。
-        float linearSlope =
-            sqrt(max(2.0 * (1.0 - clamp(dot(n, anchorDirectionBody), 0.0, 1.0)), 0.0));
         float rockiness = smoothstep(TC_ROCK_SLOPE_START, TC_ROCK_SLOPE_FULL, linearSlope);
         float luminance = dot(biome, vec3(0.299, 0.587, 0.114));
         vec3 rock = mix(biome, vec3(luminance), TC_ROCK_DESATURATE) * TC_ROCK_BRIGHTNESS;
         albedo = mix(biome, rock, rockiness);
+
+        // ── 视差遮挡（R1）：先求"视线真正看到的高度面"，再在那里采样材质 ──────────
+        // 权重 = 近场门 × 1 m 格的带宽权重（后者在分支外算，见 `reliefOctaveFade`）：
+        // 远处 1 m 已在亚像素，步进只会变成抖动。
+        // `DEBUG_RELIEF_OFF` 为 1 时整块不执行，`detailPos` / `reliefShadow` 保持初值 ⇒
+        // 与 R1 之前逐位相同（A/B 判据用）。
+#if DEBUG_RELIEF_OFF == 0
+        float reliefWeight = nearContrast * reliefOctaveFade;
+        // 运行期倍率（形参 30，`surface relief <倍率>` 写）：0 = 与关掉逐位相同，
+        // 1 = `TC_RELIEF_DEPTH_M` 原值。为什么必须有这个口子：跨构建 A/B 时摆位重来一次，
+        // 机位就会变（同一构建连拍两张近景带均值 175.8 / 189.1），差值里混进了机位差。
+        // 倍率在同一机位上一次写完，两张图的唯一差别就是视差深度。
+        float reliefDepthM = TC_RELIEF_DEPTH_M * clamp(reliefDepthScale, 0.0, 2.0);
+        if (reliefDepthM <= 1e-5)
+        {
+            reliefWeight = 0.0;
+        }
+        vec3 reliefTangent;
+        vec3 reliefBitangent;
+        tcTerrainTangent(n, reliefTangent, reliefBitangent);
+        vec2 reliefOffsetM =
+            tcReliefMarch(
+                fragPos,
+                n,
+                eyeOffsetFromAnchorBody,
+                reliefTangent,
+                reliefBitangent,
+                detailFineBase,
+                detailFineFraction,
+                seed,
+                reliefWeight,
+                reliefDepthM);
+        detailPos = fragPos + reliefOffsetM.x * reliefTangent + reliefOffsetM.y * reliefBitangent;
+        // 阴影从**可见点**起算（那才是眼睛看到的那一层），再从几何法线 n 判仰角。
+        reliefShadow =
+            tcReliefShadow(
+                detailPos,
+                n,
+                sunDirBody,
+                reliefTangent,
+                reliefBitangent,
+                detailFineBase,
+                detailFineFraction,
+                seed,
+                reliefWeight,
+                reliefDepthM);
+#endif
 
         // 山顶：高度到顶段时向色板末段（雪线 / 峰顶色）过渡，岩石区不叠。
         float peak = smoothstep(TC_PEAK_START, TC_PEAK_FULL, heightRatio) * (1.0 - rockiness);
         albedo = mix(albedo, p4, peak * TC_PEAK_MIX);
 
         // 反照率细节：两个八度的值噪声，按淡出权重而非直接乘（硬切会看到一圈色阶）。
+        // 采样点用 `detailPos`（视差后的位置）而不是 `fragPos`：这就是"纹理随视点滑动"。
         float detailMul =
-            tcDetailMultiplier(detailFineBase, detailFineFraction, detailCoarseBase, detailCoarseFraction, fragPos, seed);
+            tcDetailMultiplier(
+                detailFineBase,
+                detailFineFraction,
+                detailCoarseBase,
+                detailCoarseFraction,
+                detailPos,
+                seed,
+                fineOctaveFade,
+                coarseOctaveFade);
         detailMulProbe = detailMul;
+        // 沙原省把反照率细节往 1.0 收（缩到 55%）：参考图 2 的平地是**低对比**细沙，
+        // 当前实现平地也吃满 2/8/24 m 三层噪声，所以读起来"脏 / 粗糙"。
+        detailMul = mix(detailMul, 1.0, flatMask * (1.0 - TC_PROVINCE_FLAT_DETAIL_SCALE));
         albedo = mix(albedo, albedo * detailMul, detailFade);
+
+        // 砾石斑块：6 m 格，在基色与"砾石色"（去饱和 + 压暗）之间切换。
+        // 与上面那两档的区别是**换材质**而不是换亮度 —— 单色地面加噪声永远只是
+        // "一块被磨花的平色"，加一层第二种材质才有"地表"的信息量。
+        // 归一化口径与 TC_DETAIL_STRENGTH 相同：先除 1σ，再按 smoothstep 取成片。
+        float patchNoise = tcDetailAt(
+            detailCoarseBase,
+            detailCoarseFraction,
+            detailPos / TC_PATCH_CELL_M,
+            seed ^ 0x68E31DA4u);
+        float patch01 =
+            clamp(0.5 + (patchNoise - 0.5) / (TC_VALUE_NOISE_SIGMA * 2.0), 0.0, 1.0);
+        // 近场把边沿收窄、强度抬高（B1）；120 m 外 `patchContrast = 0`，读数与改动前逐位相同。
+        float patchContrast = nearContrast;
+        float patchLow = mix(0.45, TC_PATCH_EDGE_NEAR_LOW, patchContrast);
+        float patchHigh = mix(0.85, TC_PATCH_EDGE_NEAR_HIGH, patchContrast);
+        float patchStrength = mix(TC_PATCH_STRENGTH, TC_PATCH_STRENGTH_NEAR, patchContrast);
+        float patchMask =
+            smoothstep(patchLow, patchHigh, patch01) * detailFade * patchOctaveFade * patchStrength *
+            mix(1.0, TC_PROVINCE_FLAT_PATCH_SCALE, flatMask);
+        vec3 gravel =
+            mix(albedo, vec3(dot(albedo, vec3(0.299, 0.587, 0.114))), TC_PATCH_DESATURATE) *
+            TC_PATCH_DARKEN;
+        albedo = mix(albedo, gravel, patchMask);
+
+        // 2 m 脊线（沙丘 / 风蚀纹的方向感）：ridged noise 只在细节可见时叠，
+        // 幅度小到不改变地形的明暗关系（±0.12 的亮度起伏）。
+        float ridge = tcRidgedAt(
+            detailFineBase,
+            detailFineFraction,
+            detailPos / TC_DETAIL_CELL_FINE_M,
+            seed ^ 0x7FEB352Du);
+        float ridgeMul = 1.0 + (ridge - 0.5) * 2.0 * TC_RIDGE_STRENGTH;
+        albedo *= mix(1.0, ridgeMul, detailFade * fineOctaveFade);
+
+        // 风成沙纹（B3，2026-11-29）：沙平原上唯一能在掠射带读出"材质"的一层。
+        // 坐标系沿风向压 1/STRETCH ⇒ 同一条脊沿风向被拉长（风成波纹的真实形态）；
+        // 高度分量只留一点相干，避免同一平面高度的脊线完全对齐成横条。
+        // 幅度门 = 近场门 × 带宽权重 × 沙原加权：岩壁 / 坡积仍以省色为主。
+        if (nearContrast > 0.002 && rippleOctaveFade > 0.002)
+        {
+            vec2 windDir = normalize(TC_RIPPLE_WIND);
+            vec2 crossDir = vec2(-windDir.y, windDir.x);
+            vec3 rippleCells =
+                vec3(dot(detailPos.xz, windDir) / TC_RIPPLE_STRETCH,
+                     detailPos.y * 0.25,
+                     dot(detailPos.xz, crossDir)) /
+                TC_RIPPLE_CELL_M;
+            float ripple =
+                tcRidgedAt(detailFineBase, detailFineFraction, rippleCells, seed ^ 0x7FEB352Du);
+            float rippleWeight =
+                nearContrast * rippleOctaveFade * mix(0.45, 1.0, flatMask);
+            float rippleMul = 1.0 + (ripple - 0.5) * 2.0 * TC_RIPPLE_STRENGTH * rippleWeight;
+            albedo *= rippleMul;
+        }
 
         // 近场颗粒（F3）：0.5 m 格，只在 < 900 m 起作用（更远不到 1 px，留着只会闪）。
         // 为什么单独一档而不是把 2 m 那档调强：2 m 格在 57–500 m 这一段占到 30–90 px，
         // 调强只会变成更大的色块；颗粒必须是"比像素略大"的那一档。
-        if (grainFade > 0.002)
+        if (grainFade > 0.002 && grainOctaveFade > 0.002)
         {
-            float grain = tcGrainAt(detailFineBase, detailFineFraction, fragPos, seed ^ 0x1B873593u);
-            float grainMul = 1.0 + (grain - 0.5) * 2.0 * TC_GRAIN_STRENGTH;
-            albedo = mix(albedo, albedo * grainMul, grainFade);
+            float grain = tcGrainAt(detailFineBase, detailFineFraction, detailPos, seed ^ 0x1B873593u);
+            // 近场 0.55、远处 0.30（B1）：`nearContrast` 120 m 外恒 0，远段读数不变。
+            float grainStrength = mix(TC_GRAIN_STRENGTH, TC_GRAIN_STRENGTH_NEAR, nearContrast);
+            float grainMul = 1.0 + (grain - 0.5) * 2.0 * grainStrength;
+            albedo = mix(albedo, albedo * grainMul, grainFade * grainOctaveFade);
+        }
+
+        // 脚边砾石（B2）：同一 0.5 m 格换一个 seed，取高段阈值成"一颗颗"，
+        // 用**冷灰色相**与暖沙区分（只压暗会把近景色度拉平，见常量处的说明）。
+        // 只在 `nearContrast > 0` 的近场生效；0.5 m 格在 120 m 外本来就不到 2 px，叠加没有意义。
+        if (nearContrast > 0.002 && grainOctaveFade > 0.002)
+        {
+            float stone = tcGrainAt(detailFineBase, detailFineFraction, detailPos, seed ^ 0x2545F491u);
+            float stone01 = clamp(0.5 + (stone - 0.5) / (TC_VALUE_NOISE_SIGMA * 2.0), 0.0, 1.0);
+            float stoneWeight = nearContrast * grainOctaveFade * grainFade;
+            float stoneMask =
+                smoothstep(TC_STONE_THRESHOLD_LOW, TC_STONE_THRESHOLD_HIGH, stone01) * stoneWeight;
+            vec3 stoneColor =
+                mix(albedo, vec3(dot(albedo, vec3(0.299, 0.587, 0.114))), TC_STONE_DESATURATE) *
+                TC_STONE_TINT * TC_STONE_DARKEN;
+            albedo = mix(albedo, stoneColor, stoneMask);
+            // 石缝提亮（补集）：与石头的压暗对称，保证近景带平均亮度不漂（验收线 ±8 级）。
+            float gapMask =
+                smoothstep(TC_STONE_THRESHOLD_HIGH, TC_STONE_THRESHOLD_LOW, stone01) * stoneWeight;
+            albedo *= mix(1.0, TC_NEAR_SAND_BRIGHTEN, gapMask);
         }
 
         // 假遮蔽（AO）：真实阴影要阴影贴图，这条通道没有。用 8 m 粗噪声当局部高度，
@@ -773,13 +1530,15 @@ void terrainChunk(
         float mound = tcDetailAt(
             detailCoarseBase,
             detailCoarseFraction,
-            fragPos / TC_DETAIL_CELL_COARSE_M,
+            detailPos / TC_DETAIL_CELL_COARSE_M,
             seed ^ 0xC2B2AE35u);
         // 归一到 [0,1]：mound 的 1σ 只有 0.15，直接用等于把假 AO 的强度削掉三分之二。
         float mound01 =
             clamp(0.5 + (mound - 0.5) / (TC_VALUE_NOISE_SIGMA * TC_FAKE_AO_SPAN_SIGMAS), 0.0, 1.0);
         float fakeAo = mix(TC_FAKE_AO_DARKEN, TC_FAKE_AO_BRIGHTEN, mound01);
-        albedo *= mix(1.0, fakeAo, detailFade);
+        // 与曲率遮蔽（T-A2）**互补**：近场交给真实曲率，远处才用这条 8 m 假 AO。
+        // 直接相乘会让近场同时吃两层遮蔽（最暗 0.80 × 0.62 ≈ 0.50），看起来是脏斑。
+        albedo *= mix(1.0, fakeAo, detailFade * (1.0 - curvatureFade));
 
         // 近地色层（F4）：坡度 + 24 m 粗噪声 ⇒ 暖（缓坡 / 土）/ 冷（陡坡 / 岩）。
         // 坡度用**网格法线**（不是扰动的微法线）：这一层要的是真实地形的方向性，
@@ -799,9 +1558,111 @@ void terrainChunk(
         vec3 tintMul = mix(TC_TINT_COOL, TC_TINT_WARM, clamp(tint * 0.5 + 0.5, 0.0, 1.0));
         albedo = mix(albedo, albedo * tintMul, detailFade);
 
+        // 中尺度地貌带（T-A1）：把上面那个 24 m 噪声当**材质族选择器**（零新增采样）。
+        // `tintNoise` 是归一化值（(raw − 0.5)/σ），反归一化回 0..1 才与阈值可比。
+        float tint01 = clamp(0.5 + tintNoise * TC_VALUE_NOISE_SIGMA, 0.0, 1.0);
+        float beltFade =
+            (1.0 - smoothstep(TC_BELT_FADE_START_M, TC_BELT_FADE_FULL_M, distanceM)) *
+            detailFade * TC_BELT_STRENGTH;
+        float beltHigh = smoothstep(TC_BELT_HIGH_START, TC_BELT_HIGH_FULL, tint01);
+        float beltLow = 1.0 - smoothstep(TC_BELT_LOW_FULL, TC_BELT_LOW_START, tint01);
+        // 砾石族：复用上面的 `luminance`（同一片基色的亮度）换成冷灰的灰度基底，再压暗。
+        vec3 rubbleFamily =
+            mix(albedo, vec3(luminance) * TC_BELT_RUBBLE_TINT, TC_BELT_RUBBLE_DESATURATE) *
+            TC_BELT_RUBBLE_DARKEN;
+        albedo = mix(albedo, rubbleFamily, beltHigh * beltFade);
+        // 细沙族：只提亮偏暖一档（乘性），保持地形的明暗关系不被改写。
+        albedo *= mix(vec3(1.0), TC_BELT_SAND_WARM, beltLow * beltFade);
+
         // 微法线：只改光照用的法线，不改真实几何（碰撞与轮廓仍由网格决定）。
-        vec3 shadedNormal = tcPerturbNormal(n, detailFineBase, detailFineFraction, fragPos, seed);
+        // 同一次调用顺带给出曲率遮蔽（T-A2）的倍率 —— 复用中心与四个邻点，不另起采样。
+        float curvatureOcclusion = 1.0;
+        vec3 shadedNormal = tcPerturbNormal(
+            n, detailFineBase, detailFineFraction, detailPos, seed, fineOctaveFade, curvatureOcclusion);
         n = mix(n, shadedNormal, detailFade);
+        // 曲率遮蔽只乘反照率（不改法线与光照）：沟底 / 石缝里天空可见度低 ⇒ 更暗。
+        albedo *= mix(1.0, curvatureOcclusion, curvatureFade * detailFade);
+
+        // 0.5 m 颗粒级微法线：只在近场（< 900 m，见 TC_GRAIN_FADE_*）叠一层，
+        // 让脚边的地面在低太阳角下也有法线起伏，而不是只靠颜色噪声。
+        if (grainFade > 0.002 && grainOctaveFade > 0.002)
+        {
+            vec3 grainNormal =
+                tcPerturbNormalFine(n, detailFineBase, detailFineFraction, detailPos, seed ^ 0x1B873593u, grainOctaveFade);
+            n = mix(n, grainNormal, grainFade);
+        }
+    }
+
+    // ── 地貌省换材质（T-A3）：三段色族按掩码混入，**在细节之后** ────────────────
+    // 放在分支外的原因：省是宏观分布，10 km 外也要读得出来；放在细节之后的
+    // 原因：岩石化 / 峰顶 / 细节都是"这一片的材质表现"，省是"这一片是哪一种材质"，
+    // 后者是底，但它要覆盖前者在平地与陡壁上留下的统一噪声感，所以在最后压一次。
+    // 混色用线性插值而不是相乘：三个族各有自己的亮度基准（沙原亮、坡积暗），
+    // 相乘会变成"同一块地越叠越暗"，看得出叠了三层。
+    float provinceLuminance = dot(albedo, vec3(0.299, 0.587, 0.114));
+
+    // 沙原省：去饱和 → 提亮 → 偏暖。平地不换色相（否则整片变黄）。
+    vec3 flatFamily =
+        mix(albedo, vec3(provinceLuminance), TC_PROVINCE_FLAT_DESATURATE) *
+        TC_PROVINCE_FLAT_BRIGHTEN * TC_PROVINCE_FLAT_TINT;
+    albedo = mix(albedo, flatFamily, flatMask * TC_PROVINCE_STRENGTH);
+
+    // 岩 / 台地省：去饱和的浅色沉积岩 + **层理条带**。
+    // 条带按绝对高度切：同一天体同一高度是同一条带 ⇒ 跨块无缝。
+    float strataCoord = heightM / TC_STRATA_BAND_M;
+    float strataBand = tcHash01(ivec3(int(floor(strataCoord)), 11, 23), provinceSeed ^ 0x68E31DA4u);
+    float strataTone = 1.0 + (strataBand - 0.5) * 2.0 * TC_STRATA_CONTRAST;
+    // 层理只在陡壁露出（缓坡上岩层顶面已被风化成土），并按距离淡出（9 m 带会闪）。
+    float strataWeight =
+        smoothstep(TC_STRATA_SLOPE_START, TC_STRATA_SLOPE_FULL, linearSlope) *
+        (1.0 - smoothstep(TC_STRATA_FADE_START_M, TC_STRATA_FADE_FULL_M, distanceM));
+    vec3 mesaFamily =
+        mix(albedo, vec3(provinceLuminance), TC_PROVINCE_MESA_DESATURATE) *
+        TC_PROVINCE_MESA_DARKEN * TC_PROVINCE_MESA_TINT;
+    mesaFamily *= mix(1.0, strataTone, strataWeight);
+    albedo = mix(albedo, mesaFamily, mesaMask * TC_PROVINCE_STRENGTH);
+
+    // 坡积省：坡脚的灰岩屑（复用 T-A1 砾石族色相），比岩壁更暗。
+    vec3 screeFamily =
+        mix(albedo, vec3(provinceLuminance) * TC_BELT_RUBBLE_TINT, TC_BELT_RUBBLE_DESATURATE) *
+        TC_PROVINCE_SCREE_DARKEN;
+    albedo = mix(albedo, screeFamily, screeMask * TC_PROVINCE_STRENGTH * TC_PROVINCE_SCREE_STRENGTH);
+
+    // ── 照片细节贴图（T4）：乘在底色上，**在省之后、光照之前** ──────────────────
+    // 放在省之后的原因：省是"这一片是沙原 / 台地 / 坡积"，它会用插值把底下所有细节
+    // 冲淡 70%（`TC_PROVINCE_STRENGTH`）—— 照片细节必须活过这一层才看得见。
+    // 放在光照之前的原因：它是**反照率**的一部分，要一起吃阳光、雾、地形自阴影。
+    float texFade = 1.0 - smoothstep(TC_TEX_FADE_START_M, TC_TEX_FADE_END_M, distanceM);
+    float texWeight = clamp(detailTexMix, 0.0, 1.0) * texFade * detailFade;
+    if (texWeight > 0.002)
+    {
+        // 只调亮度、不改色相：`detailTexMean` 是贴图亮度的均值（离线量，运行期可写），
+        // 除它之后相对起伏以 1.0 为中心 ⇒ 平均亮度不随贴图明暗漂移（验收线 ±8 级）。
+        float texLum = dot(detailTexAlbedo, vec3(0.299, 0.587, 0.114));
+        float texRel = clamp(texLum / max(detailTexMean, 0.02), 0.30, 2.20);
+        albedo *= mix(1.0, texRel, texWeight * TC_TEX_ALBEDO_STRENGTH);
+
+        // 宏观层（2026-11-29）：同一张图放大到 3.7 倍再乘一层，专治 3 m 网格在 30 m 外的
+        // 重复感。夹得比细节层紧（0.60–1.70）：它的职责是"这片土深浅略不同"，
+        // 放开会变成大块斑驳 —— 比规则网格更假。
+        float macroWeight = texWeight * clamp(detailMacroStrength, 0.0, 1.0);
+        if (macroWeight > 0.002)
+        {
+            float macroLum = dot(detailMacroAlbedo, vec3(0.299, 0.587, 0.114));
+            float macroRel = clamp(macroLum / max(detailTexMean, 0.02), 0.60, 1.70);
+            albedo *= mix(1.0, macroRel, macroWeight);
+        }
+
+        // 切线空间法线（OpenGL 约定：+Y 指向 V 增大方向）。切线与副切线复用 POM 那一套，
+        // 保证位移与法线不打架。`max(nTex.z, 0.15)` 防止纯朝侧面的法线把面翻黑。
+        vec3 nTex = detailTexNormal * 2.0 - 1.0;
+        nTex.xy *= TC_TEX_NORMAL_STRENGTH;
+        vec3 texTangent;
+        vec3 texBitangent;
+        tcTerrainTangent(n, texTangent, texBitangent);
+        vec3 texNormal =
+            normalize(texTangent * nTex.x + texBitangent * nTex.y + n * max(nTex.z, 0.15));
+        n = normalize(mix(n, texNormal, texWeight));
     }
 
     // 当地太阳仰角（正弦）：环境光（天光）只在太阳照到这片天顶时才存在。
@@ -826,7 +1687,7 @@ void terrainChunk(
         horizonMapC,
         horizonDeg,
         sunAzimuthDeg);
-    float lightFactor = ambient + TC_DIFFUSE * lambert * terrainShadow;
+    float lightFactor = ambient + TC_DIFFUSE * lambert * terrainShadow * reliefShadow;
 
     // 距离雾：与 CPU `SurfaceColorizer.shadeInto` 同公式（距离 / 0.6×视距，向天空插值）。
     // 天空色随太阳高度（与 `AtmosphereSky.horizonColor` 同常量、同 smoothstep），
@@ -959,6 +1820,47 @@ void terrainChunk(
 //             R≈0（黑/暗）⇒ 走水面分支（假设 B，水色被雾与菲涅尔压平）。
 // **取证结束必须改回 0**：2 档会把整片地面替换成探针色，画面不可用于其它判据。
 #define DEBUG_LIGHT_FACTS 0
+// ── 近景材质定位探针（`DEBUG_NEAR_PROBE`，验证完必须改回 0）──────────────────
+// 2026-11-29：改善贴地近景材质时，前两轮改动（B1 距离门 / B2 砾石层）在取证帧里
+// 只把横向梯度抬了 1.05 倍，等于白做。要判「是不是改错了地方」，必须先知道
+// **画面里哪几行真的是近场、近场被雾吃掉多少、0.5 m 颗粒档还剩多少**，
+// 而不是再猜一次相机与坡度。
+//
+// 一轮同时给三个量（都是线性色，`screencap` 的 sRGB 编码会让读数略偏，
+// 判距离只看量级，不要读到 0.1 m）：
+//   R = distanceM / 1000   （0 = 脚下，1 = 1 km；每级 ≈ 3.9 m）
+//   G = haze               （距离雾权重，1 = 该像素几乎全是天空色）
+//   B = grainFade          （`TC_GRAIN_FADE_*` 150–900 m 的淡出权重，0.5 m 档还剩多少）
+// 读法：取某行 R 的中位数 → 该行的真实距离；G 高而 B 低 ⇒ 那一带本来就没有 0.5 m 档，
+// 加颗粒/砾石不可能出细节，问题在"近景根本不在画面上"或"被雾压平"。
+#define DEBUG_NEAR_PROBE 0
+// ── 可见带材质定位探针（`DEBUG_BAND_PROBE`，验证完必须改回 0）──────────────
+// 2026-11-29 第二轮：贴地机位的可见地面其实在 200–500 m（`DEBUG_NEAR_PROBE` 量到的），
+// 而那一带**几乎看不出任何材质起伏**（1:1 看是纯平色，|dx| 0.04–0.10 级/px）。
+// 名义幅度（细节 0.22 / 斑块 0.12 / 脊线 0.12 乘到 160 级底色）本该有几十级起伏，
+// 实测差了 30–50 倍 —— 必须在「细节倍率真的算出来了」与「这一段走的是水面分支 /
+// 八度被带宽淡出」之间二选一，不能继续猜。
+//
+//   R = waterBranchFlag   （1 = 陆地分支，0 = 水面分支：水面分支里没有陆地细节层）
+//   G = (detailMul − 0.6) / 0.8   （细节倍率 → 0…1，0.5 = 倍率 1.0 = 没有起伏）
+//   B = haze
+// 判据：G 在底部行带的**分布宽度**就是真实幅度；G 恒为 128（0.5）⇒ 倍率恒 1，
+//       细节没进画面；R 恒为 0 ⇒ 那一片是水面，陆地细节本来就不该有。
+#define DEBUG_BAND_PROBE 0
+// ── 可见带像素足迹探针（`DEBUG_FOOTPRINT_PROBE`，验证完必须改回 0）──────────
+// 2026-11-29 第三轮：前两轮探针给出了互相矛盾的读数 —— 机位据称在眼高（`avatar status`
+// 脚下地面 0.00 m），但画面底部行带的 `distanceM` 读出 400–500 m、`haze` 0.37。
+// 二者不可能同时成立，除非底部那一带其实是**远处地面**。要靠一个量分清：
+// 每像素在地面上跨多少米（footprint）。它会同时决定两件事：
+//   * 地面到底在多远（footprint ≈ distanceM × 每像素张角）；
+//   * 0.5 m / 2 m / 6 m 三个八度在屏幕上各占几像素 —— 也就决定了**能不能**有细节。
+//
+//   R = min(footprintM × 10, 1)   （0.1 m/px 到顶；0.03 = 3 cm/px）
+//   G = min(distanceM / 200, 1)   （0–200 m 内分辨率 0.8 m/级，比 /1000 那版细 5 倍）
+//   B = grainOctaveFade           （0.5 m 八度还剩多少权重，0 = 已过采样被淡出）
+// 判据：底部行带 R 若 ≈ 0.3（0.03 m/px 量级）⇒ 地面在十几米内，`distanceM` 的读数是错的；
+//       若 R ≈ 1（≥0.1 m/px）⇒ 地面确实在几十米外，`distanceM` 可信。
+#define DEBUG_FOOTPRINT_PROBE 0
 // ── 水面颜色判据（`DEBUG_LIT_FACTS`，验证完必须改回 0）────────────────────────
 // 2026-11-21 夜：`DEBUG_LIGHT_FACTS == 2` 已证明海面块**走的是水面分支**（R≈0），
 // 但画面仍是暖灰 ⇒ 问题在 `lit` 本身或它下游的玻璃/雾。这一档无条件输出 `lit`
@@ -966,7 +1868,25 @@ void terrainChunk(
 // 判据：若这一帧的近场海面仍是暖灰 ⇒ `lit` 就是暖的（水色公式/端口有错）；
 //       若这一帧是深蓝而正常帧发白 ⇒ 责任在下游（雾 / 舷窗玻璃）。
 #define DEBUG_LIT_FACTS 0
-#if DEBUG_TERRAIN_MARK
+#if DEBUG_FOOTPRINT_PROBE
+    // 像素足迹 / 距离 / 0.5 m 八度权重：判据见宏定义处。
+    // 编码（2026-11-29 第三版，前两版被 clamp 与 8 位量化毁掉）：
+    //   R = log2(足迹 / 1 mm) / 8   ⇒ 0.001…0.256 m/px，每级 2.2%
+    //   G = 距离 / 4000 m           ⇒ 每级 15.7 m，0…4 km
+    //   B = grainOctaveFade
+    // 读法：R 每级乘 1.0157；G 乘 15.7。**不要**再 clamp 到 0.1 m/px（上一版就是这么
+    // 把「≥0.1」读成「正好 0.1」的）。
+    float footprintProbeM = max(length(dFdx(fragPos)), 1e-5);
+    colorOut = vec3(clamp(log2(footprintProbeM / 0.001) / 8.0, 0.0, 1.0),
+                    clamp(distanceM / 4000.0, 0.0, 1.0),
+                    grainOctaveFade);
+#elif DEBUG_BAND_PROBE
+    // 可见带材质定位：判据见宏定义处。
+    colorOut = vec3(waterBranchFlag, clamp((detailMulProbe - 0.6) / 0.8, 0.0, 1.0), clamp(haze, 0.0, 1.0));
+#elif DEBUG_NEAR_PROBE
+    // 距离 / 雾权重 / 0.5 m 档剩余权重：判据见宏定义处。
+    colorOut = vec3(clamp(distanceM / 1000.0, 0.0, 1.0), clamp(haze, 0.0, 1.0), grainFade);
+#elif DEBUG_TERRAIN_MARK
     colorOut = vec3(1.0, 0.0, 1.0);
 #elif DEBUG_HORIZON_FACTS
     // 阴影项 / 地平线仰角 / 太阳方位角：三个数都在 [0,1]，判据见宏定义的注释。
@@ -1000,7 +1920,9 @@ void terrainChunk(
         detailCoarseBase,
         detailCoarseFraction,
         fragPos,
-        probeSeed);
+        probeSeed,
+        fineOctaveFade,
+        coarseOctaveFade);
     float probeGrain = tcGrainAt(detailFineBase, detailFineFraction, fragPos, probeSeed ^ 0x1B873593u);
     colorOut = vec3(clamp((probeMul - 0.6) / 0.8, 0.0, 1.0), probeGrain, haze);
 #elif DEBUG_PASS_FACTS == 1

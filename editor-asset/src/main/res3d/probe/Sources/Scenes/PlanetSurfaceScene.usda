@@ -798,7 +798,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "outputs:Default_48"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "outputs:Default_52"]
 
                 // 1 = fragPos（连线，不进参数表）
                 vector3f inputs:Default (
@@ -919,11 +919,26 @@ def Xform "Root"
                 float3 inputs:Default_46 = (0, 0, 0)
                 float3 inputs:Default_47 = (0, 0, 0)
 
+                // 48..50 = V1（2026-11-27）：逐天体的云带高度表与臭氧柱。
+                // 48 = (云带下沿米, 云带上沿米, 高斯半宽米)：默认值是**地球档**（2–13 km），
+                //      运行时由 Kotlin 按 `CloudDeck.of(AtmosphereProfile.of(body))` 改写。
+                float3 inputs:Default_48 = (2000, 13000, 1200)
+                // 49 = (带边软起落米, 云塔顶软边米, 0)：第三分量空着，只为与其他端口同为 float3。
+                float3 inputs:Default_49 = (600, 800, 0)
+                // 50 = 臭氧垂直光学厚度 (τR, τG, τB)：地球档 0.032 / 0.020 / 0.004。
+                float3 inputs:Default_50 = (0.032, 0.020, 0.004)
+
+                // 51 = V7（2026-11-28）：主星在该天体处的**物理半角**（度，标量端口）。
+                // 片元日盘的圆面半径就用它（地球 0.26644°、火星 0.1752°），不再用
+                // 写死的 `smoothstep(0.9990, 0.9997, mu)`（那是 1.404°–2.562°，5.3–9.6 倍大）。
+                // 默认值 = 太阳在 1 AU 处的物理半角：Kotlin 漏传时画面是"地球档"，不是没有日盘。
+                float inputs:Default_51 = 0.26644
+
                 string inputs:functionName = "planetSurface"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/planetSurface.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_48
+                color3f outputs:Default_52
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -931,7 +946,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CustomFunction.outputs:Default_48>
+                color3f inputs:color.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CustomFunction.outputs:Default_52>
                 bool inputs:hasPremultipliedAlpha = 0
                 // 不透明度：混合方式由 Kotlin 侧选（GPU 路用 OPAQUE，见
                 // `PlanetSurfaceShaderSurface`）。这里给常量 1 只是为了让端口有值。
@@ -1686,7 +1701,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "outputs:Default_48"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "outputs:Default_52"]
 
                 vector3f inputs:Default
                 vector3f inputs:Default.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
@@ -1771,11 +1786,26 @@ def Xform "Root"
                 float3 inputs:Default_46 = (0, 0, 0)
                 float3 inputs:Default_47 = (0, 0, 0)
 
+                // 48..50 = V1（2026-11-27）：逐天体的云带高度表与臭氧柱。
+                // 48 = (云带下沿米, 云带上沿米, 高斯半宽米)：默认值是**地球档**（2–13 km），
+                //      运行时由 Kotlin 按 `CloudDeck.of(AtmosphereProfile.of(body))` 改写。
+                float3 inputs:Default_48 = (2000, 13000, 1200)
+                // 49 = (带边软起落米, 云塔顶软边米, 0)：第三分量空着，只为与其他端口同为 float3。
+                float3 inputs:Default_49 = (600, 800, 0)
+                // 50 = 臭氧垂直光学厚度 (τR, τG, τB)：地球档 0.032 / 0.020 / 0.004。
+                float3 inputs:Default_50 = (0.032, 0.020, 0.004)
+
+                // 51 = V7（2026-11-28）：主星在该天体处的**物理半角**（度，标量端口）。
+                // 片元日盘的圆面半径就用它（地球 0.26644°、火星 0.1752°），不再用
+                // 写死的 `smoothstep(0.9990, 0.9997, mu)`（那是 1.404°–2.562°，5.3–9.6 倍大）。
+                // 默认值 = 太阳在 1 AU 处的物理半角：Kotlin 漏传时画面是"地球档"，不是没有日盘。
+                float inputs:Default_51 = 0.26644
+
                 string inputs:functionName = "planetSurface"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/planetSurfaceLite.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_48
+                color3f outputs:Default_52
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -1783,7 +1813,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CustomFunction.outputs:Default_48>
+                color3f inputs:color.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CustomFunction.outputs:Default_52>
                 bool inputs:hasPremultipliedAlpha = 0
                 float inputs:opacity = 1
                 token outputs:out

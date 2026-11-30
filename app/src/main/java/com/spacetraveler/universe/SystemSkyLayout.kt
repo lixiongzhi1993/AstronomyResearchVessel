@@ -6,7 +6,6 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.SurfaceClimate
 import com.spacetraveler.planet.SurfaceClimateRules
-import kotlin.math.asin
 import kotlin.math.sin
 import kotlin.math.tan
 
@@ -35,8 +34,8 @@ import kotlin.math.tan
  *
  * 整墙舷窗的视场约 90°（`docs/design/star-dust-tuning.md` §47 的实测视场），
  * 半视场 45°。上限 44° 是为了让**最外侧的行星也留在窗内**；下限 1.6° 是为了让最内侧行星
- * **不与主星重叠** —— 主星按 [STAR_HALF_ANGLE_FLOOR_DEG] 画出来是 0.6° 半角，
- * 1.6° 处两者已经分开。
+ * **不与主星重叠** —— 主星最小按 [STAR_HALF_ANGLE_FLOOR_DEG] 画出来是 0.15° 半角，
+ * 1.6° 处两者已经分开（`planetInnermostOffsetDegrees` 还会按恒星实际角径再外推）。
  *
  * ⚠️ 抵达时主星半角是 [ARRIVAL_HALF_ANGLE_DEG] = 30°，行星会被
  * [planetInnermostOffsetDegrees] 整体推到 35°–44° 的外环带（见该常量注释）。
@@ -53,13 +52,18 @@ object SystemSkyLayout {
     /**
      * 主星的**显示**半角下限（度）。
      *
-     * 0.6° 全角 1.2°，在整墙舷窗（约 15 px/°）上约 18 像素 —— 一眼能看出是个盘，
-     * 而不是一个星点。取默认观测距离（1.4 × 最外侧半长轴）时物理张角只有 0.05° 量级，
-     * 永远由这条下限决定；但**跃迁落点会传真实距离进来**（0.05–0.3 AU，
-     * 见 `warp/WarpLanding`），那时太阳的物理半角有 1–3°，这条下限就不再生效 ——
-     * 这是刻意的：贴到恒星旁就该看到"大太阳"。
+     * ## 2026-11-28（V7）：0.6° → 0.15°，与真实角径口径对齐
+     *
+     * 旧值 0.6°（全角 1.2°）是"远看恒星也要是个盘"的年代留下的。它的问题不在远距，
+     * 而在**近距也生效**：跃迁落点到 1 AU 时太阳物理半角 0.267° 仍小于 0.6°，
+     * 于是 1 AU 的太阳被画成 1.2° 全角（物理的 2.25 倍），与 T3 地面太阳盘的 0.53°
+     * 对不上 —— 换带时直径缩 2.25 倍（BUG-0168）。
+     *
+     * 现在这条下限的唯一职责是压住**亚像素抖动**：0.15°（全角 0.3°）对应整墙舷窗
+     * 约 4.5 px，等价于"距离 ≤ 1.78 AU 一律按物理角径画"（1.78 AU 外物理角径本就不可分辨）。
+     * 数值与推导见 [`SunAngularSize.DISPLAY_FLOOR_HALF_ANGLE_DEG`]。
      */
-    const val STAR_HALF_ANGLE_FLOOR_DEG = 0.6f
+    const val STAR_HALF_ANGLE_FLOOR_DEG = SunAngularSize.DISPLAY_FLOOR_HALF_ANGLE_DEG
 
     /**
      * 行星的**显示**半角下限（度）。
@@ -151,8 +155,12 @@ object SystemSkyLayout {
     /**
      * 刹车表演起始半角的下限（度）。
      *
-     * 0.6° 是 [STAR_HALF_ANGLE_FLOOR_DEG]：再小恒星就退化成 impostor 上的一个亮核，
+     * 0.6°：再小恒星就退化成 impostor 上的一个亮核，
      * "从 50° 全角涨到 60°" 的滑行感也就看不出来了。只在终值被调到 6° 以下时才生效。
+     *
+     * ⚠️ 这个 0.6° 是**表演起始角**，与显示下限
+     * [STAR_HALF_ANGLE_FLOOR_DEG]（0.15°，V7 起）不是同一个量：显示下限只压亚像素抖动，
+     * 刹车表演要的是"看得出在长大"，两者数值相同纯属历史巧合。
      */
     const val MIN_SWEEP_START_HALF_ANGLE_DEG = 0.6f
 
@@ -515,20 +523,17 @@ object SystemSkyLayout {
         )
 
     /**
-     * 物理半角（度）：`asin(R / d)`，超过 90° 按 12° 上限截断。
+     * 物理半角（度）：`asin(R / d)`，比超过 1 时按 90° 截断。
      *
-     * 用 `asin` 而不是小角近似 `R/d`：这里虽然总是小角，但将来"贴脸看行星"
-     * （近域 1:1）时 `R/d` 会大于 1，`asin` 至少会被 `coerceIn` 拦住而不是给 NaN。
+     * 实现放在 [`SunAngularSize`]（V7，2026-11-28）：三带（巡航 / 曲面 / 地面）必须读
+     * 同一份角径，公式只能有一处。这里保留 AU 量纲的入口，是因为天球排布本身就是 AU 几何。
      *
      * @param radiusAu 天体半径（AU）
      * @param distanceAu 观测距离（AU），必须 > 0
      * @return 半角（度）；入参非法时返回 0
      */
-    fun physicalHalfAngleDegrees(radiusAu: Double, distanceAu: Double): Float {
-        if (radiusAu <= 0.0 || distanceAu <= 0.0) return 0f
-        val ratio = (radiusAu / distanceAu).coerceIn(0.0, 1.0)
-        return Math.toDegrees(asin(ratio)).toFloat()
-    }
+    fun physicalHalfAngleDegrees(radiusAu: Double, distanceAu: Double): Float =
+        SunAngularSize.halfAngleDegreesOfAu(radiusAu, distanceAu)
 
     /**
      * 物理张角与显示下限取大，再截到 [MAX_HALF_ANGLE_DEG]。

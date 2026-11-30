@@ -100,7 +100,7 @@
   三条：整墙窗 ≥ 预算−1 · 4.58 m 外的 0.5 m 舷窗拿到下限 40 · 每条头端都在视锥内。
 - 判据升级：从「条数 ≥ 40」变成「条数 == 该窗预算」，因为视锥裁剪之后
   **烘出的条数就是玩家看到的条数**。
-- 改因与推导见 [`docs/changes/2026-11-05-star-dust-aperture-frustum.md`](../../changes/2026-11-05-star-dust-aperture-frustum.md)。
+- 改因与推导见 [`docs/changes/2026-11-05-star-dust-aperture-frustum.md`](../changes/2026-11-05-star-dust-aperture-frustum.md)。
 
 > 注意：这是**结构性修复**，不是本缺陷第 2 次复现。复现次数仍记 1。
 

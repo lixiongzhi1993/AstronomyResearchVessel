@@ -129,8 +129,37 @@ object ChartDirection {
         ).normalized()
     }
 
-    /** 银经银纬（度）→ 银道直角坐标的单位向量。银经从 X 轴起、银纬从 XY 平面起。 */
-    private fun galacticCartesian(longitudeDeg: Double, latitudeDeg: Double): ChartVector {
+    /**
+     * Stage 天球方向 + 距离 → 星图坐标（Mpc）。[stageDirection] 的**逆变换**。
+     *
+     * 用途：具名天体（`remnant:*`）只有"赤经赤纬 + 距离"这份天文数据，没有星表条目；
+     * 要把它写成飞船的全局位置（存档 / 返航目标），必须回到星图坐标系。
+     * 直接用 Stage 轴当星图轴会得到"偏了一个银道旋转"的位置 —— 返航方向会指错，
+     * 所以这里逐层反解（Stage → 赤道 → 银道 → 星图），与 [stageDirection] 共用同一组基向量。
+     *
+     * @param direction Stage 天球方向（`WarpTarget.direction` / `Remnant.direction`；不必归一化）
+     * @param distanceMpc 沿该方向的星图距离（Mpc）
+     * @return 星图坐标（长度 = `distanceMpc`）；零方向返回 [ChartVector.ZERO]
+     */
+    fun worldFromStageDirection(direction: Vec3, distanceMpc: Double): ChartVector {
+        val unit = direction.normalized()
+        if (unit.length() < 1e-6f || !distanceMpc.isFinite()) return ChartVector.ZERO
+        // Stage (X, Y, Z) → 赤道 (X = Stage.X, Y = −Stage.Z, Z = Stage.Y)，[stageDirection] 的反解
+        val equatorial = ChartVector(
+            unit.x.toDouble(),
+            -unit.z.toDouble(),
+            unit.y.toDouble(),
+        )
+        // 赤道 → 银道：三个基向量在赤道系里的分量，取转置（正交旋转的逆 = 转置）
+        val galactic = ChartVector(
+            galacticX.dot(equatorial),
+            galacticY.dot(equatorial),
+            galacticZ.dot(equatorial),
+        )
+        return galacticToWorld(galactic).normalized() * distanceMpc
+    }
+
+    /** 银经银纬（度）→ 银道直角坐标的单位向量。银经从 X 轴起、银纬从 XY 平面起。 */    private fun galacticCartesian(longitudeDeg: Double, latitudeDeg: Double): ChartVector {
         val longitude = Math.toRadians(longitudeDeg)
         val latitude = Math.toRadians(latitudeDeg)
         val planar = kotlin.math.cos(latitude)

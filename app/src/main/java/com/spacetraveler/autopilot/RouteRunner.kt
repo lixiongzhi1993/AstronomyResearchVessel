@@ -133,6 +133,22 @@ class RouteRunner(plan: RoutePlan = RoutePlan()) {
     }
 
     /**
+     * `FLYBY` 航点已到观测距离：**不进落点等待**，直接前进到下一个航点。
+     *
+     * 为什么不复用 [noteArrived] 再跳过落点：那会让状态机先进入
+     * [RouteRunPhase.WAITING_SITE]，而这一段的含义是"脚下找可落点"——
+     * 飞越航点根本不降落，多等 30 s 超时只会白烧时间并记一条假的 `NOT_LANDABLE`。
+     *
+     * 最后一个航点是 `FLYBY` 时航线直接结束（没有"再飞一段"的意图）。
+     */
+    fun noteFlybyPassed() {
+        if (phase != RouteRunPhase.SEEKING) return
+        progress.advance()
+        phase = if (progress.isFinished) RouteRunPhase.FINISHED else RouteRunPhase.SEEKING
+        siteWaitSeconds = 0.0
+    }
+
+    /**
      * 本帧的脚下条件是否已允许**请求**产品开始接近，并累计等待时间。
      *
      * **只表达"该不该请求"，不改阶段**：阶段要等产品真的受理之后才前进

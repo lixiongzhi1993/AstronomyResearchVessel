@@ -24,6 +24,18 @@ data class LinearRgb(
     operator fun times(factor: Float): LinearRgb =
         LinearRgb(red * factor, green * factor, blue * factor)
 
+    /**
+     * **逐通道相乘**（调制）：`this × share` 的每个分量各自相乘。
+     *
+     * 与 [times] 的区别是"乘一个数" vs "乘一个三通道量"。用于"基色 × 逐通道份额"
+     * （T3 天空穹顶的天顶色、环境光贴图的仰角份额）：这类因子里三个通道本来就不同，
+     * 用标量数乘会把色相拉平，正是 V3 要修的那件事。
+     *
+     * @param share 逐通道份额（通常 0–1；不钳位——调用方可能故意要 > 1 的 HDR 光）
+     */
+    fun modulate(share: LinearRgb): LinearRgb =
+        LinearRgb(red * share.red, green * share.green, blue * share.blue)
+
     /** 线性插值；[fraction] = 0 取 `this`，1 取 [to]。 */
     fun lerp(to: LinearRgb, fraction: Float): LinearRgb {
         val f = fraction.coerceIn(0f, 1f)

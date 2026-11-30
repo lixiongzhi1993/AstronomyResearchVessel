@@ -236,7 +236,7 @@ STAR-DUST: 活动度=1.00 光条数=1399 亮度=0.66 相位=1.516/10.000m 实体
 - `换网格` 仍应按帧率增长（现行实现每帧最多一扇窗）—— 见 §4 的判据变更说明。
 - 日志 `STAR-DUST 窗#N … 光条数=` 在满速前进时应当**恒等于该窗预算**。
   2026-11-05 视锥裁剪之后预算不再是常数：整墙窗 ≈143、观察舷窗 =40（见
-  [`changes/…-aperture-frustum.md`](../../changes/2026-11-05-star-dust-aperture-frustum.md)）。
+  [`changes/…-aperture-frustum.md`](../changes/2026-11-05-star-dust-aperture-frustum.md)）。
   **判据是"同一扇窗的条数帧间不变"，不是"每窗 160"。**
 
 日志判据（把 `DEBUG_STAR_DUST_LOG` 临时置 true，跑 20 秒）：

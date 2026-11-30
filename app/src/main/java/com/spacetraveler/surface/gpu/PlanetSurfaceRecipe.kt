@@ -6,8 +6,11 @@ import com.spacetraveler.celestial.terrain.LandformRecipe
 import com.spacetraveler.celestial.terrain.SurfaceTerrain
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.surface.GroundSkyPalette
+import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.surface.CloudDeck
 import com.spacetraveler.surface.TerrainHeightField
+import com.spacetraveler.universe.SunAngularSize
 
 /**
  * 行星表面着色器（`planetSurface.glsl`）的**全部参数**，纯数据、零平台类型。
@@ -86,6 +89,33 @@ data class PlanetSurfaceRecipe(
     val seaLevel01: Double,
     val seaLevelM: Double,
     val cloudCoverage: Double,
+    /**
+     * 该天体的**云带高度表**（四层壳的绝对海拔 + 垂直剖面尺度）。
+     *
+     * V1（2026-11-27）：两份 GLSL 早先把云带写死成地球的 2–13 km，火星 / 金星这种
+     * 云在 15–70 km 的天体，云会被画在低空。这里把它送进着色器（端口 48–49），
+     * 与 T1 / T2-CPU / T3 三条路径共用同一份 `CloudDeck`。
+     */
+    val cloudDeck: CloudDeck = CloudDeck.EARTH,
+    /**
+     * 该天体的臭氧垂直光学厚度（Chappuis 带，R/G/B，`AtmosphereProfile.tauOzoneRgb`）。
+     *
+     * V1（2026-11-27）：`SkyOptics` 早就在 CPU 天空里扣这一项（长斜程抽掉红 ⇒ 天顶更蓝），
+     * 但 GLSL 的天空完全没扣，于是同一个夹角的 GPU 天空比 CPU 天空更"奶白"。
+     * 全 0 = 没有臭氧层，行为与 V1 之前逐位相同。
+     */
+    val ozoneTau: DoubleVec3 = DoubleVec3.ZERO,
+    /**
+     * 主星在该天体处看到的**物理半角**（度）：T2 片元日盘的圆面半径。
+     *
+     * V7（2026-11-28）：旧版把角径写死在 `smoothstep(0.9990, 0.9997, mu)` 里
+     * （满亮 1.404°、归零 2.562°），与 T1 / T3 的物理角径差 5.3–9.6 倍（BUG-0168）。
+     * 现在由组合根按 `asin(R★ / d)` 现算（[com.spacetraveler.universe.SunAngularSize]），
+     * 地球 0.2666°、火星 0.1752°。
+     *
+     * 默认值取太阳在 1 AU 处的物理半角：构造点漏传时画面是"地球档"，不是"一个没有日盘的天"。
+     */
+    val sunHalfAngleDeg: Double = SunAngularSize.HALF_ANGLE_AT_ONE_AU_DEG.toDouble(),
     val palette: List<PaletteColor>,
     val seed: Long,
     val kind: SurfaceKind,
@@ -272,38 +302,54 @@ data class PlanetSurfaceRecipe(
             usesRealElevation: Boolean = false,
             seaLevel01Override: Double? = null,
             landformRecipes: List<LandformRecipe> = emptyList(),
-        ): PlanetSurfaceRecipe = PlanetSurfaceRecipe(
-            centerDirectionUnit = centerDirectionUnit,
-            eyeDistanceM = eyeDistanceM,
-            toBodyX = toBodyX,
-            toBodyY = toBodyY,
-            toBodyZ = toBodyZ,
-            sunDirectionBody = sunDirectionBody,
-            radiusM = body.radiusM,
-            texelGroundM = texelGroundM,
-            amplitudeM = amplitudeM,
-            usesRealElevation = usesRealElevation,
-            landforms = landformPortsOf(landformRecipes),
-            // 与 `TerrainHeightField.metersPerNormalizedUnit` 同一个表达式（那里是 private，
-            // 所以在这里按注释里写的定义重算一次；`PlanetSurfaceRecipeTest` 用高度值反查校验）。
-            metersPerNormalizedUnit = amplitudeM / (PEAK_SIGMAS * SurfaceTerrain.reliefSigmaMeters),
-            // 海平面：途径有覆盖值就用它（真实 DEM 的零高程就是海平面），否则用外观配方
-            seaLevel01 = seaLevel01Override ?: appearance.seaLevel,
-            seaLevelM = SurfaceTerrain.seaLevelMeters,
-            cloudCoverage = appearance.cloudCoverage,
-            palette = padPalette(appearance),
-            seed = body.seed,
-            kind = appearance.kind,
-            bandFrequency = appearance.bandFrequency,
-            bandTurbulence = appearance.bandTurbulence,
-            stormStrength = appearance.stormStrength,
-            hasAtmosphere = body.hasAtmosphere,
-            // 临边雾色与地面雾色、天空穹顶同一个来源（气候档），这样 T2/T3 交界处不会换色
-            hazeColor =
-                GroundSkyPalette.daySkyOf(body.climate).let {
-                    PaletteColor(it.red.toDouble(), it.green.toDouble(), it.blue.toDouble())
-                },
-        )
+            sunHalfAngleDeg: Double = SunAngularSize.HALF_ANGLE_AT_ONE_AU_DEG.toDouble(),
+        ): PlanetSurfaceRecipe {
+            // 剖面只在这里取一次：云壳上下沿与臭氧柱是**同一个** AtmosphereProfile 的两项，
+            // 分两处各取一次会在 g / 气候档改动时悄悄发散。
+            val atmosphere = AtmosphereProfile.of(body)
+            return PlanetSurfaceRecipe(
+                centerDirectionUnit = centerDirectionUnit,
+                eyeDistanceM = eyeDistanceM,
+                toBodyX = toBodyX,
+                toBodyY = toBodyY,
+                toBodyZ = toBodyZ,
+                sunDirectionBody = sunDirectionBody,
+                radiusM = body.radiusM,
+                texelGroundM = texelGroundM,
+                amplitudeM = amplitudeM,
+                usesRealElevation = usesRealElevation,
+                landforms = landformPortsOf(landformRecipes),
+                // 与 `TerrainHeightField.metersPerNormalizedUnit` 同一个表达式（那里是 private，
+                // 所以在这里按注释里写的定义重算一次；`PlanetSurfaceRecipeTest` 用高度值反查校验）。
+                metersPerNormalizedUnit = amplitudeM / (PEAK_SIGMAS * SurfaceTerrain.reliefSigmaMeters),
+                // 海平面：途径有覆盖值就用它（真实 DEM 的零高程就是海平面），否则用外观配方
+                seaLevel01 = seaLevel01Override ?: appearance.seaLevel,
+                seaLevelM = SurfaceTerrain.seaLevelMeters,
+                cloudCoverage = appearance.cloudCoverage,
+                palette = padPalette(appearance),
+                seed = body.seed,
+                kind = appearance.kind,
+                bandFrequency = appearance.bandFrequency,
+                bandTurbulence = appearance.bandTurbulence,
+                stormStrength = appearance.stormStrength,
+                hasAtmosphere = body.hasAtmosphere,
+                // V1（2026-11-27）：云带高度与臭氧柱都来自同一份大气剖面，不再让着色器
+                // 自己去猜地球常数（火星 15–25 km / 金星 45–70 km 的云曾全被画在 2–13 km）。
+                cloudDeck = CloudDeck.of(atmosphere),
+                sunHalfAngleDeg = sunHalfAngleDeg,
+                ozoneTau =
+                    DoubleVec3(
+                        atmosphere.tauOzoneRgb[0],
+                        atmosphere.tauOzoneRgb[1],
+                        atmosphere.tauOzoneRgb[2],
+                    ),
+                // 临边雾色与地面雾色、天空穹顶同一个来源（气候档），这样 T2/T3 交界处不会换色
+                hazeColor =
+                    GroundSkyPalette.daySkyOf(body.climate).let {
+                        PaletteColor(it.red.toDouble(), it.green.toDouble(), it.blue.toDouble())
+                    },
+            )
+        }
 
         /** 3σ 覆盖高斯分布 99.7% 的样本（与 `TerrainHeightField.PEAK_SIGMAS` 同一个数）。 */
         private const val PEAK_SIGMAS = 3.0

@@ -37,6 +37,11 @@ enum class HoloportSettleRefusal {
  * @param headYawRadians 头部偏航（弧度）：身体走时是形象朝向，全息移动时是推杆方位
  * @param stickMagnitude 摇杆量（0…1）
  * @param roomCenter 房间中心（米）：对齐时"玩家离中心太远"的判据
+ * @param enforceRoomCenterLimit 对齐时是否执行"离房间中心不得超过
+ *   [HoloportDriver.ROOM_CENTER_MAX_OFFSET_M]"这条限制。舱内 `true`；**出舱地表传 `false`**
+ *   —— 平台的全景边界（沉浸空间约 1.5 m 的物理球）不是应用能取消的，所以地表的口径是
+ *   "玩家不必真的走，世界动"，对齐因此不该再因为玩家离中心远而被拒绝
+ *   （`design/avatar-and-locomotion.md` §2.3.3，`design/egress.md` §7）。
  */
 data class HoloportInput(
     val deltaSeconds: Double,
@@ -44,6 +49,7 @@ data class HoloportInput(
     val headYawRadians: Float,
     val stickMagnitude: Float,
     val roomCenter: HorizontalPoint,
+    val enforceRoomCenterLimit: Boolean = true,
 )
 
 /**
@@ -220,14 +226,18 @@ class HoloportDriver(
     /**
      * 松杆对齐：算一次世界平移，并把形象摆回玩家脚下。
      *
-     * 拒绝条件只有一条（设计 §2.3.3）：玩家离房间中心 > [ROOM_CENTER_MAX_OFFSET_M]。
+     * 拒绝条件只有一条：`enforceRoomCenterLimit` 且玩家离房间中心 >
+     * [ROOM_CENTER_MAX_OFFSET_M]（设计 §2.3.3）。它只对**舱内**成立：那里玩家被真实墙体
+     * 框住，对齐到"贴墙的位置"会把世界挪进墙里。出舱地表是整片星球，没有墙，也没有
+     * 让玩家真的走过去的必要（平台的全景球只有约 1.5 m），所以 Stage 侧传
+     * `enforceRoomCenterLimit = false`。
      * 拒绝时**不写世界**、形象留在原地（玩家得先回到房间中央再推一次杆）。
      */
     private fun settleToPlayer(input: HoloportInput, dt: Double): HoloportStep {
         speedMps = rampSpeed(targetMps = 0.0, dt = dt)
         val playerOffset = input.headGround.distanceTo(input.roomCenter)
         val refusal =
-            if (playerOffset > ROOM_CENTER_MAX_OFFSET_M) {
+            if (input.enforceRoomCenterLimit && playerOffset > ROOM_CENTER_MAX_OFFSET_M) {
                 HoloportSettleRefusal.ROOM_TOO_FAR
             } else {
                 HoloportSettleRefusal.NONE
@@ -316,10 +326,11 @@ class HoloportDriver(
         const val ACCEL_MPS2: Double = 6.0
 
         /**
-         * 松杆对齐时允许的玩家离房间中心距离（米）。
+         * 松杆对齐时允许的玩家离房间中心距离（米），**只对 `enforceRoomCenterLimit = true` 成立**。
          *
          * 1.2 m：真实房间 2–4 m，超过一半半径就说明玩家快贴墙了；
          * 此时允许对齐会把世界挪到"人站在墙里"的位置（设计 §2.3.3 的舒适度项）。
+         * 出舱地表没有墙，Stage 侧关掉这条限制（`SurfaceWorldRig`）。
          */
         const val ROOM_CENTER_MAX_OFFSET_M: Double = 1.2
 

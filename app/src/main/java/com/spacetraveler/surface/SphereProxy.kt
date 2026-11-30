@@ -8,6 +8,7 @@ import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.PhaseBasis
 import com.spacetraveler.math.SkyToBodyFrame
 import com.spacetraveler.math.phaseBasisOf
+import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.skin.EarthSkin
@@ -125,7 +126,8 @@ object SphereProxy {
         skinFrame: SkyToBodyFrame? = null,
     ): SphereProxyMesh {
         // 云采样器一次建好、逐顶点复用（每顶点新建一个会多 1 万个对象）。
-        val clouds = CloudField.Sampler(body.seed)
+        // 高度表取该天体的云壳（火星 15–25 km 等），与 T2 / T3 同一份。
+        val clouds = CloudField.Sampler(body.seed, CloudDeck.of(AtmosphereProfile.of(body)))
         val cloudFootprintRad = edgeAngleRad(subdivision)
         return buildColored(subdivision = subdivision) { direction ->
             vertexColorAt(

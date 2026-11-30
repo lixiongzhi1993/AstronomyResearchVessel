@@ -7,6 +7,7 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.surface.TerrainHeightField
+import com.spacetraveler.universe.SunAngularSize
 
 /**
  * 组合根交给窗面模块的「这一天体的表面用什么配方画」——**与坐标系无关的那一半**。
@@ -58,6 +59,11 @@ data class PlanetSurfaceShaderRequest(
     val usesRealElevation: Boolean = false,
     val seaLevel01Override: Double? = null,
     val landformRecipes: List<LandformRecipe> = emptyList(),
+    /**
+     * 主星在该天体处的物理半角（度，V7）。由组合根按 `asin(R★ / d)` 现算
+     * （`SunAngularSize`），缺省为太阳在 1 AU 处（0.2666°）。
+     */
+    val sunHalfAngleDeg: Double = SunAngularSize.HALF_ANGLE_AT_ONE_AU_DEG.toDouble(),
 ) {
 
     /**
@@ -86,6 +92,7 @@ data class PlanetSurfaceShaderRequest(
             usesRealElevation = usesRealElevation,
             seaLevel01Override = seaLevel01Override,
             landformRecipes = landformRecipes,
+            sunHalfAngleDeg = sunHalfAngleDeg,
         )
 
     /** 这个天体的表面类型（日志用；与 CPU 版 `PlanetSurfaceKind` 由同一份外观决定）。 */

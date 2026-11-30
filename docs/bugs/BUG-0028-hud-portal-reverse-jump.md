@@ -8,7 +8,7 @@
 | 复现次数 | 1 |
 | 影响模块 | `hud`（`HudDeckPortal`） |
 | 回归锁 | `HudDeckPortalTest`（新增 2 例反向连续性 + 1 例重复触发） |
-| 相关文档 | [hud-deck.md](../design/hud-deck.md)；[code-review-2026-11-04b.md](../review/code-review-2026-11-04b.md) §1.3 |
+| 相关文档 | [hud-deck.md](../design/navigation-hud.md)；[code-review-2026-11-04b.md](../review/code-review-2026-11-04b.md) §1.3 |
 
 ## 1. 现象
 

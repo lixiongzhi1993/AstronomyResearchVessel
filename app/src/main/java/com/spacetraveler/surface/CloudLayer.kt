@@ -138,11 +138,17 @@ object CloudLayer {
     /**
      * 云带下沿仰角（弧度）：地平线到 8° 之间留白，让"地平线亮带"不被云压住。
      *
+     * **2026-11-28 起这只管「近 / 中云带」**（[CloudDomeShading.ElevationBand.NEAR_BAND]，
+     * 云团粒子的候选方向与 [coverage2D] 的代理）。远云带改由
+     * [CloudDomeShading.ElevationBand.FAR_BAND]（1.2°→3.0° + alpha 封顶）承担，
+     * 两个常量**不再**是穹顶的下沿。
+     *
      * 2026-11-22 实测过把它降到 2°、上沿 12°：**整片天空变成一面白墙**（A/B 截图差 49.8%，
      * 天空带亮度从 83 抬到 175、方差 3–10 ⇒ 没有云斑，只有均匀覆盖）。原因是贴地平视时
      * 视线在云带里走 30–300 km，5 步积分必然吃满不透明度；而这条路径上本来也没有
      * 大气雾把它拉回天空色（`compositeVolumeInto` 的 haze 传的是 0）。
-     * 所以低仰角要重开，得先补"空气透视"（按距离把云色混向天空色），不是只改包络。
+     * 所以低仰角要重开，得**同时**补封顶（`CloudDomeShading.farBandOpacityCap`），
+     * 不是只改包络 —— 这就是 P1 的做法。
      */
     internal val CLOUD_ELEVATION_LOW_RAD: Double = Math.toRadians(8.0)
 
@@ -257,6 +263,9 @@ object GpuCloudMarch {
         /** 受光后的云色（线性光，三通道）。`litCloudColor` 的写入目标。 */
         val litColor: DoubleArray = DoubleArray(3)
 
+        /** 云样本的受光系数（rgb，可乘到 [litColor] 上）。`CloudField.cloudLight` 的写入目标。 */
+        val light: DoubleArray = DoubleArray(3)
+
         /** 视线进入云带的距离（米）：由 `slabSpan` 写，只在本类内部读。 */
         var enterM: Double = 0.0
 
@@ -323,19 +332,25 @@ object GpuCloudMarch {
             return 0.0
         }
 
-        // 云影：地表正上方最低那层（2 km）的覆盖，直接压暗底色。
-        // 为什么不投影：多一次逐像素的行进换不来可见差别，云影的作用只是让云与地表
-        // 的明暗有耦合，读起来不像"云贴片 + 地面"两张皮（沿用球壳版的口径）。
-        val overhead =
-            sampler.deckDensity(
+        // 云影：从地表点沿**太阳方向**求云带透过率（与 GLSL `psCloudSunTransmittance` 同一式）。
+        // 2026-11-28 之前这里是"地表正上方最低那层的覆盖"，即垂直投影 ——
+        // 影子永远在云正下方、与云形逐像素同形（见 `docs/plans/2026-11-28-cloud-shadow-option-analysis.md`）。
+        // CPU 光栅档只走 `SHADOW_STEPS_CPU` 步（预算紧），影子比 GPU 档略淡，属降级档接受的差异；
+        // **偏移方向**两档一致，切路径时影子不会跳到云的另一侧。
+        val sunT =
+            sampler.sunTransmittance(
                 surfaceDirX,
                 surfaceDirY,
                 surfaceDirZ,
+                sunDirX,
+                sunDirY,
+                sunDirZ,
                 radiusM,
                 footprintM,
-                coverage * CloudField.SHADOW_COVERAGE_FACTOR,
+                coverage,
+                CloudField.SHADOW_STEPS_CPU,
             )
-        val shadow = 1.0 - CloudField.SHADOW_STRENGTH * overhead
+        val shadow = 1.0 - CloudField.SHADOW_STRENGTH * (1.0 - sunT)
         val baseShadowedR = baseRed * shadow
         val baseShadowedG = baseGreen * shadow
         val baseShadowedB = baseBlue * shadow
@@ -351,7 +366,7 @@ object GpuCloudMarch {
             return 0.0
         }
 
-        if (!slabSpan(camBodyX, camBodyY, camBodyZ, rayBodyX, rayBodyY, rayBodyZ, radiusM, scratch)) {
+        if (!slabSpan(camBodyX, camBodyY, camBodyZ, rayBodyX, rayBodyY, rayBodyZ, radiusM, sampler.deck, scratch)) {
             out.set(baseShadowedR.toFloat(), baseShadowedG.toFloat(), baseShadowedB.toFloat())
             return 0.0
         }
@@ -416,14 +431,19 @@ object GpuCloudMarch {
                 )
             // 朝向：正对太阳那一侧更亮；背光侧落到云底灰。
             val sunDot = (pointX * sunDirX + pointY * sunDirY + pointZ * sunDirZ) / pointRadiusM
-            val facing = smoothstep(-0.25, 0.75, sunDot)
-            val brightness = (0.30 + 0.70 * sunTransmittance) *
-                mix(CLOUD_BASE_BRIGHTNESS, 1.0, facing) * day
+            // 受光模型（W2）：多散射 + 高度环境光 + 归一化相位。
+            // 旧式 `(0.30 + 0.70·T) · mix(0.45, 1.0, facing)` 只有一个透射项，
+            // 厚云顶压到 0.30 的灰，是"云整体偏暗"的另一半原因（BUG-0167 §18.5）。
+            val altitudeShare = sampler.deck.altitudeShareAt(altitudeM)
+            CloudField.cloudLight(sunTransmittance, altitudeShare, sunDot, scratch.light)
+            val lightR = scratch.light[0] * day
+            val lightG = scratch.light[1] * day
+            val lightB = scratch.light[2] * day
 
             val weight = transmittance * stepAlpha
-            accumulatedR += weight * litColor[0] * brightness
-            accumulatedG += weight * litColor[1] * brightness
-            accumulatedB += weight * litColor[2] * brightness
+            accumulatedR += weight * litColor[0] * lightR
+            accumulatedG += weight * litColor[1] * lightG
+            accumulatedB += weight * litColor[2] * lightB
             transmittance *= 1.0 - stepAlpha
             if (transmittance < MIN_TRANSMITTANCE) break
         }
@@ -465,10 +485,11 @@ object GpuCloudMarch {
         rayY: Double,
         rayZ: Double,
         radiusM: Double,
+        deck: CloudDeck,
         scratch: Scratch,
     ): Boolean {
-        val topRadiusM = radiusM + CloudField.VOLUME_TOP_ALTITUDE_M
-        val bottomRadiusM = radiusM + CloudField.VOLUME_BASE_ALTITUDE_M
+        val topRadiusM = radiusM + deck.topAltitudeM
+        val bottomRadiusM = radiusM + deck.baseAltitudeM
         val camRadiusM = sqrt(camX * camX + camY * camY + camZ * camZ)
         if (camRadiusM <= 0.0) return false
         val b = camX * rayX + camY * rayY + camZ * rayZ

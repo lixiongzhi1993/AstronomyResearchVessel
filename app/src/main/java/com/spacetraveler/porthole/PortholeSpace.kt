@@ -63,6 +63,8 @@ import com.spacetraveler.star.adapter.unitStarDiscBoundingBox
 import com.spacetraveler.star.starBillboardMesh
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.CrossBandFade
+import com.spacetraveler.surface.cloud.CloudDomeParams
+import com.spacetraveler.surface.cloud.SurfaceSkyDomeParams
 import com.spacetraveler.surface.EarthSkinSuitability
 import com.spacetraveler.surface.EscapeConeGuide
 import com.spacetraveler.surface.GazeConeLod
@@ -120,6 +122,8 @@ import com.spacetraveler.window.activity.SkyLayerVisibility
 import com.spacetraveler.window.activity.WorldContentTier
 import com.spacetraveler.window.activity.skyLayerVisibility
 import com.spacetraveler.universe.SkyLayerBlending
+import com.spacetraveler.universe.cloudDomeRadiusM
+import com.spacetraveler.universe.skyDomeRadiusM
 import com.spacetraveler.universe.toImpostorKey
 import kotlin.math.abs
 import kotlin.math.asin
@@ -129,6 +133,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import java.util.Locale
 import com.spacetraveler.navigation.adapter.SkyOrientationSink
+import com.spacetraveler.universe.BODY_HALO_SCALE
 import com.spacetraveler.universe.BODY_SOLID_DRAW_STYLE
 import com.spacetraveler.universe.BodyDiscSkin
 import com.spacetraveler.universe.CelestialDepthCompression
@@ -187,6 +192,7 @@ import com.spacetraveler.universe.createStarPointMesh
 import com.spacetraveler.universe.createStarfieldEntity
 import com.spacetraveler.universe.createStarfieldMaterial
 import com.spacetraveler.universe.createSunDiskEntity
+import com.spacetraveler.universe.createSunDiskMeshModel
 import com.spacetraveler.universe.createVoidGalaxyMesh
 import com.spacetraveler.universe.createVoidGalaxyMeshModel
 import com.spacetraveler.universe.deepSkyBoundingBox
@@ -966,6 +972,17 @@ class PortholeSpace(
     private var surfaceViewBodyLabel: String? = null
 
     /**
+     * 上次打过的"中心天体远场层被 T2 窗面收起"的读数（`天体|收起`）。
+     *
+     * 只用来**去重日志**：本帧"远场纸板 / 真球该不该收起"是每帧算的，
+     * 每帧打一行会把 `SURFACE-*` 全淹掉（BUG-0128 的同一课）。
+     *
+     * 为什么值得单独打一行：模拟器截图管道会冻结（KB C93），
+     * "远场层到底收起了没有"在画面上取证不到，只能靠这行日志对账。
+     */
+    private var lastCenterFarFieldLog: String? = null
+
+    /**
      * T1 → T2 交接门（逐帧喂每扇窗的内容状态，连续确认够帧数才允许接管）。
      *
      * 存在的理由见 [T2TakeoverGate] 与
@@ -1325,10 +1342,60 @@ class PortholeSpace(
      * @param body 中心天体
      * @return `true` = 真球；`false` = impostor 纸板
      */
+    /**
+     * 这一帧 T2 窗面是否**真的在画** `label` 这颗天体（而不是仅仅"宣布接管"）。
+     *
+     * 判据比 `surfaceViewBodyLabel` 严一档：贴图要真的在槽里、四边形要真的可见。
+     * 只用 label 会有一种坏情形（2026-11-30 实测，见 [showSurfaceView] 开头的注释）：
+     * 窗 rig 还没建好时接管门判空真，`surfaceViewBodyLabel` 已经被写上，
+     * 而窗外一块窗面都没有 —— 此时若把远场层收掉，窗就彻底空了。
+     *
+     * @param label 天体标签（与 `SkyBody.label` 同源）
+     */
+    private fun t2PaneIsShowing(label: String): Boolean {
+        if (surfaceViewBodyLabel != label) return false
+        return skyRigs.any { rig ->
+            val quad = rig.surface ?: return@any false
+            quad.slot.hasTexture && isEntityVisible(quad.entity)
+        }
+    }
+
     private fun shouldDrawCenterBodyAsSphere(body: SkyBody): Boolean {
         val planned = plannedTierOf(body)
         if (planned != null) return planned.ordinal >= RenderTier.LOW.ordinal
         return body.halfAngleDegrees > SPHERE_STAR_MIN_HALF_ANGLE_DEG
+    }
+
+    /**
+     * 记录"中心天体的远场层（impostor 纸板 / 真球）这一帧是否被 T2 窗面收起"。
+     *
+     * 只在**读数变化**时打一行（每帧都会调用，同一状态静默）。
+     *
+     * ## 为什么要有这一行
+     *
+     * 模拟器截图管道在贴地场景会冻结成同一帧（KB C93），"远场层到底让位了没有"
+     * 在画面上取证不到。这行日志是唯一可对账的证据：
+     * 出现「已收起」且随后 `[RENDER] T2 窗面 …` 持续在打 ⇒ 窗外只剩窗面着色器画的画面。
+     *
+     * @param label 中心天体标签；`null` = 这一帧没有中心天体
+     * @param suppressed `true` = T2 窗面正在画这颗天体，远场层已收起
+     */
+    private fun logCenterFarField(label: String?, suppressed: Boolean) {
+        if (label == null) {
+            lastCenterFarFieldLog = null
+            return
+        }
+        val readout = "$label|$suppressed"
+        if (readout == lastCenterFarFieldLog) return
+        lastCenterFarFieldLog = readout
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            if (suppressed) {
+                "PORTHOLE-SPACE: 中心天体远场层已收起（T2 窗面接管） 天体=$label"
+            } else {
+                "PORTHOLE-SPACE: 中心天体远场层已恢复 天体=$label"
+            },
+        )
     }
 
     /**
@@ -1436,6 +1503,15 @@ class PortholeSpace(
      */
     private var cloudPuffMesh: MeshResource? = null
 
+    /**
+     * 地面天空**空气透视层**的共享球网格（世界级一份）。
+     *
+     * 与 [cloudDomeMesh] 同一条重建规则（模型实例变了才重建）。顶点色是
+     * 「天空份额 RGB + 消光 alpha」（`airDomeMeshModel`），半径固定取
+     * `AIR_DOME_RADIUS_SHARE = 0.25` 档，所以它比云穹顶与云团都靠内 ⇒ 画在所有云之后。
+     */
+    private var airDomeMesh: MeshResource? = null
+
     /** 云团粒子层的现场探针是否已经打过（只打一次，避免每帧刷日志）。 */
     private var puffProbeLogged: Boolean = false
 
@@ -1453,6 +1529,45 @@ class PortholeSpace(
 
     /** 云团粒子层的 `hideCloudPuffs` 累计调用次数（诊断日志用）。 */
     private var puffHideCount: Int = 0
+
+    /**
+     * 地表天空层（大气穹顶 / 云穹顶 / 云团 / 太阳盘）当前的**半径缩放**（1 = 用网格自带半径）。
+     *
+     * ## 为什么是实体缩放而不是烘进顶点
+     *
+     * 这四层的半径都按 `天球半径 × share` 烘进顶点，而地表世界的天球半径沿用舱内那档 10 m
+     * ⇒ 穹顶只有 9.8 m，比地形（≈1948 m）近两个数量级，加法层会通过深度测试压在地面上，
+     * 形成一圈约 10 m 的硬边（BUG-0217）。地表侧要把这一类几何整体推到地形之外，
+     * 而**顶点数不随半径变**，所以缩放实体与重建网格在画面上完全等价，代价却只有一次
+     * `TransformComponent` 写入（重建一次约 0.5 s，见 KB 06 §7.4）。
+     *
+     * 唯一写者是 [setSkyLayerRadiusM]（组合根 `SurfaceWorldRig` 每帧按地形覆盖半径换算）。
+     * 舱内 / 太空段不调它 ⇒ 恒为 1，行为与改动前逐字节相同。
+     */
+    private var skyLayerRadiusScale: Float = 1f
+
+    /**
+     * GPU 体积云穹顶（SURF-13 / C1，世界级一份）。
+     *
+     * 与 [cloudDomeMesh] 是**两条互斥的实现**：CPU 烘顶点色 / GPU 片元步进。
+     * 只在 `cloud gpu on` 时建，`off` 时不动它（保留建件成本，切回来是即时的）。
+     */
+    private var cloudDomeGpu: ShaderDomeGpu? = null
+
+    /**
+     * GPU **天空 + 云合成**穹顶（SURF-13 / C2，世界级一份）。
+     *
+     * 与 [cloudDomeGpu] / 顶点色 [atmosphereDomeMesh] 三选一：加法混合下"云 = 天空 + 散射光"
+     * 会把整片天顶压成饱和的白（2026-11-28 实测 `(237,239,245)`、逐行标准差 < 2）。
+     * 启用时它**单独**负责整片天（含云），顶点色天空与两种云穹顶都必须隐藏。
+     */
+    private var skyDomeGpu: ShaderDomeGpu? = null
+
+    /** GPU 云不可用的告警只打一行（每帧重试会刷屏，而结论不会变）。 */
+    private var gpuFailureLogged = false
+
+    /** GPU 天空穹顶不可用的告警同样只打一行（理由同上）。 */
+    private var skyFailureLogged = false
 
     /**
      * 红移 / 蓝移遮罩的实体（**世界级一份**，挂在第一扇窗的 `skyAnchor` 下）。
@@ -3502,7 +3617,7 @@ class PortholeSpace(
             runCatching {
                     UnlitMaterial.create(SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending()).apply {
                         setBaseColor(Color4.WHITE)
-                        setBaseColorTexture(deepSkyAtlasProvider())
+                        bindGuarded(deepSkyAtlasProvider(), "目的地占位")
                         setCullingMode(MaterialCullingMode.NONE)
                         setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
                         setDepthTest(true)
@@ -3672,11 +3787,28 @@ class PortholeSpace(
         // 分级关闭时退回旧阈值 SPHERE_STAR_MIN_HALF_ANGLE_DEG（2°）：抵达时半角 14°，
         // 远景层的星系成员只有 0.6°，两者都不落在"看不出差别"的模糊带上。
         val lead = bodies.firstOrNull()
+        // T2 窗面正在画窗外的那一颗天体时，**远场那一层必须收起**（`surfaceViewBodyLabel`）。
+        // 行星代理链早有这条判据（`updatePlanetSphereProxies` 里跳过 T2 接管的天体），
+        // 但"中心天体真球"与"impostor 合批"两条路都没有 —— 2026-11-30 实测（BUG-0233）：
+        // 黑洞贴在视界 5 m 上时，远场按发光区 `3 R_s` 画的纸板视直径 176°，
+        // 把整扇窗糊成一块暖白盘，视界地表着色器（黑地面 + 逃逸锥）完全露不出来。
+        val t2OwnsLead = lead != null && t2PaneIsShowing(lead.label)
+        logCenterFarField(lead?.label, suppressed = t2OwnsLead)
+        val displayedBodies =
+            if (surfaceViewBodyLabel == null) {
+                bodies
+            } else {
+                bodies.filter { it.label != surfaceViewBodyLabel }
+            }
         // 中子星的本体只有约 0.7°，分级计划会判成 POINT；但这一帧要画的是**射流**
         // （结构占 60°），所以有射流时强制挂真球 —— 与 `updateCruiseSkyBodies` 同一判据。
         val forceCenterSphere =
             lead != null && CompactStructure.hasJets(compactStructureKindOf(lead.kind))
-        if (lead != null && lead.kind.isSystemCenter && (forceCenterSphere || shouldDrawCenterBodyAsSphere(lead))) {
+        if (!t2OwnsLead &&
+            lead != null &&
+            lead.kind.isSystemCenter &&
+            (forceCenterSphere || shouldDrawCenterBodyAsSphere(lead))
+        ) {
             showCenterBodySphere(lead)
             // 真球装上去了才算画到 `LOW`；建件失败的降级分支会退回 impostor，
             // 那种情况下面那一行 `PLATE` 才是真的（判据是实体存在，不是"调过这个函数"）。
@@ -3690,8 +3822,15 @@ class PortholeSpace(
             failedTierPlan = emptyMap()
             return
         }
-        showBodyImpostors(bodies)
-        drawnTierPlan = platePlanOf(bodies)
+        // 中心天体被 T2 窗面接管：纸板被过滤掉了，星体层还得单独收起
+        // （它是眼睛锚定的真几何，画在窗面之前，留着就会盖住窗面）。
+        if (t2OwnsLead) {
+            worldRigs.forEach { rig -> rig.star?.setVisible(false) }
+        }
+        showBodyImpostors(displayedBodies)
+        val drawnInSnapshot = HashMap<String, RenderTier>(platePlanOf(displayedBodies))
+        if (t2OwnsLead && lead != null) drawnInSnapshot[drawnTierIdOf(lead)] = RenderTier.SHELL
+        drawnTierPlan = drawnInSnapshot
         // 快照路径没有"按天体建件"的失败：`showBodyImpostors` 建不出来时 `platePlanOf` 返回空表，
         // 那就是"一个都没画出来"，由调用方按空表处理。
         failedTierPlan = emptyMap()
@@ -3804,11 +3943,24 @@ class PortholeSpace(
         // （结构占 60°）。所以有射流时强制走真球层 —— 射流挂在星体层里，
         // 星体层不在就没有射流（`CompactStructure.hasJets` 的定义见领域层）。
         val hasJets = CompactStructure.hasJets(structureKind)
+        // T2 窗面正在画**中心天体**（贴地 / 贴视界）：远场那一层必须收起。
+        // 行星代理链早有这条判据（`updatePlanetSphereProxies` skip `surfaceViewBodyLabel`），
+        // 中心天体没有 —— 2026-11-30 实测（BUG-0233）：黑洞贴在视界 5 m 上时，
+        // 远场纸板按发光区 `3 R_s` 画、视直径 176°，把整扇窗糊成一块暖白盘。
+        val centerOwnedByT2 = t2PaneIsShowing(displayLead.label)
+        logCenterFarField(displayLead.label, suppressed = centerOwnedByT2)
         val useCenterSphere =
-            displayLead.kind.isSystemCenter &&
+            !centerOwnedByT2 &&
+                displayLead.kind.isSystemCenter &&
                 (hasJets || shouldDrawCenterBodyAsSphere(displayLead))
 
-        if (useCenterSphere) {
+        if (centerOwnedByT2) {
+            // 星体层是**眼睛锚定**的真几何，画在窗面之前：只过滤 impostor 不够，必须收起来。
+            // 不 `detach`（离开 T2 还要用）：`setVisible(false)` 之后同一帧照样会被摆位，代价可忽略。
+            perfTrace("ST/skyCenterHide") {
+                worldRigs.forEach { rig -> rig.star?.setVisible(false) }
+            }
+        } else if (useCenterSphere) {
             if (skyRigs.none { it.star != null }) {
                 showCenterBodySphere(displayLead)
             }
@@ -3888,9 +4040,11 @@ class PortholeSpace(
         // 于是窗外又出现一张贴在天球上的纸板（与代理球同一个根因，只是换个画法）。
         val impostorPlanets =
             planetBodies.filter { it.label !in proxyDraw.labels && it.label != terrainOwnedBodyLabel }
-        // 中心体没有走真球时，它自己也必须留一张 impostor，否则窗外少了中心天体
+        // 中心体没有走真球时，它自己也必须留一张 impostor，否则窗外少了中心天体；
+        // 但被 T2 窗面接管的那一份不许画 —— 纸板按发光区画的角径（黑洞 176°）会把窗面糊满。
         val impostorBodies =
-            (if (useCenterSphere) emptyList() else listOf(displayLead)) + impostorPlanets
+            (if (useCenterSphere || centerOwnedByT2) emptyList() else listOf(displayLead)) +
+                impostorPlanets
         if (impostorBodies.isNotEmpty()) {
             replaceBodyImpostorsWithoutDetachingStar(impostorBodies)
         } else {
@@ -3905,6 +4059,10 @@ class PortholeSpace(
             if (worldRigs.any { it.star != null }) {
                 drawn[drawnTierIdOf(displayLead)] = RenderTier.LOW
             }
+        }
+        if (centerOwnedByT2) {
+            // T2 窗面就是这颗天体的终态（与行星代理那条 `RenderTier.SHELL` 同一口径）
+            drawn[drawnTierIdOf(displayLead)] = RenderTier.SHELL
         }
         // impostor 合批建不出来时**一个都不报**：表里没有 = 这一帧没有实体，
         // 分级流水线要据此判失败 / 降级，而不是拿"打算画"当"已经画"。
@@ -4987,6 +5145,14 @@ class PortholeSpace(
         bodyLabel: String,
         shader: PlanetSurfaceShaderRequest? = null,
     ): Boolean {
+        // 一扇窗的 rig 都没有（房间刚重建、窗还挂在"悬浮"位置没收回墙上）时**什么都不做**。
+        //
+        // 判据必须在这里拦：下面 T2 接管门是"每一扇该画的窗都就绪"才宣布接管，
+        // 而 `skyRigs` 为空时那个 `all {}` 是**空真** —— 会立刻宣布"T2 已接管"，
+        // 于是球面代理被跳过、中心天体远场层被收起，窗外却在画一块**根本不存在的窗面**
+        // （2026-11-30 实测：重启后窗挂在"悬浮"位，`surface gpu status` 报
+        // `T2=激活 画=6 接管=BH-Test A`，而 `surfaceBandStatusText()` 因 `skyRigs` 为空返回 null）。
+        if (skyRigs.isEmpty()) return false
         surfaceViewActive = true
         // 换天体：在途分片画的是**上一个天体**的地表，拼起来会是两个天体的像素混在一张图里，
         // 所以整体丢弃（不是逐扇判断 —— 同一帧里所有窗看的都是同一个天体）。
@@ -5166,6 +5332,10 @@ class PortholeSpace(
                                 painter = painter,
                                 widthPx = widthPx,
                                 heightPx = heightPx,
+                                // 天气演化时间：单调真时（与 `membership` 用同一口径）。
+                                // 用 `nanoTime` 而不是游戏时钟 —— 气巨的风浪不随"暂停 / 存档"停摆，
+                                // 它也不参与任何判定，只决定画面细节。
+                                timeSeconds = System.nanoTime() * NANOS_TO_SECONDS,
                             ),
                     )
             }
@@ -5750,6 +5920,53 @@ class PortholeSpace(
     }
 
     /**
+     * 把**地表天空层**（大气穹顶 / 云穹顶 / 云团 / 太阳盘）推到离眼睛 [radiusM] 米处。
+     *
+     * ## 为什么需要它（BUG-0217）
+     *
+     * 这四层的半径都是 `天球半径 × share` 烘进顶点的，材质是"加法 / 半透明 + 读深度 +
+     * 不写深度"，**依赖"地形比它们近"** 才能让地形遮住地平线以下的部分。
+     * 地表世界的天球半径沿用舱内那档 10 m ⇒ 穹顶 9.8 m，而地形画到 ≈1948 m，
+     * 不变式反向成立：加法天空层压在地面上，只在半径 `√(R²−眼高²) ≈ 9.7 m` 以内被地形挡掉
+     * ⇒ 脚下出现一圈硬边圆弧（用户读成"雾没覆盖"）。
+     *
+     * ## 实现选择
+     *
+     * 顶点数不随半径变，所以**缩放实体**与重建网格在画面上完全等价，而代价只有一次
+     * `TransformComponent` 写入。逐档重建会在起降过程中卡 0.5 s，还会碰大几何的内存账（KB C36）。
+     *
+     * ## 幂等 / 节流
+     *
+     * 变化小于 [SKY_LAYER_SCALE_STEP] 不写（组合根每帧都会调；地形覆盖半径只在换 LOD 档时变，
+     * 但眼高连续变化会让它抖动）。返回 `true` 表示真的改了，调用方据此打日志。
+     *
+     * @param radiusM 期望的大气穹顶半径（米）；`≤ 0` / 非有限值 = 退回网格自带半径（缩放 1）
+     * @return 本次是否真的写了 ECS
+     */
+    fun setSkyLayerRadiusM(radiusM: Float): Boolean {
+        val bakedRadiusM = skyDomeRadiusM(skyRadiusM)
+        val wantedScale =
+            if (radiusM > 0f && radiusM.isFinite()) radiusM / bakedRadiusM else 1f
+        if (kotlin.math.abs(wantedScale - skyLayerRadiusScale) < SKY_LAYER_SCALE_STEP) return false
+        skyLayerRadiusScale = wantedScale
+        // 已经装上的五层跟着改；还没建的由 buildDome / showSunDisk 建件时套用同一个缩放
+        sharedWorld?.let { state ->
+            state.dome?.setRadiusScale(wantedScale)
+            state.cloudDome?.setRadiusScale(wantedScale)
+            state.cloudPuffs?.setRadiusScale(wantedScale)
+            state.airDome?.setRadiusScale(wantedScale)
+            state.sunDisk?.setRadiusScale(wantedScale)
+        }
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 地表天空层半径 -> ${"%.1f".format(bakedRadiusM * wantedScale)}m " +
+                "缩放=${"%.3f".format(wantedScale)}× 网格半径=${"%.2f".format(bakedRadiusM)}m " +
+                "天球半径=${"%.2f".format(skyRadiusM)}m",
+        )
+        return true
+    }
+
+    /**
      * 显示 / 更新**地面天空穹顶**（切片 H，`t3-terrain-implementation-plan.md` §6.7）。
      *
      * 每帧调一次也不会重建资源：网格只在第一次（或换半径）时建。
@@ -5887,6 +6104,8 @@ class PortholeSpace(
                 ?: return null
         // 挂实体本身
         state.skyAnchor.addChild(dome.entity)
+        // 地表档：天空层必须在地形之外（BUG-0217）。缩放是幂等写入，舱内档这里恒为 1（不写）
+        dome.setRadiusScale(skyLayerRadiusScale)
         val elapsedMs = (System.nanoTime() - startedNanos) / NANOS_PER_MILLISECOND
         Log.i(
             TAG_PORTHOLE_SPACE,
@@ -5931,6 +6150,79 @@ class PortholeSpace(
     }
 
     /**
+     * 显示 / 更新**GPU 体积云穹顶**（SURF-13 / C1）。
+     *
+     * 与 [showCloudDome] 并列的另一条实现：几何是一个单位球 + 一份 `ShaderGraphMaterial`
+     * （`CloudDomeScene`），每帧只写 10 个参数端口与一次变换。**两者不能同屏** ——
+     * 同一个球位置叠两份云会让亮度翻倍，所以组合根按 `cloud gpu on|off` 二选一。
+     *
+     * 半径 = `cloudDomeRadiusM(天球半径) × 天空层缩放`（与 CPU 版同一个物理半径，
+     * 只是它烘在缩放里而不是顶点里）。
+     *
+     * @param params 本帧参数（纯数据，见 `CloudDomeParams`）
+     * @param rotation `ENU → Stage` 的旋转（与天空穹顶 / 太阳盘同一个）
+     * @return `false` = 材质没加载 / 世界还没建（调用方保留 CPU 云，不许画成空天）
+     */
+    fun showGpuCloudDome(params: CloudDomeParams, rotation: FlightQuat): Boolean {
+        val state = sharedWorld ?: return false
+        val gpu = cloudDomeGpu ?: ShaderDomeGpu(content, CLOUD_DOME_SPEC).also { cloudDomeGpu = it }
+        val radiusM = cloudDomeRadiusM(skyRadiusM) * skyLayerRadiusScale
+        val shown = gpu.showCloud(params, rotation, radiusM, state.skyAnchor)
+        if (!shown && !gpuFailureLogged) {
+            gpuFailureLogged = true
+            Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: GPU 云穹顶不可用，退回 CPU 云（只打这一行）")
+        }
+        return shown
+    }
+
+    /** 隐藏 GPU 云穹顶（不释放；与 [hideCloudDome] 同一条理由）。 */
+    fun hideGpuCloudDome() {
+        cloudDomeGpu?.hide()
+    }
+
+    /**
+     * 显示 / 更新 **GPU 天空 + 云合成穹顶**（SURF-13 / C2）。
+     *
+     * 与 [showSkyDome] + [showCloudDome] 是**互斥**的第三条实现：它一趟画完
+     * "大气渐变 × 透射率 + 散射光"，不需要顶点色穹顶托底。启用时调用方必须
+     * 同时隐藏顶点色天空穹顶、CPU 云穹顶与 GPU 云穹顶（否则天空被加两遍）。
+     *
+     * @param params 本帧参数（纯数据，见 [SurfaceSkyDomeParams]）
+     * @param rotation `ENU → Stage` 的旋转（与顶点色穹顶 / 太阳盘同一个）
+     * @return `false` = 材质没加载 / 世界还没建（调用方**必须**退回顶点色天空，不许画成空天）
+     */
+    fun showGpuSkyDome(params: SurfaceSkyDomeParams, rotation: FlightQuat): Boolean {
+        val state = sharedWorld ?: return false
+        val gpu = skyDomeGpu ?: ShaderDomeGpu(content, SURFACE_SKY_SPEC).also { skyDomeGpu = it }
+        val radiusM = cloudDomeRadiusM(skyRadiusM) * skyLayerRadiusScale
+        val shown = gpu.showSky(params, rotation, radiusM, state.skyAnchor)
+        if (!shown && !skyFailureLogged) {
+            skyFailureLogged = true
+            Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: GPU 天空穹顶不可用，退回顶点色天空（只打这一行）")
+        }
+        return shown
+    }
+
+    /** 隐藏 GPU 天空穹顶（不释放；与 [hideSkyDome] 同一条理由）。 */
+    fun hideGpuSkyDome() {
+        skyDomeGpu?.hide()
+    }
+
+    /** 释放 GPU 云穹顶整件资源（拆场 / 销毁时调；幂等）。 */
+    fun releaseGpuCloudDome() {
+        cloudDomeGpu?.close()
+        cloudDomeGpu = null
+        gpuFailureLogged = false
+    }
+
+    /** 释放 GPU 天空穹顶整件资源（拆场 / 销毁时调；幂等）。 */
+    fun releaseGpuSkyDome() {
+        skyDomeGpu?.close()
+        skyDomeGpu = null
+        skyFailureLogged = false
+    }
+
+    /**
      * 建云穹顶资源与实体（世界级一份）。
      *
      * 与 [buildSkyDome] 同一条成本：`MeshResource.createWithMeshModel` 实测约 0.5 s，
@@ -5957,6 +6249,107 @@ class PortholeSpace(
             ) ?: return null
         cloudDomeMesh = built.second
         state.cloudDome = built.first
+        // 一次性诊断行：云"看不见"时用它分辨"烘焙没出 alpha"与"层没被画出来"。
+        // 顶点 alpha 是"这条视线被云挡住的比例"的唯一载体，与半径 / 几何无关（见 CloudDomeShading）。
+        val alphaValues = model.colors.orEmpty().map { it.alpha }
+        val opaqueShare =
+            if (alphaValues.isEmpty()) {
+                0.0
+            } else {
+                alphaValues.count { it > CLOUD_ALPHA_VISIBLE_THRESHOLD }.toDouble() / alphaValues.size
+            }
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "T3-SKY: 云穹顶不透明度 顶点=${alphaValues.size} " +
+                "alpha>${CLOUD_ALPHA_VISIBLE_THRESHOLD} 占比=${"%.1f".format(opaqueShare * 100)}% " +
+                "max=${"%.3f".format(alphaValues.maxOrNull() ?: 0f)} " +
+                "mean=${"%.3f".format(if (alphaValues.isEmpty()) 0.0 else alphaValues.average())}",
+        )
+        return built.first
+    }
+
+    /**
+     * 显示 / 更新**地面天空空气透视层**（`docs/design/sky-scattering-and-ambient-research.md` §3.2）。
+     *
+     * 与云穹顶同一条生命周期：网格只在模型实例变了（换天体 / 换落点格 / 换眼高）时重建，
+     * 之后每帧只写旋转 + 基色 + 整体不透明度 + 可见性。
+     *
+     * **基色必须是本帧的地平线色**（与天空穹顶同一个值）：这一层的恒等性质
+     * `天空·(1−α) + 基色·份额·α = 天空` 就建立在"基色 = 地平线色、顶点 RGB = 份额"上，
+     * 换成别的颜色会让整片天空被二次叠加。整体不透明度写昼夜因子，
+     * 夜里整层退场（否则气辉底光会把星星洗灰，见 `SkyDome.setOpacity`）。
+     *
+     * @param model 空气透视层网格（顶点色 = 份额 RGB + 消光 alpha，见 `airDomeMeshModel`）
+     * @param rotation `ENU → Stage` 的旋转（与天空穹顶同一个）
+     * @param red / green / blue 地平线色（线性光，与天空穹顶同一个值）
+     * @param opacity 整体不透明度（0–1，传昼夜因子）
+     * @return `false` = 世界不存在 / 网格建失败（调用方照常跑，只是没有空气透视）
+     */
+    fun showAirDome(
+        model: MeshModel,
+        rotation: FlightQuat,
+        red: Float,
+        green: Float,
+        blue: Float,
+        opacity: Float,
+    ): Boolean {
+        val state = sharedWorld ?: return false
+        val dome =
+            state.airDome?.takeIf { it.model === model }
+                ?: buildAirDome(state, model)
+                ?: return false
+        applyRotation(dome.entity, rotation.toSdkQuat())
+        dome.setColor(red, green, blue)
+        dome.setOpacity(opacity)
+        dome.setVisible(true)
+        return true
+    }
+
+    /**
+     * 隐藏空气透视层（无大气 / 离开 T3 贴地带 / 调试 A-B 时调）。
+     *
+     * 只切可见性、不释放网格，与 [hideCloudDome] 同一条理由。
+     */
+    fun hideAirDome() {
+        sharedWorld?.airDome?.setVisible(false)
+    }
+
+    /**
+     * 建空气透视层的资源与实体（世界级一份）。
+     *
+     * 透明混合、不写深度、读深度 —— 与云穹顶完全同族（`createCloudDomeEntity`），
+     * 差别只有名字与它承担的含义。
+     *
+     * @param state 世界级装配
+     * @param model 空气透视层网格模型
+     * @return 建好的层；失败时为 `null`（不抛，天空 / 云照常画）
+     */
+    private fun buildAirDome(state: SharedUniverseWorld, model: MeshModel): SkyDome? {
+        releaseDome(state, state.airDome, airDomeMesh, "空气透视层旧网格")
+        airDomeMesh = null
+        state.airDome = null
+        val built =
+            buildDome(
+                state = state,
+                model = model,
+                entityName = "AirDome",
+                labelZh = "空气透视层",
+                degradeNoteZh = "天空与云照常画，只是远处的云不会被空气洗淡",
+                createEntity = ::createCloudDomeEntity,
+            ) ?: return null
+        airDomeMesh = built.second
+        state.airDome = built.first
+        // 一次性诊断行：这一层的 alpha 是"云被空气洗淡多少"的唯一载体。
+        // 与云穹顶的同名日志并列，A/B 时直接比两行的 max / mean。
+        val alphaValues = model.colors.orEmpty().map { it.alpha }
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "T3-SKY: 空气透视层 顶点=${alphaValues.size} " +
+                "alpha>${CLOUD_ALPHA_VISIBLE_THRESHOLD} 占比=" +
+                "${"%.1f".format(if (alphaValues.isEmpty()) 0.0 else alphaValues.count { it > CLOUD_ALPHA_VISIBLE_THRESHOLD }.toDouble() / alphaValues.size * 100)}% " +
+                "max=${"%.3f".format(alphaValues.maxOrNull() ?: 0f)} " +
+                "mean=${"%.3f".format(if (alphaValues.isEmpty()) 0.0 else alphaValues.average())}",
+        )
         return built.first
     }
 
@@ -6099,19 +6492,19 @@ class PortholeSpace(
         val halfAngleChanged = abs(sunDiskHalfAngleDeg - halfAngleDeg) > STAR_GLARE_REBUILD_HALF_ANGLE_DEG
 
         if (sunDiskMesh == null || directionChanged || halfAngleChanged) {
-            val body =
-                SkyBody(
+            // **不用贴图**（BUG-0216）：绑基色贴图会让这个实体整批不画（平台行为，
+            // 与云团粒子层同一张 A/B 表，见 `createSunDiskMeshModel` 的文件头）。
+            // 圆面 / 亮边 / 外发光全部由这条扇面网格的顶点色承担。
+            val radiusM = SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.995f
+            val model =
+                createSunDiskMeshModel(
                     direction = normalized,
-                    halfAngleDegrees = halfAngleDeg.coerceAtLeast(0.01f),
-                    // 顶点色恒白：明暗由材质基色承担，太阳落山不重建网格
+                    halfAngleDeg = halfAngleDeg.coerceAtLeast(0.01f),
+                    radiusM = radiusM,
                     red = 1f,
                     green = 1f,
                     blue = 1f,
-                    kind = SkyBodyKind.STAR,
-                    label = "sun-disk",
                 )
-            val radiusM = SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.995f
-            val model = createBodyImpostorMeshModel(listOf(body), radiusM)
             val existing = sunDiskMesh
             if (existing == null) {
                 val mesh =
@@ -6126,11 +6519,30 @@ class PortholeSpace(
                         .getOrNull()
                         ?: return false
                 state.skyAnchor.addChild(dome.entity)
+                // 地表档：太阳盘同样必须在地形之外，否则会被画到地面以上（BUG-0217 同一处设计）
+                dome.setRadiusScale(skyLayerRadiusScale)
                 state.sunDisk = dome
+                // 一次性诊断行（V7 尾项 · T3 日盘取证）：2026-11-28 实测「实体在、画面一个像素都没有」，
+                // 而这条日志当时只有 ENU 方向与半角，判不出是**姿态落到地平线下**还是**尺寸亚像素**。
+                // 所以补三项：ENU→Stage 后的 Stage 方向（用来和 `surface world` 的 `forward=` 比夹角）、
+                // 四边形半径（米）、以及材质基色（亮度为 0 时它本身就是黑的，与几何无关）。
+                val stageDirection = rotation.rotate(normalized)
+                // 顶点数与"四边形整宽"：区分候选 C（几何退化）。四边形 = 圆面 × BODY_HALO_SCALE，
+                // 所以整宽约 `2 × atan(tan(半角) × 2.6)`；若这里读数与半角对不上，就是建模型时被跳过。
+                val quadHalfWidthDeg =
+                    Math.toDegrees(
+                        kotlin.math.atan(
+                            kotlin.math.tan(Math.toRadians(halfAngleDeg.toDouble())) * BODY_HALO_SCALE,
+                        ),
+                    )
                 Log.i(
                     TAG_PORTHOLE_SPACE,
-                    "PORTHOLE-SPACE: 地面太阳盘已装上 半角=${"%.2f".format(halfAngleDeg)}° " +
-                        "方向=(${"%.2f".format(normalized.x)},${"%.2f".format(normalized.y)},${"%.2f".format(normalized.z)})",
+                    "SUN-DISK: 已装上 半角=${"%.3f".format(halfAngleDeg)}° 半径=${"%.2f".format(radiusM)}m " +
+                        "顶点=${model.positions.size} 四边形=${"%.2f".format(quadHalfWidthDeg * 2)}° " +
+                        "ENU=(${"%.3f".format(normalized.x)},${"%.3f".format(normalized.y)},${"%.3f".format(normalized.z)}) " +
+                        "Stage=(${"%.3f".format(stageDirection.x)},${"%.3f".format(stageDirection.y)},${"%.3f".format(stageDirection.z)}) " +
+                        "仰角=${"%.2f".format(Math.toDegrees(kotlin.math.asin(stageDirection.y.coerceIn(-1f, 1f)).toDouble()))}° " +
+                        "基色=(${"%.3f".format(red)},${"%.3f".format(green)},${"%.3f".format(blue)})",
                 )
             } else {
                 // 换方向走原地重写网格（与恒星光斑同一条）：实体仍指向这个资源，无需重建
@@ -6151,10 +6563,28 @@ class PortholeSpace(
      * 隐藏地面天空太阳盘（离开 T3 贴地带 / 太阳落到地平线以下时调）。
      *
      * 只切可见性、不释放网格，与 [hideSkyDome] 同一条理由。
+     *
+     * ## 为什么这里要打"谁隐藏的"
+     *
+     * BUG-0216：T3 里这个实体的参数全对却一个像素都没有，而 `showSunDisk` 有**两个**调用方
+     * （`SurfaceWorldRig.applySky` 与 `PortholeEditorHost` 的舱内 T3 路径）。只打"已装上"
+     * 分不清"装上了又被同帧另一个所有者关掉"。所以只在**真的翻成隐藏**时打一行并附调用栈，
+     * 且前 3 次之后不再附栈（若真出现两个所有者逐帧互抢，日志量会爆）。
      */
     fun hideSunDisk() {
-        sharedWorld?.sunDisk?.setVisible(false)
+        val dome = sharedWorld?.sunDisk ?: return
+        if (!dome.isVisible) return
+        hideSunDiskLogCount++
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "SUN-DISK: 被隐藏（第 $hideSunDiskLogCount 次）",
+            if (hideSunDiskLogCount <= SUN_DISK_HIDE_STACK_TRACE_COUNT) Throwable("谁隐藏了太阳盘") else null,
+        )
+        dome.setVisible(false)
     }
+
+    /** `hideSunDisk` 的累计次数（只用于节流"是否附调用栈"，见该函数注释）。 */
+    private var hideSunDiskLogCount: Int = 0
 
     /** 当前是否有天体由 T3 地形接管（`true` = 贴地带内，巡航眩光应让位给地面太阳盘）。 */
     fun isTerrainActive(): Boolean = terrainOwnedBodyLabel != null
@@ -6210,11 +6640,51 @@ class PortholeSpace(
     }
 
     /**
+     * 天穹实体的调试读数（`surface world` 末尾追加）。
+     *
+     * 为什么单独一条：`windowOwnershipProbe()` 只回答"应用层认为它可见吗"，
+     * 而"零像素"的三种常见形态（实体被剔除 / 缩放到 0 / 父层级丢了）在那一行里
+     * 都看不出来。2026-11-28 排查"天穹=开 但 dome on/off 差 0.00"时补的。
+     *
+     * @return 一行读数；没有穹顶时返回 `穹顶=未建`
+     */
+    fun skyDomeDebugLine(): String {
+        val dome = sharedWorld?.dome ?: return "穹顶=未建"
+        return "穹顶[${dome.describeDebug()} 层缩放=${"%.3f".format(skyLayerRadiusScale)}" +
+            " 天球=${"%.1f".format(skyRadiusM)}m]"
+    }
+
+    /**
      * 退出 **T2 曲壳带**：隐藏窗面四边形（保留贴图与材质，下一次进带不用重建）。
      *
      * 贴图不在这里关：它只占几十 KB，而反复 `TextureResource.create` 会把渲染池
      * 切成碎片（KB C30）。真正的释放统一在 [dispose]。
      */
+    /**
+     * T2 窗面这一帧的**覆盖度**（0 = 完全看不见，1 = 不透明地盖满整窗）。
+     *
+     * ## 谁读它（起飞侧的层交接）
+     *
+     * `PortholeEditorHost.advanceTerrainBand` 在"视距门刚关"的那几帧会拿它当
+     * **新层就位**的判据：只有窗面盖满了才允许把地形收掉（KSP / Cesium 的
+     * "旧层等新层淡入完再退"，`changes/2026-11-30-ground-draw-ceiling-100km.md` §7）。
+     * 在它到 1 之前，星空 + 地形的背板必须留着，否则那一帧是"两层都不满"——肉眼就是闪一下。
+     *
+     * ## 为什么它等于 CPU 斜坡的 alpha
+     *
+     * - CPU 四边形：`Slot.setOpacity` 就是这条斜坡，alpha 即真实不透明度；
+     * - GPU 窗面：平台拿不到可变 alpha（KB 06 §4.0.4.2），但那条路在画时会把斜坡
+     *   `snapTo(1)`（见 `surfaceViewFade` 的注释）—— 所以"GPU 在画"自然表现为 1；
+     * - 贴图还没建好（首帧光栅 800–919 ms）：`cpuQuadDrawn` 为假 ⇒ 目标 0 ⇒ 读到 0，
+     *   上层因此继续留地形。这正是我们要的：**没内容时不退旧层**。
+     *
+     * @return 0..1；窗面未激活时为 0
+     */
+    fun surfaceViewCoverage(): Float {
+        if (!surfaceViewActive) return 0f
+        return surfaceViewFade.alpha
+    }
+
     fun hideSurfaceView() {
         // 只认**是否在画**，不认"实体还在不在"：窗面实体是刻意留着复用的（见下方注释），
         // 用 `rig.surface != null` 当"还在显示"的判据会让带外的每一次调用都走完整段清理
@@ -6268,7 +6738,7 @@ class PortholeSpace(
         if (skyRigs.any { it.surface != null || it.shaderSurface != null }) return true
         val state = sharedWorld ?: return false
         return state.dome != null || state.cloudDome != null ||
-            state.cloudPuffs != null || state.sunDisk != null
+            state.cloudPuffs != null || state.airDome != null || state.sunDisk != null
     }
 
     /**
@@ -6333,6 +6803,12 @@ class PortholeSpace(
             }
             cloudPuffMesh = null
             state.cloudPuffs = null
+            state.airDome?.let {
+                releaseDome(state, it, airDomeMesh, "空气透视层网格（拆场）")
+                skyPieces++
+            }
+            airDomeMesh = null
+            state.airDome = null
             state.sunDisk?.let {
                 releaseDome(state, it, sunDiskMesh, "地面太阳盘网格（拆场）")
                 skyPieces++
@@ -6795,10 +7271,15 @@ class PortholeSpace(
             return
         }
         val previous = currentBodyDiscTexture
-        // 抛异常时由 refresher 关掉 texture 并记日志：这里不做 runCatching
-        material.setBaseColorTexture(texture)
+        // 抛异常时由 refresher 关掉 texture 并记日志：这里不做 runCatching。
+        // 守卫只为"这张图在排队期间已被关掉"这一种情况兜底（见 `TextureBinding`）。
+        if (!com.spacetraveler.platform.TextureBinding.bindBaseColor(material, texture, "地球圆面图集")) {
+            if (texture !== previous) runCatching { texture.close() }
+            return
+        }
         currentBodyDiscTexture = texture
-        previous?.let { runCatching { it.close() } }
+        // 旧图集上一帧也交给过材质，队列里可能还有一次异步写入 ⇒ 延迟退役
+        if (previous !== texture) com.spacetraveler.platform.TextureBinding.retire(previous, "圆面图集退役")
         earthDiscRefresher?.noteApplied(view, cloud)
         Log.i(
             TAG_PORTHOLE_SPACE,
@@ -8750,7 +9231,7 @@ class PortholeSpace(
                             UnlitMaterial.create(SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending())
                                 .apply {
                                     setBaseColor(Color4.WHITE)
-                                    setBaseColorTexture(sharedBodyImpostorTexture())
+                                    bindGuarded(sharedBodyImpostorTexture(), "加法天体实体")
                                     setCullingMode(MaterialCullingMode.NONE)
                                     setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
                                     setDepthTest(true)
@@ -9055,7 +9536,7 @@ class PortholeSpace(
                     UnlitMaterial.create(presentation.style.blending.toSdkBlending())
                         .apply {
                             setBaseColor(Color4.WHITE)
-                            setBaseColorTexture(discTexture)
+                            bindGuarded(discTexture, "系统天体圆面")
                             setCullingMode(MaterialCullingMode.NONE)
                             setDepthWrite(presentation.style.depthWrite)
                             setDepthTest(true)
@@ -9156,8 +9637,8 @@ class PortholeSpace(
         earthDiscUploadExecutor.shutdown()
         earthDiscUploadHandler.removeCallbacksAndMessages(null)
         currentBodyDiscTexture?.let { texture ->
-            runCatching { texture.close() }
-                .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 释放地球圆面图集失败 -> ${it.message}") }
+            // 这张图刚交给材质过（异步写入可能还在队列里）⇒ 延迟退役，别当场 close
+            com.spacetraveler.platform.TextureBinding.retire(texture, "圆面图集拆场")
         }
         currentBodyDiscTexture = null
         bodyImpostorMaterial = null
@@ -9187,6 +9668,10 @@ class PortholeSpace(
         atmosphereDomeMesh = null
         cloudDomeMesh?.let { closeQuietly(it, "地面天空云穹顶网格") }
         cloudDomeMesh = null
+        // GPU 云穹顶（SURF-13）：网格 / 材质 / 实体一起释放，否则每进出一次 Stage 漏一份
+        releaseGpuCloudDome()
+        // GPU 天空穹顶（SURF-13 / C2）：同上，两份额外的网格 / 材质
+        releaseGpuSkyDome()
         // 云团粒子层的网格以前**漏关**（2026-11-25 审计）：拆舞台时只关了天穹 / 云穹 / 太阳盘，
         // 这一份每进出一次 Stage 就漏一张。与上面三个同生同死的资源，必须一起关。
         cloudPuffMesh?.let { closeQuietly(it, "云团粒子层网格") }
@@ -9487,7 +9972,7 @@ class PortholeSpace(
                                 } else {
                                     setBaseColor(Color4.WHITE)
                                     // 横向软边、纵向均匀的条带：光条才不会缩成一个亮点
-                                    setBaseColorTexture(sharedStarDustStreakTexture())
+                                    bindGuarded(sharedStarDustStreakTexture(), "星尘拖尾")
                                 }
                                 setCullingMode(MaterialCullingMode.NONE)
                                 // 不写深度：尘埃之间靠加法叠加，不互相遮挡
@@ -9719,7 +10204,7 @@ class PortholeSpace(
                                     )
                                     .apply {
                                         setBaseColor(Color4.WHITE)
-                                        setBaseColorTexture(sharedStarGlareTexture())
+                                        bindGuarded(sharedStarGlareTexture(), "星点晕圈")
                                         setCullingMode(MaterialCullingMode.NONE)
                                         // 晕圈不能写深度，否则会挡掉后面更暗的星
                                         setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
@@ -9800,7 +10285,7 @@ class PortholeSpace(
                                     .apply {
                                         setBaseColor(Color4.WHITE)
                                         // 形态图集：旋涡 / 椭圆 / 环 / 颗粒由星表的形态决定（见 DeepSkyAppearance）
-                                        setBaseColorTexture(deepSkyAtlasProvider())
+                                        bindGuarded(deepSkyAtlasProvider(), "深空形态图集")
                                         setCullingMode(MaterialCullingMode.NONE)
                                         setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
                                         setDepthTest(true)
@@ -9886,7 +10371,7 @@ class PortholeSpace(
                                     .apply {
                                         setBaseColor(Color4.WHITE)
                                         // 与深空层共用一张形态图集：旋涡 / 椭圆由星系自己的形态决定
-                                        setBaseColorTexture(deepSkyAtlasProvider())
+                                        bindGuarded(deepSkyAtlasProvider(), "虚空星系")
                                         setCullingMode(MaterialCullingMode.NONE)
                                         setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
                                         setDepthTest(true)

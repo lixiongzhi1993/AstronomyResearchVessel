@@ -587,6 +587,121 @@ uniform」，实做改成 **「CPU double 取整得到整数格号 + 格内小�
 
 ---
 
+### 6.6.3 T4 已落地：照片细节贴图层（2026-11-29，`模拟器已验证`）
+
+**动机**：F2 的程序化细节在近景读成「豹纹」。根因不是带宽、也不是分支没进，而是
+**标量值噪声在格心处偏导恒为 0**（三线性插值），多八度叠加后每个格子是一块
+「中心平、边缘陡」的各向同性圆斑；振幅摊到像素上只有 ≤1 级 / 255，既不像土也不像岩。
+调幅度只能得到更软或更硬的斑，不改变形态 ⇒ 引入照片层承担 1–15 cm 颗粒，程序化噪声只留低频。
+实测见 [`plans/2026-11-29-terrain-nearfield-contrast.md`](../plans/2026-11-29-terrain-nearfield-contrast.md)。
+
+**资产（T4 当时）**：ambientCG `Gravel022`（CC0 1.0，物理边长 **1.5 m**）→ `tools/asset/make-ground-detail.py`
+→ `assets/ground/detail_albedo_512.png`（灰度、均值 **0.1979** 线性空间）+ `detail_normal_512.png`
+（OpenGL 约定，线性编码）。来源与许可见同目录 `SOURCE.md`。
+
+> **2026-11-29 起资产已换**：`Gravel022` 在 ambientCG 元数据里是 `PBRProcedural`（扫描件被重新拼贴），
+> 近景读成"浮着的石子"而不是土。现行资产是 `Ground103`（真摄影测量，**3.0 m**），
+> 并且多了一层宏观变异 —— 见下一节 §6.6.4。本节保留为 T4 的落地记录。
+
+**取样框架**（[`DetailTextureFrame`](../../app/src/main/java/com/spacetraveler/surface/gpu/DetailTextureFrame.kt)）：
+
+| 量 | 值 | 变不变 |
+| --- | --- | --- |
+| 轴 `east` / `north` | 落地点局部切平面（`reference × up`、`up × east`），与 `HorizonMapFrame` 同规则 | 落地算一次，之后不变 |
+| 偏置 | `fract(dot(块锚点, 轴) / 1.5)`，逐块 | 每块不同 |
+| 片元 UV | `dot(块内相对坐标, 轴 / 1.5) + 偏置` | 跨块连续 |
+
+**两条否定项**（下次别重新讨论）：
+
+- 轴**不能**写死在 `.usda`：块内坐标的轴就是天体轴，写死成 `(1,0,0)` / `(0,0,1)` 时，
+  天体 ±X / ±Z 附近 `dot(位置, 轴)` 沿地表方向导数为 0 ⇒ 贴图拉成无限长条纹。
+- 轴**不能**跟着地平线图：那张图的 UV 相对图中心、每 512 m 重烘一次，重烘会让偏置跳
+  `512/1.5 ≈ 341` 格 ⇒ 整片地面重新掷一次；固定框架走 5 km 的投影拉伸仅 `5/6371 ≈ 0.08%`。
+
+**着色**（`terrainChunk.glsl`）：只贡献**相对起伏**、不改天体底色相 ——
+`texRel = clamp(texLum / max(detailTexMean, 0.02), 0.30, 2.20)`、
+`albedo *= mix(1.0, texRel, texWeight × 1.0)`；切线法线 `nTex = texNormal × 2 − 1`
+经 `tcTerrainTangent` 组装后与几何法线 `mix`。`texWeight = clamp(detailTexMix) × texFade × detailFade`，
+10 m 起淡、160 m 淡完；`≤ 0.002` 直接跳过（权重 0 逐位等于旧帧）。
+贴图必须 `mipmapMode = GENERATE_ALL`：2.9 mm/纹素，10 m 处一个纹素 0.33 px，无 mip 就是满屏摩尔纹。
+
+**端口**：31 `detailTexMix` / 32 `detailTexAlbedo`（`color3f`，连 `DetailAlbedo.outputs:out`）/
+33 `detailTexNormal`（`color3f`）/ 34 `detailTexMean`（float，运行期写 0.1979）/ 35 `colorOut`。
+两个 `ND_image_color3` 的 `uaddressmode` / `vaddressmode` **必须 `periodic`**（`wrap` 编译器不认，静默回退）。
+贴图 `file` 由 `material.setParameter("DetailAlbedo_file", textureResource)` 运行期绑定（KB 06 §4.0.10）。
+
+**A/B 开关**：`surface texture <0–1>|on|off|status` → `DebugSwitches.terrainDetailTextureMix`，
+只重写全部槽位的 `Default_31`，下一帧生效。
+
+**验收（本轮实测）**：
+
+| 判据 | 结果 | 档位 |
+| --- | --- | --- |
+| 36 端口打包 | `editor-asset.bundle` **1 706 490 B** | 模拟器已验证 |
+| 同机位 A/B（`surface texture 1` vs `0`，`cloud freeze on`） | 逐像素均差 **3.24**、最大 **31**、`>8` 级 **8.93%**，天空带 **0.00** | 模拟器已验证 |
+| 近景高频 | 3×3 拉普拉斯能量 `0.234 → 1.399`（**+498.7%**）；5×5 局部 σ `0.183 → 1.639`（**+794.0%**） | 模拟器已验证 |
+| 全幅明暗不偏 | 均值 **+0.45 级**（阈值 ±8） | 模拟器已验证 |
+| JVM 锁 | `TerrainDetailTextureShaderTest`（乘法归一 / 零权重早退 / OpenGL 解码 / `periodic` / 均值一致）+ `DetailTextureFrameTest`（跨块同 UV / `[0,1)` / 正交 / 确定性） | 模拟器已验证（纯函数） |
+
+**没做的**：人眼观感判读、真机帧成本（+2 采样/片元）、陡壁三平面投影、火星/冰原组合实测。
+
+---
+
+### 6.6.4 T5 已落地：真摄影测量底图 + 两尺度宏观变异（2026-11-29，`模拟器已验证`）
+
+**为什么换图**：T4 的 `Gravel022` 在 ambientCG 元数据里标成 `PBRProcedural` —— 它是一张**扫描件被重新拼贴**
+出来的程序化图（石子逐颗散布），原始土体的连贯起伏与灌缝被抹掉了。近景读感因此是"地上浮着一层石子"，
+而不是"一片被压实过的土"。候选里唯一**真摄影测量**（`PBRPhotogrammetry`）的同族土体是
+`Ground103`，见 [`plans/2026-11-29-terrain-texture-candidates.md`](../plans/2026-11-29-terrain-texture-candidates.md)
+（六张对比图 + 五种生成方法的取舍表）。
+
+**资产**：ambientCG `Ground103`（CC0 1.0，物理边长 **3.0 m**）→ 同一支 `make-ground-detail.py`
+（`--contrast 1.7` 把 sRGB 标准差从 `0.0623` 抬到 `0.0919`，免得把"换图"和"变淡"混在一起）
+→ `detail_albedo_512.png`（线性均值 **0.1483** / sRGB 0.4213）+ `detail_normal_512.png`。
+三处常量（`TILE_M` / `MEAN_LUMINANCE` / 节点图里 `TexEastDot` 的兜底值）必须与 `detail.txt` 的读数一致，
+由 `TerrainDetailTextureShaderTest` 卡住。
+
+**宏观变异（为什么要第二层）**：3.0 m 的图铺到 30 m 外就是一张规则网格 —— 每 3 m 出现同一块石子，
+人眼立刻读成"贴图重复"。做法与 UE 的 Landscape macro variation 同源：**同一张反照率图**在 3.7× 尺度上再采一次，
+只用它的亮度调制相对起伏：
+
+    macroRel = clamp(macroLum / detailTexMean, 0.60, 1.70)
+    albedo  *= mix(1.0, macroRel, macroWeight)
+    macroWeight = texWeight × clamp(detailMacroStrength)
+
+| 量 | 值 | 为什么是它 |
+| --- | --- | --- |
+| 宏观边长 | `MACRO_TILE_M = 11.1 m`（= 3.7 × 3.0） | 不能取整数倍：整数倍会让两层颗粒对齐，读成"同一张图放大了" |
+| 夹取范围 | `0.60–1.70` | 比细节层的 `0.30–2.20` 紧：宏观层的职责是"这片土深浅略不同"，放开会变成大块斑驳，比规则网格更假 |
+| 强度 | `MACRO_STRENGTH = 0.55` | 0 = 逐位回退到只有细节层；`surface macro <0–1>` 同机位扫 |
+| 是否另占资产 | **否** | 绑的是同一个 `TextureResource`（`DetailMacro_file`），只多一次采样 |
+
+**跨块连续性**：节点图里宏观轴 = 细节轴 × `0.27027`（`TexMacroScaleU/V` 接的是**未加偏置**的 `TexEastDot`），
+偏置由 Kotlin 逐块写成 `fract(dot(块锚点, 轴) / 11.1)`（`TexMacroU_in2` / `TexMacroV_in2`）。
+用 `3.0 m` 去算宏观偏置会差出非整数格 ⇒ 块边界上出现**直线接缝**。
+
+**端口**：35 `detailMacroAlbedo`（`color3f`，连 `DetailMacro.outputs:out`）/ 36 `detailMacroStrength`（float）/
+37 `colorOut`。形参与 `.usda` 端口由 `TerrainChunkShaderParamsTest` 逐位锁住。
+
+**A/B 开关**：`surface macro <0–1>|on|off|status` → `DebugSwitches.terrainMacroStrength`，
+只重写全部槽位的 `Default_36`，下一帧生效（同 `surface texture` 的理由：贴图与 UV 不动）。
+
+**验收（本轮实测，地球落地 45° 太阳，同机位）**：
+
+| 判据 | 结果 | 档位 |
+| --- | --- | --- |
+| 打包 | `editor-asset.bundle` **1 713 886 B**，`parameterinfo` 里 `DetailMacro_file` / `TexMacroScaleU_in2=0.27027` / `TexMacroU_in2` / `Default_36` 全部就位 | 模拟器已验证 |
+| 漂移基线（macro 都为 0 的两次连拍） | 逐像素均差 **0.00**、`>2` 级 **0.0%** ⇒ 本轮 A/B 不含云漂移 | 模拟器已验证 |
+| macro 0 vs 0.55 | 地面带均差 **6.85** 级、相对亮度中位 **3.45%**、64 px 块均差 2.57 | 模拟器已验证 |
+| macro 0 vs 1.00 | 均差 **12.35** 级、相对亮度中位 **6.25%** ⇒ 随强度单调，不是噪声 | 模拟器已验证 |
+| 全幅明暗不偏 | 均值 **+0.61%**（宏观层是乘性归一化，不应整体提亮） | 模拟器已验证 |
+| JVM 锁 | `TerrainDetailTextureShaderTest`（乘法归一 / 权重随细节层淡出 / 强度 0 早退 / 夹取范围 / 宏观边长非整数倍 / 强度默认值两处一致）+ `TerrainChunkShaderParamsTest`（37 端口） | 模拟器已验证（纯函数） |
+
+**没做的**：人眼观感判读（近景是否真读成土、远景 30 m 外网格是否真的消失）；
+真机帧成本（+1 次采样/片元）；第二套土/岩材质（B2，`nearfield` 计划里仍挂着）。
+
+---
+
 ## 6.7 切片 G：删掉窗面四边形 + 补"视距 ≥ 地平线"判据（R-T3-1 的落地）
 
 **目标**：产品路径里不再出现"曲壳带窗面"；并且**只有在视距够得到地平线时才允许进 T3**，
@@ -717,10 +832,15 @@ R_ground = StageFromENU ∘ ENUFromBody ∘ BodyFromSky
 
 | 距离档 | 特征 | 实现 |
 | --- | --- | --- |
-| 脚下 0–5 m | 厘米级特征（0.42 m 碎石 / 0.12 m 土块 / 0.035 m 草叶），毫米级振幅 | 片元锚点相对坐标（B）+ 真足迹（A） |
-| 5 m–763 m | 米级到几十米级（石块 / 草丛 / 坡面） | 真几何顶点（L19/L17/L15）+ 片元细节 |
+| 脚下 0–5 m | 厘米级特征（照片土体 3.0 m 平铺 + 11.1 m 宏观层 + 0.42 m 碎石 / 0.12 m 土块 / 0.035 m 草叶），毫米级振幅 | **照片细节贴图（T5，§6.6.4）** + 片元锚点相对坐标（B）+ 真足迹（A） |
+| 5 m–763 m | 米级到几十米级（石块 / 草丛 / 坡面） | 真几何顶点（L19/L17/L15）+ 片元细节（照片层 160 m 内淡出） |
 | 763 m–10.7 km | 百米级（冲沟 / 谷地），随距离放粗糙 | 压缩远带 + 顶点色雾收边 |
 | 地平线外 | 大气色 | 距离雾（`SurfaceColorizer`），平台无雾 |
+
+**反例（2026-11-29 记）**：只用程序化值噪声承担近景颗粒时，画面读成「豹纹」——
+标量值噪声在格心偏导恒为 0，多八度叠加即各向同性圆斑，且振幅摊到像素 ≤1 级 / 255。
+判据：近景带 3×3 拉普拉斯能量与 5×5 局部 σ 必须显著高于「只有程序化噪声」的基线。
+现在的承担者是照片细节层（§6.6.3），程序化噪声只留低频。
 
 **"毫米级"分两种，代价不同（必须写进验收，否则会做出 1 m² 百万顶点的灾难）**：
 

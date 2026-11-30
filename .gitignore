@@ -147,3 +147,16 @@ docs/example/
 # `tools/**` 下一次性分析脚本（.tmp-xxx.py）：结论进 docs/ 与 SOURCE.md，脚本不入库。
 # 与上面 `/.tmp-*`（只锚定仓库根）分开：这条覆盖子目录。
 /tools/**/.tmp-*.py
+
+# ---------------------------------------------------------------------------
+# 天体研发 worktree（2026-11-30）
+# `labs/celestial-lab` 是 `lab/celestial-lab` 分支的第二个工作树（git worktree），
+# 与主分支共享同一个 .git 对象库 —— 它不是待入库内容，主分支只负责集成它的成果。
+# 判据：`git check-ignore -v labs/celestial-lab/README.md` 必须命中。
+# ---------------------------------------------------------------------------
+/labs/
+
+# 根目录下的一次性补丁 / 采样脚本（与 /.tmp-* 同类：结论进 docs，脚本本身不入库）
+/tmp_*.py
+/tmp_*.ps1
+/tools/tripo3d/_scratch_*.py

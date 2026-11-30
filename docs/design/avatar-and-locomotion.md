@@ -48,6 +48,19 @@
 **真实房间边界**：身体走**不移动世界**（与 VRChat 一致——VRChat 的房间尺度移动就是被墙限制的）。
 要走远只能用摇杆。这条要写进帮助页，否则玩家会以为"走不动 = 坏了"。
 
+**平台护界（safeGuard）——出舱态"保持全景"的硬约束**（`模拟器已验证`，2026-11-27）：
+
+| 事实 | 证据 |
+| --- | --- |
+| 头部**物理**位置越出安全区 ⇒ PICO OS 打开透视合成，应用画的东西被整体丢弃 | `SPR-SeeThroughRenderManager`：`needsPass=true, clearTexture=true, safeGuardOutOfBoundary=true`（头部物理前移 4 m）；移回原位变回 `safeGuardOutOfBoundary=false` |
+| 应用**无法**关闭它 | `safeGuardEnabled` 是系统态；本项目 Stage 一直是 `StageStyle.Full`，没有对应 API |
+| 结论 | **出舱态的"移动"必须是世界平移**（世界动、人不动），物理位置永远留在安全区；物理身体走只用于房间尺度 0–2 m |
+
+因此"出舱后取消全景边界"的准确口径是：**取消应用侧的"离房间中心太远"拒绝**（`HoloportInput.enforceRoomCenterLimit = false`），
+并把所有远距离移动交给摇杆走 / 世界平移；**不是**去关平台的护界（做不到）。
+验收判据：世界累计平移持续增大，而 `safeGuardOutOfBoundary` 始终 `false`、画面仍是天空 + 地形。
+取证通道见 [`changes/2026-11-27-egress-panorama-kept-and-forensic-view.md`](../changes/2026-11-27-egress-panorama-kept-and-forensic-view.md)。
+
 ### 2.2 身体走（物理）
 
 | 项 | 做法 | 参数 |

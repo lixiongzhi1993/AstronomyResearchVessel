@@ -1218,22 +1218,29 @@ vec3 psApplyLimbHaze(vec3 color, float haze, vec3 direction, vec3 sunDir, vec3 h
 const float PS_CLOUD_SHELL_GAP_MIN_PX = 2.0;   // 补层（2 km / 9 km）开始出现：与主层的视差
 const float PS_CLOUD_SHELL_GAP_FULL_PX = 6.0;  // 补层满权重处（像素）
 const float PS_CLOUD_SHADOW_STRENGTH = 0.34;   // 云影压暗地表的比例（0 = 无影，1 = 全黑）
-// 云影用的云量系数：最低那层（2 km）只覆盖一部分天，与球壳版 `coverage * 0.80` 同值。
-const float PS_CLOUD_SHADOW_COVERAGE = 0.80;
+// 2026-11-28 起云影不再单独乘云量系数（`PS_CLOUD_SHADOW_COVERAGE` 已删）：
+// 它改成与云自阴影同一条太阳方向光程，用与可见云**相同的 `coverage`**，影子才对得上画出来的云。
 
 // ─── 体积云 ───────────────────────────────────────────────────────────────
 // 与 `CloudField` 的 `VOLUME_* / EXTINCTION_PER_M / MARCH_MAX_LENGTH_M / LIGHT_STEP_M`
 // 逐个同值（`CloudFieldParityTest` 锁）。步数另锁 `GpuCloudMarch.STEPS_FULL` / `LIGHT_STEPS_FULL`。
-const float PS_CLOUD_VOLUME_BASE_M = 2000.0;            // 云带下沿（米，相对平均半径）
-const float PS_CLOUD_VOLUME_TOP_M = 13000.0;            // 云带上沿（米）
-const float PS_CLOUD_VOLUME_LOBE_HALF_WIDTH_M = 1200.0; // 单层高斯半宽（米）
-const float PS_CLOUD_VOLUME_EDGE_RAMP_M = 600.0;        // 上下沿软起落厚度（米）
+//
+// 前四个是**地球档**：V1（2026-11-27）起云带的上下沿与剖面尺度由端口 `cloudDeck` /
+// `cloudDeckEdge` 逐天体写入（火星 15–25 km、金星 45–70 km 以前全被画在 2–13 km）。
+// 常量本身保留：它们是 `CloudDeck.EARTH` 的镜像值，也是单测的对照基准。
+const float PS_CLOUD_VOLUME_BASE_M = 2000.0;            // 云带下沿（米，相对平均半径）＝地球档
+const float PS_CLOUD_VOLUME_TOP_M = 13000.0;            // 云带上沿（米）＝地球档
+const float PS_CLOUD_VOLUME_LOBE_HALF_WIDTH_M = 1200.0; // 单层高斯半宽（米）＝地球档
+const float PS_CLOUD_VOLUME_EDGE_RAMP_M = 600.0;        // 上下沿软起落厚度（米）＝地球档
 const float PS_CLOUD_EXTINCTION_PER_M = 0.0005;         // 消光系数（1/米）= 1/2000
 const float PS_CLOUD_MARCH_MAX_LENGTH_M = 120000.0;     // 单次步进的最大视线长度（米）
 const float PS_CLOUD_LIGHT_STEP_M = 1200.0;             // 自阴影步长（米）
 const float PS_CLOUD_MAX_STEP_ALPHA = 0.35;             // 单步不透明度上限
 const float PS_CLOUD_MIN_TRANSMITTANCE = 0.01;          // 低于它提前结束
-const float PS_CLOUD_BASE_BRIGHTNESS = 0.45;            // 背光侧 / 顶光的亮度下限
+// V1（2026-11-27）：旧式受光 `(0.30 + 0.70·T) · mix(0.45, 1.0, facing)` 已换成
+// `psCloudLight`（多散射 + 高度环境光 + 归一化相位）。这个常量不再参与计算，
+// 保留只为与 `GpuCloudMarch.CLOUD_BASE_BRIGHTNESS` 的镜像锁（`CloudFieldParityTest`）。
+const float PS_CLOUD_BASE_BRIGHTNESS = 0.45;            // 旧式顶光亮度下限（不再使用）
 const int PS_CLOUD_MARCH_STEPS = 16;                    // = `GpuCloudMarch.STEPS_FULL`
 
 /**
@@ -1292,13 +1299,82 @@ const float PS_CLOUD_LATITUDE_TWOFOLD = -0.08;
 const float PS_CLOUD_LATITUDE_GAIN_MIN = 0.60;
 const float PS_CLOUD_LATITUDE_GAIN_MAX = 1.40;
 
-// 壳高度（米，相对平均半径）：下标即壳序号，与 `CloudField.SHELL_ALTITUDES_M` 一致。
-float psCloudShellAltitude(int shell)
+// ─── W1 形状核（2026-11-27，与 `CloudField` 的 TOWER_* / WORLEY_* 同值）──────
+// 方法出处：`github.com/jjcm/petalwake` `src/world/clouds.js`（MIT）的"反相 worley +
+// 每格塔高"结构；常量按本项目云带重新标定（见 `CloudField` 各常量的注释）。
+/** 云塔高度噪声的格尺度（米）：一格 3.4 km。 */
+const float PS_CLOUD_TOWER_CELL_M = 3400.0;
+/** 塔高下限占云带厚度的比例：0.24 × (13−2) km + 2 km ≈ 4.6 km（地球档）。 */
+const float PS_CLOUD_TOWER_TOP_SHARE_MIN = 0.24;
+/** 反相 worley 在云团遮罩里的权重（0 = 旧的值噪声，1 = 纯 worley）。 */
+const float PS_CLOUD_WORLEY_WEIGHT = 0.32;
+/** worley 遮罩的下 / 上阈值：与值噪声那对不同（两者分布均值不同）。 */
+const float PS_CLOUD_WORLEY_LOW = 0.16;
+const float PS_CLOUD_WORLEY_HIGH = 0.58;
+
+// ─── W2 受光模型（与 `CloudField.cloudLight` 逐项一致）──────────────────────
+/** 多散射下限：厚处按 `0.62 × T^0.22` 衰减，而不是直接归零。 */
+const float PS_CLOUD_MULTI_SCATTER_FLOOR = 0.62;
+/** 多散射衰减指数。 */
+const float PS_CLOUD_MULTI_SCATTER_DECAY = 0.22;
+/** 前向 / 后向 HG 的 g。 */
+const float PS_CLOUD_HG_G_FORWARD = 0.80;
+const float PS_CLOUD_HG_G_BACK = -0.30;
+/** 三叶相位的基准与两叶权重。 */
+const float PS_CLOUD_PHASE_BASE = 0.74;
+const float PS_CLOUD_PHASE_FORWARD = 2.30;
+const float PS_CLOUD_PHASE_BACK = 0.50;
+/** 相位归一化基准（mu = 0 处的相位值）：输出是线性色、没有 bloom，必须归一到 1 附近。 */
+const float PS_CLOUD_PHASE_REFERENCE = 0.79;
+/** 相位夹取区间：上限 1.35 而不是 Petalwake 的 9（没有后处理兜底）。 */
+const float PS_CLOUD_PHASE_MIN = 0.75;
+const float PS_CLOUD_PHASE_MAX = 1.35;
+/** 环境光：云底 / 云顶相对亮度，以及云底的蓝通道偏置。 */
+const float PS_CLOUD_AMBIENT_BOTTOM = 0.55;
+const float PS_CLOUD_AMBIENT_TOP = 1.00;
+const float PS_CLOUD_AMBIENT_BLUE_BIAS = 0.18;
+/** 太阳项 / 环境项在最终系数里的份额（相加为 1）。 */
+const float PS_CLOUD_LIGHT_SUN_SHARE = 0.62;
+const float PS_CLOUD_LIGHT_AMB_SHARE = 0.38;
+
+// ─── W7 天空光学（与 `SkyOptics` 同值）────────────────────────────────────
+/** 全阴时天空的最大压暗比例（只算天空 / 环境光那一半）。 */
+const float PS_SKY_OVERCAST_DIMMING = 0.26;
+/** 全阴时的最大去饱和混比。 */
+const float PS_SKY_OVERCAST_GRAY_MIX = 0.38;
+/** 云量 → 压暗指数的幂：云越满，边际效果越陡。 */
+const float PS_SKY_OVERCAST_DIMMING_EXPONENT = 1.4;
+/** 多次散射补偿的最大增益（1 之上再加多少）。 */
+const float PS_SKY_MULTIPLE_SCATTER_GAIN = 0.12;
+/** 最小仰角正弦（约 1.7°）与 airMass 上限（33 ≈ 87.7°）：平面平行大气的常用夹取。 */
+const float PS_SKY_OZONE_MIN_SIN = 0.03;
+const float PS_SKY_OZONE_MAX_AIR_MASS = 33.0;
+
+/**
+ * 四层云壳在地球云带内的相对位置：`0 / 4/11 / 7/11 / 1`（`CloudDeck.SHELL_SHARES`）。
+ *
+ * 换天体时只换上下沿、保留这四个相对位置（地球档反解出来的比例），
+ * 于是地球 2 / 6 / 9 / 13 km 逐值不变。
+ */
+float psCloudShellShare(int shell)
 {
-    if (shell == 0) return 2000.0;
-    if (shell == 1) return 6000.0;
-    if (shell == 2) return 9000.0;
-    return 13000.0;
+    if (shell == 0) return 0.0;
+    if (shell == 1) return 4.0 / 11.0;
+    if (shell == 2) return 7.0 / 11.0;
+    return 1.0;
+}
+
+/**
+ * 壳高度（米，相对平均半径）：`下沿 + 份额 × 厚度`（`CloudDeck.altitudesM`）。
+ *
+ * V1（2026-11-27）：不再返回地球常数 —— 云带由端口给，火星 / 金星的云才落在正确高度。
+ *
+ * @param deck `(下沿米, 上沿米, 高斯半宽米)`：端口 `cloudDeck`
+ * @param shell 壳序号 0..3（低云 / 主积云 / 中高云 / 卷云）
+ */
+float psCloudShellAltitude(vec3 deck, int shell)
+{
+    return deck.x + psCloudShellShare(shell) * max(deck.y - deck.x, 0.0);
 }
 
 // 各壳不透明度上限：低层厚、卷云薄。与 `CloudField.SHELL_ALPHA_MAX` 一致。
@@ -1466,17 +1542,101 @@ float psCloudEnvelope(vec3 warped, float radiusM, float footprintM, uvec2 seed)
 }
 
 /**
+ * 晶格哈希的**原始 64 位**版本（`psHash3` 会把它压成 53 位浮点，取不出三个 8 位抖动分量）。
+ *
+ * 混淆步骤与 `psHash3` 逐行相同，只是不除以 2⁵³ —— 所以 worley 的特征点抖动
+ * 与值噪声用的是同一套晶格哈希，换 `CloudField` 的哈希时两边一起变。
+ */
+uvec2 psCellHash64(ivec3 cell, uvec2 seed)
+{
+    uvec2 h = psMul32(seed, 0x27D4EB2Fu);
+    h = psXor64(h, psMul32(psSe64(cell.x), 0x9E3779B1u));
+    h = psXor64(h, psMul32(psSe64(cell.y), 0x85EBCA77u));
+    h = psXor64(h, psMul32(psSe64(cell.z), 0xC2B2AE3Du));
+    h = psMul32(psXor64(h, psShr(h, 33u)), 0x7FEB352Du);
+    h = psMul32(psXor64(h, psShr(h, 29u)), 0x846CA68Bu);
+    return psXor64(h, psShr(h, 32u));
+}
+
+/**
+ * 反相 worley（细胞）噪声：3×3×3 邻域里取最近特征点的距离，返回 `1 − sqrt(d²)`。
+ *
+ * 方法出处：`github.com/jjcm/petalwake` `src/world/clouds.js`（MIT）的
+ * "反相 worley + 每格塔高"结构（公开实现，按 `algorithm-provenance.mdc` 第 1 档就地实现）。
+ * 与 `CloudField.Sampler.worleyMask` 同一条公式：连续、单峰，用来把值噪声的低频云系
+ * 改成圆润的云块。两侧晶格哈希不同源（64 位 vs CPU 的 `ValueNoise3`），
+ * 所以云团位置不逐位相同 —— 形状统计与阈值一致即可（KB 06 §4.0.2）。
+ *
+ * @param samplePoint 已乘频率的采样坐标（格单位）
+ * @param seed 该壳的噪声种子
+ */
+float psCloudWorley(vec3 samplePoint, uvec2 seed)
+{
+    vec3 base = floor(samplePoint);
+    ivec3 latticeCell = ivec3(base);
+    vec3 fractional = samplePoint - base;
+    float nearest = 1e9;
+    for (int offsetZ = -1; offsetZ <= 1; offsetZ++)
+    {
+        for (int offsetY = -1; offsetY <= 1; offsetY++)
+        {
+            for (int offsetX = -1; offsetX <= 1; offsetX++)
+            {
+                ivec3 neighbor = latticeCell + ivec3(offsetX, offsetY, offsetZ);
+                // 一次 64 位哈希取三个 8 位分量当特征点抖动（比三次哈希便宜 2/3）。
+                uvec2 h = psCellHash64(neighbor, seed);
+                vec3 jitter = vec3(
+                    float(h.x & 0xFFu),
+                    float((h.x >> 8) & 0xFFu),
+                    float((h.y & 0xFFu))) / 255.0;
+                vec3 delta = vec3(float(offsetX), float(offsetY), float(offsetZ)) + jitter - fractional;
+                nearest = min(nearest, dot(delta, delta));
+            }
+        }
+    }
+    return clamp(1.0 - sqrt(nearest), 0.0, 1.0);
+}
+
+/**
  * 云团遮罩：**跨格连续**的三维值噪声阈值场（`CloudField.puffMask` 的同源实现）。
  *
  * 旧实现是"每格一个中心略偏、半径 0.60–0.95 的圆团"：半径大于半格宽 0.5，球面探进邻格，
  * 而邻格只用自己的哈希看不见它 ⇒ 格界面上遮罩从 1 硬跳到 0，云的轮廓变成被立方格
  * 裁掉的直线段（BUG-0156 根因 A）。值噪声在晶格点之间做 smootherstep 插值，
  * 格界面两侧是同一条等值面，遮罩处处连续。
+ *
+ * W1（2026-11-27）：与 `CloudField.Sampler.puffMask` 同一条混合 —— 值噪声保证云系的
+ * 低频走向，反相 worley 只把云块内部改成圆润凸起，权重 `PS_CLOUD_WORLEY_WEIGHT = 0.32`。
+ * 两者用**不同的阈值**：反相 worley 的分布均值比值噪声低（格边多、团心少）。
  */
 float psCloudPuff(vec3 direction, float scale, uvec2 shellSeed)
 {
-    float n = psValueNoise(direction * scale, shellSeed);
-    return smoothstep(PS_CLOUD_PUFF_NOISE_LOW, PS_CLOUD_PUFF_NOISE_HIGH, n);
+    vec3 samplePoint = direction * scale;
+    float valueMask =
+        smoothstep(PS_CLOUD_PUFF_NOISE_LOW, PS_CLOUD_PUFF_NOISE_HIGH, psValueNoise(samplePoint, shellSeed));
+    float worleyMask =
+        smoothstep(PS_CLOUD_WORLEY_LOW, PS_CLOUD_WORLEY_HIGH, psCloudWorley(samplePoint, psXor64(shellSeed, psU64(0x51ED270Bu))));
+    return mix(valueMask, worleyMask, PS_CLOUD_WORLEY_WEIGHT);
+}
+
+/**
+ * 这一格的云塔顶占云带厚度的比例（`CloudField.Sampler.towerTopShare`，W1）。
+ *
+ * 纯函数：同一 `(天体, 方向)` 在 T1 / T2 / T3 上得到同一个塔高，换带时云的起伏不重洗。
+ * 没有它，四层壳各自是常数高度，同一片云看起来像一块等厚的板。
+ *
+ * @param direction 单位方向（天体坐标系）
+ * @param radiusM 天体半径（米）：把 3.4 km 换成"一格多少弧度"
+ * @param towerSeed 塔高噪声种子（与体积场种子异或，避免塔高与云形绑死）
+ */
+float psCloudTowerTopShare(vec3 direction, float radiusM, uvec2 towerSeed)
+{
+    if (radiusM <= 0.0) return 1.0;
+    float scale = radiusM / PS_CLOUD_TOWER_CELL_M;
+    // 变量名不能叫 `sample`：它是 GLSL ES 的保留字，物化编译会报 "Reserved word"
+    // （2026-11-27 实测：材质被静默跳过、bundle 里没有 materialinstance，见 BUG-0124）。
+    float towerNoise = psValueNoise(direction * scale, towerSeed);
+    return mix(PS_CLOUD_TOWER_TOP_SHARE_MIN, 1.0, towerNoise);
 }
 
 /**
@@ -1573,56 +1733,67 @@ float psCloudDensity(vec3 direction, float radiusM, float footprintM, float cove
 }
 
 /**
- * 补层权重：与最近主层（6 km / 13 km）的高度差在屏上要够几个像素才让这层参与。
+ * 补层权重：与最近主层（主积云 / 卷云）的高度差在屏上要够几个像素才让这层参与。
  *
  * 主层恒为 1。补层在极高空 / 极大足迹时退到 0，免得四层云叠成一层还白付三次求交。
  */
-float psCloudShellWeight(int shell, float footprintM)
+float psCloudShellWeight(int shell, float footprintM, vec3 deck)
 {
     if (shell == 1 || shell == 3) return 1.0;
     if (footprintM <= 0.0) return 0.0;
-    float nearestM = (shell == 0) ? 6000.0 : 13000.0;
-    float gapPx = abs(nearestM - psCloudShellAltitude(shell)) / footprintM;
+    float nearestM = (shell == 0) ? psCloudShellAltitude(deck, 1) : psCloudShellAltitude(deck, 3);
+    float gapPx = abs(nearestM - psCloudShellAltitude(deck, shell)) / footprintM;
     return smoothstep(PS_CLOUD_SHELL_GAP_MIN_PX, PS_CLOUD_SHELL_GAP_FULL_PX, gapPx);
 }
 
 /**
  * 体积云的**垂直密度剖面**（0–1，`CloudField.verticalProfile` 的同源实现）。
  *
- * 四层云壳（2 / 6 / 9 / 13 km）摊成四团高斯：中心取壳高、峰值取该壳的 `alpha` 上限、
- * 半宽 [PS_CLOUD_VOLUME_LOBE_HALF_WIDTH_M]。取**最大值**而不是求和：四团高斯在
- * 相邻层之间有重叠，求和会让 6–9 km 之间出现一条比任何一层都厚的假云。
+ * 四层云壳（地球档 2 / 6 / 9 / 13 km；换天体时由端口给）摊成四团高斯：
+ * 中心取壳高、峰值取该壳的 `alpha` 上限、半宽取 `deck.z`。取**最大值**而不是求和：
+ * 四团高斯在相邻层之间有重叠，求和会让两层之间出现一条比任何一层都厚的假云。
  *
- * 带边再乘一条软起落，否则 2 km 与 13 km 处的密度会从 0 直接跳到非零（云底成薄板）。
+ * 带边再乘一条软起落（宽度 `deckEdge.x`），否则下沿与上沿处的密度会从 0 直接跳到非零
+ * （云底成薄板）。
+ *
+ * @param deck `(下沿米, 上沿米, 高斯半宽米)`：端口 `cloudDeck`
+ * @param deckEdge `(带边软起落米, 塔顶软边米)`：端口 `cloudDeckEdge` 的前两个分量
  */
-float psCloudVerticalProfile(float altitudeM)
+float psCloudVerticalProfile(float altitudeM, vec3 deck, vec2 deckEdge)
 {
-    if (altitudeM <= PS_CLOUD_VOLUME_BASE_M || altitudeM >= PS_CLOUD_VOLUME_TOP_M) return 0.0;
+    if (altitudeM <= deck.x || altitudeM >= deck.y) return 0.0;
     float peak = 0.0;
     for (int shell = 0; shell < 4; shell++)
     {
-        float normalized = (altitudeM - psCloudShellAltitude(shell)) / PS_CLOUD_VOLUME_LOBE_HALF_WIDTH_M;
+        float normalized = (altitudeM - psCloudShellAltitude(deck, shell)) / max(deck.z, 1.0);
         // 超出 3.5 个半宽的层对峰值的贡献 < e^-12 ≈ 6e-6，直接跳过省一次 exp。
         if (abs(normalized) > 3.5) continue;
         peak = max(peak, psCloudShellAlpha(shell) * exp(-normalized * normalized));
     }
     if (peak <= 0.0) return 0.0;
-    float ramp = smoothstep(PS_CLOUD_VOLUME_BASE_M, PS_CLOUD_VOLUME_BASE_M + PS_CLOUD_VOLUME_EDGE_RAMP_M, altitudeM) *
-        (1.0 - smoothstep(PS_CLOUD_VOLUME_TOP_M - PS_CLOUD_VOLUME_EDGE_RAMP_M, PS_CLOUD_VOLUME_TOP_M, altitudeM));
+    float ramp = smoothstep(deck.x, deck.x + deckEdge.x, altitudeM) *
+        (1.0 - smoothstep(deck.y - deckEdge.x, deck.y, altitudeM));
     return clamp(peak * ramp, 0.0, 1.0);
 }
 
 /**
- * 体积云在一点上的密度（0–1）：垂直剖面 × 三维形状场（`CloudField.volumeDensity` 同源）。
+ * 体积云在一点上的密度（0–1）：垂直剖面 × 三维形状场 × 云塔截断
+ * （`CloudField.volumeDensity` 同源）。
  *
  * 采样坐标乘 `(R + h) / R`：噪声是三维的，只拿单位方向当坐标的话垂直方向是常量，
  * 沿高度积分会得到一根上下同密度的柱子（没有云顶 / 云底）。放大之后细频带
- * （850 / 8 500 / 85 000）才真的带上垂直结构 —— 85 000 档一格 75 m，11 km 跨 147 格。
+ * （850 / 8 500 / 85 000）才真的带上垂直结构 —— 85 000 档一格 75 m。
+ *
+ * 云塔（W1）：这一格自己有一个"能长多高"的上限，塔顶在 `deckEdge.y` 内收到 0。
+ * 没有它，同一片云看起来像一块等厚的板（四层壳各自是常数高度）。
  *
  * @param direction 单位方向（天体坐标系，**未**按高度放大）
  * @param altitudeM 采样点相对平均半径的高度（米）
  * @param warp 该像素的域扭曲位移（每像素只算一次，由 `psApplyCloudDecks` 传入）
  * @param volumeSeed 体积场的种子：必须与最低那层壳同一个（否则换绘制路径时云换位置）
+ * @param deck `(下沿米, 上沿米, 高斯半宽米)`
+ * @param deckEdge `(带边软起落米, 塔顶软边米)`
+ * @param towerSeed 塔高噪声种子
  */
 float psCloudVolumeDensity(
     vec3 direction,
@@ -1631,14 +1802,21 @@ float psCloudVolumeDensity(
     float footprintM,
     float coverage,
     vec3 warp,
-    uvec2 volumeSeed)
+    uvec2 volumeSeed,
+    vec3 deck,
+    vec2 deckEdge,
+    uvec2 towerSeed)
 {
     if (coverage <= 0.0 || radiusM <= 0.0) return 0.0;
-    float profile = psCloudVerticalProfile(altitudeM);
+    float profile = psCloudVerticalProfile(altitudeM, deck, deckEdge);
     if (profile <= 0.0) return 0.0;
+    float towerTopM = deck.x + max(deck.y - deck.x, 0.0) * psCloudTowerTopShare(direction, radiusM, towerSeed);
+    float towerCut = 1.0 - smoothstep(towerTopM - deckEdge.y, towerTopM, altitudeM);
+    if (towerCut <= 0.0) return 0.0;
     float radiusScale = (radiusM + altitudeM) / radiusM;
     return clamp(
-        psCloudDensityWarped(direction * radiusScale, warp, radiusM, footprintM, coverage, volumeSeed) * profile,
+        psCloudDensityWarped(direction * radiusScale, warp, radiusM, footprintM, coverage, volumeSeed) *
+            profile * towerCut,
         0.0,
         1.0);
 }
@@ -1654,10 +1832,10 @@ float psCloudVolumeDensity(
  * 这就是球壳版 `psCloudShellHit`（只取近根，眼在壳内返回 −1）不能直接用的原因：
  * 贴地时云会被整层丢掉。
  */
-vec2 psCloudSlabSpan(vec3 camBody, vec3 rayBody, float radiusM)
+vec2 psCloudSlabSpan(vec3 camBody, vec3 rayBody, float radiusM, vec3 deck)
 {
-    float topRadiusM = radiusM + PS_CLOUD_VOLUME_TOP_M;
-    float bottomRadiusM = radiusM + PS_CLOUD_VOLUME_BASE_M;
+    float topRadiusM = radiusM + deck.y;
+    float bottomRadiusM = radiusM + deck.x;
     float camRadiusM = length(camBody);
     if (camRadiusM <= 0.0) return vec2(-1.0);
 
@@ -1716,8 +1894,11 @@ vec2 psCloudSlabSpan(vec3 camBody, vec3 rayBody, float radiusM)
 /**
  * 采样点朝太阳方向的透过率（0–1）：1 = 这一段云没有被自己挡住。
  *
- * 走 [PS_CLOUD_LIGHT_STEP_M] 的固定步长，走完 [PS_CLOUD_LIGHT_STEPS] 步就停 ——
+ * 走 `stepM` 的固定步长，走完 [PS_CLOUD_LIGHT_STEPS] 步就停 ——
  * "越远越暗"由 `exp` 自然给出，不需要额外归一化。
+ *
+ * @param stepM 步长（米）。云自阴影传 [PS_CLOUD_LIGHT_STEP_M]；**地表云影**按太阳
+ *   仰角放大（`1 / sin`），否则低日角时 3 步还没升到云底，影子会整块消失。
  */
 float psCloudSunTransmittance(
     vec3 point,
@@ -1727,12 +1908,16 @@ float psCloudSunTransmittance(
     float coverage,
     vec3 sunDirBody,
     vec3 warp,
-    uvec2 volumeSeed)
+    uvec2 volumeSeed,
+    vec3 deck,
+    vec2 deckEdge,
+    uvec2 towerSeed,
+    float stepM)
 {
     float opticalDepth = 0.0;
     for (int step = 0; step < PS_CLOUD_LIGHT_STEPS; step++)
     {
-        float distanceM = (float(step) + 0.5) * PS_CLOUD_LIGHT_STEP_M;
+        float distanceM = (float(step) + 0.5) * stepM;
         vec3 samplePoint = point + sunDirBody * distanceM;
         float sampleRadiusM = length(samplePoint);
         if (sampleRadiusM <= 0.0) continue;
@@ -1743,9 +1928,12 @@ float psCloudSunTransmittance(
             footprintM,
             coverage,
             warp,
-            volumeSeed);
+            volumeSeed,
+            deck,
+            deckEdge,
+            towerSeed);
         if (density <= 0.0) continue;
-        opticalDepth += density * PS_CLOUD_EXTINCTION_PER_M * PS_CLOUD_LIGHT_STEP_M;
+        opticalDepth += density * PS_CLOUD_EXTINCTION_PER_M * stepM;
     }
     return exp(-opticalDepth);
 }
@@ -1758,8 +1946,10 @@ float psCloudSunTransmittance(
  * 所以云的前后遮挡、厚度、自阴影都由同一个循环给出 —— 不再有"四张薄片叠起来"的
  * 那种边缘离散（BUG-0156 根因 B 的 GPU 侧同一条修法）。
  *
- * 云影故意不做太阳投影：多一次噪声采样换不来可见差别，而云影的作用只是让云与
- * 地表的明暗有耦合，读起来不像"云贴片 + 地面"两张皮。
+ * 云影走**太阳方向的光程**（`psCloudSunTransmittance`，与云自阴影同一段代码）：
+ * 影子因此落在云的背光侧（偏移 = 云高 / tan 太阳仰角）、厚云更暗、低日角随光程变长而变淡。
+ * 2026-11-28 之前这里是"地表径向取一次密度"的垂直投影，影子与云形逐像素同形
+ * （见 `docs/plans/2026-11-28-cloud-shadow-option-analysis.md`）。
  *
  * @param color    地表（或水面）已经受光后的颜色
  * @param camBody  眼睛在天体坐标系下的位置（米）
@@ -1772,6 +1962,48 @@ float psCloudSunTransmittance(
  * @param hazeColor 大气散射色（给云染色，火星上不是纯白）
  * @param cloudSeed 该天体的云噪声种子（`CloudField.cloudSeed`）
  */
+/**
+ * Henyey–Greenstein 相位函数（归一化到 `1/(4π)` 口径，与 `CloudField.hgPhase` 同式）。
+ */
+float psCloudHgPhase(float mu, float g)
+{
+    float g2 = g * g;
+    float denominator = 1.0 + g2 - 2.0 * g * clamp(mu, -1.0, 1.0);
+    return (1.0 - g2) / (12.566 * pow(denominator, 1.5));
+}
+
+/**
+ * 一段云样本的受光系数 rgb（`CloudField.cloudLight` 的逐行镜像，W2）。
+ *
+ * 旧式 `0.30 + 0.70·T` 只有一个透射项：厚云顶压到 0.62、云底一律 0.30 的灰。现在拆成
+ * 多散射（厚处下限）+ 高度环境光（底偏蓝、顶亮白）+ 归一化相位（银边）。
+ *
+ * @param sunTransmittance 朝太阳方向的透射率（0 = 全挡，1 = 无遮挡）
+ * @param altitudeShare 采样点在云带内的归一化高度（0 = 下沿，1 = 上沿）
+ * @param sunDot 云点方向 · 太阳方向（−1 背光 / +1 正对）
+ */
+vec3 psCloudLight(float sunTransmittance, float altitudeShare, float sunDot)
+{
+    float transmission = clamp(sunTransmittance, 0.0, 1.0);
+    // 多散射：厚处不是归零，而是按 0.22 倍的光学厚度继续衰减。
+    float beer = max(transmission, PS_CLOUD_MULTI_SCATTER_FLOOR * pow(transmission, PS_CLOUD_MULTI_SCATTER_DECAY));
+    float heightShare = clamp(altitudeShare, 0.0, 1.0);
+    float phaseRaw = PS_CLOUD_PHASE_BASE +
+        PS_CLOUD_PHASE_FORWARD * psCloudHgPhase(sunDot, PS_CLOUD_HG_G_FORWARD) +
+        PS_CLOUD_PHASE_BACK * psCloudHgPhase(sunDot, PS_CLOUD_HG_G_BACK);
+    float phase = clamp(phaseRaw / PS_CLOUD_PHASE_REFERENCE, PS_CLOUD_PHASE_MIN, PS_CLOUD_PHASE_MAX);
+    // 峰值必须 ≤ 1：本函数输出的是**乘到云白上的受光系数**，超过 1 就只是过曝
+    // （2026-11-27 实测：不钳时薄云方向系数可达 1.21，穹顶归一化亮度全被压成 1.0）。
+    float sunTerm = min(beer * phase, 1.0);
+    float ambientBase = mix(PS_CLOUD_AMBIENT_BOTTOM, PS_CLOUD_AMBIENT_TOP, heightShare);
+    float lowShare = 1.0 - heightShare;
+    return vec3(
+        PS_CLOUD_LIGHT_SUN_SHARE * sunTerm + PS_CLOUD_LIGHT_AMB_SHARE * ambientBase,
+        PS_CLOUD_LIGHT_SUN_SHARE * sunTerm + PS_CLOUD_LIGHT_AMB_SHARE * ambientBase,
+        PS_CLOUD_LIGHT_SUN_SHARE * sunTerm +
+            PS_CLOUD_LIGHT_AMB_SHARE * (ambientBase + PS_CLOUD_AMBIENT_BLUE_BIAS * lowShare));
+}
+
 /**
  * 沿一条视线积分云体并把结果合成到给定底色上（**地表与天空共用这一段**）。
  *
@@ -1790,18 +2022,49 @@ vec3 psCompositeCloudDecks(
     float coverage,
     vec3 sunDirBody,
     vec3 hazeColor,
-    uvec2 cloudSeed)
+    uvec2 cloudSeed,
+    vec3 deck,
+    vec2 deckEdge)
 {
     if (coverage <= 0.001) return color;
 
     // 体积场与最低那层壳共用一个种子（第 0 层 ⇒ 异或 `1u`）。
     uvec2 volumeSeed = psXor64(cloudSeed, uvec2(1u, 0x9E3779B9u));
+    // 塔高噪声另起一个种子：与体积场同相会让"云高"和"云形"绑死（塔顶永远在云团中心）。
+    uvec2 towerSeed = psXor64(volumeSeed, uvec2(0u, 0x27D4EB2Fu));
 
-    // 云影：用**地表法线方向**上最低那层的覆盖当作该点的遮光。
-    float overhead = psCloudDensity(anchorDir, radiusM, footprintM, coverage * PS_CLOUD_SHADOW_COVERAGE, volumeSeed);
-    vec3 base = color * (1.0 - shadowAmount * PS_CLOUD_SHADOW_STRENGTH * overhead);
+    // 域扭曲位移**每像素只算一次**（3 次 fBm）：整条视线上的采样点都在同一个 0.001 弧度
+    // 量级里，位移场在这个尺度上是常量（一格 0.39 弧度）。放进步进循环等于白付 6 倍噪声。
+    // 用 anchorDir 而不是首个步进点：两者差 < 1e-3 弧度，落在同一个格内。
+    // 云影也用这一份位移（影子射线的起点就是 anchorDir，频率极低，共用不会跳）。
+    vec3 warp = psCloudWarp(anchorDir * PS_CLOUD_ENVELOPE_SCALE, volumeSeed);
 
-    vec2 span = psCloudSlabSpan(camBody, rayBody, radiusM);
+    // ── 云影：从地表点沿**太阳方向**求云带的透过率（2026-11-28，替换旧的"径向单点密度"）──
+    // 旧式 `psCloudDensity(anchorDir)` 是垂直投影：影子永远在云正下方、强度与云厚无关，
+    // 低日角时与云形逐像素同形（实测同形 IoU 恒为 1.000，见
+    // `docs/plans/2026-11-28-cloud-shadow-option-analysis.md`）。
+    // 现在直接复用云自阴影的同一段光程积分：偏移、厚度、层间错位、晨昏淡出全部由几何给出。
+    // 步长按太阳仰角放大（1/sin，封顶 3 倍）：否则低日角时 3 步还没升到云底，影子会整块消失。
+    vec3 shadowPoint = anchorDir * radiusM;
+    float sunUp = dot(anchorDir, sunDirBody);
+    float shadowStepM = PS_CLOUD_LIGHT_STEP_M * clamp(1.0 / max(sunUp, 0.08), 1.0, 3.0);
+    float sunT = psCloudSunTransmittance(
+        shadowPoint,
+        radiusM,
+        radiusM,
+        footprintM,
+        coverage,
+        sunDirBody,
+        warp,
+        volumeSeed,
+        deck,
+        deckEdge,
+        towerSeed,
+        shadowStepM);
+    // 天空射线（shadowAmount = 0）没有地表，不该被影子压暗：乘以倍率即可。
+    vec3 base = color * (1.0 - shadowAmount * PS_CLOUD_SHADOW_STRENGTH * (1.0 - sunT));
+
+    vec2 span = psCloudSlabSpan(camBody, rayBody, radiusM, deck);
     if (span.x < 0.0) return base;
     // 昼夜因子：地表 = 命中点的当地太阳仰角；天空 = 眼位的当地太阳仰角（云被太阳照亮，与看向哪无关）。
     float day = smoothstep(PS_CLOUD_DAY_LOW, PS_CLOUD_DAY_FULL, dot(anchorDir, sunDirBody));
@@ -1810,17 +2073,13 @@ vec3 psCompositeCloudDecks(
     if (spanM <= 0.0) return base;
     float stepM = spanM / float(PS_CLOUD_MARCH_STEPS);
 
-    // 域扭曲位移**每像素只算一次**（3 次 fBm）：整条视线上的采样点都在同一个 0.001 弧度
-    // 量级里，位移场在这个尺度上是常量（一格 0.39 弧度）。放进步进循环等于白付 6 倍噪声。
-    // 用 surfaceDir 而不是首个步进点：两者差 < 1e-3 弧度，落在同一个格内。
-    vec3 warp = psCloudWarp(anchorDir * PS_CLOUD_ENVELOPE_SCALE, volumeSeed);
-
     // 云色：白，但往大气散射色拉一截 —— 火星的尘云/水冰云是暖白，不是地球那种纯白。
     // 与 `CloudField.litCloudColor` 的 `mix(白, haze × 1.5 + 0.25, 0.35)` 同一条口径。
     vec3 litColor = mix(vec3(0.94, 0.95, 0.97), hazeColor * 1.5 + 0.25, 0.35);
 
     vec3 accumulated = vec3(0.0);
     float transmittance = 1.0;
+    float deckThicknessM = max(deck.y - deck.x, 1.0);
     for (int step = 0; step < PS_CLOUD_MARCH_STEPS; step++)
     {
         // 取步中点：两端各让半步，云的进入 / 离开不会被系统性提前或推后。
@@ -1828,14 +2087,18 @@ vec3 psCompositeCloudDecks(
         vec3 point = camBody + rayBody * distanceM;
         float pointRadiusM = length(point);
         if (pointRadiusM <= 0.0) continue;
+        float altitudeM = pointRadiusM - radiusM;
         float density = psCloudVolumeDensity(
             point / pointRadiusM,
-            pointRadiusM - radiusM,
+            altitudeM,
             radiusM,
             footprintM,
             coverage,
             warp,
-            volumeSeed);
+            volumeSeed,
+            deck,
+            deckEdge,
+            towerSeed);
         if (density <= 0.0) continue;
 
         float stepAlpha = min(
@@ -1844,13 +2107,16 @@ vec3 psCompositeCloudDecks(
         if (stepAlpha <= 0.0) continue;
 
         float sunT = psCloudSunTransmittance(
-            point, pointRadiusM, radiusM, footprintM, coverage, sunDirBody, warp, volumeSeed);
-        // 朝向：正对太阳那一侧更亮；背光侧落到云底灰。
+            point, pointRadiusM, radiusM, footprintM, coverage, sunDirBody, warp, volumeSeed, deck, deckEdge,
+            towerSeed, PS_CLOUD_LIGHT_STEP_M);
         float sunDot = dot(point, sunDirBody) / pointRadiusM;
-        float facing = smoothstep(-0.25, 0.75, sunDot);
-        float brightness = (0.30 + 0.70 * sunT) * mix(PS_CLOUD_BASE_BRIGHTNESS, 1.0, facing) * day;
+        // 受光模型（W2）：多散射 + 高度环境光 + 归一化相位。
+        // 旧式 `(0.30 + 0.70·T) · mix(0.45, 1.0, facing)` 只有一个透射项，
+        // 厚云顶压到 0.30 的灰，是"云整体偏暗"的另一半原因（BUG-0167 §18.5）。
+        float altitudeShare = clamp(altitudeM / deckThicknessM, 0.0, 1.0);
+        vec3 light = psCloudLight(sunT, altitudeShare, sunDot) * day;
 
-        accumulated += transmittance * stepAlpha * litColor * brightness;
+        accumulated += transmittance * stepAlpha * litColor * light;
         transmittance *= 1.0 - stepAlpha;
         if (transmittance < PS_CLOUD_MIN_TRANSMITTANCE) break;
     }
@@ -1870,11 +2136,13 @@ vec3 psApplyCloudDecks(
     float coverage,
     vec3 sunDirBody,
     vec3 hazeColor,
-    uvec2 cloudSeed)
+    uvec2 cloudSeed,
+    vec3 deck,
+    vec2 deckEdge)
 {
     return psCompositeCloudDecks(
         color, camBody, rayBody, surfaceDir, 1.0,
-        radiusM, footprintM, coverage, sunDirBody, hazeColor, cloudSeed);
+        radiusM, footprintM, coverage, sunDirBody, hazeColor, cloudSeed, deck, deckEdge);
 }
 
 /**
@@ -1898,7 +2166,9 @@ vec3 psApplySkyCloudDecks(
     float coverage,
     vec3 sunDirBody,
     vec3 hazeColor,
-    uvec2 cloudSeed)
+    uvec2 cloudSeed,
+    vec3 deck,
+    vec2 deckEdge)
 {
     vec3 upBody = camBody;
     float upLength = length(upBody);
@@ -1906,7 +2176,89 @@ vec3 psApplySkyCloudDecks(
     upBody /= upLength;
     return psCompositeCloudDecks(
         skyColor, camBody, rayBody, upBody, 0.0,
-        radiusM, footprintM, coverage, sunDirBody, hazeColor, cloudSeed);
+        radiusM, footprintM, coverage, sunDirBody, hazeColor, cloudSeed, deck, deckEdge);
+}
+
+/**
+ * 取证用（debugMode 30）：云带端口的三个标量，各自按满量程归一。
+ *
+ * 地球档 `deck = (2000, 13000, 1200)`、`deckEdge = (600, 800)` ⇒ 读线性 `(0.10, 0.325, 0.15)`。
+ * **全黑说明端口没到**（V1 的 `cloudDeck` / `cloudDeckEdge` 没写进材质），
+ * 而不是"这颗天体的云带在地面"。
+ */
+vec3 psCloudDeckPortDebug(vec3 deck, vec2 deckEdge)
+{
+    return vec3(
+        clamp(deck.x / 20000.0, 0.0, 1.0),
+        clamp(deck.y / 40000.0, 0.0, 1.0),
+        clamp(deckEdge.x / 4000.0, 0.0, 1.0));
+}
+
+/**
+ * 取证用（debugMode 31）：一条视线在云带（下沿–上沿两层球壳）里的区间。
+ *
+ * R = 进入距离 / 60 km、G = 区间长度 / 120 km、B = 1 表示区间无效（`span.x < 0`）。
+ */
+vec3 psCloudSlabDebug(vec3 camBody, vec3 rayBody, float radiusM, vec3 deck)
+{
+    vec2 span = psCloudSlabSpan(camBody, rayBody, radiusM, deck);
+    if (span.x < 0.0) return vec3(0.0, 0.0, 1.0);
+    return vec3(
+        clamp(span.x / 60000.0, 0.0, 1.0),
+        clamp((span.y - span.x) / 120000.0, 0.0, 1.0),
+        0.0);
+}
+
+/**
+ * 取证用（debugMode 32）：天空射线 8 个步中点的体积密度。
+ *
+ * R = 平均、G = 最大、B = 昼夜因子。把"区间有效却采不到云"分成
+ * 密度链（剖面 / 云塔 / 包络）与昼夜因子两半。
+ */
+vec3 psCloudRaySampleDebug(
+    vec3 camBody,
+    vec3 rayBody,
+    float radiusM,
+    float footprintM,
+    float coverage,
+    uvec2 volumeSeed,
+    vec3 deck,
+    vec2 deckEdge,
+    vec3 sunDirBody)
+{
+    float camLength = length(camBody);
+    vec3 anchorDir = (camLength > 1e-6) ? camBody / camLength : vec3(0.0, 1.0, 0.0);
+    float day = smoothstep(PS_CLOUD_DAY_LOW, PS_CLOUD_DAY_FULL, dot(anchorDir, sunDirBody));
+    vec2 span = psCloudSlabSpan(camBody, rayBody, radiusM, deck);
+    if (span.x < 0.0) return vec3(0.0, 0.0, day);
+    float spanM = min(span.y - span.x, PS_CLOUD_MARCH_MAX_LENGTH_M);
+    if (spanM <= 0.0) return vec3(0.0, 0.0, day);
+    float stepM = spanM / float(PS_CLOUD_MARCH_STEPS);
+    vec3 warp = psCloudWarp(anchorDir * PS_CLOUD_ENVELOPE_SCALE, volumeSeed);
+    uvec2 towerSeed = psXor64(volumeSeed, uvec2(0u, 0x27D4EB2Fu));
+    float sum = 0.0;
+    float peak = 0.0;
+    for (int step = 0; step < PS_CLOUD_MARCH_STEPS; step++)
+    {
+        float distanceM = span.x + (float(step) + 0.5) * stepM;
+        vec3 point = camBody + rayBody * distanceM;
+        float pointRadiusM = length(point);
+        if (pointRadiusM <= 0.0) continue;
+        float density = psCloudVolumeDensity(
+            point / pointRadiusM,
+            pointRadiusM - radiusM,
+            radiusM,
+            footprintM,
+            coverage,
+            warp,
+            volumeSeed,
+            deck,
+            deckEdge,
+            towerSeed);
+        sum += density;
+        peak = max(peak, density);
+    }
+    return vec3(sum / float(PS_CLOUD_MARCH_STEPS), peak, day);
 }
 
 /**
@@ -1925,14 +2277,15 @@ vec3 psCloudAlphaDebug(
     float radiusM,
     float footprintM,
     float coverage,
-    uvec2 cloudSeed)
+    uvec2 cloudSeed,
+    vec3 deck)
 {
     vec3 alphas = vec3(0.0);
     for (int layer = 0; layer < 4; layer++)
     {
-        float shellWeight = psCloudShellWeight(layer, footprintM);
+        float shellWeight = psCloudShellWeight(layer, footprintM, deck);
         if (shellWeight <= 0.0) continue;
-        float t = psCloudShellHit(camBody, rayBody, radiusM + psCloudShellAltitude(layer));
+        float t = psCloudShellHit(camBody, rayBody, radiusM + psCloudShellAltitude(deck, layer));
         if (t < 0.0) continue;
         vec3 cloudDir = normalize(camBody + rayBody * t);
         uvec2 layerSeed = psXor64(cloudSeed, uvec2(uint(layer) + 1u, 0x9E3779B9u));
@@ -1958,9 +2311,10 @@ vec3 psCloudDensityDebug(
     float radiusM,
     float footprintM,
     float coverage,
-    uvec2 cloudSeed)
+    uvec2 cloudSeed,
+    vec3 deck)
 {
-    float t = psCloudShellHit(camBody, rayBody, radiusM + psCloudShellAltitude(1));
+    float t = psCloudShellHit(camBody, rayBody, radiusM + psCloudShellAltitude(deck, 1));
     if (t < 0.0) return vec3(0.0);
     vec3 cloudDir = normalize(camBody + rayBody * t);
     uvec2 layerSeed = psXor64(cloudSeed, uvec2(2u, 0x9E3779B9u));
@@ -1989,9 +2343,10 @@ vec3 psCloudDetailDebug(
     vec3 rayBody,
     float radiusM,
     float footprintM,
-    uvec2 cloudSeed)
+    uvec2 cloudSeed,
+    vec3 deck)
 {
-    float t = psCloudShellHit(camBody, rayBody, radiusM + psCloudShellAltitude(1));
+    float t = psCloudShellHit(camBody, rayBody, radiusM + psCloudShellAltitude(deck, 1));
     if (t < 0.0) return vec3(0.0);
     vec3 cloudDir = normalize(camBody + rayBody * t);
     uvec2 layerSeed = psXor64(cloudSeed, uvec2(2u, 0x9E3779B9u));
@@ -2101,6 +2456,60 @@ const float PS_AIRGLOW_FALLOFF = 6.0;
 
 /** 气辉色：青绿（氧原子 557.7 nm 夜气辉的方向），比夜面底色亮一档。 */
 const vec3 PS_AIRGLOW_TINT = vec3(0.55, 1.0, 0.75);
+
+// ─── V7（2026-11-28）：太阳盘 = 物理角径 + 天体圆面同一套外形 ────────────────
+//
+// 旧实现把角径写死在 `smoothstep(0.9990, 0.9997, mu)` 里（满亮 1.404°、归零 2.562°），
+// 1 AU 处物理半角只有 0.266574° ⇒ 大 5.3–9.6 倍，T2 与 T3 之间跳变（BUG-0168）。
+// 现在角径由 Kotlin 端口 `sunHalfAngleDeg` 逐天体逐帧给（地球 0.2666°、火星 0.1752°）。
+//
+// 外形与 Kotlin `bodyImpostorIntensityAt` 逐段同源：地面太阳盘与巡航天体圆面都读同一条
+// 曲线，所以换带时"太阳的形状"不会变（只有方向的坐标系在换）。改这五个常量必须两边一起改，
+// `PlanetSurfaceShaderParityTest` 会在 JVM 上先炸。
+/** 四边形相对物理半径的放大倍数（= 1 份圆面 + 1.6 份发光裙）：与 `BODY_HALO_SCALE` 同值。 */
+const float PS_SUN_HALO_SCALE = 2.6;
+
+/** 圆面内的临边昏暗（r = 圆面半径处剩 1 − 0.30）：与 `LIMB_DARKENING` 同值。 */
+const float PS_SUN_LIMB_DARKENING = 0.30;
+
+/** 临边昏暗起点的归一化半径份额：与 `RIM_START_SHARE` 同值。 */
+const float PS_SUN_RIM_START = 0.92;
+
+/** 圆面边缘处的外发光强度：与 `GLOW_EDGE_BRIGHTNESS` 同值。 */
+const float PS_SUN_GLOW_EDGE = 0.30;
+
+/** 太阳盘峰值增益（显示域）：圆面内部乘 6 后饱和成白，边缘保持临边昏暗的层次。 */
+const float PS_SUN_GAIN = 6.0;
+
+/**
+ * 太阳圆面 / 外发光的强度曲线（归一化半径 0 = 中心，1 = 四边形边界）。
+ *
+ * 与 Kotlin `bodyImpostorIntensityAt` 逐段同源：圆面占 1/PS_SUN_HALO_SCALE、内部按 r²
+ * 临边昏暗、圆面边缘平滑落到 PS_SUN_GLOW_EDGE、外侧按二次幂归零。
+ *
+ * @param r 归一化半径（视角距 / 四边形角半径）
+ * @return 强度 0–1；`r >= 1` 时为 0（四边形边界必须归零，否则会看到方框）
+ */
+float psSunDiscIntensity(float r)
+{
+    if (r >= 1.0) return 0.0;
+    float edge = 1.0 / PS_SUN_HALO_SCALE;
+    float rimStart = edge * PS_SUN_RIM_START;
+    if (r <= rimStart)
+    {
+        float t = r / edge;
+        return clamp(1.0 - PS_SUN_LIMB_DARKENING * t * t, 0.0, 1.0);
+    }
+    if (r < edge)
+    {
+        float t = (r - rimStart) / (edge - rimStart);
+        float s = t * t * (3.0 - 2.0 * t);
+        float rim = 1.0 - PS_SUN_LIMB_DARKENING * PS_SUN_RIM_START * PS_SUN_RIM_START;
+        return rim + (PS_SUN_GLOW_EDGE - rim) * s;
+    }
+    float t = (r - edge) / (1.0 - edge);
+    return PS_SUN_GLOW_EDGE * (1.0 - t) * (1.0 - t);
+}
 
 /**
  * 星点专用 32 位混洗：与 Kotlin `SurfaceStars.hash01` **逐位一致**。
@@ -2219,7 +2628,39 @@ vec3 psAirglow(float upness, float density, float night)
  * 夜空额外两层（BUG-0137 §11）：气辉带（只在大气内）+ 星点（无大气天体也有）。
  * 两层都乘 `night` ⇒ 白昼与暮光里不会冒星。
  */
-vec3 psSky(vec3 rayBody, vec3 sunDirBody, float eyeAltitudeM, float hasAtmosphere, vec3 hazeTint)
+/**
+ * 阴天修正（`SkyOptics.overcastOf` + `applyOvercast` 的镜像，W7）。
+ *
+ * 两步：先**压暗**（乘 `1 − dimming`，亮度与色度一起降），再朝"同亮度灰"**去饱和**。
+ * 顺序不能反：先灰后压暗会让压暗量被灰的亮度掩盖，全阴时降不到位。
+ */
+vec3 psApplyOvercastSky(vec3 color, float coverage)
+{
+    float c = clamp(coverage, 0.0, 1.0);
+    if (c <= 0.0) return color;
+    float dimming = PS_SKY_OVERCAST_DIMMING * pow(c, PS_SKY_OVERCAST_DIMMING_EXPONENT);
+    float grayMix = PS_SKY_OVERCAST_GRAY_MIX * c;
+    vec3 dimmed = color * (1.0 - dimming);
+    float luminance = dot(dimmed, vec3(0.2126, 0.7152, 0.0722));
+    return mix(dimmed, vec3(luminance), grayMix);
+}
+
+/**
+ * 天空色（显示域）。
+ *
+ * @param ozoneTau 垂直光学厚度（R/G/B，来自 `AtmosphereProfile.tauOzoneRgb`）；
+ *   全 0 = 没有臭氧（真空 / 无大气档照常返回旧画面）
+ * @param coverage 云量（0–1）：只用于阴天压暗 / 去饱和
+ */
+vec3 psSky(
+    vec3 rayBody,
+    vec3 sunDirBody,
+    float eyeAltitudeM,
+    float hasAtmosphere,
+    vec3 hazeTint,
+    vec3 ozoneTau,
+    float sunHalfAngleDeg,
+    float coverage)
 {
     // 昼夜：太阳落到地平线下 0.10 完全入夜（−0.10 → 0.08 是暮光带）。
     float day = smoothstep(-0.10, 0.08, sunDirBody.y);
@@ -2266,17 +2707,33 @@ vec3 psSky(vec3 rayBody, vec3 sunDirBody, float eyeAltitudeM, float hasAtmospher
     radiance += PS_SKY_GAIN_MIE * mieIn * phaseMie * mieTint;
     radiance *= sunTint * day;
 
+    // ─── W7：臭氧（Chappuis 带）+ 多次散射补偿（与 `SkyOptics` 同一条公式）───
+    // airMass = 1/sin(仰角)（夹 [1, 33]）再乘密度：高空空气稀薄，臭氧柱按 density 缩。
+    // 长斜程把红抽掉 ⇒ 天顶更蓝、暮光不越过紫红（V1 之前 GLSL 侧完全没有这一项）。
+    float airMass = clamp(1.0 / max(up, PS_SKY_OZONE_MIN_SIN), 1.0, PS_SKY_OZONE_MAX_AIR_MASS) * density;
+    vec3 ozoneTransmit = exp(-max(ozoneTau, vec3(0.0)) * airMass);
+    // 多次散射：单次散射在暮光 / 地平线偏暗，按光学厚度饱和补回一小部分能量（三通道同乘）。
+    float opticalDepth =
+        PS_SKY_TAU_RAYLEIGH.r + PS_SKY_TAU_RAYLEIGH.g + PS_SKY_TAU_RAYLEIGH.b + PS_SKY_TAU_MIE;
+    float multipleScatter = 1.0 + PS_SKY_MULTIPLE_SCATTER_GAIN * (1.0 - exp(-opticalDepth * airMass));
+    radiance *= ozoneTransmit * multipleScatter;
+
     // 曝光：与 CPU 侧 `AtmosphericSky` 同为 `1−exp(−L)`，把 HDR 压回显示区间。
     vec3 sky = vec3(1.0) - exp(-radiance);
     sky = max(sky, vec3(PS_SKY_NIGHT_FLOOR) * night);
+    // 阴天：压暗 + 去饱和只作用在天空散射那一层，不碰气辉与星点（云不该让星星变暗）。
+    sky = psApplyOvercastSky(sky, coverage);
 
     // 夜空补两层：气辉带（乘眼高密度 ⇒ 60 km 之上没有）与星点。
     // 放在曝光之后是有意的：两者是**显示域**的发光量，参与 `1−exp` 会把暗星光压没。
     sky += psAirglow(clamp(rayBody.y, 0.0, 1.0), density, night) + starField;
 
-    // 太阳盘：角半径 ≈0.27°，透过大气后按消光染色。
-    float sunDisc = smoothstep(0.9990, 0.9997, mu) * day;
-    return sky + vec3(1.0, 0.95, 0.85) * sunTransmit * sunDisc * 6.0;
+    // 太阳盘（V7）：**物理角径**，逐天体由端口 `sunHalfAngleDeg` 给；形状与地面太阳盘 /
+    // 巡航天体圆面同一条曲线（`psSunDiscIntensity`），所以换带只换坐标系、不换大小。
+    // mu 夹到 [−1,1] 后 acos 得视角距（弧度），再除以四边形角半径即归一化半径。
+    float sunR = acos(mu) / max(radians(sunHalfAngleDeg) * PS_SUN_HALO_SCALE, 1e-6);
+    float sunDisc = psSunDiscIntensity(sunR) * day;
+    return sky + vec3(1.0, 0.95, 0.85) * sunTransmit * sunDisc * PS_SUN_GAIN;
 }
 
 // ─── 水面 v2：足迹带限的波浪法线 + 深度吸收 + 近岸泡沫 + 双叶太阳高光 ──────
@@ -2487,27 +2944,69 @@ vec3 psGas(
 /** 海面到云墙的雾特征距离（米）：与 `GasGiantSeaSkin.SEA_FOG_DISTANCE_M` 同值。 */
 const float PS_GAS_SEA_FOG_M = 900.0;
 
-/** 雾的最强混合比：与 `SEA_FOG_MAX` 同值（1.0 会让远处液面刷成死色）。 */
-const float PS_GAS_SEA_FOG_MAX = 0.94;
+/** 雾的最强混合比：与 `SEA_FOG_MAX` 同值（0.94 会把远处液面连涟漪一起刷平）。 */
+const float PS_GAS_SEA_FOG_MAX = 0.72;
 
-/** 海面涟漪波长（米）：与 `RIPPLE_WAVELENGTH_M` 同值。 */
-const float PS_GAS_RIPPLE_M = 45.0;
+/**
+ * 流体层顶相对云底的雾距放大倍数（与 `GasGiantDescent.SEA_FOG_NEAR_GAIN` 同值）。
+ *
+ * 雾距 `L(h) = PS_GAS_SEA_FOG_M · (1 + GAIN · (1 − h/cloudBase))`：眼高越高，眼到液面
+ * 之间的气柱越长 ⇒ 液面被云打淡得越厉害。写死 900 m 时 3 km 与 20 km 的窗面几乎同色
+ * （CPU 侧实测只差 3.01/255）。
+ */
+const float PS_GAS_SEA_FOG_NEAR_GAIN = 4.0;
 
-/** 涟漪对比度：与 `RIPPLE_MIX` 同值。 */
-const float PS_GAS_RIPPLE_MIX = 0.34;
+/** 最粗 / 最细一档涟漪波长（米）：与 `RIPPLE_COARSEST_M` / `RIPPLE_FINEST_M` 同值。 */
+const float PS_GAS_RIPPLE_COARSEST_M = 450.0;
+const float PS_GAS_RIPPLE_FINEST_M = 0.45;
 
-/** 云团格边长（米）：与 `CLOUD_CELL_M` 同值。 */
-const float PS_GAS_CLOUD_CELL_M = 84.0;
+/** 每档比上一档细多少倍：与 `RIPPLE_OCTAVE_RATIO` 同值。 */
+const float PS_GAS_RIPPLE_RATIO = 0.1;
 
-/** 云团半径下限 / 上限（米）：与 `CLOUD_RADIUS_MIN_M` / `CLOUD_RADIUS_MAX_M` 同值。 */
-const float PS_GAS_CLOUD_RADIUS_MIN_M = 26.0;
-const float PS_GAS_CLOUD_RADIUS_MAX_M = 62.0;
+/** 相邻档的方向错角（弧度，37°）：与 `RIPPLE_OCTAVE_TURN_RAD` 同值。 */
+const float PS_GAS_RIPPLE_TURN_RAD = 0.6457718;
 
-/** 单团云的不透明度基准：与 `CLOUD_OPACITY` 同值。 */
+/** T2 窗面中心一个像素的张角（弧度）：与 `RIPPLE_PIXEL_RAD` 同值。 */
+const float PS_GAS_RIPPLE_PIXEL_RAD = 0.00417;
+
+/** LOD 细端门限（像素）：1.5 px 以下关掉，3 px 全量。与 `RIPPLE_LOD_*` 同值。 */
+const float PS_GAS_RIPPLE_LOD_MIN_PX = 1.5;
+const float PS_GAS_RIPPLE_LOD_FULL_PX = 3.0;
+
+/** LOD 粗端门限（像素）：一个波超过 150 px 只是整片明暗，210 px 处关掉。 */
+const float PS_GAS_RIPPLE_LOD_COARSE_PX = 150.0;
+const float PS_GAS_RIPPLE_LOD_COARSE_SPAN_PX = 60.0;
+
+/** 单档内主 / 副正弦权重：与 `RIPPLE_OCTAVE_MAIN` / `RIPPLE_OCTAVE_FINE` 同值。 */
+const float PS_GAS_RIPPLE_OCTAVE_MAIN = 0.68;
+const float PS_GAS_RIPPLE_OCTAVE_FINE = 0.32;
+
+/** 波谷相对海面深色的比例：与 `RIPPLE_TROUGH_SHARE` 同值。 */
+const float PS_GAS_RIPPLE_TROUGH = 0.68;
+
+/** 受光坡度：步长比例 / 量程 / 基准 / 幅度。与 `RIPPLE_SLOPE_*` / `SHEEN_*` 同值。 */
+const float PS_GAS_RIPPLE_SLOPE_STEP = 0.25;
+const float PS_GAS_RIPPLE_SLOPE_SCALE = 1.2;
+const float PS_GAS_SHEEN_BASE = 0.88;
+const float PS_GAS_SHEEN_RANGE = 0.24;
+
+/** 云团分级：参考眼高 / 参考格边长（米）。与 `BLOB_REFERENCE_ALTITUDE_M` / `BLOB_CELL_NEAR_M` 同值。 */
+const float PS_GAS_BLOB_REF_ALT_M = 6.0;
+const float PS_GAS_BLOB_CELL_NEAR_M = 18.0;
+
+/** 云团半径占格边长的下限 / 上限：与 `BLOB_RADIUS_MIN_SHARE` / `BLOB_RADIUS_MAX_SHARE` 同值。 */
+const float PS_GAS_BLOB_RADIUS_MIN = 0.35;
+const float PS_GAS_BLOB_RADIUS_MAX = 0.70;
+
+/** 单团云不透明度基准 / 距离衰减（格边长倍数）：与 `CLOUD_OPACITY` / `BLOB_VISIBILITY_SHARE` 同值。 */
 const float PS_GAS_CLOUD_OPACITY = 0.62;
+const float PS_GAS_BLOB_VIS_SHARE = 6.2;
 
-/** 云团距离衰减长度（米）：与 `CLOUD_VISIBILITY_M` 同值。 */
-const float PS_GAS_CLOUD_VISIBILITY_M = 520.0;
+/** 逐团明暗：基准 / 幅度 / 背光系数 / 下限。与 `SHADE_*` / `BLOB_UNDERSIDE_SHADE` 同值。 */
+const float PS_GAS_SHADE_BASE = 0.66;
+const float PS_GAS_SHADE_RANGE = 0.60;
+const float PS_GAS_SHADE_UNDERSIDE = 0.80;
+const float PS_GAS_SHADE_FLOOR = 0.45;
 
 /** 云墙噪声采样频率：与 `SKY_NOISE_CELLS` 同值。 */
 const float PS_GAS_SKY_CELLS = 3.5;
@@ -2520,6 +3019,59 @@ const float PS_GAS_SKY_LEVEL_RANGE = 0.34;
 const float PS_GAS_BLOB_LIT_BASE = 0.92;
 const float PS_GAS_BLOB_LIT_RANGE = 0.16;
 
+// ─── 下降剖面（P2-B10，2026-11-30）──────────────────────────────────────────
+//
+// 与 CPU 侧 `atmosphere/GasGiantDescent.kt` 同式。着色器拿不到天体类别，所以这里
+// 只按**气巨**的数字：云顶 = 1 bar 层 85 km、标高 36.9 km。冰巨在 GPU 窗面会沿用
+// 这组数（云顶偏高 15 km），差在一条过渡带里，CPU 光栅路径仍是精确值。
+//
+// 为什么要镜像而不是只改 CPU：贴地走 CPU、稍高走 GPU，两段的"亮多少、白多少"
+// 必须同值，否则抬一次头就换一种大气。
+
+/** 云顶高程（米，相对流体层顶）：与 `GAS_GIANT_ONE_BAR_ALTITUDE_M` 同值。 */
+const float PS_GAS_DECK_TOP_M = 85000.0;
+
+/** 等温标高（米）：与 `DeepAtmosphereProfile.scaleHeightM` 的气巨值同值（85 km / ln10）。 */
+const float PS_GAS_DESCENT_SCALE_HEIGHT_M = 36900.0;
+
+/** 云层厚度折合标高数：与 `GasGiantDescent.DECK_THICKNESS_SCALE` 同值。 */
+const float PS_GAS_DECK_THICKNESS_SCALE = 1.7;
+
+/** 流体层顶的压暗比例 / 蓝通道额外压暗：与 `DEPTH_DROP` / `BLUE_DROP` 同值。 */
+const float PS_GAS_DESCENT_DEPTH_DROP = 0.25;
+const float PS_GAS_DESCENT_BLUE_DROP = 0.18;
+
+/** 云内的"白"（线性光）：与 `GasGiantDescent.WHITEOUT_COLOR` 同值。 */
+const float PS_GAS_WHITEOUT_R = 0.84;
+const float PS_GAS_WHITEOUT_G = 0.86;
+const float PS_GAS_WHITEOUT_B = 0.90;
+
+/**
+ * 下降剖面：返回 `vec3(亮度系数, 蓝通道系数, 白化比例)`。
+ *
+ * @param eyeAltitudeM 眼相对流体层顶的高程（米，≥ 0）
+ */
+vec3 psGasDescent(float eyeAltitudeM)
+{
+    float h = max(eyeAltitudeM, 0.0);
+    float column = exp(-h / PS_GAS_DESCENT_SCALE_HEIGHT_M);
+    float cloudBase = PS_GAS_DECK_TOP_M - PS_GAS_DECK_THICKNESS_SCALE * PS_GAS_DESCENT_SCALE_HEIGHT_M;
+    float white = clamp((h - cloudBase) / (PS_GAS_DECK_TOP_M - cloudBase), 0.0, 1.0);
+    return vec3(
+        1.0 - PS_GAS_DESCENT_DEPTH_DROP * column,
+        1.0 - (PS_GAS_DESCENT_DEPTH_DROP + PS_GAS_DESCENT_BLUE_DROP) * column,
+        white);
+}
+
+/** 把下降剖面作用到颜色上：先衰减（越深越暗越暖），再朝云白白化。 */
+vec3 psGasApplyDescent(vec3 color, float eyeAltitudeM)
+{
+    vec3 descent = psGasDescent(eyeAltitudeM);
+    vec3 dimmed = color * vec3(descent.x, descent.x, descent.y);
+    vec3 white = vec3(PS_GAS_WHITEOUT_R, PS_GAS_WHITEOUT_G, PS_GAS_WHITEOUT_B);
+    return mix(dimmed, white, descent.z);
+}
+
 /** 海面上叠加的云团透明度份额：与 `SEA_BLOB_SHARE` 同值（海面要看得见）。 */
 const float PS_GAS_SEA_BLOB_SHARE = 0.85;
 
@@ -2530,55 +3082,83 @@ const float PS_GAS_SEA_BLOB_LIT = 0.86;
 const int PS_GAS_SALT_STRIDE = 131;
 
 /**
- * 由"当地天顶"造一套 ENU（东 / 北 / 天顶）。
+ * 单档涟漪波高（−1–1）：两对互相斜交的正弦，档与档之间方向转 37°。
  *
- * 构造规则与 CPU 侧 `LocalEnu.of` 相同：东 = `up × 天体+Y`（极区退 `+X`）、北 = `up × 东`。
- * 极区必须退化处理：`up` 与 +Y 平行时叉积为零，整片云会变 NaN。
- *
- * @param up 当地天顶（单位，天体坐标系）
- * @param east 输出东向（单位）
- * @param north 输出北向（单位）
- * @param upOut 输出归一化后的天顶
+ * @param hitEN 命中点相对眼的东 / 北米数
+ * @param wavelengthM 该档波长（米）
+ * @param octave 档位序号
  */
-void psGasEnu(vec3 up, out vec3 east, out vec3 north, out vec3 upOut)
+float psGasRippleOctave(vec2 hitEN, float wavelengthM, int octave)
 {
-    upOut = normalize(up);
-    vec3 axis = (abs(upOut.y) > 0.99) ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
-    east = cross(upOut, axis);
-    float eastLength = length(east);
-    east = (eastLength > 1e-6) ? east / eastLength : vec3(1.0, 0.0, 0.0);
-    north = cross(upOut, east);
+    vec2 uv = hitEN / wavelengthM;
+    float angle = float(octave) * PS_GAS_RIPPLE_TURN_RAD;
+    float cosTurn = cos(angle);
+    float sinTurn = sin(angle);
+    vec2 turned = vec2(uv.x * cosTurn - uv.y * sinTurn, uv.x * sinTurn + uv.y * cosTurn);
+    float waveA = sin(turned.x * 3.1 + turned.y * 1.7) * sin(turned.y * 2.9 - turned.x * 1.3);
+    float waveB = sin(turned.x * 6.7 - turned.y * 4.3) * sin(turned.y * 5.3 + turned.x * 3.9);
+    return PS_GAS_RIPPLE_OCTAVE_MAIN * waveA + PS_GAS_RIPPLE_OCTAVE_FINE * waveB;
 }
 
 /**
- * 一片云团格子的抖动值（0–1）：与 CPU 侧 `GasGiantSeaSkin.cellHash` 同一套格子偏移。
+ * 波高场（−1–1）：四档**固定物理波长**（450 / 45 / 4.5 / 0.45 m），按"占几个屏幕像素"做 LOD。
  *
- * @param cell 格子坐标（x / y 相对眼、z 为绝对高程格号）
- * @param salt 用途偏移（1 东 / 2 北 / 3 高 / 4 半径 / 5 不透明度）
- * @param seed 天体种子（与 CPU 的 `ValueNoise3.hash` 同一条哈希）
+ * 与 CPU 侧 `GasGiantSeaSkin.rippleHeight` 同形：细端亚像素关掉（闪烁源），
+ * 粗端一个波占满窗面也关掉（否则只是整片明暗，还会抢走归一化权重）。
+ *
+ * @param hitEN 命中点相对眼的东 / 北米数
+ * @param distanceM 眼到命中点的距离（米）
  */
-float psGasCellHash(ivec3 cell, int salt, uvec2 seed)
+float psGasRippleHeight(vec2 hitEN, float distanceM)
 {
-    return psHash3(ivec3(
-        cell.x + salt * PS_GAS_SALT_STRIDE,
-        cell.y - salt * (PS_GAS_SALT_STRIDE * 2),
-        cell.z + salt * PS_GAS_SALT_STRIDE * 3), seed);
+    float sum = 0.0;
+    float weightSum = 0.0;
+    float wavelength = PS_GAS_RIPPLE_COARSEST_M;
+    for (int octave = 0; octave < 4; octave++)
+    {
+        float featurePixels = wavelength / max(distanceM, 1e-3) / PS_GAS_RIPPLE_PIXEL_RAD;
+        float fineIn = clamp(
+            (featurePixels - PS_GAS_RIPPLE_LOD_MIN_PX) /
+                (PS_GAS_RIPPLE_LOD_FULL_PX - PS_GAS_RIPPLE_LOD_MIN_PX),
+            0.0,
+            1.0);
+        float coarseOut = clamp(
+            (PS_GAS_RIPPLE_LOD_COARSE_PX - featurePixels) / PS_GAS_RIPPLE_LOD_COARSE_SPAN_PX,
+            0.0,
+            1.0);
+        float weight = fineIn * coarseOut;
+        if (weight > 0.0)
+        {
+            sum += weight * psGasRippleOctave(hitEN, wavelength, octave);
+            weightSum += weight;
+        }
+        wavelength *= PS_GAS_RIPPLE_RATIO;
+    }
+    return (weightSum <= 0.0) ? 0.0 : clamp(sum / weightSum, -1.0, 1.0);
 }
 
 /**
- * 贴身云团的累积不透明度（0–1）：与 CPU 侧 `GasGiantSeaSkin.cloudAlpha` 同形。
+ * 单级云团（8 片格子）的累积不透明度与逐团明暗。
  *
- * 取眼所在格与相邻的 2×2×2 共 8 片，每片是一个解析球体（中心抖动、半径抖动），
- * 用"射线到球心的最近距离"判定覆盖 —— 不做 3D 步进，GPU 上 8 次球判定约 80 次浮点运算。
- *
- * @param rayLocal 单位视线（当地 ENU：x 东 / y 北 / z 天顶）
+ * @param rayLocal 单位视线（当地 ENU）
  * @param eyeAltitudeM 眼相对流体层顶的高程（米）
  * @param seed 天体种子
+ * @param cellM 该级的格边长（米）
+ * @param alphaOut 输出累积不透明度
+ * @param shadeOut 输出逐团明暗（未归一化时为 1）
  */
-float psGasCloudAlpha(vec3 rayLocal, float eyeAltitudeM, uvec2 seed)
+void psGasBlobOctave(
+    vec3 rayLocal,
+    float eyeAltitudeM,
+    uvec2 seed,
+    float cellM,
+    out float alphaOut,
+    out float shadeOut)
 {
-    int baseZ = int(floor(eyeAltitudeM / PS_GAS_CLOUD_CELL_M));
+    int baseZ = int(floor(eyeAltitudeM / cellM));
     float accumulated = 0.0;
+    float shadeSum = 0.0;
+    float shadeWeight = 0.0;
     for (int cellX = -1; cellX <= 0; cellX++)
     {
         for (int cellY = -1; cellY <= 0; cellY++)
@@ -2589,15 +3169,12 @@ float psGasCloudAlpha(vec3 rayLocal, float eyeAltitudeM, uvec2 seed)
                 float jitterEast = 0.15 + 0.70 * psGasCellHash(cell, 1, seed);
                 float jitterNorth = 0.15 + 0.70 * psGasCellHash(cell, 2, seed);
                 float jitterUp = 0.15 + 0.70 * psGasCellHash(cell, 3, seed);
-                float centerEast = (float(cellX) + jitterEast) * PS_GAS_CLOUD_CELL_M;
-                float centerNorth = (float(cellY) + jitterNorth) * PS_GAS_CLOUD_CELL_M;
+                float centerEast = (float(cellX) + jitterEast) * cellM;
+                float centerNorth = (float(cellY) + jitterNorth) * cellM;
                 // 格心用绝对高程再减眼高：云团不跟着玩家升降，而是玩家穿过它们
-                float centerUp =
-                    (float(baseZ + cellZOffset) + jitterUp) * PS_GAS_CLOUD_CELL_M - eyeAltitudeM;
-                float radius = mix(
-                    PS_GAS_CLOUD_RADIUS_MIN_M,
-                    PS_GAS_CLOUD_RADIUS_MAX_M,
-                    psGasCellHash(cell, 4, seed));
+                float centerUp = (float(baseZ + cellZOffset) + jitterUp) * cellM - eyeAltitudeM;
+                float radius =
+                    mix(PS_GAS_BLOB_RADIUS_MIN, PS_GAS_BLOB_RADIUS_MAX, psGasCellHash(cell, 4, seed)) * cellM;
                 float alongM = centerEast * rayLocal.x + centerNorth * rayLocal.y + centerUp * rayLocal.z;
                 // 整团在眼睛背后：跳过（否则"背后的云"会被算进不透明度）
                 if (alongM <= 0.0) continue;
@@ -2607,14 +3184,92 @@ float psGasCloudAlpha(vec3 rayLocal, float eyeAltitudeM, uvec2 seed)
                 if (perpendicularSquared >= radiusSquared) continue;
                 float q = sqrt(max(perpendicularSquared, 0.0) / radiusSquared);
                 float core = 1.0 - q * q;
-                float visibility = exp(-alongM / PS_GAS_CLOUD_VISIBILITY_M);
+                float visibility = exp(-alongM / (cellM * PS_GAS_BLOB_VIS_SHARE));
                 float opacityJitter = psGasCellHash(cell, 5, seed);
                 float alpha = core * core * (PS_GAS_CLOUD_OPACITY * (0.7 + 0.6 * opacityJitter)) * visibility;
+                // 逐团明暗：团心最亮、往边缘压暗；团在眼上方时是背光面
+                float facing = (centerUp >= 0.0) ? PS_GAS_SHADE_UNDERSIDE : 1.0;
+                float shade = (PS_GAS_SHADE_BASE + PS_GAS_SHADE_RANGE * core) * facing;
                 accumulated += alpha * (1.0 - accumulated);
+                shadeSum += shade * alpha;
+                shadeWeight += alpha;
             }
         }
     }
-    return clamp(accumulated, 0.0, 1.0);
+    alphaOut = clamp(accumulated, 0.0, 1.0);
+    shadeOut = (shadeWeight <= 1e-9) ? 1.0 : clamp(shadeSum / shadeWeight, PS_GAS_SHADE_FLOOR, 1.0);
+}
+
+/**
+ * 云团场：按眼高做 2 的幂分级 + 两级交叉淡化（与 CPU 侧 `GasGiantSeaSkin.blobField` 同形）。
+ *
+ * @param rayLocal 单位视线（当地 ENU）
+ * @param eyeAltitudeM 眼相对流体层顶的高程（米）
+ * @param seed 天体种子
+ * @param alphaOut 输出累积不透明度
+ * @param shadeOut 输出逐团明暗
+ */
+void psGasBlobField(
+    vec3 rayLocal,
+    float eyeAltitudeM,
+    uvec2 seed,
+    out float alphaOut,
+    out float shadeOut)
+{
+    float altitude = max(eyeAltitudeM, PS_GAS_BLOB_REF_ALT_M);
+    float level = log2(altitude / PS_GAS_BLOB_REF_ALT_M);
+    float levelIndex = floor(level);
+    float blend = clamp(level - levelIndex, 0.0, 1.0);
+    float cellNear = PS_GAS_BLOB_CELL_NEAR_M * pow(2.0, levelIndex);
+
+    float accumulated = 0.0;
+    float shadeSum = 0.0;
+    float shadeWeight = 0.0;
+
+    float weightNear = 1.0 - blend;
+    if (weightNear > 0.0)
+    {
+        float octaveAlpha;
+        float octaveShade;
+        psGasBlobOctave(rayLocal, eyeAltitudeM, seed, cellNear, octaveAlpha, octaveShade);
+        float alpha = octaveAlpha * weightNear;
+        if (alpha > 0.0)
+        {
+            accumulated = alpha + accumulated * (1.0 - alpha);
+            shadeSum += octaveShade * alpha;
+            shadeWeight += alpha;
+        }
+    }
+    if (blend > 0.0)
+    {
+        float octaveAlpha;
+        float octaveShade;
+        psGasBlobOctave(rayLocal, eyeAltitudeM, seed, cellNear * 2.0, octaveAlpha, octaveShade);
+        float alpha = octaveAlpha * blend;
+        if (alpha > 0.0)
+        {
+            accumulated = alpha + accumulated * (1.0 - alpha);
+            shadeSum += octaveShade * alpha;
+            shadeWeight += alpha;
+        }
+    }
+    alphaOut = clamp(accumulated, 0.0, 1.0);
+    shadeOut = (shadeWeight <= 1e-9) ? 1.0 : clamp(shadeSum / shadeWeight, PS_GAS_SHADE_FLOOR, 1.0);
+}
+
+/**
+ * 贴身云团的累积不透明度（0–1）：`psGasBlobField` 的薄封装（保留旧签名）。
+ *
+ * @param rayLocal 单位视线（当地 ENU）
+ * @param eyeAltitudeM 眼相对流体层顶的高程（米）
+ * @param seed 天体种子
+ */
+float psGasCloudAlpha(vec3 rayLocal, float eyeAltitudeM, uvec2 seed)
+{
+    float alpha;
+    float shade;
+    psGasBlobField(rayLocal, eyeAltitudeM, seed, alpha, shade);
+    return alpha;
 }
 
 /**
@@ -2641,18 +3296,33 @@ vec3 psGasSea(
 {
     // 涟漪用"命中点相对眼的米数"而不是 direction × R/λ：贴地时后者是 1e6 量级，
     // float32 在那个量级没有小数位（与 CPU 侧同一条理由）。
-    float u = rayLocal.x * distanceM / PS_GAS_RIPPLE_M;
-    float v = rayLocal.y * distanceM / PS_GAS_RIPPLE_M;
-    float waveA = sin(u * 3.1 + v * 1.7) * sin(v * 2.9 - u * 1.3);
-    float waveB = sin(u * 7.3 - v * 5.1) * sin(v * 6.1 + u * 4.3);
-    float ripple = 0.5 + 0.5 * (0.65 * waveA + 0.35 * waveB);
-    vec3 sea = mix(seaColor, highlightColor, PS_GAS_RIPPLE_MIX * ripple);
+    vec2 hitEN = rayLocal.xy * distanceM;
+    float crest = 0.5 + 0.5 * psGasRippleHeight(hitEN, distanceM);
+    float slopeStep = PS_GAS_RIPPLE_FINEST_M * PS_GAS_RIPPLE_SLOPE_STEP;
+    float slope =
+        psGasRippleHeight(hitEN + vec2(slopeStep, 0.0), distanceM) -
+        psGasRippleHeight(hitEN - vec2(slopeStep, 0.0), distanceM);
+    float sheen = 0.5 + 0.5 * clamp(slope / PS_GAS_RIPPLE_SLOPE_SCALE, -1.0, 1.0);
+
+    // 波谷 → 波峰两档颜色，再乘受光系数（旧版只混 34% 向亮部，sRGB 差 6 级 ⇒ 看不出波）
+    vec3 trough = seaColor * PS_GAS_RIPPLE_TROUGH;
+    float light = PS_GAS_SHEEN_BASE + PS_GAS_SHEEN_RANGE * sheen;
+    vec3 sea = (trough + (highlightColor - trough) * crest) * light;
     // 距离雾：远处液面渐进成云墙色 —— 它同时承担"液面与气体之间没有硬地平线"这一条。
-    float fog = (1.0 - exp(-distanceM / PS_GAS_SEA_FOG_M)) * PS_GAS_SEA_FOG_MAX;
+    // 特征距离随眼高缩短（与 `GasGiantDescent.seaFogDistanceM` 同式）：越靠云底，气柱越长，
+    // 液面被云打淡得越厉害。写死 900 m 时 3 km 与 20 km 几乎同色。
+    float gasCloudBase = PS_GAS_DECK_TOP_M - PS_GAS_DECK_THICKNESS_SCALE * PS_GAS_DESCENT_SCALE_HEIGHT_M;
+    float gasDeckRatio = clamp(max(eyeAltitudeM, 0.0) / gasCloudBase, 0.0, 1.0);
+    float fogDistance = PS_GAS_SEA_FOG_M * (1.0 + PS_GAS_SEA_FOG_NEAR_GAIN * (1.0 - gasDeckRatio));
+    float fog = (1.0 - exp(-distanceM / fogDistance)) * PS_GAS_SEA_FOG_MAX;
     sea = mix(sea, cloudWallColor, fog);
-    // 眼与海面之间的云团：低头也要看见云，所以海面路径也要叠一次。
-    float alpha = psGasCloudAlpha(rayLocal, eyeAltitudeM, seed) * PS_GAS_SEA_BLOB_SHARE;
-    return mix(sea, cloudLitColor * PS_GAS_SEA_BLOB_LIT, alpha);
+    // 眼与海面之间的云团：低头也要看见云，所以海面路径也要叠一次（带逐团明暗）。
+    float blobAlpha;
+    float blobShade;
+    psGasBlobField(rayLocal, eyeAltitudeM, seed, blobAlpha, blobShade);
+    float alpha = blobAlpha * PS_GAS_SEA_BLOB_SHARE;
+    vec3 result = mix(sea, cloudLitColor * PS_GAS_SEA_BLOB_LIT * blobShade, alpha);
+    return psGasApplyDescent(result, eyeAltitudeM);
 }
 
 /**
@@ -2679,9 +3349,11 @@ vec3 psGasSky(
     float variation = psFbm(rayBody * PS_GAS_SKY_CELLS, seed, 2);
     float level = PS_GAS_SKY_LEVEL_BASE + PS_GAS_SKY_LEVEL_RANGE * variation;
     vec3 sky = cloudWallColor * level;
-    float alpha = psGasCloudAlpha(rayLocal, eyeAltitudeM, seed);
-    float lit = PS_GAS_BLOB_LIT_BASE + PS_GAS_BLOB_LIT_RANGE * variation;
-    return mix(sky, cloudLitColor * lit, alpha);
+    float blobAlpha;
+    float blobShade;
+    psGasBlobField(rayLocal, eyeAltitudeM, seed, blobAlpha, blobShade);
+    float lit = (PS_GAS_BLOB_LIT_BASE + PS_GAS_BLOB_LIT_RANGE * variation) * blobShade;
+    return psGasApplyDescent(mix(sky, cloudLitColor * lit, blobAlpha), eyeAltitudeM);
 }
 
 // ─── 主函数（Custom Function 节点调用的入口）────────────────────────────────
@@ -2726,7 +3398,14 @@ vec3 psGasSky(
 // @param probeAlbedoColor **连线**端口（不是参数）：节点图里 `AlbedoImage` 按 `DemUv` 采到的
 //   真实反照率（线性、未受光）。它只替换 **DEM 途径的陆地底色**，不参与明暗：
 //   坡度岩石 / 峰顶 / 细节倍率 / 临边大气仍走原来的程序化链（见 debug 28 与 albedo 分支）。
+// @param cloudDeck        云带高度 `(下沿米, 上沿米, 高斯半宽米)`（端口 48，来自 `CloudDeck`）
+// @param cloudDeckEdge    云带软边 `(带边软起落米, 塔顶软边米, 0)`（端口 49）
+// @param ozoneTau         臭氧柱光学厚度 `(τR, τG, τB)`（端口 50，来自 `AtmosphereProfile.tauOzoneRgb`）
 // @param colorOut        输出线性颜色（未做色调映射）
+//
+// 端口顺序：`cloudDeck / cloudDeckEdge / ozoneTau` 必须紧接五个地貌槽、在 `colorOut` 之前，
+// 且与 `PlanetSurfaceShaderSurface.PARAMETER_CLOUD_DECK / _EDGE / _OZONE_TAU` 一一对应
+// （形参之间不留注释：`PlanetSurfaceShaderParityTest` 按正则锁这条顺序）。
 void planetSurface(
     vec3 fragPos,
     vec3 quadCenterRel,
@@ -2776,6 +3455,10 @@ void planetSurface(
     vec3 landformCanyon,
     vec3 landformVolcano,
     vec3 landformDune,
+    vec3 cloudDeck,
+    vec3 cloudDeckEdge,
+    vec3 ozoneTau,
+    float sunHalfAngleDeg,
     out vec3 colorOut)
 {
     // 种子：4 段 16 位拼成 64 位（顺序与 Kotlin 侧 `PlanetSurfaceRecipe.seedWords` 一致：
@@ -2843,10 +3526,33 @@ void planetSurface(
     if (debugMode > 2.5 && debugMode < 3.5)
     {
         // 3 = 只有天空：确认"没打到球"的分支能出图（与 0 档对比可分开球面与天空）。
-        colorOut = psSky(rayBody, sunDirBody, eyeAltitudeM, hasAtmosphere, hazeColor);
+        colorOut = psSky(rayBody, sunDirBody, eyeAltitudeM, hasAtmosphere, hazeColor, ozoneTau, sunHalfAngleDeg, cloudCoverage);
         return;
     }
 
+    // ─── 30–32：云带 / 天空射线的三道体检（V2b，2026-11-27）───────────────
+    // 与 `planetSurfaceLite.glsl` 同名同义。三档都在求交之前，天空像素同样能读到。
+    // 30 = 云带端口：R = 下沿 / 20 km、G = 上沿 / 40 km、B = 带边软起落 / 4 km。
+    if (debugMode > 29.5 && debugMode < 30.5)
+    {
+        colorOut = psCloudDeckPortDebug(cloudDeck, cloudDeckEdge.xy);
+        return;
+    }
+    // 31 = 天空射线在云带里的区间：R = 进入 / 60 km、G = 长度 / 120 km、B = 1 = 区间无效。
+    if (debugMode > 30.5 && debugMode < 31.5)
+    {
+        colorOut = psCloudSlabDebug(camBody, rayBody, radius, cloudDeck);
+        return;
+    }
+    // 32 = 8 个步中点的体积密度：R = 平均、G = 最大、B = 昼夜因子。
+    if (debugMode > 31.5 && debugMode < 32.5)
+    {
+        colorOut = psCloudRaySampleDebug(
+            camBody, rayBody, radius, footprintM, cloudCoverage,
+            psXor64(cloudSeed, uvec2(1u, 0x9E3779B9u)),
+            cloudDeck, cloudDeckEdge.xy, sunDirBody);
+        return;
+    }
     // ─── 14–16：求交输入体检（BUG-0154：贴地时"整窗都判成没打到球"）───
     // 与 `planetSurfaceLite.glsl` 同名同义：必须在求交之前返回，否则"没命中"会把读数藏起来。
     if (debugMode > 13.5 && debugMode < 14.5)
@@ -3083,12 +3789,12 @@ void planetSurface(
             colorOut = psGasSky(rayBody, rayLocalG, eyeAltitudeM, p2, p4, seed);
             return;
         }
-        colorOut = psSky(rayBody, sunDirBody, eyeAltitudeM, hasAtmosphere, hazeColor);
+        colorOut = psSky(rayBody, sunDirBody, eyeAltitudeM, hasAtmosphere, hazeColor, ozoneTau, sunHalfAngleDeg, cloudCoverage);
         // 大气内（h < 60 km）的天空射线也积分云：否则降落最后一段天上没有一片云（BUG-0167）。
         if (eyeAltitudeM < PS_SKY_CLOUD_MAX_ALTITUDE_M)
         {
             colorOut = psApplySkyCloudDecks(
-                colorOut, camBody, rayBody, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed);
+                colorOut, camBody, rayBody, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed, cloudDeck, cloudDeckEdge.xy);
         }
         return;
     }
@@ -3111,12 +3817,12 @@ void planetSurface(
             colorOut = psGasSky(rayBody, rayLocalG, eyeAltitudeM, p2, p4, seed);
             return;
         }
-        colorOut = psSky(rayBody, sunDirBody, eyeAltitudeM, hasAtmosphere, hazeColor);
+        colorOut = psSky(rayBody, sunDirBody, eyeAltitudeM, hasAtmosphere, hazeColor, ozoneTau, sunHalfAngleDeg, cloudCoverage);
         // 同上：大气内的天空射线也积分云（BUG-0167 根因 D）。
         if (eyeAltitudeM < PS_SKY_CLOUD_MAX_ALTITUDE_M)
         {
             colorOut = psApplySkyCloudDecks(
-                colorOut, camBody, rayBody, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed);
+                colorOut, camBody, rayBody, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed, cloudDeck, cloudDeckEdge.xy);
         }
         return;
     }
@@ -3304,21 +4010,22 @@ void planetSurface(
         if (debugMode > 9.5 && debugMode < 10.5) { colorOut = ocean; return; }
         if (debugMode > 10.5 && debugMode < 11.5)
         {
-            colorOut = psCloudAlphaDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed);
+            colorOut = psCloudAlphaDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed, cloudDeck);
             return;
         }
         if (debugMode > 11.5 && debugMode < 12.5)
         {
-            colorOut = psCloudDensityDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed);
+            colorOut = psCloudDensityDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed, cloudDeck);
             return;
         }
         if (debugMode > 12.5 && debugMode < 13.5)
         {
-            colorOut = psCloudDetailDebug(camBody, rayBody, radius, footprintM, cloudSeed);
+            colorOut = psCloudDetailDebug(camBody, rayBody, radius, footprintM, cloudSeed, cloudDeck);
             return;
         }
         ocean = psApplyCloudDecks(
-            ocean, camBody, rayBody, hitDirection, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed);
+            ocean, camBody, rayBody, hitDirection, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed,
+            cloudDeck, cloudDeckEdge.xy);
         colorOut = psApplyLimbHaze(ocean, limbHaze, hitDirection, sunDirBody, hazeColor);
         return;
     }
@@ -3327,23 +4034,24 @@ void planetSurface(
     if (debugMode > 9.5 && debugMode < 10.5) { colorOut = shaded; return; }
     if (debugMode > 10.5 && debugMode < 11.5)
     {
-        colorOut = psCloudAlphaDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed);
+        colorOut = psCloudAlphaDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed, cloudDeck);
         return;
     }
     if (debugMode > 11.5 && debugMode < 12.5)
     {
-        colorOut = psCloudDensityDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed);
+        colorOut = psCloudDensityDebug(camBody, rayBody, radius, footprintM, cloudCoverage, cloudSeed, cloudDeck);
         return;
     }
     if (debugMode > 12.5 && debugMode < 13.5)
     {
-        colorOut = psCloudDetailDebug(camBody, rayBody, radius, footprintM, cloudSeed);
+        colorOut = psCloudDetailDebug(camBody, rayBody, radius, footprintM, cloudSeed, cloudDeck);
         return;
     }
 
     // 云：多层球壳叠在地表之上（见 `psApplyCloudDecks` 的注释）。
     shaded = psApplyCloudDecks(
-        shaded, camBody, rayBody, hitDirection, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed);
+        shaded, camBody, rayBody, hitDirection, radius, footprintM, cloudCoverage, sunDirBody, hazeColor, cloudSeed,
+        cloudDeck, cloudDeckEdge.xy);
 
     colorOut = psApplyLimbHaze(shaded, limbHaze, hitDirection, sunDirBody, hazeColor);
 }

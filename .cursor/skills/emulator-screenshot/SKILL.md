@@ -55,7 +55,9 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 | 全黑（均值 < 2） | **截图通道坏了**，不是应用没渲染。先截一次 2D 首页做对照（KB C21） |
 | 全白（均值 > 235 且方差 < 12） | 宿主抓屏被 GPU 合成层挡住，改用 `--method adb` |
 | 连拍 8 张全一样且都是房间 | 画面确实是静态房间，不是"空间层没进图" |
+| 连拍全部逐像素相同（`mean|d| = 0`）但场景明明在变（`status` 里船头 / 距离在变、`PxrMetric FPS ≥ 50`） | **截图管道冻结**，不是应用没画（KB **C93**）：三条通道（`adb emu screenrecord screenshot` / `pico-cli capture screenshot` / 宿主 `PrintWindow`）会一起返回同一张旧帧，只有重建 Stage（`egress` / `board`）才换一张新的冻结帧。**5 s 量级的过程（扑面 / 换带 / 起降过渡）在本机拿不到逐帧证据**，判据落日志，别再换通道重试 |
 | 单张截图里没看到某个物体 | **不能**下"没渲染出来"的结论（KB C20），必须连拍或做前后对比 |
+| 改了参数 / 高度，连拍帧却几乎不动（如气巨 `land 3000` vs `land 20000` 只有 0.086/255），且改前那对帧 MD5 相同 | 长跑后截图管道已冻结（KB C93）：`land` 只挪船、**不重建 Stage**。每个机位前先 `egress` → `board` 重建一次 Stage（重建后 burst 内均值才会逐帧变化），再摆位取景 |
 
 档位纪律：模拟器截图能证明「画出来了 / 位置对不对」，**不能**证明帧率、观感、真机效果。
 
@@ -76,6 +78,10 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 ## 四、想换一个观察视角怎么办（相机）
 
 **模拟器没有可用的相机位姿 API。** 已查证（2026-11-04）：
+
+> **2026-11-27 补正**：上面这句只对 `adb emu` 与模拟器窗口按钮成立 —— **`pico-cli capture camera move`
+> 可以注入头部位姿**（`in-place` 增量转向 / `move` 平移），见 §4.2。需要"抬头看天 / 转到某个方位"时优先用它，
+> 不必改内容。
 
 - `adb emu help` 的 36 条控制台命令里没有任何 XR / 相机 / 位姿命令；`adb emu qemu monitor` 返回
   `QEMU support no longer available`。
@@ -122,15 +128,96 @@ logcat 里是 `PORTHOLE-RENDER: 舷窗 id=1 窗面形态 -> DETACHED_GLASS` —�
 **唯一可能"重放一段人工视角操作"的东西**是 `adb emu automation record <file>` /
 `adb emu automation play <file>`（录制 / 回放设备状态宏）；本项目尚未用过，写结论前先实测。
 
+### 4.2 相机位姿注入：`pico-cli capture camera move`（2026-11-27 实测可用）
+
+```powershell
+# 抬头 35°（增量，不是绝对俯仰）
+Set-Content -Encoding ascii .tmp-shots\up35.json '{"version":1,"intent":{"kind":"in-place","view":{"horizontalDegrees":0,"verticalDegrees":35}}}'
+pico-cli capture camera move --intent-json "@.tmp-shots/up35.json"
+
+# 原地平移 3 m（⚠️ 移动的是物理头部，会触发护界）
+Set-Content -Encoding ascii .tmp-shots\fwd3.json '{"version":1,"intent":{"kind":"move","direction":"forward","distanceMeters":3}}'
+pico-cli capture camera move --intent-json "@.tmp-shots/fwd3.json"
+```
+
+| 项 | 事实 | 档位 |
+| --- | --- | --- |
+| 转向 | `verticalDegrees` / `horizontalDegrees` 是**增量**；应用侧 `surface world` 的 `forward` 逐次跟随（−0.01 → +0.56 ⇒ +34°） | `模拟器已验证` |
+| 平移 | `kind=move` 改的是**头部物理位置**（Stage 位姿 z −0.02 → 2.886 对应 3 m） | `模拟器已验证` |
+| 平移的副作用 | 越过安全区后 PICO OS `safeGuardOutOfBoundary=true`、`needsPass=true`，应用画面被整体清掉；之后所有截图都是同 MD5 的平画面 | `模拟器已验证`（KB C89） |
+
+纪律：**换视角只用 `in-place`**；位移一律用 `avatar travel <米> [yaw°]`（世界平移，不触发护界）。
+`pico-cli` 不在 PATH 时它装在 npm 全局，可用 `npx pico-cli ...` 或全路径调用。
+
+### 4.3 出舱看外部环境：**先离开飞船，再关掉飞船**（硬规则）
+
+出舱后的取证默认姿势是这两步，缺一步得到的帧就不能用：
+
+```powershell
+# ① 人走开：世界平移，不触发护界
+.\tools\debug\send-command.ps1 "avatar travel 25 0"
+.\tools\debug\send-command.ps1 "avatar status"        # 判据：累计平移 ≥ 15 m
+# ② 船体图层关掉：走开之后船仍可能入画（见下表第 2 行）
+.\tools\debug\send-command.ps1 "surface world ship off"
+```
+
+| 坑 | 症状 | 正确做法 |
+| --- | --- | --- |
+| **视线被船体挡住**（2026-11-27） | `egress` 后玩家站在停靠点**正下方**，船悬停在 5 m；直接抬头看到的是**船底** ⇒ 整幅 ≈15 级、天空 62.7 / 地面 130+ 都读不到 | `avatar travel 20 0`（≥15 m）+ `camera reset` → `camera move` |
+| **走开了也还有船**（2026-11-28） | `avatar travel 25 0` 后 `累计平移=(0.00, 25.00)`，转到某方位仍有一块**暖白饱和区**：峰值 249、核心约 5 px、外圈 10 px 内衰到天空色 —— 形状与配色都**酷似日盘**，一度被当成太阳 | 取证前一律 `surface world ship off`，并用同机位 A/B 确认：`ship off` 后该区域**整块消失**才是船；判据是「差分集中在船轮廓内」 |
+| **增量当绝对用** | `verticalDegrees` 是**增量且累积**，同一条命令连发两次 = 转两倍 | 每档俯仰前先 `pico-cli capture camera reset`；用 `surface world` 的 `forward` 复核角度 |
+| **拿"变暗"当"没渲染"** | 俯仰越高整幅越暗（15 → 12） | 真天空抬头时亮度应接近天顶读数且**不随俯仰大幅变化**；单调变暗先怀疑遮挡 |
+
+判定句式：`avatar status` 的**累计平移 ≥ 15 m** + 船体图层已关，这两条同时成立，这张图才能用来断言
+"天空里有什么 / 没有什么"。详见 `docs/bugs/BUG-0167-t3-has-no-volumetric-clouds.md` §20.5。
+
+### 4.4 T3（地表 Stage）里能发什么指令：白名单比想象中宽，但**不含**飞行与 `terrain path`
+
+贴地期间调试通道仍然通（仍是 8766），按 `DebugCommand` 类型分流；T3 认的是：
+
+| 能发 | 不能发（回一句"地表 Stage 只处理 board / surface world / scene objects"） |
+| --- | --- |
+| `board`、`surface world …`（含 `ambient`）、`scene objects` | `status`、`res`、`sun phase`、`land`、`landing …`、`warp …` |
+| `avatar …`（`travel` / `stick` / `jump` / `status` / `body` / `lamp` / `joint…`） | `terrain path …`、`terrain status`（**这两条只由舱内宿主处理**） |
+| `cloud …`（`gpu` / `debug` / `coverage` / `freeze` / `status`） | 任何飞行类（档位、油门、目标锁定） |
+| `surface shadow …`、`surface relief …`、`surface texture …`、`surface macro …` | — |
+
+**判据（2026-11-30 补）**：舱内 `PortholeEditorHost` 与地表 `SurfaceStage` **各起一个 `DebugCommandServer`，
+抢同一个 8766**，而 `ServerSocket.bind` **失败只打一行** `DEBUG-CMD: 指令通道启动失败 port=8766`
+（`DebugCommandServer` 里没有重试）⇒ 后起的那个宿主**静默失聪**，指令仍被先绑的那个答。
+所以"指令发出去了、回包却像舱内读数"本身就是判据 ——
+在舱内发 `surface world status` 会回 `失败：这条指令不属于飞行类，检查 executeDebugCommand 的分流`，
+在地表 Stage 发 `terrain status` 会被白名单拒。**别把回包正文当"当前在哪"的唯一依据，
+用一条只在某侧成立的白名单指令去探**；`egress` 之后谁持有端口**未验证**（2026-11-30 那轮没进 T3），
+进 T3 后先发一条 `avatar status`（T3 专属）探通再继续。
+
+配套两条实测（2026-11-28）：
+
+| 事实 | 后果 |
+| --- | --- |
+| `land <高> <序> <纬> <经>` 的回执里写 **`太阳相位=真实几何`** | 回舱设过 `sun phase N` 也会被 `land` **清掉**；顺序必须是 `land` → 等 `DOCKED` → `sun phase N` → `egress` |
+| 进 T3 后再想改太阳 = 不可能（`sun phase` 被拒） | 要日面机位只能回舱设。**`board` 之后 `egress` 会被拒**（回执「需要先在 T3 贴地带」），必须重新走一遍下降：`landing takeoff` → `landing start` → 等 `DOCKED` → 再 `egress` |
+| 60°S / 30°E 的真实几何太阳 = **地平线下 30°**（`SURFACE-WORLD` 交接单 `太阳方向·落点方向 = −0.499`） | 该落点默认是夜面。**取证前先读这条点积**，否则会把"夜面没日盘"误判成「日盘没画」——2026-11-28 就这样白扫了八方位 |
+| `sun phase 30` 生效的判据是 `T3-DIAG 太阳·地法线=0.50`；`sun phase −20` 时天顶亮度从 69 掉到 14 | 穹顶**会**跟随太阳高度。看到"白天天空像暮光"先查这条点积，别先怀疑穹顶 |
+| 仰视机位看不出穹顶梯度 | 抬头 20° 后整幅都落在高仰角区，天顶读数几乎不变（69 → 69）。**要判"有没有梯度"必须把镜头摆平**（`camera reset`，不加俯仰），再看 y=300 与 y=1050 的差（实测 69 → 193） |
+
+日盘是否在画面里，先算再转：交接单给出**天体固定系**的 `太阳方向` 与 `落点方向`，
+两者点积 = `sin(太阳高度角)`；子太阳点的经纬度由 `太阳方向` 反解（本项目约定
+`x = cosφ·sinλ`、`y = sinφ`、`z = cosφ·cosλ`），据此直接挑白昼落点，比盲扫八方位省 3–4 分钟。
+
 ## 五、不要做
 
 - ❌ 用 `ImageGrab` / 截图按钮 / 任何宿主抓屏当取证依据（白屏）
 - ❌ 拿单张截图断言"没渲染出来"（KB C20）
 - ❌ 全黑就去改渲染代码（KB C21：先做 2D 对照）
+- ❌ 用连拍去证 5 s 级过程（扑面 / 换带 / 起降过渡）：本机截图管道会冻结成同一帧（KB C93），
+  连拍 8 张全是同一张，判据只能落日志
 - ❌ 为了换视角去折腾模拟器的相机按钮（无效），改用 `porthole side` / `face` / `turn`
 - ❌ 把 `--method window` 的结果当分辨率证据（682×761，远低于设备 2064×2208）
 - ❌ 引用 `screencap --spatial`（本机不支持，别照抄 pico-cli 的实现）
 - ❌ 在另一个会话正在拍的时候抓图（`burst/` 共用，会拿到别人的帧，见 §3.1 / KB C80）
+- ❌ 出舱后没 `avatar travel` 就抬头，然后把**船底**当成"天空没渲染"（§4.3，BUG-0167 §20.5）
+- ❌ 把 `camera move` 的 `verticalDegrees` 当绝对俯仰（它是增量且累积）
 
 ## 六、相关
 

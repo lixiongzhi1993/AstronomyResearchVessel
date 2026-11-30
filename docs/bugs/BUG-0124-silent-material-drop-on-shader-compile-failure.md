@@ -3,11 +3,11 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-17 |
-| 最后更新 | 2026-11-17 |
-| 状态 | 已修复（去 BOM 后 bundle 恢复 585 051 B，`着色=24/24`，`模拟器已验证`）· 缺构建期守卫 |
-| 复现次数 | 1 |
+| 最后更新 | 2026-11-29 |
+| 状态 | **复发中（#3 已修，锁未覆盖）**：#1 去 BOM / #2 改保留字均已修，但 `GlslReservedWordTest` 不查 BOM、也不扫 `cloudDome.glsl` · 仍缺构建期 bundle 守卫 |
+| 复现次数 | 3 |
 | 影响模块 | `editor-asset`（打包） · `surface/gpu`（运行时加载） |
-| 回归锁 | 无 JVM 锁（打包产物）；判据见 §6：`T3-POOL … 着色=24/24` 且无 `NO_ENTRY` |
+| 回归锁 | `app/src/test/…/surface/GlslReservedWordTest.kt`（#2 起）：扫 `planetSurface.glsl` / `planetSurfaceLite.glsl` 的保留字标识符（**不覆盖 `cloudDome.glsl`、不查 BOM**）；打包产物仍靠 §6 的体积 + `NO_ENTRY` / zip 条目数判据 |
 | 相关文档 | [BUG-0123](BUG-0123-surface-dark-and-flat-when-grounded.md) §15.4、[KB 06 §4.0.4.3](../../docs/knowledge-base/pico-emulator/06-api-surface.md) |
 
 ## 1. 现象（关键词优先，写用户原话）
@@ -108,6 +108,33 @@ Get-ChildItem editor-asset\build\spatial\bundle\editor-asset.bundle | Select-Obj
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-11-17 | 模拟器 | 用 PowerShell 带 BOM 重写 `terrainChunk.glsl` 后清缓存重建 | —（首次） | — |
+| 2 | 2026-11-27 | 模拟器 | W1 把云塔高度系数写进 `planetSurface.glsl` / `planetSurfaceLite.glsl` 时用了 `float sample = psValueNoise(...)` | 当时**没有任何守卫**：#1 的结论只写进文档、`T3-POOL 着色=24/24` 只覆盖 `TerrainChunkMaterial`，对新加的两份 `PlanetSurface*` 材质没有等价判据；而 `sample` 恰好是 GLSL ES 保留字 | 表现形式换了：不是 BOM，而是**源码标识符**；丢失的是 `PlanetSurfaceLiteMaterial` / `PlanetSurfaceMaterial`（不是地形），症状是 `surface gpu status` 报 `GPU=已退 CPU`、窗内退化成 CPU 光栅的低模地面。构建日志依旧零输出，只能靠 `matc` 的 `==2606: float sample` 行号反查 |
+| 3 | 2026-11-29 | 模拟器 | 本轮改云高光（BUG-0225）时用脚本重写 `cloudDome.glsl`，**写回时带上 UTF-8 BOM** | `GlslReservedWordTest` 只扫保留字、且 glob 是 `planetSurface*.glsl`，**不覆盖 `cloudDome.glsl`、也不查 BOM**；`pack-shaders.ps1` 只校验 bundle 时间戳前进（BOM 下时间戳照样前进） | 丢失的是 `SurfaceSkyMaterial` ⇒ 天空穹顶 `GPU 天空穹顶: 材质加载失败 → NO_ENTRY`，回退成常量色平天空；判据仍是 bundle 体积（1 740 017 B → 约 1 424 000 B）与 zip 条目里 `SurfaceSkyMaterial` 缺失。**新增做法**：`list_params` / 解包 zip 数条目，一次定位是哪个材质没进包 |
+
+### 复现 #2 的根因与修复（2026-11-27）
+
+**根因**：`sample` 是 GLSL ES 3.00 规范里的保留字（reserved keyword），`matc.exe` 编译到
+`planetSurfaceLite.glsl` 的云塔高函数处直接报 `ERROR: 1 compilation errors. No code generated.`。
+`spatialbundle pack` 按根因 A 静默跳过这两个材质 ⇒ bundle 里只剩 mesh + scene ⇒
+运行时 `loadFromAssetBundle(PlanetSurfaceScene/Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial)`
+报 `NO_ENTRY`，`PlanetSurfaceShaderSurface` 记下"GPU 不可用"后退回 CPU 光栅。
+
+**修复**：
+
+| # | 改了什么 | 关键路径 |
+| --- | --- | --- |
+| 2 | 变量改名 `sample` → `towerNoise`（`psCloudTowerTopShare`，两份 shader 各一处） | `planetSurface.glsl` / `planetSurfaceLite.glsl` |
+| 3 | 着色器入口参数表去掉夹在参数之间的行注释（`PlanetSurfaceShaderParityTest` 的正则按纯参数列表解析） | 同上 |
+| 4 | 新增 JVM 守卫 `GlslReservedWordTest`：去注释后按整词扫保留字；并带一条**扫描器自检**（防止正则退化成恒空） | `app/src/test/java/com/spacetraveler/surface/GlslReservedWordTest.kt` |
+
+**新增不变式**：
+
+> 着色器源码里任何标识符都不得是 GLSL ES 保留字；`GlslReservedWordTest` 必须通过。
+> 打包产物侧仍按 §6：`editor-asset.bundle` 必须含 `PlanetSurfaceLiteMaterial` 与 `PlanetSurfaceMaterial`。
+
+**为什么这条锁放在 JVM 侧而不是构建期**：`matc` 的报错只在 `spatialbundle` 的 debug 日志里出现，
+默认级别零输出；而"标识符是保留字"是纯文本事实，JVM 单测能在 3 秒内判定，不必等一次完整打包。
+（真正的构建期 bundle 守卫仍未做，见 §9。）
 
 ## 9. 未决 / 边界
 

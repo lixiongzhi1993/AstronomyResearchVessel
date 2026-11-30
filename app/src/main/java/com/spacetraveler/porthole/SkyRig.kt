@@ -360,6 +360,16 @@ internal class SharedUniverseWorld(
      */
     var cloudPuffs: SkyDome? = null
 
+    /**
+     * 地面天空**空气透视层**（世界级一份；`null` = 还没建）。
+     *
+     * 单独一层而不是烘进云穹顶：顶点 alpha 由"眼到云带"的消光决定、与太阳高度无关，
+     * 颜色则每帧取地平线色 ⇒ 昼夜 / 暮光 / 阴天都不用重建网格。
+     * 半径必须比云穹顶与云团粒子层都靠内（`AIR_DOME_RADIUS_SHARE = 0.25`），
+     * 这样"远 → 近"排序会把它画在所有云之后。
+     */
+    var airDome: SkyDome? = null
+
     /** 地面天空太阳盘（Phase 2.2，世界级一份；`null` = 还没建）。 */
     var sunDisk: SkyDome? = null
 

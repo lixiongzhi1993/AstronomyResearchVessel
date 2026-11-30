@@ -11,11 +11,11 @@ import kotlin.math.sqrt
 /**
  * 云团粒子网格的**纯函数锁**（[cloudPuffMeshModel]，BUG-0167 §13）。
  *
- * 锁八件事：
+ * 锁十件事：
  *
- * 1. **扇形结构完整**：每片是 1 个盘心 + 三圈 × 12 段 = 37 个顶点、180 个索引，
+ * 1. **扇形结构完整**：每片是 1 个盘心 + 四圈 × 12 段 = 49 个顶点、252 个索引，
  *    并且**不带 UV**（这一层不绑贴图，带 UV 只会误导后来的人以为有图集）；
- * 2. **软边真的存在**：每片的盘心 alpha 最大，外圈 alpha 恰好为 0 ——
+ * 2. **软边真的存在**：每片的盘心最实、每一条半径上 alpha 单调不增、外圈 alpha 恰好为 0 ——
  *    这是"不看到直边"的唯一来源，掉了就等于又回到方块云；
  * 3. **壳半径只在云穹顶内侧一圈比例内**：粒子一旦跑到天球外，要么被背景球整片盖住，
  *    要么穿到地形块中间（分层约定见文件头）；
@@ -26,6 +26,9 @@ import kotlin.math.sqrt
  * 8. **片内上亮下暗**：每片上缘比下缘亮 —— 这是"圆纸片读成球面"的判据；
  * 9. **片间明暗跨度够大**：p90 − p10 ≥ 0.20 且钳在云白的片 ≤ 25% —— 这是"云不是一层灰"的判据；
  * 10. **盘心盖得住天空**：中心 alpha 中位数 ≥ 0.50 —— 这是"云不是一层淡雾"的判据（2026-11-22 第三轮）。
+ *
+ * 2026-11-28 加的两条（P3 边缘半透明）：**同一片云内部必须有浓淡**（不是一块同值的白盘）、
+ * **单顶点 alpha 不得超过 [PUFF_ALPHA_MAX]**（云心也不 100% 不透明）。
  */
 class CloudPuffMeshTest {
 
@@ -43,11 +46,14 @@ class CloudPuffMeshTest {
     /** 生产量级的云穹顶半径（米）：`0.97 × 10 m`。 */
     private val domeRadiusM = 9.7f
 
-    /** 每片云团的顶点数：盘心 1 + 三圈 × 12 段。必须与 `cloudPuffMeshModel` 一致。 */
-    private val verticesPerPuff = 1 + 3 * 12
+    /** 每片云团的顶点数：盘心 1 + 四圈 × 12 段。必须与 `cloudPuffMeshModel` 一致。 */
+    private val verticesPerPuff = 1 + 4 * 12
 
-    /** 每片云团的索引数：12 段 ×（盘心 1 个三角形 + 两道环带各 2 个三角形）× 3 = 180。 */
-    private val indicesPerPuff = 15 * 12
+    /** 每片云团的索引数：12 段 ×（盘心 1 个三角形 + 三道环带各 2 个三角形）× 3 = 252。 */
+    private val indicesPerPuff = 21 * 12
+
+    /** 最外圈的段起点偏移：盘心之后跳过三圈（第 4 圈是 alpha 归零的软边）。 */
+    private val outerRingOffset = 1 + 3 * 12
 
     @Test
     fun 扇形结构必须完整且不带UV() {
@@ -72,14 +78,130 @@ class CloudPuffMeshTest {
         for (puff in 0 until puffCount) {
             val base = puff * verticesPerPuff
             val centerAlpha = colors[base].alpha
-            val innerRingAlpha = colors[base + 1].alpha
-            val middleRingAlpha = colors[base + 1 + 12].alpha
-            val outerRingAlpha = colors[base + 1 + 24].alpha
-            assertTrue("第 $puff 片盘心 alpha=$centerAlpha 不大于内圈 $innerRingAlpha", centerAlpha > innerRingAlpha)
-            assertTrue("第 $puff 片内圈 alpha=$innerRingAlpha 不大于中圈 $middleRingAlpha", innerRingAlpha > middleRingAlpha)
-            assertTrue("第 $puff 片中圈 alpha=$middleRingAlpha 不大于外圈 $outerRingAlpha", middleRingAlpha > outerRingAlpha)
-            assertEquals("第 $puff 片外圈 alpha 必须为 0（软边）", 0f, outerRingAlpha, 0f)
+            // 每一条半径（同一分段）上 alpha 必须单调不增 —— 细节密度允许 12 个方向
+            // 各厚各薄，但不允许"外圈比内圈更实"（那是一道亮环，不是软边）
+            for (segment in 0 until 12) {
+                var previousAlpha = centerAlpha
+                for (ring in 0 until 4) {
+                    val alpha = colors[base + 1 + ring * 12 + segment].alpha
+                    assertTrue(
+                        "第 $puff 片第 $segment 段第 $ring 圈 alpha=$alpha 大于内侧 $previousAlpha：径向不是单调不增",
+                        alpha <= previousAlpha + 1e-6f,
+                    )
+                    previousAlpha = alpha
+                }
+            }
+            // 包住整个盘面：盘心必须不淡于第 1 圈的每一个顶点
+            val strongestFirstRing = (0 until 12).maxOf { colors[base + 1 + it].alpha }
+            assertTrue(
+                "第 $puff 片盘心 alpha=$centerAlpha 小于第 1 圈最实的 $strongestFirstRing",
+                centerAlpha >= strongestFirstRing - 1e-6f,
+            )
+            // 最外圈是软边：12 个顶点必须**恰好**归零（不是"很小"）
+            for (segment in 0 until 12) {
+                assertEquals(
+                    "第 $puff 片最外圈第 $segment 段 alpha 必须为 0（软边）",
+                    0f,
+                    colors[base + outerRingOffset + segment].alpha,
+                    0f,
+                )
+            }
         }
+    }
+
+    /**
+     * 片内浓淡锁（2026-11-28，P3 边缘半透明）。
+     *
+     * 用户反馈"云全部是不透明白色"。只有径向 ramp 时，同一圈上 12 个顶点 alpha 完全相同 ⇒
+     * 每片都是一个规整椭圆的白盘，天空里没有"薄处透光"的区域。
+     * 判据取**最大的一片**：它的第 1 圈横跨 0.32 × 半角的弧长，若细节密度真的接上了，
+     * 这 12 个值必须拉得开（max / min ≥ 1.5）。
+     */
+    @Test
+    fun 云团内部必须有薄厚而不是一块同值的白盘() {
+        val model = cloudPuffMeshModel(domeRadiusM, seed = 7L, coverage = 0.9, enu = frame)
+        val colors = model.colors ?: error("云团网格必须带顶点色")
+        val puffCount = model.positions.size / verticesPerPuff
+        assertTrue("片数太少，判据没有意义：$puffCount", puffCount >= 100)
+        // 找半角最大的一片（中心到最外圈的切向距离最大）
+        var largestPuff = 0
+        var largestOffset = -1.0
+        for (puff in 0 until puffCount) {
+            val base = puff * verticesPerPuff
+            val center = model.positions[base]
+            val rim = model.positions[base + outerRingOffset]
+            val dx = (rim.x - center.x).toDouble()
+            val dy = (rim.y - center.y).toDouble()
+            val dz = (rim.z - center.z).toDouble()
+            val offset = sqrt(dx * dx + dy * dy + dz * dz)
+            if (offset > largestOffset) {
+                largestOffset = offset
+                largestPuff = puff
+            }
+        }
+        val base = largestPuff * verticesPerPuff
+        val ringAlphas = (0 until 12).map { colors[base + 1 + it].alpha.toDouble() }
+        val minimum = ringAlphas.min()
+        val maximum = ringAlphas.max()
+        assertTrue(
+            "最大一片云的第 1 圈 alpha 只有 ${"%.3f".format(minimum)}–${"%.3f".format(maximum)}：" +
+                "同一圈上 12 个顶点几乎同值（细节密度没接上或带宽过宽）",
+            maximum >= minimum * 1.5 && maximum - minimum >= 0.08,
+        )
+    }
+
+    /**
+     * alpha 分布锁（2026-11-28，P3 边缘半透明）：云层必须**既有实心也有半透明**。
+     *
+     * 用户反馈"云全部是不透明白色"。只锁"最大 alpha ≤ 0.94"不够 —— 所有顶点都挤在 0.9 附近
+     * 同样是一块白盘。这条锁分布：盘心区（≥0.85）不得占绝对多数，低 alpha 的薄边必须成规模。
+     * 判据取**全部顶点**（含外圈 0），所以下界只要求"薄边有量"，不要求"平均淡"。
+     */
+    @Test
+    fun 云团alpha必须既有实心也有半透明() {
+        val model = cloudPuffMeshModel(domeRadiusM, seed = 23L, coverage = 0.7, enu = frame)
+        val colors = model.colors ?: error("云团网格必须带顶点色")
+        val alphas = colors.map { it.alpha.toDouble() }
+        val total = alphas.size
+        val solid = alphas.count { it >= 0.85 }
+        val translucent = alphas.count { it in 0.06..0.55 }
+        val outerZero = alphas.count { it == 0.0 }
+        println(
+            "ALPHA-DIST total=$total solid(>=0.85)=${"%.1f".format(100.0 * solid / total)}% " +
+                "translucent(0.06-0.55)=${"%.1f".format(100.0 * translucent / total)}% " +
+                "zero=${"%.1f".format(100.0 * outerZero / total)}%",
+        )
+        assertTrue(
+            "实心顶点占 ${"%.1f".format(100.0 * solid / total)}%：大半云面仍是一块不透明白",
+            solid <= total * 0.45,
+        )
+        assertTrue(
+            "半透明顶点只占 ${"%.1f".format(100.0 * translucent / total)}%：薄边没有成规模",
+            translucent >= total * 0.08,
+        )
+        // 外圈归零的顶点应恰好是每片 12 个（软边的下限）
+        assertEquals("外圈归零的顶点数不对", (total / verticesPerPuff) * 12, outerZero)
+    }
+
+    /**
+     * 半透明上限锁（2026-11-28）：任何顶点的 alpha 都不得超过 0.94。
+     *
+     * 0.94 不是审美值，是"云心也要透一点天光"的直接判据：1.0 时最厚的云是一块纯白，
+     * 用户原话"全部是不透明白色"。这条同时锁住"以后有人把常量调回 1.0 也不会悄悄通过"。
+     */
+    @Test
+    fun 任何顶点都不得是完全不透明() {
+        val model = cloudPuffMeshModel(domeRadiusM, seed = 23L, coverage = 0.9, enu = frame)
+        val colors = model.colors ?: error("云团网格必须带顶点色")
+        val maximumAlpha = colors.maxOf { it.alpha.toDouble() }
+        assertTrue(
+            "最大顶点 alpha ${"%.3f".format(maximumAlpha)} ≥ 1.0：云心又变成纯不透明白",
+            maximumAlpha <= 0.941,
+        )
+        assertTrue(
+            "最大顶点 alpha 只有 ${"%.3f".format(maximumAlpha)}：云太淡，判据失去意义",
+            maximumAlpha >= 0.60,
+        )
     }
 
     @Test
@@ -154,7 +276,7 @@ class CloudPuffMeshTest {
             )
             var maximumOffset = 0.0
             for (segment in 0 until 12) {
-                val rim = model.positions[base + 1 + 2 * 12 + segment]
+                val rim = model.positions[base + outerRingOffset + segment]
                 val dx = (rim.x - center.x).toDouble()
                 val dy = (rim.y - center.y).toDouble()
                 val dz = (rim.z - center.z).toDouble()
@@ -203,7 +325,7 @@ class CloudPuffMeshTest {
             var bottomSum = 0.0
             var bottomCount = 0
             for (segment in 0 until 12) {
-                val index = base + 1 + 2 * 12 + segment
+                val index = base + outerRingOffset + segment
                 val brightness = colors[index].red.toDouble()
                 val dz = model.positions[index].z - centerZ
                 if (dz > 1e-6f) {

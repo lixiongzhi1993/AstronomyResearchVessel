@@ -39,6 +39,14 @@ enum class RouteEventKind {
     /** 遥测确认船已到航点上空，开始等落点判定。 */
     ARRIVED,
 
+    /**
+     * `FLYBY` 航点已到观测距离（不降落）。
+     *
+     * 与 [ARRIVED] 分开：后者后面跟着"找落点 → 下降"，而飞越航点到此为止，
+     * 复盘时必须能一眼分清"到了但只是路过"与"到了要落"。
+     */
+    FLYBY_PASSED,
+
     /** 已请求产品开始地表接近，且产品受理。 */
     LANDING_REQUESTED,
 
@@ -251,6 +259,17 @@ class RouteDirector(
             }
         }
         if (isAtWaypoint(telemetry, target)) {
+            if (target.action == RouteAction.FLYBY) {
+                // 飞越航点：不找落点、不下降，记一条 `FLYBY_PASSED` 就前进。
+                runner.noteFlybyPassed()
+                events += event(RouteEventKind.FLYBY_PASSED, target, index, altitudeM = telemetry.altitudeM)
+                seekElapsedSeconds = 0.0
+                seekProgressDistanceAu = Double.POSITIVE_INFINITY
+                if (runner.phase == RouteRunPhase.FINISHED) {
+                    events += event(RouteEventKind.FINISHED, target, index)
+                }
+                return
+            }
             runner.noteArrived()
             events += event(RouteEventKind.ARRIVED, target, index, altitudeM = telemetry.altitudeM)
             seekElapsedSeconds = 0.0

@@ -19,6 +19,27 @@
       "height_m": 0.95
     },
     {
+      "name": "flight_console",
+      "subject": "a wide low spacecraft flight instrument console: a brushed silver metal body with a left and a right circular recessed tray, each holding a flat disc, and a wide dark rectangular display screen in the middle; a thin black rubber band runs around the lower body, the front edge is chamfered, no text, no buttons on the screen",
+      "tags": ["interactive", "control", "cockpit"],
+      "height_m": 0.35,
+      "reference_image": "tools/tripo3d/refs/flight_console-input.png"
+    },
+    {
+      "name": "throttle_lever",
+      "subject": "a spacecraft acceleration throttle quadrant: a low wide dark metal base, two parallel throttle grips raised on vertical shafts, a row of flat metal toggle switches and a small hat switch on the grip, an angular military industrial silhouette, no text, no logo",
+      "tags": ["interactive", "control", "cockpit"],
+      "height_m": 0.20,
+      "reference_image": "tools/tripo3d/refs/solr6/throttle-ref.png"
+    },
+    {
+      "name": "flight_stick",
+      "subject": "an ergonomic spacecraft flight control stick: a wide flat dark metal base with a raised heel rest, a thick metal grip with a two-stage trigger, three hat switches and a thumb rest, a short rubber boot at the base of the shaft, an angular military industrial silhouette, no text, no logo",
+      "tags": ["interactive", "control", "cockpit"],
+      "height_m": 0.29,
+      "reference_image": "tools/tripo3d/refs/warthog/stick-ref.png"
+    },
+    {
       "name": "seat",
       "subject": "a simple pilot seat with a thick padded back and a flat square cushion, short sturdy legs, no armrests",
       "tags": ["interactive", "furniture"],
@@ -47,6 +68,13 @@
       "subject": "a tall narrow locker with two flat square doors and a thick base, simple inset handles, standing on the floor",
       "tags": ["furniture", "storage"],
       "height_m": 1.5
+    },
+    {
+      "name": "telescope",
+      "subject": "a tall professional astronomical refracting telescope: one long slim optical tube painted matte white, clearly thicker at the front objective end and tapering to a narrow rear eyepiece end, a flat black ring around the front lens, the tube lies horizontally between two thick parallel charcoal grey fork arms, a short thick axle joins each arm to the tube side with an open gap, the two arms rise from a chunky charcoal grey pier standing on three thick dark grey tripod legs, matte charcoal grey metal parts, pure white painted surfaces, strict bilateral symmetry, no text, no logos",
+      "tags": ["interactive", "instrument", "observatory", "rigid-joint"],
+      "height_m": 1.6,
+      "max_triangles": 7000
     }
   ]
 }

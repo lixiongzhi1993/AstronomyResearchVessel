@@ -38,9 +38,9 @@
 - **核对**：已对代码核对。
 - **根因**：两处早退把「负位移」当成「非法输入」直接丢掉。
   而负速度是**设计允许且玩家可达**的：
-  [`flight/ThrottleTier.kt:305`](../../app/src/main/java/com/spacetraveler/flight/ThrottleTier.kt)
+  [`flight/ThrottleTier.kt:305`](../../app/src/main/java/com/spacetraveler/drive/ThrottleTier.kt)
   `hasReverseSpeed(tier) = !tier.isJump`（超巡与亚光速都有倒车），
-  [`…:455-470`](../../app/src/main/java/com/spacetraveler/flight/ThrottleTier.kt)
+  [`…:455-470`](../../app/src/main/java/com/spacetraveler/drive/ThrottleTier.kt)
   `reverseSpeedKmPerSecond` 返回**负值**，超巡倒车最深可到 −200.1c
   （`SUPERCRUISE_MAX_KM_PER_SECOND = LIGHT_SPEED × 200.1`）。
 - **传播路径**：`forwardKmPerSecond`（负）→ `distanceAuOf(...)` 得负 AU →
@@ -79,7 +79,7 @@
 
 ### 1.3 进入 T2 前贴图还没上传，先显示一块黑方块
 
-- **位置**：[`universe/PortholeSpace.kt:2526`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt)
+- **位置**：[`universe/PortholeSpace.kt:2526`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt)
 - **核对**：已对代码核对。
 - **根因**：
 
@@ -105,7 +105,7 @@
 - **位置**：
   - [`surface/SurfaceBand.kt:79`](../../app/src/main/java/com/spacetraveler/surface/SurfaceBand.kt)
     `const val CROSS_FADE_SECONDS = 0.4`
-  - [`universe/PortholeSpace.kt:2789-2794`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt)
+  - [`universe/PortholeSpace.kt:2789-2794`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt)
     `surfaceShellHandoverDeg()`
   - 使用处：[`tablet/PortholeEditorHost.kt:6728`](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt)
 - **核对**：已对代码核对。
@@ -160,8 +160,8 @@
 
 ### 1.6 行星球面代理的太阳方向是写死的 (0,0,1)，且缓存键漏了这一项
 
-- **位置**：[`universe/PortholeSpace.kt:2249`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt)
-  与 [`…:2241`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt)
+- **位置**：[`universe/PortholeSpace.kt:2249`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt)
+  与 [`…:2241`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt)
 - **核对**：已对代码核对。
 - **根因**：
 
@@ -225,7 +225,7 @@
 ### 2.3 越过目标后无法重新锁定 —— 设计与实现对不上
 
 - **位置**：
-  - [`flight/ThrottleTier.kt:110`](../../app/src/main/java/com/spacetraveler/flight/ThrottleTier.kt)
+  - [`flight/ThrottleTier.kt:110`](../../app/src/main/java/com/spacetraveler/drive/ThrottleTier.kt)
     KDoc 引用 `FlightSession.beginRelockManeuver` —— 该函数**在代码里不存在**
     （全工程仅此一处提到，且是注释）
   - [`warp/WarpTransit.kt:252`](../../app/src/main/java/com/spacetraveler/warp/WarpTransit.kt)

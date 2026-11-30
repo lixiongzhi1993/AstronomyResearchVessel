@@ -1,23 +1,31 @@
-﻿package com.spacetraveler.tablet.surface
+package com.spacetraveler.tablet.surface
 
 import android.util.Log
 import com.pico.spatial.core.ecs.resource.MeshModel
+import com.spacetraveler.atmosphere.GasGiantDescent
 import com.spacetraveler.atmosphere.GasGiantSeaSkin
+import com.spacetraveler.blackhole.HorizonSurfacePainter
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.SkyToBodyFrame
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.SystemCruiseState
 import com.spacetraveler.navigation.SystemSkyFromCruise
+import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.porthole.starSeedOf
 import com.spacetraveler.star.PhotosphereSurfacePainter
+import com.spacetraveler.surface.AtmosphereSky
+import com.spacetraveler.surface.CloudDeck
 import com.spacetraveler.surface.PlanetSurfaceView
 import com.spacetraveler.surface.SurfaceFrame
 import com.spacetraveler.surface.SurfaceViewPainter
 import com.spacetraveler.surface.TerrainHeightField
 import com.spacetraveler.surface.TerrainRelief
+import com.spacetraveler.surface.adapter.airDomeMeshModel
+import com.spacetraveler.surface.adapter.airDomeRadiusM
 import com.spacetraveler.surface.adapter.atmosphereDomeMeshModel
 import com.spacetraveler.surface.adapter.cloudDomeMeshModel
 import com.spacetraveler.surface.adapter.cloudPuffMeshModel
@@ -28,6 +36,7 @@ import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.PlanetModel
 import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.SunAngularSize
 import com.spacetraveler.universe.centerBodySurfaceOf
 import com.spacetraveler.universe.cloudDomeRadiusM
 import com.spacetraveler.universe.skyDomeRadiusM
@@ -63,13 +72,20 @@ internal class SurfaceBandAssembly(
     private val logTag: String = "SpaceTraveler"
 
     /**
-     * 地面天空穹顶的网格模型（切片 H）：**整个会话只建一次**。
+     * 地面天空穹顶的网格模型（切片 H）：**整个会话最多建一次，换天体再建一次**。
      *
-     * `MeshResource.createWithMeshModel` 约 0.5 s（KB 06 §7.4），顶点色只是仰角的函数，
-     * 与天体 / 昼夜都无关，所以模型可以复用；昼夜变化只改材质基色
-     * （`PortholeSpace.showSkyDome` 的 `red/green/blue`）。
+     * `MeshResource.createWithMeshModel` 约 0.5 s（KB 06 §7.4），顶点色是仰角与
+     * 该天体**逐通道天顶份额**的函数（V3）；份额按气候档变化，所以模型缓存要带上份额：
+     * 换天体（份额变了）才重建，昼夜变化仍只改材质基色。
+     *
+     * ⚠️ 这里的"重建"只重建**模型**（CPU 侧，毫秒级）；GPU 资源由
+     * `PortholeSpace.buildSkyDome` 按模型实例判断，模型换了才付那 0.5 s。因此换天体
+     * 进 T3 会卡一下 —— 与云穹顶同一档代价，不是每帧的事。
      */
     private var atmosphereDomeModel: MeshModel? = null
+
+    /** [atmosphereDomeModel] 是用哪一组天顶份额烘的（`null` = 还没建）。 */
+    private var atmosphereDomeShares: LinearRgb? = null
 
     /**
      * 地面天空**云穹顶**（底云那一层）：每颗天体一份，会话内复用。
@@ -86,6 +102,14 @@ internal class SurfaceBandAssembly(
      * 分两个槽是因为缓存时机不同（穹顶会给粒子层留 45%–55% 的 alpha 余量）。
      */
     private val cloudPuffSlot = MeshBakeSlot(title = "云团粒子")
+
+    /**
+     * 空气透视层（云前面的那段空气）：按 (种子, 落点格) 缓存。
+     *
+     * 单独一个槽而不是复用云穹顶的：这一层的参数**不含云量**（消光与云量无关），
+     * 复用会让"云量变了就白重建一次 6k 顶点"。
+     */
+    private val airDomeSlot = MeshBakeSlot(title = "空气透视层")
 
     /**
      * 一次后台烘焙的交接对象：参数键（主线程写）+ 结果（烘焙线程写）。
@@ -268,12 +292,20 @@ internal class SurfaceBandAssembly(
         // "船 → 主星" 的距离，算出一个小到进不了带、又不是 0 的角径，把错误藏进画面里
         // （BUG-0117 的另一半：宁可退回球面代理，也不要一个假几何）。
         if (!body.kind.isSystemCenter) return null
-        val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
+        // 接触面半径（不是"画出来的发光区"）：黑洞是事件视界 `R_s`，恒星是光球半径。
+        // 两者必须分开取 —— 黑洞的 `centerRadiusSolar` 是吸积盘内缘 `3 R_s`，
+        // 拿它当接触面会让船停在视界外 2 R_s 的虚空里（`P2-B11`）。
+        val radiusAu =
+            PlanetLanding.centerSurfaceRadiusAuOf(system.centerKind, system.centerMassSolar)
+                ?: (system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU)
         val distanceAu = live.distanceToStarAu()
         if (!(distanceAu > radiusAu)) return null
-        // 系中心在局部系原点：外法线就是船位本身的方向（同样走双精度）
+        // 系中心在局部系原点：外法线就是船位本身的方向（同样走双精度）。
+        // 退化判据按**米**判：AU 里写 0.5 等于 7.5e10 m，会把任何贴地姿态（黑洞 5 m 停靠
+        // 时船位 ≈ 5.9e-8 AU）都判成"在原点"，T2 窗面从来没接过中心天体
+        // （2026-11-30 实测：`窗外·归属` 一直报 `船位=无`，见 `BUG-0232`）。
         val outward = DoubleVec3(shipAu.x, shipAu.y, shipAu.z)
-        if (outward.lengthSquared() < 0.5) return null
+        if (!(outward.length() * AstronomicalUnit.METERS_PER_AU > 1.0)) return null
         return SurfaceBandGeometry(
             body = body,
             planet = null,
@@ -327,12 +359,24 @@ internal class SurfaceBandAssembly(
         geometry: SurfaceBandGeometry,
         system: PlanetarySystem,
         starDirection: Vec3?,
+        starDistanceAu: Double = 0.0,
     ): PlanetSurfaceShaderRequest? {
+        // 主星在该天体处的物理半角（V7，2026-11-28）：片元日盘的圆面半径。
+        // 用"船 → 主星"的距离（船就在天体旁边，与天体到主星的距离差 ≤ 几个天体半径，
+        // 相对误差 1e-5 量级）；与 T3 交接单的 `starDistanceAu` 是同一个来源。
+        val starHalfAngleDeg =
+            SunAngularSize.halfAngleDegreesOfAu(
+                system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU,
+                starDistanceAu,
+            ).toDouble()
+        val sunHalfAngleDeg =
+            if (starHalfAngleDeg > 0.0) starHalfAngleDeg else SunAngularSize.HALF_ANGLE_AT_ONE_AU_DEG.toDouble()
         val planet = geometry.planet
         if (planet != null) {
             val kind = PlanetLanding.surfaceKindOf(planet)
             val profile = PlanetLanding.profileOf(planet)
             val bodyScale = PlanetLanding.bodyScaleOf(planet)
+            val axes = bodyAxesOf(starDirection)
             val request =
                 PlanetSurfaceView.shaderRequest(
                     kind = kind,
@@ -341,6 +385,12 @@ internal class SurfaceBandAssembly(
                     sunDirectionBody = sunDirectionOf(geometry, starDirection),
                     // 途径读真实高程时 GPU 路径会被 supportsGpuPath 关掉（着色器里的高度是程序化公式）
                     relief = reliefOf(planet.name, bodyScale),
+                    // **必须与 sunDirectionBody 同一个系**：缺这三轴时着色器的眼位天顶
+                    // 与太阳差 180° 偏航（BUG-0167 根因 E：天空射线的云被整片判成夜面）
+                    toBodyX = axes.first,
+                    toBodyY = axes.second,
+                    toBodyZ = axes.third,
+                    sunHalfAngleDeg = sunHalfAngleDeg,
                 )
             return withGasGiantSeaPalette(kind, bodyScale.seed, request)
         }
@@ -348,6 +398,7 @@ internal class SurfaceBandAssembly(
         if (moon != null) {
             val profile = PlanetLanding.profileOf(system.id, moon)
             val bodyScale = PlanetLanding.bodyScaleOf(system.id, moon)
+            val axes = bodyAxesOf(starDirection)
             return PlanetSurfaceView.shaderRequest(
                 kind = PlanetSurfaceKind.ROCKY,
                 body = bodyScale.copy(radiusM = profile.surfaceRadiusM),
@@ -355,7 +406,11 @@ internal class SurfaceBandAssembly(
                 // 与碰撞侧 `terrainFieldOf(systemId, moon)` 同一个振幅常量
                 terrainBaseAmplitudeM = TerrainHeightField.MOON_BASE_AMPLITUDE_M,
                 // 卫星同样走组合根选定的途径（当前只有地球有真实数据，所以实际是程序化）
-                    relief = reliefOf(moon.name, bodyScale),
+                relief = reliefOf(moon.name, bodyScale),
+                toBodyX = axes.first,
+                toBodyY = axes.second,
+                toBodyZ = axes.third,
+                sunHalfAngleDeg = sunHalfAngleDeg,
             )
         }
         return null
@@ -386,7 +441,9 @@ internal class SurfaceBandAssembly(
         request: PlanetSurfaceShaderRequest,
     ): PlanetSurfaceShaderRequest {
         if (kind != PlanetSurfaceKind.GAS_GIANT && kind != PlanetSurfaceKind.ICE_GIANT) return request
-        val seaPalette = GasGiantSeaSkin.of(seed).palette
+        // 色板本身只由种子决定，但下降剖面（云顶/云底高度）要跟类别走：
+        // 冰巨的 1 bar 在 70 km 而不是 85 km，拿错剖面会让 GPU 窗面的白化起止位置与 CPU 差一截。
+        val seaPalette = GasGiantSeaSkin.of(seed, GasGiantDescent.forPlanet(kind)).palette
         return request.copy(appearance = request.appearance.copy(palette = seaPalette))
     }
 
@@ -419,6 +476,7 @@ internal class SurfaceBandAssembly(
             // 逼停 / 刷回用的最低带半径是同一个数 —— 差一层的话地平线与停止位置会对不上。
             val profile = PlanetLanding.profileOf(planet)
             val bodyScale = PlanetLanding.bodyScaleOf(planet)
+            val axes = bodyAxesOf(starDirection)
             return PlanetSurfaceView.painter(
                 kind = PlanetLanding.surfaceKindOf(planet),
                 body = bodyScale.copy(radiusM = profile.surfaceRadiusM),
@@ -431,6 +489,10 @@ internal class SurfaceBandAssembly(
                 // 求交球面抬到**脚下接触面**：盆地里眼会低于平均球面，不抬就会判成
                 // "眼在天体内"而整幅跳过（2026-11-26 火星 −2336 m 盆地实测）
                 sphereRadiusM = geometry.paintingRadiusM,
+                // 与 `sunDirectionBody` 同一个天体固定系（见 [bodyAxesOf]）
+                toBodyX = axes.first,
+                toBodyY = axes.second,
+                toBodyZ = axes.third,
             )
         }
         // 卫星：与岩质行星同一条着色器链（种子来自 `<系统>/moon/<名>`，无大气壳）
@@ -438,6 +500,7 @@ internal class SurfaceBandAssembly(
         if (moon != null) {
             val profile = PlanetLanding.profileOf(system.id, moon)
             val bodyScale = PlanetLanding.bodyScaleOf(system.id, moon)
+            val axes = bodyAxesOf(starDirection)
             return PlanetSurfaceView.painter(
                 kind = PlanetSurfaceKind.ROCKY,
                 body = bodyScale.copy(radiusM = profile.surfaceRadiusM),
@@ -449,11 +512,26 @@ internal class SurfaceBandAssembly(
                 relief = reliefOf(moon.name, bodyScale),
                 // 同行星那条：卫星也有盆地，求交球面必须落在脚下接触面
                 sphereRadiusM = geometry.paintingRadiusM,
+                toBodyX = axes.first,
+                toBodyY = axes.second,
+                toBodyZ = axes.third,
             )
         }
-        // 中心天体：只有恒星 / 中子星有可表达的球面；黑洞的"表面"是吸积盘
+        // 中心天体：恒星 / 中子星 / 白矮星走光球；黑洞走**视界地表**（纯黑地面 + 透镜天穹）
         val surface = centerBodySurfaceOf(geometry.body, starSeedOf(geometry.body.label)) ?: return null
-        if (surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW) return null
+        if (surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW) {
+            // 视界半径与停靠面同源：`PlanetLanding.centerProfileOf` 的 `surfaceRadiusM`。
+            // 取不到（质量非法）时退回远场发光区尺寸 —— 至少不会把半径算成 0 而整幅跳过。
+            val horizonRadiusM =
+                PlanetLanding.centerProfileOf(system.centerKind, system.centerMassSolar)
+                    ?.surfaceRadiusM
+                    ?: (geometry.radiusAu * AstronomicalUnit.METERS_PER_AU)
+            return HorizonSurfacePainter(
+                radiusM = horizonRadiusM,
+                centerDirectionUnit = geometry.centerDirection,
+                eyeDistanceM = geometry.distanceAu * AstronomicalUnit.METERS_PER_AU,
+            )
+        }
         return PhotosphereSurfacePainter(
             appearance = surface.appearance,
             radiusM = geometry.radiusAu * AstronomicalUnit.METERS_PER_AU,
@@ -506,7 +584,45 @@ internal class SurfaceBandAssembly(
     fun bodyFrameOf(starDirection: Vec3): SkyToBodyFrame = SkyToBodyFrame(starDirection.toDoubleVec3())
 
     /**
-     * 一行"光向·视线"读数：太阳方向与视线方向夹角的余弦，按日面 / 晨昏线 / 夜面分档。
+     * T2 的**天体固定系三轴**（天球系里的方向），缺到站船头时退回单位阵。
+     *
+     * ## 为什么必须与 [sunDirectionOf] 同源
+     *
+     * [sunDirectionOf] 用 `bodyFrameOf(star).toBody(stage)` 把太阳换进天体固定系；
+     * 着色器 / CPU 光栅再用 `toBodyX/Y/Z` 把**眼位天顶**换进同一个系。
+     * 两边各取一次不同的基（一边天体固定系、一边单位阵）就会差一个 180° 偏航 ——
+     * 2026-11-27 模拟器实测：太阳在天顶（`光向·视线 = 1.00`）时着色器读到
+     * `dot(天顶, 太阳) = −0.885`，T2 天空射线的云被昼夜因子整片判成夜面
+     * （`debug 33` 读 `(0, 0, 1)`、`debug 35` 读 `(0, 0.885, 0)`；BUG-0167 根因 E）。
+     *
+     * @param starDirection 到站船头（天球系）；`null` = 还没定到站船头，退回单位阵
+     * @return `(X 轴, Y 轴, Z 轴)`：三轴都在**天球坐标系**里，单位正交
+     */
+    fun bodyAxesOf(starDirection: Vec3?): Triple<DoubleVec3, DoubleVec3, DoubleVec3> {
+        if (starDirection == null) {
+            return Triple(DoubleVec3.AXIS_X, DoubleVec3(0.0, 1.0, 0.0), DoubleVec3(0.0, 0.0, 1.0))
+        }
+        val frame = bodyFrameOf(starDirection)
+        return Triple(frame.right, frame.up, frame.forward)
+    }
+
+    /**
+     * 一行"光向·视线"读数：**太阳高度余弦**，按日面 / 晨昏线 / 夜面分档。
+     *
+     * ## 符号为什么是 `−sun · centerDir`
+     *
+     * `sunDirectionStage` 的契约是**天体中心 → 主星**，`centerDirectionUnit` 是**眼 → 天体中心**。
+     * 眼所在那点的外法线 = `−centerDirectionUnit`，所以太阳高度余弦 =
+     * `sunDirectionStage · (−centerDirectionUnit)`。太阳在天顶时两向量正好相反，**这个负号是必需的**：
+     * 去掉它就会白天读成夜面（2026-11-27 晚曾把"真几何下 -0.85"误判成符号错，
+     * 实测 `sun phase 90/45/-60` 分别读出 `1.00/0.71/-0.87`，证明读数一直是对的，
+     * 锁在 `SurfaceBandSunFacingTest`）。
+     *
+     * ## 与 `T2TakeoverGate.isNightSide` 的分档不同
+     *
+     * 这里的分档是给人看的近似：`> 0.5` 日面、`> 0.05` 晨昏线附近、其余夜面。
+     * 接管门判"黑帧是不是夜面"用的是更严的 `< −0.20`（`T2TakeoverGate.isNightSide`），
+     * **两处不要互相当依据**：本读数只回答"这一点的太阳有多高"。
      *
      * @param geometry 本帧该天体的几何
      * @param painter T2 着色器（提供 `centerDirectionUnit`）
@@ -515,7 +631,9 @@ internal class SurfaceBandAssembly(
     fun sunFacingText(geometry: SurfaceBandGeometry, painter: SurfaceViewPainter): String {
         val stage = geometry.body.sunDirectionStage?.toDoubleVec3()
         if (stage == null || stage.lengthSquared() < 0.5) return "缺(退回常量)"
-        val cosine = -stage.normalized().dot(painter.centerDirectionUnit)
+        val dot = -stage.normalized().dot(painter.centerDirectionUnit)
+        // 归一化写 `+ 0.0`：正对晨昏线时 `-0.0` 会格式化成 "-0.00"，读数看起来像"负一点点"
+        val cosine = if (dot == 0.0) 0.0 else dot
         val phase =
             when {
                 cosine > 0.5 -> "日面"
@@ -526,24 +644,57 @@ internal class SurfaceBandAssembly(
     }
 
     /**
-     * 地面天空穹顶的网格模型（**整个会话只建一次**，惰性）。
+     * 地面天空穹顶的网格模型（**份额不变就复用**，换天体才重建）。
      *
      * 半径必须跟着调用方给的天球半径走：穹顶是球，半径只能烘进顶点，
      * 一旦与背景球不同档，要么被不透明的背景球整片盖住（偏大），要么装不进星点层（偏小）。
      *
      * @param skyRadiusM 本档天球半径（米）
+     * @param zenithShares 该天体的逐通道天顶份额（`GroundSkyLook.zenithShares`）。
+     *   默认三通道相等 = 旧行为（真空档 / 单测）；
+     *   产品路径**必须传**，否则火星会拿到地球的深蓝天顶
      * @return 穹顶网格模型
      */
-    fun ensureAtmosphereDome(skyRadiusM: Float): MeshModel =
-        atmosphereDomeModel
-            ?: atmosphereDomeMeshModel(skyDomeRadiusM(skyRadiusM)).also {
-                atmosphereDomeModel = it
-                Log.i(
-                    logTag,
-                    "T3-SKY: 地面天空穹顶模型已建 半径=${"%.1f".format(skyDomeRadiusM(skyRadiusM))}m " +
-                        "顶点=${it.positions.size}（天球半径=${skyRadiusM}m）",
-                )
-            }
+    fun ensureAtmosphereDome(
+        skyRadiusM: Float,
+        zenithShares: LinearRgb = AtmosphereSky.uniformZenithShares(),
+    ): MeshModel {
+        val radiusM = skyDomeRadiusM(skyRadiusM)
+        val cached = atmosphereDomeModel
+        if (cached != null && sameZenithShares(atmosphereDomeShares, zenithShares)) return cached
+        return atmosphereDomeMeshModel(radiusM, zenithShares).also {
+            atmosphereDomeModel = it
+            atmosphereDomeShares = zenithShares
+            Log.i(
+                logTag,
+                "T3-SKY: 地面天空穹顶模型已建 半径=${"%.1f".format(radiusM)}m " +
+                    "顶点=${it.positions.size} 天顶份额=(${"%.3f".format(zenithShares.red)}, " +
+                    "${"%.3f".format(zenithShares.green)}, ${"%.3f".format(zenithShares.blue)})" +
+                    "（天球半径=${skyRadiusM}m）",
+            )
+        }
+    }
+
+    /**
+     * 两组天顶份额是否算"同一份"。
+     *
+     * 阈值取 1e-3（8 位顶点色分不出的量级）：份额来自 `AtmosphereProfile` 的浮点比值，
+     * 同一颗天体每次算出来的末位可能差一点，用精确相等会让穹顶**每帧重建**。
+     *
+     * @param cached 上次烘进模型的那一组（`null` = 还没建）
+     * @param requested 本帧请求的份额
+     * @return 是否可以复用缓存模型
+     */
+    private fun sameZenithShares(
+        cached: LinearRgb?,
+        requested: LinearRgb,
+    ): Boolean {
+        if (cached == null) return false
+        val tolerance = 1e-3f
+        return kotlin.math.abs(cached.red - requested.red) <= tolerance &&
+            kotlin.math.abs(cached.green - requested.green) <= tolerance &&
+            kotlin.math.abs(cached.blue - requested.blue) <= tolerance
+    }
 
     /**
      * 地面天空云穹顶的网格模型（阶段 1.3 模拟器版）：**按 (种子, 云量, 落点格) 缓存，会话内复用**。
@@ -556,6 +707,8 @@ internal class SurfaceBandAssembly(
      * @param seed 天体种子（`BodyScale.seed`）
      * @param coverage 云量（`PlanetAppearance.cloudCoverage`）
      * @param frame 落点当地系（取 `east/north/up` 换基，并用 `anchorAltitudeM` 当眼睛高度）
+     * @param deck 该天体的云带高度表（`CloudDeck.of(AtmosphereProfile.of(body))`）。
+     *   缓存键里没有它 —— 同一天体的种子是唯一的，换天体必然换种子，所以键已经区分开。
      * @return 云穹顶网格模型；**烘焙还没完成时返回 `null`**（调用方应把云穹顶藏起来）
      */
     fun ensureCloudDome(
@@ -563,6 +716,7 @@ internal class SurfaceBandAssembly(
         seed: Long,
         coverage: Double,
         frame: SurfaceFrame,
+        deck: CloudDeck = CloudDeck.EARTH,
     ): MeshModel? {
         val radiusM = cloudDomeRadiusM(skyRadiusM)
         val describe =
@@ -580,6 +734,7 @@ internal class SurfaceBandAssembly(
                     // 叠上云团粒子层时底图只承担"大面积底云"：0.5 是两层的分摊，
                     // 单体观感见 CloudPuffMesh 的 PUFF_ALPHA_SHARE 注释
                     alphaShare = CLOUD_DOME_BASE_ALPHA_SHARE,
+                    deck = deck,
                 )
             },
         )
@@ -595,6 +750,7 @@ internal class SurfaceBandAssembly(
      * @param seed 天体种子（与云穹顶同一个）
      * @param coverage 云量（与云穹顶同一个）
      * @param frame 落点当地系（换基用）
+     * @param deck 该天体的云带高度表（与云穹顶同一份）
      * @return 云团网格模型；**烘焙还没完成时返回 `null`**（调用方应把粒子层藏起来）
      */
     fun ensureCloudPuffs(
@@ -602,13 +758,91 @@ internal class SurfaceBandAssembly(
         seed: Long,
         coverage: Double,
         frame: SurfaceFrame,
+        deck: CloudDeck = CloudDeck.EARTH,
     ): MeshModel? {
         val radiusM = cloudDomeRadiusM(skyRadiusM)
         return cloudPuffSlot.ensure(
             key = BakeKey(seed, coverage, cloudDomeAnchorKey(frame.anchorDirection)),
             describe = "半径=${"%.1f".format(radiusM)}m 种子=$seed 云量=${"%.2f".format(coverage)}",
-            build = { cloudPuffMeshModel(radiusM, seed, coverage, frame) },
+            build = { cloudPuffMeshModel(radiusM, seed, coverage, frame, deck) },
         )
+    }
+
+    /**
+     * 地面天空**空气透视层**的网格模型：把"眼到云带"那段大气烘成一层天空色薄片。
+     *
+     * ## 为什么需要它
+     *
+     * 云穹顶只画云、不画云前面的空气。低仰角视线要穿 100–300 km 的云带，体积步进必定
+     * 积到 `α = 1` ⇒ 地平线是一条纯白墙（上一轮只能用 `farBandOpacityCap` 硬压到 0.36）。
+     * 这一层用**消光**算出"该有多少空气挡在云前面"，同时把远云的颜色洗向天空色 ——
+     * 恒等性质（空白天区逐像素不变）与公式见 [com.spacetraveler.surface.AerialPerspective]。
+     *
+     * ## 缓存键为什么不含云量
+     *
+     * α 只由大气剖面、云带高度、眼高与仰角决定，**与云量无关**：云少的时候
+     * "云前面的空气"一样多。所以键只有 (种子, 落点格) —— 把云量写进键会让
+     * 调云量的调试动作白重建一次网格。
+     *
+     * ## 眼高也要进键
+     *
+     * 眼高在 0–60 km 之间变化时，整层的密度起点跟着变（`exp(−h/H)`）。
+     * 但眼高在小范围内抖动（起降、走路）不该重建网格，所以**按对数分档**量化：
+     * 每档是上一档的 1.35 倍（≈ H/3），档内的密度差 < 30%，看不出来。
+     * [AIR_DOME_ALTITUDE_BUCKET] 是每档的比值。
+     *
+     * @param skyRadiusM 本档天球半径（米）
+     * @param seed 天体种子（缓存键；半径与档位一起进键）
+     * @param frame 落点当地系（取 `anchorDirection` 当键、`anchorAltitudeM` 当眼高）
+     * @param zenithShares 天顶逐通道份额（与天空穹顶同一份；烘进顶点 RGB）
+     * @param profile 该天体的大气剖面；`null` ⇒ α 全 0（真空里没有这一层）
+     * @param deck 云带高度表（决定"到云有多远"）
+     * @return 空气透视层网格；**烘焙还没完成时返回 `null`**（调用方应把这一层藏起来）
+     */
+    fun ensureAirDome(
+        skyRadiusM: Float,
+        seed: Long,
+        frame: SurfaceFrame,
+        zenithShares: LinearRgb,
+        profile: AtmosphereProfile?,
+        deck: CloudDeck = CloudDeck.EARTH,
+    ): MeshModel? {
+        val radiusM = airDomeRadiusM(skyRadiusM)
+        val altitudeKey = airDomeAltitudeBucket(frame.anchorAltitudeM)
+        return airDomeSlot.ensure(
+            key = BakeKey(seed, altitudeKey.toDouble(), cloudDomeAnchorKey(frame.anchorDirection)),
+            describe =
+                "半径=${"%.1f".format(radiusM)}m 种子=$seed 眼高=${"%.0f".format(frame.anchorAltitudeM)}m " +
+                    "档=$altitudeKey",
+            build = {
+                airDomeMeshModel(
+                    radiusM = radiusM,
+                    eyeAltitudeM = frame.anchorAltitudeM,
+                    zenithShares = zenithShares,
+                    profile = profile,
+                    deck = deck,
+                )
+            },
+        )
+    }
+
+    /**
+     * 把眼高量化成对数档（每档 [AIR_DOME_ALTITUDE_BUCKET] 倍），用作缓存键的一部分。
+     *
+     * 为什么不用精确值：起降与走路的眼高每帧都在变，精确入键 ⇒ 每帧重建 6k 顶点。
+     * 为什么是对数：大气密度是 `exp(−h/H)`，等**比例**的眼高变化才对应等量的密度变化；
+     * 等高度差的档（例如每 1 km）在 60 km 高处会细到看不出、在 0 km 处又粗到能看出跳变。
+     *
+     * @param altitudeM 眼高（米，相对天体平均半径）
+     * @return 档号（每档比值 [AIR_DOME_ALTITUDE_BUCKET]；负值按 0 处理）
+     */
+    private fun airDomeAltitudeBucket(altitudeM: Double): Int {
+        val safe = if (altitudeM.isFinite() && altitudeM > AIR_DOME_ALTITUDE_BUCKET_FLOOR_M) {
+            altitudeM
+        } else {
+            AIR_DOME_ALTITUDE_BUCKET_FLOOR_M
+        }
+        return Math.floor(Math.log(safe / AIR_DOME_ALTITUDE_BUCKET_FLOOR_M) / Math.log(AIR_DOME_ALTITUDE_BUCKET)).toInt()
     }
 
     /**
@@ -651,5 +885,23 @@ internal class SurfaceBandAssembly(
          * 再往下（0.1）底图就只剩一层脏灰，阴天的"整片压暗"没了。
          */
         const val CLOUD_DOME_BASE_ALPHA_SHARE = 0.2
+
+        /**
+         * 空气透视层缓存键里眼高每档的**比值**：1.35。
+         *
+         * 为什么要分档：眼高逐帧变化，精确入键会每帧重建 6k 顶点网格。
+         * 为什么是 1.35：大气密度是 `exp(−h/H)`，地球 H = 8.5 km；1.35 倍的眼高差
+         * 对应密度差 `1 − 1/1.35 ≈ 26%`，而这一层的 α 在地平线本来就封在 0.62、
+         * 高仰角只有 0.1 左右 —— 26% 的密度差落在画面上 < 0.03 的 α 差，看不出来。
+         */
+        const val AIR_DOME_ALTITUDE_BUCKET = 1.35
+
+        /**
+         * 空气透视层眼高分档的**最小基准高度**：50 m。
+         *
+         * 取 50 m 而不是 1 m：贴地走路时眼高在 1.6–1.8 m 之间抖，`log` 在 0 附近会爆；
+         * 而 50 m 以下的大气密度差 < 1%，没必要再分档。起降时穿过 50 m 才换第一档。
+         */
+        const val AIR_DOME_ALTITUDE_BUCKET_FLOOR_M = 50.0
     }
 }

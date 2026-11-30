@@ -3,6 +3,8 @@ package com.spacetraveler.universe
 import com.spacetraveler.horizon.WorldHorizon
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.planet.LandingBodyClass
+import com.spacetraveler.planet.LandingPermission
 import com.spacetraveler.planet.LandingVisualProfile
 import com.spacetraveler.planet.LandingVisualProfiles
 import com.spacetraveler.planet.PlanetSurfaceKind
@@ -128,6 +130,15 @@ object PlanetLanding {
         )
 
     /**
+     * 卫星的**登陆类别**：一律岩质（太阳系没有气态卫星），见 [profileOf]。
+     *
+     * 单独给一行而不是让调用方写 `LandingBodyClass.TERRESTRIAL`：将来土卫六那类厚雾卫星
+     * 如果要换类别，只改这里，不必到处搜。
+     */
+    fun landingClassOf(systemId: String, moon: Moon): LandingBodyClass =
+        LandingBodyClass.TERRESTRIAL
+
+    /**
      * 卫星**最低带半径（AU）**：与 [surfaceRadiusAuOf] 同一语义（见其注释）。
      *
      * @param systemId 所属行星系 id
@@ -146,6 +157,40 @@ object PlanetLanding {
             surfaceKind = surfaceKindOf(planet),
             radiusM = bodyScaleOf(planet).radiusM,
         )
+
+    /**
+     * 行星的**登陆类别**（`LandingPermission` 的输入）：由表面类别一次性映射。
+     *
+     * 岩质 / 超级地球 / 矮行星都走 [PlanetSurfaceKind.ROCKY] ⇒ 同为类地行星；
+     * 气巨与冰巨分开，因为它们的下降剖面（1 bar 高程 / 标高）不同。
+     *
+     * @param planet 生成侧行星
+     */
+    fun landingClassOf(planet: Planet): LandingBodyClass =
+        LandingPermission.classOf(surfaceKindOf(planet))
+
+    /**
+     * **中心天体**的登陆类别：黑洞单独一类，恒星 / 中子星 / 白矮星同属恒星体（都画光球）。
+     *
+     * 星系 / 星云这类装饰光点不会被近域几何认领（`SurfaceBandGeometry.geometryOf` 对
+     * 非系中心返回 `null`），所以 `PLANET` / `GALAXY` 走 `else` 只是防御式兜底。
+     *
+     * @param kind 窗外天体类型（`SkyBody.kind`）
+     */
+    fun landingClassOfCenter(kind: SkyBodyKind): LandingBodyClass =
+        if (kind == SkyBodyKind.BLACK_HOLE) LandingBodyClass.BLACK_HOLE else LandingBodyClass.STAR
+
+    /**
+     * 中心天体的登陆类别（生成侧类型版）：黑洞单独一类，恒星 / 中子星 / 白矮星同为恒星体。
+     *
+     * 与上面 `SkyBodyKind` 版并存：组合根在**远场聚合**里只拿得到 `SystemCenterKind`
+     * （还没有 `SkyBody`），在**近域几何**里拿得到 `SkyBody.kind` —— 两处都必须走这一份映射，
+     * 各写一次 `if (== BLACK_HOLE)` 迟早会漏掉新加的第四种中心天体。
+     *
+     * @param kind 行星系中心天体类型
+     */
+    fun landingClassOfCenter(kind: SystemCenterKind): LandingBodyClass =
+        if (kind == SystemCenterKind.BLACK_HOLE) LandingBodyClass.BLACK_HOLE else LandingBodyClass.STAR
 
     /**
      * 行星的**天体世界视界包络**（`WorldHorizon` 的输入）。
@@ -184,31 +229,50 @@ object PlanetLanding {
     /**
      * 行星系**中心天体**的降落视觉档（`P2-B7` 收尾，`landing-and-terrain.md` §11 #10 / #22）。
      *
-     * ## 覆盖范围（2026-11-23）
+     * ## 覆盖范围（2026-11-30）
      *
      * | 中心天体 | 接触面 | 视觉档 | 近域画面 |
      * | --- | --- | --- | --- |
-     * | 恒星 / 中子星 / 白矮星 | 光球 / 星体半径 | [LandingSurfaceKind.PHOTOSPHERE] | `PhotosphereSurfacePainter`（已有） |
-     * | 黑洞 | — | `null` | **地面画面未定**，暂不开放降落 |
+     * | 恒星 / 中子星 / 白矮星 | 光球 / 星体半径 | [LandingSurfaceKind.PHOTOSPHERE] | `PhotosphereSurfacePainter` |
+     * | 黑洞 | **事件视界 `R_s`** | [LandingSurfaceKind.HORIZON] | `blackhole/HorizonSurfacePainter`（纯黑地面 + 透镜天穹） |
      *
-     * ## 黑洞为什么返回 null（不是遗漏）
+     * ## 黑洞为什么用视界而不是发光区
      *
-     * 设计已明确「所有天体都可降落」（§11 #10），但黑洞的接触面画面从未定义：
-     * `ACCRETION_SHADOW` **不接管 T2 窗面**（§11 #13，盘不是球面），
-     * 于是停在阴影球面上时窗外没有任何"地面"可画 —— 这是**画面口径未定**，
-     * 不是机制没写。裁定记录见
-     * `docs/reviews/2026-11-21-design-review-rulings.md` §5 未决 2；
-     * 等负责人拍板画面形态后再接（届时只需把这里的分支改掉）。
+     * 设计已明确「所有天体都可降落」。黑洞此前返回 `null` 是因为**画面口径未定**
+     * （`ACCRETION_SHADOW` 不接管 T2 窗面，盘不是球面）。2026-11-30 负责人拍板
+     * 「透镜天穹 + 纯黑地面」后，接触面按需求口径落在**事件视界**：
+     * `SystemCenterKind.radiusSolar` 的 `3 R_s` 是远场画出来的发光区尺寸，不是"能站的面"。
+     * 两个半径同时存在，必须各用各的（[centerRadiusMOf] = 画面，本函数 = 接触面）。
      *
      * @param kind 中心天体类型
      * @param massSolar 中心天体质量（太阳质量）
-     * @return 视觉档；黑洞或半径非正时返回 `null`
+     * @return 视觉档；半径非正时返回 `null`
      */
     fun centerProfileOf(kind: SystemCenterKind, massSolar: Double): LandingVisualProfile? {
-        if (kind == SystemCenterKind.BLACK_HOLE) return null
+        if (kind == SystemCenterKind.BLACK_HOLE) {
+            val horizonM = kind.horizonRadiusSolar(massSolar) * SUN_RADIUS_M
+            if (!(horizonM > 0.0) || !horizonM.isFinite()) return null
+            return LandingVisualProfiles.horizon(horizonM)
+        }
         val radiusM = centerRadiusMOf(kind, massSolar)
         if (!(radiusM > 0.0) || !radiusM.isFinite()) return null
         return LandingVisualProfiles.photosphere(radiusM)
+    }
+
+    /**
+     * 中心天体**接触面**半径（AU）：`centerProfileOf(...).surfaceRadiusM` 的 AU 版本。
+     *
+     * 近域几何（`SurfaceBandGeometry.radiusAu`）与接近走廊 / 刷回必须读同一个数，
+     * 否则"停靠的球"与"画出来的球"不是同一颗（黑洞上会差 3 倍）。
+     *
+     * @param kind 中心天体类型
+     * @param massSolar 中心天体质量（太阳质量）
+     * @return 半径（AU）；非法时返回 `null`
+     */
+    fun centerSurfaceRadiusAuOf(kind: SystemCenterKind, massSolar: Double): Double? {
+        val radiusM = centerProfileOf(kind, massSolar)?.surfaceRadiusM ?: return null
+        if (!(radiusM > 0.0)) return null
+        return radiusM / METERS_PER_AU
     }
 
     /**
@@ -230,4 +294,12 @@ object PlanetLanding {
      * **不要**再写一个 `1.495978707e11`：两处常量四舍五入不同就会让近域半径偏移几公里。
      */
     private val METERS_PER_AU = AstronomicalUnit.METERS_PER_AU
+
+    /**
+     * 太阳半径的米数（`PlanetModel.SUN_RADIUS_IN_AU × METERS_PER_AU`）。
+     *
+     * 只给 `*Solar → 米` 的换算用（黑洞视界半径由 `SystemCenterKind.horizonRadiusSolar`
+     * 以太阳半径给出）；同样不许另抄一份数字。
+     */
+    private val SUN_RADIUS_M = PlanetModel.SUN_RADIUS_IN_AU * METERS_PER_AU
 }

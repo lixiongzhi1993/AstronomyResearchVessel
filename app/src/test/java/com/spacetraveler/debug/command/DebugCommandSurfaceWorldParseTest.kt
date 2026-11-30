@@ -128,7 +128,8 @@ class DebugCommandSurfaceWorldParseTest {
         assertTrue(
             DebugCommandParser.parse("surface world sun exponent 2") is DebugCommandParseResult.Rejected,
         )
-        // 非数字 / 超范围都要拒绝：0…8 之外没有可解释的语义
+        // 非数字 / 超范围都要拒绝：0…12 之外没有可解释的语义
+        // （上限 12 见 `DebugCommandParser.AMBIENT_EXPONENT_MAX`：产品值 10，留到 12 才能扫过头看饱和）
         assertTrue(
             DebugCommandParser.parse("surface world env exponent abc") is DebugCommandParseResult.Rejected,
         )

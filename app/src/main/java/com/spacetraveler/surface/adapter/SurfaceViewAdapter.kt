@@ -12,6 +12,7 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.surface.SurfaceViewImage
 
 /**
@@ -271,11 +272,19 @@ class SurfaceWindowMaterialSlot {
                 return false
             }
         val previous = texture
+        // 守卫：平台的写入是异步的，贴图在"调用"与"落盘"之间被关掉会从线程池协程里抛
+        // `closed TextureResource`，`runCatching` 拦不住（见 `TextureBinding` 的说明）。
+        // 无效时保持上一帧的图（`contentFresh` 也不动，避免把死图当可显示）。
+        // 这张新图没人会再引用，当场关掉（对已关闭的资源 `close()` 是空操作）。
+        if (!TextureBinding.bindBaseColor(material, created, SITE_SLOT_UPLOAD)) {
+            if (created !== previous) runCatching { created.close() }
+            return false
+        }
         texture = created
         contentFresh = true
-        material.setBaseColorTexture(created)
-        // 顺序：先换绑，再关旧图
-        previous?.let { runCatching { it.close() } }
+        // 顺序：先换绑，再关旧图。旧图可能还有一帧前的写入在排队，所以走延迟退役
+        // （`TextureBinding` 文件头：异步写入撞到已关闭贴图会从平台协程里抛异常）。
+        if (previous !== created) TextureBinding.retire(previous, SITE_SLOT_UPLOAD_RETIRE)
         return true
     }
 
@@ -292,10 +301,17 @@ class SurfaceWindowMaterialSlot {
      */
     fun bind(created: TextureResource) {
         val previous = texture
+        if (!TextureBinding.bindBaseColor(material, created, SITE_SLOT_BIND)) {
+            // 新图无效：保持上一帧，并且关掉它（没人会再引用它，留着只是占池子）
+            if (created !== previous) runCatching { created.close() }
+            return
+        }
         texture = created
         contentFresh = true
-        material.setBaseColorTexture(created)
-        previous?.let { runCatching { it.close() } }
+        // 同一张图换绑给自己时**绝不能**关：平台的写入是异步的，
+        // "先绑→再关同一张"会让异步写入撞到已关闭的资源（`TextureBinding` 文件头有实测）。
+        // 旧图走延迟退役：它上一帧也交出去过，队列里可能还有一次写入。
+        if (previous !== created) TextureBinding.retire(previous, SITE_SLOT_BIND_RETIRE)
     }
 
     /**
@@ -311,7 +327,9 @@ class SurfaceWindowMaterialSlot {
 
     /** 释放贴图与材质（场景销毁 / 该窗不再需要曲壳带时）。 */
     fun close() {
-        texture?.let { runCatching { it.close() } }
+        // 拆场这一刻正是"上一帧的写入还在排队"的高发点（木星出舱闪退的现场）：
+        // 贴图延迟退役，材质仍当场关（材质自己不再被写入）。
+        TextureBinding.retire(texture, SITE_SLOT_CLOSE_RETIRE)
         texture = null
         contentFresh = true
         runCatching { material.close() }
@@ -326,3 +344,18 @@ fun createSurfaceWindowMaterialSlot(): SurfaceWindowMaterialSlot? =
 
 /** 单位四边形的包围盒半尺寸余量（只影响视锥剔除，不影响绘制）。 */
 private const val BOUNDING_HALF_EXTENT = 0.525f
+
+/** 守卫日志站点标签：主线程同步上传（[SurfaceWindowMaterialSlot.upload]）。 */
+private const val SITE_SLOT_UPLOAD = "T2窗面槽-同步上传"
+
+/** 守卫日志站点标签：后台建好后回主线程换绑（[SurfaceWindowMaterialSlot.bind]）。 */
+private const val SITE_SLOT_BIND = "T2窗面槽-后台换绑"
+
+/** 延迟退役站点标签：同步上传换图后释放旧图（[SurfaceWindowMaterialSlot.upload]）。 */
+private const val SITE_SLOT_UPLOAD_RETIRE = "T2窗面槽-换图退役"
+
+/** 延迟退役站点标签：后台换绑后释放旧图（[SurfaceWindowMaterialSlot.bind]）。 */
+private const val SITE_SLOT_BIND_RETIRE = "T2窗面槽-换绑退役"
+
+/** 延迟退役站点标签：拆场收尾（[SurfaceWindowMaterialSlot.close]）。 */
+private const val SITE_SLOT_CLOSE_RETIRE = "T2窗面槽-拆场退役"

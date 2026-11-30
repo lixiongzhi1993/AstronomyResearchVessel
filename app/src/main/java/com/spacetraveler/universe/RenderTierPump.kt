@@ -15,8 +15,6 @@ import java.util.Locale
  * @param arrivalTier 本段航班的入场级别（`FlightSession.approachArrivalTier`）
  * @param overBudget 外部预算压力信号（帧时间超标等）；内部还有一路来自装载队列自身
  * @param budgetCeiling 超预算时允许压到的层级（`null` = 用 [RenderTierPump.DEFAULT_BUDGET_CEILING]）
- * @param arrivalSecondsLeft 抵达表演剩余秒（`null` = 不在抵达表演）。
- *   供**装配窗口**判"还能不能换件"（方案 §16.3）；不改写分类结果。
  */
 data class RenderTierFrameInput(
     val nowSeconds: Double,
@@ -28,7 +26,6 @@ data class RenderTierFrameInput(
     val arrivalTier: RenderTier,
     val overBudget: Boolean = false,
     val budgetCeiling: RenderTier? = null,
-    val arrivalSecondsLeft: Double? = null,
 )
 
 /**
@@ -147,14 +144,13 @@ class RenderTierPump(
     /** 上一帧装载队列因预算被顺延的任务数（> 0 = 队列有压力，下一次 [update] 要下压）。 */
     private var lastQueueSkippedByBudget: Int = 0
 
-    /** 每个目标上一次**实际画出来**的层级（装配窗口的冻结锁值来源）。 */
-    private val lastDrawnTierOf = HashMap<String, RenderTier>()
-
-    /** 主目标上一帧报了建件失败（下一次 [update] 消费，§16.6 ②）。 */
-    private var primaryBuildFailedPending = false
-
-    /** 装配窗口状态机（方案 §16；纯 Kotlin，可 JVM 测）。 */
-    private val assembly = ArrivalAssembly()
+    /**
+     * 抵达帧定档（BUG-0208 方案 A+）：抵达表演里目标层级只决定一次，之后整段不换。
+     *
+     * 为什么不是"装配窗口"：见 [ArrivalTierPin] 的类注释 —— 旧窗口的三条前提
+     * （主目标在窗外 / 有 5–10 s 时间窗 / 换件由泵执行）在真实跃迁上一条都不成立。
+     */
+    private val arrivalPin = ArrivalTierPin()
 
     /** 待写的日志行（调用方 `drainLogLines()` 后自行落 Logcat）。 */
     private val logLines = ArrayList<String>()
@@ -167,8 +163,7 @@ class RenderTierPump(
      */
     fun update(input: RenderTierFrameInput): RenderTierFrameOutput {
         if (mode == Mode.OFF) {
-            assembly.reset()
-            primaryBuildFailedPending = false
+            arrivalPin.reset()
             lastOutput = RenderTierFrameOutput.EMPTY
             return lastOutput
         }
@@ -198,11 +193,20 @@ class RenderTierPump(
             tiers[candidate.id] = resolveTier(candidate, role, budgetCeiling, input.deltaSeconds)
             if (role != RenderRole.AMBIENT) activeIds += candidate.id
         }
-        // 装配窗口（方案 §16）：只改**主目标**的计划，让"抵达表演里还能不能换件"落地。
-        // 必须排在进队列之前 —— 队列读的是最终计划，不是分类中间结果。
-        // 未接线（`buildsPerTier = false`）时窗口不介入：没有 `reportDrawn` 账本就无从知道
-        // "已画层级"，硬拿入场级别当锁值会把分类结果**降**下来（违反只升不降）。
-        if (buildsPerTier) applyAssemblyWindow(frame, tiers, input) else assembly.reset()
+        // 抵达帧定档（BUG-0208 A+）：先结**上一帧**的到期账，再覆写被定档的那一个目标。
+        // 必须排在进队列之前 —— 队列的 `fullTier` 与渲染侧的 `renderTierPlan` 读的是同一张表，
+        // 先入队再改写会出现"计划定档、队列还按分类档建"的两份状态。
+        logLines += arrivalPin.advance(input.nowSeconds)
+        // 定档名单可能不止一颗（中心天体 + 会跨档的伴星），逐个覆写；不在本帧候选表里的
+        // 目标跳过即可 —— 它还没进窗外，等到进表那一帧自然会按定档值建。
+        for (pinnedId in arrivalPin.pinnedIds) {
+            val pinnedTier = arrivalPin.tierFor(pinnedId) ?: continue
+            if (!tiers.containsKey(pinnedId)) continue
+            tiers[pinnedId] = pinnedTier
+            // 滞回起点跟着定档走：解档之后若按旧起点再推一次，会在解档那一帧多一次换档。
+            tierOf[pinnedId] = pinnedTier
+            dwellSeconds[pinnedId] = 0.0
+        }
         for (candidate in input.candidates) {
             val role = roles.getValue(candidate.id)
             val tier = tiers.getValue(candidate.id)
@@ -260,11 +264,7 @@ class RenderTierPump(
     fun reportDrawn(id: String, drawnTier: RenderTier?, nowSeconds: Double) {
         if (!buildsPerTier) return
         if (mode == Mode.OFF) return
-        if (drawnTier == null) {
-            lastDrawnTierOf.remove(id)
-            return
-        }
-        lastDrawnTierOf[id] = drawnTier
+        if (drawnTier == null) return
         pipeline.onReady(id, drawnTier, nowSeconds)
     }
 
@@ -276,7 +276,6 @@ class RenderTierPump(
     fun reportFailed(id: String, tier: RenderTier, reason: String): LoadDegrade? {
         if (!buildsPerTier) return null
         if (mode == Mode.OFF) return null
-        if (id == lastOutput.primaryId) primaryBuildFailedPending = true
         val degrade = pipeline.onFailed(id, tier, reason) ?: return null
         logLines +=
             "LOAD-DEGRADE: $id ${degrade.fromTier.titleZh}→" +
@@ -367,59 +366,95 @@ class RenderTierPump(
             " 主=${output.primaryId ?: "无"} 显著=$salientCount 次=${output.secondaryCount}" +
             " 背景=${output.ambientCount}" +
                 " · $queueText · ${budgetLatch.describe()}" +
-                " 装配=${assembly.phase.titleZh}" +
+                " 抵达定档=${arrivalPin.describe()}" +
                 " 帧预算=${"%.1f".format(format, LoadPipeline.FRAME_BUDGET_MS)}ms"
     }
 
-    // ─── 内部 ──────────────────────────────────────────────────────────────
-
     /**
-     * 把**装配窗口**的结论作用到本帧计划表上（方案 §16）。
+     * **抵达帧定档**（BUG-0208 方案 A+）：把名单里的天体在接下来一段表演里的层级一次定死。
      *
-     * ## 它改的是什么、不改什么
+     * ## 什么时候调
      *
-     * - 改：`tiers[主目标]`（冻结锁值 / 失败回退 / 抑制降档）——**只有主目标**；
-     * - 不改：分类、角色、其他目标、流水线规则。
+     * 只在"到站那一帧"（`PortholeEditorHost.showArrivalOf`，此时白闪正满盖）调一次。
+     * 那一帧 `arrivedBodies` 摆的是扑面**起点**（恒星半角约 0.05°），按本帧角径分类只会得到
+     * `POINT` / `BLOB`；整段扑面按那个档画，就是"一张纸板涨到 28° 再突然变成真球"。
      *
-     * ## 为什么必须排在进队列之前
+     * ## 定档之后
      *
-     * 队列的 `fullTier` 与渲染侧的 `renderTierPlan` 读的是同一张表。若先入队再改写，
-     * 会出现"计划锁在贴片、队列还在按球面代理建"的两份状态。
+     * [update] 每帧把名单里每个目标的层级覆写为各自的定档值，分类结果不再参与（不升也不降）；
+     * 到期（[durationSeconds] 后）或显式 [releaseArrivalPin] 解档，交回常规分级。
+     * 解档是**无感**的：定档值本来就是该目标在终点的合法层级，交回后分类算出的还是它。
      *
-     * @param frame 本帧分类结果
-     * @param tiers 本帧层级表（可写；装配窗口只可能覆写其中一项）
-     * @param input 本帧输入
+     * @param requests 定档名单（[ArrivalPinPlanner] 的输出）
+     * @param nowSeconds 本帧单调时钟（秒）
+     * @param durationSeconds 定档持续时长（秒，取扑面时长）
+     * @param skippedCount 名单里被上限截掉的天体数（> 0 时落一行日志）
      */
-    private fun applyAssemblyWindow(
-        frame: RenderTargetFrame,
-        tiers: MutableMap<String, RenderTier>,
-        input: RenderTierFrameInput,
+    fun pinArrivalTargets(
+        requests: List<ArrivalPinRequest>,
+        nowSeconds: Double,
+        durationSeconds: Double,
+        skippedCount: Int = 0,
     ) {
-        val primaryId = frame.primaryId
-        val output =
-            assembly.advance(
-                AssemblyInput(
-                    primaryId = primaryId,
-                    arrivalSecondsLeft = input.arrivalSecondsLeft,
-                    deltaSeconds = input.deltaSeconds,
-                    targetTier = primaryId?.let { tiers[it] },
-                    lastDrawnTier = primaryId?.let { lastDrawnTierOf[it] },
-                    entryTier = input.arrivalTier,
-                    primaryBuildFailed = primaryBuildFailedPending,
-                ),
+        if (mode == Mode.OFF) return
+        logLines +=
+            arrivalPin.pin(
+                requests = requests,
+                nowSeconds = nowSeconds,
+                durationSeconds = durationSeconds,
+                pipelineCeiling = pipelineCeiling,
             )
-        primaryBuildFailedPending = false
-        logLines += output.logLines
-        val planId = output.planId
-        val planTier = output.planTier
-        if (planId != null && planTier != null && tiers.containsKey(planId)) {
-            tiers[planId] = planTier
-            // 滞回起点必须跟着计划走：否则下一帧会从**未改写**的层级再推一次，
-            // 在冻结段每帧都判一次"该升档"。停留计时归零让冻结段锁得住（升档需 0.5 s）。
-            tierOf[planId] = planTier
-            dwellSeconds[planId] = 0.0
+        if (skippedCount > 0) {
+            logLines +=
+                "ASSEMBLY: 定档 伴星超额 跳过=$skippedCount" +
+                    " 上限=${ArrivalPinPlanner.MAX_PINNED_BODIES}"
         }
     }
+
+    /**
+     * 单目标定档的便捷入口（中心天体）。
+     *
+     * 语义与 [pinArrivalTargets] 完全相同；保留它是因为"只有一颗恒星"的调用点与测试
+     * 不需要自己拼一个单元素名单。
+     *
+     * @param id 目标 id（必须与 `RenderCandidate.id` 同一套）
+     * @param endHalfAngleDeg **扑面终点**的物理半角（度）：定档按它判档
+     * @param kind 天体类型（决定类型上限：恒星封顶 `LOW`）
+     * @param nowSeconds 本帧单调时钟（秒）
+     * @param durationSeconds 定档持续时长（秒，取扑面时长）
+     */
+    fun pinArrivalTarget(
+        id: String,
+        endHalfAngleDeg: Double,
+        kind: RenderBodyKind,
+        nowSeconds: Double,
+        durationSeconds: Double,
+    ) {
+        pinArrivalTargets(
+            requests =
+                listOf(
+                    ArrivalPinRequest(
+                        id = id,
+                        endHalfAngleDeg = endHalfAngleDeg,
+                        kind = kind,
+                        role = RenderRole.PRIMARY,
+                    ),
+                ),
+            nowSeconds = nowSeconds,
+            durationSeconds = durationSeconds,
+        )
+    }
+
+    /**
+     * 解档（幂等）：扑面结束、离开行星系、场景重建时调。
+     *
+     * @param reason 原因（进 `ASSEMBLY: 解档` 日志）
+     */
+    fun releaseArrivalPin(reason: String) {
+        logLines += arrivalPin.release(reason)
+    }
+
+    // ─── 内部 ──────────────────────────────────────────────────────────────
 
     companion object {
         /**

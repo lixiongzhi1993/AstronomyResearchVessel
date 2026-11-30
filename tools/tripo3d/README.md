@@ -132,6 +132,14 @@ python tools/tripo3d/retract_gear.py tools/tripo3d/out/starship/hull/v2.glb `
   --verify-dir tools/tripo3d/out/landing_gear/verify `
   --asset-id starship/shipland_rig/v1
 
+# 机械关节要"能转"（望远镜镜筒这类）：拆成两件 + 轴心烘到关节，零额度
+# 不绑骨：ADR-0014 §2.3 禁止机械刚性关节用骨骼；写关节变换在运行时也不出画（KB §7.5）
+python tools/tripo3d/split_telescope.py tools/tripo3d/out/ship/telescope/v1.glb `
+  --out-dir tools/tripo3d/out/telescope --stem telescope --height 1.60 --radius-limit 0.115 `
+  --asset-id-mount telescope/mount/v1 --asset-id-tube telescope/tube/v1 `
+  --derived-from ship/telescope/v1
+# 加 --check-pitch 会逐 10° 量出"镜筒转到多少度会扎进支架"（约 15 s）
+
 # 只换贴图（不动几何，最轻的修法）：取出 → 手工改 → 装回
 python tools/tripo3d/extract_texture.py app/src/main/assets/starship/hull_v1.glb out.jpg
 python tools/tripo3d/replace_texture.py app/src/main/assets/starship/hull_v1.glb out.jpg `
@@ -333,6 +341,7 @@ tools/tripo3d/
 ├── validate_glb.py     # GLB 静态检查（面数/尺寸/材质/贴图/骨骼）
 ├── retract_gear.py     # 派生变体：在已有网格上做局部形变（起落架收起）
 ├── rig_landing_gear.py # 派生变体：起落架绑骨 + 两段收放动画（Blender 无头；Tripo 不做绑骨）
+├── split_telescope.py  # 派生变体：机械关节拆件（支架 / 镜筒），把转动件轴心烘到关节
 ├── glb_io.py           # GLB 容器读写（共同底座；numpy 只在 accessor API 里惰性导入）
 ├── glb_texture.py      # 贴图槽位识别 + 就地替换 + 几何逐字节校验（GUI 与命令行共用）
 ├── extract_texture.py  # 把内嵌贴图取出来（手工修贴图的第一步）

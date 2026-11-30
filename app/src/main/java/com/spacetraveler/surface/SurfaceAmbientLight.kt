@@ -15,7 +15,7 @@ import com.spacetraveler.math.sRgbByteOfLinear
  *
  * ## 为什么用"地平线辐照色 + 地面反弹色"两段常数，而不是一张真实天空图
  *
- * 1. 大气穹顶本身是 8 行顶点色 + 着色器渐变（`AtmosphereSky.brightnessShare`），
+ * 1. 大气穹顶本身是 8 行顶点色 + 着色器渐变（`AtmosphereSky.brightnessShare` / `shareAt`），
  *    没有可以一次读回的辐照图；
  * 2. 环境光在 PBR 里是**低频**项，几个像素的等距柱状贴图就够 ——
  *    高频信息（太阳盘、云影）已经在平行光与穹顶里了，重复一遍只会让画面变脏；
@@ -38,6 +38,9 @@ import com.spacetraveler.math.sRgbByteOfLinear
  * @param intensityExponent 交给 `StageEnvironmentLightingComponent` 的强度指数（引擎增益，实测语义见
  *   [SurfaceAmbientLightModel.INTENSITY_EXPONENT]）
  * @param isVisible `false` = 这套环境下没有值得画的间接光（真空夜面），适配层应关掉组件
+ * @param zenithShares 天顶相对地平线的**逐通道**份额（与穹顶顶点色同一组值）。
+ *   没有它时上半球是"地平线色同色相压暗"，穹顶却是深蓝天顶 ⇒ 船体与环境光偏灰
+ *   （`I2` 不变量的另一半：天空看起来是什么色，辐照就该是什么色）
  */
 data class SurfaceAmbientLight(
     val horizonSky: LinearRgb,
@@ -45,6 +48,7 @@ data class SurfaceAmbientLight(
     val groundAlbedo: LinearRgb?,
     val intensityExponent: Float,
     val isVisible: Boolean,
+    val zenithShares: LinearRgb = AtmosphereSky.uniformZenithShares(),
 ) {
 
     /**
@@ -91,14 +95,15 @@ data class SurfaceAmbientLight(
     /**
      * 某一仰角处的辐照色（线性光）。
      *
-     * 地平线以上按 [AtmosphereSky.brightnessShare] 往天顶压暗（与穹顶顶点色用同一份曲线，
-     * 否则"天空看起来在变暗、物体却没变暗"）；地平线以下恒为 [groundBounce]。
+     * 地平线以上按 [AtmosphereSky.shareAt] 的**逐通道**份额往天顶压暗
+     * （与穹顶顶点色用同一份曲线与同一组份额，否则"天空看起来在变暗、物体却没变暗"，
+     * 而且天顶的蓝色也渗不到船体上）；地平线以下恒为 [groundBounce]。
      *
      * @param elevationRad 仰角（弧度，地平线以上为正；允许超出 ±90° 的调用，会落在端点值上）
      */
     fun colorAtElevationRad(elevationRad: Double): LinearRgb =
         if (elevationRad >= 0.0) {
-            horizonSky * AtmosphereSky.brightnessShare(elevationRad)
+            horizonSky.modulate(AtmosphereSky.shareAt(elevationRad, zenithShares))
         } else {
             groundBounce
         }
@@ -169,18 +174,50 @@ object SurfaceAmbientLightModel {
      * 1. **挂上组件是"替换"平台默认环境光，不是叠加** —— 指数低时画面比不挂还暗；
      * 2. 指数是**档位式增益**（数量级），不是 0–1 的比例。
      *
-     * ## 为什么取 7.0
+     * ## 为什么从 7.0 改到 10.0（2026-11-29，用户报"飞船在人偶旁边暗淡无光"）
      *
-     * 取 7.0 时船体均值 `(14.9, 17.2, 21.8)`：亮度与默认值（15.58）基本持平，
-     * 而**蓝通道比红高 6.9** —— 说明船体真的吃到了天空色，而不是被一层中性灰照亮。
-     * 再高（8.0）船体 31.3 会明显发亮，夜面也会失去"暗"的对比。
+     * 7.0 那一轮的标定目标是"**与平台默认环境光持平**"（船体 `15.58`）。那个目标本身太低：
+     * 它只保证"不比不挂暗"，不保证"阴影面与受光面的对比与旁边地形一致"。地形用的是自定义
+     * 着色器（`terrainChunk.glsl`）：`lightFactor = 0.30 + 0.70 × lambert`，即**阴影面 = 受光面的
+     * 30%**。船体在 7.0 时这个比值只有 **4%**（机腹 `12.80` / 受光面 `94.13`，线性比 `0.040`），
+     * 于是船在明亮地表旁边像一块黑剪影。本轮按**同一条地形口径**重标。
      *
-     * 这个数只补偿**引擎的辐照度单位**，不改变昼夜：贴图本身已按 `horizonSky`
-     * 编码（白天 `0.52`、夜面 `0.14`），所以夜里船体自然更暗。
+     * 2026-11-29 模拟器实测（地表 Stage，`sun phase 45°`、`bounce 0.15`、云冻结，
+     * 出舱机位抬头看机腹：轮廓 2 850 656 px、受光面 80 655 px、机腹 998 400 px）：
+     *
+     * | 指数 | 机腹亮度 | 受光面亮度 | 机腹/受光（线性） | 整船（15 m 机位） |
+     * | --- | --- | --- | --- | --- |
+     * | 7 | 12.80 | 94.13 | 0.040 | 48.39 |
+     * | 8 | 23.71 | 102.17 | 0.075 | 58.84 |
+     * | 9 | 41.86 | 116.24 | 0.132 | 76.54 |
+     * | **10** | **71.50** | **138.51** | **0.262** | **104.35** |
+     * | 11 | 115.40 | 167.82 | 0.454 | 141.63 |
+     * | 12 | 166.35 | 197.59 | 0.83 | — |
+     *
+     * 取 10.0 的两条依据同时落在这一档：
+     *
+     * 1. **受光面对齐地形**：15 m 机位下受光船体 `138.5`，同一帧地形 `151.5`（7.0 时只有 `94.1`，
+     *    船比它踩着的地面暗 38%）；
+     * 2. **阴影比对对齐地形**：机腹/受光 = `0.262`，地形着色器是 `0.30`（11.0 的 `0.454` 已经反过来
+     *    把机腹打得比地形亮，属于"发光"）。
+     *
+     * ## 三条不变量（改这个数之前先看）
+     *
+     * - **不改变昼夜**：贴图已按 `horizonSky` 编码（白天 `0.52`、夜面 `0.14`）。夜面实测
+     *   （`sun phase -20°`，反弹有效值 0）指数 7→10 只把船体从 `19.24` 抬到 `20.35`。
+     * - **不外溢到地形 / 穹顶**：同一组 A/B 里指数 7→11 时非船像素亮度 `93.647 → 93.672`
+     *   （Δ `+0.025/255`，逐像素低于阈值 8）。地形与穹顶用自定义着色器 / `UnlitMaterial`，
+     *   不吃这层 IBL。**不要再拿"调指数会影响天空"当理由**。
+     * - **不替换直射光**：受光面的抬升来自"受光面也吃环境光"（物理上如此），但主光仍是
+     *   `DirectionalLightComponent`；关掉太阳平行光时船体仍会掉回暗部。
+     *
      * 换设备 / 换 SDK 版本若观感整体偏亮偏暗，只改这一个常量（调试入口
-     * `surface world env exponent <f>` 可现场扫值，不必重编译）。
+     * `surface world env exponent <f>` 可现场扫值，不必重编译；上限见
+     * `DebugCommandParser.AMBIENT_EXPONENT_MAX = 12`）。
+     *
+     * 完整标定过程与四张对照帧见 `docs/changes/2026-11-29-surface-ambient-exponent-10.md`。
      */
-    const val INTENSITY_EXPONENT = 7f
+    const val INTENSITY_EXPONENT = 10f
 
     /**
      * 由地平线天空色算环境光。
@@ -198,6 +235,8 @@ object SurfaceAmbientLightModel {
      * @param sunlightShare 直射阳光份额（0–1，`SurfaceSunLightModel.daylightShare` 的结果）。
      *   地面反弹按它衰减：太阳落到地平线以下时是 `0` ⇒ 下半球退回"天空色 × 0"，不是"用白天的
      *   地面色给夜里的机腹打暖光"。默认 `1` = 白天满直射（既有调用点与既有标定都落在这一档）
+     * @param zenithShares 天顶的逐通道份额（`GroundSkyLook.zenithShares`）。
+     *   默认三通道相等 = V3 之前的"同色相压暗"（旧标定与单测逐值不变）
      * @return 本帧的环境光参数（[SurfaceAmbientLight.groundBounceShare] 是**有效值**）
      */
     fun of(
@@ -205,6 +244,7 @@ object SurfaceAmbientLightModel {
         groundBounceShare: Float = GROUND_BOUNCE_SHARE,
         groundAlbedo: LinearRgb? = null,
         sunlightShare: Float = 1f,
+        zenithShares: LinearRgb = AtmosphereSky.uniformZenithShares(),
     ): SurfaceAmbientLight {
         val luminance = luminanceOf(horizon)
         return SurfaceAmbientLight(
@@ -213,6 +253,7 @@ object SurfaceAmbientLightModel {
             groundAlbedo = groundAlbedo,
             intensityExponent = INTENSITY_EXPONENT,
             isVisible = luminance > MIN_VISIBLE_LUMINANCE,
+            zenithShares = zenithShares,
         )
     }
 

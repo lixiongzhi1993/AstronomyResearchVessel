@@ -75,6 +75,21 @@ enum class SystemCenterKind(val label: String) {
     }
 
     /**
+     * 黑洞的**事件视界**半径（太阳半径倍数）：`2GM/c²`。
+     *
+     * 与 [radiusSolar] 分开的理由：`radiusSolar` 是**画出来的发光区**（吸积盘内缘 `3 R_s`），
+     * 而"船停在哪、人站在哪"必须落在视界 `1 R_s` 上（`landing-and-terrain.md` §11 #10、
+     * `P2-B11`）。两者相差 3 倍，混用会让船悬在离视界 2 R_s 的虚空里。
+     *
+     * @param massSolar 黑洞质量（太阳质量）
+     * @return 视界半径（太阳半径）；非黑洞或非正质量返回 0
+     */
+    fun horizonRadiusSolar(massSolar: Double): Double {
+        if (this != BLACK_HOLE || massSolar <= 0.0) return 0.0
+        return SCHWARZSCHILD_KM_PER_SOLAR_MASS * massSolar / KILOMETERS_PER_SUN_RADIUS
+    }
+
+    /**
      * 中心天体的**有效温度**（K）。
      *
      * - 主序星：由质量链的光度与半径反解（与 [StellarModel.effectiveTemperatureK] 同式，

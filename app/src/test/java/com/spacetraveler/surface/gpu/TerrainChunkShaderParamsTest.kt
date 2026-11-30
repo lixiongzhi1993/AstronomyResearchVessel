@@ -19,7 +19,7 @@ import org.junit.Test
  *
  * | 链 | 文件 | 断言 |
  * | --- | --- | --- |
- * | 形参顺序 | `terrainChunk.glsl` 的 `void terrainChunk(...)` | 30 个形参，名字与类型固定 |
+ * | 形参顺序 | `terrainChunk.glsl` 的 `void terrainChunk(...)` | 31 个形参 + `colorOut`，名字与类型固定 |
  * | 端口声明 | `TerrainChunkScene.usda` 的 `reorder properties` 与 `inputs:Default_N` | 顺序 = 形参顺序，类型 = `float3` / `float` |
  * | Kotlin 写参 | `TerrainMeshPool` 的 `PARAMETER_*` 常量 | 每个语义量指向的 `Default_N` 与形参下标一致 |
  *
@@ -84,6 +84,21 @@ class TerrainChunkShaderParamsTest {
         // 形参 29 才走 `PARAMETER_USES_VERTEX_ALBEDO`。
         "vertexAlbedo" to "vec3",
         "usesVertexAlbedo" to "float",
+        // 近景视差（R1）深度倍率（2026-11-29）：0 = 位移与自阴影都早退，
+        // 1 = `TC_RELIEF_DEPTH_M`。形参 30 走 `PARAMETER_RELIEF_DEPTH_SCALE`。
+        "reliefDepthScale" to "float",
+        // 照片细节贴图（T4，2026-11-29）：31 = 混合权重（运行期可调），
+        // 32 / 33 是两张图的**连线端口**（`DetailAlbedo` / `DetailNormal` 的 color3f 输出），
+        // 34 = 反照率均值（把贴图归一化到以 1.0 为中心的相对起伏）。
+        "detailTexMix" to "float",
+        "detailTexAlbedo" to "vec3",
+        "detailTexNormal" to "vec3",
+        "detailTexMean" to "float",
+        // 宏观层（T5，2026-11-29）：35 = 同一张反照率的**粗尺度**取样（3.7×，≈11 m 一格），
+        // 36 = 这一层的强度（运行期可调，`surface macro` 扫它）。
+        // 35 是 `DetailMacro` 节点的 color3f 连线端口，**不进 `setParameter`**。
+        "detailMacroAlbedo" to "vec3",
+        "detailMacroStrength" to "float",
         "colorOut" to "vec3",
     )
 
@@ -124,6 +139,16 @@ class TerrainChunkShaderParamsTest {
         // 真实反照率开关：1 = 顶点色当未受光原色用，0 = 程序化色板（2026-11-20）。
         // 形参 28（vertexAlbedo）是 `GeomColor` 的连线端口，**不在本表**。
         "PARAMETER_USES_VERTEX_ALBEDO" to 29,
+        // 近景视差深度倍率（形参 30）：0 = 关，1 = 标准深度。**运行期可改**
+        // （`surface relief <倍率>`），所以它是唯一不进"每块都在变"列表的调试端口。
+        "PARAMETER_RELIEF_DEPTH_SCALE" to 30,
+        // 照片细节贴图（T4）：31 = 混合权重（每块都写，`surface texture <权重>` 可改）、
+        // 34 = 反照率均值。32 / 33 是两张图的连线端口，**不在本表**。
+        "PARAMETER_DETAIL_TEX_MIX" to 31,
+        "PARAMETER_DETAIL_TEX_MEAN" to 34,
+        // 宏观层（T5）：36 = 强度（每块都写，`surface macro <强度>` 可改）。
+        // 35 是 `DetailMacro` 的连线端口，取样基走节点输入（`TexMacroU_in2` 一族），**不在本表**。
+        "PARAMETER_DETAIL_MACRO_STRENGTH" to 36,
     )
 
     /**
@@ -232,6 +257,10 @@ class TerrainChunkShaderParamsTest {
                     name.startsWith("horizonMap") -> "color3f"
                     // 顶点反照率由 `ND_geomcolor_color3` 连线送入，同样是 3 分量、声明 color3f。
                     name == "vertexAlbedo" -> "color3f"
+                    // 细节贴图（T4）的两张图与宏观层（T5）的粗尺度取样都走 texture2d 采样，
+                    // 连线端口声明 color3f。
+                    name == "detailTexAlbedo" || name == "detailTexNormal" ||
+                        name == "detailMacroAlbedo" -> "color3f"
                     glslType == "vec3" -> "float3"
                     else -> "float"
                 }

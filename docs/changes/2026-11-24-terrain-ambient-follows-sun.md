@@ -15,7 +15,7 @@
 
 | # | 类别 | 原来 | 现在 | 依据 |
 | --- | --- | --- | --- | --- |
-| 1 | 设计修正 | 环境光 `AMBIENT = 0.30`（有大气）/ `0.22`（无大气），**昼夜同值** | 满昼保持原值，夜面 `0.06` / `0.03`，中间按 `sunUp` 在 `−0.22…+0.22` 之间 smoothstep 过渡 | 负责人 2026-11-24 选定方案；`lambert = 0` 时 `lightFactor` 恒 0.30 ⇒ 夜面逐像素均匀（[BUG-0123](../../bugs/BUG-0123-surface-dark-and-flat-when-grounded.md) §14 记过同一形态） |
+| 1 | 设计修正 | 环境光 `AMBIENT = 0.30`（有大气）/ `0.22`（无大气），**昼夜同值** | 满昼保持原值，夜面 `0.06` / `0.03`，中间按 `sunUp` 在 `−0.22…+0.22` 之间 smoothstep 过渡 | 负责人 2026-11-24 选定方案；`lambert = 0` 时 `lightFactor` 恒 0.30 ⇒ 夜面逐像素均匀（[BUG-0123](../bugs/BUG-0123-surface-dark-and-flat-when-grounded.md) §14 记过同一形态） |
 | 2 | 实现口径 | 无（判据不存在） | **昼夜判据读当地天顶**（`dot(指向主星, 锚点/径向) = sin(太阳仰角)`），**不读坡面法线** | 用坡面法线会把背阴坡在大白天判成夜里（陡坡整片发黑）；单测 `SurfaceAmbientBySunTest` 锁死 |
 | 3 | 实现口径 | 无 | 无主星天体（`sunDirection` 为零向量）按**满昼**处理 | 那种环境光是星云 / 星光常量底，没有昼夜可分；不按满昼会被砍一半 |
 | 4 | 着色器 | `float ambient = hasAtmosphere ? 0.30 : 0.22;` | 新增 `float tcAmbientAt(float sunUp, float hasAtmosphere)` + 5 个常量；`sunUp` 提前算好（原来只给天空用） | 曲线必须与 CPU 路径同值，否则 T2 ↔ T3 换带跳明暗 |
@@ -73,10 +73,10 @@
 | 判据 | 读数 | 档位 |
 | --- | --- | --- |
 | `spatialbundle pack` 退出码 | 0（经 `:app:assembleDebug` 触发） | 模拟器已验证 |
-| `editor-asset.bundle` 体积 | **1 185 963 B**（[BUG-0124](../../bugs/BUG-0124-silent-material-drop-on-shader-compile-failure.md) 的"缺材质会跌到 4xx KB"判据远未触发） | 模拟器已验证 |
+| `editor-asset.bundle` 体积 | **1 185 963 B**（[BUG-0124](../bugs/BUG-0124-silent-material-drop-on-shader-compile-failure.md) 的"缺材质会跌到 4xx KB"判据远未触发） | 模拟器已验证 |
 | 运行期槽位 | `T3-POOL: 槽位建满 36 个 … 着色=36/36`，0 失败、无 `NO_ENTRY` | 模拟器已验证 |
 
-改着色器前必须清 `MaterialCache` / `BundleCache`（缓存键不含 GLSL 内容，[BUG-0135](../../bugs/BUG-0135-t2-porthole-white-wash-stale-shader-bundle.md)）。
+改着色器前必须清 `MaterialCache` / `BundleCache`（缓存键不含 GLSL 内容，[BUG-0135](../bugs/BUG-0135-t2-porthole-white-wash-stale-shader-bundle.md)）。
 本轮改完后 `.glsl` 曾被 `Set-Content -Encoding utf8` 写入 **UTF-8 BOM**，已当场剥掉并按
 BUG-0124 的判据核对（`.glsl` 无 `EF BB BF`、bundle 体积正常、`着色=36/36`）。
 

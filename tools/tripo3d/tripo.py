@@ -141,8 +141,25 @@ def load_manifest(path: Path) -> Dict[str, Any]:
 
 
 def save_manifest(path: Path, manifest: Dict[str, Any]) -> None:
+    """原子写 manifest：先写同目录临时文件，再整体替换。
+
+    为什么不直接 `path.write_text(...)`：在带云同步属性（PINNED / UNPINNED）的文件上，
+    Windows 偶发让「截断写」返回 `OSError: [Errno 22] Invalid argument`，
+    而生成任务此时已经花了额度、产物已下载好，manifest 却写不进去 —— 记录直接丢。
+    2026-11-29 实测两次复现（`vehicle/hover_car/v1` 的两次收尾都挂在同一行）。
+    临时文件 + os.replace 绕开截断写，顺带保证中途崩溃不会留下被截断的 manifest。
+    """
+    payload = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp = path.with_name(path.name + ".tmp")
+    # newline="\n" 写死：Windows 默认会把 \n 转成 \r\n，整份 manifest 在 git 里就变成"全改"
+    tmp.write_text(payload, encoding="utf-8", newline="\n")
+    try:
+        os.replace(tmp, path)
+    except OSError:
+        # 替换失败（文件被别的进程占用）时退回直接写，至少别把记录丢掉
+        path.write_text(payload, encoding="utf-8", newline="\n")
+        tmp.unlink(missing_ok=True)
 
 
 def make_client(dry_run: bool) -> Optional[TripoClient]:

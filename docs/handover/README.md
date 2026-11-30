@@ -7,6 +7,7 @@
 | `environment-setup.md` | 开发环境搭建、版本决策偏差、迁移到新机器的步骤 | 人工或 agent |
 | `portable-dev-environment.md` | **搬机手册**：复制清单（哪些搬、哪些不搬、体积）、新机器 10 步、模拟器更新 3 条路径、逐子工程构建命令、验收清单、故障排查 | 人工或 agent |
 | `handoff-YYYY-MM-DD.md` | 「交接会话」技能的产出：变更、总结、未完成、注意事项 | `handoff-session` 技能 |
+| `handoff-YYYY-MM-DD-<主题>.md` | 同一天有多轮互不重叠的会话时各写一份，主题写本轮的核心（例：`-telescope`、`-session2`、`-blackhole-gasgiant`）。**不要追加到别人的那份里**，两轮的未完成工作会混在一起 | 同上 |
 | `handoff-YYYY-MM-DD-loopN.md` + `loopN-YYYY-MM-DD-modification-list.md` | 自主循环任务（测试→审查→修复→提交）第 N 轮：阶段性汇总 + 修改摘要清单（含回滚方式） | agent |
 
 ## 跨项目导出（可整文件复制）

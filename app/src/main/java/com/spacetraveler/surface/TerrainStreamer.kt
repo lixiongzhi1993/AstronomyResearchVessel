@@ -44,6 +44,9 @@ enum class TerrainStreamState {
  *   `false` 时流式调度只做归还，**不新建**
  * @param pinnedChunks 毫米档常驻块（本帧**不许淘汰**、优先生成），由
  *   [TerrainLodPolicy.millimeterPinnedChunks] 算出。空集 = 无常驻（默认）
+ * @param externalPlan 外部给的计划（瓦片流 `SURF-12` 的结论）。`null` = 用环带计划
+ *   （[TerrainLodPolicy.rankForView]）。非 `null` 时**整份取代**环带计划，本类不再算
+ *   `TerrainLodPolicy.plan` —— 两条路径的计划口径不同，混用会让 `ringIndex` 变成两种含义
  */
 data class TerrainStreamRequest(
     val bodySeed: Long,
@@ -55,6 +58,7 @@ data class TerrainStreamRequest(
     val deltaSeconds: Double = 1.0 / 60.0,
     val isTerrainEnabled: Boolean = true,
     val pinnedChunks: Set<TerrainChunkKey> = emptySet(),
+    val externalPlan: List<RankedTerrainChunk>? = null,
 ) {
     init {
         require(bodyRadiusM > 0.0) { "天体半径必须为正，收到 $bodyRadiusM" }
@@ -158,7 +162,8 @@ data class TerrainStreamTick(
  * @param maxInFlightBuilds 同时在飞的生成任务上限。取 3：再多就说明"排得比算得快"，
  *   只会把内存抬高而不会更快出块
  * @param maxEvictionsPerTick 每帧最多归还几个槽。取 1：归还同样要碰 ECS，不该一帧几十次
- * @param maxNewChunksPerSecond 每秒允许**新进入**的块数（令牌桶稳态值）。取 8：设计给的初值
+ * @param maxNewChunksPerSecond 每秒允许**新进入**的块数（令牌桶稳态值）。环带取 8；
+ *   瓦片流必须 ≥ 每秒要换的块数（50 m/s ≈ 24），见 `TileBudget.DEFAULT_NEW_TILES_PER_SECOND`
  */
 class TerrainStreamer(
     val slotCapacity: Int = DEFAULT_SLOT_CAPACITY,
@@ -226,6 +231,21 @@ class TerrainStreamer(
     /** 上一帧的常驻集（[onBuildFinished] 判"算完时还需不需要"用）。 */
     private var lastPinnedChunks: Set<TerrainChunkKey> = emptySet()
 
+    /**
+     * 最近几帧"想要过"的块（FIFO，容量 [RECENT_WANTED_CAPACITY_FACTOR] × 槽位）。
+     *
+     * ## 为什么必须有这一份
+     *
+     * 生成在后台、有 1–3 帧的延迟。移动时块地址每帧都在变，若"算完时只认**本帧**计划"，
+     * 那么 50 m/s 以上**每一次生成都白做**：算完的那一刻它已经不在计划里，被直接丢弃
+     * 并归还槽位。2026-11-29 仿真实测（`TiledStreamSimulationTest`）：
+     * 50 m/s 时上传 40 块 / 归还 41 块，150 m/s 时上传 **0** 块 —— 不是"慢"，是"从不显示"。
+     *
+     * 判据从"此刻还要不要它"放宽成"最近几帧有没有要过它"：这段时间内它的 LOD 只会差一级，
+     * 画出来是"粗一点"，而不是"地面上一个洞"。真正过期的块仍会由 LRU 逐帧归还。
+     */
+    private val recentWantedChunks = LinkedHashSet<TerrainChunkKey>()
+
     /** 本帧计划要显示的块数（对外只读，日志用）。 */
     val wantedChunkCount: Int get() = lastWantedChunks.size
 
@@ -246,6 +266,14 @@ class TerrainStreamer(
 
     /** 某个块当前是否已在画面上。 */
     fun isResident(key: TerrainChunkKey): Boolean = residentChunks.containsKey(key)
+
+    /**
+     * 已在画面上的块地址（只读快照，给父级兜底算 `protectedAncestors` 用）。
+     *
+     * 返回新建的集合：调用方每帧会遍历它，直接暴露内部 `keys` 视图会在遍历期间
+     * 被下一帧的 `update()` 改到（`ConcurrentModificationException` 的经典形态）。
+     */
+    fun residentKeys(): Set<TerrainChunkKey> = LinkedHashSet(residentChunks.keys)
 
     /** 某个块占用的槽位；不在任何阶段时为 `null`。 */
     fun slotIndexOf(key: TerrainChunkKey): Int? = slotOfChunk[key]
@@ -280,17 +308,18 @@ class TerrainStreamer(
         accumulateNewChunkTokens(request.deltaSeconds)
 
         val ranked =
-            TerrainLodPolicy.rankForView(
-                plan =
-                    TerrainLodPolicy.plan(
-                        bodySeed = request.bodySeed,
-                        bodyRadiusM = request.bodyRadiusM,
-                        subPointDirection = request.subPointDirection,
-                        eyeAltitudeM = request.eyeAltitudeM,
-                        ringCount = request.ringCount,
-                    ),
-                viewDirection = request.viewDirection,
-            )
+            request.externalPlan
+                ?: TerrainLodPolicy.rankForView(
+                    plan =
+                        TerrainLodPolicy.plan(
+                            bodySeed = request.bodySeed,
+                            bodyRadiusM = request.bodyRadiusM,
+                            subPointDirection = request.subPointDirection,
+                            eyeAltitudeM = request.eyeAltitudeM,
+                            ringCount = request.ringCount,
+                        ),
+                    viewDirection = request.viewDirection,
+                )
         val wanted = ranked.take(slotCapacity)
         val wantedKeys = wanted.mapTo(HashSet(wanted.size)) { it.key }
         val ringOfChunk = HashMap<TerrainChunkKey, Int>(wanted.size)
@@ -313,6 +342,16 @@ class TerrainStreamer(
         val droppedPinnedCount = request.pinnedChunks.size - pinnedKeys.size
         lastPinnedChunks = pinnedKeys
         lastPinnedCount = pinnedKeys.size
+
+        // 最近要过的块：本帧的计划 + 常驻并进去，超出容量从最老的开始丢。
+        // 必须在"排上传 / 生成"之前更新，这样同一帧内的判定用的就是本帧的最新记录。
+        for (entry in wanted) recentWantedChunks.add(entry.key)
+        for (key in pinnedKeys) recentWantedChunks.add(key)
+        val recentCapacity = slotCapacity * RECENT_WANTED_CAPACITY_FACTOR
+        while (recentWantedChunks.size > recentCapacity) {
+            val oldest = recentWantedChunks.first()
+            recentWantedChunks.remove(oldest)
+        }
 
         // 生成 / 上传的先后：常驻先（计划内的常驻按原名次，计划外的排在计划内常驻之后）
         val buildQueue = ArrayList<RankedTerrainChunk>(wanted.size + pinnedKeys.size)
@@ -366,8 +405,14 @@ class TerrainStreamer(
                 }
             for (key in uploadOrder) {
                 if (uploads.size >= maxUploadsPerTick) break
-                if (!wantedKeys.contains(key) && !pinnedKeys.contains(key)) {
-                    // 算完了但已经不需要（视线转开 / 换了位置 / 换了 LOD）：直接丢，省一次 9.29 ms
+                // 算完了但最近几帧都没人要过（视线转开 / 换了位置 / 换了 LOD）：
+                // 直接丢，省一次 9.29 ms。这里必须用 recent 而不是本帧的 wanted ——
+                // 用本帧 wanted 会把"1 帧前还要、这 1 帧刚超出去"的块全丢掉，
+                // 移动时等于从不显示（见 [recentWantedChunks] 的实测读数）。
+                if (!wantedKeys.contains(key) &&
+                    !pinnedKeys.contains(key) &&
+                    !recentWantedChunks.contains(key)
+                ) {
                     releaseSlot(key)
                     continue
                 }
@@ -449,7 +494,9 @@ class TerrainStreamer(
         if (!inFlightChunks.remove(key)) return false
         val stillNeeded =
             lastTerrainEnabled &&
-                (lastWantedChunks.contains(key) || lastPinnedChunks.contains(key))
+                (lastWantedChunks.contains(key) ||
+                    lastPinnedChunks.contains(key) ||
+                    recentWantedChunks.contains(key))
         if (!stillNeeded) {
             releaseSlot(key)
             return false
@@ -519,6 +566,7 @@ class TerrainStreamer(
         lastTerrainEnabled = false
         lastPinnedCount = 0
         lastPinnedChunks = emptySet()
+        recentWantedChunks.clear()
     }
 
     /** 一行状态（日志 `T3-STREAM` 用）。 */
@@ -624,8 +672,23 @@ class TerrainStreamer(
         /** 每帧归还上限（块）：1。归还也要碰 ECS，不该一帧几十次。 */
         const val DEFAULT_MAX_EVICTIONS_PER_TICK: Int = 1
 
-        /** 每秒新块上限：设计给的初值 8（`landing-next-implementation-plan.md` §5.2）。 */
+        /**
+         * 每秒新块上限：8（环带路径的初值）。
+         *
+         * 环带只有 36 块、进带时一次要 36 块，8 块/秒已能在 4 s 内长满；
+         * **瓦片流不要用这个值**：它每秒要换的块数是速度的函数（50 m/s ≈ 24 块/秒），
+         * 用 8 会永久欠账（实测在画数 63 → 5）。瓦片流走 `TileBudget.DEFAULT_NEW_TILES_PER_SECOND`。
+         */
         const val DEFAULT_MAX_NEW_CHUNKS_PER_SECOND: Double = 8.0
+
+        /**
+         * "最近要过的块"集合容量 = 槽位数 × 本系数。
+         *
+         * 取 2 的依据：移动时每帧换掉的块数 ≈ `速度 / 叶子边长`，50 m/s 下约 0.8 块/帧，
+         * 生成延迟 1–3 帧 ⇒ 一份 1 倍槽位（64）的记录已经覆盖约 80 帧的历史，
+         * 远超延迟需要；再大只会让"早就没人要"的块长期不被丢弃。
+         */
+        const val RECENT_WANTED_CAPACITY_FACTOR: Int = 2
 
         /** 令牌桶按几秒的量做 burst 上限：2 秒。 */
         const val TOKEN_BURST_SECONDS: Double = 2.0

@@ -104,7 +104,7 @@
 法线朝内（`MaterialCullingMode` 选反面或做内翻网格），`UnlitMaterial` + 程序化贴图（1024×512，
 `TextureResource.create(Bitmap)`）。
 
-> **为什么不是 2,000 m**：2,000 m 的球壳在模拟器上直接 `LowMemory` 崩溃（[BUG-0005](../bugs/BUG-0005-porthole-sky-layer-oom.md)、
+> **为什么不是 2,000 m**：2,000 m 的球壳在模拟器上直接 `LowMemory` 崩溃（[BUG-0005](../bugs/BUG-0005-lowmemory-crash.md)、
 > [`changes/2026-11-03-sky-radius-oom-rollback.md`](../changes/2026-11-03-sky-radius-oom-rollback.md)）。
 > 10 m 是**当前能稳定跑**的值，不是观感最优值。放大到 60 km / 20 km 的方案挂在
 > **远平面验证**（[`sky-backdrop-and-approach.md`](sky-backdrop-and-approach.md) 的唯一开工门槛）上，
@@ -211,7 +211,12 @@ Android 模拟器后台线程 ≈ 9.7 s（与渲染抢 CPU）。烘焙期间用�
 见 [BUG-0203](../bugs/BUG-0203-star-surface-bake-blocks-main-thread.md)、KB **C87** 与
 [变更报告](../changes/2026-11-26-star-limb-structures-and-celestiary-sun.md)。
 
-### 3.3 气态巨行星（云顶悬停）
+### 3.3 气态巨行星（流体层顶，不是云顶悬停）
+
+> **2026-11-23 口径修正**：本节标题原为「云顶悬停」，并写"悬停时下方 2–3 层半透明平面做云海视差"。
+> 现行落点是**穿过云层之下的流体层顶（10 bar）**，画面是**光谱海 + 完全不透明云墙 + 贴身云团**，
+> 没有"云海视差平面"。本节剩下的只是**真机 GPU 版的外观目标**（条带 + 涡旋着色），
+> 位置语义以 [`landing-and-terrain.md`](landing-and-terrain.md) §10.1 / §10.3 为准。
 
 球壳 + Shader Graph：纬度带（`sin(lat)` 门控）× `Fractal Noise 3D`，域扭曲做涡旋，
 垂直假阴影（同一噪声偏移采样）。悬停时下方 2–3 层半透明平面做云海视差。
@@ -281,7 +286,8 @@ Android 模拟器后台线程 ≈ 9.7 s（与渲染抢 CPU）。烘焙期间用�
 | 行星贴图（备用，只在做"太阳系彩蛋"时） | 可用 | Solar System Scope 2K 系列，**CC BY 4.0，必须署名** |
 | 环境光照 HDRI（只作 IBL，不当天空） | 可用 | Poly Haven，**CC0**，需降到 1K–2K 再用（8K EXR 不能进包） |
 | 舱内小道具（杯、盆栽、工具箱） | 可用 | Kenney *Space Kit* / Quaternius *Sci-Fi Essentials*，**CC0** |
-| 舱内大件（操纵台、座椅、舱门框） | 先程序化（box/cylinder 组合），不行再 Tripo | Tripo 额度为 0 |
+| 舱内大件（操纵台、座椅） | 先程序化（box/cylinder 组合），不行再 Tripo | Tripo 按次计费 |
+| 舱内大件（舱门框 / 矩形传送门） | **Tripo 出形体 + 本地归位**（2026-11-29 用户推翻"先程序化"：放样版本的侧面接缝清不掉；同日第二轮又推翻"厚框"：交付件是瘦身版 `portal_frame_slim`，侧梁 0.255 m / 净开口 1.190 m / 厚 0.30 m。见 [`changes/2026-11-29-portal-frame-tripo-asset.md`](../changes/2026-11-29-portal-frame-tripo-asset.md)） | Tripo 生成、项目自用 |
 | 中文 UI 字体 | 用 PICO 官方字体（**仅限 PICO 平台产品**，本项目符合）或 Noto Sans SC（OFL） | 见 `asset-sourcing.mdc` 第五节 |
 | 音效（引擎、跃迁、提示） | 可用 | CC0 音效库（Kenney / freesound CC0 条目） |
 | 空间音频 | 用 SDK 的 `ObjectAudioComponent` / `AmbientAudioComponent` | 平台能力 |

@@ -26,6 +26,10 @@ alwaysApply: true
 
 > 录像有一条硬纪律：**没有开发人员明确要求时，AI 不得读取 / 解码 / 抽帧 / 分析视频内容**。
 > 视频只供人工观看；需要画面判据请用 `emulator-screenshot` 的连拍与 A/B。
+>
+> 出舱取证有一条同级的硬纪律：**先 `avatar travel` 离开飞船 ≥15 m，再 `surface world ship off`**。
+> 少一步，船体会占住画面并伪装成天空里的东西（2026-11-28 实测：一块 249 级、约 5 px 核心的暖白盘
+> 被误当成日盘，`ship off` 后整块消失）。判据与失败形态见 `emulator-screenshot` 技能 §4.3。
 
 `maintain-index` 的记账与结账时机见 [maintain-index.mdc](maintain-index.mdc)：
 **改了函数 / 类 / 功能模块 / 文件就记账，本轮最后一步结账，`--check` 通过才算完。**

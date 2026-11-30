@@ -61,7 +61,7 @@ object ProceduralPlanetarySystemSource : PlanetarySystemSource {
 }
 
 /**
- * **手写来源**：用真实观测值写死的系统（目前只有太阳系）。
+ * **手写来源**：用真实观测值写死的系统（太阳系 + [`CompactRemnantCatalog`] 的具名致密天体）。
  *
  * ## 为什么真实天体不走"反向解算成种子"
  *
@@ -87,9 +87,20 @@ object AuthoredPlanetarySystemSource : PlanetarySystemSource {
 
     override val name: String = "authored"
 
-    /** 只认领 [SolarSystem.ID]；其余 id 返回 `null` 交给下一个来源。 */
+    /**
+     * 认领 [SolarSystem.ID] 与 [CompactRemnantCatalog] 里的 `remnant:<key>`；
+     * 其余 id 返回 `null` 交给下一个来源。
+     *
+     * 具名致密天体的系统是**空行星系统**（只有中心天体），所以必须由本来源认领：
+     * 交给程序化生成器会按 id 哈希抽中心类型，抽到的可能是恒星 —— 那就成了
+     * "搜天鹅座 X-1、飞过去是颗黄星"。
+     */
     override fun systemOfOrNull(systemId: String, seed: Long): PlanetarySystem? =
-        if (systemId == SolarSystem.ID) SolarSystem.SYSTEM else null
+        if (systemId == SolarSystem.ID) {
+            SolarSystem.SYSTEM
+        } else {
+            CompactRemnantCatalog.systemOfOrNull(systemId)
+        }
 }
 
 /**

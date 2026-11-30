@@ -232,9 +232,18 @@ class PlanetSurfaceLandformParityTest {
                 Regex("""const\s+val\s+$constant\s*=\s*"CustomFunction_Default_$index"""").containsMatchIn(source),
             )
         }
-        assertFalse(
-            "地貌端口已经占了 43..47，旧的输出端口名不许再出现",
-            source.contains("\"CustomFunction_Default_48\""),
-        )
+        // V1 起 48 / 49 / 50 是云带 / 天空光学端口；地貌槽必须止于 47，否则与它们抢号。
+        val landformAssignments =
+            Regex("""const\s+val\s+(PARAMETER_LANDFORM_[A-Z0-9_]+)\s*=\s*"CustomFunction_Default_([0-9]+)"""")
+                .findAll(source)
+                .map { it.groupValues[1] to it.groupValues[2].toInt() }
+                .toList()
+        assertEquals("地貌槽常量个数（大坑 / 中坑 / 峡谷 / 火山 / 沙丘）", 5, landformAssignments.size)
+        for ((constant, index) in landformAssignments) {
+            assertTrue(
+                "$constant 的端口 $index 越界：地貌槽只能是 43..47（48 起属于 V1 云带 / 臭氧）",
+                index in 43..47,
+            )
+        }
     }
 }

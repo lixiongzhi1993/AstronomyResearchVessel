@@ -840,6 +840,9 @@ class PlanetSurfaceShaderSurface(
             PARAMETER_DEM_UV_OFFSET_U to demUvOffsetU.toFloat(),
             PARAMETER_DEM_UV_OFFSET_V to demUvOffsetV.toFloat(),
             PARAMETER_DEM_REAL_ELEVATION to if (recipe.usesRealElevation) 1f else 0f,
+            // V7（2026-11-28）：日盘物理半角（度）。着色器用它把圆面画到真实角径，
+            // 不再用写死的 `smoothstep(0.9990, 0.9997, mu)`（那是 5.3–9.6 倍大，BUG-0168）。
+            PARAMETER_SUN_HALF_ANGLE to recipe.sunHalfAngleDeg.toFloat(),
         )
 
         // 地貌五槽（P2-B5b）：与 `planetSurface.glsl` 形参顺序一致（albedo 之后、colorOut 之前）。
@@ -854,7 +857,7 @@ class PlanetSurfaceShaderSurface(
         )
 
         var allWritten = true
-        for ((name, value) in vectors + landformVectors) {
+        for ((name, value) in vectors + landformVectors + cloudDeckVectors(recipe)) {
             runCatching { material.setParameter(name, value) }.onFailure {
                 allWritten = false
                 Log.w(TAG, "SURFACE-GPU: setParameter($name, Vector3) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
@@ -891,6 +894,29 @@ class PlanetSurfaceShaderSurface(
             }
         }
         return allWritten
+    }
+
+    /**
+     * V1（2026-11-27）：云带与臭氧的三个端口。
+     *
+     * 单独成一个函数而不是塞进 `vectors`：这三项**逐天体**不同（火星 15–25 km、
+     * 金星 45–70 km），而 `vectors` 里那些是逐窗量；分开写便于核对"哪一项该跟着天体变"。
+     *
+     * @return 端口名 → 值（顺序与 `planetSurface.glsl` 形参一致）
+     */
+    private fun cloudDeckVectors(recipe: PlanetSurfaceRecipe): List<Pair<String, Vector3>> {
+        val deck = recipe.cloudDeck
+        return listOf(
+            PARAMETER_CLOUD_DECK to
+                Vector3(
+                    deck.baseAltitudeM.toFloat(),
+                    deck.topAltitudeM.toFloat(),
+                    deck.lobeHalfWidthM.toFloat(),
+                ),
+            PARAMETER_CLOUD_DECK_EDGE to
+                Vector3(deck.edgeRampM.toFloat(), deck.towerSoftM.toFloat(), 0f),
+            PARAMETER_OZONE_TAU to recipe.ozoneTau.toVector3(),
+        )
     }
 
     /** 是否还有贴图端口没绑上（DEM 三个节点组 + 反照率，各自独立）。 */
@@ -1112,6 +1138,39 @@ class PlanetSurfaceShaderSurface(
 
         private const val PARAMETER_LANDFORM_DUNE = "CustomFunction_Default_47"
 
+        /**
+         * 云带高度表（V1，2026-11-27）：`CustomFunction_Default_48`。
+         *
+         * 内容 `(下沿米, 上沿米, 高斯半宽米)`，来自 `CloudDeck`。此前着色器把云带写死在
+         * 地球的 2–13 km，火星（15–25 km）与金星（45–70 km）的云全部被画在低空。
+         * 端口顺序 = `planetSurface.glsl` 形参顺序（地貌五槽之后、臭氧柱之前）。
+         */
+        private const val PARAMETER_CLOUD_DECK = "CustomFunction_Default_48"
+
+        /**
+         * 云带软边尺度（V1）：`CustomFunction_Default_49`，内容 `(带边软起落米, 塔顶软边米, 0)`。
+         *
+         * 第三个分量留 0 是为了端口统一用 `Vector3`（平台没有 `Vector2` 之外的半宽类型，
+         * 而多开一个标量端口会把后续端口再顺延一次）。
+         */
+        private const val PARAMETER_CLOUD_DECK_EDGE = "CustomFunction_Default_49"
+
+        /**
+         * 臭氧垂直光学厚度（V1）：`CustomFunction_Default_50`，内容 `(τR, τG, τB)`。
+         *
+         * 来自 `AtmosphereProfile.tauOzoneRgb`；全 0 = 没有臭氧层（画面与 V1 之前逐位相同）。
+         */
+        private const val PARAMETER_OZONE_TAU = "CustomFunction_Default_50"
+
+        /**
+         * 主星在该天体处的**物理半角**（度，V7）：`CustomFunction_Default_51`（标量端口）。
+         *
+         * 着色器用它把片元日盘的圆面画到真实角径（地球 0.2666°、火星 0.1752°），
+         * 外形与地面太阳盘 / 巡航天体圆面同一条曲线（`psSunDiscIntensity`）。
+         * 写错名字不会报错：`setParameter` 静默忽略，日盘会停在 `.usda` 的默认值（1 AU 档）。
+         */
+        private const val PARAMETER_SUN_HALF_ANGLE = "CustomFunction_Default_51"
+
         /*
          * ─── P1 探针：节点图算 uv 的 8 个常量（ADR-0024 §4）─────────────────────
          *
@@ -1228,15 +1287,18 @@ class PlanetSurfaceShaderSurface(
         private const val PARAMETER_DEM_REAL_ELEVATION = "DemRealElevation_in1"
 
     /**
-     * `debugMode` 上限。必须与 `planetSurface.glsl` 里最高的一档一致
-     * （当前 29 = 地貌偏移体检（P2-B5b）；
+     * `debugMode` 上限。必须与两份 GLSL 里最高的那一档一致
+     * （当前 35 = 昼夜点乘分正负；34 = 输出传输曲线标定（窗面横向斜坡）；33 = 昼夜判据的 0/1 标志；
+     * 32 = 天空射线 8 步密度（V2b）；31 = 视线在云带里的区间；30 = 云带端口本身；
+     * 29 = 地貌偏移体检（P2-B5b）；
      * 28 = 真实反照率采样原样输出（P2-B4 标定）；27 = `gl_FragCoord` 通道体检（BUG-0154 取证）；
-     * 26 = 逐片元 `fragPos` 本身；
+     * 26 = 逐片元 `fragPos` 本身；30 = 云带 uniform；31 = 天空射线云带区间；
+     * 32 = 天空射线 8 步中点密度（R 平均 / G 峰值 / B 昼夜因子）；
      * 25 = 中心/北/东三路采样原样输出；24 = 真实高程开关；23 = 邻域采样对拍（P3 · N1）；
      * 22 = 整幅 DEM 预览；21 = 贴图灰度 ×0.5 传输标定；20 = 物理 uv 的 DEM 灰度；
      * 19 = P1 的 uv 对拍）。
      */
-    private const val DEBUG_MODE_MAX = 29f
+    private const val DEBUG_MODE_MAX = 32f
 
         /** 方向退化下限（米）。 */
         private const val MINIMUM_DIRECTION_LENGTH = 1e-4f

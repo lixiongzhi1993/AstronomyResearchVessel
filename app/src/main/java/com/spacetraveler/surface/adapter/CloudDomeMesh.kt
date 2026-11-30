@@ -3,6 +3,7 @@ package com.spacetraveler.surface.adapter
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.surface.CloudDeck
 import com.spacetraveler.surface.CloudDomeShading
 import com.spacetraveler.surface.CloudField
 import com.spacetraveler.surface.CloudLayer
@@ -47,9 +48,11 @@ import kotlin.math.sin
  *   否则贴地前后云多寡会跳
  * @param enu 落点的当地 ENU 基（天体坐标系）：把穹顶的 ENU 顶点方向换到云场的天体坐标系，
  *   天上那片云才与着陆前窗外看到的一致
- * @param alphaShare 不透明度的总缩放（1.0 = 只画这一层）。叠上云团粒子层时传 0.18–0.25：
+ * @param alphaShare 中高天（≥12°）的不透明度份额（1.0 = 只画这一层）。叠上云团粒子层时传 0.18–0.25：
  *   底图退成"大面积阴天的底盘"，云的结构与软边交给粒子 —— 底图的边是顶点色线性插值的直边，
- *   压得越重越像"方块云"（见 `SurfaceBandAssembly.CLOUD_DOME_BASE_ALPHA_SHARE`）
+ *   压得越重越像"方块云"（见 `SurfaceBandAssembly.CLOUD_DOME_BASE_ALPHA_SHARE`）。
+ *   **远云带（≤6°）不受这个份额压**：那一带没有粒子，底图要按 1.0 画
+ *   （[CloudDomeShading.domeAlphaShare]，6°–12° 渐变）。
  * @return 可直接喂给 `MeshResource.createWithMeshModel` 的模型
  */
 fun cloudDomeMeshModel(
@@ -58,6 +61,7 @@ fun cloudDomeMeshModel(
     coverage: Double = CloudLayer.DEFAULT_COVERAGE,
     enu: SurfaceFrame? = null,
     alphaShare: Double = 1.0,
+    deck: CloudDeck = CloudDeck.EARTH,
 ): MeshModel {
     require(radiusM > 0f) { "云穹顶半径必须 > 0，收到 $radiusM" }
     val parallelCount = CLOUD_DOME_PARALLEL_SEGMENTS
@@ -68,14 +72,27 @@ fun cloudDomeMeshModel(
     val colors = ArrayList<Color4>(vertexCount)
     val indices = ArrayList<Int>(parallelCount * meridianCount * 6)
     // 采样器与中间容器一次建好、逐顶点复用（每顶点新建会多十几万个噪声 / 数组对象）
-    val cloudSampler = CloudField.Sampler(seed)
+    val cloudSampler = CloudField.Sampler(seed, deck)
     val shadingScratch = CloudDomeShading.Scratch()
     // 单测会传 null（省一个夹具）：那时把穹顶的 ENU 当体坐标 —— 与 CloudLayer.coverage2D 同约定
     val frame = enu ?: fallbackFrame()
+    // 每一行的仰角只算一次（覆盖度面积平均还要读相邻行的间距）
+    val rowElevations = DoubleArray(meridianCount + 1) { domeVertexElevationRad(it, meridianCount) }
 
     for (meridian in 0..meridianCount) {
-        // 仰角从 -90°（正下方）线性铺到 +90°（天顶）
-        val elevation = -HALF_PI + PI * (meridian.toDouble() / meridianCount)
+        // 仰角按「地平线偏置」的非线性铺开（P2，2026-11-28）：
+        // 均匀铺 180° 会让 0–8° 只有 4 行顶点，而远云带（1.2°–3°）正好全在这一段里 ——
+        // 顶点色线性插值下云斑会糊成几条横带。现在 0–8° 有 17 行（4.25 倍），
+        // 同顶点数、零额外成本。映射本身就是 [domeVertexElevationRad]。
+        val elevation = rowElevations[meridian]
+        // 这一行的行距（弧度）：远云带的覆盖度面积平均要按**真实行距**取子样本
+        // （地平线 0.45°、天顶 3.6°），否则软边的宽度会随仰角忽宽忽窄
+        val elevationStep =
+            if (meridian < meridianCount) {
+                rowElevations[meridian + 1] - elevation
+            } else {
+                elevation - rowElevations[meridian - 1]
+            }
         val cosElevation = cos(elevation)
         val sinElevation = sin(elevation)
         for (parallel in 0..parallelCount) {
@@ -101,10 +118,16 @@ fun cloudDomeMeshModel(
                     azimuthRad = azimuth,
                     coverage = coverage,
                     scratch = shadingScratch,
+                    // 底图承担「远云带」：地平线附近就开门、并按仰角封顶
+                    band = CloudDomeShading.ElevationBand.FAR_BAND,
+                    elevationStepRad = elevationStep,
                 )
             if (hasCloud) {
                 val brightness = shadingScratch.brightness.toFloat()
-                val opacity = (shadingScratch.opacity * alphaShare).toFloat()
+                // 份额随仰角变：远云带 1.0（这一带没有粒子，全靠底图），
+                // 6°–12° 渐变到中高天的 `alphaShare`（那里由粒子承担结构与软边）
+                val share = CloudDomeShading.domeAlphaShare(elevation, alphaShare)
+                val opacity = (shadingScratch.opacity * share).toFloat()
                 colors += Color4(brightness, brightness, brightness, opacity)
             } else {
                 colors += Color4(1f, 1f, 1f, 0f)
@@ -157,11 +180,68 @@ private fun fallbackFrame(): SurfaceFrame =
 private const val CLOUD_DOME_PARALLEL_SEGMENTS = 128
 
 /**
- * 纬线（仰角）段数：96 段 ⇒ 约 `1.9°/段`。
+ * 纬线（仰角）段数：96 段。
  *
- * 云带从 8° 到 22° 只占约 14°，即约 7 段；顶点色线性插值下云斑边缘还够软。
+ * **2026-11-28 起仰角不是均匀铺的**（见 [domeVertexElevationRad]）：地平线附近加密、
+ * 天顶变粗。均匀铺时是 `1.9°/段`，现在近地平线 `0.45°/段`、天顶 `3.6°/段`。
+ * 云带从 22° 往上已是满密度，穹顶在天顶只是一片平滑的底盘（结构与软边由粒子层承担），
+ * 所以把顶点从"天顶用不完的地方"挪到"远云带缺分辨率的地方"是净收益。
  */
 private const val CLOUD_DOME_MERIDIAN_SEGMENTS = 96
+
+/**
+ * 仰角映射的节点：半条经线里前 [HORIZON_NODE_SHARE] 的顶点铺到 [HORIZON_NODE_RAD]。
+ *
+ * 0.55 / 12° 的来历：96 段 ⇒ 半条经线 48 行。按 0.55 分配，
+ * 0–12° 得到 26.4 行 ⇒ `0.45°/行`；剩下的 21.6 行铺 12°–90° ⇒ `3.6°/行`。
+ * 于是 0–8° 带内有 17 行（原来是 4 行，4.25 倍），而地平线/天顶的间距比 = 1/8
+ * （判据要求 ≤ 1/4）。12° 这个节点不随意：远云带的上沿（P1 的离带）与
+ * `NEAR_SKY_FADE_HIGH_RAD` 都在这里，加密区正好盖住"云斑最需要可辨"的那一段。
+ */
+private const val HORIZON_NODE_SHARE = 0.55
+
+/** 加密区的上沿仰角（弧度）= 12°，与 [HORIZON_NODE_SHARE] 配对使用。 */
+private val HORIZON_NODE_RAD: Double = Math.toRadians(12.0)
+
+/**
+ * 第 `meridian` 条纬线的仰角（弧度）：**地平线偏置**的非线性映射（P2，2026-11-28）。
+ *
+ * 映射（`u = 2·i/N − 1`，`t = |u|`）：
+ *
+ * ```
+ * t ≤ 0.55            →  ε = 12° · t / 0.55        （0–12°：0.45°/行）
+ * t > 0.55            →  ε = 12° + 78° · (t−0.55)/0.45   （12–90°：3.6°/行）
+ * ```
+ *
+ * 三条不变式（`CloudDomeMeshTest` 锁）：
+ * 1. **单调**：`i` 增大 ⇒ 仰角严格增大（否则三角形会自己翻面）；
+ * 2. **端点**：`i = 0` → −90°、`i = N` → +90°（整球闭合，不能留缺口）；
+ * 3. **加密**：水平线处的间距 ≤ 天顶处的 1/4。
+ *
+ * 为什么不做更漂亮的连续曲线（例如 `ε ∝ t^2.4`）：幂律在 `t = 0` 处导数为 0，
+ * 会把一整行顶点放在离地平线 0.01° 的地方（白扔一行），而且 0–8° 的行数对指数极敏感。
+ * 两段直线是**可以直接算出行数**的映射，代价只是 12° 处一阶导跳变 ——
+ * 那只改变顶点间距、不改变顶点位置，云色在两侧连续，屏上看不出。
+ *
+ * @param meridian 纬线序号（0..[meridianCount]）
+ * @param meridianCount 纬线段数（生产值 [CLOUD_DOME_MERIDIAN_SEGMENTS]）
+ * @return 仰角（弧度，地平线以上为正）
+ */
+internal fun domeVertexElevationRad(meridian: Int, meridianCount: Int): Double {
+    require(meridianCount > 0) { "纬线段数必须 > 0，收到 $meridianCount" }
+    val u = -1.0 + 2.0 * meridian / meridianCount
+    val sign = if (u < 0.0) -1.0 else 1.0
+    val t = if (u < 0.0) -u else u
+    val elevation =
+        if (t <= HORIZON_NODE_SHARE) {
+            HORIZON_NODE_RAD * (t / HORIZON_NODE_SHARE)
+        } else {
+            HORIZON_NODE_RAD +
+                (HALF_PI - HORIZON_NODE_RAD) *
+                ((t - HORIZON_NODE_SHARE) / (1.0 - HORIZON_NODE_SHARE))
+        }
+    return sign * elevation
+}
 
 private const val PI = Math.PI
 private const val TWO_PI = Math.PI * 2.0

@@ -279,17 +279,18 @@ class SurfaceApproach {
      *
      * ## 为什么不是一个"直接摆位"的调试入口
      *
-     * `P2-B4` 的判据是"同一落点、87 m 上下各一帧、底色平均差 < 阈值"。直接摆位会让
+     * `P2-B4` 的判据是"同一落点、换层边界上下各一帧、底色平均差 < 阈值"。直接摆位会让
      * 两帧之间出现**硬切**（`first-principles.mdc` §四：跳变禁止，连续运动学允许），
-     * 而且摆位瞬间的高度差会被 T3 视距判据当成真飞行 —— 一条 40 km 视距的判据在
-     * 86 / 88 m 两侧来回切，画面上是"地形块闪一下就没"。走 [ReactionSpeedLaw] 则
+     * 而且摆位瞬间的高度差会被 T3 视距判据当成真飞行 —— 一条 100 km 视距的判据在
+     * 545 m 两侧来回切（2026-11-30 之前是 87 m），画面上是"地形块闪一下就没"。走 [ReactionSpeedLaw] 则
      * 每一帧都只走"限速律那一步"（14 m 剩余时约 4.7 cm/帧），过程看得出来、判据也照常生效。
      *
      * ## 边界
      *
      * - 停靠态拒绝：停靠只能靠起飞离开（§2.4），不允许在停靠态直接"挪高"；
-     * - 高度钳到 [SurfaceContact.LANDING_HOVER_ALTITUDE_M] … [LEVEL_ALTITUDE_M]：
-     *   低于 5 m 会撞地，高于 200 m 已不是"贴地取证"；
+     * - 高度钳到 [SurfaceContact.LANDING_HOVER_ALTITUDE_M] … [HOVER_MAX_ALTITUDE_M]
+     *   （5 … 800 m）：低于 5 m 会撞地；上限必须能**跨过 T3 接管边界**（地球 545 m）做
+     *   A/B 取证，所以它不是摆平高度 [LEVEL_ALTITUDE_M]（200 m）；
      * - 非有限值拒绝（返回 `null`）且**不改阶段** —— 与"钳制"分开，否则 `NaN` 会静默变成 5 m。
      *
      * @param altitudeM 期望的离地高度（米，离接触面）
@@ -299,7 +300,7 @@ class SurfaceApproach {
         if (phase == SurfacePhase.DOCKED) return null
         if (!altitudeM.isFinite()) return null
         val clamped =
-            altitudeM.coerceIn(SurfaceContact.LANDING_HOVER_ALTITUDE_M, LEVEL_ALTITUDE_M)
+            altitudeM.coerceIn(SurfaceContact.LANDING_HOVER_ALTITUDE_M, HOVER_MAX_ALTITUDE_M)
         // 已经在悬停时再改高度不该覆盖"恢复目标"（否则 off 会回到 HOVER 自己）
         if (phase != SurfacePhase.HOVER) phaseBeforeHover = phase
         hoverAltitudeM = clamped
@@ -616,6 +617,20 @@ class SurfaceApproach {
 
         /** 摆平高度（米）：与 `LandingSite.MAX_ALTITUDE_M` 同源，不另写一个 200。 */
         val LEVEL_ALTITUDE_M: Double = LandingSite.MAX_ALTITUDE_M
+
+        /**
+         * 取证悬停（`landing hover`）的高度上限（米）：**800 m**。
+         *
+         * 它**不是**摆平高度 [LEVEL_ALTITUDE_M]（200 m），也不是产品飞行高度：
+         * 这条指令唯一的用途是在 **T2 曲壳窗面与 T3 真几何的换层边界**两侧各停一帧做
+         * 逐像素 A/B（`changes/2026-11-30-ground-draw-ceiling-100km.md`）。
+         * 边界由 `SurfaceDrawDistance.canUseTerrainBand` 给出，地球上是 **545 m**
+         * （2026-11-30 之前是 87 m，那时的悬停上限 200 m 够用；抬上限后必须跟着抬）。
+         *
+         * 取 800 m = 545 m 的 1.47 倍：留出"边界随天体半径 / 地形高度漂移"的余量
+         * （同一上限在 1,000 km 半径的天体上给出 739 m），又不至于高到测的不是贴地画面。
+         */
+        const val HOVER_MAX_ALTITUDE_M: Double = 800.0
 
         /**
          * 摆平判据（度）：船底与当地水平面的夹角上限。

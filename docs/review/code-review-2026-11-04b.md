@@ -35,8 +35,8 @@
 
 ### 1.1 星尘实体只在"场心移动"时重摆朝向 → 原地转向后星尘停在旧朝向
 
-- **位置**：[`universe/PortholeSpace.kt:2711`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt) `applyDustField`
-  与 [`…:2726`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt) `placeStarDust`
+- **位置**：[`universe/PortholeSpace.kt:2711`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt) `applyDustField`
+  与 [`…:2726`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt) `placeStarDust`
 - **调用方**：[`tablet/PortholeEditorHost.kt:4772`](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt)
   每帧都传进来当前的 `state.attitude`（这没问题）。
 - **问题**：
@@ -121,7 +121,7 @@
   见 [`window/render/PortholeScene.kt:262-274`](../../app/src/main/java/com/spacetraveler/window/render/PortholeScene.kt)），
   或换墙重建窗。
 - **没有被通知的三处**：
-  1. [`universe/PortholeSpace.kt`](../../app/src/main/java/com/spacetraveler/universe/PortholeSpace.kt) 的
+  1. [`universe/PortholeSpace.kt`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt) 的
      `skyRigs` / `universeWorlds` / `dustEntities` **没有"移除一个世界"的入口**，只有整场
      `clear()`；删窗后这三张表继续持有已 `removeEntity` 的 rig / 实体。
      后果：`applyDustField` / `updateStarDust` / `applySkyOrientation` / `maintainSkyLayers`

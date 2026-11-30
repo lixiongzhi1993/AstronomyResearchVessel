@@ -24,12 +24,14 @@ class HoloportDriverTest {
         yaw: Float = 0f,
         stick: Float = 0f,
         roomCenter: HorizontalPoint = HorizontalPoint.ORIGIN,
+        enforceRoomCenterLimit: Boolean = true,
     ) = HoloportInput(
         deltaSeconds = deltaSeconds,
         headGround = head,
         headYawRadians = yaw,
         stickMagnitude = stick,
         roomCenter = roomCenter,
+        enforceRoomCenterLimit = enforceRoomCenterLimit,
     )
 
     @Test
@@ -154,6 +156,28 @@ class HoloportDriverTest {
         assertNull(settle.worldShift)
         // 形象留在原地：没有被拽回玩家脚下
         assertTrue(settle.avatarGround.distanceTo(player) > 0.1)
+    }
+
+    @Test
+    fun `出舱地表不执行房间中心限制`() {
+        val driver = HoloportDriver()
+        val player = HorizontalPoint(2.0, 0.0)
+        repeat(10) {
+            driver.advance(
+                input(deltaSeconds = 0.05, head = player, stick = 1f, enforceRoomCenterLimit = false),
+                flat,
+            )
+        }
+        val settle =
+            driver.advance(
+                input(deltaSeconds = 0.05, head = player, stick = 0f, enforceRoomCenterLimit = false),
+                flat,
+            )
+        // 出舱 = 整片星球：玩家离房间中心多远都要对齐（世界动、人不动）
+        assertEquals(HoloportPhase.SETTLE, settle.phase)
+        assertEquals(HoloportSettleRefusal.NONE, settle.settleRefusal)
+        assertNotNull(settle.worldShift)
+        assertEquals(player, settle.avatarGround)
     }
 
     @Test

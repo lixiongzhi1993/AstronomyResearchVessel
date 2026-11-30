@@ -15,6 +15,7 @@ import com.spacetraveler.surface.ElevationDemTerrainRelief
 import com.spacetraveler.surface.ProceduralTerrainRelief
 import com.spacetraveler.surface.blendWeightsOf
 import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
+import com.spacetraveler.surface.adapter.GroundDetailTextures
 import com.spacetraveler.window.activity.WindowActivityTier
 import com.spacetraveler.window.pages.PortholePage
 import java.util.Locale
@@ -187,6 +188,7 @@ object DebugCommandParser {
           egress                   出舱：把本帧交接单交给地表 Stage（Full），模拟器可复现的舱门
           board                    回舱（只在出舱后的地表 Stage 里有效；切回舱内 Mixed）
           surface world [terrain|dome|cloud|ship|indicator|sun] [on|off]  地表 Stage 的图层读数 / 逐层显隐（截图 A/B 用）
+          cloud gpu <on|off> | cloud debug <0-11> | cloud coverage <0-1|off> | cloud freeze <on|off|秒>  GPU 体积云（SURF-13）：实现 / 调试档 / 云量覆盖（标定用，off 恢复行星云量）/ 冻结演化时间（A/B 取证用）
           galaxy model [on|off]    星系 3D 模型探针的显隐（截图 A/B 用；需 DEBUG_GALAXY_MODEL_PROBE 打开）
           galaxy model shift <dy> [dz]  把探针整体上/下、前/后挪（米；模拟器没有头显位姿，见探针常量）
           galaxy disk [blend add|opaque|alpha] [debug 0-3]  底盘着色器体检（混合方式 / 调试档）
@@ -201,7 +203,7 @@ object DebugCommandParser {
           sky fail [星系id]        把该星系天图判成烘不出来（验"失败即改黑底"；默认当前星系）
           shear curtain <normal|flip>  把红移 / 蓝移水幕相对航向翻 180°（调试用：让舷窗看见船尾那片红幕）
           shear tier <档位名|auto>  只把水幕按某一档画（不改真实档位；验"档越高越破碎 / 波浪越快"用）
-          surface gpu [product on|off] [debug 0-29] [preset near|far|gas]  GPU 窗面体检（debug 同时写产品窗面；显隐/预置需 DEBUG_PLANET_SURFACE_PROBE）
+          surface gpu [product on|off] [debug 0-32] [preset near|far|gas]  GPU 窗面体检（debug 同时写产品窗面；显隐/预置需 DEBUG_PLANET_SURFACE_PROBE）
           surface depth [on|off] | surface depth <米> [behind]  V3 深度精度图卡（一屏三格：间隔 0.1/1/10 m；behind = 判据反向的对照）
           surface mm [distance <米>] [cos <余弦>] [angle <毫弧度>] [used <毫米>] [gap]  毫米档读数（档半径 / 量子 / 余量 / 薄壳让位；used 审计某个实际数值；gap 只回落位）
           surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slots <n>]  T3 流式调度探针（合成位姿跑生成/上传/常驻；run 起一次，裸发读回执）
@@ -236,6 +238,8 @@ object DebugCommandParser {
             "land" -> parseLand(args)
             "sun" -> parseSun(args)
             "relief", "terrainrelief" -> parseRelief(args)
+            "terrain" -> parseTerrain(args)
+            "cloud", "云" -> parseCloud(args)
             "moon" -> parseMoon(args)
             "star" -> parseStar(args)
             "arrival" -> parseArrival(args)
@@ -782,6 +786,144 @@ object DebugCommandParser {
             return DebugCommandParseResult.Rejected("sun phase 必须在 −90…90 度之间（当前 $phase）")
         }
         return DebugCommandParseResult.Accepted(DebugCommand.SetSunPhase(phaseDegrees = phase))
+    }
+
+    /**
+     * 解析 `terrain path ring|tiled` / `terrain status`（`SURF-12` 瓦片流切换）。
+     *
+     * 只接受这两个词，拼错直接拒（与 `relief` 同一口径：静默退回会让 A/B 取证变成
+     * "改了没效果"的假象）。
+     *
+     * @param args `terrain` 之后的参数
+     */
+    private fun parseTerrain(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        return when (subject) {
+            null, "status", "状态" -> {
+                if (args.size > 1) {
+                    return DebugCommandParseResult.Rejected("`terrain status` 不收多余参数")
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.TerrainStatus)
+            }
+            "path", "路径" -> {
+                val value = args.getOrNull(1)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected("terrain path 需要 ring 或 tiled")
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("terrain path 只接受一个取值")
+                }
+                when (value) {
+                    "ring", "ringband", "band" -> DebugCommandParseResult.Accepted(DebugCommand.SetTerrainPath(tiled = false))
+                    "tiled", "tile", "quadtree" -> DebugCommandParseResult.Accepted(DebugCommand.SetTerrainPath(tiled = true))
+                    else -> DebugCommandParseResult.Rejected("未知的地形路径「$value」：只支持 ring / tiled")
+                }
+            }
+            else -> DebugCommandParseResult.Rejected("不认识的 terrain 子指令「$subject」：支持 path / status")
+        }
+    }
+
+    /**
+     * 解析 `cloud gpu on|off` / `cloud debug <n>` / `cloud status`（`SURF-13`）。
+     *
+     * 只接受这三个子指令，拼错直接拒（与 `terrain path` 同一口径：静默退回会让 A/B 取证
+     * 变成"改了没效果"的假象）。
+     *
+     * @param args `cloud` 之后的参数
+     */
+    private fun parseCloud(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        return when (subject) {
+            null, "status", "状态" ->
+                if (args.size > 1) {
+                    DebugCommandParseResult.Rejected("`cloud status` 不收多余参数")
+                } else {
+                    DebugCommandParseResult.Accepted(DebugCommand.CloudStatus)
+                }
+            "gpu", "着色器" -> {
+                val value = args.getOrNull(1)?.lowercase(Locale.US)
+                if (value == null) {
+                    return DebugCommandParseResult.Rejected("cloud gpu 需要 on 或 off")
+                }
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("cloud gpu 只接受一个取值")
+                }
+                when (value) {
+                    "on", "true", "1" -> DebugCommandParseResult.Accepted(DebugCommand.SetCloudGpu(enabled = true))
+                    "off", "false", "0" -> DebugCommandParseResult.Accepted(DebugCommand.SetCloudGpu(enabled = false))
+                    else -> DebugCommandParseResult.Rejected("cloud gpu 只支持 on / off（收到「$value」）")
+                }
+            }
+            "debug", "mode" -> {
+                val raw = args.getOrNull(1)
+                val value = raw?.toFloatOrNull()
+                if (value == null || value < 0f || value > CLOUD_DEBUG_MODE_MAX) {
+                    return DebugCommandParseResult.Rejected(
+                        "cloud debug 需要 0–${CLOUD_DEBUG_MODE_MAX.toInt()} 的数（收到「$raw」）" +
+                            "：0 正常 / 1 纯品红 / 2 密度灰度 / 3 透射率灰度 / 4 相函数灰度" +
+                            " / 5 区间有无 / 6 进入距离 / 7 离开距离 / 8 区间中点密度；" +
+                            "地表天空（surfaceSky）里 5 = 方向图 / 6 = 纯天空渐变 / 7 = 天气值 / 8 = 覆盖度密度" +
+                            " / 9 = 低云不透明度 / 10 = 中云单独 / 11 = 高云单独",
+                    )
+                }
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("cloud debug 只接受一个取值")
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.SetCloudGpuDebug(mode = value))
+            }
+            "coverage", "云量" -> {
+                // 云量标定入口：`cloud coverage 0.52` / `cloud coverage off`
+                val raw = args.getOrNull(1)
+                if (raw == null) {
+                    return DebugCommandParseResult.Rejected("cloud coverage 需要 0–1 的数，或 off 恢复行星云量")
+                }
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("cloud coverage 只接受一个取值")
+                }
+                if (raw.equals("off", ignoreCase = true)) {
+                    return DebugCommandParseResult.Accepted(DebugCommand.SetCloudCoverage(coverage = null))
+                }
+                val value = raw.toFloatOrNull()
+                if (value == null || !value.isFinite() || value < 0f || value > 1f) {
+                    return DebugCommandParseResult.Rejected(
+                        "cloud coverage 需要 0–1 的数（收到「$raw」）；off = 恢复行星云量",
+                    )
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.SetCloudCoverage(coverage = value))
+            }
+            "freeze", "冻结", "演化" -> {
+                // 云演化时间冻结：`cloud freeze on`（锁存当前）/ `cloud freeze 120`（指定秒）/ `off`
+                val raw = args.getOrNull(1)
+                if (raw == null) {
+                    return DebugCommandParseResult.Rejected(
+                        "cloud freeze 需要 on|off 或一个秒数（例：`cloud freeze on` / `cloud freeze 120`）",
+                    )
+                }
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("cloud freeze 只接受一个取值")
+                }
+                if (raw.equals("off", ignoreCase = true)) {
+                    return DebugCommandParseResult.Accepted(
+                        DebugCommand.SetCloudEvolutionFreeze(frozen = false, seconds = null),
+                    )
+                }
+                if (raw.equals("on", ignoreCase = true)) {
+                    return DebugCommandParseResult.Accepted(
+                        DebugCommand.SetCloudEvolutionFreeze(frozen = true, seconds = null),
+                    )
+                }
+                val seconds = raw.toFloatOrNull()
+                if (seconds == null || !seconds.isFinite() || seconds < 0f) {
+                    return DebugCommandParseResult.Rejected(
+                        "cloud freeze 需要 on|off 或 ≥ 0 的秒数（收到「$raw」）",
+                    )
+                }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.SetCloudEvolutionFreeze(frozen = true, seconds = seconds),
+                )
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 cloud 子指令「$subject」：支持 gpu / debug / coverage / status",
+            )
+        }
     }
 
     /**
@@ -2421,7 +2563,7 @@ object DebugCommandParser {
      * | --- | --- |
      * | `surface gpu` | 只回一行状态 |
      * | `surface gpu on` / `off` | 显示 / 隐藏（隐藏是挪位置，不释放资源） |
-     * | `surface gpu debug 0-29` | 0 正常 / 1 高度灰度 / 2 法线色 / 3 天空 / 4 纯品红 / 5 参数体检 / 6 太阳方向 / 7 云量 / 8 命中距离 / 9 陆地细节 / 10 上云前底色 / 11 四层云不透明度 / 12 六公里壳密度分解 / 13 云细节链三权重 / 14 常量色管线校验 / 15 每像素视线方向 / 16 眼→球心方向 / 17 窗心方向与是否命中 / 18 贴图通道直读（P0 片元求值判据） / 19 节点图 uv 与 GLSL 逐像素对拍（绿=一致、红=不一致、深蓝=未命中、洋红=非有限值） / 20 DEM 高程灰度（P2：能认出海陆；8 条灰带 = 运行时贴图没换上） / 21 DEM 灰度 ×0.5（P2：整幅比 20 暗一半 = 采样值已是线性） / 22 整幅 DEM 预览（P2：uv 铺满整张等距柱状图，海陆与南北一眼可判） / 23 邻域采样对拍（P3·N1：0.5±40·(北−中心)，恒灰 = 四向采样落回同一纹素） / 24 真实高程开关（纯白 = DEM 档） / 25 中心/北/东三路采样（R/G/B，核对邻域落在相邻纹素） / 26 逐片元 `fragPos` 本身（BUG-0154 取证：应满窗斜坡） / 27 `gl_FragCoord` 通道体检（BUG-0154 取证：与 26 互证） / 28 真实反照率采样原样输出（P2-B4 标定：整窗是地球陆色；8 条灰带 = 贴图没换上） / 29 程序化地貌单元可视化（P2-B5b：0.5=平地、亮=坑缘/锥/丘、暗=盆/谷） |
+     * | `surface gpu debug 0-32` | 0 正常 / 1 高度灰度 / 2 法线色 / 3 天空 / 4 纯品红 / 5 参数体检 / 6 太阳方向 / 7 云量 / 8 命中距离 / 9 陆地细节 / 10 上云前底色 / 11 四层云不透明度 / 12 六公里壳密度分解 / 13 云细节链三权重 / 14 常量色管线校验 / 15 每像素视线方向 / 16 眼→球心方向 / 17 窗心方向与是否命中 / 18 贴图通道直读（P0 片元求值判据） / 19 节点图 uv 与 GLSL 逐像素对拍（绿=一致、红=不一致、深蓝=未命中、洋红=非有限值） / 20 DEM 高程灰度（P2：能认出海陆；8 条灰带 = 运行时贴图没换上） / 21 DEM 灰度 ×0.5（P2：整幅比 20 暗一半 = 采样值已是线性） / 22 整幅 DEM 预览（P2：uv 铺满整张等距柱状图，海陆与南北一眼可判） / 23 邻域采样对拍（P3·N1：0.5±40·(北−中心)，恒灰 = 四向采样落回同一纹素） / 24 真实高程开关（纯白 = DEM 档） / 25 中心/北/东三路采样（R/G/B，核对邻域落在相邻纹素） / 26 逐片元 `fragPos` 本身（BUG-0154 取证：应满窗斜坡） / 27 `gl_FragCoord` 通道体检（BUG-0154 取证：与 26 互证） / 28 真实反照率采样原样输出（P2-B4 标定：整窗是地球陆色；8 条灰带 = 贴图没换上） / 29 程序化地貌单元可视化（P2-B5b：0.5=平地、亮=坑缘/锥/丘、暗=盆/谷） / 30 云带端口（R=下沿/20 km、G=上沿/40 km、B=带边/4 km；地球应读线性 0.10/0.325/0.15） / 31 视线在云带里的区间（R=进入/60 km、G=长度/120 km、B=1 表示区间无效） / 32 天空射线 8 步密度（R=平均、G=最大、B=昼夜因子） |
      * | `surface gpu preset near` | 近地曲壳带（200 km 高度、96 m 足迹） |
      * | `surface gpu preset far` | 整颗行星（3R 视距、9 km 足迹） |
      * | `surface gpu preset gas` | 气巨（几何同 far） |
@@ -2449,6 +2591,9 @@ object DebugCommandParser {
             return rejectExtraArgs("surface world", args.drop(1))
                 ?: DebugCommandParseResult.Accepted(DebugCommand.SurfaceWorldStatus)
         }
+        if (subject == "shadow" || subject == "影子" || subject == "影") {
+            return parseSurfaceShadow(args)
+        }
         val layer =
             when (subject) {
                 "terrain", "地形", "land" -> DebugCommand.SurfaceWorldLayer.TERRAIN
@@ -2458,10 +2603,11 @@ object DebugCommandParser {
                 "indicator", "aim", "指示器", "弧" -> DebugCommand.SurfaceWorldLayer.INDICATOR
                 "sun", "sunlight", "light", "太阳", "阳光", "平行光" -> DebugCommand.SurfaceWorldLayer.SUNLIGHT
                 "env", "ambient", "ibl", "环境光", "天空光", "间接光" -> DebugCommand.SurfaceWorldLayer.AMBIENT
+                "air", "haze", "aerial", "空气", "空气透视", "雾" -> DebugCommand.SurfaceWorldLayer.AIR
                 else ->
                     return DebugCommandParseResult.Rejected(
-                        "不认识的 surface world 层「$subject」（支持 terrain / dome / cloud / ship / indicator / sun / env，" +
-                            "或裸发 `surface world` 读状态）",
+                        "不认识的 surface world 层「$subject」（支持 terrain / dome / cloud / air / ship / " +
+                            "indicator / sun / env，或裸发 `surface world` 读状态）",
                     )
             }
         val visible =
@@ -2523,8 +2669,93 @@ object DebugCommandParser {
             ?: DebugCommandParseResult.Accepted(DebugCommand.SetSurfaceWorldLayer(layer, visible))
     }
 
-    /** 环境光强度指数的调试上限（`surface world env exponent`）。见 [DebugCommand.SetSurfaceAmbientExponent]。 */
-    private const val AMBIENT_EXPONENT_MAX = 8f
+    /**
+     * `surface world shadow [on|off|strength <f>|status]`：贴地影子的开关 / 浓度 / 读数。
+     *
+     * ## 为什么需要它
+     *
+     * 影子是自绘的贴地面片（地形不接收平台阴影，见 [com.spacetraveler.surface.GroundShadow]）。
+     * "画出来没有"只能靠同一机位 A/B：`on` / `off` 两张图逐像素求差，
+     * 差值区必须集中在船底与脚下（`emulator-screenshot` §3 的 A/B 纪律）。
+     *
+     * ## 语法
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `surface world shadow` | 只读（与 `surface world` 同一行读数） |
+     * | `surface world shadow on` / `off` | 两块一起显示 / 隐藏 |
+     * | `surface world shadow strength 1.5` | 浓度系数（0–2，产品值 1） |
+     *
+     * @param args `shadow` 之后的参数
+     */
+    private fun parseSurfaceShadow(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(1)?.lowercase(Locale.US)
+        if (action == null || action == "status" || action == "st" || action == "read") {
+            return rejectExtraArgs("surface world shadow", args.drop(if (action == null) 1 else 2))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SurfaceWorldStatus)
+        }
+        when (action) {
+            "on", "show", "true", "1" ->
+                return rejectExtraArgs("surface world shadow", args.drop(2))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetGroundShadow(visible = true))
+            "off", "hide", "false", "0" ->
+                return rejectExtraArgs("surface world shadow", args.drop(2))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetGroundShadow(visible = false))
+            "strength", "gain" -> {
+                val text = args.getOrNull(2)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "surface world shadow strength 需要一个数（例：`surface world shadow strength 1.5`）",
+                    )
+                val value = text.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("影子浓度必须是数字，收到「$text」")
+                if (value < 0f || value > SHADOW_STRENGTH_MAX) {
+                    return DebugCommandParseResult.Rejected(
+                        "影子浓度必须在 0…$SHADOW_STRENGTH_MAX 之间，收到「$text」",
+                    )
+                }
+                return rejectExtraArgs("surface world shadow", args.drop(3))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetGroundShadow(strength = value))
+            }
+            "tint", "probe" -> {
+                val text = args.getOrNull(2)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "surface world shadow tint 需要 probe|normal（例：`surface world shadow tint probe`）",
+                    )
+                val probe =
+                    when (text) {
+                        "probe", "magenta", "on" -> true
+                        "normal", "off" -> false
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "影子探针色只接受 probe|normal，收到「$text」",
+                            )
+                    }
+                return rejectExtraArgs("surface world shadow", args.drop(3))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetGroundShadow(probeTint = probe))
+            }
+        }
+        return DebugCommandParseResult.Rejected(
+            "surface world shadow 只接受 on / off / strength <0…$SHADOW_STRENGTH_MAX> / tint probe|normal" +
+                "（收到「$action」）",
+        )
+    }
+
+    /**
+     * 环境光强度指数的调试上限（`surface world env exponent`）。见 [DebugCommand.SetSurfaceAmbientExponent]。     *
+     * **2026-11-29 从 `8` 放到 `12`**：8 是 2026-11-24 按"和平台默认环境光持平"标定时定的上限，
+     * 那个目标本身偏暗（船体非受光面线性比只有地形的 `0.30` 约一半）。要按"阴影面 = 受光面
+     * 30%"这条地形着色器口径重标，指数要过 9，8 这段量程根本扫不到目标值。
+     * 上限留 12 是为了能扫过头看饱和，不是产品取值。
+     */
+    private const val AMBIENT_EXPONENT_MAX = 12f
+
+    /**
+     * 影子浓度系数的调试上限（`surface world shadow strength`）。
+     *
+     * 2.0 已经能把影子压到地形环境光以下（看得影子"压在哪"），再高就分辨不出轮廓；
+     * 产品值恒 1，见 [com.spacetraveler.surface.GroundShadow.MAX_OPACITY]。
+     */
+    private const val SHADOW_STRENGTH_MAX = 2f
 
     /**
      * 环境光**地面反弹份额**的调试上限（`surface world env bounce`）。
@@ -2550,6 +2781,7 @@ object DebugCommandParser {
      * | `avatar aim clear` | 收起指示器（相当于松杆） |
      * | `avatar stick <0…1> [yaw°]` | 设一个**持续**推杆：形象朝落点走；`stick 0` 触发对齐 |
      * | `avatar stick live` | 把推杆来源交回右手柄摇杆（产品口径） |
+     * | `avatar travel <米> [yaw°]` | **调试平移**：世界反向挪，玩家虚拟前进（取证走出飞船用） |
      * | `avatar lamp on|off` | 形象随身隐形光源开关 |
      * | `avatar lamp intensity <f>` | 随身光源强度（原生量纲，现场扫值用） |
      * | `avatar jump` | 请求一次跳跃（上升沿触发，站住时生效） |
@@ -2569,6 +2801,7 @@ object DebugCommandParser {
                 rejectExtraArgs("avatar status", args.drop(1))
                     ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarStatus)
             "stick", "杆", "推杆" -> parseAvatarStick(args.drop(1))
+            "travel", "位移", "前进", "虚拟移动" -> parseAvatarTravel(args.drop(1))
             "lamp", "灯", "光源" -> parseAvatarLamp(args.drop(1))
             "jump", "跳", "跳跃" ->
                 rejectExtraArgs("avatar jump", args.drop(1))
@@ -2609,8 +2842,8 @@ object DebugCommandParser {
             else ->
                 DebugCommandParseResult.Rejected(
                     "不认识的 avatar 子指令「$subject」（支持 aim <米> / aim clear / stick <0…1> [yaw°] / " +
-                        "stick live / lamp on|off / lamp intensity <f> / jump / body on|off / " +
-                        "probe [hold <骨> [度]] / probe report / status）",
+                        "stick live / travel <米> [yaw°] / lamp on|off / lamp intensity <f> / jump / " +
+                        "body on|off / probe [hold <骨> [度]] / probe report / status）",
                 )
         }
     }
@@ -2670,6 +2903,49 @@ object DebugCommandParser {
             }
         return rejectExtraArgs("avatar stick", args.drop(if (yawText == null) 1 else 2))
             ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarStick(magnitude, yawDegrees))
+    }
+
+    /**
+     * `avatar travel <米> [yaw°]`：**调试虚拟位移**（世界反向平移，玩家不走）。
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `avatar travel <米>` | 沿头部偏航前进（0 < 米 ≤ [AVATAR_TRAVEL_MAX_M]） |
+     * | `avatar travel <米> <yaw°>` | 沿指定世界方位（0 = 正前方、+90 = 右手边） |
+     *
+     * 距离**不做夹取**：夹取会让"脚本写错了"表现为"走了一小段但没报错"。
+     * 单次上限存在的理由见 [AVATAR_TRAVEL_MAX_M]。
+     *
+     * @param args `travel` 之后的参数（第一项距离，可选第二项方位角）
+     */
+    private fun parseAvatarTravel(args: List<String>): DebugCommandParseResult {
+        val distanceText = args.firstOrNull()
+            ?: return DebugCommandParseResult.Rejected("avatar travel 需要一个距离（米，> 0）")
+        val distanceM = distanceText.toDoubleOrNull()
+            ?: return DebugCommandParseResult.Rejected("avatar travel 的距离不是数字：「$distanceText」")
+        if (!distanceM.isFinite() || distanceM <= 0.0) {
+            return DebugCommandParseResult.Rejected("avatar travel 的距离必须是正数（米）：$distanceM")
+        }
+        if (distanceM > AVATAR_TRAVEL_MAX_M) {
+            return DebugCommandParseResult.Rejected(
+                "avatar travel 单次最多 ${String.format(Locale.US, "%.0f", AVATAR_TRAVEL_MAX_M)}m（收到 $distanceM）：" +
+                    "连发几条即可，多条之间地形流式重建会跟上",
+            )
+        }
+        val yawText = args.getOrNull(1)
+        val yawDegrees =
+            if (yawText == null) {
+                null
+            } else {
+                val parsed = yawText.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("avatar travel 的方位不是数字（度）：「$yawText」")
+                if (!parsed.isFinite()) {
+                    return DebugCommandParseResult.Rejected("avatar travel 的方位不是有限数（度）：$parsed")
+                }
+                parsed
+            }
+        return rejectExtraArgs("avatar travel", args.drop(if (yawText == null) 1 else 2))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarTravel(distanceM, yawDegrees))
     }
 
     /**
@@ -2749,8 +3025,109 @@ object DebugCommandParser {
             ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarJointHold(boneName, yawDegrees))
     }
 
-    private fun parseSurfaceArgs(args: List<String>): DebugCommandParseResult {
-        val subject = args.firstOrNull()?.lowercase(Locale.US)
+    /**
+     * `surface relief [<倍率>|on|off|status]`：改近景视差（R1）的深度倍率。
+     *
+     * 为什么是这个形态：要证明"视差起了作用"，除倍率以外的一切都得逐位相同
+     * （同一机位、同一种子、同一太阳相位）。编译期常量做不到 —— 改一次要重打
+     * bundle + 重装，摆位跟着重跑（`BUG-0220` 那一类"读数不可比"）。
+     *
+     * @param args `relief` 之后的参数：无参 = `on`（倍率 1），`status` = 只读当前值
+     */
+    private fun parseSurfaceRelief(args: List<String>): DebugCommandParseResult {
+        val text = args.firstOrNull()?.lowercase(Locale.US) ?: "on"
+        if (text == "status" || text == "state") {
+            return rejectExtraArgs("surface relief", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainReliefDepth(scale = null))
+        }
+        val scale =
+            when (text) {
+                "on", "true", "default" -> 1f
+                "off", "false" -> 0f
+                else -> {
+                    val parsed = text.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected(
+                            "surface relief 需要倍率（0–2 的数）或 on / off / status（收到「$text」）",
+                        )
+                    if (!parsed.isFinite() || parsed < 0f || parsed > 2f) {
+                        return DebugCommandParseResult.Rejected("surface relief 的倍率必须在 0–2（收到 $parsed）")
+                    }
+                    parsed
+                }
+            }
+        return rejectExtraArgs("surface relief", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainReliefDepth(scale))
+    }
+
+    /**
+     * `surface texture [<权重>|on|off|status]`：改照片细节贴图（T4）的混合权重。
+     *
+     * 与 `surface relief` 同一动机：要证明"照片贴图本身起了作用"，除权重以外的一切都得
+     * 逐位相同（同一机位、同一太阳相位）。权重 0 是基准帧（与 T4 之前同貌），
+     * 权重 1 是产品值，中间值用来看"贴图是否存在过强的嫌疑"。
+     *
+     * @param args `texture` 之后的参数：无参 = `on`（权重 1），`status` = 只读当前值
+     */
+    private fun parseSurfaceTexture(args: List<String>): DebugCommandParseResult {
+        val text = args.firstOrNull()?.lowercase(Locale.US) ?: "on"
+        if (text == "status" || text == "state") {
+            return rejectExtraArgs("surface texture", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainDetailTextureMix(weight = null))
+        }
+        val weight =
+            when (text) {
+                "on", "true", "default" -> 1f
+                "off", "false" -> 0f
+                else -> {
+                    val parsed = text.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected(
+                            "surface texture 需要权重（0–1 的数）或 on / off / status（收到「$text」）",
+                        )
+                    if (!parsed.isFinite() || parsed < 0f || parsed > 1f) {
+                        return DebugCommandParseResult.Rejected("surface texture 的权重必须在 0–1（收到 $parsed）")
+                    }
+                    parsed
+                }
+            }
+        return rejectExtraArgs("surface texture", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainDetailTextureMix(weight))
+    }
+
+    /**
+     * `surface macro [<强度>|on|off|status]`：改照片细节贴图**宏观层**的强度（2026-11-29）。
+     *
+     * 为什么要独立于 `surface texture`：细节层（3 m 一格）与宏观层（≈11 m 一格）解决的是
+     * 两个不同问题 —— 前者管"近处像不像土"，后者管"30 m 外有没有网格"。不分开就永远说不清
+     * 是换图起的作用还是宏变化起的作用。0 = 只留细节层（与加宏观层之前逐位相同）。
+     *
+     * @param args `macro` 之后的参数：无参 = `on`（产品强度），`status` = 只读当前值
+     */
+    private fun parseSurfaceMacro(args: List<String>): DebugCommandParseResult {
+        val text = args.firstOrNull()?.lowercase(Locale.US) ?: "on"
+        if (text == "status" || text == "state") {
+            return rejectExtraArgs("surface macro", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainDetailMacroStrength(strength = null))
+        }
+        val strength =
+            when (text) {
+                "on", "true", "default" -> GroundDetailTextures.MACRO_STRENGTH
+                "off", "false" -> 0f
+                else -> {
+                    val parsed = text.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected(
+                            "surface macro 需要强度（0–1 的数）或 on / off / status（收到「$text」）",
+                        )
+                    if (!parsed.isFinite() || parsed < 0f || parsed > 1f) {
+                        return DebugCommandParseResult.Rejected("surface macro 的强度必须在 0–1（收到 $parsed）")
+                    }
+                    parsed
+                }
+            }
+        return rejectExtraArgs("surface macro", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainDetailMacroStrength(strength))
+    }
+
+    private fun parseSurfaceArgs(args: List<String>): DebugCommandParseResult {        val subject = args.firstOrNull()?.lowercase(Locale.US)
             // 单选 `surface` 保留了旧语义（= `nearstar`：贴到中心天体表面刷高度）。
             ?: return DebugCommandParseResult.Accepted(DebugCommand.PlaceAtCenterBodySurface())
         // 纯数字 = 指定离地高度（米）。放在子指令判断之前：`surface 5` 不能落到
@@ -2778,11 +3155,17 @@ object DebugCommandParser {
             return parseSurfaceAttitude(args.drop(1))
         }
         if (subject == "world" || subject == "地表") return parseSurfaceWorld(args.drop(1))
+        if (subject == "relief" || subject == "parallax") return parseSurfaceRelief(args.drop(1))
+        if (subject == "texture" || subject == "tex") return parseSurfaceTexture(args.drop(1))
+        if (subject == "macro") return parseSurfaceMacro(args.drop(1))
         if (subject != "gpu" && subject != "shader") {
             return DebugCommandParseResult.Rejected(
-                "不认识的 surface 子指令「$subject」（支持 `surface gpu [on|off] [debug 0-13] [preset near|far|gas]` / " +
+                "不认识的 surface 子指令「$subject」（支持 `surface gpu [on|off] [debug 0-${DEBUG_MODE_MAX.toInt()}] [preset near|far|gas]` / " +
                     "`surface where` / `surface attitude <航向°> <俯仰°> [翻滚°]` / " +
                     "`surface world [terrain|dome|cloud|ship|indicator|sun] [on|off]` / " +
+                    "`surface relief [<倍率 0-2>|on|off]` / " +
+                    "`surface texture [<权重 0-1>|on|off]` / " +
+                    "`surface macro [<强度 0-1>|on|off]` / " +
                     "`surface depth [on|off] [distance <m>]` / `surface mm [distance <m>] [cos <c>] [angle <mrad>] [gap]` / " +
                     "`surface pin [run] [alt <m>] [cruise <m>] [frames <n>] [slots <n>]`）",
             )
@@ -3372,6 +3755,16 @@ object DebugCommandParser {
                 else -> DebugCommandParseResult.Rejected("sky puffs 只接 on / off")
             }
         }
+        if (subject == "air") {
+            // `sky air <on|off>`：空气透视层的单独 A/B（恒等性判据见 `SetAirDomeVisible`）
+            val value = args.getOrNull(1)?.lowercase(Locale.US) ?: "status"
+            if (args.size > 2) return DebugCommandParseResult.Rejected("sky air 只接一个 on|off")
+            return when (value) {
+                "on" -> DebugCommandParseResult.Accepted(DebugCommand.SetAirDomeVisible(true))
+                "off" -> DebugCommandParseResult.Accepted(DebugCommand.SetAirDomeVisible(false))
+                else -> DebugCommandParseResult.Rejected("sky air 只接 on / off")
+            }
+        }
         if (subject == "procedural") {
             if (args.size > 1) return DebugCommandParseResult.Rejected("sky procedural 不接受参数")
             return DebugCommandParseResult.Accepted(DebugCommand.ApplyProceduralSkyProbe)
@@ -3743,9 +4136,10 @@ object DebugCommandParser {
     /**
      * `surface gpu debug` 的档位上限。
      *
-     * 必须与 `planetSurface.glsl` 的 `debugMode` 分支数和
+     * 必须与两份 GLSL 的 `debugMode` 分支数和
      * `PlanetSurfaceShaderSurface.DEBUG_MODE_MAX` 一致
-     * （当前 29 = 程序化地貌单元可视化（P2-B5b）；28 = 真实反照率采样原样输出（P2-B4 标定）；27 = `gl_FragCoord` 通道体检（BUG-0154 取证）；26 = 逐片元 `fragPos` 本身；
+     * （当前 32 = 天空射线 8 步中点密度（V2b 取证，2026-11-27）；31 = 视线在云带里的区间；30 = 云带端口本身；
+     * 29 = 程序化地貌单元可视化（P2-B5b）；28 = 真实反照率采样原样输出（P2-B4 标定）；27 = `gl_FragCoord` 通道体检（BUG-0154 取证）；26 = 逐片元 `fragPos` 本身；
      * 25 = 中心/北/东三路采样原样输出（P3）；
      * 24 = 真实高程开关（P3）；
      * 23 = 邻域采样对拍（P3 · N1）；22 = 整幅 DEM 预览（P2）；21 = DEM 灰度 ×0.5（P2 传输标定）；
@@ -3753,7 +4147,22 @@ object DebugCommandParser {
      * 17 = 窗心方向与是否命中；16 = 眼→球心方向）。
      * 超范围直接拒，不悄悄钳制：钳到 0 会让人误以为"换档没生效"。
      */
-    private const val DEBUG_MODE_MAX = 29f
+    private const val DEBUG_MODE_MAX = 32f
+
+    /**
+     * GPU 云穹顶的最高调试档（`cloud debug <n>`，`SURF-13`）。
+     *
+     * 11 = 高云单独不透明度（2026-11-28 第五次标定加的最高一档）；多写的档在着色器里
+     * 会落到同一个 `else` 分支（表现为"换档没反应"），所以在解析层就拒掉。
+     *
+     * 5–8 是 2026-11-28 排障加的一梯：5 区间有无（绿/红）、6 进入距离、7 离开距离、
+     * 8 区间中点密度。它们只回答"步进到底跑没跑"，产品路径不用，但**留着**——
+     * 下一次"天空没有云"时，四条读数能在两分钟内分清"区间错 / 密度错 / 光照错"。
+     *
+     * 9–11 是同一轮的**分层**梯：低云 / 中云 / 高云各自的不透明度。`1 − T` 是全三层
+     * 合成值，"整片天被打白"分不出是谁的账；三档一遍就能定位到层。
+     */
+    private const val CLOUD_DEBUG_MODE_MAX = 11f
 
     /**
      * `avatar probe hold` 拆开面用的探针默认角度（度）。
@@ -3761,6 +4170,15 @@ object DebugCommandParser {
      * 60°：第三人称看形象时"头 / 脊椎明显转过去"，又不会让关节翻折到穿模。
      */
     private const val AVATAR_PROBE_DEFAULT_DEGREES = 60f
+
+    /**
+     * `avatar travel` 单次允许的最大前进距离（米）。
+     *
+     * 400 m：足以走到飞船范围之外并留出观察距离，又让"打错一位数"（例如 4000）在解析层
+     * 就被拒；地形流式块按 1–2 km 的带宽铺，单次 400 m 之后下一帧的调度就能跟上。
+     * 需要走更远时连发几条 —— 这样每一段都经过一次地形采样与竖直对齐。
+     */
+    internal const val AVATAR_TRAVEL_MAX_M: Double = 400.0
 
     /**
      * `avatar probe hold <骨>` 的口语名 → VRM 节点名。

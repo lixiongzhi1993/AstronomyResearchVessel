@@ -1,5 +1,7 @@
 package com.spacetraveler.autopilot
 
+import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.surface.SurfaceDrawDistance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -305,15 +307,33 @@ class SurfaceApproachTest {
     }
 
     @Test
-    fun `取证悬停的高度被钳到五米到二百米`() {
+    fun `取证悬停的高度被钳到五米到八百米`() {
         val approach = SurfaceApproach()
         heldAltitudeM = 100.0
         approach.begin(heldAltitudeM)
 
         assertEquals(5.0, approach.hoverAt(1.0) ?: Double.NaN, 1e-9)
-        assertEquals(200.0, approach.hoverAt(500.0) ?: Double.NaN, 1e-9)
+        // 500 m 必须**原样接受**：它落在新版换层边界（地球 545 m）下方，是 A/B 取证的一侧。
+        // 旧契约钳到 200 m，那时 500 m 会被静默改值 ⇒ 取证点根本到不了边界附近。
+        assertEquals(500.0, approach.hoverAt(500.0) ?: Double.NaN, 1e-9)
+        assertEquals(
+            "超过上限必须钳到 ${SurfaceApproach.HOVER_MAX_ALTITUDE_M}",
+            SurfaceApproach.HOVER_MAX_ALTITUDE_M,
+            approach.hoverAt(5_000.0) ?: Double.NaN,
+            1e-9,
+        )
         assertEquals("非有限值直接拒绝，不改阶段", true, approach.hoverAt(Double.NaN) == null)
-        assertEquals(200.0, approach.hoverAltitudeM, 1e-9)
+        assertEquals(SurfaceApproach.HOVER_MAX_ALTITUDE_M, approach.hoverAltitudeM, 1e-9)
+        // 上限必须能跨过换层边界：地球 545 m 要落在悬停可达范围内，否则 A/B 取证失效。
+        val boundaryM =
+            SurfaceDrawDistance.altitudeForHalfAngleM(
+                SurfaceDrawDistance.groundCeilingAngleRad(BodyScale.EARTH_RADIUS_M),
+                BodyScale.EARTH_RADIUS_M,
+            )
+        assertTrue(
+            "换层边界 $boundaryM m 必须 ≤ 悬停上限 ${SurfaceApproach.HOVER_MAX_ALTITUDE_M} m",
+            boundaryM <= SurfaceApproach.HOVER_MAX_ALTITUDE_M,
+        )
     }
 
     @Test

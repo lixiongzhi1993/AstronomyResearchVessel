@@ -103,11 +103,17 @@ E:\AndroidDev\avd\Pico.avd\controller_settings.ini
 | 宿主 `SendKeys` 到窗口 | PowerShell `[System.Windows.Forms.SendKeys]` | 不可靠（焦点/窗口不接收），且同样不产生空间事件 | ❌ |
 | 宿主 `wscript.shell` `AppActivate` + `SendKeys('u')` | 2026-11-13 实测，目标是 `RC_Trigger`（`U`） | **无效**：对照组（HUD 处于 `抓球=抓住`）按 `u` 后没有 `HUD 松手（扣扳机）` 日志，握持键 `O` 同样无反应 | ❌ |
 | Computer Use `computer_key('u')`（真实硬件级注入，先点窗口标题栏聚焦） | 2026-11-13 实测，同上对照组 | **无效**：同一次会话里 `抓球=抓住` 全程没变 | ❌ |
+| **语义节点点击**（`pico-cli interact`） | `npx pico-cli interact query --package com.spacetraveler` 列出控件 → `interact act --text "进入宇宙场景" --action click` | **有效**（2026-11-30 实测）：冷启停在 2D 首页时点中「进入宇宙场景」，Stage 正常打开，随后调试通道 `status` 立刻可用；走的是无障碍 `ACTION_CLICK`（`actionId=16`），不碰 3D 射线 | ⚠️ **仅默认窗口已验证**；Stage 打开后的面板按钮未验（那类按钮挂在 3D 实体上，见 §3.1） |
 
 **唯一可靠的路**：在模拟器窗口里**真实移动宿主鼠标并点击**（人工操作，或用
 Computer Use / UIA 驱动宿主鼠标）。
 
 > 这条对自动化很重要：想无人值守地跑「点这里、抓那个」的验证，**不要指望 adb 注入**。
+
+> **2026-11-30 补**：**默认窗口里的 Compose 按钮**可以用 `pico-cli interact` 的语义节点点击
+> 无人值守地按下去（`interact query` 拿到 `name` 后 `interact act --text … --action click`），
+> 实测点「进入宇宙场景」能开 Stage。但它仍是无障碍动作，**不产生 `SpatialPointerInfo`** ——
+> Stage 内挂在 3D 实体上的面板（§3.1）不能靠它，两者别混。档位：`模拟器已验证`（默认窗口）。
 
 ### 3.0 手柄按键（扳机 / 握持）在本机模拟器上无法自动化注入（2026-11-13 实测）
 

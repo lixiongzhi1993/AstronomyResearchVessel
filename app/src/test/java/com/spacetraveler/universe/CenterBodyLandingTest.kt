@@ -25,10 +25,11 @@ import org.junit.Test
  * | 恒星 / 中子星 / 白矮星有 `PHOTOSPHERE` 视觉档 | 中心天体仍走平均球面 + 间隙，5 m 停靠做不到 |
  * | 接触面半径 = `radiusSolar × 太阳半径` | 停在光球里或浮在光球外（两处各算一次必漂） |
  * | 平坦场落在同一个半径上 → `READY` | 降落按钮永远灰，`landing start` 被拒 |
- * | 黑洞返回 `null` | 地面画面未定的天体被静默放行，停在阴影球面时窗外无画面 |
+ * | 黑洞接触面 = `R_s`、远场阴影仍 = `3 R_s` | 停在离视界 2 `R_s` 的虚空里，窗外看不到地面 |
  *
- * 黑洞那条是**有意的缺口**（画面口径未定，见 `PlanetLanding.centerProfileOf`）。
- * 它一旦被"顺手补齐"，说明有人绕过了负责人裁定 —— 所以用测试把当前口径钉住。
+ * 黑洞那一行是 2026-11-30 负责人拍板「透镜天穹 + 纯黑地面」之后补的（`P2-B11`）。
+ * 它要求**两个半径各用各的**：`centerRadiusMOf` 仍是画面上的 3 `R_s`，
+ * `centerProfileOf` 是能站上去的 1 `R_s`。
  */
 class CenterBodyLandingTest {
 
@@ -79,11 +80,64 @@ class CenterBodyLandingTest {
     }
 
     @Test
-    fun `黑洞不开放停靠且不静默返回视觉档`() {
-        assertNull(
-            "黑洞地面画面未定（ACCRETION_SHADOW 不接管 T2），不得静默放行降落",
-            PlanetLanding.centerProfileOf(SystemCenterKind.BLACK_HOLE, 10.0),
+    fun `黑洞的接触面是事件视界而不是发光区`() {
+        // 2026-11-30 拍板「透镜天穹 + 纯黑地面」后，黑洞开放停靠（P2-B11）。
+        // 关键判据：接触面必须是 R_s，**不是**远场画出来的 3 R_s 吸积阴影。
+        val massSolar = 10.0
+        val profile = PlanetLanding.centerProfileOf(SystemCenterKind.BLACK_HOLE, massSolar)
+        assertNotNull("黑洞必须可停靠（P2-B11）", profile)
+        profile!!
+        assertEquals(LandingSurfaceKind.HORIZON, profile.kind)
+        assertTrue("视界不是固体，没有地形位移", !profile.displacementEnabled)
+        assertEquals(
+            "参考壳必须与接触面同源",
+            profile.surfaceRadiusM,
+            profile.referenceRadiusM,
+            0.0,
         )
+        // R_s = 2.953 km/M☉ → 10 M☉ ≈ 29.53 km；发光区 3 R_s ≈ 88.6 km
+        val horizonM = SystemCenterKind.BLACK_HOLE.horizonRadiusSolar(massSolar) * sunRadiusM
+        assertEquals("接触面半径必须等于 R_s", horizonM, profile.surfaceRadiusM, horizonM * 1e-12)
+        val drawnM = PlanetLanding.centerRadiusMOf(SystemCenterKind.BLACK_HOLE, massSolar)
+        assertEquals(
+            "远场发光区必须仍是 3 R_s（与 contact 面分开，各用各的）",
+            drawnM,
+            horizonM * 3.0,
+            drawnM * 1e-9,
+        )
+        assertTrue("接触面必须明显小于画出来的阴影", profile.surfaceRadiusM < drawnM)
+    }
+
+    @Test
+    fun `黑洞接触面的 AU 版本与米版本逐位一致`() {
+        val massSolar = 10.0
+        val profile = PlanetLanding.centerProfileOf(SystemCenterKind.BLACK_HOLE, massSolar)!!
+        val au = PlanetLanding.centerSurfaceRadiusAuOf(SystemCenterKind.BLACK_HOLE, massSolar)!!
+        assertEquals(
+            profile.surfaceRadiusM / AstronomicalUnit.METERS_PER_AU,
+            au,
+            au * 1e-12,
+        )
+        assertTrue("10 M☉ 视界约 1.97e-7 AU", au in 1.9e-7..2.1e-7)
+    }
+
+    @Test
+    fun `黑洞视界的落点判定同样是 READY`() {
+        val profile = PlanetLanding.centerProfileOf(SystemCenterKind.BLACK_HOLE, 10.0)!!
+        val field =
+            TerrainHeightField.flat(
+                bodySeed = celestialBodySeedOf("bh/center"),
+                surfaceRadiusM = profile.surfaceRadiusM,
+            )
+        val reading =
+            LandingSite.assess(
+                field = field,
+                surfaceRadiusM = profile.surfaceRadiusM,
+                shipUpUnit = DoubleVec3(0.0, 1.0, 0.0),
+                altitudeM = 5.0,
+            )
+        assertEquals(LandingSite.Verdict.READY, reading.verdict)
+        assertEquals(0.0, reading.slopeDegrees, 1e-9)
     }
 
     @Test

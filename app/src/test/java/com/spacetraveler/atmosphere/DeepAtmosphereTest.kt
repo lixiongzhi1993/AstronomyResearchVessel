@@ -149,12 +149,23 @@ class DeepAtmosphereTest {
         val far = MutableLinearRgb()
         skin.seaColorInto(0.0, 0.0, -1.0, distanceM = 5.0, eyeAltitudeM = 10.0, out = near)
         skin.seaColorInto(0.0, 0.0, -1.0, distanceM = 500_000.0, eyeAltitudeM = 10.0, out = far)
-        // 远处必须落到云墙色的比例范围内（雾最多混 0.94，剩下的 6% 仍是海面）
+        // 远处必须落到**这一高度的云墙色**附近（雾最多混 0.94，剩下的 6% 仍是海面）。
+        // 2026-11-30 起云墙要乘下降剖面（`GasGiantDescent`）：越深越暗越暖，
+        // 天空那条路乘的是同一组系数（`skyColorInto`），所以地平线仍然没有硬边，
+        // 变的是"云墙在这个深度看起来多亮"，不是"远景有没有融进雾里"。
         val wall = skin.cloudWall
+        val depthGain = skin.descent.depthGain(10.0)
+        val blueGain = skin.descent.blueGain(10.0)
         val farLuminance = luminanceOf(far.red, far.green, far.blue)
+        val expectedWallLuminance =
+            luminanceOf(
+                (wall.r * depthGain).toFloat(),
+                (wall.g * depthGain).toFloat(),
+                (wall.b * blueGain).toFloat(),
+            )
         assertTrue(
-            "50 km 外的液面亮度 $farLuminance 应接近云墙 ${luminanceOf(wall)}",
-            farLuminance > luminanceOf(wall) * 0.85,
+            "50 km 外的液面亮度 $farLuminance 应接近本高度云墙 $expectedWallLuminance",
+            farLuminance > expectedWallLuminance * 0.85,
         )
         assertNotEquals(
             "近处与远处的液面必须是不同颜色（否则没有距离雾 / 硬地平线会回来）",
@@ -228,10 +239,31 @@ class DeepAtmosphereTest {
     @Test
     fun `云团不随玩家升降（玩家穿过它们）`() {
         val skin = jupiterSkin
-        // 同一方向在两个高程上的不透明度不同 ⇒ 云团固定在绝对高程上，玩家在穿行
-        val low = skin.cloudAlpha(0.0, 0.0, -1.0, eyeAltitudeM = 0.0)
-        val high = skin.cloudAlpha(0.0, 0.0, -1.0, eyeAltitudeM = 42.0)
-        assertNotEquals("两个高程给出同一个云团不透明度：云团跟着眼走了（那是贴图不是体积云）", low, high, 1e-6)
+        // 同一组方向在两个高程上的不透明度不同 ⇒ 云团固定在绝对高程上，玩家在穿行。
+        //
+        // 2026-11-30 改成**扇形求和**：云团是离散格子（8 片/级），单条视线上"有没有云"
+        // 是偶然事件（B9 把格子从 84 m 改到 18 m 之后，正下方恰好一条视线为空的比例
+        // 高到会让这条测试随机失败）。这里判的是整体不透明度分布，不是某一个像素。
+        fun fanAlpha(altitudeM: Double): Double {
+            var sum = 0.0
+            for (azimuthStep in 0 until 16) {
+                val azimuth = azimuthStep / 16.0 * 2.0 * Math.PI
+                for (elevationStep in -3..3) {
+                    val elevation = elevationStep / 3.0 * (Math.PI / 2) * 0.95
+                    sum +=
+                        skin.cloudAlpha(
+                            rayEast = cos(elevation) * cos(azimuth),
+                            rayNorth = cos(elevation) * sin(azimuth),
+                            rayUp = sin(elevation),
+                            eyeAltitudeM = altitudeM,
+                        )
+                }
+            }
+            return sum
+        }
+        val low = fanAlpha(0.0)
+        val high = fanAlpha(42.0)
+        assertNotEquals("两个高程给出同一组云团不透明度：云团跟着眼走了（那是贴图不是体积云）", low, high, 1e-4)
     }
 
     @Test

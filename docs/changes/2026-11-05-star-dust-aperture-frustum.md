@@ -116,7 +116,7 @@
 | [`docs/design/star-dust-tuning.md`](../design/star-dust-tuning.md) | §1 体积 / 裁剪 / 重生 / 粒子数四行重写；新增 §1.2「每窗条数怎么算」含公式、常量依据、默认房间的实际分配表；§4.1 步骤 4、§4.2、§5.4 参数表、§6 日志样例同步 |
 | [`docs/glossary.md`](../glossary.md) | §11 新增 **孔径视锥 / 窗面立体角 / 条数预算** 三条，`星尘体空间` 改为视锥并集；§16.1 新增「每窗 160 条 / 固定球裁剪」「星尘平移走廊」两条弃用 |
 | [`docs/bugs/BUG-0032`](../bugs/BUG-0032-star-dust-pulsing-rebuild-stall.md) | 复现 #2 的锁改写为「条数恒等于预算」（原判据是「恒为 160」） |
-| [`docs/bugs/BUG-0041`](../bugs/BUG-0041-star-dust-front-window-empty-in-real-room.md) | 记一笔结构性修复：走廊远端概念消失，判据改为「条数 ≥ 预算 且 每条都在视锥内」 |
+| [`docs/bugs/BUG-0041`](../bugs/BUG-0041-star-dust-empty-when-window-far.md) | 记一笔结构性修复：走廊远端概念消失，判据改为「条数 ≥ 预算 且 每条都在视锥内」 |
 
 ## 4. 验证
 

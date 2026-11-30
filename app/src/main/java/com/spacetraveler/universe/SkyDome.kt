@@ -3,6 +3,7 @@
 import android.util.Log
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
+import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
@@ -10,6 +11,7 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Vector3
 
 /**
  * 地面天空的**穹顶实体**（切片 H，`t3-terrain-implementation-plan.md` §6.7）。
@@ -36,8 +38,13 @@ import com.pico.spatial.core.math.Color4
  * ## 半径
  *
  * 由组合根按"天球半径 × [SKY_DOME_RADIUS_SHARE]"给出，必须**小于**背景球
- * （1.0 R）而大于所有地形块（贴地时最远块不到 2 km）。加法层不写深度，
- * 远近只影响排序是否依赖实现，取 0.98 R 是"比天球靠内、比一切都靠外"的中庸值。
+ * （1.0 R）而大于**场景里所有不透明几何**。加法层不写深度，远近只影响排序是否依赖实现，
+ * 取 0.98 R 是"比天球靠内、比一切都靠外"的中庸值。
+ *
+ * ⚠️ **地表世界（T3 出舱后）不满足"大于一切几何"**：那里地形画到 ≈2 公里，
+ * 而舱内那档天球半径只有 10 m（穹顶 9.8 m）⇒ 加法层会通过深度测试压在地面上，
+ * 脚下出现一圈约 10 m 的硬边（BUG-0217）。地表侧用 [setRadiusScale] 把这一类几何
+ * 整体推到地形之外，**不重建网格**（半径只进顶点，缩放是实体变换）。
  *
  * @param entity 实体（已挂在某扇窗的天球根上，随眼平移、**不随飞行姿态旋转**）
  * @param material 材质（基色 = 地平线色）
@@ -53,9 +60,35 @@ internal class SkyDome(
     var isVisible: Boolean = false
         private set
 
+    /**
+     * 一行调试读数：`surface world` 的末尾追加用（排查"建件成功但零像素"）。
+     *
+     * 记录 2026-11-28：地表 Stage 的天空穹顶 `天穹=开` 却贡献 0 像素（`dome on/off`
+     * 逐点相同）。要区分"实体被剔除 / 缩放没写 / 材质被透明度压掉"三种形态，
+     * 只能把实体变换与材质状态打出来 —— 不看这三项就只能靠猜。
+     *
+     * @return 形如 `vis=开 scale=2.805 pos=(0,1.6,0) 网格顶点=3185` 的读数
+     */
+    fun describeDebug(): String {
+        val transform = entity.components[TransformComponent::class.java]
+        val position = transform?.position
+        val scale = transform?.scaleVector
+        val positionText =
+            position?.let { "(${"%.2f".format(it.x)},${"%.2f".format(it.y)},${"%.2f".format(it.z)})" } ?: "—"
+        val scaleText = scale?.let { "%.3f".format(it.x) } ?: "—"
+        return "vis=${if (isVisible) "开" else "关"} scale=$scaleText pos=$positionText " +
+            "顶点=${model.positions.size} 已写缩放=${"%.3f".format(appliedRadiusScale)}"
+    }
+
     private var appliedRed: Float = Float.NaN
     private var appliedGreen: Float = Float.NaN
     private var appliedBlue: Float = Float.NaN
+
+    /** 当前写在实体变换上的半径缩放（1 = 用网格自己烘好的半径）。见 [setRadiusScale]。 */
+    private var appliedRadiusScale: Float = 1f
+
+    /** 当前写在材质上的整体不透明度（见 [setOpacity]）。 */
+    private var appliedOpacity: Float = 1f
 
     /**
      * 设置地平线色（线性光，0–1）。
@@ -74,6 +107,30 @@ internal class SkyDome(
             .onFailure { Log.w(TAG_SKY_DOME, "SKY-DOME: 设置地平线色失败 -> ${it.message}") }
     }
 
+    /**
+     * 整体不透明度（0–1）：与顶点 alpha **相乘**之后才进混合。
+     *
+     * 为什么需要它：空气透视层的顶点 alpha 由**消光**决定，与太阳高度无关，
+     * 而它的基色在地平线色上（夜面 = 气辉底光 `NIGHT_SKY_AIRGLOW ≈ 0.2`）。
+     * 不加这一档的话，夜里整片天空会被气辉色以 α≈0.6 再叠一遍，
+     * 星星与夜空被洗成灰 —— 而夜里本来就没有"被太阳照亮的地平线"可看。
+     *
+     * 调用方每帧写 `dayFactor`：白昼 1、完全入夜 0，中间是暮光。
+     * 只在真的变了才写（与 [setColor] 同一条理由：逐帧写 ECS 是白花的主线程时间）。
+     *
+     * @param opacity 不透明度（0–1；越界会夹到区间内，非有限值直接忽略）
+     */
+    fun setOpacity(opacity: Float) {
+        if (!opacity.isFinite()) return
+        val clamped = opacity.coerceIn(0f, 1f)
+        if (clamped == appliedOpacity) return
+        runCatching {
+            material.setOpacity(clamped)
+            appliedOpacity = clamped
+        }
+            .onFailure { Log.w(TAG_SKY_DOME, "SKY-DOME: 设置不透明度失败 -> ${it.message}") }
+    }
+
     /** 显隐：不可见时也从渲染队列里拿掉（加法层不透明度为 0 也仍会被提交）。 */
     fun setVisible(visible: Boolean) {
         if (visible == isVisible) return
@@ -82,6 +139,30 @@ internal class SkyDome(
             isVisible = visible
         }
             .onFailure { Log.w(TAG_SKY_DOME, "SKY-DOME: 设置可见性失败 -> ${it.message}") }
+    }
+
+    /**
+     * 把这一层按**同一比例**放大 / 缩小（`1` = 用网格自己烘好的半径）。
+     *
+     * ## 为什么用实体缩放而不是重建网格
+     *
+     * 半径只烘在顶点里、**顶点数不随半径变**。所以"把球推到更远"这件事等价于一个
+     * 均匀缩放，而 `MeshResource.createWithMeshModel` 实测约 0.5 s/次 —— 逐档重建会在
+     * 起降过程中卡顿，且会碰 KB C36 那类"大几何"的内存账。缩放只是写一次
+     * `TransformComponent.scaleVector`。
+     *
+     * 角度结构完全不变（球心在眼睛上），所以星点 / 云的**角径与排布看起来一模一样**，
+     * 变的只有它与不透明地形之间的深度关系 —— 这正是 BUG-0217 要的那个量。
+     *
+     * @param scale 缩放倍数（必须为正的有限值；`≤ 0` 或非有限值直接忽略，不要建出零半径球）
+     */
+    fun setRadiusScale(scale: Float) {
+        if (!(scale > 0f) || !scale.isFinite()) return
+        if (scale == appliedRadiusScale) return
+        val transform = entity.components[TransformComponent::class.java] ?: return
+        runCatching { transform.setScaleVector(Vector3(scale, scale, scale)) }
+            .onSuccess { appliedRadiusScale = scale }
+            .onFailure { Log.w(TAG_SKY_DOME, "SKY-DOME: 写半径缩放失败 -> ${it.message}") }
     }
 }
 
@@ -120,24 +201,26 @@ internal fun createSkyDomeEntity(mesh: MeshResource, model: MeshModel): SkyDome 
 /**
  * 建**太阳盘**实体（Phase 2.2，世界级一份）。
  *
- * 与 [createSkyDomeEntity] 同一条骨架（加法、不写深度、关色调映射），
- * 差别只有两点：
+ * 与 [createSkyDomeEntity] 同一条骨架（加法、不写深度、关色调映射），差别只有一条：
  *
- * 1. **带贴图**：太阳盘是一个「径向衰减的亮斑」，形状来自 [sharedStarGlareTexture]
- *    （星点晕圈那一张，中心亮、边缘归零）。没有它，加法四边形就是一个硬边方块。
- * 2. **顶点色恒白**：太阳盘的明暗由调用方每帧写材质基色（`SkyDome.setColor`）承担，
- *    不需要为「太阳落山慢慢变暗」重建网格。
+ * **没有贴图**（2026-11-28，BUG-0216）。绑基色贴图会让这个实体**整批不画**（平台行为；
+ * 同一现象在云团粒子层上量过一整张 A/B 表，见 `surface/adapter/CloudPuffMesh.kt` 文件头）。
+ * 圆面 / 亮边 / 外发光改由 [`createSunDiskMeshModel`] 的顶点色承担 —— 那条网格读的是
+ * 同一条 [`bodyImpostorIntensityAt`] 曲线，所以"圆面占四边形的哪一段"仍与 T1 / T2 一致。
+ * 历史教训：这里曾用 [`sharedBodyImpostorTexture`]，`SUN-DISK` 读数全对、画面一个像素都没有。
  *
- * @param mesh 太阳盘四边形网格（方向已 bake 进顶点）
+ * 明暗由调用方每帧写材质基色（[SkyDome.setColor]）承担，顶点色只烘"位置 → 强度"，
+ * 所以太阳落山不需要重建网格。
+ *
+ * @param mesh 太阳盘扇面网格（方向已 bake 进顶点，见 `createSunDiskMeshModel`）
  * @param model 建这个网格用的模型（换方向时用于判断要不要重建）
  * @return 太阳盘实体与材质；建失败会抛出（由调用方降级为「没有太阳盘」）
  */
 internal fun createSunDiskEntity(mesh: MeshResource, model: MeshModel): SkyDome {
     val material =
         UnlitMaterial.create(BlendingMode.ADD).apply {
-            // 白色基色：贴图里已经把强度编码进 RGB，基色只做「太阳色 × 亮度」的调制
+            // 白色基色：顶点色已经乘好强度，基色只做「太阳色 × 亮度」的调制
             setBaseColor(Color4.WHITE)
-            setBaseColorTexture(sharedStarGlareTexture())
             setCullingMode(MaterialCullingMode.NONE)
             // 不写深度：加法层不该挡住地形 / 星点（与穹顶同一条）
             setDepthWrite(false)

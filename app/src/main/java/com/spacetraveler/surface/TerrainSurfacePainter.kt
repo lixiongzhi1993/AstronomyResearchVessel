@@ -88,21 +88,36 @@ class TerrainSurfacePainter(
         }
 
     /**
-     * 云的合成器（一颗天体一个，构造一次）。
-     *
-     * T2 的 CPU 光栅（真机在 240 km 以下走这条路）以前**完全没有云** —— 云只在
-     * GLSL 窗面里画，而窗面在这个高度已被足迹门槛挡掉。现在两条路读同一个云场。
-     */
-    private val clouds = CloudField.Sampler(body.seed)
-
-    /** 云与地面雾共用同一个白昼天空色（按气候档），云色才不会在换带时变色。 */
-    private val daySky = GroundSkyPalette.daySkyOf(body.climate)
-
-    /**
      * 这颗天体自己的大气剖面（`P2-B6`）：标高 / 光学厚度 / 云量按天体取，
      * 不是全局一份地球值。构造一次，热循环只读。
      */
     private val atmosphere = AtmosphereProfile.of(body)
+
+    /**
+     * 云的合成器（一颗天体一个，构造一次）。
+     *
+     * T2 的 CPU 光栅（真机在 240 km 以下走这条路）以前**完全没有云** —— 云只在
+     * GLSL 窗面里画，而窗面在这个高度已被足迹门槛挡掉。现在两条路读同一个云场。
+     *
+     * 高度表取**该天体自己的云壳**（`CloudDeck.of(atmosphere)`）：火星 15–25 km、
+     * 2 g 温带行星 1.0–6.5 km，不再是地球的 2–13 km。
+     */
+    private val deck = CloudDeck.of(atmosphere)
+
+    /** 云场采样器（与高度表同源，四条路径共用）。 */
+    private val clouds = CloudField.Sampler(body.seed, deck)
+
+    /**
+     * 白昼天空色（按气候档），云与地面雾共用同一个值。
+     *
+     * 先按该天体的**云量**做阴天压暗 / 去饱和（[SkyOptics.applyOvercast]）：阴天的天更灰、
+     * 地面雾也跟着暗，与 T3 穹顶走同一个函数 —— 换带时"天有多灰"不会跳。
+     */
+    private val daySky =
+        SkyOptics.applyOvercast(
+            GroundSkyPalette.daySkyOf(body.climate),
+            SkyOptics.overcastOf(atmosphere.cloudCoverage01),
+        )
 
     /**
      * 眼离**海平面**的高度（米）：天空密度按它衰减（60 km ⇒ 抬头是黑的）。
@@ -310,6 +325,7 @@ class TerrainSurfacePainter(
         rayY: Double,
         rayZ: Double,
         out: MutableLinearRgb,
+        timeSeconds: Double,
     ): Boolean {
         if (!body.hasAtmosphere) return false
         val centerBodyX =

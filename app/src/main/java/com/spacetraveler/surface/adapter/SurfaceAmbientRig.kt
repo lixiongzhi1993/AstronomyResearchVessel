@@ -303,6 +303,11 @@ class SurfaceAmbientRig private constructor(
         hash = hash * 31 + sRgbByteOfLinear(light.groundBounce.red)
         hash = hash * 31 + sRgbByteOfLinear(light.groundBounce.green)
         hash = hash * 31 + sRgbByteOfLinear(light.groundBounce.blue)
+        // 天顶逐通道份额（V3）：它决定贴图上半球的色相，漏进签名会在换天体后
+        // 继续用旧天顶色（"船体还带着上一颗行星的天顶蓝"）
+        hash = hash * 31 + sRgbByteOfLinear(light.zenithShares.red)
+        hash = hash * 31 + sRgbByteOfLinear(light.zenithShares.green)
+        hash = hash * 31 + sRgbByteOfLinear(light.zenithShares.blue)
         return hash
     }
 

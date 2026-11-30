@@ -18,6 +18,7 @@ import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.surface.ChunkMesh
@@ -279,6 +280,143 @@ class TerrainMeshPool(
         return bound
     }
 
+    // ─── 照片细节贴图（T4/T5，2026-11-29）────────────────────────────────────
+    //
+    // 与地平线图同一条通道（`setParameter("<image 节点名>_file", TextureResource)`），
+    // 差别只有三处：地址模式 `periodic`（平铺）、跨 `GroundDetailTextures.TILE_M`（3.0 m），
+    // 以及**整个进程只建一次**（地平线图每 512 m 重烘，细节图是常量资产）。
+    //
+    // T5 起多了一个「宏观层」节点（`DetailMacro`）：它绑的是**同一份**反照率贴图，
+    // 只是 UV 尺度不同（`MACRO_TILE_M = 11.1 m`），所以只多一个 `_file` 参数、不多占显存。
+    //
+    // 为什么不在这里 `close()` 旧图：两张图是进程级常量（`GroundDetailTextures`），
+    // 从头到尾只有一份实例；按地平线图那样"换一份关一份"的逻辑套过来，
+    // 第二次绑同一份实例时会把它关掉（BUG-0084 同型）。
+
+    /** 当前绑着的细节贴图（反照率 + 法线）；`null` = 只采样 `.usda` 里的中性灰占位。 */
+    private var detailTextures: Pair<TextureResource, TextureResource>? = null
+
+    /** 细节贴图是否已绑上（0 或 2）。 */
+    val boundDetailTextureCount: Int get() = if (detailTextures != null) 2 else 0
+
+    /**
+     * 把细节贴图绑到**全部槽位**，并记住给之后新建的槽位补绑。
+     *
+     * 计数只表示"`setParameter` 没抛异常"，**不能**当成"已进着色器槽"的证据
+     * （KB 06 §4.0.10 第 2 条：这个 API 不给成功信号）。判据只能来自画面。
+     *
+     * @return 没抛异常的写入次数（槽位数 × 2）
+     */
+    fun bindDetailTextures(albedo: TextureResource, normal: TextureResource): Int {
+        val pair = albedo to normal
+        detailTextures = pair
+        var bound = 0
+        for (slot in slots) bound += bindDetailToMaterial(slot.shader, pair)
+        return bound
+    }
+
+    /** 把一对细节贴图绑到一份材质上；返回"没抛异常"的张数。 */
+    private fun bindDetailToMaterial(material: ShaderGraphMaterial?, textures: Pair<TextureResource, TextureResource>): Int {
+        if (material == null) return 0
+        var bound = 0
+        // 宏观层（`DetailMacro`）用的是**同一份**反照率贴图：它只是同一个文件在更粗尺度上的
+        // 第二次取样，不额外占资产、也不额外占显存（平台按资源句柄复用）。
+        val names = arrayOf(
+            PARAMETER_DETAIL_ALBEDO_FILE,
+            PARAMETER_DETAIL_NORMAL_FILE,
+            PARAMETER_DETAIL_MACRO_FILE,
+        )
+        val resources = arrayOf(textures.first, textures.second, textures.first)
+        for (index in names.indices) {
+            runCatching { material.setParameter(names[index], resources[index]) }
+                .onSuccess { bound++ }
+                .onFailure {
+                    Log.w(
+                        TAG,
+                        "T3-POOL: 细节贴图 setParameter(${names[index]}) 抛 -> ${it.javaClass.simpleName}: ${it.message}",
+                    )
+                }
+        }
+        return bound
+    }
+
+    /**
+     * 写某一块的细节贴图取样：**两条轴 + 两个偏置**（4 个参数）。
+     *
+     * ## 为什么轴也要写
+     *
+     * 片元里 `Position` 是**块内相对坐标**（`TerrainChunkMeshBuilder` 用 `bodyPos − 块锚点`，
+     * 所以局部轴 = 天体轴）。若把轴写死成 `(0.667, 0, 0)` / `(0, 0, 0.667)`：
+     * 在天体上 ±X / ±Z 那几处，`dot(位置, 轴)` 沿地表的方向导数为 0 ⇒ 贴图在那个方向上被拉成
+     * 无限长条纹。所以轴由 Kotlin 按**落点局部切平面**算一次（`DetailTextureFrame`），
+     * 所有块共用同一组轴（各块自己的轴会让块边界上贴图转向、出现接缝）。
+     *
+     * 轴随**落点**变、不随玩家走变（类注释里的重掷判据）；每块上传时重写一遍只是省一条
+     * "谁先谁后"的时序依赖 —— 4 个 float 的成本可以忽略。
+     *
+     * @param slotIndex 槽位号
+     * @param eastScaledBody 贴图 U 轴 × (1/边长)：`east / GroundDetailTextures.TILE_M`（3.0 m）
+     * @param northScaledBody 贴图 V 轴 × (1/边长)：`north / TILE_M`
+     * @param biasU U 方向偏置（[0,1)，`fract(dot(块锚点, east) / TILE_M)`）
+     * @param biasV V 方向偏置
+     * @return `true` = 4 个参数都写成功
+     */
+    fun setDetailUv(
+        slotIndex: Int,
+        eastScaledBody: Vector3,
+        northScaledBody: Vector3,
+        biasU: Double,
+        biasV: Double,
+    ): Boolean {
+        val shader = slots.getOrNull(slotIndex)?.shader ?: return false
+        var ok = true
+        runCatching { shader.setParameter(PARAMETER_TEX_DETAIL_EAST, eastScaledBody) }.onFailure {
+            ok = false
+            Log.w(TAG, "T3-POOL: setParameter($PARAMETER_TEX_DETAIL_EAST) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+        }
+        runCatching { shader.setParameter(PARAMETER_TEX_DETAIL_NORTH, northScaledBody) }.onFailure {
+            ok = false
+            Log.w(TAG, "T3-POOL: setParameter($PARAMETER_TEX_DETAIL_NORTH) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+        }
+        for ((name, value) in arrayOf(
+            PARAMETER_TEX_DETAIL_BIAS_U to biasU.toFloat(),
+            PARAMETER_TEX_DETAIL_BIAS_V to biasV.toFloat(),
+        )) {
+            runCatching { shader.setParameter(name, value) }.onFailure {
+                ok = false
+                Log.w(TAG, "T3-POOL: setParameter($name) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+            }
+        }
+        return ok
+    }
+
+    /**
+     * 写某一块的**宏观层**偏置（2 个 float）。
+     *
+     * 宏观层的两条轴由节点图从细节轴乘 `1/3.7` 得到（`TexMacroScaleU/V`），所以这里只写偏置。
+     * 偏置必须按宏观边长（[GroundDetailTextures.MACRO_TILE_M]）单独算：共用细节层的偏置会让
+     * 相邻块差出非整数格，出现直线接缝（宏观层波长 11 m，直线接缝比网格更容易被看见）。
+     *
+     * @param slotIndex 槽位号
+     * @param biasU U 方向偏置（[0,1)，`fract(dot(块锚点, east) / 11.1)`）
+     * @param biasV V 方向偏置
+     * @return `true` = 两个参数都写成功
+     */
+    fun setDetailMacroUv(slotIndex: Int, biasU: Double, biasV: Double): Boolean {
+        val shader = slots.getOrNull(slotIndex)?.shader ?: return false
+        var ok = true
+        for ((name, value) in arrayOf(
+            PARAMETER_TEX_MACRO_BIAS_U to biasU.toFloat(),
+            PARAMETER_TEX_MACRO_BIAS_V to biasV.toFloat(),
+        )) {
+            runCatching { shader.setParameter(name, value) }.onFailure {
+                ok = false
+                Log.w(TAG, "T3-POOL: setParameter($name) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+            }
+        }
+        return ok
+    }
+
     /**
      * 同步建满全部槽位（幂等：建过就直接返回 `true`）。
      *
@@ -443,6 +581,7 @@ class TerrainMeshPool(
         // 新槽位必须立刻补绑地平线图：`bindHorizonTextures` 只遍历当时已有的槽位，
         // 漏掉这一行就会出现"后建的块永远没有影子"（只在靠近后才看得出，很难查）。
         horizonTextures?.let { bindHorizonToMaterial(slotShader, it) }
+        detailTextures?.let { bindDetailToMaterial(slotShader, it) }
         return true
     }
 
@@ -526,6 +665,15 @@ class TerrainMeshPool(
             // 30 = 1 用顶点色里的真实反照率当底色，0 = 程序化色板。没真实反照率的天体
             // 必须写 0：顶点色路径的顶点色是"反照率 × 光照 × 雾"，被片元当底色用会双重着色。
             PARAMETER_USES_VERTEX_ALBEDO to (if (params.usesVertexAlbedo) 1f else 0f),
+            // 近景视差倍率：产品路径写调试开关的当前值（默认 1.0）。每块上传时写，
+            // 改倍率之后由 [setReliefDepthScale] 把已占用的槽位重写一遍。
+            PARAMETER_RELIEF_DEPTH_SCALE to DebugSwitches.terrainReliefDepthScale,
+            // 照片细节贴图（T4）：权重走调试开关（默认 1.0，`surface texture 0` 可逐位回退），
+            // 均值走常量资产里的读数（`GroundDetailTextures.MEAN_LUMINANCE`）。
+            PARAMETER_DETAIL_TEX_MIX to DebugSwitches.terrainDetailTextureMix,
+            PARAMETER_DETAIL_TEX_MEAN to GroundDetailTextures.MEAN_LUMINANCE,
+            // 宏观层强度（T5）：0 = 只剩细节层（与加宏观层之前逐位相同）。
+            PARAMETER_DETAIL_MACRO_STRENGTH to DebugSwitches.terrainMacroStrength,
         )
         var allWritten = true
         for ((name, value) in vectors) {
@@ -571,6 +719,76 @@ class TerrainMeshPool(
                 .onSuccess { written++ }
                 .onFailure {
                     Log.w(TAG, "T3-POOL: setParameter($PARAMETER_SUN_DIR, Vector3) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+                }
+        }
+        return written
+    }
+
+    /**
+     * 只把**近景视差深度倍率**这一个端口重写到全部片元槽位（`surface relief <倍率>` 用）。
+     *
+     * 与 [setSunDirection] 同一条理由：倍率只进一个 uniform，几何 / 顶点色 / 法线都不变，
+     * 所以改它**不重建、不重新上传**。写完之后下一帧就按新深度步进 —— 这正是
+     * "同一机位扫深度"要的性质（跨构建 A/B 会连机位一起换掉，读数不可比，见 BUG-0220）。
+     *
+     * @param scale 深度倍率（0–2；0 = 位移与自阴影都早退，1 = `TC_RELIEF_DEPTH_M`）
+     * @return 实际写入的槽位数（0 = 没有片元槽位 / 全部写失败）
+     */
+    fun setReliefDepthScale(scale: Float): Int {
+        val value = scale.coerceIn(0f, 2f)
+        var written = 0
+        for (slot in slots) {
+            val shader = slot.shader ?: continue
+            runCatching { shader.setParameter(PARAMETER_RELIEF_DEPTH_SCALE, value) }
+                .onSuccess { written++ }
+                .onFailure {
+                    Log.w(TAG, "T3-POOL: setParameter($PARAMETER_RELIEF_DEPTH_SCALE, $value) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+                }
+        }
+        return written
+    }
+
+    /**
+     * 只把照片细节贴图（T4）的**混合权重**重写到全部片元槽位（`surface texture <权重>` 用）。
+     *
+     * 与 [setReliefDepthScale] 同一条理由：权重只进一个 uniform，贴图与 UV 都不变，
+     * 所以"有关 / 无贴图"可以在同一机位上只改这一个数做 A/B。
+     *
+     * @param weight 混合权重（0–1；0 = 片元里的细节贴图分支不进入 ⇒ 与 T4 之前同貌）
+     * @return 实际写入的槽位数
+     */
+    fun setDetailTextureMix(weight: Float): Int {
+        val value = weight.coerceIn(0f, 1f)
+        var written = 0
+        for (slot in slots) {
+            val shader = slot.shader ?: continue
+            runCatching { shader.setParameter(PARAMETER_DETAIL_TEX_MIX, value) }
+                .onSuccess { written++ }
+                .onFailure {
+                    Log.w(TAG, "T3-POOL: setParameter($PARAMETER_DETAIL_TEX_MIX, $value) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+                }
+        }
+        return written
+    }
+
+    /**
+     * 只把照片细节贴图**宏观层**的强度重写到全部片元槽位（`surface macro <强度>` 用）。
+     *
+     * 与 [setDetailTextureMix] 同一动机：宏观层只进一个 uniform，贴图与 UV 都不变，
+     * 所以"有没有宏观层"能在同一机位上只改这一个数做 A/B（BUG-0220 纪律）。
+     *
+     * @param strength 强度（0–1；0 = 片元里的宏观层分支不进入 ⇒ 与加它之前逐位相同）
+     * @return 实际写入的槽位数
+     */
+    fun setDetailMacroStrength(strength: Float): Int {
+        val value = strength.coerceIn(0f, 1f)
+        var written = 0
+        for (slot in slots) {
+            val shader = slot.shader ?: continue
+            runCatching { shader.setParameter(PARAMETER_DETAIL_MACRO_STRENGTH, value) }
+                .onSuccess { written++ }
+                .onFailure {
+                    Log.w(TAG, "T3-POOL: setParameter($PARAMETER_DETAIL_MACRO_STRENGTH, $value) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
                 }
         }
         return written
@@ -705,6 +923,59 @@ class TerrainMeshPool(
     }
 
     /**
+     * 把**所有已占用**的槽位一次性显示出来（门外预装配翻牌用）。
+     *
+     * ## 为什么需要"全部一起显"
+     *
+     * 预装配期（`T3-PRELOAD`）我们把上传照常做、但**不上屏**：这样视距门一打开，
+     * 屏幕上已经有 9 块以上的真几何，接管不用再等 12 s 的流送
+     * （BUG-0160 根因 F-b 的剩余部分）。
+     *
+     * 上游一旦决定"现在开始画"，就必须把**已经装好的全部**在**同一帧**显出来——
+     * 逐块显会让某一帧只有内环的一半，窗内出现"半张脸"（比不接管更难看）。
+     * 同一帧显完，画面从 T2 窗面直接换成完整地形，只剩一次硬切（由交叉淡入处理）。
+     *
+     * @return 本次真正由"占用但隐藏"变成可见的槽位数（`0` = 本来就是可见的，无需翻牌）
+     */
+    fun showAllOccupied(): Int {
+        var shown = 0
+        for (slot in slots) {
+            if (slot.key == null) continue
+            val component = slot.entity.components[ModelComponent::class.java] ?: continue
+            if (component.isVisible) continue
+            component.isVisible = true
+            shown++
+        }
+        return shown
+    }
+
+    /**
+     * 隐藏**所有已占用**槽位，但**保留**占用记账（`key`）。
+     *
+     * ## 与 [hideAll] 的差别（必须分清，混用会毁掉预装配）
+     *
+     * [hideAll] 是"离开贴地带"的清场：可见性关掉 **且** 记账清空，槽位彻底归还。
+     * 本方法只关可见性，`key` 原样留着 —— 下次 `showAllOccupied()` 能把它们原样显回来，
+     * [TerrainStreamer] 也仍然认为这些块"在画"，不会重排队重建。
+     *
+     * 用错 [hideAll] 的后果：预装配期攒的 9–10 块记账被清空，而流式器侧还记着
+     * `residentChunkCount = 9`，两边不一致 ⇒ 接管门误判、槽位永远排不出上传。
+     *
+     * @return 本次由可见变隐藏的槽位数
+     */
+    fun hideAllOccupied(): Int {
+        var hidden = 0
+        for (slot in slots) {
+            if (slot.key == null) continue
+            val component = slot.entity.components[ModelComponent::class.java] ?: continue
+            if (!component.isVisible) continue
+            component.isVisible = false
+            hidden++
+        }
+        return hidden
+    }
+
+    /**
      * 真正处于**可见**状态的槽位数（读 `ModelComponent.isVisible`，不是流式器记账）。
      *
      * 为什么要单独有这个读数（BUG-0127 复现 #3，2026-11-26）：
@@ -814,6 +1085,53 @@ class TerrainMeshPool(
         // 排在 29 是因为 28 是顶点色的**连线端口**（`GeomColor` → Custom Function），
         // 不进参数表；写成 `Default_28` 会覆盖那条连线（KB 06 §4.0.4）。
         private const val PARAMETER_USES_VERTEX_ALBEDO = "CustomFunction_Default_29"
+
+        // ─── 2026-11-29：近景视差（R1）的深度倍率（端口 31）。
+        // 0 = 位移与自阴影都早退（与 `DEBUG_RELIEF_OFF == 1` 同一形态的基准帧），1 = 标准深度。
+        // 为什么做成端口而不是编译期常量：跨构建 A/B 要重跑一次摆位，机位就会换掉
+        // （同一构建连拍两张近景带均值 175.8 / 189.1），差值里混进了机位差；
+        // 有了这个端口，`surface relief 0|0.5|1` 能在**同一机位**上扫深度。
+        private const val PARAMETER_RELIEF_DEPTH_SCALE = "CustomFunction_Default_30"
+
+        // ─── 2026-11-29：照片细节贴图（T4，端口 32/33/34/35）。
+        // 32 = 混合权重（0–1，产品 1.0，调试 `surface texture <权重>`）；
+        // 33/34 = 反照率 / 切线空间法线，连线端口（不进参数表）；
+        // 35 = 反照率均值（把贴图归一化成"以 1.0 为中心的相对起伏"）。
+        private const val PARAMETER_DETAIL_TEX_MIX = "CustomFunction_Default_31"
+        private const val PARAMETER_DETAIL_TEX_MEAN = "CustomFunction_Default_34"
+        // ─── 2026-11-29：细节贴图的**宏观层**（T5，端口 36）。
+        // 同一张图按 3.7× 尺度再采一次（≈11 m 一格），专治 3 m 网格在 30 m 外的重复感。
+        // 0 = 这一层不存在（与加它之前逐位相同），产品 0.55，调试 `surface macro <强度>`。
+        private const val PARAMETER_DETAIL_MACRO_STRENGTH = "CustomFunction_Default_36"
+
+        /** 两张细节贴图的参数名（= `.usda` 里 image 节点名 + `_file`）。 */
+        private const val PARAMETER_DETAIL_ALBEDO_FILE = "DetailAlbedo_file"
+        private const val PARAMETER_DETAIL_NORMAL_FILE = "DetailNormal_file"
+
+        /** 宏观层的取样图（与 [PARAMETER_DETAIL_ALBEDO_FILE] 是同一个文件，只是 UV 尺度不同）。 */
+        private const val PARAMETER_DETAIL_MACRO_FILE = "DetailMacro_file"
+
+        /**
+         * 细节贴图的**取样基**（未接线输入，名字 = 节点名 + `_` + 输入名）。
+         *
+         * `u = dot(fragPos, east / 3.0) + biasU`，v 同式。
+         * 轴与偏置都**逐块写**：轴随落点切平面变（不随玩家移动变），偏置随块锚点变。
+         * 与地平线图同一手法（KB 06 §4.0.11）。
+         */
+        private const val PARAMETER_TEX_DETAIL_EAST = "TexEastDot_in2"
+        private const val PARAMETER_TEX_DETAIL_NORTH = "TexNorthDot_in2"
+        private const val PARAMETER_TEX_DETAIL_BIAS_U = "TexEastU_in2"
+        private const val PARAMETER_TEX_DETAIL_BIAS_V = "TexNorthV_in2"
+
+        /**
+         * 宏观层的**偏置**（轴在节点图里由细节轴 × `1/3.7` 得到，所以只有两个量要写）。
+         *
+         * `u = dot(fragPos, east / 11.1) + macroBiasU`；偏置必须是
+         * `fract(dot(块锚点, east) / 11.1)` —— 若共用细节层的偏置，块与块之间会差出非整数格，
+         * 在宏观尺度上表现为一条条直线接缝。
+         */
+        private const val PARAMETER_TEX_MACRO_BIAS_U = "TexMacroU_in2"
+        private const val PARAMETER_TEX_MACRO_BIAS_V = "TexMacroV_in2"
 
         /**
          * 节点图的**未接线输入**（取样基），名字 = 节点名 + `_` + 输入名。

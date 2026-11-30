@@ -453,6 +453,25 @@ F2（反照率细节 + 微法线 + 跨块连续）见 §4.0.4.4。
 `TerrainChunkShaderProbe.ATTACHED = false` 保持关闭，法线探针立方体不再进画面。
 见 [`changes/2026-11-17-slice-f2-detail-frame.md`](../../changes/2026-11-17-slice-f2-detail-frame.md)。
 
+#### 4.0.4.5 两条"想照搬桌面渲染"的通道，都必须先过探针（2026-11-28，`未核实`）
+
+做云/地形与桌面项目（tellux → `@takram/three-clouds`）对齐时，会想用两样东西。**两样都还没有实测结论**，
+写在这里是为了让下一次不要再重新猜：
+
+| # | 想用的通道 | 已知 | 缺的那一步 | 探针设计（每项半天） |
+| --- | --- | --- | --- | --- |
+| 1 | `Custom Function` 里**采样贴图**（2D 天气图 / 128³ 形状噪声） | 端口类型只见 `float` / `float3` / `color3f`（§4.0.4.1 的 `uniformValues` 类型 4 / 6）；GLSL 由 `asset inputs:sourceFile` 内联 | **没有见过 sampler 声明或贴图端口** | NodeGraph 上加 `ND_image_color3`（1 张贴图）接进 `color3f` 端口，片元里按 UV 取样；判据 = 屏幕上出现 checker。**注意**：它只证明"节点图能按自己的 UV 采样一次"，**不等于**片元里能任意 UV 采样 |
+| 2 | `ShaderGraphMaterial` 的**色调映射** | `UnlitMaterial` 实测为固定曲线（C56 六点：255→205 / 200→176 / 150→129 / 100→71 / 50→22 / 12→2） | 没测过 `ShaderGraphMaterial` 是否同曲线 | 同一张六档灰竖条分别用两种材质并排，同帧截图逐条取均值；判据 = 两条曲线逐点差 ≤ 3 级 |
+
+**影响**：
+
+- 云如果走 GPU 逐像素（`SURF-13`），噪声源默认按"**纯程序化**"设计（不依赖贴图采样）；
+- "把平台输出色反解成目标色"（预补偿 LUT）目前只对 `UnlitMaterial` 有实测依据，
+  没测之前**不要**把同一张反解表套到 T2 / T3 的 `ShaderGraphMaterial` 上。
+
+**档位**：`未核实`（两条都只是"没找到入口"与"没测过"，不是"确认不支持"）。
+项目侧的对齐方案见 [`design/tellux-visual-alignment.md`](../../design/tellux-visual-alignment.md) §2.3 / §5。
+
 ### 4.0.5 数值精度：GPU 侧**没有** double，精度只能靠锚点相对坐标（2026-11-17，语言/接口层核实）
 
 **事实**：
