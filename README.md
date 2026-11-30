@@ -231,7 +231,11 @@ SpaceTraveler/
 │   ├── plans/                     # ★ 开发计划：目标 / 顺序 / 前置 / 验收判据 / 状态（接下来做什么看这里）
 │   └── handover/                  # 环境搭建、交接记录
 │
+├── labs/                          # ⚠️ git worktree（第二个工作树，`/labs/` 已忽略、不入索引）
+│   └── celestial-lab/             # 分支 `lab/celestial-lab`：天体登陆 / 外观研发（见 docs/labs/）
+│
 ├── (兄弟目录) E:\pico\labs\pre_dev_*  # 五个预研子项目，各自独立 git 仓库（不在本树内、不入本仓库）
+│                                  # 与上面的仓内 worktree 是两种形态：那边靠手工对拷，这边靠 git merge
 │
 ├── tools/
 │   ├── index/                     # 索引生成与校验（build_index.py，纯标准库）
