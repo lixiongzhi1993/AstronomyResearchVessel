@@ -127,6 +127,9 @@
 | `app/src/main/java/com/spacetraveler/debug/command/DebugCommandChannel.kt` | 端口归属, 进程内唯一, 只绑一次, 交接换消费者, 排队晋升, 同一性比较, 空窗期 503, EADDRINUSE, R10 | 调试端口的**单一所有者**：套接字首次 claim 时绑定、之后永不随 Stage 关闭而释放；`DebugChannelOwnership` 裁定谁消费（最多一个活跃、其余排队、release 时自动晋升）；把"用重试掩盖所有权缺失"换成显式状态迁移 |
 | `app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt` | 资源读数, 单核百分比, 整机均摊, 热线程, PSS, RSS, 峰值, GPU 厂商节点不可用, 每秒采样, 只可调试包 | 应用内资源监视器：每秒读 `/proc/self/stat` 增量算 CPU，`Debug.MemoryInfo` + `/proc/self/status` 算内存，线程级统计每 5 个窗口一次；`res` 指令与日志共用同一份快照 |
 | `app/src/main/java/com/spacetraveler/debug/perf/FrameBudgetMeter.kt` | 帧间隔, 帧体耗时, 环形缓冲, p95, 最长一帧, 帧率, 零阻塞 | 最近 240 帧的间隔 / 帧体统计：正常帧也能拿到帧率（`FRAME:` 日志只在慢帧时打），`res` 与慢帧日志之外共用 |
+| `app/src/main/java/com/spacetraveler/debug/perf/SectionMeter.kt` | 切片耗时, 均摊每帧, 出现时均值, p95, 环形缓冲, 分母是总帧数, perf on, perf report | 逐组件每帧耗时的常驻统计：66 条 `perfTrace` 切片各留 300 帧样本，同时给「均摊/帧」（分母是总帧数）与「出现时均值」（分母是它真跑过的帧数），另给窗口 p95 与最大 |
+| `app/src/main/java/com/spacetraveler/debug/perf/PerfModule.kt` | 组件模块表, 捆绑组, 地形含水, 不可关原因, 显隐指令, 帧序依据, 开关 | 性能分析的可关模块表：每个组件一行（切片归属 + 显隐指令 + 为什么不可关），地形与水体、天球三层、星图与标记按「同一次绘制 / 同一条数据流」捆绑成一个模块 |
+| `app/src/main/java/com/spacetraveler/debug/perf/PerfReport.kt` | 模块聚合, 未归属切片, 逐切片明细, 帧序表, 前缀 PERF, 纯排版 | `perf report` / `perf report raw` / `perf order` 的纯排版：模块聚合按均摊降序、未归属切片单列、帧序表把「声明依据 + 实测耗时」印在同一行 |
 
 | `app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt` | renderMaterialToTexture · createRenderTexture · 棋盘 · ShaderGraphMaterial · asset bundle · 品红 · 对照跑 · 全路径 | 一次性探针：验证把材质渲到离屏贴图，以及自建 bundle 的着色器图材质能否在模拟器上渲出（开关默认关，见 KB 06 §4.0.3） |
 | `app/src/main/java/com/spacetraveler/debug/probe/porthole/PortalShapeProbe.kt` | portal, 凹多边形, 自定义轮廓, 探针 | PortalComponent 能否挂非凸轮廓的探针 |
@@ -1705,3 +1708,6 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/browser/BrowserPlaybackReturnTest.kt` | 返回浏览, 回到点视频的那一页, 不丢状态 | 「返回浏览」必须回到**点视频的那一页**。 |
 | `app/src/test/java/com/spacetraveler/browser/BrowserVideoReportTest.kt` | 消息解析, 什么时候丢掉, 探测上报 | 扩展上报的锁：**消息怎么解析、什么时候该丢掉**。 |
 | `app/src/test/java/com/spacetraveler/browser/WebVideoOfferTest.kt` | 什么地址能接管, 什么不能, 默认投影 | 网页视频接管的锁：**什么地址能接管、什么不能、默认选哪个投影**。 |
+| `app/src/test/java/com/spacetraveler/debug/perf/SectionMeterTest.kt` | 分母是总帧数, 出现时均值, 窗口 p95, 样本过期, 清空 | 逐组件统计的三个口径锁：均摊/帧的分母必须是总帧数、出现时均值的分母只数它真跑过的帧、p95 只取最近 300 帧 |
+| `app/src/test/java/com/spacetraveler/debug/perf/PerfModuleTest.kt` | 模块键唯一, 切片单归属, 不可关的原因, 开关幂等, 显隐成对 | 模块表的结构锁：键不重复、一条切片只归一个模块、不可关的必须写原因、开关成对且幂等 |
+| `app/src/test/java/com/spacetraveler/debug/perf/PerfReportTest.kt` | 模块相加, 降序, 未归属单列, 占比, 已关标注, 条数上限, 帧序表 | 报告排版的纯函数锁：同一模块的切片相加成一行、未归属切片不许被吞、关掉的模块要标出来、帧序表没跑过的阶段给 `—` |

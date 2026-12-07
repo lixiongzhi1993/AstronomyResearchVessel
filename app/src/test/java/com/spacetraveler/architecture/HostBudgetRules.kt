@@ -81,7 +81,7 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 650, mutableFields = 369, functions = 521, packages = 37),
+                shape = Shape(importLines = 658, mutableFields = 369, functions = 522, packages = 38),
                 reason =
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
@@ -141,12 +141,23 @@ object HostBudgetRules {
                         "执行体全在 `browser/adapter/BrowserDebugHandle`；组合根只多认识一个 `browser` 包。" +
                         "包没有并进 `media`：按 `modular-decoupling` 该按能力切 —— `media` 是播放器（解码 / 投影 / " +
                         "沉浸 Stage），`browser` 是网页与流媒体目录，删掉任意一个另一边都还能编译。" +
-                        "import 行没涨更多，是因为浏览器全部实现都在 `browser/` 内部，组合根只借这一个句柄。",
+                        "import 行没涨更多，是因为浏览器全部实现都在 `browser/` 内部，组合根只借这一个句柄。" +
+                        "2026-12-07 再 +8 import / +1 函数 / +1 包：**逐模块性能分析**的落地。" +
+                        "新包是 `debug`（此前组合根只在 `launch` 之外借 `debug.command`，本轮首次引入" +
+                        "`debug/perf`）；6 条 import 是 `PerfModule` / `PerfModuleSwitches` / `PerfReport` / " +
+                        "`SectionMeter` / `FrameBudgetMeter` / `ProcessResourceMonitor`，另 2 条是门闸" +
+                        "内联用到的既有类型；+1 函数是 `setPerfModuleLine`。**为什么不能搬走**：模块闸必须" +
+                        "嵌在帧循环**原位**（`ST/telescope` 这类切片要求「闸在最外层、切片仍计时」），" +
+                        "而 `setPerfModuleLine` 要执行 `hud hide` / `sky cloud off` 这类**视觉指令**，" +
+                        "只有组合根手里的导航句柄与命令通道能做。**这笔债记在 `nextSlice`**：" +
+                        "`perf report / order / children` 的排版已在 `debug/perf/PerfReport.kt`，" +
+                        "剩下的是这张 `when` 表，可随 `FrameContext` 一起搬进 `tablet/PerfConsoleHost`。",
                 measuredOn = "2026-12-07",
                 nextSlice =
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +
-                        "同时把 `media` 的两个入口（`openMediaScreen` / `mediaControlLine`）搬进 `tablet/MediaWindowHost`",
+                        "同时把 `media` 的两个入口（`openMediaScreen` / `mediaControlLine`）搬进 " +
+                        "`tablet/MediaWindowHost`，把 `perf` 的指令 `when` 表搬进 `tablet/PerfConsoleHost`",
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",

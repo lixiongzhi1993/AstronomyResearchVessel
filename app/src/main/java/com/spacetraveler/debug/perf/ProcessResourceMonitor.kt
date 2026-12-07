@@ -79,7 +79,6 @@ object ProcessResourceMonitor {
     /** 上一次采样结果；`null` = 还没采满一个窗口（启动后 1 s 内）。只由采样线程写。 */
     @Volatile
     private var latest: ResourceSnapshot? = null
-
     /** 采样线程；`null` = 没在跑。 */
     private var samplerThread: Thread? = null
 
@@ -102,6 +101,36 @@ object ProcessResourceMonitor {
     private var peakRssMb = 0f
     private var peakThreadCount = 0
     private var peakFrameIntervalMs = 0f
+
+    /**
+     * 本应用**其它进程**（`:gpu`、Gecko 子进程等）上一次的累计节拍。
+     *
+     * 为什么要量它们：浏览器内核、播放器解码、WebRender 的合成全在子进程里，
+     * 本进程的 `perf` 报告**一行都看不到**。如果只报本进程 CPU，"打开浏览器后很卡"
+     * 会被读成"我们一点都不忙"，而真相是子进程在吃满一个核。
+     *
+     * 键是"进程名 + pid"（同名多进程时不会互相覆盖）。只由采样线程写。
+     */
+    private var previousRelatedTicks: Map<String, Long> = emptyMap()
+
+    /** 上一次相关进程统计的时刻（`System.nanoTime()`）。 */
+    private var previousRelatedNanos = 0L
+
+    /**
+     * 本进程的可执行名（`/proc/self/cmdline` 的第一段，例如 `com.spacetraveler`）。
+     *
+     * 子进程名形如 `com.spacetraveler:gpu`，所以前缀匹配它就能把同一 UID 的兄弟进程
+     * 全找出来，又不误把模拟器里别的应用算进来。读失败时为 `null`（那就不报这一行）。
+     */
+    private val processBaseName: String? by lazy {
+        runCatching {
+            File("/proc/self/cmdline").readBytes()
+                .takeWhile { it != 0.toByte() }
+                .toByteArray()
+                .toString(Charsets.UTF_8)
+                .trim()
+        }.getOrNull()?.takeIf { it.isNotEmpty() }
+    }
 
     /**
      * 启动采样（**幂等**）。
@@ -200,6 +229,7 @@ object ProcessResourceMonitor {
             }
             windowIndex++
             val memory = runCatching { readMemory() }.getOrNull()
+            val relatedProcesses = runCatching { sampleRelatedProcessCpu(nowNanos) }.getOrDefault(emptyList())
             val frame = FrameBudgetMeter.snapshot()
             val coreCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
             val threadCount = memory?.threadCount ?: previousThreadTicks?.size ?: 0
@@ -222,6 +252,7 @@ object ProcessResourceMonitor {
                     topThreads = topThreads,
                     memory = memory,
                     frame = frame,
+                    relatedProcesses = relatedProcesses,
                     gpu = runCatching { readGpuUsage() }.getOrNull(),
                     peakCpuPercentOfOneCore = peakCpuPercentOfOneCore,
                     peakTotalPssMb = peakTotalPssMb,
@@ -237,6 +268,71 @@ object ProcessResourceMonitor {
 
     /** 进程累计 CPU 节拍（`/proc/self/stat` 的 `utime + stime`）。 */
     private fun readProcessTicks(): Long? = readTicks(File("/proc/self/stat"))
+
+    /**
+     * 采样同一 UID 的**兄弟进程**（`:gpu`、Gecko 子进程、平台播放器等）的 CPU 占用。
+     *
+     * ## 为什么需要它
+     *
+     * 浏览器内核与播放器不在本进程里干活：网页布局 / 合成在 Gecko 子进程，视频帧上传在
+     * `:gpu`。只看本进程 CPU 会把"浏览器很卡"误判成"应用没在忙"。
+     *
+     * ## 做法
+     *
+     * 1. 扫 `/proc/<pid>`（只认数字目录），读 `/proc/<pid>/cmdline`；
+     * 2. 进程名（第一段）以本进程名 [processBaseName] 开头 ⇒ 是我们的兄弟进程；
+     * 3. 读它的 `utime+stime`，与上一次同键的值相减 ÷ 窗口时长 = 它这一秒占几个核。
+     *
+     * ## 已知限制
+     *
+     * - 只读到**同一 UID** 的进程；平台播放器若在别的 UID 里就看不到（那就只能看帧间隔）。
+     * - 进程刚起 / 刚死时该窗口的差值是 0，会被列表略过（不报假数）。
+     * - 每秒扫一次 `/proc`：在模拟器上实测约 1–2 ms，与本线程已有的 `/proc` 读取同量级。
+     *
+     * @param nowNanos 本次采样时刻
+     * @return 按占用降序的兄弟进程读数；没有兄弟进程时为空
+     */
+    private fun sampleRelatedProcessCpu(nowNanos: Long): List<RelatedProcessCpu> {
+        val baseName = processBaseName ?: return emptyList()
+        val currentTicks = LinkedHashMap<String, Long>()
+        val pidByName = LinkedHashMap<String, Int>()
+        File("/proc").listFiles()?.forEach { entry ->
+            val pid = entry.name.toIntOrNull() ?: return@forEach
+            val commandLine =
+                runCatching {
+                    File(entry, "cmdline").readBytes()
+                        .takeWhile { it != 0.toByte() }
+                        .toByteArray()
+                        .toString(Charsets.UTF_8)
+                }.getOrNull() ?: return@forEach
+            if (!commandLine.startsWith(baseName)) return@forEach
+            // 本进程已在 `RES: CPU` 那一行报过，这里只报兄弟进程（`:xxx`）
+            if (commandLine == baseName) return@forEach
+            val ticks = readTicks(File(entry, "stat")) ?: return@forEach
+            val key = "$commandLine#$pid"
+            currentTicks[key] = ticks
+            pidByName[key] = pid
+        }
+        val windowSeconds = if (previousRelatedNanos == 0L) 0.0 else (nowNanos - previousRelatedNanos) / 1_000_000_000.0
+        val tickSeconds = 1.0 / clockTicksPerSecond()
+        val readings =
+            if (windowSeconds <= 0.0) {
+                emptyList()
+            } else {
+                currentTicks.mapNotNull { (key, ticks) ->
+                    val before = previousRelatedTicks[key] ?: return@mapNotNull null
+                    val delta = (ticks - before).coerceAtLeast(0L)
+                    RelatedProcessCpu(
+                        name = key.substringBeforeLast('#'),
+                        pid = pidByName[key] ?: 0,
+                        cpuPercentOfOneCore = (delta * tickSeconds / windowSeconds * 100.0).toFloat(),
+                    )
+                }.sortedByDescending { it.cpuPercentOfOneCore }
+            }
+        previousRelatedTicks = currentTicks
+        previousRelatedNanos = nowNanos
+        return readings
+    }
 
     /** 每个线程的累计 CPU 节拍；线程名取 `/proc/self/task/<tid>/comm`（内核会截到 15 字符）。 */
     private fun readThreadTicks(): Map<Int, ThreadTicks> {
@@ -368,6 +464,19 @@ object ProcessResourceMonitor {
         val cpuPercentOfOneCore: Float,
     )
 
+    /**
+     * 同一 UID 的兄弟进程（`:gpu` / Gecko 子进程 / 播放器）的 CPU 占用。
+     *
+     * @param name 进程名（`/proc/<pid>/cmdline` 的第一段，形如 `com.spacetraveler:gpu`）
+     * @param pid 进程 id
+     * @param cpuPercentOfOneCore 100% = 一个核跑满（与本进程的口径一致，可直接相加）
+     */
+    data class RelatedProcessCpu(
+        val name: String,
+        val pid: Int,
+        val cpuPercentOfOneCore: Float,
+    )
+
     /** 一个采样窗口的内存读数（单位均为 MB；线程数无单位）。 */
     data class MemoryReading(
         val totalPssMb: Float,
@@ -396,6 +505,7 @@ object ProcessResourceMonitor {
      * @param topThreads 本窗口最热的线程（最多 [TOP_THREAD_COUNT] 条）
      * @param memory 窗口结束时的内存读数；读取失败时为 `null`
      * @param frame 帧统计；帧循环还没跑时为 `null`
+     * @param relatedProcesses 同一 UID 的兄弟进程 CPU（`:gpu` / Gecko 子进程）；没有时为空列表
      * @param gpu GPU 占用；没有厂商节点时为 `null`
      */
     data class ResourceSnapshot(
@@ -407,6 +517,7 @@ object ProcessResourceMonitor {
         val topThreads: List<ThreadCpuUse>,
         val memory: MemoryReading?,
         val frame: FrameBudgetMeter.FrameStats?,
+        val relatedProcesses: List<RelatedProcessCpu>,
         val gpu: GpuReading?,
         val peakCpuPercentOfOneCore: Float,
         val peakTotalPssMb: Float,
@@ -467,6 +578,19 @@ object ProcessResourceMonitor {
                     "RES: 热线程 " +
                         topThreads.joinToString(" ") {
                             String.format(Locale.US, "%s=%.1f%%", it.name, it.cpuPercentOfOneCore)
+                        }
+                }
+            lines +=
+                if (relatedProcesses.isEmpty()) {
+                    "RES: 兄弟进程=无（没有 :gpu / Gecko 子进程在跑）"
+                } else {
+                    String.format(
+                        Locale.US,
+                        "RES: 兄弟进程合=%.1f%% ",
+                        relatedProcesses.sumOf { it.cpuPercentOfOneCore.toDouble() }.toFloat(),
+                    ) +
+                        relatedProcesses.joinToString(" ") {
+                            String.format(Locale.US, "%s(pid %d)=%.1f%%", it.name, it.pid, it.cpuPercentOfOneCore)
                         }
                 }
             return lines.joinToString("\n")

@@ -574,6 +574,14 @@ import com.spacetraveler.debug.command.TabletAppTarget
 import com.spacetraveler.debug.command.TraceLogAction
 import com.spacetraveler.debug.command.describe
 import com.spacetraveler.debug.perf.ProcessResourceMonitor
+import com.spacetraveler.debug.perf.FrameBudgetMeter
+import com.spacetraveler.debug.perf.PerfModule
+import com.spacetraveler.debug.perf.PerfModuleSwitches
+import com.spacetraveler.debug.perf.PerfReport
+import com.spacetraveler.debug.perf.SectionMeter
+import com.spacetraveler.debug.command.DebugCommandParser
+import com.spacetraveler.debug.command.DebugCommandParseResult
+import com.spacetraveler.frame.FrameStage
 import com.spacetraveler.trace.FlightTrace
 import com.spacetraveler.trace.FlowStage
 import com.spacetraveler.trace.FlowWatchdog
@@ -4494,6 +4502,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         //  舷窗挖孔区一直停在"望远镜=1"，墙上留着一个洞）。
         ensureRoomOccluder()
         refreshPortholeApertures(reason = "布置变更")
+        // perf 模块闸（`perf module cockpit off`）：三件套不建件、不更新、不判定抓握。
+        // 房间遮挡体与挖孔**不在此闸内**（上一行已做）—— 它们属于舷窗，不属于驾驶台。
+        if (!PerfModuleSwitches.enabled(PerfModule.COCKPIT)) {
+            cockpitRig?.setVisible(false)
+            return
+        }
         if (cockpitRig == null && !cockpitLoading) ensureCockpit()
         val rig = cockpitRig ?: return
         // hud-4「驾驶组件」收起：网格已隐藏，判定 / 抓握也必须停手。
@@ -4763,6 +4777,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     private fun advanceTelescope() {
+        // perf 模块闸（`perf module telescope off`）：不装配 / 不推进装配
+        if (!PerfModuleSwitches.enabled(PerfModule.TELESCOPE)) return
         if (telescopeInstallation != null || telescopeLoading) return
         val content = this.content ?: return
         val surfaces = roomSurfaces ?: return
@@ -4872,6 +4888,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun advanceTelescopeView(deltaSeconds: Float) {
         // 一帧只画一个指向点：本函数的所有早退分支（没装 / 收起）都必须让支架屏光标算"没画"。
         telescopeCursorVisible = false
+        // perf 模块闸（`perf module telescope off`）：像面 / 支架屏 / 锁定都不推进
+        if (!PerfModuleSwitches.enabled(PerfModule.TELESCOPE)) return
         val rig = telescopeRig ?: return
         // hud-4「天文望远镜」收起：整机的网格已隐藏，但面板 / 像面 / 名字条每帧仍有自己的
         // 显隐规则（挂点、准星、锁定状态），不跳过它们就会看到"收起了但支架屏还在写"，
@@ -6811,6 +6829,49 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
+     * `perf module <key> on|off` 的执行：改模块开关，并在同一帧执行它登记的显隐指令。
+     *
+     * ## 为什么两件事要一起做
+     *
+     * 模块的"关"有两种成本：主线程的更新（由 [PerfModuleSwitches] 让宿主在切片里提前返回）
+     * 与 GPU / 渲染线程的绘制（靠既有显隐指令）。只做前者，报告里会看到"这个组件 0 ms
+     * 但帧率一点没变"；只做后者，主线程读数不降。两边同帧生效才是一次干净的控制变量。
+     *
+     * ## 为什么复用既有显隐指令
+     *
+     * `sky cloud off` / `sky air off` / `hud hide` / `nav anchor hide` 各自都有 A/B 判据与
+     * 单测，另写一条"整层不画"会变成第二套真相（见 `modular-decoupling.mdc`）。
+     *
+     * @param key 模块键；`all` = 全部打开
+     * @param enabled true = 打开
+     * @return 一行回执：开关状态 + 显隐指令的执行结果
+     */
+    private fun setPerfModuleLine(key: String, enabled: Boolean): String {
+        if (key == "all") {
+            PerfModuleSwitches.enableAll()
+            return "PERF-MOD: 全部模块已打开（${PerfModule.toggleable.size} 个可关模块）"
+        }
+        val module = PerfModule.ofKey(key)
+            ?: return "PERF-MOD: 没有这个组件模块「$key」"
+        if (!module.switchable) return "PERF-MOD: 「$key」不可关：${module.notSwitchableReason ?: "无可关路径"}"
+        PerfModuleSwitches.set(module, enabled)
+        val token = if (enabled) module.visualOnCommand else module.visualOffCommand
+        val visualResult =
+            if (token == null) {
+                "无显隐指令（只停主线程更新，绘制仍在）"
+            } else {
+                when (val parsed = DebugCommandParser.parse(token)) {
+                    // 显隐指令自己不会再产生 perf 指令（见 PerfModule 的登记表），不会递归
+                    is DebugCommandParseResult.Accepted -> executeDebugCommand(parsed.command)
+                    is DebugCommandParseResult.Rejected -> "显隐指令「$token」被拒绝：${parsed.reason}"
+                    else -> "显隐指令「$token」未执行"
+                }
+            }
+        val state = if (enabled) "开" else "关"
+        return "PERF-MOD: ${module.key}（${module.titleZh}）-> $state · 显隐：$visualResult"
+    }
+
+    /**
      * 执行一条指令（**只在帧循环线程**调用）。
      *
      * 分两级：**不依赖飞行会话**的（面板 / 平板可见性与导航）先处理，
@@ -7082,6 +7143,34 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             is DebugCommand.SetSystemLightDirection ->
                 setSystemLightDirectionLine(command.azimuthDegrees, command.elevationDegrees)
             DebugCommand.ResourceStatus -> ProcessResourceMonitor.describe()
+            DebugCommand.PerfSectionsOn -> {
+                SectionMeter.reset()
+                SectionMeter.enabled = true
+                "PERF: 逐组件统计已开（每帧记录全部 perfTrace 切片）。跑几秒后 `perf report`"
+            }
+            DebugCommand.PerfSectionsOff -> {
+                SectionMeter.enabled = false
+                val frames = SectionMeter.snapshot()?.frames ?: 0
+                "PERF: 逐组件统计已关（已累积 $frames 帧样本，仍可 `perf report`；清空用 `perf reset`）"
+            }
+            DebugCommand.PerfSectionsReset -> {
+                SectionMeter.reset()
+                "PERF: 逐组件样本已清空（换机位 / 换模块开关后重新量）"
+            }
+            DebugCommand.PerfSectionsReport ->
+                PerfReport.describeByModule(SectionMeter.snapshot(), FrameBudgetMeter.snapshot()?.averageBodyMs ?: 0f)
+            is DebugCommand.PerfSectionsReportRaw ->
+                PerfReport.describeSections(SectionMeter.snapshot(), command.limit)
+            DebugCommand.PerfModulesList -> PerfModuleSwitches.describe()
+            is DebugCommand.SetPerfModule -> setPerfModuleLine(command.key, command.enabled)
+            DebugCommand.PerfStageOrder ->
+                PerfReport.describeOrder(
+                    stageOrder = FrameStage.entries.map { it.tracingId },
+                    stageTitles = FrameStage.entries.map { it.titleZh },
+                    stageReasons = FrameStage.entries.map { it.why },
+                    snapshot = SectionMeter.snapshot(),
+                )
+            DebugCommand.PerfChildren -> ProcessResourceMonitor.describe()
             DebugCommand.SceneObjectsStatus -> sceneObjectsLine()
             is DebugCommand.SetSceneObjectLog ->
                 setSceneObjectLogLine(command.enabled, command.intervalSeconds)
@@ -13524,6 +13613,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @param state 本帧飞行状态（判断是否停稳）
      */
     private fun updateNavSphere(session: FlightSession, state: FlightState) {
+        // perf 模块闸（`perf module nav off`）：导航球不更新（显隐另由 `nav anchor hide` 负责）
+        if (!PerfModuleSwitches.enabled(PerfModule.NAV)) return
         val rig = navSphereRig ?: return
         val anchorPosition = navAnchorPositionM ?: defaultNavAnchorPosition(currentViewerPose())
         navAnchorPositionM = anchorPosition
@@ -13944,6 +14035,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @param deltaSeconds 距上一帧的秒数（阻尼用）
      */
     private fun updateHud(session: FlightSession, state: FlightState, deltaSeconds: Float) {
+        // perf 模块闸（`perf module hud off`）：读数 / 排版 / 光栅化 / 上传全部停手
+        if (!PerfModuleSwitches.enabled(PerfModule.HUD)) return
         // 先把后台建好的贴图换绑（每帧都跑，不受展开 / 隐藏影响：四屏各自开合后，
         // "收起时上传的贴图"只能在下一帧换绑，攒到展开那一刻就晚了）
         pumpHudUploads()
@@ -17120,7 +17213,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 挡不住它们后面的第二块重活）。稳态下这段判断的 elapsed 通常 < 30 ms，
         // 不会影响正常补层。
         val frameElapsedMs = (System.nanoTime() - frameStartNanos) / NANOS_PER_MILLISECOND
-        if (builtPortholes == 0 && frameElapsedMs < STARTUP_HEAVY_BUDGET_MS) {
+        if (builtPortholes == 0 && frameElapsedMs < STARTUP_HEAVY_BUDGET_MS &&
+            PerfModuleSwitches.enabled(PerfModule.SKY)
+        ) {
             perfTrace("ST/skyLayers") { space?.pumpSkyLayers() }
         }
         // 活跃度分级（ADR-0017）：按**注视方向**给每扇窗判 A/B/C 档，C 档关 Portal、换玻璃。
@@ -17271,13 +17366,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 必须排在 `advanceWarpSkyHandoff` 之后：那里在"窗口关了"时会 `clearVisible()`，
         // 停靠保持要在同一帧把它重新摆好，否则模型每帧被隐藏一次（表现为闪）。
         perfTrace("ST/structureDock") {
-            advanceStructureDock(deltaSeconds)
-            advanceStructureApproachGate(session)
+            // perf 模块闸（`perf module bodies off`）：停靠演出暂停（模型保持最后一帧）
+            if (PerfModuleSwitches.enabled(PerfModule.BODIES)) {
+                advanceStructureDock(deltaSeconds)
+                advanceStructureApproachGate(session)
+            }
         }
 
         // ---- 天球跟随（方案 §3）：星系内位移 → 银河带偏航 + 按桶重烘 ----
         // 排在交接之后：交接可能刚把剖面切成程序化档，跟随要在同一帧就能接手
-        perfTrace("ST/skyFollow") { advanceSkyFollow(session) }
+        // perf 模块闸（`perf module sky off`）：天球跟随不做（星空朝向冻结，其余照常）
+        perfTrace("ST/skyFollow") {
+            if (PerfModuleSwitches.enabled(PerfModule.SKY)) advanceSkyFollow(session)
+        }
 
         // ---- 跃迁疾驰档（R1–R4）：tier ≥ JUMP_SECTOR 的巡航段熄天球、拉光束、压色层 ----
         // 排在跟随之后：疾驰档一进来就要把跟随停掉，晚一帧就会多排一张没用的烘焙
@@ -17305,14 +17406,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // `skyRig.apply` 内部会先过一遍 `PortholeSpace.maintainSkyLayers()`（按 0.5 s 节流）
         // 再在姿态没变时提前返回，所以它是"多数帧很便宜、偶发帧很贵"的那一类，
         // 单独一个切片才能在 Perfetto 上把这两种帧分开。
-        perfTrace("ST/skyOrientation") { skyRig?.apply(state, shakeOffset) }
+        // perf 模块闸（`perf module sky off`）：不写天球朝向（姿态不变时本来也会早退，
+        // 关掉之后是"这一帧连比较都不做"）
+        perfTrace("ST/skyOrientation") {
+            if (PerfModuleSwitches.enabled(PerfModule.SKY)) skyRig?.apply(state, shakeOffset)
+        }
         // 星体的自转与日珥脉动：`skyRig.apply` 在姿态不变时会提前返回，
         // 所以动画必须走**独立入口**，否则"站着不动"时恒星就是一张静止的图。
         // 注意：本函数每帧被调，但真正写 ECS 已按 12 Hz 节流（`StarAnimationCadence`）。
         if (deltaSeconds > 0f) {
             perfTrace("ST/starAnimation") {
-                starAnimationSeconds += deltaSeconds
-                space?.updateStarAnimation(starAnimationSeconds, deltaSeconds)
+                // perf 模块闸（`perf module bodies off`）：恒星自转 / 日珥不推进
+                if (PerfModuleSwitches.enabled(PerfModule.BODIES)) {
+                    starAnimationSeconds += deltaSeconds
+                    space?.updateStarAnimation(starAnimationSeconds, deltaSeconds)
+                }
             }
         }
         // 星尘（P1）：一份 Stage 场按飞船位姿算宇宙反向相对运动；每窗只裁剪 + 烘网格。
@@ -17324,7 +17432,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // `StarDustRig.advance` 内自动检测 Δ / 窗位姿变化并标脏。
         if (deltaSeconds > 0f) {
             val dust = starDustRig
-            if (dust != null) {
+            // perf 模块闸（`perf module dust off`）：星尘不推进 / 不重烘 / 不换网格
+            if (dust != null && PerfModuleSwitches.enabled(PerfModule.DUST)) {
                 val anchor =
                     navAnchorPositionM ?: defaultNavAnchorPosition(currentViewerPose()).also {
                         navAnchorPositionM = it
@@ -17541,6 +17650,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     private fun advanceStarMap(session: FlightSession) {
+        // perf 模块闸（`perf module starmap off`）：全息星图不推进（射线 / 标记 / 拾取都停）
+        if (!PerfModuleSwitches.enabled(PerfModule.STAR_MAP)) return
         if (immersiveChartActive) {
             placeImmersiveAnchorIfNeeded()
             // 手柄射线（或 `hud pointer` 注入）直接交给沉浸星图：HUD 的指向点 / 点击要靠它
@@ -19838,14 +19949,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 ).also { arrivedBodies = it }
             }
         perfTrace("ST/cruiseSkyUpdate") {
-            space?.updateCruiseSkyBodies(
-                bodies = bodies,
-                centerRadiusAu = centerRadiusAu,
-                centerDistanceAu = liveDistance,
-                arrivalDistanceAu = arrivalAu,
-                system = system,
-                cruise = live,
-            )
+            // perf 模块闸（`perf module sky off`）：天体不再按本帧姿态重摆
+            if (PerfModuleSwitches.enabled(PerfModule.SKY)) {
+                space?.updateCruiseSkyBodies(
+                    bodies = bodies,
+                    centerRadiusAu = centerRadiusAu,
+                    centerDistanceAu = liveDistance,
+                    arrivalDistanceAu = arrivalAu,
+                    system = system,
+                    cruise = live,
+                )
+            }
         }
         // 天球这一帧已经按新姿态摆过 ⇒ 上一帧登记的 `face window` 对准现在可以实测了
         verifyPendingFaceAlignment()
@@ -19862,14 +19976,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 这种情况下窗框退回 `emissive` 兜底，比"被行星照亮"更符合直觉（KB：舱内亮度不随暗天体变化）。
         val hasStarCenter = system.centerKind == SystemCenterKind.STAR
         perfTrace("ST/cruiseLight") {
-            updateSystemLight(
-                system = system,
-                starStageDirection = if (hasStarCenter) starDir else null,
-                distanceAu = liveDistance,
-            )
+            if (PerfModuleSwitches.enabled(PerfModule.LIGHT)) {
+                updateSystemLight(
+                    system = system,
+                    starStageDirection = if (hasStarCenter) starDir else null,
+                    distanceAu = liveDistance,
+                )
+            }
         }
         perfTrace("ST/cruiseSurfaceBand") {
-            advanceSurfaceShellBand(bodies, live, system, deltaSeconds.toDouble())
+            // perf 模块闸（`perf module terrain off`）：地表带几何 / 纹理不再重建
+            if (PerfModuleSwitches.enabled(PerfModule.TERRAIN)) {
+                advanceSurfaceShellBand(bodies, live, system, deltaSeconds.toDouble())
+            }
         }
         // 窗外画面 + 船位探针（1 Hz）。放在带推进**之后**：读到的归属是这一帧真正生效的那一份，
         // 放在之前会打出"上一帧的归属 + 这一帧的船位"（差一帧就足以误判"带=关但窗面在画"）。

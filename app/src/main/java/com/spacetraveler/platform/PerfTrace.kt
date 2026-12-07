@@ -89,6 +89,21 @@ object FrameSectionRecorder {
             .sortedByDescending { it.value }
             .take(count)
             .joinToString("、") { "${"%.0f".format(it.value / 1_000_000f)}ms@${it.key}" }
+
+    /**
+     * 遍历**本帧**已登记的切片（不排序、不复制、不取走）。
+     *
+     * 给 `debug/perf/SectionMeter` 做逐组件常驻统计用：它每帧末尾把这里的
+     * (名字, 纳秒) 追加进各自的环形缓冲。用回调而不是返回 `Map`，是为了不在
+     * 每帧都复制一份 60 多项的映射（60 Hz 下那会是每秒 150 KB 级的垃圾）。
+     *
+     * 调用方**不要**在回调里修改本对象（会抛 `ConcurrentModificationException`）。
+     *
+     * @param block 每段回调一次：切片名与耗时（纳秒）
+     */
+    fun forEachSection(block: (sectionName: String, nanos: Long) -> Unit) {
+        for ((name, nanos) in nanosBySection) block(name, nanos)
+    }
 }
 
 /**

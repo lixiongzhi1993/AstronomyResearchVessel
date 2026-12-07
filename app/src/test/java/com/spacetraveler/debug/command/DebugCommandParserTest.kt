@@ -1200,8 +1200,10 @@ class DebugCommandParserTest {
             DebugCommandParseResult.Accepted(DebugCommand.ResourceStatus),
             DebugCommandParser.parse("resource status"),
         )
+        // `perf` 2026-12-07 起改指「逐组件切片统计」（`SectionMeter`），不再是 `res` 的别名：
+        // 资源读数（CPU / 内存）与帧内耗时分解是两件事，混用同一个词会让两组测量互相对不上。
         assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.ResourceStatus),
+            DebugCommandParseResult.Accepted(DebugCommand.PerfSectionsReport),
             DebugCommandParser.parse("perf"),
         )
         assertEquals(

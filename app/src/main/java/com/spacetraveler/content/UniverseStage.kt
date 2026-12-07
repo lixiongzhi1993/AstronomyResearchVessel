@@ -44,6 +44,7 @@ import com.spacetraveler.debug.DEBUG_TABLET_ATTACHMENT_PROBE
 import com.spacetraveler.debug.DEBUG_TERRAIN_BUDGET_PROBE
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.perf.FrameBudgetMeter
+import com.spacetraveler.debug.perf.SectionMeter
 import com.spacetraveler.debug.probe.cockpit.COCKPIT_OCCLUSION_PROBE_ATTACHED
 import com.spacetraveler.debug.probe.cockpit.COCKPIT_TRANSLATION_PROBE_ATTACHED
 import com.spacetraveler.debug.probe.cockpit.runCockpitOcclusionProbe
@@ -388,6 +389,8 @@ fun UniverseStage() {
                 val bodyNanos = System.nanoTime() - bodyStartNanos
                 // 帧统计常驻累积（`res` 指令的读数来源）：两次数组赋值，不影响帧预算
                 FrameBudgetMeter.record(intervalNanos, bodyNanos)
+                // 逐组件统计（`perf on` 时才真的记）：必须在本帧 reset 之前、且在本帧结束之后
+                SectionMeter.recordFrame()
                 lastPacingLogNanos = logSlowFrameIfNeeded(deltaSeconds, bodyNanos, lastPacingLogNanos)
             }
         }

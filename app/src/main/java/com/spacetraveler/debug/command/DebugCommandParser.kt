@@ -315,7 +315,8 @@ object DebugCommandParser {
             "render" -> parseRender(args)
             "virtual", "universe", "宇宙" -> parseVirtual(args)
             "light" -> parseLight(args)
-            "res", "resource", "resources", "perf" -> parseResource(args)
+            "res", "resource", "resources" -> parseResource(args)
+            "perf", "性能" -> parsePerf(args)
             "egress", "出舱" ->
                 rejectExtraArgs(verb, args)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.EgressToSurface)
@@ -524,6 +525,112 @@ object DebugCommandParser {
             )
         }
     }
+
+    /**
+     * `perf` 指令组：**逐组件**性能分析（开发人员 2026-12-07 要求）。
+     *
+     * | 指令 | 作用 |
+     * | --- | --- |
+     * | `perf` / `perf status` | 逐模块汇总（等价于 `perf report`） |
+     * | `perf on` / `perf off` | 开关逐组件统计 |
+     * | `perf reset` | 清空样本 |
+     * | `perf report [raw [条数]]` | 模块汇总 / 逐切片明细 |
+     * | `perf modules` | 模块开关状态 |
+     * | `perf module <key> <on\|off>` | 开关一个组件（`all on` = 全开） |
+     * | `perf order` | 帧内执行顺序 + 顺序依据 + 实测耗时 |
+     * | `perf children` | 兄弟进程 CPU（`:gpu` / Gecko 子进程） |
+     *
+     * 为什么无参数等价于 `report`：来查性能的人十个里有九个要的是"谁最贵"，
+     * 而不是开关状态；`res` 的"无参数=status"是同一约定。
+     *
+     * @param args `perf` 之后的参数
+     */
+    private fun parsePerf(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US) ?: return reportCommand()
+        val rest = args.drop(1)
+        return when (action) {
+            "status", "st", "report", "show" -> {
+                if (action == "report" && rest.firstOrNull()?.equals("raw", ignoreCase = true) == true) {
+                    val limit = rest.getOrNull(1)?.toIntOrNull() ?: DEFAULT_PERF_RAW_LIMIT
+                    if (limit !in 1..200) {
+                        return DebugCommandParseResult.Rejected("perf report raw 的条数要在 1..200")
+                    }
+                    if (rest.size > 2) return DebugCommandParseResult.Rejected("perf report raw 只接一个条数")
+                    DebugCommandParseResult.Accepted(DebugCommand.PerfSectionsReportRaw(limit))
+                } else {
+                    rejectExtraArgs("perf $action", rest) ?: reportCommand()
+                }
+            }
+            "on", "start" -> {
+                rejectExtraArgs("perf on", rest) ?: DebugCommandParseResult.Accepted(DebugCommand.PerfSectionsOn)
+            }
+            "off", "stop" -> {
+                rejectExtraArgs("perf off", rest) ?: DebugCommandParseResult.Accepted(DebugCommand.PerfSectionsOff)
+            }
+            "reset", "clear" -> {
+                rejectExtraArgs("perf reset", rest) ?: DebugCommandParseResult.Accepted(DebugCommand.PerfSectionsReset)
+            }
+            "modules", "mods" -> {
+                rejectExtraArgs("perf modules", rest) ?: DebugCommandParseResult.Accepted(DebugCommand.PerfModulesList)
+            }
+            "module", "mod" -> parsePerfModule(rest)
+            "order", "seq" -> {
+                rejectExtraArgs("perf order", rest) ?: DebugCommandParseResult.Accepted(DebugCommand.PerfStageOrder)
+            }
+            "children", "procs", "processes" -> {
+                rejectExtraArgs("perf children", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.PerfChildren)
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "不认识的 perf 子指令「$action」" +
+                    "（支持 on / off / reset / report [raw n] / modules / module <键> <on|off> / order / children）",
+            )
+        }
+    }
+
+    /** `perf` 无参数 / `perf report`：逐模块汇总。 */
+    private fun reportCommand(): DebugCommandParseResult =
+        DebugCommandParseResult.Accepted(DebugCommand.PerfSectionsReport)
+
+    /**
+     * `perf module <key> <on|off>`；`perf module all on` 一次全开。
+     *
+     * 键不在表里时**在解析层就拒绝**（带可用键列表）：发错一个字母应该立刻看到 `error:`，
+     * 而不是"看起来执行成功了但什么也没关"，那样两组测量会拿同一份全开数据互相比较。
+     */
+    private fun parsePerfModule(args: List<String>): DebugCommandParseResult {
+        val key = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("用法：perf module <键> <on|off>（`perf modules` 看键）")
+        val state = args.getOrNull(1)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("perf module $key 后面要跟 on 或 off")
+        if (args.size > 2) return DebugCommandParseResult.Rejected("perf module 只接 <键> <on|off>")
+        val enabled =
+            when (state) {
+                "on", "show", "开" -> true
+                "off", "hide", "关" -> false
+                else -> return DebugCommandParseResult.Rejected("perf module 的状态只接 on / off")
+            }
+        if (key == "all") {
+            if (!enabled) {
+                return DebugCommandParseResult.Rejected("`all` 只能用来全开（一次性关掉全部组件没有测量意义）")
+            }
+            return DebugCommandParseResult.Accepted(DebugCommand.SetPerfModule("all", true))
+        }
+        val module = com.spacetraveler.debug.perf.PerfModule.ofKey(key)
+            ?: return DebugCommandParseResult.Rejected(
+                "没有这个组件模块「$key」；可用：" +
+                    com.spacetraveler.debug.perf.PerfModule.toggleable.joinToString("/") { it.key },
+            )
+        if (!module.switchable) {
+            return DebugCommandParseResult.Rejected(
+                "「$key」不可关：${module.notSwitchableReason ?: "没有可关的每帧路径"}",
+            )
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.SetPerfModule(module.key, enabled))
+    }
+
+    /** `perf report raw` 的默认条数：够看完全部主阶段，又不至于一次刷几百行。 */
+    private val DEFAULT_PERF_RAW_LIMIT = 40
 
     /**
      * `virtual` / `virtual on|off`：拨「开启虚拟天体」（调试用），无参数 = 打一行读数。

@@ -2140,6 +2140,51 @@ object ApplyProceduralSkyProbe : DebugCommand
     /** 清空资源监视器的峰值与帧统计（`res reset`），从零开始统计一段新的负载。 */
     data object ResetResourcePeaks : DebugCommand
 
+    // ─────────────────── 逐组件性能分析（`perf` 指令组，2026-12-07）───────────────────
+
+    /**
+     * 打开逐组件耗时统计（`perf on`）：此后每帧把每个 `perfTrace` 切片记进
+     * [com.spacetraveler.debug.perf.SectionMeter]。
+     *
+     * 为什么必须是显式开关：它每帧多几十次数组写入（约 2–3 µs），
+     * 而**报告的可比性**要求"开统计"这件事本身在两组测量里保持一致。
+     */
+    data object PerfSectionsOn : DebugCommand
+
+    /** 关掉逐组件耗时统计（`perf off`）；已累积的样本保留，直到 [PerfSectionsReset]。 */
+    data object PerfSectionsOff : DebugCommand
+
+    /** 清空逐组件样本（`perf reset`）：换机位 / 换模块开关后重新开始。 */
+    data object PerfSectionsReset : DebugCommand
+
+    /** 逐模块汇总（`perf report`）。 */
+    data object PerfSectionsReport : DebugCommand
+
+    /** 逐切片明细（`perf report raw [条数]`）。 */
+    data class PerfSectionsReportRaw(val limit: Int) : DebugCommand
+
+    /** 列出模块开关状态（`perf modules`）。 */
+    data object PerfModulesList : DebugCommand
+
+    /**
+     * 打开 / 关掉一个组件模块（`perf module <key> on|off`）。
+     *
+     * @param key 模块键（见 `PerfModule`）；`all` 表示全部打开
+     * @param enabled true = 打开
+     */
+    data class SetPerfModule(val key: String, val enabled: Boolean) : DebugCommand
+
+    /**
+     * 帧内执行顺序表（`perf order`）：声明顺序 + 实测均摊/帧 + 所属模块 + 顺序依据。
+     *
+     * 回答"哪些必须顺序执行、哪些可以并行"——依据是 `FrameStage` 里写明的因果，
+     * 不是今天的耗时。
+     */
+    data object PerfStageOrder : DebugCommand
+
+    /** 兄弟进程 CPU 读数（`perf children`）：`:gpu` / Gecko 子进程吃多少。 */
+    data object PerfChildren : DebugCommand
+
     /**
      * 把**红移 / 蓝移水幕**相对船头翻 180°（`shear curtain flip|normal`，**调试用**）。
      *
@@ -3232,6 +3277,15 @@ fun DebugCommand.describe(): String =
             }
         DebugCommand.ResourceStatus -> "res"
         DebugCommand.ResetResourcePeaks -> "res reset"
+        DebugCommand.PerfSectionsOn -> "perf on"
+        DebugCommand.PerfSectionsOff -> "perf off"
+        DebugCommand.PerfSectionsReset -> "perf reset"
+        DebugCommand.PerfSectionsReport -> "perf report"
+        is DebugCommand.PerfSectionsReportRaw -> "perf report raw $limit"
+        DebugCommand.PerfModulesList -> "perf modules"
+        is DebugCommand.SetPerfModule -> "perf module $key ${if (enabled) "on" else "off"}"
+        DebugCommand.PerfStageOrder -> "perf order"
+        DebugCommand.PerfChildren -> "perf children"
         DebugCommand.EgressToSurface -> "egress 出舱"
         DebugCommand.BoardShip -> "board 回舱"
         DebugCommand.DoorStatus -> "door 门读数"
