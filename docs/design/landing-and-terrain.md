@@ -61,7 +61,7 @@
 | 事实 | 位置 | 对"真实大小"的影响 |
 | --- | --- | --- |
 | 窗外一切挂在一个球半径 **10 m** 的壳上 | `universe/PortholeSpec.kt`（`PORTHOLE_SKY_RADIUS_M = 10f`） | 任何 >10 m 的地形都在背景壳之外，被不透明的银河带球整层挡住 |
-| 天体是朝向球心的四边形，半角上限 **12°** | `universe/BodyImpostorMesh.kt`、`SystemSkyLayout.MAX_HALF_ANGLE_DEG` | 12° 之外无法表达；贴片在 60° 时不可能"像球" |
+| 天体是朝向球心的四边形，半角上限 **12°** | `universe/adapter/BodyImpostorMesh.kt`、`SystemSkyLayout.MAX_HALF_ANGLE_DEG` | 12° 之外无法表达；贴片在 60° 时不可能"像球" |
 | 天体只有「方向 + 半角 + 颜色」 | `universe/SkyBody.kt` | 没有半径、没有相位、没有可降落面 |
 | 飞船位置是 `float` 累加 `positionMeters` | `flight/FlightState.kt` | 地表飞行需要另一套位置模型（§4），不能复用 |
 | **没有 `CameraComponent`、没有雾、没有后期** | `universe-visuals.md` §1.1（aar 全量类名核对） | 地平线只能靠几何 + 顶点色；不能靠 fog 糊 |
@@ -572,7 +572,7 @@ d' = d · |dem| / (|dem| + |d|)        // |d'| < |dem| 严格成立 ⇒ sign(dem
 | 面 | 实现 | 取值 | 消费者 |
 | --- | --- | --- | --- |
 | 地形面 | `TerrainHeightField.heightM` | 真实高程，水下为负 | 画色、水色深度、地平线阴影烘焙、LOD 诊断、几何（**整块在水下时例外**：GPU 片元路径把几何压到海面，见本节末） |
-| 接触面 | `TerrainHeightField.contactHeightM` | `hasLiquidWater && h < 0 ⇒ 0.0`，否则同 `heightM` | 碰撞扫掠 / 刷回、飞行 100 m 与降落 5 m 地板、`surface where` 离地、降落判定与全息盘、自动下降、T3 锚点与视距 |
+| 接触面 | `TerrainHeightField.contactHeightM` | `hasLiquidWater && h < 0 ⇒ 0.0`，否则同 `heightM` | 碰撞扫掠 / 刷回、飞行 100 m 与降落 5 m 地板、`surface where` 离地、降落判定与托盘六边形、自动下降、T3 锚点与视距 |
 
 `hasLiquidWater` 只从 `BodyScale.climate` 取一次（`TerrainHeightField.forBody`），
 与 T3 片元的 `hasLiquidWater` 端口、`BakedHorizonShadowSource` 的海床钳制同源。
@@ -1086,7 +1086,7 @@ cap(h) = 50 m/s + (30 km/s − 50 m/s) · (h / (1.15 · H_h))^1.5      h ≤ 1.1
   不会出现"退了巡航却还全速"的空档；
 - 这条是**硬边界**，先于逃逸锥：大气层里没有"背对天体就能巡航"这一说。
 
-#### 7.4.3 「降落」按钮 · 全息地形盘 · 自动下降
+#### 7.4.3 「降落」按钮 · 托盘地形六边形 · 自动下降
 
 | 环节 | 现行参数 | 位置 |
 | --- | --- | --- |
@@ -1095,9 +1095,9 @@ cap(h) = 50 m/s + (30 km/s − 50 m/s) · (h / (1.15 · H_h))^1.5      h ≤ 1.1
 | 倾角门槛 | ≤ **30°**（拟合平面与当地水平面） | 同上 |
 | 平整度门槛 | 最大残差 ≤ **3.0 m** | 同上 |
 | 高度门槛 | ≤ **200 m** | 同上 |
-| 盘面显示半径 | 座舱里 **7.5 cm**（真实 4.02 m 与它无关：横向归一化，纵向按最大起伏归一化到 14%） | `landing/LandingDiskGeometry` |
-| 盘面配色 | 绿 = 可降落 / 红 = 太陡或太崎岖（颜色在材质基色上，不重建网格） | `landing/adapter/LandingHologram` |
-| 盘面位置 | 悬空 `(0, 1.25, −0.62)` m、法线指向眼睛（后续换到单独建模的操作台上） | 同上 |
+| 盘面显示半径 | 中央仪表台左托盘 **7.4 cm**（真实 4.02 m 与它无关：横向归一化，纵向按最大起伏归一化到 14%） | `landing/LandingDiskGeometry` · `cockpit/CockpitTerrainHex` |
+| 盘面配色 | 绿 = 可降落 / 红 = 太陡或太崎岖（颜色在材质基色上，不重建网格） | `cockpit/adapter/CockpitConsoleTrays` |
+| 盘面位置 | 左托盘面上 `20 mm`（沿盘面法线抬升，见 `TRAY_DISPLAY_LIFT_M`）；**不再有凌空盘**（2026-12-03 删除） | `cockpit/CockpitLayout` |
 | 下降剖面 | `v(h) = max(h / 5, 1 m/s)`（`ReactionSpeedLaw`）：200 m 时 40 m/s、5 m 时 1 m/s，200→5 m 约 **25 s**（旧式 `2 + 18·(h/200)` 已作废） | `landing/ReactionSpeedLaw` · `landing/LandingDescent` |
 | 评估刷新 | 5 Hz（200 ms） | `PortholeEditorHost.LANDING_ASSESS_INTERVAL_NANOS` |
 | 触地 | 5 m 悬停 + `LandingHold` 锁存；起飞 = 背对天体 + 杆位 ≥ 0.60 | `surface/LandingHold` |
@@ -1122,7 +1122,7 @@ cap(h) = 50 m/s + (30 km/s − 50 m/s) · (h / (1.15 · H_h))^1.5      h ≤ 1.1
 | 四段状态机 | `LEVEL`（200 m 停降调平）→ `SCAN`（慢速水平飞找点）→ `FINAL_DESCENT`（垂直下降）→ `DOCKED`（5 m 锁死） | 不再"正下方不合格就无解"，可以横向找一块平地 |
 | 下降速度 | `v = max(h / 5, 1.0 m/s)`（`h` = 到**接触面**的距离）⇒ 200 m 时 40 m/s、5 m 时 1 m/s；200→5 m 约 **25 s** | 恒定速度下"还有 5 s"；严格 `h/5` 是 5 s 时间常数，末段必须有下限否则永远到不了 |
 | 起飞速度 | 同一条律，`h` = 到 **100 m 目标高度**的剩余距离 ⇒ 5→100 m 约 **19.7 s**（95→5 m 指数段 14.7 s + 末段 5.0 s） | 起降两个方向共用一套速度律，观感对称 |
-| 扫描判读 | 直接用座舱里的**全息地形盘**（§7.4.3），不新做 UI | 玩家看到的绿/红就是自动驾驶用的判据 |
+| 扫描判读 | 直接用座舱里**中央仪表台左托盘的地形六边形**（§7.4.3），不新做 UI | 玩家看到的绿/红就是自动驾驶用的判据 |
 | 停靠锁死 | **位姿锁定**：位置钉在 5 m、姿态保持落地那一刻的贴地姿态，转向 / 加减速 / 跃迁全部禁止 | "停住"是真的停住（位置与姿态都停） |
 | 末段姿态贴地 | 降到 5 m 时，船体姿态**与当地地面水平倾角贴合**（取 `LandingSite` 拟合平面的法线），不再固定为"当地水平面" | 在斜坡上停靠时船看起来是"落在坡上"，不是"悬在水平面上" |
 | 起飞 | 「降落」按钮变「起飞」，点击后自动升到 **100 m**（= `FLIGHT` 地板）再交回自动控制；升空速率与下降同律，约 **20 s**。**100 m 是起飞流程的最后一步，不是航线动作**：航线最后一个航点是「降落」就停在 5 m；航线航点的动作若是「无动作（路过）」则从不停靠 | 不需要玩家"背对天体 + 推杆"才能走；也不会出现"玩家没按任何键船自己飞起来" |

@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.LoadTimeEstimator
 import com.spacetraveler.warp.LegLoadStage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

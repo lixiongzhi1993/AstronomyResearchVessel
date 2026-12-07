@@ -38,30 +38,13 @@ sealed interface HudDeckHit {
      */
     data class Panel(val slot: HudPanelSlot, val point: HudPanelPoint) : HudDeckHit
 
-    /** 落在中央那颗球上（整组旋转的把手）。 */
+    /**
+     * 落在中央那颗球上（整组旋转的把手）。
+     *
+     * 2026-12-03 起球只在**手动朝向**模式下可交互（自动朝向时隐藏），
+     * 由调用方决定要不要把球的姿态传进来 —— 见 [hudDeckPickVisible] 的 `hubPose`。
+     */
     data object Hub : HudDeckHit
-
-    /**
-     * 落在**收起态的中央图标**上（面板收起后只剩它）。
-     *
-     * 图标与球共用同一个位置，但语义完全不同：球是"拖动整组"的把手（只在展开态出现），
-     * 图标是"重新展开"的入口（只在收起态出现）。所以它们是两个命中值，
-     * 点击 / 停留的判定不需要再额外传一个 `pointingAtIcon` 布尔量 ——
-     * 那个布尔量曾经让"手柄射线指着图标"在收起态被整体忽略（BUG-0021）。
-     */
-    data object Icon : HudDeckHit
-
-    /**
-     * 落在**收起态**下"某块面板本该在的位置"上。
-     *
-     * 收起后面板整块没入外侧竖线，那块空处仍然是一个可用的入口：玩家把视线（或手柄）
-     * 移回那里，竖线先亮、面板再滑出来（用户 2026-11-04 要求："视线移向虚拟面板区域时"）。
-     * 所以它必须与 [Icon] 一样是**第一等命中值**，而不是再给点击判定传一个布尔参数 ——
-     * BUG-0021 的根因就是"指没指着"被写了两份。
-     *
-     * @param slot 落在哪个槽位的空处（日志判读用；不参与点击语义）
-     */
-    data class CollapsedPanel(val slot: HudPanelSlot) : HudDeckHit
 }
 
 /**
@@ -122,6 +105,7 @@ fun hudDeckPick(
     deckAzimuthDegrees: Float,
     anchorM: Vec3 = pointer.originM,
     elevationOffsetDegrees: Float = 0f,
+    hubInteractive: Boolean = true,
 ): HudDeckHit? {
     // 只有"没有画面可参考"的调用方（单测 / 调试注入 / 收起态的空位判定）才走这条：
     // 它按**目标姿态**现算，等价于"面板已经飞到该在的位置"。产品链路必须走
@@ -136,7 +120,7 @@ fun hudDeckPick(
         }
     return hudDeckPickVisible(
         pointer = pointer,
-        hubPose = hudDeckHubPose(anchorM, azimuthDegrees = deckAzimuthDegrees),
+        hubPose = if (hubInteractive) hudDeckHubPose(anchorM, azimuthDegrees = deckAzimuthDegrees) else null,
         panels = panels,
     )
 }
@@ -155,22 +139,25 @@ fun hudDeckPick(
  * 实现上它**不做任何几何推导**，只做"射线 × 已知四边形"——少一份推导就少一处漂移。
  *
  * @param pointer 指向（注视 / 手柄 / 调试注入）
- * @param hubPose 中央球**阻尼后**姿态（抓球判定的把手）
+ * @param hubPose 中央球**阻尼后**姿态（抓球判定的把手）；`null` = 球本帧不可交互
+ *   （自动朝向模式隐藏它），此时永不返回 [HudDeckHit.Hub]
  * @param panels 本帧实际可见的面板（缺项 = 这一帧不参与命中，例如宽度为 0）
  * @return 命中目标；都没打中返回 `null`
  */
 fun hudDeckPickVisible(
     pointer: HudPointer,
-    hubPose: HudPanelPose,
+    hubPose: HudPanelPose?,
     panels: Map<HudPanelSlot, HudDeckVisiblePanel>,
 ): HudDeckHit? {
     val direction = pointer.direction.normalized()
     if (direction == Vec3.ZERO) return null
-    val toHub = (hubPose.centerM - pointer.originM).normalized()
-    if (toHub != Vec3.ZERO) {
-        val cosine = Vec3.dot(toHub, direction).coerceIn(-1f, 1f)
-        val degrees = Math.toDegrees(acos(cosine.toDouble())).toFloat()
-        if (degrees <= HudDeckSpec.HUB_HIT_TOLERANCE_DEGREES) return HudDeckHit.Hub
+    if (hubPose != null) {
+        val toHub = (hubPose.centerM - pointer.originM).normalized()
+        if (toHub != Vec3.ZERO) {
+            val cosine = Vec3.dot(toHub, direction).coerceIn(-1f, 1f)
+            val degrees = Math.toDegrees(acos(cosine.toDouble())).toFloat()
+            if (degrees <= HudDeckSpec.HUB_HIT_TOLERANCE_DEGREES) return HudDeckHit.Hub
+        }
     }
     val viewer = HudViewerPose(eyeM = pointer.originM, forward = direction)
     // 按枚举顺序而不是 Map 顺序：命中结果必须与面板枚举顺序一致（既有单测依赖它）
@@ -183,39 +170,6 @@ fun hudDeckPickVisible(
         return HudDeckHit.Panel(slot = slot, point = point)
     }
     return null
-}
-
-/**
- * 一条指向是否落在**收起态的中央图标**上。
- *
- * ## 为什么按角度判，不按四边形求交
- *
- * 图标只有 3°，而头动 / 手柄抖动的落点误差就有 1–2°：按四边形精确判定会让
- * "差一点就点不中"。所以判据是"指向方向与图标方向的夹角 ≤ 容差"，
- * 与图标贴图尺寸、四边形大小都无关（换贴图不会悄悄改手感）。
- *
- * ## 为什么输入是 [HudPointer] 而不是观察者位姿
- *
- * 收起态以前只认**注视**（`hudCollapsedIconGazeHit(pose, viewer)`），于是右手柄射线
- * 指着图标也打不开面板（BUG-0021）。图标是收起态**唯一**的入口，必须与展开态一样
- * 接受"任何一条指向"——注视与手柄共用这个函数。
- *
- * @param iconPose 图标姿态（图标贴在中央球的位置，见 `HudDeckSpec` 的 HUB_* 常量）
- * @param pointer 指向（注视 / 手柄 / 调试注入）
- * @param toleranceDegrees 允许的夹角（度）；默认 [HudPanelSpec.ICON_GAZE_TOLERANCE_DEGREES]
- * @return `true` = 这条指向正对着图标
- */
-fun hudCollapsedIconHit(
-    iconPose: HudPanelPose,
-    pointer: HudPointer,
-    toleranceDegrees: Float = HudPanelSpec.ICON_GAZE_TOLERANCE_DEGREES,
-): Boolean {
-    val direction = pointer.direction.normalized()
-    val toIcon = (iconPose.centerM - pointer.originM).normalized()
-    if (direction == Vec3.ZERO || toIcon == Vec3.ZERO) return false
-    val cosine = Vec3.dot(toIcon, direction).coerceIn(-1f, 1f)
-    val angleDegrees = Math.toDegrees(acos(cosine.toDouble())).toFloat()
-    return angleDegrees <= toleranceDegrees
 }
 
 /**
@@ -257,7 +211,22 @@ fun hudPointerAzimuthDegrees(pointer: HudPointer): Float {
 fun hudPointerElevationDegrees(pointer: HudPointer): Float {
     val direction = pointer.direction.normalized()
     if (direction == Vec3.ZERO) return 0f
-    return Math.toDegrees(kotlin.math.asin(direction.y.toDouble())).toFloat()
+    return elevationDegreesOfUnitY(direction.y)
+}
+
+/**
+ * 单位向量 `y` 分量 → 仰角（度）。**必须夹到 `[-1, 1]`**。
+ *
+ * 数学上 `|y| ≤ 1` 恒成立，但 `y` 往往来自四元数旋转 / 归一化的浮点结果，
+ * 一旦出现 `1 + 1e-7` 这类值，`asin` 直接返回 `NaN`，而 `NaN` 会顺着仰角
+ * 流进面板命中、读数与光标高程（本文件相邻的方位计算已经夹了 `cosine`，口径要对齐）。
+ *
+ * @param unitY 已归一化方向的 Y 分量（允许因浮点误差略超出 ±1）
+ * @return 仰角（度，`[-90, 90]`）；输入 `NaN` 时返回 0
+ */
+internal fun elevationDegreesOfUnitY(unitY: Float): Float {
+    if (!unitY.isFinite()) return 0f
+    return Math.toDegrees(kotlin.math.asin(unitY.toDouble().coerceIn(-1.0, 1.0))).toFloat()
 }
 
 /**
@@ -274,9 +243,6 @@ fun hudPointerElevationDegrees(pointer: HudPointer): Float {
  */
 sealed interface HudDeckClick {
 
-    /** 收起态点到中央图标：展开整组。 */
-    data object Expand : HudDeckClick
-
     /**
      * 立即锁定该 id 的目标（跳过 0.6 s 停留）。
      *
@@ -291,23 +257,17 @@ sealed interface HudDeckClick {
 /**
  * 判定一次点击的语义。
  *
- * @param expanded 整组当前是否展开
+ * 2026-12-03 起没有"收起态"这个全局状态了（四屏各自按视线开合），
+ * 所以这里只剩一件事：**指着可锁定的行 + 扣扳机 = 立刻锁定**。
+ *
  * @param hit 本帧的指向命中
  * @param lockTargetId 本帧落点所在行的可锁定目标 id；`null` = 不是可锁定行
  * @return 该执行的点击动作
  */
 fun hudDeckClickAction(
-    expanded: Boolean,
     hit: HudDeckHit?,
     lockTargetId: String?,
 ): HudDeckClick {
-    if (!expanded) {
-        // 收起态的入口有两个命中值：中央图标、以及某块面板"本该在"的空处（那条竖线的位置）。
-        // 不再接受额外的布尔参数：传参式写法必须由调用方自己算"有没有指着图标"，收起态
-        // 一旦忘了读手柄射线就会变成"怎么点都打不开"（BUG-0021）。
-        val expands = hit == HudDeckHit.Icon || hit is HudDeckHit.CollapsedPanel
-        return if (expands) HudDeckClick.Expand else HudDeckClick.Nothing
-    }
     if (hit is HudDeckHit.Panel && lockTargetId != null) {
         return HudDeckClick.LockTarget(lockTargetId)
     }
@@ -518,100 +478,6 @@ class HudDeckHubGrab(
 }
 
 /**
- * "视线离开面板 N 秒自动收起"的计时器（用户 2026-11-03 拍板：带回滞）。
- *
- * ## 回滞体现在哪
- *
- * 1. **不是一离开就收**：要连续不在任何面板上满 [leaveSeconds]（默认 3 s）才收 ——
- *    玩家低头看油门、抬眼扫一眼窗外都会回到面板，这类短暂离开不该引起闪动。
- * 2. **一旦收起就不再计时**：收起后该槽位退出计时表，不会反复触发回调；
- *    重新展开由"注视图标 0.4 s"负责（与旧单面板同一条链路）。
- *
- * ## 谁能免疫
- *
- * 正在被拖的球（[HudDeckHubGrab.grabbed]）与正在计时的行星行停留都不该被打断，
- * 所以调用方在抓住球时**不要**调 `update`（见组合根）。
- *
- * 线程：只在帧循环里调。
- *
- * @param leaveSeconds 连续不在面板上的时长（秒），超过即收起
- */
-class HudDeckAutoCollapse(
-    private val leaveSeconds: Double = DEFAULT_LEAVE_SECONDS,
-) {
-
-    /** 每个槽位"最后一次被指着"的时刻（秒）。表里没有 = 不在计时。 */
-    private val lastSeenSeconds = HashMap<HudPanelSlot, Double>()
-
-    /**
-     * 推进一次。
-     *
-     * @param lookedAt 本帧被指着的槽位；`null` = 没指着任何面板
-     * @param nowSeconds 单调时钟（秒）
-     * @return 本帧应当收起的槽位（通常 0 或 1 个，最大 4 个）
-     */
-    fun update(lookedAt: HudPanelSlot?, nowSeconds: Double): List<HudPanelSlot> {
-        if (lookedAt != null) lastSeenSeconds[lookedAt] = nowSeconds
-        if (lastSeenSeconds.isEmpty()) return emptyList()
-        var due: MutableList<HudPanelSlot>? = null
-        for ((slot, seen) in lastSeenSeconds) {
-            if (nowSeconds - seen >= leaveSeconds) {
-                val list = due ?: mutableListOf<HudPanelSlot>().also { due = it }
-                list.add(slot)
-            }
-        }
-        val expired = due ?: return emptyList()
-        for (slot in expired) lastSeenSeconds.remove(slot)
-        return expired
-    }
-
-    /**
-     * 开始计时：把**四个槽位全部**标成"刚被看过"。
-     *
-     * 必须在"面板变成展开态"的那一刻调一次（首次创建 / 展开 / `hud show`）。
-     * 只 [markSeen] 单个槽位**不足以**启动自动收起：到期判据是"表里每一块都超时"，
-     * 表里只有被指过的那几块时，"四块全超时"永远凑不齐 —— 自动收起再也不会发生。
-     *
-     * @param nowSeconds 单调时钟（秒）
-     */
-    fun begin(nowSeconds: Double) {
-        for (slot in HudPanelSlot.entries) lastSeenSeconds[slot] = nowSeconds
-    }
-
-    /**
-     * 把某个槽位标记为"刚看过"（展开的那一刻调一次）。
-     *
-     * 不调的话，刚展开的面板会因为"表里没有它"而在下一帧被判超时（或者压根不参与计时）。
-     *
-     * @param slot 槽位
-     * @param nowSeconds 单调时钟（秒）
-     */
-    fun markSeen(slot: HudPanelSlot, nowSeconds: Double) {
-        lastSeenSeconds[slot] = nowSeconds
-    }
-
-    /** 停止给某个槽位计时（收起 / 隐藏时调）。 */
-    fun forget(slot: HudPanelSlot) {
-        lastSeenSeconds.remove(slot)
-    }
-
-    /** 全部清空（换场景 / 整组隐藏时调）。 */
-    fun reset() {
-        lastSeenSeconds.clear()
-    }
-
-    /**
-     * 某个槽位已经多久没被指着（秒）。
-     *
-     * @param slot 槽位
-     * @param nowSeconds 当前时刻
-     * @return 未在计时返回 `null`（日志判读用）
-     */
-    fun idleSecondsOf(slot: HudPanelSlot, nowSeconds: Double): Double? =
-        lastSeenSeconds[slot]?.let { nowSeconds - it }
-}
-
-/**
  * 「指着同一个可锁定目标满 N 秒才锁定」的计时器（按**目标 id** 记，不按行号）。
  *
  * ## 为什么按 id 而不是按行号
@@ -673,60 +539,6 @@ class HudLockDwell(private val requiredSeconds: Double = DEFAULT_LOCK_SECONDS) {
     }
 }
 
-/**
- * 「一直指着同一个固定目标满 N 秒才触发」的计时器（收起图标的"注视图标 0.4 s 展开"用它）。
- *
- * 只有一个目标，所以不需要 key：`holding = false` 就清零重计。
- *
- * 线程：只在帧循环里调。
- *
- * @param requiredSeconds 触发所需的连续时长（秒）
- */
-class HudHoldDwell(private val requiredSeconds: Double = DEFAULT_HOLD_SECONDS) {
-
-    /** 开始一直指着的时刻；`null` = 当前没指着。 */
-    private var holdingSinceSeconds: Double? = null
-
-    /** 本次"一直指着"是否已经触发过（避免每帧都返回 `true`）。 */
-    private var fired = false
-
-    /**
-     * 推进一次。
-     *
-     * @param holding 本帧是否指着目标
-     * @param nowSeconds 单调时钟（秒）
-     * @return 本次**刚好**达到时长的那个瞬间返回 `true`
-     */
-    fun update(holding: Boolean, nowSeconds: Double): Boolean {
-        if (!holding) {
-            holdingSinceSeconds = null
-            fired = false
-            return false
-        }
-        val since = holdingSinceSeconds
-        if (since == null) {
-            holdingSinceSeconds = nowSeconds
-            fired = false
-            return false
-        }
-        if (fired) return false
-        if (nowSeconds - since >= requiredSeconds) {
-            fired = true
-            return true
-        }
-        return false
-    }
-
-    /** 复位（展开 / 换场景时调）。 */
-    fun reset() {
-        holdingSinceSeconds = null
-        fired = false
-    }
-}
-
-/** 指着收起图标多久算"要展开"（秒）。0.4 s 足够区分"扫过"与"要看"。 */
-private const val DEFAULT_HOLD_SECONDS = 0.4
-
 /** 指着同一行多久算锁定（秒）。0.6 s 与旧单面板的行停留一致。 */
 private const val DEFAULT_LOCK_SECONDS = 0.6
 
@@ -735,6 +547,3 @@ private const val DEFAULT_GRAB_SECONDS = 0.30
 
 /** 抓住后指着面板多久算放开（秒）。0.20 s 足够区分"扫过"与"停下来看"。 */
 private const val DEFAULT_RELEASE_SECONDS = 0.20
-
-/** 视线离开面板多久自动收起（秒）。3 s ≈ "低头看油门再抬头"的一次完整来回。 */
-private const val DEFAULT_LEAVE_SECONDS = 3.0

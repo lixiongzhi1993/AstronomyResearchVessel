@@ -1,5 +1,7 @@
 ﻿package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.celestial.noise.ValueNoise3
 import com.spacetraveler.celestial.shading.PlanetSurfaceShader
 import com.spacetraveler.math.DoubleVec3

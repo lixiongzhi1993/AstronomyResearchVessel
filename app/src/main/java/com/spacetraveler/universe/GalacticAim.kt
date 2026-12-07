@@ -2,6 +2,7 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVec3
+import com.spacetraveler.universe.adapter.celestialDirection
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin

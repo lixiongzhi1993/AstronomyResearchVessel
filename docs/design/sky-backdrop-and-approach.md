@@ -129,6 +129,68 @@ Idle ──需要换剖面──▶ CoverRise(0.12 s，一块盖满窗面的加�
 [`changes/2026-11-03-warp-sky-handoff.md`](../changes/2026-11-03-warp-sky-handoff.md)；
 本轮报告：[`changes/2026-11-15-galaxy-model-integration-and-tiered-warp.md`](../changes/2026-11-15-galaxy-model-integration-and-tiered-warp.md)。
 
+### 1.5.1 星云与天图的同步口径（2026-12-06，需求 3b）
+
+**结论：星云不是"随速度渐变的东西"，它是宇宙远景的一部分，只随"在哪颗星系"换一次。**
+
+| 项 | 口径 | 理由 |
+| --- | --- | --- |
+| 生成 | `SkyNebula` 域扭曲多倍频噪声（5 阶分形 + 两级脊状纤维 + 两次域扭曲）→ 按发射线波长定色（Hα / [O III] / [S II]），**不用随机 tint** | 谱线是物理常数，与 `universe-visuals.md` §6.15 同一套色度来源 |
+| 两类云 | 低频噪声把云分成**电离氢区**（Hα 粉，核心掺 [O III] 青绿）与**反射星云**（12000 K 散射连续谱，蓝白），粉约占 80% | 真实天空里两类在空间上成片分开（Orion / 天鹅座 X vs Pleiades / 女巫头），不是"每朵云一个色带" |
+| 烘焙 | 低分辨率等距柱状网格 `512 × 256`，双线性采样覆盖整张贴图；缓存键 = (星系 id 的 64 位 FNV-1a, 盘面坐标系标签) | 全分辨率逐像素噪声在模拟器上是秒级；512×256 是最细能表达 2–3° 纤维、又能在几百毫秒内烘完的一档（母星系叠加层实测 57 ms） |
+| 长在哪 | 由 `SkyNebulaBand` 的**盘面法向 + 核球方向**给权重：薄盘 `exp(−(sin b / sin 12°)²)`、银心 : 反银心 ≈ 4 : 1、高纬残量 6% | 母星系贴图是**赤道系**（银河带斜穿整图），按天图 `v` 撒云会铺在没有带的地方 |
+| 星际尺度 | 星云相对飞船位移**不变**：签名里没有观察点，同种子同宇宙 | 星系际距离远大于任何单次位移；让它平移反而是在演"星云在动"这一伪运动 |
+| 星系内 | 舱内 0.3 kpc 移动会重烘天图（§1.2），星云随天图**一起重新生成**，但签名相同 ⇒ 像素不变 | 星云是"无限远"的景象，观察点移动对它没有视差 |
+| 换星系 / 换剖面 | 只在 [`WarpSkyHandoff`] 之外的那一次整张天图替换里跟着换，**白闪峰值那一帧**提交 | 与 §1.5 的"藏硬切"同一时机；不存在"星云独立淡入淡出"的第二套时序 |
+| 母星系全景 | 同一份星云以**加法**叠到已有全景上（`SkyNebulaOverlay`），不改原图像素，只加亮；叠加层本体是离线烘的 `stars/nebula_home_equirect_1024.png`（增益已乘好），运行时只放大 + 加法 | 全景是外部资产；加法保证"没有星云的地方原样不动"，也避开 alpha 通道；离线烘让启动只付 57 ms |
+| 程序化天图 | 直接烘进底图（星云 + `SkyStarSpeckle` 星点），不放实体 | 与"单主球换贴图"一致，不引入第二层几何 |
+
+**为什么不做"随速度淡入的星云"**：那会让星云变成跃迁特效，而需求要的是"天空背景球
+渐变时星云如何合理同步渐变"——正确答案是**不独立渐变**：星云属于背景球，背景球只在
+白闪那一帧整体换掉（§1.5）。任何"星云先淡、天空后换"的做法都会在硬切前后露出两层不同的星云。
+
+实现：`universe/SkyNebula.kt`（噪声 + 色度）、`universe/SkyNebulaBand.kt`（盘面坐标系与权重）、
+`universe/SkyNebulaOverlay.kt`（加法叠加 + 网格缓存）、`universe/SkyStarSpeckle.kt`（程序化天图烘星点）、
+`universe/GalaxySkyTexture.kt` / `HomeGalaxyPanorama.kt`（接入点）。
+报告：[`changes/2026-12-06-warp-redshift-and-nebula-sky.md`](../changes/2026-12-06-warp-redshift-and-nebula-sky.md)
+（首次实现）、[`changes/2026-12-06-milky-way-nebula-distribution.md`](../changes/2026-12-06-milky-way-nebula-distribution.md)
+（盘面朝向、光谱占比与阈值标定）。
+
+### 1.5.2 星点的位置与颗粒度（2026-12-06，负责人两条反馈）
+
+**结论：星点位置由星系模型决定（不是球面均匀），每颗星必须有一个不透明核心纹素。**
+
+| 项 | 口径 | 判据 / 依据 |
+| --- | --- | --- |
+| 位置 | 取**该星系自己的**视线积分亮度（`InteriorSkyRadianceSource` 的显示亮度），扣掉各向同性底光后平方还原成线性光比 `L`，拆成两层：**带形** `shape = L / 脊`（同经度上离银道面的剖面）与**经度强弱** `lon = 脊 / 脊最大`；权重 `w = 格面积 × (0.06 + 0.94 × shape^1.5 × (0.40 + 0.60 × lon^0.20))`，逆 CDF 采样 | 星系模型是盘（`GalaxyModel`：薄盘 0.3 kpc + 厚盘 + 核球 + 尘带），带的强弱本来就有；星点面密度 ∝ 柱密度 ∝ 未分辨星光。实测：带（天空 17.4%）拿 84.7% 星点，高纬（13.4%）2.4% |
+| 稳定性 | 权重表按**星系 id** 缓存，**不跟当次烘焙的观察点桶** | 否则每跨一次 0.30 kpc 阈值，逆 CDF 映射整体错位 ⇒ 整片星野重排 |
+| 核心 | 星心最近纹素 `coverage = 1`（整份亮度一次落在一个像素上）；相邻纹素只留 0.30 的高斯余光 + 亮星淡晕 | 负责人：「星点中心位置必须为不透明光点，至少是包含 1 个不透明发光像素」。旧实现星心最多 0.44 份亮度，中位星只写 12/255 |
+| 回退 | `specks(seed, count, field = null)` 仍是球面均匀 | 无星系模型的单测/场景需要一条纯几何基线 |
+| 成本 | 128×64 网格 × 24 步积分，约 3.1 s（热）/ 5.4 s（冷启），按星系 id 缓存一次 | 64 步剖面几乎逐格相同、耗时 20 s，不采用 |
+
+实现：`universe/SkyStarPlacement.kt`（权重表）、`universe/SkyStarSpeckle.kt`（`field` 参数 + 核心纹素）。
+报告：[`changes/2026-12-06-star-band-placement-and-opaque-core.md`](../changes/2026-12-06-star-band-placement-and-opaque-core.md)。
+
+#### 1.5.3 几何星点层：为什么不能靠加贴图分辨率（2026-12-06）
+
+**结论：程序化档的亮星必须由几何四边形承担；天图只留底光与弥散星，不再独自表达亮星。**
+
+| 项 | 口径 | 为什么 |
+| --- | --- | --- |
+| 现象 | 负责人：「星光看起来像素太低，有明显的方格样式」 | 星心是**单纹素** `coverage = 1`，而等距柱面天图水平 2048 texel / 360° ≈ 5.7 texel/° |
+| 放大率 | 舷窗 12.5° 视野在头显上约 26–40 屏幕像素/°，单纹素在窗内被双线性放大成 **4.5–8 屏像素**的软方块 | 一个像素的边长差 5–8 倍，"方格"不是滤镜问题，是分辨率比不足 |
+| 为什么不能加分辨率 | 4096 宽贴图的显存/带宽已在一体机红线内（ADR-0007、KB 06）；即使 4K，单纹素仍是 2–3 屏像素 | 需要的锐度是 1–2 px，贴图路线永远差一个数量级 |
+| 做法 | 程序化档额外挂一层**几何四边形星点**（`PROCEDURAL_STARS`）：每颗星 4 顶点 / 6 索引，角尺寸 0.030°–0.052°（≈1.6–2.7 屏像素），由 GPU 光栅化，与贴图分辨率无关 | 与**母星系档**同一个机制（`StarPointMesh`）；母星系星点一直锐，因为它是几何而不是纹素 |
+| 位置一致 | 星点用**同一套 (u, v) → 天球方向**（`SkyStarSpeckle.directionOf` → `galacticToEquatorialDirection`），与天图采样同源 | 两层落在同一条视线上，贴图星是"淡晕"、几何星是"锐利核心" |
+| 分帧 | 权重表 3.1 s 只能由烘焙线程做；主线程每帧只查缓存（`cachedFieldOf`），命中后再撒星点（毫秒级）、排进 `pumpSkyLayers` 的"每帧一层"队列 | 首帧不能卡 3 s，也不能与建窗同帧做两份重活（BUG-0049） |
+| 成本 | 24 000 颗星 / 96 000 顶点 / 单 draw call，网格创建 737 ms（模拟器实测），一次性 | 只在换星系时重建 |
+
+实现：`universe/adapter/StarPointMesh.kt`（`createProceduralStarPointMesh`）、`porthole/SkyLayers.kt`（`PROCEDURAL_STARS`）、
+`porthole/PortholeSpace.kt`（`pumpProceduralStars` / `addProceduralStarPoints` / `setProceduralStarGalaxy`）。
+报告：[`changes/2026-12-06-procedural-star-points.md`](../changes/2026-12-06-procedural-star-points.md)。
+**未决**：几何星点只覆盖程序化档；照片档（母星系）本来就是几何星点，不受影响。天图仍保留
+1 纹素的星心，作为"每颗星都有淡晕"的底，所以两层叠合后不会有"只有几何点、没有晕"的硬边。
+
 ### 1.4 剖面的内容：已拍板
 
 | 层级 | 剖面 | 内容 |
@@ -469,7 +531,7 @@ D 是最大的一块，排在 B 之后，且要先解决 §6.1 #8。
 > **"眼移到 1.5R 外不翻转"要真机侧头/走位，仍是 `未验证`**（§4 P0-c）。
 
 > **B 的进度（2026-11-02）**：切换机制已完成 —— `universe/SkyBackdropTransition.kt`（五态，纯逻辑）、
-> `universe/SkyBackdropCover.kt`（内加法球壳，非设计初稿的窗面四边形，见
+> `universe/adapter/SkyBackdropCover.kt`（内加法球壳，非设计初稿的窗面四边形，见
 > [修改报告](../changes/2026-11-02-sky-backdrop-cover.md)），
 > 首个真实消费者是**画质切换**（`PortholeEditorHost.requestSkySwap`）。
 > 验证档位：单测 `SkyBackdropTransitionTest` 12 条通过；模拟器日志
@@ -479,9 +541,9 @@ D 是最大的一块，排在 B 之后，且要先解决 §6.1 #8。
 > `SkyProfile` 已随阶段 C 建立（见下一条），不再是「有意未建」。
 
 > **C 的进度（2026-11-02）**：已实施。新增 `navigation/SkyProfile.kt`（两档 + `skyProfileOf`）、
-> `universe/VoidSkyBackdrop.kt`（1×1 黑底贴图，复用同一个 `TextureResource`）、
+> `universe/adapter/VoidSkyBackdrop.kt`（1×1 黑底贴图，复用同一个 `TextureResource`）、
 > `universe/VoidSkyLayout.kt`（团成员星系摊在 14°–52°，半角 1.5°→0.7°、下限 0.45°）、
-> `universe/VoidGalaxyMesh.kt`（单 draw call、复用 32 格形态图集、包围盒中心取原点）。
+> `universe/adapter/VoidGalaxyMesh.kt`（单 draw call、复用 32 格形态图集、包围盒中心取原点）。
 > `DeepSkyMesh` 加 `brightnessScale`（虚空 ×1.6，乘完夹到 1.0）；`PortholeSpace` 加
 > `setStarCatalogVisible` / `setDeepSkyBrightness` / `showVoidGalaxies` / `clearVoidGalaxies`。
 > 验证档位：单测 28 条（`SkyProfileTest` / `VoidSkyLayoutTest` / `VoidGalaxyMeshTest`）通过；

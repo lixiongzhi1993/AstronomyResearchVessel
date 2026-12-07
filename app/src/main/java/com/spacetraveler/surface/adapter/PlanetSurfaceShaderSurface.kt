@@ -16,6 +16,7 @@ import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.math.smoothstep
 import com.spacetraveler.platform.quatFromBasis
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.surface.gpu.PaletteColor

@@ -1,6 +1,9 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.SkyBodyImpostorGate
+import com.spacetraveler.universe.SkyBodyKind
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

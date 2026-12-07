@@ -541,6 +541,9 @@ def write_symbols(scanned: list[SourceFile]) -> None:
         )
         + "\n",
         encoding="utf-8",
+        # 强制 LF：`.gitattributes` 钉的是 `eol=lf`，而 Windows 上 write_text 默认会把
+        # 所有 `\n` 翻成 `\r\n`，导致每次生成都整份文件"全改"，真正的改动被噪声盖住。
+        newline="\n",
     )
 
     by_module: dict[str, list[SourceFile]] = {}
@@ -594,7 +597,7 @@ def write_symbols(scanned: list[SourceFile]) -> None:
                 )
             lines.append("")
 
-    SYMBOLS_MD.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    SYMBOLS_MD.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
 
 # ---------------------------------------------------------------- 人写文档的校验
@@ -654,6 +657,7 @@ def seed_or_validate_files(scanned: list[SourceFile], seed: bool) -> list[str]:
         FILES_MD.write_text(
             existing.rstrip() + ("\n" if existing else "") + header + "\n".join(appended) + "\n",
             encoding="utf-8",
+            newline="\n",
         )
         return []
 
@@ -683,6 +687,26 @@ def validate_modules(scanned: list[SourceFile]) -> list[str]:
         if any(marker in line for marker in TODO_MARKERS):
             errors.append(f"modules.md 有未填的探针：{key}")
     return errors
+
+
+def warn_crlf_index_files() -> list[str]:
+    """检查索引文件有没有被写成 CRLF（BUG-0285）。
+
+    为什么只告警不失败：内容正确性由 `validate_symbols` 判，换行符是"diff 噪声"问题；
+    但仓库 `.gitattributes` 钉的是 `eol=lf`，CRLF 会让整份文件在 `git diff` 里显示为全改。
+
+    @return 每个含 CRLF 的文件一条提示；全都干净时返回空列表
+    """
+    messages: list[str] = []
+    for path in (SYMBOLS_JSON, SYMBOLS_MD, FILES_MD):
+        if not path.exists():
+            continue
+        if b"\r\n" in path.read_bytes():
+            messages.append(
+                f"{path.relative_to(REPO_ROOT)} 含 CRLF（仓库约定 LF）："
+                "重跑本脚本会写回 LF；手改过的文件请按字节去掉 0x0D"
+            )
+    return messages
 
 
 def validate_symbols(scanned: list[SourceFile]) -> list[str]:
@@ -730,6 +754,10 @@ def main(argv: list[str]) -> int:
     errors += validate_modules(scanned)
     if check_only:
         errors += validate_symbols(scanned)
+    # 换行符只告警不判失败：`--check` 的唯一通过标准是"内容对得上"，
+    # 但 CRLF 会让下一次 `git diff` 变成整份文件假改动（BUG-0285），所以必须出声。
+    for message in warn_crlf_index_files():
+        print(f"[warn] {message}")
 
     if errors:
         print("[fail] 索引校验未通过：")

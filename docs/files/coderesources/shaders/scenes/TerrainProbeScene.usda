@@ -1,0 +1,175 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// GPU 地表探针场景。
+//
+// 结构照着 PICO 官方 customFunctionNode 示例的写法（`Custom Function` 节点在 .usda 里
+// 序列化成一个带 `isCustomFunction = 1` 的 `def NodeGraph`），但**内容是自写的**：
+// 两个平面分别验两件事，见下面 ProbeA / ProbeB 的注释。
+def Xform "Root"
+{
+    reorder nameChildren = ["ProbeA", "ProbeB"]
+
+    // ── ProbeA：通道自检 ────────────────────────────────────────────────────
+    // 只有一个输入端口（object 空间位置）+ 一个颜色输出，**没有端口顺序歧义**。
+    // 判据：出图是平滑的三向渐变 = 整条通道（GLSL 编译 → 端口传参 → 输出接面）通了。
+    def Plane "ProbeA" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/ProbeA/ProbeMaterialA>
+        double width = 1
+        float3 xformOp:scale = (0.5, 1, 0.375)
+        float3 xformOp:translate = (-0.55, 1.35, -1.75)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "ProbeMaterialA" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/ProbeA/ProbeMaterialA/UnlitSurface.outputs:out>
+
+            // object 空间位置：顶点经过本地变形、未经过全局变换。平面顶点 ±0.5，
+            // 所以 ProbeA 上这个值恒在 [-0.3, 0.3] 一带（0.6 与 0.45 的缩放不进入 object 空间）。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            // 端口：inputs:Default = 位置（vector3f），outputs:Default_1 = 颜色（color3f）
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "outputs:Default_1"]
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/ProbeA/ProbeMaterialA/Position.outputs:out>
+                string inputs:functionName = "probePosition"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/terrainProbe.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_1
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/ProbeA/ProbeMaterialA/CustomFunction.outputs:Default_1>
+                bool inputs:hasPremultipliedAlpha = 0
+                token outputs:out
+            }
+        }
+    }
+
+    // ── ProbeB：完整 10 端口 ────────────────────────────────────────────────
+    // 验两件事：①10 个端口的**顺序**是否与 GLSL 形参一一对应；②带循环（光线步进）
+    // 的 GLSL 能不能编过。出图应该有地平线、有山、有海。
+    // 端口顺序按 GLSL 形参顺序排列：fragPos → quadWidthM → quadHeightM → quadDistanceM
+    // → eyeAltitudeM → sunDirLocal → radiusM → seedOffset → maxSteps → debugMode。
+    def Plane "ProbeB" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/ProbeB/ProbeMaterialB>
+        double width = 1
+        float3 xformOp:scale = (0.5, 1, 0.375)
+        float3 xformOp:translate = (0.55, 1.35, -1.75)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "ProbeMaterialB" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/ProbeB/ProbeMaterialB/UnlitSurface.outputs:out>
+
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "outputs:Default_10"]
+                vector3f inputs:Default (
+                    customData = {
+                        dictionary spatial = {
+                            float2 positionInSubgraph = (-40, -73.5)
+                            int stackingOrderInSubgraph = 0
+                        }
+                    }
+                )
+                vector3f inputs:Default.connect = </Root/ProbeB/ProbeMaterialB/Position.outputs:out>
+                float inputs:Default_1 = 0.45
+                float inputs:Default_2 = 0.34
+                float inputs:Default_3 = 1
+                float inputs:Default_4 = 5
+                float3 inputs:Default_5 = (0.35, 0.86, -0.37)
+                float inputs:Default_6 = 6371000
+                float inputs:Default_7 = 0
+                float inputs:Default_8 = 64
+                float inputs:Default_9 = 0
+                string inputs:functionName = "terrainProbe"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/terrainProbe.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_10
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/ProbeB/ProbeMaterialB/CustomFunction.outputs:Default_10>
+                bool inputs:hasPremultipliedAlpha = 0
+                token outputs:out
+            }
+        }
+    }
+}

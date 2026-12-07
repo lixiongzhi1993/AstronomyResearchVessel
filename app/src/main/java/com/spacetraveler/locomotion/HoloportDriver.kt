@@ -58,7 +58,9 @@ data class HoloportInput(
  * @param phase 本帧所处阶段
  * @param avatarGround 形象根的水平位置（米）
  * @param avatarYawRadians 形象朝向（弧度，绕 +Y）
- * @param avatarSpeedMps 形象本帧的水平速度（米/秒，给动画播放速率用）
+ * @param avatarSpeedMps 形象本帧的水平速度（米/秒，给动画播放速率用）。
+ *   `AIM` 时是摇杆走的速度（斜坡到走速 / 跑速）；`IDLE` 时是**头显位移折出的步速**
+ *   （无腿部追踪时脚的迈步只能靠它，见 `HeadMotionSampler`）；`SETTLE` 那一帧为 0
  * @param aim 本帧的瞄准结果（`Idle` = 没推杆）
  * @param worldShift 本帧要执行的**一次性世界平移**（米）；`null` = 不平移
  * @param settleRefusal 松杆对齐被拒绝的原因（`NONE` = 没拒绝）
@@ -110,6 +112,14 @@ class HoloportDriver(
     /** 上一次输出的速度（米/秒）：起步 / 停下按加速度斜坡，不瞬间变速。 */
     private var speedMps: Double = 0.0
 
+    /**
+     * **身体走**（`IDLE`）时的步速估计：由头显水平位移折出来（米/秒）。
+     *
+     * 无腿部追踪时，脚的迈步只能靠这个数驱动（见 [HeadMotionSampler] 的类注释）。
+     * 摇杆走（`AIM`）不用它：那段速度由落点距离与档位决定，与头部晃动无关。
+     */
+    private val headMotion: HeadMotionSampler = HeadMotionSampler()
+
     /** 上一帧是否在瞄准：用来判"松杆"这个**边沿**（不是电平）。 */
     private var wasAiming: Boolean = false
 
@@ -157,15 +167,16 @@ class HoloportDriver(
                 wasAiming = false
                 return step
             }
-            // 身体走：形象跟头显水平位置，朝向跟头部偏航
+            // 身体走：形象跟头显水平位置，朝向跟头部偏航；
+            // 步速由头显位移折出来 —— 不打球杆时玩家真的在房间里迈步，脚要跟着迈（VRChat 同款）
             avatarGround = input.headGround
             avatarYawRadians = input.headYawRadians
-            speedMps = 0.0
+            speedMps = headMotion.advance(input.headGround, dt)
             return HoloportStep(
                 phase = HoloportPhase.IDLE,
                 avatarGround = avatarGround,
                 avatarYawRadians = avatarYawRadians,
-                avatarSpeedMps = 0.0,
+                avatarSpeedMps = speedMps,
                 aim = HoloportAimResult.Idle,
                 worldShift = null,
                 settleRefusal = HoloportSettleRefusal.NONE,
@@ -174,6 +185,9 @@ class HoloportDriver(
 
         val fromIdle = !wasAiming
         wasAiming = true
+        // 从身体走切到摇杆走：把步速估计清零，否则下次回到 IDLE 会先继承一个陈旧速度
+        // （表现为"站住了但脚还在迈半步"）
+        if (fromIdle) headMotion.reset()
         avatarYawRadians = input.headYawRadians
         if (fromIdle || aimInputChanged(input)) {
             // 起推或推杆实质变化：从形象当前位置重新量落点
@@ -304,6 +318,8 @@ class HoloportDriver(
         wasAiming = false
         aimAnchor = newGround
         cachedAim = null
+        // 摆位不是"走路"：不清的话下一帧会把这一整段跳当成人一步迈过去的位移
+        headMotion.reset()
     }
 
     private fun sanitizedDelta(seconds: Double): Double {

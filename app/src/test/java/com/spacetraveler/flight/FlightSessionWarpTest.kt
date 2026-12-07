@@ -1,6 +1,11 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.drive.TierShiftReason
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.ProceduralUniverse
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
 import com.spacetraveler.warp.ApproachPhase
@@ -14,10 +19,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.spacetraveler.drive.ThrottleTier
-import com.spacetraveler.drive.ThrottleLever
-import com.spacetraveler.drive.TierShiftReason
-import com.spacetraveler.math.FlightQuat
 
 /**
  * M3 接线单测：**目标捕获 → 对齐 → 充能 → 入档 → 倒计时 → 抵达**。

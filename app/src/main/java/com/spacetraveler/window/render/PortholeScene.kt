@@ -914,12 +914,12 @@ class PortholeScene(
      *
      * 贴墙的窗用那面墙的坐标系；不贴墙的窗没有墙可参照，用组合根给它的
      * [detachedFrames]（没有条目时退回默认面）。
+     *
+     * **与墙面挖孔共用** [frameOfPorthole]：画在哪面墙上与"哪面墙不许挡它"必须是同一个答案，
+     * 两边各算一套就会出现"墙上画着一扇窗、却没人在那面墙上挖洞"（BUG-0255 #2）。
      */
-    private fun frameOf(record: PortholeRecord): PlaneFrame {
-        val host = record.host
-        if (host != null) return framesByPlane[host.planeId] ?: defaultFrame
-        return detachedFrames[record.id] ?: defaultFrame
-    }
+    private fun frameOf(record: PortholeRecord): PlaneFrame =
+        frameOfPorthole(record, framesByPlane, detachedFrames, defaultFrame)
 
     /**
      * 窗心在 Stage 世界坐标里的位置（米）。

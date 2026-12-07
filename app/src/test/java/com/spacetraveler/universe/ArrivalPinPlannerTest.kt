@@ -1,5 +1,9 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.ArrivalBodyAngles
+import com.spacetraveler.universe.ArrivalPinPlanner
+import com.spacetraveler.universe.RenderBodyKind
+import com.spacetraveler.universe.RenderRole
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

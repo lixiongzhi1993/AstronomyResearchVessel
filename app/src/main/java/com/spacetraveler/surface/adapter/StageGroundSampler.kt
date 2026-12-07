@@ -132,14 +132,37 @@ class StageGroundSampler(
     }
 
     /**
+     * 这一点是不是**液态水面**（`hasLiquidWater && 地形高 < 0`）。
+     *
+     * 为什么不用 [contactHeightM] 判：接触面把水下**压到 `0.0`（海面）**，
+     * 所以"高度恰好等于海面"与"水深 3 m"在接触面读数上完全一样。
+     * 判水必须回到 [TerrainHeightField.heightM]（未压平的几何高度）。
+     * 与 `TerrainHeightField.contactHeightM` 同一条 `hasLiquidWater` 前置条件。
+     *
+     * @param point 世界水平坐标（米）
+     * @return `true` = 水面；解析不出方向时按"不是水"（缺数据不该凭空拒绝摆放）
+     */
+    fun isWaterAt(point: HorizontalPoint): Boolean {
+        val direction = directionAt(point) ?: return false
+        return isWaterAtDirection(direction)
+    }
+
+    /**
+     * 方向版：[isWaterAt] 的判据本体（同一份 `hasLiquidWater` 前置条件）。
+     *
+     * @param direction 天体固定系单位方向
+     */
+    fun isWaterAtDirection(direction: DoubleVec3): Boolean =
+        handover.field.hasLiquidWater && handover.field.heightM(direction) < 0.0
+
+    /**
      * 这一点的地表坡度（度，0 = 水平）；方向退化时返回 `NaN`。
      *
      * 用高度场自带的 [com.spacetraveler.surface.TerrainHeightField.normalAt]：
      * 它按"一个足迹宽度"的差分求法线，与本模块其它坡度口径（降落判定）同源，
      * 不在这里另写一套相邻采样差分（两套差分会给出两个坡度，边界处一个能站一个不能站）。
      */
-    fun slopeDegreesAt(point: HorizontalPoint): Double {
-        val direction = directionAt(point) ?: return Double.NaN
+    fun slopeDegreesAt(point: HorizontalPoint): Double {        val direction = directionAt(point) ?: return Double.NaN
         val normal = handover.field.normalAt(direction, handover.surfaceRadiusM)
         val radial = direction.normalized()
         val cosine = DoubleVec3.dot(normal.normalized(), radial).coerceIn(-1.0, 1.0)

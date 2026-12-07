@@ -1,9 +1,13 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.fnv1a64
+import com.spacetraveler.universe.SplitMix64
+import com.spacetraveler.universe.StarClass
+import com.spacetraveler.universe.StellarModel
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * 恒星质量链的单测（`celestial-generation-params.md` §1 与 §5 的 T1–T8）。

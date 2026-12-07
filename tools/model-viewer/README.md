@@ -47,6 +47,25 @@ python tools/model-viewer/serve.py
 
 **背景**：纯色，默认深灰 `#14171b`。
 
+## 折射检验室（透射材质专用）
+
+带 `KHR_materials_transmission` 的模型（玻璃 / 水晶 / 水）**在纯色背景上几乎看不出折射**——
+屏幕空间折射只弯折屏幕上已有的像素，背景是纯黑或纯灰时没有可弯折的内容，
+看上去就跟普通半透明一样。所以查看器做了一间内翻的格子房间：
+
+- 打开带透射的模型时**自动开启**（状态栏会写明「已自动打开‘折射检验室’」）；
+- 也可以点左下工具条的「折射检验室」手动开关；
+- 房间是 `THREE.BackSide` 的立方体内壁，贴程序化生成的棋盘格 + 细线，
+  格子提供了足够的高频参照物，折射、体积吸收、清漆边缘才能被眼睛看见。
+
+## 像素级取证（`__modelViewer.snapshot`）
+
+页面暴露了 `window.__modelViewer.snapshot(width)`，同步执行一次 `renderer.render()` 后
+直接 `canvas.toDataURL()` 返回图。做 A/B 对比时用它，**不要用浏览器截图**：
+后台标签的 `requestAnimationFrame` 会被节流，浏览器合成层截图会拿到旧帧
+（2026-12-06 实测：`readPixels` 已是新颜色，`Page.captureScreenshot` 还是旧画面）。
+配套脚本是 `tools/model-viewer/decode_snapshot.py`，把 CDP 落盘的 JSON 解成 PNG。
+
 ## 已知边界
 
 - **只完整支持 `.glb`**。`.gltf` 若引用了外部 `.bin` / 贴图，这里加载不了（会提示改用 `.glb`）；
@@ -57,6 +76,10 @@ python tools/model-viewer/serve.py
   判断贴图与形体，最终观感仍要在模拟器 / 真机上确认。
 - 面数统计是把每个网格的索引数 / 3 累加（无索引时用顶点数 / 3），与 Tripo 上报的
   `triangles` 口径一致，可直接和预算 8,000 对比。
+- **透射材质必须 `alphaMode = OPAQUE`**：`alphaMode: BLEND` 与 `KHR_materials_transmission`
+  叠加等于透明算两遍，薄壳模型会直接消失。透明只由 `transmissionFactor` 决定。
+- 查看器没有 `KHR_materials_dispersion`（色散）支持，three.js r160 与 PICO 引擎也都不认；
+  想要"棱镜彩虹边"只能靠多材质近似或后处理，不是改一个参数能得到的。
 
 ## 目录
 

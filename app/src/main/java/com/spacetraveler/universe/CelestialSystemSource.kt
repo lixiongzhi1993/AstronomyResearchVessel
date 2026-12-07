@@ -1,5 +1,7 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.fnv1a64
+
 /**
  * **行星系的来源**：给定系统 id 与种子，产出一个 [PlanetarySystem]。
  *

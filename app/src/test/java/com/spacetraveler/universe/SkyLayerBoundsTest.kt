@@ -2,11 +2,18 @@ package com.spacetraveler.universe
 
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.SkyTint
+import com.spacetraveler.universe.adapter.OrbitRingPath
+import com.spacetraveler.universe.adapter.bodyImpostorBoundingBox
 import com.spacetraveler.universe.adapter.createGalaxyDiskQuadMeshModel
+import com.spacetraveler.universe.adapter.createOrbitRingMeshModel
+import com.spacetraveler.universe.adapter.deepSkyBoundingBox
 import com.spacetraveler.universe.adapter.galaxyDiskQuadBoundingBox
+import com.spacetraveler.universe.adapter.orbitRingBoundingBox
+import com.spacetraveler.universe.adapter.starShellBoundingBox
+import kotlin.math.abs
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * 天球各层包围盒的回归锁（BUG-0164 的第二批，KB C77）。

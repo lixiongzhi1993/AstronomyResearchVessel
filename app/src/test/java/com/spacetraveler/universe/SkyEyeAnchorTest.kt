@@ -1,6 +1,8 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
+import com.spacetraveler.universe.SkyEyeAnchor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

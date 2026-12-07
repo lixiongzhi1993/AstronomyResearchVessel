@@ -1,5 +1,11 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.COVER_FALL_SECONDS
+import com.spacetraveler.universe.COVER_RISE_SECONDS
+import com.spacetraveler.universe.SkyBackdropPhase
+import com.spacetraveler.universe.SkyBackdropTick
+import com.spacetraveler.universe.SkyBackdropTransition
+import com.spacetraveler.universe.WAIT_ASSETS_TIMEOUT_SECONDS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

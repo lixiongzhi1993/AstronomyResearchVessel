@@ -1,5 +1,14 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_TILE_COUNT
+import com.spacetraveler.universe.DeepSkyObject
+import com.spacetraveler.universe.DeepSkyType
+import com.spacetraveler.universe.GalaxyClass
+import com.spacetraveler.universe.GalaxyMorphology
+import com.spacetraveler.universe.adapter.deepSkyTileUvRect
+import com.spacetraveler.universe.deepSkyTileIntensity
+import com.spacetraveler.universe.deepSkyTileOf
+import com.spacetraveler.universe.surfaceBrightnessFactor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "run_id": "2026-12-04-0531-hud-2-3-hud-2-3d-hud-4",
+  "goal": "沉浸星图表现重构：逐级展开的絮状体积雾与真实模型、选中光圈就地生成、HUD 2/3 缩放与搜索/平移/缩放控件、HUD-2 混合 3D 模型、HUD-4 物品模型化与动画",
+  "created_at": "2026-12-04 05:31:09",
+  "updated_at": "2026-12-04 05:31:09",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "调研体积雾/粒子/加载渐变的优质开源实现与平台可行通道（产出 research）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    },
+    {
+      "id": "T2",
+      "title": "立方体 8 顶点 5cm 直角线段 + HUD 2/3 尺寸/倾角回退/仅竖面",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    },
+    {
+      "id": "T3",
+      "title": "选中光圈就地生成、跟随视角、抓握平移与碰撞、空处取消；微波球半径=光圈-1cm",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    },
+    {
+      "id": "T4",
+      "title": "微波背景雾只在球外、可观测宇宙紫雾+光点、逐级展开（团/星系/行星系/天体）与外围先放大",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    },
+    {
+      "id": "T5",
+      "title": "HUD-2 混合 3D 模型（星系/行星系/天体/星系团雾）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    },
+    {
+      "id": "T6",
+      "title": "HUD 设置页平移面板 + 自动回正缩放滑块；新增搜索标签页",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    },
+    {
+      "id": "T7",
+      "title": "HUD-4 物品模型化 + 放置/收起动画 + 灵敏度；新星图取代旧星图；平板收放动画",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    },
+    {
+      "id": "T8",
+      "title": "模拟器逐条验证与迭代",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-04 05:31:09",
+      "updated_at": "2026-12-04 05:31:09"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

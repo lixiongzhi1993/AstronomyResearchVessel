@@ -90,6 +90,10 @@ editor-asset/src/main/res3d/**/*.bundle
 # 一次性分析日志、临时脚本、JVM 崩溃日志（"看一眼就扔"，2026-11-16 清理后补规则）
 /.tmp-*
 /hs_err_pid*.log
+# 同类的下划线写法（2026-12-07 发现 .tmp_shots / .tmp_audit / .tmp_avatar_preview 未被忽略：
+# 全是模拟器截图、依赖图脚本与模型预览图，判据进 docs/，图片与脚本不入库）
+/.tmp_*
+/.tmp_*.py
 
 # gradle 输出 dump 与一次性分析脚本（"看一眼就扔"：结论写进 docs/，文件不入库）
 /dust-tests*.txt

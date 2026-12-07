@@ -2,7 +2,7 @@ package com.spacetraveler.tablet
 
 import com.pico.spatial.core.ecs.Entity
 import com.spacetraveler.navsphere.adapter.NavSpherePortalLayer
-import com.spacetraveler.universe.UniverseWorldDecorator
+import com.spacetraveler.universe.adapter.UniverseWorldDecorator
 
 /**
  * 窗外侧导航球的"宇宙世界附加层"：建世界时挂一份镜像，拆世界时把引用丢掉。

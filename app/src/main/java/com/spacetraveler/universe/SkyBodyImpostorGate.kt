@@ -1,6 +1,7 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.adapter.PHASE_MIN_HALF_ANGLE_DEG
 
 /**
  * 天体 impostor 网格（`BodyImpostorMesh`）的**重建门控**。

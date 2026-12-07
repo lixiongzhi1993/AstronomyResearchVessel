@@ -13,7 +13,8 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.celestial.noise.ValueNoise3
 // 种子哈希用父项目已有的 `universe.fnv1a64`，不再自带一份：两份同算法实现必然漂移
 // （ADR-0021 §4「子项目 math 与父项目重复项」）。迁入时已逐字比对，两边完全相同。
-import com.spacetraveler.universe.fnv1a64
+import com.spacetraveler.math.fnv1a64
+import com.spacetraveler.math.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -152,12 +153,9 @@ data class RingSystemSpec(
     val halfThickness: Double get() = bands.maxOf { it.halfThickness }
 }
 
-/** 三阶 smoothstep；`edge1 <= edge0` 时退化成阶跃，避免除零。 */
-internal fun smoothstep(edge0: Double, edge1: Double, value: Double): Double {
-    if (edge1 <= edge0) return if (value < edge0) 0.0 else 1.0
-    val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0.0, 1.0)
-    return t * t * (3.0 - 2.0 * t)
-}
+/*
+ * `smoothstep` 已于 2026-12-05 迁到 `com.spacetraveler.math.Smoothstep`（多处副本收口）。
+ */
 
 /** 径向剖面的采样数。2048 档在 1.5 倍半径宽的一条环上约 0.0007 倍半径一格。 */
 private const val RADIAL_LUT_SIZE = 2048

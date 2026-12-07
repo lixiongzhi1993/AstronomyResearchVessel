@@ -5,15 +5,16 @@ import com.spacetraveler.surface.TerrainStandability
 /**
  * 传送门此刻能做什么（UI 只读这个，不自己算）。
  *
- * 与 `design/egress.md` §3.4 的表一一对应：
+ * 与 `design/egress.md` §3.4 的表一一对应（表里的"圆盘表现"是旧圆形传送门的观感；
+ * 现在舱内装置是**成对矩形门**，这些状态用于门禁提示与调试回执，见 [EgressGate]）：
  *
- * | 值 | 圆盘表现 |
+ * | 值 | 含义 |
  * | --- | --- |
- * | [NOT_DOCKED] | 灰环、内盘不发光 |
- * | [READY_TO_EGRESS] | 内盘发光、缓慢脉动 |
- * | [ARMED] | 内盘变亮 + 边框亮一圈 |
- * | [BLOCKED_TERRAIN] | 正常发光但按下会拒绝（文案"这里站不住"） |
- * | [UNAVAILABLE] | 圆盘隐藏（过渡期 / 已在地表） |
+ * | [NOT_DOCKED] | 未降落 / 飞行中 / 跃迁中：不能出舱 |
+ * | [READY_TO_EGRESS] | 已降落、人不在门里：提示"站进来" |
+ * | [ARMED] | 已降落、人在门里：可以触发 |
+ * | [BLOCKED_TERRAIN] | 已降落、人在门里，但落点太陡 / 无地形：拒绝并解释 |
+ * | [UNAVAILABLE] | 正在过渡或已在地表：不可用 |
  */
 enum class EgressAvailability {
     /** 未降落 / 飞行中 / 跃迁中：不能出舱。 */

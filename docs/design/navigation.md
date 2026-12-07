@@ -459,6 +459,38 @@ nearby     = systemsInSector(sector) + 相邻 26 个扇区        // 用于远�
 > 组合根据此提前把那套天体挂上窗外；挂好之前 `WarpTransit.awaitingTargetLoad` 为真，
 > HUD 写"正在加载目标天体…"。详见 `throttle-tiers-and-warp.md` §6.4.1。
 
+#### 团外深空的位置口径（2026-12-05 拍板并落地，方案 B）
+
+上一节写「位置是全局 `Double` 点，落在哪里都能解析出我在哪」，**但越界档把 `galaxyId`
+清空后没有任何一层可以换算成星图坐标**，于是存档写「跳过（星图无坐标）」、返航目标不登记
+（BUG-0198）。补的口径如下，越界、写盘、读档、返航四处共用这一套。
+
+| # | 规则 | 判据 / 实现 |
+| --- | --- | --- |
+| 1 | **「团外深空」的唯一判据是 `WarpLocation` 三级全空** | `WarpLocation.isIntergalacticVoid`。团内虚空（`clusterId != null`）**不是**团外深空 —— 它有星图目录可解析，锚点坐标对它禁用 |
+| 2 | **锚点只在越界那一帧取一次，且必须早于清层级** | `IntergalacticAnchor.of(baseLy, targetRadiusKpc, fallbackDirection)`：按 `s = 盘外半径ly / ‖base‖ly` 缩放，方向不变 |
+| 3 | **母星系坐标恰在原点时用船头兜底** | 银河系的星图坐标就是 `(0,0,0)`，缩放只会得到 0；`‖base‖ < 1 ly` 时取 `船头方向 × 盘外半径ly`。零向量航向仍原样返回（不编造方向） |
+| 4 | **位移按船头分量逐帧积分** | `IntergalacticOffset.advancedBy(船头, 本帧里程ly)`，三分量单位光年。**不许**改成「标量距离 × 当前船头」—— 转弯会丢掉已飞路径 |
+| 5 | **只有一个读出口** | `FlightSession.intergalacticPositionLy()` = 锚点 + 位移；存档、返航目标、星图都从这里取 |
+| 6 | **写盘不再跳过** | `地址 = - / - / -` + `positionLy`（`FlightSave` 格式不变，仍走同一份 XML） |
+| 7 | **读档只认「三级全空 + 坐标有效」** | `BodyAddress.isEmpty`（团内虚空存档形如 `chart:group/95594 / - / -`，**不得**走这条分支，否则窗外会被拆成空深空）。符合则拆掉兜底太阳系、装回锚点与姿态、切 `SkyProfile.VOID` |
+| 8 | **返航目标由坐标反向登记** | `HomeReturnTargets.of(positionLy)` 给出 `Milky Way`（星系）与 `Sol`（行星系），方向 `ChartVector(-x, -y, -z)`；`target find` / `target lock` 与星系内同一套 |
+
+盘外半径取 `GalacticOdometry.hasLeftDisk()` 的越界半径 × `3261.56 ly/kpc`，
+所以「刚好越界的那一帧」锚点就落在越界球面上，与触发它的判据同源。
+
+**已知误差（写进 BUG-0198 §11.6，不要当成已解决）**：
+
+- **切向误差**：只按半径缩放，锚点与真实越界点在**切向**上最多差约一个盘半径。
+  要修需要盘面内的真实方位角，本轮不做。
+- **团内虚空 / 星系内（有上层 id、无行星系）的读档还原**：本轮只堵住"被误判成团外深空"，
+  它们冷启动仍退默认开局 —— 独立缺陷，另开记录。
+- **B2**：团外深空按坐标渲染邻近星系（现在 `SkyProfile.VOID` 的团成员为空）。
+- **真机**：全部未验证。
+
+验证与实现清单见 [`changes/2026-12-05-intergalactic-void-coordinate.md`](../changes/2026-12-05-intergalactic-void-coordinate.md)
+与 [`bugs/BUG-0198`](../bugs/BUG-0198-out-of-galaxy-deep-space-no-chart-coordinate.md) §11。
+
 #### 跳出前必须能看见落点（按住确认，不是单击）
 
 通道段是一段**没有其他操作的过场**，玩家在里面会乱按键、会摘头显、会伸手去摸旁边。

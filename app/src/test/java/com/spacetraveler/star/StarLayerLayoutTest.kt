@@ -3,10 +3,11 @@ package com.spacetraveler.star
 import com.spacetraveler.blackhole.AccretionDiskLight
 import com.spacetraveler.blackhole.BlackHoleGlowPaths
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.universe.adapter.DISC_EDGE_RATIO
+import kotlin.math.tan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.tan
 
 /**
  * 星体层几何布局的回归锁。

@@ -1,6 +1,7 @@
 package com.spacetraveler.star
 
 import kotlin.math.ln
+import kotlin.math.pow
 
 /**
  * 恒星**表面与光晕**的曝光增益（视觉光照自适应，纯函数）。
@@ -23,6 +24,15 @@ import kotlin.math.ln
  *
  * 光斑（`StarGlareModel`）自己另有一套按 `1/Θ²` 的衰减，两者方向一致、互不重复：
  * 眩光衰减的是**溢出轮廓的那圈光**，本对象衰减的是**光球本身的亮度**。
+ *
+ * ## T2 也吃同一个增益（2026-12-06）
+ *
+ * 贴近到约 50° 时中心天体交给 T2 曲壳带逐纹素画光球（`PhotosphereSurfacePainter`）。
+ * 两条通道若各自决定亮度，接管那一帧就会**换一张脸**：实测直连乘基色时
+ * T1 圆面 118、T2 窗面 166（同一机位差 1.4 倍）。所以 `PhotosphereSurfacePainter`
+ * 也吃本对象的增益，但**必须走 [applyDisplayGain]** —— 星层是平台把基色乘在编码后的
+ * 显示值上，T2 直写线性值，直接乘会差 1.4 倍（该函数的 KDoc 有实测数字）。
+ * **一个策略、两个使用点**，跨带只剩几何差异，不再有亮度台阶。
  *
  * ## 为什么用 log(θ) 而不是线性插值
  *
@@ -60,7 +70,7 @@ object StarExposure {
     /**
      * 近看时光球 / 日冕的基色增益。
      *
-     * 0.55：约 0.26 EV 的压暗（`log2(0.55) ≈ −0.86`）。实测依据：512² 圆面贴图里的
+     * 0.55：约 0.86 EV 的压暗（`log2(0.55) ≈ −0.86`）。实测依据：512² 圆面贴图里的
      * 米粒对比度约 6%（`StarPhotosphere` 的噪声幅度），基色乘 1.0 时高光处已经接近
      * 纯白、米粒被削掉一半；乘 0.55 后整块圆面落回 0.5–0.7 区间，层次回来而
      * 仍明显比黑子亮。调低会让恒星"发灰"，调高则细节重新被白削平。
@@ -82,6 +92,51 @@ object StarExposure {
         val span = ln(CLOSE_HALF_ANGLE_DEG.toDouble()) - ln(FAR_REFERENCE_HALF_ANGLE_DEG.toDouble())
         val t = (ln(theta.toDouble()) - ln(FAR_REFERENCE_HALF_ANGLE_DEG.toDouble())) / span
         return lerp(1f, CLOSE_SURFACE_GAIN, smoothStep(t.toFloat()))
+    }
+
+    /**
+     * 把一个**线性**亮度按 [surfaceGain] 的**显示域**口径压暗。
+     *
+     * ## 为什么不是直接乘
+     *
+     * 星层的压暗走的是 `UnlitMaterial.setBaseColor`，而平台把基色乘在**编码后**的
+     * 显示值上（2026-12-06 模拟器实测，同一颗中子星同一机位）：
+     *
+     * | 增益 | T1 圆面（材质基色） | T2 窗面（自己写 sRGB 字节） |
+     * | --- | --- | --- |
+     * | 1.00 | 211.4 | 215.0 |
+     * | 0.55 | 118（= 211 × 0.559） | 166（= 215 × 0.55^(1/2.2)，线性域口径） |
+     *
+     * 也就是 T1 压的是**显示值**、T2 压的是**辐射亮度**。两种都"暗一档"，但相差 1.4 倍，
+     * 接管那一刻整块亮一截。T2 是纯 Kotlin 光栅，可以照 T1 的口径算：
+     * **先 sRGB 编码 → 乘增益 → 再解码回线性**（写进贴图时又会被编码回去，
+     * 于是贴图字节 = `sRGB(线性) × 增益`，与 T1 的"贴图字节 × 基色"逐字节相同）。
+     *
+     * ## 为什么选显示域而不是线性域
+     *
+     * [CLOSE_SURFACE_GAIN] 的 0.55 是照**屏幕值**调的（"圆面落回 0.5–0.7 区间"），
+     * 日冕脉动、临边光晕、射流的近景档也都走 `setBaseColor`，天然是显示域。
+     * 只有 T2 光栅直写线性值 —— 所以这里改 T2，不去动另外三处。
+     *
+     * @param linear 线性亮度（0–1，通常是"基色 × 临边昏暗 × 调制"，**还没乘增益**）
+     * @param gain 增益（[surfaceGain] 的返回值；1 = 不变）
+     * @return 压暗后的线性亮度（写进 sRGB 贴图后，屏幕上等于 `sRGB(linear) × gain`）
+     */
+    fun applyDisplayGain(linear: Float, gain: Float): Float {
+        if (!gain.isFinite()) return linear
+        val clamped = linear.coerceIn(0f, 1f)
+        val encoded =
+            if (clamped <= 0.0031308f) {
+                clamped * 12.92f
+            } else {
+                1.055f * clamped.pow(1f / 2.4f) - 0.055f
+            }
+        val dimmed = (encoded * gain).coerceIn(0f, 1f)
+        return if (dimmed <= 0.04045f) {
+            dimmed / 12.92f
+        } else {
+            ((dimmed + 0.055f) / 1.055f).pow(2.4f)
+        }
     }
 
     /** 线性插值（`a + (b − a) × t`）。 */

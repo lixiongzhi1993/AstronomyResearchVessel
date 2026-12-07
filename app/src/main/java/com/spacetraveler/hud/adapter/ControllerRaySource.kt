@@ -86,6 +86,14 @@ class ControllerRaySource {
     @Volatile private var gripSignalSeen = false
 
     /**
+     * 右手扳机当前是否按住；由回调写、由 [triggerHeld] 读。
+     *
+     * 与 [triggerClickPending] 不同：那个只记"按下"这一次点击，这个是持续状态。
+     * 回调在按下与松开时都会派发，所以可以直接当拖动会话的开关。
+     */
+    @Volatile private var rightTriggerHeldNow = false
+
+    /**
      * **左手**握持键当前是否按住。
      *
      * 与 [gripHeldNow] 分开：双手捏合需要两只手各自的握持状态，而模拟器恒不返回左手
@@ -106,6 +114,7 @@ class ControllerRaySource {
                 // 握持是"按住才拖"的会话开关（BUG-0022）：按下与松开都要记，不能只记按下
                 right?.let { action ->
                     gripHeldNow = action.gripPressed
+                    rightTriggerHeldNow = action.triggerPressed
                     gripSignalSeen = true
                 }
                 // 左手单独记：双手捏合要用两只手各自的握持状态（模拟器恒为 null，KB C15）
@@ -205,6 +214,24 @@ class ControllerRaySource {
     }
 
     /**
+     * 调试注入一次"扳机点击"（`hud click`）。
+     *
+     * ## 为什么需要
+     *
+     * 模拟器**不派发扳机**（`hud item` 的说明与 KB C37 都写过），所以产品的点击链路
+     * （hud-4 行点击、行缝宽容点击、布置确认）在模拟器上原本没有任何入口，
+     * 只能靠调试指令直接改状态 —— 那验不到"点击 → 判定"这一段。
+     *
+     * 这里只写"有一次待消费的按下"，与真实回调写的是同一对字段，
+     * 所以消费侧（`consumeTriggerClick`）走的是**完全同一条**产品路径。
+     * 顺序与回调一致：先写时刻、再置标志（读方看到 `true` 时时间戳一定已写好）。
+     */
+    fun injectClick() {
+        triggerClickAtSeconds = System.nanoTime() * NANOS_TO_SECONDS
+        triggerClickPending = true
+    }
+
+    /**
      * 取走一次扳机点击（读后清）。
      *
      * ## 为什么要过期
@@ -236,6 +263,15 @@ class ControllerRaySource {
      * @return `true` = 按住；没有握持输入（模拟器 / 从未收到握持事件）时恒为 `false`
      */
     fun gripHeld(): Boolean = gripHeldNow
+
+    /**
+     * 右手扳机**当前是否按住**（不是"点击"）。
+     *
+     * 与 [consumeTriggerClick] 的分工：点击是"本帧的意图"（HUD 用来展开 / 锁定），
+     * 按住是"一段拖动会话"（望远镜支架屏的三块刻度需要持续按住滑）。
+     * 直接从 SDK 最新数据读，不缓存：释放事件少一次回调也不会让拖动卡住。
+     */
+    fun triggerHeld(): Boolean = rightTriggerHeldNow
 
     /**
      * 这个输入源是否**真的**有握持能力（收到过任何一次握持事件）。

@@ -346,11 +346,20 @@ private val BACKPLATE_SIZE_M =
 /** 平台的面板换算系数：1 dp = 0.8 mm。由 `LocalPhysicalLengthConverter` 实测得出。 */
 private const val DP_TO_METERS = 0.0008f
 
-/** 屏幕物理宽度（米）：760 dp × 0.8 mm/dp = 60.8 cm（见 [BACKPLATE_SIZE_M]）。 */
-private const val SCREEN_WIDTH_M = SETTINGS_TABLET_WIDTH_DP * DP_TO_METERS
+/**
+ * 屏幕物理宽度（米）：760 dp × 0.8 mm/dp = 60.8 cm（见 [BACKPLATE_SIZE_M]）。
+ *
+ * `internal` 是因为 [TabletPanelSurface] 的命中判定要同一个数：
+ * 平台面板的指针让位判据与这里的尺寸必须一起改，不能各写一份。
+ */
+internal const val SCREEN_WIDTH_M = SETTINGS_TABLET_WIDTH_DP * DP_TO_METERS
 
-/** 屏幕物理高度（米）：520 dp × 0.8 mm/dp = 41.6 cm（实测，见 [BACKPLATE_SIZE_M]）。 */
-private const val SCREEN_HEIGHT_M = SETTINGS_TABLET_HEIGHT_DP * DP_TO_METERS
+/**
+ * 屏幕物理高度（米）：520 dp × 0.8 mm/dp = 41.6 cm（实测，见 [BACKPLATE_SIZE_M]）。
+ *
+ * 可见性同 [SCREEN_WIDTH_M]。
+ */
+internal const val SCREEN_HEIGHT_M = SETTINGS_TABLET_HEIGHT_DP * DP_TO_METERS
 
 /** 屏幕四周的金属边框宽度（米）：8 mm，窄边框（屏占比 ≈ 96.9%）。 */
 private const val BEZEL_WIDTH_M = 0.008f

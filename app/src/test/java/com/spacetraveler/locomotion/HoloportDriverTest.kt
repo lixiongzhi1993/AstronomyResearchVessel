@@ -212,4 +212,36 @@ class HoloportDriverTest {
         assertEquals(HorizontalPoint(3.0, -1.0), step.avatarGround)
         assertEquals(0.0, step.avatarSpeedMps, 1e-9)
     }
+
+    @Test
+    fun `身体走时速度来自头显位移`() {
+        // 无腿部追踪：玩家在房间里真的迈步，形象位置跟着走（既有行为），
+        // 速度必须由头显位移给出，否则 AvatarMotion 一直判站立、脚不迈步。
+        val driver = HoloportDriver()
+        val dt = 1.0 / 72.0
+        driver.advance(input(deltaSeconds = dt, head = HorizontalPoint.ORIGIN), flat)
+        var x = 0.0
+        var last = 0.0
+        repeat(72) {
+            x += 1.0 * dt
+            last = driver.advance(input(deltaSeconds = dt, head = HorizontalPoint(x, 0.0)), flat).avatarSpeedMps
+        }
+        assertTrue("走 1 m/s 时步速应接近该值，实际=$last", last > 0.9 && last < 1.05)
+    }
+
+    @Test
+    fun `摇杆走时头显位移不再驱动步速`() {
+        // AIM 段速度由落点与档位决定：头部晃动不能混进来（否则脚会随视角抖）
+        val driver = HoloportDriver()
+        val dt = 0.05
+        var x = 0.0
+        var step = driver.advance(input(deltaSeconds = dt, stick = 0.5f), flat)
+        repeat(6) {
+            x += 1.0 * dt
+            step = driver.advance(input(deltaSeconds = dt, head = HorizontalPoint(x, 0.0), stick = 0.5f), flat)
+        }
+        assertEquals(HoloportPhase.AIM, step.phase)
+        // 6 m/s² 斜坡：0.35 s ≈ 2.1 → 夹在走速 1.4
+        assertEquals(HoloportDriver.WALK_SPEED_MPS, step.avatarSpeedMps, 1e-6)
+    }
 }

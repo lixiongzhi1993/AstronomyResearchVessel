@@ -4,6 +4,7 @@
 package com.spacetraveler.galaxy
 
 import com.spacetraveler.math.LinearColor
+import com.spacetraveler.math.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -981,12 +982,9 @@ class GalaxyModel(val parameters: GalaxyParameters) {
         }
     }
 
-    /** 三阶 smoothstep：`edge0` 处 0，`edge1` 处 1。 */
-    fun smoothstep(edge0: Double, edge1: Double, value: Double): Double {
-        if (edge1 <= edge0) return if (value < edge0) 0.0 else 1.0
-        val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0.0, 1.0)
-        return t * t * (3.0 - 2.0 * t)
-    }
+    /*
+     * `smoothstep` 已于 2026-12-05 迁到 `com.spacetraveler.math.Smoothstep`。
+     */
 
     /**
      * 预解算的环：角度换成 cos/sin、FWHM 换成 σ。

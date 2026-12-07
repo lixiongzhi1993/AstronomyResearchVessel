@@ -1,6 +1,11 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.PlanetPhase
+import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.SkyBodyKind
+import com.spacetraveler.universe.adapter.BODY_HALO_SCALE
+import com.spacetraveler.universe.adapter.createBodyImpostorMeshModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue

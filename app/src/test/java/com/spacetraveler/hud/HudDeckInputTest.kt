@@ -1,4 +1,4 @@
-package com.spacetraveler.hud
+﻿package com.spacetraveler.hud
 
 import com.spacetraveler.math.Vec3
 import kotlin.math.cos
@@ -69,7 +69,7 @@ class HudDeckInputTest {
         val grab = HudDeckHubGrab()
         grab.update(HudDeckHit.Hub, 0f, 0f, 0.0)
         grab.update(HudDeckHit.Hub, 0f, 0f, 0.31)
-        val panel = HudDeckHit.Panel(HudPanelSlot.NAVIGATION, HudPanelPoint(0.5f, 0.5f))
+        val panel = HudDeckHit.Panel(HudPanelSlot.HUD_1, HudPanelPoint(0.5f, 0.5f))
         grab.update(panel, 10f, 0f, 1.0)
         assertTrue("刚扫到面板不能立刻松手", grab.grabbed)
         grab.update(panel, 10f, 0f, 1.19)
@@ -107,7 +107,7 @@ class HudDeckInputTest {
         val grab = HudDeckHubGrab()
         grab.update(HudDeckHit.Hub, 0f, 0f, 0.0, gripHeld = true)
         assertTrue(grab.grabbed)
-        val panel = HudDeckHit.Panel(HudPanelSlot.NAVIGATION, HudPanelPoint(0.5f, 0.5f))
+        val panel = HudDeckHit.Panel(HudPanelSlot.HUD_1, HudPanelPoint(0.5f, 0.5f))
         // 按住握持期间一直指着面板 1 秒：仍在抓（"按住不放"是明确意图）
         for (index in 1..10) {
             grab.update(panel, 10f + index, 0f, index * 0.1, gripHeld = true)
@@ -196,115 +196,92 @@ class HudDeckInputTest {
         assertNull(grab.update(HudDeckHit.Hub, 0f, 0f, 0.4))
     }
 
-    // ---- 自动收起 --------------------------------------------------------------
-
-    @Test
-    fun `视线离开三秒自动收起且只触发一次`() {
-        val collapse = HudDeckAutoCollapse()
-        collapse.markSeen(HudPanelSlot.NAVIGATION, 0.0)
-        assertTrue(collapse.update(null, 2.9).isEmpty())
-        assertEquals(listOf(HudPanelSlot.NAVIGATION), collapse.update(null, 3.0))
-        assertTrue("收起后不该反复触发", collapse.update(null, 4.0).isEmpty())
-        assertNull(collapse.idleSecondsOf(HudPanelSlot.NAVIGATION, 4.0))
-    }
-
     // ---- 点击语义 ---------------------------------------------------------------
 
     @Test
-    fun `收起态点中图标才展开其余点击不做事`() {
-        assertEquals(
-            HudDeckClick.Expand,
-            hudDeckClickAction(expanded = false, hit = HudDeckHit.Icon, lockTargetId = null),
-        )
-        assertEquals(
-            "收起态点空地不产生动作",
-            HudDeckClick.Nothing,
-            hudDeckClickAction(expanded = false, hit = null, lockTargetId = null),
-        )
-        assertEquals(
-            "收起态没有面板行，点中面板也不可能锁目标",
-            HudDeckClick.Nothing,
-            hudDeckClickAction(
-                expanded = false,
-                hit = HudDeckHit.Panel(HudPanelSlot.NAVIGATION, HudPanelPoint(0.5f, 0.3f)),
-                lockTargetId = "planet-1",
-            ),
-        )
-    }
-
-    @Test
-    fun `展开态点在可锁定行就立即锁定点读数行不做事`() {
-        val hit = HudDeckHit.Panel(HudPanelSlot.NAVIGATION, HudPanelPoint(u = 0.5f, v = 0.3f))
+    fun `点中可锁定行且落点在该行才立即锁定`() {
+        val hit = HudDeckHit.Panel(HudPanelSlot.HUD_1, HudPanelPoint(u = 0.5f, v = 0.3f))
         assertEquals(
             HudDeckClick.LockTarget("planet-1"),
-            hudDeckClickAction(expanded = true, hit = hit, lockTargetId = "planet-1"),
+            hudDeckClickAction(hit = hit, lockTargetId = "planet-1"),
         )
         assertEquals(
             "读数行没有 id，扣扳机不该锁任何东西",
             HudDeckClick.Nothing,
-            hudDeckClickAction(expanded = true, hit = hit, lockTargetId = null),
+            hudDeckClickAction(hit = hit, lockTargetId = null),
         )
     }
 
     @Test
-    fun `点球与点窗外都不产生动作`() {
+    fun `点球点窗外点空白都不产生锁定动作`() {
         assertEquals(
             HudDeckClick.Nothing,
-            hudDeckClickAction(expanded = true, hit = HudDeckHit.Hub, lockTargetId = "planet-1"),
+            hudDeckClickAction(hit = HudDeckHit.Hub, lockTargetId = "planet-1"),
         )
         assertEquals(
             HudDeckClick.Nothing,
-            hudDeckClickAction(expanded = true, hit = null, lockTargetId = "planet-1"),
-        )
-        assertEquals(
-            "展开态点中图标不是有效目标（图标只在收起态存在）",
-            HudDeckClick.Nothing,
-            hudDeckClickAction(expanded = true, hit = HudDeckHit.Icon, lockTargetId = "planet-1"),
+            hudDeckClickAction(hit = null, lockTargetId = "planet-1"),
         )
     }
 
+    // ---- 每屏独立的开合与 5 s 回滞（HudDeckRuntime） ---------------------------
+
     @Test
-    fun `开始计时后四块全超时才一次性收起`() {
-        // BUG-0019 的锁：只 markSeen 被指过的槽位时，"四块全超时"永远凑不齐 ⇒ 永不自动收起。
-        // begin() 必须把四个槽位一起入表，否则这条断言只能收到 1 块。
-        val collapse = HudDeckAutoCollapse()
-        collapse.begin(0.0)
-        assertTrue("刚开始计时不能立刻收起", collapse.update(null, 2.9).isEmpty())
-        assertEquals(HudPanelSlot.entries.toSet(), collapse.update(null, 3.0).toSet())
-        assertTrue("收起后不该反复触发", collapse.update(null, 5.0).isEmpty())
+    fun `冷启动四屏都收起`() {
+        val runtime = HudDeckRuntime()
+        assertFalse(runtime.anyExpanded())
+        assertTrue(HudPanelSlot.entries.none { runtime.isExpanded(it) })
+    }
+
+    @Test
+    fun `视线落在哪一屏只展开那一屏`() {
+        val runtime = HudDeckRuntime()
+        assertEquals(HudPanelSlot.HUD_3, runtime.lookAt(HudPanelSlot.HUD_3, 0.0))
+        assertTrue(runtime.isExpanded(HudPanelSlot.HUD_3))
+        assertFalse("其余三屏不该跟着展开", runtime.isExpanded(HudPanelSlot.HUD_1))
+        assertNull("同一屏重复看不算新展开", runtime.lookAt(HudPanelSlot.HUD_3, 0.1))
+    }
+
+    @Test
+    fun `视线离开满五秒才收起且只触发一次`() {
+        val runtime = HudDeckRuntime()
+        runtime.lookAt(HudPanelSlot.HUD_2, 0.0)
+        assertTrue(runtime.advance(4.9).isEmpty())
+        assertEquals(listOf(HudPanelSlot.HUD_2), runtime.advance(5.0))
+        assertTrue("收起后不该反复触发", runtime.advance(9.0).isEmpty())
+        assertNull(runtime.idleSecondsOf(HudPanelSlot.HUD_2, 9.0))
     }
 
     @Test
     fun `短暂离开不会收起`() {
-        val collapse = HudDeckAutoCollapse()
-        collapse.markSeen(HudPanelSlot.FLIGHT, 0.0)
-        collapse.update(null, 1.5)
+        val runtime = HudDeckRuntime()
+        runtime.lookAt(HudPanelSlot.HUD_2, 0.0)
+        runtime.lookAt(null, 1.5)
         // 回到面板：计时从头开始
-        collapse.update(HudPanelSlot.FLIGHT, 2.0)
-        assertTrue(collapse.update(null, 4.0).isEmpty())
-        assertEquals(listOf(HudPanelSlot.FLIGHT), collapse.update(null, 5.0))
+        runtime.lookAt(HudPanelSlot.HUD_2, 2.0)
+        assertTrue(runtime.advance(6.0).isEmpty())
+        assertEquals(listOf(HudPanelSlot.HUD_2), runtime.advance(7.0))
     }
 
     @Test
-    fun `看着的那块面板不会过期`() {
-        val collapse = HudDeckAutoCollapse()
-        collapse.markSeen(HudPanelSlot.CELESTIAL, 0.0)
+    fun `一直看着的那屏不会过期`() {
+        val runtime = HudDeckRuntime()
         var now = 0.0
         while (now < 10.0) {
+            runtime.lookAt(HudPanelSlot.HUD_3, now)
             now += 0.1
-            assertTrue(
-                "一直看着的面板不能被收起",
-                collapse.update(HudPanelSlot.CELESTIAL, now).isEmpty(),
-            )
+            assertTrue("一直看着的面板不能被收起", runtime.advance(now).isEmpty())
         }
     }
 
     @Test
-    fun `收起后忘掉该槽位就不再计时`() {
-        val collapse = HudDeckAutoCollapse()
-        collapse.markSeen(HudPanelSlot.AUXILIARY, 0.0)
-        collapse.forget(HudPanelSlot.AUXILIARY)
-        assertTrue(collapse.update(null, 10.0).isEmpty())
+    fun `一屏收起不影响另一屏`() {
+        val runtime = HudDeckRuntime()
+        runtime.lookAt(HudPanelSlot.HUD_1, 0.0)
+        runtime.lookAt(HudPanelSlot.HUD_4, 4.0)
+        assertEquals(listOf(HudPanelSlot.HUD_1), runtime.advance(5.0))
+        assertTrue("后展开的那屏还有 4 s 余量", runtime.isExpanded(HudPanelSlot.HUD_4))
+        assertEquals(listOf(HudPanelSlot.HUD_4), runtime.advance(9.0))
     }
 
     // ---- 指向 → 命中 的输入侧换算 ------------------------------------------------
@@ -321,7 +298,7 @@ class HudDeckInputTest {
         )
         val hit = hudDeckPick(pointer, deckAzimuthDegrees = 36f, anchorM = eye, elevationOffsetDegrees = 21f)
         assertTrue("给了偏移命中框必须跟着抬：$hit", hit is HudDeckHit.Panel)
-        assertEquals(HudPanelSlot.FLIGHT, (hit as HudDeckHit.Panel).slot)
+        assertEquals(HudPanelSlot.HUD_2, (hit as HudDeckHit.Panel).slot)
     }
 
     @Test
@@ -336,50 +313,36 @@ class HudDeckInputTest {
         assertEquals(0f, hudPointerElevationDegrees(forward), 0.01f)
     }
 
+    /**
+     * 仰角必须对"略超 1"的 Y 分量给有限值。
+     *
+     * 浮点归一化 / 四元数旋转都可能给出 `1 + 1e-7`；`asin(1.0000001)=NaN`，
+     * 而 NaN 会顺着仰角流进面板命中与光标高程（本文件相邻的方位计算已夹 `cosine`）。
+     * 修前这里直接 `asin(y)`，本断言会拿到 NaN 而失败。
+     */
+    @Test
+    fun `仰角对超出一的Y分量仍返回有限值`() {
+        assertTrue(elevationDegreesOfUnitY(1.0000001f).isFinite())
+        assertEquals(90f, elevationDegreesOfUnitY(1.0000001f), 1e-3f)
+        assertEquals(-90f, elevationDegreesOfUnitY(-1.0000001f), 1e-3f)
+        assertEquals(0f, elevationDegreesOfUnitY(Float.NaN), 0f)
+    }
+
     @Test
     fun `手柄射线与注视走同一条命中链路`() {
         // 手柄射线：起点不在眼睛（真机上大约在胸前 1.2 m），方向指向左上那块面板
         val handOrigin = eye + Vec3(0.2f, -0.25f, 0.15f)
-        val pose = hudDeckSlotPose(eye, HudPanelSlot.NAVIGATION, 0f)
+        val pose = hudDeckSlotPose(eye, HudPanelSlot.HUD_1, 0f)
         val hit = hudDeckPick(
             pointer = HudPointer(originM = handOrigin, direction = pose.centerM - handOrigin),
             deckAzimuthDegrees = 0f,
             anchorM = eye,
         )
         assertTrue("手柄射线也要能命中面板", hit is HudDeckHit.Panel)
-        assertEquals(HudPanelSlot.NAVIGATION, (hit as HudDeckHit.Panel).slot)
+        assertEquals(HudPanelSlot.HUD_1, (hit as HudDeckHit.Panel).slot)
     }
 
-    // ---- 收起态图标与指向光标（BUG-0021） ---------------------------------------
-
-    @Test
-    fun `收起态手柄射线指着图标也算命中`() {
-        // BUG-0021 的锁：收起态曾经只认注视（hudCollapsedIconGazeHit(hubPose, viewer)），
-        // 手柄射线指着图标时判定完全看不到那条射线 ⇒ 面板收起后"怎么点都打不开"。
-        val iconPose = hudDeckHubPose(eye)
-        val handOrigin = eye + Vec3(0.25f, -0.30f, 0.10f)
-        val atIcon = HudPointer(originM = handOrigin, direction = iconPose.centerM - handOrigin)
-        assertTrue("手柄指向图标必须算命中", hudCollapsedIconHit(iconPose, atIcon))
-
-        // 同样从手上出发、方向偏到图标右侧 25 cm（≈14°）⇒ 超出 3° 容差
-        val aside = HudPointer(
-            originM = handOrigin,
-            direction = (iconPose.centerM + Vec3(0.25f, 0f, 0f)) - handOrigin,
-        )
-        assertFalse("偏出容差不算指着图标", hudCollapsedIconHit(iconPose, aside))
-    }
-
-    @Test
-    fun `注视与手柄共用同一个图标判定`() {
-        val iconPose = hudDeckHubPose(eye)
-        val looking = HudViewerPose(eyeM = eye, forward = iconPose.centerM - eye)
-        assertTrue(hudCollapsedIconGazeHit(iconPose, looking))
-        // 等价性：注视就是"从眼睛出发的一条指向"
-        assertTrue(
-            hudCollapsedIconHit(iconPose, HudPointer(originM = looking.eyeM, direction = looking.forward)),
-        )
-        assertFalse(hudCollapsedIconGazeHit(iconPose, looking.copy(forward = Vec3.FORWARD)))
-    }
+    // ---- 指向光标 ---------------------------------------------------------------
 
     @Test
     fun `光标贴在命中点上且角尺寸不随距离变`() {
@@ -408,7 +371,7 @@ class HudDeckInputTest {
 
     @Test
     fun `面板落点按归一化坐标换回世界点`() {
-        val pose = hudDeckSlotPose(eye, HudPanelSlot.NAVIGATION, 0f)
+        val pose = hudDeckSlotPose(eye, HudPanelSlot.HUD_1, 0f)
         val widthM = HudDeckSpec.panelWidthMeters()
         val heightM = HudDeckSpec.panelHeightMeters()
         val center = hudPanelPointM(pose, HudPanelPoint(0.5f, 0.5f), widthM, heightM)
@@ -441,7 +404,7 @@ class HudDeckInputTest {
     private fun atNavigationSlot(): HudPointer =
         HudPointer(
             originM = eye,
-            direction = hudDeckSlotPose(eye, HudPanelSlot.NAVIGATION, 0f).centerM - eye,
+            direction = hudDeckSlotPose(eye, HudPanelSlot.HUD_1, 0f).centerM - eye,
         )
 
     @Test
@@ -458,7 +421,7 @@ class HudDeckInputTest {
         // 同一根指针，按"已经画在那里"的姿态就该命中 —— 证明判据本身没错，错的是数据源
         val hit = hudDeckPickVisible(pointer, hub, drawnPanels(deckAzimuthDegrees = 0f))
         assertTrue(hit is HudDeckHit.Panel)
-        assertEquals(HudPanelSlot.NAVIGATION, (hit as HudDeckHit.Panel).slot)
+        assertEquals(HudPanelSlot.HUD_1, (hit as HudDeckHit.Panel).slot)
     }
 
     @Test
@@ -466,9 +429,9 @@ class HudDeckInputTest {
         // 展开动画把面板收窄时（hudPanelCrop 给出 0 宽），画面上什么都还没有，不能点到
         val pointer = atNavigationSlot()
         val hub = hudDeckHubPose(eye, azimuthDegrees = 180f)
-        val pose = hudDeckSlotPose(eye, HudPanelSlot.NAVIGATION, 0f)
+        val pose = hudDeckSlotPose(eye, HudPanelSlot.HUD_1, 0f)
         val collapsed = mapOf(
-            HudPanelSlot.NAVIGATION to HudDeckVisiblePanel(
+            HudPanelSlot.HUD_1 to HudDeckVisiblePanel(
                 pose = pose,
                 widthM = 0f,
                 heightM = HudDeckSpec.panelHeightMeters(),

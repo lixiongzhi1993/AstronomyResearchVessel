@@ -123,6 +123,12 @@ object GalaxySkyTextureCache {
                             source = InteriorSkyRadianceSource.of(order.galaxyId, order.parameters),
                             envelopeWidthPx = SKY_BAKE_ENVELOPE_WIDTH_PX,
                             envelopeHeightPx = SKY_BAKE_ENVELOPE_HEIGHT_PX,
+                            // 星云 / 星点只由星系 id 决定：同一星系无论从盘内哪个位置重烘，
+                            // 都是同一片天（否则玩家一移动就"云换了位置"）。见 `SkyNebula`。
+                            nebulaSeed = SkyNebula.seedOf(order.galaxyId),
+                            // 星点位置跟着银河带聚：权重表同样只由星系 id 决定
+                            // （观察点固定取配方默认位置），见 `SkyStarPlacement`。
+                            starField = SkyStarPlacement.fieldOf(order.galaxyId),
                         )
                     }
                     .onFailure { error ->

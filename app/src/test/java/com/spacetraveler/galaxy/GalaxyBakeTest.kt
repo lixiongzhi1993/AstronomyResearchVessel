@@ -2,6 +2,7 @@ package com.spacetraveler.galaxy
 
 // 图集格号常量住在 `universe.DeepSkyAppearance`（`internal`，同模块可见）：
 // 测试要按"真实图集格"取配方，好让"图集能烘出来"这件事在这里也被覆盖。
+import com.spacetraveler.universe.DeepSkyGalaxyRecipe
 import com.spacetraveler.universe.TILE_BARRED_SPIRAL_BASE
 import com.spacetraveler.universe.TILE_ELLIPTICAL_BASE
 import com.spacetraveler.universe.TILE_IRREGULAR

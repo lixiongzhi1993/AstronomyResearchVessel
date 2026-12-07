@@ -58,29 +58,39 @@ fun hudPanelGazePoint(
 }
 
 /**
- * 视线是否落在**收起的图标**上（面板隐藏时只剩一个 3° 的图标）。
+ * 注视图标 / 门框判定的历史入口。
  *
- * 为什么用角度判定而不是"射线打在图标四边形上"：图标只有 6 cm 见方，
- * 眼到图标 1.15 m 时张角 3°，而头动注视误差就有 1–2°。按四边形精确判定会让
- * "差一点就点不中"，按"方向夹角 ≤ 容差"才点得中，且实现与图标贴图无关。
+ * 2026-12-03 起收起态不再有"中央 3° 图标"（四屏各自按视线展开，见 [HudDeckRuntime]），
+ * 所以这里只保留"视线是否落在某块面板的收起位置上"这一件事，
+ * 由 [hudDeckPick] 按**目标姿态**判（收起态没有可见四边形可判）。
  *
- * @param pose 面板姿态（图标就摆在面板中心）
+ * @param pose 面板（收起态 = 竖线所在处）姿态
  * @param viewer 观察者位姿
- * @param toleranceDegrees 允许的夹角（度）；默认 [HudPanelSpec.ICON_GAZE_TOLERANCE_DEGREES]
- * @return `true` = 正在看图标
+ * @param toleranceDegrees 未使用；保留签名以免调用方再改一遍
+ * @return `true` = 视线落在这块面板的位置上
  */
 fun hudCollapsedIconGazeHit(
     pose: HudPanelPose,
     viewer: HudViewerPose,
     toleranceDegrees: Float = HudPanelSpec.ICON_GAZE_TOLERANCE_DEGREES,
-): Boolean =
-    // 注视只是一条"从眼睛出发、沿头朝向"的指向：判定只保留一份实现，
-    // 否则手柄与注视两条链路会各自漂移（BUG-0021 的一半成因）
-    hudCollapsedIconHit(
-        iconPose = pose,
-        pointer = HudPointer(originM = viewer.eyeM, direction = viewer.forward),
-        toleranceDegrees = toleranceDegrees,
-    )
+): Boolean {
+    val pointer = HudPointer(originM = viewer.eyeM, direction = viewer.forward)
+    val hit =
+        hudDeckPickVisible(
+            pointer = pointer,
+            hubPose = null,
+            panels =
+                mapOf(
+                    HudPanelSlot.HUD_1 to
+                        HudDeckVisiblePanel(
+                            pose = pose,
+                            widthM = HudDeckSpec.panelWidthMeters(),
+                            heightM = HudDeckSpec.panelHeightMeters(),
+                        ),
+                ),
+        )
+    return hit != null
+}
 
 /**
  * 「注视停留」状态机：同一个目标被连续注视 [requiredSeconds] 才触发一次。

@@ -2,16 +2,18 @@ package com.spacetraveler.navigation
 
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
-import com.spacetraveler.universe.ORBIT_LINE_HALF_WIDTH_DEG
-import com.spacetraveler.universe.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
-import com.spacetraveler.universe.OrbitRingPath
 import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.adapter.ORBIT_LINE_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.OrbitRingPath
+import com.spacetraveler.universe.adapter.createOrbitRingMeshModel
+import com.spacetraveler.universe.adapter.orbitRingStyleOf
 import com.spacetraveler.universe.angularDistanceDegrees
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * 行星系轨道线的**天文尺度投影**（`docs/changes/2026-11-08-*` 的实现依据）。
@@ -444,12 +446,12 @@ class SystemOrbitRingsTest {
         val ring = OrbitRingPath(
             directions = arc,
             fades = List(arc.size) { 1f },
-            tint = com.spacetraveler.universe.orbitRingStyleOf(locked = false).tint,
+            tint = orbitRingStyleOf(locked = false).tint,
             halfWidthDegrees = ORBIT_LINE_HALF_WIDTH_DEG,
         )
-        val coarse = com.spacetraveler.universe.createOrbitRingMeshModel(listOf(ring), radiusM = 100f)
+        val coarse = createOrbitRingMeshModel(listOf(ring), radiusM = 100f)
         val wide =
-            com.spacetraveler.universe.createOrbitRingMeshModel(
+            createOrbitRingMeshModel(
                 listOf(ring.copy(halfWidthDegrees = ORBIT_LINE_LOCKED_HALF_WIDTH_DEG)),
                 radiusM = 100f,
             )

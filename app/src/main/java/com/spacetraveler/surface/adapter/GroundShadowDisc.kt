@@ -321,7 +321,8 @@ class GroundShadowDisc private constructor(
             return runCatching {
                     MeshResource.createWithMeshModel(
                         model,
-                        BoundingBox(Vector3(-1f, 0f, -1f), Vector3(1f, 1f, 1f)),
+                        // `BoundingBox(中心, 半尺寸)`：影盘围绕实体原点，盒心给 ZERO。
+                        BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f)),
                         name,
                     )
                 }

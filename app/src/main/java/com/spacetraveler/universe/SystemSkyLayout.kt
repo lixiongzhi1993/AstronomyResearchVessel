@@ -1,8 +1,10 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.celestial.photometry.SunAngularSize
 import com.spacetraveler.compact.CompactStructure
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.math.fnv1a64
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.SurfaceClimate
 import com.spacetraveler.planet.SurfaceClimateRules

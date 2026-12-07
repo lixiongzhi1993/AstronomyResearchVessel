@@ -2,6 +2,7 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.galaxy.InteriorSkyParameters
 import com.spacetraveler.galaxy.InteriorSkyRadiance
+import com.spacetraveler.universe.adapter.displayBrightness
 
 /**
  * 天图烘焙只认这一份契约：**给定银道坐标，给出一条视线的亮度、颜色与消光**。

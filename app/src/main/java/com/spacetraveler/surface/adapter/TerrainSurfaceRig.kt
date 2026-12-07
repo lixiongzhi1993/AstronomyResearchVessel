@@ -26,6 +26,7 @@ import com.spacetraveler.surface.TerrainHeightField
 import com.spacetraveler.surface.TerrainChunkSlotTask
 import com.spacetraveler.surface.TerrainLodPolicy
 import com.spacetraveler.surface.TerrainPath
+import com.spacetraveler.surface.TerrainTakeoverGate
 import com.spacetraveler.surface.TerrainStreamRequest
 import com.spacetraveler.surface.TerrainStreamState
 import com.spacetraveler.surface.TerrainStreamTick
@@ -355,6 +356,33 @@ class TerrainSurfaceRig(
     val isReady: Boolean get() = pool.isFull
 
     /**
+     * 上一帧流式调度的**已上屏块数**（`TerrainStreamTick.residentChunkCount`）。
+     *
+     * 只作 [apertureContentReady] 的输入；`0` = 这一帧还没 tick / 没有天体。
+     */
+    private var lastResidentChunkCount: Int = 0
+
+    /** 上一帧流式调度的**计划块数**（`TerrainStreamTick.wantedChunkCount`）；`0` = 没有天体。 */
+    private var lastWantedChunkCount: Int = 0
+
+    /**
+     * 门洞里**已经能看**没有（R10 紫色光幕的判据）。
+     *
+     * ## 为什么不是 [isReady]
+     *
+     * [isReady] 是 `pool.isFull`——"槽位建满、流式器可以驱动"，那是装配阶段的读数。
+     * 2026-12-02 上机实测：舱内门装配后 `isReady` 一直是 `false`（`占用=22/64`、地形早就
+     * 在画），紫幕因此一直盖到 `8.0 s` 超时才淡出 —— 门后明明已经有世界，玩家却盯着
+     * 一块紫板 8 秒（BUG-0239）。
+     *
+     * 这里改用接管门同一条门槛（[TerrainTakeoverGate]：计划块数里至少 9 块已上屏，
+     * 计划不足以画 9 块时按计划数放宽）。它是项目里既有的"窗外不许是空的"判据，
+     * 不另立第二套阈值。
+     */
+    val apertureContentReady: Boolean
+        get() = TerrainTakeoverGate.canTakeOver(lastResidentChunkCount, lastWantedChunkCount)
+
+    /**
      * 当前**真正可见**的地形槽位数（读 ECS `ModelComponent.isVisible`，不是流式器记账）。
      *
      * ## 为什么要单列这一项（BUG-0127）
@@ -530,8 +558,10 @@ class TerrainSurfaceRig(
      * @param frame 锚点系（[SurfaceFrame.anchorDirection] 径向向外，`bodyRadiusM` 必须与
      *   [attach] 的 `body.radiusM` 一致；不一致时块偏移会整体缩放）
      * @param skyToStage 天球 → Stage 的旋转（`session.state.value.skyRotation`）
-     * @param viewpointWorldM 窗外世界的视点（米，Stage 坐标）：**窗心**，不是眼睛。
-     *   Portal 只渲染窗平面之外的内容，按眼睛摆会把整片地形摆进房间（`PortholeSpace.nearestWindowCenterM`）
+     * @param viewpointWorldM 窗外世界的摆位视点（米，Stage 坐标）：**水平取窗心、竖直取船体接触面**。
+     *   水平用窗心：Portal 只渲染窗平面之外的内容，按眼睛摆会把整片地形摆进房间
+     *   （`PortholeSpace.nearestWindowCenterM`）；竖直必须用接触面：`eyeAboveGroundM` 是"船离地"，
+     *   量在窗心高度上会把地形整体抬高（2026-12-02 模拟器实测 1.86 m）
      * @param eyeAboveGroundM 眼离**脚下地形**的高度（米），不是离平均球面 ——
      *   盆地 / 山谷处平均球面高度是负的，用错这个量 LOD 会按错误尺度选块、
      *   锚点也会整体偏移（2026-11-17「贴地整窗空白」的另一半根因）
@@ -653,6 +683,9 @@ class TerrainSurfaceRig(
                 ),
             )
         drainCompletedBuilds()
+        // 记下这一帧的"已上屏 / 计划"块数：门洞紫幕（R10）读它们判"洞里能不能看"（BUG-0239）。
+        lastResidentChunkCount = tick.residentChunkCount
+        lastWantedChunkCount = tick.wantedChunkCount
 
         // 理论地面视距（米）：与 T2 窗面同一份，只用于**判据**（能不能画到地平线）。
         val drawDistanceM = SurfaceDrawDistance.groundDrawDistanceM(currentBody.radiusM, eyeAboveGroundM)
@@ -952,6 +985,14 @@ class TerrainSurfaceRig(
         field = null
     }
 
+    /**
+     * 当前 [terrainRoot] 挂在哪个宇宙世界根下（**只读**，取证用）；`null` = 还没挂。
+     *
+     * 与 `PortholeSpace.sharedUniverseWorldRoot()` 比对同一个实体，才能分清
+     * "门借用的世界"和"地形所在的世界"是不是同一份（施工图 §4.1 步骤 4）。
+     */
+    fun attachedWorldEntity(): Entity? = attachedWorld
+
     /** 一行读数（`T3-RIG` 日志用）。 */
     fun describe(): String =
         "路径=$terrainPath 槽位=${pool.readySlotCount} 占用=${pool.occupiedSlotCount} 海面=${pool.seaSurfaceSlotCount} " +
@@ -990,9 +1031,14 @@ class TerrainSurfaceRig(
     /**
      * 更新 [terrainRoot] 的 position 与 rotation（§6.3 的两行公式）。
      *
-     * `position = 窗心 + 指向球心方向(Stage) × 眼离**脚下地形**的高度`：
-     * 减掉的就是"窗心到地面"这一段，所以锚点落在**地面**上，
+     * `position = 摆位视点 + 指向球心方向(Stage) × 眼离**脚下地形**的高度`：
+     * 减掉的就是"视点到地面"这一段，所以锚点落在**地面**上，
      * 与 [SurfaceFrame.anchorPositionM]（`半径 + anchorAltitudeM`，调用方传地形高度）是同一点。
+     *
+     * **视点的竖直分量必须取船体接触面**（Stage 原点 y = 0），不是窗心的高度：
+     * [eyeAboveGroundM] 的口径是"船离地"，把它量在一扇比船体高 1.86 m 的窗心上，
+     * 画出来的地面就比飞行口径近 1.86 m（2026-12-02 模拟器：`离地=5.00m` 却画出 3.14 m）。
+     * 水平分量仍取窗心（见调用处的理由）：只决定哪一块居中，不影响高度口径。
      */
     private fun placeTerrainRoot(
         frame: SurfaceFrame,
@@ -1007,9 +1053,10 @@ class TerrainSurfaceRig(
             Log.w(TAG, "T3-RIG: terrainRoot 没有 TransformComponent，整片地形会留在原点（窗内不会有地形）")
             return
         }
-        // position = **窗心** + 指向球心方向(Stage) × 眼离脚下高度（§6.3 原文）。
-        // 用窗心而不是眼睛：船外的世界是 Portal，只渲染窗平面之外的内容，
+        // position = **摆位视点** + 指向球心方向(Stage) × 眼离脚下高度（§6.3 原文）。
+        // 水平用窗心而不是眼睛：船外的世界是 Portal，只渲染窗平面之外的内容，
         // 按眼睛摆（眼睛还在房间侧、离窗平面几米）会让整片地形落在窗外世界之外而不可见。
+        // 竖直用船体接触面（调用方已把它写进 viewpointWorldM.y），见本函数 KDoc。
         // 指向球心 = −anchorDirection（anchorDirection 径向向外）。
         val towardCenterStage = skyToStage.rotate((-frame.anchorDirection).toVec3())
         val anchorOffsetStage = towardCenterStage * eyeAboveGroundM.toFloat()

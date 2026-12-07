@@ -1,5 +1,7 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.math.IntergalacticOffset
+import com.spacetraveler.math.UniversalPosition
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.RenderTier
 import com.spacetraveler.universe.WarpTarget
@@ -85,6 +87,20 @@ class FlightSession(
     initialLocation: WarpLocation = WarpLocation(),
     private val arrivalReadiness: ((LandingSite) -> Boolean)? = null,
     private val inputFilter: (FlightInput) -> FlightInput = { it },
+    /**
+     * **层级 → 全局位置**的解析器（由组合根注入）；默认 `null` = 不做解析。
+     *
+     * ## 为什么是回调而不是在会话里算
+     *
+     * "在星图上的哪一点"要问星表 / 手写行星系表 / 星图宇宙，这三样都在组合根手里。
+     * 会话只负责在**层级变空的那一帧**问一次，然后把结果记成团外锚点（见 [voidAnchorLy]）。
+     * 把星图塞进 flight 包会违反分层（ADR-0008），而让组合根"事后补锚点"又会漏路径
+     * —— 越界（`crossGalaxyBoundary`）与跃迁半路退出（`exitWarpToVoid`）是两个不同的入口。
+     *
+     * @param location 变空**之前**的层级（调用方保证此时还解析得出来）
+     * @return 全局位置（光年，原点 = 银心）；解析不出返回 `null`
+     */
+    private val chartPositionLyOf: (WarpLocation) -> UniversalPosition? = { null },
 ) : FlightControl {
 
     /**
@@ -109,8 +125,16 @@ class FlightSession(
     /** 跃迁时间线。**唯一所有者**：只有 [advanceBy] 会推进它。 */
     val warp: WarpTransit = WarpTransit()
 
-    /** 飞船当前所处的宇宙层级。抵达跃迁目标后由 [advanceBy] 改写。 */
-    var location: WarpLocation = initialLocation
+    /**
+     * 飞船当前所处的宇宙层级。抵达跃迁目标后由 [advanceBy] 改写。
+     *
+     * ## 初值必须过一次 [WarpHierarchy.coherent]
+     *
+     * 层级在构造时就定死，来源有两个：默认开局与**盘上的旧存档**（[FlightSaveCodec] 原样读回三个 id）。
+     * 旧存档里可能是"太阳系挂在程序化星系下"（2026-12-06 负责人反馈的信息页 / 定位页互相否定），
+     * 而 `location` 只有本类能写 —— 所以修在这里，组合根不必再包一层。
+     */
+    var location: WarpLocation = WarpHierarchy.coherent(initialLocation)
         private set
 
     /**
@@ -194,10 +218,15 @@ class FlightSession(
      * 调试摆位没有经历抵达，却又必须有层级 —— 否则超巡积分与目标捕获会整段跳过。
      * 产品路径不该调用它；调用点只有 `PortholeEditorHost` 的 `DEBUG_START_NEAR_PLANET`。
      *
+     * 层级入会话前过一次 [WarpHierarchy.coherent]：调试摆位最常见的写法是
+     * `location.copy(systemId = system.id)`（只换第三级），若前两级还是上一次跃迁留下的
+     * 程序化星系，就会写出"太阳系挂在程序化星系下"这种自相矛盾的层级 —— 而且它会被存档
+     * 原样带走（2026-12-06 负责人反馈的信息页 / 定位页互相否定就是这条路径造成的）。
+     *
      * @param newLocation 摆位后飞船所在的层级
      */
     fun forceLocationForDebug(newLocation: WarpLocation) {
-        location = newLocation
+        location = WarpHierarchy.coherent(newLocation)
         // 调试摆位没有经历抵达：上一处"停靠结构"必须清掉，否则窗外会留着上一处的 60° 构图
         dockedStructureId = null
         structureApproachBlocked = false
@@ -223,10 +252,25 @@ class FlightSession(
      * 判定本身不在这里：组合根每帧用 `GalacticOdometry.hasLeftDisk()` 判（本类不碰里程积分，
      * 也不该知道盘半径）。
      *
+     * 越界锚点由构造时注入的 [chartPositionLyOf] 在清层级之前解析一次（见该参数的注释）；
+     * 解析不出就退化为"没有团外坐标"的旧行为（存档仍跳过、返航目标仍登记不了）。
+     *
+     * @param anchorLy 调用方已解析好的越界锚点（光年，原点 = 银心）；`null` = 用构造时注入的
+     *   [chartPositionLyOf] 现场问一次。产品路径（`advanceGalaxyBoundary`）传它自己按**盘外半径**
+     *   缩放过的锚点 —— 判越界的半径与算锚点的半径必须同一个数；调试路径（`galaxy boundary cross`）
+     *   不传，走注入的那一份
      * @return 真的改了层级返回 `true`；本来就不在星系内返回 `false`（幂等）
      */
-    fun crossGalaxyBoundary(): Boolean {
+    fun crossGalaxyBoundary(anchorLy: UniversalPosition? = null): Boolean {
         if (location.galaxyId == null) return false
+        // 锚点只在"清完层级就是团外深空"时才需要（团内虚空有 clusterId，星图能解析）。
+        // 必须在清层级**之前**问（清了之后星图就查不到这一级了，BUG-0198）。
+        val anchor =
+            if (location.clusterId == null) {
+                usableVoidAnchor(anchorLy ?: chartPositionLyOf(location))
+            } else {
+                null
+            }
         location = WarpLocation(clusterId = location.clusterId)
         // 盘外没有任何落点，也没有"星系内的目标"可继续指向：留着会让导航继续指向盘里
         lastLanding = null
@@ -235,11 +279,76 @@ class FlightSession(
         arrivedTarget = null
         warp.reset()
         travelledLightYears = 0.0
+        // 从这一帧起，位置改由"越界锚点 + 盘外位移"表达（BUG-0198）。
+        // 锚点解析不出时保持 `null`：退化为旧行为（存档跳过、返航目标登记不了），
+        // 绝不许编一个原点把船送回银心。
+        voidAnchorLy = anchor
+        voidOffset = IntergalacticOffset.ZERO
         alignmentStartAttitude = null
         // 飞出盘面 = 离开那一层：停在星系旁的那个"停靠结构"已经不在了
         dockedStructureId = null
         structureApproachBlocked = false
         return true
+    }
+
+    /**
+     * 是否正处在"团外深空"：层级三级全空，且已经记下越界锚点。
+     *
+     * 只判"能不能给出坐标"，不判"玩家在不在飞"——画面口径由天空档决定。
+     */
+    val isInIntergalacticVoid: Boolean
+        get() = voidAnchorLy != null && location.isIntergalacticVoid
+
+    /**
+     * 这个候选锚点**能不能**装进会话（`null` = 不装）。
+     *
+     * ## 为什么原点不行
+     *
+     * 原点就是银河系中心，不是"团外深空里的某一点"。星图口径下母星系的位置恰好是原点，
+     * 所以"出发地在母星系 + 组合根没补盘外半径"时，算出来的锚点就是 `(0, 0, 0)`。
+     * 装进去的后果不是"坐标粗"，而是**存档被毒化**：读档把 `|r| < 1 ly` 判成坏数据
+     * （`UniversalPosition.ORIGIN_TOLERANCE_LY`），玩家重启回默认开局，越界位移全丢
+     * （2026-12-05 `全局=(0.000, 0.000, 0.000) ly`，2026-12-06 跃迁半路退出复现）。
+     *
+     * 不装的后果只是"没有团外坐标"：写盘跳过、保留上一份好存档 —— 比写一份读不回来的好。
+     *
+     * @param candidate 组合根 / 星图给出的候选锚点（光年，原点 = 银心）
+     * @return 可用锚点；非有限或落在原点容差内时 `null`
+     */
+    private fun usableVoidAnchor(candidate: UniversalPosition?): UniversalPosition? =
+        candidate?.takeIf { it.isFinite && !it.isAtOrigin() }
+
+    /**
+     * 团外深空的全局位置（光年，原点 = 银心）；不在该状态（或没记下锚点）时 `null`。
+     *
+     * ## 它解决什么
+     *
+     * 越界后 `StarMapTargets.positionOfLocation` 解析不出坐标，存档与返航目标都拿不到位置。
+     * 这里用"越界锚点 + 逐帧位移"补一份**连续**的坐标：同一份状态既能写盘，也能算返航方向。
+     *
+     * ## 为什么回到星系内就不返回
+     *
+     * 星系内位置由 `shipChartPositionOf` 给出（更准：行星系/星系两级都在星图里）。
+     * 两个来源同时有效会让"我到底在哪"出现两份答案，所以一旦层级回到星系内，
+     * 这里返回 `null`，把它让给星图口径。
+     */
+    fun intergalacticPositionLy(): UniversalPosition? {
+        val anchor = voidAnchorLy ?: return null
+        // 只认**团外深空**：团内虚空有 clusterId、星图能解析，不许两份答案并存
+        if (!location.isIntergalacticVoid) return null
+        return voidOffset.from(anchor)
+    }
+
+    /**
+     * 读档时把"团外深空"的锚点装回来（存档里三级层级全空、只剩全局位置）。
+     *
+     * 位移从 0 起算：读档那一刻的位置就是锚点，之后按飞行继续积分。
+     *
+     * @param positionLy 存档里的全局位置（光年；调用方已校验有限且非原点）
+     */
+    fun restoreIntergalacticAnchor(positionLy: UniversalPosition) {
+        voidAnchorLy = positionLy
+        voidOffset = IntergalacticOffset.ZERO
     }
 
     /**
@@ -546,6 +655,30 @@ class FlightSession(
      */
     private var odometerLightYears: Double = 0.0
 
+    /**
+     * **团外深空的锚点**：飞出星系盘那一刻的全局位置（光年，原点 = 银心）；`null` = 没有记录。
+     *
+     * ## 为什么需要它
+     *
+     * 越界后 `WarpLocation` 三级全空，`StarMapTargets.positionOfLocation` 解析不出坐标，
+     * 于是存档跳过、返航目标登记不了（[BUG-0198]）。但飞船**确实**在宇宙里的某一点移动，
+     * 缺的只是一个"从哪儿开始算"的起点。锚点就是那个起点。
+     *
+     * ## 谁写谁读
+     *
+     * 只在 [crossGalaxyBoundary] 与 [restoreIntergalacticAnchor] 里写（本类是唯一写者）；
+     * 组合根只通过 [intergalacticPositionLy] 读。
+     */
+    private var voidAnchorLy: UniversalPosition? = null
+
+    /**
+     * 自越界以来沿船头累计的位移（光年，Double 三分量，逐帧向量累加）。
+     *
+     * 不用标量航程乘"当前船头"：船在盘外可以转弯，标量 × 当前方向会把轨迹折成一条直线。
+     * 见 [IntergalacticOffset] 的类注释。
+     */
+    private var voidOffset: IntergalacticOffset = IntergalacticOffset.ZERO
+
     /** 最近一次跃迁事件（日志 / HUD 提示用）。 */
     private var lastWarpEvent: WarpEvent = WarpEvent.NONE
 
@@ -679,7 +812,27 @@ class FlightSession(
         inputState.setThrottleLever(position)
     }
 
+    override fun axis(axis: FlightAxis): Float = inputState.axis(axis)
+
     override fun throttleLever(): Float = inputState.throttleLever()
+
+    /**
+     * 玩家亲手输入的计数器（只增不减）。
+     *
+     * 组合根每帧读一次：值变了且航线在跑 ⇒ 玩家接管，退出自动驾驶。
+     * 用计数而不是布尔，是因为"清零"会与"这一帧刚好没输入"混淆。
+     *
+     * `@Volatile`：平板 Compose 回调与帧循环不保证同一线程，读侧不能看到撕裂的 Long。
+     */
+    @Volatile
+    private var manualInputEpochCounter: Long = 0L
+
+    override fun noteManualInput() {
+        manualInputEpochCounter += 1L
+    }
+
+    /** 玩家亲手输入的次数（单调递增；组合根用它判"航道运行中是否被手动接管"）。 */
+    fun manualInputEpoch(): Long = manualInputEpochCounter
 
     /**
      * 换档（调试 / 落点 / 异常恢复用）。
@@ -895,6 +1048,23 @@ class FlightSession(
      * @return 星体表；空列表 = 不在任何行星系旁
      */
     fun systemBodyList(): List<WarpTarget> = systemBodies
+
+    /**
+     * 望远镜锁定用：按一条**天球方向**在锥内找上层结构目标（只读，不改任何状态）。
+     *
+     * ## 为什么放在这里而不是让望远镜拿目标表
+     *
+     * 目标表由驾驶会话唯一持有（星图按需补表也在这里）。望远镜只需要"这条方向上有谁"，
+     * 把表交出去就会出现第二个能改表的人（`modular-decoupling.mdc` §三）。
+     * 本函数只是 [WarpTargeting.acquireWithin] 的只读转发（**单级锥，不兜底**）：
+     * 望远镜的准星是像面中心一个十字，退到 60° 兜底会锁到玩家根本没看的方向。
+     *
+     * @param heading 准星方向（天球坐标，与 `WarpTarget.direction` 同一套）
+     * @param coneHalfAngleDegrees 锥半角（度），由望远镜按当前视场给
+     * @return 命中的目标；没有目标表或锥内没有合格目标时 `null`
+     */
+    fun acquireStructuralTarget(heading: Vec3, coneHalfAngleDegrees: Float): WarpAim? =
+        targeting?.acquireWithin(heading, location, coneHalfAngleDegrees)
 
     /**
      * 从列表**直接锁定**一个目标（平板导航页点一行时走这里）。
@@ -2455,7 +2625,13 @@ class FlightSession(
         if (!forwardKmPerSecond.isFinite() || forwardKmPerSecond <= 0.0) return
         val delta = deltaSeconds.coerceAtMost(FlightDynamics.MAX_STEP_SECONDS).toDouble()
         if (delta <= 0.0) return
-        odometerLightYears += forwardKmPerSecond / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * delta
+        val lightYears = forwardKmPerSecond / ThrottleTier.KILOMETERS_PER_LIGHT_YEAR * delta
+        odometerLightYears += lightYears
+        // 团外深空的位移：与总里程同源（同一个前进分量、同一个 dt），但**逐帧沿船头累加向量**。
+        // 用标量 × 当前船头会把"飞出去再拐回来"折成直线（见 IntergalacticOffset 的注释）。
+        if (isInIntergalacticVoid) {
+            voidOffset = voidOffset.advancedBy(current.headingDirection(), lightYears)
+        }
     }
 
     /**
@@ -2829,6 +3005,14 @@ class FlightSession(
         // 必须在 exitWarpToSupercruise 之前取档位：那里会把档位强制改成超巡
         val crossing = crossingLevelOf(tierController.tier)
         val voidLocation = WarpLanding.voidLocationFor(location, crossing)
+        // 团外深空 = 三级全空：与"平飞越界"是**两条不同入口**，都要在清层级之前问一次位置，
+        // 否则这条入口出来的船没有坐标（BUG-0198 §1 的第二条入口：团跃迁半路退出）。
+        val voidAnchor =
+            if (voidLocation.isIntergalacticVoid) {
+                usableVoidAnchor(chartPositionLyOf(location))
+            } else {
+                null
+            }
         location = voidLocation
         lastLanding = null
         // 半路退出 = 离开停靠结构：窗外要退回"四周散布的成员星系"，不是那团靠近景
@@ -2838,6 +3022,9 @@ class FlightSession(
         // 拨回 IDLE 并把目标留下，这里**不能再 reset** —— 那会把刚保住的锁定又清掉。
         if (!retainLock) warp.reset()
         travelledLightYears = 0.0
+        // 锚点只在团外深空需要；团内虚空 / 星系内一律清掉，位置回到星图口径（BUG-0198）
+        voidAnchorLy = voidAnchor
+        voidOffset = IntergalacticOffset.ZERO
         alignmentStartAttitude = null
         predictedLanding = null
         val exited = exitWarpToSupercruise(current)

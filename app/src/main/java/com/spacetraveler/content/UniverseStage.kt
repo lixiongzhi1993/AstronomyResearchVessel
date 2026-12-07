@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
@@ -28,78 +29,86 @@ import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.ui.foundation.content.SpatialView
 import com.pico.spatial.ui.foundation.gesture.detectSpatialPointerEvent
 import com.pico.spatial.ui.platform.LocalStageImmersionManager
-import com.spacetraveler.math.Vec3
-import com.spacetraveler.platform.FrameSectionRecorder
-import com.spacetraveler.platform.toVector3
+import com.spacetraveler.browser.adapter.BrowserEngineHost
+import com.spacetraveler.cockpit.adapter.CONSOLE_SCREEN_PANEL_KEY
+import com.spacetraveler.debug.DEBUG_GALAXY_MODEL_PROBE
 import com.spacetraveler.debug.DEBUG_MESH_REBUILD_PROBE
-import com.spacetraveler.debug.DEBUG_PORTAL_SHAPE_PROBE
+import com.spacetraveler.debug.DEBUG_PLANET_SURFACE_PROBE
 import com.spacetraveler.debug.DEBUG_PORTAL_DISJOINT_MASK_PROBE
+import com.spacetraveler.debug.DEBUG_PORTAL_SHAPE_PROBE
 import com.spacetraveler.debug.DEBUG_PORTAL_SHARE_WORLD_PROBE
-import com.spacetraveler.debug.DEBUG_RESOURCE_POOL_PROBE
 import com.spacetraveler.debug.DEBUG_PORTHOLE_RENDER_PROBE
+import com.spacetraveler.debug.DEBUG_RESOURCE_POOL_PROBE
 import com.spacetraveler.debug.DEBUG_SENSE_PROBES
 import com.spacetraveler.debug.DEBUG_TABLET_ATTACHMENT_PROBE
-import com.spacetraveler.debug.DEBUG_GALAXY_MODEL_PROBE
-import com.spacetraveler.debug.DEBUG_PLANET_SURFACE_PROBE
 import com.spacetraveler.debug.DEBUG_TERRAIN_BUDGET_PROBE
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.perf.FrameBudgetMeter
+import com.spacetraveler.debug.probe.cockpit.COCKPIT_OCCLUSION_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.cockpit.COCKPIT_TRANSLATION_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.cockpit.runCockpitOcclusionProbe
+import com.spacetraveler.debug.probe.cockpit.runCockpitTranslationProbe
+import com.spacetraveler.debug.probe.porthole.ADD_OPACITY_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.CAPTURE_REFERENCE_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.MATERIAL_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.TONE_MAPPING_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.porthole.VISIBILITY_BEACON_ATTACHED
+import com.spacetraveler.debug.probe.porthole.addPortalDisjointMaskProbe
+import com.spacetraveler.debug.probe.porthole.addPortalShapeProbes
+import com.spacetraveler.debug.probe.porthole.addPortalShareWorldProbe
+import com.spacetraveler.debug.probe.porthole.runAdditiveOpacityProbe
+import com.spacetraveler.debug.probe.porthole.runCaptureReferenceProbe
+import com.spacetraveler.debug.probe.porthole.runMaterialProbe
+import com.spacetraveler.debug.probe.porthole.runToneMappingProbe
+import com.spacetraveler.debug.probe.porthole.runVisibilityBeaconProbe
+import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
+import com.spacetraveler.debug.probe.surface.SurfaceShaderProbe
+import com.spacetraveler.debug.probe.surface.TerrainChunkShaderProbe
+import com.spacetraveler.debug.probe.surface.VertexStageProbe
+import com.spacetraveler.debug.probe.surface.VertexTextureProbe
+import com.spacetraveler.debug.probe.surface.runTerrainMeshBudgetProbe
+import com.spacetraveler.debug.probe.telescope.TELESCOPE_RIG_PROBE_ATTACHED
+import com.spacetraveler.debug.probe.telescope.runTelescopeRigProbe
 import com.spacetraveler.debug.probeControllerTracking
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.platform.FrameSectionRecorder
+import com.spacetraveler.platform.TextureBinding
+import com.spacetraveler.platform.toVector3
 import com.spacetraveler.room.adapter.loadRoomScan
-import com.spacetraveler.tablet.PortholeEditorHost
+import com.spacetraveler.settings.SkyQualitySettings
 import com.spacetraveler.starmap.adapter.STAR_MAP_PANEL_KEY
+import com.spacetraveler.surface.adapter.EarthAlbedoTexture
+import com.spacetraveler.surface.adapter.EarthDemTexture
+import com.spacetraveler.tablet.PortholeEditorHost
 import com.spacetraveler.tablet.SETTINGS_TABLET_KEY
 import com.spacetraveler.tablet.TABLET_PROBE_KEY
 import com.spacetraveler.tablet.attachTabletAttachmentProbe
 import com.spacetraveler.tablet.registerTabletAttachmentProbe
-import com.spacetraveler.settings.SkyQualitySettings
-import com.spacetraveler.universe.DEFAULT_SKY_RADIUS_M
 import com.spacetraveler.universe.DeepSkyCatalog
 import com.spacetraveler.universe.FALLBACK_SKY_QUALITY
 import com.spacetraveler.universe.STAR_MAP_HEIGHT_PX
 import com.spacetraveler.universe.STAR_MAP_WIDTH_PX
-import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.SkyEyeAnchor
 import com.spacetraveler.universe.SkyPanoramaQuality
-import com.spacetraveler.universe.StarfieldSpec
-import com.spacetraveler.debug.probe.porthole.addPortalShapeProbes
-import com.spacetraveler.debug.probe.porthole.addPortalDisjointMaskProbe
-import com.spacetraveler.debug.probe.porthole.addPortalShareWorldProbe
-import com.spacetraveler.universe.createStarMapTexture
-import com.spacetraveler.universe.createStarPointMesh
-import com.spacetraveler.universe.createStarfieldEntity
-import com.spacetraveler.universe.createStarfieldMaterial
-import com.spacetraveler.universe.loadHomeGalaxyPanorama
-import com.spacetraveler.universe.probeMeshAnchors
-import com.spacetraveler.universe.probePlaneAnchors
-import com.spacetraveler.universe.probePortalMaterial
-import com.spacetraveler.universe.runMeshPoolProbe
-import com.pico.spatial.core.ecs.Entity
-import com.spacetraveler.debug.probe.porthole.MATERIAL_PROBE_ATTACHED
-import com.spacetraveler.universe.adapter.PARTICLE_PROBE_ATTACHED
-import com.spacetraveler.debug.probe.porthole.ADD_OPACITY_PROBE_ATTACHED
-import com.spacetraveler.debug.probe.porthole.TONE_MAPPING_PROBE_ATTACHED
-import com.spacetraveler.debug.probe.porthole.VISIBILITY_BEACON_ATTACHED
-import com.spacetraveler.debug.probe.porthole.runVisibilityBeaconProbe
-import com.spacetraveler.universe.adapter.buildParticleProbe
-import com.spacetraveler.debug.probe.porthole.runMaterialProbe
-import com.spacetraveler.debug.probe.porthole.runAdditiveOpacityProbe
-import com.spacetraveler.debug.probe.porthole.runCaptureReferenceProbe
-import com.spacetraveler.debug.probe.porthole.CAPTURE_REFERENCE_PROBE_ATTACHED
-import com.spacetraveler.debug.probe.porthole.runToneMappingProbe
-import com.spacetraveler.universe.adapter.runGalaxyModelProbe
+import com.spacetraveler.universe.StarCatalog
+import com.spacetraveler.universe.adapter.DEFAULT_SKY_RADIUS_M
 import com.spacetraveler.universe.adapter.GalaxyDiskShader
-import com.spacetraveler.universe.runResourcePoolProbe
+import com.spacetraveler.universe.adapter.PARTICLE_PROBE_ATTACHED
+import com.spacetraveler.universe.adapter.StarfieldSpec
+import com.spacetraveler.universe.adapter.buildParticleProbe
+import com.spacetraveler.universe.adapter.createStarMapTexture
+import com.spacetraveler.universe.adapter.createStarPointMesh
+import com.spacetraveler.universe.adapter.createStarfieldEntity
+import com.spacetraveler.universe.adapter.createStarfieldMaterial
+import com.spacetraveler.universe.adapter.probeMeshAnchors
+import com.spacetraveler.universe.adapter.probePlaneAnchors
+import com.spacetraveler.universe.adapter.probePortalMaterial
+import com.spacetraveler.universe.adapter.runGalaxyModelProbe
+import com.spacetraveler.universe.adapter.runMeshPoolProbe
+import com.spacetraveler.universe.adapter.runResourcePoolProbe
+import com.spacetraveler.universe.loadHomeGalaxyPanorama
 import com.spacetraveler.window.probe.runMeshRebuildProbe
 import com.spacetraveler.window.probe.runPortholeRenderProbe
-import com.spacetraveler.surface.adapter.EarthDemTexture
-import com.spacetraveler.surface.adapter.EarthAlbedoTexture
-import com.spacetraveler.debug.probe.surface.runTerrainMeshBudgetProbe
-import com.spacetraveler.debug.probe.surface.SurfaceShaderProbe
-import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
-import com.spacetraveler.debug.probe.surface.TerrainChunkShaderProbe
-import com.spacetraveler.debug.probe.surface.VertexStageProbe
-import com.spacetraveler.debug.probe.surface.VertexTextureProbe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -191,6 +200,12 @@ fun UniverseStage() {
         LaunchedEffect(Unit) { probeControllerTracking() }
     }
 
+    // 预热网页引擎：`GeckoRuntime` 与**视频探测扩展**的安装都是秒级（模拟器冷启实测约 30 s），
+    // 等到用户点开「多媒体浏览器」再装，第一个页面必然在扩展就绪前加载完 —— 内容脚本
+    // 只对"加载时的文档"注入，那个页面就永远探测不到视频（2026-12-07 实测）。
+    // 舱内场景本来就有一二十秒的装配时间，顺手把这两件事做掉。
+    LaunchedEffect(Unit) { BrowserEngineHost.prewarm(context) }
+
     // 房间数据要在协程里拿（`sense` 要轮询等待环境系统加载场景）；
     // 场景内容器只能在 `initial` 里挂出，两边靠 [PortholeEditorHost] 的幂等 `sync()` 合流。
     //
@@ -211,14 +226,22 @@ fun UniverseStage() {
     }
 
     // 出舱回调：宿主只负责"把交接单 publish 进闩 + 通知这里"，
-    // 真正的 `closeStage() → openStage(Full)` 由进程级 [EgressStageTransition] 执行 ——
+    // 真正的 `closeStage() → openStage(Mixed)` 由进程级 [EgressStageTransition] 执行 ——
     // 因为 closeStage() 会销毁本组合树，任何组合作用域都活不到后半句（见该文件的注释）。
     DisposableEffect(editor, windowNavigator) {
-        editor.onEgressRequested = {
-            if (windowNavigator == null) {
+        editor.onEgressRequested = { onSettled ->
+            val navigator = windowNavigator
+            if (navigator == null) {
                 Log.w(TAG, "EGRESS: 导航句柄缺失，无法切 Stage")
+                onSettled(false)
+                false
             } else {
-                EgressStageTransition.requestSurface(windowNavigator, reason = "出舱")
+                // 把平台的真实结果回给门：失败约 0.75 s 就能重试（BUG-0236 的修法）
+                EgressStageTransition.requestSurface(
+                    navigator = navigator,
+                    reason = "出舱",
+                    onSettled = onSettled,
+                )
             }
         }
         onDispose { editor.onEgressRequested = null }
@@ -456,6 +479,9 @@ fun UniverseStage() {
             if (DEBUG_PORTAL_DISJOINT_MASK_PROBE) {
                 content.addPortalDisjointMaskProbe()
             }
+            // P0 / P2 探针（`PASSTHROUGH` 真透出、窗内世界能否搬进主场景）已随结论入库一并删除：
+            // 判据与数字见 `docs/knowledge-base/pico-emulator/06-api-surface.md` §7.2.1 / §7.2.2。
+            // 需要复测时按那两节的探针表重新取证，不要把探针文件留在树里（会一直计索引账）。
             // R2 探针：面板实体挂到实际渲染的主模型下才会画出来（见 tablet/TabletAttachmentProbe.kt）
             if (DEBUG_TABLET_ATTACHMENT_PROBE) {
                 attachTabletAttachmentProbe(content, attachments.entity(TABLET_PROBE_KEY), probePanels)
@@ -484,6 +510,27 @@ fun UniverseStage() {
             if (CAPTURE_REFERENCE_PROBE_ATTACHED) {
                 runCaptureReferenceProbe(content, editor.currentEyePositionM().toVector3())
             }
+            // P0 探针：SceneCaptureComponent 能否指定视角 / 视场（望远镜施工图 §5.3 的前置判定）。
+            // 2026-12-02 取证通过（见 docs/changes/2026-12-02-telescope-scene-capture-p0.md 与
+            // KB 06-api-surface.md §7.7），探针文件已删；复测按该报告 §2.2 的片段重建。
+            // P1 探针：外凸球冠（曲面，非平面）窗面能不能挂 PortalComponent（施工图 §7 S3 的前置判定）。
+            // 2026-12-02 取证通过（见 docs/changes/2026-12-02-telescope-spherical-cap-portal-p1.md 与
+            // KB 06-api-surface.md §7.2 的表行），探针文件已删；复测按该报告 §2.2 的片段重建。
+            // S3 门控：整机 GLB 的 glTF 节点层级能不能按名取到、写变换能不能出画
+            // （施工图 §2.3 的"运行时写关节"路线能不能成立）。
+            if (TELESCOPE_RIG_PROBE_ATTACHED) {
+                runTelescopeRigProbe(content, editor.currentEyePositionM().toVector3())
+            }
+            // S1 门控：普通 glTF 节点写**平移**能不能出画（推杆滑架方案的唯一未知项）。
+            // 判据与退路见 design/flight-controls-model-motion.md §9。
+            if (COCKPIT_TRANSLATION_PROBE_ATTACHED) {
+                runCockpitTranslationProbe(content, editor.currentEyePositionM().toVector3())
+            }
+            // 房间遮挡探针：alpha 0 + depthWrite 的遮挡板能不能"只写深度不出颜色"。
+            // 成立 ⇒ 房间网格可以直接当逐像素遮挡体；不成立 ⇒ 退回 CPU 可见性判定。
+            if (COCKPIT_OCCLUSION_PROBE_ATTACHED) {
+                runCockpitOcclusionProbe(content, editor.currentEyePositionM().toVector3())
+            }
             // S0 探针 A/B：地形网格的资源预算（create / replace / 8 环连建）
             // 见 debug/probe/surface/TerrainMeshBudgetProbe.kt 与 design/landing-and-terrain.md §13 V1–V2
             if (DEBUG_TERRAIN_BUDGET_PROBE) {
@@ -503,6 +550,9 @@ fun UniverseStage() {
             // 星图控制面板必须挂到**能渲染的实体**（背板）下才画得出来，所以它的实体单独交给
             // 星图组合根。只登记内容不挂实体时，面板在空间里是透明的（`TabletAttachmentProbe` 实测）
             editor.bindStarMapPanel(attachments.entity(STAR_MAP_PANEL_KEY))
+            // 中间屏面板：挂在仪表台根的子实体下（平台面板必须在能渲染的实体之下才画得出来）。
+            // 仪表台三件套是异步装配的，这里只把实体交给宿主，装配时再挂。
+            editor.bindConsoleScreenPanel(attachments.entity(CONSOLE_SCREEN_PANEL_KEY))
         },
     )
 }
@@ -513,8 +563,13 @@ private const val SLOW_FRAME_THRESHOLD_MS = 50f
 /** 慢帧日志的最小间隔（纳秒）。每帧都打会把 logcat 自己变成卡顿源，1 Hz 足够定位。 */
 private const val SLOW_FRAME_LOG_INTERVAL_NANOS = 1_000_000_000L
 
-/** 慢帧日志里最多列出几段切片耗时（够看出主干，又不至于一行几百字）。 */
-private const val SLOW_FRAME_SECTION_COUNT = 5
+/**
+ * 慢帧日志里最多列出几段切片耗时（够看出主干，又不至于一行几百字）。
+ *
+ * 2026-12-05 由 5 提到 8：父段（`ST/telescopeView`）与它的子段（`ST/teleSample` 等）
+ * 会同时进榜，只留 5 个名额时子段常被挤掉，看不到细分。
+ */
+private const val SLOW_FRAME_SECTION_COUNT = 8
 
 /**
  * 慢帧探针：只在"帧间隔"或"我们自己这一帧的逻辑耗时"超过 [SLOW_FRAME_THRESHOLD_MS] 时打一行。
@@ -783,8 +838,8 @@ private class StageSceneHolder {
     fun updateStarTexture(newTexture: TextureResource) {
         starTexture = newTexture
         domeMaterial?.let { material ->
-            runCatching { material.setBaseColorTexture(newTexture) }
-                .onFailure { Log.w(TAG, "sky dome 换贴图失败 -> ${it.message}") }
+            // 走唯一入口：平台把真正的写入排进线程池协程，这里只能守住"调用时已关闭"。
+            TextureBinding.bindBaseColor(material, newTexture, site = "舱内穹顶-换档")
         }
     }
 
@@ -858,8 +913,7 @@ private class StageSceneHolder {
                 domeMaterial = it
             }
         // 复用材质时贴图可能是旧的（穹顶关着时换过画质）：每次都对齐一次
-        runCatching { material.setBaseColorTexture(texture) }
-            .onFailure { Log.w(TAG, "sky dome 复用材质换贴图失败 -> ${it.message}") }
+        TextureBinding.bindBaseColor(material, texture, site = "舱内穹顶-复用材质")
 
         val sphereMesh =
             domeMesh ?: MeshResource.createSphere(
@@ -1174,9 +1228,12 @@ private fun closeSkyTexture(texture: TextureResource?) {
     // 带上身份哈希：这张图的引用还可能被别人持有（BUG-0084 两次复现都是"关掉之后又被绑回去"），
     // 出问题时日志里必须能把"谁被关了"和事后那条"换贴图被拒"对上。
     val identity = System.identityHashCode(texture)
-    runCatching { texture.close() }
-        .onSuccess { Log.i(TAG, "MILKYWAY: 已释放旧贴图 identity=$identity（换档后回收池子额度）") }
-        .onFailure { Log.w(TAG, "MILKYWAY: 释放旧贴图失败 identity=$identity -> ${it.message}") }
+    // **必须延迟关闭**（BUG-0237）：`onDispose` 关图时，平台可能还有一条
+    // `setBaseColorTexture` 的写入协程排队未执行；那条协程在 Job 取消后恢复，
+    // 撞到已关闭的贴图会抛到未捕获处理器，直接打死进程（2026-12-02 出舱实测）。
+    // `retire` 把 `close()` 推迟 200 ms，让排队的写入先落地。
+    TextureBinding.retire(texture, site = "舱内银河带")
+    Log.i(TAG, "MILKYWAY: 已排入退役队列 identity=$identity（延迟关闭，避免与排队中的贴图写入相撞）")
 }
 
 /**

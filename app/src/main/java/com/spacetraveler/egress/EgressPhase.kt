@@ -20,7 +20,7 @@ enum class EgressPhase {
     /** 在舱内（真实房间），已降落或未降落都可能是这个阶段。 */
     IN_CABIN,
 
-    /** 正在切到地表：0.8 s 遮罩 + `closeStage()` + `openStage(Full)`。 */
+    /** 正在切到地表：0.8 s 遮罩 + `closeStage()` + `openStage(Mixed)`（`Full` 会关掉舱外门透传）。 */
     EGRESSING,
 
     /** 在地表世界：飞船整机、光柱、形象都在这里；舱内房间**不可见**。 */

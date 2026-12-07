@@ -1,6 +1,7 @@
 package com.spacetraveler.debug.command
 
 import com.spacetraveler.autopilot.RoutePlan
+import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.hud.HudPointerSource
@@ -394,6 +395,187 @@ sealed interface DebugCommand {
      */
     data class SetThrottleLever(val position: Float) : DebugCommand
 
+    /** 座舱操作三件套的一行读数（关节 / 杆位 / 摇杆角 / 托盘 / 起落架）。 */
+    object CockpitStatus : DebugCommand
+
+    /**
+     * 把实体速度推杆的杆位推到一个位置。
+     *
+     * 走产品入口 [com.spacetraveler.flight.FlightControl.setThrottleLever]，与平板推条同一条路，
+     * 所以实体滑架下一帧就会跟过去 —— 模拟器没有"拖动实体推杆"的手，这是唯一的取证入口。
+     *
+     * @param position `0..1`；0.5 = 零速（滑架 z = 0）
+     */
+    data class CockpitLever(val position: Float) : DebugCommand
+
+    /**
+     * 把实体飞行摇杆的两轴推到给定角度。
+     *
+     * 同样走产品入口 `setAxis`：实体杆、平板轮盘、手柄都从 [com.spacetraveler.flight.FlightInputState]
+     * 读同一份输入，这里不另开分支。
+     *
+     * @param pitchDegrees 俯仰（度），正 = 抬头；夹进 ±18°
+     * @param yawDegrees 偏航（度），正 = 右转；夹进 ±18°
+     * @param rollDegrees 翻滚（度），只驱动托盘姿态（实体杆没有这一轴），夹进 ±18°
+     */
+    data class CockpitStick(
+        val pitchDegrees: Float,
+        val yawDegrees: Float,
+        val rollDegrees: Float = 0f,
+    ) : DebugCommand
+
+    /**
+     * 强制托盘小飞船的起落架展开 / 收起（调试覆盖，`null` = 回到按飞行状态自动判）。
+     *
+     * 舱内飞行时起落架按"没在地表"收起，所以没有这条覆盖就看不到放下动画。
+     */
+    data class CockpitGear(val deployed: Boolean?) : DebugCommand
+
+    /**
+     * 调试抓起一件座舱家具（跳过 3 s 长按，走同一个 `CockpitGrabHold`）。
+     *
+     * @param id `throttle` / `joystick` / `console`
+     */
+    data class CockpitGrab(val id: String) : DebugCommand
+
+    /**
+     * 调试把抓握瞄准钉在一件家具上（`null` = 取消）。
+     *
+     * 为什么需要它：模拟器的手柄位姿是**静态占位**（KB C37），那条假射线打不到
+     * 三件套的抓握点，于是「握拳 = 抓起」在产品路径上永远等不到目标。
+     * 本指令只替换"瞄准结果"，抓握状态机 / 握拳判定 / 放下语义全部走产品代码。
+     *
+     * @param id `throttle` / `joystick` / `console`；`null` = 回到真实射线
+     */
+    data class CockpitAim(val id: String?) : DebugCommand
+
+    /**
+     * 调试把手挪一个增量（米，Stage 坐标），被抓起的件跟着走。
+     *
+     * @param deltaXM 右向增量
+     * @param deltaYM 向上增量
+     * @param deltaZM 向前为负（Stage −Z 是正前方）
+     */
+    data class CockpitMove(val deltaXM: Float, val deltaYM: Float, val deltaZM: Float) : DebugCommand
+
+    /** 调试松手：物体留在原地并重新锁定。 */
+    object CockpitRelease : DebugCommand
+
+    /**
+     * 开关房间网格的**逐像素深度遮挡**（`RoomMeshOccluder`）。
+     *
+     * 这是唯一能判断"床到底挡没挡住星图桌"的 A/B 入口：同一机位各截一帧求差，
+     * 差出来的像素就是遮挡体真正写进深度的那部分（人眼判据见
+     * `.cursor/skills/emulator-screenshot` §A/B 求差）。
+     *
+     * @param enabled `true` = 遮挡体可见（写深度）；`false` = 隐藏，退回件级判定
+     */
+    data class CockpitOccluder(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 中央仪表台中间屏（附着屏）的一行读数：当前页 / 临时目标 / 回执 / 三页内容摘要。
+     *
+     * 模拟器**不派发扳机**（KB 03 C37），所以"射线点屏幕上那一块"没有端到端入口；
+     * 这条只读指令与 [CockpitScreenTap] 配套，用来把"屏上显示什么"和"点了之后变成什么"
+     * 分开断言。它不写任何产品状态。
+     */
+    object CockpitScreenStatus : DebugCommand
+
+    /**
+     * 按**屏幕 UV** 注入一次点击，走产品里同一个 `ConsoleScreenLayout.hitTest` + 同一个处理器。
+     *
+     * 只绕过"手柄射线 → 屏幕交点"这一段（模拟器拿不到扳机）；命中判定、切页、
+     * 选星球、启停自动驾驶全部是产品代码。
+     *
+     * @param u 贴图横向 UV（0 = 左边缘，1 = 右边缘）
+     * @param v 贴图纵向 UV（0 = 上边缘，1 = 下边缘）
+     */
+    data class CockpitScreenTap(val u: Float, val v: Float) : DebugCommand
+
+    /**
+     * 打出中间屏上**所有可点区域的 UV**（三个标签 / 每颗星球 / 开始停止按钮）。
+     *
+     * 与 [CockpitScreenTap] 配套：先读点位、再点那个点位，才能证明"画出来的圆点"
+     * 与"点得中的圆点"是同一处（绘制与命中共用 `planetPixelOf`）。
+     */
+    object CockpitScreenPoints : DebugCommand
+
+    /**
+     * 打出**本帧手柄/调试射线**落在中间屏上的 UV（`cockpit screen ray`）。
+     *
+     * 为什么需要：`hud ray` 注入的是一条射线，但"这条射线到底打在屏上哪一点、有没有打中"
+     * 只能靠这行读数判定 —— 否则"点标签页没反应"永远分不清是"没打中屏"、
+     * "打中了空白处"还是"扳机没到"。只读，不写任何产品状态。
+     */
+    object CockpitScreenRay : DebugCommand
+
+    /**
+     * **调试**：把中间屏的指向点钉在一个屏幕 UV 上（`cockpit screen cursor <u> <v>`）。
+     *
+     * 为什么需要后门：模拟器的手柄位姿是静态占位（KB C37），射线几乎不会正好落在中间屏上，
+     * 于是"指向点画没画、贴在哪个 UV"在产品路径上验不到；空间层截图又拿不到（KB C20）。
+     * 钉住之后，**扳机点击也落在同一个 UV 上**（所见即所点），所以在模拟器上
+     * `cockpit screen cursor` + `hud click` 就能验完整的点击链路。
+     *
+     * @param u 贴图横向 UV（0 = 左边缘，1 = 右边缘）
+     * @param v 贴图纵向 UV（0 = 上边缘，1 = 下边缘）
+     */
+    data class CockpitScreenCursor(val u: Float, val v: Float) : DebugCommand
+
+    /** **调试**：撤掉 [CockpitScreenCursor] 的钉住状态，光标回到手柄射线（`cockpit screen cursor off`）。 */
+    object CockpitScreenCursorOff : DebugCommand
+
+    /**
+     * 中间附着屏**是否绘制**（`cockpit screen visible on|off`）。
+     *
+     * 只改可见性、不摘实体：A/B 求差时"差出来的那块像素"就是屏真正画出来的范围
+     * （additive 材质的黑底不发光，单帧截图里量不出边界）。不写任何产品状态。
+     *
+     * @param visible `true` = 显示；`false` = 隐藏
+     */
+    data class CockpitScreenVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 把中间附着屏沿**屏幕自身的三个方向**平移（`cockpit screen shift <右> <上> <法线>`，米）。
+     *
+     * 用途只有一个：**实测校准贴面位置**。屏幕在 `console.glb` 里的平面靠网格量出来，
+     * 量错 1 cm 在 0.5 m 视距上就是"文字压在仪表台凸起上而不是玻璃上"；与其反复改常量重装，
+     * 不如在模拟器上扫一遍，把最后落位的数值回写进 `ConsoleScreenLayout`。
+     *
+     * **调试后门**：产品路径永远用布局常量，不读这个偏移；`shift reset` 归零。
+     *
+     * @param rightM 沿屏幕右方向（`RIGHT_LOCAL`）的偏移（米，正 = 玩家右侧）
+     * @param upM 沿屏幕上方向（`UP_LOCAL`，指向仪表台后上方）的偏移（米）
+     * @param normalM 沿屏幕法线（指向玩家）的偏移（米，正 = 离玻璃更远）
+     */
+    data class CockpitScreenShift(val rightM: Float, val upM: Float, val normalM: Float) : DebugCommand
+
+    /**
+     * 中间附着屏的**世界尺寸倍数**（`cockpit screen scale <倍数>`）。
+     *
+     * 平台面板的物理尺寸由"声明的 dp 数"决定，但**每 dp 折合多少毫米**在本项目里只能实测：
+     * 2026-12-04 用 `shift` 标定出的比例显示，按 2 倍超采样声明 dp、再乘 0.5 载体缩放之后，
+     * 屏只有设计值的一半（玻璃 0.436 m 宽，屏 0.205 m）。到底是"平台按 density 折算"
+     * 还是"实体缩放被应用了两次"，只有扫一组倍数才能分辨（线性 ⇒ 前者，平方 ⇒ 后者）。
+     *
+     * **调试后门**：产品路径只用 [com.spacetraveler.cockpit.ConsolePanelSpec.CARRIER_SCALE]，
+     * 标定完把结论写回常量，不依赖这个倍数。
+     *
+     * @param factor 相对 [com.spacetraveler.cockpit.ConsolePanelSpec.CARRIER_SCALE] 的倍数（0.25..4）
+     */
+    data class CockpitScreenScale(val factor: Float) : DebugCommand
+
+    /**
+     * 中间附着屏的贴图最外圈画 / 不画品红外框（`cockpit screen frame on|off`）。
+     *
+     * 加法混合下黑底不发光，单帧截图量不出"这块屏铺到哪"；画一圈外框后，
+     * 梯形的四条边能与仪表台玻璃槽四条边直接对齐比较 —— 校准贴面位置的唯一可靠判据。
+     * 不写任何产品状态，产品路径恒为关。
+     *
+     * @param enabled `true` = 画外框
+     */
+    data class CockpitScreenFrame(val enabled: Boolean) : DebugCommand
+
     /**
      * 相对当前**天球**姿态转一个角度（船体局部轴）。
      *
@@ -523,6 +705,17 @@ sealed interface DebugCommand {
     data class SetHudExpanded(val expanded: Boolean) : DebugCommand
 
     /**
+     * 切换整组朝向模式（手动 / 自动）。
+     *
+     * 产品入口在平板设置页；这条指令是**模拟器验收**入口：自动朝向的触发条件是
+     * "视线偏出左右边界线满 1 s"，而模拟器的头姿只能靠在宿主里转视角，
+     * 有这条指令才能在不点平板的情况下切模式、并配合 `hud status` 读追随状态。
+     *
+     * @param auto `true` = 自动朝向（球隐藏且不可抓）
+     */
+    data class SetHudOrientationAuto(val auto: Boolean) : DebugCommand
+
+    /**
      * 直接设面板方位角（度，Stage 绝对方位：0 = 正前方、+90 = 右手边）。
      *
      * 与"注视野方位滑块"写的是同一个状态，所以这条指令可以用来验证滑块拖动的结果
@@ -561,6 +754,18 @@ sealed interface DebugCommand {
     data class SetHudPointerSource(val source: HudPointerSource) : DebugCommand
 
     /**
+     * 注入一次扳机点击（`hud click`，**调试用**）。
+     *
+     * ## 为什么需要
+     *
+     * 模拟器不派发扳机（见 `ControllerRaySource` 的 `hud item` 说明与 KB C37），
+     * 产品的点击链路（hud-4 行点击 / 行缝宽容点击 / 布置确认）在模拟器上没有任何入口。
+     * 这条指令只写"有一次待消费的按下"，消费侧仍走 `consumeTriggerClick` 同一条产品路径，
+     * 所以它验的是真判定，不是绕过判定直接改状态。
+     */
+    data object HudClick : DebugCommand
+
+    /**
      * 注入一条**假的手柄射线**（`hud ray <方位°> <仰角°>` / `hud ray off`，**调试用**）。
      *
      * ## 为什么需要
@@ -581,6 +786,20 @@ sealed interface DebugCommand {
     ) : DebugCommand
 
     /**
+     * 舱内观察位前移 / 复位（`walk <米>`，仅调试）。
+     *
+     * ## 为什么需要
+     *
+     * 出舱圆盖的触发判据是「眼睛到盖心的水平距离 ≤ 0.45 m」，而模拟器的头位挪不动
+     * （KB C34）：圆盖默认摆在玩家正前方 1.2 m，模拟器上怎么都走不到盖子上。
+     * 这条指令只挪**观察位**，不写 Stage、不改飞行状态；圆盖距离、HUD 弹窗与注视射线
+     * 仍然走产品判定，所以验的是"站上去 → 弹窗 → 点击确认"整条链路。
+     *
+     * @param forwardM 沿当前视线水平前向的位移（米）；`0` = 回到真实头姿
+     */
+    data class CabinWalk(val forwardM: Float) : DebugCommand
+
+    /**
      * 松开正在被拖动的中央球（`hud release`）。
      *
      * ## 为什么需要一条显式的调试出口
@@ -598,25 +817,82 @@ sealed interface DebugCommand {
     data object HudStatus : DebugCommand
 
     /**
-     * 打一行**全息地形盘**状态（是否已建立 / 盘心位置 / 是不是调试取证位）。
+     * 打一行**地表四屏**会显示的内容（`hud surface`，仅调试）。
      *
-     * 盘面是"悬在座舱里的读数面"，只在离地 200 m 以下、且下方有解析地形时可见；
-     * 模拟器里看不到时，先发这条确认它到底建没建、摆在哪。
+     * 地表 Stage 还没有 HUD 承载（四块面板的实体化排在后面），但内容装配已经是纯函数，
+     * 可以先用交接单 + 脚下经纬度算出来打一行 —— 没有这条，地表 hud-1..4 的读数
+     * 在模拟器上没有任何判据（截图看不到 HUD，KB C58）。
      */
-    data object LandingDiskStatus : DebugCommand
+    data object HudSurfacePreview : DebugCommand
 
     /**
-     * 把全息地形盘搬到**视线正中**或搬回产品位（`hologram center|default`，**调试取证用**）。
+     * 切换 hud-4 的一件物品的放出 / 收起（`hud item <id>`，仅调试）。
      *
-     * ## 为什么需要
+     * 走与真实点击**同一个**入口，只跳过命中判定：模拟器不派发扳机（KB C37），
+     * 没有这条指令就无法验"点一下 → 实体出现 / 消失"。
      *
-     * 产品位 `(0, 1.25, −0.62)` 在眼高 1.6 m 的视线下方约 29°，靠"低头"看全；
-     * 而模拟器的头姿是固定的水平直视，也没有相机位姿 API（KB C11 / C22）——
-     * 于是这个盘在模拟器截图里永远落在可视区下缘之外，只能靠一条指令把它抬到中央。
-     *
-     * @param centered `true` = 搬到 `(0, 1.6, −0.62)`；`false` = 回到 `(0, 1.25, −0.62)`
+     * @property itemId 物品键（`tablet` / `star_map` / `cockpit_gear` / `portal` /
+     *   `telescope` / `hover_vehicle`）
      */
-    data class CenterLandingDisk(val centered: Boolean) : DebugCommand
+    data class ToggleHudInventoryItem(
+        val itemId: String,
+    ) : DebugCommand
+
+    /**
+     * 进入 hud-4 的**布置模式**（`hud place <id>`，仅调试）。
+     *
+     * 与真实点击"放出"走同一条入口（[com.spacetraveler.placement.PlacementSolver] +
+     * 虚影 + 扳机确认），只跳过准星命中判定：模拟器不派发扳机与握持（KB C37），
+     * 没有这条指令就无法验"指向 → 虚影 → 红绿 → 放置"整条链路。
+     *
+     * @property itemId 物品键（[com.spacetraveler.hud.HudInventoryItem.id]）
+     */
+    data class BeginHudPlacement(val itemId: String) : DebugCommand
+
+    /** 退出 hud-4 布置模式并收起虚影（`hud place cancel`）。 */
+    data object CancelHudPlacement : DebugCommand
+
+    /** 按当前虚影落点确认放置（`hud place confirm`），与扣扳机同一条路径。 */
+    data object ConfirmHudPlacement : DebugCommand
+
+    /**
+     * 布置模式的**调试指向**（`hud place ray <方位°> <仰角°>`）：覆盖手柄射线。
+     *
+     * 模拟器的右手柄是静态占位位姿（KB C37），不覆盖的话虚影永远落在同一个角落，
+     * 无法验"换个角度 → 落点变 / 变红"。
+     *
+     * @property azimuthDegrees 方位（度，0 = Stage 正前方、+90 = 右手边）
+     * @property elevationDegrees 仰角（度，正 = 上）
+     */
+    data class SetHudPlacementRay(
+        val azimuthDegrees: Float,
+        val elevationDegrees: Float,
+    ) : DebugCommand
+
+    /** 清掉布置模式的调试指向、回到手柄射线（`hud place ray off`）。 */
+    data object ClearHudPlacementRay : DebugCommand
+
+    /** 打一行 hud-4 布置模式读数（`hud place`，裸发即读）。 */
+    data object HudPlacementStatus : DebugCommand
+
+    /**
+     * **只解算不放置**的落点体检（`hud place probe <id> <方位°> <仰角°>`）。
+     *
+     * 与 [BeginHudPlacement] 的区别：不进布置模式、不建虚影、不改任何状态，只把
+     * [com.spacetraveler.placement.PlacementSolver] 的判定打出来。存在的理由是
+     * "按落点形态判红绿"这条规则要能对所有物品验一遍 —— 目前只有星图具备可重锚能力
+     * （`isPlaceableByPointer`），望远镜 / 三件套 / 舱门直接进布置模式会被拒，
+     * 于是"望远镜只能贴墙"这条规则在模拟器上没有任何可读的判据。
+     *
+     * @property itemId 物品键（[com.spacetraveler.hud.HudInventoryItem.id]）
+     * @property azimuthDegrees 方位（度，0 = Stage 正前方、+90 = 右手边）
+     * @property elevationDegrees 仰角（度，正 = 上）
+     */
+    data class ProbeHudPlacement(
+        val itemId: String,
+        val azimuthDegrees: Float,
+        val elevationDegrees: Float,
+    ) : DebugCommand
 
     /**
      * 打一行**降落模式**读数（模式 / 地板高度 / 是否锁存 / 是否在自动下降 / 判定 / 离地）。
@@ -1133,6 +1409,29 @@ sealed interface DebugCommand {
      * 演示房间不读不写舷窗存档；读数里来源会显示 `demo://fixed-room`。
      */
     data object RoomScanUseDemo : DebugCommand
+
+    /**
+     * 只开 / 关「舷窗墙面挖孔」，其余遮挡判定（房间网格、件级判定）保持不动。
+     *
+     * ## 为什么要有这一条
+     *
+     * 挖孔是打在遮挡体上的补丁：关掉整块遮挡体（`cockpit occluder off`）会让件级判定接管，
+     * 画面差异里混着两套机制，**不能**用来证明"挖孔生效"（见 BUG-0255 的踩坑教训）。
+     * 要逐像素 A/B 只能关这一条：同一帧里只有"墙有没有在窗上挖洞"一个变量。
+     *
+     * @param enabled `false` = 把挖掉的三角形补回整块墙面（等价于没有挖孔）
+     */
+    data class RoomCarvingSwitch(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 沉浸式立方体星图的调试入口（`chart <子命令> ...`）。
+     *
+     * 模拟器没有手柄位姿（KB C13），握持拖动 / 双手拉伸 / 扳机选中都只能靠调试通道驱动。
+     * 子命令的解析在 `ImmersiveChartCommand`（纯函数、JVM 可测），本类只搬运原文。
+     *
+     * @param raw `chart` 之后的原始文本（例如 `"select 3"`、`"expand"`）
+     */
+    data class ImmersiveChart(val raw: String) : DebugCommand
 
     /**
      * 打一行沙盘读数（`starmap status`）。
@@ -1876,12 +2175,14 @@ object ApplyProceduralSkyProbe : DebugCommand
     data class SetShearCurtainTier(val tier: ThrottleTier?) : DebugCommand
 
     /**
-     * 出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Full`）。
+     * 出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Mixed`）。
      *
      * ## 它做什么 / 不做什么
      *
      * 只**发起**一次出舱请求：组合根把本帧的 `SurfaceHandover` 交给 `EgressHandoverLatch`，
-     * 再由 Compose 侧执行 `closeStage()` → `openStage(SURFACE_STAGE_ID, Full)`。
+     * 再由 Compose 侧执行 `closeStage()` → `openStage(SURFACE_STAGE_ID, Mixed)`。
+     * 形态是 `Mixed` 而不是 `Full`：`Full` 会关掉 `PortalBackgroundMode.PASSTHROUGH`，
+     * 舱外门 `B2` 面就看不见真实房间了（见 `EgressStageTransition.SURFACE_STAGE_STYLE`）。
      * 不传送、不改船位、不伪造"已经在外面" —— 与 `.cursor/rules/first-principles.mdc` §四
      * 的"自动驾驶不得摆位"同一条纪律。
      *
@@ -1897,6 +2198,85 @@ object ApplyProceduralSkyProbe : DebugCommand
      * 玩家没动过，所以不需要任何坐标运算（`docs/design/egress.md` §6）。
      */
     data object BoardShip : DebugCommand
+
+    /**
+     * 矩形传送门的**读数**（`door status`）：门在不在、位姿、观察侧、是否被 R9 锁住。
+     *
+     * 舱内 Stage 读舱内门、地表 Stage 读舱外门 —— 两扇门是同一条判定链，
+     * 所以指令只有一条，免得在两个 Stage 上记两套名字。
+     *
+     * 存在理由与 [EgressToSurface] 同：模拟器点不到 / 走不到那扇 3D 门，
+     * 没有一行读数就只能靠截图猜"门到底建出来没有"。
+     */
+    data object DoorStatus : DebugCommand
+
+    /**
+     * 用**假设眼位**走一次矩形门（`door walk [米]`，默认 `1.2 m`），验"走进门就穿到另一端"。
+     *
+     * ## 为什么必须是"假设眼位"
+     *
+     * 模拟器的头位挪不动（KB C34 的同一结论，舷窗侧的 `porthole side` 也踩过）。
+     * 真实人往前走才是产品路径，但模拟器里那一步做不到 —— 所以把
+     * **判定用的眼位**按门法线连续推进若干帧，喂给与产品**同一个**判定函数
+     * （`PortalDoorTick` → `PortalTraversal`）。
+     *
+     * 舱内门验出舱（`CABIN-DOOR: 穿门 THROUGH …` → `EGRESS: 已交接`），
+     * 舱外门验回舱（`SURFACE-WORLD: 穿门 THROUGH …` → `STAGE-SWITCH[回舱]`）。
+     *
+     * 它验的是"判定 + 接线 + 切 Stage"，**不**验"真人走过去"的像素与体感。
+     *
+     * @param distanceM 沿门**正面 → 背面**推进的距离（米）；负数表示反方向
+     */
+    data class DoorWalk(val distanceM: Float) : DebugCommand
+
+    /**
+     * 矩形门进入 / 退出**移动锁**（`door move <start|end>`，需求 R9）。
+     *
+     * R9：门被移动时两侧全透明 + 禁止传送。产品侧的移动手势还没做（P6 的编辑锁），
+     * 所以先用调试口令把这条状态机跑一遍，判据是日志里的
+     * `进入移动锁 … 两侧全透明 + 拒绝穿行` 与 `窗面呈现 portal=false`。
+     *
+     * @param moving `true` = 开始移动（上锁），`false` = 移动结束（解锁）
+     */
+    data class DoorMove(val moving: Boolean) : DebugCommand
+
+    /**
+     * 把**舱外门**挪到"出舱点前方 `距离` 米、相对船头 `朝向` 度"（`door place <米> <度>`，需求 R8）。
+     *
+     * ## 为什么参数用"距离 + 朝向"而不是 Stage 的 X / Z
+     *
+     * 地表 Stage 的坐标随世界平移（`totalWorldShiftM`）一直在变，X / Z 写死之后
+     * 换一次世界就指到别处；而"离出舱点多远、相对船头偏多少度"是玩家能想象的量，
+     * 也正好是 [com.spacetraveler.surface.SurfaceGatePlacement] 的四条边界所用的量。
+     *
+     * 只在**地表 Stage** 生效：舱外门的地形接触面只有那里才有（舱内只有借来的窗内世界）。
+     *
+     * @param distanceM 门中心到出舱点的水平距离（米；边界 `1.2–8.0`）
+     * @param headingDegrees 相对船头的偏角（度；正 = 左舷侧，边界 `±60`）
+     */
+    data class DoorPlace(val distanceM: Float, val headingDegrees: Float) : DebugCommand
+
+    /**
+     * 把**舱内门**整体转 180°，让它的背面（`B1`）朝向玩家（`door face front|away`）。
+     *
+     * 只为取一条证据：R4 要求"从背面看这扇门应该透过去看见自己这侧的房间"。
+     * 模拟器的头位挪不到门背后（KB C34），所以反过来把门转过来 ——
+     * 判定链（`PortalDoorTick` → `applyFaceSide(BACK)` → 窗面换成全透明材质）完全不变。
+     *
+     * `away = false`（`front`）恢复常规朝向。**产品路径上这个值恒为 `false`**。
+     *
+     * @param away `true` = 背面朝玩家（B1 取证），`false` = 正面朝玩家（常规）
+     */
+    data class DoorFaceAway(val away: Boolean) : DebugCommand
+
+    /**
+     * 请求编辑**舱内门**（`door edit cabin`），用来取 R7 的证据：
+     * "舱外状态下舱内门不可移动 / 不可编辑"，判据是**收到明确拒绝回执**而不是"什么也没发生"。
+     *
+     * 在地表 Stage 里它必然被拒（舱内门属于舱内 Stage）；在舱内 Stage 里它是本 Stage 的门，
+     * 返回当前位姿（编辑手势本身还没做，R7 不要求）。
+     */
+    data object DoorEditCabin : DebugCommand
 
     /**
      * 地表世界的**图层名**（`surface world <层> <on|off>` 用）。
@@ -1966,6 +2346,22 @@ object ApplyProceduralSkyProbe : DebugCommand
      */
     data class SetSurfaceWorldLayer(
         val layer: SurfaceWorldLayer,
+        val visible: Boolean,
+    ) : DebugCommand
+
+    /** 读一行行星飞行器读数（`surface vehicle` / `surface vehicle status`）。 */
+    data object SurfaceVehicleStatus : DebugCommand
+
+    /**
+     * 召唤 / 收起行星飞行器（`surface vehicle on|off`）。
+     *
+     * 与将来 hud-4「行星飞行器」那一行点下去要走的**同一个**方法
+     * （`SurfaceWorldRig.summonVehicle` / `dismissVehicle`）：模拟器上不需要先摆一只手
+     * 去点面板，也能把"召出 / 收起"这条链路验完。
+     *
+     * @property visible `true` = 召唤（第一次会触发约 1 s 的加载），`false` = 收起
+     */
+    data class SetSurfaceVehicle(
         val visible: Boolean,
     ) : DebugCommand
 
@@ -2096,6 +2492,40 @@ object ApplyProceduralSkyProbe : DebugCommand
     /** 地表移动：形象本体显隐（`avatar body on|off`，第三人称 A/B 取证用）。 */
     data class SetAvatarBodyVisible(val visible: Boolean) : DebugCommand
 
+    /**
+     * 地表移动：读**手部链路**读数（`avatar hand` / `avatar hand status`）。
+     *
+     * 一行说清三段：数据源（手部追踪 / 手柄）、本帧有几只手与腕位姿、挂件写入了几个目标。
+     * "手没动"的三种原因（没权限 / 有数据没写 / 写了看不见）靠这一行区分。
+     */
+    data object AvatarHandStatus : DebugCommand
+
+    /**
+     * 地表移动：打开 / 关闭**假手位姿注入**（`avatar hand inject on|off`）。
+     *
+     * 与 `avatar stick` 同一条纪律：只伪造**输入**（一帧手腕位姿），
+     * 绑定换算、显隐、观察方式仍走产品路径。模拟器上没有换得动的手部输入，靠它取证。
+     *
+     * @property enabled true = 右手摆在脸前缓慢摆动，左手在身侧
+     */
+    data class SetAvatarHandInject(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 地表移动：读**手势链路**读数（`avatar gesture` / `avatar gesture status`）。
+     *
+     * 分两段报：稳定手势 + 几何证据（识别层），手枪阶段 + 锁存落点（状态机层）。
+     */
+    data object AvatarGestureStatus : DebugCommand
+
+    /**
+     * 地表移动：注入一个**合成手势**（`avatar gesture fist|gun|confirm|pinch|palm|off`）。
+     *
+     * 只伪造**输入手势**；分类器 / 稳定器 / 手枪状态机 / 世界平移全部走产品路径。
+     *
+     * @property gesture 要注入的手势；`null` = 关闭注入
+     */
+    data class SetAvatarGestureInject(val gesture: HandGesture?) : DebugCommand
+
     /** 地表移动：收起落点指示器（`avatar aim clear`，相当于松杆）。 */
     data object ClearAvatarAim : DebugCommand
 
@@ -2128,6 +2558,235 @@ object ApplyProceduralSkyProbe : DebugCommand
      * @property yawDegrees 绕 +Y 的偏航（度）
      */
     data class AvatarJointHold(val boneName: String, val yawDegrees: Float) : DebugCommand
+
+    /** 天文望远镜：读一行读数（`telescope status`：档位 / θ / φ / 像面 / 握屏）。 */
+    data object TelescopeStatus : DebugCommand
+
+    /**
+     * 天文望远镜：换档（`telescope zoom in|out`）。
+     *
+     * @property direction `+1` = 放大（视场变小），`-1` = 缩小
+     */
+    data class TelescopeZoom(val direction: Int) : DebugCommand
+
+    /**
+     * 天文望远镜：直接设档位下标（`telescope field <0…6>`）。
+     *
+     * 下标对应 `TelescopeObservation.FIELD_STEPS_DEGREES`（0 = 30°，6 = 0.01°）；
+     * 用来一次跳到空放大段验衍射 / 变暗，不必逐档按。
+     *
+     * @property stepIndex 档位下标（越界自动夹住）
+     */
+    data class TelescopeField(val stepIndex: Int) : DebugCommand
+
+    /**
+     * 天文望远镜：直接设逻辑视向 θ（`telescope aim <方位°> <俯仰°>`）。
+     *
+     * 模拟器眼位固定、手柄射线不动，产品瞄准链路在模拟器上验不到，所以给一条
+     * **只改输入**的后门：θ 改完仍走 `TelescopePointing` / 采样 / 上屏的同一条产品代码。
+     *
+     * @property yawDegrees 方位角（度，绕 +Y；正 = 左舷）
+     * @property pitchDegrees 俯仰角（度，正 = 抬头）
+     */
+    data class TelescopeAim(val yawDegrees: Double, val pitchDegrees: Double) : DebugCommand
+
+    /** 天文望远镜：把准星对准本帧窗外第 N 个天体（`telescope aim body <下标>`，0 = 中心天体）。 */
+    data class TelescopeAimBody(val bodyIndex: Int) : DebugCommand
+
+    /** 天文望远镜：把镜筒立刻摆到当前 θ（跳过 0.2 s 缓动；只看"筒子真的转了"）。 */
+    data object TelescopeSnapMount : DebugCommand
+
+    /**
+     * 天文望远镜：**调试握屏**（`telescope grab <x> <y> <z>`，装配根坐标米）。
+     *
+     * 模拟器的手柄位姿是静态占位（KB C37），握屏链路的产品输入在模拟器上不存在，
+     * 所以给一组手的位置走**与真机完全相同**的反解路径。
+     *
+     * @property xM 手的位置 X（米，装配根坐标）
+     * @property yM 手的位置 Y（米）
+     * @property zM 手的位置 Z（米）
+     */
+    data class TelescopeGrabScreen(val xM: Double, val yM: Double, val zM: Double) : DebugCommand
+
+    /**
+     * 天文望远镜：**调试移动手**（`telescope move <x> <y> <z>`，装配根坐标米）。
+     *
+     * 只有 [`TelescopeGrabScreen`] 的话，握屏只能验"抓得住"，验不到"跟着手转"：
+     * 模拟器的手不会动。这条指令把"手"挪到新位置，仍走 `TelescopeScreenGrab.solve`
+     * 的真实反解 —— 关卡角度夹紧、锥角限制都在产品代码里。
+     *
+     * @property xM 手的位置 X（米，装配根坐标）
+     * @property yM 手的位置 Y（米）
+     * @property zM 手的位置 Z（米）
+     */
+    data class TelescopeMoveScreen(val xM: Double, val yM: Double, val zM: Double) : DebugCommand
+
+    /**
+     * 天文望远镜：**调试手柄射线**（`telescope ray <x> <y> <z> <dx> <dy> <dz>`，Stage 坐标）。
+     *
+     * 模拟器的手柄不给位姿（KB C37），支架屏的"落点光标 / 抓刻度 / 点准星"全都要一条射线。
+     * 这条指令只替换**输入来源**，命中判定、拖动映射、转向都是产品代码。
+     * 方向传 (0,0,0) 表示清掉，退回平台手柄射线。
+     *
+     * @property originX 射线原点 X（米，Stage 坐标）
+     * @property originY 射线原点 Y（米）
+     * @property originZ 射线原点 Z（米）
+     * @property directionX 方向 X（任意长度，内部归一化）
+     * @property directionY 方向 Y
+     * @property directionZ 方向 Z
+     */
+    data class TelescopeAimRay(
+        val originX: Double,
+        val originY: Double,
+        val originZ: Double,
+        val directionX: Double,
+        val directionY: Double,
+        val directionZ: Double,
+    ) : DebugCommand
+
+    /**
+     * 天文望远镜：**十字准星锁定**（`telescope lock`）—— 把准星下的目标交给驾驶会话。
+     *
+     * 产品路径是"凑到目镜前扣一次扳机"；模拟器拿不到扳机事件（KB C37），
+     * 所以给这条后门。锁定本身走的仍是同一段组合根代码：
+     * 星体优先 → 上层结构兜底 → `addWarpTargets` → `lockTarget`。
+     */
+    data object TelescopeLockCrosshair : DebugCommand
+
+    /**
+     * 天文望远镜：**支架屏准星点击**（`telescope crosshair`）—— 与玩家用射线点准星同一条产品代码。
+     *
+     * 已锁定（绿）→ 解除锁定并清导航目标；未锁定（黄）→ 自动对准画面里离准星最近的
+     * 可锁定光点并通知导航锁定，回执成功才变绿。
+     *
+     * 为什么要有这条后门：3D 射线点击在模拟器上打不到挂在实体上的屏幕（KB C37 / 03 §3.1），
+     * 而这条链路（选点 → 瞄准 → 通知 → 回执 → 颜色）是用户 2026-12-02 的核心需求，
+     * 不能只靠真机验。它替换的只是"点"这个事件，选择与联动逻辑完全一致。
+     */
+    data object TelescopeCrosshairClick : DebugCommand
+
+    /** 天文望远镜：调试握屏的松手（`telescope release`；姿态停在原处，不回位）。 */
+    data object TelescopeReleaseScreen : DebugCommand
+
+    /**
+     * 天文望远镜：**调试握筒**（`telescope tube grab`）—— 把手放到镜筒旁并握住。
+     *
+     * 与握屏同一个按键：产品路径由"手离屏幕 / 镜筒哪个更近"仲裁（见 `TelescopeAssemblyRig`）。
+     * 模拟器的手不会动，所以起点固定取"俯仰轴 + 沿光轴 0.25 m + 向上 5 cm"。
+     */
+    data object TelescopeTubeGrab : DebugCommand
+
+    /**
+     * 天文望远镜：**调试转镜筒**（`telescope tube turn <方位°> <俯仰°>`）。
+     *
+     * 相对抓取瞬间再转这两个角度（装配根坐标；正方位 = 左舷，正俯仰 = 抬头），
+     * 走 `TelescopeTubeGrip.turn` 的同一条锥角 / 俯仰夹紧。
+     *
+     * @property yawDegrees 绕 +Y 的增量（度）
+     * @property pitchDegrees 绕 +X 的增量（度）
+     */
+    data class TelescopeTubeTurn(val yawDegrees: Double, val pitchDegrees: Double) : DebugCommand
+
+    /** 天文望远镜：调试松开镜筒（`telescope tube release`；停在当前角度）。 */
+    data object TelescopeTubeRelease : DebugCommand
+
+    /**
+     * 天文望远镜：**强制目镜接近距离**（`telescope eye on|off|<米>`）。
+     *
+     * 模拟器眼位固定在外面、没有移动相机的 API，产品路径的"凑到目镜前"在模拟器上
+     * 永远不成立。这条后门只替换**距离输入**（淡入淡出 / 缩略图冻结仍走产品代码）。
+     *
+     * @property distanceM 距离（米）；`null` = 恢复真实眼位
+     */
+    data class TelescopeEyeForce(val distanceM: Double?) : DebugCommand
+
+    /**
+     * 天文望远镜：**强制"相机—像面"的跟随间隙**（`telescope gap <毫米>|off`）。
+     *
+     * 产品口径是 5 mm（用户 2026-12-03 原话「约 0.5 厘米」），但平台的近裁剪面可能
+     * 把这么近的平面整块裁掉 —— 真机上看到的是空筒，光看日志分不清"没跟随"还是
+     * "跟随了但被裁掉"。这条后门让间隙可调，用同机位 A/B 量出可见下限。
+     *
+     * @property gapMm 间隙（毫米）；`null` = 恢复产品值
+     */
+    data class TelescopeEyeGap(val gapMm: Double?) : DebugCommand
+
+    /**
+     * 天文望远镜：**强制像面可见 / 隐藏**（`telescope image on|off`）。
+     *
+     * 只用于截图 A/B 取证：同一机位各拍一张，求差就能量出"像面到底画在哪、
+     * 有多亮"。它不改变采样与产品显隐（接近淡入淡出仍然生效）。
+     *
+     * @property visible `true` = 强制可见（默认），`false` = 强制隐藏
+     */
+    data class TelescopeImageVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 天文望远镜：**调试把支架屏叠层沿屏面法线外移**（`telescope panel z <毫米>`）。
+     *
+     * 只回答一个问题：图层看不见是"埋在屏体里被深度挡住"还是"根本没画"。
+     * 正数往观测者一侧挪，`0` 回到产品位置。产品路径不动这个量。
+     *
+     * @property offsetMm 沿屏面法线的额外偏移（毫米；正 = 更靠近观测者）
+     */
+    data class TelescopePanelLift(val offsetMm: Double) : DebugCommand
+
+    /**
+     * 天文望远镜：**调试滑左刻度**（`telescope slide pitch <Δv>`）。
+     *
+     * `Δv` 是归一化面板高（上滑为正），一次满行程 = `2θ_max / M`。
+     *
+     * @property deltaV 纵向拖动量（`1.0` = 从面板底划到顶）
+     */
+    data class TelescopeSlidePitch(val deltaV: Double) : DebugCommand
+
+    /**
+     * 天文望远镜：**调试滑下刻度**（`telescope slide yaw <Δu>`）。
+     *
+     * `Δu` 是归一化面板宽（右滑为正）。用户口径「下方刻度从左划到右 = 整个最大转向角度」，
+     * 所以 `Δu = 1.0` 对应 `2θ_max / M` 的方位变化。
+     *
+     * @property deltaU 横向拖动量
+     */
+    data class TelescopeSlideYaw(val deltaU: Double) : DebugCommand
+
+    /**
+     * 天文望远镜：**调试滑右刻度**（`telescope slide zoom <Δv>`）。
+     *
+     * 对数刻度：`f' = f + Δv`，`M = 3000^f`。`Δv = 1.0` 从 1× 划到 3000×。
+     *
+     * @property deltaV 纵向拖动量（上滑为正 = 放大）
+     */
+    data class TelescopeSlideZoom(val deltaV: Double) : DebugCommand
+
+    /**
+     * 天文望远镜：**调试复位**（`telescope reset`）—— 两个球关节回静止姿态。
+     *
+     * 后门，不是产品路径：产品里松手不回位（用户要求"模拟物理调节"）。
+     * 反复验同一段行程时需要它把起点摆回去。
+     */
+    data object TelescopeResetScreen : DebugCommand
+
+    /**
+     * 多媒体显示屏的调试指令（`media <动作> [参数]`）。
+     *
+     * ## 为什么需要
+     *
+     * 产品入口是「点平板上的多媒体图标」，而平板是 Stage 里的 3D 面板 ——
+     * `adb shell input tap` 打不进空间窗口（KB C13 实测），所以模拟器里没法用点击验。
+     * 这条指令走同一条代码路径（`SpatialNavigator.openWindowContainer`），
+     * 让"开屏 / 隐藏 / 关闭 / 播放控制"能在脚本里逐条验。
+     *
+     * ## 它是后门，不是产品路径
+     *
+     * 只做"转发"，不替用户做决定：不自动选片、不改投影、不摆位。
+     *
+     * @param action 动作词（小写）：`open` / `close` / `hide` / `show` / `play` / `pause` /
+     *   `seek` / `volume` / `projection` / `status`
+     * @param argument 该动作的参数（`seek` 是 0..1 的比例，`volume` 是 0..100，
+     *   `projection` 是 `平面 / 左右 / 上下 / 180 / 360` 或序号 0..4），无参数动作为 `null`
+     */
+    data class MediaControl(val action: String, val argument: String? = null) : DebugCommand
 }
 
 /**
@@ -2281,6 +2940,36 @@ fun DebugCommand.describe(): String =
         is DebugCommand.WarpLock -> "warp lock ${targetId}"
         is DebugCommand.SetThrottleLever ->
             String.format(Locale.US, "lever %.2f", position)
+        DebugCommand.CockpitStatus -> "cockpit status"
+        is DebugCommand.CockpitLever ->
+            String.format(Locale.US, "cockpit lever %.3f", position)
+        is DebugCommand.CockpitStick ->
+            String.format(Locale.US, "cockpit stick %.1f° %.1f° %.1f°", pitchDegrees, yawDegrees, rollDegrees)
+        is DebugCommand.CockpitGear ->
+            "cockpit gear " + (deployed?.let { if (it) "on" else "off" } ?: "auto")
+        is DebugCommand.CockpitOccluder ->
+            "cockpit occluder " + if (enabled) "on" else "off"
+        DebugCommand.CockpitScreenStatus -> "cockpit screen"
+        is DebugCommand.CockpitScreenTap ->
+            String.format(Locale.US, "cockpit screen tap %.3f %.3f", u, v)
+        DebugCommand.CockpitScreenPoints -> "cockpit screen points"
+        DebugCommand.CockpitScreenRay -> "cockpit screen ray"
+        is DebugCommand.CockpitScreenCursor ->
+            String.format(Locale.US, "cockpit screen cursor %.3f %.3f", u, v)
+        DebugCommand.CockpitScreenCursorOff -> "cockpit screen cursor off"
+        is DebugCommand.CockpitScreenVisible -> if (visible) "cockpit screen visible on" else "cockpit screen visible off"
+        is DebugCommand.CockpitScreenShift ->
+            String.format(Locale.US, "cockpit screen shift %.3f %.3f %.3f", rightM, upM, normalM)
+        is DebugCommand.CockpitScreenScale ->
+            String.format(Locale.US, "cockpit screen scale %.3f", factor)
+        is DebugCommand.CockpitScreenFrame -> if (enabled) "cockpit screen frame on" else "cockpit screen frame off"
+        is DebugCommand.RoomCarvingSwitch ->
+            "room carve " + if (enabled) "on" else "off"
+        is DebugCommand.CockpitGrab -> "cockpit grab $id"
+        is DebugCommand.CockpitAim -> "cockpit aim ${id ?: "off"}"
+        is DebugCommand.CockpitMove ->
+            String.format(Locale.US, "cockpit move %.3f %.3f %.3f", deltaXM, deltaYM, deltaZM)
+        DebugCommand.CockpitRelease -> "cockpit release"
         is DebugCommand.Turn ->
             String.format(
                 Locale.US,
@@ -2307,11 +2996,13 @@ fun DebugCommand.describe(): String =
         DebugCommand.TabletStatus -> "tablet status"
         is DebugCommand.SetHudVisible -> "hud ${if (visible) "show" else "hide"}"
         is DebugCommand.SetHudExpanded -> "hud ${if (expanded) "expand" else "collapse"}"
+        is DebugCommand.SetHudOrientationAuto -> "hud orient ${if (auto) "auto" else "manual"}"
         is DebugCommand.SetHudAzimuth ->
             String.format(Locale.US, "hud azimuth %.0f", degrees)
         is DebugCommand.SetHudElevation ->
             String.format(Locale.US, "hud elevation %.0f", degrees)
         DebugCommand.HudToggle -> "hud toggle"
+        DebugCommand.HudClick -> "hud click"
         is DebugCommand.SetHudPointerSource -> "hud pointer ${source.name.lowercase(Locale.US)}"
         is DebugCommand.SetHudRay ->
             if (azimuthDegrees == null) {
@@ -2324,11 +3015,27 @@ fun DebugCommand.describe(): String =
                     elevationDegrees ?: 0f,
                 )
             }
+        is DebugCommand.CabinWalk ->
+            if (forwardM == 0f) "walk off" else String.format(Locale.US, "walk %.2f", forwardM)
         DebugCommand.HudStatus -> "hud status"
+        DebugCommand.HudSurfacePreview -> "hud surface"
+        is DebugCommand.ToggleHudInventoryItem -> "hud item ${itemId}"
+        is DebugCommand.BeginHudPlacement -> "hud place $itemId"
+        DebugCommand.CancelHudPlacement -> "hud place cancel"
+        DebugCommand.ConfirmHudPlacement -> "hud place confirm"
+        is DebugCommand.SetHudPlacementRay ->
+            String.format(Locale.US, "hud place ray 方位=%.0f° 仰角=%.0f°", azimuthDegrees, elevationDegrees)
+        DebugCommand.ClearHudPlacementRay -> "hud place ray off"
+        DebugCommand.HudPlacementStatus -> "hud place"
+        is DebugCommand.ProbeHudPlacement ->
+            String.format(
+                Locale.US,
+                "hud place probe %s 方位=%.0f° 仰角=%.0f°",
+                itemId,
+                azimuthDegrees,
+                elevationDegrees,
+            )
         DebugCommand.ReleaseHudGrab -> "hud release"
-        DebugCommand.LandingDiskStatus -> "hologram status"
-        is DebugCommand.CenterLandingDisk ->
-            "hologram ${if (centered) "center" else "default"}"
         DebugCommand.LandingModeStatus -> "landing status"
         DebugCommand.StartLanding -> "landing start"
         DebugCommand.CancelLanding -> "landing cancel"
@@ -2397,6 +3104,7 @@ fun DebugCommand.describe(): String =
         DebugCommand.RoomScanRetry -> "room retry"
         DebugCommand.RoomScanUseDemo -> "room demo"
         DebugCommand.StarMapStatus -> "starmap status"
+        is DebugCommand.ImmersiveChart -> "chart $raw"
         is DebugCommand.SetStarMapLayerVisible ->
             "starmap layer $layer ${if (visible) "on" else "off"}"
         is DebugCommand.PlaceStarMap ->
@@ -2526,6 +3234,14 @@ fun DebugCommand.describe(): String =
         DebugCommand.ResetResourcePeaks -> "res reset"
         DebugCommand.EgressToSurface -> "egress 出舱"
         DebugCommand.BoardShip -> "board 回舱"
+        DebugCommand.DoorStatus -> "door 门读数"
+        is DebugCommand.DoorWalk ->
+            "door walk ${"%.2f".format(Locale.US, distanceM)}m（假设眼位，沿门法线走）"
+        is DebugCommand.DoorMove -> "door move ${if (moving) "start（锁）" else "end（解锁）"}"
+        is DebugCommand.DoorPlace ->
+            "door place ${"%.2f".format(Locale.US, distanceM)}m 朝向${"%+.0f".format(Locale.US, headingDegrees)}°"
+        is DebugCommand.DoorFaceAway -> "door face ${if (away) "away（B1 取证）" else "front"}"
+        DebugCommand.DoorEditCabin -> "door edit cabin（R7 取证）"
         DebugCommand.SurfaceWorldStatus -> "surface world"
         is DebugCommand.SetSurfaceWorldLayer ->
             "surface world ${layer.name.lowercase()} ${if (visible) "on" else "off"}"
@@ -2539,6 +3255,8 @@ fun DebugCommand.describe(): String =
             String.format(Locale.US, "surface world env exponent %.2f", exponent)
         is DebugCommand.SetSurfaceAmbientGroundBounce ->
             String.format(Locale.US, "surface world env bounce %.2f", share)
+        DebugCommand.SurfaceVehicleStatus -> "surface vehicle"
+        is DebugCommand.SetSurfaceVehicle -> "surface vehicle ${if (visible) "on" else "off"}"
         is DebugCommand.AvatarAim -> "avatar aim ${"%.2f".format(distanceM)}m"
         is DebugCommand.AvatarStick ->
             "avatar stick ${"%.2f".format(magnitude)}" +
@@ -2553,11 +3271,59 @@ fun DebugCommand.describe(): String =
         DebugCommand.ClearAvatarAim -> "avatar aim clear"
         DebugCommand.AvatarJump -> "avatar jump"
         is DebugCommand.SetAvatarBodyVisible -> "avatar body ${if (visible) "on" else "off"}"
+        DebugCommand.AvatarHandStatus -> "avatar hand status"
+        DebugCommand.AvatarGestureStatus -> "avatar gesture status"
+        is DebugCommand.SetAvatarGestureInject ->
+            "avatar gesture ${gesture?.name ?: "off"}"
+        is DebugCommand.SetAvatarHandInject -> "avatar hand inject ${if (enabled) "on" else "off"}"
         DebugCommand.AvatarStatus -> "avatar status"
         DebugCommand.AvatarJointProbe -> "avatar probe"
         DebugCommand.AvatarJointProbeReport -> "avatar probe report"
         is DebugCommand.AvatarJointHold ->
             "avatar probe hold ${boneName.substringAfterLast('_')} ${"%.0f".format(yawDegrees)}°"
+        DebugCommand.TelescopeStatus -> "telescope status"
+        is DebugCommand.TelescopeZoom -> "telescope zoom ${if (direction > 0) "in" else "out"}"
+        is DebugCommand.TelescopeField -> "telescope field $stepIndex"
+        is DebugCommand.TelescopeAim ->
+            String.format(Locale.US, "telescope aim %.1f %.1f", yawDegrees, pitchDegrees)
+        DebugCommand.TelescopeSnapMount -> "telescope snap"
+        is DebugCommand.TelescopeAimBody -> "telescope aim body $bodyIndex"
+        is DebugCommand.TelescopeGrabScreen ->
+            String.format(Locale.US, "telescope grab %.3f %.3f %.3f", xM, yM, zM)
+        is DebugCommand.TelescopeMoveScreen ->
+            String.format(Locale.US, "telescope move %.3f %.3f %.3f", xM, yM, zM)
+        is DebugCommand.TelescopeAimRay ->
+            String.format(
+                Locale.US,
+                "telescope ray %.3f %.3f %.3f %.3f %.3f %.3f",
+                originX,
+                originY,
+                originZ,
+                directionX,
+                directionY,
+                directionZ,
+            )
+        DebugCommand.TelescopeReleaseScreen -> "telescope release"
+        DebugCommand.TelescopeResetScreen -> "telescope reset"
+        DebugCommand.TelescopeLockCrosshair -> "telescope lock"
+        DebugCommand.TelescopeCrosshairClick -> "telescope crosshair"
+        DebugCommand.TelescopeTubeGrab -> "telescope tube grab"
+        is DebugCommand.TelescopeTubeTurn ->
+            String.format(Locale.US, "telescope tube turn %.2f° %.2f°", yawDegrees, pitchDegrees)
+        DebugCommand.TelescopeTubeRelease -> "telescope tube release"
+        is DebugCommand.TelescopeSlidePitch ->
+            String.format(Locale.US, "telescope slide pitch %.3f", deltaV)
+        is DebugCommand.TelescopeSlideYaw ->
+            String.format(Locale.US, "telescope slide yaw %.3f", deltaU)
+        is DebugCommand.TelescopeSlideZoom ->
+            String.format(Locale.US, "telescope slide zoom %.3f", deltaV)
+        is DebugCommand.TelescopeEyeForce ->
+            distanceM?.let { String.format(Locale.US, "telescope eye %.3f", it) } ?: "telescope eye off"
+        is DebugCommand.TelescopeEyeGap ->
+            gapMm?.let { String.format(Locale.US, "telescope gap %.1fmm", it) } ?: "telescope gap off"
+        is DebugCommand.TelescopeImageVisible -> if (visible) "telescope image on" else "telescope image off"
+        is DebugCommand.TelescopePanelLift ->
+            String.format(Locale.US, "telescope panel z %.1fmm", offsetMm)
         DebugCommand.SceneObjectsStatus -> "scene objects"
         is DebugCommand.SetSceneObjectLog ->
             when {
@@ -2567,6 +3333,8 @@ fun DebugCommand.describe(): String =
                     String.format(Locale.US, "scene objects log on %.1fs", intervalSeconds)
                 else -> "scene objects log on"
             }
+        is DebugCommand.MediaControl ->
+            if (argument == null) "media ${action}" else "media $action $argument"
     }
 
 /** `scene objects log` 允许的最短间隔（秒）：1 s 已接近人读日志的下限，再短只会淹掉别的通道。 */

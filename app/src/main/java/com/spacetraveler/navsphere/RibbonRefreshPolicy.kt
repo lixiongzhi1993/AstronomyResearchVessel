@@ -52,11 +52,15 @@ enum class RibbonRefresh {
  * @param id 目标 id（排序与日志用）
  * @param level 亮度档 1..6（档变了一定要重建：亮度写在顶点色里）
  * @param azimuthDegrees 烘进顶点时的方位角（度，−180..180，0 = 正上方）
+ * @param role 目标角色（决定箭头颜色；角色变了必须重建）
+ * @param sizeScale 烘进顶点时的尺寸系数（临时目标恒 0.6，常驻前 5 档 1.0）
  */
 data class NavTargetArrowBake(
     val id: String,
     val level: Int,
     val azimuthDegrees: Float,
+    val role: NavTargetRole = NavTargetRole.PERMANENT,
+    val sizeScale: Float = 1f,
 )
 
 /**
@@ -82,6 +86,8 @@ fun navTargetArrowBake(badges: List<NavTargetBadge>): List<NavTargetArrowBake> =
             id = badge.id,
             level = badge.level,
             azimuthDegrees = badge.azimuthDegrees,
+            role = badge.role,
+            sizeScale = badge.sizeScale,
         )
     }
 
@@ -107,8 +113,11 @@ fun navTargetArrowRibbonRefresh(
     else NAV_TARGET_ARROW_AZIMUTH_QUANTUM_DEGREES
     badges.forEachIndexed { index, badge ->
         val previous = baked[index]
-        // 集合变了（换了目标 / 换了档）：必须重建。档位决定顶点色亮度，id 决定画的是哪一支
+        // 集合变了（换了目标 / 换了档 / 换了角色）：必须重建。
+        // 档位决定顶点色亮度，角色决定颜色与箭头尺寸，id 决定画的是哪一支
         if (previous.id != badge.id || previous.level != badge.level) return RibbonRefresh.REBUILD
+        if (previous.role != badge.role) return RibbonRefresh.REBUILD
+        if (abs(previous.sizeScale - badge.sizeScale) > 1e-4f) return RibbonRefresh.REBUILD
         // 方位：与**已烘进网格的方位**比，避免量化档位边界上的抖动
         if (abs(navTargetAzimuthDeltaDegrees(previous.azimuthDegrees, badge.azimuthDegrees)) >= quantum) {
             return RibbonRefresh.REBUILD
@@ -131,8 +140,22 @@ fun navTargetDotRibbonRefresh(
 ): RibbonRefresh =
     ribbonSignatureRefresh(
         baked = baked,
-        next = markers.map { marker -> "${marker.id}|${navTargetDotLevel(marker.distanceLightYears)}" },
+        next = navTargetDotBake(markers),
     )
+
+/**
+ * 把目标集合折算成光点网格的签名（`id|距离档|角色`）。
+ *
+ * 适配层烘完网格后用同一个函数记账，判据与 [navTargetDotRibbonRefresh] 才不会漂。
+ *
+ * @param markers 这一帧的目标
+ * @return 与 [markers] 等长的签名；空输入返回空表
+ */
+fun navTargetDotBake(markers: List<NavTargetMarker>): List<String> =
+    markers.map { marker ->
+        // 角色进签名：常驻/临时换色换的是顶点色，顶点位置不变，不重建就看不到新颜色
+        "${marker.id}|${navTargetDotLevel(marker.distanceLightYears)}|${marker.role.name}"
+    }
 
 /**
  * 通用的"按字符串签名判换页"。

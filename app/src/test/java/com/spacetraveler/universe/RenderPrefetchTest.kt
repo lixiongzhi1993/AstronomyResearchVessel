@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.RenderTargetClassifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

@@ -7,7 +7,7 @@ import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.surface.AerialPerspective
 import com.spacetraveler.surface.AtmosphereSky
-import com.spacetraveler.surface.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudDeck
 import kotlin.math.cos
 import kotlin.math.sin
 

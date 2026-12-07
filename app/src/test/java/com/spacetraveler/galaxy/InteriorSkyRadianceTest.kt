@@ -1,10 +1,11 @@
 package com.spacetraveler.galaxy
 
+import com.spacetraveler.universe.GalaxyModelRecipe
+import com.spacetraveler.universe.adapter.displayBrightness
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.spacetraveler.universe.GalaxyModelRecipe
-import kotlin.math.abs
 
 /**
  * 内部天图**标定层**（积分器 + 未分辨星光底光）的回归锁。

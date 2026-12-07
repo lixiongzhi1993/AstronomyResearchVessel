@@ -1,10 +1,11 @@
 package com.spacetraveler.star
 
+import com.spacetraveler.universe.adapter.DISC_EDGE_RATIO
+import kotlin.math.PI
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.PI
 
 /**
  * 「吸积盘贴图该长什么样」的回归锁。

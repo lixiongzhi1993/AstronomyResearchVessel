@@ -1,5 +1,6 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudDeck
 import com.spacetraveler.planet.AtmosphereProfile
 import kotlin.math.exp
 import kotlin.math.max

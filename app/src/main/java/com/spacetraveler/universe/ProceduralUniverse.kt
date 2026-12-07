@@ -1,6 +1,7 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.math.fnv1a64
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -113,12 +114,26 @@ object ProceduralUniverse {
     /**
      * 展开一个星系：生成它的恒星系。
      *
+     * ## 为什么上限可变（`count`）
+     *
+     * 望远镜要在最小视场里把星系成员逐个点选，64 个才够（施工图 §5.6.1）；
+     * 而跃迁目标表只需要 [SYSTEMS_PER_GALAXY] 个。两者必须共用**同一套生成图**，
+     * 否则"望远镜里看到的那颗"与"锁得到的那颗"会是两个目标（同 BUG-0057 形态）。
+     *
+     * **追加式扩容**：`count` 只决定列表长度，前 N 项逐字段不变 ——
+     * 下标 `index` 直接从 0 开始拼进种子 `"${galaxy.id}/s$index"`，
+     * 不依赖总数、不做均匀化、不重排。所以调大 `count` 不会让已有成员换脸，
+     * 也不需要动 [PROCEDURAL_RECIPE_VERSION]（判据见该常量的注释）。
+     *
      * @param galaxy 星系目标（必须是 [WarpTargetKind.GALAXY]）
+     * @param count 生成几个成员；默认 [SYSTEMS_PER_GALAXY]（跃迁目标表的规模）。
+     *   `≤ 0` 时返回空表（调用方传错不该抛异常，只该什么都拿不到）
      * @return 恒星系（`parentId` 指向 [galaxy]）
      */
-    fun systemsOf(galaxy: WarpTarget): List<WarpTarget> {
+    fun systemsOf(galaxy: WarpTarget, count: Int = SYSTEMS_PER_GALAXY): List<WarpTarget> {
         if (galaxy.kind != WarpTargetKind.GALAXY) return emptyList()
-        return List(SYSTEMS_PER_GALAXY) { index ->
+        if (count <= 0) return emptyList()
+        return List(count) { index ->
             val random = SplitMix64(fnv1a64("${galaxy.id}/s$index"))
             val direction = offsetDirection(galaxy.direction, GALAXY_MEMBER_ANGULAR_RADIUS_DEG, random)
             val distance =

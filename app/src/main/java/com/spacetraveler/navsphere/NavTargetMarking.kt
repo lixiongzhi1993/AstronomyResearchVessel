@@ -65,6 +65,25 @@ const val NAV_TARGET_DISTANCE_SPREAD_MIN_RATIO = 1.05
 private const val NAV_TARGET_MIN_DISTANCE_LY = 1e-9
 
 /**
+ * 一个导航球目标标记的**角色**（2026-12-04 新增）。
+ *
+ * | 角色 | 谁创建 | 球面配色 | 箭头尺寸 |
+ * | --- | --- | --- | --- |
+ * | [PERMANENT] | 玩家正常锁定（`FlightSession.lockTarget`） | 绿圈 + 绿填充 + 绿箭头 | 正常档位（第 6 档 ×0.6） |
+ * | [TEMPORARY] | 驾驶台「定位」页点选的临时目标 | 黄圈 + 橙红填充 + 黄箭头 | **恒定** ×0.6（比常驻目标更小） |
+ *
+ * 角色只影响**显示**，不影响锁定机制：临时目标不写 `FlightSession`，
+ * 所以准星右侧的锁定读数、HUD-3 的"距目标"仍然只指向常驻目标。
+ */
+enum class NavTargetRole {
+    /** 玩家正常锁定的目标：绿色系。 */
+    PERMANENT,
+
+    /** 驾驶台定位页点选的临时目标：黄色线圈 + 橙红填充 + 黄色小箭头。 */
+    TEMPORARY,
+}
+
+/**
  * 一个要画在导航球上的目标标记（**输入**）。
  *
  * @param id 稳定标识（航迹 / 日志 / 并列定序都用它；必须唯一）
@@ -72,6 +91,7 @@ private const val NAV_TARGET_MIN_DISTANCE_LY = 1e-9
  * @param directionSky 目标在**天球坐标**里的单位方向（与 `WarpTarget.direction` 同一套）
  * @param distanceLightYears 到目标的距离（光年），必须 > 0
  * @param stronglyLocked 用户是否**强锁定**了它（同一时间只允许一个；多目标阶段由会话给出）
+ * @param role 角色：常驻锁定 / 临时目标（只影响配色与箭头尺寸，见 [NavTargetRole]）
  */
 data class NavTargetMarker(
     val id: String,
@@ -79,6 +99,7 @@ data class NavTargetMarker(
     val directionSky: Vec3,
     val distanceLightYears: Double,
     val stronglyLocked: Boolean = false,
+    val role: NavTargetRole = NavTargetRole.PERMANENT,
 )
 
 /**
@@ -92,7 +113,9 @@ data class NavTargetMarker(
  * @param totalWeight 量化后的总权重（0..41）
  * @param level 亮度档 1..6（1 = 最亮；6 = 其余目标的统一档）
  * @param brightness 箭头亮度 0..1（写进顶点色）
- * @param sizeScale 尺寸系数（1–5 档 1.0；6 档 [NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE]）
+ * @param sizeScale 尺寸系数（1–5 档 1.0；6 档 [NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE]；
+ *   临时目标恒为该小尺寸）
+ * @param role 目标角色（决定箭头颜色；见 [NavTargetRole]）
  */
 data class NavTargetBadge(
     val id: String,
@@ -103,6 +126,7 @@ data class NavTargetBadge(
     val level: Int,
     val brightness: Float,
     val sizeScale: Float,
+    val role: NavTargetRole = NavTargetRole.PERMANENT,
 )
 
 /**
@@ -274,6 +298,29 @@ fun navTargetBodyDirection(headingSky: FlightQuat, directionSky: Vec3): Vec3 =
     headingSky.conjugate().rotate(directionSky.normalized())
 
 /**
+ * 一支箭头该用的尺寸系数。
+ *
+ * - 临时目标：**恒定** [NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE]（0.6）。
+ *   需求原文是"在准星一定角度范围外时有一个更小一些的箭头指向此方位"；
+ *   有常驻目标同时存在时，临时目标按权重通常落在第 2 档（×1.0），
+ *   只按档位缩放会让它和常驻箭头一样大。所以角色优先于档位。
+ * - 常驻目标：前 5 档 ×1.0，第 6 档 ×0.6（沿用原分档）。
+ *
+ * @param role 标记角色
+ * @param level 亮度档 1..6
+ */
+fun navTargetArrowSizeScale(role: NavTargetRole, level: Int): Float =
+    when (role) {
+        NavTargetRole.TEMPORARY -> NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE
+        NavTargetRole.PERMANENT ->
+            if (level <= NAV_TARGET_ARROW_BRIGHTNESS.size - 1) {
+                1f
+            } else {
+                NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE
+            }
+    }
+
+/**
  * 算出这一帧要画的**指向箭头**（已排序、已分档、已截断）。
  *
  * ## 为什么只有"可见区之外"的目标参与排名
@@ -341,7 +388,10 @@ fun navTargetBadges(
             totalWeight = candidate.weight,
             level = level,
             brightness = NAV_TARGET_ARROW_BRIGHTNESS[level - 1],
-            sizeScale = if (level <= NAV_TARGET_ARROW_BRIGHTNESS.size - 1) 1f else NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE,
+            // 临时目标恒定用小箭头（用户 2026-12-04："更小一些的箭头指向此方位"）。
+            // 不能只靠第 6 档：只有两个目标时它一定落在第 2 档（×1.0），比常驻目标还显眼。
+            sizeScale = navTargetArrowSizeScale(candidate.marker.role, level),
+            role = candidate.marker.role,
         )
 
     val result = ArrayList<NavTargetBadge>(ranked.size)

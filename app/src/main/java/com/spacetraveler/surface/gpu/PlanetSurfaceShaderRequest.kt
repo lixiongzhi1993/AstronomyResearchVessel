@@ -7,7 +7,7 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.surface.TerrainHeightField
-import com.spacetraveler.universe.SunAngularSize
+import com.spacetraveler.celestial.photometry.SunAngularSize
 
 /**
  * 组合根交给窗面模块的「这一天体的表面用什么配方画」——**与坐标系无关的那一半**。

@@ -1,6 +1,9 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.math.smoothstep
 import kotlin.math.max
 import kotlin.math.sin
 

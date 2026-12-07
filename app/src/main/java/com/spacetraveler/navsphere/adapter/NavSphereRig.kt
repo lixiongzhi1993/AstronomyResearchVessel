@@ -32,7 +32,7 @@ import com.spacetraveler.navsphere.navSphereLayerVisibility
 import com.spacetraveler.navsphere.navTargetArrowBake
 import com.spacetraveler.navsphere.navTargetArrowRibbonRefresh
 import com.spacetraveler.navsphere.navTargetArrowRibbons
-import com.spacetraveler.navsphere.navTargetDotLevel
+import com.spacetraveler.navsphere.navTargetDotBake
 import com.spacetraveler.navsphere.navTargetDotRibbonRefresh
 import com.spacetraveler.navsphere.navTargetDotRibbons
 import com.spacetraveler.navsphere.navTargetPlaceholderRibbons
@@ -500,7 +500,7 @@ class NavSphereRig private constructor(
                         .getOrDefault(false)
                 if (replaced) {
                     meshFailureStreak = 0
-                    dotBaked = markers.map { marker -> "${marker.id}|${navTargetDotLevel(marker.distanceLightYears)}" }
+                    dotBaked = navTargetDotBake(markers)
                     Log.i(TAG_NAV_SPHERE, "NAV: 目标光点重建 个数=${markers.size}")
                 } else {
                     // 同箭头：失败不记账，冷却后重试；绝不每帧重试

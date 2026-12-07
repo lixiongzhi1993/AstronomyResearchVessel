@@ -1,6 +1,12 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.skin.EarthIdentity
+import com.spacetraveler.universe.BodyDiscSkinRules
+import com.spacetraveler.universe.DWARF_ICE_MAX_TEMPERATURE_K
+import com.spacetraveler.universe.Planet
+import com.spacetraveler.universe.PlanetKind
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.adapter.BodyDiscSkin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

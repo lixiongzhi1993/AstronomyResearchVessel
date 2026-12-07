@@ -1,6 +1,7 @@
 package com.spacetraveler.autopilot
 
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.surface.SurfaceContact
 import com.spacetraveler.surface.SurfaceDrawDistance
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -729,5 +730,79 @@ class SurfaceApproachTest {
         assertTrue("2 000 km 的横距应爬高到千米量级，实际峰值 $peakAltitudeM", peakAltitudeM > 3_000.0)
         assertTrue("应在 240 s 内进扫描", sawScan)
         assertEquals("进扫描时必须已经回到摆平高度", 150.0, heldAltitudeM, 0.5)
+    }
+
+    /**
+     * 回归锁（BUG-0208）：入口读数**低于着陆地板**时，摆平段仍然必须能收敛。
+     *
+     * 实测形态：地形低于平均球面（0°N 0°E 一带 −12.7 m）时 `landing start` 拿到的入口高度
+     * 可以是负值；若把它原样当作保持高度，`LEVEL` 段会一直命令"降到 −12.7 m"，
+     * 而降落地板把船钉在 5.0 m ⇒ 高度永远收敛不了、倾角计时器一步都走不到，阶段永久停在
+     * `LEVEL`（模拟器实测 2 分钟以上，航线只能超时）。
+     *
+     * 这里用"按指令摆高度、但**不低于地板**"的假宿主复现真实地板：假宿主若不做夹取，
+     * 这条测试就锁不住 bug（控制器会自己降到负高度，误打误撞收敛）。
+     */
+    @Test
+    fun `入口高度低于着陆地板时摆平段仍能进扫描`() {
+        val approach = SurfaceApproach()
+        val floorM = SurfaceContact.LANDING_HOVER_ALTITUDE_M
+        heldAltitudeM = floorM
+        var seconds = 0.0
+        var sawScan = false
+
+        assertEquals(
+            "负的入口高度应直接进摆平段",
+            SurfacePhase.LEVEL,
+            approach.begin(-12.697),
+        )
+        while (seconds < 30.0) {
+            val command =
+                approach.step(
+                    SurfaceTelemetry(altitudeM = heldAltitudeM, tiltDegrees = 0.0, siteReady = false),
+                    dt,
+                )
+            // 真实宿主的落位：目标低于地板时被地板夹住（`SurfaceMode.floorAltitudeM`）。
+            command.targetAltitudeM?.let { heldAltitudeM = maxOf(it, floorM) }
+            if (command.phase == SurfacePhase.SCAN) {
+                sawScan = true
+                break
+            }
+            seconds += dt
+        }
+
+        assertTrue("保持高度被夹到地板之上后，摆平段必须能在 30 s 内进扫描", sawScan)
+        assertTrue("摆平段不得把船摆到地板以下，实际 $heldAltitudeM", heldAltitudeM >= floorM - 1e-6)
+    }
+
+    /**
+     * 回归锁（BUG-0208）：负的入口高度 + 脚下可落，必须能走完 `LEVEL → SCAN → DESCENT → DOCKED`。
+     *
+     * 比上一条更严格：只把"进扫描"锁住还不够 —— 停靠才是航线的验收判据
+     * （`RouteDirector.waitForDock` 等的就是 `docked`）。
+     */
+    @Test
+    fun `入口高度低于着陆地板时仍能降到五米停靠`() {
+        val approach = SurfaceApproach()
+        val floorM = SurfaceContact.LANDING_HOVER_ALTITUDE_M
+        heldAltitudeM = floorM
+        var seconds = 0.0
+        var lastPhase: SurfacePhase? = null
+
+        approach.begin(-12.697)
+        while (seconds < 60.0) {
+            val command =
+                approach.step(
+                    SurfaceTelemetry(altitudeM = heldAltitudeM, tiltDegrees = 0.0, siteReady = true),
+                    dt,
+                )
+            lastPhase = command.phase
+            command.targetAltitudeM?.let { heldAltitudeM = maxOf(it, floorM) }
+            if (command.docked) break
+            seconds += dt
+        }
+
+        assertEquals("应停靠在地板上（阶段=${lastPhase?.name}）", floorM, heldAltitudeM, 1e-9)
+        assertTrue("停靠判据必须由阶段给出，实际 ${lastPhase?.name}", lastPhase == SurfacePhase.DOCKED)
     }
 }

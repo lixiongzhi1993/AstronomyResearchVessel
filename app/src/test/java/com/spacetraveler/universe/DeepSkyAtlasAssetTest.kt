@@ -1,5 +1,13 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_HEIGHT_PX
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_TILE_COUNT
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_WIDTH_PX
+import com.spacetraveler.universe.DEEP_SKY_TILE_PX
+import com.spacetraveler.universe.DeepSkyAtlasFile
+import com.spacetraveler.universe.DeepSkyAtlasPixels
+import com.spacetraveler.universe.TILE_IRREGULAR
+import com.spacetraveler.universe.adapter.DEEP_SKY_ATLAS_ASSET_PATH
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

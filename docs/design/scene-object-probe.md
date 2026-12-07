@@ -41,7 +41,7 @@
 
 ### 2.1 为什么
 
-实体名字（`LandingHologram` / `SkyDome` / `CloudPuffs`…）是给人读的，没有唯一性与命名约定；
+实体名字（`CabinPortal` / `SkyDome` / `CloudPuffs`…）是给人读的，没有唯一性与命名约定；
 组件一定存在 —— 平台要画东西就必须挂组件。所以**组件集合 = 它到底是什么**的唯一事实来源，
 名字只在分类后作为细目（`topNames`）展示。
 

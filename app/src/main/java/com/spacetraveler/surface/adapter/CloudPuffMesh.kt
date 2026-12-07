@@ -4,9 +4,9 @@ import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.celestial.noise.ValueNoise3
-import com.spacetraveler.surface.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudDeck
 import com.spacetraveler.surface.CloudDomeShading
-import com.spacetraveler.surface.CloudField
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.surface.SurfaceFrame
 import kotlin.math.PI
 import kotlin.math.cos

@@ -9,6 +9,7 @@
 | `handoff-YYYY-MM-DD.md` | 「交接会话」技能的产出：变更、总结、未完成、注意事项 | `handoff-session` 技能 |
 | `handoff-YYYY-MM-DD-<主题>.md` | 同一天有多轮互不重叠的会话时各写一份，主题写本轮的核心（例：`-telescope`、`-session2`、`-blackhole-gasgiant`）。**不要追加到别人的那份里**，两轮的未完成工作会混在一起 | 同上 |
 | `handoff-YYYY-MM-DD-loopN.md` + `loopN-YYYY-MM-DD-modification-list.md` | 自主循环任务（测试→审查→修复→提交）第 N 轮：阶段性汇总 + 修改摘要清单（含回滚方式） | agent |
+| `iterations/<run-id>/` | 「自主迭代」技能运行账本：`state.json`（任务 / 卡点唯一状态源）、`ctx-NN.md`（上下文检查点）、`research-NN-*.md`（卡点调研）、`final-report.md`（收尾报告） | `autonomous-iteration` 技能 |
 
 ## 跨项目导出（可整文件复制）
 

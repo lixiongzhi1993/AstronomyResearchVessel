@@ -134,6 +134,9 @@ fun TabletShell(host: PortholeEditorHost) {
                             TabletAppId.FLIGHT -> shell.openFlight()
                             TabletAppId.NAVIGATION -> shell.openNavigation()
                             TabletAppId.SETTINGS -> shell.openSettings()
+                            // 多媒体不在平板里换页：它在玩家前方展开一块系统显示屏，
+                            // 平板界面保持主屏（用户回到平板还能再开一次，走 tag 复用）。
+                            TabletAppId.MEDIA -> host.openMediaScreen()
                         }
                     },
                     deviceStatus = deviceStatus,
@@ -213,10 +216,13 @@ fun TabletShell(host: PortholeEditorHost) {
                 SettingsAppScreen(
                     settings = host.skyQuality,
                     navSphere = host.navSphereSettings,
+                    immersiveChart = host.immersiveChartSettings,
                     foveation = host.foveationSettings,
+                    hudOrientation = host.hudOrientationSettings,
                     universeData = host.universeDataSettings,
                     textScale = host.textScaleSettings,
                     horizonRing = host.horizonRingSettings,
+                    operationGuide = host.operationGuideSettings,
                     language = host.languageSettings,
                     onOpenHelp = { shell.openHelp() },
                     onBack = { shell.back() },

@@ -1,6 +1,7 @@
 package com.spacetraveler.hud
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.pointer.PointerCursorStyle
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.tan
@@ -51,13 +52,16 @@ object HudDeckSpec {
     /**
      * 上排槽位的仰角（度，正 = 上）。
      *
-     * 14° 让面板内侧边缘在 10.4°，中央净空仍有 **20.8°**（上下两排之间）；
+     * 15° 让面板内侧边缘落在 15° − 6.4° = **8.6°**（[PANEL_HEIGHT_DEGREES] / 2 = 6.4°），
+     * 中央仍留出 **17.2°** 的净空（上下两排之间）。2026-12-03 面板加高到 8 行
+     * （贴图 288 → 512 px，张角 7.2° → 12.8°）后，原来的 14° 只剩 7.6° 净空，
+     * 低于"中央至少留 8°"的判据，所以上下各外移 1°。
      * 再往上就要明显抬头才能看到，低头推杆时会看不到读数。
      */
-    const val ELEVATION_TOP_DEGREES = 14f
+    const val ELEVATION_TOP_DEGREES = 15f
 
     /** 下排槽位的仰角（度，负 = 下）。与 [ELEVATION_TOP_DEGREES] 对称。 */
-    const val ELEVATION_BOTTOM_DEGREES = -14f
+    const val ELEVATION_BOTTOM_DEGREES = -15f
 
     /**
      * 面板中心到眼睛的距离（米）。
@@ -76,10 +80,12 @@ object HudDeckSpec {
     /**
      * 面板贴图高度（纹素）。
      *
-     * 288 对 16° 宽 ⇒ 面板高 7.2°，够放"标题 + 3 行读数"。
+     * 512 配 8 行（见 [HudDeckLayout]）：`50 + 8 × 57 = 506`，还剩 6 px 底边。
+     * 2026-12-03 用户要求 hud-1 用满 8 行（位置 / 目标 / 航线 / 航点信息），
+     * 原来 288 只够 4 行；四屏统一改成 512 高，版面才有一致的行网格。
      * 高度必须与光栅化排版一起改：只加行不加高度，最后一行会被裁掉。
      */
-    const val PANEL_TEXTURE_HEIGHT_PX = 288
+    const val PANEL_TEXTURE_HEIGHT_PX = 512
 
     /**
      * 面板张角（度，高）。**由贴图宽高比派生**，不单独拍一个数 ——
@@ -150,12 +156,10 @@ object HudDeckSpec {
     /**
      * 指向光标的**角直径**（度）。
      *
-     * 0.7° 在 1.15 m 处约 1.4 cm：比面板上一个字还小，但加法发光下边缘清楚。
-     * 再小就在星空底上找不到（玩家会以为手柄没连上），再大就会盖住要点的读数。
-     * 与图标同理，**命中判定不看这个尺寸**（见 `hudCollapsedIconHit` 的角度容差）：
-     * 光标是"我指到了哪"的反馈，不是命中区域本身。
+     * 唯一权威已下沉到 [PointerCursorStyle]（跨屏统一样式，2026-12-04）；
+     * 这里保留名字是为了既有调用点与索引不换名。
      */
-    const val CURSOR_ANGULAR_DIAMETER_DEGREES = 0.7f
+    const val CURSOR_ANGULAR_DIAMETER_DEGREES = PointerCursorStyle.ANGULAR_DIAMETER_DEGREES
 
     /**
      * 指向没命中任何东西时，光标停在多远的正前方（米）。
@@ -168,11 +172,12 @@ object HudDeckSpec {
     /**
      * 光标在距离 [distanceM] 处的物理边长（米）：`2·d·tan(θ/2)`。
      *
+     * 转发到 [PointerCursorStyle.quadSideMeters]：跨屏样式只有一个实现。
+     *
      * @param distanceM 光标到**眼睛**的距离（米）；必须 > 0
      * @return 正方形四边形的边长（米）
      */
-    fun cursorSizeMeters(distanceM: Float): Float =
-        2f * distanceM * tan(Math.toRadians((CURSOR_ANGULAR_DIAMETER_DEGREES / 2f).toDouble())).toFloat()
+    fun cursorSizeMeters(distanceM: Float): Float = PointerCursorStyle.quadSideMeters(distanceM)
 }
 
 /** 槽位在左还是右（决定方位角的符号）。 */
@@ -197,25 +202,26 @@ enum class HudDeckRow {
  *
  * @param side 左 / 右
  * @param row 上 / 下
- * @param displayName 中文名（日志与调试判读用；**不写进面板内容**，内容由快照决定）
+ * @param displayName 中文名（日志与调试判读用）
  */
 enum class HudPanelSlot(
     val side: HudDeckSide,
     val row: HudDeckRow,
+    val hudId: String,
     val displayName: String,
 ) {
 
-    /** 左上：导航（锁定目标 + 本系行星列表）。 */
-    NAVIGATION(HudDeckSide.LEFT, HudDeckRow.TOP, "左上·导航"),
+    /** 左上：位置链 / 瞄准目标 / 航线链（用户编号 hud-1）。 */
+    HUD_1(HudDeckSide.LEFT, HudDeckRow.TOP, "hud-1", "左上·hud-1"),
 
-    /** 左下：飞行（档位 / 速度 / 越界档按住进度）。 */
-    FLIGHT(HudDeckSide.LEFT, HudDeckRow.BOTTOM, "左下·飞行"),
+    /** 左下：所在天文结构信息页（用户编号 hud-2）。 */
+    HUD_2(HudDeckSide.LEFT, HudDeckRow.BOTTOM, "hud-2", "左下·hud-2"),
 
-    /** 右上：天体（最近天体 / 物理半角 / 离面高度）。 */
-    CELESTIAL(HudDeckSide.RIGHT, HudDeckRow.TOP, "右上·天体"),
+    /** 右上：载具速度与距目标剩余距离（用户编号 hud-3）。 */
+    HUD_3(HudDeckSide.RIGHT, HudDeckRow.TOP, "hud-3", "右上·hud-3"),
 
-    /** 右下：辅助（当前空面板占位，后续再填功能）。 */
-    AUXILIARY(HudDeckSide.RIGHT, HudDeckRow.BOTTOM, "右下·辅助"),
+    /** 右下：物体召唤 / 收起清单（用户编号 hud-4）。 */
+    HUD_4(HudDeckSide.RIGHT, HudDeckRow.BOTTOM, "hud-4", "右下·hud-4"),
     ;
 
     /** 相对整组方位的水平偏角（度）：左负右正。 */

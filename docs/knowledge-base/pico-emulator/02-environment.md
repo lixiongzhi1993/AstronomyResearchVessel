@@ -143,6 +143,34 @@ E:\AndroidDev\pico-sdk\emulator\emulator.exe -avd Pico -gpu angle_indirect -allo
 默认分辨率 **2064×2208**（2K）。改分辨率要改 AVD 的 `config.ini`，但**改了之后
 PICO 侧按 2K 做的布局会变形**，非必要不要动。
 
+### 3.1 `pico-cli emulator start` 不会拒绝「已经有一台在跑」（2026-12-03 实测）
+
+**事实**：已有一台在跑时再发 `pico-cli emulator start`，命令**不报错、也不复用**，
+而是再拉起一个 AVD 实例（本机实测是 `Pico_Emulator_6_2`，落在 `emulator-5556`），
+于是 `adb devices` 出现两台 `device`。
+
+**证据**：2026-12-03 11:0x，一条后台执行的 `pico-cli emulator stop` 没能停掉旧实例，
+紧随其后的 `start` 拉起了第二台：
+
+| serial | AVD | `/proc/uptime` | 说明 |
+| --- | --- | --- | --- |
+| `emulator-5554` | `Pico` | 31 637 s（约 8.8 h） | 旧实例，应用与调试通道都在它上面 |
+| `emulator-5556` | `Pico_Emulator_6_2` | 1 935 s（约 32 min） | 新建的空实例，什么都没装 |
+
+**影响**（这才是要记住的部分）：`adb` / `pico-cli` 不带 `-s` 时直接失败
+`adb: more than one device/emulator`；而不少脚本（含 `tools/debug/send-command.ps1`
+里的 `adb forward`）都没带 `-s`，于是表现为「调试通道好好的却发不出指令」。
+
+**处理**：
+1. 先确认要保留哪一台：`adb -s <serial> shell pidof com.spacetraveler`（有进程的那台）。
+2. 收掉多余的：`adb -s <serial> emu kill`（回 `OK: killing emulator`）。
+3. `adb devices` 只剩一台后再跑脚本；必要时 `$env:ANDROID_SERIAL = 'emulator-5554'`
+   或在每条 `adb` 上加 `-s`。
+4. **`emulator stop` 不保证同步完成**：它会挂住/超时，别假设「stop 之后就没有了」，
+   要拿 `adb devices` 的实际输出确认。
+
+**档位**：模拟器已验证（2026-12-03）。
+
 ---
 
 ## 4. 快照 / 内存故障处理（2026-10-31 实录）

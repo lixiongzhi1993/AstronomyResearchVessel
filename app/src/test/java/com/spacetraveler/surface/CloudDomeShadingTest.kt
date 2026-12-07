@@ -1,5 +1,6 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.math.DoubleVec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

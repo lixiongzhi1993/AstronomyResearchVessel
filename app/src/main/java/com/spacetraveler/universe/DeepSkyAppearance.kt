@@ -1,5 +1,6 @@
 ﻿package com.spacetraveler.universe
 
+import com.spacetraveler.universe.adapter.glareIntensityAt
 import kotlin.math.atan2
 import kotlin.math.exp
 import kotlin.math.hypot

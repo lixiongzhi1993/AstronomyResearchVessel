@@ -1,6 +1,6 @@
 package com.spacetraveler.surface
 
-import com.spacetraveler.universe.SunAngularSize
+import com.spacetraveler.celestial.photometry.SunAngularSize
 
 /**
      * 地面天空里的**太阳盘**（Phase 2.2：太阳在天体表面的直射光斑）。

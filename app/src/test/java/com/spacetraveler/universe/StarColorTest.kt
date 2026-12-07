@@ -1,5 +1,9 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.blackbodySrgb
+import com.spacetraveler.universe.blackbodyXyz
+import com.spacetraveler.universe.colorIndexToKelvin
+import com.spacetraveler.universe.kelvinToRgb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

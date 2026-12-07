@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "run_id": "2026-12-06-0327-iteration",
+  "goal": "全功能测试与修复（模拟器）+ 跃迁红移特效重做 + 天空球星云/体积雾/立体星图",
+  "created_at": "2026-12-06 03:27:23",
+  "updated_at": "2026-12-06 05:52:21",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 P1 从需求与设计提取全功能测试用例清单并入 docs/testing",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/testing/functional-suite-2026-12-06.md（12 组 103 条，含指令与判据）",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 03:28:36"
+    },
+    {
+      "id": "T2",
+      "title": "T2 P1 模拟器分组执行全功能测试，记录缺陷",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "模拟器按 A–L 分组执行（用例清单 docs/testing/functional-suite-2026-12-06.md，12 组 103 条）；本轮发现并建档 5 个缺陷：BUG-0279 复现（冷启舷窗/望远镜落面）、BUG-0287、BUG-0288、BUG-0289，另有 BUG-0286 同链修复",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 05:52:21"
+    },
+    {
+      "id": "T3",
+      "title": "T3 P1 修复测试发现的缺陷并复测",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "BUG-0279（第 3 次复现：轮廓出墙容差 5→20 cm）、BUG-0288（SurfaceApproach 入口低于地板不收敛，补 2 例 JVM 锁）、BUG-0289（停靠收尾不置锁存）、BUG-0287（团外深空还原丢锁定）均修复并复测：0288/0289 模拟器已验证，0287 待人眼，0279 像素 A/B 未取到",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 05:52:21"
+    },
+    {
+      "id": "T4",
+      "title": "T4 P1 调研 Relativity Park 红移与 skyboxeditor 天空球/星云（research 留痕）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "由 2026-12-06-0506-iteration T1 承接：Relativity Park / skyboxeditor 机制调研",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 05:52:21"
+    },
+    {
+      "id": "T5",
+      "title": "T5 P1 红移重做：v/c 映射纯函数 + 仅舷窗外部生效",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "由 0506-run T2/T3 承接：RelativisticDoppler + 遮罩逐顶点取色 + 深空补偿",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 05:52:21"
+    },
+    {
+      "id": "T6",
+      "title": "T6 P2 天空球星云生成 + 高速渐变同步",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "由 0506-run T4/T5 承接：SkyNebula / SkyNebulaOverlay / 星点 + 同步口径",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 05:52:21"
+    },
+    {
+      "id": "T7",
+      "title": "T7 P2 星云体积雾 + 星光贴图立体星图",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "由 0506-run T6 承接：StarMapFogSprite + StarMapStarGlareSprite 接入沉浸星图",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 05:52:21"
+    },
+    {
+      "id": "T8",
+      "title": "T8 P1 收尾：索引结账、验证报告、交接",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "索引 --check 退出码 0；修改报告 docs/changes/2026-12-06-warp-redshift-and-nebula-sky.md；交接 docs/handover/handoff-2026-12-06-warp-redshift-and-nebula.md",
+      "created_at": "2026-12-06 03:27:23",
+      "updated_at": "2026-12-06 05:52:21"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

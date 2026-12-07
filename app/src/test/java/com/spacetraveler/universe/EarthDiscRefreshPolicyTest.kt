@@ -1,11 +1,12 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.universe.adapter.EarthDiscRefreshPolicy
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * 地球圆面重烘时机判据（[EarthDiscRefreshPolicy]）的自检。

@@ -34,6 +34,7 @@ import com.spacetraveler.design.TabletNavBar
 import com.spacetraveler.navsphere.NavSphereSpec
 import com.spacetraveler.platform.EmulatorRuntime
 import com.spacetraveler.settings.FoveationSettings
+import com.spacetraveler.settings.HudOrientationSettings
 import com.spacetraveler.settings.AppLanguage
 import com.spacetraveler.settings.AppLanguageSettings
 import com.spacetraveler.settings.GraphicsPreset
@@ -44,7 +45,11 @@ import com.spacetraveler.settings.GAZE_HALF_ANGLE_MAX_DEG
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MIN_DEG
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_STEP_DEG
 import com.spacetraveler.settings.NavSphereSettings
+import com.spacetraveler.settings.OperationGuideSettings
+import com.spacetraveler.settings.ImmersiveChartSettings
 import com.spacetraveler.settings.SkyQualitySettings
+import com.spacetraveler.starmap.immersive.ImmersiveChartMode
+import com.spacetraveler.starmap.immersive.ImmersiveChartParams
 import com.spacetraveler.design.logPanelSize
 import com.spacetraveler.tablet.ui.tabletString
 import com.spacetraveler.universe.SkyPanoramaQuality
@@ -59,7 +64,7 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  * 3. **分级渲染**：注视分区开关与注视区半角（ADR-0017 Phase 4）；
  * 4. **画质预设**：流畅 / 标准 / 精细（推导自下面两项，点一下写这两项）；
  * 5. **星空贴图**：2K / 4K / 8K；
- * 6. **显示与文字**：平板字号三档、天体视界圈是否画出来；
+ * 6. **显示与文字**：平板字号三档、天体视界圈是否画出来、操作引导是否慢闪；
  * 7. **语言**：中文 / English（切换后界面立刻刷新，不重启）；
  * 8. **帮助**：进入「操作说明」单独一页。
  *
@@ -82,10 +87,13 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  *
  * @param settings 画质设置（唯一写者在这个对象里）
  * @param navSphere 导航球设置（半径 / 标定物可见性）
+ * @param immersiveChart 沉浸星图几何参数（立方体边长 / 展开边界 / 挤压进程）
  * @param foveation 分级渲染设置（注视分区开关 / 注视区半角）
+ * @param hudOrientation HUD 朝向模式（手动握球 / 视线自动追随）
  * @param universeData 宇宙数据设置（「开启虚拟天体」开关）
  * @param textScale 平板字号设置（只影响平板面板的 sp）
  * @param horizonRing 天体世界视界圈的显示开关（只关画线，不关限速）
+ * @param operationGuide 「开启操作引导」开关（只关中央仪表台屏的慢闪，不关起降判定）
  * @param language 界面语言（中文 / English；切换立刻生效）
  * @param onOpenHelp 打开「操作说明」页
  * @param onBack 返回主屏
@@ -94,10 +102,13 @@ import com.spacetraveler.universe.SkyPanoramaQuality
 fun SettingsAppScreen(
     settings: SkyQualitySettings,
     navSphere: NavSphereSettings,
+    immersiveChart: ImmersiveChartSettings,
     foveation: FoveationSettings,
+    hudOrientation: HudOrientationSettings,
     universeData: UniverseDataSettings,
     textScale: TabletTextScaleSettings,
     horizonRing: WorldHorizonRingSettings,
+    operationGuide: OperationGuideSettings,
     language: AppLanguageSettings,
     onOpenHelp: () -> Unit,
     onBack: () -> Unit,
@@ -195,6 +206,116 @@ fun SettingsAppScreen(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = tabletString(R.string.settings_target_range_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            // 沉浸星图的三个几何参数（需求第 8 条）。约束与派生半径都在
+            // `ImmersiveChartParams` 里，设置页只负责把玩家的输入递进去。
+            SettingsGroup(title = tabletString(R.string.settings_group_immersive_chart)) {
+                ToggleRow(
+                    title = tabletString(R.string.settings_immersive_mode),
+                    value =
+                        tabletString(
+                            if (immersiveChart.mode == ImmersiveChartMode.IMMERSIVE) {
+                                R.string.settings_immersive_mode_immersive
+                            } else {
+                                R.string.settings_immersive_mode_tabletop
+                            },
+                        ),
+                    checked = immersiveChart.mode == ImmersiveChartMode.IMMERSIVE,
+                    onClick = {
+                        immersiveChart.setMode(
+                            if (immersiveChart.mode == ImmersiveChartMode.IMMERSIVE) {
+                                ImmersiveChartMode.TABLETOP
+                            } else {
+                                ImmersiveChartMode.IMMERSIVE
+                            },
+                        )
+                    },
+                )
+                // 生效时机必须写在设置页上：实体层在进舱那一刻建好，运行中换不了
+                // （两套星图同时存在 = BUG-0264）。不写这一句，玩家会以为开关坏了。
+                Text(
+                    text = tabletString(R.string.settings_immersive_mode_note),
+                    fontSize = TabletMetrics.caption,
+                    color = TabletColors.textTertiary,
+                    modifier = Modifier.padding(horizontal = TabletMetrics.cardPadding),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                TabletHairline()
+                StepperRow(
+                    title = tabletString(R.string.settings_immersive_cube_edge),
+                    value =
+                        tabletString(
+                            R.string.settings_immersive_meter_value,
+                            "%.2f".format(immersiveChart.params.cubeEdgeM),
+                        ),
+                    onMinus = { immersiveChart.nudgeCubeEdgeM(-1) },
+                    onPlus = { immersiveChart.nudgeCubeEdgeM(1) },
+                )
+                TabletHairline()
+                StepperRow(
+                    title = tabletString(R.string.settings_immersive_boundary_radius),
+                    value =
+                        tabletString(
+                            R.string.settings_immersive_meter_value,
+                            "%.3f".format(immersiveChart.params.boundaryRadiusM),
+                        ),
+                    onMinus = { immersiveChart.nudgeBoundaryRadiusM(-1) },
+                    onPlus = { immersiveChart.nudgeBoundaryRadiusM(1) },
+                )
+                TabletHairline()
+                StepperRow(
+                    title = tabletString(R.string.settings_immersive_squeeze_distance),
+                    value =
+                        tabletString(
+                            R.string.settings_immersive_meter_value,
+                            "%.3f".format(immersiveChart.params.squeezeDistanceM),
+                        ),
+                    onMinus = { immersiveChart.nudgeSqueezeDistanceM(-1) },
+                    onPlus = { immersiveChart.nudgeSqueezeDistanceM(1) },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text =
+                    tabletString(
+                        R.string.settings_immersive_chart_note,
+                        "%.2f".format(ImmersiveChartParams.MIN_CUBE_EDGE_M),
+                        "%.2f".format(ImmersiveChartParams.MAX_BOUNDARY_RADIUS_M),
+                        "%.2f".format(ImmersiveChartParams.MIN_SQUEEZE_DISTANCE_M),
+                        "%.3f".format(immersiveChart.params.markedStructureRadiusM),
+                    ),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup(title = tabletString(R.string.settings_group_hud)) {
+                ToggleRow(
+                    title = tabletString(R.string.settings_hud_auto_orient),
+                    value =
+                        tabletString(
+                            if (hudOrientation.autoOrientEnabled) R.string.settings_hud_orient_mode_auto
+                            else R.string.settings_hud_orient_mode_manual,
+                        ),
+                    checked = hudOrientation.autoOrientEnabled,
+                    onClick = {
+                        hudOrientation.setMode(
+                            if (hudOrientation.autoOrientEnabled) {
+                                com.spacetraveler.hud.HudOrientationMode.MANUAL
+                            } else {
+                                com.spacetraveler.hud.HudOrientationMode.AUTO
+                            },
+                        )
+                    },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = tabletString(R.string.settings_hud_orient_note),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
@@ -320,6 +441,17 @@ fun SettingsAppScreen(
                     checked = horizonRing.ringVisible,
                     onClick = { horizonRing.setRingVisible(!horizonRing.ringVisible) },
                 )
+                TabletHairline()
+                ToggleRow(
+                    title = tabletString(R.string.settings_operation_guide),
+                    value =
+                        tabletString(
+                            if (operationGuide.enabled) R.string.settings_value_on
+                            else R.string.settings_value_off,
+                        ),
+                    checked = operationGuide.enabled,
+                    onClick = { operationGuide.setEnabled(!operationGuide.enabled) },
+                )
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -338,6 +470,12 @@ fun SettingsAppScreen(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = tabletString(R.string.settings_horizon_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = tabletString(R.string.settings_operation_guide_note),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )

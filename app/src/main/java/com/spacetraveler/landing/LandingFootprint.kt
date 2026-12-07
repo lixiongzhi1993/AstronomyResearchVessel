@@ -30,9 +30,9 @@ import kotlin.math.sqrt
  *
  * ## 这个半径怎么用
  *
- * - [radiusM] = 地形评估的采样半径（`LandingSite.assess`）与全息盘的地面覆盖半径；
- * - 全息盘在**舱内**的显示半径另由 `LandingHologram` 给（0.075 m），与真实半径无关 ——
- *   需求明确"圆盘大小要画成合适的尺度，不能与地面真实区域大小相同"。
+ * - [radiusM] = 地形评估的采样半径（`LandingSite.assess`）与托盘六边形的地面覆盖半径；
+ * - 托盘六边形在**舱内**的显示半径另由 `CockpitTerrainHex.DEFAULT_DISPLAY_RADIUS_M` 给
+ *   （0.074 m），与真实半径无关 —— 需求明确"显示面积要画成合适的尺度，不能与地面真实区域相同"。
  */
 object LandingFootprint {
 

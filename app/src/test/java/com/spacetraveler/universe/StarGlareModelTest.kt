@@ -1,11 +1,13 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.StarGlareModel
+import com.spacetraveler.universe.kelvinToRgb
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.sqrt
 
 /**
  * 恒星眩光 / 视觉适应模型（`StarGlareModel`）。

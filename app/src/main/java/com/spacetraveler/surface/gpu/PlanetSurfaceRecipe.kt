@@ -8,9 +8,9 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.surface.GroundSkyPalette
 import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.BodyScale
-import com.spacetraveler.surface.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudDeck
 import com.spacetraveler.surface.TerrainHeightField
-import com.spacetraveler.universe.SunAngularSize
+import com.spacetraveler.celestial.photometry.SunAngularSize
 
 /**
  * 行星表面着色器（`planetSurface.glsl`）的**全部参数**，纯数据、零平台类型。
@@ -201,6 +201,43 @@ data class PlanetSurfaceRecipe(
          * 门槛按着色器变体在组合根选，见 [supportsGpuPath]。
          */
         const val GPU_MIN_FOOTPRINT_LITE_M = 1.0
+
+        /**
+         * GPU 窗面「一个屏幕像素」的参考水平分辨率（像素）。
+         *
+         * ## 为什么需要它（2026-12-05，T7 根因 A）
+         *
+         * `footprintM` 一直是用 `SURFACE_VIEW_BASE_WIDTH_PX = 128`（CPU 光栅的贴图宽）
+         * 算出来的**纹素**尺寸。CPU 光栅确实只有 128 列，所以那个数对它是正确的；
+         * 但 GPU 窗面是**逐屏幕像素**着色 —— 同一个窗面在 1920 px 宽时，一个屏幕像素
+         * 覆盖的地表只有「CPU 纹素」的 1/15。把纹素尺寸当像素尺寸喂进去，后果是所有
+         * 按足迹带限的细节（`psLandDetail` / `psLfBandWeight` / 泡沫 / 云 LOD）都以为
+         * "一个像素覆盖 4 km"，于是在屏上被摊成 40–50 px 的软斑：
+         * 这正是用户报的「从太空看天体表面贴图模糊」。
+         *
+         * ## 为什么是常量而不是实测
+         *
+         * 着色器侧拿不到屏幕分辨率（`dFdx` 方案 2026-12-05 实测**冻住模拟器渲染线程**，
+         * 与 KB C73 同一个失败形态，不能用）。域层也拿不到显示分辨率。
+         * 所以按参考分辨率标定：2160×2160 的显示、整墙舷窗约占 1900 px 宽，取 1920。
+         *
+         * 换显示分辨率或窗面明显不再铺满视野时，这个数要重标 —— 判据是
+         * `tools/debug/disc-grain-stats.py` 的 `meanAbsDx` 不再随分辨率变。
+         */
+        const val GPU_REFERENCE_WIDTH_PX = 1920
+
+        /**
+         * 把「CPU 光栅纹理素的足迹」换成「GPU 屏幕像素的足迹」。
+         *
+         * 只做比例换算，不改其它任何一项：入射余弦、地面距离的口径都由调用方算好。
+         *
+         * @param cpuTexelGroundM 按 CPU 光栅宽度（128）算出的纹素足迹（米）
+         * @return 同一个窗面在 [GPU_REFERENCE_WIDTH_PX] 宽屏幕上的一像素足迹（米）
+         */
+        fun gpuTexelGroundM(cpuTexelGroundM: Double): Double {
+            if (!cpuTexelGroundM.isFinite() || cpuTexelGroundM <= 0.0) return cpuTexelGroundM
+            return cpuTexelGroundM * 128.0 / GPU_REFERENCE_WIDTH_PX.toDouble()
+        }
 
         /**
          * 地貌淡出的足迹判据下界（与 `SurfaceTerrain.bandWeightFor` 的 `smoothstep(0.6, …)` 同值）。

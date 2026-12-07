@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.adapter.VoidGalaxyImpostorScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

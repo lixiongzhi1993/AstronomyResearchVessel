@@ -1,6 +1,13 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.SkyBodyKind
+import com.spacetraveler.universe.adapter.BODY_DISC_ATLAS_WIDTH_PX
+import com.spacetraveler.universe.adapter.BODY_DISC_SLOT_COUNT
+import com.spacetraveler.universe.adapter.BODY_DISC_TEXTURE_SIZE_PX
+import com.spacetraveler.universe.adapter.BodyDiscSkin
+import com.spacetraveler.universe.adapter.createBodyImpostorMeshModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

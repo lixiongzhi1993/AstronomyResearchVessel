@@ -3082,6 +3082,47 @@ const float PS_GAS_SEA_BLOB_LIT = 0.86;
 const int PS_GAS_SALT_STRIDE = 131;
 
 /**
+ * 由"当地天顶"造一套 ENU（东 / 北 / 天顶）。
+ *
+ * 构造规则与 CPU 侧 `LocalEnu.of` 相同：东 = `up × 天体+Y`（极区退 `+X`）、北 = `up × 东`。
+ * 极区必须退化处理：`up` 与 +Y 平行时叉积为零，整片云会变 NaN。
+ *
+ * 2026-12-06 恢复（BUG-0124 复现 #4）：本函数与下面的 `psGasCellHash` 在提交 9a1386b
+ * （2026-11-30）被误删，调用点还在；`matc` 报 `'psGasCellHash' : no matching overloaded
+ * function found`，`spatialbundle pack` 静默丢掉整个 `PlanetSurfaceMaterial`。
+ * 位置必须在所有调用者之前：GLSL 没有前向声明，定义晚一行就是同一个错。
+ *
+ * @param up 当地天顶（单位，天体坐标系）
+ * @param east 输出东向（单位）
+ * @param north 输出北向（单位）
+ * @param upOut 输出归一化后的天顶
+ */
+void psGasEnu(vec3 up, out vec3 east, out vec3 north, out vec3 upOut)
+{
+    upOut = normalize(up);
+    vec3 axis = (abs(upOut.y) > 0.99) ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0);
+    east = cross(upOut, axis);
+    float eastLength = length(east);
+    east = (eastLength > 1e-6) ? east / eastLength : vec3(1.0, 0.0, 0.0);
+    north = cross(upOut, east);
+}
+
+/**
+ * 一片云团格子的抖动值（0–1）：与 CPU 侧 `GasGiantSeaSkin.cellHash` 同一套格子偏移。
+ *
+ * @param cell 格子坐标（x / y 相对眼、z 为绝对高程格号）
+ * @param salt 用途偏移（1 东 / 2 北 / 3 高 / 4 半径 / 5 不透明度）
+ * @param seed 天体种子（与 CPU 的 `ValueNoise3.hash` 同一条哈希）
+ */
+float psGasCellHash(ivec3 cell, int salt, uvec2 seed)
+{
+    return psHash3(ivec3(
+        cell.x + salt * PS_GAS_SALT_STRIDE,
+        cell.y - salt * (PS_GAS_SALT_STRIDE * 2),
+        cell.z + salt * PS_GAS_SALT_STRIDE * 3), seed);
+}
+
+/**
  * 单档涟漪波高（−1–1）：两对互相斜交的正弦，档与档之间方向转 37°。
  *
  * @param hitEN 命中点相对眼的东 / 北米数

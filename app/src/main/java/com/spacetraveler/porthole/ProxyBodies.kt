@@ -1,7 +1,7 @@
 package com.spacetraveler.porthole
 
 import com.spacetraveler.universe.BODY_SOLID_DRAW_STYLE
-import com.spacetraveler.universe.BodyDiscSkin
+import com.spacetraveler.universe.adapter.BodyDiscSkin
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.CrossBandFade
 import com.spacetraveler.skin.EarthSkin
@@ -16,8 +16,8 @@ import com.pico.spatial.core.ecs.resource.TextureResource
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.warp.WarpRedshiftCurtain
 import com.spacetraveler.surface.adapter.createSphereProxyResource
-import com.spacetraveler.universe.sharedBodyDiscTexture
-import com.spacetraveler.universe.sharedBodyImpostorTexture
+import com.spacetraveler.universe.adapter.sharedBodyDiscTexture
+import com.spacetraveler.universe.adapter.sharedBodyImpostorTexture
 
 /**
  * 行星球面代理网格缓存条目（跨窗共用 GPU 资源）。

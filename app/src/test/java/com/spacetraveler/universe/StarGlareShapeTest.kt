@@ -1,5 +1,7 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.adapter.glareIntensityAt
+import com.spacetraveler.universe.adapter.streakIntensityAt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

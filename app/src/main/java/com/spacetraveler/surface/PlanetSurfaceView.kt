@@ -4,7 +4,7 @@ import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.gpu.PlanetSurfaceShaderRequest
-import com.spacetraveler.universe.SunAngularSize
+import com.spacetraveler.celestial.photometry.SunAngularSize
 
 /**
  * T2 曲壳带的行星星做着色器工厂：把"哪颗行星、在哪、往哪看"变成 [SurfaceViewPainter]。

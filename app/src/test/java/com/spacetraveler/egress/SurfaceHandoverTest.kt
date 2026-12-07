@@ -101,9 +101,34 @@ class SurfaceHandoverTest {
         assertTrue(text, text.contains("1.0000AU"))
     }
 
-    @Test(expected = IllegalArgumentException::class)
-    fun `零方向被拒绝`() {
-        handover(anchor = DoubleVec3(0.0, 0.0, 0.0))
+    /**
+     * 退化方向**不抛异常**，而是让交接单自报不可用。
+     *
+     * 交接单在帧循环里每帧构造（T3 贴地带 / 气巨海面）；`require` 抛出的
+     * `IllegalArgumentException` 会直接崩进程。调用方读到 `isUsable == false`
+     * 必须撤回交接单（`lastSurfaceHandover = null`）并记 WARN。
+     */
+    @Test
+    fun `零方向交接单不可用但不抛异常`() {
+        val h = handover(anchor = DoubleVec3(0.0, 0.0, 0.0))
+        assertTrue(!h.isUsable)
+    }
+
+    @Test
+    fun `非有限落点高度让交接单不可用`() {
+        assertTrue(!handover().copy(groundHeightM = Double.NaN).isUsable)
+        assertTrue(!handover().copy(groundHeightM = Double.POSITIVE_INFINITY).isUsable)
+    }
+
+    @Test
+    fun `退化太阳方向与非法玩家数让交接单不可用`() {
+        assertTrue(!handover().copy(sunDirectionBody = DoubleVec3(0.0, 0.0, 0.1)).isUsable)
+        assertTrue(!handover().copy(playerCount = 0).isUsable)
+    }
+
+    @Test
+    fun `正常交接单可用`() {
+        assertTrue(handover().isUsable)
     }
 
     @Test

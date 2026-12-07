@@ -38,3 +38,26 @@ spatial {
     name = "editor-asset"
     spatialToolsVersion = 6.2
 }
+
+// 构建期 bundle 守卫（BUG-0124，第 4 次复现后补）。
+//
+// 为什么必须在构建里拦：`spatialbundle pack` 对单个材质编译失败的处理是**跳过**——
+// 退出码 0、默认日志零输出，只是 bundle 里少掉 `*.shader.data` / `*.materialinstance.data`，
+// 装机后运行时才报 `NO_ENTRY`，画面退化成 CPU 光栅。四次复现（BOM / 保留字 / 函数定义被删）
+// 都是靠"人记得看体积和运行时日志"才发现的，所以把判据搬到构建里。
+//
+// 校验内容见 `tools/asset/verify_bundle.py`：源码侧（BOM、未定义/晚定义的 ps* 函数、实参个数）
+// + 产物侧（每个 `.usda` 的 Material 与 app 源码引用的路径都必须在 bundle 的 AssetInfo 里）。
+// `spatial_pack_task` 是打包插件的产物任务，必须排在它之后；`mergeDebugAssets` 是 app 取走
+// 这份 bundle 的入口，挂在这里等于"守卫不过就别出包"。
+def verifyBundle = tasks.register("verifyBundle", Exec) {
+    group = "verification"
+    description = "校验 editor-asset.bundle 与源码引用是否一致（BUG-0124 守卫；需要 python）"
+    dependsOn "spatial_pack_task"
+    workingDir rootProject.projectDir
+    commandLine "python", "tools/asset/verify_bundle.py"
+}
+
+afterEvaluate {
+    tasks.named("mergeDebugAssets") { dependsOn verifyBundle }
+}

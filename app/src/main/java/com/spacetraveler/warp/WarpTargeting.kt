@@ -35,6 +35,17 @@ data class WarpLocation(
     /** 是否在某个星系团内部（决定了能否捕获星系）。 */
     val isInsideCluster: Boolean get() = clusterId != null
 
+    /**
+     * 三级都为空 = **团外深空**（真·星际空间）。
+     *
+     * 这一档星图解析不出坐标（`StarMapTargets.positionOfLocation` 返回 `null`），
+     * 所以存档 / 返航目标要靠"越界锚点 + 位移"补一份位置（BUG-0198）。
+     * 不要用 `galaxyId == null` 判：团内虚空的 `galaxyId` 也是 `null`，但它有 `clusterId`、
+     * 星图能解析 —— 两档混同会让团内虚空也被写成团外坐标。
+     */
+    val isIntergalacticVoid: Boolean
+        get() = !isAtSystem && !isInsideGalaxy && !isInsideCluster
+
     /** 一行说明：`恒星系旁` / `星系内` / `团内虚空` / `团外深空`。 */
     fun describe(): String =
         when {
@@ -116,6 +127,29 @@ class WarpTargeting(val targets: List<WarpTarget>) {
 
     /** 目标总数（日志用）。 */
     val size: Int get() = targets.size
+
+    /**
+     * 在**单一瞄准锥**里找目标，**不做兜底**（望远镜十字准星用）。
+     *
+     * ## 为什么不能直接复用 [acquire]
+     *
+     * [acquire] 的第二级是 60° 兜底锥（给"手推杆瞄不准"的玩家），而望远镜的准星
+     * 是像面中心那一个十字：3° 档下准星锥只有 ±1.5°，若还退到 60°，
+     * 玩家就会"对着织女星按锁定，结果锁到了 59° 外的天鹅座 X-1" ——
+     * 这与 §5.8"取角距最小的可锁定结构"直接矛盾。
+     * 所以望远镜要的是**只有一级**的检索：锥内没有就是没有。
+     *
+     * @param heading 准星方向（天球坐标）
+     * @param location 飞船所在层级（决定层级优先级）
+     * @param maxAngleDegrees 锥半角（度）
+     * @return 命中的目标；锥内没有合格目标时 `null`
+     */
+    fun acquireWithin(heading: Vec3, location: WarpLocation, maxAngleDegrees: Float): WarpAim? {
+        if (targets.isEmpty()) return null
+        val unit = heading.normalized()
+        if (unit.lengthSquared() < 0.5f) return null
+        return select(unit, location, maxAngleDegrees, nearestFirst = false, viaFallback = false)
+    }
 
     /**
      * 把一批目标**并进**这张表，返回新表（2026-11-16，按需补表）。

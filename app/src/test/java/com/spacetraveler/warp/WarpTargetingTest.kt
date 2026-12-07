@@ -3,14 +3,15 @@ package com.spacetraveler.warp
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.universe.angularDistanceDegrees
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * 目标捕获的单测：**8° 瞄准锥 + 60° 兜底锥 + 60° 确认锥 + 层级优先级**。

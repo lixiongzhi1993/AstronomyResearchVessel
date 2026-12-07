@@ -1,5 +1,7 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.RenderTier
+import com.spacetraveler.universe.RenderTiers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

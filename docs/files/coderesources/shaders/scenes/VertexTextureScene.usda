@@ -1,0 +1,389 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// 顶点阶段**贴图采样**探针场景（ADR-0022 §2.2「路径 C」的前置验证）。
+//
+// ## 它回答的唯一问题
+//
+// 顶点着色器里能不能 `texture()` 采样一张贴图？地形自阴影要摘掉 CPU，
+// 就必须让每个顶点自己去一张高度场里查邻域高度；不能采样就只能退回
+// 「CPU 建块时算 4 个方位的 skyline 塞进顶点色」（ADR-0022 §2.2.1 路径 B）。
+//
+// ## 两份材质，一次截图同时判三件事
+//
+// | 节点 | 材质 | 贴图在哪个阶段被采样 | 成功形态 |
+// | --- | --- | --- | --- |
+// | `VertexTextureA` | `VertexTextureMaterialA` | 片元（`UnlitSurface` 直接吃 image） | 四色象限**硬边**图案 |
+// | `VertexTextureB` | `VertexTextureMaterialB` | 顶点（`GeometryModifier` 吃 image） | 四色之间**平滑渐变**，无纯色块 |
+//
+// 三条判据互斥：
+//
+//   | A | B | 结论 |
+//   | --- | --- | --- |
+//   | 硬边四色 | 平滑渐变 | ✅ 顶点阶段能采样（2026-11-19 实测结果） |
+//   | 硬边四色 | 黑 / 白 / 硬边 | ❌ 贴图进了 bundle，但顶点阶段拿不到（`sampler2D` 只在片元可用） |
+//   | 黑 / 白 | 黑 / 白 | ⚠️ 贴图没进 bundle（与"不能采样"无关，先修打包） |
+//
+// B 之所以要"平滑"这一条：顶点阶段采样后颜色经顶点色插值到片元，
+// 两个顶点之间的颜色是线性过渡；若 B 反而出现硬边色块，说明它其实在片元阶段跑
+// （与 `VertexStageScene.usda` 里 hash 探针同一套判据）。
+//
+// **贴图不能太小**：第一版是 4×4，运行期拿不到有效 texel，两块立方体都呈单色
+// `(212,216,148)`，看起来像"贴图没生效"。换成 64×64 后立刻出四色。验贴图通道用 ≥64×64。
+//
+// ## UV 从 position 现造
+//
+// `MeshModel` 不暴露 UV 通道（KB 06 §4.0.5.1），所以 `ND_texcoord_vector2`
+// 在这里恒为 0。本场景用 **object 空间位置**造 UV：
+//   uv = (position.x + 0.5, position.z + 0.5)
+// 单位立方体（±0.5）正好映射到 [0,1]。若这一条也能出图案，说明"用几何量造 UV"
+// 同样可行 —— 这才是地形高度场真正需要的能力。
+//
+// 滤镜用 `closest`：避免线性插值把四象限糊成一片，让"有没有采样到四种颜色"可判。
+def Xform "Root"
+{
+    reorder nameChildren = ["VertexTextureA", "VertexTextureB", "HorizonWiring"]
+
+    def Plane "VertexTextureA" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/VertexTextureA/VertexTextureMaterialA>
+        double width = 1
+        float3 xformOp:scale = (0.5, 0.5, 0.5)
+        float3 xformOp:translate = (-0.65, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "VertexTextureMaterialA" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            // 对照：片元阶段采样同一张贴图（唯一差别就是采样发生在哪个 stage）。
+            token outputs:mtlx:surface.connect = </Root/VertexTextureA/VertexTextureMaterialA/UnlitSurface.outputs:out>
+
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/vertexTextureProbe.png@
+                string inputs:filtertype = "closest"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/VertexTextureA/VertexTextureMaterialA/UvFromPosition.outputs:out>
+                color3f outputs:out
+            }
+
+            // uv = (position.x + 0.5, position.z + 0.5)：object 空间，单位米。
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def Shader "ExtractX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/VertexTextureA/VertexTextureMaterialA/Position.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "ExtractZ"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/VertexTextureA/VertexTextureMaterialA/Position.outputs:out>
+                int inputs:index = 2
+                float outputs:out
+            }
+
+            def Shader "Combine"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/VertexTextureA/VertexTextureMaterialA/ExtractX.outputs:out>
+                float inputs:in2.connect = </Root/VertexTextureA/VertexTextureMaterialA/ExtractZ.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "UvFromPosition"
+            {
+                uniform token info:id = "ND_add_vector2"
+                vector2f inputs:in1.connect = </Root/VertexTextureA/VertexTextureMaterialA/Combine.outputs:out>
+                float2 inputs:in2 = (0.5, 0.5)
+                vector2f outputs:out
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/VertexTextureA/VertexTextureMaterialA/Image.outputs:out>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+
+    def Plane "VertexTextureB" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/VertexTextureB/VertexTextureMaterialB>
+        double width = 1
+        float3 xformOp:scale = (0.5, 0.5, 0.5)
+        float3 xformOp:translate = (0.65, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "VertexTextureMaterialB" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            // 实验：同一张图，但从**顶点阶段**喂进 Geometry Modifier。
+            // 端口前缀是 spatial:，不是 mtlx:（写错会让材质静默消失，见 VertexStageScene.usda）。
+            reorder properties = ["outputs:mtlx:surface", "outputs:spatial:vertex"]
+            token outputs:mtlx:surface.connect = </Root/VertexTextureB/VertexTextureMaterialB/UnlitSurface.outputs:out>
+            token outputs:spatial:vertex.connect = </Root/VertexTextureB/VertexTextureMaterialB/GeometryModifier.outputs:out>
+
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/vertexTextureProbe.png@
+                string inputs:filtertype = "closest"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/VertexTextureB/VertexTextureMaterialB/UvFromPosition.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def Shader "ExtractX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/VertexTextureB/VertexTextureMaterialB/Position.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "ExtractZ"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/VertexTextureB/VertexTextureMaterialB/Position.outputs:out>
+                int inputs:index = 2
+                float outputs:out
+            }
+
+            def Shader "Combine"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/VertexTextureB/VertexTextureMaterialB/ExtractX.outputs:out>
+                float inputs:in2.connect = </Root/VertexTextureB/VertexTextureMaterialB/ExtractZ.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "UvFromPosition"
+            {
+                uniform token info:id = "ND_add_vector2"
+                vector2f inputs:in1.connect = </Root/VertexTextureB/VertexTextureMaterialB/Combine.outputs:out>
+                float2 inputs:in2 = (0.5, 0.5)
+                vector2f outputs:out
+            }
+
+            // color3（贴图）→ color4（Geometry Modifier 的 color 端口类型）。
+            def Shader "ToColor4"
+            {
+                uniform token info:id = "ND_convert_color3_color4"
+                color3f inputs:in.connect = </Root/VertexTextureB/VertexTextureMaterialB/Image.outputs:out>
+                color4f outputs:out
+            }
+
+            def Shader "GeometryModifier"
+            {
+                uniform token info:id = "ND_geometrymodifier_vertexshader"
+                color4f inputs:color.connect = </Root/VertexTextureB/VertexTextureMaterialB/ToColor4.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "GeomColor"
+            {
+                uniform token info:id = "ND_geomcolor_color3"
+                int inputs:index = 0
+                color3f outputs:out
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/VertexTextureB/VertexTextureMaterialB/GeomColor.outputs:out>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+
+    // ─── 地平线图接线探针（2026-11-19）───────────────────────────────────────
+    //
+    // 只回答两个问题（见 `horizonWiring.glsl` 头注释）：
+    //   ① `ND_image_color3` 的颜色能否当参数喂进 Custom Function（`color3f` 端口）；
+    //   ② 节点图里 `ND_dotproduct_vector3` 能不能用（UV 投影到东向基向量）。
+    //
+    // 这两件事决定"地形自阴影在片元里查一张外部图"是否可行：
+    // Custom Function 拿不到 sampler，唯一路径就是节点图采样、把颜色当参数传进来。
+    //
+    // 宿主 Plane 只是材质载体（运行时用 `VertexTextureProbe` 的立方体），
+    // 摆位与 `VertexTextureA/B` 错开，避免视口里重叠。
+    def Plane "HorizonWiring" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/HorizonWiring/HorizonWiringMaterial>
+        double width = 1
+        float3 xformOp:scale = (0.5, 0.5, 0.5)
+        float3 xformOp:translate = (0, 1.5, -2.6)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "HorizonWiringMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            token outputs:mtlx:surface.connect = </Root/HorizonWiring/HorizonWiringMaterial/UnlitSurface.outputs:out>
+
+            // 贴图沿用 `VertexTextureA` 的 64×64 四色图：象限边界就是判据（硬边 = 没插值）。
+            def Shader "Image"
+            {
+                uniform token info:id = "ND_image_color3"
+                asset inputs:file = @../Assets/vertexTextureProbe.png@
+                string inputs:filtertype = "closest"
+                string inputs:uaddressmode = "clamp"
+                string inputs:vaddressmode = "clamp"
+                vector2f inputs:texcoord.connect = </Root/HorizonWiring/HorizonWiringMaterial/UvFromPosition.outputs:out>
+                color3f outputs:out
+            }
+
+            def Shader "Position"
+            {
+                uniform token info:id = "ND_position_vector3"
+                string inputs:space = "object"
+                vector3f outputs:out
+            }
+
+            def Shader "ExtractX"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/HorizonWiring/HorizonWiringMaterial/Position.outputs:out>
+                int inputs:index = 0
+                float outputs:out
+            }
+
+            def Shader "ExtractZ"
+            {
+                uniform token info:id = "ND_extract_vector3"
+                vector3f inputs:in.connect = </Root/HorizonWiring/HorizonWiringMaterial/Position.outputs:out>
+                int inputs:index = 2
+                float outputs:out
+            }
+
+            def Shader "Combine"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/HorizonWiring/HorizonWiringMaterial/ExtractX.outputs:out>
+                float inputs:in2.connect = </Root/HorizonWiring/HorizonWiringMaterial/ExtractZ.outputs:out>
+                vector2f outputs:out
+            }
+
+            def Shader "UvFromPosition"
+            {
+                uniform token info:id = "ND_add_vector2"
+                vector2f inputs:in1.connect = </Root/HorizonWiring/HorizonWiringMaterial/Combine.outputs:out>
+                float2 inputs:in2 = (0.5, 0.5)
+                vector2f outputs:out
+            }
+
+            // 点积探针：object 空间位置投影到 +X。立方体 ±0.2 m ⇒ 输出 ±0.2。
+            // 走的是"UV 由位置算出来"这条链的关键一步（真实接线里基向量换成东/北）。
+            def Shader "EastDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/HorizonWiring/HorizonWiringMaterial/Position.outputs:out>
+                float3 inputs:in2 = (1, 0, 0)
+                float outputs:out
+            }
+
+            def NodeGraph "CustomFunction" (
+                customData = {
+                    bool isCustomFunction = 1
+                }
+            )
+            {
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "outputs:Default_2"]
+
+                // 1 = 贴图颜色（**color3f**：与 image 节点输出同类型，不能写 vector3f）
+                color3f inputs:Default
+                color3f inputs:Default.connect = </Root/HorizonWiring/HorizonWiringMaterial/Image.outputs:out>
+
+                // 2 = 点积结果（float）
+                float inputs:Default_1
+                float inputs:Default_1.connect = </Root/HorizonWiring/HorizonWiringMaterial/EastDot.outputs:out>
+
+                string inputs:functionName = "horizonWiring"
+                string inputs:functionName.connect = None
+                asset inputs:sourceFile = @../Assets/horizonWiring.glsl@
+                asset inputs:sourceFile.connect = None
+                color3f outputs:Default_2
+                float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/HorizonWiring/HorizonWiringMaterial/CustomFunction.outputs:Default_2>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

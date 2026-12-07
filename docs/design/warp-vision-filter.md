@@ -3,8 +3,10 @@
 - 日期：**2026-11-15**
 - 状态：**R1–R6 全部实现**；R4 于同日后半改为"前后 30° 双水幕"（见
   [`2026-11-15-warp-redshift-curtain-30deg.md`](../changes/2026-11-15-warp-redshift-curtain-30deg.md)），
-  R6 改为"轴直壁贴"。观感仍需真机确认
-- 需求来源：负责人 2026-11-15（原文见 [`notes-2026-11-15.md`](../requirements/notes-2026-11-15.md)）
+  R6 改为"轴直壁贴"。**2026-12-06 起 R4 的取色改为相对论多普勒**（档位 → `β` → `D` →
+  CIE 积分），生效判据降到最低跃迁档；观感仍需真机确认
+- 需求来源：负责人 2026-11-15（原文见 [`notes-2026-11-15.md`](../requirements/notes-2026-11-15.md)）；
+  2026-12-06 追加"按 v/c 重做红移"（见 [`2026-12-06-warp-redshift-and-nebula-sky.md`](../changes/2026-12-06-warp-redshift-and-nebula-sky.md)）
 - 修改报告：[`2026-11-15-warp-vision-filter.md`](../changes/2026-11-15-warp-vision-filter.md)
 - 关联：[`approach-pacing-and-sky-follow.md`](approach-pacing-and-sky-follow.md) §3.2（天球跟随的烘焙跟不上高速档）、
   [`throttle-tiers-and-warp.md`](throttle-tiers-and-warp.md) §3.1（8 段距离阶梯）、
@@ -107,8 +109,20 @@
 
 ### 3.1 色层：红移 / 蓝移
 
-- **物理依据**：接近相对论速度时机头方向的星光**蓝移**、尾后**红移**；档位越高，
-  等效 β 越大，色温偏移越多。本项目速度远超 c，这里只取"**看起来对**"的单调映射。
+- **物理依据（2026-12-06 重做）**：不再用手调色相表，改为按**相对论多普勒**算。
+  档位先映射到 `β = v/c`：巡航 `0`、最低跃迁档 `JUMP_STELLAR = 0.12`、顶档
+  `JUMP_OBSERVABLE = 0.9999`（对应设计要求里"横穿可观测宇宙的最快速度"），中间各档按**快度**
+  `η = artanh β` 等分（等间隔快度才是等间隔的"相对论加速感受"）。每个顶点按自己的视线与
+  船头夹角 `θ` 取多普勒因子 `D = 1 / (γ(1 − β·cosθ))`，把来源光谱整体搬移 `D` 倍后
+  与 CIE 1931 配色函数（Wyman–Sloan–Shirley 解析拟合）积分，得到**物理线性 sRGB**。
+  ⇒ 前后不对称、侧视也有色、档位越高偏移越多，都是公式的直接结果，不是几张色表插值。
+- **加法层画不出"变暗"**：物理位移后的颜色在极端红移时会趋近全黑，而加法混合只能加亮，
+  结果就是"越高速越看不见红移"。所以颜色有**两个出口**：
+  `shiftRgb`（物理值，会变暗，供将来的着色器分支）与 `chromaticRgb`（**只保色相、不压亮度**，
+  极端红移收敛到深红 `#800000`，供水幕网格）。水幕用的永远是后者。
+- **生效判据比重疾驰档低一档**：`WarpRedshiftCurtain.isActive` 从 `tier ≥ JUMP_SECTOR`
+  降到 `tier.isJump`（含 `JUMP_STELLAR`）。因为需求把"最低跃迁档 = β 0.12 必须有红移"钉死了，
+  而疾驰档那套撤天球 / 直线光束的阈值由"0.3 kpc 重烘追不上"决定，两者不该共用一个数。
 - **形态**：**不是整屏色层**，而是贴在梭形外壁上的两片"水幕"—— 正前方与正后方各一片，
   梭形中段与全部侧向**没有几何**（需求 2026-11-15 追加，见
   [`2026-11-15-warp-redshift-curtain-30deg.md`](../changes/2026-11-15-warp-redshift-curtain-30deg.md)；
@@ -140,25 +154,29 @@
   > 当晚按负责人反馈取消。
 - **亮度也跟着不规则**：角向明暗用**同一组频率但相位错开**（`phaseOffsetIndex = 1`），
   否则每个凸起都恰好是高光、每个凹陷都是暗部，看起来像规则浮雕。
-- **换档 2 秒渐变**：外观抽成 `WarpRedshiftCurtain.Tuning`（色相 / 边缘极角 / 破碎 / 波速 /
+- **换档 2 秒渐变**：外观抽成 `WarpRedshiftCurtain.Tuning`（`beta` / 边缘极角 / 破碎 / 波速 /
   亮度 / 梭半径），组合根每帧用 `approachTuning` **限速推进**（每秒走满量程的 1/2）：
-  任意两档至多 2 秒到位，单帧位移足够小（60 fps 下色相每帧约 2 级）。
+  任意两档至多 2 秒到位，单帧位移足够小（60 fps 下 `beta` 每帧只差千分之几）。
   相位也改成由组合根**累加弧度**（`phaseRadians`）—— 旧写法 `相位 = 秒 × 波速` 在波速渐变时会跳。
-- 色相随档位单调外推（前方：暖白 → 冷白 → 蓝紫；后方：橙 → 深红）：
+- 档位 → `β` 的对照（`RelativisticDoppler.betaOf`；中间档按快度等分）：
 
 
-  | 档 | 前方（蓝移） | 后方（红移） |
+  | 档 | `β = v/c` | 说明 |
   | --- | --- | --- |
-  | `JUMP_STELLAR` | `#CFE6FF` | `#FFB27A` |
-  | `JUMP_SECTOR` | `#BFE0FF` | `#FFA063` |
-  | `JUMP_GALACTIC` | `#A9D4FF` | `#FF8A4A` |
-  | `JUMP_INTERGALACTIC` | `#8EC6FF` | `#FF7033` |
-  | `JUMP_GROUP` | `#74B6FF` | `#FF5A22` |
-  | `JUMP_CLUSTER` | `#5AA4FF` | `#FF4414` |
-  | `JUMP_SUPERCLUSTER` | `#3F8FFF` | `#FF2E08` |
-  | `JUMP_OBSERVABLE` | `#2A78FF` | `#E81A00` |
+  | 巡航及以下 | 0 | 无红移（需求明写） |
+  | `JUMP_STELLAR` | 0.1200 | 最低跃迁档，需求钉死 |
+  | `JUMP_SECTOR` … `JUMP_SUPERCLUSTER` | 按快度 `η` 等分 | 相邻档的快度差相同 |
+  | `JUMP_OBSERVABLE` | 0.9999 | 顶档 = 横穿可观测宇宙的最快速度 |
 
-- 实现路径：`warp/WarpRedshiftCurtain`（纯函数，出顶点 + 顶点色）→
+  > 色相不再落表：`directionChromatic(β, cosθ)` 是纯函数，8 档只是它的 8 个采样点。
+  > 旧版那张"前方暖白 → 蓝紫 / 后方橙 → 深红"的手调表已作废（见
+  > [`2026-12-06-warp-redshift-and-nebula-sky.md`](../changes/2026-12-06-warp-redshift-and-nebula-sky.md)）。
+- **窗外亮度补偿**：相对论集束会让侧后方天体按 `D⁴` 变暗，红移色幕叠在近黑的天空上就看不出
+  "红"了。`WarpExteriorLight.deepSkyScale` 按 `1 + 0.5·β²`（最多 `1.5×`）放大深空层亮度，
+  只在跃迁途中生效 —— 对应需求原话"窗外光线不足可以酌情增加外部光照"。
+  只接**已有倍数入口**的深空层，不新开光照通道。
+- 实现路径：`warp/RelativisticDoppler`（`β` / `D` / 光谱积分，纯函数）→
+  `warp/WarpRedshiftCurtain`（纯函数，出顶点 + 顶点色）→
   `porthole/RedshiftCurtainMesh`（几何上载）→ `porthole/PortholeSpace.showRedshiftCurtain`（实体）。
   组合根每帧只做两件事：写朝向（取**星尘透镜**的船头方向，与星线同源）、按
   `REBUILD_INTERVAL_SECONDS = 0.1 s` 节流重建几何（亮度烘在顶点色里，不重建就没有淡出）。
@@ -240,12 +258,13 @@
 | `WarpShearVision` | 新增纯判据 / 色表 / 倍率常量，供组合根与单测共用 |
 | `WarpLens` | 新增纯映射（壁归一化半径 `t` + 轴到壁的渐进压缩 + 钳到壁内），单测锁"中轴笔直、边缘贴壁" |
 
-实现落点：`warp/WarpShearVision.kt`（判据 + 色表）、`warp/WarpLens.kt`（梭形映射）、
+实现落点：`warp/RelativisticDoppler.kt`（`β` / `D` / 光谱积分）、`warp/WarpExteriorLight.kt`（窗外亮度补偿）、
+`warp/WarpShearVision.kt`（判据 + 色表）、`warp/WarpLens.kt`（梭形映射）、
 `warp/WarpRedshiftCurtain.kt`（30° 双水幕的顶点与顶点色）、
 `porthole/RedshiftCurtainMesh.kt` + `porthole/PortholeSpace.kt`（几何上载 / 实体朝向）、
 `navigation/StarDustLengthTable.kt`（长度表）、
 `navigation/StarDustField.kt` + `StarDustRig.kt`（`shear` 开关 + 端点过透镜）、
-`universe/SkyBackdropCover.kt`（色层仲裁）、
+`universe/adapter/SkyBackdropCover.kt`（色层仲裁）、
 `tablet/PortholeEditorHost.kt`（`advanceWarpShear` / `advanceRedshiftCurtain` / `startShearDeparture`）。
 
 ---
@@ -261,9 +280,11 @@
 | 5 | 前蓝 / 后红两片遮罩只在正前后 30° 锥内出现，梭形中段与侧向**看不到**；轴上最亮、30° 边缘完全透明；降档时按 ≈0.45 s 淡出而不是一帧消失 | 截图 + `WARP-SHEAR: 进入/退出` 读数 |
 | 6 | 光束端点：中轴附近三点映射后仍共线；靠壁 / 跨壁的光束端点被压到 `壁半径 × 0.97` 以内；档位越高越贴壁 | JVM 单测 `WarpLensTest`（12 条） |
 | 7 | 遮罩几何：两片顶点预算 = `440 × 2`；全部顶点 `u² ≤ 1.02`；主环夹角 ≤ `rimAngle × (1 + 破碎)`；中段最近顶点 > 1 m；中心亮度 ≤ `CENTER_CEILING` | JVM 单测 `WarpRedshiftCurtainTest`（20 条） |
+| 8 | 档位 → `β`：巡航 0 / `JUMP_STELLAR` 0.12 / 顶档 0.9999，中间单调且按快度等分；`D` 前后不对称（前 > 1 > 后）；`chromaticRgb` 极端红移收敛到深红且**亮度不降**；`isActive` 在 `JUMP_STELLAR` 就为真、在 `APPROACH.PERFORMANCE` 为假 | JVM 单测 `RelativisticDopplerTest` + `WarpRedshiftCurtainTest` |
 
-> 第 6 / 7 条是整个滤镜唯一能**在 JVM 上锁死**的部分，所以映射与遮罩顶点都被抽成纯函数
-> （`warp/WarpLens.kt` 的 `Frame.map`、`warp/WarpRedshiftCurtain.build`），组合根只负责调用与上载。
+> 第 6 / 7 / 8 条是整个滤镜唯一能**在 JVM 上锁死**的部分，所以映射与遮罩顶点都被抽成纯函数
+> （`warp/WarpLens.kt` 的 `Frame.map`、`warp/WarpRedshiftCurtain.build`、`warp/RelativisticDoppler`），
+> 组合根只负责调用与上载。
 
 ---
 

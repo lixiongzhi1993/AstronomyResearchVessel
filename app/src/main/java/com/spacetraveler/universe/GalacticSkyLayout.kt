@@ -1,6 +1,7 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.math.fnv1a64
 
 /**
  * 把**星系 / 星系团**摊成"窗外看得见的天体"：[SkyBody] 列表。

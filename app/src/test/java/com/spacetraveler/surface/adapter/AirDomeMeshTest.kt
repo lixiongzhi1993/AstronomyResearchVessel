@@ -3,7 +3,7 @@ package com.spacetraveler.surface.adapter
 import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.surface.AerialPerspective
 import com.spacetraveler.surface.AtmosphereSky
-import com.spacetraveler.surface.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudDeck
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

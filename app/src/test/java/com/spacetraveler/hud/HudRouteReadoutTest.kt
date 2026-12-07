@@ -119,42 +119,6 @@ class HudRouteReadoutTest {
     }
 
     @Test
-    fun `提前结束进告警且原因写在结束行`() {
-        val route =
-            hudRouteReadoutOf(
-                info(finished = true, waypointCount = 2, skippedCount = 1, abortReason = RouteSkipReason.TAKEOFF_TIMEOUT),
-                0,
-            )
-        assertEquals("提前结束 · 跳过=1", route.progressNoteText())
-        assertTrue("失败分支必须转告警色", route.isAlert())
-        val auxiliary = hudDeckContents(HudSnapshot.of(telemetry(), HudPanelExtras(route = route))).getValue(HudPanelSlot.AUXILIARY)
-        assertTrue("结束行要写出原因", auxiliary.lines.any { it.label == "结束" && it.value == "起飞超时" })
-        assertTrue("提前结束时 AUX 转告警", auxiliary.isAlert)
-    }
-
-    @Test
-    fun `航线进度进飞行面板且右下面板不再有占位行`() {
-        val route = hudRouteReadoutOf(info(running = true, waypointNumber = 1, waypointCount = 2, phaseLabel = "DESCEND"), 2)
-        val contents =
-            hudDeckContents(HudSnapshot.of(telemetry(), HudPanelExtras(route = route)))
-        val flight = contents.getValue(HudPanelSlot.FLIGHT)
-        assertTrue("飞行面板要有航线行", flight.lines.any { it.label == "航线" && it.value == "1/2 站" })
-        val auxiliary = contents.getValue(HudPanelSlot.AUXILIARY)
-        assertFalse("占位行必须已经换掉", auxiliary.lines.any { it.value == "占位" })
-        assertTrue("辅助面板要有跳过行", auxiliary.lines.any { it.label == "跳过" })
-        // 行数上限：两块面板都不能被挤爆
-        assertTrue(flight.lines.size <= HudDeckLayout.MAX_LINE_COUNT)
-        assertTrue(auxiliary.lines.size <= HudDeckLayout.MAX_LINE_COUNT)
-    }
-
-    @Test
-    fun `没有航线读数时飞行面板只画档位行`() {
-        val flight =
-            hudDeckContents(HudSnapshot.of(telemetry())).getValue(HudPanelSlot.FLIGHT)
-        assertFalse("没有读数不许凭空写未运行", flight.lines.any { it.label == "航线" })
-    }
-
-    @Test
     fun `航线变化会触发面板重画`() {
         val base =
             HudPanelExtras(

@@ -1,8 +1,11 @@
 ﻿package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.math.smoothstep
 import com.spacetraveler.planet.BodyScale
 import kotlin.math.cos
 import kotlin.math.exp

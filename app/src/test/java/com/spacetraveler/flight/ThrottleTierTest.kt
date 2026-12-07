@@ -1,12 +1,13 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.universe.WarpTargetKind
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
-import com.spacetraveler.drive.ThrottleTier
-import com.spacetraveler.drive.ThrottleLever
 
 /**
  * 档位定标表与推力滑块映射的单测。

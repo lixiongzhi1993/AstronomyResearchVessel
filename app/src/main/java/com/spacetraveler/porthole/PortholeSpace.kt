@@ -1,11 +1,10 @@
-﻿package com.spacetraveler.porthole
+package com.spacetraveler.porthole
 
 import android.util.Log
 import com.spacetraveler.surface.adapter.createSurfaceViewTextureFromBitmap
 import com.spacetraveler.surface.adapter.surfaceViewBitmapOf
 import com.spacetraveler.debug.DEBUG_STAR_DUST_RED_PROBE
 import com.pico.spatial.core.container.SpatialViewContent
-import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
@@ -46,6 +45,7 @@ import com.spacetraveler.star.StarExposure
 import com.spacetraveler.star.StarLimbStructures
 import com.spacetraveler.star.StarSurfaceDisc
 import com.spacetraveler.star.buildJetMesh
+import com.spacetraveler.star.buildJetPlumeMesh
 import com.spacetraveler.star.adapter.StarLayerEntities
 import com.spacetraveler.star.adapter.StarSurfaceBakeJob
 import com.spacetraveler.star.adapter.CORONA_TEXTURE_SIZE_PX
@@ -69,7 +69,6 @@ import com.spacetraveler.surface.EarthSkinSuitability
 import com.spacetraveler.surface.EscapeConeGuide
 import com.spacetraveler.surface.GazeConeLod
 import com.spacetraveler.surface.GazeConeMembership
-import com.spacetraveler.planet.LandingVisualProfile
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.surface.RingProxy
 import com.spacetraveler.surface.SphereProxy
@@ -121,9 +120,8 @@ import com.spacetraveler.warp.WarpRedshiftCurtain
 import com.spacetraveler.window.activity.SkyLayerVisibility
 import com.spacetraveler.window.activity.WorldContentTier
 import com.spacetraveler.window.activity.skyLayerVisibility
-import com.spacetraveler.universe.SkyLayerBlending
-import com.spacetraveler.universe.cloudDomeRadiusM
-import com.spacetraveler.universe.skyDomeRadiusM
+import com.spacetraveler.universe.adapter.cloudDomeRadiusM
+import com.spacetraveler.universe.adapter.skyDomeRadiusM
 import com.spacetraveler.universe.toImpostorKey
 import kotlin.math.abs
 import kotlin.math.asin
@@ -133,21 +131,21 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import java.util.Locale
 import com.spacetraveler.navigation.adapter.SkyOrientationSink
-import com.spacetraveler.universe.BODY_HALO_SCALE
+import com.spacetraveler.universe.adapter.BODY_HALO_SCALE
 import com.spacetraveler.universe.BODY_SOLID_DRAW_STYLE
-import com.spacetraveler.universe.BodyDiscSkin
+import com.spacetraveler.universe.adapter.BodyDiscSkin
 import com.spacetraveler.universe.CelestialDepthCompression
 import com.spacetraveler.universe.CelestialRenderPlacement
 import com.spacetraveler.universe.CenterBodySurface
 import com.spacetraveler.universe.CenterBodySurfaceStyle
 import com.spacetraveler.universe.DeepSkyCatalog
-import com.spacetraveler.universe.EarthDiscRefresher
-import com.spacetraveler.universe.DiscCloudInput
-import com.spacetraveler.universe.ORBIT_LINE_HALF_WIDTH_DEG
-import com.spacetraveler.universe.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
-import com.spacetraveler.universe.ORBIT_RING_GROUP_COUNT
-import com.spacetraveler.universe.OrbitRingPath
-import com.spacetraveler.universe.PERIPHERAL_STAR_MAGNITUDE_LIMIT
+import com.spacetraveler.universe.adapter.EarthDiscRefresher
+import com.spacetraveler.universe.adapter.DiscCloudInput
+import com.spacetraveler.universe.adapter.ORBIT_LINE_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.ORBIT_RING_GROUP_COUNT
+import com.spacetraveler.universe.adapter.OrbitRingPath
+import com.spacetraveler.universe.adapter.PERIPHERAL_STAR_MAGNITUDE_LIMIT
 import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
 import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.PlanetRings
@@ -155,61 +153,64 @@ import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.RenderTier
 import com.spacetraveler.universe.SKY_ADDITIVE_DRAW_STYLE
 import com.spacetraveler.universe.SKY_BACKGROUND_DRAW_STYLE
-import com.spacetraveler.universe.SkyBackdropCover
+import com.spacetraveler.universe.adapter.SkyBackdropCover
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.universe.SkyBodyImpostorGate
 import com.spacetraveler.universe.SkyBodyKind
-import com.spacetraveler.universe.SkyDome
+import com.spacetraveler.universe.adapter.SkyDome
 import com.spacetraveler.universe.SkyEyeAnchor
 import com.spacetraveler.universe.SkyFrameGeometry
 import com.spacetraveler.universe.SkyLayerDrawStyle
 import com.spacetraveler.universe.SkyLayerRadii
-import com.spacetraveler.universe.SkyTint
+import com.spacetraveler.universe.SkyNebula
+import com.spacetraveler.universe.SkyStarPlacement
+import com.spacetraveler.universe.SkyStarSpeckle
 import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.StarGlare
 import com.spacetraveler.universe.StarGlareModel
-import com.spacetraveler.universe.StarfieldSpec
-import com.spacetraveler.universe.UniverseWorldDecorator
+import com.spacetraveler.universe.adapter.StarfieldSpec
+import com.spacetraveler.universe.adapter.UniverseWorldDecorator
 import com.spacetraveler.universe.VoidGalaxy
-import com.spacetraveler.universe.VoidGalaxyImpostor
-import com.spacetraveler.universe.VoidGalaxyImpostorScale
-import com.spacetraveler.universe.bodyImpostorBoundingBox
+import com.spacetraveler.universe.adapter.VoidGalaxyImpostor
+import com.spacetraveler.universe.adapter.VoidGalaxyImpostorScale
+import com.spacetraveler.universe.adapter.bodyImpostorBoundingBox
 import com.spacetraveler.universe.centerBodySurfaceOf
 import com.spacetraveler.universe.compactStructureKindOf
-import com.spacetraveler.universe.createBodyImpostorMesh
-import com.spacetraveler.universe.createBodyImpostorMeshModel
-import com.spacetraveler.universe.createClosedSkyLineMeshModel
-import com.spacetraveler.universe.createCloudDomeEntity
-import com.spacetraveler.universe.createCloudPuffEntity
-import com.spacetraveler.universe.createDeepSkyMesh
-import com.spacetraveler.universe.createDeepSkyMeshModel
-import com.spacetraveler.universe.createOrbitRingMeshModel
-import com.spacetraveler.universe.createSkyCoverEntity
-import com.spacetraveler.universe.createSkyCoverMesh
-import com.spacetraveler.universe.createSkyDomeEntity
-import com.spacetraveler.universe.createStarHaloMesh
-import com.spacetraveler.universe.createStarPointMesh
-import com.spacetraveler.universe.createStarfieldEntity
-import com.spacetraveler.universe.createStarfieldMaterial
-import com.spacetraveler.universe.createSunDiskEntity
-import com.spacetraveler.universe.createSunDiskMeshModel
-import com.spacetraveler.universe.createVoidGalaxyMesh
-import com.spacetraveler.universe.createVoidGalaxyMeshModel
-import com.spacetraveler.universe.deepSkyBoundingBox
-import com.spacetraveler.universe.fnv1a64
-import com.spacetraveler.universe.staticDiscSlotPixels
-import com.spacetraveler.universe.orbitRingBoundingBox
-import com.spacetraveler.universe.orbitRingGroupChanged
+import com.spacetraveler.universe.adapter.createBodyImpostorMesh
+import com.spacetraveler.universe.adapter.createBodyImpostorMeshModel
+import com.spacetraveler.universe.adapter.createClosedSkyLineMeshModel
+import com.spacetraveler.universe.adapter.createCloudDomeEntity
+import com.spacetraveler.universe.adapter.createCloudPuffEntity
+import com.spacetraveler.universe.adapter.createDeepSkyMesh
+import com.spacetraveler.universe.adapter.createDeepSkyMeshModel
+import com.spacetraveler.universe.adapter.createOrbitRingMeshModel
+import com.spacetraveler.universe.adapter.createProceduralStarPointMesh
+import com.spacetraveler.universe.adapter.createSkyCoverEntity
+import com.spacetraveler.universe.adapter.createSkyCoverMesh
+import com.spacetraveler.universe.adapter.createSkyDomeEntity
+import com.spacetraveler.universe.adapter.createStarHaloMesh
+import com.spacetraveler.universe.adapter.createStarPointMesh
+import com.spacetraveler.universe.adapter.createStarfieldEntity
+import com.spacetraveler.universe.adapter.createStarfieldMaterial
+import com.spacetraveler.universe.adapter.createSunDiskEntity
+import com.spacetraveler.universe.adapter.createSunDiskMeshModel
+import com.spacetraveler.universe.adapter.createVoidGalaxyMesh
+import com.spacetraveler.universe.adapter.createVoidGalaxyMeshModel
+import com.spacetraveler.universe.adapter.deepSkyBoundingBox
+import com.spacetraveler.universe.adapter.staticDiscSlotPixels
+import com.spacetraveler.universe.adapter.orbitGroupShouldShow
+import com.spacetraveler.universe.adapter.orbitRingBoundingBox
+import com.spacetraveler.universe.adapter.orbitRingGroupChanged
+import com.spacetraveler.universe.adapter.splitOrbitRingGroups
 import com.spacetraveler.universe.playerEyePositionM
-import com.spacetraveler.universe.probePortalMaterial
-import com.spacetraveler.universe.sharedBodyDiscTexture
-import com.spacetraveler.universe.sharedBodyImpostorTexture
-import com.spacetraveler.universe.sharedDeepSkyAtlasTexture
-import com.spacetraveler.universe.sharedStarDustStreakTexture
-import com.spacetraveler.universe.sharedStarGlareTexture
-import com.spacetraveler.universe.skyCoverRadiusM
-import com.spacetraveler.universe.voidGalaxyBoundingBox
-import com.spacetraveler.universe.voidGalaxyRadiusM
+import com.spacetraveler.universe.adapter.probePortalMaterial
+import com.spacetraveler.universe.adapter.sharedBodyImpostorTexture
+import com.spacetraveler.universe.adapter.sharedDeepSkyAtlasTexture
+import com.spacetraveler.universe.adapter.sharedStarDustStreakTexture
+import com.spacetraveler.universe.adapter.sharedStarGlareTexture
+import com.spacetraveler.universe.adapter.skyCoverRadiusM
+import com.spacetraveler.universe.adapter.voidGalaxyBoundingBox
+import com.spacetraveler.universe.adapter.voidGalaxyRadiusM
 
 /**
  * 「窗外那个宇宙」的工厂：按窗的位置建一套 Portal 世界 + 星空球 + 星点 + 深空天体。
@@ -466,6 +467,28 @@ class PortholeSpace(
     private var starCatalogSuppressed: Boolean = false
 
     /**
+     * 程序化星点层要用哪颗星系的星点（`null` = 当前剖面不需要这一层）。
+     *
+     * 母星系 / 虚空 / 疾驰档传 `null`：那几档的星点来自 HYG 星表或干脆没有，
+     * 拿别处撒的程序化星点凑数会与窗外内容矛盾。
+     *
+     * 只存**星系 id**、不直接存星点表：星点表要等 `SkyStarPlacement` 的权重表烘好
+     * （主线程烘 = 3.1 s 卡死），所以真正的生成放在 [pumpProceduralStars] 里按帧等。
+     */
+    private var proceduralStarGalaxyId: String? = null
+
+    /** 已生成好的程序化星点表（`null` = 还没生成 / 当前不需要）。 */
+    private var proceduralStarSpecks: List<SkyStarSpeckle.Speck>? = null
+
+    /**
+     * 程序化星点层的**共用网格**（全场景一份）。
+     *
+     * 与 [sharedStarPointMesh] 分开持有：两者可能同时存在（切剖面时旧的还没关），
+     * 共用一个字段会让"关旧网格"把新的也关掉。
+     */
+    private var sharedProceduralStarMesh: MeshResource? = null
+
+    /**
      * OpenNGC 深空层是否被剖面**关掉**（程序化档为 true）。
      *
      * 与 [starCatalogSuppressed] 同一条理由：星表天体的方向与距离都是"从地球看"的，
@@ -640,6 +663,22 @@ class PortholeSpace(
      * 不能靠网格是否存在判断，必须单独记一位。
      */
     private var orbitRingsVisible: Boolean = false
+
+    /**
+     * 每一组轨道线是否属于**当前**行星系（`true` = 这一组这帧该被看见）。
+     *
+     * ## 为什么必须单独记（BUG-0278）
+     *
+     * 六个组一旦建过网格就常驻：换到行星更少的系时，分不到线的组如果只是"跳过"，
+     * 上一次行星系烘进去的网格会继续显示 —— 实测形态是 HUD 写"行星 1"、窗外却有
+     * 七八条同心轨道，且恒星不在环心（环心还是上一个系的恒星方向）。
+     *
+     * 所以"该不该显示"必须由**这一帧的轨道线列表**显式算出来
+     * （[com.spacetraveler.universe.orbitGroupShouldShow]），不能由"网格是否存在"推断。
+     * 所有显隐写入（`showOrbitRings` / `pumpPendingOrbitGroupBuilds` / `clearOrbitRings`）
+     * 都必须乘上这一位。
+     */
+    private val orbitGroupActive = BooleanArray(ORBIT_RING_GROUP_COUNT)
 
     /**
      * 上一帧轨道线里有几条是**锁定样式**（更粗那条）。
@@ -2348,6 +2387,21 @@ class PortholeSpace(
                 requestedSharedLayers += SharedSkyLayer.DEEP_SKY
             }
         }
+        // 程序化星点：与上面三层同一条"网格先建、实体后挂"的路径。
+        // 网格按**星系内容**烘（星点表来自该星系的权重表），所以只在 [proceduralStarSpecks]
+        // 非空时才有东西可挂；关掉剖面时 `setProceduralStarGalaxy(null)` 已经摘干净。
+        if (proceduralStarSpecks != null && rig.proceduralStarPoints == null) {
+            if (sharedProceduralStarMesh != null) {
+                addProceduralStarPoints(rig.skyAnchor)?.let { entity ->
+                    rig.proceduralStarPoints = entity
+                    rig.rotatingEntities += entity
+                    skyRotation?.let { applyRotation(entity, it.toSdkQuat()) }
+                    added++
+                }
+            } else {
+                requestedSharedLayers += SharedSkyLayer.PROCEDURAL_STARS
+            }
+        }
         // 新挂上的层按**当前**档位收敛可见性（否则降档期间补建出来的层会以全质量出现，
         // 而且没人会再改它 —— 档位只在下一次切换时才重写）。幂等：没有变化就不写。
         if (added > 0) applyWorldContentTier()
@@ -2376,6 +2430,8 @@ class PortholeSpace(
      * @return 本次**建成并挂上**的层数（0 或 1）
      */
     fun pumpSkyLayers(): Int {
+        // 程序化星点要先等权重表烘好才能登记建网格请求；这一步很便宜（查一次缓存）
+        pumpProceduralStars()
         if (requestedSharedLayers.isEmpty()) return 0
         // 只在上一次失败时节流；成功之后立刻可以建下一层（三层会在三帧内补齐）
         if (lastSharedLayerAttemptFailed &&
@@ -2403,6 +2459,43 @@ class PortholeSpace(
     }
 
     /**
+     * 程序化星点层的**分帧准备**：等权重表烘好 → 生成星点 → 登记"建网格"请求。
+     *
+     * ## 为什么分成两步（等表 / 建网格）
+     *
+     * 1. **权重表**要积分 3.1 s（`SkyStarPlacement`，模拟器实测），只能由天图烘焙线程烘。
+     *    本方法在主线程（每帧 [pumpSkyLayers] 里）跑，所以只允许**问缓存**，
+     *    绝不在未命中时开烘 —— 那会让首帧卡 3 s。
+     * 2. **网格**一次 `createWithMeshModel`（1.7 万颗星 ≈ 6.7 万顶点）。
+     *    它和星点 / 晕圈 / 深空一样走 [requestedSharedLayers] 的"每帧一层"队列，
+     *    避免与建窗同帧做两份重活（BUG-0049 的错峰纪律）。
+     *
+     * 星点表本身生成很快（1.7 万次逆 CDF 采样 + 黑体色，毫秒级），放在这里做。
+     * 生成之后立刻登记，不等下一帧判定：`specks != null` 就是"这一层该有"的开关。
+     */
+    private fun pumpProceduralStars() {
+        val galaxyId = proceduralStarGalaxyId ?: return
+        if (proceduralStarSpecks != null) {
+            // 表有了但网格还没建（建失败 / 刚换星系）：重新登记，由补建节流去重试
+            if (sharedProceduralStarMesh == null) {
+                requestedSharedLayers += SharedSkyLayer.PROCEDURAL_STARS
+            }
+            return
+        }
+        val field = SkyStarPlacement.cachedFieldOf(galaxyId) ?: return
+        val startNanos = System.nanoTime()
+        val specks = SkyStarSpeckle.specks(seed = SkyNebula.seedOf(galaxyId), field = field)
+        proceduralStarSpecks = specks
+        requestedSharedLayers += SharedSkyLayer.PROCEDURAL_STARS
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 程序化星点已撒好 星系=$galaxyId 颗数=${specks.size}" +
+                " 耗时=${(System.nanoTime() - startNanos) / NANOS_PER_MILLISECOND}ms" +
+                "（等网格；网格建好后与贴图里的同名星叠成「锐利核心 + 淡晕」）",
+        )
+    }
+
+    /**
      * 建出某一层的**共用网格**（不建实体）。
      *
      * 与 [attachSkyLayers] 的分工：这个只负责"贵的部分"（原生网格），
@@ -2427,6 +2520,10 @@ class PortholeSpace(
                             catalog?.let {
                                 sharedStarPointLightMesh(it, SkyLayerRadii.starPointRadiusM(skyRadiusM))
                             }
+                        SharedSkyLayer.PROCEDURAL_STARS ->
+                            proceduralStarSpecks?.let {
+                                buildProceduralStarMesh(it, SkyLayerRadii.starPointRadiusM(skyRadiusM))
+                            }
                     }
                 }
                 .onFailure { logLayerBuildFailure(layer.label, it) }
@@ -2445,7 +2542,28 @@ class PortholeSpace(
             SharedSkyLayer.STAR_HALOS -> sharedStarHaloMesh
             SharedSkyLayer.DEEP_SKY -> sharedDeepSkyMesh
             SharedSkyLayer.STAR_POINTS_LIGHT -> sharedStarPointLightMesh
+            SharedSkyLayer.PROCEDURAL_STARS -> sharedProceduralStarMesh
         }
+
+    /**
+     * 建出程序化星点层的共用网格（**只建一次**，失败不缓存）。
+     *
+     * 与 [sharedStarPointMesh] 同一套"失败不缓存 null"的理由：资源池偶发失败后
+     * 下一次节流点要能重试（KB C30）。没有可见星点（全暗于阈值）时返回 `null`，
+     * 调用方会把它当成"这一次建不成"，下一轮再试 —— 但那种情况不会自愈，
+     * 所以真正的判据是 `specks` 非空（[pumpProceduralStars] 保证）。
+     *
+     * @param specks 该星系的星点表
+     * @param radiusM 星点球半径（米）
+     */
+    private fun buildProceduralStarMesh(
+        specks: List<SkyStarSpeckle.Speck>,
+        radiusM: Float,
+    ): MeshResource? {
+        sharedProceduralStarMesh?.let { return it }
+        return createProceduralStarPointMesh(specks, radiusM)
+            .also { sharedProceduralStarMesh = it }
+    }
 
     /**
      * 给一扇窗挂上**背景切换闪光壳**（[SkyBackdropCover]），失败返回 null。
@@ -3443,6 +3561,63 @@ class PortholeSpace(
             "PORTHOLE-SPACE: 深空层${if (visible) "恢复" else "关闭（程序化档：星表方向是地球视角）"}" +
                 " 共用世界=${worldRigs.size}",
         )
+    }
+
+    /**
+     * 设置**程序化星点层**该画哪颗星系的星（`null` = 关掉这一层）。
+     *
+     * ## 为什么要这一层（2026-12-06 负责人反馈）
+     *
+     * "星光看起来像素太低，有明显的方格样式"——程序化档的星点原来只烘在天图贴图里：
+     * 2048 宽的等距柱面在舷窗 12.5° 视野里，一个纹素约占 4–5 屏幕像素，
+     * 一颗"1 纹素亮"的星被双线性放成 9 px 的软方块。加大贴图治不了
+     * （几何星点与贴图分辨率无关，见 `createProceduralStarPointMesh`）。
+     *
+     * ## 为什么只传星系 id、不直接传星点表
+     *
+     * 星点要按 [SkyStarPlacement] 的权重表撒（沿银河带聚）。那张表在缓存未命中时
+     * 要积分 3.1 s —— **不能在这个入口烘**（组合根在主线程调它）。
+     * 所以这里只记 id，由 [pumpProceduralStars] 每帧问一次"烘好了没有"。
+     *
+     * 关掉（`null`）时立刻摘实体并关网格：这个网格里的星属于**某颗特定星系**，
+     * 换星系必须重建，否则窗外会出现上一颗星系的星野。
+     *
+     * @param galaxyId 星系稳定 id（与天图、星云同一条种子链）；`null` = 当前剖面不需要这一层
+     */
+    fun setProceduralStarGalaxy(galaxyId: String?) {
+        if (proceduralStarGalaxyId == galaxyId) return
+        val previous = proceduralStarGalaxyId
+        proceduralStarGalaxyId = galaxyId
+        // 无论开关还是换星系，旧内容都得先下架：网格按星系内容烘，不能复用
+        detachProceduralStarPoints()
+        sharedProceduralStarMesh?.let { closeQuietly(it, "程序化星点网格") }
+        sharedProceduralStarMesh = null
+        proceduralStarSpecks = null
+        requestedSharedLayers.remove(SharedSkyLayer.PROCEDURAL_STARS)
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 程序化星点层${if (galaxyId == null) "关闭" else "待建 星系=$galaxyId"}" +
+                "（旧星系=${previous ?: "-"}，等星点权重表烘好）",
+        )
+    }
+
+    /**
+     * 摘掉所有窗的程序化星点实体（网格另有关闭路径）。
+     *
+     * 不在这里关网格：调用方可能是"换星系"（要重建网格）也可能只是摘实体，
+     * 关闭时机由调用方决定（[setProceduralStarGalaxy] / [close]）。
+     */
+    private fun detachProceduralStarPoints() {
+        worldRigs.forEach { rig ->
+            rig.proceduralStarPoints?.let { entity ->
+                runCatching { rig.skyAnchor.removeChild(entity) }
+                    .onFailure {
+                        Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 摘程序化星点实体失败 -> ${it.message}")
+                    }
+                rig.rotatingEntities.remove(entity)
+            }
+            rig.proceduralStarPoints = null
+        }
     }
 
     /**
@@ -7725,7 +7900,9 @@ class PortholeSpace(
             }
 
         // 两极射流：只有中子星有。网格以**星体半径**为单位，换星只改磁轴与颜色，
-        // 所以核 / 鞘两份网格常驻（建一次 0.5 s，换一次星不能重付这个代价）。
+        // 所以脊柱 / 羽两份网格常驻（建一次 0.5 s，换一次星不能重付这个代价）。
+        // 2026-12-06 第七轮：由「两层锥面（核 + 鞘）」改成「细亮的脊柱 + 六条化开的羽丝」，
+        // 面亮度沿长度按 `CompactStructure.emissionLevel` 走（Blandford & Königl）。
         val hasJets = CompactStructure.hasJets(compactStructureKindOf(body.kind))
         val jetCore =
             if (hasJets) {
@@ -7734,7 +7911,7 @@ class PortholeSpace(
                         val data =
                             buildJetMesh(
                                 phaseRadians = JET_SHAPE_PHASE_RADIANS,
-                                radiusTan = CompactStructure.JET_CORE_TAN,
+                                bodyRadiusRadii = CompactStructure.JET_SPINE_RADII,
                                 red = 1f,
                                 green = 1f,
                                 blue = 1f,
@@ -7745,7 +7922,7 @@ class PortholeSpace(
                                 starBillboardBoundingBox(data),
                                 "JetCore",
                             ),
-                            "射流核网格",
+                            "射流脊柱网格",
                         ).also { starJetCoreMesh = it }
                     }
             } else {
@@ -7756,9 +7933,8 @@ class PortholeSpace(
                 starJetSheathMesh
                     ?: run {
                         val data =
-                            buildJetMesh(
+                            buildJetPlumeMesh(
                                 phaseRadians = JET_SHAPE_PHASE_RADIANS,
-                                radiusTan = CompactStructure.JET_SHEATH_TAN,
                                 red = 1f,
                                 green = 1f,
                                 blue = 1f,
@@ -7769,7 +7945,7 @@ class PortholeSpace(
                                 starBillboardBoundingBox(data),
                                 "JetSheath",
                             ),
-                            "射流鞘网格",
+                            "射流羽网格",
                         ).also { starJetSheathMesh = it }
                     }
             } else {
@@ -8582,10 +8758,19 @@ class PortholeSpace(
         val previousLockedCount = orbitRingLockedCount
         orbitRingLockedCount = lockedCount
         // 按半长轴顺序（`paths` 与 `system.planets` 同序、内→外）均分成 [ORBIT_RING_GROUP_COUNT] 组。
-        val groups = splitIntoOrbitGroups(paths)
+        val groups = splitOrbitRingGroups(paths)
+        // 哪些组属于当前行星系：分不到线的组必须显式收掉，不能沿用上一次行星系的网格（BUG-0278）。
+        val shouldShow = orbitGroupShouldShow(paths)
         for (groupIndex in 0 until ORBIT_RING_GROUP_COUNT) {
+            orbitGroupActive[groupIndex] = shouldShow[groupIndex]
             val groupPaths = groups[groupIndex]
-            if (groupPaths.isEmpty()) continue
+            if (groupPaths.isEmpty()) {
+                // 这一组在当前系没有线：丢掉旧账，下一次重新分到线时必须重烘网格，
+                // 否则可能拿上一次行星系的几何当"没变"直接显示。
+                orbitGroupPendingPaths.remove(groupIndex)
+                orbitGroupDrawnPaths[groupIndex] = null
+                continue
+            }
             val mesh = orbitGroupMeshes[groupIndex]
             if (mesh == null) {
                 // 网格还没建：登记待建（本帧最多建一个，见下面的 pump）。
@@ -8599,11 +8784,7 @@ class PortholeSpace(
         // 一次建三个就是 1.5 s 的主线程停顿。
         pumpOrbitGroupBuilds(radiusM)
         worldRigs.forEach { rig -> attachOrbitRingsIfReady(rig) }
-        worldRigs.forEach { rig ->
-            for (groupIndex in 0 until ORBIT_RING_GROUP_COUNT) {
-                rig.orbitGroup(groupIndex)?.let { setEntityVisible(it, orbitRingsVisible) }
-            }
-        }
+        applyOrbitRingVisibility()
         if (previousLockedCount != null && previousLockedCount != lockedCount) {
             // 锁定 / 解锁只走替换路径（网格早就建好），首次那条日志不会重打，
             // 所以翻转时补一条 —— 线"变亮变粗"是否真的换了样式，只能靠它取证。
@@ -8615,25 +8796,22 @@ class PortholeSpace(
     }
 
     /**
-     * 把一条轨道线列表按半长轴（= 列表顺序）均分成 [ORBIT_RING_GROUP_COUNT] 份。
+     * 把"显示 / 收起"推到每一组的实体上：**只有属于当前行星系的那几组**才可能显示。
      *
-     * 用"下标均分"而不是"按 AU 阈值分"：行星系的半长轴范围从 0.4 到 30 AU 都有，
-     * 固定阈值会在缺内行星的系里把分组变成一组或两组；按下标分则永远每组都有线。
+     * 分组与"该不该显示"都是显式状态（[orbitGroupActive]），不能靠 `rig.orbitGroup(i) != null`
+     * 推断 —— 旧行星系的网格是常驻的，只挂不显示（BUG-0278）。
      *
-     * @param paths 完整轨道线列表（与 `system.planets` 同序、内→外）
-     * @return 长度固定为 [ORBIT_RING_GROUP_COUNT] 的列表；空系返回三个空列表
+     * 三个入口（`showOrbitRings` / `pumpPendingOrbitGroupBuilds` / `clearOrbitRings`）
+     * 都走这一个方法，避免出现"某条路径忘了乘 active"的第二种写法。
      */
-    private fun splitIntoOrbitGroups(paths: List<OrbitRingPath>): List<List<OrbitRingPath>> {
-        val groups = List(ORBIT_RING_GROUP_COUNT) { ArrayList<OrbitRingPath>() }
-        val total = paths.size
-        if (total == 0) return groups
-        for (index in 0 until total) {
-            // 用 (index * 组数) / 总数 而不是整除后再余数，保证 1 条线也能落进第 0 组。
-            val groupIndex = ((index.toLong() * ORBIT_RING_GROUP_COUNT) / total)
-                .toInt().coerceIn(0, ORBIT_RING_GROUP_COUNT - 1)
-            groups[groupIndex].add(paths[index])
+    private fun applyOrbitRingVisibility() {
+        worldRigs.forEach { rig ->
+            for (groupIndex in 0 until ORBIT_RING_GROUP_COUNT) {
+                rig.orbitGroup(groupIndex)?.let { entity ->
+                    setEntityVisible(entity, orbitRingsVisible && orbitGroupActive[groupIndex])
+                }
+            }
         }
-        return groups
     }
 
     /**
@@ -8685,12 +8863,9 @@ class PortholeSpace(
         val radiusM = SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.98f
         val built = pumpOrbitGroupBuilds(radiusM)
         if (!built) return false
-        worldRigs.forEach { rig ->
-            attachOrbitRingsIfReady(rig)
-            for (groupIndex in 0 until ORBIT_RING_GROUP_COUNT) {
-                rig.orbitGroup(groupIndex)?.let { setEntityVisible(it, orbitRingsVisible) }
-            }
-        }
+        worldRigs.forEach { rig -> attachOrbitRingsIfReady(rig) }
+        // 同 `showOrbitRings`：只能让**属于当前行星系**的组显示（BUG-0278）。
+        applyOrbitRingVisibility()
         return true
     }
 
@@ -8737,11 +8912,13 @@ class PortholeSpace(
     /** 清空轨道环。 */
     fun clearOrbitRings() {
         orbitRingsVisible = false
-        worldRigs.forEach { rig ->
-            for (groupIndex in 0 until ORBIT_RING_GROUP_COUNT) {
-                rig.orbitGroup(groupIndex)?.let { setEntityVisible(it, false) }
-            }
-        }
+        // 清空"这一帧该画哪些组"的账：下一次 `showOrbitRings` 必须按新行星系重新分组。
+        // 只清显隐、不清账的话，旧几何会被下一次 `needsOrbitGroupRebuild` 当成"没变"（BUG-0278）。
+        orbitGroupActive.fill(false)
+        orbitGroupDrawnPaths.fill(null)
+        orbitGroupPendingPaths.clear()
+        orbitRingLockedCount = null
+        applyOrbitRingVisibility()
     }
 
     /**
@@ -9654,6 +9831,7 @@ class PortholeSpace(
         sharedStarHaloMesh?.let { closeQuietly(it, "晕圈网格") }
         sharedDeepSkyMesh?.let { closeQuietly(it, "深空网格") }
         sharedStarPointLightMesh?.let { closeQuietly(it, "轻量星点网格") }
+        sharedProceduralStarMesh?.let { closeQuietly(it, "程序化星点网格") }
         skyRigs.forEach { rig -> rig.dustMesh?.let { closeQuietly(it, "星尘网格") } }
         bodyImpostorMesh?.let { closeQuietly(it, "系统天体网格") }
         warpBeaconMesh?.let { closeQuietly(it, "跃迁信标网格") }
@@ -9715,6 +9893,10 @@ class PortholeSpace(
         sharedStarHaloMesh = null
         sharedDeepSkyMesh = null
         sharedStarPointLightMesh = null
+        sharedProceduralStarMesh = null
+        // 星点表跟着网格一起丢：下一颗星系要重新按自己的权重表撒点
+        proceduralStarSpecks = null
+        proceduralStarGalaxyId = null
         worldContentTier = WorldContentTier.FULL
         lastAppliedLayerVisibility = null
         requestedSharedLayers.clear()
@@ -10259,6 +10441,48 @@ class PortholeSpace(
                 points
             }
             .onFailure { logLayerBuildFailure("轻量星点", it) }
+            .getOrNull()
+    }
+
+    /**
+     * 程序化星点层实体（程序化档用）。
+     *
+     * 与 [addStarPoints] 完全同构，只换网格：星点来自该星系的 [SkyStarSpeckle] 而不是
+     * HYG 星表。半径也必须是 [SkyLayerRadii.starPointRadiusM]（略小于背景球，
+     * 否则整层看不见或被背景球包住，见 [SkyLayerRadii] 的类注释）。
+     *
+     * 材质刻意与 HYG 星点**同一套绘制策略**（[SKY_ADDITIVE_DRAW_STYLE]）：
+     * 切换剖面时星点不该从"加法"变成"半透明"，否则同一条银河带会突然变暗。
+     *
+     * @param skyAnchor 天球根实体（局部原点 = 天球球心）
+     * @return 实体；网格没建 / 建实体失败时为 null（调用方照常只放银河带）
+     */
+    private fun addProceduralStarPoints(skyAnchor: Entity): Entity? {
+        val mesh = sharedProceduralStarMesh ?: return null
+        return runCatching {
+                val points =
+                    ModelEntity(
+                            mesh = mesh,
+                            material =
+                                UnlitMaterial.create(
+                                        SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending()
+                                    )
+                                    .apply {
+                                        // 必须显式给白色基色：Unlit 默认基色不保证是白色，
+                                        // 不是白色时顶点色会被乘成接近黑（实测窗内一片全黑）
+                                        setBaseColor(Color4.WHITE)
+                                        setCullingMode(MaterialCullingMode.NONE)
+                                        setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
+                                        setDepthTest(true)
+                                        setApplyToneMapping(false)
+                                        setOpacity(1f)
+                                    },
+                        )
+                        .apply { setName("UniverseProceduralStarPoints") }
+                skyAnchor.addChild(points)
+                points
+            }
+            .onFailure { logLayerBuildFailure("程序化星点", it) }
             .getOrNull()
     }
 

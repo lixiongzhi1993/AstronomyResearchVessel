@@ -1,6 +1,7 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.adapter.BodyDiscSkin
 
 /**
  * 天空里一个**几何天体**（恒星 / 致密中心天体 / 行星 / 星系）：方向 + 角半径 + 颜色 + 类型。

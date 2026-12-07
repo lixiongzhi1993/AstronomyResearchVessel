@@ -87,6 +87,80 @@ fun unitHudQuadMesh(): MeshResource? {
 }
 
 /**
+ * 已建好的梯形网格：按"下底 / 上底"比值缓存（进程内共用，同 [unitHudQuadMesh] 的理由）。
+ *
+ * 键用比值而不是引用：调用方换资产时比值会变，旧网格留着也没人用，
+ * 但去重必须命中同一份 —— 每建一份就是 0.5 s 与一次显存池占用（KB 06 §7.4 / C30）。
+ */
+private val cachedTrapezoidMeshes: MutableMap<Int, MeshResource> = HashMap()
+
+/**
+ * 一块**上宽下窄**的等腰梯形网格（局部 `+Y` 一侧是宽边 / 上底）。
+ *
+ * 归一化口径：上底宽 1、高 1、几何中心在原点，下底宽 = [bottomToTopRatio]。
+ * 调用方用实体横向缩放 = 实际**上底**宽度（米）即可，下底不用另外缩放。
+ *
+ * ## 为什么需要它
+ *
+ * 中央仪表台的显示屏不是矩形，是上宽下窄的等腰梯形（0.398 / 0.347 / 高 0.297，
+ * 2026-12-04 网格实测）。挂一块矩形面板会让下缘两侧各多出约 2.5 cm 的"屏幕之外的光"，
+ * 画面上读成屏幕没有贴合玻璃面 —— 只能让网格本身是梯形。
+ *
+ * UV 顺序与 [unitHudQuadMesh] 完全一致（左下 (0,0) → 右上 (1,1)），
+ * 所以贴图上下 / 左右方向不会再翻一次。
+ *
+ * @param bottomToTopRatio 下底 / 上底（0 < r <= 1；1 = 矩形）
+ * @param name 网格名（日志 / 资源调试用；同一比值只建一次，后到的名字被忽略）
+ * @return 网格资源；创建失败返回 `null`（调用方应退回矩形，不要整块屏消失）
+ */
+fun trapezoidHudQuadMesh(bottomToTopRatio: Float, name: String): MeshResource? {
+    val ratio = bottomToTopRatio.coerceIn(0.05f, 1f)
+    val key = (ratio * 10000f).toInt()
+    cachedTrapezoidMeshes[key]?.takeIf { it.valid }?.let { return it }
+    return runCatching {
+            val halfTop = 0.5f
+            val halfBottom = 0.5f * ratio
+            val halfHeight = 0.5f
+            val model =
+                MeshModel(
+                    positions =
+                        listOf(
+                            Vector3(-halfBottom, -halfHeight, 0f),
+                            Vector3(halfBottom, -halfHeight, 0f),
+                            Vector3(halfTop, halfHeight, 0f),
+                            Vector3(-halfTop, halfHeight, 0f),
+                        ),
+                    triangleIndices = listOf(0, 1, 2, 0, 2, 3),
+                    normals = List(4) { Vector3(0f, 0f, 1f) },
+                    uv0 =
+                        listOf(
+                            Vector2(0f, 0f),
+                            Vector2(1f, 0f),
+                            Vector2(1f, 1f),
+                            Vector2(0f, 1f),
+                        ),
+                )
+            MeshResource.createWithMeshModel(
+                    model,
+                    BoundingBox(
+                        Vector3.ZERO,
+                        Vector3(QUAD_BOUNDING_HALF_EXTENT, QUAD_BOUNDING_HALF_EXTENT, 0.01f),
+                    ),
+                    name,
+                )
+                .also { mesh ->
+                    // 与 unitHudQuadMesh 同一条教训（BUG-0115）：进程级共用的网格必须转全局，
+                    // 否则挂它的实体一销毁，平台就把它关了，下一次复用时抛 closed MeshResource。
+                    runCatching { mesh.toGlobal() }
+                        .onFailure { Log.w(TAG_HUD_ADAPTER, "HUD: 梯形网格转全局资源失败 -> ${it.message}") }
+                    cachedTrapezoidMeshes[key] = mesh
+                }
+        }
+        .onFailure { Log.w(TAG_HUD_ADAPTER, "HUD: 梯形网格创建失败（$name）-> ${it.message}") }
+        .getOrNull()
+}
+
+/**
  * HUD 唯一的材质配方：无光照 + 加法混合 + 不写深度 + 双面 + 关色调映射。
  *
  * 每一项都有理由（缺一项就有一种具体穿帮）：
@@ -99,13 +173,17 @@ fun unitHudQuadMesh(): MeshResource? {
  * | 色调映射 | `false` | 平台会把 HDR 映射压一遍，字的黄会偏色 |
  *
  * 面板与箭头共用这一份配方：箭头不绑贴图，颜色全部来自顶点色（基色白 ⇒ 加法下是纯亮度）。
+ *
+ * @param depthTest 是否测深度。HUD 面板与箭头要测（否则会被星空层穿透）；
+ *   贴在实体表面上的"附着屏"（如中央仪表台中间屏）关闭它，避免与承面 z-fighting。
  */
-fun createHudMaterial(): UnlitMaterial =
+fun createHudMaterial(depthTest: Boolean = true): UnlitMaterial =
     UnlitMaterial.create(BlendingMode.ADD).apply {
         setBaseColor(Color4.WHITE)
         setCullingMode(MaterialCullingMode.NONE)
         setDepthWrite(false)
-        setDepthTest(true)
+        setDepthTest(depthTest)
         setApplyToneMapping(false)
         setOpacity(1f)
     }
+

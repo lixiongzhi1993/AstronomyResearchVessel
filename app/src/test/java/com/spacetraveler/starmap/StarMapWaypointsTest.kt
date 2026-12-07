@@ -1,5 +1,7 @@
 package com.spacetraveler.starmap
 
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.WarpTargetKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

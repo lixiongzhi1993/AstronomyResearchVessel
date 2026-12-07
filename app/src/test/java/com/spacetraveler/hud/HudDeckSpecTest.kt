@@ -1,4 +1,4 @@
-package com.spacetraveler.hud
+﻿package com.spacetraveler.hud
 
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
@@ -36,14 +36,14 @@ class HudDeckSpecTest {
 
     @Test
     fun `四个槽位左右对称上下分开`() {
-        assertEquals(-HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.NAVIGATION.absoluteAzimuthDegrees(0f), 0.01f)
-        assertEquals(-HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.FLIGHT.absoluteAzimuthDegrees(0f), 0.01f)
-        assertEquals(HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.CELESTIAL.absoluteAzimuthDegrees(0f), 0.01f)
-        assertEquals(HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.AUXILIARY.absoluteAzimuthDegrees(0f), 0.01f)
-        assertEquals(HudDeckSpec.ELEVATION_TOP_DEGREES, HudPanelSlot.NAVIGATION.elevationOffsetDegrees, 0.01f)
-        assertEquals(HudDeckSpec.ELEVATION_TOP_DEGREES, HudPanelSlot.CELESTIAL.elevationOffsetDegrees, 0.01f)
-        assertEquals(HudDeckSpec.ELEVATION_BOTTOM_DEGREES, HudPanelSlot.FLIGHT.elevationOffsetDegrees, 0.01f)
-        assertEquals(HudDeckSpec.ELEVATION_BOTTOM_DEGREES, HudPanelSlot.AUXILIARY.elevationOffsetDegrees, 0.01f)
+        assertEquals(-HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.HUD_1.absoluteAzimuthDegrees(0f), 0.01f)
+        assertEquals(-HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.HUD_2.absoluteAzimuthDegrees(0f), 0.01f)
+        assertEquals(HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.HUD_3.absoluteAzimuthDegrees(0f), 0.01f)
+        assertEquals(HudDeckSpec.AZIMUTH_DEGREES, HudPanelSlot.HUD_4.absoluteAzimuthDegrees(0f), 0.01f)
+        assertEquals(HudDeckSpec.ELEVATION_TOP_DEGREES, HudPanelSlot.HUD_1.elevationOffsetDegrees, 0.01f)
+        assertEquals(HudDeckSpec.ELEVATION_TOP_DEGREES, HudPanelSlot.HUD_3.elevationOffsetDegrees, 0.01f)
+        assertEquals(HudDeckSpec.ELEVATION_BOTTOM_DEGREES, HudPanelSlot.HUD_2.elevationOffsetDegrees, 0.01f)
+        assertEquals(HudDeckSpec.ELEVATION_BOTTOM_DEGREES, HudPanelSlot.HUD_4.elevationOffsetDegrees, 0.01f)
     }
 
     @Test
@@ -86,10 +86,10 @@ class HudDeckSpecTest {
 
     @Test
     fun `上排在上方下排在中下方`() {
-        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.NAVIGATION, 0f).centerM.y > eye.y)
-        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.CELESTIAL, 0f).centerM.y > eye.y)
-        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.FLIGHT, 0f).centerM.y < eye.y)
-        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.AUXILIARY, 0f).centerM.y < eye.y)
+        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.HUD_1, 0f).centerM.y > eye.y)
+        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.HUD_3, 0f).centerM.y > eye.y)
+        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.HUD_2, 0f).centerM.y < eye.y)
+        assertTrue(hudDeckSlotPose(eye, HudPanelSlot.HUD_4, 0f).centerM.y < eye.y)
     }
 
     @Test
@@ -104,7 +104,7 @@ class HudDeckSpecTest {
 
     @Test
     fun `整组旋转把四块面板一起转`() {
-        val slot = HudPanelSlot.NAVIGATION
+        val slot = HudPanelSlot.HUD_1
         assertEquals(-6f, slot.absoluteAzimuthDegrees(30f), 0.01f)
         assertEquals(174f, slot.absoluteAzimuthDegrees(210f), 0.01f)
         // 四块的相对顺序在旋转后不变
@@ -125,7 +125,7 @@ class HudDeckSpecTest {
             hudPointerAzimuthDegrees(HudPointer(originM = eye, direction = hub.centerM - eye)),
             0.01f,
         )
-        val bottomPanel = hudDeckSlotPose(eye, HudPanelSlot.FLIGHT, 0f).centerM
+        val bottomPanel = hudDeckSlotPose(eye, HudPanelSlot.HUD_2, 0f).centerM
         assertTrue(
             "球必须比下排面板更低，否则抓不到",
             hub.centerM.y < bottomPanel.y,
@@ -146,9 +146,13 @@ class HudDeckSpecTest {
             HudDeckHit.Hub,
             hudDeckPick(HudPointer(originM = eye, direction = hub.centerM - eye), deckAzimuthDegrees = 40f),
         )
-        assertNull(
-            "整组转过 40° 之后，指着 0° 方向不该再命中球",
-            hudDeckPick(HudPointer(originM = eye, direction = hudDeckHubPose(eye).centerM - eye), 40f),
+        // 整组转过 40° 之后，指着**未旋转**
+        // 的球方向不该再命中球（可能落在旋转后挡在那里的面板上，那不算错）
+        val aimedAtUnrotatedHub =
+            hudDeckPick(HudPointer(originM = eye, direction = hudDeckHubPose(eye).centerM - eye), 40f)
+        assertTrue(
+            "整组转过 40° 之后，未旋转的球方向不该命中球，实际=$aimedAtUnrotatedHub",
+            aimedAtUnrotatedHub != HudDeckHit.Hub,
         )
     }
 
@@ -204,8 +208,9 @@ class HudDeckSpecTest {
 
     @Test
     fun `面板尺寸由贴图比例派生`() {
-        assertEquals(7.2f, HudDeckSpec.PANEL_HEIGHT_DEGREES, 0.01f)
-        val expected = 2f * HudDeckSpec.DISTANCE_M * tan(Math.toRadians(3.6)).toFloat()
+        assertEquals("8 行版面：50 + 8×57 = 506 ≤ 512", 12.8f, HudDeckSpec.PANEL_HEIGHT_DEGREES, 0.01f)
+        val expected =
+            2f * HudDeckSpec.DISTANCE_M * tan(Math.toRadians(HudDeckSpec.PANEL_HEIGHT_DEGREES / 2.0)).toFloat()
         assertEquals(expected, HudDeckSpec.panelHeightMeters(), 0.001f)
     }
 
@@ -245,7 +250,7 @@ class HudDeckSpecTest {
 
     @Test
     fun `整组转过之后指着原方位不再命中但指新方位命中`() {
-        val slot = HudPanelSlot.NAVIGATION
+        val slot = HudPanelSlot.HUD_1
         val oldDirection = slotDirection(slot, deckAzimuthDegrees = 0f)
         val newDirection = slotDirection(slot, deckAzimuthDegrees = 30f)
         assertNull(

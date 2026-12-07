@@ -5,6 +5,15 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.TILE_SOFT_GLOW
+import com.spacetraveler.universe.VoidGalaxy
+import com.spacetraveler.universe.adapter.VOID_GALAXY_RADIUS_RATIO
+import com.spacetraveler.universe.adapter.createVoidGalaxyMeshModel
+import com.spacetraveler.universe.adapter.deepSkyTileUvRect
+import com.spacetraveler.universe.adapter.voidGalaxyBoundingBox
+import com.spacetraveler.universe.adapter.voidGalaxyRadiusM
+import com.spacetraveler.universe.encodedLuminance
+import com.spacetraveler.universe.isDeepSkyTileColorBaked
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

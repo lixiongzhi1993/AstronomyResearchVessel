@@ -1,6 +1,6 @@
 package com.spacetraveler.surface.cloud
 
-import com.spacetraveler.surface.CloudField
+import com.spacetraveler.celestial.appearance.CloudField
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File

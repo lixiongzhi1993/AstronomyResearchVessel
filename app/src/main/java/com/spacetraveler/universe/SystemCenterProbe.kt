@@ -1,5 +1,7 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.fnv1a64
+
 /**
  * **按名称查出来的不是类型时，按中心天体类型查**。
  *

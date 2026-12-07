@@ -1,11 +1,15 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.universe.RenderBodyKind
+import com.spacetraveler.universe.RenderCandidate
+import com.spacetraveler.universe.RenderRole
+import com.spacetraveler.universe.RenderTargetClassifier
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * **评审 R3 的锁**：预判窗不得读取本帧角色。

@@ -45,6 +45,10 @@ import kotlin.math.ln
  * @param toBodyZ 同上，天体 Z
  * @param centerDirectionUnit 眼睛 → 恒星中心的单位方向（**天球坐标**）
  * @param eyeDistanceM 眼睛到恒星中心的距离（米）
+ * @param exposureGain 表面曝光增益（见 [StarExposure]）。**必须与 T1 圆面用同一个策略**：
+ *   同一颗星在 25° 以上会被压到 0.55；T1 的圆面是靠材质基色压的（平台把它乘在
+ *   编码后的显示值上），所以这里必须经 [StarExposure.applyDisplayGain] 而不是直接乘，
+ *   否则接管那一刻整块亮 1.4 倍（2026-12-06 实测：T1 `118` vs T2 `166`，增益 1 时两边 `211/215`）。
  */
 class PhotosphereSurfacePainter(
     private val appearance: StarAppearance,
@@ -54,13 +58,15 @@ class PhotosphereSurfacePainter(
     private val toBodyZ: DoubleVec3,
     override val centerDirectionUnit: DoubleVec3,
     override val eyeDistanceM: Double,
+    private val exposureGain: Float = 1f,
 ) : SurfaceViewPainter {
 
     /**
      * 该纹素的光球颜色。
      *
-     * `L = base × 临边昏暗(μ) × (1 + 幅度 × 米粒(w)) × 黑子系数`。
-     * 三项乘在一起：临边昏暗是"几何决定的亮度包络"，米粒与黑子是"包络内的调制"。
+     * `L = base × 临边昏暗(μ) × (1 + 幅度 × 米粒(w)) × 黑子系数 × 曝光增益`。
+     * 前三项乘在一起：临边昏暗是"几何决定的亮度包络"，米粒与黑子是"包络内的调制"；
+     * 曝光增益是**视半角**决定的整体压暗（[StarExposure]），与 T1 圆面同一档。
      *
      * @param hit 射线与光球球面的交点
      * @param rayUnit 从眼睛出发的单位射线（Stage）
@@ -104,10 +110,13 @@ class PhotosphereSurfacePainter(
         val modulation =
             (1f + appearance.granulationAmplitude * granulation.toFloat()) *
                 StarPhotosphere.spotFactorAt(directionX, directionY, directionZ, appearance)
+        // 曝光增益走**显示域**（先 sRGB 编码、乘增益、再解码回线性）：星层 T1 的压暗是
+        // 平台把基色乘在编码后的显示值上，这里直写线性值就只能照同一口径算，
+        // 否则接管那一刻整块亮 1.4 倍（见 `StarExposure.applyDisplayGain` 的实测表）。
         out.set(
-            appearance.baseColor.red * limbRed * modulation,
-            appearance.baseColor.green * limbGreen * modulation,
-            appearance.baseColor.blue * limbBlue * modulation,
+            StarExposure.applyDisplayGain(appearance.baseColor.red * limbRed * modulation, exposureGain),
+            StarExposure.applyDisplayGain(appearance.baseColor.green * limbGreen * modulation, exposureGain),
+            StarExposure.applyDisplayGain(appearance.baseColor.blue * limbBlue * modulation, exposureGain),
         )
         out.clamp()
     }

@@ -5,6 +5,11 @@ import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.planet.LandingSurfaceKind
 import com.spacetraveler.surface.TerrainHeightField
+import com.spacetraveler.universe.PlanetLanding
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.SystemCenterKind
+import com.spacetraveler.universe.celestialBodySeedOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

@@ -1,5 +1,9 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.AsteroidBelt
+import com.spacetraveler.universe.AsteroidBelts
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.adapter.ORBIT_LINE_HALF_WIDTH_DEG
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

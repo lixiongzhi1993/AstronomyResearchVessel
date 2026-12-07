@@ -19,6 +19,7 @@ import com.spacetraveler.celestial.color.LinearColor
 import com.spacetraveler.celestial.color.MutableLinearColor
 import com.spacetraveler.celestial.noise.ValueNoise3
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
@@ -300,10 +301,7 @@ object PlanetSurfaceShader {
         )
     }
 
-    /** 三阶 smoothstep；`edge0 >= edge1` 时返回阶跃，避免除零。 */
-    private fun smoothstep(edge0: Double, edge1: Double, value: Double): Double {
-        if (edge1 <= edge0) return if (value < edge0) 0.0 else 1.0
-        val t = ((value - edge0) / (edge1 - edge0)).coerceIn(0.0, 1.0)
-        return t * t * (3.0 - 2.0 * t)
-    }
+    /*
+     * `smoothstep` 已于 2026-12-05 迁到 `com.spacetraveler.math.Smoothstep`。
+     */
 }

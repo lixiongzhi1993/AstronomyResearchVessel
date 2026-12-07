@@ -1,5 +1,10 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.AuthoredPlanetarySystemSource
+import com.spacetraveler.universe.PlanetKind
+import com.spacetraveler.universe.PlanetarySystemSources
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.celestialBodySeedOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull

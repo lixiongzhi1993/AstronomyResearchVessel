@@ -1,12 +1,18 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.celestial.photometry.SunAngularSize
 import com.spacetraveler.lighting.SystemLightModel
 import com.spacetraveler.surface.SunDisk
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.StellarModel
+import com.spacetraveler.universe.SystemSkyLayout
+import com.spacetraveler.universe.adapter.BODY_HALO_SCALE
+import com.spacetraveler.universe.adapter.bodyImpostorIntensityAt
+import kotlin.math.abs
+import kotlin.math.asin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
-import kotlin.math.asin
 
 /**
  * **太阳角径的唯一来源**（`SunAngularSize`，V7 / BUG-0168）。

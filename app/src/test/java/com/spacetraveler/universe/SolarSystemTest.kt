@@ -1,9 +1,20 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.navigation.SolarSystemOpening
-import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.navigation.SystemCruiseState
 import com.spacetraveler.navigation.SystemSkyFromCruise
+import com.spacetraveler.planet.PlanetSurfaceKind
+import com.spacetraveler.universe.PlanetKind
+import com.spacetraveler.universe.PlanetLanding
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.PlanetOccurrence
+import com.spacetraveler.universe.PlanetarySystemGenerator
+import com.spacetraveler.universe.ProceduralUniverse
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.StarClass
+import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.universe.centerDesignationOf
+import com.spacetraveler.universe.systemBodyTargetsOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

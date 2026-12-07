@@ -46,6 +46,20 @@ import kotlin.math.pow
  * 单次积分 81 个波长点，不缓存约 140 万次 `exp`；按 50 K 分桶缓存后
  * 实际只算约 60 次（色温分布集中），建网格耗时可忽略。
  */
+/**
+ * 恒星**显示色**：B−V 色指数 → 黑体谱 → sRGB 编码值（0–1，最亮通道恰为 1）。
+ *
+ * 只给 `universe` 之外的模块用（望远镜像面）；内部星点网格仍直接调 [blackbodySrgb]，
+ * 避免多一次中间对象。语义与星点完全一致：颜色只表达**色度**，亮度由调用方按星等乘。
+ *
+ * @param colorIndex B−V 色指数（星表原值）
+ * @return `[red, green, blue]`，sRGB 编码空间（材质 `setApplyToneMapping(false)` 时直接显示）
+ */
+fun starDisplaySrgb(colorIndex: Float): FloatArray {
+    val (red, green, blue) = blackbodySrgb(colorIndexToKelvin(colorIndex))
+    return floatArrayOf(red, green, blue)
+}
+
 internal fun blackbodySrgb(kelvin: Float): Triple<Float, Float, Float> {
     val clamped = kelvin.coerceIn(MIN_BLACKBODY_KELVIN, MAX_BLACKBODY_KELVIN)
     val bucket = (clamped / CACHE_BUCKET_KELVIN).toInt()

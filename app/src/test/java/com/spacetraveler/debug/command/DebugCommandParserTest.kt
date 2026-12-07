@@ -19,6 +19,142 @@ import org.junit.Test
 class DebugCommandParserTest {
 
     @Test
+    fun `room carve 只接受 on 与 off`() {
+        // 只关挖孔、不动其余遮挡：这是"墙有没有在窗上挖洞"的唯一干净变量（BUG-0255 教训）
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.RoomCarvingSwitch(enabled = true)),
+            DebugCommandParser.parse("room carve on"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.RoomCarvingSwitch(enabled = false)),
+            DebugCommandParser.parse("room carve off"),
+        )
+        listOf("room carve", "room carve maybe", "room carve on off").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `cockpit occluder 只接受 on 与 off`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitOccluder(enabled = true)),
+            DebugCommandParser.parse("cockpit occluder on"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitOccluder(enabled = false)),
+            DebugCommandParser.parse("cockpit occluder off"),
+        )
+        listOf("cockpit occluder", "cockpit occluder maybe").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `cockpit screen 裸发等价于 status`() {
+        // 模拟器不派发扳机 ⇒ 屏上点击只能从 UV 注入；裸发读数是唯一不会误触发的形态
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenStatus),
+            DebugCommandParser.parse("cockpit screen"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenPoints),
+            DebugCommandParser.parse("cockpit screen points"),
+        )
+    }
+
+    @Test
+    fun `cockpit screen tap 需要 0 到 1 的两个 UV`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenTap(0.5f, 0.085f)),
+            DebugCommandParser.parse("cockpit screen tap 0.5 0.085"),
+        )
+        listOf(
+            "cockpit screen tap",
+            "cockpit screen tap 0.5",
+            "cockpit screen tap -0.1 0.5",
+            "cockpit screen tap 0.5 1.1",
+            "cockpit screen tap 0.5 0.5 0.5",
+        ).forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `cockpit screen visible 与 frame 只接受 on 或 off`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenVisible(true)),
+            DebugCommandParser.parse("cockpit screen visible on"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenVisible(false)),
+            DebugCommandParser.parse("cockpit screen visible off"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenFrame(false)),
+            DebugCommandParser.parse("cockpit screen frame off"),
+        )
+        // 校准贴面位置时靠这一圈外框量梯形四条边，不能默认为开（产品路径必须干净）
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenFrame(true)),
+            DebugCommandParser.parse("cockpit screen frame on"),
+        )
+        listOf(
+            "cockpit screen visible",
+            "cockpit screen visible maybe",
+            "cockpit screen frame",
+            "cockpit screen frame on off",
+        ).forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `cockpit screen cursor 只接受 0 到 1 的 UV 或 off`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenCursor(0.30f, 0.26f)),
+            DebugCommandParser.parse("cockpit screen cursor 0.30 0.26"),
+        )
+        // off 是撤回钉住，不是"缺参数"：模拟器上手柄位姿是静态占位（KB C37），
+        // 不钉住光标就永远验不到它的摆位
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenCursorOff),
+            DebugCommandParser.parse("cockpit screen cursor off"),
+        )
+        listOf(
+            "cockpit screen cursor",
+            "cockpit screen cursor 0.5",
+            "cockpit screen cursor -0.1 0.5",
+            "cockpit screen cursor 0.5 1.1",
+            "cockpit screen cursor 0.5 0.5 0.5",
+        ).forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `cockpit screen shift 需要三个有限米值且限幅`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenShift(0f, -0.02f, 0.003f)),
+            DebugCommandParser.parse("cockpit screen shift 0 -0.02 0.003"),
+        )
+        // reset 是归零，不是"缺参数"
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenShift(0f, 0f, 0f)),
+            DebugCommandParser.parse("cockpit screen shift reset"),
+        )
+        listOf(
+            "cockpit screen shift",
+            "cockpit screen shift 0 0",
+            "cockpit screen shift 0 0 0 0",
+            // ±0.5 m 已经比整个仪表台还大，超出就不是"校准贴面"而是把屏扔掉了
+            "cockpit screen shift 0.9 0 0",
+            "cockpit screen shift nan 0 0",
+        ).forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
     fun `planet 只给半角时自动挑最外侧行星`() {
         val result = DebugCommandParser.parse("planet 80")
         assertEquals(
@@ -418,8 +554,60 @@ class DebugCommandParserTest {
     }
 
     /**
-     * `shear tier`：只覆盖画水幕用的档位，`auto` 恢复真实档位。
+     * `door place / face / edit`：R8 / R7 / B1 取证的三个新子指令。
      *
+     * 锁它的理由与前两条相同：现场取证时拼错只会得到"没反应"，
+     * 与"功能没做"分不开；解析层拒绝是唯一可靠的失败信号。
+     */
+    @Test
+    fun `door place 必须带两个数`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.DoorPlace(3.5f, -20f)),
+            DebugCommandParser.parse("door place 3.5 -20"),
+        )
+        listOf(
+            "door place",
+            "door place 3.5",
+            "door place 3.5 20 9",
+            "door place far 0",
+            "door place 3.5 left",
+        ).forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `door face 只认 front 与 away`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.DoorFaceAway(away = true)),
+            DebugCommandParser.parse("door face away"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.DoorFaceAway(away = false)),
+            DebugCommandParser.parse("door face front"),
+        )
+        listOf("door face", "door face 180", "door face backwards").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `door edit 只认 cabin`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.DoorEditCabin),
+            DebugCommandParser.parse("door edit cabin"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.DoorEditCabin),
+            DebugCommandParser.parse("door edit 舱内"),
+        )
+        listOf("door edit", "door edit outside").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    /**
+     * `shear tier`：只覆盖画水幕用的档位，`auto` 恢复真实档位。     *
      * 为什么这条要单锁：它的用途是"同一姿态下逐档 A/B"，写错档位名时现象是
      * "画面没变化"，与"破碎幅度本来就看不出来"分不开。
      */
@@ -515,30 +703,6 @@ class DebugCommandParserTest {
         val result = DebugCommandParser.parse("teleport 1 2 3")
         assertTrue(result is DebugCommandParseResult.Rejected)
         assertTrue((result as DebugCommandParseResult.Rejected).reason.contains("help"))
-    }
-
-    @Test
-    fun `hologram 支持 status center default`() {
-        // 无参数 = status（与 hud / tablet / nav 的约定一致）
-        assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.LandingDiskStatus),
-            DebugCommandParser.parse("hologram"),
-        )
-        assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.LandingDiskStatus),
-            DebugCommandParser.parse("holo status"),
-        )
-        assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.CenterLandingDisk(centered = true)),
-            DebugCommandParser.parse("hologram center"),
-        )
-        assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.CenterLandingDisk(centered = false)),
-            DebugCommandParser.parse("hologram default"),
-        )
-        // 多余参数与未知子指令都要拒，否则 `hologram center 1` 会被当成成功
-        assertTrue(DebugCommandParser.parse("hologram center 1") is DebugCommandParseResult.Rejected)
-        assertTrue(DebugCommandParser.parse("hologram upside-down") is DebugCommandParseResult.Rejected)
     }
 
     @Test
@@ -773,6 +937,26 @@ class DebugCommandParserTest {
     }
 
     @Test
+    fun `hud orient 只认手动与自动两个模式`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SetHudOrientationAuto(auto = true)),
+            DebugCommandParser.parse("hud orient auto"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SetHudOrientationAuto(auto = false)),
+            DebugCommandParser.parse("hud orient manual"),
+        )
+        assertTrue(
+            "不认识的模式必须拒绝，不能悄悄退回手动",
+            DebugCommandParser.parse("hud orient sideways") is DebugCommandParseResult.Rejected,
+        )
+        assertTrue(
+            "缺模式名要拒绝而不是默认自动",
+            DebugCommandParser.parse("hud orient") is DebugCommandParseResult.Rejected,
+        )
+    }
+
+    @Test
     fun `hud ray 注入一条手指射线且 off 能关掉`() {
         assertEquals(
             DebugCommandParseResult.Accepted(
@@ -797,8 +981,35 @@ class DebugCommandParserTest {
     }
 
     @Test
-    fun `hud release 松开中央球且不接受多余参数`() {
+    fun `hud click 注入一次扳机点击且不接受多余参数`() {
         assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.HudClick),
+            DebugCommandParser.parse("hud click"),
+        )
+        assertTrue(
+            "注入点击不长参数，带参数说明玩家写错了",
+            DebugCommandParser.parse("hud click twice") is DebugCommandParseResult.Rejected,
+        )
+    }
+
+    @Test
+    fun `hud item 按 id 切换一件物品且要求单个 id`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.ToggleHudInventoryItem(itemId = "star_map")),
+            DebugCommandParser.parse("hud item star_map"),
+        )
+        assertTrue(
+            "缺少 id 必须拒绝（否则会静默不做事）",
+            DebugCommandParser.parse("hud item") is DebugCommandParseResult.Rejected,
+        )
+        assertTrue(
+            "多余参数必须拒绝",
+            DebugCommandParser.parse("hud item star_map telescope") is DebugCommandParseResult.Rejected,
+        )
+    }
+
+    @Test
+    fun `hud release 松开中央球且不接受多余参数`() {        assertEquals(
             DebugCommandParseResult.Accepted(DebugCommand.ReleaseHudGrab),
             DebugCommandParser.parse("hud release"),
         )
@@ -1260,5 +1471,247 @@ class DebugCommandParserTest {
             DebugCommandParseResult.Accepted(DebugCommand.HoverSurface(altitudeM = 500.0)),
             DebugCommandParser.parse("landing hover 500"),
         )
+    }
+
+    @Test
+    fun `telescope 无参数等价于读数`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeStatus),
+            DebugCommandParser.parse("telescope"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeStatus),
+            DebugCommandParser.parse("telescope status"),
+        )
+    }
+
+    @Test
+    fun `telescope zoom 只接受 in 与 out`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeZoom(1)),
+            DebugCommandParser.parse("telescope zoom in"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeZoom(-1)),
+            DebugCommandParser.parse("telescope zoom out"),
+        )
+        listOf("telescope zoom", "telescope zoom sideways", "telescope zoom in extra").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `telescope field 的档位下标必须在 0 到 6`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeField(6)),
+            DebugCommandParser.parse("telescope field 6"),
+        )
+        listOf("telescope field", "telescope field 7", "telescope field -1", "telescope field x").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `telescope aim 需要两个有限角度`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeAim(yawDegrees = -12.5, pitchDegrees = 30.0)),
+            DebugCommandParser.parse("telescope aim -12.5 30"),
+        )
+        listOf("telescope aim", "telescope aim 10", "telescope aim a b", "telescope aim 1 2 3").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `telescope grab 与 release 成对`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeGrabScreen(0.30, 1.12, 0.22)),
+            DebugCommandParser.parse("telescope grab 0.30 1.12 0.22"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeReleaseScreen),
+            DebugCommandParser.parse("telescope release"),
+        )
+        listOf("telescope grab", "telescope grab 1 2", "telescope grab a b c", "telescope grab 1 2 3 4").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `telescope aim body 只接受非负下标`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeAimBody(2)),
+            DebugCommandParser.parse("telescope aim body 2"),
+        )
+        listOf("telescope aim body", "telescope aim body -1", "telescope aim body x", "telescope aim body 1 2")
+            .forEach { text ->
+                assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+            }
+    }
+
+    @Test
+    fun `telescope crosshair 是点准星的产品动作`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeCrosshairClick),
+            DebugCommandParser.parse("telescope crosshair"),
+        )
+        // 与 `telescope lock`（准星锥检索）是两条不同的入口，不能互相顶替
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeLockCrosshair),
+            DebugCommandParser.parse("telescope lock"),
+        )
+        listOf("telescope crosshair now", "telescope reticle 1").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+        // 别名：reticle / click 同一个动作
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeCrosshairClick),
+            DebugCommandParser.parse("telescope reticle"),
+        )
+    }
+
+    @Test
+    fun `telescope move 需要三个有限坐标且与 grab 分开`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeMoveScreen(0.45, 1.30, 0.05)),
+            DebugCommandParser.parse("telescope move 0.45 1.30 0.05"),
+        )
+        listOf("telescope move", "telescope move 1 2", "telescope move a b c", "telescope move 1 2 3 4").forEach { text ->
+            assertTrue("「$text」应被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `telescope reset 不收多余参数`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeResetScreen),
+            DebugCommandParser.parse("telescope reset"),
+        )
+        assertTrue(
+            DebugCommandParser.parse("telescope reset now") is DebugCommandParseResult.Rejected,
+        )
+    }
+
+    @Test
+    fun `telescope snap 与未知子命令`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeSnapMount),
+            DebugCommandParser.parse("telescope snap"),
+        )
+        assertTrue(
+            "未知子命令必须被拒绝（否则现场'没反应'分不清是解析还是执行）",
+            DebugCommandParser.parse("telescope focus") is DebugCommandParseResult.Rejected,
+        )
+    }
+
+    @Test
+    fun `telescope tube 的抓与松是一对，turn 要两个有限角`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeTubeGrab),
+            DebugCommandParser.parse("telescope tube grab"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeTubeRelease),
+            DebugCommandParser.parse("telescope tube release"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeTubeTurn(yawDegrees = 12.0, pitchDegrees = -5.5)),
+            DebugCommandParser.parse("telescope tube turn 12 -5.5"),
+        )
+        listOf(
+                "telescope tube",
+                "telescope tube turn",
+                "telescope tube turn 1",
+                "telescope tube turn a b",
+                "telescope tube turn 1 2 3",
+                "telescope tube sideways",
+            )
+            .forEach { text ->
+                assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+            }
+    }
+
+    @Test
+    fun `telescope slide 的三条轴各吃一个有限增量`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeSlidePitch(0.25)),
+            DebugCommandParser.parse("telescope slide pitch 0.25"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeSlideYaw(-0.5)),
+            DebugCommandParser.parse("telescope slide yaw -0.5"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeSlideZoom(1.0)),
+            DebugCommandParser.parse("telescope slide zoom 1"),
+        )
+        listOf("telescope slide", "telescope slide pitch", "telescope slide pitch x", "telescope slide roll 1")
+            .forEach { text ->
+                assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+            }
+    }
+
+    @Test
+    fun `telescope eye 的 on off 与米数`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeForce(0.0)),
+            DebugCommandParser.parse("telescope eye"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeForce(null)),
+            DebugCommandParser.parse("telescope eye off"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeForce(0.28)),
+            DebugCommandParser.parse("telescope eye 0.28"),
+        )
+        listOf("telescope eye -1", "telescope eye near 0.2", "telescope eye abc").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+        // 负值 = 头伸进目镜筒（2026-12-03：验像面跟随到筒底要用它）
+        listOf(-0.05, -0.15).forEach { distance ->
+            assertEquals(
+                DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeForce(distance)),
+                DebugCommandParser.parse("telescope eye $distance"),
+            )
+        }
+    }
+
+    @Test
+    fun `telescope gap 的 off 与毫米`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeGap(null)),
+            DebugCommandParser.parse("telescope gap off"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeGap(5.0)),
+            DebugCommandParser.parse("telescope gap 5"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeGap(100.0)),
+            DebugCommandParser.parse("telescope gap 100"),
+        )
+        listOf("telescope gap 0.5", "telescope gap 120", "telescope gap abc", "telescope gap 5 extra").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `telescope image 的 on off`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeImageVisible(true)),
+            DebugCommandParser.parse("telescope image"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeImageVisible(true)),
+            DebugCommandParser.parse("telescope image on"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.TelescopeImageVisible(false)),
+            DebugCommandParser.parse("telescope image off"),
+        )
+        listOf("telescope image maybe", "telescope image on extra").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
     }
 }

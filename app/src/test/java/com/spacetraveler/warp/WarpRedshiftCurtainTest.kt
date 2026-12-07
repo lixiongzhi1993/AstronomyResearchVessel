@@ -387,7 +387,13 @@ class WarpRedshiftCurtainTest {
             "一帧不许把边缘拉到目标（${"%.2f".format(oneFrame.rimAngleDeg)}° → 目标 ${"%.1f".format(high.rimAngleDeg)}°）",
             oneFrame.rimAngleDeg < low.rimAngleDeg + (high.rimAngleDeg - low.rimAngleDeg) * 0.05f,
         )
-        assertTrue("一帧的色相也不能跳完", oneFrame.frontRgb != high.frontRgb)
+        // 2026-12-06：色相改为由 β 经相对论多普勒算出（`RelativisticDoppler`），
+        // 而恒星级以上的前向色相已经落在 sRGB 边界（同一个值）⇒ "色相有没有跳"
+        // 改看 β 有没有一帧走完。
+        assertTrue(
+            "一帧的 β 也不能跳完（${"%.4f".format(oneFrame.beta)} → 目标 ${"%.4f".format(high.beta)}）",
+            oneFrame.beta < low.beta + (high.beta - low.beta) * 0.05f,
+        )
 
         var tuning = low
         var frames = 0

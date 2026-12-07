@@ -1,5 +1,6 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.math.MutableLinearRgb
 import kotlin.math.abs
 import kotlin.math.cos

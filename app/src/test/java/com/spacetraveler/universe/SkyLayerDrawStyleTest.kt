@@ -1,5 +1,9 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.BODY_SOLID_DRAW_STYLE
+import com.spacetraveler.universe.SKY_ADDITIVE_DRAW_STYLE
+import com.spacetraveler.universe.SKY_BACKGROUND_DRAW_STYLE
+import com.spacetraveler.universe.SkyLayerBlending
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,5 +1,7 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DockingSweep
+import com.spacetraveler.universe.SystemSkyLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

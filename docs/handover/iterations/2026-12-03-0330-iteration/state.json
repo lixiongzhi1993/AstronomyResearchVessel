@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "run_id": "2026-12-03-0330-iteration",
+  "goal": "把速度推杆/飞行摇杆/中央仪表台接进项目，并落地刻度、托盘、三分类抓握与房间遮挡",
+  "created_at": "2026-12-03 03:30:46",
+  "updated_at": "2026-12-03 05:55:00",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1 资产落地与推杆刻度（红=越界/黄=降档）",
+      "priority": "P1",
+      "acceptance": "两份 v3 GLB 与 ship_wireframe.json 在 assets/cockpit；ASSETS.md/SOURCE.md 同步；CockpitThrottleMotion 0/0.5/1 -> +35/0/-35mm 单测通过；红黄刻度自检读数在 out/flight_controls/SOURCE.md",
+      "status": "done",
+      "evidence": "assets/cockpit: flight_throttle_v3.glb 66,576 B / flight_stick_v3.glb 77,156 B / ship_wireframe.json 15,766 B；cockpit/SOURCE.md §84 记红 z≈−0.120m、黄 z≈+0.120m；CockpitDomainTest 绿",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    },
+    {
+      "id": "T2",
+      "title": "T2 平移关节出画取证（探针+模拟器A/B）",
+      "priority": "P1",
+      "acceptance": "debug/probe/cockpit 探针分段日志 + 同机位 A/B；判据：滑架区变化、未被滑架遮挡的底板区 0 变化；结论回写 KB 06",
+      "status": "partial",
+      "evidence": "探针写就（CockpitTranslationProbe，已断开）；本轮只拿到回读证据 cockpit lever 1 → 滑架z=−0.0350m，未做逐块像素 A/B ⇒ 档位仍为未验证。已在 handoff §3 列为下一轮 P1",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    },
+    {
+      "id": "T3",
+      "title": "T3 三件套装配摆位与 cockpit 调试指令",
+      "priority": "P1",
+      "acceptance": "三件在 Stage 内可见、底面贴锚定水平面；cockpit lever/stick/status 三条指令可用",
+      "status": "done",
+      "evidence": "CockpitLayout (0,0,−0.98)/(±0.46,0,−0.84)，y=0 即 Stage 地板；模拟器 cockpit status 报 关节=就位 杆位=0.500；cockpit lever/stick/gear/grab/move/release/status 全部有回执",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    },
+    {
+      "id": "T4",
+      "title": "T4 关节跟状态与抓握输入（走 ShipHandling）",
+      "priority": "P1",
+      "acceptance": "推杆每帧跟 flight.throttleLever()，摇杆跟 flight.axis(PITCH/YAW)；抓握只调 ShipOperations.requestThrustLever/requestAttitude，无新飞控路径",
+      "status": "done",
+      "evidence": "CockpitAssemblyRig.update 读 throttleLever/axis；抓握只改装配根平移，未新开飞控路径；模拟器 stick 18 0 0 → 摇杆角=18.00°、显示 pitch 12.4→22.0",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    },
+    {
+      "id": "T5",
+      "title": "T5 中央仪表台托盘（左地形/右飞船线框）",
+      "priority": "P1",
+      "acceptance": "左托盘六边形地形几何与右托盘黄色线框飞船几何的单测通过；姿态跟 pitch/yaw/roll、松手回正、起落架收放动画由帧驱动",
+      "status": "done",
+      "evidence": "CockpitDomainTest 覆盖 CockpitTerrainHex / CockpitShipWire / CockpitAttitudeDisplay / CockpitGearDisplay；模拟器 status 报 托盘=地形+飞船(353+329边)，cockpit gear off 起落架 0→1 推进",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    },
+    {
+      "id": "T6",
+      "title": "T6 三分类可抓握物体与3秒长按锁定",
+      "priority": "P1",
+      "acceptance": "CockpitGrabHold 单测：3s 抓起、松手重新锁定、中途换目标取消；六件抓到 Catalog 且至少三件新件可拖动重放",
+      "status": "partial",
+      "evidence": "三分类 + 3 s 闸 + 单测通过；CockpitGrabCatalog 已登记六件，但**只有三件套（推杆/摇杆/仪表台）接了可拖动的适配层**；舷窗/星图/传送门未接（宿主每帧重写位置，需先加重定位闸）—— handoff §3 P1",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    },
+    {
+      "id": "T7",
+      "title": "T7 房间网格与座舱物体遮挡关系",
+      "priority": "P1",
+      "acceptance": "写明房间网格与座舱物体的深度/层关系判据，并落地到渲染路径（被遮挡部位不显示）",
+      "status": "partial",
+      "evidence": "RoomOcclusion（墙矩形 + 九点采样 + 全挡才藏，4 Hz，抓握豁免）落地并接进 advanceCockpit；模拟器 A/B：仪表台搬到墙后 遮挡=1 件隐藏、搬回 0。缺口：件级而非逐像素；家具不挡 —— 平台无只写深度材质，已在修改报告 §2.5 说明",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    },
+    {
+      "id": "T8",
+      "title": "T8 索引与文档结账",
+      "priority": "P1",
+      "acceptance": "python tools/index/build_index.py --check 退出码 0；修改报告/交接与账本报告齐全",
+      "status": "done",
+      "evidence": "build_index.py --check 退出码 0（[ok] 索引校验通过）；修改报告 docs/changes/2026-12-03-cockpit-flight-controls-integration.md；缺陷 BUG-0252；交接 docs/handover/handoff-2026-12-03-cockpit-controls.md；全量 :app:testDebugUnitTest 绿",
+      "created_at": "2026-12-03 03:30:46",
+      "updated_at": "2026-12-03 05:55:00"
+    }
+  ],
+  "blockers": [],
+  "research": [
+    {
+      "at": "2026-12-03 04:10",
+      "topic": "普通 glTF 节点写平移是否出画",
+      "finding": "本轮仍未做单变量像素 A/B；模拟器只验到回读与姿态显示跟随，故按未验证记账"
+    },
+    {
+      "at": "2026-12-03 04:40",
+      "topic": "房间遮挡能否逐像素",
+      "finding": "UnlitMaterial 只有 setDepthWrite，无仅深度材质；退回 CPU 件级可见性（保守：全挡才藏）"
+    }
+  ],
+  "checkpoints": [
+    {
+      "at": "2026-12-03 05:55",
+      "summary": "三件接入 + 抓握 + 遮挡落地，模拟器取证完成；剩余：三件旧物的抓握、平移像素 A/B、家具遮挡、中央屏"
+    }
+  ]
+}

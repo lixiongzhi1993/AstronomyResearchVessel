@@ -110,6 +110,18 @@ object HudPanelSpec {
     /** 次色 `#FF9E1B`：干扰 / 警告。与主色同色相，只降亮度，不引入第二个色相。 */
     const val ALERT_COLOR_ARGB = 0xFFFF9E1B.toInt()
 
+    /**
+     * 已锁定 / 可用的绿色 `#6CFF9E`。
+     *
+     * 用户 2026-12-03 要求 hud-1 的瞄准目标"锁定时则变为绿色字体"，
+     * 航线链的"下一个航点 / 后续航点"也是绿色。三处必须同色：
+     * 同一个"可去"的语义在四屏里换颜色，玩家会以为是两种状态。
+     */
+    const val LOCKED_COLOR_ARGB = 0xFF6CFF9E.toInt()
+
+    /** 已过 / 已跳过的暗淡灰：航线链上"走过的站"，不是告警，所以既非黄也非绿。 */
+    const val VISITED_COLOR_ARGB = 0xFF6E7276.toInt()
+
     /** 次读数的亮度（乘在主色上）：0.62 仍然可读，但不会与主读数抢注意力。 */
     const val NOTE_BRIGHTNESS = 0.62f
 

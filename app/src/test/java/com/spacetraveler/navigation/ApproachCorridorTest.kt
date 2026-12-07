@@ -3,6 +3,7 @@
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.surface.SurfaceProximity
+import com.spacetraveler.universe.adapter.distanceForHalfAngle
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.sin

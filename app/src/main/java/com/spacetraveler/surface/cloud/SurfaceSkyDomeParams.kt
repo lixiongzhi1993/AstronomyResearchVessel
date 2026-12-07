@@ -1,6 +1,7 @@
 package com.spacetraveler.surface.cloud
 
 import com.spacetraveler.math.LinearRgb
+import com.spacetraveler.math.smoothstep
 
 /**
  * 一份可以直接写进 **GPU 天空穹顶**着色器（`surfaceSky`）的参数。

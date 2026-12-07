@@ -1,6 +1,7 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.universe.adapter.BodyDiscSkin
 import java.util.Locale
 
 /**

@@ -69,6 +69,47 @@ object SunPathOptics {
      */
     const val TWILIGHT_FLOOR: Double = 0.02
 
+    /**
+     * 斜程红移的**淡出终点**（太阳仰角正弦）：低于它之后完全按中性色（1,1,1）处理。
+     *
+     * `-0.18` ⇒ 仰角 −10.4°，与 `AtmosphereSky.SUN_UP_LOW`（民用暮光结束）同值。
+     * 为什么在 `planet` 层另写一份常量而不引用 surface 层：依赖方向是 surface → planet，
+     * 反向引用会让领域层互相纠缠。两处同值由 `SunPathOpticsNightFadeTest` 的语义锁保证
+     * （判据不是"数值相等"，而是"红光在地平线以下必须逐帧退回中性"）。
+     */
+    const val TINT_FADE_END: Double = -0.18
+
+    /**
+     * 太阳沉到地平线以下之后，斜程红移还剩多少（0–1）。
+     *
+     * ## 为什么必须淡出（BUG-0261 的第二个根因，2026-12-04 实测）
+     *
+     * [transmittanceRatioOf] 描述的是**直射阳光**穿过气柱时的选择性衰减。太阳落到
+     * 地平线以下之后，那个方向已经没有直射光进到观测点 —— 天空剩下的亮度是气辉与
+     * 星光散射（[com.spacetraveler.surface.AtmosphereSky.NIGHT_SKY_AIRGLOW]），
+     * 它**没有**穿过 38 倍气柱，不该继承日落时的深红。
+     *
+     * 但旧实现把 `airMassOf` 在地平线以下钳成常数 37.9，于是这个深红**永久生效**：
+     * 夜面的气辉底色 (0.140, 0.160, 0.200) 被乘成 (0.032, 0.020, 0.007) —— 一个
+     * 纯正的**土褐色**。云穹顶的地平淡 / 天顶淡都读这一个值，抬头就是"一整片棕色纹理"，
+     * 与地形贴图在画面上无法区分（用户原话："顶部也是地形贴图，不是天空"）。
+     *
+     * ## 形状
+     *
+     * - `sin ≥ 0`（太阳在地平线上）：1 = 保持满额红移，白昼与日落判据逐值不变；
+     * - `-0.18 < sin < 0`：smoothstep 淡化，民用暮光里仍看得出红（−4° 时约 0.5）；
+     * - `sin ≤ -0.18`：0 = 中性色，夜面回到气辉本色（暗蓝灰）。
+     *
+     * @param sinSunElevation 太阳仰角的正弦（= 太阳方向 · 当地天顶）
+     * @return `[0, 1]`；非有限值按 0（没好数就当夜里，宁可暗也不要染色）
+     */
+    fun tintFadeShare(sinSunElevation: Double): Double {
+        if (!sinSunElevation.isFinite()) return 0.0
+        if (sinSunElevation >= 0.0) return 1.0
+        val t = ((sinSunElevation - TINT_FADE_END) / (0.0 - TINT_FADE_END)).coerceIn(0.0, 1.0)
+        return t * t * (3.0 - 2.0 * t)
+    }
+
 
     /**
      * 太阳方向的空气质量（相对垂直柱，天顶 = 1，地平线 = [HORIZON_AIR_MASS]）。
@@ -108,6 +149,13 @@ object SunPathOptics {
      * 相除之后：**白昼逐值不变**（不推翻任何既有白昼判据），
      * 太阳越低，红留得比蓝多 ⇒ 天空逐帧红移、同时按真实比例变暗。
      *
+     * ## 夜面不再继承深红（2026-12-04，BUG-0261 根因 B）
+     *
+     * 三个通道最后再按 [tintFadeShare] 混回中性 1：太阳在地平线上 = 满额（逐值不变），
+     * 沉到 −10.4° 以下 = 完全中性。理由是这条红移描述的是**直射阳光**的衰减，
+     * 而夜面亮度来自气辉 / 星光散射，没穿过那 38 倍气柱。不淡出的后果是夜空被染成
+     * 土褐色、抬头与地形贴图无法区分。
+     *
      * @param profile 该天体的大气剖面
      * @param sinSunElevation 太阳仰角正弦（地平线以下按 0 处理，见 [airMassOf]）
      * @param out 写入处（R/G/B，各 ∈ (0, 1]）
@@ -120,10 +168,24 @@ object SunPathOptics {
         val airMass = airMassOf(sinSunElevation)
         // 超出天顶的那一段气柱只按多次散射折算；m = 1 时指数为 0 ⇒ 三个通道都是 1。
         val excessPath = (airMass - 1.0) * MULTIPLE_SCATTER_PATH_SHARE
-        out.red = twilightFloorMix(profile.tauRayleighRgb[0] + profile.tauMie + profile.tauOzoneRgb[0], excessPath)
-        out.green = twilightFloorMix(profile.tauRayleighRgb[1] + profile.tauMie + profile.tauOzoneRgb[1], excessPath)
-        out.blue = twilightFloorMix(profile.tauRayleighRgb[2] + profile.tauMie + profile.tauOzoneRgb[2], excessPath)
+        // 红移权重：地平线以上恒 1（日落判据不变），以下平滑退回中性（夜面不再是褐色）
+        val fade = tintFadeShare(sinSunElevation).toFloat()
+        out.red = towardWhite(twilightFloorMix(profile.tauRayleighRgb[0] + profile.tauMie + profile.tauOzoneRgb[0], excessPath), fade)
+        out.green = towardWhite(twilightFloorMix(profile.tauRayleighRgb[1] + profile.tauMie + profile.tauOzoneRgb[1], excessPath), fade)
+        out.blue = towardWhite(twilightFloorMix(profile.tauRayleighRgb[2] + profile.tauMie + profile.tauOzoneRgb[2], excessPath), fade)
     }
+
+    /**
+     * 把相对透过率按 [share] 混向中性 1：`1 − (1 − value) · share`。
+     *
+     * `share = 1` ⇒ 原值（白昼 / 地平线以上逐值不变）；`share = 0` ⇒ 1（不染色）。
+     *
+     * @param value [twilightFloorMix] 的结果（`[TWILIGHT_FLOOR, 1]`）
+     * @param share 红移权重（[tintFadeShare]）
+     * @return `[value, 1]`
+     */
+    private fun towardWhite(value: Float, share: Float): Float =
+        if (share >= 1f) value else 1f - (1f - value) * share
 
     /**
      * 单通道的"相对透过率 + 暮光下限"：`floor + (1 − floor)·exp(−τ·excessPath)`。

@@ -1,198 +1,227 @@
-package com.spacetraveler.hud
+﻿package com.spacetraveler.hud
 
-import com.spacetraveler.readout.ReadoutTexts
-
-/**
- * 四面板里**一块**面板的读数行（已格式化，可直接画 / 可直接打印）。
- *
- * ## 为什么与 [HudRow] 分开
- *
- * [HudRow] 是旧单面板 640×576 的排版单位（5 行 + 滑块 + 行星区）。四面板每块只有
- * 640×288、最多 [HudDeckLayout.MAX_LINE_COUNT] 行，而且**有的行可以注视锁定**
- * （本系行星）、有的行只是读数。把"能不能锁"直接挂在行上，
- * 命中判定就不必再按槽位写 `when` 分支（解耦规则：扩展点要显式，不要越长越多的 if）。
- *
- * @param label 左侧短标签（2–3 字）
- * @param value 主读数（最亮）
- * @param note 次读数（亮度低一档）；`null` = 这一行没有次读数
- * @param targetId 该行对应的可锁定目标 id；`null` = 纯展示行
- * @param locked 是否是当前锁定目标（画 `●` 并提亮）
- */
-data class HudPanelLine(
-    val label: String,
-    val value: String,
-    val note: String? = null,
-    val targetId: String? = null,
-    val locked: Boolean = false,
-)
+import com.spacetraveler.navigation.LocationChain
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.WarpTargetKind
+import java.util.Locale
 
 /**
- * 一块四面板槽位的内容快照（不可变、可比较）。
+ * hud-1 的层级链文本：`"星系团/星系/行星系/天体"`（缺级写 `-`）。
  *
- * 比较相等就表示"这块面板不必重画"——贴图注册是全链路最贵的操作（KB C30）。
+ * ## 为什么固定四级
  *
- * @param title 标题（`导航 · NAV`）
- * @param lines 读数行（最多 [HudDeckLayout.MAX_LINE_COUNT] 行；不足 4 行就少画几行）
- * @param isAlert `true` = 该面板转告警色（干扰 / 越界档）
+ * 用户 2026-12-03："对于缺失的层级或者数据适用 '-' 补位，比如当前在星系尺度下，
+ * 行星系/天体以及天体经纬度坐标分别使用 '-' 占位"。固定四级才能让"当前在哪一级"
+ * 通过**位置**读出来（第几段不是 `-`），不需要额外文字。
+ *
+ * @param levels 从粗到细的名称（`null` = 该级缺失）
  */
-data class HudPanelContent(
-    val title: String,
-    val lines: List<HudPanelLine>,
-    val isAlert: Boolean = false,
-) {
+fun hudChainText(levels: List<String?>): String =
+    (0 until HUD_CHAIN_LEVEL_COUNT).joinToString(HUD_CHAIN_SEPARATOR) { index ->
+        levels.getOrNull(index)?.takeIf { it.isNotBlank() } ?: HUD_CHAIN_MISSING
+    }
 
-    /**
-     * 一行式读数（logcat / `hud status` 判读用）。
-     *
-     * 模拟器截图拿不到空间层（KB C20），"这块面板到底写了什么"必须有**不依赖截图**的证据。
-     */
-    fun readout(): String =
-        buildString {
-            append(title)
-            lines.forEach { line ->
-                append(" | ")
-                if (line.locked) append("●")
-                append(line.label)
-                append("=")
-                append(line.value)
-                line.note?.let {
-                    append("（")
-                    append(it)
-                    append("）")
-                }
+/** 层级链文本（[LocationChain] 版本）。 */
+fun hudChainText(chain: LocationChain): String =
+    hudChainText(
+        listOf(chain.clusterName, chain.galaxyName, chain.planetarySystemName, chain.bodyName),
+    )
+
+/** 没有目标时的层级链文本（四级全是 `-`）。 */
+fun hudEmptyChainText(): String = hudChainText(emptyList())
+
+/**
+ * 一个跃迁目标的**四级层级链**（纯函数）。
+ *
+ * 用户 2026-12-03："第 3/4 行显示当前飞船瞄准的目标（格式与当前位置相同），
+ * 未瞄准的层级同样使用 `-` 占位"。目标只带 `parentId`，所以沿 `parentId`
+ * 往上走、按 `kind` 落格：团 → 第 1 级、星系 → 第 2 级、行星系 → 第 3 级、
+ * 其余（恒星 / 行星 / 矮行星 / 卫星）→ 第 4 级。
+ *
+ * @param target 瞄准 / 锁定的目标；`null` = 没有目标
+ * @param lookup 按 id 取目标（`WarpTargeting.targetById`）；查不到时停在那级
+ * @return 已用 `-` 补齐四级的文本
+ */
+fun hudTargetChainText(target: WarpTarget?, lookup: (String) -> WarpTarget?): String {
+    if (target == null) return hudEmptyChainText()
+    val levels = arrayOfNulls<String>(HUD_CHAIN_LEVEL_COUNT)
+    var current: WarpTarget? = target
+    // 防御性上限：坏数据的 parentId 可能成环，逐级上限 8 足够走完四级
+    var guard = 0
+    while (current != null && guard < MAX_PARENT_WALK) {
+        val index =
+            when (current.kind) {
+                WarpTargetKind.GALAXY_CLUSTER -> 0
+                WarpTargetKind.GALAXY -> 1
+                WarpTargetKind.PLANETARY_SYSTEM -> 2
+                else -> 3
             }
-        }
+        levels[index] = current.name
+        current = current.parentId?.let(lookup)
+        guard++
+    }
+    return hudChainText(levels.toList())
 }
 
 /**
- * 把一份**整组面板快照**拆成四块面板的内容。
+ * 航点的层级链：当前位置的前三级 + 航点天体名（第 4 级）。
  *
- * ## 分配原则（用户 2026-11-03：4 个面板由你规划，未用上的先占位）
+ * 航点只存天体名（`RouteTarget.bodyLabel`），不带自己的父链 —— 而航线只在
+ * 当前行星系内跑，所以父链就是当前位置那三级。
  *
- * | 槽位 | 内容 | 为什么放这里 |
- * | --- | --- | --- |
- * | 左上 [HudPanelSlot.NAVIGATION] | 锁定目标 + 本系行星行（最多 3 条，可注视锁定） | 左上是"去哪"的问题，锁定动作用左手边的面板最顺手 |
- * | 左下 [HudPanelSlot.FLIGHT] | 档位 / 速度 + **航线进度** | 与油门同一侧；航线在执行时是在推油门，进度写在油门旁边才读得顺 |
- * | 右上 [HudPanelSlot.CELESTIAL] | 最近天体 + 干扰 / 逃逸锥 | 天体与干扰是同一件事的两面（被谁挡、能不能升档） |
- * | 右下 [HudPanelSlot.AUXILIARY] | 本系概况 + **跳过原因 / 提前结束原因** | 原来的"占位"行在 2026-11-23 换成真实内容（缺口 #16）：跳过与提前结束都是"船没按你想要的走"，属于辅助信息而不是飞行读数 |
- *
- * 五条基础读数**全部保留**，只是从一块面板搬到四块 —— 没有任何一条被丢弃。
- *
- * @param snapshot 由 `HudSnapshot.of(...)` 产出的整组快照
- * @param texts 界面语言文案（默认中文：日志与旧单测按中文判读）
- * @return 四个槽位 → 内容（四个键恒齐）
+ * @param chain 当前所在层级链
+ * @param bodyLabel 航点天体名；`null` = 飞船格位（没有航点信息）
  */
-fun hudDeckContents(
-    snapshot: HudSnapshot,
-    texts: ReadoutTexts = ReadoutTexts.Chinese,
-): Map<HudPanelSlot, HudPanelContent> {
-    val rows = snapshot.rows
-    val target = rows.getOrNull(0)
-    val tier = rows.getOrNull(1)
-    val contact = rows.getOrNull(2)
-    val interference = rows.getOrNull(3)
-    val system = rows.getOrNull(4)
-    val alert = snapshot.isAlert
+fun hudWaypointChainText(chain: LocationChain, bodyLabel: String?): String =
+    hudChainText(
+        listOf(chain.clusterName, chain.galaxyName, chain.planetarySystemName, bodyLabel),
+    )
 
-    val navigation = buildList {
-        target?.let { add(HudPanelLine(it.label, it.value, it.note)) }
-        snapshot.planetRows.take(HudDeckLayout.MAX_LINE_COUNT - size).forEach { planet ->
-            add(
-                HudPanelLine(
-                    label = planet.kindLabel,
-                    value = planet.name,
-                    note = planet.detailText,
-                    targetId = planet.id,
-                    locked = planet.locked,
-                ),
-            )
-        }
-        if (snapshot.planetRows.isEmpty()) {
-            add(HudPanelLine(texts.hudDeckSystemLabel, texts.hudDeckNoSystemValue, texts.hudDeckNoSystemNote))
-        }
-    }
+/** 沿 `parentId` 往上追的最大层数（坏数据防环）。 */
+private const val MAX_PARENT_WALK = 8
 
-    val flight = buildList {
-        tier?.let { add(HudPanelLine(it.label, it.value, it.note)) }
-        // 航线进度（缺口 #16）：与油门同一侧。`route == null` 时不出这一行
-        // （旧快照 / 单测没提供读数，凭空写"未运行"会是假话）
-        snapshot.route?.let { route ->
-            add(
-                HudPanelLine(
-                    texts.hudDeckRouteLabel,
-                    route.progressValueText(texts),
-                    route.progressNoteText(texts),
-                ),
-            )
-        }
-    }
-
-    val celestial = buildList {
-        contact?.let { add(HudPanelLine(it.label, it.value, it.note)) }
-        interference?.let { add(HudPanelLine(it.label, it.value, it.note)) }
-    }
-
-    val auxiliary = buildList {
-        system?.let { add(HudPanelLine(it.label, it.value, it.note)) }
-        // 跳过 / 提前结束（缺口 #16）：这两条原先只进日志，玩家在舱内看不到
-        snapshot.route?.let { route ->
-            add(
-                HudPanelLine(
-                    texts.hudDeckSkipLabel,
-                    route.skipValueText(texts),
-                    route.skipNoteText(texts),
-                ),
-            )
-            route.abortReason?.let { reason ->
-                add(
-                    HudPanelLine(
-                        texts.hudDeckAbortLabel,
-                        texts.routeSkipReason(reason),
-                        texts.hudDeckAbortNote,
-                    ),
-                )
-            }
-        }
-    }
-
-    return mapOf(
-        HudPanelSlot.NAVIGATION to
-            HudPanelContent(
-                texts.hudDeckNavigationTitle,
-                navigation.take(HudDeckLayout.MAX_LINE_COUNT),
-                isAlert = false,
-            ),
-        HudPanelSlot.FLIGHT to HudPanelContent(texts.hudDeckFlightTitle, flight, isAlert = false),
-        HudPanelSlot.CELESTIAL to HudPanelContent(texts.hudDeckCelestialTitle, celestial, isAlert = alert),
-        // 提前结束是失败分支，必须一眼看到；跳过本身是自动航线的正常分支，不染橙
-        HudPanelSlot.AUXILIARY to HudPanelContent(
-            texts.hudDeckAuxiliaryTitle,
-            auxiliary,
-            isAlert = snapshot.route?.isAlert() ?: false,
-        ),
+/**
+ * 经纬度文本（度，北正 / 东正）。
+ *
+ * @param latitudeDegrees 纬度（度）；`null` = 不可得
+ * @param longitudeDegrees 经度（度，0..360）；`null` = 不可得
+ * @return `"纬度 +12.3° 经度 245.6°"`；两个都不可得时 `"-"`
+ */
+fun hudCoordinatesText(latitudeDegrees: Double?, longitudeDegrees: Double?): String {
+    if (latitudeDegrees == null || longitudeDegrees == null) return HUD_CHAIN_MISSING
+    return String.format(
+        Locale.US,
+        "纬度 %+.1f°  经度 %.1f°",
+        latitudeDegrees,
+        longitudeDegrees,
     )
 }
 
 /**
- * 某个槽位在落点 [point] 上命中的**可锁定目标 id**。
+ * 组装 hud-1 页面（纯函数）。
  *
- * @param content 该槽位当前内容（行与 id 的对应关系）
- * @param point 面板内的归一化落点
- * @return 目标 id；没落在行上 / 该行只是展示 → `null`
+ * @param title 标题
+ * @param currentChain 当前位置层级链文本
+ * @param currentCoordinates 当前位置经纬度文本
+ * @param targetChain 瞄准目标层级链文本（`null` 时用四级 `-`）
+ * @param targetCoordinates 瞄准目标经纬度文本（`null` 时用 `-`）
+ * @param targetLocked 是否已锁定（`true` ⇒ 绿色）
+ * @param hasTarget 是否有瞄准目标（未锁定也可能有"船头候选"）
+ * @param route 航线链
+ * @param waypointInfo 第 8 行航点信息
  */
-fun hudDeckLockTargetAt(content: HudPanelContent, point: HudPanelPoint): String? {
-    val index = HudDeckLayout.lineIndexAt(point) ?: return null
-    return content.lines.getOrNull(index)?.targetId
+fun hudLocationPageOf(
+    title: String,
+    currentChain: String,
+    currentCoordinates: String,
+    targetChain: String?,
+    targetCoordinates: String?,
+    targetLocked: Boolean,
+    hasTarget: Boolean,
+    route: HudRouteChain? = null,
+    waypointInfo: String? = null,
+): HudLocationPage {
+    val state =
+        when {
+            targetLocked -> "锁定"
+            hasTarget -> "瞄准"
+            else -> "无目标"
+        }
+    return HudLocationPage(
+        title = title,
+        currentChain = currentChain,
+        currentCoordinates = currentCoordinates,
+        targetChain = targetChain ?: hudEmptyChainText(),
+        targetCoordinates = targetCoordinates ?: HUD_CHAIN_MISSING,
+        targetEmphasis = if (targetLocked) HudEmphasis.LOCKED else HudEmphasis.NORMAL,
+        targetState = state,
+        route = route,
+        waypointInfo = waypointInfo,
+    )
 }
 
 /**
- * 某个槽位在落点 [point] 上的行号（日志判读用）。
+ * 组装 hud-3 页面（纯函数）。
  *
- * @param content 该槽位当前内容
- * @param point 面板内的归一化落点
- * @return 行号（0 起）；没落在任何行上 → `null`
+ * @param title 标题
+ * @param vehicleLabel 载具名
+ * @param speedText 速度读数（含单位）
+ * @param distanceText 距目标距离；没有目标时 `null` ⇒ `-`
+ * @param drivingMode 驾驶模式（第 8 行；默认手动）
  */
-fun hudDeckLineLabelAt(content: HudPanelContent, point: HudPanelPoint): String? {
-    val index = HudDeckLayout.lineIndexAt(point) ?: return null
-    return content.lines.getOrNull(index)?.label
-}
+fun hudFlightPageOf(
+    title: String,
+    vehicleLabel: String,
+    speedText: String,
+    distanceText: String?,
+    drivingMode: HudDrivingMode = HudDrivingMode.MANUAL,
+): HudFlightPage =
+    HudFlightPage(
+        title = title,
+        vehicleLabel = vehicleLabel,
+        speedText = speedText,
+        distanceText = distanceText ?: HUD_CHAIN_MISSING,
+        drivingMode = drivingMode,
+    )
+
+/**
+ * 从航线执行状态折算驾驶模式（纯函数）。
+ *
+ * 判据只有一条：**航线在跑就是自动驾驶**。玩家手动操作触发的自动退出会把
+ * `routeRunInfo.running` 置 false，于是下一次构建内容时自然回到 [HudDrivingMode.MANUAL]，
+ * 不需要另存一份模式状态（两份状态必然漂）。
+ *
+ * @param routeRunning 航线执行器是否在跑
+ */
+fun hudDrivingModeOf(routeRunning: Boolean): HudDrivingMode =
+    if (routeRunning) HudDrivingMode.AUTOPILOT else HudDrivingMode.MANUAL
+
+/**
+ * 组装 hud-4 页面（纯函数）。
+ *
+ * @param title 标题
+ * @param context 场景语境
+ * @param deployed 已放出的物品
+ */
+fun hudInventoryPageOf(
+    title: String,
+    context: HudSceneContext,
+    deployed: Set<HudInventoryItem>,
+): HudInventoryPage =
+    HudInventoryPage(
+        title = title,
+        contextLabel = context.label,
+        entries = hudInventoryEntriesOf(context, deployed),
+    )
+
+/**
+ * 四屏内容按槽位打包（唯一一处槽位 ↔ 内容角色的对应）。
+ *
+ * 槽位顺序即用户给的编号：hud-1 位置/目标/航线、hud-2 天体、hud-3 载具、hud-4 物品。
+ *
+ * @param locationPage hud-1
+ * @param celestialPage hud-2
+ * @param flightPage hud-3
+ * @param inventoryPage hud-4
+ */
+fun hudDeckPagesOf(
+    locationPage: HudLocationPage,
+    celestialPage: HudCelestialPage,
+    flightPage: HudFlightPage,
+    inventoryPage: HudInventoryPage,
+): Map<HudPanelSlot, HudPanelContent> =
+    mapOf(
+        HudPanelSlot.HUD_1 to HudPanelContent(HudPanelSlot.HUD_1, locationPage),
+        HudPanelSlot.HUD_2 to HudPanelContent(HudPanelSlot.HUD_2, celestialPage),
+        HudPanelSlot.HUD_3 to HudPanelContent(HudPanelSlot.HUD_3, flightPage),
+        HudPanelSlot.HUD_4 to HudPanelContent(HudPanelSlot.HUD_4, inventoryPage),
+    )
+
+/** 层级链的级数（星系团 / 星系 / 行星系 / 天体）。 */
+const val HUD_CHAIN_LEVEL_COUNT = 4
+
+/** 层级链分隔符。 */
+const val HUD_CHAIN_SEPARATOR = "/"
+
+/** 缺失级 / 缺失数据的占位符。 */
+const val HUD_CHAIN_MISSING = "-"

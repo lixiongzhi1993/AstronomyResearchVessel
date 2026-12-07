@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.celestial.photometry.StellarConstants
 import kotlin.math.pow
 
 /**
@@ -63,8 +64,13 @@ object StellarModel {
     /** 质量–半径指数。`R = m^0.8` 在 1 M☉ 处给出 `R = 1`。 */
     const val MASS_RADIUS_EXPONENT = 0.8
 
-    /** 太阳有效温度（K），Stefan–Boltzmann 反解的定标点。 */
-    const val SUN_TEMPERATURE_K = 5772.0
+    /**
+     * 太阳有效温度（K），Stefan–Boltzmann 反解的定标点。
+     *
+     * 别名：数值由 `StellarConstants.SUN_TEMPERATURE_K` 持有（观测侧也要读，
+     * 不能只留在生成侧）。**不要在这里写第二份数值。**
+     */
+    const val SUN_TEMPERATURE_K = StellarConstants.SUN_TEMPERATURE_K
 
     /**
      * 有效温度的下限截断（K）。

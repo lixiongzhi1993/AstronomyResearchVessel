@@ -2,11 +2,15 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.blackhole.GravitationalLens
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.universe.CatalogStar
+import com.spacetraveler.universe.StarCatalog
+import com.spacetraveler.universe.adapter.createStarHaloMeshModel
+import com.spacetraveler.universe.adapter.createStarPointMeshModel
+import kotlin.math.acos
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.acos
-import kotlin.math.sqrt
 
 /**
  * 星点网格接上引力透镜的锁（`StarPointMesh` × `GravitationalLens`）。

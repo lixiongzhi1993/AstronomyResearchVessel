@@ -1,0 +1,24 @@
+{
+  "manifest_version": 2,
+  "name": "SpaceTraveler 视频探测",
+  "version": "1.0.0",
+  "description": "扫描页面里的 <video>，把可接管的媒体地址与它在页面里的位置上报给宿主应用。",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "spacetraveler-video@local",
+      "strict_min_version": "136.0"
+    }
+  },
+  "permissions": ["nativeMessaging", "geckoViewAddons"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

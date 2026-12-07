@@ -51,7 +51,7 @@
 | **截图取证通道** | ⚠️ **可用，但空间层命中率低** | `screencap` 能截到空间内容（C12 复现、C22 与 UI 按钮逐像素一致）。**C20**：连拍 10 张通常只有 1–2 张含 3D，视觉取证必须连拍 + 按颜色掩膜筛帧，单张黑帧不能判"没画出来"。曾整通道全黑一次（**C21**），遇到先做 2D 首页对照 |
 | 宇宙生成 | ✅ **分层已实现，地表已可降落（2026-11-21）** | 星系 → 行星系 → 中心天体（恒星 / 中子星 / 黑洞）已程序化生成并可跃迁抵达；星空由 HYG 星表驱动，深空 / 星云 / 星系按光谱配色。**地表已落地**：T2 曲壳带 + T3 真地形块、真实高程 / 程序化可插拔途径、地表停靠 / 起飞 / 落点扫描、有大气行星的体积云。**所有天体都可降**（非岩质用平坦伪高度场，未实现）。见 [`design/landing-and-terrain.md`](docs/design/landing-and-terrain.md) |
 | 美术工具链 | ✅ 已就位 | `tools/tripo3d/` + `model-generation` 技能（兜底手段）。**Tripo 额度为 0**，当前只能 `--dry-run` |
-| 真机验证 | ❌ **无设备** | 全部未验证，一项都没跑 |
+| 真机验证 | 🟡 **链路已通，功能验收未开始** | PICO Space Pro（`PB3110MGLB140225B`，OS 6.3.0 / Android 16）已到位。**2026-12-06 实测通过**：无线调试（经典 TCP，本机约定端口 **8020**）、无线装包 94.75 MB / 9.2 s、启动进 Stage、8766 直连、`pico-cli capture screenshot --spatial`。流程见 [`real-device-debugging.md`](docs/testing/real-device-debugging.md)，开关用 `tools\device\wifi-debug.ps1 -Action start\|stop`。**功能与画面仍未上真机验收**，一律按 `未验证` 记 |
 | GitHub 远程仓库 | ❌ 暂缓 | 赛事强制，作品成型前只做本地 git |
 
 **一句话：舷窗吸在墙上、窗外是星表驱动的真实星空；开局在**太阳系 · 所有轨道圆外侧**（`(0, 70, −70) AU`，水平半径 70 AU > 海王星、黄道面上方 70 AU、船头朝太阳 ⇒ 八条轨道线都是绕太阳的闭合曲线并穿过各自行星，屏幕粗细恒定）；飞船姿态只由**锚点模型**决定——导航球以它为球心张出准星与 60° 逃逸圈，星尘也按它的位姿运动；**锁定由外部指令触发**（平板「锁定」/ 调试指令 / 自动驾驶控制器写目标，候选每帧只读；游戏机制本身不自动重锁）；跃迁可抵达恒星 / 中子星 / 黑洞（抵达时天体从光点涨到 14° 半角）；坐进座舱就能飞，天空背景按所处层级换档（**母星系档 / 程序化 / 虚空**）；地表可降到 5 m 停靠、再起飞。名词口径统一见 [`docs/glossary.md`](docs/glossary.md)。欠的：自定义形状舷窗的控制点拖动与旧矩形窗入注册表、多窗口（**已按"HUD + 平板 + 多舷窗"判为满足**，航路窗口 / 旅行日志降为可选增强）、空间音频（**等主体功能完成后再做**）、飞船外壳模型接入、**星尘在小孔径窗上"偶尔消失"的主因（BUG-0055 P1–P4，已决定缓做）**；所有"人眼观感"仍只能在真机定。**2026-11-22 起，下一步做哪一项以 [缺口补全计划](docs/plans/2026-11-22-gap-closure-plan.md) 为准**（第一步 = 抽"飞船操作接口"契约）；每轮增量与坑见 [handoff-2026-11-22.md](docs/handover/handoff-2026-11-22.md)。**
@@ -165,16 +165,22 @@
 | ├ build-tools | ✅ `35.0.0`、`36.0.0` |
 | ├ platform-tools | ✅ `E:\AndroidDev\sdk\platform-tools\adb.exe` |
 | └ `emulator`（AOSP） | ✅ 已装 |
+| **`adb` 不在 PATH 上**（2026-12-02 复核） | 直接敲 `adb` 会 `CommandNotFoundException`。用**仓库内那份**：`docs\emulator\pico-sdk\platform-tools\adb.exe`（`tools/emulator/shot.py` 与 `tools/debug/send-command.ps1` 都自动优先它） |
+| **真机 PICO Space Pro（2026-12-06 补）** | ✅ 型号 `B3110` / serial `PB3110MGLB140225B`、OS **6.3.0**（Android 16 / API 36）、SoC SM8850P。**无线调试走经典 TCP，本机约定端口 `8020`**（`tools\device\wifi-debug.ps1 -Action start`，设备重启后需重开）。真机与模拟器**同时在线时命令必须显式 `-s`**，否则结论会记错设备。in-app 的 **8766** 是另一条通道（HTTP 直连，不依赖 adb） |
+| **本机在局域网里的两个地址（2026-12-06 记录）** | 宿主 `192.168.31.125`、头显 `192.168.31.124`（DHCP，换网段会变）。设备侧 IP 由脚本 `ip route` / `ip addr show wlan0` 现查，不写死在脚本里 |
 | **PICO Spatial Plugin** | ✅ 6.1.1，`E:\AndroidDev\android-studio\plugins\PICOSpatial`（JetBrains 市场免费版，无需登录） |
 | **PICO Spatial SDK BOM** | ✅ **`6.2.8`**（2026-11-14 升级；插件仍 6.1.1，实测编译与运行均通过） |
+| **视频播放 / 系统窗口 API（2026-12-06 核实）** | ✅ 本项目 BOM 的 `core-6.2.8.aar` 里 `CypressMediaPlayer` / `VideoPlayerComponent` / `VideoComponent` / `VideoMaterial` / `VideoDimensionMode` / `DisplayMode` / `MeshResource.createVideoPanel(float,float,float)` / `SortAsUIElementComponent` 全在（`javap` 读过签名）；`design` 有 `Toolbar`；`platform` 有 `SpatialContainerUtils.resizeCurrentWindowContainer(Context,int,int)`。**「类在」不等于「模拟器能播」**：首帧、Full Stage 上开 `WindowContainer`、球/半球网格来源三条都 `未验证`，见 [KB 07](docs/knowledge-base/pico-spatial-runtime/07-window-and-video.md) 与 [media-player-app.md](docs/design/media-player-app.md) §5 |
 | **PICO Emulator** | ✅ **6.2.1（build 2611101711）**（2026-11-14 从 6.1.0 升级）。**2026-11-10 起随仓库携带**：运行时 `docs/emulator/pico-sdk`（7.30 GB，旧树备份 `pico-sdk-6.1.0`）、AVD `docs/emulator/avd`（12.53 GB，`hw.ramSize=16384`；**6.2 换代后 userdata 已重置，需 `adb install -r`**），二者 gitignore；启动 `powershell -File tools/emulator/restart-clean.ps1` |
-| **知识库 / 官方语料** | **2026-11-10 起随仓库携带**：`docs/knowledge-base/`（0.21 MB，入库）、`docs/pico-cli-corpus/`（187 MB，gitignore）。**搬机流程见 [`docs/handover/portable-dev-environment.md`](docs/handover/portable-dev-environment.md)** |
+| **知识库 / 官方语料** | **2026-11-10 起随仓库携带**：`docs/knowledge-base/`（0.21 MB，入库）、`docs/pico-cli-corpus/`（187 MB，gitignore）。**搬机流程见 [`docs/handover/portable-dev-environment.md`](docs/handover/portable-dev-environment.md)**；**并行开发包（不含模拟器）见该文档 §11 与 `tools/env/build_devpack.py`** |
+| **模拟器装了几份、跑的是哪份（2026-12-02 补）** | 本机有**两套** 6.2.1，别混：① `docs/emulator/pico-sdk/emulator/emulator.exe`（仓库携带的便携副本，**当前 qemu 实际跑的就是它**，AVD 在 `docs/emulator/avd/Pico`）；② `C:\Users\<用户>\.pico\6.2\emulator`（PICO Spatial Tools 装的那份，`spatialbundle.exe` / Editor 也在这里，AVD 在 `~/.pico/avd/Pico_Emulator_6_2`，**这份里没有 adb**）。`tools/emulator/restart-clean.ps1` 默认走 ①；要用 ② 必须传 `-EmulatorExe "$env:USERPROFILE\.pico\6.2\emulator\emulator.exe" -AvdHome "$env:USERPROFILE\.pico\avd" -Avd <名字>`。**两份的 `source.properties` 都是 `Pkg.Revision=6.2.1 / Pkg.BuildId=2611101711`**（实测 `Get-CimInstance Win32_Process` 看到的 ExecutablePath 是仓库那份） |
 | **Gradle** | ✅ 8.10.2 独立解压到 `E:\AndroidDev\gradle-8.10.2`（官方源被限速，走清华镜像下的） |
 | **内存** | ⚠️ 15.77 GB。**PICO 真实门槛是 `memoryCheckFloorGb=15`，本机过线，已实测能 boot**；但"IDE + Gradle + 模拟器"同时开会紧张。**2026-11-06 实测**：模拟器 + Cursor + 浏览器 + 豆包 + Steam 全开时，提交内存 `34.99 / 35.75 GB` 顶格、物理可用 **0 MB**，表现为**整个模拟器窗口卡死**（不是 app 卡死，判据见 KB `02-environment.md` §4.5）。清理后 `30.12 GB`、可用 `2266 MB`。**页面文件仍是系统自动管理（上限约 20.5 GB）**，抬到 40 GB 需要管理员权限，2026-11-06 未执行（脚本在 `%TEMP%\st-set-pagefile.cmd`，重启生效） |
 | GPU | RTX 3080 Ti Laptop（满足 Emulator 的 GTX 1060 要求） |
 | Node | v24.20.0（REA 要求 24.x ≥ 24.22.1，**当前装不了**） |
 | Git | **2026-11-10 在第二台机器上重建**：工作仓库 `E:\pico\SpaceTraveler`（分支 `feature/tiered-rendering`，首提交 `9aa881a`，1230 文件 / 165.4 MB）。**搬机包不含 `.git`，源机器历史没有带过来**——要接回旧历史，得从源机器补 `.git` 或走远端，不能靠这台机器的仓库"合并"。唯一备份：bare 仓库在 `F:\gitsave\.git_SpaceTraveler`（`\\LXZ-CWORK\d` 的 SMB 共享，**与 E: 是不同介质**），工作仓库的 `save` 远端指向它。注意：F: 是网络盘，断网时 `push` / `fetch` 不可用，但本地 `commit` 照常。**2026-11-13 起仓库布局 = 父项目 + 同级 `E:\pico\labs\`**：五个预研子项目各自独立仓库，各配 `F:\gitsave\.git_pre_dev_<name>` 备份仓；父仓库顶层**不得**再出现 `pre_dev_*`（`.gitignore` 已加 `/pre_dev_*/` 兜底）。6 个裸库都登记了 `safe.directory`（F: 属主 SID 不同，否则报 `dubious ownership`）。理由与踩坑见 [`handover/portable-dev-environment.md`](docs/handover/portable-dev-environment.md) §4.5 |
 | **Python** | **3.12.10**。`tools/tripo3d/` 只用标准库，`REA` 另需 Node（见上） |
+| **离线备份（2026-12-06）** | `E:\backup\SpaceTraveler-2026-12-06_2052`：27 708 文件 / **10.17 GB**，**含 `.git`**（分支 `feature/tiered-rendering`、HEAD `eea3144`），排除了 `build` / `.gradle` / `.tmp*` / `tmp*`（含 1.6 GB 的 `.tmp-pinch2.log`）/ `.idea` / **`docs\emulator`（35.6 GB AVD 运行时）** / `docs\files.zip`，同目录 `BACKUP-INFO.txt` 记了恢复方式；`robocopy /L` 比对源码侧 0 文件待复制。**`F:\gitsave` 仍是唯一 bare 远端**，`E:` 这份只是离线快照，不替代 push |
 | Tripo API | 与 CivilizationSandbox **共用同一账号**（国内站），Key 未复制到本仓库；**额度截至 10-30 为 0**，生成会返回 `code=2010` |
 | 网络 | 国内网络。实测：`dl.google.com` / Maven Central / Google Maven / **Volcengine（PICO SDK）全部直连可达**；`tosv.byted.org`（字节内网）**不可达**，但模板已在插件 jar 内，无影响 |
 | **模拟器给应用的内存** | ⚠️ **两套读数不要混用**：AVD 配置已从 `hw.ramSize=4096` 抬到 **`16384`**（2026-11-14 冷启实测 guest `MemTotal 15.6 GiB`，见 [BUG-0005](docs/bugs/BUG-0005-lowmemory-crash.md)），但**应用侧预算仍按旧读数设计**——旧的 `MemTotal: 4008528 kB`（空闲时常不足 150 MB）是 4096 配置下的事实，星空贴图因此定在 1024 × 512、天图烘焙定在 128×64 包络。**改内存配置时必须重测**：`4096 × 2048` 位图或多个大数组在那个配置下会被 `lowmemorykiller` 直接杀掉（实测 RSS 到 539 MB 即触发） |
@@ -217,6 +223,7 @@ SpaceTraveler/
 │       ├── spatial-app-dev/           # Spatial SDK 开发与验证流程
 │       ├── model-generation/          # Tripo3D 生成 3D 资产（兜底手段）
 │       ├── maintain-index/            # 「维护索引」：重生成 + 补探针 + --check
+│       ├── autonomous-iteration/      # 「自主迭代」：上下文检查点 + 卡点调研 + 绕过账本
 │       ├── organize-requirements/     # 「整理项目」
 │       └── handoff-session/           # 「交接会话」
 │
@@ -273,7 +280,7 @@ SpaceTraveler/
 11. **文档写进 `docs/`**：取舍写 ADR，方案写 `docs/design/`，缺陷写 `docs/bugs/`，经验写 `docs/handover/`。
     **修 bug 前先查 [`docs/bugs/README.md`](docs/bugs/README.md)**：命中旧 bug 只追加复现记录，
     复现 >2 次必须先补 BDD/TDD 并每次编译后复测（见 [`bug-knowledge-base.mdc`](.cursor/rules/bug-knowledge-base.mdc)）。
-12. **听到触发词先读技能**：`整理项目` / `交接会话`。映射见 [`skill-triggers.mdc`](.cursor/rules/skill-triggers.mdc)。
+12. **听到触发词先读技能**：`整理项目` / `交接会话` / `维护索引` / `自主迭代`。映射见 [`skill-triggers.mdc`](.cursor/rules/skill-triggers.mdc)。
 13. **命名与注释是硬要求**：名字用意义明确的英文组合；类/函数/变量/常量都要注释，
     注释写「为什么」，长度写单位、角度写弧度还是度、位置写坐标系。
     见 [`coding-standards.mdc`](.cursor/rules/coding-standards.mdc)。

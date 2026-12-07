@@ -18,7 +18,7 @@ import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.porthole.starSeedOf
 import com.spacetraveler.star.PhotosphereSurfacePainter
 import com.spacetraveler.surface.AtmosphereSky
-import com.spacetraveler.surface.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudDeck
 import com.spacetraveler.surface.PlanetSurfaceView
 import com.spacetraveler.surface.SurfaceFrame
 import com.spacetraveler.surface.SurfaceViewPainter
@@ -36,10 +36,10 @@ import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.PlanetModel
 import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.universe.SkyBody
-import com.spacetraveler.universe.SunAngularSize
+import com.spacetraveler.celestial.photometry.SunAngularSize
 import com.spacetraveler.universe.centerBodySurfaceOf
-import com.spacetraveler.universe.cloudDomeRadiusM
-import com.spacetraveler.universe.skyDomeRadiusM
+import com.spacetraveler.universe.adapter.cloudDomeRadiusM
+import com.spacetraveler.universe.adapter.skyDomeRadiusM
 
 /**
  * T2 曲壳带 / T3 地面的**几何与外观装配**：从 `PortholeEditorHost` 里整块搬出来的能力。
@@ -540,7 +540,24 @@ internal class SurfaceBandAssembly(
             toBodyZ = DoubleVec3(0.0, 0.0, 1.0),
             centerDirectionUnit = geometry.centerDirection,
             eyeDistanceM = geometry.distanceAu * AstronomicalUnit.METERS_PER_AU,
+            exposureGain = surfaceExposureGainOf(geometry),
         )
+    }
+
+    /**
+     * 中心天体在当前机位下的**表面曝光增益**（与 T1 圆面同一策略）。
+     *
+     * 视半角 `asin(R / d)`：T2 接管时星体已经很大（≥25°），此处的角径不再经过远场
+     * 显示压缩，用几何比即可与 T1 落在同一档。拿不到合法半径 / 距离时返回 1（不压暗），
+     * 宁可亮一档也不要把画面乘黑。
+     */
+    private fun surfaceExposureGainOf(geometry: SurfaceBandGeometry): Float {
+        val radiusM = geometry.radiusAu * AstronomicalUnit.METERS_PER_AU
+        val distanceM = geometry.distanceAu * AstronomicalUnit.METERS_PER_AU
+        if (!(radiusM > 0.0) || !(distanceM > 0.0)) return 1f
+        val ratio = (radiusM / distanceM).coerceIn(0.0, 1.0)
+        val halfAngleDeg = Math.toDegrees(kotlin.math.asin(ratio)).toFloat()
+        return com.spacetraveler.star.StarExposure.surfaceGain(halfAngleDeg)
     }
 
     /**

@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "run_id": "2026-12-07-0108-app-3d-180",
+  "goal": "多媒体浏览器：平板 app 展开浏览器窗口；首页固定第一位「流媒体播放」；网页视频自动出现 3D/180°/全景按钮并接管到空间播放器（模拟器验证）",
+  "created_at": "2026-12-07 01:08:00",
+  "updated_at": "2026-12-07 01:08:00",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1|P1|内置 WebExtension：扫描 <video>、注入浮层按钮、sendNativeMessage 上报 currentSrc/宽高/时长",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 01:08:00",
+      "updated_at": "2026-12-07 01:08:00"
+    },
+    {
+      "id": "T2",
+      "title": "T2|P1|GeckoBrowserEngine 适配器：acquireDisplay + SurfaceRenderTexture.acquireSurface + 尺寸/触摸转发",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 01:08:00",
+      "updated_at": "2026-12-07 01:08:00"
+    },
+    {
+      "id": "T3",
+      "title": "T3|P2|浏览器 UI：地址栏 + 固定第一位「流媒体播放」标签行 + 快捷卡片",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 01:08:00",
+      "updated_at": "2026-12-07 01:08:00"
+    },
+    {
+      "id": "T4",
+      "title": "T4|P2|流媒体播放内置页：本机视频 + SMB + WebDAV",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 01:08:00",
+      "updated_at": "2026-12-07 01:08:00"
+    },
+    {
+      "id": "T5",
+      "title": "T5|P3|平板 app 改名「多媒体浏览器」并换图标",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 01:08:00",
+      "updated_at": "2026-12-07 01:08:00"
+    },
+    {
+      "id": "T6",
+      "title": "T6|P1|模拟器验收：内置测试页渲染 + 视频发现 + 接管到 180/360",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 01:08:00",
+      "updated_at": "2026-12-07 01:08:00"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

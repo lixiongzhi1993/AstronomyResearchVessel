@@ -9,6 +9,7 @@ import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelEntity
+import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
@@ -149,6 +150,20 @@ class StarMapSandboxHost(
 
     /** 沙盘实体组。星表就绪后才建。 */
     private var rig: StarMapRig? = null
+
+    /**
+     * 整块星图是否被玩家**放出**（hud-4「星图」的召唤 / 收起）。
+     *
+     * 默认 `false`（2026-12-04 用户要求）：星图桌与全息沙盘在舱内会挡住仪表台与舷窗，
+     * **不主动召唤就不出现**；玩家在 hud-4 点「星图」才放出（布置模式 → 扳机放置）。
+     * 与 [com.spacetraveler.tablet.PortholeEditorHost.hudDeployedItems] 的初始集合必须一致。
+     *
+     * 收起时隐藏沙盘各层与控制台（背板 / 支臂），并把面板实体搬到 [STAR_MAP_PARKED_ANCHOR_M]
+     * —— 面板是平台组合出来的 `AttachmentPanel`，写父实体的 `ModelComponent.isVisible`
+     * **不会**让它停止绘制，只有把它连同宿主实体一起挪出视野才真的看不见
+     * （与平板「收到视野外」同一个做法）。
+     */
+    private var playerVisible: Boolean = false
 
     /**
      * 房间地板在 Stage 里的高度（米），`0` = 假定 Stage 原点就是地面。
@@ -334,12 +349,9 @@ class StarMapSandboxHost(
         rig?.moveTo(target)
         // 控制台（背板 + 支臂）是独立的顶层实体，必须跟沙盘一起搬到新锚点，
         // 否则"地板抬高"之后面板会留在旧高度（2026-11-13 的旧版就漏过一次）。
-        runCatching {
-            panelBackplate?.components?.get(TransformComponent::class.java)
-                ?.setPosition(panelPositionM(target))
-            consoleArm?.components?.get(TransformComponent::class.java)
-                ?.setPosition(consoleArmPositionM(target))
-        }
+        // 用 applyConsoleVisibility 而不是直接写位置：收起态下"搬家"必须是搬到停车场，
+        // 否则一次地板高度变化就会把收起的控制台又摆回玩家面前。
+        applyConsoleVisibility(target)
         Log.i(TAG, "STARMAP: 地板高度 ${"%.2f".format(stageY)} m → 沙盘中心 y=${"%.2f".format(target.y)} m")
     }
 
@@ -357,17 +369,60 @@ class StarMapSandboxHost(
         placedAnchor = target
         val current = rig ?: return
         current.moveTo(target)
-        runCatching {
-            panelBackplate?.components?.get(TransformComponent::class.java)
-                ?.setPosition(panelPositionM(target))
-            consoleArm?.components?.get(TransformComponent::class.java)
-                ?.setPosition(consoleArmPositionM(target))
-        }
+        // 同 setFloorHeightM：搬家要经 applyConsoleVisibility，收起态才会搬到停车场
+        applyConsoleVisibility(target)
         Log.i(TAG, "STARMAP: 沙盘锚点 → (${"%.2f".format(target.x)}, ${"%.2f".format(target.y)}, ${"%.2f".format(target.z)})")
     }
 
     /** 沙盘当前所在的锚点（Stage 米）：宿主在 dispose 时写回布局记录。 */
     fun placedAnchorStageM(): Vector3 = placedAnchor
+
+    /**
+     * 整块星图的显隐（hud-4「星图」召唤 / 收起）。
+     *
+     * 三部分一起处理，缺一部分就会留下"桌子没了但控制面板浮在半空"这类半截现象：
+     * 1. 沙盘各层（[StarMapRig.setVisible]：桌 / 点云 / 壳 / 瞄准圈 / 飞船 / 航点）；
+     * 2. 控制台背板与支臂的整棵子树；
+     * 3. 面板宿主的**位置**（组合面板不会因父实体隐藏而停止绘制）。
+     *
+     * 幂等：值没变就什么都不做。
+     *
+     * @param visible `true` = 放出（默认）/ `false` = 收起
+     * @return 是否真的改了状态
+     */
+    fun setVisible(visible: Boolean): Boolean {
+        if (playerVisible == visible) return false
+        playerVisible = visible
+        rig?.setVisible(visible)
+        applyConsoleVisibility()
+        Log.i(TAG, "STARMAP: ${if (visible) "放出" else "收起"}整块星图（hud-4）")
+        return true
+    }
+
+    /** 整块星图当前是否被放出（hud-4 读数的真值来源）。 */
+    val visibleForSummon: Boolean get() = playerVisible
+
+    /**
+     * 按 [playerVisible] 摆控制台（背板 + 支臂 + 面板）并写显隐。
+     *
+     * 放出：背板 / 支臂回到 [anchor] 算出的位置，整棵子树可见；
+     * 收起：整棵子树隐藏，且宿主实体搬到 [STAR_MAP_PARKED_ANCHOR_M]（面板随之离开视野）。
+     *
+     * @param anchorM 当前的沙盘锚点（Stage 米）；缺省取 [anchor]
+     */
+    private fun applyConsoleVisibility(anchorM: Vector3 = anchor) {
+        val backplate = panelBackplate
+        val arm = consoleArm
+        val target = if (playerVisible) anchorM else STAR_MAP_PARKED_ANCHOR_M
+        runCatching {
+            backplate?.applyTreeVisible(playerVisible)
+            arm?.applyTreeVisible(playerVisible)
+            backplate?.components?.get(TransformComponent::class.java)
+                ?.setPosition(panelPositionM(target))
+            arm?.components?.get(TransformComponent::class.java)
+                ?.setPosition(consoleArmPositionM(target))
+        }.onFailure { Log.w(TAG, "STARMAP: 控制台显隐写入失败 -> ${it.message}") }
+    }
 
     /**
      * 绑定触摸面板实体（`attachments.entity` 取回的那一个）。
@@ -1123,6 +1178,9 @@ class StarMapSandboxHost(
             )
             rig = created
             placedAnchor = anchor
+            // 沙盘可能是在玩家已经收起星图之后才建起来的（星表要读几秒）：
+            // 新建的沙盘必须按当前开关状态出生，否则「收起」会被后到的沙盘打回「放出」
+            created.setVisible(playerVisible)
             Log.i(TAG, "STARMAP: 沙盘构造开始（网格逐帧建，见 StarMapRig）")
         }
         attachPanelIfReady()
@@ -1148,6 +1206,9 @@ class StarMapSandboxHost(
             panelBackplate = backplate
             panelAttached = true
             attachConsoleArm(sceneContent)
+            // 玩家已经把星图收起了：后到的背板 / 支臂必须立刻按收起态摆，
+            // 否则「收起后又出现一块板」—— 与平板"背板还没挂上，挂上后补放"同一条时序问题
+            applyConsoleVisibility()
             Log.i(TAG, "STARMAP: 控制面板已挂上（桌沿凸台，法线朝玩家上仰 15°）")
         }
             .onFailure { Log.w(TAG, "STARMAP: 控制面板挂载失败 -> ${it.message}") }
@@ -1182,6 +1243,8 @@ class StarMapSandboxHost(
             // 记下资源本体：实体只是引用，`dispose()` 必须拿得到才能 close
             consoleArmMesh = mesh
             consoleArmMaterial = material
+            // 与背板同一条时序：收起态下后到的支臂必须立刻隐藏并搬走
+            applyConsoleVisibility()
             Log.i(TAG, "STARMAP: 桌沿支臂已建（外侧半径 %.3f m）".format(
                 StarMapConsoleMount.ARM_OUTER_RADIUS_M,
             ))
@@ -1268,3 +1331,31 @@ private fun consoleArmPositionM(anchor: Vector3): Vector3 =
 
 /** 日志标签。 */
 private const val TAG = "SpaceTraveler"
+
+/**
+ * 星图被收起时，控制台（背板 + 面板）被搬到的 Stage 坐标（米）。
+ *
+ * 面板是平台组合出来的 `AttachmentPanel`，写父实体的 `ModelComponent.isVisible` 不会让它
+ * 停止绘制 —— 只有把宿主实体挪出视野才真的看不见（平板「收到视野外」同一个做法）。
+ * 取地下 80 m：房间里的人怎么转头都看不到，且离场景原点足够远，不会与任何几何穿插。
+ */
+private val STAR_MAP_PARKED_ANCHOR_M = Vector3(0f, -80f, 0f)
+
+/**
+ * 整棵子树显隐。
+ *
+ * glTF 根节点常没有 `ModelComponent`（网格在子节点上），只写根等于什么都没做
+ * （`PortalDoorRig` / `SurfaceShipRig` 同一条教训）。
+ *
+ * @param visible `true` = 显示
+ */
+private fun Entity.applyTreeVisible(visible: Boolean) {
+    val pending = ArrayDeque<Entity>()
+    pending.addLast(this)
+    while (pending.isNotEmpty()) {
+        val current = pending.removeFirst()
+        current.components[ModelComponent::class.java]?.isVisible = visible
+        current.getChildren().forEach { pending.addLast(it) }
+    }
+}
+

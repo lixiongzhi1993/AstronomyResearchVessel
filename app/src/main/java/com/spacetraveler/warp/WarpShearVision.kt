@@ -39,43 +39,25 @@ object WarpShearVision {
     const val DEPARTURE_TIME_SCALE: Float = 5f
 
     /**
-     * 色层的色相表（按档位单调外推，`0xRRGGBB`）。
+     * 色层与遮罩的色相**不再走手调表**（2026-12-06 重做，见 [RelativisticDoppler]）。
      *
-     * | 档 | 前方（蓝移） | 后方（红移） |
-     * | --- | --- | --- |
-     * | `JUMP_STELLAR` | `CFE6FF` | `FFB27A` |
-     * | `JUMP_SECTOR` | `BFE0FF` | `FFA063` |
-     * | `JUMP_GALACTIC` | `A9D4FF` | `FF8A4A` |
-     * | `JUMP_INTERGALACTIC` | `8EC6FF` | `FF7033` |
-     * | `JUMP_GROUP` | `74B6FF` | `FF5A22` |
-     * | `JUMP_CLUSTER` | `5AA4FF` | `FF4414` |
-     * | `JUMP_SUPERCLUSTER` | `3F8FFF` | `FF2E08` |
-     * | `JUMP_OBSERVABLE` | `2A78FF` | `E81A00` |
+     * 旧实现这里有两张 8 行的手写 `FRONT_RGB` / `REAR_RGB`（"越高速越蓝 / 越红"），
+     * 没有任何物理依据，而且同一片遮罩里只有一个颜色。现在直接由相对论多普勒算：
+     * [RelativisticDoppler.frontChromatic] / [RelativisticDoppler.rearChromatic]。
      *
-     * 切片 1 只用**单层色**（取前方与后方的中点），因为"前 / 后分色"要求绕眼壳按方向
-     * 分色，而现有闪光壳是整球单材质（见设计文档 §5 未决 2）。
+     * 观感对照（`β` 见类注释的映射表）：
+     *
+     * | 档 | `β` | 前向 `D` | 前向色 | 后向 `D` | 后向色 |
+     * | --- | --- | --- | --- | --- | --- |
+     * | 恒星际 | 0.120 | 1.13 | 亮蓝白 | 0.886 | 暖橙 |
+     * | 星系内 | 0.905 | 4.49 | 纯蓝 | 0.223 | 红 |
+     * | 星系团 | 0.9984 | 35.6 | 纯蓝（已出色域） | 0.028 | 深红 |
+     * | 可观测宇宙 | 0.9999 | 141 | 纯蓝（已出色域） | 0.0071 | 最深红 |
+     *
+     * 顶档之后前向色相停在 sRGB 边界（紫蓝），**不**照抄 Relativity Park 的
+     * "超出紫色 → 银白 → 纯白"：那一步它们自己注明是**明确不物理**的示意，
+     * 本项目不需要（`docs/design/warp-vision-filter.md` §5 未决 2）。
      */
-    private val FRONT_RGB = intArrayOf(
-        0xCFE6FF, // JUMP_STELLAR
-        0xBFE0FF,
-        0xA9D4FF,
-        0x8EC6FF,
-        0x74B6FF,
-        0x5AA4FF,
-        0x3F8FFF,
-        0x2A78FF, // JUMP_OBSERVABLE
-    )
-
-    private val REAR_RGB = intArrayOf(
-        0xFFB27A, // JUMP_STELLAR
-        0xFFA063,
-        0xFF8A4A,
-        0xFF7033,
-        0xFF5A22,
-        0xFF4414,
-        0xFF2E08,
-        0xE81A00, // JUMP_OBSERVABLE
-    )
 
     /**
      * 是否处于疾驰档。
@@ -106,23 +88,14 @@ object WarpShearVision {
     /**
      * 前方（蓝移）色相，`0xRRGGBB`。
      *
-     * 遮罩（[WarpRedshiftCurtain]）拿它上顶点色：一个色相配一个强度，
-     * 所以这里只给颜色，不带 alpha。
-     *
-     * @param tier 当前速度档；低于 [MIN_TIER] 时按第一个疾驰档取色
+     * @param tier 当前速度档；非跃迁档返回中性白（无红移）
      */
-    fun frontRgb(tier: ThrottleTier): Int {
-        val index = (tier.ordinal - ThrottleTier.JUMP_STELLAR.ordinal).coerceIn(0, FRONT_RGB.size - 1)
-        return FRONT_RGB[index]
-    }
+    fun frontRgb(tier: ThrottleTier): Int = RelativisticDoppler.frontChromatic(tier)
 
     /**
-     * 后方（红移）色相，`0xRRGGBB`（同一张表的对称项）。
+     * 后方（红移）色相，`0xRRGGBB`（同一套公式的对称方向）。
      *
-     * @param tier 当前速度档；低于 [MIN_TIER] 时按第一个疾驰档取色
+     * @param tier 当前速度档；非跃迁档返回中性白（无红移）
      */
-    fun rearRgb(tier: ThrottleTier): Int {
-        val index = (tier.ordinal - ThrottleTier.JUMP_STELLAR.ordinal).coerceIn(0, REAR_RGB.size - 1)
-        return REAR_RGB[index]
-    }
+    fun rearRgb(tier: ThrottleTier): Int = RelativisticDoppler.rearChromatic(tier)
 }

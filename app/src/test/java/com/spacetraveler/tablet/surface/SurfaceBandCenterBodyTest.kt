@@ -5,15 +5,16 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.SystemCruiseState
 import com.spacetraveler.surface.ProceduralTerrainRelief
 import com.spacetraveler.universe.BlackHoleTestSystem
+import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.SkyBody
 import com.spacetraveler.universe.SkyBodyKind
 import com.spacetraveler.universe.SolarSystem
+import kotlin.math.asin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.asin
 
 /**
  * **中心天体贴地时 T2 几何必须成立**（`BUG-0232`，2026-11-30 黑洞视界取证时发现）。

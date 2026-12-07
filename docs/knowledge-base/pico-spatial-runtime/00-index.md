@@ -19,6 +19,8 @@
 | --- | --- |
 | 帧为什么掉了 / 该看哪个进程哪条 Trace | **[03-performance-budget.md](03-performance-budget.md)** |
 | 「这个写法官方认不认、有没有已知坑」 | **[04-official-experience.md](04-official-experience.md)** |
+| 「平台支持哪些手势、接口叫什么、怎么区分眼手/手/手柄」 | **[06-interaction-and-gestures.md](06-interaction-and-gestures.md)** |
+| 「窗口怎么拖动/缩放、最小化与关闭有什么语义、视频（2D/3D/全景）怎么播」 | **[07-window-and-video.md](07-window-and-video.md)** |
 | 模拟器能做什么、和真机差在哪、调试面板怎么用 | **[02-emulator.md](02-emulator.md)** |
 | 容器怎么选、空间状态怎么切、坐标系原点在哪 | **[01-architecture.md](01-architecture.md)** |
 | 官方知识包在哪、怎么更新、怎么全文检索 | **[05-toolchain.md](05-toolchain.md)** |

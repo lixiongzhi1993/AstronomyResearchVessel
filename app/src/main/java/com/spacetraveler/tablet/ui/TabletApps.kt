@@ -33,6 +33,16 @@ enum class TabletAppId(val title: String, @StringRes val titleRes: Int) {
 
     /** 系统设置（齿轮）：星空画质等全局项。 */
     SETTINGS("设置", R.string.app_settings),
+
+    /**
+     * 多媒体浏览器：点开后**在玩家前方展开系统显示屏**（`WindowContainer`），
+     * 不是平板里的一页界面 —— 所以它不产生 [TabletRoute]，由装配层直接调
+     * `PortholeEditorHost.openMediaScreen()`（见 `tablet/TabletShell` 的 `onOpenApp`）。
+     *
+     * 名字带"浏览器"（2026-12-07 用户要求）：它已经不是"放片子"的多媒体播放器，
+     * 而是带网页导航与流媒体播放的浏览器；标签写"多媒体"会让玩家以为是相册。
+     */
+    MEDIA("多媒体浏览器", R.string.app_media),
 }
 
 /**
@@ -42,4 +52,11 @@ enum class TabletAppId(val title: String, @StringRes val titleRes: Int) {
  * 也避免误触把画质切到 8K 把模拟器拖死。
  */
 val INSTALLED_TABLET_APPS: List<TabletAppId> =
-    listOf(TabletAppId.PORTHOLE, TabletAppId.FLIGHT, TabletAppId.NAVIGATION, TabletAppId.SETTINGS)
+    listOf(
+        TabletAppId.PORTHOLE,
+        TabletAppId.FLIGHT,
+        TabletAppId.NAVIGATION,
+        // 多媒体排在小工具之后、设置之前：它是"看片子"的休闲入口，不是驾驶链路的一部分。
+        TabletAppId.MEDIA,
+        TabletAppId.SETTINGS,
+    )

@@ -1,7 +1,22 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.compact.CompactStructure
+import com.spacetraveler.compact.CompactStructureKind
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.Planet
+import com.spacetraveler.universe.PlanetKind
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.PlanetarySystemGenerator
+import com.spacetraveler.universe.ProceduralUniverse
+import com.spacetraveler.universe.SkyBodyKind
+import com.spacetraveler.universe.SystemCenterKind
+import com.spacetraveler.universe.SystemSkyLayout
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.universe.adapter.BODY_HALO_SCALE
+import com.spacetraveler.universe.angularDistanceDegrees
+import com.spacetraveler.universe.centerKindToSkyBodyKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -376,12 +391,15 @@ class SystemSkyLayoutTest {
     @Test
     fun `中子星抵达距离按射流尖端反算`() {
         // 负责人 2026-11-26：跃迁"突脸"时占大面积视野的是**两极射流**，本体只是中心一个小点。
-        // 所以到达距离必须用射流的 48R 反算（d = 48R / tan 30°），而不是本体半径。
+        // 所以到达距离必须用射流的构图半径反算（d = framingRadii·R / tan 30°），而不是本体半径。
         // 用本体半径算会停到 24 km，12 km 的中子星糊满整个窗口（用户报的"全蓝屏"）。
+        // 2026-12-06 第七轮起构图半径 = 结构包络（射流从 48R 变成 144R，包络 ≈ 180.7R），
+        // 所以这里必须读 `framingRadii` 而不是直接用手写常量。
         val system = neutronStarSystem()
         val radiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
+        val framingRadii = CompactStructure.framingRadii(CompactStructureKind.NEUTRON_STAR)
         val expected =
-            CompactStructure.JET_OUTER_RADII * radiusAu /
+            framingRadii * radiusAu /
                 kotlin.math.tan(Math.toRadians(SystemSkyLayout.ARRIVAL_HALF_ANGLE_DEG.toDouble()))
         val distance = SystemSkyLayout.arrivalDistanceAu(system)
         assertEquals("射流尖端必须落在 30° 半角上", expected, distance, expected * 1e-6)

@@ -1,8 +1,9 @@
-package com.spacetraveler.universe
+﻿package com.spacetraveler.universe
 
 import com.spacetraveler.planet.SurfaceClimate
 import com.spacetraveler.planet.SurfaceClimateRules
 import com.spacetraveler.skin.EarthIdentity
+import com.spacetraveler.universe.adapter.BodyDiscSkin
 
 /**
  * 「哪颗天体在 T0 圆面上用哪个图集槽」的**唯一判定入口**。

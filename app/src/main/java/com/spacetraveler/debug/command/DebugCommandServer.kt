@@ -36,13 +36,20 @@ import kotlin.concurrent.thread
  * ## 线程模型
  *
  * 单线程 accept + 串行处理请求（请求都是几十字节，没必要并发）。
- * 解析出的指令投进 [DebugCommandInbox]，由帧循环执行 —— 本类**从不**碰飞行状态。
+ * 解析出的指令投进 [sink] 当时给出的 [DebugCommandInbox]，由帧循环执行 —— 本类**从不**碰飞行状态。
  *
- * @param inbox 帧循环取的指令队列
+ * ## 谁持有它（2026-12-05 起）
+ *
+ * 进程内**只有一个实例**，由 [DebugCommandChannel] 在第一次 `claim` 时创建并把套接字绑住；
+ * Stage 关掉时只交还“消费者身份”，**不关套接字**。原来两个 Stage 各建一个、靠重试绕
+ * `EADDRINUSE` 的做法已删除（审查 R10：重叠窗口里指令会落到即将销毁的那一侧）。
+ *
+ * @param sink 取“当前活跃 Stage 的指令队列”；**每次请求时解析**（不是构造时固定），
+ *   交接空窗期返回 `null`，此时回 503 而不是投给任意一侧
  * @param port 监听端口（见 [DEBUG_COMMAND_PORT]）
  */
 class DebugCommandServer(
-    private val inbox: DebugCommandInbox,
+    private val sink: () -> DebugCommandInbox?,
     private val port: Int = DEBUG_COMMAND_PORT,
 ) {
 
@@ -161,9 +168,22 @@ class DebugCommandServer(
     private fun handleCommand(client: Socket, query: String) {
         val commandText = queryParameter(query, "c").orEmpty()
         val result = DebugCommandParser.parse(commandText)
+        val inbox = sink()
         val body =
             when (result) {
                 is DebugCommandParseResult.Accepted -> {
+                    // 交接空窗期（旧 Stage 已交还、新 Stage 还没 claim）：宁可让脚本重试，
+                    // 也不能把指令投给任意一侧 —— 那正是 R10 的缺陷形态（回了 ok 但画面没变）
+                    if (inbox == null) {
+                        writeResponse(
+                            client,
+                            status = "503 Service Unavailable",
+                            body = "交接中：当前没有活跃 Stage 消费调试指令（旧 Stage 已关闭、新 Stage 还没接管）。" +
+                                "请 1 s 后重试。\n",
+                        )
+                        Log.w(TAG, "DEBUG-CMD: 收到「$commandText」但当前无活跃消费者，已回 503")
+                        return
+                    }
                     val request = inbox.submit(result.command)
                     // 等帧循环执行完再回话：`status` 这类查询因此能一次拿到真状态，
                     // 脚本不用再去 logcat 里捞（见 [DebugCommandRequest] 的说明）

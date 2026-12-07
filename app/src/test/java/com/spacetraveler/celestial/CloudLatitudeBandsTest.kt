@@ -3,7 +3,7 @@ package com.spacetraveler.celestial
 import com.spacetraveler.celestial.appearance.CloudLatitudeBands
 import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.celestial.appearance.PlanetPreset
-import com.spacetraveler.surface.CloudField
+import com.spacetraveler.celestial.appearance.CloudField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

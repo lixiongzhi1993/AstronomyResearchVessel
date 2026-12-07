@@ -1,5 +1,5 @@
 ---
-description: 听到整理项目、交接会话、维护索引时，先读对应技能并按其步骤执行
+description: 听到整理项目、交接会话、维护索引、自主迭代时，先读对应技能并按其步骤执行
 alwaysApply: true
 ---
 
@@ -13,6 +13,9 @@ alwaysApply: true
 | `整理项目` | [`.cursor/skills/organize-requirements/SKILL.md`](../skills/organize-requirements/SKILL.md) |
 | `交接会话` | [`.cursor/skills/handoff-session/SKILL.md`](../skills/handoff-session/SKILL.md) |
 | `维护索引` | [`.cursor/skills/maintain-index/SKILL.md`](../skills/maintain-index/SKILL.md) |
+| `自主迭代` | [`.cursor/skills/autonomous-iteration/SKILL.md`](../skills/autonomous-iteration/SKILL.md) |
+| `开始真机调试` | [`.cursor/skills/real-device-debug-start/SKILL.md`](../skills/real-device-debug-start/SKILL.md) |
+| `停止调试` | [`.cursor/skills/real-device-debug-stop/SKILL.md`](../skills/real-device-debug-stop/SKILL.md) |
 
 另有五条按语境而非触发词生效的技能：
 
@@ -34,14 +37,24 @@ alwaysApply: true
 `maintain-index` 的记账与结账时机见 [maintain-index.mdc](maintain-index.mdc)：
 **改了函数 / 类 / 功能模块 / 文件就记账，本轮最后一步结账，`--check` 通过才算完。**
 
+`autonomous-iteration` 只接管长会话的推进方式（上下文检查点、卡点调研、绕过）；
+它**不替代**索引结账与交接收尾。运行账本在 `docs/handover/iterations/<run-id>/`，
+收尾仍要跑索引 `--check`。
+
 `model-generation` 受 [asset-sourcing](asset-sourcing.mdc) 约束：**Tripo 是兜底，先复用、再程序化、再找公开可商用素材**。
 行星、星空、舱壁大结构一律不用 Tripo（见该技能开头的「不该用 Tripo 生成的东西」表）。
 
-## 不按技能走、但必须先读规则的两类场景
+`real-device-debug-start` / `real-device-debug-stop` 受 [real-device-debug-gate](real-device-debug-gate.mdc) 约束：
+**没有开发人员的明确开始指令不开工，说停立刻停**；「设备连着」「app 已打开」只是环境信息，不算批准。
+局域网端口本机约定 **8020**（不是 8091、也不是项目 README 里的历史值）。
+
+## 不按技能走、但必须先读规则的三类场景
 
 | 何时 | 先读 |
 | --- | --- |
 | 用户报 bug / 现象 / 闪退 / 画面不对，或自查发现缺陷、测试失败 | [`bug-knowledge-base.mdc`](bug-knowledge-base.mdc)：**先查 [`docs/bugs/`](../../docs/bugs/README.md)**，判定新 bug 还是旧 bug 复现，再动手 |
+| **要调试某一个具体功能 / 截图取证 / 做 A/B** | [`debug-isolation.mdc`](debug-isolation.mdc)：**先清场**（`panel hide` / `tablet hide` / `hud hide` / `hud item star_map` …），藏掉无关界面与物体 |
+| **新增 / 修改任何屏或 HUD 的手柄落点提示** | [`pointer-cursor.mdc`](pointer-cursor.mdc)：指向点**只有一套样式**（0.7° 琥珀环 + 心点，`pointer/PointerCursorStyle.kt` 是唯一权威） |
 | 改了设计或需求（不是只修实现 bug） | [`design-change-report.mdc`](design-change-report.mdc)：写 `docs/changes/` 修改报告 |
 
 ## 执行纪律

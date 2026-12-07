@@ -1,0 +1,84 @@
+# 调试取证：先清场，再看
+
+**调试某一个具体功能前，第一个动作是把与它无关的界面与物体藏掉。**
+一张"什么都在"的截图既证明不了什么，也证伪不了什么 —— 遮挡物会伪装成缺陷
+（船体被当成日盘、星图桌挡住仪表台、2D 首页面板挡住舷窗，都是本项目实测过的坑）。
+
+## 一、什么时候必须先清场
+
+| 场景 | 清场 |
+| --- | --- |
+| 要看某个实体**在不在、位置对不对**（新增装置、附着屏、HUD 某一块） | ✅ 必须 |
+| 要做 A/B（改前 / 改后、on / off） | ✅ 必须，两组清场完全一致 |
+| 要判断"画面到底画出来没有" | ✅ 必须 |
+| 只是读日志 / 读调试回执 | ❌ 不必（清场会改状态，反而污染读数） |
+| 要看的正是"这些东西之间的关系" | ❌ 不清，但要在结论里写明谁挡了谁 |
+
+## 二、舱内默认清场顺序
+
+按"体积大、离眼近、影响面广"往下清，**一条都不要跳**：
+
+```powershell
+.\tools\debug\send-command.ps1 "panel hide"                    # 房间里那张 2D 首页面板
+.\tools\debug\send-command.ps1 "tablet hide"                   # 平板（收到视野外）
+.\tools\debug\send-command.ps1 "hud hide"                      # 四屏 + 导航球 + 光标
+.\tools\debug\send-command.ps1 "hud item star_map"             # 全息星图沙盘（会挡住仪表台与舷窗）
+.\tools\debug\send-command.ps1 "hud item cockpit_gear"         # 驾驶组件三件套；⚠ 中间屏是仪表台子实体，一并被"父级结论"隐藏
+.\tools\debug\send-command.ps1 "hud item telescope"            # 望远镜（体积大，最容易挡视野）
+```
+
+> ⚠ `hud item cockpit_gear` 会**连带隐藏中央仪表台的每一块屏**（中间屏显隐 = 自己的开关 ×
+> 父级结论，见 BUG-0266）。要验证**屏本身**画没画出来时，只发 `hud hide`，不要收驾驶组件；
+> 收下去之后 `cockpit screen visible on` 也看不见，回执里会写"（仪表台被遮挡/收起，实际不画）"。
+
+每一条都要**读回执**确认生效（`hud item` 会回"已放出 / 已收起"），不要连发不看结果。
+
+### 出舱（T3）默认清场
+
+```powershell
+.\tools\debug\send-command.ps1 "avatar travel 25 0"            # 先离开飞船 ≥15 m（硬规则）
+.\tools\debug\send-command.ps1 "surface world ship off"         # 再关船体图层
+```
+
+两条缺一：船体会占住画面并伪装成天空里的东西（`emulator-screenshot` 技能 §4.3）。
+
+## 三、清场之后必须**证明**清干净了
+
+```powershell
+.\tools\debug\send-command.ps1 "scene objects"   # 判据：目标之外的大件不该再出现在"最近"里
+.\tools\debug\send-command.ps1 "hud status"      # 判据：四屏=隐藏、光标=隐藏
+```
+
+截图前的自检清单：
+
+```
+[ ] 2D 首页面板已收起（panel hide）
+[ ] 平板已收到视野外（tablet hide）
+[ ] HUD 四屏 + 导航球 + 光标已隐藏（hud hide）
+[ ] 星图 / 望远镜 / 驾驶组件等大件按需收起（hud item <id>）
+[ ] 相机已复位（pico-cli capture camera reset），俯仰是**增量**、别叠着发
+[ ] 只留要看的那个东西，且它是"唯一可能的成因"
+```
+
+## 四、收场：清场不是产品状态
+
+调试完**必须复原**，否则下一轮会把"东西不见了"当成新缺陷：
+
+| 用什么清 | 怎么复原 |
+| --- | --- |
+| `panel hide` | `panel show` |
+| `tablet hide` | `tablet show`（或按产品路径召唤） |
+| `hud hide` | `hud show` / `hud toggle` |
+| `hud item <id>` | 再发一次同一条（切换语义） |
+| `surface world ship off` | `surface world ship on` |
+| `camera reset` 之后的增量转向 | `pico-cli capture camera reset` |
+
+## 五、不要做
+
+- ❌ 截图里躺着一个无关的大家伙，还拿它当判据
+- ❌ 只清一半（例如只 `panel hide` 不 `hud hide`），然后在结论里写"看不到"
+- ❌ 把 `--hide-panels` 当成万能：它只发 `panel hide` + `tablet hide`，
+  不含 HUD、星图、望远镜
+- ❌ 连发一轮清场指令却不读回执（通道被另一个宿主占住时回包会来自另一侧，见 KB C60/C85）
+- ❌ 清完场不复原，把结果留给下一轮当产品状态
+- ❌ 用"反正是调试"为理由跳过清场 —— 清场正是为了让调试结论可信

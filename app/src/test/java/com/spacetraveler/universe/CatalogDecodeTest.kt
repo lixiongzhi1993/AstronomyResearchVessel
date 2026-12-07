@@ -1,12 +1,20 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DeepSkyCatalog
+import com.spacetraveler.universe.DeepSkyType
+import com.spacetraveler.universe.GalaxyClass
+import com.spacetraveler.universe.GalaxyMorphology
+import com.spacetraveler.universe.LuminosityClass
+import com.spacetraveler.universe.SpectralType
+import com.spacetraveler.universe.StarCatalog
+import com.spacetraveler.universe.StellarClass
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 /**
  * 星表二进制格式（`STC2` / `DSC3`）的**字节级**解码单测。

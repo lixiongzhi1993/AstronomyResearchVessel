@@ -3,6 +3,8 @@
 import com.spacetraveler.galaxy.GalacticFrame
 import com.spacetraveler.galaxy.GalacticOdometry
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.universe.GalaxySkyBakeOrder
+import com.spacetraveler.universe.SkyFollow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

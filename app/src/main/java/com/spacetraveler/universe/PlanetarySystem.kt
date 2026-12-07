@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.fnv1a64
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -640,26 +641,8 @@ internal class SplitMix64(seed: Long) {
     }
 }
 
-/**
- * FNV-1a 64 位哈希：把字符串变成稳定的种子。
- *
- * 为什么不用 `String.hashCode()`：它是 32 位且历史上有实现差异，
- * 且对短字符串的分布很差（"S1" / "S2" 只差最后一位）。
- *
- * @param text 输入
- * @return 64 位哈希
+/*
+ * `fnv1a64` 与它的两个常数已于 2026-12-05 迁到 `com.spacetraveler.math.Fnv1aHash`：
+ * 它被 6 个领域包共用，留在 `universe` 会让其余包反向依赖本包（ADR-0025 环回潮）。
  */
-internal fun fnv1a64(text: String): Long {
-    var hash = FNV_OFFSET_BASIS
-    text.forEach { char ->
-        hash = hash xor char.code.toLong()
-        hash *= FNV_PRIME
-    }
-    return hash
-}
 
-/** FNV-1a 的 64 位初始值（固定常数）。 */
-private const val FNV_OFFSET_BASIS = -0x340d631b7bdddcdbL
-
-/** FNV-1a 的 64 位乘数（固定常数）。 */
-private const val FNV_PRIME = 0x100000001b3L

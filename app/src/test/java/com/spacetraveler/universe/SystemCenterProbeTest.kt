@@ -1,5 +1,8 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.PlanetarySystemGenerator
+import com.spacetraveler.universe.SystemCenterKind
+import com.spacetraveler.universe.SystemCenterProbe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

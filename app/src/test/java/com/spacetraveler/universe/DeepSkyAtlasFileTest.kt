@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DeepSkyAtlasFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull

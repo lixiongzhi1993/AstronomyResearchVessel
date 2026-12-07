@@ -4,12 +4,12 @@ import com.pico.spatial.core.ecs.Entity
 import com.spacetraveler.math.FlightQuat
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.ModelComponent
-import com.spacetraveler.universe.ORBIT_RING_GROUP_COUNT
+import com.spacetraveler.universe.adapter.ORBIT_RING_GROUP_COUNT
 import com.spacetraveler.surface.gpu.PlanetSurfaceRecipe
 import com.spacetraveler.surface.adapter.PlanetSurfaceShaderSurface
 import com.pico.spatial.core.ecs.PortalWorldComponent
-import com.spacetraveler.universe.SkyBackdropCover
-import com.spacetraveler.universe.SkyDome
+import com.spacetraveler.universe.adapter.SkyBackdropCover
+import com.spacetraveler.universe.adapter.SkyDome
 import com.spacetraveler.star.adapter.StarLayerEntities
 import com.spacetraveler.star.StarLayerLayout
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
@@ -118,6 +118,20 @@ internal class SkyRig(
         get() = worldState.starHalos
         set(value) {
             worldState.starHalos = value
+        }
+
+    /**
+     * 程序化星点层（世界级）。
+     *
+     * 程序化档的星点原来只烘在天图贴图里，2048 宽的纹素在舷窗里约 4–5 屏幕像素，
+     * 一颗"1 纹素亮"的星被放成 9 px 的软方块（负责人反馈"像素太低、有方格"）。
+     * 这一层用几何四边形画同一批星，角尺寸恒为 1–3 屏幕像素，与贴图分辨率无关。
+     * `null` = 当前剖面不需要它（母星系 / 虚空 / 疾驰档），或还没建出来。
+     */
+    var proceduralStarPoints: Entity?
+        get() = worldState.proceduralStarPoints
+        set(value) {
+            worldState.proceduralStarPoints = value
         }
 
     /**
@@ -316,6 +330,15 @@ internal class SharedUniverseWorld(
     var starPoints: Entity? = null
     var starHalos: Entity? = null
     var deepSky: Entity? = null
+
+    /**
+     * **程序化星点层**（世界级一份；程序化档用，见 `createProceduralStarPointMesh`）。
+     *
+     * 与 [starPoints] 的区别只是"星从哪来"：HYG 星表 vs 该星系自己的程序化星点
+     * （同一份种子、同一张银道权重表）。两者由剖面**互斥**使用
+     * （`SkyProfile.usesStarCatalog` / `usesProceduralBackdrop`），不会同框。
+     */
+    var proceduralStarPoints: Entity? = null
 
     /**
      * 轻量档星点实体（4.0 等上限，[WorldContentTier.LIGHT] 用）。

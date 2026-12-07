@@ -1,6 +1,6 @@
 package com.spacetraveler.starmap
 
-import com.spacetraveler.universe.fnv1a64
+import com.spacetraveler.math.fnv1a64
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max

@@ -1,8 +1,9 @@
 package com.spacetraveler.galaxy
 
+import com.spacetraveler.universe.adapter.displayBrightness
+import kotlin.math.abs
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * **回归锁**：天图在银道面中心（`b = 0°`）不能出现一条横贯的窄暗槽。

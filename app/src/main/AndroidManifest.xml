@@ -8,10 +8,27 @@
          电量不需要任何权限（ACTION_BATTERY_CHANGED 是只读的系统广播）。 -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- 网页引擎与网络磁盘（SMB / WebDAV）都要联网。普通权限，安装即授予。
+         只加 INTERNET，不加 `usesCleartextTraffic` 全局放行：内网 NAS 常是 http，
+         但放行范围要用 networkSecurityConfig 精确控制（见 res/xml/network_security_config.xml）。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- SDK 6.2 起空间网格和平面检测的运行时权限。只写在清单里不够，
          进场景前还要向用户要一次授权（官方《升级 SDK》6.1.9 → 6.2.8）。
          6.1 没有这条，所以旧模拟器不授权也能读到网格。 -->
     <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
+    <!-- 第一人称手挂件要读手部 26 关节（官方《手部追踪》）。同样只写清单不够：
+         还需要 Full Space，并在运行时向用户要一次授权（`avatar/adapter/HandPoseSource`）。
+         拿不到就降级到手柄腕位姿；手柄也没有时手挂件不画，不影响走动。 -->
+    <uses-permission android:name="com.picovr.permission.HAND_TRACKING" />
+
+    <!-- 「流媒体播放」页要列出本机视频（`MediaStore.Video`）。
+         MediaStore 只对自己写入的媒体免权限；列出别的来源（下载 / adb push / 相册）必须持有读媒体权限，
+         否则查询**不报错但返回 0 行**。13 起是分类型的 READ_MEDIA_VIDEO，12 及以下只有粗粒度的那条。
+         运行时请求见 `browser/adapter/MediaPermission`。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
 
     <application
         android:name=".platform.SpatialApplication"
@@ -23,7 +40,9 @@
         android:roundIcon="@mipmap/ic_spatial_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.SpatialApp"
-        tools:targetApi="31">
+        tools:targetApi="31"
+        tools:ignore="UnusedAttribute"
+        android:usesCleartextTraffic="true">
 
         <activity
             android:name=".platform.LaunchActivity"

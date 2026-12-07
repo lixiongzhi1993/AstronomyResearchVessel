@@ -26,17 +26,50 @@ import kotlin.math.asin
 object AngularSize {
 
     /**
+     * 角半径（弧度）的唯一算法：`asin(ratio)`。
+     *
+     * 这是本文件所有重载的**唯一实现**。`universe` / `surface` / `celestial` / `lighting`
+     * 的角径量（日盘、impostor、地表画距、深度压缩）都从这里出发，
+     * 不允许再出现第二份 `asin(r/d)` 或 `atan(r/d)`（审查 R12：曾有 5 份并行实现）。
+     *
+     * @param ratio 半径 / 距离（无量纲）
+     * @return 角半径（弧度，`0..π/2`）；非有限或 ≤ 0 时返回 0
+     */
+    fun radiansOfRatio(ratio: Double): Double {
+        if (!ratio.isFinite() || ratio <= 0.0) return 0.0
+        return asin(ratio.coerceAtMost(1.0))
+    }
+
+    /**
+     * 角半径（弧度）：`asin(radius / distance)`。
+     *
+     * @param distance 观察者到球心（与 [radius] 同单位，必须 > 0）
+     * @param radius 球半径（必须 > 0）
+     * @return 角半径（弧度，`0..π/2`）；任一入参非有限或非正时返回 0
+     */
+    fun radiansOf(distance: Double, radius: Double): Double {
+        if (!(radius > 0.0) || !radius.isFinite()) return 0.0
+        if (!(distance > 0.0) || !distance.isFinite()) return 0.0
+        return radiansOfRatio(radius / distance)
+    }
+
+    /**
+     * 角半径（度）：[radiansOfRatio] 的角度版本，供只吃度的渲染端口使用。
+     *
+     * @param ratio 半径 / 距离（无量纲）
+     * @return 角半径（度，`0..90`）
+     */
+    fun degreesOfRatio(ratio: Double): Double = Math.toDegrees(radiansOfRatio(ratio))
+
+    /**
      * 中心距 [distanceAu] 处的半径 [radiusAu] 天体对应的角半径。
      *
      * @param distanceAu 观察者到天体中心的距离（AU，与 [radiusAu] 同单位）
      * @param radiusAu 天体半径（AU）
      * @return 角半径（度，0..90）
      */
-    fun degreesOf(distanceAu: Double, radiusAu: Double): Double {
-        if (!(radiusAu > 0.0) || !(distanceAu > 0.0) || !distanceAu.isFinite()) return 0.0
-        val ratio = (radiusAu / distanceAu).coerceIn(0.0, 1.0)
-        return Math.toDegrees(asin(ratio))
-    }
+    fun degreesOf(distanceAu: Double, radiusAu: Double): Double =
+        Math.toDegrees(radiansOf(distanceAu, radiusAu))
 
     /**
      * 以**双精度偏移**给出角半径：`offsetAu = 天体中心 − 观察者`（AU）。

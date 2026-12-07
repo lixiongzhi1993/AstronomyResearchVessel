@@ -44,6 +44,7 @@ const dom = {
   lightValue: document.getElementById('light-value'),
   backgroundColor: document.getElementById('background-color'),
   envToggle: document.getElementById('env-toggle'),
+  refractionRoom: document.getElementById('refraction-room'),
   resetAppearance: document.getElementById('reset-appearance'),
   lightReadout: document.getElementById('light-readout'),
   dropMask: document.getElementById('drop-mask'),
@@ -81,13 +82,22 @@ const state = {
   center: new THREE.Vector3(),
   /** 环境反射（IBL）是否开启；金属材质需要它才看得见反射 */
   environment: APPEARANCE_DEFAULTS.environment,
+  /** 折射检验室：透明 / 折射材质需要背后有内容才看得出弯折 */
+  refractionRoom: false,
 };
 
 // ---------------------------------------------------------------------------
 // three.js 场景
 // ---------------------------------------------------------------------------
 
-const renderer = new THREE.WebGLRenderer({ canvas: dom.canvas, antialias: true });
+// `preserveDrawingBuffer` 是为了截图取证：默认 false 时，浏览器在合成后会清空 drawing buffer，
+// `snapshot()` 里的 `drawImage(canvas)` 会读到一张空白图（2026-12-06 实测：拿到纯白）。
+// 代价是一点显存与带宽，查看器不在乎。
+const renderer = new THREE.WebGLRenderer({
+  canvas: dom.canvas,
+  antialias: true,
+  preserveDrawingBuffer: true,
+});
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -448,7 +458,14 @@ function updateStats(label) {
 function fitView() {
   const maxDim = Math.max(state.size.x, state.size.y, state.size.z) || 1;
   const fovRadians = (camera.fov * Math.PI) / 180;
-  const distance = (maxDim / 2 / Math.tan(fovRadians / 2)) * 1.9;
+  // 透明/透射材质要更近：薄壳水晶在小画幅里只剩一圈轮廓，看不出切面与折射。
+  // 1.9 是给不透明件的"整台设备完整入画"，1.25 让透射件占满画面约 2/3。
+  const usesTransmission = state.meshes.some(({ original }) => {
+    const materials = Array.isArray(original) ? original : [original];
+    return materials.some((material) => material && material.transmission > 0);
+  });
+  const framing = usesTransmission ? 1.25 : 1.9;
+  const distance = (maxDim / 2 / Math.tan(fovRadians / 2)) * framing;
 
   camera.near = Math.max(maxDim / 5000, 0.0001);
   camera.far = maxDim * 500;
@@ -500,7 +517,100 @@ function applyLighting() {
 
 /** 背景取纯色；网格模式默认背景更暗，线框对比更清楚，但用户改了就以用户为准。 */
 function applyBackground() {
-  scene.background = new THREE.Color(dom.backgroundColor.value);
+  // 折射检验室开着时背景由房间盒子提供；再设纯色会从盒子外漏出来（缩放后能看见）。
+  scene.background = state.refractionRoom ? null : new THREE.Color(dom.backgroundColor.value);
+}
+
+/**
+ * 折射检验室的格子贴图：深色底 + 亮色网格线。
+ *
+ * 为什么要高频格子而不是一张好看的房间照片：`KHR_materials_transmission` 是**屏幕空间**的 ——
+ * 它只弯折"画面上已有的像素"。背景是低频渐变色时，折射前后采样到的是同一种颜色，
+ * 画出来跟普通半透明一模一样，肉眼无法区分"真折射"和"alpha 混合"。
+ * 格子提供高频参照：同一个切面内的格子被整体推开，相邻切面推开方向不同，
+ * 于是"透过水晶看到的房间"出现错位与拉伸 —— 这才是折射生效的判据。
+ */
+function createRefractionRoomTexture() {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#262e38';
+  ctx.fillRect(0, 0, size, size);
+
+  const cells = 8;
+  const step = size / cells;
+  // 交替格底色：让格子既有线也有面，折射时能看出"面被拉伸"而不只是"线错位"。
+  for (let row = 0; row < cells; row += 1) {
+    for (let column = 0; column < cells; column += 1) {
+      if ((row + column) % 2 === 0) {
+        ctx.fillStyle = '#333c48';
+        ctx.fillRect(column * step, row * step, step, step);
+      }
+    }
+  }
+  ctx.strokeStyle = '#b4cae6';
+  ctx.lineWidth = 5;
+  for (let index = 0; index <= cells; index += 1) {
+    const position = index * step;
+    ctx.beginPath();
+    ctx.moveTo(position, 0);
+    ctx.lineTo(position, size);
+    ctx.moveTo(0, position);
+    ctx.lineTo(size, position);
+    ctx.stroke();
+  }
+  // 一盏斜放的亮斑：给高光一个"可辨认的反射源"，也让折射后的亮斑不会撞到同一处。
+  const glow = ctx.createRadialGradient(size * 0.62, size * 0.3, size * 0.02, size * 0.62, size * 0.3, size * 0.42);
+  glow.addColorStop(0, 'rgba(255,252,240,0.95)');
+  glow.addColorStop(0.35, 'rgba(226,238,255,0.35)');
+  glow.addColorStop(1, 'rgba(226,238,255,0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, size, size);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  return texture;
+}
+
+/** 折射检验室：一个内翻的大盒子，把模型与相机一起包住。 */
+let refractionRoomMesh = null;
+
+/**
+ * 按当前模型尺寸重建房间盒子。
+ *
+ * 边长取包围球半径的 4 倍：相机默认在 2.6×半径处，盒子必须比相机更远，
+ * 否则相机会跑到盒子外面、房间消失。盒子用 `BackSide`，所以从里面看得到内壁。
+ */
+function updateRefractionRoom() {
+  if (!refractionRoomMesh) return;
+  const radius = Math.max(state.size.length() * 0.5, 0.4);
+  refractionRoomMesh.geometry.dispose();
+  refractionRoomMesh.geometry = new THREE.BoxGeometry(radius * 8, radius * 8, radius * 8);
+  refractionRoomMesh.position.copy(state.center);
+}
+
+/** 开关折射检验室；开启时把纯色背景让给房间内壁。 */
+function applyRefractionRoom() {
+  if (state.refractionRoom && !refractionRoomMesh) {
+    // MeshBasicMaterial：房间是"背景板"，不该被主光照亮或被环境反射影响，
+    // 否则 A/B 时光照一变、格子亮度也跟着变，判据就不稳了。
+    refractionRoomMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ map: createRefractionRoomTexture(), side: THREE.BackSide })
+    );
+    scene.add(refractionRoomMesh);
+  }
+  if (refractionRoomMesh) {
+    refractionRoomMesh.visible = state.refractionRoom;
+    if (state.refractionRoom) updateRefractionRoom();
+  }
+  dom.refractionRoom.classList.toggle('on', state.refractionRoom);
+  applyBackground();
 }
 
 /**
@@ -573,12 +683,27 @@ function finishLoad(label) {
   // 新模型的材质是新的：envMapIntensity 与环境贴图开关都要重新应用一次
   applyEnvironment();
   fitView();
+  // 新模型可能换了尺寸：折射检验室的盒子要重新包住它
+  if (state.refractionRoom) applyRefractionRoom();
   // 新模型换尺寸了：光照球半径要跟着变，光源默认位置也重新摆一次
   refreshLightGizmoScale();
   placeLightDefault();
   updateLightReadout();
   updateStats(label);
   setStatus(`已加载：${label}`);
+
+  // 透射材质（`KHR_materials_transmission`）必须背后有东西才看得出透明与折射：
+  // 纯色背景下它与普通半透明在画面上完全一样，很容易被误判成"材质没导进来"。
+  // 所以这里自动打开折射检验室 —— 这是工具的正确默认，用户随时可以关。
+  const usesTransmission = state.meshes.some(({ original }) => {
+    const materials = Array.isArray(original) ? original : [original];
+    return materials.some((material) => material && material.transmission > 0);
+  });
+  if (usesTransmission && !state.refractionRoom) {
+    state.refractionRoom = true;
+    applyRefractionRoom();
+    setStatus(`已加载：${label}（透射材质：已自动打开「折射检验室」，否则看不出折射）`);
+  }
 }
 
 /**
@@ -694,14 +819,26 @@ function bindEvents() {
     );
   });
 
+  dom.refractionRoom.addEventListener('click', () => {
+    state.refractionRoom = !state.refractionRoom;
+    applyRefractionRoom();
+    setStatus(
+      state.refractionRoom
+        ? '折射检验室已开：背后是格子房间，透明材质的弯折才看得出来'
+        : '折射检验室已关：纯色背景下的透明与折射在画面上无法区分'
+    );
+  });
+
   dom.resetAppearance.addEventListener('click', () => {
     dom.lightColor.value = APPEARANCE_DEFAULTS.lightColor;
     dom.lightIntensity.value = String(APPEARANCE_DEFAULTS.lightIntensity);
     dom.backgroundColor.value = APPEARANCE_DEFAULTS.background;
     state.environment = APPEARANCE_DEFAULTS.environment;
+    state.refractionRoom = false;
     applyLighting();
     applyBackground();
     applyEnvironment();
+    applyRefractionRoom();
     // 光方位也算「外观」：复位时一并回到默认右上前方
     placeLightDefault();
     updateLightReadout();
@@ -1310,6 +1447,34 @@ window.__modelViewer = {
   keyLight,
   ambientLight,
   lightRig,
+  // 供截图取证 / A/B：直接开关折射检验室，不必点按钮
+  setRefractionRoom: (enabled) => {
+    state.refractionRoom = Boolean(enabled);
+    applyRefractionRoom();
+  },
+  /**
+   * 直接把当前 WebGL 画面导成 dataURL（PNG）。
+   *
+   * **为什么不用浏览器截图**：查看器所在标签在后台时 `requestAnimationFrame` 被节流，
+   * 浏览器不会重新合成，`browser_take_screenshot` / `Page.captureScreenshot` 会拿到旧帧；
+   * 而 `readPixels` 已证明像素其实是新的（2026-12-06 实测：材质改成纯红、读像素得 (250,16,20)，
+   * 截图仍是原画面）。所以取证必须从 canvas 本身取。
+   *
+   * 必须**先渲染、再在同一段同步代码里读**：`preserveDrawingBuffer` 是 false，
+   * 一旦让出事件循环，buffer 就被清空。
+   *
+   * @param width 输出宽度（像素）；内部用 2D canvas 缩放，避免几 MB 的原始 PNG
+   */
+  snapshot: (width = 1200) => {
+    renderer.render(scene, camera);
+    const source = renderer.domElement;
+    const target = document.createElement('canvas');
+    target.width = width;
+    target.height = Math.max(1, Math.round((source.height * width) / source.width));
+    const context = target.getContext('2d');
+    context.drawImage(source, 0, 0, target.width, target.height);
+    return target.toDataURL('image/png');
+  },
   // 供生成脚本/控制台触发多视图导出（生成流程要用，不依赖人手点按钮）
   exportMultiviews,
 };

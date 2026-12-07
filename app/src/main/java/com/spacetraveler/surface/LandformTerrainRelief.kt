@@ -5,7 +5,7 @@ import com.spacetraveler.celestial.terrain.LandformRecipe
 import com.spacetraveler.celestial.terrain.TerrainLandformField
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.planet.SurfaceClimate
-import com.spacetraveler.universe.fnv1a64
+import com.spacetraveler.math.fnv1a64
 
 /**
  * 把一组**地貌成形器**接到既有地形途径上：`基础途径 + 地貌偏移`。

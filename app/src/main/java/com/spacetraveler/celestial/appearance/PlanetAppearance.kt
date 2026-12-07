@@ -48,6 +48,23 @@ enum class PlanetPreset(val commandName: String) {
     GAS_GIANT("gas-giant"),
     ICE_GIANT("ice-giant"),
     ICE("ice"),
+
+    /**
+     * 无大气岩质天体（**父项目扩展，2026-12-06**）：月球 / 水星 / 小行星的太空外观。
+     *
+     * 以前这几类和荒漠共用 `DESERT`，于是月球是一颗**沙色沙丘球**（`DESERT` 的沙原
+     * `rgb(186,132,74)` + 0.10 的云量），与真实看到的"灰高地 + 深月海 + 亮纹坑缘"差得远。
+     * 这一档只改三件事，不改任何地形公式：
+     *
+     * 1. **色板去饱和**：五段全是中性灰，靠**明度**而不是色相拉开对比
+     *    （月海 ~52 → 高地 ~176 → 坑缘亮纹 ~222，亮度极差 ≥ 150/255）；
+     * 2. **海平面 0**：没有液态水，低处读成"月海"而不是"浅水盆"；
+     * 3. **云量 0、大气强度 0**：无大气天体不许有任何一层雾（判据见
+     *    `docs/design/space-appearance-non-earth-bodies.md` §3.2 A1）。
+     *
+     * 预置名只用于命令行与文件名，不参与渲染分支；判定仍然只看 `kind` / 色板。
+     */
+    MOON("moon"),
     ;
 
     companion object {
@@ -272,6 +289,42 @@ data class PlanetAppearance(
                         color = srgb(255, 170, 120),
                         strength = 0.30,
                         rimPower = 4.2,
+                    ),
+                    light = light,
+                )
+
+                PlanetPreset.MOON -> PlanetAppearance(
+                    preset = preset,
+                    seed = seed,
+                    kind = SurfaceKind.ROCKY,
+                    // 注意 [SurfaceColorizer] 的陆地色带**从第 2 段起**（`lowestLandIndex = 2`）：
+                    // 海平面为 0 时第 0/1 段不可达，所以月海必须落在第 2 段，否则最暗的那一档
+                    // 一次都画不出来（会把月亮画成"两块看起来差不多的浅灰"）。
+                    // 第 0/1 段刻意与第 2 段同值：将来若有人改了海平面，也不会冒出意外的深蓝/深红。
+                    palette = listOf(
+                        srgb(58, 58, 62), // 月海（暗，不可达，与第 2 段同值）
+                        srgb(58, 58, 62), // 同上
+                        srgb(58, 58, 62), // 月海：月球正面最暗的大片
+                        srgb(148, 147, 141), // 高地：月球正面最亮的大片
+                        srgb(224, 222, 212), // 坑缘亮纹 / 峰顶
+                    ),
+                    // 没有液态水：低处读成月海，不是浅水盆（判据 A2 的"减法"前提）。
+                    seaLevel = 0.0,
+                    continentScale = 1.6,
+                    continentWarp = 1.05,
+                    // 月面起伏比荒漠陡：坑缘 / 断崖要靠高程切色才看得见。
+                    ridgeStrength = 0.55,
+                    bandFrequency = 0.0,
+                    bandTurbulence = 0.0,
+                    stormStrength = 0.0,
+                    // 无大气 ⇒ 没有云，也没有尘霾（否则会在盘缘糊出一圈"假大气"）。
+                    cloudCoverage = 0.0,
+                    cloudScale = 0.0,
+                    subsurface = 0.0,
+                    atmosphere = AtmosphereSpec(
+                        color = srgb(0, 0, 0),
+                        strength = 0.0,
+                        rimPower = 1.0,
                     ),
                     light = light,
                 )

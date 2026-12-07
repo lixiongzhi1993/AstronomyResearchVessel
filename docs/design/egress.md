@@ -1,4 +1,4 @@
-# 出舱：高度解耦 · 出舱口与光柱 · 传送门 · 回舱
+﻿# 出舱：高度解耦 · 出舱口与光柱 · 传送门 · 回舱
 
 - 状态：**方案已定（2026-11-24）；`P4-D6a`–`P4-D6d` 已实现并接线（地表 Stage 已上模拟器跑通一个来回）；
   `P4-D6e`–`P4-D6g`（形象 / 移动 / 上传契约）未开工**。实施拆项见
@@ -14,6 +14,31 @@
 - **实施卡点审查（2026-11-24）**：
   [`review/2026-11-24-landing-to-surface-blockers.md`](../review/2026-11-24-landing-to-surface-blockers.md)
   —— 天空与地表都只长在「窗 + Portal + 窗心视点」这一种形态上；动手前先跑 E1–E3 三项实测。
+
+---
+
+## 2026-12-06 现行形态（以此为准）
+
+> 用户 2026-12-06 要求**去掉直立矩形传送门**，退回地面圆形盖。下面 §2.3.2 / §3 / §4.1 的
+> 成对矩形门内容只作历史记录，**不要再按它们实现或排期**。
+
+| 环节 | 现行形态 | 判据 / 数值 |
+| --- | --- | --- |
+| 舱内出舱装置 | 地面平放的**圆形盖**（`EgressHatchRig`） | 外径 **1.20 m**、内盘 **0.95 m**、默认摆在玩家正前方 **1.2 m** 的地板上 |
+| 出舱触发 | 玩家站进内盘 → 视野中央 HUD 弹窗「**是否出舱登陆？**」 | 眼睛水平投影到盖心 ≤ **0.45 m** 显示、> **0.60 m** 隐藏（迟滞） |
+| 出舱确认 | 点「确认」→ 黑屏加载 → 切 `SurfaceStage`；点「取消」→ 本次不再询问 | 弹窗是跟随头部的 HUD 四边形：0.90 m、0.56 × 0.28 m；取消在走出 0.60 m 后重置 |
+| 回舱触发 | 走进**飞船尾部光束区** → 视野中央「**是否返回驾驶舱？**」 | 水平距离 ≤ **0.60 m** 显示、> **0.75 m** 隐藏；**刚出舱不武装**：必须先走出 0.75 m 一次，再走进来才会问（落在光束上不算"进入"） |
+| 回舱确认 | 点「确认」→ 黑屏加载 → 回舱内 Stage | 不再有"跨过门平面即回舱"的自动触发 |
+| 已停用 | 舱内 / 舱外的**直立矩形传送门** | 舱外门创建已关闭（`SurfaceWorldRig` 不再 `PortalDoorRig.load`），旧 `穿门` 路径停用 |
+| 已从物品清单删除 | `HudInventoryItem.PORTAL` 不存在了 | 圆盖是**固定装置**（不能召唤 / 收起 / 重新摆放），所以不该占 hud-4 一行；`HudInventoryDeployGate` 随之删除，舱门创建留在 `DEBUG_CABIN_DOOR = false` 之后 |
+
+这一版与 §0「人不动、世界动」仍然一致：站上圆盖只是**观察位**在房间地板上，确认后换的是
+Stage；回舱同理。差异在于**触发从"接触 / 跨平面"改成"显式确认"**。
+
+已知边界（2026-12-06 模拟器实测）：对齐是**一次性世界平移**（不插值，见
+[`avatar-and-locomotion.md`](avatar-and-locomotion.md) §2.3.3），一次最多 8 m。若这一跳整段
+跨过 0.60 m 触发带，逐帧判定只看当前帧距离 ⇒ 这一次**不会**弹窗。真机连续摇杆走几乎不会
+跨过；是否改成"扫掠判定"留给下一轮决定（改动会同时影响出舱盖判据）。
 
 ---
 
@@ -264,11 +289,67 @@
 
 ---
 
+### 2.3.2 舱外立式门框的净空校核（2026-11-30，P3；2026-12-01 补 2.00 m 档）
+
+成对矩形门方案要在出舱口前方立一块 `1.700 × 2.200 × 0.300 m` 的门框
+（`portal_frame_slim_v1.glb`）。**默认距离 2026-12-01 由 `1.20 m` 改为 `2.00 m`**
+（用户定案；理由与代价见 [`changes/2026-12-01-portal-door-distance-2m-and-traversal.md`](../changes/2026-12-01-portal-door-distance-2m-and-traversal.md)）。
+§2.3.1 的 `2.4283 m` **不能**直接用来判它：
+
+| 口径 | 采样形状 | 覆盖出舱口前方多远 | 能不能判门框 |
+| --- | --- | --- | --- |
+| `hatch_clearance.json` 的 `hatches` | XZ **圆**，半径 `0.7 m` | `z = 4.3 … 5.7` | ❌ 门宽 `1.7 m` 超出这个圆 |
+| 新增的 `door_frame` | **矩形** `(1.7 + 0.3) × (0.3 + 0.3) m`（四边各外扩 `0.15 m`） | 按档 `z = 5.0 + d ± 0.30` | ✅ |
+
+**做法**：`measure_hatch_clearance.py` 增加"门框足迹"一档，对多档距离
+分别取矩形内**船体（非起落架）**最低 Y，减三腿最低 Y。三腿最低 Y `= −0.2228 m` 就是地面平面，
+所以这个差值直接是"地面到门框上方船体"的高度，与门高 `2.200 m` 可比。
+足迹内**没有船体顶点**时记为"无遮挡"（门已伸出船体之外），不抛异常。
+
+| 距离 `d` | 最小净空 | 中口 | 左 / 右口 | 结论 |
+| --- | --- | --- | --- | --- |
+| `1.20 m`（旧默认档） | 2.6754 m | 2.6754 m | 2.8117 m | 通过 |
+| `1.60 m` | 2.6754 m | 2.6754 m | 3.3911 m | 通过 |
+| **`2.00 m`（当前默认档）** | **2.7777 m** | 2.7777 m | 3.0162 m | 通过 |
+| `2.40 m` | 2.8288 m | 2.8288 m | 3.0418 m | 通过 |
+
+**判据**：各档都 ≥ `2.200 + 0.05 = 2.25 m`。当前默认档实测 `2.7777 m` ⇒ **余量 `0.5277 m`**，
+P3 **通过**（这是纯几何离线量，档位按"文件级已验证"记）。
+
+两条派生事实：
+
+- 余量来自**中口**（`2.7777`），左右口反而更宽松（`3.02 / 3.04`）——
+  中口正上方那段机腹是整片门框足迹里最低的；这与圆口径里"中口最小"一致。
+- `1.20 → 2.00 → 2.40 m` 净空**单调变宽松**（`2.6754 → 2.7777 → 2.8288`），
+  说明机腹在中段之后持续上凹，**推远不会撞机腹**；`1.00 m` 那一档的 `4.3199 m` 是同一条曲线的近端。
+
+**模型放大后更宽松**：地表世界 `DISPLAY_SCALE = 1.25`，净空同比变成 `3.34 m`，判据只会更容易过。
+
+**不变式与纪律**：`0.00 m`（§2.3 的"不外移"）与这次的 `2.6754 m` 都是**必须写出来的实测数**，
+不能因为"反正通过了"就不记 —— 否则下次改模型（门变高 / 机腹下凹）时，没人知道余量原本有多大。
+改 `portal_frame_slim_v1.glb` 或改飞船模型后，**两个脚本都要重跑**
+（`measure_hatch_clearance.py` 一次产出圆口径与矩形口径）。
+
+**这次没覆盖的**：
+
+- 门框自身的**底边**与地形的关系（门底按设计贴地，`0.124 m` 门槛在门内）；
+  斜坡地形上是否局部穿地属于 P4 的摆放问题，不是净空问题。
+- 三根起落架展开过程中的**中间帧**：门框落位发生在飞船已停靠且起落架冻结之后，
+  中间帧不和门同时存在，不量。
+
+---
+
 ## 3. 舱内传送门（玩家可摆放）
 
 ### 3.1 形态
 
 负责人 2026-11-24：圆形、紫色窗口、白色 + 金色科技感纹路圆边框，中间紫色光晕表示出口。
+
+> ✅ **本节自 2026-12-06 起重新有效**：负责人要求去掉直立矩形传送门，退回地面圆形盖。
+> 现行实现是 `egress/EgressHatchRig.kt`（外径 1.20 m / 内盘 0.95 m 三层同心环，Unlit 常量色），
+> 触发方式**不是**"站进去就自动走"，而是"站进去 → 视野中央 HUD 弹窗 → 点确认"（见开头
+> 「2026-12-06 现行形态」）。§4 的成对矩形门与此前 `EgressPortalRig` / `PortalLook` 的实现
+> 均已停用；本文下方的圆形 / 平放 / 站立判定现在是**有效口径**。
 
 | 项 | 值 | 理由 |
 | --- | --- | --- |
@@ -276,12 +357,7 @@
 | 内盘（紫色）直径 | **0.95 m** | 玩家站进去要容得下，同时留出边框厚度 |
 | 厚度 | **≤ 0.03 m**，贴地**不凸起** | 0.03 m 以上会绊脚 / 穿模；这里不做碰撞，靠"视觉贴地" |
 | 材质 | 边框 PBR（白瓷 + 金线），内盘加法混合紫色 + 缓慢流动 | 内盘必须发光，否则在暗地表看不出来 |
-| 生成 | Tripo（负责人明确要求） | 见 [`model-generation`](../../.cursor/skills/model-generation/SKILL.md)；有机纹路手搓 USD 不划算 |
-
-> **现在实现的是什么（2026-11-24）**：Tripo 资产未接，先用**程序化三层同心环**占位，且三层**全部 Unlit 常量色**
-> —— 舱内只有一盏方向光，PBR 贴地圆环背光半圈全黑（机腹暗部 5–17/255 是同一个问题）。
-> 半径与颜色按上表数值；资产到位后只替换 `EgressPortalRig.create()` 里的网格与材质，**不改状态机接口**。
-> 口径与验证见 [`changes/2026-11-24-egress-portal-rig.md`](../changes/2026-11-24-egress-portal-rig.md) §2.1–2.2。
+| 生成 | 程序化三层同心环（Tripo 待接） | 现行实现见 `EgressHatchRig`；有机纹路手搓 USD 不划算 |
 
 ### 3.2 摆放（**已拍板：可摆放**）
 
@@ -316,7 +392,10 @@
 | `DOCKED`、人在门里，但落点太陡 / 无地形 | 正常发光，按下拒绝 | `BLOCKED_TERRAIN`（文案"这里站不住：换个位置降落"） |
 | `EGRESSING` / `ON_SURFACE` / `BOARDING` | 圆盘隐藏 | `UNAVAILABLE` |
 
-#### 3.4.1 已实现的数值（`PortalLooks.of`，纯函数）
+#### 3.4.1 已删除的数值（`PortalLooks.of`，曾为纯函数）
+
+> 该表随 `egress/PortalLook.kt` / `PortalLooksTest.kt` 一起删除（2026-12-02）。
+> 保留它只为对照旧截图；**现行可用性口径**见 §4.1 与 `portal/PairedPortalAvailability`。
 
 | 可用性 | 可见 | 边框强度 | 纹路强度 | 内盘强度 | 脉动 | 纹路色 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -354,15 +433,19 @@ interface EgressGate {
 
 ## 4. 状态机与 Stage 切换
 
+> ⚠️ **§4.1–§4.3 是成对矩形门时代的口径，2026-12-06 已停用**（门不再创建，`穿门` 分支不会触发）。
+> 现行触发见开头「2026-12-06 现行形态」：舱内 = 站上圆盖 + HUD 弹窗确认；回舱 = 尾部光束区 + HUD 弹窗确认。
+> 下面保留只为读懂旧日志（`STAGE-SWITCH[穿门]` / `AROUND` / 门框净开口）。
+
 ```
 IN_CABIN（舱内，已降落）
-   │  EgressAction.REQUEST_EGRESS（人在门里）
+   │  EgressAction.REQUEST_EGRESS（站在圆盖里 + HUD 弹窗点「确认」）
    ▼
 EGRESSING ── 0.8 s 遮罩（圆盘亮 + 视野下沉 + 渐暗）
-   │  closeStage() → 建地表世界 → openStage(Full)
+   │  closeStage() → 建地表世界 → openStage(Mixed)
    ▼
 ON_SURFACE（人在地表，形象加载，光柱亮）
-   │  EgressAction.REQUEST_RETURN（人在光柱落点 0.6 m 内）
+   │  EgressAction.REQUEST_RETURN（走进尾部光束区 ≤ 0.60 m + HUD 弹窗点「确认」）
    ▼
 BOARDING ── 0.8 s 遮罩
    │  closeStage() → openStage(Mixed)
@@ -378,8 +461,43 @@ IN_CABIN
 | 重复请求 | `EGRESSING` 里的第二次请求直接拒绝并回执 | 状态机只有一个写者 |
 | 失败降级 | 任一环节失败 ⇒ 回到 `IN_CABIN`，控制台与平板各给一句原因 | 没有失败状态（`core-experience.md` §0.2），但**必须有失败提示** |
 
-**Stage 形态**：舱内 `StageStyle.Mixed`（不变）；地表 **`StageStyle.Full`**（纯虚拟，房间不可见）。
+### 4.1 成对矩形门的"穿过"判据（2026-12-01，P6 地表那一半）
+
+旧的"回舱"只有一条判据：人在光柱落点 `0.6 m` 内（见 `EgressPlacement.isAtReturnPoint`）。
+成对门方案新增一条**并列**判据（U7 的"前者保留、后者新增"）：
+
+| 项 | 规定 |
+| --- | --- |
+| 几何判据 | 眼位相对门的**带符号正面偏移**由正变负（迎面走进去），且上一帧离平面 > `0.02 m`（消抖） |
+| 是否传送 | 跨越点（线性插值）落在**净开口矩形**内（横向 ≤ `0.595 m`、高度 ∈ `[0.124, 2.035] m`） |
+| 绕过门框 | 跨越点在净开口外 ⇒ 只换观察侧（`A2-1`），**不**切 Stage |
+| 反方向 | `BACK → FRONT` 不传送：视线方向是 `A2 → B2 → 外部`，人应当留在外部（R5） |
+| 两侧方向 | 舱外门 `B2 → A1` = 回舱；舱内门 `A1 → B2` = 出舱 |
+| 切换期间 | 保持**正面呈现**（不退回 `A2` 的透明态），避免"窗面先消失、地表露出来、再切走" |
+| 实现位置 | 纯函数 `portal/PortalTraversal`（JVM 可测）；`SurfaceWorldRig` 只负责采样与转发 |
+
+**为什么判定不用碰撞**：见 plan §0.4 —— 舱内人真走、舱外人不动（世界平移），
+两条路径都没有可靠碰撞体；只认"虚拟眼位跨过门平面"。
+
+**补充：传送不算"走过去"**（2026-12-05，[BUG-0284](../bugs/BUG-0284-avatar-travel-sweeps-player-back-into-cabin.md)）。
+舱外眼的位移来自世界平移，产品走路与调试传送走**同一个入口**（`SurfaceWorldRig.applyWorldShift`），
+两者的采样只差一个步长。判据不能按步长切（产品 `SETTLE` 一次也能平移几米），必须由调用方声明意图：
+`isTeleport = true` 的平移在**重摆门之后**作废穿门锚点，因此当帧一定不产出 `THROUGH`。
+走路（逐帧小位移）不变，`door walk` 的假设眼位也不变。
+
+> 2026-12-01 模拟器已验证：`穿门 THROUGH 横向=0.000m/限0.595m 高度=1.478m/限0.124..2.035m
+> 偏移 +1.000→−0.200m` ⇒ `STAGE-SWITCH[穿门]: 回舱开始` ⇒ `STAGE-OPEN[穿门 → 舱内]: 平台接受`；
+> 横偏 1.2 m 的同一动作判 `AROUND` 且不切 Stage。踩到的"眼贴平面抖动即传送"见
+> [BUG-0235](../bugs/BUG-0235-portal-traversal-no-hysteresis.md)。
+
+**Stage 形态**：舱内 `StageStyle.Mixed`（不变）；地表 **`StageStyle.Mixed`**（**产品值，不是调试值**）。
 `style` 不可动态改、一次只能开一个 Stage（ADR-0004）⇒ 必须 `closeStage()` 再 `openStage()`。
+
+> ❌ **2026-12-02 改口径：地表曾是 `Full`，已改为 `Mixed`**。
+> `Full` 下平台把透传层关掉（KB C82：房间完全消失、背景纯黑），于是舱外门正面 `B2`
+> 结构上不可能看见真实房间 —— 与 R4 / 视线通道 V3 直接冲突。改成 `Mixed` 后透传可用，
+> **代价**是真实房间会在"天穹 + 地形没盖住"的方向露出来（平视已验；抬头 / 低头 `未验证`）。
+> 决策与代价见 [`changes/2026-12-02-surface-stage-mixed-product-style.md`](../changes/2026-12-02-surface-stage-mixed-product-style.md)。
 
 > ✅ **2026-11-24 已实测（V1，`模拟器已验证`）**：`openStage(style = Full)` 返回 `Allowed`，
 > 房间完全消失（截图**上三分之一亮度 0.0**，同机 `Mixed` 为 126.7），程序化几何照常合成。
@@ -387,6 +505,42 @@ IN_CABIN
 > 地表画面必须由地表世界自己提供天空（天空穹顶 / 地平线以下全覆盖），不能指望平台给背景。
 >
 > 旧的担心（`Progressive` + 沉浸度 0 合成不了虚拟内容，KB C64）只针对 `Progressive`，不适用于 `Full`。
+>
+> 📌 **但产品不用 `Full`**（2026-12-02）：`Full` 同时关掉透传，`B2` 面看不到真实房间。
+> 上面这条实测的价值在于"平台能力边界"，不在"该选哪一个"。两种形态都**没有天空层**——
+> `Full` 的背景是纯黑、`Mixed` 的背景是**真实房间**——所以"地表画面必须自己提供天空"这条约束
+> 对现行形态**一字不改地成立**，而且更硬：盖不住的地方不是变黑，是透出玩家自己的墙。
+
+### 4.2 舱内门摆在哪（2026-12-02 改口径）
+
+| 项 | 规定 | 为什么 |
+| --- | --- | --- |
+| 默认距离 | 玩家正前方 `1.2 m`（`PairedPortalModel.CABIN_DOOR_DISTANCE_M`） | 抬手够得着、不挡动线；与旧圆盘默认位同量级 |
+| 落脚约束 | 门框**四个底角**都必须在地板内，外沿留 `0.05 m` | 门框是 `1.700 × 0.300 m` 的矩形，不是圆盘：用半径近似会让底角悬空 / 穿墙（[BUG-0241](../bugs/BUG-0241-cabin-door-footprint-borrowed-round-radius.md)） |
+| 夹取方式 | 沿"玩家正前方"这条射线求**可走距离**，取 `min(1.2, 可走距离)` | 夹点会让门跑到玩家身后、`frontFacingYaw` 随之掉头 180°（= 正面朝里），旧实现有这条路径 |
+| 放不下时 | 满足任一条件即 **不摆门**，日志给拒绝回执（`这块地板放不下门框 … 退到房间中间再试`）：① 可走距离 < `0.6 m`（贴脸 / 越界）；② 门中心落不进"地板内缩足迹后的矩形"（**侧墙**不够宽） | 不硬塞一扇贴脸的门，也不假装已经摆好。侧墙这一条单独必要：射线只约束"走的那条线"两端，门宽是**横向**的；而 R1 要求横向偏移恒 `0`，不许侧移让位 |
+| 朝向 | `PairedPortalModel.frontFacingYaw`（门 → 玩家），`A1` 正面朝玩家 | 写成"前向对齐"会把 `A1` / `B1` 互换（方案 §4.2） |
+| 横向偏移 | 恒 `0`（门中心就在玩家前向线上） | R1 配对要求横向 = 0：门一旦侧移，"配对成立"立刻不成立 |
+
+实现：`egress/PortalPlacement`（纯函数，JVM 单测 `PortalPlacementTest`）+ `portal/PairedPortalModel.footprintHalfExtents`。
+
+### 4.3 舱外门摆在哪（R8 边界）
+
+| 项 | 规定 | 为什么 |
+| --- | --- | --- |
+| 默认位 | 出舱点沿**船头方向**前方 `2.0 m`，`B2` 正面朝出舱点（`PairedPortalModel.exteriorDoorPose`） | 由 R1 配对强制；**它是玩家回舱的唯一通路**，不参与"能不能放这儿"的判定 |
+| 到出舱点距离 | `1.2 – 8.0 m` | 下限 = 平台护界内侧留一步、门框不与机身重叠；上限 = 更远玩家要"先走远再回头找门" |
+| 相对船头朝向 | `±60°` | 超过就摆到侧舷 / 船尾，与"舱外门在飞船正前方"冲突 |
+| 地形缺失 | 拒绝（还有块没流式到） | 采样不足时不许猜一个高度 |
+| 足迹高差 | ≤ `0.15 m`（中心 + 四角共五点） | 门框是刚体：跨度 `1.7 m` 上一头悬空 / 一头埋土超过 `15 cm` 就是浮空或插地 |
+| 水面 | 拒绝（`落点是水面 —— 门没有地基`） | **只约束玩家改位**：停机在海面时默认位的门本来就在海面上，而它必须存在（R1 / 回舱通路）。模拟器取证见 [收尾方案](../plans/2026-12-01-paired-portal-completion-plan.md) §19.4 |
+
+实现：`surface/SurfaceGatePlacement`（纯函数，JVM 单测 `SurfaceGatePlacementTest`）+ `SurfaceWorldRig.placeExteriorDoorAt`。
+拒绝时**门不动**、回执带原因；改位被记成"相对出舱点的距离 + 朝向"，世界平移后按同一参数重算。
+
+> **产品手势（U4）尚未接**：`placeExteriorDoorAt(距离, 朝向)` 已经是"操作意图 → 回执"的消费端，
+> 调试口令只是它的一个生产者。接手柄射线 / 平板滑杆 = 新增一个生产者 + 组合根一行，
+> **不改**边界函数，也不许让领域层反向依赖具体控件（`first-principles.mdc` §四）。
 
 ---
 
@@ -418,13 +572,36 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 > 这条也是本方案能成立的原因：如果坚持"先把玩家传送到光柱落点"，就得跟房间的真实地板、
 > 空间锚点、Stage 坐标漂移三件事同时较劲；改成"摆世界"，这三件事一个都不用碰。
 
+### 5.1 跨容器切换世界只能用**重绑**，不能用 reparent（2026-12-01 实测）
+
+地表世界有两处容器：舱内那扇门背后的 `PortalWorldComponent`，和出舱后的主场景。
+把实体从前者 `addEntity` 到后者**画不出来**：
+
+| 做法 | 结果 |
+| --- | --- |
+| `world.removeChild(e)` + `content.addEntity(e)` | 结构成功（`removeChild=true`、父节点 `RootEntity_View_*`），主场景 **0 px** |
+| 同上但资源先 `toGlobal()` | 仍然 **0 px** ⇒ 不是资源作用域问题 |
+| 同一套 `toGlobal()` 资源**新建** `ModelEntity` 挂主场景 | ✅ 出图（14 343 px，与窗内 14 147 px 差 1.4%） |
+| 反向：主场景 → `world.addChild(e)` | ✅ 出图（差 ≤ 2%） |
+
+⇒ **产品口径**：出舱 / 回舱时走 `SurfaceWorldPromotion` 的**重绑**路径 ——
+资源（`MeshResource` / `TextureResource` / `Material`）`toGlobal()` 常驻一份，
+实体按目标容器重建（复制变换、可见性、父子分组）。**禁止**把窗内世界的子实体直接
+`addEntity` 到主场景。
+
+显存含义：不需要"地形瓦片池 / 天球 / 云 / 飞船各来一份"，只多一份**实体对象**；
+但瓦片池的 `MeshResource` 是否已 `toGlobal()` **尚未核实**（本轮探针只覆盖纯色方块）。
+
+证据与探针：`app/src/main/java/com/spacetraveler/debug/probe/scene/PortalWorldPromotionProbe.kt`、
+计划 §P2 结论、[`../../knowledge-base/pico-emulator/06-api-surface.md`](../../knowledge-base/pico-emulator/06-api-surface.md) §7.2.2。
+
 ---
 
 ## 6. 边界条件（每条都要有代码分支）
 
 | 场景 | 处理 |
 | --- | --- |
-| 落点在水面 / 气巨**流体层顶（10 bar）** / 恒星光球（平坦伪高度场） | 站得住与否按 `contactHeightM` 判（与降落判定同一口径，`landing-and-terrain.md` §5.2.6）。**气巨 / 冰巨已于 2026-11-30 放开**（`P2-B10`，口径 = 站在光谱海面上）：舱内每帧由 `publishGasGiantSeaHandover` 判 `T2 已接管 + 已停靠 + 眼高 ≤ 50 m`（`GAS_SEA_EGRESS_MAX_ALTITUDE_M`），满足才写 `SurfaceHandover`；任一条不成立**置空**（不保留上一帧，否则爬回 45 km 仍可出舱）。半径同源取流体层顶（10 bar）、高度场用 `TerrainHeightField.flat`，地表 Stage 侧 `GasGiantSeaFloor` 换成光谱海色板。**恒星**仍走旧的"T3 已接管"闸 ⇒ 现在实际出不去舱（`BLOCKED_TERRAIN`），口径待拍板 |
+| 落点在水面 / 气巨**流体层顶（10 bar）** / 恒星光球（平坦伪高度场） | 站得住与否按 `contactHeightM` 判（与降落判定同一口径，`landing-and-terrain.md` §5.2.6）。**气巨 / 冰巨已于 2026-11-30 放开**（`P2-B10`，口径 = 站在光谱海面上）：舱内每帧由 `publishGasGiantSeaHandover` 判 `T2 已接管 + 已停靠 + 眼高 ≤ 50 m`（`GAS_SEA_EGRESS_MAX_ALTITUDE_M`），满足才写 `SurfaceHandover`；任一条不成立**置空**（不保留上一帧，否则爬回 45 km 仍可出舱）。半径同源取流体层顶（10 bar）、高度场用 `TerrainHeightField.flat`，地表 Stage 侧 `GasGiantSeaFloor` 换成光谱海色板。**恒星**仍走旧的"T3 已接管"闸 ⇒ 现在实际出不去舱（`BLOCKED_TERRAIN`），口径待拍板。（**⚠️ 2026-11-30 登陆许可**：主分支 `LandingPermission.enabled` 只含类地行星 ⇒ **气巨 / 冰巨在本分支不接管近域、降落返回 `BODY_NOT_PERMITTED`**；本行描述的是 lab 分支的机制，产品开放状态以 [`glossary.md`](../glossary.md) §15「登陆许可」与 [`labs/celestial-lab-branch-spec.md`](../labs/celestial-lab-branch-spec.md) 为准） |
 | 落点坡度 > 35° 或不可站立 | **拒绝出舱** + 文案"这里站不住：换个位置降落"，`EgressAvailability.BLOCKED_TERRAIN` |
 | 出舱口局部净空 < 2.2 m | 按 §2.3 外移落点（不拒绝）；当前模型 2.4283 m ⇒ 不外移 |
 | 玩家在过渡期移动了 1 m | 忽略输入；切换完成后以**新的** HMD 位置重算一次世界偏移 |
@@ -447,12 +624,19 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 | `egress/EgressScenePolicy.kt` | 场景内容白名单：舱内永不画飞船、出舱后才见整机、单机一根光柱 | ✅ 已实现（JVM 单测） |
 | `landing/ShipLandingGear.kt` | 三个接地点 + 净空 + 足迹半径的**单一数值来源** | ✅ 已实现（数值来自 §1.4） |
 | `landing/LandingFootprint.kt` | 足迹半径改为由 `ShipLandingGear` 现算；旧 3.333 m / 14.40 倍整条删除 | ✅ 已改 |
-| `egress/adapter/EgressPortalRig.kt` | 圆盘实体、材质、脉动动画 | ✅ 已实现并**已接线**（`PortholeEditorHost.ensureEgressPortal` / `advanceEgressPortal`，模拟器 `PORTAL: 已摆放` / `可用性=READY_TO_EGRESS`）；Tripo 资产未接，先用程序化三层环占位 |
+| `egress/adapter/EgressHatchRig.kt` | **地面圆形出舱盖**（2026-12-06 恢复）：外径 1.20 m 三层同心环 + 内盘紫光，贴地铺在默认位 | ✅ 已实现并已上机（`HATCH: 圆盖已建 离人=1.20m`） |
+| `egress/EgressPrompt.kt` | **HUD 确认弹窗状态机（纯函数）**：进入 / 离开半径迟滞、取消重置、EGRESS / BOARD 两种文案与按钮 | ✅ 已实现（JVM 单测 `EgressPromptTest`） |
+| `egress/EgressPromptRasterizer.kt` | 弹窗光栅化（512×256 ARGB）：标题 / 副标题 / 左取消右确认按钮 | ✅ 已实现（JVM 单测） |
+| `egress/adapter/EgressPromptRig.kt` | **头随 HUD 四边形**（0.90 m、0.56×0.28 m），`tick()` 跟头、`lastPose` 供射线命中 | ✅ 已实现并已上机（`HUD_PROMPT: 显示 kind=EGRESS/BOARD`） |
+| ~~`portal/PairedPortalModel.kt` · `portal/PairedPortalPairing.kt`~~（以下四行 **2026-12-06 停用**） | 门位姿推导 + **R1 配对关系**（有符号距离 / 横向 / 落点侧，纯函数） | ⏸ 停用：产品不再建门；代码保留供将来需要时复用 |
+| ~~`portal/PairedPortalAvailability.kt`~~ | 舱内门 = `舱内 Stage && 已停靠`；舱外门 = `地表 Stage && 已停靠` | ⏸ 停用（门不建，门控无消费者） |
+| ~~`portal/PortalTraversal.kt` · `PortalTraversalGate.kt`~~ | 穿门判据（净开口矩形；基准采样 = **锚点**）+ 穿行锁 `IDLE→PENDING→COMMITTED` | ⏸ 停用（`SurfaceWorldRig` 不再创建舱外门，`穿门` 分支不触发） |
+| ~~`portal/PortalLoadingCurtain.kt` · `portal/adapter/PortalDoorRig.kt`~~ | 紫色光幕 + 门框 / 窗面 / 遮罩实体 | ⏸ 停用（`PortalDoorRig.load` 不再调用） |
 | `egress/adapter/SurfaceShipRig.kt` | 整机加载、`LandingGear_Deploy`、接地摆放、三根光柱、三圈出舱口光环 | ✅ 已实现并**已接线、已上机**（模拟器：`飞船整机已加载 骨架根=1 动画=[LandingGear_Cycle, LandingGear_Deploy, LandingGear_Retract] 光柱=3 光环=3`） |
 | `egress/LightPillar.kt` | 光柱跨度（长度 / 中心 Y / 两端世界高度）纯函数 | ✅ 已实现（JVM 单测 `LightPillarTest`） |
 | `egress/SurfaceHandover.kt` · `egress/EgressHandoverLatch.kt` | 舱内 → 地表世界的参数交接（纯数据 / 进程级单写者） | ✅ 已实现（JVM 单测 `SurfaceHandoverTest`） |
 | `content/EgressStageTransition.kt` | `closeStage()` → `openStage(style)` 的进程级执行者（重试 3 次 × 250 ms、防重入） | ✅ 已实现并已上机（`STAGE-OPEN[出舱 → 地表]` / `[调试指令 → 舱内]`） |
-| `content/SurfaceStage.kt` · `surface/adapter/SurfaceWorldRig.kt` | 地表 Stage 组合根与地表世界装配（地形 / 天球 / 云 / 飞船 / 光柱 / 加载遮罩 / 分层显隐） | ✅ 已实现并已上机（`SURFACE-STAGE` / `SURFACE-WORLD` 日志逐段可读） |
+| `content/SurfaceStage.kt` · `content/SurfaceWorldRig.kt` | 地表 Stage 组合根与地表世界装配（地形 / 天球 / 云 / 飞船 / 光柱 / 加载遮罩 / 分层显隐） | ✅ 已实现并已上机（`SURFACE-STAGE` / `SURFACE-WORLD` 日志逐段可读） |
 | 组合根（`content/`） | 选实现、接线，一处开关；Stage 切换与世界平移 | ✅ 已接线（`P4-D6d`）；回舱 / 重启后**保留停靠态**（`FlightSave` v3 的 `docked`，见 [`changes/2026-11-24-docked-state-restore.md`](../changes/2026-11-24-docked-state-restore.md)） |
 
 > **接地点为什么不在 `HatchAnchor.kt`**：`LandingFootprint` 已存在且降落判定必须复用同一份数值；
@@ -460,7 +644,8 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 > 所以接地点放在 `landing/ShipLandingGear`，出舱侧只读不复制。
 
 **依赖方向**：`egress` 域不 import `com.pico.spatial.*`；所有 SDK 类型留在 `egress/adapter/`。
-删掉 `egress/adapter/` 的两个文件，其余模块仍能编译（`modular-decoupling.mdc` 的验金石）。
+删掉 `egress/adapter/SurfaceShipRig.kt` 与 `portal/adapter/`（`CabinPortalRig` / `PortalDoorRig`），
+其余模块仍能编译（`modular-decoupling.mdc` 的验金石）。
 
 ---
 
@@ -469,8 +654,8 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 | 判据 | 手段 | 档位目标 |
 | --- | --- | --- |
 | 站立判定 / 落点 / 外移 / 世界偏移 | JVM 纯函数用例（✓ 已写：`EgressPlacementTest` 17 例、`EgressPhaseTest` 14 例、`EgressScenePolicyTest` 8 例、`ShipLandingPoseTest` 5 例、`ShipLandingGearTest` 7 例，全部通过） | JVM 已验证 |
-| 地表 `Full` Stage 能画出纯虚拟画面 | `--ez com.spacetraveler.extra.OPEN_SURFACE_STAGE true` 启动 → `shot.py --burst` + 分区亮度 / 逐色计数（✓ 2026-11-24：上 1/3 亮度 0.0、地面绿 386 k 采样点，KB C82） | 模拟器已验证 |
-| 出舱阶段流转 + 回执 | `egress` / `board` 调试口令，日志逐行可读（✓ 2026-11-24：`STAGE-OPEN[出舱 → 地表] style=Full` → `SURFACE-WORLD: 飞船已落地` → `board` → `STAGE-OPEN[调试指令 → 舱内] style=Mixed`） | 模拟器已验证 |
+| 地表 Stage 能画出纯虚拟画面 | `shot.py --burst` + 分区亮度 / 逐色计数（✓ 2026-11-24 用 `Full` 验过平台能力：上 1/3 亮度 0.0、地面绿 386 k 采样点，KB C82；✓ 2026-12-02 产品形态 `Mixed`：`STAGE-OPEN[出舱 → 地表]: 平台接受（style=Mixed, …)`，整帧非全黑、地形与天空有层次） | 模拟器已验证 |
+| 出舱阶段流转 + 回执 | `egress` / `board` 调试口令，日志逐行可读（✓ 2026-11-24：`STAGE-OPEN[出舱 → 地表] style=Full` → `SURFACE-WORLD: 飞船已落地` → `board` → `STAGE-OPEN[调试指令 → 舱内] style=Mixed`；✓ 2026-12-02 同一链路已是 `style=Mixed`） | 模拟器已验证 |
 | 出舱后抬头看见机腹与光柱 | 人眼 + 截图（✓ 2026-11-24：分区亮度 上 1/3 `(6.7,8.3,10.1)` 机腹 / 下 1/3 `(109.1,96.7,84.3)` 地形 ⇒ 人确实站在舱口正下方；同日晚太阳平行光入地表后，机腹仍 `10.5/255`（朝下、太阳在上，属**缺环境光**而非缺方向光），见 §2.3 与 [`changes/2026-11-24-surface-sunlight.md`](../changes/2026-11-24-surface-sunlight.md)。**环境光已补**：整船均值 `(14.9,17.2,21.8)` 带天空色。**机腹单独掩码已测**（2026-11-24 晚，`tools/emulator/ship_belly_stats.py`，机腹 998 319 px）：平台默认 `(9.3,11.5,13.9)` 亮度 `11.21` → 指数 7 `(9.7,14.7,22.5)` 亮度 `14.17`（`+26%`，蓝 `+8.6` / 红 `+0.4`），指数 8 → `27.51`；见 [`changes/2026-11-24-surface-ambient-light.md`](../changes/2026-11-24-surface-ambient-light.md) §2.6；**下半球归属已分离**（同报告 §2.7）：`bounce 0 / 0.22 / 0.5 / 0.9` → 机腹 `1.56 / 14.17 / 29.00 / 46.79`，穹顶 `+0.22%`、地形逐像素不变，色相仍是天空色；**产品份额已定 `0.40`**（[改值报告](../changes/2026-11-24-ground-bounce-default.md)：机腹 `24.12`、整船 `26.59`、穹顶 `+0.08/255`）；**下半球已改用地形反照率着色**（[报告](../changes/2026-11-24-ground-albedo-bounce.md)：贴图下半球 `(147,134,117)` 暖沙、机腹 `(23.5,24.5,23.7)`、亮度 `24.26`、蓝/红 `2.12 → 1.01`、穹顶 `210.18`）） | 模拟器已验证（构图 / 受光面 / 机腹单独像素 / 半球归属 / 份额定值 / 反照率色相）/ 未验证（机腹色相属观感）/ 未验证（真机） |
 | 起落架动画真的动过、且播完停住 | `logcat` 打动画名 / 时长 / 冻结时刻 + 冻结后 1.5 s A/B 截图逐像素差（✓ 2026-11-24：`起落架展开播放 anim=LandingGear_Deploy 时长=2.00s` → `起落架展开已冻结在末帧 t=1.98s / 总长=2.00s（不再循环）`；冻结后两次截图逐像素平均差 **0.000**、`surface world ship off` 对照证明船体占画面 **40.5%**；BUG-0188） | 模拟器已验证 |
 | 飞船放大后的占画面比例 | 同机位 A/B（旧 1.0× vs 新 1.25×）：地形起始行 1408 → **1312**（船体多遮 96 px，≈4.3% 画面高），`origin y = 0.2786 m = 0.222845 × 1.25` | 模拟器已验证（构图）/ 未验证（观感） |
@@ -484,7 +669,7 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 
 | # | 待验 | 为什么必须先验 | 失败时怎么办 |
 | --- | --- | --- | --- |
-| **V1** | 模拟器能否 `openStage(style = Full)` 并画出虚拟内容 | 出舱没有 `Full` 就不成立（`Mixed` 会露出真实房间） | **✅ 已验（2026-11-24，`模拟器已验证`，KB C82）**：`Allowed` + 房间消失 + 程序化几何合成。注意 `Full` 无天空层，背景纯黑 |
+| **V1** | 模拟器能否 `openStage(style = Full)` 并画出虚拟内容 | 出舱没有 `Full` 就不成立（`Mixed` 会露出真实房间） | **✅ 已验（2026-11-24，`模拟器已验证`，KB C82）**：`Allowed` + 房间消失 + 程序化几何合成。注意 `Full` 无天空层，背景纯黑。**2026-12-02 口径变更**：产品形态改为 `Mixed`（`Full` 关透传 ⇒ `B2` 面看不见真实房间，违反 R4）；`Mixed` 下"露真实房间"的代价见 [报告](../changes/2026-12-02-surface-stage-mixed-product-style.md)，抬头 / 低头 `未验证` |
 | **V2** | `starship_v1_rigged.glb` 在模拟器里加载 + `playAnimation(Deploy)` 真的动 | README 只核对了签名，**从未播过** | 退回"静态放下姿态"（用 Deploy 末帧烘焙一份静态几何），动画留真机。**现状：✅ 已加载并播出（`飞船整机已加载 动画=[LandingGear_Cycle, LandingGear_Deploy, LandingGear_Retract]`、`起落架展开播放 anim=LandingGear_Deploy 时长=2.00s`）；"有没有一帧帧动"仍未量（缺 `AnimationEvents.Completed` 与末帧姿态对比）** |
 | **V3** | 9 joint（含 `neutral_bone`）的 skin 运行时是否接受 | 不接受则整机不能播 | 删 `neutral_bone` 重导 |
 | **V4** | 起落架接地点 / 净空 / 三个出舱口锚点 | 落点与外移全依赖它 | **接地点 / 净空 / 足迹已量（文件级已验证，§1.4）；蓝圈视觉校准未做（§2.1）** |
@@ -504,6 +689,9 @@ surfaceWorld.setTranslation(deltaXZ)         // 平移世界根，不动人
 - ❌ 把"出舱 = 传送玩家坐标"写回来（那是被本方案取代的旧做法）
 - ❌ 在舱内画飞船外形或光柱（舱内是真实房间）
 - ❌ 三个光柱全亮（单机只亮中间那根）
+- ❌ 把地表 Stage 退回 `StageStyle.Full`（`Full` 关透传 ⇒ `B2` 面看不见真实房间，R4 不成立）
+- ❌ 用紫幕（R10）盖住门的背面（背面按 R4 是"透过去看自己这侧的世界"）
+- ❌ 把"超时"实现成时间驱动的加载表达（就绪必须是**事件**，超时只是兜底）
 - ❌ 让传送门存裸 Stage 坐标（必须空间锚点 + 局部偏移）
 - ❌ 在过渡期接受第二次出舱请求（状态机只有一个写者）
 - ❌ 把"站进门里自动出舱"当成已定交互（交互尚未设计，只留接口）

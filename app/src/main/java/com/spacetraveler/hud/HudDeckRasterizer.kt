@@ -3,68 +3,58 @@ package com.spacetraveler.hud
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
-import java.util.Locale
+import com.spacetraveler.pointer.PointerCursorBitmap
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * 把 [HudPanelContent] 画成一张 **640 × 288** 的位图（CPU 侧，不碰任何 SDK 类型）。
+ * 把 [HudPanelContent] 画成一张 **640 × 512** 的位图（CPU 侧，不碰任何 SDK 类型）。
  *
- * ## 与旧 [HudPanelRasterizer] 的分工
+ * ## 一张贴图，四种页
  *
- * | | 旧单面板 | 本类 |
- * | --- | --- | --- |
- * | 贴图 | 640×576（5 行 + 滑块 + 行星区） | 640×288（标题 + 最多 4 行） |
- * | 用途 | 2026-11-03 之前的单块面板 | 四面板时代的每一块 |
- *
- * 旧的仍保留给"收起态图标"与滑块的实现参考，四面板不再调用它的 `render`。
+ * 2026-12-03 起四屏的内容形态完全不同（见 [HudPage]）：hud-1 是文字 + 航线点阵、
+ * hud-2 是图形页、hud-3 是两行读数、hud-4 是物品清单。
+ * 分派只在这里的 `when (page)` 一处 —— 每加一种页面 = 加一个 `draw*` 函数，
+ * 不在别处散落 `if (slot == ...)`。
  *
  * ## 为什么仍然是"黑底 + 加法混合"
  *
  * 设计稿要求无背景发光；而**几乎全透明的贴图 `TextureResource.create` 会报
  * `INVALID_CONTENT`**（KB C30）。加法混合下黑色 ⇔ 透明，所以 alpha 恒 255、亮度写进 RGB。
  *
- * ## 为什么还要画中央那颗球
- *
- * 球是"整组面板旋转"的把手（用户 2026-11-03 拍板：取消滑块，改成握持球在隐形圆轨上拖）。
- * 它是一个**朝向眼睛的四边形**贴一张径向渐变图，而不是真球体网格：
- * 2.2° 的角尺寸下两者肉眼无法区分，而四边形可复用 [HudPanelEntity] 的创建 / 上传链路，
- * 少一套实体、少一份渲染资源。命中判定本来就是按"视线与球心方向的夹角"算的，
- * 与它用球体还是四边形无关。
- *
  * ## 线程
  *
- * 只在**渲染线程**调用：产出的位图会被立刻注册成 GPU 贴图（调用方负责回收）。
- *
- * @param typeface 字体（一次选定、长期复用）
+ * 只在渲染线程或 `hud-texture-upload` 后台线程调用：产出的位图会被立刻注册成 GPU 贴图
+ * （调用方负责回收）。所有 `render*` 都是 `@Synchronized`：它们复用同一组可变 `Paint`
+ * （字号 / 颜色每行重设），没有这把锁，主线程顺手重画一次就会让后台正在画的那一张串味。
  */
 class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.chooseTypeface()) {
 
-    /*
-     * 线程约定：三个 `render*` 方法都是 `@Synchronized`。
-     * 它们复用了同一组可变 `Paint`（字号 / 颜色每行重设），而 HUD 贴图的上传已改为
-     * 在后台线程光栅化（冷启动首帧 5 s 的主因）。没有这把锁，主线程顺手重画一次
-     * 就会让后台正在画的那一张出现字号 / 颜色串味（画面表现为某行文字错色）。
-     * 三个方法共用一把锁：代价是序列化，但同一时刻本来也只有一张要画。
-     */
-
-    /** 主文字画笔；颜色每行按亮度重设。 */
+    /** 主文字画笔；颜色 / 字号每次绘制前重设。 */
     private val textPaint =
         Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             typeface = this@HudDeckRasterizer.typeface
             color = HudPanelSpec.PRIMARY_COLOR_ARGB
         }
 
-    /** 装饰线（左侧竖条、标题分隔线）；只用亮度，不带 alpha。 */
-    private val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    /** 线条 / 描边画笔（分隔线、航线虚线、轨道圈、按钮框）。 */
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+
+    /** 实心图形画笔（点、飞船标志、天体）。 */
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     /**
      * 画一块面板。
      *
      * @param content 该槽位的内容
-     * @return 640 × 288 的位图（**调用方负责 `recycle()`**）
+     * @return 640 × 512 的位图（**调用方负责 `recycle()`**）
      */
     @Synchronized
     fun render(content: HudPanelContent): Bitmap {
@@ -76,141 +66,624 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
             )
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.BLACK)
-
-        val baseColor = if (content.isAlert) HudPanelSpec.ALERT_COLOR_ARGB else HudPanelSpec.PRIMARY_COLOR_ARGB
-        val contentRightPx = HudDeckSpec.PANEL_TEXTURE_WIDTH_PX - HudDeckLayout.PANEL_RIGHT_PADDING_PX
-
-        // 竖条**不画在贴图里**：它是面板滑进滑出的"门框"，必须留在原地不动。
-        // 画进贴图就会跟着面板一起平移，看起来只是面板上的一道装饰杠（2026-11-04 改）。
-        // 竖线由 `hud/adapter/HudSolidQuadEntity` 那个独立实体负责，见 `HudDeckPortal`。
-
-        // 标题
-        textPaint.textSize = TITLE_TEXT_PX
-        textPaint.color = colorAt(1f, baseColor)
-        canvas.drawText(
-            fitText(content.title, contentRightPx - HudDeckLayout.CONTENT_LEFT_PX, TITLE_TEXT_PX),
-            HudDeckLayout.CONTENT_LEFT_PX,
-            HudDeckLayout.TITLE_BASELINE_PX,
-            textPaint,
-        )
-
-        // 标题下分隔线：由标题宽度决定，不横贯整块（横贯会像"一条表格线"）
-        rulePaint.color = colorAt(0.35f, baseColor)
-        canvas.drawRect(
-            HudDeckLayout.CONTENT_LEFT_PX,
-            HudDeckLayout.RULE_Y_PX,
-            contentRightPx,
-            HudDeckLayout.RULE_Y_PX + 1f,
-            rulePaint,
-        )
-
-        content.lines.take(HudDeckLayout.MAX_LINE_COUNT).forEachIndexed { index, line ->
-            val top = HudDeckLayout.ROWS_TOP_PX + index * HudDeckLayout.ROW_HEIGHT_PX
-            textPaint.textSize = LABEL_TEXT_PX
-            textPaint.color = colorAt(HudPanelSpec.LABEL_BRIGHTNESS, baseColor)
-            canvas.drawText(line.label, HudDeckLayout.CONTENT_LEFT_PX, top + VALUE_TEXT_PX, textPaint)
-
-            val valueLeft = HudDeckLayout.CONTENT_LEFT_PX + HudDeckLayout.LABEL_COLUMN_PX
-            val marker = if (line.locked) "● " else ""
-            textPaint.textSize = VALUE_TEXT_PX
-            textPaint.color = colorAt(1f, baseColor)
-            canvas.drawText(
-                fitText(marker + line.value, contentRightPx - valueLeft, VALUE_TEXT_PX),
-                valueLeft,
-                top + VALUE_TEXT_PX,
-                textPaint,
-            )
-
-            line.note?.let { note ->
-                textPaint.textSize = NOTE_TEXT_PX
-                textPaint.color = colorAt(HudPanelSpec.NOTE_BRIGHTNESS, baseColor)
-                canvas.drawText(
-                    fitText(note, contentRightPx - valueLeft, NOTE_TEXT_PX),
-                    valueLeft,
-                    top + VALUE_TEXT_PX + NOTE_LINE_GAP_PX,
-                    textPaint,
-                )
-            }
+        drawHeader(canvas, content.page.title)
+        // 分派只有这一处：新增页面类型 = 新增一个 draw 函数
+        when (val page = content.page) {
+            is HudLocationPage -> drawLocationPage(canvas, page)
+            is HudFlightPage -> drawFlightPage(canvas, page)
+            is HudInventoryPage -> drawInventoryPage(canvas, page)
+            is HudCelestialPage -> drawCelestialPage(canvas, page)
         }
         return bitmap
     }
 
+    // ---- 公共装饰 ---------------------------------------------------------
+
     /**
-     * 画中央那颗球的贴图（径向渐变：中心亮、边缘黑）。
+     * 标题 + 标题下分隔线。
      *
-     * 因为叠加在加法混合上，边缘为黑就等价于"边缘透明"，
-     * 不需要也不允许真的用 alpha（见类注释的 `INVALID_CONTENT` 坑）。
+     * 分隔线**不横贯整块**（横贯会像"一条表格线"），只在标题宽度内画。
      *
-     * @return 128 × 128 的位图（**调用方负责 `recycle()`**）
+     * @param canvas 画布
+     * @param title 标题
      */
-    @Synchronized
-    fun renderHubBall(): Bitmap {
-        val sizePx = HUB_TEXTURE_PX
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.BLACK)
-        val centerX = sizePx / 2f
-        val centerY = sizePx / 2f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        paint.shader =
-            RadialGradient(
-                centerX,
-                centerY,
-                sizePx / 2f,
-                intArrayOf(
-                    colorAt(1f),
-                    colorAt(0.85f),
-                    colorAt(0.25f),
-                    Color.BLACK,
-                    Color.BLACK,
-                ),
-                floatArrayOf(0f, 0.34f, 0.46f, 0.52f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        canvas.drawCircle(centerX, centerY, sizePx / 2f, paint)
-        return bitmap
+    private fun drawHeader(canvas: Canvas, title: String) {
+        val baseColor = HudPanelSpec.PRIMARY_COLOR_ARGB
+        textPaint.textSize = TITLE_TEXT_PX
+        textPaint.color = scaled(baseColor, 1f)
+        canvas.drawText(
+            fitText(title, CONTENT_RIGHT_PX - HudDeckLayout.CONTENT_LEFT_PX, TITLE_TEXT_PX),
+            HudDeckLayout.CONTENT_LEFT_PX,
+            HudDeckLayout.TITLE_BASELINE_PX,
+            textPaint,
+        )
+        linePaint.color = scaled(baseColor, 0.35f)
+        linePaint.strokeWidth = 1f
+        linePaint.pathEffect = null
+        canvas.drawLine(
+            HudDeckLayout.CONTENT_LEFT_PX,
+            HudDeckLayout.RULE_Y_PX,
+            CONTENT_RIGHT_PX,
+            HudDeckLayout.RULE_Y_PX,
+            linePaint,
+        )
+    }
+
+    // ---- hud-1：位置 / 目标 / 航线链 ---------------------------------------
+
+    /**
+     * hud-1 整页。
+     *
+     * 行序与用户需求原文一一对应（0 起）：位置链 / 位置坐标 / 目标链 / 目标坐标 /
+     * 航线三行 / 航点信息。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     */
+    private fun drawLocationPage(canvas: Canvas, page: HudLocationPage) {
+        val primary = HudPanelSpec.PRIMARY_COLOR_ARGB
+        drawLabeledRow(canvas, 0, "位置", page.currentChain, primary)
+        drawLabeledRow(canvas, 1, "坐标", page.currentCoordinates, scaled(primary, 0.78f))
+        val targetColor =
+            if (page.targetEmphasis == HudEmphasis.LOCKED) {
+                HudPanelSpec.LOCKED_COLOR_ARGB
+            } else {
+                primary
+            }
+        drawLabeledRow(canvas, 2, page.targetState, page.targetChain, targetColor)
+        drawLabeledRow(canvas, 3, "坐标", page.targetCoordinates, scaled(targetColor, 0.78f))
+
+        page.route?.let { route -> drawRouteChain(canvas, route) }
+        page.waypointInfo?.let { info ->
+            drawLabeledRow(canvas, 7, "航点", info, HudPanelSpec.LOCKED_COLOR_ARGB)
+        }
     }
 
     /**
-     * 画**指向光标**的贴图：中心实心点 + 一圈细环。
+     * 画"标签 + 主读数"一行。
      *
-     * ## 为什么是"点 + 环"而不是只一个点
-     *
-     * 光标的背景可能是亮面板，也可能是一颗星。只有实心点时，落在亮处会"糊进去"看不出来；
-     * 只有环时，落在暗处中心会显得空。环 + 点两件一起，任何背景上都认得出"这是落点"。
-     *
-     * 加法混合 ⇒ 黑色即透明（见 [renderHubBall] 的同一条理由），alpha 恒 255。
-     *
-     * @return [CURSOR_TEXTURE_PX] 见方的位图（**调用方负责 `recycle()`**）
+     * @param canvas 画布
+     * @param rowIndex 行号（0 起）
+     * @param label 左侧标签
+     * @param value 主读数
+     * @param valueColor 主读数颜色（已按语义选好）
      */
-    @Synchronized
-    fun renderPointerDot(): Bitmap {
-        val sizePx = CURSOR_TEXTURE_PX
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.BLACK)
-        val center = sizePx / 2f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun drawLabeledRow(
+        canvas: Canvas,
+        rowIndex: Int,
+        label: String,
+        value: String,
+        valueColor: Int,
+    ) {
+        val top = HudDeckLayout.rowTopPx(rowIndex)
+        textPaint.textSize = LABEL_TEXT_PX
+        textPaint.color = scaled(HudPanelSpec.PRIMARY_COLOR_ARGB, HudPanelSpec.LABEL_BRIGHTNESS)
+        canvas.drawText(label, HudDeckLayout.CONTENT_LEFT_PX, top + ROW_BASELINE_PX, textPaint)
+        val valueLeft = HudDeckLayout.CONTENT_LEFT_PX + HudDeckLayout.LABEL_COLUMN_PX
+        textPaint.textSize = ROW_TEXT_PX
+        textPaint.color = valueColor
+        canvas.drawText(
+            fitText(value, CONTENT_RIGHT_PX - valueLeft, ROW_TEXT_PX),
+            valueLeft,
+            top + ROW_BASELINE_PX,
+            textPaint,
+        )
+    }
 
-        // 外环：细、亮，负责"在任何背景上都看得见"
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = sizePx * CURSOR_RING_STROKE_RATIO
-        paint.color = colorAt(0.85f)
-        canvas.drawCircle(center, center, sizePx * CURSOR_RING_RADIUS_RATIO, paint)
+    /**
+     * 画航线链（第 5–7 行的蛇形点阵）。
+     *
+     * 连线用虚线、每格用不同图元：飞船标志 / 空心圆环 / 实心绿点 / 暗淡灰点。
+     * 图元种类是 [HudRouteStopKind]（数据），这里只负责"怎么画"，不判任何状态。
+     *
+     * @param canvas 画布
+     * @param route 航线链
+     */
+    private fun drawRouteChain(canvas: Canvas, route: HudRouteChain) {
+        val points =
+            route.stops.mapIndexedNotNull { index, _ -> HudRouteChainLayout.pointOf(index) }
+        if (points.isEmpty()) return
+        val primary = HudPanelSpec.PRIMARY_COLOR_ARGB
 
-        // 中心点：径向渐变收边，避免在暗背景上变成一个硬邦邦的方块
-        paint.style = Paint.Style.FILL
-        paint.shader =
+        // 相邻格位之间的虚线：先画线再画点，点会盖住线头，看起来是"串起来"的
+        linePaint.strokeWidth = 2f
+        linePaint.pathEffect = DashPathEffect(floatArrayOf(DASH_ON_PX, DASH_OFF_PX), 0f)
+        linePaint.color = scaled(primary, 0.55f)
+        points.zipWithNext { from, to ->
+            canvas.drawLine(
+                from.u * TEXTURE_WIDTH_PX,
+                from.v * TEXTURE_HEIGHT_PX,
+                to.u * TEXTURE_WIDTH_PX,
+                to.v * TEXTURE_HEIGHT_PX,
+                linePaint,
+            )
+        }
+        linePaint.pathEffect = null
+
+        points.forEachIndexed { index, point ->
+            val stop = route.stops.getOrNull(index) ?: return@forEachIndexed
+            val x = point.u * TEXTURE_WIDTH_PX
+            val y = point.v * TEXTURE_HEIGHT_PX
+            when (stop.kind) {
+                HudRouteStopKind.SHIP -> drawShipMarker(canvas, x, y, primary)
+                HudRouteStopKind.NEXT -> {
+                    linePaint.strokeWidth = 3f
+                    linePaint.color = HudPanelSpec.LOCKED_COLOR_ARGB
+                    canvas.drawCircle(x, y, ROUTE_STOP_RADIUS_PX, linePaint)
+                }
+                HudRouteStopKind.AHEAD -> {
+                    fillPaint.color = HudPanelSpec.LOCKED_COLOR_ARGB
+                    canvas.drawCircle(x, y, ROUTE_STOP_RADIUS_PX, fillPaint)
+                }
+                HudRouteStopKind.PASSED -> {
+                    fillPaint.color = HudPanelSpec.VISITED_COLOR_ARGB
+                    canvas.drawCircle(x, y, ROUTE_STOP_RADIUS_PX, fillPaint)
+                }
+            }
+        }
+    }
+
+    /**
+     * 飞船标志：实心三角 + 短尾（与三维星图上的标志同构，缩到 20 px 以内）。
+     *
+     * @param canvas 画布
+     * @param x 中心 x（像素）
+     * @param y 中心 y（像素）
+     * @param color 颜色
+     */
+    private fun drawShipMarker(canvas: Canvas, x: Float, y: Float, color: Int) {
+        val half = ROUTE_STOP_RADIUS_PX
+        val path =
+            Path().apply {
+                moveTo(x + half, y)
+                lineTo(x - half * 0.6f, y - half * 0.8f)
+                lineTo(x - half * 0.15f, y)
+                lineTo(x - half * 0.6f, y + half * 0.8f)
+                close()
+            }
+        fillPaint.color = color
+        canvas.drawPath(path, fillPaint)
+    }
+
+    // ---- hud-3：载具状态 ---------------------------------------------------
+
+    /**
+     * hud-3：第一行速度、第二行距目标、**最后一行（第 8 行）驾驶模式**，其余留空。
+     *
+     * 驾驶模式的颜色是这一页唯一的语义色：自动驾驶绿、手动黄（用户 2026-12-04 补充需求 2）。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     */
+    private fun drawFlightPage(canvas: Canvas, page: HudFlightPage) {
+        val primary = HudPanelSpec.PRIMARY_COLOR_ARGB
+        drawLabeledRow(canvas, 0, "速度", "${page.vehicleLabel} · ${page.speedText}", primary)
+        drawLabeledRow(canvas, 1, "距目标", page.distanceText, scaled(primary, 0.85f))
+        val modeColor = if (page.drivingMode.isAutopilot) HudPanelSpec.LOCKED_COLOR_ARGB else primary
+        drawLabeledRow(canvas, HUD_FLIGHT_MODE_ROW, "驾驶", page.drivingMode.label, modeColor)
+    }
+
+    // ---- hud-4：物品清单 ---------------------------------------------------
+
+    /**
+     * hud-4：每行一件物品的按钮，已放出的行转绿并在右侧写状态。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     */
+    private fun drawInventoryPage(canvas: Canvas, page: HudInventoryPage) {
+        val primary = HudPanelSpec.PRIMARY_COLOR_ARGB
+        page.entries.forEachIndexed { index, entry ->
+            val rect = HudInventoryLayout.rowRect(index)
+            if (rect.u1 < rect.u0) return@forEachIndexed
+            val color = if (entry.deployed) HudPanelSpec.LOCKED_COLOR_ARGB else primary
+            val left = rect.u0 * TEXTURE_WIDTH_PX + HudDeckLayout.CONTENT_LEFT_PX * 0.5f
+            val right = rect.u1 * TEXTURE_WIDTH_PX - HudDeckLayout.PANEL_RIGHT_PADDING_PX * 0.5f
+            val top = rect.v0 * TEXTURE_HEIGHT_PX + BUTTON_INSET_PX
+            val bottom = rect.v1 * TEXTURE_HEIGHT_PX - BUTTON_INSET_PX
+            linePaint.strokeWidth = 2f
+            linePaint.color = scaled(color, if (entry.deployed) 0.95f else 0.45f)
+            canvas.drawRoundRect(RectF(left, top, right, bottom), BUTTON_CORNER_PX, BUTTON_CORNER_PX, linePaint)
+
+            textPaint.textSize = ROW_TEXT_PX
+            textPaint.color = scaled(color, 1f)
+            canvas.drawText(
+                fitText(entry.label, right - left - BUTTON_PADDING_PX * 2f, ROW_TEXT_PX),
+                left + BUTTON_PADDING_PX,
+                (top + bottom) / 2f + ROW_TEXT_PX * 0.36f,
+                textPaint,
+            )
+            textPaint.textSize = NOTE_TEXT_PX
+            textPaint.color = scaled(color, HudPanelSpec.NOTE_BRIGHTNESS)
+            val stateText = if (entry.deployed) "已放出" else "已收起"
+            val stateWidth = textPaint.measureText(stateText)
+            canvas.drawText(
+                stateText,
+                right - BUTTON_PADDING_PX - stateWidth,
+                (top + bottom) / 2f + NOTE_TEXT_PX * 0.36f,
+                textPaint,
+            )
+        }
+        textPaint.textSize = NOTE_TEXT_PX
+        textPaint.color = scaled(primary, HudPanelSpec.NOTE_BRIGHTNESS)
+        canvas.drawText(
+            "语境：${page.contextLabel} · 点按召唤 / 再点收起",
+            HudDeckLayout.CONTENT_LEFT_PX,
+            HudDeckLayout.rowTopPx(HudInventoryLayout.MAX_ROWS) + ROW_BASELINE_PX,
+            textPaint,
+        )
+    }
+
+    // ---- hud-2：天文结构 ---------------------------------------------------
+
+    /**
+     * hud-2：按档位分派（星系团文字 / 星系示意 / 行星系轨道图 / 天体球面）。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     */
+    private fun drawCelestialPage(canvas: Canvas, page: HudCelestialPage) {
+        val primary = HudPanelSpec.PRIMARY_COLOR_ARGB
+        if (page.use3dModel) {
+            drawCelestial3dChrome(canvas, page, primary)
+            return
+        }
+        when (page.mode) {
+            HudCelestialMode.CLUSTER -> drawClusterText(canvas, page, primary)
+            HudCelestialMode.GALAXY -> drawGalaxy(canvas, page, primary)
+            HudCelestialMode.SYSTEM -> drawSystemDiagram(canvas, page, primary)
+            HudCelestialMode.BODY -> drawBodySphere(canvas, page, primary)
+        }
+    }
+
+    /**
+     * hud-2 混合显示的文字层：中间让给真实 3D 模型，只画名称 / 读数 / 按钮。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     * @param primary 主色
+     */
+    private fun drawCelestial3dChrome(canvas: Canvas, page: HudCelestialPage, primary: Int) {
+        when (page.mode) {
+            HudCelestialMode.CLUSTER -> drawCenteredName(canvas, page.name, primary, NAME_BASELINE_PX)
+            HudCelestialMode.SYSTEM -> {
+                drawCenteredName(canvas, page.name, primary, NAME_BASELINE_PX)
+                if (page.showLockButton) drawLockButton(canvas, page, primary)
+            }
+            HudCelestialMode.GALAXY, HudCelestialMode.BODY ->
+                drawCenteredName(canvas, page.name, primary, TEXTURE_HEIGHT_PX - NAME_BOTTOM_MARGIN_PX)
+        }
+        drawInfoLinesAtBottom(canvas, page, primary)
+    }
+
+    /**
+     * 星系团页：纯文字资料（自动按像素宽度折行）。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     * @param primary 主色
+     */
+    private fun drawClusterText(canvas: Canvas, page: HudCelestialPage, primary: Int) {
+        drawCenteredName(canvas, page.name, primary, NAME_BASELINE_PX)
+        textPaint.textSize = ROW_TEXT_PX
+        textPaint.color = scaled(primary, 0.9f)
+        val wrapped = wrapText(page.lines, CONTENT_RIGHT_PX - HudDeckLayout.CONTENT_LEFT_PX, ROW_TEXT_PX)
+        wrapped.take(HudDeckLayout.MAX_LINE_COUNT).forEachIndexed { index, line ->
+            canvas.drawText(
+                line,
+                HudDeckLayout.CONTENT_LEFT_PX,
+                HudDeckLayout.rowsTopPxForText() + index * INFO_LINE_GAP_PX,
+                textPaint,
+            )
+        }
+    }
+
+    /**
+     * 星系页：旋臂 / 棒 / 椭圆 / 不规则示意图 + 名称。
+     *
+     * 示意图是**画法**，不是模拟数据（真实形态来自 `GalacticSkyLayout.morphologyOfGalaxy`，
+     * 由组合根映射成 [HudGalaxyVisual]）。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     * @param primary 主色
+     */
+    private fun drawGalaxy(canvas: Canvas, page: HudCelestialPage, primary: Int) {
+        val centerX = TEXTURE_WIDTH_PX * 0.5f
+        val centerY = TEXTURE_HEIGHT_PX * 0.56f
+        val maxRadiusPx = TEXTURE_HEIGHT_PX * 0.30f
+        fillPaint.shader =
             RadialGradient(
-                center,
-                center,
-                sizePx * CURSOR_DOT_RADIUS_RATIO,
-                intArrayOf(colorAt(1f), colorAt(0.9f), Color.BLACK),
-                floatArrayOf(0f, 0.55f, 1f),
+                centerX,
+                centerY,
+                maxRadiusPx * 0.42f,
+                intArrayOf(scaled(primary, 1f), scaled(primary, 0.35f), Color.BLACK),
+                floatArrayOf(0f, 0.45f, 1f),
                 Shader.TileMode.CLAMP,
             )
-        canvas.drawCircle(center, center, sizePx * CURSOR_DOT_RADIUS_RATIO, paint)
-        return bitmap
+        canvas.drawCircle(centerX, centerY, maxRadiusPx * 0.30f, fillPaint)
+        fillPaint.shader = null
+
+        linePaint.strokeWidth = 3f
+        when (page.visual.galaxy) {
+            HudGalaxyVisual.IRREGULAR -> {
+                // 不规则：两团偏心亮斑
+                fillPaint.color = scaled(primary, 0.28f)
+                canvas.drawCircle(centerX - maxRadiusPx * 0.35f, centerY, maxRadiusPx * 0.34f, fillPaint)
+                canvas.drawCircle(centerX + maxRadiusPx * 0.30f, centerY + 12f, maxRadiusPx * 0.22f, fillPaint)
+            }
+            HudGalaxyVisual.ELLIPTICAL -> {
+                // 椭圆：同心椭圆，越外越暗
+                for (step in 0 until ELLIPSE_RING_COUNT) {
+                    val t = (step + 1f) / ELLIPSE_RING_COUNT
+                    linePaint.color = scaled(primary, 0.55f * (1f - t) + 0.08f)
+                    val radius = maxRadiusPx * t
+                    canvas.drawOval(
+                        RectF(centerX - radius, centerY - radius * 0.62f, centerX + radius, centerY + radius * 0.62f),
+                        linePaint,
+                    )
+                }
+            }
+            HudGalaxyVisual.SPIRAL, HudGalaxyVisual.BARRED_SPIRAL -> {
+                drawSpiralArms(canvas, page, primary, centerX, centerY, maxRadiusPx)
+                if (page.visual.galaxy == HudGalaxyVisual.BARRED_SPIRAL) {
+                    linePaint.color = scaled(primary, 0.85f)
+                    canvas.drawLine(
+                        centerX - maxRadiusPx * 0.36f,
+                        centerY,
+                        centerX + maxRadiusPx * 0.36f,
+                        centerY,
+                        linePaint,
+                    )
+                }
+            }
+            HudGalaxyVisual.NONE -> Unit
+        }
+        drawCenteredName(canvas, page.name, primary, TEXTURE_HEIGHT_PX - NAME_BOTTOM_MARGIN_PX)
+        drawInfoLinesAtBottom(canvas, page, primary)
+    }
+
+    /**
+     * 旋臂：两条（或四条）对数螺旋折线。
+     *
+     * @param canvas 画布
+     * @param page 页面（用 `seed` 决定起始相位，同一天体每次画出来一样）
+     * @param primary 主色
+     * @param centerX 圆心 x（像素）
+     * @param centerY 圆心 y（像素）
+     * @param maxRadiusPx 最大半径（像素）
+     */
+    private fun drawSpiralArms(
+        canvas: Canvas,
+        page: HudCelestialPage,
+        primary: Int,
+        centerX: Float,
+        centerY: Float,
+        maxRadiusPx: Float,
+    ) {
+        val armCount = 2
+        val phaseOffset = (page.visual.seed % 360L) / 360f * (Math.PI * 2).toFloat()
+        linePaint.strokeWidth = 4f
+        for (arm in 0 until armCount) {
+            val path = Path()
+            val phase = phaseOffset + arm * Math.PI.toFloat()
+            for (step in 0..SPIRAL_STEPS) {
+                val t = step.toFloat() / SPIRAL_STEPS
+                val radius = maxRadiusPx * t
+                val angle = phase + t * SPIRAL_TURNS * Math.PI.toFloat() * 2f
+                val x = centerX + cos(angle) * radius
+                val y = centerY + sin(angle) * radius * SPIRAL_SQUASH
+                if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            linePaint.color = scaled(primary, 0.45f)
+            canvas.drawPath(path, linePaint)
+        }
+    }
+
+    /**
+     * 行星系轨道图：中心天体 + 轨道圈 + 天体点 + 选中环 + 锁定按钮。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     * @param primary 主色
+     */
+    private fun drawSystemDiagram(canvas: Canvas, page: HudCelestialPage, primary: Int) {
+        val centerX = HudSystemDiagramLayout.CENTER_U * TEXTURE_WIDTH_PX
+        val centerY = HudSystemDiagramLayout.CENTER_V * TEXTURE_HEIGHT_PX
+        // 中心天体
+        fillPaint.color = scaled(primary, 0.95f)
+        canvas.drawCircle(centerX, centerY, CENTER_STAR_RADIUS_PX, fillPaint)
+
+        val bodyPoints = page.bodies.map { HudSystemDiagramLayout.pointOf(it) }
+        // 轨道圈：每个天体一条
+        linePaint.strokeWidth = 1.5f
+        page.bodies.forEach { body ->
+            val radiusU =
+                HudSystemDiagramLayout.MIN_RADIUS_U +
+                    (HudSystemDiagramLayout.MAX_RADIUS_U - HudSystemDiagramLayout.MIN_RADIUS_U) *
+                    body.orbitFraction.coerceIn(0f, 1f)
+            val radiusPx = radiusU * TEXTURE_WIDTH_PX
+            linePaint.color = scaled(primary, ORBIT_BRIGHTNESS)
+            canvas.drawCircle(centerX, centerY, radiusPx, linePaint)
+        }
+
+        // 天体点
+        page.bodies.forEachIndexed { index, body ->
+            val point = bodyPoints.getOrNull(index) ?: return@forEachIndexed
+            val x = point.u * TEXTURE_WIDTH_PX
+            val y = point.v * TEXTURE_HEIGHT_PX
+            fillPaint.color = body.tintArgb
+            canvas.drawCircle(x, y, BODY_DOT_RADIUS_PX, fillPaint)
+            // 选中 / 锁定环
+            val ringColor =
+                when {
+                    index == page.lockedIndex -> HudPanelSpec.LOCKED_COLOR_ARGB
+                    index == page.selectedIndex -> HudPanelSpec.PRIMARY_COLOR_ARGB
+                    else -> null
+                }
+            if (ringColor != null) {
+                linePaint.strokeWidth = 2.5f
+                linePaint.color = ringColor
+                canvas.drawCircle(
+                    x,
+                    y,
+                    HudSystemDiagramLayout.SELECT_RING_U * TEXTURE_WIDTH_PX,
+                    linePaint,
+                )
+                textPaint.textSize = NOTE_TEXT_PX
+                textPaint.color = ringColor
+                canvas.drawText(
+                    body.name,
+                    (x + SELECT_LABEL_OFFSET_PX).coerceAtMost(CONTENT_RIGHT_PX - LABEL_RESERVE_PX),
+                    y - SELECT_LABEL_OFFSET_PX,
+                    textPaint,
+                )
+            }
+        }
+
+        drawCenteredName(canvas, page.name, primary, NAME_BASELINE_PX)
+        if (page.showLockButton) drawLockButton(canvas, page, primary)
+    }
+
+    /**
+     * 右下角「锁定」按钮。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     * @param primary 主色
+     */
+    private fun drawLockButton(canvas: Canvas, page: HudCelestialPage, primary: Int) {
+        val rect = HudSystemDiagramLayout.lockButtonRect()
+        val left = rect.u0 * TEXTURE_WIDTH_PX
+        val top = rect.v0 * TEXTURE_HEIGHT_PX
+        val right = rect.u1 * TEXTURE_WIDTH_PX
+        val bottom = rect.v1 * TEXTURE_HEIGHT_PX
+        val locked = page.lockedIndex != null && page.lockedIndex == page.selectedIndex
+        val color = if (locked) HudPanelSpec.LOCKED_COLOR_ARGB else primary
+        linePaint.strokeWidth = 2f
+        linePaint.color = scaled(color, 0.95f)
+        canvas.drawRoundRect(RectF(left, top, right, bottom), BUTTON_CORNER_PX, BUTTON_CORNER_PX, linePaint)
+        textPaint.textSize = ROW_TEXT_PX
+        textPaint.color = color
+        val text = if (locked) "已锁定" else "锁定"
+        val width = textPaint.measureText(text)
+        canvas.drawText(
+            text,
+            (left + right) / 2f - width / 2f,
+            (top + bottom) / 2f + ROW_TEXT_PX * 0.36f,
+            textPaint,
+        )
+    }
+
+    /**
+     * 天体页：球面示意（径向渐变 + 条带）+ 名称。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     * @param primary 主色
+     */
+    private fun drawBodySphere(canvas: Canvas, page: HudCelestialPage, primary: Int) {
+        val centerX = TEXTURE_WIDTH_PX * 0.5f
+        val centerY = TEXTURE_HEIGHT_PX * 0.54f
+        val radiusPx = TEXTURE_HEIGHT_PX * 0.28f
+        val tint = page.visual.bodyTintArgb ?: primary
+        fillPaint.shader =
+            RadialGradient(
+                centerX - radiusPx * 0.32f,
+                centerY - radiusPx * 0.32f,
+                radiusPx * 1.5f,
+                intArrayOf(scaled(tint, 1f), scaled(tint, 0.62f), scaled(tint, 0.22f), Color.BLACK),
+                floatArrayOf(0f, 0.35f, 0.72f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        canvas.drawCircle(centerX, centerY, radiusPx, fillPaint)
+        fillPaint.shader = null
+
+        if (page.visual.banded) {
+            linePaint.strokeWidth = 6f
+            for (band in 0 until BODY_BAND_COUNT) {
+                val offset = (band + 1f) / (BODY_BAND_COUNT + 1f) * 2f - 1f
+                val y = centerY + offset * radiusPx * 0.78f
+                val halfWidth = radiusPx * kotlin.math.sqrt((1f - offset * offset).coerceAtLeast(0f))
+                linePaint.color = scaled(tint, 0.35f)
+                canvas.drawLine(centerX - halfWidth * 0.92f, y, centerX + halfWidth * 0.92f, y, linePaint)
+            }
+        }
+        drawCenteredName(canvas, page.name, primary, TEXTURE_HEIGHT_PX - NAME_BOTTOM_MARGIN_PX)
+        drawInfoLinesAtBottom(canvas, page, primary)
+    }
+
+    /**
+     * 名称：水平居中、大字号（图形页的主角）。
+     *
+     * @param canvas 画布
+     * @param name 名称
+     * @param color 颜色
+     * @param baselinePx 基线 y（像素）
+     */
+    private fun drawCenteredName(canvas: Canvas, name: String, color: Int, baselinePx: Float) {
+        if (name.isBlank()) return
+        textPaint.textSize = NAME_TEXT_PX
+        textPaint.color = color
+        val fitted = fitText(name, CONTENT_RIGHT_PX - HudDeckLayout.CONTENT_LEFT_PX, NAME_TEXT_PX)
+        val width = textPaint.measureText(fitted)
+        canvas.drawText(
+            fitted,
+            (TEXTURE_WIDTH_PX - width) / 2f,
+            baselinePx,
+            textPaint,
+        )
+    }
+
+    /**
+     * 图形页底部的辅助读数（最多两行，写不下就不画）。
+     *
+     * @param canvas 画布
+     * @param page 页面
+     * @param primary 主色
+     */
+    private fun drawInfoLinesAtBottom(canvas: Canvas, page: HudCelestialPage, primary: Int) {
+        val lines = page.lines.take(BOTTOM_INFO_LINE_COUNT)
+        if (lines.isEmpty()) return
+        textPaint.textSize = NOTE_TEXT_PX
+        textPaint.color = scaled(primary, HudPanelSpec.NOTE_BRIGHTNESS)
+        lines.forEachIndexed { index, line ->
+            canvas.drawText(
+                fitText(line, CONTENT_RIGHT_PX - HudDeckLayout.CONTENT_LEFT_PX, NOTE_TEXT_PX),
+                HudDeckLayout.CONTENT_LEFT_PX,
+                TEXTURE_HEIGHT_PX - BOTTOM_INFO_MARGIN_PX + index * NOTE_LINE_GAP_PX,
+                textPaint,
+            )
+        }
+    }
+
+    // ---- 文本工具 ----------------------------------------------------------
+
+    /**
+     * 按像素宽度折行（中英混排按字符宽度累积，不做词典级断词）。
+     *
+     * @param lines 原始行（每个元素内部再折行）
+     * @param maxWidthPx 可用宽度（像素）
+     * @param textSizePx 字号（像素）
+     */
+    private fun wrapText(lines: List<String>, maxWidthPx: Float, textSizePx: Float): List<String> {
+        val previous = textPaint.textSize
+        textPaint.textSize = textSizePx
+        val result = ArrayList<String>()
+        lines.forEach { line ->
+            if (line.isBlank()) return@forEach
+            var start = 0
+            while (start < line.length) {
+                var end = start + 1
+                while (end < line.length && textPaint.measureText(line.substring(start, end + 1)) <= maxWidthPx) {
+                    end++
+                }
+                result.add(line.substring(start, end))
+                start = end
+            }
+        }
+        textPaint.textSize = previous
+        return result
     }
 
     /**
@@ -244,62 +717,178 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
     }
 
     /**
-     * 由"亮度"与"基色"得到实际颜色（alpha 恒 255，亮度写进 RGB）。
+     * 由"亮度"缩放一个基色（alpha 恒 255，亮度写进 RGB）。
      *
-     * @param brightness 0..1 的亮度倍率
-     * @param baseColor 基色（只用它的 RGB）
+     * @param baseColor 基色（只用 RGB）
+     * @param factor 亮度倍率（0..1）
      */
-    private fun colorAt(brightness: Float, baseColor: Int = HudPanelSpec.PRIMARY_COLOR_ARGB): Int {
-        val scale = brightness.coerceIn(0f, 1f)
+    private fun scaled(baseColor: Int, factor: Float): Int {
+        val scale = factor.coerceIn(0f, 1f)
         val red = (Color.red(baseColor) * scale).toInt().coerceIn(0, 255)
         val green = (Color.green(baseColor) * scale).toInt().coerceIn(0, 255)
         val blue = (Color.blue(baseColor) * scale).toInt().coerceIn(0, 255)
         return Color.argb(255, red, green, blue)
     }
 
+    // ---- 中央球 / 光标 -----------------------------------------------------
+
+    /**
+     * 画中央那颗球的贴图（径向渐变：中心亮、边缘黑）。
+     *
+     * 因为叠加在加法混合上，边缘为黑就等价于"边缘透明"，
+     * 不需要也不允许真的用 alpha（见类注释的 `INVALID_CONTENT` 坑）。
+     *
+     * @return 128 × 128 的位图（**调用方负责 `recycle()`**）
+     */
+    @Synchronized
+    fun renderHubBall(): Bitmap {
+        val sizePx = HUB_TEXTURE_PX
+        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.BLACK)
+        val centerX = sizePx / 2f
+        val centerY = sizePx / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader =
+            RadialGradient(
+                centerX,
+                centerY,
+                sizePx / 2f,
+                intArrayOf(
+                    scaled(HudPanelSpec.PRIMARY_COLOR_ARGB, 1f),
+                    scaled(HudPanelSpec.PRIMARY_COLOR_ARGB, 0.85f),
+                    scaled(HudPanelSpec.PRIMARY_COLOR_ARGB, 0.25f),
+                    Color.BLACK,
+                    Color.BLACK,
+                ),
+                floatArrayOf(0f, 0.34f, 0.46f, 0.52f, 1f),
+                Shader.TileMode.CLAMP,
+            )
+        canvas.drawCircle(centerX, centerY, sizePx / 2f, paint)
+        return bitmap
+    }
+
+    /**
+     * 画**指向光标**的贴图：中心实心点 + 一圈细环。
+     *
+     * 样式（比例 / 颜色 / 角直径）的唯一权威是 [PointerCursorStyle]，
+     * 这里是所有贴图型光标共用的那一份绘制（四屏 HUD / 沉浸星图 HUD / 仪表台中间屏）。
+     *
+     * @return 见方的位图（**调用方负责 `recycle()`**）
+     */
+    @Synchronized
+    fun renderPointerDot(): Bitmap = PointerCursorBitmap.render()
+
     companion object {
+
+        /** hud-3 驾驶模式所在行：8 行网格的最后一行（用户："最下面一行显示当前驾驶模式"）。 */
+        private const val HUD_FLIGHT_MODE_ROW = 7
+
+        /** 贴图宽度（像素）。 */
+        private const val TEXTURE_WIDTH_PX = 640f
+
+        /** 贴图高度（像素）。 */
+        private const val TEXTURE_HEIGHT_PX = 512f
+
+        /** 内容右边界（像素）。 */
+        private const val CONTENT_RIGHT_PX = TEXTURE_WIDTH_PX - HudDeckLayout.PANEL_RIGHT_PADDING_PX
 
         /** 标题字号（像素）。 */
         private const val TITLE_TEXT_PX = 24f
 
         /** 标签字号（像素）。 */
-        private const val LABEL_TEXT_PX = 17f
+        private const val LABEL_TEXT_PX = 18f
 
-        /** 主读数字号（像素）。 */
-        private const val VALUE_TEXT_PX = 22f
+        /** 行主字号（像素）。 */
+        private const val ROW_TEXT_PX = 21f
 
-        /** 次读数字号（像素）。 */
+        /** 次字号（像素）。 */
         private const val NOTE_TEXT_PX = 15f
 
-        /** 主读数与次读数之间的行距（像素）。 */
-        private const val NOTE_LINE_GAP_PX = 24f
+        /** 行内文字的基线相对行顶的偏移（像素）：行高 57，偏 38 大致垂直居中。 */
+        private const val ROW_BASELINE_PX = 38f
 
         /** 收缩字号的下限（像素）。 */
         private const val MIN_TEXT_PX = 13f
 
+        /** 航线格位图元半径（像素）。 */
+        private const val ROUTE_STOP_RADIUS_PX = 8f
+
+        /** 航线虚线的实线段长（像素）。 */
+        private const val DASH_ON_PX = 8f
+
+        /** 航线虚线的空白段长（像素）。 */
+        private const val DASH_OFF_PX = 6f
+
+        /** 物品按钮在行内上下各留的空白（像素）。 */
+        private const val BUTTON_INSET_PX = 7f
+
+        /** 物品按钮圆角（像素）。 */
+        private const val BUTTON_CORNER_PX = 8f
+
+        /** 物品按钮内文字左右留白（像素）。 */
+        private const val BUTTON_PADDING_PX = 12f
+
+        /** 图形页名称字号（像素）。 */
+        private const val NAME_TEXT_PX = 30f
+
+        /** 图形页名称的基线（距顶，像素）。 */
+        private const val NAME_BASELINE_PX = 92f
+
+        /** 底部名称距贴图底边的距离（像素）。 */
+        private const val NAME_BOTTOM_MARGIN_PX = 40f
+
+        /** 星系团文字的附加行距（像素）。 */
+        private const val INFO_LINE_GAP_PX = 30f
+
+        /** 图形页底部辅助读数的行距（像素）。 */
+        private const val NOTE_LINE_GAP_PX = 20f
+
+        /** 图形页底部辅助读数距贴图底边的距离（像素）。 */
+        private const val BOTTOM_INFO_MARGIN_PX = 18f
+
+        /** 图形页底部最多画几行辅助读数。 */
+        private const val BOTTOM_INFO_LINE_COUNT = 1
+
+        /** 行星系中心天体的半径（像素）。 */
+        private const val CENTER_STAR_RADIUS_PX = 9f
+
+        /** 行星系天体点半径（像素）。 */
+        private const val BODY_DOT_RADIUS_PX = 7f
+
+        /** 选中 / 锁定环旁名称相对环心的偏移（像素）。 */
+        private const val SELECT_LABEL_OFFSET_PX = 12f
+
+        /** 名称右侧预留宽度（像素），防止贴图右边缘溢出。 */
+        private const val LABEL_RESERVE_PX = 90f
+
+        /** 轨道圈的亮度：太亮会盖住天体点。 */
+        private const val ORBIT_BRIGHTNESS = 0.22f
+
+        /** 椭圆星系画几条同心环。 */
+        private const val ELLIPSE_RING_COUNT = 5
+
+        /** 旋臂折线采样点数。 */
+        private const val SPIRAL_STEPS = 48
+
+        /** 旋臂绕几圈。 */
+        private const val SPIRAL_TURNS = 1.35f
+
+        /** 旋臂纵向压扁（俯视星系是斜看的圆盘）。 */
+        private const val SPIRAL_SQUASH = 0.42f
+
+        /** 天体球面画几条条带。 */
+        private const val BODY_BAND_COUNT = 5
+
         /** 中央球贴图边长（像素）。 */
         private const val HUB_TEXTURE_PX = 128
-
-        /** 指向光标贴图边长（像素）。64 对 0.7° 的角尺寸已经足够（屏上约 20 px）。 */
-        private const val CURSOR_TEXTURE_PX = 64
-
-        /** 光标外环半径占贴图半边的比例：留 10% 边距，环形不会被裁掉。 */
-        private const val CURSOR_RING_RADIUS_RATIO = 0.40f
-
-        /** 光标外环线宽占贴图边长的比例：细环才不像"实心圆"。 */
-        private const val CURSOR_RING_STROKE_RATIO = 0.045f
-
-        /** 中心点半径占贴图半边的比例。 */
-        private const val CURSOR_DOT_RADIUS_RATIO = 0.16f
-
-        /**
-         * 日志用：把一块面板的内容打成一行。
-         *
-         * @param slot 槽位（写进前缀，便于多块面板同时判读）
-         * @param content 内容
-         */
-        fun describe(slot: HudPanelSlot, content: HudPanelContent): String =
-            String.format(Locale.US, "%s %dx%d 行=%d", slot.displayName, HudDeckSpec.PANEL_TEXTURE_WIDTH_PX, HudDeckSpec.PANEL_TEXTURE_HEIGHT_PX, content.lines.size) +
-                " · " + content.readout()
     }
 }
+
+/**
+ * 第一行文字的基线 y（像素）：与 [HudDeckLayout.rowTopPx] 同一份行高。
+ *
+ * 为什么单独一个扩展而不是直接写 `rowsTopPx + 40`：像素排版与命中判定共用行高，
+ * 多一处手写的 40 就是下一次"字画偏了半行"的来源。
+ */
+private fun HudDeckLayout.rowsTopPxForText(): Float = rowTopPx(0) + 40f

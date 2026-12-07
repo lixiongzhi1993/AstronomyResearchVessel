@@ -246,33 +246,6 @@ class HudPanelRasterizer(private val typeface: Typeface = chooseTypeface()) {
     }
 
     /**
-     * 画**收起态**图标：三条横线 + 一个小圆点（设计稿 §5.1）。
-     *
-     * 内容永远不变，所以调用方只需画一次并长期复用这张贴图。
-     *
-     * @return 128 × 128 的位图（**调用方负责 `recycle()`**）
-     */
-    @Synchronized
-    fun renderCollapsedIcon(): Bitmap {
-        val sizePx = COLLAPSED_ICON_PX
-        val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        canvas.drawColor(Color.BLACK)
-
-        rulePaint.color = colorAt(1f)
-        val barLeft = sizePx * 0.16f
-        val barRight = sizePx * 0.70f
-        val barHeight = sizePx * 0.085f
-        for (index in 0 until 3) {
-            val top = sizePx * (0.26f + index * 0.17f)
-            canvas.drawRect(barLeft, top, barRight, top + barHeight, rulePaint)
-        }
-        // 圆点：指示"这里可以展开"，也是三根线的视觉落点
-        canvas.drawCircle(sizePx * 0.83f, sizePx * 0.44f, sizePx * 0.085f, rulePaint)
-        return bitmap
-    }
-
-    /**
      * 把一行字裁到可用宽度内（超宽时先缩字号，仍放不下再截断加省略号）。
      *
      * @param text 原始文本
@@ -389,9 +362,6 @@ class HudPanelRasterizer(private val typeface: Typeface = chooseTypeface()) {
 
         /** 收缩字号的下限（像素）：再小在 2K 舷窗上就不可读了。 */
         private const val MIN_TEXT_PX = 14f
-
-        /** 收起态图标的贴图边长（像素）。 */
-        private const val COLLAPSED_ICON_PX = 128
 
         /** 日志用：把面板内容与目标尺寸打成一行（"面板到底画了没有"的可判定证据）。 */
         fun describeTarget(snapshot: HudSnapshot): String =

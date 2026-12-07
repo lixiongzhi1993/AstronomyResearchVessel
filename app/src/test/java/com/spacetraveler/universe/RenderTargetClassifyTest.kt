@@ -1,12 +1,19 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.universe.RenderBodyKind
+import com.spacetraveler.universe.RenderCandidate
+import com.spacetraveler.universe.RenderRole
+import com.spacetraveler.universe.RenderTargetClassifier
+import com.spacetraveler.universe.RenderTargetFrame
+import com.spacetraveler.universe.RenderTier
+import com.spacetraveler.universe.RenderTiers
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.cos
-import kotlin.math.sin
 
 /**
  * 渲染目标分类（方案 §5、§9.2）：主目标唯一 / 导航目标优先 / `SALIENT` 不等于 `PRIMARY` /

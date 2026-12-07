@@ -6,6 +6,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
@@ -220,9 +221,28 @@ class HudPanelEntity private constructor(
             .onFailure { Log.w(TAG_HUD_PANEL, "HUD: 面板可见性写入失败 -> ${it.message}") }
     }
 
+    /**
+     * 一行诊断读数：实体自己的 Transform 回读 + 可见性 + 贴图尺寸。
+     *
+     * 排查"面板明明建出来了却看不见"时，先看这里：位置 / 缩放是不是写进去了、
+     * `isVisible` 是不是被别的路径关过、贴图有没有绑上 —— 三样都不对才去怀疑材质。
+     *
+     * @return 形如 `pos=(0.07,0.18,0.00)m scale=(0.43,0.32,1.00) vis=true tex=512x384`
+     */
+    fun describeTransform(): String {
+        val transform = entity.components[TransformComponent::class.java]
+        val position = transform?.position
+        val scale = transform?.scaleVector
+        val visible = entity.components[ModelComponent::class.java]?.isVisible
+        return "pos=" +
+            (position?.let { String.format(java.util.Locale.US, "(%.3f,%.3f,%.3f)m", it.x, it.y, it.z) } ?: "—") +
+            " scale=" +
+            (scale?.let { String.format(java.util.Locale.US, "(%.2f,%.2f,%.2f)", it.x, it.y, it.z) } ?: "—") +
+            " vis=${visible ?: "?"} tex=${textureSize ?: "—"}"
+    }
+
     /** 释放贴图与材质（舞台拆掉时调用；**幂等**）。 */
-    fun close() {
-        texture?.let { runCatching { it.close() } }
+    fun close() {        texture?.let { runCatching { it.close() } }
         texture = null
         runCatching { material.close() }
     }
@@ -241,6 +261,9 @@ class HudPanelEntity private constructor(
          * @param heightM 初始高度（米）
          * @param mesh 要用的网格；`null` = 共享的单位四边形。
          *   四块面板要传"露出窗口"网格（`HudDeckCropMesh.meshOf`），否则滑进竖线时会整块压扁
+         * @param parent 挂到哪个实体下；`null` = 直接挂到场景根（HUD 默认）。
+         *   附着在实体表面的屏（中央仪表台中间屏）必须传承面根实体，才会跟着它一起移动
+         * @param depthTest 是否测深度；附着屏传 `false`（见 `createHudMaterial`）
          * @return 面板句柄；网格或材质建不出来时返回 `null`（HUD 整层不显示，不影响飞行）
          */
         fun create(
@@ -249,15 +272,21 @@ class HudPanelEntity private constructor(
             widthM: Float = HudPanelSpec.widthMeters(),
             heightM: Float = HudPanelSpec.heightMeters(),
             mesh: MeshResource? = null,
+            parent: Entity? = null,
+            depthTest: Boolean = true,
         ): HudPanelEntity? {
             val quadMesh = mesh ?: unitHudQuadMesh() ?: return null
             return runCatching {
-                    val material = createHudMaterial()
+                    val material = createHudMaterial(depthTest)
                     val entity = ModelEntity(mesh = quadMesh, material = material).apply { setName(name) }
                     entity.components[TransformComponent::class.java]?.setScaleVector(
                         Vector3(widthM, heightM, 1f),
                     )
-                    content.addEntity(entity)
+                    if (parent != null) {
+                        parent.addChild(entity)
+                    } else {
+                        content.addEntity(entity)
+                    }
                     Log.i(
                         TAG_HUD_PANEL,
                         "HUD: 四边形已挂上 $name 尺寸=" +

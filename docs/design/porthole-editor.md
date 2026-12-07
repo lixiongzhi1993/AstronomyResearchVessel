@@ -133,6 +133,8 @@ end
 | 空布置 | **不落盘**（写 0 扇 = 清空存档）⇒ 删光窗后重启回默认整墙观察窗，不会出现"满墙无窗且没有出口" |
 | 恢复顺序 | 必须在任何 `install*Viewport` **之前**，否则玩家的布置会被默认窗顶掉 |
 | 宿主重建 | `reconcileHosts`：平面 id 不在当前扫描 / 重心离墙边超过 `RESTORE_WALL_SLACK_M = 0.05 m` ⇒ `host = null`（转背面玻璃），**绝不挪到另一面墙**；平面还在时用**当前扫描**的半宽 / 半高替换存档值 |
+| 悬浮自愈（2026-12-05） | `reconcileHosts` 之后过两道纯函数。① `attachFloatingToStoredWall`（侧墙 / 后墙）：用存档 `host` 的**半宽 + 半高**在本次扫描里找与它相差 ≤ 5 cm 的墙；**恰好一面**命中、且轮廓仍落在那面墙矩形内 ⇒ 吸回那面墙（`anchor` / `outline` 原样保留）；多面尺寸相同 ⇒ 不吸（`ambiguousIds`，保持悬浮）。② `attachFloatingToFrontWall`（前墙兜底）：只处理**坐标属于前墙**的 `host == null` 窗 —— 存档里本来没有 `host` 行的悬浮窗，或存档那面墙的**宽度**与本次前墙相差 ≤ 5 cm；轮廓整体落在前墙矩形内（含 5 cm 容差）才吸附。侧墙窗**不参与**前墙兜底（否则会把窗从侧墙吸到前墙，2026-12-05 实测）。理由：离墙窗渲染时本来就画在前墙上（`frameOfPorthole` 的默认面），吸附不挪位；而侧墙窗的平面坐标不能换墙解释（[BUG-0279](../bugs/BUG-0279-porthole-stuck-detached-after-rescan.md)） |
+| 前墙选择（2026-12-05 收敛） | 唯一出口 `RoomScan.chooseFrontWall(...)` = `noseWall() ?: bestWall(...)`，与注册表是否为空无关。`SurfaceKind.FRONT` 同时是望远镜安装面、离墙窗默认落面、风挡 |
 
 > **差额**：真正的**空间锚点**仍未做。存的是 `planeId` + 墙面平面坐标，与 `CabinLayoutStore`
 > 同一口径 —— 跨"重启应用"稳定，跨"换设备 / 重扫房间导致平面 id 变化"不稳定（会转悬浮）。
@@ -413,9 +415,99 @@ Cy = 1/(6A) Σ (y_i + y_{i+1})(x_i·y_{i+1} − x_{i+1}·y_i)
 - 规则：拖动中一旦相交 → **不允许继续移动**（停在上一个合法位置），预览轮廓变红并提示。
 - 虚拟舷窗**不参与**互斥，可与任何东西重叠。
 
+### 6.2.1 舱内物体放置类别（2026-12-06）
+
+舱内每一件可搬动物体都有一个**放置类别**（`CabinPlacementRule`），决定它能摆在哪、要不要撞：
+
+| 类别 | 物体 | 允许位置 | 体积碰撞 |
+| --- | --- | --- | --- |
+| `VOID_ALLOWED` | 飞行控制组件三件套（油门 / 摇杆 / 控制台）、平板电脑、舷窗 | 虚空（不贴面）或贴墙 / 贴地皆可 | 彼此**有**碰撞；虚空里的舷窗画成透明玻璃片 |
+| `WALL_ONLY` | 望远镜（含球冠形舷窗） | **必须贴墙** | 与真实舷窗互斥，且**主动避让**已有窗（`TelescopeInstallPlacement.chooseWallAnchorX` 在墙上找空段） |
+| `WALL_OR_FLOOR` | 沉浸式星图 | 贴墙或贴地 | **自身内部无体积碰撞**（走进球体内部不挡），但与房间**墙壁有**体积碰撞：中心被夹在准入地板范围减去半个立方体边（`1.0 m`）以内 |
+
+**重叠判据（`CabinCollision`）**：把每件物体在当前姿态下的水平包围盒投影成 **2D OBB**，
+用**分离轴定理（SAT）**判相交，再加一个安全间隙；相交即拒绝落位（停在上一个合法位置）。
+之所以只用水平 2D 而不是 3D：舱内物体都立在地板上、高度差不是玩家关心的重叠形态，
+而 3D SAT 会把"放在同一块地板上、不同高度"的两件误判成重叠。
+
+**驾驶三件套默认重叠已解决**：`CockpitLayout` 的左右控制器横向偏移从 `0.46 m` 调到
+**`DEFAULT_CONTROL_X_M = 0.60 m`**，使摇杆 / 油门的外缘与控制台不再相交（早先"三件套摆上去就叠"
+就是这里 0.46 不够）。
+
 ### 6.3 墙体截断
 
 本轮**不做**（ADR-0006 D13）。超出墙面的部分会悬空或嵌进相邻墙，属已知缺陷。
+
+### 6.4 墙体遮挡与挖孔（2026-12-03；第四版改为柱体口径）
+
+房间逐像素遮挡体（`room/adapter/RoomMeshOccluder`）把**扫描到的墙面**也写进深度缓冲。
+舷窗玻璃只要落在墙面的**远侧**，就会被墙按像素整块剔除，表现为"窗里一个像素都不出"。
+三种形态都会踩到：
+
+- **凸面球冠窗**（望远镜那扇）：窗心在墙面外，玻璃向墙外鼓约 0.40 m；
+- **内凹窗洞里的窗**：窗面比墙面更靠外；
+- **普通平面窗的窗框**：窗框画在轮廓外侧、有 4–11 cm 的厚度，斜看时总有一段落在墙的远侧。
+
+**规则（2026-12-03 用户第四版）**：舷窗**吸附在墙上**时，存在一个「防墙壁遮挡区间」——
+以**窗的边框轮廓为截面**、沿墙面法线两侧各 0.5 m（合计 **1 m**）拉出来的**柱体**，
+窗本身被夹在柱体中间层。柱体范围内的墙面三角形一律从遮挡体里挖掉，不参与深度。
+
+- **只有吸附状态生效**。离墙（`host == null`）的窗**没有**这条区间：它按普通虚拟物体，
+  被所有物体与房间网格按空间位置关系正常遮挡。这是用户明确的口径，不是遗漏。
+- 截面用**轮廓本身**，不是"重心 + 外接半径"的圆：细长窗的外接圆半径是 1.02 m 量级，
+  会在两端多挖掉整块墙；矩形窗的四个角在圆内、轮廓外，也必须保留。
+  实现上等于给轮廓做一次 Minkowski 膨胀（三角形与轮廓相交，或平面内离轮廓 ≤ 余量）。
+- 两侧对称 `±0.5 m`：旧的"内 +0.55 / 外 −0.45"是分别迁就球冠（外 0.40 m）与床头板
+  （内 0.30 m）量出来的两段，两段都在 0.5 m 以内，对称口径把它们一起覆盖。
+- 现实里那里本来就是个洞 —— 墙在窗缘以内不存在，所以这不是特例，是墙面几何的正确表示。
+  规则本身是纯几何（`room/occlusion/PortholeAperture`），与"这扇窗是什么形状"无关。
+
+**"被画在哪面墙上"只有一个答案**：`window/render/PortholePlaneFrames.frameOfPorthole` ——
+渲染侧（`PortholeScene.frameOf`）对每一扇窗都要能回答；挖孔侧
+（`aperturesOfPortholes`）只对**吸附着**的窗问同一个问题。
+吸附着但这次扫描没扫到那面墙时，渲染侧退回默认面（前墙）照样把窗画出来，
+挖孔也跟着挖默认面。两边各算一套就会出现"墙上画着一扇窗、没人挖那面墙"（BUG-0255 #2）。
+
+| 项 | 取值 | 依据 |
+| --- | --- | --- |
+| 挖孔区来源 | 注册表里每一扇**吸附在墙上的**窗（`window/render/PortholeApertures.aperturesOfPortholes`）+ 望远镜那扇球冠窗（单独一条） | 望远镜由安装流程直接建，不进 `PortholeRegistry`；两路在组合根合并 |
+| 截面 | 窗的**边框轮廓逐点**换算到 Stage（`regionOutline` → `PlaneFrame.toWorld`） | 与吸附点 / 融合判据同一份几何；圆形窗缘按 24 边形采样 |
+| 中心 | 轮廓的**面积重心**（`polygonCentroid`） | 与吸附点、融合判据同一个点；只用于诊断读数与快速排除 |
+| 窗框 | 该窗当前档的 `FrameThickness.bandWidthM`（4 / 7 / 11 cm） | 窗框是每扇窗自己的档位，写死常数在换档后对不上 |
+| 安全余量 | `DEFAULT_CLEARANCE_M = 0.05 m` | 吸收扫描三角形尺寸：挖孔边缘通常比理论值大一个三角形，宁可多挖 5 cm 也不留毛刺 |
+| 柱体厚度 | `DEFAULT_HALF_THICKNESS_M = 0.5 m`（两侧各 0.5，合计 1 m） | 用户 2026-12-03 口径：窗夹在 1 m 柱体的中间层 |
+| 朝向判据 | 三角形面法线与墙法线的 `\|cos\| ≥ 0.70` | 扫描面有起伏与法线噪声，0.90 会漏掉一批朝房间的墙块 |
+| 相交判据 | 三角形与**膨胀后的轮廓**真相交或距离 ≤ 余量（顶点在内 / 轮廓点在内 / 边相交） | 长条三角形横跨窗洞时质心可能在洞外，按质心判会留下挡在洞前的墙块 |
+
+**不变式**：
+挖孔后，柱体覆盖的墙面三角形不再写深度；柱体之外（离开轮廓 ≥ 一个三角形）的墙面三角形
+保持原样；离墙窗一条都不挖。
+
+**重建时机与幂等**：`RoomMeshOccluder.carvePortholes` 每次都从锚点**原始三角形**重筛，
+所以窗移动 / 换墙 / 删除 / 存档恢复都可以直接整体重算，不需要增量记账。
+触发点四处：遮挡体就绪、房间扫描换代、舷窗布置变更、望远镜安装。
+注册表一次编辑会连发多次变更，而重建锚点网格是几十毫秒级的操作，
+所以监听**只置脏位**，帧循环里合并成一次重算。
+
+**空表语义**：`carvePortholes(emptyList())` = 把挖过的洞**补回整块墙面**（按锚点重新加载原始网格）。
+玩家删光舷窗后，墙上不能留一个没有窗的洞。
+
+**线程（2026-12-05 起，ANR 后补）**：建遮挡体 / 挖孔 / 恢复这三条路径里的**平台调用**
+（`MeshTrackingManager.loadAllAnchors`、`MeshResource.loadFromMeshAnchor`）一律在
+`Dispatchers.IO` 上跑；主线程只做 ECS 实体装配与 `mesh` 赋值。每个锚点**独立 4 s 上限**，
+超时只丢那一份遮挡、不阻断其余锚点。依据：模拟器实测每份 **180–1787 ms**（48 个锚点），
+留在主线程就是按"每份几百毫秒 × N"吃干净 5 s 输入派发窗口（2026-12-05 的 4 份 ANR 同栈，
+BUG-0049 第 21 次 / KB C97）。另注意 `loadAllAnchors()` 的续体被平台 `resumeUnconfined`
+就地恢复 ⇒ `withContext(IO)` 之后紧接着的代码会回到主线程，重活必须**另起一次** `withContext(IO)`。
+`carvePortholes` 因此是 `suspend` 且用 `Mutex` 串行（布置变更一帧内可能连发多次）。
+
+**取证开关**：`room carve on|off` 只关这一条（`carvePortholes(emptyList())` = 墙面补回整块），
+其余遮挡机制一概不动。逐像素 A/B 必须用它；`cockpit occluder off` 会让件级判定接管，
+差异里混着两套机制，不能当挖孔的 A/B 手段（BUG-0255 踩坑教训）。
+
+**已知边界**：柱体内的贴墙家具，若正面与墙同朝向且落在轮廓范围内，也会被一起挖掉
+（朝向与相交两条判据挡不住"正好贴着窗的家具正面"）。大窗（轮廓数米级）的截面外接半径随之放大，
+附带挖掉的三角形数量显著上升 —— 真机若看到"窗前家具被挖穿"，先调薄柱体或收小余量，不要加新规则。
 
 ---
 
@@ -442,6 +534,18 @@ sealed interface EditGesture {
 
 > 真机才验得了；模拟器给不了手柄位姿（KB C15）。
 > 但**命中判定本身可以单测**：`Scene.rayCast` 存在，可构造任意射线直接断言命中实体。
+
+**手势 → 编辑意图（2026-12-06）**：除了手柄，手部追踪也产出同一组 `EditGesture`：
+
+| 手势 | 适配层映射 |
+| --- | --- |
+| 握拳（`GRAB`） | `MoveWhole` —— 但**只对角色的抓握部位**（`grabArea`）生效；命中非抓握部位不搬动物体，交给该部位的交互（按钮 / 打开平板等） |
+| 捏合（`TAP`） | 点击等价的选中 / 确认（编辑器的按钮与 HUD） |
+| 手枪（`AIM`） | 指向射线（与手柄射线同一条） |
+| 拇指并拢（`CONFIRM`） | 确认当前落点（地表指向移动用；编辑器里相当于"放下"） |
+
+手势判定与去抖在 `hand/` 的 `HandGestureClassifier` / `HandGestureTracker`；编辑器只收
+`EditGesture`，不认原始关节。
 
 ### 7.2 编辑期的视觉
 
@@ -571,7 +675,8 @@ app/src/main/java/com/spacetraveler/
                 PortholeShapeLimits（尺寸 / 数量上限的唯一来源）
     session/    PortholeRegistry PortholeEditSession MergePlanner StackPlacement
                 PortholeRegistrySubscription（监听成对：换表先摘旧 / detach 幂等）
-                PortholeRegistryCodec（存档编解码）PortholeWallOptions（换墙 / 夹取）    ← 零 SDK
+                PortholeRegistryCodec（存档编解码）PortholeWallOptions（换墙 / 夹取）
+                PortholeStore（`SharedPreferences("porthole_layout")` 单键存档 IO，2026-12-05 从 `platform` 迁入，R7）    ← 零 SDK
     render/     PlaneFrame FrameMaterialPalette PortholeSurface PortholeVisual       ← 唯一碰 SDK
     editing/    PortholeEditorState PortholeTexts                                   ← 平板状态机，零 SDK
     pages/      PortholeApp PortholePage OverviewPage ShapePage FramePage
@@ -579,7 +684,6 @@ app/src/main/java/com/spacetraveler/
     activity/   EyeTrustGate GazeDirectionSmoother WindowActivityCulling WorldContentTier ← 分档活性判定
     demo/       FlightViewportLayout MarkedWallViewport MultiPortholeLayout WallMarkerOutline ← 默认窗 / 演示布置
     probe/      MeshRebuildProbe（R3） PortholeRenderProbe（R4）
-  platform/     PortholeStore（`SharedPreferences("porthole_layout")` 单键存档 IO）
   tablet/       SettingsTablet（背板 + 面板挂载） PortholeEditorHost（组合根）
   room/         HostSurfaceRules（承载面准入的唯一判定源：门 / 窗 / 坡面 / 桌面床面）   ← 零 SDK
 ```
@@ -613,6 +717,10 @@ app/src/main/java/com/spacetraveler/
 | 椭圆采样 | 96 段 | ≤1.5 m 时弦高 < 1 mm |
 | 焦点夹取 | `c ≤ 0.98·a` | 避免退化 |
 | 埋墙深度 | 2 cm | 沿用旧值，避免 z-fighting |
+| **挖孔余量** | **`DEFAULT_CLEARANCE_M = 0.05 m`** | 吸收扫描三角形尺寸；挖孔边缘通常比理论值大一个三角形，宁可多挖 5 cm 也不留毛刺（§6.4） |
+| **防遮挡柱体厚度** | **`DEFAULT_HALF_THICKNESS_M = 0.5 m`**（两侧各 0.5，合计 1 m） | 用户 2026-12-03 口径：窗被夹在 1 m 厚柱体的中间层。两侧对称覆盖球冠（外 0.40 m）与窗洞侧壁 / 床头板（内 0.30 m），旧的两段不对称值（0.55 / 0.45）作废 |
+| **墙面朝向判据** | **`WALL_FACE_MIN_ALIGNMENT = 0.70`**（`\|cos\|`） | 扫描面有起伏与法线噪声；0.90 会漏掉一批朝房间的墙块，窗洞边缘留毛刺 |
+| **挖孔截面** | **窗的边框轮廓逐点**（圆形窗缘按 24 边形采样），向外膨胀「窗框档带宽 + 余量」 | 写死一个半径会在细长窗两端多挖、在圆窗四角多挖；截面必须是每扇窗自己的轮廓 |
 | 窗框厚度 | 40 mm | 侧看能明显看出框有厚度，又不像 50 mm 那样笨重 |
 | 玻璃内凹 | 12 mm | 留出一圈内壁，侧看有"玻璃嵌在框里"的层次；再深会像隧道 |
 | 窗框实体相对 root 的 `z` | 0 – 40 mm（后环面贴 root 平面，前环面 +40 mm） | 有厚度的实体，后环面朝墙 |
@@ -639,6 +747,10 @@ app/src/main/java/com/spacetraveler/
 | JVM（2026-11-24 已验证） | 融合重心出墙拒绝：`MergePlannerTest` 断言 `plan == null` + `refusal == CENTROID_OUT_OF_WALL`；`PortholeEditorStateTest` 断言提示原文且注册表未被改。**模拟器 UI 路径未走**（无 `porthole merge` 指令，越界几何要手工摆） |
 | 模拟器（2026-11-24 已验证） | 叠加上限：`porthole stack 8` ⇒ `图元 0→6（上限 6）` + 回执「一扇窗最多 6 块图元」；叠满后 `stack 2` 仍是 6 块、且不吃撤销步；6 次 undo / redo 图元 6→0→6 |
 | JVM（2026-11-24 已验证） | 尺寸上限与叠加夹取：`PortholeShapeLimitsTest` 6 例（外接半径 / 夹取 / 凸包豁免）、`StackPlacementTest` 5 例（步长 / 窄墙夹取 / 放不下返回 null / 悬浮不夹）；`PortholeEditSessionTest` 断言 2 m 半径写进记录是 0.6 m、0.01 m 变 0.10 m。**叠加夹取的模拟器路径未验**（演示房间的墙远宽于 6 块总跨度，夹取不可达） |
+| 模拟器（2026-12-03 已验证） | 舷窗墙面挖孔：2 扇真实窗 + 望远镜 ⇒ `舷窗挖孔区 触发=遮挡体就绪 窗=2 望远镜=1 合计=3`、`舷窗挖孔 吸附区=3 重建锚点=5 挖掉三角形=250`；逐扇 `porthole side` 均 `Portal=开 显示=星空 面可见=true` |
+| 模拟器（2026-12-03 第四次改口径后已验证） | **柱体口径**：默认布置 1 扇吸附窗 + 望远镜 ⇒ `舷窗挖孔区 … 窗=1（吸附=1 离墙=0不挖） 望远镜=1 合计=2`、`舷窗挖孔 吸附区=2 重建锚点=10 挖掉三角形=3690`；`room carve off` 后同机位逐像素 A/B `平均差=6.90`、`差异>8=7.66%`，差异块只落在窗面（8×8 分块其余全 0.0），`room carve on` 再拍与关之前 `平均差=0.000`（完全回到原状） |
+| 模拟器（2026-12-03 第四次改口径后已验证） | **离墙窗不挖**：存档里那扇 `墙=悬浮` 的整墙窗冷启 ⇒ `舷窗挖孔区 … 窗=0（吸附=0 离墙=1不挖） 望远镜=1 合计=1`（按用户口径，离墙窗被墙正常遮挡） |
+| 模拟器（2026-12-05 已验证） | **悬浮自愈**：存档里那扇 `host == null` 的整墙窗冷启 ⇒ `PORTHOLE-RESTORE: 已恢复 1 扇（悬浮 0，重新吸附回前墙 1）`、`PORTHOLE-RENDER … -> UNIVERSE`（修前 `DETACHED_GLASS`）、`porthole side 显示=星空 Portal=开`、`舷窗挖孔区 窗=1（吸附=1）望远镜=1` → `挖掉三角形=3475`；存档回写 `host=<当前平面>`。判据与未覆盖项见 [BUG-0279](../bugs/BUG-0279-porthole-stuck-detached-after-rescan.md) |
 | 模拟器（部分验证） | R4 渲染层：网格/实体生命周期与凹轮廓窗面可证，四层同帧可见未拿到（见 11.6） |
 | 模拟器（2026-11-24 已验证） | 承载面准入读数：`room surfaces` ⇒ `墙 11→准入 11`、`FLOOR@0.39 准入`、`CEILING@3.69 准入`、`地板基准=0.39m`、`承载面=12 方位 + FLOOR + CEILING`；`room status` 仍是 `READY 墙=11`（准入没有把真实房间扫空） |
 | JVM（2026-11-24 已验证） | 承载面准入：`HostSurfaceRulesTest` 23 例（门 / 窗 / 家具语义拒绝、44° 准入与 45°/53° 拒绝、未归一化与零长法线、地板基准取最低、桌面 / 床面拒绝、台阶准入、低天花板拒绝、无地板兜底、只有一块地板时的边界、方位 45° 分档与 alignment）。**模拟器上没有门 / 窗语义面与家具候选**，那几支只有 JVM 覆盖 |
@@ -797,7 +909,7 @@ app/src/main/java/com/spacetraveler/
 - 「标点凸包」图元的 3D 点选入口（面板只给了正多边形与圆）。
 
 **2026-11-23 追加（`P3-C1`）**：
-- 布置存档：`PortholeSnapshot` v1（`window/session/PortholeRegistryCodec` + `platform/PortholeStore`，
+- 布置存档：`PortholeSnapshot` v1（`window/session/PortholeRegistryCodec` + `window/session/PortholeStore`，
   组合根"先恢复再装默认窗" + 变更后 1 s 节流落盘），细节见 §2.1；
 - 真实窗编辑：`moveWindow` / `attachWindowTo` / `deleteWindow` + `PortholeWallOptions`
   （换墙轮换、夹进目标墙留 5 cm），平板「全部舷窗」操作卡，细节见 §5.4；

@@ -35,6 +35,7 @@ import com.pico.spatial.ui.platform.containers.StageStyle
 import com.spacetraveler.R
 import com.spacetraveler.EXTRA_OPEN_STAGE
 import com.spacetraveler.EXTRA_OPEN_SURFACE_STAGE
+import com.spacetraveler.EXTRA_SURFACE_STAGE_MIXED
 import com.spacetraveler.SURFACE_STAGE_ID
 import com.spacetraveler.UNIVERSE_STAGE_ID
 import com.spacetraveler.debug.DebugSwitches
@@ -67,10 +68,18 @@ fun HomePage() {
         val debugOpenSurfaceStage =
             isDebuggable(context) &&
                 intent?.getBooleanExtra(EXTRA_OPEN_SURFACE_STAGE, false) == true
+        // G2 门控：地表留在 Mixed（要验"地表世界能不能把真实房间完全盖住"）
+        val debugOpenSurfaceStageMixed =
+            isDebuggable(context) &&
+                intent?.getBooleanExtra(EXTRA_SURFACE_STAGE_MIXED, false) == true
         val debugOpenStage =
             isDebuggable(context) &&
                 intent?.getBooleanExtra(EXTRA_OPEN_STAGE, false) == true
-        if (debugOpenSurfaceStage) {
+        if (debugOpenSurfaceStageMixed) {
+            // 门控 G2：与 Full 那条完全同一条 openStage 通道，只把 style 换成 Mixed。
+            // 判据见 docs/plans/2026-11-30-paired-portal-verification.md §P1。
+            stageOpened = navigator.openSurfaceStage(reason = "调试入口 Mixed", style = StageStyle.Mixed)
+        } else if (debugOpenSurfaceStage) {
             // V1：以 StageStyle.Full 直接开地表 Stage —— 验"模拟器能不能画纯虚拟内容"。
             // 走与产品相同的 openStage 通道，只是 style 换 Full；失败会打平台返回码。
             stageOpened = navigator.openSurfaceStage(reason = "调试入口")
@@ -216,27 +225,33 @@ private fun activityOf(context: android.content.Context): android.app.Activity? 
 private const val TAG_HOME = "SpaceTraveler"
 
 /**
- * 用 `StageStyle.Full` 打开地表 Stage（`P4-D6d` V1 / 后续出舱路径）。
+ * 用 [style] 打开地表 Stage（`P4-D6d` V1 用 `Full`；产品出舱与门控 G2 用 `Mixed`）。
  *
  * 与 [openUniverseStage] 分开的原因：两者开的是**不同容器**，而且出舱时必须先
  * `closeStage()` 再开（ADR-0004 C2：一次只能开一个 Stage）。本函数只负责"开"，
  * 关闭由出舱状态机（`egress/EgressPhase`）在 0.8 s 遮罩里做。
  *
  * @param reason 日志里的来源标签
+ * @param style Stage 形态。默认 `Full` 只服务 V1 探针（"Full 能不能画纯虚拟内容"）；
+ *   **产品出舱路径不许用默认值** —— 那会关掉舱外门透传，必须显式传 `Mixed`
+ *   （见 `EgressStageTransition.SURFACE_STAGE_STYLE`）。
  * @return 这一次调用是否被平台接受（`Allowed`）
  */
-private suspend fun SpatialNavigator.openSurfaceStage(reason: String): Boolean {
+private suspend fun SpatialNavigator.openSurfaceStage(
+    reason: String,
+    style: StageStyle = StageStyle.Full,
+): Boolean {
     val result =
-        runCatching { openStage(id = SURFACE_STAGE_ID, style = StageStyle.Full) }
+        runCatching { openStage(id = SURFACE_STAGE_ID, style = style) }
             .onFailure { Log.w(TAG_HOME, "STAGE-OPEN[$reason]: 抛异常 -> ${it.javaClass.simpleName}: ${it.message}") }
             .getOrNull()
     return when (result) {
         is OpenStageResult.Allowed -> {
-            Log.i(TAG_HOME, "STAGE-OPEN[$reason]: 平台接受（style=Full, id=$SURFACE_STAGE_ID）")
+            Log.i(TAG_HOME, "STAGE-OPEN[$reason]: 平台接受（style=$style, id=$SURFACE_STAGE_ID）")
             true
         }
         is OpenStageResult.NotAllowed -> {
-            Log.w(TAG_HOME, "STAGE-OPEN[$reason]: 平台拒绝（NotAllowed, style=Full）")
+            Log.w(TAG_HOME, "STAGE-OPEN[$reason]: 平台拒绝（NotAllowed, style=$style）")
             false
         }
         is OpenStageResult.Error -> {

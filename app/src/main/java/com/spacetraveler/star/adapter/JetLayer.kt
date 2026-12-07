@@ -17,7 +17,7 @@ import com.spacetraveler.platform.rotateVector
 import kotlin.math.sqrt
 
 /**
- * 中子星的**两极射流层**：两层加法混合的锥面网格（实心核 + 暗鞘）。
+ * 中子星的**两极射流层**：两个加法混合的网格实体（细亮的脊柱 + 六条柔软的羽丝）。
  *
  * ## 为什么单独一层、不塞进 `StarLayerEntities` 的两个实体
  *
@@ -31,24 +31,34 @@ import kotlin.math.sqrt
  * `AvatarGroundGlow` 有记录）。射流是加法混合，把基色写成 0 就等于不可见，
  * 而且随时能恢复 —— 所以 [setLevel] 只改材质基色。
  *
+ * ## 两层的分工（2026-12-06 第七轮，照参照图重做）
+ *
+ * | 实体 | 网格 | 材质基色 | 读感 |
+ * | --- | --- | --- | --- |
+ * | 脊柱 | [com.spacetraveler.star.buildJetMesh] | `coreColor × level` | 一根白热、几乎笔直的针 |
+ * | 羽 | [com.spacetraveler.star.buildJetPlumeMesh] | `coreColor × 0.18 × level` | 外面缠绕、末端化开的丝 |
+ *
+ * 两层**共用同一个 `level`**：贴脸淡出 / 离开系统隐藏都是整层一起，
+ * 不允许出现"针没了但丝还在"的残影。
+ *
  * ## 单位
  *
- * 网格以**星体半径**为单位（[com.spacetraveler.star.buildJetMesh]），所以这里只需按光球
- * 渲染半径整体缩放；射流长度、锥口半径随星体半径一起变，与子项目的 48 倍约定一致。
+ * 网格以**星体半径**为单位，所以这里只需按光球渲染半径整体缩放；射流长度、
+ * 羽的外扩随星体半径一起变（2026-12-06 起 144 倍长度、脊柱恒粗、羽末端 5.2 倍轴环）。
  *
  * @param parentWorld 天球根实体（与光球同一个父）：位置与光球在同一个坐标系
  */
 class JetEntities(
     private val parentWorld: Entity,
-    /** 射流核（内层锥面）实体。 */
+    /** 射流脊柱（细亮管）实体。 */
     private val core: Entity,
-    /** 射流鞘（外层锥面）实体。 */
+    /** 射流羽（六条细丝的合并网格）实体。 */
     private val sheath: Entity,
-    /** 核的材质：每帧按亮度写基色。 */
+    /** 脊柱的材质：每帧按亮度写基色。 */
     private val coreMaterial: UnlitMaterial,
-    /** 鞘的材质：同上，但基色更低。 */
+    /** 羽的材质：同上，但基色更低。 */
     private val sheathMaterial: UnlitMaterial,
-    /** 核的基色（线性 RGB）；鞘取同一色相的低亮度。 */
+    /** 脊柱的基色（线性 RGB）；羽取同一色相的低亮度。 */
     private val coreColor: LinearRgb,
     /** 磁轴在**天球坐标**下的方向（单位向量）；Stage 方向每帧由天球姿态旋转得到。 */
     private var axisSky: Vector3,
@@ -61,7 +71,7 @@ class JetEntities(
     var lastRadiusM: Double = 0.0
         private set
 
-    /** 最近一次写入的射流长度（米）：= 光球半径 × 48。 */
+    /** 最近一次写入的射流轴向长度（米）：= 光球半径 × [CompactStructure.JET_OUTER_RADII]。 */
     var lastLengthM: Double = 0.0
         private set
 
@@ -159,8 +169,23 @@ class JetEntities(
         /** 网格的局部轴向：`JetMesh` 沿 +Y 建。 */
         private val JET_LOCAL_AXIS: Vector3 = Vector3(0f, 1f, 0f)
 
-        /** 暗鞘相对核的亮度比例：0.30 让外层看得见，又不会把核糊掉。 */
-        private const val SHEATH_COLOR_SHARE = 0.30f
+        /**
+         * 羽相对脊柱的亮度比例：0.18。
+         *
+         * 参照图里丝的面亮度只有脊柱的 1/4 左右（峰值 31–56 vs 242–249）。
+         * 加法混合**只能加光**，所以"附近更暗"在这个管线里唯一能做到的形式就是：
+         * **不要把周围点亮**。0.18 × 0.92 ≈ 0.17 的基色（约 16 级），两条丝重叠时
+         * 约 0.34 —— 仍明显低于脊柱的饱和白，读成"半透明的丝"。
+         *
+         * **0.22 → 0.18**：丝从 1 条锥面变成 6 条细管后，同一条视线上经常叠 2–3 条，
+         * 总加光反而比原来那层锥面更多；压到 0.18 才保住"脊柱最亮"的层次。
+         * 再低（≤0.12）丝会消失，只剩下秃秃一根针。
+         *
+         * 迁移注：分支快照里这个常量残留了 0.34（那是"两条丝重叠后"的结果值，
+         * 不是单条丝的基色比例）。这里按上面同一段推导取 0.18；
+         * 观感需在模拟器上复核，若丝偏暗再往上调，一次只动这一个数。
+         */
+        private const val SHEATH_COLOR_SHARE = 0.18f
 
         /**
          * 建两层射流实体。
@@ -169,10 +194,10 @@ class JetEntities(
          * 不能因为射流建不出来就连本体也不画。
          *
          * @param world 天球根实体（与光球同一个父）—— 位置与光球在同一个坐标系
-         * @param coreMesh 核网格：以星体半径为单位，沿 +Y
-         * @param sheathMesh 鞘网格：同上，锥面更宽
+         * @param coreMesh 脊柱网格：以星体半径为单位，沿 +Y
+         * @param sheathMesh 羽网格：同上，六条绕轴细丝的合并网格
          * @param axisSky 磁轴（天球坐标，单位向量）
-         * @param coreColor 核的基色（线性 RGB）
+         * @param coreColor 脊柱的基色（线性 RGB）
          * @return 射流层；网格建不出来时 `null`
          */
         fun attach(
@@ -197,8 +222,8 @@ class JetEntities(
     }
 }
 
-/** 射流核的实体名（出现在平台日志里）。 */
-const val JET_CORE_NAME: String = "UniverseJetCore"
+/** 射流脊柱的实体名（出现在平台日志里）。 */
+const val JET_CORE_NAME: String = "UniverseJetSpine"
 
-/** 射流鞘的实体名。 */
-const val JET_SHEATH_NAME: String = "UniverseJetSheath"
+/** 射流羽的实体名。 */
+const val JET_SHEATH_NAME: String = "UniverseJetPlume"

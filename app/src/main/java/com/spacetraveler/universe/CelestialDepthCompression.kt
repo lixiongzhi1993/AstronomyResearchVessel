@@ -1,7 +1,6 @@
 package com.spacetraveler.universe
 
 import kotlin.math.asin
-import kotlin.math.atan
 import kotlin.math.ln
 import kotlin.math.sin
 
@@ -156,11 +155,9 @@ object CelestialDepthCompression {
      * @param radiusAu 天体半径（AU）
      * @param distanceAu 观察者到球心（AU）
      */
-    fun halfAngleRadOf(radiusAu: Double, distanceAu: Double): Double {
-        if (!(radiusAu > 0.0) || !radiusAu.isFinite()) return 0.0
-        if (!(distanceAu > 0.0) || !distanceAu.isFinite()) return 0.0
-        return asin((radiusAu / distanceAu).coerceIn(0.0, 1.0))
-    }
+    fun halfAngleRadOf(radiusAu: Double, distanceAu: Double): Double =
+        // 公式只有一份：`math.AngularSize.radiansOf`（审查 R12）。
+        com.spacetraveler.math.AngularSize.radiansOf(distanceAu, radiusAu)
 
     /**
      * `sin θ` 的上限：留一点余量，避免 `c / (1 − s)` 在贴表面时除零变成无穷。
@@ -188,12 +185,16 @@ object CelestialDepthCompression {
         val d = distanceM.coerceAtLeast(MIN_EYE_CLEARANCE_M * 2.0)
         val maxRadius = (d - MIN_EYE_CLEARANCE_M).coerceAtLeast(d * 1e-4)
         val r = radiusM.coerceIn(0.0, maxRadius)
+        // 渲染半角与物理半角必须是**同一个式子**：半径本来就是按 `asin` 口径回收的，
+        // 用 `atan` 读回去会把角径读小（贴表面时差到 45°），与 [placementOf] 的口径冲突
+        // （见本文件头「为什么角径必须是 asin 而不是 atan」）。
+        val sinHalf = (r / d).coerceIn(0.0, 1.0)
         return CelestialRenderPlacement(
             renderDistanceM = d,
             renderRadiusM = r,
-            halfAngleDegrees = Math.toDegrees(atan(r / d)),
+            halfAngleDegrees = Math.toDegrees(asin(sinHalf)),
             idealRenderDistanceM = d,
-            physicalHalfAngleDegrees = Math.toDegrees(asin((r / d).coerceIn(0.0, 1.0))),
+            physicalHalfAngleDegrees = Math.toDegrees(asin(sinHalf)),
         )
     }
 

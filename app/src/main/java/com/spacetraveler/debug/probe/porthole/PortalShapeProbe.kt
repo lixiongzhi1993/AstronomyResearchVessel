@@ -24,7 +24,7 @@ import com.spacetraveler.window.shape.Point2
 import com.spacetraveler.window.shape.RegularPolygonShape
 import com.spacetraveler.window.shape.polygonCentroid
 import com.spacetraveler.window.shape.triangulateSimplePolygon
-import com.spacetraveler.universe.probePortalMaterial
+import com.spacetraveler.universe.adapter.probePortalMaterial
 
 /**
  * R1 探针：**`PortalComponent` 能不能挂在非凸（凹）的自定义 mesh 上**。

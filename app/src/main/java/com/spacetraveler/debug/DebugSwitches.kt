@@ -600,6 +600,78 @@ const val DEBUG_RESOURCE_POOL_PROBE = false
 /** Portal 非凸多面能力探针（R1）：验证 Portal 能否挂在自定义轮廓的 mesh 上。 */
 const val DEBUG_PORTAL_SHAPE_PROBE = false
 
+// 已删除（2026-12-02，S8 收口）：
+// `DEBUG_PORTAL_PASSTHROUGH_PROBE`（G1 门控）与 `DEBUG_PORTAL_PROMOTION_PROBE`（G3 门控）
+// 连同两个探针文件一起清退。结论与数字在
+// `docs/knowledge-base/pico-emulator/06-api-surface.md` §7.2.1 / §7.2.2；
+// 要复测按那两节的探针表重新取证，不要再把一次性探针留进产品树。
+
+
+/**
+ * S3 故障注入：让 `openStage` **恒返回 `NotAllowed`**（模拟"平台在收尾期一直拒绝"）。
+ *
+ * 用途只有一个：验证穿行锁的失败分支（[BUG-0236](../../../../docs/bugs/BUG-0236-traversal-lock-no-failure-branch.md)）。
+ * 判据是"注入后 3 s 内出现 `穿行锁已复位` / `穿行锁超时复位`，且能再次走进门"。
+ *
+ * - `openStage` 连试 3 次×250 ms 都失败 ⇒ 走**快路径**（`onSettled(false)`）；
+ *   若把本开关与"回调丢失"一起模拟，则由 `advance` 的 **3 s 超时**兜底。
+ * - **产品构建里必须为 `false`**，它会拦掉一切 Stage 切换，连正常出舱都进不去。
+ *
+ * 单独打开它**验不到"能再次走进门"**：`requestSurface` 是先 `closeStage()` 再 `openStage()`，
+ * 关 Stage 成功而开失败时舱内 Stage 已经没了，门也跟着销毁。要复现 BUG-0236 那个
+ * "Stage 还在、门却永远锁死"的形态，必须配 [DEBUG_FAIL_STAGE_CLOSE]。
+ */
+const val DEBUG_FAIL_STAGE_OPEN = false
+
+/**
+ * S3 故障注入：让 `closeStage()` **不真关、并返回失败**（配合 [DEBUG_FAIL_STAGE_OPEN] 用）。
+ *
+ * 两者一起打开 = "切换半途失败、舱内 Stage 仍然活着" —— 这才是 BUG-0236 的原始形态
+ * （Stage 还在，门停在 PENDING，玩家对着门走却再也出不去）。只有这个形态能验
+ * "锁复位之后**还能再走一次**"。
+ *
+ * **不加**这一条时，关 Stage 是成功的，失败后回到 2D 首页面板、门随 Stage 一起销毁 ——
+ * 那种情况验的是"降级到首页"，不是"门解锁"。
+ *
+ * **产品构建里必须为 `false`**。
+ */
+const val DEBUG_FAIL_STAGE_CLOSE = false
+
+/**
+ * S3 故障注入：把 Stage 切换的**结果回调丢掉**（模拟"回调永远不会到"）。
+ *
+ * 用来验 `CabinPortalRig.advance` 里的 **3 s 超时**慢路径：只有它能在回调丢失时解锁。
+ * 必须配 [DEBUG_FAIL_STAGE_OPEN] + [DEBUG_FAIL_STAGE_CLOSE]（否则 Stage 已销毁，
+ * 超时 tick 没有机会跑）。
+ *
+ * **产品构建里必须为 `false`**。
+ */
+const val DEBUG_DROP_STAGE_SETTLED = false
+
+/**
+ * P4 取证用：把舱外门**绕 Y 轴多转 180°**（`A2` 面朝出舱点）。
+ *
+ * 模拟器上眼睛移不动（KB C89），而 `A2` 侧判据是"从背面看不到透传、看到自己这侧的地表"。
+ * 转 180° 让同一双眼睛落在 `A2` 侧，一次截图就能判完 —— 这是**调试后门**，
+ * 不得进产品路径（`first-principles.mdc` §四）。
+ */
+    const val DEBUG_PAIRED_PORTAL_DOOR_FLIP = false
+
+/**
+ * 舱内**直立矩形门**是否参与产品路径。
+ *
+ * 2026-12-06 用户决定："去掉直立矩形传送门，退化到地面放置的圆形出舱传送盖"。
+ * 于是门退出产品：hud-4 不再有「传送门」一行，`advanceCabinDoor` 也不再建门
+ * （出舱走地面圆盖 + 中央 HUD 弹窗，回舱走地表光束 + 中央弹窗）。
+ *
+ * 为什么保留而不删：舷窗成对 Portal（P4 取证）与门共用同一套配对 / 穿越 / 光幕机制，
+ * 删门要连那套取证工具一起重做，属于另一轮的结构性清理。
+ * 打开它 = 回到 2026-12-05 的产品态（停靠后按墙面摆门、可穿行）。
+ *
+ * **产品构建里必须为 `false`**。
+ */
+const val DEBUG_CABIN_DOOR = false
+
 /**
  * ADR-0017 探针 A：**两块 Portal 共用同一个世界**（决定后续能否把 6 个世界合成 1 个）。
  *
@@ -880,3 +952,9 @@ const val DEBUG_PLANET_SURFACE_PROBE = false
 const val DEBUG_DEM_RAMP = false
 
 
+
+/*
+ * 2026-12-05：`DEBUG_IMMERSIVE_STAR_MAP` 已删除。
+ * 星图模式改为读玩家设置（`ImmersiveChartSettings.mode`），组合根在装配时判定一次。
+ * 理由见 BUG-0281 与 `docs/design/immersive-star-map.md` §12。
+ */

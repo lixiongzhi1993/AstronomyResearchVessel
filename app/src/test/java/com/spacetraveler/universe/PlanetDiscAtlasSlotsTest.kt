@@ -1,9 +1,15 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.adapter.BODY_DISC_ATLAS_WIDTH_PX
+import com.spacetraveler.universe.adapter.BODY_DISC_TEXTURE_SIZE_PX
+import com.spacetraveler.universe.adapter.BodyDiscSkin
+import com.spacetraveler.universe.adapter.DiscSlotStats
+import com.spacetraveler.universe.adapter.measureDiscAtlasSlots
+import com.spacetraveler.universe.adapter.staticDiscSlotPixels
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.sqrt
 
 /**
  * T0 圆面**图集内容**的自检：四类行星圆面是不是真的画出来了、能不能肉眼分开。

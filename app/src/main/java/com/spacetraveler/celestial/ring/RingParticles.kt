@@ -10,6 +10,7 @@ package com.spacetraveler.celestial.ring
 
 import com.spacetraveler.celestial.color.LinearColor
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.smoothstep
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.floor

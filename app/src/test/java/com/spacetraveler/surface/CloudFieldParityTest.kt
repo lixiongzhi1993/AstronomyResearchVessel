@@ -1,5 +1,7 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudDeck
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.celestial.appearance.CloudLatitudeBands
 import com.spacetraveler.math.DoubleVec3
 import java.io.File
@@ -487,7 +489,7 @@ class CloudFieldParityTest {
                 !source.contains("coverage * PS_CLOUD_SHADOW_COVERAGE"),
             )
         }
-        val cpuField = File("src/main/java/com/spacetraveler/surface/CloudField.kt").readText()
+        val cpuField = File("src/main/java/com/spacetraveler/celestial/appearance/CloudField.kt").readText()
         val cpuLayer = File("src/main/java/com/spacetraveler/surface/CloudLayer.kt").readText()
         assertTrue("CloudField.shade 必须走 sunTransmittance", cpuField.contains("sunTransmittance("))
         assertTrue("CloudLayer 必须走 sunTransmittance", cpuLayer.contains("sampler.sunTransmittance("))

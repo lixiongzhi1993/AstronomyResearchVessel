@@ -4,6 +4,7 @@ import com.spacetraveler.autopilot.RouteAction
 import com.spacetraveler.autopilot.RouteRowState
 import com.spacetraveler.autopilot.RouteSkipReason
 import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.universe.Moon
 import com.spacetraveler.universe.PlanetKind
 import com.spacetraveler.universe.StarClass
 import com.spacetraveler.universe.SystemCenterKind

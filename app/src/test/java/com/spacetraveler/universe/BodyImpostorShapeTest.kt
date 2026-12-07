@@ -1,6 +1,16 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.SkyBodyKind
+import com.spacetraveler.universe.adapter.BODY_DISC_TEXTURE_SIZE_PX
+import com.spacetraveler.universe.adapter.BODY_HALO_SCALE
+import com.spacetraveler.universe.adapter.DISC_AA_BAND_SHARE
+import com.spacetraveler.universe.adapter.DISC_EDGE_RATIO
+import com.spacetraveler.universe.adapter.bodyDiscBrightnessAt
+import com.spacetraveler.universe.adapter.bodyDiscCoverageAt
+import com.spacetraveler.universe.adapter.bodyImpostorIntensityAt
+import com.spacetraveler.universe.adapter.createBodyImpostorMeshModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,5 +1,6 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.appearance.CloudDeck
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.planet.AtmosphereProfile
 import org.junit.Assert.assertEquals

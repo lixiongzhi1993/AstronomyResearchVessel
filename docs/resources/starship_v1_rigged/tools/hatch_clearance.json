@@ -47,5 +47,174 @@
    "sample_vertices": 51
   }
  },
- "minimum_local_clearance_m": 2.428321
+ "minimum_local_clearance_m": 2.428321,
+ "door_frame": {
+  "asset": "portal_frame_slim_v1.glb",
+  "width_m": 1.7,
+  "height_m": 2.2,
+  "thickness_m": 0.3,
+  "footprint_margin_m": 0.15,
+  "required_clearance_m": 2.25,
+  "note": "门框足迹 = 以 (口 X, 舱口 Z + 距离) 为中心、宽 door width、纵向 door thickness 的矩形，再四边外扩 footprint_margin_m。判据是矩形内**船体**最低 Y − 三腿最低 Y ≥ 门高 + 5 cm。圆口径（hatches）只覆盖人站的位置，门宽超出那个圆，两个口径都要看。",
+  "distances": [
+   {
+    "distance_m": 1.2,
+    "hatches": {
+     "左": {
+      "door_z_m": 6.2,
+      "hull_local_min_y_m": 2.588895,
+      "door_clearance_m": 2.81174,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -3.122734,
+       6.096364
+      ],
+      "sample_vertices": 98
+     },
+     "中": {
+      "door_z_m": 6.2,
+      "hull_local_min_y_m": 2.452568,
+      "door_clearance_m": 2.675413,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -0.004259,
+       6.394579
+      ],
+      "sample_vertices": 90
+     },
+     "右": {
+      "door_z_m": 6.2,
+      "hull_local_min_y_m": 2.588895,
+      "door_clearance_m": 2.81174,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       3.122736,
+       6.096364
+      ],
+      "sample_vertices": 89
+     }
+    },
+    "minimum_door_clearance_m": 2.675413
+   },
+   {
+    "distance_m": 1.6,
+    "hatches": {
+     "左": {
+      "door_z_m": 6.6,
+      "hull_local_min_y_m": 3.168284,
+      "door_clearance_m": 3.391129,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -3.352786,
+       6.522386
+      ],
+      "sample_vertices": 100
+     },
+     "中": {
+      "door_z_m": 6.6,
+      "hull_local_min_y_m": 2.452568,
+      "door_clearance_m": 2.675413,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -0.004259,
+       6.394579
+      ],
+      "sample_vertices": 108
+     },
+     "右": {
+      "door_z_m": 6.6,
+      "hull_local_min_y_m": 3.168284,
+      "door_clearance_m": 3.391129,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       3.352787,
+       6.522385
+      ],
+      "sample_vertices": 82
+     }
+    },
+    "minimum_door_clearance_m": 2.675413
+   },
+   {
+    "distance_m": 2.0,
+    "hatches": {
+     "左": {
+      "door_z_m": 7.0,
+      "hull_local_min_y_m": 2.793385,
+      "door_clearance_m": 3.01623,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -2.449621,
+       7.033611
+      ],
+      "sample_vertices": 153
+     },
+     "中": {
+      "door_z_m": 7.0,
+      "hull_local_min_y_m": 2.554813,
+      "door_clearance_m": 2.777659,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -0.004259,
+       7.01657
+      ],
+      "sample_vertices": 226
+     },
+     "右": {
+      "door_z_m": 7.0,
+      "hull_local_min_y_m": 2.793385,
+      "door_clearance_m": 3.01623,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       2.441102,
+       7.03361
+      ],
+      "sample_vertices": 145
+     }
+    },
+    "minimum_door_clearance_m": 2.777659
+   },
+   {
+    "distance_m": 2.4,
+    "hatches": {
+     "左": {
+      "door_z_m": 7.4,
+      "hull_local_min_y_m": 2.818946,
+      "door_clearance_m": 3.041792,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -2.142886,
+       7.21254
+      ],
+      "sample_vertices": 133
+     },
+     "中": {
+      "door_z_m": 7.4,
+      "hull_local_min_y_m": 2.605936,
+      "door_clearance_m": 2.828781,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       -0.004259,
+       7.238101
+      ],
+      "sample_vertices": 161
+     },
+     "右": {
+      "door_z_m": 7.4,
+      "hull_local_min_y_m": 2.818946,
+      "door_clearance_m": 3.041792,
+      "beyond_hull": false,
+      "deepest_at_m": [
+       2.142888,
+       7.212539
+      ],
+      "sample_vertices": 131
+     }
+    },
+    "minimum_door_clearance_m": 2.828781
+   }
+  ],
+  "minimum_door_clearance_m": 2.675413,
+  "passes": true
+ }
 }

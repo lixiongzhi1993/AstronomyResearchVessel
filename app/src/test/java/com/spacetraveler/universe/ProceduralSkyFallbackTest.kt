@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.ProceduralSkyFallback
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

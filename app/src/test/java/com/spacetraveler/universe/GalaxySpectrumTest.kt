@@ -1,10 +1,35 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_TILE_COUNT
+import com.spacetraveler.universe.DeepSkyCatalog
+import com.spacetraveler.universe.DeepSkyObject
+import com.spacetraveler.universe.DeepSkyType
+import com.spacetraveler.universe.GalaxyClass
+import com.spacetraveler.universe.GalaxyMorphology
+import com.spacetraveler.universe.GalaxySpectrum
+import com.spacetraveler.universe.GalaxyStructure
+import com.spacetraveler.universe.NebulaSpectrum
+import com.spacetraveler.universe.TILE_BARRED_SPIRAL_BASE
+import com.spacetraveler.universe.TILE_ELLIPTICAL_BASE
+import com.spacetraveler.universe.TILE_HII_PATCHES
+import com.spacetraveler.universe.TILE_IRREGULAR
+import com.spacetraveler.universe.TILE_LENTICULAR
+import com.spacetraveler.universe.TILE_PLANETARY_RING
+import com.spacetraveler.universe.TILE_REFLECTION_HAZE
+import com.spacetraveler.universe.TILE_SOFT_GLOW
+import com.spacetraveler.universe.TILE_SPIRAL_BASE
+import com.spacetraveler.universe.TILE_STAR_GRAINS
+import com.spacetraveler.universe.TILE_SUPERNOVA_SHELL
+import com.spacetraveler.universe.adapter.createDeepSkyMeshModel
+import com.spacetraveler.universe.deepSkyGalaxyStructure
+import com.spacetraveler.universe.deepSkyTileChroma
+import com.spacetraveler.universe.deepSkyTileIntensity
+import com.spacetraveler.universe.isDeepSkyTileColorBaked
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.hypot
 
 /**
  * 星系颜色（恒星族 → CIE 色度）的回归锁。

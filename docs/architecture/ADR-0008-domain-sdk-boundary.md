@@ -59,7 +59,7 @@ SDK
 | 项 | 说明 |
 | --- | --- |
 | 边界处的转换代码 | 每个"算完要交给 ECS"的地方多一行 `.toVector3()`：`PortholeVisual`、`PortholeScene`、`PortholeSpace` |
-| `universe/` 未全量去 SDK 化 | 星点 mesh（`StarPointMesh`）、贴图生成（`StarMapTexture`）、实体构造（`Starfield`）**本身就是渲染适配层**，保留 SDK 类型；只把纯天球数学（`galacticToEquatorialDirection`、`playerEyePositionM`）改成 `Vec3`。**2026-11-21 更新**：舷窗宇宙的实体 / 材质装配（`PortholeSpace` / `StarDustMesh` / `RedshiftCurtainMesh`）已整块迁到 `porthole/`，`universe/` 不再持有这套装配 |
+| `universe/` 未全量去 SDK 化 | ~~星点 mesh（`StarPointMesh`）、贴图生成（`StarMapTexture`）、实体构造（`Starfield`）**本身就是渲染适配层**，保留 SDK 类型；只把纯天球数学（`galacticToEquatorialDirection`、`playerEyePositionM`）改成 `Vec3`。~~ **2026-12-05（R17）已收口**：这 20 个"本身就是渲染适配层"的文件全部搬进 `universe/adapter/`，`universe` 根目录现在**零 `com.pico.*`**，与 `surface` / `telescope` / `cockpit` 同一口径（`LayeringRules.sdkFreeOutsideAdapter` 覆盖，`LayeringContractTest` 硬锁）。**2026-11-21 更新**：舷窗宇宙的实体 / 材质装配（`PortholeSpace` / `StarDustMesh` / `RedshiftCurtainMesh`）已整块迁到 `porthole/`，`universe/` 不再持有这套装配 |
 | `celestialDirection` 返回 SDK 类型 | 它由星点 mesh 调用（逐星填顶点），改成 `Vec3` 会让 mesh 内部多一层转换且没有测试收益；`GalacticAim` 侧 `.toVec3()` 一次即可 |
 | 零向量语义变化 | 旧代码 `normalize()` 抛异常→`ZERO`；新代码直接返回 `ZERO`。行为更安全（画错一帧 vs 整条链路崩），已由 `math/Vec3Test` 钉住 |
 
@@ -72,6 +72,10 @@ rg -n "^import com\.pico" app/src/main/java/com/spacetraveler/math `
                           app/src/main/java/com/spacetraveler/window/shape `
                           app/src/main/java/com/spacetraveler/window/model `
                           app/src/main/java/com/spacetraveler/window/session
+# 期望：无输出
+
+# R17 之后：universe 根目录（不含 adapter/）同样不得出现 SDK import
+rg -n "^import com\.pico" app/src/main/java/com/spacetraveler/universe --glob "!**/adapter/**"
 # 期望：无输出
 ```
 

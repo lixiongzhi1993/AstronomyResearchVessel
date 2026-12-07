@@ -255,6 +255,14 @@ class StarMapRig internal constructor(
     /** 上次重建航点层的时刻（`System.nanoTime()`）；0 = 还没建过。 */
     private var lastWaypointBuildNanos: Long = 0L
 
+    /**
+     * 整块沙盘是否处于放出状态（hud-4「星图」的召唤 / 收起）。
+     *
+     * 单独存一份而不是只读实体：每帧重写可见性的层（壳 / 点云 / 飞船标记 / 航点）
+     * 会在下一帧把子实体重新点亮，见 [setVisible]。
+     */
+    private var rigVisible: Boolean = true
+
     /** 上次建进网格时有没有跳过"已被绿圈取代"的航点点。翻转的那一帧要重建。 */
     private var builtHideAimedDot: Boolean = false
 
@@ -680,8 +688,32 @@ class StarMapRig internal constructor(
      * @param visibleByRule 本帧规则算出的可见性；该层被调试强制隐藏时一律不显示
      */
     private fun applyLayerVisibility(layer: String, entity: ModelEntity, visibleByRule: Boolean) {
-        entity.showOrHide(visibleByRule && layer !in debugHiddenLayers)
+        entity.showOrHide(rigVisible && visibleByRule && layer !in debugHiddenLayers)
     }
+
+    /**
+     * 整块沙盘的显隐（hud-4「星图」召唤 / 收起）。
+     *
+     * ## 为什么不是"只写根实体"
+     *
+     * 平台把可见性放在**每个实体自己的** `ModelComponent.isVisible` 上，不会沿层级继承
+     * （见 [showOrHide] 的教训）。所以收起必须逐层写整棵子树；而每帧重写可见性的那几层
+     * （壳 / 飞船标记 / 点云 / 航点）会在下一帧把子实体又点亮 —— 于是另存 [rigVisible]，
+     * 由 [applyLayerVisibility] 每次重写时与上它。
+     *
+     * 幂等：值没变就什么都不做（每帧调用不会反复遍历子树）。
+     *
+     * @param visible `true` = 放出（默认）；`false` = 收起（玩家从 hud-4 收起）
+     */
+    fun setVisible(visible: Boolean) {
+        if (rigVisible == visible) return
+        rigVisible = visible
+        rigRoot.showOrHide(visible)
+        Log.i(TAG_STAR_MAP, "STARMAP: 整块沙盘${if (visible) "放出" else "收起"}（hud-4）")
+    }
+
+    /** 整块沙盘当前是否处于放出状态（hud-4 读数的真值来源）。 */
+    val visibleForSummon: Boolean get() = rigVisible
 
     /**
      * 把整个沙盘搬到 Stage 的某点。

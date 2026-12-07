@@ -1,13 +1,15 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.spacetraveler.universe.SkyTint
+import com.spacetraveler.universe.adapter.createClosedSkyLineMeshModel
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sqrt
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * 世界视界线（闭合细线）的网格锁。

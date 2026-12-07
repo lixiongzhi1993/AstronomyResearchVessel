@@ -1,10 +1,14 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.fnv1a64
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.SplitMix64
+import com.spacetraveler.universe.StellarModel
+import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.sqrt
 
 /**
  * 行星物理量的单测（`celestial-generation-params.md` §2 与 §5 的 T9–T13）。

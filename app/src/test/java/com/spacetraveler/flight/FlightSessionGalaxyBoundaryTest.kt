@@ -39,7 +39,7 @@ class FlightSessionGalaxyBoundaryTest {
                 initialLocation =
                     WarpLocation(clusterId = "cluster:test", galaxyId = "galaxy:test", systemId = "sys:inner"),
             )
-        assertTrue(session.crossGalaxyBoundary())
+        assertTrue(session.crossGalaxyBoundary(null))
         assertEquals(
             "只掉星系这一级：团要保留，恒星系要清掉",
             WarpLocation(clusterId = "cluster:test"),
@@ -51,7 +51,7 @@ class FlightSessionGalaxyBoundaryTest {
     @Test
     fun `本来就不在星系内时是空操作`() {
         val session = FlightSession(initialLocation = WarpLocation(clusterId = "cluster:test"))
-        assertFalse("没有星系可离开", session.crossGalaxyBoundary())
+        assertFalse("没有星系可离开", session.crossGalaxyBoundary(null))
         assertEquals(WarpLocation(clusterId = "cluster:test"), session.location)
     }
 
@@ -66,7 +66,7 @@ class FlightSessionGalaxyBoundaryTest {
         assertTrue(session.lockTarget(target))
         assertNotNull("锁定之后必须有目标", session.warpTarget())
 
-        assertTrue(session.crossGalaxyBoundary())
+        assertTrue(session.crossGalaxyBoundary(null))
         assertNull("盘外没有可继续飞的目标", session.warpTarget())
         assertNull("盘外的落点必须清掉", session.lastLanding)
     }
@@ -75,8 +75,8 @@ class FlightSessionGalaxyBoundaryTest {
     fun `重复调用幂等`() {
         val session =
             FlightSession(initialLocation = WarpLocation(clusterId = "cluster:test", galaxyId = "galaxy:test"))
-        assertTrue(session.crossGalaxyBoundary())
-        assertFalse("第二次已经没有星系可离开", session.crossGalaxyBoundary())
+        assertTrue(session.crossGalaxyBoundary(null))
+        assertFalse("第二次已经没有星系可离开", session.crossGalaxyBoundary(null))
         assertEquals(WarpLocation(clusterId = "cluster:test"), session.location)
     }
 }

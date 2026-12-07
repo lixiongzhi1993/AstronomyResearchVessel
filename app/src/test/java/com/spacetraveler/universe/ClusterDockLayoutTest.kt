@@ -1,6 +1,14 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.ClusterDockLayout
+import com.spacetraveler.universe.DockingSweep
+import com.spacetraveler.universe.SystemSkyLayout
+import com.spacetraveler.universe.TILE_ELLIPTICAL_BASE
+import com.spacetraveler.universe.TILE_REFLECTION_HAZE
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.universe.angularDistanceDegrees
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull

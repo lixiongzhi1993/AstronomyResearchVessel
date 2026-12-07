@@ -1,5 +1,11 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DeepSkyCatalog
+import com.spacetraveler.universe.DeepSkyObject
+import com.spacetraveler.universe.DeepSkyType
+import com.spacetraveler.universe.ProceduralUniverse
+import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.universe.angularDistanceDegrees
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

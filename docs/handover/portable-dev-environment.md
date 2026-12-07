@@ -221,10 +221,14 @@ git -C F:\gitsave\.git_SpaceTraveler fsck        # 校验裸库
    用 `[IO.File]::WriteAllText(<path>, $msg, (New-Object Text.UTF8Encoding($false)))`。
 
 > **一个遗留的口径问题**：`.gitattributes` 钉的是 `* text=auto eol=lf`，因此仓库里存 LF、
-> 从裸库 clone 出来也是 LF；但当前工作区有 **89 个文件是 CRLF**（50 `.kt`、32 `.md`、4 `.py`、
-> 2 `.json`、1 `.mdc`，集中在 `app/` 48 个、`docs/` 30 个）。`git status` 仍干净（比较时做了归一化），
-> 但**用"还原出来的字节 vs 磁盘字节"做损坏比对时会多出 89 处假差异**——正是 `.gitattributes`
-> 注释里想避免的那种噪声。要么接受，要么在某次统一的 `git checkout -- .` 里把工作区刷成 LF。
+> 从裸库 clone 出来也是 LF；但当前工作区仍有 **140 个文件是 CRLF**（2026-12-06 实测：62 `.md`、
+> 55 `.kt`、9 `.py`、4 `.json`、3 `.glsl`、2 `.yaml`、2 `.usda`、2 `.txt`、1 `.mdc`）。`git status` 仍干净
+> （比较时做了归一化），但**用"还原出来的字节 vs 磁盘字节"做损坏比对时会多出百余处假差异**——
+> 正是 `.gitattributes` 注释里想避免的那种噪声。来源有两处，都已定位：
+> ① 索引生成器 `tools/index/build_index.py` 在 Windows 上 `write_text` 默认写 `\r\n`
+> （**2026-12-06 已修**，见 [BUG-0285](../bugs/BUG-0285-index-generator-writes-crlf.md)）；
+> ② 编辑工具整份重写 `.kt` / `.md` 时带 CRLF（无自动修复，靠 `git ls-files --eol` 自查，见该记录 §7）。
+> 剩下的存量只能靠一次统一的 `git checkout -- .` 刷成 LF。
 
 **这台机器没做的**：接回源机器历史（需源机器 `.git` 或远端），配置真正的线上远端。
 
@@ -473,7 +477,7 @@ Test-Path "$env:LOCALAPPDATA\PICO\sdk\6.1\agent-vault\spatial\experience\index.m
 | `git` 报 `detected dubious ownership` | 共享 / 别的机器账户建的目录，SID 不同 | `git config --global --add safe.directory <repo 或 bare 的路径>` |
 | `git clone` 裸库时提示 `remote HEAD refers to nonexistent ref` | 裸库 `HEAD` 还是默认 `master`，实际分支是别的名字 | `git -C <bare> symbolic-ref HEAD refs/heads/<真实分支>`（§4.4） |
 | `git log` 提交主题开头多一个怪字符 | 用 `Out-File -Encoding utf8` 写的提交信息带 BOM | 改用 `[IO.File]::WriteAllText(..., UTF8Encoding($false))`（§4.4） |
-| 模拟器已起、脚本也打印完成行，但**命令不返回**（只在接管道 / 重定向时） | qemu 继承了调用方的输出句柄，写端永不关闭（[BUG-0062](../bugs/BUG-0062-restart-clean-hangs-when-output-piped.md)） | **不要把脚本输出接管道**：直接 `powershell -File tools/emulator/restart-clean.ps1`，另开终端 `adb devices`；或 `Start-Process powershell -ArgumentList ... -Wait` |
+| 模拟器已起、脚本也打印完成行，但**命令不返回**（只在接管道 / 重定向时） | adb `fork-server` 守护进程继承了调用方的写句柄而长命不退（[BUG-0062](../bugs/BUG-0062-restart-clean-hangs-when-output-piped.md)，2026-12-05 已修复） | 已不再需要"别接管道"：`restart-clean.ps1` 经独立启动器拉起 adb server 与模拟器，接管道可正常返回。新写脚本仍遵守同一规则——**会活过脚本的进程一律用 `Start-DetachedProcess`（`tools/emulator/DetachedLaunch.ps1`）起** |
 | 首次构建卡在下载 | 新机器无网 | 把旧机器 `E:\AndroidDev\gradle-home` 拷到新机器，设 `GRADLE_USER_HOME` |
 
 ---
@@ -586,3 +590,87 @@ tar.exe -x -f SpaceTraveler-2026-11-10.zip -C D:\
 - ❌ 把 `ANDROID_HOME` 指向 `docs/emulator/pico-sdk` 去构建
 - ❌ 为了"省事"把 20 GB 二进制 `git add` 进去（push/clone 会不可用）
 - ❌ 新机器上把旧机器的绝对路径（`E:\AndroidDev\...`）写回脚本 —— 脚本已按 `$PSScriptRoot` 解析
+
+---
+
+## 11. 并行开发包（2026-12-02 新增，**不含**模拟器）
+
+本节服务的是**另一件事**：两台机器**并行改代码**，不是"整包搬机"。
+
+| | §9 整包搬机包 | §11 并行开发包 |
+| --- | --- | --- |
+| 体积 | 12.58 GB（含模拟器 + AVD） | **598 MB** |
+| 新机器要装什么 | 只装 AS / SDK / Gradle | **AS / SDK / Gradle / 插件 / 模拟器 / Editor 全都要装** |
+| 拷过去能做什么 | 直接冷启动开机 | 立刻能构建、能跑单测、能查平台事实；**模拟器要自己装** |
+| 生成方式 | `tar.exe`（§9.2） | `python tools/env/build_devpack.py` |
+| 说明文档 | 手写 | **包内 `DEVPACK-README.md`（含"新电脑环境构建提示词"，可直接粘给 AI）** |
+
+### 11.1 怎么打、怎么验
+
+```powershell
+python tools/env/build_devpack.py                        # 输出到 <仓库父目录>\_devpack\
+python tools/env/build_devpack.py --no-git               # 不带 .git（约 340 MB）
+python tools/env/build_devpack.py --dry-run              # 只看清单与体积
+
+python tools/env/verify_devpack.py <zip> --repo .        # 四类断言 + 与源抽样比对
+```
+
+`verify_devpack.py` 判四件事，任一不过退出码 1：禁止项没混入、必备条目齐全、
+CRC 正常（`testzip()` 逐条目校验）、`.agents/skills` 与 `.cursor/skills` 逐字节一致。
+
+### 11.2 清单口径（为什么不是 `git ls-files`）
+
+仓库里有大量**未跟踪但在用**的新文件（望远镜 / 传送门就是这么长出来的），`git ls-files` 会漏；
+全目录扫描又会把 `.tmp-shots`（17.4 GB）之类的取证垃圾带进去。所以是
+**顶层白名单 + 前缀排除**，规则写在 `tools/env/build_devpack.py` 的常量里，逐条带理由：
+
+- 带：`app/`、`editor-asset/`、`gradle/`、`tools/`、`docs/`（去掉模拟器树）、`.cursor/`、`.agents/`、`.codex/`、根构建文件、`.git`
+- 不带：`docs/emulator/pico-sdk*`、`docs/emulator/avd`、`docs/example`、`REASource`、
+  `docs/pico-cli-corpus/pico-sdk/6.2`（**目录联接**，实测 9.87 GB）、`local.properties`、
+  `tools/tripo3d/.env`、所有 `build/ out/ .tmp* tmp* artifacts saved`
+- `.agents/skills` 在源仓库里是 `.cursor/skills` 的**旧副本**（2026-12-02 核对：
+  `emulator-screenshot` 6548 B vs 17893 B、`model-generation` 54314 B vs 61459 B）。
+  打包时**在 zip 内**用 `.cursor/` 覆盖同步，不改工作区 —— 只认 `.agents` 的客户端才不会读到过期步骤。
+
+### 11.3 MAX_PATH 坑（2026-12-02 踩到）
+
+官方语料里有 200+ 字符的文件名。第一版包内前缀写成
+`SpaceTraveler-devpack-YYYY-MM-DD/SpaceTraveler/`（43 字符），解压后**最长绝对路径 279**，
+超过 Windows 默认 `MAX_PATH = 260`：`tar` 能解，但 PowerShell 的 `Remove-Item` / 资源管理器
+删不掉、解不全。改成包内只有 `SpaceTraveler/`（13 字符）后**最长 242**，`tar` 解压 0 缺失、
+PowerShell 也能正常删除。
+
+因此：**包内不再有日期目录**，`DEVPACK-README.md` / `DEVPACK-MANIFEST.txt` 放在
+`SpaceTraveler/` 根下与 `README.md` 并列。解压仍建议解到一级短目录（`D:\`）。
+
+### 11.4 2026-12-02 实测记录
+
+| 项 | 值 |
+| --- | --- |
+| 产物 | `E:\pico\_devpack\SpaceTraveler-devpack-2026-12-02.zip` + `.sha256.txt` |
+| 体积 | **598.4 MB**（未压缩 796.4 MB / 7,089 文件，压缩率 75.1%） |
+| 组成 | `.git` 258 MB · 项目文档 257 MB（其中 `docs/resources` 139 MB） · 官方语料 187 MB · 源码与资产 84 MB · 工具 9 MB · 知识库 0.5 MB · skill/rule 0.2 MB |
+| 校验 | `verify_devpack.py --repo .` → **退出码 0** |
+| 解压 | `tar.exe -x -f ... -C E:\pico\_devpack\v2` → 退出码 0、**缺失 0**、最长绝对路径 **242** |
+| 独立构建 | 解压副本 + 只补 `local.properties`：`:app:assembleDebug` + `:app:testDebugUnitTest` **BUILD SUCCESSFUL in 2m 16s**、61 任务、APK **94,870,908 B（约 90.5 MB）**（两次独立构建差 68 B，属签名/时间戳噪声） |
+| 独立单测 | 同上副本：**4879 例 / 0 失败 / 1 跳过 / 520 套**（与源仓库基线一致） || **没验证的** | 模拟器"从零安装"链路（包内步骤 5–7）。本机只有"两份 `emulator.exe` 都在、便携副本能冷启"这一层证据 |
+
+### 11.5 并行开发对账
+
+包里带 `.git`，但它的 `save` 远端指向旧机器网络盘 `F:/gitsave/.git_SpaceTraveler`，新机器上必然不可用：
+
+```powershell
+git remote remove save                      # 或改成一个两边都能访问的裸库
+git add -A; git commit -m "基线：开发包到货"  # 两台机器各打一次，才有共同祖先
+```
+
+之后二选一对账：共享裸库互加 remote，或 `git format-patch` / `git bundle` 交换。
+按**包 / 功能面**切分工（一台改 `telescope/`、另一台改 `portal/`）比按文件切省冲突。
+
+### 11.6 不要做
+
+- ❌ 把 §11 的包当成 §9 的整包搬机包（它**没有**模拟器，装不了机）
+- ❌ 在包里放 `local.properties` / `.env`（前者到新机器必然错，后者是密钥）
+- ❌ 用 `Compress-Archive` 打（不支持 zip64，且长路径不保证）
+- ❌ 只手改包内 `DEVPACK-MANIFEST.txt` 而不重打（下次生成就没了）
+- ❌ 在 `docs/pico-cli-corpus/pico-sdk/6.2` 存在联接时"顺手全拷"（会变成 10 GB 的假副本）

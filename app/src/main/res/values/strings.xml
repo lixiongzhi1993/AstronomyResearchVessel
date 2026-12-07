@@ -9,6 +9,8 @@
     <string name="app_navigation">导航</string>
     <string name="app_settings">设置</string>
 
+    <string name="app_media">多媒体浏览器</string>
+
     <!-- 平板：主屏 -->
     <string name="home_more">更多</string>
     <string name="home_status_deck">甲板 A · 舱内控制台</string>
@@ -35,8 +37,27 @@
     <string name="settings_anchor_note">标定物显示时才可用握持键抓住它移动 / 旋转 —— 那样改的是飞船的位姿（重新标定）。隐藏后导航球照常显示，但模型不可抓。</string>
     <string name="settings_target_range_note">目标可见范围：目标离船头小于这个半角时，导航球上只画光点、不再画指向箭头（那时它已经在准星附近，一眼能看到）。按住滑块时准星周围会出现同心圆预览，松开即隐藏。</string>
     <string name="settings_radius_value">%1$s m</string>
+
+    <!-- 平板：设置页 · 沉浸星图 -->
+    <string name="settings_group_immersive_chart">沉浸星图</string>
+    <string name="settings_immersive_mode">星图模式</string>
+    <string name="settings_immersive_mode_immersive">沉浸式</string>
+    <string name="settings_immersive_mode_tabletop">桌面沙盘</string>
+    <string name="settings_immersive_mode_note">切换后离开舱内再进入才生效（两套星图的实体不能同时存在）。</string>
+    <string name="settings_immersive_cube_edge">立方体边长</string>
+    <string name="settings_immersive_boundary_radius">展开边界半径</string>
+    <string name="settings_immersive_squeeze_distance">挤压坍缩进程</string>
+    <string name="settings_immersive_meter_value">%1$s m</string>
+    <string name="settings_immersive_chart_note">约束：立方体边长 &gt; %1$s m，展开边界半径 &lt; %2$s m 且大于挤压进程，挤压进程 &gt; %3$s m。被选中的天文结构半径自动取「边界半径 − 1 cm」，当前为 %4$s m。</string>
     <string name="settings_angle_value">%1$s°</string>
     <string name="settings_angle_full_value">%1$s°（全角 %2$s°）</string>
+
+    <!-- 平板：设置页 · HUD -->
+    <string name="settings_group_hud">HUD</string>
+    <string name="settings_hud_auto_orient">自动朝向</string>
+    <string name="settings_hud_orient_mode_auto">自动</string>
+    <string name="settings_hud_orient_mode_manual">手动</string>
+    <string name="settings_hud_orient_note">手动：握住 HUD 中央球拖动来调朝向（球始终显示）。自动：视线偏出 HUD 左右边界超过 1 秒后，HUD 自动转到你的正前方；此时中央球隐藏、不能抓。</string>
 
     <!-- 平板：设置页 · 分级渲染 -->
     <string name="settings_group_foveation">分级渲染</string>
@@ -84,6 +105,8 @@
     <string name="settings_horizon_ring">天体视界圈</string>
     <string name="settings_display_note">平板字号只放大平板里的字（%1$s），行高与图标尺寸不变；星图桌沿面板与 HUD 有各自的字号体系，不受这项影响。</string>
     <string name="settings_horizon_note">天体视界圈是窗外那圈太空黄实线。隐藏它只少画一条线：界内限速与贴到 1.15 倍壳强制退跃迁 / 超巡照旧生效。</string>
+    <string name="settings_operation_guide">开启操作引导</string>
+    <string name="settings_operation_guide_note">开启后，满足起飞 / 降落条件时中央仪表台的「自动驾驶」标签与按钮会慢闪提醒；关闭则只是按钮变绿，不再闪。开关不影响能否起降。</string>
 
     <!-- 平板：设置页 · 语言 -->
     <string name="settings_group_language">语言</string>
@@ -254,3 +277,4 @@
     <string name="starmap_status_no_hits">查询「%1$s」没有命中</string>
     <string name="starmap_status_hits">查询「%1$s」命中 %2$d 条</string>
 </resources>
+

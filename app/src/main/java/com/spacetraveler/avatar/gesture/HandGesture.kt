@@ -1,0 +1,116 @@
+package com.spacetraveler.avatar.gesture
+
+import com.spacetraveler.math.Vec3
+
+/**
+ * 项目自己的**手势语义**（纯 Kotlin，无 SDK）。
+ *
+ * 平台只给 26 个关节，不给"握拳 / 手枪"这种语义（`HandPose.kt` 的类注释）。
+ * 这里把关节几何翻译成产品能用的离散手势，供抓握、指向、确认三条交互共用。
+ *
+ * | 手势 | 判定要点 | 当前用途 |
+ * | --- | --- | --- |
+ * | [FIST] | 五指屈曲、指尖收向掌心 | 抓握（替代手柄握持键） |
+ * | [GUN_AIM] | 食指伸直、中指/无名指/小指蜷缩、拇指翘起 | 第三视角逐指指向落点 |
+ * | [GUN_CONFIRM] | 手枪姿势但拇指压向食指根部 | 逐指移动的确认 |
+ * | [PINCH] | 拇指指尖与食指指尖对捏 | 屏幕 / 面板点击（系统默认点击手势） |
+ * | [OPEN_PALM] | 五指张开 | 松开 / 不选择 |
+ * | [NONE] | 数据不足或姿势不成立 | 不消费任何交互 |
+ *
+ * 这里是**语义层**，不包含时序稳定（抖动过滤在 [HandGestureTracker]）。
+ */
+enum class HandGesture {
+    /** 无手势：关节不够、姿势不成立、或手离开视野。 */
+    NONE,
+
+    /** 张开手掌：五指都伸直。 */
+    OPEN_PALM,
+
+    /** 握拳：食指 / 中指 / 无名指 / 小指全部蜷缩（拇指可以压在侧面）。 */
+    FIST,
+
+    /** 捏合：拇指指尖与食指指尖对捏（系统默认点击手势）。 */
+    PINCH,
+
+    /** 手枪指向：食指伸直指向前方，其余三指蜷缩，拇指翘起（图 1）。 */
+    GUN_AIM,
+
+    /** 手枪确认：保持手枪姿势，拇指并拢下压贴近食指根部（图 2）。 */
+    GUN_CONFIRM,
+}
+
+/**
+ * 每一根手指的几何状态。
+ *
+ * 用三态而不是布尔：真实手在"半伸半屈"时既不是伸直也不是蜷缩，
+ * 布尔会把它强行归到一边，导致握拳 / 手枪在过渡姿势里来回跳。
+ */
+enum class FingerPose {
+    /** 明显伸直。 */
+    EXTENDED,
+
+    /** 明显蜷缩。 */
+    CURLED,
+
+    /** 介于两者之间（抓握过程、手指抖动）。 */
+    NEUTRAL,
+}
+
+/**
+ * 一次手势识别的**几何证据**（日志与调试读数用，不参与判定）。
+ *
+ * @param gesture 识别结果
+ * @param indexPose 食指状态
+ * @param middlePose 中指状态
+ * @param ringPose 无名指状态
+ * @param littlePose 小指状态
+ * @param thumbPose 拇指状态
+ * @param palmM 掌心位置（米，Stage 坐标）；`null` = 关节不足
+ * @param scaleM 手的尺度（米）：掌心到中指近节的长度，用来把距离换算成"相对手掌"的比例
+ * @param indexDirection 食指前向（单位向量，Stage 坐标）；`null` = 食指关节不足
+ * @param indexTipM 食指尖位置（米，Stage 坐标）；`null` = 关节不足
+ * @param thumbToIndexTipRatio 拇指尖到食指尖距离 / 手尺度
+ * @param thumbToIndexBaseRatio 拇指尖到食指根部距离 / 手尺度
+ */
+data class HandGestureEvidence(
+    val gesture: HandGesture,
+    val indexPose: FingerPose,
+    val middlePose: FingerPose,
+    val ringPose: FingerPose,
+    val littlePose: FingerPose,
+    val thumbPose: FingerPose,
+    val palmM: Vec3?,
+    val scaleM: Float,
+    val indexDirection: Vec3?,
+    val indexTipM: Vec3?,
+    val thumbToIndexTipRatio: Float,
+    val thumbToIndexBaseRatio: Float,
+) {
+
+    /** 一行可读读数（`avatar gesture status` / 日志用）。 */
+    fun describe(): String =
+        "手势=${gesture.name} 食指=${indexPose.name} 中指=${middlePose.name} " +
+            "无名=${ringPose.name} 小指=${littlePose.name} 拇指=${thumbPose.name} " +
+            "尺度=${"%.3f".format(scaleM)}m 捏合=${"%.2f".format(thumbToIndexTipRatio)} " +
+            "拇指根=${"%.2f".format(thumbToIndexBaseRatio)}"
+
+    companion object {
+
+        /** 关节不足时返回的空证据（不参与任何手势）。 */
+        val NONE: HandGestureEvidence =
+            HandGestureEvidence(
+                gesture = HandGesture.NONE,
+                indexPose = FingerPose.NEUTRAL,
+                middlePose = FingerPose.NEUTRAL,
+                ringPose = FingerPose.NEUTRAL,
+                littlePose = FingerPose.NEUTRAL,
+                thumbPose = FingerPose.NEUTRAL,
+                palmM = null,
+                scaleM = 0f,
+                indexDirection = null,
+                indexTipM = null,
+                thumbToIndexTipRatio = Float.POSITIVE_INFINITY,
+                thumbToIndexBaseRatio = Float.POSITIVE_INFINITY,
+            )
+    }
+}

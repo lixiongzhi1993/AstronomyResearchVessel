@@ -5,7 +5,10 @@ package com.spacetraveler.egress
  *
  * - [CABIN]：玩家自己的房间（`StageStyle.Mixed`）。这是剧情上的"驾驶舱"，但**不是**
  *   飞船几何内部的空腔 —— 它与飞船外形不共享原点、不共享体积、不共享高度；
- * - [SURFACE]：行星地表（`StageStyle.Full`）。飞船整机、接引光柱、虚拟形象都在这里。
+ * - [SURFACE]：行星地表（`StageStyle.Mixed`，见 `EgressStageTransition.SURFACE_STAGE_STYLE`）。
+ *   飞船整机、接引光柱、虚拟形象都在这里。**不能用 `Full`**：那会关掉
+ *   `PortalBackgroundMode.PASSTHROUGH`，舱外门 `B2` 面就看不见真实房间
+ *   （2026-11-28 实测；`Full` 只留给 V1 探针入口）。
  *
  * ADR-0004 规定一次只能开一个 Stage，所以两者不会同时存在。
  */

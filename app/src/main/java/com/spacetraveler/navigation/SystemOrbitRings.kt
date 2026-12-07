@@ -2,9 +2,9 @@ package com.spacetraveler.navigation
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.AsteroidBelt
-import com.spacetraveler.universe.OrbitRingPath
+import com.spacetraveler.universe.adapter.OrbitRingPath
 import com.spacetraveler.universe.PlanetarySystem
-import com.spacetraveler.universe.orbitRingStyleOf
+import com.spacetraveler.universe.adapter.orbitRingStyleOf
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.max

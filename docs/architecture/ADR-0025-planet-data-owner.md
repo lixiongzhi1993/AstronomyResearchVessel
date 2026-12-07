@@ -131,3 +131,63 @@ math    ←  planet · universe · surface · …
 - 真机与画面 A/B 未参与：本轮无渲染路径改动，按「纯移动」处理。
 - `SurfaceProximity` 里「纯几何」与「依赖 `SystemCruiseState`」的进一步拆分留待
   有人真正需要 `planet` 复用它时再做（当前 `universe` 只要一个常量）。
+
+---
+
+## 7. 2026-12-05 复核与再收口（R9）
+
+2026-12-05 的全项目审查（[`docs/review/code-review-2026-12-05.md`](../review/code-review-2026-12-05.md) R9）
+实测发现：§2.2 的依赖方向**回潮了**。
+
+| 方向 | 2026-11-21（本 ADR 实施后） | 2026-12-05（审查实测） | 现在 |
+| --- | --- | --- | --- |
+| `universe → surface` | 0 文件 | **1 文件**（`BodyImpostorTexture` → `surface.CloudField` / `surface.CloudDeck`） | **0** |
+| `surface → universe` | 0 文件 | **6 文件** | **0** |
+| `celestial → universe` | 1 文件（§5.1 记的 `celestial ↔ universe` 一对） | 3 文件 | **0** |
+
+### 7.1 为什么会回潮（这条比"改了哪几个文件"重要）
+
+本 ADR 只写了"两个包不得互引"，**没写它们共用的量该放哪**。于是下面这些量每出现一次新用法，
+最省事的做法都是"从 `universe` import 一下"：
+
+| 共享量 | 曾经的归属 | 现在的归属 | 唯一性 |
+| --- | --- | --- | --- |
+| `fnv1a64` | `universe/PlanetarySystem.kt` | `math/Fnv1aHash.kt` | 唯一 |
+| `smoothstep` | `surface` 一份 + 8 处私有副本 | `math/Smoothstep.kt` | 唯一（`Double` / `Float` 两重载） |
+| `SunAngularSize` | `universe/SunAngularSize.kt` | `celestial/photometry/SunAngularSize.kt` | 唯一 |
+| `CloudField` / `CloudDeck` | `surface/` | `celestial/appearance/` | 唯一 |
+| `SUN_TEMPERATURE_K` | `universe/StellarModel` | `celestial/photometry/StellarConstants` | 唯一（`universe` 侧是别名） |
+| `SUN_RADIUS_IN_AU` | `universe/PlanetModel` | `celestial/photometry/StellarConstants` | 唯一（`universe` 侧是别名） |
+
+判断规则（以后新增共享量照这条走）：
+
+> **一个量被两个领域包同时需要 ⇒ 它不属于任何一个，落到两者共同的、方向更低的层。**
+> 纯算法 → `math`；天体外观与测光 → `celestial`；行星描述 → `planet`。
+> **不允许**在某个包里"再写一份"，也不允许在两个包之间直接互引。
+
+### 7.2 护栏：`LayeringContractTest` + 数据表
+
+光靠本文档拦不住回潮，所以分层规则落成**数据表**（2026-12-05，审查 R13）：
+
+| 文件 | 职责 |
+| --- | --- |
+| [`LayeringRules`](../../app/src/test/java/com/spacetraveler/architecture/LayeringRules.kt) | 10 条禁止边 / 8 条冻结边 / 5 个叶子包 / 1 个受限包 / 18 个零 SDK 包 / 16 个 adapter 例外包 / `universe` 的 20 个 SDK 债务文件；每条带理由 |
+| [`LayeringAudit`](../../app/src/test/java/com/spacetraveler/architecture/LayeringAudit.kt) | 只读源码文本的扫描器（按路径推一级包、识别 `import ... as`、跳过 `adapter/`），零 SDK 依赖 |
+| [`LayeringContractTest`](../../app/src/test/java/com/spacetraveler/architecture/LayeringContractTest.kt) | 消费规则表：禁止边出现即红；冻结边**只许减少**（修好不销账也红） |
+| [`LayeringAuditTest`](../../app/src/test/java/com/spacetraveler/architecture/LayeringAuditTest.kt) | 护栏自测：子包归属、别名、`adapter/` 例外、规则表不许重复登记 |
+
+§2.2 的 `universe ↔ surface` 与 `celestial → universe` 是**硬禁止边**（当前实测 0）；
+`universe ↔ warp` 等未决业务归属的方向登记为**冻结债务**，只锁"不许变大"。
+判断规则见 §7.1：一个量被两个领域包同时需要 ⇒ 落到两者共同的、方向更低的层。
+
+### 7.3 效果与仍未清除的部分
+
+- `universe` / `surface` / `celestial` 三者的互相 `import` 直边全为 0。
+- 强连通分量（口径同审查 §1，排除 `debug / tablet`）：**21 包 → 19 包**；
+  `celestial` 与 `atmosphere` 退出分量，§5.1 记的 `celestial ↔ universe` 这一对**已断**。
+- **仍撑着的两对**（不在本 ADR 范围）：`universe ↔ warp`（跃迁目标表归谁未决）、
+  `navigation ↔ surface`（系内超巡状态 ↔ 地表接近判据）。
+- `surface` 的 12 条出边（`porthole` / `egress` / `tablet` / `portal` / `lighting` / `locomotion` …）
+  是 R1 / R2 / R5 / R6 那一批要处理的，与"两个包互引"不是同一类问题。
+- 细节与验证记录见
+  [`docs/changes/2026-12-05-universe-surface-decoupling-and-angular-size.md`](../changes/2026-12-05-universe-surface-decoupling-and-angular-size.md)。

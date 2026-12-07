@@ -105,6 +105,32 @@ object WarpRedshiftCurtain {
     const val FADE_SECONDS: Float = 0.45f
 
     /**
+     * 红移遮罩的**生效判据**：与疾驰档（[WarpShearVision.MIN_TIER]）**不同**。
+     *
+     * ## 为什么比疾驰档低一档
+     *
+     * 需求把"最低跃迁档 = `v/c = 12%` 红移"钉死了，所以 `JUMP_STELLAR` 也必须有色。
+     * 而疾驰档那套"撤天球 / 直线光束 / 船尾后掠"是**为了追上 0.3 kpc 的重烘阈值**
+     * （`JUMP_STELLAR` 下要 182 s，天球跟得上），没有理由在最低档就把天球撤掉。
+     *
+     * 于是两条判据分开：
+     *
+     * | 档 | 疾驰档（换剖面） | 红移遮罩 |
+     * | --- | --- | --- |
+     * | `JUMP_STELLAR` | 否 | **是**（β = 0.12） |
+     * | `JUMP_SECTOR` 及以上 | 是 | 是 |
+     *
+     * @param tier 当前速度档
+     * @param inTransit 是否在跃迁途中（充能 / 巡航都不算）
+     * @param approachPhase 逼近相位；`PERFORMANCE` 要天球与天体层，一律退出
+     */
+    fun isActive(
+        tier: ThrottleTier,
+        inTransit: Boolean,
+        approachPhase: ApproachPhase,
+    ): Boolean = inTransit && approachPhase != ApproachPhase.PERFORMANCE && tier.isJump
+
+    /**
      * 一圈的分段数（φ 方向）。
      *
      * 40 段 = 9° 一段，能干净分辨 2..18 瓣的角向起伏。
@@ -214,8 +240,9 @@ object WarpRedshiftCurtain {
      * 把外观全部收进这个结构，[build] 就只认"现在长什么样"，不再认档位；
      * 组合根用 [approachTuning] 每帧推进一步，几何与色相一起平滑。
      *
-     * @param frontRgb 前方（蓝移）色相 `0xRRGGBB`
-     * @param rearRgb 后方（红移）色相 `0xRRGGBB`
+     * @param frontRgb 前方（蓝移）色相 `0xRRGGBB`（**中轴**取值，供读数与测试）
+     * @param rearRgb 后方（红移）色相 `0xRRGGBB`（**中轴**取值）
+     * @param beta 速度比 `0..0.9999`：逐顶点的 `D` 由它与该顶点的方向算出
      * @param rimAngleDeg 边缘极角（度，`25..69`）：越高档拉得越开
      * @param edgeBreakup 边缘破碎幅度（边缘极角的比例）
      * @param waveSpeedRadPerSecond 波浪角速度（rad/s）：**只给组合根累加相位用**
@@ -225,6 +252,7 @@ object WarpRedshiftCurtain {
     data class Tuning(
         val frontRgb: Int,
         val rearRgb: Int,
+        val beta: Float,
         val rimAngleDeg: Float,
         val edgeBreakup: Float,
         val waveSpeedRadPerSecond: Float,
@@ -241,6 +269,7 @@ object WarpRedshiftCurtain {
         Tuning(
             frontRgb = WarpShearVision.frontRgb(tier),
             rearRgb = WarpShearVision.rearRgb(tier),
+            beta = RelativisticDoppler.betaOf(tier),
             rimAngleDeg = rimAngleDegOf(tier),
             edgeBreakup = edgeBreakupOf(tier),
             waveSpeedRadPerSecond = waveSpeedRadPerSecond(tier),
@@ -270,6 +299,8 @@ object WarpRedshiftCurtain {
         return Tuning(
             frontRgb = approachRgb(current.frontRgb, target.frontRgb, step),
             rearRgb = approachRgb(current.rearRgb, target.rearRgb, step),
+            // β 是逐顶点取色的输入，必须与其它量同步过渡；满量程 1（0→0.9999）
+            beta = approach(current.beta, target.beta, 1f, step),
             rimAngleDeg = approach(current.rimAngleDeg, target.rimAngleDeg, RIM_ANGLE_MAX_DEG - RIM_ANGLE_MIN_DEG, step),
             edgeBreakup = approach(current.edgeBreakup, target.edgeBreakup, MAXIMUM_BREAKUP - MINIMUM_BREAKUP, step),
             waveSpeedRadPerSecond =
@@ -307,10 +338,8 @@ object WarpRedshiftCurtain {
     fun build(tuning: Tuning, phaseRadians: Float, fade: Float): Geometry {
         if (!(fade > 0f) || !phaseRadians.isFinite()) return EMPTY
         val clampedFade = fade.coerceIn(0f, 1f)
-        val front = Color3.of(tuning.frontRgb)
-        val rear = Color3.of(tuning.rearRgb)
-        val frontHalf = buildHalf(tuning, phaseRadians, clampedFade, front, rearSide = false)
-        val rearHalf = buildHalf(tuning, phaseRadians, clampedFade, rear, rearSide = true)
+        val frontHalf = buildHalf(tuning, phaseRadians, clampedFade, rearSide = false)
+        val rearHalf = buildHalf(tuning, phaseRadians, clampedFade, rearSide = true)
         return Geometry(
             positions = frontHalf.positions + rearHalf.positions,
             colors = frontHalf.colors + rearHalf.colors,
@@ -375,14 +404,12 @@ object WarpRedshiftCurtain {
      * @param tuning 本帧外观
      * @param phaseRadians 累计相位（弧度）
      * @param fade 淡入淡出系数 `0..1`
-     * @param color 这一半的色相
      * @param rearSide `true` = 后方（沿 `-z`）
      */
     private fun buildHalf(
         tuning: Tuning,
         phaseRadians: Float,
         fade: Float,
-        color: Color3,
         rearSide: Boolean,
     ): Geometry {
         val radius = tuning.lensRadiusM
@@ -404,7 +431,11 @@ object WarpRedshiftCurtain {
                 val wall = wallDistanceM(direction, radius, halfLength)
                 positions += direction * (wall * WALL_INSET)
                 val strength = radialProfile(t, centerFraction)
-                colors += color.scaled(peak * strength * angularShimmer(phi, phaseRadians, breakup))
+                val shimmer = angularShimmer(phi, phaseRadians, breakup)
+                val brightness = (peak * strength * shimmer).coerceIn(0f, 1f)
+                // 逐顶点取色：`direction.z` 就是与船头的夹角余弦（后幕天然为负）
+                val rgb = RelativisticDoppler.directionChromatic(tuning.beta, direction.z)
+                colors += scalePacked(rgb, brightness)
             }
         }
         connectRings(indices, firstRing = 0, ringCount = RINGS, sectors = SECTORS)
@@ -613,25 +644,22 @@ object WarpRedshiftCurtain {
             blue.toInt().coerceIn(0, 255)
     }
 
-    /** 色相（`0..1` 三分量），乘强度后打包成 `0xRRGGBB`。 */
-    private data class Color3(val red: Float, val green: Float, val blue: Float) {
-        fun scaled(strength: Float): Int {
-            val clamped = strength.coerceIn(0f, 1f)
-            val r = (red * clamped * 255f).toInt().coerceIn(0, 255)
-            val g = (green * clamped * 255f).toInt().coerceIn(0, 255)
-            val b = (blue * clamped * 255f).toInt().coerceIn(0, 255)
-            return (r shl 16) or (g shl 8) or b
-        }
-
-        companion object {
-            /** 从 `0xRRGGBB` 拆出三分量。 */
-            fun of(rgb: Int): Color3 =
-                Color3(
-                    red = ((rgb shr 16) and 0xFF) / 255f,
-                    green = ((rgb shr 8) and 0xFF) / 255f,
-                    blue = (rgb and 0xFF) / 255f,
-                )
-        }
+    /**
+     * 把一条 `0xRRGGBB` 色相按亮度系数缩放到顶点色（`0xRRGGBB`）。
+     *
+     * 加法混合下顶点色就是"加多少光"，所以"亮度 = 各通道同乘一个系数"，
+     * 不需要 alpha。取整用截断而不是四舍五入：边缘要能落到**恰好 0**，
+     * 那条"边缘之外没有更亮的几何"的单测就靠这个 0。
+     *
+     * @param rgb 色相（最亮通道为 255 时最饱和）
+     * @param brightness 亮度系数 `0..1`
+     */
+    private fun scalePacked(rgb: Int, brightness: Float): Int {
+        val clamped = brightness.coerceIn(0f, 1f)
+        val red = (((rgb shr 16) and 0xFF) * clamped).toInt().coerceIn(0, 255)
+        val green = (((rgb shr 8) and 0xFF) * clamped).toInt().coerceIn(0, 255)
+        val blue = ((rgb and 0xFF) * clamped).toInt().coerceIn(0, 255)
+        return (red shl 16) or (green shl 8) or blue
     }
 
     /** 空网格（`fade = 0` 或参数退化时返回）。 */

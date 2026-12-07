@@ -1,5 +1,6 @@
 package com.spacetraveler.star
 
+import com.spacetraveler.universe.adapter.DISC_EDGE_RATIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

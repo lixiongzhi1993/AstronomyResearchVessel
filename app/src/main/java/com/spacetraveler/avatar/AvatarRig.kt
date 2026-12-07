@@ -15,7 +15,7 @@ import kotlin.math.PI
  *
  * | 项 | 实测 |
  * | --- | --- |
- * | 面数 | 7 671 三角面（单网格） |
+ * | 面数 | 交付件 9 868 三角面 = 蒙皮 7 671（源件原样）+ 刚性手臂 1 941 + 关节球 256 |
  * | 关节 | 55（含 30 根指骨、2 只眼球） |
  * | 材质 / 贴图 | 1 材质 / 1 张 1024² |
  * | 包围盒 | `0.2096 × 1.0000 × 0.2653 m`，**原点在脚底**（`bbox_min.y = 0`） |
@@ -28,14 +28,35 @@ import kotlin.math.PI
  */
 object AvatarRig {
 
-    /** 形象整机在 APK assets 里的路径（来源与字数见 `app/src/main/assets/character/SOURCE.md`）。 */
-    const val ASSET_PATH: String = "asset://character/crew_member_rigged_v1.glb"
+    /**
+     * 形象整机在 APK assets 里的路径（来源与字数见 `app/src/main/assets/character/SOURCE.md`）。
+     *
+     * 由 `python tools/asset/build_avatar_fp_rig.py <初始件> <输出>` 从**初始未拆件**资产
+     * `crew_member_rigged_v1.glb` 重烘：几何 / 蒙皮 / 贴图 / 片段逐字节沿用，只把网格按骨权重
+     * 分成 `BodyCore` / `BodyHead` / `BodyArms` 三个蒙皮节点，并烘出"肩 → 肘 → 腕"
+     * 三层刚性链（`AvatarFpUpperArm*` / `AvatarFpForearm*` / `AvatarFpHand*`）、
+     * 四个堵缝关节球与头中心锚点 `AvatarHeadPivot`。
+     *
+     * 为什么必须是这一版：平台**写骨骼不出画**（KB 06 §7.5），蒙皮手臂做不了 IK。
+     * 刚性链的枢轴落在关节点上，手跟 VR 手部数据走、胳膊被手带着走，三段之间不裂开。
+     * 旧版（前臂 + 手烘成一块、原点在**手腕**）会让整条前臂绕腕摆 —— 用户看到的就是"手被切下来"。
+     */
+    const val ASSET_PATH: String = "asset://character/crew_member_fp_rig_v3.glb"
 
     /** 交付件自身高度（米，实测包围盒 Y）：原点在脚底，所以它就是"脚底到头顶"。 */
     const val MODEL_HEIGHT_M: Double = 1.0
 
     /** 目标身高（米）：与出舱口净空 2.2 m、眼高 1.62 m 同一套人体尺度。 */
     const val TARGET_HEIGHT_M: Double = 1.6
+
+    /**
+     * 头中心在交付件里的高度比例（无单位，0–1）。
+     *
+     * 0.861 = 构建脚本实测的头网格形心 y（`AvatarHeadPivot` 节点平移 0.8609 / 交付件高度 1.0）。
+     * **只在资产缺 `AvatarHeadPivot` 节点时当降级常数用**（玩家上传的非本项目资产）：
+     * 那时只能用"身高 × 这个比例"当头顶中心，误差约一个头的厚度，够 [AvatarHeadVisibility] 判距离。
+     */
+    const val HEAD_ANCHOR_HEIGHT_FRACTION: Float = 0.861f
 
     /** 运行时整机缩放（无单位）= 目标身高 / 交付件身高。 */
     val DISPLAY_SCALE: Float = (TARGET_HEIGHT_M / MODEL_HEIGHT_M).toFloat()

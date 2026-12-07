@@ -1,6 +1,6 @@
 package com.spacetraveler.starmap
 
-import com.spacetraveler.universe.fnv1a64
+import com.spacetraveler.math.fnv1a64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,6 +1,11 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.SkyTint
+import com.spacetraveler.universe.adapter.ORBIT_LINE_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.OrbitRingPath
+import com.spacetraveler.universe.adapter.orbitRingGroupChanged
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -116,7 +116,7 @@ adb logcat -d | Select-String "NO_MEMORY|ResourceLoadingException"
 
 | 项 | 状态 |
 | --- | --- |
-| `close()` 之后池子账目是否**立刻**减 | **未验证**。探针（`universe/ResourcePoolProbe.kt`，`DEBUG_RESOURCE_POOL_PROBE` 默认关）只能"填满→关→再填"地间接判断；本次实验里池子余量太大（申请 1152 MB 名义值仍成功），没能压到能判读的区间。**这不是不做释放的理由**：不关一定占着，关掉最多是"没立刻回收" |
+| `close()` 之后池子账目是否**立刻**减 | **未验证**。探针（`universe/adapter/ResourcePoolProbe.kt`，`DEBUG_RESOURCE_POOL_PROBE` 默认关）只能"填满→关→再填"地间接判断；本次实验里池子余量太大（申请 1152 MB 名义值仍成功），没能压到能判读的区间。**这不是不做释放的理由**：不关一定占着，关掉最多是"没立刻回收" |
 | 单次 `close()` 到真正归还的延迟 | **未验证**（怀疑是服务端异步回收，量级待测） |
 | 真机上的池子容量与行为 | **未验证**。真机（Space Pro / OS 6）内存结构与模拟器不同，不能直接套用这里的数字 |
 | 舞台拆卸的释放是否会在真机触发"关掉仍在渲染的资源"崩溃 | **未验证**（模拟器上无法稳定复现"退出 Stage"路径）。已用 `runCatching` 包住，失败只打日志 |

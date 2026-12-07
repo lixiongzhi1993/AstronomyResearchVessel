@@ -10,7 +10,7 @@ import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
-import com.spacetraveler.universe.ORBIT_LINE_HALF_WIDTH_DEG
+import com.spacetraveler.universe.adapter.ORBIT_LINE_HALF_WIDTH_DEG
 import com.spacetraveler.universe.SkyFrameGeometry
 import com.spacetraveler.universe.SkyLayerBlending
 import com.spacetraveler.universe.SkyLayerDrawStyle
@@ -21,8 +21,8 @@ import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.math.Vec3
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.asin
-import com.spacetraveler.universe.createOrbitRingMeshModel
-import com.spacetraveler.universe.fnv1a64
+import com.spacetraveler.universe.adapter.createOrbitRingMeshModel
+import com.spacetraveler.math.fnv1a64
 import kotlin.math.sqrt
 
 /**
@@ -342,6 +342,14 @@ internal enum class SharedSkyLayer(val label: String) {
     STAR_HALOS("星点晕圈"),
     DEEP_SKY("深空"),
     STAR_POINTS_LIGHT("轻量星点"),
+
+    /**
+     * 程序化档的几何星点（2026-12-06）。
+     *
+     * 排在最后：它只在**程序化档**需要，而且它要等星点权重表烘好才能建
+     * （见 `SkyStarPlacement.cachedFieldOf`），其它几层先到位观感更稳。
+     */
+    PROCEDURAL_STARS("程序化星点"),
 }
 
 /**

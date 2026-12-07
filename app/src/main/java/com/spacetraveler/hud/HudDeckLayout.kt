@@ -6,8 +6,14 @@ package com.spacetraveler.hud
  * ## 与 [HudPanelLayout] 的关系
  *
  * [HudPanelLayout] 是旧单面板（640×576，5 行读数 + 滑块 + 行星区）的排版；
- * 本类是四面板时代的新排版（640×288，标题 + 最多 [MAX_LINE_COUNT] 行）。
+ * 本类是四面板时代的排版（640×512，标题 + 最多 [MAX_LINE_COUNT] 行）。
  * 两套**不共用像素常量**：旧面板高度不同，硬套会让行高对不上。
+ *
+ * ## 为什么是 8 行（2026-12-03 起）
+ *
+ * hud-1 要放「当前位置（2 行）/ 瞄准目标（2 行）/ 航线链（3 行）/ 航点信息（1 行）」，
+ * 正好 8 行；hud-3 只用到前 2 行，其余留空；hud-2 / hud-4 是图形页，行只当网格用。
+ * 四屏统一 8 行网格，切换内容时版面不会跳。
  *
  * ## 为什么行位置只有这一份
  *
@@ -41,18 +47,18 @@ object HudDeckLayout {
     const val RULE_Y_PX = 46f
 
     /** 第一行的顶边（像素）。 */
-    const val ROWS_TOP_PX = 52f
+    const val ROWS_TOP_PX = 50f
 
     /**
      * 行高（像素）。
      *
-     * `52 + 4 × 58 = 284`，贴图 288 还剩 4 px 底边 —— 4 行刚好放满。
+     * `50 + 8 × 57 = 506`，贴图 512 还剩 6 px 底边 —— 8 行刚好放满。
      * 改行数必须同时改 [HudDeckSpec.PANEL_TEXTURE_HEIGHT_PX]，否则最后一行会被裁掉。
      */
-    const val ROW_HEIGHT_PX = 58f
+    const val ROW_HEIGHT_PX = 57f
 
     /** 一块面板最多几行读数。多出来的内容不会画（也不会被命中）。 */
-    const val MAX_LINE_COUNT = 4
+    const val MAX_LINE_COUNT = 8
 
     /**
      * 第 [index] 行的矩形（归一化，**整行宽**）。
@@ -86,6 +92,13 @@ object HudDeckLayout {
         }
         return null
     }
+
+    /** 一行在贴图上的像素顶部（光栅化用；与 [lineRect] 同一份常量）。 */
+    fun rowTopPx(index: Int): Float = ROWS_TOP_PX + index * ROW_HEIGHT_PX
+
+    /** 贴图高度（像素）。 */
+    val textureHeightPx: Float
+        get() = HEIGHT_PX
 
     /** 空矩形：越界下标返回它，`contains` 恒为 false。 */
     private val EMPTY = HudPanelRect(u0 = 0f, v0 = 0f, u1 = -1f, v1 = -1f)

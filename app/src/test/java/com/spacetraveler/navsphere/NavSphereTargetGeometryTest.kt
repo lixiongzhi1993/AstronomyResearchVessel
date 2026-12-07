@@ -116,9 +116,40 @@ class NavSphereTargetGeometryTest {
     fun `箭头亮度写进顶点色`() {
         val first = navTargetArrowRibbons(listOf(badge(level = 1))).single().color
         val last = navTargetArrowRibbons(listOf(badge(level = 6))).single().color
-        assertEquals(NAV_TARGET_DOT_COLOR.red, first.red, 1e-6f)
+        assertEquals(NAV_TARGET_LOCK_COLOR.red, first.red, 1e-6f)
         assertTrue("第 6 档必须比第 1 档暗", last.red < first.red)
-        assertEquals(NAV_TARGET_DOT_COLOR.red * NAV_TARGET_ARROW_BRIGHTNESS[5], last.red, 1e-6f)
+        assertEquals(NAV_TARGET_LOCK_COLOR.red * NAV_TARGET_ARROW_BRIGHTNESS[5], last.red, 1e-6f)
+    }
+
+    @Test
+    fun `常驻锁定的箭头是绿色_临时目标是黄色`() {
+        val permanent = navTargetArrowRibbons(listOf(badge(level = 1))).single().color
+        val temporary =
+            navTargetArrowRibbons(
+                listOf(badge(level = 1).copy(role = NavTargetRole.TEMPORARY)),
+            ).single().color
+        assertEquals(NAV_TARGET_LOCK_COLOR.green, permanent.green, 1e-6f)
+        assertTrue("常驻箭头绿分量必须最高", permanent.green > permanent.red && permanent.green > permanent.blue)
+        assertEquals(NAV_TARGET_TEMP_ARROW_COLOR.red, temporary.red, 1e-6f)
+        assertEquals(NAV_TARGET_TEMP_ARROW_COLOR.green, temporary.green, 1e-6f)
+    }
+
+    @Test
+    fun `常驻光点是绿色_临时光点是黄圈橙红盘`() {
+        val permanent = NavTargetMarker("p", "p", Vec3.RIGHT, 1.0)
+        val temporary = permanent.copy(id = "t", role = NavTargetRole.TEMPORARY)
+        val permanentRing = navTargetDotRibbons(listOf(permanent)).first { it.corners.size == 4 }.color
+        val permanentDisc = navTargetDotRibbons(listOf(permanent)).first { it.corners.size == 3 }.color
+        val temporaryRing = navTargetDotRibbons(listOf(temporary)).first { it.corners.size == 4 }.color
+        val temporaryDisc = navTargetDotRibbons(listOf(temporary)).first { it.corners.size == 3 }.color
+        assertEquals(NAV_TARGET_LOCK_COLOR.green, permanentRing.green, 1e-6f)
+        // 内盘乘了距离亮度 × 0.55，只比色相配比（绿分量仍显著高于红 / 蓝）
+        assertTrue("常驻内盘仍是绿色系", permanentDisc.green > permanentDisc.red && permanentDisc.green > permanentDisc.blue)
+        assertEquals(NAV_TARGET_TEMP_RING_COLOR.red, temporaryRing.red, 1e-6f)
+        // 内盘色 = 角色填充色 × 距离亮度 × 0.55；用红分量反解系数，验证绿蓝同比例缩放
+        val discScale = temporaryDisc.red / NAV_TARGET_TEMP_FILL_COLOR.red
+        assertEquals(NAV_TARGET_TEMP_FILL_COLOR.green * discScale, temporaryDisc.green, 1e-5f)
+        assertTrue("临时目标的盘要比圈更红", temporaryDisc.red / (temporaryDisc.red + temporaryDisc.green) > temporaryRing.red / (temporaryRing.red + temporaryRing.green))
     }
 
     @Test

@@ -1,11 +1,13 @@
 package com.spacetraveler.universe
 
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.spacetraveler.universe.CelestialDepthCompression
+import com.spacetraveler.universe.CelestialRenderPlacement
 import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.sin
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * 巡航径向压缩：角径保真、近限 C¹、单调连续。
@@ -305,6 +307,22 @@ class CelestialDepthCompressionTest {
     fun `clampOutsideEye在间隙内缩小半径`() {
         val cleared = CelestialDepthCompression.clampOutsideEye(10.0, 10.0)
         assertEquals(10.0 - CelestialDepthCompression.MIN_EYE_CLEARANCE_M, cleared.renderRadiusM, 1e-12)
+    }
+
+    /**
+     * 缩半径版的**渲染角径**必须与物理角径同一个式子（`asin`）。
+     *
+     * 缩半径是为了把球面推出眼睛前方，代价是角径回收；回收后的球在视野里就是
+     * "半径 r、球心距 d 的球"，半角定义式仍是 `asin(r/d)`。
+     * 修前这里用的是 `atan(r/d)`（0.35 m 间隙、10 m 球心距下 43.98° vs 74.80°），
+     * 与本文件 `placementOf` 的口径冲突 —— 本断言就是拦住它的那一条。
+     */
+    @Test
+    fun `clampOutsideEye的渲染角径与物理角径同口径`() {
+        val cleared = CelestialDepthCompression.clampOutsideEye(10.0, 10.0)
+        assertEquals(cleared.physicalHalfAngleDegrees, cleared.halfAngleDegrees, 1e-9)
+        // 同口径的数值判据：asin(9.65/10)=74.80°；若用 atan 会得到 43.98°
+        assertEquals(74.80, cleared.halfAngleDegrees, 0.01)
     }
 
     @Test

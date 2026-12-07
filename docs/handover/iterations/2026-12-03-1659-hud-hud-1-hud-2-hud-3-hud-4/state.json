@@ -1,0 +1,220 @@
+{
+  "version": 1,
+  "run_id": "2026-12-03-1659-hud-hud-1-hud-2-hud-3-hud-4",
+  "goal": "玩家身边 HUD 四屏交互改造：单屏视线展开/延时收起、中心球自动朝向、hud-1 航线链、hud-2 天体信息、hud-3 速度距离、hud-4 物体召唤收起",
+  "created_at": "2026-12-03 16:59:04",
+  "updated_at": "2026-12-03 20:15:00",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1(P1): 摸清现有 HUD 架构并落调研记录（四屏摆放/展开机制/中心球朝向/平板设置项）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/handover/iterations/2026-12-03-1659-hud-hud-1-hud-2-hud-3-hud-4/research-01-hud-redesign.md 四块外部依赖已摸清，采纳方案A",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 17:09:26"
+    },
+    {
+      "id": "T2",
+      "title": "T2(P3): 视线命中单屏展开 + 移开 5 秒后收起",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudDeckRuntime.kt + HudDeckInputTest 每槽位 5 s 用例；全量 5013 例 0 失败",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 18:10:13"
+    },
+    {
+      "id": "T3",
+      "title": "T3(P3): HUD 中心球自动朝向（边界±，超界 1 秒后追随）+ 平板设置切换 + 删除菜单图标球",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudOrientation.kt HudAutoOrient + HudAutoOrientTest 8 例 + 平板设置 + hud orient auto",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 18:10:13"
+    },
+    {
+      "id": "T4",
+      "title": "T4(P2): hud-1 位置/目标/航线链渲染",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudDeckPage/HudLocation/HudRouteChain + HudDeckContentTest",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 18:10:13"
+    },
+    {
+      "id": "T5",
+      "title": "T5(P2): hud-2 分层天体信息与锁定",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudCelestial.kt HudSystemDiagramLayout 点选/锁定 + 单测",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 18:10:13"
+    },
+    {
+      "id": "T6",
+      "title": "T6(P2): hud-3 速度与剩余距离",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudFlightPage + 1 Hz 距离刷新",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 18:10:13"
+    },
+    {
+      "id": "T7",
+      "title": "T7(P3): hud-4 物体召唤收起（含飞行器清单切换，动画延后）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudInventory.kt + 平板真实显隐；其余只记状态（后续 T10 补接线）",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 18:10:13"
+    },
+    {
+      "id": "T8",
+      "title": "T8(P2): 文档/索引/测试结账",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/changes/2026-12-03-hud-four-screens-pages-and-auto-orient.md + build_index --check 0",
+      "created_at": "2026-12-03 16:59:04",
+      "updated_at": "2026-12-03 18:10:13"
+    },
+    {
+      "id": "T9",
+      "title": "R1(P1): 构建并安装四屏 HUD 版 APK 到模拟器（前置）",
+      "priority": "P1",
+      "acceptance": "adb install 成功 + 应用前台运行 + logcat 无 FATAL",
+      "status": "done",
+      "evidence": "assembleDebug + adb install 成功；LaunchActivity --ez OPEN_STAGE true 进舱内 Stage，logcat 四屏就绪",
+      "created_at": "2026-12-03 18:10:14",
+      "updated_at": "2026-12-03 19:40:00"
+    },
+    {
+      "id": "T10",
+      "title": "R2(P2): 模拟器验证单屏展开/5 s 收起/自动朝向（hud status + 截图）",
+      "priority": "P1",
+      "acceptance": "日志出现 hud-N 独立展开与 HUD 自动收起（视线离开 5 s）；hud orient auto 后方位随视线变化",
+      "status": "done",
+      "evidence": "hud status 逐槽开合读数正常；实测日志 `HUD 自动收起（视线离开 5 s）: hud-4`；模拟器头姿静态 ⇒ ±44° / 90°/s 只能靠 HudAutoOrientTest 8 例",
+      "created_at": "2026-12-03 18:10:14",
+      "updated_at": "2026-12-03 19:40:00"
+    },
+    {
+      "id": "T11",
+      "title": "R3(P2): 模拟器验证 hud-1/hud-2/hud-3/hud-4 页面内容与交互",
+      "priority": "P1",
+      "acceptance": "hud status 四页读数正确；hud-2 点选锁定清航线；hud-4 点行切换",
+      "status": "done",
+      "evidence": "hud-1 航线链 `▶飞船 ◯水星 ●金星 … ●海王星`（8 航点）、位置 `@ -` 占位；hud-2 行星系 Sol 13 行星 + 1 卫星、锁定✓；hud-3 速度 5.2 km/s / 距目标 0.39 AU；hud-4 语境=舱内 5 件清单",
+      "created_at": "2026-12-03 18:10:14",
+      "updated_at": "2026-12-03 19:40:00"
+    },
+    {
+      "id": "T12",
+      "title": "R4(P3): hud-4 非平板物品实体显隐接线（星图/驾驶组件/舱门/望远镜/飞行器）",
+      "priority": "P3",
+      "acceptance": "点行后实体真的出现/消失，日志与 hud status 一致",
+      "status": "done",
+      "evidence": "星图/驾驶组件/舱门/望远镜/飞行器实体显隐全部接通并逐项开关验证；行星飞行器 surface vehicle on/off → 放出=true/false",
+      "created_at": "2026-12-03 18:10:14",
+      "updated_at": "2026-12-03 19:40:00"
+    },
+    {
+      "id": "T13",
+      "title": "R5(P2): hud-4 抛物线虚影 + 红绿合法性 + 望远镜贴墙 + 扳机放置",
+      "priority": "P2",
+      "acceptance": "右手柄射线生成虚影，合法绿/非法红，扳机放置，望远镜只吸附墙",
+      "status": "done",
+      "evidence": "PlacementSolver + SummonGhostRig + 5 个 hud place 调试口；可放置截图绿色 57311 px（对照 80）、不可放置红色 118341 px（基线 5686）；真实扳机按下 → `HUD-4 放置：star_map` 走通；星图锚点跟落点",
+      "created_at": "2026-12-03 18:10:14",
+      "updated_at": "2026-12-03 19:40:00"
+    },
+    {
+      "id": "T14",
+      "title": "R6(P2): 文档/索引/缺陷记录结账",
+      "priority": "P2",
+      "acceptance": "build_index --check 退出码 0；changes/bugs/handover 同步",
+      "status": "done",
+      "evidence": "docs/changes/2026-12-03-hud-summon-placement-and-scene-context.md + BUG-0257 + notes 第十轮 + build_index --check 0",
+      "created_at": "2026-12-03 18:10:14",
+      "updated_at": "2026-12-03 19:40:00"
+    },
+    {
+      "id": "T15",
+      "title": "R7(P2): hud place probe 调试口（只解算不放置）+ 7 例解析单测",
+      "priority": "P2",
+      "acceptance": "可对任意物品 / 任意方向读出落点、形态、距离、原因与合法性；不改任何状态",
+      "status": "done",
+      "evidence": "DebugCommand.ProbeHudPlacement + PortholeEditorHost.probeHudPlacement + DebugCommandHudPlacementParseTest；模拟器 `probe star_map 20 15` → FLOOR 合法、`probe star_map 135 25` → 前面是墙、`probe telescope 20 15` → 望远镜只能贴墙、`probe telescope 135 25` → WALL 合法（仅判定）",
+      "created_at": "2026-12-03 19:55:00",
+      "updated_at": "2026-12-03 20:15:00"
+    },
+    {
+      "id": "T16",
+      "title": "R8(P3): 驾驶组件三件套抛物线放置（整体平移 + 中心读数）",
+      "priority": "P3",
+      "acceptance": "确认放置后三件整体搬到落点、相对布局与局部关节轴不变、飞行读数不受影响",
+      "status": "done",
+      "evidence": "CockpitAssemblyRig.gearCenterM/moveGearTo + isPlaceableByPointer 放开 cockpit_gear + cockpit status 追加 中心=；模拟器 中心 (0.00,0.40,-0.89) → (0.84,0.40,-2.41) 且三件重新放出；放回原位后 杆位=0.500 / 滑架z=0.0000m 不变",
+      "created_at": "2026-12-03 19:55:00",
+      "updated_at": "2026-12-03 20:15:00"
+    },
+    {
+      "id": "T17",
+      "title": "R9(P2): 文档/索引结账（第十一轮：变更报告 + notes + 索引校验）",
+      "priority": "P2",
+      "acceptance": "build_index --check 退出码 0；changes/notes/changes README 同步",
+      "status": "done",
+      "evidence": "docs/changes/2026-12-03-cockpit-gear-placement-and-probe.md + changes/README 一行 + notes 第十一轮 + build_index --check 0",
+      "created_at": "2026-12-03 19:55:00",
+      "updated_at": "2026-12-03 20:15:00"
+    },
+    {
+      "id": "T18",
+      "title": "R10(P1): 天体表面四屏内容装配（纯函数）+ 交接单补层级链/天体类型",
+      "priority": "P1",
+      "acceptance": "hudSurfacePagesOf 覆盖地表 hud-1..4 口径；SurfaceHandover 带 chain/bodyKind/planetKind；JVM 用例锁住兜底与缺级",
+      "status": "done",
+      "evidence": "hud/HudSurfacePages.kt + HudSurfacePagesTest 16 例 + SurfaceHandover 三字段（两处生产点）+ 全量测试 0 失败",
+      "created_at": "2026-12-03 20:20:00",
+      "updated_at": "2026-12-03 20:35:00"
+    },
+    {
+      "id": "T19",
+      "title": "R11(P2): 模拟器验证地表 hud-1..4 读数（hud surface + 步速 + 飞行器状态）",
+      "priority": "P2",
+      "acceptance": "地表 Stage 下 `hud surface` 四页读数正确；步速与飞行器放出状态跟着变",
+      "status": "done",
+      "evidence": "land 5 2 → landing start → egress 进地表；`hud surface` 读出 `-/Milky Way/Sol/地球 @ 纬度 +23.0° 经度 10.0°`、`档位=天体 名称=地球 岩石行星`、`载具=步行 0.0 m/s`、`语境=天体表面 三件清单`；`avatar stick 0.8 0` → `1.4 m/s`；`surface vehicle on` → `行星飞行器=已放出`",
+      "created_at": "2026-12-03 20:20:00",
+      "updated_at": "2026-12-03 20:35:00"
+    },
+    {
+      "id": "T20",
+      "title": "R12(P2): 第十二轮文档/索引结账（设计 §5.7 + 变更报告 + notes + state）",
+      "priority": "P2",
+      "acceptance": "build_index --check 退出码 0；design/changes/notes 同步",
+      "status": "done",
+      "evidence": "docs/design/navigation-hud.md §5.7 + §9 两条未决 + docs/changes/2026-12-03-surface-hud-content-and-handover-context.md + notes 第十二轮 + build_index --check 0",
+      "created_at": "2026-12-03 20:20:00",
+      "updated_at": "2026-12-03 20:35:00"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "created_at": "2026-12-03 19:40:00",
+      "status": "closed",
+      "title": "望远镜「只能贴墙」在模拟器这间房走不到（原记录）—— 实为我瞄准的方向不对",
+      "workaround": "2026-12-03 关闭：`hud place probe telescope 135 25` → 落点 (0.68,1.52,0.72) 形态=WALL 距离=1.01m；`probe telescope 180 25` → (-0.03,1.52,0.92) 形态=WALL 0.91m。墙面在 0.9–1.0 m，原结论「墙面在射程外」是错的。望远镜仍不能真的搬过去（整机绑在窗框与舷窗挖孔上），但红绿规则已有模拟器判据。"
+    }
+  ],
+  "research": [],
+  "checkpoints": []
+}

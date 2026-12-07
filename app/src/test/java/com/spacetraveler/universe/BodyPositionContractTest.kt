@@ -2,6 +2,10 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.surface.SurfaceProximity
+import com.spacetraveler.universe.BlackHoleTestSystem
+import com.spacetraveler.universe.PlanetLanding
+import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.SolarSystem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -9,6 +9,7 @@ import com.spacetraveler.universe.ProceduralUniverse
 import com.spacetraveler.universe.SystemCenterKind
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.universe.centerDesignationOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

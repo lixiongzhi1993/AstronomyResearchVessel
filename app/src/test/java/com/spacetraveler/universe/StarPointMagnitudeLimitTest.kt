@@ -1,5 +1,10 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.CatalogStar
+import com.spacetraveler.universe.StarCatalog
+import com.spacetraveler.universe.adapter.GEOMETRIC_STAR_MAGNITUDE_LIMIT
+import com.spacetraveler.universe.adapter.PERIPHERAL_STAR_MAGNITUDE_LIMIT
+import com.spacetraveler.universe.adapter.createStarPointMeshModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

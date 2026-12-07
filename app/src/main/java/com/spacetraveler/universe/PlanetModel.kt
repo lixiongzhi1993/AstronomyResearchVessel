@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.celestial.photometry.StellarConstants
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.sqrt
@@ -27,8 +28,12 @@ import kotlin.math.sqrt
  */
 object PlanetModel {
 
-    /** 太阳半径折合天文单位。`1 R☉ = 0.00465047 AU`。 */
-    const val SUN_RADIUS_IN_AU = 0.00465047
+    /**
+     * 太阳半径折合天文单位。`1 R☉ = 0.00465047 AU`。
+     *
+     * 别名：数值由 `StellarConstants.SUN_RADIUS_IN_AU` 持有（观测侧与地表也要读）。
+     */
+    const val SUN_RADIUS_IN_AU = StellarConstants.SUN_RADIUS_IN_AU
 
     /** 太阳半径折合地球半径。用于把恒星与行星的半径放进同一张表。 */
     const val SUN_RADIUS_IN_EARTH_RADII = 109.2

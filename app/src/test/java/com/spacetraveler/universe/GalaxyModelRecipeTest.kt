@@ -1,6 +1,9 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.galaxy.GalaxyShape
+import com.spacetraveler.universe.GalacticSkyLayout
+import com.spacetraveler.universe.GalaxyClass
+import com.spacetraveler.universe.GalaxyModelRecipe
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue

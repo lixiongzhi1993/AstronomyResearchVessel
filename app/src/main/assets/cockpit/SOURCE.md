@@ -5,9 +5,13 @@
 
 | 文件 | 用途 | 状态 |
 | --- | --- | --- |
-| `console.glb` | 中央仪表台（左右圆形托盘 + 中间显示屏） | **现役**（2026-11-27 产出） |
-| `throttle.glb` | 加速推杆（双握把推拉式油门台） | **现役**（2026-11-27 第二代） |
-| `joystick.glb` | 飞行控制摇杆（军规风格握把） | **现役**（2026-11-27 第二代） |
+| `console.glb` | 中央仪表台（左右圆形托盘 + 中间显示屏） | **现役**（2026-11-27 产出，**仍是 Tripo 单网格版**） |
+| `flight_throttle_v3.glb` | 速度推杆（程序化 v3，含 `ThrottleSlide` 平移关节 + 红/黄行程刻度） | **现役**（2026-12-03 接入，取代 `throttle.glb`） |
+| `flight_stick_v3.glb` | 飞行摇杆（程序化 v3，含 `StickPivot` 球关节） | **现役**（2026-12-03 接入，取代 `joystick.glb`） |
+| `ship_shell.json` | 仪表台**右托盘**的半透明黄色实体壳小飞船（5 484 面，机身 4 515 + 三组起落架 969） | **现役**（2026-12-03 接入，取代线框） |
+| `ship_wireframe.json` | 仪表台**右托盘**的黄色线框小飞船（682 条边，机身与三组起落架分开） | **降级用**（2026-12-03 起壳资产不可用时的退路，产品默认不加载） |
+| `throttle.glb` | 加速推杆（Tripo 单网格版，无关节） | **旧版，本轮不加载**（保留以便回退） |
+| `joystick.glb` | 飞行控制摇杆（Tripo 单网格版，无关节） | **旧版，本轮不加载**（保留以便回退） |
 
 ## 三件套的分工
 
@@ -22,6 +26,7 @@
 | `console.glb` | Tripo3D image-to-model，任务 `493cd58a-874c-4e44-bb23-510cc9e8ccf7`，模型 `P2-20260801`，参考图为用户提供的实物图 | 按 Tripo3D 服务条款使用 | 贴图 2048²→1024²，几何未改 |
 | `throttle.glb` | Tripo3D image-to-model，任务 `46ff815e-ddee-4bbe-9aea-255212ede517`，模型 `P2-20260801`，参考图为 Thrustmaster SOL-R 6 太空模拟油门台单件商品照（`tools/tripo3d/refs/solr6/throttle-ref.png`） | 生成物按 Tripo3D 服务条款使用；参考照仅作造型输入，**未随包分发**；导出模型不含任何品牌标识 | 贴图 2048²→1024²（Lanczos + 明度归一 + 降饱和），几何未改 |
 | `joystick.glb` | Tripo3D image-to-model，任务 `baf87150-043e-4646-9387-8c51250d975a`，模型 `P2-20260801`，参考图为 Thrustmaster HOTAS Warthog 摇杆商品照（`tools/tripo3d/refs/warthog/stick-ref.png`） | 同上 | 同上 |
+| `ship_shell.json` / `ship_wireframe.json` | **项目内自建**：由 `app/src/main/assets/starship/starship_v1_rigged.glb` 程序化抽取，脚本 `tools/asset/build_ship_shell.py` / `build_ship_wireframe.py`；源资产是项目自有几何（见 [`starship_v1_rigged/README.md`](../../../../../docs/resources/starship_v1_rigged/README.md) §9） | 无第三方许可义务（源几何为项目自有；贴图不在本次抽取范围内） | 壳：筛掉朝内面、1 mm 顶点量化去重；线框：1.5 m 顶点聚类抽横肋边 |
 
 > 第一代推杆 / 摇杆是 Grab3D 的 CC0 模型改色（汽车手刹 + 复古桌面摇杆）。2026-11-27
 > 用户判定「观感不像飞行模拟外设」，整组替换为 Tripo 图生模型，旧文件与脚本已不再产出。
@@ -57,6 +62,45 @@ console.glb   48b55429e1272789ee7f10742ddd6045e7c1575e13b8c846c1a7906a5f914ecd
 throttle.glb  fcb5fd28d7fd439d7685cd1a0b2eab46713c96d60d3d0132c84c59d6caa95f15
 joystick.glb  40cc2389d7bfb409851ddf82d737de8ca163ce92581ea3cdc1366cb7f91aece2
 ```
+
+## v3 程序化操作件（2026-12-03 接入）
+
+推杆与摇杆换成 `tools/asset/build_flight_controls.py` 生成的 v3：**真实米 + 底面中心 + 导入缩放 1.0**，
+带 glTF 节点关节（`skins = 0`）。**不要**把下面「缩放、落位与朝向」里 Tripo 版的导入缩放
+（×0.3274 / ×0.2901）套到 v3 上 —— 那会得到 0.29 m 高的推杆。
+
+| 文件 | 体积 | 面数 | 包络（米，X × Y × Z） | 关节 |
+| --- | --- | --- | --- | --- |
+| `flight_throttle_v3.glb` | 66,576 B | 844 | 0.327 × 0.200 × 0.268 | `ThrottleBase`（静止）+ `ThrottleSlide`（平移，网格建在行程中点）+ `ThrottleCarriage` |
+| `flight_stick_v3.glb` | 77,156 B | 940 | 0.204 × 0.290 × 0.196 | `StickBase`（静止）+ `StickPivot`（球关节，原点 `(0, 0.086, 0)`，静止旋转 = 单位阵）+ `StickLever` |
+| `ship_shell.json` | 177,786 B | 5 484 面 | 原始整机 `scale_reference_m = 17.4413` | 机身 4 515 面 + 前 / 左 / 右起落架 325 / 324 / 320 面（各自以髋部为原点）；**只留径向朝外的面**（源网格 7 515 面里 2 100 个朝内的舱内装潢 / 发动机内壁已筛掉） |
+| `ship_wireframe.json` | 15,766 B | 682 条边 | 原始整机 `scale_reference_m = 17.4413` | 机身 353 边 + 前 / 左 / 右起落架 60 / 136 / 133 边（各自以髋部为原点） |
+
+sha256：
+
+```
+flight_throttle_v3.glb  7236c5780de06f0b010a65fbd84c57f4aaab0e24534af4a9f274bcf2508e33a4
+flight_stick_v3.glb     205f0ff3cd1be95d77749ff91ea9bbdc36ee6ccf19fe524cd9dc4b43bbfb7d93
+ship_wireframe.json     a2c37c0abc6bed1e48d954e6a96daa76fcf3f378f82f0a4b993a73ef995d67c4
+ship_shell.json         70d830dd6ed7085f2868e6379c8b2b3132ab3c46b7240055f225c537aa1d9bc2
+```
+
+> `ship_shell.json` 与 `ship_wireframe.json` **同源**（`starship/starship_v1_rigged.glb`）、
+> 同 `scale_reference_m`、同髋部口径，所以两种形态互换不会让托盘上的船跳位。
+> 生成脚本：`tools/asset/build_ship_shell.py`（壳）与 `tools/asset/build_ship_wireframe.py`（线框）。
+> 显示口径（不透明度、深度测试、假光照）见
+> [`docs/changes/2026-12-03-cockpit-tray-ship-shell.md`](../../../../../docs/changes/2026-12-03-cockpit-tray-ship-shell.md)。
+
+**推杆的行程刻度在这两件模型上**（底座槽前后各一条，用户 2026-12-03 要求）：
+
+| 刻度 | 位置（模型局部 Z） | 语义 |
+| --- | --- | --- |
+| **红线** | 槽前端 `z ≈ −0.120 m` | **越界档**（无限加速），杆位 `≥ 0.96` |
+| **黄线** | 槽后端 `z ≈ +0.120 m` | **降档档位**，杆位 `≤ 0.03` |
+
+动作口径（写哪个节点、往哪写、合成顺序、限位的权威位置）见
+[`docs/design/flight-controls-model-motion.md`](../../../../../docs/design/flight-controls-model-motion.md)；
+几何自检读数（行程净空、横梁、镜像）见 [`tools/asset/out/flight_controls/SOURCE.md`](../../../../../tools/asset/out/flight_controls/SOURCE.md)。
 
 ## 贴图与材质（2026-11-27 优化）
 

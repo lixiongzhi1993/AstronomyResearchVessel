@@ -7,7 +7,7 @@ import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
 import com.spacetraveler.universe.angularDistanceDegrees
 import com.spacetraveler.universe.centerDesignationOf
-import com.spacetraveler.universe.fnv1a64
+import com.spacetraveler.math.fnv1a64
 import kotlin.math.abs
 
 /**

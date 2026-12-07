@@ -6,7 +6,7 @@ import com.spacetraveler.math.SkyToBodyFrame
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.SurfaceProximity
-import com.spacetraveler.universe.BodyDiscSkin
+import com.spacetraveler.universe.adapter.BodyDiscSkin
 import com.spacetraveler.universe.BodyDiscSkinRules
 import com.spacetraveler.universe.Planet
 import com.spacetraveler.universe.PlanetKind
@@ -19,7 +19,7 @@ import com.spacetraveler.universe.SystemSkyLayout
 import com.spacetraveler.universe.VirtualDesignation
 import com.spacetraveler.universe.centerDesignationOf
 import com.spacetraveler.universe.centerKindToSkyBodyKind
-import com.spacetraveler.universe.fnv1a64
+import com.spacetraveler.math.fnv1a64
 import com.spacetraveler.universe.kelvinToRgb
 import kotlin.math.PI
 import kotlin.math.asin

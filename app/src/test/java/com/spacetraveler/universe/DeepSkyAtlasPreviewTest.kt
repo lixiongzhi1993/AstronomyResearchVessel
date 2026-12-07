@@ -1,6 +1,10 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.testing.writeRgbPng
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_TILE_COUNT
+import com.spacetraveler.universe.DEEP_SKY_TILE_PX
+import com.spacetraveler.universe.deepSkyTileChroma
+import com.spacetraveler.universe.deepSkyTileIntensity
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test

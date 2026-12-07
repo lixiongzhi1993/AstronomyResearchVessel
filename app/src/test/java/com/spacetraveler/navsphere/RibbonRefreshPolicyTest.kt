@@ -36,7 +36,7 @@ class RibbonRefreshPolicyTest {
             totalWeight = 40f,
             level = level,
             brightness = NAV_TARGET_ARROW_BRIGHTNESS[level - 1],
-            sizeScale = if (level <= NAV_TARGET_ARROW_BRIGHTNESS.size - 1) 1f else NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE,
+            sizeScale = navTargetArrowSizeScale(NavTargetRole.PERMANENT, level),
         )
 
     // ---- 箭头：空集只隐藏 ----
@@ -71,6 +71,29 @@ class RibbonRefreshPolicyTest {
     fun `档位变了 - 重建（亮度写在顶点色里）`() {
         val baked = navTargetArrowBake(listOf(badge(level = 1)))
         assertEquals(RibbonRefresh.REBUILD, navTargetArrowRibbonRefresh(baked, listOf(badge(level = 2))))
+    }
+
+    @Test
+    fun `箭头角色变了 - 重建（颜色与尺寸写在顶点里）`() {
+        val permanent = badge(id = "t", level = 1)
+        val temporary = permanent.copy(role = NavTargetRole.TEMPORARY)
+        val baked = navTargetArrowBake(listOf(permanent))
+        assertEquals(RibbonRefresh.REBUILD, navTargetArrowRibbonRefresh(baked, listOf(temporary)))
+    }
+
+    @Test
+    fun `临时目标恒定使用小箭头`() {
+        // 只有常驻 + 临时两个目标时，临时目标按权重落在第 2 档；若只按档位缩放
+        // 它会是 ×1.0（比常驻箭头还大），违背"更小一些的箭头"
+        repeat(NAV_TARGET_ARROW_BRIGHTNESS.size) { index ->
+            val level = index + 1
+            assertEquals(
+                NavSphereSpec.TARGET_MINOR_ARROW_SIZE_SCALE,
+                navTargetArrowSizeScale(NavTargetRole.TEMPORARY, level),
+                1e-6f,
+            )
+        }
+        assertEquals(1f, navTargetArrowSizeScale(NavTargetRole.PERMANENT, 1), 1e-6f)
     }
 
     @Test
@@ -173,12 +196,28 @@ class RibbonRefreshPolicyTest {
         val level = navTargetDotLevel(marker.distanceLightYears)
         assertEquals(
             RibbonRefresh.REBUILD,
-            navTargetDotRibbonRefresh(listOf("other|$level"), listOf(marker)),
+            navTargetDotRibbonRefresh(listOf("other|$level|PERMANENT"), listOf(marker)),
         )
         // 相同签名不该重建（转向时靠实体旋转跟随星空）
         assertEquals(
             RibbonRefresh.KEEP,
-            navTargetDotRibbonRefresh(listOf("t|$level"), listOf(marker)),
+            navTargetDotRibbonRefresh(navTargetDotBake(listOf(marker)), listOf(marker)),
+        )
+    }
+
+    @Test
+    fun `光点角色变了 - 重建（换色要重烘顶点色）`() {
+        val temporary = NavTargetMarker(
+            id = "t",
+            name = "t",
+            directionSky = com.spacetraveler.math.Vec3.FORWARD,
+            distanceLightYears = 5.0,
+            role = NavTargetRole.TEMPORARY,
+        )
+        // 只有角色不同、id / 距离档相同：不重建就看不到从绿换成黄橙
+        assertEquals(
+            RibbonRefresh.REBUILD,
+            navTargetDotRibbonRefresh(navTargetDotBake(listOf(temporary)), listOf(temporary.copy(role = NavTargetRole.PERMANENT))),
         )
     }
 
@@ -204,7 +243,7 @@ class RibbonRefreshPolicyTest {
         assertNotEquals(RibbonRefresh.REBUILD, navTargetArrowRibbonRefresh(emptyList(), emptyList()))
         assertNotEquals(RibbonRefresh.REBUILD, navTargetArrowRibbonRefresh(nonEmptyBake, emptyList()))
         assertNotEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(emptyList(), emptyList()))
-        assertNotEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(listOf("a|1"), emptyList()))
+        assertNotEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(listOf("a|1|PERMANENT"), emptyList()))
         assertNotEquals(RibbonRefresh.REBUILD, ribbonSignatureRefresh(emptyList(), emptyList()))
         assertNotEquals(RibbonRefresh.REBUILD, ribbonSignatureRefresh(listOf("a"), emptyList()))
     }

@@ -72,6 +72,13 @@ enum class WindowMoveResult {
     /** 移动后重心出了墙面：`host` 已清空，窗变悬浮（ADR-0006 D10）。 */
     DETACHED_OUT_OF_WALL,
 
+    /**
+     * 真实舷窗会与另一扇真实窗重叠（同墙）。
+     *
+     * 虚拟窗的重叠允许（融合前提），所以这条只可能出现在真实窗的移动上。
+     */
+    OVERLAPS_PORTHOLE,
+
     /** 没有这个 id。 */
     NOT_FOUND,
 }
@@ -88,6 +95,9 @@ enum class WindowAttachResult {
 
     /** 目标重心不在目标墙的矩形内 —— 调用方应先把落点夹进墙里再重试。 */
     OUT_OF_WALL,
+
+    /** 目标位置会与这面墙上的另一扇真实舷窗重叠（真实窗有体积）。 */
+    OVERLAPS_PORTHOLE,
 }
 
 /**
@@ -232,6 +242,12 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         val host = withAnchor.host
         val detached = host != null && !host.contains(withAnchor.anchor)
         val next = if (detached) withAnchor.copy(host = null) else withAnchor
+        // 真实窗不能被搬到另一扇真实窗上：虚拟窗的重叠留给融合，真实窗已经融合完了
+        if (!detached &&
+            PortholeCollision.overlapsAnotherRealWindow(record, regionOutline(next), registry.snapshot())
+        ) {
+            return@mutating WindowMoveResult.OVERLAPS_PORTHOLE
+        }
         registry.update(next)
         if (detached) WindowMoveResult.DETACHED_OUT_OF_WALL else WindowMoveResult.MOVED
     }
@@ -260,7 +276,13 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
             else -> record.copy(shapes = record.shapes.map { it.translated(delta) })
         }
         // 平移后重算重心：图元 / 轮廓的几何重心才是真值，不能假设它恰好等于 targetAnchor
-        registry.update(withRecomputedAnchor(moved).copy(host = host))
+        val attached = withRecomputedAnchor(moved).copy(host = host)
+        // 用 `attached` 而不是旧记录：碰撞要按**目标墙**的平面 id 比较。
+        // 传旧记录时换墙永远判成"不同墙 ⇒ 不碰撞"，测试 `真实舷窗换墙时…` 就是这样抓到的。
+        if (PortholeCollision.overlapsAnotherRealWindow(attached, regionOutline(attached), registry.snapshot())) {
+            return@mutating WindowAttachResult.OVERLAPS_PORTHOLE
+        }
+        registry.update(attached)
         WindowAttachResult.ATTACHED
     }
 

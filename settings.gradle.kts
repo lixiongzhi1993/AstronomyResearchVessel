@@ -20,6 +20,13 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // GeckoView 只在 Mozilla 自家仓库发布（Maven Central 上没有 org.mozilla.geckoview）。
+        // 只对这个 group 开放，避免把整条解析链路都挂到外网仓库上：
+        // 若该仓库不可达，只有浏览器模块会解析失败，其余依赖不受影响。
+        maven {
+            url = uri("https://maven.mozilla.org/maven2/")
+            content { includeGroup("org.mozilla.geckoview") }
+        }
         maven {
             url = uri("https://artifact.bytedance.com/repository/Volcengine")
             name = ""

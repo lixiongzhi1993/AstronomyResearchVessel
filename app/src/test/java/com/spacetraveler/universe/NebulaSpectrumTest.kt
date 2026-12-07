@@ -1,5 +1,13 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.DeepSkyCatalog
+import com.spacetraveler.universe.DeepSkyObject
+import com.spacetraveler.universe.DeepSkyType
+import com.spacetraveler.universe.NebulaSpectrum
+import com.spacetraveler.universe.adapter.createDeepSkyMeshModel
+import com.spacetraveler.universe.deepSkyTileChroma
+import com.spacetraveler.universe.deepSkyTileOf
+import com.spacetraveler.universe.isDeepSkyTileColorBaked
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

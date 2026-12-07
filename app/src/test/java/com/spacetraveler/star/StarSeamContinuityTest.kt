@@ -1,10 +1,11 @@
 package com.spacetraveler.star
 
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import com.spacetraveler.universe.adapter.DISC_EDGE_RATIO
 import kotlin.math.atan
 import kotlin.math.sqrt
 import kotlin.math.tan
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /**
  * 断言用的下限（线性亮度）：**"不是黑的"**。

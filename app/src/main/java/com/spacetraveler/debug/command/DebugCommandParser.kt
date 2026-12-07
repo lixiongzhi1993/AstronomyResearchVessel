@@ -3,9 +3,11 @@ package com.spacetraveler.debug.command
 import com.spacetraveler.autopilot.RoutePlan
 import com.spacetraveler.autopilot.RoutePlanParse
 import com.spacetraveler.avatar.AvatarRig
+import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.hud.HudPointerSource
+import com.spacetraveler.math.smoothstep
 import com.spacetraveler.settings.AppLanguage
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MAX_DEG
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MIN_DEG
@@ -112,14 +114,19 @@ object DebugCommandParser {
           tablet axis <yaw|pitch|roll|strafe_h|strafe_v> <-1..1>  模拟推轮盘 / 翻滚条（保持，发 0 归零）
           hud [status]             打一行 HUD 状态（展开态 / 方位 / 注视命中 / 行星行 / 最近内容）
           hud <show|hide>          整块显示 / 隐藏虚拟信息面板（截图取证用）
-          hud <expand|collapse>    展开 / 收成中间的 3° 图标（注视或手柄指向图标 0.4 s 也能展开）
-          hud toggle               在显示 / 收起 / 隐藏三态间轮换
+          hud <expand|collapse>    四屏一起展开 / 全部收起（日常由视线逐屏展开，见 hud orient）
+          hud toggle               在四屏展开 / 整组收起 / 整块隐藏三态间轮换
           hud azimuth <-180..180>  直接设面板方位角（度，0 = 正前方、+90 = 右手边）
+          hud orient <manual|auto> 切换整组朝向：手动握球 / 视线偏出边界 1 s 后自动追随
           hud elevation <-60..60>  临时改面板仰角（度；产品默认 -8，验证注视链路用）
           hud pointer <auto|gaze|controller>  选"谁在指"（模拟器手柄位姿是死的，验注视用 gaze）
           hud ray <方位°> <仰角°>   注入一条假的手柄射线（调试用；模拟器手柄位姿是静态的）
           hud ray off              关掉注入，回到真实手柄射线
+          hud click                注入一次扳机点击（调试用；模拟器不派发扳机）
           hud release              松开正在拖动的中央球（抓球会话的产品出口是扳机 / 松开握持）
+          hud item <id>            切换 hud-4 一件物品的放出 / 收起（调试；模拟器不派发扳机）
+          hud surface              地表 Stage 专用：打一行"四屏会显示什么"（面板实体还没接）
+          walk <米>                舱内观察位沿视线前移（调试；0 = 回到真实头姿，验出舱圆盖弹窗用）
           nav [status]             打一行导航球状态（半径 / 窗外侧 / 标定物 / 船体三轴 / 逃逸圈）
           nav radius <0.5..6>      设导航球半径（米）
           nav lines <on|off|auto>   单独开关导航球球面线条（自动 = 跟随 hud show/hide）
@@ -133,8 +140,6 @@ object DebugCommandParser {
           nav aim <x> <y> <z>      把准星对准 Stage 世界点（从眼睛看，不是从球心看）
           nav face window          锚点机头对齐面积最大舷窗的窗外法线（正对大窗看星尘）
           nav portal <on|off>      开 / 关导航球的窗外侧镜像（截图 A/B 用）
-          hologram [status]        打一行全息地形盘读数（是否已建立 / 盘心位置 / 是否在调试取证位）
-          hologram <center|default>  盘面搬到视线正中（模拟器拍不到产品位）/ 搬回产品位
           landing [status]         打一行降落模式读数（模式 / 地板 / 锁存 / 下降中 / 判定 / 离地）
           landing <start|cancel>   进 / 出自动降落（沉到 5 m 悬停；模拟器点不到驾驶台按钮的产品出口）
           landing takeoff          从 5 m 停靠起飞到 100 m
@@ -167,6 +172,7 @@ object DebugCommandParser {
           room surfaces            打一行承载面准入读数（门 / 窗 / 坡面 / 桌面床面为什么不算）
           room retry               重扫房间（等同平板失败态点「重新扫描」；扫描中会忽略）
           room demo                进入演示房间（等同平板失败态点「使用演示房间」；不读不写舷窗存档）
+          room carve <on|off>      只开 / 关舷窗墙面挖孔（逐像素 A/B 的干净变量；别用 occluder off 代替）
           starmap [status]         打一行沙盘读数（锚点 / 桌子与模型半径 / 壳半径与不透明度 / 各构件位置与可见性）
           starmap layer <table|ring|tier|dots|shell|ship|waypoints> <on|off>  单独显隐一层（截图 A/B 用）
           starmap place <x> <y> <z>  把整个沙盘搬到 Stage 某点（摆位试验用）
@@ -185,7 +191,7 @@ object DebugCommandParser {
           light dir <方位°> <仰角°|auto>  把光的方向固定（0 = 正前方、+90 = 右手边；auto = 跟随恒星）
           res [status]             打一份本进程资源读数（CPU 单核/整机 + 热线程 / 内存 PSS·RSS / 帧统计 / GPU）
           res reset                清零资源峰值与帧统计
-          egress                   出舱：把本帧交接单交给地表 Stage（Full），模拟器可复现的舱门
+          egress                   出舱：把本帧交接单交给地表 Stage（Mixed，`Full` 会关掉舱外门透传），模拟器可复现的舱门
           board                    回舱（只在出舱后的地表 Stage 里有效；切回舱内 Mixed）
           surface world [terrain|dome|cloud|ship|indicator|sun] [on|off]  地表 Stage 的图层读数 / 逐层显隐（截图 A/B 用）
           cloud gpu <on|off> | cloud debug <0-11> | cloud coverage <0-1|off> | cloud freeze <on|off|秒>  GPU 体积云（SURF-13）：实现 / 调试档 / 云量覆盖（标定用，off 恢复行星云量）/ 冻结演化时间（A/B 取证用）
@@ -209,6 +215,45 @@ object DebugCommandParser {
           surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slots <n>]  T3 流式调度探针（合成位姿跑生成/上传/常驻；run 起一次，裸发读回执）
           scene objects            打一份当前场景物体类别与分布读数（各类数量 / 可见 / 最近距离 / 方位扇 / 仰角 / 名字）
           scene objects log [on|off|<秒>|status]  按类别打印**已实例化**物体的状态日志（默认 2 s，间隔夹取 1–60 s）
+          telescope [status]       打一行望远镜读数（θ / φ / 视场 / 倍率 / 像面 / 目镜 / 支架屏 / 握筒）
+          telescope zoom <in|out>  放大 / 缩小一档（1× 与 3000× 之间按 √10 等比 7 档：30°→0.01°）
+          telescope field <0…6>    直接设档位（0 = 30°/1×，6 = 0.01°/3000×；连续倍率由档位反解）
+          telescope slide <pitch|yaw|zoom> <±行程>  模拟在支架屏刻度上滑一次（±1 = 一整条刻度；
+                           俯仰 / 方位行程按倍率除、每格角度按屏宽高比缩，倍率刻度走对数比例）
+          telescope tube grab|release  调试握筒（模拟器不派发握持事件）；turn <方位°> <俯仰°> 再转一次
+          telescope eye <on|off|米>  强制目镜接近距离（模拟器眼位走不到目镜口；on = 0 m；
+                           负值 = 头伸进目镜筒，最低 −0.15 m，验"像面跟随 → 触底"）
+          telescope gap <毫米|off>  强制"相机—像面"跟随间隙（默认 5mm；量近裁剪面切多近，
+                           1…100 毫米）
+          telescope image <on|off> 强制像面可见 / 隐藏（截图 A/B 取证：两张求差量出像面位置）
+          telescope panel z <毫米> 把支架屏叠层沿屏面法线外移（验"埋在屏体里被挡"还是"根本没画"）
+          telescope aim <方位°> <俯仰°>  直接设逻辑视向 θ（装配根坐标；自动夹进指向锥）
+          telescope aim body <下标>  把准星对准窗外第 N 个天体（0 = 中心天体）
+          telescope snap           把镜筒立刻摆到 θ（跳过缓动，只看"筒子真的转了"）
+          telescope grab <x> <y> <z>  调试握屏：手放在装配根坐标的这一点（米）
+          telescope move <x> <y> <z>  调试握屏：把手挪到新位置（走真实反解，验"屏幕跟手"）
+          telescope release        调试松手（屏幕停在原处，不回位）
+          telescope reset          调试复位：两个球关节回静止姿态（产品路径不回位）
+          telescope lock           十字准星锁定（星体优先 → 上层结构兜底 → 交给驾驶会话）
+          telescope crosshair      点支架屏中央准星（锁定最近光点 / 已锁定时解除锁定）
+          cockpit [status]         座舱三件套读数（关节 / 杆位 / 滑架 / 摇杆角 / 托盘 / 起落架）
+          cockpit lever <0…1>      推杆杆位（0.5 = 零速；走产品入口 setThrottleLever）
+          cockpit stick <俯仰°> <偏航°> [翻滚°]  摇杆两轴（走产品入口 setAxis）
+          cockpit gear <on|off|auto>  托盘小飞船起落架强制放下 / 收起 / 自动判
+          cockpit occluder <on|off>   房间网格逐像素遮挡开关（A/B：床挡星图桌）
+          cockpit grab <id>        调试抓起 throttle / joystick / console（跳过 3 s 长按）
+          cockpit aim <id|off>     调试把抓握瞄准钉在某件（模拟器假射线打不到抓握点），握拳即抓
+          cockpit move <dx> <dy> <dz>  把手挪一个增量（米，Stage 坐标），被抓件跟着走
+          cockpit release          调试松手（物体留在原地并重新锁定）
+          cockpit screen [status]  中间附着屏读数（当前页 / 临时目标 / 回执 / 三页摘要）
+          cockpit screen points    中间屏所有可点区域的 UV（标签 / 星球 / 开始停止按钮）
+          cockpit screen ray       本帧射线落在中间屏上的 UV（没打中 / 打中哪一点）
+          cockpit screen tap <u> <v>  按屏幕 UV 点一下（0..1；模拟器不派发扳机）
+          cockpit screen cursor <u> <v> | cursor off  钉住 / 放开指向点（点击落在同一个 UV）
+          cockpit screen visible <on|off>  中间屏显隐（A/B 求差用；不改内容）
+          cockpit screen frame <on|off>    贴图最外圈画品红外框（量"屏铺到哪"，与玻璃槽对齐）
+          cockpit screen shift <右> <上> <法线> | shift reset  沿屏幕自身三轴微调（米，校准贴面位置）
+          cockpit screen scale <倍数>      面板世界尺寸倍数（标定"1 dp 折合多少毫米"）
         """.trimIndent()
 
     /**
@@ -254,15 +299,19 @@ object DebugCommandParser {
             "turn" -> parseTurn(args)
             "face" -> parseFace(args)
             "panel", "window" -> parsePanel(args)
+            "media", "多媒体" -> parseMedia(args)
             "tablet", "pad" -> parseTablet(args)
             "hud" -> parseHud(args)
+            // 舱内观察位前移（调试）：模拟器头位挪不动，走不到出舱圆盖上
+            "walk", "走动" -> parseCabinWalk(args)
             "nav" -> parseNav(args)
-            "hologram", "holo", "landingdisk" -> parseHologram(args)
             "landing", "descend" -> parseLandingMode(args)
             "route", "航线" -> parseRoute(args)
             "porthole", "port" -> parsePorthole(args)
             "room" -> parseRoom(args)
             "starmap", "sandbox" -> parseStarMap(args)
+            "chart", "沉浸星图" ->
+                DebugCommandParseResult.Accepted(DebugCommand.ImmersiveChart(args.joinToString(" ")))
             "render" -> parseRender(args)
             "virtual", "universe", "宇宙" -> parseVirtual(args)
             "light" -> parseLight(args)
@@ -273,9 +322,12 @@ object DebugCommandParser {
             "board", "回舱" ->
                 rejectExtraArgs(verb, args)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.BoardShip)
+            "door", "门" -> parseDoor(args)
             "galaxy" -> parseGalaxyProbe(args)
             "surface", "surf" -> parseSurfaceArgs(args)
             "avatar", "形象" -> parseAvatar(args)
+            "telescope", "望远镜" -> parseTelescope(args)
+            "cockpit", "座舱操作" -> parseCockpit(args)
             "horizon", "hzn" -> parseHorizon(args)
             "ring", "rings" -> parseRing(args)
             "textscale", "字号" -> parseTextScale(args)
@@ -967,6 +1019,300 @@ object DebugCommandParser {
     }
 
     /**
+     * 解析 `cockpit ...`（座舱操作三件套的调试通道）。
+     *
+     * ## 为什么需要这条通道
+     *
+     * 实体推杆 / 摇杆要验的是"写进 `TransformComponent` 之后画不画得出来"，而模拟器**没有**
+     * 拖动实体推杆的手（握持事件不派发、手位姿是静态占位，KB C37）。没有后门就只能靠平板
+     * 输入间接触发，无法在同一机位做分段 A/B。
+     *
+     * 后门**只改输入**：`lever` 走 `setThrottleLever`、`stick` 走 `setAxis`，与平板 / 手柄
+     * 同一条产品路径；关节下一帧从 `flight.throttleLever()` / `flight.axis(...)` 读回来。
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `cockpit` / `cockpit status` | 读数：关节 / 杆位 / 滑架 z / 摇杆角 / 托盘 / 起落架 |
+     * | `cockpit lever <0…1>` | 推杆杆位（0.5 = 零速 ⇒ 滑架 z = 0） |
+     * | `cockpit stick <俯仰°> <偏航°> [翻滚°]` | 摇杆两轴（正俯仰 = 抬头，正偏航 = 右转） |
+     * | `cockpit gear <on|off|auto>` | 托盘小飞船起落架强制放下 / 收起 / 回到自动判 |
+     * | `cockpit occluder <on|off>` | 房间网格逐像素深度遮挡的 A/B 开关（关掉退回件级判定） |
+     *
+     * @param args `cockpit` 之后的参数
+     */
+    private fun parseCockpit(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        val rest = args.drop(1)
+        return when (head) {
+            null, "status", "st", "read" ->
+                rejectExtraArgs("cockpit status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitStatus)
+            "lever", "l", "throttle" -> {
+                val value =
+                    rest.firstOrNull()?.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected("cockpit lever 需要 0–1 的杆位")
+                if (!value.isFinite() || value < 0f || value > 1f) {
+                    return DebugCommandParseResult.Rejected("cockpit lever 的杆位必须在 0–1（当前 $value）")
+                }
+                rejectExtraArgs("cockpit lever <0…1>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitLever(value))
+            }
+            "stick", "s" -> {
+                val pitch =
+                    rest.getOrNull(0)?.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected("cockpit stick 需要 <俯仰°> <偏航°> [翻滚°]")
+                val yaw =
+                    rest.getOrNull(1)?.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected("cockpit stick 需要 <俯仰°> <偏航°> [翻滚°]")
+                val roll = rest.getOrNull(2)?.toFloatOrNull() ?: 0f
+                if (!pitch.isFinite() || !yaw.isFinite() || !roll.isFinite()) {
+                    return DebugCommandParseResult.Rejected("cockpit stick 的角度必须是有限数")
+                }
+                rejectExtraArgs("cockpit stick <俯仰°> <偏航°> [翻滚°]", rest.drop(3))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitStick(pitch, yaw, roll))
+            }
+            "gear", "g" -> {
+                val deployed =
+                    when (rest.firstOrNull()?.lowercase(Locale.US)) {
+                        "on", "down", "1", "true", "放下" -> true
+                        "off", "up", "0", "false", "收起" -> false
+                        "auto", "自动", null -> null
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "cockpit gear 只接受 on / off / auto（当前「${rest.joinToString(" ")}」）",
+                            )
+                    }
+                rejectExtraArgs("cockpit gear <on|off|auto>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitGear(deployed))
+            }
+            "aim", "指" -> {
+                val id = rest.firstOrNull()?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "cockpit aim 需要件名或 off：throttle / joystick / console / off",
+                    )
+                rejectExtraArgs("cockpit aim <id|off>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(
+                        DebugCommand.CockpitAim(if (id == "off" || id == "关") null else id),
+                    )
+            }
+            "grab", "grip" -> {
+                val id =
+                    rest.firstOrNull()?.lowercase(Locale.US)
+                        ?: return DebugCommandParseResult.Rejected(
+                            "cockpit grab 需要件名：throttle / joystick / console",
+                        )
+                rejectExtraArgs("cockpit grab <id>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitGrab(id))
+            }
+            "move", "m" -> {
+                val dx = rest.getOrNull(0)?.toFloatOrNull()
+                val dy = rest.getOrNull(1)?.toFloatOrNull()
+                val dz = rest.getOrNull(2)?.toFloatOrNull()
+                if (dx == null || dy == null || dz == null || !dx.isFinite() || !dy.isFinite() || !dz.isFinite()) {
+                    return DebugCommandParseResult.Rejected("cockpit move 需要 <dx> <dy> <dz>（米）")
+                }
+                rejectExtraArgs("cockpit move <dx> <dy> <dz>", rest.drop(3))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitMove(dx, dy, dz))
+            }
+            "release", "drop" ->
+                rejectExtraArgs("cockpit release", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitRelease)
+            "occluder", "occ", "遮挡" -> {
+                val enabled =
+                    when (rest.firstOrNull()?.lowercase(Locale.US)) {
+                        "on", "1", "true", "开", "开遮挡" -> true
+                        "off", "0", "false", "关", "关遮挡" -> false
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "cockpit occluder 只接受 on / off（当前「${rest.joinToString(" ")}」）",
+                            )
+                    }
+                rejectExtraArgs("cockpit occluder <on|off>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitOccluder(enabled))
+            }
+            "screen", "屏" -> parseCockpitScreen(rest)
+            else ->
+                DebugCommandParseResult.Rejected(
+                    "cockpit 只支持 status / lever / stick / gear / grab / aim / move / release / occluder" +
+                        " / screen（当前「${args.joinToString(" ")}」）",
+                )
+        }
+    }
+
+    /**
+     * 解析 `cockpit screen ...`（中间附着屏的调试通道）。
+     *
+     * 模拟器不派发扳机，屏上的标签 / 星球 / 按钮没有端到端点击入口；
+     * 这里只补"从 UV 到产品命中处理"的那一段，命中判定本身仍是产品代码。
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `cockpit screen` / `cockpit screen status` | 读数：当前页 / 临时目标 / 回执 / 三页摘要 |
+     * | `cockpit screen points` | 所有可点区域的 UV（标签 / 星球 / 开始停止按钮） |
+     * | `cockpit screen ray` | 本帧射线落在屏上的 UV（没打中时说明原因） |
+     * | `cockpit screen tap <u> <v>` | 按屏幕 UV 点一下（0..1） |
+     * | `cockpit screen cursor <u> <v>` / `off` | **调试**：把指向点钉在某个 UV / 撤回钉住 |
+     *
+     * @param args `screen` 之后的参数
+     */
+    private fun parseCockpitScreen(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        val rest = args.drop(1)
+        return when (head) {
+            null, "status", "st", "read" ->
+                rejectExtraArgs("cockpit screen status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenStatus)
+            "points", "point", "点位" ->
+                rejectExtraArgs("cockpit screen points", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenPoints)
+            "ray", "射线" ->
+                rejectExtraArgs("cockpit screen ray", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenRay)
+            "visible", "show", "hide", "显隐" -> {
+                val flag = rest.firstOrNull()?.lowercase(Locale.US)
+                val visible =
+                    when (flag) {
+                        "on", "show", "true", "开", "显示" -> true
+                        "off", "hide", "false", "关", "隐藏" -> false
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "cockpit screen visible 只接受 on / off（收到「${flag ?: "无"}」）",
+                            )
+                    }
+                rejectExtraArgs("cockpit screen visible <on|off>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenVisible(visible))
+            }
+            "shift", "偏移" -> parseCockpitScreenShift(rest)
+            "scale", "尺寸", "缩放" -> parseCockpitScreenScale(rest)
+            "frame", "框", "外框" -> {
+                val flag = rest.firstOrNull()?.lowercase(Locale.US)
+                val on =
+                    when (flag) {
+                        "on", "show", "true", "开" -> true
+                        "off", "hide", "false", "关" -> false
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "cockpit screen frame 只接受 on / off（收到「${flag ?: "无"}」）",
+                            )
+                    }
+                rejectExtraArgs("cockpit screen frame <on|off>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenFrame(on))
+            }
+            "tap", "click", "点" -> {
+                val u = rest.getOrNull(0)?.toFloatOrNull()
+                val v = rest.getOrNull(1)?.toFloatOrNull()
+                if (u == null || v == null || !u.isFinite() || !v.isFinite()) {
+                    return DebugCommandParseResult.Rejected("cockpit screen tap 需要 <u> <v>（屏幕 UV，0..1）")
+                }
+                if (u < 0f || u > 1f || v < 0f || v > 1f) {
+                    return DebugCommandParseResult.Rejected(
+                        "cockpit screen tap 的 UV 必须在 0..1（当前 $u, $v）",
+                    )
+                }
+                rejectExtraArgs("cockpit screen tap <u> <v>", rest.drop(2))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenTap(u, v))
+            }
+            "cursor", "指针", "指向" -> {
+                val flag = rest.firstOrNull()?.lowercase(Locale.US)
+                if (flag in setOf("off", "none", "clear", "关", "清")) {
+                    return rejectExtraArgs("cockpit screen cursor off", rest.drop(1))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenCursorOff)
+                }
+                val u = rest.getOrNull(0)?.toFloatOrNull()
+                val v = rest.getOrNull(1)?.toFloatOrNull()
+                if (u == null || v == null || !u.isFinite() || !v.isFinite()) {
+                    return DebugCommandParseResult.Rejected(
+                        "cockpit screen cursor 需要 <u> <v>（屏幕 UV，0..1）或 off",
+                    )
+                }
+                if (u < 0f || u > 1f || v < 0f || v > 1f) {
+                    return DebugCommandParseResult.Rejected(
+                        "cockpit screen cursor 的 UV 必须在 0..1（当前 $u, $v）",
+                    )
+                }
+                rejectExtraArgs("cockpit screen cursor <u> <v>", rest.drop(2))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenCursor(u, v))
+            }
+            else ->
+                DebugCommandParseResult.Rejected(
+                    "cockpit screen 只支持 status / points / tap <u> <v> / cursor <u> <v>|off / " +
+                        "visible <on|off> / shift <右> <上> <法线> / scale <倍数>" +
+                        "（当前「${args.joinToString(" ")}」）",
+                )
+        }
+    }
+
+    /**
+     * `cockpit screen scale <倍数>`（世界尺寸倍数，0.25..4）。
+     *
+     * 平台面板"声明的 dp 折合多少毫米"没有官方口径，只能实测标定：
+     * 2026-12-04 标定出本机是 0.4 mm/dp（见 [ConsolePanelSpec.PANEL_MM_PER_DP]），
+     * 因此 [ConsolePanelSpec.CARRIER_SCALE] 定为 1.0。这个倍数留给换设备后重新标定。
+     *
+     * @param args `scale` 之后的参数
+     */
+    private fun parseCockpitScreenScale(args: List<String>): DebugCommandParseResult {
+        val factor = args.firstOrNull()?.toFloatOrNull()
+        if (factor == null || !factor.isFinite()) {
+            return DebugCommandParseResult.Rejected("cockpit screen scale 需要一个倍数（如 1.0）")
+        }
+        if (factor < SCALE_MIN || factor > SCALE_MAX) {
+            return DebugCommandParseResult.Rejected(
+                String.format(Locale.US, "cockpit screen scale 限 %.2f..%.2f 倍（收到 %.3f）", SCALE_MIN, SCALE_MAX, factor),
+            )
+        }
+        return rejectExtraArgs("cockpit screen scale <倍数>", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenScale(factor))
+    }
+
+    /**
+     * 中间屏世界尺寸倍数的扫描范围：0.25..4。
+     *
+     * 下限 0.25 覆盖"平台按 density 折算、实际只有设计值四分之一"这类情形；
+     * 上限 4 覆盖"实体缩放被应用了两次、要 sqrt 补偿"的情形（0.5 → 需 1.41，余量到 4 足够）。
+     */
+    private const val SCALE_MIN: Float = 0.25f
+
+    /** 中间屏世界尺寸倍数的上限（见 [SCALE_MIN]）。 */
+    private const val SCALE_MAX: Float = 4f
+
+    /**
+     * `cockpit screen shift <右> <上> <法线>` / `cockpit screen shift reset`（米）。
+     *
+     * 三个数都是**沿屏幕自身方向**的分量，不是世界坐标：屏幕是斜的，
+     * 用世界 XYZ 校准时改一个轴会同时把屏挪到旁边去，扫不出"只往玻璃里压一点"。
+     *
+     * @param args `shift` 之后的参数
+     */
+    private fun parseCockpitScreenShift(args: List<String>): DebugCommandParseResult {
+        if (args.firstOrNull()?.lowercase(Locale.US) in setOf("reset", "zero", "归零", "清")) {
+            rejectExtraArgs("cockpit screen shift reset", args.drop(1))
+                ?: return DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenShift(0f, 0f, 0f))
+        }
+        val right = args.getOrNull(0)?.toFloatOrNull()
+        val up = args.getOrNull(1)?.toFloatOrNull()
+        val normal = args.getOrNull(2)?.toFloatOrNull()
+        if (right == null || up == null || normal == null) {
+            return DebugCommandParseResult.Rejected(
+                "cockpit screen shift 需要三个数（米）：<右> <上> <法线>，或 `shift reset`",
+            )
+        }
+        if (!right.isFinite() || !up.isFinite() || !normal.isFinite()) {
+            return DebugCommandParseResult.Rejected("cockpit screen shift 的三个数必须是有限值")
+        }
+        // ±0.5 m 已经比整个仪表台都大：再远就不是"校准贴面"而是把屏扔掉了
+        val limit = 0.5f
+        if (kotlin.math.abs(right) > limit || kotlin.math.abs(up) > limit || kotlin.math.abs(normal) > limit) {
+            return DebugCommandParseResult.Rejected(
+                String.format(Locale.US, "cockpit screen shift 每轴限 ±%.2f m（收到 %.3f / %.3f / %.3f）", limit, right, up, normal),
+            )
+        }
+        val extra = rejectExtraArgs("cockpit screen shift <右> <上> <法线>", args.drop(3))
+        if (extra != null) return extra
+        return DebugCommandParseResult.Accepted(DebugCommand.CockpitScreenShift(right, up, normal))
+    }
+
+    /**
      * 解析 `horizon [0..90|off|bake|status]`（[DebugCommand.SetTerrainHorizon] / [DebugCommand.ShowTerrainHorizon]）。
      *
      * 无参数等价于 `horizon status`（与 `hud` / `light` / `nav` 的约定一致）。
@@ -1006,6 +1352,298 @@ object DebugCommandParser {
         }
         return rejectExtraArgs("horizon", rest)
             ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainHorizon(elevationDeg = degrees))
+    }
+
+    /**
+     * 解析 `telescope ...`（天文望远镜的调试通道）。
+     *
+     * ## 为什么需要这条通道
+     *
+     * 望远镜有两条链路在模拟器上**没有真实输入**：
+     *
+     * | 链路 | 模拟器现状 | 后门 |
+     * | --- | --- | --- |
+     * | 瞄准（手柄射线 → θ） | 眼位固定、射线是静态占位（KB C37） ⇒ 玩家凑不到目镜前 | `telescope aim <方位°> <俯仰°>` |
+     * | 握屏（手位姿 → qA/qW） | 同上，手不会动 | `telescope grab <x> <y> <z>` / `telescope release` |
+     *
+     * 后门**只改输入**：θ 改完仍走 `TelescopePointing` → 采样 → 上屏的同一条产品代码；
+     * 抓取走 `TelescopeScreenGrab` 的真实反解。所以模拟器验的是产品逻辑，不是另一条分支。
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `telescope` / `telescope status` | 读数：视场 / 倍率 / θ / φ / 像面 / 目镜 / 支架屏 / 握筒 |
+     * | `telescope zoom in|out` | 换一档（1× 与 3000× 之间按 √10 等比 7 档） |
+     * | `telescope field <0…6>` | 直接设档位（0 = 30°/1×，6 = 0.01°/3000×） |
+     * | `telescope slide <pitch|yaw|zoom> <±行程>` | 模拟滑一次支架屏刻度（倍率参与行程换算） |
+     * | `telescope tube grab|turn|release` | 调试握筒（模拟器不派发握持事件） |
+     * | `telescope eye <on|off|米>` | 强制目镜接近距离（回显目镜画面显隐） |
+     * | `telescope gap <毫米|off>` | 强制"相机—像面"跟随间隙（量近裁剪面） |
+     * | `telescope aim <方位°> <俯仰°>` | 直接设逻辑视向 θ（装配根坐标；自动夹进指向锥） |
+     * | `telescope aim body <下标>` | 把准星对准窗外第 N 个天体（0 = 中心天体；走天球→Stage 换算） |
+     * | `telescope snap` | 把镜筒立刻摆到 θ（跳过缓动，只看"筒子真的转了"） |
+     * | `telescope grab <x> <y> <z>` | 调试握屏：手放在装配根坐标的这一点（米） |
+     * | `telescope move <x> <y> <z>` | 调试握屏：把手挪到新位置（走真实反解，验"屏幕跟手") |
+     * | `telescope release` | 调试松手（姿态停在原处，不回位） |
+     * | `telescope reset` | 调试复位：两个球关节回静止姿态 |
+     * | `telescope lock` | 十字准星锁定（星体优先 → 上层结构兜底 → 交给驾驶会话） |
+     * | `telescope crosshair` | 点支架屏中央准星（自动对准最近可锁定光点 / 已锁定时解除） |
+     *
+     * @param args `telescope` 之后的参数
+     */
+    private fun parseTelescope(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        val rest = args.drop(1)
+        return when (head) {
+            null, "status", "st", "read" ->
+                rejectExtraArgs("telescope status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeStatus)
+            "zoom", "z" -> {
+                val direction =
+                    when (rest.firstOrNull()?.lowercase(Locale.US)) {
+                        "in", "+", "放大", "big" -> 1
+                        "out", "-", "缩小", "small" -> -1
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "telescope zoom 只接受 in / out（当前「${rest.joinToString(" ")}」）",
+                            )
+                    }
+                rejectExtraArgs("telescope zoom in|out", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeZoom(direction))
+            }
+            "field", "f" -> {
+                val step =
+                    rest.firstOrNull()?.toIntOrNull()
+                        ?: return DebugCommandParseResult.Rejected("telescope field 需要 0–6 的档位下标")
+                if (step !in 0..6) {
+                    return DebugCommandParseResult.Rejected("telescope field 的档位下标必须在 0–6（当前 $step）")
+                }
+                rejectExtraArgs("telescope field <0…6>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeField(step))
+            }
+            "aim", "a" -> {
+                // `telescope aim body <下标>`：把准星对准窗外第 N 个天体（0 = 中心天体）。
+                // 与 `telescope aim <方位°> <俯仰°>` 分开解析：后者是**装配根角度**，
+                // 前者是**天球方向**，由组合根换算 —— 两条都在产品代码的同一条链上。
+                if (rest.firstOrNull()?.lowercase(Locale.US) == "body") {
+                    val index =
+                        rest.getOrNull(1)?.toIntOrNull()
+                            ?: return DebugCommandParseResult.Rejected("telescope aim body 需要一个天体下标（0 = 中心天体）")
+                    if (index < 0) {
+                        return DebugCommandParseResult.Rejected("telescope aim body 的下标不能为负（当前 $index）")
+                    }
+                    return rejectExtraArgs("telescope aim body <下标>", rest.drop(2))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeAimBody(index))
+                }
+                val yaw = rest.getOrNull(0)?.toDoubleOrNull()
+                val pitch = rest.getOrNull(1)?.toDoubleOrNull()
+                if (yaw == null || pitch == null) {
+                    return DebugCommandParseResult.Rejected(
+                        "telescope aim 需要两个角度：方位° 俯仰°（当前「${rest.joinToString(" ")}」）",
+                    )
+                }
+                if (!yaw.isFinite() || !pitch.isFinite()) {
+                    return DebugCommandParseResult.Rejected("telescope aim 的角度必须是有限数")
+                }
+                rejectExtraArgs("telescope aim <方位°> <俯仰°>", rest.drop(2))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeAim(yaw, pitch))
+            }
+            "snap", "snapmount" ->
+                rejectExtraArgs("telescope snap", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeSnapMount)
+            "grab", "g" -> {
+                val x = rest.getOrNull(0)?.toDoubleOrNull()
+                val y = rest.getOrNull(1)?.toDoubleOrNull()
+                val z = rest.getOrNull(2)?.toDoubleOrNull()
+                if (x == null || y == null || z == null) {
+                    return DebugCommandParseResult.Rejected(
+                        "telescope grab 需要三个坐标（米，装配根坐标）：x y z（当前「${rest.joinToString(" ")}」）",
+                    )
+                }
+                if (!x.isFinite() || !y.isFinite() || !z.isFinite()) {
+                    return DebugCommandParseResult.Rejected("telescope grab 的坐标必须是有限数")
+                }
+                rejectExtraArgs("telescope grab <x> <y> <z>", rest.drop(3))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeGrabScreen(x, y, z))
+            }
+            "tube", "t" -> {
+                val action = rest.firstOrNull()?.lowercase(Locale.US)
+                when (action) {
+                    "grab", "g" ->
+                        rejectExtraArgs("telescope tube grab", rest.drop(1))
+                            ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeTubeGrab)
+                    "release", "r" ->
+                        rejectExtraArgs("telescope tube release", rest.drop(1))
+                            ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeTubeRelease)
+                    "turn", "t" -> {
+                        val yaw = rest.getOrNull(1)?.toDoubleOrNull()
+                        val pitch = rest.getOrNull(2)?.toDoubleOrNull()
+                        if (yaw == null || pitch == null) {
+                            return DebugCommandParseResult.Rejected(
+                                "telescope tube turn 需要两个角度：方位增量° 俯仰增量°（当前「${rest.joinToString(" ")}」）",
+                            )
+                        }
+                        if (!yaw.isFinite() || !pitch.isFinite()) {
+                            return DebugCommandParseResult.Rejected("telescope tube turn 的角度必须是有限数")
+                        }
+                        rejectExtraArgs("telescope tube turn <方位°> <俯仰°>", rest.drop(3))
+                            ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeTubeTurn(yaw, pitch))
+                    }
+                    else ->
+                        DebugCommandParseResult.Rejected(
+                            "telescope tube 支持 grab / turn <方位°> <俯仰°> / release（当前「${args.joinToString(" ")}」）",
+                        )
+                }
+            }
+            "slide", "s" -> {
+                val axis = rest.firstOrNull()?.lowercase(Locale.US)
+                val delta = rest.getOrNull(1)?.toDoubleOrNull()
+                if (delta == null || !delta.isFinite()) {
+                    return DebugCommandParseResult.Rejected(
+                        "telescope slide 需要一个有限增量：pitch|yaw|zoom <Δ>（当前「${args.joinToString(" ")}」）",
+                    )
+                }
+                val command =
+                    when (axis) {
+                        "pitch", "p", "updown", "俯仰" -> DebugCommand.TelescopeSlidePitch(delta)
+                        "yaw", "y", "leftright", "方位" -> DebugCommand.TelescopeSlideYaw(delta)
+                        "zoom", "z", "倍率" -> DebugCommand.TelescopeSlideZoom(delta)
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "telescope slide 的轴只接受 pitch / yaw / zoom（当前「${axis ?: ""}」）",
+                            )
+                    }
+                rejectExtraArgs("telescope slide pitch|yaw|zoom <Δ>", rest.drop(2))
+                    ?: DebugCommandParseResult.Accepted(command)
+            }
+            "eye", "e" -> {
+                val value = rest.firstOrNull()?.lowercase(Locale.US)
+                val distance =
+                    when (value) {
+                        null, "on", "near", "close" -> 0.0
+                        "off", "auto", "real" -> null
+                        else -> {
+                            // 负值 = 头已经伸进目镜筒（到筒底约 −0.107 m）：验"像面跟随 → 触底"要用它
+                            val parsed = value.toDoubleOrNull()
+                            if (parsed == null || !parsed.isFinite() || parsed < MIN_FORCED_EYE_M) {
+                                return DebugCommandParseResult.Rejected(
+                                    "telescope eye 只接受 on / off / ${MIN_FORCED_EYE_M}…+∞ 米（当前「${value}」）",
+                                )
+                            }
+                            parsed
+                        }
+                    }
+                rejectExtraArgs("telescope eye on|off|<米>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeForce(distance))
+            }
+            "gap", "eyegap" -> {
+                // `telescope gap <毫米>`：量近裁剪面 —— 5 mm 若被整块裁掉，真机上就是空筒。
+                val value = rest.firstOrNull()?.lowercase(Locale.US)
+                val gapMm =
+                    when (value) {
+                        null -> null
+                        "off", "auto", "product", "产品" -> null
+                        else -> {
+                            val parsed = value.toDoubleOrNull()
+                            if (parsed == null || !parsed.isFinite() || parsed < 1.0 || parsed > 100.0) {
+                                return DebugCommandParseResult.Rejected(
+                                    "telescope gap 只接受 off / 1…100 毫米（当前「${value}」）",
+                                )
+                            }
+                            parsed
+                        }
+                    }
+                rejectExtraArgs("telescope gap <毫米>|off", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeEyeGap(gapMm))
+            }
+            "image", "img", "paint" -> {
+                val value = rest.firstOrNull()?.lowercase(Locale.US)
+                val visible =
+                    when (value) {
+                        null, "on", "show" -> true
+                        "off", "hide" -> false
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "telescope image 只接受 on / off（当前「${value}」）",
+                            )
+                    }
+                rejectExtraArgs("telescope image on|off", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeImageVisible(visible))
+            }
+            "release", "r" ->
+                rejectExtraArgs("telescope release", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeReleaseScreen)
+            "panel", "screenlayer" -> {
+                // `telescope panel z <毫米>`：把支架屏叠层沿屏面法线外移，验"被挡"还是"没画"。
+                val axis = rest.firstOrNull()?.lowercase(Locale.US)
+                if (axis != "z" && axis != "lift" && axis != "法线") {
+                    return DebugCommandParseResult.Rejected(
+                        "telescope panel 只接受 z <毫米>（沿屏面法线外移，正 = 更靠近观测者）",
+                    )
+                }
+                val offsetMm = rest.getOrNull(1)?.toDoubleOrNull()
+                if (offsetMm == null || !offsetMm.isFinite()) {
+                    return DebugCommandParseResult.Rejected(
+                        "telescope panel z 需要一个有限毫米数（当前「${rest.joinToString(" ")}」）",
+                    )
+                }
+                rejectExtraArgs("telescope panel z <毫米>", rest.drop(2))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopePanelLift(offsetMm))
+            }
+            "move", "m" -> {
+                val x = rest.getOrNull(0)?.toDoubleOrNull()
+                val y = rest.getOrNull(1)?.toDoubleOrNull()
+                val z = rest.getOrNull(2)?.toDoubleOrNull()
+                if (x == null || y == null || z == null) {
+                    return DebugCommandParseResult.Rejected(
+                        "telescope move 需要三个坐标（米，装配根坐标）：x y z（当前「${rest.joinToString(" ")}」）",
+                    )
+                }
+                if (!x.isFinite() || !y.isFinite() || !z.isFinite()) {
+                    return DebugCommandParseResult.Rejected("telescope move 的坐标必须是有限数")
+                }
+                rejectExtraArgs("telescope move <x> <y> <z>", rest.drop(3))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeMoveScreen(x, y, z))
+            }
+            "reset", "rest" ->
+                rejectExtraArgs("telescope reset", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeResetScreen)
+            "ray" -> {
+                val numbers = (0 until 6).map { rest.getOrNull(it)?.toDoubleOrNull() }
+                if (numbers.any { it == null }) {
+                    return DebugCommandParseResult.Rejected(
+                        "telescope ray 需要六个坐标（米，Stage 坐标）：ox oy oz dx dy dz（当前「${rest.joinToString(" ")}」）",
+                    )
+                }
+                if (numbers.any { !it!!.isFinite() }) {
+                    return DebugCommandParseResult.Rejected("telescope ray 的坐标必须是有限数")
+                }
+                rejectExtraArgs("telescope ray <ox> <oy> <oz> <dx> <dy> <dz>", rest.drop(6))
+                    ?: DebugCommandParseResult.Accepted(
+                        DebugCommand.TelescopeAimRay(
+                            originX = numbers[0]!!,
+                            originY = numbers[1]!!,
+                            originZ = numbers[2]!!,
+                            directionX = numbers[3]!!,
+                            directionY = numbers[4]!!,
+                            directionZ = numbers[5]!!,
+                        ),
+                    )
+            }
+            "lock", "l" ->
+                rejectExtraArgs("telescope lock", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeLockCrosshair)
+            "crosshair", "reticle", "click" ->
+                rejectExtraArgs("telescope crosshair", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.TelescopeCrosshairClick)
+            else ->
+                DebugCommandParseResult.Rejected(
+                    "telescope 支持 status / zoom in|out / field <0…6> / aim <方位°> <俯仰°> / " +
+                        "snap / grab <x> <y> <z> / move <x> <y> <z> / release / reset / lock / " +
+                        "crosshair / ray <ox> <oy> <oz> <dx> <dy> <dz> / " +
+                        "tube grab|turn <方位°> <俯仰°>|release / slide pitch|yaw|zoom <Δ> / " +
+                        "eye on|off|<米> / image on|off（当前「${args.joinToString(" ")}」）",
+                )
+        }
     }
 
     /**
@@ -1494,6 +2132,56 @@ object DebugCommandParser {
      * 只认这两个值：没有"半开"这种状态，猜一个默认动作（例如把 `panel` 当成 hide）
      * 会让脚本一失手就把面板收走，却看不出是自己发错了。
      */
+    /**
+     * `media ...`：多媒体显示屏的开关与播放控制（后门，见 [DebugCommand.MediaControl]）。
+     *
+     * 语法：
+     * ```
+     * media                  → status
+     * media status
+     * media open | close | hide | show
+     * media play | pause | toggle
+     * media seek <0..1>
+     * media volume <0..100>
+     * media projection <平面|左右|上下|180|360|0..4>
+     * ```
+     */
+    private fun parseMedia(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US) ?: return DebugCommandParseResult.Accepted(
+            DebugCommand.MediaControl("status"),
+        )
+        val argument = args.getOrNull(1)
+        if (args.size > 2) {
+            return DebugCommandParseResult.Rejected(
+                "media 最多两个词（动作 + 一个参数），当前多了「${args.drop(2).joinToString(" ")}」",
+            )
+        }
+        val needsArgument =
+            action == "seek" ||
+                action == "volume" ||
+                action == "projection" ||
+                action == "immersive" ||
+                // 浏览器动作：没有地址 / 投影就没法执行，缺了直接拒，别让它变成空操作。
+                action == "nav" ||
+                action == "webplay"
+        if (needsArgument && argument == null) {
+            return DebugCommandParseResult.Rejected("media $action 需要一个参数（见 help）")
+        }
+        val known =
+            action in setOf(
+                "status", "open", "close", "hide", "show",
+                "play", "pause", "toggle", "seek", "volume", "projection", "immersive",
+                // 浏览器：开窗后无法用 adb 点 3D 面，这几条是模拟器里唯一能验的入口。
+                // `pixels` 额外把引擎合成结果读成一组读数 —— 截图抓不到空间层（KB C20），
+                // "页面到底画出来没有"只能靠它。
+                "browser", "nav", "webplay", "pixels", "back", "hub", "home",
+            )
+        if (!known) {
+            return DebugCommandParseResult.Rejected("不认识的 media 动作「$action」（见 help）")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.MediaControl(action, argument))
+    }
+
     private fun parsePanel(args: List<String>): DebugCommandParseResult {
         val action = args.getOrNull(0)?.lowercase(Locale.US)
             ?: return DebugCommandParseResult.Rejected("panel 需要动作：hide / show")
@@ -1584,6 +2272,11 @@ object DebugCommandParser {
                 rejectExtraArgs("hud status", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.HudStatus)
             }
+            // 地表 Stage 专用：只打"四屏会显示什么"，不碰面板实体
+            "surface", "surf" -> {
+                rejectExtraArgs("hud surface", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.HudSurfacePreview)
+            }
             "show", "on", "open" -> {
                 rejectExtraArgs("hud show", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.SetHudVisible(visible = true))
@@ -1606,6 +2299,24 @@ object DebugCommandParser {
             }
             "azimuth", "az" -> parseHudAngle(rest, "azimuth", "0 = 正前方，+90 = 右手边") {
                 DebugCommand.SetHudAzimuth(degrees = it)
+            }
+            "orient", "orientation", "facing" -> {
+                val name = rest.getOrNull(0)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "hud orient 需要模式：manual / auto",
+                    )
+                if (rest.size > 1) {
+                    return DebugCommandParseResult.Rejected("hud orient 只接受一个模式名")
+                }
+                when (name) {
+                    "manual", "hand", "off" ->
+                        DebugCommandParseResult.Accepted(DebugCommand.SetHudOrientationAuto(auto = false))
+                    "auto", "follow", "on" ->
+                        DebugCommandParseResult.Accepted(DebugCommand.SetHudOrientationAuto(auto = true))
+                    else -> return DebugCommandParseResult.Rejected(
+                        "不认识的朝向模式「$name」（支持 manual / auto）",
+                    )
+                }
             }
             "elevation", "el" -> parseHudAngle(rest, "elevation", "正 = 抬高面板，产品默认 −8") {
                 DebugCommand.SetHudElevation(degrees = it)
@@ -1630,15 +2341,114 @@ object DebugCommandParser {
                 DebugCommandParseResult.Accepted(DebugCommand.SetHudPointerSource(source))
             }
             "ray", "inject" -> parseHudRay(rest)
+            "click", "trigger", "扳机" -> {
+                rejectExtraArgs("hud click", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.HudClick)
+            }
+            "item", "items", "inventory", "物品" -> {
+                val id = rest.getOrNull(0)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "hud item 需要物品 id（tablet / star_map / cockpit_gear / portal / telescope / hover_vehicle）",
+                    )
+                if (rest.size > 1) return DebugCommandParseResult.Rejected("hud item 只接受一个物品 id")
+                DebugCommandParseResult.Accepted(DebugCommand.ToggleHudInventoryItem(itemId = id))
+            }
+            "place", "placement", "布置", "放置" -> parseHudPlacement(rest)
             "release", "letgo", "ungrab" -> {
                 rejectExtraArgs("hud release", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.ReleaseHudGrab)
             }
             else -> DebugCommandParseResult.Rejected(
                 "不认识的 hud 子指令「$action」" +
-                    "（支持 show / hide / expand / collapse / toggle / azimuth <度> / elevation <度> / " +
+                    "（支持 show / hide / expand / collapse / toggle / item <id> / place <id|confirm|cancel|ray> / " +
+                    "azimuth <度> / elevation <度> / " +
                     "pointer <auto|gaze|controller> / ray <方位°> <仰角°> / ray off / release / status）",
             )
+        }
+    }
+
+    /**
+     * `hud place [<id>|confirm|cancel|ray <方位°> <仰角°>|ray off|probe <id> <方位°> <仰角°>|status]`：
+     * hud-4 布置模式（[DebugCommand.BeginHudPlacement] 一族）。`probe` 只解算、不进模式
+     * （[DebugCommand.ProbeHudPlacement]），用来验"这件物品在这个方向放不放得下"。
+     *
+     * 裸发 = 读状态；第一项既不是 confirm / cancel / ray / status 时按物品 id 解释 ——
+     * 与 `hud item <id>` 的键集合同一份，不另立一套名字。
+     *
+     * @param rest `place` 之后的参数
+     */
+    private fun parseHudPlacement(rest: List<String>): DebugCommandParseResult {
+        val action = rest.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.HudPlacementStatus)
+        val tail = rest.drop(1)
+        return when (action) {
+            "status", "st" ->
+                rejectExtraArgs("hud place status", tail)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.HudPlacementStatus)
+            "confirm", "ok", "apply", "放置" ->
+                rejectExtraArgs("hud place confirm", tail)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.ConfirmHudPlacement)
+            "cancel", "off", "abort", "取消" ->
+                rejectExtraArgs("hud place cancel", tail)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CancelHudPlacement)
+            "probe", "check", "体检" -> {
+                val itemId = tail.getOrNull(0)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "hud place probe 需要物品 id 与两个角度，例如 `hud place probe telescope 0 30`",
+                    )
+                val azimuth = tail.getOrNull(1)?.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected(
+                        "hud place probe 需要方位角（度，0 = 正前方），例如 `hud place probe telescope 0 30`",
+                    )
+                val elevation = tail.getOrNull(2)?.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected(
+                        "hud place probe 需要仰角（度，正 = 上），例如 `hud place probe telescope 0 30`",
+                    )
+                if (!azimuth.isFinite() || !elevation.isFinite()) {
+                    return DebugCommandParseResult.Rejected("hud place probe 的角度必须是有限数")
+                }
+                if (tail.size > 3) {
+                    return DebugCommandParseResult.Rejected("hud place probe 只接受物品 id 与两个角度")
+                }
+                DebugCommandParseResult.Accepted(
+                    DebugCommand.ProbeHudPlacement(
+                        itemId = itemId.lowercase(Locale.US),
+                        azimuthDegrees = azimuth,
+                        elevationDegrees = elevation,
+                    ),
+                )
+            }
+            "ray", "inject", "指向" -> {
+                if (tail.size == 1 && tail[0].equals("off", ignoreCase = true)) {
+                    DebugCommandParseResult.Accepted(DebugCommand.ClearHudPlacementRay)
+                } else {
+                    val azimuth = tail.getOrNull(0)?.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected(
+                            "hud place ray 需要方位角（度，0 = 正前方），例如 `hud place ray -20 -8`",
+                        )
+                    val elevation = tail.getOrNull(1)?.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected(
+                            "hud place ray 需要仰角（度，正 = 上），例如 `hud place ray -20 -8`",
+                        )
+                    if (!azimuth.isFinite() || !elevation.isFinite()) {
+                        return DebugCommandParseResult.Rejected("hud place ray 的角度必须是有限数")
+                    }
+                    if (tail.size > 2) {
+                        return DebugCommandParseResult.Rejected("hud place ray 只接受方位角与仰角两个数")
+                    }
+                    DebugCommandParseResult.Accepted(
+                        DebugCommand.SetHudPlacementRay(azimuthDegrees = azimuth, elevationDegrees = elevation),
+                    )
+                }
+            }
+            else -> {
+                if (tail.isNotEmpty()) {
+                    return DebugCommandParseResult.Rejected(
+                        "hud place <id> 只接受一个物品 id（或 confirm / cancel / ray <方位°> <仰角°> / probe <id> <方位°> <仰角°> / status）",
+                    )
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.BeginHudPlacement(itemId = action))
+            }
         }
     }
 
@@ -1806,8 +2616,101 @@ object DebugCommandParser {
     }
 
     /**
-     * `porthole side`：打一行"每扇窗从哪一侧看、当前显示窗面还是背面玻璃"。
+     * `door <status|walk [米]|move start|end>`：舱内矩形门的读数与调试动作（P4-5 / R9）。
      *
+     * 三条子指令的存在理由都是同一条平台事实：**模拟器里走不到那扇 3D 门**
+     * （头位挪不动，KB C34）。所以"判定 + 接线"用假设眼位验，像素只作观感参考。
+     *
+     * @param args `door` 之后的参数
+     */
+    private fun parseDoor(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US) ?: "status"
+        return when (action) {
+            "status", "st", "读数" -> {
+                if (args.size > 1) {
+                    return DebugCommandParseResult.Rejected("door status 不接受参数")
+                }
+                DebugCommandParseResult.Accepted(DebugCommand.DoorStatus)
+            }
+            "walk", "走", "穿行" -> {
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("door walk 只接受一个可选距离（米）")
+                }
+                val raw = args.getOrNull(1)
+                val distanceM =
+                    if (raw == null) {
+                        DOOR_WALK_DEFAULT_DISTANCE_M
+                    } else {
+                        raw.toFloatOrNull()
+                            ?: return DebugCommandParseResult.Rejected("距离必须是数字（当前「$raw」）")
+                    }
+                DebugCommandParseResult.Accepted(DebugCommand.DoorWalk(distanceM))
+            }
+            "move", "移动", "mv" -> {
+                val mode = args.getOrNull(1)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected("door move 需要 start / end")
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("door move 只接受 start / end")
+                }
+                val moving =
+                    when (mode) {
+                        "start", "on", "开始", "锁" -> true
+                        "end", "off", "stop", "结束", "解锁" -> false
+                        else -> {
+                            return DebugCommandParseResult.Rejected(
+                                "door move 只接受 start / end（收到「$mode」）",
+                            )
+                        }
+                    }
+                DebugCommandParseResult.Accepted(DebugCommand.DoorMove(moving))
+            }
+            "place", "放", "摆放" -> {
+                if (args.size != 3) {
+                    return DebugCommandParseResult.Rejected("door place 需要两个数：`door place <距离米> <朝向度>`")
+                }
+                val distance = args[1].toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("距离必须是数字（当前「${args[1]}」）")
+                val heading = args[2].toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("朝向必须是数字（当前「${args[2]}」）")
+                DebugCommandParseResult.Accepted(DebugCommand.DoorPlace(distance, heading))
+            }
+            "face", "朝向", "翻面" -> {
+                if (args.size != 2) {
+                    return DebugCommandParseResult.Rejected("door face 需要 front / away")
+                }
+                val away =
+                    when (args[1].lowercase(Locale.US)) {
+                        "front", "正常", "正面" -> false
+                        "away", "back", "背面", "反" -> true
+                        else -> {
+                            return DebugCommandParseResult.Rejected("door face 只接受 front / away（收到「${args[1]}」）")
+                        }
+                    }
+                DebugCommandParseResult.Accepted(DebugCommand.DoorFaceAway(away))
+            }
+            "edit", "编辑" -> {
+                if (args.size != 2) {
+                    return DebugCommandParseResult.Rejected("door edit 需要 cabin / 舱内")
+                }
+                when (args[1].lowercase(Locale.US)) {
+                    "cabin", "舱内", "内" -> DebugCommandParseResult.Accepted(DebugCommand.DoorEditCabin)
+                    else -> {
+                        DebugCommandParseResult.Rejected("door edit 只接受 cabin（舱内门）；舱外门用 `door place`")
+                    }
+                }
+            }
+            else -> {
+                DebugCommandParseResult.Rejected(
+                    "不认识的 door 子指令「$action」（支持 `door status` / `door walk [米]` / " +
+                        "`door move start|end` / `door place <米> <度>` / `door face front|away` / " +
+                        "`door edit cabin`）",
+                )
+            }
+        }
+    }
+
+    /**
+     * `porthole side`：打一行"每扇窗从哪一侧看、当前显示窗面还是背面玻璃"。
      * 为什么需要这条：从背面看舷窗应该是透明玻璃（不是黑片），而"站在房间外"这件事
      * 只能人走过去验；走过去之后用这条指令确认**判定与切换真的发生了**，
      * 不用猜"看到的黑是不是玻璃"。
@@ -1981,11 +2884,33 @@ object DebugCommandParser {
                 rejectExtraArgs("room demo", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.RoomScanUseDemo)
             }
+            "carve", "挖孔" -> parseRoomCarve(rest)
             else ->
                 DebugCommandParseResult.Rejected(
-                    "不认识的 room 子指令「$action」（支持 status / surfaces / retry / demo）",
+                    "不认识的 room 子指令「$action」（支持 status / surfaces / retry / demo / carve）",
                 )
         }
+    }
+
+    /**
+     * `room carve <on|off>`：只开 / 关舷窗墙面挖孔（逐像素 A/B 的唯一干净变量）。
+     *
+     * 不带参数报错而不是默认开：这条只在取证时敲，猜一个默认值会让人以为
+     * "敲错了也生效"。
+     *
+     * @param rest `carve` 之后的参数
+     */
+    private fun parseRoomCarve(rest: List<String>): DebugCommandParseResult {
+        val name = rest.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("room carve 需要 on / off")
+        if (rest.size > 1) return DebugCommandParseResult.Rejected("room carve 只接受一个值")
+        val enabled =
+            when (name) {
+                "on", "开", "true" -> true
+                "off", "关", "false" -> false
+                else -> return DebugCommandParseResult.Rejected("room carve 只接受 on / off（收到「$name」）")
+            }
+        return DebugCommandParseResult.Accepted(DebugCommand.RoomCarvingSwitch(enabled))
     }
 
     /**
@@ -2189,39 +3114,6 @@ object DebugCommandParser {
                 "不认识的 starmap 子指令「$action」（支持 status / layer <层名> on|off / " +
                     "place <x> <y> <z> / view <Mpc> / orbit <偏航°> <俯仰°> / " +
                     "search <查询> / lock <id|PGC> / bookmark <id|PGC> / nav / history clear）",
-            )
-        }
-    }
-
-    /**
-     * `hologram [status]` / `hologram center|view` / `hologram default|product`：
-     * 座舱里那块**全息地形盘**的读数与摆放。
-     *
-     * 无参数等价于 `hologram status`（与 `hud` / `tablet` / `nav` 的约定一致）。
-     * `center` 只改摆放位置，不改判定、不改产品路径 —— 它的唯一用途是让模拟器
-     * （头姿固定、不能低头）能拍到盘面。
-     *
-     * @param args `hologram` 之后的参数
-     */
-    private fun parseHologram(args: List<String>): DebugCommandParseResult {
-        val action = args.firstOrNull()?.lowercase(Locale.US)
-            ?: return DebugCommandParseResult.Accepted(DebugCommand.LandingDiskStatus)
-        val rest = args.drop(1)
-        return when (action) {
-            "status", "st" -> {
-                rejectExtraArgs("hologram status", rest)
-                    ?: DebugCommandParseResult.Accepted(DebugCommand.LandingDiskStatus)
-            }
-            "center", "middle", "view", "eye" -> {
-                rejectExtraArgs("hologram center", rest)
-                    ?: DebugCommandParseResult.Accepted(DebugCommand.CenterLandingDisk(centered = true))
-            }
-            "default", "product", "reset", "back" -> {
-                rejectExtraArgs("hologram default", rest)
-                    ?: DebugCommandParseResult.Accepted(DebugCommand.CenterLandingDisk(centered = false))
-            }
-            else -> DebugCommandParseResult.Rejected(
-                "不认识的 hologram 子指令「$action」（支持 status / center / default）",
             )
         }
     }
@@ -2670,6 +3562,36 @@ object DebugCommandParser {
     }
 
     /**
+     * `surface vehicle [on|off|status]`：行星飞行器的召唤 / 收起 / 读数。
+     *
+     * ## 为什么单开一条而不是塞进 `surface world` 图层表
+     *
+     * 飞行器不是"渲染图层"（地形 / 穹顶 / 云那种常驻层），它是一件**召唤物**：
+     * 默认不存在、点击才加载。塞进图层表会让 `surface world vehicle off` 看起来像
+     * "隐藏一层"，而实际语义是"收起这件东西"（还可能触发一次 1 s 的加载）。
+     *
+     * @param args `vehicle` 之后的参数（空 / `status` = 读状态）
+     */
+    private fun parseSurfaceVehicle(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == null || subject == "status" || subject == "state") {
+            return rejectExtraArgs("surface vehicle", args.drop(if (subject == null) 0 else 1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SurfaceVehicleStatus)
+        }
+        val visible =
+            when (subject) {
+                "on", "show", "summon", "召唤", "放出" -> true
+                "off", "hide", "dismiss", "收起" -> false
+                else ->
+                    return DebugCommandParseResult.Rejected(
+                        "surface vehicle 只接受 on / off / status，收到「$subject」",
+                    )
+            }
+        return rejectExtraArgs("surface vehicle", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetSurfaceVehicle(visible))
+    }
+
+    /**
      * `surface world shadow [on|off|strength <f>|status]`：贴地影子的开关 / 浓度 / 读数。
      *
      * ## 为什么需要它
@@ -2786,6 +3708,10 @@ object DebugCommandParser {
      * | `avatar lamp intensity <f>` | 随身光源强度（原生量纲，现场扫值用） |
      * | `avatar jump` | 请求一次跳跃（上升沿触发，站住时生效） |
      * | `avatar body on|off` | 形象本体显隐（第三人称 A/B 取证） |
+     * | `avatar hand` / `avatar hand status` | 手部链路读数（数据源 / 本帧手 / 挂件写入 / 部件显隐） |
+     * | `avatar hand inject on|off` | 假手位姿注入（模拟器没有可动的手部输入时取证用） |
+     * | `avatar gesture [status]` | 手势链路读数（稳定手势 / 几何证据 / 手枪阶段 / 锁存落点） |
+     * | `avatar gesture <name>\|off` | 合成手势注入（fist / gun / confirm / pinch / palm） |
      * | `avatar probe` | 骨架关节可写性探针（V1：写一根骨 → 读回 → 还原）+ 布下跨帧保持探针 |
      * | `avatar probe report` | 读跨帧保持探针的结论（写入会不会被动画系统下一帧盖掉） |
      * | `avatar probe hold <骨> [度]` | 换骨 / 换角度布下跨帧保持探针（视觉取证用头 / 脊椎 60–90°） |
@@ -2808,6 +3734,8 @@ object DebugCommandParser {
                     ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarJump)
             "body", "本体", "形象" ->
                 parseAvatarBody(args.drop(1))
+            "hand", "hands", "手", "双手" -> parseAvatarHand(args.drop(1))
+            "gesture", "手势" -> parseAvatarGesture(args.drop(1))
             "probe", "探针", "关节" -> {
                 val mode = args.getOrNull(1)?.lowercase(Locale.US)
                 when {
@@ -2843,7 +3771,7 @@ object DebugCommandParser {
                 DebugCommandParseResult.Rejected(
                     "不认识的 avatar 子指令「$subject」（支持 aim <米> / aim clear / stick <0…1> [yaw°] / " +
                         "stick live / travel <米> [yaw°] / lamp on|off / lamp intensity <f> / jump / " +
-                        "body on|off / probe [hold <骨> [度]] / probe report / status）",
+                        "body on|off / hand [status|inject on|off] / probe [hold <骨> [度]] / probe report / status）",
                 )
         }
     }
@@ -2867,6 +3795,66 @@ object DebugCommandParser {
             }
         return rejectExtraArgs("avatar body", args.drop(1))
             ?: DebugCommandParseResult.Accepted(DebugCommand.SetAvatarBodyVisible(visible))
+    }
+
+    /**
+     * `avatar hand [status]` / `avatar hand inject on|off`：手部链路。
+     *
+     * 与 `avatar body` 同一套开关写法（只接受 on / off）：注入是用来截图取证的，
+     * 写错一次就白拍一轮，宁可拒得死一点。缺省（不带参数）= 读状态。
+     *
+     * @param args `hand` 之后的参数
+     */
+    private fun parseAvatarHand(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == null || subject == "status" || subject == "状态" || subject == "读数") {
+            return rejectExtraArgs("avatar hand status", args.drop(if (subject == null) 0 else 1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarHandStatus)
+        }
+        if (subject != "inject" && subject != "注入") {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 avatar hand 子指令「$subject」（支持 status / inject on|off）",
+            )
+        }
+        val switch = args.getOrNull(1)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("avatar hand inject 需要 on 或 off")
+        val enabled =
+            when (switch) {
+                "on", "true", "1", "开" -> true
+                "off", "false", "0", "关" -> false
+                else -> return DebugCommandParseResult.Rejected("avatar hand inject 只接受 on / off，收到「$switch」")
+            }
+        return rejectExtraArgs("avatar hand inject", args.drop(2))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetAvatarHandInject(enabled))
+    }
+
+    /**
+     * `avatar gesture [status]` / `avatar gesture <name>|off`：手势链路读数与合成手势注入。
+     *
+     * 名字同时收英文与中文，因为取证时两种都会顺手打；`off` 与 `none` 等价（关闭注入）。
+     *
+     * @param args `gesture` 之后的参数
+     */
+    private fun parseAvatarGesture(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == null || subject == "status" || subject == "状态" || subject == "读数") {
+            return rejectExtraArgs("avatar gesture status", args.drop(if (subject == null) 0 else 1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarGestureStatus)
+        }
+        val gesture =
+            when (subject) {
+                "fist", "clench", "握拳" -> HandGesture.FIST
+                "gun", "aim", "手枪", "指向" -> HandGesture.GUN_AIM
+                "confirm", "确认" -> HandGesture.GUN_CONFIRM
+                "pinch", "捏合", "捏" -> HandGesture.PINCH
+                "palm", "open", "张掌", "手掌" -> HandGesture.OPEN_PALM
+                "off", "none", "关", "关闭" -> null
+                else -> return DebugCommandParseResult.Rejected(
+                    "不认识的 avatar gesture「$subject」（支持 status / fist / gun / confirm / pinch / palm / off）",
+                )
+            }
+        return rejectExtraArgs("avatar gesture", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetAvatarGestureInject(gesture))
     }
 
     /**
@@ -3155,6 +4143,9 @@ object DebugCommandParser {
             return parseSurfaceAttitude(args.drop(1))
         }
         if (subject == "world" || subject == "地表") return parseSurfaceWorld(args.drop(1))
+        if (subject == "vehicle" || subject == "hover" || subject == "飞行器" || subject == "行星飞行器") {
+            return parseSurfaceVehicle(args.drop(1))
+        }
         if (subject == "relief" || subject == "parallax") return parseSurfaceRelief(args.drop(1))
         if (subject == "texture" || subject == "tex") return parseSurfaceTexture(args.drop(1))
         if (subject == "macro") return parseSurfaceMacro(args.drop(1))
@@ -3938,6 +4929,28 @@ object DebugCommandParser {
     }
 
     /**
+     * `walk <米>`：舱内观察位沿当前视线水平前移（**调试用**）。
+     *
+     * 模拟器头位挪不动（KB C34），而出舱圆盖要求「站到盖子上」（距离 ≤ 0.45 m）。
+     * 这里只改观察位，圆盖距离与弹窗仍然走产品判定；`walk 0` 复位。
+     *
+     * @param args 子指令之后的参数（恰好一个距离）
+     */
+    private fun parseCabinWalk(args: List<String>): DebugCommandParseResult {
+        if (args.size != 1) {
+            return DebugCommandParseResult.Rejected(
+                "walk 需要一个距离（米），例如 `walk 1.2` 前移到出舱盖上；`walk 0` 复位",
+            )
+        }
+        val forwardM = args[0].toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected("walk 的距离必须是数字（当前「${args[0]}」）")
+        if (!forwardM.isFinite()) {
+            return DebugCommandParseResult.Rejected("walk 的距离必须是有限数")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.CabinWalk(forwardM))
+    }
+
+    /**
      * `hud ray <方位°> <仰角°>` / `hud ray off`：注入一条假的手柄射线（**调试用**）。
      *
      * 只在模拟器上有意义（真机的手柄本来就能动，KB C37）：它验的是"指向 → 命中 → 展开 / 锁定"
@@ -3999,8 +5012,7 @@ object DebugCommandParser {
         return DebugCommandParseResult.Accepted(build(degrees))
     }
 
-    private fun parseTabletPage(args: List<String>): DebugCommandParseResult {
-        val name = args.getOrNull(0)?.lowercase(Locale.US)
+    private fun parseTabletPage(args: List<String>): DebugCommandParseResult {        val name = args.getOrNull(0)?.lowercase(Locale.US)
             ?: return DebugCommandParseResult.Rejected(
                 "tablet page 需要页面：overview / shape / frame / save / list / copy",
             )
@@ -4088,6 +5100,14 @@ object DebugCommandParser {
      * 又比房间进深（3–4 m）小得多，不会跑到"另一间房"的语境里。
      */
     private const val PORTHOLE_PROBE_STANDOFF_M = 0.5f
+
+    /**
+     * `door walk` 的默认推进距离（米）。
+     *
+     * 1.2 m：正好是舱内门默认离玩家的距离（`PairedPortalModel.CABIN_DOOR_DISTANCE_M`），
+     * 从"站在门前"走到"越过门平面并继续半步"，一轮就能覆盖跨越点。
+     */
+    private const val DOOR_WALK_DEFAULT_DISTANCE_M = 1.2f
 
     /**
      * `porthole move` 单次位移上限（米）。
@@ -4322,3 +5342,13 @@ object DebugCommandParser {
         return tokens
     }
 }
+
+/**
+ * `telescope eye` 允许的**最负**距离（米）：`-0.15`。
+ *
+ * 目镜筒底在锚点 `-0.108 m`（`TelescopeEyepiecePlane.BORE_BOTTOM_OFFSET_Y_M`），
+ * 负值就是"玩家的头伸进筒里"。给到 `-0.15` 是为了验"跟随 → 触底"还有 4 cm 余量；
+ * 再深会越过 [TelescopeEyepiecePlane.ENGAGE_LOWEST_EYE_Y_M]（筒底再下 5 cm），
+ * 产品口径会把那种眼位判成"站在望远镜下方、不在看孔里"，跟随反而不会发生。
+ */
+internal const val MIN_FORCED_EYE_M: Double = -0.15

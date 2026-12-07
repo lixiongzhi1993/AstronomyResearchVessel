@@ -1,6 +1,6 @@
 package com.spacetraveler.lighting
 
-import com.spacetraveler.universe.SunAngularSize
+import com.spacetraveler.celestial.photometry.SunAngularSize
 import com.spacetraveler.universe.kelvinToRgb
 import kotlin.math.max
 

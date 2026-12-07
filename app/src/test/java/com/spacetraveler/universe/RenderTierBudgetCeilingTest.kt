@@ -1,5 +1,10 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.BudgetCeilingLatch
+import com.spacetraveler.universe.RenderBodyKind
+import com.spacetraveler.universe.RenderRole
+import com.spacetraveler.universe.RenderTier
+import com.spacetraveler.universe.RenderTiers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

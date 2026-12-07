@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>浏览器自检页</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #0b1526;
+      color: #f3f6fb;
+      padding: 24px;
+    }
+    h1 { font-size: 28px; margin: 0 0 12px; }
+    p { font-size: 16px; line-height: 1.6; color: #b9c6db; }
+    .swatches { display: flex; gap: 10px; margin: 16px 0; }
+    .sw { width: 72px; height: 48px; border-radius: 8px; }
+    .a { background: #e05a4f; }
+    .b { background: #3fbf7f; }
+    .c { background: #4a8cf0; }
+    .d { background: #e0b23f; }
+    video { width: 100%; max-width: 640px; border-radius: 8px; background: #000; }
+    code { background: #1a2130; padding: 2px 6px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>浏览器自检页</h1>
+  <p>如果你能看到这段文字和下面四个色块，说明网页引擎已经把页面画进了窗口里的纹理。</p>
+  <p>色块顺序：红 / 绿 / 蓝 / 黄。用来判断颜色通道有没有被交换。</p>
+  <div class="swatches">
+    <div class="sw a"></div>
+    <div class="sw b"></div>
+    <div class="sw c"></div>
+    <div class="sw d"></div>
+  </div>
+  <p>下面这段视频用于验证「检测到网页视频 → 出现 3D / 180° / 全景按钮」：</p>
+  <!-- 片源是 APK 内置的 180° 左右立体样片，不依赖网络。 -->
+  <video id="clip" controls loop playsinline
+         src="file:///android_asset/media/sample_180_sbs.mp4"></video>
+  <p>视频地址：<code>file:///android_asset/media/sample_180_sbs.mp4</code></p>
+</body>
+</html>

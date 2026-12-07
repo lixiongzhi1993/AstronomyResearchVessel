@@ -284,6 +284,40 @@ Phase 2，2026-11-06 已落地）**修不了本缺陷** —— 它按头朝向�
 | 四段联动序列（缩小 → 取景 → 锁定） | 跨档两帧 1231 / 1279 ms | 序列照常完成（`圈=绿（已锁定）` / `起点段=DOCKED`），无 > 33 ms 帧体 |
 | `am_anr` | 0 | 0 |
 
+### 4.6 第 21 次的修复：平台网格加载全面搬出主线程（2026-12-05）
+
+**定位**：4 份 ANR 的主线程栈完全一致（`anr_2026-12-04-23-24` / `23-59` / `2026-12-05-00-07` / `00-15`）：
+
+```
+MeshTrackingManager$loadAllAnchors$2$callback$1.onLoad      ← 引擎回调线程（ECSAsyncTaskManager → 主 Looper）
+  → DispatchedTaskKt.resumeUnconfined
+  → RoomMeshOccluder$Companion$attach$1.invokeSuspend
+  → RoomMeshOccluder.attach(RoomMeshOccluder.kt:365)
+  → buildOccluder(RoomMeshOccluder.kt:478)
+  → MeshResource.loadFromMeshAnchor            ← 同步 JNI，一直不返回
+```
+
+两个事实合起来才是根因：
+
+1. `loadAllAnchors()` 是挂起函数，但续体由平台**就地恢复**（`resumeUnconfined`），
+   所以 `attach` 在 `withContext(Dispatchers.IO)` 之后**又回到主线程**执行；
+2. `MeshResource.loadFromMeshAnchor` 是同步 JNI，模拟器上**每份 180–1787 ms**，
+   48 个锚点串行 ⇒ 累计 >30 s。日志里 `ROOM-OCC` 一行都没有（失败/成功都不打）
+   ⇒ `attach` 卡在第一个锚点上，从未完成。
+
+**修法（不是加闸门，是把调用挪走）**：
+
+| 位置 | 改法 |
+| --- | --- |
+| `RoomMeshOccluder.attach` | `loadAllAnchors()` 与每个 `loadFromMeshAnchor` 都在 `Dispatchers.IO`；主线程只做 `ModelEntity` 装配 |
+| `loadAnchorMeshes` | 每锚点 `withTimeoutOrNull(4 s) { withContext(IO) { … } }`：超时只丢那一份遮挡，不阻断其余锚点（**超时必须套在 `withContext` 外**，套在里面等不到，因为原生调用不合作） |
+| `carvePortholes` / `restoreCarvedNodes` | 恢复整块墙面要重新 `loadFromMeshAnchor`，同样搬 IO；`carvePortholes` 改 `suspend` + `Mutex` 串行，调用方在 `roomOccluderScope` 里 launch |
+| 日志 | 新增 `ROOM-OCC: 锚点 <语义> 网格加载 成功/超时 耗时=<ms>`，下次能一眼看出是"慢"还是"卡" |
+
+**为什么这是结构性的**：前四次（舷窗 / HUD / 星图 / T3 地形）的生产者都是"**必须在主线程建**、
+只是建得太久"，所以修法是闸门。这一次证明**平台资源加载本身可以离开主线程**，
+留在主线程才是自找的 5 s 输入超时。判据一句话：**能在 IO 上跑的同步平台调用，就不要在主线程跑。**
+
 ## 5. 验证
 
 | 手段 | 结论 | 档位 |
@@ -302,6 +336,7 @@ Phase 2，2026-11-06 已落地）**修不了本缺陷** —— 它按头朝向�
 | 2026-11-18 贴地带分帧建槽（第 19 次修复后） | 清 events 后冷启动 + `land 5`：`am_anr` **0 次**、`lastanr` 仍是修复前 00:46:43 那条；`T3-POOL: 槽位建满 36 个 合计=1081.2ms 均=30.0ms`（摊在 ~1.76 s 内，每帧一份）、`T3-RIG: 已装好天体 … 着色=36/36`；随后 `T3-DIAG` 逐帧 `上传=1次`，最终 `槽位=36 占用=36 在画=36 上传=36次 失败=0`；20 s 内 540 帧（~27 fps 无卡死） | `模拟器已验证`（"这一轮没弹"仍需宿主高负载复测兜底，见 §2 判据） |
 
 | 2026-11-27 03:22 星图跨档（第 20 次修复后） | `starmap view 0.02 → 14000` ×3 + 四段联动一次：`光点云重建` 读数 `生成 79–273 ms（后台）+ 上传 43–101 ms`；`FRAME` 帧体最大 **33 ms**（`ST/starMap` 3–12 ms）；联动 `缩小 4.5s → 跳过平移 → 取景 2.66s → 锁定` 完整跑完、`圈=绿（已锁定）`、`起点段=DOCKED`；`am_anr` **0 次** | `模拟器已验证` |
+| 2026-12-05 01:05 房间遮挡体（第 21 次修复后，`OPEN_STAGE` 冷启动） | `ROOM-OCC: 锚点 <语义> 网格加载 成功 耗时=` 48 行，**180–1787 ms/份（全部在 IO）**；`ROOM-OCC: 深度遮挡体已建立 锚点=48 收=48 剔承重=0 失败=0`；`舷窗挖孔 吸附区=1 重建锚点=3 挖掉三角形=701`；`dumpsys activity lastanr` 仍是修复前 00:15:44 那条、**`Application Not Responding` 窗口数 0**；attach 期间的 `FRAME` 间隔 100–2100 ms（无 5 s 级空洞）；`room carve off` → `舷窗全部移除 → 恢复整块墙面 锚点=3`（390 ms 内完成，帧不卡） | `模拟器已验证`（模拟器数字，不填真机预算） |
 
 **未验证的部分**：
 
@@ -332,9 +367,17 @@ adb logcat -d -s SpaceTraveler | Select-String "建窗耗时"
 
 # 4. 帧探针（判据：启动后不再出现 > 200 ms 的帧体）
 adb logcat -d -s SpaceTraveler | Select-String "FRAME:"
+
+# 5. 房间遮挡体（第 21 次起）：每份锚点网格都要有一行耗时，且总账要收齐
+adb logcat -d -s SpaceTraveler | Select-String "ROOM-OCC:"
+adb shell dumpsys activity lastanr | Select-String "Subject"
 ```
 
 判据：**相邻两窗间隔**（修复目标是"同一帧只出现一条"）+ `am_anr` 为零 + 稳帧无慢帧。
+
+第 21 次起多看一条：`ROOM-OCC` 的 48 行耗时**必须存在**（说明加载路径还在跑），
+且 `深度遮挡体已建立 … 失败=0`；若某份锚点超过 `ANCHOR_LOAD_TIMEOUT_MS`（4 s）会打成
+`超时/失败`，那是**降级**而不是卡死——判据是"帧不断流"，不是"每份都成功"。
 
 ## 7. 踩坑教训
 
@@ -371,6 +414,13 @@ adb logcat -d -s SpaceTraveler | Select-String "FRAME:"
    说明"36 份连着建"本身有雪崩效应（资源争抢 / GC / 缓存抖动），不是线性叠加；
    按 0.5 s × 36 = 18 s 估会高估，但"一帧里一次建满"这个**性质**才是 ANR 的真因，跟单份绝对值无关。
 
+11. **（2026-12-05，第 21 次）"挂起函数"不等于"不在主线程"，"ECS 只能在主线程"也不等于"平台加载只能在主线程"。**
+    `MeshTrackingManager.loadAllAnchors()` 是 `suspend`，但它的续体被平台**就地恢复**
+    （`resumeUnconfined`，栈里看得见），于是 `withContext(IO)` 之后紧接着的代码又回到主线程；
+    而 `MeshResource.loadFromMeshAnchor` 的同步 JNI 本身就允许在 IO 上跑（第 21 次实测
+    48 份全部成功，180–1787 ms/份）。两条误判叠在一起，就是一个"看起来异步、实际卡死主线程"的 ANR。
+    教训：**凡是同步平台调用，先问"它真的需要主线程吗"**，再去想闸门 / 拆帧。
+
 **如果只能留一句**：ANR 是"一帧里建了 6 扇窗的原生网格"，不是某一行代码写错。
 
 ## 8. 复现历史
@@ -384,6 +434,7 @@ adb logcat -d -s SpaceTraveler | Select-String "FRAME:"
 | 18 | 2026-11-15 00:27 | 模拟器（debug 包） | 进场景后弹「没有响应」；之后头一动，`ST/starMap` 反复 64–995 ms | 第 17 次的闸门只包住**开局建件**。取景重建和「头动重摆光点法线」直接 `replaceWithMeshModel`，光点和体积雾还在同一帧。眼位约每秒变几十次，上传就跟着来 | `am_anr`：`Waited 5000ms for FocusEvent`。`00:34:33` 帧体 1000 ms，其中 `995ms@ST/starMap`。修法：头动不再上传；光点与雾各占一档，且让路给还没建完的构件 |
 | 19 | 2026-11-18 00:46 | 模拟器（debug 包） | 进 Stage 贴地（`land 5`）触发 T3 真几何地形**首次装配** | §7 教训 8 预言的"第三个生产者"真的来了：T3 地形（`TerrainSurfaceRig.attach → TerrainMeshPool.prepare`）把 36 份 `createWithMeshModel`（每份 ~0.5 s）在**主线程帧回调**里一次同步建满 ≈ 十几秒，从头到尾没接任何分帧 / 时间闸门 | 栈从 PortholeBuildQueue / StarMapBuildPacer 之外的**第三条链路**来：`AndroidUiDispatcher → advanceFlight → advanceSystemCruise → advanceSurfaceShellBand → advanceTerrainBand → TerrainSurfaceRig.attach → TerrainMeshPool.prepare → MeshResource.createWithMeshModel`（`Waited 5000ms for FocusEvent(hasFocus=false)`，`anr_2026-11-18-00-46-43-883`）。修法：`TerrainMeshPool` 拆 `beginPrepare` + `pumpPrepare`（时间闸门 100 ms/帧、至少建 1 个），`TerrainSurfaceRig.attach` 只清池 + 后台生成占位网格，`update` 每帧 `pumpPreparing` 建满前不驱动 `TerrainStreamer`（避免 upload 找不到未建槽） |
 | 20 | 2026-11-27 03:06 | 模拟器（debug 包，星图导航联动第二轮） | 星图视半径跨档：`starmap view 0.02 → 14000`；联动的缩小 / 取景段跨档时走同一条重建 | 第 17 / 18 次的闸门只限**频率**（2.5 s 间隔、光点与雾分档、让路给建件），**不限单次时长**：`StarMapPointCloud.universeCloud` 一次要建 38 053 群 + 示踪 2746 / 1350 个点，单次 **1061–1284 ms** | 不涉及联动也能复现（`starmap view` 跳档同样 **1061 ms**，`明细：1061ms@ST/starMap`），所以**不归因于联动**；联动四段序列跨档 2 次，实测出现两帧 **1279 / 1231 ms**，`am_anr` 0。本轮未改代码，按"已知代价"记账：要根治得把顶点批量生成挪出主线程或做 LOD（另开一轮决策）→ **同日已修，见 §4.5** |
+| 21 | 2026-12-05 00:15 | 模拟器（debug 包，驾驶台批） | 进 Stage（`OPEN_STAGE`）后 `RoomMeshOccluder.attach` 首次建立房间逐像素遮挡体 | §9 预言的**第四个生产者**应验，且这次**不是"单次建太久"而是"调用卡住"**：`RoomMeshOccluder.attach` 里 `MeshTrackingManager.loadAllAnchors()` 的续体被平台在引擎回调线程上 Unconfined 就地恢复 ⇒ `attach` 余下部分（含 48 次 `MeshResource.loadFromMeshAnchor`）实际跑在**主线程**。此前所有修法都是"给主线程建件加闸门 / 拆帧"，**从没有人质疑过这些平台加载为什么必须在主线程** | 4 份 `/data/anr`（23:24 / 23:59 / 00:07 / 00:15）主线程栈**逐字相同**：`MeshTrackingManager$loadAllAnchors$2$callback$1.onLoad → RoomMeshOccluder.attach → buildOccluder → MeshResource.loadFromMeshAnchor`，`Waited 5001ms for FocusEvent(hasFocus=true)`；日志里 `ROOM-OCC` 一行都没有 ⇒ 卡在**第一个**锚点、`attach` 从未完成。修法：读锚点 / 加载网格全部搬 `Dispatchers.IO`，每个锚点独立 4 s 上限，主线程只留实体装配（§4.6）。修后 48/48 锚点全部成功（180–1787 ms/份，后台）、`am_anr` 0、`lastanr` 仍是修复前那条 |
 
 ## 9. 未决 / 边界
 
@@ -394,6 +445,13 @@ adb logcat -d -s SpaceTraveler | Select-String "FRAME:"
   **第三个生产者（T3 地形）已于 2026-11-18 应验并踩坑（第 19 次）**，修法仍是"各写各的闸门"。
   下一步应把"能不能开始建下一件"收敛成一个共享的时间闸门对象（注入，而不是各模块自己写常量），
   这条仍**未做**，且已三套闸门并行 —— 第四个生产者再出现时还会再踩一次。
+
+  > **2026-12-05 更新（第 21 次）**：第四个生产者已应验（房间遮挡体），但它**不是**"建得太久"，
+  > 而是"**根本不该在主线程调**"。所以这条的结构性答案一半变了：
+  > **先判定"这个调用能不能离开主线程"**（`loadFromMeshAnchor` / `createWithMeshModel` 都能，
+  > 第 21 次已在 IO 上实测 48 份全部成功），能离开的就不要闸门、直接搬 IO；
+  > 剩下真正必须在主线程的（只挂 ECS 实体）才需要共享闸门。
+  > 共享闸门仍未做，但它现在只服务"挂实体"这一小段。
 - Phase 1 已实施 A（分帧）+ B（天球网格共享）；Phase 1.5 补了"三份共用图层网格每帧一份"；
   Phase 3 把 6 个世界收成 1 个（§4.3）。**C（懒建）仍未做**。
 - 现在单帧最坏是 **787 ms**，其中 651 ms 是**一份**深空网格 —— 已经不是"窗数叠加"，

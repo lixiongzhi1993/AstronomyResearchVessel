@@ -374,14 +374,46 @@ class PortholeEditSessionTest {
     }
 
     @Test
-    fun `move and attach report missing ids instead of inventing windows`() {
+    fun `真实舷窗不能被移动到另一扇真实舷窗上`() {
         val registry = PortholeRegistry()
+        val firstId = registry.allocateId()
+        registry.add(realRecord(firstId, -0.5f, -0.5f, 0.5f, 0.5f))
+        val secondId = registry.allocateId()
+        registry.add(realRecord(secondId, 0.8f, -0.5f, 1.8f, 0.5f))
         val session = PortholeEditSession(registry)
-        val backWall = HostPlane(planeId = PlaneId(2), halfWidthM = 1.5f, halfHeightM = 1.2f)
 
-        assertEquals(WindowMoveResult.NOT_FOUND, session.moveWindow(42L, Point2(0.1f, 0f)))
-        assertEquals(WindowAttachResult.NOT_FOUND, session.attachWindowTo(42L, backWall, Point2(0f, 0f)))
-        assertTrue(!session.deleteWindow(42L))
-        assertEquals(0, registry.snapshot().size)
+        // 把第一扇往右推 1 m：外轮廓变成 0.5..1.5，与第二扇 0.8..1.8 正面积重叠
+        val result = session.moveWindow(firstId, Point2(1f, 0f))
+
+        assertEquals(WindowMoveResult.OVERLAPS_PORTHOLE, result)
+        // 被拒时注册表不动：几何不能先移动再报错
+        assertEquals(0f, registry.find(firstId)!!.anchor.x, 1e-4f)
+    }
+
+    @Test
+    fun `真实舷窗换墙时也不能叠到已有真实窗上`() {
+        val registry = PortholeRegistry()
+        val firstId = registry.allocateId()
+        registry.add(realRecord(firstId, -0.5f, -0.5f, 0.5f, 0.5f))
+        val backWall = HostPlane(planeId = PlaneId(2), halfWidthM = 1.5f, halfHeightM = 1.2f)
+        val secondId = registry.allocateId()
+        val background = rectangle(-0.5f, -0.5f, 0.5f, 0.5f)
+        registry.add(
+            PortholeRecord(
+                id = secondId,
+                state = PortholeState.REAL,
+                shapes = emptyList(),
+                outline = background,
+                style = PortholeStyle(),
+                host = backWall,
+                anchor = polygonCentroid(background),
+            ),
+        )
+        val session = PortholeEditSession(registry)
+
+        val result = session.attachWindowTo(firstId, backWall, Point2(0.1f, 0f))
+
+        assertEquals(WindowAttachResult.OVERLAPS_PORTHOLE, result)
+        assertEquals(host, registry.find(firstId)!!.host)
     }
 }

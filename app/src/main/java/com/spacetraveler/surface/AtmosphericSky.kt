@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.math.smoothstep
 import com.spacetraveler.planet.AtmosphereProfile
 import com.spacetraveler.planet.SunPathOptics
 import kotlin.math.PI
@@ -481,9 +482,7 @@ object AtmosphericSky {
 
     private fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
 
-    private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
-        if (edge0 == edge1) return if (x < edge0) 0f else 1f
-        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
-    }
+    /*
+     * `smoothstep` 已于 2026-12-05 迁到 `com.spacetraveler.math.Smoothstep`。
+     */
 }

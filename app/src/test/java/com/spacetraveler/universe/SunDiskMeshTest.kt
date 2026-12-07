@@ -1,11 +1,17 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.celestial.photometry.SunAngularSize
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.adapter.BODY_HALO_SCALE
+import com.spacetraveler.universe.adapter.SUN_DISK_DISC_RING_SHARES
+import com.spacetraveler.universe.adapter.SUN_DISK_GLOW_RING_SHARES
+import com.spacetraveler.universe.adapter.SUN_DISK_SECTOR_COUNT
+import com.spacetraveler.universe.adapter.createSunDiskMeshModel
+import kotlin.math.hypot
+import kotlin.math.tan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.hypot
-import kotlin.math.tan
 
 /**
  * 地面太阳盘网格（[createSunDiskMeshModel]）的形状自检。

@@ -1,7 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.universe.PlanetModel
-import com.spacetraveler.universe.SunAngularSize
+import com.spacetraveler.celestial.photometry.SunAngularSize
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

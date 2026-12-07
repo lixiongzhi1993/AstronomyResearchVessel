@@ -3,12 +3,13 @@ package com.spacetraveler.warp
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.starmap.ChartCatalog
 import com.spacetraveler.starmap.ChartStarField
+import com.spacetraveler.starmap.ChartUniverse
 import com.spacetraveler.starmap.ChartVector
 import com.spacetraveler.starmap.GalaxyGroupRecord
 import com.spacetraveler.starmap.StarMapTargets
-import com.spacetraveler.starmap.ChartUniverse
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
+import com.spacetraveler.universe.angularDistanceDegrees
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

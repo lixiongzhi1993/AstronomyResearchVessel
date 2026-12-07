@@ -326,7 +326,7 @@ C 档回温用 **预热**（先 `bakeForced` 再开 Portal）。
 
 | 改动 | 文件 | 结果 |
 | --- | --- | --- |
-| 10 m 星空球改成**全场景共用一份** `MeshResource` | `porthole/PortholeSpace.kt` `sharedSkySphereMesh()` · `universe/Starfield.kt` `createStarfieldEntity(mesh = …)` | 单窗建球 445–973 ms → **0–36 ms** |
+| 10 m 星空球改成**全场景共用一份** `MeshResource` | `porthole/PortholeSpace.kt` `sharedSkySphereMesh()` · `universe/adapter/Starfield.kt` `createStarfieldEntity(mesh = …)` | 单窗建球 445–973 ms → **0–36 ms** |
 | `sync()` 只排队，不建实体；新增 `PortholeBuildQueue` + `pumpPendingBuilds(budget=8 ms)` | `window/render/PortholeBuildQueue.kt`（新）· `PortholeScene.kt` · `PortholeEditorHost.kt` | 6 扇窗从"同一帧"变成"**每扇一帧**"，其余 5 扇 60–154 ms/扇 |
 | 建世界耗时拆成 `分层 / 壳 / 附加 / 尾段` | `PortholeSpace.createUniverseWorld` | 定位到第 1 扇窗剩余的 966–1407 ms 全在**三份共用图层网格**的一次性创建 |
 

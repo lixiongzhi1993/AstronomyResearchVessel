@@ -55,6 +55,29 @@ HATCH_Z_M = 5.0
 # 站立占位半径（米）：0.7 m ≈ 一个人 + 转身余量，与 `measure_hatch_anchors.py` 同一取法。
 STAND_RADIUS_M = 0.7
 
+# 配对门框 `portal_frame_slim_v1.glb` 的外廓（米，资产实测）：
+# 1.700 宽（X）× 2.200 高（Y）× 0.300 厚（Z）。舱外门竖立在出舱口前方，厚度方向沿飞船纵向。
+DOOR_WIDTH_M = 1.700
+DOOR_THICKNESS_M = 0.300
+DOOR_HEIGHT_M = 2.200
+
+# 足迹外扩（米）：门框边缘到船体也要留一点余量，避免"刚好擦着"被当成通过。
+# 0.15 m 是保守取法：门框投影矩形与净开口之间本来就有一段框厚，再外扩 15 cm 足以覆盖偏差。
+DOOR_FOOTPRINT_MARGIN_M = 0.15
+
+# 门到出舱口的纵向距离档位（米）。
+#
+# 2026-12-01 用户定案：默认档由 1.20 m 改为 **2.00 m**（把门推到约 1.5 m 全景安全球之外，
+# 让"跨过门平面"与"撞上护界"不再挤在同一小段距离里，见 BUG-0215）。
+# 档位保留 1.20（上一版默认，作为对照）与 2.40（看推远的代价），1.60 是中间档。
+# 判据仍是"足迹矩形内船体最低 Y − 三腿最低 Y ≥ 门高 + 5 cm"；**足迹内没有船体顶点**
+# 表示门已经完全伸到船体之外（头顶是天空，那是最安全的情况），按通过记录。
+DOOR_DISTANCES_M = (1.20, 1.60, 2.00, 2.40)
+
+# 门框高度对应的净空门槛（米）：门高 2.200 + 0.05 施工余量。
+# 取 0.05 而不是 0：船体蒙皮有厚度、落地姿态有毫米级姿态误差，零余量等于把误差算成穿模。
+DOOR_CLEARANCE_REQUIRED_M = 2.250
+
 
 def measure() -> dict:
     glb = Glb(GLB_PATH)
@@ -100,6 +123,64 @@ def measure() -> dict:
         }
 
     minimum_clearance = min(item["local_clearance_m"] for item in hatches.values())
+
+    # 门框足迹：把门当作一块 1.7 × 0.3 m 的矩形立在出舱口前方，采样该矩形（外扩 0.15 m）
+    # 之内**船体**的最低 Y。这与上面的圆形邻域是两个口径：圆只覆盖"人站的地方"，
+    # 矩形覆盖"门框占的地方"，门宽 1.7 m 超出半径 0.7 m 的圆，必须单独量。
+    door_footprint = []
+    for distance_m in DOOR_DISTANCES_M:
+        per_hatch = {}
+        half_x = DOOR_WIDTH_M / 2.0 + DOOR_FOOTPRINT_MARGIN_M
+        half_z = DOOR_THICKNESS_M / 2.0 + DOOR_FOOTPRINT_MARGIN_M
+        for slot, hatch_x in HATCHES:
+            footprint_z = HATCH_Z_M + distance_m
+            inside = (np.abs(hull[:, 0] - hatch_x) <= half_x) & (
+                np.abs(hull[:, 2] - footprint_z) <= half_z
+            )
+            if not inside.any():
+                # 门已经完全伸到船体之外：头顶就是天空，不存在"撞机腹"这回事。
+                # 记为"无遮挡"而不是抛异常 —— 抛异常会让"推远更安全"这个结论看不出来。
+                per_hatch[slot] = {
+                    "door_z_m": round(footprint_z, 6),
+                    "hull_local_min_y_m": None,
+                    "door_clearance_m": None,
+                    "beyond_hull": True,
+                    "deepest_at_m": None,
+                    "sample_vertices": 0,
+                }
+                continue
+            patch = hull[inside]
+            lowest = patch[int(np.argmin(patch[:, 1]))]
+            clearance = float(lowest[1]) - gear_min_y
+            per_hatch[slot] = {
+                "door_z_m": round(footprint_z, 6),
+                "hull_local_min_y_m": round(float(lowest[1]), 6),
+                "door_clearance_m": round(clearance, 6),
+                "beyond_hull": False,
+                "deepest_at_m": [round(float(lowest[0]), 6), round(float(lowest[2]), 6)],
+                "sample_vertices": int(inside.sum()),
+            }
+        # 三个口都伸到船体之外时，这一档的最小净空记为 `None`（无遮挡），不参与下限比较。
+        clearances = [
+            item["door_clearance_m"]
+            for item in per_hatch.values()
+            if item["door_clearance_m"] is not None
+        ]
+        door_footprint.append(
+            {
+                "distance_m": distance_m,
+                "hatches": per_hatch,
+                "minimum_door_clearance_m": round(min(clearances), 6) if clearances else None,
+            }
+        )
+
+    measured_clearances = [
+        row["minimum_door_clearance_m"]
+        for row in door_footprint
+        if row["minimum_door_clearance_m"] is not None
+    ]
+    minimum_door_clearance = min(measured_clearances) if measured_clearances else None
+
     return {
         "glb": os.path.basename(GLB_PATH),
         "clip": CLIP_NAME,
@@ -118,6 +199,27 @@ def measure() -> dict:
         },
         "hatches": hatches,
         "minimum_local_clearance_m": round(minimum_clearance, 6),
+        "door_frame": {
+            "asset": "portal_frame_slim_v1.glb",
+            "width_m": DOOR_WIDTH_M,
+            "height_m": DOOR_HEIGHT_M,
+            "thickness_m": DOOR_THICKNESS_M,
+            "footprint_margin_m": DOOR_FOOTPRINT_MARGIN_M,
+            "required_clearance_m": DOOR_CLEARANCE_REQUIRED_M,
+            "note": (
+                "门框足迹 = 以 (口 X, 舱口 Z + 距离) 为中心、宽 door width、纵向 door thickness 的矩形，"
+                "再四边外扩 footprint_margin_m。判据是矩形内**船体**最低 Y − 三腿最低 Y ≥ 门高 + 5 cm。"
+                "圆口径（hatches）只覆盖人站的位置，门宽超出那个圆，两个口径都要看。"
+            ),
+            "distances": door_footprint,
+            "minimum_door_clearance_m": (
+                round(minimum_door_clearance, 6) if minimum_door_clearance is not None else None
+            ),
+            "passes": bool(
+                minimum_door_clearance is not None
+                and minimum_door_clearance >= DOOR_CLEARANCE_REQUIRED_M
+            ),
+        },
     }
 
 
@@ -146,6 +248,24 @@ def main() -> int:
             f"x={item['deepest_at_m'][0]:+.3f} z={item['deepest_at_m'][1]:+.3f}）"
         )
     print(f"三口中最小      : {result['minimum_local_clearance_m']:.4f} m")
+    door = result["door_frame"]
+    print(
+        f"门框            : {door['width_m']:.3f} × {door['height_m']:.3f} × {door['thickness_m']:.3f} m"
+        f"（足迹外扩 {door['footprint_margin_m']:.2f} m，门槛 {door['required_clearance_m']:.2f} m）"
+    )
+    for row in door["distances"]:
+        parts = []
+        for slot, item in row["hatches"].items():
+            clearance = item["door_clearance_m"]
+            parts.append(f"{slot} {'无遮挡' if clearance is None else f'{clearance:.4f}'}")
+        detail = "  ".join(parts)
+        minimum = row["minimum_door_clearance_m"]
+        minimum_text = "无遮挡" if minimum is None else f"{minimum:.4f} m"
+        print(f"  距离 {row['distance_m']:.2f} m: 最小 {minimum_text}（{detail}）")
+    verdict = "通过" if door["passes"] else "**不通过**"
+    overall = door["minimum_door_clearance_m"]
+    overall_text = "无遮挡" if overall is None else f"{overall:.4f} m"
+    print(f"门框净空结论    : {verdict}（各档最小 {overall_text}）")
     print(f"写出 -> {OUTPUT_PATH}")
     return 0
 

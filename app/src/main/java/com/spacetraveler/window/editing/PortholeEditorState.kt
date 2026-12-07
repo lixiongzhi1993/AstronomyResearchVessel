@@ -436,6 +436,8 @@ class PortholeEditorState(
                 notice = "舷窗 #$id 已移动（${formatCentimeters(deltaXM)}, ${formatCentimeters(deltaYM)}）"
             WindowMoveResult.DETACHED_OUT_OF_WALL ->
                 notice = "舷窗 #$id 重心出了墙面，已脱离墙面（窗外改为显示玻璃）"
+            WindowMoveResult.OVERLAPS_PORTHOLE ->
+                notice = "移动失败：这扇真实舷窗会压到墙上的另一扇真实舷窗"
             WindowMoveResult.NOT_FOUND -> {
                 selectedWindowId = null
                 notice = "舷窗 #$id 已不存在"
@@ -474,6 +476,8 @@ class PortholeEditorState(
         when (session.attachWindowTo(id, target.host, anchor)) {
             WindowAttachResult.ATTACHED -> notice = "舷窗 #$id 已换到${target.label}"
             WindowAttachResult.OUT_OF_WALL -> notice = "换墙失败：落点不在${target.label}的墙面范围内"
+            WindowAttachResult.OVERLAPS_PORTHOLE ->
+                notice = "换墙失败：${target.label}上已经有一扇真实舷窗，真实窗不能叠放"
             WindowAttachResult.NOT_FOUND -> {
                 selectedWindowId = null
                 notice = "舷窗 #$id 已不存在"

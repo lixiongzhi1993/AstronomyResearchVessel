@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.celestial.photometry.SunAngularSize
 import kotlin.math.max
 
 /**

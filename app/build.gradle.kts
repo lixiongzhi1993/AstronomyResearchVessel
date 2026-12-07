@@ -24,6 +24,12 @@ android {
     androidResources { noCompress += listOf(".bundle") }
 
     buildTypes {
+        debug {
+            // 模拟器是 x86_64（实测 `ro.product.cpu.abi = x86_64`），而真机是 arm64-v8a。
+            // GeckoView 的 `omni` 包两种 ABI 都带，这里按构建类型裁：debug 两种都装，
+            // release 只留 arm64-v8a（包体小一半以上）。
+            ndk { abiFilters.add("x86_64") }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(
@@ -47,6 +53,10 @@ android {
         // `MappedByteBuffer`），被 zip 压缩后只能整块解压进 Java 堆，既慢又占内存。
         // 与 ADR-0014 §2.2 对 `.bundle` / `.usdz` / `.ktx` 的处理一致。
         noCompress += "glb"
+        // `.mp4` 不压缩：多媒体样例片源走 `AssetManager.openFd(...)`（要 seek 到文件偏移量），
+        // 被 zip 压缩后 `openFd` 直接抛 `FileNotFoundException: This file can not be opened as
+        // a file descriptor; it is probably compressed`。片源本来就已压缩，再压也没收益。
+        noCompress += "mp4"
     }
 
     testOptions {
@@ -55,6 +65,20 @@ android {
             // "not mocked"。星表解析器（`StarCatalog.parse` / `DeepSkyCatalog.parse`）只把
             // Log 当输出通道、逻辑不依赖它，所以可以在本机跑字节级解码断言，不必起模拟器。
             isReturnDefaultValues = true
+        }
+    }
+
+    packaging {
+        resources {
+            // SMB 客户端（smbj）会带 bouncycastle 与 jspecify，两者的多版本 jar 里都塞了
+            // `META-INF/versions/9/OSGI-INF/MANIFEST.MF`。这份文件对运行时无用（只是 OSGi 元数据），
+            // 但重复会让 `mergeDebugJavaResource` 直接失败（2026-12-07 实测）。
+            excludes += "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
+            // 同类多版本残留：签名文件与模块描述符，AGP 也会报重复。
+            excludes += "META-INF/versions/**/module-info.class"
+            excludes += "META-INF/*.SF"
+            excludes += "META-INF/*.DSA"
+            excludes += "META-INF/*.RSA"
         }
     }
 }
@@ -92,6 +116,12 @@ dependencies {
     implementation(libs.spatial.ui.design)
     implementation(libs.spatial.sense)
     implementation(libs.spatial.tracking)
+    // 网页引擎（MPL-2.0，可商用）。唯一用途：把网页渲染进我们自己的 Surface。
+    // 不引 `GeckoView` 控件路径 —— 本项目 UI 是 PICO Spatial UI，没有 androidx viewinterop，
+    // 控件塞不进来；走 `GeckoDisplay.surfaceChanged(SurfaceInfo)` 这条官方"无控件"入口。
+    implementation(libs.geckoview)
+    // 网络磁盘（SMB2/3）：播放 NAS / Windows 共享上的视频。见 `libs.versions.toml` 的许可证说明。
+    implementation(libs.smbj)
     implementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.annotation)

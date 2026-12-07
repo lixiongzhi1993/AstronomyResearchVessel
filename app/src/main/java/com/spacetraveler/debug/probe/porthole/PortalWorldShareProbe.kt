@@ -19,7 +19,7 @@ import com.pico.spatial.core.math.Color3
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.window.shape.Point2
-import com.spacetraveler.universe.probePortalMaterial
+import com.spacetraveler.universe.adapter.probePortalMaterial
 
 /**
  * ADR-0017 的两个硬门槛探针：**一个世界能否被多个 Portal 引用**、**多岛窗面能否被正确遮罩**。

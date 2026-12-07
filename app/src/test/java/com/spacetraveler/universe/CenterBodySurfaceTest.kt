@@ -3,6 +3,12 @@ package com.spacetraveler.universe
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.star.StarAppearance
 import com.spacetraveler.star.StarSurfaceDisc
+import com.spacetraveler.universe.CenterBodySurface
+import com.spacetraveler.universe.CenterBodySurfaceStyle
+import com.spacetraveler.universe.SkyBody
+import com.spacetraveler.universe.SkyBodyKind
+import com.spacetraveler.universe.SystemSkyLayout
+import com.spacetraveler.universe.centerBodySurfaceOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

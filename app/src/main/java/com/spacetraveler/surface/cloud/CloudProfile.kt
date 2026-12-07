@@ -1,5 +1,6 @@
 ﻿package com.spacetraveler.surface.cloud
 
+import com.spacetraveler.math.smoothstep
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.exp

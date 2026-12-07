@@ -21,7 +21,8 @@
 | [`pico-emulator/04-scene-and-sense.md`](pico-emulator/04-scene-and-sense.md) | 环境系统、空间网格、平面检测、语义标签 | 要用真实房间几何时 |
 | [`pico-emulator/05-observed-limits.md`](pico-emulator/05-observed-limits.md) | 实测结论清单（编号 + 档位 + 证据） | 想引用某条结论、判断真伪 |
 | [`pico-emulator/06-api-surface.md`](pico-emulator/06-api-surface.md) | Spatial SDK 关键类与签名（本地 aar 反查） | 写代码前确认 API 到底有什么 |
-| [`pico-spatial-runtime/00-index.md`](pico-spatial-runtime/00-index.md) | **PICO OS 6 运行时架构、性能预算、官方 32 条经验**（官方语料整理，非实测） | 判断「官方怎么设计的 / 该看哪条 Trace / 官方认不认这个写法」 |
+| [`pico-spatial-runtime/00-index.md`](pico-spatial-runtime/00-index.md) | **PICO OS 6 运行时架构、性能预算、官方 32 条经验、手势/交互能力**（官方语料整理，非实测） | 判断「官方怎么设计的 / 该看哪条 Trace / 官方认不认这个写法 / 支持哪些手势」 |
+| [`pico-device/01-connection-and-logs.md`](pico-device/01-connection-and-logs.md) | **PICO Space Pro 真机连接、装包、无线调试与日志**（含设备侧 `nohup logcat`） | 真机第一次连不上、装不上、日志抓不到时 |
 | [`competition/pico-space-program-2026.md`](competition/pico-space-program-2026.md) | 赛事事实：赛道、奖金、评分、日程、资格 | 任何与参赛有关的判断 |
 | [`competition/scoring.md`](competition/scoring.md) | 评分维度拆解与取舍 | 排优先级、评估要不要做某功能 |
 | [`competition/submission.md`](competition/submission.md) | 提交规则、仓库要求、时间线 | 提交前、建 GitHub 仓库时 |

@@ -120,6 +120,12 @@ data class DoubleVec3(
         /** 天体坐标系的 +X，用于"极点对齐时换一个参考轴"（见 `SphereProxy.phaseBasis`）。 */
         val AXIS_X = DoubleVec3(1.0, 0.0, 0.0)
 
+        /** +Y 轴（"上"）。与 [NORTH_POLE] 同值；名字用于"绕上轴转"这类几何语境。 */
+        val AXIS_Y = DoubleVec3(0.0, 1.0, 0.0)
+
+        /** +Z 轴。用于"绕前后轴转"这类几何语境（注意场景正前是 `−Z`）。 */
+        val AXIS_Z = DoubleVec3(0.0, 0.0, 1.0)
+
         /** 点积。单位向量之间：1 = 同向，0 = 垂直，−1 = 反向。 */
         fun dot(a: DoubleVec3, b: DoubleVec3): Double = a.x * b.x + a.y * b.y + a.z * b.z
 

@@ -274,9 +274,15 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
   - 采样规则是纯几何 [`WallMarkerOutline.kt`](../../app/src/main/java/com/spacetraveler/window/demo/WallMarkerOutline.kt)，
     单测 `WallMarkerOutlineTest`。
 - **边距**：四周留 5 cm + 边框带宽，与吸附规则的边距一致（贴边时边框带会有一半伸到墙外）。
-- **铺在哪面墙**：注册表为空时用 `RoomScan.noseWall()`（**面积最大 + 朝向玩家 + 前方 75° 内**），
-  而不是装小窗用的 `bestWall`（最近的墙）。实测模拟器场景：最近墙 1.37 × 3.05 m，
-  最大墙 6.05 × 3.21 m —— 宽度差 4.4 倍，做风挡完全是两种观感。
+- **铺在哪面墙**：**一律**用 `RoomScan.chooseFrontWall(...)`（唯一出口 = `noseWall()` 取不到才退回 `bestWall`）。
+  `noseWall` 判据 = **面积最大 + 朝向玩家 + 前方 75° 内**，不是装小窗用的 `bestWall`（最近的墙）。
+  实测模拟器场景：最近墙 1.37 × 3.05 m，最大墙 6.05 × 3.21 m —— 宽度差 4.4 倍，做风挡完全是两种观感。
+  - 2026-12-05 修正：此前只在"注册表为空"时用 `noseWall`，有窗之后的重扫改用 `bestWall`
+    ⇒ `SurfaceKind.FRONT`（也是望远镜的安装面与离墙窗的默认落面）会换成 0.66 m 外的一段墙。
+    现在不再按注册表状态分叉，前墙只由几何决定（[BUG-0279](../bugs/BUG-0279-porthole-stuck-detached-after-rescan.md)）。
+  - 兜底代价：`bestWall` 可能挑到刚够承载窗、但比望远镜球冠窄的小墙，锚点会被夹到墙心
+    （`TelescopeInstallPlacement.clampWallAnchorX`）。模拟器构造不出这种房间，只有 JVM 用例；
+    判据看 `TELESCOPE-INSTALL: 墙=… 锚点x=…` 是否被夹到 0。
 - **一旦有窗就不再自动装**：玩家画过窗（哪怕删掉）不覆盖，避免把已有布置顶掉。
 
 实测日志（模拟器，2026-11-01 换场景后）：
@@ -620,6 +626,7 @@ adb logcat -d -v brief | Select-String -Pattern "STAR-DUST|FLIGHT-AUTOPILOT"
 | --- | --- |
 | 新操作（例如"定速巡航"） | `FlightOperation` 加一项 + `FlightDynamics.step` 里消费它；界面按需加按钮 |
 | 摇杆 / 实体操作台 | 只调 `press` / `release` / `setAxis`，不碰动力学 |
+| 实体操作件的**模型动作**（推杆前推后拉、摇杆偏折） | 见 [`flight-controls-model-motion.md`](flight-controls-model-motion.md)：只写关节节点的局部变换，不碰动力学 |
 | 换手感（更快 / 更重） | 只改 `FlightDynamics` 顶部常数表 |
 | 换承载模型（相机飞行代替天球旋转） | 只改 `SkyFlightRig`，其余模块不动 |
 | 新画质档 | `SkyPanoramaQuality` 加一项 + 生成资产 + 想清"哪类环境默认用它"（`SkyQualitySettings` 的默认参数） |

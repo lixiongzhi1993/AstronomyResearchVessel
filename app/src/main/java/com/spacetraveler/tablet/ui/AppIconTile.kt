@@ -34,6 +34,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Icon
@@ -60,6 +64,9 @@ sealed interface AppGlyph {
 
     /** 导航：罗盘（外环刻度 + 指针）。 */
     data object Compass : AppGlyph
+
+    /** 多媒体浏览器：地球轮廓（圆 + 赤道 + 经线），"打开的是网页"的通用符号。 */
+    data object Media : AppGlyph
 
     /** 尚未实现的应用位：虚线方框 + 加号。 */
     data object AddSlot : AppGlyph
@@ -115,6 +122,13 @@ fun AppIconTile(
                     }
                     .clip(shape)
                     .background(brushFor(glyph, pressed))
+                    // 让无障碍 / 自动化工具认得出这一格是哪个应用：
+                    // 图标本体是纯 Canvas 画出来的（没有文字），不加名字时整格在
+                    // 无障碍树里只是一个无名按钮，`pico-cli interact` 也点不到它。
+                    .semantics {
+                        contentDescription = title
+                        role = Role.Button
+                    }
                     .clickable(
                         enabled = enabled,
                         interactionSource = interaction,
@@ -136,6 +150,7 @@ fun AppIconTile(
                         AppGlyph.Helm -> drawHelmGlyph()
                         AppGlyph.Gear -> drawGearGlyph()
                         AppGlyph.Compass -> drawCompassGlyph()
+                        AppGlyph.Media -> drawMediaGlyph()
                         AppGlyph.AddSlot -> drawAddSlotGlyph()
                     }
                 }
@@ -212,6 +227,13 @@ private fun brushFor(glyph: AppGlyph, pressed: Boolean): Brush {
                 ),
             )
         AppGlyph.AddSlot -> Brush.linearGradient(listOf(Color(0x14FFFFFF), Color(0x0AFFFFFF)))
+        AppGlyph.Media ->
+            Brush.linearGradient(
+                listOf(
+                    Color(0xFFB8442B).copy(alpha = tint),
+                    Color(0xFF2A0E08).copy(alpha = tint),
+                ),
+            )
     }
 }
 
@@ -423,5 +445,44 @@ private fun DrawScope.drawAddSlotGlyph() {
         start = Offset(center.x, center.y - arm),
         end = Offset(center.x, center.y + arm),
         strokeWidth = 2f,
+    )
+}
+
+/**
+ * 多媒体浏览器图标的图案：一颗**地球轮廓**（圆 + 赤道线 + 一条经线椭圆）。
+ *
+ * 为什么不用"屏幕 + 播放三角"：那是播放器的图形语汇，而这一格现在打开的是**浏览器**。
+ * 地球是"万维网"最通用的符号，且在 56 dp 上只用三条线就能读出来 ——
+ * 加地址栏、加标签页会在这个尺寸上糊成一块。
+ *
+ * 线宽取 `minDimension * 0.05`：再细在暗底上会断，再粗经线椭圆会填满圆内空间。
+ */
+private fun DrawScope.drawMediaGlyph() {
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val radius = size.minDimension * 0.30f
+    val strokeWidth = size.minDimension * 0.05f
+    val lineColor = Color(0xFFF3C8BC)
+
+    // 外圈：地球的可见边缘
+    drawCircle(
+        color = lineColor,
+        radius = radius,
+        center = center,
+        style = Stroke(width = strokeWidth),
+    )
+    // 赤道：横贯圆心的直线
+    drawLine(
+        color = lineColor,
+        start = Offset(center.x - radius, center.y),
+        end = Offset(center.x + radius, center.y),
+        strokeWidth = strokeWidth,
+    )
+    // 经线：一个窄椭圆，宽是直径的 0.45 —— 再窄看不出"球"，再宽会遮住赤道
+    val meridianWidth = radius * 0.9f
+    drawOval(
+        color = lineColor,
+        topLeft = Offset(center.x - meridianWidth / 2f, center.y - radius),
+        size = Size(meridianWidth, radius * 2f),
+        style = Stroke(width = strokeWidth),
     )
 }

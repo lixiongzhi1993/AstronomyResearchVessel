@@ -324,8 +324,8 @@ object SurfaceColorizer {
     private fun smoothstep(edge0: Double, edge1: Double, value: Double): Float {
         val span = edge1 - edge0
         if (span <= 0.0) return if (value >= edge1) 1f else 0f
-        val t = ((value - edge0) / span).coerceIn(0.0, 1.0)
-        return (t * t * (3.0 - 2.0 * t)).toFloat()
+        // 2026-12-05 起公式只留 `math.smoothstep` 一份；这里只做 Double → Float 的收口。
+        return com.spacetraveler.math.smoothstep(edge0, edge1, value).toFloat()
     }
 
     /**

@@ -230,6 +230,7 @@ fun FlightAppScreen(
                         // 列高被锁死成直径，标题两行会吃掉盘面的高度，圆盘底部被裁掉一截。
                         modifier = Modifier.width(PAD_SIZE),
                         onDeflection = { deflection ->
+                            control?.noteManualInput()
                             control?.setAxis(FlightAxis.STRAFE_HORIZONTAL, deflection.x)
                             control?.setAxis(FlightAxis.STRAFE_VERTICAL, deflection.y)
                         },
@@ -241,6 +242,7 @@ fun FlightAppScreen(
                         modifier = Modifier.width(PAD_SIZE),
                         onDeflection = { deflection ->
                             // 轮盘的 +y 是"上"（屏幕坐标已翻转过），俯仰的 +1 是"抬头"，方向一致
+                            control?.noteManualInput()
                             control?.setAxis(FlightAxis.YAW, deflection.x)
                             control?.setAxis(FlightAxis.PITCH, deflection.y)
                         },
@@ -293,7 +295,10 @@ fun FlightAppScreen(
                 tier = telemetry.tier,
                 supercruiseBand = telemetry.supercruiseBand,
                 modifier = Modifier.width(THROTTLE_COLUMN_WIDTH).fillMaxHeight(),
-                onPositionChange = { position -> control?.setThrottleLever(position) },
+                onPositionChange = { position ->
+                    control?.noteManualInput()
+                    control?.setThrottleLever(position)
+                },
             )
         }
     }
@@ -1043,6 +1048,7 @@ private fun RollSliderRow(enabled: Boolean, control: FlightControl?) {
             enabled = enabled,
             onValueChange = { value ->
                 // 滑块 0..1 → 翻滚 -1..1；0.5 是正中间（无输入）
+                control?.noteManualInput()
                 control?.setAxis(FlightAxis.ROLL, (value - 0.5f) * 2f)
             },
             modifier = Modifier.weight(1f).height(ROLL_SLIDER_HEIGHT),
@@ -1068,7 +1074,13 @@ private fun StopRow(control: FlightControl?, enabled: Boolean) {
                 .height(TabletMetrics.buttonHeight)
                 .clip(shape)
                 .background(TabletColors.danger.copy(alpha = if (enabled) 0.85f else 0.25f))
-                .clickable(enabled = enabled, onClick = { control?.press(FlightOperation.STOP) }),
+                .clickable(
+                    enabled = enabled,
+                    onClick = {
+                        control?.noteManualInput()
+                        control?.press(FlightOperation.STOP)
+                    },
+                ),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1090,7 +1102,7 @@ private fun StopRow(control: FlightControl?, enabled: Boolean) {
  *
  * ## 为什么可降落时用绿色而不是强调蓝
  *
- * 绿色是全息盘的"可降落"色（`LandingHologram.READY_COLOR`）：座舱里抬眼看到绿盘、
+ * 绿色是降落判定的"可降落"色（中央仪表台左托盘的地形六边形用同一个绿）：座舱里看到绿盘、
  * 低头看到绿按钮，两个通道说同一件事。蓝色在本项目里已经是"主要动作"（返回、锁定），
  * 再拿它表示"安全降落"会让两者混起来。
  *

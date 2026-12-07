@@ -1,6 +1,6 @@
 package com.spacetraveler.planet
 
-import com.spacetraveler.surface.CloudField
+import com.spacetraveler.celestial.appearance.CloudField
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

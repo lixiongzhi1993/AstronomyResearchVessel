@@ -1,6 +1,7 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.math.fnv1a64
 
 /**
  * 停靠在**星系团 / 星系群**旁时，60° 视场里画什么（纯数据）。

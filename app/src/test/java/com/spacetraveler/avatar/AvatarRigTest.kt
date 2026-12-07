@@ -99,6 +99,27 @@ class AvatarRigTest {
     }
 
     @Test
+    fun `配送的 GLB 部件节点名与 AvatarParts 一致`() {
+        // 资产里的节点名是运行时契约：改名不改两边 ⇒ 运行时找不到部件，
+        // 表现是"第一人称没有手"或"头没被隐藏"，不会崩也不会报错（最难查的一类）。
+        val asset = File("src/main/assets/${AvatarRig.ASSET_PATH.removePrefix("asset://")}")
+        assertTrue("形象资产不存在：${asset.absolutePath}", asset.isFile)
+        val text = String(asset.readBytes(), Charsets.ISO_8859_1)
+        val required =
+            listOf(AvatarParts.CORE, AvatarParts.HEAD, AvatarParts.ARMS, AvatarParts.HEAD_PIVOT) +
+                AvatarParts.FIRST_PERSON_CHAIN
+        for (name in required) {
+            assertTrue("资产里找不到部件节点「$name」（脚本与 AvatarParts 必须一起改）", text.contains("\"$name\""))
+        }
+    }
+
+    @Test
+    fun `头锚点比例与交付件实测一致`() {
+        // 构建脚本写进 AvatarHeadPivot 的 y = 0.8609 / 交付件高度 1.0；改脚本就必须改这里
+        assertEquals(0.861f, AvatarRig.HEAD_ANCHOR_HEIGHT_FRACTION, 1e-3f)
+    }
+
+    @Test
     fun `配送的 GLB 在 assets 里且非空`() {
         // `ASSET_PATH` 是 `asset://…` 形式；本地文件按 assets 根拼
         val relative = AvatarRig.ASSET_PATH.removePrefix("asset://")

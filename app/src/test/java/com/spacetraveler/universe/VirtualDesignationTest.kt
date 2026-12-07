@@ -1,6 +1,11 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.PlanetarySystemGenerator
+import com.spacetraveler.universe.ProceduralUniverse
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.VirtualDesignation
+import com.spacetraveler.universe.centerDesignationOf
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

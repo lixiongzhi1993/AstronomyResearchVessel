@@ -1,6 +1,7 @@
 package com.spacetraveler.surface
 
 import com.spacetraveler.math.MutableLinearRgb
+import com.spacetraveler.math.smoothstep
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max

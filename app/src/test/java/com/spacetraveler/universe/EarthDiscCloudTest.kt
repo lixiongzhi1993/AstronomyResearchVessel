@@ -1,13 +1,14 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.math.PhaseBasis
 import com.spacetraveler.skin.EarthSkin
-import com.spacetraveler.surface.CloudField
+import com.spacetraveler.universe.adapter.earthDiscLinearInto
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * T0 地球圆面**带不带云**的自检（BUG-0156 复现 #4 的回归锁）。

@@ -237,7 +237,7 @@ Prefabs/MesumDay        Prefabs/MesumNight      （"Mesum" 是 SceneProvider 自
 | 到达时间 | 首次非空约 **1~8 s**，随场景冷启动浮动 |
 | 陷阱 | `start()` 后立刻 `loadAllAnchors()` 稳定返回 **0**。**必须轮询**，否则会得出"模拟器不支持平面"的错误结论 |
 
-对应代码：`universe/PlaneProbe.kt`（轮询到非空，上限 15 s）。
+对应代码：`universe/adapter/PlaneProbe.kt`（轮询到非空，上限 15 s）。
 
 ### 6.2.1 空间网格同样可用（2026-10-30 晚实测）
 
@@ -261,7 +261,7 @@ MESH-PROBE: dominant semantics -> UNKNOWN=36 LAMP=6 CABINET=5 CHAIR=4 PLANT=3
 > 官方示例 `PICO-Spatial-SDK-Samples` 的 Spatial Mesh 标注"需要 PICO OS 6 真机"，
 > 但那是说**真实环境扫描**要真机；模拟器的**预设场景**同样通过这条 API 导出网格，实测可用。
 
-对应代码：`universe/MeshProbe.kt`（探针）、`room/MeshRoomScan.kt`（网格 → 墙面）。
+对应代码：`universe/adapter/MeshProbe.kt`（探针）、`room/MeshRoomScan.kt`（网格 → 墙面）。
 
 ### 6.3 C7 需要修正：截图是能拿到的
 

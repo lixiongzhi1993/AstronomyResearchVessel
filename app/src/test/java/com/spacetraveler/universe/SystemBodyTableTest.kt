@@ -2,6 +2,12 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.Moon
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.PlanetarySystemGenerator
+import com.spacetraveler.universe.SystemBodyTable
+import com.spacetraveler.universe.VirtualDesignation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull

@@ -19,9 +19,11 @@
 | 3 | 加速推杆（同批外设） | `app/src/main/assets/cockpit/throttle.glb` | 2.29 MB | 7,681 / 1 / 2048² + MR 1024² | 0.327 × 0.200 × 0.268 |
 | 4 | 地面低空飞行器 | `app/src/main/assets/vehicle/hover_lowalt_v1.glb` | 0.23 MB | 7,120 / 1 / 1024² | 4.600 × 2.564 × 4.600 |
 | 5 | 传送门门框（瘦身版） | `app/src/main/assets/portal/portal_frame_slim_v1.glb` | 0.90 MB | 7,968 / 1 / 2×1024²（底色 + 自发光） | 1.700 × 2.200 × 0.300 |
-| 6a | 望远镜 · 支架 | `app/src/main/assets/telescope/telescope_mount_v2.glb` | 0.25 MB | 1,232 / 1 / 1024² | 0.846 × 1.520 × 0.744 |
-| 6b | 望远镜 · 镜筒 | `app/src/main/assets/telescope/telescope_tube_v2.glb` | 0.29 MB | 1,776 / 1 / 1024² | 0.274 × 0.246 × 1.391 |
-| 6c | 望远镜 · 控制屏 | `app/src/main/assets/telescope/telescope_screen_v2.glb` | 0.20 MB | 178 / 1 / 1024² 底色 + 1024² 自发光 | 0.235 × 0.140 × 0.048 |
+| 6a | 望远镜 · 整机（带 `YawJoint` / `PitchJoint` 节点层级，**推荐**） | `app/src/main/assets/telescope/telescope_rigged_v3.glb` | 0.58 MB | 3,274 / 4 / 各 1×1024² | 0.846 × 1.602 × 1.391 |
+| 6b | 望远镜 · 底座（不转） | `app/src/main/assets/telescope/telescope_base_v3.glb` | 0.24 MB | 888 / 1 / 1024² | 0.846 × 1.215 × 0.744 |
+| 6c | 望远镜 · 叉架（随方位轴转） | `app/src/main/assets/telescope/telescope_fork_v3.glb` | 0.21 MB | 432 / 1 / 1024² | 0.370 × 0.305 × 0.160 |
+| 6d | 望远镜 · 镜筒（俯仰） | `app/src/main/assets/telescope/telescope_tube_v3.glb` | 0.29 MB | 1,776 / 1 / 1024² | 0.274 × 0.246 × 1.391 |
+| 6e | 望远镜 · 控制屏（不转） | `app/src/main/assets/telescope/telescope_screen_v3.glb` | 0.20 MB | 178 / 1 / 1024² 底色 + 1024² 自发光 | 0.235 × 0.140 × 0.048 |
 
 sha256（前 16 位，用于核对拷进包里的就是这一版）：
 
@@ -31,9 +33,11 @@ cockpit/console.glb                   48b55429e1272789
 cockpit/throttle.glb                  fcb5fd28d7fd439d
 vehicle/hover_lowalt_v1.glb           fb22291cc9a18312
 portal/portal_frame_slim_v1.glb       077c4823feec363a
-telescope/telescope_mount_v2.glb      2d113403ca3fc8d9
-telescope/telescope_tube_v2.glb       9c9ed3b00e3b9b7c
-telescope/telescope_screen_v2.glb     5b13789e723f05dc
+telescope/telescope_base_v3.glb      447d26b57b141769
+telescope/telescope_fork_v3.glb      c5a2081d95808bf8
+telescope/telescope_tube_v3.glb      9c9ed3b00e3b9b7c
+telescope/telescope_screen_v3.glb    a046f53428ad81a8
+telescope/telescope_rigged_v3.glb    aadbeae46166623c
 ```
 
 ---
@@ -134,7 +138,7 @@ screenEntity.setLocalPosition(Vector3(0.318f, 1.150f, 0.055f))                 /
 | 没有任何 Kotlin 加载 / 摆位代码 | 全部 8 个 GLB |
 | 仪表台三件的可动性（推拉 / 侧倾） | 摇杆、推杆（都是单网格，需切网格或派生骨架） |
 | 仪表台屏幕 / 虚拟屏的贴图面与数据源 | 仪表台、推杆刻度 |
-| 望远镜方位轴（绕 Y）与屏幕贴图替换 | 望远镜三份 |
+| 望远镜的方位 / 俯仰接线与屏幕贴图替换 | 望远镜五份（整机 + 四份拆件） |
 | 传送门穿越判定 / 变色 / 过门事件 | 传送门 |
 | 飞行器的悬停 / 起降 / 驾驶接入 | 飞行器 |
 
@@ -148,9 +152,11 @@ app/src/main/assets/cockpit/console.glb
 app/src/main/assets/cockpit/throttle.glb
 app/src/main/assets/vehicle/hover_lowalt_v1.glb
 app/src/main/assets/portal/portal_frame_slim_v1.glb
-app/src/main/assets/telescope/telescope_mount_v2.glb
-app/src/main/assets/telescope/telescope_tube_v2.glb
-app/src/main/assets/telescope/telescope_screen_v2.glb
+app/src/main/assets/telescope/telescope_rigged_v3.glb
+app/src/main/assets/telescope/telescope_base_v3.glb
+app/src/main/assets/telescope/telescope_fork_v3.glb
+app/src/main/assets/telescope/telescope_tube_v3.glb
+app/src/main/assets/telescope/telescope_screen_v3.glb
 ```
 
 ## 六、相关文档

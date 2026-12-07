@@ -179,11 +179,21 @@ class SurfaceApproach {
         levelHeldSeconds = 0.0
         // 新的接近流程：悬停态一律清掉（否则 `surface hover off` 会把船送回上一次的阶段）
         phaseBeforeHover = null
+        // 保持高度必须夹在 [着陆悬停地板, 摆平高度] 之间。
+        //
+        // 下限这条是 BUG-0208 的根因：地形低于平均球面时（盆地 / 0°N 0°E 一带实测 −12.7 m），
+        // 入口"离地"可以是**负值**。若把负值原样当作保持高度，`LEVEL` 段会一直命令
+        // "降到 −12.7 m"，而降落地板把船钉在 5.0 m —— 高度永远收敛不到目标，
+        // 摆平计时器一步都走不到，阶段永久停在 `LEVEL`（实测 2 分钟以上，航线只能超时）。
+        // 地板是产品硬约束（`SurfaceContact.LANDING_HOVER_ALTITUDE_M`），
+        // 任何低于它的保持高度都不可达，必须在这里就夹掉。
+        val entryAltitudeM = if (altitudeM.isFinite()) altitudeM else LEVEL_ALTITUDE_M
         holdAltitudeM =
-            if (altitudeM.isFinite()) altitudeM.coerceAtMost(LEVEL_ALTITUDE_M) else LEVEL_ALTITUDE_M
+            entryAltitudeM.coerceIn(SurfaceContact.LANDING_HOVER_ALTITUDE_M, LEVEL_ALTITUDE_M)
         // 对准高度从"进入时的高度"起步：低空入口（500 m）先在这一层横移，只有横距太大
         // 才会按扫掠律反解爬高（BUG-0197）；高空入口（接近壳）本来就在这一层以上，不爬。
-        alignHoldAltitudeM = if (altitudeM.isFinite()) altitudeM else LEVEL_ALTITUDE_M
+        // 同样不能低于地板：对准指令的目标高度也会被落位夹到地板上，负值同样永远收敛不了。
+        alignHoldAltitudeM = entryAltitudeM.coerceAtLeast(SurfaceContact.LANDING_HOVER_ALTITUDE_M)
         phase =
             if (altitudeM.isFinite() && altitudeM > LEVEL_ALTITUDE_M) {
                 SurfacePhase.APPROACH

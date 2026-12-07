@@ -1,4 +1,4 @@
-# 天体外观 / 天体表面世界：生成路径清单
+﻿# 天体外观 / 天体表面世界：生成路径清单
 
 - 建档：2026-11-28
 - 用途：给"这个天体 / 这块地表现在由谁画"一个**唯一索引**。新增路径、换路径、删路径都先改这张表。
@@ -145,7 +145,7 @@
 | `SURF-8b` | **云团粒子** | `T3` | 同上 | `adapter/CloudPuffMesh` + `CloudField` | 模拟器已验证（顶点数 / 开方差） |
 | `SURF-9` | **近景细节**（albedo 噪声 + 毫米档深度契约） | `T3/T4` | 岩质 / 冰质 | `surface/NearSurfaceDetail` + `MillimeterTier` | 未验证（毫米档为口径，不是画面） |
 | `SURF-10` | **地平线阴影**（烘焙地平线图） | `T3` | 岩质 / 冰质 | `surface/HorizonGrid` + `HorizonMap` + `BakedHorizonShadowSource` | 未验证 |
-| `SURF-11` | **地表世界装配**（世界平移、天空层半径、遮罩、出舱） | `T3/T4` | 全部可降落天体 | `adapter/SurfaceWorldRig` + `content/SurfaceStage` | 模拟器已验证（部分） |
+| `SURF-11` | **地表世界装配**（世界平移、天空层半径、遮罩、出舱） | `T3/T4` | 全部可降落天体 | `content/SurfaceWorldRig` + `content/SurfaceStage` | 模拟器已验证（部分） |
 | `SURF-12` | **瓦片流地表世界**（立方球四叉树 + 屏幕空间误差 + 父级兜底） | `T3` | 有大气岩质 / 冰质 | `surface/tiled/TiledTerrainPlanner` + `TileBudget` + `TileResidency` + `adapter/TerrainSurfaceRig`（组合根 `TerrainPath.TILED`，**默认**） | 模拟器已验证（覆盖 0.98–1.00 × 几何地平；**`ε` 未达 1 px、真机未验证**） |
 | `SURF-13` | **云光栅步进**（GPU 逐像素 16/12/4 步 + IGN 抖动，`cloud gpu on` 默认） | `T3` | 有大气天体 | `surface/adapter/CloudDomeMesh` 的 `ShaderGraphMaterial` 分支 + `CloudDomeGpuSteps` + `cloudDome.glsl`（`SURF-8` 烘焙穹顶=兜底） | 模拟器已验证（通道 / 面积 / 光照；**真机帧预算未验证**） |
 
@@ -218,7 +218,7 @@
 | 位置 | 决定什么 |
 | --- | --- |
 | `tablet/surface/SurfaceBandAssembly` | `T2` 走哪个 painter（岩质 / 气巨 / 恒星），以及云 / 空气 / 穹顶几何的建件 |
-| `surface/adapter/SurfaceWorldRig` | `T3` 的三件套装配、世界平移、天空层半径、遮罩 |
+| `content/SurfaceWorldRig` | `T3` 的三件套装配、世界平移、天空层半径、遮罩 |
 | `surface/PlanetSurfaceView` | `T1` 与 `T2` 的色板同源（"同一颗星不换脸"） |
 | `content/SurfaceStage` | 整条地表 Stage 的入口（`Full` 沉浸度） |
 | `universe/RenderTierPump` | 外观层的档位推进（`min(tierFromAngle, typeCeiling, roleCeiling, budgetCeiling)`） |

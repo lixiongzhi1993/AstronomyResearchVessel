@@ -6,6 +6,35 @@
 | 文件 | 资产 id | 用途 | 状态 |
 | --- | --- | --- | --- |
 | `crew_member_v1.glb` | `character/crew_member/v1` | 舱内乘员角色：站立女性，身高 1.60 m | **已生成，未接线**（没有任何代码加载它） |
+| `crew_member_rigged_v1.glb` | `character/crew_member/v1`（重定向版） | 同一位乘员 + 55 骨 + `idle / walk / run / jump` 四段片段 | 现存交付口径（1.00 m 模型 × `DISPLAY_SCALE`）；**重烘的输入件** |
+| `crew_member_fp_rig_v3.glb` | 同上，第一人称重烘 | **现役**（`AvatarRig.ASSET_PATH`）：3 段蒙皮 + 6 块刚性臂链 + 4 个关节球 + 头锚点（9 868 面 / 1 材质 / 55 骨） | 已接线（2026-12-05） |
+| ~~`crew_member_rigged_v2_first_person.glb`~~ | 同上，旧拆分 | **作废（2026-12-05 用户反馈"手被切下来"后删除）**：前臂远端 + 手烘成一只原点在手腕的挂件，前臂会绕腕摆 | 已删除 |
+
+## `crew_member_fp_rig_v3.glb` 的来历
+
+不是新生成的模型，是**初始件** `crew_member_rigged_v1.glb` 的离线重烘产物
+（几何 / 材质 / 贴图 / 动画原样，只重新分配三角形归属并按关节枢轴组节点）：
+
+```powershell
+python tools/asset/build_avatar_fp_rig.py `
+  app/src/main/assets/character/crew_member_rigged_v1.glb `
+  app/src/main/assets/character/crew_member_fp_rig_v3.glb --verify
+```
+
+| 节点名 | 蒙皮 | 第一人称 | 第三人称 |
+| --- | --- | --- | --- |
+| `BodyCore`（躯干 / 髋 / 腿 / 裙 / 鞋） | 有 | 可见 | 可见 |
+| `BodyArms`（肩 → 手整段） | 有 | **隐藏**（刚性链接管） | 可见 |
+| `BodyHead`（头 / 脸 / 发） | 有 | **按距离**：眼离头心 < 0.50 m 才藏 | 一般可见 |
+| `AvatarFpUpperArmL/R` | **无**（`skins = 0`） | 可见，枢轴 = **肩** | 隐藏 |
+| `AvatarFpForearmL/R` | **无** | 可见，枢轴 = **肘**（挂同侧上臂下） | 隐藏 |
+| `AvatarFpHandL/R` | **无** | 可见，枢轴 = **腕**（挂同侧前臂下），姿态 = VR 手映射数据 | 隐藏 |
+| `AvatarFpJointShoulderL/R` / `AvatarFpJointElbowL/R` | 无 | 可见（球心在枢轴上，堵弯折楔口） | 隐藏 |
+| `AvatarHeadPivot` | 无 | 无网格，运行时读平移算头心位置 | — |
+
+三角形按"主导蒙皮骨"归属切分，总面数与 v1 一致（7 671 蒙皮 + 1 941 刚体链 + 256 关节球 = 9 868）。
+节点名与父子关系都是运行时契约：改名必须同时改 `AvatarParts`，
+见 [`docs/design/avatar-and-locomotion.md`](../../../../../docs/design/avatar-and-locomotion.md) §3.4。
 
 ## 生成记录
 

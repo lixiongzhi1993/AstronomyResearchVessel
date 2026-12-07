@@ -115,6 +115,11 @@ if (-not $restartMutexHeld) {
 
 try {
 
+    # BUG-0062 的结构性修复：拉模拟器必须走「断句柄继承」的启动方式。
+    # 直接 Start-Process 时，emulator → qemu 会把调用方捕获输出的那个可继承句柄一起带走，
+    # 调用方就永远等不到 EOF（脚本跑到完成行也不返回）。实现与实测见 DetachedLaunch.ps1。
+    . (Join-Path $PSScriptRoot "DetachedLaunch.ps1")
+
     # 三个环境变量缺任何一个都会启动失败（缺 ANDROID_AVD_HOME = Unknown AVD name）
     $env:ANDROID_AVD_HOME = $AvdHome
     $env:ANDROID_SDK_ROOT = Join-Path $portableRoot "pico-sdk"
@@ -134,6 +139,25 @@ try {
     & $adbExe emu kill 2>&1 | Out-Null
     & $adbExe kill-server 2>&1 | Out-Null
 
+    # adb 的 `fork-server server` 是**长命守护进程**：谁拉起它，它就继承谁的可继承句柄。
+    # 让它由本脚本的 `adb devices` 顺手拉起，就会把调用方的输出管道一起带走 ——
+    # 脚本跑完、模拟器关掉都不释放，调用方永远等不到 EOF（BUG-0062 的真正卡点：
+    # 2026-12-05 实测，杀掉 `adb -L tcp:5037 fork-server server` 后，卡了 280 s 的调用方立刻返回）。
+    # 所以先经独立启动器把 server 拉起来；之后本脚本里的 adb 调用都只是**短命客户端**，退出即释放。
+    Start-DetachedProcess -FilePath $adbExe -Arguments @("start-server") `
+        -StandardOutputPath (Join-Path $env:TEMP "st-adb-server.log")
+    $serverReady = $false
+    for ($elapsed = 0; $elapsed -lt 20; $elapsed += 1) {
+        $server = Get-CimInstance Win32_Process -Filter "Name='adb.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.CommandLine -like "*fork-server server*" }
+        if ($server) { $serverReady = $true; break }
+        Start-Sleep -Seconds 1
+    }
+    # 起不来说明 adb 本身有问题；继续跑会让 `adb devices` 自己再起一个（又回到继承问题），所以直接停。
+    if (-not $serverReady) {
+        throw "adb server 20 s 内没起来（独立启动器没生效？）；先手动跑 `adb start-server` 看报错"
+    }
+
     # 等 qemu 真正退出：只发 kill 就立刻重启，会出现"两个实例抢同一个 AVD"
     Write-Host "[2/4] 等待 qemu 进程退出..."
     for ($elapsed = 0; $elapsed -lt 120; $elapsed += 3) {
@@ -149,11 +173,13 @@ try {
     if (-not $UseSnapshot) { $argumentList += @("-no-snapshot-load", "-no-snapshot-save") }
 
     Write-Host "[3/4] 启动模拟器：$EmulatorExe $($argumentList -join ' ')"
-    # 必须重定向 qemu 的 stdout/stderr：否则它继承本脚本的控制台句柄，
-    # 脚本的输出管道会一直等 EOF（表现为"脚本永远不结束"，实际模拟器早已起来）。
+    # 日志仍然拿得到（stdout/stderr 落到 $emulatorLog），但**不再**由本进程直起子进程：
+    # 只做重定向挡不住 emulator → qemu 把调用方的可继承句柄带走（模拟器树是否真的持有写端
+    # 本轮没有单独判定，见 BUG-0062 §3；两处长命进程都改，是因为规则相同）。
     $emulatorLog = Join-Path $env:TEMP "st-emulator-console.log"
-    Start-Process -FilePath $EmulatorExe -ArgumentList $argumentList -WorkingDirectory (Split-Path -Parent $EmulatorExe) `
-        -RedirectStandardOutput $emulatorLog -RedirectStandardError "$emulatorLog.err" | Out-Null
+    Start-DetachedProcess -FilePath $EmulatorExe -Arguments $argumentList `
+        -WorkingDirectory (Split-Path -Parent $EmulatorExe) `
+        -StandardOutputPath $emulatorLog
 
     Write-Host "[4/4] 等待设备就绪（最多 ${WaitSeconds}s）..."
     $ready = $false

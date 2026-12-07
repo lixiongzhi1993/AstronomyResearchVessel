@@ -159,3 +159,11 @@
 - **光标贴图的对比度**（真机人眼）：0.7° 加色点压在 3° 图标中心上，是否够醒目需真机确认；
   若不够，调 `CURSOR_ANGULAR_DIAMETER_DEGREES` 与 `renderPointerDot` 的外环亮度，不改命中判定；
 - **手在胸前的视差**：真机射线原点不是眼睛，"指着图标"的实际手感待真机评估。
+
+## 10. 机制变更（2026-12-03，四屏重做）
+
+"收起态图标"与它的命中类型 `HudDeckHit.Icon` 已**删除**（中央球不再兼任图标）。
+展开入口改为**面板原位置的标称矩形**（`nominalHudPanels`），所以本记录的核心教训
+——"输入源要同时有玩家可见反馈 + 开发者可读读数"——仍然成立，且手柄射线 / 光标链路不变。
+判据改为 `HudDeckInputTest` 的每槽位展开用例 + `hud status` 的 `hud-N=` 相位。
+见 `docs/changes/2026-12-03-hud-four-screens-pages-and-auto-orient.md`。

@@ -1,5 +1,6 @@
 package com.spacetraveler.warp
 
+import com.spacetraveler.universe.adapter.distanceForHalfAngle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals

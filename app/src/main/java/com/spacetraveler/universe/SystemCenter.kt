@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.fnv1a64
 import kotlin.math.pow
 
 /**

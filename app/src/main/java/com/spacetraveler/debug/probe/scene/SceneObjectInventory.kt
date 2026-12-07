@@ -10,7 +10,7 @@ import kotlin.math.sqrt
  *
  * ## 为什么按"组件"分类，而不是按实体名字
  *
- * 本项目给实体起的名字（`LandingHologram` / `SkyDome` / `CloudPuffs` ……）是**给人读的**，
+ * 本项目给实体起的名字（`CabinPortal` / `SkyDome` / `CloudPuffs` ……）是**给人读的**，
  * 没有唯一性与命名约定：同一种东西可能在两处用不同名字，也可能有人忘了 `setName`。
  * 组件则一定存在——平台要画一个东西就必须挂对应的组件，所以组件集合是"它到底是什么"
  * 的**唯一事实来源**，名字只在分类后作为细目展示（[SceneObjectBucket.topNames]）。

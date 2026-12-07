@@ -1,237 +1,353 @@
-package com.spacetraveler.hud
+﻿package com.spacetraveler.hud
 
-import com.spacetraveler.autopilot.RouteSkipReason
-import com.spacetraveler.navigation.HudPlanetRow
-import com.spacetraveler.readout.ReadoutTexts
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 四面板的内容分配与行排版（纯 JVM，可离线单测）。
+ * 四屏**内容页**的组装、排版与命中（纯 JVM，可离线单测）。
  *
- * 覆盖三件最容易"看起来对、实际错"的事：
- * 1. 五条基础读数**一条都不能丢**（拆成四块时最怕某条被覆盖）；
- * 2. 行星行的 `targetId` 必须挂在**画出来的那一行**上（挂错行 = 指着 A 锁到 B）；
- * 3. 行矩形与行号必须自洽（光栅化与命中用同一组数）。
+ * 2026-12-03 起四屏换成"类型化的页"（[HudLocationPage] / [HudCelestialPage] /
+ * [HudFlightPage] / [HudInventoryPage]），统一的行列表没有了。本测试盯三件最容易
+ * "看起来对、实际错"的事：
+ *
+ * 1. **画与点必须是同一份几何**：航线格位（[HudRouteChainLayout]）、天体（
+ *    [HudSystemDiagramLayout]）、物品行（[HudInventoryLayout]）的 `pointOf` / `rowAt`
+ *    与光栅化共用，测试断言"按画出来的位置点回去，必须命中同一个元素"。
+ * 2. **缺级用 `-` 补位**：层级链与经纬度缺数据时不能留空、不能写 `null`。
+ * 3. **语境决定清单**：舱内 5 件、舱外 3 件，顺序按用户原话。
  */
 class HudDeckContentTest {
 
-    /** 造一份"什么都有"的快照：锁定 + 3 颗行星 + 干扰。 */
-    private fun snapshotWithPlanets(alert: Boolean = true): HudSnapshot =
-        HudSnapshot(
-            title = HudSnapshot.TITLE,
-            subtitle = "银河系 / 太阳系",
-            rows =
-                listOf(
-                    HudRow("锁定", "岩石行星 II", "距离 0.42 AU"),
-                    HudRow("档位", "超巡 · 12.4 km/s", "杆位 62%"),
-                    HudRow("天体", "恒星", "半角 2.1°"),
-                    HudRow("干扰", if (alert) "是" else "否", "逃逸锥 未对准"),
-                    HudRow("本系", "3 行星", "太阳"),
-                ),
-            planetRows =
-                listOf(
-                    HudPlanetRow(id = "p1", name = "岩石行星 I", detailText = "轨道 0.31 AU", locked = false),
-                    HudPlanetRow(id = "p2", name = "岩石行星 II", detailText = "轨道 0.42 AU", locked = true),
-                    HudPlanetRow(id = "p3", name = "气态巨星", detailText = "轨道 5.20 AU", locked = false),
-                ),
-            azimuthDegrees = 0f,
-            isAlert = alert,
+    // ---- hud-1：层级链与缺级占位 ------------------------------------------------
+
+    @Test
+    fun `没有瞄准目标时目标四级全是横线且状态写无目标`() {
+        val page =
+            hudLocationPageOf(
+                title = "hud-1",
+                currentChain = "本星系群/银河系/太阳系/地球",
+                currentCoordinates = "31.2°N 121.5°E",
+                targetChain = null,
+                targetCoordinates = null,
+                targetLocked = false,
+                hasTarget = false,
+            )
+        assertEquals("-/-/-/-", page.targetChain)
+        assertEquals(HUD_CHAIN_MISSING, page.targetCoordinates)
+        assertEquals("无目标", page.targetState)
+        assertEquals(HudEmphasis.NORMAL, page.targetEmphasis)
+    }
+
+    @Test
+    fun `锁定目标转绿色而瞄准仍是黄色`() {
+        val aimed =
+            hudLocationPageOf(
+                title = "hud-1",
+                currentChain = "-/-/-/-",
+                currentCoordinates = HUD_CHAIN_MISSING,
+                targetChain = "本星系群/银河系/太阳系/火星",
+                targetCoordinates = HUD_CHAIN_MISSING,
+                targetLocked = false,
+                hasTarget = true,
+            )
+        assertEquals("瞄准", aimed.targetState)
+        assertEquals(HudEmphasis.NORMAL, aimed.targetEmphasis)
+
+        val locked = aimed.copy(targetEmphasis = HudEmphasis.LOCKED, targetState = "锁定")
+        assertEquals(HudEmphasis.LOCKED, locked.targetEmphasis)
+    }
+
+    @Test
+    fun `四级层级链缺哪级就补哪级的横线`() {
+        assertEquals("A/B/C/D", hudChainText(listOf("A", "B", "C", "D")))
+        assertEquals("A/-/-/-", hudChainText(listOf("A", null, null, null)))
+        assertEquals("-/-/C/-", hudChainText(listOf(null, null, "C", null)))
+        assertEquals("-/-/-/-", hudEmptyChainText())
+    }
+
+    // ---- hud-1：航线链（公交车式站点） ------------------------------------------
+
+    @Test
+    fun `没有航线与已经跑完都不画`() {
+        assertNull("没有航点", hudRouteChainOf(emptyList(), currentIndex = 0))
+        assertNull("没在跑", hudRouteChainOf(listOf("A", "B"), currentIndex = -1))
+        assertNull(
+            "抵达最后一站后航线清除（用户需求第 4 条）",
+            hudRouteChainOf(listOf("A", "B"), currentIndex = 1, finished = true),
         )
-
-    @Test
-    fun `五条基础读数拆到四块面板后一条都不丢`() {
-        val contents = hudDeckContents(snapshotWithPlanets())
-        assertEquals("四块必须全有内容", HudPanelSlot.entries.size, contents.size)
-
-        val values = contents.values.flatMap { content -> content.lines.map { it.value } }
-        listOf("岩石行星 II", "超巡 · 12.4 km/s", "恒星", "是", "3 行星").forEach { expected ->
-            assertTrue("缺少读数：$expected（实际=$values）", values.any { it == expected })
-        }
     }
 
     @Test
-    fun `导航面板的行星行挂着目标 id 且锁定的那颗有圆点`() {
-        val navigation = hudDeckContents(snapshotWithPlanets()).getValue(HudPanelSlot.NAVIGATION)
-        val planetLines = navigation.lines.filter { it.targetId != null }
-
-        assertEquals("三颗行星都要能锁", listOf("p1", "p2", "p3"), planetLines.map { it.targetId })
-        assertEquals("只有当前锁定的那颗带标记", listOf("p2"), planetLines.filter { it.locked }.map { it.targetId })
+    fun `飞船标志在当前位置下一个航点是空心环后续是实心点`() {
+        val chain = hudRouteChainOf(listOf("A", "B", "C", "D"), currentIndex = 2)!!
+        val shipIndex = chain.stops.indexOfFirst { it.kind == HudRouteStopKind.SHIP }
+        assertTrue("必须画飞船标志", shipIndex >= 0)
+        assertEquals("飞船格位记录的站号 = 已完成数", 2, chain.stops[shipIndex].waypointIndex)
+        assertEquals("飞船后面的第一格才是当前锁定目标", "C", chain.stops[shipIndex + 1].name)
+        assertEquals(HudRouteStopKind.NEXT, chain.stops[shipIndex + 1].kind)
+        assertEquals(HudRouteStopKind.AHEAD, chain.stops[shipIndex + 2].kind)
+        assertEquals("飞船之前的都是已过站", HudRouteStopKind.PASSED, chain.stops[shipIndex - 1].kind)
     }
 
     @Test
-    fun `每块面板不超过四行`() {
-        hudDeckContents(snapshotWithPlanets()).values.forEach { content ->
-            assertTrue("${content.title} 行数=${content.lines.size}", content.lines.size <= HudDeckLayout.MAX_LINE_COUNT)
-        }
+    fun `跳过的航点画成暗灰已过站`() {
+        val chain =
+            hudRouteChainOf(
+                waypointNames = listOf("A", "B", "C"),
+                currentIndex = 1,
+                skippedWaypointIndices = setOf(0),
+            )!!
+        val passed = chain.stops.first { it.name == "A" }
+        assertEquals(HudRouteStopKind.PASSED, passed.kind)
     }
 
     @Test
-    fun `干扰时只有天体面板转告警色`() {
-        val contents = hudDeckContents(snapshotWithPlanets(alert = true))
-        assertTrue(contents.getValue(HudPanelSlot.CELESTIAL).isAlert)
+    fun `格位窗口最多十五个且飞船前方留回看`() {
+        val names = (0 until 40).map { "W$it" }
+        val chain = hudRouteChainOf(names, currentIndex = 30)!!
         assertTrue(
-            "其余三块不该跟着变色",
-            HudPanelSlot.entries
-                .filter { it != HudPanelSlot.CELESTIAL }
-                .none { contents.getValue(it).isAlert },
+            "窗口不能超过 3 行 × 5 点",
+            chain.stops.size <= HudRouteChainLayout.VISIBLE_SLOT_COUNT,
+        )
+        assertEquals(41, chain.totalSlots)
+        assertEquals(
+            "窗口被 15 格上限钳住，飞船仍在末段（4 = 30 − 26）",
+            4,
+            chain.stops.indexOfFirst { it.kind == HudRouteStopKind.SHIP },
+        )
+        // 航点数少时窗口从 0 起：飞船前面的已过站就是 currentIndex 个
+        val shortChain = hudRouteChainOf(listOf("A", "B", "C"), currentIndex = 2)!!
+        assertEquals(2, shortChain.stops.indexOfFirst { it.kind == HudRouteStopKind.SHIP })
+        assertEquals("A", shortChain.stops.first().name)
+    }
+
+    // ---- hud-1：蛇形排版（画与点共用同一份几何） --------------------------------
+
+    @Test
+    fun `每行五点且偶数行反向蛇形换行`() {
+        val row0Last = HudRouteChainLayout.pointOf(4)!!
+        val row1First = HudRouteChainLayout.pointOf(5)!!
+        val row1Second = HudRouteChainLayout.pointOf(6)!!
+        assertEquals("第 6 行第一格必须在第 5 行最后一格正下方", row0Last.u, row1First.u, 1e-5f)
+        assertTrue("第 6 行必须从右往左", row1Second.u < row1First.u)
+        assertTrue("换行必须向下", row1First.v > row0Last.v)
+        val row2First = HudRouteChainLayout.pointOf(10)!!
+        assertTrue("第 7 行又改回从左往右", row2First.u < row1Second.u)
+    }
+
+    @Test
+    fun `按画出来的位置点回去必须命中同一个格位`() {
+        for (slot in 0 until HudRouteChainLayout.VISIBLE_SLOT_COUNT) {
+            val center = HudRouteChainLayout.pointOf(slot)!!
+            assertEquals(
+                "第 $slot 格的中心必须判回第 $slot 格",
+                slot,
+                HudRouteChainLayout.slotAt(center, HudRouteChainLayout.VISIBLE_SLOT_COUNT),
+            )
+        }
+    }
+
+    @Test
+    fun `航线命中只认本帧真的画出来的格位`() {
+        val fifth = HudRouteChainLayout.pointOf(4)!!
+        assertNull(
+            "只画 4 格时第 5 格不该被点到",
+            HudRouteChainLayout.slotAt(fifth, slotCount = 4),
         )
     }
 
     @Test
-    fun `行号落在自己的行矩形内且行与行不重叠`() {
-        for (index in 0 until HudDeckLayout.MAX_LINE_COUNT) {
-            val rect = HudDeckLayout.lineRect(index)
-            val middle = HudPanelPoint(u = 0.5f, v = (rect.v0 + rect.v1) / 2f)
-            assertEquals("第 $index 行的中点必须判回第 $index 行", index, HudDeckLayout.lineIndexAt(middle))
+    fun `航线链读数含飞船标志与当前目标`() {
+        val chain = hudRouteChainOf(listOf("A", "B"), currentIndex = 0)!!
+        assertTrue("读数要能看出飞船在哪：${chain.readout()}", chain.readout().contains("▶飞船"))
+        assertTrue("读数要能看出下一个目标", chain.readout().contains("◯A"))
+    }
+
+    @Test
+    fun `指着航点从页面命中里取到它的层级信息`() {
+        val chain = hudRouteChainOf(listOf("A", "B", "C"), currentIndex = 1)!!
+        val page =
+            hudLocationPageOf(
+                title = "hud-1",
+                currentChain = "-/-/-/-",
+                currentCoordinates = HUD_CHAIN_MISSING,
+                targetChain = null,
+                targetCoordinates = null,
+                targetLocked = false,
+                hasTarget = false,
+                route = chain,
+                waypointInfo = "-/-/-/B",
+            )
+        val nextSlot = chain.stops.indexOfFirst { it.kind == HudRouteStopKind.NEXT }
+        val hit = page.hitAt(HudRouteChainLayout.pointOf(nextSlot)!!)
+        assertTrue("指着下一个航点要能命中，实际=$hit", hit is HudPageHit.RouteStop)
+        assertEquals("B", (hit as HudPageHit.RouteStop).stop.name)
+        assertEquals("-/-/-/B", page.waypointInfo)
+    }
+
+    // ---- hud-2：轨道图 ----------------------------------------------------------
+
+    private fun bodies(): List<HudDiagramBody> =
+        listOf(
+            HudDiagramBody("内行星", 0.0f, 0f, 0xFF88CCFF.toInt(), "岩石行星", "p1"),
+            HudDiagramBody("外行星", 1.0f, 140f, 0xFFFFCC88.toInt(), "气态巨星", "p2"),
+        )
+
+    @Test
+    fun `按画出来的位置点回去必须选中同一颗天体`() {
+        val list = bodies()
+        list.forEachIndexed { index, body ->
+            val point = HudSystemDiagramLayout.pointOf(body)
+            assertEquals(
+                "第 $index 颗天体的位置必须判回它自己",
+                index,
+                HudSystemDiagramLayout.bodyAt(point, list),
+            )
+        }
+    }
+
+    @Test
+    fun `点天体只选中不锁定再点锁定按钮才转绿`() {
+        val list = bodies()
+        val page =
+            HudCelestialPage(
+                title = "hud-2",
+                mode = HudCelestialMode.SYSTEM,
+                name = "太阳系",
+                bodies = list,
+                selectedIndex = 1,
+                lockedIndex = null,
+                showLockButton = true,
+            )
+        val firstBodyPoint = HudSystemDiagramLayout.pointOf(list[0])
+        assertEquals(HudPageHit.CelestialBody(0), page.hitAt(firstBodyPoint))
+        val lockRect = HudSystemDiagramLayout.lockButtonRect()
+        val lockCenter =
+            HudPanelPoint(u = (lockRect.u0 + lockRect.u1) / 2f, v = (lockRect.v0 + lockRect.v1) / 2f)
+        assertEquals(
+            "右下角必须能点到锁定按钮",
+            HudPageHit.LockButton,
+            page.hitAt(lockCenter),
+        )
+        val locked = page.copy(lockedIndex = 1, selectedIndex = 1)
+        assertEquals("锁定后同一个下标仍是那一颗", 1, locked.lockedIndex)
+        val noButton = page.copy(showLockButton = false)
+        assertNull(
+            "没选中天体时不该画锁定按钮，也不该点到",
+            noButton.hitAt(lockCenter),
+        )
+    }
+
+    // ---- hud-3：载具状态 --------------------------------------------------------
+
+    @Test
+    fun `无目标时距目标写横线`() {
+        val page = hudFlightPageOf("hud-3", "飞船", "12.4 km/s", null)
+        assertEquals(HUD_CHAIN_MISSING, page.distanceText)
+        assertEquals("12.4 km/s", page.speedText)
+    }
+
+    // ---- hud-4：物品清单 --------------------------------------------------------
+
+    @Test
+    fun `舱内四件舱外两件且顺序按需求原话`() {
+        // 2026-12-06：用户要求"去掉直立矩形传送门，退化到地面放置的圆形出舱传送盖"，
+        // 于是「传送门」这一行随门一起退出 hud-4（出舱走地面圆盖，回舱走地表光束）。
+        assertEquals(
+            listOf("平板电脑", "星图", "驾驶组件", "天文望远镜"),
+            hudInventoryItemsOf(HudSceneContext.SHIP_CABIN).map { it.labelIn(HudSceneContext.SHIP_CABIN) },
+        )
+        assertEquals(
+            listOf("平板电脑", "行星飞行器"),
+            hudInventoryItemsOf(HudSceneContext.BODY_SURFACE)
+                .map { it.labelIn(HudSceneContext.BODY_SURFACE) },
+        )
+    }
+
+    @Test
+    fun `已放出的物品在清单里带状态`() {
+        val entries =
+            hudInventoryEntriesOf(
+                HudSceneContext.SHIP_CABIN,
+                deployed = setOf(HudInventoryItem.TABLET, HudInventoryItem.TELESCOPE),
+            )
+        assertTrue(entries.single { it.item == HudInventoryItem.TABLET }.deployed)
+        assertTrue(entries.single { it.item == HudInventoryItem.TELESCOPE }.deployed)
+        assertFalse(entries.single { it.item == HudInventoryItem.STAR_MAP }.deployed)
+    }
+
+    @Test
+    fun `点第几行就是第几件物品`() {
+        val entries = hudInventoryEntriesOf(HudSceneContext.SHIP_CABIN, emptySet())
+        entries.forEachIndexed { index, entry ->
+            val rect = HudInventoryLayout.rowRect(index)
+            val point = HudPanelPoint(u = (rect.u0 + rect.u1) / 2f, v = (rect.v0 + rect.v1) / 2f)
+            assertEquals(index, HudInventoryLayout.rowAt(point, entries.size))
+            val page =
+                hudInventoryPageOf(
+                    title = "hud-4",
+                    context = HudSceneContext.SHIP_CABIN,
+                    deployed = emptySet(),
+                )
+            assertEquals(
+                HudPageHit.InventoryRow(entry.item),
+                page.hitAt(point),
+            )
+        }
+    }
+
+    @Test
+    fun `物品行不超出面板且互不重叠`() {
+        for (index in 0 until HudInventoryLayout.MAX_ROWS) {
+            val rect = HudInventoryLayout.rowRect(index)
+            assertTrue("第 $index 行必须在面板内", rect.u1 <= 1f && rect.v1 <= 1f)
             if (index > 0) {
-                val previous = HudDeckLayout.lineRect(index - 1)
+                val previous = HudInventoryLayout.rowRect(index - 1)
                 assertTrue("第 $index 行上边不能压到上一行", rect.v0 >= previous.v1 - 1e-6f)
             }
         }
     }
 
-    @Test
-    fun `标题区不算任何一行`() {
-        assertNull(HudDeckLayout.lineIndexAt(HudPanelPoint(u = 0.5f, v = 0.02f)))
-    }
+    // ---- 四屏打包 ---------------------------------------------------------------
 
     @Test
-    fun `落点取到的目标 id 与画出来的那一行一致`() {
-        val navigation = hudDeckContents(snapshotWithPlanets()).getValue(HudPanelSlot.NAVIGATION)
-        // 第 0 行是"锁定"读数（不可锁），第 1..3 行是 p1..p3
-        val secondRow = HudDeckLayout.lineRect(1)
-        val point = HudPanelPoint(u = 0.5f, v = (secondRow.v0 + secondRow.v1) / 2f)
-        assertEquals("p1", hudDeckLockTargetAt(navigation, point))
-        assertNull("锁定读数行不可锁", hudDeckLockTargetAt(navigation, HudPanelPoint(0.5f, 0.22f)))
-    }
-
-    @Test
-    fun `停留计时按目标 id 记且换目标要重计`() {
-        val dwell = HudLockDwell(requiredSeconds = 0.6)
-        assertNull(dwell.update("p1", 0.0))
-        assertNull(dwell.update("p1", 0.5))
-        assertNull("0.5 s 还不够", dwell.update("p1", 0.5))
-        assertEquals("满 0.6 s 才触发", "p1", dwell.update("p1", 0.6))
-        assertNull("触发过就不再触发", dwell.update("p1", 0.7))
-        assertNull("换目标必须清零重计", dwell.update("p2", 0.8))
-        assertEquals("p2 自己满 0.6 s", "p2", dwell.update("p2", 1.41))
-    }
-
-    @Test
-    fun `一直指着图标满零四秒才展开`() {
-        val dwell = HudHoldDwell(requiredSeconds = 0.4)
-        assertEquals(false, dwell.update(holding = true, nowSeconds = 0.0))
-        assertEquals(false, dwell.update(holding = true, nowSeconds = 0.39))
-        assertEquals(true, dwell.update(holding = true, nowSeconds = 0.41))
-        assertEquals(false, dwell.update(holding = true, nowSeconds = 0.42))
-        assertEquals("中断后必须重计", false, dwell.update(holding = false, nowSeconds = 0.5))
-        assertEquals(false, dwell.update(holding = true, nowSeconds = 0.6))
-    }
-
-    @Test
-    fun `空快照也能拼出四块面板`() {
-        val contents = hudDeckContents(HudSnapshot.IDLE)
-        assertEquals(4, contents.size)
-        val navigation = contents.getValue(HudPanelSlot.NAVIGATION)
-        assertTrue("没有行星时要写一句说明而不是留白", navigation.lines.any { it.value.contains("不在行星系内") })
-    }
-
-    @Test
-    fun `读数行文本可打印且不含空标签`() {
-        hudDeckContents(snapshotWithPlanets()).forEach { (slot, content) ->
-            val readout = content.readout()
-            assertTrue("${slot.displayName} 读数不能为空", readout.isNotBlank())
-            content.lines.forEach { line ->
-                assertTrue("标签不能为空", line.label.isNotBlank())
-                assertTrue("值不能为空", line.value.isNotBlank())
-            }
-        }
-    }
-
-    /**
-     * 英文界面：标题与空态说明必须真的换掉，且**一个汉字都不能剩**。
-     *
-     * 为什么用 `IDLE`：它是唯一一份"所有分支都走空态"的快照，
-     * 正好覆盖标题 + 空态行这两处最容易漏掉的硬编码。
-     */
-    @Test
-    fun `英文界面的四块面板标题与空态说明不含中文`() {
-        val contents = hudDeckContents(HudSnapshot.idle(ReadoutTexts.English), ReadoutTexts.English)
-
-        assertEquals(
-            "四块标题按设计稿只留缩写",
-            listOf("NAV", "FLY", "SKY", "AUX"),
-            HudPanelSlot.entries.map { slot -> contents.getValue(slot).title },
-        )
-        val navigation = contents.getValue(HudPanelSlot.NAVIGATION)
-        assertTrue(
-            "没有行星时要写英文说明",
-            navigation.lines.any { it.value == "Not in a system" },
-        )
-        contents.forEach { (slot, content) ->
-            assertNoCjk("${slot.name} 标题", content.title)
-            content.lines.forEach { line ->
-                assertNoCjk("${slot.name} 标签", line.label)
-                assertNoCjk("${slot.name} 值", line.value)
-                line.note?.let { note -> assertNoCjk("${slot.name} 次读数", note) }
-            }
-        }
-    }
-
-    /** 英文界面的航线行：标签 / 进度 / 跳过原因同一套判定、换一份措辞。 */
-    @Test
-    fun `英文界面的航线行与跳过行不含中文`() {
-        val route =
-            HudRouteReadout(
-                running = true,
-                waypointNumber = 1,
-                waypointCount = 2,
-                phaseLabel = "SEEKING",
-                skippedCount = 1,
-                lastSkipBodyLabel = "Ceres",
-                lastSkipReason = RouteSkipReason.SCAN_TIMEOUT,
-                draftWaypointCount = 2,
+    fun `四屏各拿到自己的页且读数可打印`() {
+        val pages =
+            hudDeckPagesOf(
+                hudLocationPageOf(
+                    "hud-1",
+                    "-/-/-/-",
+                    HUD_CHAIN_MISSING,
+                    null,
+                    null,
+                    targetLocked = false,
+                    hasTarget = false,
+                ),
+                HudCelestialPage("hud-2", HudCelestialMode.CLUSTER, "本星系群"),
+                hudFlightPageOf("hud-3", "飞船", "0 m/s", null),
+                hudInventoryPageOf("hud-4", HudSceneContext.BODY_SURFACE, emptySet()),
             )
-        val snapshot =
-            HudSnapshot(
-                title = "NAV",
-                subtitle = "Sol",
-                rows = emptyList(),
-                isAlert = false,
-                route = route,
-            )
-        val contents = hudDeckContents(snapshot, ReadoutTexts.English)
-
-        val flight = contents.getValue(HudPanelSlot.FLIGHT)
-        val routeLine = flight.lines.single { it.label == "ROUTE" }
-        assertEquals("wp 1/2", routeLine.value)
-        assertEquals("phase=SEEKING · skipped=1", routeLine.note)
-
-        val auxiliary = contents.getValue(HudPanelSlot.AUXILIARY)
-        val skipLine = auxiliary.lines.single { it.label == "SKIP" }
-        assertEquals("1 waypoint", skipLine.value)
-        assertEquals("Ceres:scan timed out", skipLine.note)
-
-        listOf(flight, auxiliary).forEach { content ->
-            content.lines.forEach { line ->
-                assertNoCjk("航线读数标签", line.label)
-                assertNoCjk("航线读数主值", line.value)
-                line.note?.let { note -> assertNoCjk("航线读数次值", note) }
-            }
+        assertEquals(4, pages.size)
+        assertTrue(pages.getValue(HudPanelSlot.HUD_1).page is HudLocationPage)
+        assertTrue(pages.getValue(HudPanelSlot.HUD_2).page is HudCelestialPage)
+        assertTrue(pages.getValue(HudPanelSlot.HUD_3).page is HudFlightPage)
+        assertTrue(pages.getValue(HudPanelSlot.HUD_4).page is HudInventoryPage)
+        pages.forEach { (slot, content) ->
+            assertEquals(slot, content.slot)
+            assertTrue("${slot.hudId} 读数不能为空", content.readout().isNotBlank())
         }
     }
 
-    /** 断言一段文本里没有 CJK 统一表意文字（英文界面的硬要求）。 */
-    private fun assertNoCjk(what: String, text: String) {
-        assertTrue("$what 含汉字：$text", !CJK.containsMatchIn(text))
-    }
-
-    private companion object {
-
-        /** CJK 统一表意文字（够用：本项目界面文案只用简体中文）。 */
-        val CJK = Regex("[\\u4e00-\\u9fff]")
+    @Test
+    fun `上下文改了内容就要重画`() {
+        val cabin = hudInventoryPageOf("hud-4", HudSceneContext.SHIP_CABIN, emptySet())
+        val surface = hudInventoryPageOf("hud-4", HudSceneContext.BODY_SURFACE, emptySet())
+        assertNotNull("两个语境的清单必须不同（否则进出舱不刷新）", cabin.entries != surface.entries)
+        assertTrue(cabin != surface)
+        assertEquals("同一输入必须可比较相等（贴图判重靠它）", cabin, cabin.copy())
     }
 }

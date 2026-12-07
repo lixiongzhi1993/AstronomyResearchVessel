@@ -1,6 +1,7 @@
 package com.spacetraveler.star
 
 import com.spacetraveler.math.LinearRgb
+import com.spacetraveler.universe.adapter.DISC_EDGE_RATIO
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

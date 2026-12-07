@@ -165,7 +165,7 @@ val material = ctor.newInstance(BlendingMode.OPAQUE) as Material
 I SpaceTraveler: PORTAL-PROBE: OK, constructed com.pico.spatial.core.ecs.resource.PortalMaterial
 ```
 
-**结论修正**：`PortalMaterial` **可以**在应用内构造，实现见 `universe/PortalMaterialProbe.kt`。
+**结论修正**：`PortalMaterial` **可以**在应用内构造，实现见 `universe/adapter/PortalMaterialProbe.kt`。
 所以「纯代码做真 Portal 舷窗」在**材质这一环**上是通的。剩下的风险只有一条：
 Portal 的**成像本身**（要不要 `.bundle`、模拟器支不支持）仍需按 V5 验证。
 

@@ -1,8 +1,8 @@
 # 调试指令通道（局域网 → 帧循环）
 
 - 状态：已实现，仅 **debug 包**可用
-- 代码：`debug/command/`（协议 + 服务）、`tablet/PortholeEditorHost.kt`（执行）、
-  `platform/DefaultContainerName.kt`（容器名反射）
+- 代码：`debug/command/`（协议 + 服务 + 端口归属）、`tablet/PortholeEditorHost.kt`（舱内执行）、
+  `content/SurfaceStage.kt`（地表执行）、`platform/DefaultContainerName.kt`（容器名反射）
 - 工具：`tools/debug/send-command.ps1`、`tools/emulator/capture-burst.ps1 -HidePanels`
 
 ## 1. 它解决什么问题
@@ -20,13 +20,17 @@
 宿主 (PowerShell / curl / 浏览器)
    │  GET http://127.0.0.1:8766/cmd?c=<指令>      ← 模拟器先 adb forward
    ▼
-DebugCommandServer（守护线程，单线程 accept，只解析文本）
-   │  DebugCommandParser → DebugCommand（纯数据，可单测）
+DebugCommandChannel（进程内唯一：套接字只绑一次，Stage 交接时只换消费者）
+   │  DebugCommandServer（守护线程，单线程 accept，只解析文本）
+   │  DebugChannelOwnership（同一时刻最多一个活跃消费者，其余排队）
    ▼
-DebugCommandInbox（ConcurrentLinkedQueue，跨线程交界）
+DebugCommandParser → DebugCommand（纯数据，可单测）
+   ▼
+当前活跃 Stage 的 DebugCommandInbox（ConcurrentLinkedQueue，跨线程交界）
    │  drain()，一回执一条
    ▼
-PortholeEditorHost.advanceFlight() 最前面 drainDebugCommands()
+舱内 PortholeEditorHost.advanceFlight() 最前面 drainDebugCommands()
+地表 SurfaceStage.frame() 最前面 drainDebugCommands()
    │  每帧起点执行 → 飞行状态与场景实体仍是**单写者**
    ▼
 HTTP 响应里回一行执行结果（`DebugCommandRequest` 的 CountDownLatch，上限 1.8 s）
@@ -39,6 +43,37 @@ HTTP 响应里回一行执行结果（`DebugCommandRequest` 的 CountDownLatch�
 | 指令**只在帧循环**执行 | `FlightSession` / `PortholeSpace` 是单写者，跨线程写会偶发崩或"改了下一帧被覆盖" |
 | 网络线程等待**有超时**（1.8 s） | 窗口失焦时帧循环会停，无超时会把网络线程挂死 |
 | 只在 `FLAG_DEBUGGABLE` 包启动 | release 包连 `INTERNET` 权限都没有（`app/src/debug/AndroidManifest.xml`） |
+
+### 2.1 端口归属：进程内唯一，交接只换消费者（2026-12-05）
+
+**原来的做法**：舱内宿主与地表 Stage **各自** `new DebugCommandServer`，谁先绑上 8766 谁就是通道。
+Stage 交接时两个套接字会重叠，后果有两类（审查 R10）：
+
+1. 地表 Stage 首次绑定报 `EADDRINUSE`，靠“重试 8 次 × 200 ms”等舱内那条关闭；
+2. 重叠窗口里发来的指令**落到即将销毁的那一侧** —— 回执是 ok，画面没变。
+
+**现在的做法**：
+
+| 角色 | 谁负责 | 说明 |
+| --- | --- | --- |
+| 套接字 | `DebugCommandChannel`（`object`，进程内唯一） | 第一次有人 `claim` 时绑定，之后**永不**因 Stage 关闭而释放 |
+| 消费者 | `DebugChannelOwnership`（纯状态机，JVM 可测） | 同一时刻最多一个活跃所有者；后来者排队，前一个 `release` 时自动晋升 |
+| 投递 | 每次请求时向 Channel 取**当前**活跃队列 | 不缓存“我在跟谁说话”，所以不会打到旧 Stage |
+
+交接空窗期（旧已 `release`、新还没 `claim`）请求回 **503 交接中**，让脚本重试，
+而不是投给任意一侧。实测（模拟器，2026-12-05）：
+
+| 时刻 | 事件 |
+| --- | --- |
+| 19:47:43.629 | 舱内宿主交还身份，`交接完成` |
+| 19:47:43.797 | 地表 Stage 接手（间隔 168 ms，套接字**全程不断**） |
+| 19:48:12.731 | 回舱方向同样一次交接成功 |
+
+同一轮 `egress → board → egress → board` 四段切换，logcat 里 `EADDRINUSE` **0 次**，
+HTTP 侧没有任何 `连接被拒绝`。
+
+> 与 KB C15（模拟器不能两个监听套接字共用端口，`SO_REUSEADDR` 无用）一致：
+> 这条修的是**不该有两个**，不是让两个共存。
 
 > ⚠ **端口映射只能是 `adb forward`，不能用 `adb reverse`。** 服务端在**设备里**监听
 > `0.0.0.0:8766`；`adb forward tcp:8766 tcp:8766` 才是「宿主 8766 → 设备 8766」。

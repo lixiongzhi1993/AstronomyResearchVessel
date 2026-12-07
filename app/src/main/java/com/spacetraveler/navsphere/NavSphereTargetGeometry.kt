@@ -69,12 +69,61 @@ data class ColoredSphereRibbon(val corners: List<Vec3>, val color: RibbonColor)
 val NAV_RETICLE_COLOR = RibbonColor(1.00f, 0.86f, 0.24f)
 
 /**
- * 目标光点的**主色**：橘红 `#FF5A1E`。
+ * **常驻锁定目标**的主色：绿色 `#29FF6B`。
  *
- * 与导航球的黄（准星 / 逃逸圈）刻意分色：黄 = "船头与边界"，橘红 = "被标记的目标"。
- * 需求要求"橘红色光点"与"橘红色小光圈"，两者同色相、不同亮度。
+ * 用户 2026-12-04 补充需求 1：锁定目标改为"绿色外边框小圆点 + 内部绿色填充"，
+ * 准星外的指向箭头也换成绿色。绿色与导航球主色黄（准星 / 逃逸圈）分得开，
+ * 同时不再和临时目标的橙红混淆。
  */
-val NAV_TARGET_DOT_COLOR = RibbonColor(1.00f, 0.36f, 0.12f)
+val NAV_TARGET_LOCK_COLOR = RibbonColor(0.16f, 1.00f, 0.42f)
+
+/**
+ * **临时目标**的外圈光圈色：黄 `#FFD633`。
+ *
+ * 旧实现里"黄圈 + 橙红填充 + 黄箭头"是锁定目标的样式；2026-12-04 起整套让给临时目标。
+ */
+val NAV_TARGET_TEMP_RING_COLOR = RibbonColor(1.00f, 0.84f, 0.20f)
+
+/**
+ * **临时目标**的内盘填充色：橙红 `#FF5A1E`（旧锁定目标的内盘色，原样保留）。
+ */
+val NAV_TARGET_TEMP_FILL_COLOR = RibbonColor(1.00f, 0.36f, 0.12f)
+
+/**
+ * **临时目标**的指向箭头色：黄 `#FFD633`。
+ *
+ * 与外圈同为黄色：箭头与光点是"同一个临时目标"的两种表示，同色才读得出是一件事。
+ */
+val NAV_TARGET_TEMP_ARROW_COLOR = RibbonColor(1.00f, 0.84f, 0.20f)
+
+/**
+ * 目标光点的**主色**（向后兼容的旧名）。
+ *
+ * 2026-12-04 起它只代表临时目标的内盘色；常驻目标见 [NAV_TARGET_LOCK_COLOR]。
+ * 新代码请按角色取色（[navTargetRingColor] / [navTargetFillColor] / [navTargetArrowColor]）。
+ */
+val NAV_TARGET_DOT_COLOR = NAV_TARGET_TEMP_FILL_COLOR
+
+/** 某角色目标的外圈光圈色。 */
+fun navTargetRingColor(role: NavTargetRole): RibbonColor =
+    when (role) {
+        NavTargetRole.PERMANENT -> NAV_TARGET_LOCK_COLOR
+        NavTargetRole.TEMPORARY -> NAV_TARGET_TEMP_RING_COLOR
+    }
+
+/** 某角色目标的内盘填充色（仍会乘距离亮度与 [INNER_DISC_BRIGHTNESS_SCALE]）。 */
+fun navTargetFillColor(role: NavTargetRole): RibbonColor =
+    when (role) {
+        NavTargetRole.PERMANENT -> NAV_TARGET_LOCK_COLOR
+        NavTargetRole.TEMPORARY -> NAV_TARGET_TEMP_FILL_COLOR
+    }
+
+/** 某角色目标的指向箭头色（仍会乘亮度档）。 */
+fun navTargetArrowColor(role: NavTargetRole): RibbonColor =
+    when (role) {
+        NavTargetRole.PERMANENT -> NAV_TARGET_LOCK_COLOR
+        NavTargetRole.TEMPORARY -> NAV_TARGET_TEMP_ARROW_COLOR
+    }
 
 /**
  * 可见范围预览圆的颜色：与准星同一套黄，亮度 0.85。
@@ -122,7 +171,7 @@ fun navTargetArrowRibbons(badges: List<NavTargetBadge>): List<ColoredSphereRibbo
         val tailRight = bodyBearing(azimuth + azimuthSpan, tailPolar)
         ColoredSphereRibbon(
             corners = listOf(tip, tailLeft, tailRight),
-            color = NAV_TARGET_DOT_COLOR.scaled(badge.brightness),
+            color = navTargetArrowColor(badge.role).scaled(badge.brightness),
         )
     }
 }
@@ -172,7 +221,7 @@ fun navTargetDotRibbons(markers: List<NavTargetMarker>): List<ColoredSphereRibbo
                             pointOnDot(outerRadius, end),
                             pointOnDot(ringInner, end),
                         ),
-                    color = NAV_TARGET_DOT_COLOR,
+                    color = navTargetRingColor(marker.role),
                 ),
             )
         }
@@ -180,7 +229,7 @@ fun navTargetDotRibbons(markers: List<NavTargetMarker>): List<ColoredSphereRibbo
         // ---- 内盘：三角扇，亮度按距离档；档 6（亮度 0）整块不生成 ----
         val brightness = navTargetDotBrightness(marker.distanceLightYears)
         if (brightness > 0f) {
-            val discColor = NAV_TARGET_DOT_COLOR.scaled(brightness * INNER_DISC_BRIGHTNESS_SCALE)
+            val discColor = navTargetFillColor(marker.role).scaled(brightness * INNER_DISC_BRIGHTNESS_SCALE)
             for (index in 0 until segments) {
                 val start = index.toFloat() / segments * TWO_PI
                 val end = (index + 1).toFloat() / segments * TWO_PI

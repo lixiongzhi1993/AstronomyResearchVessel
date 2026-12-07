@@ -54,9 +54,11 @@ MODEL_SUFFIXES = {".glb", ".gltf"}
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
 
 # 自动补全用的扫描目录（相对仓库根）
+# `tools/asset/out` 是程序化资产的落地目录（水晶乐器等），放进来自动补全能直接选到。
 AUTOCOMPLETE_DIRS = (
     "app/src/main/assets",
     "tools/tripo3d/out",
+    "tools/asset/out",
     "docs/resources",
     "editor-asset",
 )

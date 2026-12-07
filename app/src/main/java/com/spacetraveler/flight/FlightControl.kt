@@ -278,6 +278,14 @@ class FlightInputState {
         analogAxes[axis] = value.coerceIn(-1f, 1f)
     }
 
+    /**
+     * 读取一个模拟轴（`-1..1`）。
+     *
+     * 只给"显示件跟随输入"用（座舱实体摇杆、托盘姿态），**不参与动力学**：
+     * 动力学读的仍是 [snapshot]。默认 0 ⇒ 没有输入时显示件回正。
+     */
+    fun axis(axis: FlightAxis): Float = axisValue(axis)
+
     /** 设置油门（0..1）。 */
     fun setThrottle(fraction: Float) {
         throttleFraction = fraction.coerceIn(0f, 1f)
@@ -481,9 +489,30 @@ interface FlightControl {
      */
     fun setThrottleLever(position: Float)
 
+    /**
+     * 读取一个模拟轴（`-1..1`）。
+     *
+     * 只给**显示件跟随输入**用（座舱实体摇杆、仪表台托盘姿态），不参与动力学；
+     * 默认实现返回 0，没有实现这条能力的飞行控制也能被显示层安全读取。
+     *
+     * @param axis 轴
+     * @return 当前轴值；没有输入时为 0
+     */
+    fun axis(axis: FlightAxis): Float = 0f
+
     /** 当前推力滑块位置（0..1）。HUD 与调试日志用，不参与动力学。 */
     fun throttleLever(): Float
 
     /** 当前档位。HUD 与调试日志用；换档由 `FlightSession.setTier` 负责。 */
     fun tier(): ThrottleTier
+
+    /**
+     * 标记"这是玩家亲手输入"（不是自动驾驶 / 调试航线写的）。
+     *
+     * 只有**玩家操作界面**（平板轮盘、推力杆、全停按钮……）需要调它。自动驾驶的
+     * `ShipOperations` 不调，于是组合根可以据此判"航线运行中玩家动了操纵 ⇒ 退出自动驾驶"。
+     *
+     * 默认空实现：不关心这件事的实现（测试替身、调试脚本）不必重写。
+     */
+    fun noteManualInput() {}
 }

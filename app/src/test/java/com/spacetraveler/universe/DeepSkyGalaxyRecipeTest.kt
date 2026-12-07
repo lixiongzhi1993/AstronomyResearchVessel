@@ -1,6 +1,17 @@
 package com.spacetraveler.universe
 
 import com.spacetraveler.galaxy.GalaxyShape
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_TILE_COUNT
+import com.spacetraveler.universe.DeepSkyGalaxyRecipe
+import com.spacetraveler.universe.DeepSkyObject
+import com.spacetraveler.universe.DeepSkyType
+import com.spacetraveler.universe.GalaxyClass
+import com.spacetraveler.universe.GalaxyMorphology
+import com.spacetraveler.universe.TILE_BARRED_SPIRAL_BASE
+import com.spacetraveler.universe.TILE_ELLIPTICAL_BASE
+import com.spacetraveler.universe.TILE_IRREGULAR
+import com.spacetraveler.universe.TILE_SOFT_GLOW
+import com.spacetraveler.universe.TILE_SPIRAL_BASE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull

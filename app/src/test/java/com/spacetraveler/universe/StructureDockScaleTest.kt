@@ -1,5 +1,7 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.StructureDockScale
+import com.spacetraveler.universe.WarpTargetKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

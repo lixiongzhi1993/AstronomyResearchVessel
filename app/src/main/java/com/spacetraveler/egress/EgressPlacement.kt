@@ -47,17 +47,12 @@ data class OutwardShift(
  */
 object EgressPlacement {
 
-    /** 传送门外径（米）：负责人 2026-11-24 定 1.20 m。 */
-    const val PORTAL_OUTER_RADIUS_M: Double = 0.60
-
-    /** 传送门内盘半径（米）：外径 1.20 − 边框。 */
-    const val PORTAL_INNER_RADIUS_M: Double = 0.475
-
     /**
-     * 站立判定的头心水平半径（米）＝ **0.45**。
+     * 站立判定的头心水平半径（米）＝ **0.45**，**遗留口径**。
      *
-     * 内盘 0.475 m 留 2.5 cm 容差（设计文档写"5 cm"但给的阈值是 0.45，
-     * 这里以可执行的 0.45 为准，并在 §3.3 一并改口径）。
+     * 旧圆形平放门（半径 `0.60`、内盘 `0.475`）的中心距判据；门自 2026-11-30 改成
+     * 立式矩形门后，产品路径的穿行判据是 `PortalTraversal` 的**净开口矩形**，
+     * 这里只剩 JVM 用例与 `EgressGate`（未接线）在用。新代码不要拿它判穿行。
      */
     const val PORTAL_STAND_RADIUS_M: Double = 0.45
 

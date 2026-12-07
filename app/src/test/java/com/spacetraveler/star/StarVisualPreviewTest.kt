@@ -2,6 +2,7 @@
 
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.testing.writeRgbPng
+import com.spacetraveler.universe.adapter.DISC_EDGE_RATIO
 import java.io.File
 import kotlin.math.atan2
 import kotlin.math.cos

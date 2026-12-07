@@ -2,9 +2,11 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVec3
+import com.spacetraveler.universe.adapter.celestialDirection
+import com.spacetraveler.universe.galacticToEquatorialDirection
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import kotlin.math.abs
 
 /**
  * [galacticToEquatorialDirection] 的自检。

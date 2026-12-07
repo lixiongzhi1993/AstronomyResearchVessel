@@ -2,6 +2,7 @@ package com.spacetraveler.universe
 
 import android.graphics.Bitmap
 import android.util.Log
+import com.spacetraveler.universe.adapter.displayBrightness
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.floor
@@ -23,10 +24,18 @@ import kotlin.math.sin
  *
  * ## 与星点、深空层的关系（防双重计数）
  *
- * 这张贴图只含**弥散星光**：本轮不烘入分辨得开的亮星，也不与 HYG 星表叠加
- * （程序化档会关掉 HYG 层，见 `SkyProfile`）。所以当前不存在"同一份光算两遍"。
- * 亮星层是阶段 D 的下一步（调研稿 §4.8 的按星等切分），**不要**用 HYG 凑数 ——
- * 那张星表只在太阳附近成立。
+ * 这张贴图含**两层来自同一模型的星**：
+ *
+ * 1. **弥散层**（包络）—— 未分辨星光的视线积分，就是那条银河带；
+ * 2. **点层**（[SkyStarSpeckle]）—— 分辨得出的单颗星，位置跟着弥散层的亮度聚
+ *    （[SkyStarPlacement]），所以"带上密、带外疏"与银河带同源于一颗星系模型。
+ *
+ * 两层在光度上不守恒（点层是额外加上的粒子），这是有意的：真实夜空里银河带上也叠着
+ * 分得清的亮星，而"带外没有一颗星"反而不像真的。这里保证的是**位置与颜色同源**，
+ * 不是光度守恒。
+ *
+ * 不与 HYG 星表叠加（程序化档会关掉 HYG 层，见 `SkyProfile`）：那张星表只在太阳附近成立，
+ * 拿它凑数会让别的星系也长成"太阳附近那片天"。
  *
  * ## 亮度与颜色
  *
@@ -42,11 +51,31 @@ const val GALAXY_SKY_ENVELOPE_WIDTH_PX = 256
 /** 包络高度（像素）。2:1 等距柱面。 */
 const val GALAXY_SKY_ENVELOPE_HEIGHT_PX = 128
 
-/** 程序化天图的默认输出宽度（像素）。2026-11-03：512→1024 提升观感，烘焙仍后台。 */
-const val GALAXY_SKY_TEXTURE_WIDTH_PX = 1024
+/**
+ * 程序化天图的默认输出宽度（像素）。
+ *
+ * 2026-12-06：1024 → 2048。负责人反馈"星光太粗"—— 1024 宽贴图上一个纹素是 0.35°，
+ * 单颗星至少占 1 纹素，舷窗里就是一团软光；2048 与母星系全景同档
+ * （那颗星在窗里约 2–3 像素，和"细密的星点"对得上）。
+ *
+ * 代价不在输出分辨率本身：银河带与星云是低频结构，按 [DETAIL_MAX_WIDTH_PX] 渲染再
+ * 双线性放大；只有**星点**吃到 2048。2026-12-06 模拟器实测：整张 2048×1024 逐像素跑
+ * 分形 + 星云要 10.2 s（星云网格 3.2 s 另计），而放大只多 0.3 s 量级。
+ */
+const val GALAXY_SKY_TEXTURE_WIDTH_PX = 2048
 
-/** 程序化天图的默认输出高度（像素）。 */
-const val GALAXY_SKY_TEXTURE_HEIGHT_PX = 512
+/**
+ * 银河带 / 分形细节 / 星云的**最大渲染宽度**（像素）。
+ *
+ * 1024：分形细节最细的一阶约 0.9°，比 1024 宽贴图的一个纹素（0.35°）粗一倍以上，
+ * 所以在这一档渲染不会丢结构；更宽的画布只是把同一份低频内容重算四倍。
+ * 输出更宽时由 [upscaleBilinearArgb] 双线性放大 —— 星点仍然逐颗点在**输出**分辨率上，
+ * 不会被放大成软团。
+ */
+const val DETAIL_MAX_WIDTH_PX = 1024
+
+/** 程序化天图的默认输出高度（像素，与宽成 2:1）。 */
+const val GALAXY_SKY_TEXTURE_HEIGHT_PX = 1024
 
 /**
  * 细节层的基础频率（每弧度的格数）。
@@ -78,9 +107,27 @@ const val GALAXY_SKY_FLOOR = 0.015f
  * 2. 上传 GPU 后 `recycle()` 这张位图；
  * 3. 生成结果按 `galaxyId` 校验 —— 星系可能已经换了。
  *
+ * ## 三层内容（2026-12-06 需求 3b 起）
+ *
+ * | 层 | 来源 | 分辨率 | 变化依据 |
+ * | --- | --- | --- | --- |
+ * | 银河带 / 核球 / 尘埃 | [GalaxySkyRadianceSource] 视线积分 | 包络 128×64/256×128 → 双线性 | 观察点位置（重烘） |
+ * | **星云** | [SkyNebula] 域扭曲分形 + 发射线色带（由 [SkyNebulaOverlay] 叠加） | 网格 512×256 → 双线性 | **只由星系 id 决定** |
+ * | **星点** | [SkyStarSpeckle] + [SkyStarPlacement]（跟着带聚）+ 幂律亮度 | 输出分辨率上逐颗点绘 | 只由星系 id 决定 |
+ *
+ * 后两层**与观察点无关**：玩家在盘内移动时天图会重烘，但星云与星点是同一片
+ * （同一种子），所以窗外不会出现"云换了位置"。这也是需求 3b 里
+ * "星云效果随高速飞行同步渐变"的答案：**它根本不该随飞行变化**，
+ * 变化的是银河带（观察点变了）；任何剖面切换都走同一次白闪，
+ * 不允许星云自己另做一套淡入淡出。完整口径见 [SkyNebulaOverlay] 类注释。
+ *
  * @param source 该星系的天图来源（旧自研积分器 / 新积分器 + 底光，见 GalaxySkyRadianceSource）
  * @param widthPx 输出宽（建议 2:1）
  * @param heightPx 输出高
+ * @param nebulaSeed 星云 / 星点种子（`SkyNebula.seedOf(galaxyId)`）；`0` = 不画这两层
+ * @param starCount 星点数量；`0` = 不画星点
+ * @param starField 星点采样权重表（[SkyStarPlacement.fieldOf]）：星点沿银河带聚；
+ *   `null` = 球面均匀（只给没有星系模型的单测 / 调试用）
  * @return ARGB_8888 位图，alpha 恒为 255
  */
 fun createGalaxySkyBitmap(
@@ -89,6 +136,9 @@ fun createGalaxySkyBitmap(
     heightPx: Int = GALAXY_SKY_TEXTURE_HEIGHT_PX,
     envelopeWidthPx: Int = GALAXY_SKY_ENVELOPE_WIDTH_PX,
     envelopeHeightPx: Int = GALAXY_SKY_ENVELOPE_HEIGHT_PX,
+    nebulaSeed: Long = 0L,
+    starCount: Int = SkyStarSpeckle.DEFAULT_COUNT,
+    starField: SkyStarPlacement.Field? = null,
 ): Bitmap {
     require(widthPx > 0 && heightPx > 0) { "程序化天图尺寸必须为正：${widthPx}x$heightPx" }
     val startedAt = System.nanoTime()
@@ -121,12 +171,36 @@ fun createGalaxySkyBitmap(
     // 分段计时：包络积分与细节放大的成本差 2 个数量级，合成一个数字查不出该优化哪一段。
     val envelopeElapsedMs = (System.nanoTime() - startedAt) / 1_000_000
 
-    // ---- 第二遍：放大到输出分辨率 + 分形细节 ----
-    val pixels = IntArray(widthPx * heightPx)
-    for (row in 0 until heightPx) {
-        val v = (row + 0.5f) / heightPx
-        for (column in 0 until widthPx) {
-            val u = (column + 0.5f) / widthPx
+    // ---- 第一遍半：星云（低分辨率网格，星云是低频结构）----
+    // 种子为 0 表示"这张图不要星云"（调试 / 单测路径），跳过整段。
+    // 网格由 `SkyNebulaOverlay` 按种子缓存：天图跟随重烘会用同一个种子反复取它。
+    val nebulaGrid =
+        if (nebulaSeed != 0L) {
+            // 程序化天图自己就是银道系（u = 0.5 银心、v = 0.5 银道面）：
+            // 星云的盘面权重按 `SkyNebulaBand.GALACTIC` 烘进网格，母星系贴图用另一套（见 `SkyNebulaOverlay`）。
+            SkyNebulaOverlay.gridOf(nebulaSeed, SkyNebulaBand.GALACTIC)
+        } else {
+            null
+        }
+    val nebulaElapsedMs = (System.nanoTime() - startedAt) / 1_000_000 - envelopeElapsedMs
+
+    // ---- 第二遍：银河带 + 分形细节 + 星云，**在受限宽度上渲染** ----
+    //
+    // 这一遍每像素要跑 4 阶分形 + 三次星云双线性采样，是整张图最贵的一段
+    // （2026-12-06 模拟器实测：2048×1024 上 10.2 s，1024×512 上约 2.5 s）。
+    // 但它的内容全是低频的：细节层最细一阶 ≈0.9°、星云网格每格 0.70°，
+    // 都远大于 1024 宽贴图的一个纹素（0.35°）。所以在 [DETAIL_MAX_WIDTH_PX]
+    // 这一档算一次，再双线性放大 —— 结构不丢，成本降到 1/4。
+    //
+    // **星点不跟着放大**：它们逐颗点在输出分辨率上（见第三遍），
+    // "细密"正是靠这一点，放大星点会把它变回软团。
+    val detailWidthPx = widthPx.coerceAtMost(DETAIL_MAX_WIDTH_PX)
+    val detailHeightPx = (heightPx.toLong() * detailWidthPx / widthPx).toInt().coerceAtLeast(1)
+    val detailPixels = IntArray(detailWidthPx * detailHeightPx)
+    for (row in 0 until detailHeightPx) {
+        val v = (row + 0.5f) / detailHeightPx
+        for (column in 0 until detailWidthPx) {
+            val u = (column + 0.5f) / detailWidthPx
             val brightness = bilinear(brightnessGrid, envelopeWidth, envelopeHeight, u, v)
             val red = bilinear(redGrid, envelopeWidth, envelopeHeight, u, v)
             val green = bilinear(greenGrid, envelopeWidth, envelopeHeight, u, v)
@@ -139,13 +213,38 @@ fun createGalaxySkyBitmap(
                 (brightness * (1f + detail * GALAXY_SKY_DETAIL_AMPLITUDE * mask))
                     .coerceIn(GALAXY_SKY_FLOOR, 1f)
             val channel = (modulated * 255f).toInt().coerceIn(0, 255)
-            val r = (red * channel).toInt().coerceIn(0, 255)
-            val g = (green * channel).toInt().coerceIn(0, 255)
-            val b = (blue * channel).toInt().coerceIn(0, 255)
-            pixels[row * widthPx + column] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            var packed =
+                (0xFF shl 24) or
+                    ((red * channel).toInt().coerceIn(0, 255) shl 16) or
+                    ((green * channel).toInt().coerceIn(0, 255) shl 8) or
+                    (blue * channel).toInt().coerceIn(0, 255)
+            // 星云：加法叠在银河带上（星云是发光体，不该擦掉背后的带）。
+            // 盘面偏置（极区更弱）与增益都在 `SkyNebulaOverlay` 里，母星系那张图走同一条路。
+            if (nebulaGrid != null) {
+                packed = SkyNebulaOverlay.additiveArgb(packed, u, v, nebulaGrid, 1f)
+            }
+            detailPixels[row * detailWidthPx + column] = packed
         }
     }
+    val detailElapsedMs = (System.nanoTime() - startedAt) / 1_000_000 - envelopeElapsedMs - nebulaElapsedMs
 
+    // ---- 第二遍半：放大到输出分辨率（只在输出比细节档更大时）----
+    val pixels =
+        if (detailWidthPx == widthPx && detailHeightPx == heightPx) {
+            detailPixels
+        } else {
+            upscaleBilinearArgb(detailPixels, detailWidthPx, detailHeightPx, widthPx, heightPx)
+        }
+    val upscaleElapsedMs =
+        (System.nanoTime() - startedAt) / 1_000_000 - envelopeElapsedMs - nebulaElapsedMs - detailElapsedMs
+
+    // ---- 第三遍：星点（逐颗点绘，亚像素高斯 + 亮星淡晕）----
+    // 位置由 `starField` 给：跟着银河带聚（见 `SkyStarPlacement`），不是球面均匀。
+    if (starCount > 0) {
+        for (speck in SkyStarSpeckle.specks(nebulaSeed, starCount, starField)) {
+            SkyStarSpeckle.stamp(pixels, widthPx, heightPx, speck)
+        }
+    }
     val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
     bitmap.setPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
@@ -156,7 +255,11 @@ fun createGalaxySkyBitmap(
             " 平均消光=${"%.1f".format(extinctionSum / brightnessGrid.size)}mag" +
             " 峰值=${"%.1f".format(extinctionPeak)}mag" +
             " 包络(${envelopeWidth}x${envelopeHeight})=${envelopeElapsedMs}ms" +
-            " 细节=${elapsedMs - envelopeElapsedMs}ms 合计=${elapsedMs}ms",
+            " 星云(${if (nebulaGrid != null) "${SkyNebulaOverlay.GRID_WIDTH_PX}x${SkyNebulaOverlay.GRID_HEIGHT_PX}" else "关"})=${nebulaElapsedMs}ms" +
+            " 细节(${detailWidthPx}x$detailHeightPx)=${detailElapsedMs}ms" +
+            " 放大=${upscaleElapsedMs}ms" +
+            " 星点=${if (starCount > 0) starCount else 0}" +
+            " 合计=${elapsedMs}ms",
     )
     return bitmap
 }
@@ -184,6 +287,82 @@ private fun bilinear(grid: FloatArray, width: Int, height: Int, u: Float, v: Flo
     val top = grid[ya * width + xa] * (1f - fx) + grid[ya * width + x1] * fx
     val bottom = grid[y1 * width + xa] * (1f - fx) + grid[y1 * width + x1] * fx
     return top * (1f - fy) + bottom * fy
+}
+
+/**
+ * 把一张 ARGB 位图双线性放大到目标尺寸（横向环绕、纵向夹紧，与等距柱面同口径）。
+ *
+ * 用在"低频内容按 [DETAIL_MAX_WIDTH_PX] 渲染、再铺满输出分辨率"这一段：
+ * 横向环绕保证左右接缝处不出现一条竖线，纵向夹紧保证两极不越界。
+ *
+ * @param source 源像素（行优先 ARGB）
+ * @param sourceWidth 源宽
+ * @param sourceHeight 源高
+ * @param targetWidth 目标宽
+ * @param targetHeight 目标高
+ * @return 目标像素（新数组）
+ */
+private fun upscaleBilinearArgb(
+    source: IntArray,
+    sourceWidth: Int,
+    sourceHeight: Int,
+    targetWidth: Int,
+    targetHeight: Int,
+): IntArray {
+    val target = IntArray(targetWidth * targetHeight)
+    val scaleX = sourceWidth.toFloat() / targetWidth
+    val scaleY = sourceHeight.toFloat() / targetHeight
+    for (row in 0 until targetHeight) {
+        // 采样点对齐像素中心，避免整体半个纹素的平移
+        val y = (row + 0.5f) * scaleY - 0.5f
+        val y0 = floor(y).toInt()
+        val fy = y - y0
+        val topRow = y0.coerceIn(0, sourceHeight - 1) * sourceWidth
+        val bottomRow = (y0 + 1).coerceIn(0, sourceHeight - 1) * sourceWidth
+        val rowOffset = row * targetWidth
+        for (column in 0 until targetWidth) {
+            val x = (column + 0.5f) * scaleX - 0.5f
+            val x0 = floor(x).toInt()
+            val fx = x - x0
+            val left = x0.mod(sourceWidth)
+            val right = (x0 + 1).mod(sourceWidth)
+            val topLeft = source[topRow + left]
+            val topRight = source[topRow + right]
+            val bottomLeft = source[bottomRow + left]
+            val bottomRight = source[bottomRow + right]
+            val red = lerpChannel(topLeft, topRight, bottomLeft, bottomRight, 16, fx, fy)
+            val green = lerpChannel(topLeft, topRight, bottomLeft, bottomRight, 8, fx, fy)
+            val blue = lerpChannel(topLeft, topRight, bottomLeft, bottomRight, 0, fx, fy)
+            target[rowOffset + column] = (0xFF shl 24) or (red shl 16) or (green shl 8) or blue
+        }
+    }
+    return target
+}
+
+/**
+ * 双线性插值一个通道。
+ *
+ * @param topLeft 左上像素（ARGB）
+ * @param topRight 右上像素
+ * @param bottomLeft 左下像素
+ * @param bottomRight 右下像素
+ * @param shift 通道位移（红 16 / 绿 8 / 蓝 0）
+ * @param fx 横向权重 0–1
+ * @param fy 纵向权重 0–1
+ * @return 0–255 的通道值
+ */
+private fun lerpChannel(
+    topLeft: Int,
+    topRight: Int,
+    bottomLeft: Int,
+    bottomRight: Int,
+    shift: Int,
+    fx: Float,
+    fy: Float,
+): Int {
+    val top = ((topLeft shr shift) and 0xFF) * (1f - fx) + ((topRight shr shift) and 0xFF) * fx
+    val bottom = ((bottomLeft shr shift) and 0xFF) * (1f - fx) + ((bottomRight shr shift) and 0xFF) * fx
+    return (top * (1f - fy) + bottom * fy).toInt().coerceIn(0, 255)
 }
 
 /**

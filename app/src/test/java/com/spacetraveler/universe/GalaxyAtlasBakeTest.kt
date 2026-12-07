@@ -2,6 +2,15 @@ package com.spacetraveler.universe
 
 import com.spacetraveler.galaxy.GalaxyBake
 import com.spacetraveler.galaxy.GalaxyPlate
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_HEIGHT_PX
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_TILE_COUNT
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_WIDTH_PX
+import com.spacetraveler.universe.DEEP_SKY_TILE_PX
+import com.spacetraveler.universe.DeepSkyAtlasFile
+import com.spacetraveler.universe.DeepSkyGalaxyRecipe
+import com.spacetraveler.universe.adapter.DEEP_SKY_ATLAS_ASSET_NAME
+import com.spacetraveler.universe.deepSkyTileChroma
+import com.spacetraveler.universe.deepSkyTileIntensity
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Test

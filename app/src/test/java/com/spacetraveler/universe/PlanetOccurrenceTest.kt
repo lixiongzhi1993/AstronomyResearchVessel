@@ -1,5 +1,10 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.fnv1a64
+import com.spacetraveler.universe.PlanetKind
+import com.spacetraveler.universe.PlanetModel
+import com.spacetraveler.universe.PlanetOccurrence
+import com.spacetraveler.universe.SplitMix64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
