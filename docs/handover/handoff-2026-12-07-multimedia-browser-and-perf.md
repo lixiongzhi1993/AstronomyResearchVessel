@@ -34,10 +34,13 @@
 
 ## 3. 未完成工作（按优先级）
 
-1. **性能分析（本轮开工，进行中）**：开发人员要求
-   ① 各渲染组件每帧 ms + 组件间时序（哪些必须顺序、哪些可并行）+ 最卡顿状态（全开）的
-   CPU / GPU 利用率与多核利用；② 各组件开关宏，强耦合的捆成同一模块组合。
-   → 计划落点：`docs/perf/` 报告、`perf` 调试指令组、`docs/perf/module-switches.md`。
+1. **性能分析：第一轮测量已完成（模拟器）**，报告在
+   [`docs/perf/2026-12-07-frame-budget-and-ablation.md`](../perf/2026-12-07-frame-budget-and-ablation.md)，
+   开关表在 [`docs/perf/module-switches.md`](../perf/module-switches.md)。结论：帧体 6.8–16 ms、
+   整机 CPU 12–20%（4 核不到 1 核）、宿主 GPU 3D 18–73%；卡顿来自"帧体 + 每帧交接"超过 16.7 ms
+   （浏览器网页+视频：帧体 9.6 ms、帧间隔 25.1 ms；帧体压到 4.8 ms 后 55.8 fps）。
+   **下一步按报告 §8**：`systemCruise`（2.1–8.5 ms，最大单项）→ `telescopeView` 降频 →
+   `skyProxy` 隔帧 → 补 T3 / 沉浸 Stage 的帧统计。
 2. **真机**：网页渲染 / 视频接管 / 沉浸播放 / 触摸与指针 / 性能数字全部 `未验证`
    （需开发人员明确授权真机调试）。
 3. `blob:` 源（MSE 流媒体站）不能接管 —— 地址层硬限制，不做。
@@ -64,7 +67,9 @@
 | `docs/changes/2026-12-07-multimedia-browser.md` | 修改报告（9 条变更 + 5 条未决） |
 | `docs/bugs/BUG-0294-gecko-emulator-gles-encoder-crash.md` | 缺陷记录（含复测清单与"崩在哪个进程"判据） |
 | `docs/knowledge-base/pico-emulator/05-observed-limits.md` | 新增 **C98**，`CHANGELOG.md` 追加一行 |
-| `docs/requirements/notes-2026-12-07.md` | 需求清单（含性能分析两条待做） |
+| `docs/requirements/notes-2026-12-07.md` | 需求清单（性能分析两条已结账，指向 `docs/perf/`） |
+| `docs/perf/2026-12-07-frame-budget-and-ablation.md` | 本轮性能报告：五场景帧预算 / 执行顺序 / 消融 / 缺口 |
+| `docs/perf/module-switches.md` | 逐模块开关表 + 耦合捆绑 + 消融纪律 |
 | `docs/glossary.md` | §6.4 新增「多媒体浏览器 / 流媒体播放（标签）/ 网页视频接管 / 浮层按钮」 |
 | `docs/index/{files,modules,symbols}.md` | `browser` 包 33 文件行 + 2 条功能链路 |
 

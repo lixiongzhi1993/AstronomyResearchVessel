@@ -167,6 +167,19 @@ object ProcessResourceMonitor {
         return snapshot.describe()
     }
 
+    /**
+     * 兄弟进程读数（`perf children` 的响应正文）。
+     *
+     * 与 [describe] 的区别：`res` 是**整份**资源读数（含内存、帧统计、GPU），
+     * 这条只回答一个问题——**"这一帧的代价在本进程还是子进程"**。
+     * 浏览器的排版 / 合成在 Gecko 子进程，播放器解码在 `:media`，两者在本进程
+     * 的 `perf` 报告里都是 0 ms；没有这条读数，"开浏览器后很卡"会被误读成"我们不忙"。
+     */
+    fun describeChildren(): String {
+        val snapshot = latest ?: return "PERF-CHILD: 还在采第一个窗口（${SAMPLE_WINDOW_MS} ms），稍后再发一次"
+        return snapshot.describeChildren()
+    }
+
     /** 清空峰值与帧统计（`res reset`）：重新开一段统计，不让上一段的启动峰值污染结论。 */
     fun resetPeaks() {
         // 峰值只有采样线程能写，这里只置一个请求位；它在下一个窗口开始时清零
@@ -593,6 +606,59 @@ object ProcessResourceMonitor {
                             String.format(Locale.US, "%s(pid %d)=%.1f%%", it.name, it.pid, it.cpuPercentOfOneCore)
                         }
                 }
+            return lines.joinToString("\n")
+        }
+
+        /**
+         * 只报"谁在吃 CPU"的三行读数（`perf children`）。
+         *
+         * 口径与本进程一致：100% = 一个核跑满，所以子进程与主线程的百分比可以直接相加。
+         * 每行前缀都是 `PERF-CHILD:`，脚本按前缀抓即可。
+         */
+        fun describeChildren(): String {
+            val lines = ArrayList<String>(4)
+            lines +=
+                String.format(
+                    Locale.US,
+                    "PERF-CHILD: 本进程 单核=%.1f%% 整机=%.1f%%（%d 核）线程=%d",
+                    cpuPercentOfOneCore,
+                    cpuPercentOfAllCores,
+                    coreCount,
+                    threadCount,
+                )
+            lines +=
+                if (topThreads.isEmpty()) {
+                    "PERF-CHILD: 热线程=无（本窗口没有线程消耗节拍）"
+                } else {
+                    "PERF-CHILD: 热线程 " +
+                        topThreads.joinToString(" ") {
+                            String.format(Locale.US, "%s=%.1f%%", it.name, it.cpuPercentOfOneCore)
+                        }
+                }
+            lines +=
+                if (relatedProcesses.isEmpty()) {
+                    "PERF-CHILD: 子进程合=0.0% 无（没有 :gpu / Gecko / :media 子进程在跑）"
+                } else {
+                    String.format(
+                        Locale.US,
+                        "PERF-CHILD: 子进程合=%.1f%% ",
+                        relatedProcesses.sumOf { it.cpuPercentOfOneCore.toDouble() }.toFloat(),
+                    ) +
+                        relatedProcesses.joinToString(" ") {
+                            String.format(Locale.US, "%s(pid %d)=%.1f%%", it.name, it.pid, it.cpuPercentOfOneCore)
+                        }
+                }
+            // 给出"这些百分比加起来是多少"：它才是这一秒整机真正被这个应用占掉的比例。
+            val totalPerOneCore =
+                cpuPercentOfOneCore + relatedProcesses.sumOf { it.cpuPercentOfOneCore.toDouble() }.toFloat()
+            lines +=
+                String.format(
+                    Locale.US,
+                    "PERF-CHILD: 本应用合计=%.1f%% 单核 / 整机=%.1f%%（%d 核）",
+                    totalPerOneCore,
+                    totalPerOneCore / coreCount.coerceAtLeast(1),
+                    coreCount,
+                )
             return lines.joinToString("\n")
         }
     }

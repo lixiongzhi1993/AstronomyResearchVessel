@@ -9,8 +9,8 @@
 
 ## 统计
 
-- 文件：1494
-- 声明：15421（类/对象 2665 · 函数 8193 · 顶层常量 4563）
+- 文件：1495
+- 声明：15427（类/对象 2668 · 函数 8196 · 顶层常量 4563）
 - 模块：47
 
 ## `app`（1 文件 · 6 声明）
@@ -3936,7 +3936,7 @@
 | 29 | class | `EgressStageStyleContractTest` | egress · stage · style · contract · test · 文档一致性锁 · 地表 · 形态 · 条口径 · 审查 | 「地表 Stage 的形态 = `Mixed`」这条口径的**文档一致性锁**（审查 R16，2026-12-05）。 |
 | 34 | fun | `EgressStageStyleContractTest.read` | read · EgressStageStyleContractTest · content |  |
 
-## `debug`（53 文件 · 915 声明）
+## `debug`（54 文件 · 921 声明）
 
 ### `DebugCommand.kt`
 
@@ -4538,25 +4538,27 @@
 | 141 | fun | `ProcessResourceMonitor.start` | start · 幂等 · 启动采样 · ProcessResourceMonitor · debug | 启动采样（**幂等**）。 |
 | 154 | fun | `ProcessResourceMonitor.stop` | stop · 幂等 · 停止采样 · ProcessResourceMonitor · debug | 停止采样（**幂等**；Stage 拆掉时由组合根调用）。 |
 | 165 | fun | `ProcessResourceMonitor.describe` | describe · ProcessResourceMonitor · debug | 一行一份的读数（`res` 指令的响应正文）。 |
-| 171 | fun | `ProcessResourceMonitor.resetPeaks` | reset · peaks · 重新开一段统计 · ProcessResourceMonitor · debug | 清空峰值与帧统计（`res reset`）：重新开一段统计，不让上一段的启动峰值污染结论。 |
-| 179 | fun | `ProcessResourceMonitor.sampleLoop` | sample · loop · 采样主循环 · 读一次 · 一个窗口 · 读一次算增量 · ProcessResourceMonitor · debug | 采样主循环：读一次 → 等一个窗口 → 再读一次算增量。 |
-| 270 | fun | `ProcessResourceMonitor.readProcessTicks` | read · process · ticks · 进程累计 · 节拍 · ProcessResourceMonitor · debug | 进程累计 CPU 节拍（`/proc/self/stat` 的 `utime + stime`）。 |
-| 295 | fun | `ProcessResourceMonitor.sampleRelatedProcessCpu` | sample · related · process · cpu · 兄弟进程 · 采样同一 · 子进程 · 平台播放器 · ProcessResourceMonitor · debug | 采样同一 UID 的**兄弟进程**（`:gpu`、Gecko 子进程、平台播放器等）的 CPU 占用。 |
-| 338 | fun | `ProcessResourceMonitor.readThreadTicks` | read · thread · ticks · 节拍 · 线程名取 · ProcessResourceMonitor · debug | 每个线程的累计 CPU 节拍；线程名取 `/proc/self/task/<tid>/comm`（内核会截到 15 字… |
-| 356 | fun | `ProcessResourceMonitor.readTicks` | read · ticks · 一份 · 里取 · 单位 · 钟节拍 · ProcessResourceMonitor · debug | 从一份 `/proc/.../stat` 里取 `utime + stime`（单位：时钟节拍）。 |
-| 365 | fun | `ProcessResourceMonitor.clockTicksPerSecond` | clock · ticks · per · second · 通常 · ProcessResourceMonitor · debug | 每秒时钟节拍数（`sysconf(_SC_CLK_TCK)`，Android 上通常 100）。 |
-| 371 | fun | `ProcessResourceMonitor.topThreadCpu` | top · thread · cpu · 含采样线程自己 · 不特意排除 · ProcessResourceMonitor · debug | 按窗口内的节拍增量排出最热的几条线程（含采样线程自己，不特意排除）。 |
-| 394 | fun | `ProcessResourceMonitor.readMemory` | read · memory · 读内存 · 峰值 · ProcessResourceMonitor · debug | 读内存：PSS 明细来自 `Debug.getMemoryInfo`，RSS / 峰值 RSS / 线程数来自 `/p… |
-| 414 | fun | `ProcessResourceMonitor.memoryStatMb` | memory · stat · 一个分类统计 · 换算成 · ProcessResourceMonitor · debug | `Debug.MemoryInfo` 的一个分类统计（kB）换算成 MB；没有该字段时返回 0。 |
-| 420 | fun | `ProcessResourceMonitor.statusKilobytes` | status · kilobytes · 取一行 · 单位换算成 · ProcessResourceMonitor · debug | 从 `/proc/self/status` 取一行 kB 值（例如 `VmRSS:`），单位换算成 MB 由调用方做。 |
-| 432 | fun | `ProcessResourceMonitor.readGpuUsage` | read · gpu · usage · 读厂商 · ProcessResourceMonitor · debug | 读厂商 GPU 占用节点；都读不到时返回 `null`（由 [ResourceSnapshot.describe] 写… |
-| 455 | class | `ProcessResourceMonitor.ThreadTicks` | thread · ticks · 节拍 · ProcessResourceMonitor · debug | 单线程的累计 CPU 节拍。 |
-| 461 | class | `ProcessResourceMonitor.ThreadCpuUse` | thread · cpu · use · 窗口内某条线程 · ProcessResourceMonitor · debug | 窗口内某条线程的 CPU 占用。 |
-| 474 | class | `ProcessResourceMonitor.RelatedProcessCpu` | related · process · cpu · 同一 · 兄弟进程 · 子进程 · 播放器 · ProcessResourceMonitor · debug | 同一 UID 的兄弟进程（`:gpu` / Gecko 子进程 / 播放器）的 CPU 占用。 |
-| 481 | class | `ProcessResourceMonitor.MemoryReading` | memory · reading · 单位均 · 线程数无单位 · ProcessResourceMonitor · debug | 一个采样窗口的内存读数（单位均为 MB；线程数无单位）。 |
-| 492 | class | `ProcessResourceMonitor.GpuReading` | gpu · reading · ProcessResourceMonitor · debug | 厂商节点给出的 GPU 占用。 |
-| 511 | class | `ProcessResourceMonitor.ResourceSnapshot` | resource · snapshot · 一份完整快照 · ProcessResourceMonitor · debug | 一份完整快照。 |
-| 529 | fun | `ResourceSnapshot.describe` | describe · 多行可读读数 · 开头 · 脚本按前缀抓 · ResourceSnapshot · debug | 多行可读读数；每行都以 `RES:` 开头，便于 logcat / 脚本按前缀抓。 |
+| 178 | fun | `ProcessResourceMonitor.describeChildren` | describe · children · 兄弟进程读数 · ProcessResourceMonitor · debug | 兄弟进程读数（`perf children` 的响应正文）。 |
+| 184 | fun | `ProcessResourceMonitor.resetPeaks` | reset · peaks · 重新开一段统计 · ProcessResourceMonitor · debug | 清空峰值与帧统计（`res reset`）：重新开一段统计，不让上一段的启动峰值污染结论。 |
+| 192 | fun | `ProcessResourceMonitor.sampleLoop` | sample · loop · 采样主循环 · 读一次 · 一个窗口 · 读一次算增量 · ProcessResourceMonitor · debug | 采样主循环：读一次 → 等一个窗口 → 再读一次算增量。 |
+| 283 | fun | `ProcessResourceMonitor.readProcessTicks` | read · process · ticks · 进程累计 · 节拍 · ProcessResourceMonitor · debug | 进程累计 CPU 节拍（`/proc/self/stat` 的 `utime + stime`）。 |
+| 308 | fun | `ProcessResourceMonitor.sampleRelatedProcessCpu` | sample · related · process · cpu · 兄弟进程 · 采样同一 · 子进程 · 平台播放器 · ProcessResourceMonitor · debug | 采样同一 UID 的**兄弟进程**（`:gpu`、Gecko 子进程、平台播放器等）的 CPU 占用。 |
+| 351 | fun | `ProcessResourceMonitor.readThreadTicks` | read · thread · ticks · 节拍 · 线程名取 · ProcessResourceMonitor · debug | 每个线程的累计 CPU 节拍；线程名取 `/proc/self/task/<tid>/comm`（内核会截到 15 字… |
+| 369 | fun | `ProcessResourceMonitor.readTicks` | read · ticks · 一份 · 里取 · 单位 · 钟节拍 · ProcessResourceMonitor · debug | 从一份 `/proc/.../stat` 里取 `utime + stime`（单位：时钟节拍）。 |
+| 378 | fun | `ProcessResourceMonitor.clockTicksPerSecond` | clock · ticks · per · second · 通常 · ProcessResourceMonitor · debug | 每秒时钟节拍数（`sysconf(_SC_CLK_TCK)`，Android 上通常 100）。 |
+| 384 | fun | `ProcessResourceMonitor.topThreadCpu` | top · thread · cpu · 含采样线程自己 · 不特意排除 · ProcessResourceMonitor · debug | 按窗口内的节拍增量排出最热的几条线程（含采样线程自己，不特意排除）。 |
+| 407 | fun | `ProcessResourceMonitor.readMemory` | read · memory · 读内存 · 峰值 · ProcessResourceMonitor · debug | 读内存：PSS 明细来自 `Debug.getMemoryInfo`，RSS / 峰值 RSS / 线程数来自 `/p… |
+| 427 | fun | `ProcessResourceMonitor.memoryStatMb` | memory · stat · 一个分类统计 · 换算成 · ProcessResourceMonitor · debug | `Debug.MemoryInfo` 的一个分类统计（kB）换算成 MB；没有该字段时返回 0。 |
+| 433 | fun | `ProcessResourceMonitor.statusKilobytes` | status · kilobytes · 取一行 · 单位换算成 · ProcessResourceMonitor · debug | 从 `/proc/self/status` 取一行 kB 值（例如 `VmRSS:`），单位换算成 MB 由调用方做。 |
+| 445 | fun | `ProcessResourceMonitor.readGpuUsage` | read · gpu · usage · 读厂商 · ProcessResourceMonitor · debug | 读厂商 GPU 占用节点；都读不到时返回 `null`（由 [ResourceSnapshot.describe] 写… |
+| 468 | class | `ProcessResourceMonitor.ThreadTicks` | thread · ticks · 节拍 · ProcessResourceMonitor · debug | 单线程的累计 CPU 节拍。 |
+| 474 | class | `ProcessResourceMonitor.ThreadCpuUse` | thread · cpu · use · 窗口内某条线程 · ProcessResourceMonitor · debug | 窗口内某条线程的 CPU 占用。 |
+| 487 | class | `ProcessResourceMonitor.RelatedProcessCpu` | related · process · cpu · 同一 · 兄弟进程 · 子进程 · 播放器 · ProcessResourceMonitor · debug | 同一 UID 的兄弟进程（`:gpu` / Gecko 子进程 / 播放器）的 CPU 占用。 |
+| 494 | class | `ProcessResourceMonitor.MemoryReading` | memory · reading · 单位均 · 线程数无单位 · ProcessResourceMonitor · debug | 一个采样窗口的内存读数（单位均为 MB；线程数无单位）。 |
+| 505 | class | `ProcessResourceMonitor.GpuReading` | gpu · reading · ProcessResourceMonitor · debug | 厂商节点给出的 GPU 占用。 |
+| 524 | class | `ProcessResourceMonitor.ResourceSnapshot` | resource · snapshot · 一份完整快照 · ProcessResourceMonitor · debug | 一份完整快照。 |
+| 542 | fun | `ResourceSnapshot.describe` | describe · 多行可读读数 · 开头 · 脚本按前缀抓 · ResourceSnapshot · debug | 多行可读读数；每行都以 `RES:` 开头，便于 logcat / 脚本按前缀抓。 |
+| 618 | fun | `ResourceSnapshot.describeChildren` | describe · children · 三行读数 · ResourceSnapshot · debug | 只报"谁在吃 CPU"的三行读数（`perf children`）。 |
 
 ### `SectionMeter.kt`
 
@@ -5276,6 +5278,19 @@
 | 17 | fun | `PerfReportTest.stat` | stat · PerfReportTest · debug |  |
 | 32 | fun | `PerfReportTest.snapshot` | snapshot · PerfReportTest · debug |  |
 | 39 | fun | `PerfReportTest.lineWith` | line · with · PerfReportTest · debug |  |
+
+### `ProcessChildrenReportTest.kt`（测试）
+
+`app/src/test/java/com/spacetraveler/debug/perf/ProcessChildrenReportTest.kt`
+
+> `perf children` 的纯文本读数（`ProcessResourceMonitor.ResourceSnap…
+
+| 行 | 种类 | 名字 | 探针 | 摘要 |
+| --- | --- | --- | --- | --- |
+| 16 | class | `ProcessChildrenReportTest` | process · children · report · test · 纯文本读数 · debug | `perf children` 的纯文本读数（`ProcessResourceMonitor.ResourceSnap… |
+| 51 | fun | `ProcessChildrenReportTest.snapshot` | snapshot · ProcessChildrenReportTest · debug |  |
+| 89 | class | `ProcessChildrenReportTest.Thread` | thread · ProcessChildrenReportTest · debug | 测试内的线程读数简写（避免每处都写全限定名）。 |
+| 96 | class | `ProcessChildrenReportTest.Related` | related · ProcessChildrenReportTest · debug | 测试内的子进程读数简写。 |
 
 ### `SectionMeterTest.kt`（测试）
 

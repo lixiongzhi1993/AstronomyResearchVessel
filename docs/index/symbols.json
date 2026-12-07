@@ -2,8 +2,8 @@
   "generated_by": "tools/index/build_index.py",
   "note": "自动生成：改代码后重跑本脚本；不要手改本文件",
   "counts": {
-    "files": 1494,
-    "symbols": 15421
+    "files": 1495,
+    "symbols": 15427
   },
   "symbols": [
     {
@@ -39665,11 +39665,27 @@
     },
     {
       "kind": "fun",
+      "name": "describeChildren",
+      "owner": "ProcessResourceMonitor",
+      "module": "debug",
+      "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
+      "line": 178,
+      "summary": "兄弟进程读数（`perf children` 的响应正文）。",
+      "probes": [
+        "describe",
+        "children",
+        "兄弟进程读数",
+        "ProcessResourceMonitor",
+        "debug"
+      ]
+    },
+    {
+      "kind": "fun",
       "name": "resetPeaks",
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 171,
+      "line": 184,
       "summary": "清空峰值与帧统计（`res reset`）：重新开一段统计，不让上一段的启动峰值污染结论。",
       "probes": [
         "reset",
@@ -39685,7 +39701,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 179,
+      "line": 192,
       "summary": "采样主循环：读一次 → 等一个窗口 → 再读一次算增量。",
       "probes": [
         "sample",
@@ -39704,7 +39720,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 270,
+      "line": 283,
       "summary": "进程累计 CPU 节拍（`/proc/self/stat` 的 `utime + stime`）。",
       "probes": [
         "read",
@@ -39722,7 +39738,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 295,
+      "line": 308,
       "summary": "采样同一 UID 的**兄弟进程**（`:gpu`、Gecko 子进程、平台播放器等）的 CPU 占用。",
       "probes": [
         "sample",
@@ -39743,7 +39759,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 338,
+      "line": 351,
       "summary": "每个线程的累计 CPU 节拍；线程名取 `/proc/self/task/<tid>/comm`（内核会截到 15 字…",
       "probes": [
         "read",
@@ -39761,7 +39777,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 356,
+      "line": 369,
       "summary": "从一份 `/proc/.../stat` 里取 `utime + stime`（单位：时钟节拍）。",
       "probes": [
         "read",
@@ -39780,7 +39796,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 365,
+      "line": 378,
       "summary": "每秒时钟节拍数（`sysconf(_SC_CLK_TCK)`，Android 上通常 100）。",
       "probes": [
         "clock",
@@ -39798,7 +39814,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 371,
+      "line": 384,
       "summary": "按窗口内的节拍增量排出最热的几条线程（含采样线程自己，不特意排除）。",
       "probes": [
         "top",
@@ -39816,7 +39832,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 394,
+      "line": 407,
       "summary": "读内存：PSS 明细来自 `Debug.getMemoryInfo`，RSS / 峰值 RSS / 线程数来自 `/p…",
       "probes": [
         "read",
@@ -39833,7 +39849,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 414,
+      "line": 427,
       "summary": "`Debug.MemoryInfo` 的一个分类统计（kB）换算成 MB；没有该字段时返回 0。",
       "probes": [
         "memory",
@@ -39850,7 +39866,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 420,
+      "line": 433,
       "summary": "从 `/proc/self/status` 取一行 kB 值（例如 `VmRSS:`），单位换算成 MB 由调用方做。",
       "probes": [
         "status",
@@ -39867,7 +39883,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 432,
+      "line": 445,
       "summary": "读厂商 GPU 占用节点；都读不到时返回 `null`（由 [ResourceSnapshot.describe] 写…",
       "probes": [
         "read",
@@ -39884,7 +39900,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 455,
+      "line": 468,
       "summary": "单线程的累计 CPU 节拍。",
       "probes": [
         "thread",
@@ -39900,7 +39916,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 461,
+      "line": 474,
       "summary": "窗口内某条线程的 CPU 占用。",
       "probes": [
         "thread",
@@ -39917,7 +39933,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 474,
+      "line": 487,
       "summary": "同一 UID 的兄弟进程（`:gpu` / Gecko 子进程 / 播放器）的 CPU 占用。",
       "probes": [
         "related",
@@ -39937,7 +39953,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 481,
+      "line": 494,
       "summary": "一个采样窗口的内存读数（单位均为 MB；线程数无单位）。",
       "probes": [
         "memory",
@@ -39954,7 +39970,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 492,
+      "line": 505,
       "summary": "厂商节点给出的 GPU 占用。",
       "probes": [
         "gpu",
@@ -39969,7 +39985,7 @@
       "owner": "ProcessResourceMonitor",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 511,
+      "line": 524,
       "summary": "一份完整快照。",
       "probes": [
         "resource",
@@ -39985,13 +40001,29 @@
       "owner": "ResourceSnapshot",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
-      "line": 529,
+      "line": 542,
       "summary": "多行可读读数；每行都以 `RES:` 开头，便于 logcat / 脚本按前缀抓。",
       "probes": [
         "describe",
         "多行可读读数",
         "开头",
         "脚本按前缀抓",
+        "ResourceSnapshot",
+        "debug"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "describeChildren",
+      "owner": "ResourceSnapshot",
+      "module": "debug",
+      "path": "app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt",
+      "line": 618,
+      "summary": "只报\"谁在吃 CPU\"的三行读数（`perf children`）。",
+      "probes": [
+        "describe",
+        "children",
+        "三行读数",
         "ResourceSnapshot",
         "debug"
       ]
@@ -228073,6 +228105,65 @@
         "line",
         "with",
         "PerfReportTest",
+        "debug"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "ProcessChildrenReportTest",
+      "owner": "",
+      "module": "debug",
+      "path": "app/src/test/java/com/spacetraveler/debug/perf/ProcessChildrenReportTest.kt",
+      "line": 16,
+      "summary": "`perf children` 的纯文本读数（`ProcessResourceMonitor.ResourceSnap…",
+      "probes": [
+        "process",
+        "children",
+        "report",
+        "test",
+        "纯文本读数",
+        "debug"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "snapshot",
+      "owner": "ProcessChildrenReportTest",
+      "module": "debug",
+      "path": "app/src/test/java/com/spacetraveler/debug/perf/ProcessChildrenReportTest.kt",
+      "line": 51,
+      "summary": "",
+      "probes": [
+        "snapshot",
+        "ProcessChildrenReportTest",
+        "debug"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Thread",
+      "owner": "ProcessChildrenReportTest",
+      "module": "debug",
+      "path": "app/src/test/java/com/spacetraveler/debug/perf/ProcessChildrenReportTest.kt",
+      "line": 89,
+      "summary": "测试内的线程读数简写（避免每处都写全限定名）。",
+      "probes": [
+        "thread",
+        "ProcessChildrenReportTest",
+        "debug"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "Related",
+      "owner": "ProcessChildrenReportTest",
+      "module": "debug",
+      "path": "app/src/test/java/com/spacetraveler/debug/perf/ProcessChildrenReportTest.kt",
+      "line": 96,
+      "summary": "测试内的子进程读数简写。",
+      "probes": [
+        "related",
+        "ProcessChildrenReportTest",
         "debug"
       ]
     },

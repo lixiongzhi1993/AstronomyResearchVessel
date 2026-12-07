@@ -7170,7 +7170,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     stageReasons = FrameStage.entries.map { it.why },
                     snapshot = SectionMeter.snapshot(),
                 )
-            DebugCommand.PerfChildren -> ProcessResourceMonitor.describe()
+            DebugCommand.PerfChildren -> ProcessResourceMonitor.describeChildren()
             DebugCommand.SceneObjectsStatus -> sceneObjectsLine()
             is DebugCommand.SetSceneObjectLog ->
                 setSceneObjectLogLine(command.enabled, command.intervalSeconds)

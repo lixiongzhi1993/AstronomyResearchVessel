@@ -1711,3 +1711,4 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/debug/perf/SectionMeterTest.kt` | 分母是总帧数, 出现时均值, 窗口 p95, 样本过期, 清空 | 逐组件统计的三个口径锁：均摊/帧的分母必须是总帧数、出现时均值的分母只数它真跑过的帧、p95 只取最近 300 帧 |
 | `app/src/test/java/com/spacetraveler/debug/perf/PerfModuleTest.kt` | 模块键唯一, 切片单归属, 不可关的原因, 开关幂等, 显隐成对 | 模块表的结构锁：键不重复、一条切片只归一个模块、不可关的必须写原因、开关成对且幂等 |
 | `app/src/test/java/com/spacetraveler/debug/perf/PerfReportTest.kt` | 模块相加, 降序, 未归属单列, 占比, 已关标注, 条数上限, 帧序表 | 报告排版的纯函数锁：同一模块的切片相加成一行、未归属切片不许被吞、关掉的模块要标出来、帧序表没跑过的阶段给 `—` |
+| `app/src/test/java/com/spacetraveler/debug/perf/ProcessChildrenReportTest.kt` | 兄弟进程, 本进程合计, Gecko 子进程, :media, PERF-CHILD 前缀, 没有子进程也要说清 | `perf children` 的格式化锁：子进程逐条列出并计入合计（否则"浏览器卡"会被读成"我们不忙"）、没有子进程时明说 0 而不是省略行 |
