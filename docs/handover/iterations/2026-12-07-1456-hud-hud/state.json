@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "run_id": "2026-12-07-1456-hud-hud",
+  "goal": "天体世界 HUD 常驻与地表交互修复、启动界面改版、浏览器平面视频与底色重构、剑指滑动手势召唤 HUD 切换按钮",
+  "created_at": "2026-12-07 14:56:41",
+  "updated_at": "2026-12-07 15:09:55",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P2 天体世界 HUD 常驻并隐藏地面飞行器选项",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudInventory.surfaceLabel='' + HudInventoryTest 断言地表只含 MEDIA_BROWSER；:app:testDebugUnitTest 通过",
+      "created_at": "2026-12-07 14:56:41",
+      "updated_at": "2026-12-07 15:09:52"
+    },
+    {
+      "id": "T2",
+      "title": "P3 出舱/返舱弹窗交互 + 虚拟按钮交互属性规则",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 14:56:41",
+      "updated_at": "2026-12-07 14:56:41"
+    },
+    {
+      "id": "T3",
+      "title": "P3 启动界面改版（版权/条款/启动）+ HUD 默认开启自动跟随",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "doing",
+      "evidence": "",
+      "created_at": "2026-12-07 14:56:41",
+      "updated_at": "2026-12-07 15:09:55"
+    },
+    {
+      "id": "T4",
+      "title": "P1 修 180° 3D 视频导致场景退化回房间",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "MediaOriginBookkeeper + noteOriginStage（舱内/地表两处）；MediaOriginBookkeeperTest 5 项通过；模拟器 A/B 待 R3 之后统一取证",
+      "created_at": "2026-12-07 14:56:41",
+      "updated_at": "2026-12-07 15:09:52"
+    },
+    {
+      "id": "T5",
+      "title": "P2 修浏览器窗体内平面视频遮挡层",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 14:56:41",
+      "updated_at": "2026-12-07 14:56:41"
+    },
+    {
+      "id": "T6",
+      "title": "P2 浏览器浅色底 + 布局与交互重构",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-07 14:56:41",
+      "updated_at": "2026-12-07 14:56:41"
+    },
+    {
+      "id": "T7",
+      "title": "P3 剑指竖直滑动手势（纯逻辑）+ 召唤/收起 HUD 切换按钮",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "doing",
+      "evidence": "",
+      "created_at": "2026-12-07 14:56:41",
+      "updated_at": "2026-12-07 15:09:55"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

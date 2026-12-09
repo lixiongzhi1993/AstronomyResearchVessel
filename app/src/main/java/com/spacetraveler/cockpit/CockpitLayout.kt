@@ -1,4 +1,4 @@
-package com.spacetraveler.cockpit
+﻿package com.spacetraveler.cockpit
 
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
@@ -10,7 +10,7 @@ import com.spacetraveler.placement.CabinFootprints
  * ## 为什么三件都落在地板上
  *
  * 真实房间里没有"驾驶台"这件家具（`cockpit-systems.md` §1.1：操纵台是**可摆放的家具**）。
- * 三件进场后玩家可以抓起来重新放（见 [CockpitGrabCatalog]），所以初值只需要：
+ * 三件进场后玩家可以抓起来重新放（见 [com.spacetraveler.interaction.GrabCatalog]），所以初值只需要：
  * ① 在玩家手臂够得到的范围；② 不挡中央 45° 视野的水平视线；③ 底座贴地不悬空。
  *
  * 三件都按**底面中心 = 原点**摆（v3 资产的约定，见 `design/flight-controls-model-motion.md` §2.4），
@@ -18,7 +18,9 @@ import com.spacetraveler.placement.CabinFootprints
  *
  * ## 为什么先定仪表台
  *
- * 仪表台决定另两件的位置：推杆 / 摇杆放在它前缘的两侧，玩家双手自然落在上面。
+ * 仪表台决定另两件的位置：推杆 / 摇杆放在它**后方**（靠近玩家）的两侧，玩家双手自然落在上面。
+ * 2026-12-09 起两杆整组后移 0.30 m、仪表台留在原处，于是仪表台**单独前出**一整层
+ * （见 `CabinFootprints.DEFAULT_CONTROL_Z_M` 的推导），不再是三件挤在同一深度。
  * 改仪表台位置时只要同步改这里的三组常量，不要在 rig 里再算一遍。
  */
 object CockpitLayout {
@@ -27,17 +29,19 @@ object CockpitLayout {
     val CONSOLE_POSITION_M: DoubleVec3 = DoubleVec3(0.0, 0.0, CabinFootprints.DEFAULT_CONSOLE_Z_M.toDouble())
 
     /**
-     * 速度推杆：玩家**右**前方（`cockpit/SOURCE.md` 的布局约定）。
+     * 速度推杆：玩家**左**前方。
      *
-     * 横向位置由 `CabinFootprints.DEFAULT_CONTROL_X_M` 给：仪表台转过 −90° 后半宽按托盘跨度算，
+     * 2026-12-09（用户第 1 条）：推杆与摇杆**左右对调** —— 摇杆改到右手、推杆改到左手。
+     * 所以这里取 −X（玩家左手侧），摇杆取 +X。横向绝对值仍由
+     * `CabinFootprints.DEFAULT_CONTROL_X_M` 给：仪表台转过 −90° 后半宽按托盘跨度算，
      * 0.46 m 会压进仪表台侧面。这里只引用那个数，不在两处各写一份。
      */
     val THROTTLE_POSITION_M: DoubleVec3 =
-        DoubleVec3(CabinFootprints.DEFAULT_CONTROL_X_M.toDouble(), 0.0, CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble())
-
-    /** 飞行摇杆：玩家**左**前方（与推杆对称）。 */
-    val JOYSTICK_POSITION_M: DoubleVec3 =
         DoubleVec3(-CabinFootprints.DEFAULT_CONTROL_X_M.toDouble(), 0.0, CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble())
+
+    /** 飞行摇杆：玩家**右**前方（与推杆对称；2026-12-09 与推杆对调）。 */
+    val JOYSTICK_POSITION_M: DoubleVec3 =
+        DoubleVec3(CabinFootprints.DEFAULT_CONTROL_X_M.toDouble(), 0.0, CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble())
 
     /**
      * 仪表台绕竖直轴的朝向（弧度）。
@@ -217,7 +221,58 @@ object CockpitLayout {
     fun trayFlatQuat(): DoubleQuat =
         trayTiltQuat() *
             DoubleQuat.fromAxisAngle(DoubleVec3(1.0, 0.0, 0.0), -Math.PI / 2.0)
+
+    /**
+     * 三件套**出厂几何中心**（米，Stage；`y = 0` = 底面贴地）。
+     *
+     * 三件根位置的算术平均，与 `CockpitAssemblyRig.gearCenterM()` 的口径一致：
+     * 玩家说"这一套东西在哪"指的是三件的中心，不是任何单件的原点。
+     * 放置时以它为锚，才能让"放下的位置"与"虚影中心"是同一个点（BUG-0310 的同一条口径）。
+     */
+    val GEAR_CENTER_M: DoubleVec3 =
+        DoubleVec3(
+            (CONSOLE_POSITION_M.x + THROTTLE_POSITION_M.x + JOYSTICK_POSITION_M.x) / 3.0,
+            (CONSOLE_POSITION_M.y + THROTTLE_POSITION_M.y + JOYSTICK_POSITION_M.y) / 3.0,
+            (CONSOLE_POSITION_M.z + THROTTLE_POSITION_M.z + JOYSTICK_POSITION_M.z) / 3.0,
+        )
+
+    /**
+     * 把三件套按**出厂相对布局**摆到 [targetCenterM] 时，各件的根位置（米，Stage）。
+     *
+     * ## 为什么要有这个纯函数（BUG-0331）
+     *
+     * 用户 2026-12-09：重新放置驾驶组件后，摇杆 / 推杆 / 仪表台**继承了上一轮的比例**
+     * ——因为自锁定抓握是逐件搬的，三件的相对关系被一次次的单件拖动改掉了，
+     * 再整体"平移"只是把散开的布局搬到别处，于是"距离太远，无法顺利操作"。
+     *
+     * 重新放置 = 重新摆一套设备，不是搬一堆零件：这里显式回到出厂间距。
+     * 纯函数（只做加减）便于 JVM 用例锁住"放下后间距与出厂一致"这条不变式。
+     *
+     * @param targetCenterM 三件套目标几何中心（米，`y` 是**底面**高度）
+     * @param floorY 地板基准（米）；根位置按它抬升，与装配时同一口径
+     * @return 三件根位置（`console` / `throttle` / `joystick` 顺序固定）
+     */
+    fun gearRootsAt(targetCenterM: com.spacetraveler.math.Vec3, floorY: Float): GearRoots {
+        // 只搬底面：目标中心越低就越贴近地板，但不会把三件按到地板下
+        val centerY = maxOf(targetCenterM.y, floorY)
+        val dx = targetCenterM.x - GEAR_CENTER_M.x.toFloat()
+        // 根位置已经抬过一层地板基准，这里只补"从地板到目标底面"的差，不能再加一次 floorY
+        val dy = centerY - floorY - GEAR_CENTER_M.y.toFloat()
+        val dz = targetCenterM.z - GEAR_CENTER_M.z.toFloat()
+        return GearRoots(
+            consoleM = CONSOLE_POSITION_M.liftedBy(floorY).shiftedBy(dx, dy, dz),
+            throttleM = THROTTLE_POSITION_M.liftedBy(floorY).shiftedBy(dx, dy, dz),
+            joystickM = JOYSTICK_POSITION_M.liftedBy(floorY).shiftedBy(dx, dy, dz),
+        )
+    }
 }
+
+/** [CockpitLayout.gearRootsAt] 的结果：三件装配根的 Stage 位置（米）。 */
+data class GearRoots(
+    val consoleM: DoubleVec3,
+    val throttleM: DoubleVec3,
+    val joystickM: DoubleVec3,
+)
 
 /**
  * 把装配根的位置整体抬高 [dy] 米（Stage 坐标）。
@@ -229,3 +284,16 @@ object CockpitLayout {
  * @param dy 地板基准高度（米）；`0` = 平台地板就是 Stage `y = 0`（行为不变）
  */
 fun DoubleVec3.liftedBy(dy: Float): DoubleVec3 = if (dy == 0f) this else DoubleVec3(x, y + dy, z)
+
+/**
+ * 把装配根的位置按 Stage 三轴平移（[dx] / [dy] / [dz]，米）。
+ *
+ * 与 [liftedBy] 分开：那个只表达"地板基准"，这个表达"整套搬到别处"，
+ * 读代码时能一眼分出"为什么抬"和"为什么移"。
+ */
+fun DoubleVec3.shiftedBy(dx: Float, dy: Float, dz: Float): DoubleVec3 =
+    if (dx == 0f && dy == 0f && dz == 0f) {
+        this
+    } else {
+        DoubleVec3(x + dx, y + dy, z + dz)
+    }

@@ -224,10 +224,13 @@ THROTTLE_BRIDGE_STATION_X_M = (
     0.012, 0.024, 0.036, 0.048, 0.062, 0.086,
 )
 
-# 总行程 70 mm：直线油门台在桌面件上的量级（8–10 cm 是整台设备，不是握把行程）。
-# 上限被甲板深度锁住：槽长 0.234 m = 握把 0.150 + 行程 0.070 + 两端各 6 mm 挡块 + 各 1 mm 缝。
-# 再大就必须缩短握把，而握把一短就又变成"直杆"了 —— 这两个量是互相换的，别单方面调。
-THROTTLE_TRAVEL_M = 0.070
+# 总行程 140 mm（2026-12-09 用户定：旧 70 mm 读成"推到底还没走满底座"）。
+# **底座不改**：滑块（槽内件，沿 Z 78 mm）在 ±70 mm 处外沿到 ±109 mm，距槽端 117 mm
+# 还剩 8 mm，所以不会撞死；握把（150 mm）会探出底板 11 mm，但握把底面比甲板顶高 12 mm，
+# 从槽端挡块**上方**越过去，不会插进实体。
+# 因此本文件的行程自检改为量**滑块**（y ≤ THROTTLE_SHOE_TOP_Y_M）的净空，
+# 握把探出量单列成读数（`grip_overhang_m`），不再当失败判据。
+THROTTLE_TRAVEL_M = 0.140
 THROTTLE_HALF_TRAVEL_M = THROTTLE_TRAVEL_M * 0.5
 
 # ---------------------------------------------------------------------------
@@ -912,22 +915,41 @@ def _rotated(mesh: trimesh.Trimesh, axis, angle_deg: float, pivot) -> np.ndarray
     return (homogeneous @ matrix.T)[:, :3]
 
 
-def throttle_travel_report(carriage: trimesh.Trimesh) -> dict[str, object]:
-    """把滑架推到两端，量握把与槽端挡块的净空。
+def _throttle_shoe_vertices(carriage: trimesh.Trimesh) -> np.ndarray:
+    """滑架里**坐在槽内**的那一段（滑块）的顶点（米）。
 
-    判据用**沿 Z 的净空**：握把在极限位置的最前 / 最后点，与槽端面之间还剩多少毫米。
+    行程判据必须只看它：握把在甲板上方，140 mm 行程时它会从槽端挡块上方探出去，
+    那不是碰撞；滑块才是被槽端挡住的东西。
+    """
+    vertices = np.asarray(carriage.vertices, dtype=float)
+    return vertices[vertices[:, 1] <= THROTTLE_SHOE_TOP_Y_M + 1e-6]
+
+
+def throttle_travel_report(carriage: trimesh.Trimesh) -> dict[str, object]:
+    """把滑架推到两端，量**滑块**与槽端挡块的净空。
+
+    判据用**沿 Z 的净空**：滑块在极限位置的最前 / 最后点，与槽端面之间还剩多少毫米。
     小于 3 mm 时，真实件会"撞死"，而这里会表现为两个实体互相插进去。
     槽端面 = 甲板端头条块的内侧面，也就是行程的物理极限。
+
+    握把（甲板上方）的探出量不参与判定，只作为读数给出来：它是 140 mm 行程的必然结果，
+    用户明确要求"底座不改"。
     """
+    shoe = _throttle_shoe_vertices(carriage)
     results = {}
     worst_gap_m = float("inf")
     for label, offset_z in (("前进到端", -THROTTLE_HALF_TRAVEL_M), ("拉回到底", THROTTLE_HALF_TRAVEL_M)):
-        vertices = _translated(carriage, (0.0, 0.0, offset_z))
-        front_gap = float(np.min(vertices[:, 2])) - (-THROTTLE_SLOT_HALF_Z_M)
-        back_gap = THROTTLE_SLOT_HALF_Z_M - float(np.max(vertices[:, 2]))
+        moved = shoe + np.array([0.0, 0.0, offset_z])
+        front_gap = float(np.min(moved[:, 2])) - (-THROTTLE_SLOT_HALF_Z_M)
+        back_gap = THROTTLE_SLOT_HALF_Z_M - float(np.max(moved[:, 2]))
         gap = front_gap if offset_z < 0.0 else back_gap
-        results[label] = {"gap_m": round(gap, 5), "min_y_m": round(float(np.min(vertices[:, 1])), 5)}
+        results[label] = {"gap_m": round(gap, 5), "min_y_m": round(float(np.min(moved[:, 1])), 5)}
         worst_gap_m = min(worst_gap_m, gap)
+    carriage_vertices = np.asarray(carriage.vertices, dtype=float)
+    grip_overhang_m = (
+        float(np.max(carriage_vertices[:, 2])) + THROTTLE_HALF_TRAVEL_M - THROTTLE_PLATE_Z_M * 0.5
+    )
+    results["grip_overhang_m"] = round(grip_overhang_m, 5)
     results["worst_gap_m"] = round(worst_gap_m, 5)
     results["passes"] = worst_gap_m >= 0.003
     return results
@@ -949,7 +971,7 @@ def throttle_mark_report(carriage: trimesh.Trimesh) -> dict[str, object]:
     刻度是静止件、位置全由常量给，所以这里量的是常量之间的关系 —— 改行程 / 改挡块宽度 /
     改刻度厚度时它会立刻失败，比"看一眼预览图"可靠。
     """
-    vertices = np.asarray(carriage.vertices, dtype=float)
+    vertices = _throttle_shoe_vertices(carriage)
     mark_top_y = THROTTLE_DECK_TOP_Y_M + THROTTLE_MARK_H_M - THROTTLE_MARK_SINK_M
     front_inner = THROTTLE_OVERDRIVE_MARK_Z_M + THROTTLE_MARK_DEPTH_M * 0.5
     rear_inner = THROTTLE_DOWNSHIFT_MARK_Z_M - THROTTLE_MARK_DEPTH_M * 0.5
@@ -959,7 +981,7 @@ def throttle_mark_report(carriage: trimesh.Trimesh) -> dict[str, object]:
         ("越界端（前）", -THROTTLE_HALF_TRAVEL_M, front_inner),
         ("降档端（后）", THROTTLE_HALF_TRAVEL_M, rear_inner),
     ):
-        moved = _translated(carriage, (0.0, 0.0, offset_z))
+        moved = vertices + np.array([0.0, 0.0, offset_z])
         if offset_z < 0.0:
             # 前端：滑架最靠前的点（更负）到刻度内缘（−Z 方向更远）还剩多少
             gap = float(np.min(moved[:, 2])) - limit_z
@@ -1172,6 +1194,7 @@ def main(argv: list[str] | None = None) -> int:
         f"与槽端最紧余量 {travel['worst_gap_m'] * 1000:.1f} mm "
         f"{'[PASS]' if travel['passes'] else '[FAIL]'}"
     )
+    print(f"         握把探出底板 {travel['grip_overhang_m'] * 1000:.1f} mm（甲板上方，不参与判定）")
     for label in ("前进到端", "拉回到底"):
         print(f"         {label}：与槽端净空 {travel[label]['gap_m'] * 1000:.1f} mm")
 

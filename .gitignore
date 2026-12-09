@@ -164,3 +164,21 @@ docs/example/
 /tmp_*.py
 /tmp_*.ps1
 /tools/tripo3d/_scratch_*.py
+
+# ---------------------------------------------------------------------------
+# 2026-12-09 提交前清理：以下三类都是「看一眼就扔」的本地产物，此前漏了规则
+# ---------------------------------------------------------------------------
+# logcat 落盘用了 .txt 后缀（full-log.txt ~30 MB / full-log2.txt ~29 MB），
+# 只被 `/*.log` 漏掉；结论进 docs/bugs 或交接，文件不入库
+/full-log*.txt
+# 根目录的模拟器截图目录（与 /.tmp-shots 同类，判据 = git check-ignore -v shots/boot.png）
+/shots/
+# `docs/emulator/` 下的文本日志（grab-shell-verify*.log，单文件 ~4 MB）：
+# 截图已由 `/docs/emulator/*.png` 挡掉，日志同理
+/docs/emulator/*.log
+# 第三方资产的原始压缩包：入库的派生件在 `tools/asset/candidates/` 且带 SOURCE.md，
+# `docs/` 只放文档（2026-12-09 发现 21 MB 的 hummingbird 原始包散落在 docs/ 根）
+/docs/*.zip
+# 根目录一次性采样脚本的下划线写法（`_tmp_glb_probe.py`）：
+# `/.tmp_*.py` 只覆盖点前缀，这条补齐下划线前缀
+/_tmp_*.py

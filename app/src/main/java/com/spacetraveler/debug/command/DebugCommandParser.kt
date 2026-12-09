@@ -6,7 +6,7 @@ import com.spacetraveler.avatar.AvatarRig
 import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.drive.ThrottleTier
-import com.spacetraveler.hud.HudPointerSource
+import com.spacetraveler.hud.HoverRaySource
 import com.spacetraveler.math.smoothstep
 import com.spacetraveler.settings.AppLanguage
 import com.spacetraveler.settings.GAZE_HALF_ANGLE_MAX_DEG
@@ -16,6 +16,7 @@ import com.spacetraveler.settings.TabletTextScale
 import com.spacetraveler.surface.ElevationDemTerrainRelief
 import com.spacetraveler.surface.ProceduralTerrainRelief
 import com.spacetraveler.surface.blendWeightsOf
+import com.spacetraveler.sound.SoundCue
 import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
 import com.spacetraveler.surface.adapter.GroundDetailTextures
 import com.spacetraveler.window.activity.WindowActivityTier
@@ -105,6 +106,25 @@ object DebugCommandParser {
                             ⚠ 这里的下标与 planet / land 的「行星下标」**差 1**：
                             `body 2` = 金星，`body 3` = 地球（回执会打印天体名，看名字不要只看序号）
           panel <hide|show>        收起 / 恢复默认窗口（房间里那张 2D 首页面板，截图取证用）
+          music [info|summon|dismiss|demo|play <id前缀>|stop|instrument <piano|pipa>|visible <on|off>|rings <0..1|debug|normal>|orbits|sizes]
+          music [bodies|build <天体>|addtrack <天体> <路径>|deltrack <天体> <序号>|delrecord <天体>|rename <天体> <新名>]
+          music [select <id前缀>|deselect <id前缀>|bell <带0..9> <起点0..1>|grab <id前缀>|release <id前缀>|mode <天体>]
+          music [eye <天体|off>|hologram|pose|pick]  eye = 全息预览；pick = 打开系统选文件（「添加音乐」那一下）
+                                   天体音乐盒：唱片机 / 唱片打包 / 唱片库 / 铃铛（调试后门）
+          sound ship [音效键]      地表 Stage：从**飞船位置**播放起降空间音频（联机兜底通道；舱内走全局音效会被拒）
+                                   键：takeoffLoop / takeoffEnd / landing（其余在地表为静音，发出来会说明原因）；裸发读状态
+          sound star [系统id]      读中央天体背景音乐状态（渲染中 / 已就绪 / 正在播）；给 id 则补请求该系预生成
+          media [status|open|close]  读 / 开 / 关系统多媒体显示屏窗口（窗口里是网页或视频）
+          media bar [on|off]       显 / 隐播放控制条（窗口态与 180°/360° 沉浸态同一套状态机）
+          media click              注入一次扳机点击（模拟器不派发扳机；验"点击召唤控制条"）
+          media pinch              注入一次合成捏合（再发一次 = 松开；验"手势点击召唤控制条"）
+          media tap <0..1>         按平台点击同一条路由注入一个表面落点（条内横向位置；验"落点→按钮→动作"）
+          media source <url>       调试后门：绕过网页把视频直接交给播放页（180°，模拟器 Gecko 崩时取证用）
+          media theater [on|off]   影院模式：收起 / 恢复浏览器导航条（off = 收起，只留网页）
+          media probe [z<毫米>]    窗口里 3D 面与窗面共面探针：读层数 / 尺寸 / 偏置，`z0` 复现紫白栅格
+          spatial [status]         打一行空间输入读数（登记了哪些可点面 / 路由与认领次数）
+          spatial tap <x> <y> <z>  按平台点击同一条路由注入落点（Stage 米；验"落点→面→动作"）
+          spatial hover <x> <y> <z>  注入悬停落点（验"指向哪块面就高亮哪块"）
           tablet [status]          打一行平板状态（层级 / 页面 / 背板可见性）
           tablet <show|hide>       召唤平板到眼前 / 收到视野外（截图取证用）
           tablet <home|flight|porthole|navigation|settings|help>  模拟点平板上的应用图标 / 打开操作说明页
@@ -127,6 +147,8 @@ object DebugCommandParser {
           hud item <id>            切换 hud-4 一件物品的放出 / 收起（调试；模拟器不派发扳机）
           hud surface              地表 Stage 专用：打一行"四屏会显示什么"（面板实体还没接）
           walk <米>                舱内观察位沿视线前移（调试；0 = 回到真实头姿，验出舱圆盖弹窗用）
+          cabin hand <x> <y> <z> [偏航°] [俯仰°] [滚转°] [fist|open]  舱内调试手（模拟器取证抓握 / 跟手旋转）
+          cabin hand off           关闭调试手（回到真实手部数据）
           nav [status]             打一行导航球状态（半径 / 窗外侧 / 标定物 / 船体三轴 / 逃逸圈）
           nav radius <0.5..6>      设导航球半径（米）
           nav lines <on|off|auto>   单独开关导航球球面线条（自动 = 跟随 hud show/hide）
@@ -241,9 +263,10 @@ object DebugCommandParser {
           cockpit stick <俯仰°> <偏航°> [翻滚°]  摇杆两轴（走产品入口 setAxis）
           cockpit gear <on|off|auto>  托盘小飞船起落架强制放下 / 收起 / 自动判
           cockpit occluder <on|off>   房间网格逐像素遮挡开关（A/B：床挡星图桌）
-          cockpit grab <id>        调试抓起 throttle / joystick / console（跳过 3 s 长按）
-          cockpit aim <id|off>     调试把抓握瞄准钉在某件（模拟器假射线打不到抓握点），握拳即抓
-          cockpit move <dx> <dy> <dz>  把手挪一个增量（米，Stage 坐标），被抓件跟着走
+          cockpit grab <id>        调试抓起一个抓握部位（跳过计时；杆为即时、底座为自锁定）
+          cockpit aim <id|off>     调试把抓握瞄准钉在一个部位（模拟器无手位姿），握拳即抓
+          cockpit move <dx> <dy> <dz>  把手挪一个增量（米）；即时部位改输入，自锁定部位搬整件
+          cockpit turn <度>        把抓住的整件绕竖直轴转一个增量（度）
           cockpit release          调试松手（物体留在原地并重新锁定）
           cockpit screen [status]  中间附着屏读数（当前页 / 临时目标 / 回执 / 三页摘要）
           cockpit screen points    中间屏所有可点区域的 UV（标签 / 星球 / 开始停止按钮）
@@ -300,10 +323,16 @@ object DebugCommandParser {
             "face" -> parseFace(args)
             "panel", "window" -> parsePanel(args)
             "media", "多媒体" -> parseMedia(args)
+            "music", "音乐盒" -> parseMusicBox(args)
+            // 地表飞船起降声的空间音频（联机兜底，单机阶段只有调试能触发）
+            "sound", "音效" -> parseSound(args)
+            "spatial", "空间交互" -> parseSpatial(args)
             "tablet", "pad" -> parseTablet(args)
             "hud" -> parseHud(args)
             // 舱内观察位前移（调试）：模拟器头位挪不动，走不到出舱圆盖上
             "walk", "走动" -> parseCabinWalk(args)
+            // 舱内调试手：模拟器没有可动的手部关节，抓握旋转取证用它
+            "cabin", "舱内手" -> parseCabin(args)
             "nav" -> parseNav(args)
             "landing", "descend" -> parseLandingMode(args)
             "route", "航线" -> parseRoute(args)
@@ -329,6 +358,8 @@ object DebugCommandParser {
             "avatar", "形象" -> parseAvatar(args)
             "telescope", "望远镜" -> parseTelescope(args)
             "cockpit", "座舱操作" -> parseCockpit(args)
+            "furniture", "家具" -> parseFurniture(args)
+            "grab", "抓握" -> parseGrabArbitration(args)
             "horizon", "hzn" -> parseHorizon(args)
             "ring", "rings" -> parseRing(args)
             "textscale", "字号" -> parseTextScale(args)
@@ -539,6 +570,7 @@ object DebugCommandParser {
      * | `perf module <key> <on\|off>` | 开关一个组件（`all on` = 全开） |
      * | `perf order` | 帧内执行顺序 + 顺序依据 + 实测耗时 |
      * | `perf children` | 兄弟进程 CPU（`:gpu` / Gecko 子进程） |
+     * | `perf degrade [on\|off\|status\|reset]` | 自适应调度：开关 / 读数 / 清空压力统计 |
      *
      * 为什么无参数等价于 `report`：来查性能的人十个里有九个要的是"谁最贵"，
      * 而不是开关状态；`res` 的"无参数=status"是同一约定。
@@ -574,6 +606,7 @@ object DebugCommandParser {
                 rejectExtraArgs("perf modules", rest) ?: DebugCommandParseResult.Accepted(DebugCommand.PerfModulesList)
             }
             "module", "mod" -> parsePerfModule(rest)
+            "degrade", "degr", "adaptive", "自适应" -> parsePerfDegrade(rest)
             "order", "seq" -> {
                 rejectExtraArgs("perf order", rest) ?: DebugCommandParseResult.Accepted(DebugCommand.PerfStageOrder)
             }
@@ -583,7 +616,8 @@ object DebugCommandParser {
             }
             else -> DebugCommandParseResult.Rejected(
                 "不认识的 perf 子指令「$action」" +
-                    "（支持 on / off / reset / report [raw n] / modules / module <键> <on|off> / order / children）",
+                    "（支持 on / off / reset / report [raw n] / modules / module <键> <on|off> / " +
+                    "degrade [on|off|status] / order / children）",
             )
         }
     }
@@ -631,6 +665,33 @@ object DebugCommandParser {
 
     /** `perf report raw` 的默认条数：够看完全部主阶段，又不至于一次刷几百行。 */
     private val DEFAULT_PERF_RAW_LIMIT = 40
+
+    /**
+     * `perf degrade [on|off|status]`：自适应调度的开关与读数。
+     *
+     * 无参数等价于 `status`（与 `perf` / `log` 的既有习惯一致）。
+     * 只认三个词，且**默认动作是"读"不是"改"** —— 这条开关会改变整帧的降级行为，
+     * 误敲一个 `perf degrade` 不该悄悄把降级关掉，让后续测量拿到假的"全速"数据。
+     *
+     * @param args `degrade` 之后的参数
+     */
+    private fun parsePerfDegrade(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US) ?: return statusCommand()
+        if (args.size > 1) return DebugCommandParseResult.Rejected("perf degrade 只接 on / off / status / reset")
+        return when (action) {
+            "status", "st", "show", "读" -> statusCommand()
+            "on", "开", "enable" -> DebugCommandParseResult.Accepted(DebugCommand.SetAdaptiveScheduling(true))
+            "off", "关", "disable" -> DebugCommandParseResult.Accepted(DebugCommand.SetAdaptiveScheduling(false))
+            "reset", "清零", "清空" -> DebugCommandParseResult.Accepted(DebugCommand.ResetAdaptiveScheduling)
+            else -> DebugCommandParseResult.Rejected(
+                "perf degrade 只接受 on / off / status / reset（不带参数 = status）",
+            )
+        }
+    }
+
+    /** `perf degrade status`。 */
+    private fun statusCommand(): DebugCommandParseResult =
+        DebugCommandParseResult.Accepted(DebugCommand.AdaptiveSchedulingStatus)
 
     /**
      * `virtual` / `virtual on|off`：拨「开启虚拟天体」（调试用），无参数 = 打一行读数。
@@ -1126,6 +1187,111 @@ object DebugCommandParser {
     }
 
     /**
+     * 解析 `furniture ...`（整件搬动的家具：三维星图白桌 / 传送门门框，用户 2026-12-07 R5.6）。
+     *
+     * ## 为什么需要这条通道
+     *
+     * 3 s 自锁定要的是"手贴在家具上握拳不动 3 s"，而模拟器不派发握拳、手位姿是静态占位
+     * （KB C37），产品路径在模拟器上永远走不完计时。后门**只跳过计时与手位移**：
+     * 拖动预览走 `FurnitureGrabPort.previewOffset`、落位走 `commit`、写盘走组合根回调 ——
+     * 与真机同一条路径，所以模拟器验到的落位语义可以直接沿用。
+     *
+     * | 写法 | 含义 |
+     * | --- | --- |
+     * | `furniture` / `furniture status` | 读数：阶段 / 部位 / 进度 / 位移 / 现在哪几件可抓 |
+     * | `furniture grab <starmap|portal>` | 调试抓起（跳过 3 s 计时） |
+     * | `furniture grab off` | 松手落位（提交预览并写盘） |
+     * | `furniture move <dx> <dy> <dz>` | 把抓着的家具挪一个增量（米，Stage） |
+     * | `furniture turn <度>` | 把抓着的家具绕竖轴转一个增量（正 = 俯视逆时针） |
+     *
+     * @param args `furniture` 之后的参数
+     */
+    private fun parseFurniture(args: List<String>): DebugCommandParseResult {
+        val head = args.firstOrNull()?.lowercase(Locale.US)
+        val rest = args.drop(1)
+        return when (head) {
+            null, "status", "st", "read" ->
+                rejectExtraArgs("furniture status", rest)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.FurnitureStatus)
+            "grab", "grip", "抓" -> {
+                val raw = rest.firstOrNull()?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected(
+                        "furniture grab 需要部位名或 off：starmap / portal / off",
+                    )
+                rejectExtraArgs("furniture grab <id|off>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(
+                        DebugCommand.FurnitureGrab(if (raw == "off" || raw == "关") null else raw),
+                    )
+            }
+            "move", "m", "挪" -> {
+                val dx = rest.getOrNull(0)?.toFloatOrNull()
+                val dy = rest.getOrNull(1)?.toFloatOrNull()
+                val dz = rest.getOrNull(2)?.toFloatOrNull()
+                if (dx == null || dy == null || dz == null || !dx.isFinite() || !dy.isFinite() || !dz.isFinite()) {
+                    return DebugCommandParseResult.Rejected("furniture move 需要 <dx> <dy> <dz>（米）")
+                }
+                rejectExtraArgs("furniture move <dx> <dy> <dz>", rest.drop(3))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.FurnitureMove(dx, dy, dz))
+            }
+            "turn", "rot", "转" -> {
+                val degrees = rest.firstOrNull()?.toFloatOrNull()
+                if (degrees == null || !degrees.isFinite()) {
+                    return DebugCommandParseResult.Rejected("furniture turn 需要 <度>（例如 furniture turn 30）")
+                }
+                rejectExtraArgs("furniture turn <度>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.FurnitureTurn(degrees))
+            }
+            else -> DebugCommandParseResult.Rejected(
+                "未知的 furniture 子命令「$head」：status / grab <id|off> / move <dx> <dy> <dz> / turn <度>",
+            )
+        }
+    }
+
+    /**
+     * `grab status|reset`：抓握仲裁的影子读数（P0，只测量不改变行为）。
+     *
+     * 只读"按距离该抓谁 vs 按帧序会抓谁"的偏离统计；改归属必须走 P1 的显式开关，
+     * 不给一条"顺手把仲裁打开"的调试指令 —— 那样真机手感回归时无法归因。
+     *
+     * @param args `grab` 之后的参数
+     */
+    private fun parseGrabArbitration(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
+        if (subject == null || subject == "status" || subject == "状态" || subject == "读数") {
+            return rejectExtraArgs("grab status", args.drop(if (subject == null) 0 else 1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.GrabArbitrationStatus)
+        }
+        if (subject == "reset" || subject == "清零" || subject == "重置") {
+            return rejectExtraArgs("grab reset", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.ResetGrabArbitration)
+        }
+        if (subject == "volume" || subject == "体积" || subject == "区域") {
+            val action = args.getOrNull(1)?.lowercase(Locale.US)
+            return when (action) {
+                null, "status", "状态", "读数" ->
+                    rejectExtraArgs("grab volume status", args.drop(2))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.GrabVolumeStatus)
+
+                "on", "开", "开启", "显示" ->
+                    rejectExtraArgs("grab volume on", args.drop(2))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.SetGrabVolumeOverlay(true))
+
+                "off", "关", "关闭", "隐藏" ->
+                    rejectExtraArgs("grab volume off", args.drop(2))
+                        ?: DebugCommandParseResult.Accepted(DebugCommand.SetGrabVolumeOverlay(false))
+
+                else ->
+                    DebugCommandParseResult.Rejected(
+                        "不认识的 grab volume 子指令「$action」（支持 `on` / `off` / `status`）",
+                    )
+            }
+        }
+        return DebugCommandParseResult.Rejected(
+            "不认识的 grab 子指令「$subject」（支持 `grab status` / `grab reset` / `grab volume on|off|status`）",
+        )
+    }
+
+    /**
      * 解析 `cockpit ...`（座舱操作三件套的调试通道）。
      *
      * ## 为什么需要这条通道
@@ -1195,7 +1361,7 @@ object DebugCommandParser {
             "aim", "指" -> {
                 val id = rest.firstOrNull()?.lowercase(Locale.US)
                     ?: return DebugCommandParseResult.Rejected(
-                        "cockpit aim 需要件名或 off：throttle / joystick / console / off",
+                        "cockpit aim 需要部位名或 off：throttle.lever / joystick.lever / throttle / joystick / console / off",
                     )
                 rejectExtraArgs("cockpit aim <id|off>", rest.drop(1))
                     ?: DebugCommandParseResult.Accepted(
@@ -1206,10 +1372,18 @@ object DebugCommandParser {
                 val id =
                     rest.firstOrNull()?.lowercase(Locale.US)
                         ?: return DebugCommandParseResult.Rejected(
-                            "cockpit grab 需要件名：throttle / joystick / console",
+                            "cockpit grab 需要部位名：throttle.lever / joystick.lever / throttle / joystick / console",
                         )
                 rejectExtraArgs("cockpit grab <id>", rest.drop(1))
                     ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitGrab(id))
+            }
+            "turn", "rot", "转" -> {
+                val degrees = rest.firstOrNull()?.toFloatOrNull()
+                if (degrees == null || !degrees.isFinite()) {
+                    return DebugCommandParseResult.Rejected("cockpit turn 需要 <度>（例如 cockpit turn 30）")
+                }
+                rejectExtraArgs("cockpit turn <度>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitTurn(degrees))
             }
             "move", "m" -> {
                 val dx = rest.getOrNull(0)?.toFloatOrNull()
@@ -2240,6 +2414,47 @@ object DebugCommandParser {
      * 会让脚本一失手就把面板收走，却看不出是自己发错了。
      */
     /**
+     * `spatial ...`：空间交互探针（后门，见 [DebugCommand.SpatialProbe]）。
+     *
+     * 语法：
+     * ```
+     * spatial status
+     * spatial tap <x> <y> <z>
+     * spatial hover <x> <y> <z>
+     * ```
+     */
+    private fun parseSpatial(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US) ?: "status"
+        if (action == "status" || action == "读数") {
+            if (args.size > 1) {
+                return DebugCommandParseResult.Rejected("spatial status 不接受参数")
+            }
+            return DebugCommandParseResult.Accepted(DebugCommand.SpatialProbe("status"))
+        }
+        if (action != "tap" && action != "hover") {
+            return DebugCommandParseResult.Rejected(
+                "spatial 只接受 status / tap / hover（收到「$action」）",
+            )
+        }
+        // 三个分量必须齐全：缺一个就成了默认 0，会把落点悄悄挪到原点，
+        // 探针会一直"打在真空里"而看不出是参数没给对。
+        val coordinates = args.drop(1).map { it.toFloatOrNull() }
+        if (coordinates.size != 3 || coordinates.any { it == null || !it.isFinite() }) {
+            return DebugCommandParseResult.Rejected(
+                "spatial $action 需要 <x> <y> <z>（Stage 坐标，米，例如 spatial tap 0 1.2 -1.5）",
+            )
+        }
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.SpatialProbe(
+                action = action,
+                xM = coordinates[0]!!,
+                yM = coordinates[1]!!,
+                zM = coordinates[2]!!,
+            ),
+        )
+    }
+
+    /**
      * `media ...`：多媒体显示屏的开关与播放控制（后门，见 [DebugCommand.MediaControl]）。
      *
      * 语法：
@@ -2251,6 +2466,7 @@ object DebugCommandParser {
      * media seek <0..1>
      * media volume <0..100>
      * media projection <平面|左右|上下|180|360|0..4>
+     * media probe [z<毫米>]    窗口 3D 面与窗面共面探针（z0 = 复现栅格）
      * ```
      */
     private fun parseMedia(args: List<String>): DebugCommandParseResult {
@@ -2268,9 +2484,12 @@ object DebugCommandParser {
                 action == "volume" ||
                 action == "projection" ||
                 action == "immersive" ||
+                // `tap` 没有横向位置就没法换算落点：缺了直接拒，别让它变成空操作
+                action == "tap" ||
                 // 浏览器动作：没有地址 / 投影就没法执行，缺了直接拒，别让它变成空操作。
                 action == "nav" ||
-                action == "webplay"
+                action == "webplay" ||
+                action == "source"
         if (needsArgument && argument == null) {
             return DebugCommandParseResult.Rejected("media $action 需要一个参数（见 help）")
         }
@@ -2278,15 +2497,150 @@ object DebugCommandParser {
             action in setOf(
                 "status", "open", "close", "hide", "show",
                 "play", "pause", "toggle", "seek", "volume", "projection", "immersive",
+                // `bar`：控制条显隐。窗口态与沉浸态共用同一套状态机；
+                // 不带参数 = 显示（`off` 才收起），便于脚本快速取证"条到底画出来没有"。
+                "bar",
+                // `click`：注入一次扳机点击（模拟器不派发扳机，KB C37）。
+                // 走的是与真实扳机回调**同一对字段**，所以验的是"点击 → 召唤 / 命中"这条产品链路。
+                "click",
+                // `pinch`：注入一次合成捏合（模拟器没有真手，KB C15）。走**产品同一条**链路
+                // （采样 → 分类 → 去抖 → 上升沿），验的是"手势点击 → 召唤 / 收起"，
+                // 而不是绕过判定直接调 `barRig`。再发一次 = 松开。
+                "pinch",
+                // `tap`：按平台点击的同一条路由注入一次**表面落点**（参数是条内横向 0..1）。
+                // 用来在模拟器里验"落点 → 面 → 按钮 → 动作"，补上平台手势派发不出来的那段。
+                "tap",
+                // `source`：调试后门，绕过网页直接把 URL 交给播放页（模拟器 Gecko
+                // 加载带 <video> 的页面会崩，见 BUG-0294）。走产品同一条 `requestPlayback`。
+                "source",
+                // `theater`：影院模式（收起 / 恢复浏览器导航条）。2D 层截图抓不到（KB C20），
+                // 只能靠 `media browser` 的「导航=」读数判。
+                "theater",
                 // 浏览器：开窗后无法用 adb 点 3D 面，这几条是模拟器里唯一能验的入口。
                 // `pixels` 额外把引擎合成结果读成一组读数 —— 截图抓不到空间层（KB C20），
                 // "页面到底画出来没有"只能靠它。
                 "browser", "nav", "webplay", "pixels", "back", "hub", "home",
+                // `probe`：窗口 3D 面与窗面共面（z-fighting）探针，见 `WindowLayerDepthProbe`。
+                // `media probe` 读层数/尺寸/偏置，`media probe z0` 复现栅格做 A/B。
+                "probe",
             )
         if (!known) {
             return DebugCommandParseResult.Rejected("不认识的 media 动作「$action」（见 help）")
         }
         return DebugCommandParseResult.Accepted(DebugCommand.MediaControl(action, argument))
+    }
+
+    /**
+     * `sound ship [cue]` —— 地表 Stage 的飞船起降**空间音效**（联机兜底通道）。
+     *
+     * 只暴露一个动作 `ship`：舱内的全局音效不需要调试入口（它由 `SoundDirector` 在产品路径上触发，
+     * 且 `flightSound` 自己会打日志）。这里的目的是让"地表那条通道"能被听见、能被取证。
+     *
+     * @param args 动作词与可选音效键；省略音效键 = 只读状态行
+     */
+    private fun parseSound(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("sound 需要动作：ship [音效键] / star [系统id]")
+        if (action == "star" || action == "星" || action == "恒星") {
+            // `sound star` = 只读当前系；`sound star <id>` = 请求该系的中央天体音乐并回报状态
+            if (args.size > 2) {
+                return DebugCommandParseResult.Rejected("sound star 最多 1 个参数（行星系 id）")
+            }
+            return DebugCommandParseResult.Accepted(DebugCommand.SoundStar(args.getOrNull(1)))
+        }
+        if (action != "ship" && action != "飞船") {
+            return DebugCommandParseResult.Rejected("不认识的 sound 动作「$action」（只支持 ship / star）")
+        }
+        val cueKey = args.getOrNull(1)
+        if (args.size > 2) {
+            return DebugCommandParseResult.Rejected(
+                "sound ship 最多 2 个词，当前多了「${args.drop(2).joinToString(" ")}」",
+            )
+        }
+        // 键是 camelCase，不强制小写；但允许 `takeoffloop` 这种全小写输入
+        val cue =
+            cueKey?.let { raw ->
+                SoundCue.byKey(raw) ?: SoundCue.entries.firstOrNull { it.key.equals(raw, ignoreCase = true) }
+            }
+        if (cueKey != null && cue == null) {
+            val available = SoundCue.entries.joinToString(" / ") { it.key }
+            return DebugCommandParseResult.Rejected("不认识的音效「$cueKey」（支持 $available）")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.SoundShip(cue?.key))
+    }
+
+    /**
+     * `music <动作> [参数]` —— 天体音乐盒的调试入口。
+     *
+     * @param args 动作词与可选参数（最多两个词，与 `media` 同一约定）
+     */
+    private fun parseMusicBox(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected("music 需要动作：summon / demo / build / select / bell / info")
+        val known = setOf(
+            "summon", "dismiss", "demo", "play", "stop", "info",
+            "instrument", "visible", "rings", "orbits", "sizes",
+            "bodies", "build", "addtrack", "deltrack", "delrecord", "rename",
+            "select", "deselect", "bell", "grab", "release", "mode",
+            "eye", "hologram", "pose", "pick", "pickadd",
+            // O1 收藏入口：`nearby` 读「附近天体」，`collect` 走产品同一个收藏方法
+            "nearby", "collect",
+        )
+        if (action !in known) {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 music 动作「$action」（支持 ${known.joinToString(" / ")}）",
+            )
+        }
+        // 需要两个参数的动作（天体名 + 值）；其余最多一个参数
+        val twoArgument = setOf("addtrack", "rename", "bell")
+        val maxWords = if (action in twoArgument) 3 else 2
+        if (args.size > maxWords) {
+            return DebugCommandParseResult.Rejected(
+                "music $action 最多 $maxWords 个词，当前多了「${args.drop(maxWords).joinToString(" ")}」",
+            )
+        }
+        val argument = args.getOrNull(1)
+        val argument2 = args.getOrNull(2)
+        if ((action == "instrument" || action == "play" || action == "visible" || action == "rings" ||
+                action == "build" || action == "select" || action == "deselect" || action == "mode" ||
+                action == "grab" || action == "release" || action == "eye" || action == "pickadd") &&
+            argument == null
+        ) {
+            return DebugCommandParseResult.Rejected(
+                when (action) {
+                    "instrument" -> "music instrument 需要 piano / pipa"
+                    "visible" -> "music visible 需要 on / off"
+                    "rings" -> "music rings 需要 0..1 的不透明度（调试加亮用）"
+                    "build" -> "music build 需要天体名"
+                    "eye" -> "music eye 需要天体名（或 off 收起全息）"
+                    "pickadd" -> "music pickadd 需要天体名（把本机音乐第一首加进它的草稿）"
+                    "select", "deselect" -> "music $action 需要唱片 id 前缀"
+                    "mode" -> "music mode 需要天体名"
+                    "grab", "release" -> "music $action 需要唱片 id 前缀"
+                    else -> "music play 需要唱片 id 前缀"
+                },
+            )
+        }
+        if (action in twoArgument && argument2 == null) {
+            return DebugCommandParseResult.Rejected(
+                when (action) {
+                    "addtrack" -> "music addtrack 需要「天体名 路径」"
+                    "rename" -> "music rename 需要「天体名 新名字」"
+                    else -> "music bell 需要「纬度带序号 起点比例」"
+                },
+            )
+        }
+        // 无参动作若带了参数，报出来而不是悄悄忽略（"发了指令什么都没变"最难查）
+        val noArgument = setOf(
+            "summon", "dismiss", "demo", "stop", "info", "orbits", "sizes", "bodies", "hologram", "pose",
+            "pick",
+            // O1 收藏入口：两条都不带参数（「附近天体」由宿主按飞行状态喂）
+            "nearby", "collect",
+        )
+        if (action in noArgument && argument != null) {
+            return DebugCommandParseResult.Rejected("music $action 不接受参数（当前「$argument」）")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.MusicBox(action, argument, argument2))
     }
 
     private fun parsePanel(args: List<String>): DebugCommandParseResult {
@@ -2337,7 +2691,7 @@ object DebugCommandParser {
                 rejectExtraArgs("tablet stop", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.TabletStop)
             }
-            "home", "flight", "porthole", "navigation", "nav", "settings", "help" -> {
+            "home", "flight", "porthole", "navigation", "nav", "settings", "help", "music", "musicbox" -> {
                 rejectExtraArgs("tablet $sub", rest)
                     ?: DebugCommandParseResult.Accepted(
                         DebugCommand.OpenTabletApp(
@@ -2347,6 +2701,7 @@ object DebugCommandParser {
                                 "porthole" -> TabletAppTarget.PORTHOLE
                                 "navigation", "nav" -> TabletAppTarget.NAVIGATION
                                 "help" -> TabletAppTarget.HELP
+                                "music", "musicbox" -> TabletAppTarget.MUSICBOX
                                 else -> TabletAppTarget.SETTINGS
                             },
                         ),
@@ -2438,14 +2793,14 @@ object DebugCommandParser {
                 }
                 val source =
                     when (name) {
-                        "auto" -> HudPointerSource.AUTO
-                        "gaze", "head", "eye" -> HudPointerSource.GAZE
-                        "controller", "ctrl", "hand" -> HudPointerSource.CONTROLLER
+                        "auto" -> HoverRaySource.PLATFORM_DEFAULT
+                        "gaze", "head", "eye" -> HoverRaySource.GAZE
+                        "controller", "ctrl", "hand" -> HoverRaySource.CONTROLLER
                         else -> return DebugCommandParseResult.Rejected(
                             "不认识的指向来源「$name」（支持 auto / gaze / controller）",
                         )
                     }
-                DebugCommandParseResult.Accepted(DebugCommand.SetHudPointerSource(source))
+                DebugCommandParseResult.Accepted(DebugCommand.SetHoverRaySource(source))
             }
             "ray", "inject" -> parseHudRay(rest)
             "click", "trigger", "扳机" -> {
@@ -2484,8 +2839,7 @@ object DebugCommandParser {
      *
      * @param rest `place` 之后的参数
      */
-    private fun parseHudPlacement(rest: List<String>): DebugCommandParseResult {
-        val action = rest.getOrNull(0)?.lowercase(Locale.US)
+    private fun parseHudPlacement(rest: List<String>): DebugCommandParseResult {        val action = rest.getOrNull(0)?.lowercase(Locale.US)
             ?: return DebugCommandParseResult.Accepted(DebugCommand.HudPlacementStatus)
         val tail = rest.drop(1)
         return when (action) {
@@ -3948,6 +4302,11 @@ object DebugCommandParser {
             return rejectExtraArgs("avatar gesture status", args.drop(if (subject == null) 0 else 1))
                 ?: DebugCommandParseResult.Accepted(DebugCommand.AvatarGestureStatus)
         }
+        // 计数表是累计值；做"这一轮做了 N 次手势、成功几次"的实测前要能清零。
+        if (subject == "reset" || subject == "清零" || subject == "重置") {
+            return rejectExtraArgs("avatar gesture reset", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.ResetAvatarGestureStats)
+        }
         val gesture =
             when (subject) {
                 "fist", "clench", "握拳" -> HandGesture.FIST
@@ -3957,7 +4316,7 @@ object DebugCommandParser {
                 "palm", "open", "张掌", "手掌" -> HandGesture.OPEN_PALM
                 "off", "none", "关", "关闭" -> null
                 else -> return DebugCommandParseResult.Rejected(
-                    "不认识的 avatar gesture「$subject」（支持 status / fist / gun / confirm / pinch / palm / off）",
+                    "不认识的 avatar gesture「$subject」（支持 status / reset / fist / gun / confirm / pinch / palm / off）",
                 )
             }
         return rejectExtraArgs("avatar gesture", args.drop(1))
@@ -5058,8 +5417,89 @@ object DebugCommandParser {
     }
 
     /**
-     * `hud ray <方位°> <仰角°>` / `hud ray off`：注入一条假的手柄射线（**调试用**）。
+     * `cabin hand ...`：舱内**调试手**（只在舱内 Stage 生效，模拟器取证用）。
      *
+     * 语法：
+     * - `cabin hand <x> <y> <z> [偏航°] [俯仰°] [滚转°] [fist|open]`
+     * - `cabin hand off`
+     *
+     * 三个位置参数是**米**（Stage 坐标），三个角度是**度**。省略角度 = 0；
+     * 省略手势 = 握拳（模拟器上最常见的取证目标就是"握拳抓住"）。
+     *
+     * 为什么要有：模拟器不派发手部关节（KB C37），而"抓住之后跟手腕转"
+     * 需要一只位置与腕姿态都可控的手；它只替换输入，去抖 / 分类 / 抓握状态机仍走产品路径。
+     *
+     * @param args `hand` 之后的参数
+     */
+    private fun parseCabin(args: List<String>): DebugCommandParseResult {
+        val sub = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected(
+                "cabin 需要子指令：hand <x> <y> <z> [偏航] [俯仰] [滚转] [fist|open] / hand off",
+            )
+        if (sub != "hand" && sub != "手") {
+            return DebugCommandParseResult.Rejected("不认识的 cabin 子指令「$sub」（支持 hand ...）")
+        }
+        val rest = args.drop(1)
+        if (rest.isEmpty()) {
+            return DebugCommandParseResult.Rejected(
+                "cabin hand 需要掌心位置（米），例如 `cabin hand 0.4 1.1 -0.6 30 0 0 fist`；" +
+                    "或 `cabin hand off` 关闭",
+            )
+        }
+        val first = rest[0].lowercase(Locale.US)
+        if (first == "off" || first == "clear" || first == "none") {
+            if (rest.size > 1) return DebugCommandParseResult.Rejected("cabin hand off 不接受参数")
+            return DebugCommandParseResult.Accepted(DebugCommand.ClearCabinHandProbe)
+        }
+        if (rest.size < 3) {
+            return DebugCommandParseResult.Rejected("cabin hand 需要三个坐标（米）：x y z")
+        }
+        val x = rest[0].toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected("cabin hand 的 x 必须是数字（当前「${rest[0]}」）")
+        val y = rest[1].toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected("cabin hand 的 y 必须是数字（当前「${rest[1]}」）")
+        val z = rest[2].toFloatOrNull()
+            ?: return DebugCommandParseResult.Rejected("cabin hand 的 z 必须是数字（当前「${rest[2]}」）")
+        // 手势词允许出现在角度之后；把它先摘出来，剩下的按角度解析
+        val gestureWord = rest.drop(3).firstOrNull { it.lowercase(Locale.US) in HAND_PROBE_GESTURES }
+        val angleWords = rest.drop(3).filter { it != gestureWord }
+        if (angleWords.size > 3) {
+            return DebugCommandParseResult.Rejected("cabin hand 最多三个角度（偏航 / 俯仰 / 滚转）")
+        }
+        val degrees =
+            angleWords.map { word ->
+                word.toFloatOrNull()
+                    ?: return DebugCommandParseResult.Rejected("cabin hand 的角度必须是数字（当前「$word」）")
+            }
+        val values = listOf(x, y, z) + degrees
+        if (values.any { !it.isFinite() }) {
+            return DebugCommandParseResult.Rejected("cabin hand 的位置与角度都必须是有限数")
+        }
+        val fist =
+            when (gestureWord?.lowercase(Locale.US)) {
+                null -> true
+                "fist", "握拳" -> true
+                else -> false
+            }
+        // 捏合是第三种手形：它既不是握拳也不是张开，必须单列一个标志，
+        // 否则"捏起铃铛"在模拟器上永远造不出来（分类器只会看到 FIST / OPEN_PALM）。
+        val pinch = gestureWord?.lowercase(Locale.US)?.let { it == "pinch" || it == "捏合" || it == "捏" } == true
+        return DebugCommandParseResult.Accepted(
+            DebugCommand.SetCabinHandProbe(
+                xM = x,
+                yM = y,
+                zM = z,
+                yawDegrees = degrees.getOrElse(0) { 0f },
+                pitchDegrees = degrees.getOrElse(1) { 0f },
+                rollDegrees = degrees.getOrElse(2) { 0f },
+                fist = fist,
+                pinch = pinch,
+            ),
+        )
+    }
+
+    /**
+     * `hud ray <方位°> <仰角°>` / `hud ray off`：注入一条假的手柄射线（**调试用**）。
      * 只在模拟器上有意义（真机的手柄本来就能动，KB C37）：它验的是"指向 → 命中 → 展开 / 锁定"
      * 这条链路的**后半段**，把"模拟器手柄位姿是死的"这个平台限制挡在输入层之外。
      *
@@ -5215,6 +5655,10 @@ object DebugCommandParser {
      * 从"站在门前"走到"越过门平面并继续半步"，一轮就能覆盖跨越点。
      */
     private const val DOOR_WALK_DEFAULT_DISTANCE_M = 1.2f
+
+    /** `cabin hand ...` 末尾允许出现的手势词（小写比较）：其余位置参数按角度解析。 */
+    private val HAND_PROBE_GESTURES: Set<String> =
+        setOf("fist", "open", "pinch", "握拳", "张开", "捏合", "捏")
 
     /**
      * `porthole move` 单次位移上限（米）。

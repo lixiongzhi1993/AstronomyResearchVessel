@@ -1,9 +1,9 @@
-﻿# 当前选定的三个 3D 资产（地表飞行器 / 传送门门框 / 天文望远镜）
+﻿# 3D 资产索引（地表飞行器 / 传送门门框 / 天文望远镜 / 水晶钟）
 
 本文件只解决一件事：**要知道文件在哪、加载哪个、朝向和尺度是多少时看这里**。
 每个资产的完整来历（提示词、额度、取舍、已知缺陷）在同目录 `SOURCE.md`，本文件不复述。
 
-> 不在这三件之内的资产（飞行摇杆 / 中央仪表台 / 速度推杆 / 托盘线框）以
+> 不在这几件之内的资产（飞行摇杆 / 中央仪表台 / 速度推杆 / 托盘线框）以
 > [`cockpit/SOURCE.md`](cockpit/SOURCE.md) 为准：推杆与摇杆已换成为程序化 v3（真实米、底面中心、
 > 带节点关节），**不要再套** [`docs/plans/2026-11-30-pending-model-deployment.md`](../../../../docs/plans/2026-11-30-pending-model-deployment.md)
 > 里 Tripo 版的导入缩放。
@@ -96,6 +96,28 @@
 
 **装完自检三条**（不接 SDK 也能做）：镜筒前端朝 −Z；屏面法线 `(−0.191, +0.391, +0.900)`；
 腕球心在 `(0.2976, 1.119, 0.2201)`、屏底面中心在 `(0.3024, 1.174, 0.1971)`。
+
+## 水晶套装：校铃（`props/bell`）
+
+与钢琴 / 琵琶同一套水晶光学参数（`transmission 0.68` / `ior 1.55` / 体积吸收 / 清漆 / 轻微薄膜干涉），
+参数与坑见 [`docs/changes/2026-12-06-crystal-refraction-instruments.md`](../../../../docs/changes/2026-12-06-crystal-refraction-instruments.md)。
+
+> 选型记录：最初误取了 3DAssets.dev 的「Chapel Bell」，用户 2026-12-08 指正为
+> 带黑色高柄的黄铜校铃（Mint「Brass School Hand Bell」），已替换并删掉旧文件。
+
+| 项 | 值 |
+| --- | --- |
+| 工程内路径（加载这个） | `app/src/main/assets/props/bell/handbell_crystal_v1.glb` |
+| 文件大小 / sha256 前 16 位 | 109,792 B（107.2 KB） / `b63e886ef962c812` |
+| 三角面 / 网格 / 材质 / 贴图 | **6,000** / 1 / 1 / **0**（原 19,140 面，减面到预算 8,000 的 75%） |
+| 包围盒（宽 × 高 × 深） | **0.122 × 0.200 × 0.122 m**（真实校铃尺度：高 20 cm、铃口 12 cm） |
+| 朝向 | +Y 向上，底面 `y = 0`，X/Z 居中；原点在铃口中心 |
+| 扩展 | 五个 Khronos 材质扩展；**`extensionsRequired` 为空**（可被不认扩展的加载器安全降级） |
+| 来源 | Mint「Brass School Hand Bell」CC0 1.0，**AI 生成**（Mint Modeler）→ 焊平 / 减面后水晶化 |
+| 详细说明 / 许可原文 | [`props/bell/SOURCE.md`](props/bell/SOURCE.md) |
+| 接线状态 | **尚未接线**：没有任何 Kotlin 代码加载它 |
+
+加载：`?path=app/src/main/assets/props/bell/handbell_crystal_v1.glb`（查看器会自动打开折射检验室）。
 
 ## 模型查看器里查看（不接线也能看）
 ```powershell

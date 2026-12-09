@@ -52,7 +52,7 @@ object CockpitSupportSurface {
     /**
      * 三件套的固定足迹：包围仪表台 / 推杆 / 摇杆三个装配根（各留半尺寸余量）。
      *
-     * 数值来自 `CockpitLayout`：仪表台 `z = −0.98`、推杆/摇杆 `x = ±0.46, z = −0.84`；
+     * 数值来自 `CockpitLayout`：仪表台 `z = −0.98`、推杆/摇杆 `x = ±0.60, z = −0.54`（2026-12-09 后移 0.30 m）；
      * 仪表台外观半尺寸约 0.50×0.40 m，推杆/摇杆半尺寸约 0.16×0.14 m。
      */
     fun footprintM(): Footprint =
@@ -60,7 +60,7 @@ object CockpitSupportSurface {
             minXM = -0.78f,
             maxXM = 0.78f,
             minZM = -1.28f,
-            maxZM = -0.54f,
+            maxZM = -0.40f,
         )
 
     /**

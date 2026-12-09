@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "run_id": "2026-12-08-0630-2026-12-08-bug-0307",
+  "goal": "模拟器开发班次：完成 2026-12-08 交接的交互源收敛 / BUG-0307 锁 / 抓握几何 / 双手规则 / 沉浸星图节拍（模拟器档位，基础测试通过）",
+  "created_at": "2026-12-08 06:30:15",
+  "updated_at": "2026-12-08 06:59:46",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "交互源白名单与自算射线降级为只喂悬停（InputSourceSwitch + kind 过滤 + JVM 用例）|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "interaction/InputSourceSwitch.kt + SpatialClickRouter 源过滤 + HoverRaySource 改名与眼追优先顺位；:app:testDebugUnitTest --tests com.spacetraveler.interaction.* 全绿（模拟器已验证=JVM）",
+      "created_at": "2026-12-08 06:30:15",
+      "updated_at": "2026-12-08 06:36:50"
+    },
+    {
+      "id": "T2",
+      "title": "BUG-0307 两条纯函数锁：eyeRayUsable 零值拒用 + tapLandingResolve 落点解析|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "tablet/EyeRaySource.kt eyeRayUsable 零值拒用 + 每 N 帧读数；interaction/TapLanding.kt tapLandingResolve/panelUvOf；EyeRayUsableTest + TapLandingTest 全绿",
+      "created_at": "2026-12-08 06:30:15",
+      "updated_at": "2026-12-08 06:36:50"
+    },
+    {
+      "id": "T3",
+      "title": "hud-4 行拆实体几何（H8 前半：行矩形纯函数 + 命中归属）|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "hud/HudRowEntities.kt 行实体命名/解析纯函数；HudInventoryLayout.cellAt + HudPage.hitAt 支持 targetEntityRow 优先；SpatialClick.targetEntityName 由平台 SpatialTapValue.targetEntity 带出，经 SpatialSurface.consume(click) 默认重载进入 HudDeckSurface.PendingTap.targetRow；两处 hud4 点击消费者传入；HudRowAttributionTest 7 例全绿（模拟器已验证=JVM）。剩余：真正建 8 个行实体并挂碰撞体 + 真机 A/B 属真机班次",
+      "created_at": "2026-12-08 06:30:15",
+      "updated_at": "2026-12-08 06:46:13"
+    },
+    {
+      "id": "T4",
+      "title": "抓握凸体近似与平板去正面距离场（GrabCatalog + grabShellHit + JVM 用例）|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "interaction/GrabShell.kt 凸体近似（Sphere/Box，gapM + touches=手半径+物体侧外扩1cm）；FurnitureGrabPort.shell 默认球、CabinFurnitureGrab 改按壳距离判命中；PortalFrameGrab 改 1.70x2.20x0.30 盒（按门偏航），StarMapTableGrab 改 0.68x0.10x0.68 薄盒；平板 TabletGrab.surfaceGapM 已是双侧盒体距离场（BUG-0304 已修，本轮无需再动）；GrabShellTest 7 例全绿",
+      "created_at": "2026-12-08 06:30:15",
+      "updated_at": "2026-12-08 06:49:38"
+    },
+    {
+      "id": "T5",
+      "title": "双手规则与当前控制手读数（单手一件 / 双手接管 / 星图共同手势）|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "CabinFistKeys 每侧去抖+resolveHandController 仲裁（rightFist/leftFist/controllerSide/controllerHandoff/grabKey）；PortholeEditorHost 四处抓握改用 grabHand(controllerSide)+grabKey，换手当帧松手；HandOwnershipTest 8 例全绿",
+      "created_at": "2026-12-08 06:30:15",
+      "updated_at": "2026-12-08 06:41:52"
+    },
+    {
+      "id": "T6",
+      "title": "沉浸星图帧节拍拆分（指向每帧 / 重投影按节拍）|P2",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "starmap/immersive/ImmersiveSceneCache.kt 纯缓存类（节拍到点才重投影/节拍外复用/首帧节拍外不写/清空不复用）；ImmersiveStarMapHost.frame 改用缓存 + 指向层每帧叠加；ImmersiveSceneCacheTest 5 例全绿",
+      "created_at": "2026-12-08 06:30:15",
+      "updated_at": "2026-12-08 06:47:10"
+    },
+    {
+      "id": "T7",
+      "title": "索引结账 + 最终报告|P2",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "索引 --check 通过；JVM 6110 用例全绿；APK 装到 emulator-5554 并启动（Stage 打开、HUD 四屏展开、CABIN-HAND 读数正常）",
+      "created_at": "2026-12-08 06:30:15",
+      "updated_at": "2026-12-08 06:59:46"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

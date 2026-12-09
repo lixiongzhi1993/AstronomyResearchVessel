@@ -3,12 +3,12 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-21 |
-| 最后更新 | 2026-11-21 |
-| 状态 | **已修（2026-11-21，模拟器已验证；真机未验证）** |
-| 复现次数 | 1（用户看录像提出） |
+| 最后更新 | 2026-12-08（**第二次复现**，见 [BUG-0301](BUG-0301-hud-hide-also-hides-nav-sphere-lines.md)） |
+| 状态 | **已修（2026-11-21）· 第二次复现已修（2026-12-08）**；真机复验仍未做 |
+| 复现次数 | **2**（1 = 2026-11-21 录像；2 = 2026-12-08 真机剑指收起四屏） |
 | 影响模块 | `navsphere`（`NavSphereRenderState` · `NavSphereLayerVisibility` · `navSphereLinesVisible`）· `debug`（`SetNavLinesVisible` / 解析器）· `tablet`（`PortholeEditorHost` 门控）· `tools/emulator/record.py`（取证流水线） |
-| 回归锁 | `NavSphereLinesVisibilityTest`（4 例：强制开 / 强制关 / auto 跟随 HUD / 读数文本口径） |
-| 相关文档 | [nav-sphere.md](../design/nav-sphere.md) §10 · [BUG-0025](BUG-0025-nav-anchor-hidden-by-hud-hide.md)（`hud hide` 与锚点模型解耦）· [BUG-0047](BUG-0047-nav-sphere-target-marker-flicker.md)（球面线条单一路径） |
+| 回归锁 | `NavSphereLinesVisibilityTest`（5 例，2026-12-08 改口径：**锁默认值** `override = null` 必须常显；另锁整组同进同退 / 读数文本口径） |
+| 相关文档 | **[BUG-0301](BUG-0301-hud-hide-also-hides-nav-sphere-lines.md)（第二次复现，入口是剑指手势）** · [nav-sphere.md](../design/nav-sphere.md) §10 · [BUG-0025](BUG-0025-nav-anchor-hidden-by-hud-hide.md)（`hud hide` 与锚点模型解耦）· [BUG-0047](BUG-0047-nav-sphere-target-marker-flicker.md)（球面线条单一路径） |
 
 ## 1. 现象（关键词优先，写用户原话）
 
@@ -128,11 +128,18 @@ python tools/emulator/shot.py --diff .tmp-shots/nav-hidden.png .tmp-shots/nav-sh
 
 **如果只能留一句**：录不到导航球，先查录制参数，不要先怀疑渲染。
 
+**2026-12-08 补记（第二次复现时踩的坑）**：上面第 2 条只说"要用独立指令表达"，
+但当时的修复把 `navSphereLinesVisible` 写成 `override ?: !hudPanelHidden` ——
+**默认值仍是"跟随四屏"**，于是任何新的"收起四屏"入口（剑指手势）立刻把坑踩回去。
+补一句：**修完要锁默认值（`override = null`），不要只锁"显式开能不能救"。**
+详见 [BUG-0301](BUG-0301-hud-hide-also-hides-nav-sphere-lines.md)。
+
 ## 8. 复现历史
 
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-11-21 | 模拟器 | `record.py` 默认参数录制整段飞行 | —（首次） | — |
+| 2 | 2026-12-08 | 真机 | 剑指上滑收起四屏（产品路径） | **`override ?: !hudPanelHidden` 的默认值没改**，锁只验了 `override = true` 能救；产品路径传 `null`，于是 `hudPanelHidden = true` 直接收掉整组装饰层 | 入口从取证脚本换成产品手势；用户语义收窄为"HUD 仅那 4 块屏"。详见 [BUG-0301](BUG-0301-hud-hide-also-hides-nav-sphere-lines.md) |
 
 ## 9. 未决 / 边界
 

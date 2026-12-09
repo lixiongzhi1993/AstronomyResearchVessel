@@ -34,6 +34,7 @@ import com.spacetraveler.debug.command.describe
 import com.spacetraveler.debug.probe.scene.SceneObjectInventory
 import com.spacetraveler.debug.probe.scene.SceneObjectProbe
 import com.spacetraveler.debug.probe.scene.SceneObjectSnapshot
+import com.spacetraveler.SURFACE_STAGE_ID
 import com.spacetraveler.egress.EgressHandoverLatch
 import com.spacetraveler.egress.EgressPrompt
 import com.spacetraveler.egress.EgressPromptButton
@@ -46,15 +47,29 @@ import com.spacetraveler.hud.HudPointer
 import com.spacetraveler.hud.HudSurfaceContext
 import com.spacetraveler.hud.HudViewerPose
 import com.spacetraveler.hud.adapter.ControllerRaySource
+import com.spacetraveler.hud.adapter.HudDeckRig
+import com.spacetraveler.interaction.SpatialClick
+import com.spacetraveler.interaction.adapter.SpatialInputHub
+import com.spacetraveler.interaction.adapter.spatialHoverInput
+import com.spacetraveler.interaction.adapter.spatialTapInput
 import com.spacetraveler.hud.hudSurfacePagesOf
 import com.spacetraveler.locomotion.Holoport
 import com.spacetraveler.math.HorizontalPoint
 import com.spacetraveler.math.Vec3
 import kotlin.math.cos
 import kotlin.math.sin
+import com.spacetraveler.media.MediaDebugPort
+import com.spacetraveler.media.MediaPanelSpec
+import com.spacetraveler.media.adapter.MediaStageTransition
 import com.spacetraveler.navigation.SurfaceGeo
 import com.spacetraveler.porthole.PortholeSpace
 import com.spacetraveler.surface.cloud.CloudStatusText
+import com.spacetraveler.sound.AudioListeningStage
+import com.spacetraveler.sound.ShipCueChannel
+import com.spacetraveler.sound.ShipCueRoute
+import com.spacetraveler.sound.SoundCue
+import com.spacetraveler.sound.adapter.ShipSpatialCues
+import com.spacetraveler.tablet.EyeRaySource
 import com.spacetraveler.tablet.HeadPose
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.universe.DeepSkyCatalog
@@ -64,6 +79,7 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.adapter.createStarMapTexture
+import com.spacetraveler.window.probe.WindowLayerDepthProbe
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -155,6 +171,25 @@ private fun SurfaceWorldStage(
                 EgressStageTransition.requestCabin(navigator, reason = reason)
             }
         }
+        // hud-4「多媒体浏览器」与 `media open` 共用这条出口：地表没有平板实体，
+        // 视频要能播就必须能直接开系统多媒体显示屏窗口（同 id + tag = 复用 / 提到前台）。
+        scene.onOpenMediaBrowser = {
+            if (navigator == null) {
+                "多媒体浏览器：没有导航句柄，打不开窗口"
+            } else {
+                // 记账：沉浸播放结束后要回到**地表**，而不是舱内（2026-12-07 需求第 4 条）
+                MediaStageTransition.noteOriginStage(SURFACE_STAGE_ID)
+                runCatching {
+                    navigator.openWindowContainer(
+                        MediaPanelSpec.WINDOW_ID,
+                        MediaPanelSpec.WINDOW_TAG,
+                    )
+                }.fold(
+                    onSuccess = { "多媒体浏览器：已请求打开（${MediaPanelSpec.WINDOW_ID}）" },
+                    onFailure = { "多媒体浏览器：打开失败 -> ${it.message}" },
+                )
+            }
+        }
     }
 
     DisposableEffect(scene) {
@@ -162,7 +197,18 @@ private fun SurfaceWorldStage(
     }
 
     SpatialView(
-        Modifier.fillMaxSize(),
+        Modifier.fillMaxSize()
+            // 平台空间输入（标准链路，见 docs/design/interaction-standard.md）：
+            // 悬停给高亮，点击给动作。两者必须是两个 `pointerInput` 块（KB 06 §4.2）。
+            // 模拟器不给可用落点时这两条什么都不派发，手柄射线路径照常。
+            .spatialHoverInput(
+                context,
+                { x, y, z -> scene.spacePointOf(x, y, z) },
+            ) { point, _, _ -> scene.hoverAt(point) }
+            .spatialTapInput(
+                context,
+                { x, y, z -> scene.spacePointOf(x, y, z) },
+            ) { click -> scene.tapAt(click) },
         // 两个 lambda 都调 attach：`content` 每次重组都会重跑，`initial` 只跑一次；
         // 两者先后顺序不保证，attach 必须幂等（与 `UniverseStage` 同一条纪律）。
         { content, _ -> scene.attach(content) },
@@ -207,6 +253,14 @@ private class SurfaceWorldScene(
     /** 头部追踪适配层：地表 Stage 没有 `PortholeEditorHost`，眼位只能自己取。 */
     private val hmd = HmdPoseSource()
 
+    /**
+     * 眼球注视射线：地表弹窗与 HUD 的"看着就指"用它，没数据时退回 [hmd] 的头朝向。
+     *
+     * 构造时传 Activity 上下文，只为一次性申请 `EYE_TRACKING`（见 `tablet/EyeRaySource`）；
+     * 拿不到数据不影响任何画面状态，只是退回"头往哪看 = 指向哪"。
+     */
+    private val eyeRay = EyeRaySource(context)
+
     /** 调试指令队列：本 Stage 自己的；谁消费由 [DebugCommandChannel] 裁定。 */
     private val debugInbox = DebugCommandInbox()
 
@@ -228,6 +282,61 @@ private class SurfaceWorldScene(
 
     /** 地表"是否返回驾驶舱？"弹窗（头随 HUD，与舱内出舱弹窗同一套状态机）。 */
     private var egressPromptRig: EgressPromptRig? = null
+
+    /**
+     * 地表四屏 HUD（随头跟随；摆位 / 开合 / 命中复用舱内那批纯函数）。
+     *
+     * 2026-12-07 之前这里**只有内容装配**（`hudSurfacePagesOf`）没有实体，
+     * 所以出舱后 HUD 整层不见。现在由 [hudDeck] 挂在同一个 content 上。
+     */
+    private var hudDeck: HudDeckRig? = null
+
+    /**
+     * 平台空间点击的优先级路由器（本 Stage 自有；舱内那份在 `PortholeEditorHost`）。
+     *
+     * 写者只有 `spatialTapInput` 回调（Compose 输入线程），读者只有各面自己的帧推进；
+     * 每个面自己管自己的状态，路由只负责"这一下归谁"（`SpatialSurface` 单一所有者）。
+     */
+    private val spatialInput = SpatialInputHub(logTag = TAG_SURFACE_STAGE)
+
+    /**
+     * 平台悬停（眼追 / 指尖 / 鼠标）落在哪个面上就喂给谁（**Compose 输入线程**）。
+     *
+     * @param pointM 平台给的 Stage 坐标落点（米）
+     */
+    fun hoverAt(pointM: Vec3) {
+        spatialInput.hoverAt(pointM)
+    }
+
+    /**
+     * 视图局部像素 → 场景空间（米）—— 平台落点换算的唯一入口。
+     *
+     * @param x 视图局部像素 x
+     * @param y 视图局部像素 y（向下为正）
+     * @param z 视图局部像素深度
+     * @return 场景空间坐标（米）；容器未就绪 / 换算失败时 `null`（调用方不派发）
+     */
+    fun spacePointOf(x: Float, y: Float, z: Float): Vec3? = spatialInput.spacePointOf(x, y, z)
+
+    /**
+     * 平台点击（眼追捏合 / 指尖戳 / 鼠标）→ 优先级路由（**Compose 输入线程**）。
+     *
+     * 面只记录"被点到了谁"，真正的动作留给下一帧的 [frame] 执行 ——
+     * 切 Stage / 拆场景不能发生在输入回调里。
+     *
+     * @param click 平台点击（含 3D 落点与输入种类）
+     */
+    fun tapAt(click: SpatialClick) {
+        spatialInput.tapAt(click)
+    }
+
+    /**
+     * 打开系统多媒体显示屏窗口的处理者（组合根注入；返回一行回执）。
+     *
+     * hud-4 的「多媒体浏览器」与调试指令 `media open` 共用这一条出口 ——
+     * 地表没有平板实体，视频要能播就必须能直接开系统窗口。
+     */
+    var onOpenMediaBrowser: (() -> String)? = null
 
     /** 上一帧弹窗是否显示；喂给 `EgressPrompt.update` 的迟滞。 */
     private var boardPromptWasVisible: Boolean = false
@@ -257,6 +366,18 @@ private class SurfaceWorldScene(
 
     /** 手柄射线与扳机点击；地表 Stage 没有 `PortholeEditorHost`，只能自己持一份。 */
     private val controllerRay = ControllerRaySource()
+
+    /**
+     * **地表起降声的空间音频**：声源在飞船中心（开发人员 2026-12-09 口径）。
+     *
+     * 人在舱内时那条音效由全局 `SoundPool` 播、人在此时地表时由这里播 —— 两者不可能同时活着：
+     * 出舱 / 回舱都是 `closeStage()` + `openStage()`，前一个 Stage 的宿主连同播放器一起销毁。
+     * 真正的"该谁播"在纯领域 `sound/ShipCueRoute` 里裁决，这里只执行它的结论。
+     *
+     * 单机阶段产品路径不会调它（玩家要起飞只能先回舱），联机事件源接进来时才用；
+     * 目前唯一的入口是调试通道 `sound ship <cue>`。
+     */
+    private val shipSpatialCues = ShipSpatialCues(appContext)
 
     /**
      * 地表回舱弹窗的调试射线（`hud ray` 注入）。
@@ -297,6 +418,9 @@ private class SurfaceWorldScene(
      */
     fun attach(content: SpatialViewContent) {
         if (built && this.content === content) return
+        // 平台落点换算的锚点：即使在"content 没变"的早退分支之前也要写，
+        // 因为空输入的 Stage 首帧可能先调一次 attach 再重组。
+        spatialInput.attachContent(content)
         if (built) {
             Log.i(TAG_SURFACE_STAGE, "SURFACE-STAGE: content 实例变了，重建地表世界")
             release()
@@ -321,9 +445,15 @@ private class SurfaceWorldScene(
         val rig = rig ?: return
         val pose = hmd.current()
         val tick = rig.update(pose?.positionM, pose?.forward, FLOOR_Y_M, deltaSeconds.toDouble())
+        // 飞船起降声的空间音源：每帧跟着船体中心（船不动时是同一处，联机时可移动）
+        shipSpatialCues.advance(rig.shipCenterStageM())
         // 星点 / 晕圈 / 深空三层可能要补挂（资源池紧张时首次会失败，见 `attachSkyLayers` 的注释）
         space?.pumpSkyLayers()
-        advanceBoardPrompt(pose)
+        // 扳机每帧只能被一个消费者认领：回舱弹窗优先（它盖在视野中央），
+        // 弹窗没认领才轮到四屏 HUD —— 否则"点弹窗确认"会同时点中背后那块 hud-4。
+        val triggerClicked = controllerRay.consumeTriggerClick()
+        val promptConsumedClick = advanceBoardPrompt(pose, triggerClicked, deltaSeconds)
+        advanceSurfaceHud(pose, deltaSeconds, triggerClicked && !promptConsumedClick)
         if (!tickLogged && tick.residentChunks > 0) {
             tickLogged = true
             Log.i(
@@ -348,15 +478,17 @@ private class SurfaceWorldScene(
      * - 取消压到走出退出半径为止。
      *
      * @param pose 本帧头姿；`null` = 平台还没给（弹窗保持隐藏，不拿兜底眼位误触发）
+     * @param triggerClicked 本帧是否有一次扳机点击（已由调用方从输入源取出，**本方法只在需要时认领**）
+     * @return 本次点击是否被弹窗消费（`true` = HUD 不许再拿它做点击）
      */
-    private fun advanceBoardPrompt(pose: HeadPose?) {
+    private fun advanceBoardPrompt(pose: HeadPose?, triggerClicked: Boolean, deltaSeconds: Float): Boolean {
         val worldRig = rig
         val beacon = worldRig?.boardingBeaconXZ()
         val promptContent = content
         if (pose == null || beacon == null || promptContent == null) {
             egressPromptRig?.hide()
             boardPromptWasVisible = false
-            return
+            return false
         }
         val eye = pose.positionM
         val distanceM = kotlin.math.hypot(eye.x.toDouble() - beacon.xM, eye.z.toDouble() - beacon.zM)
@@ -379,19 +511,42 @@ private class SurfaceWorldScene(
             egressPromptRig
                 ?: EgressPromptRig.create(promptContent, EgressPromptKind.BOARD, hudUploadExecutor)?.also {
                     egressPromptRig = it
-                    Log.i(TAG_SURFACE_STAGE, "BOARD: 回舱弹窗已建（贴图后台生成）")
+                    spatialInput.register(it) { point -> it.hoverAt(point) }
+                    Log.i(TAG_SURFACE_STAGE, "BOARD: 回舱弹窗已建（贴图后台生成，已接平台空间输入）")
                 }
         val viewer = HudViewerPose(eyeM = eye, forward = pose.forward)
-        prompt?.tick(viewer, shouldShow)
-        if (!shouldShow || prompt == null) return
-        if (!controllerRay.consumeTriggerClick()) return
-        val ray = debugBoardRay ?: controllerRay.currentRay()
-            ?: HudPointer(originM = eye, direction = pose.forward)
-        val clickedButton = prompt.hitTest(ray)
-        Log.i(
-            TAG_SURFACE_STAGE,
-            "BOARD: 弹窗点击 落点=${clickedButton ?: "面板外"}",
+        prompt?.tick(
+            viewer = viewer,
+            shouldShow = shouldShow,
+            // 悬停高亮判与点击同一条射线（调试注入 → 手柄 → 注视兜底）
+            pointer =
+                debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
+                    ?: controllerRay.currentRay()
+                    ?: eyeRay.currentRay()
+                    ?: HudPointer(originM = eye, direction = pose.forward),
+            deltaSeconds = deltaSeconds,
         )
+        if (!shouldShow || prompt == null) return false
+        // 平台点击（眼追捏合 / 指尖戳 / 鼠标）排在最前：与手柄点击走**同一个出口**，
+        // 只是不经过自建射线（平台已经给了 3D 落点）
+        var clickedButton = prompt.takePlatformActivation()
+        if (clickedButton != null) {
+            Log.i(TAG_SURFACE_STAGE, "BOARD: 平台点击 落点=$clickedButton")
+        } else if (triggerClicked) {
+            // 调试射线只记方向：原点必须取**当前**眼位，否则玩家走动后射线会从旧位置射出
+            val ray =
+                debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
+                    ?: controllerRay.currentRay()
+                    ?: eyeRay.currentRay()
+                    ?: HudPointer(originM = eye, direction = pose.forward)
+            clickedButton = prompt.hitTest(ray)
+            Log.i(
+                TAG_SURFACE_STAGE,
+                "BOARD: 弹窗点击 落点=${clickedButton ?: "面板外"}",
+            )
+        } else {
+            return false
+        }
         when (clickedButton) {
             EgressPromptButton.CONFIRM -> {
                 val accepted = onBoardRequested?.invoke("回舱光束弹窗确认") ?: false
@@ -408,6 +563,43 @@ private class SurfaceWorldScene(
             }
             null -> Unit
         }
+        // 只要弹窗在场，扳机这一下就归它：点"面板外"是明确的不确认，不该穿透到背后的 hud-4
+        return true
+    }
+
+    /**
+     * 每帧推进**地表四屏 HUD**（随头跟随、视线展开、手柄指向 / 点击）。
+     *
+     * 指向优先级：调试注入射线（`hud ray`）→ 真实手柄射线 → 注视。
+     * 模拟器不派发手柄位姿（KB C37），所以没有前两者时用注视也能验"看着哪一屏展开哪一屏"。
+     *
+     * @param pose 本帧头姿；`null` = 平台还没给（按 [HmdPoseSource.DEFAULT_HEAD_POSE] 兜底，
+     *   **不跳过这一帧**：跳过会让四屏一直停在"不可见"，表现为"天体世界没有 HUD"。
+     *   头姿随后到达时摆位是阻尼跟随，不会硬跳）
+     * @param deltaSeconds 距上一帧的秒数
+     * @param triggerClicked 本帧扳机点击（**已被回舱弹窗消费的不要再传进来**）
+     */
+    private fun advanceSurfaceHud(pose: HeadPose?, deltaSeconds: Float, triggerClicked: Boolean) {
+        val deck = hudDeck ?: return
+        val head = pose ?: HmdPoseSource.DEFAULT_HEAD_POSE
+        val eye = head.positionM
+        val controllerPointer =
+            debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
+                ?: controllerRay.currentRay()
+        // 没有手柄时用**眼球**注视射线（只动眼不转头也要跟），再没有才退回头朝向
+        val pointer =
+            controllerPointer ?: eyeRay.currentRay() ?: HudPointer(originM = eye, direction = head.forward)
+        val gripHeld =
+            controllerPointer != null && controllerRay.gripSignalSeen() && controllerRay.gripHeld()
+        deck.update(
+            eyeM = eye,
+            forward = head.forward,
+            pointer = pointer,
+            fromController = controllerPointer != null,
+            gripHeld = gripHeld,
+            triggerClicked = triggerClicked,
+            deltaSeconds = deltaSeconds,
+        )
     }
 
     /** 释放（幂等）：先 rig，再宇宙世界，最后自建贴图与调试通道身份。 */
@@ -418,10 +610,16 @@ private class SurfaceWorldScene(
         DebugCommandChannel.release(debugInbox)
         debugChannelActive = false
         debugChannelReleased = true
+        // 平台空间输入注册表：面已随各自的 rig 释放，这里只清路由表
+        spatialInput.clear()
         // 回舱弹窗：实体挂在 content 下，必须在地表 rig / 宇宙世界之前释放
         runCatching { egressPromptRig?.close() }
             .onFailure { Log.w(TAG_SURFACE_STAGE, "BOARD: 弹窗释放失败 -> ${it.message}") }
         egressPromptRig = null
+        // 四屏 HUD 也在 content 下：在 rig / 宇宙世界之前释放（先关贴图，再拆容器）
+        runCatching { hudDeck?.release() }
+            .onFailure { Log.w(TAG_SURFACE_STAGE, "HUD: 四面板释放失败 -> ${it.message}") }
+        hudDeck = null
         boardPromptWasVisible = false
         boardPromptCancelled = false
         boardPromptArmed = false
@@ -431,6 +629,9 @@ private class SurfaceWorldScene(
                 .onFailure { Log.w(TAG_SURFACE_STAGE, "BOARD: 停止手柄追踪失败 -> ${it.message}") }
         }
         hudUploadExecutor.shutdownNow()
+        // 空间音效实体也挂在 content 下：必须在地表 rig / 宇宙世界之前释放
+        runCatching { shipSpatialCues.close() }
+            .onFailure { Log.w(TAG_SURFACE_STAGE, "SOUND-SHIP: 空间音效释放失败 -> ${it.message}") }
         runCatching { rig?.release() }
             .onFailure { Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 地表 rig 释放失败 -> ${it.message}") }
         rig = null
@@ -442,6 +643,8 @@ private class SurfaceWorldScene(
         skyTexture = null
         runCatching { hmd.stop() }
             .onFailure { Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 停止头显追踪失败 -> ${it.message}") }
+        runCatching { eyeRay.stop() }
+            .onFailure { Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 停止眼动追踪失败 -> ${it.message}") }
         content = null
         built = false
         // 容器已死：周期日志必须一起停，否则下一帧会去遍历一个空容器（读数全是 0 看着像"场景空了"）
@@ -480,6 +683,8 @@ private class SurfaceWorldScene(
 
         hmd.start()
         controllerStarted = controllerRay.start()
+        // 眼追是一次性申请 + 每秒最多重试一次：没授权时它自己弹窗，不阻塞这一帧
+        eyeRay.start()
         val eye = hmd.current()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
         val worldReady = portholeSpace.createSurfaceWorld(eye)
         Log.i(TAG_SURFACE_STAGE, "SURFACE-STAGE: 无 Portal 宇宙世界就绪=$worldReady 眼位=$eye")
@@ -492,12 +697,36 @@ private class SurfaceWorldScene(
                 context = appContext,
             )
         rig = world
+        // 飞船起降声的空间音源实体挂在同一个容器上（此刻容器已就绪）
+        shipSpatialCues.bindContent(content)
         // 穿门回舱：跨过舱外门的净开口就回舱（R3 / R5）。rig 不认识"回舱"这个词，
         // 只把请求交给组合根 —— 组合根再走进程级 `EgressStageTransition`。
         world.onDoorTraversal = { reason -> onBoardRequested?.invoke(reason) ?: false }
         // 系统默认点击手势（捏合）走与手柄扳机同一条通道：回舱弹窗 / HUD 判定不分输入来源。
         world.onPinchTap = { controllerRay.injectClick() }
         world.attach(handover)
+        // 四屏 HUD：与舱内同一套摆位 / 开合 / 命中，内容来自 `hudSurfacePagesOf`。
+        // 建不出来（网格 / 实体失败）只是 HUD 不显示，不影响地形与走动。
+        val deck = HudDeckRig(pagesSource = ::hudSurfacePages, onRowActivated = ::activateHudRow)
+        hudDeck = deck
+        if (!deck.attach(content, eye)) {
+            Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 地表四面板 HUD 未建起来（只有内容没有实体）")
+        }
+        // 平台可点面（BUG-0303）：眼追捏合 / 指尖戳从这条链路进来，与手柄扳机同一语义
+        spatialInput.register(deck.tapSurface)
+        // 剑指竖直滑动（用户 2026-12-07 需求第 1 条）：下滑=显示 HUD、上滑=隐藏 HUD。
+        // 不再有「开启 / 隐藏 HUD」按钮 —— 手势本身就是开关，少一个要瞄准的实体。
+        world.onSwordSwipe = { event ->
+            val eyeNow = hmd.current()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+            val reply =
+                when (event) {
+                    is com.spacetraveler.avatar.gesture.SwordSwipeEvent.Down ->
+                        deck.setVisible(visible = true, eyeM = eyeNow)
+                    is com.spacetraveler.avatar.gesture.SwordSwipeEvent.Up ->
+                        deck.setVisible(visible = false, eyeM = eyeNow)
+                }
+            Log.i(TAG_SURFACE_STAGE, "HUD-SWIPE: ${event.describe()} → $reply")
+        }
         scope.launch {
             // 两件要读文件的东西一起发出去：遮罩不必等两轮（形象失败只降级，不影响走动）
             launch {
@@ -578,6 +807,7 @@ private class SurfaceWorldScene(
                         is DebugCommand.DoorFaceAway ->
                             "door face 被拒：舱内门的朝向只能由舱内 Stage 改（它不在本 Stage，R7）"
                         DebugCommand.SurfaceWorldStatus -> surfaceWorldLine()
+                        is DebugCommand.SoundShip -> shipCueLine(command.cueKey)
                         DebugCommand.HudSurfacePreview -> hudSurfacePreviewLine()
                         is DebugCommand.SetSurfaceWorldLayer -> setSurfaceLayerLine(command)
                         DebugCommand.SurfaceVehicleStatus -> rig?.vehicleLine() ?: "地表世界还没装配"
@@ -799,10 +1029,57 @@ private class SurfaceWorldScene(
                         }
                         DebugCommand.HudClick -> {
                             controllerRay.injectClick()
-                            "hud click：已注入一次扳机点击（回舱弹窗下一帧认领）"
+                            "hud click：已注入一次扳机点击（回舱弹窗 / 四面板下一帧按优先级认领）"
                         }
+                        is DebugCommand.SetHudVisible -> {
+                            val deck = hudDeck
+                            if (deck == null) {
+                                "hud ${if (command.visible) "show" else "hide"}：地表四面板还没装配"
+                            } else {
+                                val eye =
+                                    hmd.current()?.positionM
+                                        ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+                                deck.setVisible(command.visible, eye)
+                            }
+                        }
+                        DebugCommand.HudToggle -> {
+                            val deck = hudDeck
+                            if (deck == null) {
+                                "hud：地表四面板还没装配"
+                            } else {
+                                val eye =
+                                    hmd.current()?.positionM
+                                        ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+                                deck.setVisible(deck.hidden, eye)
+                            }
+                        }
+                        is DebugCommand.SetHudElevation -> {
+                            val deck = hudDeck
+                            if (deck == null) {
+                                "hud elevation：地表四面板还没装配"
+                            } else {
+                                val eye =
+                                    hmd.current()?.positionM
+                                        ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+                                deck.setElevationOffset(command.degrees, eye)
+                            }
+                        }
+                        DebugCommand.HudStatus ->
+                            hudDeck?.statusLine()
+                                ?: "HUD 地表 · 面板实体=未装配（只有内容装配）"
+                        is DebugCommand.MediaControl ->
+                            surfaceMediaLine(command.action, command.argument)
+                        // 空间落点探针：地表侧同样的口子（模拟器不给平台 3D 落点）。
+                        is DebugCommand.SpatialProbe ->
+                            spatialInput.debugProbe(
+                                command.action,
+                                command.xM,
+                                command.yM,
+                                command.zM,
+                            )
                         else -> "地表 Stage 不支持「${command.describe()}」；位置读数用 `avatar status`，" +
-                            "回舱用 `board`，图层用 `surface world`，舱外门用 `door status`"
+                            "回舱用 `board`，图层用 `surface world`，舱外门用 `door status`，" +
+                            "四屏 HUD 用 `hud status` / `hud surface`，视频用 `media open`"
                     }
                 } catch (t: Throwable) {
                     Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 指令执行失败 -> ${t.message}")
@@ -969,41 +1246,124 @@ private class SurfaceWorldScene(
     }
 
     /**
-     * `hud surface` 回执：地表四屏**会显示什么**。
+     * `sound ship [音效键]` 的回执。
      *
-     * 地表 Stage 的四块面板实体还没接（hud-4 只做到行星飞行器的实体显隐），
-     * 但内容装配已经是纯函数（[hudSurfacePagesOf]）。模拟器截图看不到 HUD 层（KB C58），
-     * 所以这条回执是"地表 hud-1..4 写对了没有"的**唯一**判据。
+     * 两条硬规则：
+     * 1. **通道由 `ShipCueRoute` 裁决**，不在这里再写一遍 `if (cue == LANDING)` ——
+     *    否则"地表只播飞船本体声"这条口径会出现第二份，改一处漏一处。
+     * 2. 被裁决为 [ShipCueChannel.SILENT] 的音效**明确拒绝并说明原因**，不是静默成功。
      *
-     * 输入全部取本场景的真值：交接单（层级链 / 天体名 / 天体类型）+ 脚下经纬度
+     * @param cueKey 音效键（`SoundCue.key`）；`null` = 只读状态
+     * @return 一行回执
+     */
+    private fun shipCueLine(cueKey: String?): String {
+        if (cueKey == null) {
+            val spatial = ShipCueRoute.spatialCuesIn(AudioListeningStage.SURFACE).joinToString(" / ") { it.key }
+            return "${shipSpatialCues.statusLine()}｜地表走空间音频的音效=$spatial"
+        }
+        val cue = SoundCue.byKey(cueKey) ?: return "sound ship：不认识的音效「$cueKey」"
+        val channel = ShipCueRoute.channelFor(cue, AudioListeningStage.SURFACE)
+        if (channel != ShipCueChannel.SPATIAL_AT_SHIP) {
+            return "sound ship：${cue.key} 在地表不走空间音频（$channel）—— " +
+                "它描述的是\"我自己开船\"的操作反馈，地表 Stage 没有飞行操作"
+        }
+        val started = shipSpatialCues.play(cue)
+        return if (started) {
+            "sound ship：${cue.key} 已从飞船位置起播（循环=${cue.loop}）｜${shipSpatialCues.statusLine()}"
+        } else {
+            "sound ship：${cue.key} 没播起来（音源实体 / 素材载入失败，看日志 SOUND-SHIP）｜" +
+                shipSpatialCues.statusLine()
+        }
+    }
+
+    /**
+     * 地表 HUD 的输入真值（四屏内容与 hud-4 动作共用这一份）。
+     *
+     * 全部取本场景的真值：交接单（层级链 / 天体名 / 天体类型）+ 脚下经纬度
      * （落点方向经 [SurfaceGeo] 换算，与舱内 hud-1 同一套公式）+ 步行速度 + 飞行器状态。
      * 不编造：交接单没带层级链时第 4 级用天体名兜底、其余写 `-`。
      */
-    private fun hudSurfacePreviewLine(): String {
+    private fun hudSurfaceContext(): HudSurfaceContext {
         val anchor = handover.anchorDirection
         val latitude = SurfaceGeo.latitudeDegrees(anchor)
         // 极区经度无定义：与舱内同一口径，宁可写 `-` 也不显示一个随手算出来的 0°
         val longitude =
             if (SurfaceGeo.hasDefinedLongitude(anchor)) SurfaceGeo.longitudeDegrees(anchor) else null
-        val vehicleDeployed = rig?.isVehicleDeployed() == true
-        val pages =
-            hudSurfacePagesOf(
-                HudSurfaceContext(
-                    bodyName = handover.bodyLabel,
-                    bodyKind = handover.bodyKind,
-                    planetKind = handover.planetKind,
-                    hierarchyChainText = handover.hierarchyChainText,
-                    latitudeDegrees = latitude,
-                    longitudeDegrees = longitude,
-                    // 行星飞行器只做召唤 / 收起，还不能驾驶：载具名恒"步行"，速度是步速
-                    vehicleLabel = null,
-                    speedMetersPerSecond = rig?.lastLocomotion?.avatarSpeedMps ?: 0.0,
-                    deployedItems =
-                        if (vehicleDeployed) setOf(HudInventoryItem.HOVER_VEHICLE) else emptySet(),
-                ),
-            )
+        return HudSurfaceContext(
+            bodyName = handover.bodyLabel,
+            bodyKind = handover.bodyKind,
+            planetKind = handover.planetKind,
+            hierarchyChainText = handover.hierarchyChainText,
+            latitudeDegrees = latitude,
+            longitudeDegrees = longitude,
+            // 行星飞行器只做召唤 / 收起，还不能驾驶：载具名恒"步行"，速度是步速
+            vehicleLabel = null,
+            speedMetersPerSecond = rig?.lastLocomotion?.avatarSpeedMps ?: 0.0,
+            // 2026-12-07 起 hud-4 在地表不列飞行器（用户需求第 1 条），
+            // 所以这里不再有"已放出"的集合；飞行器召唤仍走 `surface vehicle on|off` 调试通道
+            deployedItems = emptySet(),
+        )
+    }
+
+    /** 四屏内容（HUD 的 4 Hz 重画点调用；纯函数装配，见 `hud/HudSurfacePages.kt`）。 */
+    private fun hudSurfacePages(): Map<HudPanelSlot, com.spacetraveler.hud.HudPanelContent> =
+        hudSurfacePagesOf(hudSurfaceContext())
+
+    /**
+     * hud-4 某一行被点击（扳机）时执行的动作。
+     *
+     * @param item 物品
+     * @return 一行回执（写进日志与 `hud status`）
+     */
+    private fun activateHudRow(item: HudInventoryItem): String =
+        when (item) {
+            // 地表没有平板实体：这一行直接开系统多媒体显示屏窗口（同一 id + tag 是复用）
+            HudInventoryItem.MEDIA_BROWSER ->
+                onOpenMediaBrowser?.invoke() ?: "多媒体浏览器：没有导航句柄，打不开窗口"
+            // 2026-12-07 起飞行器不在 hud-4 里；召唤 / 收起只走 `surface vehicle on|off`
+            else -> "${item.id}：天体表面没有这一项"
+        }
+
+    /**
+     * `media ...` 在地表 Stage 的最小实现。
+     *
+     * 播放控制（play / pause / seek / volume / projection）**不在这里直连播放器**：
+     * 播放页在另一个容器里，命令走 [MediaDebugPort] 投递（与舱内同一条链路）。
+     * 地表额外能做的是"开窗口"—— 这一步只有本 Stage 的导航句柄知道怎么开。
+     *
+     * @param action 动作词（见 `DebugCommand.MediaControl`）
+     * @param argument 该动作的参数
+     * @return 一行回执
+     */
+    private fun surfaceMediaLine(action: String, argument: String?): String =
+        when (action) {
+            "open", "show" -> onOpenMediaBrowser?.invoke() ?: "media：没有导航句柄，打不开多媒体窗口"
+            "status" -> MediaDebugPort.describe()
+            "close", "hide" ->
+                "media $action：地表 Stage 不主动关窗口（窗口有自己的关闭 / 系统返回）；" +
+                    "hud-4 的「多媒体浏览器」再点一次是提到前台"
+            "browser", "nav", "webplay", "back" ->
+                "media $action：浏览器动作属于窗口里的 Compose 状态，地表 Stage 拿不到；" +
+                    "窗口打开后用窗口内的控件操作"
+            // 共面探针只读写 3D 面的 z 偏置，与哪个 Stage 无关。
+            "probe" -> WindowLayerDepthProbe.command(argument)
+            else -> {
+                MediaDebugPort.post(action, argument)
+                "media $action：已投递给播放页（窗口没打开时不会有反应）"
+            }
+        }
+
+    /**
+     * `hud surface` 回执：地表四屏**当前写的是什么**。
+     *
+     * 模拟器截图看不到 HUD 层（KB C58），所以这条回执是"地表 hud-1..4 写对了没有"的
+     * 主要判据之一（另一条是 `hud status`：实体 / 贴图 / 开合 / 命中）。
+     */
+    private fun hudSurfacePreviewLine(): String {
+        val pages = hudSurfacePages()
         val readout = HudPanelSlot.entries.mapNotNull { pages[it]?.readout() }.joinToString(" | ")
-        return "HUD-SURFACE · 面板实体=未接（只有内容装配） · $readout"
+        val deck = hudDeck?.statusLine() ?: "HUD 地表 · 面板实体=未装配"
+        return "HUD-SURFACE · $deck · $readout"
     }
 
     /**

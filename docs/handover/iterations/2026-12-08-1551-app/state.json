@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "run_id": "2026-12-08-1551-app",
+  "goal": "补齐天体音乐盒未开放功能：唱片打包与音乐导入、轨道播放与空间音频、平板音乐盒 app、手势交互（捏合点选/抓握/铃铛）",
+  "created_at": "2026-12-08 15:51:17",
+  "updated_at": "2026-12-08 15:51:17",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1(P1) 本机音乐导入：MediaStore/文件选择 + 时长读取 + 容量与格式校验",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 15:51:17",
+      "updated_at": "2026-12-08 15:51:17"
+    },
+    {
+      "id": "T2",
+      "title": "T2(P1) 唱片打包：jpg 容器写出（body.json 含 size 档位 / albedo.png / playback.json / tracks）+ 库内挂唱片",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 15:51:17",
+      "updated_at": "2026-12-08 15:51:17"
+    },
+    {
+      "id": "T3",
+      "title": "T3(P1) 收藏库与唱片库落盘：启动装载、改名、删唱片、单唱片不变式",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 15:51:17",
+      "updated_at": "2026-12-08 15:51:17"
+    },
+    {
+      "id": "T4",
+      "title": "T4(P1) 轨道播放：从唱片解包音轨、播放模式（单曲/随机/折返）、自转由播放进度驱动、空间音频",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 15:51:17",
+      "updated_at": "2026-12-08 15:51:17"
+    },
+    {
+      "id": "T5",
+      "title": "T5(P2) 平板音乐盒 app：天体列表（图标/改名/眼睛）+ 右侧曲目与生成唱片",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 15:51:17",
+      "updated_at": "2026-12-08 15:51:17"
+    },
+    {
+      "id": "T6",
+      "title": "T6(P2) 全息投影：平板锥形光束 + 40cm 20cm 模型 + 5cm 抓取实体化",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 15:51:17",
+      "updated_at": "2026-12-08 15:51:17"
+    },
+    {
+      "id": "T7",
+      "title": "T7(P3) 手势交互：捏合点选放大、铃铛捏取 >10mm、纬度吸附与经度 seek",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 15:51:17",
+      "updated_at": "2026-12-08 15:51:17"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

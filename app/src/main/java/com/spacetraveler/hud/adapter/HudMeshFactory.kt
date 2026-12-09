@@ -174,10 +174,11 @@ fun trapezoidHudQuadMesh(bottomToTopRatio: Float, name: String): MeshResource? {
  *
  * 面板与箭头共用这一份配方：箭头不绑贴图，颜色全部来自顶点色（基色白 ⇒ 加法下是纯亮度）。
  *
- * @param depthTest 是否测深度。HUD 面板与箭头要测（否则会被星空层穿透）；
- *   贴在实体表面上的"附着屏"（如中央仪表台中间屏）关闭它，避免与承面 z-fighting。
+ * @param depthTest 是否测深度。**默认 `false`**：HUD 是叠加层，
+ *   房间网格（`RoomMeshOccluder` 的只写深度体）与舱壁不该挡住它
+ *   （用户 2026-12-07 需求第 2 条）。需要被真实几何遮挡的 HUD 才传 `true`。
  */
-fun createHudMaterial(depthTest: Boolean = true): UnlitMaterial =
+fun createHudMaterial(depthTest: Boolean = false): UnlitMaterial =
     UnlitMaterial.create(BlendingMode.ADD).apply {
         setBaseColor(Color4.WHITE)
         setCullingMode(MaterialCullingMode.NONE)

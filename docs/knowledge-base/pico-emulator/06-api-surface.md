@@ -1269,13 +1269,39 @@ manager.start()
 | `latestData` | `EyeTrackingData { eyePose: EyePose, timestamp }` |
 | `EyePose.position` / `rotation` | **只有一个合成眼位**，没有左右眼分开的字段、没有开合度、没有注视有效标志 |
 
-**档位**：API 存在 = `jar 反查已验证`；**设备是否给数据 = `未核实`**（模拟器没有眼动摄像头；
-文档只列过 Neo3 Pro Eye / 4 Pro / 4 Enterprise 支持，Space Pro 未核实）。
+**档位**：API 存在 = `jar 反查已验证`；**设备给不给数据 = 真机已验证（2026-12-08）**；
+**精度 = 约 1° 且可能未校准（真机已验证）**。
+
+- Space Pro 真机**有数据**：项目 `tablet/EyeRaySource.kt` 在真机上读到非空 `latestData`
+  （[BUG-0307](../bugs/BUG-0307-hud4-tap-lands-one-row-low.md) §2「眼追已授权（`EYE_TRACKING` 有数据）」）。
+- 但**首帧是单位位姿**（`起点=(0,0,0) 方向=(0,0,-1)`），且读数与头视相差 31° 方位 —— 未校准时不可信。
+  应用侧必须做零值拒用（项目里是 `eyeRayUsable()`）。
+- **1.1 m 处约 1° 的系统性偏差**就能让点击跨一行（BUG-0307），所以：
+  **点击/选择判定交给平台 `GazePinch` 落点，自建射线只做悬停反馈**。
+- 模拟器没有眼动摄像头 ⇒ 模拟器上永远只能验"注入射线的代码路径"，不能验"眼追准不准"。
 
 **影响**：①「注视点渲染」不能指望 Spatial SDK 提供可变着色率 / 分辨率控制 —— 该 AAR 里
 `Foveat` / `Lod` / `Occlus` 全 0 命中，FFR 只在 Unity XR SDK 有文档；
 ②应用侧能做的是**按注视方向做内容分级**（挂不挂层、烘不烘几何、更新多快），不是像素级降采样；
 ③拿不到逐眼数据，锥/分级只能用一个合成方向。
+
+### 6.3 空间音频：`SpatialAudioTrackExtension`（实体绑定）—— API + 文档双证
+
+| 事实 | 证据 | 档位 |
+| --- | --- | --- |
+| 可以把**任意 `AudioTrack`**（PCM 流、ExoPlayer、MediaPlayer 的输出）绑到**某个 `Entity`** 上做 3D 定位 | `javap`：`attachToEntityWithAudioTrack(Entity, AudioTrack)` / `attachToEntityWithBuilder(Entity, AudioTrack.Builder)`；官方《使用 SpatialAudioTrackExtension》给了四个场景的完整示例 | jar 反查 + 官方文档 |
+| `SpatialAudioMode.OBJECT` = 完全 3D（位置 + 朝向）；`AMBIENT` = 只跟听者朝向；`CHANNEL` = 不空间化 | 官方 API 索引 `com.pico.spatial.audio.md`：`OBJECT` "Full 3D positional audio with both position and orientation … such as character dialogue in a video panel" | 官方文档 |
+| `attachToContainer*` 只跟窗口/容器，不跟实体 | 同上（"Use attachToContainer when the audio only needs to follow the window/container position"） | 官方文档 |
+| 另有实体级音频**流**接口：`Entity.playAudioStream(AudioStreamConfig, AudioStreamDataCallback)` → `AudioStreamPlayerController.writeStreamData(ByteBuffer, int, boolean)` | core 6.2.8 AAR `javap`；**官方文档与语料 0 命中** | jar 反查；**行为未验证** |
+| **文件型空间音频在模拟器上可用**：`AudioResource.load(name, 绝对路径, LoadType.FROM_STORAGE)` → `entity.playAudio(resource)`，配合实体上的 `ObjectAudioComponent`；wav（PCM）与 ogg（Vorbis）都能载入 | 2026-12-09 实测（`sound ship` 调试通道）：平台日志 `loadFromStorage success!!!`（`cache/ship-cues/takeoffLoop.wav`、`takeoffEnd.ogg` 各一条）、`SpatialPack_ObjectAudioComponent: volume 1.0, soundRadiusLevel 1.0, distanceAttenuationMode: INVERSE_SQUARED`、`SpatialPack_Entity: PlayAudio audioPlayer … isValid 1` | `模拟器已验证`（**通道**：实体 + 资源 + 播放器；出声与方位仍未验证） |
+| `soundRadiusLevel` 的语义（0..1 还是米）**无文档**，按"档位"用 `1.0` 起 | 语料 0 命中；本项目只在 `sound/adapter/ShipSpatialCues.kt` 一个常量上取值 | 未验证 |
+| **实体级 PCM 流（拉模式）在模拟器上可用**：`Entity.prepareAudioStream(AudioStreamConfig, AudioStreamDataCallback)` 返回 `AudioStreamPlayerController`（`play/setLoop/setVolume/fade/isPlaying/isCompleted`）；平台按实时节奏回调 `onMoreData(bufferData{buffer, frameCount, frameSize})`，`INT16/立体声/48 kHz` 的 `frameSize=4` | 2026-12-09 实测（`StarMusicRig`）：起播后每 12.2 s 墙钟 `已喂` 帧数正好增长 12.2 s 音频；`isCompleted` 在流循环播放时为 `false` | `模拟器已验证`（拉流节奏与控制器；出声未验证） |
+| **非循环音效自然播完没有回调**：只能轮询 `isCompleted()`（文件型 `playAudio` 的控制器同样如此）；不轮询就会一直以为"在播" | 2026-12-09 模拟器：`landing`（6.02 s）起播 6.22 s 后 `isCompleted=true`，期间无任何平台回调 | `模拟器已验证`（通道行为） |
+| 模拟器**能不能听出方位** = 未验证（模拟器有 Object Audio 组件可看音源导向，见 [`02-emulator.md`](02-emulator.md)；本项目尚未实测声音方位） | —— | 未验证 |
+
+> 影响：这是本项目**第一次拿到"空间音频"的确切实现路径**（此前 `07-window-and-video.md` 记的是
+> "官方语料未给结论，按 2D 立体声先做"）。赛事评分把"空间音频"列为交互项里会掉分的一格
+> （见 [`competition/scoring.md`](../competition/scoring.md)），这条通道可以直接用来补上。
 
 ---
 

@@ -9,15 +9,25 @@ import kotlin.math.exp
  * 速度推杆的**模型动作**：杆位 → `ThrottleSlide` 的局部 Z 平移。
  *
  * 口径来自 [`design/flight-controls-model-motion.md`](../../../../../docs/design/flight-controls-model-motion.md) §3：
- * `z = +0.035 − 0.070 × 杆位`（米）。**z 为负 = 前推**，因为 Stage 的正前方是 −Z。
+ * `z = +0.070 − 0.140 × 杆位`（米）。**z 为负 = 前推**，因为 Stage 的正前方是 −Z。
  *
  * 这里只做换算、不夹「杆位该不该在这个值」——杆位的权威限位在 `ThrottleLever` /
  * `FlightInputState`，模型层只做防 NaN 的兜底（见模型动作文档 §3.5）。
+ *
+ * ## 为什么行程是 140 mm（2026-12-09 用户定）
+ *
+ * 旧值 70 mm 的手感被用户读成"推到底还没走满底座"。140 mm 是**滑块仍在槽内**的
+ * 上限：滑块沿 Z 长 78 mm，槽半长 117 mm，滑架中心到 ±70 mm 时滑块外沿在 ±109 mm，
+ * 还剩 8 mm 净空。握把（150 mm）会探出底板 11 mm，但握把底面比甲板顶高 12 mm，
+ * 不会与槽端挡块相撞 —— 用户明确要求"底座不改"。
+ *
+ * 资产侧的 `THROTTLE_TRAVEL_M` 同步改成 0.140（`tools/asset/build_flight_controls.py`），
+ * 只影响行程自检报告，不改网格。
  */
 object CockpitThrottleMotion {
 
     /** 总行程（米）：资产侧 `THROTTLE_TRAVEL_M` 的同源常量，改行程只改这一处。 */
-    const val TRAVEL_M: Float = 0.070f
+    const val TRAVEL_M: Float = 0.140f
 
     /** 半行程（米）：杆位 0.5 时滑架正好在资产静止位置。 */
     const val HALF_TRAVEL_M: Float = TRAVEL_M * 0.5f
@@ -26,7 +36,7 @@ object CockpitThrottleMotion {
      * 杆位换算成滑架相对静止位置的局部 Z 偏移（米）。
      *
      * @param lever 杆位 `0..1`（正中 0.5 = 零速）；越界被夹紧，非有限值当作静止（0）
-     * @return `+0.035`（拉到底）… `−0.035`（推到最前）
+     * @return `+0.070`（拉到底）… `−0.070`（推到最前）
      */
     fun slideOffsetM(lever: Float): Float {
         if (!lever.isFinite()) return 0f

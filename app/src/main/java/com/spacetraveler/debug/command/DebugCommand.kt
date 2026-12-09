@@ -4,7 +4,7 @@ import com.spacetraveler.autopilot.RoutePlan
 import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.drive.ThrottleTier
-import com.spacetraveler.hud.HudPointerSource
+import com.spacetraveler.hud.HoverRaySource
 import com.spacetraveler.settings.AppLanguage
 import com.spacetraveler.settings.GraphicsPreset
 import com.spacetraveler.settings.TabletTextScale
@@ -432,9 +432,9 @@ sealed interface DebugCommand {
     data class CockpitGear(val deployed: Boolean?) : DebugCommand
 
     /**
-     * 调试抓起一件座舱家具（跳过 3 s 长按，走同一个 `CockpitGrabHold`）。
+     * 调试抓起一个抓握部位（跳过计时，走同一个 `GrabHold`）。
      *
-     * @param id `throttle` / `joystick` / `console`
+     * @param id 部位 id：`throttle.lever` / `joystick.lever` / `throttle` / `joystick` / `console`
      */
     data class CockpitGrab(val id: String) : DebugCommand
 
@@ -445,12 +445,16 @@ sealed interface DebugCommand {
      * 三件套的抓握点，于是「握拳 = 抓起」在产品路径上永远等不到目标。
      * 本指令只替换"瞄准结果"，抓握状态机 / 握拳判定 / 放下语义全部走产品代码。
      *
-     * @param id `throttle` / `joystick` / `console`；`null` = 回到真实射线
+     * @param id 部位 id：`throttle.lever` / `joystick.lever` / `throttle` / `joystick` / `console`；
+     *   `null` = 回到真实手位 / 射线
      */
     data class CockpitAim(val id: String?) : DebugCommand
 
     /**
      * 调试把手挪一个增量（米，Stage 坐标），被抓起的件跟着走。
+     *
+     * 即时部位（杆 / 推杆）只改输出输入，不移动实体：
+     * 摇杆按 `(Δx, Δz)` 算偏转，推杆按 `Δz` 算杆位。
      *
      * @param deltaXM 右向增量
      * @param deltaYM 向上增量
@@ -458,8 +462,49 @@ sealed interface DebugCommand {
      */
     data class CockpitMove(val deltaXM: Float, val deltaYM: Float, val deltaZM: Float) : DebugCommand
 
+    /**
+     * 调试把抓住的整件绕竖直轴转一个增量（度）。
+     *
+     * 模拟器没有手腕姿态（KB C37），真实抓握的"旋转整件"在模拟器上无法产生；
+     * 这条走同一条根实体姿态写入路径。
+     *
+     * @param degrees 转角（度，正 = 俯视逆时针）
+     */
+    data class CockpitTurn(val degrees: Float) : DebugCommand
+
     /** 调试松手：物体留在原地并重新锁定。 */
     object CockpitRelease : DebugCommand
+
+    /**
+     * 调试抓起 / 放下**整件搬动的家具**（用户 2026-12-07 R5.6：星图白桌 / 传送门框）。
+     *
+     * 与 [CockpitGrab] 是同一条纪律：只跳过"3 s 计时"，拖动与落位仍走产品代码
+     * （`FurnitureGrabPort.previewOffset` / `commit`），所以模拟器上验到的落位语义与真机一致。
+     *
+     * @param id 部位 id：`starmap` / `portal`；`null` = 松手落位
+     */
+    data class FurnitureGrab(val id: String?) : DebugCommand
+
+    /**
+     * 调试把手上的家具再挪一个增量（米，Stage 坐标）。
+     *
+     * 模拟器没有手部位姿（KB C37），"跟手拖动"在模拟器上无法产生，这条走同一条预览写入路径。
+     *
+     * @param deltaXM 右向增量
+     * @param deltaYM 向上增量
+     * @param deltaZM 向前为负（Stage −Z 是正前方）
+     */
+    data class FurnitureMove(val deltaXM: Float, val deltaYM: Float, val deltaZM: Float) : DebugCommand
+
+    /**
+     * 调试把手上的家具绕竖直轴转一个增量（度）。
+     *
+     * @param degrees 转角（度，正 = 俯视逆时针）
+     */
+    data class FurnitureTurn(val degrees: Float) : DebugCommand
+
+    /** 家具抓握读数：阶段 / 部位 / 进度 / 当前位移 / 哪几件现在可抓。 */
+    object FurnitureStatus : DebugCommand
 
     /**
      * 开关房间网格的**逐像素深度遮挡**（`RoomMeshOccluder`）。
@@ -743,15 +788,17 @@ sealed interface DebugCommand {
     data object HudToggle : DebugCommand
 
     /**
-     * 选"谁在指"：自动 / 只认注视 / 只认手柄。
+     * 选**悬停射线**来自哪里：产品默认 / 只认注视 / 只认手柄（只影响悬停，不影响点击）。
      *
      * 为什么需要：模拟器会给右手柄一个**静态占位位姿**（2026-11-04 实测），
-     * 自动模式下手柄射线永远压过注视，注视链路（行星行停留、图标展开、抓球）在模拟器上
-     * 就验不到了。`hud pointer gaze` 把射线挡掉，让注视回到默认通道。
+     * 默认顺位下没有眼追数据时手柄会接管射线，纯注视链路（行星行停留、图标展开、抓球）
+     * 在模拟器上就验不到了。`hud pointer gaze` 把射线挡掉，让注视回到唯一通道。
      *
-     * @param source 来源（见 [com.spacetraveler.hud.HudPointerSource]）
+     * 点击的判定方是平台（`interaction-standard.md` §2.4.2），这条指令改不到它。
+     *
+     * @param source 来源（见 [com.spacetraveler.hud.HoverRaySource]）
      */
-    data class SetHudPointerSource(val source: HudPointerSource) : DebugCommand
+    data class SetHoverRaySource(val source: HoverRaySource) : DebugCommand
 
     /**
      * 注入一次扳机点击（`hud click`，**调试用**）。
@@ -2175,6 +2222,41 @@ object ApplyProceduralSkyProbe : DebugCommand
     data class SetPerfModule(val key: String, val enabled: Boolean) : DebugCommand
 
     /**
+     * 打开 / 关掉**自适应调度**（`perf degrade on|off`）。
+     *
+     * 与 [SetPerfModule] 是两道独立的闸：
+     * - `perf module <key> off` 是**人**关掉一个组件（做逐模块 A/B）；
+     * - `perf degrade off` 关掉**系统自己**降级（做"全开不降"的对照测量）。
+     *
+     * 二者都关掉时才是"全组件全速"的基线。
+     *
+     * @param enabled true = 自适应调度生效（默认）
+     */
+    data class SetAdaptiveScheduling(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 自适应调度的当前状态（`perf degrade status` / `perf degrade`）。
+     *
+     * 输出压力档、帧预算、余量、每个任务的当前间隔、建议降级级数。
+     */
+    data object AdaptiveSchedulingStatus : DebugCommand
+
+    /**
+     * 清空自适应调度的压力统计（`perf degrade reset`）。
+     *
+     * ## 为什么需要这一条
+     *
+     * 压力是**指数平滑**的：换机位 / 换天体 / 重开 Stage 之后，上一段场景的间隔会继续拖着
+     * EMA 走几十帧（2026-12-07 实测：火星地表 48 ms 的窗口之后，同一进程换到 20 ms 的机位，
+     * `perf degrade` 仍报 33 ms、判 CRITICAL）。A/B 测量与"这个场景到底什么档"都要求
+     * 从零开始统计，否则两臂的起点不一致，读数无法比较。
+     *
+     * 与 `perf reset`（只清逐组件切片）分开：这两份统计服务于不同的判据，
+     * 合成一条会让"我清的是切片还是压力"变成猜。
+     */
+    data object ResetAdaptiveScheduling : DebugCommand
+
+    /**
      * 帧内执行顺序表（`perf order`）：声明顺序 + 实测均摊/帧 + 所属模块 + 顺序依据。
      *
      * 回答"哪些必须顺序执行、哪些可以并行"——依据是 `FrameStage` 里写明的因果，
@@ -2384,6 +2466,31 @@ object ApplyProceduralSkyProbe : DebugCommand
     data object SurfaceWorldStatus : DebugCommand
 
     /**
+     * 从**飞船位置**播一条起降空间音效（`sound ship [cue]`）。
+     *
+     * 存在的理由：地表 Stage 的起降声是为**局域网联机**预留的兜底
+     * （玩家在地表时，起降声应该来自那条船的位置，而不是贴着耳朵响），
+     * 单机阶段产品路径不会触发它 —— 玩家要起飞只能先回舱。
+     * 没有这条指令，这条通道就只能"写完放着"，无法取证。
+     *
+     * 只在 `SurfaceStage` 里有意义；舱内执行会被明确拒绝（舱内走全局音效）。
+     *
+     * @property cueKey 音效键（`SoundCue.key`，如 `takeoffLoop`）；`null` = 只读状态行
+     */
+    data class SoundShip(val cueKey: String? = null) : DebugCommand
+
+    /**
+     * 读 / 触发**行星系中央天体背景音乐**（`sound star [systemId]`）。
+     *
+     * 存在的理由：这条音频是"抵达前预生成、抵达后从中央天体方向播"的，
+     * 正常路径由 `preloadArrivalBodies` 触发；调试直达（`bh` / `arrival`）会绕过它，
+     * 于是"没响"分不清是没生成、生成失败还是没起播 —— 没有读数就只能靠猜。
+     *
+     * @property systemId 要预生成的行星系 id；`null` = 只读当前系状态
+     */
+    data class SoundStar(val systemId: String? = null) : DebugCommand
+
+    /**
      * 显隐地表世界的某一层（取证 A/B 用）。
      *
      * @property layer 哪一层
@@ -2556,11 +2663,90 @@ object ApplyProceduralSkyProbe : DebugCommand
     data class SetAvatarHandInject(val enabled: Boolean) : DebugCommand
 
     /**
+     * 舱内**调试手**（`cabin hand <x> <y> <z> [偏航] [俯仰] [滚转] [fist|open]`）。
+     *
+     * 只在舱内 Stage 生效：模拟器不派发手部关节（KB C37），而平板 / 座舱 / 锚点模型的
+     * "抓住 → 跟手 → 跟手腕转"链路需要一只**位置与腕姿态都可控**的手。
+     * 它只替换输入：合成关节仍走 [com.spacetraveler.avatar.gesture.HandGestureSynthesis]，
+     * 去抖 / 分类 / 抓握状态机全部走产品路径。
+     *
+     * @property xM 掌心位置（米，Stage 坐标）
+     * @property yM 掌心高度（米，Stage 坐标）
+     * @property zM 掌心前后（米，Stage 坐标）
+     * @property yawDegrees 腕部偏航（度，绕 +Y）
+     * @property pitchDegrees 腕部俯仰（度，绕手部 +X）
+     * @property rollDegrees 腕部滚转（度，绕手部前向轴）
+     * @property fist `true` = 握拳（抓握键），`false` = 张开
+     */
+    data class SetCabinHandProbe(
+        val xM: Float,
+        val yM: Float,
+        val zM: Float,
+        val yawDegrees: Float = 0f,
+        val pitchDegrees: Float = 0f,
+        val rollDegrees: Float = 0f,
+        val fist: Boolean = true,
+        /**
+         * `true` = 合成**捏合**（拇指 + 食指对捏）。
+         *
+         * 为什么必须在调试手里就能造出来：音乐盒的"捏起铃铛 / 捏住全息球"读的是
+         * `HandGesture.PINCH`，而握拳（[fist]）在手势分类里是另一个手势 ——
+         * 只有握拳的话，模拟器上这条链路没有任何取证入口。
+         */
+        val pinch: Boolean = false,
+    ) : DebugCommand
+
+    /** 舱内调试手：关闭注入（`cabin hand off`），回到真实手部数据。 */
+    data object ClearCabinHandProbe : DebugCommand
+
+    /**
      * 地表移动：读**手势链路**读数（`avatar gesture` / `avatar gesture status`）。
      *
      * 分两段报：稳定手势 + 几何证据（识别层），手枪阶段 + 锁存落点（状态机层）。
      */
     data object AvatarGestureStatus : DebugCommand
+
+    /**
+     * 舱内：把手势计数表清零（`avatar gesture reset`）。
+     *
+     * 计数是**进程内累计**的，人做实验时想"这一轮捏合 20 次、成功几次"就必须能清零，
+     * 否则只能拿两次读数相减；`CabinGestureStats.reset()` 原本没人调用（死代码），
+     * 这里给它一条真实入口。
+     */
+    data object ResetAvatarGestureStats : DebugCommand
+
+    /**
+     * 抓握仲裁：读影子探针的一行读数（`grab status`）。
+     *
+     * 报"顺序偏离率"（按距离该抓谁 ≠ 按帧序会抓谁）、模糊帧占比、换手次数与最近一帧的裁决原因。
+     * 只读：不改任何抓握状态（`docs/design/interaction-arbitration.md` §7 D1–D3）。
+     */
+    data object GrabArbitrationStatus : DebugCommand
+
+    /**
+     * 抓握仲裁：清零影子探针的计数（`grab reset`）。
+     *
+     * 计数是进程内累计的；做"这一段操作里顺序偏离多少帧"的实验前必须能清零。
+     */
+    data object ResetGrabArbitration : DebugCommand
+
+    /**
+     * 抓握判定区可视化：开 / 关半透明体积层（`grab volume on|off`）。
+     *
+     * 即时抓握部位画浅绿 70%，自锁定部位画浅黄 70%（用户 2026-12-09 指定）；
+     * 点亮 20 s（测试值）后自动淡出，松手立即淡出。默认关闭。
+     *
+     * @property enabled `true` = 建实体并开始画；`false` = 隐藏
+     */
+    data class SetGrabVolumeOverlay(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 抓握判定区可视化：读开关状态与当前显示的壳（`grab volume status`）。
+     *
+     * 读数里带每个壳的**中心与半尺寸**：与模型的 `TransformComponent.position` 直接对比，
+     * 就能判"抓握区是否盖住模型"，不必靠肉眼估几厘米。
+     */
+    data object GrabVolumeStatus : DebugCommand
 
     /**
      * 地表移动：注入一个**合成手势**（`avatar gesture fist|gun|confirm|pinch|palm|off`）。
@@ -2832,6 +3018,55 @@ object ApplyProceduralSkyProbe : DebugCommand
      *   `projection` 是 `平面 / 左右 / 上下 / 180 / 360` 或序号 0..4），无参数动作为 `null`
      */
     data class MediaControl(val action: String, val argument: String? = null) : DebugCommand
+
+    /**
+     * 天体音乐盒的调试指令（`music <动作> [参数]`）。
+     *
+     * ## 为什么需要
+     *
+     * 产品入口是「平板上的音乐盒 app + 空间抓握」，模拟器上两者都不好驱动
+     * （空间窗口点不进、手柄位姿没有）。这条指令直接调装配层，让
+     * 「召唤 → 放演示天体 → 播 → 停 → 读数 → 收起」每一步都能在日志里留下证据。
+     *
+     * ## 它是后门，不是产品路径
+     *
+     * 只做转发：不替玩家收藏天体、不改轨道姿态、不伪造播放进度。
+     *
+     * @param action 动作词（小写）：`summon` / `dismiss` / `demo` / `play` / `stop` /
+     *   `info` / `instrument`
+     * @param argument `play` 是唱片 id 前缀，`instrument` 是 `piano` / `pipa`，其余为 `null`
+     */
+    data class MusicBox(
+        val action: String,
+        val argument: String? = null,
+        /** 第二个参数（`addtrack <天体> <路径>` / `rename <天体> <新名>` / `bell <带> <比例>`）。 */
+        val argument2: String? = null,
+    ) : DebugCommand
+
+    /**
+     * 空间交互探针（`spatial tap|hover <x> <y> <z>`、`spatial status`）。
+     *
+     * ## 为什么需要
+     *
+     * 模拟器不给手柄 / 手部位姿，平台手势流也送不出可用的 `SpatialTapValue.position`
+     * （KB C15 / 06 §4.1）。于是"空间落点 → 命中哪块面 → 面里哪个格子 → 动作"
+     * 这一段在模拟器里没法靠真手势验。
+     *
+     * 这条指令**只注入落点**，之后走产品同一条链路（`SpatialClickRouter` 优先级命中 →
+     * 面的 `consume` → 面自己的动作）。它是后门，不是产品路径：
+     * 不自动摆位、不直接调按钮回调。
+     *
+     * @param action `tap` / `hover` / `status`
+     * @param xM 落点 X（Stage 坐标，米）
+     * @param yM 落点 Y（Stage 坐标，米；玩家脚下为 0）
+     * @param zM 落点 Z（Stage 坐标，米；正前方为 −Z）
+     */
+    data class SpatialProbe(
+        val action: String,
+        val xM: Float = 0f,
+        val yM: Float = 0f,
+        val zM: Float = 0f,
+    ) : DebugCommand
 }
 
 /**
@@ -2876,6 +3111,9 @@ enum class TabletAppTarget {
 
     /** 系统设置（星空画质）。 */
     SETTINGS,
+
+    /** 天体音乐盒（收藏天体 → 挑歌 → 生成唱片）。 */
+    MUSICBOX,
 
     /**
      * 操作说明页。
@@ -3014,7 +3252,14 @@ fun DebugCommand.describe(): String =
         is DebugCommand.CockpitAim -> "cockpit aim ${id ?: "off"}"
         is DebugCommand.CockpitMove ->
             String.format(Locale.US, "cockpit move %.3f %.3f %.3f", deltaXM, deltaYM, deltaZM)
+        is DebugCommand.CockpitTurn -> String.format(Locale.US, "cockpit turn %.1f", degrees)
         DebugCommand.CockpitRelease -> "cockpit release"
+        is DebugCommand.FurnitureGrab -> "furniture grab ${id ?: "off"}"
+        is DebugCommand.FurnitureMove ->
+            String.format(Locale.US, "furniture move %.3f %.3f %.3f", deltaXM, deltaYM, deltaZM)
+        is DebugCommand.FurnitureTurn ->
+            String.format(Locale.US, "furniture turn %.1f", degrees)
+        DebugCommand.FurnitureStatus -> "furniture status"
         is DebugCommand.Turn ->
             String.format(
                 Locale.US,
@@ -3048,7 +3293,14 @@ fun DebugCommand.describe(): String =
             String.format(Locale.US, "hud elevation %.0f", degrees)
         DebugCommand.HudToggle -> "hud toggle"
         DebugCommand.HudClick -> "hud click"
-        is DebugCommand.SetHudPointerSource -> "hud pointer ${source.name.lowercase(Locale.US)}"
+        // 调试口令里仍写 `auto`（沿用旧拼写，玩家手上的脚本不用改）；
+        // 枚举名 `PLATFORM_DEFAULT` 只出现在日志读数里。
+        is DebugCommand.SetHoverRaySource ->
+            "hud pointer " + when (source) {
+                com.spacetraveler.hud.HoverRaySource.PLATFORM_DEFAULT -> "auto"
+                com.spacetraveler.hud.HoverRaySource.GAZE -> "gaze"
+                com.spacetraveler.hud.HoverRaySource.CONTROLLER -> "controller"
+            }
         is DebugCommand.SetHudRay ->
             if (azimuthDegrees == null) {
                 "hud ray off"
@@ -3284,6 +3536,9 @@ fun DebugCommand.describe(): String =
         is DebugCommand.PerfSectionsReportRaw -> "perf report raw $limit"
         DebugCommand.PerfModulesList -> "perf modules"
         is DebugCommand.SetPerfModule -> "perf module $key ${if (enabled) "on" else "off"}"
+        is DebugCommand.SetAdaptiveScheduling -> "perf degrade ${if (enabled) "on" else "off"}"
+        DebugCommand.AdaptiveSchedulingStatus -> "perf degrade status"
+        DebugCommand.ResetAdaptiveScheduling -> "perf degrade reset"
         DebugCommand.PerfStageOrder -> "perf order"
         DebugCommand.PerfChildren -> "perf children"
         DebugCommand.EgressToSurface -> "egress 出舱"
@@ -3327,9 +3582,31 @@ fun DebugCommand.describe(): String =
         is DebugCommand.SetAvatarBodyVisible -> "avatar body ${if (visible) "on" else "off"}"
         DebugCommand.AvatarHandStatus -> "avatar hand status"
         DebugCommand.AvatarGestureStatus -> "avatar gesture status"
+        DebugCommand.ResetAvatarGestureStats -> "avatar gesture reset"
+        DebugCommand.GrabArbitrationStatus -> "grab status"
+        DebugCommand.ResetGrabArbitration -> "grab reset"
+        DebugCommand.GrabVolumeStatus -> "grab volume status"
+        is DebugCommand.SetGrabVolumeOverlay -> "grab volume ${if (enabled) "on" else "off"}"
         is DebugCommand.SetAvatarGestureInject ->
             "avatar gesture ${gesture?.name ?: "off"}"
         is DebugCommand.SetAvatarHandInject -> "avatar hand inject ${if (enabled) "on" else "off"}"
+        is DebugCommand.SetCabinHandProbe ->
+            String.format(
+                Locale.US,
+                "cabin hand %.2f %.2f %.2f yaw=%.0f° pitch=%.0f° roll=%.0f° %s",
+                xM,
+                yM,
+                zM,
+                yawDegrees,
+                pitchDegrees,
+                rollDegrees,
+                when {
+                    pinch -> "pinch"
+                    fist -> "fist"
+                    else -> "open"
+                },
+            )
+        DebugCommand.ClearCabinHandProbe -> "cabin hand off"
         DebugCommand.AvatarStatus -> "avatar status"
         DebugCommand.AvatarJointProbe -> "avatar probe"
         DebugCommand.AvatarJointProbeReport -> "avatar probe report"
@@ -3389,6 +3666,14 @@ fun DebugCommand.describe(): String =
             }
         is DebugCommand.MediaControl ->
             if (argument == null) "media ${action}" else "media $action $argument"
+        is DebugCommand.MusicBox ->
+            if (argument == null) "music ${action}" else "music $action $argument"
+        is DebugCommand.SoundShip ->
+            if (cueKey == null) "sound ship" else "sound ship $cueKey"
+        is DebugCommand.SoundStar ->
+            if (systemId == null) "sound star" else "sound star $systemId"
+        is DebugCommand.SpatialProbe ->
+            String.format(Locale.US, "spatial %s %.3f %.3f %.3f", action, xM, yM, zM)
     }
 
 /** `scene objects log` 允许的最短间隔（秒）：1 s 已接近人读日志的下限，再短只会淹掉别的通道。 */

@@ -34,7 +34,6 @@ import com.spacetraveler.browser.RemoteDrive
 import com.spacetraveler.browser.RemoteDriveKind
 import com.spacetraveler.browser.RemoteEntry
 import com.spacetraveler.browser.parentRemotePath
-import com.spacetraveler.design.TabletColors
 import com.spacetraveler.media.MediaProjection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -98,7 +97,7 @@ fun BrowserHubPage(
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .background(TabletColors.appBackground)
+                .background(BrowserTheme.paper)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -110,7 +109,7 @@ fun BrowserHubPage(
         ) {
             Text(
                 text = "流媒体播放",
-                color = TabletColors.textPrimary,
+                color = BrowserTheme.ink,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -246,7 +245,7 @@ private fun AddDriveForm(
         modifier =
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(TabletColors.surface)
+                .background(BrowserTheme.surface)
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -270,7 +269,7 @@ private fun AddDriveForm(
                         } else {
                             "https://192.168.1.10:5006/dav"
                         },
-                    color = TabletColors.textTertiary,
+                    color = BrowserTheme.inkTertiary,
                     fontSize = 15.sp,
                 )
             },
@@ -280,7 +279,7 @@ private fun AddDriveForm(
             value = label,
             onValueChange = { label = it },
             onSearch = {},
-            placeholder = { Text(text = "显示名（可留空）", color = TabletColors.textTertiary, fontSize = 15.sp) },
+            placeholder = { Text(text = "显示名（可留空）", color = BrowserTheme.inkTertiary, fontSize = 15.sp) },
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -289,7 +288,7 @@ private fun AddDriveForm(
                     value = username,
                     onValueChange = { username = it },
                     onSearch = {},
-                    placeholder = { Text(text = "账号", color = TabletColors.textTertiary, fontSize = 15.sp) },
+                    placeholder = { Text(text = "账号", color = BrowserTheme.inkTertiary, fontSize = 15.sp) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -298,7 +297,7 @@ private fun AddDriveForm(
                     value = password,
                     onValueChange = { password = it },
                     onSearch = {},
-                    placeholder = { Text(text = "口令", color = TabletColors.textTertiary, fontSize = 15.sp) },
+                    placeholder = { Text(text = "口令", color = BrowserTheme.inkTertiary, fontSize = 15.sp) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -352,7 +351,7 @@ private fun RemoteBrowseView(
             }
             Text(
                 text = "${drive.label} $currentPath",
-                color = TabletColors.textSecondary,
+                color = BrowserTheme.inkSecondary,
                 fontSize = 14.sp,
                 modifier = Modifier.weight(1f),
             )
@@ -363,7 +362,7 @@ private fun RemoteBrowseView(
         when {
             list == null -> HubHint("正在读取目录…")
             failure != null ->
-                Text(text = "打不开：$failure", color = TabletColors.danger, fontSize = 14.sp)
+                Text(text = "打不开：$failure", color = BrowserTheme.danger, fontSize = 14.sp)
             list.isEmpty() -> HubHint("这个目录里没有东西")
             else ->
                 list.forEach { entry ->
@@ -406,14 +405,14 @@ private fun HubRow(title: String, subtitle: String, actions: List<Pair<String, (
         modifier =
             Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .background(TabletColors.surface)
+                .background(BrowserTheme.surface)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = title, color = TabletColors.textPrimary, fontSize = 16.sp)
-            Text(text = subtitle, color = TabletColors.textTertiary, fontSize = 13.sp)
+            Text(text = title, color = BrowserTheme.ink, fontSize = 16.sp)
+            Text(text = subtitle, color = BrowserTheme.inkTertiary, fontSize = 13.sp)
         }
         actions.forEach { (label, action) ->
             HubActionButton(label = label, onClick = action)
@@ -421,19 +420,23 @@ private fun HubRow(title: String, subtitle: String, actions: List<Pair<String, (
     }
 }
 
-/** 小动作按钮。 */
+/** 小动作按钮（`emphasis` = 这一步是主操作：强调色实底 + 白字）。 */
 @Composable
 private fun HubActionButton(label: String, emphasis: Boolean = false, onClick: () -> Unit) {
     Box(
         modifier =
             Modifier.height(36.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(if (emphasis) TabletColors.accent else TabletColors.surfaceElevated)
+                .background(if (emphasis) BrowserTheme.accent else BrowserTheme.sunken)
                 .clickable { onClick() }
                 .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text = label, color = TabletColors.textPrimary, fontSize = 15.sp)
+        Text(
+            text = label,
+            color = if (emphasis) BrowserTheme.onAccent else BrowserTheme.ink,
+            fontSize = 15.sp,
+        )
     }
 }
 
@@ -442,7 +445,7 @@ private fun HubActionButton(label: String, emphasis: Boolean = false, onClick: (
 private fun HubSectionTitle(text: String) {
     Text(
         text = text,
-        color = TabletColors.textSecondary,
+        color = BrowserTheme.inkSecondary,
         fontSize = 15.sp,
         fontWeight = FontWeight.Medium,
     )
@@ -451,7 +454,7 @@ private fun HubSectionTitle(text: String) {
 /** 一行说明（空列表 / 加载中 / 用法提示）。 */
 @Composable
 private fun HubHint(text: String) {
-    Text(text = text, color = TabletColors.textTertiary, fontSize = 13.sp)
+    Text(text = text, color = BrowserTheme.inkTertiary, fontSize = 13.sp)
 }
 
 /** 协议名的界面写法（与 `RemoteDrive.kindLabel` 同源，供表单里的类型开关用）。 */

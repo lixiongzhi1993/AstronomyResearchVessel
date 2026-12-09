@@ -2,6 +2,7 @@ package com.spacetraveler.browser.adapter
 
 import android.util.Log
 import com.spacetraveler.browser.BrowserSessionState
+import com.spacetraveler.media.MediaProjection
 import com.spacetraveler.media.adapter.parseProjection
 
 /**
@@ -53,8 +54,9 @@ object BrowserDebugHandle {
     /**
      * 执行一条调试动作。
      *
-     * @param action `nav` / `state` / `play` / `home` / `hub`
-     * @param argument `nav` 是地址；`play` 是投影（序号或名字，见 `parseProjection`）
+     * @param action `nav` / `state` / `play` / `home` / `hub` / `back` / `theater` / `source`
+     * @param argument `nav` 是地址；`play` 是投影（序号或名字，见 `parseProjection`）；
+     *   `theater` 传 `off` = 收起导航（影院），其余 = 恢复导航；`source` 是视频地址
      * @return 一行给人看的结果（失败时以"失败："开头）
      */
     fun command(action: String, argument: String?): String {
@@ -93,6 +95,14 @@ object BrowserDebugHandle {
                 current.leavePlayer()
                 "browser back：已回到 ${current.readout()}"
             }
+            // `theater [on|off]`：影院模式（收起 / 恢复导航条与标签行）。
+            // 为什么要有调试入口：空间窗口里的 2D 层截图抓不到（KB C20），
+            // "chrome 到底收没收"只能靠 `media browser` 的读数判。
+            "theater" -> {
+                val visible = argument?.trim() != "off"
+                current.setChromeVisible(visible)
+                "browser theater：${if (visible) "导航显示" else "导航收起（影院）"} " + current.readout()
+            }
             "play" -> {
                 val projection = parseProjection(argument)
                     ?: return "失败：投影参数不认识（$argument）；可用 平面 / 左右 / 上下 / 180 / 180 3D / 360 或 0..5"
@@ -106,7 +116,19 @@ object BrowserDebugHandle {
                 val attached = engine ?: return "失败：引擎不可用"
                 attached.probePixels()
             }
-            else -> "失败：不认识的动作「$action」；可用 nav / state / play / home / hub / back / pixels"
+            // `source <url>`：**调试后门**，绕过网页直接把 URL 交给播放页。
+            // 存在理由：模拟器上 Gecko 加载带 <video> 的页面会崩在 guest GL 编码器
+            // （BUG-0294），没有这条路就验不到播放器与控制条本身。调的是产品同一条
+            // `requestPlayback`，只替用户把 URL 填进来（不摆位、不改投影之外的状态）。
+            // 投影固定 180°：调试指令只接受"动作 + 一个参数"，换投影用 `media projection`。
+            "source" -> {
+                val url = argument?.trim().orEmpty()
+                if (url.isEmpty()) return "失败：source 需要视频地址（如 media source http://10.0.2.2:8000/sample_2d.mp4）"
+                val projection = MediaProjection.PANORAMA_180_SBS
+                current.requestPlayback(url, projection, url.substringAfterLast('/'))
+                "browser source：已交给播放页 ${projection.logName} $url"
+            }
+            else -> "失败：不认识的动作「$action」；可用 nav / state / play / home / hub / back / theater / source / pixels"
         }
     }
 

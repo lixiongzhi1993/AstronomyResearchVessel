@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "run_id": "2026-12-08-1415-iteration",
+  "goal": "天体音乐播放器：架构与详细设计落盘、宏开关隔离、模拟器可验收的骨架实现",
+  "created_at": "2026-12-08 14:15:36",
+  "updated_at": "2026-12-08 14:15:36",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1|P1|调研并落盘架构设计与详细设计文档（musicbox 模块边界、宏开关、数据流）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    },
+    {
+      "id": "T2",
+      "title": "T2|P1|实现宏开关 MusicBoxFeature 与组合根接线（关闭时零影响）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    },
+    {
+      "id": "T3",
+      "title": "T3|P1|实现收藏库 + 天体档案烘焙（body.json/albedo/icon）纯函数与单测",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    },
+    {
+      "id": "T4",
+      "title": "T4|P1|实现唱片容器 .jpg 多义格式编解码 + 校验（纯函数与单测）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    },
+    {
+      "id": "T5",
+      "title": "T5|P2|实现音乐盒平板 app 界面骨架并注册入口",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    },
+    {
+      "id": "T6",
+      "title": "T6|P2|实现平板全息球 + 光束锥 + 抓握脱离",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    },
+    {
+      "id": "T7",
+      "title": "T7|P2|实现唱片机轨道求解 + 中心模型 + 铃铛缩放接入",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    },
+    {
+      "id": "T8",
+      "title": "T8|P1|模拟器验证：加载器物/全息/轨道/铃铛截图判据与日志",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 14:15:36",
+      "updated_at": "2026-12-08 14:15:36"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

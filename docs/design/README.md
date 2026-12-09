@@ -28,6 +28,23 @@
 [`multimedia-browser.md`](multimedia-browser.md)——GeckoView 无头承载、进程级会话所有者、
 固定「流媒体播放」标签、网页视频接管判定与返回浏览口径。
 
+**自适应帧调度（2026-12-07）**见 [`frame-scheduling.md`](frame-scheduling.md)——
+三层放行（上下文 → 压力 → 节拍）、四档压力双 EMA 与迟滞、`CADENCE` / `HEAVY` 两类任务表与
+**接线状态表**、三条上下文降级（浏览器盖视野 / 望远镜 2.20 m / 跃迁星图 1 Hz）、
+降级阶梯 0–3 与"2/3 级为什么先不接"。数据来源是
+[`perf/2026-12-07-frame-budget-and-ablation.md`](../perf/2026-12-07-frame-budget-and-ablation.md)。
+
+**帧数据契约（2026-12-07）**见 [`frame-data-contract.md`](frame-data-contract.md)——
+后台数据（天图 / 菜单 / HUD 贴图）不在帧内注册，**数据没到就继续画上一张**；
+换代（换星系 / 拆舞台）之后晚到的结果一律不采纳且必须释放。四条判据 D1–D4、
+Fresh / Stale / Missing 三态的允许画法、`frame/FrameDataGate` 的代际 + 键 + 单飞口径，
+以及"哪些调用点还没迁、按什么成本判据迁"。取证数字见该文 §4.1。
+
+**飞行音频（2026-12-09）**见 [`flight-audio.md`](flight-audio.md)——两条通道：全局音效
+（`SoundPool`，双扬声器、无衰减）与中央天体空间音频（平台 PCM 流，音源放在天体方向 2 m 处）。
+素材表与裁剪口径、"到站独占 / 启动冷却"判定表、BGM 的 seed 换算与预生成时机、
+组合根接线顺序都在该文。验证档位：单测已绿，模拟器与真机出声**未验证**。
+
 **手柄落点提示只有一套样式（2026-12-04）**见
 [`pointer-cursor.md`](pointer-cursor.md)——0.7° 琥珀「环 + 心点」、五块屏的落点光标清点、
 只允许的三处偏离（环宽下限 / 近黑衬边 / 白色蒙版）、摆位与可见性纪律。
@@ -67,6 +84,10 @@
   三相位 + 姿态栈、双手挤压坍缩、五级层级阶梯、光谱雾、航点 / 飞船贴天体、
   弓形航线图、立方体外 5 cm HUD、平板三参数；旧桌面沙盘保留为兜底。
   **领域层与场景装配已实施，3D 实体层未实施**（见该文 §13）。
+- [`hummingbird-companion.md`](hummingbird-companion.md)——**蜂鸟代理体「小蜂」（2026-12-08，方案稿，零代码）**：
+  唤醒词 `小蜂小蜂`、六态状态机与三档录音、时序预算、感知上下文注入、8 个场景工具、
+  3D 声源链路、五种飞行行为与临界阻尼参数、片段映射表、降级矩阵、P0–P4 交付顺序。
+  决策见 [ADR-0033](../architecture/ADR-0033-hummingbird-companion.md)。
 
 **2026-11-01 已实现的第一版飞行**（不是方案稿，是代码事实）：
 [`flight-controls.md`](flight-controls.md)——`FlightControl` 操作契约（供模拟驾驶操作台绑定）、

@@ -164,6 +164,9 @@
 | **分侧呈现** | side-based presentation | 同一块门面按**眼睛在哪一侧**换呈现：传送侧挂 `PortalComponent`；背面 `enable = false` **且**窗面不画。只关 `doubleSide` 或只隐藏实体都不算（前者留 `PortalMaterial` 黑底，后者挡不住 Portal）。舷窗同一套机制：`PortholeScene.updateFaceSide` + `PortholeVisual.setViewedFromRoom`。 | 单面材质、背面剔除、双面开关 | [plans/2026-11-30-paired-portal-verification.md](plans/2026-11-30-paired-portal-verification.md) §7.2 |
 | **出舱口** | hull hatch | 飞船后机身上**三个蓝色圆形舱口**（联机时三人各一）。单机默认用**中间**那个。出舱点就是它的竖直投影。 | 舱门、蓝色圆孔 | [egress.md](design/egress.md) §2.1 |
 | **接引光柱** | egress beam | 从**中间出舱口**沿飞船自身竖直方向打到地面的浅蓝光柱。出口点 = 光柱落点；**回舱也在这里触发**。 | 光柱、传送光束 | 同上 §2.2 |
+| **天体唱片机** | celestial record player · `musicbox/adapter/MusicBoxTurntableRig` | **舱内那台物理装置**：中心乐器（钢琴 / 琵琶，装进 Ø20 cm 球）+ 12 条立体轨道（11 cm 步长、1° 面量化）+ 铃铛 + 1.52 m 逻辑边界球。**2026-12-08 起这是「天体唱片机」唯一所指**；不要用它指平板 app。 | 唱片机、转盘、天体音乐盒（旧整称） | [celestial-music-box.md](design/celestial-music-box.md) §8 |
+| **唱片工作室** | record studio · 平板 app（代码仍在 `musicbox/ui`，`app_musicbox`） | **平板上的那个 app**：左边收藏天体列表（图标 / 改名 / 眼睛开全息），右边唱片编辑（加曲 / 生成 / 删除 / 播放模式）。玩家在这里**做**唱片，不在这里听。 | 音乐盒、天体音乐盒 app、Music Box | 同上 §7 |
+| **天体唱片** | celestial record · `.jpg` 多义容器 | 生成出来的那一个文件：合法 JPEG 封面 + 尾部追加的 `body.json` / `albedo.png` / 曲目 / 清单。**自包含**（拿到别的机器上也能显示与播放）。 | 唱片、唱片文件 | 同上 §5 |
 | **异空间高度解耦** | heterotopic altitude decoupling | 驾驶舱离地 **5 m** 与飞船起落架接地高度是**两个独立量**，永不互相计算。两个 Stage 不共享高度基准。 | 5 m 悬停、飞船悬停高度 | [egress.md](design/egress.md) §1 |
 | **飞船整机** | starship exterior · `starship_v1_rigged` | 出舱后看到的飞船外形（14.19 × 6.06 × 17.44 m，含起落架收放动画）。**只在 `ON_SURFACE` 加载**。 | 飞船底部（旧：只做圆盘）、飞碟 | [egress.md](design/egress.md) §1.3 |
 | **虚拟形象** | avatar | 出舱后代表玩家的人偶（二次元女性，55 骨含 30 根指骨）。**舱内不出现**。后续允许玩家上传替换。 | 人偶、角色模型 | [avatar-and-locomotion.md](design/avatar-and-locomotion.md) §3 |
@@ -245,6 +248,20 @@
 | **浮层按钮（3D / 180° / 全景）** | takeover buttons | 内置扩展贴在网页视频边上的三个按钮（3D / 180° 3D / 全景）。视频占视口不足 8% 时不出现；`blob:` / `data:` 源不给按钮并显示原因。 | 悬浮按钮、三个按钮、投影按钮 | 同上 §6 |
 | **隐藏（窗口）** | hide / minimize | 系统标题栏的**最小化**：窗口进后台、**不销毁**，`ON_PAUSE → ON_STOP`；再打开 `ON_START → ON_RESUME`，播放位置与 Compose 状态都在。**不是**关掉播放器。 | 关闭（错）、退出、后台 | 同上 §3.5 |
 | **关闭（窗口）** | close | 系统标题栏的**关闭**：窗口销毁，`ON_PAUSE → ON_STOP → ON_DESTROY`；播放器在这里释放，下次打开是全新的 `ON_CREATE`。 | 隐藏（错）、最小化、退出应用 | 同上 §3.5 |
+
+---
+
+### 6.5 抓握语义（2026-12-07 新增）
+
+抓握动作统一是**手保持握拳**（`HandGesture.FIST`）。两种语义的差别是"什么时候算抓住 / 松手后留在哪"。
+
+| 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
+| --- | --- | --- | --- | --- |
+| **即时抓握** | instant grab · `GrabMode.INSTANT` | 握拳且手与部位**几何重叠**，当帧抓住；只驱动该部位的功能（摇杆四向偏转 / 推杆前后 / 平板跟手）；松拳立刻放开。**不移动整件**。 | 直接抓、即时抓取 | [grab-interaction.md](design/grab-interaction.md) §2 |
+| **自锁定抓握** | self-locking grab · `GrabMode.SELF_LOCKING` | 握拳且手与部位重叠**连续 3 s** 才抓住整件（这 3 s 是"解锁"）；抓住后整件平移 + 旋转；松拳锁定在放下时的位姿，直到下次再握满 3 s。 | 长按抓握、锚定抓握（旧分类名）、锁定抓握 | 同上 §3 |
+| **抓握部位** | grab part · `GrabPart` | 一个物体上可被抓的**面**，不是整个物体：摇杆有「杆（即时）」与「底座（自锁定）」两个部位。清单唯一来源是 `interaction/GrabCatalog`。 | 抓握点、抓握区 | 同上 §4 |
+| **抓握确认进度** | grab progress | 自锁定抓握 3 s 的 `0..1` 计时；中途松拳 / 换部位即清零重来（防止"每件各握 1 s 攒满 3 s"）。 | 长按进度、蓄力 | 同上 §3 |
+| **校准握持** | grip calibration · `GrabCalibrationHost` | 设置页里按物体 × 抓握类型单选，用食指手势点这件抓握区的八个顶点。八点收拢后给该部位记一个房间平移，抓握判定减去它。平移不跟物体偏航转。 | 标点校准、抓握校准 | [grab-interaction.md](design/grab-interaction.md) §4.5 |
 
 ---
 
@@ -691,6 +708,7 @@
 
 | 容易混的一对 | 区别 | 判据 |
 | --- | --- | --- |
+| **天体唱片机 ↔ 唱片工作室 ↔ 天体唱片** | 天体唱片机 = **舱内那台装置**（听）；唱片工作室 = **平板 app**（做）；天体唱片 = **文件**（被做、被放上去）。 | "打开唱片机"只能指装起来；"生成唱片"发生在唱片工作室里；说"唱片坏了"指文件 |
 | **恒星系 ↔ 行星系** | 同义，**但只能用一个**：UI 写"恒星系"，设计与代码写"行星系 / `planetarySystem`"。 | "恒星系统"专指双星 / 多星，**禁止**用来指行星系 |
 | **星系 ↔ 银河系** | 星系是**类别**，银河系是**某一个**星系的名字。 | 说"河系星系"就是错 |
 | **星系团 ↔ 星团** | 星系团 = 星系的集合（Mly 级）；星团 = 一个星系内恒星的集合（pc 级）。 | 本项目最高档是**星系团** |
@@ -737,6 +755,17 @@
 | **驾驶舱离地 5 m ↔ 起落架高度** | 前者是**房间 Stage 相对接触面**的高度（俯瞰视野）；后者是**飞船模型接地点到地形**的高度（由模型量出）。 | 两个数**永不相减、永不相加**。"5 m 太高所以起落架悬空"即错 |
 | **全息移动 ↔ 传送/瞬移** | 全息移动 = 人偶**沿地表走过去**，视角在松杆时才对齐；瞬移 = 位置直接改变。 | 看中间有没有"走路"这一段。没有走路过程的就是瞬移（本项目不做） |
 | **虚拟形象 ↔ 锚点模型** | 虚拟形象 = **玩家**出舱后的替身（跟头/手/脚）；锚点模型 = **飞船**位姿的替身。 | 一个代表玩家，一个代表飞船；两者互不绑定 |
+| **眼手协同（Gaze-Pinch）↔ 直接捏合（DirectPinch）↔ Poke ↔ 手部射线** | 四者都是官方交互方式，按 `InteractionKind` 区分：眼手协同 = **注视选目标 + 捏合确认**（远/近都行，系统默认）；直接捏合 = 手靠近物体后捏合（近场）；Poke = 食指指尖戳（近场，不做空间拖拽）；手部射线 = 手掌发射线 + 捏合（远场）。 | 判据是"目标怎么选的"：眼睛选 = `GazePinch`；手够过去 = `DirectPinch`；指尖碰 = `Poke`；手掌指 = 手部射线。**不要用"手势操作源"一言以蔽之**；口语的「手眼交互 / 手眼协同」一律写 **眼手协同**（2026-12-08 定，见 [design/hand-eye-interaction-lessons.md](design/hand-eye-interaction-lessons.md)） |
+| **平台眼手落点 ↔ 我们自算的注视射线** | 前者是平台用真眼追射线算出的命中（`SpatialTapValue.targetEntity` + 换算后的 `position`），**判定以此为准**；后者是我们自己读 `EyeTrackingProvider` 拼的射线，平台不开放 hover 细节（隐私），所以**只能做悬停反馈**。 | 判据是"谁在判"：点击/选择 = 平台；高亮/展开 = 我们。把后者拿去判"点了哪一行"即错（[BUG-0307](bugs/BUG-0307-hud4-tap-lands-one-row-low.md)） |
+| **抓握键（握拳）↔ 官方 pinch** | 捏合是官方语义（选中 / 点击 / 拖动，由平台派发）；本项目**握拳**是自定的抓握键（走手部关节 + 自建壳）。两者分工不同、不抢同一个手势。 | 看到"抓握"写握拳，看到"点击/拖动面板"写捏合。写"捏合 = 抓握"即错 |
+| **系统豆包 ↔ 豆包大模型 API ↔ 豆包助手 API** | **系统豆包** = PICO OS 6 内置的语音助手（悬浮球、唤醒词，**第三方零接口**）；**豆包大模型 API** = 火山方舟 `responses/chat`（**原生 Function Calling**）；**豆包助手 API** = 方舟的"豆包 App 同款"接口（`ark-beta-doubao-app`，**仅文本、单功能、不能与自定义 FC 混用**）。 | 说"接入豆包"必须指明是哪一个；把"系统豆包"当可调用的 API 即错（[ADR-0032](architecture/ADR-0032-doubao-perception-and-voice-agent.md) §1.1、§1.4） |
+| **豆包悬浮球 ↔ 蜂鸟代理体** | 悬浮球是**系统豆包**的 UI（应用无权隐藏/移动/塞进模型）；蜂鸟代理体是本项目自建的**应用内语音代理**，没有球、可被 FC 驱动、声音用 `SpatialAudioTrackExtension(OBJECT)` 绑在自己身上。 | 判据是"谁在画"：系统进程 / 本应用。写"把豆包塞进蜂鸟"即错（系统窗口不开放，[ADR-0032](architecture/ADR-0032-doubao-perception-and-voice-agent.md) §1.1、§2 D4） |
+| **"豆包的空间音频" ↔ 空间音频接口** | 不存在"豆包的音频"这回事：`SpatialAudioTrackExtension` 是 **PICO Spatial SDK** 的能力，作用对象是**本应用进程里的 `AudioTrack`**；云豆包的 PCM 落进本进程，所以能绑；系统豆包的声音在系统进程，**没有句柄**。 | 判据是"这条 PCM 是谁产的"：自己产的 = 能绑；系统豆包的 = 绑不上（[ADR-0032](architecture/ADR-0032-doubao-perception-and-voice-agent.md) §8 Q2） |
+| **PSP ↔ Space Pro** | 本项目文档统一写 `PICO Space Pro`（正文可简称 `Space Pro`）；`PSP` 在业界通用指 PlayStation Portable，**不要用在文档里**，日志键与代码名里也不要出现。 | 看到 `PSP` 一律替换为 `Space Pro` |
+| **「小蜂小蜂」↔ 系统豆包的唤醒** | 「小蜂小蜂」是本项目**本地 KWS** 的唤醒词（sherpa-onnx 开放词表），只唤我们进程里的蜂鸟代理；系统豆包的唤醒词归 OS，第三方改不了也听不到。 | 判据是"谁在听"：本项目 `AudioRecord` / 系统助手进程。说"用唤醒词唤起豆包"时，必须写清是**蜂鸟代理**还是**系统豆包**（[ADR-0033](architecture/ADR-0033-hummingbird-companion.md) §2.3） |
+| **悬停 ↔ 栖停** | 悬停（`HOVER`）= 在空中定点拍翅（片子 `Fly`）；栖停（`PERCH`）= 落在物体表面附近不动（片子 `Idle`，说话时 `Call`）。 | 判据是有没有"落下去"这一步。写"停下来说话"必须说是哪一种 —— 两种播的片段不同（[design/hummingbird-companion.md](design/hummingbird-companion.md) §7.1 · §8） |
+| **`Fly` ↔ `Glide` ↔ `Call` ↔ `Peck`** | 四个**片段名**，来自蜂鸟 GLB 的 `animations[].name`：`Fly` 悬停 0.1 s 循环（10 Hz 振翅）、`Glide` 滑翔 3.0 s、`Call` 栖停张嘴 1.6 s、`Peck` 低头啄 1.8 s。 | `Call` 的通道**只有 rotation 且翅膀收拢** ⇒ 悬停中播不了；"说话"不等于播 `Call`（[ADR-0033](architecture/ADR-0033-hummingbird-companion.md) §2.2 D2a） |
+| **跟随 ↔ 带路** | 跟随（`FOLLOW`）= 悬停在玩家眼前，随玩家移动重算；带路（`LEAD`）= 依次飞向 `fly_to` 给出的锚点，每到一处停 1.2 s 回头看。 | 判据是"目标点从哪来"：玩家头位 / 锚点清单。两者都用同一套弹簧运动学（[design/hummingbird-companion.md](design/hummingbird-companion.md) §7.1） |
 
 ---
 
@@ -763,11 +792,15 @@
 | **航点**（裸用指航线目标时） | **改名**（2026-11-21） | 一个词指了两件事：跃迁里的上级结构、航线里的一项 | 跃迁语境写**跃迁航点**，航线语境写**航线航点** |
 | **跟随系统语言**（作为界面语言的第三档） | **不做**（2026-11-23） | 只有中 / 英两份完整译文，第三档会造出"选了一个没有完整译文的档"，设置页无法自洽 | **界面语言**只有 中文 / English 两档 |
 | **本地化 = 全界面双语** | **收窄**（2026-11-23） | 领域读数与 HUD 面板仍是中文；把"切了英文"说成"全部英文"会让玩家反复切换排查 | **平板界面文案**双语；**领域读数** / HUD 见 `P3-C8b` |
+| **「手势操作源」/「只开手势」/「HAND 单源」** | **作废**（2026-12-08 同日修正） | 用户原话是"当前仅开放手势操作源"，但官方口径下 Space Pro 的**默认交互模式就是眼手协同（Gaze-Pinch）**：注视选目标 + 捏合确认。写成"只开手势"会让人以为要绕开平台的注视射线、自己拿手去点，与官方设计相反 | **眼手协同（Gaze-Pinch）为唯一开放源**；近场 `DirectPinch` / `Poke` 一并允许；点击判定归平台、悬停反馈与抓握归我们（`design/interaction-standard.md` §2.4） |
 
 ### 16.2 改名对照（旧文档里见到，按右列理解）
 
 | 旧名 | 现行统一名 | 备注 |
 | --- | --- | --- |
+| **天体音乐盒** / Celestial Music Box（整个功能） | **天体唱片机**（舱内装置）+ **唱片工作室**（平板 app） | 2026-12-08 负责人定名，并明确"天体唱片机只指舱内那台装置，平板 app 另起名"。一个词原来同时指 app 与装置，"打开唱片机"会歧义。见 [changes/2026-12-08-record-player-naming.md](changes/2026-12-08-record-player-naming.md) |
+| **手眼交互** / **手眼协同** / 手眼互动 | **眼手协同（Gaze-Pinch）** | 2026-12-08 开发人员口语用"手眼交互"，项目正文与代码注释一律写"眼手协同"；见 [design/hand-eye-interaction-lessons.md](design/hand-eye-interaction-lessons.md) 开头 |
+| **音乐盒**（平板 app 名）/ Music Box | **唱片工作室** / Record Studio | 同上。代码名仍为 `musicbox`（`app_musicbox` 键名不改），只改用户可见文案 |
 | **照片档** / `SkyProfile.PHOTO` / `usesPhotoBackdrop` | **母星系档** / `SkyProfile.HOME` / `usesBakedPanorama` | 2026-11-13 天球换成子项目程序化渲染（用户决定"全部替换"），窗外已不是照片，旧名会让读者以为仍是 ESO 全景。见 [ADR-0019](architecture/ADR-0019-star-map-as-universe.md) |
 | `P`（设计文档里的舱室常量） | **已删除** | 2026-11-04 起 `cabinFrame` 也一并删除（它恒为单位阵）；`P` / `cabinFrame` 只允许出现在"旧称"这类溯源句里 |
 | `FlightState.attitude`（单一姿态字段） | **拆成 `modelAttitude`（`Δ`）+ `skyRotation`（`R`）**，只读导出 `shipAttitude`（`A`） | 2026-11-04 [ADR-0015](architecture/ADR-0015-delta-sky-rotation-split.md)：一个 3 自由度变量装了三件事；**不保留 `attitude` 别名** |

@@ -1,8 +1,13 @@
 package com.spacetraveler.cockpit
 
+import com.spacetraveler.interaction.GrabCatalog
+import com.spacetraveler.interaction.GrabHold
+import com.spacetraveler.interaction.GrabMode
 import com.spacetraveler.landing.LandingSite
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.placement.CabinFootprints
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,7 +26,7 @@ class CockpitThrottleMotionTest {
 
     @Test
     fun `杆位 0 拉到最底 偏移为正半行程`() {
-        assertEquals(0.035f, CockpitThrottleMotion.slideOffsetM(0f), TOLERANCE_M)
+        assertEquals(0.070f, CockpitThrottleMotion.slideOffsetM(0f), TOLERANCE_M)
     }
 
     @Test
@@ -31,7 +36,7 @@ class CockpitThrottleMotionTest {
 
     @Test
     fun `杆位 1 推到最前 偏移为负半行程`() {
-        assertEquals(-0.035f, CockpitThrottleMotion.slideOffsetM(1f), TOLERANCE_M)
+        assertEquals(-0.070f, CockpitThrottleMotion.slideOffsetM(1f), TOLERANCE_M)
     }
 
     @Test
@@ -45,8 +50,8 @@ class CockpitThrottleMotionTest {
 
     @Test
     fun `越界与非法值被夹紧`() {
-        assertEquals(0.035f, CockpitThrottleMotion.slideOffsetM(-3f), TOLERANCE_M)
-        assertEquals(-0.035f, CockpitThrottleMotion.slideOffsetM(9f), TOLERANCE_M)
+        assertEquals(0.070f, CockpitThrottleMotion.slideOffsetM(-3f), TOLERANCE_M)
+        assertEquals(-0.070f, CockpitThrottleMotion.slideOffsetM(9f), TOLERANCE_M)
         assertEquals(0f, CockpitThrottleMotion.slideOffsetM(Float.NaN), TOLERANCE_M)
         assertEquals(0.5f, CockpitThrottleMotion.leverOf(Float.POSITIVE_INFINITY), TOLERANCE_M)
     }
@@ -168,80 +173,133 @@ class CockpitGearDisplayTest {
 class CockpitGrabHoldTest {
 
     @Test
-    fun `按住 3 秒才抓起`() {
-        val hold = CockpitGrabHold(3.0)
-        assertEquals(CockpitGrabHold.Phase.CHARGING, hold.update("throttle", true, 10.0).phase)
+    fun `自锁定部位按住 3 秒才抓起`() {
+        val hold = GrabHold()
+        assertEquals(GrabHold.Phase.CHARGING, hold.update("throttle", true, 10.0).phase)
         val mid = hold.update("throttle", true, 11.5)
-        assertEquals(CockpitGrabHold.Phase.CHARGING, mid.phase)
+        assertEquals(GrabHold.Phase.CHARGING, mid.phase)
         assertEquals(0.5f, mid.progress, 1e-3f)
         val grabbed = hold.update("throttle", true, 13.0)
-        assertEquals(CockpitGrabHold.Phase.GRABBED, grabbed.phase)
+        assertEquals(GrabHold.Phase.GRABBED, grabbed.phase)
         assertEquals(1f, grabbed.progress, 0f)
+        assertEquals(GrabMode.SELF_LOCKING, grabbed.mode)
     }
 
     @Test
-    fun `松手放下即重新锁定 再拿要重新长按`() {
-        val hold = CockpitGrabHold(3.0)
+    fun `松手放下即重新锁定 再拿要重新握满 3 秒`() {
+        val hold = GrabHold()
         hold.update("console", true, 0.0)
         hold.update("console", true, 3.0)
-        assertEquals(CockpitGrabHold.Phase.GRABBED, hold.state().phase)
+        assertEquals(GrabHold.Phase.GRABBED, hold.state().phase)
         val released = hold.update("console", false, 3.1)
-        assertEquals(CockpitGrabHold.Phase.IDLE, released.phase)
-        assertNull(released.targetId)
+        assertEquals(GrabHold.Phase.IDLE, released.phase)
+        assertNull(released.partId)
+        assertEquals("自锁定松手要记下锁定的部位", "console", released.lockedPartId)
         val pressedAgain = hold.update("console", true, 3.2)
-        assertEquals(CockpitGrabHold.Phase.CHARGING, pressedAgain.phase)
+        assertEquals(GrabHold.Phase.CHARGING, pressedAgain.phase)
         assertEquals(0f, pressedAgain.progress, 0f)
     }
 
     @Test
-    fun `长按期间指走开或换目标都取消`() {
-        val hold = CockpitGrabHold(3.0)
+    fun `长按期间手移开就取消`() {
+        val hold = GrabHold()
         hold.update("throttle", true, 0.0)
-        val lostAim = hold.update(null, true, 1.0)
-        assertEquals(CockpitGrabHold.Phase.IDLE, lostAim.phase)
-
-        hold.update("throttle", true, 2.0)
-        val switched = hold.update("joystick", true, 3.0)
-        assertEquals(CockpitGrabHold.Phase.IDLE, switched.phase)
-        assertNull(switched.targetId)
+        val lost = hold.update(null, true, 1.0)
+        assertEquals(GrabHold.Phase.IDLE, lost.phase)
+        assertNull(lost.partId)
     }
 
     @Test
-    fun `瞬时类别按上就抓住`() {
-        val hold = CockpitGrabHold(0.0)
-        val state = hold.update("free", true, 42.0)
-        assertEquals(CockpitGrabHold.Phase.GRABBED, state.phase)
+    fun `长按期间换部位要重新计时`() {
+        val hold = GrabHold()
+        hold.update("throttle", true, 0.0)
+        // 换到另一个**自锁定**部位：从头计时，不继承旧的 1 s
+        val switched = hold.update("joystick", true, 1.0)
+        assertEquals(GrabHold.Phase.CHARGING, switched.phase)
+        assertEquals("joystick", switched.partId)
+        assertEquals(0f, switched.progress, 1e-4f)
     }
 
     @Test
-    fun `固定件的长按时长不可达`() {
-        assertTrue(CockpitGrabCatalog.holdSecondsOf(CockpitGrabClass.FIXED).isInfinite())
-        assertEquals(3.0, CockpitGrabCatalog.holdSecondsOf(CockpitGrabClass.ANCHORED), 0.0)
-        assertEquals(0.0, CockpitGrabCatalog.holdSecondsOf(CockpitGrabClass.FREE), 0.0)
+    fun `换到即时部位当帧抓住`() {
+        val hold = GrabHold()
+        hold.update("throttle", true, 0.0)
+        val switched = hold.update("joystick.lever", true, 1.0)
+        assertEquals(GrabHold.Phase.GRABBED, switched.phase)
+        assertEquals(GrabMode.INSTANT, switched.mode)
     }
 
     @Test
-    fun `清单里的六件都是锚定抓握`() {
-        assertEquals(6, CockpitGrabCatalog.all.size)
-        for (target in CockpitGrabCatalog.all) {
-            assertEquals(target.id, CockpitGrabClass.ANCHORED, target.grabClass)
-            assertTrue(target.grabArea.isNotBlank())
-        }
+    fun `即时部位当帧抓住 松手立刻放开`() {
+        val hold = GrabHold()
+        val state = hold.update("joystick.lever", true, 42.0)
+        assertEquals(GrabHold.Phase.GRABBED, state.phase)
+        assertEquals(GrabMode.INSTANT, state.mode)
+        val released = hold.update("joystick.lever", false, 42.1)
+        assertEquals(GrabHold.Phase.IDLE, released.phase)
+        assertNull("即时抓握不产生锁定", released.lockedPartId)
+    }
+
+    @Test
+    fun `未知部位不可抓`() {
+        val hold = GrabHold()
+        val state = hold.update("no-such-part", true, 0.0)
+        assertEquals(GrabHold.Phase.IDLE, state.phase)
+        assertNull(state.partId)
+    }
+
+    @Test
+    fun `两种语义的确认时长`() {
+        assertEquals(0.0, GrabCatalog.holdSecondsOf(GrabMode.INSTANT), 0.0)
+        assertEquals(3.0, GrabCatalog.holdSecondsOf(GrabMode.SELF_LOCKING), 0.0)
+    }
+
+    @Test
+    fun `清单覆盖六类物体的全部部位`() {
+        val byMode = GrabCatalog.all.groupBy { it.mode }
         assertEquals(
-            setOf("porthole", "starmap", "portal", "throttle", "joystick", "console"),
-            CockpitGrabCatalog.all.map { it.id }.toSet(),
+            "即时抓握部位：摇杆杆 / 推杆推杆 / 望远镜镜筒 / 望远镜屏 / 舷窗玻璃 / 平板 / 天体唱片机",
+            setOf(
+                "joystick.lever",
+                "throttle.lever",
+                "telescope.tube",
+                "telescope.screen",
+                "porthole.glass",
+                "tablet",
+                "musicbox",
+            ),
+            byMode.getValue(GrabMode.INSTANT).map { it.id }.toSet(),
         )
+        assertEquals(
+            "自锁定部位：摇杆底座 / 推杆底座 / 仪表台 / 望远镜支架 / 舷窗 / 星图桌 / 传送门 / 锚点模型",
+            setOf(
+                "joystick",
+                "throttle",
+                "console",
+                "telescope.stand",
+                "porthole",
+                "starmap",
+                "portal",
+                "nav.anchor",
+            ),
+            byMode.getValue(GrabMode.SELF_LOCKING).map { it.id }.toSet(),
+        )
+        for (part in GrabCatalog.all) {
+            assertTrue("${part.id} 的抓握部位说明不能为空", part.grabArea.isNotBlank())
+            assertEquals("${part.id} 的所属整件不能为空", false, part.ownerId.isBlank())
+        }
     }
 
     @Test
     fun `强制松手与自然松手同一条路径`() {
-        val hold = CockpitGrabHold(1.0)
+        val hold = GrabHold()
         hold.update("portal", true, 0.0)
-        hold.update("portal", true, 1.0)
+        hold.update("portal", true, 3.0)
         hold.release()
-        assertEquals(CockpitGrabHold.Phase.IDLE, hold.state().phase)
+        assertEquals(GrabHold.Phase.IDLE, hold.state().phase)
+        assertEquals("portal", hold.state().lockedPartId)
         val again = hold.update("portal", true, 5.0)
-        assertEquals(CockpitGrabHold.Phase.CHARGING, again.phase)
+        assertEquals(GrabHold.Phase.CHARGING, again.phase)
     }
 }
 
@@ -310,6 +368,40 @@ class CockpitGrabAimTest {
                 anchorM = anchor,
                 radiusM = 0.05,
                 maxDistanceM = 2.0,
+            ),
+        )
+    }
+
+    @Test
+    fun `手贴到部位算重叠`() {
+        // 手球半径 0.055 + 部位半径 0.06 = 0.115 m 以内都算贴上去
+        assertTrue(
+            handOverlapsGrabVolume(
+                handPositionM = DoubleVec3(0.0, 0.0, -0.10),
+                anchorM = DoubleVec3(0.0, 0.0, 0.0),
+                radiusM = 0.06,
+            ),
+        )
+    }
+
+    @Test
+    fun `手离部位超过重叠半径不算`() {
+        assertFalse(
+            handOverlapsGrabVolume(
+                handPositionM = DoubleVec3(0.0, 0.0, -0.20),
+                anchorM = DoubleVec3(0.0, 0.0, 0.0),
+                radiusM = 0.06,
+            ),
+        )
+    }
+
+    @Test
+    fun `部位半径为 0 时永不重叠`() {
+        assertFalse(
+            handOverlapsGrabVolume(
+                handPositionM = DoubleVec3(0.0, 0.0, 0.0),
+                anchorM = DoubleVec3(0.0, 0.0, 0.0),
+                radiusM = 0.0,
             ),
         )
     }
@@ -627,13 +719,77 @@ class CockpitLayoutTest {
 
 
     @Test
-    fun `推杆在玩家右手 摇杆在玩家左手`() {
-        assertTrue(CockpitLayout.THROTTLE_POSITION_M.x > 0.0)
-        assertTrue(CockpitLayout.JOYSTICK_POSITION_M.x < 0.0)
+    fun `摇杆在玩家右手 推杆在玩家左手`() {
+        // 2026-12-09（用户第 1 条）：两件左右对调，摇杆改右手、推杆改左手
+        assertTrue(CockpitLayout.JOYSTICK_POSITION_M.x > 0.0)
+        assertTrue(CockpitLayout.THROTTLE_POSITION_M.x < 0.0)
         assertEquals(0.0, CockpitLayout.THROTTLE_POSITION_M.y, 0.0)
         assertEquals(0.0, CockpitLayout.JOYSTICK_POSITION_M.y, 0.0)
     }
+
+    @Test
+    fun `两杆后移三十厘米 仪表台单独前出`() {
+        // 2026-12-09（用户第 1 条）：两杆整组后移 0.30 m，仪表台留在原处 ⇒ 仪表台单独前出一层
+        assertEquals(-0.54, CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble(), 1e-6)
+        assertEquals(-0.98, CabinFootprints.DEFAULT_CONSOLE_Z_M.toDouble(), 1e-6)
+        // 两杆的出厂装配根就是 [CabinFootprints] 的那两个数，[CockpitLayout] 不再各写一份
+        assertEquals(CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble(), CockpitLayout.THROTTLE_POSITION_M.z, 1e-9)
+        assertEquals(CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble(), CockpitLayout.JOYSTICK_POSITION_M.z, 1e-9)
+        assertEquals(CabinFootprints.DEFAULT_CONSOLE_Z_M.toDouble(), CockpitLayout.CONSOLE_POSITION_M.z, 1e-9)
+
+        // 深度区间不相交：仪表台整块落在两杆**之前**（−Z 是前方），这才是"单独前出"
+        // 仪表台偏航 −90°，本地 z 半宽 0.36 转到世界 x；世界 z 半宽 = 本地 x 半宽 0.25
+        val consoleNearEdge = CabinFootprints.DEFAULT_CONSOLE_Z_M + CabinFootprints.consoleAtOrigin.halfWidth
+        val throttleFarEdge = CabinFootprints.DEFAULT_CONTROL_Z_M - CabinFootprints.throttleAtOrigin.halfDepth
+        assertTrue(
+            "仪表台后缘=$consoleNearEdge 应整体在两杆前缘（$throttleFarEdge）之前",
+            consoleNearEdge < throttleFarEdge,
+        )
+    }
+
+    /**
+     * BUG-0331 的不变式：重新放置 = 三件回到**出厂间距**，只有"这一套在哪"变。
+     *
+     * 抓的是"逐件拖动过的布局被整体平移带下去"这条回归：只要间距与出厂不一致就失败。
+     */
+    @Test
+    fun `重新放置后三件间距回到出厂值`() {
+        val roots = CockpitLayout.gearRootsAt(Vec3(1.2f, 0.8f, -2.4f), floorY = 0f)
+        val console = roots.consoleM
+        val throttle = roots.throttleM
+        val joystick = roots.joystickM
+        // 横向对称、同深度、同高度：三件仍然是"一套坐姿配合的装置"
+        assertEquals(console.x, 0.0 + 1.2, 1e-5)
+        // 2026-12-09：摇杆在 +X（右手）、推杆在 −X（左手）
+        assertEquals(joystick.x, 0.60 + 1.2, 1e-5)
+        assertEquals(throttle.x, -0.60 + 1.2, 1e-5)
+        assertEquals(throttle.z, joystick.z, 1e-5)
+        assertEquals(
+            throttle.z + (CabinFootprints.DEFAULT_CONSOLE_Z_M - CabinFootprints.DEFAULT_CONTROL_Z_M),
+            console.z,
+            1e-5,
+        )
+        assertEquals(throttle.y, 0.8, 1e-5)
+        assertEquals(joystick.y, 0.8, 1e-5)
+        assertEquals(console.y, 0.8, 1e-5)
+        // 三件的几何中心就是落点（虚影中心与实物中心同源）
+        val centerX = (console.x + throttle.x + joystick.x) / 3.0
+        val centerY = (console.y + throttle.y + joystick.y) / 3.0
+        val centerZ = (console.z + throttle.z + joystick.z) / 3.0
+        assertEquals(1.2, centerX, 1e-5)
+        assertEquals(0.8, centerY, 1e-5)
+        assertEquals(-2.4, centerZ, 1e-5)
+    }
+
+    /** 落点低于地板时不把三件按到地板下（BUG-0308 的下限仍然生效）。 */
+    @Test
+    fun `落点低于地板时三件停在底面`() {
+        val roots = CockpitLayout.gearRootsAt(Vec3(0f, -1.5f, 0f), floorY = 0.39f)
+        assertEquals(0.39, roots.consoleM.y, 1e-5)
+        assertEquals(0.39, roots.throttleM.y, 1e-5)
+        assertEquals(0.39, roots.joystickM.y, 1e-5)
+    }
 }
 
-/** 推杆行程判据的公差（米）：几何常量是 70 mm，1 µm 足够分辨换算错误。 */
+/** 推杆行程判据的公差（米）：几何常量是 140 mm，1 µm 足够分辨换算错误。 */
 private const val TOLERANCE_M = 1e-6f

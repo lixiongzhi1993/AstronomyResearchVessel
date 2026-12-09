@@ -1,7 +1,9 @@
 # 沉浸式立方体星图（新 3D 星图）
 
 - 日期：2026-12-03（2026-12-04 补实体层 / HUD 透明与朝向 / 手柄指向 / 分层体积雾与选中语义；
-  同日补真实手柄接线、HUD 背景透明的实测结论，以及「背景改半透明黑灰背板」第三次修订）
+  同日补真实手柄接线、HUD 背景透明的实测结论，以及「背景改半透明黑灰背板」第三次修订；
+  **2026-12-08 补 §10.1 手势与 HUD 的交接：食指触碰选中 / 单手抓握平移 / 双手拉伸挤压 /
+  平移面板改轮盘，全部"已定口径、未实施"**）
 - 状态：**领域层 / 手势 / 航点 / 航线 / 场景装配 / 3D 实体层 / 平板设置 / 调试通道 / 真实手柄
   已实施，模拟器已验证主体画面与 HUD 交互；HUD 面板贴图背景透明已按加法混合达成，
   "压暗背景"由面板后方一块半透明黑灰背板承担（观感未逐像素验证，见 §10）**
@@ -351,6 +353,103 @@ COSMIC_MICROWAVE_BACKGROUND → OBSERVABLE_UNIVERSE → GALAXY_CLUSTER
 - **实现形态（负责人 2026-12-03 确认）**：**3D 贴片**——面板内容自己光栅化成一张纹理，
   贴在公告板四边形上；不走平台面板注册。理由：位姿要严格是"离面 5 cm、水平中线、
   与玩家横向对齐"，注册面板会把这套位姿交给平台机制去摆。
+
+### 10.1 手势与 HUD 的交接（2026-12-08 需求重提，未实施）
+
+**用户原话**：
+
+> 「星图手指食指触碰天文结构时需要触发选中，选中天文结构，双手在星图区域内任意位置同时抓握
+> 可以做拉伸/挤压操作，详细描述见沉浸式星图的需求/设计，单手在星图区域内抓握拖动星图平移的
+> 交互逻辑也需要补上，同样参考沉浸式星图的需求/设计」
+>
+> 「问题2.星图的 hud 屏幕无法交互，需要检查并修复，星图 HUD 上的星图平移小面板改为轮盘，
+> 不再受限于"上下左右"4 个独立按钮导致的只能同时单方向移动问题」
+
+#### 10.1.1 领域层已有、缺的是"输入源"
+
+| 能力 | 领域层 | 现状 |
+| --- | --- | --- |
+| 单手抓握拖动平移 | `ImmersiveGesture.resolve` → `panM` → `dragEmptySpaceBy` / `dragGrabbedSelectionBy` | ✅ 已实现（§5） |
+| 双手抓握拉伸 / 挤压 | 同上（中点平移 + 间距倍率 + `spanDeltaM`） | ✅ 已实现（§5） |
+| 抓空白先取消选中 | `dragEmptySpaceBy` | ✅ 已实现（§4.3） |
+| **食指触碰选中结构** | — | ❌ 未实现：现在只有"抓球 → 选中"这一条，且 `applyGesture` 的输入来自 `ControllerRaySource.currentHandPoses()`（**手柄手**的腕位姿），不是手部关节的食指指尖 |
+| HUD 点击 | `clickHud()` / `ImmersiveHudPointer.hit` | ⚠️ 只接受**手柄射线**（`localRayOf` 的 `debugRay` 或 `lastRealPointerRay`），没有眼球 / 头显 / 手部捏合 |
+
+⇒ 所以"星图 HUD 无法交互"不是 HUD 面板本身的问题，而是**指向源只有一条，且那条源在
+手部追踪模式下不存在**（2026-12-08 真机实测）。
+
+#### 10.1.1b 官方给我们留了什么（2026-12-08 补，先读再动手）
+
+星图手势这件事官方有现成积木，不要自己从零造（来源：
+[KB 06 §1–§3](../knowledge-base/pico-spatial-runtime/06-interaction-and-gestures.md) +
+官方语料 `spatial-sdk_interaction_spatial-gesture.md`）：
+
+| 官方能力 | 接口 | 语义 | 星图里怎么用 |
+| --- | --- | --- | --- |
+| 眼手协同点击 | `detectSpatialTapGesture` → `SpatialTapValue`（`kind = GazePinch`） | 注视选中 + 捏合确认 | **HUD 三页的按钮 / 标签 / 行** |
+| 近场指尖戳 | 同上（`kind = Poke`） | 食指指尖触碰 | **点选天文结构**（近场，配合实体化结构） |
+| 双手缩放 | `detectSpatialScaleGesture` → `scaleValue`（增量） | 双手捏合靠近 / 拉开 | 拉伸 / 挤压的**平台等价物** |
+| 双手平移 + 旋转 + 缩放 | `detectSpatialTransformGesture` → `dragAmount` / `scaleValue` / `rotation`（**单手只给平移增量**） | 双手捏合 | 与我们 `ImmersiveGesture` 语义最接近的一条 |
+| 单手拖动 | `detectSpatialDragGesture` → `dragAmount` | 捏住并移动 | 单手平移的**平台等价物** |
+
+**两条必须写的边界**：
+
+1. 官方检测器要求实体挂 `InteractableComponent` + `CollisionComponent`，且**一个
+   `pointerInput` 只能放一个手势**（同文件明确：多个 `detectSpatial*` 会互相消费）。
+   星图内容层是一个大 `containerRoot`，把"拖整图"和"点结构"放在两个 `pointerInput` 里，
+   用 `targetedToEntity` 分流。
+2. 官方 `dragAmount` 是**像素增量**（`Offset3D`，需 `convertPxToMeter`），
+   而我们领域层的 `panM` / `spanDeltaM` 是**米**。接的时候必须换算，
+   不能把像素当米喂进去（同类坑：[BUG-0300](../../docs/bugs/BUG-0300-spatial-tap-view-pixel-unit.md)）。
+
+**取舍（建议，未拍板）**：优先接官方 `Scale` / `Transform`，把 `ImmersiveGesture` 降级为
+"官方不给的语义"的实现者（挤压坍缩进程 `squeezeProgressM`、以及模拟器 / 手部追踪缺失时的注入路径）。
+理由：官方检测器已被系统校准过、按 `InteractionKind` 分源、且与系统手势避让协议一致；
+自建路径唯一的优势是"能读握拳"，而握拳只对**抓握**必要，对**缩放**不必要。
+
+#### 10.1.2 三条交互的口径
+
+| 交互 | 判据 | 与现有实现的关系 |
+| --- | --- | --- |
+| **食指触碰选中** | 食指指尖（`HandPose` 的 `indexTip`）到结构球心距离 ≤ `半径 + 指尖半径(0.012 m)`，**且该手未握拳**；或用平台的 `Poke`（`kind = POKE` 的 `SpatialTapValue.targetEntity` = 结构实体） | 新增；不改变"抓球 = 拖整图但保留选中"（§4.3），触碰只是更轻的选中。**优先用平台的 `Poke`**：它就是官方定义的近场指尖触碰，`targetEntity` 直接给结构，不必自算 |
+| **单手抓握平移** | 区域内任意位置握拳并移动 → 平移（已有 `panM`） | 输入源从"手柄腕位姿"换到"手部关节掌心"（抓握自建，见 `grab-interaction.md` §2.1 / §1.4）；也可用官方 `detectSpatialDragGesture` 的 `dragAmount`（换算像素→米） |
+| **双手抓握拉伸 / 挤压** | **区域内任意位置**两只手同时握拳 ⇒ 间距比 = 缩放、间距减少量 = 挤压进程；**不要求抓住某个结构** | 平台对应能力是 `detectSpatialScaleGesture` / `detectSpatialTransformGesture`（双手捏合）；两者都可以，**同一时刻只准用一条**（不许平台缩放 + 自建缩放同时写 `scaleFactor`） |
+
+#### 10.1.3 平移面板改轮盘
+
+| 项 | 旧（十字四键） | 新（模拟轮盘） |
+| --- | --- | --- |
+| 形态 | 上 / 下 / 左 / 右 4 个独立按钮 | 一个圆盘：按下点相对圆心的**方向 + 半径** |
+| 输出 | 每按一次 = 一格固定位移 | `panM` 速度 = `方向 × (半径/半径上限) × V_MAX`，逐帧连续 |
+| 斜向 | 只有单轴（同时按两个做不到） | 任意方向（半径与方向都连续） |
+| 死区 | 无 | 圆心死区 15% 半径（手抖不漂） |
+| 写路径 | `dragChartBy()` | **同一条** `dragChartBy()`（不改领域层） |
+
+> 数值（`V_MAX`、死区、半径上限）实施时按面板实际尺寸标定并写进本节；先定"连续、可斜向、
+> 有死区"三条，避免又回到离散按钮。
+
+#### 10.1.4 顺带必须修的一处
+
+`PortholeEditorHost.advanceStarMap` 里，沉浸星图的 `frame(...)`（它同时负责**指向 / 悬停 / 命中**）
+被 `if (reprojectDue)` 包住 ⇒ 指向点按"重投影节拍"刷新（稳态 ~4 Hz、跃迁途中硬下限 1 Hz），
+与同文件注释承诺的"指向点必须每帧跟手"矛盾。拆分方式：**重投影**按节拍，
+**指向 + 悬停 + 光标**每帧。见 [BUG-0314](../../docs/bugs/BUG-0314-immersive-chart-hud-not-interactable.md)。
+
+#### 10.1.5 HUD 点击必须走平台眼手协同（2026-12-08 补）
+
+`clickHud()` 现在只认 `localRayOf()` 给的射线（调试注入或手柄），这是"星图 HUD 无法交互"的
+第一根根因。按官方口径（`interaction-standard.md` §2.4）：
+
+| 动作 | 应走的路 |
+| --- | --- |
+| 面板按钮 / 标签页 / 搜索行 | **平台 `detectSpatialTapGesture`**（`kind ∈ {GazePinch, DirectPinch, Poke}`）→ `SpatialTapValue.targetEntity` 命中 HUD 实体 → 用**换算成米**的 `position` 求 `u,v` → `performHudAction` |
+| 光标 / 悬停高亮 | 我们自算（平台不给 hover 细节），**每帧**刷新，只做反馈 |
+| 调试通道 | `chart ray` + `chart click` 保留（模拟器唯一路径），但与产品路径**分开记日志**，避免把调试绿灯当成功能可用 |
+
+> 面板是**一块贴图四边形**（§10 末），所以行 / 按钮的区分只能靠 `uv`。这意味着
+> "看着这一行点到下一行"这类误差会全部落在我们这边 —— 与
+> [BUG-0307](../../docs/bugs/BUG-0307-hud4-tap-lands-one-row-low.md) 同源，验收时应一并做
+> "看着第 N 个按钮 → 动的是第 N 个"的判据。
 
 ---
 

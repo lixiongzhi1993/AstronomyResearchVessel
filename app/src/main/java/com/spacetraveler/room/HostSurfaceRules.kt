@@ -153,6 +153,17 @@ fun WallPlane.rejection(): HostRejection? {
 fun RoomScan.hostWalls(): List<WallPlane> = walls.filter { it.rejection() == null }
 
 /**
+ * 这次扫描里有没有**能承载**的墙（门 / 窗语义与超过 45° 的坡面都不算）。
+ *
+ * 为什么单独给一句而不是让调用方写 `walls.isNotEmpty()`：
+ * 2026-12-08 真机实测（BUG-0313）网格只扫到一面 1.53×2.50 m 的 `DOOR`，
+ * `walls` 非空但 `hostWalls()` 为空 —— 只看 `walls` 的降级判断没触发，
+ * 相位定死在 `NO_WALL`，连带飞行会话 / HUD / 手部采样全部没建。
+ * **「有墙」与「有能装舷窗的墙」是两件事**，判据必须只有这一份。
+ */
+fun RoomScan.hasHostableWall(): Boolean = hostWalls().isNotEmpty()
+
+/**
  * 这次扫描的**地板基准高度**（米，Stage 坐标）：所有地板候选里最低的那块。
  *
  * 没有地板候选时返回 `null` —— 此时天花板用 [CEILING_REFERENCE_WITHOUT_FLOOR_M] 兜底。

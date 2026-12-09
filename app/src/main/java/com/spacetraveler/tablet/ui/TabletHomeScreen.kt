@@ -119,6 +119,7 @@ private fun glyphOf(app: TabletAppId): AppGlyph =
         TabletAppId.NAVIGATION -> AppGlyph.Compass
         TabletAppId.SETTINGS -> AppGlyph.Gear
         TabletAppId.MEDIA -> AppGlyph.Media
+        TabletAppId.MUSICBOX -> AppGlyph.MusicBox
     }
 
 /**

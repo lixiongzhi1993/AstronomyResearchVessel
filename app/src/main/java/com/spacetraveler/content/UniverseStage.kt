@@ -31,6 +31,8 @@ import com.pico.spatial.ui.foundation.gesture.detectSpatialPointerEvent
 import com.pico.spatial.ui.platform.LocalStageImmersionManager
 import com.spacetraveler.browser.adapter.BrowserEngineHost
 import com.spacetraveler.cockpit.adapter.CONSOLE_SCREEN_PANEL_KEY
+import com.spacetraveler.interaction.adapter.spatialHoverInput
+import com.spacetraveler.interaction.adapter.spatialTapInput
 import com.spacetraveler.debug.DEBUG_GALAXY_MODEL_PROBE
 import com.spacetraveler.debug.DEBUG_MESH_REBUILD_PROBE
 import com.spacetraveler.debug.DEBUG_PLANET_SURFACE_PROBE
@@ -45,6 +47,7 @@ import com.spacetraveler.debug.DEBUG_TERRAIN_BUDGET_PROBE
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.perf.FrameBudgetMeter
 import com.spacetraveler.debug.perf.SectionMeter
+import com.spacetraveler.frame.FrameScheduler
 import com.spacetraveler.debug.probe.cockpit.COCKPIT_OCCLUSION_PROBE_ATTACHED
 import com.spacetraveler.debug.probe.cockpit.COCKPIT_TRANSLATION_PROBE_ATTACHED
 import com.spacetraveler.debug.probe.cockpit.runCockpitOcclusionProbe
@@ -369,6 +372,9 @@ fun UniverseStage() {
     // `pending` 只增不减，`shot.py --hide-panels` 静默失效（BUG-0094 / KB C60）。
     // 现在循环常驻，只是"没有飞行会话就不推进飞行"，指令照常执行。
     LaunchedEffect(Unit) {
+        // 进场景先清空调度器：上一个场景的压力 / 时间戳不该被继承
+        // （否则"新场景第一帧就想开重活"会被旧场景的透支余量挡住，或反过来被旧压力压住）
+        FrameScheduler.reset()
         var previousFrameNanos = 0L
         var lastPacingLogNanos = 0L
         while (true) {
@@ -381,6 +387,10 @@ fun UniverseStage() {
                 FrameSectionRecorder.reset()
                 // 无论有没有飞行会话都要跑：否则摆位 / 收起面板这类取证指令永远不执行
                 editor.drainDebugCommands()
+                // 房间扫描自愈：**必须在这里**（而不是 `advanceFlight` 里）。
+                // 无墙时 `flight == null`，`advanceFlight` 整段不跑，而"无墙 → 没有飞行会话"
+                // 正是要自愈的那个状态（BUG-0313：HUD / 手部 / 平板抓握全部停摆）。
+                editor.tickRoomScanSelfHeal()
                 if (editor.flight != null) {
                     editor.advanceFlight(deltaSeconds)
                     // 穹顶跟眼：与舷窗同一条规则（球心在眼睛上），否则走到 6 m 外会看到球的背面
@@ -389,6 +399,13 @@ fun UniverseStage() {
                 val bodyNanos = System.nanoTime() - bodyStartNanos
                 // 帧统计常驻累积（`res` 指令的读数来源）：两次数组赋值，不影响帧预算
                 FrameBudgetMeter.record(intervalNanos, bodyNanos)
+                // 自适应调度：用同一份实测喂压力判定（O(1)，每帧一次）。
+                // 必须排在 `SectionMeter.recordFrame()` 之后、下一帧之前：本帧的切片已经记完，
+                // 而下一帧的闸门要用本帧判出来的压力。
+                // ⚠ 传的是**帧间隔** `intervalNanos`，不是 `frameNanos`：后者是绝对时刻
+                //   （开机以来的纳秒数），当成间隔会让压力恒定判 CRITICAL、所有抽帧永久生效
+                //   （2026-12-07 实测踩到：`间隔=4314360ms` = 72 分钟开机时长）。
+                FrameScheduler.beginFrame(intervalNanos, bodyNanos, frameNanos / 1_000_000_000.0)
                 // 逐组件统计（`perf on` 时才真的记）：必须在本帧 reset 之前、且在本帧结束之后
                 SectionMeter.recordFrame()
                 lastPacingLogNanos = logSlowFrameIfNeeded(deltaSeconds, bodyNanos, lastPacingLogNanos)
@@ -405,6 +422,17 @@ fun UniverseStage() {
     // 保留这条日志，用于确认输入路径是否变化（换真机 / 换输入方式时会变）。
     SpatialView(
         Modifier.fillMaxSize()
+            // 平台空间输入（标准链路，见 docs/design/interaction-standard.md）：
+            // 悬停给高亮，点击给动作。两者必须是两个 `pointerInput` 块（KB 06 §4.2）。
+            // 下面那条指针事件诊断是第三个块（只读、不消费），互不影响。
+            .spatialHoverInput(
+                context,
+                { x, y, z -> editor.spatialInputHub.spacePointOf(x, y, z) },
+            ) { point, _, _ -> editor.spatialInputHub.hoverAt(point) }
+            .spatialTapInput(
+                context,
+                { x, y, z -> editor.spatialInputHub.spacePointOf(x, y, z) },
+            ) { click -> editor.spatialInputHub.tapAt(click) }
             .pointerInput(Unit) {
                 detectSpatialPointerEvent(context) { events ->
                     events.forEach { info ->
@@ -421,6 +449,10 @@ fun UniverseStage() {
                 }
             },
         { content, attachments ->
+            // 平台空间输入的**换算锚点**：视图局部像素（SpatialTapValue.position）要经它
+            // 换成米才能与本项目实体的摆位比较。平台可能给新容器，所以每次重组都同步一次
+            // （`attachContent` 幂等，同实例直接返回）。
+            editor.spatialInputHub.attachContent(content)
             // 这里的资源全部来自 `stageAssets`（`remember` 过，每个 editor 只建一次）：
             // 这个 lambda 每次重组都会重跑，在这里解码 / 注册资源就是每跑一次多占一份池子。
             val skyTexture = stageAssets.skyTexture

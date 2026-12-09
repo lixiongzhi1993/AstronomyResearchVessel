@@ -24,6 +24,7 @@ import com.spacetraveler.room.RoomScanStatus
 import com.spacetraveler.room.WallPlane
 import com.spacetraveler.room.admittedHorizontal
 import com.spacetraveler.room.describe
+import com.spacetraveler.room.hasHostableWall
 import com.spacetraveler.room.merged
 import kotlinx.coroutines.delay
 
@@ -238,9 +239,22 @@ private suspend fun meshRoomScan(): RoomScan {
 
     Log.i(TAG_ROOM, "MESH-SCAN: got ${anchors.size} mesh anchors after ${waitedMs}ms")
     val scan = RoomScan.fromMesh(anchors)
-    if (scan.walls.isNotEmpty()) return logMerge(scan)
+    // 判据是「有没有**能承载**的墙」，不是「walls 非不非空」：
+    // 2026-12-08 真机 05:04 实测，网格只扫到一面 1.53×2.50 m 的 DOOR（walls=1、hostWalls=0），
+    // 旧条件 `walls.isNotEmpty()` 直接返回 ⇒ 不降级 ⇒ 相位定死 NO_WALL ⇒
+    // 飞行会话 / HUD / 手部采样全部不建（玩家看到「平板抓不动 + HUD 唤不出」）。
+    // 同一间屋同一时刻平面检测给了 5 面 WALL（`sense://plane-tracking`），所以这里必须换来源。
+    if (scan.hasHostableWall()) return logMerge(scan)
 
-    Log.w(TAG_ROOM, "MESH-SCAN: mesh gave no usable wall, falling back to SENSE planes")
+    Log.w(
+        TAG_ROOM,
+        if (scan.walls.isEmpty()) {
+            "MESH-SCAN: mesh gave no usable wall, falling back to SENSE planes"
+        } else {
+            "MESH-SCAN: mesh walls=${scan.walls.size} 但没有一面能承载" +
+                "（门 / 窗 / 坡面语义），falling back to SENSE planes"
+        },
+    )
     return senseRoomScan()
 }
 

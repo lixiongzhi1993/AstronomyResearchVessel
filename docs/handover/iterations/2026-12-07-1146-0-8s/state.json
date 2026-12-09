@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "run_id": "2026-12-07-1146-0-8s",
+  "goal": "帧数据与渲染解耦：后台数据未就绪时不卡当前帧（契约 + 数据槽 + 两处 0.8s 主线程纹理注册）",
+  "created_at": "2026-12-07 11:46:23",
+  "updated_at": "2026-12-07 12:11:00",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "审计帧内同步建件与等待路径，写 docs/design/frame-data-contract.md",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/design/frame-data-contract.md（D1-D4 + 三态 + 代际推进点 + 审计 + 复测清单）；docs/design/README.md 加指针",
+      "created_at": "2026-12-07 11:46:23",
+      "updated_at": "2026-12-07 12:10:57"
+    },
+    {
+      "id": "T2",
+      "title": "实现 FrameDataSlot（代际 + Fresh/Stale/Missing）+ JVM 单测",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "FrameDataGate.kt + FrameDataGateTest.kt；:app:testDebugUnitTest --tests FrameDataGateTest → 8/8 通过（2026-12-07 11:47）",
+      "created_at": "2026-12-07 11:46:23",
+      "updated_at": "2026-12-07 11:54:03"
+    },
+    {
+      "id": "T3",
+      "title": "程序化天图 bind 迁出主线程（后台 create + 主线程只绑 + 代际校验）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "PortholeEditorHost.bindProceduralSkyTexture 改为后台注册 + 主线程换绑 + FrameDataGate 代际；:app:compileDebugKotlin 退出码 0；字节码含 galaxy-sky-register",
+      "created_at": "2026-12-07 11:46:23",
+      "updated_at": "2026-12-07 11:54:03"
+    },
+    {
+      "id": "T4",
+      "title": "沉浸星图菜单/HUD 贴图迁出主线程（签名票据）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "ImmersiveStarMapRig 菜单/HUD 贴图改为主线程光栅 + immersive-chart-register 后台注册 + 主线程换绑（单飞/最新优先）；compileDebugKotlin 退出码 0",
+      "created_at": "2026-12-07 11:46:23",
+      "updated_at": "2026-12-07 11:54:03"
+    },
+    {
+      "id": "T5",
+      "title": "全量单测 + 索引 check + 收尾报告",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "frame 包单测 exit=0（含 FrameDataGateTest 8 例）；全量 5793 例 0 失败；build_index.py --check [ok]；check-doc-links 对新文档 0 坏链；修改报告 docs/changes/2026-12-07-frame-data-decoupling.md；KB C70",
+      "created_at": "2026-12-07 11:46:23",
+      "updated_at": "2026-12-07 12:11:00"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

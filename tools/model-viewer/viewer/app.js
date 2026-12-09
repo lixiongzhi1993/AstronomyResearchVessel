@@ -49,6 +49,14 @@ const dom = {
   lightReadout: document.getElementById('light-readout'),
   dropMask: document.getElementById('drop-mask'),
   exportViews: document.getElementById('export-views'),
+  /** 动画片段面板：只有模型带 `animations` 时才显示 */
+  animPanel: document.getElementById('anim'),
+  animClips: document.getElementById('anim-clips'),
+  animInfo: document.getElementById('anim-info'),
+  animPlay: document.getElementById('anim-play'),
+  animSpeed: document.getElementById('anim-speed'),
+  animSpeedValue: document.getElementById('anim-speed-value'),
+  animLoop: document.getElementById('anim-loop'),
 };
 
 /** 外观默认值，供「复位」恢复。 */
@@ -84,6 +92,20 @@ const state = {
   environment: APPEARANCE_DEFAULTS.environment,
   /** 折射检验室：透明 / 折射材质需要背后有内容才看得出弯折 */
   refractionRoom: false,
+  /** 当前模型的动画片段（`gltf.animations`，可能为空） */
+  clips: [],
+  /** 动画混合器；null 表示当前模型没有可播片段 */
+  mixer: null,
+  /** 正在播的 action；切片段时用来交叉淡出 */
+  currentAction: null,
+  /** 正在播的片段下标；-1 表示没有 */
+  currentClipIndex: -1,
+  /** 播放速度倍率（1 = 片段原速） */
+  animSpeed: 1,
+  /** 是否在播放（暂停时仍保留当前姿势） */
+  animPlaying: true,
+  /** 循环播放 / 只播一遍 */
+  animLoop: true,
 };
 
 // ---------------------------------------------------------------------------
@@ -635,11 +657,150 @@ function applyEnvironment() {
 }
 
 // ---------------------------------------------------------------------------
+// 动画片段播放
+// ---------------------------------------------------------------------------
+
+/**
+ * 设置循环模式。
+ * `LoopRepeat` 用于悬停 / 行走这类周期动作；`LoopOnce` + `clampWhenFinished`
+ * 让单次动作（例如 `Peck` 低头）播完停在末帧，可以停下来看清定型姿势。
+ */
+function applyLoopMode(action) {
+  action.setLoop(state.animLoop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
+  action.clampWhenFinished = !state.animLoop;
+}
+
+/**
+ * 清空动画面板与混合器。
+ * 换模型时必须走这里：旧的 `AnimationMixer` 还持有骨骼引用，继续 update 会去改已经
+ * `dispose` 的几何体，表现为上一只鸟的姿势"漏"到新模型上。
+ */
+function disposeAnimations() {
+  if (state.mixer) state.mixer.stopAllAction();
+  if (state.mixer && state.root) state.mixer.uncacheRoot(state.root);
+  state.mixer = null;
+  state.currentAction = null;
+  state.currentClipIndex = -1;
+  state.clips = [];
+  if (dom.animClips) dom.animClips.replaceChildren();
+  if (dom.animPanel) dom.animPanel.classList.add('hidden');
+  if (dom.animInfo) dom.animInfo.textContent = '';
+}
+
+/** 刷新片段按钮的选中态：只有当前片段高亮。 */
+function refreshClipButtons() {
+  if (!dom.animClips) return;
+  for (const button of dom.animClips.children) {
+    button.classList.toggle('on', Number(button.dataset.index) === state.currentClipIndex);
+  }
+}
+
+/**
+ * 切到第 `index` 段片段。
+ *
+ * 交叉淡入时长取 `min(0.15 s, 片段时长 × 0.4)`：蜂鸟的 `Fly` 只有 0.1 s，
+ * 若按固定 0.15 s 淡入，整段振翅都会被上一段的权重压掉，看起来像"翅膀抖不动"。
+ */
+function selectClip(index) {
+  const clip = state.clips[index];
+  if (!clip || !state.mixer) return;
+
+  const previous = state.currentAction;
+  const action = state.mixer.clipAction(clip);
+  const fade = Math.min(0.15, Math.max(clip.duration * 0.4, 0.02));
+
+  action.reset();
+  action.setEffectiveTimeScale(state.animSpeed);
+  action.setEffectiveWeight(1);
+  applyLoopMode(action);
+  action.fadeIn(fade).play();
+  if (previous && previous !== action) previous.fadeOut(fade);
+
+  state.currentAction = action;
+  state.currentClipIndex = index;
+  state.animPlaying = true;
+
+  refreshClipButtons();
+  if (dom.animPlay) {
+    dom.animPlay.classList.toggle('on', true);
+    dom.animPlay.textContent = '播放中';
+  }
+  if (dom.animInfo) {
+    dom.animInfo.textContent = `${clip.duration.toFixed(2)}s · ${clip.tracks.length} 通道`;
+  }
+}
+
+/**
+ * 装载模型的动画片段并建立面板。
+ * 没有 `animations` 的模型直接把面板藏起来 —— 空面板比"看不见的控件"更让人困惑。
+ */
+function setupAnimations(clips) {
+  disposeAnimations();
+  state.clips = Array.isArray(clips) ? clips : [];
+  if (!state.clips.length || !state.root) return;
+
+  state.mixer = new THREE.AnimationMixer(state.root);
+  state.animPlaying = true;
+  state.animSpeed = Number(dom.animSpeed ? dom.animSpeed.value : 1) || 1;
+
+  dom.animPanel.classList.remove('hidden');
+  dom.animClips.replaceChildren();
+  state.clips.forEach((clip, index) => {
+    const name = clip.name || `片段 ${index + 1}`;
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.index = String(index);
+    button.textContent = `${name} ${clip.duration.toFixed(2)}s`;
+    button.title = `${name}：${clip.duration.toFixed(2)} 秒 / ${clip.tracks.length} 条通道`;
+    button.addEventListener('click', () => selectClip(index));
+    dom.animClips.append(button);
+  });
+
+  // 有 `Fly` 就先播它：飞行动物资产的第一诉求是看振翅，而 `Idle` 是收翅待机，
+  // 首帧几乎是静止的，容易被误读成"动画没导进来"。
+  const flyIndex = state.clips.findIndex((clip) => /^fly$/i.test(clip.name || ''));
+  selectClip(flyIndex >= 0 ? flyIndex : 0);
+}
+
+/** 播放 / 暂停。暂停保留当前姿势，方便截图与看骨骼定格。 */
+function setAnimationPlaying(playing) {
+  const next = Boolean(playing);
+  if (state.currentAction) {
+    state.currentAction.paused = !next;
+    if (next) state.currentAction.enabled = true;
+  }
+  state.animPlaying = next;
+  if (dom.animPlay) {
+    dom.animPlay.classList.toggle('on', next);
+    dom.animPlay.textContent = next ? '播放中' : '已暂停';
+  }
+}
+
+/** 修改播放速度（倍率），立即对当前片段生效。 */
+function setAnimationSpeed(speed) {
+  const value = Math.min(Math.max(Number(speed) || 1, 0.1), 2);
+  state.animSpeed = value;
+  if (state.currentAction) state.currentAction.setEffectiveTimeScale(value);
+  if (dom.animSpeed) dom.animSpeed.value = String(value);
+  if (dom.animSpeedValue) dom.animSpeedValue.textContent = `${value.toFixed(2)}×`;
+}
+
+/** 切换循环 / 单次；对当前 action 立即生效，不重新起播。 */
+function setAnimationLoop(loop) {
+  const next = Boolean(loop);
+  state.animLoop = next;
+  if (state.currentAction) applyLoopMode(state.currentAction);
+  if (dom.animLoop) dom.animLoop.classList.toggle('on', next);
+}
+
+// ---------------------------------------------------------------------------
 // 加载与释放
 // ---------------------------------------------------------------------------
 
 /** 释放当前模型占用的 GPU 资源，避免连续换模型时显存只增不减。 */
 function disposeCurrentModel() {
+  // 先停动画：mixer 里存着骨骼节点引用，晚一步就会去改已经销毁的几何体
+  disposeAnimations();
   if (state.root) {
     const textures = new Set();
     state.root.traverse((object) => {
@@ -663,8 +824,36 @@ function disposeCurrentModel() {
   state.meshes = [];
 }
 
+/**
+ * 按**几何包围盒**算模型尺寸（bind pose），而不是 `Box3.setFromObject`。
+ *
+ * 为什么不直接用 `setFromObject`：three.js 的 `expandByObject` 对 `SkinnedMesh`
+ * 优先用 `object.boundingBox`（按**当前骨骼姿态**逐顶点蒙皮算出来的），于是
+ * 「节点的缩放」会被算两遍（骨骼 matrixWorld 一遍、mesh matrixWorld 又一遍）。
+ * 2026-12-08 实测：`hummingbird_aa_v1.glb` 根部 scale = 0.0659、真实三轴 11.2 × 9.7 × 11.2 cm，
+ * 面板却报 `4.3 × 5.4 × 3.5 cm`，取景与光照球半径也跟着偏小。
+ * 蒙皮网格的 `geometry.boundingBox` 是建模时的 bind 空间包围盒，乘 `matrixWorld` 才是对尺寸。
+ *
+ * @param root 模型根节点
+ * @returns 世界空间包围盒；模型没有几何时返回 `null`
+ */
+function computeModelBounds(root) {
+  const bounds = new THREE.Box3();
+  let found = false;
+  root.updateWorldMatrix(true, true);
+  root.traverse((object) => {
+    if (!object.isMesh || !object.geometry) return;
+    if (object.geometry.boundingBox === null) object.geometry.computeBoundingBox();
+    const box = object.geometry.boundingBox;
+    if (!box) return;
+    bounds.union(box.clone().applyMatrix4(object.matrixWorld));
+    found = true;
+  });
+  return found ? bounds : null;
+}
+
 /** 记录模型统计信息并结束加载：取景、刷新读数、切回光照模式。 */
-function finishLoad(label) {
+function finishLoad(label, gltf) {
   state.root.traverse((object) => {
     if (!object.isMesh) return;
     state.meshes.push({ mesh: object, original: object.material });
@@ -675,7 +864,7 @@ function finishLoad(label) {
     return;
   }
 
-  const bbox = new THREE.Box3().setFromObject(state.root);
+  const bbox = computeModelBounds(state.root) || new THREE.Box3().setFromObject(state.root);
   bbox.getSize(state.size);
   bbox.getCenter(state.center);
 
@@ -691,6 +880,9 @@ function finishLoad(label) {
   updateLightReadout();
   updateStats(label);
   setStatus(`已加载：${label}`);
+
+  // 动画片段：有就建面板并起播，没有就把面板藏起来（空面板比没有控件更让人困惑）
+  setupAnimations(gltf ? gltf.animations : []);
 
   // 透射材质（`KHR_materials_transmission`）必须背后有东西才看得出透明与折射：
   // 纯色背景下它与普通半透明在画面上完全一样，很容易被误判成"材质没导进来"。
@@ -731,7 +923,7 @@ async function loadModelBuffer(source, label) {
       disposeCurrentModel();
       state.root = gltf.scene;
       scene.add(state.root);
-      finishLoad(label);
+      finishLoad(label, gltf);
     },
     (error) => {
       console.error('[model-viewer] 解析失败', error);
@@ -804,6 +996,11 @@ function bindEvents() {
 
   dom.modeLit.addEventListener('click', () => setMode('lit'));
   dom.modeMesh.addEventListener('click', () => setMode('mesh'));
+
+  // 动画面板：只在模型带片段时可见，按钮事件始终绑定（元素一直存在，只是父容器隐藏）
+  dom.animPlay.addEventListener('click', () => setAnimationPlaying(!state.animPlaying));
+  dom.animSpeed.addEventListener('input', () => setAnimationSpeed(dom.animSpeed.value));
+  dom.animLoop.addEventListener('click', () => setAnimationLoop(!state.animLoop));
 
   dom.lightColor.addEventListener('input', applyLighting);
   dom.lightIntensity.addEventListener('input', applyLighting);
@@ -1433,12 +1630,17 @@ renderer.setAnimationLoop((time) => {
   lastFrameTime = time;
 
   moveLightWithKeys(deltaSeconds);
+  // 暂停时不推进混合器：保留当前姿势，方便截图与对比关节
+  if (state.mixer && state.animPlaying) state.mixer.update(deltaSeconds);
   controls.update();
   renderer.render(scene, camera);
 });
 
 // 供浏览器控制台排查用（例如确认贴图是否加载、背景色是否生效）；不参与渲染逻辑
 window.__modelViewer = {
+  // 暴露 THREE 命名空间：控制台里做 A/B 时要临时建 Box3 / Raycaster / 材质，
+  // 没有它就只能靠"从已有对象上偷构造函数"，非常容易拿错类（2026-12-08 踩过）
+  THREE,
   scene,
   camera,
   renderer,
@@ -1447,6 +1649,33 @@ window.__modelViewer = {
   keyLight,
   ambientLight,
   lightRig,
+  // 供脚本 / 控制台驱动动画：按名字或下标起播，便于自动化截图同一个姿势
+  listAnimations: () => state.clips.map((clip, index) => ({
+    index,
+    name: clip.name,
+    duration: clip.duration,
+    tracks: clip.tracks.length,
+  })),
+  playClip: (nameOrIndex) => {
+    const index = typeof nameOrIndex === 'number'
+      ? nameOrIndex
+      : state.clips.findIndex((clip) => (clip.name || '') === nameOrIndex);
+    if (index >= 0) selectClip(index);
+    return index >= 0 ? state.clips[index].name : null;
+  },
+  setAnimationPlaying: (playing) => setAnimationPlaying(playing),
+  setAnimationSpeed: (speed) => setAnimationSpeed(speed),
+  /**
+   * 把当前片段停在一个确定时刻（秒），用于"同一姿势 A/B"。
+   * 做法是先暂停，再把 mixer 时间归零后一次性推进到目标时间点。
+   */
+  seekAnimation: (seconds) => {
+    if (!state.mixer || !state.currentAction) return null;
+    setAnimationPlaying(false);
+    state.currentAction.time = 0;
+    state.mixer.update(Math.max(0, Number(seconds) || 0));
+    return state.currentAction.time;
+  },
   // 供截图取证 / A/B：直接开关折射检验室，不必点按钮
   setRefractionRoom: (enabled) => {
     state.refractionRoom = Boolean(enabled);
@@ -1477,4 +1706,95 @@ window.__modelViewer = {
   },
   // 供生成脚本/控制台触发多视图导出（生成流程要用，不依赖人手点按钮）
   exportMultiviews,
+  /**
+   * 同机位 A/B 快照：把相机摆到指定方向、让主体占满固定比例的画幅高度，再导出并落盘。
+   *
+   * 为什么需要它：比较两个尺寸完全不同的模型（旧件翼展 13 cm、新件 16 cm）时，
+   * 「同一台相机」没有意义 —— 必须**按包围球归一**，否则像素统计
+   * （细节方差、高光占比）会被缩放差异污染。距离走解析式（最长轴 / 视场角 / fillRatio），
+   * 同一 `fillRatio` 下两个模型占画面的份额一致；返回的 `fill` 是实测的竖向占比，供核对。
+   *
+   * @param dir 相机相对主体的方向（模型局部 +Z 为正面时传 `[0.35, 0.3, 1]`）
+   * @param fillRatio 包围球占画幅高度的比例，默认 0.72
+   * @param path 落盘路径（仓库内相对路径，走 `/api/save-image`）；省略则只返回 dataURL
+   * @param clipTime `[片段名, 秒]`，用于把两个模型定格在可比姿态
+   * @param width 输出宽度（像素）
+   * @returns `{ dataUrl, fill, distance }`
+   */
+  savePinnedView: async (dir, fillRatio = 0.72, path = null, clipTime = null, width = 1400) => {
+    if (!state.root) throw new Error('先加载模型，再做同机位快照');
+    // 定格姿态：两个模型要停在**可比**的姿势上，否则振翅相位不同，比较无意义
+    if (clipTime) {
+      window.__modelViewer.playClip(clipTime[0]);
+      window.__modelViewer.seekAnimation(clipTime[1]);
+    }
+    // 光源 gizmo 与瞄准线不是模型的一部分，留下来会把主体轮廓量偏，拍完还原
+    const gizmoWasVisible = lightRig.group.visible;
+    const aimWasVisible = lightRig.aim ? lightRig.aim.visible : false;
+    lightRig.group.visible = false;
+    if (lightRig.aim) lightRig.aim.visible = false;
+    try {
+      // 主体像素高度：把画面缩到 360 px 宽再逐点与背景色比较，足够判断轮廓也足够快
+      const measure = () => {
+        renderer.render(scene, camera);
+        const source = renderer.domElement;
+        const probe = document.createElement('canvas');
+        probe.width = 360;
+        probe.height = Math.max(1, Math.round((source.height * 360) / source.width));
+        const context = probe.getContext('2d');
+        context.drawImage(source, 0, 0, probe.width, probe.height);
+        const pixels = context.getImageData(0, 0, probe.width, probe.height).data;
+        // 背景色要按 **sRGB** 取：`Color.r/g/b` 是线性值（0x14 → 0.0075），
+        // 直接乘 255 会得到 2 而不是 20，于是整张背景都被判成"主体"（2026-12-08 踩过，
+        // 表现是 fill 恒为 1、相机越拉越远）。`getHexString()` 默认给 sRGB。
+        const hex = (scene.background && scene.background.getHexString)
+          ? scene.background.getHexString()
+          : '000000';
+        const bgR = parseInt(hex.slice(0, 2), 16);
+        const bgG = parseInt(hex.slice(2, 4), 16);
+        const bgB = parseInt(hex.slice(4, 6), 16);
+        const limit = 400;
+        let minY = 1e9;
+        let maxY = -1;
+        for (let y = 0; y < probe.height; y += 1) {
+          for (let x = 0; x < probe.width; x += 1) {
+            const i = (y * probe.width + x) * 4;
+            const dr = pixels[i] - bgR;
+            const dg = pixels[i + 1] - bgG;
+            const db = pixels[i + 2] - bgB;
+            if (dr * dr + dg * dg + db * db <= limit) continue;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+        return maxY < 0 ? 0 : (maxY - minY + 1) / probe.height;
+      };
+      const center = state.center.clone();
+      const direction = new THREE.Vector3(dir[0], dir[1], dir[2]).normalize();
+      const maxDim = Math.max(state.size.x, state.size.y, state.size.z) || 1;
+      // 距离用**解析式**算（按最长轴归一），不做像素反解迭代：
+      // 迭代对"宽而扁"的模型会震荡（近处被画面裁掉后测得的竖向高度反而变小，
+      // 2026-12-08 实测 vinish 在 0.1 m 处 fill=0.21，于是距离被一路压到 minDistance）。
+      // 解析式给出的是"包围球刚好占满 fillRatio"，两个模型只要最长轴同为 0.132 m 就同机位。
+      const distance = maxDim / 2 / Math.tan((camera.fov * Math.PI) / 360) / fillRatio;
+      camera.position.copy(center).addScaledVector(direction, distance);
+      camera.lookAt(center);
+      controls.target.copy(center);
+      controls.update();
+      const fill = measure();
+      const dataUrl = window.__modelViewer.snapshot(width);
+      if (path) {
+        const response = await fetch('/api/save-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path, data: dataUrl }),
+        });
+        if (!response.ok) throw new Error(`落盘失败：${await response.text()}`);
+      }
+      return { dataUrl, fill, distance };
+    } finally {
+      lightRig.group.visible = gizmoWasVisible;
+      if (lightRig.aim) lightRig.aim.visible = aimWasVisible;
+    }
+  },
 };

@@ -6,6 +6,7 @@ import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.tracking.controller.ControllerActionData
 import com.pico.spatial.tracking.controller.ControllerTrackingProvider
 import com.spacetraveler.hud.HudPointer
+import com.spacetraveler.interaction.ClickKind
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.rotateVector
 import com.spacetraveler.platform.toVec3
@@ -65,6 +66,33 @@ class ControllerRaySource {
     @Volatile private var triggerClickPending = false
 
     /**
+     * 点击槽的**结局观测钩子**（诊断用；默认 `null` = 不观测）。
+     *
+     * 为什么放在这里而不是让计数类直接读字段：谁认领了这次点击、它有没有过期，
+     * 只有这个类知道（字段是 `@Volatile` 私有）。产品侧的计数表只需要"发生了什么"，
+     * 不需要认识这个类的内部状态 —— 组合根把两边接起来即可。
+     */
+    var outcomeObserver: ((TriggerClickOutcome, String) -> Unit)? = null
+
+    /**
+     * 当前帧序号；由 [beginFrame] 每帧 +1。
+     *
+     * 0 = 还没有人调过 [beginFrame]（例如播放器模块自己 new 的那一份），
+     * 此时不启用"帧内有效"口径，保持旧的纯年龄判据。
+     */
+    private var frameSerial: Long = 0
+
+    /**
+     * 当前待消费点击是**哪一帧注入**的；-1 = 不是自建注入（真实扳机回调 / 无点击）。
+     *
+     * 2026-12-09（BUG-0326）：自建手势的点击在**帧首**注入，而 `ST/updateHud` 在**帧末**消费。
+     * 重帧（星图 / 建窗 / 装望远镜，实测可到 1 s 以上）里，按墙钟年龄判 0.25 s 会把
+     * 每一次帧内的点击都当成过期丢掉 —— 表现为"手势一开始好用，场景一重就失灵"。
+     * 所以自建注入改为**帧内一律有效**：跨帧的陈旧点击由 [beginFrame] 清掉。
+     */
+    private var injectedFrame: Long = -1
+
+    /**
      * 这次未消费的扳机按下发生在什么时候（`System.nanoTime()` 换算成秒）。
      *
      * 为什么需要它：扳机不是"按了就必须有人响应"的事件，而是**本帧的意图**。
@@ -73,6 +101,21 @@ class ControllerRaySource {
      * 口径见 `docs/changes/2026-11-13-hud-trigger-claim.md`。
      */
     @Volatile private var triggerClickAtSeconds = 0.0
+
+    /**
+     * 这次未消费点击的**交互源类型**（平台口径）。
+     *
+     * 为什么必须带类型：产品对点击源有白名单（`InputSourceSwitch` 只放行
+     * 眼手协同 / 近场直接捏合 / 指尖戳），而手柄扳机（`RAY_PINCH`）默认不在里面。
+     * 之前自建手势（真实手部捏合）也写进同一个槽却不带类型，消费侧只能按
+     * `RAY_PINCH` 判 ⇒ **一捏合就被白名单拒掉**，表现为"捏合多次无反应"
+     * （2026-12-09 真机：5 次捏合 → 5 行「手柄扳机被源开关拒绝」，零动作）。
+     *
+     * 写侧语义：真实手柄扳机回调写 [ClickKind.RAY_PINCH]；手部捏合注入写
+     * [ClickKind.DIRECT_PINCH]；调试注入写 [ClickKind.GAZE_PINCH]（与
+     * `InputSourceSwitch` 注释里"调试注入用 GAZE_PINCH"的约定一致）。
+     */
+    @Volatile private var triggerClickKind: ClickKind = ClickKind.RAY_PINCH
 
     /**
      * 握持键当前是否按住；由回调写、由 [gripHeld] 读。
@@ -108,6 +151,8 @@ class ControllerRaySource {
                 val right = data.right
                 if (right?.triggerPressed == true) {
                     // 先记时刻再置标志：读方看到 true 时时间戳一定已经写好（都是 volatile 写）
+                    noteOverwriteIfPending()
+                    triggerClickKind = ClickKind.RAY_PINCH
                     triggerClickAtSeconds = System.nanoTime() * NANOS_TO_SECONDS
                     triggerClickPending = true
                 }
@@ -214,6 +259,29 @@ class ControllerRaySource {
     }
 
     /**
+     * 帧首调用一次：推进帧序号，并清掉**上一帧注入、没人认领**的点击。
+     *
+     * 清掉是必须的：自建注入的点击只在"为它排队的那一帧"有意义（`ST/updateHud` 在帧末消费）。
+     * 留到下一帧就等于"玩家几秒前的捏合现在才生效"，即幽灵点击。
+     */
+    fun beginFrame() {
+        frameSerial += 1
+        if (!triggerClickPending) return
+        // 跨帧的自建点击在这里作废；判定口径与消费侧共用同一个纯函数。
+        val lifetime =
+            triggerClickLifetime(
+                hasClick = true,
+                injectedFrame = injectedFrame,
+                currentFrame = frameSerial,
+                ageSeconds = 0.0,
+                maxAgeSeconds = TRIGGER_CLICK_MAX_AGE_SECONDS,
+            )
+        if (lifetime != TriggerClickLifetime.EXPIRE) return
+        triggerClickPending = false
+        injectedFrame = -1
+        outcomeObserver?.invoke(TriggerClickOutcome.EXPIRED, UNNAMED_CLAIM)
+    }
+    /**
      * 调试注入一次"扳机点击"（`hud click`）。
      *
      * ## 为什么需要
@@ -223,12 +291,77 @@ class ControllerRaySource {
      * 只能靠调试指令直接改状态 —— 那验不到"点击 → 判定"这一段。
      *
      * 这里只写"有一次待消费的按下"，与真实回调写的是同一对字段，
-     * 所以消费侧（`consumeTriggerClick`）走的是**完全同一条**产品路径。
-     * 顺序与回调一致：先写时刻、再置标志（读方看到 `true` 时时间戳一定已写好）。
+     * 所以消费侧（`consumeTriggerClickKind`）走的是**完全同一条**产品路径。
+     * 顺序与回调一致：先写类型与时刻、再置标志（读方看到 `true` 时前两者一定已写好）。
+     *
+     * @param kind 这次点击申报的交互源类型。默认 `RAY_PINCH`（真的是扳机）；
+     *   手部捏合应传 [ClickKind.DIRECT_PINCH]，调试通道传 [ClickKind.GAZE_PINCH]
+     *   —— 白名单按类型判，申报错了就会被当成"被关闭的源"丢掉
      */
-    fun injectClick() {
+    fun injectClick(kind: ClickKind = ClickKind.RAY_PINCH) {
+        noteOverwriteIfPending()
+        triggerClickKind = kind
         triggerClickAtSeconds = System.nanoTime() * NANOS_TO_SECONDS
+        // 只有帧循环真的在推进时才启用"帧内有效"口径（见 [injectedFrame]）；
+        // 独立使用这个类的模块（例如播放器）保持旧的纯年龄判据。
+        injectedFrame = if (frameSerial > 0L) frameSerial else -1
         triggerClickPending = true
+        outcomeObserver?.invoke(TriggerClickOutcome.INJECTED, UNNAMED_CLAIM)
+    }
+
+    /**
+     * 槽里已有未消费点击、且马上要被新点击覆盖时记一笔（`OVERWRITTEN`）。
+     *
+     * 深度 1 槽是刻意的（输入缓冲的通行结论：同一动作连按用 last-writer-wins），
+     * 但"覆盖"必须留下证据 —— 否则"连捏两下只生效一次"在计数表里看起来像没发生。
+     * 只观测、不改行为：[triggerClickPending] 由调用方随后照常置 `true`。
+     */
+    private fun noteOverwriteIfPending() {
+        if (triggerClickPending) {
+            outcomeObserver?.invoke(TriggerClickOutcome.OVERWRITTEN, UNNAMED_CLAIM)
+        }
+    }
+
+    /**
+     * 取走一次点击并给出它的**交互源类型**（读后清）。
+     *
+     * 消费侧必须按类型过 [com.spacetraveler.interaction.InputSourceSwitch]：
+     * 白名单是对"平台派发的哪一种交互"的产品口径，自建输入（手部捏合 / 调试注入）
+     * 也要如实申报自己属于哪一类，否则会被当成手柄扳机一起拒掉。
+     *
+     * @param maxAgeSeconds 允许的最长滞留时间（秒），见 [consumeTriggerClick]
+     * @param claim 谁会认领这一下（诊断标签；同一帧里可能有多个消费者竞争，标签决定归因）
+     * @return 点击的类型；没有点击 / 已过期时为 `null`
+     */
+    fun consumeTriggerClickKind(
+        maxAgeSeconds: Double = TRIGGER_CLICK_MAX_AGE_SECONDS,
+        claim: String = UNNAMED_CLAIM,
+    ): ClickKind? {
+        if (!triggerClickPending) return null
+        val ageSeconds = System.nanoTime() * NANOS_TO_SECONDS - triggerClickAtSeconds
+        val lifetime =
+            triggerClickLifetime(
+                hasClick = true,
+                injectedFrame = injectedFrame,
+                currentFrame = frameSerial,
+                ageSeconds = ageSeconds,
+                maxAgeSeconds = maxAgeSeconds,
+            )
+        triggerClickPending = false
+        injectedFrame = -1
+        when (lifetime) {
+            TriggerClickLifetime.NONE,
+            TriggerClickLifetime.EXPIRE -> {
+                outcomeObserver?.invoke(TriggerClickOutcome.EXPIRED, claim)
+                return null
+            }
+            // 本帧注入、但帧太长已经超过墙钟年龄：按帧内口径仍然有效（旧口径会丢）。
+            TriggerClickLifetime.LATE_ACCEPT ->
+                outcomeObserver?.invoke(TriggerClickOutcome.LATE_ACCEPTED, claim)
+            TriggerClickLifetime.ACCEPT -> Unit
+        }
+        outcomeObserver?.invoke(TriggerClickOutcome.CLAIMED, claim)
+        return triggerClickKind
     }
 
     /**
@@ -250,12 +383,10 @@ class ControllerRaySource {
      *   约等于"同一次扣扳机动作"的时长上界；大于它的一律当作过期、直接丢弃
      * @return 自上次调用以来是否按过扳机**且**这次按下还没过期
      */
-    fun consumeTriggerClick(maxAgeSeconds: Double = TRIGGER_CLICK_MAX_AGE_SECONDS): Boolean {
-        if (!triggerClickPending) return false
-        triggerClickPending = false
-        val ageSeconds = System.nanoTime() * NANOS_TO_SECONDS - triggerClickAtSeconds
-        return ageSeconds <= maxAgeSeconds
-    }
+    fun consumeTriggerClick(
+        maxAgeSeconds: Double = TRIGGER_CLICK_MAX_AGE_SECONDS,
+        claim: String = UNNAMED_CLAIM,
+    ): Boolean = consumeTriggerClickKind(maxAgeSeconds, claim) != null
 
     /**
      * 握持键当前是否按住。
@@ -321,6 +452,26 @@ data class ControllerHandPose(
     /** 哪只手。 */
     enum class Hand { LEFT, RIGHT }
 }
+
+/**
+ * 点击槽的一次结局（只用于诊断计数，不改变任何行为）。
+ *
+ * @property INJECTED 自建输入（手部捏合 / 调试注入）写进通道
+ * @property CLAIMED 被某个消费者取走
+ * @property EXPIRED 没人认领就过期（跨帧陈货，或真实扳机超过 0.25 s）
+ * @property LATE_ACCEPTED 本帧内已超过年龄上限，但按帧内口径仍然有效（旧口径会丢）
+ * @property OVERWRITTEN 槽里还没人认领的旧点击被新点击顶掉（深度 1 槽的固有代价，记账用）
+ */
+enum class TriggerClickOutcome {
+    INJECTED,
+    CLAIMED,
+    EXPIRED,
+    LATE_ACCEPTED,
+    OVERWRITTEN,
+}
+
+/** 没标注认领者的点击（过期 / 注入两个阶段不需要标签）。 */
+private const val UNNAMED_CLAIM = "未标注"
 
 /** 纳秒 → 秒。手柄回调给的时刻与业务帧同一时钟（`System.nanoTime()`），不需要再校正。 */
 private const val NANOS_TO_SECONDS = 1e-9

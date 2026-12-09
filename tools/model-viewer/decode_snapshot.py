@@ -59,6 +59,8 @@ def main() -> int:
     parser.add_argument("response", type=Path, help="cdp-response-*.json 或 dataURL 文本")
     parser.add_argument("--width", type=int, default=1200, help="输出宽度（像素）")
     parser.add_argument("--name", default="shot", help="输出文件名（不含扩展名）")
+    parser.add_argument("--out-dir", type=Path, default=OUT_DIR,
+                        help=f"输出目录（默认 {OUT_DIR.relative_to(Path(__file__).resolve().parents[2])}）")
     args = parser.parse_args()
 
     raw = args.response.read_text(encoding="utf-8").strip()
@@ -72,15 +74,15 @@ def main() -> int:
     if not encoded:
         raise SystemExit(f"{args.response} 里没有 base64 图像数据")
 
-    OUT_DIR.mkdir(parents=True, exist_ok=True)
-    raw_path = OUT_DIR / f"{args.name}_raw.png"
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    raw_path = args.out_dir / f"{args.name}_raw.png"
     raw_path.write_bytes(base64.b64decode(encoded))
 
     image = Image.open(raw_path).convert("RGB")
     if image.width > args.width:
         height = round(image.height * args.width / image.width)
         image = image.resize((args.width, height), Image.LANCZOS)
-    output_path = OUT_DIR / f"{args.name}.png"
+    output_path = args.out_dir / f"{args.name}.png"
     image.save(output_path)
     print(f"[ok  ] {output_path}  {image.width}x{image.height}")
     return 0

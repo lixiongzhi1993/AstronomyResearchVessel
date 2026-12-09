@@ -65,6 +65,19 @@ enum class FrameStage(
         titleZh = "望远镜装配",
         why = "自身幂等，等房间面 / 共享宇宙 / GLB 三个后到条件；位置只要求早于像面阶段",
     ),
+    TELESCOPE_GRAB(
+        tracingId = "telescopeGrab",
+        titleZh = "望远镜支架抓握",
+        why = "必须排在 telescopeView 之前：先让支架看见本帧的手，再由像面阶段判" +
+            "“正在确认 / 拖动”并让出握持键——反过来的话 3 s 蓄力期间管子会同时被拧，松手落点与手上动作不一致",
+    ),
+    FURNITURE_GRAB(
+        tracingId = "furnitureGrab",
+        titleZh = "家具整件抓握",
+        why = "夹在 telescopeGrab 与 telescopeView 之间：星图白桌 / 传送门框是 3 s 自锁定的" +
+            "整件搬动，只送手部数据、不写同帧的即时抓握；排在 starMap 之前，让拖动预览" +
+            "在星图自己写锚点之前落定（反过来会被星图每帧的写回盖掉）",
+    ),
     TELESCOPE_VIEW(
         tracingId = "telescopeView",
         titleZh = "望远镜像面",
@@ -201,6 +214,20 @@ enum class FrameStage(
         tracingId = "updateHud",
         titleZh = "HUD 读数",
         why = "排在抓握之后（读数不能抢握持键）、存档之前（不占人眼可见的更新路径）",
+    ),
+    GRAB_ARBITRATION(
+        tracingId = "grabArbitration",
+        titleZh = "抓握仲裁影子观测",
+        why = "必须排在 updateHud / 导航球 / 家具抓握全部推进之后：这层读的是" +
+            "“本帧谁在蓄力 / 手里拿着什么”，早一帧就会把一次正常抓握记成两次换手；" +
+            "又必须排在 flightSave 之前，它是只读统计，不许拖慢写盘时序",
+    ),
+    GRAB_VOLUME(
+        tracingId = "grabVolume",
+        titleZh = "抓握判定区体积层",
+        why = "必须排在抓握仲裁之后：它读的是各模块本帧判定时缓存的同一份壳，" +
+            "早一帧会拿上一帧的几何画；且只在 `grab volume on` 时才有实际开销，" +
+            "排在存档之前不会改变任何产品状态的时序",
     ),
     FLIGHT_SAVE(
         tracingId = "flightSave",

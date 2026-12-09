@@ -37,6 +37,18 @@ enum class HandGesture {
 
     /** 手枪确认：保持手枪姿势，拇指并拢下压贴近食指根部（图 2）。 */
     GUN_CONFIRM,
+
+    /**
+     * 剑指：食指 + 中指伸直并拢，无名指 + 小指蜷起（或明显折向掌心）。
+     *
+     * **只用于「剑指竖直滑动」这一个模式切换**（召唤 / 收起 HUD 切换按钮），
+     * 不得当作点击 / 抓取 / 指向的开关（用户 2026-12-07 手势规范 §二「分类优先级」）。
+     *
+     * 判据与 [HandGestureClassifier] 里其它手势不同：剑指必须用**相对掌宽**的比值
+     * （掌宽 = 食指掌骨 ↔ 小指掌骨），不能用绝对米数，也不能只靠"指尖到手腕 < 1.55"
+     * —— 真人握拳 / 蜷指实测比值 1.7–1.9，单一判据在真机上判不出剑指。
+     */
+    SWORD,
 }
 
 /**
@@ -69,8 +81,17 @@ enum class FingerPose {
  * @param scaleM 手的尺度（米）：掌心到中指近节的长度，用来把距离换算成"相对手掌"的比例
  * @param indexDirection 食指前向（单位向量，Stage 坐标）；`null` = 食指关节不足
  * @param indexTipM 食指尖位置（米，Stage 坐标）；`null` = 关节不足
- * @param thumbToIndexTipRatio 拇指尖到食指尖距离 / 手尺度
+ * @param thumbToIndexTipRatio 拇指尖到食指尖距离 / **掌宽**（捏合读数；BUG-0302 起改用掌宽，
+ *   与剑指同一刻度。用"手尺度"时真机会被夹到下限，把阈值放大成 1.28 cm，捏合永远判不出来）
  * @param thumbToIndexBaseRatio 拇指尖到食指根部距离 / 手尺度
+ * @param palmWidthM 掌宽（米）：食指掌骨 ↔ 小指掌骨；`0` = 关节不足
+ * @param indexWristRatio 食指指尖到手腕距离 / 掌宽
+ * @param middleWristRatio 中指指尖到手腕距离 / 掌宽
+ * @param ringWristRatio 无名指指尖到手腕距离 / 掌宽
+ * @param littleWristRatio 小指指尖到手腕距离 / 掌宽
+ * @param ringFoldRatio 食指掌心距 − 无名指掌心距（单位 = 掌宽）：剑指"折指"判据
+ * @param littleFoldRatio 食指掌心距 − 小指掌心距（单位 = 掌宽）
+ * @param isSword 本帧几何是否满足剑指手形（与 [gesture] 的优先级无关，诊断用）
  */
 data class HandGestureEvidence(
     val gesture: HandGesture,
@@ -85,6 +106,15 @@ data class HandGestureEvidence(
     val indexTipM: Vec3?,
     val thumbToIndexTipRatio: Float,
     val thumbToIndexBaseRatio: Float,
+    val palmWidthM: Float = 0f,
+    val indexWristRatio: Float = 0f,
+    val middleWristRatio: Float = 0f,
+    val ringWristRatio: Float = 0f,
+    val littleWristRatio: Float = 0f,
+    val indexMiddleSeparationRatio: Float = 0f,
+    val ringFoldRatio: Float = 0f,
+    val littleFoldRatio: Float = 0f,
+    val isSword: Boolean = false,
 ) {
 
     /** 一行可读读数（`avatar gesture status` / 日志用）。 */
@@ -92,7 +122,13 @@ data class HandGestureEvidence(
         "手势=${gesture.name} 食指=${indexPose.name} 中指=${middlePose.name} " +
             "无名=${ringPose.name} 小指=${littlePose.name} 拇指=${thumbPose.name} " +
             "尺度=${"%.3f".format(scaleM)}m 捏合=${"%.2f".format(thumbToIndexTipRatio)} " +
-            "拇指根=${"%.2f".format(thumbToIndexBaseRatio)}"
+            "拇指根=${"%.2f".format(thumbToIndexBaseRatio)} " +
+            // 剑指诊断：原始比值全部打出来，不允许只打分类结果（手势规范 §五）
+            "剑指=${if (isSword) "是" else "否"} 掌宽=${"%.3f".format(palmWidthM)}m " +
+            "伸直=${"%.2f".format(indexWristRatio)}/${"%.2f".format(middleWristRatio)}/" +
+            "${"%.2f".format(ringWristRatio)}/${"%.2f".format(littleWristRatio)} " +
+            "并拢=${"%.2f".format(indexMiddleSeparationRatio)} " +
+            "折指=${"%.2f".format(ringFoldRatio)}/${"%.2f".format(littleFoldRatio)}"
 
     companion object {
 

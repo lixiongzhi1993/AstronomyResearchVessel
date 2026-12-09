@@ -22,6 +22,8 @@ import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.avatar.gesture.HandGestureClassifier
 import com.spacetraveler.avatar.gesture.HandGestureTracker
 import com.spacetraveler.avatar.gesture.HandGestureEvidence
+import com.spacetraveler.avatar.gesture.SwordFingerSwipeDetector
+import com.spacetraveler.avatar.gesture.SwordSwipeEvent
 import com.spacetraveler.egress.EgressPhase
 import com.spacetraveler.egress.EgressPlacement
 import com.spacetraveler.egress.EgressScene
@@ -387,6 +389,9 @@ class SurfaceWorldRig(
     /** 最近一次摆船时的船体中心离地高度（米，已乘显示缩放）；`0` = 还没摆过。 */
     private var lastShipCenterHeightM: Double = 0.0
 
+    /** 最近一次摆船时脚下的地形接触面高度（Stage Y，米）；音源位置要它把"离地高度"还原成坐标。 */
+    private var lastShipGroundY: Double = 0.0
+
     /**
      * 最近一次摆船时的机头偏航（弧度；与 `Stage` 口径一致：0 = 机头朝 −Z）。
      *
@@ -691,6 +696,28 @@ class SurfaceWorldRig(
     private val rightHandGestureTracker = HandGestureTracker()
 
     /**
+     * 剑指竖直滑动判定器（召唤 / 收起 HUD 切换按钮）。
+     *
+     * 时间用本类自建的单调时钟 [handClockSeconds]，**不用 `System.nanoTime()` 转 Float**：
+     * 进程跑一小时后 `nanoTime/1e9` 已到 1e4 量级，Float 只剩约 1 ms 分辨率，
+     * 0.15 s 的窗口判据会被量化噪声弄偏。
+     */
+    private val swordSwipe = SwordFingerSwipeDetector()
+
+    /** 剑指滑动事件（组合根接到 HUD 切换按钮的召唤 / 收起）。 */
+    var onSwordSwipe: ((SwordSwipeEvent) -> Unit)? = null
+
+    /** 本帧剑指是否在"占用"手（滑动前后吞掉捏合点击，见手势规范 §五「互斥」）。 */
+    var swordSuppressesPointer: Boolean = false
+        private set
+
+    /** 上一帧是否处于剑指：只用于打「→ Sword / ← Sword」两行状态日志。 */
+    private var swordActiveLastFrame: Boolean = false
+
+    /** 手部采样用的单调时钟（秒，从本 Rig 建起来开始累加）。 */
+    private var handClockSeconds: Float = 0f
+
+    /**
      * 上一帧右手是否稳定为捏合 —— 取**上升沿**用，避免按住不放连点。
      *
      * 捏合是本项目的系统默认"点击"手势（见 `docs/design/hand-gestures.md`）：
@@ -872,6 +899,23 @@ class SurfaceWorldRig(
      * `totalWorldShiftM` 都是私有的，且世界平移每帧在变；外面复制一份必然漂移。
      */
     fun boardingBeaconXZ(): HorizontalPoint? = egressLandingStageXZ?.let { it + totalWorldShiftM }
+
+    /**
+     * 飞船中心的**当前** Stage 坐标（米）：地表空间音效（起降声）的音源就在这里。
+     *
+     * 与影子用的是同一组量（`lastShipXZ` / `lastShipGroundY` / `lastShipCenterHeightM`），
+     * 所以"影子在哪、声音就在哪"；世界平移已经算进 `lastShipXZ`（摆船时用的就是平移后的落点）。
+     *
+     * `null` = 还没摆过船（出舱交接或飞船装配未完成）。
+     */
+    fun shipCenterStageM(): Vec3? =
+        lastShipXZ?.let { xz ->
+            Vec3(
+                x = xz.xM.toFloat(),
+                y = (lastShipGroundY + lastShipCenterHeightM).toFloat(),
+                z = xz.zM.toFloat(),
+            )
+        }
 
     /**
      * 太阳平行光是否可见（`surface world sun on|off` 调试图层）。
@@ -1192,6 +1236,7 @@ class SurfaceWorldRig(
         // 摇杆走必须在"地形摆放之前"推进：对齐会挪锚点，本帧的地形与天空要按新锚点画，
         // 否则对齐那一帧会先画旧世界再跳一下（一帧的可见错位）。
         // 手部采样必须比摇杆解算早：手枪指向是本帧推杆输入的一种（见 resolveStickCommand）。
+        handClockSeconds += deltaSeconds.toFloat().coerceAtLeast(0f)
         sampleHandGesture()
         advanceLocomotion(headForward, deltaSeconds, lastGestureEvidence.gesture)
         // 形象必须在摇杆走之后摆：本帧的形象位置 / 速度 / 朝向都来自上一步的输出
@@ -2157,6 +2202,9 @@ class SurfaceWorldRig(
             lastGestureEvidence = HandGestureEvidence.NONE
             rightHandGestureTracker.update(null)
             rightPinchHeld = false
+            swordSuppressesPointer = false
+            swordActiveLastFrame = false
+            swordSwipe.reset()
             return
         }
         val frames = source.sample()
@@ -2165,9 +2213,34 @@ class SurfaceWorldRig(
         val evidence = HandGestureClassifier.classify(right)
         val stable = rightHandGestureTracker.update(right)
         lastGestureEvidence = evidence.copy(gesture = stable)
+
+        // ---- 剑指竖直滑动（用户 2026-12-07 手势规范） ----
+        // 手形用**稳定后**的语义（防抖动），掌心位置用原始几何。
+        // 判定器只吃"掌心 + 是否剑指"，时间由其内部窗口负责。
+        val swipe =
+            swordSwipe.update(
+                nowSeconds = handClockSeconds,
+                palmM = evidence.palmM,
+                isSword = stable == HandGesture.SWORD,
+            )
+        swordSuppressesPointer = swipe.suppressPointer
+        if (swipe.isSword != swordActiveLastFrame) {
+            swordActiveLastFrame = swipe.isSword
+            Log.i(
+                TAG_SURFACE_WORLD,
+                if (swipe.isSword) "SURFACE-WORLD: 手 → Sword（剑指） ${evidence.describe()}"
+                else "SURFACE-WORLD: 手 ← Sword（退出剑指）",
+            )
+        }
+        swipe.event?.let { event ->
+            Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 剑指滑动 → ${event.describe()}")
+            onSwordSwipe?.invoke(event)
+        }
+
         // 捏合 → 一次点击（上升沿）。走与手柄扳机同一条点击通道，HUD / 弹窗判定不分来源。
+        // 剑指期间**禁止**产生点击：同一次手势只允许一个语义（手势规范 §五）。
         val pinch = stable == HandGesture.PINCH
-        if (pinch && !rightPinchHeld) {
+        if (pinch && !rightPinchHeld && !swordSuppressesPointer) {
             Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 捏合 → 注入一次点击（系统默认点击手势）")
             onPinchTap?.invoke()
         }
@@ -2539,6 +2612,7 @@ class SurfaceWorldRig(
         // 不另算一套尺寸 —— 全部由 ShipLandingGear 的派生函数给。
         lastShipXZ = shipXZ
         lastShipYawRadians = handover.shipYawRadians.toDouble()
+        lastShipGroundY = groundY
         lastShipCenterHeightM =
             (pose.originHeightM - groundY) + ShipLandingGear.MODEL_HEIGHT_M * scale * HALF_SHARE
         rig.place(

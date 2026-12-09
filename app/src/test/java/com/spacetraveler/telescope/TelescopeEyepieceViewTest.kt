@@ -24,7 +24,8 @@ class TelescopeEyepieceViewTest {
     @Test
     fun `远距离完全透明`() {
         assertEquals(0.0, TelescopeEyepieceView.opacityForDistance(TelescopeEyepieceView.FADED_OUT_M), 1e-12)
-        assertEquals(0.0, TelescopeEyepieceView.opacityForDistance(1.5), 1e-12)
+        assertEquals(0.0, TelescopeEyepieceView.opacityForDistance(2.5), 1e-12)
+        assertEquals(0.0, TelescopeEyepieceView.opacityForDistance(10.0), 1e-12)
     }
 
     @Test
@@ -62,11 +63,16 @@ class TelescopeEyepieceViewTest {
     fun `可见带覆盖玩家站位到目镜的常见距离`() {
         // 安装前提：站位到目镜 ≈ 0.7 m；真实观星时眼睛在 0.1–0.3 m。
         // 0.38 m 的上限会让"站在观测位置低头看"整块消失（用户图 1 的形态），
-        // 所以全可见带覆盖到 0.75 m（站位），淡出带延伸到 1.20 m。
+        // 所以全可见带覆盖到 0.75 m（站位）。
+        // 2026-12-07 放大到 2.2 m：隔一步远仍要能看见发光视场，超出即静态色板
+        // （省掉距离外的星表采样，见 TelescopeVisibilityGate）。
         assertEquals(true, TelescopeEyepieceView.FULLY_VISIBLE_M >= 0.70)
         assertEquals(true, TelescopeEyepieceView.FADED_OUT_M > TelescopeEyepieceView.FULLY_VISIBLE_M)
         assertEquals(1.0, TelescopeEyepieceView.opacityForDistance(0.30), 1e-12)
         assertEquals(1.0, TelescopeEyepieceView.opacityForDistance(0.66), 1e-12)
-        assertEquals(0.0, TelescopeEyepieceView.opacityForDistance(1.5), 1e-12)
+        // 1.5 m（隔一步）：淡出带内，仍是连续过渡而不是硬消失
+        assertTrue(TelescopeEyepieceView.opacityForDistance(1.5) > 0.0)
+        assertTrue(TelescopeEyepieceView.opacityForDistance(1.5) < 1.0)
+        assertEquals(0.0, TelescopeEyepieceView.opacityForDistance(2.5), 1e-12)
     }
 }

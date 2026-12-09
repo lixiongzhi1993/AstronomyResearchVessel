@@ -26,22 +26,26 @@ enum class PlacementForm {
      * 求解器取射线**最早命中**的那一面，结果里的 `form` 仍是实际的 [FLOOR] / [WALL]。
      */
     EITHER,
+
+    /**
+     * **不吸附任何承载面**：落点由手给（凌空放置，用户 2026-12-08 R14：
+     * 「驾驶组件可以凌空放置」）。
+     *
+     * 抛物线求解器对它**没有意义**（沿射线求出的地面 / 墙面交点不是它的落点），
+     * 所以 [PlacementSolver.solve] 遇到这一形态直接返回"不可放置 + 原因"，
+     * 绝不去猜一个交点。真正的落点来自 `PlacementMode.HAND_FOLLOW` 那条路径。
+     */
+    FREE,
 }
 
 /**
- * 物品的落地形态；`null` = 这件物品不走抛物线放置（平板电脑是直接出现在眼前的）。
+ * 物品允许落在什么面上；`null` = 这件物品不落地（直接出现在眼前 / 只是动作入口）。
+ *
+ * 数据来自 [`PlacementRules`]（唯一权威表）；本函数只是给老调用点留的薄包装。
  *
  * @param item hud-4 清单里的一件物品
  */
-fun placementFormOf(item: HudInventoryItem): PlacementForm? =
-    when (item) {
-        HudInventoryItem.TABLET -> null
-        HudInventoryItem.STAR_MAP -> PlacementForm.EITHER
-        HudInventoryItem.COCKPIT_GEAR,
-        HudInventoryItem.HOVER_VEHICLE,
-        -> PlacementForm.FLOOR
-        HudInventoryItem.TELESCOPE -> PlacementForm.WALL
-    }
+fun placementFormOf(item: HudInventoryItem): PlacementForm? = PlacementRules.find(item)?.surfaces
 
 /**
  * 房间的一面竖直墙（摆放判定的输入，**不是**房间扫描类型）。
@@ -191,6 +195,49 @@ object PlacementSolver {
     const val MAX_REACH_M: Float = 4.0f
 
     /**
+     * 沉浸式星图立方体的**中心**（Stage 米）：虚影与确认放置**共用这一份换算**。
+     *
+     * ## 为什么必须是同一个函数
+     *
+     * 2026-12-08 之前虚影用"接触点 + 半高"（= 地面 + 1.0 m），而确认放置把中心抬到
+     * `IMMERSIVE_CUBE_CENTER_HEIGHT_M`（= 地面 + 1.45 m）—— 虚影比实物低 0.45 m，
+     * 玩家照着虚影确认，实物却从他看的位置往上跳了将近半米。
+     * 这正是本项目反复踩的"两份真值源"形态（BUG-0020 / BUG-0300 / BUG-0307）。
+     *
+     * @param contactM 射线与地面 / 墙面的接触点（Stage 米）
+     * @param form 命中的面：`WALL` = 贴墙，其余按落地处理
+     * @param cubeHalfM 立方体半边长（米）= 沉浸星图 `params.cubeEdgeM / 2`
+     * @param floorY 地板高度（Stage 米）
+     * @param centerHeightM 落地形态的中心高度（米，相对地板）
+     * @param wallGapM 贴墙形态背面与墙面的间隙（米）
+     * @param inwardNormalM 墙面**朝房间内侧**的法向（`WALL` 时必须给；缺省按 +Z）
+     * @return 立方体中心（Stage 米）
+     */
+    fun immersiveCubeCenterM(
+        contactM: Vec3,
+        form: PlacementForm,
+        cubeHalfM: Float,
+        floorY: Float,
+        centerHeightM: Float,
+        wallGapM: Float,
+        inwardNormalM: Vec3? = null,
+    ): Vec3 {
+        if (form != PlacementForm.WALL) {
+            // 落地：钉在地板上方固定高度（不跟着射线交点上下漂）
+            return Vec3(contactM.x, floorY + centerHeightM, contactM.z)
+        }
+        val inward = inwardNormalM ?: Vec3(0f, 0f, 1f)
+        val push = cubeHalfM + wallGapM
+        return Vec3(
+            // 贴墙：中心沿内法线从墙面推进"半个边长 + 间隙"，否则一半埋进墙里
+            contactM.x + inward.x * push,
+            // 高度不许低于"底面贴地"的位置，否则立方体穿地板
+            contactM.y.coerceAtLeast(floorY + cubeHalfM),
+            contactM.z + inward.z * push,
+        )
+    }
+
+    /**
      * 求解一次摆放。
      *
      * @param form 物品落地形态（来自 [placementFormOf]）
@@ -204,6 +251,18 @@ object PlacementSolver {
         direction: Vec3,
         room: PlacementRoom,
     ): PlacementSolve {
+        // 凌空物品的落点由手给（`PlacementMode.HAND_FOLLOW`），沿射线求交点只会给出
+        // 一个"地板上/墙上的点"——那不是它的落点。宁可明确拒绝，不要静默吸到面上。
+        if (form == PlacementForm.FREE) {
+            return PlacementSolve(
+                positionM = null,
+                form = null,
+                yawRadians = 0f,
+                distanceM = 0f,
+                valid = false,
+                reason = "凌空物品跟手放置，不走抛物线求解",
+            )
+        }
         val points = PlacementTrajectory.points(originM, direction)
         if (points.isEmpty()) {
             return PlacementSolve(
@@ -377,16 +436,27 @@ internal const val EPSILON: Float = 1e-6f
 /**
  * 一件物品的虚影盒体半尺寸（米）。
  *
- * 值取自各资产的实际包络（不做精确碰撞，只让玩家读出"这么大一件"）：
- * 星图台 0.9×1.0×0.6 m、望远镜 0.7×1.6×0.7 m、飞行器 4.6×1.2×2.0 m。
+ * **职责（2026-12-08 定）**：这个盒子的唯一用途是让玩家在确认前读出"这件东西要占多大空间"，
+ * 所以它必须**刚好包裹实物**。用户原话：
+ * 「放置时显示物体长方体的目的是为了让玩家在放置物体时对物体所占用空间大小心里有数，
+ * 因此长方体应该刚好包裹此物体」。
+ *
+ * 因此每个值都要能从资产包络 + 装配布局推出来（推导写在 [`PlacementRules`] 的条目注释里），
+ * **不要**按手感填。本函数只是那张表的薄包装：数据只有一处，改尺寸改表。
+ * 填错的形态是"高而窄的立方体"—— 驾驶组件就这么被报过一次（BUG-0310：实物
+ * 1.47 × 0.35 × 0.60 m，旧值给了 1.20 × 0.90 × 0.50 m，高了 1.5 倍、窄了 0.2 m，
+ * 玩家读成"一个立起来的箱子"）。
+ *
+ * ## 星图有两种呈现形态（2026-12-08）
+ *
+ * 桌面沙盘是矮盒；**沉浸式星图放出的是"显示范围立方体"**，半长必须与
+ * `confirmHudPlacement` 里 `params.cubeEdgeM * 0.5` 同一个来源，
+ * 否则虚影比画面小一半（用户 2026-12-08 第 3 条原话：
+ * 「沉浸式星图的放出 mesh 即为星图的显示范围立方体」）。
+ * 形态由调用方传入 —— 本函数不许 import 沉浸星图的装配层（领域层不反向依赖）。
  *
  * @param item hud-4 物品
+ * @param immersiveCubeHalfM 沉浸式星图显示立方体的半边长（米）；`null` / 非正 = 桌面沙盘
  */
-fun ghostHalfExtentsM(item: HudInventoryItem): Vec3 =
-    when (item) {
-        HudInventoryItem.TABLET -> Vec3(0.16f, 0.11f, 0.01f)
-        HudInventoryItem.STAR_MAP -> Vec3(0.45f, 0.50f, 0.30f)
-        HudInventoryItem.COCKPIT_GEAR -> Vec3(0.60f, 0.45f, 0.25f)
-        HudInventoryItem.TELESCOPE -> Vec3(0.35f, 0.80f, 0.35f)
-        HudInventoryItem.HOVER_VEHICLE -> Vec3(2.30f, 0.60f, 1.00f)
-    }
+fun ghostHalfExtentsM(item: HudInventoryItem, immersiveCubeHalfM: Float? = null): Vec3 =
+    PlacementRules.halfExtentsOf(item, immersiveCubeHalfM)

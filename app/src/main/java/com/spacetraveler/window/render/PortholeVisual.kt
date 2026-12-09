@@ -15,8 +15,10 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color3
 import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.debug.DEBUG_PORTAL_BACKGROUND_PROBE
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.window.activity.WindowActivityTier
 import com.spacetraveler.window.model.PortholeRecord
@@ -150,6 +152,23 @@ class PortholeVisual private constructor(
     private var lastAnchor: Point2? = null
 
     /**
+     * 抓握拖动时的**位姿覆盖**（Stage 坐标，米 / 单位四元数）；`null` = 按 [planeFrame] 摆放。
+     *
+     * ## 为什么需要覆盖而不是改记录
+     *
+     * 玩家抓着外边框拖动时，窗每帧都在动；若每帧写注册表，`PortholeScene.sync` 会走
+     * `updateVisual`（重算轮廓 / 边框 / 窗面），单帧成本是毫秒级的，60 Hz 下会直接掉帧。
+     * 而"跟手"只是把整棵子树刚体移动 —— 子实体的局部坐标不变，改 `root` 就够。
+     *
+     * 写覆盖期间 [placeRoot] 不再按锚点摆放；清掉覆盖时把 [lastAnchor] 置空，
+     * 下一次 `update` 会按当时的 `frameOf(record)` 重新摆一次。
+     */
+    private var grabPositionM: Vec3? = null
+
+    /** 抓握拖动时的朝向（`null` = 沿用墙面朝向）。 */
+    private var grabRotation: Quat? = null
+
+    /**
      * 眼睛是否在窗面的**房间侧**。
      *
      * 由 `PortholeScene` 每帧按眼位更新（带 2 cm 消抖）。默认 `true`：场景刚建好时玩家
@@ -272,11 +291,41 @@ class PortholeVisual private constructor(
 
     /** 把 root 摆到锚点并转向墙面。锚点没变时跳过。 */
     private fun placeRoot(anchor: Point2) {
+        val override = grabPositionM
+        if (override != null) {
+            // 拖动中：整扇窗刚体跟手，局部坐标不变（见 [grabPositionM] 的说明）
+            lastAnchor = null
+            root.components[TransformComponent::class.java]?.let { transform ->
+                transform.setPosition(override.toVector3())
+                grabRotation?.let { quaternion -> transform.setQuaternion(quaternion) }
+            }
+            return
+        }
         if (lastAnchor == anchor) return
         lastAnchor = anchor
         root.components[TransformComponent::class.java]?.let { transform ->
             transform.setPosition(planeFrame.toWorld(anchor, ROOT_LIFT_OFF_NORMAL_M).toVector3())
             transform.setQuaternion(planeFrame.rotation)
+        }
+    }
+
+    /**
+     * 拖动中的位姿覆盖（用户 2026-12-07：外边框自锁定抓握取下后跟随手部移动）。
+     *
+     * @param positionM 窗心（Stage 米）；`null` = 清掉覆盖，回到按墙面锚点摆放
+     * @param rotation 窗面朝向（单位四元数）；`null` = 沿用墙面朝向
+     */
+    fun setGrabPose(positionM: Vec3?, rotation: Quat?) {
+        grabPositionM = positionM
+        grabRotation = rotation
+        if (positionM == null) {
+            // 清掉覆盖：下一次 update 必须重新按锚点摆（否则窗停在最后的手位）
+            lastAnchor = null
+            return
+        }
+        root.components[TransformComponent::class.java]?.let { transform ->
+            transform.setPosition(positionM.toVector3())
+            rotation?.let { quaternion -> transform.setQuaternion(quaternion) }
         }
     }
 

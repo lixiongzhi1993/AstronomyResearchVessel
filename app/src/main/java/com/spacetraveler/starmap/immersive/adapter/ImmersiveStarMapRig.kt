@@ -15,6 +15,7 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.frame.FrameDataGate
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.pointer.PointerCursorStyle
@@ -32,6 +33,8 @@ import com.spacetraveler.starmap.immersive.ImmersiveTier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
 /**
@@ -210,6 +213,38 @@ class ImmersiveStarMapRig(
      */
     private var menuTexture: com.pico.spatial.core.ecs.resource.TextureResource? = null
     private var hudTexture: com.pico.spatial.core.ecs.resource.TextureResource? = null
+
+    /**
+     * 菜单 / HUD 贴图的 **GPU 注册**线程（单线程、daemon）。
+     *
+     * ## 为什么只搬注册、不搬光栅化
+     *
+     * `TextureResource.create(Bitmap)` 单次 **800–919 ms**，而且**与像素数无关**（KB C50）——
+     * 这是主线程停顿的全部来源。光栅化（512×288 / 768×512 的 drawText + drawRoundRect）
+     * 只有几毫秒，但它要读 `ImmersiveChartScene` 这个**活的**场景对象，
+     * 搬到后台就是数据竞争（航线列表可能正在被主线程改）。
+     *
+     * 所以分工是：主线程光栅化（几毫秒、读对象安全）→ 后台注册（0.8 s、只碰位图）→
+     * 主线程换绑（指针交换）。换绑之后旧图才 `TextureBinding.retire`。
+     */
+    private val chartTextureRegisterExecutor: ExecutorService =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "immersive-chart-register").apply { isDaemon = true }
+        }
+
+    /** 后台注册完成后把结果交回主线程的出口（材质换绑只能在主线程做）。 */
+    private val chartTextureRegisterHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * 菜单贴图的「结果还算不算数」判据。
+     *
+     * 单飞 + 最新优先：一张在产时不再提交新的（避免输入 / 翻页时排一长队 0.8 s 的注册），
+     * 结果回来时键已不是想要的（玩家又换了选中 / 翻了页）就丢弃 —— 绝不让旧字覆盖新字。
+     */
+    private val menuTextureGate = FrameDataGate()
+
+    /** HUD 贴图的判据（与菜单分开：两块面板各自变化，互不阻塞）。 */
+    private val hudTextureGate = FrameDataGate()
 
     /** 当前 HUD 页（调试指令可切）。 */
     var hudTab: ImmersiveHudTab = ImmersiveHudTab.SETTINGS
@@ -499,6 +534,11 @@ class ImmersiveStarMapRig(
     fun dispose() {
         if (released) return
         released = true
+        // 在途的菜单 / HUD 注册：先作废代际（结果回来会被判过期并退役），再停线程与回投通道
+        menuTextureGate.invalidate()
+        hudTextureGate.invalidate()
+        chartTextureRegisterHandler.removeCallbacksAndMessages(null)
+        chartTextureRegisterExecutor.shutdown()
         runCatching { content.removeEntity(rigRoot) }
             .onFailure { Log.w(TAG, "IMMERSIVE: 星图根实体移除失败 -> ${it.message}") }
         // 菜单 / HUD 的图是逐次光栅化出来的，不能丢给 GC（平台对象要显式关）；
@@ -1304,23 +1344,10 @@ class ImmersiveStarMapRig(
         val signature = "${selection.title}|${selection.subtitle}|" +
             selection.buttons.joinToString("|") { "${it.action}:${it.enabled}" }
         if (signature != builtMenuSignature) {
-            val startedAt = System.nanoTime()
-            val bitmap = textures.renderMenu(selection)
-            if (bitmap != null) {
-                runCatching {
-                    val texture = com.pico.spatial.core.ecs.resource.TextureResource.create(bitmap)
-                    bitmap.recycle()
-                    val material = menuMaterial
-                    if (material != null) {
-                        TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-菜单贴图")
-                    }
-                    // 换下来的旧图退役（延迟关闭）：平台可能还有写入在排队，直接 close 会崩
-                    TextureBinding.retire(menuTexture, "沉浸星图-菜单旧图")
-                    menuTexture = texture
-                }.onFailure { Log.w(TAG, "IMMERSIVE: 菜单贴图创建失败 -> ${it.message}") }
-            }
-            builtMenuSignature = signature
-            logBuild("菜单贴图", startedAt)
+            menuTextureGate.want(signature)
+            // 单飞：一张在产就不再提交（结果回来时发现键变了会丢弃，下一帧用最新的再产一次）。
+            // 这一行也是"打字 / 连点不会排起一队 0.8 s 注册"的闸门。
+            if (!menuTextureGate.isInFlight) submitMenuTexture(selection, signature)
         }
         // 放在圈的右侧：中心 + 右 × (圈半径 + 半个菜单宽)，再略微抬高
         val frame = selection.frame
@@ -1332,8 +1359,84 @@ class ImmersiveStarMapRig(
             setQuaternion(quatOf(frame.right, frame.up, frame.normal))
             setScaleVector(Vector3(MENU_WIDTH_M, MENU_HEIGHT_M, 1f))
         }
-        menu?.showOrHide(true)
+        // 一张都还没绑过时先不显示：空材质会画成一整块浅色，比"晚 0.9 s 出现"差得多。
+        // 已经绑过旧图（上一个选中）就照常显示 —— 与 HUD 面板同一条约定：宁可旧，不要空。
+        menu?.showOrHide(menuTexture != null)
     }
+
+    /**
+     * 菜单贴图：主线程光栅化（几毫秒）→ 后台 `TextureResource.create`（约 0.8 s）→ 主线程换绑。
+     *
+     * 旧图在这期间**继续显示**，因此换选中时画面不会闪空；换绑成功后才退役旧图。
+     * 代际 / 键的判据在 [menuTextureGate]：玩家再换选中时，晚到的那张会被判过期并退役，
+     * 绝不会把上一项的按钮画在新选中底下。
+     */
+    private fun submitMenuTexture(selection: ImmersiveSceneSelection, signature: String) {
+        val ticket = menuTextureGate.begin(signature) ?: return
+        val startedAt = System.nanoTime()
+        val bitmap = textures.renderMenu(selection)
+        if (bitmap == null) {
+            menuTextureGate.abandon(ticket)
+            return
+        }
+        logBuild("菜单贴图光栅", startedAt)
+        chartTextureRegisterExecutor.execute {
+            val texture = createChartTexture(bitmap, "菜单")
+            chartTextureRegisterHandler.post {
+                if (released) {
+                    TextureBinding.retire(texture, "沉浸星图-菜单收尾")
+                    menuTextureGate.abandon(ticket)
+                    return@post
+                }
+                if (texture == null) {
+                    // 注册失败：放掉单飞名额，下一帧重试（不要 `finish`：那会把失败当"过期"）
+                    menuTextureGate.abandon(ticket)
+                    return@post
+                }
+                if (!menuTextureGate.finish(ticket, signature)) {
+                    // 过期（玩家已换选中 / 收起了菜单）：不绑，直接退役。下一帧会以最新内容再产一次
+                    TextureBinding.retire(texture, "沉浸星图-菜单过期")
+                    return@post
+                }
+                val material = menuMaterial
+                if (material != null) {
+                    TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-菜单贴图")
+                }
+                // 换下来的旧图退役（延迟关闭）：平台可能还有写入在排队，直接 close 会崩
+                TextureBinding.retire(menuTexture, "沉浸星图-菜单旧图")
+                menuTexture = texture
+                builtMenuSignature = signature
+            }
+        }
+    }
+
+    /**
+     * 把位图注册成 GPU 贴图（**必须在 [chartTextureRegisterExecutor] 的线程里调**）。
+     *
+     * @param bitmap 光栅化好的位图（本函数负责回收，无论成败）
+     * @param label 日志用（"菜单" / "HUD"）
+     * @return 贴图；注册失败时 `null`
+     */
+    private fun createChartTexture(
+        bitmap: android.graphics.Bitmap,
+        label: String,
+    ): com.pico.spatial.core.ecs.resource.TextureResource? =
+        try {
+            val startedAt = System.nanoTime()
+            val texture = com.pico.spatial.core.ecs.resource.TextureResource.create(bitmap)
+            // 一行一条：菜单 / HUD 内容不频繁变，这条日志就是"注册确实不在主线程"的取证点
+            Log.i(
+                TAG,
+                "IMMERSIVE: ${label}贴图已注册 线程=${Thread.currentThread().name} " +
+                    "耗时=${(System.nanoTime() - startedAt) / 1_000_000} ms",
+            )
+            texture
+        } catch (error: Throwable) {
+            Log.w(TAG, "IMMERSIVE: ${label}贴图创建失败 -> ${error.message}")
+            null
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
 
     /** 立方体外 HUD：玩家靠近某面时才出现；页 / 航线 / 搜索状态变化才重新光栅化。 */
     private fun updateHud(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
@@ -1349,7 +1452,10 @@ class ImmersiveStarMapRig(
             "$searchResultCount|" + routeSignatureOf(scene)
         // 调试导出要求"这一帧立刻重画一次"，所以它也算一次内容变化
         val dumpRequested = hudDumpRequested
-        if (dumpRequested || signature != builtHudSignature) {
+        if (dumpRequested) {
+            // 调试后门：导出要"当下这一份"位图，且调用方在等文件 —— 同步做完。
+            // 0.8 s 的停顿只发生在调试指令上，产品路径不会走到这里。
+            hudDumpRequested = false
             val startedAt = System.nanoTime()
             val bitmap = textures.renderHud(
                 scene = scene,
@@ -1361,10 +1467,7 @@ class ImmersiveStarMapRig(
                 resultCount = searchResultCount,
                 zoomThumb = zoomThumb,
             )
-            if (dumpRequested) {
-                textures.dumpBitmap(bitmap, "hud")
-                hudDumpRequested = false
-            }
+            textures.dumpBitmap(bitmap, "hud")
             runCatching {
                 val texture = com.pico.spatial.core.ecs.resource.TextureResource.create(bitmap)
                 bitmap.recycle()
@@ -1376,7 +1479,11 @@ class ImmersiveStarMapRig(
                 hudTexture = texture
             }.onFailure { Log.w(TAG, "IMMERSIVE: HUD 贴图创建失败 -> ${it.message}") }
             builtHudSignature = signature
-            logBuild("HUD 贴图", startedAt)
+            logBuild("HUD 贴图（调试导出）", startedAt)
+        } else if (signature != builtHudSignature) {
+            hudTextureGate.want(signature)
+            // 单飞 + 最新优先：翻页 / 搜索里连点时只保一张在产，结果过期就丢
+            if (!hudTextureGate.isInFlight) submitHudTexture(scene, signature)
         }
         hud?.components[TransformComponent::class.java]?.apply {
             setPosition(pose.centerM.toVector3())
@@ -1397,11 +1504,60 @@ class ImmersiveStarMapRig(
         val blinkVisible = !hudPanelBlink || blinkFrameParity
         blinkFrameParity = !blinkFrameParity
         // 背板与面板同生共死：闪烁 / 调试隐藏时一起走，A/B 才是"只差这块面板"。
-        val panelVisible = !hudPanelHidden && blinkVisible
+        // 还没绑过任何一张 HUD 图时也不显示面板：空材质会画成一整块浅色，
+        // 比"晚 0.9 s 出现"差得多（已有旧图时照常显示 —— 翻页期间宁可旧，不要空）。
+        val panelVisible = !hudPanelHidden && blinkVisible && hudTexture != null
         hud?.showOrHide(panelVisible)
         hudBackdrop?.showOrHide(panelVisible)
         applyZoomThumb(pose)
         applyHudPointer(scene, pose, viewerLocalM)
+    }
+
+    /**
+     * HUD 贴图：主线程光栅化（几毫秒）→ 后台 `TextureResource.create`（约 0.8 s）→ 主线程换绑。
+     *
+     * 与菜单同一条链路，但判据独立（翻页不会把菜单一起打回重画）。
+     * 旧图在新图绑上之前继续显示 —— 翻页时面板不会闪空，只是内容晚约 0.9 s 更新。
+     */
+    private fun submitHudTexture(scene: ImmersiveChartScene, signature: String) {
+        val ticket = hudTextureGate.begin(signature) ?: return
+        val startedAt = System.nanoTime()
+        val bitmap = textures.renderHud(
+            scene = scene,
+            tab = hudTab,
+            selectedStopId = selectedStopId,
+            searchMode = searchMode,
+            searchQuery = searchQuery,
+            searchResults = searchResultLabels,
+            resultCount = searchResultCount,
+            zoomThumb = zoomThumb,
+        )
+        logBuild("HUD 贴图光栅", startedAt)
+        chartTextureRegisterExecutor.execute {
+            val texture = createChartTexture(bitmap, "HUD")
+            chartTextureRegisterHandler.post {
+                if (released) {
+                    TextureBinding.retire(texture, "沉浸星图-HUD收尾")
+                    hudTextureGate.abandon(ticket)
+                    return@post
+                }
+                if (texture == null) {
+                    hudTextureGate.abandon(ticket)
+                    return@post
+                }
+                if (!hudTextureGate.finish(ticket, signature)) {
+                    TextureBinding.retire(texture, "沉浸星图-HUD过期")
+                    return@post
+                }
+                val material = hudMaterial
+                if (material != null) {
+                    TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-HUD贴图")
+                }
+                TextureBinding.retire(hudTexture, "沉浸星图-HUD旧图")
+                hudTexture = texture
+                builtHudSignature = signature
+            }
+        }
     }
 
     /** 缩放滑块的手柄：单独一片，拖动时只写变换（重新光栅化一次要 0.8 s）。 */

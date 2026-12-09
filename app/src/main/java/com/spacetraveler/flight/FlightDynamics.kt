@@ -48,14 +48,20 @@ object FlightDynamics {
      */
     const val STRAFE_SPEED_RATIO = 0.35f
 
-    /** 偏航角速度上限（弧度/秒）。0.44 ≈ 25°/s：转 90° 约 3.6 s，房间尺度的观察够用。 */
-    const val YAW_RATE_RAD_PER_SECOND = 0.44f
+    /**
+     * 偏航角速度上限（弧度/秒）。0.293 ≈ 16.8°/s：转 90° 约 5.4 s。
+     *
+     * 2026-12-09：用户反馈"转向速度太快"，三轴上限一律取原值的 2/3
+     * （0.44 → 0.293）。只降上限、不降加速度参照（见
+     * [ROTATION_REFERENCE_RAD_PER_SECOND]），所以"推满到满舵"的到位时间反而更短。
+     */
+    const val YAW_RATE_RAD_PER_SECOND = 0.293f
 
-    /** 俯仰角速度上限（弧度/秒）。0.35 ≈ 20°/s：比偏航略慢，符合"横滚更快、俯仰更稳"的直觉。 */
-    const val PITCH_RATE_RAD_PER_SECOND = 0.35f
+    /** 俯仰角速度上限（弧度/秒）。0.233 ≈ 13.4°/s（原 0.35 的 2/3）。 */
+    const val PITCH_RATE_RAD_PER_SECOND = 0.233f
 
-    /** 翻滚角速度上限（弧度/秒）。0.79 ≈ 45°/s：翻滚是姿态调整，允许最快。 */
-    const val ROLL_RATE_RAD_PER_SECOND = 0.79f
+    /** 翻滚角速度上限（弧度/秒）。0.527 ≈ 30.2°/s（原 0.79 的 2/3）。 */
+    const val ROLL_RATE_RAD_PER_SECOND = 0.527f
 
     /**
      * 自动转向 / 瞄准的**死区**（弧度，约 1.0°）。
@@ -69,13 +75,14 @@ object FlightDynamics {
     const val ATTITUDE_DEADBAND_RADIANS = 0.0175
 
     /**
-     * 转向的参照量程（弧度/秒）：三轴里取最大的翻滚速率。
+     * 转向的参照量程（弧度/秒）：**刻意保留旧滚转上限 0.79**，不跟着三轴上限一起降。
      *
-     * 三个轴共用同一个参照，于是**满行程到达满速的时间一样**（都是
-     * [AccelerationModel.ROTATION_RAMP_SECONDS]）。各轴再各自除自己的上限会让
-     * 偏航比翻滚"更晚到位"，手感不一致。
+     * 2026-12-09 用户只要求"转向速度上限变 2/3"：上限降了、加速度不动，
+     * 满行程到满舵的**到位时间更短**（0.79 → 新滚转 0.527 只占参照的 2/3 行程），
+     * 手感是"慢而干脆"而不是"又慢又肉"。若把它也跟着降到 0.527，
+     * 加速度会同步降 1/3，玩家会读成"推了没反应"。
      */
-    const val ROTATION_REFERENCE_RAD_PER_SECOND = ROLL_RATE_RAD_PER_SECOND
+    const val ROTATION_REFERENCE_RAD_PER_SECOND = 0.79f
 
     /**
      * 单步最大 dt（秒）。

@@ -2,7 +2,7 @@ package com.spacetraveler.debug.command
 
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.drive.ThrottleTier
-import com.spacetraveler.hud.HudPointerSource
+import com.spacetraveler.hud.HoverRaySource
 import com.spacetraveler.window.activity.WindowActivityTier
 import com.spacetraveler.window.pages.PortholePage
 import org.junit.Assert.assertEquals
@@ -919,15 +919,15 @@ class DebugCommandParserTest {
     @Test
     fun `hud pointer 只认三个来源名`() {
         assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.SetHudPointerSource(HudPointerSource.GAZE)),
+            DebugCommandParseResult.Accepted(DebugCommand.SetHoverRaySource(HoverRaySource.GAZE)),
             DebugCommandParser.parse("hud pointer gaze"),
         )
         assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.SetHudPointerSource(HudPointerSource.CONTROLLER)),
+            DebugCommandParseResult.Accepted(DebugCommand.SetHoverRaySource(HoverRaySource.CONTROLLER)),
             DebugCommandParser.parse("hud pointer ctrl"),
         )
         assertEquals(
-            DebugCommandParseResult.Accepted(DebugCommand.SetHudPointerSource(HudPointerSource.AUTO)),
+            DebugCommandParseResult.Accepted(DebugCommand.SetHoverRaySource(HoverRaySource.PLATFORM_DEFAULT)),
             DebugCommandParser.parse("hud pointer auto"),
         )
         assertTrue(
@@ -1715,5 +1715,127 @@ class DebugCommandParserTest {
         listOf("telescope image maybe", "telescope image on extra").forEach { text ->
             assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
         }
+    }
+
+    @Test
+    fun `music 的入轨与轨道取证动词`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.MusicBox("orbits")),
+            DebugCommandParser.parse("music orbits"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.MusicBox("rings", "debug")),
+            DebugCommandParser.parse("music rings debug"),
+        )
+        // 取轨道读数不需要参数，但 rings 必须带参数（否则会把不透明度当 1.0 悄悄改掉）
+        listOf("music rings", "music dance", "music orbits extra").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `avatar gesture 的 status 与 reset 分开`() {
+        // 计数表是累计值：`status` 只读，`reset` 清零后再读，两者绝不能互相顶替
+        // （否则"这一轮做了 20 次捏合"会因为上一次测试的残留而算错）。
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.AvatarGestureStatus),
+            DebugCommandParser.parse("avatar gesture status"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.ResetAvatarGestureStats),
+            DebugCommandParser.parse("avatar gesture reset"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.ResetAvatarGestureStats),
+            DebugCommandParser.parse("avatar gesture 清零"),
+        )
+        listOf("avatar gesture reset now", "avatar gesture status reset").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `grab 的 status 与 reset 分开且不接受多余参数`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.GrabArbitrationStatus),
+            DebugCommandParser.parse("grab status"),
+        )
+        // 无参数等价于 status（与 furniture / porthole 的读数习惯一致）
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.GrabArbitrationStatus),
+            DebugCommandParser.parse("grab"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.ResetGrabArbitration),
+            DebugCommandParser.parse("grab reset"),
+        )
+        listOf("grab reset now", "grab status reset", "grab 打开").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `grab volume 的 on off status 分开解析`() {
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SetGrabVolumeOverlay(true)),
+            DebugCommandParser.parse("grab volume on"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SetGrabVolumeOverlay(false)),
+            DebugCommandParser.parse("grab volume off"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.GrabVolumeStatus),
+            DebugCommandParser.parse("grab volume status"),
+        )
+        // 只写 `grab volume` 等价于读状态（与 grab / furniture 的读数习惯一致）
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.GrabVolumeStatus),
+            DebugCommandParser.parse("grab volume"),
+        )
+        listOf("grab volume on now", "grab volume 打开", "grab volume flick").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `sound ship 只接受已登记的音效键`() {
+        // 无参数 = 只读状态行
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SoundShip(null)),
+            DebugCommandParser.parse("sound ship"),
+        )
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SoundShip("takeoffLoop")),
+            DebugCommandParser.parse("sound ship takeoffLoop"),
+        )
+        // 全小写也认：键是 camelCase，人打指令时不会记得大小写
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SoundShip("takeoffLoop")),
+            DebugCommandParser.parse("sound ship takeoffloop"),
+        )
+        // 未登记的音效 / 多余参数 / 不认识的动作都必须被拒绝，不能静默吞掉
+        listOf("sound ship boom", "sound ship takeoffLoop extra", "sound cabin", "sound").forEach { text ->
+            assertTrue("`$text` 必须被拒绝", DebugCommandParser.parse(text) is DebugCommandParseResult.Rejected)
+        }
+    }
+
+    @Test
+    fun `sound star 裸发读状态 带 id 补请求`() {
+        // 裸发 = 只读当前系的状态行
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SoundStar(null)),
+            DebugCommandParser.parse("sound star"),
+        )
+        // 带 id = 请求该系的中央天体音乐（id 原样保留，大小写与连字符都要能过）
+        assertEquals(
+            DebugCommandParseResult.Accepted(DebugCommand.SoundStar("BH-Test")),
+            DebugCommandParser.parse("sound star BH-Test"),
+        )
+        // 多余参数必须拒绝：两个 id 会让"请求哪一个"变成猜测
+        assertTrue(
+            "`sound star a b` 必须被拒绝",
+            DebugCommandParser.parse("sound star a b") is DebugCommandParseResult.Rejected,
+        )
     }
 }

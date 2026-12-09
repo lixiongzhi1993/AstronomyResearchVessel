@@ -3280,6 +3280,81 @@
       "warnings": [],
       "derived_from": "ship/telescope/v1",
       "created_at": "2026-11-29T16:43:56+00:00"
+    },
+    "companion/hummingbird_ruby/v1": {
+      "id": "companion/hummingbird_ruby/v1",
+      "category": "companion",
+      "name": "hummingbird_ruby",
+      "variant": 1,
+      "tags": [
+        "companion",
+        "bird",
+        "hummingbird",
+        "creature"
+      ],
+      "dedupe_key": "ebcf206c4ba38cd8",
+      "prompt": "a ruby-throated hummingbird (Archilochus colubris) in a hovering flight pose with both wings fully extended sideways and slightly swept back, long needle-thin straight black bill pointing forward, forked dark tail fanned open, small black feet tucked against the belly; iridescent emerald green crown, back and rump, brilliant iridescent ruby red throat gorget catching the light, clean white breast and belly, greyish green flanks, dark wings with visible primary and secondary feather rows, glossy black eye with a tiny white catchlight, photorealistic natural history specimen photography, true to life proportions, individual feather barbs and overlapping feather rows visible, iridescent metallic sheen in the plumage, soft natural studio light, sharp focus, no base, no props, single bird centered, neutral plain background",
+      "negative_prompt": "cartoon, stylized, low-poly, plastic toy, flat colors, clay look, base, stand, branch, twig, flower, nest, multiple birds, text, logo, watermark, blurry, low quality, broken mesh, extra wings, cropped",
+      "source_image": null,
+      "params": {
+        "model": "v3.1-20260211",
+        "face_limit": 20000,
+        "texture": true,
+        "pbr": true,
+        "texture_quality": "detailed",
+        "model_seed": 1152763046,
+        "texture_seed": 1152763053,
+        "prompt": "a ruby-throated hummingbird (Archilochus colubris) in a hovering flight pose with both wings fully extended sideways and slightly swept back, long needle-thin straight black bill pointing forward, forked dark tail fanned open, small black feet tucked against the belly; iridescent emerald green crown, back and rump, brilliant iridescent ruby red throat gorget catching the light, clean white breast and belly, greyish green flanks, dark wings with visible primary and secondary feather rows, glossy black eye with a tiny white catchlight, photorealistic natural history specimen photography, true to life proportions, individual feather barbs and overlapping feather rows visible, iridescent metallic sheen in the plumage, soft natural studio light, sharp focus, no base, no props, single bird centered, neutral plain background",
+        "negative_prompt": "cartoon, stylized, low-poly, plastic toy, flat colors, clay look, base, stand, branch, twig, flower, nest, multiple birds, text, logo, watermark, blurry, low quality, broken mesh, extra wings, cropped"
+      },
+      "task_id": "d9b2b61a-8b00-4d27-8c38-8e4eddc5a0c2",
+      "task_type": "text_to_model",
+      "credits": 30.0,
+      "files": {
+        "glb": "out\\companion\\hummingbird_ruby\\v1.glb",
+        "preview": "out\\companion\\hummingbird_ruby\\v1_preview.png"
+      },
+      "sha256": "dfcca73dcb2562f9d2480f0a40684030dd53351c987488936ceacbbf5fcec4ee",
+      "metrics": {
+        "triangles": 19652,
+        "materials": 1,
+        "textures": 3,
+        "texture_sizes": [
+          [
+            4096,
+            4096
+          ],
+          [
+            4096,
+            4096
+          ],
+          [
+            4096,
+            4096
+          ]
+        ],
+        "size_m": [
+          0.9778,
+          0.4468,
+          1.0
+        ],
+        "skins": 0,
+        "animations": 0
+      },
+      "spatial": {
+        "scale": 0.132,
+        "pivot_bottom_offset_m": 0.0295,
+        "target_size_m": 0.132,
+        "target_axis": "z",
+        "note": "导入 Spatial Editor 时按 scale 缩放；Y 位移 += pivot_bottom_offset_m 使原点落在底部"
+      },
+      "spatial_variants": {},
+      "warnings": [
+        "贴图 4096x4096 超过上限 1024",
+        "贴图 4096x4096 超过上限 1024",
+        "贴图 4096x4096 超过上限 1024"
+      ],
+      "created_at": "2026-12-08T16:08:29+00:00"
     }
   }
 }

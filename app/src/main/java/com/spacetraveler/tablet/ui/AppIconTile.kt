@@ -68,6 +68,9 @@ sealed interface AppGlyph {
     /** 多媒体浏览器：地球轮廓（圆 + 赤道 + 经线），"打开的是网页"的通用符号。 */
     data object Media : AppGlyph
 
+    /** 天体音乐盒：唱片（外圈 + 中心孔 + 一圈沟槽），"这是可播放的唱片"的通用符号。 */
+    data object MusicBox : AppGlyph
+
     /** 尚未实现的应用位：虚线方框 + 加号。 */
     data object AddSlot : AppGlyph
 }
@@ -151,6 +154,7 @@ fun AppIconTile(
                         AppGlyph.Gear -> drawGearGlyph()
                         AppGlyph.Compass -> drawCompassGlyph()
                         AppGlyph.Media -> drawMediaGlyph()
+                        AppGlyph.MusicBox -> drawMusicBoxGlyph()
                         AppGlyph.AddSlot -> drawAddSlotGlyph()
                     }
                 }
@@ -232,6 +236,13 @@ private fun brushFor(glyph: AppGlyph, pressed: Boolean): Brush {
                 listOf(
                     Color(0xFFB8442B).copy(alpha = tint),
                     Color(0xFF2A0E08).copy(alpha = tint),
+                ),
+            )
+        AppGlyph.MusicBox ->
+            Brush.linearGradient(
+                listOf(
+                    Color(0xFF8A6A1F).copy(alpha = tint),
+                    Color(0xFF16100A).copy(alpha = tint),
                 ),
             )
     }
@@ -485,4 +496,35 @@ private fun DrawScope.drawMediaGlyph() {
         size = Size(meridianWidth, radius * 2f),
         style = Stroke(width = strokeWidth),
     )
+}
+
+/**
+ * 音乐盒图标的占位图案：一张唱片（外圈 + 两道沟槽 + 中心孔）。
+ *
+ * 与 [drawMediaGlyph] 同一套比例约定：半径按 [DrawScope.size] 的短边折算，
+ * 换图标尺寸不用改数值。
+ */
+private fun DrawScope.drawMusicBoxGlyph() {
+    val center = Offset(size.width / 2f, size.height / 2f)
+    val radius = size.minDimension * 0.32f
+    val strokeWidth = size.minDimension * 0.045f
+    val lineColor = Color(0xFFE8D9A8)
+
+    // 外圈：唱片边缘
+    drawCircle(color = lineColor, radius = radius, center = center, style = Stroke(width = strokeWidth))
+    // 两道沟槽：0.74 / 0.52 倍半径，太密会糊成一块
+    drawCircle(
+        color = lineColor,
+        radius = radius * 0.74f,
+        center = center,
+        style = Stroke(width = strokeWidth * 0.6f),
+    )
+    drawCircle(
+        color = lineColor,
+        radius = radius * 0.52f,
+        center = center,
+        style = Stroke(width = strokeWidth * 0.6f),
+    )
+    // 中心孔：实心圆
+    drawCircle(color = lineColor, radius = radius * 0.16f, center = center)
 }

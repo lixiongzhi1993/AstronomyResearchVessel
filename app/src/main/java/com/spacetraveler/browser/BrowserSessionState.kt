@@ -82,6 +82,15 @@ data class BrowserSnapshot(
     val notice: String? = null,
     val playback: BrowserPlaybackRequest? = null,
     val loadGeneration: Int = 0,
+    /**
+     * 浏览器导航条 / 标签行是否可见。
+     *
+     * `false` = **影院模式**：整条 chrome 收起，网页占满整块窗口。
+     * 为什么放在快照而不是窗口内的局部状态：进 180°/360° 沉浸要关 Stage，
+     * 窗口是新的一份组合；放在这里才能"回来还是影院态"，也让调试通道读得到
+     * （空间窗口截图抓不到 2D 层，KB C20）。
+     */
+    val chromeVisible: Boolean = true,
 ) {
 
     /** 首页标签行（固定第一位永远是「流媒体播放」）。 */
@@ -360,6 +369,19 @@ class BrowserSessionState {
         publish(snapshot.copy(notice = reason, progress = 100))
     }
 
+    /**
+     * 影院模式开关（导航条 + 标签行收起 / 恢复）。
+     *
+     * 唯一写者仍是本类；界面只发意图。放这里而不用窗口内 `remember`，
+     * 是因为沉浸往返会重建窗口组合，局部状态会让"回来以后导航条自己冒出来"。
+     *
+     * @param visible `true` = 显示导航（退出影院），`false` = 收起（进入影院）
+     */
+    fun setChromeVisible(visible: Boolean) {
+        if (snapshot.chromeVisible == visible) return
+        publish(snapshot.copy(chromeVisible = visible))
+    }
+
     /** 读一行摘要（调试读数用）。 */
     fun readout(): String {
         val s = snapshot
@@ -371,6 +393,9 @@ class BrowserSessionState {
                 BrowserMode.PLAYER -> "播放器 ${s.playback?.title ?: "-"}"
             }
         return "模式=$resume 进度=${s.progress}% 标签=${s.tiles.size} 视频=${s.offers.size}" +
+            // 影院态 = 导航条与标签行收起（只留网页）：这是唯一能在调试回执里读到的判据
+            // （空间窗口截图抓不到 2D 层，KB C20）。
+            " 导航=${if (s.chromeVisible) "显示" else "收起(影院)"}" +
             (s.notice?.let { " 说明=$it" } ?: "")
     }
 

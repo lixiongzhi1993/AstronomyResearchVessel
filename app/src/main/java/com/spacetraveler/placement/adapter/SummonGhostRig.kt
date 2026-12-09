@@ -20,16 +20,20 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * hud-4 布置模式的**物品线框虚影**（绿色 = 可放置 / 红色 = 不可放置）。
+ * hud-4 布置模式的**物品包围盒虚影**（绿色 = 可放置 / 红色 = 不可放置）。
  *
- * ## 2026-12-04 起不再是绿色方块
+ * ## 2026-12-08：一律"刚好包裹物体的长方体"
  *
- * 用户要求"放置统一为绿色方块，应该改为对应物体模型的 mesh 网格建模，
- * 放下后转绘制成物体实物"。这里按每件物品的**包络与形态**生成细梁线框：
- * 平板是薄板 + 屏幕内框，星图是底座 + 立柱 + 悬浮盘，驾驶组件是三件套分体盒，
- * 传送门是门框，望远镜是镜筒 + 三脚架，行星飞行器是机身 + 四片翼。
+ * 这是对 2026-12-04「按物体形态画模型线框」的**直接反转**。用户 2026-12-08 原话：
+ * 「放出物体时的物体 mesh 图，改为刚好包裹物体的长方体区域」。
+ * 反转理由是**远距离可读性**：形态线框在真机上远看读成一团，而包围盒能一眼看出
+ * "占多大、贴不贴得上"，而且它正好是 `PlacementSolver` 判合法性用的那份体积。
  *
- * 线框本身是真网格（细长盒体），不是贴图，因此：
+ * > 想再给虚影加物体细节之前，先读
+ * > [`changes/2026-12-08-hud4-two-column-ghost-box-and-hand-place.md`](../../../../../../../../docs/changes/2026-12-08-hud4-two-column-ghost-box-and-hand-place.md) §2.3：
+ * > 这条口径被用户明确要求过，不要回退。
+ *
+ * 线框本身是真网格（12 条细长盒体），不是贴图，因此：
  * - 不依赖 GLB 的材质参数（有些资产没有 baseColor，改不动红绿）；
  * - 顶点数固定在几百级，布置每帧只写变换，不重建；
  * - 确认放置后虚影隐藏，真正的 GLB 由各物品自己的 rig 装配（`toggleHudInventoryItem`）。
@@ -46,6 +50,14 @@ class SummonGhostRig private constructor(
     /** 当前网格对应的物品（`null` = 还没建过）。 */
     private var builtItem: HudInventoryItem? = null
 
+    /**
+     * 当前网格对应的半尺寸（米）。
+     *
+     * 与 [builtItem] 一起作为"要不要重建"的判据：同一件星图会在
+     * 「桌面沙盘矮盒」与「沉浸立方体」之间切换，尺寸变了但物品没变。
+     */
+    private var builtHalf: Vec3 = Vec3(0f, 0f, 0f)
+
     /** 放置确认后的淡出起点（纳秒）；0 = 没有在淡出。 */
     private var settleStartNanos: Long = 0L
 
@@ -58,11 +70,17 @@ class SummonGhostRig private constructor(
     /**
      * 显示 / 更新虚影。
      *
-     * @param item 物品（决定线框形态与尺寸）
+     * @param item 物品（决定线框尺寸）
      * @param positionM 落点（Stage 米）：FLOOR = 地面接触点；WALL = 墙面接触点
      * @param yawRadians 物件朝向（弧度，绕 +Y；0 = 面向 Stage −Z）
      * @param form 落在哪种面上（决定竖直方向的抬起方式）
      * @param valid `true` = 绿色可放置；`false` = 红色不可放置
+     * @param immersiveCubeEdgeM 沉浸式星图显示立方体的边长（米）；`null` = 当前不是沉浸形态。
+     *   只对星图生效：虚影半长变成 `边长/2`，与 `confirmHudPlacement` 改锚点用的那个
+     *   `cubeEdgeM * 0.5` 同源（用户 2026-12-08 第 3 条）。
+     * @param centerOverrideM 直接给定的盒体中心（Stage 米）；`null` = 按 [form] 从落点推。
+     *   沉浸式星图用它把"落地 / 贴墙两条形态的中心"与确认放置**同源**到同一个纯函数
+     *   （`placement/immersiveCubeCenterM`），不再让虚影用 `落点 + 半高`。
      */
     fun show(
         item: HudInventoryItem,
@@ -70,10 +88,18 @@ class SummonGhostRig private constructor(
         yawRadians: Float,
         form: PlacementForm,
         valid: Boolean,
+        immersiveCubeEdgeM: Float? = null,
+        centerOverrideM: Vec3? = null,
     ) {
-        val half = ghostHalfExtentsM(item)
+        val half =
+            ghostHalfExtentsM(
+                item = item,
+                immersiveCubeHalfM = immersiveCubeEdgeM?.let { it * 0.5f },
+            )
         halfExtentsM = half
-        if (builtItem != item) rebuild(item, half)
+        // 尺寸也会变（同一件星图在"桌面沙盘 / 沉浸立方体"间切换）：两份都要比，
+        // 否则第二种形态会沿用第一次建好的网格尺寸。
+        if (builtItem != item || builtHalf != half) rebuild(item, half)
         entity.components[TransformComponent::class.java]?.let { transform ->
             // 网格已经按米建好（不是单位盒），所以缩放恒为 1。
             // 换物品才重建网格，逐帧只写位置与朝向。
@@ -84,16 +110,22 @@ class SummonGhostRig private constructor(
             val forwardX = sin(yawRadians)
             val forwardZ = -cos(yawRadians)
             val center =
-                when (form) {
-                    PlacementForm.FLOOR, PlacementForm.EITHER ->
-                        Vector3(positionM.x, positionM.y + half.y, positionM.z)
-                    PlacementForm.WALL ->
-                        Vector3(
-                            positionM.x - forwardX * half.z,
-                            positionM.y,
-                            positionM.z - forwardZ * half.z,
-                        )
-                }
+                // 沉浸星图：中心由调用方按 `immersiveCubeCenterM` 算好（与确认放置同一份）
+                centerOverrideM?.let { Vector3(it.x, it.y, it.z) }
+                    ?: when (form) {
+                        // FREE（凌空跟手）的落点是"这一套的底面"，与 FLOOR 同一种抬起方式：
+                        // 中心 = 底面点 + 半高。它不吸附任何面，但盒子不该有一半沉在落点下方。
+                        PlacementForm.FLOOR,
+                        PlacementForm.EITHER,
+                        PlacementForm.FREE,
+                        -> Vector3(positionM.x, positionM.y + half.y, positionM.z)
+                        PlacementForm.WALL ->
+                            Vector3(
+                                positionM.x - forwardX * half.z,
+                                positionM.y,
+                                positionM.z - forwardZ * half.z,
+                            )
+                    }
             transform.setPosition(center)
             val halfYaw = yawRadians * 0.5f
             transform.setQuaternion(
@@ -173,6 +205,7 @@ class SummonGhostRig private constructor(
         val bounds = soup.boundingBox()
         val replaced = runCatching { mesh.replaceWithMeshModel(model, bounds) }.isSuccess
         builtItem = item
+        builtHalf = half
         Log.i(
             TAG,
             "HUD-4 虚影：线框重建 ${item.id} 三角形=${soup.triangleCount} " +
@@ -213,6 +246,16 @@ class SummonGhostRig private constructor(
                         setBaseColor(INVALID_COLOR)
                         // 纯色判据：平台默认的色调映射会把红/绿压暗，红绿就不好区分了（KB C56）
                         setApplyToneMapping(false)
+                        // **不参与深度测试**（2026-12-08，BUG-0309）。
+                        //
+                        // 虚影此刻还不是场景里的物体，它的用途是"让玩家看清将要占多大的空间"。
+                        // 一旦按常规深度比较，舱壁 / 家具 / 房扫网格会把线框切掉一半 ——
+                        // 玩家以为盒子比看到的小，或者干脆看不到盒子（被墙挡住的那半边消失）。
+                        // 虚影只在放置模式下出现，关掉深度测试不会挡任何真实物体。
+                        setDepthTest(false)
+                        // 同时不写深度：虚影是半透明叠加层，写深度会把它后面（更近眼）的
+                        // 真实几何里的半透明件按顺序咬掉 —— 与本项目其它叠加层同一口径。
+                        setDepthWrite(false)
                     }
                 val entity = ModelEntity(mesh = mesh, material = material).apply {
                     setName("HudSummonGhost")
@@ -234,115 +277,17 @@ class SummonGhostRig private constructor(
                 uv0 = listOf(Vector2(0f, 0f), Vector2(0f, 0f), Vector2(0f, 0f)),
             )
 
-        /** 按物品拼线框（局部坐标，原点在物体包围盒中心，米）。 */
+        /**
+         * 按物品拼线框（局部坐标，原点在物体包围盒中心，米）。
+         *
+         * **2026-12-08 起所有物品都只是同一个包围盒**（见类头注释）：
+         * 12 条棱 = `ghostHalfExtentsM(item)` 给的体积，不再有任何形态细节。
+         * 唯一例外是"不进抛物线放置"的多媒体浏览器（它是动作入口，没有虚影）。
+         */
         private fun buildGhostGeometry(item: HudInventoryItem, half: Vec3, soup: GhostWireSoup) {
-            when (item) {
-                HudInventoryItem.TABLET -> {
-                    soup.wireBox(Vector3(0f, 0f, 0f), half, BEAM_M)
-                    // 屏幕内框：薄板正面再收一圈，读得出"这是一块屏"
-                    soup.wirePlate(
-                        center = Vector3(0f, 0f, half.z),
-                        half = Vec3(half.x * 0.86f, half.y * 0.84f, 0f),
-                        thickness = BEAM_M,
-                    )
-                }
-                HudInventoryItem.STAR_MAP -> {
-                    val baseHalf = Vec3(half.x, half.y * 0.16f, half.z)
-                    soup.wireBox(Vector3(0f, -half.y + baseHalf.y, 0f), baseHalf, BEAM_M)
-                    // 立柱
-                    soup.wireBox(
-                        Vector3(0f, -half.y * 0.35f, 0f),
-                        Vec3(half.x * 0.10f, half.y * 0.42f, half.z * 0.10f),
-                        BEAM_M,
-                    )
-                    // 悬浮盘：XZ 平面上的八边形
-                    soup.wireRingXZ(
-                        center = Vector3(0f, half.y * 0.10f, 0f),
-                        radius = half.x * 0.72f,
-                        thickness = BEAM_M,
-                        segments = 8,
-                    )
-                    // 盘上的全息数据块
-                    soup.wireBox(
-                        Vector3(0f, half.y * 0.48f, 0f),
-                        Vec3(half.x * 0.52f, half.y * 0.30f, half.z * 0.55f),
-                        BEAM_M,
-                    )
-                }
-                HudInventoryItem.COCKPIT_GEAR -> {
-                    // 左：速度推杆；中：仪表台；右：飞行摇杆
-                    soup.wireBox(
-                        Vector3(-half.x * 0.68f, 0f, 0f),
-                        Vec3(half.x * 0.18f, half.y * 0.40f, half.z * 0.55f),
-                        BEAM_M,
-                    )
-                    soup.wireBox(
-                        Vector3(0f, 0f, 0f),
-                        Vec3(half.x * 0.36f, half.y * 0.22f, half.z * 0.72f),
-                        BEAM_M,
-                    )
-                    soup.wireBox(
-                        Vector3(half.x * 0.68f, 0f, 0f),
-                        Vec3(half.x * 0.18f, half.y * 0.40f, half.z * 0.55f),
-                        BEAM_M,
-                    )
-                }
-                HudInventoryItem.TELESCOPE -> {
-                    // 镜筒沿 X：两端圆环 + 纵向梁
-                    val tubeRadius = half.y * 0.20f
-                    val tubeY = half.y * 0.30f
-                    val tubeHalf = half.x * 0.82f
-                    soup.wireRingYZ(Vector3(-tubeHalf, tubeY, 0f), tubeRadius, BEAM_M, 8)
-                    soup.wireRingYZ(Vector3(tubeHalf, tubeY, 0f), tubeRadius, BEAM_M, 8)
-                    for (index in 0 until 8) {
-                        val angle = index.toFloat() / 8f * Math.PI.toFloat() * 2f
-                        val y = tubeY + cos(angle) * tubeRadius
-                        val z = sin(angle) * tubeRadius
-                        soup.beam(
-                            Vector3(-tubeHalf, y, z),
-                            Vector3(tubeHalf, y, z),
-                            BEAM_M,
-                        )
-                    }
-                    // 支架与三条腿
-                    soup.wireBox(
-                        Vector3(0f, -half.y * 0.10f, 0f),
-                        Vec3(half.x * 0.10f, half.y * 0.22f, half.z * 0.10f),
-                        BEAM_M,
-                    )
-                    val feet = listOf(
-                        Vector3(-half.x * 0.55f, -half.y, -half.z * 0.45f),
-                        Vector3(half.x * 0.55f, -half.y, -half.z * 0.45f),
-                        Vector3(0f, -half.y, half.z * 0.70f),
-                    )
-                    feet.forEach { foot ->
-                        soup.beam(Vector3(0f, -half.y * 0.28f, 0f), foot, BEAM_M)
-                    }
-                }
-                HudInventoryItem.HOVER_VEHICLE -> {
-                    soup.wireBox(
-                        Vector3(0f, half.y * 0.20f, 0f),
-                        Vec3(half.x * 0.62f, half.y * 0.32f, half.z * 0.55f),
-                        BEAM_M,
-                    )
-                    // 四片翼：从机身四角伸出的薄梁
-                    val tips = listOf(
-                        Vector3(-half.x, half.y * 0.10f, -half.z),
-                        Vector3(-half.x, half.y * 0.10f, half.z),
-                        Vector3(half.x, half.y * 0.10f, -half.z),
-                        Vector3(half.x, half.y * 0.10f, half.z),
-                    )
-                    tips.forEach { tip ->
-                        soup.beam(Vector3(0f, half.y * 0.30f, 0f), tip, BEAM_M * 1.4f)
-                    }
-                    // 座舱
-                    soup.wireBox(
-                        Vector3(0f, half.y * 0.55f, -half.z * 0.20f),
-                        Vec3(half.x * 0.22f, half.y * 0.22f, half.z * 0.30f),
-                        BEAM_M,
-                    )
-                }
-            }
+            // 动作入口（开系统多媒体窗口），不走抛物线放置：不画虚影
+            if (item == HudInventoryItem.MEDIA_BROWSER) return
+            soup.wireBox(Vector3(0f, 0f, 0f), half, BEAM_M)
             lastTriangleCount = soup.triangleCount
         }
     }
@@ -433,49 +378,6 @@ private class GhostWireSoup {
             0 to 4, 1 to 5, 2 to 6, 3 to 7,
         )
         edges.forEach { (a, b) -> beam(corners[a], corners[b], thickness) }
-    }
-
-    /** 屏幕内框：一个平面的四条边。 */
-    fun wirePlate(center: Vector3, half: Vec3, thickness: Float) {
-        val corners = arrayOf(
-            Vector3(center.x - half.x, center.y - half.y, center.z),
-            Vector3(center.x + half.x, center.y - half.y, center.z),
-            Vector3(center.x + half.x, center.y + half.y, center.z),
-            Vector3(center.x - half.x, center.y + half.y, center.z),
-        )
-        beam(corners[0], corners[1], thickness)
-        beam(corners[1], corners[2], thickness)
-        beam(corners[2], corners[3], thickness)
-        beam(corners[3], corners[0], thickness)
-    }
-
-    /** XZ 平面上的多边形环（星图悬浮盘）。 */
-    fun wireRingXZ(center: Vector3, radius: Float, thickness: Float, segments: Int) {
-        ring(center, radius, thickness, segments) { angle ->
-            Vector3(center.x + cos(angle) * radius, center.y, center.z + sin(angle) * radius)
-        }
-    }
-
-    /** YZ 平面上的多边形环（望远镜镜筒）。 */
-    fun wireRingYZ(center: Vector3, radius: Float, thickness: Float, segments: Int) {
-        ring(center, radius, thickness, segments) { angle ->
-            Vector3(center.x, center.y + cos(angle) * radius, center.z + sin(angle) * radius)
-        }
-    }
-
-    private fun ring(
-        center: Vector3,
-        radius: Float,
-        thickness: Float,
-        segments: Int,
-        pointAt: (Float) -> Vector3,
-    ) {
-        if (segments < 3) return
-        for (index in 0 until segments) {
-            val a = index.toFloat() / segments * Math.PI.toFloat() * 2f
-            val b = (index + 1).toFloat() / segments * Math.PI.toFloat() * 2f
-            beam(pointAt(a), pointAt(b), thickness)
-        }
     }
 
     /** 一个三角形。调用方每面已经给了两组顶点，这里只写一组（不能重复）。 */

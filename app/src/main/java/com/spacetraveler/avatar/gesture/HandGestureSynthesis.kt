@@ -82,19 +82,29 @@ object HandGestureSynthesis {
         put(HandJointKind.RING_METACARPAL, -0.012f, 0f, -0.050f)
         put(HandJointKind.LITTLE_METACARPAL, -0.030f, 0f, -0.050f)
 
-        // 食指：握拳与"无手势"收拢；张掌 / 手枪 / 捏合都伸直（捏合时伸直才够得到拇指尖）
+        // 食指：握拳与"无手势"收拢；张掌 / 手枪 / 剑指 / 捏合都伸直（捏合时伸直才够得到拇指尖）
         val indexCurl = if (gesture == HandGesture.FIST || gesture == HandGesture.NONE) 1f else 0f
+        // 中指：剑指必须与食指一起伸直并被判"并拢"；张掌 / 捏合同样伸直
+        val middleCurl =
+            if (gesture == HandGesture.OPEN_PALM || gesture == HandGesture.PINCH ||
+                gesture == HandGesture.SWORD
+            ) {
+                0f
+            } else {
+                1f
+            }
+        // 无名指 / 小指：剑指要蜷起（或折向掌心），张掌 / 捏合才伸直
         val curlOfOther = if (gesture == HandGesture.OPEN_PALM || gesture == HandGesture.PINCH) 0f else 1f
 
         putFinger(::put, HandJointKind.INDEX_METACARPAL, 0.028f, indexCurl)
-        putFinger(::put, HandJointKind.MIDDLE_METACARPAL, 0.008f, curlOfOther)
+        putFinger(::put, HandJointKind.MIDDLE_METACARPAL, 0.008f, middleCurl)
         putFinger(::put, HandJointKind.RING_METACARPAL, -0.012f, curlOfOther)
         putFinger(::put, HandJointKind.LITTLE_METACARPAL, -0.030f, curlOfOther)
 
         when (gesture) {
             HandGesture.GUN_AIM, HandGesture.OPEN_PALM ->
                 putThumb(::put, ThumbShape.EXTENDED)
-            HandGesture.GUN_CONFIRM, HandGesture.FIST ->
+            HandGesture.GUN_CONFIRM, HandGesture.FIST, HandGesture.SWORD ->
                 putThumb(::put, ThumbShape.FOLDED)
             HandGesture.PINCH ->
                 putThumb(::put, ThumbShape.PINCH)

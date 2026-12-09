@@ -31,12 +31,13 @@ class HudAutoOrientTest {
 
     @Test
     fun `边界由槽位方位加半个面板张角给出`() {
-        assertEquals(44f, HUD_DECK_HALF_SPAN_DEGREES, 0.01f)
+        // 30° 槽位 + 8° 半张角 = 38°（用户 2026-12-07：整组 76° 全角，落在中央 90° 内）
+        assertEquals(38f, HUD_DECK_HALF_SPAN_DEGREES, 0.01f)
         val span = hudDeckSpanDegrees(10f)
-        assertEquals(-34f, span.leftEdgeDegrees, 0.01f)
-        assertEquals(54f, span.rightEdgeDegrees, 0.01f)
-        assertTrue(hudGazeInsideDeckSpan(50f, 10f))
-        assertFalse(hudGazeInsideDeckSpan(60f, 10f))
+        assertEquals(-28f, span.leftEdgeDegrees, 0.01f)
+        assertEquals(48f, span.rightEdgeDegrees, 0.01f)
+        assertTrue(hudGazeInsideDeckSpan(45f, 10f))
+        assertFalse(hudGazeInsideDeckSpan(55f, 10f))
     }
 
     @Test
@@ -45,7 +46,7 @@ class HudAutoOrientTest {
         var now = 0.0
         repeat(180) {
             now += frameSeconds
-            assertNull("40° 在边界内，不该转", orient.up(gaze = 40f, now = now))
+            assertNull("30° 在边界（±38°）内，不该转", orient.up(gaze = 30f, now = now))
             assertFalse(orient.following)
         }
     }

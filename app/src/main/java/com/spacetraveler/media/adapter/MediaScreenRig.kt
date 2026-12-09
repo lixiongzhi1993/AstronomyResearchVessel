@@ -19,6 +19,7 @@ import com.spacetraveler.media.MediaProjection
 import com.spacetraveler.media.MediaSessionState
 import com.spacetraveler.media.MediaStereoPacking
 import com.spacetraveler.media.stereoPacking
+import com.spacetraveler.window.probe.WindowLayerDepthProbe
 
 /**
  * 系统显示屏窗口里的**平面视频面**：一块 `createVideoPanel` 网格。
@@ -55,6 +56,9 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
 
     /** 实体上那个视频组件；换网格 / 材质时直接改它的属性。 */
     private var component: VideoPlayerComponent? = null
+
+    /** 实体上的位姿：探针改偏置时直接写它的 z（米）。 */
+    private var transform: TransformComponent? = null
 
     /** 当前网格；换投影时换成新的，旧的关掉。 */
     private var mesh: MeshResource? = null
@@ -182,7 +186,14 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
         // 面板贴在窗口背面（z = 0）：页面用 `alignDepth(DepthBack)` + `depth(0.dp)` 把
         // `SpatialView` 的内容原点钉到窗口背面（官方 FAQ《视频面板浮在窗口上方》）。
         // 不要往前推（早先用过 −1 m）：那会被窗口边界裁掉，表现为"只看到磨砂底板"。
-        fresh.components.set(TransformComponent().apply { position = Vector3(0f, 0f, 0f) })
+        //
+        // 但**完全等于 0** 会与窗面共面：逐像素抢像素，表现为紫白/黑白栅格、
+        // 且转头时栅格移动（BUG-0298）。所以让 10 mm（`WindowLayerDepthProbe`，
+        // 与官方 FAQ 的 `+0.01f` 同一个值），既不会被窗口体积裁掉，也不会与窗面打架。
+        val freshTransform = TransformComponent().apply {
+            position = Vector3(0f, 0f, WindowLayerDepthProbe.biasM)
+        }
+        fresh.components.set(freshTransform)
         val created = VideoPlayerComponent(player, freshMesh, freshMaterial)
         // `DisplayMode` 挂在**组件**上（`VideoMaterial` 只有打包方式与剔除面）：
         // 立体预览要让平台按眼别取半幅，否则左右两半会被压进同一只眼。
@@ -192,9 +203,30 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
             .onFailure { Log.w(TAG, "MEDIA-SCREEN: addEntity 失败 -> ${it.message}") }
         entity = fresh
         component = created
+        transform = freshTransform
         mesh = freshMesh
         boundPlayer = player
-        Log.i(TAG, "MEDIA-SCREEN: 已建预览面 投影=${project.logName} ${panelWidthM}x${panelHeightM}m")
+        // 登记到探针：`media probe` 读实际尺寸 / 偏置，`media probe z0` 复现共面栅格做 A/B。
+        WindowLayerDepthProbe.register(
+            key = PROBE_KEY,
+            kind = KIND_VIDEO,
+            facts = {
+                WindowLayerDepthProbe.Facts(
+                    name = "MediaPreviewPanel_${project.name}",
+                    kind = KIND_VIDEO,
+                    widthM = panelWidthM,
+                    heightM = panelHeightM,
+                    textureWidthPx = 0,
+                    textureHeightPx = 0,
+                )
+            },
+            applyBias = { meters -> transform?.position = Vector3(0f, 0f, meters) },
+        )
+        Log.i(
+            TAG,
+            "MEDIA-SCREEN: 已建预览面 投影=${project.logName} ${panelWidthM}x${panelHeightM}m " +
+                "偏置=${WindowLayerDepthProbe.biasM}m",
+        )
     }
 
     /** 建材质：平面窗口用背面剔除（正面朝玩家）。 */
@@ -207,6 +239,8 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
         )
 
     private fun destroyEntity() {
+        WindowLayerDepthProbe.unregister(PROBE_KEY)
+        transform = null
         entity?.let { runCatching { it.destroy() } }
         entity = null
         component = null
@@ -223,6 +257,12 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
 
         /** 尺寸变化判据（米）：小于 1 mm 的重建只会白掉一帧。 */
         const val SIZE_EPSILON_M = 0.001f
+
+        /** 探针里的唯一键：一个窗口只有一块视频面，换投影不换键（否则读数里会漏层）。 */
+        const val PROBE_KEY = "MediaPreviewPanel"
+
+        /** 探针里的类别名：用来在读数里区分"视频面"与"网页面"。 */
+        const val KIND_VIDEO = "视频"
 
         /** 领域打包方式 → 平台枚举。 */
         fun dimensionModeOf(projection: MediaProjection): VideoDimensionMode =

@@ -47,6 +47,14 @@ class HudDeckSpecTest {
     }
 
     @Test
+    fun `整组外侧边缘必须落在中央 90 度全角之内`() {
+        // 用户 2026-12-07：不用转头也要能用眼追瞄准，所以 2 ×(槽位 + 半张角) 必须 < 90°
+        val outerFullAngle = 2f * (HudDeckSpec.AZIMUTH_DEGREES + HudDeckSpec.PANEL_WIDTH_DEGREES / 2f)
+        assertTrue("整组全角 $outerFullAngle° 超出中央 90° 视野", outerFullAngle < 90f)
+        assertEquals("整组全角应为 76°（±30° 槽位 + 8° 半张角）", 76f, outerFullAngle, 0.01f)
+    }
+
+    @Test
     fun `中央必须留出前方视野的净空`() {
         val halfWidth = HudDeckSpec.PANEL_WIDTH_DEGREES / 2f
         val halfHeight = HudDeckSpec.PANEL_HEIGHT_DEGREES / 2f
@@ -105,8 +113,9 @@ class HudDeckSpecTest {
     @Test
     fun `整组旋转把四块面板一起转`() {
         val slot = HudPanelSlot.HUD_1
-        assertEquals(-6f, slot.absoluteAzimuthDegrees(30f), 0.01f)
-        assertEquals(174f, slot.absoluteAzimuthDegrees(210f), 0.01f)
+        // 槽位 −30° + 整组 30° = 0°；整组 210° ⇒ 180°
+        assertEquals(0f, slot.absoluteAzimuthDegrees(30f), 0.01f)
+        assertEquals(180f, slot.absoluteAzimuthDegrees(210f), 0.01f)
         // 四块的相对顺序在旋转后不变
         val azimuths = HudPanelSlot.entries.map { it.absoluteAzimuthDegrees(45f) }
         assertTrue(azimuths[0] < azimuths[1] + 0.01f)
@@ -204,6 +213,28 @@ class HudDeckSpecTest {
         val pose = hudDeckHubPose(eye, 0f, straightUp.elevationDegrees)
         assertTrue("姿态不能是 NaN", pose.upAxis.x.isFinite() && pose.toEye.y.isFinite())
         assertEquals(HudDeckSpec.HUB_DISTANCE_M, (pose.centerM - eye).length(), 0.001f)
+    }
+
+    @Test
+    fun `仰角偏移把四块一起压下去且命中跟着走`() {
+        // 调试通道 `hud elevation` 只转整组方向、不改远近；命中必须用同一个偏移，
+        // 否则"看得见的那块"和"打中的那块"不是同一块（HudDeckInput 的注释已写明这条契约）。
+        val offset = -40f
+        for (slot in HudPanelSlot.entries) {
+            val base = hudDeckSlotPose(eye, slot, 0f)
+            val shifted = hudDeckSlotPose(eye, slot, 0f, offset)
+            assertTrue("槽位 ${slot.name} 压下去后必须更低", shifted.centerM.y < base.centerM.y)
+            assertEquals(
+                "偏移只改方向，距离不变",
+                HudDeckSpec.DISTANCE_M,
+                (shifted.centerM - eye).length(),
+                0.001f,
+            )
+            val pointer = HudPointer(originM = eye, direction = shifted.centerM - eye)
+            val hit = hudDeckPick(pointer, deckAzimuthDegrees = 0f, elevationOffsetDegrees = offset)
+            assertTrue("指着压下去的 ${slot.name} 必须命中面板，实际 $hit", hit is HudDeckHit.Panel)
+            assertEquals(slot, (hit as HudDeckHit.Panel).slot)
+        }
     }
 
     @Test

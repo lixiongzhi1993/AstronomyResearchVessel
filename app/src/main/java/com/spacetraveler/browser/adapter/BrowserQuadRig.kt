@@ -12,6 +12,7 @@ import com.pico.spatial.core.ecs.resource.SurfaceRenderTexture
 import com.pico.spatial.core.ecs.resource.VideoMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.window.probe.WindowLayerDepthProbe
 
 /**
  * 网页在窗口里的**那一块面**：一张贴着 `SurfaceRenderTexture` 的矩形网格。
@@ -48,6 +49,9 @@ class BrowserQuadRig(private val sessionTag: String) {
 
     /** 实体上的视频组件（贴纹理的那一个）。 */
     private var component: VideoComponent? = null
+
+    /** 实体上的位姿：探针改偏置时直接写它的 z（米）。 */
+    private var transform: TransformComponent? = null
 
     /** 页面纹理：网页引擎往它里面画。 */
     private var texture: SurfaceRenderTexture? = null
@@ -166,7 +170,12 @@ class BrowserQuadRig(private val sessionTag: String) {
 
         val fresh = Entity()
         fresh.setName("BrowserPage_$sessionTag")
-        fresh.components.set(TransformComponent().apply { position = Vector3(0f, 0f, 0f) })
+        // z = 偏置（米，正方向朝玩家）：`depth(0.dp)+DepthBack` 已经把它钉到窗口背面，
+        // 再往回让 0 就会与窗面共面，逐像素抢像素 → 紫白栅格（BUG-0298）。
+        val freshTransform = TransformComponent().apply {
+            position = Vector3(0f, 0f, WindowLayerDepthProbe.biasM)
+        }
+        fresh.components.set(freshTransform)
         val freshComponent = VideoComponent(freshMesh, freshMaterial)
         fresh.components.set(freshComponent)
         runCatching { scene.addEntity(fresh) }
@@ -176,10 +185,29 @@ class BrowserQuadRig(private val sessionTag: String) {
         mesh = freshMesh
         material = freshMaterial
         component = freshComponent
+        transform = freshTransform
         entity = fresh
+        // 登记到探针：`media probe` 能读到这块面的实际物理尺寸 / 纹理尺寸 / 偏置，
+        // `media probe z0` 可以把它临时拉回共面做 A/B。
+        WindowLayerDepthProbe.register(
+            key = "BrowserPage_$sessionTag",
+            kind = KIND_WEB,
+            facts = {
+                WindowLayerDepthProbe.Facts(
+                    name = "BrowserPage_$sessionTag",
+                    kind = KIND_WEB,
+                    widthM = widthM,
+                    heightM = heightM,
+                    textureWidthPx = textureWidthPx,
+                    textureHeightPx = textureHeightPx,
+                )
+            },
+            applyBias = { meters -> transform?.position = Vector3(0f, 0f, meters) },
+        )
         Log.i(
             TAG,
-            "BROWSER[$sessionTag]: 页面面已建 ${widthM}x${heightM}m 纹理=${textureWidthPx}x$textureHeightPx",
+            "BROWSER[$sessionTag]: 页面面已建 ${widthM}x${heightM}m 纹理=${textureWidthPx}x$textureHeightPx " +
+                "偏置=${WindowLayerDepthProbe.biasM}m",
         )
     }
 
@@ -199,6 +227,8 @@ class BrowserQuadRig(private val sessionTag: String) {
 
     /** 窗口关闭 / 场景销毁：拆实体、关纹理与网格。 */
     fun release() {
+        WindowLayerDepthProbe.unregister("BrowserPage_$sessionTag")
+        transform = null
         entity?.let { runCatching { it.destroy() } }
         entity = null
         component = null
@@ -214,6 +244,9 @@ class BrowserQuadRig(private val sessionTag: String) {
 
     private companion object {
         const val TAG = "SpaceTraveler"
+
+        /** 探针里的类别名：用来在读数里区分"网页面"与"视频面"。 */
+        const val KIND_WEB = "网页"
 
         /** 面板圆角（米）：与视频面板同一档，窗口里两块面看起来才是同一种材质。 */
         const val PANEL_CORNER_RADIUS_M = 0.01f

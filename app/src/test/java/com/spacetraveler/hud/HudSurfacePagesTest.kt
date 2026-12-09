@@ -14,7 +14,8 @@ import com.spacetraveler.universe.WarpTargetKind
  * 1. 层级链第 4 级恒为脚下天体（交接单带的可能是出舱前的行星系级，照抄会变成"站在行星系上"）；
  * 2. 缺级一律 `-`，不拿上一级顶替；
  * 3. 地表没有瞄准目标 ⇒ hud-1 目标四级 `-`、hud-3 距目标 `-`（不许拿脚下天体冒充目标）；
- * 4. hud-4 是**天体表面**清单（平板电脑 / 传送门 / 行星飞行器），不是舱内那五件；
+ * 4. hud-4 是**天体表面**清单（2026-12-07 起只剩多媒体浏览器），不是舱内那四件；
+ *    地表没有平板（平板是舱内装置），浏览器由这一行直接开窗口；
  * 5. 速度单位是 `m/s`（舱内是 `km/s`，共用格式会差 1000 倍）。
  */
 class HudSurfacePagesTest {
@@ -172,19 +173,23 @@ class HudSurfacePagesTest {
         val page = context().inventoryPage()
         assertEquals(HudSceneContext.BODY_SURFACE.label, page.contextLabel)
         // 2026-12-06：地表门随矩形传送门一起退出 hud-4（回舱改走飞船尾部光束 + 中央弹窗）。
+        // 2026-12-07：地表没有平板——hud-4 第一行换成「多媒体浏览器」动作行，点按直接开系统窗口；
+        // 同日需求第 1 条：地表隐藏「行星飞行器」，所以清单只剩这一行。
         assertEquals(
-            listOf("平板电脑", "行星飞行器"),
+            listOf("多媒体浏览器"),
             page.entries.map { it.label },
         )
+        // 2026-12-08（R10）：按钮上不再写任何状态文字，状态只用颜色表达。
+        // 一次性动作（多媒体浏览器）也不是"已放出"实体，所以 deployed 必须是 false。
+        assertEquals(listOf(false), page.entries.map { it.deployed })
     }
 
     @Test
     fun `hud-4 的已放出状态跟着集合走`() {
-        val page = context(deployed = setOf(HudInventoryItem.HOVER_VEHICLE)).inventoryPage()
-        assertEquals(
-            listOf(false, true),
-            page.entries.map { it.deployed },
-        )
+        // 动作行（多媒体浏览器）永远不是"已放出"：即使集合里误塞了它，也只能是 false。
+        // 这是把"一次性动作 ≠ 可部署实体"写成不变式，防止以后有人拿 deployed 集合当复用位。
+        val page = context(deployed = setOf(HudInventoryItem.MEDIA_BROWSER)).inventoryPage()
+        assertEquals(listOf(false), page.entries.map { it.deployed })
     }
 
     // ---- 四屏齐全 ----

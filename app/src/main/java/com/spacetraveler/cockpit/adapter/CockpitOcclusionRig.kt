@@ -7,7 +7,7 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.room.occlusion.OccluderRect
 import com.spacetraveler.room.occlusion.RoomOcclusion
-import com.spacetraveler.cockpit.CockpitGrabCatalog
+import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.math.Vec3
 
 /**
@@ -44,7 +44,7 @@ class CockpitOcclusionRig(
     /**
      * 一件被判定物。
      *
-     * @param id 抓握 id（与 `CockpitGrabCatalog` 一致）
+     * @param id 抓握 id（与 `com.spacetraveler.interaction.GrabCatalog` 一致）
      * @param root 显隐作用的根实体
      * @param halfExtentM 包围盒半尺寸（米，装配根坐标；底部在根位置上，中心抬 `halfExtentM.y`）
      */
@@ -204,9 +204,9 @@ class CockpitOcclusionRig(
          */
         fun of(rig: CockpitAssemblyRig): CockpitOcclusionRig {
             val extents = mapOf(
-                CockpitGrabCatalog.throttle.id to Vector3(0.164f, 0.100f, 0.134f),
-                CockpitGrabCatalog.joystick.id to Vector3(0.102f, 0.145f, 0.098f),
-                CockpitGrabCatalog.console.id to Vector3(0.250f, 0.160f, 0.200f),
+                GrabCatalog.throttle.id to Vector3(0.164f, 0.100f, 0.134f),
+                GrabCatalog.joystick.id to Vector3(0.102f, 0.145f, 0.098f),
+                GrabCatalog.console.id to Vector3(0.250f, 0.160f, 0.200f),
             )
             val entries =
                 rig.grabFixtures().mapNotNull { fixture ->

@@ -43,6 +43,15 @@ enum class TabletAppId(val title: String, @StringRes val titleRes: Int) {
      * 而是带网页导航与流媒体播放的浏览器；标签写"多媒体"会让玩家以为是相册。
      */
     MEDIA("多媒体浏览器", R.string.app_media),
+
+    /**
+     * 天体音乐盒：收藏天体 → 挑本机音乐 → 生成唱片 → 放上唱片机。
+     *
+     * 入口与其它应用一样是平板里的一页（不是系统窗口）；功能整体由
+     * `MusicBoxFeature.ENABLED` 控制，关闭时装配层给的 `musicBox` 为 `null`，
+     * 主屏这一格会点出"功能未启用"的提示而不是空页面。
+     */
+    MUSICBOX("音乐盒", R.string.app_musicbox),
 }
 
 /**
@@ -58,5 +67,7 @@ val INSTALLED_TABLET_APPS: List<TabletAppId> =
         TabletAppId.NAVIGATION,
         // 多媒体排在小工具之后、设置之前：它是"看片子"的休闲入口，不是驾驶链路的一部分。
         TabletAppId.MEDIA,
+        // 音乐盒排在设置之前：它是休闲 + 收藏入口，与多媒体同一档
+        TabletAppId.MUSICBOX,
         TabletAppId.SETTINGS,
     )

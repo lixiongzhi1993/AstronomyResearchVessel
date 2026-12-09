@@ -21,6 +21,8 @@ import com.spacetraveler.navigation.navigationLockReadout
 import com.spacetraveler.tablet.flight.FlightAppScreen
 import com.spacetraveler.tablet.help.HelpAppScreen
 import com.spacetraveler.tablet.navigation.NavigationAppScreen
+import com.spacetraveler.musicbox.ui.MusicBoxAppScreen
+import com.spacetraveler.musicbox.adapter.MusicBoxPanelAdapter
 import com.spacetraveler.tablet.navigation.RoutePanelState
 import com.spacetraveler.tablet.navigation.routeDraftRows
 import com.spacetraveler.tablet.navigation.routeReadoutText
@@ -133,6 +135,7 @@ fun TabletShell(host: PortholeEditorHost) {
                             TabletAppId.PORTHOLE -> shell.openPorthole()
                             TabletAppId.FLIGHT -> shell.openFlight()
                             TabletAppId.NAVIGATION -> shell.openNavigation()
+                            TabletAppId.MUSICBOX -> shell.openMusicBox()
                             TabletAppId.SETTINGS -> shell.openSettings()
                             // 多媒体不在平板里换页：它在玩家前方展开一块系统显示屏，
                             // 平板界面保持主屏（用户回到平板还能再开一次，走 tag 复用）。
@@ -224,12 +227,24 @@ fun TabletShell(host: PortholeEditorHost) {
                     horizonRing = host.horizonRingSettings,
                     operationGuide = host.operationGuideSettings,
                     language = host.languageSettings,
+                    grabCalibration = host.grabCalibration,
+                    // 读的是 MusicBoxSettings 里的 Compose 状态：切完后本页自己就重组，
+                    // 不需要额外的 uiVersion（那是给 3D / 面板轮询用的）。
+                    musicBoxInstrument = host.musicBoxSystem?.instrument,
+                    onSelectMusicBoxInstrument = { name -> host.musicBoxSystem?.setInstrument(name) },
                     onOpenHelp = { shell.openHelp() },
                     onBack = { shell.back() },
                 )
 
             TabletRoute.HelpApp ->
                 HelpAppScreen(onBack = { shell.back() })
+
+            TabletRoute.MusicBoxApp ->
+                MusicBoxAppScreen(
+                    // 面板契约在装配层现建：组合根只借 `musicBoxSystem` 句柄（import 预算见 HostBudgetRules）。
+                    panel = remember(host) { host.musicBoxSystem?.let { MusicBoxPanelAdapter(context, it) } },
+                    onBack = { shell.back() },
+                )
             }
         }
     }

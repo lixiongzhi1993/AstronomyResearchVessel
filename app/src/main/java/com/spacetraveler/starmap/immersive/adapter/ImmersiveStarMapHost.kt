@@ -181,6 +181,15 @@ class ImmersiveStarMapHost(
     /** 上一次刷帧的时间戳（纳秒）：过渡动画用真实 dt。 */
     private var lastFrameNanos: Long = 0L
 
+    /**
+     * 最近一次**重投影**出来的「基场景 + 眼位」缓存（不含 `hudPointer`）。
+     *
+     * 指向是每帧的（BUG-0314 R15），重投影按节拍；节拍外的那几帧只能复用这一份。
+     * 取值规则（节拍外不能用空场景覆盖、首帧节拍外不写实体）见 [ImmersiveSceneCache]。
+     */
+    private val baseSceneCache =
+        com.spacetraveler.starmap.immersive.ImmersiveSceneCache<ImmersiveChartScene, Vec3>()
+
     /** 已经 `dispose()`：晚到的调用一律忽略。 */
     private var released: Boolean = false
 
@@ -264,14 +273,26 @@ class ImmersiveStarMapHost(
     }
 
     /**
-     * 每帧：推进过渡 → 装配场景 → 写实体变换。
+     * 每帧：推进过渡 → （按节拍）装配场景 → 刷新指向 → 写实体变换。
+     *
+     * ## 为什么"指向"与"重投影"分开（BUG-0314 R15）
+     *
+     * 指向点 / 悬停 / 光标必须**每帧**跟手（`pointer-cursor.mdc`），
+     * 而重投影（结构采样 + 场景装配）在跃迁途中只有 1 Hz 下限。
+     * 旧实现把整个 [frame] 都放在 `if (reprojectDue)` 里，于是重投影一降频，
+     * 指针就跟着变成 1 Hz —— 真机上表现为"HUD 指着却按不动"。
+     *
+     * 现在：过渡 / 状态推进每帧跑，只有 [refreshStructures] + 场景装配按 [rebuild] 决定，
+     * 指向与实体写入恒每帧执行。
      *
      * @param eyeStageM 玩家眼睛位置（Stage 米）
      * @param pointerRay 本帧手柄指向（**Stage 坐标**）；`null` = 没有手柄位姿。
      *   调试注入（`chart ray`）优先于它 —— 模拟器给的是静态占位位姿（KB C37），
      *   不注入就永远验不了"指向点落在哪个按钮上"。
+     * @param rebuild 本帧要不要重投影（结构采样 + 场景装配）。`false` 时复用上一帧的
+     *   基场景，只刷新指向与实体变换 —— 传 `true` 的那一帧必须真的重投影，否则读数会停在旧值。
      */
-    fun frame(eyeStageM: Vector3, pointerRay: ImmersivePickRay? = null) {
+    fun frame(eyeStageM: Vector3, pointerRay: ImmersivePickRay? = null, rebuild: Boolean = true) {
         if (released) return
         lastEyeStageM = eyeStageM
         lastRealPointerRay = pointerRay
@@ -283,27 +304,40 @@ class ImmersiveStarMapHost(
         if (session.params != settings.params) session.updateParams(settings.params)
         advanceAnchorSlide(deltaSeconds)
         if (deltaSeconds > 0.0) session.advance(deltaSeconds)
-        advanceWorldLoad(deltaSeconds)
 
         val sceneContent = content ?: return
         val rigNow = rig ?: return
-        refreshStructures()
 
-        val localEye = Vec3(
-            eyeStageM.x - anchorStageM.x,
-            eyeStageM.y - anchorStageM.y,
-            eyeStageM.z - anchorStageM.z,
-        )
-        var scene = ImmersiveSceneBuilder.build(
-            state = session.state,
-            structures = structures,
-            viewerM = localEye,
-            route = route,
-            waypointDraft = waypointDraft,
-            selectionChildren = selectionChildrenOf(session.state.selection),
-        )
-        // 调试强制收 HUD：把位姿清空即可，不必改领域判据
-        if (hudForced == false) scene = scene.copy(hud = null)
+        if (rebuild) {
+            advanceWorldLoad(deltaSeconds)
+            refreshStructures()
+        }
+        // 节拍外复用上一份「场景 + 同帧眼位」；从未装配过时 `null` = 本帧不写实体
+        // （不能拿空场景覆盖已经画出来的东西）。规则全部在纯类里，见 [ImmersiveSceneCache]。
+        val base =
+            baseSceneCache.frame(rebuild) {
+                val built =
+                    Vec3(
+                        eyeStageM.x - anchorStageM.x,
+                        eyeStageM.y - anchorStageM.y,
+                        eyeStageM.z - anchorStageM.z,
+                    )
+                var next =
+                    ImmersiveSceneBuilder.build(
+                        state = session.state,
+                        structures = structures,
+                        viewerM = built,
+                        route = route,
+                        waypointDraft = waypointDraft,
+                        selectionChildren = selectionChildrenOf(session.state.selection),
+                    )
+                // 调试强制收 HUD：把位姿清空即可，不必改领域判据
+                if (hudForced == false) next = next.copy(hud = null)
+                next to built
+            } ?: return
+        // 指向层：每帧算出来的指针只需叠到这一份场景上，不改变缓存里的基场景
+        var scene = base.first
+        val localEye = base.second
         // 手柄指向：射线换成立方体本地坐标后与面板求交（纯几何，见 ImmersiveHudPointer）
         val hudPose = scene.hud
         lastHudPose = hudPose
@@ -421,6 +455,8 @@ class ImmersiveStarMapHost(
         rig = null
         content = null
         lastFrameNanos = 0L
+        // 复用场景必须跟着一起清：否则下一次 attach 的第一帧会拿旧锚点/旧结构画一帧
+        baseSceneCache.clear()
     }
 
     /** 调试回执里"星图整块"的状态（给 `chart status` 用）。 */

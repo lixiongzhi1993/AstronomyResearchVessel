@@ -48,6 +48,16 @@ alwaysApply: true
 **没有开发人员的明确开始指令不开工，说停立刻停**；「设备连着」「app 已打开」只是环境信息，不算批准。
 局域网端口本机约定 **8020**（不是 8091、也不是项目 README 里的历史值）。
 
+## 班次（每轮开工先声明，见 [work-shift.mdc](work-shift.mdc)）
+
+| 说法 | 班次 | 侧重点 |
+| --- | --- | --- |
+| 「上真机」「真机调试」「用真机测」 | 真机调试（`DEVICE`） | 交互体验测试与完善 + 游戏内性能测量与优化分析 |
+| 「模拟器开发」「继续开发」「推进度」，或**未指定** | 模拟器开发（`EMULATOR`） | 补齐功能 / 开发新功能，把项目开发进度往前推 |
+
+班次决定的是**侧重点与验收口径**，不是设备权限：真机班次仍要每轮一句明确授权。
+模拟器班次不许调真机手感参数、不许用模拟器数字编性能结论。
+
 ## 不按技能走、但必须先读规则的三类场景
 
 | 何时 | 先读 |
@@ -55,6 +65,7 @@ alwaysApply: true
 | 用户报 bug / 现象 / 闪退 / 画面不对，或自查发现缺陷、测试失败 | [`bug-knowledge-base.mdc`](bug-knowledge-base.mdc)：**先查 [`docs/bugs/`](../../docs/bugs/README.md)**，判定新 bug 还是旧 bug 复现，再动手 |
 | **要调试某一个具体功能 / 截图取证 / 做 A/B** | [`debug-isolation.mdc`](debug-isolation.mdc)：**先清场**（`panel hide` / `tablet hide` / `hud hide` / `hud item star_map` …），藏掉无关界面与物体 |
 | **新增 / 修改任何屏或 HUD 的手柄落点提示** | [`pointer-cursor.mdc`](pointer-cursor.mdc)：指向点**只有一套样式**（0.7° 琥珀环 + 心点，`pointer/PointerCursorStyle.kt` 是唯一权威） |
+| **新增 / 修改任何 HUD 或虚拟按钮** | [`interactive-affordance.mdc`](interactive-affordance.mdc)：命中范围 / 悬停 / 按下 / 单一事件**四样缺一不可**，画多大就判多大 |
 | 改了设计或需求（不是只修实现 bug） | [`design-change-report.mdc`](design-change-report.mdc)：写 `docs/changes/` 修改报告 |
 
 ## 执行纪律

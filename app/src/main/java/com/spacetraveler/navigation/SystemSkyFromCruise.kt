@@ -39,6 +39,17 @@ import kotlin.math.sqrt
 object SystemSkyFromCruise {
 
     /**
+     * 行星 / 卫星中心的几何缓存。
+     *
+     * 这些位置只依赖不可变的 [PlanetarySystem]（本项目没有时间演化：轨道相位由哈希定），
+     * 而调用点每帧有十来个、并且同一帧里常常对同一个 system 重复计算。
+     * 缓存按**实例引用**失效（抵达新星系时组合根换的是整个实例）。
+     *
+     * 线程约束：只在主线程使用，不加锁（见 [SystemGeometryCache] 的说明）。
+     */
+    private val geometry = SystemGeometryCache()
+
+    /**
      * 1 AU 含多少地球半径（平均半径 6 371 km）。
      *
      * ## 为什么不再写 23 455
@@ -409,9 +420,7 @@ object SystemSkyFromCruise {
      * @return 与 [PlanetarySystem.planets] 等长的局部位置列表
      */
     fun planetCentersLocalAu(system: PlanetarySystem): List<Vec3> =
-        planetCentersLocalAuDouble(system).map { center ->
-            Vec3(center.x.toFloat(), center.y.toFloat(), center.z.toFloat())
-        }
+        geometry.planetCentersFloat(system, ::computePlanetCentersLocalAuDouble)
 
     /**
      * 行星在系内局部坐标的中心位置（AU，**双精度**）。
@@ -429,6 +438,16 @@ object SystemSkyFromCruise {
      * @return 与 [PlanetarySystem.planets] 等长的双精度局部位置列表
      */
     fun planetCentersLocalAuDouble(system: PlanetarySystem): List<DoubleVec3> =
+        geometry.planetCenters(system, ::computePlanetCentersLocalAuDouble)
+
+    /**
+     * 行星中心的**原始算法**（不查缓存）。
+     *
+     * 单独拆出来是为了让 [SystemGeometryCache] 的回调与「卫星位置」的回调都能直接用它：
+     * 若卫星那条路径走缓存版，会在「缓存正在为同一个 system 计算卫星」时读到
+     * 还没填好的行星列表（重入），得到空列表。
+     */
+    private fun computePlanetCentersLocalAuDouble(system: PlanetarySystem): List<DoubleVec3> =
         system.planets.mapIndexed { index, planet ->
             val azimuthRad = planetAzimuthRadians(system.id, index, system.planets.size)
             val a = planet.semiMajorAxisAu
@@ -474,10 +493,30 @@ object SystemSkyFromCruise {
      */
     fun moonsWithCentersLocalAu(system: PlanetarySystem): List<Pair<Moon, DoubleVec3>> {
         if (system.moons.isEmpty()) return emptyList()
-        val planetCenters = planetCentersLocalAuDouble(system)
+        return geometry.moonsWithCenters(
+            system,
+            ::computePlanetCentersLocalAuDouble,
+            ::computeMoonsWithCentersLocalAu,
+        )
+    }
+
+    /**
+     * 卫星位置的**原始算法**（不查缓存）。
+     *
+     * 行星中心走 [computePlanetCentersLocalAuDouble] 而不是公开的缓存版：
+     * 后者在「缓存正在为同一个 system 算卫星」这一刻会返回空列表（重入）。
+     */
+    private fun computeMoonsWithCentersLocalAu(
+        system: PlanetarySystem,
+    ): List<Pair<Moon, DoubleVec3>> {
+        val planetCenters = computePlanetCentersLocalAuDouble(system)
+        // 母行星名 → 下标：一次建成 Map，避免每颗卫星都做一次字符串线性查找。
+        // 卫星数与行星数都很小，但这段代码每帧被调用十来次（见 `SystemGeometryCache` 注释），
+        // O(行星 × 卫星) 的字符串比较在 40 fps 场景里是实打实的主线程成本。
+        val indexByPlanetName = HashMap<String, Int>(system.planets.size * 2)
+        system.planets.forEachIndexed { index, planet -> indexByPlanetName.putIfAbsent(planet.name, index) }
         return system.moons.mapNotNull { moon ->
-            val parentIndex = system.planets.indexOfFirst { it.name == moon.parentName }
-            if (parentIndex < 0) return@mapNotNull null
+            val parentIndex = indexByPlanetName[moon.parentName] ?: return@mapNotNull null
             val parent = planetCenters[parentIndex]
             val azimuthRad = moonAzimuthRadians(system.id, moon.name)
             val r = moon.orbitRadiusAu

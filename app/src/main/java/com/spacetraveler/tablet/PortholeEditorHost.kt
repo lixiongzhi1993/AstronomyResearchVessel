@@ -56,7 +56,6 @@ import com.spacetraveler.autopilot.DescentProfileVerdict
 import com.spacetraveler.cockpit.CockpitTerrainHex
 import com.spacetraveler.cockpit.CockpitSupportSurface
 import com.spacetraveler.cockpit.ConsolePanelActions
-import com.spacetraveler.cockpit.ConsolePanelSpec
 import com.spacetraveler.cockpit.ConsoleAutopilotPage
 import com.spacetraveler.cockpit.ConsoleInfoPage
 import com.spacetraveler.cockpit.ConsoleNavBody
@@ -75,7 +74,8 @@ import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.avatar.adapter.HandPoseSource
 import com.spacetraveler.avatar.gesture.HandGesture
-import com.spacetraveler.avatar.gesture.HandGestureTracker
+import com.spacetraveler.avatar.gesture.HandGestureClassifier
+import com.spacetraveler.avatar.gesture.SwordSwipeEvent
 import com.spacetraveler.cockpit.adapter.CockpitOcclusionRig
 import com.spacetraveler.cockpit.adapter.registerConsoleScreenPanel
 import com.spacetraveler.landing.LandingFootprint
@@ -156,6 +156,10 @@ import com.spacetraveler.egress.adapter.EgressPromptRig
 import com.spacetraveler.math.HorizontalPoint
 import com.spacetraveler.egress.PortalPlacement
 import com.spacetraveler.egress.SurfaceHandover
+import com.spacetraveler.interaction.ClickKind
+import com.spacetraveler.interaction.GripKeySemantics
+import com.spacetraveler.interaction.InputSourceSwitch
+import com.spacetraveler.interaction.adapter.SpatialInputHub
 import com.spacetraveler.portal.DoorAnchorPairing
 import com.spacetraveler.portal.DoorPose
 import com.spacetraveler.portal.PairedPortalAvailability
@@ -163,6 +167,7 @@ import com.spacetraveler.portal.PairedPortalModel
 import com.spacetraveler.portal.PairedPortalPairing
 import com.spacetraveler.portal.PortalDoorWalkTrajectory
 import com.spacetraveler.portal.adapter.CabinPortalRig
+import com.spacetraveler.portal.adapter.PortalFrameGrab
 import com.spacetraveler.drive.ThrottleLever
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.drive.TierTransition
@@ -179,7 +184,6 @@ import com.spacetraveler.navigation.SurfaceAttitude
 import com.spacetraveler.navigation.SurfaceAttitudeReadout
 import com.spacetraveler.navigation.SurfaceEnu
 import com.spacetraveler.navigation.SurfaceGeo
-import com.spacetraveler.warp.WarpAim
 import com.spacetraveler.warp.LegLoadStage
 import com.spacetraveler.warp.PaceTraceGate
 import com.spacetraveler.navigation.FlightTelemetry
@@ -233,6 +237,7 @@ import com.spacetraveler.room.rejection
 import com.spacetraveler.room.wallFacingOf
 import com.spacetraveler.navsphere.AnchorRay
 import com.spacetraveler.navsphere.NavAnchorDrag
+import com.spacetraveler.navsphere.NavAnchorHandGrab
 import com.spacetraveler.navsphere.NavSphereGeometry
 import com.spacetraveler.navsphere.NavSphereSpec
 import com.spacetraveler.navsphere.anchorGripAllowed
@@ -248,6 +253,7 @@ import com.spacetraveler.navsphere.navTargetBadges
 import com.spacetraveler.navsphere.navTargetDotLevel
 import com.spacetraveler.navsphere.navTargetReadoutOf
 import com.spacetraveler.navsphere.navSphereLinesVisible
+import com.spacetraveler.navsphere.navSphereSkyRotation
 import com.spacetraveler.navsphere.navLinesModeText
 import com.spacetraveler.navsphere.navSphereProbeLine
 import com.spacetraveler.navsphere.navSphereProbeSamples
@@ -294,6 +300,7 @@ import com.spacetraveler.hud.HudDeckVisiblePanel
 import com.spacetraveler.hud.HudInitialDeployment
 import com.spacetraveler.hud.HudInventoryItem
 import com.spacetraveler.hud.HudLockDwell
+import com.spacetraveler.hud.HudLaunchDefaults
 import com.spacetraveler.hud.HudOrientationMode
 import com.spacetraveler.hud.HudPageHit
 import com.spacetraveler.hud.HudPanelContent
@@ -307,11 +314,10 @@ import com.spacetraveler.hud.HudPanelSlot
 import com.spacetraveler.hud.HudPanelSpec
 import com.spacetraveler.navigation.HudPlanetRow
 import com.spacetraveler.hud.HudPointer
-import com.spacetraveler.hud.HudPointerSource
+import com.spacetraveler.hud.HoverRaySource
 import com.spacetraveler.hud.HudRouteStopKind
 import com.spacetraveler.hud.hitAt
 import com.spacetraveler.hud.HudPortalPhase
-import com.spacetraveler.hud.HudSnapshot
 import com.spacetraveler.hud.HudViewerPose
 import com.spacetraveler.hud.edgeLineHeightMeters
 import com.spacetraveler.hud.edgeLineWidthMeters
@@ -432,6 +438,7 @@ import com.spacetraveler.starmap.StarMapFlightFeed
 import com.spacetraveler.starmap.starMapListRows
 import com.spacetraveler.starmap.starMapSearchRows
 import com.spacetraveler.starmap.adapter.StarMapSandboxHost
+import com.spacetraveler.starmap.adapter.StarMapTableGrab
 import com.spacetraveler.starmap.adapter.registerStarMapPanel
 import com.spacetraveler.starmap.immersive.adapter.ImmersiveStarMapHost
 import com.spacetraveler.starmap.immersive.ImmersiveChartMode
@@ -481,8 +488,12 @@ import com.spacetraveler.warp.WarpAddress
 import com.spacetraveler.starmap.HomeReturnTargets
 import com.spacetraveler.math.UniversalPosition
 import com.spacetraveler.media.MediaDebugPort
+import com.spacetraveler.UNIVERSE_STAGE_ID
 import com.spacetraveler.browser.adapter.BrowserDebugHandle
 import com.spacetraveler.media.MediaPanelSpec
+import com.spacetraveler.media.adapter.MediaStageTransition
+import com.spacetraveler.musicbox.adapter.MusicBoxSystem
+import com.spacetraveler.musicbox.adapter.NearbyBodyRef
 import com.spacetraveler.universe.BodyAddress
 import com.spacetraveler.universe.PlanetarySystemSources
 import com.spacetraveler.flight.FlightSave
@@ -521,10 +532,9 @@ import com.spacetraveler.placement.PlacementSolve
 import com.spacetraveler.placement.PlacementSolver
 import com.spacetraveler.placement.PlacementWall
 import com.spacetraveler.placement.adapter.SummonGhostRig
-import com.spacetraveler.placement.placementFormOf
+import com.spacetraveler.placement.placementRuleOf
 import com.spacetraveler.porthole.SkyRingAxis
 import com.spacetraveler.porthole.SkyRingAxisFrame
-import com.spacetraveler.universe.adapter.UniverseWorldDecorator
 import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.WINDOW_HEIGHT_M
 import com.spacetraveler.universe.WINDOW_SILL_HEIGHT_M
@@ -581,6 +591,7 @@ import com.spacetraveler.debug.perf.PerfReport
 import com.spacetraveler.debug.perf.SectionMeter
 import com.spacetraveler.debug.command.DebugCommandParser
 import com.spacetraveler.debug.command.DebugCommandParseResult
+import com.spacetraveler.frame.FrameDataGate
 import com.spacetraveler.frame.FrameStage
 import com.spacetraveler.trace.FlightTrace
 import com.spacetraveler.trace.FlowStage
@@ -595,9 +606,7 @@ import com.spacetraveler.window.demo.installMarkedWallViewport
 import com.spacetraveler.window.demo.installMultiPortholeLayout
 import com.spacetraveler.window.demo.installObservationPortholes
 import com.spacetraveler.window.render.HostSurface
-import com.spacetraveler.window.render.PlaneFrame
 import com.spacetraveler.window.render.PortholeScene
-import com.spacetraveler.window.render.RealPortholeUniverse
 import com.spacetraveler.window.render.RoomSurfaceSet
 import com.spacetraveler.window.render.SurfaceKind
 import com.spacetraveler.window.render.aperturesOfPortholes
@@ -605,6 +614,7 @@ import com.spacetraveler.window.render.attachFloatingToFrontWall
 import com.spacetraveler.window.render.attachFloatingToStoredWall
 import com.spacetraveler.window.session.regionOutline
 import com.spacetraveler.telescope.TelescopeAim
+import com.spacetraveler.telescope.telescopeBlockedReason
 import com.spacetraveler.telescope.TelescopeHand
 import com.spacetraveler.telescope.TelescopeHandPose
 import com.spacetraveler.telescope.TelescopeLock
@@ -648,6 +658,7 @@ import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 import com.spacetraveler.window.pages.PortholePage
+import com.spacetraveler.window.probe.WindowLayerDepthProbe
 import com.spacetraveler.window.pages.ScanGateAction
 import com.spacetraveler.window.pages.scanGateCopy
 import kotlinx.coroutines.CoroutineScope
@@ -756,6 +767,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 下一帧的 `resolve` 返回 null（不跳），基准在这里跟着重置。
      */
     private var previousStarMapGesture: StarMapGestureInput? = null
+
+    /**
+     * 自适应调度的句柄（上下文发布 / 星图节拍 / 超预算读数 / 调试开关）。
+     *
+     * 为什么是一个字段而不是四处直调 `FrameScheduler`：星图那一处需要**位置记忆**
+     * （抵达帧必刷），记忆属于组合根；其余三处只是转发。把它们收进
+     * [AdaptiveFrameHost] 后，这四条判据都能在 JVM 里单测，组合根只多一行字段。
+     */
+    private val adaptiveFrame = AdaptiveFrameHost()
 
     /**
      * 沉浸星图的握持手势帧间状态机（上一帧双手 + 本段握持锁定的抓取目标）。
@@ -946,6 +966,16 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         private set
 
     /**
+     * 无墙态自愈的节拍器（BUG-0313，2026-12-08 真机）。
+     *
+     * 房间扫描只在启动时跑一次，而空间网格来自**这一场会话里看过的地方**：玩家开局面朝门时，
+     * 那唯一一面竖面就是门扇（`DOOR` 语义，放不下 / 不能装舷窗）⇒ 相位定死 `NO_WALL`
+     * ⇒ 组合根不建飞行会话 ⇒ HUD 无内容、手部采样不跑、平板抓握判定停摆。
+     * 策略（退避 / 次数 / 只在 READY 清零）全在 [RoomScanSelfHeal] 里，可用假时钟单测。
+     */
+    private val roomScanSelfHeal = RoomScanSelfHeal()
+
+    /**
      * 当前场景用的是不是演示房间（[com.spacetraveler.room.DEMO_ROOM_SOURCE]）。
      *
      * 两处硬用途：① 界面 / 日志要说清"这不是你的房间"；② 演示房间**不读不写舷窗存档**
@@ -994,8 +1024,33 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /** 编辑会话。 */
     private val session = PortholeEditSession(registry)
 
-    private var content: SpatialViewContent? = null
+    internal var content: SpatialViewContent? = null
     private var scan: RoomScan? = null
+
+    /**
+     * 天体音乐盒（宏开关关闭时为 `null`，此后所有接线点都是"判空即返回"）。
+     *
+     * 组合根只在这里建一次；实体 / 音频 / 贴图全在它自己的包里。
+     */
+    private val musicBox: MusicBoxSystem? = MusicBoxSystem.create(context)
+
+    /**
+     * 平板「音乐盒」页借用的句柄（宏开关关闭时是 `null`）。
+     *
+     * 只暴露装配层本身，面板契约 `MusicBoxPanel` 由 `tablet/TabletShell` 现建 ——
+     * 那样这个 27 000 行的组合根不用再多认识一个 `musicbox.ui` 类型（`HostBudgetTest` 的 import 预算）。
+     */
+    val musicBoxSystem: MusicBoxSystem?
+        get() = musicBox
+
+    /**
+     * 飞行音频（全局音效 + 行星系中央天体背景音乐，需求 2026-12-09 第 1–9 条）。
+     *
+     * 组合根只在帧循环里**推一次状态**（[advanceFlightSound]）与**转一次预生成请求**
+     * （`preloadArrivalBodies`）；判定与平台动作全在同包的 [FlightSoundHost] 里。
+     * 建不出来时为 `null`，此后所有接线点都是"判空即返回" —— 没有声音也不能影响飞行。
+     */
+    private val flightSound: FlightSoundHost? = FlightSoundHost.create(context)
 
     /**
      * `scene objects log` 是否开着（**按类别打印已实例化物体的状态**）。
@@ -1211,6 +1266,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /** 舱内视野中央"是否出舱登陆？"弹窗；与圆盖同生共死。 */
     private var egressPromptRig: EgressPromptRig? = null
 
+    /**
+     * 平台空间输入句柄（标准链路，见 `docs/design/interaction-standard.md`）。
+     *
+     * 舱内可点面：出舱弹窗 + HUD 切换按钮（四屏 HUD 仍是欠账 `hud.deck.panel`）。
+     * 注册 / 悬停分发 / 点击路由都在句柄里，组合根只留一个 `val`：
+     * `HostBudgetRules` 要求"涨之前先搬"（见该表 reason 里那几笔同类决定）。
+     */
+    private val spatialInput = SpatialInputHub(logTag = TAG_EDITOR_HOST)
+
+    /** 给 `UniverseStage` 的两个 Modifier 用的句柄（只读暴露，不额外开函数）。 */
+    val spatialInputHub: SpatialInputHub
+        get() = spatialInput
+
     /** 圆盖的摆位落在哪个房间扫描版本上；换扫描 = 重新摆。 */
     private var egressHatchScanToken: Int = -1
 
@@ -1266,7 +1334,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * `null` = 还没建 / 建失败。每帧 [advanceCockpit] 从 `flight` 读杆位与两轴写进关节，
      * 所以这里不存输入，只存"关节在哪"。
      */
-    private var cockpitRig: CockpitAssemblyRig? = null
+    internal var cockpitRig: CockpitAssemblyRig? = null
 
     /** 三件套建件作用域（GLB 加载要异步）；跟宿主走，[dispose] 里取消。 */
     private var cockpitScope: CoroutineScope? = null
@@ -1287,7 +1355,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 跟 [cockpitRig] 一起建。模拟器不派发握持事件（KB C37），产品路径抓不起来，
      * 取证走 `cockpit grab / move / release`（同一条状态机）。
      */
-    private var cockpitGrab: CockpitFixtureGrab? = null
+    internal var cockpitGrab: CockpitFixtureGrab? = null
 
     /**
      * 舱内手部数据源（手部追踪优先，手柄腕位姿兜底）。
@@ -1298,11 +1366,42 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private var cabinHandSource: HandPoseSource? = null
 
-    /** 舱内右手手势的抖动过滤（进入 3 帧 / 退出 2 帧，见 `HandGestureTracker`）。 */
-    private val cabinGestureTracker = HandGestureTracker()
+    /**
+     * 舱内抓握键的每侧握拳状态（右手 / 左手各一个去抖器，见 [CabinFistKeys]）。
+     *
+     * 剑指 / 捏合等**单手势**命令只读它的返回值（主手，右优先）；
+     * 抓握部位按"那只手"取 [`CabinFistKeys.isFist`] —— 望远镜双手都能握，
+     * 用同一个布尔会把另一只手退回平台强度（那是捏合强度，不是握拳）。
+     *
+     * 为什么不是几个字段住在本类：见 `HostBudgetRules`（组合根字段数有硬预算）。
+     */
+    private val cabinFistKeys = CabinFistKeys()
 
-    /** 本帧右手是否稳定为握拳；喂给 `CockpitFixtureGrab` 作"抓握键"。 */
-    private var cabinFistHeld: Boolean = false
+    /**
+     * 舱内**调试手**（`cabin hand <x> <y> <z> [偏航] [俯仰] [滚转] [fist|open]`）。
+     *
+     * 模拟器不派发手部关节（KB C37），而"抓住之后跟手腕转"需要一只位置与腕姿态都
+     * 可控的手。它只替换 [sampleCabinHand] 的输入，去抖 / 分类 / 抓握状态机全走产品路径。
+     * 为什么不是几个字段住在本类：见 `HostBudgetRules`（组合根字段数有硬预算）。
+     */
+    private val cabinHandProbe = CabinHandProbe()
+
+    /**
+     * 舱内「剑指竖直滑动」的采样状态（用户 2026-12-07 手势规范）。
+     *
+     * 下滑召唤 HUD 切换按钮、上滑收起；剑指期间禁止捏合点击（同一次手势只允许一个语义）。
+     * 为什么不是三个字段住在本类：见 `HostBudgetRules`（组合根字段数有硬预算）。
+     */
+    private val cabinSword = CabinSwordGesture()
+
+    /**
+     * 本帧的手部采样结果（`null` = 还没采）。
+     *
+     * 一帧只采一次：[sampleCabinHand] 里有剑指滑动与捏合上升沿的**边沿判定**，
+     * 重复采样会把一次捏合判成两次点击、把一次下滑判成两次。
+     * 帧首由帧循环清回 `null`（见 `advanceFrame` 里的"舱内手部采样"注释）。
+     */
+    private var cabinHandsFrame: List<HandFrame>? = null
 
     /**
      * 上一帧右手是否稳定为捏合 —— 用来取**上升沿**。
@@ -1325,9 +1424,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     /** 手部数据源确认不可用（模拟器 / 没权限）：不再每帧重试创建。 */
     private var cabinHandUnavailable: Boolean = false
-
-    /** 上一次打过的握拳状态（只在翻转时打日志，避免逐帧刷屏）。 */
-    private var cabinFistLogged: Boolean = false
 
     /**
      * 房间遮挡判定（三件套被墙挡住时隐藏）。
@@ -1452,8 +1548,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /** 遮挡体建立用的协程作用域（跟座舱三件套同一生命周期）。 */
     private var roomOccluderScope: CoroutineScope? = null
 
-    /** 三件套下一次允许重试的时刻（纳秒）；0 = 立即可试。 */
-    private var cockpitNextRetryNanos: Long = 0L
+    /**
+     * 三件套装配失败后的重试闸（3 s）：GLB 没就绪时每帧重试会把日志刷满（BUG-0091 之后的
+     * 惯例）。状态本体在 [InstallRetryGate]，不在本类里 —— 见 BUG-0312 的教训。
+     */
+    private val cockpitRetry = InstallRetryGate(COCKPIT_RETRY_NANOS)
+
+    /**
+     * 望远镜安装失败后的重试闸（3 s）。
+     *
+     * 与 [cockpitRetry] 同一件东西、同一份理由：原来望远镜那条路径**没有**节流，
+     * 墙不够宽时每帧重解一次，真机实测 22 795 行 / 约 4 分钟（≈90 行/秒，BUG-0312）。
+     */
+    private val telescopeRetry = InstallRetryGate(TELESCOPE_RETRY_NANOS)
 
     /**
      * 调试手柄射线（`telescope ray`）：**替换**平台手柄射线喂给支架屏的那一条。
@@ -1803,6 +1910,49 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * （实测 2 行/0.3 s）。被放弃时由 `onAbandoned` 复位。
      */
     private var proceduralSkySwapQueued: Boolean = false
+
+    /**
+     * 天图「后台注册」的结果判据：换场景 / 换星系 / 改黑底时 [FrameDataGate.invalidate]，
+     * 旧代际的结果回来后一律丢弃（否则会把上一颗星系的天绑到窗外，原则 2 的硬受伤）。
+     *
+     * 与 [proceduralSkyKey] 的分工：那个记"**已经**绑上的是哪张"（渲染事实），
+     * 这个记"**在途 / 想要**的是哪张"（生命周期）。两者不能合并 —— 合并后
+     * "在途结果回来了但还没绑"这一段状态无处可存，就只能靠阻塞主线程来消除。
+     */
+    private val proceduralSkyGate = FrameDataGate()
+
+    /**
+     * 天图 GPU 注册的后台线程（单线程、daemon）。
+     *
+     * ## 为什么必须离开主线程
+     *
+     * `TextureResource.create(Bitmap)` 在模拟器上单次 **800–919 ms**（KB C50，与像素数无关）。
+     * 2026-12-07 之前这一步在帧循环里同步做：换星系那一帧整帧停约 0.8 s，
+     * 而烘焙其实早就完成了 —— 卡的是"把位图注册成 GPU 贴图"这一步，
+     * 它**不需要**主线程（KB C50：api-reference 无 `@MainThread`；T2 窗面早就在后台建）。
+     *
+     * 单线程而非线程池：同一时刻只该有一张天图在注册（见 [proceduralSkyGate] 的单飞），
+     * 并发只会把一次 0.8 s 的注册摊成一串争用。
+     */
+    private val proceduralSkyRegisterExecutor: ExecutorService =
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "galaxy-sky-register").apply { isDaemon = true }
+        }
+
+    /** 后台注册完成后把结果交回主线程的出口（换绑只能在主线程做）。 */
+    private val proceduralSkyRegisterHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 后台已建好、等主线程换绑的天图；`null` = 没有待绑的结果。 */
+    private var proceduralSkyRegistered: TextureResource? = null
+
+    /** [proceduralSkyRegistered] 对应的订单键。 */
+    private var proceduralSkyRegisteredKey: String? = null
+
+    /** [proceduralSkyRegistered] 是哪一代建出来的（回去时与 [proceduralSkyGate] 的代际比对）。 */
+    private var proceduralSkyRegisteredTicket: Long = 0L
+
+    /** 本宿主是否已拆（后台注册的结果回来时用它挡掉"往死宿主上绑贴图"）。 */
+    private var hostReleased: Boolean = false
 
     /**
      * 已经**处理过**的那个落点行星系 id（抵达前的门）。
@@ -2273,6 +2423,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var lastEscapeAxisStageDirection: Vec3? = null
 
     /**
+     * 两条逃逸圈各自上一帧的轴向（窗外那条 = Stage 基 / 导航球那条 = 天球基）。
+     *
+     * 为什么必须是同一处记忆、为什么不能只存一份：见 `EscapeRingAxisMemo` 的类注释
+     * （BUG-0145 第 3 次复现的结构性修法）。放在同包的小类里，是为了不占组合根的
+     * 可变字段预算。
+     */
+    private val escapeRingAxisMemo = EscapeRingAxisMemo()
+
+    /**
      * 运行时调试指令队列：网络线程投递、帧循环执行（见 `debug/command`）。
      *
      * 之所以要排队而不是在 HTTP 线程直接执行：飞行状态与场景实体都是单写者，
@@ -2339,6 +2498,96 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     /** 平板滑入 / 滑出时长（秒）。0.32 s ≈ 一次自然抬手，太快看不出动画、太慢像卡住。 */
     private val tabletSlideDurationSeconds: Float = 0.32f
+
+    /**
+     * 平板本体的即时抓握（用户 2026-12-07 抓握规范）。
+     *
+     * 纯数学实现见 [TabletGrab]：一帧最多一次抓住 / 跟手 / 松开判定，
+     * 状态（是否抓着、手与板的偏移量）留在它自己身上，宿主只负责每帧送位姿与手。
+     */
+    internal val tabletGrab = TabletGrab()
+
+    /**
+     * 握持标点（设置页「校准握持」）。
+     *
+     * 同包的 [GrabCalibrationHost] 读上面这些抓握对象与物体位姿，所以它们是 `internal`
+     * 而不是 `private`。不在本文件加函数、不加 import：宿主预算按这两项锁死。
+     */
+    val grabCalibration = GrabCalibrationHost(editor = this, context = context)
+
+    /**
+     * 舷窗抓握（用户 2026-12-07 抓握规范 R5.4）。
+     *
+     * 玻璃 = 即时抓握、只能沿当前墙面滑；外边框 = 自锁定 3 s、取下后跟手、
+     * 松手时离墙 ≤ 20 cm 且夹角 < 20° 自动吸附。状态机与几何全在同包的 [CabinPortholeGrab] 里，
+     * 宿主只负责每帧送手部数据、并在场景重建时把 [CabinPortholeGrab.detachedFrames]
+     * 交给 `PortholeScene`（悬浮窗的空中坐标系）。
+     */
+    internal val cabinPortholeGrab =
+        CabinPortholeGrab(
+            records = { registry.snapshot() },
+            surfaces = { roomSurfaces?.surfaces.orEmpty() },
+            session = session,
+            applyPose = { id, positionM, rotation -> scene?.setGrabPose(id, positionM, rotation) },
+        )
+
+    /**
+     * 望远镜支架的自锁定抓握（用户 2026-12-07 R5.3）。
+     *
+     * 3 s 确认 + 拖动预览 + 松手重解球冠窗 / 重建挖孔 / 按新窗心重接窗内宇宙。
+     * 状态机与落墙几何在同包的 [CabinTelescopeGrab]（纯函数 `TelescopeRelocation` 有 JVM 用例）；
+     * 宿主只送手部数据、并把重解结果交回 [registerPortholeAperture] 重算墙面挖孔。
+     */
+    private val telescopeGrab =
+        CabinTelescopeGrab(
+            port = { telescopeInstallation },
+            surfaces = { roomSurfaces?.surfaces.orEmpty() },
+            avoidPolygons = {
+                // 与首次安装同一份输入：该墙上真实舷窗的轮廓（墙面平面坐标）
+                val walls = roomSurfaces?.surfaces.orEmpty()
+                val records = registry.snapshot()
+                walls.flatMap { surface ->
+                    records
+                        .filter { it.host?.planeId == surface.hostPlane.planeId }
+                        .mapNotNull { record -> runCatching { regionOutline(record) }.getOrNull() }
+                }
+            },
+            onRelocated = { installation -> registerPortholeAperture(installation) },
+        )
+
+    /**
+     * 三维星图**白桌**的整件搬动（用户 2026-12-07 R5.6）。
+     *
+     * 抓握判据与落位都交给 [StarMapTableGrab]（状态机在 [CabinFurnitureGrab] 里）；
+     * 落位回调把新桌心写进布局记录，下次进舱沿用 —— 与 `dispose()` 里那次写回同一个键，
+     * 所以"搬完立刻退出"和"搬完再退出"落的是同一个位置。
+     */
+    private val starMapTableGrab =
+        StarMapTableGrab(
+            host = { starMapHost },
+            onPlaced = { anchor ->
+                runCatching { CabinLayoutStore.saveStarMap(appContext, anchor) }
+                    .onFailure {
+                        Log.w(TAG_EDITOR_HOST, "CABIN-LAYOUT: 星图桌位置写回失败 -> ${it.message}")
+                    }
+            },
+        )
+
+    /**
+     * 传送门**门框**的整件搬动（用户 2026-12-07 R5.6）。
+     *
+     * 门在建的过程中（`cabinDoorRig == null`）不可抓：`available` 会回 `false`，
+     * 状态机直接跳过它，不需要宿主再判一次"门存在吗"。
+     */
+    private val portalFrameGrab = PortalFrameGrab(rig = { cabinDoorRig })
+
+    /**
+     * 整件搬动的家具集合（顺序 = 同一帧多件重叠时的优先顺序）。
+     *
+     * 星图桌排在门前：门洞正中握拳也会落在门的抓握球里（见 `PortalFrameGrab.radiusM`），
+     * 两件都够得着时按"玩家更可能想抓桌子"取星图桌。
+     */
+    internal val furnitureGrab = CabinFurnitureGrab(listOf(starMapTableGrab, portalFrameGrab))
 
     /**
      * 表面接触锁存：飞船正贴在某个天体间隙内（每帧压住前进速度）。
@@ -2922,7 +3171,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 类型是 `Entity` 而不是 `ModelEntity`：现役壳体是 `Entity.loadSuspend` 出来的 GLB 实体
      * （`assets/tablet/tablet_shell.glb`），只有降级路径才会是程序化的 `ModelEntity`。
      */
-    private var tabletBackplate: Entity? = null
+    internal var tabletBackplate: Entity? = null
 
     /**
      * 提前加载好的平板壳体实体（还没挂上时为"待用"）。
@@ -2951,10 +3200,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /**
      * 最近一次采样到的**眼睛位置**（米，Stage 坐标），天球跟眼用。
      *
-     * 初值取 `playerEyePositionM()`（站立眼高、Stage 原点）：头姿要几百毫秒才到，
-     * 那之前天球也得有个合理的球心，否则开窗瞬间球心在窗上（见 `SkyEyeAnchor`）。
+     * 初值取 `playerEyePositionM()` 的**水平**位置 + 进程内最后一次实测眼高
+     * （`HmdPoseSource.lastValidEyeHeightM`）：头姿要几百毫秒才到，那之前天球也得有个
+     * 合理的球心（见 `SkyEyeAnchor`）。**不要**直接用 1.6 m：玩家半躺时真实眼高只有
+     * 0.97 m（2026-12-08 真机日志），头姿若没到，HUD 会整块跳到站立眼高上去。
      */
-    private var eyePositionM: Vec3 = playerEyePositionM()
+    private var eyePositionM: Vec3 = Vec3(0f, HmdPoseSource.lastValidEyeHeightM, 0f)
 
     /**
      * 上一次读头姿的时间（纳秒）。读取按 [EYE_SAMPLE_INTERVAL_NANOS] 节流。
@@ -3345,6 +3596,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 ?: return "失败：还没拿到容器导航句柄（Stage 组合完成后才有）"
         val failure =
             runCatching {
+                    // 记账：沉浸播放结束后要回**舱内**（默认来源；显式记一次，
+                    // 覆盖上一次可能从地表开窗留下的来源）
+                    MediaStageTransition.noteOriginStage(UNIVERSE_STAGE_ID)
                     navigator.openWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)
                 }
                 .onFailure {
@@ -3365,6 +3619,91 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
+     * `music <动作> [参数]` 的执行体：全部转发给 `MusicBoxSystem`，这里不判状态。
+     *
+     * @param action 动作词（见 `DebugCommand.MusicBox`）
+     * @param argument 该动作的参数，无参数为 `null`
+     * @return 一行给人看的结果；宏开关关闭时明说"未启用"
+     */
+    private fun musicBoxLine(action: String, argument: String?, argument2: String? = null): String {
+        val box = musicBox ?: return "music：功能未启用（MusicBoxFeature.ENABLED = false）"
+        val viewer = currentViewerPose()
+        return when (action) {
+            "summon" -> box.summon(viewer.eyeM, viewer.forward)
+            "dismiss" -> box.dismiss()
+            "demo" -> box.addDemoBodies()
+            "play" -> box.play(argument?.takeIf { it.isNotBlank() })
+            "stop" -> box.stopPlayback()
+            "instrument" -> box.setInstrument(argument?.trim().orEmpty())
+            "visible" -> box.setVisible(argument?.trim().equals("on", ignoreCase = true))
+            "rings" -> box.setOrbitLine(argument?.trim().orEmpty())
+            "orbits" -> box.orbitReadout()
+            "sizes" -> box.sizeReadout()
+            "bodies" -> box.bodiesReadout()
+            "build" -> box.fingerprintByName(argument)?.let { box.buildRecord(it) }
+                ?: "music：找不到天体（${argument ?: "空"}）"
+            "addtrack" -> box.fingerprintByName(argument)?.let { box.addTrackFromPath(it, argument2.orEmpty()) }
+                ?: "music：找不到天体（${argument ?: "空"}）"
+            "deltrack" -> box.fingerprintByName(argument)?.let { box.removeTrack(it, argument2.orEmpty().toIntOrNull() ?: -1) }
+                ?: "music：找不到天体（${argument ?: "空"}）"
+            "delrecord" -> box.fingerprintByName(argument)?.let { box.deleteRecord(it) }
+                ?: "music：找不到天体（${argument ?: "空"}）"
+            "rename" -> box.fingerprintByName(argument)?.let { box.rename(it, argument2.orEmpty()) }
+                ?: "music：找不到天体（${argument ?: "空"}）"
+            "mode" -> box.fingerprintByName(argument)?.let { box.cyclePlaybackMode(it) }
+                ?: "music：找不到天体（${argument ?: "空"}）"
+            "select" -> box.selectByPrefix(argument)
+            "deselect" -> box.deselectByPrefix(argument)
+            "bell" -> box.placeBellOnFocused(
+                bandIndex = argument.orEmpty().toIntOrNull() ?: -1,
+                seekFraction = argument2.orEmpty().toFloatOrNull() ?: 0f,
+            )
+            "grab" -> box.grabBellFocused()
+            "release" -> box.releaseBellFocused()
+            "eye" -> {
+                val target = argument?.trim().orEmpty()
+                if (target.equals("off", ignoreCase = true) || target.isEmpty()) {
+                    box.closeHologram()
+                } else {
+                    box.fingerprintByName(target)?.let { box.openHologram(it) }
+                        ?: "music：找不到天体（$target）"
+                }
+            }
+            "hologram" -> box.hologramReadout()
+            "pose" -> box.poseReadout()
+            // O1 收藏入口的两条取证读法：
+            // `nearby` 看宿主有没有把「附近天体」喂进来（离地 / 上限 / 可收藏）；
+            // `collect` 走**产品同一个方法**（平板「收藏」按钮就是它），只是免去模拟器点不到平板的问题（KB C13）。
+            "nearby" -> box.nearbyReadout()
+            "collect" -> box.collectNearby()
+            // 模拟器点不到平板的「添加音乐」（KB C13：Stage 打开后 input tap 打不到空间窗口）。
+            // 这条后门走产品入口里**不需要 Activity** 的那一半：扫本机音乐 + 打印前几首。
+            // 要权限的那一半只能由平板上的按钮发起（`requestPermissions` 必须有 Activity），
+            // 调试时用 `pm grant com.spacetraveler android.permission.READ_MEDIA_AUDIO` 补。
+            // 2026-12-08 用户报的闪退是「点添加音乐」触发的（旧实现拉系统选文件界面，BUG-0319）。
+            "pick" -> box.localAudioReadout()
+            // 把本机音乐的第一首加进指定天体草稿：走的是**产品路径**（`content://` + `candidateOf`，
+            // 需要读音乐权限）。模拟器点不到平板按钮，靠它验「选了歌真的能封成唱片」。
+            "pickadd" -> {
+                val name = argument?.trim().orEmpty()
+                if (!box.audioPermissionGranted()) {
+                    "music：没有读音乐权限（先 pm grant 或在平板上点「允许读取本机音乐」）"
+                } else {
+                    box.refreshLocalAudio()
+                    val first = box.localAudio().firstOrNull()
+                    val target = box.fingerprintByName(name)
+                    when {
+                        first == null -> "music：本机没有音乐"
+                        target == null -> "music：找不到天体（$name）"
+                        else -> box.addTrackFromUri(target, first.uri)
+                    }
+                }
+            }
+            else -> box.info()
+        }
+    }
+
+    /**
      * `media <动作> [参数]` 的执行体：窗口级动作走导航句柄，播放级动作投给播放页。
      *
      * 分两类是因为**唯一所有者**：窗口的开 / 关 / 最小化 / 恢复归平台导航，
@@ -3380,7 +3719,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         when (action) {
             "browser" -> return BrowserDebugHandle.command("state", null)
             "nav" -> return BrowserDebugHandle.command("nav", argument)
+            "theater" -> return BrowserDebugHandle.command("theater", argument)
             "webplay" -> return BrowserDebugHandle.command("play", argument)
+            // `source`：调试后门（绕过网页直接把 URL 交给播放页）。执行体在浏览器句柄里，
+            // 组合根只做一次转发，避免为一条调试路径多认识一个进程级所有者。
+            "source" -> return BrowserDebugHandle.command("source", argument)
+            // `media click`：扳机注入只在沉浸态有意义（窗口态的播放页没有射线输入源）。
+            // 在这里直接回执，避免动作被投进队列后无人认领。
+            "click" -> return "media click：仅沉浸态可用（窗口态直接点画面 / 唤回小块）"
             // `media back`：与窗口里的「← 返回浏览」同一个入口，用来验返回不丢状态。
             "back" -> return BrowserDebugHandle.command("back", null)
             // `media hub` / `media home`：与点击首页「流媒体播放」标签 / 主页按钮同一条路，
@@ -3390,11 +3736,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             // `media pixels`：把引擎合成结果读成读数。截图抓不到空间层（KB C20），
             // 这是模拟器里唯一能判断"网页到底画出来没有"的证据链。
             "pixels" -> return BrowserDebugHandle.command("pixels", null)
+            // `media probe`：窗口内 3D 面与窗面是否共面（栅格 / 视差重影的根因假设）。
+            // 与界面无关，所以直接路由到探针，不经过播放页。
+            "probe" -> return WindowLayerDepthProbe.command(argument)
         }
         // 播放级动作先投递：`open` 之后下一帧播放页就会 drain 到它们，
         // 顺序与用户敲指令的顺序一致（队列保序）。
         when (action) {
-            "play", "pause", "seek", "volume", "projection", "immersive" -> {
+            "play", "pause", "seek", "volume", "projection", "immersive", "bar" -> {
                 MediaDebugPort.post(action, argument)
                 return "media $action：已投递给播放页" +
                     (argument?.let { "（参数 $it）" } ?: "")
@@ -3409,6 +3758,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             runCatching {
                     when (action) {
                         "open" -> {
+                            MediaStageTransition.noteOriginStage(UNIVERSE_STAGE_ID)
                             navigator.openWindowContainer(
                                 MediaPanelSpec.WINDOW_ID,
                                 MediaPanelSpec.WINDOW_TAG,
@@ -3623,7 +3973,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 两者共用 `requestEgressToSurface` 就够了，触发判定必须分开，否则会出现
      * "还没点确认就被门判穿行带走"。
      */
-    private fun advanceCabinEgress() {
+    private fun advanceCabinEgress(deltaSeconds: Float) {
         val docked = surfaceApproach.isDocked
         if (!docked) {
             egressHatchRig?.setVisible(false)
@@ -3706,8 +4056,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             egressPromptRig
                 ?: EgressPromptRig.create(content, EgressPromptKind.EGRESS, hudTextureExecutor)?.also {
                     egressPromptRig = it
+                    spatialInput.register(it) { point -> it.hoverAt(point) }
                 }
-        prompt?.tick(viewer, shouldShow)
+        // 弹窗的高亮与点击都要能"看着就指"，所以每帧保证眼球注视链路在跑（幂等 + 内部限频）
+        hudEyeRay.start()
+        prompt?.tick(
+            viewer = viewer,
+            shouldShow = shouldShow,
+            // 悬停高亮判与点击同一条射线（手柄 → 眼球注视 → 头顶朝向兜底）：
+            // 否则模拟器上"看着确认按钮"永远没有反馈；真机上只动眼不转头也要跟
+            pointer =
+                controllerRayOf()
+                    ?: hudEyeRay.currentRay()
+                    ?: HudPointer(originM = eye, direction = viewer.forward),
+            deltaSeconds = deltaSeconds,
+        )
         hatch.tick(decision.visible && !egressPromptCancelled)
 
         // 点击：手柄射线优先，模拟器没有手柄时退回注视射线。
@@ -3715,17 +4078,29 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 晚一步这一下就被四面板 HUD 当普通点击用掉（提示还开着却点不动确认）。
         // ★ 只有弹窗真在显示时才抢这一下；否则玩家正常点 HUD 的扳机会被这里吞掉。
         if (!shouldShow || prompt == null) return
-        if (!hudControllerRay.consumeTriggerClick()) return
-        val ray = controllerRayOf() ?: HudPointer(originM = eye, direction = viewer.forward)
-        // 取证用：模拟器只能靠 `hud ray` + `hud click` 走这条路径，
-        // 打一行"这次点击落在哪个按钮"才能区分"没点中面板"和"点击没被认领"。
-        val clickedButton = prompt.hitTest(ray)
-        Log.i(
-            TAG_EDITOR_HOST,
-            "HATCH: 弹窗点击 落点=${clickedButton ?: "面板外"} " +
-                "射线原点=(${ray.originM.x},${ray.originM.y},${ray.originM.z}) " +
-                "方向=(${ray.direction.x},${ray.direction.y},${ray.direction.z})",
-        )
+        // 平台点击（眼追捏合 / 指尖戳 / 鼠标）排在最前：与手柄点击走**同一个出口**，
+        // 只是平台已经给了 3D 落点，不必再算射线
+        var clickedButton = prompt.takePlatformActivation()
+        if (clickedButton != null) {
+            Log.i(TAG_EDITOR_HOST, "HATCH: 平台点击 落点=$clickedButton")
+        } else {
+            if (!hudControllerRay.consumeTriggerClick(claim = "出舱弹窗")) return
+            val ray = controllerRayOf() ?: HudPointer(originM = eye, direction = viewer.forward)
+            // 取证用：模拟器只能靠 `hud ray` + `hud click` 走这条路径，
+            // 打一行"这次点击落在哪个按钮"才能区分"没点中面板"和"点击没被认领"。
+            clickedButton = prompt.hitTest(ray)
+            if (clickedButton == null) {
+                // 弹窗开着但这一下落在两个按钮之外：玩家看到的是"捏了没反应"，
+                // 与"没人认领就过期"不是同一条根因（这是射线指向问题）。
+                gestureStats.onDrop("出舱弹窗面板外")
+            }
+            Log.i(
+                TAG_EDITOR_HOST,
+                "HATCH: 弹窗点击 落点=${clickedButton ?: "面板外"} " +
+                    "射线原点=(${ray.originM.x},${ray.originM.y},${ray.originM.z}) " +
+                    "方向=(${ray.direction.x},${ray.direction.y},${ray.direction.z})",
+            )
+        }
         when (clickedButton) {
             EgressPromptButton.CONFIRM -> {
                 Log.i(TAG_EDITOR_HOST, "HATCH: 弹窗确认 → 请求出舱")
@@ -4400,28 +4775,46 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 只是排在了"所有消费者之前"，于是恢复成"弹窗优先、面板其次"的既定次序。
      */
     private fun flushHandClick() {
+        // 帧首两件事：① 推进点击槽的帧序号（上一帧注入、没人认领的点击在这里作废）；
+        // ② 每 5 s 输出一次手势 / 点击 / 丢弃的计数（只在有活动的窗口输出，避免刷屏）。
+        hudControllerRay.beginFrame()
+        gestureStats.tick()
         if (!pendingHandClick) return
         pendingHandClick = false
-        hudControllerRay.injectClick()
-        Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 捏合点击已注入（帧首，出舱弹窗优先认领）")
+        // 申报 **DIRECT_PINCH**（近场直接捏合），不是 RAY_PINCH：
+        // 这一下是**真实手部关节**判出来的捏合，与"手柄扳机"毫无关系。
+        // 2026-12-09 真机 BUG-0325：申报成 RAY_PINCH 后，产品白名单
+        // （`GAZE_PINCH + DIRECT_PINCH + POKE`）把它当"被关闭的源"整条丢掉，
+        // 表现为"捏合多次无反应"，布置确认 / 弹窗 / 面板点击全都点不动。
+        hudControllerRay.injectClick(ClickKind.DIRECT_PINCH)
+        Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 捏合点击已注入（DIRECT_PINCH · 帧首，出舱弹窗优先认领）")
     }
 
     /**
-     * 采一帧舱内右手手势，返回本帧双手（与形象 / 抓握共用同一次采样）。
+     * 采一帧舱内右手手势，返回本帧双手（与形象 / 抓握 / 望远镜共用同一次采样）。
      *
-     * 只做三件事：懒启动 [cabinHandSource] → 分类右手 → 用 [cabinGestureTracker] 去抖。
-     * 稳定为 [HandGesture.FIST] 时把 [cabinFistHeld] 置真，交给抓握适配层当"握持键"。
+     * 只做三件事：懒启动 [cabinHandSource] → 分类主手 → 用 [CabinFistKeys] 去抖（每侧一个）。
+     * 稳定为 [HandGesture.FIST] 时该侧 `isFist` 置真，交给抓握适配层当"抓握键"。
+     *
+     * **一帧只采一次**：结果缓存到 [cabinHandsFrame]，同一帧的第二个调用者（望远镜 /
+     * 平板）直接拿同一份。重复采样会把剑指滑动、捏合上升沿的边沿判两次，
+     * 一次捏合会变成两次点击。
      *
      * 失败一律降级为空列表：没有手部追踪（模拟器 / 没权限）时不影响任何既有交互。
      */
-    private fun sampleCabinHand(): List<HandFrame> {
-        // 不可用只针对**真实**手部追踪：调试注入（`cabin gesture fist`）仍要走同一条出口，
+    internal fun sampleCabinHand(): List<HandFrame> {
+        cabinHandsFrame?.let { return it }
+        // 调试手（`cabin hand ...`）优先：模拟器没有可动的手部关节，它是唯一能验
+        // "抓住 → 跟手 → 跟手腕转"的输入。只替换输入，后面的分类 / 去抖 / 抓握全走产品路径。
+        val probeFrames = cabinHandProbe.frames()
+        // 不可用只针对**真实**手部追踪：调试注入（`avatar gesture fist` / `cabin hand`）仍要走同一条出口，
         // 否则模拟器上"握拳抓握"这条链路没有任何取证路径。
-        if (cabinHandUnavailable && cabinHandSource?.injectedGestureOrNull() == null) {
-            cabinFistHeld = false
+        if (probeFrames == null && cabinHandUnavailable && cabinHandSource?.injectedGestureOrNull() == null) {
             cabinPinchHeld = false
-            cabinGestureTracker.update(null)
-            return emptyList()
+            cabinFistKeys.reset()
+            cabinSword.reset()
+            gestureStats.onHandSample(emptyList())
+            return emptyList<HandFrame>().also { cabinHandsFrame = it }
         }
         val source =
             cabinHandSource
@@ -4443,31 +4836,65 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                             Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 手部追踪不可用 → 握拳抓握降级（手柄握持仍可用）")
                         }
                     }
-        if (source == null) {
-            cabinFistHeld = false
+        if (source == null && probeFrames == null) {
             cabinPinchHeld = false
-            cabinGestureTracker.update(null)
-            return emptyList()
+            cabinFistKeys.reset()
+            cabinSword.reset()
+            gestureStats.onHandSample(emptyList())
+            return emptyList<HandFrame>().also { cabinHandsFrame = it }
         }
-        val frames = runCatching { source.sample() }
-            .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 采样失败 -> ${it.message}") }
-            .getOrDefault(emptyList())
-        val right = frames.firstOrNull { it.side == HandSide.RIGHT } ?: frames.firstOrNull()
-        val stable = cabinGestureTracker.update(right)
-        cabinFistHeld = stable == HandGesture.FIST
-        if (cabinFistHeld != cabinFistLogged) {
-            cabinFistLogged = cabinFistHeld
-            Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 握拳${if (cabinFistHeld) "开始（抓握）" else "结束"}")
+        val frames =
+            probeFrames
+                ?: source?.let { active ->
+                        runCatching { active.sample() }
+                            .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 采样失败 -> ${it.message}") }
+                            .getOrDefault(emptyList())
+                    }
+                ?: emptyList()
+        val rightFrame = frames.firstOrNull { it.side == HandSide.RIGHT }
+        val leftFrame = frames.firstOrNull { it.side == HandSide.LEFT }
+        // 主手：右优先，只有左手时退回左手（单手势命令不能因为换手就丢掉）
+        val primaryFrame = rightFrame ?: leftFrame
+        val evidence = HandGestureClassifier.classify(primaryFrame)
+        // 每侧各一个去抖器（望远镜是双手设备）：返回值是**主手**的稳定手势，
+        // 剑指 / 捏合这两条单手势命令只认它；抓握则读 `controllerFist`（同一时刻只有一只控制手）。
+        val stable = cabinFistKeys.update(rightFrame = rightFrame, leftFrame = leftFrame)
+        // 手势计数（2026-12-09）：采样结果 / 系统捏合 / 我们判出的捏合 / 稳定手势进入次数。
+        // 先记样本再记手势，这样"这一帧有没有手"与"这一帧判没判出捏合"落在同一批窗口里。
+        gestureStats.onHandSample(frames)
+        gestureStats.onRawGesture(evidence.gesture)
+        gestureStats.onStableGesture(stable)
+        // ---- 剑指竖直滑动（用户 2026-12-07 手势规范 / 2026-12-07 补充需求） ----
+        // 手形用**稳定后**的语义（防抖动），掌心位置用原始几何：下滑 = 显示 HUD、上滑 = 隐藏 HUD。
+        // 下滑的触发位移比上滑低 12.5%（向下更容易触发，用户要求灵敏度高 10–15%）。
+        // 判定器的时间轴由 [cabinSword] 内部的调用方时钟给（判定本身不读墙钟）；
+        // `→ Sword` 的边沿日志与原始比值由它自己打（验收要求 §七）。
+        val swipe = cabinSword.update(evidence, stable)
+        swipe.event?.let { event ->
+            Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 剑指滑动 → ${event.describe()}")
+            when (event) {
+                is SwordSwipeEvent.Down ->
+                    Log.i(TAG_EDITOR_HOST, "CABIN-HAND: ${setHudPanelVisible(visible = true)}")
+                is SwordSwipeEvent.Up ->
+                    Log.i(TAG_EDITOR_HOST, "CABIN-HAND: ${setHudPanelVisible(visible = false)}")
+            }
         }
         // 捏合 = 系统默认"点击"：只记一个"待注入"，由下一帧帧首 [flushHandClick] 真正写进通道。
         // 帧序理由见 [pendingHandClick]：就地注入会被同一帧的四面板 HUD 先吃掉。
+        // 剑指期间不产生点击（"同一次手势只允许一个语义"，手势规范 §五）。
         val pinch = stable == HandGesture.PINCH
         if (pinch && !cabinPinchHeld) {
-            pendingHandClick = true
-            Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 捏合 → 排入一次点击（下一帧帧首注入，系统默认点击手势）")
+            if (cabinSword.suppressesPointer) {
+                // 剑指互斥把这一次捏合压掉了（"同一次手势只允许一个语义"）。
+                // 玩家视角同样是"没反应"，所以必须单独计数，不能和"没判出捏合"混在一起。
+                gestureStats.onSwordSuppressed()
+            } else {
+                pendingHandClick = true
+                Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 捏合 → 排入一次点击（下一帧帧首注入，系统默认点击手势）")
+            }
         }
         cabinPinchHeld = pinch
-        return frames
+        return frames.also { cabinHandsFrame = it }
     }
 
     /**
@@ -4493,6 +4920,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     private fun advanceCockpit(deltaSeconds: Float) {
+        // 舱内手部时钟：剑指判定只吃这个由调用方累加的单调秒（内部不读墙钟 / 帧号）。
+        // 放在 perf 闸之前 —— 闸只停"座舱三件套的建模与判定"，手部采样本身仍在跑。
+        cabinSword.advance(deltaSeconds)
         // 一帧只画一个指向点：本函数所有早退分支（没建件 / 收起）都必须让中间屏算"没指到"，
         // 否则四屏 HUD 的兜底光标会一直给一块看不见的屏让位。
         consolePanelUnderPointer = false
@@ -4519,11 +4949,81 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (!gearDeployed) {
             // 建件晚于收起时（异步 GLB）必须补一次：新装配出来的三件套默认是可见的
             rig.setVisible(false)
+            // 平台侧也要撤掉碰撞体 + 可交互组件：否则收起后仍然能"点到"一块看不见的按钮面。
+            rig.setControlButtonsInteractive(false)
             return
         }
         rig.setVisible(true)
+        // 重新放出「驾驶组件」：收起时撤掉过平台碰撞体，这里必须挂回来。
+        // （`setInteractive` 是幂等的，没收起过时这一行什么都不做。）
+        rig.setControlButtonsInteractive(true)
         val control = flight
-        val lever = control?.throttleLever() ?: 0.5f
+        // 当前档位：速度按钮可用性（跃迁 / 巡航 / 低速）+ 推杆卡位闸。
+        val tier = control?.tier() ?: ThrottleTier.SUBLIGHT
+        // 抓握先推进：即时抓握（杆 / 推杆）要**接管本帧的轴值与杆位**，
+        // 晚一帧会把"手已经在动、杆还不动"读成拖不动（与望远镜握持同一条纪律）。
+        val grab = cockpitGrab ?: CockpitFixtureGrab(rig, appContext).also { cockpitGrab = it }
+        val cabinHand = sampleCabinHand()
+        val nowSeconds = System.nanoTime() * NANOS_TO_SECONDS
+        // 双手各持一件（用户 2026-12-09 第 4 条）：握拳状态按**真实侧别**取，
+        // 不再从"控制手"里挑一只 —— 左手推杆 + 右手摇杆必须能同时成立。
+        // 判定点用 `HandFrame.grabPointM`（掌心 / 指根口径的唯一出口，BUG-0328 / BUG-0335）。
+        val grabFrame =
+            grab.update(
+                pointer = hudControllerRay.currentRay(),
+                hands =
+                    grab.handsOf(cabinHand, hudControllerRay.currentHandPoses()) { side ->
+                        cabinFistKeys.isFist(side)
+                    },
+                nowSeconds = nowSeconds,
+                currentLever = control?.throttleLever() ?: 0.5f,
+                // 握拳但没够到时的一次性读数（1 s 限频）：两只手的掌与腕 + 控制手 + 头。
+                // 这是分辨"控制手选错手"与"关节与 Stage 不同系"的唯一判据（BUG-0328 §10.3）。
+                handReport = {
+                    cabinHand.joinToString(" ") { frame ->
+                        val sideName = if (frame.side == HandSide.LEFT) "左手" else "右手"
+                        "$sideName=掌(${frame.palmM?.describe() ?: "无"}) 腕(${frame.wrist?.positionM?.describe() ?: "无"})"
+                    } +
+                        " 控制手=${cabinFistKeys.controllerSide?.let { if (it == HandSide.LEFT) "左" else "右" } ?: "无"}" +
+                        " 头=${baseViewerPose().eyeM.describe()}"
+                },
+            )
+        // 平台眼追 / 捏合落在倾斜按钮面上的一次点击（渲染线程只记槽，唯一消费点在这里）。
+        rig.takeControlTap()?.let { (panel, button) ->
+            rig.pressControl(panel, button, tier, nowSeconds)?.let { Log.i(TAG_EDITOR_HOST, it) }
+        }
+        // 悬停：手柄射线优先，其次注视。两条都是同一套按钮面几何（与点击判据同源）。
+        val hoverRay = hudControllerRay.currentRay() ?: hudEyeRay.currentRay()
+        rig.setControlHover(hoverRay?.let { rig.controlButtonAt(it.originM, it.direction) }?.second)
+        // 本帧编排：手抓杆位 / 摇杆两轴 → 卡位闸 → 实际杆位 + 震动 + 通道 + 按钮视觉。
+        val deckStep =
+            rig.stepControls(
+                tier = tier,
+                handLever = grabFrame.throttleLever,
+                handStickPitch = grabFrame.stickPitch,
+                handStickYaw = grabFrame.stickYaw,
+                externalLever = control?.throttleLever() ?: 0.5f,
+                nowSeconds = nowSeconds,
+                deltaSeconds = deltaSeconds,
+            )
+        // 摇杆接管的飞行五轴：按当前模式接（斜推 = 组合动作）。松手那帧全部写 0（弹簧回中）。
+        val channels = deckStep.channels
+        if (channels != null) {
+            control?.setAxis(FlightAxis.PITCH, channels.pitch)
+            control?.setAxis(FlightAxis.YAW, channels.yaw)
+            control?.setAxis(FlightAxis.ROLL, channels.roll)
+            control?.setAxis(FlightAxis.STRAFE_HORIZONTAL, channels.strafeRight)
+            control?.setAxis(FlightAxis.STRAFE_VERTICAL, channels.strafeUp)
+        } else if (deckStep.stickZeroed) {
+            control?.setAxis(FlightAxis.PITCH, 0f)
+            control?.setAxis(FlightAxis.YAW, 0f)
+            control?.setAxis(FlightAxis.ROLL, 0f)
+            control?.setAxis(FlightAxis.STRAFE_HORIZONTAL, 0f)
+            control?.setAxis(FlightAxis.STRAFE_VERTICAL, 0f)
+        }
+        // 推杆唯一写入点：手抓杆位 / 按钮命令 / 卡位都收敛成这一步（否则"点速度 0"会瞬移）。
+        control?.setThrottleLever(deckStep.lever)
+        val lever = deckStep.lever
         val pitchInput = control?.axis(FlightAxis.PITCH) ?: 0f
         val yawInput = control?.axis(FlightAxis.YAW) ?: 0f
         val rollInput = control?.axis(FlightAxis.ROLL) ?: 0f
@@ -4541,23 +5041,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         )
         // 中间附着屏：把本帧页面提交给平台面板（点击由平台派发，见 onConsolePanelTap）
         advanceCockpitScreen(rig)
-        val grab = cockpitGrab ?: CockpitFixtureGrab(rig).also { cockpitGrab = it }
-        val cabinHand = sampleCabinHand()
-        val handFrame = cabinHand.firstOrNull { it.side == HandSide.RIGHT } ?: cabinHand.firstOrNull()
-        // 握拳 = 抓握键（用户 2026-12-06 需求 1）。手柄握持仍然有效，两条输入并集。
-        val fist = cabinFistHeld
-        val handPosition = handFrame?.wrist?.positionM ?: hudControllerRay.currentHandPoses()
-            .firstOrNull { it.hand == ControllerHandPose.Hand.RIGHT }?.positionM
-        val nowSeconds = System.nanoTime() * NANOS_TO_SECONDS
-        grab.update(
-            pointer = hudControllerRay.currentRay(),
-            handPositionM = handPosition,
-            // 握持事件在模拟器上从不出现（KB C37）：没有过信号就一律当"没按"，
-            // 免得把"这是模拟器"误读成"一直按着握持"。
-            gripHeld = fist || (hudControllerRay.gripSignalSeen() && (handFrame?.gripAmount ?: 0f) >= 0.5f),
-            nowSeconds = nowSeconds,
-            instantGrab = fist,
-        )
         // 房间遮挡：两级。
         //
         // 1. 逐像素（`RoomMeshOccluder`）：把真实房间网格用遮挡材质重画，床 / 桌子能挡住
@@ -4585,7 +5068,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             occlusion.update(
                 eyeM = currentEyePositionM(),
                 rects = occluders,
-                grabbedId = grab.grabbedId(),
+                grabbedId = grab.grabbedObjectId(),
                 nowSeconds = nowSeconds,
             )
         }
@@ -4723,8 +5206,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private fun ensureCockpit() {
         val content = this.content ?: return
-        val now = System.nanoTime()
-        if (now < cockpitNextRetryNanos) return
+        if (!cockpitRetry.canRetry()) return
         cockpitLoading = true
         val scope =
             cockpitScope
@@ -4767,12 +5249,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 )
             cockpitLoading = false
             if (rig == null) {
-                cockpitNextRetryNanos = System.nanoTime() + COCKPIT_RETRY_NANOS
+                cockpitRetry.postFailure()
                 Log.w(TAG_EDITOR_HOST, "COCKPIT: 装配失败（3 s 后重试）")
                 return@launch
             }
             cockpitRig = rig
-            cockpitNextRetryNanos = 0L
+            // 倾斜按钮面注册进平台点击路由（眼追 / 捏合）。命中几何每帧由 rig 用底座位姿重算，
+            // 这里只注册一次；收起时 rig 会撤掉碰撞体与可交互组件。
+            for (surface in rig.controlSurfaces()) {
+                spatialInput.register(surface)
+            }
+            cockpitRetry.reset()
         }
     }
 
@@ -4780,6 +5267,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // perf 模块闸（`perf module telescope off`）：不装配 / 不推进装配
         if (!PerfModuleSwitches.enabled(PerfModule.TELESCOPE)) return
         if (telescopeInstallation != null || telescopeLoading) return
+        // 失败节流：同一份房间数据里"每面墙都放不下"是常量结论，重解得再快答案也一样
+        if (!telescopeRetry.canRetry()) return
         val content = this.content ?: return
         val surfaces = roomSurfaces ?: return
         val space = this.space ?: return
@@ -4827,9 +5316,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
             telescopeLoading = false
             if (rig == null) {
-                Log.w(TAG_EDITOR_HOST, "TELESCOPE: 没有可放下的墙（每面都放不下球冠窗）→ 下一帧重试")
+                // 失败原因留给 hud-4 的页脚：玩家点「天文望远镜」时能看到为什么装不上
+                // （用户 2026-12-08 口径：保持"放不下"，但要说清原因 + 给下一步）。
+                val blockedReason =
+                    telescopeBlockedReason(
+                        candidates.map { it.frame.halfWidthM * 2f },
+                    )
+                telescopeRetry.postFailure(blockedReason)
+                Log.w(
+                    TAG_EDITOR_HOST,
+                    "TELESCOPE: 没有可放下的墙（每面都放不下球冠窗，墙 ${candidates.size} 面）" +
+                        "→ ${TELESCOPE_RETRY_NANOS / 1_000_000_000} s 后再试 · $blockedReason",
+                )
                 return@launch
             }
+            telescopeRetry.reset()
             Log.i(TAG_EDITOR_HOST, "TELESCOPE: 安装墙=${chosen?.name ?: "?"}（已避开该墙真实舷窗）")
             telescopeInstallation = rig
             // 安装是异步的（约 1 s），期间玩家可能已经点了「收起」：
@@ -4895,6 +5396,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 显隐规则（挂点、准星、锁定状态），不跳过它们就会看到"收起了但支架屏还在写"，
         // 而且隐藏期间锁定 / 点击仍会被消费 —— 对着一面看不见的屏扣扳机能锁星。
         if (HudInventoryItem.TELESCOPE !in hudDeployedItems) return
+        // 支架正在 3 s 确认 / 被搬动：整机正在跟手，指向与像面按旧位姿算会一边抖一边花钱。
+        // 这一帧整段跳过（光标保持"没画"），松手提交后下一帧照常恢复。
+        if (telescopeGrab.isBusy()) return
         val atEyepiece = isAtTelescopeEyepiece(rig)
         // 两条产品路径共用一个扳机点击，**先到先得**，且都不让 HUD 再去消费同一次点击：
         // ① 凑到目镜前扣扳机 = 锁定准星下的目标（光学观察）；
@@ -4903,7 +5407,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 判据用上一帧的命中（射线在点击这一帧是静止的，差一帧不影响）。
         val reticleAimed = rig.lastPanelHit?.zone == TelescopePanelZone.RETICLE
         if (atEyepiece || reticleAimed) {
-            if (hudControllerRay.consumeTriggerClick()) {
+            if (hudControllerRay.consumeTriggerClick(claim = "望远镜")) {
                 // **射线打在准星上时永远走准星点击**：支架屏就在目镜旁边 0.25–0.35 m，
                 // 玩家走到屏前点准星时眼距必然也进了目镜接管半径。先判 `atEyepiece` 会把
                 // 这次点击拿去跑"目镜光学锁定"（不摆镜筒、锥内没目标就什么都不做），
@@ -4915,8 +5419,31 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 }
             }
         }
-        // 双手都要：左手 / 右手都能握镜筒，握屏则按"离屏幕更近"仲裁（见 TelescopeAssemblyRig）
-        val hands =
+        // 双手都要：左手 / 右手都能握镜筒，握屏则按"离屏幕更近"仲裁（见 TelescopeAssemblyRig）。
+        // **握拳 = 抓握键**（用户 2026-12-07 抓握规范 / R5.2 统一口径）：判据按**来源**取
+        // （见 `GripKeySemantics`）—— 手部追踪 / 调试注入只认该侧去过抖的握拳，
+        // 手柄才读握持键强度；`HandFrame.gripAmount` 在手部追踪里是捏合强度，不能当握拳用。
+        val trackedHands =
+            sampleCabinHand().mapNotNull { frame ->
+                val wrist = frame.wrist ?: return@mapNotNull null
+                // 判定点 = **真实掌心**（手柄来源退回握持点，见 `HandFrame.grabPointM`）。
+                // 腕在掌心后方 4–6 cm：握镜筒 / 握屏时用腕解算会让"手贴住"的那一帧差一截（BUG-0328 根因 A）。
+                val handPointM = frame.grabPointM ?: return@mapNotNull null
+                TelescopeHandPose(
+                    positionM = handPointM.toDoubleVec3(),
+                    // 腕姿本身就是"局部 → 世界"、局部 −Z 为前向（与 `handRotationFrom` 同一约定）；
+                    // 掌心与腕共用同一朝向，所以旋转仍取腕关节
+                    rotation = TelescopeScreenRig.handRotationOf(wrist.rotation),
+                    hand = if (frame.side == HandSide.LEFT) TelescopeHand.LEFT else TelescopeHand.RIGHT,
+                    gripHeld =
+                        GripKeySemantics.gripHeldOf(
+                            source = frame.source,
+                            fistStable = cabinFistKeys.isFist(frame.side),
+                            gripAmount = frame.gripAmount,
+                        ),
+                )
+            }
+        val controllerHands =
             hudControllerRay.currentHandPoses().map { hand ->
                 TelescopeHandPose(
                     positionM =
@@ -4936,6 +5463,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     gripHeld = hand.gripHeld && hudControllerRay.gripSignalSeen(),
                 )
             }
+        // 同一侧只留一条：**握拳的手部追踪优先**，手柄位姿只补"那只手没在握拳"的侧
+        // （手部追踪常态给两只手、`gripHeld=false`，全都并进来会把手柄挤掉，
+        //  而手柄在没有手部数据时是唯一可用来源 —— 模拟器只有手柄，KB C37）。
+        val hands =
+            GripKeySemantics.fistsBeforeControllers(
+                fistsBySide =
+                    trackedHands.filter { it.gripHeld }.associateBy {
+                        if (it.hand == TelescopeHand.LEFT) HandSide.LEFT else HandSide.RIGHT
+                    },
+                controllersBySide =
+                    controllerHands.associateBy {
+                        if (it.hand == TelescopeHand.LEFT) HandSide.LEFT else HandSide.RIGHT
+                    },
+            )
         // 模拟器手柄位姿是死的（KB C37）：`hud ray` 注入的方向也喂给望远镜支架屏，
         // 否则"手柄指到屏上 → 落点光标 / 拉刻度"这条链路在模拟器上一行都验不到。
         val ray = telescopePanelRay()
@@ -4957,6 +5498,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 eyePositionStage = DoubleVec3(eye.x.toDouble(), eye.y.toDouble(), eye.z.toDouble()),
                 stars = catalog?.stars ?: emptyList(),
                 bodies = arrivedBodies,
+                // 冻结判定的停留计时用单调时钟（`TelescopeVisibilityGate` 的 0.3 s 迟滞）
+                nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
             ),
         )
         // 单向联动（只读驾驶会话）：导航在别处改锁 / 解锁时，准星回黄。
@@ -5430,13 +5973,24 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 }
             }
         val pose = restored ?: tabletPoseNearViewer(head.positionM, head.forward)
+        // 旧记录只有朝向；新记录带完整姿态（用户 2026-12-08 起平板可跟手腕转，滚转也要留住）
+        val restoredRotation =
+            if (restored == null) {
+                null
+            } else {
+                CabinLayoutStore.loadTablet(appContext)?.rotation
+            }
         // 召唤走 0.32 s 的滑入：从实体当前位置滑到目标位，而不是瞬移。
         // 只有位置动，朝向直接写目标（玩家不会在 0.3 s 内读朝向变化）。
         startTabletSlide(pose.positionM.toVector3(), pose.facing)
         runCatching {
                 backplate.components[TransformComponent::class.java]?.apply {
-                    // 背板局部 +Z 是正面；`quatFromTo` 把它转到"平板 → 玩家"的方向
-                    setQuaternion(quatFromTo(Vector3.FORWARD, pose.facing.toVector3()))
+                    // 背板局部 +Z 是正面；`quatFromTo` 把它转到"平板 → 玩家"的方向。
+                    // 有完整姿态时直接用（滚转是玩家抓握时自己拧的，重建会把它抹掉）。
+                    setQuaternion(
+                        restoredRotation?.toSdkQuat()
+                            ?: quatFromTo(Vector3.FORWARD, pose.facing.toVector3()),
+                    )
                 }
             }
             .onFailure { Log.w(TAG_EDITOR_HOST, "TABLET-TERMINAL: 摆放失败 -> ${it.message}") }
@@ -5445,7 +5999,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 记下这次的位置：下次启动沿用它（需求 5a）
                 CabinLayoutStore.saveTablet(
                     appContext,
-                    CabinLayoutStore.DevicePose(positionM = pose.positionM, facing = pose.facing),
+                    CabinLayoutStore.DevicePose(
+                        positionM = pose.positionM,
+                        facing = pose.facing,
+                        rotation = restoredRotation,
+                    ),
                 )
                 Log.i(
                     TAG_EDITOR_HOST,
@@ -5524,6 +6082,228 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
     }
 
+    /**
+     * 舷窗抓握的每帧推进（用户 2026-12-07：玻璃即时沿墙滑 / 外边框自锁定取放）。
+     *
+     * ## 手部数据与平板同一份
+     *
+     * `sampleCabinHand()` 是**一帧一次**的缓存（剑指 / 捏合都是边沿判定，采两次会把同一次
+     * 手势判两遍），所以这里只能复用，不能自己再采一次。抓握点用**掌心**：与平板同理，
+     * 腕关节在掌心后方几厘米，贴着窗框时用腕点会让判据永远差一点（BUG-0304）。
+     *
+     * ## 为什么排在 `advanceTabletGrab` 之后
+     *
+     * 两者都会写"被抓住物体"的变换，但它们抓的是不同物体；排在同一帧同一段里，
+     * 手部缓存与握拳状态才完全一致（玩家一帧里不可能同时抓平板与舷窗）。
+     */
+    private fun advancePortholeGrab() {
+        val hands = sampleCabinHand()
+        val hand = cabinFistKeys.grabHand(hands)
+        // 判定点（不是腕）：与平板 / 家具 / 支架走同一个 `HandFrame.grabPointM`
+        // （手部追踪 = 真实掌心；手柄 = 握持点，见属性注释）
+        val handPointM = hand?.grabPointM
+        val step =
+            cabinPortholeGrab.update(
+                handM = handPointM,
+                handQuat = hand?.wrist?.rotation,
+                fistHeld = cabinFistKeys.grabKey,
+                nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+            )
+        if (step.justGrabbed) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "PORTHOLE-GRAB: 抓住 #${step.grabbedPortholeId ?: "—"} " +
+                    "部位=${step.grabbedPartId ?: "—"} 掌心=${handPointM?.describe() ?: "无"}",
+            )
+        }
+        if (step.justReleased) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "PORTHOLE-GRAB: 松手（${cabinPortholeGrab.statusLine()}）",
+            )
+        }
+    }
+
+    /**
+     * 望远镜支架抓握的每帧推进（用户 2026-12-07 R5.3）。
+     *
+     * ## 为什么排在 `advanceTelescopeView` 之前
+     *
+     * 两者消费**同一只手与同一个握拳**：支架是 3 s 自锁定，镜筒 / 支架屏是即时。
+     * 先让支架看见这一帧，接着由 [advanceTelescopeView] 判"支架正在确认 / 拖动"并跳过
+     * 自身的手部输入，同一帧就不会既给支架充能、又把握拳读成握筒。手部缓存与
+     * 舷窗 / 平板共用 `sampleCabinHand()`（一帧只采一次，见那里的注释）。
+     *
+     * ## 收起态不抓
+     *
+     * 「天文望远镜」收起时整机网格已隐藏，还能长按 3 s 把它搬走是比不能抓更难解释的形态；
+     * 收起发生在拖动中途则直接**写回原位**（玩家没松手，不该借机落墙）。
+     */
+    private fun advanceTelescopeGrab() {
+        if (HudInventoryItem.TELESCOPE !in hudDeployedItems) {
+            telescopeGrab.cancel()
+            return
+        }
+        val hands = sampleCabinHand()
+        val hand = cabinFistKeys.grabHand(hands)
+        // 判定点（不是腕）：与平板 / 家具走同一个 `HandFrame.grabPointM`
+        // （手部追踪 = 真实掌心；手柄 = 握持点，见属性注释）
+        val handPointM = hand?.grabPointM
+        val step =
+            telescopeGrab.update(
+                handM = handPointM,
+                fistHeld = cabinFistKeys.grabKey,
+                nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+            )
+        if (step.justGrabbed) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "TELESCOPE-GRAB: 抓住支架 掌心=${handPointM?.describe() ?: "无"}",
+            )
+        }
+        if (step.justReleased) {
+            Log.i(
+                TAG_EDITOR_HOST,
+                "TELESCOPE-GRAB: 松手 落墙=${step.relocation?.surface?.kind?.name ?: "未落墙"} " +
+                    "（${telescopeGrab.statusLine()}）",
+            )
+        }
+    }
+
+    /**
+     * 整件搬动的家具：三维星图白桌 / 传送门门框（用户 2026-12-07 R5.6）。
+     *
+     * ## 为什么排在望远镜之后
+     *
+     * 这一帧的手部数据由 [sampleCabinHand] 缓存（一帧只采一次），先服务的即时抓握
+     * （平板 / 舷窗玻璃 / 望远镜镜筒）会把同一只手的握拳用掉；家具的自锁定排在后面，
+     * 语义是"确认 3 s 之后才起搬"，不抢当帧。
+     *
+     * ## 宿主只做三件事
+     *
+     * 送手位姿与握拳、交给 [CabinFurnitureGrab]、落位写盘（回调在 [starMapTableGrab] 里）。
+     * 判据、计时、拖动、提交都在抓握类里，日志也由它打（单一出处，避免两处各打一份
+     * 时长不同的读数）。
+     */
+    private fun advanceFurnitureGrab() {
+        val hands = sampleCabinHand()
+        val hand = cabinFistKeys.grabHand(hands)
+        val wrist = hand?.wrist
+        furnitureGrab.update(
+            // 位置取**抓握判定点**（手部追踪 = 真实掌心；手柄 = 握持点，见 `HandFrame.grabPointM`）。
+            // 原实现优先取腕，腕在掌心后方 4–6 cm，家具抓握半径只有 0.055 m + 部件半径，
+            // 这一 4–6 cm 足以判不进去（BUG-0305 / BUG-0328）。
+            // 旋转仍取腕：家具偏航需要的是整只手绕竖直轴的转角。
+            handM = hand?.grabPointM,
+            handQuat = wrist?.rotation,
+            fistHeld = cabinFistKeys.grabKey,
+            nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+        )
+    }
+
+    /**
+     * 平板本体的**即时抓握**（用户 2026-12-07 抓握规范：平板电脑本体全部是即时抓握部位）。
+     *
+     * ## 帧序
+     *
+     * 排在 [advanceTabletSlide] 之后：抓住那一帧要能把滑入 / 滑出动画停掉
+     * （动画每帧都在写同一个 `TransformComponent`，不停就会和手抢位置）。
+     * 手部数据复用本帧 [sampleCabinHand] 的缓存（一帧只采一次，见那里的注释）。
+     *
+     * ## 位置 + 姿态
+     *
+     * 用户 2026-12-08 补充：抓住之后不只平移，还要**跟手腕转**（1° 步进，
+     * 见 `interaction/GrabRotation`）。滚转会让文字暂时歪一点，这是玩家抓握时的
+     * 主动姿态；松手即把完整姿态写进存档，下次召唤沿用。
+     *
+     * ## 收起态自然不抓
+     *
+     * 收起 = 背板搬到 `y = −30 m`（`TABLET_PARKED_POSITION_M`），手永远够不到，
+     * 所以不需要额外读 `tabletParked`。
+     */
+    private fun advanceTabletGrab() {
+        val backplate = tabletBackplate ?: return
+        val transform =
+            runCatching { backplate.components[TransformComponent::class.java] }.getOrNull() ?: return
+        val position = runCatching { transform.position }.getOrNull()?.toVec3() ?: return
+        val rotation = runCatching { transform.quaternion }.getOrNull()
+        // 背板局部 +Z 是正面（与 `attachSettingsTablet` 的摆法一致），正面朝向玩家
+        val facing =
+            if (rotation == null) {
+                Vec3.ZERO
+            } else {
+                rotateVector(rotation, Vector3(0f, 0f, 1f)).toVec3().normalized()
+            }
+        // 完整姿态交给抓握层：只给 facing 会丢掉绕朝向轴的滚转（玩家拧手腕时平板会先跳正）
+        val currentRotation =
+            rotation?.let { FlightQuat(it.x, it.y, it.z, it.w).normalized() }
+        val hands = sampleCabinHand()
+        val hand = cabinFistKeys.grabHand(hands)
+        // 抓握用**真实掌心**而不是腕关节（BUG-0304 / BUG-0305）：腕在掌心后方 4–6 cm，
+        // 压在 12 mm 厚的板上时腕到板面已经有 6–7 cm，手半径判不进去。取法统一走
+        // `HandFrame.grabPointM`（手部追踪 = PALM → 五掌骨平均，与手势分类器**同一份实现**；
+        // 手柄 = 握持点）。两处口径不同时会出现"分类器判出握拳、抓握拿到的却是腕"。
+        val handPointM = hand?.grabPointM
+        val wasHolding = tabletGrab.isHolding
+        val step =
+            tabletGrab.update(
+                plate = TabletGrab.Pose(positionM = position, facing = facing, rotation = currentRotation),
+                handM = handPointM,
+                handQuat = hand?.wrist?.rotation,
+                fistHeld = cabinFistKeys.grabKey,
+            )
+        tabletGrab.takeDiagnostic(System.nanoTime() * NANOS_TO_SECONDS)?.let {
+            // 读数自带 `TABLET-GRAB:` 前缀（GrabProbe 拼的），不要在这里再加一次
+            Log.i(TAG_EDITOR_HOST, it)
+        }
+        if (step.started) {
+            // 抓住那一帧停掉动画：否则动画的下一帧会把平板写回滑动轨迹
+            tabletSlideFromM = null
+            tabletSlideToM = null
+            tabletSlideElapsedSeconds = 0f
+            Log.i(
+                TAG_EDITOR_HOST,
+                "TABLET-GRAB: 抓住平板（即时抓握） 掌心=${handPointM?.describe() ?: "无"}",
+            )
+        }
+        if (wasHolding && !step.holding) {
+            // 松手即落位：写进 `CabinLayoutStore`，下次启动仍在这个位置与朝向
+            // （与召唤时同一条存档）
+            if (facing.lengthSquared() >= MIN_FACING_LENGTH_SQUARED) {
+                runCatching {
+                        CabinLayoutStore.saveTablet(
+                            appContext,
+                            CabinLayoutStore.DevicePose(
+                                positionM = position,
+                                facing = facing,
+                                rotation = currentRotation,
+                            ),
+                        )
+                    }
+                    .onFailure { Log.w(TAG_EDITOR_HOST, "TABLET-GRAB: 存档失败 -> ${it.message}") }
+            }
+            Log.i(
+                TAG_EDITOR_HOST,
+                "TABLET-GRAB: 松开平板，停在 ${formatStagePoint(position.toVector3())}" +
+                    " 姿态=${currentRotation?.let { "已记录" } ?: "只有朝向"}",
+            )
+        }
+        val target = step.positionM ?: return
+        runCatching { transform.setPosition(target.toVector3()) }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "TABLET-GRAB: 写位置失败 -> ${it.message}") }
+        // 姿态只在抓握层给出新值那一帧写：不抓 / 没有手腕数据时保持原朝向
+        step.rotation?.let { targetRotation ->
+            runCatching { transform.setQuaternion(targetRotation.toSdkQuat()) }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "TABLET-GRAB: 写姿态失败 -> ${it.message}") }
+        }
+    }
+
+    /**
+     * 朝向向量的最小平方长度：低于它就当成"读不到朝向"（退化矩阵 / 没变换），
+     * 此时不写存档 —— 免得把 `(0,0,0)` 存成"平板永远朝原点"。
+     */
+    private val MIN_FACING_LENGTH_SQUARED: Float = 1e-6f
+
     /** 两点的线性插值（Vector3 没有 lerp 扩展时用这个）。 */
     private fun lerpVector3(from: Vector3, to: Vector3, t: Float): Vector3 =
         Vector3(
@@ -5574,9 +6354,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * ## 节流与兜底
      *
      * - 按 [EYE_SAMPLE_INTERVAL_NANOS]（10 Hz）读一次头姿，其余帧直接返回上次的值；
+     *   （2026-11-03 起实际是每帧读，见实现里的注释）
      * - 头姿还没到（首帧之前）、平台给零值占位、或 provider 启动失败时，
-     *   保持上一次的**有效**眼位（初值 = `playerEyePositionM()`），
-     *   绝不把头显的 `(0,0,0)` 当眼睛 —— 那会把球心搬到地板上。
+     *   保持上一次的**有效**眼位（初值 = 进程内最后一次实测眼高
+     *   [HmdPoseSource.lastValidEyeHeightM]，见 BUG-0311），
+     *   绝不把头显的 `(0,0,0)` 当眼睛 —— 那会把球心搬到地板上；
+     * - 连续 2 s 只读到零值时会让追踪会话**自我重启**（[HmdPoseSource.healIfStuck]）。
      *
      * ## 为什么读 10 Hz 就够
      *
@@ -5589,7 +6372,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     fun currentEyePositionM(): Vec3 {
         // 2026-11-03：每帧读眼位（去掉 10 Hz 节流），配合 SkyEyeAnchor 跟死消卡顿
         lastEyeSampleNanos = System.nanoTime()
-        val head = ensureHeadPose().current() ?: return eyePositionM
+        val source = ensureHeadPose()
+        // 2026-12-08：会话"活着但一直给零值"时自我重启（真机 04:23:01 实测过这种形态）。
+        // 放在这里是因为它是每帧都跑的唯一读眼位入口；重启失败也不会伪造位置。
+        source.healIfStuck(lastEyeSampleNanos)
+        val head = source.current() ?: return eyePositionM
         if (headPose?.lastReadUsedFallbackPosition == true) return eyePositionM
         if (head.positionM != eyePositionM) {
             eyePositionM = head.positionM
@@ -5612,8 +6399,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * @param content 场景内容容器
      * @param panelEntity `attachments.entity(SETTINGS_TABLET_KEY)`；可能为 null
-     */
-    fun bindContent(content: SpatialViewContent, panelEntity: Entity?) {
+     */    fun bindContent(content: SpatialViewContent, panelEntity: Entity?) {
         // 场景容器可能被换掉（Stage 重建）：旧容器上的模型必须**先摘再关**，
         // 否则新容器里会留着一个指向已死资源的实体（BUG-0091 的形态）
         if (this.content !== content) {
@@ -5625,6 +6411,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             galaxyDepartureRig = null
         }
         this.content = content
+        // 天体音乐盒：容器就绪才能挂实体（宏开关关闭时 `musicBox` 为 null）
+        musicBox?.bindContent(content)
+        // 飞行音频：背景音乐的音源实体同样要挂进容器
+        flightSound?.bindContent(content)
         this.panelEntity = panelEntity
         if (panelEntity == null) {
             Log.w(TAG_EDITOR_HOST, "EDITOR-HOST: 面板实体未就绪，等下一次同步再挂背板")
@@ -5811,6 +6601,30 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
+     * 无墙态自愈：停在 [RoomScanPhase.NO_WALL] 时按退避自动重扫一次。
+     *
+     * 策略与状态全在 [RoomScanSelfHeal]（纯类 + 假时钟可测），这里只做三件事：
+     * 跳过演示房间、问一次"该扫了吗"、该扫就调 [retryRoomScan]。
+     *
+     * 为什么必须在 `UniverseStage` 的帧循环里、而不是 `advanceFlight()` 里：
+     * 无墙时 `flight == null`，`advanceFlight` 整段不跑，而"无墙 → 没有飞行会话"
+     * 正是要自愈的那个状态（BUG-0313：HUD / 手部 / 平板抓握全部停摆）。
+     *
+     * @param nowNanos 当前时刻（纳秒）；默认取 [System.nanoTime]
+     */
+    fun tickRoomScanSelfHeal(nowNanos: Long = System.nanoTime()) {
+        // 演示房间是玩家明确选的临时平台：不要去覆盖它。
+        if (usingDemoRoom) return
+        if (!roomScanSelfHeal.tick(roomScanStatus.phase, nowNanos)) return
+        Log.i(
+            TAG_EDITOR_HOST,
+            "ROOM-SCAN: 无墙态自愈 → 自动重扫（第 ${roomScanSelfHeal.attemptsUsed()} 次，" +
+                "理由=${roomScanStatus.detail.ifEmpty { "无" }}）",
+        )
+        retryRoomScan()
+    }
+
+    /**
      * 玩家点了「使用演示房间」（平板失败态 / `room demo`）。
      *
      * 演示房间是**临时平台**：不读存档、不写存档（见 [usingDemoRoom]），
@@ -5838,6 +6652,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 先置 true 再动注册表：注册表变更会触发"待落盘"标记，
         // 而落盘闸门正是看这个字段（见 `writePortholes`）。
         usingDemoRoom = true
+        // 玩家明确选了演示房间：无墙态自愈的退避与次数一并清零，不要留到退出演示房间之后。
+        roomScanSelfHeal.reset()
         scan = demo
         roomScanStatus = RoomScanStatus.of(demo)
         scanToken += 1
@@ -6889,7 +7705,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             is DebugCommand.SetHudOrientationAuto -> setHudOrientationAuto(command.auto)
             is DebugCommand.SetHudAzimuth -> setHudAzimuth(command.degrees)
             is DebugCommand.SetHudElevation -> setHudElevation(command.degrees)
-            is DebugCommand.SetHudPointerSource -> setHudPointerSource(command.source)
+            is DebugCommand.SetHoverRaySource -> setHoverRaySource(command.source)
             is DebugCommand.SetHudRay ->
                 setHudRay(command.azimuthDegrees, command.elevationDegrees)
             is DebugCommand.CabinWalk -> {
@@ -6902,8 +7718,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
             DebugCommand.HudToggle -> toggleHudPanel()
             DebugCommand.HudClick -> {
-                hudControllerRay.injectClick()
-                "HUD: 已注入一次扳机点击（调试 · 下一帧由产品消费路径认领）"
+                // 调试注入申报 GAZE_PINCH：产品白名单只放行平台那三种源
+                // （见 `InputSourceSwitch` 注释「调试注入用 ClickKind.GAZE_PINCH 就够」），
+                // 注入成 RAY_PINCH 会被白名单当"被关闭的源"丢掉（BUG-0325）。
+                hudControllerRay.injectClick(ClickKind.GAZE_PINCH)
+                "HUD: 已注入一次点击（调试 · GAZE_PINCH · 下一帧由产品消费路径认领）"
             }
             DebugCommand.ReleaseHudGrab -> releaseHudGrab()
             DebugCommand.HudStatus -> "HUD · ${hudStatusLine()}"
@@ -6938,10 +7757,46 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             // 手势注入在舱内**允许**：握拳抓握是舱内交互，模拟器没有真实手部输入，
             // 没有这条入口就只剩 `cockpit grab` 一条绕过手势的调试后门。
             is DebugCommand.SetAvatarGestureInject -> debugInjectCabinGesture(command.gesture)
+            // 舱内合成手：给模拟器一条"能给出姿态"的手，用来验抓握跟随旋转（KB C37：模拟器手静止）。
+            // 注入进来的仍走 `sampleCabinHand()` 同一条路，分类器 / 去抖 / 抓握状态机都是真的。
+            is DebugCommand.SetCabinHandProbe ->
+                cabinHandProbe.set(
+                    CabinHandProbe.Pose(
+                        palmM = Vec3(command.xM, command.yM, command.zM),
+                        yawDegrees = command.yawDegrees,
+                        pitchDegrees = command.pitchDegrees,
+                        rollDegrees = command.rollDegrees,
+                        fist = command.fist,
+                        pinch = command.pinch,
+                    )
+                )
+            DebugCommand.ClearCabinHandProbe -> {
+                cabinHandProbe.clear()
+                // 同时断开抓握：手一收，本帧就要回到"真实手"（模拟器里是一份**静态占位位姿**，
+                // 位置与注入手无关）。不断开的话，下一帧 `moveWhole` 会用那只占位手把整件
+                // 搬到它的掌心 —— 2026-12-08 实测仪表台被拽到 (-0.54, 1.49, -0.36) 并写进存档
+                // （BUG-0315）。这里保持"离开调试手 = 松手"，摆好的位姿不会被换个手源改写。
+                cockpitGrab?.releaseForHandSourceChange()
+                "CABIN-HAND: 调试手已关闭（回到真实手部；抓握已松手）"
+            }
             DebugCommand.AvatarGestureStatus ->
                 "CABIN-HAND: 注入=${cabinHandSource?.injectedGestureOrNull()?.name ?: "无"}" +
-                    " 握拳=${if (cabinFistHeld) "是" else "否"}" +
-                    " 不可用=${cabinHandUnavailable}"
+                    " 右拳=${if (cabinFistKeys.rightFist) "是" else "否"}" +
+                    " 左拳=${if (cabinFistKeys.leftFist) "是" else "否"}" +
+                    " 控制手=${cabinFistKeys.controllerSide?.name ?: "无"}" +
+                    " 不可用=${cabinHandUnavailable} · ${gestureStats.summaryLine()}"
+            DebugCommand.ResetAvatarGestureStats -> {
+                gestureStats.reset()
+                "CABIN-GESTURE: 手势计数已清零 · ${gestureStats.summaryLine()}"
+            }
+            DebugCommand.GrabArbitrationStatus -> grabArbitration.statusLine()
+            DebugCommand.ResetGrabArbitration -> {
+                grabArbitration.reset()
+                "GRAB-ARB: 影子计数已清零（只测量，不改抓握行为）"
+            }
+            DebugCommand.GrabVolumeStatus -> grabVolume.statusLine()
+            is DebugCommand.SetGrabVolumeOverlay ->
+                grabVolume.setEnabled(command.enabled, content)
             is DebugCommand.AvatarAim,
             is DebugCommand.AvatarStick,
             is DebugCommand.AvatarTravel,
@@ -6988,6 +7843,26 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
             is DebugCommand.OpenTabletApp -> openTabletApp(command.app)
             is DebugCommand.MediaControl -> mediaControlLine(command.action, command.argument)
+            is DebugCommand.MusicBox -> musicBoxLine(command.action, command.argument, command.argument2)
+            // 地表飞船空间音效（联机兜底）：舱内的起降声走全局音效（`SoundDirector` 自动触发），
+            // 空间音频那条通道只在地表 Stage —— 明确拒绝，避免"发了指令没反应"被当成通道坏了。
+            is DebugCommand.SoundShip ->
+                "sound ship：舱内的起降声走全局音效（自动触发）；空间音频那条通道只在地表 Stage"
+            // 中央天体背景音乐：读 / 补请求。调试直达会绕过预加载，没有这条口子就分不清
+            // "没生成 / 生成中 / 已就绪没起播 / 正在播"（2026-12-09 模拟器实测需要）。
+            is DebugCommand.SoundStar ->
+                flightSound?.starMusicLine(
+                    currentSystemId = flight?.location?.systemId,
+                    requestedSystemId = command.systemId,
+                ) ?: "sound star：飞行音频未初始化（本进程没有 FlightSoundHost）"
+            // 空间落点探针：模拟器不给平台 3D 落点（KB C15），这是验
+            // "落点 → 面 → 按钮 → 动作"唯一能在模拟器里走通的口子。
+            is DebugCommand.SpatialProbe -> spatialInputHub.debugProbe(
+                command.action,
+                command.xM,
+                command.yM,
+                command.zM,
+            )
             is DebugCommand.ShowTabletPage -> showTabletPage(command.page)
             DebugCommand.TabletBack -> pressTabletBack()
             DebugCommand.TabletStop -> pressTabletStop()
@@ -7163,6 +8038,16 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 PerfReport.describeSections(SectionMeter.snapshot(), command.limit)
             DebugCommand.PerfModulesList -> PerfModuleSwitches.describe()
             is DebugCommand.SetPerfModule -> setPerfModuleLine(command.key, command.enabled)
+            is DebugCommand.SetAdaptiveScheduling -> {
+                adaptiveFrame.setEnabled(command.enabled)
+                "自适应调度：${if (command.enabled) "开" else "关（全速，不做任何自动降级）"}"
+            }
+            DebugCommand.AdaptiveSchedulingStatus -> adaptiveFrame.describe()
+            DebugCommand.ResetAdaptiveScheduling -> {
+                // 只清压力统计，不动开关：A/B 两臂都要从"同一个起点、同一个开关"开始比
+                adaptiveFrame.resetPressure()
+                "自适应调度：压力统计已清空（换机位 / A/B 换臂前先跑这一条）"
+            }
             DebugCommand.PerfStageOrder ->
                 PerfReport.describeOrder(
                     stageOrder = FrameStage.entries.map { it.tracingId },
@@ -7317,6 +8202,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             TabletAppTarget.FLIGHT -> shell.openFlight()
             TabletAppTarget.PORTHOLE -> shell.openPorthole()
             TabletAppTarget.NAVIGATION -> shell.openNavigation()
+            TabletAppTarget.MUSICBOX -> shell.openMusicBox()
             TabletAppTarget.SETTINGS -> shell.openSettings()
             TabletAppTarget.HELP -> shell.openHelp()
         }
@@ -8277,8 +9163,34 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 tabletParked -> "收到视野外"
                 else -> "显示中"
             }
+        // 位姿读数（2026-12-08）：平板抓握现在会跟手腕转，验收需要"转了多少度"能直接读出来，
+        // 不必靠截图 A/B（模拟器的空间层截图不保证每帧都含动态内容，KB C20）。
+        val poseText =
+            runCatching {
+                val transform =
+                    tabletBackplate?.components?.get(TransformComponent::class.java)
+                        ?: return@runCatching "位置=读不到"
+                val position = transform.position.toVec3()
+                val quaternion = transform.quaternion
+                val attitude = FlightQuat(quaternion.x, quaternion.y, quaternion.z, quaternion.w).normalized()
+                val euler = NavSphereGeometry.shipEulerDegrees(attitude)
+                String.format(
+                    Locale.US,
+                    "位置=(%.2f, %.2f, %.2f) 朝向=(方位%.1f° 俯仰%.1f° 滚转%.1f°) 四元数=(%.3f, %.3f, %.3f, %.3f)",
+                    position.x,
+                    position.y,
+                    position.z,
+                    euler.azimuthDegrees,
+                    euler.pitchDegrees,
+                    euler.rollDegrees,
+                    attitude.x,
+                    attitude.y,
+                    attitude.z,
+                    attitude.w,
+                )
+            }.getOrDefault("位置=读不到")
         return "平板 路线=${shell.route} 页=${shell.portholePage.title} 背板=$backplate " +
-            "最近导航=${shell.lastNavigation ?: "无"}"
+            "最近导航=${shell.lastNavigation ?: "无"} $poseText"
     }
 
     /**
@@ -8596,9 +9508,16 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             DebugCommand.CockpitStatus ->
                 cockpitRig?.describe()?.let { line ->
                     val grab = cockpitGrab?.describe()
+                    // 最近部位的间隙：座舱此前没有任何"差多少"的读数，真机上无法判断是
+                    // 判据太紧还是手在别处（BUG-0328）。一行里带出手到最近壳的距离。
+                    val near = cockpitGrab?.nearestLine()
                     val occ = cockpitOcclusion?.describe()
                     val depth = roomOccluder?.describe()
-                    listOfNotNull(line, grab, occ, depth).joinToString("｜")
+                    // 控制手：抓握键与判定点都来自它，读数必须能看出"是哪只手的拳"（BUG-0330）
+                    val control =
+                        cabinFistKeys.controllerSide?.let { if (it == HandSide.LEFT) "控制手=左" else "控制手=右" }
+                            ?: "控制手=无"
+                    listOfNotNull(line, grab, near, control, occ, depth).joinToString("｜")
                 }
                     ?: "COCKPIT: 三件套还没建立（Stage 内容就绪后自动建，先等 1–2 s）"
             is DebugCommand.CockpitLever -> {
@@ -8638,11 +9557,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 "COCKPIT: 托盘起落架 $label"
             }
             is DebugCommand.CockpitGrab -> cockpitGrab?.debugGrab(command.id) ?: "COCKPIT: 三件套还没建好"
+            // 整件搬动的家具（R5.6）：星图白桌 / 传送门框。后门只跳过"3 s 计时 + 手位移"，
+            // 拖动预览与落位提交都走产品路径（见 `CabinFurnitureGrab` 的类注释）。
+            is DebugCommand.FurnitureGrab -> furnitureGrab.debugGrab(command.id)
+            is DebugCommand.FurnitureMove ->
+                furnitureGrab.debugMove(Vec3(command.deltaXM, command.deltaYM, command.deltaZM))
+            is DebugCommand.FurnitureTurn -> furnitureGrab.debugTurn(command.degrees)
+            DebugCommand.FurnitureStatus -> furnitureGrab.statusReport()
             is DebugCommand.CockpitAim -> cockpitGrab?.debugAim(command.id) ?: "COCKPIT: 三件套还没建好"
             is DebugCommand.CockpitMove ->
                 cockpitGrab?.debugMove(
                     Vec3(command.deltaXM, command.deltaYM, command.deltaZM),
                 ) ?: "COCKPIT: 三件套还没建好"
+            is DebugCommand.CockpitTurn ->
+                cockpitGrab?.debugTurn(command.degrees) ?: "COCKPIT: 三件套还没建好"
             is DebugCommand.CockpitOccluder -> {
                 val rig = roomOccluder
                 if (rig == null) {
@@ -9787,6 +10715,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 银河带贴图所有权在调用方（同一张图给穹顶用）。**幂等**。
      */
     fun dispose() {
+        // 天体音乐盒：先停音频再删实体（停不掉的就放弃，别让收尾抛异常）
+        runCatching { musicBox?.dispose() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "MUSICBOX: 释放失败 -> ${it.message}") }
+        // 飞行音频：SoundPool 与空间音频流都要显式释放（否则 Stage 重建后会留着旧播放器）
+        runCatching { flightSound?.close() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "SOUND: 释放失败 -> ${it.message}") }
+        // 眼动追踪会话跟着宿主走：不显式 stop 会一直占着平台的眼追通道
+        hudEyeRay.stop()
         // 舷窗布置收尾（P3-C1）：到这一步不再有编辑动作，把最后一份布置落盘。
         // 只在"有变更未写"时写，避免每次拆舞台都多一次同步 IO。
         runCatching {
@@ -9922,12 +10858,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 像面 rig 必须先释放：它挂在整机实体的子树上，整机一销毁就再也拿不到它的 MeshResource
         telescopeRig?.dispose()
         telescopeRig = null
+        // 支架抓握必须先取消：它可能正握着整机，预览位移会在 dispose 之后写进已销毁的实体
+        telescopeGrab.cancel()
         runCatching { telescopeInstallation?.dispose(space?.let { StarPortholeUniverse(it) }) }
             .onFailure { Log.w(TAG_EDITOR_HOST, "TELESCOPE: 释放失败 -> ${it.message}") }
         telescopeInstallation = null
         telescopeScope?.cancel()
         telescopeScope = null
         telescopeLoading = false
+        telescopeRetry.reset()
         telescopeWorldMissingLogged = false
         // 座舱三件套：三件根实体都挂在 `content` 下，托盘显示还持有 MeshResource / UnlitMaterial，
         // 必须在拆场景前「先摘实体、再关资源」（BUG-0091）。
@@ -9938,9 +10877,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 停止手部追踪失败 -> ${it.message}") }
         cabinHandSource = null
         cabinHandUnavailable = false
-        cabinFistHeld = false
-        cabinFistLogged = false
-        cabinGestureTracker.update(null)
+        cabinFistKeys.reset()
+        // 合成手跟着拆场景一起清：留着它会让下一轮首帧先抓到一只"上一轮的手"。
+        cabinHandProbe.clear()
         cockpitOcclusion = null
         cockpitOccluders = null
         // 逐像素遮挡体：先摘实体再放资源（与 BUG-0091 同一顺序）
@@ -9958,7 +10897,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         cockpitScope?.cancel()
         cockpitScope = null
         cockpitLoading = false
-        cockpitNextRetryNanos = 0L
+        cockpitRetry.reset()
         debugCockpitGear = null
         landingReading = null
         landingBodyLabel = null
@@ -10027,6 +10966,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         hudUploadedContents.clear()
         hudHub?.close()
         hudHub = null
+        // 平台空间输入注册表：面已随各自的 rig 释放，这里只清路由表
+        spatialInput.clear()
         hudHubUploaded = false
         hudPrebakedWhileCollapsed = false
         hudHubPose = null
@@ -10055,6 +10996,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         navSphereRig?.let { runCatching { it.close() } }
         navSphereRig = null
         navAnchorDrag.reset()
+        navAnchorHandGrab.release()
         navAnchorGripOverride = false
         navAnchorGrabLogged = false
         // 位置清零：舞台重建后房间没变也重新按当前视角摆一次，
@@ -10068,7 +11010,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         systemLightReport = "未启用"
         // 程序化天图是**本类**注册的 GPU 资源，不在 `PortholeSpace` 里：
         // 不在这里关就没人关（池子在另一个进程，GC 管不到，KB C30）
+        hostReleased = true
         closeProceduralSkyTexture()
+        // 在途的后台注册：先作废代际（结果回来会被判过期并 close），再停线程与回投通道。
+        // 顺序反了会让最后一张结果回投到已拆的宿主上（与 `PortholeSpace.dispose` 同一约定）
+        discardPendingProceduralSky("拆舞台")
+        proceduralSkyRegisterHandler.removeCallbacksAndMessages(null)
+        proceduralSkyRegisterExecutor.shutdown()
         // 地平线图烘焙作用域：烘焙可能在 Stage 拆掉之后才回来（512² 采样），
         // 不 cancel 会让它把结果写进已死的 host，并且占着 3 张已无人使用的贴图名额。
         terrainHorizonScope?.cancel()
@@ -10152,6 +11100,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val surfaces = buildRoomSurfaces(scan, wall, playerEyePositionM())
         // 留给调试指令与平板换墙用：`sync()` 是局部变量，其余入口需要同一张表
         roomSurfaces = surfaces
+        // 换了一份房间数据：望远镜"装不上"的节流结论必须作废，按新墙立刻重解一次（BUG-0312）
+        telescopeRetry.reset()
         // 把地板高度交给全息星图：圆柱桌要立在地板上，而 Stage 原点不一定就在地面。
         // 模拟器那张假房间的地面实测在 y≈0.39 m（2026-11-13），不通知的话桌子的下半截
         // 埋进地板里，看起来就像"桌面塌到地面舷窗上"。
@@ -10511,7 +11461,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 defaultFrame = frontSurface.frame,
                 framesByPlane = surfaces.framesByPlane,
                 universe = StarPortholeUniverse(space),
-                detachedFrames = demo?.detachedFrames.orEmpty(),
+                // 传**同一个可变映射**（不是副本）：松手未吸附时抓握层往里面写新的空中坐标系，
+                // 场景下一帧读到的就是新值。演示布置的空中坐标系先灌进去。
+                detachedFrames =
+                    cabinPortholeGrab.detachedFrames.apply { putAll(demo?.detachedFrames.orEmpty()) },
             ).also { it.attach(registry) }
 
         scene = newScene
@@ -10587,10 +11540,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var hudPanelHidden = false
 
     /**
-     * 导航球球面线条的**单独开关**（`nav lines on|off|auto`，见 BUG-0162）。
+     * 本次进程是否已经处理过「启动游戏」留下的一次性默认值（[HudLaunchDefaults]）。
      *
-     * `null` = 跟随 `hudPanelHidden`（历史上的语义：`hud hide` 当"干净场景"用）。
-     * 录制 / 取证需要"收起 2D 面板但保留准星与逃逸圈"，所以不能只有一个总开关。
+     * 只处理一次：玩家在游戏里手动 `hud hide` 之后，不应该被下一帧又"默认开启"顶回来。
+     */
+    private var hudLaunchDefaultsApplied = false
+
+    /**
+     * 导航球球面线条的**单独开关**（`nav lines on|off|auto`，见 BUG-0162 / BUG-0301）。
+     *
+     * `null` = 默认**常显**（2026-12-08 起与四屏显隐彻底解耦：玩家 HUD 只有那 4 块屏，
+     * 准星 / 逃逸圈 / 目标标记 / 读数不跟着手势消失）。
+     * 要"干净场景"就显式 `nav lines off` —— 一个布尔不带两个后果。
      */
     private var navLinesOverride: Boolean? = null
 
@@ -10645,6 +11606,23 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 阻尼、展开动画又把宽度收窄，于是命中框会领先画面（见 BUG-0072）。
      */
     private var hudVisiblePanels: Map<HudPanelSlot, HudDeckVisiblePanel> = emptyMap()
+
+    /**
+     * 四屏面板的**平台可点面句柄**（BUG-0303：眼追 + 捏合的标准入口）。
+     *
+     * 命中几何直接读 [hudVisiblePanels]（本帧真画出来的姿态与宽度），不另推一份；
+     * 点击只排队，动作由本类下一帧执行（输入线程不写场景状态）。
+     */
+    private val hudTap = CabinHudTap { hudVisiblePanels }
+
+    /**
+     * hud-4「驾驶组件」的**跟手放置**状态机（R13，用户 2026-12-08 第 4 条）。
+     *
+     * 只在布置 `HudInventoryItem.COCKPIT_GEAR` 时推进：虚影中心 = 右手掌心前方 0.20 m，
+     * 捏合上升沿当帧确认。它需要"上一帧捏合"的边沿状态，所以做成 `val` 成员而不是
+     * 组合根里的几个 `var`（`HostBudgetRules` 的字段预算）。
+     */
+    private val cockpitGearFollow = CockpitGearFollow()
 
     /**
      * 手柄射线的**指向光标**实体（用户 2026-11-04 反馈"看不到指向光点"后新增）。
@@ -10891,8 +11869,56 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /** 本帧指针的仰角（度，正 = 上）；与 [hudPointerAzimuthDegreesLast] 同一来源。 */
     private var hudPointerElevationDegreesLast = 0f
 
+    /**
+     * 舱内**手势 → 点击 → 认领**的计数表（2026-12-09，用户要求采集手势数量与响应率）。
+     *
+     * 只读观测：不改变任何判定。放在 `hudControllerRay` **之前**，
+     * 因为点击槽的结局钩子要在它初始化时接上（Kotlin 属性按声明顺序初始化）。
+     */
+    private val gestureStats = CabinGestureStats()
+
+    /**
+     * 抓握仲裁的**宿主句柄**（`docs/design/interaction-arbitration.md` §8 P0）。
+     *
+     * 只测量、不改变行为：每帧把 6 个模块的候选交给 `GrabArbiter`，记录
+     * "按距离该抓谁"与"按帧序实际会抓谁"的偏离率、模糊帧占比、换手次数。
+     * 切换期（P1）用这些数字决定敢不敢按距离重排，而不是凭手感猜。
+     *
+     * 候选收集与探针都收在同包 [GrabArbitrationHost] 里：组合根只留一个 `val` 与一行转发
+     * （`HostBudgetTest` 要求"涨之前先搬"）。
+     */
+    private val grabArbitration = GrabArbitrationHost()
+
+    /**
+     * 抓握判定区的**可见体积层**（`grab volume on`，用户 2026-12-09 需求）。
+     *
+     * 默认关闭：只有开发者打开时才建实体、才每帧画。收集 6 个模块的只读壳快照
+     * 与点亮计时都收在同包 [GrabVolumeHost] 里，组合根只留一个 `val` 与一行转发
+     * （`HostBudgetTest` 要求"涨之前先搬"）。
+     */
+    private val grabVolume = GrabVolumeHost()
+
     /** 右手柄射线来源（适配层；拿不到位姿时自动退回注视）。 */
-    private val hudControllerRay = ControllerRaySource()
+    private val hudControllerRay =
+        ControllerRaySource().also { ray ->
+            // 点击槽的结局（注入 / 认领 / 过期 / 本帧超龄）全部记进同一张计数表，
+            // 这样"捏合了但没反应"能落到具体一档，而不是只剩一句"不灵敏"。
+            ray.outcomeObserver = { outcome, claim -> gestureStats.onClickOutcome(outcome, claim) }
+        }
+
+    /**
+     * **眼球注视射线**来源（适配层）。手柄之后、头朝向之前的第二顺位。
+     *
+     * 为什么不能只用头朝向：平台不开放"注视点 hover"，只动眼不转头时头朝向不变，
+     * 玩家看到的是"眼动追踪没生效"（2026-12-07 真机反馈）。`EyeTrackingProvider`
+     * 给的是眼球 6DoF 位姿，拿它当射线才是真注视。
+     *
+     * 构造时传的是**宿主 Activity 上下文**（`PortholeEditorHost(context)` 的实参），
+     * 只为一次性申请 `EYE_TRACKING` 运行时权限用；检查权限与读数据都不需要它活着。
+     * 没授权 / 设备不支持时 [com.spacetraveler.tablet.EyeRaySource.currentRay] 返回 `null`，
+     * 调用点自动退回 [HudViewerPose.forward]，**不阻塞帧、不改画面状态**。
+     */
+    private val hudEyeRay = EyeRaySource(context)
 
     /**
      * 导航球的实体句柄；`null` = 还没建（房间扫描完成前）或建失败（整层不显示）。
@@ -10966,7 +11992,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * 位置是**标定**结果（玩家拖着模型放到哪），与姿态分开存（见 [navAnchorAttitude]）。
      */
-    private var navAnchorPositionM: Vec3? = null
+    internal var navAnchorPositionM: Vec3? = null
 
     /**
      * 飞船标定物（= 锚点模型）相对**房间（Stage）**的姿态，即 ADR-0015 的 `Δ`；
@@ -10995,6 +12021,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private val navAnchorDrag = NavAnchorDrag()
 
     /**
+     * 标定物的**手抓握**（用户 2026-12-08：可见 = 握拳 3 s 自锁定，不可见 = 不可操作）。
+     *
+     * 与 [navAnchorDrag] 分工：有手部数据时用它（掌心 + 腕姿态），没有时才退回手柄射线。
+     * 两者写同一份 `navAnchorAttitude`，所以同一帧只允许一条生效。
+     */
+    internal val navAnchorHandGrab = NavAnchorHandGrab()
+
+    /**
      * 调试用的"握持键按住"覆盖（`nav anchor grab` 置位、`nav anchor release` 清）。
      *
      * 模拟器不派发握持事件（KB C37），没有这条覆盖就永远验不到拖动链路。
@@ -11009,12 +12043,40 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var hudPointerFromController = false
 
     /**
-     * 指向来源的选择（`hud pointer` 调试指令；产品恒为 [HudPointerSource.AUTO]）。
+     * 眼追 → 悬停射线的合成链（稳定器 + 起点选择 + 退化边沿）。
      *
-     * 模拟器会给右手柄一个静态占位位姿 ⇒ AUTO 下注视链路验不到，
-     * 所以留一个强制切换的口子（见 `DebugCommand.SetHudPointerSource`）。
+     * 它是 BUG-0307 R4 / R5 的修复落点：眼追数据本身不稳时，直接拿原始方向做悬停会让高亮
+     * 在相邻行闪、并让"视线离开 5 s"的计时永远攒不满（22 s 自动收起 5 次的直接原因）。
+     * 状态整块在同包的 [HudGazePipeline] 里 —— 组合根只多一个 `val`，不多可变字段。
      */
-    private var hudPointerSource = HudPointerSource.AUTO
+    private val hudGazePipeline = HudGazePipeline()
+
+    /**
+     * 眼手协同读数的节流器（H1）。
+     *
+     * 0.2 s 一次：M3「悬停跳动 ≤ 1 次/秒」与 M5「注视→高亮 ≤ 100 ms」都要靠它取样。
+     * 节流状态在同包的 [HudEyeTrace] 里，组合根同样只多一个 `val`。
+     */
+    private val hudEyeTrace = HudEyeTrace(HUD_EYE_TRACE_INTERVAL_SECONDS)
+
+    /**
+     * **悬停射线**来源的选择（`hud pointer` 调试指令；产品恒为 [HoverRaySource.PLATFORM_DEFAULT]）。
+     *
+     * 它只喂悬停 / 展开 / 布置虚影，**不参与"点了哪一行"的判定**：点击的判定方是平台
+     * （`docs/design/interaction-standard.md` §2.4.2），见 [hudClickSwitch]。
+     * 模拟器会给右手柄一个静态占位位姿 ⇒ 默认顺位下注视链路验不到，
+     * 所以留一个强制切换的口子（见 `DebugCommand.SetHoverRaySource`）。
+     */
+    private var hudHoverRaySource = HoverRaySource.PLATFORM_DEFAULT
+
+    /**
+     * HUD 点击的**交互源开关**（产品口径：眼手协同 / 直接捏合 / Poke 才允许）。
+     *
+     * 自建手柄扳机（[ClickKind.RAY_PINCH]）在这里被关掉：它仍然会消费、仍然能"把手放下"，
+     * 但不计入一次 HUD 点击。平台派发的点击在主线程走 `SpatialInputHub` → `SpatialClickRouter`，
+     * 那里用的是同一份 [InputSourceSwitch.PRODUCT] 口径。
+     */
+    private val hudClickSwitch: InputSourceSwitch = InputSourceSwitch.PRODUCT
 
     /**
      * 调试注入的"手柄射线"方位角（度）；`null` = 用真实手柄射线。
@@ -11329,6 +12391,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             panel.setVisible(false)
             hudPanels[slot] = panel
         }
+        // 平台可点面（BUG-0303）：四屏此前只有 ModelComponent，眼追选不中、捏合给不出落点。
+        // 命中几何吃 `hudVisiblePanels`（本帧真画出来的那一份），与渲染同源。
+        spatialInput.register(hudTap.surface)
         ensureHudPortalDecor(content)
         // hud-2 的真实 3D 模型层：建不出来就退回贴图示意图（不影响文字与命中）
         hudCelestialRig = HudCelestialModelRig.create(content)
@@ -13433,9 +14498,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * （2026-12-06 实测：冷启时圆盖被放到玩家前 2.4 m，怎么走都触发不了弹窗）。
      */
     private fun baseViewerPose(): HudViewerPose {
-        val source = headPose
-        val head = source?.current()
-        return if (head == null || source?.lastReadUsedFallbackPosition == true) {
+        // 必须走 `ensureHeadPose()`：HUD 是**每帧**都要摆的东西，如果它是本帧唯一读头姿的
+        // 调用点（例如舱内 Stage 刚重建、或这一帧没有触发平板 / 天球摆位），直接读字段
+        // 拿到的是 `null` ⇒ 退回 1.6 m 兜底眼高 ⇒ 玩家坐着时 HUD 悬在头顶上方，
+        // 而且**再也不跟头显**（兜底值是常量）。2026-12-08 真机报的就是这个形态。
+        val source = ensureHeadPose()
+        val head = source.current()
+        return if (head == null || source.lastReadUsedFallbackPosition) {
             HudViewerPose(eyeM = eyePositionM, forward = Vec3.FORWARD, up = Vec3.UP)
         } else {
             // 头显没给 roll，上方向一律取世界 +Y：文字保持竖直，不会跟着歪头乱躺
@@ -13632,9 +14701,53 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 shipStationary = state.isStationary(),
                 hubGrabbed = hudHubGrab.grabbed,
             )
-        val pointer =
-            controllerRayOf()?.let { AnchorRay(originM = it.originM, direction = it.direction) }
-        val dragged = navAnchorDrag.update(pointer, pose, gripHeld)
+        // ---- 手抓握（用户 2026-12-08：可见 = 自锁定握持，不可见 = 不可操作） ----
+        // 手部数据存在时由 `navAnchorHandGrab` 判；手柄射线只在其后兜底
+        // （模拟器 / 玩家没开手部追踪）。两条路径都写同一个 `navAnchorAttitude`，
+        // 所以同一帧只允许一条生效（见下面的 `handBusy` 闸）。
+        val hand = cabinFistKeys.grabHand(sampleCabinHand())
+        // 判定点 = 真实掌心（手柄来源退回握持点，见 `HandFrame.grabPointM`）
+        val handPositionM = hand?.grabPointM
+        val handGripHeld =
+            anchorGripAllowed(
+                gripPressed =
+                    cabinFistKeys.grabKey ||
+                        navAnchorGripOverride ||
+                        (hudControllerRay.gripSignalSeen() && hudControllerRay.gripHeld()),
+                anchorVisible = navSphereSettings.anchorVisible,
+                shipStationary = state.isStationary(),
+                hubGrabbed = hudHubGrab.grabbed,
+            )
+        val handStep =
+            navAnchorHandGrab.update(
+                pose = pose,
+                anchorVisible = navSphereSettings.anchorVisible,
+                handM = handPositionM,
+                handQuat = hand?.wrist?.rotation,
+                gripHeld = handGripHeld,
+                nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+            )
+        if (handStep.justGrabbed) {
+            // 手抓握接管时把射线拖动放掉：两颗球不能同时被同一个握持键拖走
+            navAnchorDrag.release()
+            navAnchorGripOverride = false
+            Log.i(TAG_EDITOR_HOST, "NAV 抓住标定物（握拳 3 s 自锁定）· ${navStatusLine()}")
+        }
+        if (handStep.justReleased) {
+            Log.i(TAG_EDITOR_HOST, "NAV 松开标定物（停在放下时的位姿）· ${navStatusLine()}")
+        }
+        val handBusy = navAnchorHandGrab.isBusy()
+        val dragged =
+            if (handStep.pose != null) {
+                handStep.pose
+            } else if (!handBusy && handPositionM == null) {
+                // 没有手部数据才交给手柄射线；有手就不用射线（否则"手没握拳、手柄握持"会同时抓）
+                val pointer =
+                    controllerRayOf()?.let { AnchorRay(originM = it.originM, direction = it.direction) }
+                navAnchorDrag.update(pointer, pose, gripHeld)
+            } else {
+                null
+            }
         if (dragged != null) {
             navAnchorPositionM = dragged.positionM
             navAnchorAttitude = dragged.attitude
@@ -13663,6 +14776,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 两边同在宇宙坐标系，`dot(A·(−Z), c)` 与 `dot(Δ·(−Z), R·c)` 恒等（ADR-0015 §2.5）。
         val escapeAxis = lastEscapeAxisStageDirection
         val halfAngleDegrees = (SurfaceProximity.ESCAPE_CONE_FULL_ANGLE_DEG / 2.0).toFloat()
+        // 导航球这一帧用的天球旋转：贴地覆盖优先（与窗外星空层同基，见 `navSphereSkyRotation`）
+        val navRotation =
+            navSphereSkyRotation(
+                flightRotation = latest.skyRotation,
+                groundOverride =
+                    if (space?.isGroundSkyActive() == true) space?.appliedSkyRotation() else null,
+            )
+        // 导航球上那条圈的**顶点坐标**：圈实体会再乘 `navRotation`，所以这里必须预补偿一次
+        // （`navRotation⁻¹ · Stage 轴向`），两条圈才会落在同一个世界方向 —— 见
+        // `NavSphereRenderState.escapeAxisInSky`。
+        val navEscapeAxis =
+            escapeRingAxisMemo.portholeStageAxis?.let { stageAxis ->
+                NavSphereRenderState.escapeAxisInSky(stageAxis = stageAxis, skyRotation = navRotation)
+            }
+        escapeRingAxisMemo.navSphereSkyAxis = navEscapeAxis
         // 目标标记：本阶段只有一个"当前锁定目标"（`session.warpTarget()`）。
         // `stronglyLocked = true` 是当前数据模型的局限 —— 会话里**没有**"用户强锁 / 自动锁定"
         // 的区分字段，而这个目标就是飞船当前锁定的那一个。多目标阶段必须改成
@@ -13762,17 +14890,26 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             NavSphereRenderState(
                 centerM = navAnchorPositionM ?: anchorPosition,
                 modelAttitude = navAnchorAttitude,
-                skyRotation = latest.skyRotation,
+                // 圈 / 目标光点都是**天球坐标**，画进房间要乘"窗外星空层这一帧用的那个旋转"。
+                // 贴地带（T2 曲壳带 / T3）窗外已被 `GroundSkyOrientation` 换成 `R_ground`，
+                // 这里必须同基；旧写法直接喂 `latest.skyRotation`（飞行姿态），
+                // 贴地时圈心会被船体俯仰甩到地平线以下 —— 用户 2026-12-09 报"逃逸圈画反了、朝向地面"。
+                // 判据与推导见 `navSphereSkyRotation`。
+                skyRotation = navRotation,
                 radiusM = navSphereSettings.radiusM,
                 anchorVisible = navSphereSettings.anchorVisible,
-                // `hud hide` 默认同时收掉球面线条（那条指令的用途是"拍干净的场景图"），
-                // 但录制 / 取证可以显式保留：`nav lines on` 覆盖这个总开关（BUG-0162）。
-                // 标定物是房间里的实体，不受它影响。
-                linesVisible = navSphereLinesVisible(hudPanelHidden, navLinesOverride),
-                escapeAxisUniverseDirection = escapeAxis,
+                // 四屏显隐**只管四块面板**，球面装饰层（准星 / 逃逸圈 / 目标标记 / 读数）
+                // 有自己的开关（用户 2026-12-08：玩家 HUD 仅那 4 块 hud 显示屏）。
+                // 要"干净场景"是两条指令：`hud hide` + `nav lines off`。
+                linesVisible = navSphereLinesVisible(navLinesOverride),
+                // 顶点是**天球坐标**（已按 `navRotation` 预补偿），实体再乘 `navRotation`
+                // ⇒ 画出来的世界方向 = `escapeRingAxisMemo.portholeStageAxis`，与窗外那条圈逐位一致。
+                escapeAxisUniverseDirection = navEscapeAxis,
                 escapeHalfAngleDegrees = halfAngleDegrees,
                 escapeAligned =
                     escapeAxis != null &&
+                        // 判定仍用**天球坐标**的一对（船头 vs 轴）：同一个旋转下夹角不变，
+                        // 所以这里换不换基都不影响"对准了没有"（ADR-0015 §2.5）。
                         NavSphereGeometry.isAimedAtRing(
                             shipForward = latest.headingDirection(),
                             axis = escapeAxis,
@@ -13921,17 +15058,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             "模型偏离窗口=${"%.1f".format(modelOffWindowDegrees)}° " +
             "天球R $skyText " +
             "不变式残差=$residualText " +
-            "逃逸圈=$ringText 抓握=${if (navAnchorDrag.grabbed) "抓住" else "松开"} " +
+            "逃逸圈=$ringText 抓握=${if (navAnchorDrag.grabbed || navAnchorHandGrab.grabbed) "抓住" else "松开"} " +
             "线条=${navLinesText()} " +
             navTargetStatusText()
     }
 
     /**
-     * `nav status` 里的线条开关读数：显式开 / 关 / 跟随 HUD（见 [setNavLinesVisible]）。
+     * `nav status` 里的线条开关读数：显式开 / 关 / 默认常显（见 [setNavLinesVisible]）。
      *
      * @return 形如 `开（强制）` 的短文本
      */
-    private fun navLinesText(): String = navLinesModeText(navLinesOverride, hudPanelHidden)
+    private fun navLinesText(): String = navLinesModeText(navLinesOverride)
 
     /**
      * 目标标记的读数（`nav status` 第一行的末尾）。
@@ -14037,6 +15174,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun updateHud(session: FlightSession, state: FlightState, deltaSeconds: Float) {
         // perf 模块闸（`perf module hud off`）：读数 / 排版 / 光栅化 / 上传全部停手
         if (!PerfModuleSwitches.enabled(PerfModule.HUD)) return
+        // 启动默认值（用户 2026-12-07 需求第 3 条）：只在本次进程的第一次 HUD 帧消费一次。
+        // 必须在 `applyHudPlacement` 之前：它决定这一帧四屏是展开还是收起。
+        if (!hudLaunchDefaultsApplied) {
+            hudLaunchDefaultsApplied = true
+            if (HudLaunchDefaults.consume()) {
+                hudPanelHidden = false
+                hudRuntime.snapAllShown(System.nanoTime() * NANOS_TO_SECONDS)
+                hudOrientationSettings.setMode(HudOrientationMode.AUTO)
+                hudAutoOrient.reset()
+                Log.i(
+                    TAG_EDITOR_HOST,
+                    "HUD: 启动默认值 -> 显示（四屏展开）+ 朝向自动跟随",
+                )
+            }
+        }
         // 先把后台建好的贴图换绑（每帧都跑，不受展开 / 隐藏影响：四屏各自开合后，
         // "收起时上传的贴图"只能在下一帧换绑，攒到展开那一刻就晚了）
         pumpHudUploads()
@@ -14146,6 +15298,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 title = "hud-4 · 物品",
                 context = context,
                 deployed = hudDeployedItems,
+                // 望远镜装不上时把原因写进页脚（用户 2026-12-08 口径：几何口径不放宽，
+                // 但必须让玩家知道"为什么点不动、该怎么办"）。
+                // 装上（或换房间重解成功）时 `reset()` 会清掉原因，页脚自动回到默认文案。
+                footerHint =
+                    if (HudInventoryItem.TELESCOPE !in hudDeployedItems) {
+                        telescopeRetry.lastFailureReason()
+                    } else {
+                        null
+                    },
             )
         return hudDeckPagesOf(locationPage, celestialPage, flightPage, inventoryPage)
     }
@@ -14298,6 +15459,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             val drawn =
                 !hudPanelHidden && reveal > HUD_PORTAL_MIN_VISIBLE_REVEAL && panel.textureSize != null
             panel.setVisible(drawn)
+            // 平台可命中体积跟着"有没有画出来"一起切（BUG-0303）：
+            // 隐藏只是 isVisible=false，碰撞体仍在，会继续吃掉眼追落点与捏合点击 ——
+            // 表现为"看着画面中心，点击却被一块看不见的面板拿走"。
+            panel.setInteractable(drawn)
             if (drawn) {
                 visiblePanels[slot] =
                     HudDeckVisiblePanel(
@@ -14630,9 +15795,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 用名义几何判展开，是因为收起态那块位置只剩一条竖线、没有可见四边形；
      * 用画出几何判行，是因为展开动画期间宽度在变，否则会点到还没画出来的字。
      *
-     * 手柄射线优先于注视：真机上玩家抬起手柄就是要用手柄，注视只是"没手柄时"的降级。
-     * 模拟器会给右手柄一个**静态占位位姿**（KB C37），所以这条分支在模拟器上也会走，
-     * 只是射线方向永远是同一个方位（≈ +38° / −12°）—— 验证注视链路要用 `hud pointer gaze`。
+     * 这条射线**只用于悬停**：开合、行高亮、指向光标。
+     * "点了哪一行"由平台 `SpatialTapValue` 判（见 [hudClickSwitch] 与 BUG-0307）。
+     *
+     * 默认顺位是眼追优先（OS 6 默认是眼手协同），没眼追数据才用手柄射线，
+     * 再没有才退回头朝向。模拟器会给右手柄一个**静态占位位姿**（KB C37），
+     * 验证纯注视链路仍然用 `hud pointer gaze`。
      *
      * @param session 飞行会话（锁定目标 / 物品召唤用）
      * @param viewer 本帧观察者位姿
@@ -14643,15 +15811,48 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             return
         }
         val nowSeconds = System.nanoTime() * NANOS_TO_SECONDS
+        // 眼球注视链路每帧保证在跑（幂等 + 内部限频；没授权时它自己申请一次）
+        hudEyeRay.start()
         val controllerRay = controllerRayOf()
-        hudPointerFromController = controllerRay != null
-        val gazePointer = HudPointer(originM = viewer.eyeM, direction = viewer.forward)
-        val pointer =
-            when (hudPointerSource) {
-                HudPointerSource.GAZE -> gazePointer
-                HudPointerSource.CONTROLLER -> controllerRay
-                HudPointerSource.AUTO -> controllerRay ?: gazePointer
+        // 眼追样本（带平台时间戳）：`null` = 没授权 / 不支持 / 位姿不可用（此时才允许降级）
+        val eyeGaze = hudEyeRay.currentGaze()
+        // 眼追 → 悬停的整条合成链：R4 起点选择（同源才用真眼位）+ R5 方向稳定（中值滤波 +
+        // 跳变需两次同向确认 + 连续跳变退回头朝向）+ 退化边沿日志。
+        // 状态整块在同包的 [HudGazePipeline] 里 —— 组合根只多一个 `val`，不多可变字段。
+        val gazeInput = hudGazePipeline.advance(eyeGaze, viewer)
+        gazeInput.edgeMessage?.let { Log.i(TAG_EDITOR_HOST, it) }
+        // 注视几何：眼球射线优先；没数据才退回头朝向（只动眼不转头也要跟）
+        val gazePointer = gazeInput.pointer
+        // 本帧真正用的是哪条射线。读数必须跟**实际选中的那条**走，
+        // 不能用"手柄在不在"代替 —— 默认顺位下眼追在用时手柄也可能连着。
+        val pointerFromController: Boolean
+        val pointer: HudPointer? =
+            when (hudHoverRaySource) {
+                HoverRaySource.GAZE -> {
+                    pointerFromController = false
+                    gazePointer
+                }
+                HoverRaySource.CONTROLLER -> {
+                    pointerFromController = controllerRay != null
+                    controllerRay
+                }
+                // 产品默认顺位：眼追 → 手柄 → 头朝向（与 `hudPointerCandidate` 同一口径）
+                HoverRaySource.PLATFORM_DEFAULT -> when {
+                    eyeGaze != null -> {
+                        pointerFromController = false
+                        gazePointer
+                    }
+                    controllerRay != null -> {
+                        pointerFromController = true
+                        controllerRay
+                    }
+                    else -> {
+                        pointerFromController = false
+                        gazePointer
+                    }
+                }
             }
+        hudPointerFromController = pointerFromController
         val anglePointer = pointer ?: gazePointer
         hudPointerAzimuthDegreesLast = hudPointerAzimuthDegrees(anglePointer)
         hudPointerElevationDegreesLast = hudPointerElevationDegrees(anglePointer)
@@ -14665,12 +15866,25 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 (hudDeckPickVisible(active, hubPose = null, panels = nominalHudPanels(viewer)) as? HudDeckHit.Panel)?.slot
             }
         hudRuntime.lookAt(aimedSlot, nowSeconds)
+        // 收起前先把"到底离开了多久 / 阈值是多少 / 那一刻指着哪"记下来（H10：可解释）。
+        // 必须在 advance 里删掉计时之前读，否则这一行只能给出"被收了"，给不出原因。
+        val idleBeforeCollapse =
+            HudPanelSlot.entries.mapNotNull { slot ->
+                hudRuntime.idleSecondsOf(slot, nowSeconds)?.let { slot to it }
+            }
         val collapsed = hudRuntime.advance(nowSeconds)
         if (collapsed.isNotEmpty()) {
+            val angles =
+                "方位=${"%.1f".format(hudPointerAzimuthDegreesLast)}°" +
+                    " 仰角=${"%.1f".format(hudPointerElevationDegreesLast)}°"
             Log.i(
                 TAG_EDITOR_HOST,
                 "HUD 自动收起（视线离开 ${"%.0f".format(HUD_DECK_LEAVE_SECONDS)} s）: " +
-                    collapsed.joinToString(" ") { it.hudId },
+                    collapsed.joinToString(" ") { slot ->
+                        val idle = idleBeforeCollapse.firstOrNull { it.first == slot }?.second
+                        "${slot.hudId}(离开=${idle?.let { "%.1f".format(it) } ?: "?"}s)"
+                    } +
+                    " 阈值=${"%.0f".format(HUD_DECK_LEAVE_SECONDS)}s $angles 指向=${if (pointerFromController) "手柄" else "注视"}",
             )
         }
 
@@ -14682,8 +15896,31 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         hudGazeHit = hit
         hudGazePoint = (hit as? HudDeckHit.Panel)?.point
 
+        // 2.5) H1 统一读数：眼位 / 眼向 / 头位 / 头向 / 悬停行 / 平台落点放进同一行。
+        // 三个输出时机：悬停目标变化、稳定悬停每 0.2 s、这一帧有平台点击（由动作处补平台字段）。
+        val hudEyeTraceCore =
+            buildHudEyeTraceLine(
+                viewer = viewer,
+                gaze = gazeInput,
+                hover = hit,
+                contents = hudContents,
+                nearest = hudNearestPanel(anglePointer, hudVisiblePanels),
+                visiblePanelCount = hudVisiblePanels.size,
+                pointerFromController = pointerFromController,
+            )
+        val hoverKey = hudEyeTraceKeyOf(hit, hudContents)
+        // 有平台点击时**留到动作处**打完整行（含 targetEntity / uv / kind / 延迟），这里不重复
+        if (hudTap.peekPendingTap() == null) {
+            hudEyeTrace
+                .publish(nowSeconds, hoverKey, hit != null, hudEyeTraceCore)
+                ?.let { Log.i(TAG_EDITOR_HOST, it) }
+        }
+
         // 3) 抓球只在手动模式：自动模式球既不显示也不可抓（用户需求第 3 条）
-        val triggerClicked = hudControllerRay.consumeTriggerClick()
+        // **一次点击只消费一次**（读后清）：这里取出的类型在后面"算不算 HUD 点击"处复用，
+        // 再消费一次就会永远读到 null（自建手势 / 扳机全都不生效）。
+        val triggerClickKind = hudControllerRay.consumeTriggerClickKind(claim = "四面板HUD")
+        val triggerClicked = triggerClickKind != null
         val releasedByTrigger = triggerClicked && hudHubGrab.grabbed
         // 只有这个输入源真的派发过握持事件，才把"没按住"当成放手信号（模拟器从不派发）。
         // 标定物抓着时握持键归导航球：同一颗键不能同时拖两颗球（抓握互斥）。
@@ -14737,9 +15974,28 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
 
         // 4) 屏上交互：航点信息 / 天体选择 / 锁定 / 物品召唤
-        val panelHit = hit as? HudDeckHit.Panel
+        //
+        // 平台点击（眼追捏合 / 指尖戳，BUG-0303）优先于自建射线：它带着平台算好的
+        // 真实落点，正是"看着按钮捏一下"这条路径。取走后这一帧就按它算落点，
+        // 后面所有动作逻辑与手柄扳机**完全同一份**（不新增第二套点击语义）。
+        val platformTap = hudTap.takePendingTap()
+        val panelHit =
+            platformTap?.let { HudDeckHit.Panel(slot = it.slot, point = it.point) }
+                ?: (hit as? HudDeckHit.Panel)
         val page = panelHit?.let { hudContents[it.slot]?.page }
-        val pageHit = if (panelHit != null) page?.hitAt(panelHit.point) else null
+        val pageHit =
+            if (panelHit != null) {
+                // 平台直接给了行实体时以它为准（BUG-0307 H8）
+                page?.hitAt(panelHit.point, targetEntityRow = platformTap?.targetRow)
+            } else {
+                null
+            }
+        // 平台点击的两条读数（行实体 / uv / 格内）与"是否被接受"要打在同一行（H1 L1），
+        // 所以这里只先算好，等动作执行完再统一输出。
+        val tapInventoryRow = pageHit as? HudPageHit.InventoryRow
+        val tapInside = tapInventoryRow?.insideFraction?.takeIf { it.isFinite() }
+        val tapLocalHit = hit as? HudDeckHit.Panel
+        var tapAccept: String? = null
         // hud-4 的**宽容点击**记录：记下最后指着的行，扳机按下那一帧若落在行缝 / 标题区，
         // 0.5 s 内仍算点这一行（只放宽时间，不改变"点哪一行就是哪一行"的几何判据）。
         // 注意：这里**不触发任何状态改变** —— 停留 / 悬停只做高亮与记录，
@@ -14770,10 +16026,27 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 HudPageHit.LockButton -> selectedTargetId
                 else -> null
             }
-        if (triggerClicked && !releasedByTrigger) {
+        // 一次点击 = 平台空间点击（眼追捏合 / 指尖戳）**或**手柄扳机。
+        // 手柄扳机按产品口径默认关闭（`interaction-standard.md` §2.4.2：点击的判定方是平台），
+        // 但仍然消费（读后清）并仍然用于"把手放下"—— 只是不再当一次 HUD 点击。
+        // **按申报的类型判**（BUG-0325）：自建手势 / 调试注入会申报 DIRECT_PINCH / GAZE_PINCH，
+        // 只有真·手柄扳机才是 RAY_PINCH；一律按 RAY_PINCH 判会把两者一起拒掉。
+        // 这里**不再消费**，复用上面 3) 里取出的那一次（读后清）。
+        val triggerCountsAsClick =
+            triggerClickKind != null && hudClickSwitch.allows(triggerClickKind)
+        if (triggerClicked && !triggerCountsAsClick) {
+            gestureStats.onDrop("源开关拒绝/${triggerClickKind?.name ?: "空"}")
+            Log.i(
+                TAG_EDITOR_HOST,
+                "HUD 点击：${triggerClickKind?.name} 被源开关拒绝" +
+                    "（点击判定方=平台，允许源=${hudClickSwitch.describe()}）",
+            )
+        }
+        if ((triggerClicked && !releasedByTrigger && triggerCountsAsClick) || platformTap != null) {
             if (hudPlacementItem != null) {
                 // 布置中扣扳机 = 确认放置；这一下不再当面板点击用
                 confirmHudPlacement()
+                tapAccept = "布置确认"
             } else {
                 // hud-4 宽容点击：落在行间空隙 / 标题区时，用最近 0.5 s 内指着的行兜底。
                 // 只对 hud-4 生效，其他面板的空点仍然是"点空"。
@@ -14784,17 +16057,23 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         null
                     }
                 when {
-                    forgivingInventory != null ->
+                    forgivingInventory != null -> {
+                        tapAccept = "宽容行=${forgivingInventory.id}"
                         activateHudInventoryRow(forgivingInventory, HudRowActivationSource.CLICK, nowSeconds)
+                    }
                     else -> when (pageHit) {
-                        is HudPageHit.InventoryRow ->
+                        is HudPageHit.InventoryRow -> {
+                            tapAccept = "行=${pageHit.item.id}"
                             activateHudInventoryRow(pageHit.item, HudRowActivationSource.CLICK, nowSeconds)
+                        }
                         HudPageHit.LockButton -> {
                             val targetId = selectedTargetId
+                            tapAccept = "锁定按钮=${targetId ?: "无可锁目标"}"
                             if (targetId != null) lockHudBodyAndClearRoute(session, targetId)
                         }
                         else ->
                             lockTargetId?.let { targetId ->
+                                tapAccept = "锁定=$targetId"
                                 // hud-2 选中天体直接锁定：用户要求"点击锁定后…清理旧航线"
                                 if (page is HudCelestialPage) lockHudBodyAndClearRoute(session, targetId)
                                 else lockHudPlanet(session, targetId)
@@ -14802,6 +16081,41 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     }
                 }
             }
+        }
+        // 点了但没有任何动作（落在面板空白 / 没指到可点元素）：玩家视角就是"没反应"，
+        // 必须单独计数 —— 它与"没人认领就过期"的修法不同（一个是几何 / 指向，一个是分发）。
+        if (triggerClicked && !releasedByTrigger && triggerCountsAsClick && tapAccept == null) {
+            gestureStats.onDrop("HUD无目标")
+        }
+        if (platformTap != null) {
+            gestureStats.onPlatformTap(acted = tapAccept != null)
+        }
+        // 平台点击的**完整一行**：眼位 / 眼向 / 悬停行与平台落点 / kind / 延迟 / 是否接受同屏。
+        // 这一行就是 M1（跨行）、M5（样本龄）与 M6（收到→执行）的取证口径。
+        if (platformTap != null) {
+            val latencyMs =
+                if (platformTap.receivedAtMs > 0L) {
+                    System.currentTimeMillis() - platformTap.receivedAtMs
+                } else {
+                    -1L
+                }
+            Log.i(
+                TAG_EDITOR_HOST,
+                hudEyeTraceCore +
+                    " | 平台 屏=${platformTap.slot.hudId}" +
+                    " uv=(${"%.2f".format(platformTap.point.u)},${"%.2f".format(platformTap.point.v)})" +
+                    " 行实体=${platformTap.targetRow ?: "—"}" +
+                    " 实体名=${platformTap.targetEntityName ?: "—"}" +
+                    " kind=${platformTap.kind?.name ?: "—"}" +
+                    " 格内=${tapInside?.let { "%.2f".format(it) } ?: "—"}" +
+                    " 命中=${tapInventoryRow?.item?.id ?: pageHit?.javaClass?.simpleName ?: "空"}" +
+                    " 本地=" +
+                    (tapLocalHit?.let { "(${"%.2f".format(it.point.u)},${"%.2f".format(it.point.v)})" }
+                        ?: "无") +
+                    " 接受=${tapAccept ?: "无动作"}" +
+                    " 延迟=${if (latencyMs >= 0L) "${latencyMs}ms" else "—"}",
+            )
+            hudEyeTrace.markPublished(nowSeconds, hudEyeTraceKeyOf(hit, hudContents))
         }
         // 停留 0.6 s 也锁定（不依赖扳机的第二条路径）；抓着球时不判
         if (!hudHubGrab.grabbed) {
@@ -14917,7 +16231,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * | 星图 | `starMapHost.setVisible(true)`（沙盘各层 + 控制台） | 同上 `false` |
      * | 驾驶组件 | 三件套子树可见 + 遮挡 / 抓握恢复 | 子树隐藏 + 遮挡停手 + 松手 |
      * | 传送门 | 舱门恢复按产品门控摆放 | 不摆门（`advanceCabinDoor` 当帧隐藏并停判穿行） |
-     * | 天文望远镜 | 整机子树可见 + 舷窗重新挖孔 | 子树隐藏 + 补回墙面 |
+     * | 天体唱片机 | 眼前召唤 | 收起（收藏与唱片文件保留） |
+     * | 天文望远镜 | 整机子树可见 + 舷窗重新挖孔（玩家清单已隐藏，调试通道仍走这里） | 子树隐藏 + 补回墙面 |
      * | 行星飞行器 | `SurfaceWorldRig.summonVehicle`（天体表面 Stage） | `dismissVehicle` |
      *
      * ## 为什么状态先翻再执行
@@ -14948,8 +16263,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     }
                 }
                 HudInventoryItem.COCKPIT_GEAR -> setCockpitGearVisible(next)
+                HudInventoryItem.RECORD_PLAYER -> deployRecordPlayer(next)
                 HudInventoryItem.TELESCOPE -> setTelescopeDeployed(next)
                 HudInventoryItem.HOVER_VEHICLE -> "（天体表面 Stage 的 HUD 尚未接入：本轮用 `surface vehicle on|off` 取证）"
+                // 只在天体表面清单里出现：舱内 hud-4 不该有这一行，真收到说明清单口径错了
+                HudInventoryItem.MEDIA_BROWSER -> "（多媒体浏览器只在天体表面 HUD 上，舱内用平板的多媒体应用）"
             }
         val result = "HUD-4: ${item.labelIn(hudSceneContext())} → ${if (next) "放出" else "收起"} $outcome"
         Log.i(TAG_EDITOR_HOST, result)
@@ -15006,9 +16324,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
-     * 这件物品是否支持"抛物线虚影 + 扳机放置"。
+     * 这件物品是否支持"虚影 + 扳机放置"（数据来自 [`PlacementRules`]）。
      *
-     * 目前是**星图**与**驾驶组件三件套**：
+     * 目前是**星图**（抛物线）与**驾驶组件三件套**（跟手凌空）：
      *
      * | 物品 | 为什么能重锚 |
      * | --- | --- |
@@ -15017,12 +16335,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * 舱门 / 望远镜仍然不行：前者的位姿每帧按墙面与停靠状态重解（`advanceCabinDoor`），
      * 后者整机装在一个固定的墙面窗框上、移动要连舷窗挖孔一起重建。它们的落点规则
-     * 可以用 `hud place probe <id> <方位> <仰角>` 单独验（只解算不放置）。
+     * 可以用 `hud place probe <id> <方位> <仰角>` 单独解算（只解算不放置）。
      *
      * @param item hud-4 物品
      */
     private fun isPlaceableByPointer(item: HudInventoryItem): Boolean =
-        item == HudInventoryItem.STAR_MAP || item == HudInventoryItem.COCKPIT_GEAR
+        placementRuleOf(item)?.placeableByPointer == true
 
     /**
      * 进入布置模式：清掉旧虚影，本帧起每帧按手柄射线重新求解落点。
@@ -15031,7 +16349,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 一行给人看的说明
      */
     private fun beginHudPlacement(item: HudInventoryItem): String {
-        if (placementFormOf(item) == null) {
+        val rule = placementRuleOf(item)
+        if (rule == null || rule.surfaces == null) {
             return "HUD-4: ${item.labelIn(hudSceneContext())} 不走抛物线放置（直接出现在眼前）"
         }
         if (!isPlaceableByPointer(item)) {
@@ -15042,7 +16361,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         debugPlacementRay = null
         hudPlacementGhost?.hide()
         val result =
-            "HUD-4: ${item.labelIn(hudSceneContext())} → 布置（指向落点，扣扳机放置；再点一次按钮取消）"
+            "HUD-4: ${item.labelIn(hudSceneContext())} → 布置（${
+                if (rule.followsHand) "跟手虚影，捏合确认" else "指向落点，扣扳机放置"
+            }；再点一次按钮取消）"
         Log.i(TAG_EDITOR_HOST, result)
         return result
     }
@@ -15058,6 +16379,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         hudPlacementItem = null
         hudPlacementSolve = null
         debugPlacementRay = null
+        // 跟手放置的边沿状态一起归零：取消后再进布置，第一次捏合仍算上升沿
+        cockpitGearFollow.reset()
         hudPlacementGhost?.hide()
         val result = "HUD-4: ${item.labelIn(hudSceneContext())} 布置已取消（$reason）"
         Log.i(TAG_EDITOR_HOST, result)
@@ -15076,8 +16399,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 放置确认后虚影还要淡出 0.24 s；这一段每帧推进，与"是否还在布置模式"无关
         hudPlacementGhost?.advanceSettle()
         val item = hudPlacementItem ?: return
-        val form = placementFormOf(item) ?: return
+        val rule = placementRuleOf(item) ?: return
         val sceneContent = content ?: return
+        // 驾驶组件走**跟手凌空**（R13 / R14）：不求任何承载面交点，虚影停在右手前方 0.20 m。
+        // 分支判据是权威表里的"放置方式"，不是物品身份 —— 加一件跟手物品只需改表。
+        if (rule.followsHand) {
+            advanceCockpitGearPlacement(item, sceneContent, fallbackRay)
+            return
+        }
+        val form = rule.surfaces ?: return
         val ray = debugPlacementRay ?: controllerRayOf() ?: fallbackRay ?: return
         val solve = PlacementSolver.solve(form, ray.originM, ray.direction, placementRoomOf())
         hudPlacementSolve = solve
@@ -15087,8 +16417,133 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (position == null) {
             ghost.hide()
         } else {
+            // 沉浸式星图的虚影必须是"显示范围立方体"（用户 2026-12-08 第 3 条）：
+            // 边长直接取沉浸星图的实际参数，与 `confirmHudPlacement` 改锚点用同一个字段，
+            // 不再让 placement 层自己猜一个尺寸（那正是桌面矮盒 0.9 m vs 立方体 2.0 m 的来源）。
+            val immersiveCubeEdgeM =
+                if (item == HudInventoryItem.STAR_MAP && immersiveChartActive) {
+                    immersiveChartHost.session.params.cubeEdgeM
+                } else {
+                    null
+                }
+            // 中心与确认放置同源：两条形态（落地 / 贴墙）都走 `immersiveCubeCenterM`，
+            // 否则虚影会比实物低 `IMMERSIVE_CUBE_CENTER_HEIGHT_M - 半边长` = 0.45 m。
+            val centerOverrideM =
+                immersiveCubeEdgeM?.let { edge ->
+                    PlacementSolver.immersiveCubeCenterM(
+                        contactM = position,
+                        form = solve.form ?: form,
+                        cubeHalfM = (edge * 0.5f).toFloat(),
+                        floorY = placementRoomOf().floorHeightM,
+                        centerHeightM = IMMERSIVE_CUBE_CENTER_HEIGHT_M,
+                        wallGapM = IMMERSIVE_CUBE_WALL_GAP_M.toFloat(),
+                        inwardNormalM = solve.inwardNormalM,
+                    )
+                }
             // EITHER 只是"两种面都接受"，虚影按实际命中的面摆（地面抬半高 / 墙面退半深）
-            ghost.show(item, position, solve.yawRadians, solve.form ?: form, solve.valid)
+            ghost.show(
+                item = item,
+                positionM = position,
+                yawRadians = solve.yawRadians,
+                form = solve.form ?: form,
+                valid = solve.valid,
+                immersiveCubeEdgeM = immersiveCubeEdgeM?.toFloat(),
+                centerOverrideM = centerOverrideM,
+            )
+        }
+    }
+
+    /**
+     * hud-4「驾驶组件」的**跟手虚影**（R13，用户 2026-12-08 第 4 条）。     *
+     * ## 与抛物线分支的区别
+     *
+     * 驾驶组件不求解地面交点：虚影中心 = 右手掌心 + 手前方向 × 0.20 m，手抬多高就在多高。
+     * 因此这一路**没有** `PlacementSolve`，`hudPlacementSolve` 被显式置空 ——
+     * 否则确认那一帧会读到上一件物品的旧落点。
+     *
+     * ## 降级（手不可用时**不隐藏**虚影）
+     *
+     * 退回旧的射线抛物线落点并保持可确认，同时打一行降级读数。需求明确要求这一条：
+     * 隐藏虚影会让玩家以为按了没反应。
+     *
+     * ## 确认
+     *
+     * 捏合**上升沿**当帧确认（`CockpitGearFollow` 的边沿语义），等价于扳机。
+     * 与系统"捏合 = 点击"不冲突：布置模式下这次捏合先被这里消费，
+     * 且 `pendingHandClick` 注入的点击落在同一帧的面板命中路径上，面板此时已被
+     * "布置中扣扳机 = 确认放置"分支接管（见 `advance*` 里的顺序注释）。
+     *
+     * @param item 当前布置的物品（调用方已确认是 `COCKPIT_GEAR`）
+     * @param sceneContent 场景内容容器（第一次调用时挂虚影实体）
+     * @param fallbackRay 手部不可用时的兜底指向（注视）
+     */
+    private fun advanceCockpitGearPlacement(
+        item: HudInventoryItem,
+        sceneContent: SpatialViewContent,
+        fallbackRay: HudPointer?,
+    ) {
+        val ghost =
+            hudPlacementGhost
+                ?: SummonGhostRig.attach(sceneContent)?.also { hudPlacementGhost = it }
+                ?: return
+        val hands = sampleCabinHand()
+        val rightHand = hands.firstOrNull { it.side == HandSide.RIGHT }
+        val eyeM = currentEyePositionM()
+        val step = cockpitGearFollow.update(hand = rightHand, pinch = cabinFistKeys.primaryPinch, eyeM = eyeM)
+        // 降级读数只在内容变化时打一行（节流状态在 `CockpitGearFollow` 里，组合根不背字段）
+        cockpitGearFollow.consumeNoteLog()?.let { note ->
+            if (note.isEmpty()) {
+                Log.i(TAG_EDITOR_HOST, "HUD-4: 驾驶组件跟手虚影就绪（捏合确认）")
+            } else {
+                Log.i(TAG_EDITOR_HOST, "HUD-4: 驾驶组件跟手降级：$note")
+            }
+        }
+        val centerM = step.centerM
+        if (centerM == null) {
+            // 手不可用 / 越界：退回射线落点，保持可确认（不隐藏虚影）
+            val ray = debugPlacementRay ?: controllerRayOf() ?: fallbackRay
+            val solve =
+                ray?.let {
+                    PlacementSolver.solve(PlacementForm.FLOOR, it.originM, it.direction, placementRoomOf())
+                }
+            hudPlacementSolve = solve
+            val fallbackPosition = solve?.positionM
+            if (fallbackPosition == null) {
+                ghost.hide()
+            } else {
+                ghost.show(
+                    item = item,
+                    positionM = fallbackPosition,
+                    yawRadians = solve?.yawRadians ?: 0f,
+                    form = solve?.form ?: PlacementForm.FLOOR,
+                    valid = solve?.valid == true,
+                )
+            }
+            return
+        }
+        // 跟手路径没有 solve：显式清空，避免确认时读到上一件的旧落点
+        hudPlacementSolve = null
+        // 朝向：**必须用原装配朝向（yaw = 0）**，不能"面向玩家"。
+        //
+        // `moveGearTo` 只做整体平移、不旋转（三件的朝向写死在资产里，旋转会让
+        // 推杆 / 摇杆的局部轴与座舱口径不一致）。虚影如果按"面向玩家"转，
+        // 盒子的宽深就会和实物差 90°：站在侧面放置时看到的是 1.54 m 宽，
+        // 实物却是 0.60 m 宽 —— 与"刚好包裹"直接冲突（BUG-0310）。
+        ghost.show(
+            item = item,
+            positionM = centerM,
+            yawRadians = 0f,
+            // FREE：驾驶组件凌空跟手（R14「可以凌空放置」），不吸附任何承载面。
+            // 用 EITHER 会让读数看起来"还能落到墙上"，与真实行为不符。
+            form = PlacementForm.FREE,
+            valid = step.valid,
+            // 不要传 centerOverrideM：盒心必须由 `落点 + 半高` 抬起来，
+            // 否则盒子有一半沉在地板下（BUG-0310）。`centerM` 是"这一套的底面"，
+            // 确认时 `moveGearTo` 也把底面搬到这个高度，两者同源。
+        )
+        if (step.confirmed) {
+            Log.i(TAG_EDITOR_HOST, "HUD-4: 驾驶组件 掐指确认（跟手中心=${centerM.describe()}）")
+            Log.i(TAG_EDITOR_HOST, confirmHudPlacement())
         }
     }
 
@@ -15103,32 +16558,42 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun confirmHudPlacement(): String {
         val item = hudPlacementItem ?: return "HUD-4: 当前不在布置模式"
         if (!isPlaceableByPointer(item)) return cancelHudPlacement("${item.id} 不支持任意落点")
+        // 驾驶组件走**跟手**放置（R13）：没有抛物线落点，中心来自右手，不是 `hudPlacementSolve`
+        val followsHand = placementRuleOf(item)?.followsHand == true
         val solve = hudPlacementSolve
-        if (solve == null || !solve.valid || solve.positionM == null) {
+        if (!followsHand && (solve == null || !solve.valid || solve.positionM == null)) {
             val reason = solve?.reason ?: "还没有解算落点"
             val result = "HUD-4: ${item.labelIn(hudSceneContext())} 放不下（$reason）"
             Log.i(TAG_EDITOR_HOST, result)
             return result
         }
-        val position = solve.positionM
+        val position = if (followsHand) cockpitGearFollow.centerM else solve?.positionM
+        if (position == null) {
+            // 手部不可用 / 越界时中心为空：拒绝确认并说清原因，不偷偷落到地面
+            val note = cockpitGearFollow.note.ifEmpty { CockpitGearFollow.NO_HAND_NOTE }
+            val result = "HUD-4: ${item.labelIn(hudSceneContext())} 放不下（$note）"
+            Log.i(TAG_EDITOR_HOST, result)
+            return result
+        }
         val floorY = placementRoomOf().floorHeightM
         var applied = ""
         when (item) {
             HudInventoryItem.STAR_MAP -> {
                 if (immersiveChartActive) {
-                    // 沉浸立方体：地板放中心抬到桌面高度；墙面把中心从墙面往里推半个边长。
+                    // 沉浸立方体：落地 / 贴墙两条形态的中心换算与虚影**同一份纯函数**
+                    // （`placement/immersiveCubeCenterM`）。分开写会让虚影与实物差半米。
                     val cubeHalfM = immersiveChartHost.session.params.cubeEdgeM * 0.5
-                    val anchor =
-                        if (solve.form == PlacementForm.WALL) {
-                            val inward = solve.inwardNormalM ?: Vec3(0f, 0f, 1f)
-                            Vector3(
-                                position.x + inward.x * (cubeHalfM + IMMERSIVE_CUBE_WALL_GAP_M).toFloat(),
-                                position.y.coerceAtLeast(floorY + cubeHalfM.toFloat()),
-                                position.z + inward.z * (cubeHalfM + IMMERSIVE_CUBE_WALL_GAP_M).toFloat(),
-                            )
-                        } else {
-                            Vector3(position.x, floorY + IMMERSIVE_CUBE_CENTER_HEIGHT_M, position.z)
-                        }
+                    val centerM =
+                        PlacementSolver.immersiveCubeCenterM(
+                            contactM = position,
+                            form = solve?.form ?: PlacementForm.FLOOR,
+                            cubeHalfM = cubeHalfM.toFloat(),
+                            floorY = floorY,
+                            centerHeightM = IMMERSIVE_CUBE_CENTER_HEIGHT_M,
+                            wallGapM = IMMERSIVE_CUBE_WALL_GAP_M.toFloat(),
+                            inwardNormalM = solve?.inwardNormalM,
+                        )
+                    val anchor = Vector3(centerM.x, centerM.y, centerM.z)
                     immersiveChartHost.setAnchor(anchor)
                     // 布置确认后自动落位已经由玩家指定，别再被"玩家搬家自动摆到眼前"覆盖
                     immersiveAnchorPlaced = true
@@ -15141,18 +16606,32 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 }
             }
             HudInventoryItem.COCKPIT_GEAR -> {
-                // 三件套整体平移：相对布局与高度不改，只换"这一套在哪"
+                // 按**出厂相对布局**重新摆一套（位置取落点，三件间距 / 朝向重置）：
+                // 自锁定抓握是逐件搬的，若沿用当前间距就会把上一轮的散乱布局搬过去（BUG-0331）
                 applied = cockpitRig?.moveGearTo(Vector3(position.x, position.y, position.z))
                     ?: "（失败：三件套还没建，座舱状态未就绪）"
+                // 放完立刻写存档：否则下次启动会恢复到"放置之前"的旧中心
+                cockpitGrab?.saveGearPlacement()
             }
             else -> Unit
         }
         hudPlacementItem = null
         hudPlacementSolve = null
         debugPlacementRay = null
+        // 跟手放置的边沿状态也归零：下一件物品重新从"没捏着"开始
+        cockpitGearFollow.reset()
         // 线框停在原地淡出，实物由下面的 toggle 同一帧出现（需求"放下后转绘制成物体实物"）
         hudPlacementGhost?.beginSettle()
-        Log.i(TAG_EDITOR_HOST, "HUD-4 放置：${item.id} 落点=${solve.describe()} $applied")
+        Log.i(
+            TAG_EDITOR_HOST,
+            "HUD-4 放置：${item.id} 落点=" +
+                if (followsHand) {
+                    "跟手(${position.describe()})"
+                } else {
+                    solve?.describe() ?: "—"
+                } +
+                " $applied",
+        )
         return applied + toggleHudInventoryItem(item)
     }
 
@@ -15207,6 +16686,27 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         cockpitOcclusion?.setSuppressed(!visible)
         cockpitGrab?.setStowed(!visible)
         return "（三件套${if (visible) "放出" else "收起"}${if (visible) "" else "，抓握已松手"}）"
+    }
+
+    /**
+     * 天体唱片机的召唤 / 收起。
+     *
+     * 落点用当前眼位：正前方 1.6 m、高 1.2 m（`MusicBoxSystem.summon`）。
+     * 召唤失败时把刚写入的「已放出」撤掉，避免清单亮着、眼前没有机器。
+     *
+     * @param visible `true` = 召唤
+     */
+    private fun deployRecordPlayer(visible: Boolean): String {
+        val box = musicBox
+        if (box == null) {
+            hudDeployedItems.remove(HudInventoryItem.RECORD_PLAYER)
+            return "（天体唱片机未装配）"
+        }
+        val viewer = currentViewerPose()
+        val line = if (visible) box.summon(viewer.eyeM, viewer.forward) else box.dismiss()
+        val summoned = line.contains("已召唤") || line.contains("已在此处")
+        if (visible && !summoned) hudDeployedItems.remove(HudInventoryItem.RECORD_PLAYER)
+        return "（$line）"
     }
 
     /**
@@ -15271,7 +16771,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             return "HUD-4: ${item.labelIn(hudSceneContext())} 已放出 —— 先 `hud item $key` 收起再布置"
         }
         if (!isPlaceableByPointer(item)) {
-            return "HUD-4: ${item.labelIn(hudSceneContext())} 暂不支持抛物线放置（目前只有 star_map / cockpit_gear）"
+            val placeable = HudInventoryItem.entries
+                .filter { placementRuleOf(it)?.placeableByPointer == true }
+                .joinToString(" / ") { it.id }
+            return "HUD-4: ${item.labelIn(hudSceneContext())} 暂不支持任意落点（目前只有 $placeable）"
         }
         return beginHudPlacement(item)
     }
@@ -15313,8 +16816,22 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 sin(elevation),
                 -cos(azimuth) * cos(elevation),
             ).normalized()
-        val form = placementFormOf(item)
-            ?: return "hud place probe：${item.labelIn(hudSceneContext())} 不走抛物线放置（直接出现在眼前）"
+        val rule = placementRuleOf(item)
+        val form =
+            rule?.surfaces
+                ?: return "hud place probe：${item.labelIn(hudSceneContext())} 不走抛物线放置（直接出现在眼前）"
+        if (rule.followsHand) {
+            // 跟手凌空物品没有"射线交点"这回事：落点由右手给。读成一句"不可放置"会误导，
+            // 所以这里明确报告放置方式，而不是假装解了一次抛物线（BUG-0310 同类的口径分裂）。
+            return String.format(
+                java.util.Locale.US,
+                "hud place probe：%s 形态要求=%s 放置方式=%s · 落点由右手给（掌心前 0.20 m，手抬多高就多高）" +
+                    " · 抛物线不适用 · 可确认放置",
+                item.labelIn(hudSceneContext()),
+                form.name,
+                rule.mode.name,
+            )
+        }
         val solve = PlacementSolver.solve(form, origin, direction, placementRoomOf())
         val canApply = isPlaceableByPointer(item)
         return String.format(
@@ -15358,9 +16875,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 azimuthDegrees,
                 elevationDegrees,
             )
-        val form = placementFormOf(item)
+        val rule = placementRuleOf(item)
+        val form = rule?.surfaces
         val solve =
-            if (form == null) {
+            if (form == null || rule.followsHand) {
+                // 跟手凌空物品：射线只做降级兜底，解算结果不是它的落点
                 null
             } else {
                 PlacementSolver.solve(form, origin, direction, placementRoomOf()).also { hudPlacementSolve = it }
@@ -15373,7 +16892,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             origin.x,
             origin.y,
             origin.z,
-            solve?.describe() ?: "没有落地形态",
+            solve?.describe()
+                ?: if (rule?.followsHand == true) {
+                    "跟手凌空：射线只作降级兜底，落点由右手掌心决定"
+                } else {
+                    "没有落地形态"
+                },
         )
     }
 
@@ -15397,7 +16921,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 射线；`null` = 强制注视、或平台没给位姿
      */
     private fun controllerRayOf(): HudPointer? {
-        if (hudPointerSource == HudPointerSource.GAZE) return null
+        if (hudHoverRaySource == HoverRaySource.GAZE) return null
         val debugAzimuth = hudDebugRayAzimuthDegrees
         if (debugAzimuth != null) {
             val azimuth = Math.toRadians(debugAzimuth.toDouble())
@@ -15590,6 +17114,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         hudCursorDistanceM = null
         hudCursorOnTarget = false
         hudCursor?.setVisible(false)
+        // 隐藏期间眼追样本不该继续攒：再打开时用旧样本会把高亮先拽回"隐藏前看的地方"
+        hudGazePipeline.reset()
+        hudEyeTrace.reset()
     }
 
     /**
@@ -15804,20 +17331,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
-     * 单独开关导航球**球面线条**（`nav lines on|off|auto`，见 BUG-0162）。
+     * 单独开关导航球**球面线条**（`nav lines on|off|auto`，见 BUG-0162 / BUG-0301）。
      *
-     * ## 为什么需要与 `hud hide` 分开
+     * ## 为什么与四屏显隐彻底分开
      *
-     * `hud hide` = "拍一张干净的场景图"，它会连同面板、边缘箭头一起收掉；
-     * 但录像 / 取证恰恰要验**准星与逃逸圈**。一个总开关让"画面干净"与"验得到"互斥。
-     * 现在线条有自己的覆盖值，`auto` 才回落到 `!hudPanelHidden` 的历史语义。
+     * 2026-11-21 的修法只是加了 override，默认仍跟随 `hudPanelHidden`；
+     * 玩家用剑指收起四屏时准星 / 逃逸圈 / 目标箭头 / 读数一起消失（2026-12-08 真机）。
+     * 现在 `auto` = **常显**：四屏归四屏，导航球装饰层归它自己。
+     * 拍"干净场景"要两条指令：`hud hide` + `nav lines off`。
      *
-     * @param visible `true` / `false` = 显式开 / 关；`null` = 跟随 `hudPanelHidden`
+     * @param visible `true` / `false` = 显式开 / 关；`null` = 回到默认（常显）
      * @return 一行确认文本（下一帧才生效：`linesVisible` 在 [updateNavSphere] 里读）
      */
     private fun setNavLinesVisible(visible: Boolean?): String {
         navLinesOverride = visible
-        val result = "NAV 球面线条=${navLinesModeText(visible, hudPanelHidden)}"
+        val result = "NAV 球面线条=${navLinesModeText(visible)}"
         Log.i(TAG_EDITOR_HOST, result)
         return result
     }
@@ -16083,8 +17611,22 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 val fromRoom = sides[id] ?: (roomSideM >= 0f)
                 // 几何侧与判定侧分开写：强制模式下两者会不一致，混成一个词会读错
                 val geometrySide = if (roomSideM >= 0f) "房间侧" else "背面"
+                // 窗面世界位姿 + 尺寸：抓握壳就是从这三轴 + 半宽/半高/带宽算出来的，
+                // 没有这组数就只能靠扫点猜"手该放哪"，真机取证会变成碰运气。
+                val bandM = registry.find(id)?.style?.thickness?.bandWidthM
+                val pose =
+                    "窗心=(${"%.3f".format(center.x)}, ${"%.3f".format(center.y)}, ${"%.3f".format(center.z)})m" +
+                        " 右=(${"%.3f".format(viewport.rightAxis.x)}, ${"%.3f".format(viewport.rightAxis.y)}, " +
+                        "${"%.3f".format(viewport.rightAxis.z)})" +
+                        " 上=(${"%.3f".format(viewport.upAxis.x)}, ${"%.3f".format(viewport.upAxis.y)}, " +
+                        "${"%.3f".format(viewport.upAxis.z)})" +
+                        " 法线=(${"%.3f".format(normal.x)}, ${"%.3f".format(normal.y)}, " +
+                        "${"%.3f".format(normal.z)})" +
+                        " 半宽=${"%.3f".format(viewport.halfWidthM)}m 半高=${"%.3f".format(viewport.halfHeightM)}m" +
+                        (bandM?.let { " 带宽=${"%.3f".format(it)}m" } ?: " 带宽=?")
                 val real =
-                    "窗=$id 距窗面=${"%.2f".format(roomSideM)} m（几何=$geometrySide）" +
+                    "窗=$id $pose" +
+                        " 距窗面=${"%.2f".format(roomSideM)} m（几何=$geometrySide）" +
                         " 判定=${if (fromRoom) "房间侧" else "背面"}" +
                         " 显示=${faceModes[id] ?: "未知"}" +
                         " ${presentations.firstOrNull { it.startsWith("窗=$id ") }?.removePrefix("窗=$id ") ?: ""}"
@@ -16930,11 +18472,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         return result
     }
 
-    /** 松开标定物（`nav anchor release`）：清调试握持覆盖 + 结束拖动会话。 */
+    /** 松开标定物（`nav anchor release`）：清调试握持覆盖 + 结束拖动 / 手抓握会话。 */
     private fun releaseNavAnchor(): String {
-        val wasGrabbed = navAnchorDrag.grabbed
+        val wasGrabbed = navAnchorDrag.grabbed || navAnchorHandGrab.grabbed
         navAnchorGripOverride = false
         navAnchorDrag.release()
+        navAnchorHandGrab.release()
         val result = "NAV ${if (wasGrabbed) "已松开" else "本来就没抓着"}标定物 · ${navStatusLine()}"
         Log.i(TAG_EDITOR_HOST, result)
         return result
@@ -16956,15 +18499,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
-     * 选"谁在指"（`hud pointer auto|gaze|controller`，**调试用**）。
+     * 选**悬停射线**来自哪里（`hud pointer auto|gaze|controller`，**调试用**）。
      *
-     * 产品恒为 AUTO（有手柄射线用手柄、没有用注视）。切到 GAZE 是为了在模拟器上验注视链路：
-     * 模拟器会给右手柄一个静态占位位姿，AUTO 下它会一直命中右下那块面板。
+     * 产品恒为 [HoverRaySource.PLATFORM_DEFAULT]（眼追 → 手柄 → 头朝向）。
+     * 切到 GAZE 是为了在模拟器上验纯注视链路：模拟器会给右手柄一个静态占位位姿，
+     * 默认顺位下眼追没数据时会被手柄接管。
+     *
+     * 这条选择**不影响点击**：点击的判定方是平台，不受这里影响。
      *
      * @param source 来源
      */
-    private fun setHudPointerSource(source: HudPointerSource): String {
-        hudPointerSource = source
+    private fun setHoverRaySource(source: HoverRaySource): String {
+        hudHoverRaySource = source
         hudHubGrab.reset()
         val result =
             "HUD 指向来源=${source.name.lowercase()} · ${hudStatusLine()}"
@@ -17039,16 +18585,30 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             append("%.0f".format(hudDeckElevationOffsetDegrees))
             append("° 头视=")
             append(describeViewerDirection())
+            // 眼高读数：HUD 高度"悬在头顶"有两种根因（平台给了零值/低位头位 vs 我们算错），
+            // 画面分不出来，所以把"实际用的眼高 + 平台原始头位 + 是否兜底"一起打出来。
+            append(" 眼高=")
+            append(
+                "%.2fm 原始=%s %s".format(
+                    currentViewerPose().eyeM.y,
+                    headPose?.lastRawPositionM?.describe() ?: "未取样",
+                    if (headPose?.lastReadUsedFallbackPosition != false) "兜底" else "实测",
+                ),
+            )
             append(" 指向=")
             append(
                 when {
-                    hudPointerSource == HudPointerSource.GAZE -> "注视（强制）"
+                    hudHoverRaySource == HoverRaySource.GAZE -> "注视（强制）"
                     hudDebugRayAzimuthDegrees != null -> "手柄（注入）"
                     hudPointerFromController -> "手柄"
-                    hudPointerSource == HudPointerSource.CONTROLLER -> "无（强制手柄但没位姿）"
+                    hudHoverRaySource == HoverRaySource.CONTROLLER -> "无（强制手柄但没位姿）"
                     else -> "注视"
                 },
             )
+            // 悬停射线与点击判定方必须并排显示：读数上"指向=手柄"不再意味着
+            // "这一下是手柄点掉的"（点击判定方是平台，手柄扳机默认被关掉）。
+            append(" 点击源=")
+            append(hudClickSwitch.describe())
             // 指针角度必须与 `头视=` 并排：整组方位由**指针**驱动 1:1，
             // 只有这两个角一起看才知道"面板为什么跑到那边去了"
             append(" 指针方位=")
@@ -17090,6 +18650,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 append(hudContents[slot]?.readout() ?: "无内容")
                 append("]")
             }
+            // H9：眼追自己的状态必须能一眼读出（启动 / 权限 / 数据龄 / 样本率），
+            // 否则"高亮跟着头走"会被误读成"眼追算法不准"（E8）。
+            append(" 眼追自检=")
+            append(hudEyeRay.statusLine(System.currentTimeMillis()))
+            append(" 眼追稳定=")
+            append(hudGazePipeline.statusLine())
         }
 
     /** 朝向模式的短描述（`手动` / `自动`），状态行与日志共用。 */
@@ -17267,18 +18833,79 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 天球跟眼：**必须排在所有飞行逻辑之前**，而且不能因为"还没进入飞行"就跳过 ——
         // 球心一旦落后于眼睛，窗外就可能是球的外表面（翻转），那是几何错误，不只是观感
         perfTrace("ST/followEye") { space?.followEye(currentEyePositionM()) }
+        // 舱内手部采样是**一帧一次**：剑指 / 捏合都是边沿判定，采两次会把同一次手势判两遍。
+        // 帧首清空缓存，第一个消费者（座舱 / 望远镜 / 平板）负责真正采样。
+        cabinHandsFrame = null
+        // 标点平移要在本帧抓握判定之前接上（座舱三件套是后来才建的，每帧重接一次）。
+        grabCalibration.bindAdjust()
         // 舱内地面圆形出舱盖（2026-12-06 回退）：先于飞行推进，回舱第一帧就要能看到它。
         // 条件不足（未停靠 / 没地板）时它自己隐藏，下一帧再试。
-        perfTrace("ST/cabinEgress") { advanceCabinEgress() }
+        perfTrace("ST/cabinEgress") { advanceCabinEgress(deltaSeconds) }
         // 舱内天文望远镜：同样等房间面 / 共享宇宙世界 / GLB 加载三个后到条件。
         perfTrace("ST/telescope") { advanceTelescope() }
-        // 望远镜的交互与像面：同一帧里紧跟安装（本帧刚建好就立刻出画面，不黑一帧）
+        // 望远镜的交互与像面：同一帧里紧跟安装（本帧刚建好就立刻出画面，不黑一帧）。
+        // 支架抓握排在它之前：同一只手 / 同一个握拳，不能一边给支架充能、一边被读成握筒。
+        perfTrace("ST/telescopeGrab") { advanceTelescopeGrab() }
+        perfTrace("ST/furnitureGrab") { advanceFurnitureGrab() }
         perfTrace("ST/telescopeView") { advanceTelescopeView(deltaSeconds) }
-        // 座舱操作三件套：杆位 / 摇杆轴跟产品输入，托盘姿态与起落架同帧推进。
+        // ---- 自适应调度上下文：本帧"哪些事做了也看不见" ----
+        // 必须排在望远镜之后：这一帧刚判出的工作档（ACTIVE / COVERED / HIDDEN）与
+        // 注视窗计数都要用上。它只决定后面各段放不放行，不改变任何画面状态。
+        adaptiveFrame.publishContext(
+            gazeWindowCount = windowActivity?.gazeCount ?: 0,
+            telescopeFrozen = telescopeRig?.visibilityTier?.allowsCapture == false,
+            warpInTransit = flight?.warp?.isInTransit == true,
+        )        // 座舱操作三件套：杆位 / 摇杆轴跟产品输入，托盘姿态与起落架同帧推进。
         // 放在 `flight ?: return` 之前：还没进入飞行时也要把三件摆出来（关节停在静止位）。
         perfTrace("ST/cockpit") { advanceCockpit(deltaSeconds) }
         // 平板滑入 / 滑出：放在 `flight ?: return` 之前，没进入飞行也要能看见动画
         advanceTabletSlide(deltaSeconds)
+        // 平板即时抓握：排在滑入之后，抓住那一帧才能把滑动动画停掉（否则动画会把板写回轨迹）。
+        // 不进 `FrameStage`：它和滑入动画同一段平板逻辑，本身只是十几个浮点运算。
+        advanceTabletGrab()
+        // 黄/绿点与食指确认。排在平板抓握之后：这一帧物体已经挪完，点跟的是新位置。
+        grabCalibration.advance(deltaSeconds)
+        // 天体音乐盒：召唤态的唱片机每帧推进公转 / 自转 / 音频结束判定。
+        // 放在 `flight ?: return` 之前 —— 停在舱里（没进飞行）也要能动。
+        // 先把平板位姿喂给音乐盒：全息球的球心 = 屏幕中心 + 法线 × 40 cm，
+        // 而背板的所有者是本类，音乐盒只接收纯 `Vec3`（不 import tablet 包）。
+        run {
+            val backplate = runCatching {
+                tabletBackplate?.components?.get(TransformComponent::class.java)
+            }.getOrNull()
+            val position = runCatching { backplate?.position }.getOrNull()
+            val rotation = runCatching { backplate?.quaternion }.getOrNull()
+            if (position == null || rotation == null) {
+                musicBox?.feedTabletPose(null, null, null, appOpen = false)
+            } else {
+                val normal = rotateVector(rotation, Vector3(0f, 0f, 1f)).toVec3()
+                val up = rotateVector(rotation, Vector3(0f, 1f, 0f)).toVec3()
+                musicBox?.feedTabletPose(
+                    screenCenterM = position.toVec3(),
+                    normalM = normal,
+                    upM = up,
+                    appOpen = shell.route == TabletRoute.MusicBoxApp,
+                )
+            }
+        }
+        musicBox?.advance(deltaSeconds, System.currentTimeMillis())
+        // 音乐盒手势：全息球 / 中心乐器 / 铃铛。真机走手部追踪；模拟器用 `cabin hand` 注入
+        // （调试手只有握拳，所以三条都认握拳；铃铛另外保留设计的"捏取"语义）。
+        // 掌心取本帧缓存（与其它抓握同一次采样），手势沿用 CabinFistKeys 的分类结果 ——
+        // 这里再判一次"手指间距"会与舱内其它抓握漂移。
+        run {
+            val hand = cabinFistKeys.grabHand(sampleCabinHand())
+            musicBox?.feedHand(
+                // 判定点 = 真实掌心（手柄来源退回握持点，见 `HandFrame.grabPointM`）
+                palmStageM = hand?.grabPointM,
+                fistHeld = cabinFistKeys.grabKey,
+                pinching = cabinFistKeys.primaryPinch,
+                handQuat = hand?.wrist?.rotation,
+            )
+        }
+        // 舷窗抓握：玻璃沿墙滑 / 外边框自锁定取放（用户 2026-12-07 R5.4）。
+        // 排在平板之后：两者都要 `sampleCabinHand()`，本帧的手部缓存已经就绪。
+        advancePortholeGrab()
         // 背景切换的闪光壳：同样不能因为"还没进入飞行"就跳过 —— 画质切换可能在
         // 飞行会话建好之前就发起，那一次的抬盖/揭盖也必须走完，否则壳会卡在盖满状态
         perfTrace("ST/skyBackdrop") { advanceSkyBackdrop(deltaSeconds) }
@@ -17341,6 +18968,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // ---- 抵达行星系：生成系统 + 把主星与行星挂到窗外 ----
         // 必须在 buildFlightTelemetry 之前：本帧的"已抵达"小节要读到刚生成的系统
         perfTrace("ST/handleWarpExit") { handleWarpExit(session) }
+
+        // ---- 飞行音效（需求 2026-12-09 第 1–8 条）：状态机判边沿，播放在句柄里 ----
+        // 必须排在 `handleWarpExit` 之后：抵达那一帧档位与所在星系刚更新，
+        // 「到站急停」与「中央天体背景音乐」都要读新值，否则会晚一帧
+        flightSound?.let { sound ->
+            sound.advance(
+                nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+                phase = surfaceApproach.phase,
+                tier = session.tier(),
+                forwardSpeedKmPerSecond = kotlin.math.abs(state.velocity.forwardKmPerSecond).toDouble(),
+                systemId = session.location.systemId,
+                starDirection = cruiseStarDirection,
+            )
+        }
 
         // ---- 星系离别（需求 1b）：层级从"某星系内"掉到"虚空" → 模型退远、缩成一颗像素 ----
         // 必须排在 handleWarpExit 之后：那一帧先把窗外切成虚空档，离别模型才有黑底可站
@@ -17548,6 +19189,37 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         perfTrace("ST/starMap") { advanceStarMap(session) }
         perfTrace("ST/updateNavSphere") { updateNavSphere(session, state) }
         perfTrace("ST/updateHud") { updateHud(session, state, deltaSeconds) }
+        // 抓握仲裁影子观测（P0）：必须排在 HUD 之后 —— 锚点模型的手抓握在 `updateHud` 里推进，
+        // 排前面会读到上一帧的"手上有没有东西"。它只记账，不改任何行为。
+        // 抓握仲裁的影子观测（P0，docs/design/interaction-arbitration.md §8）：
+        // 只记账、不拦截。必须排在 6 个模块（含 updateHud 里的锚点模型）全部推进之后，
+        // 否则读到的"手上有没有东西"会晚一帧，把一次正常抓握记成两次换手。
+        // deltaSeconds 只喂意图窗口（0 = 暂停/截图帧，只衰减不累积）。
+        perfTrace("ST/grabArbitration") {
+            grabArbitration.advance(
+                deltaSeconds = deltaSeconds,
+                cockpit = cockpitGrab,
+                furniture = furnitureGrab,
+                porthole = cabinPortholeGrab,
+                telescope = telescopeGrab,
+                tablet = tabletGrab,
+                navAnchor = navAnchorHandGrab,
+            )
+        }
+        // 抓握判定区体积层（`grab volume on`）：读的正是上面各模块本帧缓存的同一份壳，
+        // 所以必须排在 grabArbitration 之后。默认关闭时 advance 第一次判断就返回。
+        perfTrace("ST/grabVolume") {
+            grabVolume.advance(
+                deltaSeconds = deltaSeconds,
+                content = content,
+                cockpit = cockpitGrab,
+                furniture = furnitureGrab,
+                porthole = cabinPortholeGrab,
+                telescope = telescopeGrab,
+                tablet = tabletGrab,
+                navAnchor = navAnchorHandGrab,
+            )
+        }
         // 存档（P1-A7）：层级变化当场写、其余 3 s 一次。必须排在 `handleWarpExit` 之后
         // （那一帧 `location` 才是新层级），且排在 HUD 之后（不占人眼可见的更新路径）。
         perfTrace("ST/flightSave") { persistFlightIfDue(session, deltaSeconds) }
@@ -17652,17 +19324,29 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun advanceStarMap(session: FlightSession) {
         // perf 模块闸（`perf module starmap off`）：全息星图不推进（射线 / 标记 / 拾取都停）
         if (!PerfModuleSwitches.enabled(PerfModule.STAR_MAP)) return
+        // 压力闸（`FrameTask.STAR_MAP_REFRESH`）：只抽**沙盘重投影**，不抽手势 / 指向。
+        // 这两者分开是必须的 —— 指向点按 `pointer-cursor.mdc` 必须每帧跟手，
+        // 而重投影在跃迁途中只有 1 Hz 下限（窗外全是疾驰光束，标记位置来不及读）。
+        // 「抵达帧必刷」与位置记忆都在 `AdaptiveFrameHost` 里（JVM 可测）。
+        val reprojectDue = adaptiveFrame.starMapRefreshDue(session.location)
         if (immersiveChartActive) {
             placeImmersiveAnchorIfNeeded()
             // 手柄射线（或 `hud pointer` 注入）直接交给沉浸星图：HUD 的指向点 / 点击要靠它
             val pointer = controllerRayOf()?.let {
                 ImmersivePickRay(originM = it.originM, direction = it.direction)
             }
-            immersiveChartHost.frame(currentEyePositionM().toVector3(), pointer)
+            // 每帧都推进：指向 / 悬停 / 光标必须跟手；只有"重投影"按节拍
+            // （BUG-0314 R15——旧实现把整帧都塞进 `if (reprojectDue)`，指针被拖成 1 Hz）。
+            immersiveChartHost.frame(
+                eyeStageM = currentEyePositionM().toVector3(),
+                pointerRay = pointer,
+                rebuild = reprojectDue,
+            )
             advanceImmersiveChartInput()
             return
         }
         advanceStarMapGesture()
+        if (!reprojectDue) return
         starMapHost.frame(
             eyePositionM = currentEyePositionM().toVector3(),
             // 飞行 → 星图的**唯一入口**：一帧一份不可变快照（ADR-0028 D1）。
@@ -17704,7 +19388,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 扳机：**指着星图面板才消费**这次点击，指着别处留给四面板 HUD。
         // `consumeTriggerClick` 是读后清的，所以先判命中、再消费；顺序反了会把
         // 四面板的点击吞掉（玩家指哪里都变成"点了星图"）。
-        if (immersiveChartHost.hudHitUnderPointer() && hudControllerRay.consumeTriggerClick()) {
+        if (immersiveChartHost.hudHitUnderPointer() &&
+            hudControllerRay.consumeTriggerClick(claim = "沉浸星图")
+        ) {
             val clicked = immersiveChartHost.clickHudFromTrigger()
             Log.i(TAG_EDITOR_HOST, "IMMERSIVE: 手柄扳机 → $clicked")
         }
@@ -17813,6 +19499,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 全流程证据：预加载请求只在换落点那一刻写一次（同一趟不重复）
         if (flowPreloadRequestedSystemId != landing.system.id) {
             flowPreloadRequestedSystemId = landing.system.id
+            // 背景音乐与天体一起预生成：抵达前把落点系中央天体的曲子渲好（需求第 9 条）
+            flightSound?.prefetchArrivalMusic(landing.system.id)
             // 装载计时的起点：与"发出预加载请求"同刻（排期第一优先级的实测输入）
             session.noteLoadStarted(LegLoadStage.SYSTEM_TO_ARRIVAL, System.currentTimeMillis())
             flowStage(
@@ -17993,6 +19681,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     loadEstimateSeconds =
                         session.loadEstimateSecondsOf(LegLoadStage.SYSTEM_TO_ARRIVAL),
                     arrivalTier = session.approachArrivalTier() ?: RenderTier.PROXY,
+                    // 真实帧压力：这一路此前从未被赋值（恒 false），天体七档因此对掉帧无感。
+                    // 现在接上了调度器：连续掉帧 → `BudgetCeilingLatch` 压到 LOW（3 s 滞回）。
+                    overBudget = adaptiveFrame.overBudget,
                 ),
             )
         // ③ 把计划交给渲染侧（唯一写者）：`PortholeSpace` 只读它选建件路径。
@@ -18996,7 +20687,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         )
     }
 
-    private fun advanceSystemCruise(session: FlightSession, state: FlightState, deltaSeconds: Float) {        val system = cruiseSystem ?: return
+    private fun advanceSystemCruise(session: FlightSession, state: FlightState, deltaSeconds: Float) {
+        val system = cruiseSystem
+        if (system == null) {
+            // 飞出当前行星系（虚空）：平板不该继续显示上一个系的「附近天体」（O1），
+            // 否则玩家在虚空里点「收藏」会收藏到一颗他并不在旁边的天体。
+            musicBox?.clearNearbyBody()
+            return
+        }
         val starDir = cruiseStarDirection ?: return
         if (session.location.systemId == null) return
         // 抵达扑面未结束：窗外三样东西（中心天体 / 行星 / 轨道线）共用插值观测距，
@@ -19206,6 +20904,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 2026-11-27 Loop 3 实测：拆场后 `status` 已报 `干扰=否`，`nav status` 仍报
                 // `逃逸圈=有（半角 30°）`，窗内也确实还画着圈。
                 lastEscapeAxisStageDirection = null
+                escapeRingAxisMemo.portholeStageAxis = null
                 space?.clearEscapeRing()
                 Log.i(
                     TAG_EDITOR_HOST,
@@ -19282,6 +20981,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
          */
         var nearestTerrainAltitudeM = Double.POSITIVE_INFINITY
 
+        // ---- O1 收藏入口（唱片工作室的「附近天体」）：本帧离地最低的**行星 / 卫星** ----
+        // 这里只挑"最低那一颗"，不判"够不够近"：可收藏判据只有 `musicbox.CollectRules` 一份
+        // （宿主再写一遍阈值，"挑候选"与"判可收藏"迟早各说各话）。
+        // 中心天体不参与：恒星 / 黑洞没有反照率地表，烘焙出来的收藏贴图会是黑的。
+        var nearbyCollectRef: NearbyBodyRef? = null
+        var nearbyCollectLabel: String? = null
+        var nearbyCollectRadiusAu = 0.0
+        var nearbyCollectAltitudeAu = Double.POSITIVE_INFINITY
+
         /**
          * 处理一个天体：先把跨过退出壳的那一帧收回到壳上，再判刷回 / 退出超巡。
          *
@@ -19308,6 +21016,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
          * @param horizonEnvelope 这颗天体的世界视界包络（`WorldHorizon.envelopeOf`）；
          *   `null` = 不参与视界规则（主星：光球不可着陆，给它画一圈"世界边界"没有语义）
          * @param label 天体名（只用于接触日志）
+         * @param nearbyRef 这颗天体在「附近天体」里的身份（行星下标 / 卫星名）；`null` = 不参与
+         *   收藏入口（中心天体：没有反照率地表）
          */
         fun applyProximity(
             bodyCenterAu: DoubleVec3,
@@ -19317,6 +21027,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             horizonEnvelope: WorldHorizon.Envelope?,
             label: String,
             landingClass: LandingBodyClass,
+            nearbyRef: NearbyBodyRef?,
         ) {
             val distanceBefore = distanceAuFrom(cruise, bodyCenterAu)
             var distanceAfter = distanceAuFrom(live, bodyCenterAu)
@@ -19363,6 +21074,23 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 地板滞回的释放判据（见 `nearestTerrainAltitudeM` 的说明）
                 if (sample.altitudeM < nearestTerrainAltitudeM) {
                     nearestTerrainAltitudeM = sample.altitudeM
+                }
+            }
+            // ---- O1 收藏入口：挑本帧**离地最低**的行星 / 卫星 ----
+            // 与"够不够近"无关，只比高低；可收藏判据交给 `musicbox.CollectRules`（单一来源）。
+            //
+            // 用 [altitudeM]（有地形时 = 扫掠后的真实离地，否则 = 球面离地）而不是只用球面离地：
+            // 收藏判据是"离这颗天体多远"，20 R 的量级让地形起伏（最多几十 km）完全不改变判定；
+            // 但**读数**必须与 `status` / `landing status` 同一个数 ——
+            // 2026-12-09 实测：站在金星盆地里，`status` 报 `离面 100 m`，收藏行却报 `离地=-2km`
+            // （球面离地是相对**平均半径**的，盆地里为负），玩家读起来就是"数字是错的"。
+            if (nearbyRef != null) {
+                val altitudeAu = altitudeM / SurfaceProximity.METERS_PER_AU
+                if (altitudeAu < nearbyCollectAltitudeAu) {
+                    nearbyCollectAltitudeAu = altitudeAu
+                    nearbyCollectRadiusAu = radiusAu
+                    nearbyCollectLabel = label
+                    nearbyCollectRef = nearbyRef
                 }
             }
             if (halfAngle > maxHalfAngleRad) {
@@ -19596,6 +21324,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 会永远比不中（BUG-0178 根因 2 的同型）。
                 label = VirtualDesignation.centerNameOf(system, starDir),
                 landingClass = PlanetLanding.landingClassOfCenter(system.centerKind),
+                // 中心天体不参与收藏入口（恒星 / 黑洞没有反照率地表，烘焙不出贴图）
+                nearbyRef = null,
             )
             system.planets.forEachIndexed { index, planet ->
                 val center = planetCenters.getOrNull(index) ?: return@forEachIndexed
@@ -19609,6 +21339,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     // 同上：生成行星系的原始名是 `"<系统 id> b"`，航点用的是显示名 `…-b`。
                     label = VirtualDesignation.planetNameOf(system, planet, index, starDir),
                     landingClass = PlanetLanding.landingClassOf(planet),
+                    nearbyRef = NearbyBodyRef.Planet(index),
                 )
             }
             // 卫星：与行星走同一条判据（半角退出壳 + 解析高度场刷回）。
@@ -19624,6 +21355,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     horizonEnvelope = PlanetLanding.horizonEnvelopeOf(system.id, moon),
                     label = moon.name,
                     landingClass = PlanetLanding.landingClassOf(system.id, moon),
+                    nearbyRef = NearbyBodyRef.Moon(moon.name),
+                )
+            }
+            // ---- O1 收藏入口：把"本帧离地最低的行星 / 卫星"喂给唱片工作室（设计 §3.1）----
+            // 每帧一次；`updateNearbyBody` 只在「天体换了 / 能不能收藏翻边」时才让平板重画。
+            val collectRef = nearbyCollectRef
+            if (collectRef != null) {
+                musicBox?.updateNearbyBody(
+                    system = system,
+                    ref = collectRef,
+                    label = nearbyCollectLabel.orEmpty(),
+                    radiusAu = nearbyCollectRadiusAu,
+                    altitudeAu = nearbyCollectAltitudeAu,
                 )
             }
             // ---- 视界内的速度上限（正负前进 + 侧移一起夹）----
@@ -19733,14 +21477,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     starStageDirection = starDir,
                 )
             lastEscapeAxisStageDirection = escapeAxis
+            // 天球方向 → 画圈用的世界（Stage）方向，见 `ringWorldAxis`（BUG-0145）。
+            // 这个值同时是**两条圈的唯一口径**：窗外圈直接用它画，导航球那条在
+            // `updateNavSphere` 里按自己的 `skyRotation` 反算回去（BUG-0145 第 3 次复现）。
+            val ringWorldAxisStage = ringWorldAxis(state.skyRotation, escapeAxis, awayFromBody = true)
+            escapeRingAxisMemo.portholeStageAxis = ringWorldAxisStage
             space?.showEscapeRing(
-                // 天球方向 → 画圈用的世界（Stage）方向，见 `ringWorldAxis`（BUG-0145）
-                axis = ringWorldAxis(state.skyRotation, escapeAxis, awayFromBody = true),
+                axis = ringWorldAxisStage,
                 halfAngleDegrees = (SurfaceProximity.ESCAPE_CONE_FULL_ANGLE_DEG / 2.0).toFloat(),
                 aligned = escapeCone,
             )
         } else {
             lastEscapeAxisStageDirection = null
+            escapeRingAxisMemo.portholeStageAxis = null
+            escapeRingAxisMemo.navSphereSkyAxis = null
             space?.clearEscapeRing()
         }
         if (escapeCone != escapeConeLatched && interferenceActive) {
@@ -21760,6 +23510,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 space.replaceSkyTexture(sharedVoidSkyTexture())
                 space.clearVoidGalaxies()
                 // 程序化天图不再需要：它追不上船的位移，留着只是白占显存
+                discardPendingProceduralSky("切疾驰档")
                 closeProceduralSkyTexture()
                 pendingProceduralGalaxyId = null
             }
@@ -21777,7 +23528,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     // 但**烘不出来**是另一回事：那时必须改黑底，否则窗外是上一颗星系的天（缺口 #22）。
                     pendingProceduralGalaxyId = proceduralGalaxyId
                     val order = GalaxySkyBakeOrder.entry(proceduralGalaxyId)
-                    GalaxySkyTextureCache.request(order)
+                    // 已经在后台注册这张时不要 request：位图已被 `takeReady` 从缓存取走，
+                    // 而 `request` 只认"缓存里有 / 正在烘 / 失败过"，会白排一次烘焙（模拟器 9.3 s）
+                    if (!proceduralSkyGate.isInFlight) GalaxySkyTextureCache.request(order)
                     if (proceduralSkyBackdropOf(order.key) == ProceduralSkyFallback.Backdrop.BLACK_SKY) {
                         dropProceduralSkyToBlack(space, proceduralGalaxyId, "天图烘焙失败")
                     }
@@ -21801,6 +23554,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     else -> space.replaceSkyTexture(candidate)
                 }
                 // 先让材质改指母星系全景，再关程序化天图；顺序反了会有一帧采样到已释放的纹理
+                discardPendingProceduralSky("切回母星系档")
                 closeProceduralSkyTexture()
                 space.clearVoidGalaxies()
                 pendingProceduralGalaxyId = null
@@ -21885,6 +23639,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (droppedProceduralGalaxyId == galaxyId) return
         // 先换黑底再关旧图：顺序反了会有一帧采样到已释放的纹理（同 `applySkyProfileNow`）
         space.replaceSkyTexture(sharedVoidSkyTexture())
+        discardPendingProceduralSky(reason)
         closeProceduralSkyTexture()
         pendingProceduralGalaxyId = null
         // 跟随层的「窗外键」必须跟着变空，否则读数会继续报那张已经不在窗外的天图
@@ -21905,11 +23660,23 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 烘焙在后台线程（[GalaxySkyTextureCache]），绑定发生在帧循环 / 闪光回调里：
      * 两边职责不同，本函数只在场景与材质都已就绪时动手。
      *
-     * ⚠️ **已知代价**：这里的 `TextureResource.create` 落在主线程。KB **C50** 已实测
-     * `create(Bitmap)` **允许后台调用**（api-reference 无 `@MainThread`），单次成本
-     * 800–919 ms 且与像素数无关 —— 所以这一段在主线程付了约 0.8 s。
-     * 改成后台注册要额外处理"帧循环里同步取值 + 失败重试"的顺序（旧注释写的
-     * 「必须在渲染线程」是未核实推断，不要照抄）。见审查 `code-review-2026-11-14-gpu.md` 的余项。
+     * ## 主线程只做指针交换（2026-12-07 改）
+     *
+     * `TextureResource.create(Bitmap)` 单次 **800–919 ms** 且与像素数无关（KB **C50**），
+     * 但 api-reference 无 `@MainThread` —— 它**可以**在后台调用（T2 窗面早就在后台建）。
+     * 所以这里拆成两段：
+     *
+     * | 段 | 线程 | 做什么 | 代价 |
+     * | --- | --- | --- | --- |
+     * | 注册 | `galaxy-sky-register` | `TextureResource.create(bitmap)` | 0.8 s，**不在帧预算里** |
+     * | 换绑 | 主线程（本函数） | `space.replaceSkyTexture` + 关旧图 | 几十微秒 |
+     *
+     * 注册期间**保留上一张天图继续画**：窗外不会出现黑底或"天空施工中"。
+     * 采纳与否由 [proceduralSkyGate] 判（代际 + 键），因此换星系后晚到的那张
+     * 会被判过期并 `close()` —— 不会把上一颗星系的天绑到窗外（原则 2）。
+     *
+     * 单飞：同一时刻只注册一张（[FrameDataGate.begin] 返回 `null` 时就这一帧不提交）。
+     * 这是有意的 —— 重复提交只会白算，而结果只能留下一张。
      *
      * ## 换图顺序
      *
@@ -21918,7 +23685,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * @param space 当前窗外的宇宙（必须还是本类正在用的那一个）
      * @param order 要显示的那张天图的烘焙订单（键 + 星系 id + 观察者参数）
-     * @return true = 窗外已换成该订单的天图
+     * @return true = 窗外已换成该订单的天图；false = 还在后台注册（本帧保留旧图）
      */
     private fun bindProceduralSkyTexture(space: PortholeSpace, order: GalaxySkyBakeOrder): Boolean {
         val galaxyId = order.galaxyId
@@ -21927,6 +23694,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: bind fail（已重试）键=${order.key}")
             return false
         }
+        // 本帧"想要的就是这一张"：`proceduralSkyGate` 采纳在途结果时只认这个键
+        proceduralSkyGate.want(order.key)
         val existing = proceduralSkyTexture
         if (existing != null && proceduralSkyKey == order.key) {
             space.replaceSkyTexture(existing)
@@ -21939,46 +23708,142 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: bind ok（复用）键=${order.key}")
             return true
         }
-        val bitmap = GalaxySkyTextureCache.takeReady(order.key) ?: return false
-        if (DEBUG_PROCEDURAL_SKY_DEMO) dumpGalaxySkyBitmap(bitmap, galaxyId)
-        val created =
-            try {
-                TextureResource.create(bitmap)
-            } catch (error: Throwable) {
-                Log.w(
+        // ① 主线程认领：后台已经把位图注册成 GPU 贴图了，这里只做**指针交换**（几十微秒）。
+        //    采纳判据由 `proceduralSkyGate` 给：代际还要对、键还是现在想要的。
+        val registered = proceduralSkyRegistered
+        if (registered != null) {
+            val registeredKey = proceduralSkyRegisteredKey.orEmpty()
+            val ticket = proceduralSkyRegisteredTicket
+            proceduralSkyRegistered = null
+            proceduralSkyRegisteredKey = null
+            if (proceduralSkyGate.finish(ticket, registeredKey)) {
+                space.replaceSkyTexture(registered)
+                closeProceduralSkyTexture()
+                proceduralSkyTexture = registered
+                proceduralSkyKey = order.key
+                proceduralSkyFailedKey = null
+                proceduralSkyRetryKey = null
+                // 窗外已经换成这张真天图了：清掉"上次改过黑底"的记账，否则同一星系的再次失败会被幂等挡住
+                droppedProceduralGalaxyId = null
+                // 跟随侧要知道"窗外这张是哪个桶"：换图成功之后才能标已烘
+                if (skyFollow.galaxyId == galaxyId) skyFollow.onBound(order.key)
+                Log.i(
                     TAG_EDITOR_HOST,
-                    "GALAXY-SKY: bind fail 键=${order.key} -> ${error.message}（保留当前底图，可再试一次）",
+                    "GALAXY-SKY: bind ok（后台注册）键=${order.key} " +
+                        "观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
+                        " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc",
                 )
-                null
-            } finally {
-                if (!bitmap.isRecycled) bitmap.recycle()
+                return true
             }
-        if (created == null) {
-            if (proceduralSkyFailedKey == order.key) {
-                proceduralSkyRetryKey = order.key
-            } else {
-                proceduralSkyFailedKey = order.key
-                // 清失败标记前允许下一帧再 request：缓存可能仍有位图
-                GalaxySkyTextureCache.request(order)
-            }
-            return false
+            // 代际已换（换场景 / 换星系 / 改黑底）或想要的键变了：这张**不能画**。
+            // 必须关掉而不是留着 —— 留着就等于把上一颗星系的天挂在窗外（原则 2）。
+            runCatching { registered.close() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: 释放过期注册结果失败 -> ${it.message}") }
+            Log.i(
+                TAG_EDITOR_HOST,
+                "GALAXY-SKY: 丢弃过期注册结果 键=${registeredKey.ifEmpty { "-" }}（现在要=${order.key}）",
+            )
         }
-        space.replaceSkyTexture(created)
-        closeProceduralSkyTexture()
-        proceduralSkyTexture = created
-        proceduralSkyKey = order.key
-        proceduralSkyFailedKey = null
-        proceduralSkyRetryKey = null
-        // 窗外已经换成这张真天图了：清掉"上次改过黑底"的记账，否则同一星系的再次失败会被幂等挡住
-        droppedProceduralGalaxyId = null
-        // 跟随侧要知道"窗外这张是哪个桶"：换图成功之后才能标已烘
-        if (skyFollow.galaxyId == galaxyId) skyFollow.onBound(order.key)
-        Log.i(
-            TAG_EDITOR_HOST,
-            "GALAXY-SKY: bind ok 键=${order.key} 观察者R=${"%.2f".format(order.parameters.observerRadiusKpc)}kpc" +
-                " h=${"%.2f".format(order.parameters.observerHeightKpc)}kpc",
-        )
-        return true
+        // ② 还没有可绑的：提交一次后台注册（单飞），本帧继续画旧天
+        ensureProceduralSkyRegistration(order)
+        return false
+    }
+
+    /**
+     * 位图一就绪就提交一次后台 GPU 注册（单飞、每帧可调，空跑只有几次判空）。
+     *
+     * ## 为什么单独成函数
+     *
+     * 注册（0.8 s）与绑定（微秒）发生在**不同帧**：注册由帧循环反复"踢"，
+     * 绑定只在"确实要换天那一帧"（通常是闪光回调）做。合成一个函数会让
+     * 「闪光时还没注册好」这种情况没有重试入口，天图就永远绑不上去。
+     *
+     * ## 顺序上的两个坑
+     *
+     * 1. **先** [FrameDataGate.begin] 再 `takeReady`：位图取走即转移所有权，
+     *    先取图再发现"这一帧不提交"，那张图只能丢，下次要重烘（模拟器实测 9.3 s）；
+     * 2. 取图放在**后台线程**做（`takeReady` 在 worker 里调）：位图留在缓存里，
+     *    主线程每帧的 `GalaxySkyTextureCache.request` 才会被"已就绪"挡住，
+     *    否则每帧都会重排一次烘焙。
+     *
+     * @param order 要注册的天图订单
+     */
+    private fun ensureProceduralSkyRegistration(order: GalaxySkyBakeOrder) {
+        // 寄存的是别的键 = 现在要的这张已经换人了；留着只会堵住单飞名额
+        if (proceduralSkyRegisteredKey != null && proceduralSkyRegisteredKey != order.key) {
+            discardRegisteredProceduralSky("想要的天图已换键")
+        }
+        if (proceduralSkyRegisteredKey == order.key) return
+        if (proceduralSkyGate.inFlight == order.key) return
+        if (!GalaxySkyTextureCache.isReady(order.key)) return
+        val ticket = proceduralSkyGate.begin(order.key) ?: return
+        val galaxyId = order.galaxyId
+        // 注册期间**保留上一张天图继续画**：窗外既不是黑底，也不是"天空施工中"。
+        proceduralSkyRegisterExecutor.execute {
+            // 取图在后台做：注册（0.8 s）之前位图一直留在缓存里，主线程的 request 被挡住
+            val bitmap = GalaxySkyTextureCache.takeReady(order.key)
+            if (bitmap == null) {
+                proceduralSkyRegisterHandler.post { proceduralSkyGate.abandon(ticket) }
+                return@execute
+            }
+            val created =
+                try {
+                    if (DEBUG_PROCEDURAL_SKY_DEMO) dumpGalaxySkyBitmap(bitmap, galaxyId)
+                    val startedAt = System.nanoTime()
+                    val texture = TextureResource.create(bitmap)
+                    // 一行一条：换天不频繁，这条日志就是"注册确实不在主线程"的取证点
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "GALAXY-SKY: 后台注册完成 键=${order.key} " +
+                            "线程=${Thread.currentThread().name} " +
+                            "耗时=${(System.nanoTime() - startedAt) / 1_000_000} ms",
+                    )
+                    texture
+                } catch (error: Throwable) {
+                    Log.w(
+                        TAG_EDITOR_HOST,
+                        "GALAXY-SKY: bind fail 键=${order.key} -> ${error.message}（保留当前底图，可再试一次）",
+                    )
+                    null
+                } finally {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                }
+            proceduralSkyRegisterHandler.post {
+                if (hostReleased) {
+                    runCatching { created?.close() }
+                    proceduralSkyGate.abandon(ticket)
+                    return@post
+                }
+                if (created == null) {
+                    proceduralSkyGate.abandon(ticket)
+                    if (proceduralSkyFailedKey == order.key) {
+                        proceduralSkyRetryKey = order.key
+                    } else {
+                        proceduralSkyFailedKey = order.key
+                        // 清失败标记前允许下一帧再 request：缓存可能仍有位图
+                        GalaxySkyTextureCache.request(order)
+                    }
+                    return@post
+                }
+                // 只"寄存"，不绑定：绑定必须由下一帧的 `bindProceduralSkyTexture` 来做，
+                // 那里才有 `space` 与上下文判据（也就不会把另一颗星系的天绑上去）。
+                proceduralSkyRegistered = created
+                proceduralSkyRegisteredKey = order.key
+                proceduralSkyRegisteredTicket = ticket
+            }
+        }
+    }
+
+    /** 丢掉"已注册但已经没用"的那张（换键 / 换场景），并让单飞名额回到空闲。 */
+    private fun discardRegisteredProceduralSky(reason: String) {
+        val stashed = proceduralSkyRegistered ?: return
+        val key = proceduralSkyRegisteredKey
+        proceduralSkyRegistered = null
+        proceduralSkyRegisteredKey = null
+        proceduralSkyGate.abandon(proceduralSkyRegisteredTicket)
+        runCatching { stashed.close() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: 释放已注册天图失败 -> ${it.message}") }
+        Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 丢弃已注册天图 键=${key ?: "-"} 原因=$reason")
     }
 
     /**
@@ -21995,6 +23860,29 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: 释放程序化天图失败 -> ${it.message}") }
     }
 
+    /**
+     * 作废**在途 / 已寄存**的天图注册（换场景、换档、改黑底、拆舞台时调用）。
+     *
+     * 代际 +1 之后，后台那张结果回来时 `proceduralSkyGate.finish` 会判 `false`，
+     * 由认领处 `close()` 掉 —— 这样"旧星系的天空"不会在切档之后又被绑回去。
+     *
+     * 与 [closeProceduralSkyTexture] 分开：那个只管"**已经绑上**的那张"，
+     * 这个只管"**还没绑上**的那张"。合并会让"换绑成功"顺手作废自己的新代际。
+     *
+     * @param reason 日志原因（切档 / 拆舞台 / 改黑底）
+     */
+    private fun discardPendingProceduralSky(reason: String) {
+        val epoch = proceduralSkyGate.invalidate()
+        val stashed = proceduralSkyRegistered
+        val stashedKey = proceduralSkyRegisteredKey
+        proceduralSkyRegistered = null
+        proceduralSkyRegisteredKey = null
+        if (stashed != null) {
+            runCatching { stashed.close() }
+                .onFailure { Log.w(TAG_EDITOR_HOST, "GALAXY-SKY: 释放待绑天图失败 -> ${it.message}") }
+            Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 作废待绑天图 键=${stashedKey ?: "-"} 原因=$reason 代际=$epoch")
+        }
+    }
     /**
      * 把烘焙好的天图导出成 PNG（只在 [DEBUG_PROCEDURAL_SKY_DEMO] 打开时调用）。
      *
@@ -22171,7 +24059,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     "方位=${"%.1f".format(Math.toDegrees(tick.bandYawRadians.toDouble()))}°",
             )
         }
-        val ready = skyFollow.takeApplicableOrder(GalaxySkyTextureCache::isReady)
+        // 「可绑」包含三种：位图还在缓存里 / 已注册成贴图待换绑 / 正在后台注册。
+        // 只认第一种会让跟随天图在注册那一帧之后再也没人认领（位图已被 takeReady 取走）。
+        val ready =
+            skyFollow.takeApplicableOrder { key ->
+                GalaxySkyTextureCache.isReady(key) ||
+                    proceduralSkyRegisteredKey == key ||
+                    proceduralSkyGate.inFlight == key
+            }
         val live = space
         if (ready != null && live != null && bindProceduralSkyTexture(live, ready)) {
             Log.i(TAG_EDITOR_HOST, "SKY-FOLLOW: 已换上跟随天图 键=${ready.key} 状态=${skyFollow.statusText()}")
@@ -23438,10 +25333,31 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     "未设"
                 },
             )
-            // 判据（不许自证）：`与上` 是"轴 · 上Stage"，而轴就是由上 Stage 得来的 ⇒ 恒 ±1；
-            // `与地法线` 才是"画出去的圈是否真的朝正上方"的独立读数。
+            // 判据（不许自证）：`与上` 是"轴 · 上Stage"。窗外圈**已经**是 Stage 方向
+            // （轴来自 `RingWorldAxis`，不再乘任何旋转），所以 `与地法线` 是"圈画没画到正上方"
+            // 的独立读数 —— 它拿的是地形那条链（`skyToStage · 天体天顶`），与画圈的链不同源。
             append(" 与上=").append(formatUnitDot(axes.escapeAxisStage, up))
             append(" 与地法线=").append(formatUnitDot(axes.escapeAxisStage, groundNormal))
+            // 导航球那一圈（房间中央那颗球）：**顶点**是天球坐标，实体再乘 `navRotation`。
+            // 三列都打：
+            // ① 现在画出去的方向 = `navRotation · 实际喂进去的顶点轴`（判据应 = +1，与窗外那条同向）；
+            // ② 若喂的是窗外那条圈的 Stage 轴（少转一次）；
+            // ③ 若喂的是飞行姿态基的天球方向 + 飞行姿态（2026-12-09 用户报"圈画反了"的口径）。
+            // ① 的输入取自 `escapeRingAxisMemo.navSphereSkyAxis`（`updateNavSphere` 真的交下去的那一份），
+            // 不在读数里另算一份 —— 否则读数会自证。
+            val flightRotation = flight?.state?.value?.skyRotation
+            val navRotation =
+                flightRotation?.let { rotation ->
+                    navSphereSkyRotation(
+                        flightRotation = rotation,
+                        groundOverride = if (universe.isGroundSkyActive()) universe.appliedSkyRotation() else null,
+                    )
+                }
+            val navRingAxis = escapeRingAxisMemo.navSphereSkyAxis?.let { axis -> navRotation?.rotate(axis) }
+            val legacyRingAxis = axes.escapeAxisStage?.let { axis -> flightRotation?.rotate(axis) }
+            append(" · 导航球 轴=").append(formatUnitVector(navRingAxis))
+            append(" 与地法线=").append(formatUnitDot(navRingAxis, groundNormal))
+            append(" 旧口径(飞行姿态)与地法线=").append(formatUnitDot(legacyRingAxis, groundNormal))
             append(" · 视界线 显示=").append(if (horizonRingSettings.ringVisible) "开" else "关")
             append(" · 视界线 轴=").append(formatUnitVector(axes.horizonAxisStage))
             append(" 半角=").append(
@@ -23901,14 +25817,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             pendingProceduralGalaxyId = null
             return
         }
-        // 烘不出来 / 绑不上去：改黑底（失败可能发生在剖面应用**之后**，所以每帧判一次）
-        if (proceduralSkyBackdropOf(GalaxySkyBakeOrder.entry(galaxyId).key) ==
-            ProceduralSkyFallback.Backdrop.BLACK_SKY
-        ) {
+        val order = GalaxySkyBakeOrder.entry(galaxyId)
+        // ① 烘好就**立刻**排队注册（0.8 s 在后台付）：不要等"闪光那一帧"才开始，
+        //    否则闪光只是一次 0.3 s 的白闪，换天还得再等 0.8 s。
+        ensureProceduralSkyRegistration(order)
+        // ② 烘不出来 / 绑不上去：改黑底（失败可能发生在剖面应用**之后**，所以每帧判一次）
+        if (proceduralSkyBackdropOf(order.key) == ProceduralSkyFallback.Backdrop.BLACK_SKY) {
             space?.let { dropProceduralSkyToBlack(it, galaxyId, "天图烘焙失败") }
             return
         }
-        if (!GalaxySkyTextureCache.isReady(GalaxySkyBakeOrder.entry(galaxyId).key)) return
+        // ③ 还没有**可绑**的（烘着 / 注册着）：保留旧底图。
+        //    "可绑"包括"已注册但还没换绑"——注册期间位图已被取走，`isReady` 会是 false。
+        val bindable = proceduralSkyRegisteredKey == order.key || GalaxySkyTextureCache.isReady(order.key)
+        if (!bindable) return
         if (proceduralSkySwapQueued) return
         val accepted =
             requestSkySwap(
@@ -23924,14 +25845,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     return@requestSkySwap
                 }
                 val live = space ?: return@requestSkySwap
-                pendingProceduralGalaxyId = null
-                if (bindProceduralSkyTexture(live, GalaxySkyBakeOrder.entry(galaxyId))) {
+                if (bindProceduralSkyTexture(live, order)) {
+                    pendingProceduralGalaxyId = null
                     Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 闪光期间已换上程序化天图 星系=$galaxyId")
                 } else {
-                    Log.w(
-                        TAG_EDITOR_HOST,
-                        "GALAXY-SKY: 天图已烘好但未能绑定 星系=$galaxyId（保留当前底图）",
-                    )
+                    // 只有"还在后台注册"会走到这里：**不能**清 pending，否则天图永远绑不上。
+                    // 下一帧会再踢一次注册 / 再走一次闪光。
+                    Log.i(TAG_EDITOR_HOST, "GALAXY-SKY: 闪光时还没注册好，下一帧重试 星系=$galaxyId")
                 }
             }
         // 上一次切换还在走：下一帧再试（待换的图仍留在缓存里）
@@ -26204,3 +28124,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         )
     }
 }
+
+// 抓握键的判据（含手柄握持阈值）已收口到 `interaction/GripKeySemantics.kt`：
+// 手部追踪 / 调试注入只认握拳，手柄才读握持强度 —— 两处各写一份正是 R5.2 的缺口。

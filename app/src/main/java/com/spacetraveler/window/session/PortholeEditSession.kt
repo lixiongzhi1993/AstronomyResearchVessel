@@ -230,9 +230,11 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
      *
      * @param id 舷窗 id
      * @param delta 平面坐标位移（米）
+     * @param recordHistory `false` = 不记撤销步（抓握拖动每帧都要调，60 Hz 下会把撤销栈刷满）
      * @return 见 [WindowMoveResult]；窗不存在时 `NOT_FOUND`
      */
-    fun moveWindow(id: Long, delta: Point2): WindowMoveResult = mutating {
+    fun moveWindow(id: Long, delta: Point2, recordHistory: Boolean = true): WindowMoveResult =
+        mutating(recordHistory) {
         val record = registry.find(id) ?: return@mutating WindowMoveResult.NOT_FOUND
         val moved = when (record.state) {
             PortholeState.REAL -> record.copy(outline = record.outline.map { it + delta })
@@ -315,6 +317,28 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
     fun attachToWall(host: HostPlane): Boolean = mutating {
         val record = current() ?: return@mutating false
         registry.update(record.copy(host = host))
+        true
+    }
+
+    /**
+     * 把**任意一扇**窗从墙上取下来（悬浮），不改几何。
+     *
+     * 与 [detachFromWall] 的区别：后者只作用于"当前正在编辑"的那扇虚拟窗（平板编辑流程），
+     * 而这条是玩家**抓握外边框**时的产品路径 —— 真实窗也可能被取下来。
+     *
+     * ## 为什么只清 `host`、不动形状
+     *
+     * 形状坐标是"这面墙的平面坐标"，取下来之后仍然保留：松手若在吸附范围内，
+     * [attachWindowTo] 只需按新墙的落点平移一次；若没吸上，窗保留原平面坐标也没有歧义
+     * （悬浮位姿由渲染侧的"空中坐标系"决定，见 `PortholeScene.detachedFrames`）。
+     *
+     * @param id 舷窗 id
+     * @return 真的改了状态（本来就是悬浮 / 没有这个 id 时返回 false，不占撤销步）
+     */
+    fun detachWindow(id: Long): Boolean = mutating {
+        val record = registry.find(id) ?: return@mutating false
+        if (record.host == null) return@mutating false
+        registry.update(record.copy(host = null))
         true
     }
 
@@ -503,12 +527,12 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
      * 快照必须在改动前取（否则记下的就是改后的状态），但**入栈**必须等确认改动了才做，
      * 否则"没改"的动作会污染撤销栈。
      */
-    private inline fun <T> mutating(block: () -> T): T {
+    private inline fun <T> mutating(recordHistory: Boolean = true, block: () -> T): T {
         val recordsBefore = registry.snapshot()
         val editingBefore = editingId
         val revisionBefore = registry.revision
         val result = block()
-        if (registry.revision != revisionBefore) {
+        if (recordHistory && registry.revision != revisionBefore) {
             history.recordBefore(recordsBefore, editingBefore)
         }
         return result

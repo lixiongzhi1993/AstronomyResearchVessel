@@ -1,0 +1,273 @@
+# 飞行音频：全局音效 + 中央天体空间音频
+
+- 日期：2026-12-09
+- 需求来源：开发人员口述第 1–9 条（见 [`../changes/2026-12-09-flight-audio.md`](../changes/2026-12-09-flight-audio.md)）
+- 现行代码：`sound/`（领域 + `adapter/`）· `audio/synth/`（合成内核）· `tablet/FlightSoundHost.kt`（组合根句柄）
+- 口径来源：名词统一按 [`../glossary.md`](../glossary.md)；优先级按 [`first-principles.mdc`](../../.cursor/rules/first-principles.mdc)
+
+---
+
+## 1. 两条通道，不许混
+
+| 通道 | 需求原文 | 实现 | 特征 |
+| --- | --- | --- | --- |
+| **全局音效** | "设备双扬声器共同播放，无远近空间感" | `sound/adapter/CuePlayer`（`SoundPool`） | 不进空间音频总线、不做 HRTF、不做衰减；音量左右都是 `1.0` |
+| **空间音频** | "播放位置是行星系中央天体位置发出来的" | `sound/adapter/StarMusicRig`（平台 PCM 流 + `ObjectAudioComponent`） | 由平台做空间化；音源位置跟着中央天体的**方向** |
+
+**为什么不能把 BGM 塞进 `SoundPool`**：`SoundPool` 没有空间化入口，硬塞就退化成"全局音效"，
+与需求"从中央天体位置发出来"矛盾；**为什么不能把音效塞进空间流**：起降 / 换档音必须与动作
+同帧起，而空间流是拉模式 + 平台缓冲，延迟不可控（几十到几百毫秒），听感上"声音慢半拍"。
+
+**空间音频有两个声源**，不是两个通道：
+
+| 声源 | 谁用 | 声源位置 | 见 |
+| --- | --- | --- | --- |
+| 行星系中央天体 | 房间驾驶舱 | 中央天体方向 × 2.0 m | §4 |
+| 飞船本体 | **天体地表**（起降声，联机兜底） | 船体中心（真实米） | §4.5 |
+
+---
+
+## 2. 素材表（需求第 1–6、8 条）
+
+裁剪口径：**凡"播放前 XX 秒"的，一律在入库时用 ffmpeg 物理裁掉尾部**，
+不在运行时 `seek` 或用定时器停播 —— 后者会漏出尾部残响，且多一个可能写错的计时器。
+
+| # | 需求 | 源文件（`docs/music/`） | 入库资源（`app/src/main/res/raw/`） | 时长 | 裁剪 | 循环 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1a | 起飞前半段 | `起飞前半段循环.mp3` | `sfx_takeoff_loop.wav`（PCM 16 bit，循环素材不压有损） | 2.00 s | 源 1.0–3.0 s（**剪掉前 1 s 起音**，见下） | ✅ `loop = -1` |
+| 1b | 起飞完成 | `起飞结束.mp3` | `sfx_takeoff_end.ogg` | 4.49 s | 整段（需求未限期） | — |
+| 2 | 天体降落 | `降落.mp3` | `sfx_landing.ogg` | 6.02 s | 整段（"播放到结束"） | — |
+| 3 | 从 0 启动 | `飞船启动.mp3` | `sfx_ship_start.ogg` | 4.00 s | 前 4 s | — |
+| 4 | 加速到巡航 | `巡航.mp3` | `sfx_cruise.ogg` | 4.49 s | 整段 | — |
+| 5 | 跃迁升档 | `跃迁升挡.mp3` | `sfx_warp_upshift.ogg` | 5.00 s | 前 5 s | — |
+| 6 | 速度降档 | `降档.mp3` | `sfx_downshift.ogg` | 6.00 s | 前 6 s | — |
+| 8 | 跃迁抵达急停 | `跃迁抵达.mp3` | `sfx_warp_arrival.ogg` | 8.00 s | 前 8 s | — |
+| 9 | 中央天体 BGM | — （算法生成） | 无素材，运行期渲 PCM | 30.00 s | — | ♾ 无缝 |
+
+**素材来源**：全部由开发人员提供（`docs/music/`），无第三方许可，无需署名。
+`起飞前半段循环.mp3` 与 `降落.mp3` 源文件字节数相同是开发人员的素材选择，不是拷贝错误。
+`巡航.mp3` 与 `起飞结束.mp3` 源文件也同为 143,778 字节（同一段素材的两次导出），
+所以第 1b / 第 4 条听感相同 —— 这是素材事实，不改。
+
+### 2.1 为什么 1a 要剪掉前 1 s（开发人员 2026-12-09 指出）
+
+源素材 0–0.5 s 是淡入起音：实测 0.0 s 处 20 ms 窗口 RMS≈5（近乎静音），
+0.5 s 才到≈4022。原实现取 0–3 s，**循环回绕点正落在"静音→起音"上**，
+于是每转一圈都像发动机被重新启动一次，听感不连贯。
+
+改为取 **1.0–3.0 s**：回绕点落在稳定段（1.0 s RMS≈3958，2.9 s≈4287，同量级），
+起音只在第一次进入循环时出现一次。素材是物理重裁的，播放侧不改（仍是 `loop = -1`）。
+
+裁剪命令（采样点级，避免 mp3 输入端 seek 的帧边界误差）：
+
+```powershell
+ffmpeg -y -i "docs/music/起飞前半段循环.mp3" -af "atrim=start=1:end=3,asetpts=N/SR/TB" `
+       -ac 2 -ar 48000 -c:a pcm_s16le app/src/main/res/raw/sfx_takeoff_loop.wav
+```
+
+---
+
+## 3. 判定表（`sound/SoundDirector`）
+
+全部判据都是**边沿触发**（上一帧 vs 这一帧），不是"状态持续就播"：
+帧率变化、暂停恢复、重复进入同一状态都不重复出声。
+
+| # | 音效 | 触发条件 | 抑制 / 冷却 |
+| --- | --- | --- | --- |
+| 1a | `TAKEOFF_LOOP`（循环） | `DOCKED → TAKEOFF` | 起飞被打断（`TAKEOFF → DOCKED`）也要先 `Stop` |
+| 1b | `TAKEOFF_END` | `TAKEOFF → 非 DOCKED`（真的飞起来） | 回 `DOCKED` 不响（那不是"起飞完成"） |
+| 2 | `LANDING` | `非 DOCKED / 非 TAKEOFF → DOCKED` | 起飞被打断（`TAKEOFF → DOCKED`）不算降落 |
+| 3 | `SHIP_START` | 前进速度跨过 `0.05 → 0.5 km/s` 回差带，且相位为 `IDLE`、档位非跃迁 | 距上次启动 ≥ 2.0 s，且距上次换档 ≥ 2.0 s（降档会清零速度，之后一推杆就是从 0 起速） |
+| 4 | `CRUISE` | 档位升到 `SUPERCRUISE`（亚光速 → 行星系超巡） | 与第 5 条互斥（跃迁档走第 5 条） |
+| 5 | `WARP_UPSHIFT` | 档位升进任意跃迁档（`tier.isJump`） | — |
+| 6 | `DOWNSHIFT` | 档位向低速档回落 | **抵达那一帧不播**（由第 8 条独占） |
+| 8 | `WARP_ARRIVAL` | 所在行星系 id 变化（`null → 非 null` 的首帧不算） | 同一帧抑制第 6 条 |
+
+阈值依据见 `SoundDirector` 里 `ZERO_SPEED_KM_PER_SECOND` / `START_SPEED_KM_PER_SECOND` /
+`START_COOLDOWN_SECONDS` 的注释：0.05 / 0.5 km/s 之间留 10 倍回差，2.0 s 覆盖"档位切换
+→ 重新起速"的过渡。
+
+**为什么到站要独占**：抵达那一帧同时发生"档位落回超巡"与"所在星系变化"，
+降档 + 急停两条一起响会糊成一次噪音，且"到站"这件事听不清。
+
+---
+
+## 4. 空间音频：中央天体背景音乐（需求第 9 条）
+
+### 4.1 生成什么
+
+算法整体从 `E:\pico\labs\pre_dev_navigator_voice` 原样搬入 `audio/synth/`（8 个文件，
+零第三方依赖、零采样文件、零网络）。入口 `DockedGrand.render(seed, controls, plan)`，
+八层叠加（次低音 → 铺底和弦 → 高八度光晕 → 旋律 → 主奏 → 合唱 → 星风 → 星尘/潮汐）
++ Freeverb + 母带。
+
+搬运的硬约束（写进代码注释，别再犯）：
+
+- `seededPick` / `seededInt` 的**调用顺序不许改、不许新增抽样**：换 `Random(seed)`
+  会让所有既有 seed 的旋律与人声全部变样；
+- 不加鼓、不加固定 BPM、不加侧链（这段素材的定义就是"无拍"）；
+- 先母带再折尾（`foldTail`）：压缩器与去直流有状态，先折后母带会在接缝留阶跃。
+
+### 4.2 seed 怎么来
+
+`sound/SystemMusicSeed`：对 `systemId` 做 64 位 FNV-1a，再异或域盐
+`0x4D5553494353454D`（"MUSICSE M"），得 64 位 seed。
+
+- 同一行星系**任何一次运行都得到同一首**（不含坐标、不含时间）；
+- 不同行星系的底色不同（算法内部每个维度各有独立盐，见交接文档表格）。
+
+### 4.3 什么时候生成
+
+**抵达之前**，在后台线程：组合根在 `preloadArrivalBodies`（落点已定、抵达还没发生）里
+调一次 `prefetchArrivalMusic(landing.system.id)`。
+
+**兜底（2026-12-09 实测后发现）**：预生成没走到时（调试直达、预加载被跳过、渲染失败），
+`StarMusicRig.advance` 会在"当前系没有可播缓冲"时自己补一次请求（30 s 节流，
+日志 `STAR-MUSIC: 抵达后才请求（预生成缺失）`）。没有这一步时 `tryStart` 静默返回，
+音乐永远不响且没有任何读数能看出来。
+
+**线程可重启**：渲染线程把手上的活儿做完就退出（不留空转线程），下一次 `prefetch`
+按 `isAlive` 判据重新起线程 —— 只看"非空"会让第二个行星系永远渲不出来（同日实测踩到）。
+
+渲染成本（本机 JVM 21 实测）：30 s ≈ 3.0 s，36 s 渲染期 `StereoMix` 约 55 MB（4 条
+`DoubleArray`），折完只留 5.76 MB PCM。所以：
+
+| 决定 | 取值 | 理由 |
+| --- | --- | --- |
+| 时长 | 30 s 无缝循环 | 72 s 峰值 110 MB+，普通堆直接 OOM；30 s 折完只剩 5.76 MB |
+| 线程 | 独立 `star-music-render`，`MIN_PRIORITY` + daemon | 宁可晚 2 s 出声，也不跟渲染帧抢 CPU |
+| 并发 | 一次只渲一个系；新请求覆盖"下一首" | 同时两个渲染线程 = 峰值内存翻倍 |
+| 失败 | 只记 `STAR-MUSIC: 生成失败`，不放声 | 没有背景音乐不影响飞行（原则 1 优先） |
+
+### 4.4 怎么放
+
+- 一个实体（`StarMusicEmitter`）挂 `TransformComponent` + `ObjectAudioComponent`；
+- `DistanceAttenuationMode.FIXED` + `volume = 0.55`：衰减只由这一个常量决定；
+- 位置 = 中央天体在 Stage 空间的**单位方向 × 2.0 m**，每帧更新。
+  真实距离是 AU 级，直接摆真实位置会被平台衰减到 0；2 m 只为让平台算出方位；
+- 播放走 `Entity.prepareAudioStream(AudioStreamConfig, AudioStreamDataCallback)`：
+  `INT16` / 立体声 / 48 kHz，拉模式回调从内存里的循环缓冲顺序取字节，
+  **回调里不分配内存**（避免音频线程触发 GC）；
+- 起播 2 s 立方渐入；离系（`systemId → null`）1.2 s 渐出；换系直接停
+  （那一帧有跃迁急停音效盖住，不需要再叠一次淡出）。
+
+### 4.5 地表 Stage 的起降声：从飞船位置发（联机兜底）
+
+需求原文（开发人员 2026-12-09）：
+
+> 地表 Stage 的起降音效和舱内起降音效，对于同一个玩家来说，只会有一处播放。
+> 玩家处于房间内时，使用全局音效，玩家位于天体世界时，音效从飞船位置空间音频播放
+> （这是预留给局域网联机使用的兜底功能，当前阶段实际用不上）。
+
+#### 归属表（唯一裁决：`sound/ShipCueRoute`）
+
+| 音效 | 玩家在**房间驾驶舱**（`CABIN`） | 玩家在**天体地表**（`SURFACE`） |
+| --- | --- | --- |
+| 起飞前半段 `takeoffLoop` | 全局音效（`CuePlayer`） | **飞船位置空间音频**（`ShipSpatialCues`） |
+| 起飞完成 `takeoffEnd` | 全局音效 | **飞船位置空间音频** |
+| 降落 `landing` | 全局音效 | **飞船位置空间音频** |
+| 从 0 启动 / 巡航 / 升档 / 降档 / 到站急停 | 全局音效 | 不播（`SILENT`，不回退到全局） |
+
+#### 为什么"只会有一处播放"
+
+三层保证，缺一层都会退化成双声：
+
+1. **裁决是单值函数**：`ShipCueRoute.channelFor(cue, stage)` 的返回值只有一个出口，
+   不存在"两边都播"的编码方式（`ShipCueRouteTest` 逐条钉住）；
+   **舱内那一侧也查这张表**（`FlightSoundHost` 只播裁决为 `GLOBAL` 的音效），
+   所以口径只有一份，不会"表里改了、舱内照旧响"；
+2. **两个 Stage 不共存**：出舱 / 回舱都是 `closeStage()` + `openStage()`，
+   前一个 Stage 的宿主连同它的播放器一起销毁 —— 全局 `SoundPool` 与地表空间音源
+   不可能在同一时刻都活着（`content/EgressStageTransition`）；
+3. **地表不回退**：地表不做空间音频的音效是 `SILENT`，**不是** `GLOBAL`。
+   回退到全局就是"贴着耳朵响"，正是这次要修掉的形态。
+
+#### 当前阶段为什么用不上
+
+单机流程里玩家要起飞只能先回舱（`DockedInputGate`），所以起降声永远发生在驾驶舱；
+地表这条通道是**联机兜底**：联机时别的玩家站在地表，起降声应来自那条船的位置。
+
+它因此没有产品触发点，唯一入口是调试通道 `sound ship [音效键]`
+（`sound ship` 无参数 = 只读状态行）。舱内执行会被明确拒绝，不是静默无反应。
+
+#### 实现
+
+| 项 | 取值 | 理由 |
+| --- | --- | --- |
+| 播放器 | `AudioResource.load(name, 缓存文件, FROM_STORAGE)` + `entity.playAudio(...)` | 平台自带的"资源 → 播放器 → 空间化"整条链路，音乐盒的唱片已在本项目跑通；比自建 PCM 解码少一层时钟与缓冲 |
+| 素材落盘 | `cacheDir/ship-cues/<cue.key>.<ext>`，`res/raw` 拷一次 | `AudioResource.load` 吃文件路径；写 `.tmp` 再改名，避免半个文件 |
+| 声源 | 一个 `ObjectAudioComponent` 实体，每帧摆到**船体中心**（`SurfaceWorldRig.shipCenterStageM()`） | 与影子用同一组量，"影子在哪、声音就在哪" |
+| 衰减 | `DistanceAttenuationMode.INVERSE_SQUARED` + `soundRadiusLevel = 1.0` | 需求就是"从飞船发出来"，走近变响、走远变轻；半径档位真机再调，**只改一个常量** |
+| 失败 | 拷文件 / 载入 / 建实体任一失败 → 记 `SOUND-SHIP` 日志、返回 `false` | 没有地表起降声不影响走动与地形（原则 1 优先） |
+| 素材表 | 与全局音效**共用** `sound/adapter/CueResources` | 两份表必然漂移：改一条素材只改一处
+
+---
+
+## 5. 接线（组合根 `tablet/PortholeEditorHost`）
+
+| 时机 | 调用 | 为什么在这里 |
+| --- | --- | --- |
+| 宿主构造 | `flightSound = FlightSoundHost.create(context)` | 与其它宿主句柄同批；建不出来就整块降级为 `null` |
+| `bindContent` | `flightSound?.bindContent(content)` | 空间音频要往场景容器里加实体 |
+| `preloadArrivalBodies` | `flightSound?.prefetchArrivalMusic(landing.system.id)` | 落点已定、抵达未到 = "提前生成"的窗口 |
+| `advanceFlight`（**在 `handleWarpExit` 之后**） | `flightSound?.advance(...)` | 抵达那一帧的档位与星系 id 由 `handleWarpExit` 写入，提前一帧读就是旧值（到站声与 BGM 都会晚一帧） |
+| 调试通道 `sound star [id]` | `flightSound?.starMusicLine(...)` | 调试直达会绕过预加载；没有这条口子就分不清"没生成 / 渲染中 / 已就绪没起播 / 正在播" |
+| `dispose` | `flightSound?.close()` | 停渲染线程、释放播放器与实体 |
+
+`SoundDirector.reset()` 只给"换船 / 重开场景 / 调试传送"用：不重置会把传送当成跃迁抵达。
+
+---
+
+## 6. 预算与降级
+
+| 项 | 数字 | 口径 |
+| --- | --- | --- |
+| 音效解码常驻 | 8 条素材合计 40.00 s ⇒ **约 7.3 MB PCM**（48 kHz × 立体声 × 16 bit = 192 KB/s） | `SoundPool.load` 后按解码 PCM 常驻；文件本身只有 1.0 MB。2026-12-09 实测重算（原表写 0.7 MB，把文件字节当成了内存占用） |
+| BGM 常驻 | 5.76 MB PCM（30 s × 48 kHz × 4 B） | 每个已渲染系只留一份；换系重新渲 |
+| BGM 渲染峰值 | 约 55 MB（36 s `StereoMix` + 输出） | 与 72 s 方案（110 MB+）的关键差异 |
+| BGM 渲染耗时（模拟器实测） | 59–86 s / 系 | 4 核模拟器、`star-music-rend` 约 47% 单核 + JIT；真机数字未测。正因为耗时不短，才必须"抵达前预生成" |
+| 帧内开销 | 每帧一次 `director.update` + 一次方向摆位 | 无分配（`ArrayList(3)` 在判定里复用；摆位只写一个 `Vector3`） |
+
+降级：`SoundPool` 建不出来 → 全局音效整块静音；平台拒绝音频流 → 该系 BGM 放弃；
+渲染 OOM → 记日志、下次换系再试。**任何一条都不许把异常抛进帧循环。**
+
+---
+
+## 7. 验证
+
+| 手段 | 结论 | 档位 |
+| --- | --- | --- |
+| `SoundDirectorTest` | 8 条触发 / 3 条抑制 / 2 个冷却各有用例，全绿 | JVM 已验证 |
+| `SystemMusicSeedTest` | 同输入同输出、不同星系不同种子、FNV-1a 金值 | JVM 已验证 |
+| `DockedMusicRenderTest` | 长度、字节序、静音与量化边界 | JVM 已验证 |
+| `DockedMusicDeterminismTest` | 与源仓库 `dock-48231-30s-loop.wav` 载荷逐字节一致（SHA-256 `904992AF…6223`） | JVM 已验证 |
+| `ShipCueRouteTest` | 舱内全全局 / 地表只有三条走空间音频 / 其余 `SILENT` / 每条 `(音效, Stage)` 恰好一个出口 | JVM 已验证 |
+| `DebugCommandParserTest` | `sound ship` 无参数读状态、音效键大小写不敏感、未登记键与多余参数被拒 | JVM 已验证 |
+| `sound ship <cue>`（模拟器）：音源实体 / 素材载入 / 播放器 | 2026-12-09 实测：`ObjectAudioComponent` 挂上（`volume 1.0` / `soundRadiusLevel 1.0` / `INVERSE_SQUARED`）、`loadFromStorage success`（wav 与 ogg 都成）、`Entity.PlayAudio … isValid 1`；`sound ship cruise` 被明确拒绝（`SILENT`） | 模拟器已验证（通道）；**出声与方位未验证** |
+| 地表三条空间音效 + 非空间五条静音（模拟器） | 2026-12-09 实测：`takeoffLoop` 循环 8 s 仍在播；`landing` 起播后 6.22 s 报"播完"（素材 6.02 s，含轮询粒度）；`takeoffEnd` 4.68 s（素材 4.49 s）；`cruise / warpUpshift / shipStart / downshift / warpArrival` 五条逐条被拒并说明理由 | 模拟器已验证（通道与时长） |
+| 音源是否跟着**飞船**（不跟玩家）（模拟器） | `avatar travel 8 90` 后：音源随世界平移到 `(8.00, 4.65, -6.25)`（船高随新地形 +0.59 m），`scene objects` 读到 `音频 n=1 ShipCueEmitter 最近=10.64 m 仰角=+17°` | 模拟器已验证（摆位） |
+| 回舱时地表音源释放（模拟器） | `board` 后 `scene objects` 的音频类为"未出现"，`SOUND-SHIP: 已释放` 一条；舱内 `sound ship` 被拒 | 模拟器已验证 |
+| 全局音效走**产品路径**（模拟器） | `landing start` → DOCKED 那一帧 `SOUND: play cue=landing`；`landing takeoff` → `takeoffLoop`（19.8 s）→ `stop takeoffLoop` + `play takeoffEnd`；`lever 0.5→0.9`（速度 0→1.8 km/s）→ `play cue=shipStart`；`tier jump_stellar` → `warpUpshift`；`tier super`（回落）→ `downshift`；`bh` 换系 → `warpArrival`（同帧无 `downshift`） | 模拟器已验证（事件与通道） |
+| BGM 全链路（模拟器） | `sound star BH-Test` → `渲染开始` → 80.9 s 后 `渲染完成 1440000 帧` → `起播 system=BH-Test 距离=2.0m`；`sound star` 连续两次读数 `已喂=9.6s → 21.8s`，间隔 12.2 s 与墙钟一致 = 平台确实在按实时拉 PCM | 模拟器已验证（生成 / 起播 / 拉流） |
+| 换系重渲（模拟器） | `arrival` 换到 `debug-star-ahead-0` → 补请求 + 渲染 85.9 s + 起播；再 `bh` 换到 `BH-Test` → 线程重启（新 tid）、渲染 59.1 s + 起播 | 模拟器已验证（线程重启 / 换系直接停） |
+| 播放完毕回收（模拟器） | 非循环音效播完后状态行回落 `未播 播放器=无`，日志 `SOUND-SHIP: 播完 …`；不回收时读数会永远显示"正在播" | 模拟器已验证 |
+| 模拟器实际出声 / 空间方位听感 | 未做：模拟器没有可听的扬声器输出，也没有人工听感 | 未验证 |
+| 真机听感（音量比例、发射点方位、渐入渐出） | 未做 | 未验证 |
+
+---
+
+## 8. 已知局限与未决
+
+1. **模拟器不出声不能证明"没接上"**：`SoundPool` 与空间音频总线在模拟器上的行为未实测；
+   判断"接没接上"看日志（`SOUND: play cue=…`、`STAR-MUSIC: 起播 …`），不要靠耳朵。
+2. **BGM 不带 HRTF 之外的定向感**：音源只有方位，没有仰角跟随的"从上方/下方来"的额外处理
+   —— 平台空间化给多少就是多少。
+3. **女声是共振峰合成**：元音清楚但"人味"有限，这是算法已知局限，不是缺陷。
+4. **换系直接停、不淡出**：依赖跃迁急停音效盖住接缝；如果将来把第 8 条音效换短，
+   这里要补 0.3–0.5 s 交叉淡化。
+5. **没有音量设置项**：当前只有 `StarMusicRig.MASTER_VOLUME = 0.55` 一个常量，
+   真机听感定了之后再决定是否进设置页（不进设置页就不做 UI，原则 3）。
+6. **地表飞船空间音频单机不触发**：它是联机兜底（§4.5），当前没有产品触发点；
+   联机事件源接进来时只调 `ShipSpatialCues.play(cue)`，不需要改别处。
+7. **地表音源半径未真机标定**：`ShipSpatialCues.SOUND_RADIUS_LEVEL = 1.0` 只是平台默认档，
+   `INVERSE_SQUARED` 下多近算"响"、多远算"听不见"还没量过；真机上只调这一个常量。

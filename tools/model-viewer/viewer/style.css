@@ -167,6 +167,60 @@ button.on {
   color: #9ec7ff;
 }
 
+/* 右上：动画片段播放器（只有带 animations 的模型才显示） */
+
+#anim {
+  top: 12px;
+  right: 12px;
+  width: 268px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.anim-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.anim-head .stat-sub {
+  margin-top: 0;
+  font-weight: 400;
+}
+
+/* 片段按钮按数量换行：6 段蜂鸟是 2 列，更多也不会把面板拉出屏幕 */
+.anim-clips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+}
+
+.anim-clips button {
+  padding: 5px 6px;
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+
+.anim-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.anim-row input[type="range"] {
+  width: 66px;
+}
+
 /* 左下：显示模式与外观控件 */
 
 #tools {

@@ -84,6 +84,21 @@ interface FlightControl {
    `collectIsPressedAsState` + `DisposableEffect` 兜底（见
    [`tablet/flight/FlightAppScreen.kt`](../../app/src/main/java/com/spacetraveler/tablet/flight/FlightAppScreen.kt)）。
 
+### 1.5 座舱实体操作件（2026-12-09）
+
+座舱里的推杆与摇杆是**同一套 `FlightControl` 契约的另一个生产者**：它们只调
+`setThrottle` / `setAxis`，动力学与限速一条都不绕过。
+
+| 件 | 行为口径 | 唯一权威 |
+| --- | --- | --- |
+| 速度推杆（左手） | 行程 **140 mm**（±70 mm），杆位 `0` = 拉到最后（退档档位）、`1` = 推到最前（越界档）；两端各留一小段作为机械卡位：进越界档卡 **1.0 s**、出越界档卡 **0.5 s**、进退档档位卡 **1.0 s**，卡住期间推杆模型整体震动 | `ThrottleLeverGate` + `CockpitThrottleMotion`（见 [`flight-controls-model-motion.md`](flight-controls-model-motion.md)） |
+| 亚光速档的退档闸 | 亚光速档下杆位不许低于 `0.03`：顶住不放 → 一直卡住 + 持续震动；松手即解；降档到亚光速后推杆自动滑回 `0.50`（零速位） | `ThrottleLeverGate` |
+| 底座后 3 枚按钮 | 「速度Min」滑到 `0.03`（退档档位之前，亚光速 / 超巡下即最大倒车）、「速度0」滑到 `0.50`（超巡下在 0 附近 2 Hz 抖动，跃迁档置灰）、「速度Max」滑到 `0.96`（越界档之前） | `CockpitSpeedCommand` + `CockpitControlLayout` |
+| 摇杆底座后 1 枚按钮 | 循环「转向 → 滚转 → 横移」 | `CockpitStickMode.next()` |
+| 按钮面板摆位（2026-12-09 第三轮） | 两块都斜向上 45°、中心高 **`0.075 m`**（下沿 `0.047` 与甲板顶面齐平，上沿 `0.103`）；**近边（上沿）到各自底座后沿 50 mm**。中心 z 按底座深度反解：推杆 `+0.212 m`（后沿 `+0.134`）、摇杆 `+0.176 m`（后沿 `+0.098`）——两块底座深度不同，不能共用同一个局部 z。推杆面板不能再近也不能再低：满行程握把后沿在 `z = +0.145`、竖直 `0.058…0.176`，面板本体到握把后下角仍留 59 mm | `CockpitControlLayout.panelCenterZ(panel)` / `PANEL_CENTER_Y_M`（绘制与命中同源） |
+| 摇杆三模式 | 转向 = 前后俯仰 + 左右偏航；滚转 = 前后俯仰 + 左右滚转（两轴可耦合同时给）；横移 = 前后 → 垂直上下、左右 → 水平左右，不转向 | `CockpitStickMapping.channels` |
+| 双手同时操作 | 推杆与摇杆各占一只手，同帧互不抢占，也不因抓到一件就把另一件松手写零 | `CockpitControlDeck.step` + `CockpitFixtureGrab.instantGrabs` |
+
 ---
 
 ## 2. 动力学（街机 6 自由度，不是牛顿航天器）
@@ -93,7 +108,7 @@ interface FlightControl {
 
 | 项 | 做法 | 参数 |
 | --- | --- | --- |
-| 转向 | 船体**局部轴**角速度，**线性加速度斜坡** | 偏航 0.44 rad/s（25°/s）、俯仰 0.35（20°/s）、翻滚 0.79（45°/s） |
+| 转向 | 船体**局部轴**角速度，**线性加速度斜坡** | 偏航 0.293 rad/s（16.8°/s）、俯仰 0.233（13.4°/s）、翻滚 0.527（30.2°/s）（2026-12-09 起 = 原值的 2/3） |
 | 转向响应 | `AccelerationModel.rampToward`：`a = 上限 × 杆行程`，满行程 0.6 s 到速 | 任意帧率下走过的时间一致（线性积分是精确的） |
 | 平移 | 沿船体当前轴，同一个斜坡模型 | 巡航 100 km/s，平移取 0.35 倍 |
 | 速度响应 | **加速度式**：杆位 = 速度上限 + 加速度大小 | 满行程 2.6 s 走完整个本档量程，到目标那一帧加速度归 0 |
@@ -145,7 +160,7 @@ interface FlightControl {
 | 段 | 判据 | 观感 |
 | --- | --- | --- |
 | ① 加速转向 | 角速度从当前值按 `ROTATION_RAMP` 爬升 | 船"开始动起来"有延迟，像舵面受力 |
-| ② 恒速转向 | 角速度**钉在**本轴上限（偏航 0.44 / 俯仰 0.35 rad/s） | 主体过程，观众能读出"在转" |
+| ② 恒速转向 | 角速度**钉在**本轴上限（偏航 0.293 / 俯仰 0.233 rad/s） | 主体过程，观众能读出"在转" |
 | ③ 减速转向 | 剩余角进入刹车段，角速度按同一斜坡回落 | 船"刹住"，不是突然停 |
 | ④ 锁定 | 剩余角 ≤ 死区（建议沿用 1.0°）且角速度 ≈ 0 | 姿态稳定，不再微抖 |
 
@@ -627,6 +642,8 @@ adb logcat -d -v brief | Select-String -Pattern "STAR-DUST|FLIGHT-AUTOPILOT"
 | 新操作（例如"定速巡航"） | `FlightOperation` 加一项 + `FlightDynamics.step` 里消费它；界面按需加按钮 |
 | 摇杆 / 实体操作台 | 只调 `press` / `release` / `setAxis`，不碰动力学 |
 | 实体操作件的**模型动作**（推杆前推后拉、摇杆偏折） | 见 [`flight-controls-model-motion.md`](flight-controls-model-motion.md)：只写关节节点的局部变换，不碰动力学 |
+| 座舱底座后加一枚按钮 / 改文案 | `CockpitControlLayout` 加一项 `Button`（几何与可点集合同源，可点的面自动跟着长）+ `CockpitControlDeck.press` 加一个分支；不用动渲染与遮挡 |
+| 摇杆加一种模式 | `CockpitStickMode` 加一项 + `CockpitStickMapping.channels` 加一个映射分支（唯一权威，别在 rig 里写 `if`） |
 | 换手感（更快 / 更重） | 只改 `FlightDynamics` 顶部常数表 |
 | 换承载模型（相机飞行代替天球旋转） | 只改 `SkyFlightRig`，其余模块不动 |
 | 新画质档 | `SkyPanoramaQuality` 加一项 + 生成资产 + 想清"哪类环境默认用它"（`SkyQualitySettings` 的默认参数） |

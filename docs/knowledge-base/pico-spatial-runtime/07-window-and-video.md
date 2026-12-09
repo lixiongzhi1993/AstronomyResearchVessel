@@ -212,7 +212,7 @@ Planar / Volumetric 窗口自带系统 chrome（标题栏 + 缩放把手），�
 | **Full Stage 里能否再开一个 WindowContainer**（本项目主场景是 Full 空间 Stage） | `未验证` —— 官方只给了"默认容器 + Stage"的样例 |
 | 非焦点窗口被系统降帧（`03-performance-budget.md`）对"隐藏后继续播放"的影响 | `未验证`（隐藏后若还在播，可能被限流） |
 | 手部捏合/直接触控落在 WindowContainer 的 2D UI 上的实际手感 | `未验证`（`InteractionKind` 层面只有 `Poke / GazePinch` 两说） |
-| 空间音频 / 多声道 | 官方语料未给结论，本项目按 2D 立体声先做 |
+| 空间音频 / 多声道 | **已有确切通道（2026-12-08）**：`SpatialAudioTrackExtension` + `SpatialAudioMode.OBJECT` 可把任意 `AudioTrack` 绑到 `Entity` 做 3D 定位，见 [`pico-emulator/06-api-surface.md`](../pico-emulator/06-api-surface.md) §6.3。**模拟器能否听出方位仍 `未验证`** |
 
 ---
 

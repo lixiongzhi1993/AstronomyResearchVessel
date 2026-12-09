@@ -1,4 +1,4 @@
-package com.spacetraveler.architecture
+﻿package com.spacetraveler.architecture
 
 /**
  * **组合根 / 巨类的结构规模预算**（审查 R1 / R3，2026-12-05）。
@@ -81,10 +81,12 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 658, mutableFields = 369, functions = 522, packages = 38),
+                shape = Shape(importLines = 669, mutableFields = 372, functions = 532, packages = 41),
                 reason =
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
+                        "2026-12-08 +1 import（`telescopeBlockedReason`）：望远镜装不上时由组合根" +
+                        "把原因交给 hud-4 页脚，这是「谁在解释装配失败」的职责，领域包不反向依赖 HUD。" +
                         "2026-12-05 已把类体之后的 105 个文件级常量（-820 行）摘进 " +
                         "`PortholeEditorHostTuning.kt`，结构面未动。" +
                         "2026-12-05 晚 +1 import / +4 函数：BUG-0198 的团外深空链路由这四处收口" +
@@ -151,13 +153,186 @@ object HostBudgetRules {
                         "而 `setPerfModuleLine` 要执行 `hud hide` / `sky cloud off` 这类**视觉指令**，" +
                         "只有组合根手里的导航句柄与命令通道能做。**这笔债记在 `nextSlice`**：" +
                         "`perf report / order / children` 的排版已在 `debug/perf/PerfReport.kt`，" +
-                        "剩下的是这张 `when` 表，可随 `FrameContext` 一起搬进 `tablet/PerfConsoleHost`。",
-                measuredOn = "2026-12-07",
+                        "剩下的是这张 `when` 表，可随 `FrameContext` 一起搬进 `tablet/PerfConsoleHost`。" +
+                        "2026-12-07 自适应调度落地：**import 与可变字段都没涨**（实测 658 / 369，与上一条相同）。" +
+                        "组合根与调度器只有四处接触（发布上下文 / 星图节拍 / 超预算读数 / 两条调试指令），" +
+                        "已全部收进 `tablet/AdaptiveFrameHost`：它持 `lastStarMapLocation` 这唯一一份记忆，" +
+                        "其余转发给进程级 `FrameScheduler`。**为什么不是直调**：直调会带进 3 条 import 与" +
+                        "1 个专属于星图的 `var`（本轮原本就是 +4 import / +1 字段，被 `HostBudgetTest` 拦下）；" +
+                        "收成句柄后这四条判据可在 JVM 里单测（`AdaptiveFrameHostTest` 锁住「抵达帧必刷且" +
+                        "不消耗节拍额度」），组合根只多 1 个 `val` 字段。" +
+                        "2026-12-07 再 +1 import / +4 字段 / +3 函数：**程序化天图的后台注册**（帧数据解耦）。" +
+                        "import 是 `frame/FrameDataGate`（判据纯函数）；4 个字段是 `proceduralSkyRegistered` / " +
+                        "`proceduralSkyRegisteredKey` / `proceduralSkyRegisteredTicket` / `hostReleased`（" +
+                        "「后台已建好、等主线程换绑」的那一张属于**本类持有的 GPU 资源**，与 " +
+                        "`proceduralSkyTexture` 同生共死，放进别的类就要把「谁负责 close」拆成两处），" +
+                        "3 个函数是 `ensureProceduralSkyRegistration` / `discardRegisteredProceduralSky` / " +
+                        "`discardPendingProceduralSky`（后两个只被 `FrameDataGate` 的四条判据与 " +
+                        "`closeProceduralSkyTexture` 调用，没有独立测试面）。" +
+                        "**为什么不搬走**：注册结果的采纳判据是「窗外现在要的是哪一张」，" +
+                        "而那个事实就是本类的 `proceduralSkyKey` / `appliedSkyProfile`；搬出去必须把这几个" +
+                        "私有状态暴露成接口，比 5 个字段更贵。**这笔债记在 `nextSlice`**：天图层整体摘成 " +
+                        "`PortholeSkyStack`（与 `PortholeSpace` 的天空层同一刀）时，这 4 个字段与 3 个函数一并离开。" +
+                        "2026-12-07 **HUD 切换按钮 + 剑指手势 + 启动默认值**：实测 664 import / 374 字段 / " +
+                        "527 函数 / 39 包。" +
+                        "import 涨 5：`HandGestureClassifier` / `SwordSwipeEvent`（舱内手形与剑指事件）、" +
+                        "`HudLaunchDefaults`（启动默认显示 + 自动跟随）、`UNIVERSE_STAGE_ID` / " +
+                        "`MediaStageTransition`（媒体 Stage 归属修复）；`UNIVERSE_STAGE_ID` 是顶层常量，" +
+                        "所以 `一级包` 实测 39。" +
+                        "**字段只涨 1（`hudLaunchDefaultsApplied`，一次性闩）**：按钮的三件事（摆位 / 命中 / 贴图）" +
+                        "落进 `hud/adapter/HudToggleChipRig`，帧内排帧与「抢点击」落进同包的 " +
+                        "`tablet/HudChipController`，舱内剑指状态（时钟 + 判定 + 互斥）落进同包的 " +
+                        "`tablet/CabinSwordGesture`；两个新类与组合根同包，**0 条 import、0 个可变字段**。" +
+                        "这是按本闸的「涨之前先搬」做的：第一版把它们直接写在组合根里，实测 +7 import / " +
+                        "+4 字段 / +3 函数，被 `HostBudgetTest` 拦下后改成句柄。" +
+                        "+2 函数：`hudPointerCandidate`（按钮与四屏必须判**同一条**射线，各算一次会在手柄" +
+                        "位姿抖动那一帧判出两个答案）与 `toggleHudFromChip`（按钮动作复用 " +
+                        "`setHudPanelVisible`，不另写一份显隐真值）。" +
+                        "2026-12-07 晚 **-3 import**（664 → 661）：沉浸播放的浮条 / 影院模式 / 调试后门" +
+                        "全部落在 `media`、`browser` 两个句柄里，组合根一行 forward 就够；" +
+                        "同时清掉四条早已不再使用的 import（`HudSnapshot` / `PlaneFrame` / " +
+                        "`RealPortholeUniverse` / `ConsolePanelSpec`）。`media source` 的执行体从本类搬进 " +
+                        "`browser/adapter/BrowserDebugHandle`：它调的是同一条 `requestPlayback`，" +
+                        "组合根不需要再认识 `BrowserWindowOwner`。" +
+                        "2026-12-07 晚 **+1 import / +1 包 / -1 函数**（662 / 526 / 40）：自绘 UI 接入" +
+                        "**平台空间输入**（眼追 + 捏合 / 指尖戳 / 鼠标，见 `docs/design/interaction-standard.md`）。" +
+                        "新包是 `interaction`（`SpatialSurface` / `SpatialClickRouter` / `ClickKind`），" +
+                        "组合根只多借一个 `interaction/adapter/SpatialInputHub` —— 注册 / 悬停分发 / 点击路由" +
+                        "全在句柄里，组合根只多一个 `val` 字段（`spatialInput`）与一个只读暴露 `spatialInputHub`，" +
+                        "**一个可变字段都没涨**。这是按本闸的「涨之前先搬」做的：第一版把 `hoverAt` / `tapAt` " +
+                        "两个函数与 `when (面 id)` 分发表直接写在组合根里（实测 +2 函数 / +2 import），" +
+                        "被本闸拦下后抽成句柄 —— 同一份「落在哪块面上就喂给谁」地表 Stage 也在用，" +
+                        "抽出去正好消掉两份。函数下降 1 是这一步的净效果（两个转发函数消失，" +
+                        "注册点改用 lambda 传悬停入口）。**为什么这里确实需要接线**：舱内出舱弹窗与 " +
+                        "HUD 切换按钮都是自绘面，不注册进平台路由，真机纯手势环境下永远收不到点击" +
+                        "（2026-12-07 真机实测：系统侧 `pinch = 1` 连续出现，应用侧一次都没收到）。" +
+                        "2026-12-07 深夜 **-1 函数**（526 → 525，import 662 / 字段 374 / 包 40 不变）：" +
+                        "删除「开启 / 隐藏 HUD」切换按钮（用户需求：手势直接开关 HUD）。" +
+                        "按钮的 `HudToggleChipRig` / `HudChipController` / `HudToggleChip` 三份文件整体删除，" +
+                        "组合根随之少掉 `toggleHudFromChip`、`hudChip.advance` 的排帧与 status 拼接 ——" +
+                        "剑指下滑 / 上滑直接调 `setHudPanelVisible`，不再需要「按钮抢扳机」那一层。" +
+                        "数字只降不升，所以没有新的欠账，`nextSlice` 不变。" +
+                        "2026-12-07 抓握规范落地 **+1 字段 / +1 函数**（662 / 375 / 526 / 40）：" +
+                        "平板本体的**即时抓握**（用户需求：平板本体全部是即时抓握部位，抓握动作是握拳）。" +
+                        "字段是本轮同一次改动里的 `cabinHandsFrame`（`private var` 单帧手部缓存，" +
+                        "见 `sampleCabinHand`：一帧里座舱与望远镜各要一次手部，不缓存就会把剑指 / 捏合的" +
+                        "边沿推进两次）；抓握本身的状态与手-板偏移量全在 `tabletGrab` 里 —— 它是 `val`，" +
+                        "不计入可变字段口径。函数是 `advanceTabletGrab()`：它要读本类的 `tabletBackplate` " +
+                        "平台实体与 `cabinFistHeld` / `sampleCabinHand()`，还要和 `advanceTabletSlide` 抢" +
+                        "同一个 `TransformComponent`（抓住那一帧必须停掉滑动动画），这三样只有组合根拿得到。" +
+                        "**这笔债记在 `nextSlice`**：平板整段（滑入动画 + 抓握 + 摆放存盘）可随 " +
+                        "`FrameContext` 一起搬进 `tablet/TabletWindowHost`。" +
+                        "2026-12-08 舷窗抓握 **+1 函数**（662 / 375 / 527 / 40）：R5.4 玻璃即时沿墙滑 / " +
+                        "外边框自锁定取放（用户 2026-12-07）。状态机、命中几何、吸附判据、拖动位姿全部落在 " +
+                        "同包的 `tablet/CabinPortholeGrab`（0 条 import、0 个可变字段 —— 它是 `val`），" +
+                        "纯几何在 `window/render/PortholeGrabGeometry`（有 JVM 用例）。组合根只多 " +
+                        "`advancePortholeGrab()`：它要复用 `sampleCabinHand()` 的单帧缓存与 `cabinFistHeld`，" +
+                        "两者都是本类的帧内时序状态；自己再采一次手部会把剑指 / 捏合的边沿推进两次。" +
+                        "2026-12-08 望远镜支架抓握 **+1 函数**（662 / 375 / 528 / 40）：R5.3 自锁定 3 s 搬动整台望远镜" +
+                        "（用户 2026-12-07）。状态机、命中范围、落墙判定全部落在同包的 `tablet/CabinTelescopeGrab`" +
+                        "（0 条 import、0 个可变字段 —— 它是 `val`）与纯函数 `telescope/adapter/TelescopeRelocation`" +
+                        "（有 JVM 用例）；组合根只多 `advanceTelescopeGrab()`：它要复用 `sampleCabinHand()` 的" +
+                        "单帧缓存与 `cabinFistHeld`，还要在重建挖孔时调本类的 `registerPortholeAperture`。" +
+                        "`advanceTelescopeView` 里多一行 `isBusy()` 早退（同一只手不能既给支架充能、又被读成握筒）。" +
+                        "2026-12-08 抓握键统一 **-2 字段**（662 / 373 / 528 / 40）：R5.2 把望远镜镜筒 / 支架屏" +
+                        "并入**握拳**语义（用户 2026-12-07 抓握规范）。原来只有右手走分类器，左手退回" +
+                        "`HandFrame.gripAmount >= 0.5`，而手部追踪里那个量是**捏合强度**（`pinchValue`），" +
+                        "于是「左手捏一下」会被读成握拳去握镜筒。修法是把判据按来源收成一处 " +
+                        "`interaction/GripKeySemantics`（手部追踪 / 调试注入只认握拳，手柄才读握持强度），" +
+                        "每侧的握拳去抖搬进同包 `tablet/CabinFistKeys`（一个 `val` 句柄）。" +
+                        "组合根因此少掉 `cabinFistHeld` / `cabinFistLogged` 两个 `var`，也不再多一个" +
+                        "「左手握着没」的字段 —— 数字只降不升，`nextSlice` 不变。" +
+                        "2026-12-08 家具整件抓握 **+2 import / +1 函数**（664 / 373 / 529 / 40）：" +
+                        "R5.6 三维星图白桌 / 传送门门框的 3 s 自锁定搬动（用户 2026-12-07 抓握规范）。" +
+                        "状态机在 `tablet/CabinFurnitureGrab`（0 条 import、0 个可变字段 —— 它是 `val`），" +
+                        "两件家具各自落在自己的包（`starmap/adapter/StarMapTableGrab` / " +
+                        "`portal/adapter/PortalFrameGrab`，实现 `interaction/FurnitureGrabPort`），" +
+                        "组合根只多 2 条 import 与 `advanceFurnitureGrab()`：它必须复用 " +
+                        "`sampleCabinHand()` 的单帧缓存与 `cabinFistKeys`（自己再采一次会把剑指 / 捏合" +
+                        "的边沿推进两次，与 R5.4 / R5.3 同一条理由），落位写盘也要用本类的 `appContext`。" +
+                        "2026-12-08 驾驶组件跟手放置 **+1 函数 / +0 import / +0 字段**（664 / 373 / 530 / 40）：" +
+                        "R13 让 `COCKPIT_GEAR` 的虚影跟随右手前方 0.20 m、捏合上升沿当帧确认。" +
+                        "状态机（捏合边沿 / 够得着 / 手前方向 / 降级读数节流）全在同包 `tablet/CockpitGearFollow`" +
+                        "（0 条 import、0 个可变字段 —— 它是 `val` 句柄，且有 JVM 用例），组合根只多 " +
+                        "`advanceCockpitGearPlacement()`：它要复用 `sampleCabinHand()` 的单帧缓存、" +
+                        "`cabinFistKeys.primaryPinch` 与 `hudPlacementGhost`，还要在确认那一帧调本类的 " +
+                        "`confirmHudPlacement()`（退出布置与写盘都在那里）。降级读数由 " +
+                        "`CockpitGearFollow.consumeNoteLog()` 给，**没有**新增可写字段。" +
+                        "2026-12-08 失败重试节流 **-2 字段 / +0 函数**（664 / 372 / 530 / 40，BUG-0312）：" +
+                        "望远镜装不上时每帧重解一次（真机 4 分钟 22 795 行日志），根因是它的失败分支" +
+                        "只写「下一帧重试」、没有节流；顺手把三件套已有的 `cockpitNextRetryNanos` 一并收口。" +
+                        "两处「下次何时再试」的状态搬进同包 `tablet/InstallRetryGate`（一个可注入时钟的小类，" +
+                        "有 JVM 用例 `InstallRetryGateTest`），组合根只多 2 个 `val` 句柄、少 2 个 `var`。" +
+                        "2026-12-08 无墙态自愈 **+1 函数 / +0 字段**（665 / 372 / 531 / 40，BUG-0313）：" +
+                        "房间扫描只在启动时跑一次，开局只扫到门扇（`DOOR`）时相位定死 `NO_WALL`，" +
+                        "组合根不建飞行会话 ⇒ `advanceFlight` 整段不跑 ⇒ HUD 无内容 / 手部采样不启动 / " +
+                        "平板抓握判定停摆（玩家看到的正是「平板抓不动 + HUD 唤不出」）。修法两条：" +
+                        "① 降级判据从「网格有没有墙」改成「有没有**能承载**的墙」（`RoomScan.hasHostableWall`，" +
+                        "在适配层，不进本类）；② 无墙态按退避自动重扫。②的节拍器（退避 / 次数 / 只在 READY 清零）" +
+                        "搬进同包 `tablet/RoomScanSelfHeal`（可注入时钟、有 JVM 用例），组合根只多 " +
+                        "`tickRoomScanSelfHeal()` —— 它要读本类的 `roomScanStatus` / `usingDemoRoom` 并调 " +
+                        "`retryRoomScan()`，且**必须挂在 `UniverseStage` 帧循环**（`flight == null` 时 " +
+                        "`advanceFlight` 不跑，正是要自愈的那个状态），所以不能搬进领域层。" +
+                        "2026-12-08 锚点模型自锁定抓握 **+1 import**（666 / 372 / 531 / 40，用户 2026-12-08）：" +
+                        "锚点模型可见时属于**自锁定**握持（握拳 3 s），**不可见则不可操作**；抓住后跟手平移，" +
+                        "并跟手腕转（1° 步进）。状态机与位姿算法全在 `navsphere/NavAnchorHandGrab`" +
+                        "（0 条 import、0 个可变字段 —— 它是 `val` 句柄，有 JVM 用例 `NavAnchorHandGrabTest`），" +
+                        "组合根只多 `NavAnchorHandGrab` 这一条 import，以及 `updateNavSphere` 里的三行转发" +
+                        "（抓住时写回飞行会话姿态 / 松手放回 / 状态行）。为什么不搬进 `NavSphereRig`：" +
+                        "写回姿态要动本类的 `flight` 会话与锚点位姿，那是组合根的单一写者；" +
+                        "模拟器取证用的 `CabinHandProbe` 与组合根同包，0 条 import、0 个可变字段。" +
+                        "2026-12-08 天体音乐播放器 **+1 import / +1 函数 / +1 包**（667 / 372 / 532 / 41，" +
+                        "用户 2026-12-08 需求 1–9）：新包 `musicbox`（天体收藏 / 唱片封装 / 唱片机行星系）。" +
+                        "import 是 `MusicBoxSystem` 这一条；函数是 `musicBoxLine`（`music` 调试指令的执行体：" +
+                        "`summon` / `dismiss` / `demo` / `play` / `stop` / `info` / `orbits` / `rings`）。" +
+                        "**为什么只留这两个接触点**：唱片机的全部实体、材质、轨道切片、贴图烘焙都在 " +
+                        "`musicbox/adapter/*` 里，组合根只负责「帧循环里 advance 一次」与「调试指令转发一行」，" +
+                        "它必须拿到本类的帧节拍与命令通道，那是组合根的单一职责，搬不进领域包。" +
+                        "领域侧（`musicbox/body` / `musicbox/orbit`）全部是纯函数且不该 import SDK。" +
+                        "**这笔债记在 `nextSlice`**：`musicBoxLine` 可随 `FrameContext` 一起搬进 " +
+                        "`tablet/MusicBoxHost`。" +
+                        "2026-12-09 **-1 函数 / -4 可变字段**（667 / 372 / 531 / 41，BUG-0307 眼手协同）：" +
+                        "眼追 → 悬停射线的合成链（起点选择 R4 / 方向稳定 R5 / 退化边沿与读数节流）" +
+                        "整块搬进同包 `tablet/HudGazePipeline.kt` + `tablet/HudEyeTrace`，组合根只留两个 " +
+                        "`val` 句柄；同时删掉本类里被它取代的两个私有拼串函数（`buildHudEyeTrace` / " +
+                        "`hudEyeTraceKeyOf`）与 8 条只为它们存在的 import。数字下降，不是上调。" +
+                        "2026-12-09 **+0 import / +0 函数 / +0 字段**（667 / 372 / 531 / 41，抓握仲裁影子层）：" +
+                        "跨模块抓握仲裁的第一版把「6 个模块取候选 + 探针推进」直接写在组合根里" +
+                        "（实测 +1 import / +1 函数，被本闸拦下）；收进同包 `tablet/GrabArbitrationHost` 后" +
+                        "组合根只剩一个 `val` 与帧循环里一处调用（`ST/grabArbitration`），" +
+                        "`GrabOffer` 那条 import 也随之消失 —— 与 `AdaptiveFrameHost` / `SpatialInputHub` 同一种做法。" +
+                        "2026-12-09 **+1 函数（531 → 532）**：`deployRecordPlayer`（HUD 物品栏「唱片机」的放出 / 收回）。" +
+                        "它要读本类的 `hudDeployedItems`（收回时把物品状态一起清掉）与 `currentViewerPose()`（召唤点用当前眼位，" +
+                        "调试 walk 的位移也算在内），这两样都是组合根的单一状态；`MusicBoxSystem.summon(eye, forward)` 只负责摆实体。" +
+                        "搬进 `MusicBoxSystem` 就得把物品栏与眼位反向注入领域层 —— 正是 `modular-decoupling` 禁止的方向。" +
+                        "**这笔债记在 `nextSlice`**：`deployRecordPlayer` 可随 `FrameContext` 与 `musicBoxLine` 一起搬进 `tablet/MusicBoxHost`。" +
+                        "2026-12-09 **+1 import**（667 → 668，导航球逃逸圈贴地口径）：" +
+                        "`navSphereSkyRotation` 让导航球上「宇宙方位」的两层（逃逸圈 / 目标光点）" +
+                        "与窗外星空层同基。贴地带窗外已换成 `GroundSkyOrientation` 的 `R_ground`，" +
+                        "旧代码直接喂飞行姿态 `R`，船上仰时圈心从当地天顶甩到地平线以下 ——" +
+                        "用户 2026-12-09 报的「逃逸圈画反了、朝向地面」正是它。" +
+                        "判据抽成 `navsphere/NavSphereRenderState.kt` 的纯函数（有 JVM 用例），" +
+                        "组合根只多这一条 import 与三行实参；字段 / 函数 / 包都没涨，" +
+                        "`ring status` 同时打印新旧两个口径的点积（旧口径那一列就是缺陷形态的量化证据）。" +
+                        "2026-12-09 **-2 可变字段 / -1 import**（实测回到 669 / 372 / 532 / 41，逃逸圈两套基的记忆收口）：" +
+                        "`lastEscapeRingWorldAxisStage` / `lastNavEscapeRingAxisSky` 两个 `var` 搬进同包 " +
+                        "`tablet/EscapeRingAxisMemo`（0 条 import 的 `val` 句柄）；" +
+                        "`escapeAxisInSky` 挂到 `NavSphereRenderState` 的伴生对象上，组合根不再为它单开一条 import。 " +
+                        "数字只降不升，`nextSlice` 不变。" +
+                        "2026-12-09 **+1 import**（668 → 669，任务 O1 收藏入口）：`NearbyBodyRef`。" +
+                        "宿主每帧挑「离地最低的行星 / 卫星」并通过 `MusicBoxSystem.updateNearbyBody` 喂给唱片工作室；" +
+                        "「够不够近」的判据只有 `musicbox/CollectRules` 一份（宿主不重复写阈值），" +
+                        "所以这里只多一个身份类型（引用 = 行星下标 / 卫星名），可变字段 / 函数 / 包都没涨。" +
+                        "档案装配（半径 / 种子 / 外观 → `BodyDescriptor`）全在 `musicbox/adapter/NearbyCollectTarget.kt`，" +
+                        "组合根既不认识 `PlanetLanding` 也不认识外观配方。",
+                measuredOn = "2026-12-09",
                 nextSlice =
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +
                         "同时把 `media` 的两个入口（`openMediaScreen` / `mediaControlLine`）搬进 " +
-                        "`tablet/MediaWindowHost`，把 `perf` 的指令 `when` 表搬进 `tablet/PerfConsoleHost`",
+                        "`tablet/MediaWindowHost`，把 `perf` 的指令 `when` 表搬进 `tablet/PerfConsoleHost`，" +
+                        "把 `musicBoxLine` / `deployRecordPlayer` 搬进 `tablet/MusicBoxHost`；" +
+                        "`adaptiveFrame` 那 4 处调用可随 `FrameContext` 一起换成「帧内共享参数对象」的一次读取",
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",

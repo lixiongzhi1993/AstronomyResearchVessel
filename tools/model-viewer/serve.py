@@ -59,6 +59,9 @@ AUTOCOMPLETE_DIRS = (
     "app/src/main/assets",
     "tools/tripo3d/out",
     "tools/asset/out",
+    # 候选素材（尚未进包的美术件，例如蜂鸟代理体）也放进来自动补全，
+    # 否则"看一个还没接线的候选模型"只能手打绝对路径
+    "tools/asset/candidates",
     "docs/resources",
     "editor-asset",
 )

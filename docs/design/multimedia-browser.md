@@ -100,6 +100,25 @@
 - 手柄射线：由平台的指针光标统一画（`.cursor/rules/pointer-cursor.mdc`），本项目不另画。
 - 平板上的嵌套输入（窗口里再点 Compose 控件）与网页输入互斥，由 `BrowserMode` 决定当前消费者。
 
+### 7.1 交互形态（2026-12-07 重构）
+
+三条规则都按"空间屏上手指会抖"来定，不按桌面 Web 的习惯：
+
+| 规则 | 具体 | 数据来源 |
+| --- | --- | --- |
+| **三态反馈** | 可点区域必须有可见的**按下态**（常态 → 按下换底）。悬停态交给 Spatial UI 自带默认效果：平台不向应用提供注视 hover 细节（KB `pico-spatial-runtime/06` §4.4），**自定义悬停提亮未做** | `BrowserChrome.kt` 的 `collectIsPressedAsState` |
+| **命中区 ≥ 32 dp** | 标签关闭按钮这类小图标的**可点范围**放大到 32 dp，视觉尺寸不变（画多大判多大由 `interactive-affordance.mdc` 管，这里是"判得比画的大"的允许例外） | `BrowserTabChip` |
+| **影院模式** | `BrowserSnapshot.chromeVisible=false` 收起导航栏 + 标签行，只留网页；角落里留一个唤回小块（点击恢复）。调试读数 `media browser` 的 `导航=收起(影院)` | `BrowserSessionState.setChromeVisible`、`BrowserDebugHandle` 的 `theater` |
+
+窗口形态的播放控制条（`MediaControlBar`）与沉浸态共用同一个纯状态机 `MediaBarState`，
+只是时限不同：**播放中 3 s 无交互自动收起**（`MediaBarSpec.WINDOW_AUTO_HIDE_SECONDS`），
+收起后右下角留 `MediaBarSummonChip` 作为唤回入口，点它 = 召唤；按下任一控制条按钮时 `keepAlive()` 重置倒计时。
+**未接入**：窗口形态的"射线悬停保活 / 拖动进度条保活"（`tick()` 的 `pointerOnBar` / `draggingTrack`
+在该调用点仍传 `false`）——窗口里的控制条是 2D Compose，拿不到平台 hover 细节；
+沉浸态的保活由 `MediaImmersiveBarRig` 自己的射线命中提供，不受此限制。
+也**不允许**"点视频画面任意处唤回"：那块画面是 3D 实体，2D 层收不到它的点击。
+
+
 ## 8. 调试通道
 
 `media` 指令组（`debug/command/DebugCommandParser`）：
@@ -112,7 +131,9 @@
 | `media webplay <flat\|flat-sbs\|3d180\|360>` | 把当前探测到的网页视频按指定投影接管 |
 | `media back` | 从沉浸播放返回浏览器 |
 | `media pixels` | 读引擎合成结果的亮度统计（截图抓不到空间层时用它证明"页面真画出来了"） |
-| `media status` | 一行状态（模式、地址、探测结果、投影、阶段） |
+| `media status` | 一行状态（模式、地址、探测结果、投影、阶段、控制条显隐、导航栏是否收起） |
+| `media source <url>` | 绕过网页直接把地址交给播放页（模拟器加载带 `<video>` 的页面会崩，见 BUG-0294） |
+| `media theater on\|off` | 影院模式：收起 / 恢复导航栏与标签行 |
 
 ## 9. 模拟器验收过的形态（2026-12-07）
 

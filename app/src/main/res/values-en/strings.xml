@@ -8,6 +8,40 @@
     <string name="app_settings">Settings</string>
 
     <string name="app_media">Media Browser</string>
+    <string name="app_musicbox">Record Studio</string>
+
+    <!-- Tablet: Record Studio page (was "Music Box" until 2026-12-08) -->
+    <string name="musicbox_title">Record Studio</string>
+    <string name="musicbox_bodies">Bodies</string>
+    <string name="musicbox_no_bodies">No collected bodies yet. Fly close and press Collect.</string>
+    <string name="musicbox_select_hint">Pick a body to edit its record</string>
+    <string name="musicbox_disabled">Record Studio is disabled (master switch)</string>
+    <string name="musicbox_tracks">Tracks</string>
+    <string name="musicbox_no_tracks">No tracks yet. Tap Add Music below.</string>
+    <string name="musicbox_add_music">+ Add Music</string>
+    <string name="musicbox_local_title">Music on device</string>
+    <string name="musicbox_local_close">Close</string>
+    <string name="musicbox_local_need_permission">Needs permission to read music on this device (local only, nothing is uploaded)</string>
+    <string name="musicbox_local_grant">Allow reading device music</string>
+    <string name="musicbox_local_empty">No music found (put audio in the Music folder or download some first)</string>
+    <string name="musicbox_local_add">+</string>
+    <string name="musicbox_build_record">Generate Record</string>
+    <string name="musicbox_delete_record">Delete Record</string>
+    <string name="musicbox_mode">Playback</string>
+    <string name="musicbox_mode_single">Single loop</string>
+    <string name="musicbox_mode_shuffle">Shuffle</string>
+    <string name="musicbox_mode_pingpong">All, ping-pong</string>
+    <string name="musicbox_record_none">No record</string>
+    <string name="musicbox_record_ready">Record ready</string>
+    <string name="musicbox_rename">Rename</string>
+    <string name="musicbox_ok">OK</string>
+    <string name="musicbox_name_hint">Body name</string>
+    <string name="musicbox_preview_start">Show hologram</string>
+    <string name="musicbox_preview_stop">Hide hologram</string>
+    <string name="musicbox_nearby_body">Nearby: %1$s</string>
+    <string name="musicbox_nearby_collect">Collect</string>
+    <string name="musicbox_nearby_collected">Collected</string>
+    <string name="musicbox_nearby_altitude">%1$s above surface</string>
 
     <!-- Tablet: home screen -->
     <string name="home_more">More</string>
@@ -15,6 +49,10 @@
 
     <!-- Tablet: settings · common -->
     <string name="settings_title">Settings</string>
+    <string name="settings_group_grab_calibration">Grip calibration</string>
+    <string name="settings_grab_instant">Instant</string>
+    <string name="settings_grab_self_lock">Self-lock</string>
+    <string name="settings_grab_calibration_hint">After you pick a row, eight yellow dots mark that grip. The one to mark next is larger. Hold the index finger up, the other three fingers curled and the thumb out on a dot for about 0.3 s and it turns green. Turning green is the gesture itself, not how close the fingertip is to the dot. If the eight offsets cluster within 2 cm, one room translation is kept; if they fan out, nothing changes.</string>
     <string name="settings_not_applied">Not applied</string>
 
     <!-- Tablet: settings · universe data -->
@@ -105,6 +143,12 @@
     <string name="settings_horizon_note">The world horizon ring is the yellow line outside the window. Hiding it only skips one line: the height-based speed limit and the forced warp / supercruise exit at the 1.15× shell still apply.</string>
     <string name="settings_operation_guide">Operation guidance</string>
     <string name="settings_operation_guide_note">When on, the central console\'s Autopilot tab and the takeoff / landing button pulse slowly as soon as you may take off or land. When off, the button simply turns green. The switch never changes whether takeoff or landing is allowed.</string>
+
+    <!-- Tablet: settings · celestial music box -->
+    <string name="settings_group_musicbox">Celestial Music Box</string>
+    <string name="settings_musicbox_piano">Piano</string>
+    <string name="settings_musicbox_pipa">Pipa</string>
+    <string name="settings_musicbox_note">Switching rebuilds the summoned instrument immediately; if the turntable is not summoned, the choice applies at the next summon. The instrument is cosmetic and does not affect record content or playback.</string>
 
     <!-- Tablet: settings · language -->
     <string name="settings_group_language">Language</string>

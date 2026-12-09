@@ -3,6 +3,8 @@ package com.spacetraveler.browser.adapter
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,28 +28,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.SearchField
 import com.pico.spatial.ui.design.Text
 import com.spacetraveler.browser.BrowserSnapshot
 import com.spacetraveler.browser.BrowserTile
 import com.spacetraveler.browser.BrowserTileTarget
-import com.spacetraveler.design.TabletColors
 
 /**
- * 浏览器**首页**：一行大字 + 搜索框 + 标签栏 + 快捷卡片网格。
+ * 浏览器**首页**：大标题 + 搜索框 + 快捷卡片网格（2026-12-07 浅色重构）。
  *
- * ## 布局照用户给的参考图
+ * ## 布局原则（参考图中的"干净单入口"）
  *
  * ```
- *                    浏览器
- *        [ 搜索或输入网址                        ]
- *  ────────────────────────────────────────────
- *  流媒体播放 | 站点A | 站点B
+ *  多媒体浏览器
+ *  在一个窗口里看网页、放本机与网络磁盘的视频
+ *  [ 搜索或输入网址                                        ]
+ *  快捷入口
  *  ┌────────┐ ┌────────┐ ┌────────┐
  *  │  流媒体  │ │  站点A  │ │  站点B  │
  *  └────────┘ └────────┘ └────────┘
  * ```
+ *
+ * 1. **一个主操作**：搜索框是唯一"大控件"，首页不再重复画标签行 ——
+ *    标签行属于窗口 chrome（导航层），首页再画一份会让"同一个东西出现在两个位置"，
+ *    用户得先判断"点哪个才是切页"。这是 2026-12-07 删掉标签行的理由。
+ * 2. **F 型动线**：标题 / 说明 / 搜索框左对齐，卡片从左往右读。
+ * 3. **卡片只做导航**：不放开关、不放调试入口（那些属于平板与调试通道）。
  *
  * ## 首页为什么不是网页
  *
@@ -75,73 +81,61 @@ fun BrowserHomeContent(
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .background(TabletColors.wallpaperTop)
-                .padding(horizontal = 40.dp, vertical = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp),
+                .background(BrowserTheme.paper)
+                .padding(
+                    horizontal = BrowserTheme.contentPaddingH,
+                    vertical = BrowserTheme.contentPaddingV,
+                ),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         Text(
             text = "多媒体浏览器",
-            color = TabletColors.textPrimary,
-            fontSize = 34.sp,
+            color = BrowserTheme.ink,
+            fontSize = BrowserTheme.titlePage,
             fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = "在一个窗口里看网页，或把本机与网络磁盘的视频交给空间播放器",
+            color = BrowserTheme.inkSecondary,
+            fontSize = BrowserTheme.body,
         )
         SearchField(
             value = draft,
             onValueChange = { draft = it },
             onSearch = { onSearch(it) },
-            placeholder = { Text(text = "搜索或输入网址", color = TabletColors.textTertiary, fontSize = 17.sp) },
+            placeholder = {
+                Text(
+                    text = "搜索或输入网址",
+                    color = BrowserTheme.inkTertiary,
+                    fontSize = BrowserTheme.body,
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            snapshot.tiles.forEach { tile ->
-                val fixed = tile.target is BrowserTileTarget.Streaming
-                Row(
-                    modifier =
-                        Modifier.height(40.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(if (fixed) TabletColors.accent else TabletColors.surfaceElevated)
-                            .clickable { onTileClick(tile) }
-                            .padding(horizontal = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = tile.label,
-                        color = TabletColors.textPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = if (fixed) FontWeight.SemiBold else FontWeight.Normal,
-                    )
-                    if (!fixed) {
-                        Text(
-                            text = "×",
-                            color = TabletColors.textSecondary,
-                            fontSize = 15.sp,
-                            modifier = Modifier.clickable { onRemoveTile(tile.id) },
-                        )
-                    }
-                }
-            }
-        }
+        HairlineDivider()
 
-        Text(text = "快捷入口", color = TabletColors.textSecondary, fontSize = 15.sp)
+        Text(
+            text = "快捷入口",
+            color = BrowserTheme.inkSecondary,
+            fontSize = BrowserTheme.titleSection,
+            fontWeight = FontWeight.Medium,
+        )
 
         // 三列网格。用固定列宽的 `Row` 组合而不是 `LazyVerticalGrid`：卡片数量是个位数，
         // 而项目里没有现成的网格容器，自绘三列能少一处平台依赖。
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             cards.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     row.forEach { card ->
                         QuickCard(
                             title = card.tile.label,
                             subtitle = card.subtitle,
                             monogram = card.tile.monogram(),
-                            accent = card.tile.target is BrowserTileTarget.Streaming,
+                            fixed = card.tile.target is BrowserTileTarget.Streaming,
+                            removable = card.tile.target !is BrowserTileTarget.Streaming,
                             onClick = { onTileClick(card.tile) },
+                            onRemove = { onRemoveTile(card.tile.id) },
                         )
                     }
                     // 不足三个时补空位，避免最后一行卡片被拉宽（保持固定卡宽）。
@@ -152,51 +146,91 @@ fun BrowserHomeContent(
     }
 }
 
-/** 一张快捷卡片（固定宽度，三列排布）。 */
+/**
+ * 一张快捷卡片（固定宽度，三列排布）。
+ *
+ * @param fixed 固定位（流媒体播放）：缩略块用强调色，并标「固定」
+ * @param removable 是否给删除入口（固定位不给）
+ */
 @Composable
 private fun QuickCard(
     title: String,
     subtitle: String,
     monogram: String,
-    accent: Boolean,
+    fixed: Boolean,
+    removable: Boolean,
     onClick: () -> Unit,
+    onRemove: () -> Unit,
 ) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Column(
         modifier =
             Modifier.width(CARD_WIDTH_DP.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(TabletColors.surface)
-                .clickable { onClick() }
+                .clip(RoundedCornerShape(BrowserTheme.cardCorner))
+                // 按下时整张卡下沉一档：空间屏没有指针悬停，按下是唯一可靠的反馈。
+                .background(if (pressed) BrowserTheme.sunken else BrowserTheme.surface)
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    onClick = onClick,
+                )
                 .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            modifier =
-                Modifier.size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (accent) TabletColors.accent else TabletColors.surfaceElevated),
-            contentAlignment = Alignment.Center,
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = monogram,
-                color = TabletColors.textPrimary,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
+            Box(
+                modifier =
+                    Modifier.size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (fixed) BrowserTheme.accent else BrowserTheme.sunken),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = monogram,
+                    color = if (fixed) BrowserTheme.onAccent else BrowserTheme.inkSecondary,
+                    fontSize = BrowserTheme.body,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Box(modifier = Modifier.weight(1f))
+            if (removable) {
+                Text(
+                    text = "×",
+                    color = BrowserTheme.inkTertiary,
+                    fontSize = BrowserTheme.body,
+                    modifier = Modifier.clickable { onRemove() },
+                )
+            } else {
+                Text(
+                    text = "固定",
+                    color = BrowserTheme.inkTertiary,
+                    fontSize = BrowserTheme.caption,
+                )
+            }
         }
-        Text(text = title, color = TabletColors.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = title,
+            color = BrowserTheme.ink,
+            fontSize = BrowserTheme.body,
+            fontWeight = FontWeight.Medium,
+        )
         Text(
             text = subtitle,
-            color = TabletColors.textTertiary,
-            fontSize = 13.sp,
+            color = BrowserTheme.inkTertiary,
+            fontSize = BrowserTheme.caption,
             // 网址可能很长：只留一行，避免把卡片撑高到与其他卡片不齐。
             maxLines = 1,
         )
     }
 }
 
-/** 卡片宽度：880 dp 的默认窗口宽减去内边距后刚好放三张。 */
-private const val CARD_WIDTH_DP = 236
+/** 卡片宽度：1280 dp 的默认窗口宽减去两侧留白后刚好放三张。 */
+private const val CARD_WIDTH_DP = 300
 
 /**
  * 一条**分隔线**（首页 / 流媒体页共用）。
@@ -208,7 +242,7 @@ private const val CARD_WIDTH_DP = 236
 fun HairlineDivider(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier.fillMaxWidth().height(1.dp)) {
         drawLine(
-            color = TabletColors.hairline,
+            color = BrowserTheme.divider,
             start = Offset(0f, size.height / 2f),
             end = Offset(size.width, size.height / 2f),
             strokeWidth = size.height,

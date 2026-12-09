@@ -17,6 +17,7 @@ import com.spacetraveler.telescope.TelescopeApertureGeometry
 import com.spacetraveler.telescope.TelescopeInstallPlacement
 import com.spacetraveler.telescope.TelescopeInstallation
 import com.spacetraveler.telescope.TelescopeMountScale
+import com.spacetraveler.telescope.TelescopeStandPort
 import com.spacetraveler.window.model.FrameColor
 import com.spacetraveler.window.model.FrameThickness
 import com.spacetraveler.window.model.PortholeStyle
@@ -63,9 +64,18 @@ class TelescopeInstallationRig private constructor(
     val glass: PortholeSurface,
     val bezel: PortholeSurface?,
     val mount: TelescopeMountRig,
-    val installation: TelescopeInstallation,
+    override var installation: TelescopeInstallation,
     val windowId: Long,
-) {
+    override val mountScale: TelescopeMountScale,
+    /**
+     * 建窗时用的宇宙实现（组合根注入）。
+     *
+     * 搬动时要用它"按新窗心重建窗内世界"：`createWorldAt` 把窗心拍进 `SkyRig` 那一刻的副本，
+     * 只改实体变换的话，窗外内容仍然按旧窗心摆（星尘会留在原处）。留着这份引用，
+     * 抓握层就不必认识 `PortholeSpace`（依赖方向仍是 组合根 → 两边）。
+     */
+    private val universe: RealPortholeUniverse? = null,
+) : TelescopeStandPort {
 
     /** 窗内的宇宙世界是否已经挂上 Portal。`false` = 窗内只有玻璃色，是可接受的降级。 */
     var portalAttached: Boolean = false
@@ -138,6 +148,98 @@ class TelescopeInstallationRig private constructor(
         portalAttached = true
     }
 
+    // ────────────────────── 支架自锁定搬动（R5.3） ──────────────────────
+
+    /**
+     * 拖动预览：整机与球冠窗一起平移 [deltaM]（米，Stage 坐标）。
+     *
+     * 只写两个根实体的变换：整机的子实体（关节 / 镜筒 / 支架屏 / 名条）与
+     * 球冠窗的子实体（玻璃 / 窗框）都在它们下面，跟着走；**不重建任何网格、不碰窗内宇宙**。
+     * 60 Hz 拖动期间若改 `installation` 数据，`TelescopeAssemblyRig` 会以为机器换了位置，
+     * 每帧重解像面 —— 那是松手才该发生的重力级操作。
+     */
+    override fun previewOffset(deltaM: DoubleVec3) {
+        val base = installation
+        writeAssemblyPose(base.assemblyPositionM + deltaM, base.assemblyRotation)
+        writePortholePose(base.portholePositionM + deltaM, base.portholeRotation)
+    }
+
+    /** 取消预览：把两个根实体写回 [installation] 的位姿（松手没找到合法墙面时用）。 */
+    override fun clearPreview() {
+        val base = installation
+        writeAssemblyPose(base.assemblyPositionM, base.assemblyRotation)
+        writePortholePose(base.portholePositionM, base.portholeRotation)
+    }
+
+    /**
+     * 提交一次搬动（松手且已解出合法墙面）。
+     *
+     * 顺序是"先摘旧宇宙、再写位姿、最后按新窗心重建宇宙"：
+     * 反过来的话，旧 `SkyRig` 会在新位姿旁边继续摆自己的星尘（BUG-0027 的同类形态）。
+     * 宇宙重建失败只降级成玻璃色，不阻止整机搬过去 —— 玩家看到的是"窗里没星空"，
+     * 而不是"望远镜弹回原处"。
+     */
+    override fun commitRelocation(newInstallation: TelescopeInstallation): Boolean {
+        if (portalAttached) {
+            runCatching { universe?.removeWorld(windowId) }
+                .onFailure { Log.w(TAG, "TELESCOPE-RELOCATE: 注销旧宇宙世界失败 -> ${it.message}") }
+            portalAttached = false
+        }
+        installation = newInstallation
+        val wroteAssembly = writeAssemblyPose(newInstallation.assemblyPositionM, newInstallation.assemblyRotation)
+        val wrotePorthole = writePortholePose(newInstallation.portholePositionM, newInstallation.portholeRotation)
+        val world =
+            universe?.let { portalUniverse ->
+                runCatching {
+                        portalUniverse.createWorldAt(
+                            windowId = windowId,
+                            anchorWorldM = newInstallation.portholePositionM.toSdkVector(),
+                            viewport = null,
+                        )
+                    }
+                    .onFailure { Log.w(TAG, "TELESCOPE-RELOCATE: 新宇宙世界创建失败（窗内退回玻璃色）-> ${it.message}") }
+                    .getOrNull()
+            }
+        if (world != null) {
+            runCatching {
+                    val component = PortalComponent(world)
+                    component.allowClipping = false
+                    // 收起状态下搬动：新组件默认是开的，必须按当前显隐补一次（否则收起也透出星空）
+                    component.enable = summonVisible
+                    glass.entity.components.set(component)
+                    markPortalAttached()
+                    Log.i(TAG, "TELESCOPE-RELOCATE: 窗内宇宙已按新窗心重建（Portal enable=$summonVisible）")
+                }
+                .onFailure {
+                    Log.w(TAG, "TELESCOPE-RELOCATE: Portal 重挂失败（窗内只有玻璃色）-> ${it.message}")
+                    runCatching { universe?.removeWorld(windowId) }
+                }
+        }
+        return wroteAssembly || wrotePorthole
+    }
+
+    /** 写装配根位姿；没有变换组件（实体已销毁）时返回 `false`。 */
+    private fun writeAssemblyPose(positionM: DoubleVec3, rotation: DoubleQuat): Boolean =
+        runCatching {
+                val transform = assembly.components[TransformComponent::class.java] ?: return false
+                transform.setPosition(positionM.toSdkVector())
+                transform.setQuaternion(rotation.toSdkQuat())
+                true
+            }
+            .onFailure { Log.w(TAG, "TELESCOPE-RELOCATE: 装配根位姿写入失败 -> ${it.message}") }
+            .getOrDefault(false)
+
+    /** 写球冠窗根位姿；没有变换组件时返回 `false`。 */
+    private fun writePortholePose(positionM: DoubleVec3, rotation: DoubleQuat): Boolean =
+        runCatching {
+                val transform = portholeRoot.components[TransformComponent::class.java] ?: return false
+                transform.setPosition(positionM.toSdkVector())
+                transform.setQuaternion(rotation.toSdkQuat())
+                true
+            }
+            .onFailure { Log.w(TAG, "TELESCOPE-RELOCATE: 舷窗根位姿写入失败 -> ${it.message}") }
+            .getOrDefault(false)
+
     companion object {
 
         /**
@@ -159,7 +261,7 @@ class TelescopeInstallationRig private constructor(
         const val BEZEL_BACK_M: Double = 0.060
 
         /** 窗心到墙边的最小留边（米）：比窗缘再宽一点，保证整圈窗框都在墙内。 */
-        private const val WALL_MARGIN_M: Float = 0.05f
+        const val WALL_MARGIN_M: Float = 0.05f
 
         /**
          * 在墙面上装一套望远镜。
@@ -382,6 +484,8 @@ class TelescopeInstallationRig private constructor(
                     mount = mount,
                     installation = placement,
                     windowId = windowId,
+                    mountScale = mountScale,
+                    universe = universe,
                 )
 
             // ⑤ Portal：**裁剪必须关掉**（BUG-0056；否则窗外 10 m 以内的内容整层被剔掉）

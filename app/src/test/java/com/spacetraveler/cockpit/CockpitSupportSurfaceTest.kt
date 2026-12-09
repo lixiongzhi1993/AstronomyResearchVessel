@@ -119,11 +119,11 @@ class CockpitSupportSurfaceTest {
     @Test
     fun `足迹面积与重叠判据自洽`() {
         val footprint = CockpitSupportSurface.footprintM()
-        // 1.56 m × 0.74 m
-        assertEquals(1.56f * 0.74f, footprint.areaM2, 1e-4f)
-        // 与本机床的重叠：x 上 1.16 m、z 上 0.74 m
+        // 1.56 m × 0.88 m（2026-12-09 两杆后移 0.30 m：近边由 −0.54 扩到 −0.40）
+        assertEquals(1.56f * 0.88f, footprint.areaM2, 1e-4f)
+        // 与本机床的重叠：x 上 1.16 m、z 上 0.88 m（床把足迹整段盖住）
         val overlap = bed.overlapAreaM2(footprint.minXM, footprint.maxXM, footprint.minZM, footprint.maxZM)
-        assertEquals(1.16f * 0.74f, overlap, 1e-4f)
+        assertEquals(1.16f * 0.88f, overlap, 1e-4f)
         assertEquals(
             true,
             overlap >= footprint.areaM2 * CockpitSupportSurface.MIN_OVERLAP_FRACTION,

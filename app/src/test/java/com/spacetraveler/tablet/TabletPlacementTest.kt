@@ -107,6 +107,22 @@ class TabletPlacementTest {
         assertEquals(original, usableHeadPose(original))
     }
 
+    @Test
+    fun `半躺坐姿的低头位按原值使用而不是抬回站姿眼高`() {
+        // 2026-12-08 真机：用户半躺在椅子上，头显（头部中心）报到 0.72 m。
+        // 旧下限 0.9 m 会把它当成平台坏数据、抬回 1.6 m 兜底 ⇒ HUD 悬在头顶且不再跟头。
+        val seated = HeadPose(Vec3(0.2f, 0.72f, 0.36f), Vec3(0f, 0f, -1f))
+        val usable = usableHeadPose(seated)
+        assertEquals("坐姿头位必须原样使用：${usable.positionM.describe()}", seated, usable)
+    }
+
+    @Test
+    fun `平台把高度报成地面时仍抬回默认眼高`() {
+        // 与上一条的边界：Y 报到地面（0.2 m）仍然只可能是平台坏值，不能当"半躺"
+        val usable = usableHeadPose(HeadPose(Vec3(1.2f, 0.2f, -0.4f), Vec3.FORWARD))
+        assertEquals(1.6f, usable.positionM.y, 1e-4f)
+    }
+
     /**
      * "头 → 装置"的水平方位角（度，右正左负）。
      *

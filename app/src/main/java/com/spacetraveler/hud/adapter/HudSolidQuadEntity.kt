@@ -118,7 +118,8 @@ class HudSolidQuadEntity private constructor(
             val mesh = unitHudQuadMesh() ?: return null
             return runCatching {
                     val material =
-                        createHudMaterial().apply {
+                        // 竖线 / 光效是 HUD 装饰：不测深度，房间网格与舱壁不该挡住它们
+                        createHudMaterial(depthTest = false).apply {
                             // 不带贴图：像素颜色就是这个基色（加法混合，黑 = 不发光）
                             setBaseColor(Color4(0f, 0f, 0f, 1f))
                         }

@@ -31,7 +31,12 @@ import com.spacetraveler.telescope.TelescopePointingState
 import com.spacetraveler.telescope.TelescopeScreenGrab
 import com.spacetraveler.telescope.TelescopeSkyOrientation
 import com.spacetraveler.telescope.TelescopeSkySampler
+import com.spacetraveler.telescope.TelescopeGrabShells
 import com.spacetraveler.telescope.TelescopeTubeGrip
+import com.spacetraveler.frame.FrameScheduler
+import com.spacetraveler.frame.FrameTask
+import com.spacetraveler.telescope.TelescopeVisibilityGate
+import com.spacetraveler.telescope.TelescopeVisibilityTier
 import com.spacetraveler.telescope.TelescopeZoom
 import com.spacetraveler.universe.CatalogStar
 import com.spacetraveler.universe.SkyBody
@@ -188,6 +193,19 @@ class TelescopeAssemblyRig private constructor(
         private set
 
     /**
+     * 眼距 → 工作档的判定器（带 0.3 s 迟滞）。
+     *
+     * 判据与阈值见 [TelescopeVisibilityGate]：超过 [TelescopeEyepieceView.FREEZE_M]
+     * 之后停取样、像面换单色盖板；那是本模块最大的一笔省法
+     * （`ST/telescopeView` 实测 1.2–1.9 ms / 帧，而玩家常常离得很远）。
+     */
+    private val visibilityGate: TelescopeVisibilityGate = TelescopeVisibilityGate()
+
+    /** 本帧判出的工作档（调试读数用）。 */
+    var visibilityTier: TelescopeVisibilityTier = TelescopeVisibilityTier.ACTIVE
+        private set
+
+    /**
      * 调试强制距离（米）：**非 `null` 时压过真实眼位**。
      *
      * 模拟器的眼位固定在房间外、没有移动相机的 API（`emulator-screenshot` 技能），
@@ -294,6 +312,29 @@ class TelescopeAssemblyRig private constructor(
         val dt = if (input.deltaSeconds.isFinite() && input.deltaSeconds > 0.0) input.deltaSeconds else 0.0
         var wrote = false
 
+        // ---- ⓪ 工作档：先把「玩家看不看得见」判出来 ----
+        // 必须排在最前：眼距是后面每个分支都要用的量，而"看不见就停算"是本模块最大的一笔省法
+        // （`ST/telescopeView` 实测 1.2–1.9 ms/帧，而玩家绝大多数时间不在目镜前）。
+        // 判据本身带 0.3 s 迟滞（`TelescopeVisibilityGate`），所以"走远"不会抖、"凑近"立刻恢复。
+        val eyeDistance = forcedEyeDistanceM ?: distanceToEyepieceM(input.eyePositionStage)
+        eyeDistanceM = eyeDistance
+        // 手里握着实物时不冻结：冻结会停掉 screen/tube 的 update，握持状态会卡在 HOLDING
+        val gripFree =
+            screen.state != TelescopeScreenRig.State.HOLDING &&
+                tube.state != TelescopeTubeGripRig.State.HOLDING
+        visibilityTier = visibilityGate.update(eyeDistance, input.nowSeconds)
+        if (!visibilityTier.allowsCapture && gripFree) {
+            // BUG-0306（2026-12-08 真机）：降级档**只停取样 / 上屏，不改画面**。
+            // 旧实现在这里额外做了两件"改画面"的事 —— `setFrozenCover` 把像面换成单色板、
+            // `setPreviewFrozen` 把支架屏星场关掉 —— 于是玩家在 1.7 m 的正常站位看到
+            // 「白底 + 刻度 + 准星」，读成故障。那套盖板没有需求依据，已删除。
+            //
+            // 保留的只有 `setProximity`：它按眼距把像面透明度淡出，是距离的自然表现，
+            // 不属于"降级换画面"。像面停在**最后一帧真实观测**上，凑近时立刻恢复实时。
+            if (image?.setProximity(eyeDistance) == true) wrote = true
+            return wrote
+        }
+
         // ---- ① 握持仲裁：屏幕优先，其次镜筒 ----
         // 两个握持共用同一个按键。先看手离屏幕近不近，不够近再试镜筒；同一帧只允许一个生效。
         perfTrace("ST/teleGrip") {
@@ -327,11 +368,11 @@ class TelescopeAssemblyRig private constructor(
                     }
                 val screenHand =
                     candidates
-                        .filter { it.second.screenDistanceM <= screen.grabRadiusMeters() }
+                        .filter { it.second.screenDistanceM <= TelescopeGrabShells.REACH_M }
                         .minByOrNull { it.second.screenDistanceM }
                 val tubeHand =
                     candidates
-                        .filter { it.second.tubeDistanceM <= TelescopeTubeGrip.grabRadiusM(installation.installation.scale) }
+                        .filter { it.second.tubeDistanceM <= TelescopeGrabShells.REACH_M }
                         .minByOrNull { it.second.tubeDistanceM }
                 if (screenHand != null && (tubeHand == null || screenHand.second.screenDistanceM <= tubeHand.second.tubeDistanceM)) {
                     screen.tryBegin(screenHand.first)
@@ -406,24 +447,32 @@ class TelescopeAssemblyRig private constructor(
         val tablesChanged =
             lastStarsRef !== input.stars || lastBodiesSignature != bodiesSignature
         if ((aimDirty || skyMoved || tablesChanged) && sampleCooldown <= 0.0) {
-            wrote =
-                perfTrace("ST/teleSample") {
-                    sampleAndPaint(input, directionLocal, skyDirectionD, bodiesSignature)
-                } || wrote
+            // 压力闸（`FrameTask.TELESCOPE_SAMPLE`）：TIGHT 起把取样降到 1.5 / 3 倍间隔。
+            // 只抽"求值 + 上屏"，不动上面的瞄准与天球方向判定 —— 那两条是"变没变"的判据，
+            // 跳过它们会让下一帧误以为"没变"，画面就此停住。
+            if (FrameScheduler.admit(FrameTask.TELESCOPE_SAMPLE)) {
+                wrote =
+                    perfTrace("ST/teleSample") {
+                        sampleAndPaint(input, directionLocal, skyDirectionD, bodiesSignature)
+                    } || wrote
+            }
         }
 
         // ---- ⑥ 显隐：眼镜头的距离决定像面透明度 ----
         // 支架屏**不跟眼位联动**：它装在目镜旁边，凑近读屏 / 点准星时眼距必然小于接管半径，
         // 拿"凑到目镜前"当"不看支架屏"会让星空整块消失（BUG-0250）。
-        val eyeDistance = forcedEyeDistanceM ?: distanceToEyepieceM(input.eyePositionStage)
-        eyeDistanceM = eyeDistance
+        // 眼距在 ⓪ 已经算过（那是判工作档的输入），这里直接复用，不再重复求一次向量长度。
         if (image?.setProximity(eyeDistance) == true) wrote = true
         // 同一帧把像面推到"相机前一个间隙"（产品 30 mm，见 TelescopeEyepiecePlane.EYE_GAP_M）：
         // 玩家把头凑进目镜筒时，固定孔口的平面会落到相机后方（2026-12-03 用户实测）。
         // 只改位置不改内容，所以不触发网格重建。
         perfTrace("ST/teleImage") {
             if (image?.setEyeLocal(eyeLocalFor(input), eyeGapM()) == true) wrote = true
-            if (panel?.setPreview(lastFrame) == true) wrote = true
+            // 压力闸（`FrameTask.TELESCOPE_PANEL`）：支架屏是**辅助读数**，抽帧只让数值晚一两帧到。
+            // `setIndicators`（刻度 / 准星）不抽：那是玩家用来瞄准的量，晚一帧就对不上手。
+            if (FrameScheduler.admit(FrameTask.TELESCOPE_PANEL)) {
+                if (panel?.setPreview(lastFrame) == true) wrote = true
+            }
             if (panel?.setIndicators(logicalAngles, zoomFraction, apertureThetaMaxRadians) == true) wrote = true
         }
 
@@ -1287,4 +1336,11 @@ data class TelescopeUpdateInput(
     val eyePositionStage: DoubleVec3? = null,
     val stars: List<CatalogStar> = emptyList(),
     val bodies: List<SkyBody> = emptyList(),
+    /**
+     * 单调时钟（秒），供 [TelescopeVisibilityGate] 的停留计时用。
+     *
+     * `NaN` = 调用方不给时钟：此时冻结会被推迟（见 gate 的说明），
+     * 也就是退回"一直全速"，不会因为缺时钟而误冻结。
+     */
+    val nowSeconds: Double = Double.NaN,
 )

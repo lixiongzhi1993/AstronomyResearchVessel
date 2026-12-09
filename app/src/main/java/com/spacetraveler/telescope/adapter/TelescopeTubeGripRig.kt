@@ -5,6 +5,7 @@ import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.telescope.TelescopeHand
 import com.spacetraveler.telescope.TelescopeHandPose
+import com.spacetraveler.telescope.TelescopeGrabShells
 import com.spacetraveler.telescope.TelescopeInstallation
 import com.spacetraveler.telescope.TelescopeMountAngles
 import com.spacetraveler.telescope.TelescopeTubeGrab
@@ -77,15 +78,15 @@ class TelescopeTubeGripRig(private val installation: TelescopeInstallation) {
         if (!hand.gripHeld) return false
         if (!TelescopeTubeGrip.isUsable(hand.rotation)) return false
 
-        val distance = TelescopeTubeGrip.distanceToTubeM(
-            handPositionStage = hand.positionM,
-            assemblyPositionM = installation.assemblyPositionM,
-            assemblyRotation = installation.assemblyRotation,
-            scale = installation.scale,
-            angles = angles,
-        )
-        val radius = TelescopeTubeGrip.grabRadiusM(installation.scale)
-        if (distance > radius) return false
+        val gapM =
+            TelescopeTubeGrip.distanceToTubeM(
+                handPositionStage = hand.positionM,
+                assemblyPositionM = installation.assemblyPositionM,
+                assemblyRotation = installation.assemblyRotation,
+                scale = installation.scale,
+                angles = angles,
+            )
+        if (gapM > TelescopeGrabShells.REACH_M) return false
 
         grab = TelescopeTubeGrip.begin(hand.hand, hand.rotation, angles)
         state = State.HOLDING
@@ -93,7 +94,13 @@ class TelescopeTubeGripRig(private val installation: TelescopeInstallation) {
         handLostSeconds = 0.0
         Log.i(
             TAG,
-            String.format(Locale.US, "TELESCOPE-TUBE: 握住镜筒 手=%s 离筒轴=%.3fm 起点=%s", hand.hand, distance, angles.describe()),
+            String.format(
+                Locale.US,
+                "TELESCOPE-TUBE: 握住镜筒 手=%s 离筒面=%.3fm 起点=%s",
+                hand.hand,
+                gapM,
+                angles.describe(),
+            ),
         )
         return true
     }

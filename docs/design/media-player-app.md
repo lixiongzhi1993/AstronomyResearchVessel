@@ -197,7 +197,23 @@ com.spacetraveler.media.adapter    // 平台
 
 - 执行者 `media/adapter/MediaStageTransition.kt` 是**进程级单写者**：切换协程必须活过
   `closeStage()` 造成的组合树销毁；`immersiveOpen` 是唯一真值。
-- 沉浸期间窗口**不关**，但预览面收回、背景转透明（否则 1 m 的不透明面板挡住 12 m 的球）。
+- **沉浸期间窗口最小化（2026-12-07 改）**：进沉浸时对
+  `(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)` 调 `minimizeWindowContainer`，
+  窗口预览面与背景一起走掉；退出时用**同一对 (id, tag)** `restoreWindowContainer` 还回来
+  （只给 id 会静默失败，见 [BUG-0299](../bugs/BUG-0299-media-exit-immersive-window-stays-minimized.md)）。
+  旧做法只把预览面收回、背景转透明，系统标题栏与窗口底板仍浮在 360° 画面中央，
+  玩家还得扭头回去找控制条 —— 这是 2026-12-07 用户明确要求改掉的部分。
+- **控制条跟着人走（2026-12-07 新增）**：沉浸态没有系统 chrome，播放控制由
+  `media/adapter/MediaImmersiveBarRig` 提供 —— 1.4 m 前方、下垂 0.35 m（约 14°）、
+  0.92 m × 0.16 m，偏航只跟头的水平朝向（抬头 / 低头不翻面）。
+  - 默认**不显示**：进沉浸先亮 2.5 s（"这里能点出控制条"的唯一可见入口），
+    播放中 4 s 无交互自动收起（`MediaBarSpec.AUTO_HIDE_SECONDS`；窗口形态用 `WINDOW_AUTO_HIDE_SECONDS` = 3 s）。
+  - **唤出方式只有一种意图**：手柄扳机点击 / 手部捏合。两者在消费侧合并成
+    `barRig.update(triggerClicked=…)` 的同一个入口（样式、命中、空处收起只有一份实现）。
+  - 点控制条按钮 = 执行动作并保活；点空处 = 收起。沉浸态的悬停（射线停在条上）与拖动轨道都会保活；
+    窗口形态的控制条是 2D Compose，只能做到"按下按钮时保活"，**悬停 / 拖动保活未接入**。
+  - 捏合取**上升沿**（`HandGestureTracker` 去抖后 `PINCH` 的 false→true），
+    按住不放不会连点；剑指滑动与捏合互斥（同一次手势只给一个语义）。
 - **只允许一个 `CypressMediaPlayer`**：窗口预览面与球面是两个 `VideoPlayerComponent` sink，
   共用同一个播放器实例（`MediaPlaybackSession` 统一改绑）；建两个会各自漂移。
 
@@ -233,8 +249,9 @@ com.spacetraveler.media.adapter    // 平台
    提供（标题栏拖动 + 边缘/边角缩放），**不自绘抓手圆点**；屏下方只做功能按钮。
    依据见 §3.3.2 的三条证据。随之**作废**此前的 1a（圆点与 chrome 抢位姿）与 1b（圆点尺寸），
    因为不再有自绘圆点。
-2. **多媒体 App 的内容从哪来**：本轮只做「播放源 = assets 里的样例视频 + 直链 URL」，
-   不做媒体库扫描 / 网络浏览。
+2. ~~**多媒体 App 的内容从哪来**~~ **已扩展（2026-12-07）**：除 assets 样例与直链外，
+   平板 App 已升级为「多媒体浏览器」，本机视频 / SMB / WebDAV 走「流媒体播放」内置页，
+   网页 `<video>` 走探测 + 接管，见 [`multimedia-browser.md`](multimedia-browser.md)。
 3. **默认尺寸**：按视频分辨率算（16:9 → 1760×990 dp，与官方样例一致），
    竖屏素材要另定；是否允许非等比缩放（`resizerestriction`）待定。
 4. ~~**沉浸播放用哪个 Stage**~~ **已定**：新开专用 `MediaImmersiveStage`
@@ -244,8 +261,11 @@ com.spacetraveler.media.adapter    // 平台
 5. **球心与玩家眼位的关系（新）**：球心固定在世界点 (0, 1.6, 0)（Stage 坐标）。
    玩家走出这个点后，边角会出现黑边。舱内玩家基本站定，暂不处理；真机上量一次再定要不要
    "球跟头走"（需要平台提供相机实体或每帧写 `position`）。
-6. **沉浸时的控制条位置（新）**：现在仍在窗口页里，要扭头回去点。是否做一条"抬头即现"的
-   沉浸控制条待用户定。
+6. ~~**沉浸时的控制条位置（新）**~~ **已定（2026-12-07）**：不再扭头找窗口 ——
+   窗口在沉浸时被最小化，控制条改由 `MediaImmersiveBarRig` 画在 1.4 m 前方、下垂 0.35 m，
+   扳机点击 / 手势捏合唤出，点空处收起，播放中 4 s 无交互自动收起。见 §3.4。
+7. **浮动控制条的按钮集（新）**：当前是 播放暂停 / 后退 10 s / 前进 10 s / 进度 / 音量三档 /
+   投影 / 退出，**没有**字幕、倍速、亮度、画面比例。是否补，等真机一轮试用反馈。
 
 ---
 
@@ -318,8 +338,12 @@ com.spacetraveler.media.adapter    // 平台
 调试试用（`tools/debug/send-command.ps1`）：
 
 ```
-media status                       // 相位 / 源 / 投影 / 是否沉浸 / 进度 / 分辨率
+media status                       // 相位 / 源 / 投影 / 是否沉浸 / 进度 / 分辨率 / 控制条显隐
 media projection <2d|sbs|tb|p180|p180sbs|p360>   // 换投影（会自动切合适的片源）
 media play | pause | toggle | seek <0..1> | volume <0..100>
 media hide | show | close | open
+media click                        // 注入一次扳机点击（沉浸态：唤出 / 收起浮动控制条）
+media pinch                        // 注入捏合（再发一次 = 松开）；走产品同一条判定链
+media source <url>                 // 绕过网页直接播，模拟器验播放器时用
+media immersive on|off             // 进 / 出沉浸（进会最小化窗口，出按 tag 还回）
 ```

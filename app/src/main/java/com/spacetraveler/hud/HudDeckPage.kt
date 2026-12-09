@@ -100,11 +100,14 @@ data class HudFlightPage(
  * @param title 标题
  * @param contextLabel 语境（`舱内` / `天体表面`；也写进标题副行）
  * @param entries 物品行（顺序即面板行序）
+ * @param footerHint 底部提示；`null` = 「语境：<语境> · 点按召唤 / 再点收起」。
+ *   地表的清单里有一次性动作（多媒体浏览器），提示语不能只说召唤 / 收起。
  */
 data class HudInventoryPage(
     override val title: String,
     val contextLabel: String,
     val entries: List<HudInventoryEntry>,
+    val footerHint: String? = null,
 ) : HudPage
 
 /**
@@ -154,11 +157,19 @@ fun HudPage.describe(): String =
                 append(title)
                 append(" | 语境=")
                 append(contextLabel)
+                // 日志读数（`hud status`）仍要能看出状态：按钮上不写文字，但读数必须可诊断。
+                // 一次性动作入口（多媒体浏览器）写「入口」，它不是"已放出 / 已收起"的实体。
                 entries.forEach { entry ->
                     append(" | ")
                     append(entry.label)
                     append("=")
-                    append(if (entry.deployed) "已放出" else "已收起")
+                    append(
+                        when {
+                            !entry.item.deployable -> "入口"
+                            entry.deployed -> "已放出"
+                            else -> "已收起"
+                        },
+                    )
                 }
             }
         is HudCelestialPage -> describeCelestial()
@@ -191,19 +202,25 @@ sealed interface HudPageHit {
     data object LockButton : HudPageHit
 
     /**
-     * 指着 hud-4 的某一行物品。
+     * 指着 hud-4 的某一格物品。
      *
      * @param item 物品
+     * @param insideFraction 落点在该格**纵向**的相对位置：`0` = 格顶、`1` = 格底。
+     *   只是量化证据（BUG-0307：眼追落点到底低了多少），**不参与任何判定**；
+     *   不给（例如单测只关心是谁）时是 `NaN`，打印时按「无读数」处理。
      */
-    data class InventoryRow(val item: HudInventoryItem) : HudPageHit
+    data class InventoryRow(val item: HudInventoryItem, val insideFraction: Float = Float.NaN) :
+        HudPageHit
 }
 
 /**
  * 面板落点 → 可交互元素（按页面类型分派；没有就返回 `null`）。
  *
  * @param point 面板内归一化落点
+ * @param targetEntityRow 平台 `targetEntity` 解析出的行下标（只有 hud-4 的行实体给得出）；
+ *   `null` = 平台没给（模拟器 / 尚未拆行实体）→ 退回 `uv` 反推
  */
-fun HudPage.hitAt(point: HudPanelPoint): HudPageHit? =
+fun HudPage.hitAt(point: HudPanelPoint, targetEntityRow: Int? = null): HudPageHit? =
     when (this) {
         is HudLocationPage ->
             route?.let { chain ->
@@ -219,8 +236,12 @@ fun HudPage.hitAt(point: HudPanelPoint): HudPageHit? =
                     HudSystemDiagramLayout.bodyAt(point, bodies)?.let { HudPageHit.CelestialBody(it) }
             }
         is HudInventoryPage ->
-            HudInventoryLayout.rowAt(point, entries.size)?.let { index ->
-                entries.getOrNull(index)?.let { HudPageHit.InventoryRow(it.item) }
+            HudInventoryLayout.cellAt(point, entries.size, targetEntityRow)?.let { index ->
+                val rect = HudInventoryLayout.cellRect(index)
+                val span = rect.v1 - rect.v0
+                // 格内纵向相对位置：只给 BUG-0307 的落点读数用，不改变命中语义
+                val inside = if (span > 0f) (point.v - rect.v0) / span else Float.NaN
+                entries.getOrNull(index)?.let { HudPageHit.InventoryRow(it.item, inside) }
             }
         is HudFlightPage -> null
     }

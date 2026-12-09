@@ -55,6 +55,7 @@ python tools/emulator/shot.py --crop 700,600,600,600 .tmp-shots/porthole.png
 | 全黑（均值 < 2） | **截图通道坏了**，不是应用没渲染。先截一次 2D 首页做对照（KB C21） |
 | 全白（均值 > 235 且方差 < 12） | 宿主抓屏被 GPU 合成层挡住，改用 `--method adb` |
 | 连拍 8 张全一样且都是房间 | 画面确实是静态房间，不是"空间层没进图" |
+| 连拍全一样、**调试通道 8766 连不上**、logcat 里只有 `RES: 资源监视器已启动` | 很可能停在 **2D 启动界面**（「启动游戏」按钮），Stage 还没打开 ⇒ 没有 `DEBUG-CMD`、没有世界日志。先语义点击进门：`npx pico-cli interact act --package com.spacetraveler --text "启动游戏" --action click --format json`，再确认 `DEBUG-CMD: 指令通道已监听`（2026-12-08 实测） |
 | 连拍全部逐像素相同（`mean|d| = 0`）但场景明明在变（`status` 里船头 / 距离在变、`PxrMetric FPS ≥ 50`） | **截图管道冻结**，不是应用没画（KB **C93**）：三条通道（`adb emu screenrecord screenshot` / `pico-cli capture screenshot` / 宿主 `PrintWindow`）会一起返回同一张旧帧，只有重建 Stage（`egress` / `board`）才换一张新的冻结帧。**5 s 量级的过程（扑面 / 换带 / 起降过渡）在本机拿不到逐帧证据**，判据落日志，别再换通道重试 |
 | 单张截图里没看到某个物体 | **不能**下"没渲染出来"的结论（KB C20），必须连拍或做前后对比 |
 | 改了参数 / 高度，连拍帧却几乎不动（如气巨 `land 3000` vs `land 20000` 只有 0.086/255），且改前那对帧 MD5 相同 | 长跑后截图管道已冻结（KB C93）：`land` 只挪船、**不重建 Stage**。每个机位前先 `egress` → `board` 重建一次 Stage（重建后 burst 内均值才会逐帧变化），再摆位取景 |

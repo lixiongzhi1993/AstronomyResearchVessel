@@ -5,6 +5,7 @@ import com.pico.spatial.ui.platform.containers.OpenStageResult
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.pico.spatial.ui.platform.containers.StageStyle
 import com.spacetraveler.UNIVERSE_STAGE_ID
+import com.spacetraveler.media.MediaOriginBookkeeper
 import com.spacetraveler.media.MediaPanelSpec
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +21,10 @@ import kotlinx.coroutines.launch
  * 180° / 360° 只能在 Stage 里画：`WindowContainer` 是矩形视口，球会被裁成一块切片
  * （用户 2026-12-06 反馈的"一直保持平直形态"）。平台同一时刻只允许一个 Stage
  * （ADR-0004 C2），所以进沉浸 = `closeStage()` + `openStage(media)`，
- * 出沉浸 = `closeStage()` + `openStage(universe)`。
+ * 出沉浸 = `closeStage()` + `openStage(来源 Stage)`。
+ *
+ * 「来源 Stage」由 [MediaOriginBookkeeper] 记账（2026-12-07 修"地表播放 180° 视频后退化回房间"）：
+ * 从舱内进就回舱内，从地表进就回地表。打开多媒体窗口的一方负责先调 [noteOriginStage]。
  *
  * ## 为什么必须是进程级的对象，而不是窗口里的协程
  *
@@ -52,6 +56,30 @@ object MediaStageTransition {
     @Volatile
     var immersiveOpen: Boolean = false
         private set
+
+    /**
+     * 「进沉浸之前玩家在哪个 Stage」的账本。
+     *
+     * 写：开多媒体窗口的一方（舱内 `PortholeEditorHost` / 地表 `SurfaceStage`）在
+     * `openWindowContainer` 前调 [noteOriginStage]；读：本对象的失败兜底与退出还原。
+     */
+    private val origin = MediaOriginBookkeeper(UNIVERSE_STAGE_ID)
+
+    /**
+     * 记账"本次沉浸播放是从哪个 Stage 打开的"。
+     *
+     * 必须在打开多媒体窗口**之前**调用（窗口活过任何一个 Stage，它自己不知道来源）。
+     * 没有记账时兜底舱内宇宙 Stage，与 2026-12-07 之前的行为一致。
+     *
+     * @param stageId 来源 Stage id（`SURFACE_STAGE_ID` / `UNIVERSE_STAGE_ID`）
+     */
+    fun noteOriginStage(stageId: String?) {
+        origin.note(stageId)
+        Log.i(TAG, "MEDIA-STAGE: 记账来源 Stage -> ${origin.describe()}")
+    }
+
+    /** 一行来源读数（`media stage` 调试指令用）。 */
+    fun originLine(): String = origin.describe()
 
     /**
      * 进入沉浸：`closeStage()` → `openStage(MediaImmersiveStage, Mixed)`。
@@ -90,8 +118,11 @@ object MediaStageTransition {
                 if (opened) {
                     immersiveOpen = true
                 } else {
-                    Log.w(TAG, "MEDIA-STAGE[$reason]: 沉浸 Stage 打不开，回退舱内 Stage")
-                    openStageLogged(navigator, UNIVERSE_STAGE_ID, "$reason-recover")
+                    // 兜底开回来的是**进沉浸之前的那个 Stage**，不是无条件舱内：
+                    // 从地表进沉浸失败时把玩家丢进舱内，等于凭空"退化回房间"。
+                    val restore = origin.stageToRestore()
+                    Log.w(TAG, "MEDIA-STAGE[$reason]: 沉浸 Stage 打不开，回退 $restore")
+                    openStageLogged(navigator, restore, "$reason-recover")
                 }
             } catch (t: Throwable) {
                 Log.w(TAG, "MEDIA-STAGE[$reason]: 进入沉浸异常 -> ${t.message}")
@@ -131,7 +162,10 @@ object MediaStageTransition {
             try {
                 Log.i(TAG, "MEDIA-STAGE[$reason]: 退出沉浸，先关沉浸 Stage")
                 closeStageLogged(navigator, reason)
-                opened = openStageLogged(navigator, UNIVERSE_STAGE_ID, reason)
+                // 回到**进沉浸之前的那个 Stage**：从地表进来就回地表（保留同一份交接单，
+                // `EgressHandoverLatch.consumeOrLast()` 会让地形与播放前完全一致）。
+                val restore = origin.stageToRestore()
+                opened = openStageLogged(navigator, restore, reason)
                 if (opened) {
                     immersiveOpen = false
                 }

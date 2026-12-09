@@ -1,5 +1,6 @@
 package com.spacetraveler.media
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
@@ -67,4 +68,28 @@ object MediaPanelSpec {
 
     /** 控制条高度（dp）。 */
     val CONTROL_BAR_HEIGHT_DP = 80.dp
+
+    /**
+     * 播放器**舞台底色**（近黑，24 位 RGB）。
+     *
+     * 视频区用深底是播放器的通行做法：浅底会在片源黑场时形成一圈亮框，
+     * 看起来像"画面被裁小了"。数值放在这里而不是浏览器调色板里 ——
+     * `media` 是下层模块，不能反向 import `browser`（解耦规则）。
+     */
+    const val STAGE_BACKDROP_RGB: Int = 0x141414
+
+    /** 舞台上的正文（与底色对比度 ≈ 18:1）。 */
+    const val STAGE_TEXT_RGB: Int = 0xF2F2F2
+
+    /** 舞台上的次要文字（对比度 ≈ 9:1）。 */
+    const val STAGE_TEXT_MUTED_RGB: Int = 0xB8B8B8
+
+    /**
+     * 舞台底色的 Compose 形式（由 [STAGE_BACKDROP_RGB] 派生）。
+     *
+     * 只保留一份真值：色值改在 RGB 常量上，界面与对比度测试同时跟着变。
+     * `0xFF000000` 是必要的前缀 —— Compose 的 `Color(Int)` 按 ARGB 解释，
+     * 直接传 `0x141414` 会得到"alpha=0 的透明黑"，画面直接空掉。
+     */
+    val stageBackdrop: Color = Color(0xFF000000.toInt() or STAGE_BACKDROP_RGB)
 }

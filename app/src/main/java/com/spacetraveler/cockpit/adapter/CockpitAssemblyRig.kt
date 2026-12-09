@@ -10,23 +10,37 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.cockpit.CockpitAttitudeDisplay
+import com.spacetraveler.cockpit.CockpitControlDeck
+import com.spacetraveler.cockpit.CockpitControlLayout
 import com.spacetraveler.cockpit.CockpitGearDisplay
-import com.spacetraveler.cockpit.CockpitGrabCatalog
+import com.spacetraveler.cockpit.CockpitGrabEnvelope
+import com.spacetraveler.cockpit.LeverShellMotion
 import com.spacetraveler.cockpit.CockpitLayout
 import com.spacetraveler.cockpit.CockpitStickMotion
 import com.spacetraveler.cockpit.CockpitThrottleMotion
 import com.spacetraveler.cockpit.CockpitShellAsset
+import com.spacetraveler.cockpit.adapter.panel.CockpitControlPanelRig
+import com.spacetraveler.cockpit.adapter.panel.CockpitControlSurface
 import com.spacetraveler.cockpit.CockpitWireAsset
 import com.spacetraveler.cockpit.ShipShell
 import com.spacetraveler.cockpit.ShipWireframe
 import com.spacetraveler.cockpit.liftedBy
 import com.spacetraveler.debug.probe.cockpit.CockpitTrayProbe
+import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.landing.LandingDiskGeometry
+import com.spacetraveler.interaction.GrabCatalog
+import com.spacetraveler.interaction.GrabPart
+import com.spacetraveler.interaction.GrabShell
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.navigation.adapter.toSdkQuat
 import com.spacetraveler.math.DoubleVec3
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
 /**
@@ -36,7 +50,7 @@ import kotlin.math.sin
  *
  * | 件 | 节点 | 写什么 | 依据 |
  * | --- | --- | --- | --- |
- * | 速度推杆 | `ThrottleSlide` | **只写位置** `(0, 0, z)`，`z = +0.035 − 0.070 × 杆位` | `design/flight-controls-model-motion.md` §3 |
+ * | 速度推杆 | `ThrottleSlide` | **只写位置** `(0, 0, z)`，`z = +0.070 − 0.140 × 杆位` | `design/flight-controls-model-motion.md` §3 |
  * | 飞行摇杆 | `StickPivot` | **只写旋转** `qX(pitch) · qZ(−yaw)`，每轴 ±18° | 同上 §4 |
  * | 仪表台托盘 | 子实体 | 地形六边形 / 小飞船姿态 + 起落架折角 | `CockpitConsoleTrays` |
  *
@@ -56,6 +70,24 @@ class CockpitAssemblyRig private constructor(
     private val pivot: TransformComponent?,
     private val trays: CockpitConsoleTrays?,
     private val consoleScreen: CockpitConsoleScreenRig?,
+    /**
+     * 推杆**模型实体**（底座模型的根；`ThrottleSlide` 在它下面）。
+     *
+     * 震动只挪它、不挪 `throttleRoot`：抓握壳 / 自锁定摆位 / 存档坐标都读根实体，
+     * 根不动时"震 1.8 mm"不会被写进玩家布置好的位置（见 [applyThrottleShake]）。
+     */
+    private val throttleModel: Entity?,
+    /** 两块按钮面板（`null` = 没建出来；按钮不显示，飞行照常）。 */
+    private val controlPanels: CockpitControlPanelRig?,
+    /**
+     * 装配时的**地板基准**（米，Stage 坐标）= 三件套根原始的 `y`。
+     *
+     * 三件的布局 `y` 全是 0（[CockpitLayout] 的约定："`y = 0` = 地板"），所以它同时是
+     * "这一套的底面高度"。搬动时用它当**下限**：允许整体往上放到空中，
+     * 不允许沉到地板以下（沉下去就再也抓不到底座，玩家会以为放置失败）。
+     * 见 BUG-0308。
+     */
+    private val floorBaseY: Float = 0f,
 ) {
 
     /** 姿态显示（有状态：一阶低通 + 松手回正）。 */
@@ -63,6 +95,15 @@ class CockpitAssemblyRig private constructor(
 
     /** 起落架收放（有状态：线性推进）。 */
     private val gear = CockpitGearDisplay()
+
+    /**
+     * 座舱操作件的编排（推杆卡位 / 震动 / 速度按钮 / 摇杆模式 / 按钮反馈）。
+     *
+     * 跟装配同生共死：闸与按钮命令都带状态，跨一轮装配留着会让下一帧先跳一次杆位。
+     * 放在这里而不是组合根：`HostBudgetRules` 锁着组合根的字段数，而这几样状态
+     * 全部只服务座舱这一棵树，装配体本来就是它们的持有者。
+     */
+    private val controls = CockpitControlDeck()
 
     /** 上一帧写进去的杆位（只用于日志与 `status`，不参与计算）。 */
     private var lastLever: Float = Float.NaN
@@ -72,6 +113,27 @@ class CockpitAssemblyRig private constructor(
 
     /** 关节是否都拿到了（缺一个就是这个方案在资产侧没对齐）。 */
     val jointsAvailable: Boolean get() = slide != null && pivot != null
+
+    /**
+     * 摇杆杆身相对装配根的**枢轴倾斜**（局部 → 装配根）；没有 `pivot` 时为 `null`。
+     *
+     * 抓握壳要用它：杆身被推到 ±18° 时，握把顶端位移最多约 4 cm，
+     * 壳留在竖直位置就会"看得见的杆身抓不到、杆旁边的空气抓得到"（BUG-0332）。
+     */
+    fun stickLeverTiltLocal(): FlightQuat? =
+        pivot?.quaternion?.let { FlightQuat(it.x, it.y, it.z, it.w).normalized() }
+
+    /** 摇杆枢轴在装配根局部的支点（米，`y` = 杆身根部）；没有 `pivot` 时为 `null`。 */
+    fun stickPivotLocalM(): Vec3? =
+        pivot?.position?.let { Vec3(it.x, it.y, it.z) }
+
+    /**
+     * 推杆滑架当前在装配根局部的 Z 偏移（米，`+` 拉、`−` 推）。
+     *
+     * 与 `CockpitThrottleMotion.slideOffsetM` 同源，但这里读**关节实际写进去的值**：
+     * 抓握壳必须跟着滑架走，不能按"杆位应该是多少"再算一遍（两者会差一帧）。
+     */
+    fun throttleSlideOffsetLocalM(): Float = slide?.position?.z ?: 0f
 
     /** 左托盘地形是否可显示（有托盘时由组合根每帧喂几何）。 */
     val hasTrays: Boolean get() = trays != null
@@ -176,17 +238,28 @@ class CockpitAssemblyRig private constructor(
     fun describeConsoleScreen(): String = consoleScreen?.describe() ?: "中间屏=未建立"
 
     /**
-     * 三件**可抓握部位**的登记（抓握适配层按 id 找根实体，不自己判断"这是不是推杆"）。
+     * 三件套的**可抓握部位**登记（抓握适配层按部位 id 找根实体，不自己判断"这是不是推杆"）。
      *
-     * 抓握点在装配根坐标里的偏置是"底座 / 整体"的设计口径（`CockpitGrabCatalog` 的 `grabArea`）：
-     * 推杆抓底座、摇杆抓底座、仪表台抓整体。半径是"射线离它多近算指到了"，
-     * 推杆底座 0.10 m ≈ 底座半宽，仪表台 0.26 m ≈ 整机包络外接球。
+     * 每件登记两个部位（用户 2026-12-07 补充需求）：
+     * - **杆 / 推杆**（`*.lever`）是**即时抓握**：手贴上去握拳即抓住，只驱动关节；
+     * - **底座 / 整体**是**自锁定抓握**：握拳重合 3 s 抓住整件，平移 + 旋转，松手锁定。
+     *
+     * 抓握点在装配根坐标里的偏置按 v3 资产实测包络（`cockpit/SOURCE.md`）：
+     * 摇杆球心 `y = 0.086`、总高 0.29 ⇒ 杆的抓握点在 `y ≈ 0.19`；
+     * 推杆总高 0.20、滑架在顶部 ⇒ 推杆抓握点在 `y ≈ 0.15`；
+     * 底座抓握点贴近底面（`y ≈ 0.04`），仪表台取屏幕中段（`y ≈ 0.17`）。
+     *
+     * 抓握**区域**不在这里取半径：每个部位的形状登记在
+     * [`CockpitGrabEnvelope`]（杆 = 胶囊、底座 / 仪表台 = 长方体），此处只给
+     * "手相对哪个点移动"这个原点（即时杆的位移换算要用它）。
      */
     fun grabFixtures(): List<GrabFixture> =
         listOf(
-            GrabFixture(CockpitGrabCatalog.throttle.id, throttleRoot, Vector3(0f, 0.05f, 0f), 0.10f),
-            GrabFixture(CockpitGrabCatalog.joystick.id, stickRoot, Vector3(0f, 0.05f, 0f), 0.06f),
-            GrabFixture(CockpitGrabCatalog.console.id, consoleRoot, Vector3(0f, 0.17f, 0f), 0.26f),
+            GrabFixture(GrabCatalog.throttle, throttleRoot, Vector3(0f, 0.04f, 0f)),
+            GrabFixture(GrabCatalog.throttleLever, throttleRoot, Vector3(0f, 0.15f, 0f)),
+            GrabFixture(GrabCatalog.joystick, stickRoot, Vector3(0f, 0.05f, 0f)),
+            GrabFixture(GrabCatalog.joystickLever, stickRoot, Vector3(0f, 0.19f, 0f)),
+            GrabFixture(GrabCatalog.console, consoleRoot, Vector3(0f, 0.17f, 0f)),
         )
 
     /** 按 id 找可抓握实体（找不到返回 `null`）。 */
@@ -200,7 +273,8 @@ class CockpitAssemblyRig private constructor(
      * （资产没加载完 / 平台不认这个节点）。
      */
     fun gearCenterM(): Vector3? {
-        val positions = grabFixtures().mapNotNull { it.positionM() }
+        // 每件只取一次：同一件登记了多个部位（杆 + 底座），按部位取会重复计数
+        val positions = grabFixtures().distinctBy { it.part.ownerId }.mapNotNull { it.positionM() }
         if (positions.size != 3) return null
         var x = 0f
         var y = 0f
@@ -214,50 +288,55 @@ class CockpitAssemblyRig private constructor(
     }
 
     /**
-     * 把三件套**整体平移**到落点（`hud place cockpit_gear` 的确认路径）。
+     * 把三件套**按出厂相对布局**摆到落点（`hud place cockpit_gear` 的确认路径）。
      *
-     * ## 为什么整体平移、而不是按件摆
+     * ## 为什么重新放置要**重置相对布局**（BUG-0331）
      *
-     * 推杆 / 摇杆 / 仪表台是一套**坐姿配合**的装置：杆与屏幕的相对位置、高度差、
-     * 面板倾角都来自 `CockpitLayout` 的座舱口径。按件摆会让"手一伸就摸到推杆"变成
-     * 需要重新算，抓握点（[GrabFixture]）也会各自漂走。整体平移保留三件的相对关系，
-     * 玩家得到的是"这一套搬到另一个地方"，不是"零件散落一地"。
+     * 这个入口原来只做"整体平移"：三件之间的间距沿用**当前**位置。而自锁定抓握是
+     * 逐件搬的（用户可以把推杆单独拖到一米外、把仪表台单独抬高），于是平移只是把
+     * "已经散开的一套"搬到别处 —— 用户 2026-12-09 实测："放完三个组件继承上一轮的
+     * 相对位置，距离太远，无法顺利操作"。
      *
-     * ## 为什么只平移、不旋转（与求解器给的 yaw 不一致，是刻意的）
+     * 重新放置 = 重新摆一套设备，不是搬一堆零件：三件回到 `CockpitLayout` 的出厂间距、
+     * 出厂朝向（仪表台 −90°、推杆 / 摇杆 0°），只有"这一套在哪"由 [targetM] 决定。
+     * 换算在 [CockpitLayout.gearRootsAt]（纯函数），装配只负责写变换。
+     *
+     * ## 为什么只换位置、不额外旋转
      *
      * 三件的朝向是**资产里写死的**（仪表台屏幕面向座位、推杆轨道沿船体纵轴）。
      * 三个根各自旋转后，`ThrottleSlide` / `StickPivot` 的局部轴还会跟着转，
      * 杆位与姿态显示的坐标系就与座舱口径不一致了。落点朝向在虚影阶段已经给玩家看过，
-     * 这里只负责"搬过去"，朝向沿用原装配。
+     * 这里只负责"搬过去"，朝向回到出厂装配。
      *
-     * @param targetM 落点（Stage 米；只取 x/z，y 沿用当前高度，免得把三件按进地板）
+     * @param targetM 落点（Stage 米）。**三个轴都用**：玩家抬多高就放多高（R13 的"凌空放置"），
+     *   `y` 只夹在"不沉到地板以下"（[floorBaseY]）—— 见 BUG-0308
      * @return 一行回执（含位移与移动后的中心），失败时返回原因
      */
     fun moveGearTo(targetM: Vector3): String {
-        val fixtures = grabFixtures()
-        val center = gearCenterM()
-            ?: return "（失败：三件套根实体缺少变换，无法搬动）"
-        val dx = targetM.x - center.x
-        val dz = targetM.z - center.z
-        for (fixture in fixtures) fixture.moveBy(Vector3(dx, 0f, dz))
-        val moved = gearCenterM() ?: center
+        val before = gearCenterM() ?: return "（失败：三件套根实体缺少变换，无法搬动）"
+        val roots = CockpitLayout.gearRootsAt(Vec3(targetM.x, targetM.y, targetM.z), floorBaseY)
+        // 写回三件：位置 + 出厂朝向。朝向一并重置，否则单件拖转过的推杆会让局部轴歪掉
+        // （推杆按局部 +Z 滑动，轴一歪，"推"就变成"侧推"）。
+        placeRoot(consoleRoot, roots.consoleM, CockpitLayout.CONSOLE_YAW_RADIANS)
+        placeRoot(throttleRoot, roots.throttleM, CockpitLayout.CONTROLS_YAW_RADIANS)
+        placeRoot(stickRoot, roots.joystickM, CockpitLayout.CONTROLS_YAW_RADIANS)
+        val moved = gearCenterM() ?: before
         Log.i(
             TAG_COCKPIT_RIG,
             String.format(
                 Locale.US,
-                "COCKPIT: 三件套整体平移 Δ=(%.2f, %.2f)m → 中心=(%.2f, %.2f, %.2f)m",
-                dx,
-                dz,
+                "COCKPIT: 三件套按出厂布局重摆 → 中心=(%.2f, %.2f, %.2f)m（原中心=(%.2f, %.2f, %.2f)m，间距已重置）",
                 moved.x,
                 moved.y,
                 moved.z,
+                before.x,
+                before.y,
+                before.z,
             ),
         )
         return String.format(
             Locale.US,
-            "（三件套整体平移 Δ=(%.2f, %.2f)m → 中心=(%.2f, %.2f, %.2f)m，朝向沿用原装配）",
-            dx,
-            dz,
+            "（三件套按出厂布局重摆 → 中心=(%.2f, %.2f, %.2f)m，三件间距/朝向已重置为出厂值）",
             moved.x,
             moved.y,
             moved.z,
@@ -289,7 +368,104 @@ class CockpitAssemblyRig private constructor(
         gear.update(gearDeployed, deltaSeconds)
         lastAngles = attitude.update(pitchInput, yawInput, rollInput, deltaSeconds)
         trays?.applyShip(lastAngles, gear.current())
+        // 按钮面板：命中几何每帧用底座当前位姿重算（搬完底座仍然点得中），
+        // 贴图换绑也在这里做（主线程 O(1)）。
+        controlPanels?.updatePoses()
+        controlPanels?.pump()
     }
+
+    /**
+     * 推杆模型的**震动偏移**（底座局部，米）。
+     *
+     * 只挪模型实体（底座 + 滑架 + 握把整棵子树），**不挪** `throttleRoot`：
+     * 后者是抓握壳、自锁定摆位、跨会话存档的坐标来源，跟着震会把 1.8 mm 抖进玩家摆好的位置。
+     *
+     * @param offsetM 局部平移（米）；[Vec3.ZERO] = 回到原位
+     */
+    fun applyThrottleShake(offsetM: Vec3) {
+        val transform = throttleModel?.components[TransformComponent::class.java] ?: return
+        transform.setPosition(Vector3(offsetM.x, offsetM.y, offsetM.z))
+    }
+
+    /**
+     * 处理一次按钮点击（**唯一执行点**：平台捏合在输入线程只排队）。
+     *
+     * @param panel 按钮所在面板
+     * @param button 按钮
+     * @param tier 当前档位（速度按钮可用性 + 推杆卡位闸）
+     * @param nowSeconds 单调时钟（秒）
+     * @return 一行动作读数（日志）；置灰 / 连发抑制时 `null`
+     */
+    fun pressControl(
+        panel: CockpitControlLayout.Panel,
+        button: CockpitControlLayout.Button,
+        tier: ThrottleTier,
+        nowSeconds: Double,
+    ): String? = controls.press(panel, button, tier, nowSeconds)
+
+    /**
+     * 写悬停（射线 / 平台落点每帧一次；`null` = 离开按钮）。
+     *
+     * @param button 被指着的按钮
+     */
+    fun setControlHover(button: CockpitControlLayout.Button?) = controls.hover(button)
+
+    /**
+     * 推进一帧操控编排，并把结果写进模型（震动 + 按钮贴图）。
+     *
+     * @param tier 当前档位
+     * @param handLever 手抓推杆给出的杆位 `0..1`；`null` = 没有手抓
+     * @param handStickPitch 手推摇杆的前后输入 `-1..1`；`null` = 没有手推
+     * @param handStickYaw 手推摇杆的左右输入 `-1..1`
+     * @param externalLever `FlightControl` 里的当前杆位（平板 / 航线改过它）
+     * @param nowSeconds 单调时钟（秒）
+     * @param deltaSeconds 帧间隔（秒）
+     * @return 本帧编排结果（组合根只消费杆位 / 通道 / 松手归零）
+     */
+    fun stepControls(
+        tier: ThrottleTier,
+        handLever: Float?,
+        handStickPitch: Float?,
+        handStickYaw: Float?,
+        externalLever: Float,
+        nowSeconds: Double,
+        deltaSeconds: Float,
+    ): CockpitControlDeck.Step {
+        val step =
+            controls.step(handLever, handStickPitch, handStickYaw, tier, externalLever, nowSeconds, deltaSeconds)
+        applyThrottleShake(step.shakeM)
+        controlPanels?.updateVisual(step.visual)
+        return step
+    }
+
+    /** 两块按钮面的注册入口（组合根建件成功后注册一次）。 */
+    fun controlSurfaces(): List<CockpitControlSurface> = controlPanels?.surfaces().orEmpty()
+
+    /**
+     * 跟随 hud-4 收放按钮面：收起时撤掉碰撞体 + 可交互组件。
+     *
+     * @param interactive `true` = 可被平台眼追 / 捏合选中
+     */
+    fun setControlButtonsInteractive(interactive: Boolean) {
+        controlPanels?.setInteractive(interactive)
+    }
+
+    /** 取走一次待执行的按钮点击（渲染线程每帧调一次）。 */
+    fun takeControlTap(): Pair<CockpitControlLayout.Panel, CockpitControlLayout.Button>? =
+        controlPanels?.takeTap()
+
+    /**
+     * 一条射线指到哪枚按钮（手柄 / 注视的悬停反馈）。
+     *
+     * @param originM 射线起点（Stage 米）
+     * @param direction 射线方向（不必归一化）
+     * @return 面板 + 按钮；没指到时 `null`
+     */
+    fun controlButtonAt(
+        originM: Vec3,
+        direction: Vec3,
+    ): Pair<CockpitControlLayout.Panel, CockpitControlLayout.Button>? =
+        controlPanels?.hoverButton(originM, direction)
 
     /** 刷新左托盘地形（几何由组合根从 `LandingSite.Patch` 转成六边形）。 */
     fun showTerrain(geometry: LandingDiskGeometry.Geometry, ready: Boolean, key: String): Boolean =
@@ -311,14 +487,41 @@ class CockpitAssemblyRig private constructor(
             "滑架z=${slideZ?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}m " +
             "回读杆位=$lever " +
             "摇杆角=${stickAngle?.let { String.format(Locale.US, "%.2f", Math.toDegrees(it.toDouble())) } ?: "—"}° " +
+            // 杆身壳绕这个支点转（BUG-0332）：支点读错时壳会绕错地方，必须能直接从读数看
+            "枢轴=${stickPivotLocalM()?.let { String.format(Locale.US, "(%.3f,%.3f,%.3f)", it.x, it.y, it.z) } ?: "—"} " +
             "显示角=(pitch=${fmt(lastAngles.pitchDegrees)} yaw=${fmt(lastAngles.yawDegrees)} " +
             "roll=${fmt(lastAngles.rollDegrees)}) " +
             "起落架=${fmt(gear.current())} " +
             "托盘=${if (trays == null) "无" else "地形+${if (!trays.hasShip) "无飞船" else if (trays.isShell) "飞船壳(${trays.hullTriangleCount}+${trays.gearTriangleCount}面)" else "飞船线框(${trays.hullEdgeCount}+${trays.gearEdgeCount}边)"}"} " +
             "托盘抬升=${String.format(Locale.US, "%.1f", CockpitLayout.TRAY_DISPLAY_LIFT_M * 1000f)}mm " +
             "中心=${gearCenterM()?.let { String.format(Locale.US, "(%.2f, %.2f, %.2f)m", it.x, it.y, it.z) } ?: "—"} " +
+            describeGrabPoses() +
+            (controlPanels?.describe()?.let { " 按钮面=$it" } ?: " 按钮面=未建") +
             describeConsoleScreen()
     }
+
+    /**
+     * 抓握件的**当前根姿态**（偏航角，度）：自锁定抓握会跟手腕转，
+     * 转过之后壳必须跟着转。没有这一行读数，只能靠"探某个点抓不抓得到"反推朝向，
+     * 一次取证要十几次试探（2026-12-08 查 BUG-0316 时就这么绕了一圈）。
+     *
+     * @return 形如 `｜抓握姿态=console:0° throttle:0° `；读不到姿态的件标 `—`
+     */
+    private fun describeGrabPoses(): String =
+        "｜抓握姿态=" +
+            grabFixtures().joinToString(" ") { fixture ->
+                val quat = fixture.rootQuat()
+                val forward = quat?.rotate(Vec3(0f, 0f, 1f))
+                val yaw =
+                    forward?.let {
+                        String.format(Locale.US, "%.0f°", Math.toDegrees(atan2(it.x, it.z).toDouble()))
+                    } ?: "—"
+                val place =
+                    fixture.positionM()?.let {
+                        String.format(Locale.US, "(%.2f,%.2f,%.2f)", it.x, it.y, it.z)
+                    } ?: "—"
+                "${fixture.id}:$yaw@$place"
+            }
 
     /**
      * 是否处于放出态（hud-4 的开关；幂等写入用）。
@@ -371,6 +574,9 @@ class CockpitAssemblyRig private constructor(
     fun close() {
         runCatching { consoleScreen?.close() }
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 中间屏释放失败 -> ${it.message}") }
+        runCatching { controlPanels?.close() }
+            .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 按钮面板释放失败 -> ${it.message}") }
+        controls.reset()
         runCatching { trays?.close() }
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 托盘释放失败 -> ${it.message}") }
         for (root in listOf(consoleRoot, throttleRoot, stickRoot)) {
@@ -479,6 +685,12 @@ class CockpitAssemblyRig private constructor(
                     null
                 }
             if (CockpitTrayProbe.ATTACHED) CockpitTrayProbe.attach(consoleRoot)
+            // 两块倾斜 45° 的按钮面板（用户 2026-12-09 第 1、3 条）：底座根的子实体，
+            // 搬家 / 转向由平台父子矩阵带过去；命中几何每帧用底座当前位姿重算。
+            val controlPanels = CockpitControlPanelRig.create(content, throttleRoot, stickRoot)
+            if (controlPanels == null) {
+                Log.w(TAG_COCKPIT_RIG, "COCKPIT: 按钮面板没建出来（按钮不显示，飞行照常）")
+            }
             Log.i(
                 TAG_COCKPIT_RIG,
                 "COCKPIT: 装配完成 仪表台=${consoleModel != null} 推杆=${throttleModel != null} " +
@@ -496,6 +708,9 @@ class CockpitAssemblyRig private constructor(
                 pivot = pivot,
                 trays = trays,
                 consoleScreen = consoleScreen,
+                throttleModel = throttleModel,
+                controlPanels = controlPanels,
+                floorBaseY = floorY,
             )
         }
 
@@ -591,28 +806,75 @@ class CockpitAssemblyRig private constructor(
 private const val TAG_COCKPIT_RIG = "SpaceTraveler"
 
 /**
- * 一件可抓握**实体**的登记：抓握适配层只认 id 与抓握点，不自己判断物体是什么。
+ * 一件可抓握**实体**的登记：抓握适配层只认部位与抓握点，不自己判断物体是什么。
  *
  * 抓握点 = 根实体位置 + [anchorOffsetM]（装配根坐标，米）。用偏移而不是再建一个锚点实体：
- * 三件的抓握部位都是"底座 / 整体"，锚点跟着根走才是对的（抓起来之后锚点一起搬）。
+ * 抓握部位都是"杆 / 底座 / 整体"，锚点跟着根走才是对的（抓起来之后锚点一起搬）。
  *
- * @param id 与 [com.spacetraveler.cockpit.CockpitGrabCatalog] 的 id 一致
- * @param root 被抓握时移动的装配根
+ * **可抓握区域**不在本类里取半径：形状登记在 [`CockpitGrabEnvelope`]
+ * （杆 = 胶囊、底座 / 仪表台 = 长方体），本类只负责把根实体的位置交给它，
+ * 于是"手够不够得到"和"手相对哪个点移动"是两件事，不会互相拉偏。
+ *
+ * @param part 抓握部位（语义 / 所属整件 / 部位名，见 `interaction/GrabCatalog`）
+ * @param root 被抓握时移动的装配根（即时抓握不移动它，只读它的位姿）
  * @param anchorOffsetM 抓握点相对根位置的偏置（米）
- * @param radiusM 射线命中的球半径（米）
  */
 class GrabFixture(
-    val id: String,
+    val part: GrabPart,
     val root: Entity,
     val anchorOffsetM: Vector3,
-    val radiusM: Float,
 ) {
+
+    /** 部位 id（与 [GrabCatalog] 一致）。 */
+    val id: String get() = part.id
+
+    /** 所属整件 id（遮挡豁免 / 日志用它，不用部位 id）。 */
+    val ownerId: String get() = part.ownerId
 
     /** 根实体的变换组件（平台加载失败时可能没有）。 */
     val transform: TransformComponent? get() = root.components[TransformComponent::class.java]
 
     /** 根实体当前位置（米，Stage 坐标）。 */
     fun positionM(): Vector3? = transform?.position
+
+    /**
+     * 本帧的可抓握壳（世界坐标，Stage 米）。
+     *
+     * 每帧重取一次：三件套会被 hud-4 搬到别处（`moveGearTo`），也会被自锁定抓握
+     * **跟手腕转**（用户 2026-12-08 补充需求），缓存的壳会留在旧位置 / 旧朝向。
+     * 姿态取根实体当前四元数 —— 仪表台建立时就带 −90°，不能用单位阵代替。
+     *
+     * @param motion 杆身关节当前状态（推杆滑架偏移 / 摇杆枢轴倾斜）。杆是**会动的**，
+     *   壳不跟着走就会"杆在别处、壳在空气里"（BUG-0332）
+     * @return 1–N 个凸体；根没有变换 / 部位未登记形状时为空表
+     */
+    fun shellsM(motion: LeverShellMotion = LeverShellMotion()): List<GrabShell> {
+        val origin = positionM() ?: return emptyList()
+        return CockpitGrabEnvelope.shellsOf(
+            partId = id,
+            originM = Vec3(origin.x, origin.y, origin.z),
+            rotation = rootQuat() ?: FlightQuat.IDENTITY,
+            motion = motion,
+        )
+    }
+
+    /**
+     * 手球球心到本部位**最近的表面**的距离（米，`0` = 已经贴住或穿进去）。
+     *
+     * 多壳取最近；没有壳时返回 [Float.MAX_VALUE]（"判不出"→ 不抓）。
+     *
+     * @param handM 手球球心（Stage 米）
+     */
+    fun gapToHandM(handM: Vec3): Float =
+        shellsM().minOfOrNull { it.gapM(handM) } ?: Float.MAX_VALUE
+
+    /**
+     * 调试射线判据用的**外接球半径**（米）：部位外接盒的体对角半径。
+     *
+     * 射线判定（`aimedAtGrabPoint`）只认"射线离抓握点多近"，壳换不成球，
+     * 所以用外接半径换算。仪表台 1.09 m 宽 ⇒ 0.65 m，射线指到两端也算指到。
+     */
+    fun aimRadiusM(): Float = CockpitGrabEnvelope.envelopeHalfExtentsM(id)?.length() ?: 0f
 
     /** 抓握点当前位置（米，Stage 坐标）；根没变换时为 `null`。 */
     fun anchorM(): Vector3? =
@@ -629,5 +891,14 @@ class GrabFixture(
     /** 直接摆到某个位置（米，Stage 坐标）。 */
     fun placeAt(position: Vector3) {
         transform?.setPosition(position)
+    }
+
+    /** 根实体当前姿态（局部 → 世界）；根没变换时为 `null`。 */
+    fun rootQuat(): FlightQuat? =
+        transform?.quaternion?.let { FlightQuat(x = it.x, y = it.y, z = it.z, w = it.w) }
+
+    /** 写根实体姿态（局部 → 世界；必须是单位四元数）。 */
+    fun setQuat(rotation: FlightQuat) {
+        transform?.setQuaternion(rotation.toSdkQuat())
     }
 }

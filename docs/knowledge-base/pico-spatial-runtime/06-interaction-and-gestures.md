@@ -128,6 +128,74 @@ Unknown / DirectPinch / Poke / GazePinch / RayBasedPinch / Pointer
 应用应尽量同时支持多种输入，用 `InteractionKind` 做**过滤**（例如某操作只接受
 `DirectPinch`，或屏蔽 `Poke`），而不是假设"用户一定有手柄/一定用眼手"。
 
+### 4.6 落点量纲：`position` 是**视图局部像素**，不是米（`真机已验证`，2026-12-07）
+
+**事实**：`SpatialTapValue.position` 与 `SpatialPointerInfo.position3D` 都在
+**`ViewCoordinateSpace.Local`** 里 —— 虚拟像素、原点在视图左上角、`y` 向下。
+官方原文（`api-reference/com.pico.spatial.ui.foundation.gesture.md`）：
+*"The position in pixels where a spatial tap happens. And the position 3d value is under view
+local coordinate."*
+
+**证据**（真机 `PB3110MGLB140225B`，瞄准一块 30×8.4 cm、中心在 `(-0.02, 0.96, -0.43)` m 的按钮）：
+
+```
+SpatialTapValue.position = (1246.0, -1730.0, -396.92)          // 像素
+content.convertPosition(…, ViewCoordinateSpace.Local,
+                        content.localSpatialCoordinateSpace) = (-0.01, 0.98, -0.41)  // 米
+```
+
+换算点与按钮中心相差约 2 cm。**未换算时**同一批点击全部 `未命中`
+（`输入路由=6次 认领=0次`），但 `targetEntity` 一直非空 —— 即**平台命中是对的，是应用把像素当米了**。
+
+**档位**：像素口径 `官方文档`；换算后落点与实体摆位吻合、点击生效 `真机已验证`。
+
+**影响**：
+
+1. 任何把 `position` / `position3D` 当米用的代码都是缺陷（该面永远点不中，而日志看起来"只是偏了"）。
+2. 换算只能走 `SpatialViewContent.convertPosition(p, ViewCoordinateSpace.Local, localSpatialCoordinateSpace)`
+   —— 像素与米的比例取决于视图在空间中的实际尺寸 / 朝向，**不能自己设一个 px/m 常数**。
+3. `ViewCoordinateSpace.Local` 与 `SpatialCoordinateSpace` 在 6.2.8 位于 `com.pico.spatial.core.ecs`
+   （6.1 语料里写作 `com.pico.spatial.core.coordinate`，`javap` 实测已搬包）。
+4. 日志里的量纲后缀必须与真实单位一致：本次正是因为把像素拼成 `…m`，才把"差三个数量级"读成"位置偏了"。
+
+**未验证**：`detectSpatialPointerEvent`（悬停流）在真机本轮 **0 事件**，原因未查；
+`position` 的 `z` 分量精确语义（像素深度 vs 视图深度）未单独标定。
+
+### 4.7 捏合的**激活范围不由 collider 决定**（官方原文，2026-12-08 补）
+
+官方 `spatial-design_input-and-interaction_motion-based-interaction.md`（6.1 语料，
+本地路径 `docs/pico-cli-corpus/pico-sdk/6.1/agent-vault/spatial/documentation/`）原文：
+
+> "**Pinch** is primarily designed to provide a natural near-field selection and dragging experience.
+> Its **activation range does not necessarily strictly correspond to the size of the collider**
+> configured for the object by the developer. The system may evaluate the target object based on a
+> combination of hand posture, gesture recognition results, and the near-field interaction detection
+> range. Therefore, Pinch is better suited for scenarios where users can naturally select and
+> manipulate an object by simply bringing their hand close to it.
+>
+> For applications that require **strict physical contact detection** — for example, when an action
+> should be triggered only after a finger makes contact with a specific collider — it is recommended
+> to use **hand tracking** and configure colliders for the hand or fingertips, with **collision
+> detection and interaction logic implemented by the application**."
+
+**事实**：
+
+1. 平台 `DirectPinch` / `GazePinch` 的"够到"由**系统**按手姿态 + 手势识别 + 近场检测范围综合判定，
+   **不**读开发者给物体配的 `CollisionComponent` 尺寸。
+2. 要"手指真的碰到这个体积才算"的严格接触判据，官方指定路径是**手部追踪 + 应用自己做碰撞**。
+
+**影响（对本项目）**：
+
+- 本项目"握拳 + 模型外扩 1 cm 壳"的抓握判据**属于官方指定的第二种情形**，因此它必然是
+  **自建**的（手部关节 + 自己的壳相交），不能指望平台 pinch 帮忙判定"够到了没有"。
+- 反过来说，平台 pinch（`GazePinch` / `DirectPinch`）的语义是"选中 + 拖动"，适合 HUD 按钮、
+  面板点击；用它来做"抓握体积"会得到**不可调的**激活半径。
+- 这也解释了为什么"平台说点击命中了某实体"与"我们的手球判定没够到"可以同时成立 ——
+  两者本就不是同一套判据。
+
+**档位**：官方文档原文（非实测）。派生结论（本项目抓握必须自建）为**推断**，与既有实测
+（`PORTHOLE-GRAB` / `TABLET-GRAB` 只在自建壳相交时才命中）一致。
+
 ---
 
 ## 5. 事实：手部追踪原始数据（自研手势的唯一入口）

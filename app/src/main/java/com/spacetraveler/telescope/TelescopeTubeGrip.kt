@@ -1,7 +1,9 @@
 package com.spacetraveler.telescope
 
+import com.spacetraveler.interaction.GrabShell
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.Vec3
 import java.util.Locale
 
 /**
@@ -67,16 +69,12 @@ data class TelescopeTubeTurn(
  *
  * ## 抓取判据
  *
- * 手到**镜筒轴线**的距离（不是到筒心一点）：镜筒长 1.391 m，必须整段可抓。
- * 轴线取俯仰轴原点 `(0, 1.455, 0)` 沿当前指向，前后各 [SEGMENT_HALF_LENGTH_AT_UNIT_M]。
+ * 手到**镜筒壳**的距离：壳是沿光轴的胶囊（`telescope_tube_v5.glb`：长 1.39 m、半径取 0.13 m），
+ * 判定 = 掌心到胶囊表面 ≤ 手球 5.5 cm + 物体侧 1 cm（[TelescopeGrabShells.REACH_M]）。
+ * 用胶囊而不是"轴线距离 + 手调半径"：镜筒两端（物镜罩、目镜）也要能抓，
+ * 而且换成壳之后与舱内其它装置的判定同口径（`grab-interaction.md` §2.1）。
  */
 object TelescopeTubeGrip {
-
-    /** 抓取半径（米，`s = 1` 的资产单位）：手离筒轴这么近才允许抓。 */
-    const val GRAB_RADIUS_AT_UNIT_M: Double = 0.20
-
-    /** 抓取线段半长（米，`s = 1`）：覆盖镜筒前后各 0.60 m。 */
-    const val SEGMENT_HALF_LENGTH_AT_UNIT_M: Double = 0.60
 
     /** 俯仰轴原点（米，装配根坐标）：镜筒绕它转。 */
     val PITCH_AXIS_LOCAL_M: DoubleVec3 = DoubleVec3(0.0, 1.455, 0.0)
@@ -88,7 +86,7 @@ object TelescopeTubeGrip {
     private const val CLAMP_EPSILON_DEGREES: Double = 0.01
 
     /**
-     * 手到镜筒轴线的距离（米，Stage 坐标）。
+     * 手到镜筒壳表面的距离（米，Stage 坐标）。
      *
      * @param handPositionStage 手的位置（米，Stage）
      * @param assemblyPositionM 装配根位置（米，Stage）
@@ -103,24 +101,15 @@ object TelescopeTubeGrip {
         scale: Double,
         angles: TelescopeMountAngles,
     ): Double {
-        val safeScale = if (scale.isFinite() && scale > 0.0) scale else 1.0
-        val local = assemblyRotation.conjugate().rotate(handPositionStage - assemblyPositionM) / safeScale
-        val direction = angles.direction()
-        val offset = local - PITCH_AXIS_LOCAL_M
-        val along = DoubleVec3.dot(offset, direction)
-            .coerceIn(-SEGMENT_HALF_LENGTH_AT_UNIT_M, SEGMENT_HALF_LENGTH_AT_UNIT_M)
-        val closest = PITCH_AXIS_LOCAL_M + direction * along
-        return (local - closest).length() * safeScale
-    }
-
-    /**
-     * 抓取半径（米，Stage）：按整机缩放同比放大 / 缩小。
-     *
-     * @param scale 整机缩放因子
-     */
-    fun grabRadiusM(scale: Double): Double {
-        val safeScale = if (scale.isFinite() && scale > 0.0) scale else 1.0
-        return GRAB_RADIUS_AT_UNIT_M * safeScale
+        val shell =
+            TelescopeGrabShells.tubeShellM(
+                assemblyPositionM = assemblyPositionM,
+                assemblyRotation = assemblyRotation,
+                scale = scale,
+                angles = angles,
+            )
+        return shell.gapM(Vec3(handPositionStage.x.toFloat(), handPositionStage.y.toFloat(), handPositionStage.z.toFloat()))
+            .toDouble()
     }
 
     /**

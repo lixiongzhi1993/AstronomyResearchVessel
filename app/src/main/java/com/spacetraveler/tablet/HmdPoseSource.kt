@@ -63,6 +63,22 @@ class HmdPoseSource {
         private set
 
     /**
+     * 最近一次读到的**原始**头位（修正前，米，Stage 坐标）；一次都没读到过为 `null`。
+     *
+     * 只用于诊断（`hud status` / 日志）。为什么要留它：`lastReadUsedFallbackPosition`
+     * 只告诉你"修正了没有"，不告诉你平台到底给了什么 —— 排查"HUD 高度不跟头显"时
+     * 必须能同时看到原始值、修正值与兜底状态，否则只能猜。
+     */
+    var lastRawPositionM: Vec3? = null
+        private set
+
+    /** 从什么时候开始连续读到"平台零值"（纳秒）；0 = 当前不是零值状态。 */
+    private var fallbackSinceNanos: Long = 0L
+
+    /** 上一次重启会话的时间（纳秒）；0 = 还没重启过。冷却用。 */
+    private var lastRestartNanos: Long = 0L
+
+    /**
      * 启动追踪。
      *
      * @return 是否启动成功；失败时 [current] 恒为 `null`，调用方退回默认前方
@@ -91,12 +107,15 @@ class HmdPoseSource {
         val data = runCatching { provider.latestData }.getOrNull() ?: return null
         val pose = data.hmdPose
         val positionM = pose.position.toVec3()
+        lastRawPositionM = positionM
         val rotation = FlightQuat(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w)
         // 局部 −Z 是头显的正前方（与 Stage 约定一致）；四元数是"局部 → 世界"
         val forward = rotation.rotate(LOCAL_FORWARD).normalized()
         if (forward.lengthSquared() < MIN_FORWARD_LENGTH_SQUARED) return null
         val usable = usableHeadPose(HeadPose(positionM = positionM, forward = forward))
         lastReadUsedFallbackPosition = usable.positionM != positionM
+        // 只在**这次没走兜底**时记账：兜底值（1.6 m）不是测出来的眼高，存它等于没修
+        if (!lastReadUsedFallbackPosition) lastValidEyeHeightM = usable.positionM.y
         if (!loggedFirstPose) {
             loggedFirstPose = true
             if (usable.positionM != positionM) {
@@ -123,7 +142,70 @@ class HmdPoseSource {
             .onFailure { Log.w(TAG_HMD, "HMD: 停止失败 -> ${it.message}") }
     }
 
+    /**
+     * 追踪会话"活着但一直在给零值"时自我修复：停掉再起一次。
+     *
+     * ## 为什么需要（2026-12-08 真机日志）
+     *
+     * 同一进程里 Stage 重建之后，新起的 provider `start()` 报 `SUCCESS`，但第一次读到的
+     * 就是 `(0,0,0)`（`full-0420.log` 04:23:01），**而且之后一直是零值**。
+     * 后果不是"少一帧数据"：`usableHeadPose` 把它修正成 1.6 m 兜底，HUD 从此被钉在
+     * 1.6 m、不再跟头显 —— 用户看到的就是「HUD 在很高的位置，像被钉在空中」。
+     *
+     * 先停再起能把会话重新握在手里（平台侧对同进程重复 `start()` 不保证幂等，
+     * 而 `stop()` 会显式释放）。这一招只解决"会话被占住"，不解决"平台就是不给"，
+     * 所以失败时仍然只有日志，不做任何位置伪造。
+     *
+     * @param nowNanos 当前时间（纳秒）；默认取 [System.nanoTime]
+     * @return `true` = 本次真的重启了会话（调用方可以打一条日志）
+     */
+    fun healIfStuck(nowNanos: Long = System.nanoTime()): Boolean {
+        if (!started) return false
+        if (!lastReadUsedFallbackPosition) {
+            fallbackSinceNanos = 0L
+            return false
+        }
+        if (fallbackSinceNanos == 0L) {
+            fallbackSinceNanos = nowNanos
+            return false
+        }
+        if (nowNanos - fallbackSinceNanos < STALL_BEFORE_RESTART_NANOS) return false
+        // 冷却：重启本身要几十毫秒，连续重启只会让会话一直起不来
+        if (lastRestartNanos != 0L && nowNanos - lastRestartNanos < RESTART_COOLDOWN_NANOS) return false
+        fallbackSinceNanos = 0L
+        lastRestartNanos = nowNanos
+        Log.w(
+            TAG_HMD,
+            "HMD: 连续 %.1f s 只拿到平台零值（原始=%s）→ 重启追踪会话"
+                .format(
+                    STALL_BEFORE_RESTART_NANOS / 1_000_000_000.0,
+                    lastRawPositionM?.describe() ?: "未取样",
+                ),
+        )
+        stop()
+        start()
+        return true
+    }
+
     companion object {
+
+        /** 连续读到零值多久才重启会话（纳秒）：2 s。 */
+        private const val STALL_BEFORE_RESTART_NANOS: Long = 2_000_000_000L
+
+        /** 两次重启之间的最短间隔（纳秒）：5 s（重启本身要几十毫秒，连着重启反而起不来）。 */
+        private const val RESTART_COOLDOWN_NANOS: Long = 5_000_000_000L
+
+        /**
+         * **进程内**最后一次有效眼高（米，Stage 坐标的 Y）。
+         *
+         * 为什么要跨 Stage 保留：Stage 重建会新建一个 host，`eyePositionM` 的初值是 1.6 m
+         * 兜底；如果新会话的头几秒又只拿到零值，HUD 就被钉在 1.6 m —— 而玩家实际眼高
+         * 可能是 0.97 m（2026-12-08 真机日志），于是「HUD 忽地升到高处」。
+         * 用上一轮实测眼高当初值，最坏情况只是"停在原地"，不会"跳到站姿眼高"。
+         */
+        @Volatile
+        var lastValidEyeHeightM: Float = DEFAULT_EYE_HEIGHT_M
+            private set
 
         /**
          * 没有（或没有可信）头姿时的兜底"头部"：站立眼高 1.6 m、Stage 原点、看向正前方 −Z。

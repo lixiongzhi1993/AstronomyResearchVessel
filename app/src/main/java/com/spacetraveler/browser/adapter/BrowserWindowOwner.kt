@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.spacetraveler.browser.BrowserMode
 import com.spacetraveler.browser.BrowserSessionState
 import com.spacetraveler.browser.BrowserVideoReport
 
@@ -57,6 +58,40 @@ object BrowserWindowOwner {
     /** 当前引擎；`null` = 还没建或已被空闲回收。只在主线程读写。 */
     private var engine: GeckoBrowserEngine? = null
 
+    /**
+     * 浏览器窗口现在**挂在场景里**（组合树里有一份）。
+     *
+     * 与 [engine] 分开：从沉浸播放返回时窗口要重新组合，而引擎一直在。
+     * `@Volatile` 因为帧循环（Stage 线程）会读、窗口组合（主线程）会写。
+     */
+    @Volatile
+    private var windowAttached: Boolean = false
+
+    /**
+     * 浏览器是不是**正在占着玩家的视野**（供自适应调度判「窗外还需不需要全精度」）。
+     *
+     * ## 四种形态为什么不是同一个答案
+     *
+     * | 形态 | 占视野 | 为什么 |
+     * | --- | --- | --- |
+     * | [BrowserMode.PLAYER] | 是 | 沉浸播放时 Stage 都关了，但它正盖满整个视野 |
+     * | [BrowserMode.WEB] / [BrowserMode.HUB] | **挂着才算** | 窗口关掉后会话还在（60 s 保留期），不判"挂着"就会一直误降 |
+     * | [BrowserMode.HOME] | 否 | 首页是"准备做事"的状态，玩家多半马上要关掉或点开一页 |
+     *
+     * 这条判据只到"有没有盖住视野"这一级，判不出"盖住了多少"：
+     * `WindowContainerParamsUpdater` 只有 4 个 setter，拿不到窗口位姿。
+     * 真正的兜底在帧循环那边 —— 玩家一转头看舷窗，`gazeWindowCount > 0` 立刻解除降档。
+     */
+    val occupiesView: Boolean
+        get() =
+            when (state.snapshot.mode) {
+                // 沉浸播放：窗口随 Stage 一起被关掉，但它就是玩家眼前的全部内容
+                BrowserMode.PLAYER -> true
+                // 网页 / 流媒体页：只有窗口真的挂在场景里才算占视野
+                BrowserMode.WEB, BrowserMode.HUB -> windowAttached
+                BrowserMode.HOME -> false
+            }
+
     /** 已排队的空闲销毁任务（重新 attach 时取消）。 */
     private var idleDispose: Runnable? = null
 
@@ -70,6 +105,8 @@ object BrowserWindowOwner {
      */
     fun attach(context: Context): GeckoBrowserEngine? {
         cancelIdleDispose()
+        // 窗口又挂上来了：自适应调度的"浏览器占视野"判据从这一刻起生效
+        windowAttached = true
         engine?.let { existing ->
             BrowserDebugHandle.attach(state, existing)
             return existing
@@ -113,6 +150,7 @@ object BrowserWindowOwner {
 
     /** 窗口组合被销毁：停掉后台活动，给引擎一个保留期，超时才真正释放。 */
     fun scheduleIdleDispose(reason: String) {
+        windowAttached = false
         engine?.setActive(false)
         cancelIdleDispose()
         val task = Runnable {

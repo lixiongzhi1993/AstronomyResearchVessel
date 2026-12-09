@@ -20,12 +20,21 @@
          还需要 Full Space，并在运行时向用户要一次授权（`avatar/adapter/HandPoseSource`）。
          拿不到就降级到手柄腕位姿；手柄也没有时手挂件不画，不影响走动。 -->
     <uses-permission android:name="com.picovr.permission.HAND_TRACKING" />
+    <!-- 眼球注视射线要高亮 / 瞄准，靠 `EyeTrackingProvider`（官方《眼动追踪》）。
+         同样是运行时权限：清单之后还要在 Activity 上申请，否则 `latestData` 恒为 null，
+         高亮就退回"头朝向"（只动眼不转头时看着像"没有眼追"）。
+         运行时申请见 `tablet/EyeRaySource`。 -->
+    <uses-permission android:name="com.picovr.permission.EYE_TRACKING" />
 
     <!-- 「流媒体播放」页要列出本机视频（`MediaStore.Video`）。
          MediaStore 只对自己写入的媒体免权限；列出别的来源（下载 / adb push / 相册）必须持有读媒体权限，
          否则查询**不报错但返回 0 行**。13 起是分类型的 READ_MEDIA_VIDEO，12 及以下只有粗粒度的那条。
          运行时请求见 `browser/adapter/MediaPermission`。 -->
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- 音乐盒的「添加音乐」要在平板里列出本机音频（`MediaStore.Audio`）。
+         与视频同一条口径：缺权限时查询安静返回 0 行。运行时请求见
+         `musicbox/adapter/MusicAudioAccess`（**不能**用系统选文件界面，见 BUG-0319）。 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

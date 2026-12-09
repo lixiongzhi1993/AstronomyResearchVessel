@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "run_id": "2026-12-08-0322-2026-12-08-r10-r13-bug-0305-0306-0307",
+  "goal": "完成 2026-12-08 交接的未完成需求（R10-R13）并修复 BUG-0305/0306/0307，自主迭代到可申请人工真机验收",
+  "created_at": "2026-12-08 03:22:47",
+  "updated_at": "2026-12-08 03:57:49",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "T1|调研 SDK 手部关节坐标空间并定位 BUG-0305 故障段|P1",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "research：SDK api-reference 确认 HandJoint.position 是 global meters；定位故障段为『掌心口径分裂』——分类器 palmOf 走 PALM→五掌骨平均，四个抓握适配器走 PALM→WRIST（advanceFurnitureGrab 甚至优先取腕），且未命中时 0 日志",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:37:23"
+    },
+    {
+      "id": "T2",
+      "title": "T2|修复抓握命中链路（坐标/掌心/容差/未命中诊断）|P1",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "新增 HandFrame.palmM/palmPositionOf（PALM→五掌骨平均，<3 掌骨为 null）+ 分类器复用；新增 interaction/GrabProbe（1s 限频、懒构造）+ 四个适配器接入未命中心跳；全量 :app:testDebugUnitTest 绿（含新 HandPalmPositionTest 5 例 / GrabProbeTest 7 例 / TabletGrabTest 新增 2 例）",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:37:24"
+    },
+    {
+      "id": "T3",
+      "title": "T3|BUG-0306 望远镜降级只停取样不改画面|P2",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "删除改变画面的降级路径：TelescopeImageRig.setFrozenCover/frozenCover/FROZEN_COVER_COLOR、TelescopePanelRig.setPreviewFrozen/previewFrozen 全部移除；TelescopeAssemblyRig 的 COVERED 分支只保留 setProximity（眼距淡出）；档位文档改为『停算不改画面』。结构性锁 = 方法已删除，编译期无法回到盖板路径。全量单测绿",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:39:05"
+    },
+    {
+      "id": "T4",
+      "title": "T4|R10 hud-4 双列改版（cellRect 单一真值）|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "HudInventoryLayout 双列 2x8=16 格 / cellRect=cellAt 单一真值 / 状态只靠颜色 / 全量 testDebugUnitTest 通过",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:45:20"
+    },
+    {
+      "id": "T5",
+      "title": "T5|BUG-0307 hud-4 落点偏低量化判据与修正|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "blocked",
+      "evidence": "已排除 H2/H3（渲染、碰撞盒、uv 反算三者同源 visiblePose；offset 只沿右方向改 u）；H1 需真机：已加 HUD 落点读数日志（uv / 格内 0=格顶 1=格底 / 自建射线同帧落点 / 指向来源）与基准测试",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:45:25"
+    },
+    {
+      "id": "T6",
+      "title": "T6|R11+R12 包围盒虚影 + 沉浸星图 cubeEdgeM + 贴墙落地|P2",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "R11 虚影统一为包围盒(ghostHalfExtentsM 12 棱)；R12 沉浸星图半长=cubeEdgeM/2 且中心与 confirm 共用 PlacementSolver.immersiveCubeCenterM（修掉 0.45m 落差）；JVM 用例 5 条通过；贴墙/落地真机未验证",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:53:39"
+    },
+    {
+      "id": "T7",
+      "title": "T7|R13 驾驶组件虚影跟随右手 0.20m|P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "R13 CockpitGearFollow：掌心+手前向*0.20m、捏合上升沿确认、越界/无手降级；7 条 JVM 用例通过；真机手感未验证",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:53:39"
+    },
+    {
+      "id": "T8",
+      "title": "T8|补建 BUG-0301..0304 记录|P2",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "新建 4 份记录并结清编号缺口：BUG-0301（= BUG-0162 第二次复现，0162 次数改 2 + 补『上次为何没拦住』）/ 0302（捏合判据：掌宽分母 + 删掉 thumbPose 前置）/ 0303（四屏接平台命中面）/ 0304（抓握点腕→掌心 + GRASP_SLACK_M）；docs/bugs/README.md 症状表 + 索引表各补 4 行、编号缺口说明改为『已结清』；四条均标注『真机复验未做』",
+      "created_at": "2026-12-08 03:22:47",
+      "updated_at": "2026-12-08 03:57:49"
+    },
+    {
+      "id": "T9",
+      "title": "T0|打通 WiFi ADB 调试链路并验证三通道取证（拔 USB 后仍可用）|P1",
+      "priority": "P1",
+      "acceptance": "8020 端点 device、serial 一致、logcat/8766/截图三通道可用",
+      "status": "done",
+      "evidence": "192.168.31.124:8020 state=device，ro.serialno=PB3110MGLB140225B 与 USB 一致；logcat 可读；HTTP 8766 返回 ok: status（帧内执行）；pico-cli --spatial 截图 2.0MB 非空；设备侧过滤日志写 /sdcard/Download/SpaceTravelerLogs/app.log。证据目录 artifacts/device-logs/20261208-0328-wifi-link/",
+      "created_at": "2026-12-08 03:30:53",
+      "updated_at": "2026-12-08 03:30:56"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "task": "T5",
+      "kind": "external",
+      "summary": "BUG-0307 眼追落点偏低：应用侧已排除碰撞盒/姿态/uv 映射（三者同源 visiblePose），剩余可能是平台眼追系统性偏低；需真机一次点击读数（HUD 落点读数日志已就位）才能定量并决定是否加校正",
+      "attempts": 2,
+      "status": "open",
+      "bypass": "",
+      "created_at": "2026-12-08 03:45:25",
+      "updated_at": "2026-12-08 03:45:25"
+    }
+  ],
+  "research": [],
+  "checkpoints": []
+}

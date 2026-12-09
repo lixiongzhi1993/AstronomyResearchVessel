@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "run_id": "2026-12-07-2042-hud-3d-ui-hud",
+  "goal": "让自绘 HUD / 3D UI 接入平台空间输入（眼追+捏合），先落标准交互规范与准入闸，再改沉浸控制条/出舱弹窗/HUD 切换按钮，模拟器初步验证后申请真机验收",
+  "created_at": "2026-12-07 20:42:37",
+  "updated_at": "2026-12-07 21:56:42",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "调研并落标准交互规范文档（平台空间输入链路 + 四件套 + 准入闸）@P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/design/interaction-standard.md 落成（平台链路 C1-C3 + 四件套 + 准入闸 R1-R5 + 现状清单 + 验收口径）",
+      "created_at": "2026-12-07 20:42:37",
+      "updated_at": "2026-12-07 21:08:37"
+    },
+    {
+      "id": "T2",
+      "title": "抽出统一空间点击 sink 与平台手势输入源（detectSpatialTapGesture / PointerEvent）@P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "interaction/{SpatialClick,SurfaceProjection,SpatialClickRouter}.kt + interaction/adapter/SpatialTapSource.kt + platform/InteractableSurface.kt；30 项单测全绿",
+      "created_at": "2026-12-07 20:42:37",
+      "updated_at": "2026-12-07 21:08:37"
+    },
+    {
+      "id": "T3",
+      "title": "沉浸浮动控制条接平台输入（碰撞体 + 可交互 + 复用 MediaBarState 命中）@P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "MediaBarEntity 挂 Collision+Interactable 并随显隐同步；MediaImmersiveBarRig 实现 SpatialSurface(consumer=press)+hoverAt+pointAtUv；MediaImmersivePage 挂 spatialHoverInput/spatialTapInput；media tap 调试指令",
+      "created_at": "2026-12-07 20:42:37",
+      "updated_at": "2026-12-07 21:08:40"
+    },
+    {
+      "id": "T4",
+      "title": "出舱弹窗与 HUD 切换按钮接平台输入@P3",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "EgressPromptRig 与 HudToggleChipRig 实现 SpatialSurface（contains/consume/hoverAt，受控 @Volatile 跨线程）+ attachInteractableSurface + 显隐联动 setSurfaceInteractive；舱内/地表两处注册进 SpatialInputHub；InteractiveSurfaceCatalog 两条改 MIGRATED、PENDING_MAX 3→1",
+      "created_at": "2026-12-07 20:42:37",
+      "updated_at": "2026-12-07 21:23:15"
+    },
+    {
+      "id": "T5",
+      "title": "准入闸：架构测试锁住可点面必须挂 Collision+Interactable@P2",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "SpatialInputRulesTest 三例通过：MIGRATED 必须挂组件+注册路由、PENDING 必须可 grep 且有上限、SYSTEM_PANEL 不许自己接",
+      "created_at": "2026-12-07 20:42:37",
+      "updated_at": "2026-12-07 21:08:37"
+    },
+    {
+      "id": "T6",
+      "title": "模拟器初步验证与索引结账@P2",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "639 套/5920 例 0 失败；模拟器：spatial tap 命中 hud.toggle.chip 且四屏真的切换；egress.prompt 站上舱盖后 uv=(0.75,0.75)→CONFIRM 并切到地表 Stage；隐藏面不抢点（未命中任何面）",
+      "created_at": "2026-12-07 20:42:37",
+      "updated_at": "2026-12-07 21:56:42"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

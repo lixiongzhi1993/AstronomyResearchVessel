@@ -28,6 +28,14 @@ import com.spacetraveler.math.Vec3
  * 圈用 `Δ` 会跟着船转（"往哪逃"就不成立了）；准星用 `R` 会让模型在房间里乱拧。
  * 旧的单一 `attitude` 让两者只能选一个，于是圈漏乘了天球旋转（BUG-0034）。
  *
+ * ## 贴地带：`R` 不是飞行姿态（2026-12-09）
+ *
+ * 贴地（T2 曲壳带 / T3 地形）时，窗外星空层被 `GroundSkyOrientation` 整体换成
+ * `R_ground`（天球 → Stage 的**当地地平线基**）。导航球上那两个"宇宙方位"层
+ * （逃逸圈 / 目标光点）必须与窗外同基，否则会被飞行姿态多转一次：
+ * 船上仰 65° 时圈心会从当地天顶甩到地平线附近，看起来就是"圈画反了、朝向地面"。
+ * 取值统一走 [navSphereSkyRotation] —— 不要在调用点自己写 `?:`。
+ *
  * @property centerM 球心（米，Stage）：= 飞船锚点模型的位置
  * @property modelAttitude 模型姿态 `Δ`（船体 → 房间）：准星与锚点模型用
  * @property skyRotation 天球旋转 `R`（天球 → 房间）：逃逸圈用（圈轴在天球坐标里）
@@ -60,7 +68,49 @@ data class NavSphereRenderState(
     val targetVisiblePreviewActive: Boolean = false,
     val targetReadout: NavTargetReadout? = null,
     val warpHint: NavWarpHint? = null,
-)
+) {
+    companion object {
+        /**
+         * 逃逸圈的**顶点轴向**：把一个 Stage（世界）方向换成导航球天球层的坐标。
+         *
+         * ## 契约（BUG-0145 第 3 次复现的结构性修法）
+         *
+         * 逃逸圈在项目里有**两根**，它们必须落在**同一个世界方向**上：
+         *
+         * | 圈 | 顶点坐标 | 谁转到 Stage |
+         * | --- | --- | --- |
+         * | 窗外那条（`PortholeSpace.showEscapeRing`） | Stage 方向 | 已经转好（BUG-0145 §4） |
+         * | 导航球那条（[escapeAxisUniverseDirection]） | 天球方向 | 实体乘 [skyRotation] |
+         *
+         * 于是导航球这条只能喂 `skyRotation⁻¹ · stageAxis`。喂 Stage 方向 = 少转一次
+         * （圈被甩到地平线一侧）；喂"飞行姿态基的天球方向" = 多转/错基一次（圈翻到脚下）。
+         * 两种错都出现过，所以这里收成一个纯函数，由 JVM 锁钉住"两根圈同向"。
+         *
+         * ## 为什么挂在伴生对象上（而不是文件级函数）
+         *
+         * 调用点（组合根）本来就要 import 本类，挂在这里可以让"圈轴只在渲染态这一个
+         * 类型下定义"这件事在调用点可见，也少一条只为它存在的顶层 import ——
+         * 组合根的结构规模是有预算闸的（`HostBudgetRules`），一个纯函数不值得占一条。
+         *
+         * ## 退化处理
+         *
+         * `stageAxis` 为零 / 非有限，或结果长度过小（四元数坏掉）时返回 [Vec3.FORWARD]：
+         * 圈画在一个确定的方向上，而不是掷一个 NaN 给 SDK。
+         *
+         * @param stageAxis 逃逸圈在世界（Stage）里的轴向，**背离天体**（不必单位化）
+         * @param skyRotation 导航球这一帧的天球旋转（天球 → Stage），取自 [navSphereSkyRotation]
+         * @return 天球坐标下的轴向（单位向量）
+         */
+        fun escapeAxisInSky(stageAxis: Vec3, skyRotation: FlightQuat): Vec3 {
+            val axis = stageAxis.normalized()
+            if (axis.lengthSquared() < 0.5f || !axis.x.isFinite() || !axis.y.isFinite() || !axis.z.isFinite()) {
+                return Vec3.FORWARD
+            }
+            val rotated = skyRotation.conjugate().rotate(axis).normalized()
+            return if (rotated.lengthSquared() > 0.5f) rotated else Vec3.FORWARD
+        }
+    }
+}
 
 /**
  * 导航球各层这一帧各自画不画（纯数据，可在 JVM 里断言）。
@@ -127,22 +177,30 @@ fun navSphereLayerVisibility(state: NavSphereRenderState?): NavSphereLayerVisibi
 }
 
 /**
- * 球面线条这一帧到底画不画：`nav lines on|off|auto` 与 `hud hide` 的唯一交汇处。
+ * 球面线条这一帧到底画不画。**输入只有一个**：显式覆盖值。
  *
- * ## 为什么抽成纯函数（BUG-0162）
+ * ## 为什么不再吃 `hudPanelHidden`（2026-12-08 结构性修复）
  *
- * 录像要验准星 / 逃逸圈，而 `hud hide` 原本把它们和 2D 面板一起收掉 ——
- * 一个总开关让"画面干净"与"验得到"互斥。拆开之后有两份输入：
- * 录制 / 取证显式的 [override]，与玩家的 `hud hide` 状态。
- * 写在这里而不是组合根里，是为了让三种组合都能在 JVM 里断言：
- * 强制开时不受 `hud hide` 影响；`null` 时才回到"跟随 HUD"的历史语义。
+ * 用户原话：「导航球的准星似乎也被算进玩家 hud 了，会被手势隐藏，玩家 hud 仅那 4 块 hud 显示屏」。
  *
- * @param hudPanelHidden 玩家的 `hud hide` 状态（`true` = 面板整块隐藏）
- * @param override `true` / `false` = 显式开关；`null` = 跟随 [hudPanelHidden]
+ * BUG-0162（2026-11-21）已把这道门抽成纯函数，但当时的修法只是**加了一个 override**，
+ * 默认值仍是 `!hudPanelHidden` —— 也就是"四屏与球面装饰层共用一道门"这件事**没拆掉**，
+ * 只是给录像脚本开了一扇后门。于是产品路径（剑指上滑隐藏四屏）必然把准星 / 逃逸圈 /
+ * 目标箭头 / 读数一起收掉：这是同一根因的第二次出现。
+ *
+ * 现在的口径：**四屏显隐只管四块面板**；球面装饰层默认常显，只有显式 `nav lines off`
+ * 才收。要"干净场景"就是两条指令（`hud hide` + `nav lines off`），而不是一个布尔带两个后果。
+ *
+ * ## 与锚点模型同一条原则
+ *
+ * 锚点模型早就与 `linesVisible` 解耦（见 [navSphereLayerVisibility] 的注释）：
+ * 它是房间里的实体，不是叠加层。准星 / 圈 / 标记 / 读数是叠加层，但它们属于**导航球**，
+ * 不属于**玩家 HUD 面板组** —— 两个东西归两个开关。
+ *
+ * @param override `true` / `false` = 显式开 / 关；`null` = 默认开
  * @return 是否画准星 / 逃逸圈 / 目标标记 / 读数
  */
-fun navSphereLinesVisible(hudPanelHidden: Boolean, override: Boolean?): Boolean =
-    override ?: !hudPanelHidden
+fun navSphereLinesVisible(override: Boolean?): Boolean = override ?: true
 
 /**
  * 线条开关的**人读文本**：`nav status` 的读数与 `nav lines …` 的确认行共用一份。
@@ -150,13 +208,40 @@ fun navSphereLinesVisible(hudPanelHidden: Boolean, override: Boolean?): Boolean 
  * 两处各写一份时出现了 `跟随HUD` / `跟随 HUD` 的差异（2026-11-21 实测），
  * 录像脚本按文本判断状态就会漏匹配，所以收成一个纯函数。
  *
- * @param override `true` / `false` = 显式开关；`null` = 跟随 `hudPanelHidden`
- * @param hudPanelHidden 玩家的 `hud hide` 状态
- * @return 形如 `开（强制）` / `关（强制）` / `跟随 HUD（开）`
+ * @param override `true` / `false` = 显式开关；`null` = 默认（常显）
+ * @return 形如 `开（强制）` / `关（强制）` / `开（默认）`
  */
-fun navLinesModeText(override: Boolean?, hudPanelHidden: Boolean): String =
+fun navLinesModeText(override: Boolean?): String =
     when (override) {
         true -> "开（强制）"
         false -> "关（强制）"
-        null -> if (navSphereLinesVisible(hudPanelHidden, null)) "跟随 HUD（开）" else "跟随 HUD（关）"
+        null -> "开（默认）"
     }
+
+/**
+ * 导航球「宇宙方位」层（逃逸圈 / 目标光点）这一帧该用哪个天球旋转。
+ *
+ * ## 为什么需要它（2026-12-09 用户报"逃逸圈画反了、朝向地面"）
+ *
+ * 导航球上只有两片刻的方向跟着**宇宙**走：逃逸圈与目标光点。它们的顶点都是
+ * **天球坐标**，画进房间时乘一个旋转 [NavSphereRenderState.skyRotation]。
+ *
+ * 飞行域里那个旋转就是飞行姿态 `R`；但**贴地带**（T2 曲壳带 / T3 地形）窗外星空层
+ * 已经被 `GroundSkyOrientation` 整体换成 `R_ground`（当地地平线基，为了让星星相对
+ * 地平线不动）。此时若还乘飞行姿态：
+ *
+ * - 船上仰时 `R` 与 `R_ground` 差出整个俯仰角，圈心从当地天顶甩到地平线甚至地面以下；
+ * - 现象就是"圈翻到脚下 / 画反了"，而 `ring status`（窗外那条圈）读数却完全正常 ——
+ *   两条圈读的是两套基，这正是 BUG-0145 的形态在这次换到了导航球上。
+ *
+ * 判据不是"哪个四元数非空"，而是**窗外星空层用的是哪一个**：贴地覆盖存在时它优先，
+ * 与 [com.spacetraveler.porthole.PortholeSpace.appliedSkyRotation] 的取值一致。
+ *
+ * @param flightRotation 飞行姿态给出的天球旋转 `R`（天球 → Stage，不含贴地覆盖）
+ * @param groundOverride 贴地覆盖 `R_ground`；`null` = 没有覆盖（飞行域）
+ * @return 与窗外星空层同一个旋转
+ */
+fun navSphereSkyRotation(
+    flightRotation: FlightQuat,
+    groundOverride: FlightQuat?,
+): FlightQuat = groundOverride ?: flightRotation

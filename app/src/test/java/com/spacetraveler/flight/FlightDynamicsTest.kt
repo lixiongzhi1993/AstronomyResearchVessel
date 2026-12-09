@@ -138,13 +138,24 @@ class FlightDynamicsTest {
 
     @Test
     fun `上平移是沿船体上方而不是世界上方`() {
-        // 先抬头 90°：船体上方会转向 −Z（世界）
-        val pitched = run(FlightState(), FlightInput(pitch = 1f), seconds = 10f)
+        // 抬头 90°：船头 (−Z) 抬到 +Y，船体上方 (+Y) 随之转到世界 +Z
+        // （右手系绕 +X 正转；`headingDirection` 的 −Z 与 `upDirection` 的 +Y 同源）。
+        // 2026-12-09 俯仰上限降到 0.233 rad/s（原 0.35 的 2/3），斜坡后约 0.18 s 到位，
+        // 90° 要 6.8 s。原来的 10 s 会转过 190°+（那时上方正好折回 −Z），
+        // 断言靠"转过头"才成立 —— 现在直接把判据落在实测的 `upDirection` 上。
+        val pitched = run(FlightState(), FlightInput(pitch = 1f), seconds = 6.8f)
+        assertTrue(
+            "抬头 90° 后上方应接近世界 +Z，实际 ${pitched.upDirection()}",
+            pitched.upDirection().z > 0.9f,
+        )
         val after = run(pitched, FlightInput(strafeUp = 1f), seconds = 6f)
         assertTrue("速度应是正的船体上分量", after.velocity.strafeUpKmPerSecond > 1f)
         val displacement = after.positionMeters - pitched.positionMeters
-        // 船体上方抬头后接近世界 −Z，所以位移的 z 分量应为负
-        assertTrue("位移应沿船体上方（抬头后接近世界 −Z），实际 $displacement", displacement.z < 0f)
+        assertTrue("位移应沿船体上方（抬头后接近世界 +Z），实际 $displacement", displacement.z > 0f)
+        assertTrue(
+            "世界竖直分量应远小于水平分量，否则就成了沿世界上方横移，实际 $displacement",
+            abs(displacement.y) < displacement.z * 0.1f,
+        )
     }
 
     @Test
@@ -334,15 +345,16 @@ class FlightDynamicsTest {
 
     @Test
     fun `满行程 2 秒的偏航转角落在设计区间内`() {
-        // BUG-0037 的判据：负责人报告"转向过快"，先量满行程 2 s 的实际转角，
-        // 只有它落在 [0.70, 0.82] rad 之外才允许动 `YAW_RATE_RAD_PER_SECOND`。
-        // 这条同时是手感回归锁：斜坡模型一变，2 s 转角就会漂出这个区间。
+        // BUG-0037 的判据：负责人报告"转向过快"，先量满行程 2 s 的实际转角。
+        // 2026-12-09 用户再次要求"转向速度上限变 2/3"（0.44 → 0.293 rad/s），
+        // 同一量程下 2 s 转角随之降到原来的约 2/3：[0.70, 0.82] → [0.545, 0.566]。
+        // 这条同时是手感回归锁：斜坡模型或三轴上限一变，2 s 转角就会漂出这个区间。
         val after = run(FlightState(), FlightInput(yaw = 1f), seconds = 2f)
         val angle = 2f * kotlin.math.acos(abs(after.shipAttitude.w).coerceIn(-1f, 1f))
         println("TURN-MEASURE 满行程 2 s 转角 = $angle rad（约 ${Math.toDegrees(angle.toDouble())}°）")
         assertTrue(
-            "满行程 2 s 转角应在 [0.70, 0.82] rad，实际 $angle rad —— 超出这个区间才说明常数该改",
-            angle in 0.70f..0.82f,
+            "满行程 2 s 转角应在 [0.545, 0.566] rad，实际 $angle rad —— 超出这个区间才说明常数该改",
+            angle in 0.545f..0.566f,
         )
     }
 

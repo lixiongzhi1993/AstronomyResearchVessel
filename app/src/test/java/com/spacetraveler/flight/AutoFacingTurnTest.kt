@@ -62,8 +62,9 @@ class AutoFacingTurnTest {
         val brakingAngle = AutoFacingTurn.brakingAngleForRate(yawCap)
         val expected = yawCap * yawCap / (2.0 * AutoFacingTurn.rampAccelerationRadPerSecondSquared)
         assertEquals(expected, brakingAngle, 1e-12)
-        // 物理量核对：偏航上限 0.44 rad/s 的刹车角约 4.2°
-        assertEquals(4.2, deg(brakingAngle), 0.1)
+        // 物理量核对：偏航上限 0.293 rad/s（2026-12-09 起为原 0.44 的 2/3）
+        // 的刹车角约 1.87°（原 4.2°）。上限降了、斜坡加速度没降，所以刹车角按 v² 缩到 4/9。
+        assertEquals(1.87, deg(brakingAngle), 0.01)
         // 俯仰上限更低 ⇒ 刹车角更小（这就是"阈值不能用固定角度"的原因）
         assertTrue(AutoFacingTurn.brakingAngleForRate(pitchCap) < brakingAngle)
     }

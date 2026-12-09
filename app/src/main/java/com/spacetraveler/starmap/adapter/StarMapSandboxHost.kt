@@ -378,6 +378,27 @@ class StarMapSandboxHost(
     fun placedAnchorStageM(): Vector3 = placedAnchor
 
     /**
+     * **拖动预览**：把沙盘实体挪到指定锚点，**不**写 [anchorOverride]、**不**搬控制台。
+     *
+     * 用户 2026-12-07 R5.6：星图白桌是 3 s 自锁定抓握的整件搬动物。60 Hz 拖动期间只许
+     * 写实体变换 —— 每帧都走 [setAnchorOverride] 会连背板 / 支臂一起搬（面板是平台 2D 视口，
+     * 每帧换位置会抖），而真正的落位只发生在松手那一帧。
+     *
+     * @param positionM 预览锚点（Stage 米）；`null` = 写回"已放置"的位置（取消预览）
+     */
+    fun previewAnchorStageM(positionM: Vector3?) {
+        rig?.moveTo(positionM ?: placedAnchor)
+    }
+
+    /**
+     * 抓握判据用的**当前桌心**（Stage 米）。
+     *
+     * 与 [placedAnchorStageM] 是同一个量；单独给一个名字是为了让抓握适配层读起来是
+     * "手要够到哪"，而不是"上次放在哪"。
+     */
+    fun grabCenterStageM(): Vector3 = placedAnchor
+
+    /**
      * 整块星图的显隐（hud-4「星图」召唤 / 收起）。
      *
      * 三部分一起处理，缺一部分就会留下"桌子没了但控制面板浮在半空"这类半截现象：

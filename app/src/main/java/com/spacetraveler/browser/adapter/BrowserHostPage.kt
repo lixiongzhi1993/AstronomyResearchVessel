@@ -20,7 +20,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.spacetraveler.browser.BrowserMode
 import com.spacetraveler.browser.BrowserSnapshot
-import com.spacetraveler.design.TabletColors
 import com.spacetraveler.media.adapter.MediaScreenPage
 
 /**
@@ -63,6 +62,11 @@ fun BrowserHostPage() {
     // 冷启 Gecko 要几秒，且重建会话会让网页从头加载（返回浏览时会丢滚动位置）。
     val engine = remember { BrowserWindowOwner.attach(context) }
 
+    // 影院模式：收起导航 + 标签行，网页占满整块窗口。
+    // 状态放在 `BrowserSessionState`（唯一写者）而不是窗口内 `remember`：
+    // 进沉浸会关 Stage、窗口组合重建，局部状态会让"回来以后导航条自己冒出来"。
+    val chromeHidden = !snapshot.chromeVisible
+
     // 只有"在看网页"时引擎才活跃：在播放器 / 首页时后台页面不该继续跑动画与音频。
     LaunchedEffect(snapshot.mode) {
         engine?.setActive(snapshot.mode == BrowserMode.WEB)
@@ -85,26 +89,35 @@ fun BrowserHostPage() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(TabletColors.appBackground)) {
-        BrowserChrome(
-            snapshot = snapshot,
-            onAddressChange = { state.setAddressText(it) },
-            onSearch = { text ->
-                val url = state.submitAddress(text)
-                if (url == null) state.setNotice("地址为空：请输入网址或搜索词")
-            },
-            onBack = { engine?.goBack() },
-            onForward = { engine?.goForward() },
-            onReload = { engine?.reload() },
-            onHome = { state.goHome() },
-            onTileClick = { tile ->
-                // 点固定位（流媒体播放）不经过引擎；其余标签只改状态，
-                // 由页面层的 `LaunchedEffect(currentUrl, loadGeneration)` 统一加载。
-                state.openTile(tile)
-            },
-            onAddTile = { state.setNotice("添加标签：在「流媒体播放」页把网络磁盘或站点加入标签（下一步实现）") },
-            onRemoveTile = { id -> state.removeTile(id) },
-        )
+    Column(modifier = Modifier.fillMaxSize().background(BrowserTheme.paper)) {
+        // 播放器形态**不画浏览器导航条**（2026-12-07）：
+        // ① 播放页自带「返回浏览」，导航条是重复入口；
+        // ② 导航条 122 dp 会从视频区里挤走高度，把面板挤到工具栏下面去
+        //    （R5「平面视频被一层遮住」的直接原因，见
+        //    `docs/handover/iterations/2026-12-07-1456-hud-hud/plan.md` §R5）；
+        // ③ 观影时屏幕上不该有地址栏。关窗 / 最小化仍走系统标题栏。
+        if (snapshot.mode != BrowserMode.PLAYER && !chromeHidden) {
+            BrowserChrome(
+                snapshot = snapshot,
+                onAddressChange = { state.setAddressText(it) },
+                onSearch = { text ->
+                    val url = state.submitAddress(text)
+                    if (url == null) state.setNotice("地址为空：请输入网址或搜索词")
+                },
+                onBack = { engine?.goBack() },
+                onForward = { engine?.goForward() },
+                onReload = { engine?.reload() },
+                onHome = { state.goHome() },
+                onTileClick = { tile ->
+                    // 点固定位（流媒体播放）不经过引擎；其余标签只改状态，
+                    // 由页面层的 `LaunchedEffect(currentUrl, loadGeneration)` 统一加载。
+                    state.openTile(tile)
+                },
+                onAddTile = { state.setNotice("添加标签：在「流媒体播放」页把网络磁盘或站点加入标签（下一步实现）") },
+                onRemoveTile = { id -> state.removeTile(id) },
+                onToggleFullscreen = { state.setChromeVisible(false) },
+            )
+        }
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             when (snapshot.mode) {
                 BrowserMode.HOME ->
@@ -136,6 +149,10 @@ fun BrowserHostPage() {
                         onBackToBrowser = { state.leavePlayer() },
                     )
                 }
+            }
+            // 影院模式：右上角留一个"导航"小块（可见入口，不靠发现隐藏区域）
+            if (chromeHidden && snapshot.mode != BrowserMode.PLAYER) {
+                BrowserChromeSummonChip(onClick = { state.setChromeVisible(true) })
             }
         }
     }

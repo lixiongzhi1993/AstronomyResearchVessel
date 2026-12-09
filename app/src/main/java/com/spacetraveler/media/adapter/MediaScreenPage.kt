@@ -5,10 +5,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -44,14 +46,18 @@ import com.spacetraveler.debug.command.DebugCommand
 import com.spacetraveler.debug.command.DebugCommandChannel
 import com.spacetraveler.debug.command.DebugCommandInbox
 import com.spacetraveler.debug.command.describe
+import com.spacetraveler.media.MediaBarSpec
+import com.spacetraveler.media.MediaBarState
 import com.spacetraveler.media.MediaDebugPort
 import com.spacetraveler.media.MediaPanelSpec
 import com.spacetraveler.media.MediaPlaybackPhase
 import com.spacetraveler.media.MediaProjection
 import com.spacetraveler.media.MediaSessionSnapshot
 import com.spacetraveler.media.MediaSource
+import com.spacetraveler.media.fitPanelInArea
 import com.spacetraveler.media.panelAspect
 import com.spacetraveler.media.windowCarrier
+import com.spacetraveler.window.probe.WindowLayerDepthProbe
 
 /**
  * **系统显示屏**的内容：上半是 3D 视频面（`SpatialView`），下方一条播放控制条。
@@ -123,9 +129,8 @@ fun MediaScreenPage(
         }
     }
 
-    // 面板物理尺寸：宽度按窗口宽，高度按**视频帧比例**（不是窗口比例，否则 SBS 片会糊成方的）。
-    val panelWidthM = converter.dpToLength(MediaPanelSpec.WINDOW_WIDTH_DP, LengthUnit.Meters)
-    val panelHeightM = panelWidthM / snapshot.projection.panelAspect(snapshot.frameAspect)
+    // 面板物理尺寸**不在这里算**：它由视频区（`BoxWithConstraints`）按实际可用尺寸现算，
+    // 见下方 `fitPanelInArea` 的注释（R5「平面视频被一层盖住」的根因）。
 
     // 首次进窗口：有外部片源就播它，否则选与投影配套的样例片源并自动播
     // （媒体 App 点开就该有画面）。
@@ -181,24 +186,38 @@ fun MediaScreenPage(
         }
     }
 
-    // 面板尺寸变化（视频帧比例到达 / 窗口被缩放）：只重建平面网格。
-    LaunchedEffect(panelWidthM, panelHeightM) {
-        screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.player)
-    }
-
     // 生命周期：隐藏 / 关闭的语义全在这里（见 KDoc 表）。
     val lifecycleOwner = LocalLifecycleOwner.current
+    // 调试通道队列必须在生命周期观察者之前声明：ON_STOP 里要交还消费者身份。
+    // 窗口被最小化后它的帧循环可能不再跑，只靠循环里的 release 会来不及 ——
+    // 那样它会**排在队列前面**、在舱内 Stage 释放时被晋升成活跃消费者，
+    // 结果沉浸页每帧 claim 只能排队，HTTP 指令永远没有执行者
+    // （2026-12-07 实测：沉浸中 `media status` 一直 pending，通道读数“活跃 排队=1 本页队列=0”）。
+    val debugInbox = remember { DebugCommandInbox() }
+    // 这次 ON_STOP 是不是"为了沉浸而自己收起窗口"：只有它才允许不暂停播放。
+    // 用独立标记而不是直接看 immersive —— 否则"最小化失败"时玩家用系统按钮收窗口
+    // 会把声音留在舱里（`ON_STOP` 里原本的硬纪律）。
+    val hiddenForImmersive = remember { mutableStateOf(false) }
     DisposableEffect(lifecycleOwner, playerRig, screenRig) {
         val observer =
             LifecycleEventObserver { _, event ->
                 Log.i(TAG, "MEDIA-SCREEN: 生命周期 $event")
                 when (event) {
                     Lifecycle.Event.ON_STOP -> {
+                        // 窗口不可见了：立刻交还调试通道的消费者身份。帧循环这时可能
+                        // 已经被平台停掉，不能指望它下一帧 release（见 debugInbox 的声明注释）。
+                        DebugCommandChannel.release(debugInbox)
                         // 隐藏：暂停但保留播放器（M5）。若正在沉浸，先把玩家送回舱内 ——
                         // 窗口一收起就没有控制条了，不能把人留在球里。
-                        playerRig.pauseForHidden()
-                        MediaStageTransition.exitIfImmersive(navigator, "hide")
-                        playerRig.state.setImmersive(false)
+                        // 例外（2026-12-07）：**沉浸中由本页自己发起的最小化**不是玩家想停，
+                        // 此时播放器要继续喂球面，Stage 也已经接管了控制条。
+                        if (playerRig.state.snapshot.immersive && hiddenForImmersive.value) {
+                            Log.i(TAG, "MEDIA-SCREEN: 沉浸中窗口收起（自己发起的最小化），不暂停、不退出")
+                        } else {
+                            playerRig.pauseForHidden()
+                            MediaStageTransition.exitIfImmersive(navigator, "hide")
+                            playerRig.state.setImmersive(false)
+                        }
                     }
                     Lifecycle.Event.ON_RESUME -> playerRig.onWindowResumed()
                     Lifecycle.Event.ON_DESTROY -> {
@@ -222,16 +241,34 @@ fun MediaScreenPage(
     }
 
     // 每帧：推进进度 + 执行调试动作 + 写回读数（`media status` 直接读它）。
-    val debugInbox = remember { DebugCommandInbox() }
+    // `debugInbox` 在生命周期观察者之前声明（ON_STOP 要交还通道身份）。
+
+    // 窗口态控制条的显隐（2026-12-07 用户选择：播放中 3 s 自动收起，点画面唤回）。
+    // 与沉浸控制条共用同一个纯状态机，只是自动收起时间短一档。
+    val windowBar = remember { MediaBarState(MediaBarSpec.WINDOW_AUTO_HIDE_SECONDS).also { it.summon() } }
     DisposableEffect(debugInbox) {
         onDispose { DebugCommandChannel.release(debugInbox) }
     }
-    LaunchedEffect(playerRig, debugInbox) {
+    LaunchedEffect(playerRig, debugInbox, windowBar) {
+        var previousNanos = 0L
         while (true) {
-            withFrameNanos { }
-            playerRig.onFrameTick()
+            withFrameNanos { frameNanos ->
+                val deltaSeconds =
+                    if (previousNanos == 0L) 0f
+                    else (frameNanos - previousNanos).toFloat() / 1_000_000_000f
+                previousNanos = frameNanos
+                playerRig.onFrameTick()
+                windowBar.tick(
+                    deltaSeconds = deltaSeconds,
+                    pointerOnBar = false,
+                    draggingTrack = false,
+                    playing = playerRig.state.snapshot.isPlaying,
+                )
+            }
             MediaDebugPort.drain().forEach { action ->
-                handleDebugAction(action, playerRig, navigator)
+                handleDebugAction(action, playerRig, navigator) { show ->
+                    if (show) windowBar.summon() else windowBar.dismiss()
+                }
             }
             // 沉浸期间舱内宿主已经销毁，调试通道会**排队等本页接手**（`DebugCommandChannel`
             // 的所有权模型）。只在沉浸时 claim：否则窗口会在启动时跟舱内宿主抢通道，
@@ -246,44 +283,100 @@ fun MediaScreenPage(
                     handleMediaDebugCommand(request.command, playerRig, navigator),
                 )
             }
-            MediaDebugPort.publishReadout(playerRig.state.readout())
+            MediaDebugPort.publishReadout(windowBar.statusLine() + " | " + playerRig.state.readout())
         }
     }
 
-    // 沉浸播放时窗口退成"控制面板"：不画预览面、底色透明，让球面上的全景从窗口后面透出来
-    // （2026-12-06：否则一块 1 m 见方的亮面板正好挡在 180° / 360° 画面的正中央）。
+    // 沉浸播放时**窗口彻底收起**（2026-12-07 用户要求）：
+    // 旧做法只是把预览面收起 + 背景转透明，系统标题栏与窗口底板仍浮在 360° 画面中央，
+    // 玩家还得扭头回去找控制条。现在进沉浸就 minimizeWindowContainer，
+    // 控制条改由 Stage 里的 `MediaImmersiveBarRig` 提供（点击召唤）。
     val immersive = snapshot.immersive
     LaunchedEffect(immersive) {
         if (immersive) {
             // 只拆预览实体，播放器归会话所有（球面还在用它），这里不能 releaseOwner。
             screenRig.release()
-            Log.i(TAG, "MEDIA-SCREEN: 沉浸中，窗口预览面已收起")
+            val hidden =
+                navigator?.minimizeWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)
+                    ?: false
+            hiddenForImmersive.value = hidden
+            Log.i(TAG, "MEDIA-SCREEN: 沉浸中，窗口预览面已收起；窗口最小化=$hidden（控制条移到沉浸 Stage）")
+        } else {
+            hiddenForImmersive.value = false
         }
     }
 
     Column(
         modifier =
             Modifier.fillMaxSize()
-                .background(if (immersive) androidx.compose.ui.graphics.Color.Transparent else TabletColors.appBackground),
+                .background(
+                    if (immersive) {
+                        androidx.compose.ui.graphics.Color.Transparent
+                    } else {
+                        MediaPanelSpec.stageBackdrop
+                    },
+                ),
     ) {
-        Box(
+        BoxWithConstraints(
             modifier =
                 Modifier.fillMaxWidth()
                     .weight(1f)
-                    // 3D 内容必须被钉到窗口**背面**：`SpatialView` 自身带"窗口深度"，
-                    // 内容原点默认落在视图容器中心（比背面靠前半个窗深）。不钉住的话
-                    // 视频面板会浮在窗口前面（官方 FAQ《视频面板浮在窗口上方》）。
-                    .alignDepth(DepthAlignment.DepthBack),
+                    .background(MediaPanelSpec.stageBackdrop),
         ) {
+            // 面板尺寸**按实际可用区域现算**（2026-12-07 R5 根因）：
+            // 早先按 `WINDOW_WIDTH_DP` 常量算成 1280×720 dp，而浏览器把本页嵌进自己的框架后
+            // 可用高度只有 598 dp ⇒ 面板上下各多出 61 dp，伸进工具栏与控制条**下面**，
+            // 被不透明 2D 层盖住 —— 用户看到的就是「平面视频有一层被遮挡」。
+            // 比例只按**画面帧比例**（否则 SBS 片会糊成方的），区域多出来的地方留黑边。
+            val panelAspect = snapshot.projection.panelAspect(snapshot.frameAspect)
+            val fit = fitPanelInArea(maxWidth.value, maxHeight.value, panelAspect)
+            // 取证一行（R5「平面视频被一层盖住」）：面板尺寸必须受"本页实际可用区"约束。
+            // 早先按 1280×720 dp 的常量建面板，而浏览器把本页嵌进框架后可用高只有 598 dp，
+            // 多出的 61 dp 伸进工具栏下方 —— 截图上看就是"视频被盖了一层"。
+            // 这一行同时说明浏览器是否真的在播放态隐藏了导航条（可用高会从 598 变回 800）。
+            LaunchedEffect(maxWidth.value, maxHeight.value, panelAspect, immersive) {
+                Log.i(
+                    TAG,
+                    "MEDIA-SCREEN: 视频区=${"%.0f".format(maxWidth.value)}x${"%.0f".format(maxHeight.value)}dp " +
+                        "面板=${"%.0f".format(fit.width)}x${"%.0f".format(fit.height)}dp " +
+                        "比例=${"%.3f".format(panelAspect)} 沉浸=$immersive",
+                )
+            }
+            val panelWidthM =
+                if (fit.width > 0.5f) converter.dpToLength(fit.width.dp, LengthUnit.Meters) else 0f
+            val panelHeightM =
+                if (fit.height > 0.5f) converter.dpToLength(fit.height.dp, LengthUnit.Meters) else 0f
+            // 尺寸变化（帧比例到达 / 窗口缩放 / 浏览器收起工具栏）：只重建平面网格。
+            LaunchedEffect(panelWidthM, panelHeightM) {
+                if (panelWidthM > 0f && panelHeightM > 0f) {
+                    screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.player)
+                }
+            }
             SpatialView(
-                // `depth(0.dp)` 把视图自身的深度让位给 `alignDepth`，两者一起才真正贴到背面。
-                Modifier.fillMaxSize().depth(0.dp),
+                // 3D 内容必须被钉到窗口**背面**：`SpatialView` 自身带"窗口深度"，
+                // 内容原点默认落在视图容器中心（比背面靠前半个窗深）。不钉住的话
+                // 视频面板会浮在窗口前面（官方 FAQ《视频面板浮在窗口上方》）。
+                // 两个 modifier **必须挂在 SpatialView 上**（与 `BrowserPageLayer` 同一写法）：
+                // 挂在父 Box 上时，`depth` 的让位语义不跟着容器走。
+                Modifier.fillMaxSize().depth(0.dp).alignDepth(DepthAlignment.DepthBack),
                 // 两个 lambda 都调 attach：`content` 每次重组都会重跑、`initial` 只跑一次，
                 // 先后顺序不保证 ⇒ attach 必须幂等（`MediaScreenRig` 里已按实体名去重）。
                 // 沉浸中**不**挂预览面：挂回去会让窗口重新变成一块挡在球面前面的亮面板。
-                { scene, _ -> if (!immersive) screenRig.attach(scene, playerRig.player) },
+                { scene, _ ->
+                    if (!immersive) {
+                        // 先把测到的尺寸灌进去，再建实体：否则第一块网格会用默认 1.6×0.9 m 建，
+                        // 紧接着又按真实尺寸重建一次（白掉两帧）。
+                        screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.player)
+                        screenRig.attach(scene, playerRig.player)
+                    }
+                },
                 {},
-                { scene, _ -> if (!immersive) screenRig.attach(scene, playerRig.player) },
+                { scene, _ ->
+                    if (!immersive) {
+                        screenRig.setPanelSize(panelWidthM, panelHeightM, playerRig.player)
+                        screenRig.attach(scene, playerRig.player)
+                    }
+                },
             )
             // 左上角状态读数：截图取证时能直接读出阶段 / 进度 / 投影，不用再翻 logcat。
             MediaStatusReadout(
@@ -312,37 +405,86 @@ fun MediaScreenPage(
             // 首帧之前与出错时，窗口中央给一行说明（否则一块黑，分不清"没画"还是"在准备"）。
             MediaCenterNotice(snapshot)
         }
-        MediaControlBar(
-            snapshot = snapshot,
-            onTogglePlay = { playerRig.togglePlayPause() },
-            onSeek = { fraction -> playerRig.seekToFraction(fraction) },
-            onVolumeDelta = { delta -> playerRig.setVolumePercent(snapshot.volumePercent + delta) },
-            onCycleProjection = { playerRig.setProjection(snapshot.projection.next()) },
-            onToggleImmersive = {
-                val handle = navigator
-                if (handle != null) {
-                    if (MediaStageTransition.immersiveOpen) {
-                        MediaStageTransition.requestExit(handle, "button") { settled ->
-                            playerRig.state.setImmersive(false)
-                            if (!settled) playerRig.state.onError("退出沉浸失败：舱内 Stage 没回来")
-                        }
-                    } else if (snapshot.projection.isPanoramic) {
-                        MediaStageTransition.requestEnter(handle, "button") { opened ->
-                            playerRig.state.setImmersive(opened)
-                            if (!opened) playerRig.state.onError("沉浸 Stage 打不开")
+        if (windowBar.visible) {
+            MediaControlBar(
+                snapshot = snapshot,
+                onTogglePlay = {
+                    windowBar.keepAlive()
+                    playerRig.togglePlayPause()
+                },
+                onSeek = { fraction ->
+                    windowBar.keepAlive()
+                    playerRig.seekToFraction(fraction)
+                },
+                onVolumeDelta = { delta ->
+                    windowBar.keepAlive()
+                    playerRig.setVolumePercent(snapshot.volumePercent + delta)
+                },
+                onCycleProjection = {
+                    windowBar.keepAlive()
+                    playerRig.setProjection(snapshot.projection.next())
+                },
+                onToggleImmersive = {
+                    windowBar.keepAlive()
+                    val handle = navigator
+                    if (handle != null) {
+                        if (MediaStageTransition.immersiveOpen) {
+                            MediaStageTransition.requestExit(handle, "button") { settled ->
+                                playerRig.state.setImmersive(false)
+                                if (!settled) playerRig.state.onError("退出沉浸失败：舱内 Stage 没回来")
+                            }
+                        } else if (snapshot.projection.isPanoramic) {
+                            MediaStageTransition.requestEnter(handle, "button") { opened ->
+                                playerRig.state.setImmersive(opened)
+                                if (!opened) playerRig.state.onError("沉浸 Stage 打不开")
+                            }
                         }
                     }
-                }
-            },
-            onHide = {
-                Log.i(TAG, "MEDIA-SCREEN: 请求隐藏（系统最小化）")
-                navigator?.minimizeWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)
-            },
-            onClose = {
-                Log.i(TAG, "MEDIA-SCREEN: 请求关闭（系统关闭）")
-                navigator?.closeWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)
-            },
-        )
+                },
+                onHide = {
+                    Log.i(TAG, "MEDIA-SCREEN: 请求隐藏（系统最小化）")
+                    navigator?.minimizeWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)
+                },
+                onClose = {
+                    Log.i(TAG, "MEDIA-SCREEN: 请求关闭（系统关闭）")
+                    navigator?.closeWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)
+                },
+            )
+        } else {
+            // 收起态留一个**可见入口**（调研：控制条不能只靠"发现隐藏区域"唤回）。
+            // 点它 = 召唤；它本身占 40 dp，不挡画面中心。
+            MediaBarSummonChip(onClick = { windowBar.summon() })
+        }
+    }
+}
+
+/**
+ * 控制条收起后右下角的"唤出"小块。
+ *
+ * 为什么不做成"点画面任意处唤出"：窗口里那块画面是 3D 实体，2D 层收不到它的点击；
+ * 要做得先加一层覆盖式手势层，这会和网页输入的命中打架。先给一个明确的可见入口，
+ * 误触成本最低（`interactive-affordance.mdc` §六：不允许只靠隐藏区域）。
+ */
+@Composable
+private fun MediaBarSummonChip(onClick: () -> Unit) {
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .height(40.dp)
+                .background(TabletColors.surface)
+                .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Box(
+            modifier =
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(TabletColors.surfaceElevated)
+                    .clickable { onClick() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Text(text = "▴ 控制条", color = TabletColors.textSecondary, fontSize = 14.sp)
+        }
     }
 }
 
@@ -445,6 +587,8 @@ private fun handleMediaDebugCommand(
         // （它们要回到网页形态才有意义，交给退出沉浸后的宿主）。
         "browser" -> BrowserDebugHandle.command("state", null)
         "pixels" -> BrowserDebugHandle.command("pixels", null)
+        // 窗口 3D 面与窗面的共面探针：沉浸期间也要能读 / 设偏置（A/B 会跨形态）。
+        "probe" -> WindowLayerDepthProbe.command(command.argument)
         // 沉浸中的「返回浏览」：先退沉浸（回复舱内 Stage），再切回浏览形态。
         "back" ->
             if (handle != null && MediaStageTransition.immersiveOpen) {
@@ -516,6 +660,7 @@ private fun handleDebugAction(
     action: MediaDebugPort.Action,
     playerRig: MediaPlayerRig,
     navigator: SpatialNavigator?,
+    onBarVisibility: (Boolean) -> Unit,
 ) {
     Log.i(TAG, "MEDIA-SCREEN: 执行调试动作 ${action.verb} ${action.argument ?: ""}")
     when (action.verb) {
@@ -524,6 +669,8 @@ private fun handleDebugAction(
         "toggle" -> playerRig.togglePlayPause()
         "seek" -> action.argument?.toFloatOrNull()?.let { playerRig.seekToFraction(it) }
         "volume" -> action.argument?.toIntOrNull()?.let { playerRig.setVolumePercent(it) }
+        // 控制条显隐：窗口态与沉浸态共用 `MediaBarState`；不带参数 = 显示。
+        "bar" -> onBarVisibility(action.argument != "off")
         "projection" -> parseProjection(action.argument)?.let { playerRig.setProjection(it) }
         "immersive" -> {
             val handle = navigator ?: return

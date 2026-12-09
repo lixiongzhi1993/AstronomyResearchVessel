@@ -33,7 +33,6 @@ import com.spacetraveler.browser.BrowserSessionState
 import com.spacetraveler.browser.BrowserSnapshot
 import com.spacetraveler.browser.BrowserTile
 import com.spacetraveler.browser.BrowserTileTarget
-import com.spacetraveler.design.TabletColors
 import com.spacetraveler.media.MediaPanelSpec
 
 /**
@@ -106,7 +105,7 @@ fun BrowserPageLayer(
     // 引擎不可用：不画黑块，给一行明确的原因（否则"窗口一片黑"无法归因）。
     if (engine == null) {
         state.onEngineProblem("网页引擎不可用（GeckoRuntime 初始化失败），请查看日志 BROWSER:")
-        Box(modifier = Modifier.fillMaxSize().background(TabletColors.appBackground))
+        Box(modifier = Modifier.fillMaxSize().background(BrowserTheme.paper))
         return
     }
     // 区域尺寸变化 → 换网格 + 换视口（纹理像素变了要重新绑 Surface）。
@@ -167,7 +166,7 @@ fun BrowserPageLayer(
     Box(
         modifier =
             Modifier.fillMaxSize()
-                .background(TabletColors.appBackground)
+                .background(BrowserTheme.paper)
                 .onSizeChanged { areaPx = it },
     ) {
         // 网页纹理：钉到窗口背面，避免浮在窗口前面被窗口边界裁掉（与视频面板同一条坑）。

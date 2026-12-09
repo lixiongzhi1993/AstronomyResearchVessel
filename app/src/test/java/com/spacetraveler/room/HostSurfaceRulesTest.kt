@@ -199,6 +199,36 @@ class HostSurfaceRulesTest {
         assertEquals(listOf(real), scan.hostWalls())
     }
 
+    // ---- 能不能装窗：`walls` 非空 ≠ 有能承载的墙（BUG-0313） -------------------
+
+    @Test
+    fun `only door and slope means no hostable wall`() {
+        // 2026-12-08 真机 05:04 的原始输入：网格只扫到一面 1.53×2.50 m 的 DOOR。
+        // 旧判据看 `walls.isNotEmpty()` ⇒ 不降级到平面检测 ⇒ 相位定死 NO_WALL
+        // ⇒ 组合根不建飞行会话 ⇒ HUD / 手部 / 平板抓握全部停摆。
+        val door = wall(semantics = "DOOR(mesh)", center = Vec3(2.8f, 1.27f, -1.64f))
+        val scan = RoomScan(source = "sense://mesh-tracking", walls = listOf(door))
+
+        assertTrue(scan.walls.isNotEmpty())
+        assertEquals(emptyList<WallPlane>(), scan.hostWalls())
+        assertTrue(!scan.hasHostableWall())
+    }
+
+    @Test
+    fun `one unlabelled wall is enough to host`() {
+        // 模拟器与真机的大部分承重面都是无标签锚点：只要有它就不该再去问平面检测
+        val scan = RoomScan(source = "sense://mesh-tracking", walls = listOf(wall(semantics = "UNKNOWN")))
+
+        assertTrue(scan.hasHostableWall())
+    }
+
+    @Test
+    fun `empty scan has nothing to host`() {
+        val scan = RoomScan(source = "none://no-wall", walls = emptyList())
+
+        assertTrue(!scan.hasHostableWall())
+    }
+
     @Test
     fun `scan does not offer a desk as its floor`() {
         // 地板 0.39 m 与桌面 0.72 m 都被标成 FLOOR：按高度取真正那块地板

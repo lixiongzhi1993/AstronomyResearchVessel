@@ -25,6 +25,14 @@ sealed interface TabletRoute {
     data object NavigationApp : TabletRoute
 
     /**
+     * 已打开**音乐盒**（天体收藏 / 唱片编辑）。
+     *
+     * 与多媒体浏览器不同：音乐盒是平板里的一页界面（不是系统窗口），
+     * 所以它有独立 route，返回直接回主屏。
+     */
+    data object MusicBoxApp : TabletRoute
+
+    /**
      * 已打开**操作说明**（从设置页进入，不是主屏图标）。
      *
      * 它单独一层而不是设置页里的滚动段：说明要"按载体找"，需要整页读；
@@ -90,6 +98,12 @@ class TabletShellState {
     fun openNavigation() {
         route = TabletRoute.NavigationApp
         lastNavigation = "打开应用 ${TabletAppId.NAVIGATION.title}"
+    }
+
+    /** 打开音乐盒（天体收藏 / 唱片编辑）。 */
+    fun openMusicBox() {
+        route = TabletRoute.MusicBoxApp
+        lastNavigation = "打开应用 ${TabletAppId.MUSICBOX.title}"
     }
 
     /**

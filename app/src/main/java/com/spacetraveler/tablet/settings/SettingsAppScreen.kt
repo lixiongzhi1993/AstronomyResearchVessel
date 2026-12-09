@@ -31,7 +31,10 @@ import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletHairline
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.design.TabletNavBar
+import com.spacetraveler.interaction.GrabMode
+import com.spacetraveler.musicbox.MusicBoxInstrument
 import com.spacetraveler.navsphere.NavSphereSpec
+import com.spacetraveler.tablet.GrabCalibrationHost
 import com.spacetraveler.platform.EmulatorRuntime
 import com.spacetraveler.settings.FoveationSettings
 import com.spacetraveler.settings.HudOrientationSettings
@@ -65,8 +68,9 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  * 4. **画质预设**：流畅 / 标准 / 精细（推导自下面两项，点一下写这两项）；
  * 5. **星空贴图**：2K / 4K / 8K；
  * 6. **显示与文字**：平板字号三档、天体视界圈是否画出来、操作引导是否慢闪；
- * 7. **语言**：中文 / English（切换后界面立刻刷新，不重启）；
- * 8. **帮助**：进入「操作说明」单独一页。
+ * 7. **天体唱片机**（仅功能开启时显示）：中心乐器钢琴 / 琵琶；
+ * 8. **语言**：中文 / English（切换后界面立刻刷新，不重启）；
+ * 9. **帮助**：进入「操作说明」单独一页。
  *
  * 「画质预设」是**推导**出来的而不是自己存一份状态：它只写「星空贴图 + 注视分区」
  * 两个真正生效的设置，所以单项微调之后预设行会自动变成「自定义」，不会出现
@@ -95,6 +99,8 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  * @param horizonRing 天体世界视界圈的显示开关（只关画线，不关限速）
  * @param operationGuide 「开启操作引导」开关（只关中央仪表台屏的慢闪，不关起降判定）
  * @param language 界面语言（中文 / English；切换立刻生效）
+ * @param musicBoxInstrument 天体唱片机的中心乐器；`null` = 功能关闭，整组不显示
+ * @param onSelectMusicBoxInstrument 切中心乐器（已召唤则立刻重建，未召唤则下次生效）
  * @param onOpenHelp 打开「操作说明」页
  * @param onBack 返回主屏
  */
@@ -110,6 +116,9 @@ fun SettingsAppScreen(
     horizonRing: WorldHorizonRingSettings,
     operationGuide: OperationGuideSettings,
     language: AppLanguageSettings,
+    grabCalibration: GrabCalibrationHost,
+    musicBoxInstrument: String?,
+    onSelectMusicBoxInstrument: (String) -> Unit,
     onOpenHelp: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -132,6 +141,31 @@ fun SettingsAppScreen(
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
         ) {
+            SettingsGroup(title = tabletString(R.string.settings_group_grab_calibration)) {
+                for (part in grabCalibration.options) {
+                    ToggleRow(
+                        title = "${part.label} · ${part.grabArea}",
+                        value =
+                            tabletString(
+                                if (part.mode == GrabMode.INSTANT) R.string.settings_grab_instant
+                                else R.string.settings_grab_self_lock,
+                            ),
+                        checked = part.id == grabCalibration.selectedId,
+                        onClick = { grabCalibration.select(part.id) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text =
+                    grabCalibration.statusLine.ifEmpty {
+                        tabletString(R.string.settings_grab_calibration_hint)
+                    },
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
             SettingsGroup(title = tabletString(R.string.settings_group_universe)) {
                 ToggleRow(
                     title = tabletString(R.string.settings_virtual_bodies),
@@ -480,6 +514,32 @@ fun SettingsAppScreen(
                 color = TabletColors.textTertiary,
             )
             Spacer(modifier = Modifier.height(8.dp))
+
+            // 功能关闭时整组不出现：一组"点了没反应"的乐器选项比没有更糟。
+            musicBoxInstrument?.let { current ->
+                SettingsGroup(title = tabletString(R.string.settings_group_musicbox)) {
+                    ToggleRow(
+                        title = tabletString(R.string.settings_musicbox_piano),
+                        value = "",
+                        checked = current == MusicBoxInstrument.PIANO,
+                        onClick = { onSelectMusicBoxInstrument(MusicBoxInstrument.PIANO) },
+                    )
+                    TabletHairline()
+                    ToggleRow(
+                        title = tabletString(R.string.settings_musicbox_pipa),
+                        value = "",
+                        checked = current == MusicBoxInstrument.PIPA,
+                        onClick = { onSelectMusicBoxInstrument(MusicBoxInstrument.PIPA) },
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = tabletString(R.string.settings_musicbox_note),
+                    fontSize = TabletMetrics.caption,
+                    color = TabletColors.textTertiary,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
 
             SettingsGroup(title = tabletString(R.string.settings_group_language)) {
                 AppLanguage.entries.forEach { option ->

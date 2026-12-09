@@ -182,16 +182,21 @@ fun hudDrivingModeOf(routeRunning: Boolean): HudDrivingMode =
  * @param title 标题
  * @param context 场景语境
  * @param deployed 已放出的物品
+ * @param footerHint 页脚提示；`null` = 平台默认的「语境：xxx · 点按召唤 / 再点收起」。
+ *   用来把"点不动的原因"讲清楚（例：望远镜装不上时说明墙太窄，见
+ *   `telescope/telescopeBlockedReason`），而不是让玩家对着一个没反应的条目发呆。
  */
 fun hudInventoryPageOf(
     title: String,
     context: HudSceneContext,
     deployed: Set<HudInventoryItem>,
+    footerHint: String? = null,
 ): HudInventoryPage =
     HudInventoryPage(
         title = title,
         contextLabel = context.label,
         entries = hudInventoryEntriesOf(context, deployed),
+        footerHint = footerHint,
     )
 
 /**

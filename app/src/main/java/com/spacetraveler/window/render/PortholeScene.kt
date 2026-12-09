@@ -4,6 +4,7 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.math.Quat
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toDoubleVec3
@@ -390,12 +391,34 @@ class PortholeScene(
      * @return `true` = 要先销毁旧实体再重建
      */
     private fun needsRebuild(record: PortholeRecord, existing: PortholeVisual): Boolean {
-        val hostChanged = hostByVisual[record.id] != record.host
+        // 换墙要重建：`PortholeVisual` 的坐标系在创建时固定，换一面朝向不同的墙只改位置不够
+        // （窗会侧着贴在墙上）。
+        //
+        // **取下（贴墙 → 悬浮）不重建**：几何坐标没变，只有窗面形态从 Portal 换成玻璃，
+        // 那一步在 `updateVisual` 里原地完成。位姿由抓握覆盖（`PortholeVisual.setGrabPose`）
+        // 或空中坐标系（`detachedFrames`）决定 —— 重建会付 0.7~3 s 的实体重建代价，
+        // 而抓握拖动必须逐帧跟手。
+        val previousPlaneId = hostByVisual[record.id]?.planeId
+        val nextPlaneId = record.host?.planeId
+        val wallChanged = nextPlaneId != null && previousPlaneId != nextPlaneId
         val needsUniverse =
             record.state == PortholeState.REAL &&
                 record.isAttachedToWall &&
                 universeWorlds[record.id] == null
-        return hostChanged || needsUniverse
+        return wallChanged || needsUniverse
+    }
+
+    /**
+     * 拖动中的位姿覆盖（用户 2026-12-07：外边框自锁定抓握取下后跟随手部移动）。
+     *
+     * 只写 `root` 变换，不动注册表、不动网格 —— 见 [PortholeVisual.setGrabPose] 的说明。
+     *
+     * @param id 舷窗 id
+     * @param positionM 窗心（Stage 米）；`null` = 清掉覆盖，回到按锚点摆放
+     * @param rotation 窗面朝向（单位四元数）；`null` = 沿用墙面朝向
+     */
+    fun setGrabPose(id: Long, positionM: Vec3?, rotation: Quat?) {
+        visuals[id]?.setGrabPose(positionM, rotation)
     }
 
     /**

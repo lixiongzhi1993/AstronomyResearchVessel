@@ -1,11 +1,14 @@
 package com.spacetraveler.telescope.adapter
 
 import android.util.Log
+import com.spacetraveler.interaction.GrabShell
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.telescope.TelescopeHand
 import com.spacetraveler.telescope.TelescopeHandPose
+import com.spacetraveler.telescope.TelescopeGrabShells
 import com.spacetraveler.telescope.TelescopeInstallation
 import com.spacetraveler.telescope.TelescopeScreenGrab
 import com.spacetraveler.telescope.TelescopeScreenGrabOffset
@@ -53,12 +56,13 @@ class TelescopeScreenRig(
     enum class State { IDLE, HOLDING }
 
     /**
-     * 抓取判据：手到屏幕中心的距离上限（米）。
+     * 抓取判据：手到**屏面 OBB** 表面的距离上限（米）。
      *
-     * 屏幕面板 0.235 × 0.200 m，半对角线 ≈ 0.155 m；取 0.16 m 覆盖"手掌贴在屏幕上"，
-     * 又不会让玩家在 20 cm 外凭空抓走屏幕。真机手感待调。
+     * 2026-12-08 起与舱内其它抓握同口径（`grab-interaction.md` §2.1）：
+     * 掌心到屏面 ≤ 手球 5.5 cm + 物体侧 1 cm（见 [TelescopeGrabShells.REACH_M]）。
+     * 旧实现是"到屏心 0.16 m"，球壳会把屏后 16 cm 的空气也算成贴住。
      */
-    private var grabRadiusM: Double = DEFAULT_GRAB_RADIUS_M
+    private var grabRadiusM: Double = TelescopeGrabShells.REACH_M.toDouble()
 
     /** 当前状态。 */
     var state: State = State.IDLE
@@ -120,8 +124,8 @@ class TelescopeScreenRig(
         if (!jointsAvailable) return false
 
         val local = toAssemblySpace(handPoseStage)
-        val distance = (local.positionM - screenCenterAssemblyM()).length()
-        if (distance > grabRadiusM) return false
+        val gapM = distanceToScreenM(handPoseStage)
+        if (gapM > TelescopeGrabShells.REACH_M) return false
 
         grabOffset =
             TelescopeScreenGrab.beginGrab(
@@ -137,9 +141,9 @@ class TelescopeScreenRig(
             TAG,
             String.format(
                 Locale.US,
-                "TELESCOPE-SCREEN: 抓住屏幕 手=%s 手到屏心=%.3fm 连杆=%s",
+                "TELESCOPE-SCREEN: 抓住屏幕 手=%s 手到屏面=%.3fm 连杆=%s",
                 handPoseStage.hand,
-                distance,
+                gapM,
                 TelescopeScreenGrab.ARM_LENGTH_M,
             ),
         )
@@ -278,18 +282,36 @@ class TelescopeScreenRig(
         wristCenterAssemblyM() + (armRotation * wristRotation).rotate(SCREEN_OFFSET_FROM_WRIST_M)
 
     /**
-     * 手到屏幕中心的距离（米，Stage 输入）。
+     * 控制屏的**屏面 OBB**（Stage 米，§2.1）。
      *
-     * 握持仲裁用它比较"屏幕 / 镜筒哪个更近"；与 [tryBegin] 内的判据同一段换算，
+     * 屏心取 [screenCenterAssemblyM]（与握持反解同一个点），屏面姿态 = `qA·qW`，
+     * 半尺寸取资产实测（0.235 × 0.200 × 0.044 m）再乘整机缩放。
+     * 用 OBB 而不是"屏心球半径 0.16 m"：球把屏后 16 cm 的空气也算贴住，
+     * 而 OBB 只在屏面前后各 2.2 cm（+ 1 cm 外扩）内成立。
+     */
+    fun screenShellStageM(): GrabShell.Box =
+        TelescopeGrabShells.screenShellM(
+            assemblyPositionM = installation.assemblyPositionM,
+            assemblyRotation = installation.assemblyRotation,
+            scale = installation.scale,
+            screenCenterLocalM = screenCenterAssemblyM(),
+            screenRotation = armRotation * wristRotation,
+        )
+
+    /**
+     * 手到屏面 OBB 表面的距离（米，Stage 输入，0 = 已贴住）。
+     *
+     * 握持仲裁用它比较"屏幕 / 镜筒哪个更近"；与 [tryBegin] 内的判据同一个壳，
      * 不会出现"仲裁说近、真抓时又说远"的分叉。
      *
      * @param handPoseStage 手部位姿（Stage）
      */
-    fun distanceToScreenM(handPoseStage: TelescopeHandPose): Double =
-        (toAssemblySpace(handPoseStage).positionM - screenCenterAssemblyM()).length()
-
-    /** 当前抓取半径（米，Stage）。 */
-    fun grabRadiusMeters(): Double = grabRadiusM
+    fun distanceToScreenM(handPoseStage: TelescopeHandPose): Double {
+        val position = handPoseStage.positionM
+        return screenShellStageM()
+            .gapM(Vec3(position.x.toFloat(), position.y.toFloat(), position.z.toFloat()))
+            .toDouble()
+    }
 
     /** 腕球心（装配根坐标，米）：`A + qA·(静止腕偏移)`。 */
     fun wristCenterAssemblyM(): DoubleVec3 =
@@ -334,7 +356,7 @@ class TelescopeScreenRig(
         )
     }
 
-    /** 调试用：改抓取半径（米）。 */
+    /** 调试用：改抓取半径（米）。默认已与舱内统一（[TelescopeGrabShells.REACH_M]）。 */
     fun setGrabRadiusM(radiusM: Double) {
         if (radiusM.isFinite() && radiusM > 0.0) grabRadiusM = radiusM
     }
@@ -343,9 +365,6 @@ class TelescopeScreenRig(
 
         /** 日志标签。 */
         private const val TAG = "ST-TELESCOPE-SCREEN"
-
-        /** 默认抓取半径（米）：面板半对角线 0.155 m + 5 mm。 */
-        const val DEFAULT_GRAB_RADIUS_M: Double = 0.16
 
         /** 手部追踪丢帧的宽限（秒）：方案 §5.9.5 定的 0.15 s。 */
         const val HAND_LOST_GRACE_SECONDS: Double = 0.15
@@ -378,6 +397,23 @@ class TelescopeScreenRig(
             val yAxis = zAxis.cross(xAxis).normalized()
             return basisToQuat(xAxis, yAxis, zAxis)
         }
+
+        /**
+         * 手部追踪的腕姿 → 手部姿态四元数（同一约定：局部 **−Z** = 前向，**+Y** = 上）。
+         *
+         * 手部追踪直接给腕关节姿态（`HandJointPose.rotation`，局部 → 世界），
+         * 与 [handRotationFrom] 重建出来的基是同一套轴；这里只做单精度 → 双精度。
+         *
+         * @param wristRotation 腕关节姿态（单位四元数，局部 → Stage）
+         * @return 手局部 → Stage 的四元数（未归一化的原值也照传，反解内部会归一化）
+         */
+        fun handRotationOf(wristRotation: FlightQuat): DoubleQuat =
+            DoubleQuat(
+                x = wristRotation.x.toDouble(),
+                y = wristRotation.y.toDouble(),
+                z = wristRotation.z.toDouble(),
+                w = wristRotation.w.toDouble(),
+            )
 
         /** 数值是否都可用（调试注入的入参校验用）。 */
         fun isUsable(value: DoubleVec3): Boolean =

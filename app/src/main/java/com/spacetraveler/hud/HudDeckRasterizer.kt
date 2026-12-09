@@ -266,7 +266,15 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
     // ---- hud-4：物品清单 ---------------------------------------------------
 
     /**
-     * hud-4：每行一件物品的按钮，已放出的行转绿并在右侧写状态。
+     * hud-4：**双列格位**，每格只写物品名，状态只用颜色表达（2026-12-08 R10）。
+     *
+     * | 状态 | 描边 / 字色 |
+     * | --- | --- |
+     * | 已放出 | 绿色（`LOCKED_COLOR_ARGB`，亮） |
+     * | 未放出 | 琥珀色（`PRIMARY_COLOR_ARGB`，暗） |
+     *
+     * 不再写「已放出 / 已收起」：那是注释不是信息，用户明确要求去掉。
+     * 格位几何只从 `HudInventoryLayout.cellRect` 取，与命中判定同一份。
      *
      * @param canvas 画布
      * @param page 页面
@@ -274,44 +282,56 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
     private fun drawInventoryPage(canvas: Canvas, page: HudInventoryPage) {
         val primary = HudPanelSpec.PRIMARY_COLOR_ARGB
         page.entries.forEachIndexed { index, entry ->
-            val rect = HudInventoryLayout.rowRect(index)
+            val rect = HudInventoryLayout.cellRect(index)
             if (rect.u1 < rect.u0) return@forEachIndexed
             val color = if (entry.deployed) HudPanelSpec.LOCKED_COLOR_ARGB else primary
-            val left = rect.u0 * TEXTURE_WIDTH_PX + HudDeckLayout.CONTENT_LEFT_PX * 0.5f
-            val right = rect.u1 * TEXTURE_WIDTH_PX - HudDeckLayout.PANEL_RIGHT_PADDING_PX * 0.5f
+            val left = rect.u0 * TEXTURE_WIDTH_PX + CELL_INSET_PX
+            val right = rect.u1 * TEXTURE_WIDTH_PX - CELL_INSET_PX
             val top = rect.v0 * TEXTURE_HEIGHT_PX + BUTTON_INSET_PX
             val bottom = rect.v1 * TEXTURE_HEIGHT_PX - BUTTON_INSET_PX
-            linePaint.strokeWidth = 2f
+            linePaint.strokeWidth = if (entry.deployed) 3f else 2f
             linePaint.color = scaled(color, if (entry.deployed) 0.95f else 0.45f)
             canvas.drawRoundRect(RectF(left, top, right, bottom), BUTTON_CORNER_PX, BUTTON_CORNER_PX, linePaint)
 
-            textPaint.textSize = ROW_TEXT_PX
+            // 字号按格宽缩：双列后单格只有原来整行的一半宽，写死 ROW_TEXT_PX 会溢出
+            val innerWidth = right - left - BUTTON_PADDING_PX * 2f
+            val fontSize = fittedCellTextPx(entry.label, innerWidth)
+            textPaint.textSize = fontSize
             textPaint.color = scaled(color, 1f)
             canvas.drawText(
-                fitText(entry.label, right - left - BUTTON_PADDING_PX * 2f, ROW_TEXT_PX),
+                fitText(entry.label, innerWidth, fontSize),
                 left + BUTTON_PADDING_PX,
-                (top + bottom) / 2f + ROW_TEXT_PX * 0.36f,
-                textPaint,
-            )
-            textPaint.textSize = NOTE_TEXT_PX
-            textPaint.color = scaled(color, HudPanelSpec.NOTE_BRIGHTNESS)
-            val stateText = if (entry.deployed) "已放出" else "已收起"
-            val stateWidth = textPaint.measureText(stateText)
-            canvas.drawText(
-                stateText,
-                right - BUTTON_PADDING_PX - stateWidth,
-                (top + bottom) / 2f + NOTE_TEXT_PX * 0.36f,
+                (top + bottom) / 2f + fontSize * 0.36f,
                 textPaint,
             )
         }
         textPaint.textSize = NOTE_TEXT_PX
         textPaint.color = scaled(primary, HudPanelSpec.NOTE_BRIGHTNESS)
+        val footerTop = HudDeckLayout.rowTopPx(HudInventoryLayout.ROWS_PER_COLUMN) + ROW_BASELINE_PX
         canvas.drawText(
-            "语境：${page.contextLabel} · 点按召唤 / 再点收起",
+            page.footerHint ?: "语境：${page.contextLabel} · 点按召唤 / 再点收起",
             HudDeckLayout.CONTENT_LEFT_PX,
-            HudDeckLayout.rowTopPx(HudInventoryLayout.MAX_ROWS) + ROW_BASELINE_PX,
+            footerTop.coerceAtMost(TEXTURE_HEIGHT_PX - NOTE_TEXT_PX),
             textPaint,
         )
+    }
+
+    /**
+     * 单格文字字号（像素）：能放下就用 [ROW_TEXT_PX]，放不下按比例缩，下限 [MIN_CELL_TEXT_PX]。
+     *
+     * 为什么要缩：双列后单格内容宽约 270 px，而「多媒体浏览器」7 字在 30 px 下约 210 px，
+     * 够用；但 8 字以上的物品名或窄格会溢出。给下限是为了"缩到看不清"之前先截断
+     * （`fitText` 会加省略号）。
+     *
+     * @param label 物品名
+     * @param availableWidthPx 可用宽度（像素，已扣内边距）
+     */
+    private fun fittedCellTextPx(label: String, availableWidthPx: Float): Float {
+        if (availableWidthPx <= 0f) return MIN_CELL_TEXT_PX
+        textPaint.textSize = ROW_TEXT_PX
+        val measured = textPaint.measureText(label)
+        if (measured <= availableWidthPx) return ROW_TEXT_PX
+        return (ROW_TEXT_PX * availableWidthPx / measured).coerceAtLeast(MIN_CELL_TEXT_PX)
     }
 
     // ---- hud-2：天文结构 ---------------------------------------------------
@@ -779,6 +799,59 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
     @Synchronized
     fun renderPointerDot(): Bitmap = PointerCursorBitmap.render()
 
+    /**
+     * 画「隐藏 HUD / 显示 HUD」切换按钮的贴图。
+     *
+     * ## 视觉规则（`docs/design/interaction-affordance.md`）
+     *
+     * - **常态**：琥珀细描边 + 文字，亮度 0.45 / 0.80；
+     * - **悬停**：描边加粗变亮（0.85 / 1.0），玩家能看出"指到它了"；
+     * - **按下**：整块淡填充 + 最亮描边，给一次明确反馈。
+     *
+     * 没有"停留进度条"：切换只由点击触发（2026-12-07 用户要求操作手势直接开关）。
+     *
+     * 背景恒黑：这块贴图与四屏一样走加法混合，黑色等价于透明（见类注释）。
+     *
+     * @param label 文案（`隐藏 HUD` / `显示 HUD`）
+     * @param hovered 射线是否落在按钮上
+     * @param pressed 是否刚被按下（一帧级）
+     * @return 512 × 144 的位图（**调用方负责 `recycle()`**）
+     */
+    @Synchronized
+    fun renderToggleChip(
+        label: String,
+        hovered: Boolean,
+        pressed: Boolean,
+    ): Bitmap {
+        val widthPx = CHIP_TEXTURE_WIDTH_PX
+        val heightPx = CHIP_TEXTURE_HEIGHT_PX
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.BLACK)
+        val base = HudPanelSpec.PRIMARY_COLOR_ARGB
+        val rect = RectF(CHIP_INSET_PX, CHIP_INSET_PX, widthPx - CHIP_INSET_PX, heightPx - CHIP_INSET_PX)
+        if (pressed) {
+            fillPaint.color = scaled(base, 0.22f)
+            canvas.drawRoundRect(rect, CHIP_CORNER_PX, CHIP_CORNER_PX, fillPaint)
+        }
+        linePaint.color = scaled(base, if (pressed) 1f else if (hovered) 0.85f else 0.45f)
+        linePaint.strokeWidth = if (hovered || pressed) 5f else 3f
+        linePaint.pathEffect = null
+        canvas.drawRoundRect(rect, CHIP_CORNER_PX, CHIP_CORNER_PX, linePaint)
+
+        textPaint.color = scaled(base, if (hovered) 1f else 0.8f)
+        textPaint.textSize = CHIP_TEXT_PX
+        val fitted = fitText(label, widthPx - 2f * CHIP_TEXT_MARGIN_PX, CHIP_TEXT_PX)
+        val textWidth = textPaint.measureText(fitted)
+        canvas.drawText(
+            fitted,
+            (widthPx - textWidth) / 2f,
+            heightPx / 2f + CHIP_BASELINE_OFFSET_PX,
+            textPaint,
+        )
+        return bitmap
+    }
+
     companion object {
 
         /** hud-3 驾驶模式所在行：8 行网格的最后一行（用户："最下面一行显示当前驾驶模式"）。 */
@@ -811,6 +884,27 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
         /** 收缩字号的下限（像素）。 */
         private const val MIN_TEXT_PX = 13f
 
+        /** 切换按钮贴图宽（像素）：512 × 144 与实体 0.30 × 0.0844 m 同比例。 */
+        private const val CHIP_TEXTURE_WIDTH_PX = 512
+
+        /** 切换按钮贴图高（像素）。 */
+        private const val CHIP_TEXTURE_HEIGHT_PX = 144
+
+        /** 切换按钮描边与贴图边缘的留白（像素）。 */
+        private const val CHIP_INSET_PX = 5f
+
+        /** 切换按钮圆角（像素）：与 HUD 物品按钮同一档（圆角 22 ≈ 0.013 m）。 */
+        private const val CHIP_CORNER_PX = 22f
+
+        /** 切换按钮文字字号（像素）：144 高的贴图里 46 px 约三分之一高。 */
+        private const val CHIP_TEXT_PX = 46f
+
+        /** 切换按钮文字左右留白（像素）：超宽时先缩字号再截断。 */
+        private const val CHIP_TEXT_MARGIN_PX = 46f
+
+        /** 文字基线相对贴图中线的下移（像素）：约字号的 1/3，视觉居中。 */
+        private const val CHIP_BASELINE_OFFSET_PX = 16f
+
         /** 航线格位图元半径（像素）。 */
         private const val ROUTE_STOP_RADIUS_PX = 8f
 
@@ -828,6 +922,12 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
 
         /** 物品按钮内文字左右留白（像素）。 */
         private const val BUTTON_PADDING_PX = 12f
+
+        /** 物品格位内容相对格边的水平缩进（像素）：双列后两格之间要有可见的缝。 */
+        private const val CELL_INSET_PX = 3f
+
+        /** 单格文字的下限字号（像素）：再小就不如截断加省略号。 */
+        private const val MIN_CELL_TEXT_PX = 13f
 
         /** 图形页名称字号（像素）。 */
         private const val NAME_TEXT_PX = 30f
@@ -856,8 +956,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
         /** 行星系天体点半径（像素）。 */
         private const val BODY_DOT_RADIUS_PX = 7f
 
-        /** 选中 / 锁定环旁名称相对环心的偏移（像素）。 */
-        private const val SELECT_LABEL_OFFSET_PX = 12f
+        /** 选中 / 锁定环旁名称相对环心的偏移（像素）。 */        private const val SELECT_LABEL_OFFSET_PX = 12f
 
         /** 名称右侧预留宽度（像素），防止贴图右边缘溢出。 */
         private const val LABEL_RESERVE_PX = 90f

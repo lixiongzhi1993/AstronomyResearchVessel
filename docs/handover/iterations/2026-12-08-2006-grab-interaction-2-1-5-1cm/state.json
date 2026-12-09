@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "run_id": "2026-12-08-2006-grab-interaction-2-1-5-1cm",
+  "goal": "模拟器开发班次：把 grab-interaction §2.1 剩余 5 类物件（平板/望远镜/舷窗/星图桌/传送门）换成模型外扩 1cm 近似壳；接手天体唱片机交互开发与模拟器验证，其余缺口保留记录",
+  "created_at": "2026-12-08 20:06:19",
+  "updated_at": "2026-12-08 20:06:19",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "调研：五类物件现有抓握判据与资产尺寸（含天体唱片机交互现状）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T2",
+      "title": "interaction/GrabShell 补齐 Cylinder 与四段框条构型",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T3",
+      "title": "平板：薄 OBB 整体外扩 1cm（正反两面+四边）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T4",
+      "title": "望远镜：镜筒胶囊 / 支架屏 OBB / 支架圆柱",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T5",
+      "title": "舷窗：玻璃薄 OBB + 4 段框条",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T6",
+      "title": "星图桌：圆柱（桌面+立柱）",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T7",
+      "title": "传送门：2 立柱 + 1 横梁",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T8",
+      "title": "天体唱片机交互开发与模拟器验证",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    },
+    {
+      "id": "T9",
+      "title": "收尾：JVM 锁、设计文档与变更报告、BUG 索引、索引 --check、账本 report/verify",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-08 20:06:19",
+      "updated_at": "2026-12-08 20:06:19"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

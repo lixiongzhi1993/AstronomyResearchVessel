@@ -1,4 +1,4 @@
-package com.spacetraveler.placement
+﻿package com.spacetraveler.placement
 
 import kotlin.math.abs
 import kotlin.math.cos
@@ -25,7 +25,7 @@ enum class CabinPlacementRule {
 /**
  * 一件舱内物体的放置规则（唯一数据源）。
  *
- * @param id 稳定标识（与 `CockpitGrabCatalog` / `HudInventoryItem` 的 id 对齐）
+ * @param id 稳定标识（与 `com.spacetraveler.interaction.GrabCatalog` / `HudInventoryItem` 的 id 对齐）
  * @param label 中文名（日志与人读）
  * @param rule 允许的承载面
  * @param hasVolume 是否有实体体积（沉浸式星图内部无体积，但仍与墙碰撞）
@@ -185,7 +185,15 @@ object CabinFootprints {
      */
     const val DEFAULT_CONTROL_X_M: Float = 0.60f
 
-    /** 三件套默认纵向位置（米）：仪表台在 −0.98，两杆在 −0.84（玩家手自然落点）。 */
+    /**
+     * 三件套默认纵向位置（米）：仪表台在 −0.98，两杆在 −0.54（玩家手自然落点）。
+     *
+     * 2026-12-09（用户第 1 条）：两杆由 −0.84 **后移 0.30 m** 到 −0.54，仪表台不动。
+     * 目的是让仪表台**单独前出**——旧值下两杆的深度区间 `[−0.974, −0.706]`
+     * 与仪表台 `[−1.282, −0.678]` 相叠（两者并排挤在同一层）；
+     * 后移后两杆变成 `[−0.674, −0.406]`，与仪表台后缘只差 4 mm，仪表台整体落在两杆之前。
+     * 想要更大间隙改这里（只影响 `CockpitLayout` 派生的出厂摆位，不用改 rig）。
+     */
     const val DEFAULT_CONSOLE_Z_M: Float = -0.98f
-    const val DEFAULT_CONTROL_Z_M: Float = -0.84f
+    const val DEFAULT_CONTROL_Z_M: Float = -0.54f
 }

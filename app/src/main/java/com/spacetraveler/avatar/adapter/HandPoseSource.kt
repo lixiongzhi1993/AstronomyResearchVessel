@@ -207,8 +207,16 @@ class HandPoseSource(private val context: Context) : HandJointSource {
         }
         val data = runCatching { handProvider.latestData }.getOrNull() ?: return emptyList()
         val frames = ArrayList<HandFrame>(2)
-        data.left?.let { frames += frameOf(HandSide.LEFT, it, data.leftPinch?.pinchValue ?: 0f) }
-        data.right?.let { frames += frameOf(HandSide.RIGHT, it, data.rightPinch?.pinchValue ?: 0f) }
+        // 追踪尚未建立时平台会给"26 关节全压在 Stage 原点"的占位帧：它会判成握拳、
+        // 抢走控制权并把判定点变成世界原点（BUG-0333）。这种帧一律当"没有这只手"。
+        data.left
+            ?.let { frameOf(HandSide.LEFT, it, data.leftPinch?.pinchValue ?: 0f) }
+            ?.takeIf { it.isTracked }
+            ?.let { frames += it }
+        data.right
+            ?.let { frameOf(HandSide.RIGHT, it, data.rightPinch?.pinchValue ?: 0f) }
+            ?.takeIf { it.isTracked }
+            ?.let { frames += it }
         return frames
     }
 

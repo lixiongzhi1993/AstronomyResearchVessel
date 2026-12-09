@@ -20,8 +20,9 @@ class TelescopeTubeGripTest {
     private val restAngles = TelescopeMountAngles(0.0, 0.0)
 
     @Test
-    fun `手贴着筒轴时距离近`() {
-        val hand = TelescopeTubeGrip.PITCH_AXIS_LOCAL_M + DoubleVec3(0.0, 0.0, -0.25) + DoubleVec3(0.0, 0.05, 0.0)
+    fun `手贴着筒身时距离近`() {
+        // 胶囊半径 0.13 m：手在筒轴侧向 0.19 m ⇒ 距筒面 0.06 m（6.5 cm 门槛内）
+        val hand = TelescopeTubeGrip.PITCH_AXIS_LOCAL_M + DoubleVec3(0.0, 0.0, -0.25) + DoubleVec3(0.0, 0.19, 0.0)
         val distance =
             TelescopeTubeGrip.distanceToTubeM(
                 handPositionStage = hand,
@@ -30,7 +31,23 @@ class TelescopeTubeGripTest {
                 scale = 1.0,
                 angles = restAngles,
             )
-        assertEquals(0.05, distance, 1e-9)
+        assertEquals(0.06, distance, 1e-6)
+        assertTrue(distance <= TelescopeGrabShells.REACH_M)
+    }
+
+    @Test
+    fun `手已伸进筒壳里距离为零`() {
+        // 视觉上"手掌贴着筒身"时掌心其实在筒面内：0 而不是负数
+        val inside = TelescopeTubeGrip.PITCH_AXIS_LOCAL_M + DoubleVec3(0.0, 0.05, -0.25)
+        val distance =
+            TelescopeTubeGrip.distanceToTubeM(
+                handPositionStage = inside,
+                assemblyPositionM = assemblyPosition,
+                assemblyRotation = assemblyRotation,
+                scale = 1.0,
+                angles = restAngles,
+            )
+        assertEquals(0.0, distance, 1e-6)
     }
 
     @Test
@@ -44,15 +61,45 @@ class TelescopeTubeGripTest {
                 scale = 1.0,
                 angles = restAngles,
             )
-        assertTrue(distance > TelescopeTubeGrip.grabRadiusM(1.0))
+        assertTrue("0.5 m 侧向：距筒面 0.37 m，远超 6.5 cm", distance > TelescopeGrabShells.REACH_M)
     }
 
     @Test
-    fun `抓取半径随整机缩放`() {
-        assertEquals(TelescopeTubeGrip.GRAB_RADIUS_AT_UNIT_M, TelescopeTubeGrip.grabRadiusM(1.0), 1e-12)
-        assertEquals(TelescopeTubeGrip.GRAB_RADIUS_AT_UNIT_M * 2.0, TelescopeTubeGrip.grabRadiusM(2.0), 1e-12)
+    fun `镜筒端的物镜罩也能抓到`() {
+        // 胶囊两端是半球（半径 0.13）：沿轴走到筒端 0.70 之外 0.13 + 0.05 处才算差 5 cm
+        val tip = TelescopeTubeGrip.PITCH_AXIS_LOCAL_M + DoubleVec3(0.0, 0.0, -0.70 - 0.13 - 0.05)
+        val distance =
+            TelescopeTubeGrip.distanceToTubeM(
+                handPositionStage = tip,
+                assemblyPositionM = assemblyPosition,
+                assemblyRotation = assemblyRotation,
+                scale = 1.0,
+                angles = restAngles,
+            )
+        assertEquals(0.05, distance, 1e-6)
+        assertTrue(TelescopeGrabShells.REACH_M >= distance)
+    }
+
+    @Test
+    fun `筒壳半径随整机缩放`() {
+        val angles = TelescopeMountAngles(0.0, 0.0)
+        val shell =
+            TelescopeGrabShells.tubeShellM(
+                assemblyPositionM = assemblyPosition,
+                assemblyRotation = assemblyRotation,
+                scale = 2.0,
+                angles = angles,
+            )
+        assertEquals(TelescopeGrabShells.TUBE_RADIUS_AT_UNIT_M * 2.0f, shell.radiusM, 1e-6f)
         // 非法缩放按 1× 处理
-        assertEquals(TelescopeTubeGrip.GRAB_RADIUS_AT_UNIT_M, TelescopeTubeGrip.grabRadiusM(0.0), 1e-12)
+        val fallback =
+            TelescopeGrabShells.tubeShellM(
+                assemblyPositionM = assemblyPosition,
+                assemblyRotation = assemblyRotation,
+                scale = 0.0,
+                angles = angles,
+            )
+        assertEquals(TelescopeGrabShells.TUBE_RADIUS_AT_UNIT_M, fallback.radiusM, 1e-6f)
     }
 
     @Test

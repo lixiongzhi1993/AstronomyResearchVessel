@@ -127,11 +127,11 @@ def hide_occluders(repository_root: pathlib.Path, keep_nav: bool) -> bool:
     run_debug_command(repository_root, "panel hide")
     run_debug_command(repository_root, "tablet hide")
     run_debug_command(repository_root, "hud hide")
-    if keep_nav:
-        # `hud hide` 会连带收掉球面线条；录像要验准星 / 逃逸圈，所以显式覆盖回来（BUG-0162）
-        run_debug_command(repository_root, "nav lines on")
-        if anchor_hidden_before:
-            run_debug_command(repository_root, "nav anchor show")
+    # 2026-12-08 起 `hud hide` **只收四块面板**，不再连带球面线条（BUG-0301）。
+    # 需要准星 / 逃逸圈时仍然显式开一次；要"干净场景"则显式关一次 —— 一个开关一个后果。
+    run_debug_command(repository_root, "nav lines on" if keep_nav else "nav lines off")
+    if keep_nav and anchor_hidden_before:
+        run_debug_command(repository_root, "nav anchor show")
     for layer in STARMAP_LAYERS:
         run_debug_command(repository_root, f"starmap layer {layer} off")
     # 指令在下一帧执行，给平台一点时间完成收起（与 shot.py 同一取值）
@@ -146,11 +146,10 @@ def restore_occluders(repository_root: pathlib.Path, keep_nav: bool, anchor_hidd
     # HUD 恢复成**展开态**：调试前若是收起态（只有图标），这里会把它展开。
     # 这是有意的取舍 —— 宁可多显示一块，也不要在录像里留一个"看不见读数"的坑。
     run_debug_command(repository_root, "hud show")
-    if keep_nav:
-        # 回到"跟随 HUD"：不覆盖用户自己的选择，也不留下录制专用的强制值
-        run_debug_command(repository_root, "nav lines auto")
-        if anchor_hidden_before:
-            run_debug_command(repository_root, "nav anchor hide")
+    # 线条开关无论在哪个分支改过都要还原（`nav lines auto` = 默认常显，不覆盖用户选择）
+    run_debug_command(repository_root, "nav lines auto")
+    if keep_nav and anchor_hidden_before:
+        run_debug_command(repository_root, "nav anchor hide")
     for layer in STARMAP_LAYERS:
         run_debug_command(repository_root, f"starmap layer {layer} on")
 

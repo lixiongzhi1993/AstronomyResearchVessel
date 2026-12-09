@@ -129,7 +129,7 @@ fun hudSurfaceBodyTypeLabel(context: HudSurfaceContext): String =
  * - hud-1：位置链 / 经纬度 / 目标（地表没有瞄准目标 ⇒ 四级 `-`）/ 航线（地表没有航线 ⇒ 空）
  * - hud-2：**已登陆天体页**（用户需求第 5 条的最后一段）
  * - hud-3：载具名 + 速度；距目标恒 `-`
- * - hud-4：天体表面清单（平板电脑 / 传送门 / 行星飞行器）
+ * - hud-4：天体表面清单（多媒体浏览器 / 行星飞行器）
  *
  * @param context 地表上下文
  * @return 四个槽位 → 内容页
@@ -169,10 +169,12 @@ fun hudSurfacePagesOf(context: HudSurfaceContext): Map<HudPanelSlot, HudPanelCon
             distanceText = null,
         )
     val inventoryPage =
-        hudInventoryPageOf(
+        HudInventoryPage(
             title = "hud-4 · 物品",
-            context = HudSceneContext.BODY_SURFACE,
-            deployed = context.deployedItems,
+            contextLabel = HudSceneContext.BODY_SURFACE.label,
+            entries = hudInventoryEntriesOf(HudSceneContext.BODY_SURFACE, context.deployedItems),
+            // 地表清单里「多媒体浏览器」是一次性动作（不是召唤 / 收起），提示语必须改口径
+            footerHint = "语境：天体表面 · 点按打开浏览器 / 召唤飞行器",
         )
     return hudDeckPagesOf(
         locationPage = locationPage,

@@ -258,14 +258,25 @@ class HudDeckContentTest {
         // 2026-12-06：用户要求"去掉直立矩形传送门，退化到地面放置的圆形出舱传送盖"，
         // 于是「传送门」这一行随门一起退出 hud-4（出舱走地面圆盖，回舱走地表光束）。
         assertEquals(
-            listOf("平板电脑", "星图", "驾驶组件", "天文望远镜"),
+            listOf("平板电脑", "星图", "驾驶组件", "天体唱片机"),
             hudInventoryItemsOf(HudSceneContext.SHIP_CABIN).map { it.labelIn(HudSceneContext.SHIP_CABIN) },
         )
+        // 2026-12-07：地表没有平板（平板是舱内装置），第一行换成「多媒体浏览器」动作行——
+        // 点按直接开系统多媒体窗口，不落地、不出虚影。
+        // 同日用户需求第 1 条：地表隐藏「行星飞行器」选项，所以这里只剩一件。
         assertEquals(
-            listOf("平板电脑", "行星飞行器"),
+            listOf("多媒体浏览器"),
             hudInventoryItemsOf(HudSceneContext.BODY_SURFACE)
                 .map { it.labelIn(HudSceneContext.BODY_SURFACE) },
         )
+    }
+
+    @Test
+    fun `地表清单不再包含行星飞行器`() {
+        val ids = hudInventoryItemsOf(HudSceneContext.BODY_SURFACE).map { it.id }
+        assertEquals(listOf(HudInventoryItem.MEDIA_BROWSER.id), ids)
+        // 舱内清单不受影响（本条只约束地表）
+        assertTrue(hudInventoryItemsOf(HudSceneContext.SHIP_CABIN).isNotEmpty())
     }
 
     @Test
@@ -273,42 +284,87 @@ class HudDeckContentTest {
         val entries =
             hudInventoryEntriesOf(
                 HudSceneContext.SHIP_CABIN,
-                deployed = setOf(HudInventoryItem.TABLET, HudInventoryItem.TELESCOPE),
+                deployed = setOf(HudInventoryItem.TABLET, HudInventoryItem.RECORD_PLAYER),
             )
         assertTrue(entries.single { it.item == HudInventoryItem.TABLET }.deployed)
-        assertTrue(entries.single { it.item == HudInventoryItem.TELESCOPE }.deployed)
+        assertTrue(entries.single { it.item == HudInventoryItem.RECORD_PLAYER }.deployed)
         assertFalse(entries.single { it.item == HudInventoryItem.STAR_MAP }.deployed)
     }
 
     @Test
-    fun `点第几行就是第几件物品`() {
+    fun `点第几格就是第几件物品`() {
         val entries = hudInventoryEntriesOf(HudSceneContext.SHIP_CABIN, emptySet())
         entries.forEachIndexed { index, entry ->
-            val rect = HudInventoryLayout.rowRect(index)
+            val rect = HudInventoryLayout.cellRect(index)
             val point = HudPanelPoint(u = (rect.u0 + rect.u1) / 2f, v = (rect.v0 + rect.v1) / 2f)
-            assertEquals(index, HudInventoryLayout.rowAt(point, entries.size))
+            assertEquals(index, HudInventoryLayout.cellAt(point, entries.size))
             val page =
                 hudInventoryPageOf(
                     title = "hud-4",
                     context = HudSceneContext.SHIP_CABIN,
                     deployed = emptySet(),
                 )
-            assertEquals(
-                HudPageHit.InventoryRow(entry.item),
-                page.hitAt(point),
-            )
+            val hit = page.hitAt(point) as? HudPageHit.InventoryRow
+            assertNotNull("点格中心必须命中某一格", hit)
+            assertEquals("点格中心必须是这一格的物品", entry.item, hit?.item)
+            // 格中心 ⇒ 格内纵向位置 0.5。这条同时给 BUG-0307 的落点读数定基准：
+            // 日志里的「格内」就是相对这个 0.5 偏了多少。
+            assertEquals(0.5f, hit?.insideFraction ?: Float.NaN, 1e-3f)
         }
     }
 
     @Test
-    fun `物品行不超出面板且互不重叠`() {
-        for (index in 0 until HudInventoryLayout.MAX_ROWS) {
-            val rect = HudInventoryLayout.rowRect(index)
-            assertTrue("第 $index 行必须在面板内", rect.u1 <= 1f && rect.v1 <= 1f)
-            if (index > 0) {
-                val previous = HudInventoryLayout.rowRect(index - 1)
-                assertTrue("第 $index 行上边不能压到上一行", rect.v0 >= previous.v1 - 1e-6f)
+    fun `格内读数_落在格上部小于一半_下部大于一半`() {
+        val page = hudInventoryPageOf("hud-4", HudSceneContext.SHIP_CABIN, emptySet())
+        val rect = HudInventoryLayout.cellRect(0)
+        val span = rect.v1 - rect.v0
+        val upper = HudPanelPoint(u = (rect.u0 + rect.u1) / 2f, v = rect.v0 + span * 0.2f)
+        val lower = HudPanelPoint(u = (rect.u0 + rect.u1) / 2f, v = rect.v0 + span * 0.8f)
+        assertEquals(0.2f, (page.hitAt(upper) as HudPageHit.InventoryRow).insideFraction, 1e-3f)
+        assertEquals(0.8f, (page.hitAt(lower) as HudPageHit.InventoryRow).insideFraction, 1e-3f)
+    }
+
+    @Test
+    fun `双列格位不超出面板且互不重叠`() {
+        for (index in 0 until HudInventoryLayout.MAX_CELLS) {
+            val rect = HudInventoryLayout.cellRect(index)
+            assertTrue("第 $index 格必须在面板内", rect.u0 >= 0f && rect.u1 <= 1f && rect.v1 <= 1f)
+            for (other in 0 until index) {
+                val previous = HudInventoryLayout.cellRect(other)
+                val overlapU = minOf(rect.u1, previous.u1) - maxOf(rect.u0, previous.u0)
+                val overlapV = minOf(rect.v1, previous.v1) - maxOf(rect.v0, previous.v0)
+                assertTrue(
+                    "第 $index 格与第 $other 格不能重叠（重叠 ${overlapU}×${overlapV}）",
+                    overlapU <= 1e-6f || overlapV <= 1e-6f,
+                )
             }
+        }
+    }
+
+    @Test
+    fun `双列布局是左列先填满再填右列`() {
+        val firstLeft = HudInventoryLayout.cellRect(0)
+        val lastLeft = HudInventoryLayout.cellRect(HudInventoryLayout.ROWS_PER_COLUMN - 1)
+        val firstRight = HudInventoryLayout.cellRect(HudInventoryLayout.ROWS_PER_COLUMN)
+        assertTrue("左列在左侧", firstLeft.u1 <= firstRight.u0 + 1e-6f)
+        assertTrue("右列与左列同一水平带", kotlin.math.abs(firstRight.v0 - firstLeft.v0) < 1e-6f)
+        assertTrue("左列最后一格仍在左列", lastLeft.u1 <= firstRight.u0 + 1e-6f)
+        assertTrue("左列各格纵向递增", lastLeft.v0 > firstLeft.v0)
+    }
+
+    @Test
+    fun `清单少一项时前几格位置不漂移`() {
+        val full = hudInventoryEntriesOf(HudSceneContext.SHIP_CABIN, emptySet())
+        val shorter = full.dropLast(1)
+        shorter.forEachIndexed { index, _ ->
+            val a = HudInventoryLayout.cellRect(index)
+            // 格高固定 8 格 ⇒ 位置只由 index 决定，与清单长度无关
+            assertEquals(
+                "第 $index 格的位置不该随清单长度变化",
+                a.v0,
+                HudInventoryLayout.cellRect(index).v0,
+                1e-6f,
+            )
         }
     }
 

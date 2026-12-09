@@ -1,5 +1,6 @@
 package com.spacetraveler.placement
 
+import com.spacetraveler.hud.HudInventoryItem
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -185,5 +186,126 @@ class PlacementSolverTest {
         assertEquals(PlacementTrajectory.STEPS + 1, points.size)
         assertTrue(points.first().y > points.last().y)
         assertTrue(points.last().z < points.first().z)
+    }
+
+    // ---- 沉浸星图立方体：虚影与确认放置同源（R12 / 用户 2026-12-08 第 3 条） ----------
+
+    @Test
+    fun `沉浸星图落地时中心抬到固定高度而不是半边长`() {
+        val center =
+            PlacementSolver.immersiveCubeCenterM(
+                contactM = Vec3(0.5f, 0f, -1f),
+                form = PlacementForm.FLOOR,
+                cubeHalfM = 1f,
+                floorY = 0f,
+                centerHeightM = 1.45f,
+                wallGapM = 0f,
+            )
+        // 这条正是 R12 的要点：虚影曾用"接触点 + 半高"= 1.0 m，比实物的 1.45 m 低 0.45 m
+        assertEquals(1.45f, center.y, 1e-4f)
+        assertEquals(0.5f, center.x, 1e-4f)
+        assertEquals(-1f, center.z, 1e-4f)
+    }
+
+    @Test
+    fun `沉浸星图落地时高度不跟着射线交点漂`() {
+        val low =
+            PlacementSolver.immersiveCubeCenterM(
+                contactM = Vec3(0f, 0.1f, -1f),
+                form = PlacementForm.FLOOR,
+                cubeHalfM = 1f,
+                floorY = 0.39f,
+                centerHeightM = 1.45f,
+                wallGapM = 0f,
+            )
+        assertEquals("落地 = 地板 + 中心高，与接触点高度无关", 1.84f, low.y, 1e-4f)
+    }
+
+    @Test
+    fun `沉浸星图贴墙时沿内法线推半个边长加间隙`() {
+        val center =
+            PlacementSolver.immersiveCubeCenterM(
+                contactM = Vec3(0f, 1.2f, -2f),
+                form = PlacementForm.WALL,
+                cubeHalfM = 1f,
+                floorY = 0f,
+                centerHeightM = 1.45f,
+                wallGapM = 0.05f,
+                inwardNormalM = Vec3(0f, 0f, 1f),
+            )
+        assertEquals("向房间内侧推 1.05 m", -0.95f, center.z, 1e-4f)
+        assertEquals("高度保持接触点", 1.2f, center.y, 1e-4f)
+    }
+
+    @Test
+    fun `沉浸星图贴墙时高度不允许低于底面贴地`() {
+        val center =
+            PlacementSolver.immersiveCubeCenterM(
+                contactM = Vec3(0f, 0.1f, -2f),
+                form = PlacementForm.WALL,
+                cubeHalfM = 1f,
+                floorY = 0f,
+                centerHeightM = 1.45f,
+                wallGapM = 0f,
+                inwardNormalM = Vec3(0f, 0f, 1f),
+            )
+        assertEquals("立方体不许穿地板", 1f, center.y, 1e-4f)
+    }
+
+    @Test
+    fun `虚影半长按沉浸形态取立方体_桌面沙盘仍是矮盒`() {
+        val cube = ghostHalfExtentsM(HudInventoryItem.STAR_MAP, immersiveCubeHalfM = 1f)
+        assertEquals(Vec3(1f, 1f, 1f), cube)
+        val tabletop = ghostHalfExtentsM(HudInventoryItem.STAR_MAP, immersiveCubeHalfM = null)
+        assertEquals(Vec3(0.411f, 0.50f, 0.409f), tabletop)
+        // 其他物品不受沉浸形态影响
+        assertEquals(
+            ghostHalfExtentsM(HudInventoryItem.TELESCOPE),
+            ghostHalfExtentsM(HudInventoryItem.TELESCOPE, immersiveCubeHalfM = 1f),
+        )
+    }
+
+    @Test
+    fun `其余三件虚影盒按资产实测包络_不再是旧的手写小盒`() {
+        // 2026-12-08 用户第 2 条：盒子必须"刚好包裹此物体"，所以每个值都要能指到资产文档。
+        // 平板 `assets/tablet/SOURCE.md`：0.6240 × 0.4320 × 0.0120 m
+        assertEquals(Vec3(0.312f, 0.216f, 0.006f), ghostHalfExtentsM(HudInventoryItem.TABLET))
+        // 望远镜 `assets/telescope/SOURCE.md`：0.846 × 1.602 × 1.391 m（整机含关节）
+        assertEquals(Vec3(0.423f, 0.801f, 0.696f), ghostHalfExtentsM(HudInventoryItem.TELESCOPE))
+        // 飞行器 `assets/vehicle/SOURCE.md`：机长/翼展 4.6 m、含天线高 2.564 m
+        assertEquals(Vec3(2.30f, 1.282f, 2.30f), ghostHalfExtentsM(HudInventoryItem.HOVER_VEHICLE))
+        // 星图桌面沙盘 `assets/starmap/SOURCE.md`：0.822 × 1.000 × 0.818 m
+        assertEquals(
+            Vec3(0.411f, 0.50f, 0.409f),
+            ghostHalfExtentsM(HudInventoryItem.STAR_MAP, immersiveCubeHalfM = null),
+        )
+        // 防退回"每件都给 1 m 盒"：这四件的高度两两不同
+        val heights =
+            listOf(
+                HudInventoryItem.TABLET,
+                HudInventoryItem.TELESCOPE,
+                HudInventoryItem.HOVER_VEHICLE,
+            ).map { ghostHalfExtentsM(it).y }
+        assertEquals("三件半高必须互不相同（同值说明又被写成了通用盒）", heights.size, heights.toSet().size)
+    }
+
+    @Test
+    fun `驾驶组件的虚影盒是宽而扁的并盖住三件套并集包络`() {
+        // 2026-12-08 BUG-0310：旧值 (0.60, 0.45, 0.25) 让虚影成了"高而窄的立方体"，
+        // 玩家读不出真实占用空间。并集包络由资产实测推得：
+        // X −0.702…0.764（宽 1.47 m）、Y 0…0.35（高 0.35 m）。
+        // 2026-12-09（用户第 1 条）：两杆后移 0.30 m、摇杆与推杆左右对调后，深度并集变宽：
+        // 仪表台 Z −1.256…−0.704、两杆 Z −0.674…−0.406 ⇒ 并集 −1.256…−0.406（深 0.85 m）。
+        val half = ghostHalfExtentsM(HudInventoryItem.COCKPIT_GEAR)
+        // 宽度必须盖住推杆那一侧（0.764）与摇杆那一侧（−0.702），且不夸张
+        assertTrue("半宽 ${half.x} 应覆盖 0.764 m 的推杆外沿", half.x >= 0.764f && half.x <= 0.80f)
+        // 高度必须盖住仪表台（0.35 m）但不许再高一倍
+        assertTrue("半高 ${half.y} 应覆盖 0.35 m 的仪表台", half.y >= 0.175f && half.y <= 0.20f)
+        // 深度必须盖住"仪表台最前 → 两杆最后"的整段（0.85 m）
+        assertTrue("半深 ${half.z} 应覆盖 0.85 m 的并集进深", half.z >= 0.425f && half.z <= 0.47f)
+        // 形态判据：宽是高的 3 倍以上（"扁平"的可断言版本）
+        assertTrue("宽/高=${half.x / half.y} 应 ≥ 3（这是扁平盒的定义）", half.x / half.y >= 3f)
+        // 体积与三件套并集同量级（1.5 × 0.35 × 0.85 m）
+        assertTrue("盒高 2×${half.y} 应低于 0.45 m", 2f * half.y < 0.45f)
     }
 }

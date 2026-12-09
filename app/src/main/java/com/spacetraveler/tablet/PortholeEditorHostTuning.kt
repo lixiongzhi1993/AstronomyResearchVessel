@@ -446,6 +446,14 @@ internal const val PROCEDURAL_SKY_POLE_ROLL_DEGREES = 18.0
  */
 internal const val HUD_AUTOCOLLAPSE_SECONDS = 3.0
 
+/**
+ * 稳定悬停时多久打一行**眼手协同读数**（秒）。
+ *
+ * 0.2 s = 5 Hz：M3「悬停跳动 ≤ 1 次/秒」与 M5「注视→高亮 ≤ 100 ms」都要靠它取样，
+ * 再稀就看不出单帧抖动，再密（逐帧 90 Hz）会把 22 s 的一轮写成 2000 行。
+ */
+internal const val HUD_EYE_TRACE_INTERVAL_SECONDS = 0.2
+
 /** 拖动整组方位的死区（度）：小于它的变化不写状态，避免姿态微颤。 */
 internal const val HUD_AZIMUTH_DEAD_ZONE_DEGREES = 1.0f
 
@@ -470,6 +478,44 @@ internal const val NANOS_TO_SECONDS = 1e-9
 
 /** 座舱三件套装配失败后的重试间隔（纳秒）：3 s，避免每帧三次加载失败日志刷屏。 */
 internal const val COCKPIT_RETRY_NANOS: Long = 3_000_000_000L
+
+/**
+ * 望远镜安装失败后的重试间隔（纳秒）：3 s。
+ *
+ * 与 [COCKPIT_RETRY_NANOS] 同值同理由。原来**没有**节流：墙不够宽时
+ * `advanceTelescope` 每帧重解一次，真机实测刷出 **22 795 行 / 约 4 分钟**
+ * （≈90 行/秒，BUG-0312），日志本身就成了掉帧源。
+ */
+internal const val TELESCOPE_RETRY_NANOS: Long = 3_000_000_000L
+
+/**
+ * 房间扫描「无墙态自愈」的第一次自动重扫延迟（纳秒）：6 s。
+ *
+ * 依据（BUG-0313，2026-12-08 真机 05:04 → 05:11）：启动时网格只扫到一面门扇，
+ * 玩家走动之后平面检测能给出 5 面墙，手动重扫一次就恢复。6 s 足够让玩家在开局面
+ * 抬一下头 / 走两步，把"这一次扫描只看过门"的窗口让过去；再短（1–2 s）会与
+ * 启动期的网格 / 平面初始化抢同一批锚点，扫出来还是同一份残缺结果。
+ */
+internal const val ROOM_SELF_HEAL_FIRST_DELAY_NANOS: Long = 6_000_000_000L
+
+/**
+ * 无墙态自愈的**退避上限**（纳秒）：30 s。
+ *
+ * 一次扫描最多要 2 s 网格轮询 + 6 s 平面等待，30 s 间隔下占空比 ≤ 27%，
+ * 不会因为"这间屋真的没有可装窗的墙"而永久烧电；同时玩家换个房间再走动时
+ * 半分钟内一定会有一次新扫描。
+ */
+internal const val ROOM_SELF_HEAL_MAX_DELAY_NANOS: Long = 30_000_000_000L
+
+/**
+ * 无墙态最多自动重扫几次：3 次。
+ *
+ * 3 次 = 6 s + 12 s + 18 s ≈ 36 s，覆盖"开局没看到墙 → 走两步 → 平面检测就绪"这条
+ * 实测会恢复的路径（真机 2026-12-08 约 7 s 就恢复了）。用完仍失败说明这间屋真的
+ * 没有能装 1.2×0.8 m 窗的墙面，交给平板上的「重新扫描 / 使用演示房间」两个出口，
+ * 不再无限重扫。
+ */
+internal const val ROOM_SELF_HEAL_MAX_ATTEMPTS: Int = 3
 
 /** 四块面板实体的名字前缀，后面接槽位名（日志里唯一标识）。 */
 internal const val HUD_PANEL_ENTITY_PREFIX = "HudPanel-"

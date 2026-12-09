@@ -16,7 +16,9 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.hud.HudPanelPose
 import com.spacetraveler.hud.HudPanelSpec
+import com.spacetraveler.interaction.HudDeckSurfaceId
 import com.spacetraveler.platform.quatFromBasis
+import com.spacetraveler.platform.setSurfaceInteractive
 import com.spacetraveler.platform.toVector3
 
 /**
@@ -184,6 +186,27 @@ class HudPanelEntity private constructor(
     }
 
     /**
+     * 切换"能不能被平台眼追 / 捏合选中"（2026-12-08，BUG-0303）。
+     *
+     * ## 为什么必须跟着可见性一起切
+     *
+     * 隐藏只是把 `ModelComponent.isVisible` 写成 `false`，**碰撞体仍在**。
+     * 收起的面板会继续吃掉眼追落点与捏合点击，表现为"看着画面中心，点击却被一块
+     * 看不见的面板拿走"。
+     *
+     * ## 为什么收进本类
+     *
+     * 面板的碰撞盒尺寸必须与"画多大"一致（单位四边形 × Transform 缩放），
+     * 而那个缩放只有本类的 [applyPose] 知道。放在组合根里调用会把这条口径复制到调用点，
+     * 也会让组合根多背一条平台 import（`HostBudgetTest` 的 import 预算）。
+     *
+     * @param interactable `true` = 挂碰撞体 + 可交互组件；`false` = 撤掉
+     */
+    fun setInteractable(interactable: Boolean) {
+        entity.setSurfaceInteractive(interactive = interactable, label = "$SURFACE_ID:$name")
+    }
+
+    /**
      * 写一次位姿与尺寸。
      *
      * @param pose 面板姿态（中心 + 正对眼睛 + 上方向）
@@ -263,7 +286,8 @@ class HudPanelEntity private constructor(
          *   四块面板要传"露出窗口"网格（`HudDeckCropMesh.meshOf`），否则滑进竖线时会整块压扁
          * @param parent 挂到哪个实体下；`null` = 直接挂到场景根（HUD 默认）。
          *   附着在实体表面的屏（中央仪表台中间屏）必须传承面根实体，才会跟着它一起移动
-         * @param depthTest 是否测深度；附着屏传 `false`（见 `createHudMaterial`）
+         * @param depthTest 是否测深度。**默认 `false`**：用户 HUD 不能被房间网格 / 舱壁遮挡
+         *   （用户 2026-12-07 需求第 2 条）；需要被真实几何遮挡的面板才传 `true`。
          * @return 面板句柄；网格或材质建不出来时返回 `null`（HUD 整层不显示，不影响飞行）
          */
         fun create(
@@ -273,7 +297,7 @@ class HudPanelEntity private constructor(
             heightM: Float = HudPanelSpec.heightMeters(),
             mesh: MeshResource? = null,
             parent: Entity? = null,
-            depthTest: Boolean = true,
+            depthTest: Boolean = false,
         ): HudPanelEntity? {
             val quadMesh = mesh ?: unitHudQuadMesh() ?: return null
             return runCatching {
@@ -303,3 +327,6 @@ class HudPanelEntity private constructor(
 
 /** 日志标签：与项目其它模块同一串。 */
 private const val TAG_HUD_PANEL = "SpaceTraveler"
+
+/** 平台可点面的 id（四屏共用一条，见 `interaction/HudDeckSurfaceId`）。 */
+private const val SURFACE_ID = HudDeckSurfaceId.DECK_PANEL
