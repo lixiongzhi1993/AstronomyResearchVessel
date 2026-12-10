@@ -37,10 +37,16 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ASSET_DIR = REPO_ROOT / "editor-asset" / "src" / "main" / "res3d" / "probe" / "Sources" / "Assets"
-SCENE_DIR = REPO_ROOT / "editor-asset" / "src" / "main" / "res3d" / "probe" / "Sources" / "Scenes"
-SOURCE_GLSL = ASSET_DIR / "planetSurface.glsl"
-SOURCE_SCENE = SCENE_DIR / "PlanetSurfaceScene.usda"
+# 产品资产模块：`planetSurface.glsl` 与 `PlanetSurfaceScene.usda` 在这里（这两个是**产品**文件，
+# 阶梯只是从它们派生，绝不能把它们也搬进阶梯模块）。
+PRODUCT_ASSET_DIR = REPO_ROOT / "editor-asset" / "src" / "main" / "res3d" / "probe" / "Sources" / "Assets"
+PRODUCT_SCENE_DIR = REPO_ROOT / "editor-asset" / "src" / "main" / "res3d" / "probe" / "Sources" / "Scenes"
+# 阶梯模块（2026-12-10 拆出，只进 debug）：变体 GLSL 与阶梯场景都落在这里，
+# 免得 14 份 20 万行副本跟着 release 出包。
+ASSET_DIR = REPO_ROOT / "ladder-asset" / "src" / "main" / "res3d" / "ladder" / "Sources" / "Assets"
+SCENE_DIR = REPO_ROOT / "ladder-asset" / "src" / "main" / "res3d" / "ladder" / "Sources" / "Scenes"
+SOURCE_GLSL = PRODUCT_ASSET_DIR / "planetSurface.glsl"
+SOURCE_SCENE = PRODUCT_SCENE_DIR / "PlanetSurfaceScene.usda"
 LADDER_SCENE = SCENE_DIR / "CompileLadderScene.usda"
 
 # 64 位哈希块的边界（起始注释行 → 下一节注释行之前）。两者都必须存在，否则源文件已改。

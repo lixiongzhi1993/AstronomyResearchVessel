@@ -16,18 +16,22 @@ bundle 里少掉 `*.shader.data` / `*.materialinstance.data`，运行时才报
 | --- | --- | --- |
 | A | `.glsl` 不许带 UTF-8 BOM、不许为空 | #1 / #3 |
 | B | 调用的 `ps*` 函数必须有定义，且**定义在首次调用之前**；实参个数要对得上 | #4（`matc: no matching overloaded function found`） |
-| C | 每个 `.usda` 里的 `def Material "X"`，bundle 的 `AssetInfo` 里必须有 X 的 materialinstance | 任何编译失败导致的静默丢材质 |
-| D | app 源码里出现的每个 `<Scene>/Root/...` 路径字面量，bundle 里必须有 | 代码引用了没打进包的材质 |
+| C | `--scene-root` 下每个 `.usda` 里的 `def Material "X"`，bundle 的 `AssetInfo` 里必须有 X 的 materialinstance | 任何编译失败导致的静默丢材质 |
+| D | app 源码里出现、且**属于本 bundle 场景**的每个 `<Scene>/Root/...` 路径字面量，bundle 里必须有 | 代码引用了没打进包的材质 |
+
+判据 A/B 覆盖 `editor-asset` 与 `ladder-asset` 两份模块（两边都是 20 万行级手写 / 派生 GLSL）；
+判据 C/D 按 `--scene-root` 单份 scoped，两份 bundle 各查各的场景 —— 混着查会把另一模块的材质
+误判成本包缺件。
 
 另有一条**反向自检**：解析出来的材料数 / 路径数太少就直接判"解析器失效"，
 防止正则被改坏之后守卫永远通过（这正是 BUG-0124 里"锁看起来在、实际没拦"的同型问题）。
 
 ## 用法
 
-    python tools/asset/verify_bundle.py
-    python tools/asset/verify_bundle.py --bundle <其它 bundle>   # 对着旧产物复验
+    python tools/asset/verify_bundle.py                    # 产品包（editor-asset）
+    python tools/asset/verify_bundle.py --bundle <其它 bundle> --scene-root <模块 res3d>   # 阶梯包或旧产物复验
 
-退出码：0 = 全过；1 = 有失败项（构建会因此失败）。
+    退出码：0 = 全过；1 = 有失败项（构建会因此失败）。
 """
 
 from __future__ import annotations
@@ -40,7 +44,18 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BUNDLE = REPO_ROOT / "editor-asset/build/spatial/bundle/editor-asset.bundle"
-SHADER_ROOT = REPO_ROOT / "editor-asset/src/main/res3d"
+
+# 两个资产模块，各打一份 bundle（2026-12-10 拆分，见 `ladder-asset/build.gradle` 抬头）：
+# - `editor-asset`：产品材质（行星表面 / 穹顶 / 地形 / 星系盘 / 房间遮挡），跟着 release 出包；
+# - `ladder-asset`：编译阶梯（14 份 20 万行 GLSL），**只进 debug**，供 `surface ladder` 重测。
+# 源码卫生（判据 A/B：BOM、未定义函数、实参个数）对两份**都要**查。
+SHADER_ROOTS = (
+    REPO_ROOT / "editor-asset/src/main/res3d",
+    REPO_ROOT / "ladder-asset/src/main/res3d",
+)
+# 判据 C（场景里的 Material 必须进包）与 D（代码引用的路径必须在包内）按**单份 bundle 的场景根**查：
+# 两份 bundle 装的是不同场景，混在一起查会把 `CompileLadderScene` 的材质判成产品包缺件。
+DEFAULT_SCENE_ROOT = SHADER_ROOTS[0]
 APP_SOURCE_ROOT = REPO_ROOT / "app/src/main/java"
 
 # 解析器自检下限：低于这些数字说明正则/路径解析坏了，而不是"仓库里刚好没有"。
@@ -106,11 +121,22 @@ def count_arguments(text: str, open_index: int, close_index: int) -> int:
 
 
 def check_shader_sources() -> list[str]:
-    """A + B：源码侧（BOM / 空文件 / 未定义函数 / 定义晚于调用 / 实参个数）。"""
+    """A + B：源码侧（BOM / 空文件 / 未定义函数 / 定义晚于调用 / 实参个数）。
+
+    两份资产模块的 `.glsl` 都查：阶梯里那些 20 万行的变体由脚本派生，
+    同样会踩「BOM / 函数定义被删」这两类静默失败。
+    """
     problems: list[str] = []
-    shaders = sorted(SHADER_ROOT.rglob("*.glsl"))
+    shaders: list[Path] = []
+    for root in SHADER_ROOTS:
+        if not root.is_dir():
+            continue  # 精简检出（没有阶梯模块）时不算失败，但下面会说明为什么没查
+        found = sorted(root.rglob("*.glsl"))
+        if len(found) < 5:
+            raise Failure(f"{root} 里只找到 {len(found)} 个 .glsl，目录判据失效")
+        shaders.extend(found)
     if len(shaders) < 5:
-        raise Failure(f"只找到 {len(shaders)} 个 .glsl，目录判据失效：{SHADER_ROOT}")
+        raise Failure(f"两份资产模块都找不到 .glsl（{', '.join(str(r) for r in SHADER_ROOTS)}）")
 
     for shader in shaders:
         raw = shader.read_bytes()
@@ -186,18 +212,22 @@ def load_asset_info(bundle: Path) -> tuple[str, list[str]]:
     return text, paths
 
 
-def check_bundle_materials(bundle: Path) -> list[str]:
-    """C：每个 `.usda` 里的 Material 必须在 AssetInfo 里有 materialinstance 记录。"""
+def check_bundle_materials(bundle: Path, scene_root: Path) -> list[str]:
+    """C：`scene_root` 下每个 `.usda` 里的 Material 必须在**这份** bundle 的 AssetInfo 里有记录。
+
+    @param bundle 要校验的打包产物
+    @param scene_root 这份 bundle 对应的资产模块 `res3d` 目录（两份模块各查各的场景）
+    """
     problems: list[str] = []
     info_text, paths = load_asset_info(bundle)
 
     declared: dict[str, str] = {}
-    for scene in sorted(SHADER_ROOT.rglob("*.usda")):
+    for scene in sorted(scene_root.rglob("*.usda")):
         for match in MATERIAL_DEF.finditer(scene.read_text(encoding="utf-8", errors="replace")):
             declared[match.group(1)] = scene.name
     if len(declared) < MIN_EXPECTED_MATERIALS:
         raise Failure(
-            f"只从 .usda 里读出 {len(declared)} 个材质（预期 ≥ {MIN_EXPECTED_MATERIALS}），"
+            f"只从 {scene_root} 的 .usda 里读出 {len(declared)} 个材质（预期 ≥ {MIN_EXPECTED_MATERIALS}），"
             "材料扫描器失效 —— 守卫会恒过，先修扫描器"
         )
 
@@ -218,22 +248,33 @@ def check_bundle_materials(bundle: Path) -> list[str]:
     return problems
 
 
-def check_code_references(bundle: Path) -> list[str]:
-    """D：app 源码里的 `<Scene>/Root/...` 路径字面量必须在 bundle 里存在。"""
+def check_code_references(bundle: Path, scene_root: Path) -> list[str]:
+    """D：app 源码里的 `<Scene>/Root/...` 路径字面量必须在 bundle 里存在。
+
+    只查**这份 bundle 认识的场景**：字面量第一段必须是 `scene_root` 下某个 `.usda` 的文件名。
+    两份 bundle 拆开之后，`CompileLadderScene/...` 只该在阶梯包里、`PlanetSurfaceScene/...`
+    只该在产品包里，混着查会把"另一个模块的材质"误判成本包缺件。
+    """
     problems: list[str] = []
     _, paths = load_asset_info(bundle)
     tails = {"/".join(path.split("/")[-2:]) for path in paths if path.count("/") >= 2}
+    known_scenes = {scene.stem for scene in scene_root.rglob("*.usda")}
+    if not known_scenes:
+        raise Failure(f"{scene_root} 下一个 .usda 都没有，场景判据失效")
 
     referenced: dict[str, str] = {}
     for source in sorted(APP_SOURCE_ROOT.rglob("*.kt")):
         for match in CODE_PATH_LITERAL.finditer(source.read_text(encoding="utf-8", errors="replace")):
             literal = match.group(1)
-            if "/" in literal and re.match(r"^[A-Za-z0-9_]+Scene/", literal):
-                referenced[literal] = source.name
+            if "/" not in literal or not re.match(r"^[A-Za-z0-9_]+Scene/", literal):
+                continue
+            if literal.split("/", 1)[0] not in known_scenes:
+                continue  # 属于另一个资产模块的场景
+            referenced[literal] = source.name
     if len(referenced) < MIN_EXPECTED_CODE_PATHS:
         raise Failure(
-            f"只从 app 源码里读出 {len(referenced)} 条材质路径字面量（预期 ≥ {MIN_EXPECTED_CODE_PATHS}），"
-            "源码扫描器失效 —— 守卫会恒过，先修扫描器"
+            f"只从 app 源码里读出 {len(referenced)} 条 {scene_root.name} 的材质路径字面量"
+            f"（预期 ≥ {MIN_EXPECTED_CODE_PATHS}），源码扫描器失效 —— 守卫会恒过，先修扫描器"
         )
 
     for literal, file_name in sorted(referenced.items()):
@@ -251,16 +292,22 @@ def check_code_references(bundle: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="构建期校验 editor-asset.bundle 与源码引用是否一致")
+    parser = argparse.ArgumentParser(description="构建期校验资产包与源码引用是否一致")
     parser.add_argument("--bundle", type=Path, default=DEFAULT_BUNDLE, help="要校验的 bundle 路径")
+    parser.add_argument(
+        "--scene-root",
+        type=Path,
+        default=DEFAULT_SCENE_ROOT,
+        help="这份 bundle 对应的资产模块 res3d 目录（默认产品模块；阶梯模块传 ladder-asset/src/main/res3d）",
+    )
     parser.add_argument("--json", action="store_true", help="失败项按 JSON 输出（给工具消费）")
     args = parser.parse_args(argv[1:])
 
     problems: list[str] = []
     try:
         problems += check_shader_sources()
-        problems += check_bundle_materials(args.bundle)
-        problems += check_code_references(args.bundle)
+        problems += check_bundle_materials(args.bundle, args.scene_root)
+        problems += check_code_references(args.bundle, args.scene_root)
     except Failure as failure:
         problems.append(str(failure))
 

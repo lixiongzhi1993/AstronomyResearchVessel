@@ -1676,7 +1676,9 @@ sealed interface DebugCommand {
      * "两次启动之间驱动缓存状态不同"这个变量；重装一次要一分钟。
      *
      * 实现在 `debug/probe/surface/ShaderCompileLadder.kt`；
-     * 阶梯资源由 `tools/asset/make-shader-ladder.py` 生成，**不进产品路径**。
+     * 阶梯资源由 `tools/asset/make-shader-ladder.py` 生成，装在**只进 debug 的**
+     * `ladder-asset.bundle` 里（2026-12-10 从产品包拆出，见 BUG-0345），
+     * release 包没有这个 bundle ⇒ 该指令在 release 里必然回「没有资产包」。
      */
     data object RunShaderCompileLadder : DebugCommand
 

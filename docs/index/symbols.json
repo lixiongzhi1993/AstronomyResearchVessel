@@ -42152,7 +42152,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1681,
+      "line": 1683,
       "summary": "行星表面着色器的**真机编译阶梯**（`surface ladder`）。",
       "probes": [
         "run",
@@ -42171,7 +42171,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1693,
+      "line": 1695,
       "summary": "星系**底盘着色器**的运行期体检（`galaxy disk blend <add|opaque|alpha>` / …",
       "probes": [
         "tune",
@@ -42191,7 +42191,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1712,
+      "line": 1714,
       "summary": "距离测试图（`galaxy chart [on|off]`）：一次建件、四块等张角不同距离的板。",
       "probes": [
         "show",
@@ -42210,7 +42210,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1754,
+      "line": 1756,
       "summary": "深度精度图卡（`surface depth [on|off] [distance <m>]`）：V3 探针的那一半，要…",
       "probes": [
         "show",
@@ -42228,7 +42228,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1784,
+      "line": 1786,
       "summary": "毫米档读数（`surface mm [distance <米>] [cos <入射余弦>] [angle <毫弧度>]…",
       "probes": [
         "show",
@@ -42247,7 +42247,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1813,
+      "line": 1815,
       "summary": "T3 流式调度的设备侧驱动探针（`surface pin [run] [alt <米>] [cruise <米>] […",
       "probes": [
         "show",
@@ -42263,7 +42263,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1840,
+      "line": 1842,
       "summary": "换地形自阴影的地平线图数据源（`horizon [0..90|off|bake]`）。",
       "probes": [
         "set",
@@ -42279,7 +42279,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1843,
+      "line": 1845,
       "summary": "读地形自阴影的状态（`horizon`）：模式 / 上次烘焙耗时 / 图中心序号 / 绑定张数。",
       "probes": [
         "show",
@@ -42299,7 +42299,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1856,
+      "line": 1858,
       "summary": "读**两条天空圈**的轴向与它们各自被施加的天球旋转（`ring [status]`）。",
       "probes": [
         "ring",
@@ -42315,7 +42315,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1867,
+      "line": 1869,
       "summary": "设置平板字号档位（`textscale small|standard|large`）。",
       "probes": [
         "set",
@@ -42333,7 +42333,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1870,
+      "line": 1872,
       "summary": "读平板字号档位（`textscale` / `textscale status`）。",
       "probes": [
         "show",
@@ -42351,7 +42351,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1880,
+      "line": 1882,
       "summary": "设置界面语言（`locale zh|en`）。",
       "probes": [
         "set",
@@ -42368,7 +42368,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1883,
+      "line": 1885,
       "summary": "读界面语言（`locale` / `locale status`）。",
       "probes": [
         "show",
@@ -42385,7 +42385,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1892,
+      "line": 1894,
       "summary": "天体世界视界圈是否绘制（`ring horizon on|off`）。",
       "probes": [
         "set",
@@ -42402,7 +42402,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1901,
+      "line": 1903,
       "summary": "应用画质预设（`preset flow|standard|fine`）。",
       "probes": [
         "apply",
@@ -42419,7 +42419,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1904,
+      "line": 1906,
       "summary": "读当前推导出来的画质预设（`preset` / `preset status`）。",
       "probes": [
         "show",
@@ -42435,7 +42435,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1920,
+      "line": 1922,
       "summary": "播放一次**逼近演示**（`galaxy approach [星系id] [倍率]`）。",
       "probes": [
         "play",
@@ -42456,7 +42456,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1923,
+      "line": 1925,
       "summary": "停止逼近演示（`galaxy approach off`），立即隐藏模型并清掉白闪。",
       "probes": [
         "stop",
@@ -42474,7 +42474,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1941,
+      "line": 1943,
       "summary": "播放一次**星系离别演示**（`galaxy leave [星系id] [倍率]`）。",
       "probes": [
         "play",
@@ -42495,7 +42495,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1948,
+      "line": 1950,
       "summary": "停止离别演示（`galaxy leave off`），立即隐藏模型。",
       "probes": [
         "stop",
@@ -42514,7 +42514,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1956,
+      "line": 1958,
       "summary": "打印「盘外边界」读数（`galaxy boundary status`）。",
       "probes": [
         "show",
@@ -42534,7 +42534,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1965,
+      "line": 1967,
       "summary": "立即按「飞出盘外」的规则清层级（`galaxy boundary cross`）。",
       "probes": [
         "cross",
@@ -42552,7 +42552,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1976,
+      "line": 1978,
       "summary": "只烘一次内部天图（`galaxy sky [星系id]`），不换天、不动场景。",
       "probes": [
         "bake",
@@ -42572,7 +42572,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 1989,
+      "line": 1991,
       "summary": "把某个星系的天图**当场判成烘不出来**（`sky fail [星系id]`），用来在模拟器上验失败分支。",
       "probes": [
         "sky",
@@ -42590,7 +42590,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2000,
+      "line": 2002,
       "summary": "打一行天球跟随状态（`sky follow status`）。",
       "probes": [
         "show",
@@ -42607,7 +42607,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2012,
+      "line": 2014,
       "summary": "当场把窗外切到**程序化档**（`sky procedural`），不等真实跃迁抵达。",
       "probes": [
         "apply",
@@ -42625,7 +42625,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2029,
+      "line": 2031,
       "summary": "假设眼睛在**窗心沿法线偏移**某距离处，问每扇窗会判成哪一侧 * （`porthole side back [米]`…",
       "probes": [
         "porthole",
@@ -42644,7 +42644,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2040,
+      "line": 2042,
       "summary": "假设眼睛在某个绝对点，问每扇窗会判成哪一侧（`porthole side <x> <y> <z>`）。",
       "probes": [
         "porthole",
@@ -42660,7 +42660,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2052,
+      "line": 2054,
       "summary": "强制所有舷窗按某一侧渲染（`porthole force <auto|room|back>`，**调试用**）。",
       "probes": [
         "force",
@@ -42678,7 +42678,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2061,
+      "line": 2063,
       "summary": "打一行「活跃度分级」读数（`render tier status`）。",
       "probes": [
         "render",
@@ -42697,7 +42697,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2073,
+      "line": 2075,
       "summary": "强制所有窗按某一档渲染（`render tier force <a|b|c|auto>`，**调试用**）。",
       "probes": [
         "force",
@@ -42716,7 +42716,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2087,
+      "line": 2089,
       "summary": "让**下一帧**的眼位按\"不可信\"上报（`render trust drop`，**调试用**），或取消该设置 * （…",
       "probes": [
         "drop",
@@ -42737,7 +42737,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2090,
+      "line": 2092,
       "summary": "取消 [DropEyeTrustSample] 留下的单帧标记（`render trust ok`）。",
       "probes": [
         "clear",
@@ -42755,7 +42755,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2099,
+      "line": 2101,
       "summary": "打一行**渲染分级**读数（`render tiers`）。",
       "probes": [
         "render",
@@ -42774,7 +42774,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2106,
+      "line": 2108,
       "summary": "打开 / 关闭**渲染分级**（`render tiers on|off`，迁移开关，评审 R18）。",
       "probes": [
         "set",
@@ -42795,7 +42795,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2114,
+      "line": 2116,
       "summary": "打一行注视分区读数（`render gaze`）。",
       "probes": [
         "render",
@@ -42811,7 +42811,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2124,
+      "line": 2126,
       "summary": "打开 / 关闭注视分区（`render gaze on|off`，**调试用**）。",
       "probes": [
         "set",
@@ -42831,7 +42831,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2134,
+      "line": 2136,
       "summary": "改注视区半角（`render gaze <半角>`，**调试用**）。",
       "probes": [
         "set",
@@ -42852,7 +42852,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2153,
+      "line": 2155,
       "summary": "打开 / 关闭「开启虚拟天体」（`virtual on|off`，**调试用**），无参数 = 打一行读数。",
       "probes": [
         "set",
@@ -42873,7 +42873,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2167,
+      "line": 2169,
       "summary": "打一份**当前场景物体类别与分布**读数（`scene objects`）。",
       "probes": [
         "scene",
@@ -42892,7 +42892,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2182,
+      "line": 2184,
       "summary": "开关**按类别打印已实例化物体状态**的周期日志（`scene objects log on|off|<秒>`）。",
       "probes": [
         "set",
@@ -42912,7 +42912,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2185,
+      "line": 2187,
       "summary": "打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）。",
       "probes": [
         "light",
@@ -42931,7 +42931,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2201,
+      "line": 2203,
       "summary": "直接设舱内平行光的强度（`light intensity <0..200000>` / `light intensit…",
       "probes": [
         "set",
@@ -42948,7 +42948,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2214,
+      "line": 2216,
       "summary": "把平行光的方向固定到某个天球方向（`light dir <方位°> <仰角°>`），或恢复跟随恒星。",
       "probes": [
         "set",
@@ -42968,7 +42968,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2227,
+      "line": 2229,
       "summary": "打一份**本进程资源读数**（`res`）。",
       "probes": [
         "resource",
@@ -42985,7 +42985,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2230,
+      "line": 2232,
       "summary": "清空资源监视器的峰值与帧统计（`res reset`），从零开始统计一段新的负载。",
       "probes": [
         "reset",
@@ -43001,7 +43001,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2241,
+      "line": 2243,
       "summary": "打开逐组件耗时统计（`perf on`）：此后每帧把每个 `perfTrace` 切片记进 * [com.spacet…",
       "probes": [
         "perf",
@@ -43017,7 +43017,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2244,
+      "line": 2246,
       "summary": "关掉逐组件耗时统计（`perf off`）；已累积的样本保留，直到 [PerfSectionsReset]。",
       "probes": [
         "perf",
@@ -43034,7 +43034,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2247,
+      "line": 2249,
       "summary": "清空逐组件样本（`perf reset`）：换机位 / 换模块开关后重新开始。",
       "probes": [
         "perf",
@@ -43052,7 +43052,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2250,
+      "line": 2252,
       "summary": "逐模块汇总（`perf report`）。",
       "probes": [
         "perf",
@@ -43069,7 +43069,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2253,
+      "line": 2255,
       "summary": "逐切片明细（`perf report raw [条数]`）。",
       "probes": [
         "perf",
@@ -43088,7 +43088,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2256,
+      "line": 2258,
       "summary": "列出模块开关状态（`perf modules`）。",
       "probes": [
         "perf",
@@ -43105,7 +43105,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2264,
+      "line": 2266,
       "summary": "打开 / 关掉一个组件模块（`perf module <key> on|off`）。",
       "probes": [
         "set",
@@ -43123,7 +43123,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2277,
+      "line": 2279,
       "summary": "打开 / 关掉**自适应调度**（`perf degrade on|off`）。",
       "probes": [
         "set",
@@ -43142,7 +43142,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2284,
+      "line": 2286,
       "summary": "自适应调度的当前状态（`perf degrade status` / `perf degrade`）。",
       "probes": [
         "adaptive",
@@ -43158,7 +43158,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2299,
+      "line": 2301,
       "summary": "清空自适应调度的压力统计（`perf degrade reset`）。",
       "probes": [
         "reset",
@@ -43174,7 +43174,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2307,
+      "line": 2309,
       "summary": "帧内执行顺序表（`perf order`）：声明顺序 + 实测均摊/帧 + 所属模块 + 顺序依据。",
       "probes": [
         "perf",
@@ -43194,7 +43194,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2310,
+      "line": 2312,
       "summary": "兄弟进程 CPU 读数（`perf children`）：`:gpu` / Gecko 子进程吃多少。",
       "probes": [
         "perf",
@@ -43212,7 +43212,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2327,
+      "line": 2329,
       "summary": "把**红移 / 蓝移水幕**相对船头翻 180°（`shear curtain flip|normal`，**调试用*…",
       "probes": [
         "set",
@@ -43233,7 +43233,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2344,
+      "line": 2346,
       "summary": "只把**水幕**按某一档画（`shear tier <档位名|auto>`，**调试用**）。",
       "probes": [
         "set",
@@ -43254,7 +43254,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2361,
+      "line": 2363,
       "summary": "出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Mixed`）。",
       "probes": [
         "egress",
@@ -43273,7 +43273,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2369,
+      "line": 2371,
       "summary": "回舱（`board`）：从地表 Stage 切回舱内 Stage（`Mixed`）。",
       "probes": [
         "board",
@@ -43291,7 +43291,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2380,
+      "line": 2382,
       "summary": "矩形传送门的**读数**（`door status`）：门在不在、位姿、观察侧、是否被 R9 锁住。",
       "probes": [
         "door",
@@ -43311,7 +43311,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2399,
+      "line": 2401,
       "summary": "用**假设眼位**走一次矩形门（`door walk [米]`，默认 `1.2 m`），验\"走进门就穿到另一端\"。",
       "probes": [
         "door",
@@ -43329,7 +43329,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2410,
+      "line": 2412,
       "summary": "矩形门进入 / 退出**移动锁**（`door move <start|end>`，需求 R9）。",
       "probes": [
         "door",
@@ -43347,7 +43347,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2426,
+      "line": 2428,
       "summary": "把**舱外门**挪到\"出舱点前方 `距离` 米、相对船头 `朝向` 度\"（`door place <米> <度>`，需…",
       "probes": [
         "door",
@@ -43367,7 +43367,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2439,
+      "line": 2441,
       "summary": "把**舱内门**整体转 180°，让它的背面（`B1`）朝向玩家（`door face front|away`）。",
       "probes": [
         "door",
@@ -43386,7 +43386,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2448,
+      "line": 2450,
       "summary": "请求编辑**舱内门**（`door edit cabin`），用来取 R7 的证据： * \"舱外状态下舱内门不可移动 …",
       "probes": [
         "door",
@@ -43405,7 +43405,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2457,
+      "line": 2459,
       "summary": "地表世界的**图层名**（`surface world <层> <on|off>` 用）。",
       "probes": [
         "surface",
@@ -43423,7 +43423,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2508,
+      "line": 2510,
       "summary": "读一行地表世界读数（地形块数 / 眼高 / 遮罩阶段 / 图层开关 / 锚点）。",
       "probes": [
         "surface",
@@ -43444,7 +43444,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2522,
+      "line": 2524,
       "summary": "从**飞船位置**播一条起降空间音效（`sound ship [cue]`）。",
       "probes": [
         "sound",
@@ -43460,7 +43460,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2533,
+      "line": 2535,
       "summary": "读 / 触发**行星系中央天体背景音乐**（`sound star [systemId]`）。",
       "probes": [
         "sound",
@@ -43477,7 +43477,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2541,
+      "line": 2543,
       "summary": "显隐地表世界的某一层（取证 A/B 用）。",
       "probes": [
         "set",
@@ -43495,7 +43495,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2547,
+      "line": 2549,
       "summary": "读一行行星飞行器读数（`surface vehicle` / `surface vehicle status`）。",
       "probes": [
         "surface",
@@ -43511,7 +43511,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2558,
+      "line": 2560,
       "summary": "召唤 / 收起行星飞行器（`surface vehicle on|off`）。",
       "probes": [
         "set",
@@ -43529,7 +43529,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2577,
+      "line": 2579,
       "summary": "地表贴地影子的开关 / 浓度（`surface world shadow on|off|strength <f>`）。",
       "probes": [
         "set",
@@ -43546,7 +43546,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2592,
+      "line": 2594,
       "summary": "改环境光的强度指数（`surface world env exponent <f>`）。",
       "probes": [
         "set",
@@ -43563,7 +43563,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2607,
+      "line": 2609,
       "summary": "改环境光下半球的**地面反弹份额**（`surface world env bounce <0…1>`）。",
       "probes": [
         "set",
@@ -43583,7 +43583,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2618,
+      "line": 2620,
       "summary": "地表移动：按\"推杆到 [distanceM]\"画一次落点指示器（`avatar aim <米>`）。",
       "probes": [
         "avatar",
@@ -43601,7 +43601,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2630,
+      "line": 2632,
       "summary": "地表移动：设置**摇杆读数**（`avatar stick <0…1> [yaw°]`），下一帧起走产品路径。",
       "probes": [
         "avatar",
@@ -43620,7 +43620,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2647,
+      "line": 2649,
       "summary": "地表移动：**调试虚拟位移**（`avatar travel <米> [yaw°]`）。",
       "probes": [
         "avatar",
@@ -43637,7 +43637,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2658,
+      "line": 2660,
       "summary": "地表移动：把推杆量交回**右手柄摇杆**（`avatar stick live`）。",
       "probes": [
         "avatar",
@@ -43656,7 +43656,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2666,
+      "line": 2668,
       "summary": "地表移动：形象**随身隐形光源**的开关（`avatar lamp on|off`）。",
       "probes": [
         "set",
@@ -43677,7 +43677,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2676,
+      "line": 2678,
       "summary": "地表移动：随身光源的强度（`avatar lamp intensity <f>`，原生量纲）。",
       "probes": [
         "set",
@@ -43696,7 +43696,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2684,
+      "line": 2686,
       "summary": "地表移动：请求一次跳跃（`avatar jump`）。",
       "probes": [
         "avatar",
@@ -43713,7 +43713,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2687,
+      "line": 2689,
       "summary": "地表移动：形象本体显隐（`avatar body on|off`，第三人称 A/B 取证用）。",
       "probes": [
         "set",
@@ -43734,7 +43734,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2695,
+      "line": 2697,
       "summary": "地表移动：读**手部链路**读数（`avatar hand` / `avatar hand status`）。",
       "probes": [
         "avatar",
@@ -43753,7 +43753,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2705,
+      "line": 2707,
       "summary": "地表移动：打开 / 关闭**假手位姿注入**（`avatar hand inject on|off`）。",
       "probes": [
         "set",
@@ -43774,7 +43774,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2723,
+      "line": 2725,
       "summary": "舱内**调试手**（`cabin hand <x> <y> <z> [偏航] [俯仰] [滚转] [fist|open…",
       "probes": [
         "set",
@@ -43795,7 +43795,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2742,
+      "line": 2744,
       "summary": "舱内调试手：关闭注入（`cabin hand off`），回到真实手部数据。",
       "probes": [
         "clear",
@@ -43815,7 +43815,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2749,
+      "line": 2751,
       "summary": "地表移动：读**手势链路**读数（`avatar gesture` / `avatar gesture status`…",
       "probes": [
         "avatar",
@@ -43834,7 +43834,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2758,
+      "line": 2760,
       "summary": "舱内：把手势计数表清零（`avatar gesture reset`）。",
       "probes": [
         "reset",
@@ -43852,7 +43852,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2766,
+      "line": 2768,
       "summary": "抓握仲裁：读影子探针的一行读数（`grab status`）。",
       "probes": [
         "grab",
@@ -43869,7 +43869,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2773,
+      "line": 2775,
       "summary": "抓握仲裁：清零影子探针的计数（`grab reset`）。",
       "probes": [
         "reset",
@@ -43886,7 +43886,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2783,
+      "line": 2785,
       "summary": "抓握判定区可视化：开 / 关半透明体积层（`grab volume on|off`）。",
       "probes": [
         "set",
@@ -43905,7 +43905,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2791,
+      "line": 2793,
       "summary": "抓握判定区可视化：读开关状态与当前显示的壳（`grab volume status`）。",
       "probes": [
         "grab",
@@ -43922,7 +43922,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2800,
+      "line": 2802,
       "summary": "地表移动：注入一个**合成手势**（`avatar gesture fist|gun|confirm|pinch|pa…",
       "probes": [
         "set",
@@ -43942,7 +43942,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2803,
+      "line": 2805,
       "summary": "地表移动：收起落点指示器（`avatar aim clear`，相当于松杆）。",
       "probes": [
         "clear",
@@ -43960,7 +43960,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2806,
+      "line": 2808,
       "summary": "地表移动：读一行读数（`avatar status`）。",
       "probes": [
         "avatar",
@@ -43977,7 +43977,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2814,
+      "line": 2816,
       "summary": "地表移动：**骨架关节可写性探针**（`avatar probe`，`avatar-and-locomotion.md…",
       "probes": [
         "avatar",
@@ -43995,7 +43995,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2822,
+      "line": 2824,
       "summary": "地表移动：读**跨帧关节保持探针**的结论（`avatar probe report`）。",
       "probes": [
         "avatar",
@@ -44015,7 +44015,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2833,
+      "line": 2835,
       "summary": "地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。",
       "probes": [
         "avatar",
@@ -44036,7 +44036,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2836,
+      "line": 2838,
       "summary": "天文望远镜：读一行读数（`telescope status`：档位 / θ / φ / 像面 / 握屏）。",
       "probes": [
         "telescope",
@@ -44056,7 +44056,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2843,
+      "line": 2845,
       "summary": "天文望远镜：换档（`telescope zoom in|out`）。",
       "probes": [
         "telescope",
@@ -44073,7 +44073,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2853,
+      "line": 2855,
       "summary": "天文望远镜：直接设档位下标（`telescope field <0…6>`）。",
       "probes": [
         "telescope",
@@ -44090,7 +44090,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2864,
+      "line": 2866,
       "summary": "天文望远镜：直接设逻辑视向 θ（`telescope aim <方位°> <俯仰°>`）。",
       "probes": [
         "telescope",
@@ -44109,7 +44109,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2867,
+      "line": 2869,
       "summary": "天文望远镜：把准星对准本帧窗外第 N 个天体（`telescope aim body <下标>`，0 = 中心天体）。",
       "probes": [
         "telescope",
@@ -44128,7 +44128,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2870,
+      "line": 2872,
       "summary": "天文望远镜：把镜筒立刻摆到当前 θ（跳过 0.2 s 缓动；只看\"筒子真的转了\"）。",
       "probes": [
         "telescope",
@@ -44147,7 +44147,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2882,
+      "line": 2884,
       "summary": "天文望远镜：**调试握屏**（`telescope grab <x> <y> <z>`，装配根坐标米）。",
       "probes": [
         "telescope",
@@ -44166,7 +44166,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2895,
+      "line": 2897,
       "summary": "天文望远镜：**调试移动手**（`telescope move <x> <y> <z>`，装配根坐标米）。",
       "probes": [
         "telescope",
@@ -44185,7 +44185,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2911,
+      "line": 2913,
       "summary": "天文望远镜：**调试手柄射线**（`telescope ray <x> <y> <z> <dx> <dy> <dz>`…",
       "probes": [
         "telescope",
@@ -44203,7 +44203,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2927,
+      "line": 2929,
       "summary": "天文望远镜：**十字准星锁定**（`telescope lock`）—— 把准星下的目标交给驾驶会话。",
       "probes": [
         "telescope",
@@ -44221,7 +44221,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2939,
+      "line": 2941,
       "summary": "天文望远镜：**支架屏准星点击**（`telescope crosshair`）—— 与玩家用射线点准星同一条产品代码。",
       "probes": [
         "telescope",
@@ -44239,7 +44239,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2942,
+      "line": 2944,
       "summary": "天文望远镜：调试握屏的松手（`telescope release`；姿态停在原处，不回位）。",
       "probes": [
         "telescope",
@@ -44257,7 +44257,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2950,
+      "line": 2952,
       "summary": "天文望远镜：**调试握筒**（`telescope tube grab`）—— 把手放到镜筒旁并握住。",
       "probes": [
         "telescope",
@@ -44275,7 +44275,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2961,
+      "line": 2963,
       "summary": "天文望远镜：**调试转镜筒**（`telescope tube turn <方位°> <俯仰°>`）。",
       "probes": [
         "telescope",
@@ -44295,7 +44295,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2964,
+      "line": 2966,
       "summary": "天文望远镜：调试松开镜筒（`telescope tube release`；停在当前角度）。",
       "probes": [
         "telescope",
@@ -44313,7 +44313,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2974,
+      "line": 2976,
       "summary": "天文望远镜：**强制目镜接近距离**（`telescope eye on|off|<米>`）。",
       "probes": [
         "telescope",
@@ -44331,7 +44331,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2985,
+      "line": 2987,
       "summary": "天文望远镜：**强制\"相机—像面\"的跟随间隙**（`telescope gap <毫米>|off`）。",
       "probes": [
         "telescope",
@@ -44352,7 +44352,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 2995,
+      "line": 2997,
       "summary": "天文望远镜：**强制像面可见 / 隐藏**（`telescope image on|off`）。",
       "probes": [
         "telescope",
@@ -44372,7 +44372,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3005,
+      "line": 3007,
       "summary": "天文望远镜：**调试把支架屏叠层沿屏面法线外移**（`telescope panel z <毫米>`）。",
       "probes": [
         "telescope",
@@ -44391,7 +44391,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3014,
+      "line": 3016,
       "summary": "天文望远镜：**调试滑左刻度**（`telescope slide pitch <Δv>`）。",
       "probes": [
         "telescope",
@@ -44409,7 +44409,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3024,
+      "line": 3026,
       "summary": "天文望远镜：**调试滑下刻度**（`telescope slide yaw <Δu>`）。",
       "probes": [
         "telescope",
@@ -44427,7 +44427,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3033,
+      "line": 3035,
       "summary": "天文望远镜：**调试滑右刻度**（`telescope slide zoom <Δv>`）。",
       "probes": [
         "telescope",
@@ -44445,7 +44445,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3041,
+      "line": 3043,
       "summary": "天文望远镜：**调试复位**（`telescope reset`）—— 两个球关节回静止姿态。",
       "probes": [
         "telescope",
@@ -44463,7 +44463,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3062,
+      "line": 3064,
       "summary": "多媒体显示屏的调试指令（`media <动作> [参数]`）。",
       "probes": [
         "media",
@@ -44480,7 +44480,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3081,
+      "line": 3083,
       "summary": "天体音乐盒的调试指令（`music <动作> [参数]`）。",
       "probes": [
         "music",
@@ -44497,7 +44497,7 @@
       "owner": "DebugCommand",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3106,
+      "line": 3108,
       "summary": "空间交互探针（`spatial tap|hover <x> <y> <z>`、`spatial status`）。",
       "probes": [
         "spatial",
@@ -44513,7 +44513,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3119,
+      "line": 3121,
       "summary": "`log` 指令的四个动作。",
       "probes": [
         "trace",
@@ -44528,7 +44528,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3140,
+      "line": 3142,
       "summary": "平板上能被\"点\"到的应用入口。",
       "probes": [
         "tablet",
@@ -44544,7 +44544,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3178,
+      "line": 3180,
       "summary": "[DebugCommand.Face] 可以对准的目标。",
       "probes": [
         "face",
@@ -44558,7 +44558,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3198,
+      "line": 3200,
       "summary": "日志用的一行描述。",
       "probes": [
         "describe",
@@ -44571,7 +44571,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3730,
+      "line": 3732,
       "summary": "`scene objects log` 允许的最短间隔（秒）：1 s 已接近人读日志的下限，再短只会淹掉别的通道。",
       "probes": [
         "scene",
@@ -44588,7 +44588,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3733,
+      "line": 3735,
       "summary": "`scene objects log` 允许的最长间隔（秒）：60 s 足够看清趋势，又不至于一条都不打。",
       "probes": [
         "scene",
@@ -44606,7 +44606,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/command/DebugCommand.kt",
-      "line": 3736,
+      "line": 3738,
       "summary": "`scene objects log` 首次打开时的默认间隔（秒）：2 s 对上\"人眼扫一眼日志再抬头\"的节奏。",
       "probes": [
         "scene",
@@ -50352,7 +50352,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 633,
+      "line": 634,
       "summary": "探针总开关：默认关闭，复验时改 `true` 重装。",
       "probes": [
         "material",
@@ -50370,7 +50370,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 655,
+      "line": 656,
       "summary": "可见性信标开关：三块**巨大纯色**四边形，专门用来一次判死「SpatialView 里的 3D 内容到底画不画」。",
       "probes": [
         "visibility",
@@ -50390,7 +50390,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 663,
+      "line": 664,
       "summary": "两个子探针的开关。",
       "probes": [
         "probe",
@@ -50406,7 +50406,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 666,
+      "line": 667,
       "summary": "着色器图探针开关（见 [PROBE_RENDER_TO_TEXTURE_ENABLED] 的说明）。",
       "probes": [
         "probe",
@@ -50424,7 +50424,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 677,
+      "line": 678,
       "summary": "色调映射 A/B 探针总开关（**独立于** [MATERIAL_PROBE_ATTACHED]）。",
       "probes": [
         "tone",
@@ -50444,7 +50444,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 687,
+      "line": 688,
       "summary": "加法混合 × `setOpacity` 探针开关（**独立于**其它探针）。",
       "probes": [
         "add",
@@ -50464,7 +50464,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 694,
+      "line": 695,
       "summary": "捕获参照板开关（**独立于**其它探针，见 [runCaptureReferenceProbe]）。",
       "probes": [
         "capture",
@@ -50483,7 +50483,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 702,
+      "line": 703,
       "summary": "参照板规格：名字 / 基色 / 边长（米）/ 距离（米）/ 相对相机的高度偏移（米）。",
       "probes": [
         "capture",
@@ -50503,7 +50503,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 703,
+      "line": 704,
       "summary": "",
       "probes": [
         "name",
@@ -50516,7 +50516,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 704,
+      "line": 705,
       "summary": "",
       "probes": [
         "color",
@@ -50529,7 +50529,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 705,
+      "line": 706,
       "summary": "",
       "probes": [
         "size",
@@ -50542,7 +50542,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 706,
+      "line": 707,
       "summary": "",
       "probes": [
         "distance",
@@ -50555,7 +50555,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 707,
+      "line": 708,
       "summary": "",
       "probes": [
         "height",
@@ -50569,7 +50569,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 721,
+      "line": 722,
       "summary": "参照板清单。",
       "probes": [
         "capture",
@@ -50585,7 +50585,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 729,
+      "line": 730,
       "summary": "加法探针离眼睛多远（米）。",
       "probes": [
         "add",
@@ -50600,7 +50600,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 732,
+      "line": 733,
       "summary": "加法探针每块四边形的边长（米）。",
       "probes": [
         "add",
@@ -50616,7 +50616,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 735,
+      "line": 736,
       "summary": "四块四边形中心的横向步距（米）：边长 + 4 mm 间隙，保证相邻不重叠、比色不串色。",
       "probes": [
         "add",
@@ -50635,7 +50635,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 738,
+      "line": 739,
       "summary": "背景板宽度（米）：盖住整排四边形并留边，避免房间画面从缝里透进来。",
       "probes": [
         "add",
@@ -50652,7 +50652,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 741,
+      "line": 742,
       "summary": "背景板高度（米）：比四边形高一些，防止相机微动时露出房间。",
       "probes": [
         "add",
@@ -50670,7 +50670,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 744,
+      "line": 745,
       "summary": "背景板比加法四边形更远多少（米）：远一点点就不会 z-fighting，也不会挡住它们。",
       "probes": [
         "add",
@@ -50686,7 +50686,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 747,
+      "line": 748,
       "summary": "加法探针两排的高度偏移（米）。",
       "probes": [
         "add",
@@ -50702,7 +50702,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 755,
+      "line": 756,
       "summary": "加法探针摆几个朝向（度，绕 +Y；0 = 世界 −Z）。",
       "probes": [
         "add",
@@ -50719,7 +50719,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 758,
+      "line": 759,
       "summary": "四块四边形分别设的 opacity，从左到右。",
       "probes": [
         "add",
@@ -50736,7 +50736,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 768,
+      "line": 769,
       "summary": "加法探针的基色：**纯红**（`1, 0, 0`）。",
       "probes": [
         "add",
@@ -50753,7 +50753,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 776,
+      "line": 777,
       "summary": "加法探针的对照组颜色：**不透明纯绿**。",
       "probes": [
         "add",
@@ -50770,7 +50770,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 783,
+      "line": 784,
       "summary": "两块 A/B 四边形：显示名 / 是否开色调映射 / 横向偏移（米，负数 = 偏左）。",
       "probes": [
         "tone",
@@ -50791,7 +50791,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 789,
+      "line": 790,
       "summary": "A/B 四边形离眼睛多远（米）。",
       "probes": [
         "tone",
@@ -50807,7 +50807,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 792,
+      "line": 793,
       "summary": "A/B 四边形边长（米）。",
       "probes": [
         "tone",
@@ -50823,7 +50823,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 800,
+      "line": 801,
       "summary": "A/B 四边形相对眼睛的高度偏移（米），三档一起摆。",
       "probes": [
         "tone",
@@ -50840,7 +50840,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 803,
+      "line": 804,
       "summary": "A/B 贴图宽度（像素）。",
       "probes": [
         "tone",
@@ -50858,7 +50858,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 806,
+      "line": 807,
       "summary": "A/B 贴图高度（像素）。",
       "probes": [
         "tone",
@@ -50876,7 +50876,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 809,
+      "line": 810,
       "summary": "A/B 贴图的 5 档灰度值（0–255，线性间距）。",
       "probes": [
         "tone",
@@ -50895,7 +50895,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 812,
+      "line": 813,
       "summary": "离屏贴图边长（像素）。",
       "probes": [
         "probe",
@@ -50912,7 +50912,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 815,
+      "line": 816,
       "summary": "故意指向一个不存在的 bundle，用来观察失败形态。",
       "probes": [
         "probe",
@@ -50929,7 +50929,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 818,
+      "line": 819,
       "summary": "随 APK 打包的资产 bundle（由 `editor-asset` 模块从 `res3d/` 生成）。",
       "probes": [
         "probe",
@@ -50946,7 +50946,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 827,
+      "line": 828,
       "summary": "bundle 里着色器图材质的路径（**不是裸名字**）。",
       "probes": [
         "probe",
@@ -50962,7 +50962,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 830,
+      "line": 831,
       "summary": "着色器图材质四边形边长（米）。",
       "probes": [
         "probe",
@@ -50978,7 +50978,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 833,
+      "line": 834,
       "summary": "着色器图材质试摆的三个高度（米）。",
       "probes": [
         "probe",
@@ -50994,7 +50994,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 836,
+      "line": 837,
       "summary": "结果四边形离玩家多远（米，Stage −Z 正前方）。",
       "probes": [
         "probe",
@@ -51010,7 +51010,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 839,
+      "line": 840,
       "summary": "结果四边形离地多高（米）。",
       "probes": [
         "probe",
@@ -51025,7 +51025,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 842,
+      "line": 843,
       "summary": "结果四边形边长（米）。",
       "probes": [
         "probe",
@@ -51040,7 +51040,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 845,
+      "line": 846,
       "summary": "结果四边形相对正前方的横向偏移（米，负数 = 偏左）。",
       "probes": [
         "probe",
@@ -51057,7 +51057,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/porthole/MaterialProbe.kt",
-      "line": 848,
+      "line": 849,
       "summary": "源实体藏到地面以下的深度（米）。",
       "probes": [
         "probe",
@@ -53217,7 +53217,7 @@
       "owner": "",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/surface/ShaderCompileLadder.kt",
-      "line": 69,
+      "line": 73,
       "summary": "行星表面着色器的**真机编译阶梯**：逐档加载一份 Prewarm 材质，只量\"编译 + 管线落地\"的耗时。",
       "probes": [
         "shader",
@@ -53238,7 +53238,7 @@
       "owner": "ShaderCompileLadder",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/surface/ShaderCompileLadder.kt",
-      "line": 89,
+      "line": 93,
       "summary": "一档阶梯。",
       "probes": [
         "step",
@@ -53253,7 +53253,7 @@
       "owner": "ShaderCompileLadder",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/surface/ShaderCompileLadder.kt",
-      "line": 125,
+      "line": 129,
       "summary": "跑一轮阶梯（异步，立即返回）。",
       "probes": [
         "run",
@@ -53270,7 +53270,7 @@
       "owner": "ShaderCompileLadder",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/surface/ShaderCompileLadder.kt",
-      "line": 143,
+      "line": 147,
       "summary": "顺序加载每一档并记录耗时。",
       "probes": [
         "run",
@@ -53285,7 +53285,7 @@
       "owner": "ShaderCompileLadder",
       "module": "debug",
       "path": "app/src/main/java/com/spacetraveler/debug/probe/surface/ShaderCompileLadder.kt",
-      "line": 226,
+      "line": 230,
       "summary": "当前原生堆占用（MB）。",
       "probes": [
         "native",

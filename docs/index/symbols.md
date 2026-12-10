@@ -5295,141 +5295,141 @@
 | 1610 | class | `DebugCommand.SetGalaxyModelProbeVisible` | set · galaxy · model · probe · visible · 星系 · DebugCommand · debug | 星系 3D 模型探针的显隐（`galaxy model [on\|off]`）。 |
 | 1628 | class | `DebugCommand.ShiftGalaxyModelProbe` | shift · galaxy · model · probe · 平移星系探针 · 单位米 · 坐标 · DebugCommand · debug | 平移星系探针（`galaxy model shift <dy> [dz]`，单位米，Stage 坐标）。 |
 | 1648 | class | `DebugCommand.TunePlanetSurfaceProbe` | tune · planet · surface · probe · DebugCommand · debug | GPU 行星表面探针的体检指令（`surface gpu [on\|off\|debug <0-9>\|preset <ne… |
-| 1681 | object | `DebugCommand.RunShaderCompileLadder` | run · shader · compile · ladder · 真机编译阶梯 · 行星表面着色器 · DebugCommand · debug | 行星表面着色器的**真机编译阶梯**（`surface ladder`）。 |
-| 1693 | class | `DebugCommand.TuneGalaxyDiskShader` | tune · galaxy · disk · shader · 底盘着色器 · 星系 · 运行期体检 · DebugCommand · debug | 星系**底盘着色器**的运行期体检（`galaxy disk blend <add\|opaque\|alpha>` / … |
-| 1712 | class | `DebugCommand.ShowGalaxyDistanceChart` | show · galaxy · distance · chart · 距离测试图 · 一次建件 · DebugCommand · debug | 距离测试图（`galaxy chart [on\|off]`）：一次建件、四块等张角不同距离的板。 |
-| 1754 | class | `DebugCommand.ShowDepthPrecisionChart` | show · depth · precision · chart · 深度精度图卡 · DebugCommand · debug | 深度精度图卡（`surface depth [on\|off] [distance <m>]`）：V3 探针的那一半，要… |
-| 1784 | class | `DebugCommand.ShowMillimeterTier` | show · millimeter · tier · 毫米档读数 · 入射余弦 · 毫弧度 · DebugCommand · debug | 毫米档读数（`surface mm [distance <米>] [cos <入射余弦>] [angle <毫弧度>]… |
-| 1813 | class | `DebugCommand.ShowTerrainPinning` | show · terrain · pinning · DebugCommand · debug | T3 流式调度的设备侧驱动探针（`surface pin [run] [alt <米>] [cruise <米>] [… |
-| 1840 | class | `DebugCommand.SetTerrainHorizon` | set · terrain · horizon · DebugCommand · debug | 换地形自阴影的地平线图数据源（`horizon [0..90\|off\|bake]`）。 |
-| 1843 | object | `DebugCommand.ShowTerrainHorizon` | show · terrain · horizon · 模式 · 次烘焙耗 · 图中心序号 · 绑定张数 · DebugCommand · debug | 读地形自阴影的状态（`horizon`）：模式 / 上次烘焙耗时 / 图中心序号 / 绑定张数。 |
-| 1856 | object | `DebugCommand.RingStatus` | ring · status · 两条天空圈 · DebugCommand · debug | 读**两条天空圈**的轴向与它们各自被施加的天球旋转（`ring [status]`）。 |
-| 1867 | class | `DebugCommand.SetTabletTextScale` | set · tablet · text · scale · 设置平板字号档位 · DebugCommand · debug | 设置平板字号档位（`textscale small\|standard\|large`）。 |
-| 1870 | object | `DebugCommand.ShowTabletTextScale` | show · tablet · text · scale · 读平板字号档位 · DebugCommand · debug | 读平板字号档位（`textscale` / `textscale status`）。 |
-| 1880 | class | `DebugCommand.SetAppLanguage` | set · app · language · 设置界面语言 · DebugCommand · debug | 设置界面语言（`locale zh\|en`）。 |
-| 1883 | object | `DebugCommand.ShowAppLanguage` | show · app · language · 读界面语言 · DebugCommand · debug | 读界面语言（`locale` / `locale status`）。 |
-| 1892 | class | `DebugCommand.SetHorizonRingVisible` | set · horizon · ring · visible · DebugCommand · debug | 天体世界视界圈是否绘制（`ring horizon on\|off`）。 |
-| 1901 | class | `DebugCommand.ApplyGraphicsPreset` | apply · graphics · preset · 画质预设 · DebugCommand · debug | 应用画质预设（`preset flow\|standard\|fine`）。 |
-| 1904 | object | `DebugCommand.ShowGraphicsPreset` | show · graphics · preset · DebugCommand · debug | 读当前推导出来的画质预设（`preset` / `preset status`）。 |
-| 1920 | class | `DebugCommand.PlayGalaxyApproachDemo` | play · galaxy · approach · demo · 逼近演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**逼近演示**（`galaxy approach [星系id] [倍率]`）。 |
-| 1923 | object | `DebugCommand.StopGalaxyApproachDemo` | stop · galaxy · approach · demo · 停止逼近演示 · DebugCommand · debug | 停止逼近演示（`galaxy approach off`），立即隐藏模型并清掉白闪。 |
-| 1941 | class | `DebugCommand.PlayGalaxyDepartureDemo` | play · galaxy · departure · demo · 星系离别演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**星系离别演示**（`galaxy leave [星系id] [倍率]`）。 |
-| 1948 | object | `DebugCommand.StopGalaxyDepartureDemo` | stop · galaxy · departure · demo · 停止离别演示 · 立即隐藏模型 · DebugCommand · debug | 停止离别演示（`galaxy leave off`），立即隐藏模型。 |
-| 1956 | object | `DebugCommand.ShowGalaxyBoundaryStatus` | show · galaxy · boundary · status · 打印 · 盘外边界 · 读数 · DebugCommand · debug | 打印「盘外边界」读数（`galaxy boundary status`）。 |
-| 1965 | object | `DebugCommand.CrossGalaxyBoundary` | cross · galaxy · boundary · 立即按 · 飞出盘 · DebugCommand · debug | 立即按「飞出盘外」的规则清层级（`galaxy boundary cross`）。 |
-| 1976 | class | `DebugCommand.BakeGalaxySky` | bake · galaxy · sky · 烘一次内部天图 · 星系 · 不换天 · 不动场景 · DebugCommand · debug | 只烘一次内部天图（`galaxy sky [星系id]`），不换天、不动场景。 |
-| 1989 | class | `DebugCommand.SkyBakeFail` | sky · bake · fail · 当场判成烘不出来 · 星系 · DebugCommand · debug | 把某个星系的天图**当场判成烘不出来**（`sky fail [星系id]`），用来在模拟器上验失败分支。 |
-| 2000 | object | `DebugCommand.ShowSkyFollowStatus` | show · sky · follow · status · DebugCommand · debug | 打一行天球跟随状态（`sky follow status`）。 |
-| 2012 | object | `DebugCommand.ApplyProceduralSkyProbe` | apply · procedural · sky · probe · 程序化档 · DebugCommand · debug | 当场把窗外切到**程序化档**（`sky procedural`），不等真实跃迁抵达。 |
-| 2029 | class | `DebugCommand.PortholeSideProbe` | porthole · side · probe · 窗心沿法线偏移 · 假设眼睛 · 某距离处 · DebugCommand · debug | 假设眼睛在**窗心沿法线偏移**某距离处，问每扇窗会判成哪一侧 * （`porthole side back [米]`… |
-| 2040 | class | `DebugCommand.PortholeSideProbeAt` | porthole · side · probe · DebugCommand · debug | 假设眼睛在某个绝对点，问每扇窗会判成哪一侧（`porthole side <x> <y> <z>`）。 |
-| 2052 | class | `DebugCommand.ForcePortholeSide` | force · porthole · side · 调试用 · 调试 · DebugCommand · debug | 强制所有舷窗按某一侧渲染（`porthole force <auto\|room\|back>`，**调试用**）。 |
-| 2061 | object | `DebugCommand.RenderTierStatus` | render · tier · status · 打一行 · 活跃度分级 · 读数 · DebugCommand · debug | 打一行「活跃度分级」读数（`render tier status`）。 |
-| 2073 | class | `DebugCommand.ForceWindowActivityTier` | force · window · activity · tier · 调试用 · 调试 · DebugCommand · debug | 强制所有窗按某一档渲染（`render tier force <a\|b\|c\|auto>`，**调试用**）。 |
-| 2087 | object | `DebugCommand.DropEyeTrustSample` | drop · eye · trust · sample · 下一帧 · 调试用 · 一帧 · 眼位按 · 不可信 · 调试 | 让**下一帧**的眼位按"不可信"上报（`render trust drop`，**调试用**），或取消该设置 * （… |
-| 2090 | object | `DebugCommand.ClearEyeTrustDrop` | clear · eye · trust · drop · 取消 · DebugCommand · debug | 取消 [DropEyeTrustSample] 留下的单帧标记（`render trust ok`）。 |
-| 2099 | object | `DebugCommand.RenderTiersStatus` | render · tiers · status · 渲染分级 · 打一行 · 读数 · DebugCommand · debug | 打一行**渲染分级**读数（`render tiers`）。 |
-| 2106 | class | `DebugCommand.SetRenderTiers` | set · render · tiers · 渲染分级 · 打开 · 关闭 · 迁移开关 · 评审 · DebugCommand · debug | 打开 / 关闭**渲染分级**（`render tiers on\|off`，迁移开关，评审 R18）。 |
-| 2114 | object | `DebugCommand.RenderGazeStatus` | render · gaze · status · DebugCommand · debug | 打一行注视分区读数（`render gaze`）。 |
-| 2124 | class | `DebugCommand.SetGazePartition` | set · gaze · partition · 调试用 · 打开 · 关闭注视分区 · 调试 · DebugCommand · debug | 打开 / 关闭注视分区（`render gaze on\|off`，**调试用**）。 |
-| 2134 | class | `DebugCommand.SetGazeHalfAngle` | set · gaze · half · angle · 调试用 · 改注视区半角 · 半角 · 调试 · DebugCommand · debug | 改注视区半角（`render gaze <半角>`，**调试用**）。 |
-| 2153 | class | `DebugCommand.SetVirtualBodies` | set · virtual · bodies · 调试用 · 打开 · 关闭 · 开启虚拟天体 · 调试 · 无参数 · 打一行读数 | 打开 / 关闭「开启虚拟天体」（`virtual on\|off`，**调试用**），无参数 = 打一行读数。 |
-| 2167 | object | `DebugCommand.SceneObjectsStatus` | scene · objects · status · 当前场景物体类别与分布 · 打一份 · 读数 · DebugCommand · debug | 打一份**当前场景物体类别与分布**读数（`scene objects`）。 |
-| 2182 | class | `DebugCommand.SetSceneObjectLog` | set · scene · object · log · 按类别打印已实例化物体状态 · 开关 · 周期日志 · DebugCommand · debug | 开关**按类别打印已实例化物体状态**的周期日志（`scene objects log on\|off\|<秒>`）。 |
-| 2185 | object | `DebugCommand.LightStatus` | light · status · 方向 · 强度 · 颜色 · 跟随恒星 · DebugCommand · debug | 打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）。 |
-| 2201 | class | `DebugCommand.SetSystemLightIntensity` | set · system · light · intensity · DebugCommand · debug | 直接设舱内平行光的强度（`light intensity <0..200000>` / `light intensit… |
-| 2214 | class | `DebugCommand.SetSystemLightDirection` | set · system · light · direction · 方位 · 仰角 · 恢复跟随恒星 · DebugCommand · debug | 把平行光的方向固定到某个天球方向（`light dir <方位°> <仰角°>`），或恢复跟随恒星。 |
-| 2227 | object | `DebugCommand.ResourceStatus` | resource · status · 本进程资源读数 · 打一份 · DebugCommand · debug | 打一份**本进程资源读数**（`res`）。 |
-| 2230 | object | `DebugCommand.ResetResourcePeaks` | reset · resource · peaks · DebugCommand · debug | 清空资源监视器的峰值与帧统计（`res reset`），从零开始统计一段新的负载。 |
-| 2241 | object | `DebugCommand.PerfSectionsOn` | perf · sections · 切片记进 · DebugCommand · debug | 打开逐组件耗时统计（`perf on`）：此后每帧把每个 `perfTrace` 切片记进 * [com.spacet… |
-| 2244 | object | `DebugCommand.PerfSectionsOff` | perf · sections · off · 直到 · DebugCommand · debug | 关掉逐组件耗时统计（`perf off`）；已累积的样本保留，直到 [PerfSectionsReset]。 |
-| 2247 | object | `DebugCommand.PerfSectionsReset` | perf · sections · reset · 清空逐组件样本 · 换机位 · DebugCommand · debug | 清空逐组件样本（`perf reset`）：换机位 / 换模块开关后重新开始。 |
-| 2250 | object | `DebugCommand.PerfSectionsReport` | perf · sections · report · 逐模块汇总 · DebugCommand · debug | 逐模块汇总（`perf report`）。 |
-| 2253 | class | `DebugCommand.PerfSectionsReportRaw` | perf · sections · report · raw · 逐切片明细 · 条数 · DebugCommand · debug | 逐切片明细（`perf report raw [条数]`）。 |
-| 2256 | object | `DebugCommand.PerfModulesList` | perf · modules · list · 列出模块开关状态 · DebugCommand · debug | 列出模块开关状态（`perf modules`）。 |
-| 2264 | class | `DebugCommand.SetPerfModule` | set · perf · module · 打开 · 关掉一个组件模块 · DebugCommand · debug | 打开 / 关掉一个组件模块（`perf module <key> on\|off`）。 |
-| 2277 | class | `DebugCommand.SetAdaptiveScheduling` | set · adaptive · scheduling · 自适应调度 · 打开 · 关掉 · DebugCommand · debug | 打开 / 关掉**自适应调度**（`perf degrade on\|off`）。 |
-| 2284 | object | `DebugCommand.AdaptiveSchedulingStatus` | adaptive · scheduling · status · DebugCommand · debug | 自适应调度的当前状态（`perf degrade status` / `perf degrade`）。 |
-| 2299 | object | `DebugCommand.ResetAdaptiveScheduling` | reset · adaptive · scheduling · DebugCommand · debug | 清空自适应调度的压力统计（`perf degrade reset`）。 |
-| 2307 | object | `DebugCommand.PerfStageOrder` | perf · stage · order · 帧内执行顺序表 · 声明顺序 · 实测均摊 · 顺序依据 · DebugCommand · debug | 帧内执行顺序表（`perf order`）：声明顺序 + 实测均摊/帧 + 所属模块 + 顺序依据。 |
-| 2310 | object | `DebugCommand.PerfChildren` | perf · children · 兄弟进程 · 读数 · 子进程吃多少 · DebugCommand · debug | 兄弟进程 CPU 读数（`perf children`）：`:gpu` / Gecko 子进程吃多少。 |
-| 2327 | class | `DebugCommand.SetShearCurtainFlip` | set · shear · curtain · flip · 红移 / 蓝移水幕 · 红移 · 蓝移水幕 · 调试 · DebugCommand · debug | 把**红移 / 蓝移水幕**相对船头翻 180°（`shear curtain flip\|normal`，**调试用*… |
-| 2344 | class | `DebugCommand.SetShearCurtainTier` | set · shear · curtain · tier · 水幕 · 调试用 · 按某一档画 · 档位名 · 调试 · DebugCommand | 只把**水幕**按某一档画（`shear tier <档位名\|auto>`，**调试用**）。 |
-| 2361 | object | `DebugCommand.EgressToSurface` | egress · surface · 地表 Stage · 出舱 · 贴地带切到 · 地表 · DebugCommand · debug | 出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Mixed`）。 |
-| 2369 | object | `DebugCommand.BoardShip` | board · ship · 回舱 · 地表 · 切回舱 · DebugCommand · debug | 回舱（`board`）：从地表 Stage 切回舱内 Stage（`Mixed`）。 |
-| 2380 | object | `DebugCommand.DoorStatus` | door · status · 读数 · 矩形传送门 · 位姿 · 观察侧 · 锁住 · DebugCommand · debug | 矩形传送门的**读数**（`door status`）：门在不在、位姿、观察侧、是否被 R9 锁住。 |
-| 2399 | class | `DebugCommand.DoorWalk` | door · walk · 假设眼位 · 走一次矩形门 · 默认 · DebugCommand · debug | 用**假设眼位**走一次矩形门（`door walk [米]`，默认 `1.2 m`），验"走进门就穿到另一端"。 |
-| 2410 | class | `DebugCommand.DoorMove` | door · move · 移动锁 · 矩形门进入 · 退出 · DebugCommand · debug | 矩形门进入 / 退出**移动锁**（`door move <start\|end>`，需求 R9）。 |
-| 2426 | class | `DebugCommand.DoorPlace` | door · place · 舱外门 · 挪到 · 出舱点前方 · 距离 · 朝向 · DebugCommand · debug | 把**舱外门**挪到"出舱点前方 `距离` 米、相对船头 `朝向` 度"（`door place <米> <度>`，需… |
-| 2439 | class | `DebugCommand.DoorFaceAway` | door · face · away · 舱内门 · 整体转 · 朝向玩家 · DebugCommand · debug | 把**舱内门**整体转 180°，让它的背面（`B1`）朝向玩家（`door face front\|away`）。 |
-| 2448 | object | `DebugCommand.DoorEditCabin` | door · edit · cabin · 舱内门 · 请求编辑 · 证据 · DebugCommand · debug | 请求编辑**舱内门**（`door edit cabin`），用来取 R7 的证据： * "舱外状态下舱内门不可移动 … |
-| 2457 | class | `DebugCommand.SurfaceWorldLayer` | surface · world · layer · 图层名 · 地表世界 · DebugCommand · debug | 地表世界的**图层名**（`surface world <层> <on\|off>` 用）。 |
-| 2508 | object | `DebugCommand.SurfaceWorldStatus` | surface · world · status · 地形块数 · 眼高 · 遮罩阶段 · 图层开关 · 锚点 · DebugCommand · debug | 读一行地表世界读数（地形块数 / 眼高 / 遮罩阶段 / 图层开关 / 锚点）。 |
-| 2522 | class | `DebugCommand.SoundShip` | sound · ship · 飞船位置 · DebugCommand · debug | 从**飞船位置**播一条起降空间音效（`sound ship [cue]`）。 |
-| 2533 | class | `DebugCommand.SoundStar` | sound · star · 行星系中央天体背景音乐 · 触发 · DebugCommand · debug | 读 / 触发**行星系中央天体背景音乐**（`sound star [systemId]`）。 |
-| 2541 | class | `DebugCommand.SetSurfaceWorldLayer` | set · surface · world · layer · 取证 · DebugCommand · debug | 显隐地表世界的某一层（取证 A/B 用）。 |
-| 2547 | object | `DebugCommand.SurfaceVehicleStatus` | surface · vehicle · status · DebugCommand · debug | 读一行行星飞行器读数（`surface vehicle` / `surface vehicle status`）。 |
-| 2558 | class | `DebugCommand.SetSurfaceVehicle` | set · surface · vehicle · 召唤 · 收起行星飞行器 · DebugCommand · debug | 召唤 / 收起行星飞行器（`surface vehicle on\|off`）。 |
-| 2577 | class | `DebugCommand.SetGroundShadow` | set · ground · shadow · 浓度 · DebugCommand · debug | 地表贴地影子的开关 / 浓度（`surface world shadow on\|off\|strength <f>`）。 |
-| 2592 | class | `DebugCommand.SetSurfaceAmbientExponent` | set · surface · ambient · exponent · DebugCommand · debug | 改环境光的强度指数（`surface world env exponent <f>`）。 |
-| 2607 | class | `DebugCommand.SetSurfaceAmbientGroundBounce` | set · surface · ambient · ground · bounce · 地面反弹份额 · 改环境光下半球 · DebugCommand · debug | 改环境光下半球的**地面反弹份额**（`surface world env bounce <0…1>`）。 |
-| 2618 | class | `DebugCommand.AvatarAim` | avatar · aim · 地表移动 · 推杆到 · 画一次落点指示器 · DebugCommand · debug | 地表移动：按"推杆到 [distanceM]"画一次落点指示器（`avatar aim <米>`）。 |
-| 2630 | class | `DebugCommand.AvatarStick` | avatar · stick · 摇杆读数 · 地表移动 · 设置 · 一帧起走产品路径 · DebugCommand · debug | 地表移动：设置**摇杆读数**（`avatar stick <0…1> [yaw°]`），下一帧起走产品路径。 |
-| 2647 | class | `DebugCommand.AvatarTravel` | avatar · travel · 调试虚拟位移 · 地表移动 · DebugCommand · debug | 地表移动：**调试虚拟位移**（`avatar travel <米> [yaw°]`）。 |
-| 2658 | object | `DebugCommand.AvatarStickLive` | avatar · stick · live · 右手柄摇杆 · 地表移动 · 推杆量交回 · DebugCommand · debug | 地表移动：把推杆量交回**右手柄摇杆**（`avatar stick live`）。 |
-| 2666 | class | `DebugCommand.SetAvatarLampVisible` | set · avatar · lamp · visible · 随身隐形光源 · 地表移动 · 形象 · 开关 · DebugCommand · debug | 地表移动：形象**随身隐形光源**的开关（`avatar lamp on\|off`）。 |
-| 2676 | class | `DebugCommand.SetAvatarLampIntensity` | set · avatar · lamp · intensity · 地表移动 · 原生量纲 · DebugCommand · debug | 地表移动：随身光源的强度（`avatar lamp intensity <f>`，原生量纲）。 |
-| 2684 | object | `DebugCommand.AvatarJump` | avatar · jump · 地表移动 · 请求一次跳跃 · DebugCommand · debug | 地表移动：请求一次跳跃（`avatar jump`）。 |
-| 2687 | class | `DebugCommand.SetAvatarBodyVisible` | set · avatar · body · visible · 地表移动 · 形象本体显隐 · 第三人称 · 取证 · DebugCommand · debug | 地表移动：形象本体显隐（`avatar body on\|off`，第三人称 A/B 取证用）。 |
-| 2695 | object | `DebugCommand.AvatarHandStatus` | avatar · hand · status · 手部链路 · 地表移动 · 读数 · DebugCommand · debug | 地表移动：读**手部链路**读数（`avatar hand` / `avatar hand status`）。 |
-| 2705 | class | `DebugCommand.SetAvatarHandInject` | set · avatar · hand · inject · 假手位姿注入 · 地表移动 · 打开 · 关闭 · DebugCommand · debug | 地表移动：打开 / 关闭**假手位姿注入**（`avatar hand inject on\|off`）。 |
-| 2723 | class | `DebugCommand.SetCabinHandProbe` | set · cabin · hand · probe · 调试手 · 偏航 · 俯仰 · 滚转 · DebugCommand · debug | 舱内**调试手**（`cabin hand <x> <y> <z> [偏航] [俯仰] [滚转] [fist\|open… |
-| 2742 | object | `DebugCommand.ClearCabinHandProbe` | clear · cabin · hand · probe · 舱内调试手 · 关闭注入 · 回到真实手部数据 · DebugCommand · debug | 舱内调试手：关闭注入（`cabin hand off`），回到真实手部数据。 |
-| 2749 | object | `DebugCommand.AvatarGestureStatus` | avatar · gesture · status · 手势链路 · 地表移动 · 读数 · DebugCommand · debug | 地表移动：读**手势链路**读数（`avatar gesture` / `avatar gesture status`… |
-| 2758 | object | `DebugCommand.ResetAvatarGestureStats` | reset · avatar · gesture · stats · 手势计数表清零 · DebugCommand · debug | 舱内：把手势计数表清零（`avatar gesture reset`）。 |
-| 2766 | object | `DebugCommand.GrabArbitrationStatus` | grab · arbitration · status · 抓握仲裁 · DebugCommand · debug | 抓握仲裁：读影子探针的一行读数（`grab status`）。 |
-| 2773 | object | `DebugCommand.ResetGrabArbitration` | reset · grab · arbitration · 抓握仲裁 · DebugCommand · debug | 抓握仲裁：清零影子探针的计数（`grab reset`）。 |
-| 2783 | class | `DebugCommand.SetGrabVolumeOverlay` | set · grab · volume · overlay · 抓握判定区可视化 · 关半透明体积层 · DebugCommand · debug | 抓握判定区可视化：开 / 关半透明体积层（`grab volume on\|off`）。 |
-| 2791 | object | `DebugCommand.GrabVolumeStatus` | grab · volume · status · 抓握判定区可视化 · DebugCommand · debug | 抓握判定区可视化：读开关状态与当前显示的壳（`grab volume status`）。 |
-| 2800 | class | `DebugCommand.SetAvatarGestureInject` | set · avatar · gesture · inject · 合成手势 · 地表移动 · 注入一个 · DebugCommand · debug | 地表移动：注入一个**合成手势**（`avatar gesture fist\|gun\|confirm\|pinch\|pa… |
-| 2803 | object | `DebugCommand.ClearAvatarAim` | clear · avatar · aim · 地表移动 · 收起落点指示器 · DebugCommand · debug | 地表移动：收起落点指示器（`avatar aim clear`，相当于松杆）。 |
-| 2806 | object | `DebugCommand.AvatarStatus` | avatar · status · 地表移动 · 读一行读数 · DebugCommand · debug | 地表移动：读一行读数（`avatar status`）。 |
-| 2814 | object | `DebugCommand.AvatarJointProbe` | avatar · joint · probe · 骨架关节可写性探针 · 地表移动 · DebugCommand · debug | 地表移动：**骨架关节可写性探针**（`avatar probe`，`avatar-and-locomotion.md… |
-| 2822 | object | `DebugCommand.AvatarJointProbeReport` | avatar · joint · probe · report · 跨帧关节保持探针 · 地表移动 · 结论 · DebugCommand · debug | 地表移动：读**跨帧关节保持探针**的结论（`avatar probe report`）。 |
-| 2833 | class | `DebugCommand.AvatarJointHold` | avatar · joint · hold · 指定骨 / 指定角度 · 地表移动 · 指定骨 · 指定角度 · 跨帧保持探针 · DebugCommand · debug | 地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。 |
-| 2836 | object | `DebugCommand.TelescopeStatus` | telescope · status · 天文望远镜 · 读一行读数 · 档位 · 像面 · 握屏 · DebugCommand · debug | 天文望远镜：读一行读数（`telescope status`：档位 / θ / φ / 像面 / 握屏）。 |
-| 2843 | class | `DebugCommand.TelescopeZoom` | telescope · zoom · 天文望远镜 · 换档 · DebugCommand · debug | 天文望远镜：换档（`telescope zoom in\|out`）。 |
-| 2853 | class | `DebugCommand.TelescopeField` | telescope · field · 天文望远镜 · 直接设档位下标 · DebugCommand · debug | 天文望远镜：直接设档位下标（`telescope field <0…6>`）。 |
-| 2864 | class | `DebugCommand.TelescopeAim` | telescope · aim · 天文望远镜 · 直接设逻辑视向 · 方位 · 俯仰 · DebugCommand · debug | 天文望远镜：直接设逻辑视向 θ（`telescope aim <方位°> <俯仰°>`）。 |
-| 2867 | class | `DebugCommand.TelescopeAimBody` | telescope · aim · body · 天文望远镜 · 个天体 · 心天体 · DebugCommand · debug | 天文望远镜：把准星对准本帧窗外第 N 个天体（`telescope aim body <下标>`，0 = 中心天体）。 |
-| 2870 | object | `DebugCommand.TelescopeSnapMount` | telescope · snap · mount · 天文望远镜 · 跳过 · 缓动 · DebugCommand · debug | 天文望远镜：把镜筒立刻摆到当前 θ（跳过 0.2 s 缓动；只看"筒子真的转了"）。 |
-| 2882 | class | `DebugCommand.TelescopeGrabScreen` | telescope · grab · screen · 调试握屏 · 天文望远镜 · 装配根坐标米 · DebugCommand · debug | 天文望远镜：**调试握屏**（`telescope grab <x> <y> <z>`，装配根坐标米）。 |
-| 2895 | class | `DebugCommand.TelescopeMoveScreen` | telescope · move · screen · 调试移动手 · 天文望远镜 · 装配根坐标米 · DebugCommand · debug | 天文望远镜：**调试移动手**（`telescope move <x> <y> <z>`，装配根坐标米）。 |
-| 2911 | class | `DebugCommand.TelescopeAimRay` | telescope · aim · ray · 调试手柄射线 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试手柄射线**（`telescope ray <x> <y> <z> <dx> <dy> <dz>`… |
-| 2927 | object | `DebugCommand.TelescopeLockCrosshair` | telescope · lock · crosshair · 十字准星锁定 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**十字准星锁定**（`telescope lock`）—— 把准星下的目标交给驾驶会话。 |
-| 2939 | object | `DebugCommand.TelescopeCrosshairClick` | telescope · crosshair · click · 支架屏准星点击 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**支架屏准星点击**（`telescope crosshair`）—— 与玩家用射线点准星同一条产品代码。 |
-| 2942 | object | `DebugCommand.TelescopeReleaseScreen` | telescope · release · screen · 天文望远镜 · 不回位 · DebugCommand · debug | 天文望远镜：调试握屏的松手（`telescope release`；姿态停在原处，不回位）。 |
-| 2950 | object | `DebugCommand.TelescopeTubeGrab` | telescope · tube · grab · 调试握筒 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试握筒**（`telescope tube grab`）—— 把手放到镜筒旁并握住。 |
-| 2961 | class | `DebugCommand.TelescopeTubeTurn` | telescope · tube · turn · 调试转镜筒 · 天文望远镜 · 方位 · 俯仰 · DebugCommand · debug | 天文望远镜：**调试转镜筒**（`telescope tube turn <方位°> <俯仰°>`）。 |
-| 2964 | object | `DebugCommand.TelescopeTubeRelease` | telescope · tube · release · 天文望远镜 · 调试松开镜筒 · DebugCommand · debug | 天文望远镜：调试松开镜筒（`telescope tube release`；停在当前角度）。 |
-| 2974 | class | `DebugCommand.TelescopeEyeForce` | telescope · eye · force · 强制目镜接近距离 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**强制目镜接近距离**（`telescope eye on\|off\|<米>`）。 |
-| 2985 | class | `DebugCommand.TelescopeEyeGap` | telescope · eye · gap · 强制"相机—像面"的跟随间隙 · 天文望远镜 · 强制 · 相机 · 像面 · 跟随间隙 · 毫米 | 天文望远镜：**强制"相机—像面"的跟随间隙**（`telescope gap <毫米>\|off`）。 |
-| 2995 | class | `DebugCommand.TelescopeImageVisible` | telescope · image · visible · 强制像面可见 / 隐藏 · 天文望远镜 · 强制像面可见 · 隐藏 · DebugCommand · debug | 天文望远镜：**强制像面可见 / 隐藏**（`telescope image on\|off`）。 |
-| 3005 | class | `DebugCommand.TelescopePanelLift` | telescope · panel · lift · 调试把支架屏叠层沿屏面法线外移 · 天文望远镜 · 毫米 · DebugCommand · debug | 天文望远镜：**调试把支架屏叠层沿屏面法线外移**（`telescope panel z <毫米>`）。 |
-| 3014 | class | `DebugCommand.TelescopeSlidePitch` | telescope · slide · pitch · 调试滑左刻度 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试滑左刻度**（`telescope slide pitch <Δv>`）。 |
-| 3024 | class | `DebugCommand.TelescopeSlideYaw` | telescope · slide · yaw · 调试滑下刻度 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试滑下刻度**（`telescope slide yaw <Δu>`）。 |
-| 3033 | class | `DebugCommand.TelescopeSlideZoom` | telescope · slide · zoom · 调试滑右刻度 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试滑右刻度**（`telescope slide zoom <Δv>`）。 |
-| 3041 | object | `DebugCommand.TelescopeResetScreen` | telescope · reset · screen · 调试复位 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试复位**（`telescope reset`）—— 两个球关节回静止姿态。 |
-| 3062 | class | `DebugCommand.MediaControl` | media · control · 动作 · 参数 · DebugCommand · debug | 多媒体显示屏的调试指令（`media <动作> [参数]`）。 |
-| 3081 | class | `DebugCommand.MusicBox` | music · box · 动作 · 参数 · DebugCommand · debug | 天体音乐盒的调试指令（`music <动作> [参数]`）。 |
-| 3106 | class | `DebugCommand.SpatialProbe` | spatial · probe · 空间交互探针 · DebugCommand · debug | 空间交互探针（`spatial tap\|hover <x> <y> <z>`、`spatial status`）。 |
-| 3119 | class | `TraceLogAction` | trace · log · action · debug | `log` 指令的四个动作。 |
-| 3140 | class | `TabletAppTarget` | tablet · app · target · 平板 · debug | 平板上能被"点"到的应用入口。 |
-| 3178 | class | `FaceTarget` | face · target · debug | [DebugCommand.Face] 可以对准的目标。 |
-| 3198 | fun | `describe` | describe · debug | 日志用的一行描述。 |
-| 3730 | val | `SCENE_LOG_MIN_INTERVAL_SECONDS` | scene · log · min · interval · seconds · debug | `scene objects log` 允许的最短间隔（秒）：1 s 已接近人读日志的下限，再短只会淹掉别的通道。 |
-| 3733 | val | `SCENE_LOG_MAX_INTERVAL_SECONDS` | scene · log · max · interval · seconds · 足够看清趋势 · debug | `scene objects log` 允许的最长间隔（秒）：60 s 足够看清趋势，又不至于一条都不打。 |
-| 3736 | val | `SCENE_LOG_DEFAULT_INTERVAL_SECONDS` | scene · log · default · interval · seconds · 节奏 · debug | `scene objects log` 首次打开时的默认间隔（秒）：2 s 对上"人眼扫一眼日志再抬头"的节奏。 |
+| 1683 | object | `DebugCommand.RunShaderCompileLadder` | run · shader · compile · ladder · 真机编译阶梯 · 行星表面着色器 · DebugCommand · debug | 行星表面着色器的**真机编译阶梯**（`surface ladder`）。 |
+| 1695 | class | `DebugCommand.TuneGalaxyDiskShader` | tune · galaxy · disk · shader · 底盘着色器 · 星系 · 运行期体检 · DebugCommand · debug | 星系**底盘着色器**的运行期体检（`galaxy disk blend <add\|opaque\|alpha>` / … |
+| 1714 | class | `DebugCommand.ShowGalaxyDistanceChart` | show · galaxy · distance · chart · 距离测试图 · 一次建件 · DebugCommand · debug | 距离测试图（`galaxy chart [on\|off]`）：一次建件、四块等张角不同距离的板。 |
+| 1756 | class | `DebugCommand.ShowDepthPrecisionChart` | show · depth · precision · chart · 深度精度图卡 · DebugCommand · debug | 深度精度图卡（`surface depth [on\|off] [distance <m>]`）：V3 探针的那一半，要… |
+| 1786 | class | `DebugCommand.ShowMillimeterTier` | show · millimeter · tier · 毫米档读数 · 入射余弦 · 毫弧度 · DebugCommand · debug | 毫米档读数（`surface mm [distance <米>] [cos <入射余弦>] [angle <毫弧度>]… |
+| 1815 | class | `DebugCommand.ShowTerrainPinning` | show · terrain · pinning · DebugCommand · debug | T3 流式调度的设备侧驱动探针（`surface pin [run] [alt <米>] [cruise <米>] [… |
+| 1842 | class | `DebugCommand.SetTerrainHorizon` | set · terrain · horizon · DebugCommand · debug | 换地形自阴影的地平线图数据源（`horizon [0..90\|off\|bake]`）。 |
+| 1845 | object | `DebugCommand.ShowTerrainHorizon` | show · terrain · horizon · 模式 · 次烘焙耗 · 图中心序号 · 绑定张数 · DebugCommand · debug | 读地形自阴影的状态（`horizon`）：模式 / 上次烘焙耗时 / 图中心序号 / 绑定张数。 |
+| 1858 | object | `DebugCommand.RingStatus` | ring · status · 两条天空圈 · DebugCommand · debug | 读**两条天空圈**的轴向与它们各自被施加的天球旋转（`ring [status]`）。 |
+| 1869 | class | `DebugCommand.SetTabletTextScale` | set · tablet · text · scale · 设置平板字号档位 · DebugCommand · debug | 设置平板字号档位（`textscale small\|standard\|large`）。 |
+| 1872 | object | `DebugCommand.ShowTabletTextScale` | show · tablet · text · scale · 读平板字号档位 · DebugCommand · debug | 读平板字号档位（`textscale` / `textscale status`）。 |
+| 1882 | class | `DebugCommand.SetAppLanguage` | set · app · language · 设置界面语言 · DebugCommand · debug | 设置界面语言（`locale zh\|en`）。 |
+| 1885 | object | `DebugCommand.ShowAppLanguage` | show · app · language · 读界面语言 · DebugCommand · debug | 读界面语言（`locale` / `locale status`）。 |
+| 1894 | class | `DebugCommand.SetHorizonRingVisible` | set · horizon · ring · visible · DebugCommand · debug | 天体世界视界圈是否绘制（`ring horizon on\|off`）。 |
+| 1903 | class | `DebugCommand.ApplyGraphicsPreset` | apply · graphics · preset · 画质预设 · DebugCommand · debug | 应用画质预设（`preset flow\|standard\|fine`）。 |
+| 1906 | object | `DebugCommand.ShowGraphicsPreset` | show · graphics · preset · DebugCommand · debug | 读当前推导出来的画质预设（`preset` / `preset status`）。 |
+| 1922 | class | `DebugCommand.PlayGalaxyApproachDemo` | play · galaxy · approach · demo · 逼近演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**逼近演示**（`galaxy approach [星系id] [倍率]`）。 |
+| 1925 | object | `DebugCommand.StopGalaxyApproachDemo` | stop · galaxy · approach · demo · 停止逼近演示 · DebugCommand · debug | 停止逼近演示（`galaxy approach off`），立即隐藏模型并清掉白闪。 |
+| 1943 | class | `DebugCommand.PlayGalaxyDepartureDemo` | play · galaxy · departure · demo · 星系离别演示 · 播放一次 · 星系 · 倍率 · DebugCommand · debug | 播放一次**星系离别演示**（`galaxy leave [星系id] [倍率]`）。 |
+| 1950 | object | `DebugCommand.StopGalaxyDepartureDemo` | stop · galaxy · departure · demo · 停止离别演示 · 立即隐藏模型 · DebugCommand · debug | 停止离别演示（`galaxy leave off`），立即隐藏模型。 |
+| 1958 | object | `DebugCommand.ShowGalaxyBoundaryStatus` | show · galaxy · boundary · status · 打印 · 盘外边界 · 读数 · DebugCommand · debug | 打印「盘外边界」读数（`galaxy boundary status`）。 |
+| 1967 | object | `DebugCommand.CrossGalaxyBoundary` | cross · galaxy · boundary · 立即按 · 飞出盘 · DebugCommand · debug | 立即按「飞出盘外」的规则清层级（`galaxy boundary cross`）。 |
+| 1978 | class | `DebugCommand.BakeGalaxySky` | bake · galaxy · sky · 烘一次内部天图 · 星系 · 不换天 · 不动场景 · DebugCommand · debug | 只烘一次内部天图（`galaxy sky [星系id]`），不换天、不动场景。 |
+| 1991 | class | `DebugCommand.SkyBakeFail` | sky · bake · fail · 当场判成烘不出来 · 星系 · DebugCommand · debug | 把某个星系的天图**当场判成烘不出来**（`sky fail [星系id]`），用来在模拟器上验失败分支。 |
+| 2002 | object | `DebugCommand.ShowSkyFollowStatus` | show · sky · follow · status · DebugCommand · debug | 打一行天球跟随状态（`sky follow status`）。 |
+| 2014 | object | `DebugCommand.ApplyProceduralSkyProbe` | apply · procedural · sky · probe · 程序化档 · DebugCommand · debug | 当场把窗外切到**程序化档**（`sky procedural`），不等真实跃迁抵达。 |
+| 2031 | class | `DebugCommand.PortholeSideProbe` | porthole · side · probe · 窗心沿法线偏移 · 假设眼睛 · 某距离处 · DebugCommand · debug | 假设眼睛在**窗心沿法线偏移**某距离处，问每扇窗会判成哪一侧 * （`porthole side back [米]`… |
+| 2042 | class | `DebugCommand.PortholeSideProbeAt` | porthole · side · probe · DebugCommand · debug | 假设眼睛在某个绝对点，问每扇窗会判成哪一侧（`porthole side <x> <y> <z>`）。 |
+| 2054 | class | `DebugCommand.ForcePortholeSide` | force · porthole · side · 调试用 · 调试 · DebugCommand · debug | 强制所有舷窗按某一侧渲染（`porthole force <auto\|room\|back>`，**调试用**）。 |
+| 2063 | object | `DebugCommand.RenderTierStatus` | render · tier · status · 打一行 · 活跃度分级 · 读数 · DebugCommand · debug | 打一行「活跃度分级」读数（`render tier status`）。 |
+| 2075 | class | `DebugCommand.ForceWindowActivityTier` | force · window · activity · tier · 调试用 · 调试 · DebugCommand · debug | 强制所有窗按某一档渲染（`render tier force <a\|b\|c\|auto>`，**调试用**）。 |
+| 2089 | object | `DebugCommand.DropEyeTrustSample` | drop · eye · trust · sample · 下一帧 · 调试用 · 一帧 · 眼位按 · 不可信 · 调试 | 让**下一帧**的眼位按"不可信"上报（`render trust drop`，**调试用**），或取消该设置 * （… |
+| 2092 | object | `DebugCommand.ClearEyeTrustDrop` | clear · eye · trust · drop · 取消 · DebugCommand · debug | 取消 [DropEyeTrustSample] 留下的单帧标记（`render trust ok`）。 |
+| 2101 | object | `DebugCommand.RenderTiersStatus` | render · tiers · status · 渲染分级 · 打一行 · 读数 · DebugCommand · debug | 打一行**渲染分级**读数（`render tiers`）。 |
+| 2108 | class | `DebugCommand.SetRenderTiers` | set · render · tiers · 渲染分级 · 打开 · 关闭 · 迁移开关 · 评审 · DebugCommand · debug | 打开 / 关闭**渲染分级**（`render tiers on\|off`，迁移开关，评审 R18）。 |
+| 2116 | object | `DebugCommand.RenderGazeStatus` | render · gaze · status · DebugCommand · debug | 打一行注视分区读数（`render gaze`）。 |
+| 2126 | class | `DebugCommand.SetGazePartition` | set · gaze · partition · 调试用 · 打开 · 关闭注视分区 · 调试 · DebugCommand · debug | 打开 / 关闭注视分区（`render gaze on\|off`，**调试用**）。 |
+| 2136 | class | `DebugCommand.SetGazeHalfAngle` | set · gaze · half · angle · 调试用 · 改注视区半角 · 半角 · 调试 · DebugCommand · debug | 改注视区半角（`render gaze <半角>`，**调试用**）。 |
+| 2155 | class | `DebugCommand.SetVirtualBodies` | set · virtual · bodies · 调试用 · 打开 · 关闭 · 开启虚拟天体 · 调试 · 无参数 · 打一行读数 | 打开 / 关闭「开启虚拟天体」（`virtual on\|off`，**调试用**），无参数 = 打一行读数。 |
+| 2169 | object | `DebugCommand.SceneObjectsStatus` | scene · objects · status · 当前场景物体类别与分布 · 打一份 · 读数 · DebugCommand · debug | 打一份**当前场景物体类别与分布**读数（`scene objects`）。 |
+| 2184 | class | `DebugCommand.SetSceneObjectLog` | set · scene · object · log · 按类别打印已实例化物体状态 · 开关 · 周期日志 · DebugCommand · debug | 开关**按类别打印已实例化物体状态**的周期日志（`scene objects log on\|off\|<秒>`）。 |
+| 2187 | object | `DebugCommand.LightStatus` | light · status · 方向 · 强度 · 颜色 · 跟随恒星 · DebugCommand · debug | 打一行舱内平行光读数（方向 / 强度 / 颜色 / 是否跟随恒星）。 |
+| 2203 | class | `DebugCommand.SetSystemLightIntensity` | set · system · light · intensity · DebugCommand · debug | 直接设舱内平行光的强度（`light intensity <0..200000>` / `light intensit… |
+| 2216 | class | `DebugCommand.SetSystemLightDirection` | set · system · light · direction · 方位 · 仰角 · 恢复跟随恒星 · DebugCommand · debug | 把平行光的方向固定到某个天球方向（`light dir <方位°> <仰角°>`），或恢复跟随恒星。 |
+| 2229 | object | `DebugCommand.ResourceStatus` | resource · status · 本进程资源读数 · 打一份 · DebugCommand · debug | 打一份**本进程资源读数**（`res`）。 |
+| 2232 | object | `DebugCommand.ResetResourcePeaks` | reset · resource · peaks · DebugCommand · debug | 清空资源监视器的峰值与帧统计（`res reset`），从零开始统计一段新的负载。 |
+| 2243 | object | `DebugCommand.PerfSectionsOn` | perf · sections · 切片记进 · DebugCommand · debug | 打开逐组件耗时统计（`perf on`）：此后每帧把每个 `perfTrace` 切片记进 * [com.spacet… |
+| 2246 | object | `DebugCommand.PerfSectionsOff` | perf · sections · off · 直到 · DebugCommand · debug | 关掉逐组件耗时统计（`perf off`）；已累积的样本保留，直到 [PerfSectionsReset]。 |
+| 2249 | object | `DebugCommand.PerfSectionsReset` | perf · sections · reset · 清空逐组件样本 · 换机位 · DebugCommand · debug | 清空逐组件样本（`perf reset`）：换机位 / 换模块开关后重新开始。 |
+| 2252 | object | `DebugCommand.PerfSectionsReport` | perf · sections · report · 逐模块汇总 · DebugCommand · debug | 逐模块汇总（`perf report`）。 |
+| 2255 | class | `DebugCommand.PerfSectionsReportRaw` | perf · sections · report · raw · 逐切片明细 · 条数 · DebugCommand · debug | 逐切片明细（`perf report raw [条数]`）。 |
+| 2258 | object | `DebugCommand.PerfModulesList` | perf · modules · list · 列出模块开关状态 · DebugCommand · debug | 列出模块开关状态（`perf modules`）。 |
+| 2266 | class | `DebugCommand.SetPerfModule` | set · perf · module · 打开 · 关掉一个组件模块 · DebugCommand · debug | 打开 / 关掉一个组件模块（`perf module <key> on\|off`）。 |
+| 2279 | class | `DebugCommand.SetAdaptiveScheduling` | set · adaptive · scheduling · 自适应调度 · 打开 · 关掉 · DebugCommand · debug | 打开 / 关掉**自适应调度**（`perf degrade on\|off`）。 |
+| 2286 | object | `DebugCommand.AdaptiveSchedulingStatus` | adaptive · scheduling · status · DebugCommand · debug | 自适应调度的当前状态（`perf degrade status` / `perf degrade`）。 |
+| 2301 | object | `DebugCommand.ResetAdaptiveScheduling` | reset · adaptive · scheduling · DebugCommand · debug | 清空自适应调度的压力统计（`perf degrade reset`）。 |
+| 2309 | object | `DebugCommand.PerfStageOrder` | perf · stage · order · 帧内执行顺序表 · 声明顺序 · 实测均摊 · 顺序依据 · DebugCommand · debug | 帧内执行顺序表（`perf order`）：声明顺序 + 实测均摊/帧 + 所属模块 + 顺序依据。 |
+| 2312 | object | `DebugCommand.PerfChildren` | perf · children · 兄弟进程 · 读数 · 子进程吃多少 · DebugCommand · debug | 兄弟进程 CPU 读数（`perf children`）：`:gpu` / Gecko 子进程吃多少。 |
+| 2329 | class | `DebugCommand.SetShearCurtainFlip` | set · shear · curtain · flip · 红移 / 蓝移水幕 · 红移 · 蓝移水幕 · 调试 · DebugCommand · debug | 把**红移 / 蓝移水幕**相对船头翻 180°（`shear curtain flip\|normal`，**调试用*… |
+| 2346 | class | `DebugCommand.SetShearCurtainTier` | set · shear · curtain · tier · 水幕 · 调试用 · 按某一档画 · 档位名 · 调试 · DebugCommand | 只把**水幕**按某一档画（`shear tier <档位名\|auto>`，**调试用**）。 |
+| 2363 | object | `DebugCommand.EgressToSurface` | egress · surface · 地表 Stage · 出舱 · 贴地带切到 · 地表 · DebugCommand · debug | 出舱（`egress`）：从舱内 T3 贴地带切到**地表 Stage**（`StageStyle.Mixed`）。 |
+| 2371 | object | `DebugCommand.BoardShip` | board · ship · 回舱 · 地表 · 切回舱 · DebugCommand · debug | 回舱（`board`）：从地表 Stage 切回舱内 Stage（`Mixed`）。 |
+| 2382 | object | `DebugCommand.DoorStatus` | door · status · 读数 · 矩形传送门 · 位姿 · 观察侧 · 锁住 · DebugCommand · debug | 矩形传送门的**读数**（`door status`）：门在不在、位姿、观察侧、是否被 R9 锁住。 |
+| 2401 | class | `DebugCommand.DoorWalk` | door · walk · 假设眼位 · 走一次矩形门 · 默认 · DebugCommand · debug | 用**假设眼位**走一次矩形门（`door walk [米]`，默认 `1.2 m`），验"走进门就穿到另一端"。 |
+| 2412 | class | `DebugCommand.DoorMove` | door · move · 移动锁 · 矩形门进入 · 退出 · DebugCommand · debug | 矩形门进入 / 退出**移动锁**（`door move <start\|end>`，需求 R9）。 |
+| 2428 | class | `DebugCommand.DoorPlace` | door · place · 舱外门 · 挪到 · 出舱点前方 · 距离 · 朝向 · DebugCommand · debug | 把**舱外门**挪到"出舱点前方 `距离` 米、相对船头 `朝向` 度"（`door place <米> <度>`，需… |
+| 2441 | class | `DebugCommand.DoorFaceAway` | door · face · away · 舱内门 · 整体转 · 朝向玩家 · DebugCommand · debug | 把**舱内门**整体转 180°，让它的背面（`B1`）朝向玩家（`door face front\|away`）。 |
+| 2450 | object | `DebugCommand.DoorEditCabin` | door · edit · cabin · 舱内门 · 请求编辑 · 证据 · DebugCommand · debug | 请求编辑**舱内门**（`door edit cabin`），用来取 R7 的证据： * "舱外状态下舱内门不可移动 … |
+| 2459 | class | `DebugCommand.SurfaceWorldLayer` | surface · world · layer · 图层名 · 地表世界 · DebugCommand · debug | 地表世界的**图层名**（`surface world <层> <on\|off>` 用）。 |
+| 2510 | object | `DebugCommand.SurfaceWorldStatus` | surface · world · status · 地形块数 · 眼高 · 遮罩阶段 · 图层开关 · 锚点 · DebugCommand · debug | 读一行地表世界读数（地形块数 / 眼高 / 遮罩阶段 / 图层开关 / 锚点）。 |
+| 2524 | class | `DebugCommand.SoundShip` | sound · ship · 飞船位置 · DebugCommand · debug | 从**飞船位置**播一条起降空间音效（`sound ship [cue]`）。 |
+| 2535 | class | `DebugCommand.SoundStar` | sound · star · 行星系中央天体背景音乐 · 触发 · DebugCommand · debug | 读 / 触发**行星系中央天体背景音乐**（`sound star [systemId]`）。 |
+| 2543 | class | `DebugCommand.SetSurfaceWorldLayer` | set · surface · world · layer · 取证 · DebugCommand · debug | 显隐地表世界的某一层（取证 A/B 用）。 |
+| 2549 | object | `DebugCommand.SurfaceVehicleStatus` | surface · vehicle · status · DebugCommand · debug | 读一行行星飞行器读数（`surface vehicle` / `surface vehicle status`）。 |
+| 2560 | class | `DebugCommand.SetSurfaceVehicle` | set · surface · vehicle · 召唤 · 收起行星飞行器 · DebugCommand · debug | 召唤 / 收起行星飞行器（`surface vehicle on\|off`）。 |
+| 2579 | class | `DebugCommand.SetGroundShadow` | set · ground · shadow · 浓度 · DebugCommand · debug | 地表贴地影子的开关 / 浓度（`surface world shadow on\|off\|strength <f>`）。 |
+| 2594 | class | `DebugCommand.SetSurfaceAmbientExponent` | set · surface · ambient · exponent · DebugCommand · debug | 改环境光的强度指数（`surface world env exponent <f>`）。 |
+| 2609 | class | `DebugCommand.SetSurfaceAmbientGroundBounce` | set · surface · ambient · ground · bounce · 地面反弹份额 · 改环境光下半球 · DebugCommand · debug | 改环境光下半球的**地面反弹份额**（`surface world env bounce <0…1>`）。 |
+| 2620 | class | `DebugCommand.AvatarAim` | avatar · aim · 地表移动 · 推杆到 · 画一次落点指示器 · DebugCommand · debug | 地表移动：按"推杆到 [distanceM]"画一次落点指示器（`avatar aim <米>`）。 |
+| 2632 | class | `DebugCommand.AvatarStick` | avatar · stick · 摇杆读数 · 地表移动 · 设置 · 一帧起走产品路径 · DebugCommand · debug | 地表移动：设置**摇杆读数**（`avatar stick <0…1> [yaw°]`），下一帧起走产品路径。 |
+| 2649 | class | `DebugCommand.AvatarTravel` | avatar · travel · 调试虚拟位移 · 地表移动 · DebugCommand · debug | 地表移动：**调试虚拟位移**（`avatar travel <米> [yaw°]`）。 |
+| 2660 | object | `DebugCommand.AvatarStickLive` | avatar · stick · live · 右手柄摇杆 · 地表移动 · 推杆量交回 · DebugCommand · debug | 地表移动：把推杆量交回**右手柄摇杆**（`avatar stick live`）。 |
+| 2668 | class | `DebugCommand.SetAvatarLampVisible` | set · avatar · lamp · visible · 随身隐形光源 · 地表移动 · 形象 · 开关 · DebugCommand · debug | 地表移动：形象**随身隐形光源**的开关（`avatar lamp on\|off`）。 |
+| 2678 | class | `DebugCommand.SetAvatarLampIntensity` | set · avatar · lamp · intensity · 地表移动 · 原生量纲 · DebugCommand · debug | 地表移动：随身光源的强度（`avatar lamp intensity <f>`，原生量纲）。 |
+| 2686 | object | `DebugCommand.AvatarJump` | avatar · jump · 地表移动 · 请求一次跳跃 · DebugCommand · debug | 地表移动：请求一次跳跃（`avatar jump`）。 |
+| 2689 | class | `DebugCommand.SetAvatarBodyVisible` | set · avatar · body · visible · 地表移动 · 形象本体显隐 · 第三人称 · 取证 · DebugCommand · debug | 地表移动：形象本体显隐（`avatar body on\|off`，第三人称 A/B 取证用）。 |
+| 2697 | object | `DebugCommand.AvatarHandStatus` | avatar · hand · status · 手部链路 · 地表移动 · 读数 · DebugCommand · debug | 地表移动：读**手部链路**读数（`avatar hand` / `avatar hand status`）。 |
+| 2707 | class | `DebugCommand.SetAvatarHandInject` | set · avatar · hand · inject · 假手位姿注入 · 地表移动 · 打开 · 关闭 · DebugCommand · debug | 地表移动：打开 / 关闭**假手位姿注入**（`avatar hand inject on\|off`）。 |
+| 2725 | class | `DebugCommand.SetCabinHandProbe` | set · cabin · hand · probe · 调试手 · 偏航 · 俯仰 · 滚转 · DebugCommand · debug | 舱内**调试手**（`cabin hand <x> <y> <z> [偏航] [俯仰] [滚转] [fist\|open… |
+| 2744 | object | `DebugCommand.ClearCabinHandProbe` | clear · cabin · hand · probe · 舱内调试手 · 关闭注入 · 回到真实手部数据 · DebugCommand · debug | 舱内调试手：关闭注入（`cabin hand off`），回到真实手部数据。 |
+| 2751 | object | `DebugCommand.AvatarGestureStatus` | avatar · gesture · status · 手势链路 · 地表移动 · 读数 · DebugCommand · debug | 地表移动：读**手势链路**读数（`avatar gesture` / `avatar gesture status`… |
+| 2760 | object | `DebugCommand.ResetAvatarGestureStats` | reset · avatar · gesture · stats · 手势计数表清零 · DebugCommand · debug | 舱内：把手势计数表清零（`avatar gesture reset`）。 |
+| 2768 | object | `DebugCommand.GrabArbitrationStatus` | grab · arbitration · status · 抓握仲裁 · DebugCommand · debug | 抓握仲裁：读影子探针的一行读数（`grab status`）。 |
+| 2775 | object | `DebugCommand.ResetGrabArbitration` | reset · grab · arbitration · 抓握仲裁 · DebugCommand · debug | 抓握仲裁：清零影子探针的计数（`grab reset`）。 |
+| 2785 | class | `DebugCommand.SetGrabVolumeOverlay` | set · grab · volume · overlay · 抓握判定区可视化 · 关半透明体积层 · DebugCommand · debug | 抓握判定区可视化：开 / 关半透明体积层（`grab volume on\|off`）。 |
+| 2793 | object | `DebugCommand.GrabVolumeStatus` | grab · volume · status · 抓握判定区可视化 · DebugCommand · debug | 抓握判定区可视化：读开关状态与当前显示的壳（`grab volume status`）。 |
+| 2802 | class | `DebugCommand.SetAvatarGestureInject` | set · avatar · gesture · inject · 合成手势 · 地表移动 · 注入一个 · DebugCommand · debug | 地表移动：注入一个**合成手势**（`avatar gesture fist\|gun\|confirm\|pinch\|pa… |
+| 2805 | object | `DebugCommand.ClearAvatarAim` | clear · avatar · aim · 地表移动 · 收起落点指示器 · DebugCommand · debug | 地表移动：收起落点指示器（`avatar aim clear`，相当于松杆）。 |
+| 2808 | object | `DebugCommand.AvatarStatus` | avatar · status · 地表移动 · 读一行读数 · DebugCommand · debug | 地表移动：读一行读数（`avatar status`）。 |
+| 2816 | object | `DebugCommand.AvatarJointProbe` | avatar · joint · probe · 骨架关节可写性探针 · 地表移动 · DebugCommand · debug | 地表移动：**骨架关节可写性探针**（`avatar probe`，`avatar-and-locomotion.md… |
+| 2824 | object | `DebugCommand.AvatarJointProbeReport` | avatar · joint · probe · report · 跨帧关节保持探针 · 地表移动 · 结论 · DebugCommand · debug | 地表移动：读**跨帧关节保持探针**的结论（`avatar probe report`）。 |
+| 2835 | class | `DebugCommand.AvatarJointHold` | avatar · joint · hold · 指定骨 / 指定角度 · 地表移动 · 指定骨 · 指定角度 · 跨帧保持探针 · DebugCommand · debug | 地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。 |
+| 2838 | object | `DebugCommand.TelescopeStatus` | telescope · status · 天文望远镜 · 读一行读数 · 档位 · 像面 · 握屏 · DebugCommand · debug | 天文望远镜：读一行读数（`telescope status`：档位 / θ / φ / 像面 / 握屏）。 |
+| 2845 | class | `DebugCommand.TelescopeZoom` | telescope · zoom · 天文望远镜 · 换档 · DebugCommand · debug | 天文望远镜：换档（`telescope zoom in\|out`）。 |
+| 2855 | class | `DebugCommand.TelescopeField` | telescope · field · 天文望远镜 · 直接设档位下标 · DebugCommand · debug | 天文望远镜：直接设档位下标（`telescope field <0…6>`）。 |
+| 2866 | class | `DebugCommand.TelescopeAim` | telescope · aim · 天文望远镜 · 直接设逻辑视向 · 方位 · 俯仰 · DebugCommand · debug | 天文望远镜：直接设逻辑视向 θ（`telescope aim <方位°> <俯仰°>`）。 |
+| 2869 | class | `DebugCommand.TelescopeAimBody` | telescope · aim · body · 天文望远镜 · 个天体 · 心天体 · DebugCommand · debug | 天文望远镜：把准星对准本帧窗外第 N 个天体（`telescope aim body <下标>`，0 = 中心天体）。 |
+| 2872 | object | `DebugCommand.TelescopeSnapMount` | telescope · snap · mount · 天文望远镜 · 跳过 · 缓动 · DebugCommand · debug | 天文望远镜：把镜筒立刻摆到当前 θ（跳过 0.2 s 缓动；只看"筒子真的转了"）。 |
+| 2884 | class | `DebugCommand.TelescopeGrabScreen` | telescope · grab · screen · 调试握屏 · 天文望远镜 · 装配根坐标米 · DebugCommand · debug | 天文望远镜：**调试握屏**（`telescope grab <x> <y> <z>`，装配根坐标米）。 |
+| 2897 | class | `DebugCommand.TelescopeMoveScreen` | telescope · move · screen · 调试移动手 · 天文望远镜 · 装配根坐标米 · DebugCommand · debug | 天文望远镜：**调试移动手**（`telescope move <x> <y> <z>`，装配根坐标米）。 |
+| 2913 | class | `DebugCommand.TelescopeAimRay` | telescope · aim · ray · 调试手柄射线 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试手柄射线**（`telescope ray <x> <y> <z> <dx> <dy> <dz>`… |
+| 2929 | object | `DebugCommand.TelescopeLockCrosshair` | telescope · lock · crosshair · 十字准星锁定 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**十字准星锁定**（`telescope lock`）—— 把准星下的目标交给驾驶会话。 |
+| 2941 | object | `DebugCommand.TelescopeCrosshairClick` | telescope · crosshair · click · 支架屏准星点击 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**支架屏准星点击**（`telescope crosshair`）—— 与玩家用射线点准星同一条产品代码。 |
+| 2944 | object | `DebugCommand.TelescopeReleaseScreen` | telescope · release · screen · 天文望远镜 · 不回位 · DebugCommand · debug | 天文望远镜：调试握屏的松手（`telescope release`；姿态停在原处，不回位）。 |
+| 2952 | object | `DebugCommand.TelescopeTubeGrab` | telescope · tube · grab · 调试握筒 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试握筒**（`telescope tube grab`）—— 把手放到镜筒旁并握住。 |
+| 2963 | class | `DebugCommand.TelescopeTubeTurn` | telescope · tube · turn · 调试转镜筒 · 天文望远镜 · 方位 · 俯仰 · DebugCommand · debug | 天文望远镜：**调试转镜筒**（`telescope tube turn <方位°> <俯仰°>`）。 |
+| 2966 | object | `DebugCommand.TelescopeTubeRelease` | telescope · tube · release · 天文望远镜 · 调试松开镜筒 · DebugCommand · debug | 天文望远镜：调试松开镜筒（`telescope tube release`；停在当前角度）。 |
+| 2976 | class | `DebugCommand.TelescopeEyeForce` | telescope · eye · force · 强制目镜接近距离 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**强制目镜接近距离**（`telescope eye on\|off\|<米>`）。 |
+| 2987 | class | `DebugCommand.TelescopeEyeGap` | telescope · eye · gap · 强制"相机—像面"的跟随间隙 · 天文望远镜 · 强制 · 相机 · 像面 · 跟随间隙 · 毫米 | 天文望远镜：**强制"相机—像面"的跟随间隙**（`telescope gap <毫米>\|off`）。 |
+| 2997 | class | `DebugCommand.TelescopeImageVisible` | telescope · image · visible · 强制像面可见 / 隐藏 · 天文望远镜 · 强制像面可见 · 隐藏 · DebugCommand · debug | 天文望远镜：**强制像面可见 / 隐藏**（`telescope image on\|off`）。 |
+| 3007 | class | `DebugCommand.TelescopePanelLift` | telescope · panel · lift · 调试把支架屏叠层沿屏面法线外移 · 天文望远镜 · 毫米 · DebugCommand · debug | 天文望远镜：**调试把支架屏叠层沿屏面法线外移**（`telescope panel z <毫米>`）。 |
+| 3016 | class | `DebugCommand.TelescopeSlidePitch` | telescope · slide · pitch · 调试滑左刻度 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试滑左刻度**（`telescope slide pitch <Δv>`）。 |
+| 3026 | class | `DebugCommand.TelescopeSlideYaw` | telescope · slide · yaw · 调试滑下刻度 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试滑下刻度**（`telescope slide yaw <Δu>`）。 |
+| 3035 | class | `DebugCommand.TelescopeSlideZoom` | telescope · slide · zoom · 调试滑右刻度 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试滑右刻度**（`telescope slide zoom <Δv>`）。 |
+| 3043 | object | `DebugCommand.TelescopeResetScreen` | telescope · reset · screen · 调试复位 · 天文望远镜 · DebugCommand · debug | 天文望远镜：**调试复位**（`telescope reset`）—— 两个球关节回静止姿态。 |
+| 3064 | class | `DebugCommand.MediaControl` | media · control · 动作 · 参数 · DebugCommand · debug | 多媒体显示屏的调试指令（`media <动作> [参数]`）。 |
+| 3083 | class | `DebugCommand.MusicBox` | music · box · 动作 · 参数 · DebugCommand · debug | 天体音乐盒的调试指令（`music <动作> [参数]`）。 |
+| 3108 | class | `DebugCommand.SpatialProbe` | spatial · probe · 空间交互探针 · DebugCommand · debug | 空间交互探针（`spatial tap\|hover <x> <y> <z>`、`spatial status`）。 |
+| 3121 | class | `TraceLogAction` | trace · log · action · debug | `log` 指令的四个动作。 |
+| 3142 | class | `TabletAppTarget` | tablet · app · target · 平板 · debug | 平板上能被"点"到的应用入口。 |
+| 3180 | class | `FaceTarget` | face · target · debug | [DebugCommand.Face] 可以对准的目标。 |
+| 3200 | fun | `describe` | describe · debug | 日志用的一行描述。 |
+| 3732 | val | `SCENE_LOG_MIN_INTERVAL_SECONDS` | scene · log · min · interval · seconds · debug | `scene objects log` 允许的最短间隔（秒）：1 s 已接近人读日志的下限，再短只会淹掉别的通道。 |
+| 3735 | val | `SCENE_LOG_MAX_INTERVAL_SECONDS` | scene · log · max · interval · seconds · 足够看清趋势 · debug | `scene objects log` 允许的最长间隔（秒）：60 s 足够看清趋势，又不至于一条都不打。 |
+| 3738 | val | `SCENE_LOG_DEFAULT_INTERVAL_SECONDS` | scene · log · default · interval · seconds · 节奏 · debug | `scene objects log` 首次打开时的默认间隔（秒）：2 s 对上"人眼扫一眼日志再抬头"的节奏。 |
 
 ### `DebugCommandChannel.kt`
 
@@ -5921,49 +5921,49 @@
 | 619 | val | `CHECKER_TEXTURE_SIZE_PX` | checker · texture · size · 棋盘贴图边长 · 像素 · debug | 棋盘贴图边长（像素）。 |
 | 622 | val | `CHECKER_CELL_COUNT` | checker · cell · count · debug | 棋盘每边的格数。 |
 | 625 | val | `CHECKER_DARK_COLOR` | checker · dark · color · 品红 · debug | 棋盘的暗格颜色：品红（`#FF00FF`）。 |
-| 633 | val | `MATERIAL_PROBE_ATTACHED` | material · probe · attached · 探针总开关 · 默认关闭 · 重装 · debug | 探针总开关：默认关闭，复验时改 `true` 重装。 |
-| 655 | val | `VISIBILITY_BEACON_ATTACHED` | visibility · beacon · attached · 巨大纯色 · 见性信标开关 · 三块 · 四边形 · 容到底画不画 · debug | 可见性信标开关：三块**巨大纯色**四边形，专门用来一次判死「SpatialView 里的 3D 内容到底画不画」。 |
-| 663 | val | `PROBE_RENDER_TO_TEXTURE_ENABLED` | probe · render · texture · enabled · debug | 两个子探针的开关。 |
-| 666 | val | `PROBE_SHADER_GRAPH_ENABLED` | probe · shader · graph · enabled · 着色器图探针开关 · 说明 · debug | 着色器图探针开关（见 [PROBE_RENDER_TO_TEXTURE_ENABLED] 的说明）。 |
-| 677 | val | `TONE_MAPPING_PROBE_ATTACHED` | tone · mapping · probe · attached · 独立于 · 色调映射 · 探针总开关 · 独立 · debug | 色调映射 A/B 探针总开关（**独立于** [MATERIAL_PROBE_ATTACHED]）。 |
-| 687 | val | `ADD_OPACITY_PROBE_ATTACHED` | add · opacity · probe · attached · 独立于 · 加法混合 · 探针开关 · 独立 · debug | 加法混合 × `setOpacity` 探针开关（**独立于**其它探针）。 |
-| 694 | val | `CAPTURE_REFERENCE_PROBE_ATTACHED` | capture · reference · probe · attached · 独立于 · 捕获参照板开关 · 独立 · debug | 捕获参照板开关（**独立于**其它探针，见 [runCaptureReferenceProbe]）。 |
-| 702 | class | `CaptureReferenceQuad` | capture · reference · quad · 参照板规格 · 名字 · 基色 · 边长 · 距离 · debug | 参照板规格：名字 / 基色 / 边长（米）/ 距离（米）/ 相对相机的高度偏移（米）。 |
-| 703 | val | `name` | name · debug |  |
-| 704 | val | `color` | color · debug |  |
-| 705 | val | `sizeM` | size · debug |  |
-| 706 | val | `distanceM` | distance · debug |  |
-| 707 | val | `heightOffsetM` | height · offset · debug |  |
-| 721 | val | `CAPTURE_REFERENCE_SPECS` | capture · reference · specs · 参照板清单 · debug | 参照板清单。 |
-| 729 | val | `ADD_PROBE_DISTANCE_M` | add · probe · distance · debug | 加法探针离眼睛多远（米）。 |
-| 732 | val | `ADD_PROBE_QUAD_SIZE_M` | add · probe · quad · size · debug | 加法探针每块四边形的边长（米）。 |
-| 735 | val | `ADD_PROBE_STRIDE_M` | add · probe · stride · 边长 · 间隙 · 保证相邻不重叠 · 比色不串色 · debug | 四块四边形中心的横向步距（米）：边长 + 4 mm 间隙，保证相邻不重叠、比色不串色。 |
-| 738 | val | `ADD_PROBE_BACKDROP_WIDTH_M` | add · probe · backdrop · width · 背景板宽度 · debug | 背景板宽度（米）：盖住整排四边形并留边，避免房间画面从缝里透进来。 |
-| 741 | val | `ADD_PROBE_BACKDROP_HEIGHT_M` | add · probe · backdrop · height · 背景板高度 · 比四边形高一些 · debug | 背景板高度（米）：比四边形高一些，防止相机微动时露出房间。 |
-| 744 | val | `ADD_PROBE_BACKDROP_DEPTH_M` | add · probe · backdrop · depth · debug | 背景板比加法四边形更远多少（米）：远一点点就不会 z-fighting，也不会挡住它们。 |
-| 747 | val | `ADD_PROBE_HEIGHT_OFFSETS_M` | add · probe · height · offsets · debug | 加法探针两排的高度偏移（米）。 |
-| 755 | val | `ADD_PROBE_YAW_DEGREES_M` | add · probe · yaw · degrees · 世界 · debug | 加法探针摆几个朝向（度，绕 +Y；0 = 世界 −Z）。 |
-| 758 | val | `ADD_PROBE_OPACITIES` | add · probe · opacities · 四块四边形分别设 · 左到右 · debug | 四块四边形分别设的 opacity，从左到右。 |
-| 768 | val | `ADD_PROBE_BASE_COLOR` | add · probe · base · color · 纯红 · debug | 加法探针的基色：**纯红**（`1, 0, 0`）。 |
-| 776 | val | `ADD_PROBE_CONTROL_COLOR` | add · probe · control · color · 不透明纯绿 · debug | 加法探针的对照组颜色：**不透明纯绿**。 |
-| 783 | val | `TONE_QUAD_SPECS` | tone · quad · specs · 两块 · 四边形 · 显示名 · 开色调映射 · 横向偏移 · 负数 · 偏左 | 两块 A/B 四边形：显示名 / 是否开色调映射 / 横向偏移（米，负数 = 偏左）。 |
-| 789 | val | `TONE_QUAD_DISTANCE_M` | tone · quad · distance · 四边形离眼睛多远 · debug | A/B 四边形离眼睛多远（米）。 |
-| 792 | val | `TONE_QUAD_SIZE_M` | tone · quad · size · 四边形边长 · debug | A/B 四边形边长（米）。 |
-| 800 | val | `TONE_QUAD_HEIGHT_OFFSETS_M` | tone · quad · height · offsets · 三档一起摆 · debug | A/B 四边形相对眼睛的高度偏移（米），三档一起摆。 |
-| 803 | val | `TONE_STEP_TEXTURE_WIDTH_PX` | tone · step · texture · width · 贴图宽度 · 像素 · debug | A/B 贴图宽度（像素）。 |
-| 806 | val | `TONE_STEP_TEXTURE_HEIGHT_PX` | tone · step · texture · height · 贴图高度 · 像素 · debug | A/B 贴图高度（像素）。 |
-| 809 | val | `TONE_STEP_GRAY_LEVELS` | tone · step · gray · levels · 贴图 · 档灰度值 · 线性间距 · debug | A/B 贴图的 5 档灰度值（0–255，线性间距）。 |
-| 812 | val | `PROBE_TEXTURE_SIZE` | probe · texture · size · 离屏贴图边长 · 像素 · debug | 离屏贴图边长（像素）。 |
-| 815 | val | `PROBE_MISSING_BUNDLE_PATH` | probe · missing · bundle · path · 故意指向一个不存 · debug | 故意指向一个不存在的 bundle，用来观察失败形态。 |
-| 818 | val | `PROBE_BUNDLE_URL` | probe · bundle · url · 模块 · 生成 · debug | 随 APK 打包的资产 bundle（由 `editor-asset` 模块从 `res3d/` 生成）。 |
-| 827 | val | `PROBE_MATERIAL_NAME` | probe · material · name · 不是裸名字 · debug | bundle 里着色器图材质的路径（**不是裸名字**）。 |
-| 830 | val | `PROBE_SHADER_GRAPH_SIZE_M` | probe · shader · graph · size · debug | 着色器图材质四边形边长（米）。 |
-| 833 | val | `PROBE_SHADER_GRAPH_HEIGHTS_M` | probe · shader · graph · heights · debug | 着色器图材质试摆的三个高度（米）。 |
-| 836 | val | `PROBE_DISPLAY_DISTANCE_M` | probe · display · distance · 正前方 · debug | 结果四边形离玩家多远（米，Stage −Z 正前方）。 |
-| 839 | val | `PROBE_DISPLAY_HEIGHT_M` | probe · display · height · debug | 结果四边形离地多高（米）。 |
-| 842 | val | `PROBE_DISPLAY_SIZE_M` | probe · display · size · debug | 结果四边形边长（米）。 |
-| 845 | val | `PROBE_DISPLAY_OFFSET_X` | probe · display · offset · 负数 · 偏左 · debug | 结果四边形相对正前方的横向偏移（米，负数 = 偏左）。 |
-| 848 | val | `PROBE_SOURCE_HIDDEN_Y_M` | probe · source · hidden · debug | 源实体藏到地面以下的深度（米）。 |
+| 634 | val | `MATERIAL_PROBE_ATTACHED` | material · probe · attached · 探针总开关 · 默认关闭 · 重装 · debug | 探针总开关：默认关闭，复验时改 `true` 重装。 |
+| 656 | val | `VISIBILITY_BEACON_ATTACHED` | visibility · beacon · attached · 巨大纯色 · 见性信标开关 · 三块 · 四边形 · 容到底画不画 · debug | 可见性信标开关：三块**巨大纯色**四边形，专门用来一次判死「SpatialView 里的 3D 内容到底画不画」。 |
+| 664 | val | `PROBE_RENDER_TO_TEXTURE_ENABLED` | probe · render · texture · enabled · debug | 两个子探针的开关。 |
+| 667 | val | `PROBE_SHADER_GRAPH_ENABLED` | probe · shader · graph · enabled · 着色器图探针开关 · 说明 · debug | 着色器图探针开关（见 [PROBE_RENDER_TO_TEXTURE_ENABLED] 的说明）。 |
+| 678 | val | `TONE_MAPPING_PROBE_ATTACHED` | tone · mapping · probe · attached · 独立于 · 色调映射 · 探针总开关 · 独立 · debug | 色调映射 A/B 探针总开关（**独立于** [MATERIAL_PROBE_ATTACHED]）。 |
+| 688 | val | `ADD_OPACITY_PROBE_ATTACHED` | add · opacity · probe · attached · 独立于 · 加法混合 · 探针开关 · 独立 · debug | 加法混合 × `setOpacity` 探针开关（**独立于**其它探针）。 |
+| 695 | val | `CAPTURE_REFERENCE_PROBE_ATTACHED` | capture · reference · probe · attached · 独立于 · 捕获参照板开关 · 独立 · debug | 捕获参照板开关（**独立于**其它探针，见 [runCaptureReferenceProbe]）。 |
+| 703 | class | `CaptureReferenceQuad` | capture · reference · quad · 参照板规格 · 名字 · 基色 · 边长 · 距离 · debug | 参照板规格：名字 / 基色 / 边长（米）/ 距离（米）/ 相对相机的高度偏移（米）。 |
+| 704 | val | `name` | name · debug |  |
+| 705 | val | `color` | color · debug |  |
+| 706 | val | `sizeM` | size · debug |  |
+| 707 | val | `distanceM` | distance · debug |  |
+| 708 | val | `heightOffsetM` | height · offset · debug |  |
+| 722 | val | `CAPTURE_REFERENCE_SPECS` | capture · reference · specs · 参照板清单 · debug | 参照板清单。 |
+| 730 | val | `ADD_PROBE_DISTANCE_M` | add · probe · distance · debug | 加法探针离眼睛多远（米）。 |
+| 733 | val | `ADD_PROBE_QUAD_SIZE_M` | add · probe · quad · size · debug | 加法探针每块四边形的边长（米）。 |
+| 736 | val | `ADD_PROBE_STRIDE_M` | add · probe · stride · 边长 · 间隙 · 保证相邻不重叠 · 比色不串色 · debug | 四块四边形中心的横向步距（米）：边长 + 4 mm 间隙，保证相邻不重叠、比色不串色。 |
+| 739 | val | `ADD_PROBE_BACKDROP_WIDTH_M` | add · probe · backdrop · width · 背景板宽度 · debug | 背景板宽度（米）：盖住整排四边形并留边，避免房间画面从缝里透进来。 |
+| 742 | val | `ADD_PROBE_BACKDROP_HEIGHT_M` | add · probe · backdrop · height · 背景板高度 · 比四边形高一些 · debug | 背景板高度（米）：比四边形高一些，防止相机微动时露出房间。 |
+| 745 | val | `ADD_PROBE_BACKDROP_DEPTH_M` | add · probe · backdrop · depth · debug | 背景板比加法四边形更远多少（米）：远一点点就不会 z-fighting，也不会挡住它们。 |
+| 748 | val | `ADD_PROBE_HEIGHT_OFFSETS_M` | add · probe · height · offsets · debug | 加法探针两排的高度偏移（米）。 |
+| 756 | val | `ADD_PROBE_YAW_DEGREES_M` | add · probe · yaw · degrees · 世界 · debug | 加法探针摆几个朝向（度，绕 +Y；0 = 世界 −Z）。 |
+| 759 | val | `ADD_PROBE_OPACITIES` | add · probe · opacities · 四块四边形分别设 · 左到右 · debug | 四块四边形分别设的 opacity，从左到右。 |
+| 769 | val | `ADD_PROBE_BASE_COLOR` | add · probe · base · color · 纯红 · debug | 加法探针的基色：**纯红**（`1, 0, 0`）。 |
+| 777 | val | `ADD_PROBE_CONTROL_COLOR` | add · probe · control · color · 不透明纯绿 · debug | 加法探针的对照组颜色：**不透明纯绿**。 |
+| 784 | val | `TONE_QUAD_SPECS` | tone · quad · specs · 两块 · 四边形 · 显示名 · 开色调映射 · 横向偏移 · 负数 · 偏左 | 两块 A/B 四边形：显示名 / 是否开色调映射 / 横向偏移（米，负数 = 偏左）。 |
+| 790 | val | `TONE_QUAD_DISTANCE_M` | tone · quad · distance · 四边形离眼睛多远 · debug | A/B 四边形离眼睛多远（米）。 |
+| 793 | val | `TONE_QUAD_SIZE_M` | tone · quad · size · 四边形边长 · debug | A/B 四边形边长（米）。 |
+| 801 | val | `TONE_QUAD_HEIGHT_OFFSETS_M` | tone · quad · height · offsets · 三档一起摆 · debug | A/B 四边形相对眼睛的高度偏移（米），三档一起摆。 |
+| 804 | val | `TONE_STEP_TEXTURE_WIDTH_PX` | tone · step · texture · width · 贴图宽度 · 像素 · debug | A/B 贴图宽度（像素）。 |
+| 807 | val | `TONE_STEP_TEXTURE_HEIGHT_PX` | tone · step · texture · height · 贴图高度 · 像素 · debug | A/B 贴图高度（像素）。 |
+| 810 | val | `TONE_STEP_GRAY_LEVELS` | tone · step · gray · levels · 贴图 · 档灰度值 · 线性间距 · debug | A/B 贴图的 5 档灰度值（0–255，线性间距）。 |
+| 813 | val | `PROBE_TEXTURE_SIZE` | probe · texture · size · 离屏贴图边长 · 像素 · debug | 离屏贴图边长（像素）。 |
+| 816 | val | `PROBE_MISSING_BUNDLE_PATH` | probe · missing · bundle · path · 故意指向一个不存 · debug | 故意指向一个不存在的 bundle，用来观察失败形态。 |
+| 819 | val | `PROBE_BUNDLE_URL` | probe · bundle · url · 模块 · 生成 · debug | 随 APK 打包的资产 bundle（由 `editor-asset` 模块从 `res3d/` 生成）。 |
+| 828 | val | `PROBE_MATERIAL_NAME` | probe · material · name · 不是裸名字 · debug | bundle 里着色器图材质的路径（**不是裸名字**）。 |
+| 831 | val | `PROBE_SHADER_GRAPH_SIZE_M` | probe · shader · graph · size · debug | 着色器图材质四边形边长（米）。 |
+| 834 | val | `PROBE_SHADER_GRAPH_HEIGHTS_M` | probe · shader · graph · heights · debug | 着色器图材质试摆的三个高度（米）。 |
+| 837 | val | `PROBE_DISPLAY_DISTANCE_M` | probe · display · distance · 正前方 · debug | 结果四边形离玩家多远（米，Stage −Z 正前方）。 |
+| 840 | val | `PROBE_DISPLAY_HEIGHT_M` | probe · display · height · debug | 结果四边形离地多高（米）。 |
+| 843 | val | `PROBE_DISPLAY_SIZE_M` | probe · display · size · debug | 结果四边形边长（米）。 |
+| 846 | val | `PROBE_DISPLAY_OFFSET_X` | probe · display · offset · 负数 · 偏左 · debug | 结果四边形相对正前方的横向偏移（米，负数 = 偏左）。 |
+| 849 | val | `PROBE_SOURCE_HIDDEN_Y_M` | probe · source · hidden · debug | 源实体藏到地面以下的深度（米）。 |
 
 ### `PortalShapeProbe.kt`
 
@@ -6171,11 +6171,11 @@
 
 | 行 | 种类 | 名字 | 探针 | 摘要 |
 | --- | --- | --- | --- | --- |
-| 69 | object | `ShaderCompileLadder` | shader · compile · ladder · 真机编译阶梯 · 行星表面着色器 · 逐档加载一份 · 材质 · 编译 · 管线落地 · debug | 行星表面着色器的**真机编译阶梯**：逐档加载一份 Prewarm 材质，只量"编译 + 管线落地"的耗时。 |
-| 89 | class | `ShaderCompileLadder.Step` | step · 一档阶梯 · ShaderCompileLadder · debug | 一档阶梯。 |
-| 125 | fun | `ShaderCompileLadder.run` | run · 跑一轮阶梯 · 异步 · 立即返回 · ShaderCompileLadder · debug | 跑一轮阶梯（异步，立即返回）。 |
-| 143 | fun | `ShaderCompileLadder.runAll` | run · all · ShaderCompileLadder · debug | 顺序加载每一档并记录耗时。 |
-| 226 | fun | `ShaderCompileLadder.nativeHeapMegabytes` | native · heap · megabytes · ShaderCompileLadder · debug | 当前原生堆占用（MB）。 |
+| 73 | object | `ShaderCompileLadder` | shader · compile · ladder · 真机编译阶梯 · 行星表面着色器 · 逐档加载一份 · 材质 · 编译 · 管线落地 · debug | 行星表面着色器的**真机编译阶梯**：逐档加载一份 Prewarm 材质，只量"编译 + 管线落地"的耗时。 |
+| 93 | class | `ShaderCompileLadder.Step` | step · 一档阶梯 · ShaderCompileLadder · debug | 一档阶梯。 |
+| 129 | fun | `ShaderCompileLadder.run` | run · 跑一轮阶梯 · 异步 · 立即返回 · ShaderCompileLadder · debug | 跑一轮阶梯（异步，立即返回）。 |
+| 147 | fun | `ShaderCompileLadder.runAll` | run · all · ShaderCompileLadder · debug | 顺序加载每一档并记录耗时。 |
+| 230 | fun | `ShaderCompileLadder.nativeHeapMegabytes` | native · heap · megabytes · ShaderCompileLadder · debug | 当前原生堆占用（MB）。 |
 
 ### `SurfaceShaderProbe.kt`
 

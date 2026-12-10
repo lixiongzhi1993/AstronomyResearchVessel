@@ -65,6 +65,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * `surface ladder` 是调试指令；四份阶梯材质与产品材质**不同源**
  * （32 位版的哈希与 CPU `ValueNoise3.hash` 不等价），只能用于实测，
  * 生成脚本见 `tools/asset/make-shader-ladder.py`。
+ *
+ * 阶梯材质装在**只进 debug 的** `ladder-asset.bundle`（2026-12-10 从产品包拆出，
+ * 见 BUG-0345）：14 份 20 万行图会让产品包从 1.8 MB 涨到 6.6 MB。所以 release 包里
+ * 没有这个 bundle，本指令在 release 上只会回「没有资产包」。
  */
 object ShaderCompileLadder {
 
@@ -74,8 +78,8 @@ object ShaderCompileLadder {
     /** 日志前缀：与 `SURFACE-GPU` / `TERRAIN-CHUNK-SHADER` 区分，方便 `grep SHADER-LADDER`。 */
     private const val LOG_PREFIX = "SHADER-LADDER"
 
-    /** 随 APK 打包的资产包（`editor-asset` 模块产出）。 */
-    private const val BUNDLE_URL = "asset://editor-asset.bundle"
+    /** 随 APK 打包的**阶梯**资产包（`ladder-asset` 模块产出，只进 debug 构建）。 */
+    private const val BUNDLE_URL = "asset://ladder-asset.bundle"
 
     /** 两档之间的冷却（毫秒）：见类注释第 2 条纪律。 */
     private const val COOLDOWN_MILLIS = 1_500L

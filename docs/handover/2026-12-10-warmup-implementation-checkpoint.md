@@ -65,7 +65,8 @@
 | P5-b | **接近段减速接线**：`ApproachCorridor.clampedStepAu` / `cappedStepTowardAim` 的 `timeToImpactSeconds` 由预热剩余时间现算 | ✅ 已完成 | 模拟器 A/B：224 km/s vs 312 km/s（2026-12-10 10:54） |
 | P5-c | 目标半径 / 中心解析（`WarpTarget.id` → `Planet` / `Moon` 同名认领，系内局部中心 AU） | ✅ 已完成 | `SurfaceWarmupHost.corridorTimeToImpactSeconds`；认领不到回退 10 s，不猜 |
 | P5-d | 双目标"先瞄准"的**时间记忆** | 不做 | 只有每目标贴图产物才需要；子任务未实现前无对象（设计 §3.4） |
-| P6 | 资产包裁剪：剔除 `CompileLadderScene.usda`（680 KB）+ 16 份 `planetSurfaceL*.glsl` 阶梯副本（≈3 MB） | 待做 | `editor-asset.bundle` 体积下降；阶梯探针 `ShaderCompileLadder` 同时下线或改判据 |
+| P6 | 资产包裁剪：阶梯素材（14 份 `planetSurfaceL*.glsl` + `CompileLadderScene.usda`）拆到 `debug` 专用模块 | ✅ 已完成 | 产品包 **6.65 MB → 1.80 MB**（−73%）；阶梯包 4.84 MB 只进 debug；`make-shader-ladder.py --check` 通过 |
+| P6b | **release 打包缺陷**（自查发现）：`editor-asset` 是 `debugImplementation` ⇒ release 里五条着色器通路零材质 | ✅ 已修复（构建期已验证） | [BUG-0345](../bugs/BUG-0345-product-materials-missing-in-release-apk.md) · [修改报告](../changes/2026-12-10-release-asset-packaging.md)；`assembleRelease` 从 FAILED → SUCCESSFUL，release 包内 `editor-asset.bundle` 1 804 203 B、无阶梯包 |
 | P7 | 真机验证（减速是否真能藏住、帧率是否被编译线程拖塌） | 待授权 | 每轮需开发人员明确「开始真机调试」 |
 | O3/O4 | 让冷编译从 152 s 降到 ≤93 s（N3 内联合并 / 32 位哈希进产品） | 另一条线 | 见 perf §13.5 |
 
@@ -77,6 +78,17 @@
 | 减速效果 A/B（半角 20°、超巡 300 km/s） | 演习窗口开 **224 km/s**（≈ 17 793/80）；关 **312 km/s** | `status` 每 4 s 两读 |
 | 进带后放行 | 中心距 14 167→13 815 km 期间 176 km/s；越过 13 706 km 立刻回 300 km/s、日志停止 | logcat 10:53:40–43 |
 | 演习窗口调试口 | `adb shell setprop debug.spacetraveler.warmhold 300`（0 / 未设 = 关） | 模拟器 |
+
+### 5.2 P6 / P6b 的读数（2026-12-10 第三轮）
+
+| 读数 | 值 | 证据 |
+| --- | --- | --- |
+| 产品包体积 | **6 645 517 → 1 804 287 B**（−73%） | `editor-asset/build/spatial/bundle/editor-asset.bundle` |
+| 阶梯包体积 | **4 844 270 B**（只在 debug 包里） | `ladder-asset/build/spatial/bundle/ladder-asset.bundle` |
+| debug APK | 两份都在（1 804 229 + 4 844 111 B） | 解包 `app-debug.apk` |
+| release APK | 只有产品包（1 804 203 B），APK 267 MB | 解包 `app-release-unsigned.apk` |
+| release 构建 | `minifyReleaseWithR8` 从 FAILED → SUCCESSFUL（补 `-dontwarn`） | `:app:assembleRelease` |
+| 阶梯生成物 | 14 份变体 + 场景 `--check` 全通过 | `make-shader-ladder.py --check` 退出码 0 |
 
 
 ## 6. 关键常量与它们的依据（改之前先读注释）

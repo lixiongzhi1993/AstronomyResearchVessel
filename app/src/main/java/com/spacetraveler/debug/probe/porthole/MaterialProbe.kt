@@ -627,8 +627,9 @@ private const val CHECKER_DARK_COLOR = 0xFFFF00FF.toInt()
 /**
  * 探针总开关：默认关闭，复验时改 `true` 重装。
  *
- * ⚠️ **只能在 debug 构建里打开**：`editor-asset` 模块是 `debugImplementation`，
- * release 包里没有 `editor-asset.bundle`，打开后 `AssetBundle.load` 必然失败（画面无变化 + 一行错误日志）。
+ * release 包里 `editor-asset.bundle` 现在**是有的**（从 2026-12-10 起该模块随 release 出包，
+ * 因为产品材质就装在里头），所以这个开关在 release 里也能用；但探针本身是调试用的，
+ * 打开与否只看"这一轮要验什么"，不要因为"release 里也有包"就默认打开。
  */
 const val MATERIAL_PROBE_ATTACHED = false
 

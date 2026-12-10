@@ -106,11 +106,16 @@ dependencies {
     implementation(libs.spatial.core)
     // 空间资产模块：把 `editor-asset/src/main/res3d` 打成 `editor-asset.bundle`（见 KB 06 §4.0.3）。
     //
-    // **只在 debug 构建里生效**：这份 bundle 是验证 `ShaderGraphMaterial` 通道用的开图场景
-    // （38 KB），不是产品资产；用 `implementation` 会让每个 release 包都常驻一条
-    // `AssetBundle.load("asset://editor-asset.bundle")` 的可用路径 + 一份永远不用的资产。
-    // 因此 `universe/adapter/MaterialProbe.kt` 的探针只能跑 debug 包：release 里没有这个 bundle。
-    debugImplementation(project(":editor-asset"))
+    // **必须用 `implementation`（两种构建类型都带）**：这份 bundle 从 2026-11-24 起承载**产品材质**
+    // —— 行星表面（`PlanetSurfaceShaderSurface`）、穹顶（`ShaderDomeGpu`）、地形块
+    // （`TerrainMeshPool`）、星系盘（`GalaxyDiskShader`）、房间遮挡（`RoomMeshOccluder`）
+    // 全部从 `asset://editor-asset.bundle` 取材质。只在 debug 里给会让 release 包零材质，
+    // 五条通路一起退化成 CPU / 顶点色（BUG-0352，2026-12-10 解包 release 包发现）。
+    implementation(project(":editor-asset"))
+    // 编译阶梯素材（14 份 20 万行 GLSL，约 5 MB）：纯调试素材，**只进 debug**。
+    // 拆出去之后 release 的资产从 6.6 MB 降到约 1.5 MB，`spatialbundle pack` 也不必每次重编阶梯。
+    // 用它的是 `debug/probe/surface/ShaderCompileLadder.kt`（`asset://ladder-asset.bundle`）。
+    debugImplementation(project(":ladder-asset"))
     implementation(libs.spatial.ui.platform)
     implementation(libs.spatial.ui.foundation)
     implementation(libs.spatial.ui.design)

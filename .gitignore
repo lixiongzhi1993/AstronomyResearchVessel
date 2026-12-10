@@ -34,6 +34,8 @@ __pycache__/
 # Spatial Editor / spatialbundle 在 res3d 源目录里留下的打包缓存（可重建，不入库）
 editor-asset/src/main/res3d/**/.CacheData/
 editor-asset/src/main/res3d/**/*.bundle
+ladder-asset/src/main/res3d/**/.CacheData/
+ladder-asset/src/main/res3d/**/*.bundle
 
 # 调试用的截图 / 导出的程序化贴图（模拟器截图能拿到，但都是「看一眼就扔」的取证材料，
 # 见 docs/architecture/PICO-emulator-capability.md §6.1 与 .cursor/skills/emulator-screenshot/SKILL.md）

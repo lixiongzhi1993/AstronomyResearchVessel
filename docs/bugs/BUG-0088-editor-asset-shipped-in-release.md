@@ -105,7 +105,21 @@
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-11-14 | 构建产物 | 解包 release APK | —（首次，代码审查发现） | — |
 
-## 9. 未决 / 边界
+## 9. 后记（2026-12-10）：这个修复的**前提**后来反转了
+
+本记录的第 2 条教训（"资产类问题不能靠读代码发现，要比对产物"）在 26 天后应验了，但方向相反：
+
+- 2026-11-24（`a71e9b6`）起，`PlanetSurfaceShaderSurface` / `GalaxyDiskShader` / `TerrainMeshPool`
+  开始从 `asset://editor-asset.bundle` 取**产品材质**；2026-11-30（`ShaderDomeGpu`）、
+  2026-12-07（`RoomMeshOccluder`）各自跟上。
+- 于是 `debugImplementation` 从"省 38 KB 验证资产"变成了"**release 包零着色器材质**"：
+  解包 2026-12-10 的 `app-release-unsigned.apk`，`editor-asset.bundle` **0 条**。
+- 现象、根因与修复见 [BUG-0345](BUG-0345-product-materials-missing-in-release-apk.md)。
+
+**留一句给以后**：`debugImplementation` 的判据不是"这份资产现在没人用"，而是"**这份资产里
+没有产品路径要的东西**"。资产模块一旦被产品引用，依赖配置必须跟着一起改。
+
+## 10. 未决 / 边界
 
 - 探针**代码**（`universe/adapter/MaterialProbe.kt`、`ParticleProbe.kt`）仍在 `main` source set，
   只是不再携带资产。彻底移除需要把它们移到 `src/debug/java`，而 `main` 侧的调用点（`UniverseStage`）

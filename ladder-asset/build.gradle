@@ -1,0 +1,60 @@
+// 「着色器编译阶梯」专用资产模块：把 `src/main/res3d/` 打成 `ladder-asset.bundle`，
+// 由 app 以 `asset://ladder-asset.bundle` 加载（只有 `ShaderCompileLadder` 用它）。
+//
+// 为什么必须独立成模块（2026-12-10）：
+// 1. **产品包不能缺材质**：`editor-asset` 从 2026-11-24 起承载产品材质（行星表面 / 穹顶 /
+//    地形 / 星系盘 / 房间遮挡），它必须用 `implementation` 进 release；而阶梯是纯调试素材。
+// 2. **阶梯素材很贵**：14 份 20 万行的 GLSL 让 `editor-asset.bundle` 从 1.5 MB 涨到 6.6 MB
+//    （13 份 `*.shader.data` 各约 0.48 MB），每次 `spatialbundle pack` 都要重编它们。
+//    拆开后 release 只带产品材质，debug 仍能跑 `surface ladder`。
+//
+// 版本对齐与 `editor-asset` 保持一致：插件 6.2.2 / `spatialToolsVersion = 6.2`。
+plugins {
+    id 'com.android.library'
+    id 'org.jetbrains.kotlin.android'
+    id 'com.pico.spatial.tools' version '6.2.2'
+}
+
+android {
+    namespace 'com.spacetraveler.ladderasset'
+    compileSdk 35
+
+    defaultConfig {
+        minSdk 26
+        targetSdk 35
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_11
+        targetCompatibility JavaVersion.VERSION_11
+    }
+    kotlinOptions { jvmTarget = '11' }
+}
+
+dependencies {
+    implementation platform(libs.spatial.bom)
+    implementation libs.spatial.core
+}
+
+spatial {
+    // 产物名：app 侧 `ShaderCompileLadder.BUNDLE_URL` 固定用它，改这里必须同步改那一处。
+    name = "ladder-asset"
+    spatialToolsVersion = 6.2
+}
+
+// 构建期守卫（与 `editor-asset` 同一支脚本，只是换了 `--scene-root`）：
+// 阶梯材质一旦被 `spatialbundle pack` 静默跳过，`surface ladder` 每一档都会报"材质为 null"，
+// 而那种失败在默认日志里零输出（BUG-0124）。这里让构建先失败。
+def verifyLadderBundle = tasks.register("verifyLadderBundle", Exec) {
+    group = "verification"
+    description = "校验 ladder-asset.bundle 与 CompileLadderScene 的材质是否一致（需要 python）"
+    dependsOn "spatial_pack_task"
+    workingDir rootProject.projectDir
+    commandLine "python", "tools/asset/verify_bundle.py",
+            "--bundle", "ladder-asset/build/spatial/bundle/ladder-asset.bundle",
+            "--scene-root", "ladder-asset/src/main/res3d"
+}
+
+afterEvaluate {
+    tasks.named("mergeDebugAssets") { dependsOn verifyLadderBundle }
+}

@@ -59,5 +59,9 @@ def verifyBundle = tasks.register("verifyBundle", Exec) {
 }
 
 afterEvaluate {
+    // BUG-0124 守卫在**两种构建类型**上都挂：release 从 2026-12-10 起也带这份 bundle
+    // （产品材质在里面，见 app/build.gradle.kts 的依赖注释），所以 release 更不能不查 ——
+    // 一个静默丢材质在 debug 里只是"画面差"，在 release 里等于产品没有材质。
     tasks.named("mergeDebugAssets") { dependsOn verifyBundle }
+    tasks.named("mergeReleaseAssets") { dependsOn verifyBundle }
 }
