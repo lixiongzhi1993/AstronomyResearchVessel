@@ -31,7 +31,8 @@
 | `staleAutoDroppedIds` | 真丢（BUG-0279 根因 D 的重铺信号） | 补 `private val … = mutableListOf<Long>()` |
 | `surfaceWarmup` | 本轮新功能 | 补 `private val surfaceWarmup = SurfaceWarmupHost()` |
 | import ×8 | 真丢 | `StageToContentFrame` / `CockpitStickMapping` / `CockpitStickChannels` / `CockpitStickMode` / `FlightAxisSource` / `ShaderCompileLadder` / `installDefaultPortholes` / `staleAutoWindows` |
-| `bindContent` / `contentControllerPoses` / `staleAutoWindows` / `installDefaultPortholes` / `demoApproachEndSeconds` / `toImmersiveHand` / `toStarMapHand` / `stickAxes` / `debugApproachSpeed` | **没丢** | 确认用法与定义都在，无需重建 |
+| `bindContent` / `contentControllerPoses` / `staleAutoWindows` / `installDefaultPortholes` / `demoApproachEndSeconds` / `toImmersiveHand` / `toStarMapHand` / `stickAxes` / `debugApproachSpeed` | **没丢** | 确认用法与定义都在，无需重建（`toImmersiveHand` / `toStarMapHand` 是 `ControllerHandPose` 的扩展函数，分别在第 19660 / 19702 行，不在 4 空格缩进层级，所以按成员名扫会漏） |
+| `maybeWarmPlanetSurface(FlightSession, Vec3)` | 字节码有、源码无 —— **不是丢失** | 它是预热触发的**上一版内联形态**（`private fun` 写在组合根里，`javap` 能看到 `maybeWarmPlanetSurface$candidateOf` / `$lambda$65` 这些编译器生成的辅助名）。`HostBudgetTest` 判定它给组合根加了 +3 import / +1 字段 / +1 函数，因此在恢复过程中被**有意识地**收成同包 `SurfaceWarmupHost.tick(...)`（0 import / 0 可变字段 / 0 函数），调用点在 `PortholeEditorHost` 第 15036 行、与导航球目标标记**同源同帧**。旧函数体已不可得（class 文件只有签名），新实现按用户 2026-12-10 口径重写：行星系内 + `angularDistanceDegrees ≤ 5.2°` + 双目标（绿圈 / 黄圈）按朝向与距离排序 |
 
 ## 3. 逻辑审查（补进去的每一处）
 
