@@ -113,6 +113,9 @@ enum class PortholeState {
  * @param style 边框样式
  * @param host 当前吸附的墙面；`null` = 悬浮或已脱离墙面（此时不能参与融合）
  * @param anchor 轮廓面积重心在[平面坐标][HostPlane]里的位置（米）
+ * @param autoInstalled 是否是**程序自动铺**的窗（默认整墙观察窗 / 后舷窗），而不是玩家画的。
+ *   只有它为 `true` 时，"放不进当前墙面"的自愈才允许**丢弃并按当前墙重铺**（2026-12-10 真机拍板）：
+ *   玩家自己画 / 融合的窗形状不可被程序改写，房间缩小后宁可保持悬浮。
  */
 data class PortholeRecord(
     val id: Long,
@@ -122,6 +125,7 @@ data class PortholeRecord(
     val style: PortholeStyle,
     val host: HostPlane?,
     val anchor: Point2,
+    val autoInstalled: Boolean = false,
 ) {
     /** 是否是虚拟舷窗（编辑中或已确定）。 */
     val isVirtual: Boolean

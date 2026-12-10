@@ -242,6 +242,7 @@
     <string name="flight_strafe_axes">左右 / 上下</string>
     <string name="flight_rotate">转向</string>
     <string name="flight_rotate_axes">偏航 / 俯仰</string>
+    <string name="flight_rotate_axes_roll">滚转 / 俯仰</string>
     <string name="flight_note_ready">推力杆正中是零速（往上推加速、往下拉后退）；松手不回中。推过最上端那一格为越界升档，跃迁档会先对齐再充能 3 秒。两个轮盘与翻滚条松手自动回中。</string>
     <string name="flight_note_waiting">等待房间扫描完成：还不知道船头朝向，暂时不能开始飞行。</string>
     <string name="flight_lever_position">杆位 %1$d%%</string>

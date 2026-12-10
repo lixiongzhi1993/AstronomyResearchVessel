@@ -176,8 +176,10 @@ import com.spacetraveler.universe.adapter.VoidGalaxyImpostorScale
 import com.spacetraveler.universe.adapter.bodyImpostorBoundingBox
 import com.spacetraveler.universe.centerBodySurfaceOf
 import com.spacetraveler.universe.compactStructureKindOf
+import com.spacetraveler.universe.adapter.cachedBodyDiscAtlasOrNull
 import com.spacetraveler.universe.adapter.createBodyImpostorMesh
 import com.spacetraveler.universe.adapter.createBodyImpostorMeshModel
+import com.spacetraveler.universe.adapter.createPlaceholderBodyDiscAtlas
 import com.spacetraveler.universe.adapter.createClosedSkyLineMeshModel
 import com.spacetraveler.universe.adapter.createCloudDomeEntity
 import com.spacetraveler.universe.adapter.createCloudPuffEntity
@@ -204,6 +206,7 @@ import com.spacetraveler.universe.adapter.orbitRingGroupChanged
 import com.spacetraveler.universe.adapter.splitOrbitRingGroups
 import com.spacetraveler.universe.playerEyePositionM
 import com.spacetraveler.universe.adapter.probePortalMaterial
+import com.spacetraveler.universe.adapter.primeBodyDiscAtlasAsync
 import com.spacetraveler.universe.adapter.sharedBodyImpostorTexture
 import com.spacetraveler.universe.adapter.sharedDeepSkyAtlasTexture
 import com.spacetraveler.universe.adapter.sharedStarDustStreakTexture
@@ -551,7 +554,9 @@ class PortholeSpace(
         val skin = earthSkin ?: return@lazy null
         EarthDiscRefresher(
             skin = skin,
-            staticSlotPixels = staticDiscSlotPixels(),
+            // 传函数而不是数组：首次重烘要现算四张行星圆面（真机 5020 ms），
+            // 必须在 refresher 自己的后台线程上花，不能在这里（主线程）先算一遍（BUG-0342）
+            staticSlots = ::staticDiscSlotPixels,
             executor = earthDiscUploadExecutor,
             postToMain = { runnable -> earthDiscUploadHandler.post(runnable) },
             onTextureReady = ::applyEarthDiscAtlas,
@@ -6259,15 +6264,17 @@ class PortholeSpace(
     ): Pair<SkyDome, MeshResource>? {
         val startedNanos = System.nanoTime()
         val mesh =
-            runCatching { MeshResource.createWithMeshModel(model, atmosphereDomeBoundingBox(model), entityName) }
-                .onFailure {
-                    Log.w(
-                        TAG_PORTHOLE_SPACE,
-                        "PORTHOLE-SPACE: ${labelZh}网格建立失败 -> ${it.javaClass.simpleName}: ${it.message}" +
-                            "（$degradeNoteZh）",
-                    )
-                }
-                .getOrNull()
+            perfTrace("ST/skyDomeBuild") {
+                runCatching { MeshResource.createWithMeshModel(model, atmosphereDomeBoundingBox(model), entityName) }
+                    .onFailure {
+                        Log.w(
+                            TAG_PORTHOLE_SPACE,
+                            "PORTHOLE-SPACE: ${labelZh}网格建立失败 -> ${it.javaClass.simpleName}: ${it.message}" +
+                                "（$degradeNoteZh）",
+                        )
+                    }
+                    .getOrNull()
+            }
                 ?: return null
         val dome =
             runCatching { createEntity(mesh, model) }
@@ -6370,7 +6377,10 @@ class PortholeSpace(
         val state = sharedWorld ?: return false
         val gpu = skyDomeGpu ?: ShaderDomeGpu(content, SURFACE_SKY_SPEC).also { skyDomeGpu = it }
         val radiusM = cloudDomeRadiusM(skyRadiusM) * skyLayerRadiusScale
-        val shown = gpu.showSky(params, rotation, radiusM, state.skyAnchor)
+        val shown =
+            perfTrace("ST/skyDomeUpdate") {
+                gpu.showSky(params, rotation, radiusM, state.skyAnchor)
+            }
         if (!shown && !skyFailureLogged) {
             skyFailureLogged = true
             Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: GPU 天空穹顶不可用，退回顶点色天空（只打这一行）")
@@ -9667,11 +9677,87 @@ class PortholeSpace(
     /**
      * 天体层要用的（绘制策略 + 贴图），**首次挂天体时**才解析。
      *
+     * ## 主线程只建占位图集，行星圆面在后台补（BUG-0342）
+     *
+     * 真实图集的四张行星圆面要走 `PlanetSurfaceShader`，真机实测 **5020 ms**；它落在主线程
+     * 就必然越过 5 s 输入派发超时 ⇒「应用无响应」弹窗。所以这里：
+     *
+     * 1. 缓存里已经有真实图集 ⇒ 直接用；
+     * 2. 没有 ⇒ 建一份**占位图集**（每槽通用灰圆面，毫秒级）并把它当"当前图集"挂上，
+     *    同时排一次后台补全；
+     * 3. 补全回来 ⇒ [applyPrimedBodyDiscAtlas] 换绑一次贴图（UV / 几何都不变）。
+     *
+     * 为什么不是"先退化回加法圆面"：加法贴图是**单张**径向图，UV 必须覆盖全幅，
+     * 换成图集要改 UV 与网格 ⇒ 得把天体实体拆了重挂，那是天体层最容易丢层的地方
+     * （BUG-0064 / 0112 / 0115）。占位图集与真实图集**槽位布局完全相同**，只换像素。
+     *
      * 实体圆面贴图带真 alpha，注册仍可能失败（`INVALID_CONTENT` / `NO_MEMORY`，KB C30）。
-     * 一旦失败就退化回旧的**加法圆面**：观感回到"半透明"，但天体层还在 ——
+     * 建不出来照样退化回旧的**加法圆面**：观感回到"半透明"，但天体层还在 ——
      * 比整层消失（下面 `runCatching` 的默认结局）好得多。
      */
-    private val bodyLayerPresentation: BodyLayerPresentation by lazy { resolveBodyLayerPresentation(earthSkin) }
+    private val bodyLayerPresentation: BodyLayerPresentation by lazy {
+        val ready = cachedBodyDiscAtlasOrNull()
+        if (ready != null) return@lazy BodyLayerPresentation(BODY_SOLID_DRAW_STYLE, ready)
+        val presentation =
+            runCatching {
+                val placeholder = createPlaceholderBodyDiscAtlas()
+                currentBodyDiscTexture = placeholder
+                primeBodyDiscAtlasAsync(
+                    earthSkin = earthSkin,
+                    earthCloud = earthCloud,
+                    executor = earthDiscUploadExecutor,
+                    postToMain = { runnable -> earthDiscUploadHandler.post(runnable) },
+                    onReady = ::applyPrimedBodyDiscAtlas,
+                )
+                BodyLayerPresentation(BODY_SOLID_DRAW_STYLE, placeholder)
+            }
+        presentation.getOrElse {
+            Log.w(
+                TAG_PORTHOLE_SPACE,
+                "PORTHOLE-SPACE: 实体圆面贴图创建失败，天体层退化回加法圆面 -> ${it.message}",
+            )
+            // 退化路径不能走 `sharedBodyDiscTexture`：那会在主线程再烘一次 5 s 的行星圆面
+            BodyLayerPresentation(SKY_ADDITIVE_DRAW_STYLE, sharedBodyImpostorTexture())
+        }
+    }
+
+    /**
+     * 后台补全的行星圆面图集就绪：把每个窗的天体材质换绑过去（**主线程**）。
+     *
+     * 与 [applyEarthDiscAtlas] 同一套纪律：`setBaseColorTexture(new)` 之后才退役旧图，
+     * 写反了会关掉正在被材质引用的贴图（画面变白 / 变黑）。区别只有"没有观察基"——
+     * 这张图是默认半球，不参与 [EarthDiscRefresher] 的方向记账。
+     *
+     * @param texture 新图集（已在 adapter 侧进缓存）
+     * @param superseded 被顶掉的占位图集；`null` = 当时没有占位图（不该出现）
+     */
+    private fun applyPrimedBodyDiscAtlas(texture: TextureResource, superseded: TextureResource?) {
+        if (disposed) {
+            // 销毁路径已经把 `currentBodyDiscTexture`（就是这张占位图）关掉了，这里不能再关一次
+            return
+        }
+        val material = bodyImpostorMaterial
+        if (material == null) {
+            // 天体实体还没建出来：缓存已经是新图，下一次挂载会取它；占位图没人引用，直接退役
+            superseded?.let { com.spacetraveler.platform.TextureBinding.retire(it, "占位圆面图集退役") }
+            Log.i(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 行星圆面图集就绪（天体实体未建，留待挂载）")
+            return
+        }
+        val previous = currentBodyDiscTexture
+        if (!com.spacetraveler.platform.TextureBinding.bindBaseColor(material, texture, "行星圆面图集")) {
+            Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 行星圆面图集换绑失败（沿用占位图集）")
+            return
+        }
+        currentBodyDiscTexture = texture
+        // 旧图集上一帧也交给过材质，队列里可能还有一次异步写入 ⇒ 延迟退役
+        if (previous != null && previous !== texture) {
+            com.spacetraveler.platform.TextureBinding.retire(previous, "占位圆面图集退役")
+        }
+        Log.i(
+            TAG_PORTHOLE_SPACE,
+            "PORTHOLE-SPACE: 行星圆面图集换绑成功（占位 → 真实行星圆面，UV 未变）",
+        )
+    }
 
     /**
      * 天体网格的 UV 是否按**图集槽位**分配。

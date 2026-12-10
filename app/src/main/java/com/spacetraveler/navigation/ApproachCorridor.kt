@@ -96,21 +96,37 @@ object ApproachCorridor {
      * @param deltaSeconds 帧时长（秒）
      * @return 限速后的位移（AU，与 [requestedAu] 同号）
      */
+    /**
+     * @param timeToImpactSeconds 这一帧的"到站时间常数"（秒）。默认 [TIME_TO_IMPACT_SECONDS]，
+     *   即现行手感不变。接近行星且正在藏材质预热时，由
+     *   [com.spacetraveler.surface.gpu.SurfaceWarmupApproachLaw.timeConstantSeconds] 传入更大的值：
+     *   它**只改变减速的斜率**，判定链（视界 / 停靠 / 触界降档）全部照旧生效
+     *   （`first-principles.mdc` §四允许连续运动学控制，禁止跳变）
+     * @return 限速后的位移（AU，与 [requestedAu] 同号）
+     */
     fun clampedStepAu(
         requestedAu: Double,
         headingLocal: Vec3,
         shipAu: DoubleVec3,
         bodyCentersAu: List<DoubleVec3>,
         deltaSeconds: Double,
+        timeToImpactSeconds: Double = TIME_TO_IMPACT_SECONDS,
     ): Double {
         if (requestedAu == 0.0 || !requestedAu.isFinite()) return requestedAu
         if (!(deltaSeconds > 0.0) || !deltaSeconds.isFinite()) return requestedAu
         if (bodyCentersAu.isEmpty()) return requestedAu
+        // 非法的时间常数不许把限速器变成闸门：退回现行常量
+        val horizonSeconds =
+            if (timeToImpactSeconds.isFinite() && timeToImpactSeconds > 0.0) {
+                timeToImpactSeconds
+            } else {
+                TIME_TO_IMPACT_SECONDS
+            }
         val heading = headingLocal.normalized()
         if (heading.lengthSquared() < 0.5f) return requestedAu
 
         // 一帧内"距离最多缩掉的比例"：与帧长相关，与帧率无关（拆成两帧与一帧的乘积相同）
-        val decay = exp(-deltaSeconds / TIME_TO_IMPACT_SECONDS)
+        val decay = exp(-deltaSeconds / horizonSeconds)
         if (!decay.isFinite() || decay >= 1.0) return requestedAu
 
         // 倒车时实际位移方向是 −船头：限速必须按"真正往哪走"算，否则倒着撞上去完全不减速。

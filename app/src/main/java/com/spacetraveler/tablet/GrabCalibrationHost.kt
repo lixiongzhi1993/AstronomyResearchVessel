@@ -3,6 +3,7 @@ package com.spacetraveler.tablet
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,7 +16,9 @@ import com.spacetraveler.interaction.GrabPart
 import com.spacetraveler.interaction.GrabPointCorrection
 import com.spacetraveler.interaction.calibrationCorners
 import com.spacetraveler.interaction.GrabCalibrationGesture
+import com.spacetraveler.interaction.GRAB_CALIBRATION_SPACE_VERSION
 import com.spacetraveler.interaction.grabBoxCorners
+import com.spacetraveler.interaction.shouldDiscardGrabCalibration
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVec3
@@ -66,9 +69,26 @@ class GrabCalibrationHost(
     private var lastPublished: String = ""
 
     init {
+        // 口径迁移：旧标定的平移可能含两个坐标空间之间的差，见 GRAB_CALIBRATION_SPACE_VERSION。
+        val savedVersion =
+            (preferences.all[KEY_SPACE_VERSION] as? Int)
+        val hasEntries = preferences.all.keys.any { it != KEY_SPACE_VERSION }
+        if (shouldDiscardGrabCalibration(savedVersion = savedVersion, hasEntries = hasEntries)) {
+            preferences.edit().clear().putInt(KEY_SPACE_VERSION, GRAB_CALIBRATION_SPACE_VERSION).apply()
+            Log.i(
+                TAG,
+                "GRAB-CALIB: 旧标定已作废（空间口径 ${savedVersion ?: "无版本"} → v$GRAB_CALIBRATION_SPACE_VERSION），" +
+                    "各部位抓握先按 0 平移判定，需要的话到设置页重标一次",
+            )
+        } else if (savedVersion == null) {
+            // 干净安装：只记口径版本，不写任何部位条目
+            preferences.edit().putInt(KEY_SPACE_VERSION, GRAB_CALIBRATION_SPACE_VERSION).apply()
+        }
         val saved = HashMap<String, Vec3>()
-        for (key in preferences.all.keys) {
-            val parsed = parseShift(preferences.getString(key, null)) ?: continue
+        for ((key, value) in preferences.all) {
+            // 版本键不是平移；其它键的值可能被别处写成非字符串，这里一律按"没标过"处理
+            if (key == KEY_SPACE_VERSION) continue
+            val parsed = parseShift(value as? String) ?: continue
             saved[key] = parsed
         }
         correction.import(saved)
@@ -228,6 +248,20 @@ class GrabCalibrationHost(
 
 /** 偏好文件名。与别的设置分开，清掉这一份不会动星空画质那些。 */
 private const val PREFERENCES_NAME: String = "grab_calibration"
+
+/**
+ * 偏好里的**口径版本**键。它存的不是米，是"这些平移是在哪套坐标口径下量的"。
+ *
+ * 用独立键而不是文件名带版本：文件名变了旧条目会永远留在盘上，也没法在日志里说清
+ * "作废了几条"。
+ */
+private const val KEY_SPACE_VERSION: String = "space_version"
+
+/**
+ * 日志标签。与舱内其它日志同一个 tag：`logcat` 里按 `SpaceTraveler` 过滤时这一条也在，
+ * 按 `GRAB-CALIB` 前缀单独筛也还在（行的 message 自带前缀）。
+ */
+private const val TAG: String = "SpaceTraveler"
 
 /** 顶点数。写在宿主侧是为了不在每一处调用再 import 常量。与领域侧的 8 是同一个数。 */
 private const val CORNER_NEED: Int = 8

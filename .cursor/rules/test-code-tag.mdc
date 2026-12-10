@@ -1,0 +1,190 @@
+# 测试代码必须打 `T-TEST` 标签
+
+本项目 `app/src/test` 里有 722 个文件、`app/src/main` 里有二十多个万行级的宿主。
+测试要能测，就得有接缝：重置进程级缓存、注入假 provider、给一个固定种子、留一张期望值表。
+这些接缝一旦混进产品路径，就成了"正式代码里一段只为测试存在的东西" —— 它不会被产品调用，
+却会被打包、会被后来的人当成产品能力去依赖、会在重构时被当成"不能删"。
+
+所以定这条规则：**任何为测试而存在的代码，必须能被一眼认出来**。标签是 `T-TEST`。
+
+---
+
+## 零、标签的唯一写法
+
+```
+T-TEST：<为什么它必须留在 main> · <谁在用> · <什么条件下可以删>
+```
+
+| 规则 | 说明 |
+| --- | --- |
+| 全大写、连字符 | 便于 `rg 'T-TEST'` 一次找全；不要写成 `T_TEST`、`#test`、`[测试]` |
+| 冒号可用 `：` 或 `:` | 中文段落用全角，代码注释用半角；两种都算合规 |
+| **三样缺一不可** | 只写 `T-TEST` 不写"为什么 / 谁用 / 何时删"= **没打标签**，闸会红 |
+| 位置 | 声明上方的 KDoc 里单独一行；文件级标签写在文件头注释的前 3 行内 |
+
+标签是给人读的，也是给闸读的：静态闸只认 `T-TEST` 这个词，三要素的内容由人审查。
+
+---
+
+## 一、什么算"测试代码"：三问
+
+不要按目录判断（`src/test` 里当然都是测试代码），要按**依赖方向**判断。给任何一段代码问：
+
+### 第 1 问：删掉全部测试，它还有调用者吗？
+
+| 答 | 结论 |
+| --- | --- |
+| 没有任何产品路径调用它 | **测试代码** —— 必须打标签，或搬走 |
+| 产品路径也在调用它 | 不是测试代码（但要在 KDoc 里写清产品用途，别用 `ForTest` 这类名字） |
+| 只有调试通道（`debug/command`）调用它 | 属于**调试代码**，按 §三 第 3 条处理 |
+
+### 第 2 问：它提供的是"产品事实"还是"为了测试才成立的事实"？
+
+| 例子 | 判定 |
+| --- | --- |
+| 星系种子、行星半径、飞行档位阈值 | 产品事实 —— 不是测试代码 |
+| 假 `HandTrackingProvider`、假时钟、`FIXED_SEED` | 测试代码 |
+| `resetXxxCacheForTest()`（清进程级缓存） | 测试代码 |
+| 期望值表（"这个配方应该产出 3 条旋臂"） | 测试代码 |
+| 为了测试能改，把 `val` 改成 `var` / 把 `private` 改 `internal` | **测试代码的影响面**（见 §六） |
+
+### 第 3 问：它能整段搬进 `app/src/test` 吗？
+
+**能搬就搬，不要留在 main。** 标签是"搬不走时的例外登记"，不是"留在 main 的许可证"。
+搬不走的典型原因只有三种：
+
+1. 要清的是**进程级静态状态**（`object` 里的缓存 / 池），只有声明在它旁边才能清；
+2. 要注入的是**平台 SDK 类型**，而 `src/test` 的类路径上没有它们；
+3. 需要 `internal` / `private` 可见性（同模块测试能看见 `internal`，跨模块不行）。
+
+说不清属于哪一种 ⇒ 它其实能搬。
+
+---
+
+## 二、三种形态（标签只用在"离开 `src/test`"的地方）
+
+**`app/src/test` 目录本身就是标签** —— 那里的代码不可能被打进产品包，所以不需要再打 `T-TEST`
+（722 个文件里已有 13 个不是 `*Test.kt` 的脚手架，它们靠包路径就已经分得清）。
+
+真正需要标签的是**离开了 `src/test` 的测试代码**，只有三种：
+
+| # | 形态 | 放哪 | 标签形式 | 例子 |
+| --- | --- | --- | --- | --- |
+| 1 | **必须留在 main 的接缝**（清进程级缓存 / 注入假 SDK provider / 需要 `internal` 可见性） | 声明所在文件，名字后缀 `ForTest` | 声明上方 KDoc 一行 `T-TEST：为什么 · 谁用 · 何时删` | `fun resetDiscSlotCacheForTest()` |
+| 2 | **测试专用资源 / 依赖 / 权限**（bundle、图、json、只为调试要的权限） | `app/src/debug/`（变体目录）或 `debugImplementation` | 源文件头 3 行内一行 `T-TEST：…`；纯资源靠目录隔离 | [`app/src/debug/AndroidManifest.xml`](../../app/src/debug/AndroidManifest.xml)、`debugImplementation(project(":editor-asset"))` |
+| 3 | **测试支撑类**（fake / fixture / 期望值表，本身不跑断言） | 默认仍是 `app/src/test`；若因为 SDK 类型不得不放 main，**降级为形态 1** 处理 | 放 `src/test` 时不写；放 main 时按形态 1 | `TestPngDecoder`（在 `src/test`）、`PngWriter`（在 `src/test`） |
+
+**形态 1 的名字后缀是硬要求**：`ForTest` 结尾让静态闸能扫到，也让 code review 一眼看见。
+允许的前缀写法：`resetXxxForTest` / `fakeYyyForTest` / `zzzForTest`；不要用 `TestXxx`（会被误认成测试类）。
+
+---
+
+## 三、三条硬约束
+
+### 1. 产品路径不得引用测试接缝
+
+`*ForTest` 声明只允许被 `app/src/test` 调用。`app/src/main` 里**除声明文件自身外**
+出现这个名字 ⇒ 违规（静态闸拦）。
+
+理由：一旦产品代码依赖它，"为了测试"就变成了"为了产品"，之后没人敢删。
+
+### 2. 测试资源 / 依赖 / 权限不进 `main`
+
+| 东西 | 放哪 | 现成的例子 |
+| --- | --- | --- |
+| 测试用 bundle、图、json | `app/src/debug/assets/` 或独立模块 + `debugImplementation` | `debugImplementation(project(":editor-asset"))`（38 KB 开图场景，release 里没有） |
+| 只为调试需要的权限（如 `INTERNET`） | `app/src/debug/AndroidManifest.xml` | 调试指令通道的 `ServerSocket` 起不来 = 多一道硬保证 |
+| 测试专用 GLSL / 材质 | `app/src/debug/` 或 `debugImplementation` 的模块 | 同上 |
+
+`app/src/main/assets/` 是**产品资产目录**，只放玩家看得见的东西。
+
+### 3. 调试开关 ≠ 测试开关
+
+产品里"临时打开看画面"的开关一律进 [`debug/DebugSwitches.kt`](../../app/src/main/java/com/spacetraveler/debug/DebugSwitches.kt)
+（唯一入口，`const val` 默认全 `false`，会改画面的几个由
+`DebugScenePlacementSwitchesTest` 上锁）。**不要**在业务文件里新声明文件级的 `DEBUG_*`，
+也不要用 `T-TEST` 去标一个调试开关 —— 两者是不同类别，混在一起会让"哪些为测试存在"再次失焦。
+
+模块内的调试**参数**（日志间隔、调试档枚举、点亮时长）可以留在各自模块，它们改的是"怎么看"，
+不是"跑哪一段"；判断口诀：**开关决定行为分支 ⇒ 进 `DebugSwitches`；参数只影响读数与画面 ⇒ 允许就近**。
+
+---
+
+## 四、写错的形态（本项目真实出现过的）
+
+| 形态 | 症状 | 为什么坏 |
+| --- | --- | --- |
+| 把 `private val` 改成 `internal var` 只为了让测试能改 | 产品里多了一个可写状态，谁都能改 | 测试的需求改变了产品的不变式 |
+| 在业务文件里加 `if (BuildConfig.DEBUG)` 分支做测试入口 | 本工程没开 `buildConfig`，写不出来（会用 `FLAG_DEBUGGABLE`） | 两套行为长在同一个函数里，测试测的不是产品那条 |
+| 为了测试通过去调产品参数（阈值放大、容差放宽） | 测试绿了，手感变了 | 测试变成了产品参数的作者 |
+| 期望值表抄进产品常量（"这里应该 3 条旋臂"） | 产品代码里出现一个没人用的数字 | 生成逻辑与校验逻辑相互污染 |
+| 测试接缝没打标签就留在 main | 半年后没人知道能不能删 | 只能靠 git blame 考古 |
+
+---
+
+## 五、现状基线（2026-12-10）
+
+| 项 | 数量 | 判读 |
+| --- | --- | --- |
+| `app/src/main` 里 `*ForTest` 声明 | **0** | 目前所有测试接缝都在 `src/test` 里 —— 这是最好的状态，**保持它** |
+| `app/src/test` `.kt` 文件 | 722（其中 13 个不是 `*Test.kt` 的脚手架） | 目录即标签，不写 `T-TEST`；脚手架靠包路径已能分辨 |
+| `app/src/debug/` 内容 | 只有 `AndroidManifest.xml` | 变体隔离通道已就位，测试资源首选放这里 |
+| `DebugSwitches` 编译期开关 | 40+ 个 `const val` | 调试专用，由 `DebugScenePlacementSwitchesTest` 锁住会改画面的几个 |
+
+**基线是 0，所以任何一次"新增 1 个 `*ForTest`"都是一次可见的、需要理由的决定**，
+不是顺手的副作用。
+
+### 曾经有过，后来清掉了（这条规则的由来）
+
+`docs/files/coderesources/source/com/spacetraveler/universe/BodyImpostorTexture.kt`
+（2026-12-06 交给第三方的算法包快照）里还留着
+
+```kotlin
+internal fun resetStaticDiscSlotCacheForTest() { … }
+```
+
+`app/src/main` 里今天已经没有它（`rg 'resetStaticDiscSlotCache' app/` 零命中）——
+说明"为单测清进程级缓存"这种接缝**确实会出现在 main 里**，而且当时**没有标签**，
+外部读者看到 `internal` 函数只能猜"这是不是产品能力"。这就是本条要解决的问题。
+
+---
+
+## 六、验收（可执行，不靠感觉）
+
+| 手段 | 判据 |
+| --- | --- |
+| 静态闸 `TestCodeTagRules` | ① main 里 `*ForTest` 声明必须在 KDoc 里带 `T-TEST`；② 该名字不得在 main 的其它文件出现；③ `app/src/debug` 的源文件带 `T-TEST` 标签 |
+| `rg 'T-TEST' app/src` | 命中列表 = 全部"离开 `src/test` 的测试代码"，逐条能回答"谁在用、何时删" |
+| `rg 'ForTest' app/src/main` | 只允许出现在声明行与它自己的 KDoc 里 |
+| `rg -n "^const val DEBUG_" app/src/main -g "*.kt"` | 文件级 `DEBUG_*` 常量只允许出现在 `debug/DebugSwitches.kt` 与调试通道自己的文件（`debug/command/*`）。今天只剩 `DEBUG_COMMAND_PORT`（端口）一处，属允许项；模块内 `const val DEBUG_*`（日志间隔 / 调试档枚举 / 显示时长）是模块自有参数，不在本闸范围 |
+| release 构建 | `app/src/debug` 的内容不进包；`debugImplementation` 的依赖不进包 |
+| JVM | `:app:testDebugUnitTest` 全量（含 `TestCodeTagRulesTest`） |
+
+---
+
+## 七、不要做
+
+- ❌ 把"能搬进 `src/test` 的代码"留在 `main` 再打标签（标签是例外登记，不是许可证）
+- ❌ 只写 `T-TEST` 不写"为什么 / 谁用 / 何时删"
+- ❌ 用 `TestXxx` / `xxxTest` 给 main 里的声明命名（会和测试类混淆，闸也扫不到）
+- ❌ 让产品代码调用 `*ForTest`
+- ❌ 为测试把 `private` 改 `internal`、把 `val` 改 `var`（改不动的应该是测试，不是产品）
+- ❌ 为了测试通过去调产品参数或容差
+- ❌ 把测试资源 / 权限塞进 `app/src/main`
+- ❌ 用 `T-TEST` 标调试开关（那归 `DebugSwitches.kt`）
+- ❌ 在业务文件里新增**文件级 `DEBUG_*` 开关**（决定行为分支的一律进 `DebugSwitches.kt`）
+- ❌ 在 main 里写 `if (可调试构建) 走测试分支` —— 那是两套行为长在一个函数里
+
+---
+
+## 八、相关
+
+| 内容 | 位置 |
+| --- | --- |
+| 调试开关唯一入口 | [`app/src/main/java/com/spacetraveler/debug/DebugSwitches.kt`](../../app/src/main/java/com/spacetraveler/debug/DebugSwitches.kt) |
+| 调试布置开关的锁 | [`app/src/test/java/com/spacetraveler/debug/DebugScenePlacementSwitchesTest.kt`](../../app/src/test/java/com/spacetraveler/debug/DebugScenePlacementSwitchesTest.kt) |
+| 变体隔离通道 | [`app/src/debug/AndroidManifest.xml`](../../app/src/debug/AndroidManifest.xml)、`app/build.gradle.kts` 的 `debugImplementation` |
+| 静态闸 | [`app/src/test/java/com/spacetraveler/architecture/TestCodeTagRules.kt`](../../app/src/test/java/com/spacetraveler/architecture/TestCodeTagRules.kt) |
+| 调试纪律（"先用系统能力，别为测试改产品代码"） | [`docs/testing/real-device-debugging.md`](../../docs/testing/real-device-debugging.md) §4.3 |
+| 结构规模棘轮（巨类预算，与"塞测试接缝"同一种膨胀） | [`maintain-index.mdc`](maintain-index.mdc)、`HostBudgetRules` |
+| 依赖方向与领域层禁 SDK | [`modular-decoupling.mdc`](modular-decoupling.mdc) |

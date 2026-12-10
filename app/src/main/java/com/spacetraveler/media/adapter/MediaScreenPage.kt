@@ -46,6 +46,8 @@ import com.spacetraveler.debug.command.DebugCommand
 import com.spacetraveler.debug.command.DebugCommandChannel
 import com.spacetraveler.debug.command.DebugCommandInbox
 import com.spacetraveler.debug.command.describe
+import com.spacetraveler.debug.perf.PerfLiveReporter
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.media.MediaBarSpec
 import com.spacetraveler.media.MediaBarState
 import com.spacetraveler.media.MediaDebugPort
@@ -253,6 +255,8 @@ fun MediaScreenPage(
         var previousNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
+                val intervalNanos = if (previousNanos == 0L) 0L else frameNanos - previousNanos
+                val bodyStartNanos = System.nanoTime()
                 val deltaSeconds =
                     if (previousNanos == 0L) 0f
                     else (frameNanos - previousNanos).toFloat() / 1_000_000_000f
@@ -264,6 +268,8 @@ fun MediaScreenPage(
                     draggingTrack = false,
                     playing = playerRig.state.snapshot.isPlaying,
                 )
+                ProbeMeter.recordLoop("loop:media", intervalNanos, System.nanoTime() - bodyStartNanos)
+                PerfLiveReporter.tick(frameNanos)
             }
             MediaDebugPort.drain().forEach { action ->
                 handleDebugAction(action, playerRig, navigator) { show ->

@@ -927,6 +927,15 @@ private val staticSlotLock = Any()
  * 所以口径改成：**第一次取用时决定一切**。组合根（`PortholeSpace`）在所有路径上都传同一份
  * `earthSkin`（由 `DEBUG_EARTH_REAL_SKIN` 决定），所以"先建了没有地球的图集、后来才拿到皮肤"
  * 这种顺序在结构上不会出现；真出现了也只是地球圆面画成通用灰面（旧观感），不会崩、不会丢层。
+ *
+ * ## 主线程只允许建[占位图集][createPlaceholderBodyDiscAtlas]
+ *
+ * 四张行星圆面要走 `PlanetSurfaceShader`（每纹素数次 `ValueNoise3.ridged`），真机实测
+ * **5020 ms**（2026-12-10，`PB3110MGLB140225B`）。这一段落在主线程就会越过 5 s 输入派发超时
+ * ⇒ ANR（[BUG-0342](../../../../../../docs/bugs/BUG-0342-disc-atlas-baked-on-main-thread-anr.md)）。
+ * 所以**这里的同步建图只给冷启动兜底**，`PortholeSpace` 走的是
+ * [cachedBodyDiscAtlasOrNull] + [createPlaceholderBodyDiscAtlas] + [primeBodyDiscAtlasAsync]：
+ * 主线程拿占位图集（几十毫秒），四张行星圆面在后台线程补完再换绑一次贴图。
  */
 fun sharedBodyDiscTexture(
     earthSkin: EarthSkin? = null,
@@ -940,8 +949,166 @@ fun sharedBodyDiscTexture(
             cachedBodyDiscTexture = texture
         }
 
-/** 已缓存的实体圆面图集；取用后常驻到进程结束。 */
+/**
+ * 已建好的图集（**不触发建图**）：`null` = 现在还只有占位图集 / 后台还没补完。
+ *
+ * 给 `PortholeSpace` 的"先占位、后台补"路径用；与 [sharedBodyDiscTexture] 的分工是
+ * "查缓存"与"要一张图"——前者永远不会在主线程跑 5 s 级的行星圆面烘焙。
+ */
+internal fun cachedBodyDiscAtlasOrNull(): TextureResource? = cachedBodyDiscTexture?.takeIf { it.valid }
+
+/**
+ * 已缓存的实体圆面图集；取用后常驻到进程结束。
+ *
+ * `@Volatile`：占位图集 → 真实图集的替换在后台烘焙结果回到主线程时发生，
+ * 而读它的地方（`PortholeSpace` 的挂载路径）也在主线程，两者只需可见性，不需要加锁。
+ */
+@Volatile
 private var cachedBodyDiscTexture: TextureResource? = null
+
+/** 后台补全是否已经排过队（`AtomicBoolean`：只允许一次，重复排队就是重复 5 s 烘焙）。 */
+private val discAtlasPrimeScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+
+/**
+ * 往图集里写一份**占位内容**：所有槽都画成通用灰圆面。
+ *
+ * 为什么占位也必须"每槽都填满"：UV 是按槽位平移的（[atlasU]），空槽会让那颗行星
+ * 在补全完成前整个消失 —— 而"天体层里少一颗"比"颜色偏灰两秒"严重得多。
+ * 槽位顺序与真实图集一致，所以补全时只换贴图、**不改任何 UV 或几何**。
+ *
+ * @param pixels 图集像素（ARGB，行宽 [BODY_DISC_ATLAS_WIDTH_PX]）
+ * @param width 图集行宽（纹素）
+ */
+internal fun fillPlaceholderDiscSlots(pixels: IntArray, width: Int) {
+    val slot = BODY_DISC_TEXTURE_SIZE_PX
+    val genericOffset = BodyDiscSkin.GENERIC.slotIndex * slot
+    fillGenericDiscSlotFlat(pixels, width, xOffsetPx = genericOffset)
+    for (skin in BodyDiscSkin.entries) {
+        if (skin === BodyDiscSkin.GENERIC) continue
+        val offset = skin.slotIndex * slot
+        for (y in 0 until slot) {
+            System.arraycopy(pixels, y * width + genericOffset, pixels, y * width + offset, slot)
+        }
+    }
+}
+
+/**
+ * 通用圆面的**单样本**版本：每纹素只求一次覆盖度 / 亮度，不做 4×4 超采样。
+ *
+ * 省下的 15/16 采样量是占位图集"能在主线程做完"的全部前提（真机估 20–40 ms 对
+ * 4×4 版本的 150 ms 级）；圆面边界在一个会消失的过渡态里出现锯齿，观感代价为零。
+ *
+ * @param pixels 图集像素（ARGB，行宽 [BODY_DISC_ATLAS_WIDTH_PX]）
+ * @param width 图集行宽（纹素）
+ * @param xOffsetPx 槽的起始列
+ */
+private fun fillGenericDiscSlotFlat(pixels: IntArray, width: Int, xOffsetPx: Int) {
+    val sizePx = BODY_DISC_TEXTURE_SIZE_PX
+    val center = (sizePx - 1) * 0.5f
+    val invCenter = 1f / center
+    for (y in 0 until sizePx) {
+        val dy = (y - center) * invCenter
+        for (x in 0 until sizePx) {
+            val dx = (x - center) * invCenter
+            val radius = sqrt(dx * dx + dy * dy)
+            val alpha = (bodyDiscCoverageAt(radius) * 255f).toInt().coerceIn(0, 255)
+            val level = (bodyDiscBrightnessAt(radius) * 255f).toInt().coerceIn(0, 255)
+            pixels[y * width + xOffsetPx + x] = (alpha shl 24) or (level shl 16) or (level shl 8) or level
+        }
+    }
+}
+
+/**
+ * 主线程可用的**占位图集**（完整尺寸 1536×256，但每槽都是通用灰圆面）。
+ *
+ * 真机实测这条路径是毫秒级（单样本 + 一次 `TextureResource.create` ≈30 ms），
+ * 远低于 5 s 输入派发超时；内容随后由 [primeBodyDiscAtlasAsync] 补齐。
+ *
+ * @return GPU 贴图资源；调用方把它当"当前图集"用，补全时会被换掉
+ */
+internal fun createPlaceholderBodyDiscAtlas(): TextureResource {
+    val slot = BODY_DISC_TEXTURE_SIZE_PX
+    val width = BODY_DISC_ATLAS_WIDTH_PX
+    val startNanos = System.nanoTime()
+    val pixels = IntArray(width * slot)
+    fillPlaceholderDiscSlots(pixels, width)
+    val fillNanos = System.nanoTime() - startNanos
+    val bitmap = Bitmap.createBitmap(width, slot, Bitmap.Config.ARGB_8888)
+    bitmap.setPixels(pixels, 0, width, 0, 0, width, slot)
+    val createStart = System.nanoTime()
+    val texture = TextureResource.create(bitmap)
+    val createNanos = System.nanoTime() - createStart
+    bitmap.recycle()
+    Log.i(
+        TAG_BODY_IMPOSTOR,
+        "圆面图集: 占位图集已建 填充=${fillNanos / 1_000_000}ms 上传=${createNanos / 1_000_000}ms" +
+            " 尺寸=${width}x$slot 行星槽=待后台补全",
+    )
+    return texture
+}
+
+/**
+ * 后台补全四张行星圆面（+ 地球槽），补完后把缓存换成真实图集并回调主线程换绑。
+ *
+ * ## 为什么单独一条路径，而不是让 [EarthDiscRefresher] 顺手补
+ *
+ * `EarthDiscRefresher.request` 只在"观察方向偏 10° 或云层变了"时才烘；冷启动时
+ * 观察者正好落在默认半球、云层也还没到 ⇒ 一次都不会烘 ⇒ 占位灰面会一直留着。
+ * 所以"首次补全"必须由独立任务保证**一定会发生**。
+ *
+ * ## 为什么用同一个单线程 executor
+ *
+ * 与地球重烘共用 `ST-T0-EarthDisc`：两条链都会 `createBodyDiscAtlas`，并发跑会
+ * 各烘一份 5 s 的静态槽（白烧 CPU / 显存），而且贴图生效顺序会乱。
+ *
+ * ## 失败与竞争
+ *
+ * - 补全失败：记一行日志，**保留占位图集**（天体层不消失），允许下次取用再排一次；
+ * - 缓存已被别人换掉（例如地球重烘先完成）：关掉这次的结果，不改缓存 ——
+ *   那条链烘出来的图更新（带真实观察半球），不能被这份旧的默认半球覆盖。
+ *
+ * @param earthSkin 地球皮肤；`null` = 地球槽与通用槽同色（与首建图集一致）
+ * @param earthCloud 起播时要叠的云层；`null` = 不画云（之后由重烘补）
+ * @param executor 后台单线程执行器（必须与地球重烘同一条）
+ * @param postToMain 结果回投主线程
+ * @param onReady 真实图集已进缓存时回调（主线程）：参数是**新图集**与**被它顶掉的占位图集**
+ */
+internal fun primeBodyDiscAtlasAsync(
+    earthSkin: EarthSkin?,
+    earthCloud: DiscCloudInput?,
+    executor: java.util.concurrent.Executor,
+    postToMain: (Runnable) -> Unit,
+    onReady: (TextureResource, TextureResource?) -> Unit,
+) {
+    if (!discAtlasPrimeScheduled.compareAndSet(false, true)) return
+    executor.execute {
+        val placeholder = cachedBodyDiscTexture
+        // `runCatching` 收所有 Throwable：烘焙线程上漏出去会让 executor 静默死掉
+        val result = runCatching { createBodyDiscAtlas(earthSkin, earthCloud = earthCloud) }
+        postToMain {
+            val texture = result.getOrNull()
+            if (texture == null) {
+                discAtlasPrimeScheduled.set(false)
+                Log.w(
+                    TAG_BODY_IMPOSTOR,
+                    "圆面图集: 后台补全失败（沿用占位图集）-> ${result.exceptionOrNull()?.message}",
+                )
+                return@postToMain
+            }
+            if (cachedBodyDiscTexture !== placeholder) {
+                // 缓存已经换成了更新的图（地球重烘先完成）：这份默认半球的结果作废
+                runCatching { texture.close() }
+                Log.i(TAG_BODY_IMPOSTOR, "圆面图集: 后台补全结果作废（缓存已被更新的图替换）")
+                return@postToMain
+            }
+            // 同 [sharedBodyImpostorTexture]：进程级共用贴图必须钉成全局（BUG-0115）
+            runCatching { texture.toGlobal() }
+                .onFailure { Log.w(TAG_BODY_IMPOSTOR, "实体圆面图集转全局资源失败 -> ${it.message}") }
+            cachedBodyDiscTexture = texture
+            onReady(texture, placeholder)
+        }
+    }
+}
 
 /**
  * 覆盖度过渡带占圆面半径的比例：**10%**。

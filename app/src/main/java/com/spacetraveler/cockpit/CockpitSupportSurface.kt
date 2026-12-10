@@ -37,7 +37,7 @@ object CockpitSupportSurface {
     /** 承载面与足迹的最小重叠比例：低于这个不算"站在它上面"。 */
     const val MIN_OVERLAP_FRACTION: Float = 0.5f
 
-    /** 座舱三件套的俯视足迹（米，Stage 坐标）。 */
+    /** 座舱三件套的俯视足迹（米，**与调用方传入的承载面同一坐标系**）。 */
     data class Footprint(
         val minXM: Float,
         val maxXM: Float,
@@ -47,6 +47,29 @@ object CockpitSupportSurface {
         /** 足迹俯视面积（平方米）。 */
         val areaM2: Float
             get() = (maxXM - minXM).coerceAtLeast(0f) * (maxZM - minZM).coerceAtLeast(0f)
+
+        /**
+         * 俯视平移一份足迹（纯平移，米）。
+         *
+         * 为什么需要：足迹是按 `CockpitLayout` 的**装配根常量**写的（Stage 口径），
+         * 而承载面来自房间扫描，可能已经换到**内容空间**。两边不同域时重叠判据
+         * 会整体偏一个房间向量 —— 于是仪表台可能"站在床旁边却按站在床上摆"。
+         * 组合根用与装配根同一个平移量换一次，两边就同域了。
+         *
+         * @param dx X 方向平移（米）
+         * @param dz Z 方向平移（米）
+         */
+        fun shiftedBy(dx: Float, dz: Float): Footprint =
+            if (dx == 0f && dz == 0f) {
+                this
+            } else {
+                Footprint(
+                    minXM = minXM + dx,
+                    maxXM = maxXM + dx,
+                    minZM = minZM + dz,
+                    maxZM = maxZM + dz,
+                )
+            }
     }
 
     /**

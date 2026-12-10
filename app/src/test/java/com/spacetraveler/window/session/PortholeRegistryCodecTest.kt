@@ -80,7 +80,51 @@ class PortholeRegistryCodecTest {
     @Test
     fun `an unknown future version is rejected instead of partially restored`() {
         val text = PortholeRegistryCodec.encode(listOf(realRecord(1L, frontWall)), 2L)
-            .replaceFirst("v=1", "v=2")
+            .replaceFirst("v=${PortholeRegistryCodec.VERSION}", "v=${PortholeRegistryCodec.VERSION + 1}")
+        assertNull(PortholeRegistryCodec.decode(text))
+    }
+
+    @Test
+    fun `an auto installed window survives encode and decode`() {
+        // v2 起记录里多一行 `auto=1`：它是"程序自动铺的窗"的唯一证据，
+        // 恢复时"放不进当前墙就重铺"只允许作用在它上面（玩家画的窗不许被改写）。
+        val auto = realRecord(1L, frontWall).copy(autoInstalled = true)
+        val text = PortholeRegistryCodec.encode(listOf(auto), 2L)
+        val decoded = PortholeRegistryCodec.decode(text)
+        assertEquals(listOf(auto), decoded?.records)
+        assertEquals(PortholeRegistryCodec.VERSION, decoded?.version)
+    }
+
+    @Test
+    fun `a v1 snapshot still decodes and its windows count as player made`() {
+        // 2026-12-10 之前落的盘没有 `auto=` 行：必须照常可读，且一律当作玩家画的窗，
+        // 否则升级一次就会把玩家自己画的窗当默认窗删掉。
+        val v1 =
+            """
+            v=1
+            next=2
+            w=1;REAL;MEDIUM;BLACK;0.0;0.0
+            out=4;-0.5;-0.5;0.5;-0.5;0.5;0.5;-0.5;0.5
+            end
+            """.trimIndent() + "\n"
+        val decoded = PortholeRegistryCodec.decode(v1)
+        assertEquals(1, decoded?.records?.size)
+        assertEquals("v1 记录必须读成玩家画的窗", false, decoded?.records?.single()?.autoInstalled)
+        assertEquals("调用方靠它决定是否走 v1 的几何兜底", 1, decoded?.version)
+    }
+
+    @Test
+    fun `an auto marker inside a v1 snapshot is rejected`() {
+        // v1 里出现 `auto=` 说明文件被改坏（或新版本写进了旧版本头），整份拒绝
+        val text =
+            """
+            v=1
+            next=2
+            w=1;REAL;MEDIUM;BLACK;0.0;0.0
+            auto=1
+            out=4;-0.5;-0.5;0.5;-0.5;0.5;0.5;-0.5;0.5
+            end
+            """.trimIndent() + "\n"
         assertNull(PortholeRegistryCodec.decode(text))
     }
 

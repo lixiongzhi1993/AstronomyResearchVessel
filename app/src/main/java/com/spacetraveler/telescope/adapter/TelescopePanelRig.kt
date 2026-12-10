@@ -391,18 +391,25 @@ class TelescopePanelRig private constructor(
         // 必须逐层写：`root` 是纯 Entity（没有 ModelComponent），给它写 `isVisible` 是空操作。
         chromeVisible = visible
         setEntityVisible(chromeEntity, visible)
-        starsVisible = null
-        markersVisible = null
-        reticleVisible = null
-        cursorVisible = null
         if (visible) {
             // 重新打开时按"上一次想要的状态"补写：调用方下一帧还会再 set 一遍，
             // 这里先给一个合理的初值，避免出现"只有底板没有内容"的一帧。
+            starsVisible = null
+            markersVisible = null
+            reticleVisible = null
+            cursorVisible = null
             if (lastFrameSignature != null) setEntityVisible(starsEntity, true)
             if (lastMarkerHash != null) setEntityVisible(markersEntity, true)
             if (paintedCrosshairState != null) setEntityVisible(reticleEntity, true)
             if (cursorShown) setEntityVisible(cursorEntity, true)
         } else {
+            // 收起时四层全部写 `false`，**并且把记录值也改成 `false`**：记录值若留 `null`，
+            // `telescope status` 会读成"从来没写过"（`?`），与"已经关掉"分不出来 ——
+            // 而这两者正是用户 2026-12-09 报"目镜屏 / 支架屏有残留"时要区分的东西。
+            starsVisible = false
+            markersVisible = false
+            reticleVisible = false
+            cursorVisible = false
             setEntityVisible(starsEntity, false)
             setEntityVisible(markersEntity, false)
             setEntityVisible(reticleEntity, false)
@@ -460,7 +467,8 @@ class TelescopePanelRig private constructor(
     fun describe(): String =
         String.format(
             Locale.US,
-            "支架屏 层=%s %s 画面=%d帧(%.1fms) 指示块=%d帧 准星=%s 名字=%s 光标=%s%s",
+            "支架屏 整块=%s 层=%s %s 画面=%d帧(%.1fms) 指示块=%d帧 准星=%s 名字=%s 光标=%s%s",
+            if (globallyVisible) "开" else "关",
             layersText(),
             rootOffsetText(),
             previewFrames,

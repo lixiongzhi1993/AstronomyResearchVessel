@@ -9,6 +9,7 @@ import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.audio.AudioPlayerController
 import com.pico.spatial.core.ecs.resource.AudioResource
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
@@ -388,18 +389,25 @@ class MusicBoxTurntableRig private constructor(
     suspend fun attachAudio(recordId: String, absolutePath: String): Boolean {
         if (!alive) return false
         val visual = records[recordId] ?: return false
-        return runCatching {
-            stopAudio(recordId)
-            val resource = AudioResource.load(
-                "$recordId-${absolutePath.hashCode()}",
-                absolutePath,
-                LoadType.FROM_STORAGE,
-            )
-            visual.audio = resource
-            true
-        }.onFailure {
-            Log.w(TAG, "MUSICBOX: 音轨加载失败 $recordId -> ${it.message}")
-        }.getOrDefault(false)
+        val startedNanos = System.nanoTime()
+        try {
+            return runCatching {
+                stopAudio(recordId)
+                val resource = AudioResource.load(
+                    "$recordId-${absolutePath.hashCode()}",
+                    absolutePath,
+                    LoadType.FROM_STORAGE,
+                )
+                visual.audio = resource
+                true
+            }.onFailure {
+                Log.w(TAG, "MUSICBOX: 音轨加载失败 $recordId -> ${it.message}")
+            }.getOrDefault(false)
+        } finally {
+            // 音轨装载是"一次几百毫秒"的后台任务（解包协程里调），不属于任何一帧；
+            // 记成帧外任务，报告里才不会把它平均进帧体。
+            ProbeMeter.record("audio.recordAttach", System.nanoTime() - startedNanos)
+        }
     }
 
     /**
@@ -414,28 +422,35 @@ class MusicBoxTurntableRig private constructor(
     fun startAudio(recordId: String, seekFraction: Float): Boolean {
         val visual = records[recordId] ?: return false
         val resource = visual.audio ?: return false
-        return runCatching {
-            if (!visual.entity.components.has(ObjectAudioComponent::class.java)) {
-                visual.entity.components.set(
-                    ObjectAudioComponent(
-                        volume = 1f,
-                        soundRadiusLevel = 0.35f,
-                    ),
+        val startedNanos = System.nanoTime()
+        try {
+            return runCatching {
+                if (!visual.entity.components.has(ObjectAudioComponent::class.java)) {
+                    visual.entity.components.set(
+                        ObjectAudioComponent(
+                            volume = 1f,
+                            soundRadiusLevel = 0.35f,
+                        ),
+                    )
+                }
+                val player = visual.entity.playAudio(resource)
+                visual.player = player
+                val durationMs = runCatching { player.getDuration() }.getOrDefault(0L)
+                if (durationMs > 0L) {
+                    runCatching { player.seekTo((durationMs * seekFraction.coerceIn(0f, 0.9999f)).toLong()) }
+                }
+                runCatching { player.play() }
+                Log.i(
+                    TAG,
+                    "MUSICBOX: 开始播放 $recordId seek=${(seekFraction * 100).toInt()}% duration=${durationMs}ms",
                 )
-            }
-            val player = visual.entity.playAudio(resource)
-            visual.player = player
-            val durationMs = runCatching { player.getDuration() }.getOrDefault(0L)
-            if (durationMs > 0L) {
-                runCatching { player.seekTo((durationMs * seekFraction.coerceIn(0f, 0.9999f)).toLong()) }
-            }
-            runCatching { player.play() }
-            Log.i(
-                TAG,
-                "MUSICBOX: 开始播放 $recordId seek=${(seekFraction * 100).toInt()}% duration=${durationMs}ms",
-            )
-            true
-        }.onFailure { Log.w(TAG, "MUSICBOX: 播放失败 $recordId -> ${it.message}") }.getOrDefault(false)
+                true
+            }.onFailure { Log.w(TAG, "MUSICBOX: 播放失败 $recordId -> ${it.message}") }.getOrDefault(false)
+        } finally {
+            // 起播要跨平台音频进程建播放器 + 取时长 + seek：一次调用可能几毫秒到几十毫秒，
+            // 属于"切歌 / 放针"那一下的延迟，单独记一条，避免与每帧公转混在一起。
+            ProbeMeter.record("audio.recordStart", System.nanoTime() - startedNanos)
+        }
     }
 
     /** 当前曲目已播放到的比例（0..1）；拿不到时长时返回 `null`。 */

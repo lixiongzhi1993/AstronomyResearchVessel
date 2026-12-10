@@ -110,6 +110,7 @@ class FlightSoundHost private constructor(
      * @param forwardSpeedKmPerSecond 前进速度（km/s，取绝对值后比较阈值）
      * @param systemId 当前所在行星系；`null` = 虚空 / 跃迁途中
      * @param starDirection 中央天体的 Stage 空间单位方向；`null` = 本帧未知（音源保持原位）
+     * @param musicBoxPlaying 天体唱片机是否正在播放（`true` ⇒ 背景音立刻减半并 30 s 内消失）
      */
     fun advance(
         nowSeconds: Double,
@@ -118,6 +119,7 @@ class FlightSoundHost private constructor(
         forwardSpeedKmPerSecond: Double,
         systemId: String?,
         starDirection: Vec3?,
+        musicBoxPlaying: Boolean = false,
     ) {
         val actions =
             runCatching {
@@ -148,7 +150,7 @@ class FlightSoundHost private constructor(
                 is SoundAction.Stop -> cues?.stop(action.cue)
             }
         }
-        runCatching { music.advance(nowSeconds, systemId, starDirection) }
+        runCatching { music.advance(nowSeconds, systemId, starDirection, musicBoxPlaying) }
             .onFailure { Log.w(TAG_FLIGHT_SOUND, "SOUND: 背景音乐推进失败 -> ${it.message}") }
     }
 

@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,10 +37,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Text
 import com.spacetraveler.R
+import com.spacetraveler.cockpit.CockpitStickMapping
+import com.spacetraveler.cockpit.CockpitStickMode
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.design.TabletNavBar
 import com.spacetraveler.flight.FlightAxis
+import com.spacetraveler.flight.FlightAxisSource
 import com.spacetraveler.flight.FlightControl
 import com.spacetraveler.flight.FlightOperation
 import com.spacetraveler.drive.SpeedBand
@@ -116,6 +121,9 @@ import com.spacetraveler.tablet.ui.tabletString
  *
  * @param control 驾驶会话；`null` = 房间还没扫完（还没决定船头朝向）
  * @param telemetry 当前 HUD 快照
+ * @param stickMode 实体摇杆当前模式（只读；唯一写者是座舱控制台的 `CockpitControlDeck`）。
+ *   滚转模式下转向轮盘的左右轴要改成滚转 —— 用户 2026-12-09 第 1 条："这个模式是平板上
+ *   的转向轮盘保留俯仰方向，并把左右转向替换成左右翻滚"。界面只读这个值，不改它。
  * @param onLockTarget 点"锁定"按钮：把船头朝向的候选锁下来（导航球不再自动锁定）
  * @param onRequestLanding 点"降落"按钮：地形达标时开始自动降落到 5 m 悬停
  * @param onTakeoff 点"起飞"按钮：停靠状态下自动升到 100 m 并交回自动控制
@@ -133,12 +141,27 @@ fun FlightAppScreen(
      * 组装点在组合根（`TabletShell` 从宿主取），界面只读不算。
      */
     landing: LandingReadout?,
+    stickMode: CockpitStickMode,
     onLockTarget: () -> Unit,
     onRequestLanding: () -> Unit,
     onTakeoff: () -> Unit,
     onBack: () -> Unit,
 ) {
     val ready = control != null
+
+    // 切摇杆模式时把**平板**那两路让出去。
+    //
+    // 场景：转向模式下把转向轮盘推到一边（YAW 非零）→ 松手前另一只手点模式按钮 → 轮盘
+    // 后续事件只写新轴（ROLL），YAW 就停在上一个值上，船会自己一直转。
+    // 现在轴有来源了（`FlightAxisSource`）：这里**让出**而不是写 0 —— 写 0 会压住
+    // 自动驾驶 / 调试在同一轴上的意图（审查 R2），让出则自然落到下一个来源。
+    val knownStickMode = remember { mutableStateOf(stickMode) }
+    LaunchedEffect(stickMode) {
+        if (knownStickMode.value != stickMode) {
+            knownStickMode.value = stickMode
+            control?.releaseAxes(FlightAxisSource.TABLET_PAD, FlightAxis.YAW, FlightAxis.ROLL)
+        }
+    }
 
     // 诊断：把 dp/sp 到 px 的换算打出来。面板是 3D 贴图，字号"看着大"时，
     // 到底是 sp 写大了、还是平台 density 不是 1，只能靠这条日志分辨。
@@ -231,20 +254,59 @@ fun FlightAppScreen(
                         modifier = Modifier.width(PAD_SIZE),
                         onDeflection = { deflection ->
                             control?.noteManualInput()
-                            control?.setAxis(FlightAxis.STRAFE_HORIZONTAL, deflection.x)
-                            control?.setAxis(FlightAxis.STRAFE_VERTICAL, deflection.y)
+                            control?.setAxis(FlightAxisSource.TABLET_PAD, FlightAxis.STRAFE_HORIZONTAL, deflection.x)
+                            control?.setAxis(FlightAxisSource.TABLET_PAD, FlightAxis.STRAFE_VERTICAL, deflection.y)
+                        },
+                        onRelease = {
+                            control?.releaseAxes(
+                                FlightAxisSource.TABLET_PAD,
+                                FlightAxis.STRAFE_HORIZONTAL,
+                                FlightAxis.STRAFE_VERTICAL,
+                            )
                         },
                     )
                     StickPad(
                         title = tabletString(R.string.flight_rotate),
-                        axesLabel = tabletString(R.string.flight_rotate_axes),
+                        // 滚转模式里左右轴是滚转，标签必须跟着变 —— 面板画在 3D 贴图上，
+                        // 玩家看不到别的提示，标题若还写"偏航"就是在骗人。
+                        axesLabel =
+                            tabletString(
+                                if (stickMode == CockpitStickMode.ROLL) {
+                                    R.string.flight_rotate_axes_roll
+                                } else {
+                                    R.string.flight_rotate_axes
+                                },
+                            ),
                         enabled = ready,
                         modifier = Modifier.width(PAD_SIZE),
                         onDeflection = { deflection ->
-                            // 轮盘的 +y 是"上"（屏幕坐标已翻转过），俯仰的 +1 是"抬头"，方向一致
+                            // 轮盘的 +y 是"上"（屏幕坐标已翻转过），俯仰的 +1 是"抬头"，方向一致。
+                            // 左右轴按**摇杆模式**接：转向模式接偏航，滚转模式接滚转（用户 2026-12-09 第 1 条）。
+                            val channels =
+                                CockpitStickMapping.rotatePadChannels(
+                                    mode = stickMode,
+                                    pitchInput = deflection.y,
+                                    lateralInput = deflection.x,
+                                )
                             control?.noteManualInput()
-                            control?.setAxis(FlightAxis.YAW, deflection.x)
-                            control?.setAxis(FlightAxis.PITCH, deflection.y)
+                            control?.setAxis(FlightAxisSource.TABLET_PAD, FlightAxis.PITCH, channels.pitch)
+                            // 左右轴按模式只写**本盘负责的那一路**，另一路让出。
+                            // 写 0 会变成"我要这一轴停在 0"，压住自动驾驶 / 调试的意图。
+                            if (stickMode == CockpitStickMode.ROLL) {
+                                control?.setAxis(FlightAxisSource.TABLET_PAD, FlightAxis.ROLL, channels.roll)
+                                control?.releaseAxis(FlightAxisSource.TABLET_PAD, FlightAxis.YAW)
+                            } else {
+                                control?.setAxis(FlightAxisSource.TABLET_PAD, FlightAxis.YAW, channels.yaw)
+                                control?.releaseAxis(FlightAxisSource.TABLET_PAD, FlightAxis.ROLL)
+                            }
+                        },
+                        onRelease = {
+                            control?.releaseAxes(
+                                FlightAxisSource.TABLET_PAD,
+                                FlightAxis.PITCH,
+                                FlightAxis.YAW,
+                                FlightAxis.ROLL,
+                            )
                         },
                     )
                 }
@@ -1049,8 +1111,9 @@ private fun RollSliderRow(enabled: Boolean, control: FlightControl?) {
             onValueChange = { value ->
                 // 滑块 0..1 → 翻滚 -1..1；0.5 是正中间（无输入）
                 control?.noteManualInput()
-                control?.setAxis(FlightAxis.ROLL, (value - 0.5f) * 2f)
+                control?.setAxis(FlightAxisSource.TABLET_SLIDER, FlightAxis.ROLL, (value - 0.5f) * 2f)
             },
+            onRelease = { control?.releaseAxis(FlightAxisSource.TABLET_SLIDER, FlightAxis.ROLL) },
             modifier = Modifier.weight(1f).height(ROLL_SLIDER_HEIGHT),
         )
     }

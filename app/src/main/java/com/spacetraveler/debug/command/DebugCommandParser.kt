@@ -262,6 +262,7 @@ object DebugCommandParser {
           cockpit lever <0…1>      推杆杆位（0.5 = 零速；走产品入口 setThrottleLever）
           cockpit stick <俯仰°> <偏航°> [翻滚°]  摇杆两轴（走产品入口 setAxis）
           cockpit gear <on|off|auto>  托盘小飞船起落架强制放下 / 收起 / 自动判
+          cockpit mode <turn|roll|strafe>  摇杆操作模式（转向 / 滚转 / 横移；跳过按钮点击）
           cockpit occluder <on|off>   房间网格逐像素遮挡开关（A/B：床挡星图桌）
           cockpit grab <id>        调试抓起一个抓握部位（跳过计时；杆为即时、底座为自锁定）
           cockpit aim <id|off>     调试把抓握瞄准钉在一个部位（模拟器无手位姿），握拳即抓
@@ -346,6 +347,8 @@ object DebugCommandParser {
             "light" -> parseLight(args)
             "res", "resource", "resources" -> parseResource(args)
             "perf", "性能" -> parsePerf(args)
+            // 追踪空间 → 内容空间的换算开关（BUG-0328 §11 的 A/B 入口）
+            "spaceframe", "空间换算" -> parseSpaceFrame(args)
             "egress", "出舱" ->
                 rejectExtraArgs(verb, args)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.EgressToSurface)
@@ -577,6 +580,29 @@ object DebugCommandParser {
      *
      * @param args `perf` 之后的参数
      */
+    /**
+     * `spaceframe [on|off|status]`：追踪空间 → 场景内容空间的换算开关（BUG-0328 §11）。
+     *
+     * 无参数 = 读状态（与 `res` / `perf` 同一条约定：省略动作时最容易想看的那个）。
+     *
+     * @param args `spaceframe` 之后的参数
+     */
+    private fun parseSpaceFrame(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+        return when (action) {
+            null, "status", "st", "show" ->
+                rejectExtraArgs("spaceframe status", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetSpaceFrame(null))
+            "on", "开", "1" ->
+                rejectExtraArgs("spaceframe on", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetSpaceFrame(true))
+            "off", "关", "0" ->
+                rejectExtraArgs("spaceframe off", args.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.SetSpaceFrame(false))
+            else -> DebugCommandParseResult.Rejected("spaceframe 只接 on|off|status，收到「$action」")
+        }
+    }
+
     private fun parsePerf(args: List<String>): DebugCommandParseResult {
         val action = args.firstOrNull()?.lowercase(Locale.US) ?: return reportCommand()
         val rest = args.drop(1)
@@ -1309,6 +1335,7 @@ object DebugCommandParser {
      * | `cockpit lever <0…1>` | 推杆杆位（0.5 = 零速 ⇒ 滑架 z = 0） |
      * | `cockpit stick <俯仰°> <偏航°> [翻滚°]` | 摇杆两轴（正俯仰 = 抬头，正偏航 = 右转） |
      * | `cockpit gear <on|off|auto>` | 托盘小飞船起落架强制放下 / 收起 / 回到自动判 |
+     * | `cockpit mode <turn|roll|strafe>` | 摇杆操作模式（跳过实体按钮，只写模式状态） |
      * | `cockpit occluder <on|off>` | 房间网格逐像素深度遮挡的 A/B 开关（关掉退回件级判定） |
      *
      * @param args `cockpit` 之后的参数
@@ -1357,6 +1384,20 @@ object DebugCommandParser {
                     }
                 rejectExtraArgs("cockpit gear <on|off|auto>", rest.drop(1))
                     ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitGear(deployed))
+            }
+            "mode", "模式" -> {
+                val mode =
+                    when (rest.firstOrNull()?.lowercase(Locale.US)) {
+                        "turn", "转", "转向" -> com.spacetraveler.cockpit.CockpitStickMode.TURN
+                        "roll", "滚", "滚转" -> com.spacetraveler.cockpit.CockpitStickMode.ROLL
+                        "strafe", "移", "横移" -> com.spacetraveler.cockpit.CockpitStickMode.STRAFE
+                        else ->
+                            return DebugCommandParseResult.Rejected(
+                                "cockpit mode 只接受 turn / roll / strafe（当前「${rest.joinToString(" ")}」）",
+                            )
+                    }
+                rejectExtraArgs("cockpit mode <turn|roll|strafe>", rest.drop(1))
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.CockpitMode(mode))
             }
             "aim", "指" -> {
                 val id = rest.firstOrNull()?.lowercase(Locale.US)
@@ -1414,7 +1455,7 @@ object DebugCommandParser {
             "screen", "屏" -> parseCockpitScreen(rest)
             else ->
                 DebugCommandParseResult.Rejected(
-                    "cockpit 只支持 status / lever / stick / gear / grab / aim / move / release / occluder" +
+                    "cockpit 只支持 status / lever / stick / gear / mode / grab / aim / move / release / occluder" +
                         " / screen（当前「${args.joinToString(" ")}」）",
                 )
         }
@@ -4615,6 +4656,11 @@ object DebugCommandParser {
         if (subject == "relief" || subject == "parallax") return parseSurfaceRelief(args.drop(1))
         if (subject == "texture" || subject == "tex") return parseSurfaceTexture(args.drop(1))
         if (subject == "macro") return parseSurfaceMacro(args.drop(1))
+        // `surface ladder`：真机编译阶梯（`ShaderCompileLadder`）。无参数。
+        if (subject == "ladder" || subject == "台阶") {
+            return rejectExtraArgs("surface ladder", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.RunShaderCompileLadder)
+        }
         if (subject != "gpu" && subject != "shader") {
             return DebugCommandParseResult.Rejected(
                 "不认识的 surface 子指令「$subject」（支持 `surface gpu [on|off] [debug 0-${DEBUG_MODE_MAX.toInt()}] [preset near|far|gas]` / " +
@@ -4624,7 +4670,8 @@ object DebugCommandParser {
                     "`surface texture [<权重 0-1>|on|off]` / " +
                     "`surface macro [<强度 0-1>|on|off]` / " +
                     "`surface depth [on|off] [distance <m>]` / `surface mm [distance <m>] [cos <c>] [angle <mrad>] [gap]` / " +
-                    "`surface pin [run] [alt <m>] [cruise <m>] [frames <n>] [slots <n>]`）",
+                    "`surface pin [run] [alt <m>] [cruise <m>] [frames <n>] [slots <n>]` / " +
+                    "`surface ladder`）",
             )
         }
         var visible: Boolean? = null

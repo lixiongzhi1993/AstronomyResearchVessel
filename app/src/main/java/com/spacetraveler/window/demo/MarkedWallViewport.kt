@@ -68,6 +68,8 @@ fun installMarkedWallViewport(
             shapes = emptyList(),
             outline = hull.outlinePolygon(),
             style = style,
+            // 程序自动铺的整墙窗：房间缩小后允许"放不进当前墙就按当前墙重铺"（2026-12-10）
+            autoInstalled = true,
             host = surface.hostPlane,
             anchor = hull.centroid,
         ),

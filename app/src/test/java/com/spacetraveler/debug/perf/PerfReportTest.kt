@@ -123,4 +123,42 @@ class PerfReportTest {
         assertTrue(text, text.contains("顺序依据：排在交接之后"))
         assertTrue(text, text.contains("[sky]"))
     }
+
+    @Test
+    fun `帧外任务报告按任务口径列出且不混进帧体`() {
+        val probes =
+            ProbeMeter.Snapshot(
+                tasks = listOf(
+                    ProbeMeter.TaskStat(
+                        name = "audio.bgmRender",
+                        count = 1,
+                        totalMs = 3000f,
+                        meanMs = 3000f,
+                        maxMs = 3000f,
+                        lastMs = 3000f,
+                    ),
+                ),
+                loops = listOf(
+                    ProbeMeter.LoopStat(
+                        name = "loop:media",
+                        frames = 10,
+                        averageIntervalMs = 16f,
+                        p95IntervalMs = 18f,
+                        averageBodyMs = 4f,
+                        maxBodyMs = 6f,
+                        framesPerSecond = 62.5f,
+                    ),
+                ),
+            )
+        val text = PerfReport.describeProbes(probes, null)
+        assertTrue(text, text.contains("audio.bgmRender"))
+        assertTrue(text, text.contains("loop:media"))
+        assertTrue("帧外任务必须明确标注不计入帧体", text.contains("不计入主舞台帧体"))
+    }
+
+    @Test
+    fun `帧外报告没有样本时说清下一步`() {
+        val text = PerfReport.describeProbes(null, null)
+        assertTrue(text, text.contains("perf on"))
+    }
 }

@@ -133,7 +133,7 @@ class SoundDirectorTest {
     fun shipStartPlaysWhenLeavingZeroSpeed() {
         val director = SoundDirector()
         director.update(frame(speed = 0.0))
-        val actions = director.update(frame(now = 101.0, speed = 1.0))
+        val actions = director.update(frame(now = 101.0, speed = 2.0))
         assertEquals(listOf(SoundAction.Play(SoundCue.SHIP_START)), actions)
     }
 
@@ -142,22 +142,49 @@ class SoundDirectorTest {
     fun shipStartSuppressedDuringSurfaceFlow() {
         val director = SoundDirector()
         director.update(frame(speed = 0.0, phase = SurfacePhase.APPROACH))
-        assertTrue(director.update(frame(now = 101.0, speed = 1.0, phase = SurfacePhase.APPROACH)).isEmpty())
+        assertTrue(director.update(frame(now = 101.0, speed = 2.0, phase = SurfacePhase.APPROACH)).isEmpty())
     }
 
-    /** 降档会把速度清零再起速：2 s 冷却窗口内不许再响一次启动音。 */
+    /**
+     * 需求 2026-12-10 第 1 条：启动音与 `CA` 抖动**同一个窗口** —— 起播 2.0 s 后必须停。
+     *
+     * `sfx_ship_start.ogg` 素材 4.0 s，不停就会比震动多响一倍时长。
+     */
     @Test
-    fun shipStartSuppressedRightAfterTierChange() {
+    fun shipStartStopsWhenShakeWindowEnds() {
         val director = SoundDirector()
-        director.update(frame(tier = ThrottleTier.SUPERCRUISE, speed = 0.0))
-        // 同一帧：降档 + 速度被清零
-        director.update(frame(now = 101.0, tier = ThrottleTier.SUBLIGHT, speed = 0.0))
-        // 下一帧推杆起速：仍在冷却窗口内
-        assertTrue(director.update(frame(now = 101.5, speed = 2.0)).isEmpty())
-        // 冷却过后再回到 0 再起速：允许
-        director.update(frame(now = 103.2, speed = 0.0))
-        val actions = director.update(frame(now = 103.5, speed = 2.0))
-        assertEquals(listOf(SoundAction.Play(SoundCue.SHIP_START)), actions)
+        director.update(frame(speed = 0.0))
+        assertEquals(
+            listOf(SoundAction.Play(SoundCue.SHIP_START)),
+            director.update(frame(now = 101.0, speed = 2.0)),
+        )
+        assertTrue("窗口内不许提前停", director.update(frame(now = 102.0, speed = 10.0)).isEmpty())
+        assertEquals(
+            "2.0 s 到点必须停",
+            listOf(SoundAction.Stop(SoundCue.SHIP_START)),
+            director.update(frame(now = 103.0, speed = 10.0)),
+        )
+        assertTrue("停止只产出一次", director.update(frame(now = 103.1, speed = 10.0)).isEmpty())
+    }
+
+    /**
+     * 推杆在 0 附近来回晃：**每一次**跨越都与抖动同帧起播。
+     *
+     * 旧实现有 2 s 冷却，会把第二次起播压掉 —— 那正是"船在震、没有声音"的形态（需求第 1 条）。
+     */
+    @Test
+    fun shipStartFollowsEveryZeroCrossing() {
+        val director = SoundDirector()
+        director.update(frame(speed = 0.0))
+        assertEquals(
+            listOf(SoundAction.Play(SoundCue.SHIP_START)),
+            director.update(frame(now = 101.0, speed = 2.0)),
+        )
+        assertEquals(
+            "0.2 s 后停回 0 也必须再响一次",
+            listOf(SoundAction.Play(SoundCue.SHIP_START)),
+            director.update(frame(now = 101.2, speed = 0.0)),
+        )
     }
 
     /** 起飞循环是唯一循环素材：清单里的 `loop` 标记不许被后加的音效顺手改掉。 */

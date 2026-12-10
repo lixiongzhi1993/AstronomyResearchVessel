@@ -64,6 +64,8 @@ fun installFlightViewport(
             shapes = emptyList(),
             outline = outline,
             style = style,
+            // 程序自动铺的整墙窗（同 `installMarkedWallViewport`），允许房间缩小后重铺
+            autoInstalled = true,
             // 贴上墙：`PortholeScene` 会为它建一套星空
             host = surface.hostPlane,
             anchor = polygonCentroid(outline),

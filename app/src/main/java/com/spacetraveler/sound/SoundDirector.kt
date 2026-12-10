@@ -2,6 +2,7 @@ package com.spacetraveler.sound
 
 import com.spacetraveler.autopilot.SurfacePhase
 import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.flight.isStartStopCrossing
 
 /**
  * 组合根一帧要执行的一条音频动作。
@@ -14,7 +15,7 @@ sealed interface SoundAction {
     /** 起播 [cue]：一次性音效播完即止；`cue.loop == true` 时一直循环到 [Stop]。 */
     data class Play(val cue: SoundCue) : SoundAction
 
-    /** 停掉 [cue] 的循环播放（当前只用于起飞前半段）。 */
+    /** 停掉 [cue] 的播放（循环音效与一次性音效都支持，用于窗口对齐）。 */
     data class Stop(val cue: SoundCue) : SoundAction
 }
 
@@ -54,9 +55,14 @@ data class SoundFrame(
  * 这时只播 [SoundCue.WARP_ARRIVAL]，抑制同一帧的 [SoundCue.DOWNSHIFT] ——
  * 两条叠在一起听感上就是一次糊掉的噪音，而且会让"到站"这件事听不清。
  *
- * ## 阈值来源
+ * ## 启停音与启停抖动同一个窗口（用户 2026-12-10 第 1 条）
  *
- * 见 [START_SPEED_KM_PER_SECOND] 与 [START_COOLDOWN_SECONDS] 的注释。
+ * 引擎启停的判定**只**来自 [isStartStopCrossing]（与 `CockpitShake` 的 `CA` 抖动同一条边沿、
+ * 同一个 1 km/s 阈值），不再自带另一套"0.05 → 0.5 km/s + 2 s 冷却"的判据：
+ * 两套判据的后果是"船在震、没有声音"（推杆在 0 附近来回晃时抖动响了、启动音被冷却压掉）。
+ *
+ * 起播后按 [START_AUDIO_SECONDS] 排程停止 —— `sfx_ship_start` 素材长 4.0 s，
+ * 而 `CA` 抖动只持续 2.0 s；不停的话声音会比震动多响一倍时长，正是"时间窗口不符"。
  */
 class SoundDirector {
 
@@ -65,11 +71,13 @@ class SoundDirector {
     private var previousSystemId: String? = null
     private var previousSpeed: Double = 0.0
 
-    /** 上一次"从 0 启动"起播的时刻（秒）；只用于 [START_COOLDOWN_SECONDS] 冷却。 */
-    private var lastStartAtSeconds: Double = Double.NEGATIVE_INFINITY
-
-    /** 上一次档位变化的时刻（秒）；降档后速度会被清零重加速，靠它压住误触发的启动音。 */
-    private var lastTierChangeAtSeconds: Double = Double.NEGATIVE_INFINITY
+    /**
+     * 启停音排程停止的时刻（秒）；`null` = 没有排程。
+     *
+     * 起播那一帧设成 `now + START_AUDIO_SECONDS`，到点那一帧产出 [SoundAction.Stop]
+     * （见类注释"启停音与启停抖动同一个窗口"）。
+     */
+    private var startAudioStopAtSeconds: Double? = null
 
     /**
      * 丢弃全部历史。换船、重开场景、调试传送后调用，避免把传送当成"跃迁抵达"。
@@ -79,8 +87,7 @@ class SoundDirector {
         previousTier = null
         previousSystemId = null
         previousSpeed = 0.0
-        lastStartAtSeconds = Double.NEGATIVE_INFINITY
-        lastTierChangeAtSeconds = Double.NEGATIVE_INFINITY
+        startAudioStopAtSeconds = null
     }
 
     /**
@@ -128,7 +135,6 @@ class SoundDirector {
 
         // ---- 4/5/6. 档位变化 ----
         if (tierBefore != null && tierBefore != frame.tier) {
-            lastTierChangeAtSeconds = frame.nowSeconds
             // ordinal 越大 = 档位越快（SUBLIGHT=0 → SUPERCRUISE=1 → JUMP_STELLAR=2 …）
             val upshift = frame.tier.ordinal > tierBefore.ordinal
             when {
@@ -142,19 +148,24 @@ class SoundDirector {
             }
         }
 
-        // ---- 3. 从 0 启动（不含起飞 / 降落）----
+        // ---- 3. 从 0 启动 / 停到 0（不含起飞 / 降落）----
+        // 判据与 `CockpitShake` 的 `CA` 抖动**共用** `isStartStopCrossing`：
+        // 两边各写一套阈值是"船在震、没有声音"的结构原因（用户 2026-12-10 第 1 条）。
+        // 停靠 / 起飞流程里的速度变化由 2 段与 1 段的音效负责，这里排除相位边沿那两跳。
         val crossedZero =
             previousPhase != null &&
-                previousSpeed <= ZERO_SPEED_KM_PER_SECOND &&
-                frame.forwardSpeedKmPerSecond > START_SPEED_KM_PER_SECOND
-        val engagedFlight =
-            phaseNow == SurfacePhase.IDLE && !frame.tier.isJump
-        val cooledDown =
-            frame.nowSeconds - lastStartAtSeconds >= START_COOLDOWN_SECONDS &&
-                frame.nowSeconds - lastTierChangeAtSeconds >= START_COOLDOWN_SECONDS
-        if (crossedZero && engagedFlight && cooledDown) {
+                phaseNow == SurfacePhase.IDLE &&
+                !frame.tier.isJump &&
+                isStartStopCrossing(previousSpeed, frame.forwardSpeedKmPerSecond)
+        if (crossedZero) {
             actions += SoundAction.Play(SoundCue.SHIP_START)
-            lastStartAtSeconds = frame.nowSeconds
+            startAudioStopAtSeconds = frame.nowSeconds + START_AUDIO_SECONDS
+        }
+        // 到点停：素材 4.0 s，抖动 2.0 s，不停就会多响一倍时长
+        val stopAt = startAudioStopAtSeconds
+        if (stopAt != null && frame.nowSeconds >= stopAt) {
+            startAudioStopAtSeconds = null
+            actions += SoundAction.Stop(SoundCue.SHIP_START)
         }
 
         previousPhase = phaseNow
@@ -167,25 +178,12 @@ class SoundDirector {
     companion object {
 
         /**
-         * "静止"判据：速度低于 0.05 km/s（= 50 m/s）视为 0。
+         * 启停音与 `CA` 抖动共用的窗口时长（秒）。
          *
-         * 依据：`FlightDynamics` 的 `setSpeed(0.0)` 会让读数严格为 0，但玩家松开推杆时
-         * 仍有极小的残余量；50 m/s 在亚光速档（上限 200 km/s）里占 0.025%，
-         * 视觉上就是不动，不会把"慢速滑行"误判成启动。
+         * 需求口径是"音频与震动时间窗口相同"：`CockpitShake.Presets.START_STOP` 的
+         * `durationSeconds = 2.0`，所以素材在 2.0 s 处停。`sfx_ship_start.ogg` 总长 4.0 s，
+         * 峰值在 0.15–0.25 s —— 2.0 s 已把整个"启动"段听完，剩下的是素材尾部衰减。
          */
-        const val ZERO_SPEED_KM_PER_SECOND = 0.05
-
-        /**
-         * "起来了"判据：速度高于 0.5 km/s。与 [ZERO_SPEED_KM_PER_SECOND] 之间留出
-         * 10 倍的回差区间，避免推杆在 0 附近抖动时反复触发。
-         */
-        const val START_SPEED_KM_PER_SECOND = 0.5
-
-        /**
-         * 启动音冷却窗口（秒）。降档会把速度清零（`resetForwardSpeedOnDownshift`），
-         * 之后一推杆就是从 0 起速 —— 若不压住，每次降档都会多响一次启动音。
-         * 2.0 s 足够覆盖"档位切换 → 重新起速"的过渡（档内加速实测 < 1 s 就过阈）。
-         */
-        const val START_COOLDOWN_SECONDS = 2.0
+        const val START_AUDIO_SECONDS = 2.0
     }
 }

@@ -81,7 +81,7 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 669, mutableFields = 372, functions = 532, packages = 41),
+                shape = Shape(importLines = 670, mutableFields = 370, functions = 532, packages = 41),
                 reason =
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
@@ -324,8 +324,53 @@ object HostBudgetRules {
                         "「够不够近」的判据只有 `musicbox/CollectRules` 一份（宿主不重复写阈值），" +
                         "所以这里只多一个身份类型（引用 = 行星下标 / 卫星名），可变字段 / 函数 / 包都没涨。" +
                         "档案装配（半径 / 种子 / 外观 → `BodyDescriptor`）全在 `musicbox/adapter/NearbyCollectTarget.kt`，" +
-                        "组合根既不认识 `PlanetLanding` 也不认识外观配方。",
-                measuredOn = "2026-12-09",
+                        "组合根既不认识 `PlanetLanding` 也不认识外观配方。" +
+                        "2026-12-09 **+1 import / +1 字段 / +1 函数**（实测 670 / 373 / 533 / 41，BUG-0328 §11 追踪空间换算）：" +
+                        "import 是 `interaction/adapter/StageToContentFrame`；字段是 `stageFrame`（`private var`）；" +
+                        "函数是 `contentControllerPoses()`。**为什么必须住在组合根**：换算锚点是一个挂在" +
+                        "`SpatialViewContent` 下的空实体，而容器只有 `bindContent` 拿得到 —— 容器被换掉（Stage 重建）" +
+                        "时旧的锚点实体随之失效，所以它必须与 `content` 同生共死，不能是构造期就能定下的 `val`。" +
+                        "`contentControllerPoses` 是「手柄位姿进抓握判定前换一次」的唯一入口，它要读同一个 `stageFrame`。" +
+                        "换算逻辑本身（锚点、有效性闸、1 s 诊断读数、开关）全在新文件里，组合根只多这三处接触点。" +
+                        "2026-12-09 **+2 import**（670 → 672，实体摇杆模型按模式偏折）：" +
+                        "`CockpitStickMapping` / `CockpitStickChannels`。用户报「滚转模式只有前后、横移模式杆僵死」，" +
+                        "根因是模型只吃 `pitch` / `yaw` 两路 —— 滚转模式偏航恒 0、横移模式两路全 0。" +
+                        "修正后模型按**当前模式**读最终飞行轴，而这两个事实（`step.visual.mode` 与 `FlightControl` 的轴值）" +
+                        "都只有组合根拿得到：模式来自本类的帧内编排结果，轴值来自本类持有的 `flight` 会话。" +
+                        "映射本身是纯函数（`cockpit/CockpitStickMapping`，有 JVM 用例），组合根只多这一次构造调用；" +
+                        "可变字段 / 函数 / 包都没涨。**这笔债记在 `nextSlice`**：它与 `advanceCockpit` 整段一起" +
+                        "搬进座舱帧宿主时一并离开。" +
+                        "2026-12-09 **+1 import**（672 → 673，平板转向轮盘按模式接轴）：" +
+                        "`CockpitStickMode`。滚转模式的语义是「转向轮盘保留俯仰、左右轴换成滚转」" +
+                        "（用户 2026-12-09 第 1 条原话），而模式的唯一写者在座舱帧内编排" +
+                        "（`CockpitControlDeck`），平板界面读不到它 —— 组合根每帧镜像一次" +
+                        "（`cockpitStickMode`，与 `telemetry` 同一种公开 `var` + `private set`，不计入可变字段）、" +
+                        "界面只读，单写者不变。写同值不触发重组，只有切模式那帧才重建面板。" +
+                        "映射本身仍是纯函数（`rotatePadChannels`，有 JVM 用例）。" +
+                        "2026-12-09 **+1 import / +0 字段 / +0 函数**（673 → 674，飞行轴来源仲裁）：" +
+                        "`FlightAxisSource`。审查 R1/R2 的修法：实体杆、平板轮盘、平板滑条、自动驾驶、调试" +
+                        "各持一份意图，按优先级合成；手松开 / 收起驾驶组件时**让出**（而不是写 0）。" +
+                        "写入与让出成对，收在同包 `tablet/CockpitStickAxes`（`val` 句柄，不占可变字段；" +
+                        "有 JVM 用例）—— 第一版把 `stickAxesHeld` 字段与 `releaseStickAxes` 函数直接写在组合根里，" +
+                        "被本闸拦下（+1 import / +1 字段 / +1 函数）后改成句柄。剩下的这条 import 消不掉：" +
+                        "组合根自己有 5 处要指名来源（每帧清自动驾驶、调试摆位、`tablet axis` 调试通道、" +
+                        "两条姿态指令），都是「谁在编排本帧输入」的职责，领域包拿不到帧节拍。" +
+                        "2026-12-10 **+2 import / -3 可变字段 / -1 函数**（实测 672 / 370 / 532 / 41，" +
+                        "需求第 1–4 条：抖动与音效同一时间窗）：import 是 `CockpitShakeHost` / `ShakeEvent`；" +
+                        "两轮重构把「上一帧相位 / 速度 / pending」这 5 个 `var` 与「事件 → 配方 → `SHAKE:` 日志」" +
+                        "的映射全部搬进同包 `tablet/CockpitShakeHost`（纯边沿判定，有 JVM 用例），" +
+                        "组合根只留 `val cockpitShake` / `val cockpitShakeHost` 与帧循环里一次 `update` + " +
+                        "一次 `applyEvents`。抖动配方与音效判定共用 `isStartStopCrossing` 这一条边沿，" +
+                        "所以两边的时间窗不会再各自漂移（这正是用户报的「抖了却没声音」）。" +
+                        "2026-12-10 **-2 import**（实测 670 / 370 / 532 / 41，舷窗重铺与后舷窗）：" +
+                        "用户 2026-12-10 报「舷窗未贴合墙壁」，并要求默认带前后舷窗。默认布置" +
+                        "（前墙整墙窗 → 后墙后舷窗 → 调试五向窗）本可以写在组合根的默认分支里，" +
+                        "但那是「按房间几何摆几扇窗」的领域决策，不需要帧节拍 / Stage 句柄，所以整段搬进" +
+                        "`window/demo/DefaultPortholeLayout.kt`：组合根只多 1 条 import" +
+                        "（`installDefaultPortholes`），同时少掉 3 条直接调 `installMarkedWallViewport` / " +
+                        "`installFlightViewport` / `installObservationPortholes` 的 import，" +
+                        "净 -2；新增的若干函数全部落在新文件里，可变字段 / 包都没涨。",
+                measuredOn = "2026-12-10",
                 nextSlice =
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +

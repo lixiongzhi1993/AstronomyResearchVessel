@@ -279,6 +279,45 @@ data class RoomScan(
     fun horizontalSurface(kind: HorizontalKind): HorizontalSurface? =
         horizontalSurfaces.firstOrNull { it.kind == kind }
 
+    /**
+     * 把整份扫描的点与方向换到另一个坐标系（**纯函数**，JVM 可测）。
+     *
+     * ## 只换 center + normal，不换 patches
+     *
+     * `WallPlane.right` / `surfaceUp` 与 `HorizontalSurface.normal` / `rightAxis` / `upAxis`
+     * 都是**派生量**：前者由 `normal` 做叉乘得到，后者由 `kind` 直接给定。
+     * 所以换掉 `normal`（墙）与 `center` 之后，这些轴自动落到目标空间。
+     * `WallPatch` 是"相对 center 的平面内 UV 区间"，与坐标系无关，原样保留。
+     *
+     * `HorizontalSurface` 没有可换的法线（它的法线由 `kind` 定死），所以只换 center；
+     * 这是正确的，只要两个坐标系之间没有**倾斜**（实测 `R` 为单位阵，见
+     * `docs/review/2026-12-09-coordinate-space-audit.md` §1）。若将来出现倾斜，
+     * 这里需要改成"按旋转矩阵重建 `kind`"，不能只换点。
+     *
+     * ## 为什么需要它
+     *
+     * `sense` 把平面 / 网格报在 **Stage 坐标**里，而挂窗、摆座舱、算遮挡的实体都在
+     * `SpatialView` **内容空间**里，两者差一个房间向量 `T`（真机实测 `|T| = 25.6 cm`）。
+     * 在**入口处换一次**，下游（选墙 / 装窗 / 挖孔 / 遮挡 / 座舱高度）全部自动同域，
+     * 不必在每个消费者里各换一次（那样换房间时会漏掉一两处）。
+     *
+     * @param mapPoint 点换算（原空间 → 目标空间，米）
+     * @param mapDirection 方向换算（只转不平移）；不倾斜的场合可传同一个恒等实现
+     * @return 换过坐标的一份扫描
+     */
+    fun transformedPoints(mapPoint: (Vec3) -> Vec3, mapDirection: (Vec3) -> Vec3): RoomScan =
+        copy(
+            walls =
+                walls.map { wall ->
+                    wall.copy(
+                        center = mapPoint(wall.center),
+                        normal = mapDirection(wall.normal).normalized(),
+                    )
+                },
+            horizontalSurfaces =
+                horizontalSurfaces.map { surface -> surface.copy(center = mapPoint(surface.center)) },
+        )
+
     /** 墙面积（平方米），用于在距离相近时优先选大墙（窗框不容易压到墙角）。 */
     fun area(wall: WallPlane): Float = wall.halfWidth * 2f * wall.halfHeight * 2f
 

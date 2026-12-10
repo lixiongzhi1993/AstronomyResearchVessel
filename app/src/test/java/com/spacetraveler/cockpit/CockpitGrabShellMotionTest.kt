@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 杆身抓握壳必须与**资产几何**对齐，并且跟着关节走（BUG-0332 / BUG-0335）。
+ * 杆身抓握壳必须与**资产几何**对齐，并且跟着关节走（BUG-0331 / BUG-0331）。
  *
  * ## 两条判据的来源
  *
@@ -33,12 +33,13 @@ class CockpitGrabShellMotionTest {
         // 两条以中线对称，x = ±0.062（资产 THROTTLE_SLOT_CENTER_X_M）
         assertEquals(-0.062f, boxes[0].centerM.x, 1e-5f)
         assertEquals(0.062f, boxes[1].centerM.x, 1e-5f)
-        // 握把盒：0.050 × 0.118 × 0.150
+        // 握把盒：宽 0.050 / 深 0.150 按实物，高度只取甲板顶上 ≥ 6.5 cm 判据的那一段
+        // （盒底 0.120 = 甲板顶 0.046 + 判定距离 + 余量，见 `CockpitGrabEnvelope` 注释）
         assertEquals(0.025f, boxes[0].halfExtentsM.x, 1e-5f)
-        assertEquals(0.059f, boxes[0].halfExtentsM.y, 1e-5f)
+        assertEquals(0.028f, boxes[0].halfExtentsM.y, 1e-5f)
         assertEquals(0.075f, boxes[0].halfExtentsM.z, 1e-5f)
-        // 高度区间 y = 0.058…0.176（握把本体 + 喉箍）
-        assertEquals(0.117f, boxes[0].centerM.y, 1e-5f)
+        // 高度区间 y = 0.120…0.176（甲板之上 + 握把本体 + 喉箍）
+        assertEquals(0.148f, boxes[0].centerM.y, 1e-5f)
         assertEquals(0f, boxes[0].centerM.z, 1e-5f)
     }
 
@@ -64,8 +65,10 @@ class CockpitGrabShellMotionTest {
         assertEquals("轴杆 + 握把两段，不能再用一根粗胶囊代替", 2, shells.size)
         val shaft = shells[0] as GrabShell.Capsule
         val grip = shells[1] as GrabShell.Box
-        // 轴杆：球心 0.086 → 0.198，半径 0.0115（资产 STICK_SHAFT_RADIUS_M）
-        assertEquals(0.086f, shaft.aM.y, 1e-5f)
+        // 轴杆：0.130 → 0.198，半径 0.0115（资产 STICK_SHAFT_RADIUS_M）。
+        // 下端不是球心 0.086：即时抓握无条件压过自锁定，从 0.086 起会把整个壳座 /
+        // 皮碗都抢走（用户 2026-12-09 第 4 条），抬到 0.130 才让底座稳定可抓。
+        assertEquals(0.130f, shaft.aM.y, 1e-5f)
         assertEquals(0.198f, shaft.bM.y, 1e-5f)
         assertEquals(0.0115f, shaft.radiusM, 1e-5f)
         // 握把：0.044 × 0.076 × 0.060，中心 0.236（= (0.198 + 0.274) / 2）
@@ -89,13 +92,17 @@ class CockpitGrabShellMotionTest {
         // 握把整体倒向前方：z > 0，且高度下降
         assertTrue("握把应倒向 +Z，实际 ${grip.centerM}", grip.centerM.z > 0.02f)
         assertTrue("握把应低于竖直位置，实际 ${grip.centerM.y}", grip.centerM.y < 0.2361f)
-        // 支点本身不动：绕自己转不该挪位
-        assertTrue("轴杆下端必须仍在球心附近（绕球心转，不是绕原点）", tilted[0].let { (it as GrabShell.Capsule).aM.y < 0.087f })
+        // 支点在球心、胶囊下端在球心上方 0.044 m：绕枢轴转 18° 之后它必须仍在球心的
+        // 正上方那一圈上（y ≈ 0.086 + 0.044·cos18°、z ≈ 0.044·sin18°），而不是被平移过去
+        val restShaft = shellsOf(GrabCatalog.joystickLever.id)[0] as GrabShell.Capsule
+        val movedShaft = tilted[0] as GrabShell.Capsule
+        assertEquals("胶囊下端到枢轴的距离不变", 0.044f, (movedShaft.aM - pivot).length(), 1e-3f)
+        val expectedY = 0.086f + 0.044f * Math.cos(Math.toRadians(18.0)).toFloat()
+        assertEquals("胶囊下端跟着枢轴倒（y）", expectedY, movedShaft.aM.y, 1e-3f)
+        assertTrue("胶囊下端跟着枢轴倒向 +Z，实际 ${movedShaft.aM}", movedShaft.aM.z > 0.01f)
         // 刚体运动：轴杆长度不变
-        val rest = shellsOf(GrabCatalog.joystickLever.id)[0] as GrabShell.Capsule
-        val moved = tilted[0] as GrabShell.Capsule
-        assertEquals((rest.bM - rest.aM).length(), (moved.bM - moved.aM).length(), 1e-4f)
-        assertEquals(rest.radiusM, moved.radiusM, 1e-6f)
+        assertEquals((restShaft.bM - restShaft.aM).length(), (movedShaft.bM - movedShaft.aM).length(), 1e-4f)
+        assertEquals(restShaft.radiusM, movedShaft.radiusM, 1e-6f)
     }
 
     @Test
@@ -118,6 +125,6 @@ class CockpitGrabShellMotionTest {
         ).map { it as GrabShell.Box }
         // 两条握把的 x 偏移转到 z 上，且平移到根位置
         assertNotEquals(0f, boxes[0].centerM.z)
-        assertEquals(2f, boxes[0].centerM.y - 0.117f, 1e-4f)
+        assertEquals(2f, boxes[0].centerM.y - 0.148f, 1e-4f)
     }
 }

@@ -66,34 +66,61 @@ class GrabLeverAxisTest {
     @Test
     fun `摇杆转过 145 度后拉向自己仍然是抬头`() {
         val root = yawOf(DEVICE_YAW_DEGREES)
-        val anchor = Vec3(-0.09f, 0.19f, -0.36f)
+        val zero = Vec3(-0.09f, 0.19f, -0.36f)
         // 局部 +Z 是"朝玩家"，沿它移动 1 cm
         val worldDelta = root.rotate(Vec3(0f, 0f, 0.01f))
         val axes =
             GrabLeverAxis.stickAxes(
-                anchorM = anchor,
-                handM = anchor + worldDelta,
+                zeroM = zero,
+                handM = zero + worldDelta,
                 rootRotation = root,
                 travelM = 0.1f,
             )
         assertTrue("拉向自己在任何 yaw 下都必须是抬头（旧实现会翻符号）", axes.pitch > 0f)
         assertEquals("横向没有位移时偏航必须为 0", 0f, axes.yaw, 1e-5f)
+        // 1 cm / 0.1 m = 0.1；过 3% 死区后重标定 = (0.1 − 0.03) / 0.97
+        assertEquals(0.072_164_95f, axes.pitch, 1e-5f)
     }
 
     @Test
     fun `摇杆右移在任意 yaw 下都是右偏航`() {
         val root = yawOf(DEVICE_YAW_DEGREES)
-        val anchor = Vec3(-0.09f, 0.19f, -0.36f)
+        val zero = Vec3(-0.09f, 0.19f, -0.36f)
         val worldDelta = root.rotate(Vec3(0.01f, 0f, 0f))
         val axes =
             GrabLeverAxis.stickAxes(
-                anchorM = anchor,
-                handM = anchor + worldDelta,
+                zeroM = zero,
+                handM = zero + worldDelta,
                 rootRotation = root,
                 travelM = 0.1f,
             )
         assertTrue("手向部件右侧移动 = 右偏航", axes.yaw > 0f)
-        assertEquals(0.1f, axes.yaw, 1e-5f)
+        assertEquals(0.072_164_95f, axes.yaw, 1e-5f)
+    }
+
+    @Test
+    fun `抓住不动不给输入（零点是抓住那一刻的手位）`() {
+        // 手抓在握把侧面上（离杆轴 3 cm）—— 旧实现（锚点为零）会给出 0.48 的常驻杆位
+        val hand = Vec3(0.03f, 0.19f, 0f)
+        val axes = GrabLeverAxis.stickAxes(hand, hand, FlightQuat.IDENTITY, 0.062f)
+        assertEquals("抓住不动时俯仰必须是 0", 0f, axes.pitch, 0f)
+        assertEquals("抓住不动时偏航必须是 0", 0f, axes.yaw, 0f)
+    }
+
+    @Test
+    fun `死区内的手抖不给输入`() {
+        // 0.5 mm / 62 mm ≈ 0.8% < 3% 死区
+        val zero = Vec3.ZERO
+        val axes = GrabLeverAxis.stickAxes(zero, Vec3(0f, 0f, 0.0005f), FlightQuat.IDENTITY, 0.062f)
+        assertEquals(0f, axes.pitch, 0f)
+        assertEquals(0f, axes.yaw, 0f)
+    }
+
+    @Test
+    fun `满行程仍然是一（死区外重标定）`() {
+        val axes = GrabLeverAxis.stickAxes(Vec3.ZERO, Vec3(0f, 0f, 0.062f), FlightQuat.IDENTITY, 0.062f)
+        assertEquals("推到底仍然是满舵（没有因为死区损失行程）", 1f, axes.pitch, 1e-5f)
+        assertEquals(0f, axes.yaw, 1e-5f)
     }
 
     @Test

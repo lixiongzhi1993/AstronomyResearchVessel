@@ -298,6 +298,9 @@ private fun placeAttached(
             shapes = emptyList(),
             outline = outline,
             style = style,
+            // 程序自动铺的窗（调试五向窗 / 六向测试窗）：与整墙窗同一口径，
+            // 房间缩小后允许"放不进当前墙就按当前墙重铺"（2026-12-10）。
+            autoInstalled = true,
             // 贴上去了：`PortholeScene` 会为它建一套星空，窗内看得见星
             host = surface.hostPlane,
             anchor = centroidOf(outline, center),
@@ -400,7 +403,7 @@ private fun spawnPointOn(surface: HostSurface, spec: ShapeSpec, lateralM: Float 
 }
 
 /** 玩家眼睛离地高度（米）。只用于把落点投到面上，Stage 原点在玩家脚下。 */
-private const val PLAYER_EYE_HEIGHT_M = 1.6f
+internal const val PLAYER_EYE_HEIGHT_M = 1.6f
 
 /**
  * 地板 / 天花板舷窗沿玩家前方偏移的距离（米）。
@@ -440,7 +443,7 @@ internal const val FLOOR_CLEARANCE_MIN_M = 0.64f
 private const val FRAME_BAND_RESERVE_M = 0.13f
 
 /** 窗边到面边的最小留白（米）：与吸附规则里的 5 cm 一致。 */
-private const val SURFACE_EDGE_MARGIN_M = 0.05f
+internal const val SURFACE_EDGE_MARGIN_M = 0.05f
 
 /**
  * 悬浮玻璃对照窗的空中坐标系。

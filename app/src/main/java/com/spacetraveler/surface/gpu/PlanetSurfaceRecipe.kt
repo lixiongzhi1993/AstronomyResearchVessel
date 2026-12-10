@@ -240,6 +240,46 @@ data class PlanetSurfaceRecipe(
         }
 
         /**
+         * 着色器带限用的足迹**下限**（米）。
+         *
+         * 判据是着色器里的**坐标精度**，不是风格偏好：产品着色器仍用绝对方向做坐标
+         * （`direction × k`，最细频带 85 m ⇒ `k ≈ 7.5e4`），float32 在该量级的 ulp 约为
+         * `0.0078` 格 ≈ **0.66 m** 地表。足迹小到 5 m 时，0.66 m 已经是 13% 像素，会闪。
+         *
+         * 取 **8 m**：误差 0.66 / 8 ≈ 8%，仍在一个像素的抖动预算内；
+         * 同时把 30 km 处的带限从 109 m 提到 8 m（细节细 13.6 倍），
+         * 消掉「从太空看天体表面一片平涂」（2026-12-05 用户报的现象）。
+         *
+         * 要再往下（1 m 量级）必须先做锚点相对坐标改造（perf 文档的 O6），
+         * 那时这个下限可以降到 [GPU_MIN_FOOTPRINT_LITE_M] 同档。
+         */
+        const val SHADING_FOOTPRINT_FLOOR_M = 8.0
+
+        /**
+         * **着色器带限**该用的足迹（米）：屏幕像素口径，并钳到 [SHADING_FOOTPRINT_FLOOR_M]。
+         *
+         * ## 为什么不能直接把 [texelGroundM] 给着色器
+         *
+         * 那个数是按 CPU 光栅的 **128 列**贴图算的纹素尺寸。GPU 窗面是**逐屏幕像素**着色，
+         * 同一个窗面在 1920 px 宽时一个像素只覆盖 1/15 的地表。喂纹素尺寸进去，
+         * 着色器会以为"一个像素覆盖 109 m"，把所有按足迹带限的细节压平 15 倍 ——
+         * 这正是 `GPU_REFERENCE_WIDTH_PX` 当初被引入的原因，但它一直没接上。
+         *
+         * ## 为什么闸**不**跟着换成这个值
+         *
+         * 闸问的是"着色器还有没有 float32 精度"，与"屏上该画多细"是两个问题。
+         * 若闸也用屏幕足迹，真机 64 m 门槛会在约 **264 km** 高度就破（而不是 17.6 km），
+         * GPU 反而更早被关掉。所以两条保持分开：闸吃纹素足迹，带限吃屏幕足迹。
+         *
+         * @param texelGroundM 纹素足迹（米，按 128 列算出的那个）
+         * @return 着色器带限用的足迹（米）；入参非法时原样返回
+         */
+        fun shadingFootprintM(texelGroundM: Double): Double {
+            if (!texelGroundM.isFinite() || texelGroundM <= 0.0) return texelGroundM
+            return gpuTexelGroundM(texelGroundM).coerceAtLeast(SHADING_FOOTPRINT_FLOOR_M)
+        }
+
+        /**
          * 地貌淡出的足迹判据下界（与 `SurfaceTerrain.bandWeightFor` 的 `smoothstep(0.6, …)` 同值）。
          *
          * 那里是 `smoothstep(0.6, 2.4, λ / footprint)`：`λ / footprint ≤ 0.6`（即

@@ -1,4 +1,4 @@
-package com.spacetraveler.starmap.immersive.adapter
+﻿package com.spacetraveler.starmap.immersive.adapter
 
 import android.content.Context
 import android.util.Log
@@ -88,11 +88,11 @@ class ImmersiveStarMapHost(
     private var rig: ImmersiveStarMapRig? = null
     private var content: SpatialViewContent? = null
 
-    /** 立方体中心（Stage 米）。 */
-    private var anchorStageM: Vector3 = Vector3(0f, 0f, 0f)
+    /** 立方体中心（**内容空间**米，`TransformComponent` 口径）。 */
+    private var anchorM: Vector3 = Vector3(0f, 0f, 0f)
 
-    /** 目标锚点（布置确认 / 玩家搬家后的落位）；与 [anchorStageM] 有差时逐帧滑过去。 */
-    private var anchorTargetStageM: Vector3 = Vector3(0f, 0f, 0f)
+    /** 目标锚点（布置确认 / 玩家搬家后的落位）；与 [anchorM] 有差时逐帧滑过去。 */
+    private var anchorTargetM: Vector3 = Vector3(0f, 0f, 0f)
 
     /** 是否正在把立方体从旧锚点滑到新锚点。 */
     private var anchorSliding: Boolean = false
@@ -151,7 +151,7 @@ class ImmersiveStarMapHost(
     private var debugRayAzimuthDegrees: Double? = null
     private var debugRayElevationDegrees: Double = 0.0
 
-    /** 最近一帧真实手柄射线（Stage 坐标）；`null` = 平台没给位姿。 */
+    /** 最近一帧真实手柄射线（**内容空间**；组合根已按 StageToContentFrame 换算）；`null` = 平台没给位姿。 */
     private var lastRealPointerRay: ImmersivePickRay? = null
 
     /** 最近一帧的 HUD 位姿（`chart click` 要按"当前这一帧的面板"重新求命中）。 */
@@ -175,8 +175,8 @@ class ImmersiveStarMapHost(
      */
     private var lastLocalPickRay: ImmersivePickRay? = null
 
-    /** 最近一帧的玩家眼位（Stage 米）：`chart place` 的相对偏移以它为原点。 */
-    private var lastEyeStageM: Vector3? = null
+    /** 最近一帧的玩家眼位（**内容空间**米）：chart place 的相对偏移以它为原点。 */
+    private var lastEyeM: Vector3? = null
 
     /** 上一次刷帧的时间戳（纳秒）：过渡动画用真实 dt。 */
     private var lastFrameNanos: Long = 0L
@@ -205,16 +205,17 @@ class ImmersiveStarMapHost(
     }
 
     /**
-     * 立方体中心（Stage 米）。宿主在地板高度或玩家搬家后调用。
+     * 立方体中心（**内容空间**米）。宿主在地板高度或玩家搬家后调用。
+ull 容器不会换算，调用方负责给已换算的值。
      *
      * @param position 立方体中心
      */
     fun setAnchor(position: Vector3) {
         if (released) return
-        anchorTargetStageM = position
+        anchorTargetM = position
         if (!anchorReady) {
             // 首次落位直接给到位，避免开局从原点飞过来
-            anchorStageM = position
+            anchorM = position
             anchorReady = true
             anchorSliding = false
             rig?.moveTo(position)
@@ -233,23 +234,23 @@ class ImmersiveStarMapHost(
      */
     private fun advanceAnchorSlide(deltaSeconds: Double) {
         if (!anchorSliding) return
-        val start = anchorStageM
-        val target = anchorTargetStageM
+        val start = anchorM
+        val target = anchorTargetM
         val dx = target.x - start.x
         val dy = target.y - start.y
         val dz = target.z - start.z
         if (dx * dx + dy * dy + dz * dz < 1e-8f) {
-            anchorStageM = target
+            anchorM = target
             anchorSliding = false
             rig?.moveTo(target)
             return
         }
         val step = (1.0 - kotlin.math.exp(-14.0 * deltaSeconds)).toFloat().coerceIn(0f, 1f)
         val next = Vector3(start.x + dx * step, start.y + dy * step, start.z + dz * step)
-        anchorStageM = next
+        anchorM = next
         rig?.moveTo(next)
         if (kotlin.math.abs(dx) + kotlin.math.abs(dy) + kotlin.math.abs(dz) < 0.004f) {
-            anchorStageM = target
+            anchorM = target
             anchorSliding = false
             rig?.moveTo(target)
         }
@@ -285,16 +286,17 @@ class ImmersiveStarMapHost(
      * 现在：过渡 / 状态推进每帧跑，只有 [refreshStructures] + 场景装配按 [rebuild] 决定，
      * 指向与实体写入恒每帧执行。
      *
-     * @param eyeStageM 玩家眼睛位置（Stage 米）
-     * @param pointerRay 本帧手柄指向（**Stage 坐标**）；`null` = 没有手柄位姿。
+     * @param eyeM 玩家眼睛位置（**内容空间**米，组合根用 currentEyePositionM() 给）
+     * @param pointerRay 本帧手柄指向（**内容空间**，组合根已按 StageToContentFrame 换算）；
+ull = 没有手柄位姿。
      *   调试注入（`chart ray`）优先于它 —— 模拟器给的是静态占位位姿（KB C37），
      *   不注入就永远验不了"指向点落在哪个按钮上"。
      * @param rebuild 本帧要不要重投影（结构采样 + 场景装配）。`false` 时复用上一帧的
      *   基场景，只刷新指向与实体变换 —— 传 `true` 的那一帧必须真的重投影，否则读数会停在旧值。
      */
-    fun frame(eyeStageM: Vector3, pointerRay: ImmersivePickRay? = null, rebuild: Boolean = true) {
+    fun frame(eyeM: Vector3, pointerRay: ImmersivePickRay? = null, rebuild: Boolean = true) {
         if (released) return
-        lastEyeStageM = eyeStageM
+        lastEyeM = eyeM
         lastRealPointerRay = pointerRay
         val nowNanos = System.nanoTime()
         val deltaSeconds = if (lastFrameNanos == 0L) 0.0 else (nowNanos - lastFrameNanos) / 1e9
@@ -318,9 +320,9 @@ class ImmersiveStarMapHost(
             baseSceneCache.frame(rebuild) {
                 val built =
                     Vec3(
-                        eyeStageM.x - anchorStageM.x,
-                        eyeStageM.y - anchorStageM.y,
-                        eyeStageM.z - anchorStageM.z,
+                        eyeM.x - anchorM.x,
+                        eyeM.y - anchorM.y,
+                        eyeM.z - anchorM.z,
                     )
                 var next =
                     ImmersiveSceneBuilder.build(
@@ -341,7 +343,7 @@ class ImmersiveStarMapHost(
         // 手柄指向：射线换成立方体本地坐标后与面板求交（纯几何，见 ImmersiveHudPointer）
         val hudPose = scene.hud
         lastHudPose = hudPose
-        val localRay = localRayOf(eyeStageM)
+        val localRay = localRayOf(eyeM)
         lastLocalPickRay = localRay
         lastHudHit = null
         if (hudPose != null && localRay != null) {
@@ -472,15 +474,15 @@ class ImmersiveStarMapHost(
      */
     private fun probeReply(): String {
         val rigLine = rig?.probeLine() ?: "实体未建"
-        val eye = lastEyeStageM
+        val eye = lastEyeM
         val eyeText = if (eye == null) {
             "眼本地=无"
         } else {
             "眼本地=(%.3f, %.3f, %.3f)".format(
                 Locale.US,
-                eye.x - anchorStageM.x,
-                eye.y - anchorStageM.y,
-                eye.z - anchorStageM.z,
+                eye.x - anchorM.x,
+                eye.y - anchorM.y,
+                eye.z - anchorM.z,
             )
         }
         val pose = lastHudPose
@@ -506,7 +508,7 @@ class ImmersiveStarMapHost(
         val created = ImmersiveStarMapRig(
             appContext = appContext,
             content = sceneContent,
-            anchorStageM = anchorStageM,
+            anchorM = anchorM,
             scope = scope,
         )
         runCatching { created.start() }
@@ -518,7 +520,7 @@ class ImmersiveStarMapHost(
         created.setVisible(visible)
         rig = created
         Log.i(TAG, "IMMERSIVE: 实体层已建立（立方体中心 %.2f, %.2f, %.2f）".format(
-            anchorStageM.x, anchorStageM.y, anchorStageM.z,
+            anchorM.x, anchorM.y, anchorM.z,
         ))
     }
 
@@ -590,14 +592,14 @@ class ImmersiveStarMapHost(
      * 优先级：调试注入 → 真实手柄。注入射线从**眼睛**出发（只验命中链路，
      * 不模拟"手在胸前"的视差），所以它的落点就是几何上的真实落点。
      *
-     * @param eyeStageM 本帧眼位（Stage 米）
+     * @param eyeM 本帧眼位（**内容空间**米）
      * @return 射线；没有注入且平台没给手柄位姿时返回 `null`
      */
-    private fun localRayOf(eyeStageM: Vector3): ImmersivePickRay? {
+    private fun localRayOf(eyeM: Vector3): ImmersivePickRay? {
         val eyeLocal = Vec3(
-            eyeStageM.x - anchorStageM.x,
-            eyeStageM.y - anchorStageM.y,
-            eyeStageM.z - anchorStageM.z,
+            eyeM.x - anchorM.x,
+            eyeM.y - anchorM.y,
+            eyeM.z - anchorM.z,
         )
         val azimuth = debugRayAzimuthDegrees
         if (azimuth != null) {
@@ -609,7 +611,7 @@ class ImmersiveStarMapHost(
         }
         val real = lastRealPointerRay ?: return null
         return ImmersivePickRay(
-            originM = real.originM - Vec3(anchorStageM.x, anchorStageM.y, anchorStageM.z),
+            originM = real.originM - Vec3(anchorM.x, anchorM.y, anchorM.z),
             direction = real.direction,
         )
     }
@@ -698,7 +700,7 @@ class ImmersiveStarMapHost(
      */
     private fun clickHud(): String {
         val pose = lastHudPose ?: return "HUD 没显示（先 chart hud on，或走近某个面）"
-        val eye = lastEyeStageM ?: return "还没有眼位读数（等一帧再试）"
+        val eye = lastEyeM ?: return "还没有眼位读数（等一帧再试）"
         val ray = localRayOf(eye) ?: return "没有指向（模拟器先 chart ray <方位> <仰角>）"
         val page = rig?.hudTab ?: ImmersiveHudTab.SETTINGS
         val hit = ImmersiveHudPointer.hit(
@@ -1093,11 +1095,11 @@ class ImmersiveStarMapHost(
      * 模拟器没有相机位姿 API（KB C13），换观察角度只能移动内容；这条指令让
      * "挪一下星图 → 再看一眼"变成一次请求，不必改摆位常量重编重装。
      *
-     * @param command 相对眼位的偏移（Stage 米，−Z 是玩家正前方）
+     * @param command 相对眼位的偏移（**内容空间**米，−Z 是玩家正前方）
      * @return 一行回执
      */
     private fun placeReply(command: ImmersiveChartCommand.Place): String {
-        val eye = lastEyeStageM ?: return "还没有眼位读数（等一帧再试）"
+        val eye = lastEyeM ?: return "还没有眼位读数（等一帧再试）"
         val target = Vector3(
             eye.x + command.dxM,
             eye.y + command.dyM,

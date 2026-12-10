@@ -3,6 +3,7 @@ package com.spacetraveler.cockpit
 import com.spacetraveler.room.occlusion.SupportSlab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /**
@@ -128,5 +129,41 @@ class CockpitSupportSurfaceTest {
             true,
             overlap >= footprint.areaM2 * CockpitSupportSurface.MIN_OVERLAP_FRACTION,
         )
+    }
+
+    @Test
+    fun `足迹平移只挪位置，尺寸不变`() {
+        val footprint = CockpitSupportSurface.footprintM()
+        val moved = footprint.shiftedBy(dx = 0.5f, dz = -0.256f)
+        assertEquals(footprint.minXM + 0.5f, moved.minXM, 1e-6f)
+        assertEquals(footprint.maxXM + 0.5f, moved.maxXM, 1e-6f)
+        assertEquals(footprint.minZM - 0.256f, moved.minZM, 1e-6f)
+        assertEquals(footprint.maxZM - 0.256f, moved.maxZM, 1e-6f)
+        assertEquals(footprint.areaM2, moved.areaM2, 1e-6f)
+    }
+
+    @Test
+    fun `零平移返回同一份足迹`() {
+        val footprint = CockpitSupportSurface.footprintM()
+        assertSame(footprint, footprint.shiftedBy(dx = 0f, dz = 0f))
+    }
+
+    @Test
+    fun `足迹平移后与同一张承载面的重叠跟着一起挪`() {
+        // 房间几何换到内容空间后，承载面与足迹必须**同时**换：
+        // 两边都挪 T 时重叠面积应当与换算前完全相同（判定不因换域而改变结论）。
+        val footprint = CockpitSupportSurface.footprintM()
+        val shiftDz = -0.256f
+        val movedFootprint = footprint.shiftedBy(dx = 0f, dz = shiftDz)
+        val movedBed = bed.copy(minZM = bed.minZM + shiftDz, maxZM = bed.maxZM + shiftDz)
+        val before = bed.overlapAreaM2(footprint.minXM, footprint.maxXM, footprint.minZM, footprint.maxZM)
+        val after =
+            movedBed.overlapAreaM2(
+                movedFootprint.minXM,
+                movedFootprint.maxXM,
+                movedFootprint.minZM,
+                movedFootprint.maxZM,
+            )
+        assertEquals(before, after, 1e-4f)
     }
 }

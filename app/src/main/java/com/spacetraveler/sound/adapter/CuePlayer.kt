@@ -41,8 +41,15 @@ class CuePlayer private constructor(
     /** 已装载完成的 `SoundPool` soundId（未出现在这里 = 还不能播）。 */
     private val loadedSoundIds = HashSet<Int>()
 
-    /** 起飞循环当前的 streamId；`0` = 没有在播。`stop(TAKEOFF_LOOP)` 用它停。 */
-    private var takeoffLoopStreamId = 0
+    /**
+     * 每条音效当前在播的 streamId；用于 [stop]。
+     *
+     * 循环音效（起飞前半段）必须记账才能停；一次性音效（启停音）也要记账 ——
+     * 需求 2026-12-10 第 1 条要求"音频与震动窗口相同"，`ship_start` 素材 4.0 s
+     * 必须在抖动结束的 2.0 s 处被切掉。`SoundPool` 不会回调"播完了"，
+     * 所以已经自然播完的条目可能留在表里 —— 对已结束的 streamId 调 `stop` 是空操作。
+     */
+    private val activeStreamIds = HashMap<SoundCue, Int>()
 
     /** "还没装载好"只警告一次，避免每帧刷日志（BUG-0179 的教训）。 */
     private var missingLoggedOnce = false
@@ -60,8 +67,7 @@ class CuePlayer private constructor(
     /**
      * 起播一条音效。
      *
-     * `cue.loop == true` 时按无限循环播放，并把 streamId 记下来交给 [stop]；
-     * 一次性音效播完即止，不记账。
+     * `cue.loop == true` 时按无限循环播放；无论循环与否都把 streamId 记下来交给 [stop]。
      *
      * @param cue 要播的音效
      */
@@ -90,24 +96,23 @@ class CuePlayer private constructor(
                 .getOrDefault(0)
         if (cue.loop) {
             // 旧循环还活着就先停掉：同一素材重入时不能留两个叠加的循环
-            if (takeoffLoopStreamId != 0 && takeoffLoopStreamId != streamId) {
-                runCatching { pool.stop(takeoffLoopStreamId) }
+            val previous = activeStreamIds[cue]
+            if (previous != null && previous != streamId) {
+                runCatching { pool.stop(previous) }
             }
-            takeoffLoopStreamId = streamId
         }
+        if (streamId != 0) activeStreamIds[cue] = streamId
         Log.i(TAG_SOUND_CUE, "SOUND: play cue=${cue.key} loop=${cue.loop} stream=$streamId")
     }
 
     /**
-     * 停掉 [cue] 的循环播放（目前只有起飞前半段）。
+     * 停掉 [cue] 当前在播的那一路（循环音效与一次性音效都支持）。
      *
-     * @param cue 要停的音效；非循环音效调用无效
+     * @param cue 要停的音效；没在播时是空操作
      */
     fun stop(cue: SoundCue) {
-        if (!cue.loop) return
-        if (takeoffLoopStreamId == 0) return
-        val streamId = takeoffLoopStreamId
-        takeoffLoopStreamId = 0
+        val streamId = activeStreamIds.remove(cue) ?: return
+        if (streamId == 0) return
         runCatching { pool.stop(streamId) }
             .onFailure { Log.w(TAG_SOUND_CUE, "SOUND: 停止失败 cue=${cue.key} -> ${it.message}") }
         Log.i(TAG_SOUND_CUE, "SOUND: stop cue=${cue.key} stream=$streamId")
@@ -115,7 +120,7 @@ class CuePlayer private constructor(
 
     /** 释放引擎（Stage 销毁 / 宿主关闭时调用；幂等）。 */
     override fun close() {
-        takeoffLoopStreamId = 0
+        activeStreamIds.clear()
         runCatching { pool.release() }
             .onFailure { Log.w(TAG_SOUND_CUE, "SOUND: 释放失败 -> ${it.message}") }
     }

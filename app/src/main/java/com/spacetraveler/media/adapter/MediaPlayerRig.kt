@@ -6,6 +6,7 @@ import android.util.Log
 import com.pico.spatial.core.ecs.video.CypressMediaPlayer
 import com.pico.spatial.core.ecs.video.CypressMediaPlayerCallback
 import com.pico.spatial.core.ecs.video.CypressMediaPlayerErrorCode
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.media.MediaPlaybackPhase
 import com.spacetraveler.media.MediaProjection
 import com.spacetraveler.media.MediaSessionState
@@ -389,12 +390,16 @@ class MediaPlayerRig(context: Context) {
 
     /** 每秒一次的位置回灌：读平台位置并推进进度（不播时不读，省跨进程调用）。 */
     fun onFrameTick() {
-        if (released) return
-        val player = currentPlayer() ?: return
-        maybeAutoPlay()
-        if (!state.snapshot.isPlaying) return
-        runCatching { player.getCurrentPosition() }
-            .onSuccess { state.onPositionTick(it) }
+        // 每次 `getCurrentPosition()` 都是一次跨进程调用，真机上可能是整帧里最贵的单个操作；
+        // 它是"视频页为什么掉帧"的第一个要排除的嫌疑，所以单独记一条帧外任务。
+        ProbeMeter.measure("video.positionPoll") {
+            if (released) return
+            val player = currentPlayer() ?: return
+            maybeAutoPlay()
+            if (!state.snapshot.isPlaying) return
+            runCatching { player.getCurrentPosition() }
+                .onSuccess { state.onPositionTick(it) }
+        }
     }
 
     /** 窗口被隐藏（`ON_STOP`）：暂停并保留一切；返回是否真的要暂停。 */

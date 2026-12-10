@@ -143,6 +143,127 @@ object PerfReport {
         return lines.joinToString("\n")
     }
 
+    /**
+     * 帧外任务与独立帧循环的读数（`perf report` 的后半段）。
+     *
+     * 与 [describeByModule] 分开排：前者是**主舞台帧内**切片，这里是
+     * **不在那条循环里**的成本（BGM 生成 / PCM 拉取 / 地表 Stage / 视频页）。
+     * 两者不能相加进同一个"帧体"，否则分母会混。
+     *
+     * @param probes [ProbeMeter] 快照；`null` = 还没有样本
+     * @param frameStats 主舞台帧统计（用来给出"非我方 = 间隔 − 帧体"的对照）
+     * @return 多行文本（`PERF-PROBE:` 前缀）
+     */
+    fun describeProbes(
+        probes: ProbeMeter.Snapshot?,
+        frameStats: FrameBudgetMeter.FrameStats?,
+    ): String {
+        val lines = ArrayList<String>(12)
+        lines += "PERF-PROBE: 帧外任务 / 独立帧循环（不计入主舞台帧体；`perf reset` 清空）"
+        if (frameStats != null && frameStats.sampleCount > 0) {
+            lines +=
+                String.format(
+                    Locale.US,
+                    "PERF-PROBE: 主舞台 帧=%d 间隔均=%.1fms p95=%.1f 帧体均=%.1fms 最大=%.1f 非我方=%.1f → %.1ffps",
+                    frameStats.sampleCount,
+                    frameStats.averageIntervalMs,
+                    frameStats.p95IntervalMs,
+                    frameStats.averageBodyMs,
+                    frameStats.maxBodyMs,
+                    (frameStats.averageIntervalMs - frameStats.averageBodyMs).coerceAtLeast(0f),
+                    frameStats.framesPerSecond,
+                )
+        }
+        if (probes == null || (probes.tasks.isEmpty() && probes.loops.isEmpty())) {
+            lines += "PERF-PROBE: 还没有帧外样本（`perf on` 后触发 BGM / 唱片机 / 地表 / 视频再读）"
+            return lines.joinToString("\n")
+        }
+        for (loop in probes.loops) {
+            lines += "PERF-PROBE: 循环 " + loop.describe()
+        }
+        for (task in probes.tasks) {
+            lines += "PERF-PROBE: 任务 " + task.describe()
+        }
+        lines +=
+            "PERF-PROBE: 口径 任务=每次调用一行（合计/均值/最大/最近）；循环=最近 240 帧（间隔含平台等待）"
+        return lines.joinToString("\n")
+    }
+
+    /**
+     * 周期性自报（`perf on` 期间每几秒一行，戴着头显也能采）。
+     *
+     * 只取**最贵的前几条**：真机 logcat 是 8 核共享的，一次刷 60 行会把有用信息冲掉。
+     * 详细读数仍用 `perf report` / `perf report raw`。
+     *
+     * @param snapshot 主舞台切片快照
+     * @param frameStats 主舞台帧统计
+     * @param probes 帧外任务快照
+     * @param moduleLimit 每行最多列几个模块
+     * @param taskLimit 最多列几个帧外任务
+     * @return 多行文本（`PERF-LIVE:` 前缀）
+     */
+    fun describeLive(
+        snapshot: SectionMeter.Snapshot?,
+        frameStats: FrameBudgetMeter.FrameStats?,
+        probes: ProbeMeter.Snapshot?,
+        moduleLimit: Int = 6,
+        taskLimit: Int = 6,
+    ): String {
+        val lines = ArrayList<String>(moduleLimit + taskLimit + 6)
+        if (frameStats != null && frameStats.sampleCount > 0) {
+            lines +=
+                String.format(
+                    Locale.US,
+                    "PERF-LIVE: 主舞台 帧=%d 间隔均=%.1fms p95=%.1f 帧体均=%.1f 最大=%.1f 非我方=%.1f → %.1ffps",
+                    frameStats.sampleCount,
+                    frameStats.averageIntervalMs,
+                    frameStats.p95IntervalMs,
+                    frameStats.averageBodyMs,
+                    frameStats.maxBodyMs,
+                    (frameStats.averageIntervalMs - frameStats.averageBodyMs).coerceAtLeast(0f),
+                    frameStats.framesPerSecond,
+                )
+        } else {
+            lines += "PERF-LIVE: 主舞台 还没有帧样本（等飞行会话 / 帧循环跑起来）"
+        }
+        if (snapshot != null) {
+            val top =
+                moduleCosts(snapshot).take(moduleLimit).joinToString(" ") {
+                    "${it.first.key}=${fmt(it.second)}ms"
+                }
+            lines += "PERF-LIVE: 帧内模块 $top"
+        } else {
+            lines += "PERF-LIVE: 帧内模块 无样本（`perf on` 后才有）"
+        }
+        if (probes != null) {
+            for (loop in probes.loops) {
+                lines += "PERF-LIVE: " + loop.describe()
+            }
+            val tasks = probes.tasks.filter { it.count > 0 }.take(taskLimit)
+            if (tasks.isNotEmpty()) {
+                lines +=
+                    "PERF-LIVE: 帧外任务 " +
+                        tasks.joinToString(" ") {
+                            "${it.name}(次数=${it.count} 均=${fmt(it.meanMs)} 最大=${fmt(it.maxMs)})"
+                        }
+            }
+        }
+        lines += "PERF-LIVE: 口径 明细 `perf report`；`perf reset` 后按用例重采"
+        return lines.joinToString("\n")
+    }
+
+    /** 按模块聚合切片（一个切片的均摊/帧只进它唯一所属的模块）。 */
+    private fun moduleCosts(snapshot: SectionMeter.Snapshot): List<Pair<PerfModule, Float>> {
+        val perModule = LinkedHashMap<PerfModule, Double>()
+        for (stat in snapshot.sections) {
+            val owner = PerfModule.ownerBySection[stat.name] ?: continue
+            perModule[owner] = (perModule[owner] ?: 0.0) + stat.perFrameMs
+        }
+        return perModule.entries
+            .map { it.key to it.value.toFloat() }
+            .sortedByDescending { it.second }
+    }
+
     /** 两位小数 + 单位已在调用处；统一格式避免报告里三种小数位混排。 */
     private fun fmt(millis: Float): String = String.format(Locale.US, "%.3f", millis)
 

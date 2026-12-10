@@ -16,8 +16,11 @@ import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
 import com.spacetraveler.debug.command.DebugCommandChannel
 import com.spacetraveler.debug.command.DebugCommandInbox
 import com.spacetraveler.debug.command.describe
+import com.spacetraveler.debug.perf.PerfLiveReporter
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.hud.adapter.ControllerRaySource
 import com.spacetraveler.interaction.SpatialClickRouter
+import com.spacetraveler.interaction.adapter.StageToContentFrame
 import com.spacetraveler.interaction.adapter.spacePointOf
 import com.spacetraveler.interaction.adapter.spatialHoverInput
 import com.spacetraveler.interaction.adapter.spatialTapInput
@@ -25,6 +28,7 @@ import com.spacetraveler.media.MediaDebugPort
 import com.spacetraveler.media.MediaPanelSpec
 import com.spacetraveler.media.MediaSessionSnapshot
 import com.spacetraveler.tablet.EyeRaySource
+import com.spacetraveler.tablet.HeadPose
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.tablet.HmdPoseSource.Companion.DEFAULT_HEAD_POSE
 
@@ -125,6 +129,10 @@ fun MediaImmersivePage() {
     // 平台落点换算锚点：`SpatialView` 的 content 只在 attach lambda 里拿得到，
     // 而两个 Modifier 是在它之前构造的，所以用一个可变持有者中转。
     val sceneContent = remember { mutableStateOf<SpatialViewContent?>(null) }
+    // 追踪空间（Stage）→ 本 Stage 内容空间的换算（BUG-0328 §11 / 审查 C2）：
+    // 头姿 / 手柄射线 / 眼球射线都是 Stage 量，而控制条实体在内容空间，
+    // 不换算就是"控制条偏玩家侧后方 26 cm、射线落点也偏"。
+    val spaceFrame = remember { ImmersiveSpaceFrame() }
     val handSource =
         remember(context) {
             runCatching { com.spacetraveler.avatar.adapter.HandPoseSource(context) }
@@ -179,12 +187,17 @@ fun MediaImmersivePage() {
         var previousNanos = 0L
         // 每 2 s 打一行通道状态：沉浸期间"指令到底有没有被执行"只能靠它判（取证用）。
         var framesSinceChannelLog = 0
+        // 上一帧眼位的换算量（米）：`0` = 这台设备上两个空间重合，或换算器还没建起来。
+        // 这是"沉浸页的换算到底生效没有"的唯一同帧读数（模拟器没有别的手段验 C2）。
+        var lastSpaceDeltaM = 0f
         // 进入沉浸时窗口被最小化，它的帧循环停了；调试通道的认领挪到这里，
         // 否则沉浸期间 `media status` 等指令会一直排队。
         val debugInbox = DebugCommandInbox()
         try {
             while (true) {
                 androidx.compose.runtime.withFrameNanos { frameNanos ->
+                    val intervalNanos = if (previousNanos == 0L) 0L else frameNanos - previousNanos
+                    val bodyStartNanos = System.nanoTime()
                     val deltaSeconds =
                         if (previousNanos == 0L) 0f
                         else (frameNanos - previousNanos).toFloat() / 1_000_000_000f
@@ -192,8 +205,25 @@ fun MediaImmersivePage() {
                     playerRig.onFrameTick()
 
                     val head = hmd.current() ?: DEFAULT_HEAD_POSE
+                    // 头姿与射线都是 Stage 量：换进内容空间再交给控制条（落点 / 悬停 / 朝向）。
+                    // 换算器还没建起来（首帧）时原样使用，等价于修复前行为。
+                    val frameNow = spaceFrame.frame
+                    val headContent =
+                        frameNow?.let {
+                            HeadPose(
+                                positionM = it.toContent(head.positionM),
+                                forward = it.toContentDirection(head.forward),
+                            )
+                        } ?: head
+                    lastSpaceDeltaM = (headContent.positionM - head.positionM).length()
                     // 指向：手柄 → 眼球注视（都没数据时与以前一样是 null，控制条不抢高亮）
-                    val pointer = controllerRay.currentRay() ?: eyeRay.currentRay()
+                    val rawPointer = controllerRay.currentRay() ?: eyeRay.currentRay()
+                    val pointerOriginM =
+                        rawPointer?.originM?.let { origin -> frameNow?.toContent(origin) ?: origin }
+                    val pointerDirectionM =
+                        rawPointer?.direction?.let { direction ->
+                            frameNow?.toContentDirection(direction) ?: direction
+                        }
                     // 手柄扳机与手部捏合是**同一种"点击"意图**，在消费侧合并成一次：
                     // 两者都不在本帧直接改控制条，而是走 `barRig.update(triggerClicked=…)`
                     // 那一个入口（样式、命中、空处收起只有一份实现）。
@@ -216,15 +246,17 @@ fun MediaImmersivePage() {
                         } ?: false
                     val triggerClicked = controllerRay.consumeTriggerClick() || pinchClicked
                     val outcome =
-                        barRig.update(
-                            eyeM = head.positionM,
-                            forward = head.forward,
-                            pointerOriginM = pointer?.originM,
-                            pointerDirectionM = pointer?.direction,
-                            triggerClicked = triggerClicked,
-                            snapshot = playerRig.state.snapshot,
-                            deltaSeconds = deltaSeconds,
-                        )
+                        ProbeMeter.measure("video.barUpdate") {
+                            barRig.update(
+                                eyeM = headContent.positionM,
+                                forward = headContent.forward,
+                                pointerOriginM = pointerOriginM,
+                                pointerDirectionM = pointerDirectionM,
+                                triggerClicked = triggerClicked,
+                                snapshot = playerRig.state.snapshot,
+                                deltaSeconds = deltaSeconds,
+                            )
+                        }
                     if (outcome.reply != null) {
                         Log.i(TAG, "MEDIA-IMMERSIVE: ${outcome.reply}")
                     }
@@ -258,12 +290,17 @@ fun MediaImmersivePage() {
                     MediaDebugPort.publishReadout(
                         barRig.statusLine(playerRig.state.snapshot) + " | " + playerRig.state.readout(),
                     )
+                    // 视频页有自己的帧循环（与主舞台分开）：单独记一条 `loop:media`，
+                    // 否则"看视频时掉帧"会被主舞台的帧体读数误判成平台渲染慢。
+                    ProbeMeter.recordLoop("loop:media", intervalNanos, System.nanoTime() - bodyStartNanos)
+                    PerfLiveReporter.tick(frameNanos)
                     framesSinceChannelLog++
                     if (framesSinceChannelLog >= CHANNEL_LOG_FRAME_INTERVAL) {
                         framesSinceChannelLog = 0
                         Log.i(
                             TAG,
                             "MEDIA-IMMERSIVE: 调试通道 ${DebugCommandChannel.describe()} " +
+                                "眼位换算Δ=${String.format(java.util.Locale.US, "%.1f", lastSpaceDeltaM * 100f)}cm " +
                                 "本页队列=${debugInbox.pendingCount}",
                         )
                     }
@@ -302,12 +339,14 @@ fun MediaImmersivePage() {
         // 与窗口页同一条约定：content / initial 两个 lambda 都调 attach，attach 必须幂等。
         { scene, _ ->
             sceneContent.value = scene
+            spaceFrame.attach(scene)
             sphereRig.attach(scene, playerRig.player, snapshot.projection)
             barRig.attach(scene)
         },
         {},
         { scene, _ ->
             sceneContent.value = scene
+            spaceFrame.attach(scene)
             sphereRig.attach(scene, playerRig.player, snapshot.projection)
             barRig.attach(scene)
         },
@@ -511,6 +550,38 @@ private fun exitImmersive(
 }
 
 private const val TAG = "SpaceTraveler"
+
+/**
+ * 沉浸播放 Stage 的「Stage → 内容空间」换算持有者。
+ *
+ * 为什么要一个小类：`StageToContentFrame` 的换算锚点是一个挂在**某个 content 实例**下的
+ * 空实体，容器一换就必须重建；而 Compose 的 `attach` lambda 每次重组都会重跑、
+ * 沉浸页还可能在容器重建后继续存活。用 `===` 判实例，保证"每个容器一份、换容器才重建"。
+ *
+ * 不换算的代价（审查 2026-12-09 C2）：控制条按 Stage 眼位摆进内容空间，
+ * 会整体偏玩家侧后方 26 cm（模拟器 / 真机实测 `|T| = 25.6 cm`），
+ * 手柄射线落点同偏差 —— 表现为"明明指着按钮却不亮"。
+ */
+private class ImmersiveSpaceFrame {
+
+    /** 已经建过换算锚点的那一份 content（`null` = 还没 attach 过）。 */
+    private var attachedContent: SpatialViewContent? = null
+
+    /** 当前的换算器；`null` = 还没拿到容器。 */
+    var frame: StageToContentFrame? = null
+        private set
+
+    /**
+     * 给这一份 content 准备换算器（幂等）。
+     *
+     * @param content 本次 `SpatialView` 的容器
+     */
+    fun attach(content: SpatialViewContent) {
+        if (attachedContent === content) return
+        attachedContent = content
+        frame = StageToContentFrame(content)
+    }
+}
 
 /** 每多少帧打一行调试通道状态（≈2 s @ 60 fps）；只用于取证，不影响行为。 */
 private const val CHANNEL_LOG_FRAME_INTERVAL = 120

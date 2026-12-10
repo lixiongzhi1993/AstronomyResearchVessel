@@ -2,6 +2,7 @@ package com.spacetraveler.cockpit
 
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
+import kotlin.math.abs
 
 /**
  * 座舱**即时抓握**的输入投影（纯函数，JVM 可测）。
@@ -34,26 +35,57 @@ import com.spacetraveler.math.Vec3
 object GrabLeverAxis {
 
     /**
-     * 摇杆：手相对锚点的位移 → 俯仰 / 偏航输入。
+     * 摇杆：手相对**抓住那一刻**的位移 → 俯仰 / 偏航输入。
      *
-     * @param anchorM 摇杆抓握点（Stage 米）
-     * @param handM 手点（Stage 米）
+     * ## 零点是手，不是杆轴
+     *
+     * 手在握把上不可能正好落在杆的轴线上（抓握点是指根连线，位于握把侧面，
+     * 正常握持偏 1–3 cm）。用杆轴当零点等价于"抓住不动就给出 0.16–0.48 的杆位"：
+     * 转向模式下是持续抬头 / 偏航，**横移模式下是持续平移**（杆位 = 速度上限）。
+     * 所以这里与推杆同一条口径 —— 抓住那一刻的手位就是零点（审查 R4）。
+     *
+     * 顺带的好处：抓握标定（`handAdjust`）加的是常量平移，相对映射下会被
+     * `handM - zeroM` 抵消，不会变成常驻杆位。
+     *
+     * @param zeroM **抓住那一刻**的手点（Stage 米）
+     * @param handM 本帧手点（Stage 米）
      * @param rootRotation 装配根**当前**姿态（局部 → 世界；非单位会先归一）
-     * @param travelM 满舵行程（米）；必须为正，否则返回 [0, 0]
+     * @param travelM 满舵行程（米）；必须为正，否则返回 `(0, 0)`
      * @return `pitch`（+ = 抬头）/ `yaw`（+ = 右转），各自 `-1..1`
      */
     fun stickAxes(
-        anchorM: Vec3,
+        zeroM: Vec3,
         handM: Vec3,
         rootRotation: FlightQuat,
         travelM: Float,
     ): StickAxes {
         if (!travelM.isFinite() || travelM <= 0f) return StickAxes(pitch = 0f, yaw = 0f)
-        val local = toLocal(handM - anchorM, rootRotation)
+        val local = toLocal(handM - zeroM, rootRotation)
         return StickAxes(
-            pitch = (local.z / travelM).coerceIn(-1f, 1f),
-            yaw = (local.x / travelM).coerceIn(-1f, 1f),
+            pitch = withStickDeadZone(local.z / travelM),
+            yaw = withStickDeadZone(local.x / travelM),
         )
+    }
+
+    /**
+     * 摇杆死区（归一化行程）：满行程 0.062 m 的 3% ≈ 1.9 mm。
+     *
+     * 为什么需要：手部追踪有毫米级抖动，零位改成"抓住那一刻"之后，剩下的抖动
+     * 会让船"微微在动"。死区外按 `(m - dz) / (1 - dz)` **重标定**到满量程，
+     * 所以推到底仍然是 ±1，不会损失行程。
+     *
+     * 推杆**不用**这个死区：它有自己的卡位（`ThrottleLever` 四段分区），
+     * 再加一层归一化死区会把卡位边界挪掉。
+     */
+    const val STICK_DEAD_ZONE: Float = 0.03f
+
+    /** 归一化输入过死区 + 重标定；死区内返回 0。 */
+    private fun withStickDeadZone(fraction: Float): Float {
+        val magnitude = fraction.coerceIn(-1f, 1f)
+        val size = abs(magnitude)
+        if (size <= STICK_DEAD_ZONE) return 0f
+        val scaled = (size - STICK_DEAD_ZONE) / (1f - STICK_DEAD_ZONE)
+        return if (magnitude < 0f) -scaled else scaled
     }
 
     /**

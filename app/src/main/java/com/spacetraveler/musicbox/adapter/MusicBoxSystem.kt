@@ -82,6 +82,16 @@ class MusicBoxSystem private constructor(context: Context) {
     /** 单实例仲裁（同一时刻只有一个在响、只有一个放大）。 */
     val arbiter: PlaybackArbiter = PlaybackArbiter()
 
+    /**
+     * 天体唱片机当前是否正在播放唱片（只读）。
+     *
+     * 供**天体背景音乐**做压低判定（需求 2026-12-10 第 5 条）：唱片机一响，
+     * 抵达背景音立刻减半并在 30 s 内消失。写者只有 [arbiter]，这里只是转发，
+     * 避免音频层为了读一个播放状态而依赖整个唱片机模块。
+     */
+    val isRecordPlaying: Boolean
+        get() = arbiter.playingRecordId != null
+
     /** 唱片文件读写（生成 / 解包 / 原地改清单）。 */
     private val recordStore: MusicBoxRecordStore = MusicBoxRecordStore(appContext)
 

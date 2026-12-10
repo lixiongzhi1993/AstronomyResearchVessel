@@ -1,4 +1,4 @@
-package com.spacetraveler.starmap.immersive.adapter
+﻿package com.spacetraveler.starmap.immersive.adapter
 
 import android.content.Context
 import android.util.Log
@@ -73,12 +73,12 @@ import kotlin.math.sqrt
 class ImmersiveStarMapRig(
     appContext: Context,
     private val content: SpatialViewContent,
-    anchorStageM: Vector3,
+    anchorM: Vector3,
     private val scope: CoroutineScope,
 ) {
 
     /** 锚点（Stage 米）：立方体中心。 */
-    private var anchorStageM: Vector3 = anchorStageM
+    private var anchorM: Vector3 = anchorM
 
     /** 根实体：所有图元挂在它下面，局部坐标 = 立方体本地坐标（不含内容平移）。 */
     private val rigRoot: Entity = Entity()
@@ -328,7 +328,7 @@ class ImmersiveStarMapRig(
      */
     fun start() {
         rigRoot.setName("ImmersiveStarMap")
-        rigRoot.components[TransformComponent::class.java]?.setPosition(anchorStageM)
+        rigRoot.components[TransformComponent::class.java]?.setPosition(anchorM)
         contentRoot.setName("ImmersiveStarMapContent")
         rigRoot.addChild(contentRoot)
         runCatching { content.addEntity(rigRoot) }
@@ -379,7 +379,7 @@ class ImmersiveStarMapRig(
 
     /** 搬到新的锚点（地板高度变化 / 玩家搬动星图桌）。 */
     fun moveTo(position: Vector3) {
-        anchorStageM = position
+        anchorM = position
         rigRoot.components[TransformComponent::class.java]?.setPosition(position)
     }
 

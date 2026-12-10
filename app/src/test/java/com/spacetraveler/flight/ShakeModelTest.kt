@@ -69,9 +69,32 @@ class ShakeModelTest {
     }
 
     @Test
-    fun `降落配方按 C 档幅频记录`() {
+    fun `降落配方与降落音频同窗口`() {
         val landing = ShakeModel.Presets.LANDING
-        assertEquals("需求 3：降落用 C 档幅频", "CC", landing.code)
+        // 用户 2026-12-10 第 2 条：AA 幅频，时长 = sfx_landing.ogg 实测时长
+        assertEquals("需求 2026-12-10：降落用 AA 幅频", "AA", landing.code)
+        assertEquals("时长必须等于 landing 素材的 6.024 s", 6.024f, landing.durationSeconds, 1e-4f)
+        assertTrue("收振必须在窗口内结束", landing.releaseSeconds < landing.durationSeconds)
+    }
+
+    @Test
+    fun `起飞两段配方分别对齐循环音与最大幅度点`() {
+        val loop = ShakeModel.Presets.TAKEOFF_LOOP
+        assertEquals("需求 2026-12-10：起飞前半段用 AA", "AA", loop.code)
+        // 保持型：没有总时长，由相位边沿松开
+        assertTrue("起飞前半段必须是保持型（窗口由音频给出）", loop.releaseSeconds > 0f)
+
+        val end = ShakeModel.Presets.TAKEOFF_END
+        assertEquals("需求 2026-12-10：起飞完成用 CB", "CB", end.code)
+        assertEquals("时长必须等于 takeoffEnd 的 RMS 峰值时刻 1.70 s", 1.70f, end.durationSeconds, 1e-4f)
+    }
+
+    @Test
+    fun `抵达贴脸结束配方是 BC 三秒`() {
+        val touchdown = ShakeModel.Presets.ARRIVAL_TOUCHDOWN
+        assertEquals("需求 2026-12-10：贴脸结束用 BC", "BC", touchdown.code)
+        // 抵达音效 8.0 s、扑面 5.0 s ⇒ 表演结束时音频还剩 3.0 s
+        assertEquals("时长必须等于音频剩余窗口 3.0 s", 3.0f, touchdown.durationSeconds, 1e-4f)
     }
 
     @Test
@@ -90,6 +113,8 @@ class ShakeModelTest {
             ShakeModel.Presets.START_STOP,
             ShakeModel.Presets.TIER_SHIFT,
             ShakeModel.Presets.LANDING,
+            ShakeModel.Presets.TAKEOFF_END,
+            ShakeModel.Presets.ARRIVAL_TOUCHDOWN,
             ShakeModel.Presets.ARRIVAL_BRAKE,
         )
             .forEach { profile ->
@@ -177,6 +202,38 @@ class ShakeModelTest {
         shake.reset()
         assertFalse(shake.isActive)
         assertEquals(ShakeModel.Offset.NONE, shake.offset)
+    }
+
+    @Test
+    fun `保持型抖动松开后按收振段归零`() {
+        val shake = CockpitShake()
+        val sustain = ShakeModel.Presets.TAKEOFF_LOOP
+        shake.sustain(sustain)
+        assertTrue(shake.isSustaining)
+        // 保持 1 s（已过起振段）：包络为满幅，偏移不为零
+        repeat(60) { shake.advance(1f / 60f) }
+        assertTrue("保持段应当一直在摆", shake.offset.peakDegrees() > 0f)
+        assertTrue(shake.isSustaining)
+
+        shake.releaseSustain()
+        assertFalse("松开后不再算保持", shake.isSustaining)
+        // 松开后必须继续响一会儿（收振段），不能瞬间归零
+        shake.advance(0.01f)
+        assertTrue("松开瞬间不能硬切", shake.offset.peakDegrees() > 0f)
+        // 收振段走完自动停止
+        repeat(60) { shake.advance(1f / 60f) }
+        assertFalse("收振段走完必须停止", shake.isActive)
+        assertEquals(ShakeModel.Offset.NONE, shake.offset)
+    }
+
+    @Test
+    fun `保持型抖动会被定长抖动覆盖`() {
+        val shake = CockpitShake()
+        shake.sustain(ShakeModel.Presets.TAKEOFF_LOOP)
+        shake.advance(0.5f)
+        shake.trigger(ShakeModel.Presets.TAKEOFF_END)
+        assertEquals(ShakeModel.Presets.TAKEOFF_END, shake.activeProfile())
+        assertNull("保持型必须被清掉", shake.activeSustain())
     }
 
     @Test

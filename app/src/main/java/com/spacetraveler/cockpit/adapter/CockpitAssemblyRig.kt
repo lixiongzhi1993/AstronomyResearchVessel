@@ -16,6 +16,8 @@ import com.spacetraveler.cockpit.CockpitGearDisplay
 import com.spacetraveler.cockpit.CockpitGrabEnvelope
 import com.spacetraveler.cockpit.LeverShellMotion
 import com.spacetraveler.cockpit.CockpitLayout
+import com.spacetraveler.cockpit.CockpitStickDeflection
+import com.spacetraveler.cockpit.CockpitStickMode
 import com.spacetraveler.cockpit.CockpitStickMotion
 import com.spacetraveler.cockpit.CockpitThrottleMotion
 import com.spacetraveler.cockpit.CockpitShellAsset
@@ -25,6 +27,7 @@ import com.spacetraveler.cockpit.CockpitWireAsset
 import com.spacetraveler.cockpit.ShipShell
 import com.spacetraveler.cockpit.ShipWireframe
 import com.spacetraveler.cockpit.liftedBy
+import com.spacetraveler.cockpit.shiftedBy
 import com.spacetraveler.debug.probe.cockpit.CockpitTrayProbe
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.landing.LandingDiskGeometry
@@ -111,6 +114,14 @@ class CockpitAssemblyRig private constructor(
     /** 上一帧的显示角（`status` 用）。 */
     private var lastAngles: CockpitAttitudeDisplay.Angles = CockpitAttitudeDisplay.Angles()
 
+    /**
+     * 上一帧喂给实体杆模型的**两轴偏折**（只用于 `status`，不参与计算）。
+     *
+     * 必须有这个读数：`摇杆角` 是四元数的**总角**，俯仰 18° 与横倾 18° 读出来一模一样，
+     * 于是"滚转 / 横移模式下杆有没有横向倒"在日志里分不出来（用户 2026-12-09 第 1 / 2 条）。
+     */
+    private var lastStickDeflection: CockpitStickDeflection = CockpitStickDeflection.CENTER
+
     /** 关节是否都拿到了（缺一个就是这个方案在资产侧没对齐）。 */
     val jointsAvailable: Boolean get() = slide != null && pivot != null
 
@@ -118,7 +129,7 @@ class CockpitAssemblyRig private constructor(
      * 摇杆杆身相对装配根的**枢轴倾斜**（局部 → 装配根）；没有 `pivot` 时为 `null`。
      *
      * 抓握壳要用它：杆身被推到 ±18° 时，握把顶端位移最多约 4 cm，
-     * 壳留在竖直位置就会"看得见的杆身抓不到、杆旁边的空气抓得到"（BUG-0332）。
+     * 壳留在竖直位置就会"看得见的杆身抓不到、杆旁边的空气抓得到"（BUG-0331）。
      */
     fun stickLeverTiltLocal(): FlightQuat? =
         pivot?.quaternion?.let { FlightQuat(it.x, it.y, it.z, it.w).normalized() }
@@ -349,7 +360,10 @@ class CockpitAssemblyRig private constructor(
      * @param lever 杆位 `0..1`（0.5 = 零速；来自 `FlightControl.throttleLever()`）
      * @param pitchInput 俯仰输入 `-1..1`（+1 = 抬头）
      * @param yawInput 偏航输入 `-1..1`（+1 = 右转）
-     * @param rollInput 翻滚输入 `-1..1`（+1 = 右翻滚；实体杆不驱动它，平板滑条驱动）
+     * @param rollInput 翻滚输入 `-1..1`（+1 = 右翻滚；实体杆在滚转模式下驱动它）
+     * @param stickDeflection 实体杆**模型**的两轴偏折（画面用）；模式不同也永远两轴都有值，
+     *   见 [CockpitStickMapping.visualDeflection]。**不能再传 `yawInput`**：滚转 / 横移模式里
+     *   偏航恒为 0，杆会僵在中间（用户 2026-12-09 实测）
      * @param gearDeployed `true` = 起落架应放下（降落 / 地面）；`false` = 收起
      * @param deltaSeconds 帧间隔（秒）
      */
@@ -358,12 +372,18 @@ class CockpitAssemblyRig private constructor(
         pitchInput: Float,
         yawInput: Float,
         rollInput: Float,
+        stickDeflection: CockpitStickDeflection,
         gearDeployed: Boolean,
         deltaSeconds: Float,
     ) {
         if (lever.isFinite()) lastLever = lever
+        lastStickDeflection = stickDeflection
         slide?.setPosition(Vector3(0f, 0f, CockpitThrottleMotion.slideOffsetM(lastLeverOrRest())))
-        pivot?.setQuaternion(CockpitStickMotion.rotationForInputs(pitchInput, yawInput).toSdkQuat())
+        pivot?.setQuaternion(
+            CockpitStickMotion
+                .rotationForInputs(stickDeflection.pitch, stickDeflection.lateral)
+                .toSdkQuat(),
+        )
 
         gear.update(gearDeployed, deltaSeconds)
         lastAngles = attitude.update(pitchInput, yawInput, rollInput, deltaSeconds)
@@ -442,6 +462,14 @@ class CockpitAssemblyRig private constructor(
     fun controlSurfaces(): List<CockpitControlSurface> = controlPanels?.surfaces().orEmpty()
 
     /**
+     * 调试：直接切换摇杆操作模式（`cockpit mode <turn|roll|strafe>`）。
+     *
+     * @param mode 目标模式
+     * @return 一行读数
+     */
+    fun debugStickMode(mode: CockpitStickMode): String = controls.setStickMode(mode)
+
+    /**
      * 跟随 hud-4 收放按钮面：收起时撤掉碰撞体 + 可交互组件。
      *
      * @param interactive `true` = 可被平台眼追 / 捏合选中
@@ -487,7 +515,10 @@ class CockpitAssemblyRig private constructor(
             "滑架z=${slideZ?.let { String.format(Locale.US, "%.4f", it) } ?: "—"}m " +
             "回读杆位=$lever " +
             "摇杆角=${stickAngle?.let { String.format(Locale.US, "%.2f", Math.toDegrees(it.toDouble())) } ?: "—"}° " +
-            // 杆身壳绕这个支点转（BUG-0332）：支点读错时壳会绕错地方，必须能直接从读数看
+            // 模式与两轴偏折：`摇杆角` 只有总角，俯仰与横倾分不出来（用户 2026-12-09 第 1 / 2 条）
+            "摇杆模式=${controls.stickMode.labelZh} " +
+            "实体杆=(前后=${fmt(lastStickDeflection.pitch)} 左右=${fmt(lastStickDeflection.lateral)}) " +
+            // 杆身壳绕这个支点转（BUG-0331）：支点读错时壳会绕错地方，必须能直接从读数看
             "枢轴=${stickPivotLocalM()?.let { String.format(Locale.US, "(%.3f,%.3f,%.3f)", it.x, it.y, it.z) } ?: "—"} " +
             "显示角=(pitch=${fmt(lastAngles.pitchDegrees)} yaw=${fmt(lastAngles.yawDegrees)} " +
             "roll=${fmt(lastAngles.rollDegrees)}) " +
@@ -615,8 +646,14 @@ class CockpitAssemblyRig private constructor(
          *
          * @param content 场景内容容器
          * @param ship 右托盘的线框小飞船；`null` = 只出地形
-         * @param floorY 物理地板的高度（米，Stage 坐标）：三件套的 `y = 0` 是**地板**，
-         *   所以整组要抬到扫描到的地板基准上。见下方「为什么必须抬」。
+         * @param floorY 物理地板的高度（米，**与 [rootShiftM] 同一坐标系**）：三件套的 `y = 0`
+         *   是**地板**，所以整组要抬到扫描到的地板基准上。见下方「为什么必须抬」。
+         * @param rootShiftM 装配根的**水平**平移量（米，只取 `x` / `z`）：
+         *   `CockpitLayout` 里的三个 `*_POSITION_M` 是**相对 Stage 原点**写的，
+         *   而实体落在 `SpatialView` 内容空间里，两者差一个房间向量 `T`
+         *   （真机实测 `|T| = 25.6 cm`，见 `docs/review/2026-12-09-coordinate-space-audit.md`）。
+         *   不传（`null`）= 不做平移，旧行为。`y` 分量被**忽略**：高度一律由 [floorY] 管，
+         *   否则 `T.y` 会与地板基准双加。
          * @return 装配句柄；三件全失败时返回 `null`
          *
          * ## 为什么必须抬（2026-12-03 实测）
@@ -636,8 +673,12 @@ class CockpitAssemblyRig private constructor(
             shell: ShipShell?,
             ship: ShipWireframe?,
             floorY: Float = 0f,
+            rootShiftM: Vec3? = null,
             consolePanelEntity: Entity? = null,
         ): CockpitAssemblyRig? {
+            // 装配根的 `x` / `z` 平移（Stage → content）。`y` 不从这儿走：高度由 floorY 决定。
+            val shiftXM = rootShiftM?.x ?: 0f
+            val shiftZM = rootShiftM?.z ?: 0f
             val consoleModel = load(CONSOLE_ASSET, "中央仪表台")
             val throttleModel = load(THROTTLE_ASSET, "速度推杆")
             val stickModel = load(STICK_ASSET, "飞行摇杆")
@@ -647,7 +688,11 @@ class CockpitAssemblyRig private constructor(
             }
 
             val consoleRoot = Entity().apply { setName("CockpitConsoleRoot") }
-            placeRoot(consoleRoot, CockpitLayout.CONSOLE_POSITION_M.liftedBy(floorY), CockpitLayout.CONSOLE_YAW_RADIANS)
+            placeRoot(
+                consoleRoot,
+                CockpitLayout.CONSOLE_POSITION_M.liftedBy(floorY).shiftedBy(shiftXM, 0f, shiftZM),
+                CockpitLayout.CONSOLE_YAW_RADIANS,
+            )
             consoleModel?.let { model ->
                 // Tripo 版：原点在几何中心 ⇒ 先缩放、再把几何中心抬到装配根原点上方
                 model.components[TransformComponent::class.java]?.apply {
@@ -661,12 +706,20 @@ class CockpitAssemblyRig private constructor(
             content.addEntity(consoleRoot)
 
             val throttleRoot = Entity().apply { setName("CockpitThrottleRoot") }
-            placeRoot(throttleRoot, CockpitLayout.THROTTLE_POSITION_M.liftedBy(floorY), CockpitLayout.CONTROLS_YAW_RADIANS)
+            placeRoot(
+                throttleRoot,
+                CockpitLayout.THROTTLE_POSITION_M.liftedBy(floorY).shiftedBy(shiftXM, 0f, shiftZM),
+                CockpitLayout.CONTROLS_YAW_RADIANS,
+            )
             throttleModel?.let { throttleRoot.addChild(it) }
             content.addEntity(throttleRoot)
 
             val stickRoot = Entity().apply { setName("CockpitStickRoot") }
-            placeRoot(stickRoot, CockpitLayout.JOYSTICK_POSITION_M.liftedBy(floorY), CockpitLayout.CONTROLS_YAW_RADIANS)
+            placeRoot(
+                stickRoot,
+                CockpitLayout.JOYSTICK_POSITION_M.liftedBy(floorY).shiftedBy(shiftXM, 0f, shiftZM),
+                CockpitLayout.CONTROLS_YAW_RADIANS,
+            )
             stickModel?.let { stickRoot.addChild(it) }
             content.addEntity(stickRoot)
 
@@ -696,9 +749,10 @@ class CockpitAssemblyRig private constructor(
                 "COCKPIT: 装配完成 仪表台=${consoleModel != null} 推杆=${throttleModel != null} " +
                     "摇杆=${stickModel != null} 关节=${slide != null}/${pivot != null} " +
                     "托盘=${if (trays == null) "无" else "有"} 地板基准 y=${"%.3f".format(floorY)}m " +
-                    "位置 仪表台=${CockpitLayout.CONSOLE_POSITION_M.liftedBy(floorY)} " +
-                    "推杆=${CockpitLayout.THROTTLE_POSITION_M.liftedBy(floorY)} " +
-                    "摇杆=${CockpitLayout.JOYSTICK_POSITION_M.liftedBy(floorY)}",
+                    "根平移 x=${"%.3f".format(shiftXM)}/z=${"%.3f".format(shiftZM)}m " +
+                    "位置 仪表台=${CockpitLayout.CONSOLE_POSITION_M.liftedBy(floorY).shiftedBy(shiftXM, 0f, shiftZM)} " +
+                    "推杆=${CockpitLayout.THROTTLE_POSITION_M.liftedBy(floorY).shiftedBy(shiftXM, 0f, shiftZM)} " +
+                    "摇杆=${CockpitLayout.JOYSTICK_POSITION_M.liftedBy(floorY).shiftedBy(shiftXM, 0f, shiftZM)}",
             )
             return CockpitAssemblyRig(
                 consoleRoot = consoleRoot,
@@ -845,7 +899,7 @@ class GrabFixture(
      * 姿态取根实体当前四元数 —— 仪表台建立时就带 −90°，不能用单位阵代替。
      *
      * @param motion 杆身关节当前状态（推杆滑架偏移 / 摇杆枢轴倾斜）。杆是**会动的**，
-     *   壳不跟着走就会"杆在别处、壳在空气里"（BUG-0332）
+     *   壳不跟着走就会"杆在别处、壳在空气里"（BUG-0331）
      * @return 1–N 个凸体；根没有变换 / 部位未登记形状时为空表
      */
     fun shellsM(motion: LeverShellMotion = LeverShellMotion()): List<GrabShell> {

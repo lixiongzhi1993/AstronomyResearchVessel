@@ -52,6 +52,7 @@ import com.spacetraveler.locomotion.HoloportStep
 import com.spacetraveler.locomotion.ThumbstickSteering
 import com.spacetraveler.locomotion.adapter.HoloportIndicator
 import com.spacetraveler.locomotion.adapter.ThumbstickInput
+import com.spacetraveler.interaction.adapter.StageToContentFrame
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
@@ -90,6 +91,7 @@ import com.spacetraveler.surface.cloud.SurfaceSkyDomeParams
 import com.spacetraveler.surface.tiled.TileBudget
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.DEBUG_PAIRED_PORTAL_DOOR_FLIP
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.portal.DoorAnchorPairing
 import com.spacetraveler.portal.DoorFaceSide
 import com.spacetraveler.portal.DoorPose
@@ -319,6 +321,15 @@ class SurfaceWorldRig(
     /** 后台生成作用域：跟着本 rig 的生命周期走，`release()` 时取消。 */
     private val buildScope: CoroutineScope =
         CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /**
+     * 追踪空间（Stage）→ 本 Stage 内容空间的换算器。
+     *
+     * 手挂件（[AvatarHandBinding]）与手枪指向都拿它把 `HandFrame` 换到 content：
+     * 形象实体在 content 里，用 Stage 腕位会让手相对模型偏一个房间向量
+     * （舱内真机实测 `|T| = 25.6 cm`，见 `docs/review/2026-12-09-coordinate-space-audit.md`）。
+     */
+    private val stageFrame = StageToContentFrame(content)
 
     /**
      * 地面天空的网格装配（穹顶 / 云 / 云团）。
@@ -2207,7 +2218,7 @@ class SurfaceWorldRig(
             swordSwipe.reset()
             return
         }
-        val frames = source.sample()
+        val frames = source.sample().map { stageFrame.toContent(it) }
         lastHandFrames = frames
         val right = frames.firstOrNull { it.side == HandSide.RIGHT } ?: frames.firstOrNull()
         val evidence = HandGestureClassifier.classify(right)
@@ -3707,6 +3718,11 @@ class SurfaceWorldRig(
      */
     private fun recordFrameSample(deltaSeconds: Double, tickWallClockMs: Double) {
         val intervalMs = if (deltaSeconds.isFinite() && deltaSeconds > 0.0) deltaSeconds * 1000.0 else 0.0
+        // 地形 tick 是地表 Stage 每帧最重的一段（计划 + 调度 + replaceWithMeshModel）；
+        // 它也进 `PERF-LIVE` 的帧外任务表，这样不必再发 `surface world` 才能看到地形成本。
+        if (tickWallClockMs.isFinite() && tickWallClockMs > 0.0) {
+            ProbeMeter.record("surface.terrainTick", (tickWallClockMs * 1_000_000.0).toLong())
+        }
         frameIntervalMs[frameSampleCursor] = intervalMs
         terrainTickMs[frameSampleCursor] = if (tickWallClockMs.isFinite()) tickWallClockMs else 0.0
         frameSampleCursor = (frameSampleCursor + 1) % FRAME_SAMPLE_CAPACITY

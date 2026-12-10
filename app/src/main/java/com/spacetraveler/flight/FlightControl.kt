@@ -91,6 +91,59 @@ enum class FlightAxis {
 }
 
 /**
+ * 模拟轴的**来源**。同一条轴可能有多个来源同时想要，[priority] 大的生效。
+ *
+ * ## 为什么需要它
+ *
+ * 实体摇杆、平板轮盘 / 滑条、自动驾驶（航线 / 出航绕行 / 跃迁对准）、调试摆位
+ * 都会写 [FlightAxis]。以前是"谁最后写谁赢"，于是手握着杆时另一路写同一轴，
+ * 杆模型会在手下跳走（2026-12-09 审查 R2）。
+ *
+ * ## 优先级（数值大者胜）
+ *
+ * | 来源 | 说明 |
+ * | --- | --- |
+ * | [MANUAL] | 玩家亲手：实体摇杆、未来的操作台、调试 `cockpit move`（走同一档） |
+ * | [TABLET_PAD] | 平板两个轮盘 |
+ * | [TABLET_SLIDER] | 平板横向翻滚滑条（与轮盘分开一格：滚转模式下两者都写 `ROLL`） |
+ * | [AUTOPILOT] | 航线 / 出航绕行 / 接近对准。每帧开头先清，只在本帧写过才生效 |
+ * | [DEBUG] | 调试摆位 `cockpit stick`。优先级最低：航线在跑时先 `route stop` |
+ *
+ * ## 让出 ≠ 写 0
+ *
+ * 写 0 是"我要这一轴停在 0"，会压住优先级更低的来源；[FlightControl.releaseAxis]
+ * 是"我不要这一轴了"。**手松开必须让出**，否则自动控制永远接不上（审查 R1）。
+ *
+ * @property priority 数值越大优先级越高；枚举声明顺序就是优先级从高到低
+ */
+enum class FlightAxisSource(val priority: Int) {
+    /** 玩家亲手：实体摇杆 / 操作台 / 调试 `cockpit move`。 */
+    MANUAL(50),
+
+    /** 平板转向 / 平移轮盘。 */
+    TABLET_PAD(40),
+
+    /** 平板横向翻滚滑条。 */
+    TABLET_SLIDER(30),
+
+    /** 自动驾驶：航线、出航绕行、接近对准。 */
+    AUTOPILOT(20),
+
+    /** 调试摆位（`cockpit stick`）。 */
+    DEBUG(10),
+    ;
+
+    companion object {
+        /**
+         * 按优先级从高到低排列的来源（读 [FlightInputState.axisValue] 用）。
+         *
+         * 用 `lazy` 而不是常量初始化器：枚举的 `entries` 在类初始化期间不保证可用。
+         */
+        val byPriority: List<FlightAxisSource> by lazy { entries.sortedByDescending { it.priority } }
+    }
+}
+
+/**
  * 一帧的驾驶输入（不可变快照，`-1..1`）。
  *
  * 由 [FlightInputState] 把离散操作与模拟轴合并出来；[FlightDynamics.step] 只读它。
@@ -154,8 +207,8 @@ class FlightInputState {
     /** 当前按下的操作。用枚举集合，天然幂等：重复 press 不会叠加。 */
     private val pressedOperations = mutableSetOf<FlightOperation>()
 
-    /** 模拟轴（摇杆等），默认 0。 */
-    private val analogAxes = HashMap<FlightAxis, Float>()
+    /** 模拟轴的**来源意图**：[FlightAxis] → 每个来源一格（按 [FlightAxisSource.ordinal] 索引）。 */
+    private val axisIntents = HashMap<FlightAxis, FloatArray>()
 
     /** 油门（0..1），默认 1（常规速度满推）。 */
     private var throttleFraction: Float = 1f
@@ -251,7 +304,7 @@ class FlightInputState {
      */
     fun releaseAll() {
         pressedOperations.clear()
-        analogAxes.clear()
+        axisIntents.clear()
         stopThrottleLever()
     }
 
@@ -266,23 +319,73 @@ class FlightInputState {
     }
 
     /**
-     * 设置一个模拟轴。
+     * 设置一个模拟轴（默认来源 [FlightAxisSource.MANUAL]）。
+     *
+     * 保留两参版本是因为测试替身与调试脚本只需要"给个值"；产品代码应写清来源。
      *
      * @param value `-1..1`；超出范围会被夹紧（防止操作台给出越界值把姿态积分炸掉）
      */
-    fun setAxis(axis: FlightAxis, value: Float) {
+    fun setAxis(axis: FlightAxis, value: Float) = setAxis(FlightAxisSource.MANUAL, axis, value)
+
+    /**
+     * 按**来源**设置一个模拟轴。
+     *
+     * 同一条轴可以同时被多个来源持有，[snapshot] 取优先级最高的一份；
+     * 来源之间不互相清除 —— 让出走 [releaseAxis] / [releaseSource]。
+     *
+     * @param source 来源（优先级见 [FlightAxisSource]）
+     * @param axis 轴；[FlightAxis.THROTTLE] 会转给 [setThrottle]（油门不是"来源意图"，
+     *   只有一个值，平板推力杆是唯一写者）
+     * @param value `-1..1`；超出会被夹紧
+     */
+    fun setAxis(source: FlightAxisSource, axis: FlightAxis, value: Float) {
         if (axis == FlightAxis.THROTTLE) {
             setThrottle(value)
             return
         }
-        analogAxes[axis] = value.coerceIn(-1f, 1f)
+        val slots = axisIntents.getOrPut(axis) { emptySlots() }
+        slots[source.ordinal] = value.coerceIn(-1f, 1f)
     }
 
     /**
-     * 读取一个模拟轴（`-1..1`）。
+     * 一个来源让出某一条轴。
      *
-     * 只给"显示件跟随输入"用（座舱实体摇杆、托盘姿态），**不参与动力学**：
-     * 动力学读的仍是 [snapshot]。默认 0 ⇒ 没有输入时显示件回正。
+     * 让出后该轴落到下一个持有它的来源；都没有就是 0。**幂等**：没持有过也安全。
+     *
+     * @param source 让出的来源
+     * @param axis 轴
+     */
+    fun releaseAxis(source: FlightAxisSource, axis: FlightAxis) {
+        axisIntents[axis]?.set(source.ordinal, NO_INTENT)
+    }
+
+    /**
+     * 一个来源让出它持有的**全部**轴。
+     *
+     * 用在"手松开 / 收起驾驶组件 / 平板回中 / 一帧结束"这些"不再控制"的时刻。
+     * **不要**用写 0 代替它：写 0 会压住优先级更低的来源。
+     *
+     * @param source 让出的来源
+     */
+    fun releaseSource(source: FlightAxisSource) {
+        for (slots in axisIntents.values) slots[source.ordinal] = NO_INTENT
+    }
+
+    /** 让出一个来源的若干条轴（等价于逐条 [releaseAxis]）。 */
+    fun releaseAxes(source: FlightAxisSource, vararg axes: FlightAxis) {
+        for (axis in axes) releaseAxis(source, axis)
+    }
+
+    /** 一条轴的来源槽位，全部为空。 */
+    private fun emptySlots(): FloatArray = FloatArray(FlightAxisSource.entries.size) { NO_INTENT }
+
+    /**
+     * 读取一个模拟轴**当前生效**的值（`-1..1`）。
+     *
+     * 与 [snapshot] 读的是同一份来源表（优先级最高者），所以显示件（座舱实体摇杆、
+     * 仪表台托盘）看到的和动力学用的一致。**它参与动力学** —— 需要"只看显示件自己"
+     * 的值时不要用它，直接读部件状态（2026-12-09 审查 R7：旧注释写成"不参与动力学"，
+     * 与实现相反）。
      */
     fun axis(axis: FlightAxis): Float = axisValue(axis)
 
@@ -444,7 +547,30 @@ class FlightInputState {
     private fun signedBy(positive: FlightOperation, negative: FlightOperation): Float =
         (if (positive in pressedOperations) 1f else 0f) - (if (negative in pressedOperations) 1f else 0f)
 
-    private fun axisValue(axis: FlightAxis): Float = analogAxes[axis] ?: 0f
+    /**
+     * 某条轴**当前生效**的值：优先级最高的持有者那份，没人持有就是 0。
+     *
+     * @param axis 轴
+     * @return `-1..1`
+     */
+    private fun axisValue(axis: FlightAxis): Float {
+        val slots = axisIntents[axis] ?: return 0f
+        for (source in FlightAxisSource.byPriority) {
+            val value = slots[source.ordinal]
+            if (!value.isNaN()) return value
+        }
+        return 0f
+    }
+
+    private companion object {
+        /**
+         * "这个来源不持有这一轴"。
+         *
+         * 用 `NaN` 而不是 -2 之类的哨兵：杆位合法域是闭区间 `-1..1`，
+         * `NaN` 不可能是一个真实输入，读漏判时也不会被当成 0 而静默改变优先级。
+         */
+        const val NO_INTENT: Float = Float.NaN
+    }
 }
 
 /**
@@ -476,6 +602,29 @@ interface FlightControl {
      */
     fun setAxis(axis: FlightAxis, value: Float)
 
+    /**
+     * 按**来源**写一条模拟轴（优先级见 [FlightAxisSource]）。
+     *
+     * 同一条轴可以由多个来源同时持有：手 > 平板轮盘 > 平板滑条 > 自动驾驶 > 调试。
+     * 默认实现退化成 [setAxis]（当成 [FlightAxisSource.MANUAL]），测试替身不必重写。
+     *
+     * @param source 来源
+     * @param axis 轴
+     * @param value `-1..1`（[FlightAxis.THROTTLE] 为 `0..1`）
+     */
+    fun setAxis(source: FlightAxisSource, axis: FlightAxis, value: Float) = setAxis(axis, value)
+
+    /** 让出一个来源在某一条轴上的持有（幂等）。默认空实现。 */
+    fun releaseAxis(source: FlightAxisSource, axis: FlightAxis) {}
+
+    /** 让出一个来源持有的**全部**轴（幂等）。松手 / 收起 / 一帧结束用。 */
+    fun releaseSource(source: FlightAxisSource) {}
+
+    /** 让出一个来源的若干条轴（等价于逐条 [releaseAxis]）。 */
+    fun releaseAxes(source: FlightAxisSource, vararg axes: FlightAxis) {
+        for (axis in axes) releaseAxis(source, axis)
+    }
+
     /** 设置油门（0..1）。 */
     fun setThrottle(fraction: Float)
 
@@ -490,13 +639,13 @@ interface FlightControl {
     fun setThrottleLever(position: Float)
 
     /**
-     * 读取一个模拟轴（`-1..1`）。
+     * 读取一条模拟轴**当前生效**的值（`-1..1`）。
      *
-     * 只给**显示件跟随输入**用（座舱实体摇杆、仪表台托盘姿态），不参与动力学；
+     * 与 [snapshot] 同源（优先级最高的来源），显示件用它与动力学保持一致。
      * 默认实现返回 0，没有实现这条能力的飞行控制也能被显示层安全读取。
      *
      * @param axis 轴
-     * @return 当前轴值；没有输入时为 0
+     * @return 当前轴值；没有来源持有时为 0
      */
     fun axis(axis: FlightAxis): Float = 0f
 
@@ -509,8 +658,9 @@ interface FlightControl {
     /**
      * 标记"这是玩家亲手输入"（不是自动驾驶 / 调试航线写的）。
      *
-     * 只有**玩家操作界面**（平板轮盘、推力杆、全停按钮……）需要调它。自动驾驶的
-     * `ShipOperations` 不调，于是组合根可以据此判"航线运行中玩家动了操纵 ⇒ 退出自动驾驶"。
+     * **玩家输入的入口**都要调它：平板轮盘 / 滑条 / 推力杆 / 全停，以及实体摇杆开始驱动的那一刻。
+     * 自动驾驶的 `ShipOperations` 与调试摆位不调，于是组合根可以据此判
+     * "航线运行中玩家动了操纵 ⇒ 退出自动驾驶"。
      *
      * 默认空实现：不关心这件事的实现（测试替身、调试脚本）不必重写。
      */

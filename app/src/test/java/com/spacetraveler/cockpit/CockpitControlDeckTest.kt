@@ -39,6 +39,15 @@ class CockpitControlDeckTest {
         deck.step(handLever, handStickPitch, handStickYaw, tier, externalLever, nowSeconds, dt)
 
     @Test
+    fun `面板与按钮不匹配时不执行任何动作`() {
+        val deck = CockpitControlDeck()
+        // 审查 R6：旧判据 `panel == Panel.STICK` 会把摇杆面板上的**任何**按钮都当模式键。
+        val reading = deck.press(Panel.STICK, Button.SPEED_MIN, ThrottleTier.SUBLIGHT, 10.0)
+        assertNotNull("不匹配要有读数，不能静默", reading)
+        assertEquals("模式不能被一个不属于这块面板的按钮改掉", CockpitStickMode.TURN, deck.stickMode)
+    }
+
+    @Test
     fun `模式按钮点一次切一次`() {
         val deck = CockpitControlDeck()
         assertEquals(CockpitStickMode.TURN, deck.stickMode)
@@ -112,24 +121,20 @@ class CockpitControlDeckTest {
     }
 
     @Test
-    fun `没有手推摇杆时不给通道松手那帧要求写零`() {
+    fun `没有手推摇杆时不给通道 松手那一刻用 null 表达`() {
         val deck = CockpitControlDeck()
         val idle = step(deck)
         assertNull("没有手在推摇杆时不许抢输入", idle.channels)
-        assertFalse(idle.stickZeroed)
 
         val driving = step(deck, handStickPitch = 0.5f, handStickYaw = -0.25f)
         assertNotNull(driving.channels)
         assertEquals(0.5f, driving.channels!!.pitch, 1e-6f)
         assertEquals(-0.25f, driving.channels.yaw, 1e-6f)
-        assertFalse("还在推的时候不需要写零", driving.stickZeroed)
 
+        // 松手唯一的表达就是 `channels == null`（组合根据此让出 MANUAL 源），
+        // 不再另发一个"写零"旗标 —— 写 0 会压住平板与自动驾驶的意图。
         val released = step(deck)
-        assertNull(released.channels)
-        assertTrue("松手那一帧必须把所有转向 / 平移轴写回 0", released.stickZeroed)
-
-        val afterwards = step(deck)
-        assertFalse("写零只要求一帧", afterwards.stickZeroed)
+        assertNull("松手那一帧必须交出通道", released.channels)
     }
 
     @Test
@@ -177,7 +182,6 @@ class CockpitControlDeckTest {
             )
         assertEquals(0.62f, next.lever, 1e-4f)
         assertNotNull(next.channels)
-        assertFalse("两手同时在操作时不给「松手写零」", next.stickZeroed)
     }
 
     @Test
@@ -194,6 +198,58 @@ class CockpitControlDeckTest {
         assertFalse("跃迁档没有后退速度", jump.visual.enabled.contains(Button.SPEED_MIN))
         assertFalse("跃迁档不存在 0 速", jump.visual.enabled.contains(Button.SPEED_ZERO))
         assertTrue("本档最高速一直有意义", jump.visual.enabled.contains(Button.SPEED_MAX))
+    }
+
+    @Test
+    fun `满杆切模式时通道在四分之一秒内交叉渐变`() {
+        val deck = CockpitControlDeck()
+        // 满左右推、转向模式
+        val before = step(deck, handStickPitch = 0f, handStickYaw = 1f, nowSeconds = 10.0)
+        assertEquals(1f, before.channels!!.yaw, 1e-6f)
+        assertEquals(0f, before.channels.roll, 1e-6f)
+        assertNull("平时不在过渡", before.modeBlendFrom)
+
+        deck.press(Panel.STICK, Button.STICK_MODE, ThrottleTier.SUBLIGHT, 10.0)
+        assertEquals(CockpitStickMode.ROLL, deck.stickMode)
+
+        val start = step(deck, handStickPitch = 0f, handStickYaw = 1f, nowSeconds = 10.0)
+        assertEquals("按下那一帧还是旧映射（不许瞬跳）", 1f, start.channels!!.yaw, 1e-6f)
+        assertEquals("新轴从 0 开始长", 0f, start.channels.roll, 1e-6f)
+        assertEquals(CockpitStickMode.TURN, start.modeBlendFrom)
+        assertEquals(0f, start.modeBlendAmount, 1e-6f)
+
+        val mid =
+            step(
+                deck,
+                handStickPitch = 0f,
+                handStickYaw = 1f,
+                nowSeconds = 10.0 + CockpitStickMapping.MODE_BLEND_SECONDS / 2.0,
+            )
+        assertEquals("偏航退一半", 0.5f, mid.channels!!.yaw, 1e-6f)
+        assertEquals("滚转涨一半", 0.5f, mid.channels.roll, 1e-6f)
+
+        val end =
+            step(
+                deck,
+                handStickPitch = 0f,
+                handStickYaw = 1f,
+                nowSeconds = 10.0 + CockpitStickMapping.MODE_BLEND_SECONDS,
+            )
+        assertEquals("偏航完全让位", 0f, end.channels!!.yaw, 1e-6f)
+        assertEquals("滚转接管满舵", 1f, end.channels.roll, 1e-6f)
+        assertNull("过渡结束就清掉旧模式", end.modeBlendFrom)
+    }
+
+    @Test
+    fun `松手时过渡不会把旧模式留到下一次抓杆`() {
+        val deck = CockpitControlDeck()
+        deck.press(Panel.STICK, Button.STICK_MODE, ThrottleTier.SUBLIGHT, 10.0)
+        // 过渡期内松手：这一帧没有通道，过渡按时间自然走完
+        val released = step(deck, nowSeconds = 10.05)
+        assertNull(released.channels)
+        val later = step(deck, handStickPitch = 0f, handStickYaw = 1f, nowSeconds = 11.0)
+        assertNull("时间过了就不再混合", later.modeBlendFrom)
+        assertEquals("新抓住就是新映射", 1f, later.channels!!.roll, 1e-6f)
     }
 
     @Test

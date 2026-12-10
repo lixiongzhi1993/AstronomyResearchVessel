@@ -85,6 +85,16 @@ class TelescopeInstallationRig private constructor(
     private var summonVisible: Boolean = true
 
     /**
+     * 整机当前是否放出（只读；`telescope status` 用）。
+     *
+     * 为什么需要这一行读数：收起时要同时关掉整机、目镜像面、支架屏三处，
+     * 缺一处就是"机器没了、屏还浮在墙上"的残影（用户 2026-12-09 第 3 条）。
+     * 三处的显隐都没有可观察副作用，只能靠读数回读。
+     */
+    val summoned: Boolean
+        get() = summonVisible
+
+    /**
      * 整机（含球冠舷窗、窗框、像面盘、支架屏、名字条）是否放出。
      *
      * hud-4 的「天文望远镜」收起时调 `false`：显隐写到**每个带网格的子实体**上

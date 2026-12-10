@@ -61,6 +61,7 @@ import kotlinx.coroutines.launch
  * 只在没有 [externalValue] 时作为初值；它**不是**"每次进页面都该回到的位置"。
  * @param enabled 是否可操作
  * @param onValueChange 位置变化回调（`0..1`）
+ * @param onRelease 回中型松手 / 离开页面时**让出**这一轴（不是写 0）
  * @param modifier 尺寸与位置
  * @param externalValue 会话侧的权威杆位（`0..1`）；`null` = 只用内部值。
  * 用于"别处改了杆位"时把滑块拉回去（例如全停把推力杆复位到行程零点），
@@ -74,6 +75,7 @@ fun AxisSlider(
     restPosition: Float,
     enabled: Boolean,
     onValueChange: (Float) -> Unit,
+    onRelease: () -> Unit = {},
     modifier: Modifier = Modifier,
     externalValue: Float? = null,
 ) {
@@ -119,8 +121,9 @@ fun AxisSlider(
     DisposableEffect(Unit) {
         onValueChange(if (springReturn) centerOf(axis) else position)
         onDispose {
-            // 离开页面时：回中型的归零，不回中的**保持**（速度不该因为切页而消失）
-            onValueChange(if (springReturn) centerOf(axis) else position)
+            // 离开页面：回中型的**让出**这一轴（写 0 会压住更低优先级来源的意图），
+            // 不回中的**保持**（速度不该因为切页而消失）
+            if (springReturn) onRelease() else onValueChange(position)
         }
     }
 
@@ -156,7 +159,6 @@ fun AxisSlider(
             return
         }
         val target = centerOf(axis)
-        onValueChange(target)
         val spec =
             tween<Float>(
                 durationMillis = (PadShaping.SPRING_RETURN_SECONDS * 1000f).toInt(),
@@ -172,6 +174,9 @@ fun AxisSlider(
             }
             position = target
             onValueChange(target)
+            // 回中动画结束才让出：动画期间仍是本控件在控这一轴（读数会跟着缓动），
+            // 让出之后落到下一个来源（都没有就是 0）。写 0 会压住自动 / 调试的意图。
+            onRelease()
         }
     }
 

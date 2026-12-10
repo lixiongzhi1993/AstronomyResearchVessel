@@ -323,7 +323,8 @@ class TelescopeImageRig private constructor(
     fun describe(): String =
         String.format(
             Locale.US,
-            "像面 已应用=%d帧 顶点=%d 上次重建=%.1fms %s 不透明度=%.2f %s",
+            "像面 整块=%s 已应用=%d帧 顶点=%d 上次重建=%.1fms %s 不透明度=%.2f %s",
+            if (globallyVisible) "开" else "关",
             appliedFrames,
             lastVertexCount,
             lastRebuildMs,

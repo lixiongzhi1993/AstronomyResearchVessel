@@ -58,7 +58,7 @@ alwaysApply: true
 班次决定的是**侧重点与验收口径**，不是设备权限：真机班次仍要每轮一句明确授权。
 模拟器班次不许调真机手感参数、不许用模拟器数字编性能结论。
 
-## 不按技能走、但必须先读规则的三类场景
+## 不按技能走、但必须先读规则的场景
 
 | 何时 | 先读 |
 | --- | --- |
@@ -66,6 +66,8 @@ alwaysApply: true
 | **要调试某一个具体功能 / 截图取证 / 做 A/B** | [`debug-isolation.mdc`](debug-isolation.mdc)：**先清场**（`panel hide` / `tablet hide` / `hud hide` / `hud item star_map` …），藏掉无关界面与物体 |
 | **新增 / 修改任何屏或 HUD 的手柄落点提示** | [`pointer-cursor.mdc`](pointer-cursor.mdc)：指向点**只有一套样式**（0.7° 琥珀环 + 心点，`pointer/PointerCursorStyle.kt` 是唯一权威） |
 | **新增 / 修改任何 HUD 或虚拟按钮** | [`interactive-affordance.mdc`](interactive-affordance.mdc)：命中范围 / 悬停 / 按下 / 单一事件**四样缺一不可**，画多大就判多大 |
+| **读写任何平台追踪 / 感知数据（手 / 手柄 / 头 / 眼 / 平面 / 网格 / 点击落点），或把坐标写进实体、与实体几何比较** | [`coordinate-space.mdc`](coordinate-space.mdc)：追踪值是 **Stage**、实体是 **content**；**三问**定要不要换算，**只换一次**，禁止固定 26 cm 常量 |
+| **新增测试接缝 / 假实现 / 测试资源 / 为了测试改产品可见性或可变性** | [`test-code-tag.mdc`](test-code-tag.mdc)：能搬进 `src/test` 的就搬；搬不走的必须带 `T-TEST` 三要素，产品路径不得调用 `*ForTest` |
 | 改了设计或需求（不是只修实现 bug） | [`design-change-report.mdc`](design-change-report.mdc)：写 `docs/changes/` 修改报告 |
 
 ## 执行纪律

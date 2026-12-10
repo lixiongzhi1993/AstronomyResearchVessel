@@ -42,8 +42,9 @@ import kotlin.math.cos
  * - [dispose] 之后到达的结果直接关闭，不再碰已销毁的实体（与 `PortholeSpace.disposed` 同一约定）。
  *
  * @param skin 真实地球皮肤
- * @param staticSlotPixels 除地球槽外所有槽的像素缓存（[staticDiscSlotPixels]）；
- *   传它可跳过通用槽 4×4 超采样（约 150 ms）与四张行星圆面的烘焙
+ * @param staticSlots 除地球槽外所有槽的像素（[staticDiscSlotPixels]）。**传函数而不是数组**：
+ *   首次取用要现算四张行星圆面（真机 5020 ms），只能落在本类的后台线程上；传一份已算好的数组
+ *   等于要求调用方在主线程先付这笔钱（BUG-0342 的 ANR 就是这么来的）
  * @param executor 后台烘焙线程（必须是**单线程**：贴图按提交顺序生效）
  * @param postToMain 把结果回投到主线程（`Handler(Looper.getMainLooper())::post`）
  * @param onTextureReady 新图集可用时回调（主线程）：参数是新图集、它对应的观察基、以及这次烘的云层；
@@ -52,7 +53,7 @@ import kotlin.math.cos
  */
 internal class EarthDiscRefresher(
     private val skin: EarthSkin,
-    private val staticSlotPixels: IntArray,
+    private val staticSlots: () -> IntArray,
     private val executor: Executor,
     private val postToMain: (Runnable) -> Unit,
     private val onTextureReady: (TextureResource, PhaseBasis, DiscCloudInput?) -> Unit,
@@ -169,7 +170,8 @@ internal class EarthDiscRefresher(
                         earthSkin = skin,
                         // 整份基原样传下去：east / north 决定贴图朝向，不能被重新推导
                         earthView = view,
-                        staticSlotPixels = staticSlotPixels,
+                        // 现场取：首次烘焙时静态槽还没算过，这笔钱只能花在本后台线程上
+                        staticSlotPixels = staticSlots(),
                         earthCloud = cloud,
                     )
                 }

@@ -42,8 +42,15 @@ class CockpitControlDeck(
     var stickMode: CockpitStickMode = CockpitStickMode.TURN
         private set
 
-    /** 上一帧是否在驱动摇杆（松手那帧要写回 0，否则输入停在最后的值上）。 */
-    private var wasDrivingStick: Boolean = false
+    /**
+     * 切模式过渡的**旧**模式；`null` = 不在过渡。
+     *
+     * 只在这里保留一次，`step` 算出混合比例用完就过期（[CockpitStickMapping.MODE_BLEND_SECONDS]）。
+     */
+    private var modeBlendFrom: CockpitStickMode? = null
+
+    /** 切模式那一刻的单调时钟（秒），用来算混合比例。 */
+    private var modeBlendStartSeconds: Double = 0.0
 
     /**
      * 一帧的输出。
@@ -51,14 +58,20 @@ class CockpitControlDeck(
      * @param lever 本帧**实际**杆位 `0..1`（已过卡位闸；组合根写回 `FlightControl`）
      * @param shakeM 推杆模型的局部震动偏移（米；`0` = 不震）
      * @param channels 摇杆输入接到的飞行通道；`null` = 本帧没有手在推摇杆
-     * @param stickZeroed 本帧刚松开摇杆：组合根必须把所有转向 / 平移轴写回 `0`
+     *（组合根据此把 `MANUAL` 源整个让出 —— "松手"只有这一个表达，不再另发旗标）
+     * @param modeBlendFrom 切模式过渡里的旧模式；`null` = 不在过渡
+     * @param modeBlendAmount 过渡比例 `0..1`（`1` = 已经是新模式）
      * @param visual 按钮面本帧要画的视觉状态
+     *
+     * 过渡比例**不放进** [CockpitControlVisual]：那张贴图以整个 `visual` 为 key，
+     * 放进去会每帧重画 768×224（模拟器上一次约 0.8 s，见 KB C50）。
      */
     data class Step(
         val lever: Float,
         val shakeM: Vec3,
         val channels: CockpitStickChannels?,
-        val stickZeroed: Boolean,
+        val modeBlendFrom: CockpitStickMode? = null,
+        val modeBlendAmount: Float = 1f,
         val visual: CockpitControlVisual,
     )
 
@@ -79,12 +92,21 @@ class CockpitControlDeck(
      * @return 一行动作读数（供日志）；被置灰 / 连发抑制时返回 `null`
      */
     fun press(panel: Panel, button: Button, tier: ThrottleTier, nowSeconds: Double): String? {
+        if (button !in CockpitControlLayout.buttonsOf(panel)) {
+            // 面板与按钮必须对得上：否则一个"摇杆面板上的新按钮"会被旧的 `panel == STICK`
+            // 判据一律当成模式键（2026-12-09 审查 R6）。
+            return "座舱按钮：${panel} 面板上没有 $button（忽略）"
+        }
         if (!CockpitControlLayout.enabled(button, tier)) {
             // 置灰按钮不执行、也不给按下高亮：它已经用低对比 + 细描边表达了"不可用"
             return "座舱按钮：${CockpitControlLayout.label(button, stickMode)} 在当前档位不可用（置灰）"
         }
         if (!affordance.press(button, nowSeconds)) return null
-        if (panel == Panel.STICK || button == Button.STICK_MODE) {
+        if (button == Button.STICK_MODE) {
+            // 记下旧模式 + 起点：这一帧之后 0.25 s 内按比例交叉渐变到新映射
+            // （满杆切模式时飞行轴不再瞬跳，见审查 R5）。
+            modeBlendFrom = stickMode
+            modeBlendStartSeconds = nowSeconds
             stickMode = stickMode.next()
             return "座舱按钮：摇杆模式 → ${stickMode.labelZh}"
         }
@@ -101,6 +123,21 @@ class CockpitControlDeck(
         } else {
             "座舱按钮：${CockpitControlLayout.label(button, stickMode)} 被拒绝（当前档位不可用）"
         }
+    }
+
+    /**
+     * 调试：直接写摇杆模式（`cockpit mode <turn|roll|strafe>`）。
+     *
+     * 只写这一份状态，轴映射与模型偏折仍走 [step] 里的产品代码 ——
+     * 模式按钮是倾斜实体面，模拟器的静态射线按不到（KB C37），
+     * 没有这条入口就验不到"滚转 / 横移模式下实体杆怎么偏"。
+     *
+     * @param mode 目标模式
+     * @return 一行读数
+     */
+    fun setStickMode(mode: CockpitStickMode): String {
+        stickMode = mode
+        return "座舱：摇杆模式 ← ${mode.labelZh}（调试，轴映射与模型偏折仍走产品代码）"
     }
 
     /**
@@ -142,14 +179,34 @@ class CockpitControlDeck(
         val shakeM = shaker.advance(out.shake, deltaSeconds)
 
         val driving = handStickPitch != null
+        val blendAmount =
+            if (modeBlendFrom == null) {
+                1f
+            } else {
+                CockpitStickMapping.modeBlendAmount(nowSeconds - modeBlendStartSeconds)
+            }
+        val blending = modeBlendFrom != null && blendAmount < 1f
+        val fromMode = modeBlendFrom
+        if (!blending) modeBlendFrom = null
         val channels =
             if (driving) {
-                CockpitStickMapping.channels(stickMode, handStickPitch ?: 0f, handStickYaw ?: 0f)
+                val pitch = handStickPitch ?: 0f
+                val lateral = handStickYaw ?: 0f
+                val target = CockpitStickMapping.channels(stickMode, pitch, lateral)
+                if (fromMode == null) {
+                    target
+                } else {
+                    // 切模式过渡：同一份手输入分别按新旧模式换算，再按比例混合
+                    // （加权平均，不会超过满舵）。只混合 0.25 s，玩家看得见"从转向变成滚转"。
+                    CockpitStickMapping.blend(
+                        from = CockpitStickMapping.channels(fromMode, pitch, lateral),
+                        to = target,
+                        amount = blendAmount,
+                    )
+                }
             } else {
                 null
             }
-        val zeroed = wasDrivingStick && !driving
-        wasDrivingStick = driving
 
         val state = affordance.advance(nowSeconds)
         val enabled =
@@ -164,7 +221,8 @@ class CockpitControlDeck(
             lever = out.position,
             shakeM = shakeM,
             channels = channels,
-            stickZeroed = zeroed,
+            modeBlendFrom = fromMode.takeIf { blending },
+            modeBlendAmount = if (blending) blendAmount else 1f,
             visual =
                 CockpitControlVisual(
                     hovered = state.hovered,
@@ -182,7 +240,8 @@ class CockpitControlDeck(
         shaker.reset()
         affordance.reset()
         stickMode = CockpitStickMode.TURN
-        wasDrivingStick = false
+        modeBlendFrom = null
+        modeBlendStartSeconds = 0.0
     }
 
     companion object {

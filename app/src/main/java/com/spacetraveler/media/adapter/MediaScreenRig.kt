@@ -12,6 +12,7 @@ import com.pico.spatial.core.ecs.resource.VideoMaterial
 import com.pico.spatial.core.ecs.video.CypressMediaPlayer
 import com.pico.spatial.core.ecs.video.DisplayMode
 import com.pico.spatial.core.ecs.video.VideoDimensionMode
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.media.MediaPanelSpec
@@ -91,7 +92,7 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
         this.content = content
         if (entity != null && boundPlayer === player) return
         if (entity != null) destroyEntity()
-        rebuild(player, project = projection)
+        ProbeMeter.measure("video.rebuild") { rebuild(player, project = projection) }
     }
 
     /** 换源前解绑（`MediaPlayerSink.onPlayerDetached`）。保留 [content] 供重建。 */
@@ -102,7 +103,7 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
     /** 换源后用新实例重建（`MediaPlayerSink.onPlayerAttached`）。 */
     override fun onPlayerAttached(player: CypressMediaPlayer) {
         if (content == null) return
-        rebuild(player, project = projection)
+        ProbeMeter.measure("video.rebuild") { rebuild(player, project = projection) }
     }
 
     /**
@@ -113,7 +114,7 @@ class MediaScreenRig(private val session: MediaSessionState) : MediaPlayerSink {
     fun setProjection(next: MediaProjection, player: CypressMediaPlayer): Boolean {
         if (next == projection && entity != null) return false
         projection = next
-        rebuild(player, project = next)
+        ProbeMeter.measure("video.rebuild") { rebuild(player, project = next) }
         return true
     }
 

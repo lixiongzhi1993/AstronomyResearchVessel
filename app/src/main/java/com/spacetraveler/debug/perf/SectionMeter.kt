@@ -49,6 +49,13 @@ object SectionMeter {
      */
     @Volatile
     var enabled: Boolean = false
+        set(value) {
+            field = value
+            // 帧外任务与独立帧循环跟同一条开关走：`perf on` / `perf off` 一次管两边，
+            // 否则会出现"切片开着、BGM 生成没记"的半开状态（采集时很难发现）。
+            ProbeMeter.enabled = value
+            PerfLiveReporter.resetSchedule()
+        }
 
     private class Series {
         /** 最近若干次**出现**的耗时（毫秒）。 */
@@ -131,6 +138,10 @@ object SectionMeter {
     fun reset() {
         seriesByName.clear()
         framesRecorded = 0
+        // 帧外任务（BGM 生成 / 地表 Stage / 视频页）也一起清：它们与切片服务于同一次用例，
+        // 只清一半会让 `perf report` 的后半段还带着上一轮的累计值。
+        ProbeMeter.reset()
+        PerfLiveReporter.resetSchedule()
     }
 
     /** 升序数组的百分位（最近秩法；与 [FrameBudgetMeter] 同一口径，避免两处读数不可比）。 */

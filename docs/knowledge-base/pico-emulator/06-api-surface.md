@@ -1181,6 +1181,36 @@ $sdk  = "$env:USERPROFILE\.pico\6.2\editor\spatialbundle\resources\shader_sdk.db
 
 ---
 
+### 4.0.19 材质**没有**异步 / 预编译入口；官方把它算"冷加载成本"（2026-12-10，`官方语料核对`）
+
+**API 事实**（`agent-vault/spatial/api-reference/com.pico.spatial.core.ecs.resource.md` 全表逐条核过）：
+
+| 入口 | 存在？ | 说明 |
+| --- | --- | --- |
+| `bundle.loadMaterial(path)` | ✅ 同步 | 没有 `loadMaterialSuspend` |
+| `bundle.loadMeshResource` / `loadTextureResource` | ✅ 同步 | 同上，没有 Suspend 变体 |
+| `bundle.loadModelSuspend(name)` | ✅ 异步 | 官方注释："blocking load work runs in `Dispatchers.IO`"；**这是唯一能异步拿到材质的路径**（场景里的材质随实体一起加载） |
+| `bundle.preloadModel(name)` | ✅ 同步 | 预热的是**场景**，不是材质，也没有 Suspend 变体 |
+| `ShaderGraphMaterial.loadFromAssetBundle(bundle, path)` | ✅ 同步 | 无 suspend 版本，也无预编译 / 管线缓存参数 |
+
+**官方口径**（`experience/patterns/budget-shadergraph-warm-up-in-assetbundle-cold-load-paths.md`）：
+把 ShaderGraph 的 PSO 预热当**冷加载成本**处理 —— ① 控制同一批次里的图数量；
+② 用异步加载 + loading 过渡承接；③ **ROM 升级后视为一次新的冷启动**（升级前热路径不代表升级后）；
+④ 典型图首预热量级：**Lit ≈ 650 ms / Unlit ≈ 450 ms**（单条反馈、`confidence: low`，不是承诺值）。
+另一条 `experience/debugging/diagnose-spatialruntime-shader-and-pipeline-compilation-stalls.md` 明写：
+**不许声称应用能控制运行时管线缓存填充或编译调度**。
+
+**影响**：
+
+- "预编译一次、以后秒开"这条路**不存在**；应用能控的只有"什么时候加载"与"图有几份 / 有多重"。
+- 要做异步材质，只能绕 `loadModelSuspend` 加载整个场景再取材质（`未验证`：是否真的把编译放进 IO 线程）。
+- 本项目产品材质 152 557 ms（真机干净进程）是官方典型图量级的 **235×** ⇒ 先减图，再谈开关。
+  实测账见 [`docs/perf/2026-12-10-planet-surface-shader-gpu-feasibility.md`](../../perf/2026-12-10-planet-surface-shader-gpu-feasibility.md) §13。
+
+**档位**：`官方语料核对`（api-reference / experience 原文）；真机行为另见 perf 文档。
+
+---
+
 ## 5. 空间感知（`com.pico.spatial.sense`）
 
 | 管理器 | 用途 | 关键点 |

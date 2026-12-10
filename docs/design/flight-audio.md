@@ -65,6 +65,33 @@ ffmpeg -y -i "docs/music/起飞前半段循环.mp3" -af "atrim=start=1:end=3,ase
        -ac 2 -ar 48000 -c:a pcm_s16le app/src/main/res/raw/sfx_takeoff_loop.wav
 ```
 
+### 2.2 抖动对齐用的"峰值时刻"怎么量（2026-12-10 实测）
+
+抖动要"与音频同窗口"时需要一个时刻做锚点：`CB` 的 1.70 s 就是**第二段起飞音频起点到其
+能量峰值**的间隔。量法：ffmpeg 解成 48 kHz 单声道 f32，滑动 RMS 取最大。
+
+```powershell
+ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 48000 -
+```
+
+| 素材 | 时长 | 瞬时峰值 | RMS 0.02 s | 0.05 s | 0.10 s | 0.20 s | 0.50 s |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `sfx_takeoff_end.ogg` | 4.493 s | 1.811 s | 1.696 s | 1.686 s | 1.696 s | 1.628 s | 1.468 s |
+| `sfx_landing.ogg` | 6.024 s | 0.247 s | 4.199 s | 4.194 s | 4.197 s | 1.360 s | 1.249 s |
+| `sfx_ship_start.ogg` | 4.000 s | 0.097 s | 0.146 s | 0.265 s | 0.216 s | 0.146 s | 0.080 s |
+| `sfx_warp_arrival.ogg` | 8.000 s | 0.060 s | 0.058 s | 0.057 s | 0.054 s | 0.057 s | 1.606 s |
+
+**读法**：峰值时刻是**窗口的函数**，不是素材常数。`CB` 取 1.70 s（0.02 / 0.10 s 窗都是
+1.696 s，两条细窗互证）；换成 0.5 s 窗会读到 1.468 s。改窗口就得重新对锚点，不要拿
+"大概是 1.7"当依据。
+
+同时说明两件没有接线的事：
+
+- `landing` 的能量峰值在 4.2 s（不是开头），而 `AA` 抖动是慢起 0.35 s 的持续型 ——
+  贴合的是**整段时长**（6.024 s），不追峰值，这是需求"持续时间为音频播放时间"的口径；
+- `warp_arrival` 的能量在开头 0.06 s 就峰值化，5.0–8.0 s 是衰减尾段。`BC` 只占这 3.0 s
+  尾巴，**不与峰值对齐**（需求要的是"与音频同时收尾"），不要误判成"贴错点"。
+
 ---
 
 ## 3. 判定表（`sound/SoundDirector`）
@@ -77,18 +104,25 @@ ffmpeg -y -i "docs/music/起飞前半段循环.mp3" -af "atrim=start=1:end=3,ase
 | 1a | `TAKEOFF_LOOP`（循环） | `DOCKED → TAKEOFF` | 起飞被打断（`TAKEOFF → DOCKED`）也要先 `Stop` |
 | 1b | `TAKEOFF_END` | `TAKEOFF → 非 DOCKED`（真的飞起来） | 回 `DOCKED` 不响（那不是"起飞完成"） |
 | 2 | `LANDING` | `非 DOCKED / 非 TAKEOFF → DOCKED` | 起飞被打断（`TAKEOFF → DOCKED`）不算降落 |
-| 3 | `SHIP_START` | 前进速度跨过 `0.05 → 0.5 km/s` 回差带，且相位为 `IDLE`、档位非跃迁 | 距上次启动 ≥ 2.0 s，且距上次换档 ≥ 2.0 s（降档会清零速度，之后一推杆就是从 0 起速） |
+| 3 | `SHIP_START` | 前进速度跨越 `isStartStopCrossing` 的阈值（1 km/s），且相位为 `IDLE`、档位非跃迁 | 起播后 **2.0 s 排程 `Stop`**：与 `CA` 抖动同窗口（`START_AUDIO_SECONDS`）；不再有"距上次启动 ≥ 2 s"的冷却 —— 那会把推杆在 0 附近来回晃时的第二次起播压掉（需求 2026-12-10 第 1 条） |
 | 4 | `CRUISE` | 档位升到 `SUPERCRUISE`（亚光速 → 行星系超巡） | 与第 5 条互斥（跃迁档走第 5 条） |
 | 5 | `WARP_UPSHIFT` | 档位升进任意跃迁档（`tier.isJump`） | — |
 | 6 | `DOWNSHIFT` | 档位向低速档回落 | **抵达那一帧不播**（由第 8 条独占） |
 | 8 | `WARP_ARRIVAL` | 所在行星系 id 变化（`null → 非 null` 的首帧不算） | 同一帧抑制第 6 条 |
 
-阈值依据见 `SoundDirector` 里 `ZERO_SPEED_KM_PER_SECOND` / `START_SPEED_KM_PER_SECOND` /
-`START_COOLDOWN_SECONDS` 的注释：0.05 / 0.5 km/s 之间留 10 倍回差，2.0 s 覆盖"档位切换
-→ 重新起速"的过渡。
+阈值依据见 `flight/isStartStopCrossing` 与 `START_STOP_SPEED_THRESHOLD_KM_PER_SECOND`：
+1 km/s 是亚光速上限的 0.03%，满行程斜坡穿过它只用约 2 ms —— 等价于"从 0 起步的瞬间"。
+**抖动（`CockpitShake` 的 `CA`）与这条音效共用同一个判据**，两边不再各写一套阈值
+（各写一套的后果是"船在震、没有声音"，见 [`../bugs/BUG-0341`](../bugs/BUG-0341-ship-start-missing-when-shake-fires.md)）。
 
 **为什么到站要独占**：抵达那一帧同时发生"档位落回超巡"与"所在星系变化"，
 降档 + 急停两条一起响会糊成一次噪音，且"到站"这件事听不清。
+
+**`Stop` 对一次性音效也生效**：`CuePlayer` 按 `cue` 记在播的 `streamId`（`activeStreamIds`），
+所以第 3 条能在 2.0 s 切掉 4.0 s 的 `ship_start` 素材。旧实现里 `stop` 有一句
+`if (!cue.loop) return`，是"只停循环音效"的隐式契约 —— 调了等于没做，
+接"按窗口停"之前必须先确认这个前提（[BUG-0341](../bugs/BUG-0341-ship-start-missing-when-shake-fires.md) 踩过）。
+
 
 ---
 
@@ -148,8 +182,31 @@ ffmpeg -y -i "docs/music/起飞前半段循环.mp3" -af "atrim=start=1:end=3,ase
 - 播放走 `Entity.prepareAudioStream(AudioStreamConfig, AudioStreamDataCallback)`：
   `INT16` / 立体声 / 48 kHz，拉模式回调从内存里的循环缓冲顺序取字节，
   **回调里不分配内存**（避免音频线程触发 GC）；
-- 起播 2 s 立方渐入；离系（`systemId → null`）1.2 s 渐出；换系直接停
+- 起播 2 s 渐入、离系（`systemId → null`）1.2 s 渐出、换系直接停
   （那一帧有跃迁急停音效盖住，不需要再叠一次淡出）。
+  渐入 / 渐出 / 生命周期 / 唱片机压低**全部由 `applyVolume` 每帧算一条总比例**再 `setVolume`：
+  平台 `fade()` 一次只能表达一条曲线，多段衰减叠两条就会互相覆盖（2026-12-10 改写）。
+
+### 4.6 抵达后 2 分钟生命周期与唱片机压低（需求 2026-12-10 第 5 条）
+
+| 时刻（起播后） | 音量 | 实现 |
+| --- | --- | --- |
+| 0–2 s | 0 → 满幅 | 渐入斜坡 |
+| 0–60 s | 满幅 | `lifecycleFraction = 1` |
+| 60–120 s | 线性降到 0 | `lifecycleFraction = (120 − t) / 60` |
+| 120 s | 0，**释放播放器** | `finishPlayback`，记 `finishedSystemId` 防重播 |
+| 唱片机开始播放那一刻 | **立刻减半**（当前生命周期音量 × 0.5） | `duckStartedAtSeconds` + `duckBaseFraction` |
+| 之后 30 s | 线性降到 0，走完释放播放器 | `DUCK_FADE_SECONDS = 30` |
+
+- **判定来源**：`MusicBoxSystem.isRecordPlaying`（转发 `PlaybackArbiter.playingRecordId`），
+  由组合根每帧作为 `musicBoxPlaying` 传给 `FlightSoundHost.advance` —— 音频层不依赖唱片机模块。
+- **不会自动重播**：`finishedSystemId` 记住"本系已播完"，只有离开该系后才清空。
+  没有这条会变成"播完释放 → 下一帧起播 → 再释放"的循环。
+- **生命周期用帧时钟差值累加**，单帧夹到 0.5 s：Stage 暂停 30 s 回来不会直接跳过衰减段。
+- **可观测读数**（`StarMusicRig.statusLine`，不是周期日志，由调试指令 `sound star` 取）：
+  `中央天体背景音乐：当前系=Sol 状态=正在播 … 已播=42.4s/120s 阶段=满幅|衰减|— 唱片机压低=是|否 音量=0.25`
+  —— 判"生命周期是否走到 120 s""压低是否生效"只看这四项，不要靠听。
+
 
 ### 4.5 地表 Stage 的起降声：从飞船位置发（联机兜底）
 
@@ -237,7 +294,12 @@ ffmpeg -y -i "docs/music/起飞前半段循环.mp3" -af "atrim=start=1:end=3,ase
 
 | 手段 | 结论 | 档位 |
 | --- | --- | --- |
-| `SoundDirectorTest` | 8 条触发 / 3 条抑制 / 2 个冷却各有用例，全绿 | JVM 已验证 |
+| `SoundDirectorTest` | 触发 / 抑制 / **起播 2.0 s 停** / **每次 0 速跨越都起播** 各有用例，全绿 | JVM 已验证 |
+| `ShakeModelTest` | 幅频分级、包络、六条配方的幅频与时长（`AA` 6.024 s / `CB` 1.70 s / `BC` 3.0 s）、保持型松开与覆盖 | JVM 已验证 |
+| `CockpitShakeHostTest`（2026-12-10 新增） | 降落 / 起飞两段 / 贴脸结束 / 启停 / 换挡五类事件成对；事件→配方→`SHAKE:` 日志一一对应 | JVM 已验证 |
+| 抖动与音效同帧（模拟器，2026-12-10） | ① 启停：`03:55:49.763 SOUND: play cue=shipStart` + `49.770 SHAKE: 触发 引擎启停 CA 2.0s`，`51.779 SOUND: stop cue=shipStart`（2.016 s）；② 降落：`02:57:18.986 SHAKE: 触发 降落到位 AA 6.024s` + `19.127 SOUND: play cue=landing`；③ 起飞：`37.795 play takeoffLoop` + `37.825 SHAKE: 开始保持 起飞前半段 AA`，`56.789 SHAKE: 松开保持` + `56.789 SHAKE: 触发 起飞完成 CB 1.7s` + `56.811 stop takeoffLoop` + `56.812 play takeoffEnd` | 模拟器已验证（1 / 2 / 3） |
+| 贴脸表演结束 `BC`（模拟器） | 未做：`arrival` 调试直达绕过扑面（`installDebugArrival` 不置 `arrivalApproachElapsedSeconds`），需真实跃迁窗口；JVM 侧锁住 pending → `ARRIVAL_TOUCHDOWN` → `BC` 3.0 s | 部分（JVM 已验证，端到端未验证） |
+| BGM 2 分钟生命周期与唱片机压低（模拟器，2026-12-10） | ① 生命周期：`03:02:00.975 起播 system=Sol` → `03:04:00.998 播放结束（抵达背景音 120s 生命周期结束）` = 120.02 s；中途读数 `已播=68.7s 阶段=衰减 音量=0.47`（= 0.55 × 51.3/60）；② 唱片机：`02:59:40.498 唱片机开始播放 → 背景音立刻减半 基准=1.00`，读数 `已播=42.4s 唱片机压低=是 音量=0.25`（≒ 0.55 × 0.5），`03:00:10.515 播放结束（唱片机已接管，30s 内消失完毕）` = 30.017 s | 模拟器已验证 |
 | `SystemMusicSeedTest` | 同输入同输出、不同星系不同种子、FNV-1a 金值 | JVM 已验证 |
 | `DockedMusicRenderTest` | 长度、字节序、静音与量化边界 | JVM 已验证 |
 | `DockedMusicDeterminismTest` | 与源仓库 `dock-48231-30s-loop.wav` 载荷逐字节一致（SHA-256 `904992AF…6223`） | JVM 已验证 |

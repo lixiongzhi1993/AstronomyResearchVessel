@@ -13,6 +13,7 @@ import com.pico.spatial.core.ecs.resource.VideoMaterial
 import com.pico.spatial.core.ecs.video.CypressMediaPlayer
 import com.pico.spatial.core.ecs.video.DisplayMode
 import com.pico.spatial.core.ecs.video.VideoDimensionMode
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
@@ -89,7 +90,7 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
         if (entity != null && boundPlayer === player && projection == project) return
         if (entity != null) destroyEntity()
         projection = project
-        rebuild(player)
+        ProbeMeter.measure("video.rebuild") { rebuild(player) }
     }
 
     /** 换源前解绑（`MediaPlayerSink.onPlayerDetached`）。 */
@@ -100,7 +101,7 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
     /** 换源后用新实例重建（`MediaPlayerSink.onPlayerAttached`）。 */
     override fun onPlayerAttached(player: CypressMediaPlayer) {
         if (content == null) return
-        rebuild(player)
+        ProbeMeter.measure("video.rebuild") { rebuild(player) }
     }
 
     /**
@@ -116,7 +117,7 @@ class MediaImmersiveRig(private val session: MediaSessionState) : MediaPlayerSin
         }
         if (next == projection && entity != null) return false
         projection = next
-        rebuild(player)
+        ProbeMeter.measure("video.rebuild") { rebuild(player) }
         return true
     }
 

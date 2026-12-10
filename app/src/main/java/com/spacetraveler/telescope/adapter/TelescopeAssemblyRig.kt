@@ -1086,7 +1086,8 @@ class TelescopeAssemblyRig private constructor(
         val yawDegrees = Math.toDegrees(installation.facingYawRadians)
         return String.format(
             Locale.US,
-            "装配根=(%.3f, %.3f, %.3f)m 偏航=%+.1f° 缩放=%.3f",
+            "整机=%s 装配根=(%.3f, %.3f, %.3f)m 偏航=%+.1f° 缩放=%.3f",
+            if (this.installation.summoned) "放出" else "收起",
             installation.assemblyPositionM.x,
             installation.assemblyPositionM.y,
             installation.assemblyPositionM.z,

@@ -974,6 +974,12 @@ float psLfMeters(
 // 四个邻域高度都**带上地貌**（`psLfMeters`）：P2-B5b 之前这里只有 15 段频带，
 // 于是"画出来的坑缘没有亮边、撞得到的坑有" —— 那是闸门必须存在的原因。
 // 现在地貌是高度场的一部分，坡向 / 明暗 / 碰撞读的是同一份。
+//
+// **2026-12-10 起产品路径不再调用它**：换成下面的 `psDerivativeNormal`
+// （一次高度求值 + 屏幕空间导数）。原因是本函数把「高度 + 五类地貌」这棵子树
+// 内联 4 份，真机冷编译从 12.3 s 涨到 34.9 s（KB 05 `C101`）。
+// 它留在文件里当**参考实现与回退路径**：未被调用的函数不参与编译（同一条实测：
+// 4105 行全留着不调用只花 0.87 s），所以留着不花代价。
 vec3 psNormalAt(
     vec3 direction,
     float radiusM,
@@ -1024,6 +1030,45 @@ vec3 psNormalAt(
     float length2 = dot(result, result);
     if (length2 < 1e-12) return direction;
     return result / sqrt(length2);
+}
+
+// ─── 法线（N1，2026-12-10）：一次高度求值 + 屏幕空间导数 ─────────────────────
+//
+// 为什么换掉上面那个四邻域中心差分：`psNormalAt` 每算一次法线要把
+// 「高度场 + 五类地貌」这棵子树内联 4 份，真机冷编译因此从 12.3 s 一路涨到
+// 34.9 s（KB 05 `C101` 的分区实测；代价随内联份数**超线性**增长）。
+// 改成导数版后每次法线只内联 **1 份**，而语义不变：
+// `stepM = footprint × 1.5 ≈ 一两个像素`，所以"足迹尺度的中心差分"与
+// "屏幕空间的一像素导数"本来就是同一个量级。
+//
+// 两个坑（都来自 float32 的精度）：
+// 1. **不要对 `direction * radius` 求导** —— 火星半径 3.4e6 m 处 float 的 ulp 是
+//    0.25 m，近距离（足迹 1 m）差分会被量化噪声吃掉。这里改成对**单位方向**与
+//    **高度**分别求导再组合：`dP ≈ (radius + h)·d(direction) + direction·d(h)`，
+//    两项都是小量，精度与 `psNormalAt` 同级。
+// 2. 叉乘的手性由屏幕坐标轴决定，所以最后按"与球心外法线同侧"统一符号；
+//    掠射到轮廓线附近两条切向量几乎共线（叉乘长度 → 0），此时退回球面法线。
+//
+// @param directionBody     像素中心的单位方向（天体坐标系，从球心指向表面）
+// @param radiusM           球半径（米），只用于把方向导数放大成米
+// @param heightAboveRadiusM 该点的高度（相对球面，米），`psClampHeight` 之后的值
+// @return 单位外法线（天体坐标系）
+vec3 psDerivativeNormal(vec3 directionBody, float radiusM, float heightAboveRadiusM)
+{
+    vec3 directionStepX = dFdx(directionBody);
+    vec3 directionStepY = dFdy(directionBody);
+    float heightStepX = dFdx(heightAboveRadiusM);
+    float heightStepY = dFdy(heightAboveRadiusM);
+
+    float shellRadiusM = radiusM + heightAboveRadiusM;
+    vec3 tangentX = shellRadiusM * directionStepX + directionBody * heightStepX;
+    vec3 tangentY = shellRadiusM * directionStepY + directionBody * heightStepY;
+
+    vec3 areaNormal = cross(tangentX, tangentY);
+    float areaLength = length(areaNormal);
+    if (areaLength < 1e-9) return directionBody;
+    vec3 unitNormal = areaNormal / areaLength;
+    return (dot(unitNormal, directionBody) < 0.0) ? -unitNormal : unitNormal;
 }
 
 // ─── 配色：色板分段（CPU `SurfaceColorizer.biomeColorInto`）───────────────
@@ -3636,6 +3681,16 @@ void planetSurface(
             dot(toSurfaceStage, toBodyX), dot(toSurfaceStage, toBodyY), dot(toSurfaceStage, toBodyZ)));
         // P3：真实高程档必须用 **DEM 法线**，否则这一档画的是程序化地形的坡向，
         // 与 `debug 0` 的明暗来源不是同一套，无法用来给 DEM 法线取证（2026-11-20）。
+        //
+        // 2026-12-10：程序化分支改用 `psDerivativeNormal`（与 `debug 0` 同一个函数）。
+        // 这一档以前调 `psNormalAt`，等于在 debug 分支里再内联一份「高度 + 地貌」，
+        // 是冷编译 34.9 s 里最贵的一次（KB C101）。`debugMode` 是材质参数（逐材质常量），
+        // 所以这个分支在每个 quad 内是一致的，导数在这里有定义。
+        float probeHeight = psClampHeight(
+            psHeightM(hitDirection, footprintM, metersPerUnit, seaLevelM, amplitudeM, seed, ridgeSeed)
+                + psLfMeters(hitDirection, footprintM, radius, amplitudeM, seed,
+                    landformCraterLarge, landformCraterSmall, landformCanyon, landformVolcano, landformDune),
+            amplitudeM);
         vec3 n = (demRealElevation > 0.5)
             ? psDemNormalAt(
                 hitDirection,
@@ -3647,20 +3702,7 @@ void planetSurface(
                 probeDemSouth,
                 probeDemEast,
                 probeDemWest)
-            : psNormalAt(
-                hitDirection,
-                radius,
-                footprintM,
-                metersPerUnit,
-                seaLevelM,
-                amplitudeM,
-                seed,
-                ridgeSeed,
-                landformCraterLarge,
-                landformCraterSmall,
-                landformCanyon,
-                landformVolcano,
-                landformDune);
+            : psDerivativeNormal(hitDirection, radius, probeHeight);
         colorOut = n * 0.5 + vec3(0.5);
         return;
     }
@@ -3942,25 +3984,13 @@ void planetSurface(
     }
     else
     {
-        normal = psNormalAt(
-            hitDirection,
-            radius,
-            footprintM,
-            metersPerUnit,
-            seaLevelM,
-            amplitudeM,
-            seed,
-            ridgeSeed,
-            landformCraterLarge,
-            landformCraterSmall,
-            landformCanyon,
-            landformVolcano,
-            landformDune);
+        // 高度先算：下面的导数法线要用它（`psDerivativeNormal` 见文件上部的注释）。
         height = psClampHeight(
             psHeightM(hitDirection, footprintM, metersPerUnit, seaLevelM, amplitudeM, seed, ridgeSeed)
                 + psLfMeters(hitDirection, footprintM, radius, amplitudeM, seed,
                     landformCraterLarge, landformCraterSmall, landformCanyon, landformVolcano, landformDune),
             amplitudeM);
+        normal = psDerivativeNormal(hitDirection, radius, height);
     }
     float heightRatio = height / max(amplitudeM, 1e-6);
 

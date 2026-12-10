@@ -37,8 +37,13 @@ import kotlin.math.sin
  * | --- | --- | --- | --- | --- |
  * | 0 ↔ 低速（引擎启停） | `CA` | 2.0 s | 慢起 0.5 s / 慢收 0.8 s | 大型机器启动：幅度大、频率低、缓慢 |
  * | 其它升 / 降档 | `BD` | 1.0 s | 快起 0.06 s / 快收 0.45 s | 高速切换：剧烈短促、频率高幅度小 |
- * | 抵达行星系刹车（2026-11-16） | `CB` | 4.0 s | 慢起 0.25 s / 慢收 1.2 s | 白光之后"大船刹车 + 向前滑行" |
- * | 天体降落（**仅记录，未接线**） | `CC` | 3.0 s | 慢起 / 慢收 | 需求 3，接线时机在"可降落"功能之后 |
+ * | 0 ↔ 低速（引擎启停） | `CA` | 2.0 s | 慢起 0.5 s / 慢收 0.8 s | 大型机器启动：幅度大、频率低、缓慢；与 `shipStart` 音效同窗口（用户 2026-12-10） |
+ * | 其它升 / 降档 | `BD` | 1.0 s | 快起 0.06 s / 快收 0.45 s | 高速切换：剧烈短促、频率高幅度小 |
+ * | 起飞前半段（保持型） | `AA` | 整段循环（保持到松开） | 慢起 0.4 s / 松开后 0.6 s 收 | 与 `takeoffLoop` 音效同窗口（用户 2026-12-10） |
+ * | 起飞完成 | `CB` | 1.70 s | 快起 0.2 s / 收 0.6 s | 第二段音频起点到最大幅度实测 1.70 s（ffmpeg 包络，100 ms 窗） |
+ * | 天体降落 | `AA` | 6.02 s | 慢起 0.35 s / 慢收 1.2 s | 与 `landing` 音效（素材 6.024 s）同窗口（用户 2026-12-10） |
+ * | 抵达贴脸表演结束 | `BC` | 3.0 s | 慢起 0.25 s / 慢收 0.9 s | 抵达音效 8.0 s − 贴脸扑面 5.0 s（用户 2026-12-10） |
+ * | 抵达行星系刹车（**未接线**） | `CB` | 4.0 s | 慢起 0.25 s / 慢收 1.2 s | 白光之后"大船刹车 + 向前滑行"（2026-11-16 旧口径，保留配方） |
  *
  * ## 波形为什么不是单频正弦
  *
@@ -119,6 +124,43 @@ object ShakeModel {
         val code: String get() = "${amplitudeStep.name}${frequencyStep.name}"
     }
 
+    /**
+     * **可保持抖动**：起振后一直以满幅振荡，直到调用方 [CockpitShake.release] 再按收振段衰减。
+     *
+     * 与 [Profile] 的区别只有"结束时刻由谁决定"：
+     *
+     * - [Profile] 自带 [Profile.durationSeconds]，到点自动停（换挡 / 降落 / 抵达这类**有固定时长**的动作）；
+     * - [Sustain] 没有总时长，由外部事件结束（起飞循环音效的 `Stop` 那一帧）。
+     *
+     * 为什么需要它：需求要求"震动窗口 = 音频窗口"，而循环音效的窗口是**相位边沿**给出的
+     * （实测约 20 s，随帧长略有浮动）。写死一个 20 s 的 [Profile] 会在帧长抖动时
+     * 比音频早停或晚停，那正是这一轮要修掉的形态。
+     *
+     * @param amplitudeStep 幅度档（决定天球偏摆的最大角度）
+     * @param frequencyStep 频率档（决定主振荡频率）
+     * @param attackSeconds 起振时间（秒）：从 0 平滑升到满幅
+     * @param releaseSeconds 收振时间（秒）：[CockpitShake.release] 之后平滑降到 0 的时长
+     */
+    data class Sustain(
+        val amplitudeStep: Step,
+        val frequencyStep: Step,
+        val attackSeconds: Float,
+        val releaseSeconds: Float,
+    ) {
+        init {
+            require(attackSeconds >= 0f && releaseSeconds >= 0f) { "起振 / 收振不能为负" }
+        }
+
+        /** 峰值幅度（度）。 */
+        val peakAmplitudeDegrees: Float get() = AMPLITUDE_DEGREES[amplitudeStep.ordinal]
+
+        /** 主频率（Hz）。 */
+        val frequencyHz: Float get() = FREQUENCY_HZ[frequencyStep.ordinal]
+
+        /** 日志用短名，例如 `AA`。 */
+        val code: String get() = "${amplitudeStep.name}${frequencyStep.name}"
+    }
+
     /** 已确定的三个配方（见类注释的表）。 */
     object Presets {
 
@@ -153,18 +195,78 @@ object ShakeModel {
             )
 
         /**
-         * 天体降落（**需求已记录，功能未接线**）。
+         * 天体降落：**与 `landing` 音效同窗口**（用户 2026-12-10 第 2 条）。
          *
-         * 需求原文是"C 档幅频"，按本文的分级解释为**幅度 C + 频率 C**。
-         * 等"降落到天体表面"做出来时，在触地 / 起落架接触那一刻 `trigger(LANDING)` 即可。
+         * 幅频取 `AA` = 幅度 A（0.12°）+ 频率 A（1.5 Hz）：落地是一记很轻的贴地颤动，
+         * 不是撞击。时长必须等于素材时长 **6.024 s**（`sfx_landing.ogg`，ffmpeg 实测），
+         * 这样音频收尾与抖动收尾同时结束（`SoundDirector` 在停靠到位那一帧起播）。
+         *
+         * 2026-12-10 之前这里记的是 `CC` 3.0 s（"需求已记录，功能未接线"），
+         * 用户当轮改为 AA + 音频时长；`ShakeModelTest` 钉住幅频与时长。
          */
         val LANDING =
             Profile(
-                amplitudeStep = Step.C,
-                frequencyStep = Step.C,
-                durationSeconds = 3.0f,
+                amplitudeStep = Step.A,
+                frequencyStep = Step.A,
+                durationSeconds = 6.024f,
                 attackSeconds = 0.35f,
                 releaseSeconds = 1.2f,
+            )
+
+        /**
+         * 起飞前半段：**保持型**，与 `takeoffLoop` 循环音效同窗口（用户 2026-12-10 第 3 条）。
+         *
+         * 幅频取 `AA` = 0.12° / 1.5 Hz：起飞流程实测约 20 s，大幅抖动会成为持续晕眩；
+         * 这一段要的是"引擎在转"的轻微共震。
+         *
+         * 为什么是 [Sustain] 而不是 [Profile]：循环音效的结束时刻由地表流程给出
+         * （`TAKEOFF → 其它相位`），不是固定秒数。保持型由组合根在相位离开时 [CockpitShake.release]，
+         * 抖动的起止与音频的起止就是同一条边沿。
+         */
+        val TAKEOFF_LOOP =
+            Sustain(
+                amplitudeStep = Step.A,
+                frequencyStep = Step.A,
+                attackSeconds = 0.4f,
+                releaseSeconds = 0.6f,
+            )
+
+        /**
+         * 起飞完成：与第二段音频（`takeoffEnd`）的"起点 → 最大幅度"同窗口（用户 2026-12-10 第 3 条）。
+         *
+         * 幅频取 `CB` = 幅度 C（0.75°）+ 频率 B（2.3 Hz）：起飞离地那一下是"整条船顶出去"，
+         * 要沉、要能看出推力。
+         *
+         * **1.70 s 的来历**：`sfx_takeoff_end.ogg` 总长 4.493 s，100 ms 窗 RMS 包络的最大值
+         * 落在第 1.70 s（ffmpeg + numpy 实测，2026-12-10）。需求原文是"第二段音频开始到其
+         * 音频最大幅度的时间"，所以抖动只覆盖这 1.70 s，音频继续响完。
+         */
+        val TAKEOFF_END =
+            Profile(
+                amplitudeStep = Step.C,
+                frequencyStep = Step.B,
+                durationSeconds = 1.70f,
+                attackSeconds = 0.2f,
+                releaseSeconds = 0.6f,
+            )
+
+        /**
+         * 抵达贴脸表演结束：`BC`，持续到抵达音效结束（用户 2026-12-10 第 4 条）。
+         *
+         * 幅频取 `BC` = 幅度 B（0.30°）+ 频率 C（3.6 Hz）：比"退出跃迁"的 `AC` 更实，
+         * 但不抢"贴脸"那几秒的画面。
+         *
+         * **3.0 s 的来历**：抵达音效 `warpArrival` 长 8.0 s，从抵达那一帧起播；行星系贴脸
+         * 扑面（`ArrivalApproach.APPROACH_SECONDS`）是 5.0 s。表演结束时音频只剩 3.0 s，
+         * 抖动正好与音频同时收尾（用户 2026-12-10 选定"持续到音频结束"）。
+         */
+        val ARRIVAL_TOUCHDOWN =
+            Profile(
+                amplitudeStep = Step.B,
+                frequencyStep = Step.C,
+                durationSeconds = 3.0f,
+                attackSeconds = 0.25f,
+                releaseSeconds = 0.9f,
             )
 
         /**
@@ -256,9 +358,45 @@ object ShakeModel {
         if (elapsedSeconds >= profile.durationSeconds) return Offset.NONE
         val envelope = envelopeAt(profile, elapsedSeconds)
         if (envelope <= 0f) return Offset.NONE
+        return waveAt(profile.peakAmplitudeDegrees, profile.frequencyHz, elapsedSeconds, envelope)
+    }
 
-        val amplitude = profile.peakAmplitudeDegrees * envelope
-        val phase = 2.0 * PI * profile.frequencyHz * elapsedSeconds
+    /**
+     * 求 [sustain] 在 [elapsedSeconds] 时刻的偏移（纯函数）。
+     *
+     * @param elapsedSeconds 从保持开始起经过的秒数
+     * @param releasedAtSeconds 松开那一刻的 [elapsedSeconds]；`null` = 仍在保持（满幅振荡）
+     */
+    fun offsetAt(
+        sustain: Sustain,
+        elapsedSeconds: Float,
+        releasedAtSeconds: Float? = null,
+    ): Offset {
+        if (!(elapsedSeconds > 0f) || !elapsedSeconds.isFinite()) return Offset.NONE
+        val envelope = envelopeAt(sustain, elapsedSeconds, releasedAtSeconds)
+        if (envelope <= 0f) return Offset.NONE
+        return waveAt(sustain.peakAmplitudeDegrees, sustain.frequencyHz, elapsedSeconds, envelope)
+    }
+
+    /**
+     * 三轴波形（共同实现）：给定峰值、频率、时刻与包络，返回这一帧的天球偏摆。
+     *
+     * 单频正弦像"有人在匀速摇镜头"，所以每轴叠两个频率（基频 + 1.7 倍附近）并给固定相位；
+     * 峰值仍归一在 1.0 以内。固定相位 = 确定性，单测可逐帧断言。
+     *
+     * @param peakAmplitudeDegrees 满幅摆角（度）
+     * @param frequencyHz 主频率（Hz）
+     * @param elapsedSeconds 从触发 / 保持开始起经过的秒数
+     * @param envelope 包络（0..1）
+     */
+    private fun waveAt(
+        peakAmplitudeDegrees: Float,
+        frequencyHz: Float,
+        elapsedSeconds: Float,
+        envelope: Float,
+    ): Offset {
+        val amplitude = peakAmplitudeDegrees * envelope
+        val phase = 2.0 * PI * frequencyHz * elapsedSeconds
         val yaw = amplitude * (0.62f * sin(phase) + 0.38f * sin(phase * 1.73 + 1.10)).toFloat()
         val pitch = amplitude * (0.55f * sin(phase * 1.19 + 2.31) + 0.45f * sin(phase * 2.31 + 0.42)).toFloat()
         // 滚转给 0.6 的权重：同样的角度下滚转最晕，压低一点观感更稳
@@ -285,6 +423,33 @@ object ShakeModel {
         return rise * fall
     }
 
+    /**
+     * 保持型抖动在某一时刻的包络（0..1）。
+     *
+     * - 未松开：只有起振段，之后恒为 1；
+     * - 已松开：从松开那一刻起按 [Sustain.releaseSeconds] smoothstep 降到 0（松开瞬间连续，无跳变）。
+     *
+     * @param elapsedSeconds 从保持开始起经过的秒数
+     * @param releasedAtSeconds 松开那一刻的 [elapsedSeconds]；`null` = 仍在保持
+     */
+    fun envelopeAt(
+        sustain: Sustain,
+        elapsedSeconds: Float,
+        releasedAtSeconds: Float?,
+    ): Float {
+        if (elapsedSeconds <= 0f || !elapsedSeconds.isFinite()) return 0f
+        val rise =
+            if (sustain.attackSeconds <= 0f) 1f
+            else smoothStep((elapsedSeconds / sustain.attackSeconds).coerceIn(0f, 1f))
+        if (releasedAtSeconds == null || elapsedSeconds <= releasedAtSeconds) return rise
+        val sinceRelease = elapsedSeconds - releasedAtSeconds
+        if (sinceRelease >= sustain.releaseSeconds) return 0f
+        val fall =
+            if (sustain.releaseSeconds <= 0f) 0f
+            else 1f - smoothStep((sinceRelease / sustain.releaseSeconds).coerceIn(0f, 1f))
+        return rise * fall
+    }
+
     /** 三次平滑：`x²(3−2x)`，`0→0`、`1→1`，两端导数为 0。 */
     private fun smoothStep(x: Float): Float = x * x * (3f - 2f * x)
 }
@@ -304,8 +469,14 @@ object ShakeModel {
  */
 class CockpitShake {
 
-    /** 正在播放的配置；`null` = 没有抖动。 */
+    /** 正在播放的定长配置；`null` = 没有定长抖动。 */
     private var activeProfile: ShakeModel.Profile? = null
+
+    /** 正在保持的配置；`null` = 没有保持型抖动（与 [activeProfile] 互斥）。 */
+    private var activeSustain: ShakeModel.Sustain? = null
+
+    /** 保持型抖动的松开时刻（= 当时的 [elapsedSeconds]）；`null` = 仍在保持。 */
+    private var sustainReleasedAtSeconds: Float? = null
 
     /** 当前配置已经播放了多久（秒）。 */
     private var elapsedSeconds: Float = 0f
@@ -315,20 +486,53 @@ class CockpitShake {
         private set
 
     /** 当前是否正在抖。 */
-    val isActive: Boolean get() = activeProfile != null
+    val isActive: Boolean get() = activeProfile != null || activeSustain != null
 
-    /** 当前配置（日志用）；没有抖动时是 `null`。 */
+    /** 是否正在**保持型**抖动且还没松开（收振段未开始）。 */
+    val isSustaining: Boolean get() = activeSustain != null && sustainReleasedAtSeconds == null
+
+    /** 当前定长配置（日志用）；没有定长抖动时是 `null`。 */
     fun activeProfile(): ShakeModel.Profile? = activeProfile
 
+    /** 当前保持配置（日志用）；没有保持型抖动时是 `null`。 */
+    fun activeSustain(): ShakeModel.Sustain? = activeSustain
+
     /**
-     * 开始一段抖动（覆盖正在播放的那一段）。
+     * 开始一段定长抖动（覆盖正在播放的那一段，含保持型）。
      *
      * @param profile 抖动配置；通常取自 [ShakeModel.Presets]
      */
     fun trigger(profile: ShakeModel.Profile) {
         activeProfile = profile
+        activeSustain = null
+        sustainReleasedAtSeconds = null
         elapsedSeconds = 0f
         offset = ShakeModel.Offset.NONE
+    }
+
+    /**
+     * 开始一段**保持型**抖动（覆盖正在播放的那一段），一直振荡到 [releaseSustain]。
+     *
+     * 用于"窗口长度由外部事件决定"的动作（起飞前半段 = `takeoffLoop` 循环音效窗口）。
+     *
+     * @param sustain 保持配置；通常取自 [ShakeModel.Presets]
+     */
+    fun sustain(sustain: ShakeModel.Sustain) {
+        activeProfile = null
+        activeSustain = sustain
+        sustainReleasedAtSeconds = null
+        elapsedSeconds = 0f
+        offset = ShakeModel.Offset.NONE
+    }
+
+    /**
+     * 松开保持型抖动：从当前时刻起按配置的收振段衰减到 0。
+     *
+     * 没有保持型抖动时无效（幂等）；重复调用只认第一次（收振不再被延后）。
+     */
+    fun releaseSustain() {
+        if (activeSustain == null) return
+        if (sustainReleasedAtSeconds == null) sustainReleasedAtSeconds = elapsedSeconds
     }
 
     /**
@@ -338,10 +542,25 @@ class CockpitShake {
      * @return 本帧的偏移（与 [offset] 相同）
      */
     fun advance(deltaSeconds: Float): ShakeModel.Offset {
-        val profile = activeProfile ?: return ShakeModel.Offset.NONE
         if (deltaSeconds > 0f && deltaSeconds.isFinite()) {
             elapsedSeconds += deltaSeconds.coerceAtMost(FlightDynamics.MAX_STEP_SECONDS)
         }
+        val sustain = activeSustain
+        if (sustain != null) {
+            val releasedAt = sustainReleasedAtSeconds
+            val endsAt = releasedAt?.let { it + sustain.releaseSeconds }
+            if (endsAt != null && elapsedSeconds >= endsAt) {
+                activeSustain = null
+                sustainReleasedAtSeconds = null
+                elapsedSeconds = 0f
+                offset = ShakeModel.Offset.NONE
+                return offset
+            }
+            val next = ShakeModel.offsetAt(sustain, elapsedSeconds, releasedAt)
+            offset = next
+            return next
+        }
+        val profile = activeProfile ?: return ShakeModel.Offset.NONE
         val next = ShakeModel.offsetAt(profile, elapsedSeconds)
         if (elapsedSeconds >= profile.durationSeconds) {
             activeProfile = null
@@ -355,10 +574,13 @@ class CockpitShake {
     /** 立即停止（场景重建 / 暂停时用）。 */
     fun reset() {
         activeProfile = null
+        activeSustain = null
+        sustainReleasedAtSeconds = null
         elapsedSeconds = 0f
         offset = ShakeModel.Offset.NONE
     }
 }
+
 
 /**
  * 「0 速度 ↔ 低速」的判定：引擎启停抖动的触发条件。

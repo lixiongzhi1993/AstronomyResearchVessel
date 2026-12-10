@@ -2,6 +2,7 @@ package com.spacetraveler.debug.command
 
 import com.spacetraveler.autopilot.RoutePlan
 import com.spacetraveler.avatar.gesture.HandGesture
+import com.spacetraveler.cockpit.CockpitStickMode
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.hud.HoverRaySource
@@ -432,6 +433,18 @@ sealed interface DebugCommand {
     data class CockpitGear(val deployed: Boolean?) : DebugCommand
 
     /**
+     * 调试切换飞行摇杆的操作模式（跳过按钮点击）。
+     *
+     * 为什么需要它：模式按钮是**倾斜实体按钮面**，只能靠平台眼追 / 捏合去按
+     * （`takeControlTap`），模拟器上那条射线是静态占位（KB C37），按不到 ——
+     * 于是"滚转 / 横移模式下实体杆怎么偏"这条判据在模拟器里一行都验不到。
+     * 本指令只写**模式**这一份状态，轴映射与模型偏折全部走产品代码。
+     *
+     * @param mode 目标模式：转向 / 滚转 / 横移
+     */
+    data class CockpitMode(val mode: CockpitStickMode) : DebugCommand
+
+    /**
      * 调试抓起一个抓握部位（跳过计时，走同一个 `GrabHold`）。
      *
      * @param id 部位 id：`throttle.lever` / `joystick.lever` / `throttle` / `joystick` / `console`
@@ -739,6 +752,20 @@ sealed interface DebugCommand {
      * @param visible `true` = 展开并显示
      */
     data class SetHudVisible(val visible: Boolean) : DebugCommand
+
+    /**
+     * 开关「追踪空间（Stage）→ 场景内容空间」的换算（`spaceframe on|off|status`）。
+     *
+     * 存在的理由（BUG-0328 §11）：平台把追踪数据报在 Stage 里，而实体几何在
+     * `SpatialView` 内容空间里，两者差一个房间向量 T。修复把换算放在手部采样入口，
+     * 但"差多少厘米"只有同帧读数能回答；这条指令给一条不重装就能做的 A/B：
+     * 开着能直接抓到模型、关掉要越过模型才抓到 ⇒ 换算就是根因。
+     *
+     * 只影响"追踪值进判定前是否换算"，不改任何几何、不改产品路径。
+     *
+     * @param enabled `true` = 开、`false` = 关、`null` = 只读状态
+     */
+    data class SetSpaceFrame(val enabled: Boolean?) : DebugCommand
 
     /**
      * 展开 / 收起（只剩中间那个 3° 图标）。
@@ -1637,6 +1664,21 @@ sealed interface DebugCommand {
          */
         val halo: Boolean? = null,
     ) : DebugCommand
+
+    /**
+     * 行星表面着色器的**真机编译阶梯**（`surface ladder`）。
+     *
+     * 顺序加载 `CompileLadderScene` 里三份 Prewarm 材质（32 位薄 / 32 位满 / `umulExtended`），
+     * 每档只记 `ShaderGraphMaterial.loadFromAssetBundle` 的耗时与原生堆占用，
+     * 用来把 BUG-0343 的三个孤立读数（78 ms / 40.6 s / `bad_alloc`）连成一条曲线。
+     *
+     * 为什么必须是运行期指令：三份材质在**同一个进程**里依次加载，才能排除
+     * "两次启动之间驱动缓存状态不同"这个变量；重装一次要一分钟。
+     *
+     * 实现在 `debug/probe/surface/ShaderCompileLadder.kt`；
+     * 阶梯资源由 `tools/asset/make-shader-ladder.py` 生成，**不进产品路径**。
+     */
+    data object RunShaderCompileLadder : DebugCommand
 
     /**
      * 星系**底盘着色器**的运行期体检（`galaxy disk blend <add|opaque|alpha>` / `galaxy disk debug <0-3>`）。
@@ -3230,6 +3272,7 @@ fun DebugCommand.describe(): String =
             String.format(Locale.US, "cockpit stick %.1f° %.1f° %.1f°", pitchDegrees, yawDegrees, rollDegrees)
         is DebugCommand.CockpitGear ->
             "cockpit gear " + (deployed?.let { if (it) "on" else "off" } ?: "auto")
+        is DebugCommand.CockpitMode -> "cockpit mode " + mode.name.lowercase(Locale.US)
         is DebugCommand.CockpitOccluder ->
             "cockpit occluder " + if (enabled) "on" else "off"
         DebugCommand.CockpitScreenStatus -> "cockpit screen"
@@ -3285,6 +3328,12 @@ fun DebugCommand.describe(): String =
             String.format(Locale.US, "tablet axis ${axis.name}=%.2f", value)
         DebugCommand.TabletStatus -> "tablet status"
         is DebugCommand.SetHudVisible -> "hud ${if (visible) "show" else "hide"}"
+        is DebugCommand.SetSpaceFrame ->
+            when (enabled) {
+                null -> "spaceframe status"
+                true -> "spaceframe on"
+                false -> "spaceframe off"
+            }
         is DebugCommand.SetHudExpanded -> "hud ${if (expanded) "expand" else "collapse"}"
         is DebugCommand.SetHudOrientationAuto -> "hud orient ${if (auto) "auto" else "manual"}"
         is DebugCommand.SetHudAzimuth ->
@@ -3439,6 +3488,7 @@ fun DebugCommand.describe(): String =
             blend?.let { append(" blend ").append(it) }
             debugMode?.let { append(" debug ").append(it) }
         }
+        DebugCommand.RunShaderCompileLadder -> "surface ladder"
         is DebugCommand.ShowGalaxyDistanceChart ->
             if (distancesM.isEmpty()) {
                 "galaxy chart ${when (visible) { true -> "on"; false -> "off"; null -> "status" }}"

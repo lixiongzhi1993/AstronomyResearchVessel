@@ -1,8 +1,9 @@
-package com.spacetraveler.window.render
+﻿package com.spacetraveler.window.render
 
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
+import com.spacetraveler.window.model.PortholeState
 import kotlin.math.abs
 
 /**
@@ -108,7 +109,7 @@ fun attachFloatingToFrontWall(
             if (stored != null && abs(stored.halfWidthM - frontSurface.hostPlane.halfWidthM) > slackM) {
                 return@mapIndexed record
             }
-            if (!footprintFits(record, frontSurface.hostPlane, FOOTPRINT_OVERFLOW_SLACK_M)) {
+            if (!footprintFits(record, frontSurface.hostPlane, FOOTPRINT_SIDE_SLACK_M, FOOTPRINT_OVERFLOW_SLACK_M)) {
                 return@mapIndexed record
             }
             changed = true
@@ -137,6 +138,84 @@ data class WallReattachResult(
     val records: List<PortholeRecord>,
     val reattached: List<WallReattach>,
     val ambiguousIds: List<Long>,
+)
+
+/**
+ * 一扇"自动铺的整墙窗"放不进本次墙面时，恢复阶段要丢弃并按当前墙重铺（纯函数）。
+ *
+ * ## 为什么需要它（2026-12-10 真机，BUG-0279 根因 D）
+ *
+ * 真机房间只扫到一面 **1.14 × 2.23 m** 的墙，而存档里的自动整墙窗是更早那间房留下的
+ * **1.72 × 1.65 m** 轮廓。`attachFloatingToFrontWall` 的判据是"原地吸附"，只要轮廓
+ * 超出一厘米就不吸 ⇒ 窗保持悬浮 ⇒ 渲染退回默认面 ⇒ 1.72 m 的窗画在 1.14 m 的墙上、
+ * 左右各伸出 29 cm 悬在空中（用户原话「舷窗未贴合墙壁」）。
+ *
+ * 自动铺的窗**不代表玩家作品**：它的意义就是"这面墙的观察口"，房间变小了就应该跟着重铺。
+ * 玩家自己画 / 融合的窗形状不可被程序改写（ADR-0006 D10），所以只处理 `autoInstalled`。
+ *
+ * ## v1 存档的兜底
+ *
+ * v1 存档没有 `autoInstalled` 标记（全部读成 `false`）。但"一扇窗放不进**任何**一面墙"
+ * 这件事只有一种来源：它原本属于另一间更大房间的同一面墙（玩家画的窗在融合那一刻必然
+ * 落在墙上）。所以 v1 且**整份存档只有这一扇窗**时，也按自动窗处理 —— 同时要求
+ * `legacyUnmarked = true`（调用方从 `PortholeSnapshot.version` 得来），v2 存档不走这条。
+ *
+ * ## 判据
+ *
+ * 同时成立才算：
+ * 1. `state == REAL`（虚拟窗还在编辑，不归本函数管）；
+ * 2. `host == null`（还挂在墙上的窗不需要重铺）；
+ * 3. `autoInstalled`，或"v1 存档 + 整份只有这一扇"；
+ * 4. 轮廓（含 [FOOTPRINT_OVERFLOW_SLACK_M] 容差）**放不进本次扫描的任何一面承载面**。
+ *
+ * @param records 恢复出来的记录（已过 `reconcileHosts`）
+ * @param surfaces 本次扫描的全部承载面
+ * @param legacyUnmarked 存档是 v1（没有自动窗标记）
+ * @return 需要丢弃重铺的窗；空表表示不需要重铺
+ */
+fun staleAutoWindows(
+    records: List<PortholeRecord>,
+    surfaces: List<HostSurface>,
+    legacyUnmarked: Boolean,
+): List<StaleAutoWindow> {
+    // 只有**墙**能承载舷窗。地板 / 天花板也算进"放得下"是错的：一块 2.3×2.3 m 的天花板
+    // 能容下任何小窗 ⇒ 自动窗永远不会被判定重铺，而 `attachFloatingToFrontWall` 只看前墙
+    // ⇒ 窗永久悬浮、渲染退回玻璃（2026-12-10 真机：地板上那 0.79×1.41 m 的碎面与
+    // 2.31×2.33 m 的天花板把两扇自动窗都"救"了下来，结果一扇都没挂上墙）。
+    val walls = surfaces.filter { it.kind.isWall }
+    if (records.isEmpty() || walls.isEmpty()) return emptyList()
+    val legacySingle = legacyUnmarked && records.size == 1
+    return records
+        .filter { record ->
+            record.state == PortholeState.REAL &&
+                record.host == null &&
+                (record.autoInstalled || legacySingle) &&
+                walls.none { surface ->
+                    footprintFits(record, surface.hostPlane, FOOTPRINT_SIDE_SLACK_M, FOOTPRINT_OVERFLOW_SLACK_M)
+                }
+        }
+        .map { record ->
+            val xs = record.outline.map { it.x }
+            val ys = record.outline.map { it.y }
+            StaleAutoWindow(
+                id = record.id,
+                widthM = if (xs.isEmpty()) 0f else xs.max() - xs.min(),
+                heightM = if (ys.isEmpty()) 0f else ys.max() - ys.min(),
+            )
+        }
+}
+
+/**
+ * 一扇"放不进当前房间"的自动整墙窗，只用于日志与状态（不参与几何）。
+ *
+ * @param id 舷窗 id
+ * @param widthM 存档轮廓的宽度（米，仅日志用）
+ * @param heightM 存档轮廓的高度（米，仅日志用）
+ */
+data class StaleAutoWindow(
+    val id: Long,
+    val widthM: Float,
+    val heightM: Float,
 )
 
 /**
@@ -182,6 +261,9 @@ fun attachFloatingToStoredWall(
         "恢复记录必须一一对应：before=${beforeReconcile.size} reconciled=${reconciled.size}"
     }
     if (surfaces.isEmpty()) return WallReattachResult(reconciled, emptyList(), emptyList())
+    // 舷窗只挂在墙上；地板 / 天花板尺寸对得上也不算（它们不是"窗外"）
+    val walls = surfaces.filter { it.isWall }
+    if (walls.isEmpty()) return WallReattachResult(reconciled, emptyList(), emptyList())
     var changed = false
     val result = ArrayList<PortholeRecord>(reconciled.size)
     val reattached = ArrayList<WallReattach>()
@@ -194,9 +276,9 @@ fun attachFloatingToStoredWall(
             return@forEachIndexed
         }
         val fitting =
-            surfaces.filter { surface ->
+            walls.filter { surface ->
                 sizeMatches(stored, surface.hostPlane, sizeSlackM) &&
-                    footprintFits(record, surface.hostPlane, FOOTPRINT_OVERFLOW_SLACK_M)
+                    footprintFits(record, surface.hostPlane, FOOTPRINT_SIDE_SLACK_M, FOOTPRINT_OVERFLOW_SLACK_M)
             }
         when {
             fitting.size == 1 -> {
@@ -230,14 +312,24 @@ private fun sizeMatches(stored: HostPlane, current: HostPlane, slackM: Float): B
         abs(stored.halfHeightM - current.halfHeightM) <= slackM
 
 /**
- * 窗的轮廓（没有轮廓时用重心）是否整块落在墙面矩形内（含 [slackM] 容差）。
+ * 窗的轮廓（没有轮廓时用重心）是否整块落在墙面矩形内。
  *
  * 与 `reconcileHosts` 的重心判据**不重复**：那条只判重心（D10 的"脱离墙面"），
  * 这里判整块轮廓 —— 恢复时宁可少吸一扇（保持玻璃），也不把出墙的窗硬按进墙里。
+ *
+ * @param horizontalSlackM 横向允许超出量（米），见 [FOOTPRINT_SIDE_SLACK_M]：只有 5 cm，
+ *   因为宽度是稳定特征，"窗比墙宽"必须判成放不下。
+ * @param verticalSlackM 纵向允许超出量（米），见 [FOOTPRINT_OVERFLOW_SLACK_M]：20 cm，
+ *   用来吸收前墙层高实测会漂的 19 cm。
  */
-private fun footprintFits(record: PortholeRecord, host: HostPlane, slackM: Float): Boolean {
-    val limitX = host.halfWidthM + slackM
-    val limitY = host.halfHeightM + slackM
+private fun footprintFits(
+    record: PortholeRecord,
+    host: HostPlane,
+    horizontalSlackM: Float,
+    verticalSlackM: Float,
+): Boolean {
+    val limitX = host.halfWidthM + horizontalSlackM
+    val limitY = host.halfHeightM + verticalSlackM
     // 没有轮廓的窗（建窗中途 / 存档残缺）只用重心判：重心在墙上就算画在墙上
     val points = record.outline.ifEmpty { listOf(record.anchor) } + record.anchor
     return points.none { abs(it.x) > limitX || abs(it.y) > limitY }
@@ -267,4 +359,24 @@ const val DEFAULT_WALL_SLACK_M: Float = 0.05f
  * 不会让玩家的窗换位置。
  */
 const val FOOTPRINT_OVERFLOW_SLACK_M: Float = 0.20f
+
+/**
+ * 轮廓**水平方向**超出墙面矩形的允许量（米）。
+ *
+ * ## 为什么横向要比纵向严得多（2026-12-10 真机第 7 次复现）
+ *
+ * 纵向那 20 cm 是给"同一面墙层高漂 19 cm"用的。横向没有这种漂移：墙的**宽度**
+ * 是这面墙最稳定的特征（也是区分前墙与侧墙的依据）。把 20 cm 也用在横向，
+ * 会让"1.38 m 的窗 vs 1.14 m 的墙"判成**放得下**：
+ *
+ * - `attachFloatingToFrontWall` 用**存档里那面墙**的宽度判来源，宽度对不上就不吸
+ *   （存档写的是上一间房那面更宽的墙）⇒ 窗留在悬浮；
+ * - `staleAutoWindows` 只看轮廓能不能塞进墙面矩形，横向 20 cm 余量把它判成"塞得进"
+ *   ⇒ 自动窗也不重铺。
+ *
+ * 两条判据之间留下的这条缝，就是用户看到的"舷窗未贴墙、看不到外部画面"。
+ * 横向收紧到 5 cm（与墙面尺寸容差同量级）之后，宽于墙的窗一律按"放不下"处理：
+ * 自动窗重铺到当前墙，玩家窗保持悬浮。
+ */
+const val FOOTPRINT_SIDE_SLACK_M: Float = 0.05f
 

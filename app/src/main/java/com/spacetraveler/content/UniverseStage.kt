@@ -46,6 +46,7 @@ import com.spacetraveler.debug.DEBUG_TABLET_ATTACHMENT_PROBE
 import com.spacetraveler.debug.DEBUG_TERRAIN_BUDGET_PROBE
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.perf.FrameBudgetMeter
+import com.spacetraveler.debug.perf.PerfLiveReporter
 import com.spacetraveler.debug.perf.SectionMeter
 import com.spacetraveler.frame.FrameScheduler
 import com.spacetraveler.debug.probe.cockpit.COCKPIT_OCCLUSION_PROBE_ATTACHED
@@ -83,6 +84,7 @@ import com.spacetraveler.settings.SkyQualitySettings
 import com.spacetraveler.starmap.adapter.STAR_MAP_PANEL_KEY
 import com.spacetraveler.surface.adapter.EarthAlbedoTexture
 import com.spacetraveler.surface.adapter.EarthDemTexture
+import com.spacetraveler.surface.adapter.PlanetSurfaceShaderSurface
 import com.spacetraveler.tablet.PortholeEditorHost
 import com.spacetraveler.tablet.SETTINGS_TABLET_KEY
 import com.spacetraveler.tablet.TABLET_PROBE_KEY
@@ -209,6 +211,22 @@ fun UniverseStage() {
     // 只对"加载时的文档"注入，那个页面就永远探测不到视频（2026-12-07 实测）。
     // 舱内场景本来就有一二十秒的装配时间，顺手把这两件事做掉。
     LaunchedEffect(Unit) { BrowserEngineHost.prewarm(context) }
+
+    // 预热行星表面着色器材质：真机**首次** `loadFromAssetBundle` 要 5 s 以上（native 等渲染线程
+    // 编译着色器图）。它原本的首次调用发生在帧回调里（`ensureSkyDisc` → `show` → `loadMaterial`），
+    // 一接近天体就把主线程按住 5 s ⇒ `Input dispatching timed out`，平台渲染看门狗随后重启整个
+    // XR 运行时（2026-12-10 真机连挂两次 ANR，主线程栈逐帧相同）。放后台线程预热，
+    // 让这次编译落在"没有输入可丢"的装配期。失败不影响正确性：真正加载仍走原路径。
+    LaunchedEffect(Unit) {
+        val path =
+            if (com.spacetraveler.platform.EmulatorRuntime.isEmulator()) {
+                PlanetSurfaceShaderSurface.MATERIAL_PATH_LITE
+            } else {
+                PlanetSurfaceShaderSurface.MATERIAL_PATH
+            }
+        // 只**起**后台预热（内部单线程、只做一次），不当场阻塞组合侧协程。
+        PlanetSurfaceShaderSurface.warmInBackground(path)
+    }
 
     // 房间数据要在协程里拿（`sense` 要轮询等待环境系统加载场景）；
     // 场景内容器只能在 `initial` 里挂出，两边靠 [PortholeEditorHost] 的幂等 `sync()` 合流。
@@ -408,6 +426,8 @@ fun UniverseStage() {
                 FrameScheduler.beginFrame(intervalNanos, bodyNanos, frameNanos / 1_000_000_000.0)
                 // 逐组件统计（`perf on` 时才真的记）：必须在本帧 reset 之前、且在本帧结束之后
                 SectionMeter.recordFrame()
+                // 自报节拍：`perf on` 后每 5 s 往 logcat 写一段紧凑读数（真机戴头显时唯一通道）
+                PerfLiveReporter.tick(frameNanos)
                 lastPacingLogNanos = logSlowFrameIfNeeded(deltaSeconds, bodyNanos, lastPacingLogNanos)
             }
         }

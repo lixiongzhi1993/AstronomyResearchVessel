@@ -25,10 +25,14 @@ import kotlin.math.abs
  *
  * @param records 全部舷窗（顺序即创建顺序）
  * @param nextId 下一个可分配的 id（必须大于所有记录的 id）
+ * @param version 这份快照是**哪个版本写**的（v1 没有"自动铺的窗"标记，见
+ *   [PortholeRegistryCodec.VERSION]）。恢复自愈只在 `version >= 2` 时才信任
+ *   `autoInstalled` 字段，v1 的存档要额外用"唯一一扇窗 + 放不进任何墙"这两条几何证据兜底。
  */
 data class PortholeSnapshot(
     val records: List<PortholeRecord>,
     val nextId: Long,
+    val version: Int = PortholeRegistryCodec.VERSION,
 )
 
 /**
@@ -43,9 +47,10 @@ data class PortholeSnapshot(
  * ## 格式
  *
  * ```
- * v=1
+ * v=2
  * next=7
  * w=3;REAL;MEDIUM;BLACK;0.01;-0.11
+ * auto=1
  * host=8383749;2.40;1.30
  * out=27;0.1;0.2;0.3;0.2;...
  * end
@@ -55,7 +60,10 @@ data class PortholeSnapshot(
  * ```
  *
  * - `v=` 必须是第一个非空行；版本不认识就整份拒绝（不"缺几个键就用默认值"）。
- * - 一条记录从 `w=` 开始、到 `end` 结束；`host=` / `sh=` / `out=` 只属于当前记录。
+ * - **v1 仍可读**：v1 的记录没有 `auto=` 行，一律读成"玩家画的"（`autoInstalled = false`）；
+ *   恢复自愈另有几何兜底，见 `PortholeSnapshot.version`。
+ * - 一条记录从 `w=` 开始、到 `end` 结束；`auto=` / `host=` / `sh=` / `out=` 只属于当前记录。
+ * - `auto=1` 表示这扇窗是程序自动铺的（默认整墙窗 / 后舷窗），允许"放不进当前墙就重铺"。
  * - `REAL` 窗只有 `out=`（外轮廓），虚拟窗只有 `sh=`（图元列表），与 [PortholeRecord] 的约定一致。
  * - 未知键、缺 `end`、重复 id、非有限数字一律**整份拒绝**：宁可回默认布置，
  *   也不要恢复出一半舷窗 —— 玩家看到"少了一扇"比"回到出厂"更难解释。
@@ -70,9 +78,23 @@ object PortholeRegistryCodec {
     /**
      * 当前版本号。字段增删必须 +1，并在 [decode] 里写清旧版本怎么处理。
      *
-     * v1 是首个版本：记录头 + 可选的墙面行 + 图元行 / 轮廓行。
+     * - v1：记录头 + 可选的墙面行 + 图元行 / 轮廓行；
+     * - v2（2026-12-10）：记录内新增可选行 `auto=1`（程序自动铺的窗），见 [PortholeRecord.autoInstalled]。
+     *   v1 存档照常读，`autoInstalled` 读成 `false`。
      */
-    const val VERSION: Int = 1
+    const val VERSION: Int = 2
+
+    /** 能读的最老版本：v1 没有自动窗标记，恢复自愈改用几何证据（见 `PortholeSnapshot.version`）。 */
+    const val MIN_READABLE_VERSION: Int = 1
+
+    /**
+     * 从哪个版本开始，记录里会写 `auto=1`（程序自动铺的窗）。
+     *
+     * 恢复自愈判"这份存档是否缺少自动窗标记"时必须用**这个常量**，不能用 [VERSION]：
+     * 后者将来还会涨（每加一个字段就 +1），用 `version < VERSION` 会把"格式更老但已有
+     * `auto=` 行"的存档误判成遗留存档，从而把玩家画的窗当成自动窗丢弃。
+     */
+    const val AUTO_FLAG_VERSION: Int = 2
 
     /** 单份快照最多存多少扇窗。产品布置是个位数，64 足够；超限视为坏文件。 */
     const val MAX_RECORDS: Int = 64
@@ -102,6 +124,7 @@ object PortholeRegistryCodec {
 
     private const val RECORD_PREFIX = "w="
     private const val HOST_PREFIX = "host="
+    private const val AUTO_PREFIX = "auto="
     private const val SHAPE_PREFIX = "sh="
     private const val OUTLINE_PREFIX = "out="
     private const val NEXT_PREFIX = "next="
@@ -128,6 +151,7 @@ object PortholeRegistryCodec {
                 append(record.style.color.name).append(SEPARATOR)
                 append(record.anchor.x).append(SEPARATOR)
                 append(record.anchor.y).append('\n')
+                if (record.autoInstalled) append(AUTO_PREFIX).append(1).append('\n')
                 record.host?.let { host ->
                     append(HOST_PREFIX)
                     append(host.planeId.value).append(SEPARATOR)
@@ -165,7 +189,7 @@ object PortholeRegistryCodec {
                 // 第一个非空行必须是版本行：它决定后面所有行的解释方式
                 if (!line.startsWith("v=")) return null
                 version = line.removePrefix("v=").toIntOrNull() ?: return null
-                if (version != VERSION) return null
+                if (version !in MIN_READABLE_VERSION..VERSION) return null
                 continue
             }
             when {
@@ -182,6 +206,14 @@ object PortholeRegistryCodec {
                     val current = builder ?: return null
                     if (current.host != null) return null
                     current.host = parseHost(line.removePrefix(HOST_PREFIX)) ?: return null
+                }
+                line.startsWith(AUTO_PREFIX) -> {
+                    val current = builder ?: return null
+                    // 只有 v2 起才认 `auto=`；v1 出现它就是文件被改坏了
+                    if (version <= 1) return null
+                    if (current.autoInstalled) return null
+                    if (line.removePrefix(AUTO_PREFIX) != "1") return null
+                    current.autoInstalled = true
                 }
                 line.startsWith(SHAPE_PREFIX) -> {
                     val current = builder ?: return null
@@ -211,7 +243,7 @@ object PortholeRegistryCodec {
         val maxId = records.maxOfOrNull { it.id } ?: 0L
         // nextId 必须严格大于最大 id，否则恢复后新窗会撞号（见 PortholeSnapshot 注释）
         if (nextId <= maxId) return null
-        return PortholeSnapshot(records = records, nextId = nextId)
+        return PortholeSnapshot(records = records, nextId = nextId, version = version)
     }
 
     /**
@@ -402,6 +434,7 @@ object PortholeRegistryCodec {
         val anchor: Point2,
     ) {
         var host: HostPlane? = null
+        var autoInstalled: Boolean = false
         val shapes = ArrayList<Shape2D>()
         var outline: List<Point2> = emptyList()
 
@@ -424,6 +457,7 @@ object PortholeRegistryCodec {
                         style = style,
                         host = host,
                         anchor = anchor,
+                        autoInstalled = autoInstalled,
                     )
                 }
                 else -> {
@@ -436,6 +470,7 @@ object PortholeRegistryCodec {
                         style = style,
                         host = host,
                         anchor = anchor,
+                        autoInstalled = autoInstalled,
                     )
                 }
             }

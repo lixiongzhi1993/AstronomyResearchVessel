@@ -170,6 +170,33 @@ fun fitGrabCalibration(deltasM: List<Vec3>, toleranceM: Float = CLUSTER_TOLERANC
 /** 八点必须收在这个半径里才当成同一个房间平移（米）。2 cm：比指尖点偏的手抖大，比「明显不是平移」小。 */
 const val CLUSTER_TOLERANCE_M: Float = 0.02f
 
+/**
+ * 握持标点**存储口径**的版本号。
+ *
+ * 存的是「食指尖 − 顶点」的平移，两端必须在**同一个坐标空间**里取，否则这个平移会把
+ * 两个空间之间的差也一起吸进去。2026-12-09 之前座舱三件套的根用设计值（Stage 口径的
+ * x/z）配 content 口径的地板高度，手部又在 content 口径 —— 那时候标出来的平移可能含
+ * 一份 0.256 m 的空间差补偿。两端口径统一之后，这份补偿会变成**双倍偏差**。
+ *
+ * 所以旧数据一律作废重标，不做数值迁移：旧平移到底含不含补偿、含多少，事后无法判断。
+ * 改动这里等于让所有人重标一次，只在口径真的变了时才动。
+ */
+const val GRAB_CALIBRATION_SPACE_VERSION: Int = 1
+
+/**
+ * 旧标定是否必须丢掉。
+ *
+ * @param savedVersion 偏好里记下的口径版本；`null` = 这一份偏好是带版本号之前写的
+ * @param hasEntries 偏好里还有没有部位条目（有 = 真的标过）
+ * @return `true` = 清掉这份偏好、让用户重标
+ */
+fun shouldDiscardGrabCalibration(savedVersion: Int?, hasEntries: Boolean): Boolean =
+    when (savedVersion) {
+        // 带版本号之前写的：只要有数据，就不知道它是在哪个口径下标的
+        null -> hasEntries
+        else -> savedVersion != GRAB_CALIBRATION_SPACE_VERSION
+    }
+
 /** 一个抓握区的顶点数。底面四角再顶面四角。 */
 const val CORNER_COUNT: Int = 8
 

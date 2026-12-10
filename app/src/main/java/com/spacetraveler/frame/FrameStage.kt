@@ -88,6 +88,13 @@ enum class FrameStage(
         titleZh = "座舱操作三件套",
         why = "放在 `flight ?: return` 之前：还没进入飞行时也要把杆位 / 摇杆 / 托盘摆出来",
     ),
+    MUSIC_BOX(
+        tracingId = "musicBox",
+        titleZh = "天体唱片机每帧推进",
+        why = "必须紧跟在平板位姿喂入之后：全息球球心 = 屏幕中心 + 法线 × 40 cm，" +
+            "晚一帧就会用上一帧的平板位姿；排在 skyBackdrop / 飞行推进之前，" +
+            "让唱片机子树在本帧其它 ECS 写入之前落定",
+    ),
     SKY_BACKDROP(
         tracingId = "skyBackdrop",
         titleZh = "背景切换闪光壳",
@@ -115,6 +122,13 @@ enum class FrameStage(
         tracingId = "handleWarpExit",
         titleZh = "抵达行星系",
         why = "必须在遥测之前：本帧的“已抵达”小节要读到刚生成的系统",
+    ),
+    SOUND(
+        tracingId = "sound",
+        titleZh = "飞行音效状态机",
+        why = "必须排在 handleWarpExit 之后：抵达那一帧档位与所在星系刚更新，" +
+            "到站急停与中央天体背景音乐都要读新值，否则会晚一帧；" +
+            "又必须排在 galaxyBoundary 之前，离别判定写层级后音效不该再读旧系",
     ),
     GALAXY_BOUNDARY(
         tracingId = "galaxyBoundary",

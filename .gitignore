@@ -182,3 +182,4 @@ docs/example/
 # 根目录一次性采样脚本的下划线写法（`_tmp_glb_probe.py`）：
 # `/.tmp_*.py` 只覆盖点前缀，这条补齐下划线前缀
 /_tmp_*.py
+editor-asset/.CacheData/

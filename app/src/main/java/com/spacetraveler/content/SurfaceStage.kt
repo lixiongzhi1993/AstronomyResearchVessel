@@ -1,4 +1,4 @@
-package com.spacetraveler.content
+﻿package com.spacetraveler.content
 
 import android.content.Context
 import android.util.Log
@@ -27,6 +27,8 @@ import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.command.DebugCommand
 import com.spacetraveler.debug.command.DebugCommandChannel
 import com.spacetraveler.debug.command.DebugCommandInbox
+import com.spacetraveler.debug.perf.PerfLiveReporter
+import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.debug.command.SCENE_LOG_DEFAULT_INTERVAL_SECONDS
 import com.spacetraveler.debug.command.SCENE_LOG_MAX_INTERVAL_SECONDS
 import com.spacetraveler.debug.command.SCENE_LOG_MIN_INTERVAL_SECONDS
@@ -50,6 +52,7 @@ import com.spacetraveler.hud.adapter.ControllerRaySource
 import com.spacetraveler.hud.adapter.HudDeckRig
 import com.spacetraveler.interaction.SpatialClick
 import com.spacetraveler.interaction.adapter.SpatialInputHub
+import com.spacetraveler.interaction.adapter.StageToContentFrame
 import com.spacetraveler.interaction.adapter.spatialHoverInput
 import com.spacetraveler.interaction.adapter.spatialTapInput
 import com.spacetraveler.hud.hudSurfacePagesOf
@@ -72,6 +75,8 @@ import com.spacetraveler.sound.adapter.ShipSpatialCues
 import com.spacetraveler.tablet.EyeRaySource
 import com.spacetraveler.tablet.HeadPose
 import com.spacetraveler.tablet.HmdPoseSource
+import com.spacetraveler.tablet.toContentDirectionOrSelf
+import com.spacetraveler.tablet.toContentPointer
 import com.spacetraveler.universe.DeepSkyCatalog
 import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
 import java.util.Locale
@@ -221,11 +226,17 @@ private fun SurfaceWorldStage(
         var previousFrameNanos = 0L
         while (true) {
             withFrameNanos { frameNanos ->
+                val intervalNanos = if (previousFrameNanos == 0L) 0L else frameNanos - previousFrameNanos
                 val deltaSeconds =
                     if (previousFrameNanos == 0L) 0f
                     else (frameNanos - previousFrameNanos).toFloat() / 1_000_000_000f
                 previousFrameNanos = frameNanos
+                val bodyStartNanos = System.nanoTime()
                 scene.frame(deltaSeconds)
+                // 地表 Stage 有自己的帧循环：主舞台的 FrameBudgetMeter 看不到它，
+                // 所以单独记一条 `loop:surface`（帧率 + 我们占了多少），供 `PERF-LIVE` 自报。
+                ProbeMeter.recordLoop("loop:surface", intervalNanos, System.nanoTime() - bodyStartNanos)
+                PerfLiveReporter.tick(frameNanos)
             }
         }
     }
@@ -279,6 +290,14 @@ private class SurfaceWorldScene(
     private var content: SpatialViewContent? = null
     private var space: PortholeSpace? = null
     private var rig: SurfaceWorldRig? = null
+
+    /**
+     * 追踪空间（Stage）→ 本 Stage 内容空间的换算器。
+     *
+     * 每个 `SpatialView` 的内容原点不同，换算锚点必须跟着 [content] 实例重建，
+     * 不能借用舱内那一个（舱内实测 `|T| = 25.6 cm`，只对那一份容器成立）。
+     */
+    private var stageFrame: StageToContentFrame? = null
 
     /** 地表"是否返回驾驶舱？"弹窗（头随 HUD，与舱内出舱弹窗同一套状态机）。 */
     private var egressPromptRig: EgressPromptRig? = null
@@ -412,6 +431,24 @@ private class SurfaceWorldScene(
     private var built = false
 
     /**
+     * 本帧头姿（**内容空间**）。
+     *
+     * 平台 `HMDTrackingProvider` 报 Stage 坐标；地表 Stage 的眼高判定、回舱弹窗距离、
+     * HUD 摆位、地形跟随全部与 content 实体比较，所以在这里统一换算一次。
+     * 锚点不可用时原样返回（等价于修复前行为，便于 A/B）。
+     *
+     * @return 头位与头向都换到内容空间；没有头姿时 `null`（调用方沿用旧值/兜底）
+     */
+    private fun contentHeadPose(): HeadPose? {
+        val head = hmd.current() ?: return null
+        val frame = stageFrame ?: return head
+        return HeadPose(
+            positionM = frame.toContent(head.positionM),
+            forward = frame.toContentDirection(head.forward),
+        )
+    }
+
+    /**
      * 装配（幂等）。
      *
      * @param content 场景内容容器；与上次不是同一个实例时整段重建（平台可能换容器）
@@ -426,6 +463,8 @@ private class SurfaceWorldScene(
             release()
         }
         this.content = content
+        // 换算锚点跟着容器实例走：地表 Stage 与舱内 Stage 的内容原点不是同一个
+        stageFrame = StageToContentFrame(content)
         // 重建时 release() 已经把身份交还，这里清掉“已交还”标记，允许重新 claim
         debugChannelReleased = false
         debugChannelActive = false
@@ -443,17 +482,25 @@ private class SurfaceWorldScene(
         drainDebugCommands()
         tickSceneObjectLog()
         val rig = rig ?: return
-        val pose = hmd.current()
-        val tick = rig.update(pose?.positionM, pose?.forward, FLOOR_Y_M, deltaSeconds.toDouble())
+        val pose = contentHeadPose()
+        val tick =
+            ProbeMeter.measure("surface.rigUpdate") {
+                rig.update(pose?.positionM, pose?.forward, FLOOR_Y_M, deltaSeconds.toDouble())
+            }
         // 飞船起降声的空间音源：每帧跟着船体中心（船不动时是同一处，联机时可移动）
-        shipSpatialCues.advance(rig.shipCenterStageM())
+        ProbeMeter.measure("surface.shipCues") { shipSpatialCues.advance(rig.shipCenterStageM()) }
         // 星点 / 晕圈 / 深空三层可能要补挂（资源池紧张时首次会失败，见 `attachSkyLayers` 的注释）
-        space?.pumpSkyLayers()
+        ProbeMeter.measure("surface.skyLayers") { space?.pumpSkyLayers() }
         // 扳机每帧只能被一个消费者认领：回舱弹窗优先（它盖在视野中央），
         // 弹窗没认领才轮到四屏 HUD —— 否则"点弹窗确认"会同时点中背后那块 hud-4。
         val triggerClicked = controllerRay.consumeTriggerClick()
-        val promptConsumedClick = advanceBoardPrompt(pose, triggerClicked, deltaSeconds)
-        advanceSurfaceHud(pose, deltaSeconds, triggerClicked && !promptConsumedClick)
+        val promptConsumedClick =
+            ProbeMeter.measure("surface.prompt") {
+                advanceBoardPrompt(pose, triggerClicked, deltaSeconds)
+            }
+        ProbeMeter.measure("surface.hud") {
+            advanceSurfaceHud(pose, deltaSeconds, triggerClicked && !promptConsumedClick)
+        }
         if (!tickLogged && tick.residentChunks > 0) {
             tickLogged = true
             Log.i(
@@ -521,8 +568,8 @@ private class SurfaceWorldScene(
             // 悬停高亮判与点击同一条射线（调试注入 → 手柄 → 注视兜底）
             pointer =
                 debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
-                    ?: controllerRay.currentRay()
-                    ?: eyeRay.currentRay()
+                    ?: stageFrame.toContentPointer(controllerRay.currentRay())
+                    ?: stageFrame.toContentPointer(eyeRay.currentRay())
                     ?: HudPointer(originM = eye, direction = pose.forward),
             deltaSeconds = deltaSeconds,
         )
@@ -536,8 +583,8 @@ private class SurfaceWorldScene(
             // 调试射线只记方向：原点必须取**当前**眼位，否则玩家走动后射线会从旧位置射出
             val ray =
                 debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
-                    ?: controllerRay.currentRay()
-                    ?: eyeRay.currentRay()
+                    ?: stageFrame.toContentPointer(controllerRay.currentRay())
+                    ?: stageFrame.toContentPointer(eyeRay.currentRay())
                     ?: HudPointer(originM = eye, direction = pose.forward)
             clickedButton = prompt.hitTest(ray)
             Log.i(
@@ -584,11 +631,16 @@ private class SurfaceWorldScene(
         val head = pose ?: HmdPoseSource.DEFAULT_HEAD_POSE
         val eye = head.positionM
         val controllerPointer =
-            debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
-                ?: controllerRay.currentRay()
+            debugBoardRay?.let {
+                HudPointer(
+                    originM = eye,
+                    direction = stageFrame.toContentDirectionOrSelf(it.direction),
+                )
+            }
+                ?: stageFrame.toContentPointer(controllerRay.currentRay())
         // 没有手柄时用**眼球**注视射线（只动眼不转头也要跟），再没有才退回头朝向
         val pointer =
-            controllerPointer ?: eyeRay.currentRay() ?: HudPointer(originM = eye, direction = head.forward)
+            controllerPointer ?: stageFrame.toContentPointer(eyeRay.currentRay()) ?: HudPointer(originM = eye, direction = head.forward)
         val gripHeld =
             controllerPointer != null && controllerRay.gripSignalSeen() && controllerRay.gripHeld()
         deck.update(
@@ -646,6 +698,7 @@ private class SurfaceWorldScene(
         runCatching { eyeRay.stop() }
             .onFailure { Log.w(TAG_SURFACE_STAGE, "SURFACE-STAGE: 停止眼动追踪失败 -> ${it.message}") }
         content = null
+        stageFrame = null
         built = false
         // 容器已死：周期日志必须一起停，否则下一帧会去遍历一个空容器（读数全是 0 看着像"场景空了"）
         sceneObjectLogEnabled = false
@@ -685,7 +738,7 @@ private class SurfaceWorldScene(
         controllerStarted = controllerRay.start()
         // 眼追是一次性申请 + 每秒最多重试一次：没授权时它自己弹窗，不阻塞这一帧
         eyeRay.start()
-        val eye = hmd.current()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+        val eye = contentHeadPose()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
         val worldReady = portholeSpace.createSurfaceWorld(eye)
         Log.i(TAG_SURFACE_STAGE, "SURFACE-STAGE: 无 Portal 宇宙世界就绪=$worldReady 眼位=$eye")
 
@@ -717,7 +770,7 @@ private class SurfaceWorldScene(
         // 剑指竖直滑动（用户 2026-12-07 需求第 1 条）：下滑=显示 HUD、上滑=隐藏 HUD。
         // 不再有「开启 / 隐藏 HUD」按钮 —— 手势本身就是开关，少一个要瞄准的实体。
         world.onSwordSwipe = { event ->
-            val eyeNow = hmd.current()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+            val eyeNow = contentHeadPose()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
             val reply =
                 when (event) {
                     is com.spacetraveler.avatar.gesture.SwordSwipeEvent.Down ->
@@ -1011,7 +1064,7 @@ private class SurfaceWorldScene(
                                 debugBoardRay = null
                                 "hud ray off：回舱弹窗回到真实手柄射线"
                             } else {
-                                val eye = hmd.current()?.positionM
+                                val eye = contentHeadPose()?.positionM
                                     ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
                                 val azimuthRad = Math.toRadians(azimuth.toDouble())
                                 val elevationRad =
@@ -1037,7 +1090,7 @@ private class SurfaceWorldScene(
                                 "hud ${if (command.visible) "show" else "hide"}：地表四面板还没装配"
                             } else {
                                 val eye =
-                                    hmd.current()?.positionM
+                                    contentHeadPose()?.positionM
                                         ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
                                 deck.setVisible(command.visible, eye)
                             }
@@ -1048,7 +1101,7 @@ private class SurfaceWorldScene(
                                 "hud：地表四面板还没装配"
                             } else {
                                 val eye =
-                                    hmd.current()?.positionM
+                                    contentHeadPose()?.positionM
                                         ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
                                 deck.setVisible(deck.hidden, eye)
                             }
@@ -1059,7 +1112,7 @@ private class SurfaceWorldScene(
                                 "hud elevation：地表四面板还没装配"
                             } else {
                                 val eye =
-                                    hmd.current()?.positionM
+                                    contentHeadPose()?.positionM
                                         ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
                                 deck.setElevationOffset(command.degrees, eye)
                             }
@@ -1151,7 +1204,7 @@ private class SurfaceWorldScene(
      * 同一个兜底，读数与画面才不会各算一套。
      */
     private fun sceneObjectSnapshot(): SceneObjectSnapshot? {
-        val eye = hmd.current()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
+        val eye = contentHeadPose()?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
         return SceneObjectProbe.snapshot(content, eye)
     }
 
@@ -1202,7 +1255,7 @@ private class SurfaceWorldScene(
         if (tick == null || rig == null) {
             return "地表世界还没装配（rig=${rig != null} tick=${tick != null}）"
         }
-        val eye = hmd.current()
+        val eye = contentHeadPose()
         val eyeHeight = Math.round(tick.eyeAboveGroundM * 100.0) / 100.0
         val forward = eye?.forward
         // 反弹有两个数：基准（调试入口 / 产品常量）与本帧有效值（基准 × 直射份额）。
@@ -1435,7 +1488,7 @@ private class SurfaceWorldScene(
      */
     private fun avatarAimLine(distanceM: Double): String {
         val rig = rig ?: return "地表世界还没装配，指示器未生效"
-        val pose = hmd.current()
+        val pose = contentHeadPose()
         val eye = pose?.positionM ?: HmdPoseSource.DEFAULT_HEAD_POSE.positionM
         val forward = pose?.forward ?: HmdPoseSource.DEFAULT_HEAD_POSE.forward
         val yaw = Holoport.yawOf(forward.x, forward.z)

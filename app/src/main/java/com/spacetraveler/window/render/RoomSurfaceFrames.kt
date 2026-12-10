@@ -5,6 +5,7 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.room.HorizontalKind
 import com.spacetraveler.room.RoomScan
 import com.spacetraveler.room.WallFacing
+import com.spacetraveler.room.WallPatch
 import com.spacetraveler.room.WallPlane
 import com.spacetraveler.room.describe
 import com.spacetraveler.room.floorReferenceYOf
@@ -39,6 +40,17 @@ enum class SurfaceKind {
 
     /** 天花板（法线 `−Y`）。 */
     CEILING,
+    ;
+
+    /**
+     * 这一面是不是**墙**（前 / 后 / 左 / 右）。
+     *
+     * 为什么单独立一个判据：舷窗只能开在墙上 —— 地板与天花板的平面坐标里放得下轮廓，
+     * 但"窗外"没有意义。恢复阶段若把地板 / 天花板也算作"放得下"，
+     * 自动窗就永远不会被判定重铺（2026-12-10 真机实锤，见 `staleAutoWindows`）。
+     */
+    val isWall: Boolean
+        get() = this == FRONT || this == BACK || this == LEFT || this == RIGHT
 }
 
 /**
@@ -47,15 +59,22 @@ enum class SurfaceKind {
  * @param kind 方位（前 / 后 / 左 / 右 / 地板 / 天花板）
  * @param frame 平面坐标 ↔ 世界坐标换算器（窗就摆在这个面的平面坐标里）
  * @param hostPlane 交给 `PortholeRecord.host` 的纯数据描述（融合、吸附判据都用它）
+ * @param patches 这面墙真实网格覆盖的补丁（坐标相对墙面中心）；空 = 整面都算有墙皮。
+ *   只有墙有；地板 / 天花板恒为空。默认整墙窗按它撒点（`installMarkedWallViewport`）。
  */
 data class HostSurface(
     val kind: SurfaceKind,
     val frame: PlaneFrame,
     val hostPlane: HostPlane,
+    val patches: List<WallPatch> = emptyList(),
 ) {
     /** 平面标识；与 [hostPlane] 里的 `planeId` 同一个值。 */
     val planeId: PlaneId
         get() = hostPlane.planeId
+
+    /** 这一面能不能挂舷窗：只有四面墙可以，地板 / 天花板不是"窗外"。 */
+    val isWall: Boolean
+        get() = kind.isWall
 
     /** 日志用的一行摘要（方位 + 面心 + 尺寸）。 */
     fun describe(): String =
@@ -141,7 +160,7 @@ fun buildRoomSurfaces(
     // 为 null 的可能只在"没有前墙"这一支，而这一支本来就不会进这个 if。
     if (frontWall != null && frontPlaneId != null) {
         val frame = PlaneFrame.fromWall(frontWall, frontPlaneId)
-        candidates += ScoredSurface(SurfaceKind.FRONT, frame, frontPlaneId, Float.MAX_VALUE, 0f)
+        candidates += ScoredSurface(SurfaceKind.FRONT, frame, frontPlaneId, Float.MAX_VALUE, 0f, frontWall.patches)
     }
 
     scan.walls.forEach { wall ->
@@ -163,6 +182,7 @@ fun buildRoomSurfaces(
                 planeId = frame.planeIdOfThis(),
                 alignment = wallFacingAlignment(frame.normalAxis),
                 distanceM = distanceToViewer(frame, viewerEyeM),
+                patches = wall.patches,
             )
     }
 
@@ -208,6 +228,7 @@ fun buildRoomSurfaces(
                 kind = scored.kind,
                 frame = scored.frame,
                 hostPlane = scored.frame.toHostPlane(scored.planeId),
+                patches = scored.patches,
             )
         }
     surfaces.forEach { Log.i(TAG_ROOM_SURFACES, "ROOM-SURFACE: ${it.describe()}") }
@@ -247,6 +268,8 @@ private class ScoredSurface(
     val alignment: Float,
     /** 面心到玩家的水平距离（米）。 */
     val distanceM: Float,
+    /** 这面墙的真实网格补丁；水平面恒为空（见 [HostSurface.patches]）。 */
+    val patches: List<WallPatch> = emptyList(),
 )
 
 /** 日志里保留两位小数（米）。 */

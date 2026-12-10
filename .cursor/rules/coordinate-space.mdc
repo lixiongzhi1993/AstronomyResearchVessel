@@ -1,0 +1,174 @@
+# 坐标空间：追踪数据在 Stage，实体在内容空间
+
+2026-12-09 的坐标空间审查（[`docs/review/2026-12-09-coordinate-space-audit.md`](../../docs/review/2026-12-09-coordinate-space-audit.md)）
+一次找出 **15 处**该换算没换算的地方：4 条距离阈值判定整体偏 26 cm、8 处实体被写偏一个房间向量、
+3 个 `SpatialView` 各自还差一套换算器。这类缺陷的共同点是**代码能编译、画面能出、日志不报错**，
+只是"手要伸进模型里 26 cm 才抓得到"。所以定这条规则：**任何"平台给的值"与"我们画的 / 判的东西"
+相遇的地方，都必须先回答一句"这两个数在同一个空间里吗"。**
+
+---
+
+## 一、事实（有实测，不许再猜）
+
+| # | 事实 | 依据 |
+| --- | --- | --- |
+| 1 | 平台把 **手 / 手柄 / 头 / 眼 / 平面 / 网格** 报在 **Stage 坐标系** | 官方 `sample_tracking.md` / `sample_raycast.md` / `plane-detection` 每处都先 `convertPositionFrom(value, null)` |
+| 2 | `content.addEntity(entity)` 之后的 `TransformComponent` 在 **`SpatialView` 内容空间**（原点在**视图的几何中心**） | 平台文档 + `interaction/adapter/StageToContentFrame.kt` 文件头 |
+| 3 | 两者差一个刚体变换 `(R, T)`；本机实测 `T = (0, 0, −0.256) m`、`R = I`（`|T| = 25.6 cm`） | 真机 + 模拟器**逐位相同**，知识库 **C100** |
+| 4 | `T` 是"内容空间摆进房间的那一下"，**锚在房间里**，不跟物体偏航转 | `SPACE-FRAME` 读数；转身后 `Δ` 不变 |
+
+> **禁止**把 `25.6 cm` 写成常量：换房间、换站姿、容器重建都会变。它只能出现在文档与日志解读里。
+
+---
+
+## 二、判断原则：三问，全部答"是"就必须换算
+
+不要凭"感觉应该没问题"放行。给任何一个数问下面三句：
+
+### 第 1 问：这个数从哪来？
+
+| 来源 | 空间 | 例子 |
+| --- | --- | --- |
+| 平台追踪 / 感知 provider | **Stage** | `HMDTrackingProvider`、`HandTrackingProvider`、`ControllerTrackingProvider`、`EyeTrackingProvider`、`PlaneTrackingManager`、网格锚点 |
+| 平台事件里的落点 | **Stage** | `SpatialTapValue.position` |
+| 我们自己写进实体的值 | **content** | `TransformComponent.position`、`layout` 常量、`addEntity` 时给的位姿 |
+| 从 content 实体读回来的值 | **content** | 实体包围盒、壳顶点、`getComponent<TransformComponent>()`、`convertPositionFrom` 之后再读 |
+| 无量纲量 | 无空间 | 摇杆轴、点击 `uv`、行号、进度、角度比例、速度 |
+
+**容易漏的一类**：调试通道注入的位姿（`cockpit pose` / `spatial tap x y z` / `hand pose`）——
+它注入的口径跟随**它要冒充的那个来源**。调试注入的手帧是 Stage 量（因为它冒充平台手），
+注入的 `spatial tap` 点是 Stage 量（因为它冒充平台落点）。
+
+### 第 2 问：它要去跟谁相遇？
+
+| 相遇方式 | 是否要换算 |
+| --- | --- |
+| 写进 `TransformComponent`（摆实体、摆放家具、放锚点） | **要** —— 目标是 content |
+| 与实体几何算距离 / 夹角 / 包含关系（壳、包围盒、顶点、射线命中） | **要** —— 目标是 content |
+| 与另一个**平台值**比较（左右手距离、眼与手的位置差） | **不要** —— 两端同源同域 |
+| 只打日志 / 只在调试面板显示 | **不要**，但日志必须标明空间（`raw=` / `content=`） |
+| 与"设计常量"比较（如"玩家到仪表台应为 0.98 m"） | 看常量是谁的口径：设计常量是 **content** 意图 |
+
+### 第 3 问：这一段里它是不是已经换过了？
+
+- 已经换过 ⇒ **不再换**。换两次 = 双倍偏一个 `T`（26 → 51 cm），表现为"越过模型得更远才抓得到"。
+- 判据不看变量名，看**三样东西同时成立**：
+  1. 这个值是"从 provider 取值的那一处"换算出来的；
+  2. 它在函数/字段的 KDoc 里被声明为内容空间；
+  3. 它的消费者只做相对量（`eye − anchor`）或直接与实体几何比较。
+- **反例**：入参叫 `anchorStageM` 但其实调用方给的是 content（审查 §12.3 的 B8 / C3 就是这样，
+  差一点就加出第二个换算器）。名字带 `Stage` 就必须真的检查一遍。
+
+---
+
+## 三、清单：哪些情况必须换算
+
+| 场景 | 必须换算 | 换在哪 |
+| --- | --- | --- |
+| 头姿 → 摆 HUD / 弹窗 / 算"玩家离某物多远" | ✅ | Stage 容器的入点（如 `currentEyePositionM()` / `contentHeadPose()`） |
+| 手柄 / 眼追射线 → 命中 content 面板、按钮、窗框、目镜 | ✅ 起点**和**方向 | `toContentPointer` / `toContentGaze` |
+| 手部关节 → 抓握判定、手挂件、手枪指向 | ✅ 逐关节（位置 + 朝向） | `StageToContentFrame.toContent(HandFrame)` |
+| 房间扫描（墙 / 地板 / 天花板 / 网格锚点 / 平面） | ✅ 整份**入口换一次** | `RoomScan.transformedPoints` via `toContentRoomScan` |
+| 平台点击落点 → 点中某个 content 面 | ✅ | 平台点击适配层 |
+| 支撑面足迹 / 遮挡体 / 挖孔顶点 / 座舱装配根 | ✅ | 与承载面**同时**换（不能只换一边） |
+| 设计常量（`CockpitLayout` 这类）写进实体 | ❌ | 它本来就是 content 意图 |
+| content 实体之间比较（窗与墙、壳与手换算后） | ❌ | 已同域 |
+| 无量纲量（摇杆轴 / `uv` / 索引） | ❌ | 不是位置 |
+
+**一条硬约束**：同一份数据只在一个入口换算。房间几何换了，下游选墙 / 装窗 / 挖孔 / 遮挡 / 座舱高度
+**一行都不改**；只换一半就会出现"手换算了、房间没换"的新不一致。
+
+---
+
+## 四、换算放在哪里（结构与依赖）
+
+| 规则 | 说明 |
+| --- | --- |
+| 每个 `SpatialView` **各自一份** `StageToContentFrame` | 6 个实例各有自己的 `T`；不许共用舱内那一份 |
+| 随 content 实例重建 | 容器可能被平台换掉；用 `===` 判重，重建时丢旧的锚点 |
+| 只持有在**这一层的宿主**（组合根 / Stage 类） | 领域层不得 import `com.pico.spatial.*`（[`modular-decoupling.mdc`](modular-decoupling.mdc)） |
+| 批量几何用 `asPointMapper()` 传**函数** | `room/` 的纯领域只认识 `(Vec3) -> Vec3` |
+| 字段语义跟着空间走 | 换算之后字段名去掉 `Stage`，KDoc 写明"内容空间" |
+| 静态闸 `StageSpaceRules` | `app/src/main` 下只有 6 个适配层文件能 `import com.pico.spatial.tracking.`；新增入点必须登记并写清"谁换算" |
+
+---
+
+## 五、六种错法（本项目都真实发生过，按出现频率排）
+
+| # | 错法 | 症状 | 判据 |
+| --- | --- | --- | --- |
+| 1 | **漏换** | 阈值判定整体偏 26 cm：眼贴到看见的目镜上仍不接管（差 74%）；回舱弹窗早 / 晚一个身位（差 43%） | 拿"看得见的位置"和"判定成立的时刻"对一遍 |
+| 2 | **换两次** | 偏 51 cm，或方向反；越靠近越抓不到 | 入参名带 `Stage` 但注释说 content；宿主内部又建了一个 frame |
+| 3 | **只换一半** | 手在模型外 26 cm 也能抓；窗贴着"空气墙" | 同一份几何的两个消费者，只有一个过了换算 |
+| 4 | **固定常量补偿** | 换房间 / 换站姿 / 容器重建后全错 | 源码里出现 `0.256` 这类魔数 |
+| 5 | **方向当点算** | 射线原点对了、命中点却绕一个 `T` 转；或反过来 | 只调了 `toContent` 没调 `toContentDirection` |
+| 6 | **存档跨口径** | 老存档"看起来是 content、其实是 Stage"，启动后整屋偏 26 cm | 改口径时没给持久化加版本号；或只拒读没清写 |
+
+**第 6 条的写法**（[`platform/CabinLayoutStore.kt`](../../app/src/main/java/com/spacetraveler/platform/CabinLayoutStore.kt) 的现成范式）：
+
+- 版本号是**整份文件**一个（`space_version` / `layout_version`），不是每条记录一个；
+- 读：版本不符一律拒，回默认；
+- 写：**第一次以新口径写就清空整份文件**。只拒读不清写，会让"保存 A"把 B 的旧值一起标成新口径；
+- 旧数据**作废而不是移植**：差值虽是平移量，但事后无法判断玩家有没有手动补偿过。
+
+---
+
+## 六、新增一个追踪 / 感知入点时的检查单
+
+```
+[ ] 这个值从哪个 provider / 事件来？（决定它是 Stage 还是 content）
+[ ] 它最终写进谁、和谁比较？（决定要不要换）
+[ ] 换算只做一次吗？（换过的地方不再换；宿主内部只做相对量）
+[ ] 名字与 KDoc 说的是哪个空间？（带 Stage 后缀的必须真的检查一遍）
+[ ] 方向 / 朝向也换了吗？（射线、前向、法线、四元数）
+[ ] 容器未就绪 / 换算失败时降级是什么？（原样返回 + 一行日志，不能把点吸到原点）
+[ ] 有可指认的证据吗？（一行 SPACE-FRAME 读数，或一个纯函数测试）
+[ ] 这个值会被持久化吗？（口径变了要版本号 + 清写侧）
+[ ] 静态闸 StageSpaceRules 通过吗？（新的 import 入点必须登记并写清谁换算）
+```
+
+---
+
+## 七、验证：怎么证明"不是看起来对"
+
+| 手段 | 判据 |
+| --- | --- |
+| 同帧读数 `SPACE-FRAME: raw=… content=… Δ=… \|Δ\|=xx.xcm` | `\|Δ\|` 等于本机的 `\|T\|`（本机 25.6 cm）；恒为 0 = 两空间重合或换算器没建 |
+| A/B 开关 `space frame off` / `on` | 关掉后行为回到修复前（"要越过模型才抓到"）⇒ 换算就是根因 |
+| 几何对账 | 窗心 `z` == 墙心 `z`；扫描地板换算前后差 `= \|T\|`；仪表台 `z` = 设计值 + `T` |
+| 抓握对照 | 手放在**看得见的**模型上 ⇒ 命中；同一读数里手点与壳心同域 |
+| JVM 纯函数 | `RoomScan.transformedPoints` 的点 / 方向 / 派生轴 / 可逆 / 恒等；`StageSpaceRules` 三例 |
+| 反例判据 | 源码 / 日志里出现固定 `25.6`、`0.256` ⇒ 直接判违规 |
+
+**`space frame off` 的坑**：它只影响**之后**发生的换算。房间扫描与遮挡体的 `shift` 是
+"接到时取一次"的静态快照，关开关不会还原，要 `room retry` 重扫才变。做 A/B 时别把"没变"读成"开关无效"。
+
+---
+
+## 八、不要做
+
+- ❌ 用固定 `25.6 cm` / `0.256` 常量代替换算器
+- ❌ 在同一段数据上换两次（宿主内部又建一个 frame）
+- ❌ 只换位置不换方向（射线 / 前向 / 法线）
+- ❌ 只换房间几何的一侧消费者（手换了、遮挡体没换）
+- ❌ 改坐标口径却不给持久化加版本号，或只拒读不清写
+- ❌ 在领域层 import `com.pico.spatial.*` 来解决"这里也要换算"
+- ❌ 把调试注入的位姿当成"不需要换算的假数据"（它冒充的就是 Stage 量）
+- ❌ 用"画面看起来对"当验证结论（`|Δ|` 与几何对账才是判据）
+- ❌ 为了过 `StageSpaceRules` 直接放宽白名单而不写清"谁负责换算"
+
+---
+
+## 九、相关
+
+| 内容 | 位置 |
+| --- | --- |
+| 本轮审查的完整判据与逐条修复 | [`docs/review/2026-12-09-coordinate-space-audit.md`](../../docs/review/2026-12-09-coordinate-space-audit.md) |
+| 设计口径变更（从什么改到什么） | [`docs/changes/2026-12-09-coordinate-space-conversion.md`](../../docs/changes/2026-12-09-coordinate-space-conversion.md) |
+| 经验条目 E11 | [`docs/design/hand-eye-interaction-lessons.md`](../../docs/design/hand-eye-interaction-lessons.md) §5 |
+| 平台事实（模拟器 `T` 与真机一致） | `docs/knowledge-base/pico-emulator/05-observed-limits.md` **C100** |
+| 换算器 | `app/src/main/java/com/spacetraveler/interaction/adapter/StageToContentFrame.kt` |
+| 便捷扩展（方向 / 射线 / 眼追 / 整份扫描 / 点映射） | `app/src/main/java/com/spacetraveler/tablet/ContentSpaceInput.kt` |
+| 静态闸 | `app/src/test/java/com/spacetraveler/architecture/StageSpaceRules.kt` |
+| 模块解耦与依赖方向 | [`modular-decoupling.mdc`](modular-decoupling.mdc) |
+| 名词口径（Stage / 内容空间） | [`docs/glossary.md`](../../docs/glossary.md) |

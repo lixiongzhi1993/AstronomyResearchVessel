@@ -84,6 +84,8 @@ enum class PerfModule(
             "ST/proceduralSky",
             "ST/skyProxy",
             "ST/cruiseSkyUpdate",
+            "ST/skyDomeBuild",
+            "ST/skyDomeUpdate",
         ),
     ),
     BODIES(
@@ -249,6 +251,22 @@ enum class PerfModule(
     ),
 
     // ── 模拟基线（不可关）──────────────────────────────────────────
+    AUDIO(
+        key = "audio",
+        titleZh = "飞行音效状态机（BGM 起停 / 抖动对齐，不含平台解码）",
+        ownedSections = listOf("ST/sound"),
+        switchable = false,
+        notSwitchableReason = "音效状态机与飞控边沿同源：关掉它就无法验证「抖动与声音同一时间窗」；" +
+            "生成与解码分别在 star-music-render 线程和平台音频进程，本读数只覆盖每帧状态推进",
+    ),
+    MUSICBOX(
+        key = "musicbox",
+        titleZh = "天体唱片机（公转 / 自转 / 播放状态机）",
+        ownedSections = listOf("ST/musicBox"),
+        switchable = false,
+        notSwitchableReason = "唱片机是玩家操作对象：关掉它就无法测「放唱片 / 播放 / 换歌」这条用例；" +
+            "音轨解码在平台音频进程，本读数只覆盖我们的每帧编排（公转 / 自转 / 状态切换）",
+    ),
     FLIGHT(
         key = "flight",
         titleZh = "飞行动力学（模拟基线，不可关）",
@@ -262,6 +280,9 @@ enum class PerfModule(
             "ST/galaxyDeparture",
             "ST/warpShear",
             "ST/warpSkyHandoff",
+            "ST/redshiftCurtainBuild",
+            "ST/redshiftCurtainUpload",
+            "ST/redshiftCurtainOrient",
             "ST/flightSave",
         ),
         switchable = false,

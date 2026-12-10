@@ -2,6 +2,7 @@ package com.spacetraveler.surface.adapter
 
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
+import com.spacetraveler.platform.EmulatorRuntime
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
@@ -299,6 +300,21 @@ class PlanetSurfaceShaderSurface(
             Log.w(TAG, "SURFACE-GPU: 网格建件失败 -> ${it.javaClass.simpleName}: ${it.message}")
         }.getOrNull() ?: return false
         mesh = builtMesh
+
+        // 材质预热没就绪时**不要在本帧加载材质**：真机首次 `loadFromAssetBundle` 是 5 s 级的
+        // 原生等待（等渲染线程编译着色器图），放在帧回调里就是 `Input dispatching timed out`，
+        // 平台渲染看门狗随后重启整个 XR 运行时（2026-12-10 两次真机 ANR，主线程栈都停在该调用）。
+        // 这里只起后台预热并让本帧退回 CPU / 球面代理，几秒后预热完成，建件自然恢复。
+        if (!warmInBackground(materialPath)) {
+            // 每帧都会走到这里，**必须限频**：40 s 级编译期里逐帧打日志会把日志缓冲冲掉。
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastWarmWaitLogMs >= 3_000L) {
+                lastWarmWaitLogMs = nowMs
+                Log.i(TAG, "SURFACE-GPU: 材质预热未就绪，本帧不建件（$materialPath）")
+            }
+            close()
+            return false
+        }
 
         val builtMaterial = loadMaterial() ?: run {
             Log.w(TAG, "SURFACE-GPU: 材质不可用，窗面退回 CPU 光栅")
@@ -818,10 +834,13 @@ class PlanetSurfaceShaderSurface(
             PARAMETER_DEM_TO_BODY_Y to recipe.toBodyY.toVector3(),
             PARAMETER_DEM_TO_BODY_Z to recipe.toBodyZ.toVector3(),
         )
+        // 着色器带限用的足迹：**屏幕像素**口径（128 纹素 → 1920 像素），并钳到精度下限。
+        // 判据与推导见 `PlanetSurfaceRecipe.shadingFootprintM`。
+        val shadingFootprintM = PlanetSurfaceRecipe.shadingFootprintM(recipe.texelGroundM)
         val scalars = listOf(
             PARAMETER_RADIUS to recipe.radiusM.toFloat(),
             PARAMETER_EYE_DISTANCE to recipe.eyeDistanceM.toFloat(),
-            PARAMETER_FOOTPRINT to recipe.texelGroundM.toFloat(),
+            PARAMETER_FOOTPRINT to shadingFootprintM.toFloat(),
             PARAMETER_AMPLITUDE to recipe.amplitudeM.toFloat(),
             PARAMETER_METERS_PER_UNIT to recipe.metersPerNormalizedUnit.toFloat(),
             PARAMETER_SEA_LEVEL_01 to recipe.seaLevel01.toFloat(),
@@ -876,7 +895,7 @@ class PlanetSurfaceShaderSurface(
         val readBackFootprint = runCatching {
             material.getParameter(PARAMETER_FOOTPRINT, Float::class.javaObjectType) as? Float
         }.getOrNull()
-        val expectedFootprint = recipe.texelGroundM.toFloat()
+        val expectedFootprint = shadingFootprintM.toFloat()
         if (readBackFootprint == null || abs(readBackFootprint - expectedFootprint) > 1e-3f) {
             Log.w(TAG, "SURFACE-GPU: 参数回读不一致 足迹写入 $expectedFootprint 读出 $readBackFootprint")
             allWritten = false
@@ -1054,6 +1073,16 @@ class PlanetSurfaceShaderSurface(
 
         /** 与全局一致的日志标签。 */
         private const val TAG = "SpaceTraveler"
+
+        /**
+         * 「材质预热未就绪」这行日志的限频间隔（毫秒）：3 s。
+         *
+         * 未就绪期间**每一帧**都会尝试建件，真机上着色器图编译要 40 s 级
+         * （2026-12-10 BUG-0343 的 Lite 实测 40 639 ms），逐帧打日志会把整个 logcat 缓冲冲掉，
+         * 反而看不到编译完成 / 失败那两行关键证据。
+         */
+        @Volatile
+        private var lastWarmWaitLogMs = 0L
 
         /** 实体名（从实体列表里一眼认出来）。 */
         private const val ENTITY_NAME = "PlanetSurfaceShaderSurface"
@@ -1379,7 +1408,160 @@ class PlanetSurfaceShaderSurface(
                 }
                 .getOrNull() != null
         }
+
+        /**
+         * 预热行星表面材质：完整加载一次后立刻丢掉，只为把平台的着色器编译 / 管线缓存落地。
+         *
+         * ## 为什么必须预热（2026-12-10 真机连挂两次 ANR）
+         *
+         * `ShaderGraphMaterial.loadFromAssetBundle` 在真机上**首次**调用要 5 s 以上
+         * （native `MaterialResource::load` 等渲染线程编译着色器图；两次 ANR 的主线程栈都停在这一行）。
+         * 而第一次调用来自帧回调：`ensureSkyDisc` → `show` → `loadMaterial`
+         * ⇒ 主线程被按住 5 s，`Input dispatching timed out`，随后平台渲染看门狗把整个 XR 运行时重启。
+         *
+         * 所以要在**没有帧压力、也没有输入可丢**的时刻（舱内装配期）把这一次编译做掉。
+         *
+         * ## 为什么放在后台线程
+         *
+         * 它是"主线程等渲染线程"，不是"必须主线程"。放后台线程时，即使它慢，也只是那一个线程在等，
+         * 帧回调与输入派发照常。预热失败不影响正确性：真正的加载仍走原来那条路（只是还可能慢）。
+         *
+         * @param path bundle 内材质全路径
+         * @return 预热耗时（毫秒）；`-1` = 资产包都拿不到，预热无从谈起
+         */
+        fun prewarm(path: String = MATERIAL_PATH): Long {
+            if (cachedBundle == null && bundle() == null) {
+                Log.w(TAG, "SURFACE-GPU: 材质预热跳过（资产包不可用）path=$path")
+                return -1L
+            }
+            val bundle = bundle() ?: return -1L
+            Log.i(TAG, "SURFACE-GPU: 材质预热开始 path=$path 线程=${Thread.currentThread().name}")
+            val startedAtNanos = System.nanoTime()
+            val loaded =
+                runCatching { ShaderGraphMaterial.loadFromAssetBundle(bundle, path) }
+                    .onFailure {
+                        Log.w(
+                            TAG,
+                            "SURFACE-GPU: 材质预热失败（$path）-> ${it.javaClass.simpleName}: ${it.message}",
+                        )
+                    }
+                    .getOrNull()
+            val millis = (System.nanoTime() - startedAtNanos) / 1_000_000
+            Log.i(
+                TAG,
+                "SURFACE-GPU: 材质预热${if (loaded != null) "完成" else "未成功"} 用时=${millis}ms " +
+                    "path=$path 线程=${Thread.currentThread().name}",
+            )
+            return millis
+        }
+
+        /**
+         * 预热状态：`0` 未开始，`1` 进行中，`2` 就绪。
+         *
+         * 让帧回调能问"现在建圆面会不会把主线程按住 5 s"，从而在本帧直接退回球面代理，
+         * 而不是赌平台这次已经编译好。
+         */
+        private val warmState = java.util.concurrent.atomic.AtomicInteger(0)
+
+        /**
+         * 在**后台线程**做一次预热，且只做一次（多帧调用 / 多扇窗共用同一份材质）。
+         *
+         * 用单线程执行器而不是 `Dispatchers.IO`：预热是"一次性、不可取消"的原生调用，
+         * 与协程调度器解耦更安全（协程取消不会打断原生加载，却会让状态位永远停在"进行中"）。
+         *
+         * @return `true` = 已经就绪（本帧可以放心建件）；`false` = 刚起 / 进行中
+         */
+        fun warmInBackground(path: String = MATERIAL_PATH): Boolean {
+            if (warmState.get() == WARM_READY) return true
+            // 对照实验口：`setprop debug.spacetraveler.shaderpath <bundle 内路径>` 可直接指定
+            // 要编译哪一份材质图（用来分辨"平台编译不了这张图"与"后台线程不能调"）。
+            val probePath = DeviceShaderWarmPolicy.probePath()
+            val effectivePath = probePath ?: path
+            // 真机**禁止**在场景运行期加载着色器图：实测（2026-12-10，PICO Space Pro）
+            // 主线程调用 = `Input dispatching timed out` ANR；后台线程调用 = 渲染线程被冻住，
+            // 约 30 s 后平台看门狗把 `com.pico.spatial.runtime` 与整个应用一起重启。
+            // 两种都不可接受，所以真机上先退回 CPU / 球面代理，等有"安全加载时机"的方案再打开。
+            // 模拟器不受这条限制（ANGLE 编译快，历史上一直走这条路）。
+            if (!DeviceShaderWarmPolicy.isAllowed()) {
+                if (warmState.get() != WARM_BLOCKED) {
+                    warmState.set(WARM_BLOCKED)
+                    Log.w(
+                        TAG,
+                        "SURFACE-GPU: 真机不预热着色器图（会冻住渲染线程 -> 运行时重启），" +
+                            "本帧退回 CPU/球面代理 path=$effectivePath",
+                    )
+                }
+                return false
+            }
+            if (warmState.compareAndSet(WARM_IDLE, WARM_RUNNING)) {
+                Log.i(TAG, "SURFACE-GPU: 材质预热开始 path=$effectivePath")
+                Thread(
+                    {
+                        runCatching { prewarm(effectivePath) }
+                        warmState.set(WARM_READY)
+                    },
+                    "ST-T1-MaterialWarm",
+                ).apply {
+                    isDaemon = true
+                    start()
+                }
+            }
+            return warmState.get() == WARM_READY
+        }
+
+        /** 材质是否已预热就绪；帧回调据此决定能不能在**本帧**建圆面。 */
+        fun isWarmReady(): Boolean = warmState.get() == WARM_READY
+
+        /** 预热状态位：未开始。 */
+        private const val WARM_IDLE = 0
+
+        /** 预热状态位：进行中。 */
+        private const val WARM_RUNNING = 1
+
+        /** 预热状态位：就绪。 */
+        private const val WARM_READY = 2
+
+        /** 预热状态位：被策略禁止（真机现状），不再重复尝试、也不再刷日志。 */
+        private const val WARM_BLOCKED = 3
     }
+
+/**
+ * 「运行时能不能加载着色器图」的策略（`gpu-dual-path.mdc`：只在组合根做选择）。
+ *
+ * 实测依据（2026-12-10，真机 PICO Space Pro，见 `docs/bugs/BUG-0343`）：
+ * - 主线程 `ShaderGraphMaterial.loadFromAssetBundle` 首次调用 5–6 s ⇒ `Input dispatching timed out`；
+ * - 后台线程同一调用会让渲染线程停住，约 30 s 后平台看门狗把 `com.pico.spatial.runtime` 与
+ *   应用进程一起重启。
+ *
+ * 所以真机默认关闭；可用系统属性 `debug.spacetraveler.gpuwarm=1` 临时打开做对照实验
+ * （`adb shell setprop debug.spacetraveler.gpuwarm 1`）。模拟器不受限制。
+ */
+object DeviceShaderWarmPolicy {
+    /** 是否允许在场景运行期加载着色器图材质。 */
+    fun isAllowed(): Boolean {
+        if (EmulatorRuntime.isEmulator()) return true
+        if (probePath() != null) return true
+        return readProperty("debug.spacetraveler.gpuwarm") == "1"
+    }
+
+    /**
+     * 对照实验口：直接指定要编译哪一份材质图（`setprop debug.spacetraveler.shaderpath <路径>`）。
+     *
+     * 用途是把"平台编译不了这张图"与"后台线程不能调"两个变量分开：
+     * 换成 `ProbeScene/Root/ProbePlane/ProbeMaterial`（常量色）还能通过 ⇒ 平台没问题、是这张图太重。
+     *
+     * @return 非空白路径时返回它；未设置返回 `null`（走产品路径）
+     */
+    fun probePath(): String? = readProperty("debug.spacetraveler.shaderpath").takeIf { it.isNotBlank() }
+
+    /** 读 Android 系统属性（反射，避免依赖 @hide 的 `SystemProperties` 编译期符号）。 */
+    private fun readProperty(key: String): String =
+        runCatching {
+            Class.forName("android.os.SystemProperties")
+                .getMethod("get", String::class.java, String::class.java)
+                .invoke(null, key, "") as? String ?: ""
+        }.getOrDefault("")
+}
 }
 
 /**

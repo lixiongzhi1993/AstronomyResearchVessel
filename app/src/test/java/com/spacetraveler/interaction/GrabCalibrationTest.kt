@@ -127,6 +127,39 @@ class GrabCalibrationTest {
         assertEquals(Vec3.ZERO, correction.shiftOf(GrabCatalog.joystick.id))
     }
 
+    /**
+     * 口径迁移：只有"老数据 + 真的标过"才作废。
+     *
+     * 干净安装不能被清（没有条目），当前版本当然不能清，将来抬版本要清。
+     */
+    @Test
+    fun `旧口径的握持标定只在真有数据时作废`() {
+        // 干净安装：偏好里什么都没有
+        assertFalse(shouldDiscardGrabCalibration(savedVersion = null, hasEntries = false))
+        // 带版本号之前标过：不知道那 8 个点是在哪个空间量出来的
+        assertTrue(shouldDiscardGrabCalibration(savedVersion = null, hasEntries = true))
+        // 当前口径
+        assertFalse(
+            shouldDiscardGrabCalibration(
+                savedVersion = GRAB_CALIBRATION_SPACE_VERSION,
+                hasEntries = true,
+            ),
+        )
+        // 以后抬版本：不管有没有条目，旧数一律作废
+        assertTrue(
+            shouldDiscardGrabCalibration(
+                savedVersion = GRAB_CALIBRATION_SPACE_VERSION - 1,
+                hasEntries = true,
+            ),
+        )
+        assertTrue(
+            shouldDiscardGrabCalibration(
+                savedVersion = GRAB_CALIBRATION_SPACE_VERSION - 1,
+                hasEntries = false,
+            ),
+        )
+    }
+
     /** 食指伸直、其余三指收拢、拇指张开。尺度取掌心到中指近节 9 cm。 */
     private fun indexUp(): HandFrame {
         val joints = HashMap<HandJointKind, HandJointPose>()

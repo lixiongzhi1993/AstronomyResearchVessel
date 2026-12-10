@@ -763,6 +763,40 @@ vec3 psNormalAt(
     return result / sqrt(length2);
 }
 
+// ─── 法线（N1，2026-12-10）：一次高度求值 + 屏幕空间导数 ─────────────────────
+//
+// 与真机版 `planetSurface.glsl` 的同名函数逐字相同（镜像锁只锁观感常量，但这条
+// 决定观感的"坡向"必须两边一致，否则 T1 模拟器 → T2 真机切换时明暗会换一套）。
+//
+// 为什么换掉上面的四邻域中心差分：那是"高度 + 五类地貌"子树被内联 4 份的根源，
+// 真机冷编译因此到 34.9 s（KB 05 `C101`）。语义不变：`stepM = footprint × 1.5`
+// 本来就约等于一两个像素，所以中心差分与屏幕空间导数是同一个尺度上的同一个量。
+//
+// 精度坑（float32）：不要对 `direction * radius` 求导（半径 3.4e6 m 处 ulp 0.25 m，
+// 近距离会被量化吃掉）；要对**单位方向**与**高度**分别求导再组合。
+//
+// @param directionBody      像素中心的单位方向（天体坐标）
+// @param radiusM            球半径（米）
+// @param heightAboveRadiusM 该点相对球面的高度（米，`psClampHeight` 之后）
+// @return 单位外法线（天体坐标）
+vec3 psDerivativeNormal(vec3 directionBody, float radiusM, float heightAboveRadiusM)
+{
+    vec3 directionStepX = dFdx(directionBody);
+    vec3 directionStepY = dFdy(directionBody);
+    float heightStepX = dFdx(heightAboveRadiusM);
+    float heightStepY = dFdy(heightAboveRadiusM);
+
+    float shellRadiusM = radiusM + heightAboveRadiusM;
+    vec3 tangentX = shellRadiusM * directionStepX + directionBody * heightStepX;
+    vec3 tangentY = shellRadiusM * directionStepY + directionBody * heightStepY;
+
+    vec3 areaNormal = cross(tangentX, tangentY);
+    float areaLength = length(areaNormal);
+    if (areaLength < 1e-9) return directionBody;
+    vec3 unitNormal = areaNormal / areaLength;
+    return (dot(unitNormal, directionBody) < 0.0) ? -unitNormal : unitNormal;
+}
+
 // ─── 配色 / 光照 / 天空 / 水面 / 气巨：与真机版逐行一致 ────────────────────
 
 vec3 psBiome(float heightRatio, float seaLevel, vec3 p0, vec3 p1, vec3 p2, vec3 p3, vec3 p4)
@@ -3143,6 +3177,14 @@ void planetSurface(
     {
         // P3：真实高程档必须用 **DEM 法线**，否则这一档画的是程序化地形的坡向，
         // 与 `debug 0` 的明暗来源不是同一套，无法用来给 DEM 法线取证（2026-11-20）。
+        //
+        // 2026-12-10：程序化分支改用 `psDerivativeNormal`（与 `debug 0` 同一个函数），
+        // 不再在 debug 分支里多内联一份「高度 + 地貌」（真机冷编译 34.9 s 的一环，KB C101）。
+        float probeHeight = psClampHeight(
+            psHeightM(hitDirection, footprintM, metersPerUnit, seaLevelM, amplitudeM, shapeSeed, ridgeSeed)
+                + psLfMeters(hitDirection, footprintM, radius, amplitudeM, landformSeed,
+                    landformCraterLarge, landformCraterSmall, landformCanyon, landformVolcano, landformDune),
+            amplitudeM);
         vec3 n = (demRealElevation > 0.5)
             ? psDemNormalAt(
                 hitDirection,
@@ -3154,21 +3196,7 @@ void planetSurface(
                 probeDemSouth,
                 probeDemEast,
                 probeDemWest)
-            : psNormalAt(
-                hitDirection,
-                radius,
-                footprintM,
-                metersPerUnit,
-                seaLevelM,
-                amplitudeM,
-                shapeSeed,
-                ridgeSeed,
-                landformSeed,
-                landformCraterLarge,
-                landformCraterSmall,
-                landformCanyon,
-                landformVolcano,
-                landformDune);
+            : psDerivativeNormal(hitDirection, radius, probeHeight);
         colorOut = n * 0.5 + vec3(0.5);
         return;
     }
@@ -3211,26 +3239,13 @@ void planetSurface(
     }
     else
     {
-        normal = psNormalAt(
-            hitDirection,
-            radius,
-            footprintM,
-            metersPerUnit,
-            seaLevelM,
-            amplitudeM,
-            shapeSeed,
-            ridgeSeed,
-            landformSeed,
-            landformCraterLarge,
-            landformCraterSmall,
-            landformCanyon,
-            landformVolcano,
-            landformDune);
+        // 高度先算：下面的导数法线要用它（见 `psDerivativeNormal` 的注释）。
         height = psClampHeight(
             psHeightM(hitDirection, footprintM, metersPerUnit, seaLevelM, amplitudeM, shapeSeed, ridgeSeed)
                 + psLfMeters(hitDirection, footprintM, radius, amplitudeM, landformSeed,
                     landformCraterLarge, landformCraterSmall, landformCanyon, landformVolcano, landformDune),
             amplitudeM);
+        normal = psDerivativeNormal(hitDirection, radius, height);
     }
     float heightRatio = height / max(amplitudeM, 1e-6);
 

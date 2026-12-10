@@ -61,6 +61,18 @@ class RoomMeshOccluder private constructor(
     val failedCount: Int,
     /** 是否连承重面也当遮挡体。 */
     val includeStructural: Boolean,
+    /**
+     * 锚点 Stage 坐标 → 内容坐标的**位置平移量**（`T`，米）。
+     *
+     * 为什么只存平移量而不是整个换算函数：建遮挡体（每锚点 1 次）与挖孔（每顶点 1 次，
+     * 48 个锚点 × 数百顶点）都要用；逐顶点调 `convertPositionFrom` 会把主线程拖住。
+     * 平移量在建立时取一次，之后顶点只需三次加法。
+     *
+     * 精确性依赖"两个坐标系之间没有倾斜"（实测 `R` 为单位阵，见
+     * `docs/review/2026-12-09-coordinate-space-audit.md` §1）；若将来出现倾斜，
+     * 这里必须改成按旋转重建顶点，不能只加平移。
+     */
+    private val contentShiftM: Vec3 = Vec3(0f, 0f, 0f),
 ) {
 
     /** 遮挡是否生效（`cockpit occluder off` 之后为 `false`，退回 CPU 件级判定）。 */
@@ -196,12 +208,19 @@ class RoomMeshOccluder private constructor(
         if (vertices.isEmpty() || indices.size < 3) return null
 
         // 顶点只转一次：一个锚点的三角形共享顶点，写在循环里会重复算 O(indices) 次。
+        // 位置同样要换到**内容空间**：舷窗吸附区（`PortholeAperture`）是 content 系的，
+        // 不换就等于拿偏了一个房间向量的三角形去判"该不该挖"，洞会开在窗旁边。
+        val shift = contentShiftM
         val stageVertices =
             Array(vertices.size) { index ->
                 val local = vertices[index]
                 val scaled = Vector3(local.x * scale.x, local.y * scale.y, local.z * scale.z)
                 val rotated = quaternion.rotateVector(scaled)
-                Vec3(position.x + rotated.x, position.y + rotated.y, position.z + rotated.z)
+                Vec3(
+                    position.x + rotated.x + shift.x,
+                    position.y + rotated.y + shift.y,
+                    position.z + rotated.z + shift.z,
+                )
             }
 
         val remap = IntArray(vertices.size) { -1 }
@@ -369,11 +388,13 @@ class RoomMeshOccluder private constructor(
          *
          * @param content 场景内容容器
          * @param includeStructural `true` = 连墙面 / 天花板也当遮挡体（调试 A/B）
+         * @param mapPoint 锚点位置换算（Stage → 内容空间）；`null` = 不换（旧行为）
          * @return 遮挡体句柄；没有可用锚点 / 材质加载失败时 `null`
          */
         suspend fun attach(
             content: SpatialViewContent,
             includeStructural: Boolean = false,
+            mapPoint: ((Vec3) -> Vec3)? = null,
         ): RoomMeshOccluder? {
             val bundle =
                 withContext(Dispatchers.IO) {
@@ -421,8 +442,22 @@ class RoomMeshOccluder private constructor(
                 }
             val skipped = anchors.size - candidates.size
 
-            // **平台网格加载一律离开主线程**（见 attach 的线程纪律）。
+            // 平台网格加载一律离开主线程**（见 attach 的线程纪律）。
             val loadedMeshes = loadAnchorMeshes(candidates)
+
+            // 锚点位置（Stage）→ 内容空间：只取一次平移量，之后每锚点/每顶点只做加法。
+            val shift = mapPoint?.invoke(Vec3(0f, 0f, 0f)) ?: Vec3(0f, 0f, 0f)
+            if (shift.x != 0f || shift.y != 0f || shift.z != 0f) {
+                Log.i(
+                    TAG_ROOM_OCCLUDER,
+                    "ROOM-OCC: 锚点坐标换算到内容空间 shift=(%.3f,%.3f,%.3f) m".format(
+                        java.util.Locale.US,
+                        shift.x,
+                        shift.y,
+                        shift.z,
+                    ),
+                )
+            }
 
             var failed = 0
             val nodes = ArrayList<OccluderNode>(loadedMeshes.size)
@@ -434,7 +469,7 @@ class RoomMeshOccluder private constructor(
                     continue
                 }
                 val built =
-                    runCatching { buildOccluderEntity(loaded.anchor, mesh, material) }
+                    runCatching { buildOccluderEntity(loaded.anchor, mesh, material, shift) }
                         .onFailure {
                             Log.w(
                                 TAG_ROOM_OCCLUDER,
@@ -455,7 +490,7 @@ class RoomMeshOccluder private constructor(
                         originalMesh = mesh,
                     ),
                 )
-                logAnchorFootprint(loaded.anchor)
+                logAnchorFootprint(loaded.anchor, shift)
             }
             if (nodes.isEmpty()) {
                 Log.w(
@@ -475,6 +510,7 @@ class RoomMeshOccluder private constructor(
                     skippedCount = skipped,
                     failedCount = failed,
                     includeStructural = includeStructural,
+                    contentShiftM = shift,
                 )
             occluder.setActive(true)
             Log.i(
@@ -493,8 +529,10 @@ class RoomMeshOccluder private constructor(
          *
          * 盒子的算法：顶点是锚点局部坐标（米），先按锚点四元数转到世界系再平移；
          * 不采信 `boundingBoxSize` 的语义（"以锚点原点为角"还是"以原点为中心"文档没写死）。
+         *
+         * [shift] 把盒子换到**内容空间**，这样读数才能直接与 `room` / 舷窗 / 座舱的位置比对。
          */
-        private fun logAnchorFootprint(anchor: MeshAnchor) {
+        private fun logAnchorFootprint(anchor: MeshAnchor, shift: Vec3) {
             val transform = anchor.transform
             val position = transform?.position
             val quaternion = transform?.quaternion
@@ -511,9 +549,9 @@ class RoomMeshOccluder private constructor(
             var maxZ = -Float.MAX_VALUE
             for (vertex in vertices) {
                 val world = quaternion?.rotateVector(vertex) ?: vertex
-                val x = world.x + position.x
-                val y = world.y + position.y
-                val z = world.z + position.z
+                val x = world.x + position.x + shift.x
+                val y = world.y + position.y + shift.y
+                val z = world.z + position.z + shift.z
                 if (x < minX) minX = x
                 if (y < minY) minY = y
                 if (z < minZ) minZ = z
@@ -586,19 +624,25 @@ class RoomMeshOccluder private constructor(
          * 一个已加载网格的锚点 → 一个遮挡体实体（**主线程**装配，只做 ECS 挂接）。
          *
          * `MeshResource.loadFromMeshAnchor` 给的网格是**锚点局部坐标**，
-         * 所以实体的变换必须写成锚点的 Stage 变换（`MeshAnchor.transform` 已经是 Stage 系）。
+         * 所以实体的变换必须写成锚点的变换 —— 但位置要用 [shift] 换算到**内容空间**：
+         * 锚点是 Stage 系，实体在 content 系，不换算整块遮挡体就偏一个房间向量（真机实测 25.6 cm）。
+         *
+         * @param shift 位置平移量（Stage → 内容空间）
          */
         private fun buildOccluderEntity(
             anchor: MeshAnchor,
             mesh: MeshResource,
             material: ShaderGraphMaterial,
+            shift: Vec3,
         ): Entity {
             val entity = ModelEntity(mesh = mesh, material = material).apply {
                 setName("RoomOccluder_${anchor.anchorUUID}")
             }
             val transform = anchor.transform
             entity.components[TransformComponent::class.java]?.apply {
-                transform.position?.let { position -> setPosition(Vector3(position.x, position.y, position.z)) }
+                transform.position?.let { position ->
+                    setPosition(Vector3(position.x + shift.x, position.y + shift.y, position.z + shift.z))
+                }
                 transform.quaternion?.let { setQuaternion(it) }
                 transform.scale?.let { scale -> setScaleVector(Vector3(scale.x, scale.y, scale.z)) }
             }

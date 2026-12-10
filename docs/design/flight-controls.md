@@ -58,22 +58,28 @@
 `STRAFE_HORIZONTAL`(+1 右) / `STRAFE_VERTICAL`(+1 上) /
 `LONGITUDINAL`(+1 前) / `THROTTLE`。
 
-### 1.3 三个方法
+### 1.3 五个方法与轴来源
 
 ```kotlin
 interface FlightControl {
     fun press(operation: FlightOperation)   // 幂等
     fun release(operation: FlightOperation) // 幂等
     fun releaseAll()                        // 清输入 + 推力杆收回行程零点（油门倍率不动）
-    fun setAxis(axis: FlightAxis, value: Float)  // 越界自动夹紧
+    fun setAxis(axis: FlightAxis, value: Float)                     // 不分来源，按 MANUAL 写（旧签名保留）
+    fun setAxis(source: FlightAxisSource, axis: FlightAxis, value: Float) // 越界自动夹紧
+    fun releaseAxis(source: FlightAxisSource, axis: FlightAxis)     // 让出这一轴
+    fun releaseSource(source: FlightAxisSource)                     // 让出这个来源的全部轴
     fun setThrottle(fraction: Float)
     fun snapshot(): FlightInput             // 本帧合并结果
 }
 ```
 
-**合并规则**（唯一实现在 `FlightInputState.snapshot()`）：离散操作 → `±1`，与模拟轴
+**合并规则**（唯一实现在 `FlightInputState`）：离散操作 → `±1`，与模拟轴
 **相加后夹紧**；正反操作同时按下互相抵消为 0。相加而不是覆盖，是因为真实操作台可能
 同时有"按钮点动"和"摇杆模拟"两路。
+
+**模拟轴不是一块共享内存**：每条轴分 5 个来源槽，见 §1.6。写 `0f` 是一次
+"我要这一轴停在 0"的意图，**不是**"我松手了"。
 
 ### 1.4 接一个实体操作台要做的三件事
 
@@ -97,7 +103,69 @@ interface FlightControl {
 | 摇杆底座后 1 枚按钮 | 循环「转向 → 滚转 → 横移」 | `CockpitStickMode.next()` |
 | 按钮面板摆位（2026-12-09 第三轮） | 两块都斜向上 45°、中心高 **`0.075 m`**（下沿 `0.047` 与甲板顶面齐平，上沿 `0.103`）；**近边（上沿）到各自底座后沿 50 mm**。中心 z 按底座深度反解：推杆 `+0.212 m`（后沿 `+0.134`）、摇杆 `+0.176 m`（后沿 `+0.098`）——两块底座深度不同，不能共用同一个局部 z。推杆面板不能再近也不能再低：满行程握把后沿在 `z = +0.145`、竖直 `0.058…0.176`，面板本体到握把后下角仍留 59 mm | `CockpitControlLayout.panelCenterZ(panel)` / `PANEL_CENTER_Y_M`（绘制与命中同源） |
 | 摇杆三模式 | 转向 = 前后俯仰 + 左右偏航；滚转 = 前后俯仰 + 左右滚转（两轴可耦合同时给）；横移 = 前后 → 垂直上下、左右 → 水平左右，不转向 | `CockpitStickMapping.channels` |
+| 平板转向轮盘（2026-12-09 晚） | 轮盘**始终保留俯仰**；左右轴按实体杆当前模式接：转向 / 横移模式接偏航，滚转模式接**滚转**（标签随之变成「滚转 / 俯仰」）。切模式那一帧把 `YAW` / `ROLL` **让出**（`releaseAxes`，不是写 0），避免旧轴停在非零值上自己转，也不堵住其它来源 | `CockpitStickMapping.rotatePadChannels` + `PortholeEditorHost.cockpitStickMode` |
+| 实体杆模型的偏折 | 杆永远只有前后 / 左右**两个自由度**，模式只改"左右接给哪个飞行轴"；画面偏折按模式**回读通道**（转向 → pitch + yaw、滚转 → pitch + roll、横移 → strafeUp + strafeRight），不直接拿 `yawInput` | `CockpitStickMapping.visualDeflection`（[BUG-0336](../bugs/BUG-0336-cockpit-stick-roll-strafe-mode-dead.md)） |
 | 双手同时操作 | 推杆与摇杆各占一只手，同帧互不抢占，也不因抓到一件就把另一件松手写零 | `CockpitControlDeck.step` + `CockpitFixtureGrab.instantGrabs` |
+
+### 1.6 轴所有权：来源仲裁 + 显式让出（2026-12-09）
+
+**为什么需要**：五条模拟轴有五个生产者（实体杆、平板轮盘、平板滑条、自动驾驶、调试指令）。
+旧的写法是谁后写谁生效，由此出两类缺陷：
+
+- **轴锁死**：手推着杆去收起驾驶组件（或关 `perf` 闸 / 组件加载中），帧编排早退，
+  最后写入的值留在轴里，船一直按那个杆位转（[BUG-0339](../bugs/BUG-0339-stick-axes-locked-after-cockpit-stow.md)）。
+- **互踩**：自动驾驶写 `yaw`，手一动就被覆盖；手不动时自动驾驶又把手写进去的值当成自己的。
+
+**口径**：
+
+| 概念 | 定义 |
+| --- | --- |
+| 来源 | `FlightAxisSource`：`MANUAL`(50) / `TABLET_PAD`(40) / `TABLET_SLIDER`(30) / `AUTOPILOT`(20) / `DEBUG`(10) |
+| 意图 | 某来源在某轴上的值（`-1..1`），或**空**（`Float.NaN`，表示这一来源没有意见） |
+| 读轴 | 按优先级从高到低找第一个非空意图；全空则 0 |
+| 让出 | `releaseAxis` / `releaseSource` 把槽清空。**不是写 0** |
+
+**为什么"写 0"不能当"松手"**：写 0 是一条有效的意图（"我要它停在 0"），
+它会按优先级压住更低的来源。手写 0 会让平板与自动驾驶完全失效；
+自动驾驶写 0 会盖住调试通道。松手的语义是"我没有意见"，只能用让出表达。
+
+**优先级依据**：
+
+| 关系 | 谁赢 | 为什么 |
+| --- | --- | --- |
+| 手 vs 平板 | 手 | 同轴冲突时物理握杆更即时、更可能是有意操作 |
+| 轮盘 vs 滑条 | 轮盘 | 轮盘是两轴连续量，一动说明在做连续机动；滑条是单轴设定 |
+| 平板 vs 自动驾驶 | 平板 | 自动驾驶是玩家操作的替代者，玩家一碰就让位（`noteManualInput` 让航线退出自动驾驶） |
+| 自动驾驶 vs 调试 | 自动驾驶 | 调试是后门，只在没人在飞时生效 |
+
+**每帧纪律**：
+
+- 实体杆：`CockpitStickAxes.write(control, channels)`，手不在杆上（含早退路径）调 `release`，
+  重复让出幂等。
+- 自动驾驶：每帧开头 `releaseSource(AUTOPILOT)`，航线段结束用 `releaseAxis`，
+  这样"这一帧没写"就等于"这一帧没有自动驾驶意图"。
+
+**摇杆零位与死区**：杆位移相对**起抓点** `grab.startHandM`（不是杆的静态转轴），
+死区 `STICK_DEAD_ZONE = 0.03`（3 % × 62 mm ≈ 1.9 mm）内恒为 0，死区外按
+`(|x| − dz) / (1 − dz)` 重标定，推到底仍是 ±1（[BUG-0340](../bugs/BUG-0340-joystick-grab-jumps-without-deadzone.md)）。
+代价是**松手再抓会重新定零**，与真实弹簧杆"松手回中"的观感一致。
+
+**切模式的交叉渐变**：模式只改"左右那一路接到哪个飞行轴"，所以满杆点模式按钮时
+`YAW` 会从满舵瞬间掉到 0、`ROLL` 从 0 跳到满舵 —— 船的姿态角速度是一次**硬切**。
+现在按下那一帧记下旧模式，之后 `MODE_BLEND_SECONDS = 0.25 s` 内按 smoothstep 把
+**新旧两套通道加权平均**（不是相加，任何时刻都不会超过满舵）：
+
+| 时刻 | `yaw` | `roll` | 说明 |
+| --- | --- | --- | --- |
+| 按下那一帧 | 1.0 | 0.0 | 还是旧映射，船没有跳变 |
+| +0.125 s | 0.5 | 0.5 | 两个轴各给一半，观众看得出"在换" |
+| +0.25 s | 0.0 | 1.0 | 新映射完全接管 |
+
+杆**模型**的偏折按同一比例混合（`visualDeflection(mode, channels, fromMode, blendAmount)`）：
+只混合飞行轴的话，模型会在切换那一帧先回正再倒向新方向，那是画面硬切。
+过渡只在**手在杆上**时产生通道；手离开时通道为 `null`，过渡按时间自然走完，不会留到下一次抓杆。
+平板的转向轮盘不参与混合 —— 它在切模式那一帧直接让出 `TABLET_PAD` 的 `YAW` / `ROLL`
+（`FlightAppScreen`），下一次拖动就是新映射，不存在残留（审查 R5 的边界）。
 
 ---
 
@@ -448,7 +516,8 @@ PortholeSpace.applyDustField（每扇窗 2 个实体：平移 + 旋转）  ← �
 ### 6.5 换挡抖动（用相对运动模拟"船在震"）
 
 文件：[`flight/ShakeModel.kt`](../../app/src/main/java/com/spacetraveler/flight/ShakeModel.kt)
-（纯 Kotlin，可 JVM 单测）+ [`navigation/adapter/SkyFlightRig.kt`](../../app/src/main/java/com/spacetraveler/navigation/adapter/SkyFlightRig.kt)
+（纯 Kotlin，可 JVM 单测）+ [`tablet/CockpitShakeHost.kt`](../../app/src/main/java/com/spacetraveler/tablet/CockpitShakeHost.kt)
+（边沿判定 + 事件分派 + `SHAKE:` 日志，纯 JVM）+ [`navigation/adapter/SkyFlightRig.kt`](../../app/src/main/java/com/spacetraveler/navigation/adapter/SkyFlightRig.kt)
 
 **房间不能晃**（`navigation.md` §0.1：玩家身体与房间是真实的，晃房间会晕、会穿墙）。
 所以抖动做在**窗外的宇宙**上：整片天球按一个几度以内的小角度来回摆，
@@ -478,14 +547,17 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
 幅度按约 2.5 倍一档、频率按约 1.55 倍一档递增。幅度跨度之所以只有 0.12°–11.7°：
 整墙视场只有几十度，1° 已经占满约 1.5% 屏幕，再大就从"震"变成"翻跟头"了。
 
-#### 四个配方
+#### 配方表（每个都对齐一条音频窗口，需求 2026-12-10 第 1–4 条）
 
-| 场景 | 幅频 | 时长 | 包络 | 触发条件 |
-| --- | --- | --- | --- | --- |
-| 0 ↔ 低速（引擎启停） | `CA` | 2.0 s | 慢起 0.5 s / 慢收 0.8 s | 前进速度跨越 `START_STOP_SPEED_THRESHOLD_KM_PER_SECOND`（1 km/s）的**那一帧** |
-| 其它升 / 降档 | `BD` | 1.0 s | 快起 0.06 s / 快收 0.45 s | `FlightSession.lastTierTransition()` 出现新的迁移对象 |
-| 天体降落 | `CC` | 3.0 s | 慢起 0.35 s / 慢收 1.2 s | **仅记录，未接线**（等"可降落"功能做出来再触发） |
-| **跃迁退出抵达** | `AC` | 2.0 s | 快起 0.2 s / 慢收 0.9 s | `WarpTransit` 抵达（窗口内拉杆或窗口到期）的那一帧，与目标天体"光点暴涨"动画**同时**开始 |
+| 场景 | 幅频 | 时长 | 包络 | 触发条件 | 对齐的音频 |
+| --- | --- | --- | --- | --- | --- |
+| 0 ↔ 低速（引擎启停） | `CA` | 2.0 s | 慢起 0.5 s / 慢收 0.8 s | 前进速度跨越 `START_STOP_SPEED_THRESHOLD_KM_PER_SECOND`（1 km/s）的**那一帧**，且相位为 `IDLE` | `shipStart`（同帧起播，**2.0 s 处停**） |
+| 其它升 / 降档 | `BD` | 1.0 s | 快起 0.06 s / 快收 0.45 s | `FlightSession.lastTierTransition()` 出现新的迁移对象 | 无（降档声是独立一次性音效） |
+| 天体降落 | `AA` | 6.024 s | 慢起 0.35 s / 慢收 1.2 s | 相位进入 `DOCKED`（非 `TAKEOFF` 来） | `landing`（6.024 s 素材，同帧起播） |
+| 起飞前半段 | `AA` | **保持型**（松开后 0.6 s 收振） | 慢起 0.4 s | 相位进入 `TAKEOFF`；离开该相位时松开 | `takeoffLoop` 循环（同帧起、同帧停） |
+| 起飞完成 | `CB` | 1.70 s | 快起 0.2 s / 慢收 0.6 s | 相位离开 `TAKEOFF` 且不是退回 `DOCKED` | `takeoffEnd`（RMS 峰值在 1.70 s） |
+| 抵达贴脸表演结束 | `BC` | 3.0 s | 慢起 0.25 s / 慢收 0.9 s | `advanceArrivalApproach` 进度到 1 的那一帧 | `warpArrival` 剩余 3.0 s（总 8.0 s − 扑面 5.0 s） |
+| **跃迁退出抵达** | `AC` | 2.0 s | 快起 0.2 s / 慢收 0.9 s | `WarpTransit` 抵达（窗口内拉杆或窗口到期）的那一帧，与目标天体"光点暴涨"动画**同时**开始 | 无 |
 
 「引擎启停」用 **C 幅 + A 频**：大幅、低频、2 s 缓慢 —— 大型机械起转的观感。
 「换挡」用 **B 幅 + D 频**：小幅、高频、1 s 短促 —— 高速切换的一记顿挫。
@@ -503,7 +575,13 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
    既不短促也不缓慢的中间态，反而说不清是哪次换挡。
 
 验证只能看日志：模拟器 Stage 帧循环在头姿静止时约 1 Hz（KB C31），2 s 的抖动只落到两帧上，
-肉眼与截图都看不出波形。所以 `triggerShake` 恒定打一行 `SHAKE:`（幅频 / 幅度 / 频率 / 时长）。
+肉眼与截图都看不出波形。所以每次触发都恒打一行 `SHAKE:`（幅频 / 幅度 / 频率 / 时长）——
+打日志的是 `CockpitShakeHost.applyEvents`（事件→配方→日志一处收口），不是组合根。
+
+接线方式是**事件流**：`CockpitShakeHost.update(...)` 返回 `List<ShakeEvent>`
+（`Landing` / `TakeoffLoopStart` / `TakeoffLoopRelease` / `TakeoffFinish` / `ArrivalTouchdown` /
+`WarpExit` / `EngineStartStop` / `TierShift`），组合根把这一批事件交给 `applyEvents` 落到
+`CockpitShake` 上。新增一种抖动 = 新增一个事件 + 一处 `when` 分支，不改渲染侧。
 
 ---
 
@@ -546,8 +624,9 @@ R_shake = R · S      S = 抖动的三轴小角度旋转（yaw / pitch / roll，
 | **星尘实体真的跟着 `Δ` 重摆了** | **JVM 单测（模型层）+ 模拟器日志待读** | `DualFrameTest.原地转向时星尘实体朝向必须改变`；模拟器判据读 `STAR-DUST 实体朝向:` 第三行（原地转向时必须变） |
 | **`STAR-DUST 方向: 船头·流动 = −1.00`** | **不能当判据（同源恒等式）** | 两个向量都由 `Δ` 推出，它只证明模型符号约定，不证明渲染侧实体跟着转了。真正的判据是上一条 |
 | 加速度式操控（线性斜坡 / 行程越远越猛 / 刹车满行程 / 到目标精确归零） | **JVM 单测** | `FlightDynamicsTest` 30 条 |
-| 抖动幅频分级（越靠后越大、包络、三配方、启停边沿） | **JVM 单测** | `ShakeModelTest` 14 条 |
+| 抖动幅频分级（越靠后越大、包络、六配方、启停边沿、保持型松开） | **JVM 单测** | `ShakeModelTest`（含 `保持型抖动松开后按收振段归零` / `起飞两段配方分别对齐循环音与最大幅度点`） |
 | 抖动确实被触发（`CA` 启停 / `BD` 换挡各一次） | **模拟器已验证** | `SHAKE:` 日志，见下 |
+| 降落 / 起飞 / 贴脸结束三条抖动与音频同窗口 | **降落 / 起飞：模拟器已验证（2026-12-10）；贴脸结束：仅接好量与边沿（端到端未验证）** | 判据 = `SHAKE: 触发 降落到位 幅频=AA 时长=6.024s` + `SOUND: play cue=landing`；`SHAKE: 开始保持 起飞前半段 幅频=AA` / `SHAKE: 松开保持` 与 `takeoffLoop` 的 play / stop，`SHAKE: 触发 起飞完成 幅频=CB 时长=1.7s` 与 `play cue=takeoffEnd` 同帧；`SHAKE: 触发 贴脸表演结束 幅频=BC 时长=3.0s` 紧跟 `ARRIVAL-APPROACH: 扑面结束`（`arrival` 调试直达不触发扑面，需真实跃迁窗口） |
 | 抖动的**观感**（够不够"震"、会不会晕） | **未验证** | 与星尘同理：模拟器截不到空间层（KB C20），**必须真机看一眼** |
 | 星尘"相位持续推进、停住不推进、光条数恒定" | **模拟器已验证（量化）** | `STAR-DUST:` 日志见下 |
 | 星尘相位**回绕**时不重建几何（双副本接续） | **模拟器已验证** | 相位 9.716 → 1.516（越过 10.000）而 `换网格` 仍为 2 |

@@ -42,7 +42,7 @@ class CockpitGrabEnvelopeTest {
 
     @Test
     fun `每件部位都有且只有一种形状_杆按实物分段_底座与仪表台是长方体`() {
-        // 杆身按实物登记多段壳（BUG-0335）：摇杆 = 轴杆胶囊 + 握把盒，推杆 = 两条握把盒
+        // 杆身按实物登记多段壳（BUG-0331）：摇杆 = 轴杆胶囊 + 握把盒，推杆 = 两条握把盒
         val joystickLever = CockpitGrabEnvelope.shellsOf(GrabCatalog.joystickLever.id, origin)
         assertEquals("摇杆 = 轴杆 + 握把", 2, joystickLever.size)
         assertTrue("摇杆轴杆是胶囊", joystickLever[0] is GrabShell.Capsule)
@@ -109,6 +109,50 @@ class CockpitGrabEnvelopeTest {
         assertTrue("旧球判据：杆周围一圈空气都算贴住", legacySphere.touches(handInAirM))
 
         assertTrue("贴到杆表面（差 4 cm）应该抓得到", shells.any { it.touches(Vec3(0.07f, 0.18f, 0f)) })
+    }
+
+    @Test
+    fun `底座面上只命中底座壳_即时抓握不再向下溢出`() {
+        // 用户 2026-12-09 第 4 条：即时抓握（杆 / 握把）范围向下溢出到甲板，
+        // 而 `GrabPartPriority` 让即时**无条件**压过自锁定 ⇒ 底座只剩一条窄边能抓。
+        // 判据：底座面上任一点必须**不进**即时壳、且**进**底座壳（两条同时成立才算修好）。
+        val joystickBase = CockpitGrabEnvelope.shellsOf(GrabCatalog.joystick.id, origin)
+        val joystickLever = CockpitGrabEnvelope.shellsOf(GrabCatalog.joystickLever.id, origin)
+        val joystickProbes =
+            listOf(
+                // 壳座外缘（资产 STICK_HOUSING_RADIUS_M = 0.062，顶面 0.050）
+                Vec3(0.062f, 0.040f, 0f),
+                Vec3(0.055f, 0.050f, 0f),
+                // 底板边角与底板上表面
+                Vec3(0.09f, 0.020f, 0.08f),
+                Vec3(0f, 0.008f, 0.098f),
+            )
+        for (probe in joystickProbes) {
+            assertFalse("摇杆底座面 $probe 不得被即时杆壳抢走", joystickLever.any { it.touches(probe) })
+            assertTrue("摇杆底座面 $probe 必须落在底座壳里", joystickBase.any { it.touches(probe) })
+        }
+
+        val throttleBase = CockpitGrabEnvelope.shellsOf(GrabCatalog.throttle.id, origin)
+        val throttleLever = CockpitGrabEnvelope.shellsOf(GrabCatalog.throttleLever.id, origin)
+        val throttleProbes =
+            listOf(
+                // 甲板中段 / 槽内（槽心 ±0.062、槽底 0.026）/ 前后端
+                Vec3(0.120f, 0.046f, 0f),
+                Vec3(0.062f, 0.046f, 0f),
+                Vec3(-0.062f, 0.030f, 0f),
+                Vec3(0f, 0.046f, 0.120f),
+                Vec3(0f, 0.046f, -0.120f),
+            )
+        for (probe in throttleProbes) {
+            assertFalse("推杆甲板面 $probe 不得被即时握把壳抢走", throttleLever.any { it.touches(probe) })
+            assertTrue("推杆甲板面 $probe 必须落在底座壳里", throttleBase.any { it.touches(probe) })
+        }
+
+        // 抬高的只是"甲板那一层"：握把本体、杆身中段、顶上横梁必须仍然是即时抓握
+        assertTrue("摇杆握把仍是即时抓握", joystickLever.any { it.touches(Vec3(0f, 0.236f, 0f)) })
+        assertTrue("摇杆杆身上段仍是即时抓握", joystickLever.any { it.touches(Vec3(0.02f, 0.190f, 0f)) })
+        assertTrue("推杆握把中部仍是即时抓握", throttleLever.any { it.touches(Vec3(0.062f, 0.117f, 0f)) })
+        assertTrue("推杆横梁中部仍是即时抓握", throttleLever.any { it.touches(Vec3(0f, 0.190f, 0f)) })
     }
 
     @Test

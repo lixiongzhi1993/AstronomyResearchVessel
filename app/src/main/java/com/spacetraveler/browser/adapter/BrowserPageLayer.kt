@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import com.spacetraveler.debug.perf.ProbeMeter
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -112,16 +113,22 @@ fun BrowserPageLayer(
     LaunchedEffect(hasArea, widthMeter, heightMeter, viewportWidthPx, viewportHeightPx) {
         if (!hasArea) return@LaunchedEffect
         val textureChanged =
-            quadRig.setSize(
-                widthM = widthMeter,
-                heightM = heightMeter,
-                textureWidthPx = viewportWidthPx,
-                textureHeightPx = viewportHeightPx,
-            )
+            ProbeMeter.measure("browser.resize") {
+                quadRig.setSize(
+                    widthM = widthMeter,
+                    heightM = heightMeter,
+                    textureWidthPx = viewportWidthPx,
+                    textureHeightPx = viewportHeightPx,
+                )
+            }
         if (textureChanged) {
-            quadRig.renderTexture()?.let { engine.bindSurface(it, viewportWidthPx, viewportHeightPx) }
+            ProbeMeter.measure("browser.bindSurface") {
+                quadRig.renderTexture()?.let { engine.bindSurface(it, viewportWidthPx, viewportHeightPx) }
+            }
         } else {
-            engine.resizeViewport(viewportWidthPx, viewportHeightPx)
+            ProbeMeter.measure("browser.resizeViewport") {
+                engine.resizeViewport(viewportWidthPx, viewportHeightPx)
+            }
         }
     }
 
@@ -136,7 +143,7 @@ fun BrowserPageLayer(
     LaunchedEffect(hasArea, snapshot.currentUrl, snapshot.loadGeneration) {
         if (!hasArea) return@LaunchedEffect
         val url = snapshot.currentUrl ?: return@LaunchedEffect
-        engine.loadIfNeeded(url, snapshot.loadGeneration)
+        ProbeMeter.measure("browser.load") { engine.loadIfNeeded(url, snapshot.loadGeneration) }
     }
 
     // 窗口隐藏 / 关闭：引擎要跟着停（后台页面继续跑动画会白烧电）。

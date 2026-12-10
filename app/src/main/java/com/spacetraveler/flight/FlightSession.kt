@@ -804,6 +804,18 @@ class FlightSession(
         inputState.setAxis(axis, value)
     }
 
+    override fun setAxis(source: FlightAxisSource, axis: FlightAxis, value: Float) {
+        inputState.setAxis(source, axis, value)
+    }
+
+    override fun releaseAxis(source: FlightAxisSource, axis: FlightAxis) {
+        inputState.releaseAxis(source, axis)
+    }
+
+    override fun releaseSource(source: FlightAxisSource) {
+        inputState.releaseSource(source)
+    }
+
     override fun setThrottle(fraction: Float) {
         inputState.setThrottle(fraction)
     }

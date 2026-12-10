@@ -170,6 +170,8 @@ fun TabletShell(host: PortholeEditorHost) {
                     control = host.flight,
                     telemetry = host.telemetry,
                     landing = host.landingReadout,
+                    // 实体摇杆模式：滚转模式下转向轮盘的左右轴变滚转（用户 2026-12-09 第 1 条）
+                    stickMode = host.cockpitStickMode,
                     // 锁定全手动：按钮点下去只锁"船头朝向的候选"（会话里唯一一份候选）
                     onLockTarget = { host.lockFlightTarget() },
                     // 降落 / 起飞：判定在 `LandingSite` 与 `SurfaceApproach`，这里只把请求转给宿主

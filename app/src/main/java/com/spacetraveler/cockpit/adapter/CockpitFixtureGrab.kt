@@ -1,4 +1,4 @@
-﻿package com.spacetraveler.cockpit.adapter
+package com.spacetraveler.cockpit.adapter
 
 import android.content.Context
 import android.util.Log
@@ -184,7 +184,7 @@ class CockpitFixtureGrab(
      * 本帧杆身关节状态（推杆滑架偏移 / 摇杆枢轴倾斜）。
      *
      * 每帧在 [update] 开头从装配体重取：壳与可视化层都读同一份，
-     * 避免"判定用的壳"与"画出来的壳"是两套几何（BUG-0332）。
+     * 避免"判定用的壳"与"画出来的壳"是两套几何（BUG-0331）。
      */
     private var leverMotion: LeverShellMotion = LeverShellMotion()
 
@@ -283,14 +283,12 @@ class CockpitFixtureGrab(
      * @param stickPitch 俯仰输入 `-1..1`（`null` = 本帧不接管）
      * @param stickYaw 左右输入 `-1..1`（`null` = 不接管；读法由摇杆模式决定）
      * @param throttleLever 杆位 `0..1`（`null` = 不接管）
-     * @param stickZeroed 本帧刚放开摇杆：宿主必须把所有转向轴写回 `0`（弹簧回中）
      * @param grabbedObjectId 本帧被自锁定抓住的整件 id（遮挡豁免用）
      */
     data class Frame(
         val stickPitch: Float? = null,
         val stickYaw: Float? = null,
         val throttleLever: Float? = null,
-        val stickZeroed: Boolean = false,
         val grabbedObjectId: String? = null,
     )
 
@@ -369,13 +367,10 @@ class CockpitFixtureGrab(
         val drivingStick = stickGrab != null
         lastStickPitch = stickGrab?.pitch ?: 0f
         lastStickYaw = stickGrab?.yaw ?: 0f
-        val zeroed = wasDrivingStick && !drivingStick
-        wasDrivingStick = drivingStick
         return Frame(
             stickPitch = if (drivingStick) lastStickPitch else null,
             stickYaw = if (drivingStick) lastStickYaw else null,
             throttleLever = throttleGrab?.lever,
-            stickZeroed = zeroed,
             grabbedObjectId = selfGrab?.takeIf { it.part.mode == GrabMode.SELF_LOCKING }?.ownerId,
         )
     }
@@ -387,13 +382,9 @@ class CockpitFixtureGrab(
             stickPitch = if (stick) lastStickPitch else null,
             stickYaw = if (stick) lastStickYaw else null,
             throttleLever = if (debugHeld && selfGrab?.id == GrabCatalog.throttleLever.id) leverOutput else null,
-            stickZeroed = false,
             grabbedObjectId = selfGrab?.takeIf { it.part.mode == GrabMode.SELF_LOCKING }?.ownerId,
         )
     }
-
-    /** 本帧是否在驱动摇杆（宿主用来决定是否覆盖轴值）。 */
-    private var wasDrivingStick: Boolean = false
 
     /**
      * 推进自锁定抓握（整件跟手 / 跟腕转）。
@@ -538,11 +529,12 @@ class CockpitFixtureGrab(
         val rootRotation = fixture.rootQuat() ?: FlightQuat.IDENTITY
         when (fixture.part.id) {
             GrabCatalog.joystickLever.id -> {
-                val anchor = fixture.anchorM()?.let { Vec3(it.x, it.y, it.z) } ?: return
-                // 拉向自己（局部 +Z）= 抬头；向右（局部 +X）= 右推。行程 0.062 m 打满。
+                // 零点是**抓住那一刻**的手位（与推杆同一口径）：手在握把上必然偏离杆轴，
+                // 拿杆轴当零点等于"抓住不动就给 0.16–0.48 的杆位"（审查 R4）。
+                val zero = grab.startHandM ?: run { grab.startHandM = hand; return }
                 val axes =
                     GrabLeverAxis.stickAxes(
-                        anchorM = anchor,
+                        zeroM = zero,
                         handM = hand,
                         rootRotation = rootRotation,
                         travelM = LEVER_TRAVEL_M,

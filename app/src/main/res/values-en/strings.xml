@@ -239,6 +239,7 @@
     <string name="flight_strafe_axes">Left / right · up / down</string>
     <string name="flight_rotate">Rotate</string>
     <string name="flight_rotate_axes">Yaw / pitch</string>
+    <string name="flight_rotate_axes_roll">Roll / pitch</string>
     <string name="flight_note_ready">The throttle lever is at zero in the centre (push up to accelerate, pull down to reverse); it does not spring back. Pushing past the top notch is an overdrive shift-up; in a jump tier the ship aligns first, then charges for 3 s. Both pads and the roll bar spring back to centre.</string>
     <string name="flight_note_waiting">Waiting for the room scan: the bow direction is still unknown, so flight cannot start yet.</string>
     <string name="flight_lever_position">Lever %1$d%%</string>

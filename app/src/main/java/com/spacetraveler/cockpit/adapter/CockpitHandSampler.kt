@@ -23,7 +23,7 @@ import com.spacetraveler.math.Vec3
  * 1. **握拳状态按真实侧别取**，不要从"控制手"里挑一只 —— 控制手仲裁是给
  *    单手势设备（平板 / 望远镜）用的，座舱要的是"左右手各持一件"（用户 2026-12-09 第 4 条）。
  * 2. **判定点用 `HandFrame.grabPointM`**，不要自己取 `WRIST`：
- *    掌心 / 指根的口径只有那一处（BUG-0328 / BUG-0335）。
+ *    掌心 / 指根的口径只有那一处（BUG-0328 / BUG-0331）。
  */
 object CockpitHandSampler {
 
