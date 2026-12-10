@@ -84,6 +84,24 @@
 再复现一次「刚切完 Stage 就减速」，就能一眼分辨是阈值抖动还是重复推进。
 未取到数之前不把它记成 BUG-0341 的复现（次数与教训会因此失真）。
 
+## 5.1 全盘副本搜索（确认无更完整来源）
+
+事故后扫过 `E:\`：只有两份更老的副本，都**不能**用来补这一版。
+
+| 副本 | 行数 | 时间 | 判定 |
+| --- | --- | --- | --- |
+| `E:\backup\SpaceTraveler-2026-12-06_2052\…\PortholeEditorHost.kt` | 25 945 | 12-06 18:08 | 比事故前提交（28 129 行）**少 2 184 行**，缺 12-07→12-09 全部改动 |
+| `E:\pico\SpaceTraveler\labs\celestial-lab\…`（= 备份里同名那份） | 22 566 | 11-30 22:21 | 实验分支，早已分叉 |
+| `$env:APPDATA` 内 >300 KB 的 `.kt/.bak/.orig` | — | — | 只有 1 个无关日志 |
+
+**交叉核对**：把 12-06 备份里的成员名与事故前提交 4ebfff1 做差集，得到 7 个名字。
+逐个核对后 `bindContent` 三处都在；其余 6 个（`cabinFistHeld` / `cabinFistLogged` /
+`cabinGestureTracker` / `cockpitNextRetryNanos` / `hudPointerSource` / `setHudPointerSource`）
+是 12-06→12-09 之间的**真实重构**——前 4 个在 `HostBudgetRules` 的「少掉两个 var」理由里
+有据可查，`hudPointerSource` 现居 `hud/HudDeckInput.kt`。**备份无可补内容。**
+
+当前工作树 28 376 行 > 事故前 28 129 行，差额是本轮预热链路的 import + 字段 + 调用。
+
 ## 6. 没覆盖的
 
 - 真机未测：本次全部结论都是模拟器档位；`SurfaceWarmupHost` 在真机被
