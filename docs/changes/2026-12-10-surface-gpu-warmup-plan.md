@@ -109,11 +109,14 @@ T = clamp(T, BASE, MAX)                               // 窗口不够则退 CPU
 
 | 手段 | 结论 | 档位 |
 | --- | --- | --- |
-| JVM 单测：`SurfaceWarmupTriggerTest`（触发三条件 / 双目标排序） | 待跑 | JVM |
-| JVM 单测：`SurfaceWarmupApproachLawTest`（对数距离 / 窗口不足退化） | 待跑 | JVM |
-| JVM 单测：`PlanetSurfaceShadingFootprintTest`（128→1920 换算 / 下限钳制） | 待跑 | JVM |
-| 全量 `:app:testDebugUnitTest` | 待跑 | JVM |
-| 真机：锁定+对准后观察 `材质预热开始` | **未验证** | 真机 |
+| JVM 单测：`SurfaceWarmupTriggerTest`（触发三条件 / 双目标排序） | 33 例全绿 | JVM |
+| JVM 单测：`SurfaceWarmupApproachLawTest`（对数距离 / 窗口不足退化） | 同上 | JVM |
+| JVM 单测：`PlanetSurfaceShadingFootprintTest`（128→1920 换算 / 下限钳制） | 同上 | JVM |
+| 全量 `:app:testDebugUnitTest` | 6 702 例 / 0 失败 | JVM |
+| **模拟器：启动期材质预热** | `材质预热开始` → `材质预热完成 用时=492ms 线程=ST-T1-MaterialWarm`（后台线程，无 ANR，2026-12-10 10:14:51） | 模拟器已验证 |
+| **模拟器：锁定 + 对准 → 触发** | `ST-SurfaceWarm: SURFACE-WARM: 准星对准 -> 请求预热 顺序=地球@0.00°`（10:15:13，`target angle` 夹角 0.00°） | 模拟器已验证 |
+| **模拟器：5.2° 阈值的日志闩** | 转开水星（夹角 22.82°）再转回地球（0.00°），`SURFACE-WARM` 计数**仍为 1** | 模拟器已验证 |
+| 真机：锁定+对准后观察 `材质预热开始` | **未验证**（`DeviceShaderWarmPolicy` 在真机直接挡掉，见 §5） | 真机 |
 | 真机：30 km 舷窗细节是否变清晰 + `SURFACE-VIEW` 接管高度变化 | **未验证** | 真机 |
 
 ---
