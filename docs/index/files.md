@@ -2009,3 +2009,9 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/test/java/com/spacetraveler/architecture/TestCodeTagRulesTest.kt` | 闸能变红, 无标签被拦, 带标签通过, 产品引用被拦, 变体未标被拦 | 测试代码标签闸的五条回归锁：真实源码通过 / 无标签接缝被拦 / 带标签通过 / 产品路径引用接缝被拦 / debug 变体源文件必须带标签 |
 | `app/src/test/java/com/spacetraveler/window/demo/SideWallViewportTest.kt` | 零SDK契约, 只认左右墙, 窗心在墙内, 半径上下限, 记录恢复重铺, 不要后墙 | 「侧舷窗」的纯函数契约锁：只认左墙 / 右墙、窗心必须在墙内、半径有上下限、记录能恢复重铺 |
 | `app/src/test/java/com/spacetraveler/universe/BodyDiscAtlasPlaceholderTest.kt` | 占位图集, 槽都有核心, 槽与槽相同, 槽角透明, 圆面不缩成点 | 占位圆面图集的槽位契约锁（[BUG-0342] 回归锁）：主线程只建占位图集时必须每槽都有不透明核心、槽与槽逐位相同、槽角透明、圆面不缩成点 |
+| `app/src/main/java/com/spacetraveler/surface/gpu/SurfaceWarmupApproachLaw.kt` | surface · warmup · approach · law · 接近段限速的时间常数 · 翻译成 | 把"剩余预热时间"翻译成**接近段限速的时间常数**（纯函数，JVM 可测）。 |
+| `app/src/main/java/com/spacetraveler/surface/gpu/SurfaceWarmupTrigger.kt` | surface · warmup · trigger · 准心 · 行星系 · 双目标 · 夹角 | 判定"该不该现在预热行星表面 GPU 材质"的**纯函数**：行星系内 + 天体可承载表面 + 准心离目标 ≤5.2°，双目标按朝向与距离排序。 |
+| `app/src/main/java/com/spacetraveler/tablet/SurfaceWarmupHost.kt` | surface · warmup · host · 预热触发宿主 · 行星表面 · 材质 | 行星表面 GPU 材质的**预热触发宿主**：把每帧的会话状态翻译成"起不起一次编译"。 |
+| `app/src/test/java/com/spacetraveler/surface/gpu/PlanetSurfaceShadingFootprintTest.kt` | planet · surface · shading · footprint · test · 数值锁 | 足迹口径拆分的**数值锁**（`fix_split`，用户 2026-12-10 选）。 |
+| `app/src/test/java/com/spacetraveler/surface/gpu/SurfaceWarmupApproachLawTest.kt` | surface · warmup · approach · law · test · 算术锁 | `SurfaceWarmupApproachLaw` 的**算术锁**。 |
+| `app/src/test/java/com/spacetraveler/surface/gpu/SurfaceWarmupTriggerTest.kt` | surface · warmup · trigger · test · 规则锁 | `SurfaceWarmupTrigger` 的**规则锁**。 |

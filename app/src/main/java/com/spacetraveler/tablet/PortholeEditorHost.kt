@@ -181,7 +181,6 @@ import com.spacetraveler.flight.VoidExitRecord
 import com.spacetraveler.flight.WaypointRecord
 import com.spacetraveler.flight.PassedByRecord
 import com.spacetraveler.math.describe
-import com.spacetraveler.flight.isStartStopCrossing
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.MutableLinearRgb
@@ -1867,19 +1866,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private val surfaceWarmup = SurfaceWarmupHost()
 
-    /** 上一帧的前进速度（km/s）：用来判"0 速度 ↔ 低速"的边沿。 */
-    private var previousForwardSpeedKmPerSecond: Double = 0.0
-
-    /**
-     * 本帧有"退出跃迁抵达"，抖动要用 `WARP_EXIT`（AC）而不是档位切换（BD）。
-     *
-     * 由 [handleWarpExit] 置位、[updateShake] 消费：抵达会强制把档位落回超巡，
-     * 若按档位切换触发，玩家看到的抖动就变成"换挡顿挫"而不是"退出跃迁"。
-     */
-    private var pendingArrivalShake: Boolean = false
-
-    /** 上一次已经为它触发过抖动的档位迁移；防止同一迁移每帧重复触发。 */
-    private var lastShakenTransition: TierTransition? = null
+    // 2026-12-10 恢复注记：`previousForwardSpeedKmPerSecond` / `pendingArrivalShake` /
+    // `lastShakenTransition` 三个 `var` 与 `isStartStopCrossing` 那条 import 属于**上一版**
+    // 抖动判定；它们已整段搬进同包 `CockpitShakeHost`（本类只留 `cockpitShakeHost` 一个 `val`）。
+    // 这三个字段与那条 import 在搬走时被删过，恢复事故后按预算表「-3 可变字段」的记录
+    // 重新确认它们**确实无人引用**（本文件内一次都没出现），所以这里不再恢复。
 
     /**
      * 最近一次抵达的**行星系**（`null` = 还没到过行星系，或到的是星系 / 星系团）。

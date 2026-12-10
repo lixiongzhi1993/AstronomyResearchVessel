@@ -106,6 +106,8 @@ object DebugCommandParser {
                             ⚠ 这里的下标与 planet / land 的「行星下标」**差 1**：
                             `body 2` = 金星，`body 3` = 地球（回执会打印天体名，看名字不要只看序号）
           panel <hide|show>        收起 / 恢复默认窗口（房间里那张 2D 首页面板，截图取证用）
+          spaceframe [status|on|off]  追踪空间 → 内容空间的换算器读数 / 开关（BUG-0328 §11；
+                            off = 追踪值原样进判定，等价于修复前行为）
           music [info|summon|dismiss|demo|play <id前缀>|stop|instrument <piano|pipa>|visible <on|off>|rings <0..1|debug|normal>|orbits|sizes]
           music [bodies|build <天体>|addtrack <天体> <路径>|deltrack <天体> <序号>|delrecord <天体>|rename <天体> <新名>]
           music [select <id前缀>|deselect <id前缀>|bell <带0..9> <起点0..1>|grab <id前缀>|release <id前缀>|mode <天体>]

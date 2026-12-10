@@ -81,7 +81,7 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 670, mutableFields = 370, functions = 532, packages = 41),
+                shape = Shape(importLines = 676, mutableFields = 370, functions = 532, packages = 41),
                 reason =
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
@@ -363,13 +363,28 @@ object HostBudgetRules {
                         "一次 `applyEvents`。抖动配方与音效判定共用 `isStartStopCrossing` 这一条边沿，" +
                         "所以两边的时间窗不会再各自漂移（这正是用户报的「抖了却没声音」）。" +
                         "2026-12-10 **-2 import**（实测 670 / 370 / 532 / 41，舷窗重铺与后舷窗）：" +
-                        "用户 2026-12-10 报「舷窗未贴合墙壁」，并要求默认带前后舷窗。默认布置" +
-                        "（前墙整墙窗 → 后墙后舷窗 → 调试五向窗）本可以写在组合根的默认分支里，" +
+                        "用户 2026-12-10 报「舷窗未贴合墙壁」，并要求默认带前后舷窗" +
+                        "（同日晚些时候改口为「前方 + 左右，不要后舷窗」，`installRearWallViewport` 已删除）。默认布置" +
+                        "（前墙整墙窗 → 左右侧舷窗 → 调试五向窗）本可以写在组合根的默认分支里，" +
                         "但那是「按房间几何摆几扇窗」的领域决策，不需要帧节拍 / Stage 句柄，所以整段搬进" +
                         "`window/demo/DefaultPortholeLayout.kt`：组合根只多 1 条 import" +
                         "（`installDefaultPortholes`），同时少掉 3 条直接调 `installMarkedWallViewport` / " +
                         "`installFlightViewport` / `installObservationPortholes` 的 import，" +
-                        "净 -2；新增的若干函数全部落在新文件里，可变字段 / 包都没涨。",
+                        "净 -2；新增的若干函数全部落在新文件里，可变字段 / 包都没涨。" +
+                        "2026-12-10 **+6 import / +0 可变字段 / 0 函数**（实测 676 / 370 / 532 / 41，" +
+                        "行星表面 GPU 预热方案入库 + 一次恢复事故）：import 全是**此前已在工作树里**的接线 —— " +
+                        "`StageToContentFrame`（BUG-0328 §11 追踪空间换算）、`CockpitStickMapping` / " +
+                        "`CockpitStickChannels` / `CockpitStickMode`（实体摇杆按模式偏折 + 平板轮盘镜像）、" +
+                        "`FlightAxisSource`（飞行轴来源仲裁）、`ShaderCompileLadder`（着色器编译阶梯探针）、" +
+                        "`installDefaultPortholes` / `staleAutoWindows`（舷窗重铺，BUG-0279 根因 D）。" +
+                        "可变字段**一个没涨**：`stageFrame` 补进了恢复事故丢掉的那一个，同时删掉上一版抖动判定遗留的 " +
+                        "`previousForwardSpeedKmPerSecond` / `pendingArrivalShake` / `lastShakenTransition` " +
+                        "三个无人引用的 `var`（连同 `isStartStopCrossing` 那条 import）—— 它们已整段搬进 " +
+                        "`CockpitShakeHost`。本轮新增的预热判定**没有**在这里加函数：三条判据（行星系内 / 锁星体 / " +
+                        "准星 ≤5.2°）与双目标顺序全在 `surface/gpu/SurfaceWarmupTrigger`（纯函数 + JVM 用例），" +
+                        "宿主是同包 `SurfaceWarmupHost`（0 import、0 可变字段），组合根只多一个 `val`。" +
+                        "这是第二次被本闸拦下后改成句柄（第一次是 `stickAxes`）—— 数字外的手写逻辑一律先问" +
+                        "「能不能搬进同包的 `val` 句柄」。",
                 measuredOn = "2026-12-10",
                 nextSlice =
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
@@ -381,10 +396,18 @@ object HostBudgetRules {
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",
-                shape = Shape(importLines = 211, mutableFields = 139, functions = 244, packages = 14),
+                shape = Shape(importLines = 214, mutableFields = 139, functions = 245, packages = 14),
                 reason =
                     "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
                         "黑洞全在一个类里。本轮只上闸，拆分等 R3 单独一轮。" +
+                        "2026-12-10 **+3 import / +1 函数 / 0 可变字段**（实测 214 / 139 / 245 / 14，" +
+                        "BUG-0342 圆面图集不阻塞主线程）：import 是 " +
+                        "`cachedBodyDiscAtlasOrNull` / `createPlaceholderBodyDiscAtlas` / " +
+                        "`primeBodyDiscAtlasAsync`；函数是 `applyPrimedBodyDiscAtlas`。" +
+                        "**为什么必须在这里**：图集是**本类持有的贴图句柄**（与 `bodyDiscTexture` 同生共死），" +
+                        "后台烘完要落的正是这个字段，验收还要「新图就绪前先挂占位图」——" +
+                        "两件事都只有本类拿得到。烘焙本身、占位与缓存判据全在 " +
+                        "`universe/adapter/BodyImpostorTexture`，本类只留一次换绑。" +
                         "2026-12-06 +4 import / +3 字段 / +5 函数：程序化星系档的**几何星点层**" +
                         "（`PROCEDURAL_STARS`）。它必须和星点 / 晕圈 / 深空三层走同一条" +
                         "「等权重表 → 建网格 → 挂天球」的分帧路径，而那条路径（`pumpSkyLayers` /" +
@@ -392,7 +415,7 @@ object HostBudgetRules {
                         "全在本类里；另起一个文件就需要把这条队列暴露成公开接口，代价比这 12 处调用更大。" +
                         "**这笔债记在 `nextSlice` 那条拆分上**：几何星点层随天空层一起搬进 " +
                         "`PortholeSkyStack`，搬完这三个字段与本轮五个函数一并离开本类。",
-                measuredOn = "2026-12-06",
+                measuredOn = "2026-12-10",
                 nextSlice =
                     "先把天空层（`SkyLayers` / `SkyDome` 的调度与状态）摘成 `PortholeSkyStack`；" +
                         "2026-12-06 新增的 `proceduralStar*` 三个字段与 `pumpProceduralStars` 等" +
