@@ -67,8 +67,10 @@
 | P5-d | 双目标"先瞄准"的**时间记忆** | 不做 | 只有每目标贴图产物才需要；子任务未实现前无对象（设计 §3.4） |
 | P6 | 资产包裁剪：阶梯素材（14 份 `planetSurfaceL*.glsl` + `CompileLadderScene.usda`）拆到 `debug` 专用模块 | ✅ 已完成 | 产品包 **6.65 MB → 1.80 MB**（−73%）；阶梯包 4.84 MB 只进 debug；`make-shader-ladder.py --check` 通过 |
 | P6b | **release 打包缺陷**（自查发现）：`editor-asset` 是 `debugImplementation` ⇒ release 里五条着色器通路零材质 | ✅ 已修复（构建期已验证） | [BUG-0345](../bugs/BUG-0345-product-materials-missing-in-release-apk.md) · [修改报告](../changes/2026-12-10-release-asset-packaging.md)；`assembleRelease` 从 FAILED → SUCCESSFUL，release 包内 `editor-asset.bundle` 1 804 203 B、无阶梯包 |
+| P8 | **O3 单次采样**：「高度 + 五类地貌 + 法线 + 细节」从 3 份内联压到 1 份（`debug 2` / `debug 29` / `debug 9` 共用） | ✅ 代码已落地，**效果待真机** | 产物 SPIR-V −4.5%（1 316 398 → 1 257 794 B）；桌面 `matc` 287 vs 290 s（不敏感）；`assembleDebug` + 单测全绿。见[修改报告](../changes/2026-12-10-surface-shader-inline-dedupe.md) |
+| P9 | O5 按图层拆材质（地面 / 云 / 大气） | **暂缓** | §10.1 实测：云 1.3 s + 大气 0.55 s，拆开只省 ≈10% 编译；若做，目标应改为帧时间 |
 | P7 | 真机验证（减速是否真能藏住、帧率是否被编译线程拖塌） | 待授权 | 每轮需开发人员明确「开始真机调试」 |
-| O3/O4 | 让冷编译从 152 s 降到 ≤93 s（N3 内联合并 / 32 位哈希进产品） | 另一条线 | 见 perf §13.5 |
+| O4 / O6 / O7 | 剩余优化：32 位哈希进产品（帧时间）/ 锚点相对坐标（低空 GPU）/ 按高度分档材质（远档） | 另一条线 | 见 perf §13.5；O3 已并入 P8 |
 
 ### 5.1 本轮（2026-12-10 第二轮）新增的实测读数
 
@@ -89,6 +91,17 @@
 | release APK | 只有产品包（1 804 203 B），APK 267 MB | 解包 `app-release-unsigned.apk` |
 | release 构建 | `minifyReleaseWithR8` 从 FAILED → SUCCESSFUL（补 `-dontwarn`） | `:app:assembleRelease` |
 | 阶梯生成物 | 14 份变体 + 场景 `--check` 全通过 | `make-shader-ladder.py --check` 退出码 0 |
+| 预热耗时复测（新装包后**首次**启动） | **3 253 ms**（同进程只起一次后台线程） | logcat 11:27:18–21；首次冷启，非回归 |
+| 预热耗时复测（同一安装**第二次**冷进程） | **623 ms** | logcat 11:28:49；与基线 492 ms 同量级，符合"页面缓存已热"的预期 |
+
+### 5.3 P8（O3 单次采样）的读数（2026-12-10 第四轮）
+
+| 读数 | 值 | 证据 |
+| --- | --- | --- |
+| 产品图内联份数（`psHeightM` / `psLfUnit` / `psLandDetail`） | 2 / 3 / 2 → **1 / 1 / 1** | `rg` 数调用点；未调用的 `psNormalAt` / `psLfMeters` 不参与编译 |
+| 离线 `matc`（`Ladder32Full`，32 位全量） | **287 229 ms / 1 257 794 B**（改动前 290 536 ms / 1 316 398 B） | 同一机器、同一 `shader_sdk.db`，A/B 各一次 |
+| 判读 | 产物 **−4.5%**、耗时 **−1.1%（噪声）** ⇒ **`matc` 不是 Adreno 编译的代理** | perf §13.8 |
+| 构建与单测 | `assembleDebug` SUCCESSFUL；两份 bundle 守卫通过；`testDebugUnitTest` 全绿 | 2026-12-10 12:2x |
 
 
 ## 6. 关键常量与它们的依据（改之前先读注释）

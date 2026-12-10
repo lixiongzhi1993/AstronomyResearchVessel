@@ -1111,9 +1111,7 @@ float psLandDetail(vec3 direction, float radiusM, float footprintM, uvec2 seed)
  * @param direction 命中点单位方向（天体坐标，≈ 该点的"上"）
  * @param heightRatio `h / amp`（−1 最低，+1 最高）
  * @param peakColor 色板顶色（`p4`）：峰顶向它靠，类地是雪白、荒漠是亮砂
- * @param radiusM 天体半径（米）
- * @param footprintM 一像素覆盖的地表米数（细节噪声的频率基准）
- * @param seed 形状种子
+ * @param detailMultiplier 细节倍率（[psLandDetail] 的结果，由调用方只算一次后共用）
  * @param rockiness 输出：坡度岩石强度 0–1（调试档 9 用它，也决定是否长雪）
  * @return 未受光的反照率（线性光）
  */
@@ -1123,9 +1121,7 @@ vec3 psLandAlbedo(
     vec3 direction,
     float heightRatio,
     vec3 peakColor,
-    float radiusM,
-    float footprintM,
-    uvec2 seed,
+    float detailMultiplier,
     out float rockiness)
 {
     // 坡度 = 1 − cos(法线偏离径向的角度)。平地 0，45° 坡 ≈ 0.29。
@@ -1142,7 +1138,7 @@ vec3 psLandAlbedo(
     color = mix(color, peakColor, peak * PS_PEAK_MIX);
 
     // 细节乘在最后：岩石与峰顶一样有颗粒感（不是只让草地有噪点）。
-    return color * psLandDetail(direction, radiusM, footprintM, seed);
+    return color * detailMultiplier;
 }
 
 /**
@@ -3617,48 +3613,10 @@ void planetSurface(
         colorOut = vec3(clamp(dot(normalize(quadCenterRel), centerDirStage) * 0.5 + 0.5, 0.0, 1.0));
         return;
     }
-    if (debugMode > 1.5 && debugMode < 2.5)
-    {
-        // 2 = 命中点法线编码：R/G/B = n*0.5+0.5。没命中给黑。
-        if (discriminant < 0.0 || kind > 0.5)
-        {
-            colorOut = vec3(0.0);
-            return;
-        }
-        float tHit = b - sqrt(max(discriminant, 0.0));
-        if (tHit <= 0.0) { colorOut = vec3(0.0); return; }
-        vec3 hitStage = rayStage * tHit;
-        // 与主路径同一个修法（BUG-0120）：法线必须用"球心 → 命中点"。
-        vec3 toSurfaceStage = hitStage - centerStage;
-        vec3 hitDirection = normalize(vec3(
-            dot(toSurfaceStage, toBodyX), dot(toSurfaceStage, toBodyY), dot(toSurfaceStage, toBodyZ)));
-        // P3：真实高程档必须用 **DEM 法线**，否则这一档画的是程序化地形的坡向，
-        // 与 `debug 0` 的明暗来源不是同一套，无法用来给 DEM 法线取证（2026-11-20）。
-        //
-        // 2026-12-10：程序化分支改用 `psDerivativeNormal`（与 `debug 0` 同一个函数）。
-        // 这一档以前调 `psNormalAt`，等于在 debug 分支里再内联一份「高度 + 地貌」，
-        // 是冷编译 34.9 s 里最贵的一次（KB C101）。`debugMode` 是材质参数（逐材质常量），
-        // 所以这个分支在每个 quad 内是一致的，导数在这里有定义。
-        float probeHeight = psClampHeight(
-            psHeightM(hitDirection, footprintM, metersPerUnit, seaLevelM, amplitudeM, seed, ridgeSeed)
-                + psLfMeters(hitDirection, footprintM, radius, amplitudeM, seed,
-                    landformCraterLarge, landformCraterSmall, landformCanyon, landformVolcano, landformDune),
-            amplitudeM);
-        vec3 n = (demRealElevation > 0.5)
-            ? psDemNormalAt(
-                hitDirection,
-                radius,
-                footprintM,
-                metersPerUnit,
-                seed,
-                probeDemNorth,
-                probeDemSouth,
-                probeDemEast,
-                probeDemWest)
-            : psDerivativeNormal(hitDirection, radius, probeHeight);
-        colorOut = n * 0.5 + vec3(0.5);
-        return;
-    }
+    // 2 = 命中点法线编码这一档（R/G/B = n*0.5+0.5）已下移到「岩质 / 冰质」段的
+    // 共用采样之后：O3（2026-12-10）把它原来自己那份 `psHeightM + psLfMeters` 删掉了，
+    // 否则「高度 + 地貌」这棵子树会被内联两份，冷编译按份数**超线性**变贵（KB 05 `C101`）。
+    // 编码值与旧版逐位相同：同一个 height、同一个 `psDerivativeNormal` / `psDemNormalAt`。
 
     // ─── 18：贴图 → Custom Function 连线的**求值阶段**（ADR-0024 §4 的 P0）───
     // 颜色原样输出的是**经连线**进来的 `ProbeImage` 采样结果，UV 由 object 空间 position 现造。
@@ -3808,6 +3766,15 @@ void planetSurface(
         return;
     }
 
+    // debug 2（命中点法线编码）只在"打到岩质 / 冰质表面"时有值：没打到球、球在身后、
+    // 气巨 / 冰巨（`kind > 0.5`）一律给黑 —— 与旧版那三条早退分支完全同一个输出。
+    if (debugMode > 1.5 && debugMode < 2.5
+        && (discriminant < 0.0 || kind > 0.5 || b - sqrt(max(discriminant, 0.0)) <= 0.0))
+    {
+        colorOut = vec3(0.0);
+        return;
+    }
+
     // 没打到球：天空。
     if (discriminant < 0.0)
     {
@@ -3913,9 +3880,18 @@ void planetSurface(
         return;
     }
 
-    // ─── 岩质 / 冰质 ─────────────────────────────────────────────────────
+    // ─── 岩质 / 冰质：全窗**只采一次**地表样本 ─────────────────────────────
+    // O3（2026-12-10）：高度、地貌、法线、细节倍率这四个分量以前分散在
+    // 「debug 2」「主路径」「debug 29」「debug 9」四处各算一次，
+    // 「高度 + 五类地貌」这棵子树被内联 3 份以上。真机冷编译对**份数**超线性
+    // （1 份 2.9 s、4 份 12.3 s、6 份 34.9 s，KB 05 `C101`），所以合成一次。
+    // 采样表达式与旧版逐字相同，只是提前与共用：输出不变，变的是编译代价。
     vec3 normal;
     float height;
+    // `psLfUnit` 的归一化地貌偏移（−2…+2）。DEM 档不参与地形计算，这里恒 0：
+    // 「保持 0.5 的平地」也是 debug 29 想表达的意思（该档原先把程序化地貌场画在
+    // DEM 天体的窗上，那个场本来就没有被使用 —— 画出来是误导）。
+    float landformUnit = 0.0;
     if (demRealElevation > 0.5)
     {
         // 真实高程：DEM 米 + 26 km 细节（护栏后），海平面就是 DEM 的零高程。
@@ -3937,30 +3913,34 @@ void planetSurface(
     }
     else
     {
+        landformUnit = psLfUnit(
+            hitDirection, footprintM, radius, seed,
+            landformCraterLarge, landformCraterSmall, landformCanyon, landformVolcano, landformDune);
         // 高度先算：下面的导数法线要用它（`psDerivativeNormal` 见文件上部的注释）。
+        // `psLfUnit × amplitude` 与 `psLfMeters` 是同一个乘积（后者只是包了一层），
+        // 这里用共享的 `landformUnit` 相乘，省掉一份内联。
         height = psClampHeight(
             psHeightM(hitDirection, footprintM, metersPerUnit, seaLevelM, amplitudeM, seed, ridgeSeed)
-                + psLfMeters(hitDirection, footprintM, radius, amplitudeM, seed,
-                    landformCraterLarge, landformCraterSmall, landformCanyon, landformVolcano, landformDune),
+                + landformUnit * amplitudeM,
             amplitudeM);
         normal = psDerivativeNormal(hitDirection, radius, height);
     }
+    // 细节倍率：DEM 与程序化两条反照率链、加上 debug 9，共用这一次三频带采样。
+    float surfaceDetail = psLandDetail(hitDirection, radius, footprintM, seed);
     float heightRatio = height / max(amplitudeM, 1e-6);
+
+    // 2 = 命中点法线编码：R/G/B = n*0.5+0.5（与旧版逐位相同，见上移的注释）。
+    if (debugMode > 1.5 && debugMode < 2.5)
+    {
+        colorOut = normal * 0.5 + vec3(0.5);
+        return;
+    }
 
     if (debugMode > 28.5 && debugMode < 29.5)
     {
         // 29 = 地貌偏移体检（P2-B5b）：0.5 = 无地貌，亮 = 抬升（坑缘 / 火山锥），暗 = 挖低（碗 / 谷）。
         // 判据：整窗恒 0.5 ⇒ 地貌要么没写进端口、要么公式提前返回；有起伏 = 这一段真的在算。
-        float landformUnit = psLfUnit(
-            hitDirection,
-            footprintM,
-            radius,
-            seed,
-            landformCraterLarge,
-            landformCraterSmall,
-            landformCanyon,
-            landformVolcano,
-            landformDune);
+        // 采样已上移为共享值（O3）；DEM 档不读地貌，恒 0.5 = 平地，符合"这个天体不用这套场"。
         colorOut = vec3(clamp(landformUnit * 2.0 + 0.5, 0.0, 1.0));
         return;
     }
@@ -3983,12 +3963,12 @@ void planetSurface(
         //
         // 不叠 `psLandAlbedo` 的坡度岩石项：贴图里已经有岩石色，再乘一次等于同一处被压暗两次；
         // 明暗仍来自 `psShadeTerrain`（法线 / 太阳 / 临边大气都没动），所以这一支只换"底色来源"。
-        albedo = clamp(probeAlbedoColor, 0.0, 1.0) * psLandDetail(hitDirection, radius, footprintM, seed);
+        albedo = clamp(probeAlbedoColor, 0.0, 1.0) * surfaceDetail;
     }
     else
     {
         albedo = psLandAlbedo(
-            biome, normal, hitDirection, heightRatio, p4, radius, footprintM, seed, rockiness);
+            biome, normal, hitDirection, heightRatio, p4, surfaceDetail, rockiness);
     }
     vec3 shaded = psShadeTerrain(albedo, normal, sunDirBody, hasAtmosphere);
     colorOut = shaded;
@@ -4002,8 +3982,7 @@ void planetSurface(
     {
         // 9 = 陆地细节体检：R = 细节倍率（−0.72 → 0，+0.28 → 0.56）、G = 坡度岩石、B = 临边大气。
         // 全黑 = 三项都没生效（参数没进来 / 被夹死），是"改了代码但画面没变"的第一道判据。
-        float detail = psLandDetail(hitDirection, radius, footprintM, seed);
-        colorOut = clamp(vec3(detail - 0.72, rockiness, limbHaze), vec3(0.0), vec3(1.0));
+        colorOut = clamp(vec3(surfaceDetail - 0.72, rockiness, limbHaze), vec3(0.0), vec3(1.0));
         return;
     }
 

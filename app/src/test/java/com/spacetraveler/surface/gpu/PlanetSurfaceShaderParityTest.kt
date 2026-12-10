@@ -743,15 +743,25 @@ class PlanetSurfaceShaderParityTest {
 
         for (file in listOf(production, lite)) {
             val source = sourceOf(file)
+            // O3（2026-12-10）：产品版把细节倍率提升成共享变量 `surfaceDetail`（全窗只采一次），
+            // Lite 版仍是内联调用。这里接受两种写法；共享变量是否真来自 `psLandDetail`
+            // 由下面单独一条断言锁住，避免有人把它换成常量。
             assertTrue(
                 "${file.name} 必须把 probeAlbedoColor 用在 DEM 陆地底色上（否则端口接了也是死值）",
-                Regex("""albedo\s*=\s*clamp\(probeAlbedoColor[\s\S]{0,160}psLandDetail\(""").containsMatchIn(source),
+                Regex("""albedo\s*=\s*clamp\(probeAlbedoColor[\s\S]{0,160}(psLandDetail\(|\*\s*surfaceDetail)""").containsMatchIn(source),
             )
             assertTrue(
                 "${file.name} 必须有 debug 28 分支直接输出 clamp(probeAlbedoColor)",
                 Regex("""debugMode\s*>\s*27\.5[\s\S]{0,220}colorOut\s*=\s*clamp\(probeAlbedoColor""").containsMatchIn(source),
             )
         }
+
+        // O3（2026-12-10）：产品版的细节倍率去重成一次采样，值必须仍来自 `psLandDetail`。
+        // 这条替代了上面正则里"就地调用"的形态要求，否则把 `surfaceDetail` 改成常量也能过。
+        assertTrue(
+            "产品版必须把 surfaceDetail 定义成 psLandDetail 的返回值（去重后全窗只剩这一次采样）",
+            Regex("""float\s+surfaceDetail\s*=\s*psLandDetail\(""").containsMatchIn(sourceOf(production)),
+        )
     }
 
     /**
