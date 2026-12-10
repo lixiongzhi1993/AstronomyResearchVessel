@@ -53,6 +53,106 @@ object StageSpaceRules {
     private const val TRACKING_IMPORT_PREFIX = "import com.pico.spatial.tracking."
 
     /**
+     * 会**直接返回 Stage 坐标**的访问器（名字里带 `current` 的都是平台追踪出口）。
+     *
+     * 刻意只收射线 / 位姿这一族：`sample()` 与 `hmd.current()` 的消费形态差异太大
+     * （有的同帧 `map`、有的在下一个表达式里换算），收进来只会逼出一长串豁免。
+     * 这条闸的目标是"判定射线别漏换算"，不是把每个 provider 都管一遍。
+     */
+    internal val RAW_TRACKING_ACCESSORS: List<String> =
+        listOf(
+            "hudEyeRay.currentRay()",
+            "hudEyeRay.currentGaze()",
+            "hudControllerRay.currentRay()",
+            "hudControllerRay.currentHandPoses()",
+        )
+
+    /**
+     * 允许**原样**使用追踪访问器返回值的调用点（`文件|访问器` → 期望出现次数）。
+     *
+     * ## 为什么需要这一层（2026-12-10 恢复事故实测）
+     *
+     * [TRACKING_ALLOWED_FILES] 只拦"谁能 import 平台追踪模块"，拦不住下面这种：
+     * 宿主本来就有 `stageFrame`，某处却直接把 `hudEyeRay.currentRay()` 交给判定。
+     * 那个文件不在白名单违规里（它没 import tracking），但换算就是少了一次。
+     * 恢复事故里 `advanceCabinEgress()` 的出舱弹窗射线正好这样丢过一次 ——
+     * 编译通过、单测全绿、模拟器 `|Δ|=0` 也看不出来，是**逐方法字节码比对**才发现的。
+     *
+     * 所以这里钉死"哪些调用点可以原样用"，并**记账次数**：
+     * 新增一处原样使用 → 次数超了 → 测试红；删掉一处没下调 → 也红。
+     *
+     * ## 当前登记项的理由
+     *
+     * | 文件 | 访问器 | 次数 | 为什么可以原样 |
+     * | --- | --- | --- | --- |
+     * | `tablet/PortholeEditorHost.kt` | `hudControllerRay.currentHandPoses()` | 3 | ① `contentControllerPoses()` 拿完**紧接着**逐位姿换算（同一函数内）；② 沉浸星图、③ 星图桌手势只用**相对量**（`now − before` 的位移与双手间距），常量平移会抵消 |
+     *
+     * 其余文件的同类调用都在**同一行**里过 `toContent*`（如 `SurfaceStage` / `MediaImmersivePage`），
+     * 不需要登记。
+     */
+    internal val RAW_ACCESSOR_ALLOWED: Map<String, Int> =
+        mapOf("tablet/PortholeEditorHost.kt|hudControllerRay.currentHandPoses()" to 3)
+
+    /** 出现在同一行即视为"已经换算过"。 */
+    private const val CONVERSION_MARKER = "toContent"
+
+    /**
+     * 扫一遍源码，返回"原样使用了追踪访问器值"的违规（空 = 通过）。
+     *
+     * 判据：某行出现 [RAW_TRACKING_ACCESSORS] 之一，且**同一行没有** `toContent`；
+     * 这种行按 `文件|访问器` 计数，超过 [RAW_ACCESSOR_ALLOWED] 登记的次数就报违规。
+     *
+     * @param sourceRoot `app/src/main/java/com/spacetraveler`
+     */
+    fun rawAccessorViolations(sourceRoot: File): List<String> {
+        val counts = mutableMapOf<String, MutableList<String>>()
+        sourceRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val relative = file.relativeTo(sourceRoot).invariantSeparatorsPath
+                file.readLines().forEachIndexed { index, line ->
+                    // 注释 / KDoc 里出现的名字不算调用点（说明文字经常引用这些 API）
+                    val trimmed = line.trim()
+                    if (trimmed.startsWith("*") || trimmed.startsWith("//") || trimmed.startsWith("/*")) {
+                        return@forEachIndexed
+                    }
+                    if (line.contains(CONVERSION_MARKER)) return@forEachIndexed
+                    RAW_TRACKING_ACCESSORS.forEach { accessor ->
+                        if (!line.contains(accessor)) return@forEach
+                        counts.getOrPut("$relative|$accessor") { mutableListOf() }
+                            .add("${relative}:${index + 1}")
+                    }
+                }
+            }
+        val problems = mutableListOf<String>()
+        counts.forEach { (key, sites) ->
+            val allowed = RAW_ACCESSOR_ALLOWED[key] ?: 0
+            if (sites.size > allowed) {
+                problems +=
+                    "$key 有 ${sites.size} 处原样使用（登记 $allowed 处）：${sites.joinToString(", ")} —— " +
+                        "这些位置拿到的是 **Stage** 坐标，与 content 实体比较前必须过 " +
+                        "`stageFrame.toContent*(…)`；确实只用相对量 / 紧接着换算的，" +
+                        "登记进 `StageSpaceRules.RAW_ACCESSOR_ALLOWED` 并写清理由与次数"
+            }
+        }
+        // 反向：登记了却没那么用，说明代码换了写法或登记过期 —— 不检查的话闸会静默放宽。
+        // 只对**真实存在**的文件做反向检查：临时目录里的用例只验"能不能拦"，
+        // 不该因为别的文件不在那个目录里而失败。
+        RAW_ACCESSOR_ALLOWED.forEach { (key, allowed) ->
+            val filePath = key.substringBefore('|')
+            if (!File(sourceRoot, filePath).exists()) return@forEach
+            val actual = counts[key]?.size ?: 0
+            if (actual < allowed) {
+                problems +=
+                    "$key 登记了 $allowed 处原样使用，实际只有 $actual 处 —— " +
+                        "换算到了就请下调 `StageSpaceRules.RAW_ACCESSOR_ALLOWED`，" +
+                        "否则这条闸会静默放宽"
+            }
+        }
+        return problems
+    }
+
+    /**
      * 扫一遍源码，返回所有违规（空 = 通过）。
      *
      * @param sourceRoot `app/src/main/java/com/spacetraveler`

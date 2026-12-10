@@ -3,11 +3,11 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-12-09 |
-| 最后更新 | 2026-12-09 |
-| 状态 | **已修（待真机复测）**：三处判据已改（掌心 / 局部轴 / 即时优先），回归锁已落地 |
+| 最后更新 | 2026-12-10 |
+| 状态 | **已修（真机已确认）**：三处判据已改（掌心 / 局部轴 / 即时优先）+ §12 的 Stage→content 换算；§12.6 记一次恢复事故回吐并已补回 |
 | 复现次数 | 2（2026-12-09 真机一轮；05:01 补充决定性读数） |
 | 影响模块 | `interaction` / `cockpit` / `tablet` / `telescope` |
-| 回归锁 | `HandGrabPointTest`（4 例）· `GrabPartPriorityTest`（5 例）· `GrabLeverAxisTest`（5 例）· `CabinFistKeysTest`（5 例） |
+| 回归锁 | `HandGrabPointTest`（4 例）· `GrabPartPriorityTest`（5 例）· `GrabLeverAxisTest`（5 例）· `CabinFistKeysTest`（5 例）· `StageSpaceRulesTest`（6 例，含"追踪访问器必须同行换算"的静态闸） |
 | 相关文档 | [`design/grab-interaction.md`](../design/grab-interaction.md) §2.1 · [BUG-0304](BUG-0304-tablet-grab-wrist-instead-of-palm.md) · [BUG-0322](BUG-0322-telescope-grip-skipped-when-eye-far.md) · [BUG-0320](BUG-0320-grab-envelope-shrunk-to-six-point-five-cm.md) · [07:25 视觉偏移调研](../review/2026-12-09-grab-visual-offset.md) |
 
 ## 1. 现象（关键词优先，写用户原话）
@@ -431,7 +431,8 @@ SPACE-FRAME: 换算=开 锚点=有 raw=(-0.21, 0.51, 0.17) content=(-0.21, 0.51,
 
 ### 12.4 复测清单（新增，每次动到追踪入点都要跑）
 
-1. `.\gradlew.bat :app:testDebugUnitTest`（`HostBudgetTest` 会卡住"组合根又悄悄长大"）。
+1. `.\gradlew.bat :app:testDebugUnitTest`（`HostBudgetTest` 会卡住"组合根又悄悄长大"；
+   `StageSpaceRulesTest` 会卡住"追踪访问器原样进判定"，见 §12.6）。
 2. 真机进舱后 `adb logcat -s SpaceTraveler | Select-String "SPACE-FRAME"`：Δ 必须是一个**常量**向量。
 3. 手贴平板握拳：日志出现 `TABLET-GRAB: 抓住平板`，且 `距` 在判据内（≤6.5 cm）。
 4. 调试通道 `spaceframe off` 后重复第 3 步：同一姿势应抓不到，`距` 增大约 \|Δ\|（A/B 判据）。
@@ -439,11 +440,31 @@ SPACE-FRAME: 换算=开 锚点=有 raw=(-0.21, 0.51, 0.17) content=(-0.21, 0.51,
 
 ### 12.5 还没覆盖的入点（同一根因，下一步）
 
-修的是**手部 / 手柄**两条抓握入点。同一份 |T| 仍作用在下面三处，它们各自对应 §11.6 的一条预测，
-本轮**没有改**（怕与抓握一起改就量不出是哪一半起的作用）：
+> **2026-12-09 晚已收口**：下表三处后来都由
+> [坐标空间审查](../review/2026-12-09-coordinate-space-audit.md) §11–§13 补齐
+> （`currentEyePositionM()` / `controllerRayOf()` / `toContentRoomScan()`，
+> 外加 6 个入点白名单的静态闸 `StageSpaceRules`）。本节保留为"当时的边界"记录，
+> **不要再照它判断现状**。
 
-| 入点 | 现状 | 对应预测 |
+| 入点 | 当时的现状 | 对应预测 |
 | --- | --- | --- |
 | `HmdPoseSource` / `EyeRaySource`（头姿、眼追射线） | 仍是 Stage 量 | 召唤平板的落点、目镜距离闸、HUD 悬停偏 25.6 cm |
 | `ControllerRaySource.currentRay()`（瞄准射线） | 仍是 Stage 量 | 手柄指向 HUD / 座舱按钮偏 25.6 cm |
 | `RoomScanSources`（墙面平面心） | 仍是 Stage 量 | 舷窗离墙 25.6 cm（嵌进去或浮出来） |
+
+### 12.6 第 7 处入点：恢复事故回吐过一次（2026-12-10，未出厂）
+
+| 项 | 内容 |
+| --- | --- |
+| 怎么发现的 | `PortholeEditorHost.kt` 被一次 PowerShell 索引运算截断后恢复，逐方法**字节码比对**（事故前 09:34 的 class vs 恢复后的 class）发现 `advanceCabinEgress()` 的方法体从"有 `toContentPointer`"变成"没有" |
+| 形态 | 出舱弹窗（`EgressPromptRig.tick(pointer=…)`）的**眼球注视射线**原样进判定：`controllerRayOf() ?: hudEyeRay.currentRay()`。手柄分支已换算、眼追分支没换 ⇒ 只动眼不转头时悬停高亮落在偏 `|T|` 的位置 |
+| 为什么代码审查没拦住 | 它**不违规**：`PortholeEditorHost` 不 import tracking 模块，6 项白名单闸不响；`stageFrame` 字段与 `bindContent` 都在（§12.2 那两处没丢），丢的是**某一处调用点** |
+| 为什么单测没拦住 | 换算器依赖 SDK 类型（`SpatialViewContent`），JVM 侧没有它的测试；既有 19 例锁的是抓握点 / 杆轴 / 命中优先级 |
+| 为什么模拟器看不出来 | 模拟器 `|Δ|=0.0 cm`（与真机同 U 也一致），换算与否的读数完全一样 |
+| 修复 | `?: stageFrame.toContentPointer(hudEyeRay.currentRay())`；恢复后重比 797 个方法，只剩"预热抽取"一处有意差异 |
+| 新增的锁 | `StageSpaceRules.rawAccessorViolations`（2026-12-10）：`hudEyeRay.currentRay()/currentGaze()`、`hudControllerRay.currentRay()/currentHandPoses()` 必须**同行**过 `toContent`，否则按 `文件\|访问器` 计数比对 `RAW_ACCESSOR_ALLOWED`（超了红、少了也红）；4 条用例含"恢复事故形态"的负例 |
+| 复现次数 | **不 +1**：不是用户可见复现，是恢复期引入、构建期自查拦下的回归。计入会让人以为真机上又坏了一次，反而失真 |
+
+**教训（如果只能留一句）**：换算的**字段与函数**能从字节码差集补回来，
+**调用点**补不回来 —— 签名一致不代表行为一致；大文件改写后要用"逐方法字节码比对"兜底，
+而不是"编译过了 + 单测绿了"。

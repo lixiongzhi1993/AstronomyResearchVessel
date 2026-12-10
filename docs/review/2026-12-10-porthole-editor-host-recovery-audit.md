@@ -6,7 +6,8 @@
 - 范围：`app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt` 的**全部成员**，
   以及它引用的同包句柄（`CockpitShakeHost` / `CockpitStickAxes` / `SurfaceWarmupHost` /
   `ContentSpaceInput`）与领域函数（`window/render` / `window/demo`）。
-- 结论：**恢复有效**。编译 0 错误、全量单测 6 702 例 0 失败、模拟器重装后关键功能点逐条可用。
+- 结论：**恢复有效**。编译 0 错误、全量单测 **6 706 例 0 失败**、模拟器重装后关键功能点逐条可用。
+  逐方法字节码比对还查出**一处真的坐标换算丢失**（出舱弹窗的眼追射线，§6.2），已修并加了静态闸；
   另查出 1 处遗留死代码（已清理）、1 处帮助表缺项（已补）、1 条未能定性的抖动观测量（记录在 §5）。
 
 ## 1. 恢复方法（可复现）
@@ -104,7 +105,78 @@
 
 当前工作树 28 376 行 > 事故前 28 129 行，差额是本轮预热链路的 import + 字段 + 调用。
 
-## 6. 没覆盖的
+## 6. 专项审查：手势交互的坐标换算是否丢失（2026-12-10）
+
+BUG-0328 §11/§12 的换算（Stage → `SpatialView` 内容空间，真机 `|T|=25.6 cm`）是本项目
+最容易"静默消失"的一段逻辑：它**没有编译期错误**、**单测也测不到**（换算器依赖 SDK 类型）、
+模拟器里 `|Δ|=0` 更是看不出差别。所以恢复之后单独审了一次，并且不靠人眼。
+
+### 6.1 审查方法：逐方法字节码比对
+
+| 步 | 做法 |
+| --- | --- |
+| 1 | 取事故前（09:34）那次编译的 `PortholeEditorHost*.class`（`$env:TEMP\peh_class_backup`，21 个文件） |
+| 2 | 与本轮恢复后的 class 各跑一次 `javap -p -c` |
+| 3 | [`tools/debug/compare_bytecode.ps1`](../../tools/debug/compare_bytecode.ps1) 逐方法比方法体：剥掉行号表（会随别处改动整体平移）、折叠常量池下标 `#N` 与编译器生成的 `$lambda$NNN` 序号、折叠 javap 的对齐空白 |
+| 4 | 不同的方法再用 [`tools/debug/diff_method_body.ps1`](../../tools/debug/diff_method_body.ps1) 打出指令级差异 |
+
+判据：**只要某个方法的方法体从"有换算"变成"没换算"，这里一定红**——因为它比的是
+`invokestatic toContentPointer` 这一条指令在不在，而不是"读代码觉得对"。
+
+### 6.2 结果：丢了 1 处，已修
+
+| 方法 | 事故前 | 恢复后（事故当时） | 定性 |
+| --- | --- | --- | --- |
+| `advanceCabinEgress(Float)` | 出舱弹窗的指针走 `toContentPointer(stageFrame, hudEyeRay.currentRay())` | 直接 `hudEyeRay.currentRay()` | **真丢失**：它位于被截断的头部区间（第 4044 行），从 `HEAD` 恢复时退回了换算前的写法 |
+| `updateNavSphere(…)` | 内联调用 `maybeWarmPlanetSurface(session, heading)` | `surfaceWarmup.tick(锁定/临时目标, 在行星系, 船头)` | 预期内（预热抽取，见 §2） |
+
+修法（`PortholeEditorHost.kt` 出舱弹窗 `prompt.tick(pointer = …)`）：
+
+```kotlin
+pointer =
+    controllerRayOf()                       // 已含换算
+        ?: stageFrame.toContentPointer(hudEyeRay.currentRay())
+        ?: HudPointer(originM = eye, direction = viewer.forward),
+```
+
+修复后重跑比对：**797 个方法里只有 `updateNavSphere` 一处不同**（即预热抽取），
+其余 796 个方法的方法体与事故前**逐指令一致**。
+
+### 6.3 顺带确认：哪些"原样用"是有意的
+
+| 位置 | 为什么可以原样 |
+| --- | --- |
+| `advanceImmersiveChartInput()`（沉浸星图）、`toStarMapHand()` 路径 | 手势数学只用**相对量**：`ImmersiveGesture`/`StarMapGesture` 里全是 `now.positionM − before.positionM`、双手中点与间距 ⇒ 常量平移自动抵消 |
+| `MediaImmersivePage` 的捏合判定 | 同上，`HandGestureClassifier` 只看关节**形状**（相对几何），不看绝对位置 |
+| `contentControllerPoses()` | 拿完**紧接着**逐位姿 `toContent` |
+
+这三条已写进静态闸的登记表（下文），不是靠注释口头约定。
+
+### 6.4 新增闸：拦"原样进判定"
+
+原来的 `StageSpaceRules` 只拦"谁能 `import com.pico.spatial.tracking.*`"。
+这次丢的那处**根本不在白名单违规里**——宿主没 import tracking，它只是把已有入口原样用了一次。
+所以补了第二条规则 `rawAccessorViolations`：
+
+- 扫 `hudEyeRay.currentRay()/currentGaze()`、`hudControllerRay.currentRay()/currentHandPoses()`；
+- 同一行里没有 `toContent` 就算"原样使用"，按 `文件|访问器` 计数；
+- 计数超过 `RAW_ACCESSOR_ALLOWED` 登记值 → 红；**低于**登记值 → 也红（登记过期也不许）；
+- 注释 / KDoc 行不计（说明文字经常引这些 API）。
+
+新增 4 条用例：源码通过 / 原样用眼球射线被拦 / 同行换算不误报 / 登记次数过期报警。
+
+### 6.5 验证
+
+| 手段 | 结论 | 档位 |
+| --- | --- | --- |
+| 逐方法字节码比对（797 方法） | 修复后仅 1 处差异（预热抽取）；换算相关方法体与事故前逐指令一致 | 模拟器已验证（JVM/字节码） |
+| `:app:testDebugUnitTest` | **6 706 例 / 0 失败**（含新增 4 例） | JVM |
+| `StageSpaceRulesTest` | 6 例全绿（含原样使用拦截） | JVM |
+| 模拟器 `spaceframe status` | `空间换算=开 锚点=有 生效过=是`；`off/on` 可切 | 模拟器已验证 |
+| 真机 `|Δ|=25.6 cm` 与"手贴到模型就抓住" | 沿用 BUG-0328 §12.3 的既有结论，本轮未重测（无真机授权） | 真机已验证（2026-12-09） |
+| 出舱弹窗**画面级**（眼追悬停高亮落在按钮上） | 未做：模拟器无眼追、`|Δ|=0` 也分不出换算与否 | 未验证 |
+
+## 7. 没覆盖的
 
 - 真机未测：本次全部结论都是模拟器档位；`SurfaceWarmupHost` 在真机被
   `DeviceShaderWarmPolicy` 挡掉，预热链路本身仍属"未验证"。

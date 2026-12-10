@@ -4133,9 +4133,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             shouldShow = shouldShow,
             // 悬停高亮判与点击同一条射线（手柄 → 眼球注视 → 头顶朝向兜底）：
             // 否则模拟器上"看着确认按钮"永远没有反馈；真机上只动眼不转头也要跟
+            // ★ 眼球注视射线是**平台追踪值（Stage）**，必须过 `toContentPointer`：
+            //   弹窗的两个按钮是 content 实体，只换一侧就是 25.6 cm 的固定偏移（BUG-0328 §11）。
             pointer =
                 controllerRayOf()
-                    ?: hudEyeRay.currentRay()
+                    ?: stageFrame.toContentPointer(hudEyeRay.currentRay())
                     ?: HudPointer(originM = eye, direction = viewer.forward),
             deltaSeconds = deltaSeconds,
         )
