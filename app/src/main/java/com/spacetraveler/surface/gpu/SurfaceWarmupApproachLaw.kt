@@ -64,6 +64,72 @@ object SurfaceWarmupApproachLaw {
     }
 
     /**
+     * 预热**还要多久**（秒）：`max(0, 预估总时长 − 已经等了多久)`。
+     *
+     * ## 为什么只能"外推"，不能"读进度"
+     *
+     * 官方没有任何进度 / 取消接口（perf 文档 §15.1：`loadFromAssetBundle` 是同步静态调用，
+     * `grep -i cancel|abort|progress|isLoading` 在 api-reference 0 命中）。平台也不会回调
+     * "编到第几遍"。所以只剩一个可用信号：**已经等了多久**，加上一个"这份图大概要多久"的预估
+     * （本进程上一次实测 —— 见 `PlanetSurfaceShaderSurface.warmupRemainingSeconds`）。
+     *
+     * ## 两个误差方向都是安全的
+     *
+     * - 预估**偏大**：减速多持续几秒。预热一完成 [timeConstantSeconds] 立刻返回基准常数
+     *   （`remainingWarmSeconds <= 0`），不会让玩家为编好的东西多等。
+     * - 预估**偏小**：提前放行，退回今天的 CPU 光栅行为（帧率差但能动），不比现在更糟。
+     *
+     * @param expectedTotalSeconds 预估总时长（秒）；非正 / 非有限 ⇒ `0`（当"无需等待"）
+     * @param elapsedSeconds 已经等了多久（秒）；非正 / 非有限 ⇒ 返回整个预估
+     * @return 剩余秒数（≥ 0）
+     */
+    fun remainingSeconds(expectedTotalSeconds: Double, elapsedSeconds: Double): Double {
+        if (!expectedTotalSeconds.isFinite() || expectedTotalSeconds <= 0.0) return 0.0
+        if (!elapsedSeconds.isFinite() || elapsedSeconds <= 0.0) return expectedTotalSeconds
+        return (expectedTotalSeconds - elapsedSeconds).coerceAtLeast(0.0)
+    }
+
+    /**
+     * 接近段的时间常数：直接吃"目标几何 + 剩余预热秒"，不要求调用方先算换带距。
+     *
+     * 存在的理由是把两件容易接错的量绑在一起：换带距必须由**目标自己的半径**算
+     * （[handoverDistanceM]），用错半径会让减速在错误的距离上结束（早收 = 藏不住，晚收 = 爬行）。
+     *
+     * @param remainingWarmSeconds 预热还要多久（秒），见 [remainingSeconds]
+     * @param targetRadiusM 目标真实半径（米）
+     * @param shipToTargetCenterM 眼到目标**中心**的距离（米）
+     * @param baseSeconds 不藏预热时的基准常数（秒），与 `ApproachCorridor.TIME_TO_IMPACT_SECONDS` 同值
+     * @param maxSeconds 藏的容忍上限（秒）
+     * @return 时间常数（秒）
+     */
+    fun corridorTimeConstantSeconds(
+        remainingWarmSeconds: Double,
+        targetRadiusM: Double,
+        shipToTargetCenterM: Double,
+        baseSeconds: Double = 10.0,
+        maxSeconds: Double = 80.0,
+    ): Double {
+        val base = if (baseSeconds.isFinite() && baseSeconds > 0.0) baseSeconds else 10.0
+        // 半径 / 中心距读不到就**不猜**：直接按不减速处理。猜一个半径会让减速在错误的距离上
+        // 结束（早收 = 藏不住；晚收 = 爬行），而且日志里看不出是猜的。
+        if (!targetRadiusM.isFinite() || targetRadiusM <= 0.0) return base
+        if (!shipToTargetCenterM.isFinite() || shipToTargetCenterM <= 0.0) return base
+        val handover = handoverDistanceM(targetRadiusM)
+        if (!(handover > 0.0)) return base
+        // 已经进带（比换带边界还近）：**藏不住了**。这时按上限慢下来等于把玩家钉在原地
+        // （2026-12-10 模拟器实测：52 km 高度 + 预热中，T 被判成 80 s，亚光速接近几乎停住）。
+        // 正确的降级是照常飞、让窗面退回 CPU 光栅 —— 与 perf §14.3 "T_MAX 是出口不是目标"同一条。
+        if (shipToTargetCenterM <= handover) return base
+        return timeConstantSeconds(
+            remainingWarmSeconds = remainingWarmSeconds,
+            centerDistanceM = shipToTargetCenterM,
+            handoverDistanceM = handover,
+            baseSeconds = base,
+            maxSeconds = maxSeconds,
+        )
+    }
+
+    /**
      * 本帧该用的时间常数（秒）。
      *
      * @param remainingWarmSeconds 预热还要多久（秒）；`0` 或负 = 已就绪（立刻按 [baseSeconds] 飞）

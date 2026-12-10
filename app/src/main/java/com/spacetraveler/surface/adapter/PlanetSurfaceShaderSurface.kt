@@ -24,6 +24,7 @@ import com.spacetraveler.surface.gpu.PaletteColor
 import com.spacetraveler.math.WindowViewport
 import com.spacetraveler.surface.gpu.LandformSlot
 import com.spacetraveler.surface.gpu.PlanetSurfaceRecipe
+import com.spacetraveler.surface.gpu.SurfaceWarmupApproachLaw
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -1464,6 +1465,44 @@ class PlanetSurfaceShaderSurface(
         private val warmState = java.util.concurrent.atomic.AtomicInteger(0)
 
         /**
+         * 本次预热**开始**的时刻（`System.nanoTime`）；`0` = 还没开始。
+         *
+         * 只用于 [warmupRemainingSeconds] 的"已经等了多久"。与 [warmState] 同生命周期：
+         * 只在 `IDLE -> RUNNING` 的 CAS 成功那一处写入。
+         */
+        @Volatile
+        private var warmStartedAtNanos = 0L
+
+        /**
+         * 本进程最近一次**成功**预热的实测耗时（毫秒）；`0` = 还没量过。
+         *
+         * 有了它就比平台默认值准：同一台设备上第二份材质（或换 ROM 重开）的预估直接等于实测，
+         * 不再依赖写死的数。实测来源是 [prewarm] 的返回值。
+         */
+        @Volatile
+        private var measuredWarmMillis = 0L
+
+        /** 1 秒的纳秒数（`System.nanoTime` 换算用；写成常量避免每帧一次 1e9 字面量）。 */
+        private const val NANOS_PER_SECOND = 1_000_000_000.0
+
+        /**
+         * 模拟器上的预估冷编译时长（秒）。
+         *
+         * 依据：2026-12-10 模拟器实测 **492 ms**（`材质预热完成 用时=492ms`），取 1 s 留一倍余量。
+         * 模拟器是 ANGLE 转译，编译量级与真机不同，所以两个平台各给一个默认值。
+         */
+        private const val EMULATOR_EXPECTED_WARM_SECONDS = 1.0
+
+        /**
+         * 真机上的预估冷编译时长（秒）。
+         *
+         * 依据：2026-12-10 真机实测 **152 557 ms**（BUG-0343 §12，`debug.spacetraveler.gpuwarm=1`），
+         * 取 160 s 留 5% 余量。这个数会把减速拉到 `T_MAX=80 s` 附近 —— 即"能藏住"，但不承诺藏得住：
+         * 冷编译压到 93 s 以内（O3/O4）之后，同一个公式会自然把 `T` 降到 10–20 s。
+         */
+        private const val DEVICE_EXPECTED_WARM_SECONDS = 160.0
+
+        /**
          * 在**后台线程**做一次预热，且只做一次（多帧调用 / 多扇窗共用同一份材质）。
          *
          * 用单线程执行器而不是 `Dispatchers.IO`：预热是"一次性、不可取消"的原生调用，
@@ -1494,10 +1533,14 @@ class PlanetSurfaceShaderSurface(
                 return false
             }
             if (warmState.compareAndSet(WARM_IDLE, WARM_RUNNING)) {
+                warmStartedAtNanos = System.nanoTime()
                 Log.i(TAG, "SURFACE-GPU: 材质预热开始 path=$effectivePath")
                 Thread(
                     {
-                        runCatching { prewarm(effectivePath) }
+                        // `prewarm` 的返回值就是这一次的真实耗时：记下来给下一次预估用
+                        // （第一次只能靠平台默认值，见 [DEVICE_EXPECTED_WARM_SECONDS]）。
+                        val millis = runCatching { prewarm(effectivePath) }.getOrDefault(-1L)
+                        if (millis > 0L) measuredWarmMillis = millis
                         warmState.set(WARM_READY)
                     },
                     "ST-T1-MaterialWarm",
@@ -1511,6 +1554,56 @@ class PlanetSurfaceShaderSurface(
 
         /** 材质是否已预热就绪；帧回调据此决定能不能在**本帧**建圆面。 */
         fun isWarmReady(): Boolean = warmState.get() == WARM_READY
+
+        /**
+         * 预热**还要多久**（秒），给接近段减速用。
+         *
+         * `0` = 不用等：未开始 / 已就绪 / 被真机策略挡掉（[WARM_BLOCKED]）。
+         * 后两种都返回 0 是**有意的**：真机默认策略下产品行为就是"不预热"，减速也必须同步不生效，
+         * 否则玩家会被一段毫无收益的慢速接近拖住。
+         *
+         * ## 口径与误差
+         *
+         * 平台没有进度接口（见 [SurfaceWarmupApproachLaw.remainingSeconds] 的注释），
+         * 这里按"预估总时长 − 已过"外推。预估优先用本进程上一次实测（[measuredWarmMillis]），
+         * 没量过才用平台默认值。误差两个方向都安全。
+         *
+         * @return 剩余秒数（≥ 0）
+         */
+        fun warmupRemainingSeconds(): Double {
+            val running = warmState.get()
+            if (running != WARM_RUNNING && running != WARM_READY) return 0.0
+            val startedAtNanos = warmStartedAtNanos
+            if (startedAtNanos <= 0L) return 0.0
+            val elapsedSeconds = (System.nanoTime() - startedAtNanos) / NANOS_PER_SECOND
+            val real =
+                if (running == WARM_RUNNING) {
+                    SurfaceWarmupApproachLaw.remainingSeconds(
+                        expectedTotalSeconds = expectedWarmSeconds(),
+                        elapsedSeconds = elapsedSeconds,
+                    )
+                } else {
+                    // 已就绪 = 不用等。走到下面只剩"演习"分支（调试口）会把它抬高。
+                    0.0
+                }
+            // 对照实验口（见 `DeviceShaderWarmPolicy.warmHoldSeconds`）：模拟器上编译只要 0.5 s，
+            // 真实的减速窗口观测不到。这个口把"剩余秒数"假装成一个足够长的窗口，
+            // 让"接近段减速"这条链在模拟器上也能被看到。未设置时零成本、行为不变。
+            val holdSeconds = DeviceShaderWarmPolicy.warmHoldSeconds() ?: return real
+            val holdRemaining = (holdSeconds - elapsedSeconds).coerceAtLeast(0.0)
+            return maxOf(real, holdRemaining)
+        }
+
+        /** 一份材质的**预估**冷编译时长（秒）：本进程实测优先，其次平台默认。 */
+        private fun expectedWarmSeconds(): Double {
+            val measured = measuredWarmMillis
+            if (measured > 0L) return measured / 1_000.0
+            return if (EmulatorRuntime.isEmulator()) {
+                EMULATOR_EXPECTED_WARM_SECONDS
+            } else {
+                DEVICE_EXPECTED_WARM_SECONDS
+            }
+        }
 
         /** 预热状态位：未开始。 */
         private const val WARM_IDLE = 0
@@ -1553,6 +1646,25 @@ object DeviceShaderWarmPolicy {
      * @return 非空白路径时返回它；未设置返回 `null`（走产品路径）
      */
     fun probePath(): String? = readProperty("debug.spacetraveler.shaderpath").takeIf { it.isNotBlank() }
+
+    /**
+     * 对照实验口（**模拟器验收用**）：把"预热剩余时间"假装成至少这么多秒。
+     *
+     * `adb shell setprop debug.spacetraveler.warmhold 60`（0 / 未设置 = 关闭，重启即复位）。
+     *
+     * ## 为什么需要它
+     *
+     * 模拟器的材质预热实测只要 **492 ms**，真实的减速窗口一闪而过，"接近段减速"这条链在
+     * 模拟器上根本观测不到；真机又要走一次 152 s 的冷编译才能看。这个口把剩余秒数按
+     * "已过时长"递减地抬到一个指定窗口，于是：锁星 → 预热 → 减速 → 窗口到点后恢复正常速度，
+     * 整条链在模拟器上一次跑完。**只改读数，不改编译行为**（`warmInBackground` 仍按真实状态跑）。
+     *
+     * @return 假装的剩余窗口（秒）；未设置 / 非法 / ≤0 时返回 `null`
+     */
+    fun warmHoldSeconds(): Double? =
+        readProperty("debug.spacetraveler.warmhold")
+            .toDoubleOrNull()
+            ?.takeIf { it.isFinite() && it > 0.0 }
 
     /** 读 Android 系统属性（反射，避免依赖 @hide 的 `SystemProperties` 编译期符号）。 */
     private fun readProperty(key: String): String =

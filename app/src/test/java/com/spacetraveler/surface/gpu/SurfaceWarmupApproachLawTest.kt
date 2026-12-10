@@ -203,4 +203,160 @@ class SurfaceWarmupApproachLawTest {
         assertEquals(80.0, t, 0.0)
         assertTrue(abs(t) < 1e3)
     }
+
+    // ─── 预热剩余秒数的外推（平台没有进度接口，见 `remainingSeconds` 注释）──────────
+
+    @Test
+    fun `剩余秒数等于预估减已过`() {
+        assertEquals(100.0, SurfaceWarmupApproachLaw.remainingSeconds(160.0, 60.0), 1e-9)
+        // 刚开始那一刻就是整个预估
+        assertEquals(160.0, SurfaceWarmupApproachLaw.remainingSeconds(160.0, 0.0), 1e-9)
+    }
+
+    @Test
+    fun `已过超过预估时剩余归零而不是负数`() {
+        // 预估偏小必然发生（换 ROM / 更重的图）。负数传进限速器会被当成"已就绪"，
+        // 但显式归零让调用方不必依赖那个副作用。
+        assertEquals(0.0, SurfaceWarmupApproachLaw.remainingSeconds(160.0, 161.0), 0.0)
+        assertEquals(0.0, SurfaceWarmupApproachLaw.remainingSeconds(160.0, 1.0e9), 0.0)
+    }
+
+    @Test
+    fun `预估非法时视为无需等待`() {
+        assertEquals(0.0, SurfaceWarmupApproachLaw.remainingSeconds(0.0, 10.0), 0.0)
+        assertEquals(0.0, SurfaceWarmupApproachLaw.remainingSeconds(-1.0, 10.0), 0.0)
+        assertEquals(0.0, SurfaceWarmupApproachLaw.remainingSeconds(Double.NaN, 10.0), 0.0)
+        assertEquals(0.0, SurfaceWarmupApproachLaw.remainingSeconds(Double.POSITIVE_INFINITY, 10.0), 0.0)
+    }
+
+    @Test
+    fun `已过时长非法时返回整个预估`() {
+        // 时钟读不到（nanoTime 回绕 / 首次写入前）时按"刚起"处理：宁可多藏几秒，也不要 0 秒放行。
+        assertEquals(160.0, SurfaceWarmupApproachLaw.remainingSeconds(160.0, Double.NaN), 0.0)
+        assertEquals(160.0, SurfaceWarmupApproachLaw.remainingSeconds(160.0, -5.0), 0.0)
+    }
+
+    // ─── 走廊时间常数：把目标几何直接喂进这条律 ──────────────────────────────
+
+    @Test
+    fun `走廊常数用自己的半径算换带距`() {
+        val handover = SurfaceWarmupApproachLaw.handoverDistanceM(earthRadiusM)
+        val distance = handover * exp(2.0)
+        val viaCorridor =
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 100.0,
+                targetRadiusM = earthRadiusM,
+                shipToTargetCenterM = distance,
+            )
+        val viaLaw =
+            SurfaceWarmupApproachLaw.timeConstantSeconds(
+                remainingWarmSeconds = 100.0,
+                centerDistanceM = distance,
+                handoverDistanceM = handover,
+            )
+        assertEquals(viaLaw, viaCorridor, 1e-9)
+    }
+
+    @Test
+    fun `半径读不到时走廊常数退回基础常数 不猜`() {
+        // 与 `handoverDistanceM(0)=0 ⇒ 上限` 不同：这里面对的是"目标认领失败"，
+        // 正确的降级是"照常飞"，不是"按最慢飞 80 s"（那会让玩家无故被拖住）。
+        assertEquals(
+            10.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 152.0,
+                targetRadiusM = 0.0,
+                shipToTargetCenterM = 1.0e8,
+            ),
+            0.0,
+        )
+        assertEquals(
+            10.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 152.0,
+                targetRadiusM = Double.NaN,
+                shipToTargetCenterM = 1.0e8,
+            ),
+            0.0,
+        )
+        // 中心距非法同理（船正好在天体中心 / 数据没来）
+        assertEquals(
+            10.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 152.0,
+                targetRadiusM = earthRadiusM,
+                shipToTargetCenterM = 0.0,
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun `走廊常数在预热已就绪时就是基础常数`() {
+        assertEquals(
+            10.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 0.0,
+                targetRadiusM = earthRadiusM,
+                shipToTargetCenterM = 1.0e8,
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun `走廊常数在换带边界以内退回基础常数 不把玩家钉住`() {
+        // 2026-12-10 模拟器实测：52 km 高度（中心距 6 424 km < 换带距 13 706 km）+ 预热中，
+        // 旧实现会给出 T=80 s，亚光速接近几乎停住。已经进带就没有"藏"的余地，
+        // 正确的降级是照常飞、窗面退回 CPU 光栅。
+        assertEquals(
+            10.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 152.0,
+                targetRadiusM = earthRadiusM,
+                shipToTargetCenterM = 1.0e7,
+            ),
+            0.0,
+        )
+        // 恰好落在边界上同样不减速（边界是"开始由 GPU 窗面画"的位置，不是减速窗口）
+        assertEquals(
+            10.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 152.0,
+                targetRadiusM = earthRadiusM,
+                shipToTargetCenterM = SurfaceWarmupApproachLaw.handoverDistanceM(earthRadiusM),
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun `走廊常数在边界外很远处仍受 80 s 上限约束`() {
+        // 刚出边界一点点：ln ≈ 1e-4，不钳制会算到 1e6 秒量级，必须被上限接住。
+        val handover = SurfaceWarmupApproachLaw.handoverDistanceM(earthRadiusM)
+        assertEquals(
+            80.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 152.0,
+                targetRadiusM = earthRadiusM,
+                shipToTargetCenterM = handover * (1.0 + 1e-4),
+            ),
+            0.0,
+        )
+    }
+
+    @Test
+    fun `走廊常数在边界外按对数距离现算`() {
+        // 边界外 e² 倍（约 1.0×10⁸ m ≈ 10 万 km）：152 s 剩余应给出 152/2 = 76 s，未被上限吃掉。
+        val handover = SurfaceWarmupApproachLaw.handoverDistanceM(earthRadiusM)
+        assertEquals(
+            76.0,
+            SurfaceWarmupApproachLaw.corridorTimeConstantSeconds(
+                remainingWarmSeconds = 152.0,
+                targetRadiusM = earthRadiusM,
+                shipToTargetCenterM = handover * exp(2.0),
+            ),
+            1e-6,
+        )
+    }
 }

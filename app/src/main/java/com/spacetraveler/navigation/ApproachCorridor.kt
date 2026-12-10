@@ -180,6 +180,9 @@ object ApproachCorridor {
      * @param aimPointAu 当前瞄准点（AU，系内局部坐标）
      * @param shipAu 本帧起点船位（AU，系内局部）
      * @param deltaSeconds 帧时长（秒）
+     * @param timeToImpactSeconds 这一帧的"到站时间常数"（秒）。默认 [TIME_TO_IMPACT_SECONDS]，
+     *   与 [clampedStepAu] 同义：藏材质预热时两条律必须**用同一个数**，否则总步长那条
+     *   （常量 10 s）会先收紧，减速被它抵消掉
      * @return 限速后的位移（AU，与 [stepAu] 同号）
      */
     fun cappedStepTowardAim(
@@ -187,15 +190,22 @@ object ApproachCorridor {
         aimPointAu: DoubleVec3,
         shipAu: DoubleVec3,
         deltaSeconds: Double,
+        timeToImpactSeconds: Double = TIME_TO_IMPACT_SECONDS,
     ): Double {
         if (stepAu == 0.0 || !stepAu.isFinite()) return stepAu
         if (!(deltaSeconds > 0.0) || !deltaSeconds.isFinite()) return stepAu
+        val horizonSeconds =
+            if (timeToImpactSeconds.isFinite() && timeToImpactSeconds > 0.0) {
+                timeToImpactSeconds
+            } else {
+                TIME_TO_IMPACT_SECONDS
+            }
         val dx = aimPointAu.x - shipAu.x
         val dy = aimPointAu.y - shipAu.y
         val dz = aimPointAu.z - shipAu.z
         val distance = sqrt(dx * dx + dy * dy + dz * dz)
         if (!distance.isFinite() || distance <= 0.0) return stepAu
-        val decay = exp(-deltaSeconds / TIME_TO_IMPACT_SECONDS)
+        val decay = exp(-deltaSeconds / horizonSeconds)
         if (!decay.isFinite() || decay >= 1.0) return stepAu
         val allowedMagnitude = distance * (1.0 - decay)
         return if (abs(stepAu) <= allowedMagnitude) stepAu else if (stepAu < 0.0) -allowedMagnitude else allowedMagnitude

@@ -21060,6 +21060,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     moonEntries.forEach { (_, center) -> add(center) }
                     waypointCorridorGatePointAu?.let { add(it) }
                 }
+            // 预热期间的到站时间常数：默认 10 s；锁定行星正在后台编译时按"剩余预热秒 / 剩余
+            // 对数距离"放大（上限 80 s）。判据与单位换算全在 `SurfaceWarmupHost` 里，
+            // 这里只取一个数 —— 控制律形态不变，`first-principles.mdc` §四允许的连续运动学控制。
+            val corridorSeconds =
+                surfaceWarmup.corridorTimeToImpactSeconds(
+                    target = session.navigationTarget() ?: session.warpTarget(),
+                    system = system,
+                    shipAu = DoubleVec3(cruise.xAu, cruise.yAu, cruise.zAu),
+                    planetCentersAu = planetCenters,
+                    moonEntries = moonEntries,
+                    headingLocal = headingLocal,
+                )
             val corridorAu =
                 ApproachCorridor.clampedStepAu(
                     requestedAu = requestedAu,
@@ -21067,6 +21079,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     shipAu = DoubleVec3(cruise.xAu, cruise.yAu, cruise.zAu),
                     bodyCentersAu = corridorTargets,
                     deltaSeconds = deltaSeconds.toDouble(),
+                    // 藏行星表面材质预热（用户 2026-12-10）：锁定行星正在后台编译时把时间常数
+                    // 从 10 s 放大（上限 80 s），用可见的逼近吃掉编译时间。判据全在
+                    // `SurfaceWarmupHost.corridorTimeToImpactSeconds` 里（朝向 / 星体 / 预热中），
+                    // 不满足就原样返回 10 s —— 这里只是一处传参，没有分支进渲染循环。
+                    timeToImpactSeconds = corridorSeconds,
                 )
             // 到瞄准点的**总步长**也压同一常数：只限"往天体收"挡不住转身那几秒，
             // 超巡速度跟着船头走，拐个 154° 就从 0.00035 AU 飞到 0.167 AU（实测）。
@@ -21077,6 +21094,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         aimPointAu = aimPoint,
                         shipAu = DoubleVec3(cruise.xAu, cruise.yAu, cruise.zAu),
                         deltaSeconds = deltaSeconds.toDouble(),
+                        timeToImpactSeconds = corridorSeconds,
                     )
                 } ?: corridorAu
             val stepAu =

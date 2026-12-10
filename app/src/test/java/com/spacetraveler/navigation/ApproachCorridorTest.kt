@@ -363,6 +363,91 @@ class ApproachCorridorTest {
         assertEquals(allowed, step, allowed * 1e-6)
     }
 
+    /**
+     * 藏材质预热（2026-12-10）：时间常数被放大后，**同一条律**允许的一帧闭合量变小
+     * （每帧走得少 ⇒ 从 d₀ 磨到换带边界的时间按 `T · ln(d₀/d换带)` 拉长）。
+     *
+     * 这正是"用可见的逼近吃掉编译时间"的算术：`T` 从 10 s 提到 80 s，单帧允许闭合量
+     * 缩小到约 1/8 —— 但从 4° 磨到换带边界仍然是一段看得见的减速，不是瞬移。
+     */
+    @Test
+    fun `藏预热时放大时间常数让单帧走得更少`() {
+        val earthDistanceAu = distanceForHalfAngle(4.0)
+        val requested = supercruiseAuPerSecond * frame
+        val warmSeconds = 80.0
+
+        val warmStep =
+            ApproachCorridor.clampedStepAu(
+                requestedAu = requested,
+                headingLocal = facingTarget,
+                shipAu = DoubleVec3.ZERO,
+                bodyCentersAu = bodyLayout(earthDistanceAu),
+                deltaSeconds = frame,
+                timeToImpactSeconds = warmSeconds,
+            )
+        val expectedWarm = earthDistanceAu * (1.0 - Math.exp(-frame / warmSeconds))
+        assertEquals(expectedWarm, warmStep, expectedWarm * 1e-6)
+
+        val baseStep =
+            ApproachCorridor.clampedStepAu(
+                requestedAu = requested,
+                headingLocal = facingTarget,
+                shipAu = DoubleVec3.ZERO,
+                bodyCentersAu = bodyLayout(earthDistanceAu),
+                deltaSeconds = frame,
+            )
+        val expectedBase = earthDistanceAu * (1.0 - Math.exp(-frame / ApproachCorridor.TIME_TO_IMPACT_SECONDS))
+        assertEquals(expectedBase, baseStep, expectedBase * 1e-6)
+        assertTrue(
+            "放大 T 必须让单帧闭合量变小（实际 $warmStep vs $baseStep）",
+            warmStep < baseStep / 5.0,
+        )
+    }
+
+    /** 非法的时间常数（NaN / 0 / 负数）不许把限速器变成闸门：退回基准常数。 */
+    @Test
+    fun `时间常数非法时退回基准常数`() {
+        val earthDistanceAu = distanceForHalfAngle(4.0)
+        val requested = supercruiseAuPerSecond * frame
+        val expected = earthDistanceAu * (1.0 - Math.exp(-frame / ApproachCorridor.TIME_TO_IMPACT_SECONDS))
+        listOf(0.0, -5.0, Double.NaN, Double.POSITIVE_INFINITY).forEach { bad ->
+            val step =
+                ApproachCorridor.clampedStepAu(
+                    requestedAu = requested,
+                    headingLocal = facingTarget,
+                    shipAu = DoubleVec3.ZERO,
+                    bodyCentersAu = bodyLayout(earthDistanceAu),
+                    deltaSeconds = frame,
+                    timeToImpactSeconds = bad,
+                )
+            assertEquals("非法 T=$bad 必须按基准常数压", expected, step, expected * 1e-6)
+        }
+    }
+
+    /**
+     * 到瞄准点的总步长也必须吃**同一个**时间常数。
+     *
+     * 否则常量 10 s 那条会先收紧，把接近段的减速抵消掉（`corridorAu` 被放大后又被它压回）。
+     */
+    @Test
+    fun `到瞄准点的总步长用同一个放大时间常数`() {
+        val aimDistanceAu = 0.0003
+        val aim = DoubleVec3(0.0, 0.0, aimDistanceAu)
+        val requested = supercruiseAuPerSecond * frame
+        val warmSeconds = 80.0
+
+        val step =
+            ApproachCorridor.cappedStepTowardAim(
+                stepAu = requested,
+                aimPointAu = aim,
+                shipAu = DoubleVec3.ZERO,
+                deltaSeconds = frame,
+                timeToImpactSeconds = warmSeconds,
+            )
+        val expected = aimDistanceAu * (1.0 - Math.exp(-frame / warmSeconds))
+        assertEquals(expected, step, expected * 1e-6)
+    }
+
     /** 请求位移本来就在上限内：原样放行（不倒车、不改方向）。 */
     @Test
     fun `请求位移在上限内原样放行`() {
