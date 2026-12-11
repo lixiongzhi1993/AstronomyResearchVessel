@@ -78,6 +78,21 @@ data class TerrainChunkShaderParams(
     val horizonUv: HorizonUvBasis? = null,
     val hasLiquidWater: Boolean = true,
     val usesVertexAlbedo: Boolean = false,
+    /**
+     * 载具照明灯（船）相对**本块锚点**的位置（天体坐标系，米）。
+     *
+     * 默认 [DoubleVec3.ZERO] 表示"灯就在块锚点上"，此时 [lampGain] 默认 0 ⇒ 灯是关的，
+     * 所以缺省值与"这个端口不存在"逐像素一致。产品路径由 `TerrainSurfaceRig`
+     * 每帧按"观察者 − 块锚点"写入（见 `TerrainMeshPool.setShipLamp`）。
+     */
+    val lampOffsetFromAnchorBody: DoubleVec3 = DoubleVec3.ZERO,
+    /**
+     * 载具照明灯增益（0 = 关灯，产品默认 `ShipLamp.DEFAULT_GAIN`）。
+     *
+     * 与 [lampOffsetFromAnchorBody] 分开传：灯心随船逐帧变，增益只在调试扫值 / 开关时变，
+     * 两个端口分开写才能"动一个不重写另一个"。
+     */
+    val lampGain: Double = 0.0,
 ) {
     companion object {
         /** 色板段数上限（着色器按 5 段写死：`p0..p4`）。 */

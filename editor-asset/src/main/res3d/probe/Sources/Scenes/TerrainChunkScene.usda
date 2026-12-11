@@ -399,7 +399,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "outputs:Default_37"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "outputs:Default_39"]
 
                 // 1 = fragPos（连线，不进参数表）
                 vector3f inputs:Default (
@@ -514,19 +514,28 @@ def Xform "Root"
                 //   "以 1.0 为中心的相对起伏"，换图时不整体变亮 / 变暗。
                 float inputs:Default_34 = 0.5
 
-                // 35 = 宏观层取样（**同一张图**、3.7× 尺度、≈11 m 一格）。**color3f**：与 image
+                // 36 = 宏观层取样（**同一张图**、3.7× 尺度、≈11 m 一格）。**color3f**：与 image
                 //   节点输出同类型；未绑定时是同一张 64×64 中性灰占位（宏观层自动变成"无调制"）。
                 color3f inputs:Default_35
                 color3f inputs:Default_35.connect = </Root/TerrainChunk/TerrainChunkMaterial/DetailMacro.outputs:out>
-                // 36 = 宏观层强度（0–1）。**默认 0**：材质单独加载时与加这一层之前逐位相同；
+                // 37 = 宏观层强度（0–1）。**默认 0**：材质单独加载时与加这一层之前逐位相同；
                 //   产品由 `TerrainMeshPool` 写，调试指令 `surface macro` 扫它。
                 float inputs:Default_36 = 0
+
+                // 38 = 载具照明灯相对**本块锚点**的位置（米，天体坐标系）。
+                //   Kotlin 每帧按"观察者 − 块锚点"double 相减后写（不是 radius + 高度：
+                //   6.4e6 的大数进 float32 会被量化到 0.25 m，灯心会随块跳）。
+                //   默认 (0,0,0) 只在"材质单独预览"时出现，此时 39 = 0 灯是关的。
+                float3 inputs:Default_37 = (0, 0, 0)
+                // 39 = 载具照明灯强度（0 = 关灯）。产品写 `ShipLamp.DEFAULT_GAIN`；
+                //   调试指令 `surface lamp <强度>` 在同一机位上扫它（BUG-0220 纪律）。
+                float inputs:Default_38 = 0
 
                 string inputs:functionName = "terrainChunk"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/terrainChunk.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_37
+                color3f outputs:Default_39
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -534,7 +543,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/TerrainChunk/TerrainChunkMaterial/CustomFunction.outputs:Default_37>
+                color3f inputs:color.connect = </Root/TerrainChunk/TerrainChunkMaterial/CustomFunction.outputs:Default_39>
                 bool inputs:hasPremultipliedAlpha = 0
                 float inputs:opacity = 1
                 token outputs:out

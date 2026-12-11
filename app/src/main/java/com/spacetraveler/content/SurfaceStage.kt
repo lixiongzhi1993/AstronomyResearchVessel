@@ -67,6 +67,7 @@ import com.spacetraveler.media.adapter.MediaStageTransition
 import com.spacetraveler.navigation.SurfaceGeo
 import com.spacetraveler.porthole.PortholeSpace
 import com.spacetraveler.surface.cloud.CloudStatusText
+import com.spacetraveler.surface.ShipLamp
 import com.spacetraveler.sound.AudioListeningStage
 import com.spacetraveler.sound.ShipCueChannel
 import com.spacetraveler.sound.ShipCueRoute
@@ -1028,6 +1029,30 @@ private class SurfaceWorldScene(
                                 }
                             }
                         }
+                        is DebugCommand.SetTerrainEdgeBand -> {
+                            DebugSwitches.terrainEdgeBand = command.enabled
+                            val world = rig
+                            val released = world?.applyTerrainEdgeBand() ?: 0
+                            String.format(
+                                Locale.US,
+                                "地形边界带=%s（重建 %d 块；洋红窄带 = 四叉树块边界）%s",
+                                if (command.enabled) "on" else "off",
+                                released,
+                                if (world == null) "；地表世界还没装配（新块上传时会读当前开关）" else "",
+                            )
+                        }
+                        is DebugCommand.SetTerrainSeamStitch -> {
+                            DebugSwitches.terrainSeamStitch = command.enabled
+                            val world = rig
+                            val released = world?.applyTerrainSeamStitch() ?: 0
+                            String.format(
+                                Locale.US,
+                                "地形接缝缝合=%s（重建 %d 块；off = 复现跨级落差）%s",
+                                if (command.enabled) "on" else "off",
+                                released,
+                                if (world == null) "；地表世界还没装配（新块上传时会读当前开关）" else "",
+                            )
+                        }
                         is DebugCommand.SetTerrainDetailMacroStrength -> {
                             val strength = command.strength
                             if (strength != null) {
@@ -1051,6 +1076,33 @@ private class SurfaceWorldScene(
                                         Locale.US,
                                         "surface macro 强度=%.2f 已写槽位=%d（下一帧生效）",
                                         DebugSwitches.terrainMacroStrength,
+                                        written,
+                                    )
+                                }
+                            }
+                        }
+                        is DebugCommand.SetShipLampGain -> {
+                            val gain = command.gain
+                            if (gain != null) DebugSwitches.shipLampGain = gain
+                            val world = rig
+                            when {
+                                world == null -> String.format(
+                                    Locale.US,
+                                    "surface lamp 增益=%.2f（地表世界还没装配；新块上传时会带上它）",
+                                    DebugSwitches.shipLampGain,
+                                )
+                                gain == null -> String.format(
+                                    Locale.US,
+                                    "surface lamp 增益=%.2f（0=关灯，%.2f=产品值）",
+                                    DebugSwitches.shipLampGain,
+                                    ShipLamp.DEFAULT_GAIN,
+                                )
+                                else -> {
+                                    val written = world.applyShipLamp()
+                                    String.format(
+                                        Locale.US,
+                                        "surface lamp 增益=%.2f 已写槽位=%d（下一帧生效）",
+                                        DebugSwitches.shipLampGain,
                                         written,
                                     )
                                 }

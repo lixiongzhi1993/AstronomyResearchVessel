@@ -154,6 +154,42 @@ object DebugSwitches {
     var terrainMacroStrength: Float = 0.55f
 
     /**
+     * 调试边界带开关（`terrain edges on|off`，2026-12-11）。
+     *
+     * 开着时每块地形沿四条边叠一条洋红窄带（[TerrainChunkMeshBuilder] 的 `debugEdgeBand`），
+     * 用来**把画面里的长直边与四叉树块边界对上**：先确认"看到的那条台阶确实是块边界"，
+     * 再去判断缝合有没有生效（`docs/design/continuous-terrain-research.md` §3 C4）。
+     * 产品配置必须为 `false`：它每块多 384 个顶点，且会画出一条不存在的地形特征。
+     */
+    var terrainEdgeBand: Boolean = false
+
+    /**
+     * 地形**跨级边界缝合**开关（`terrain seam on|off`，2026-12-11）。
+     *
+     * 产品恒为 `true`：细块边界顶点投影到粗邻居的 24 段弦上，共享边水密
+     * （`TerrainSeamStitch`，实测逐点落差 0.000000 m）。
+     *
+     * 置 `false` 只用于取证 A/B：退回"细块按自己采样点画"，同一对邻居会出现
+     * 最高约 30.92 m 的竖向落差 + 5% 块边长的裙边幕墙 —— 也就是 BUG-0361
+     * 现场截图的形态。改动要 `rebuildAllChunks()` 才生效（缝合烘在顶点里）。
+     */
+    var terrainSeamStitch: Boolean = true
+
+    /**
+     * 载具照明灯增益（`surface lamp <0–1.5>`，2026-12-11）。
+     *
+     * 0 = 关灯（片元里 `tcShipLampAt` 早退，与加这盏灯之前的画面逐位相同）；
+     * 产品值是 [com.spacetraveler.surface.ShipLamp.DEFAULT_GAIN]（0.45，由 JVM 结构锁保证两处一致）。
+     *
+     * ## 为什么需要一个运行期量
+     *
+     * 灯只影响**夜面近场**，白天与高空都看不出来；要判"这盏灯的亮度对不对，只能在
+     * **同一机位**上扫：落地一次要 30 s 以上，跨构建 A/B 会连机位一起换掉（BUG-0220）。
+     * 写入口是 `TerrainSurfaceRig.setShipLampGain`（只重写两个端口，不重建网格）。
+     */
+    var shipLampGain: Float = 0.45f
+
+    /**
      * 地表 Stage 图层的**出舱预设**（`surface world <层> <on|off>` 在舱内 Stage 下发时写这里）。
      *
      * ## 为什么需要它（2026-12-10 实测）

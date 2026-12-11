@@ -40,14 +40,37 @@ const float TC_AMBIENT_AIRLESS = 0.22;
 // 只有晨昏线与夜面变暗 —— 这样不需要重新标定白天的任何配色。
 //
 // 夜面地板（不是 0）：
-//   * 有大气 → `0.06`，代表气辉 + 星光散射（天空底色本身是 `TC_SKY_NIGHT_AIRGLOW`）；
+//   * 有大气 → `0.10`，代表气辉 + 星光散射 + 云层反照（天空底色本身是 `TC_SKY_NIGHT_AIRGLOW`）；
+//     2026-12-11 从 0.06 抬到 0.10：0.06 时脚下只有 (4, 2, 1)/255，舷窗里地形是纯黑剪影
+//     （用户反馈"地形都是黑色剪影"）。0.10 是满昼的 1/3（不变式见
+//     `SurfaceAmbientBySunTest`：「夜面地板不得高于白昼 1/3」），地面从纯黑抬到能读出轮廓，
+//     又远低于白昼，仍旧是"夜"。
 //   * 无大气 → `0.03`，代表纯星光（天空底色是 `TC_SKY_NIGHT`，比地面更黑才对）。
 // 地板值只影响"夜里能看清多少"，不影响白天的画面；调它也只需改这两个数。
-const float TC_AMBIENT_NIGHT_WITH_ATMOSPHERE = 0.06;
+const float TC_AMBIENT_NIGHT_WITH_ATMOSPHERE = 0.10;
 const float TC_AMBIENT_NIGHT_AIRLESS = 0.03;
 const float TC_AMBIENT_SUN_LOW = -0.22;
 const float TC_AMBIENT_SUN_FULL = 0.22;
 const float TC_DIFFUSE = 0.70;
+
+// ─── 载具照明灯（2026-12-11）──────────────────────────────────────────────────
+//
+// **为什么需要**：夜面地形只有 `TC_AMBIENT_NIGHT_*`（气辉 / 星光）在照，实测脚下
+// (4, 2, 1)/255 —— 舷窗里地形是一块纯黑剪影，"看不清落点"（用户 2026-12-11 反馈）。
+// 环境光抬高只能给整片地表补一层平光（没有方向，看不出坡向），所以要另加一盏**随船走**
+// 的照明：它不是气象，是人造灯。
+//
+// **灯在哪**：`lampOffsetFromAnchorBody` 由 Kotlin 每帧按"观察者 − 块锚点"写入，而舱内
+// 观察者就在船里 ⇒ 灯心 ≈ 船心。地面片元到灯心的距离就是光程，天然给出"越远越暗"，
+// 不需要另算船的地面投影点。
+//
+// **衰减长度 600 m**：100 m 高度处 0.97（落点看得清）、600 m 处 0.50、2 km 处 0.08、
+// 5 km 处 0.014。再大就变成"给整片地表补光"（与夜面环境光重复），再小则降到 5 m 停靠时
+// 光斑只剩脚下几米，接不住"看清落点"这件事。
+const float TC_SHIP_LAMP_FALLOFF_M = 600.0;
+// 侧向面的保底份额：法线背对船（背坡）时仍留 25%，否则地形褶皱里会出现纯黑死区，
+// 看上去像"那块没画"。0 = 纯余弦，1 = 与法线无关（失去起伏感）。
+const float TC_SHIP_LAMP_FACING_FLOOR = 0.25;
 // 雾从"本带边缘"的哪一段开始起雾 / 到哪一段完全饱和（都是 `viewDistanceM` 的倍数）。
 //
 // 2026-11-17 晚改：原来是 `haze = d / (0.6 · V)`，即 0.6V 处就饱和、0 m 起就线性吃雾。
@@ -1167,7 +1190,7 @@ float tcTerrainShadow(
 //
 // @param sunUp 当地太阳仰角的正弦 = `dot(sunDirBody, anchorDirectionBody)`（−1…1）
 // @param hasAtmosphere 1 = 有大气（天光更强、夜面地板是气辉而不是纯黑）
-// @return 环境光占比（满昼 0.30 / 0.22，夜面 0.06 / 0.03）
+// @return 环境光占比（满昼 0.30 / 0.22，夜面 0.12 / 0.03）
 //
 // 为什么单独成函数而不是写在调用点：CPU 顶点色路径（`SurfaceColorizer.ambientOf`）
 // 必须与本函数逐值一致，否则同一个点在 T2 ↔ T3 之间换带时会跳明暗。
@@ -1177,6 +1200,34 @@ float tcAmbientAt(float sunUp, float hasAtmosphere)
     float nightAmbient =
         (hasAtmosphere > 0.5) ? TC_AMBIENT_NIGHT_WITH_ATMOSPHERE : TC_AMBIENT_NIGHT_AIRLESS;
     return mix(nightAmbient, dayAmbient, smoothstep(TC_AMBIENT_SUN_LOW, TC_AMBIENT_SUN_FULL, sunUp));
+}
+
+// ─── 载具照明灯：以船（观察者）为球心的窄球场 ──────────────────────────────
+//
+// 只加在**直射项**上（与环境光并列），不乘 `terrainShadow`：
+// 灯就在船体上、离地面几十米，山影是"远处山脊挡住太阳"，与近场人造光无关。
+//
+// @param fragPos 片元相对块锚点的位置（天体坐标系，米）
+// @param n 归一化表面法线（天体坐标系）
+// @param lampOffsetFromAnchorBody 灯（船 / 观察者）相对**本块锚点**的位置（米）。
+//   Kotlin 用 double 相减后转 float，不把 6.4e6 的大数带进片元。
+// @param gain 灯强度（0 = 关灯；产品默认见 `ShipLamp.DEFAULT_GAIN`）
+// @return 加到 `lightFactor` 上的照度（0…gain）
+float tcShipLampAt(vec3 fragPos, vec3 n, vec3 lampOffsetFromAnchorBody, float gain)
+{
+    // 关灯早退：顶点色路径 / 无大气的夜面都不该为这盏灯付任何指令
+    if (gain <= 0.0001) return 0.0;
+    vec3 toLamp = lampOffsetFromAnchorBody - fragPos;
+    float dist = length(toLamp);
+    // 片元几乎就在灯上（贴脸的坡）：直接给满，避免除零把画面打成 NaN
+    if (dist <= 0.001) return gain;
+    // 1/(1+(d/L)²)：中心满、L 处半、远场按 1/d² 掉。比 smoothstep 好在没有"截断环"
+    float ratio = dist / TC_SHIP_LAMP_FALLOFF_M;
+    float fall = 1.0 / (1.0 + ratio * ratio);
+    // 朝向：法线朝灯的面最亮；背坡留 TC_SHIP_LAMP_FACING_FLOOR，避免褶皱里全是死黑
+    float facing = clamp(dot(n, toLamp / dist), 0.0, 1.0);
+    facing = TC_SHIP_LAMP_FACING_FLOOR + (1.0 - TC_SHIP_LAMP_FACING_FLOOR) * facing;
+    return gain * fall * facing;
 }
 
 // ─── 主函数：端口顺序必须与 `TerrainChunkScene.usda` 的声明顺序一致 ──────
@@ -1235,6 +1286,11 @@ float tcAmbientAt(float sunUp, float hasAtmosphere)
 //   与细节层分开只是为了打散重复 —— 两层乘在一起才构成"这张地表"。
 // @param detailMacroStrength 宏观层强度（0–1）。0 = 这一层不存在（与只有细节层时逐位相同）；
 //   产品写 0.55，调试指令 `surface macro` 扫它（同机位 A/B，BUG-0220 纪律）。
+// @param lampOffsetFromAnchorBody 载具照明灯（= 观察者 / 船）相对**本块锚点**的位置（米）。
+//   由 Kotlin 每帧按"观察者 − 块锚点"double 相减后写；不传 `radius + 高度` 是因为
+//   6.4e6 量级的大数进 float32 就被量化到 0.25 m，灯心会随块跳动。
+// @param lampGain 载具照明灯强度（0 = 关灯）。产品默认 `ShipLamp.DEFAULT_GAIN = 0.45`；
+//   调试指令 `surface lamp <强度>` 在**同一机位**上扫它。顶点色路径没有这个端口。
 // @param colorOut 输出线性色（0–1）
 void terrainChunk(
     vec3 fragPos,
@@ -1274,6 +1330,8 @@ void terrainChunk(
     float detailTexMean,
     vec3 detailMacroAlbedo,
     float detailMacroStrength,
+    vec3 lampOffsetFromAnchorBody,
+    float lampGain,
     out vec3 colorOut)
 {
     // 高度：块内径向分量 + 块中心高度 + 球面曲率项。
@@ -1687,7 +1745,10 @@ void terrainChunk(
         horizonMapC,
         horizonDeg,
         sunAzimuthDeg);
-    float lightFactor = ambient + TC_DIFFUSE * lambert * terrainShadow * reliefShadow;
+    // 载具照明灯：与直射项并列加进照度。只在有灯（`lampGain > 0`）时付出指令，
+    // 顶点色路径没有这个端口（那片地由船灯照不到，见修改报告"没覆盖的"）。
+    float shipLamp = tcShipLampAt(fragPos, n, lampOffsetFromAnchorBody, lampGain);
+    float lightFactor = ambient + TC_DIFFUSE * lambert * terrainShadow * reliefShadow + shipLamp;
 
     // 距离雾：与 CPU `SurfaceColorizer.shadeInto` 同公式（距离 / 0.6×视距，向天空插值）。
     // 天空色随太阳高度（与 `AtmosphereSky.horizonColor` 同常量、同 smoothstep），
@@ -1739,7 +1800,7 @@ void terrainChunk(
             detailFineBase, detailFineFraction, fragPos, waterSeed);
         // 浅水保留水底（近岸能看见沙底起伏），深水几乎纯水。
         // 沙底的直射项也吃同一份地形自阴影：湖边落在山影里时，水底不该比水面亮。
-        vec3 seabed = TC_WATER_SEABED * (ambient + TC_DIFFUSE * max(dot(n, sunDirBody), 0.0) * terrainShadow);
+        vec3 seabed = TC_WATER_SEABED * (ambient + TC_DIFFUSE * max(dot(n, sunDirBody), 0.0) * terrainShadow + shipLamp);
         lit = mix(seabed, water, mix(0.45, 0.97, waterFrac));
     }
     else

@@ -14,10 +14,13 @@ import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.surface.ChunkMesh
+import com.spacetraveler.surface.ChunkEdgeChords
+import com.spacetraveler.surface.TerrainSeamStitch
 import com.spacetraveler.surface.AtmosphereLayerFade
 import com.spacetraveler.surface.GroundSkyPalette
 import com.spacetraveler.surface.HorizonMapFrame
 import com.spacetraveler.surface.PlanetAppearanceSource
+import com.spacetraveler.surface.ShipLamp
 import com.spacetraveler.surface.SurfaceDrawDistance
 import com.spacetraveler.surface.SurfaceFrame
 import com.spacetraveler.surface.SunDirectionChange
@@ -198,6 +201,23 @@ class TerrainSurfaceRig(
     private var lastTiledPlan: TerrainTilePlan? = null
 
     /**
+     * 本帧的**边界缝合表**：细块的哪条边要落在哪条粗弦上（[TerrainSeamStitch.plan] 的结果）。
+     *
+     * 只在瓦片流路径上非空；叶子集变化时才重算（见 [seamStitchSignature]）。
+     * 键是块地址，值是四条边的弦高数组；建块时按 [ChunkEdgeChords.heightAt] 查表。
+     */
+    private var seamStitch: Map<TerrainChunkKey, ChunkEdgeChords> = emptyMap()
+
+    /**
+     * [seamStitch] 对应的叶子集指纹（+ 天体种子与半径）。
+     *
+     * 为什么用指纹而不是"每帧重算"：`plan` 是 O(叶数 × 邻块数) 的扫描，
+     * 覆盖 63 块时每帧都跑一遍没有收益 —— 弦只随**叶子集合/级别**变化，
+     * 而这两者已由规划器的滞回稳定住了（BUG-0350）。
+     */
+    private var seamStitchSignature: Long = 0L
+
+    /**
      * 上一帧的脚下方向（天体坐标，单位向量）：用来算**地速**。
      *
      * 为什么不用飞船遥测的速度：载体只需要知道"地形每秒要被换掉多少块"，
@@ -319,6 +339,48 @@ class TerrainSurfaceRig(
         if (bakesLightIntoVertexColor) 0 else pool.setDetailMacroStrength(DebugSwitches.terrainMacroStrength)
 
     /**
+     * 设置载具照明灯的增益（0 = 关灯），并立刻重写已占用槽位的灯心 / 增益。
+     *
+     * ## 谁是"灯"
+     *
+     * 舱内宿主（`PortholeEditorHost`）里观察者就在船里，所以灯心就是观察者位置：
+     * 不需要另求"船的地面投影点"，也就不需要第二套坐标。地表 Stage（`SurfaceWorldRig`）
+     * **不开这盏灯** —— 那时灯本应跟着停着的船，而玩家身边的一圈亮由 `AvatarLamp` 负责，
+     * 两者叠在一起会把夜面照成白昼（同一处说明见 `ShipLamp` 类注释的分工表）。
+     *
+     * @param gain 期望增益（会被 `ShipLamp.clampGain` 夹到 0…1.5）
+     * @return 本次实际写入的槽位数（0 = 还没有片元槽位，下一次 [update] 会补写）
+     */
+    fun setShipLampGain(gain: Float): Int {
+        shipLampGain = ShipLamp.clampGain(gain)
+        // 置空 = 下一帧必写（即使船没动）：改增益不能等位移
+        appliedShipLampOrigin = null
+        val observer = lastObserverPositionM ?: return 0
+        return pumpShipLamp(observer)
+    }
+
+    /**
+     * 把调试开关里的载具灯增益应用到当前 rig（`surface lamp <增益>` 用）。
+     *
+     * @return 实际写入的槽位数；顶点色路径恒 0（那条路径的光照烘在顶点色里，没有灯端口）
+     */
+    fun applyShipLamp(): Int =
+        if (bakesLightIntoVertexColor) 0 else setShipLampGain(DebugSwitches.shipLampGain)
+
+    /** 载具照明灯的一行读数（`surface lamp` 回执 / `SURFACE-LAYERS` 取证用）。 */
+    fun shipLampReadout(): String {
+        val origin = appliedShipLampOrigin
+        return if (shipLampGain <= 0f) {
+            "关（增益=0）"
+        } else if (origin == null) {
+            "开（增益=${"%.2f".format(shipLampGain)}，还没写过槽位）"
+        } else {
+            "开（增益=${"%.2f".format(shipLampGain)} 衰减=${ShipLamp.FALLOFF_M.toInt()}m " +
+                "槽位=${shipLampAnchors.size}）"
+        }
+    }
+
+    /**
      * 应用新的太阳方向（外部光照场），**不重建**槽位、不碰 [body] / [field] / 渐进装配状态。     *
      * 与 [attach] 的分工（第一性原理）：
      * - [attach] 只在**天体身份**变化时调（半径 / 高度场 / 种子）—— 那会改顶点布局；
@@ -403,6 +465,22 @@ class TerrainSurfaceRig(
 
     /** 上一次写进 `terrainRoot` 的等比缩放（`1/k`）：相对变化小于 1e-3 就跳过 ECS 写。 */
     private var lastAppliedRootScale: Float = 1f
+
+    // ─── 载具照明灯（2026-12-11）──────────────────────────────────────────────
+    /** 当前增益（0 = 关灯）。只有舱内宿主会打开它；地表 Stage 的 rig 保持 0。 */
+    private var shipLampGain: Float = 0f
+
+    /** 片元槽位 → 该槽位网格的块锚点（天体坐标，米）：算"灯心 − 块锚点"用。 */
+    private val shipLampAnchors = HashMap<Int, DoubleVec3>()
+
+    /** 上一次真正写进材质的灯心（天体坐标，米）：`null` = 还没写过，下次必写。 */
+    private var appliedShipLampOrigin: DoubleVec3? = null
+
+    /** 上一次真正写进材质的增益（`NaN` = 还没写过）。 */
+    private var appliedShipLampGain: Float = Float.NaN
+
+    /** 上一帧的观察者位置（天体坐标，米）：[setShipLampGain] 要在更新之外就地重写时用。 */
+    private var lastObserverPositionM: DoubleVec3? = null
 
     /**
      * 本帧地形**真实画到多远**（米）= 传给着色器的雾饱和距离（[lastViewDistanceM]）。
@@ -777,6 +855,11 @@ class TerrainSurfaceRig(
         // 真图按位移阈值决定要不要重烘）。绑定与取样基重写都在这里收口。
         pumpHorizonShadow(observerPositionM, currentBody)
 
+        // 载具照明灯：灯心随船逐帧变，必须每帧（按位移阈值节流）重写，
+        // 不能只在建块时写 —— 否则船一动，地面就留下一个钉住的光斑。
+        lastObserverPositionM = observerPositionM
+        pumpShipLamp(observerPositionM)
+
         // 渐进装配：建满槽位前只泵建槽，不驱动流式调度 —— 否则 streamer 按 36 槽排上传，
         // 而池子只建了几个，`upload` 找不到槽位只能失败重试（BUG-0049 第 19 次）。
         if (preparing) {
@@ -819,6 +902,7 @@ class TerrainSurfaceRig(
                 null
             }
         lastTiledPlan = tiledPlan
+        updateSeamStitch(tiledPlan, field)
         if (tiledPlan != null) previousTiledLeaves = tiledPlan.ranked.mapTo(HashSet()) { it.key }
         if (tiledPlan != null) previousTiledBaseLevel = tiledPlan.baseLevel
         if (tiledPlan != null) {
@@ -927,7 +1011,7 @@ class TerrainSurfaceRig(
         }
         // 顶点色雾烘在**真实**米上（块的顶点也是真实米，只是根变换缩了）——
         // 所以这里传真实覆盖，片元雾才传渲染米。两个数分开传是有意的，不是笔误。
-        submitBuilds(tick, observerPositionM, realViewDistanceM)
+        submitBuilds(tick, observerPositionM, realViewDistanceM, seamStitch)
         return tick
     }
 
@@ -1009,6 +1093,36 @@ class TerrainSurfaceRig(
     }
 
     /**
+     * 载具照明灯：把灯心（相对**各槽位自己的块锚点**）与增益重写到所有片元槽位。
+     *
+     * ## 为什么不能跟着 `setShaderParams` 走
+     *
+     * 那块逻辑只在**建块 / 摆位**时执行，而槽位是长期复用的：悬停时一块地可以几秒不重建。
+     * 灯心若只在建块时写，船一动灯就留在地面上一个**钉住的光斑**。所以本函数每帧调，
+     * 但按位移阈值 [SHIP_LAMP_REFRESH_STEP_M] 节流（`setParameter` 每次都要同步到原生侧，
+     * 与项目其它 rig 同一条"只在实质变化时写"的纪律）。
+     *
+     * @param observerPositionM 观察者位置（天体坐标，米）。舱内它就在船里 ⇒ 灯心 = 观察者
+     */
+    private fun pumpShipLamp(observerPositionM: DoubleVec3): Int {
+        val gain = shipLampGain
+        val last = appliedShipLampOrigin
+        if (last != null) {
+            val movedM = (observerPositionM - last).length()
+            if (movedM < SHIP_LAMP_REFRESH_STEP_M && gain == appliedShipLampGain) return 0
+        }
+        // 灯心 = 观察者 − 该槽位的块锚点；与 `eyeOffsetFromAnchorBody` 同一算法、同一精度约定
+        val offsets = HashMap<Int, DoubleVec3>(shipLampAnchors.size.coerceAtLeast(1))
+        for ((slotIndex, anchorBodyM) in shipLampAnchors) {
+            offsets[slotIndex] = observerPositionM - anchorBodyM
+        }
+        val written = pool.setShipLamp(offsets, gain.toDouble())
+        appliedShipLampOrigin = observerPositionM
+        appliedShipLampGain = gain
+        return written
+    }
+
+    /**
      * 片元路径下写一块地形的着色器参数（顶点色路径跳过）。
      *
      * 参数里含「锚点相对偏移」（块中心方向 / 高度 / 眼睛偏移），每块不同，
@@ -1077,8 +1191,16 @@ class TerrainSurfaceRig(
                 // 片元拿它当底色。没有真实反照率的途径必须写 0，否则会把程序化色板色
                 // 再当"真实贴图"用一遍（画面上与原来一致，但语义错了，排查时会误导）。
                 usesVertexAlbedo = vertexColorRole == VertexColorRole.PURE_ALBEDO && currentField.usesRealAlbedo,
+                // 载具照明灯（2026-12-11）：灯心 = 观察者 − 本块锚点（与 `eyeOffsetFromAnchorBody`
+                // 同一算法）。建块时写一次，之后由 [pumpShipLamp] 按位移节流重写。
+                // 关灯时写零向量：片元里 `gain <= 0` 会早退，但保持"参数是零"更好排查。
+                lampOffsetFromAnchorBody =
+                    if (shipLampGain > 0f) observerPositionM - anchorBodyM else DoubleVec3.ZERO,
+                lampGain = shipLampGain.toDouble(),
             )
         pool.setShaderParams(task.slotIndex, params)
+        // 记下这个槽位的块锚点：灯心是"观察者 − 各槽位自己的锚点"，每块不同
+        shipLampAnchors[task.slotIndex] = anchorBodyM
         // 细节贴图（T4）的取样基：与 `detailTextureFrame`（不随玩家移动）配套，
         // 由池子把 **两条轴 + 两个偏置** 一起写进材质（轴不能写死在 `.usda`，
         // 见 `TerrainMeshPool.setDetailUv` 的说明）。
@@ -1125,6 +1247,8 @@ class TerrainSurfaceRig(
         completedBuilds.clear()
         lastViewDistanceM = 0.0
         lastTiledPlan = null
+        seamStitch = emptyMap()
+        seamStitchSignature = 0L
         // 滞回与地速的历史也必须清：换天体 / 重进贴地带后，上一段飞行的叶子集合与速度
         // 对新场景完全无效，留着会让第一帧就按"高速"选择粗块、并把旧键当成本帧的已展开节点。
         previousTiledLeaves = emptySet()
@@ -1160,7 +1284,17 @@ class TerrainSurfaceRig(
      * 计划涨到 64 而槽位停在 3，说明卡在建块（不是计划错）。
      */
     fun tiledReadout(): String? =
-        lastTiledPlan?.let { "T3-TILED：${it.describe()} | ${streamer.statusText()}" }
+        lastTiledPlan?.let {
+            val stitchedBlocks = seamStitch.size
+            val stitchedEdges = seamStitch.values.sumOf { chords -> chords.edgeCount() }
+            val seam =
+                if (DebugSwitches.terrainSeamStitch) {
+                    "缝合=${stitchedBlocks}块/${stitchedEdges}边"
+                } else {
+                    "缝合=off（取证：复现跨级落差）"
+                }
+            "T3-TILED：${it.describe()} | $seam | ${streamer.statusText()}"
+        }
 
     /**
      * 本 rig 的槽位容量（几何同屏叶子上限）。
@@ -1169,6 +1303,18 @@ class TerrainSurfaceRig(
      * 日志里必须能读到**这一次构建真的用了几个槽**，否则 A/B 两次构建的读数分不清。
      */
     fun slotCapacityValue(): Int = slotCapacity
+
+    /**
+     * 边界缝合覆盖的紧凑读数（`T3-FRAME` 日志用）：`缝合=12块/27边` 或 `缝合=off`。
+     *
+     * 为什么进日志而不是只做调试指令：`terrain status` 只由舱内宿主处理（T3 白名单拒掉），
+     * 贴地期间没有任何指令能读到它；而"画面里到底有没有缝合"正是贴地取证的第一判据。
+     */
+    fun seamReadout(): String {
+        if (!DebugSwitches.terrainSeamStitch) return "缝合=off"
+        val edges = seamStitch.values.sumOf { chords -> chords.edgeCount() }
+        return "缝合=${seamStitch.size}块/${edges}边"
+    }
 
     /** 释放全部资源与实体（幂等）。场景拆掉 / 换天体时调。 */
     fun dispose() {
@@ -1346,10 +1492,17 @@ class TerrainSurfaceRig(
      *   非空且 [viewDistanceM] > 0 时才烘；雾在 `0.6 × 视距` 处饱和（§5.5）
      * @param viewDistanceM 本带**画到多远**（米）：与片元路径同一个量（`0.6×` 处饱和）
      */
-    private fun submitBuilds(tick: TerrainStreamTick, observerPositionM: DoubleVec3, viewDistanceM: Double) {
+    private fun submitBuilds(
+        tick: TerrainStreamTick,
+        observerPositionM: DoubleVec3,
+        viewDistanceM: Double,
+        stitch: Map<TerrainChunkKey, ChunkEdgeChords>,
+    ) {
         val currentBody = body ?: return
         val currentField = field ?: return
         val sun = sunDirection
+        // 边界带是**全局调试开关**，但只在 rig 这一处读：建块侧只认参数
+        val edgeBand = DebugSwitches.terrainEdgeBand
         for (task in tick.builds) {
             buildScope.launch {
                 val startedNs = System.nanoTime()
@@ -1371,6 +1524,10 @@ class TerrainSurfaceRig(
                             // 海面压平只在片元路径上开（BUG-0153）：顶点色路径的雾与光照
                             // 是烘进顶点色的，几何挪了而颜色没挪，等于把海床的颜色贴到水面上。
                             flattenSubmergedToSeaLevel = shaderMaterialPath != null,
+                            // 边界缝合：本块哪条边紧贴更粗的邻居，就把那条边的顶点
+                            // 吸附到邻居的 24 段弦上（`TerrainSeamStitch` 的类注释讲清了为什么）
+                            edgeChords = stitch[task.key],
+                            debugEdgeBand = edgeBand,
                         )
                     }.getOrNull()
                 val elapsedMs = (System.nanoTime() - startedNs) / 1_000_000.0
@@ -1388,6 +1545,72 @@ class TerrainSurfaceRig(
                 completedBuilds.add(task.key to chunk)
             }
         }
+    }
+
+    /**
+     * 按本帧**要被画出来**的块重算边界缝合表（集合不变时直接返回，见 [seamStitchSignature]）。
+     *
+     * 基准集 = 计划叶子 ∪ 当前在屏块（`streamer.residentKeys()`）：
+     * 后者是**父级兜底**画的粗块（`TileResidency.protectedAncestors`），
+     * 新叶子还没上屏的那几帧，屏幕上与它相接的正是这些祖先 —— 只拿计划叶子当邻居，
+     * 那些帧的接缝就漏了。
+     *
+     * 为什么放在 update() 里而不是建块时各算一遍：同一份粗弦会被它周围**所有**细块用到，
+     * 每块各算一次等于把同一批 `heightM` 采样做 N 遍（`TerrainSeamStitch.plan` 的缓存
+     * 只在一次调用内有效）。
+     *
+     * @param tiledPlan 本帧计划；`null`（环带路径 / 地形未启用）= 清空缝合表
+     * @param currentField 高度场；`null` 时直接清空（下一帧有场再算）
+     */
+    private fun updateSeamStitch(tiledPlan: TerrainTilePlan?, currentField: TerrainHeightField?) {
+        if (tiledPlan == null || currentField == null || !DebugSwitches.terrainSeamStitch) {
+            seamStitch = emptyMap()
+            seamStitchSignature = 0L
+            return
+        }
+        val residents = streamer.residentKeys()
+        val basis = LinkedHashSet<TerrainChunkKey>(tiledPlan.ranked.size + residents.size)
+        for (entry in tiledPlan.ranked) basis += entry.key
+        basis += residents
+        val seed = body?.seed ?: 0L
+        val radius = body?.radiusM ?: 0.0
+        // 集合指纹用「逐项混合后求和」：与迭代顺序无关，集合相同 ⇒ 指纹相同
+        var accumulator = 0L
+        for (key in basis) {
+            accumulator += key.hashCode().toLong() * 0x9E3779B1L
+        }
+        var signature = seed * 31L + radius.toBits()
+        signature = signature * 31L + tiledPlan.baseLevel
+        signature = signature * 31L + basis.size
+        signature = signature * 31L + accumulator
+        if (signature == seamStitchSignature) return
+        seamStitchSignature = signature
+        seamStitch =
+            TerrainSeamStitch.plan(
+                leaves = basis,
+                field = currentField,
+                quads = TerrainChunkMeshBuilder.GRID_QUADS,
+            )
+    }
+
+    /**
+     * 丢掉所有已上屏的地形块并按当前计划重建（`terrain edges on|off` 用）。
+     *
+     * 边界带是**烘进顶点缓冲**的几何，开关变了必须重传，不能只改一个 uniform。
+     * 这里不碰 root 变换与天体 label：下一帧仍是同一颗天体，`ensureTerrainRig` 不会重建 rig，
+     * 只是流水线重新排一遍块（约数秒长满）。
+     *
+     * @return 本次释放的槽位数
+     */
+    fun rebuildAllChunks(): Int {
+        val hidden = pool.hideAll()
+        streamer.reset()
+        builtMeshes.clear()
+        completedBuilds.clear()
+        seamStitch = emptyMap()
+        seamStitchSignature = 0L
+        lastTiledPlan = null
+        return hidden
     }
 
     /**
@@ -1556,6 +1779,15 @@ class TerrainSurfaceRig(
     private companion object {
         /** 日志标签（与全项目一致）。 */
         const val TAG = "SpaceTraveler"
+
+        /**
+         * 载具照明灯灯心的重写阈值（米）。
+         *
+         * 3 m：灯心的照度是 1/(1+(d/600)²)，灯心偏 3 m 时近场照度差 < 1%（600 m 处的
+         * 光圈边缘差约 1%，屏幕上看不出）。再小就会在悬停时逐帧重写 64 个槽位 × 2 个端口
+         * （每次 `setParameter` 都要同步到原生侧），而画面完全不变。
+         */
+        const val SHIP_LAMP_REFRESH_STEP_M = 3.0
 
         /**
          * 最外环的**覆盖半径** = 外环块边长 × 本系数（无量纲）。

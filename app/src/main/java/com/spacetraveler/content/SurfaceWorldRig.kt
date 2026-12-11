@@ -1110,6 +1110,9 @@ class SurfaceWorldRig(
                 .getOrNull()
                 ?: return false
         terrainRig = rig
+        // 载具照明灯（2026-12-11）：出舱后船就停在接引光柱旁边，灯留着 —— 这是
+        // "落地以后落点还被照得清清楚楚"的那个因果，不是给玩家头顶点一盏头灯。
+        rig.setShipLampGain(DebugSwitches.shipLampGain)
         val attached =
             rig.attach(
                 body = handover.body,
@@ -3363,6 +3366,25 @@ class SurfaceWorldRig(
     fun applyDetailTextureMix(): Int = terrainRig?.applyDetailTextureMix() ?: 0
 
     /**
+     * 让地形流水线按当前 `DebugSwitches.terrainEdgeBand` 重建全部块（`terrain edges` 的地表 Stage 入口）。
+     *
+     * 边界带是**烘进顶点缓冲**的，改开关只改一个 bool 不会让已上传的块变化；
+     * 必须整条流水线重传，否则在 T3 里切开关"看起来没生效"。
+     *
+     * @return 本次释放重建的槽位数；还没有地形 rig 时为 0（新块上传时会读当前开关）
+     */
+    fun applyTerrainEdgeBand(): Int = terrainRig?.rebuildAllChunks() ?: 0
+
+    /**
+     * 让地形流水线按当前 `DebugSwitches.terrainSeamStitch` 重建全部块（`terrain seam` 的地表 Stage 入口）。
+     *
+     * 缝合结果烘在顶点高度里，改开关必须重传，否则同机位 A/B 只会拿到两张一样的帧。
+     *
+     * @return 本次释放重建的槽位数；还没有地形 rig 时为 0
+     */
+    fun applyTerrainSeamStitch(): Int = terrainRig?.rebuildAllChunks() ?: 0
+
+    /**
      * 把照片细节贴图**宏观层**的强度写到当前地形 rig（`surface macro` 的地表 Stage 入口）。
      *
      * 与 [applyDetailTextureMix] 同一条：只重写一个 uniform，贴图与 UV 不变，
@@ -3371,6 +3393,16 @@ class SurfaceWorldRig(
      * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前强度）
      */
     fun applyDetailMacroStrength(): Int = terrainRig?.applyDetailMacroStrength() ?: 0
+
+    /**
+     * 把**载具照明灯**增益写到当前地形 rig（`surface lamp` 的地表 Stage 入口）。
+     *
+     * 灯心就是观察者，出舱后它落在落点附近 —— 与"船停在光柱旁"是同一处，
+     * 所以这条在 T3 里也成立，不需要另算船的位置。
+     *
+     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前增益）
+     */
+    fun applyShipLamp(): Int = terrainRig?.applyShipLamp() ?: 0
 
     /**
      * GPU 云穹顶的本帧读数（`cloud status` 用）。
@@ -3658,6 +3690,7 @@ class SurfaceWorldRig(
                 "%.1f".format(stats.intervalP95Ms)
             })ms 地形tick=(${"%.1f".format(stats.tickP50Ms)}/${"%.1f".format(stats.tickP95Ms)})ms " +
                 "槽位=${stats.slotCapacity} 在画=$residentChunks/计划=$wantedChunks " +
+                "${terrainRig?.seamReadout() ?: "缝合=-"} " +
                 "眼高=${"%.1f".format(eyeAboveGroundM)}m",
         )
     }

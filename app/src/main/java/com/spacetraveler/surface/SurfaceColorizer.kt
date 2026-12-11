@@ -36,10 +36,17 @@ object SurfaceColorizer {
      *
      * 2026-11-24 起环境光不再是常量：太阳落到地平线以下就没有天光（见 [ambientOf]）。
      * 这个值决定"夜里能看清多少地面" —— 0 会变成纯黑，0.30 就是改之前那种
-     * "夜面地面和正午一样亮"。按模拟器实测 `0.06` 落在脚下约 `40/255`
-     * （改前 `92/255`），低于同一片天空的气辉底色，夜里读起来才是夜。
+     * "夜面地面和正午一样亮"。
+     *
+     * **2026-12-11 从 0.06 抬到 0.10**（用户反馈"舷窗里地形是纯黑剪影"）：
+     * 0.06 时脚下只剩 (4, 2, 1)/255，与夜空底色（约 38/255）之间没有可读的层次。
+     * 0.10 正好是满昼的 1/3 —— 保住 `SurfaceAmbientBySunTest` 里那条
+     * "夜面地板不得高于白昼 1/3"的不变式（"夜面地面和正午一样亮"是这个缺陷的历史形态），
+     * 同时把地面从纯黑抬到"能看出轮廓与配色"。
+     *
+     * 与 `terrainChunk.glsl` 的 `TC_AMBIENT_NIGHT_WITH_ATMOSPHERE` 同值（结构锁保证）。
      */
-    const val AMBIENT_NIGHT_WITH_ATMOSPHERE = 0.06f
+    const val AMBIENT_NIGHT_WITH_ATMOSPHERE = 0.10f
 
     /**
      * 夜面环境光（无大气）：只剩星光。
@@ -282,7 +289,7 @@ object SurfaceColorizer {
      * @param hasAtmosphere 有大气 → 天光更强、夜面地板是气辉
      * @param sunUp 当地太阳仰角的正弦 = `dot(当地天顶, 指向主星的方向)`，取值 −1…1
      *   （**不是** `dot(normal, sun)`：用表面法线会把背阴坡在大白天判成夜里）
-     * @return 环境光占比（满昼 0.30 / 0.22，夜面 0.06 / 0.03）
+     * @return 环境光占比（满昼 0.30 / 0.22，夜面 0.12 / 0.03）
      */
     fun ambientOf(hasAtmosphere: Boolean, sunUp: Double): Float {
         val day = if (hasAtmosphere) AMBIENT_WITH_ATMOSPHERE else AMBIENT_AIRLESS

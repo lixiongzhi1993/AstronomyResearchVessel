@@ -99,6 +99,10 @@ class TerrainChunkShaderParamsTest {
         // 35 是 `DetailMacro` 节点的 color3f 连线端口，**不进 `setParameter`**。
         "detailMacroAlbedo" to "vec3",
         "detailMacroStrength" to "float",
+        // 载具照明灯（2026-12-11）：37 = 灯心（相对本块锚点，与 `eyeOffsetFromAnchorBody` 同框），
+        // 38 = 增益（0 = 关灯）。两者都走 `setParameter`，所以都在本表与下面的下标表里。
+        "lampOffsetFromAnchorBody" to "vec3",
+        "lampGain" to "float",
         "colorOut" to "vec3",
     )
 
@@ -149,6 +153,9 @@ class TerrainChunkShaderParamsTest {
         // 宏观层（T5）：36 = 强度（每块都写，`surface macro <强度>` 可改）。
         // 35 是 `DetailMacro` 的连线端口，取样基走节点输入（`TexMacroU_in2` 一族），**不在本表**。
         "PARAMETER_DETAIL_MACRO_STRENGTH" to 36,
+        // 载具照明灯（2026-12-11）：37 = 灯心（逐帧写）、38 = 增益（关灯 = 0）。
+        "PARAMETER_SHIP_LAMP_OFFSET" to 37,
+        "PARAMETER_SHIP_LAMP_GAIN" to 38,
     )
 
     /**

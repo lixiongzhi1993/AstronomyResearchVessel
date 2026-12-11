@@ -1,4 +1,4 @@
-package com.spacetraveler.surface
+﻿package com.spacetraveler.surface
 
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
@@ -138,6 +138,34 @@ object TerrainChunkMeshBuilder {
     const val SKIRT_DEPTH_FRACTION = 0.05
 
     /**
+     * 已缝合边上的裙边深度（米）。
+     *
+     * 两侧共享同一条 24 段折线之后，剩下的只是浮点与角点误差（`Float` 位置写入 +
+     * 两端角点归属不同粗邻居，实测 < 1 cm）。取 1 m 是为了让"没缝合的那条边"
+     * 与"缝合了的那条边"在同一个网格里仍有明显区别，同时不再出现几十米的幕墙。
+     */
+    const val STITCHED_SKIRT_DEPTH_M = 1.0
+
+    /**
+     * 调试边界带离地面的高度（米）。
+     *
+     * 2026-12-11 修正：原来是 6.0 m —— 站在地面（眼高 1.3–1.6 m）时整条带在头顶上，
+     * 从下方看到的是水平四边形的**背面**，被光栅器剔除 ⇒ 截图里一个洋红像素都没有。
+     * 0.4 m 既高于地形起伏的数值噪声（不会 z-fighting），又低于眼高，取景时正面朝上可见。
+     */
+    private const val EDGE_BAND_LIFT_M = 0.4
+
+    /**
+     * 调试边界带的宽度（米）。
+     *
+     * 2 m ≈ 细块（L18，边长约 20 m）的 1/10：在 200 m 外仍有 1–2 px，不会把地形盖住。
+     */
+    private const val EDGE_BAND_WIDTH_M = 2.0
+
+    /** 调试边界带的颜色（洋红）：与地形色族（棕 / 灰 / 白）都不同，便于在截图里数格。 */
+    private val EDGE_BAND_COLOR = LinearRgb(1f, 0f, 1f)
+
+    /**
      * 构建一块地形网格。
      *
      * @param key 块地址（决定方向与块内坐标系）
@@ -167,6 +195,17 @@ object TerrainChunkMeshBuilder {
         viewDistanceM: Double = 0.0,
         vertexColorRole: VertexColorRole = VertexColorRole.LIT_SURFACE,
         flattenSubmergedToSeaLevel: Boolean = false,
+        /**
+         * 四条边上要吸附的粗侧弦高（[TerrainSeamStitch.plan] 的结果）。
+         * `null` = 本块四周没有更粗的邻居 ⇒ 逐顶点用真实高度场（旧行为）。
+         */
+        edgeChords: ChunkEdgeChords? = null,
+        /**
+         * 调试用：沿四条边叠一条洋红窄带，用于**把画面里的长直边与块边界对上**
+         * （`docs/design/continuous-terrain-research.md` §3 的取证设施 C4）。
+         * 产品路径必须为 `false`；顶点数 +`4 × 4 × quads`。
+         */
+        debugEdgeBand: Boolean = false,
     ): ChunkMesh {
         require(quads >= 1) { "每边格子数必须 ≥ 1，收到 $quads" }
         val radiusM = body.radiusM
@@ -180,7 +219,9 @@ object TerrainChunkMeshBuilder {
 
         val gridVertexCount = (quads + 1) * (quads + 1)
         val ringVertexCount = if (skirt) 4 * quads else 0
-        val totalVertexCount = gridVertexCount + ringVertexCount
+        // 调试边界带：每边 quads 段 × 每段 4 个顶点（不共享，切换开关时顶点数才可预测）
+        val bandVertexCount = if (debugEdgeBand) 4 * 4 * quads else 0
+        val totalVertexCount = gridVertexCount + ringVertexCount + bandVertexCount
         // 顶点间距 = 一次顶点色采样覆盖的地表米数：真实反照率按它选 mip，
         // 否则 4.8 m 的块会在远处取到 0.18° 的细节（花斑）或反过来糊成一片。
         val vertexFootprintM = key.chunkEdgeM(radiusM) / quads.toDouble()
@@ -202,7 +243,12 @@ object TerrainChunkMeshBuilder {
             for (column in 0..quads) {
                 val uFraction = column.toDouble() / quads
                 val direction = key.directionAt(uFraction, vFraction)
-                val height = field.heightM(direction)
+                // 边界缝合（2026-12-11）：比自己粗的邻居那条边已经定了一条 24 段弦，
+                // 本块在共享边上的顶点必须落在**同一条弦**上，否则两侧差出几十米
+                // （见 `TerrainSeamStitch` 的类注释）。非边界顶点不受影响。
+                val height =
+                    edgeChords?.heightAt(column, row, quads, field.heightM(direction))
+                        ?: field.heightM(direction)
                 val position = direction * (radiusM + height) - anchorPosition
                 val normal = field.normalAt(direction, radiusM)
                 val vertexIndex = row * (quads + 1) + column
@@ -265,7 +311,7 @@ object TerrainChunkMeshBuilder {
             }
         }
 
-        val indices = ArrayList<Int>(quads * quads * 6 + ringVertexCount * 6)
+        val indices = ArrayList<Int>(quads * quads * 6 + ringVertexCount * 6 + bandVertexCount * 6)
         val flipSurface = shouldFlipWinding(
             first = gridPosition(positions, 0, 0, quads),
             second = gridPosition(positions, 1, 0, quads),
@@ -318,6 +364,20 @@ object TerrainChunkMeshBuilder {
                 vertexColorRole = vertexColorRole,
                 // 海面块的裙边从水面往下拉：墙根就是水面，不是海床
                 constantSurfaceHeightM = if (seaSurface) 0.0 else null,
+                // 缝合过的边只需要盖住 1 m 的浮点缝隙，不再需要几十米的幕墙
+                edgeChords = edgeChords,
+            )
+        }
+
+        if (debugEdgeBand) {
+            appendEdgeBand(
+                quads = quads,
+                positions = positions,
+                normals = normals,
+                colors = colors,
+                indices = indices,
+                anchorDirection = anchorDirection,
+                vertexStart = gridVertexCount + ringVertexCount,
             )
         }
 
@@ -551,15 +611,30 @@ object TerrainChunkMeshBuilder {
         biomeScratch: MutableLinearRgb,
         vertexColorRole: VertexColorRole,
         constantSurfaceHeightM: Double? = null,
+        edgeChords: ChunkEdgeChords? = null,
     ) {
         val radiusM = body.radiusM
-        val skirtDepthM = key.chunkEdgeM(radiusM) * SKIRT_DEPTH_FRACTION
+        // 未缝合的边（跨面 / 没有更粗邻居）：维持旧的 0.05×边长，兜住真实裂缝
+        val fullDepthM = key.chunkEdgeM(radiusM) * SKIRT_DEPTH_FRACTION
         val ringVertexCount = ringIndices.size
 
         for (ringIndex in 0 until ringVertexCount) {
             val direction = ringDirections[ringIndex] ?: continue
+            val gridIndex = ringIndices[ringIndex]
+            val column = gridIndex % (quads + 1)
+            val row = gridIndex / (quads + 1)
             // 沿径向向内拉：径向向外的方向是 direction 本身
-            val height = constantSurfaceHeightM ?: field.heightM(direction)
+            val height =
+                constantSurfaceHeightM
+                    ?: edgeChords?.heightAt(column, row, quads, field.heightM(direction))
+                    ?: field.heightM(direction)
+            // 已缝合的边两侧是**同一条折线**，只需要盖住浮点/角点误差；未缝合的边仍按旧规则
+            val skirtDepthM =
+                if (edgeChords?.isStitched(column, row, quads) == true) {
+                    STITCHED_SKIRT_DEPTH_M
+                } else {
+                    fullDepthM
+                }
             val lowered = direction * (radiusM + height - skirtDepthM) - anchorPosition
             val vertexIndex = gridVertexCount + ringIndex
             writeVertex(
@@ -610,6 +685,104 @@ object TerrainChunkMeshBuilder {
                 fourth = gridVertexCount + ringIndex,
                 reversed = reversed,
             )
+        }
+    }
+
+    /**
+     * 调试边界带：沿四条边、在网格上方 [EDGE_BAND_LIFT_M] 处叠一条 [EDGE_BAND_WIDTH_M] 宽的洋红窄带。
+     *
+     * 用途只有一个：**把画面里的长直边与四叉树块边界对上**（取证设施 C4）。
+     * 不带缝合的边界带也能画，所以 P0 阶段可以先用它确认"看到的那条台阶是不是块边界"。
+     * 顶点数 `4 × 4 × quads`（每边每段 4 个独立顶点），产品路径必须关掉。
+     */
+    private fun appendEdgeBand(
+        quads: Int,
+        positions: FloatArray,
+        normals: FloatArray,
+        colors: FloatArray,
+        indices: MutableList<Int>,
+        anchorDirection: DoubleVec3,
+        vertexStart: Int,
+    ) {
+        val lift = anchorDirection * EDGE_BAND_LIFT_M
+        val color = EDGE_BAND_COLOR
+        var cursor = vertexStart
+
+        /** 从边界点沿"指向块内"的方向量出一小段，使带宽与块边长无关。 */
+        fun innerPoint(boundary: DoubleVec3, inner: DoubleVec3): DoubleVec3 {
+            val delta = inner - boundary
+            val length = delta.length()
+            if (length < 1e-6) return boundary
+            return boundary + delta * (minOf(EDGE_BAND_WIDTH_M, length) / length)
+        }
+
+        /** 写一个四边形（4 个顶点 + 2 个三角形），并沿 [anchorDirection] 抬高。 */
+        fun emitBandQuad(a: DoubleVec3, b: DoubleVec3, c: DoubleVec3, d: DoubleVec3) {
+            val p0 = a + lift
+            val p1 = b + lift
+            val p2 = c + lift
+            val p3 = d + lift
+            val reversed = shouldFlipWinding(p0, p1, p2, anchorDirection)
+            // 法线**侧向**（垂直于这条边、且水平）：火星这类"没有真实反照率"的天体
+            // 片元路径会用程序化色板覆盖顶点色（`usesVertexAlbedo = 0`），洋红底色
+            // 在画面上根本不存在（2026-12-11 实测：整幅 0 个洋红像素）。侧向法线让
+            // 低太阳角下的地面与边界带出现固定的明暗差（NdotL 从 ~0.5 变到 ~0.9 或 0），
+            // 与色板 / 贴图无关，是这条取证设施的**唯一可见通道**。
+            val edge = b - a
+            val side = DoubleVec3.cross(edge, anchorDirection)
+            val sideLength = side.length()
+            val bandNormal =
+                if (sideLength > 1e-9) side * (1.0 / sideLength) else anchorDirection
+            writeVertex(positions, normals, colors, cursor, p0, bandNormal, color)
+            writeVertex(positions, normals, colors, cursor + 1, p1, bandNormal, color)
+            writeVertex(positions, normals, colors, cursor + 2, p2, bandNormal, color)
+            writeVertex(positions, normals, colors, cursor + 3, p3, bandNormal, color)
+            emitQuad(
+                indices = indices,
+                first = cursor,
+                second = cursor + 1,
+                third = cursor + 2,
+                fourth = cursor + 3,
+                reversed = reversed,
+            )
+            cursor += 4
+        }
+
+        fun gridAt(column: Int, row: Int): DoubleVec3 = gridPosition(positions, column, row, quads)
+
+        // 下边（v=0）、上边（v=1）、左边（u=0）、右边（u=1）；四条边各画 quads 段
+        for (index in 0 until quads) {
+            // 下边
+            emitBandQuad(
+                gridAt(index, 0),
+                gridAt(index + 1, 0),
+                innerPoint(gridAt(index + 1, 0), gridAt(index + 1, 1)),
+                innerPoint(gridAt(index, 0), gridAt(index, 1)),
+            )
+            // 上边
+            emitBandQuad(
+                gridAt(index, quads),
+                gridAt(index + 1, quads),
+                innerPoint(gridAt(index + 1, quads), gridAt(index + 1, quads - 1)),
+                innerPoint(gridAt(index, quads), gridAt(index, quads - 1)),
+            )
+            // 左边
+            emitBandQuad(
+                gridAt(0, index),
+                gridAt(0, index + 1),
+                innerPoint(gridAt(0, index + 1), gridAt(1, index + 1)),
+                innerPoint(gridAt(0, index), gridAt(1, index)),
+            )
+            // 右边
+            emitBandQuad(
+                gridAt(quads, index),
+                gridAt(quads, index + 1),
+                innerPoint(gridAt(quads, index + 1), gridAt(quads - 1, index + 1)),
+                innerPoint(gridAt(quads, index), gridAt(quads - 1, index)),
+            )
+        }
+        check(cursor == vertexStart + 4 * 4 * quads) {
+            "边界带顶点数应为 ${4 * 4 * quads}，实际 ${cursor - vertexStart}"
         }
     }
 

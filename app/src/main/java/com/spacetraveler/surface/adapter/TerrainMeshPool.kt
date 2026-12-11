@@ -22,6 +22,7 @@ import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.surface.ChunkMesh
+import com.spacetraveler.surface.ShipLamp
 import com.spacetraveler.surface.TerrainChunkKey
 import com.spacetraveler.surface.gpu.HorizonUvBasis
 import com.spacetraveler.surface.gpu.PaletteColor
@@ -651,6 +652,8 @@ class TerrainMeshPool(
             PARAMETER_DETAIL_COARSE_BASE to detailFrame.coarseCellBase.toVector3(),
             PARAMETER_DETAIL_COARSE_FRACTION to detailFrame.coarseCellFraction.toVector3(),
             PARAMETER_DAY_SKY to params.daySky.toVector3(),
+            // 载具照明灯灯心（相对本块锚点）：与 `eyeOffsetFromAnchorBody` 同一框、同一精度约定。
+            PARAMETER_SHIP_LAMP_OFFSET to params.lampOffsetFromAnchorBody.toVector3(),
         )
         val scalars = listOf(
             PARAMETER_ANCHOR_HEIGHT to params.anchorHeightM.toFloat(),
@@ -674,6 +677,8 @@ class TerrainMeshPool(
             PARAMETER_DETAIL_TEX_MEAN to GroundDetailTextures.MEAN_LUMINANCE,
             // 宏观层强度（T5）：0 = 只剩细节层（与加宏观层之前逐位相同）。
             PARAMETER_DETAIL_MACRO_STRENGTH to DebugSwitches.terrainMacroStrength,
+            // 载具照明灯：灯心随船逐帧变（见 [setShipLamp]），这里写"建块那一刻"的值。
+            PARAMETER_SHIP_LAMP_GAIN to params.lampGain.toFloat(),
         )
         var allWritten = true
         for ((name, value) in vectors) {
@@ -719,6 +724,46 @@ class TerrainMeshPool(
                 .onSuccess { written++ }
                 .onFailure {
                     Log.w(TAG, "T3-POOL: setParameter($PARAMETER_SUN_DIR, Vector3) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+                }
+        }
+        return written
+    }
+
+    /**
+     * 只把**载具照明灯**的两个端口（灯心 + 增益）重写到全部片元槽位（2026-12-11）。
+     *
+     * ## 为什么灯心必须每帧能写
+     *
+     * `setShaderParams` 只在**建块 / 摆位**时调用，而已占用的块会被长期复用：
+     * 悬停时一块地可以几秒不重建。灯心若跟着 `setShaderParams` 走，船一动灯就
+     * 留在地面上一个**钉住的光斑**（实测形态：飞过去以后身后还亮一块）。
+     * 所以灯心走本方法，由 `TerrainSurfaceRig` 按位移阈值节流重写。
+     *
+     * 与 [setSunDirection] 同一条分工：灯只进两个 uniform，几何 / 顶点色 / 法线都不变，
+     * 所以改它**不重建、不重新上传**。
+     *
+     * @param offsets 每个槽位的灯心（**相对该槽位自己的块锚点**，米，天体坐标系）。
+     *   槽位号 → 偏移；调用方负责只给已经在画的槽位
+     * @param gain 增益（0 = 关灯）；会被夹到 `ShipLamp.MAX_GAIN`
+     * @return 实际写入的槽位数（0 = 没有片元槽位 / 全部写失败）
+     */
+    fun setShipLamp(offsets: Map<Int, DoubleVec3>, gain: Double): Int {
+        val clampedGain = ShipLamp.clampGain(gain.toFloat())
+        var written = 0
+        for ((slotIndex, offset) in offsets) {
+            val shader = slots.getOrNull(slotIndex)?.shader ?: continue
+            val value = offset.toVector3()
+            runCatching {
+                shader.setParameter(PARAMETER_SHIP_LAMP_OFFSET, value)
+                shader.setParameter(PARAMETER_SHIP_LAMP_GAIN, clampedGain)
+            }
+                .onSuccess { written++ }
+                .onFailure {
+                    Log.w(
+                        TAG,
+                        "T3-POOL: setParameter($PARAMETER_SHIP_LAMP_OFFSET) 失败 -> " +
+                            "${it.javaClass.simpleName}: ${it.message}",
+                    )
                 }
         }
         return written
@@ -1103,6 +1148,13 @@ class TerrainMeshPool(
         // 同一张图按 3.7× 尺度再采一次（≈11 m 一格），专治 3 m 网格在 30 m 外的重复感。
         // 0 = 这一层不存在（与加它之前逐位相同），产品 0.55，调试 `surface macro <强度>`。
         private const val PARAMETER_DETAIL_MACRO_STRENGTH = "CustomFunction_Default_36"
+
+        // ─── 2026-12-11：载具照明灯（端口 38/39）。
+        // 38 = 灯心（相对**本块锚点**，米）：随船逐帧变，走 `setShipLamp` 节流重写；
+        // 39 = 增益（0 = 关灯，产品 `ShipLamp.DEFAULT_GAIN`，调试 `surface lamp <增益>`）。
+        // 排在 37 之后：37 是宏观层取样（连线端口，不进参数表）。
+        private const val PARAMETER_SHIP_LAMP_OFFSET = "CustomFunction_Default_37"
+        private const val PARAMETER_SHIP_LAMP_GAIN = "CustomFunction_Default_38"
 
         /** 两张细节贴图的参数名（= `.usda` 里 image 节点名 + `_file`）。 */
         private const val PARAMETER_DETAIL_ALBEDO_FILE = "DetailAlbedo_file"
