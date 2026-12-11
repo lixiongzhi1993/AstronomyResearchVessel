@@ -934,3 +934,18 @@ internal const val IMMERSIVE_EYE_HEIGHT_FALLBACK_M: Float = 1.6f
  * 再大会让 2 m 立方体从墙里凸出过多，玩家一步就撞进去。
  */
 internal const val IMMERSIVE_CUBE_WALL_GAP_M: Double = 0.05
+
+/**
+ * 商城「天体收藏卡」回传键的行星前缀（`planet:<index>`）。
+ *
+ * 用下标而不是名字：同一行星系里两颗行星重名是生成器的合法输出，名字不是稳定键。
+ * 与 `StoreHost.cardBodiesOf` / `StoreHost.collectBody` 成对使用。
+ */
+internal const val PLANET_KEY_PREFIX: String = "planet:"
+
+/**
+ * 商城「天体收藏卡」回传键的卫星前缀（`moon:<name>`）。
+ *
+ * 卫星名在**本系内**唯一（见 `FlightSession.systemBodyList` 的命名口径），可以用名字当键。
+ */
+internal const val MOON_KEY_PREFIX: String = "moon:"
