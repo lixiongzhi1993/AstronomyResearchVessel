@@ -10,14 +10,15 @@
     <string name="app_settings">设置</string>
 
     <string name="app_media">多媒体浏览器</string>
-    <string name="app_musicbox">唱片工作室</string>
+    <string name="app_musicbox">天体唱片</string>
+    <string name="app_store">商城</string>
 
-    <!-- 平板：唱片工作室页（原「天体音乐盒」，2026-12-08 定名） -->
-    <string name="musicbox_title">唱片工作室</string>
+    <!-- 平板：天体唱片页（2026-12-11 由「唱片工作室」改名，用户要求与商城商品名一致） -->
+    <string name="musicbox_title">天体唱片</string>
     <string name="musicbox_bodies">天体</string>
-    <string name="musicbox_no_bodies">还没有收藏天体：飞到天体附近按「收藏」</string>
+    <string name="musicbox_no_bodies">还没有收藏天体：飞到天体附近按「收藏」，或使用「天体收藏卡」</string>
     <string name="musicbox_select_hint">选一颗天体，右侧编辑它的唱片</string>
-    <string name="musicbox_disabled">唱片工作室未启用（宏开关）</string>
+    <string name="musicbox_disabled">天体唱片未启用（宏开关）</string>
     <string name="musicbox_tracks">曲目</string>
     <string name="musicbox_no_tracks">还没有曲目，点下面「添加音乐」</string>
     <string name="musicbox_add_music">＋ 添加音乐</string>
@@ -323,5 +324,48 @@
     <string name="starmap_status_hint">输入 PGC 数字（纯数字即可，支持前缀）</string>
     <string name="starmap_status_no_hits">查询「%1$s」没有命中</string>
     <string name="starmap_status_hits">查询「%1$s」命中 %2$d 条</string>
+
+    <!-- 平板：商城（需求 2026-12-11：珍藏品 / 消耗品） -->
+    <string name="store_title">商城</string>
+    <string name="store_section_collectible">珍藏品</string>
+    <string name="store_section_consumable">消耗品</string>
+    <string name="store_note_collectible">珍藏品购买一次即永久拥有；点卡片可取出或收起。</string>
+    <string name="store_note_consumable">消耗品最多同时拥有 99 件；点卡片可购买或使用。</string>
+    <string name="store_price">价格 %1$d</string>
+    <string name="store_purchased">已购买</string>
+    <string name="store_count">拥有 %1$d/%2$d</string>
+    <string name="store_buy">购买</string>
+    <string name="store_take_out">取出</string>
+    <string name="store_put_away">收起</string>
+    <string name="store_use">使用</string>
+    <string name="store_close">关闭</string>
+    <string name="store_item_pending">该商品的世界效果还在接线，本轮只完成购买与持有状态</string>
+    <string name="store_notice_bought_collectible">已购买「%1$s」</string>
+    <string name="store_notice_bought_consumable">已购买「%1$s」，当前拥有 %2$d 件</string>
+    <string name="store_notice_owned">「%1$s」已经购买过</string>
+    <string name="store_notice_at_limit">「%1$s」已经到 99 件上限</string>
+    <string name="store_notice_unknown">目录里没有这件商品</string>
+    <string name="store_notice_not_owned">还没购买「%1$s」</string>
+    <string name="store_notice_not_collectible">「%1$s」是消耗品，请用「使用」</string>
+    <string name="store_notice_taken_out">已取出「%1$s」</string>
+    <string name="store_notice_replaced">已用「%1$s」替换「%2$s」</string>
+    <string name="store_notice_put_away">已收起「%1$s」</string>
+    <string name="store_notice_no_consumable">「%1$s」数量不足</string>
+    <string name="store_card_pick_title">选择要收藏的天体</string>
+    <string name="store_card_pick_note">收藏成功后消耗一张天体收藏卡；取消或关闭不消耗。</string>
+    <string name="store_card_pick_empty">当前不在行星系内，无法使用天体收藏卡</string>
+    <string name="store_card_pick_none">点轨道图上的一颗天体</string>
+    <string name="store_card_moons">卫星</string>
+    <string name="store_card_collect">收藏</string>
+    <string name="store_card_collected">已收藏「%1$s」，天体收藏卡剩余 %2$d 张</string>
+    <string name="store_card_failed">收藏失败：%1$s</string>
+    <string name="store_card_cancel">取消</string>
+
+    <!-- 平板：商城商品名（与 StoreCatalog 的 id 一一对应） -->
+    <string name="store_item_turntable_piano">天体唱片机-钢琴</string>
+    <string name="store_item_turntable_pipa">天体唱片机-琵琶</string>
+    <string name="store_item_pet_hummingbird">智能宠物-飞轮蜂鸟</string>
+    <string name="store_item_celestial_card">天体收藏卡</string>
+    <string name="store_item_star_nectar">天星花蜜</string>
 </resources>
 

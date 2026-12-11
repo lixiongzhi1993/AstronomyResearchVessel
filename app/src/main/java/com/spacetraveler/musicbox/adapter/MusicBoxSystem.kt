@@ -726,7 +726,7 @@ class MusicBoxSystem private constructor(context: Context) {
     }
 
     /**
-     * 召唤唱片机。
+     * 召唤唱片机（调试 `music summon` / hud-4 的旧口径：玩家正前方 1.6 m、高 1.2 m）。
      *
      * @param eyeM 玩家眼位（米，Stage 坐标）
      * @param forward 玩家朝向（单位向量；只用水平分量）
@@ -734,7 +734,6 @@ class MusicBoxSystem private constructor(context: Context) {
      */
     fun summon(eyeM: Vec3, forward: Vec3): String {
         if (!MusicBoxFeature.ENABLED) return "music：功能已禁用"
-        val container = content ?: return "music：还没有场景容器（bindContent 未调用）"
         val horizontal = Vec3(forward.x, 0f, forward.z)
         val direction = if (horizontal.length() < 1e-4f) Vec3.FORWARD else horizontal.normalized()
         val target = Vec3(
@@ -742,6 +741,21 @@ class MusicBoxSystem private constructor(context: Context) {
             SUMMON_HEIGHT_M,
             eyeM.z + direction.z * SUMMON_FORWARD_M,
         )
+        return summonAt(target)
+    }
+
+    /**
+     * 在指定点召唤唱片机（商城「取出」：落点由平板帧算，见 `placement/StoreDeployAnchor`）。
+     *
+     * 已经在场时不重建，只把整机挪到新点并让跟随器重新锚定 —— 与 [summon] 同一口径。
+     *
+     * @param pointM 整机中心（米，内容空间 / Stage；两者在舱内是同一空间）
+     * @return 一行给调用方的读数
+     */
+    fun summonAt(pointM: Vec3): String {
+        if (!MusicBoxFeature.ENABLED) return "music：功能已禁用"
+        val container = content ?: return "music：还没有场景容器（bindContent 未调用）"
+        val target = pointM
         centerM = target
         summonOriginM = target
         // 重召唤 = 位置被改写，正在进行的乐器抓握要放开（否则下一帧会用旧偏移把整机拽回去）
@@ -752,14 +766,21 @@ class MusicBoxSystem private constructor(context: Context) {
             rig?.setInstrumentRotation(instrumentGrab.rotation)
             return "music：唱片机已在此处（${format(target)}）"
         }
-        val created = summonAt(target, container) ?: return "music：唱片机创建失败（网格不可用）"
+        val created = createTurntable(target, container) ?: return "music：唱片机创建失败（网格不可用）"
         rig = created
         follower.reset(target)
         Log.i(TAG, "MUSICBOX: 召唤 @ ${format(target)} 乐器=$instrument")
         return "music：已召唤 @ ${format(target)}（乐器=$instrument，槽位=12）"
     }
 
-    private fun summonAt(positionM: Vec3, container: SpatialViewContent? = content): MusicBoxTurntableRig? {
+    /**
+     * 在指定点**新建**整机实体（已存在的 rig 不走这里，见 [summonAt]）。
+     *
+     * @param positionM 整机中心（米，内容空间）
+     * @param container 场景容器
+     * @return 新整机；网格不可用时 `null`
+     */
+    private fun createTurntable(positionM: Vec3, container: SpatialViewContent? = content): MusicBoxTurntableRig? {
         val scene = container ?: return null
         val created = MusicBoxTurntableRig.attach(scene, positionM) ?: return null
         val assetPath = if (instrument == INSTRUMENT_PIPA) {

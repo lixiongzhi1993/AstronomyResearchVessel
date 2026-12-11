@@ -71,6 +71,9 @@ sealed interface AppGlyph {
     /** 天体音乐盒：唱片（外圈 + 中心孔 + 一圈沟槽），"这是可播放的唱片"的通用符号。 */
     data object MusicBox : AppGlyph
 
+    /** 商城：购物袋（提手 + 袋身），"买卖"的通用符号。 */
+    data object Store : AppGlyph
+
     /** 尚未实现的应用位：虚线方框 + 加号。 */
     data object AddSlot : AppGlyph
 }
@@ -155,6 +158,7 @@ fun AppIconTile(
                         AppGlyph.Compass -> drawCompassGlyph()
                         AppGlyph.Media -> drawMediaGlyph()
                         AppGlyph.MusicBox -> drawMusicBoxGlyph()
+                        AppGlyph.Store -> drawStoreGlyph()
                         AppGlyph.AddSlot -> drawAddSlotGlyph()
                     }
                 }
@@ -243,6 +247,13 @@ private fun brushFor(glyph: AppGlyph, pressed: Boolean): Brush {
                 listOf(
                     Color(0xFF8A6A1F).copy(alpha = tint),
                     Color(0xFF16100A).copy(alpha = tint),
+                ),
+            )
+        AppGlyph.Store ->
+            Brush.linearGradient(
+                listOf(
+                    Color(0xFF2E7D5B).copy(alpha = tint),
+                    Color(0xFF08170F).copy(alpha = tint),
                 ),
             )
     }
@@ -527,4 +538,38 @@ private fun DrawScope.drawMusicBoxGlyph() {
     )
     // 中心孔：实心圆
     drawCircle(color = lineColor, radius = radius * 0.16f, center = center)
+}
+
+/**
+ * 商城图标的占位图案：购物袋（袋身 + 提手）。
+ *
+ * 画法与其它图标一致：全部按 [DrawScope.size] 的比例，换尺寸不用改数值。
+ */
+private fun DrawScope.drawStoreGlyph() {
+    val width = size.width
+    val height = size.height
+    val strokeWidth = size.minDimension * 0.05f
+    val lineColor = Color(0xFFE6F2E9)
+
+    // 袋身：上窄下宽的梯形，比矩形更像"袋子"
+    val bag = Path().apply {
+        moveTo(width * 0.26f, height * 0.38f)
+        lineTo(width * 0.74f, height * 0.38f)
+        lineTo(width * 0.68f, height * 0.80f)
+        lineTo(width * 0.32f, height * 0.80f)
+        close()
+    }
+    drawPath(bag, color = lineColor.copy(alpha = 0.22f))
+    drawPath(bag, color = lineColor, style = Stroke(width = strokeWidth))
+
+    // 提手：半圆环
+    drawArc(
+        color = lineColor,
+        startAngle = 180f,
+        sweepAngle = 180f,
+        useCenter = false,
+        topLeft = Offset(width * 0.36f, height * 0.20f),
+        size = Size(width * 0.28f, height * 0.30f),
+        style = Stroke(width = strokeWidth),
+    )
 }

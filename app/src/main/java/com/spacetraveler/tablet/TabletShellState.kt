@@ -33,6 +33,13 @@ sealed interface TabletRoute {
     data object MusicBoxApp : TabletRoute
 
     /**
+     * 已打开**商城**（珍藏品 / 消耗品）。
+     *
+     * 与天体唱片一样是平板里的一页；返回直接回主屏。
+     */
+    data object StoreApp : TabletRoute
+
+    /**
      * 已打开**操作说明**（从设置页进入，不是主屏图标）。
      *
      * 它单独一层而不是设置页里的滚动段：说明要"按载体找"，需要整页读；
@@ -104,6 +111,12 @@ class TabletShellState {
     fun openMusicBox() {
         route = TabletRoute.MusicBoxApp
         lastNavigation = "打开应用 ${TabletAppId.MUSICBOX.title}"
+    }
+
+    /** 打开商城（珍藏品 / 消耗品）。 */
+    fun openStore() {
+        route = TabletRoute.StoreApp
+        lastNavigation = "打开应用 ${TabletAppId.STORE.title}"
     }
 
     /**

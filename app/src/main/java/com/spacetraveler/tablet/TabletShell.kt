@@ -23,6 +23,7 @@ import com.spacetraveler.tablet.help.HelpAppScreen
 import com.spacetraveler.tablet.navigation.NavigationAppScreen
 import com.spacetraveler.musicbox.ui.MusicBoxAppScreen
 import com.spacetraveler.musicbox.adapter.MusicBoxPanelAdapter
+import com.spacetraveler.store.ui.StoreAppScreen
 import com.spacetraveler.tablet.navigation.RoutePanelState
 import com.spacetraveler.tablet.navigation.routeDraftRows
 import com.spacetraveler.tablet.navigation.routeReadoutText
@@ -136,6 +137,7 @@ fun TabletShell(host: PortholeEditorHost) {
                             TabletAppId.FLIGHT -> shell.openFlight()
                             TabletAppId.NAVIGATION -> shell.openNavigation()
                             TabletAppId.MUSICBOX -> shell.openMusicBox()
+                            TabletAppId.STORE -> shell.openStore()
                             TabletAppId.SETTINGS -> shell.openSettings()
                             // 多媒体不在平板里换页：它在玩家前方展开一块系统显示屏，
                             // 平板界面保持主屏（用户回到平板还能再开一次，走 tag 复用）。
@@ -235,6 +237,17 @@ fun TabletShell(host: PortholeEditorHost) {
                     musicBoxInstrument = host.musicBoxSystem?.instrument,
                     onSelectMusicBoxInstrument = { name -> host.musicBoxSystem?.setInstrument(name) },
                     onOpenHelp = { shell.openHelp() },
+                    onBack = { shell.back() },
+                )
+
+            TabletRoute.StoreApp ->
+                StoreAppScreen(
+                    repository = host.storeHost.repository,
+                    cardBodies = host.storeHost.cardBodies,
+                    onTakeOut = { item, replacedId -> host.storeHost.takeOut(item, replacedId) },
+                    onPutAway = { item -> host.storeHost.putAway(item) },
+                    onUseConsumable = { item -> host.storeHost.useConsumable(item) },
+                    onCollectBody = { key -> host.storeHost.collectBody(key) },
                     onBack = { shell.back() },
                 )
 

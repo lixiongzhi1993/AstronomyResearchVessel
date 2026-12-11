@@ -8,14 +8,15 @@
     <string name="app_settings">Settings</string>
 
     <string name="app_media">Media Browser</string>
-    <string name="app_musicbox">Record Studio</string>
+    <string name="app_musicbox">Celestial Records</string>
+    <string name="app_store">Store</string>
 
-    <!-- Tablet: Record Studio page (was "Music Box" until 2026-12-08) -->
-    <string name="musicbox_title">Record Studio</string>
+    <!-- Tablet: Celestial Records page (renamed from "Record Studio" on 2026-12-11) -->
+    <string name="musicbox_title">Celestial Records</string>
     <string name="musicbox_bodies">Bodies</string>
-    <string name="musicbox_no_bodies">No collected bodies yet. Fly close and press Collect.</string>
+    <string name="musicbox_no_bodies">No collected bodies yet. Fly close and press Collect, or use a Celestial Collection Card.</string>
     <string name="musicbox_select_hint">Pick a body to edit its record</string>
-    <string name="musicbox_disabled">Record Studio is disabled (master switch)</string>
+    <string name="musicbox_disabled">Celestial Records is disabled (master switch)</string>
     <string name="musicbox_tracks">Tracks</string>
     <string name="musicbox_no_tracks">No tracks yet. Tap Add Music below.</string>
     <string name="musicbox_add_music">+ Add Music</string>
@@ -320,5 +321,48 @@
     <string name="starmap_status_hint">Type a PGC number (digits only, prefix allowed)</string>
     <string name="starmap_status_no_hits">No match for \"%1$s\"</string>
     <string name="starmap_status_hits">\"%1$s\" matched %2$d target(s)</string>
+
+    <!-- Tablet: Store (2026-12-11: collectibles / consumables) -->
+    <string name="store_title">Store</string>
+    <string name="store_section_collectible">Collectibles</string>
+    <string name="store_section_consumable">Consumables</string>
+    <string name="store_note_collectible">Buy once to own forever. Tap a card to take it out or stow it.</string>
+    <string name="store_note_consumable">Up to 99 at a time. Tap a card to buy or use.</string>
+    <string name="store_price">Price %1$d</string>
+    <string name="store_purchased">Purchased</string>
+    <string name="store_count">Owned %1$d/%2$d</string>
+    <string name="store_buy">Buy</string>
+    <string name="store_take_out">Take out</string>
+    <string name="store_put_away">Stow</string>
+    <string name="store_use">Use</string>
+    <string name="store_close">Close</string>
+    <string name="store_item_pending">The world effect of this item is still being wired. This build only tracks purchase and ownership.</string>
+    <string name="store_notice_bought_collectible">Purchased \"%1$s\"</string>
+    <string name="store_notice_bought_consumable">Purchased \"%1$s\", owned %2$d</string>
+    <string name="store_notice_owned">\"%1$s\" is already purchased</string>
+    <string name="store_notice_at_limit">\"%1$s\" is already at the 99 limit</string>
+    <string name="store_notice_unknown">Unknown item</string>
+    <string name="store_notice_not_owned">\"%1$s\" has not been purchased</string>
+    <string name="store_notice_not_collectible">\"%1$s\" is a consumable. Use it instead.</string>
+    <string name="store_notice_taken_out">Took out \"%1$s\"</string>
+    <string name="store_notice_replaced">Replaced \"%2$s\" with \"%1$s\"</string>
+    <string name="store_notice_put_away">Stowed \"%1$s\"</string>
+    <string name="store_notice_no_consumable">Not enough \"%1$s\"</string>
+    <string name="store_card_pick_title">Pick a body to collect</string>
+    <string name="store_card_pick_note">A successful collect consumes one Celestial Collection Card. Cancel or close does not.</string>
+    <string name="store_card_pick_empty">Not inside a planetary system · the Celestial Collection Card cannot be used here</string>
+    <string name="store_card_pick_none">Tap a body on the orbit chart</string>
+    <string name="store_card_moons">Moons</string>
+    <string name="store_card_collect">Collect</string>
+    <string name="store_card_collected">Collected \"%1$s\" · %2$d card(s) left</string>
+    <string name="store_card_failed">Collect failed: %1$s</string>
+    <string name="store_card_cancel">Cancel</string>
+
+    <!-- Tablet: store item names (1:1 with StoreCatalog ids) -->
+    <string name="store_item_turntable_piano">Celestial Record Player · Piano</string>
+    <string name="store_item_turntable_pipa">Celestial Record Player · Pipa</string>
+    <string name="store_item_pet_hummingbird">Smart Pet · Wheel Hummingbird</string>
+    <string name="store_item_celestial_card">Celestial Collection Card</string>
+    <string name="store_item_star_nectar">Star Nectar</string>
 </resources>
 

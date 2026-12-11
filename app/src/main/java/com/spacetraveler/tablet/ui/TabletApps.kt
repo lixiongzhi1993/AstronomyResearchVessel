@@ -45,6 +45,14 @@ enum class TabletAppId(val title: String, @StringRes val titleRes: Int) {
     MEDIA("多媒体浏览器", R.string.app_media),
 
     /**
+     * 商城：珍藏品与消耗品的购买 / 取出 / 使用（需求 2026-12-11）。
+     *
+     * 它是平板里的一页（不开系统窗口），返回直接回主屏。
+     * 商品目录在 `store/StoreCatalog`，持有状态在 `store/StoreState`，本应用只负责界面。
+     */
+    STORE("商城", R.string.app_store),
+
+    /**
      * 天体音乐盒：收藏天体 → 挑本机音乐 → 生成唱片 → 放上唱片机。
      *
      * 入口与其它应用一样是平板里的一页（不是系统窗口）；功能整体由
@@ -67,6 +75,8 @@ val INSTALLED_TABLET_APPS: List<TabletAppId> =
         TabletAppId.NAVIGATION,
         // 多媒体排在小工具之后、设置之前：它是"看片子"的休闲入口，不是驾驶链路的一部分。
         TabletAppId.MEDIA,
+        // 商城与唱片并排：两者都是"买 / 做藏品"的休闲入口
+        TabletAppId.STORE,
         // 音乐盒排在设置之前：它是休闲 + 收藏入口，与多媒体同一档
         TabletAppId.MUSICBOX,
         TabletAppId.SETTINGS,
