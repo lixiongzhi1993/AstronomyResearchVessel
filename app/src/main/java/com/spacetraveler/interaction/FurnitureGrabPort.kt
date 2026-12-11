@@ -15,6 +15,8 @@ import com.spacetraveler.math.Vec3
  * | --- | --- | --- |
  * | `StarMapTableGrab` | 星图白桌（沙盘 + 控制台） | 沙盘锚点 + `CabinLayoutStore` |
  * | `PortalFrameGrab` | 传送门整扇（门框 + 门内窗面） | 门位姿（`CabinPortalRig.place`） |
+ * | `PerchGrabPort` | 蜂鸟栖杆整根 | 栖杆底座 + 偏航（吸附到水平面） |
+ * | `NectarGrabPort` | 天星花蜜整盆 | 花盆底面（吸附到水平面；不接受偏航，姿态恒平放） |
  *
  * 状态机在 [com.spacetraveler.tablet.CabinFurnitureGrab] 里，**不认识**任何一件具体家具。
  *
@@ -46,7 +48,10 @@ interface FurnitureGrabPort {
     val available: Boolean
 
     /**
-     * 抓握点（米，Stage 坐标）：判"手有没有贴上去"与"往哪跟手"都用它。
+     * 抓握点（米，**内容空间**）：判"手有没有贴上去"与"往哪跟手"都用它。
+     *
+     * 手部帧在进入抓握判定前已由 `StageToContentFrame` 换算成内容空间（BUG-0328 §11），
+     * 所以这里必须给内容空间坐标 —— 与实体变换同系，不要再换第二次。
      *
      * 星图桌是桌心，传送门是门框几何中心（离地 [anchorY]）。不可抓时没有意义。
      */
@@ -74,6 +79,20 @@ interface FurnitureGrabPort {
         get() = if (available) GrabShell.Sphere(anchorM, radiusM) else null
 
     /**
+     * 这件东西**要不要跟手腕一起转**（缺省 `true`）。
+     *
+     * `false` = 这件物体的姿态由别的规则决定，抓握只改位置。现行唯一一例是天星花蜜：
+     * 花必须**永远平放**，否则鸟的吸食动作会歪（用户 2026-12-11 14:0x 明确要求），
+     * 所以手腕怎么转，[previewOffset] 收到的偏航都必须是 0。
+     *
+     * 为什么把这条写进接口而不是让端口自己"偷偷忽略"：忽略掉之后
+     * [com.spacetraveler.tablet.CabinFurnitureGrab] 的读数仍会显示"偏航=90°"，
+     * 日志与实物对不上 —— 下次查"为什么花转了"会白查一轮。
+     */
+    val acceptsYaw: Boolean
+        get() = true
+
+    /**
      * 开始这一次拖动：捕获起始位姿。
      *
      * @return `false` = 现在其实搬不动（家具刚被拆 / 位姿还不存在），状态机会立刻松手
@@ -85,7 +104,7 @@ interface FurnitureGrabPort {
      *
      * **只写实体变换**，不写数据、不写盘、不重建内容。
      *
-     * @param deltaM 相对抓起那一刻的位移（米，Stage）
+     * @param deltaM 相对抓起那一刻的位移（米，内容空间）
      * @param yawRadians 相对抓起那一刻的偏航（弧度，绕 +Y，右手定则）
      */
     fun previewOffset(deltaM: Vec3, yawRadians: Float)

@@ -81,7 +81,7 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 680, mutableFields = 368, functions = 532, packages = 41),
+                shape = Shape(importLines = 682, mutableFields = 368, functions = 533, packages = 42),
                 reason =
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
@@ -413,14 +413,32 @@ object HostBudgetRules {
                         "下降穿过那条线时窗内从「没有大气的硬边球」跳到「整片蓝」；现在眼心穹顶按曲线" +
                         "淡到 0、体心临边光晕同步淡到 1，两者之和恒为 1。曲线与两端判据是纯函数（有 JVM 用例），" +
                         "但**本帧强度**必须由组合根算：它同时喂给穹顶（`showSkyDome`）、云穹顶、云团、空气透视" +
-                        "四个 `show*` 调用，而那四个调用本来就住在这里。领域包拿不到「本帧画哪几层」这件事。",
-                measuredOn = "2026-12-10",
+                        "四个 `show*` 调用，而那四个调用本来就住在这里。领域包拿不到「本帧画哪几层」这件事。" +
+                        "2026-12-11 **+1 import（实测 681 / 368 / 532 / 41，载具照明灯）**：`ShipLamp`。" +
+                        "贴地夜里地形全黑（用户 2026-12-11 报），灯要按「飞船位置 + 照射方向 + 增益」写进" +
+                        "**顶点色**与 GPU 片元路径的同一组参数；三者的唯一来源是飞行会话与 `DebugSwitches`，" +
+                        "而两者只有组合根拿得到。灯的光轴 / 半角 / 增益判定在领域包（`surface/ShipLamp`，" +
+                        "有 JVM 用例），组合根只多这一条 import 与一次调用。" +
+                        "同轮 `terrain edges on|off`（块边界线框带）**没有**新 import：它只多一个 `when` 分支" +
+                        "与一个 `DebugSwitches` 读取，重建入口复用 `TerrainSurfaceRig.rebuildAllChunks()`。" +
+                        "2026-12-11 **+1 import / +1 函数 / +1 包**（实测 682 / 368 / 533 / 42，" +
+                        "宠物蜂鸟 + 商城接线，需求 2026-12-11）：新包是 `companion`（饥饿 / 指令解析 / " +
+                        "平面吸附 / 飞行姿态全是纯函数，有 JVM 用例）。import 是 `CompanionSystem`；函数是 " +
+                        "`birdLine`（`bird` 调试指令的执行体，与 `musicBoxLine` 同一形态）。" +
+                        "**为什么只留这两个接触点**：蜂鸟的实体、GLB 加载、采蜜结算、航点巡视全在 " +
+                        "`companion/adapter/CompanionSystem`，组合根只做「帧循环里喂一次眼位 + 推进」" +
+                        "与「调试指令转发一行」—— 帧节拍和眼位只有组合根拿得到。商城那一侧走 " +
+                        "`tablet/StoreHost` 的既有注入（三个 lambda），**没有**新增字段。" +
+                        "**这笔债记在 `nextSlice`**：`birdLine` 与 companion 的 advance 调用可随 " +
+                        "`FrameContext` 一起搬进 `tablet/CompanionHost`。",
+                measuredOn = "2026-12-11",
                 nextSlice =
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +
                         "同时把 `media` 的两个入口（`openMediaScreen` / `mediaControlLine`）搬进 " +
                         "`tablet/MediaWindowHost`，把 `perf` 的指令 `when` 表搬进 `tablet/PerfConsoleHost`，" +
                         "把 `musicBoxLine` / `deployRecordPlayer` 搬进 `tablet/MusicBoxHost`；" +
+                        "`birdLine` 与 companion 的逐帧推进搬进 `tablet/CompanionHost`；" +
                         "`adaptiveFrame` 那 4 处调用可随 `FrameContext` 一起换成「帧内共享参数对象」的一次读取",
             ),
             Budget(

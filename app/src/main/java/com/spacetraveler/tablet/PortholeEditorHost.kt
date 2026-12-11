@@ -99,6 +99,7 @@ import com.spacetraveler.surface.PlanetAppearanceSource
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.GroundSkyPalette
 import com.spacetraveler.planet.LandingVisualProfile
+import com.spacetraveler.surface.ShipLamp
 import com.spacetraveler.surface.SurfaceDrawDistance
 import com.spacetraveler.surface.SurfaceFrame
 import com.spacetraveler.debug.DebugSwitches
@@ -498,6 +499,7 @@ import com.spacetraveler.UNIVERSE_STAGE_ID
 import com.spacetraveler.browser.adapter.BrowserDebugHandle
 import com.spacetraveler.media.MediaPanelSpec
 import com.spacetraveler.media.adapter.MediaStageTransition
+import com.spacetraveler.companion.adapter.CompanionSystem
 import com.spacetraveler.musicbox.adapter.MusicBoxSystem
 import com.spacetraveler.musicbox.adapter.NearbyBodyRef
 import com.spacetraveler.universe.BodyAddress
@@ -1088,6 +1090,40 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     val musicBoxSystem: MusicBoxSystem?
         get() = musicBox
+
+    /**
+     * 宠物蜂鸟啾啾（脚本驱动；需求 2026-12-11）。
+     *
+     * 组合根只做三件事：建一次、每帧推进一次、把「取出 / 收起 / 放花」转发给商城。
+     * 行为规则全在 `companion` 包（纯函数，JVM 测）。房间几何从 [scan] 实时取，
+     * 所以换房间（重新扫描）不需要重建本对象。
+     */
+    private val companion: CompanionSystem? =
+        CompanionSystem.create(appContext) { scan?.horizontalSurfaces.orEmpty() }
+
+    /**
+     * 平板摆放帧的读取句柄（商城召唤物的定位基准：花 / 栖杆 / 唱片机落在平板旁边）。
+     *
+     * 读的是背板实体的**当前**变换，所以语句体在调用时才执行 ——
+     * [tabletBackplate] 在源码里声明得更晚，但那时早已挂上。
+     */
+    private val tabletFrameHost = TabletDeployFrameHost { tabletBackplate }
+
+    /**
+     * 商城的世界接线（购买状态 + 天体收藏卡 + 唱片机皮肤替换）。
+     *
+     * 逻辑整块在 `tablet/StoreHost`：组合根只注入「当前行星系」与「唱片机召唤 / 收起」，
+     * 这样本类的 import / 函数 / 包都不涨（`HostBudgetRules` 的「涨之前先搬」）。
+     */
+    val storeHost: StoreHost =
+        StoreHost(
+            context = appContext,
+            musicBox = musicBox,
+            arrivedSystem = { arrivedSystem },
+            deployRecordPlayer = ::deployRecordPlayer,
+            companion = companion,
+            tabletFrame = tabletFrameHost::frame,
+        )
 
     /**
      * 飞行音频（全局音效 + 行星系中央天体背景音乐，需求 2026-12-09 第 1–9 条）。
@@ -2679,8 +2715,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * 星图桌排在门前：门洞正中握拳也会落在门的抓握球里（见 `PortalFrameGrab.radiusM`），
      * 两件都够得着时按"玩家更可能想抓桌子"取星图桌。
+     *
+     * 宠物蜂鸟的两件道具（栖杆 / 天星花蜜）接在最后：它们只在召唤过鸟 / 放出花之后才
+     * `available`，而且体积小、不会与家具抢同一块空间（需求 2026-12-11 第 5、8 条）。
      */
-    internal val furnitureGrab = CabinFurnitureGrab(listOf(starMapTableGrab, portalFrameGrab))
+    internal val furnitureGrab =
+        CabinFurnitureGrab(
+            listOf(starMapTableGrab, portalFrameGrab) + companion?.propGrabPorts().orEmpty(),
+        )
 
     /**
      * 表面接触锁存：飞船正贴在某个天体间隙内（每帧压住前进速度）。
@@ -3812,6 +3854,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
             else -> box.info()
         }
+    }
+
+    /**
+     * `bird <动作> [参数]` 的执行体：宠物蜂鸟的调试后门。
+     *
+     * 与产品路径的关系：`summon` / `off` 与商城「取出 / 收起」调同一个方法；
+     * `say` 走的是与语音指令同一个解析器；`flower` 与商城「使用天星花蜜」同一条生成链路。
+     * 这里**只做转发**，不替玩家买商品、不改饥饿以外的任何状态。
+     *
+     * @param action 动作词（`summon` / `off` / `status` / `say` / `flower` / `perch` / `hunger`）
+     * @param argument 该动作的参数，无参数为 `null`
+     */
+    private fun birdLine(action: String, argument: String?): String {
+        val bird = companion ?: return "bird：功能未装配"
+        return if (argument == null) bird.debug(action) else bird.debug("$action $argument")
     }
 
     /**
@@ -6619,6 +6676,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
         // 天体音乐盒：容器就绪才能挂实体（宏开关关闭时 `musicBox` 为 null）
         musicBox?.bindContent(content)
+        // 宠物蜂鸟：容器就绪才能挂实体（未装配时 `companion` 为 null）
+        companion?.bindContent(content)
+        // 商城召唤物要落在平板旁边、与平板同高：把"平板现在在哪"交给蜂鸟自己取
+        companion?.bindTabletFrame(tabletFrameHost::frame)
         // 飞行音频：背景音乐的音源实体同样要挂进容器
         flightSound?.bindContent(content)
         this.panelEntity = panelEntity
@@ -7989,6 +8050,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         rollDegrees = command.rollDegrees,
                         fist = command.fist,
                         pinch = command.pinch,
+                        point = command.point,
+                        palmUp = command.palmUp,
                     )
                 )
             DebugCommand.ClearCabinHandProbe -> {
@@ -8065,6 +8128,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             is DebugCommand.OpenTabletApp -> openTabletApp(command.app)
             is DebugCommand.MediaControl -> mediaControlLine(command.action, command.argument)
             is DebugCommand.MusicBox -> musicBoxLine(command.action, command.argument, command.argument2)
+            // 宠物蜂鸟：脚本驱动的唯一调试口子（模拟器没有 STT、商城也点不进）
+            is DebugCommand.Bird -> birdLine(command.action, command.argument)
+            // 商城：模拟器点不进空间窗口（KB C13），这条把产品方法按界面顺序调一遍
+            is DebugCommand.Store -> storeHost.debug(command.action, command.argument)
             // 地表飞船空间音效（联机兜底）：舱内的起降声走全局音效（`SoundDirector` 自动触发），
             // 空间音频那条通道只在地表 Stage —— 明确拒绝，避免"发了指令没反应"被当成通道坏了。
             is DebugCommand.SoundShip ->
@@ -8448,6 +8515,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             TabletAppTarget.MUSICBOX -> shell.openMusicBox()
             TabletAppTarget.SETTINGS -> shell.openSettings()
             TabletAppTarget.HELP -> shell.openHelp()
+            TabletAppTarget.STORE -> shell.openStore()
         }
         return "平板 → ${shell.lastNavigation ?: app.name}（路线=${shell.route}）"
     }
@@ -9569,6 +9637,31 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     )
                 }
             }
+            is DebugCommand.SetShipLampGain -> {
+                val gain = command.gain
+                if (gain == null) {
+                    String.format(
+                        Locale.US,
+                        "surface lamp 增益=%.2f（0=关灯，%.2f=产品值；`surface lamp <0-%.1f>` 改它）%s",
+                        DebugSwitches.shipLampGain,
+                        ShipLamp.DEFAULT_GAIN,
+                        ShipLamp.MAX_GAIN,
+                        terrainSurfaceRig?.shipLampReadout()?.let { "；$it" } ?: "",
+                    )
+                } else {
+                    DebugSwitches.shipLampGain = gain
+                    // 与 `surface relief` / `surface texture` 同一条：只重写两个端口（灯心 + 增益），
+                    // 几何与顶点色不动 ⇒ 同一机位上的 A/B 只差"这盏灯"。
+                    val written = terrainSurfaceRig?.applyShipLamp() ?: 0
+                    String.format(
+                        Locale.US,
+                        "surface lamp 增益=%.2f 已写槽位=%d（下一帧生效）%s",
+                        DebugSwitches.shipLampGain,
+                        written,
+                        if (terrainSurfaceRig == null) "；当前没有地形 rig（新块上传时自动带上）" else "",
+                    )
+                }
+            }
             is DebugCommand.SetTerrainPath -> {
                 val next = if (command.tiled) TerrainPath.TILED else TerrainPath.RING_BAND
                 DebugSwitches.terrainPath = next
@@ -9588,6 +9681,30 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         TerrainStreamer.DEFAULT_SLOT_CAPACITY
                     },
                     if (terrainSurfaceRig == null) "；当前没有地形 rig" else "",
+                )
+            }
+            is DebugCommand.SetTerrainEdgeBand -> {
+                DebugSwitches.terrainEdgeBand = command.enabled
+                // 边界带烘在顶点缓冲里：必须让流水线重传，否则开关"看起来没生效"
+                val released = terrainSurfaceRig?.rebuildAllChunks() ?: 0
+                String.format(
+                    Locale.US,
+                    "地形边界带=%s（重建 %d 块；洋红窄带 = 四叉树块边界）%s",
+                    if (command.enabled) "on" else "off",
+                    released,
+                    if (terrainSurfaceRig == null) "；当前没有地形 rig（上车后自动带上）" else "",
+                )
+            }
+            is DebugCommand.SetTerrainSeamStitch -> {
+                DebugSwitches.terrainSeamStitch = command.enabled
+                // 缝合烘在顶点里：不重传就"看起来没生效"
+                val released = terrainSurfaceRig?.rebuildAllChunks() ?: 0
+                String.format(
+                    Locale.US,
+                    "地形接缝缝合=%s（重建 %d 块；off = 复现跨级落差）%s",
+                    if (command.enabled) "on" else "off",
+                    released,
+                    if (terrainSurfaceRig == null) "；当前没有地形 rig（上车后自动带上）" else "",
                 )
             }
             is DebugCommand.TerrainStatus -> {
@@ -10983,6 +11100,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 银河带贴图所有权在调用方（同一张图给穹顶用）。**幂等**。
      */
     fun dispose() {
+        // 宠物蜂鸟：先销毁实体再关协程（顺序反了会在已取消的 scope 里留半装配的实体）
+        runCatching { companion?.dispose() }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "BIRD: 释放失败 -> ${it.message}") }
         // 天体音乐盒：先停音频再删实体（停不掉的就放弃，别让收尾抛异常）
         runCatching { musicBox?.dispose() }
             .onFailure { Log.w(TAG_EDITOR_HOST, "MUSICBOX: 释放失败 -> ${it.message}") }
@@ -16996,19 +17116,30 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /**
      * 天体唱片机的召唤 / 收起。
      *
-     * 落点用当前眼位：正前方 1.6 m、高 1.2 m（`MusicBoxSystem.summon`）。
+     * 落点两种口径：
+     * - 给了 [anchorM]（商城「取出」）：落在平板旁边、与平板同高（`placement/StoreDeployAnchor`）；
+     * - 没有（hud-4 一行）：沿用眼位口径，正前方 1.6 m、高 1.2 m（`MusicBoxSystem.summon`）。
+     *
      * 召唤失败时把刚写入的「已放出」撤掉，避免清单亮着、眼前没有机器。
      *
      * @param visible `true` = 召唤
+     * @param anchorM 整机中心（米，内容空间）；`null` = 按眼位算
      */
-    private fun deployRecordPlayer(visible: Boolean): String {
+    private fun deployRecordPlayer(visible: Boolean, anchorM: Vec3? = null): String {
         val box = musicBox
         if (box == null) {
             hudDeployedItems.remove(HudInventoryItem.RECORD_PLAYER)
             return "（天体唱片机未装配）"
         }
         val viewer = currentViewerPose()
-        val line = if (visible) box.summon(viewer.eyeM, viewer.forward) else box.dismiss()
+        val line =
+            if (!visible) {
+                box.dismiss()
+            } else if (anchorM != null) {
+                box.summonAt(anchorM)
+            } else {
+                box.summon(viewer.eyeM, viewer.forward)
+            }
         val summoned = line.contains("已召唤") || line.contains("已在此处")
         if (visible && !summoned) hudDeployedItems.remove(HudInventoryItem.RECORD_PLAYER)
         return "（$line）"
@@ -17451,6 +17582,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val label =
             arrivedSystem?.let { readoutTextsOf(languageSettings.language).hudSystemCenterLabel(it) }
         if (label != navigationSystemLabel) navigationSystemLabel = label
+        storeHost.updateSystem(arrivedSystem)
     }
 
     /**
@@ -19228,6 +19360,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         musicBox?.let { box ->
             perfTrace("ST/musicBox") { box.advance(deltaSeconds, System.currentTimeMillis()) }
+        }
+        // 宠物蜂鸟：脚本驱动时间线（饥饿衰减 / 巡视 / 采蜜 / 指令响应）。
+        // 排在 `flight ?: return` 之前：停在舱里没进飞行时它也要吃饭与巡视。
+        companion?.let { bird ->
+            val pose = baseViewerPose()
+            // 手势直接给本帧缓存的那一份采样（`sampleCabinHand` 一帧一次，见那里的注释）：
+            // 分类成"落手 / 绕指"是蜂鸟自己的语义，放在 `CompanionSystem` 里，
+            // 组合根不再多一条 import（HostBudgetTest 的 import 预算）
+            perfTrace("ST/companion") { bird.advance(deltaSeconds, pose.eyeM, pose.forward, sampleCabinHand()) }
         }
         // 音乐盒手势：全息球 / 中心乐器 / 铃铛。真机走手部追踪；模拟器用 `cabin hand` 注入
         // （调试手只有握拳，所以三条都认握拳；铃铛另外保留设计的"捏取"语义）。
@@ -22970,6 +23111,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             ).also {
                 terrainSurfaceRig = it
                 terrainSurfaceRigPath = desiredPath
+                // 载具照明灯（2026-12-11）：舱内宿主是"船就在你周围"的那个宿主，
+                // 由它打开灯；地表 Stage 的 rig 保持 0（那时灯属于停着的船，
+                // 身边一圈亮由 `AvatarLamp` 负责，两者不要叠）。
+                it.setShipLampGain(DebugSwitches.shipLampGain)
             }
     }
 

@@ -123,6 +123,32 @@ class CabinFurnitureGrabTest {
     }
 
     @Test
+    fun `两件重叠时即时部位优先`() {
+        // 花（即时）与栖杆（自锁定）物理相邻：手卡在两者之间时按设计只能抓即时那件，
+        // 否则玩家想挪花会等满 3 s 把鸟的栖杆搬走（design/grab-interaction.md §4.3）。
+        val perch = FakePort("perch", anchorM = anchor)
+        val nectar = FakePort("nectar", anchorM = Vec3(anchor.x + 0.10f, anchor.y, anchor.z))
+        val grab = CabinFurnitureGrab(listOf(perch, nectar))
+
+        val first = grab.update(handOnAnchor, null, fistHeld = true, nowSeconds = 0.0)
+        assertTrue("即时部位当帧就抓住", first.justGrabbed)
+        assertTrue("抓的是花", nectar.begun)
+        assertFalse("栖杆这一帧不参与计时", perch.begun)
+    }
+
+    @Test
+    fun `不接受偏航的件手腕怎么转都不传偏航`() {
+        val port = FakePort("nectar", acceptsYaw = false)
+        val grab = CabinFurnitureGrab(listOf(port))
+        grab.update(handOnAnchor, FlightQuat.IDENTITY, fistHeld = true, nowSeconds = 0.0)
+        val turned = FlightQuat.fromAxisAngle(Vec3.UP, (PI / 2).toFloat())
+        grab.update(handOnAnchor, turned, fistHeld = true, nowSeconds = 0.1)
+        assertEquals("花必须保持平放：偏航恒 0", 0f, port.previews.last().second, 1e-4f)
+        assertTrue("读数要说明固定，而不是显示 90°", grab.statusReport().contains("偏航=固定"))
+        assertTrue("调试转向要拒绝", grab.debugTurn(90f).contains("不跟手腕转"))
+    }
+
+    @Test
     fun `手腕转角差作为偏航`() {
         val port = FakePort("portal")
         val grab = CabinFurnitureGrab(listOf(port))
@@ -205,6 +231,7 @@ class CabinFurnitureGrabTest {
         override val anchorM: Vec3 = Vec3(0f, 1.1f, -1f),
         override val radiusM: Float = 0.34f,
         var availableState: Boolean = true,
+        override val acceptsYaw: Boolean = true,
     ) : FurnitureGrabPort {
 
         override val available: Boolean get() = availableState

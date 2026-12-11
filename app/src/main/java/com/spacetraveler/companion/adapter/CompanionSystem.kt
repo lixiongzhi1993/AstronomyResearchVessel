@@ -1,0 +1,1226 @@
+package com.spacetraveler.companion.adapter
+
+import android.content.Context
+import android.util.Log
+import com.pico.spatial.core.container.SpatialViewContent
+import com.spacetraveler.avatar.HandFrame
+import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.companion.CompanionClip
+import com.spacetraveler.companion.CompanionBubbleText
+import com.spacetraveler.companion.CompanionCommand
+import com.spacetraveler.companion.CompanionFrame
+import com.spacetraveler.companion.CompanionHandGesture
+import com.spacetraveler.companion.CompanionHandKind
+import com.spacetraveler.companion.CompanionHandTarget
+import com.spacetraveler.companion.CompanionHunger
+import com.spacetraveler.companion.CompanionMode
+import com.spacetraveler.companion.CompanionOutcome
+import com.spacetraveler.companion.CompanionPilot
+import com.spacetraveler.companion.CompanionRoam
+import com.spacetraveler.companion.CompanionSound
+import com.spacetraveler.companion.CompanionSpec
+import com.spacetraveler.companion.CompanionUtterance
+import com.spacetraveler.companion.CompanionVoice
+import com.spacetraveler.companion.StarNectar
+import com.spacetraveler.interaction.FurnitureGrabPort
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.placement.StoreDeployLayout
+import com.spacetraveler.placement.StoreDeploySlot
+import com.spacetraveler.placement.TabletDeployFrame
+import com.spacetraveler.room.HorizontalKind
+import com.spacetraveler.room.HorizontalSurface
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import java.util.Locale
+
+/** 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。 */
+private const val TAG_BIRD = "SpaceTraveler"
+
+/**
+ * 「智能宠物-飞轮蜂鸟」啾啾的**世界接线**（脚本驱动，需求 2026-12-11）。
+ *
+ * ## 分层
+ *
+ * | 层 | 文件 | 职责 |
+ * | --- | --- | --- |
+ * | 规则 | `companion/CompanionHunger` / `CompanionCommand` / `CompanionRoam` / `CompanionPilot` | 纯函数，JVM 全测 |
+ * | 实体 | `companion/adapter/HummingbirdRig` / `StarNectarRig` / `PerchRig` | 只写 ECS |
+ * | 编排 | **本文件** | 把命令、饥饿、航点与实体串成一条时间线 |
+ *
+ * 本类是**唯一写者**：`CompanionPilot` 持有位姿，本类持有"当前在做什么"，
+ * 其余模块只读 [statusLine] / [message]。
+ *
+ * ## 坐标空间（重要）
+ *
+ * 入参 `eyeM` / `forward` 与房间水平面都必须是**内容空间**（实体所在的空间）。
+ * 换算只在组合根做一次（`StageToContentFrame`），本类内部一律不换 ——
+ * 这与 `coordinate-space.mdc` 的"三问定一次换算"同口径。
+ *
+ * ## 本轮已做 / 未做（不要当成"全做了"）
+ *
+ * | 需求 | 状态 |
+ * | --- | --- |
+ * | 饥饿值 100 / −3 每分钟 / 分档 | ✅ 纯函数 + 每帧衰减 |
+ * | 指令「过来 / 去那边 / 来吃饭 / 安静」 | ✅ 文本解析 + 行为分支（去那边按注视落点） |
+ * | 航点自发巡视 + 栖杆休息 | ✅ 房间最大地板取点（种子确定） |
+ * | 天星花蜜：生成 / 吃 / 抽干只剩茎 | ✅ 200 点花蜜，吃完隐藏花瓣 + 花蕊 |
+ * | 花 / 栖杆的召唤落点 | ✅ 浮空落在平板旁边、与平板同高（`placement/StoreDeployAnchor`）；无平板帧时才吸附水平面 |
+ * | 玩家手势（掌心向上 / 食指） | ✅ 「过来」后 20 s 窗口内落手 / 绕指（`companion/CompanionHand.kt`） |
+ * | 叫声 / 振翅音效 | ✅ 程序化合成的六条素材（`tools/asset/make_companion_sounds.py`），两个空间音源：振翅挂鸟背、鸟鸣挂鸟头 |
+ * | 气泡文本 | ✅ 只说**鸟自己的一句话**（`companion/CompanionUtterance`），每条必配一条鸟鸣；不回显玩家指令 |
+ * | AI 通道 / STT | ❌ 下一阶段（ADR-0032 / 可行性 §2.1–§2.2） |
+ * | 栖杆玩家抓放 | ❌ 本轮自动放置，抓握接线是下一阶段 |
+ *
+ * @param surfacesProvider 当前房间水平面（内容空间）；组合根每帧给最新一份
+ */
+class CompanionSystem private constructor(
+    /** 应用上下文：只给 [CompanionAudio] 读 `res/raw` 与写缓存目录用（不持有 Activity）。 */
+    private val context: Context,
+    private val surfacesProvider: () -> List<HorizontalSurface>,
+) {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private val pilot = CompanionPilot(CompanionMode.OFF)
+
+    private var content: SpatialViewContent? = null
+    private var bird: HummingbirdRig? = null
+    private var nectar: StarNectarRig? = null
+    private var perch: PerchRig? = null
+
+    /** 两件道具的抓握端口（首次 [propGrabPorts] 时建；随本对象同生共死）。 */
+    private var propPorts: List<FurnitureGrabPort>? = null
+
+    private var birdLoading = false
+    private var birdRequested = false
+
+    /** 饥饿值（唯一写者是本类）。 */
+    private var hungerState = CompanionHunger()
+
+    /** 当前这朵花的剩余花蜜；没有花时也是"满的"，但 [nectar] 为 `null` 表示不存在。 */
+    private var nectarState = StarNectar()
+
+    /** 最后一次 `advance` 的观察者位姿（内容空间）；[say] 与"没有平板帧"时的兜底要用。 */
+    private var eyeM: Vec3 = Vec3.ZERO
+    private var forward: Vec3 = Vec3.FORWARD
+
+    /**
+     * 平板摆放帧的提供者（组合根在装配后注入，见 [bindTabletFrame]）。
+     *
+     * 默认 `{ null }`：花 / 栖杆退回"眼位 + 吸附水平面"的旧口径。产品路径不依赖这个默认值 ——
+     * 商城就在平板上，走到这里时平板背板一定在。
+     */
+    private var tabletFrameProvider: () -> TabletDeployFrame? = { null }
+
+    /** 当前任务（时间线的唯一状态）。 */
+    private var task: Task = Task.IDLE
+        private set
+
+    /** 当前任务已进行的秒数（等待 / 播采蜜动画）。 */
+    private var taskSeconds = 0f
+
+    /** 自发巡视的倒计时（秒）。 */
+    private var roamCountdown = CompanionSpec.ROAM_INTERVAL_MAX_SECONDS
+
+    /** 航点序号（种子的一部分，确定）。 */
+    private var roamIndex = 0
+
+    /** 巡视种子（召唤时刻）；同一次召唤内航点序列固定。 */
+    private var roamSeed = 0L
+
+    /** 「来吃饭」重试冷却（秒）。 */
+    private var eatCooldown = 0f
+
+    /** 静音剩余秒数（「安静」的 60 分钟）。 */
+    private var quietSeconds = 0f
+
+    /** 本次召唤后是否已经"落过杆"（避免空闲时每帧重新起飞）。 */
+    private var perchedSinceSummon = false
+
+    /** 最近一条要显示给玩家的气泡文本（`null` = 没有）。 */
+    var message: String? = null
+        private set
+
+    /** 气泡剩余显示秒数（`message != null` 时 > 0；到 0 自动关，需求「超过 10 秒关闭」）。 */
+    private var messageSeconds = 0f
+
+    /** 文本气泡实体（嘴替）。`null` = 还没 bindContent 或建失败（不显示，不影响其它行为）。 */
+    private var bubble: CompanionBubble? = null
+
+    /**
+     * 声音通道（振翅 + 鸟鸣；两个空间音源挂在鸟身）。
+     *
+     * 构造时只建对象：`res/raw` 的读取、音源实体的创建都推迟到第一次真正要响的时候，
+     * 所以"没召唤蜂鸟"的房间一点音频成本都没有。
+     */
+    private val voice: CompanionAudio = CompanionAudio.create(context)
+
+    /**
+     * 距上一次鸟鸣的秒数（限频用；[CompanionVoice.ambientChirp] 按饥饿分档给它不同的门槛）。
+     *
+     * 初值取得比任何门槛都大：召唤后第一帧就该能叫一声，而不是等满 60 s。
+     */
+    private var chirpClock = CompanionVoice.HAPPY_CHIRP_GAP_SECONDS
+
+    /** 本帧可用的玩家手势（内容空间）；由组合根每帧喂进来，`null` = 这一帧没有有效手势。 */
+    private var handTarget: CompanionHandTarget? = null
+
+    /** 「过来」之后等手势的剩余秒数；`<= 0` = 不再等（自己去巡视）。 */
+    private var handWaitSeconds = 0f
+
+    /**
+     * 手势已经消失多久（秒）。
+     *
+     * 进入手势段后每帧按 `handTarget` 有没有来刷新；超过
+     * [CompanionSpec.HAND_RELEASE_SECONDS] 才算"玩家改变手势"（单帧抖动不算）。
+     */
+    private var handLostSeconds = 0f
+
+    /** 绕指相位（弧度）：只在 [Task.FINGER_ORBIT] 里累加，进入时归零。 */
+    private var orbitRadians = 0f
+
+    /** 最近一次摆位的鸟身位置（米，内容空间）；只用于 `bird status` 读数与日志。 */
+    private var birdPosition: Vec3 = Vec3.ZERO
+
+    /**
+     * 说一句话：**先叫一声，再画气泡**（`message` 的唯一写入口，别处不许直接赋值）。
+     *
+     * 口径（负责人 2026-12-11 15:2x）：**有文本必有鸟叫声**，且文本必须是鸟自己的话
+     * （[CompanionUtterance] 已按类型保证"每条都带一条鸟鸣"）。
+     * 所以这里不提供"只给文本"的重载 —— 想说话就必须指定一种叫法。
+     *
+     * 静音期（「安静」之后）直接返回：不能叫的时候也不给文本，
+     * 否则屏幕上有一句话、耳朵里没声音，玩家会以为音量坏了。
+     *
+     * @param utterance 鸟说的那一句（文本 + 伴音）
+     */
+    private fun speak(utterance: CompanionUtterance) {
+        if (quietSeconds > 0f) {
+            Log.i(TAG_BIRD, "BIRD: 静音期内不说话（跳过 ${utterance.name}）")
+            return
+        }
+        chirp(utterance.sound)
+        message = utterance.text
+        messageSeconds = CompanionBubbleText.SHOW_SECONDS
+        bubble?.show(utterance.text)
+        Log.i(
+            TAG_BIRD,
+            "BIRD: 气泡 → ${utterance.text}（伴 ${utterance.sound.key}，" +
+                "${CompanionBubbleText.SHOW_SECONDS.toInt()} s）",
+        )
+    }
+
+    /** 立刻清掉气泡（任务切换时用）。 */
+    private fun clearMessage() {
+        message = null
+        messageSeconds = 0f
+        bubble?.hide()
+        Log.i(TAG_BIRD, "BIRD: 气泡关闭（任务切换）")
+    }
+
+    /**
+     * 叫一声（事件型鸟鸣的唯一入口）。
+     *
+     * 「安静」期内一律不叫（需求 §c："60 分钟无其他指令则不发出鸟鸣声"）；
+     * 叫成功会重置 [chirpClock]，所以紧跟一个事件之后不会马上又来一次定时鸟鸣。
+     *
+     * @param sound 要叫的声音（`WING_HUM` 会被忽略：它不是鸟鸣）
+     */
+    private fun chirp(sound: CompanionSound) {
+        if (quietSeconds > 0f) {
+            Log.i(TAG_BIRD, "BIRD: 静音期内跳过鸟鸣 ${sound.key}")
+            return
+        }
+        if (sound == CompanionSound.WING_HUM) return
+        chirpClock = 0f
+        voice.playChirp(sound)
+    }
+
+    /** 蜂鸟是否在场（已召唤且实体在）。 */
+    val visible: Boolean get() = bird?.visible == true
+
+    /** 是否已经被召唤（实体可能还在异步加载）。 */
+    val summoned: Boolean get() = birdRequested
+
+    /** 场景里是否有放好的花（实体在）。 */
+    val flowerPlaced: Boolean get() = nectar != null
+
+    /** 当前任务名（调试读数）。 */
+    val taskName: String get() = task.designName
+
+    /**
+     * 绑定平板摆放帧的提供者（组合根在平板背板挂上之后注入一次）。
+     *
+     * 商城召唤的花 / 栖杆要落在平板旁边、与平板同高（2026-12-11 负责人口径），
+     * 而"平板现在在哪、朝哪"只有组合根读得到（实体变换），所以按 lambda 注入。
+     *
+     * @param provider 返回当前平板帧；读不到时返回 `null`
+     */
+    fun bindTabletFrame(provider: () -> TabletDeployFrame?) {
+        tabletFrameProvider = provider
+    }
+
+    /**
+     * 绑定舱内场景容器（组合根在 `bindContent` 里调；换容器会重新挂实体）。
+     *
+     * @param content 新的场景容器
+     */
+    fun bindContent(content: SpatialViewContent) {
+        this.content = content
+        // 气泡与鸟同一个容器：容器换了要重建（旧实体已随旧容器销毁）
+        bubble?.close()
+        bubble = CompanionBubble.create(content)
+        // 声音的两个音源实体也属于容器：换容器时重挂（素材资源保留，不重新读盘）
+        voice.bindContent(content)
+        // 容器换了：如果当前还有没到时的气泡，在新实体上重新画一次
+        message?.let { bubble?.show(it) }
+        if (birdRequested) ensureBird()
+        // 花与栖杆是"已经在世界里"的物件：容器换了要按同一位置重建
+        val flowerBase = nectar?.baseM
+        if (flowerBase != null) rebuildFlower(flowerBase)
+        val perchBase = perch?.baseM
+        if (perchBase != null) rebuildPerch(perchBase)
+    }
+
+    /**
+     * 召唤（商城「取出」）：鸟出场，休息支架落在平板旁边第 [StoreDeploySlot.PERCH] 格。
+     *
+     * @param perchAnchorM 栖杆底座中心（米，内容空间）；`null` = 按平板帧算，
+     *   读不到平板帧时退回"眼前偏左、吸附低于眼睛的水平面"的旧口径
+     * @return 结果（`ok=false` 时世界未变，商城应回滚持有状态）
+     */
+    fun summon(perchAnchorM: Vec3? = null): CompanionOutcome {
+        birdRequested = true
+        if (content == null) return CompanionOutcome.failure("bird：场景容器还没就绪（等下一次同步）")
+        ensureBird()
+        pilot.request(CompanionMode.HOVER)
+        perchedSinceSummon = false
+        roamSeed = System.nanoTime()
+        roamCountdown = CompanionSpec.ROAM_INTERVAL_MAX_SECONDS
+        // 休息支架：已经在场就不搬（玩家自己抓放过的位置优先），没有才摆到平板旁边
+        if (perch == null) {
+            val anchor =
+                perchAnchorM
+                    ?: tabletFrameProvider()?.let { StoreDeployLayout.anchorOf(it, StoreDeploySlot.PERCH) }
+            if (anchor != null) placePerchAt(anchor) else placeDefaultPerch()
+        }
+        chirp(CompanionSound.CHIRP_GREETING)
+        Log.i(TAG_BIRD, "BIRD: 召唤（饥饿=${hungerState.readout()}，栖杆=${perch != null}）")
+        return CompanionOutcome.success("bird：已召唤（饥饿 ${hungerState.readout()}）")
+    }
+
+    /**
+     * 收起（商城「收起」）。
+     *
+     * @return 结果（收起总是成功：实体不在时也是"已经收起了"）
+     */
+    fun dismiss(): CompanionOutcome {
+        birdRequested = false
+        pilot.request(CompanionMode.OFF)
+        pilot.clearDestination()
+        task = Task.IDLE
+        handWaitSeconds = 0f
+        handLostSeconds = 0f
+        bird?.setVisible(false)
+        bubble?.hide()
+        clearMessage()
+        // 收起后不留一个"空中还在嗡嗡"的音源
+        voice.setWingHum(false)
+        Log.i(TAG_BIRD, "BIRD: 已收起（饥饿=${hungerState.readout()}）")
+        return CompanionOutcome.success("bird：已收起")
+    }
+
+    /**
+     * 使用一朵「天星花蜜」（商城「使用」）：**浮空落在平板旁边第 [StoreDeploySlot.FLOWER] 格**。
+     *
+     * 旧的立刻销毁（同一时刻只有一朵）。
+     *
+     * ## 为什么是"浮空 + 平板旁边"（2026-12-11 负责人修正）
+     *
+     * 旧实现把花吸附到"眼前 1 m 内低于眼睛的最近水平面"：玩家正看着平板时，
+     * 那朵花落在 `y = 0.39 m` 的地板上，屏幕写着"已放到眼前的平面上"，画面里却什么都没有
+     * （负责人原话：「天星花蜜从商城取用的时候，没有出现在平板附近」）。
+     *
+     * 现在落点由 [tabletFrameProvider] 给出的平板帧算（[StoreDeployLayout.anchorOf]）：
+     * 与平板同高、横向落在屏幕右手边外沿，底面恒水平。**不吸附任何房间平面** ——
+     * 采食早已不要求花放平（设计 §14.2），浮空的花鸟照样飞到上方悬停采蜜。
+     *
+     * @param anchorM 落点（花盆底面中心，米，内容空间）；由组合根按平板帧算好
+     * @return 结果（`ok=false` 时没有放花，商城不该扣数量）
+     */
+    fun useFlower(anchorM: Vec3): CompanionOutcome {
+        val container = content ?: return CompanionOutcome.failure("nectar：场景容器还没就绪")
+        return spawnFlower(anchorM, container, source = "平板旁")
+    }
+
+    /**
+     * 使用一朵「天星花蜜」（调试 `bird flower`）：优先按平板帧放，没有平板时退回旧口径。
+     *
+     * 产品路径（商城）走 [useFlower] 的显式落点重载 —— 调试入口不能比产品路径更宽松，
+     * 这里只是"组合根没注入平板帧"时的兜底（例如平板背板还没挂上）。
+     *
+     * @return 结果（`ok=false` 时没有放花）
+     */
+    fun useFlower(): CompanionOutcome {
+        val frame = tabletFrameProvider()
+        if (frame != null) {
+            return useFlower(StoreDeployLayout.anchorOf(frame, StoreDeploySlot.FLOWER))
+        }
+        val container = content ?: return CompanionOutcome.failure("nectar：场景容器还没就绪")
+        val surfaces = placeableSurfaces()
+        val horizontal = Vec3(forward.x, 0f, forward.z)
+        val direction = if (horizontal.lengthSquared() < 1e-6f) Vec3.FORWARD else horizontal.normalized()
+        val wanted = eyeM + direction * CompanionSpec.FLOWER_SPAWN_FORWARD_M
+        val snapped =
+            CompanionRoam.snapBelowEye(
+                wanted,
+                eyeM,
+                surfaces,
+                CompanionSpec.FLOWER_EDGE_MARGIN_M,
+            )
+                ?: return CompanionOutcome.failure(
+                    "nectar：没有平板帧，且眼前 ${CompanionSpec.FLOWER_SPAWN_FORWARD_M} m 内没有低于眼睛的可放花平面",
+                )
+        return spawnFlower(snapped, container, source = "眼位兜底（吸附水平面）")
+    }
+
+    /**
+     * 真正的生成：销毁旧花 → 建新的 → 记日志。
+     *
+     * @param baseM 花盆底面中心（米，内容空间）
+     * @param container 场景容器
+     * @param source 日志里的来源标签（"平板旁" / "眼位兜底"），用来区分两条路径
+     */
+    private fun spawnFlower(baseM: Vec3, container: SpatialViewContent, source: String): CompanionOutcome {
+        nectar?.dispose()
+        nectar = null
+        nectarState = StarNectar()
+        rebuildFlower(baseM, container)
+        Log.i(TAG_BIRD, "BIRD: 天星花蜜已取出 @ (${fmt(baseM)}) 来源=$source 浮空=是，旧花已销毁")
+        return CompanionOutcome.success("nectar：已取出（花蜜 ${nectarState.readout()}）")
+    }
+
+    /**
+     * 销毁当前这朵花（调试 / 收起用）。
+     *
+     * @return 一行读数
+     */
+    fun clearFlower(): String {
+        if (nectar == null) return "nectar：当前没有花"
+        nectar?.dispose()
+        nectar = null
+        nectarState = StarNectar()
+        return "nectar：已销毁"
+    }
+
+    // ---- 两件道具的抓放（栖杆 / 花，需求 2026-12-11 第 5、8 条） -------------
+    //
+    // 抓握状态机与 3 s 计时全在 `tablet/CabinFurnitureGrab`；本类只提供三件事：
+    // ① 读当前位姿（给抓握判定与壳用）；② 拖动期间只写实体变换（预览）；③ 松手时吸附落位。
+    // 单一写者仍是本类 —— 宿主的眼位、房间水平面、鸟的任务状态都只有这里拿得到。
+
+    /** 栖杆底座（内容空间米）；`null` = 还没有栖杆。 */
+    fun perchBaseM(): Vec3? = perch?.baseM
+
+    /** 栖杆偏航（弧度，绕 +Y）；没有栖杆时为 `0`。 */
+    fun perchYawRadians(): Float = perch?.yawRadians ?: 0f
+
+    /** 花盆底面中心（内容空间米）；`null` = 场景里没有花。 */
+    fun nectarBaseM(): Vec3? = nectar?.baseM
+
+    /**
+     * 拖动预览：把栖杆挪到 [baseM]（**不吸附、不结算**）。
+     *
+     * 拖动期间只许写实体变换：60 Hz 都走一次吸附会让杆在桌沿来回跳，玩家看到"杆在抖"。
+     *
+     * @param baseM 杆底座中心（内容空间米）
+     * @param yawRadians 杆的偏航（弧度，绕 +Y）
+     */
+    fun previewPerch(baseM: Vec3, yawRadians: Float) {
+        perch?.moveTo(baseM, yawRadians)
+    }
+
+    /**
+     * 拖动预览：把花挪到 [baseM]（**不吸附**；松手那一帧才吸附）。
+     *
+     * @param baseM 花盆底面中心（内容空间米）
+     */
+    fun previewNectar(baseM: Vec3) {
+        nectar?.moveTo(baseM)
+    }
+
+    /**
+     * 栖杆落位：吸附到低于眼睛的水平面（拿不到面时按玩家放下的点落）。
+     *
+     * 需求第 5 条"玩家可以自锁定抓握放置到合适的位置"：放在桌上 / 地板上都行，
+     * 但**不许悬空** —— 吸附让杆脚贴面；鸟的栖位永远由 [PerchRig.perchPointM] 现算，
+     * 所以杆一挪，鸟下一段飞行就落在新杆上。
+     *
+     * @param baseM 玩家放下的杆底座中心（内容空间米）
+     * @param yawRadians 杆的偏航（弧度，绕 +Y）
+     * @return `true` = 真的落位了
+     */
+    fun placePerch(baseM: Vec3, yawRadians: Float): Boolean {
+        val rig = perch ?: return false
+        val surfaces = placeableSurfaces()
+        val snapped =
+            CompanionRoam.snapBelowEye(
+                baseM,
+                eyeM,
+                surfaces,
+                CompanionSpec.PERCH_EDGE_MARGIN_M,
+            ) ?: CompanionRoam.snapBelowEye(baseM, eyeM, surfaces, marginM = 0f)
+        val landing = snapped ?: baseM
+        rig.moveTo(landing, yawRadians)
+        Log.i(
+            TAG_BIRD,
+            "BIRD: 栖杆落位 ${fmt(landing)} 偏航=${Math.toDegrees(yawRadians.toDouble()).toInt()}° " +
+                "吸附=${if (snapped != null) "是" else "否（没有低于眼睛的水平面）"}",
+        )
+        // 鸟已经在杆上 / 空闲：跟到新栖位（需求："再抓起换位置鸟跟过去"）
+        if (bird != null && (task == Task.IDLE || task == Task.PERCH_FLY || task == Task.PERCH_REST)) {
+            perchedSinceSummon = true
+            startPerchFlight()
+            Log.i(TAG_BIRD, "BIRD: 栖杆挪位 → 重新飞向新栖位 ${fmt(rig.perchPointM())}")
+        }
+        return true
+    }
+
+    /**
+     * 花落位：先吸附到低于眼睛的水平面，再按吸附结果记一行读数。
+     *
+     * 需求第 8 条："放置时自动将底部吸附到水平 mesh 上"。
+     * 吸附失败（玩家把花停在半空 / 桌面之外）**不拒绝放置**：花留在玩家放下的位置，
+     * 记 `放平=否` 供取证。**它不再是采食门控**（2026-12-11 14:0x 需求修正：
+     * 取消「花姿态不对就吃不到」，鸟总是可以来吸花蜜）。
+     *
+     * 姿态：本方法只调 [StarNectarRig.moveTo]（只写位置），花的朝向永远保持平放。
+     *
+     * @param baseM 玩家放下的花盆底面中心（内容空间米）
+     * @return `true` = 花真的挪了位置
+     */
+    fun placeNectar(baseM: Vec3): Boolean {
+        val rig = nectar ?: return false
+        val surfaces = placeableSurfaces()
+        val snapped =
+            CompanionRoam.snapBelowEye(baseM, eyeM, surfaces, CompanionSpec.FLOWER_EDGE_MARGIN_M)
+        val landing = snapped ?: baseM
+        rig.moveTo(landing)
+        val flat = CompanionRoam.isFlatOnSurface(rig.baseM, surfaces)
+        Log.i(
+            TAG_BIRD,
+            "BIRD: 花落位 ${fmt(landing)} 吸附=${if (snapped != null) "是" else "否"} 放平=$flat" +
+                "（姿态恒平放；放平与否不影响采食）",
+        )
+        // 鸟正在飞过去 / 正在吃这朵花：花被搬走，这一段就没有意义了，退回眼前悬停
+        if (task == Task.EAT_FLY || task == Task.EATING) {
+            cancelTask()
+            pilot.request(CompanionMode.HOVER)
+            speak(CompanionUtterance.FLOWER_MOVED)
+            Log.i(TAG_BIRD, "BIRD: 采蜜途中花被挪位，退回悬停")
+        }
+        return true
+    }
+
+    /**
+     * 两件道具的抓握端口（栖杆 / 花），由组合根登记进 `CabinFurnitureGrab`。
+     *
+     * 为什么由本类提供而不是组合根自己 new：端口要读的全部状态（位姿、吸附面、眼位、
+     * 鸟的任务）都是本类的私有字段，暴露成接口比在本类里返回端口更贵
+     * （`modular-decoupling.mdc`：组合根最多只加一次调用）。
+     *
+     * @return 端口表（顺序 = `GrabCatalog` 的登记序；**不是**选中优先级 ——
+     *   同一帧多件重叠时由 `GrabPartPriority` 决定，即时部位优先）
+     */
+    fun propGrabPorts(): List<FurnitureGrabPort> =
+        propPorts ?: listOf(PerchGrabPort(this), NectarGrabPort(this)).also { propPorts = it }
+
+    /**
+     * 玩家说了一句话（STT 最终文本 / 调试文本注入）。
+     *
+     * @param text 原文（可带「啾啾，过来」这类前缀与标点）
+     * @return 一行读数（调试回执；**不是**气泡内容 —— 气泡只说鸟自己的话，见 `CompanionUtterance`）
+     */
+    fun say(text: String): String {
+        val parsed = CompanionCommand.parse(text) ?: return "bird：这句话不是对我的（未解析）"
+        // 任何有效命令都打断静音（需求：直到被新命令打断）
+        quietSeconds = 0f
+        when (parsed.intent) {
+            CompanionCommand.Intent.COME -> {
+                if (bird == null) return "bird：还没召唤"
+                cancelTask()
+                pilot.clearDestination()
+                pilot.request(CompanionMode.HOVER)
+                // 需求：飞到眼前悬停后等玩家做手势（落手 / 绕指），20 s 没有就自己去巡视
+                handWaitSeconds = CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS
+                handLostSeconds = 0f
+                speak(CompanionUtterance.COME)
+                Log.i(TAG_BIRD, "BIRD: 指令=过来")
+                return "bird：过来（飞到眼前悬停，等手势 ${CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS.toInt()} s）"
+            }
+            CompanionCommand.Intent.GO_THERE -> {
+                if (bird == null) return "bird：还没召唤"
+                val surfaces = placeableSurfaces()
+                val target =
+                    CompanionRoam.gazeOnSurface(
+                        eyeM = eyeM,
+                        forward = forward,
+                        surfaces = surfaces,
+                        marginM = 0.2f,
+                    )
+                        ?: run {
+                            speak(CompanionUtterance.NO_LANDING)
+                            return "bird：视线上没有可落的水平面（平视 / 抬头时没有落点）"
+                        }
+                cancelTask()
+                task = Task.GO_THERE
+                taskSeconds = 0f
+                pilot.flyTo(target, landing = true, lookAtM = eyeM)
+                speak(CompanionUtterance.GO_THERE)
+                Log.i(TAG_BIRD, "BIRD: 指令=去那边 → (${fmt(target)})")
+                return "bird：去那边 → (${fmt(target)})"
+            }
+            CompanionCommand.Intent.EAT -> return startEating(manual = true)
+            CompanionCommand.Intent.QUIET -> {
+                // 先说完这一句（含那一声叫），再进静音期 —— 反过来的话 `speak` 会拦掉它，
+                // 玩家点「安静」就什么反馈都没有了。
+                speak(CompanionUtterance.QUIET_ACK)
+                quietSeconds = CompanionCommand.QUIET_SECONDS
+                Log.i(TAG_BIRD, "BIRD: 指令=安静（${CompanionCommand.QUIET_SECONDS.toInt()} s）")
+                return "bird：安静 ${(CompanionCommand.QUIET_SECONDS / 60f).toInt()} 分钟"
+            }
+        }
+    }
+
+    /**
+     * 调试指令（`bird <动作>`）的唯一执行体。
+     *
+     * 动作：`summon` / `off` / `status` / `say <文本>` / `flower` / `flower off` /
+     * `perch` / `hunger <值>` / `snd <键>` / `bloom [on|off]`。
+     *
+     * @param argument 动作与参数（小写空格分隔）
+     * @return 一行读数
+     */
+    fun debug(argument: String): String {
+        val parts = argument.trim().split(Regex("\\s+"), limit = 2)
+        val action = parts.getOrNull(0)?.lowercase(Locale.US).orEmpty()
+        val rest = parts.getOrNull(1)?.trim().orEmpty()
+        return when (action) {
+            "", "status" -> statusLine()
+            "summon" -> summon().line
+            "off" -> dismiss().line
+            "say" -> if (rest.isEmpty()) "bird：say 后面要跟一句话" else say(rest)
+            "flower" ->
+                if (rest == "off") {
+                    clearFlower()
+                } else {
+                    useFlower().line
+                }
+            "perch" -> perch?.let { "bird：栖位 (${fmt(it.perchPointM())})" } ?: "bird：还没有栖杆"
+            "bloom" -> {
+                // 调试后门：只为截图 A/B（花瓣 / 花蕊是否真的不画了）。**不动花蜜量**，
+                // 所以"抽干"仍由 `finishEating` 决定，这里只能改外观。
+                // `on` 只恢复组件读数：模拟器上平台不重绘（见 `StarNectarRig.setBlooming`）。
+                val rig = nectar ?: return "bird：场景里没有天星花蜜"
+                when (rest) {
+                    "" -> "bird：花的状态=${bloomText(rig)}"
+                    "on", "off" -> {
+                        rig.setBlooming(rest == "on")
+                        "bird：花的状态=${bloomText(rig)}（调试后门：不改花蜜量；on 只恢复读数）"
+                    }
+                    else -> "bird：bloom 只接受 on / off（裸发读状态）"
+                }
+            }
+            "snd" -> {
+                // 调试：直接放一条声音，用来验"素材能载入 / 音源能起播"（模拟器听不见也能看日志）
+                val cue = CompanionSound.byKey(rest)
+                if (cue == null) {
+                    "bird：snd 需要声音键（${CompanionSound.entries.joinToString("/") { it.key }}）"
+                } else if (cue.loop) {
+                    val on = voice.setWingHum(true)
+                    "bird：振翅声=${if (on) "已起播" else "起播失败（看日志）"}"
+                } else {
+                    val on = voice.playChirp(cue)
+                    "bird：${cue.key}=${if (on) "已起播" else "起播失败（看日志）"}"
+                }
+            }
+            "hunger" -> {
+                val value = rest.toFloatOrNull()
+                if (value == null) {
+                    "bird：hunger 需要 0–100 的数值"
+                } else {
+                    hungerState = CompanionHunger(value)
+                    "bird：饥饿值已设为 ${hungerState.readout()}"
+                }
+            }
+            else -> "bird：不认识的动作为「$action」（可用 summon/off/status/say/flower/perch/hunger/snd）"
+        }
+    }
+
+    /**
+     * 推进一帧。
+     *
+     * @param dtSeconds 帧间隔（秒）；≤ 0 时只刷新缓存不推进（暂停帧）
+     * @param eyeM 玩家眼睛（米，内容空间）
+     * @param forward 视线前向（内容空间，不必归一）
+     * @param hands 本帧手部采样（**内容空间**，右优先、左退回）；空 = 这一帧没有手。
+     *   手势语义（落手 / 绕指）由本类自己判：手指阈值只有分类器一处口径，
+     *   组合根不必再认识 `CompanionHandTarget`（`HostBudgetTest` 的 import 预算）。
+     */
+    fun advance(
+        dtSeconds: Float,
+        eyeM: Vec3,
+        forward: Vec3,
+        hands: List<HandFrame> = emptyList(),
+    ) {
+        this.eyeM = eyeM
+        this.forward = if (forward.lengthSquared() < 1e-6f) Vec3.FORWARD else forward.normalized()
+        // 右优先、左退回：与舱内其它抓握同一条"主手"口径（`CabinFistKeys.grabHand`）
+        handTarget =
+            CompanionHandGesture.classify(hands.firstOrNull { it.side == HandSide.RIGHT })
+                ?: CompanionHandGesture.classify(hands.firstOrNull { it.side == HandSide.LEFT })
+        if (dtSeconds <= 0f) return
+        hungerState = hungerState.decay(dtSeconds)
+        if (quietSeconds > 0f) quietSeconds = (quietSeconds - dtSeconds).coerceAtLeast(0f)
+        if (messageSeconds > 0f) {
+            messageSeconds = (messageSeconds - dtSeconds).coerceAtLeast(0f)
+            if (messageSeconds <= 0f) message = null
+        }
+        if (eatCooldown > 0f) eatCooldown = (eatCooldown - dtSeconds).coerceAtLeast(0f)
+
+        val rig = bird ?: run {
+            bubble?.hide()
+            return
+        }
+        if (!birdRequested) {
+            rig.setVisible(false)
+            bubble?.hide()
+            return
+        }
+        val frame = pilot.advance(dtSeconds, this.eyeM, this.forward)
+        birdPosition = frame.positionM
+        rig.place(frame.positionM, frame.yawRadians)
+        rig.setVisible(frame.visible)
+        // 气泡跟着鸟头走：鸟不在（收起 / 掉出视野）就不画
+        val headM = rig.headM()
+        bubble?.advance(
+            headM = headM,
+            eyeM = this.eyeM,
+            visible = frame.visible && message != null,
+        )
+        taskSeconds += dtSeconds
+        advanceTask(frame, dtSeconds)
+        // 采蜜动画必须盖住片段选择：位姿仍在推进，但姿态是"吸食"
+        val clip = if (task == Task.EATING) CompanionClip.FEEDING else frame.clip
+        val rate = if (task == Task.EATING) 1f else frame.clipRate
+        rig.play(clip, rate)
+        advanceVoice(dtSeconds, frame, clip, rig)
+    }
+
+    /**
+     * 每帧的声音：两个音源摆位 + 振翅声开关 + 定时鸟鸣。
+     *
+     * 三条口径（依据见 `companion/CompanionVoice.kt` 的类注释）：
+     * 1. **振翅声**只在扇翅膀时响（收翅待机 / 收起 / 掉出视野时停），「安静」不影响它；
+     *    音量按**耳到鸟背的距离**给：1 m 外为 0（`CompanionVoice.wingHumVolume`）；
+     * 2. **定时鸟鸣**只在"闲着"的时候发（空闲 / 栖杆休息 / 巡视停留），飞向目标途中不叫 ——
+     *    否则"去那边"的半路上一直在啾，听着像没听懂指令；
+     * 3. 鸟不可见时一律不叫（收起 / 淡出中）。
+     *
+     * 注意：**没召唤蜂鸟时这里不碰振翅声**。产品路径不会在没召唤时起播它，
+     * 而调试通道 `bird snd birdWingHum` 需要它留在响的状态才验得了（否则下一帧就被关掉）。
+     *
+     * @param dtSeconds 帧间隔（秒）
+     * @param frame 本帧位姿（判"可见"用）
+     * @param clip 本帧实际播的片段（收翅待机 ⇒ 停振翅声）
+     * @param rig 鸟实体（取头部 / 背部挂点）
+     */
+    private fun advanceVoice(
+        dtSeconds: Float,
+        frame: CompanionFrame,
+        clip: CompanionClip,
+        rig: HummingbirdRig,
+    ) {
+        val backM = rig.backM()
+        voice.advance(
+            headM = rig.headM(),
+            backM = backM,
+            // 距离门控：耳到鸟背。1 m 外 `wingHumVolume` 返回 0（需求 2026-12-11 第 3 条）
+            humVolume = CompanionVoice.wingHumVolume((backM - this.eyeM).length()),
+        )
+        voice.setWingHum(CompanionVoice.wingHumAudible(frame.visible && clip != CompanionClip.PERCHED))
+        chirpClock += dtSeconds
+        if (!frame.visible) return
+        val calm = task == Task.IDLE || task == Task.PERCH_REST || task == Task.ROAM_HOLD
+        if (!calm) return
+        CompanionVoice.ambientChirp(
+            tier = hungerState.tier,
+            secondsSinceLastChirp = chirpClock,
+            quiet = quietSeconds > 0f,
+        )?.let { chirp(it) }
+    }
+
+    /** 一行状态（`bird status` / 日志用）。 */
+    fun statusLine(): String {
+        val flower =
+            nectar?.let { rig ->
+                val flat = CompanionRoam.isFlatOnSurface(rig.baseM, placeableSurfaces())
+                "花@(${fmt(rig.baseM)} 平放=${if (flat) "是" else "否"} 状态=${bloomText(rig)}) " +
+                    "花蜜=${nectarState.readout()}"
+            } ?: "无花"
+        return "bird：在场=${visible} 位置=(${fmt(birdPosition)}) 任务=${task.designName} " +
+            "饥饿=${hungerState.readout()} 静音剩=${quietSeconds.toInt()}s $flower 栖杆=${perch != null} " +
+            "手势=${handTarget?.kind?.name ?: "无"}" +
+            (if (handWaitSeconds > 0f) "（等手势剩 ${handWaitSeconds.toInt()}s）" else "") +
+            " ${voice.statusLine()}"
+    }
+
+    /** 花的外观状态（`bird status` 与调试回执用）。 */
+    private fun bloomText(rig: StarNectarRig): String =
+        if (rig.blooming) "盛开" else "凋谢（只剩茎与花托）"
+
+    /** 释放全部实体与协程（宿主关闭时调；幂等）。 */
+    fun dispose() {
+        voice.close()
+        bubble?.close()
+        bubble = null
+        bird?.dispose()
+        bird = null
+        nectar?.dispose()
+        nectar = null
+        perch?.dispose()
+        perch = null
+        scope.cancel()
+    }
+
+    // ---- 时间线 -------------------------------------------------------------
+
+    /**
+     * 任务推进：到位切下一段、采蜜到点结算、自发巡视。
+     *
+     * 所有"下一段"都在这里决定，别处不许改 [task]（单一写者）。
+     */
+    private fun advanceTask(frame: CompanionFrame, dtSeconds: Float) {
+        when (task) {
+            Task.GO_THERE -> if (frame.settled) beginHold(3f)
+            Task.EAT_FLY -> when {
+                frame.settled -> {
+                    task = Task.EATING
+                    taskSeconds = 0f
+                    Log.i(TAG_BIRD, "BIRD: 已落到花上，开始采蜜")
+                }
+                taskSeconds > CompanionSpec.EAT_TIMEOUT_SECONDS -> {
+                    speak(CompanionUtterance.EAT_UNREACHABLE)
+                    eatCooldown = CompanionSpec.EAT_RETRY_COOLDOWN_SECONDS
+                    cancelTask()
+                    pilot.request(CompanionMode.HOVER)
+                    Log.w(TAG_BIRD, "BIRD: 去花超时（${CompanionSpec.EAT_TIMEOUT_SECONDS}s），回眼前悬停")
+                }
+            }
+            Task.EATING -> if (taskSeconds >= CompanionSpec.FEED_SECONDS) finishEating()
+            Task.HAND_PERCH -> advanceHandPerch(frame, dtSeconds)
+            Task.FINGER_ORBIT -> advanceFingerOrbit(dtSeconds)
+            Task.ROAM_FLY -> if (frame.settled) beginHold(holdSecondsFor(roamIndex))
+            Task.ROAM_HOLD -> if (taskSeconds >= currentHoldSeconds) {
+                roamCountdown = CompanionSpec.ROAM_INTERVAL_MIN_SECONDS
+                if (perch != null) startPerchFlight() else cancelTask()
+            }
+            Task.PERCH_FLY -> if (frame.settled) {
+                task = Task.PERCH_REST
+                taskSeconds = 0f
+                clearMessage()
+            }
+            Task.PERCH_REST -> if (taskSeconds >= CompanionSpec.PERCH_REST_SECONDS) {
+                roamIndex += 1
+                roamCountdown = CompanionSpec.ROAM_INTERVAL_MIN_SECONDS +
+                    (holdSecondsFor(roamIndex) * 3f)
+                task = Task.IDLE
+                taskSeconds = 0f
+            }
+            Task.IDLE -> advanceIdle(dtSeconds)
+        }
+    }
+
+    /** 空闲时的决策：先找吃的，再巡视；栖杆休息由"巡视 / 吃完"收尾触发。 */
+    private fun advanceIdle(dtSeconds: Float) {
+        if (bird == null || !birdRequested) return
+        // 召唤后的第一件事：落到横杆上（默认休息位）。栖杆是异步加载的，所以每帧试。
+        if (!perchedSinceSummon && perch != null) {
+            perchedSinceSummon = true
+            handWaitSeconds = 0f
+            startPerchFlight()
+            return
+        }
+        // 「过来」之后的手势窗口：先看手势（玩家一伸手就落下去），窗口到点还没手势就去巡视
+        if (handWaitSeconds > 0f) {
+            if (startHandTask()) return
+            handWaitSeconds = (handWaitSeconds - dtSeconds).coerceAtLeast(0f)
+            if (handWaitSeconds <= 0f) {
+                Log.i(TAG_BIRD, "BIRD: 等手势超时（${CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS.toInt()} s），去巡视")
+                startRoam()
+                return
+            }
+        }
+        if (roamCountdown > 0f) roamCountdown -= dtSeconds
+        if (hungerState.seeksFood && eatCooldown <= 0f && nectarState.feedable && nectar != null) {
+            startEating(manual = false)
+            return
+        }
+        if (roamCountdown <= 0f) startRoam()
+    }
+
+    // ---- 玩家手势段 ---------------------------------------------------------
+
+    /**
+     * 按本帧手势起一段「落手 / 绕指」。
+     *
+     * @return 是否已经切进手势段（`false` = 这一帧没有手势，调用方继续原来的空闲逻辑）
+     */
+    private fun startHandTask(): Boolean {
+        val target = handTarget ?: return false
+        if (bird == null) return false
+        val next =
+            when (target.kind) {
+                CompanionHandKind.PALM_UP -> Task.HAND_PERCH
+                CompanionHandKind.INDEX_POINT -> Task.FINGER_ORBIT
+            }
+        cancelTask()
+        task = next
+        taskSeconds = 0f
+        handLostSeconds = 0f
+        // 手势窗口用完就清掉：不进手势段时它是"还在等"，进来之后它就是过期读数
+        handWaitSeconds = 0f
+        orbitRadians = 0f
+        pilot.clearDestination()
+        Log.i(
+            TAG_BIRD,
+            "BIRD: 手势=${target.kind.name} 起段 点=(${fmt(target.pointM)})",
+        )
+        return true
+    }
+
+    /**
+     * 停在手掌上：每帧把手的新位置当成目标点（手移动它就跟着移动）。
+     *
+     * @param frame 本帧位姿（判到位用）
+     * @param dtSeconds 帧间隔（秒）
+     */
+    private fun advanceHandPerch(frame: CompanionFrame, dtSeconds: Float) {
+        val target = handTarget
+        if (target == null || target.kind != CompanionHandKind.PALM_UP) {
+            handLostSeconds += dtSeconds
+            if (handLostSeconds >= CompanionSpec.HAND_RELEASE_SECONDS) {
+                endHandTask("手掌收了")
+            }
+            return
+        }
+        handLostSeconds = 0f
+        if (taskSeconds >= CompanionSpec.HAND_HOLD_SECONDS) {
+            endHandTask("在手上停满 ${CompanionSpec.HAND_HOLD_SECONDS.toInt()} s")
+            return
+        }
+        // 每帧重下目标：落点跟手走，位移仍由飞行运动学积分（没有任何一处写坐标）
+        pilot.flyTo(
+            CompanionHandGesture.landPointM(target.pointM),
+            landing = true,
+            lookAtM = eyeM,
+        )
+    }
+
+    /**
+     * 绕着食指尖飞：相位每帧推进，目标点沿水平圆走，朝向盯住指尖。
+     *
+     * @param dtSeconds 帧间隔（秒）
+     */
+    private fun advanceFingerOrbit(dtSeconds: Float) {
+        val target = handTarget
+        if (target == null || target.kind != CompanionHandKind.INDEX_POINT) {
+            handLostSeconds += dtSeconds
+            if (handLostSeconds >= CompanionSpec.HAND_RELEASE_SECONDS) {
+                endHandTask("食指收了")
+            }
+            return
+        }
+        handLostSeconds = 0f
+        if (taskSeconds >= CompanionSpec.HAND_HOLD_SECONDS) {
+            endHandTask("绕指满 ${CompanionSpec.HAND_HOLD_SECONDS.toInt()} s")
+            return
+        }
+        orbitRadians += CompanionHandGesture.FINGER_ORBIT_RATE_RAD_PER_S * dtSeconds
+        pilot.flyTo(
+            CompanionHandGesture.orbitPointM(target.pointM, orbitRadians),
+            landing = false,
+            lookAtM = target.pointM,
+        )
+    }
+
+    /**
+     * 结束手势段：去房间巡视一圈，巡视停留结束后由 `ROAM_HOLD` 送回栖杆
+     * （需求："飞轮蜂鸟起飞，在房间内四处飞一飞，最后回到休息处"）。
+     *
+     * @param reason 日志原因（人读，用于区分"手势收了"与"停满了"）
+     */
+    private fun endHandTask(reason: String) {
+        Log.i(TAG_BIRD, "BIRD: 结束手势段（$reason）")
+        cancelTask()
+        handWaitSeconds = 0f
+        handLostSeconds = 0f
+        orbitRadians = 0f
+        startRoam()
+    }
+
+    /** 飞向花心并开始采蜜。 */
+    private fun startEating(manual: Boolean): String {
+        val rig = nectar ?: run {
+            speak(CompanionUtterance.NO_FLOWER)
+            return "bird：场景里没有天星花蜜"
+        }
+        if (nectarState.depleted) {
+            speak(CompanionUtterance.FLOWER_EMPTY)
+            return "bird：这朵花的花蜜已经抽干"
+        }
+        // 2026-12-11 14:0x 需求修正：**取消**「花没放平就吃不到」这条门控。
+        // 花的姿态由抓放规则保证（只改位置、恒平放，见 `FurnitureGrabPort.acceptsYaw`），
+        // 采食点又是"花头上方"（跟着花走），所以只要花存在、还有蜜，鸟就应该能吃。
+        if (bird == null) return "bird：还没召唤"
+        cancelTask()
+        task = Task.EAT_FLY
+        taskSeconds = 0f
+        val head = rig.headM()
+        pilot.flyTo(
+            head + Vec3.UP * CompanionSpec.FLOWER_FEED_HOVER_UP_M,
+            landing = true,
+            lookAtM = head,
+        )
+        // 看见花蜜（玩家喊的 / 饿了自己找的同一句）：鸟自己的话 + 一声"馋"的叫。
+        // 旧实现在玩家路径上回显指令原文「来吃饭」，负责人 2026-12-11 指出那是错位的。
+        speak(CompanionUtterance.EAT_FOUND)
+        Log.i(TAG_BIRD, "BIRD: 去花 (${fmt(head)}) 触发=${if (manual) "玩家" else "饥饿"}")
+        return "bird：去花上采蜜"
+    }
+
+    /** 采蜜结算：补饥饿、扣花蜜、抽干则凋谢。 */
+    private fun finishEating() {
+        val rig = nectar
+        val needed = CompanionHunger.MAX - hungerState.value
+        val taken = nectarState.take(needed)
+        hungerState = hungerState.feed(taken.given).hunger
+        nectarState = taken.nectar
+        if (nectarState.depleted) {
+            // 抽干：只剩茎与花托（花瓣 / 花蕊两个节点关掉可见性，见 `StarNectarRig.setBlooming`）
+            rig?.setBlooming(false)
+        }
+        // 吃完说一句 + 叫一声轻快的（需求 §e 里最自然的一个事件）
+        speak(CompanionUtterance.EAT_DONE)
+        eatCooldown = CompanionSpec.EAT_RETRY_COOLDOWN_SECONDS
+        Log.i(
+            TAG_BIRD,
+            "BIRD: 采蜜完成 吃掉=${taken.given.round1()} 饥饿=${hungerState.readout()} " +
+                "花蜜剩=${nectarState.readout()}",
+        )
+        task = Task.IDLE
+        taskSeconds = 0f
+        pilot.clearDestination()
+        if (perch != null) startPerchFlight() else pilot.request(CompanionMode.HOVER)
+    }
+
+    /** 起一段自发巡视：飞向地面上的一个确定性航点。 */
+    private fun startRoam() {
+        val surfaces = surfacesProvider()
+        val floor = surfaces.filter { it.kind == HorizontalKind.FLOOR }.maxByOrNull { it.halfWidth * it.halfHeight }
+        val point =
+            CompanionRoam.waypoint(
+                seed = roamSeed,
+                index = roamIndex,
+                surface = floor,
+                eyeM = eyeM,
+                marginM = CompanionSpec.ROAM_EDGE_MARGIN_M,
+            )
+        if (point == null) {
+            roamCountdown = CompanionSpec.ROAM_INTERVAL_MAX_SECONDS
+            if (perch != null) startPerchFlight()
+            return
+        }
+        cancelTask()
+        task = Task.ROAM_FLY
+        taskSeconds = 0f
+        // 巡视不落地：悬停在航点上方（需求写的是"悬停 / 降落等待 / 直接离开"三选一，
+        // 本轮统一取悬停 —— 落桌面需要逐面判断可栖性，留给下一阶段）
+        pilot.flyTo(point + Vec3.UP * CompanionSpec.WAYPOINT_HOVER_UP_M, landing = false, lookAtM = eyeM)
+        Log.i(TAG_BIRD, "BIRD: 巡视航点 #$roamIndex (${fmt(point)})")
+    }
+
+    /** 飞回横杆并收翅。 */
+    private fun startPerchFlight() {
+        val rig = perch ?: return
+        cancelTask()
+        task = Task.PERCH_FLY
+        taskSeconds = 0f
+        pilot.flyTo(rig.perchPointM(), landing = true, lookAtM = eyeM)
+    }
+
+    /** 到一个临时航点后的停留段。 */
+    private fun beginHold(seconds: Float) {
+        task = Task.ROAM_HOLD
+        taskSeconds = 0f
+        currentHoldSeconds = seconds
+    }
+
+    /** 第 [index] 个航点停留多久（种子确定，1–5 s）。 */
+    private fun holdSecondsFor(index: Int): Float {
+        val span = CompanionSpec.WAYPOINT_HOLD_MAX_SECONDS - CompanionSpec.WAYPOINT_HOLD_MIN_SECONDS
+        val unit = abs(index * 2654435761L % 1000L) / 1000f
+        return CompanionSpec.WAYPOINT_HOLD_MIN_SECONDS + span * unit
+    }
+
+    /** 终止当前任务（不关实体）。 */
+    private fun cancelTask() {
+        task = Task.IDLE
+        taskSeconds = 0f
+    }
+
+    // ---- 实体装配 -----------------------------------------------------------
+
+    /** 首次召唤时加载蜂鸟（失败只降级，不崩）。 */
+    private fun ensureBird() {
+        val container = content ?: return
+        if (bird != null || birdLoading) return
+        birdLoading = true
+        scope.launch {
+            val rig = HummingbirdRig.load(container)
+            birdLoading = false
+            bird = rig
+            if (rig == null) {
+                // 技术故障不是鸟的想法：那时蜂鸟根本不在场，气泡画不出来也不该画
+                Log.w(TAG_BIRD, "BIRD: 蜂鸟加载失败（本场景不召唤）")
+            } else {
+                Log.i(TAG_BIRD, "BIRD: 蜂鸟已加载（片段=${rig.clipNames}，缺=${rig.missingClips}）")
+            }
+        }
+    }
+
+    /** 在指定吸附点重建花实体。 */
+    private fun rebuildFlower(baseM: Vec3, container: SpatialViewContent? = content) {
+        val scene = container ?: return
+        scope.launch {
+            nectar?.dispose()
+            nectar = StarNectarRig.load(scene, baseM)
+            if (nectar == null) Log.w(TAG_BIRD, "BIRD: 花实体加载失败")
+        }
+    }
+
+    /** 重建栖杆实体。 */
+    private fun rebuildPerch(baseM: Vec3, container: SpatialViewContent? = content) {
+        val scene = container ?: return
+        scope.launch {
+            perch?.dispose()
+            perch = PerchRig.load(scene, baseM)
+            if (perch == null) Log.w(TAG_BIRD, "BIRD: 栖杆实体加载失败")
+        }
+    }
+
+    /**
+     * 把栖杆摆到**平板旁边**（浮空，底面水平，不吸附房间平面）。
+     *
+     * 需求 2026-12-11：鸟（含休息支架）出现在平板附近、与平板保持相同高度。
+     * 杆脚不落到桌面上是刻意的：平板本身悬空在眼前一臂远，杆贴面反而会跑到画面外。
+     *
+     * @param baseM 杆底座中心（米，内容空间）
+     */
+    private fun placePerchAt(baseM: Vec3) {
+        rebuildPerch(baseM)
+        Log.i(TAG_BIRD, "BIRD: 栖杆跟随平板 @ (${fmt(baseM)}) 浮空=是")
+    }
+
+    /**
+     * 默认栖杆（**没有平板帧时的兜底**）：眼前偏左的地面上。
+     *
+     * 只是**初始摆位**：杆是可抓放件（需求 2026-12-11 第 5 条），玩家抓起来放到桌上 /
+     * 别处后，[placePerch] 会用新底座重算 [PerchRig.perchPointM]，鸟跟着落到新杆上。
+     */
+    private fun placeDefaultPerch() {
+        val surfaces = placeableSurfaces()
+        val horizontal = Vec3(forward.x, 0f, forward.z)
+        val direction = if (horizontal.lengthSquared() < 1e-6f) Vec3.FORWARD else horizontal.normalized()
+        val right = Vec3.cross(direction, Vec3.UP).normalized()
+        val wanted = eyeM + direction * 0.7f - right * 0.55f
+        // 先按留白吸附；地板不大时留白会让整块面"放不下"，退一步不留白再试一次
+        val base =
+            CompanionRoam.snapBelowEye(wanted, eyeM, surfaces, marginM = 0.2f)
+                ?: CompanionRoam.snapBelowEye(wanted, eyeM, surfaces, marginM = 0f)
+                ?: return
+        rebuildPerch(base)
+        Log.i(TAG_BIRD, "BIRD: 默认栖杆 @ (${fmt(base)})")
+    }
+
+    /**
+     * 可以放东西的水平面：**天花板不算**。
+     *
+     * 房间扫描只给 FLOOR / CEILING 两种（`HorizontalKind`），而"把花放天花板上"
+     * 在 2026-12-11 模拟器实测里真的发生过：眼位 + 1 m 的点离天花板更近，
+     * `snapToNearestSurface` 就把它吸到了 3.69 m 高的天花板上。
+     */
+    private fun placeableSurfaces(): List<HorizontalSurface> =
+        surfacesProvider().filter { it.kind != HorizontalKind.CEILING }
+
+    /** 任务名（日志 / 状态行口径）。 */
+    private enum class Task(val designName: String) {
+        /** 空闲：等指令 / 等巡视计时。 */
+        IDLE("空闲"),
+
+        /** 「去那边」：飞向注视落点。 */
+        GO_THERE("去那边"),
+
+        /** 飞向花。 */
+        EAT_FLY("去花"),
+
+        /** 采蜜动画中。 */
+        EATING("采蜜"),
+
+        /** 自发巡视：飞向航点。 */
+        ROAM_FLY("巡视飞行"),
+
+        /** 到航点后停留。 */
+        ROAM_HOLD("巡视停留"),
+
+        /** 飞回栖杆。 */
+        PERCH_FLY("回杆"),
+
+        /** 停在杆上。 */
+        PERCH_REST("栖杆休息"),
+
+        /** 落在玩家摊开的手掌上（跟随手移动）。 */
+        HAND_PERCH("落在手上"),
+
+        /** 绕着食指尖飞。 */
+        FINGER_ORBIT("绕指飞行"),
+    }
+
+    /** [beginHold] 决定的停留时长（秒）：ROAM_HOLD 段按它判定结束。 */
+    private var currentHoldSeconds: Float = 3f
+
+    companion object {
+
+        /**
+         * 建一个宠物系统（不加载任何实体、不读任何音频素材；等 [bindContent] + [summon]）。
+         *
+         * @param context 应用上下文（声音通道读 `res/raw` 用；不持有 Activity）
+         * @param surfacesProvider 房间水平面（内容空间）
+         */
+        fun create(
+            context: Context,
+            surfacesProvider: () -> List<HorizontalSurface>,
+        ): CompanionSystem = CompanionSystem(context, surfacesProvider)
+    }
+}
+
+/** 坐标读数（日志用）。 */
+private fun fmt(point: Vec3): String =
+    String.format(Locale.US, "%.2f, %.2f, %.2f", point.x, point.y, point.z)
+
+/** 一位小数（采蜜量读数）。 */
+private fun Float.round1(): String = String.format(Locale.US, "%.1f", this)

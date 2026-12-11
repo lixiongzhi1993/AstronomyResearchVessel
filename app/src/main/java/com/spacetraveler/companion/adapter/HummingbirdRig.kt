@@ -73,6 +73,38 @@ class HummingbirdRig private constructor(
     val missingClips: List<String> =
         CompanionClip.entries.map { it.clipName }.filterNot { it in clips }
 
+    /** 上一次摆位的鸟身中心（米，内容空间）；气泡挂点要用。 */
+    private var lastPositionM: Vec3 = Vec3.ZERO
+
+    /** 上一次摆位的偏航（弧度，**不含**资产朝向补偿）。 */
+    private var lastYawRadians: Float = 0f
+
+    /**
+     * 鸟头位置（米，内容空间）：气泡尖角钉在这里。
+     *
+     * 鸟根节点在**脚底**（资产底面 `y = 0`），所以头部 = 根 + 向上 [CompanionSpec.HEAD_UP_M]
+     * + 沿朝向 [CompanionSpec.HEAD_FORWARD_M]。朝向按"资产喙朝 +Z、再补 180°"同一口径换算，
+     * 与 [place] 写进四元数的那条路径一致（否则气泡会挂在鸟尾上）。
+     */
+    fun headM(): Vec3 {
+        val yaw = lastYawRadians + CompanionSpec.MODEL_YAW_OFFSET_RADIANS
+        // 绕 +Y 旋转：局部 +Z（喙）→ 世界 (sin yaw, 0, cos yaw)
+        val forward = Vec3(sin(yaw), 0f, cos(yaw))
+        return lastPositionM + Vec3.UP * CompanionSpec.HEAD_UP_M + forward * CompanionSpec.HEAD_FORWARD_M
+    }
+
+    /**
+     * 鸟背位置（米，内容空间）：振翅嗡嗡声的音源挂点。
+     *
+     * 与 [headM] 同一套换算（同一偏航 + 同一资产朝向补偿），只是高度取 [CompanionSpec.BACK_UP_M]、
+     * 沿前向取负值（[CompanionSpec.BACK_FORWARD_M] = -0.02 m，落在肩胛而非喙尖）。
+     */
+    fun backM(): Vec3 {
+        val yaw = lastYawRadians + CompanionSpec.MODEL_YAW_OFFSET_RADIANS
+        val forward = Vec3(sin(yaw), 0f, cos(yaw))
+        return lastPositionM + Vec3.UP * CompanionSpec.BACK_UP_M + forward * CompanionSpec.BACK_FORWARD_M
+    }
+
     /**
      * 摆到某一处。
      *
@@ -80,6 +112,8 @@ class HummingbirdRig private constructor(
      * @param yawRadians 面向（弧度，**不含**资产朝向补偿；本方法内部补 180°）
      */
     fun place(positionM: Vec3, yawRadians: Float) {
+        lastPositionM = positionM
+        lastYawRadians = yawRadians
         val quaternion = yawQuaternion(yawRadians + CompanionSpec.MODEL_YAW_OFFSET_RADIANS)
         runCatching {
             transformOf(root)?.apply {

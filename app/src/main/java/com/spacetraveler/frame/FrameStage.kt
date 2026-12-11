@@ -95,6 +95,13 @@ enum class FrameStage(
             "晚一帧就会用上一帧的平板位姿；排在 skyBackdrop / 飞行推进之前，" +
             "让唱片机子树在本帧其它 ECS 写入之前落定",
     ),
+    COMPANION(
+        tracingId = "companion",
+        titleZh = "宠物蜂鸟每帧推进",
+        why = "紧跟 musicBox：两者都是「舱内常驻物件」的逐帧推进，都必须排在飞行会话之前" +
+            "（停在舱里没进飞行时蜂鸟也要吃饭 / 巡视才能被看见）；彼此不共用实体，" +
+            "放在唱片机之后只是保持「先平板 → 再舱内生物」的阅读顺序",
+    ),
     SKY_BACKDROP(
         tracingId = "skyBackdrop",
         titleZh = "背景切换闪光壳",

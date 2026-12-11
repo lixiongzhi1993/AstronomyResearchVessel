@@ -42,6 +42,9 @@ class CabinHandProbe {
      * @param rollDegrees 腕部滚转（度，绕手部局部 −Z 前向轴）
      * @param fist `true` = 合成握拳（抓握键），`false` = 张开手
      * @param pinch `true` = 合成**捏合**（拇指 + 食指对捏）；与 [fist] 互斥，优先取它
+     * @param point `true` = 合成**握拳伸出食指**（手枪指向）；蜂鸟"绕食指飞"认这个手形
+     * @param palmUp `true` = 把几何沿 X 镜像，使这只手读起来是**掌心朝上**
+     *   （拇指侧决定掌心的哪一面朝外，见 `companion/CompanionHand.kt`）
      */
     data class Pose(
         val palmM: Vec3,
@@ -50,11 +53,14 @@ class CabinHandProbe {
         val rollDegrees: Float = 0f,
         val fist: Boolean = true,
         val pinch: Boolean = false,
+        val point: Boolean = false,
+        val palmUp: Boolean = false,
     ) {
-        /** 这一帧要合成的手势：捏合 > 握拳 > 张开。 */
+        /** 这一帧要合成的手势：捏合 > 指向 > 握拳 > 张开。 */
         val gesture: HandGesture
             get() = when {
                 pinch -> HandGesture.PINCH
+                point -> HandGesture.GUN_AIM
                 fist -> HandGesture.FIST
                 else -> HandGesture.OPEN_PALM
             }
@@ -82,8 +88,9 @@ class CabinHandProbe {
             pose.rollDegrees,
             when (pose.gesture) {
                 HandGesture.PINCH -> "捏合"
+                HandGesture.GUN_AIM -> "指向（食指）"
                 HandGesture.FIST -> "握拳"
-                else -> "张开"
+                else -> if (pose.palmUp) "张开·掌心向上" else "张开"
             },
         )
     }
@@ -120,6 +127,28 @@ class CabinHandProbe {
             base.joints.mapValues { (kind, joint) ->
                 if (kind == HandJointKind.WRIST) joint.copy(rotation = wristRotation) else joint
             }
-        return listOf(base.copy(joints = joints))
+        // 掌心上 / 下：关节形状本身对"哪一面是掌心"是不敏感的（全落在一个平面里），
+        // 决定权在拇指侧。沿 X 镜像就换掉了拇指侧 —— 这正是 `CompanionHandGesture`
+        // 求法线时用的同一份几何事实（右手掌心朝上 = 拇指在指尖方向的左侧）。
+        val shaped =
+            if (!current.palmUp) {
+                base.copy(joints = joints)
+            } else {
+                base.copy(
+                    joints =
+                        joints.mapValues { (_, joint) ->
+                            // 以掌心所在的竖平面镜像，位置不变；直接 x → −x 会把手挪到房间另一侧
+                            joint.copy(
+                                positionM =
+                                    Vec3(
+                                        2f * current.palmM.x - joint.positionM.x,
+                                        joint.positionM.y,
+                                        joint.positionM.z,
+                                    ),
+                            )
+                        },
+                )
+            }
+        return listOf(shaped)
     }
 }

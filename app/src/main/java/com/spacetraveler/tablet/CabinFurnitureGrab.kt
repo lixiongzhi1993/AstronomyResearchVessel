@@ -4,8 +4,11 @@ import android.util.Log
 import com.spacetraveler.interaction.FurnitureGrabPort
 import com.spacetraveler.interaction.GRAB_HAND_RADIUS_M
 import com.spacetraveler.interaction.GRAB_SHELL_SLACK_M
+import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.interaction.GrabHold
+import com.spacetraveler.interaction.GrabMode
 import com.spacetraveler.interaction.GrabOffer
+import com.spacetraveler.interaction.GrabPartPriority
 import com.spacetraveler.interaction.GrabProbe
 import com.spacetraveler.interaction.GrabShell
 import com.spacetraveler.math.FlightQuat
@@ -16,7 +19,7 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /**
- * **整件搬动的家具**的 3 s 自锁定抓握（用户 2026-12-07 R5.6：星图白桌 / 传送门框）。
+ * **整件搬动的家具**的抓握（用户 2026-12-07 R5.6：星图白桌 / 传送门框）。
  *
  * ## 与望远镜支架、舷窗外框是同一条判据
  *
@@ -25,18 +28,22 @@ import kotlin.math.hypot
  * [com.spacetraveler.interaction.GrabCatalog.SELF_LOCK_SECONDS] 才起搬，松手即落位。
  * 计时与"同一部位才继续"的规则**只有一份**，在 [GrabHold] 里。
  *
+ * **2026-12-11 14:0x 起也有 `INSTANT` 部位**：天星花蜜（`GrabCatalog.nectar`）握拳贴住就搬，
+ * 不等 3 s —— 它是高频摆位的东西。语义差别只在 [GrabHold] 的状态机里，
+ * 本类只是按 `state.mode` 打不同的日志。
+ *
  * ## 为什么按住期间不算"锁定完成"
  *
  * 松手那一帧才 [FurnitureGrabPort.commit]：拖动中的写入全部是预览（只写实体变换）。
  * 这样"搬一半被打断"（切 Stage / 家具被收起）能靠 [cancel] 写回原位，不会留下
  * "半路上的位置"被当成玩家的选择。
  *
- * ## 命中判据：手与家具的球体重叠
+ * ## 命中判据：手与家具的体积重叠
  *
  * 与座舱三件套同一条（`cockpit/GrabAim.handOverlapsGrabVolume`，手球半径 0.055 m）。
  * 只看**手在哪**，不看射线指向哪 —— 伸手抓握必须真的够到。
- * 多个家具同时重叠时取**球心最近**的那个：先按 `GrabCatalog` 的顺序判，再按距离挑，
- * 避免"站在两件家具之间"时按注册顺序随机抓到一件。
+ * 多个家具同时重叠时按 [GrabPartPriority] 选：**即时部位优先**，同语义内按
+ * [GrabCatalog.all] 的登记序（`design/grab-interaction.md` §4.3；"取球心最近"已作废）。
  *
  * ## 偏航
  *
@@ -44,12 +51,15 @@ import kotlin.math.hypot
  * 那一帧不更新偏航（保持上一次的值，不要让 90° 翻转把家具甩一圈）。
  * 星图白桌是圆桌，偏航对它没有可见后果，仍照常传（接口统一，避免各家具各一套）。
  *
+ * **不接受偏航的件不传**（[FurnitureGrabPort.acceptsYaw] = `false`，现行唯一一例是天星花蜜）：
+ * 花必须永远平放，否则鸟的吸食动作会歪。此时偏航钉在 0，读数写"固定"。
+ *
  * ## 调试后门
  *
  * 模拟器不派发握拳（KB C37），3 s 长按在模拟器上无法完成，所以 [debugGrab] 跳过计时。
- * 产品路径**不要**调它：正常路径必须先走 `CHARGING` 满时长。
+ * 产品路径**不要**调它：自锁定部位的正常路径必须先走 `CHARGING` 满时长。
  *
- * @param ports 参与"整件搬动"的家具（顺序 = 同距离时的优先顺序）
+ * @param ports 参与"整件搬动"的家具（顺序 = 同语义内的优先顺序）
  */
 class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
 
@@ -139,7 +149,13 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
         if (hitPartId != lastAimed) {
             lastAimed = hitPartId
             if (hitPartId != null) {
-                Log.i(TAG_FURNITURE_GRAB, "FURNITURE-GRAB: 手贴到${describePart(hitPartId)}（握拳 3 s 自锁定搬动整件）")
+                val hint =
+                    if (GrabCatalog.find(hitPartId)?.mode == GrabMode.INSTANT) {
+                        "握拳当帧即时抓握"
+                    } else {
+                        "握拳 3 s 自锁定搬动整件"
+                    }
+                Log.i(TAG_FURNITURE_GRAB, "FURNITURE-GRAB: 手贴到${describePart(hitPartId)}（$hint）")
             }
         }
         // 握拳但没贴到：留下"手在哪、最近的家具差多少"（BUG-0305 取证能力）。
@@ -180,7 +196,8 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
                         Log.i(
                             TAG_FURNITURE_GRAB,
                             "FURNITURE-GRAB: 抓住${describePart(port.partId)}" +
-                                "（3 s 自锁定完成）锚点=${port.anchorM.describe()}",
+                                "（${if (state.mode == GrabMode.INSTANT) "即时抓握" else "3 s 自锁定完成"}）" +
+                                "锚点=${port.anchorM.describe()}",
                         )
                     } else {
                         // 状态机已经进入 GRABBED，但家具其实搬不动（刚被拆 / 收起）：
@@ -205,11 +222,15 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
                         "FURNITURE-GRAB: 松手${describePart(held.partId)} " +
                             String.format(
                                 Locale.US,
-                                "位移=(%.2f, %.2f, %.2f)m 偏航=%.0f° 落位=%s",
+                                "位移=(%.2f, %.2f, %.2f)m %s 落位=%s",
                                 dragDeltaM.x,
                                 dragDeltaM.y,
                                 dragDeltaM.z,
-                                Math.toDegrees(dragYawRadians.toDouble()),
+                                if (held.acceptsYaw) {
+                                    String.format(Locale.US, "偏航=%.0f°", Math.toDegrees(dragYawRadians.toDouble()))
+                                } else {
+                                    "偏航=固定（不跟手腕转）"
+                                },
                                 if (committed) "已提交" else "失败（写回原位）",
                             ),
                     )
@@ -281,16 +302,22 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
     fun statusReport(): String {
         val state = hold.state()
         val held = heldPort
+        val yawText =
+            if (held != null && !held.acceptsYaw) {
+                "偏航=固定（不跟手腕转）"
+            } else {
+                String.format(Locale.US, "偏航=%.0f°", Math.toDegrees(dragYawRadians.toDouble()))
+            }
         return String.format(
             Locale.US,
-            "furniture: 阶段=%s 部位=%s 进度=%.0f%% 位移=(%.2f, %.2f, %.2f)m 偏航=%.0f° 可抓=[%s]",
+            "furniture: 阶段=%s 部位=%s 进度=%.0f%% 位移=(%.2f, %.2f, %.2f)m %s 可抓=[%s]",
             state.phase.name,
             state.partId ?: "无",
             state.progress * 100f,
             dragDeltaM.x,
             dragDeltaM.y,
             dragDeltaM.z,
-            Math.toDegrees(dragYawRadians.toDouble()),
+            yawText,
             ports.filter { it.available }.joinToString(",") { it.partId },
         ).let { line ->
             if (held == null) line else "$line 抓着=${held.partId}"
@@ -367,6 +394,9 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
      */
     fun debugTurn(degrees: Float): String {
         val held = heldPort ?: return "furniture: 没抓着东西（先 furniture grab <部位>）"
+        if (!held.acceptsYaw) {
+            return "furniture: ${describePart(held.partId)}不跟手腕转（姿态恒平放，只挪位置）"
+        }
         if (!degrees.isFinite()) return "furniture: 角度必须是有限数"
         dragYawRadians = wrapToPi(dragYawRadians + Math.toRadians(degrees.toDouble()).toFloat())
         held.previewOffset(dragDeltaM, dragYawRadians)
@@ -384,6 +414,8 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
 
     /** 本帧偏航：手腕转角差（弧度）；手竖直朝上下时保持上一次的值。 */
     private fun yawOffset(handQuat: FlightQuat?): Float {
+        // 不接受偏航的件（天星花蜜）：姿态由"永远平放"这条规则定死，手腕怎么转都不传
+        if (heldPort?.acceptsYaw == false) return 0f
         val start = startYawRadians ?: return dragYawRadians
         val now = horizontalYawOf(handQuat) ?: return dragYawRadians
         return wrapToPi(now - start)
@@ -399,19 +431,20 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
     }
 
     /**
-     * 手贴到哪一件家具上（壳距离最近者）；没贴到返回 `null`（同时记下最近的那件，供取证）。
+     * 手贴到哪一件家具上；没贴到返回 `null`（同时记下最近的那件，供取证）。
      *
      * 判据：手球与家具的[凸体近似][GrabShell]相交（含物体侧外扩 1 cm）。
      * 不用"球心距离"一把抓：细长 / 扁平的件（门框 1.70 × 2.20 × 0.30 m）用球近似
      * 会把门洞正中、门后空中的手都判成贴住。
      *
-     * **同距离时按"手到抓握点的球心距离"挑**：壳距离只回答"贴没贴上"，
-     * 手同时落在两件壳里时两者都是 0 m，此时"离哪个抓握点更近"才是玩家的直觉。
+     * **选中顺序走设计的统一规则**（`interaction/GrabPartPriority`，
+     * `design/grab-interaction.md` §4.3）：即时部位优先于自锁定部位，同语义内按
+     * [com.spacetraveler.interaction.GrabCatalog.all] 的登记序。
+     * 为什么不能按"壳距离最近"：花（即时）与栖杆（自锁定）物理上可以挨着，
+     * 手卡在两者之间时按距离会随机选中一件 —— 玩家想挪花，结果握了 3 s 把鸟的栖杆搬走。
      */
     private fun nearestPortId(handM: Vec3): String? {
-        var best: FurnitureGrabPort? = null
         var bestGap = Float.MAX_VALUE
-        var bestCenterM = Double.MAX_VALUE
         var bestReach = Float.NaN
         var bestShell: GrabShell? = null
         nearestGapM = Float.NaN
@@ -420,6 +453,8 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
         nearestPartId = null
         lastHitShell = null
         lastHitPartId = null
+        // 本帧够得到的候选（按部位 id 保序，方便把 GrabPartPriority 的结果映射回端口）
+        val hits = mutableListOf<FurnitureGrabPort>()
         for (port in ports) {
             if (!port.available) continue
             val shell = port.shell ?: continue
@@ -434,22 +469,22 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
                 nearestPartId = port.partId
             }
             if (gap > reach) continue
-            val centerDistance = (port.anchorM - sample).length().toDouble()
-            val better = gap < bestGap || (gap == bestGap && centerDistance < bestCenterM)
-            if (better) {
+            hits += port
+            bestReach = reach
+            if (gap < bestGap) {
                 bestGap = gap
-                bestCenterM = centerDistance
-                best = port
-                bestReach = reach
                 bestShell = shell
             }
         }
-        if (best != null) {
-            nearestReachM = bestReach
-            lastHitShell = bestShell
-            lastHitPartId = best.partId
-        }
-        return best?.partId
+        if (hits.isEmpty()) return null
+        val byId = hits.associateBy { it.partId }
+        val parts = hits.mapNotNull { GrabCatalog.find(it.partId) }
+        val chosen = GrabPartPriority.pick(parts) ?: parts.firstOrNull() ?: return null
+        val best = byId[chosen.id] ?: return null
+        nearestReachM = bestReach
+        lastHitShell = best.shell ?: bestShell
+        lastHitPartId = best.partId
+        return best.partId
     }
 
     /** 按 id 取家具；未知 id 返回 `null`（调用方按"没有目标"处理，不要抛）。 */

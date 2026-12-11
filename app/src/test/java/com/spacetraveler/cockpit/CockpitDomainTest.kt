@@ -258,7 +258,8 @@ class CockpitGrabHoldTest {
     fun `清单覆盖六类物体的全部部位`() {
         val byMode = GrabCatalog.all.groupBy { it.mode }
         assertEquals(
-            "即时抓握部位：摇杆杆 / 推杆推杆 / 望远镜镜筒 / 望远镜屏 / 舷窗玻璃 / 平板 / 天体唱片机",
+            "即时抓握部位：摇杆杆 / 推杆推杆 / 望远镜镜筒 / 望远镜屏 / 舷窗玻璃 / 平板 / 天体唱片机 / " +
+                "天星花蜜",
             setOf(
                 "joystick.lever",
                 "throttle.lever",
@@ -267,11 +268,13 @@ class CockpitGrabHoldTest {
                 "porthole.glass",
                 "tablet",
                 "musicbox",
+                "nectar",
             ),
             byMode.getValue(GrabMode.INSTANT).map { it.id }.toSet(),
         )
         assertEquals(
-            "自锁定部位：摇杆底座 / 推杆底座 / 仪表台 / 望远镜支架 / 舷窗 / 星图桌 / 传送门 / 锚点模型",
+            "自锁定部位：摇杆底座 / 推杆底座 / 仪表台 / 望远镜支架 / 舷窗 / 星图桌 / 传送门 / " +
+                "锚点模型 / 栖杆",
             setOf(
                 "joystick",
                 "throttle",
@@ -281,6 +284,7 @@ class CockpitGrabHoldTest {
                 "starmap",
                 "portal",
                 "nav.anchor",
+                "perch",
             ),
             byMode.getValue(GrabMode.SELF_LOCKING).map { it.id }.toSet(),
         )

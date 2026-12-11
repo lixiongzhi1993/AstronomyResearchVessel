@@ -75,6 +75,54 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
     private var summoned: Boolean = false
 
     /**
+     * 一次性外部目标（飞向世界某点）；`null` = 目标仍按模式算。
+     *
+     * 这是「命令」与「运动学」之间的唯一接口：`过来` / `去那边` / `来吃饭`
+     * 都只**设置一个点**，位移照样由 [CompanionFlight] 逐帧积分 —— 没有任何一处写坐标。
+     */
+    private var destinationM: Vec3? = null
+
+    /** 到位后是否该收翅栖停（落桌 / 落杆 / 落花）。 */
+    private var destinationLanding: Boolean = false
+
+    /** 到位时朝向的看点（栖停时看玩家 / 看花心）；`null` = 看玩家眼睛。 */
+    private var destinationLookAtM: Vec3? = null
+
+    /** 当前是否有外部目标（诊断 / 状态行用）。 */
+    val hasDestination: Boolean get() = destinationM != null
+
+    /** 外部目标是否要求"到位后收翅"。 */
+    val destinationIsLanding: Boolean get() = destinationLanding
+
+    /**
+     * 给一个外部目标点（`过来` / `去那边` / `来吃饭` 共用）。
+     *
+     * @param pointM 目标点（米，Stage）
+     * @param landing `true` = 到位后收翅栖停（落桌面 / 落杆 / 落花）
+     * @param lookAtM 到位时的朝向看点；`null` = 看玩家
+     */
+    fun flyTo(pointM: Vec3, landing: Boolean, lookAtM: Vec3? = null) {
+        destinationM = pointM
+        destinationLanding = landing
+        destinationLookAtM = lookAtM
+        summoned = true
+        if (mode != CompanionMode.LEAD) {
+            mode = CompanionMode.LEAD
+            modeSeconds = 0f
+        }
+    }
+
+    /** 清掉外部目标（回到按模式飞行）。 */
+    fun clearDestination() {
+        if (destinationM == null && !destinationLanding) return
+        destinationM = null
+        destinationLanding = false
+        destinationLookAtM = null
+        mode = CompanionMode.HOVER.takeIf { summoned } ?: CompanionMode.OFF
+        modeSeconds = 0f
+    }
+
+    /**
      * 请求切换模式。
      *
      * 同模式重复请求**不重置**计时：每帧都调一次的调用方不会因此永远停在淡入的第 0 帧。
@@ -85,6 +133,11 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
         if (next == mode) return
         mode = next
         modeSeconds = 0f
+        // 切模式 = 放弃上一条"飞向某点"的临时任务：否则 `过来` 之后叫它栖停，
+        // 它会继续飞到上一个目标（模式名对了、位置却在别处的典型形态）。
+        destinationM = null
+        destinationLanding = false
+        destinationLookAtM = null
         if (next != CompanionMode.OFF) {
             elapsedSeconds = 0f
             summoned = true
@@ -116,7 +169,7 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
             laggedEyeM = CompanionHover.smooth(laggedEyeM, eyeM, dtSeconds, lag)
         }
         val anchorEye = laggedEyeM ?: eyeM
-        val rawTarget = targetFor(mode, anchorEye, unitForward, unitUp)
+        val rawTarget = destinationM ?: targetFor(mode, anchorEye, unitForward, unitUp)
         val target = CompanionFlight.keepOutOfHead(rawTarget, eyeM)
         val nextMotion =
             if (dtSeconds > 0f) {
@@ -127,26 +180,36 @@ class CompanionPilot(initialMode: CompanionMode = CompanionMode.OFF) {
         motion = nextMotion
         val settled = CompanionFlight.arrived(nextMotion, target)
 
-        // 朝向：看得见的时候看玩家；看不见的时候朝视线前方（下次淡入时不用先转 180°）
+        // 朝向：看得见的时候看玩家；看不见的时候朝视线前方（下次淡入时不用先转 180°）。
+        // 有外部目标时额外两条：飞行中看速度方向（"飞行方向与鸟的朝向对应"），
+        // 到位且给了看点（花心 / 落点）就看它 —— 落花上还在看玩家会像"侧着身子吸蜜"。
+        val flying = nextMotion.velocityMps.length() >= CompanionSpec.HOVER_SPEED_THRESHOLD_MPS
         val desiredYaw =
-            if (isActive()) {
-                CompanionFlight.yawLookingAt(nextMotion.positionM, eyeM) +
-                    if (settled) CompanionHover.bobYaw(elapsedSeconds) else 0f
-            } else {
-                CompanionFlight.yawLookingAt(nextMotion.positionM, nextMotion.positionM + unitForward)
+            when {
+                destinationM != null && flying ->
+                    CompanionFlight.yawLookingAt(nextMotion.positionM, nextMotion.positionM + nextMotion.velocityMps)
+                destinationM != null && settled ->
+                    CompanionFlight.yawLookingAt(nextMotion.positionM, destinationLookAtM ?: eyeM)
+                isActive() ->
+                    CompanionFlight.yawLookingAt(nextMotion.positionM, eyeM) +
+                        if (settled) CompanionHover.bobYaw(elapsedSeconds) else 0f
+                else -> CompanionFlight.yawLookingAt(nextMotion.positionM, nextMotion.positionM + unitForward)
             }
         if (dtSeconds > 0f) {
             yawRadians = CompanionFlight.yawTowards(yawRadians, desiredYaw, dtSeconds)
         }
 
         // 抖动只在"停稳 + 看得见 + 非栖停"时叠：飞的时候再叠就是叠加噪声
+        val landedOnDestination = destinationM != null && destinationLanding && settled
         val bob =
-            if (settled && isActive() && mode != CompanionMode.PERCH) {
+            if (settled && isActive() && mode != CompanionMode.PERCH && !landedOnDestination) {
                 CompanionHover.bobOffset(elapsedSeconds, unitUp, CompanionHover.rightOf(unitForward, unitUp))
             } else {
                 Vec3.ZERO
             }
-        val choice = CompanionClips.forMotion(mode, nextMotion.velocityMps.length(), settled)
+        val clipMode =
+            if (landedOnDestination) CompanionMode.PERCH else mode
+        val choice = CompanionClips.forMotion(clipMode, nextMotion.velocityMps.length(), settled)
         return CompanionFrame(
             positionM = nextMotion.positionM + bob,
             yawRadians = yawRadians,

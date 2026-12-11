@@ -170,6 +170,20 @@ sealed interface DebugCommand {
     data class SetTerrainDetailMacroStrength(val strength: Float? = null) : DebugCommand
 
     /**
+     * 改**载具照明灯**的增益（`surface lamp <增益>|on|off`，2026-12-11）。
+     *
+     * ## 为什么需要这条运行期指令
+     *
+     * 灯只影响夜面近场：要判"亮度对不对"必须在**同一机位**上扫（落地一次 30 s 以上，
+     * 跨构建 A/B 会连机位一起换掉，见 BUG-0220）。这条指令只写两个 uniform
+     * （灯心不动、只改强度），不重建网格、不重新上传几何。
+     *
+     * @param gain 增益（0–1.5）：0 / `off` = 关灯（基准帧），`on` = 产品默认
+     *   `ShipLamp.DEFAULT_GAIN`；`null` = 只读当前值
+     */
+    data class SetShipLampGain(val gain: Float? = null) : DebugCommand
+
+    /**
      * 切换地形**载体路径**（`terrain path ring|tiled`，`SURF-12`）。
      *
      * 环带（`ring`）是现行 4 环 × 3×3 = 36 槽；瓦片流（`tiled`）是立方球四叉树 + 屏幕空间误差，
@@ -179,6 +193,26 @@ sealed interface DebugCommand {
      * @param tiled `true` = 瓦片流；`false` = 环带
      */
     data class SetTerrainPath(val tiled: Boolean) : DebugCommand
+
+    /**
+     * 打开 / 关闭地形**块边界线框带**（`terrain edges on|off`，2026-12-11）。
+     *
+     * 只用于取证：`on` 之后每块地形沿四条边画一条洋红窄带，把画面里的长直边
+     * 与四叉树块边界对上。产品路径恒为 `false`（见 [DebugSwitches.terrainEdgeBand]）。
+     *
+     * @param enabled `true` = 画边界带
+     */
+    data class SetTerrainEdgeBand(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 打开 / 关闭地形**跨级边界缝合**（`terrain seam on|off`，2026-12-11）。
+     *
+     * 只用于取证 A/B：关掉之后细块边界回到"按自己的采样点画"，与粗邻居的 24 段弦
+     * 之间会出现最高约 30 m 的竖向落差（BUG-0361 的现场形态）。产品路径恒为 `true`。
+     *
+     * @param enabled `false` = 退回未缝合（复现缺陷的机位）
+     */
+    data class SetTerrainSeamStitch(val enabled: Boolean) : DebugCommand
 
     /**
      * 打一行瓦片流读数（`terrain status`）：计划叶数 / 覆盖 / 误差 / 失衡 / 槽位占用。
@@ -2738,6 +2772,20 @@ object ApplyProceduralSkyProbe : DebugCommand
          * 只有握拳的话，模拟器上这条链路没有任何取证入口。
          */
         val pinch: Boolean = false,
+        /**
+         * `true` = 把合成手的几何沿 X 镜像，让它读起来是**掌心朝上**。
+         *
+         * 为什么要这一项：`HandGestureSynthesis` 只保证"手指形状"，关节全落在一个平面里，
+         * 而"哪一面是掌心"由**拇指侧**决定（见 `companion/CompanionHand.kt` 的法线求法）。
+         * 蜂鸟的"落在手上"要求掌心朝上，模拟器上不镜像就永远造不出这个姿势。
+         */
+        val palmUp: Boolean = false,
+        /**
+         * `true` = 合成**握拳伸出食指**（`HandGesture.GUN_AIM`）。
+         *
+         * 蜂鸟"绕食指飞"认这个手形；模拟器没有手指关节，不给这一项就没法取证。
+         */
+        val point: Boolean = false,
     ) : DebugCommand
 
     /** 舱内调试手：关闭注入（`cabin hand off`），回到真实手部数据。 */
@@ -3089,6 +3137,49 @@ object ApplyProceduralSkyProbe : DebugCommand
     ) : DebugCommand
 
     /**
+     * 宠物蜂鸟啾啾的调试指令（`bird <动作> [参数]`）。
+     *
+     * ## 为什么需要
+     *
+     * 产品入口是「商城取出 + 语音指令」，模拟器上两者都不好驱动（没有 STT、商城点不进）。
+     * 这条指令直接调 [com.spacetraveler.companion.adapter.CompanionSystem]：
+     * 召唤、注入一句话、放花、改饥饿值、读状态。
+     *
+     * ## 它是后门，不是产品路径
+     *
+     * 只做转发：不替玩家买东西、不改挂点、不伪造采蜜结果。
+     *
+     * @param action 动作词（小写）：`summon` / `off` / `status` / `say` / `flower` /
+     *   `perch` / `hunger`
+     * @param argument `say` 是要注入的一句话，`hunger` 是 0–100 的数值，`flower` 可带 `off`
+     */
+    data class Bird(
+        val action: String,
+        val argument: String? = null,
+    ) : DebugCommand
+
+    /**
+     * 商城的调试指令（`store <动作> [参数]`）。
+     *
+     * ## 为什么需要
+     *
+     * 产品入口是「平板商城里的卡片 → 操作弹层」；模拟器点不进空间窗口（KB C13），
+     * 真机上验一条规则也要点十几下。这条指令调**同一批产品方法**（与界面同序、失败同样
+     * 回滚），把"买了能不能取、取了能不能收、用一朵花能不能少一件"变成一行回执。
+     *
+     * ## 它是后门，不是产品路径
+     *
+     * 不替玩家选商品（必须给 id / 天体键）、不伪造世界结果、不绕过持有上限。
+     *
+     * @param action 动作词（小写）：`status` / `buy` / `take` / `put` / `use` / `collect`
+     * @param argument 商品 id（`buy` / `take` / `put` / `use`）或天体键（`collect`）
+     */
+    data class Store(
+        val action: String,
+        val argument: String? = null,
+    ) : DebugCommand
+
+    /**
      * 空间交互探针（`spatial tap|hover <x> <y> <z>`、`spatial status`）。
      *
      * ## 为什么需要
@@ -3167,6 +3258,14 @@ enum class TabletAppTarget {
      * 模拟器上能直达（设置页按钮点不到，KB C13）并验「返回退到设置」。
      */
     HELP,
+
+    /**
+     * 商城（珍藏品 / 消耗品；需求 2026-12-11）。
+     *
+     * 加这一条是为了在模拟器上**直达商城页**做截图取证：主屏图标挂在 3D 实体上，
+     * `adb input tap` 打不到（KB §3.2）。
+     */
+    STORE,
 }
 
 /**
@@ -3223,7 +3322,11 @@ fun DebugCommand.describe(): String =
             weight?.let { String.format(Locale.US, "surface texture %.2f", it) } ?: "surface texture status"
         is DebugCommand.SetTerrainDetailMacroStrength ->
             strength?.let { String.format(Locale.US, "surface macro %.2f", it) } ?: "surface macro status"
+        is DebugCommand.SetShipLampGain ->
+            gain?.let { String.format(Locale.US, "surface lamp %.2f", it) } ?: "surface lamp status"
         is DebugCommand.SetTerrainPath -> "terrain path " + if (tiled) "tiled" else "ring"
+        is DebugCommand.SetTerrainEdgeBand -> "terrain edges " + if (enabled) "on" else "off"
+        is DebugCommand.SetTerrainSeamStitch -> "terrain seam " + if (enabled) "on" else "off"
         is DebugCommand.TerrainStatus -> "terrain status"
         is DebugCommand.SetCloudGpu -> "cloud gpu " + if (enabled) "on" else "off"
         is DebugCommand.SetCloudGpuDebug -> String.format(Locale.US, "cloud debug %.0f", mode)
@@ -3721,6 +3824,10 @@ fun DebugCommand.describe(): String =
             if (argument == null) "media ${action}" else "media $action $argument"
         is DebugCommand.MusicBox ->
             if (argument == null) "music ${action}" else "music $action $argument"
+        is DebugCommand.Bird ->
+            if (argument == null) "bird $action" else "bird $action $argument"
+        is DebugCommand.Store ->
+            if (argument == null) "store $action" else "store $action $argument"
         is DebugCommand.SoundShip ->
             if (cueKey == null) "sound ship" else "sound ship $cueKey"
         is DebugCommand.SoundStar ->

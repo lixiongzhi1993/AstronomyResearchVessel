@@ -19,6 +19,7 @@ import com.spacetraveler.surface.blendWeightsOf
 import com.spacetraveler.sound.SoundCue
 import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
 import com.spacetraveler.surface.adapter.GroundDetailTextures
+import com.spacetraveler.surface.ShipLamp
 import com.spacetraveler.window.activity.WindowActivityTier
 import com.spacetraveler.window.pages.PortholePage
 import java.util.Locale
@@ -129,7 +130,7 @@ object DebugCommandParser {
           spatial hover <x> <y> <z>  注入悬停落点（验"指向哪块面就高亮哪块"）
           tablet [status]          打一行平板状态（层级 / 页面 / 背板可见性）
           tablet <show|hide>       召唤平板到眼前 / 收到视野外（截图取证用）
-          tablet <home|flight|porthole|navigation|settings|help>  模拟点平板上的应用图标 / 打开操作说明页
+          tablet <home|flight|porthole|navigation|settings|help|store>  模拟点平板上的应用图标 / 打开操作说明页
           tablet page <overview|shape|frame|save|list|copy>  舷窗应用内切页
           tablet back              模拟按平板的「返回」
           tablet stop              模拟按驾驶台的「全停」
@@ -149,8 +150,21 @@ object DebugCommandParser {
           hud item <id>            切换 hud-4 一件物品的放出 / 收起（调试；模拟器不派发扳机）
           hud surface              地表 Stage 专用：打一行"四屏会显示什么"（面板实体还没接）
           walk <米>                舱内观察位沿视线前移（调试；0 = 回到真实头姿，验出舱圆盖弹窗用）
-          cabin hand <x> <y> <z> [偏航°] [俯仰°] [滚转°] [fist|open]  舱内调试手（模拟器取证抓握 / 跟手旋转）
+          cabin hand <x> <y> <z> [偏航°] [俯仰°] [滚转°] [fist|open|palmup|point]  舱内调试手（模拟器取证抓握 / 跟手旋转 / 蜂鸟落手与绕指）
           cabin hand off           关闭调试手（回到真实手部数据）
+          bird [status]            宠物蜂鸟读数（在场 / 任务 / 饥饿 / 花 / 手势 / 声音）
+          bird summon|off          召唤 / 收起蜂鸟（与商城「取出 / 收起」同一条路）
+          bird say <一句话>        走语音指令同一个解析器（例：bird say 啾啾，过来）
+          bird flower [off]        放一朵天星花蜜到眼前平面 / 销毁当前那朵
+          bird perch               读栖杆位
+          bird hunger <0..100>     直接设饥饿值（验分档叫声与主动找花）
+          bird snd <声音键>        放一条鸟声（birdWingHum / birdChirpGreeting / …）
+          bird bloom [on|off]      花的外观读数 / 只切花瓣花蕊显隐（不改花蜜量；截图 A/B 用）
+          store [status]           商城读数（每件商品持有 / 在装 + 本系可收藏天体）
+          store buy <商品id>       购买（价 0；珍藏品只能 1 件、消耗品到 99 件）
+          store take|put <商品id>  取出 / 收起珍藏品（取出同组皮肤 = 替换）
+          store use <商品id>       使用消耗品（天体收藏卡走 collect）
+          store collect <天体键>   用一张天体收藏卡收一颗天体（planet:<下标> / moon:<名>）
           nav [status]             打一行导航球状态（半径 / 窗外侧 / 标定物 / 船体三轴 / 逃逸圈）
           nav radius <0.5..6>      设导航球半径（米）
           nav lines <on|off|auto>   单独开关导航球球面线条（自动 = 跟随 hud show/hide）
@@ -237,6 +251,8 @@ object DebugCommandParser {
           surface depth [on|off] | surface depth <米> [behind]  V3 深度精度图卡（一屏三格：间隔 0.1/1/10 m；behind = 判据反向的对照）
           surface mm [distance <米>] [cos <余弦>] [angle <毫弧度>] [used <毫米>] [gap]  毫米档读数（档半径 / 量子 / 余量 / 薄壳让位；used 审计某个实际数值；gap 只回落位）
           surface pin [run] [alt <米>] [cruise <米>] [frames <n>] [slots <n>]  T3 流式调度探针（合成位姿跑生成/上传/常驻；run 起一次，裸发读回执）
+          surface relief <倍率>|on|off   近景视差深度倍率（0=关，同一机位 A/B）
+          surface lamp <增益>|on|off   载具照明灯（夜面地形照明；0=关，0.45=产品值，同一机位 A/B）
           scene objects            打一份当前场景物体类别与分布读数（各类数量 / 可见 / 最近距离 / 方位扇 / 仰角 / 名字）
           scene objects log [on|off|<秒>|status]  按类别打印**已实例化**物体的状态日志（默认 2 s，间隔夹取 1–60 s）
           telescope [status]       打一行望远镜读数（θ / φ / 视场 / 倍率 / 像面 / 目镜 / 支架屏 / 握筒）
@@ -327,6 +343,10 @@ object DebugCommandParser {
             "panel", "window" -> parsePanel(args)
             "media", "多媒体" -> parseMedia(args)
             "music", "音乐盒" -> parseMusicBox(args)
+            // 宠物蜂鸟（脚本驱动）的调试后门：召唤 / 注入指令 / 放花 / 改饥饿 / 读状态
+            "bird", "宠物" -> parseBird(args)
+            // 商城：模拟器点不进空间窗口（KB C13），这条调产品方法验购买 / 取出 / 使用
+            "store", "shop", "商城" -> parseStore(args)
             // 地表飞船起降声的空间音频（联机兜底，单机阶段只有调试能触发）
             "sound", "音效" -> parseSound(args)
             "spatial", "空间交互" -> parseSpatial(args)
@@ -1065,7 +1085,31 @@ object DebugCommandParser {
                     else -> DebugCommandParseResult.Rejected("未知的地形路径「$value」：只支持 ring / tiled")
                 }
             }
-            else -> DebugCommandParseResult.Rejected("不认识的 terrain 子指令「$subject」：支持 path / status")
+            "edges", "edge", "线框", "边" -> {
+                val value = args.getOrNull(1)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected("terrain edges 需要 on 或 off")
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("terrain edges 只接受一个取值")
+                }
+                when (value) {
+                    "on", "true", "1" -> DebugCommandParseResult.Accepted(DebugCommand.SetTerrainEdgeBand(enabled = true))
+                    "off", "false", "0" -> DebugCommandParseResult.Accepted(DebugCommand.SetTerrainEdgeBand(enabled = false))
+                    else -> DebugCommandParseResult.Rejected("terrain edges 只支持 on / off（收到「$value」）")
+                }
+            }
+            "seam", "stitch", "接缝", "缝合" -> {
+                val value = args.getOrNull(1)?.lowercase(Locale.US)
+                    ?: return DebugCommandParseResult.Rejected("terrain seam 需要 on 或 off")
+                if (args.size > 2) {
+                    return DebugCommandParseResult.Rejected("terrain seam 只接受一个取值")
+                }
+                when (value) {
+                    "on", "true", "1" -> DebugCommandParseResult.Accepted(DebugCommand.SetTerrainSeamStitch(enabled = true))
+                    "off", "false", "0" -> DebugCommandParseResult.Accepted(DebugCommand.SetTerrainSeamStitch(enabled = false))
+                    else -> DebugCommandParseResult.Rejected("terrain seam 只支持 on / off（收到「$value」）")
+                }
+            }
+            else -> DebugCommandParseResult.Rejected("不认识的 terrain 子指令「$subject」：支持 path / edges / seam / status")
         }
     }
 
@@ -2686,6 +2730,84 @@ object DebugCommandParser {
         return DebugCommandParseResult.Accepted(DebugCommand.MusicBox(action, argument, argument2))
     }
 
+    /**
+     * `bird <动作> [参数]` —— 宠物蜂鸟啾啾的调试入口。
+     *
+     * `say` 取剩余全部词当一句话（与其它指令"最多两个词"不同：它要能承载
+     * 「啾啾，吃饭啦」这种带标点的原文）。
+     *
+     * @param args 动作词与可选参数
+     */
+    private fun parseBird(args: List<String>): DebugCommandParseResult {
+        val action = args.firstOrNull()?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Rejected(
+                "bird 需要动作：summon / off / status / say / flower / perch / hunger / snd",
+            )
+        val known = setOf("summon", "off", "dismiss", "status", "say", "flower", "perch", "hunger", "snd", "bloom")
+        if (action !in known) {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 bird 动作「$action」（支持 ${known.joinToString(" / ")}）",
+            )
+        }
+        val normalized = if (action == "dismiss") "off" else action
+        val rest = args.drop(1).joinToString(" ").trim().ifEmpty { null }
+        if (normalized == "say" && rest == null) {
+            return DebugCommandParseResult.Rejected("bird say 需要一句话（例：bird say 啾啾，过来）")
+        }
+        if (normalized == "snd" && rest == null) {
+            return DebugCommandParseResult.Rejected(
+                "bird snd 需要声音键（birdWingHum / birdChirpGreeting / birdChirpHappy / " +
+                    "birdChirpBored / birdChirpHungry / birdChirpAnxious）",
+            )
+        }
+        // `flower` 带参数是合法用法（`bird flower off` 销毁当前那朵），所以它**不**在这个集合里。
+        // `off` 的 `dismiss` 别名已经归一成 `off`，两类写法都不带参数。
+        val noArgument = setOf("summon", "off", "status", "perch")
+        if (normalized in noArgument && rest != null) {
+            return DebugCommandParseResult.Rejected("bird $normalized 不接受参数（当前「$rest」）")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.Bird(normalized, rest))
+    }
+
+    /**
+     * `store <动作> [参数]` —— 商城的调试入口（与 `tablet store` 不冲突：
+     * 那条是"打开商城 app"，这条是"代替玩家点卡片"）。
+     *
+     * 动作与 `help` 那张表一一对应；`status` 不需要参数，其余都必须给 id / 天体键
+     * （不猜"默认买哪件"—— 猜错会把状态写脏，而这种脏状态会落盘）。
+     *
+     * @param args 动作词与可选参数
+     */
+    private fun parseStore(args: List<String>): DebugCommandParseResult {
+        val action = args.getOrNull(0)?.lowercase(Locale.US)
+            ?: return DebugCommandParseResult.Accepted(DebugCommand.Store("status"))
+        val known = setOf("status", "buy", "take", "put", "use", "collect")
+        if (action !in known) {
+            return DebugCommandParseResult.Rejected(
+                "不认识的 store 动作「$action」（支持 ${known.joinToString(" / ")}）",
+            )
+        }
+        val rest = args.drop(1).joinToString(" ").trim().ifEmpty { null }
+        if (action == "status") {
+            return if (rest == null) {
+                DebugCommandParseResult.Accepted(DebugCommand.Store("status"))
+            } else {
+                DebugCommandParseResult.Rejected("store status 不接受参数（当前「$rest」）")
+            }
+        }
+        if (rest == null) {
+            val hint =
+                if (action == "collect") {
+                    "天体键（planet:<下标> / moon:<名>）"
+                } else {
+                    "商品 id（turntable_piano / turntable_pipa / pet_hummingbird / " +
+                        "celestial_card / star_nectar）"
+                }
+            return DebugCommandParseResult.Rejected("store $action 需要$hint")
+        }
+        return DebugCommandParseResult.Accepted(DebugCommand.Store(action, rest))
+    }
+
     private fun parsePanel(args: List<String>): DebugCommandParseResult {
         val action = args.getOrNull(0)?.lowercase(Locale.US)
             ?: return DebugCommandParseResult.Rejected("panel 需要动作：hide / show")
@@ -2734,7 +2856,8 @@ object DebugCommandParser {
                 rejectExtraArgs("tablet stop", rest)
                     ?: DebugCommandParseResult.Accepted(DebugCommand.TabletStop)
             }
-            "home", "flight", "porthole", "navigation", "nav", "settings", "help", "music", "musicbox" -> {
+            "home", "flight", "porthole", "navigation", "nav", "settings", "help", "music", "musicbox",
+            "store", "shop" -> {
                 rejectExtraArgs("tablet $sub", rest)
                     ?: DebugCommandParseResult.Accepted(
                         DebugCommand.OpenTabletApp(
@@ -2745,6 +2868,7 @@ object DebugCommandParser {
                                 "navigation", "nav" -> TabletAppTarget.NAVIGATION
                                 "help" -> TabletAppTarget.HELP
                                 "music", "musicbox" -> TabletAppTarget.MUSICBOX
+                                "store", "shop" -> TabletAppTarget.STORE
                                 else -> TabletAppTarget.SETTINGS
                             },
                         ),
@@ -2754,7 +2878,7 @@ object DebugCommandParser {
             "axis" -> parseTabletAxis(rest)
             else -> DebugCommandParseResult.Rejected(
                 "不认识的 tablet 子指令「$sub」（支持 status / show / hide / home / flight / " +
-                    "porthole / navigation / settings / help / page / back / stop / axis）",
+                    "porthole / navigation / settings / help / store / page / back / stop / axis）",
             )
         }
     }
@@ -4624,7 +4748,44 @@ object DebugCommandParser {
             ?: DebugCommandParseResult.Accepted(DebugCommand.SetTerrainDetailMacroStrength(strength))
     }
 
-    private fun parseSurfaceArgs(args: List<String>): DebugCommandParseResult {        val subject = args.firstOrNull()?.lowercase(Locale.US)
+    /**
+     * `surface lamp [<增益>|on|off|status]`：改**载具照明灯**的增益（2026-12-11）。
+     *
+     * 灯只照夜面近场（`ShipLamp.FALLOFF_M = 600 m` 的 1/(1+x²) 衰减），白天与高空都看不出，
+     * 所以判"亮度对不对"只能在**同一机位**上扫：0 = 基准帧（与加灯之前逐位相同），
+     * `on` = 产品默认值（`ShipLamp.DEFAULT_GAIN = 0.45`）。
+     *
+     * @param args `lamp` 之后的参数：无参 = `on`（产品增益），`status` = 只读当前值
+     */
+    private fun parseSurfaceLamp(args: List<String>): DebugCommandParseResult {
+        val text = args.firstOrNull()?.lowercase(Locale.US) ?: "on"
+        if (text == "status" || text == "state") {
+            return rejectExtraArgs("surface lamp", args.drop(1))
+                ?: DebugCommandParseResult.Accepted(DebugCommand.SetShipLampGain(gain = null))
+        }
+        val gain =
+            when (text) {
+                "on", "true", "default" -> ShipLamp.DEFAULT_GAIN
+                "off", "false" -> 0f
+                else -> {
+                    val parsed = text.toFloatOrNull()
+                        ?: return DebugCommandParseResult.Rejected(
+                            "surface lamp 需要增益（0–${ShipLamp.MAX_GAIN} 的数）或 on / off / status（收到「$text」）",
+                        )
+                    if (!parsed.isFinite() || parsed < 0f || parsed > ShipLamp.MAX_GAIN) {
+                        return DebugCommandParseResult.Rejected(
+                            "surface lamp 的增益必须在 0–${ShipLamp.MAX_GAIN}（收到 $parsed）",
+                        )
+                    }
+                    parsed
+                }
+            }
+        return rejectExtraArgs("surface lamp", args.drop(1))
+            ?: DebugCommandParseResult.Accepted(DebugCommand.SetShipLampGain(gain))
+    }
+
+    private fun parseSurfaceArgs(args: List<String>): DebugCommandParseResult {
+        val subject = args.firstOrNull()?.lowercase(Locale.US)
             // 单选 `surface` 保留了旧语义（= `nearstar`：贴到中心天体表面刷高度）。
             ?: return DebugCommandParseResult.Accepted(DebugCommand.PlaceAtCenterBodySurface())
         // 纯数字 = 指定离地高度（米）。放在子指令判断之前：`surface 5` 不能落到
@@ -4658,6 +4819,7 @@ object DebugCommandParser {
         if (subject == "relief" || subject == "parallax") return parseSurfaceRelief(args.drop(1))
         if (subject == "texture" || subject == "tex") return parseSurfaceTexture(args.drop(1))
         if (subject == "macro") return parseSurfaceMacro(args.drop(1))
+        if (subject == "lamp" || subject == "ship lamp" || subject == "载具灯") return parseSurfaceLamp(args.drop(1))
         // `surface ladder`：真机编译阶梯（`ShaderCompileLadder`）。无参数。
         if (subject == "ladder" || subject == "台阶") {
             return rejectExtraArgs("surface ladder", args.drop(1))
@@ -4671,6 +4833,7 @@ object DebugCommandParser {
                     "`surface relief [<倍率 0-2>|on|off]` / " +
                     "`surface texture [<权重 0-1>|on|off]` / " +
                     "`surface macro [<强度 0-1>|on|off]` / " +
+                    "`surface lamp [<增益 0-1.5>|on|off]` / " +
                     "`surface depth [on|off] [distance <m>]` / `surface mm [distance <m>] [cos <c>] [angle <mrad>] [gap]` / " +
                     "`surface pin [run] [alt <m>] [cruise <m>] [frames <n>] [slots <n>]` / " +
                     "`surface ladder`）",
@@ -5533,6 +5696,10 @@ object DebugCommandParser {
         // 捏合是第三种手形：它既不是握拳也不是张开，必须单列一个标志，
         // 否则"捏起铃铛"在模拟器上永远造不出来（分类器只会看到 FIST / OPEN_PALM）。
         val pinch = gestureWord?.lowercase(Locale.US)?.let { it == "pinch" || it == "捏合" || it == "捏" } == true
+        // 掌心朝上 = 张开手 + 几何镜像（合成手默认是"掌心朝下"的一面，见 `CompanionHand.kt`）
+        val palmUp = gestureWord?.lowercase(Locale.US)?.let { it == "palmup" || it == "掌心向上" || it == "掌上" } == true
+        // 指向（握拳伸出食指）：蜂鸟"绕食指飞"的取证手形
+        val point = gestureWord?.lowercase(Locale.US)?.let { it == "point" || it == "指向" || it == "食指" } == true
         return DebugCommandParseResult.Accepted(
             DebugCommand.SetCabinHandProbe(
                 xM = x,
@@ -5543,6 +5710,8 @@ object DebugCommandParser {
                 rollDegrees = degrees.getOrElse(2) { 0f },
                 fist = fist,
                 pinch = pinch,
+                palmUp = palmUp,
+                point = point,
             ),
         )
     }
@@ -5707,7 +5876,10 @@ object DebugCommandParser {
 
     /** `cabin hand ...` 末尾允许出现的手势词（小写比较）：其余位置参数按角度解析。 */
     private val HAND_PROBE_GESTURES: Set<String> =
-        setOf("fist", "open", "pinch", "握拳", "张开", "捏合", "捏")
+        setOf(
+            "fist", "open", "pinch", "palmup", "point",
+            "握拳", "张开", "捏合", "捏", "掌心向上", "掌上", "指向", "食指",
+        )
 
     /**
      * `porthole move` 单次位移上限（米）。
