@@ -617,6 +617,26 @@ interface FlightControl {
     /** 让出一个来源在某一条轴上的持有（幂等）。默认空实现。 */
     fun releaseAxis(source: FlightAxisSource, axis: FlightAxis) {}
 
+    /**
+     * 「归零 = 让出」的写轴入口：`value == 0` 时调 [releaseAxis]，否则调 [setAxis]。
+     *
+     * 为什么需要它：轴值 `0f` 是**合法意图**（"这条轴就停在 0"），不是让出。高优先级来源
+     * （手 / 平板轮盘 / 平板滑条）写一次 `0` 会永久压住低优先级的 [FlightAxisSource.AUTOPILOT]
+     * —— 玩家看到的正是"自动驾驶算了转向、船却不动"（BUG-0347）。所以任何"把某条轴归零"
+     * 的用户入口都必须走这里，不能直接 `setAxis(source, axis, 0f)`。
+     *
+     * @return 是否写下了意图：`true` = 已写（[setAxis]）；`false` = 已让出（[releaseAxis]）
+     */
+    fun setAxisOrRelease(source: FlightAxisSource, axis: FlightAxis, value: Float): Boolean {
+        // 用 `== 0f` 而不是 `< 1e-6f`：要拦的正是"显式归零"这一种意图，微小非零仍是动作
+        if (value == 0f) {
+            releaseAxis(source, axis)
+            return false
+        }
+        setAxis(source, axis, value)
+        return true
+    }
+
     /** 让出一个来源持有的**全部**轴（幂等）。松手 / 收起 / 一帧结束用。 */
     fun releaseSource(source: FlightAxisSource) {}
 
@@ -666,3 +686,4 @@ interface FlightControl {
      */
     fun noteManualInput() {}
 }
+

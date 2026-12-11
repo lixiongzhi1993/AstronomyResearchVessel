@@ -3,6 +3,7 @@
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
+import com.spacetraveler.debug.command.DebugCommand.SurfaceWorldLayer
 import com.spacetraveler.surface.TerrainPath
 
 /**
@@ -61,11 +62,17 @@ object DebugSwitches {
      * 与 [terrainPath] 不同，这一条**下一帧就生效**：两份云都是世界级一份的实体，
      * 切换只改"画哪一份 + 另一份藏起来"，不重建任何网格。
      *
-     * 默认 GPU（`true`，2026-11-28 切）：同机位 A/B 里 CPU 版是"一堵平的浅蓝天 + 没有层次的云"，
-     * GPU 版有地平线→天顶的连续渐变与体积云；合成天空还会把 CPU 云的 11 s 后台烘焙整段省掉
-     * （见 `SurfaceWorldRig` 的 `gpuSkyShown` 门控）。
+     * **默认 CPU（`false`，2026-12-10 切回）**。2026-11-28 曾默认 GPU，当时的理由是同机位 A/B 里
+     * CPU 版"一堵平的浅蓝天 + 没有层次的云"。真机逐层归因实测推翻了那个取舍的性价比：
+     * 合成天空（天空 + 体积云同一个全屏片元）**其他六层全关仍值 22–55 ms**，
+     * 切到 CPU 天空立刻回到 **11.1 ms**（= 90 Hz 全部预算），而 `cloud off` 只置覆盖度、
+     * 帧时一点不变 —— 贵的是载体不是云量。代价是天空退回各向同性渐变、体积云消失；
+     * 替代方案（解析散射天空 + 预烘视差贴图云壳）见
+     * [`docs/design/sky-visual-alternatives-research.md`](../../../../docs/design/sky-visual-alternatives-research.md)
+     * 与 [`docs/design/parallax-texture-cloud-plan.md`](../../../../docs/design/parallax-texture-cloud-plan.md)。
+     * 需要体积云取证时 `cloud gpu on` 现场切回，不必重编译。
      */
-    var cloudGpu: Boolean = true
+    var cloudGpu: Boolean = false
 
     /**
      * GPU 云的调试档（`cloud debug <n>`）：0 正常 / 1 纯品红 / 2 密度灰度 /
@@ -145,6 +152,47 @@ object DebugSwitches {
      * （近处像不像土）是两件事，所以必须能单独扫。
      */
     var terrainMacroStrength: Float = 0.55f
+
+    /**
+     * 地表 Stage 图层的**出舱预设**（`surface world <层> <on|off>` 在舱内 Stage 下发时写这里）。
+     *
+     * ## 为什么需要它（2026-12-10 实测）
+     *
+     * `surface world <层> off` 原来只在地表 Stage 里生效，而地表 Stage 建立约 1 s 内发指令会回
+     * 「不属于飞行类」（分流竞态）。于是「出舱前就把某一层关掉」这件事做不到 ——
+     * 而这正是 [BUG-0344](../../../../docs/bugs/BUG-0344-egress-gpu-no-retire.md) 的定位手段：
+     * 崩溃发生在「装饰层首次建件 + 首帧提交」那段，出舱后再关已经晚了（3 次复现里 1 次根本没来得及）。
+     *
+     * 有了预设，A/B 变成：舱内 `surface world cloud off` → `egress` → 冷进程首次出舱时该层就没开。
+     *
+     * ## 归属与写法
+     *
+     * 单一写入方 = 调试指令；读取方 = [`SurfaceWorldRig`] 的构造（只读一次，与 `terrainPath` 同一条纪律）。
+     * 缺省（没写过的层）= 可见，所以不带预设时行为与以前逐位相同。
+     */
+    private val surfaceLayerPreset: MutableMap<SurfaceWorldLayer, Boolean> =
+        java.util.EnumMap(SurfaceWorldLayer::class.java)
+
+    /** 读某层的出舱预设；没设过 = `true`（可见）。 */
+    fun surfaceLayerPresetOf(layer: SurfaceWorldLayer): Boolean = surfaceLayerPreset[layer] ?: true
+
+    /** 写某层的出舱预设（下一次出舱装配时生效）。 */
+    fun setSurfaceLayerPreset(layer: SurfaceWorldLayer, visible: Boolean) {
+        surfaceLayerPreset[layer] = visible
+    }
+
+    /**
+     * 预设的一行读数：只列**被改过**的层（全默认时回「全默认」）。
+     *
+     * 只列改过的层是为了让回执能直接看出"这次 A/B 到底动了什么"，
+     * 而不是每次都要读八个 `=true`。
+     */
+    fun describeSurfaceLayerPreset(): String {
+        if (surfaceLayerPreset.isEmpty()) return "全默认（各层可见）"
+        return surfaceLayerPreset.entries.joinToString(" ") {
+            "${it.key.name.lowercase(java.util.Locale.US)}=${if (it.value) "on" else "off"}"
+        }
+    }
 }
 
 // ────────────────────────── 编译期开关（默认全 false） ──────────────────────────

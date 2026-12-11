@@ -353,7 +353,9 @@ class SurfaceViewRasterizerTest {
             check(slices <= SURFACE_VIEW_SLICE_COUNT) { "分片数超了上限：$slices（可能是行游标没前进）" }
         }
         val sliced = job.finish()
-        assertEquals("分片数应等于常量", SURFACE_VIEW_SLICE_COUNT, slices)
+        // 不带截止时刻 = 一片画完整幅（`renderNextSlice` 的默认参数 `Long.MAX_VALUE`）。
+        // 逐像素仍必须与整幅渲染一致：这是"分片实现没有改变输出"的唯一判据。
+        assertEquals("无截止时刻应一片画完", 1, slices)
         assertEquals("命中性必须一致", whole.hitPixelCount, sliced.hitPixelCount)
         assertEquals("纹素地距必须一致", whole.texelGroundSizeM, sliced.texelGroundSizeM, 1e-12)
         for (index in whole.argb.indices) {
@@ -376,8 +378,9 @@ class SurfaceViewRasterizerTest {
                 32,
                 24,
             )
-        job.renderNextSlice()
-        assertTrue("只推了一片不应完成", !job.isComplete)
+        // 截止时刻已过：按行判截止，最小推进单位是**一行**（保证游标一定前进），但绝画不完整幅。
+        job.renderNextSlice(deadlineNanos = 0L)
+        assertTrue("只画了一行不应完成", !job.isComplete)
         var threw = false
         try {
             job.finish()

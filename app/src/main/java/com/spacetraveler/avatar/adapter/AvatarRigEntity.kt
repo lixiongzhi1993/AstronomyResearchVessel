@@ -19,7 +19,6 @@ import com.spacetraveler.avatar.AvatarHeadVisibility
 import com.spacetraveler.avatar.AvatarMotionOutput
 import com.spacetraveler.avatar.AvatarParts
 import com.spacetraveler.avatar.AvatarRig
-import com.spacetraveler.avatar.AvatarViewpoint
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.avatar.HandTarget
 import com.spacetraveler.math.FlightQuat
@@ -57,15 +56,16 @@ private const val FOOT_LIFT_M = 0.02f
  * 容器恒 `scale = 1`，缩放只写在 GLB 那一层：将来要在形象旁边挂"手势提示 / 名字牌"
  * 这类世界米的物件时，不会被身高缩放二次放大。
  *
- * ## 第一人称与第三人称
+ * ## 只有第一人称（2026-12-10 起）
  *
- * 交付件（`AvatarRig.ASSET_PATH`）同时带**两套手臂**，按观察方式二选一；
+ * 交付件（`AvatarRig.ASSET_PATH`）同时带**两套手臂**，这里只用刚性链：
+ * 蒙皮手臂由 [AvatarParts.hiddenParts] 恒隐藏（否则会出现两双手）。
  * 头不在这张表里 —— 头的显隐只看"眼睛离头中心的距离"（[AvatarHeadVisibility]）。
  *
- * | 观察方式 | 手臂 | 头 |
- * | --- | --- | --- |
- * | 第一人称 [AvatarViewpoint.FIRST_PERSON]（玩家与形象重合） | 刚性链（肩 / 肘 / 腕三层，每帧 IK） | 眼在头里 ⇒ 藏；眼离开 ⇒ 显示 |
- * | 第三人称 [AvatarViewpoint.THIRD_PERSON]（全息移动中形象在别处走） | 蒙皮手臂（跟片段动） | 眼离得远 ⇒ 显示 |
+ * 第三人称（全息移动中整机可见）**已移除**：整机跟着落点走时正好挡在正中视线上，
+ * 且当前资产观感不达标（负责人 2026-12-10 判定）。`AIM` 段改为整机不画，
+ * 只留落点弧与脚下的随身暖光；设计改动见
+ * [`docs/changes/2026-12-10-remove-third-person-avatar.md`](../../../../../../docs/changes/2026-12-10-remove-third-person-avatar.md)。
  *
  * 为什么第一人称不能继续用蒙皮手臂：平台**写骨骼不出画**（KB 06 §7.5），蒙皮做不了 IK，
  * 手跟手柄走、蒙皮手臂停在片段给的位置 ⇒ 看起来"手脱开了"。刚性链可行是因为
@@ -95,16 +95,8 @@ class AvatarRigEntity private constructor(
     private val lamp: AvatarLampRig?,
 ) {
 
-    /** 当前整机是否可见（`false` = 调试隐藏 / 还没就位）。 */
+    /** 当前整机是否可见（`false` = 调试隐藏 / 还没就位 / 全息移动段）。 */
     var visible: Boolean = false
-        private set
-
-    /**
-     * 当前观察方式（唯一写者是 [setViewpoint]）。
-     *
-     * 默认第一人称：形象一装好就与玩家重合，此时最不该看见的就是自己的头。
-     */
-    var viewpoint: AvatarViewpoint = AvatarViewpoint.FIRST_PERSON
         private set
 
     /** 本帧有数据的手（只用于读数：没有数据的那一侧手臂回到静止姿势）。 */
@@ -198,26 +190,14 @@ class AvatarRigEntity private constructor(
     }
 
     /**
-     * 整机显隐（调试开关 / 还没就位时整体隐藏）。
+     * 整机显隐（调试开关 / 还没就位 / 全息移动段整体隐藏）。
      *
-     * 只切"整机可不可见"；**哪个部件该藏**由 [setViewpoint] 决定，头另由 [tickHeadVisibility]
-     * 按距离决定，三者相乘后写进各部件。
+     * 只切"整机可不可见"；**哪个部件该藏**由 [AvatarParts.hiddenParts] 决定，
+     * 头另由 [tickHeadVisibility] 按距离决定，两者相乘后写进各部件。
      */
     fun setVisible(visible: Boolean) {
         if (this.visible == visible) return
         this.visible = visible
-        refreshVisibility()
-    }
-
-    /**
-     * 切观察方式（第一人称 ↔ 第三人称）。
-     *
-     * 只切**用哪套手臂**；**不决定头藏不藏**（头由 [tickHeadVisibility] 按距离判）。
-     * 幂等：同一档重复调用不重写显隐（每次都要遍历整棵子树，见 [refreshVisibility]）。
-     */
-    fun setViewpoint(viewpoint: AvatarViewpoint) {
-        if (this.viewpoint == viewpoint) return
-        this.viewpoint = viewpoint
         refreshVisibility()
     }
 
@@ -246,14 +226,18 @@ class AvatarRigEntity private constructor(
      * ## 没有数据的那一侧
      *
      * 回到**静止姿势**（三个节点旋转写单位四元数），而不是把整条链藏起来：
-     * 第一人称里蒙皮手臂是关掉的，藏链就等于"没有胳膊"（比"手停在静止位"更糟）。
+     * 蒙皮手臂是关掉的，藏链就等于"没有胳膊"（比"手停在静止位"更糟）。
      * 静止姿势与源件逐点一致（构建脚本 `--verify` 会校验），看起来就是一段正常的手臂。
+     *
+     * ## 整机不可见时
+     *
+     * 直接返回并清掉"有数据的手"：全息移动段整机不画（见类注释），
+     * 这时写手臂位姿纯属浪费，而且回到可见时要从静止姿势重新解算。
      *
      * @param targets 本帧两只手的目标（0–2 个；世界坐标 / 世界米）
      */
     fun applyHands(targets: List<HandTarget>) {
-        if (!visible || viewpoint != AvatarViewpoint.FIRST_PERSON) {
-            // 第三人称用蒙皮手臂，刚性链完全不参与（也避免写了位姿但看不见带来的困惑）
+        if (!visible) {
             if (handsWithData.isNotEmpty()) {
                 handsWithData = emptySet()
                 restingSides = HashSet(2)
@@ -387,7 +371,7 @@ class AvatarRigEntity private constructor(
     private var lastClampedSides: Set<HandSide> = emptySet()
 
     /**
-     * 按"整机可见 × 观察方式 × 头部距离"重写各部件显隐。
+     * 按"整机可见 × 部件表 × 头部距离"重写各部件显隐。
      *
      * 顺序是刻意的：先把整棵子树设成 [visible]，再逐个关掉该藏的部件。
      * 这样"资产里多了一个新部件"默认可见（宁可多看见，也不要悄悄丢一个部件），
@@ -403,7 +387,7 @@ class AvatarRigEntity private constructor(
         }
         setSubtreeVisible(root, visible)
         if (!visible) return
-        for (name in AvatarParts.hiddenParts(viewpoint)) {
+        for (name in AvatarParts.hiddenParts()) {
             partNodes[name]?.let { setSubtreeVisible(it, false) }
         }
         applyHeadVisibility(force = true)
@@ -420,7 +404,8 @@ class AvatarRigEntity private constructor(
             AvatarHeadVisibility.hidden(
                 eyeStageM = eyeStageM,
                 headAnchorStageM = headAnchorStageM(),
-                fallbackHidden = viewpoint == AvatarViewpoint.FIRST_PERSON,
+                // 拿不到头姿时按"眼在头里"处理：形象只在第一人称出现，藏头比露出一颗坏头安全
+                fallbackHidden = true,
             )
         if (!visible) {
             // 整机不可见时只记状态：真正的显隐由 [refreshVisibility] 统一关
@@ -465,15 +450,14 @@ class AvatarRigEntity private constructor(
     fun lampLine(): String = lamp?.describe() ?: "未接入"
 
     /**
-     * 一行部件读数（`avatar hand status` 用）：观察方式 / 找到的部件 / 正在藏谁 / 手臂链 / 头。
+     * 一行部件读数（`avatar hand status` 用）：整机可见性 / 找到的部件 / 正在藏谁 / 手臂链 / 头。
      *
      * 它是"第一人称到底藏对了没有"的**可读判据**：模拟器上不方便逐节点点选，
      * 但日志与回执能直接对上下表。
      */
     fun layoutLine(): String {
-        val viewText = if (viewpoint == AvatarViewpoint.FIRST_PERSON) "第一人称" else "第三人称"
-        val hidden = if (visible) AvatarParts.hiddenParts(viewpoint) else setOf("整机")
-        return "观察=$viewText 可见=$visible 部件=${presentPartNames.size}/${AvatarParts.ALL.size} " +
+        val hidden = if (visible) AvatarParts.hiddenParts() else setOf("整机")
+        return "可见=$visible 部件=${presentPartNames.size}/${AvatarParts.ALL.size} " +
             "隐藏=${hidden.joinToString(",")} 手=${handLine()} ${headLine()}"
     }
 
@@ -561,7 +545,7 @@ class AvatarRigEntity private constructor(
      * 一旦还原就会污染下一帧的读数。
      *
      * @param boneName 目标骨（null = 按 [PROBE_BONE_NAMES] 顺序取第一根存在的，默认手）
-     * @param yawDegrees 写入的绕 +Y 偏航（度）；第三人称视觉取证用 60–90° 更明显
+     * @param yawDegrees 写入的绕 +Y 偏航（度）；数值判据 30–90° 都能读，取大一点便于人眼核对
      * @param totalFrames 采样窗口（帧）。模拟器约 20–30 fps，默认 45 帧 ≈ 1.5–2.3 s
      * @return 一行回执（骨名 / 角度 / 帧数 / 下一步怎么读结论）
      */
@@ -889,8 +873,7 @@ private const val PROBE_YAW_RADIANS = (Math.PI / 6.0).toFloat()
 /**
  * 跨帧保持探针的默认写入角度（度）。
  *
- * 30°：手部 / 头部在这个角度下"能看出转了"，又不会让关节翻折；
- * 视觉取证（第三人称看形象）要更明显时可传 60–90°。
+ * 30°：足够大（不会被浮点误差吃掉），又小到不会让关节翻折到穿模。
  */
 private const val PROBE_HOLD_YAW_DEGREES = 30f
 

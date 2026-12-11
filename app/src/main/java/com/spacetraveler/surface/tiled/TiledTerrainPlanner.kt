@@ -50,10 +50,17 @@ data class TerrainTilePlan(
     val maxDetailEpsilonPx: Double,
     val unbalancedPairs: Int,
     val requiredVertices: Int,
+    /**
+     * 本帧用的**种子级别**（`TiledTerrainPlanner.baseLevelFor` 的目标或死区维持值）。
+     *
+     * 调用方必须在下一帧把它作为 `previousBaseLevel` 喂回来，死区才生效；
+     * 不喂回来就等于每帧都从目标级别重新播种（BUG-0350 的形态）。
+     */
+    val baseLevel: Int = 0,
 ) {
     /** 一行读数，用于 `T3-TILED` 日志（判据必须能一条日志读完）。 */
     fun describe(): String =
-        "叶=$leafCount 覆盖=${"%.0f".format(coverageM)}m 地平=${"%.0f".format(horizonM)}m " +
+        "叶=$leafCount 种=L$baseLevel 覆盖=${"%.0f".format(coverageM)}m 地平=${"%.0f".format(horizonM)}m " +
             "ε=${"%.1f".format(minEpsilonPx)}…${"%.1f".format(maxEpsilonPx)}px " +
             "εd=${"%.2f".format(minDetailEpsilonPx)}…${"%.2f".format(maxDetailEpsilonPx)}px " +
             "失衡=$unbalancedPairs 顶点=$requiredVertices 兜底=${protectedKeys.size}"
@@ -280,6 +287,7 @@ class TiledTerrainPlanner(val settings: TiledPlannerSettings = TiledPlannerSetti
         maxLeafCount: Int = settings.maxLeafCount,
         speedMps: Double = 0.0,
         previousLeaves: Set<TerrainChunkKey> = emptySet(),
+        previousBaseLevel: Int = NO_PREVIOUS_BASE_LEVEL,
     ): TerrainTilePlan {
         if (!(bodyRadiusM > 0.0) || !bodyRadiusM.isFinite()) return TerrainTilePlan.EMPTY
         if (subPointDirection.length() < DIRECTION_EPSILON) return TerrainTilePlan.EMPTY
@@ -375,7 +383,7 @@ class TiledTerrainPlanner(val settings: TiledPlannerSettings = TiledPlannerSetti
         // 96 个槽位在"还没走到球冠"时就花光了（实测：叶=94 覆盖=2483 km，
         // 全是包住球冠的巨型 L3 块）。所以先在"块边长 ≈ 地平距"这一级定位，
         // 只把球冠附近的 3×3 当作根 —— 球冠半径 = 地平距 ≤ 块边长，3×3 一定包住它。
-        val baseLevel = baseLevelFor(radiusM, altitudeM)
+        val baseLevel = baseLevelWithHysteresis(radiusM, altitudeM, previousBaseLevel)
         val baseCenter = TerrainChunkKey.containing(bodySeed, subPointDirection, baseLevel)
         val baseSize = baseCenter.gridSize
 
@@ -499,6 +507,7 @@ class TiledTerrainPlanner(val settings: TiledPlannerSettings = TiledPlannerSetti
             requiredVertices =
                 leaves.size * ((TerrainChunkMeshBuilder.GRID_QUADS + 1) * (TerrainChunkMeshBuilder.GRID_QUADS + 1) +
                     4 * TerrainChunkMeshBuilder.GRID_QUADS),
+            baseLevel = baseLevel,
         )
     }
 
@@ -655,6 +664,63 @@ class TiledTerrainPlanner(val settings: TiledPlannerSettings = TiledPlannerSetti
             val level = floor(ln(ratio) / LN_2).toInt()
             return level.coerceIn(0, MAX_SEED_LEVEL)
         }
+
+        /**
+         * 带**死区**的种子级别：持续下降时不要每越过一条边界就把整份计划换一次地址。
+         *
+         * ## 为什么需要它（BUG-0350 的 tile 路径形态）
+         *
+         * [baseLevelFor] 是纯 `floor`：离地高度每越过一条边界（地球 5 m 眼高附近是
+         * 12.7 m / 6.4 m 一档），种子就细一级。种子一变，**3×3 根块全部换地址**，
+         * 上一帧在画的块下一帧就"不在计划里" ⇒ 逐帧被淘汰，而新块要 1–3 s 才能上屏。
+         * 结果是"越降越空"，接管门永远等不到。
+         *
+         * ## 判据（为什么是 0.25 级而不是百分比）
+         *
+         * `ln(ratio)/ln2` 是连续的"级别坐标"，边界是整数。要新级别被采纳，
+         * 级别坐标必须**越过边界 0.25 级**（≈ 19% 的 `ratio` 余量，即再靠近 19% 才换）。
+         * 于是同一条边界来回抖动时只会在"越过 19%"那一次换级，而不是每次擦边都换。
+         *
+         * ## 大跳必须直通
+         *
+         * 传送 / 跃迁 / 快速下降一次跨 ≥2 级时**直接取目标级别**：那种情况下保留旧种子会让
+         * 细化阶段白付十几个 4 分叉、还没走到可见球冠槽位就光了（覆盖当场掉一档）。
+         * 只有"±1 级内"的小幅变化才吃死区。
+         *
+         * @param radiusM 天体平均半径（米）
+         * @param eyeAltitudeM 眼离平均球面高度（米）
+         * @param previousBaseLevel 上一帧的种子级别；[NO_PREVIOUS_BASE_LEVEL] = 没有历史（首帧）
+         * @return 本帧种子级别
+         */
+        fun baseLevelWithHysteresis(
+            radiusM: Double,
+            eyeAltitudeM: Double,
+            previousBaseLevel: Int = NO_PREVIOUS_BASE_LEVEL,
+        ): Int {
+            val target = baseLevelFor(radiusM, eyeAltitudeM)
+            if (previousBaseLevel == NO_PREVIOUS_BASE_LEVEL) return target
+            if (previousBaseLevel < 0 || previousBaseLevel > MAX_SEED_LEVEL) return target
+            val delta = target - previousBaseLevel
+            if (delta >= 2 || delta <= -2) return target
+            if (delta == 0) return target
+            val horizon = max(horizonDistanceM(radiusM, eyeAltitudeM), MIN_SEED_HORIZON_M)
+            val faceEdge = radiusM * PI / 2.0
+            val ratio = faceEdge / horizon
+            if (!(ratio > 1.0)) return target
+            val levelCoordinate = ln(ratio) / LN_2
+            // 变细：级别坐标必须越过目标级别的边界 MARGIN 级才采纳；变粗同理反向。
+            return if (delta > 0) {
+                if (levelCoordinate >= target + BASE_LEVEL_HYSTERESIS_LEVELS) target else previousBaseLevel
+            } else {
+                if (levelCoordinate < previousBaseLevel - BASE_LEVEL_HYSTERESIS_LEVELS) target else previousBaseLevel
+            }
+        }
+
+        /** [baseLevelWithHysteresis] 的死区宽度（单位：级别）= 0.25 级 ≈ 19% 的距离余量。 */
+        const val BASE_LEVEL_HYSTERESIS_LEVELS = 0.25
+
+        /** `previousBaseLevel` 的"没有历史"占位值（负数，且不是合法级别）。 */
+        const val NO_PREVIOUS_BASE_LEVEL = -1
 
         /** 排序用的"距离序"：先按块心到眼的距离，再按级别（稳定、可复现）。 */
         private fun epsilonRankOf(key: TerrainChunkKey, radiusM: Double, eye: DoubleVec3): Double {

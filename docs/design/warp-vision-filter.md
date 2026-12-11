@@ -176,10 +176,29 @@
   只在跃迁途中生效 —— 对应需求原话"窗外光线不足可以酌情增加外部光照"。
   只接**已有倍数入口**的深空层，不新开光照通道。
 - 实现路径：`warp/RelativisticDoppler`（`β` / `D` / 光谱积分，纯函数）→
+  `warp/DopplerColorTable`（色相只随 `D` 变的 1 维表，见下条）→
   `warp/WarpRedshiftCurtain`（纯函数，出顶点 + 顶点色）→
-  `porthole/RedshiftCurtainMesh`（几何上载）→ `porthole/PortholeSpace.showRedshiftCurtain`（实体）。
+  `porthole/RedshiftCurtainMesh`（几何上载）→ `porthole/PortholeSpace`（两片实体）。
   组合根每帧只做两件事：写朝向（取**星尘透镜**的船头方向，与星线同源）、按
-  `REBUILD_INTERVAL_SECONDS = 0.1 s` 节流重建几何（亮度烘在顶点色里，不重建就没有淡出）。
+  **重建预算闸**（下条）重建几何（亮度烘在顶点色里，不重建就没有淡出）。
+- **重建预算（2026-12-10 新增，硬条文）**：单次重建（几何 + 顶点色 + 上载）**≤ 8 ms**，
+  且两次重建之间至少间隔 `max(0.1 s, 3 × 上次实测耗时)`。
+  > 依据：设计原先只给了频率（10 Hz），没说单次上限；实测单次 168–171 ms > 0.1 s
+  > ⇒ 节流每帧失效、锁在 4.8 fps（[BUG-0355](../bugs/BUG-0355-warp-curtain-rebuild-eats-frame.md)）。
+  > 8 ms = 90 fps 的 0.7 帧；「3 × 上次耗时」是让"越慢越要重建"的自锁在机制上不可能发生。
+- **色相只随 `D` 变，所以走 1 维表**：`observedLinear` 的输入只有固定的 `NEUTRAL_SKY_RGB` 与 `D`
+  （温度 `T₀·D`、反射率按 `λ·D` 取样），合成后不再区分 `β` 与 `cosθ`。
+  逐顶点取色因此查 `warp/DopplerColorTable`（`log D` 等分 **513** 节点、表存 `(r,g,b,相对亮度)`），
+  `D < 0.10416`（可见光近零）**不跨阈值插值**，仍退回 `DEEPEST_RED_RGB`。
+  精度锁（`DopplerColorTableTest`）：窄带之外 8-bit 偏差 ≤ 2 级；唯一例外是"蓝通道脱离色相夸张
+  夹紧区"的拐点窄带（`D ≈ 0.936`，相对宽度 < 2%）≤ 5 级 —— 那一段显示值是 `2.2·b_ratio − 1.2`
+  从 0 起步的斜坡，节点从 129 加到 257 再到 513 才压到 5（23 / 14 / 5）。
+  表在**帧外**预建（`PortholeEditorHost.init` 的 daemon 线程，≈ 30 ms），主线程不付构建成本。
+- **两片各一个网格**：前蓝 / 后红拆成两个 `MeshResource` + 两个实体
+  （`WarpRedshiftCurtainFront` / `WarpRedshiftCurtainRear`），组合根每次只重建**一片**、两片交替，
+  首帧只建前片、后片下一帧无条件补齐 ⇒ 单次上载 17.2 → ≈ 9 ms
+  （`replaceWithMeshModel` ≈ 11.5 ms/1000 顶点，且**只能主线程**，见 KB 06 §7.4.1）。
+  观感不变（两片几何本来就独立，共用同一 `Tuning` 与相位）。
 - **进出有过渡**：`fadeStep` 把"有没有遮罩"做成 `0..1` 的系数，按 `FADE_SECONDS = 0.45 s`
   线性推进 —— 降档 / 退出疾驰档 / 逼近进入表演段都走同一条收尾
   （见 [BUG-0105](../bugs/BUG-0105-redshift-curtain-vanishes-on-downshift.md)）。

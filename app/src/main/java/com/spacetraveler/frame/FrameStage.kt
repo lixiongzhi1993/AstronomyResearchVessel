@@ -112,6 +112,15 @@ enum class FrameStage(
         titleZh = "飞行状态推进",
         why = "必须在外部姿态所有权设定之后；本帧后续所有读 state 的阶段都依赖它已更新",
     ),
+    TERRAIN_PREWARM(
+        tracingId = "terrainPrewarm",
+        titleZh = "地形槽位预热",
+        why = "必须排在 advanceSession 之后：它按本帧刚更新的「档位 / 所在星系」决定建不建，" +
+            "排在前面会在跳进跃迁档那一帧仍去建槽 —— 而那一刻表面世界正要被拆场，" +
+            "建好的槽位到站就被扔掉（白付平台侧首次建件成本）；" +
+            "与 preloadBodies 之间没有状态依赖（两者只读同一份 session），放在它前面是因为" +
+            "槽位建件走时间闸门、越早开始越早建满：槽位满之前落地航段每帧都还要付建件预算",
+    ),
     PRELOAD_BODIES(
         tracingId = "preloadBodies",
         titleZh = "抵达前预加载",

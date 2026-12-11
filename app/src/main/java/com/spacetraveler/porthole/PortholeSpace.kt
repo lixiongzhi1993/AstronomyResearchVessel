@@ -836,23 +836,38 @@ class PortholeSpace(
     private val gpuGateReasonByWindow = HashMap<Long, String>()
 
     /**
-     * 每扇窗**在途**的分片光栅化任务（键 = 舷窗 id，插入顺序 = 推进顺序）。
+     * 每扇窗**在途**的光栅化任务（键 = 舷窗 id，插入顺序 = 提交顺序）。
      *
-     * ## 为什么要分片（BUG-0065 §9 未决项 1）
+     * ## 为什么还要这张表
      *
-     * 帧预算只能限制"一帧画几扇"，限制不了**单扇**成本：模拟器一整扇 130–270 ms。
-     * 分片把它摊到 [SURFACE_VIEW_SLICE_COUNT] 帧上，单片约 33–68 ms，
-     * 才可能落进帧预算量级。
+     * 光栅化本身已经交给 [surfaceRasterWorker]（后台单线程，2026-12-11），
+     * 这张表剩下的作用是"同一扇窗同一时刻只有一个任务"：
+     * 候选窗每帧都会重新排进 `pending`（"上次光栅化时刻"要等**完成**才写回），
+     * 没有它就会每帧重复提交同一个任务。
      *
      * ## 为什么按窗存而不是一个大队列
      *
      * 各窗几何独立（`eyeM` / `viewport` / `painter` 都冻结在任务里）。
-     * 存成按窗的 map 后，同一扇窗下一帧只是"接着画"，不会因为别的窗插队而丢掉进度。
+     * 存成按窗的 map 后，同一扇窗再排进候选时只是"复用同一个任务"，
+     * 不会因为别的窗插队而丢掉进度。
      *
      * 清空时机：换天体、窗休眠、离开 T2 带、dispose —— 四处都要清，
-     * 否则旧任务会把上一个天体的地表画到新窗上。
+     * 否则旧任务会把上一个天体的地表画到新窗上（清空一律走 [clearSurfaceRenderTasks]，
+     * 它会把在途任务置 `cancelled`，后台最多再算一块就退出）。
      */
     private val surfaceRenderTasks = LinkedHashMap<Long, SurfaceRenderTask>()
+
+    /**
+     * 丢掉全部在途光栅化任务，并让后台线程尽快退出。
+     *
+     * **必须**用它代替裸 `surfaceRenderTasks.clear()`：只清表不置 `cancelled` 时，
+     * 后台仍在算的那张图会白算完（真机 800 m 处一张 ≈ 135 ms），
+     * 算完还要被 drain 丢弃 —— 换天体 / 离开带时这段浪费会连着发生。
+     */
+    private fun clearSurfaceRenderTasks() {
+        surfaceRenderTasks.values.forEach { it.cancelled = true }
+        surfaceRenderTasks.clear()
+    }
 
     /**
      * 窗面贴图槽里现在装的是**哪一颗天体**的地表（`null` = 还没装过）。
@@ -927,6 +942,15 @@ class PortholeSpace(
 
     /** 后台建好贴图后回主线程换绑（`setBaseColorTexture` / `close` 都在主线程）。 */
     private val surfaceUploadHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * 曲壳带 CPU 光栅化的**后台单线程**（2026-12-11）。
+     *
+     * 光栅化是纯计算（冻结几何 → `IntArray`），搬走之后主线程不再为"这张图多大 /
+     * 地表多细"付时间；上传（`ST-T2-Upload`）与光栅化（`ST-T2-Raster`）分开两条链，
+     * 各自单线程，顺序天然成立。为什么必须搬见 [SurfaceRasterWorker] 的类注释。
+     */
+    private val surfaceRasterWorker = SurfaceRasterWorker()
 
     /**
      * 后台建贴图是否可用。
@@ -1614,22 +1638,43 @@ class PortholeSpace(
     private var skyFailureLogged = false
 
     /**
-     * 红移 / 蓝移遮罩的实体（**世界级一份**，挂在第一扇窗的 `skyAnchor` 下）。
+     * 红移 / 蓝移遮罩的**两片实体**（前蓝 / 后红，世界级各一份，挂在第一扇窗的 `skyAnchor` 下）。
      *
      * 遮罩是"绕眼睛的梭形水幕"，与具体哪扇窗无关：所有窗共用同一套顶点与材质。
      * 但它**不进** `rotatingEntities` —— 朝向由船头（透镜系）独占，进那条链路会被
      * 天球姿态每帧覆盖。
+     *
+     * ## 为什么是两片两个网格（2026-12-10）
+     *
+     * 上载成本 ≈ 11.5 ms / 1000 顶点且**只能主线程**（KB 06 §7.4.1）。原先两片合成一份
+     * 880 顶点的网格，一次重建要 17.2 ms；拆开后组合根每次只更新一片（≈ 9 ms），
+     * 尖峰减半并分摊到不同帧。观感不变：两片本来就是独立的半锥，不共享任何三角形。
      */
-    private var redshiftCurtain: Entity? = null
+    private var redshiftCurtainFront: RedshiftCurtainSlot? = null
 
-    /** 遮罩材质（自己建的，换档 / 释放时要显式关）。 */
-    private var redshiftCurtainMaterial: UnlitMaterial? = null
+    /** 后片（红移）的实体 / 网格 / 材质。 */
+    private var redshiftCurtainRear: RedshiftCurtainSlot? = null
 
-    /** 遮罩网格（自己建的，同上）。 */
-    private var redshiftCurtainMesh: MeshResource? = null
-
-    /** 上一次装上的遮罩实体是否可见（避免每帧写 ECS 可见性）。 */
-    private var redshiftCurtainVisible = false
+    /**
+     * 一片红移 / 蓝移遮罩的持有物（实体 + 自己的网格 + 自己的材质）。
+     *
+     * ## 为什么每片各持一份网格与材质
+     *
+     * 网格无法"只换一半"——`replaceWithMeshModel` 换的是整份 `MeshResource`，
+     * 所以分片只能在**实体级**分。材质同理：不共享就没有"关了一片把另一片弄没"的风险。
+     * 代价是两片各一份 `UnlitMaterial`（每片一次 draw call），可以忽略。
+     *
+     * @property entity 挂在该片 `skyAnchor` 下的实体
+     * @property mesh 该片自己的网格（换几何时整份替换）
+     * @property material 该片自己的无光照加法材质
+     * @property visible 上一次写入的 ECS 可见性（避免每帧写）
+     */
+    private class RedshiftCurtainSlot(
+        val entity: Entity,
+        val mesh: MeshResource,
+        val material: UnlitMaterial,
+        var visible: Boolean = false,
+    )
 
     /**
      * 天球球体的**共享网格**（所有窗共用一份，2026-11-06 Phase 1）。
@@ -3059,8 +3104,10 @@ class PortholeSpace(
     /**
      * 曲壳带光栅化的累计读数（`render gaze` 的尾巴）；不在 T2 带里时返回 `null`。
      *
-     * 输出形如 `曲壳带光栅化：画 120、外周节流省 60、休眠跳过 30（共省 42%）`。
-     * 分母 = 真的画了 + 外周节流 + 休眠跳过：三者在同一轮里互斥，加起来才是"本来要画几扇"。
+     * 输出形如 `曲壳带光栅化：画 120、外周节流省 60、休眠跳过 30（共省 42%）、输入未变省 900`。
+     * 分母 = 真的画了 + 外周节流 + 休眠跳过：三者在同一轮里互斥，加起来才是"本来要画几扇"；
+     * **输入未变**那一项来自另一条判据（ADR-0017 §6.5.1，BUG-0349），不进分母（否则
+     * "静止悬停时省 99%"会把另外三项的比例稀释成看不懂的数）。
      * **必须取两次读数再求差**：这些都是累计值，直接看没有意义。
      */
     fun surfaceRasterStatsOf(): String? {
@@ -3068,8 +3115,11 @@ class PortholeSpace(
         val saved = surfaceThrottleCount + surfaceDormantSkipCount
         val total = surfaceRasterCount + saved
         val savedPercent = if (total > 0L) saved * 100L / total else 0L
+        // 逐窗累计（签名存在 `SurfaceWindowEntry` 上，见那里的 KDoc）
+        val unchanged = skyRigs.sumOf { rig -> rig.surface?.unchangedSkipCount ?: 0L }
         return "曲壳带光栅化：画 $surfaceRasterCount、外周节流省 $surfaceThrottleCount、" +
-            "休眠跳过 $surfaceDormantSkipCount（共省 $savedPercent%）"
+            "休眠跳过 $surfaceDormantSkipCount（共省 $savedPercent%）、" +
+            "输入未变省 $unchanged"
     }
 
     /**
@@ -3307,7 +3357,7 @@ class PortholeSpace(
     }
 
     /**
-     * 换上（或刷新）跃迁疾驰档的**红移 / 蓝移遮罩**（需求 2 / 4）。
+     * 换上（或刷新）跃迁疾驰档**某一片**红移 / 蓝移遮罩（需求 2 / 4）。
      *
      * ## 它是什么
      *
@@ -3321,40 +3371,46 @@ class PortholeSpace(
      * - 不进 `rotatingEntities`：那一组的四元数由**天球姿态**每帧写，而遮罩的朝向
      *   只跟**船头**（透镜系）有关，两头写同一个四元数就是"谁后写谁赢"。
      *
-     * ## 代价
+     * ## 为什么分片调用（2026-12-10）
      *
-     * `replaceWithMeshModel` 按顶点线性（约 300 顶点），调用方按
-     * [WarpRedshiftCurtain.REBUILD_INTERVAL_SECONDS] 节流到 10 Hz，远低于每帧。
+     * 上载成本 ≈ 11.5 ms / 1000 顶点且**只能主线程**（KB 06 §7.4.1）。一片 = 440 顶点，
+     * 组合根每次只更新一片、两片交替 ⇒ 单帧尖峰减半。合并成一份网格没有渲染收益
+     * （两片不共享三角形，材质与剔除规则相同）。
      *
-     * @param geometry 纯几何（眼睛为原点、`+z` 朝船头的局部坐标）
+     * @param geometry 纯几何（眼睛为原点、`+z` 朝船头的局部坐标），**只含一片**
      * @param forwardStage 船头方向（Stage 单位向量）；退化时不改朝向
+     * @param rearSide `true` = 后片（红移），`false` = 前片（蓝移）
      */
-    fun showRedshiftCurtain(geometry: WarpRedshiftCurtain.Geometry, forwardStage: Vec3) {
+    fun showRedshiftCurtainHalf(
+        geometry: WarpRedshiftCurtain.Geometry,
+        forwardStage: Vec3,
+        rearSide: Boolean,
+    ) {
         if (geometry.isEmpty) {
-            hideRedshiftCurtain()
+            hideRedshiftCurtainHalf(rearSide)
             return
         }
         val rig = worldRigs.firstOrNull() ?: return
         val model = RedshiftCurtainMesh.createModel(geometry)
-        val existingMesh = redshiftCurtainMesh
-        val entity =
-            if (redshiftCurtain != null && existingMesh != null) {
-                runCatching { existingMesh.replaceWithMeshModel(model, RedshiftCurtainMesh.boundingBox()) }
+        val existing = slotOf(rearSide)
+        val slot =
+            if (existing != null) {
+                runCatching { existing.mesh.replaceWithMeshModel(model, RedshiftCurtainMesh.boundingBox()) }
                     .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 红移遮罩换网格失败 -> ${it.message}") }
-                redshiftCurtain
+                existing
             } else {
-                createRedshiftCurtain(rig, model)
+                createRedshiftCurtain(rig, model, rearSide)
             }
-            ?: return
-        applyRedshiftCurtainOrientation(entity, forwardStage)
-        if (!redshiftCurtainVisible) {
-            setEntityVisible(entity, true)
-            redshiftCurtainVisible = true
+                ?: return
+        applyRedshiftCurtainOrientation(slot.entity, forwardStage)
+        if (!slot.visible) {
+            setEntityVisible(slot.entity, true)
+            slot.visible = true
         }
     }
 
     /**
-     * 只更新红移遮罩的**朝向**（不重建网格）。
+     * 只更新红移遮罩的**朝向**（不重建网格，两片一起写）。
      *
      * 朝向来自船头 / 透镜轴，玩家一转弯就变；几何（波浪）按 10–20 Hz 才变。
      * 拆成两个入口是为了"每帧写四元数（便宜）+ 每几帧换网格（较贵）"。
@@ -3362,26 +3418,44 @@ class PortholeSpace(
      * @param forwardStage 船头方向（Stage，单位向量）；退化时保持上一帧朝向
      */
     fun orientRedshiftCurtain(forwardStage: Vec3) {
-        val entity = redshiftCurtain ?: return
-        applyRedshiftCurtainOrientation(entity, forwardStage)
+        slotOf(rearSide = false)?.let { applyRedshiftCurtainOrientation(it.entity, forwardStage) }
+        slotOf(rearSide = true)?.let { applyRedshiftCurtainOrientation(it.entity, forwardStage) }
     }
 
     /**
-     * 隐藏红移遮罩（退出疾驰档 / 降到 0 之后调）。
+     * 隐藏红移遮罩（退出疾驰档 / 降到 0 之后调），两片一起。
      *
      * 只隐藏，不摘实体、不关网格：疾驰档会反复进出，重建一次要付
      * `createWithMeshModel`（约 ms 级，但没必要）。
      */
     fun hideRedshiftCurtain() {
-        val entity = redshiftCurtain ?: return
-        if (!redshiftCurtainVisible) return
-        setEntityVisible(entity, false)
-        redshiftCurtainVisible = false
+        hideRedshiftCurtainHalf(rearSide = false)
+        hideRedshiftCurtainHalf(rearSide = true)
     }
 
-    /** 首次进入疾驰档时建实体 + 材质 + 网格；失败返回 `null`（降级为"没有遮罩"）。 */
-    private fun createRedshiftCurtain(rig: SkyRig, model: MeshModel): Entity? {
-        detachRedshiftCurtain()
+    /** 隐藏其中一片（几何为空时用；另一片不动）。 */
+    private fun hideRedshiftCurtainHalf(rearSide: Boolean) {
+        val slot = slotOf(rearSide) ?: return
+        if (!slot.visible) return
+        setEntityVisible(slot.entity, false)
+        slot.visible = false
+    }
+
+    /** 取某一片的槽位（`rearSide` 决定是后片还是前片）。 */
+    private fun slotOf(rearSide: Boolean): RedshiftCurtainSlot? =
+        if (rearSide) redshiftCurtainRear else redshiftCurtainFront
+
+    /**
+     * 首次进入疾驰档时建**一片**的实体 + 材质 + 网格；失败返回 `null`（降级为"没有这一片"）。
+     *
+     * 两片各建各的：一片失败不影响另一片（观感上是"少半边水幕"，不是整块没有）。
+     *
+     * @param rig 挂载用的窗户装配
+     * @param model 这一片的网格模型
+     * @param rearSide `true` = 后片
+     */
+    private fun createRedshiftCurtain(rig: SkyRig, model: MeshModel, rearSide: Boolean): RedshiftCurtainSlot? {
+        if (slotOf(rearSide) != null) detachRedshiftCurtainHalf(rearSide)
         val mesh =
             runCatching { RedshiftCurtainMesh.createMesh(model) }
                 .onFailure { logLayerBuildFailure("红移遮罩网格", it) }
@@ -3409,7 +3483,7 @@ class PortholeSpace(
         val entity =
             runCatching {
                     ModelEntity(mesh = mesh, material = material).apply {
-                        setName(REDSHIFT_CURTAIN_ENTITY_NAME)
+                        setName(if (rearSide) REDSHIFT_CURTAIN_REAR_ENTITY_NAME else REDSHIFT_CURTAIN_ENTITY_NAME)
                     }
                 }
                 .onFailure { logLayerBuildFailure("红移遮罩实体", it) }
@@ -3420,19 +3494,17 @@ class PortholeSpace(
             return null
         }
         rig.skyAnchor.addChild(entity)
-        redshiftCurtain = entity
-        redshiftCurtainMaterial = material
-        redshiftCurtainMesh = mesh
-        redshiftCurtainVisible = false
+        val slot = RedshiftCurtainSlot(entity = entity, mesh = mesh, material = material)
+        if (rearSide) redshiftCurtainRear = slot else redshiftCurtainFront = slot
         Log.i(
             TAG_PORTHOLE_SPACE,
-            "WARP-SHEAR: 红移遮罩装好 顶点=${model.positions.size} " +
+            "WARP-SHEAR: 红移遮罩装好 片=${if (rearSide) "后" else "前"} 顶点=${model.positions.size} " +
                 "边缘=%.0f°…%.0f°".format(
                     WarpRedshiftCurtain.RIM_ANGLE_MIN_DEG,
                     WarpRedshiftCurtain.RIM_ANGLE_MAX_DEG,
                 ),
         )
-        return entity
+        return slot
     }
 
     /** 把船头方向写成实体的四元数（透镜系：`+z` = 船头、`+x` = 右手、`+y` = 上）。 */
@@ -3445,28 +3517,34 @@ class PortholeSpace(
             .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 红移遮罩朝向写入失败 -> ${it.message}") }
     }
 
-    /** 摘掉红移遮罩并关掉网格 / 材质（换世界 / 释放时调）。 */
+    /** 摘掉红移遮罩两片并关掉网格 / 材质（换世界 / 释放时调）。 */
     private fun detachRedshiftCurtain() {
-        val entity = redshiftCurtain
-        if (entity != null) {
-            worldRigs.forEach { rig -> runCatching { rig.skyAnchor.removeChild(entity) } }
-        }
-        redshiftCurtainMesh?.let { closeQuietly(it, "红移遮罩网格") }
-        redshiftCurtainMaterial?.let { material ->
-            runCatching { material.close() }
-                .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 释放红移遮罩材质失败 -> ${it.message}") }
-        }
-        redshiftCurtain = null
-        redshiftCurtainMaterial = null
-        redshiftCurtainMesh = null
-        redshiftCurtainVisible = false
+        detachRedshiftCurtainHalf(rearSide = false)
+        detachRedshiftCurtainHalf(rearSide = true)
+    }
+
+    /**
+     * 摘掉其中一片并把网格 / 材质还回去。
+     *
+     * 两片各自持有自己的 `MeshResource` / `UnlitMaterial`，必须成对释放；
+     * 释放后把槽位置空，下一次 [createRedshiftCurtain] 会重新建。
+     *
+     * @param rearSide `true` = 后片（红移），`false` = 前片（蓝移）
+     */
+    private fun detachRedshiftCurtainHalf(rearSide: Boolean) {
+        val slot = slotOf(rearSide) ?: return
+        worldRigs.forEach { rig -> runCatching { rig.skyAnchor.removeChild(slot.entity) } }
+        closeQuietly(slot.mesh, "红移遮罩网格")
+        runCatching { slot.material.close() }
+            .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 释放红移遮罩材质失败 -> ${it.message}") }
+        if (rearSide) redshiftCurtainRear = null else redshiftCurtainFront = null
     }
 
     /**
      * 把"背景切换白闪"写进闪光壳。
      *
      * 疾驰档的红移色层**不再走这一层**（它已经是独立的梭形水幕网格，见
-     * [showRedshiftCurtain]）—— 这里只剩白闪一种写入者，颜色恒为纯白。
+     * [showRedshiftCurtainHalf]）—— 这里只剩白闪一种写入者，颜色恒为纯白。
      */
     private fun pushSkyCover() {
         worldRigs.forEach { rig ->
@@ -4009,7 +4087,7 @@ class PortholeSpace(
         }
         showBodyImpostors(displayedBodies)
         val drawnInSnapshot = HashMap<String, RenderTier>(platePlanOf(displayedBodies))
-        if (t2OwnsLead && lead != null) drawnInSnapshot[drawnTierIdOf(lead)] = RenderTier.SHELL
+        if (t2OwnsLead) drawnInSnapshot[drawnTierIdOf(lead)] = RenderTier.SHELL
         drawnTierPlan = drawnInSnapshot
         // 快照路径没有"按天体建件"的失败：`showBodyImpostors` 建不出来时 `platePlanOf` 返回空表，
         // 那就是"一个都没画出来"，由调用方按空表处理。
@@ -5283,701 +5361,6 @@ class PortholeSpace(
     }
 
     /**
-     * 显示 / 刷新 **T2 曲壳带**：窗外是一整片地表，而不是一个球。
-     *
-     * ## 为什么到了这一带必须换一种画法
-     *
-     * T1 的球面代理受 `SKY_BODY_DEPTH_FRACTION` 限制，舷窗实测最多画到约 27.7° 半角 ——
-     * 再往里，球心就得出天球壳，只能回收角径。真实 T2 的窗内是**铺满整窗的地表**，
-     * 贴片 / 球面代理都表达不了。
-     *
-     * ## 做法：逐纹素射线 → 一张贴图
-     *
-     * [SurfaceViewRasterizer] 从眼睛出发，穿过窗面每个纹素打一条射线，与**平均球面**求交，
-     * 再交给 [painter] 上色。于是"地表在放大"是算出来的：纹素地距随高度下降，
-     * 带限门槛（山脉 2.5 km、米粒 1,000 km）在正确的物理高度上淡入细节。
-     *
-     * ## 为什么不每帧刷新
-     *
-     * 128×59 一次光栅化实测 15–20 ms（模拟器主线程）。下降到 5 m 之前窗内的图像变化很慢
-     * （飞船在 T2 带里每帧只移动米级），所以按 [SURFACE_VIEW_MIN_INTERVAL_MS]（200 ms）
-     * 抽帧，中间的帧复用上一张贴图 —— 肉眼看到的是一张连续放大的图，而不是抖动的噪点。
-     *
-     * ## 按逐窗档位抽帧（ADR-0017 §6.5）
-     *
-     * | 档 | 判据 | 行为 |
-     * | --- | --- | --- |
-     * | A 注视 | 注视区内 | 每 [SURFACE_VIEW_MIN_INTERVAL_MS] 画一次（5 Hz） |
-     * | B 外周 | 注视区外、视锥内 | 时间与隔帧两条判据都满足才画（上限 2.5 Hz） |
-     * | C 休眠 | Portal 已关、窗面是玻璃 | **整扇跳过**（画出来看不见，一次 15–20 ms 是纯浪费） |
-     *
-     * 判定收在 [surfaceRasterDecision] 这个纯函数里，四个分支都有单测。
-     *
-     * @param painter 地表着色器（岩质 / 气巨 / 光球，由组合根据天体类型选）
-     * @param bodyLabel 天体标签（换天体时作废在途任务与旧贴图）
-     * @param shader 这一天体的 **GPU 版参数**（`appearance` + `body` + 高程振幅）；
-     *   `null` = 这类天体没有 GPU 版（恒星 / 黑洞），一律走 CPU 光栅。
-     *   逐窗量（中心方向 / 眼距 / 足迹）由本类补上，见 [PlanetSurfaceShaderRequest]
-     * @return 本次是否真的上传了一帧新图像（走 GPU 时恒为 `false`：那一侧没有贴图）
-     */
-    fun showSurfaceView(
-        painter: SurfaceViewPainter,
-        bodyLabel: String,
-        shader: PlanetSurfaceShaderRequest? = null,
-    ): Boolean {
-        // 一扇窗的 rig 都没有（房间刚重建、窗还挂在"悬浮"位置没收回墙上）时**什么都不做**。
-        //
-        // 判据必须在这里拦：下面 T2 接管门是"每一扇该画的窗都就绪"才宣布接管，
-        // 而 `skyRigs` 为空时那个 `all {}` 是**空真** —— 会立刻宣布"T2 已接管"，
-        // 于是球面代理被跳过、中心天体远场层被收起，窗外却在画一块**根本不存在的窗面**
-        // （2026-11-30 实测：重启后窗挂在"悬浮"位，`surface gpu status` 报
-        // `T2=激活 画=6 接管=BH-Test A`，而 `surfaceBandStatusText()` 因 `skyRigs` 为空返回 null）。
-        if (skyRigs.isEmpty()) return false
-        surfaceViewActive = true
-        // 换天体：在途分片画的是**上一个天体**的地表，拼起来会是两个天体的像素混在一张图里，
-        // 所以整体丢弃（不是逐扇判断 —— 同一帧里所有窗看的都是同一个天体）。
-        // 同时把贴图槽标脏：旧图不能删（关来关去会把渲染池切碎，KB C30），但**绝不能显示**，
-        // 否则第二颗行星进带的首帧会闪一下上一颗的地表（BUG-0070）。
-        if (surfaceTextureBodyLabel != bodyLabel) {
-            surfaceRenderTasks.clear()
-            surfaceTextureBodyLabel = bodyLabel
-            skyRigs.forEach { rig -> rig.surface?.slot?.markStale() }
-            // 上一颗天体的 T2 接管必须立刻失效：新天体的球面代理要能继续按真实角径长大
-            surfaceViewBodyLabel = null
-            // 交接门的"连续确认"是新天体的重新开始：旧天体攒的帧数不能算在新天体头上
-            t2TakeoverGate.reset()
-            lastT2TakeoverReadout = null
-            // 夜面读数也是逐天体的（换天体 = 换主星方向），留着会给出错误的"夜面"归因
-            sunElevationCosByWindow.clear()
-        }
-        val mesh = ensureSurfaceViewQuadMesh() ?: return false
-        surfaceViewFrameIndex++
-        val frameIndex = surfaceViewFrameIndex
-        val nowNanos = System.nanoTime()
-        // `Long.MIN_VALUE` 是"还没画过"的哨兵：直接相减会整数溢出成负数（判据全反），所以单独处理
-        val elapsedNanos =
-            if (lastSurfaceViewRasterNanos == Long.MIN_VALUE) {
-                Long.MAX_VALUE
-            } else {
-                nowNanos - lastSurfaceViewRasterNanos
-            }
-        val refresh = surfaceViewFirstFramePending || elapsedNanos >= SURFACE_VIEW_MIN_INTERVAL_NANOS
-        var uploaded = false
-        var readout: SurfaceViewImage? = null
-        // 天球姿态对所有窗是同一个（`applySkyOrientation` 是 Space 级入口），
-        // 所以每次刷新只取一次；`null` = 还没套过姿态，按"天球 = Stage"兜底。
-        val skyToStage = effectiveSkyRotation ?: FlightQuat.IDENTITY
-        val eyeStageM = DoubleVec3(eyeWorldM.x.toDouble(), eyeWorldM.y.toDouble(), eyeWorldM.z.toDouble())
-        var rasterizedWindows = 0
-        var throttledPeripheralWindows = 0
-        var dormantSkippedWindows = 0
-        // ---- 阶段 A：逐窗判定，把"这一帧该画"的窗收集起来，但**先不画** ----
-        //
-        // 为什么要分两阶段（2026-11-10，BUG-0065）：原先在 `forEach` 里边判边画，
-        // 于是"一帧画几扇"完全由判据决定 —— 3 扇窗同时到点就一帧付 3 份光栅化
-        // （实测 567–1008 ms），帧率随之塌到 0.8 Hz。而帧率一塌，时间判据下一帧又全部满足。
-        // 现在把"要不要画"与"这一帧画得动几扇"拆成两件事：判据决定候选，帧预算决定配额。
-        val pending = ArrayList<PendingSurfaceRaster>(skyRigs.size)
-        // 本帧有没有哪一扇窗走的是 GPU 窗面（`ShaderGraphMaterial`）。淡化逻辑要用它决定
-        // "要不要让 CPU 四边形也参与" —— GPU 那条路拿不到可变 alpha（见 `surfaceViewFade` 注释）。
-        var gpuSurfaceDrawnThisFrame = false
-        skyRigs.forEach { rig ->
-            val viewport = rig.viewport ?: return@forEach
-            // ---- GPU 优先：这一扇窗这一帧整块交给着色器，看起来就是窗外地表 ----
-            //
-            // 判据在 `useShaderSurface` 里（足迹 ≥ 64 m、眼睛在球外、材质真的能加载）。
-            // 任何一条不成立就往下走 CPU 光栅 —— 两条路是**同一帧**的互斥分支，
-            // 不会出现"GPU 画一层、CPU 再叠一层"。
-            if (shader != null &&
-                productShaderSurfaceEnabled &&
-                useShaderSurface(rig, viewport, shader, painter, refresh, skyToStage, eyeStageM)
-            ) {
-                // CPU 四边形必须收起来：它的贴图是上一颗天体 / 更远距离的，留着会在 GPU 画面上闪
-                rig.surface?.let { entry -> setEntityVisible(entry.entity, false) }
-                gpuSurfaceDrawnThisFrame = true
-                // 逐窗登记"这块窗的 GPU 窗面已经在画"：T2 接管判据按窗读它
-                // （旧判据 `surface?.slot?.hasTexture ?: true` 把"没有 CPU 四边形"当成就绪，
-                // 于是 GPU 首帧就宣布接管 ⇒ 见 BUG-0157 的根因 D）
-                gpuSurfaceWindowIds += rig.windowId
-                return@forEach
-            }
-            // 这一扇窗这一帧走 CPU：它的 GPU 窗面必须收起，且不再算"GPU 已就绪"
-            gpuSurfaceWindowIds -= rig.windowId
-            rig.shaderSurface?.setVisible(false)
-            val entry = ensureSurfaceWindowEntry(rig, mesh, viewport) ?: return@forEach
-            // 窗被拉大 / 缩小 / 拖动 / 换墙后，四边形必须跟着走 —— 否则窗内边缘会露出一圈星空
-            // （`updateUniverseViewport` 只改数据，实体变换要在这里收敛）。
-            applySurfaceWindowTransform(entry, rig, viewport)
-            // **贴图就绪之前不许显示**（BUG-0070）：首次进带时 `TextureResource.create` 走
-            // 后台路径（实测 800–919 ms），四边形若先可见，玩家看到的是一块没有贴图的方块，
-            // 或者上一颗天体的地表（槽里还留着那张图）。`hasTexture` 已经把"图属于这一颗"算进来。
-            setEntityVisible(entry.entity, entry.slot.hasTexture)
-            if (!refresh && entry.slot.hasTexture) return@forEach
-            // **逐窗**抽帧（ADR-0017 §6.5）：曲壳带是每窗一块四边形、各窗成本独立
-            // （一次光栅化 15–20 ms），所以档位必须逐窗判。
-            // 判据是纯函数（`surfaceRasterDecision`），四个分支都有单测锁。
-            val lastNanos = surfaceRasterNanosByWindow[rig.windowId]
-            val lastFrame = surfaceRasterFrameByWindow[rig.windowId]
-            val decision =
-                surfaceRasterDecision(
-                    dormant = rig.dormant,
-                    peripheral = rig.peripheral,
-                    hasTexture = entry.slot.hasTexture,
-                    // 从没画过 ⇒ 视为"很久以前"。**不要**用 `Long.MIN_VALUE`：
-                    // `nowNanos - Long.MIN_VALUE` 会整数溢出成负数，判据全反。
-                    elapsedNanos = if (lastNanos == null) Long.MAX_VALUE else nowNanos - lastNanos,
-                    framesSinceLastRaster =
-                        if (lastFrame == null) Long.MAX_VALUE else frameIndex - lastFrame,
-                )
-            when (decision) {
-                SurfaceRasterDecision.SKIP_DORMANT -> {
-                    // C 档：Portal 已关、窗面已换玻璃，画出来看不见，但仍要付 15–20 ms 主线程
-                    dormantSkippedWindows++
-                    surfaceDormantSkipCount++
-                    // 在途分片也要丢：这扇窗看不见，继续占帧预算只会拖慢注视窗
-                    surfaceRenderTasks.remove(rig.windowId)
-                    return@forEach
-                }
-                SurfaceRasterDecision.THROTTLE_PERIPHERAL -> {
-                    // 只统计**真的被省下来**的那次（没贴图的窗本来就必画，已在判据里 DRAW）
-                    throttledPeripheralWindows++
-                    surfaceThrottleCount++
-                    return@forEach
-                }
-                SurfaceRasterDecision.THROTTLE_CADENCE -> return@forEach
-                SurfaceRasterDecision.DRAW -> Unit
-            }
-            pending +=
-                PendingSurfaceRaster(
-                    windowId = rig.windowId,
-                    peripheral = rig.peripheral,
-                    entry = entry,
-                    viewport = viewport,
-                    hasTexture = entry.slot.hasTexture,
-                    lastNanos = lastNanos,
-                )
-        }
-        // 优先级：**还没图的最先**（否则窗面一直是空的）→ 注视窗优先（外周窗慢一点没人察觉）→ 最久未刷新优先
-        // （否则某扇窗可能连着好几帧都被别的窗抢掉配额）。
-        // `lastNanos == null`（从没画过）用 `Long.MIN_VALUE` 参与排序，与"最早"同义。
-        if (pending.size > 1) {
-            pending.sortWith(
-                compareBy<PendingSurfaceRaster>(
-                    { if (it.hasTexture) 1 else 0 },
-                    { if (it.peripheral) 1 else 0 },
-                    { it.lastNanos ?: Long.MIN_VALUE },
-                ),
-            )
-        }
-        // ---- 阶段 B：分片推进 ----
-        //
-        // 单扇成本 130–270 ms（模拟器）不是"要不要画"能解决的，必须把**一幅图**拆到多帧。
-        // 做法：本帧的候选窗先确保各自有一个在途任务（几何冻结在任务里），
-        // 然后按插入顺序推进，每帧最多推 SURFACE_VIEW_SLICE_COUNT 片或 25 ms（谁先到算谁），
-        // **至少推一片**（否则时间预算在冷启动首帧会直接否决全部工作，窗面永远不出第一张图）。
-        val budgetStartedNanos = System.nanoTime()
-        var slicesThisFrame = 0
-        // 1) 候选 → 在途任务。同窗已有任务且尺寸一致就复用（跨帧接着画），
-        //    尺寸变了（窗被缩放）只可能是另一个窗面形状，旧缓冲拼不出正确图像，重建。
-        pending.forEach { item ->
-            val viewport = item.viewport
-            val widthPx = SURFACE_VIEW_BASE_WIDTH_PX
-            val heightPx =
-                (widthPx * (viewport.halfHeightM / viewport.halfWidthM))
-                    .toInt()
-                    .coerceIn(SURFACE_VIEW_MIN_HEIGHT_PX, SURFACE_VIEW_MAX_HEIGHT_PX)
-            val existing = surfaceRenderTasks[item.windowId]
-            if (existing != null && existing.widthPx == widthPx && existing.heightPx == heightPx) {
-                // 四边形可能被重建过（换天体 / 换材质），贴图槽以最新实例为准
-                existing.entry = item.entry
-            } else {
-                // 窗面位姿换到**天球坐标**再光栅化：`painter.centerDirectionUnit` 是天球方向，
-                // 两者必须在同一坐标系。留在 Stage 的话，"转向"根本不会改变射线与球心的夹角，
-                // 整窗会永远糊满地表 —— 用户报的"天体在视角方位不动、无法飞离星球"。
-                surfaceRenderTasks[item.windowId] =
-                    SurfaceRenderTask(
-                        windowId = item.windowId,
-                        entry = item.entry,
-                        widthPx = widthPx,
-                        heightPx = heightPx,
-                        job =
-                            SurfaceViewRasterizer.newJob(
-                                eyeM = DoubleVec3.ZERO,
-                                viewport =
-                                    SkyFrameGeometry.skyFrameViewport(
-                                        eyeM = eyeStageM,
-                                        viewport = viewport,
-                                        skyToStage = skyToStage,
-                                    ),
-                                painter = painter,
-                                widthPx = widthPx,
-                                heightPx = heightPx,
-                                // 天气演化时间：单调真时（与 `membership` 用同一口径）。
-                                // 用 `nanoTime` 而不是游戏时钟 —— 气巨的风浪不随"暂停 / 存档"停摆，
-                                // 它也不参与任何判定，只决定画面细节。
-                                timeSeconds = System.nanoTime() * NANOS_TO_SECONDS,
-                            ),
-                    )
-            }
-        }
-        // 2) 推进。完成的当场收尾（羽化）并上传，然后从在途表里摘掉。
-        //    先快照成列表：`finish` 之后要 `remove`，直接在 values 上迭代再改 map 会抛并发修改。
-        //    `deferredByBudget` = "本帧没轮到推进的任务数"，用列表下标算，避免 remove 后 size 变小算成负数。
-        val taskSnapshot = surfaceRenderTasks.values.toList()
-        var deferredByBudget = 0
-        for (index in taskSnapshot.indices) {
-            if (slicesThisFrame >= SURFACE_VIEW_SLICE_COUNT) {
-                deferredByBudget = taskSnapshot.size - index
-                break
-            }
-            if (slicesThisFrame > 0 &&
-                System.nanoTime() - budgetStartedNanos >= SURFACE_VIEW_FRAME_BUDGET_NANOS
-            ) {
-                deferredByBudget = taskSnapshot.size - index
-                break
-            }
-            val task = taskSnapshot[index]
-            perfTrace("ST/t2Raster") { task.job.renderNextSlice() }
-            slicesThisFrame++
-            if (!task.job.isComplete) continue
-            // 羽化必须等所有行齐了（要看上下邻居），所以它落在最后一片这一帧。
-            val image = perfTrace("ST/t2Raster") { task.job.finish() }
-            readout = image
-            // 上传与光栅化分开记账：上传是一次 `TextureResource` 写入（**平台对象成本 800–919 ms**，
-            // 见 `surfaceUploadExecutor`），光栅化是每纹素几十层噪声 —— 两者混在一个数里，修法完全不同。
-            //
-            // 上传走**后台线程**：主线程只准备位图（几十微秒）。同一扇窗在途时不重复提交
-            // （`uploadInFlight`），否则慢帧下会堆出一串待建贴图，全部建完再一张张绑，画面反而更晚。
-            if (task.entry.uploadInFlight) {
-                // 上一张还在建：本帧保持上一帧的画面，不排队
-            } else if (backgroundTextureUploadUsable) {
-                uploaded = submitBackgroundUpload(task.entry, image) || uploaded
-            } else if (perfTrace("ST/t2Upload") { task.entry.slot.upload(image) }) {
-                uploaded = true
-            }
-            surfaceRasterNanosByWindow[task.windowId] = nowNanos
-            surfaceRasterFrameByWindow[task.windowId] = frameIndex
-            surfaceRasterCount++
-            rasterizedWindows++
-            surfaceRenderTasks.remove(task.windowId)
-        }
-        if (refresh) {
-            lastSurfaceViewRasterNanos = nowNanos
-            surfaceViewFirstFramePending = false
-        }
-        // T2 接管的判据 = **每一扇该画的窗**都已经有这一颗天体的内容，且连续确认够帧数。
-        //
-        // 为什么不能一进带就写：贴图要 800–919 ms 才建好，这期间窗面四边形是隐藏的。
-        // 若此时就宣布"T2 已接管"，`updatePlanetSphereProxies` 会跳过这颗行星的球面代理，
-        // 窗外会出现"一块黑 / 星空占位"的空窗（BUG-0070）。
-        //
-        // ## 为什么不能再写 `surface?.slot?.hasTexture ?: true`（BUG-0157 根因 D）
-        //
-        // 那个 `?: true` 把"这扇窗**还没有**四边形"读成"已就绪"：三扇窗里有一扇的贴图还没
-        // 建出来、另两扇已就绪 ⇒ `all` 立刻为真 ⇒ 球面代理开始淡出（0.45 s）⇒ 那一扇窗背后
-        // 什么都没有 ⇒ 玩家看到"黑屏一下"。现在改走 [T2TakeoverGate]：
-        // 逐窗读"GPU 窗面在画 / CPU 贴图就绪 / 休眠窗不参与"，缺一扇就继续让代理画。
-        val contentStates =
-            skyRigs.map { rig ->
-                WindowContentState(
-                    windowId = rig.windowId,
-                    // 没有窗面位姿的窗（被拆掉 / 还没布局）与休眠窗一样不参与判据
-                    dormant = rig.dormant || rig.viewport == null,
-                    gpuSurfaceAlive = rig.windowId in gpuSurfaceWindowIds,
-                    cpuTextureReady = rig.surface?.slot?.hasTexture == true,
-                )
-            }
-        val takeoverDecision = t2TakeoverGate.decide(contentStates)
-        if (takeoverDecision.takenOver) {
-            surfaceViewBodyLabel = bodyLabel
-        } else if (takeoverDecision.released) {
-            // 接管之后又有窗连续失去内容（GPU 窗面塌掉 / 贴图被作废）：必须把 T2 收回。
-            // 不收回的话 `updatePlanetSphereProxies` 会一直跳过这颗天体的代理，
-            // 而那一扇窗背后什么都没有 ⇒ 空窗（BUG-0157 根因 D 的镜像情形）。
-            // 门自己已经把接管状态与确认帧数清零，这里只清 label。
-            surfaceViewBodyLabel = null
-        }
-        logT2TakeoverIfChanged(takeoverDecision)
-        // ---- 跨带淡化（2026-11-18）：CPU 窗面四边形的整体不透明度 ----
-        //
-        // 目标值只看"这一帧有没有一块贴图四边形真的在画"：图还没建好（800–919 ms）时
-        // 四边形是隐藏的，此时推进斜坡等于把淡入白白走完，等图到了已经是满强度 —— 又变回硬切。
-        //
-        // GPU 窗面在画时**直接跳到满强度**（不回斜坡）：那条路没有可变 alpha，
-        // 若此刻把 CPU 斜坡归零，等 GPU 降级回 CPU 时会从 0 淡入 —— 反而多出一次
-        // "地表消失 0.45 s"的闪烁（比原来的硬切更糟）。
-        val cpuQuadDrawn =
-            skyRigs.any { rig ->
-                val entry = rig.surface ?: return@any false
-                entry.slot.hasTexture && isEntityVisible(entry.entity)
-            }
-        if (gpuSurfaceDrawnThisFrame) {
-            surfaceViewFade.snapTo(1f)
-        } else {
-            surfaceViewFade.aimAt(if (cpuQuadDrawn) 1f else 0f)
-        }
-        val surfaceAlpha = surfaceViewFade.advance(surfaceFadeDeltaSeconds(nowNanos))
-        // 换向时打一行（取证用）：证明"窗面从 0 淡进来"而不是整块闪现。
-        val surfaceTarget = if (gpuSurfaceDrawnThisFrame || cpuQuadDrawn) 1f else 0f
-        if (lastSurfaceFadeTarget != surfaceTarget) {
-            lastSurfaceFadeTarget = surfaceTarget
-            Log.i(
-                TAG_PORTHOLE_SPACE,
-                "BAND-FADE: T2 窗面 目标=${if (surfaceTarget > 0f) "淡入" else "淡出"}" +
-                    " 起点=${"%.2f".format(surfaceAlpha)}" +
-                    " 路径=${if (gpuSurfaceDrawnThisFrame) "GPU(无 alpha，直接满强度)" else "CPU(斜坡)"}",
-            )
-        }
-        // `slot.setOpacity` 自己会跳过"没变"的写入，所以这里逐窗调是安全的
-        skyRigs.forEach { rig -> rig.surface?.slot?.setOpacity(surfaceAlpha) }
-        val latest = readout
-        if (latest != null) {
-            val text = latest.describe()
-            if (text != lastSurfaceViewReadout) {
-                lastSurfaceViewReadout = text
-                Log.i(
-                    TAG_PORTHOLE_SPACE,
-                    "SURFACE-VIEW: 曲壳带窗面 $text 窗数=" +
-                        "${skyRigs.count { it.surface != null }} 刷新=本帧 " +
-                        "（本帧完成 $rasterizedWindows 扇、推 $slicesThisFrame 片、" +
-                        "在途 ${surfaceRenderTasks.size} 扇、延后 $deferredByBudget 扇、" +
-                        "外周节流省 $throttledPeripheralWindows 扇、" +
-                        "休眠跳过 $dormantSkippedWindows 扇；" +
-                        "全质量 ${SURFACE_VIEW_MIN_INTERVAL_MS}ms、外周 ${SURFACE_VIEW_PERIPHERAL_INTERVAL_MS}ms" +
-                        " 或隔 ${SURFACE_VIEW_PERIPHERAL_FRAME_GAP - 1} 帧、" +
-                        "帧预算 ${SURFACE_VIEW_FRAME_BUDGET_NANOS / 1_000_000}ms）",
-                )
-            }
-        }
-        return uploaded
-    }
-
-    /**
-     * 把 T2 接管门的判定打进日志（**只在读数变化时**打一行）。
-     *
-     * ## 为什么必须有这行日志
-     *
-     * "窗外黑了一下"这类现象没有可回读的像素判据（空间层截图不可靠，KB C20），
-     * 事后只能靠日志对账：是"内容没齐就让代理淡走"（等待窗），还是"确认帧数不够"
-     * （首帧还没被合成器显示），还是"真的接管了、但窗心在夜面"（真实黑）。
-     * 三个原因对应三种完全不同的修法，没有读数就只能改代码重装去二分。
-     *
-     * @param decision 本帧判定
-     */
-    private fun logT2TakeoverIfChanged(decision: T2TakeoverDecision) {
-        // 夜面读数：逐窗太阳高度余弦里最小的那个（最暗的一扇决定"整窗看起来黑不黑"）
-        val nightWindows =
-            skyRigs.mapNotNull { rig ->
-                val cos = sunElevationCosByWindow[rig.windowId] ?: return@mapNotNull null
-                if (!isNightSide(cos)) return@mapNotNull null
-                "窗${rig.windowId}=${"%.2f".format(Locale.US, cos)}"
-            }
-        val readout =
-            "T2-接管门: ${decision.describe()}" +
-                if (nightWindows.isEmpty()) " 夜面=无" else " 夜面=${nightWindows.joinToString(" ")}"
-        if (readout == lastT2TakeoverReadout) return
-        lastT2TakeoverReadout = readout
-        Log.i(TAG_PORTHOLE_SPACE, readout)
-    }
-
-    /**
-     * 这一扇窗这一帧要不要**整块交给 GPU 着色器**（`planetSurface.glsl`）。
-     *
-     * ## 判据（全部成立才走 GPU）
-     *
-     * 1. 逐窗参数算得出来，且 [PlanetSurfaceRecipe.supportsGpuPath]：
-     *    **像素足迹 ≥ 64 m**（float32 在更细的频带上没有小数位）且**眼睛在球外**；
-     * 2. 着色器窗面能建出来（网格 + 材质，材质失败一次之后不再重试，
-     *    免得每帧白付一次 bundle 解析）；
-     * 3. 参数真的写得进去（[PlanetSurfaceShaderSurface.apply] 的读回校验）。
-     *
-     * ## 为什么只在 `refresh` 那一拍写参数
-     *
-     * 写一次要 `setParameter` 31 次（见 `applyParameters`），每帧写是纯浪费：
-     * 窗面与墙体都不动，只有眼位在变，而 CPU 那条路的刷新节奏本来就是
-     * [SURFACE_VIEW_MIN_INTERVAL_MS]（200 ms）。两侧同一节奏，来回切换时画面不会跳。
-     *
-     * ## 坐标
-     *
-     * [SurfaceViewPainter.centerDirectionUnit] 是**天球坐标**；着色器要的是 **Stage**。
-     * 用 [SkyFrameGeometry.localPositionM] 乘 `skyToStage`（与球面代理 / 星尘同一个转换），
-     * 天体基 `toBodyX/Y/Z` 同样乘这一次旋转 —— 三个轴一起转才是正交基。
-     *
-     * @return `true` = 本帧这扇窗由 GPU 画（调用方必须跳过 CPU 光栅）；
-     *   `false` = 走不了，调用方退回 CPU（**不许**两边都画）
-     */
-    private fun useShaderSurface(
-        rig: SkyRig,
-        viewport: WindowViewport,
-        request: PlanetSurfaceShaderRequest,
-        painter: SurfaceViewPainter,
-        refresh: Boolean,
-        skyToStage: FlightQuat,
-        eyeStageM: DoubleVec3,
-    ): Boolean {
-        val center = viewport.centerM
-        val eye = eyeStageM
-        val toWindowX = center.x.toDouble() - eye.x
-        val toWindowY = center.y.toDouble() - eye.y
-        val toWindowZ = center.z.toDouble() - eye.z
-        val windowDistanceM = sqrt(toWindowX * toWindowX + toWindowY * toWindowY + toWindowZ * toWindowZ)
-        // 中心方向与天体基都在**天球坐标**里定义，统一乘一次天球姿态。
-        // `FlightQuat.rotate` 收的是项目里的 float `Vec3`，所以进出各转一次类型
-        // （天球方向本身是单位向量，float 精度足够：只用于摆位与着色器入射方向）。
-        val centerStage = skyDirectionToStage(painter.centerDirectionUnit, skyToStage)
-        val distanceLength = sqrt(centerStage.x * centerStage.x + centerStage.y * centerStage.y + centerStage.z * centerStage.z)
-        if (!(distanceLength > 0.0) || !distanceLength.isFinite()) return false
-        // 方向**不取负**：`SurfaceViewPainter.centerDirectionUnit` 的契约就是
-        // 「眼睛 → 天体中心」（`SurfaceView.kt` 的同名属性注释、`TerrainSurfacePainter` 的
-        // `@param`），着色器的求交算式要的也是同一个方向（`centerStage = 眼→球心 · 眼距`）。
-        //
-        // ## 为什么这里曾经取负、以及为什么又改回来（2026-11-23 实测）
-        //
-        // 2026-11-22 观察到 `SURFACE-GPU-RAY` 的球心与窗心接近反平行，于是在**装配处**取负。
-        // 那一次改动的判据是"窗里出不出地面"，而当时摆位本身没对准，取负恰好把另一处的
-        // 反号抵消掉，于是看起来"修好了"（BUG-0154 §10.8）。
-        //
-        // 2026-11-23 用 `face window body 3` 做可验证的摆位后，反号有了可判定的证据：
-        // `FACE-CHECK: 天体=地球 窗外法线实际夹角=0.01°`（窗法线 = 眼→球心方向）之后，
-        // 同一帧 `SURFACE-GPU-RAY` 打出 `球心=(-0.046,0.079,0.996) 窗心=(0.018,0.074,-0.997)`
-        // ⇒ 球心方向恰好是窗法线的**负极**，`b < 0`、`tHit <= 0`，整窗落进"没打到球"分支，
-        // `debug 16` 读回 0.0（= 相差 180°），`debug 28` 读到的是天空色（30,59,117）。
-        // 也就是说：取负才是反号的那一处，`face window` 摆位反而是对的。
-        //
-        // 归属同一族缺陷：`BUG-0138`（同一个"球心方向"被两种消费者要成相反的两件事）。
-        val centerDirStage =
-            DoubleVec3(
-                centerStage.x / distanceLength,
-                centerStage.y / distanceLength,
-                centerStage.z / distanceLength,
-            )
-        // 窗心入射余弦 = |眼→天体中心方向 · 眼→窗心方向|：贴地正下方 ≈ 1，
-        // 窗边越掠越小，足迹随 1/cos 拉伸（与 CPU 光栅同一条修正，BUG-0123 根因 B）。
-        val incidenceCos =
-            if (windowDistanceM > 0.0) {
-                abs(
-                    centerDirStage.x * toWindowX / windowDistanceM +
-                        centerDirStage.y * toWindowY / windowDistanceM +
-                        centerDirStage.z * toWindowZ / windowDistanceM,
-                )
-            } else {
-                1.0
-            }
-        // 近表面足迹 = 眼到**地面**（不是眼到天体中心）乘像素角宽除以入射余弦。
-        val groundDistanceM = painter.eyeDistanceM - painter.radiusM
-        val footprintM =
-            PlanetSurfaceRecipe.footprintM(
-                groundDistanceM = groundDistanceM,
-                windowWidthM = viewport.halfWidthM * 2.0,
-                windowDistanceM = windowDistanceM,
-                widthPx = SURFACE_VIEW_BASE_WIDTH_PX,
-                incidenceCos = incidenceCos,
-            )
-        // 读数用：判据的输入必须能回读，否则"GPU 为什么没接管"只能靠猜
-        lastFootprintByWindow[rig.windowId] = footprintM
-        val toBodyX = skyDirectionToStage(request.toBodyX, skyToStage)
-        val toBodyY = skyDirectionToStage(request.toBodyY, skyToStage)
-        val toBodyZ = skyDirectionToStage(request.toBodyZ, skyToStage)
-        val recipe =
-            request
-                .recipeOf(
-                    centerDirectionUnit = centerDirStage,
-                    eyeDistanceM = painter.eyeDistanceM,
-                    texelGroundM = footprintM,
-                )
-                .copy(toBodyX = toBodyX, toBodyY = toBodyY, toBodyZ = toBodyZ)
-        // 窗心处的太阳高度余弦（纯几何，不需要像素回读）：`sunDirectionBody` 在天体基里，
-        // 用同一组（已转到 Stage 的）天体轴把它换到 Stage，再与窗心方向点乘。
-        // 只作"黑帧归因"读数用（见 [sunElevationCosByWindow]），不参与任何画面分支。
-        sunElevationCosByWindow[rig.windowId] =
-            sunElevationCos(
-                sunX = toBodyX.x * request.sunDirectionBody.x +
-                    toBodyY.x * request.sunDirectionBody.y +
-                    toBodyZ.x * request.sunDirectionBody.z,
-                sunY = toBodyX.y * request.sunDirectionBody.x +
-                    toBodyY.y * request.sunDirectionBody.y +
-                    toBodyZ.y * request.sunDirectionBody.z,
-                sunZ = toBodyX.z * request.sunDirectionBody.x +
-                    toBodyY.z * request.sunDirectionBody.y +
-                    toBodyZ.z * request.sunDirectionBody.z,
-                centerX = centerDirStage.x,
-                centerY = centerDirStage.y,
-                centerZ = centerDirStage.z,
-            )
-        // 门槛按着色器变体取：真机版 64 m，模拟器 Lite 版放宽到 1 m（片元已改锚点相对坐标）。
-        val minFootprintM =
-            if (EmulatorRuntime.isEmulator()) {
-                PlanetSurfaceRecipe.GPU_MIN_FOOTPRINT_LITE_M
-            } else {
-                PlanetSurfaceRecipe.GPU_MIN_FOOTPRINT_M
-            }
-        if (!recipe.supportsGpuPath(minFootprintM)) {
-            reportGpuGate(
-                windowId = rig.windowId,
-                reason = gpuGateReasonOf(recipe, minFootprintM, footprintM),
-                footprintM = footprintM,
-                landforms = recipe.landforms,
-            )
-            return false
-        }
-        // 接管成功：清掉上一次的拒绝原因（下次再被拒要重新打一行）
-        if (gpuGateReasonByWindow.remove(rig.windowId) != null) {
-            Log.i(TAG_PORTHOLE_SPACE, "SURFACE-VIEW: 窗 ${rig.windowId} 的 GPU 判据恢复满足，改回 GPU 窗面")
-        }
-        val existingSurface = rig.shaderSurface
-        if (existingSurface != null && !existingSurface.isBuilt) {
-            // 建过又塌了（世界重建 / 资源池拒绝）：当没有，按新建处理
-            existingSurface.close()
-            rig.shaderSurface = null
-        }
-        val eyeVector = eye.toVector3()
-        val surface = rig.shaderSurface
-        if (surface == null) {
-            val created = createShaderSurface(rig) ?: return false
-            // 先摆位再建件：`show` 结束时按窗的三轴写 31 个端口，
-            // 没有摆位就只能放弃（`apply` 返回 false，实体被拆掉 —— 2026-11-16 踩过）。
-            created.placeAt(viewport = viewport, eyeM = eyeVector)
-            if (!created.show(recipe)) {
-                created.close()
-                rig.shaderSurface = null
-                Log.w(
-                    TAG_PORTHOLE_SPACE,
-                    "SURFACE-VIEW: GPU 窗面建件失败，本窗退回 CPU 光栅（足迹 ${footprintM.toLong()} m）",
-                )
-                return false
-            }
-            created.setVisible(true)
-            Log.i(
-                TAG_PORTHOLE_SPACE,
-                "SURFACE-VIEW: GPU 窗面已接管窗 ${rig.windowId}（足迹 ${footprintM.toLong()} m，" +
-                    "眼距 ${painter.eyeDistanceM.toLong()} m，" +
-                    "窗面 ${"%.2f".format(viewport.halfWidthM * 2.0)}×" +
-                    "${"%.2f".format(viewport.halfHeightM * 2.0)} m，" +
-                    // 云量 / 雾色 / 大气是"发白 / 整片糊住"这类现象的第一组自变量：
-                    // 没有这三项读数时，只能靠改代码再重装去二分（2026-11-18 T2 发白排查）。
-                    "云量 ${"%.2f".format(recipe.cloudCoverage)}，" +
-                    "雾色 (${"%.2f".format(recipe.hazeColor.red)}," +
-                    "${"%.2f".format(recipe.hazeColor.green)}," +
-                    "${"%.2f".format(recipe.hazeColor.blue)})，" +
-                    "大气=${if (recipe.hasAtmosphere) "有" else "无"}，" +
-                    // 地貌读数：P2-B5b 的验收判据是"近处接管时 GPU 真的算了坑"，
-                    // 没有这一行只能靠人眼比对画面与碰撞。
-                    "地貌=${landformPortsTextOf(recipe)}）",
-            )
-            return true
-        }
-        if (refresh) {
-            surface.placeAt(viewport = viewport, eyeM = eyeVector)
-            if (!surface.apply(recipe)) return false
-            // 入射参数数值读数（BUG-0154 §10.7 取证）：屏幕像素会被窗面淡化混色，
-            // 读数靠不住；这里直接打"着色器拿到的是什么"。
-            // 只判三件事：球心方向是否指向地面、射线基是否指向窗外、眼距是否为物理米。
-            val nowNanos = System.nanoTime()
-            if (nowNanos - lastShaderRayLogNanos >= shaderRayLogIntervalNanos) {
-                lastShaderRayLogNanos = nowNanos
-                Log.i(
-                    TAG_PORTHOLE_SPACE,
-                    "SURFACE-GPU-RAY: 窗${rig.windowId}" +
-                        " 球心=(${"%.3f".format(Locale.US, centerDirStage.x)}," +
-                        "${"%.3f".format(Locale.US, centerDirStage.y)}," +
-                        "${"%.3f".format(Locale.US, centerDirStage.z)})" +
-                        " 窗心=(${"%.3f".format(Locale.US, toWindowX / windowDistanceM)}," +
-                        "${"%.3f".format(Locale.US, toWindowY / windowDistanceM)}," +
-                        "${"%.3f".format(Locale.US, toWindowZ / windowDistanceM)})" +
-                        " 入射余弦=${"%.3f".format(Locale.US, incidenceCos)}" +
-                        " 眼距=${painter.eyeDistanceM.toLong()}m" +
-                        " 半径=${painter.radiusM.toLong()}m" +
-                        " 天球旋转=${if (groundSkyRotation != null) "贴地覆盖" else "飞行姿态"}",
-                )
-            }
-        }
-        surface.setVisible(true)
-        return true
-    }
-
-    /**
-     * GPU 判据被拒的**原因名**（只用于日志与状态读数）。
-     *
-     * 顺序与 [PlanetSurfaceRecipe.supportsGpuPath] 的三条判据一致，
-     * 这样"日志里写的原因"与"代码里先卡哪一条"不会各说各话。
-     *
-     * @param recipe 本帧着色器参数
-     * @param minFootprintM 本变体的足迹门槛（真机 64 m / 模拟器 Lite 1 m）
-     * @param footprintM 本窗算出的像素足迹（米）
-     * @return 形如 `地貌槽(不精确)` / `足迹(12m<64m)` / `球内` 的短文本；满足时返回 `null`
-     */
-    private fun gpuGateReasonOf(
-        recipe: PlanetSurfaceRecipe,
-        minFootprintM: Double,
-        footprintM: Double,
-    ): String? {
-        if (footprintM < minFootprintM) {
-            return "足迹(${"%.1f".format(Locale.US, footprintM)}m<${"%.0f".format(Locale.US, minFootprintM)}m)"
-        }
-        if (recipe.eyeDistanceM <= recipe.radiusM) {
-            return "球内(眼距 ${"%.0f".format(Locale.US, recipe.eyeDistanceM)}m ≤ 半径 ${"%.0f".format(Locale.US, recipe.radiusM)}m)"
-        }
-        if (!recipe.landforms.exact) {
-            return "地貌槽(五槽装不下这份配方)"
-        }
-        return null
-    }
-
-    /**
-     * 记一条"GPU 判据拒绝原因"，**只在原因变化时**打日志。
-     *
-     * 为什么不能每帧打：`useShaderSurface` 逐帧逐窗调用，每帧一行会把
-     * `SURFACE-VIEW` 的接管日志冲掉（本文件已经踩过"日志刷屏导致现场看不出先后"）。
-     *
-     * @param windowId 舷窗 id
-     * @param reason [gpuGateReasonOf] 的结果（`null` = 判据其实满足，调用方不该调这里）
-     * @param footprintM 本窗足迹（米，日志用）
-     * @param landforms 本帧的地貌端口写法（日志用：有没有地貌 / 装不装得下）
-     */
-    private fun reportGpuGate(
-        windowId: Long,
-        reason: String?,
-        footprintM: Double,
-        landforms: LandformPorts,
-    ) {
-        val text = reason ?: "未知"
-        if (gpuGateReasonByWindow[windowId] == text) return
-        gpuGateReasonByWindow[windowId] = text
-        val landformText =
-            when {
-                !landforms.exact -> "五槽装不下"
-                landforms.anyActive -> "有（五槽）"
-                else -> "无"
-            }
-        Log.i(
-            TAG_PORTHOLE_SPACE,
-            "SURFACE-VIEW: 窗 $windowId 本帧走 CPU 光栅，GPU 判据未满足 —— $text" +
-                "（足迹 ${"%.1f".format(Locale.US, footprintM)}m，地貌 $landformText）",
-        )
-    }
-
-    /**
-     * 地貌五槽的一行读数（接管日志用）：`无` / `大坑0.20@45000 中坑0.11@12000 …`。
-     *
-     * 只读端口写法，不做任何判断：目的是让现场能从日志直接看出"GPU 这一帧到底拿到哪些地貌"。
-     */
-    private fun landformPortsTextOf(recipe: PlanetSurfaceRecipe): String {
-        val ports = recipe.landforms
-        if (!ports.anyActive) return if (ports.exact) "无" else "无(槽不精确)"
-        val parts = mutableListOf<String>()
-        fun append(label: String, slot: com.spacetraveler.surface.gpu.LandformSlot) {
-            if (!slot.isActive) return
-            parts += "$label${"%.2f".format(Locale.US, slot.strength01)}@${slot.featureScaleM.toLong()}"
-        }
-        append("大坑", ports.craterLarge)
-        append("中坑", ports.craterSmall)
-        append("峡谷", ports.canyon)
-        append("火山", ports.volcano)
-        append("沙丘", ports.dune)
-        return parts.joinToString(" ")
-    }
-
-    /**
      * 天球方向 → Stage 方向（同一个旋转，天体基三轴必须一起转才是正交基）。
      *
      * @param skyDirection 天球坐标里的单位方向
@@ -5993,87 +5376,6 @@ class PortholeSpace(
                 Vec3(skyDirection.x.toFloat(), skyDirection.y.toFloat(), skyDirection.z.toFloat()),
             )
         return DoubleVec3(rotated.x.toDouble(), rotated.y.toDouble(), rotated.z.toDouble())
-    }
-
-    /**
-     * 为这扇窗建一块 GPU 窗面（幂等；失败返回 `null` 并记一条日志，本帧退回 CPU）。
-     *
-     * 「模拟器用哪一版着色器」只在**这一处**决定（`gpu-dual-path.mdc`：斜切只在组合根）：
-     * 模拟器上真机版会把渲染线程冻住（KB C73），所以模拟器走 `planetSurfaceLite.glsl`；
-     * 真机走与 CPU 高度场逐位同源的正式版。
-     */
-    private fun createShaderSurface(rig: SkyRig): PlanetSurfaceShaderSurface? {
-        val materialPath =
-            if (EmulatorRuntime.isEmulator()) {
-                PlanetSurfaceShaderSurface.MATERIAL_PATH_LITE
-            } else {
-                PlanetSurfaceShaderSurface.MATERIAL_PATH
-            }
-        val created =
-            PlanetSurfaceShaderSurface(
-                content = content,
-                universeWorld = { rig.world },
-                materialPath = materialPath,
-                demTextureProvider = demTextureProvider,
-                albedoTextureProvider = albedoTextureProvider,
-            )
-        Log.i(
-            TAG_PORTHOLE_SPACE,
-            "SURFACE-VIEW: GPU 窗面着色器 = ${if (materialPath.endsWith("LiteMaterial")) "模拟器版" else "真机版"}",
-        )
-        rig.shaderSurface = created
-        return created
-    }
-
-    /**
-     * 把一张窗面图像**提交到后台**建贴图，建好后回主线程换绑。
-     *
-     * ## 为什么提交也算"上传成功"
-     *
-     * 调用方（[showSurfaceView]）的返回值语义是"这一帧有没有产出新图"，不是"GPU 上已经换好了"。
-     * 后台建一张要 800 ms 以上，期间画面停在上一帧 —— 这是**刻意**的：宁可见到 1–2 s 前的
-     * 地表（内容本来就是缓慢放大），也不要每帧卡死。
-     *
-     * ## 失败降级
-     *
-     * 平台若要求贴图在**渲染线程**创建（`create` 内部绑 GL context），后台调用会抛异常。
-     * 这里把 [backgroundTextureUploadUsable] 永久置 `false`，之后回到主线程同步上传 ——
-     * 慢，但不会整条 T2 消失。
-     *
-     * @param entry 窗面实体与贴图槽
-     * @param image 这一帧的光栅化结果（`argb` 会被拷进新位图，之后调用方可以改它）
-     * @return 是否成功提交（`false` = 位图分配失败，本帧没有新图）
-     */
-    private fun submitBackgroundUpload(entry: SurfaceWindowEntry, image: SurfaceViewImage): Boolean {
-        val bitmap =
-            runCatching { surfaceViewBitmapOf(image) }
-                .onFailure { entry.slot.noteFailure(it.message) }
-                .getOrNull()
-                ?: return false
-        entry.uploadInFlight = true
-        surfaceUploadExecutor.execute {
-            val created = runCatching { createSurfaceViewTextureFromBitmap(bitmap) }
-            runCatching { bitmap.recycle() }
-            if (created.isFailure) {
-                // 平台不接受后台建贴图 ⇒ 永久回主线程（只翻一次，不要每张都试）
-                backgroundTextureUploadUsable = false
-                Log.w(
-                    TAG_PORTHOLE_SPACE,
-                    "SURFACE-VIEW: 后台建贴图失败，后续改回主线程 -> ${created.exceptionOrNull()?.message}",
-                )
-            }
-            surfaceUploadHandler.post {
-                entry.uploadInFlight = false
-                if (disposed) {
-                    created.getOrNull()?.let { runCatching { it.close() } }
-                    return@post
-                }
-                created
-                    .onSuccess { perfTrace("ST/t2Bind") { entry.slot.bind(it) } }
-                    .onFailure { entry.slot.noteFailure(it.message) }
-            }
-        }
-        return true
     }
 
     /**
@@ -6097,6 +5399,23 @@ class PortholeSpace(
             "SURFACE-VIEW: T3 地形接管 天体=${bodyLabel ?: "解除（退回 T1/T2）"}",
         )
         return true
+    }
+
+    /**
+     * 诊断读数：某天体的**球面代理**这一帧画不画、透明度多少。
+     *
+     * 为什么需要它：`SURFACE-LAYERS` 要回答"窗外空了，是代理被淡出了、还是根本没建"。
+     * 只读、幂等、不写 ECS；取不到就当"不可见 / alpha=0"（与 [applyPlanetProxyFade]
+     * 的降级口径一致，不会因为读数本身改变行为）。
+     *
+     * @param bodyLabel 天体 label（与 `setTerrainOwnedBody` 同一套 key）
+     * @return 一行读数，可直接拼进日志
+     */
+    fun planetProxyLayersOf(bodyLabel: String): String {
+        val alpha = planetProxyFades[bodyLabel]?.fade?.alpha ?: 0f
+        val entity = worldRigs.firstOrNull()?.planetProxies?.get(bodyLabel)
+        val visible = entity != null && isEntityVisible(entity)
+        return "a=${"%.2f".format(alpha)} ${if (visible) "可见" else "隐藏"}"
     }
 
     /**
@@ -6896,7 +6215,10 @@ class PortholeSpace(
         lastFootprintByWindow.clear()
         gpuGateReasonByWindow.clear()
         // 在途分片同样作废：它们冻结的是"还在带内"的几何，重进带后要按新几何重画
-        surfaceRenderTasks.clear()
+        clearSurfaceRenderTasks()
+        // 分辨率档位也跟着复位：下一次进带大概率不是装配期（`lastRasterWidthPx` 留着会让
+        // 新的一轮"首图"按旧档位的行数打印分辨率日志，判据看起来像没生效）
+        skyRigs.forEach { rig -> rig.surface?.lastRasterWidthPx = 0 }
         // `surfaceTextureBodyLabel` **不清**：同一颗天体离开再回来时，贴图槽里的图仍然有效
         // （内容属于它、只是这一刻不该显示），清了就白付一次 800–919 ms 的贴图重建。
         skyRigs.forEach { rig -> rig.surface?.let { setEntityVisible(it.entity, false) } }
@@ -7020,7 +6342,7 @@ class PortholeSpace(
         gpuGateReasonByWindow.clear()
         gpuSurfaceWindowIds.clear()
         sunElevationCosByWindow.clear()
-        surfaceRenderTasks.clear()
+        clearSurfaceRenderTasks()
         t2TakeoverGate.reset()
         lastT2TakeoverReadout = null
         surfaceViewFade.snapTo(0f)
@@ -7123,160 +6445,6 @@ class PortholeSpace(
                 windowPlaneDistanceM() + CelestialDepthCompression.MIN_EYE_CLEARANCE_M,
             maxRenderDistanceM = skyRadiusM * SKY_BODY_DEPTH_FRACTION,
         ).coerceIn(SurfaceBandSpec.T0_T1_BOUNDARY_DEG, SurfaceBandSpec.T1_T2_BOUNDARY_DEG)
-
-    /**
-     * 让**逐像素窗面四边形**安全接管这颗天体所需的最小物理半角（度）；`null` = 没有窗能被它盖满。
-     *
-     * ## 为什么需要它（ADR-0026）
-     *
-     * T2 四边形是不透明的，只有当"天体圆面铺满整窗"时才能接管 —— 否则圆面外面的像素
-     * 会被画成一片假大气（`psSky`），把星空糊掉。判据本体在
-     * [com.spacetraveler.surface.SurfaceQuadCoverage]（纯函数），这里只负责把
-     * 本帧的**窗位姿 + 眼位 + 天球姿态**喂进去。
-     *
-     * ## 为什么要取各窗的最小值
-     *
-     * 接管状态是**天体级**的（`SurfaceHandoverLatch` 只有一个），而同一颗天体可能同时
-     * 落在两扇窗里：只要**有一扇**窗能被盖满，四边形就是安全的（另一扇窗看到的也是同一份几何）。
-     * 取最小值 = 最宽松的那扇窗说了算，与"注视锥里有没有哪扇窗看得见"同一条口径。
-     *
-     * @param skyDirection 天球未旋转系里眼 → 天体中心的单位方向（`SkyBody.direction`）
-     * @return 所需半角（度）；没有窗 / 窗面位姿缺失 / 眼贴在窗面上时返回 `null`（保持原判据）
-     */
-    fun surfaceQuadCoverageDeg(skyDirection: Vec3): Double? {
-        if (skyRigs.isEmpty()) return null
-        val skyToStage = effectiveSkyRotation ?: FlightQuat.IDENTITY
-        val stageDirection = SkyFrameGeometry.stageDirection(skyDirection, skyToStage).toDoubleVec3()
-        val eye = eyeWorldM.toDoubleVec3()
-        var requiredDegrees = Double.MAX_VALUE
-        skyRigs.forEach { rig ->
-            val viewport = rig.viewport ?: return@forEach
-            val offAxis = SurfaceQuadCoverage.offAxisDeg(viewport, stageDirection)
-            val windowAngle = SurfaceQuadCoverage.maxWindowAngleDeg(viewport, eye)
-            val required = SurfaceQuadCoverage.requiredHalfAngleDeg(offAxis, windowAngle)
-            if (required < requiredDegrees) requiredDegrees = required
-        }
-        return if (requiredDegrees == Double.MAX_VALUE) null else requiredDegrees
-    }
-
-    /**
-     * 取（必要时建）T2 窗面四边形网格。
-     *
-     * 与其它层不同，**失败不缓存**：下一次进带还会再试一次
-     * （资源池紧张时 `createWithMeshModel` 会偶发失败，KB C30）。
-     */
-    private fun ensureSurfaceViewQuadMesh(): MeshResource? {
-        surfaceViewQuadMesh?.let { return it }
-        val mesh =
-            runCatching { createSurfaceViewQuadResource() }
-                .onFailure { logLayerBuildFailure("曲壳带窗面网格", it) }
-                .getOrNull()
-                ?: return null
-        surfaceViewQuadMesh = mesh
-        // 网格刚建出来：已经存在的窗要立刻能挂上（否则要等下一次重建窗口）
-        Log.i(TAG_PORTHOLE_SPACE, "SURFACE-VIEW: 曲壳带窗面网格已建立")
-        return mesh
-    }
-
-    /**
-     * 为一扇窗建 T2 窗面实体（已建则直接返回）。
-     *
-     * 变换直接由 [WindowViewport] 给出：位置 = 窗心（世界根就在窗心，所以局部为 0）、
-     * 旋转 = `(right, up, normal)` 三轴、缩放 = `(2×半宽, 2×半高, 1)`。
-     * 四边形是单位 1×1，所以缩放就是窗的真实米数。
-     */
-    private fun ensureSurfaceWindowEntry(
-        rig: SkyRig,
-        mesh: MeshResource,
-        viewport: WindowViewport,
-    ): SurfaceWindowEntry? {
-        rig.surface?.let { return it }
-        val slot = createSurfaceWindowMaterialSlot() ?: return null
-        val entity =
-            runCatching {
-                    ModelEntity(mesh = mesh, material = slot.material)
-                        .apply { setName("SurfaceShellBand") }
-                }
-                .onFailure { logLayerBuildFailure("曲壳带窗面实体", it) }
-                .getOrNull()
-                ?: return null
-        rig.world.addChild(entity)
-        // 注意：**不进** rotatingEntities —— 图像按 Stage 位姿算，跟着天球转会立刻错位
-        val entry = SurfaceWindowEntry(entity, slot)
-        // 建件那一帧就把位姿写上（大小 / 中心用**当前** viewport，不是建 rig 时的副本）
-        applySurfaceWindowTransform(entry, rig, viewport)
-        rig.surface = entry
-        return entry
-    }
-
-    /**
-     * 把**当前**窗面位姿写进 T2 四边形实体的变换（位置 / 朝向 / 尺寸）。
-     *
-     * ## 为什么不能只在建件时写一次
-     *
-     * `ensureSurfaceWindowEntry` 拿到的 viewport 在窗口重建那一刻就被拍下来了：
-     * 玩家之后用平板把窗拉大 / 缩小、拖到别的方位，布置流程在启动后再排一次整墙窗，
-     * 或者窗所在的墙换掉时，四边形都会停在旧尺寸与旧中心上。表现有两种（都会出现）：
-     *
-     * - 四边形比窗**小** ⇒ 窗内边缘露出一圈星空 / 窗面，画面像"天体嵌在一块悬空的板里"；
-     * - 四边形比窗**大** ⇒ 地表溢出到窗框与墙皮上。
-     *
-     * ## 判据为什么是整份位姿
-     *
-     * 只比宽高挡不住"拖动"与"换墙"：那两种变化里尺寸不变而中心 / 朝向变了。
-     * [WindowViewport] 是 data class，整份比较即可，写一次之后稳态零开销。
-     *
-     * @param entry 这扇窗的 T2 四边形
-     * @param rig 窗所属的天空装配（只用来取世界原点）
-     * @param viewport 本帧的窗面位姿（Stage 米）
-     */
-    private fun applySurfaceWindowTransform(
-        entry: SurfaceWindowEntry,
-        rig: SkyRig,
-        viewport: WindowViewport,
-    ) {
-        if (entry.appliedViewport == viewport) return
-        entry.appliedViewport = viewport
-        val transform = entry.entity.components[TransformComponent::class.java] ?: return
-        val basis =
-            FlightQuat.quatFromBasis(
-                xAxis = Vec3(
-                    viewport.rightAxis.x.toFloat(),
-                    viewport.rightAxis.y.toFloat(),
-                    viewport.rightAxis.z.toFloat(),
-                ),
-                yAxis = Vec3(
-                    viewport.upAxis.x.toFloat(),
-                    viewport.upAxis.y.toFloat(),
-                    viewport.upAxis.z.toFloat(),
-                ),
-                zAxis = Vec3(
-                    viewport.normalAxis.x.toFloat(),
-                    viewport.normalAxis.y.toFloat(),
-                    viewport.normalAxis.z.toFloat(),
-                ),
-            )
-        // 世界根在 Stage 原点 ⇒ 世界局部坐标 = Stage 坐标，直接用窗面中心。
-        // 旧实现在窗心建世界，所以这里是 `Vector3.ZERO`（共享世界后必须改，否则
-        // 所有窗的曲壳带四边形都会叠在房间原点、只剩最后一张可见）。
-        transform.setPosition((viewport.centerM.toVec3() - rig.worldState.originM).toVector3())
-        runCatching { transform.setQuaternion(basis.toSdkQuat()) }
-            .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SURFACE-VIEW: 写四边形朝向失败 -> ${it.message}") }
-        transform.setScaleVector(
-            Vector3(
-                (2.0 * viewport.halfWidthM).toFloat(),
-                (2.0 * viewport.halfHeightM).toFloat(),
-                1f,
-            ),
-        )
-        Log.i(
-            TAG_PORTHOLE_SPACE,
-            "SURFACE-VIEW: 曲壳带窗面按窗位姿摆放 窗=${rig.windowId} " +
-                "半宽=${"%.2f".format(viewport.halfWidthM)} 半高=${"%.2f".format(viewport.halfHeightM)} " +
-                "中心=(${"%.2f".format(viewport.centerM.x)}, ${"%.2f".format(viewport.centerM.y)}, " +
-                "${"%.2f".format(viewport.centerM.z)})",
-        )
-    }
 
     /**
      * 眼睛到**窗平面**的距离（米）。
@@ -9894,6 +9062,8 @@ class PortholeSpace(
         // `submitBackgroundUpload` 的回调看到它就直接 close 新贴图，不再碰已回收的实体。
         disposed = true
         surfaceUploadExecutor.shutdown()
+        // 光栅化线程同样先停：`disposed` 标记让它在下一块就退出，不再往结果队列里放图
+        surfaceRasterWorker.shutdown()
         // 地球圆面重烘：先停调度器，再关线程与它换下来的那张图（顺序反了会让后台结果回投到
         // 已销毁的实体上 —— 与 `surfaceUploadExecutor` 同一约定）
         earthDiscRefresher?.dispose()
@@ -9966,7 +9136,7 @@ class PortholeSpace(
         surfaceRasterFrameByWindow.clear()
         lastFootprintByWindow.clear()
         gpuGateReasonByWindow.clear()
-        surfaceRenderTasks.clear()
+        clearSurfaceRenderTasks()
         surfaceTextureBodyLabel = null
         clearPlanetSphereProxies()
         planetProxyMeshes.values.forEach { closeQuietly(it.mesh, "行星球面代理网格") }

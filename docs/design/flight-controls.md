@@ -142,8 +142,23 @@ interface FlightControl {
 
 - 实体杆：`CockpitStickAxes.write(control, channels)`，手不在杆上（含早退路径）调 `release`，
   重复让出幂等。
-- 自动驾驶：每帧开头 `releaseSource(AUTOPILOT)`，航线段结束用 `releaseAxis`，
+- 自动驾驶：`releaseSource(AUTOPILOT)` 每帧一次，航线段结束用 `releaseAxis`，
   这样"这一帧没写"就等于"这一帧没有自动驾驶意图"。
+  **释放点必须排在「消费之后、写者之前」**：唯一消费者是 `FlightSession.advanceBy`
+  （`FlightDynamics.step` 读仲裁后的快照），唯一写者是 `advanceSystemCruise`
+  及其内部的 `advanceWaypointApproach`。三者帧内顺序固定为
+
+  ```
+  消费（advanceBy） → 释放（releaseSource(AUTOPILOT)） → 写（航线段 setAxis） → 下一帧消费
+  ```
+
+  放在消费之前会让航线刚写下的轴在被读到之前清空，动力学永远看到 0
+  （2026-12-10 实测：`FLIGHT-INPUT` 打出偏航 -0.35 / 俯仰 -1.00，姿态零变化，见 BUG-0348）。
+  代价是脚本轴比状态晚一帧被消费（≤1 帧），比例控制下可忽略。
+  **不要**为了消掉这一帧延迟把航线写者挪到消费之前 —— 航线要读本帧状态。
+- 手 / 平板 / 轮盘源**不参与**每帧释放：它们的意图跨帧有效，直到显式 `releaseAxis`。
+  因此用高优先级源写 `0` 等于"我要它停在 0"，会一直压住自动驾驶（BUG-0347）：
+  调试归零必须走 `setAxisOrRelease`。
 
 **摇杆零位与死区**：杆位移相对**起抓点** `grab.startHandM`（不是杆的静态转轴），
 死区 `STICK_DEAD_ZONE = 0.03`（3 % × 62 mm ≈ 1.9 mm）内恒为 0，死区外按

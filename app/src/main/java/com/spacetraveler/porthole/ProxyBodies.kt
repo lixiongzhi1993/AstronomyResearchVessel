@@ -139,8 +139,16 @@ internal const val IMPOSTOR_MINIMUM_DIRECTION_LENGTH_SQUARED = 0.5f
 /** 目的地占位实体名（调试读数 / 场景树里认得出）。 */
 internal const val IMPOSTOR_ENTITY_NAME = "WarpApproachImpostor"
 
-/** 红移 / 蓝移遮罩实体名（调试读数 / 场景树里认得出）。 */
-internal const val REDSHIFT_CURTAIN_ENTITY_NAME = "WarpRedshiftCurtain"
+/** 红移 / 蓝移遮罩**前片**（蓝移）实体名（调试读数 / 场景树里认得出）。 */
+internal const val REDSHIFT_CURTAIN_ENTITY_NAME = "WarpRedshiftCurtainFront"
+
+/**
+ * 红移 / 蓝移遮罩**后片**（红移）实体名。
+ *
+ * 两片是独立实体：上载按顶点线性计费且只能主线程（KB 06 §7.4.1），
+ * 拆开后每帧只换一片，见 `PortholeSpace.showRedshiftCurtainHalf`。
+ */
+internal const val REDSHIFT_CURTAIN_REAR_ENTITY_NAME = "WarpRedshiftCurtainRear"
 
 /** 图层建失败前几次逐条打日志（超过后按 [LAYER_FAILURE_SUMMARY_EVERY] 抽样）。 */
 internal const val LAYER_FAILURE_VERBOSE_LIMIT = 3

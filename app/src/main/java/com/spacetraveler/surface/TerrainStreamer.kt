@@ -108,12 +108,19 @@ data class TerrainStreamTick(
     val inFlightCount: Int,
     val pinnedChunkCount: Int = 0,
     val droppedPinnedCount: Int = 0,
+    /**
+     * 本帧被逐环换级保护下来的**兜底块**数（不在计划里、但覆盖着还在生成的细块）。
+     *
+     * `> 0` 是**预期**状态：说明换级正在进行，画面由粗一级的块兜着，不会露洞。
+     * 若它长期不回落（十几帧都是同一个非零值），说明细化被卡住了，去查生成预算与失败重试。
+     */
+    val retainedBackdropCount: Int = 0,
 ) {
     /** 一行读数，用于 `T3-STREAM` 日志。 */
     fun describe(): String =
         "状态=$state 计划=$wantedChunkCount 丢=$droppedByCapacity 在画=$residentChunkCount " +
             "在飞=$inFlightCount 生成=${builds.size} 上传=${uploads.size} 归还=${evictions.size} " +
-            "常驻=$pinnedChunkCount 弃常驻=$droppedPinnedCount"
+            "常驻=$pinnedChunkCount 弃常驻=$droppedPinnedCount 兜底=$retainedBackdropCount"
 }
 
 /**
@@ -227,6 +234,19 @@ class TerrainStreamer(
 
     /** 上一帧生效的常驻块数（只给 [statusText] 用，不参与调度）。 */
     private var lastPinnedCount: Int = 0
+
+    /**
+     * 本帧被"逐环换级"保护下来的兜底块（按 LRU 顺序，最老的在前）。
+     *
+     * 这些块不在本帧计划里，但它覆盖的地面上有更细的块还在生成 —— 现在删掉就会露洞
+     * （判据见 [TerrainRingSwitch.mayRetire]）。它们只受**软保护**：
+     * 槽位耗尽、需要腾地方给新块时，仍然会把最老的这块还回去（否则新块永远排不上，
+     * 兜底块就成了永久占位）。
+     */
+    private val retainedBackdrops = LinkedHashSet<TerrainChunkKey>()
+
+    /** 上一帧留下的兜底块数（只给 [statusText] 与 [TerrainStreamTick] 用）。 */
+    private var lastRetainedBackdropCount: Int = 0
 
     /** 上一帧的常驻集（[onBuildFinished] 判"算完时还需不需要"用）。 */
     private var lastPinnedChunks: Set<TerrainChunkKey> = emptySet()
@@ -371,6 +391,7 @@ class TerrainStreamer(
         }
 
         val evictions = ArrayList<TerrainChunkKey>()
+        retainedBackdrops.clear()
         if (!request.isTerrainEnabled) {
             // 离开 T3：先把**没用完**的中间态全部丢掉（这些块上不了画面，留着只会占槽）
             for (key in pendingUploadChunks.toList()) releaseSlot(key)
@@ -383,7 +404,23 @@ class TerrainStreamer(
             }
         } else {
             // ---- 2. 归还不在计划里的在画块（逐帧，避免一次几十次 ECS 写）----
+            //
+            // 逐环换级：不在计划里的粗块**不许抢在细块上屏之前退场**。
+            // 换级（种子变细一级）会让整份计划换地址，此时上一帧在画的块全部"不在计划里"；
+            // 若照旧逐帧归还，屏幕上会先是"外围一圈空白"，再是"越降越空"（BUG-0350）。
+            // 判据在 `TerrainRingSwitch`：它覆盖的地面上有更细的块被要、且那些细块还没全在画
+            // ⇒ 它是那片地唯一的画面，留着。软保护上限 [MAX_RETAINED_BACKDROPS]。
+            val residentKeySet = residentChunks.keys.toHashSet()
             for (key in leastRecentlyUsedUnwanted()) {
+                if (!TerrainRingSwitch.mayRetire(key, wantedKeys, residentKeySet)) {
+                    if (retainedBackdrops.size < MAX_RETAINED_BACKDROPS) {
+                        retainedBackdrops.add(key)
+                        continue
+                    }
+                    // 兜底块已经够多了：宁可淘汰最老的一块兜底，也不让槽位被永久占住。
+                    val oldest = retainedBackdrops.firstOrNull()
+                    if (oldest != null) retainedBackdrops.remove(oldest)
+                }
                 if (evictions.size >= maxEvictionsPerTick) break
                 // 毫米档常驻：哪怕这一帧已经不在计划里（换环数 / 裁剪 / 移动过半块），也不淘汰。
                 // 出了 30 m 就不再出现在 pinnedChunks 里，下一帧照常按 LRU 归还 —— 不会漏。
@@ -392,6 +429,7 @@ class TerrainStreamer(
                 releaseSlot(key)
             }
         }
+        lastRetainedBackdropCount = retainedBackdrops.size
 
         // ---- 3. 排上传 ----
         val uploads = ArrayList<TerrainChunkSlotTask>()
@@ -441,7 +479,9 @@ class TerrainStreamer(
                 if (pendingUploadChunks.contains(key)) continue
                 if (uploadingChunks.contains(key)) continue
                 if ((retryAfterTick[key] ?: -1) > tickIndex) continue
-                val slot = freeSlots.removeFirstOrNull() ?: break
+                // 槽位没了：先回收**最老的兜底块**。兜底块只是"别露洞"的软保护，
+                // 没有它新块永远排不上，洞也永远填不上（否则换级时就地死锁）。
+                val slot = freeSlots.removeFirstOrNull() ?: reclaimOldestBackdrop(evictions) ?: break
                 newChunkTokens -= 1.0
                 slotOfChunk[key] = slot
                 inFlightChunks.add(key)
@@ -479,6 +519,7 @@ class TerrainStreamer(
             inFlightCount = inFlightChunks.size,
             pinnedChunkCount = pinnedKeys.size,
             droppedPinnedCount = droppedPinnedCount,
+            retainedBackdropCount = retainedBackdrops.size,
         )
     }
 
@@ -573,7 +614,8 @@ class TerrainStreamer(
     fun statusText(): String =
         "状态=${if (isWarming) "预热" else "跟踪"} 槽位=$slotCapacity " +
             "在画=${residentChunks.size} 在飞=${inFlightChunks.size} " +
-            "待传=${pendingUploadChunks.size} 空闲=${freeSlots.size} 常驻=$lastPinnedCount 帧=$tickIndex"
+            "待传=${pendingUploadChunks.size} 空闲=${freeSlots.size} 常驻=$lastPinnedCount " +
+            "兜底=$lastRetainedBackdropCount 帧=$tickIndex"
 
     /** 在画块按"最久没被需要"排，且只给**不在本帧计划里**的块（它们才是该归还的）。 */
     private fun leastRecentlyUsedUnwanted(): List<TerrainChunkKey> =
@@ -614,6 +656,27 @@ class TerrainStreamer(
         uploadingChunks.remove(key)
         residentChunks.remove(key)
         freeSlots.addLast(slot)
+    }
+
+    /**
+     * 槽位耗尽时回收**最老的一块兜底块**，把它让出的槽位返回给新块。
+     *
+     * 兜底块（[retainedBackdrops]）只是"换级时别露洞"的软保护：它不在计划里，
+     * 迟早要被更细的块取代。若槽位被它占满而新块排不上，就会出现"兜底永远兜着、
+     * 细化永远开始不了"的死锁 —— 所以这里必须让路。
+     *
+     * @param evictions 本帧的归还清单（就地追加，调用方会把它交给适配层隐藏）
+     * @return 让出的槽位编号；没有兜底块可回收时返回 `null`
+     */
+    private fun reclaimOldestBackdrop(evictions: MutableList<TerrainChunkKey>): Int? {
+        val oldest = retainedBackdrops.firstOrNull() ?: return null
+        retainedBackdrops.remove(oldest)
+        if (lastWantedChunks.contains(oldest)) return null
+        val slot = slotOfChunk[oldest] ?: return null
+        evictions += oldest
+        releaseSlot(oldest)
+        lastRetainedBackdropCount = retainedBackdrops.size
+        return slot
     }
 
     /** 还有没有块占着槽（任何阶段）。 */
@@ -689,6 +752,15 @@ class TerrainStreamer(
          * 远超延迟需要；再大只会让"早就没人要"的块长期不被丢弃。
          */
         const val RECENT_WANTED_CAPACITY_FACTOR: Int = 2
+
+        /**
+         * 逐环换级时最多留几块**兜底块**（不在计划里、但覆盖着还在生成的细块）。
+         *
+         * 为什么是 12：一次种子换级要顶住的根块最多 3×3 = 9 块（加一圈边缘的粗块约 12），
+         * 再多就说明"计划与画面差得太远"（例如传送），那种情况该让兜底块让位给新块，
+         * 而不是继续兜着一片已经不相关的粗地形。
+         */
+        const val MAX_RETAINED_BACKDROPS: Int = 12
 
         /** 令牌桶按几秒的量做 burst 上限：2 秒。 */
         const val TOKEN_BURST_SECONDS: Double = 2.0

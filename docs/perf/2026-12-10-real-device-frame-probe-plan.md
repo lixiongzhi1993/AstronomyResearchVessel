@@ -4,6 +4,9 @@
 - 代码：`debug/perf/ProbeMeter.kt`（帧外任务 / 独立帧循环）、`debug/perf/PerfLiveReporter.kt`（每 5 s 自报）
 - 读数：`PERF:` / `PERF-LIVE:` / `PERF-PROBE:` 三类日志，全部经 `SpaceTraveler` tag
 - 档位：**探针代码 `模拟器已验证`（编译 + JVM 单测）；真机读数 `未验证`**
+- **本计划的第一批真机读数已采**（跃迁段）：见
+  [`2026-12-10-real-device-warp-frame-budget.md`](2026-12-10-real-device-warp-frame-budget.md)
+  —— 舱内 / 跃迁已覆盖；地表 / BGM / 浏览器 / 3D 视频四个用例仍未采。
 
 > 一句话：**主舞台帧内**用已有的 `perfTrace` 切片（`ST/*`）回答"每个组件每帧几毫秒"；
 > **不在主舞台循环里的成本**（BGM 生成 / PCM 拉取 / 地表 Stage / 视频页 / 浏览器）用
@@ -141,6 +144,22 @@ adb -s <IP:8020> logcat -d -s SpaceTraveler | Select-String "PERF-LIVE:|PERF-PRO
 （例如先只放唱片、再只开浏览器），否则"哪个模块贵"又只能靠猜。用例之间等一次
 `PERF-LIVE`（5 s）再 `perf reset`，避免把上一段操作算进下一段。
 
+**启动闸（2026-12-10 第二轮实测，卡了整轮）**：`am start -n com.spacetraveler/.platform.LaunchActivity`
+只到「启动游戏」同意页，**HTTP 命令口 8766 不会起**。必须再点那一下：
+
+```powershell
+$q = pico-cli interact query --package com.spacetraveler -d "<IP:8020>" --format json
+# 取 "<node":"n_xxx","name":"启动游戏" 里的 node，然后
+pico-cli interact perform --package com.spacetraveler -d "<IP:8020>" --node n_xxx --action-id 16 --format json
+```
+
+**位置设定闸**：`land <高度> [行星下标]` 只摆位不改模式；要出舱必须先让
+`landing status` 变成 `模式=LANDING 阶段=DOCKED`（`landing takeoff` → 等 100 m → `landing start` → 约 21 s）。
+`模式=FLIGHT 阶段=DOCKED` 状态下 `egress` 会被拒。
+
+**地表 Stage 的读数口**：`res` / `perf` **都不可用**（回「地表 Stage 不支持」）。只能用
+`surface world`（含 `帧=(a/b)ms`、`地形tick=(a/b)ms`）与 logcat 的 `T3-FRAME` / `T3-CLOUD` / `T3-TILED`。
+
 ---
 
 ## 4. 判读口径（别把三个数混用）
@@ -218,9 +237,157 @@ adb -s <IP:8020> logcat -d -s SpaceTraveler | Select-String "PERF-LIVE:|PERF-PRO
 
 ### 6.4 缺口
 
-| 项 | 状态 |
-| --- | --- |
-| 浏览器页 / 3D 视频帧与子进程 | `未验证`（窗口没开起来） |
-| 出舱地表 Stage 帧 | `未验证`（GPU 挂死，见 BUG-0344） |
-| GPU 侧真实耗时 | `未验证`（需 `pico-cli perf live`；应用内拿不到） |
-| 近天体 GPU 路径 | `未验证`（被 BUG-0343 挡住） |
+> 本节记录的是**首轮**状态。第二轮已把「浏览器 / 3D 视频」与「出舱地表」补上，见 §7。
+
+| 项 | 首轮状态 | 第二轮结果 |
+| --- | --- | --- |
+| 浏览器页 / 3D 视频帧与子进程 | `未验证`（窗口没开起来） | ✅ 已采到，见 §7.5 / §7.6 |
+| 出舱地表 Stage 帧 | `未验证`（GPU 挂死，见 BUG-0344） | ⚠️ 热态可采（22.2 ms），冷启动首次出舱仍必崩 |
+| GPU 侧真实耗时 | `未验证`（需 `pico-cli perf live`；应用内拿不到） | 部分可读：`res` 有 `GPU 占用`（kgsl gpubusy） |
+| 近天体 GPU 路径 | `未验证`（被 BUG-0343 挡住） | 仍未验证（策略闸未开） |
+
+---
+
+## 7. 真机读数（2026-12-10 第二轮：全场景收口，`真机已验证`）
+
+同设备 `PB3110MGLB140225B`；同一天（20:30–21:10）；无线 adb `192.168.31.124:8020`。
+取样：`perf on` → `perf reset` → 稳态 14–18 s → `perf report`，另用 `res status` 读平台侧帧与 GPU。
+`帧体` = 应用内帧内累计，`间隔` = 含平台等待的真实帧周期。
+
+| 场景 | 机位 | 帧体均 | 帧间隔均 | fps | 最贵三块（均摊/帧） |
+| --- | --- | --- | --- | --- | --- |
+| C1 近天体 | **火星 200 km** | **72.9 ms** | 78.1 ms（p95 111.1 / max 644.4） | **12.8** | `systemCruise 59.9` ⊃ `cruiseSurfaceBand 54.6` ⊃ `t2Raster 36.5`（126/206 帧，出现时 59.7） |
+| C1' 近天体 | **地球 200 km** | 61.9 ms | 66.2 ms（p95 100.0） | 15.1 | `systemCruise 54.0` ⊃ `cruiseSurfaceBand 50.5` ⊃ `t2Raster 28.9`（129/246 帧） |
+| C2 近天体 | **地球 15 km** | 41.2 ms | 46.9 ms（p95 88.9 / max 444.4） | 21.3 | `systemCruise 32.7` ⊃ `cruiseSurfaceBand 28.8` ⊃ `t2Raster 18.0`（124/341 帧，出现时 49.4） |
+| C3 贴地带 | **地球 5 m**（T3 地形接管） | — | 22.4 ms | 44.7 | `systemCruise 8.4` ⊃ `cruiseSurfaceBand 5.2`；`t2Raster` 不再出现 |
+| D 出舱 → 地表 | 地球贴地，**热态全图层** | — | **22.2 ms**（p95 22.2） | **45** | 地形 tick 3.5 ms；63/63 块、45423 顶点、槽位 64 |
+| D 出舱 → 地表 | 地球贴地，**逐层关掉只留地形** | — | 33.3/44.4 ms | 22.5–30 | 地形 tick 3.4 ms（关层本身不掉帧，差异来自采样窗口） |
+| F 行星系 BGM | 行星系 `gravity` | 主线程 8.9–13.8 ms | — | 54.6–84.7 | 渲染线程单核 81.6–88.2%；合成本身 **32.57 s** |
+| G 浏览器 | 舱内，`https://example.com` | **16.3 ms** | 22.4 ms（p95 22.2 / max 33.3） | **44.7** | `systemCruise 8.8` ⊃ `cruiseSurfaceBand 5.3`·`updateHud 1.8`·`furnitureGrab 1.5`；GPU 占用 **86.1%** |
+| H 3D 视频（窗口页） | 舱内，180 SBS 2048×1024 | **15.7 ms** | 20.0 ms（p95 22.2） | **50.1** | 解码在兄弟进程（`:gpu` 2.7% / `:tab8` 2.7%） |
+| H 3D 视频（沉浸页） | 舱内，`media immersive 180` | **0.98 ms** | 11.34 ms（p95 11.11） | **88.2** | 非我方 10.37 ms；`video.rebuild` 4 次均 25.3（max 55.8） |
+
+### 7.1 五条结论
+
+1. **接近段（C）仍是全场景唯一的重瓶颈**，且**离得越远越慢**：火星 200 km 12.8 fps → 地球 15 km 21.3 fps →
+   贴地 5 m 44.7 fps。原因是 `t2Raster`（CPU 光栅球面）只在表面带内隔帧触发，而它是 `cruiseSurfaceBand`
+   的子切片，`cruiseSurfaceBand` 又是 `systemCruise` 的子切片 —— **三者不能相加**（见 §7.3）。
+2. **C 用例比首轮快了约 1.6 倍**：火星 200 km 帧间隔 123.7 ms（首轮，8.1 fps）→ 78.1 ms（本轮，12.8 fps）。
+   差异原因**未定位**（本轮热线程里没有 `star-music-rend`，首轮采样时该线程在跑，是一项未排除的混淆因素）。
+3. **浏览器不是免费层**：窗口里只有一个静态网页，就把 GPU 吃到 **86.1%**、帧率压到 44.7 fps；
+   应用自己的切片只占 16.3 ms，其余是平台合成与网页引擎。Gecko 在兄弟进程（`:gpu` / `:tab8` 各 4–5% 单核）。
+4. **3D 视频分两种形态，代价差一个数量级**：窗口页 50.1 fps / 沉浸页 88.2 fps（帧体 0.98 ms）。
+   真正贵的是**换源那一刻**：`media source` 后立即采样得到帧间隔均 305.4 ms、p95 777.8、max 1877.8 ms（3.3 fps），
+   `video.rebuild` 单次 25.3 ms（max 55.8）——**切源会冻结约 1.9 s**。
+5. **BGM 合成不影响帧率但不合计划**：渲染线程单核 81.6–88.2%、耗时 32.57 s（计划写 2–4 s，差 8–16 倍），
+   主线程全程 8.9–13.8 ms 无卡顿。PSS 峰值 544.8 MB（+约 99 MB）。
+
+### 7.2 D 用例（出舱 / 地表）与 BUG-0344
+
+- **热态重出舱、全图层**：22.2 ms / 45 fps、地形 tick 3.5 ms、63/63 块，稳定 60 s+。
+- **冷进程首次出舱、全图层**：**必崩**。本轮 3 次复现（`stabd` 驱动级 `fault_code=0x00A00100`，
+  `thread=AndroidUI`、`ctx_type=vulkan`）：
+
+  | # | 时间 | pid | 出舱后存活 |
+  | --- | --- | --- | --- |
+  | 1 | 20:32:15 | 18381 | 12 s |
+  | 2 | 20:48:08 | 25214 | 32 s |
+  | 3 | 20:51:39 | 31401 | 4 s 内（地表 Stage 就绪前） |
+
+- **唯一存活路径**：冷进程首次出舱后 **1.5 s 内**关掉 `dome/cloud/ship/indicator`（只留 terrain）⇒ 存活 72 s+。
+- **取证命令**：`adb logcat -d | grep stabd`。`dumpsys dropbox` **两次都没有记录**（首轮结论里那条路是错的）。
+- 判定：崩溃窗口在「地表 Stage 首次建件 + 首帧提交」这一段，**晚于**它就没机会关层。
+
+### 7.3 判读更正：切片是**嵌套**的，不是并列的
+
+`systemCruise` ⊃ `cruiseSurfaceBand` ⊃ `t2Raster`，`starDustBake` ⊃ `starDustSwap` ⊃ `starDustUpload`。
+`perf report` 的「合计」是各切片**均摊值直接相加**，因此嵌套切片的合计会数倍于真实帧体
+（本轮 C1 火星：合计 168.4 ms，真实帧体 72.9 ms）。**判读时先看嵌套关系，再看单个最大项**，不要相加。
+
+### 7.4 `media status` 是过期探针（G/H 首轮"不可采"的真正原因）
+
+`media open` 后日志明确有：
+
+```
+SpatialPack_SpatialContainer: [main] opening windowContainer MediaScreen with [...]
+WorldSpaceNative: ContainerTransformSolverComponent::onMoveToFrontSolverTransform ... ContainerName=MediaScreen Result=0
+DevicePosition=vec3(-1.556967, -0.678523, 1.028704)
+```
+
+窗口**确实建出来了并摆了位**。但 `media status` 读的是 `MediaDebugPort.lastReadout` —— 那行字由**播放页**每帧回写，
+播放页没起来/没回写时永远是 "显示屏未打开"。**判"窗口开没开"要看 `media browser` 的 `模式=` 与引擎像素读数
+（`BROWSER: 页面像素 尺寸=1440x767 平均亮度=203`），不要看 `media status`。**
+
+### 7.5 G 用例的复现步骤（真机）
+
+```powershell
+# 1) 开窗口
+Invoke-WebRequest "http://192.168.31.124:8766/cmd?c=media%20open"
+# 2) 导航（设备无外网时用局域网 HTTP 服务；本机起 python -m http.server 8000 --directory app\src\main\assets\media）
+Invoke-WebRequest "http://192.168.31.124:8766/cmd?c=media%20nav%20https://example.com"
+# 3) 验"真画出来了"（截图抓不到空间层，只能靠这条）
+Invoke-WebRequest "http://192.168.31.124:8766/cmd?c=media%20pixels"
+```
+
+### 7.6 H 用例的复现步骤（真机，设备无外网）
+
+```powershell
+# 本机起静态服务（设备与宿主同局域网，实测 200 可达）
+python -m http.server 8000 --directory app\src\main\assets\media
+# 把样片交给播放页（投影固定 180 SBS）
+Invoke-WebRequest "http://192.168.31.124:8766/cmd?c=media%20source%20http://192.168.31.125:8000/sample_180_sbs.mp4"
+# 沉浸 180 与回退
+Invoke-WebRequest "http://192.168.31.124:8766/cmd?c=media%20immersive%20180"
+Invoke-WebRequest "http://192.168.31.124:8766/cmd?c=media%20immersive%20off"
+```
+
+> 沉浸页里有独立的帧循环（`PERF-LIVE: loop:media`），**主舞台那套指令会全部被拒**
+> （回执「沉浸播放中：本 Stage 只处理 media 指令」）。测沉浸必须先 `media immersive off` 才能回舱内读数。
+
+### 7.7 缺口（第二轮之后仍然存在的）
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| 冷启动首次出舱 | `无法测量` | BUG-0344 未修，只能测热态；崩溃本身已作为结论记录 |
+| 逐层定位单一致崩图层 | `未验证` | 关层窗口只有 1–2 s，第 3 次复现里 Stage 没就绪根本来不及关 |
+| 近天体 GPU 路径 | `未验证` | BUG-0343 策略闸未开，`t2Raster` 全是 CPU 光栅 |
+| 沉浸页切片明细 | `部分` | 沉浸页只有 `loop:media` 聚合行，`perf report` 不可用 |
+
+### 7.8 逐层归因：GPU 合成天空着色器是唯一的大头（2026-12-10 深夜，真机）
+
+用 `surface world <层> off` 与 `cloud gpu on|off` 在同一台机器、同一个地表 Stage 里做
+"起-关-起"对照，每次稳定 14 s 后读 `surface world` 的帧时 p50/p95，同时读
+`/sys/class/kgsl/kgsl-3d0/gpubusy`（busy / total 的百分比）。
+
+| 配置 | 帧间隔 p50/p95（ms） | GPU busy | 读法 |
+| --- | --- | --- | --- |
+| 全层默认 + GPU 合成天空 | 55.6 / 166.7 | 99.3% | 现状基线 |
+| 全层默认 + CPU 天空（`cloud gpu off`） | 44.4 / 55.6 | 98.9% | 切换实现即快 20% |
+| **其他六层全关** + GPU 合成天空 | 33.3–66.7 / 122–144 | 81.8–99.2% | **只剩这一层仍有 22–55 ms** |
+| **其他六层全关** + CPU 天空 | **11.1 / 11.1** | 71.7% | **地表 Stage 的空载底** |
+| 关 `cloud`（云量置 0），GPU 合成天空仍在 | 55.6 / 55.6 | 99.2% | 与基线**无差** ⇒ 不是体积步进的量 |
+
+**三条结论**：
+
+1. **GPU 合成天空着色器单层就吃掉 22–55 ms**（空场景 11.1 ms → 开它 33–67 ms），
+   是本次全部图层里唯一的大头。与 `docs/design/parallax-texture-cloud-plan.md` 的
+   真机事实 F1–F3 **独立复现且一致**（F2 云量置 0 也救不回来；F3 顶点色天空 32.7 fps）。
+2. **`surface world cloud off` 在合成天空路径上不省帧**：它只把 `coverage` 置 0
+   （`SurfaceWorldRig` 的 `gpuCloudParams`），全屏片元着色器照跑 ⇒ 拿它做"云很贵"的
+   取证会得出相反结论。要判断云的开销必须切 `cloud gpu off`（换实现），不是关图层。
+3. **`dome` / `air` 两条开关在合成天空路径上是惰性的**：`gpuSkyShown` 为真时
+   `SurfaceWorldRig` 根本不建天空穹顶与空气透视层（`airDome = null`、`hideSkyDome()`）。
+   所以"关掉灰雾那一层看看"在这条路径上永远量不到差异 —— 灰雾本身就是合成天空着色器
+   画出来的（大气渐变 + 环境项；夜里 `日照色=(0,0,0)`、只剩环境色，整片天是中灰）。
+
+**复现命令**（真机，地表 Stage 内；`Cmd` = `http://<设备>:8766/cmd?c=<指令>`）：
+
+```text
+surface world terrain off / sky_dome off / cloud off / air off / ship off / indicator off
+cloud gpu on   → 读 surface world 的 帧=(p50/p95)
+cloud gpu off  → 同一读数（应为 11.1 ms 量级）
+```
+
+**对 BUG-0344 的意义**：全屏体积步进着色器是当前唯一能把 GPU 打到 99% 的单次提交；
+冷进程首次绘制它时要同时付"着色器首次编译 + 首帧满屏步进"，与"11 s 内没等到 fence"
+的形态吻合。它比"云穹顶 / 大气穹顶"更符合现有证据（后两者在合成路径下并不存在）。

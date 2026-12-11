@@ -331,29 +331,35 @@ class SurfaceContactTest {
     }
 
     @Test
-    fun `飞行地板与降落高度都落在 T3 真几何带内`() {
-        // **2026-11-30 口径变了**（`GROUND_DRAW_CEILING_M` 40 → 100 km）：
-        // 地球 `canUseTerrainBand` 的判据 `1.2·√(2Rh+h²) ≤ 上限` 反解出的接管高度
-        // 从 87.2 m 抬到 545 m，于是 **100 m 的飞行地板也进了 T3**。
-        //
-        // 这条改变是有意的（用户要求"丙方案治本"）：旧版在地板上飞时窗外是 T2 画的，
-        // 现在是真的地形。旧断言（"地板必须高于接管高度"）锁的是 87 m 时代的**副产物**，
-        // 不是设计目的 —— 设计目的只有一条：飞行模式不该贴到 5 m。
+    fun `飞行地板与降落高度都在深度可靠带内`() {
+        // **2026-12-11 口径**：接管门已退场（全程分级加载），"落在 T3 带内"不再是高度判据。
+        // 仍然成立的不变式只有两条：
+        // 1. 飞行地板高于降落悬停高度（两种模式的分界不能翻）；
+        // 2. 两者的渲染视距都远小于深度可靠线（100 km），不需要压缩档介入。
         val flightFloor = SurfaceContact.FLIGHT_FLOOR_ALTITUDE_M
-        assertTrue(
-            "飞行地板 $flightFloor m 应落在 T3 真几何带内（地球接管高度 545 m）",
-            SurfaceDrawDistance.canUseTerrainBand(earth.radiusM, flightFloor),
-        )
-        assertTrue(
-            "降落模式 5 m 必须落在 T3 接管高度之内",
-            SurfaceDrawDistance.canUseTerrainBand(
-                earth.radiusM,
-                SurfaceContact.LANDING_HOVER_ALTITUDE_M,
-            ),
-        )
         assertTrue(
             "飞行地板必须仍然高于降落悬停高度（两种模式的分界不能翻）",
             flightFloor > SurfaceContact.LANDING_HOVER_ALTITUDE_M,
+        )
+        listOf(flightFloor, SurfaceContact.LANDING_HOVER_ALTITUDE_M).forEach { altitudeM ->
+            val reach = SurfaceDrawDistance.groundDrawDistanceM(earth.radiusM, altitudeM)
+            assertTrue(
+                "离地 $altitudeM m 的渲染视距 ${reach}m 必须远小于深度可靠线",
+                reach <= SurfaceDrawDistance.GROUND_DRAW_CEILING_M + 1e-6,
+            )
+        }
+    }
+
+    @Test
+    fun `贴地视距仍然覆盖到地平线`() {
+        // 全程分级加载之后，"够不够到地平线"由 `horizonReachM`（不夹断）回答，
+        // 不是由接管门回答。这条锁住两个口径的方向：真实覆盖 = 1.2 × 地平距。
+        val altitudeM = 300.0
+        val horizonM = SurfaceDrawDistance.horizonDistanceM(earth.radiusM, altitudeM)
+        assertEquals(
+            SurfaceDrawDistance.GROUND_HORIZON_MARGIN * horizonM,
+            SurfaceDrawDistance.horizonReachM(earth.radiusM, altitudeM),
+            1e-6,
         )
     }
 

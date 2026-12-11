@@ -1,9 +1,19 @@
 # 蜂鸟代理体「小蜂」：触发、对话与飞行的完整交互方案
 
 - 状态：**方案（2026-12-08）· 未实施**
+- **2026-12-10 起有两处主路径被新需求改写（尚未实施）**：① 唤醒从「本地 KWS + 手柄 + 剑指」
+  改为**平台 STT 出文本 + 判定"这句是不是对鸟说的"**（§2.3 的逐词阈值 / 冷却 / 否定窗口因此作废，
+  KWS 只留作离线备用）；② 对话从 **Seeduplex 实时（上行麦克风 PCM）** 改为
+  **STT 文本 → 火山方舟 Ark 对话 → Ark TTS（下行 PCM）**。原因是负责人 2026-12-10 的七条需求
+  （双路控制 / 气泡 / 颈部语音 / 仲裁 / 体积碰撞 / 栖杆抓放 / 饥饿与商城 / 花朵拆分）。
+  新旧对照与逐条可行性见
+  [`plans/2026-12-10-companion-interaction-feasibility.md`](../plans/2026-12-10-companion-interaction-feasibility.md)
+  §1.4；本文 §2 / §6 在实施那次改动之前**仍是旧口径**，不要照着调参。
 - 上游：[`ADR-0032`](../architecture/ADR-0032-doubao-perception-and-voice-agent.md)（系统豆包不可调、自建语音代理、工具只发意图）
   · [`ADR-0033`](../architecture/ADR-0033-hummingbird-companion.md)（资产 / 动画 / 唤醒词 / 传输四项决策）
 - 资产：[`tools/asset/candidates/SOURCE.md`](../../tools/asset/candidates/SOURCE.md)（CC BY 4.0、8,513 面、6 片段实测）
+  · **机械版候选**：[`hummingbird_robot_v1.glb`](../../app/src/main/assets/companion/hummingbird_robot_v1.glb)（18,336 面 / 9 材质 / 80 骨 / 6 段，CC BY 4.0 已核实、须署名，见
+  [`docs/changes/2026-12-10-mechanical-companion-bird.md`](../changes/2026-12-10-mechanical-companion-bird.md)）
 - 关联：[`first-principles.mdc`](../../.cursor/rules/first-principles.mdc)（过程必须连续）·
   [`interactive-affordance.mdc`](../../.cursor/rules/interactive-affordance.mdc)（蜂鸟本体不是按钮）·
   [`pointer-cursor.mdc`](../../.cursor/rules/pointer-cursor.mdc)（指认用唯一那套指向样式）
@@ -24,7 +34,7 @@
 | --- | --- | --- |
 | 名字 / 唤醒词 | **小蜂** / **「小蜂小蜂」** | 四字叠词，KWS 里属于"短词"，阈值要抬（§2.3） |
 | 定位 | 舱内导航向导：认识舱内每件装置、知道它们怎么用、能带你去看 | 与 ADR-0032 的感知 + 教程库是同一条链 |
-| 体型 | 翼展 **0.132 m**（资产真实尺度，不改） | 真实蜂鸟尺寸；不放大就不会变成"另一个 HUD" |
+| 体型 | 翼展 **0.132 m**（资产真实尺度，不改） | 真实蜂鸟尺寸；不放大就不会变成"另一个 HUD"。**机械版**同口径取**最长轴** 0.132 m（喙→尾，翼展 0.108 m），视野占比不变 |
 | 默认位置 | 玩家前方 **0.55 m**、偏上 **0.02 m**、偏右 **0.12 m** | 避开视野中心与中央球（0.95 m）；右手持握不挡 |
 | 音色 | 明亮女声（豆包官方音色，具体 ID 待控制台确认） | 与 13 cm 的小体型一致；**未定**，见 §12 |
 | 说话时高度 | +0.03 m（轻微抬高） | 抬头说话是鸟类的自然动作，也让"在说话"有非听觉的信号 |

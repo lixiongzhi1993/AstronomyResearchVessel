@@ -19,6 +19,11 @@ alwaysApply: true
 
 查不到 → 新 bug；查到 → 旧 bug 复现；**判断不了按旧 bug 处理**。
 
+> **查到/查不到都不等于可以动手改。** 判定完紧接着要按
+> [`design-first-bugfix.mdc`](design-first-bugfix.mdc) 先查设计与需求：
+> 这个行为**按设计应该是什么样**，实现差在哪。跳过这一步直接改代码，
+> 就是让实现继续偏离设计（开发人员 2026-12-10 明确要求）。
+
 ## 二、判定之后怎么做
 
 | 判定 | 动作 |
@@ -96,6 +101,7 @@ alwaysApply: true
 ## 八、不要做
 
 - ❌ 不查库就直接读代码猜根因
+- ❌ 查完库就直接改代码、不先核对设计（见 [`design-first-bugfix.mdc`](design-first-bugfix.mdc)）
 - ❌ 旧 bug 复现时另开新记录（次数与教训断链）
 - ❌ 复现 >2 次还只做局部修复、不补锁
 - ❌ 改了记录/代码却不同步 `docs/bugs/README.md` 索引表

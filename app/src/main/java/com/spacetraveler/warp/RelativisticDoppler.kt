@@ -266,18 +266,42 @@ object RelativisticDoppler {
      * @param doppler 多普勒因子
      */
     fun chromaticRgb(rgb: Int, doppler: Float): Int {
-        val linear = linearOf(rgb)
-        val observed = observedLinear(linear, doppler) ?: return DEEPEST_RED_RGB
-        val maximum = max(observed[0], max(observed[1], observed[2]))
+        val observed = observedLinear(linearOf(rgb), doppler) ?: return DEEPEST_RED_RGB
+        return chromaticOfObserved(observed)
+    }
+
+    /**
+     * 把 [observedLinear] 的四分量结果做成"只保色相"的显示色。
+     *
+     * 从 [chromaticRgb] 里抽出来，是因为 1 维色表（[DopplerColorTable]）插值出的是
+     * **线性四分量**，最后这一段（归一化 → 色相夸张 → sRGB 编码）必须与直接积分**逐位共用**，
+     * 否则表路径与参照实现会各有一套取整规则。
+     *
+     * @param observed `[r, g, b, 相对亮度]`，见 [observedLinear]
+     * @return `0xRRGGBB`；亮度退化 / 最亮通道非正时返回 [DEEPEST_RED_RGB]
+     */
+    internal fun chromaticOfObserved(observed: FloatArray): Int =
+        chromaticOfComponents(observed[0], observed[1], observed[2])
+
+    /**
+     * [chromaticOfObserved] 的标量版本（查表路径用，避免每顶点分配一个 `FloatArray`）。
+     *
+     * @param red 线性 `r`（可负：超出 sRGB 色域）
+     * @param green 线性 `g`
+     * @param blue 线性 `b`
+     * @return `0xRRGGBB`；最亮通道非正时返回 [DEEPEST_RED_RGB]
+     */
+    internal fun chromaticOfComponents(red: Float, green: Float, blue: Float): Int {
+        val maximum = max(red, max(green, blue))
         if (!(maximum > 0f)) return DEEPEST_RED_RGB
-        var red = (observed[0] / maximum).coerceAtLeast(0f)
-        var green = (observed[1] / maximum).coerceAtLeast(0f)
-        var blue = (observed[2] / maximum).coerceAtLeast(0f)
+        var r = (red / maximum).coerceAtLeast(0f)
+        var g = (green / maximum).coerceAtLeast(0f)
+        var b = (blue / maximum).coerceAtLeast(0f)
         // 色相夸张：以"最亮通道 = 1"为支点把偏离拉开，再夹回 0..1
-        red = (1f + (red - 1f) * CHROMA_DISPLAY_GAIN).coerceIn(0f, 1f)
-        green = (1f + (green - 1f) * CHROMA_DISPLAY_GAIN).coerceIn(0f, 1f)
-        blue = (1f + (blue - 1f) * CHROMA_DISPLAY_GAIN).coerceIn(0f, 1f)
-        return pack(encodeSrgb(red), encodeSrgb(green), encodeSrgb(blue))
+        r = (1f + (r - 1f) * CHROMA_DISPLAY_GAIN).coerceIn(0f, 1f)
+        g = (1f + (g - 1f) * CHROMA_DISPLAY_GAIN).coerceIn(0f, 1f)
+        b = (1f + (b - 1f) * CHROMA_DISPLAY_GAIN).coerceIn(0f, 1f)
+        return pack(encodeSrgb(r), encodeSrgb(g), encodeSrgb(b))
     }
 
     /**
@@ -305,6 +329,22 @@ object RelativisticDoppler {
      */
     fun directionChromatic(beta: Float, cosTheta: Float): Int =
         chromaticRgb(NEUTRAL_SKY_RGB, dopplerFactor(beta, cosTheta))
+
+    /**
+     * [directionChromatic] 的**热路径等价实现**：先算 `D`，再查 [DopplerColorTable]。
+     *
+     * 两者只差"色相怎么得到"：这里查 1 维表，那里现场做 81 波段两遍积分。
+     * 数学上同一个函数（`D` 是唯一输入，见 [DopplerColorTable] 的类注释），
+     * 8-bit 偏差由单测锁在 ≤ 1 级（色域夹紧窄带 ≤ 6 级）。
+     *
+     * 只对**基色 = [NEUTRAL_SKY_RGB]** 成立 —— 遮罩是唯一调用方；别的基色请用
+     * [shiftRgb] / [chromaticRgb] 的现场积分。
+     *
+     * @param beta 速度比 `0..0.9999`
+     * @param cosTheta `+1` 正前、`0` 侧向、`−1` 正后
+     */
+    internal fun directionChromaticFast(beta: Float, cosTheta: Float): Int =
+        DopplerColorTable.chromatic(dopplerFactor(beta, cosTheta))
 
     /**
      * 蓝移锥的**半角**（度）：`D > 1` 的方向范围，超出它就是红移。
@@ -343,10 +383,13 @@ object RelativisticDoppler {
      *
      * @param linear 发出的线性 sRGB（三分量，`0..1`）
      * @param doppler 多普勒因子
-     * @return 三分量（可为负：表示超出 sRGB 色域）；可见光几乎为零时返回 `null`
+     * @return 四分量 `[r, g, b, 相对亮度 y / y_ref]`（前三个可为负：表示超出 sRGB 色域）；
+     *   可见光几乎为零时返回 `null`
      */
     private fun observedLinear(linear: FloatArray, doppler: Float): FloatArray? {
-        if (!(doppler > 0f) || !doppler.isFinite()) return linear
+        if (!(doppler > 0f) || !doppler.isFinite()) {
+            return floatArrayOf(linear[0], linear[1], linear[2], 1f)
+        }
         val temperature = ILLUMINANT_KELVIN * doppler
         var maxLog = -Double.MAX_VALUE
         for (sample in 0 until SPECTRUM_SAMPLES) {
@@ -373,9 +416,29 @@ object RelativisticDoppler {
         val blue = (0.0557 * x - 0.2040 * y + 1.0570 * z) / reference[2]
         if (!red.isFinite() || !green.isFinite() || !blue.isFinite()) return null
         // 可见光亮度已经低到 8 位色阶上无意义：色相不再有定义（极端红移）
-        if (y / referenceLuminance < NEAR_BLACK_LUMINANCE) return null
-        return floatArrayOf(red.toFloat(), green.toFloat(), blue.toFloat())
+        val relativeLuminance = (y / referenceLuminance).toFloat()
+        if (relativeLuminance < NEAR_BLACK_LUMINANCE) return null
+        return floatArrayOf(
+            red.toFloat(),
+            green.toFloat(),
+            blue.toFloat(),
+            relativeLuminance,
+        )
     }
+
+    /**
+     * **[NEUTRAL_SKY_RGB] 在 `doppler` 下的线性四分量**（供 [DopplerColorTable] 建表）。
+     *
+     * 与 [observedLinear] 同一套公式，只是基色固定成"中性天光"：
+     * 色相因此只是 `D` 的一维函数，这张表才有意义。
+     *
+     * @param doppler 多普勒因子；可见光几乎为零时返回 `null`（调用方据此判定兜底色边界）
+     */
+    internal fun neutralObserved(doppler: Float): FloatArray? =
+        observedLinear(NEUTRAL_LINEAR, doppler)
+
+    /** [NEUTRAL_SKY_RGB] 的线性三通道（懒建：建表只用它一次）。 */
+    private val NEUTRAL_LINEAR: FloatArray by lazy { linearOf(NEUTRAL_SKY_RGB) }
 
     /** 第 `sample` 个采样点的波长（nm）。 */
     private fun wavelengthAt(sample: Int): Double = WAVELENGTH_START_NM + sample * WAVELENGTH_STEP_NM

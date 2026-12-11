@@ -98,8 +98,19 @@ object WarpRedshiftCurtain {
      */
     const val TRANSITION_SECONDS: Float = 2f
 
-    /** 网格重建间隔（秒）：波浪是缓慢变化的，10 Hz 足够，且远低于每帧预算。 */
+    /** 网格重建间隔（秒）：波浪是缓慢变化的，10 Hz 足够。下面那条预算才是幅度约束。 */
     const val REBUILD_INTERVAL_SECONDS: Float = 0.1f
+
+    /**
+     * **单次重建的耗时预算上限（秒）**：几何 + 顶点色 + 上载合计。
+     *
+     * 8 ms = 90 fps 的 0.7 帧。实测依据（2026-12-10，模拟器）：
+     * 改成 1 维色表前单次 168–171 ms，比 [REBUILD_INTERVAL_SECONDS] 还长 ⇒ 节流每帧失效、
+     * 帧率锁死在 4.8 fps（BUG-0355）。只约束频率不约束幅度，等于没有约束。
+     *
+     * 执行者是组合根的 `FrameBudgetGate`：间隔 = `max(本值以上, 3 × 上次实测耗时)`。
+     */
+    const val REBUILD_BUDGET_SECONDS: Float = 0.008f
 
     /** 淡入 / 淡出时长（秒）：降档时"慢慢退"而不是一帧消失（BUG-0105）。 */
     const val FADE_SECONDS: Float = 0.45f
@@ -338,13 +349,35 @@ object WarpRedshiftCurtain {
     fun build(tuning: Tuning, phaseRadians: Float, fade: Float): Geometry {
         if (!(fade > 0f) || !phaseRadians.isFinite()) return EMPTY
         val clampedFade = fade.coerceIn(0f, 1f)
-        val frontHalf = buildHalf(tuning, phaseRadians, clampedFade, rearSide = false)
-        val rearHalf = buildHalf(tuning, phaseRadians, clampedFade, rearSide = true)
+        val frontHalf = buildHalfGeometry(tuning, phaseRadians, clampedFade, rearSide = false)
+        val rearHalf = buildHalfGeometry(tuning, phaseRadians, clampedFade, rearSide = true)
         return Geometry(
             positions = frontHalf.positions + rearHalf.positions,
             colors = frontHalf.colors + rearHalf.colors,
             indices = frontHalf.indices + rearHalf.indices.map { it + frontHalf.positions.size },
         )
+    }
+
+    /**
+     * 只建**一片**（前蓝或后红）。
+     *
+     * 组合根把两片拆成两个网格交替重建（单次上载的顶点数减半，见
+     * `docs/changes/2026-12-10-warp-curtain-rebuild-budget.md`），所以半片构建是正式入口；
+     * [build] 只是"两片拼起来"的便捷重载（测试与调试读数用）。
+     *
+     * @param tuning 这一帧的外观
+     * @param phaseRadians 累计相位（弧度）
+     * @param fade 淡入淡出系数 `0..1`；`<= 0` 返回空网格
+     * @param rearSide `true` = 后方（沿 `-z`）
+     */
+    fun buildHalfGeometry(
+        tuning: Tuning,
+        phaseRadians: Float,
+        fade: Float,
+        rearSide: Boolean,
+    ): Geometry {
+        if (!(fade > 0f) || !phaseRadians.isFinite()) return EMPTY
+        return buildHalf(tuning, phaseRadians, fade.coerceIn(0f, 1f), rearSide)
     }
 
     /**
@@ -433,8 +466,9 @@ object WarpRedshiftCurtain {
                 val strength = radialProfile(t, centerFraction)
                 val shimmer = angularShimmer(phi, phaseRadians, breakup)
                 val brightness = (peak * strength * shimmer).coerceIn(0f, 1f)
-                // 逐顶点取色：`direction.z` 就是与船头的夹角余弦（后幕天然为负）
-                val rgb = RelativisticDoppler.directionChromatic(tuning.beta, direction.z)
+                // 逐顶点取色：`direction.z` 就是与船头的夹角余弦（后幕天然为负）。
+                // 走 1 维色表（`D` 是唯一输入），不在这里做 81 波段积分 —— 见 DopplerColorTable。
+                val rgb = RelativisticDoppler.directionChromaticFast(tuning.beta, direction.z)
                 colors += scalePacked(rgb, brightness)
             }
         }
@@ -725,4 +759,49 @@ object WarpRedshiftCurtain {
 
     /** 供调试读数：一片遮罩的三角形数。 */
     fun triangleCount(): Int = TRIANGLE_COUNT
+
+    /**
+     * 两片水幕的**交替重建游标**（纯状态机；组合根每帧用它决定这次建哪一片）。
+     *
+     * 为什么要有它：`MeshResource.replaceWithMeshModel` 是整块替换，一片 440 顶点
+     * 单次上载 ≈ 10 ms（2026-12-10 模拟器实测），三片窗口共享主线程，所以一次只付一片。
+     *
+     * 判据（2026-12-10 踩过）：**方向必须与"上一次"相反**。写成
+     * `rearSide = built && !frontLast` 会让后片永远轮不到，连带 `rearPending` 每帧强制放行
+     * 闸门 —— 表面上"两片都在刷新"，实际后片一直是首帧的旧几何，且每帧都付了上载。
+     *
+     * 线程约束：只在组合根的帧回调里用（主线程）；非线程安全。
+     */
+    class HalfTurn {
+        /** 是否至少建过一片（首建走前片）。 */
+        private var built: Boolean = false
+
+        /** 上一次建的是不是**前片**（首建之后才有效）。 */
+        var frontLast: Boolean = false
+            private set
+
+        /** 后片是否建过（首帧只建前片，后片必须下一帧补齐，否则只有半边水幕）。 */
+        var rearBuilt: Boolean = false
+            private set
+
+        /** 这一次该建哪一片：`true` = 后片（红），`false` = 前片（蓝）。 */
+        fun next(): Boolean = built && frontLast
+
+        /** 记下这一次建的是哪一片（必须在**上载成功之后**调用）。 */
+        fun record(rearSide: Boolean) {
+            built = true
+            frontLast = !rearSide
+            if (rearSide) rearBuilt = true
+        }
+
+        /** 后片还没建过、且这一次也没轮到它 ⇒ 下一帧必须强制补齐。 */
+        fun rearPending(currentRearSide: Boolean): Boolean = !rearBuilt && !currentRearSide
+
+        /** 遮罩退场后复位：下次再进来重新从前片开始。 */
+        fun reset() {
+            built = false
+            frontLast = false
+            rearBuilt = false
+        }
+    }
 }

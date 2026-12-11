@@ -2685,7 +2685,7 @@ object ApplyProceduralSkyProbe : DebugCommand
      */
     data object AvatarJump : DebugCommand
 
-    /** 地表移动：形象本体显隐（`avatar body on|off`，第三人称 A/B 取证用）。 */
+    /** 地表移动：形象本体显隐（`avatar body on|off`，图层归因取证用）。 */
     data class SetAvatarBodyVisible(val visible: Boolean) : DebugCommand
 
     /**
@@ -2826,8 +2826,9 @@ object ApplyProceduralSkyProbe : DebugCommand
     /**
      * 地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。
      *
-     * 为什么允许换骨和角度：默认的左手 30° 适合数值判据，但"写进去能不能**出画**"要第三人称
-     * 看一具会走的形象 —— 那个判据需要一根肉眼明显的骨（头 / 脊椎）和大角度。
+     * 为什么允许换骨和角度：不同骨在读数上的可辨识度不同（手 / 头 / 脊椎 / 上臂 / 大腿）。
+     * **视觉判据已于 2026-12-10 随第三人称一起退场**：形象只在第一人称出现，
+     * 这条探针现在只回答"写进去的局部旋转会不会被动画系统下一帧盖掉"（数值判据）。
      *
      * @property boneName 目标骨节点名（VRM 口径，如 `J_Bip_C_Head`）
      * @property yawDegrees 绕 +Y 的偏航（度）

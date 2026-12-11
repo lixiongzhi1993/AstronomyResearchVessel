@@ -37,6 +37,22 @@ android {
                 "proguard-rules.pro"
             )
         }
+        // 真机性能取证专用构建（2026-12-11）。
+        //
+        // 为什么必须有它：debug 构建是 `debuggable`，ART 对 debuggable 应用**拒绝做 AOT 优化**
+        // —— 实测在设备上 `cmd package compile -m speed -f` 返回 Success，但 dexopt 状态仍是
+        // `verify`（`reason=cmdline`），所有 Kotlin 热循环跑在解释器 / 低阶 JIT 里，
+        // T2 光栅实测 78 µs/纹素（同一算法在宿主 JVM 只有 3.4 µs/纹素，差 23 倍）。
+        // 这个构建非 debuggable、不混淆（日志与栈可读）、用 debug 签名以便 `adb install`，
+        // 专门用来回答"发版后到底几帧"。
+        create("perf") {
+            initWith(getByName("release"))
+            isMinifyEnabled = false
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += listOf("release")
+            ndk { abiFilters.add("arm64-v8a") }
+        }
     }
 
     compileOptions {

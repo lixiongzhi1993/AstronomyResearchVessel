@@ -514,9 +514,6 @@ object SurfaceViewRasterizer {
         /** 窗心纹素的地表米数；中心像素未命中时保持 0，由 [finish] 兜底。 */
         private var centerTexelGroundM = 0.0
 
-        /** 每片渲染的行数：高度除以 [SURFACE_VIEW_SLICE_COUNT]，至少 1 行。 */
-        private val rowsPerSlice: Int = ((heightPx + SURFACE_VIEW_SLICE_COUNT - 1) / SURFACE_VIEW_SLICE_COUNT).coerceAtLeast(1)
-
         init {
             require(widthPx > 0 && heightPx > 0) { "图像尺寸必须为正：${widthPx}x$heightPx" }
             // 时间在**建任务时**冻结：分片跨多帧跑，若逐片取当前时刻，
@@ -545,15 +542,26 @@ object SurfaceViewRasterizer {
         val progressFraction: Double get() = nextRow.toDouble() / heightPx
 
         /**
-         * 渲染下一片。
+         * 渲染下一片：从 [nextRow] 开始**逐行**往下画，直到画完或到 [deadlineNanos]。
          *
-         * 从 [nextRow] 开始往下画 [rowsPerSlice] 行；写满或到底就停。
-         * 调用方负责"一帧推几片"（见 `PortholeSpace` 的帧预算）。
+         * ## 为什么改成按行判截止（2026-12-11 真机）
+         *
+         * 旧实现每片固定 `height / SURFACE_VIEW_SLICE_COUNT` 行（64 px 窗面 = 8 行 = 512 纹素），
+         * 于是一片就是一个不可分割的计时单位。低空（600–1500 m）参与的高度频带变多，
+         * 单片实测 **26–30 ms**，已经超过当时的帧预算（25 ms）；
+         * 而预算检查发生在**开始下一片之前**，它限制不了"这一片本身就超预算"，
+         * 真机表现为每 0.5 s 一次 44 ms 的卡顿（帧体 p95）。
+         *
+         * 按行判之后预算是真正的**上界**：单帧最多超出一行（64 纹素 ≈ 3 ms）。
+         *
+         * **至少画一行**：否则"截止时间已过"的调用永远不推进，`isComplete` 永假。
+         *
+         * @param deadlineNanos 本帧允许画到的时刻（`System.nanoTime()` 口径）；
+         *   默认 `Long.MAX_VALUE` = 一片画完整幅（离线渲染与单测用）
          */
-        fun renderNextSlice() {
+        fun renderNextSlice(deadlineNanos: Long = Long.MAX_VALUE) {
             if (degenerate) return
-            val rowEnd = (nextRow + rowsPerSlice).coerceAtMost(heightPx)
-            if (nextRow >= rowEnd) return
+            if (nextRow >= heightPx) return
             val centerRow = heightPx / 2
             val centerColumn = widthPx / 2
             val centerX = viewport.centerM.x
@@ -571,7 +579,8 @@ object SurfaceViewRasterizer {
             val centerDirectionX = centerDirection.x
             val centerDirectionY = centerDirection.y
             val centerDirectionZ = centerDirection.z
-            for (row in nextRow until rowEnd) {
+            // 逐行画：**行**是截止时间的最小单位（见方法注释）。
+            for (row in nextRow until heightPx) {
                 // 行号 0 = 图像顶部；窗面 v = 1 = 上边缘
                 val v = 1.0 - (row + 0.5) / heightPx
                 val upOffset = (2.0 * v - 1.0) * viewport.halfHeightM
@@ -623,8 +632,11 @@ object SurfaceViewRasterizer {
                             OPAQUE_ALPHA or encodeArgb24(color.red, color.green, color.blue)
                         }
                 }
+                // 行游标逐行推进：中途 return 也不会丢掉已画的这一行。
+                nextRow = row + 1
+                // 至少一行：第一行画完一定退出，避免"截止时间已过 ⇒ 永远不推进"
+                if (System.nanoTime() >= deadlineNanos) return
             }
-            nextRow = rowEnd
         }
 
         /**
@@ -1044,19 +1056,18 @@ object SurfaceViewRasterizer {
 }
 
 /**
- * 一扇 T2 窗面的光栅化分成几片（每片 = `高度 / N` 行）。
+ * 一帧最多允许推进几"片"（每片 = 从行游标开始、画到 25 ms 截止时间的一批行）。
  *
- * ## 为什么是 8
+ * ## 它现在限制什么（2026-12-11 改）
  *
- * 分片的目的不是"少算"，而是把**一帧的成本**降下来。实测（模拟器、128×85 一扇）：
- * 整扇 130–270 ms，4 片时单片仍有 49–84 ms（帧体 68–94 ms），还是超 25 ms 预算；
- * 8 片后单片 17–34 ms，才真正落进预算量级。真机按 1/3–1/5 估，单片 3–10 ms，
- * 一帧的时间预算能推完 3–5 片，实际延迟仍是 1–2 帧。
+ * 这个数**不再决定每片画几行**：片的大小由 `SliceJob.renderNextSlice(deadlineNanos)`
+ * 按行判截止时间动态决定（低空单纹素更贵时，一片自然变短）。
+ * 它只剩一个作用：同一帧里最多推进几次 —— 3 扇窗同时在途时，
+ * 防止某一帧把 25 ms 预算反复重开、把帧体拖成 3 × 25 ms。
  *
- * ## 为什么不再往上加
+ * ## 为什么还是 8
  *
- * 片数越多，这张图越旧：跑完一幅要 N 帧。模拟器一帧约 100 ms 时 8 片 = 0.8 s，
- * 而 T2 本来就靠 200 ms 抽帧保住"不是每帧都换"，再慢观感就从"卡"变成"迟钝"。
- * 另外羽化必须等**所有片**跑完（要看上下邻居），片数也直接决定羽化被推迟几帧。
+ * 正常只有 1–2 扇窗在途（其余被 200 ms 抽帧 / 外周节流挡掉），8 只是"不会先到"的兜底上限；
+ * 真正的截断发生在时间预算那一层。真实窗数见 `render gaze` 的"在途 N 扇"。
  */
 internal const val SURFACE_VIEW_SLICE_COUNT = 8

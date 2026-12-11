@@ -364,8 +364,11 @@ class PlanetLimbHalo(
  *
  * 逐字照抄 `pre_dev_celestial_lab` 的 `HALO_RADIUS`：1.16 对应约 0.16R ≈ 1 000 km 的
  * 可见大气厚度（地球真实量级）。调大 = 一圈太空雾，调小 = 光晕贴成一圈硬边。
+ *
+ * **数值的唯一权威在 `LimbHaloGeometry.RADIUS_RATIO`**：T2 圆面外圈与 T3 体心光晕
+ * （`TerrainLimbHaloLayer`）必须用同一个外扩量，否则换层时那一圈会缩一下。
  */
-internal const val PLANET_HALO_RADIUS_RATIO = 1.16f
+internal const val PLANET_HALO_RADIUS_RATIO = com.spacetraveler.surface.LimbHaloGeometry.RADIUS_RATIO
 
 /**
  * 光晕亮度增益（0.55）：与 lab 的 `glow × atmosphere.strength × 0.55` 同一个数。

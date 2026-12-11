@@ -169,6 +169,28 @@ DOCKED ─点「起飞」（或航线还有下一段）→ TAKEOFF（升到 100 
 | `DOCKED` | **位姿锁定**：位置钉 5 m、姿态 = 到点那一刻的贴地姿态；**输入闸实测生效**（杆位 / 姿态清零并保持前进速度，档位 / 跃迁 / 导航 / 再降落由契约拒绝），只有「起飞」能解 |
 | `TAKEOFF` | 速率同一条律，`h` = 距 100 m 的剩余高度；到 100 m 后切回 `FLIGHT` 地板并交出控制 |
 
+**位移所有权（2026-12-10，BUG-0207）**：`APPROACH` / `LEVEL` / `SCAN` / `DESCENT` / `HOVER` 的船位是
+**逐帧由剖面摆出来的**（位置指令），因此这几段**不接受杆位 / 摇杆的速度**。判据只有一处：
+`SurfacePhase.ownsMotion`；`SurfaceCommand.ownsMotion` 与 `SurfaceApproach.ownsMotion` 都是它的转述。
+
+执行这条判据有**两半，缺一不可**：
+
+| 半边 | 在哪 | 作用 |
+| --- | --- | --- |
+| 输入闸 | 组合根 `inputFilter` → `DockedInputGate.apply(docked = isDocked \|\| ownsMotion, held = 0)` | 让 `advanceBy` 用 `holdsForwardSpeed` 把速度**钉在 0**，不再按杆位斜坡 |
+| 每帧清零 | `advanceSurfaceApproach` 里 `haltForwardSpeed()` + 1 mm/s 夹取 | 收拾进入所有权那一帧的残余速度 |
+
+- 为什么只做"每帧清零"不够（第 4 次复现的根因）：帧内顺序是
+  「`advanceSession` 积分（速度从 0 斜坡到 `a·dt`）→ `advanceSystemCruise` 用这个速度推进船位 →
+  控制器摆位 → 清零」。于是每帧**先被推上去 `a·dt²`**，再被摆回来，平衡点
+  `h* ≈ 5·a·dt`：真机 3 fps 卡 ~28 km、50 fps 卡 ~6 km，而 `status 速度` 仍是 `0.0`（帧末已清零）。
+- 为什么必须在**输入**上钉住而不是摆位后再算：`advanceBy` 是速度的唯一积分器，也是船位位移的
+  唯一来源；只要它这一帧拿到非零目标速度，位移就已经发生了。
+- `TAKEOFF` **不**在其中：起飞是"松开地板"，设计里它的入口判据就是"背对天体 + 杆位 ≥ 0.60"，
+  杆位必须能把船带走。
+- 读数的口径：接近段的 `status 速度` 因此恒为 0，真实位移看 `离地` 逐秒变化（`LANDING-PROFILE` 的
+  `目标` 列），不要拿 `速度` 判断"有没有在降"。
+
 **落点对准（2026-11-25，BUG-0191）**：航线 `LAND` 的经纬度经
 `requestWaypointApproach` 记成天体固定系里的**目标方向**（`ShipWaypoint.latitudeDegrees /
 longitudeDegrees` → `EarthSkin.directionOfLatitudeLongitudeDeg`），接近段每帧用

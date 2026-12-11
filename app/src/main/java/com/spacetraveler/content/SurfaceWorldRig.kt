@@ -8,7 +8,6 @@ import com.spacetraveler.avatar.AvatarMotion
 import com.spacetraveler.avatar.AvatarMotionInput
 import com.spacetraveler.avatar.AvatarMotionOutput
 import com.spacetraveler.avatar.AvatarRig
-import com.spacetraveler.avatar.AvatarViewpoint
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandJointKind
 import com.spacetraveler.avatar.HandSide
@@ -90,6 +89,7 @@ import com.spacetraveler.surface.cloud.CloudLayerSpec
 import com.spacetraveler.surface.cloud.SurfaceSkyDomeParams
 import com.spacetraveler.surface.tiled.TileBudget
 import com.spacetraveler.debug.DebugSwitches
+import com.spacetraveler.debug.command.DebugCommand.SurfaceWorldLayer
 import com.spacetraveler.debug.DEBUG_PAIRED_PORTAL_DOOR_FLIP
 import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.portal.DoorAnchorPairing
@@ -771,9 +771,8 @@ class SurfaceWorldRig(
     /**
      * 调试图层：形象本体是否可见（`avatar body on|off`）。
      *
-     * 关掉 = 第一人称与第三人称都看不见形象（连自己的身体也不画）。
-     * 存在的理由与其它图层开关相同 —— 判断"这一块画面是谁画的"必须能逐层关掉；
-     * 第一人称的**部件级**显隐（藏头 / 藏蒙皮前臂）由 `AvatarParts` 与观察方式决定，与它无关。
+     * 关掉 = 整机不画（连自己的身体与双手也不画）。产品路径本来就在全息移动段整机不画
+     * （第三人称已移除，见 `applyAvatarPose`），这一条开关是给"这块画面是谁画的"取证用的。
      */
     var debugAvatarVisible: Boolean = true
 
@@ -877,13 +876,16 @@ class SurfaceWorldRig(
     // （`.cursor/skills/emulator-screenshot` §3）。
 
     /** 地形层是否可见（`false` 时流式调度按"零块"走，地形会被回收）。 */
-    var debugTerrainVisible: Boolean = true
+    var debugTerrainVisible: Boolean =
+        DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.TERRAIN)
 
     /** 地面天空穹顶是否可见。 */
-    var debugSkyDomeVisible: Boolean = true
+    var debugSkyDomeVisible: Boolean =
+        DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.SKY_DOME)
 
     /** 云层（穹顶 + 云团）是否可见。 */
-    var debugCloudVisible: Boolean = true
+    var debugCloudVisible: Boolean =
+        DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.CLOUD)
 
     /**
      * 空气透视层（云前面那段空气，见 `AerialPerspective`）是否可见。
@@ -891,10 +893,10 @@ class SurfaceWorldRig(
      * 与 [debugCloudVisible] 分开：这一层的核心契约是"空白天区逐像素不变"，
      * 只有单独开关它才能量出这条恒等性质（连带云一起关，差值里混着云）。
      */
-    var debugAirVisible: Boolean = true
+    var debugAirVisible: Boolean = DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.AIR)
 
     /** 飞船整机是否可见。 */
-    var debugShipVisible: Boolean = true
+    var debugShipVisible: Boolean = DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.SHIP)
         set(value) {
             field = value
             shipRig?.setVisible(value)
@@ -935,7 +937,8 @@ class SurfaceWorldRig(
      * 而摘实体再建要走一次实体创建（`createWithMeshModel` 约 0.5 s/次）。
      * 重新打开后下一帧由 [applySunLight] 按当前太阳方向写回。
      */
-    var debugSunlightVisible: Boolean = true
+    var debugSunlightVisible: Boolean =
+        DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.SUNLIGHT)
         set(value) {
             field = value
             if (!value) sunLightRig?.hide()
@@ -947,7 +950,8 @@ class SurfaceWorldRig(
      * 与 [debugSunlightVisible] 是两条独立通道：关太阳时**机腹不会变暗**
      * （它不吃方向光），关环境光时机腹才会变暗。这个对比就是"这块暗缺哪种光"的判据。
      */
-    var debugAmbientVisible: Boolean = true
+    var debugAmbientVisible: Boolean =
+        DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.AMBIENT)
         set(value) {
             field = value
             ambientRig?.setEnabled(value)
@@ -1012,7 +1016,8 @@ class SurfaceWorldRig(
      * 关掉时**不写弧的几何**（连重建都跳过），这样 A/B 截图里"弧消失了"就是这一处开关的效果，
      * 而不是"弧被别的东西盖住了"。
      */
-    var debugIndicatorVisible: Boolean = true
+    var debugIndicatorVisible: Boolean =
+        DebugSwitches.surfaceLayerPresetOf(SurfaceWorldLayer.INDICATOR)
 
     /**
      * 装配：挂地形 rig + 建天空网格。**不**建飞船（异步，见 [loadShip]）。
@@ -1178,7 +1183,7 @@ class SurfaceWorldRig(
     /**
      * 启动手部数据源（`HandTrackingProvider` + `ControllerTrackingProvider`）。
      *
-     * 失败只降级：没有手数据 ⇒ 刚性手挂件不画（第三人称仍用蒙皮前臂），不影响走动与对齐。
+     * 失败只降级：没有手数据 ⇒ 刚性手挂件不画（手臂停在静止姿势），不影响走动与对齐。
      */
     private fun startHandSource() {
         if (handSource != null) return
@@ -1192,7 +1197,7 @@ class SurfaceWorldRig(
                 .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源启动失败 -> ${it.message}") }
                 .getOrDefault(false)
         if (!started) {
-            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源不可用（手挂件不画，第三人称照常）")
+            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源不可用（手挂件不画，手臂停在静止姿势）")
             return
         }
         handSource = source
@@ -1252,7 +1257,7 @@ class SurfaceWorldRig(
         advanceLocomotion(headForward, deltaSeconds, lastGestureEvidence.gesture)
         // 形象必须在摇杆走之后摆：本帧的形象位置 / 速度 / 朝向都来自上一步的输出
         lastLocomotion?.let { applyAvatarPose(it, deltaSeconds, eye) }
-        // 随身光池跟形象脚下走（第一人称时形象就在玩家脚下，第三人称时跟着形象走）
+        // 随身光池跟形象脚下走（可见时形象就在玩家脚下；全息移动段跟着形象走，标记落点）
         lastLocomotion?.let { tickGroundGlow(it) }
 
         var resident = 0
@@ -2101,7 +2106,7 @@ class SurfaceWorldRig(
     private data class StickCommand(val magnitude: Float, val yawRadians: Float)
 
     /**
-     * 把本帧移动读数落到形象本体上：摆位 → 动作档位 → 播放速率 → 观察方式 → 手挂件。
+     * 把本帧移动读数落到形象本体上：摆位 → 动作档位 → 播放速率 → 显隐 → 手挂件。
      *
      * ## 位置从哪来
      *
@@ -2109,15 +2114,19 @@ class SurfaceWorldRig(
      * 形象原点在脚底，所以"脚下地面的 Stage Y"就是实体的位置 Y
      * （`AvatarRigEntity` 再抬 2 cm 避开三角化误差）。
      *
-     * ## 两种观察方式（与 VRChat 的 3 点追踪同款）
+     * ## 只在第一人称画（2026-12-10 起）
      *
-     * | 阶段 | 观察方式 | 表现 |
-     * | --- | --- | --- |
-     * | `IDLE`（身体走，形象与玩家重合） | [AvatarViewpoint.FIRST_PERSON] | 刚性手臂链跟手柄 / 手部关节；头按"眼睛离头中心多远"隐藏 |
-     * | `AIM`（摇杆走，形象在别处走） | [AvatarViewpoint.THIRD_PERSON] | 整机可见（含头、蒙皮手臂）；刚性链关闭 |
-     * | `SETTLE`（松杆对齐那一帧） | 沿用上一档 | 形象一帧内回到玩家脚下，画面不该闪一下 |
+     * | 阶段 | 表现 |
+     * | --- | --- |
+     * | `IDLE`（身体走，形象与玩家重合） | 刚性手臂链跟手柄 / 手部关节；头按"眼睛离头中心多远"隐藏 |
+     * | `AIM`（摇杆走，形象在别处走） | **整机不画**，只留落点弧与脚下的随身暖光 |
+     * | `SETTLE`（松杆对齐那一帧） | 沿用上一档，形象一帧内回到玩家脚下，画面不该闪一下 |
      *
-     * `SETTLE` 不切第一人称是刻意的：它是"世界平移"的瞬间，紧接着就是 `IDLE`，
+     * 第三人称整机已移除：它跟着落点走时正好挡在正中视线上，且当前资产观感不达标
+     * （负责人 2026-12-10 判定）。设计改动见
+     * [`docs/changes/2026-12-10-remove-third-person-avatar.md`](../../../../../../docs/changes/2026-12-10-remove-third-person-avatar.md)。
+     *
+     * `SETTLE` 不切回可见是刻意的：它是"世界平移"的瞬间，紧接着就是 `IDLE`，
      * 切换会在那一帧多一次整棵子树的显隐重写（约 6–8 层遍历），收益为零。
      *
      * @param step 本帧移动读数
@@ -2155,25 +2164,20 @@ class SurfaceWorldRig(
         // 早读会把"还没被覆盖"误判成"一直保持"（见 AvatarRigEntity.tickJointHoldProbe）。
         rig.tickJointHoldProbe()
         if (step.phase == HoloportPhase.SETTLE) avatarMotion.reset()
-        // 只有全息移动是第三人称；身体走 / 对齐时是"玩家就在形象里面"，藏头、看得见身体与双手
-        rig.setVisible(debugAvatarVisible)
-        if (step.phase == HoloportPhase.AIM) {
-            rig.setViewpoint(AvatarViewpoint.THIRD_PERSON)
-        } else if (step.phase == HoloportPhase.IDLE) {
-            rig.setViewpoint(AvatarViewpoint.FIRST_PERSON)
-        }
+        // 形象只在"玩家就在形象里面"时画；全息移动段整机不画（第三人称已移除，见本函数 KDoc）
+        rig.setVisible(debugAvatarVisible && step.phase != HoloportPhase.AIM)
         // 头的显隐与本帧头姿绑在一起：眼睛离开头中心超过阈值就要把头显示出来
         rig.tickHeadVisibility(eyeStageM)
         applyAvatarHands(rig, step)
     }
 
     /**
-     * 每帧把手部数据写成刚性手挂件的位姿（**只在第一人称**）。
+     * 每帧把手部数据写成刚性手挂件的位姿（**只在形象可见时**）。
      *
-     * ## 为什么只在第一人称
+     * ## 为什么全息移动段不写
      *
-     * 第三人称（`AIM`）用蒙皮前臂，那对手是片段驱动的；把手挂件同时显示会出现两双手。
-     * `AvatarRigEntity.applyHands` 自己也会按观察方式短路，这里再多判一次是为了不白写挂件。
+     * `AIM` 段整机不画（第三人称已移除），写手臂位姿既看不见也白费；
+     * `AvatarRigEntity.applyHands` 自己也会按"整机可见"短路，这里提前判是为了不白算。
      * **数据不在本函数采集**：手势判定要用同一帧数据（手枪指向在摇杆解算之前），
      * 所以采集在 [sampleHandGesture]，这里只消费 [lastHandFrames]。
      *
@@ -2187,7 +2191,7 @@ class SurfaceWorldRig(
      */
     private fun applyAvatarHands(rig: AvatarRigEntity, step: HoloportStep) {
         if (step.phase == HoloportPhase.AIM) {
-            // 不动 lastHandFrames：第三人称时手势链路仍在读同一帧（否则手枪指向会自杀）
+            // 不动 lastHandFrames：手势链路仍在读同一帧（否则手枪指向会自杀）
             if (lastHandTargets.isNotEmpty()) {
                 lastHandTargets = emptyList()
                 rig.applyHands(emptyList())

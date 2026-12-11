@@ -132,3 +132,44 @@ python tools\asset\gloss_hummingbird_plumage.py --dry-run   # 只报读数
 
 **A/B 图**：`tools/asset/out/hummingbird_ab/AB_v2_v3.png`（整只）、`AB_head_v2_v3.png`（头部特写）、
 `AB_diff_v2_v3.png`（逐像素差 ×3.5，改动占 21.4% 像素）。
+
+---
+
+## 8. 机械蜂鸟候选 `hummingbird_robot_v1.glb`（2026-12-10）
+
+负责人 2026-12-10 的判断是「当前翠鸟的模型可能不太符合游戏的飞船科幻设定」，
+指定改用 robotanimator 的机械蜂鸟。本目录因此多了一件**机械版**候选：
+
+| 项 | 值 |
+| --- | --- |
+| 文件 | `hummingbird_robot_v1.glb`，4,378,208 B（4.18 MB） |
+| 三角面 | **18,336** |
+| 网格 / 图元 | 10 / 10（draw call 10，原件 40 网格 / 160 图元） |
+| 材质 / 贴图 | 9 / 23 张（编码后 1.87 MB） |
+| 骨骼 | **80**（`HummingbirdRig`），每顶点 4 权重 |
+| 片段 | 6 段，名字与 `CompanionClip` 逐字一致（无需改枚举） |
+| morph | 4 个目标保留（`Pulse_0..3`，由片段驱动） |
+| 包围盒 | 0.108 × 0.078 × **0.132** m（最长轴 = 喙→尾），底面 `y = 0` |
+| 朝向 | 喙朝 **+Z** ⇒ `CompanionSpec.MODEL_YAW_OFFSET_RADIANS = π` **不用改** |
+| 许可 | **CC BY 4.0（可商用，必须署名）**，2026-12-10 从 Sketchfab 公开 API 核实（`license.label = CC Attribution`、`slug = by`、`url = creativecommons.org/licenses/by/4.0/`）。打包界面前必须在「关于」页放上 §8.1 的四行署名 |
+| 署名文本 | 见下 §8.1；作者另有 **No AI Training** 声明，本项目只做几何 / 材质加工，不用于训练 |
+
+来源、许可核实取证、加工流水线（`tools/asset/build_hummingbird_robot.py`）、两处偏离
+（9 材质 / 80 骨）与未验项全部记在
+[`tools/asset/candidates/robotic_hummingbird_v4/SOURCE.md`](../../../tools/asset/candidates/robotic_hummingbird_v4/SOURCE.md)；
+换装的设计口径见
+[`docs/changes/2026-12-10-mechanical-companion-bird.md`](../../../docs/changes/2026-12-10-mechanical-companion-bird.md)。
+
+### 8.1 署名文案（切 `ASSET_PATH` 时必须同步落到「关于」页）
+
+```text
+Companion bird: "Robotic Hummingbird V4 - Camera Eyes & Turbine"
+by robotanimator — https://robotanimator.org/
+Licensed under CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Modified: decimated, materials consolidated, retextured, rescaled.
+Rig & animation base: Animal Animator — https://animalanimator.com/
+```
+
+**上一件的三个 v1/v2/v3 文件继续保留**：许可已确认、画面已 A/B 过，是唯一的回退基准。
+两件共用一套 `CompanionClip` 片段名，切换只需要改 `CompanionSpec.ASSET_PATH` 一行。
+

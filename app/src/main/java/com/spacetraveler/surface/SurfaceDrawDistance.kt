@@ -1,8 +1,10 @@
-package com.spacetraveler.surface
+﻿package com.spacetraveler.surface
 
 import com.spacetraveler.planet.BodyScale
 import kotlin.math.PI
 import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.sin
@@ -92,47 +94,24 @@ object SurfaceDrawDistance {
     const val GROUND_HORIZON_MARGIN: Double = 1.2
 
     /**
-     * 门外预装配带的视距倍数（无量纲）：**2.0**。
+     * 2026-12-11 晚：`TAKEOVER_EDGE_GAP_DEG` / `TAKEOVER_EDGE_GAP_KEEP_DEG` /
+     * `PRELOAD_REACH_MULTIPLE` 三条常量**已删除**。
      *
-     * ## 它治的是哪件事（BUG-0160 根因 F-b）
+     * 它们服务的判据是"渲染距离够不够到地平线"（距离口径 → 角差口径 → 预装配带），
+     * 前提都是"渲染距离 = 真实覆盖"。远带压缩（[TerrainRenderCompression]）把这个前提
+     * 换掉了：渲染距离恒 ≤ 100 km，真实覆盖由压缩系数吸收，于是"够不够"不再是个问题。
+     * 取代它们的是三条东西：
      *
-     * 64 个槽位装配实测 **2629 ms**（均 41 ms / 最坏 121 ms 一份）。旧实现只在
-     * `canUseTerrainBand` 为真时才 `attach` 并每帧泵装配，于是"世界什么时候出现在窗外"
-     * 由**装配速度**决定：87 m 门时接管落在 **5.47 m**，抬到 545 m 之后仍落在 480 m。
-     *
-     * 预装配带把"装"与"画"拆开：进入本带就开始装配（[inPreloadBand]），门打开时
-     * 槽位早已建好，`T3 地形接管` 不再等待 2.6 s。
-     *
-     * ## 为什么是 2.0（时间预算的反解，不是拍脑袋）
-     *
-     * 地球：`1.2 × D(h) = 2 × 100 km` ⇒ `D = 166.7 km` ⇒ **h = 2 180 m**。
-     * 预装配带 2 180 → 545 m = **1 635 m** 的下降余量：
-     *
-     * | 下降速度 | 留给装配的时间 |
+     * | 原来的问题 | 现在回答它的地方 |
      * | --- | --- |
-     * | 25 m/s（进场常速） | **65 s** |
-     * | 100 m/s | 16 s |
-     * | 200 m/s | **8.2 s** |
+     * | 这一档要画多远 | [horizonReachM]（真实）/ [groundDrawDistanceM]（渲染） |
+     * | 这一档要缩多少 | [TerrainRenderCompression.factorFor] |
+     * | 外缘比地平线低几度（只进日志） | [terrainEdgeGapDeg] |
      *
-     * 即使 200 m/s 也是实测 2.6 s 的 **3 倍余量**；再高（>250 m/s）已属于 `landing hover`
-     * 之外的非常规进场，那时会退化成旧行为（门外开始装、门内继续装），不会画错。
-     *
-     * 为什么不取 3.0：装配期每帧要占 **41 ms** 的 CPU（实测均值），带子越早开、这段
-     * 掉帧就越多地落在"还在看 T2 窗面"的巡航段上。2.0 是"够用"与"别提前占 CPU"的交点。
+     * 角差在 800 m 处是 0°、1 396 m 处是 0.05° 的历史表格留在
+     * [`docs/design/t3-takeover-altitude-research.md`](../../../docs/design/t3-takeover-altitude-research.md) §2，
+     * 不再参与任何取舍。
      */
-    /**
-     * 预装配带相对接管带的倍数（见 [inPreloadBand]）。
-     *
-     * ## 为什么是 3.0（2026-11-30 第二轮实测）
-     *
-     * 2.0（地球 2 180 m）时实测：门外 8.9 s 只装出 **7 块**（0.79 块/s，单块生成 ~1.2 s 量级），
-     * 视距门一开仍差 2 块，接管被推到门后 1.7 s。倍数 3.0 把地球的上沿抬到 **4 900 m**，
-     * 在 200–500 m/s 的下降剖面下多给约 6 s，足够补上缺的 2–3 块。
-     *
-     * 再往上没有收益：装配 + 上传的总耗时由单块生成速度决定（0.8 块/s），
-     * 而不是"带宽不够"；抬得更高只会让高空段多跑几十秒重帧（实测 90–150 ms/帧）。
-     */
-    const val PRELOAD_REACH_MULTIPLE: Double = 3.0
 
     /**
      * 眼睛离地高度的下限（米）。
@@ -188,114 +167,93 @@ object SurfaceDrawDistance {
     }
 
     /**
-     * 地面段还能不能用（切片 G1 的判据）。
+     * 地面段**不夹上限**的视距（米）：`k × D(h)`。
      *
-     * 判据只有一条：**要求的地平距 × k 不超过视距上限**。等价于"地形外缘能盖住地平线"。
-     * 不满足就不该进 T3 —— 否则地平线外会露出"世界尽头"（一条硬边）。
+     * 与 [groundDrawDistanceM] 只差"夹不夹上限"：
+     * - [groundDrawDistanceM] 是**渲染空间**的量（夹到 100 km），给雾与着色器用；
+     * - 本函数是**真实空间**的量，给远带压缩（[TerrainRenderCompression.factorFor]）与
+     *   "计划能不能画到地平线"的判据用。
+     *
+     * 两者不许互相代入：15 km 高度上本函数给 524 km、[groundDrawDistanceM] 给 100 km，
+     * 差 5 倍。压缩系数就是 `本函数 / 上限`。
      *
      * @param radiusM 天体平均半径（米）
-     * @param altitudeM 眼睛离平均球面的高度（米）
-     * @param ceilingM 视距上限（米）
-     * @return `true` = 这一档可以收地形
+     * @param altitudeM 眼离**脚下接触面**的高度（米）
+     * @return 要求的真实覆盖（米），可能远大于 [GROUND_DRAW_CEILING_M]
      */
-    fun canUseTerrainBand(
-        radiusM: Double,
-        altitudeM: Double,
-        ceilingM: Double = GROUND_DRAW_CEILING_M,
-    ): Boolean = GROUND_HORIZON_MARGIN * horizonDistanceM(radiusM, altitudeM) <= ceilingM
+    fun horizonReachM(radiusM: Double, altitudeM: Double): Double =
+        GROUND_HORIZON_MARGIN * horizonDistanceM(radiusM, altitudeM)
 
     /**
-     * 起飞侧**退出**判据的滞回倍数（无量纲）：`1.03`。
+     * 地面段还能不能用 —— **2026-12-11 晚已取消**。
      *
-     * ## 它治的是什么（BUG-0160 复现 #7）
+     * 旧判据（`k·D ≤ 上限`、后来改成角差 ≤ 0.05°）问的都是"**渲染距离**够不够到地平线"。
+     * 远带压缩（[TerrainRenderCompression]）把渲染距离恒定压到 100 km 以内之后，
+     * 这件事变成"压缩系数是多少"，不再构成"能不能画"的取舍；而"哪个角归真几何"
+     * 已由球面代理 → 曲壳带的分带（`SurfaceBandSpec` 的 60°）回答。
      *
-     * 上升穿过接管高度（地球 545 m）的那一帧，`canUseTerrainBand` 立刻变假 ⇒ 整层地形
-     * 被一帧收掉、T2 窗面才开始淡入 —— 玩家看到一次"窗外闪"。
-     * 抬 3% 让"退出"发生在 **578 m** 而不是 545 m，同时把"悬停在边界附近每帧翻转"
-     * 变成一条单向的路：**进带用 [canUseTerrainBand]，退带用 [canKeepTerrainBand]**。
+     * 结论：**只剩一个判据** —— 有岩质高度场就交给真几何（用户 2026-12-11：
+     * 「整个登陆过程应该是分级加载，而不是窗户弄贴图」）。所以本函数已删除，
+     * 产品路径不再有"视距不够就退回 T2"这条分支。
      *
-     * ## 为什么只有 3%
-     *
-     * 退带高度越高，地形外缘离地平面越远 —— 1.2 倍地平距的余量本来就是为了盖住
-     * "地平线上一条天空缝"。3% 只多要 3 km 视距，远小于 100 km 上限；
-     * 再大（例如 10%）会让 `1.2 × D` 逼近上限，余量被吃掉。
-     *
-     * **高度上的放大要算，不能直读 3%**：判据作用在**视距** `D` 上，而 `h ≈ D² / (2R)`
-     * ⇒ 视距 +3% 在高度上是 **+6.1%**（地球 545 → 578.2 m，实测日志 `T3-EXIT 开始交接 578.4m`）。
-     * 3% 是"视距余量"的口径，不是"高度余量"。
-     *
-     * 它是**单向**的：下降时不读这个倍数，否则"什么时候开始有地"会随上一帧状态漂移。
+     * 想查"这一档要压缩多少"用 [TerrainRenderCompression.factorFor]；
+     * 想查"地形外缘比真地平线低几度"用 [terrainEdgeGapDeg]（只进日志）。
      */
-    const val TERRAIN_BAND_EXIT_MULTIPLE: Double = 1.03
+
 
     /**
-     * 已经在画 T3 时，这一帧还应不应该**继续**画（退带判据）。
+     * **地形外缘相对真地平线的俯角差**（度，≥ 0）—— 角差口径的唯一计算处。
      *
-     * 与 [canUseTerrainBand] 的关系必须满足：`canUseTerrainBand == true ⇒ canKeepTerrainBand == true`
-     * （退带判据更宽，否则刚接管就会被判退带）。单测 `SurfaceDrawDistanceTest` 锁住这条单调包含。
+     * ## 为什么用俯角而不是距离
+     *
+     * 屏幕上"地面短了一截"的量是**角**：外缘在视野里的俯角减去地平线的俯角。
+     * 距离口径（`1.2·D ≤ 上限`）在低空等于把这个角差压到 0，但在高空会把
+     * "差 1 km"与"差 100 km"当成同一类否定 —— 前者是 0 px，后者是 3°。
+     *
+     * ## 公式
+     *
+     * 俯角 `ψ(d) = atan2(h + R(1 − cos φ), R sin φ)`，`φ = d / R`。
+     * 两端都代同一个 `ψ`：外缘代 `min(k·D, 上限)`（与 [groundDrawDistanceM] 同一个数，
+     * 规划器画到哪由它决定），地平线代 `D(h)`。
+     *
+     * ## 它假设了什么
+     *
+     * 假设覆盖真的达到 `min(k·D, 上限)`。实际覆盖由分块预算决定（`TiledTerrainPlanner`
+     * 再把覆盖夹到地平线）；预算不够时外缘更靠内 ⇒ 真实角差更大，但现行距离判据
+     * 也假设同一个量，所以本变更不会让这一条变差。真机读数见
+     * `docs/design/t3-takeover-altitude-research.md` §3。
      *
      * @param radiusM 天体平均半径（米）
      * @param altitudeM 眼睛离**脚下接触面**的高度（米）
      * @param ceilingM 视距上限（米）
-     * @return `true` = 还可以继续画（已超出接管带但仍在滞回区里）
+     * @return 角差（度）；`h ≤ 0` 或退化输入返回 0
      */
-    fun canKeepTerrainBand(
+    fun terrainEdgeGapDeg(
         radiusM: Double,
         altitudeM: Double,
-        ceilingM: Double = GROUND_DRAW_CEILING_M,
-    ): Boolean =
-        GROUND_HORIZON_MARGIN * horizonDistanceM(radiusM, altitudeM) <=
-            ceilingM * TERRAIN_BAND_EXIT_MULTIPLE
-
-    /**
-     * 是否进入 **T3 门外预装配带**（装配开始，但**不接管**）。
-     *
-     * ## 与 [canUseTerrainBand] 的关系（单调包含，不许反过来）
-     *
-     * 本带比接管带**严格更宽**：`PRELOAD_REACH_MULTIPLE = 2.0 > 1.0`，
-     * 所以 `canUseTerrainBand == true ⇒ inPreloadBand == true`。
-     * 库里的代码只在 `!canUseTerrainBand` 分支里调它 —— 接管分支自己会装。
-     * 反过来的写法（接管分支也判预装配）会让"装配完成"与"门是否打开"重新耦合。
-     *
-     * ## 只回答"该不该开始装"，不回答"能不能画"
-     *
-     * 预装配期槽位建出来就是 `isVisible = false`，画面上仍然是 T2 窗面。
-     * 谁能画只有一个判据：[canUseTerrainBand]。
-     *
-     * @param radiusM 天体平均半径（米）
-     * @param altitudeM 眼睛离**脚下接触面**的高度（米）—— 与接管判据同一个量
-     * @param ceilingM 视距上限（米）
-     * @return `true` = 本帧可以泵装配（不产生任何可见副作用）
-     */
-    fun inPreloadBand(
-        radiusM: Double,
-        altitudeM: Double,
-        ceilingM: Double = GROUND_DRAW_CEILING_M,
-    ): Boolean =
-        GROUND_HORIZON_MARGIN * horizonDistanceM(radiusM, altitudeM) <=
-            ceilingM * PRELOAD_REACH_MULTIPLE
-
-    /**
-     * 预装配带的**上沿**高度（米）：反解 `k × D(h) = 倍数 × 上限`。
-     *
-     * `h² + 2Rh − (倍数 × 上限 / k)² = 0` ⇒ `h = −R + √(R² + (倍数 × 上限 / k)²)`。
-     * 地球给出 **≈ 2 180 m**（`上限 = 100 km`、`倍数 = 2`），接管高度 545 m 的 4 倍。
-     *
-     * 只给日志与单测用：产品路径判"在不在带内"必须走 [inPreloadBand]，
-     * 不要拿 `h ≤ 这个值` 自己再判一遍（`h` 的量纲是离地高度，直接用会漏掉 `h < 0` 的盆地）。
-     *
-     * @param radiusM 天体平均半径（米）
-     * @param ceilingM 视距上限（米）
-     * @return 高度（米）
-     */
-    fun preloadCeilingAltitudeM(
-        radiusM: Double,
         ceilingM: Double = GROUND_DRAW_CEILING_M,
     ): Double {
         require(radiusM > 0.0) { "天体半径必须为正，收到 $radiusM" }
-        require(ceilingM > 0.0) { "视距上限必须为正，收到 $ceilingM" }
-        val reachM = ceilingM * PRELOAD_REACH_MULTIPLE / GROUND_HORIZON_MARGIN
-        return -radiusM + sqrt(radiusM * radiusM + reachM * reachM)
+        val horizonM = horizonDistanceM(radiusM, altitudeM)
+        if (horizonM <= 0.0) return 0.0
+        val heightM = altitudeM.coerceAtLeast(0.0)
+        val coveredM = minOf(groundDrawDistanceM(radiusM, altitudeM, ceilingM), horizonM)
+        return (dipAngleDeg(radiusM, heightM, coveredM) - dipAngleDeg(radiusM, heightM, horizonM))
+            .coerceAtLeast(0.0)
+    }
+
+    /**
+     * 眼在 `heightM` 高度俯视距自己 `distanceM` 远处那一点时的俯角（度）。
+     *
+     * 平面近似会在高空直接出错（100 km 处球面已经"掉"了 785 m，与 800 m 的眼高同量级），
+     * 所以必须带 `R(1 − cos φ)` 这一项 —— 它正是"那一点在水平面之下多少米"。
+     */
+    private fun dipAngleDeg(radiusM: Double, heightM: Double, distanceM: Double): Double {
+        if (distanceM <= 0.0) return 90.0
+        val phi = distanceM / radiusM
+        val dropM = heightM + radiusM * (1.0 - cos(phi))
+        val horizontalM = radiusM * sin(phi)
+        return atan2(dropM, horizontalM) * 180.0 / PI
     }
 
     /**

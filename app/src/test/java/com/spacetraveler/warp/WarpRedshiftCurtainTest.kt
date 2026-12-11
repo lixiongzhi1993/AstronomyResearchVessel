@@ -3,6 +3,7 @@ package com.spacetraveler.warp
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -473,5 +474,58 @@ class WarpRedshiftCurtainTest {
     private fun rimMeanAngleDeg(geometry: WarpRedshiftCurtain.Geometry): Float {
         if (geometry.isEmpty) return 0f
         return rimAngles(geometry).average().toFloat()
+    }
+
+    // ---- 两片交替重建游标（2026-12-10 回归锁） ----
+
+    /**
+     * 交替方向必须**严格相反**：前 → 后 → 前 → 后。
+     *
+     * 锁的是 2026-12-10 的实际缺陷：组合根里写成 `rearSide = built && !frontLast`，
+     * 后片永远轮不到，导致后片几何一直停在首帧（画面：红幕半片不随航向变化），
+     * 并且 `rearPending` 每帧为真、把间隔闸强制放行（实测重建覆盖 81% 的帧）。
+     */
+    @Test
+    fun `交替游标按前片后片严格轮流`() {
+        val turn = WarpRedshiftCurtain.HalfTurn()
+        // 首建走前片
+        assertFalse("首建必须是前片", turn.next())
+        turn.record(rearSide = false)
+        assertTrue("前片之后必须轮到后片", turn.next())
+        turn.record(rearSide = true)
+        assertFalse("后片之后必须轮到前片", turn.next())
+        turn.record(rearSide = false)
+        assertTrue("前片之后必须轮到后片（第二循环）", turn.next())
+        turn.record(rearSide = true)
+        assertFalse("两个来回之后仍必须严格交替", turn.next())
+    }
+
+    /** 后片补齐判据：只有"还没建过后片"才强制放行，建过之后不再强制。 */
+    @Test
+    fun `后片没建过才强制补齐`() {
+        val turn = WarpRedshiftCurtain.HalfTurn()
+        val firstSide = turn.next()
+        assertFalse("首建是前片", firstSide)
+        // 首帧建完前片：后片还没建 ⇒ 下一帧要强制补齐
+        assertTrue("后片未建时必须强制补齐", turn.rearPending(firstSide))
+        turn.record(rearSide = firstSide)
+        // 第二帧建完后片：不再需要强制
+        val secondSide = turn.next()
+        assertTrue("第二帧必须轮到后片", secondSide)
+        assertFalse("后片建过之后不许再强制放行", turn.rearPending(secondSide))
+        turn.record(rearSide = secondSide)
+        assertTrue("后片应已标记为建过", turn.rearBuilt)
+    }
+
+    /** 退场复位：下一次进入疾驰档必须重新从前片开始（前片承载蓝移主色）。 */
+    @Test
+    fun `退场复位后重新从前片开始`() {
+        val turn = WarpRedshiftCurtain.HalfTurn()
+        turn.record(rearSide = false)
+        turn.record(rearSide = true)
+        turn.reset()
+        assertFalse("复位后首建必须回到前片", turn.next())
+        assertFalse("复位后后片视为未建，下一帧要补齐", turn.rearBuilt)
+        assertTrue("复位后必须重新强制补齐后片", turn.rearPending(currentRearSide = false))
     }
 }

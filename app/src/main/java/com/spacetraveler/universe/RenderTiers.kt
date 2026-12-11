@@ -297,7 +297,9 @@ object RenderTiers {
      *
      * `SHELL` / `WORLD` 额外要求"离地 ≤ 40 km"：超过时**退到 [RenderTier.PROXY]**，
      * 不是退到 `LOW` —— 那颗天体在画面上依然很大，只是不该再"贴窗"。
-     * 这一条与 `SurfaceDrawDistance.canUseTerrainBand` 是同一个高度常数。
+     * 这一条是**层级选择**的独立上限（40 km），与地形接管门不是同一个数：
+     * 接管门的上限是 `SurfaceDrawDistance.GROUND_DRAW_CEILING_M = 100 km`
+     * （有大气天体 2026-12-11 起按角差，地球入口 ≈1.4 km）。两者不要互相代入。
      *
      * @param physicalHalfAngleDegrees 物理半角（度，不截断）
      * @param kind 天体类型

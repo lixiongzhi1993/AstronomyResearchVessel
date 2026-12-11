@@ -51,13 +51,21 @@ class SurfaceDrawDistanceTest {
 
     @Test
     fun `超出上限时按 100 km 封顶`() {
-        // 100 m 现在**够**（1.2·D ≈ 42.8 km < 100 km），这是本次抬上限的要害：
-        // 出舱/飞行模式的地板 100 m 从此落在真几何带内（见 SurfaceContact 的注释）。
-        assertTrue("100 m 高时 1.2D 约 42.8 km，应当够到地平线", SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, 100.0))
-        assertFalse("600 m 高时 1.2D 约 105 km，超过 100 km 上限", SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, 600.0))
+        // 100 m 现在**够**（1.2·D ≈ 42.8 km < 100 km）：出舱 / 飞行模式的地板 100 m
+        // 从此落在真几何带内（见 SurfaceContact 的注释）。
+        assertTrue(
+            "100 m 高时 1.2D 约 42.8 km，不该被上限夹住",
+            SurfaceDrawDistance.groundDrawDistanceM(earthRadiusM, 100.0) <
+                SurfaceDrawDistance.GROUND_DRAW_CEILING_M,
+        )
         assertEquals(
             SurfaceDrawDistance.GROUND_DRAW_CEILING_M,
             SurfaceDrawDistance.groundDrawDistanceM(earthRadiusM, 600.0),
+            1e-6,
+        )
+        assertEquals(
+            SurfaceDrawDistance.GROUND_DRAW_CEILING_M,
+            SurfaceDrawDistance.groundDrawDistanceM(earthRadiusM, 25_000.0),
             1e-6,
         )
     }
@@ -89,166 +97,55 @@ class SurfaceDrawDistanceTest {
         )
     }
 
-    // ---------------- canUseTerrainBand / θ_ground ----------------
-
-    @Test
-    fun `9 m 与 100 m 都允许收地形_600 m 不允许`() {
-        assertTrue(SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, 9.0))
-        // 100 m 由"不允许"变成"允许"（2026-11-30 抬上限）：它正好是飞行模式的地板，
-        // 旧值下地板上的窗外是 T2 画的地，新版是真几何。
-        assertTrue(SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, 100.0))
-        assertFalse(SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, 600.0))
-    }
-
-    @Test
-    fun `退带判据必须严格宽于进带判据`() {
-        // 单调包含：刚接管（canUseTerrainBand = true）时绝不能被判退带，否则接管当帧就结束。
-        for (h in listOf(0.5, 5.0, 87.0, 300.0, 545.0, 560.0, 600.0, 4_900.0)) {
-            if (SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, h)) {
-                assertTrue(
-                    "h=$h 允许进带却不允许留带：两个判据的反了",
-                    SurfaceDrawDistance.canKeepTerrainBand(earthRadiusM, h),
-                )
-            }
-        }
-        // 滞回区：545 m（进带上沿）判假、**578 m** 之前仍判真 —— 这就是"起飞不硬切"的那段高度。
-        // 1.03 作用在视距上，h ≈ D²/(2R) ⇒ 高度上放大到 6.1%（实测 `T3-EXIT 开始交接 578.4m`）。
-        assertEquals(545.0, SurfaceDrawDistance.altitudeForHalfAngleM(
-            SurfaceDrawDistance.groundCeilingAngleRad(earthRadiusM), earthRadiusM), 2.0)
-        assertFalse(SurfaceDrawDistance.canKeepTerrainBand(earthRadiusM, 700.0))
-        assertTrue(
-            "1.03 倍滞回应让 545–578 m 之间继续留带",
-            SurfaceDrawDistance.canKeepTerrainBand(earthRadiusM, 550.0),
-        )
-        assertTrue(
-            "578 m 仍在滞回区里（差 0.2 m）",
-            SurfaceDrawDistance.canKeepTerrainBand(earthRadiusM, 577.0),
-        )
-        assertFalse(
-            "579 m 已越过 103 km 视距的滞回上沿",
-            SurfaceDrawDistance.canKeepTerrainBand(earthRadiusM, 579.0),
-        )
-    }
-
-    @Test
-    fun `100 km 上限在地球上够到 545 m`() {
-        val angle = SurfaceDrawDistance.groundCeilingAngleRad(earthRadiusM)
-        val altitude = SurfaceDrawDistance.altitudeForHalfAngleM(angle, earthRadiusM)
-        // 旧值（40 km）是 87 m。545 m 是它 6.3 倍 —— 这条就是"真几何从多高开始存在"。
-        assertEquals(545.0, altitude, 2.0)
-        // 该高度下视距刚好等于上限（这就是"反解"的意思）
-        assertEquals(
-            SurfaceDrawDistance.GROUND_DRAW_CEILING_M,
-            SurfaceDrawDistance.groundDrawDistanceM(earthRadiusM, altitude),
-            20.0,
-        )
-        // 角度必须远大于 85°：85° 对应 24.3 km、557 km 地平线，100 km 上限还差 5.6 倍
-        assertTrue("θ_ground 应接近 89.25°，实际 ${angle / oneDegree}°", angle > 88.5 * oneDegree)
-    }
-
-    @Test
-    fun `87 米以下的视距与旧上限逐位相同`() {
-        // 抬上限只应该改变 87 m 以上：min(k·D(h), 上限) 在低空根本不触发上限，
-        // 所以这两条曲线在 h ≤ 87 m 必须完全相同（不是"接近"）。
-        for (h in listOf(0.5, 1.7, 5.0, 9.0, 50.0, 87.0)) {
-            val newValue = SurfaceDrawDistance.groundDrawDistanceM(earthRadiusM, h)
-            val oldValue = SurfaceDrawDistance.groundDrawDistanceM(earthRadiusM, h, ceilingM = 40_000.0)
-            assertEquals("离地 ${h}m 的视距被抬上限改动了", oldValue, newValue, 0.0)
-        }
-    }
+    // ---------------- 地面视距与深度可靠线（接管门退场后仅剩的两条不变式） ----------------
 
     @Test
     fun `视距上限必须留在深度可靠线以内`() {
-        // 判据来自 changes/2026-11-17-depth-buffer-measured.md §2.4：~150 km 以上深度不再遮挡。
-        // 天空层半径 = 1.5 × 上限，必须 ≤ 那条线，否则穹顶会从地形后面钻出来（BUG-0217 回归）。
-        val depthReliableCeilingM = 150_000.0
+        // 深度缓冲 40 km 内可靠（KB 06 §4.0.6）；视距上限只是"要画多远"，
+        // 渲染侧再由 `TerrainRenderCompression` 压进这 100 km 以内。
         assertTrue(
-            "1.5 × 上限 ${SurfaceDrawDistance.GROUND_HORIZON_MARGIN * SurfaceDrawDistance.GROUND_DRAW_CEILING_M} " +
-                "超过了深度可靠线 $depthReliableCeilingM",
-            SurfaceDrawDistance.GROUND_HORIZON_MARGIN * SurfaceDrawDistance.GROUND_DRAW_CEILING_M <= depthReliableCeilingM,
+            "地面视距上限 ${SurfaceDrawDistance.GROUND_DRAW_CEILING_M}m 超过深度可缩放的安全上限",
+            SurfaceDrawDistance.GROUND_DRAW_CEILING_M <= 150_000.0,
         )
     }
 
     @Test
-    fun `85 度不是 T3 入口`() {
-        val altitudeAt85 = SurfaceDrawDistance.altitudeForHalfAngleM(85.0 * oneDegree, earthRadiusM)
-        assertEquals(24_300.0, altitudeAt85, 300.0)
-        assertFalse(
-            "85° 那个高度要 668 km 视距，100 km 上限不可能覆盖",
-            SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, altitudeAt85),
+    fun `地面视距在高空被上限夹住而地平覆盖不被夹`() {
+        // 两个口径的分工：`groundDrawDistanceM` 是**渲染**预算（夹到上限），
+        // `horizonReachM` 是**规划**真值（不夹）。混用会让远带被误判成"画不到地平"。
+        val high = SurfaceDrawDistance.groundDrawDistanceM(earthRadiusM, 985_000.0)
+        assertEquals(SurfaceDrawDistance.GROUND_DRAW_CEILING_M, high, 1e-6)
+        assertTrue(
+            "规划覆盖必须大于渲染上限（否则压缩系数恒为 1）",
+            SurfaceDrawDistance.horizonReachM(earthRadiusM, 985_000.0) > high,
         )
     }
 
-    @Test
-    fun `小天体上视距上限永远不是约束`() {
-        // 1 km 小行星：40 km 上限对应的高度远超"整颗星"的尺度 ⇒ 任何贴地高度都能收地形
-        val angle = SurfaceDrawDistance.groundCeilingAngleRad(asteroidRadiusM)
-        assertTrue("小天体的 θ_ground 应远小于 60°，实际 ${angle / oneDegree}°", angle < PI / 3.0)
-        assertTrue(SurfaceDrawDistance.canUseTerrainBand(asteroidRadiusM, 9.0))
-        assertTrue(SurfaceDrawDistance.canUseTerrainBand(moonRadiusM, 9.0))
-    }
-
-    // ---------------- 门外预装配带（甲，2026-11-30） ----------------
+    // ---------------- 全程分级加载（2026-12-11：接管门已退场） ----------------
 
     @Test
-    fun `预装配带严格包含接管带`() {
-        // 单调包含是这条设计的前提：接管分支自己会装，只有"门关着"的时候才需要预装配。
-        // 若哪天反过来（某个高度能画但不能装），预装配就永远跑不到，根因 F-b 会原样回来。
-        for (h in listOf(0.5, 5.0, 87.0, 480.0, 545.0, 1_000.0, 2_000.0)) {
-            val inTerrainBand = SurfaceDrawDistance.canUseTerrainBand(earthRadiusM, h)
-            val inPreloadBand = SurfaceDrawDistance.inPreloadBand(earthRadiusM, h)
-            assertTrue("离地 ${h}m 能在 T3 里画，却不在预装配带内", !inTerrainBand || inPreloadBand)
+    fun `地平覆盖随高度单调增长且不夹到上限`() {
+        // `horizonReachM` 是"要画到地平线需要多远"的**真实**覆盖，不再夹到 100 km。
+        // 夹断发生在渲染侧（`TerrainRenderCompression`），不在规划判据里 ——
+        // 两个口径混在一起会让"200 km 高度只画 100 km"重新变成产品上限。
+        var previous = 0.0
+        for (h in listOf(1.0, 100.0, 1_000.0, 10_000.0, 100_000.0, 985_000.0)) {
+            val reach = SurfaceDrawDistance.horizonReachM(earthRadiusM, h)
+            assertTrue("h=$h：地平覆盖必须随高度增长（上一档 $previous，本档 $reach）", reach > previous)
+            previous = reach
         }
-        assertTrue("545 m 是接管高度，必须在两者之内", SurfaceDrawDistance.inPreloadBand(earthRadiusM, 545.0))
-        assertTrue("600 m 已在接管高度之上，但仍在预装配带内", SurfaceDrawDistance.inPreloadBand(earthRadiusM, 600.0))
+        // 985 km ≈ 1.12 倍地球半径：1.2 × 地平距 ≈ 4.41e6 m（地平距本身 3 677 km）。
+        // 注意这不是 §8.1 探针表的"覆盖"（那里是 30° 半角内的球冠弧长 3 335 km），两个量不同名。
+        val high = SurfaceDrawDistance.horizonReachM(earthRadiusM, 985_000.0)
+        assertTrue("985 km 的地平覆盖 ${high}m 偏离 1.2×地平距（≈4.41e6 m）", high in 4_300_000.0..4_500_000.0)
     }
 
     @Test
-    fun `地球预装配上沿约 4_900 m_是接管高度的九倍`() {
-        // 2026-11-30 第二轮实测（模拟器）：倍数 2.0（2 180 m）时门外 8.9 s 只装出 7/9 块，
-        // 门开时仍差 2 块 ⇒ 接管被推后 1.7 s。倍数 3.0 给到 4 903 m，实测门开那帧就有 10 块。
-        // 单块生成实测 1.7–3.3 s（721 顶点，模拟器 CPU），所以带宽由"单块速度"决定而不是秒数。
-        val ceiling = SurfaceDrawDistance.preloadCeilingAltitudeM(earthRadiusM)
-        assertEquals(4_903.0, ceiling, 30.0)
-        val gate = SurfaceDrawDistance.altitudeForHalfAngleM(
-            SurfaceDrawDistance.groundCeilingAngleRad(earthRadiusM),
-            earthRadiusM,
-        )
-        assertEquals("预装配上沿 ≈ 9 × 接管高度（视距倍数 3 的几何后果）", 9.0, ceiling / gate, 0.3)
-        // 上沿之上不再预装配：否则 25 km 巡航就会开始占建件预算
-        assertFalse(SurfaceDrawDistance.inPreloadBand(earthRadiusM, ceiling * 1.01))
-        assertFalse("25 km 高度不该预装配", SurfaceDrawDistance.inPreloadBand(earthRadiusM, 25_000.0))
-    }
-
-    @Test
-    fun `预装配带在 200 m 每秒下降时仍给出 8 秒以上`() {
-        // 实测装配 2.629 s（64 槽位）；这条锁保证"最快常规进场"也有 3 倍余量。
-        // 若哪天有人把 PRELOAD_REACH_MULTIPLE 调小到 1.2，这里会第一个红。
-        val ceiling = SurfaceDrawDistance.preloadCeilingAltitudeM(earthRadiusM)
-        val gate = SurfaceDrawDistance.altitudeForHalfAngleM(
-            SurfaceDrawDistance.groundCeilingAngleRad(earthRadiusM),
-            earthRadiusM,
-        )
-        val seconds = (ceiling - gate) / 200.0
-        assertTrue("200 m/s 下降只给了 ${seconds}s，少于 8 s", seconds >= 8.0)
-        val assemblySeconds = 2.629
-        assertTrue("余量必须 ≥ 3 倍实测装配耗时（${assemblySeconds}s）", seconds >= assemblySeconds * 3.0)
-    }
-
-    @Test
-    fun `预装配带在小天体上也成立`() {
-        // 1 km 小行星：接管高度只有几米，预装配带仍然严格更宽 —— 这条路径不能因为
-        // "小天体上限从来不是约束"就退化成"不预装配"。
-        assertTrue(SurfaceDrawDistance.inPreloadBand(asteroidRadiusM, 9.0))
-        assertTrue(SurfaceDrawDistance.inPreloadBand(moonRadiusM, 9.0))
-        assertTrue(
-            "预装配上沿必须高于接管高度（小天体）",
-            SurfaceDrawDistance.preloadCeilingAltitudeM(asteroidRadiusM) >
-                SurfaceDrawDistance.altitudeForHalfAngleM(
-                    SurfaceDrawDistance.groundCeilingAngleRad(asteroidRadiusM),
-                    asteroidRadiusM,
-                ),
-        )
+    fun `地平覆盖对小天体也不退化成零`() {
+        // 1 km 小行星离地 9 m：覆盖必须是有限正数，且远小于地球同高度
+        val small = SurfaceDrawDistance.horizonReachM(asteroidRadiusM, 9.0)
+        assertTrue("小行星覆盖必须为正：$small", small > 0.0 && small.isFinite())
+        assertTrue("小行星覆盖必须远小于地球：$small", small < SurfaceDrawDistance.horizonReachM(earthRadiusM, 9.0))
     }
 
     // ---------------- 接管带 ----------------

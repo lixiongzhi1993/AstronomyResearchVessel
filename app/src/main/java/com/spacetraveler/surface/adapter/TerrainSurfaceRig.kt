@@ -4,6 +4,7 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.DoubleVec3
@@ -13,6 +14,7 @@ import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.surface.ChunkMesh
+import com.spacetraveler.surface.AtmosphereLayerFade
 import com.spacetraveler.surface.GroundSkyPalette
 import com.spacetraveler.surface.HorizonMapFrame
 import com.spacetraveler.surface.PlanetAppearanceSource
@@ -23,9 +25,12 @@ import com.spacetraveler.surface.TerrainChunkKey
 import com.spacetraveler.surface.TerrainChunkMeshBuilder
 import com.spacetraveler.surface.TerrainChunkMeshBuilder.VertexColorRole
 import com.spacetraveler.surface.TerrainHeightField
+import com.spacetraveler.surface.TerrainRenderCompression
 import com.spacetraveler.surface.TerrainChunkSlotTask
 import com.spacetraveler.surface.TerrainLodPolicy
 import com.spacetraveler.surface.TerrainPath
+import com.spacetraveler.surface.TerrainSlotLifetime
+import com.spacetraveler.surface.TerrainSlotPlaceholder
 import com.spacetraveler.surface.TerrainTakeoverGate
 import com.spacetraveler.surface.TerrainStreamRequest
 import com.spacetraveler.surface.TerrainStreamState
@@ -135,6 +140,27 @@ class TerrainSurfaceRig(
         TerrainMeshPool(content, slotCapacity, parent = terrainRoot, shaderMaterialPath = shaderMaterialPath)
 
     /**
+     * **全球壳**（S 层，BUG-0359）：整颗天体的低模立方球，常驻在 [terrainRoot] 下。
+     *
+     * 它回答"代理被收掉之后，整颗球由谁画"：近层（瓦片流）只画窗外方向的一小块，
+     * 壳负责剩下的全部 —— 包括近层缺块、换级、起飞退层这些时刻。
+     * 一颗天体一份，会话内不销毁；离开贴地带只隐藏（[reset] / [setOwnershipActive]）。
+     */
+    private val shell = TerrainShellLayer(terrainRoot)
+
+    /**
+     * **体心临边光晕**（A 层，BUG-0360）：行星剪影外面那一圈大气，常驻在 [terrainRoot] 下。
+     *
+     * 它补的是"曲壳带入口 → 100 km"这一段（旧实现这里**一点大气都没有**）：
+     * 眼心天穹在这段高度上已经是错的（会把整片太空染蓝），只有"以天体为心的一圈光"
+     * 成立。强度曲线见 [com.spacetraveler.surface.AtmosphereLayerFade]。
+     *
+     * 与壳的区别：壳是**不透明**的几何（近层缺块时兜底），光晕是**加法**装饰
+     * （不写深度，但测深度 —— 被自己的地形挡住的那半边不画）。
+     */
+    private val limbHalo = TerrainLimbHaloLayer(terrainRoot)
+
+    /**
      * 顶点色里装什么：片元路径装**未受光的原色**（片元自己算光照与雾），
      * 顶点色路径装烘好的最终色（那个材质不做光照）。两条路径互斥，所以由构造开关一次决定。
      */
@@ -196,6 +222,14 @@ class TerrainSurfaceRig(
      */
     private var previousTiledLeaves: Set<TerrainChunkKey> = emptySet()
 
+    /**
+     * 上一帧的**种子级别**（喂回 [TiledTerrainPlanner.baseLevelWithHysteresis]）。
+     *
+     * `NO_PREVIOUS_BASE_LEVEL` = 还没有历史。清场（换天体 / 退出贴地带）时必须一起复位：
+     * 新天体的半径与地平线完全变了，旧级别没有意义。
+     */
+    private var previousTiledBaseLevel: Int = TiledTerrainPlanner.NO_PREVIOUS_BASE_LEVEL
+
     /** `T3-TILED` 日志的帧计数：每 [TILED_LOG_EVERY_FRAMES] 帧打一行，不做逐帧日志。 */
     private var tiledLogFrames: Long = 0L
 
@@ -207,6 +241,15 @@ class TerrainSurfaceRig(
 
     /** 指向主星的方向（天体坐标，单位向量）：片元路径写 uniform，顶点色路径烘进顶点色。 */
     private var sunDirection: DoubleVec3 = DoubleVec3(1.0, 0.0, 0.0)
+
+    /**
+     * 临边大气色（线性光，满白昼值）：A 层光晕的基色。
+     *
+     * 与 T2 圆面的 `hazeColor` **同一份来源**（`GroundSkyPalette.daySkyOf(climate)`，
+     * 见 `PlanetSurfaceRecipe`）—— 换层时那一圈的颜色才不会跳。
+     * 在 [attach] 里按天体气候档写一次，之后只读（每帧重算等于每帧建对象）。
+     */
+    private var limbHaze: PaletteColor = PaletteColor(0.0, 0.0, 0.0)
 
     /**
      * 光照是否被烘进了顶点色（= 没有片元材质，走 `UnlitMaterial` 降级路径）。
@@ -223,6 +266,19 @@ class TerrainSurfaceRig(
      */
     val bakesLightIntoVertexColor: Boolean
         get() = vertexColorRole == TerrainChunkMeshBuilder.VertexColorRole.LIT_SURFACE
+
+    /**
+     * **全球壳是否已经画上**（= 组合根可以安全地收掉球面代理 / T2 窗面的唯一条件）。
+     *
+     * 为什么交接门必须挂在它身上（BUG-0359）：代理一淡出，整颗球就没有任何一层在画；
+     * 而近层只覆盖窗外方向的一小块。壳是"整颗球"的那一层，所以
+     * "壳没就绪 ⇒ 代理不许淡出"。近层的块数只决定**叠加质量**，不再决定交接。
+     */
+    val isShellReady: Boolean
+        get() = shell.isReady
+
+    /** 全球壳这一层的一行读数（`SURFACE-LAYERS` 取证用：未建 / 可见 / 隐藏）。 */
+    fun shellReadout(): String = shell.describe()
 
     /**
      * 把当前的近景视差深度倍率（`DebugSwitches.terrainReliefDepthScale`）重写到全部片元槽位。
@@ -281,6 +337,12 @@ class TerrainSurfaceRig(
         val normalized = direction.normalized()
         if (SunDirectionChange.isSame(sunDirection, normalized)) return false
         sunDirection = normalized
+        // 壳的光照是**烘在顶点色**里的（与顶点色路径同一条口径）：方向一变就得重烘，
+        // 否则壳与近层会半边明半边暗（调试 `sun phase` 才走这条，产品里太阳对同一颗天体恒定）。
+        if (shell.isReady) {
+            shell.release()
+            Log.i(TAG, "T3-SHELL: 太阳方向变化，壳待重建（顶点色烘光照）")
+        }
         if (!bakesLightIntoVertexColor) {
             // 返回值只用于回执：装配期还没有槽位时是 0，方向照样已经记下（新块上传时写进去）。
             pool.setSunDirection(normalized)
@@ -333,6 +395,15 @@ class TerrainSurfaceRig(
      */
     private var lastViewDistanceM: Double = 0.0
 
+    /** 本帧**真实**覆盖（米）：`渲染覆盖 × 压缩系数`。只进诊断，画面一律用渲染空间。 */
+    private var lastRealViewDistanceM: Double = 0.0
+
+    /** 本帧远带压缩系数 `k ≥ 1`；`1` = 不压缩（覆盖 ≤ 100 km）。 */
+    private var lastCompression: Double = 1.0
+
+    /** 上一次写进 `terrainRoot` 的等比缩放（`1/k`）：相对变化小于 1e-3 就跳过 ECS 写。 */
+    private var lastAppliedRootScale: Float = 1f
+
     /**
      * 本帧地形**真实画到多远**（米）= 传给着色器的雾饱和距离（[lastViewDistanceM]）。
      *
@@ -343,8 +414,29 @@ class TerrainSurfaceRig(
      * 所以天空层半径必须从这里反算，不能在组合根另写一个常数（眼高变了覆盖就变）。
      *
      * `0` = 这一帧还没算（还没 attach / 首帧）⇒ 调用方按"地形很小"处理。
+     *
+     * ## 2026-12-11 晚：这是**渲染空间**的米，不是真实米
+     *
+     * 远带压缩（[TerrainRenderCompression]）把整片地形按 `1/k` 缩小，所以这里报的是
+     * `真实覆盖 / k`，恒 ≤ [SurfaceDrawDistance.GROUND_DRAW_CEILING_M]。天穹半径按它反算
+     * ⇒ 天穹也恒 ≤ 150 km，与压缩前的深度预算**完全一致**。真实覆盖见 [realViewDistanceM]。
      */
     val viewDistanceM: Double get() = lastViewDistanceM
+
+    /**
+     * 本帧地形**真实**画到多远（米）= 渲染覆盖 × 压缩系数。
+     *
+     * 只进日志与诊断：画面、雾、天穹一律用渲染空间的 [viewDistanceM]。
+     * 两个数在 1.4 km 以下相等（不压缩），越高差得越多（地球 200 km 时差 16 倍）。
+     */
+    val realViewDistanceM: Double get() = lastRealViewDistanceM
+
+    /**
+     * 本帧远带压缩系数 `k ≥ 1`（1 = 不压缩）。
+     *
+     * 单一写者是 [update]；读它的只有诊断（`T3-TILED` / `tiledReadout`）。
+     */
+    val renderCompression: Double get() = lastCompression
 
     /** 后台算完、还没被主线程认领的生成结果（键 → 网格；`null` = 生成失败）。 */
     private val completedBuilds = ConcurrentLinkedQueue<Pair<TerrainChunkKey, ChunkMesh?>>()
@@ -474,6 +566,10 @@ class TerrainSurfaceRig(
         ownershipActive = active
         if (!active) {
             val hidden = pool.hideAll()
+            // 壳也一起交还：它挂在 terrainRoot 下，留着就是"整颗天体跟着船飞"
+            shell.setVisible(false)
+            // A 层光晕同理：加法亮环留在窗里比球体更显眼（它会跟着舱室一起飞）
+            limbHalo.setVisible(false)
             streamer.reset()
             builtMeshes.clear()
             completedBuilds.clear()
@@ -502,17 +598,18 @@ class TerrainSurfaceRig(
     private var placeholderSubmitted: Boolean = false
 
     /**
-     * 换天体（或首次装配）：重建高度场上下文与槽位池。
-     *
-     * 槽位要**重建**（不是复用）：占位网格的顶点布局依赖半径，而半径换了顶点就得换。
-     * `pool.close()` 只摘 [terrainRoot] 下的槽位实体，[terrainRoot] 本身保留。
-     *
-     * @return `true` = 建满槽位；`false` = 建件失败（旧槽位已释放，下次可重试）
-     */
-    /**
      * 换天体（或首次装配）：重建高度场上下文，**开始**渐进建槽（建满由 [update] 逐帧泵）。
      *
-     * 槽位要**重建**（不是复用）：占位网格的顶点布局依赖半径，而半径换了顶点就得换。
+     * ## 槽位不因换天体而重建（设计 §6.5，BUG-0351）
+     *
+     * 旧注释写"槽位要重建：占位网格的顶点布局依赖半径"——**这条理由不成立**：
+     * `TerrainChunkMeshBuilder` 的顶点数是常量 `(24+1)² + 4×24 = 721`，半径只改
+     * `replaceWithMeshModel` 的**位置载荷**，不改资源尺寸。所以槽位与天体无关：
+     *
+     * - **已建满** ⇒ 调 [reset]（藏旧块 + 清占用记账），槽位 / 每槽材质原样复用；
+     * - **没建满**（上次装配被打断 / 失败）⇒ 才 `pool.close()` 重建。
+     *
+     * 判据本身在 [TerrainSlotLifetime.reuseOnBodyChange]（纯函数，JVM 有测试）。
      * `pool.close()` 只摘 [terrainRoot] 下的槽位实体，[terrainRoot] 本身保留。
      *
      * 为什么这里**不再同步建满**：旧实现里 `preparePool()` 一次 `createWithMeshModel` 36 份，
@@ -520,7 +617,7 @@ class TerrainSurfaceRig(
      * （BUG-0049 第 19 次）。现在只登记上下文 + 把占位网格丢后台生成，贵的建件在
      * [pumpPreparing] 里每帧一份（时间闸门，见 [TerrainMeshPool.pumpPrepare]）。
      *
-     * @return `true` = 已开始装配；`false` = 上下文缺失（调用方已判过，这里是防御）
+     * @return `true` = 已开始装配 / 已复用；`false` = 上下文缺失（调用方已判过，这里是防御）
      */
     fun attach(
         body: BodyScale,
@@ -531,24 +628,58 @@ class TerrainSurfaceRig(
         this.body = body
         this.field = field
         this.sunDirection = sunDirection
+        // 临边大气色：与圆面 `hazeColor` 同一个入口、同一个值（气候档白昼天空色）。
+        this.limbHaze =
+            GroundSkyPalette.daySkyOf(body.climate).let {
+                PaletteColor(it.red.toDouble(), it.green.toDouble(), it.blue.toDouble())
+            }
         // 外观配方：与 `TerrainChunkMeshBuilder.colorOf` 同一个映射入口，保证片元路径与
         // 顶点色路径同貌。默认按岩质取；
         // 气巨 / 冰巨站在流体层顶上时由组合根传光谱海色板（`GasGiantSeaFloor.appearanceOf`），
         // 不能在这里再判一次类别 —— 否则"谁决定颜色"就有两个写者。
         this.appearance =
             appearanceOverride ?: PlanetAppearanceSource.appearanceOf(PlanetSurfaceKind.ROCKY, body)
-        pool.close()
-        streamer.reset()
-        builtMeshes.clear()
-        completedBuilds.clear()
-        preparing = true
-        placeholderChunk = null
-        placeholderSubmitted = false
+        // ## 槽位跨天体复用（设计 §6.5「整个会话不销毁，只换内容」，BUG-0351）
+        //
+        // 槽位里的三样东西都不依赖天体：`MeshResource` / `ModelEntity` / 每槽
+        // `ShaderGraphMaterial`。顶点数恒为 721（24×24 quads + 裙边），半径只改
+        // `replaceWithMeshModel` 的位置载荷。所以换天体时关闭槽位等于把
+        // 36/64 份 `createWithMeshModel`（模拟器 64 槽合计 1982 ms）与每槽一份材质
+        // 再付一遍 —— 这正是"换一颗行星降落又卡一次"的来源。
+        //
+        // `reset()` 会把旧天体的块整体藏掉并清占用记账（`key = null`），流式器随后按
+        // 新天体重新排队；槽位本身原样留着，下一帧起直接 `replace` 换内容。
+        val reuseSlots =
+            TerrainSlotLifetime.reuseOnBodyChange(
+                builtSlotCount = pool.readySlotCount,
+                slotCapacity = pool.slotCapacity,
+            )
+        if (reuseSlots) {
+            reset()
+            preparing = false
+            // 这条日志是 BUG-0351 的回归判据：换天体后必须出现"复用"，且**不得**再出现
+            // `T3-POOL: 槽位建满` / `T3-POOL: 已释放`（除非载体路径变了或上一次没建满）。
+            Log.i(
+                TAG,
+                "T3-RIG: 复用槽位 ${pool.readySlotCount}/${pool.slotCapacity}（换天体不重建，设计 §6.5 / BUG-0351）",
+            )
+        } else {
+            pool.close()
+            streamer.reset()
+            builtMeshes.clear()
+            completedBuilds.clear()
+            preparing = true
+            placeholderChunk = null
+            placeholderSubmitted = false
+        }
         logSlowBuildsRemaining = 12
         // 换天体 / 重新落地：取样框架按新落点重建（[update] 首帧用锚点方向建）。
         // 贴图本身是进程级资源，不重建（两张 512² 约 1 MB，重载一次 ≈ 1.8 s，KB C50）。
         detailTextureFrame = null
-        submitPlaceholderBuild(body, field, sunDirection)
+        // 槽位复用时不生成占位块：占位块只为"新槽位第一帧有东西可画"，
+        // 而复用路径的槽位里本来就装着上一颗天体的块（已隐藏），
+        // 再造一份 3 s/块的占位网格纯属白烧 CPU。
+        if (!reuseSlots) submitPlaceholderBuild(body, field, sunDirection)
         return true
     }
 
@@ -584,7 +715,51 @@ class TerrainSurfaceRig(
         // 判据只看归属，不看调用方是不是漏了 reset —— 这正是 BUG-0127 的结构闸门。
         if (!ownershipActive) return emptyTick(isTerrainEnabled)
         ensureTerrainRootAttached()
-        placeTerrainRoot(frame, skyToStage, viewpointWorldM, eyeAboveGroundM)
+        // 远带压缩（2026-12-11 晚）：整片地形以**眼睛为中心**等比缩小 `k` 倍，
+        // 让渲染距离恒 ≤ 100 km，把深度比拉回贴地那一档（见 `TerrainRenderCompression`）。
+        // 三处必须用同一个 `k`：根变换、雾距离、着色器参数 —— 少一处就会"几何缩了、雾没缩"。
+        val compression = TerrainRenderCompression.factorFor(currentBody.radiusM, eyeAboveGroundM)
+        lastCompression = compression
+        placeTerrainRoot(
+            frame = frame,
+            skyToStage = skyToStage,
+            viewpointWorldM = viewpointWorldM,
+            // 锚点偏移也是"米"，必须同比例缩：否则地形会浮在眼睛上方 `h(1 − 1/k)` 米
+            eyeAboveGroundM = eyeAboveGroundM / compression,
+            uniformScale = (1.0 / compression).toFloat(),
+        )
+
+        // ---- 全球壳（S 层，BUG-0359）：先摆位，再泵装配 ----
+        //
+        // 顺序有意：壳必须在"代理淡出"之前就画上（组合根按 [isShellReady] 判交接），
+        // 而它建件要付一次 `createWithMeshModel`（约 0.5 s）—— 放在 [preparing] 之前，
+        // 让它与建槽并行地尽早完成，落地航段就只剩流式上传。
+        // 位置写在体固定系米里：`terrainRoot` 已经承担了锚点、旋转与 `1/k` 压缩。
+        val shellField = field
+        if (shellField != null && shell.ensure(shellField, currentBody, sunDirection)) {
+            shell.place(frame.anchorDirection, currentBody.radiusM)
+            shell.setVisible(true)
+        }
+
+        // ---- 体心临边光晕（A 层，BUG-0360）：与眼心天穹互补地交接 ----
+        //
+        // 强度只由离地高度定（`AtmosphereLayerFade`，60 km → 120 km 交叉淡入淡出）：
+        // 贴地时它是 0（这一圈会被自己的地形挡住，画了只是地平线上一道假亮线），
+        // 太空侧是满强度 —— 于是"曲壳带入口 → 100 km"这一段终于有大气，
+        // 而 100 km 上下不再是硬切。
+        val limbStrength =
+            if (currentBody.hasAtmosphere) AtmosphereLayerFade.limbStrength01(eyeAboveGroundM) else 0f
+        if (limbStrength > 0f) {
+            limbHalo.place(
+                anchorDirection = frame.anchorDirection,
+                bodyRadiusM = currentBody.radiusM,
+                eyeAboveGroundM = eyeAboveGroundM,
+                hazeColor = limbHaze,
+                strength01 = limbStrength,
+            )
+        } else {
+            limbHalo.setVisible(false)
+        }
 
         // 细节贴图（T4）：框架按**首帧落点**建一次；贴图后台加载完这一帧就绑定。
         // 放在摆位之后、流式之前：绑定只需成功一次，晚一帧不影响任何判定。
@@ -636,12 +811,16 @@ class TerrainSurfaceRig(
                     speedMps = groundSpeedMps,
                     // 上一帧的叶子：滞回的死区靠它，避免相机停在阈值上逐帧拆/合
                     previousLeaves = previousTiledLeaves,
+                    // 上一帧的种子级别：持续下降时它让"种子换地址"只在越过 19% 余量后发生一次，
+                    // 而不是每擦一次边界就把整份计划作废（BUG-0350 的 tile 形态）
+                    previousBaseLevel = previousTiledBaseLevel,
                 )
             } else {
                 null
             }
         lastTiledPlan = tiledPlan
         if (tiledPlan != null) previousTiledLeaves = tiledPlan.ranked.mapTo(HashSet()) { it.key }
+        if (tiledPlan != null) previousTiledBaseLevel = tiledPlan.baseLevel
         if (tiledPlan != null) {
             tiledLogFrames++
             if (tiledLogFrames % TILED_LOG_EVERY_FRAMES == 0L) {
@@ -687,8 +866,9 @@ class TerrainSurfaceRig(
         lastResidentChunkCount = tick.residentChunkCount
         lastWantedChunkCount = tick.wantedChunkCount
 
-        // 理论地面视距（米）：与 T2 窗面同一份，只用于**判据**（能不能画到地平线）。
-        val drawDistanceM = SurfaceDrawDistance.groundDrawDistanceM(currentBody.radiusM, eyeAboveGroundM)
+        // 理论地面视距（米）：**真实空间**，不夹上限 —— 它的用途是判"计划画到没画到地平线"。
+        // 渲染空间的那个数（夹到 100 km）由压缩系数换算得到，见下面 `renderViewDistanceM`。
+        val drawDistanceM = SurfaceDrawDistance.horizonReachM(currentBody.radiusM, eyeAboveGroundM)
         // 雾的饱和参照 = **本带真实画到多远**（最外环的覆盖半径），不是理论视距。
         //
         // 为什么必须换成真实覆盖：贴地时理论视距 11–28 km，几何只画到 1.95 km（5 m 高，4 环）。
@@ -702,13 +882,17 @@ class TerrainSurfaceRig(
         // 瓦片流直接用计划自带的 `coverageM`（已夹到地平距）：它的覆盖不是"最外环"，而是
         // "视锥内画到多远"，与雾的语义一一对应，不需要再乘环带常数。
         val bandEdgeM = plan.lastOrNull()?.let { it.chunkEdgeM * BAND_OUTER_RING_HALF_SPAN } ?: 0.0
-        val viewDistanceM =
+        val realViewDistanceM =
             when {
                 tiledPlan != null && tiledPlan.coverageM > 0.0 -> minOf(drawDistanceM, tiledPlan.coverageM)
                 bandEdgeM > 0.0 -> minOf(drawDistanceM, bandEdgeM)
                 else -> drawDistanceM
             }
-        lastViewDistanceM = viewDistanceM
+        // 渲染空间 = 真实 / k。雾、着色器、天穹半径一律用这个数：
+        // 否则 15 km 高度上"雾饱和在 524 km"而几何只有 100 km，整片地面都是同一档雾色。
+        val renderViewDistanceM = realViewDistanceM / compression
+        lastRealViewDistanceM = realViewDistanceM
+        lastViewDistanceM = renderViewDistanceM
 
         for (task in tick.uploads) {
             val chunk = builtMeshes.remove(task.key)
@@ -721,7 +905,14 @@ class TerrainSurfaceRig(
                 // 不是 `半径 + 块中心海床高` —— 两者在地球深海差 4.5 km（BUG-0153）。
                 val bodyOffset = frame.toBodyOffset(chunk.anchorPositionM)
                 pool.place(task.slotIndex, bodyOffset)
-                writeShaderParamsIfEnabled(task, chunk, observerPositionM, viewDistanceM)
+                writeShaderParamsIfEnabled(
+                    task = task,
+                    chunk = chunk,
+                    observerPositionM = observerPositionM,
+                    // 着色器在**局部真实米**里算雾与曲率（顶点数据没被缩，只有模型矩阵缩），
+                    // 所以这里必须传真实覆盖 —— 传渲染米会让雾提前 `k` 倍饱和。
+                    viewDistanceM = realViewDistanceM,
+                )
                 // 预装配期（视距门还没开）只传不显：槽位留着网格、`isVisible` 保持 false。
                 // 门一开由 `setPublishingVisible(true)` 一帧内把已装的块全部显出来。
                 if (publishingVisible) pool.show(task.slotIndex)
@@ -734,7 +925,9 @@ class TerrainSurfaceRig(
             pool.hide(key)
             builtMeshes.remove(key)
         }
-        submitBuilds(tick, observerPositionM, viewDistanceM)
+        // 顶点色雾烘在**真实**米上（块的顶点也是真实米，只是根变换缩了）——
+        // 所以这里传真实覆盖，片元雾才传渲染米。两个数分开传是有意的，不是笔误。
+        submitBuilds(tick, observerPositionM, realViewDistanceM)
         return tick
     }
 
@@ -922,6 +1115,11 @@ class TerrainSurfaceRig(
      */
     fun reset(): Int {
         val hidden = pool.hideAll()
+        // 壳一起藏：留在画面上就是"地形跟着船飞"（BUG-0127 的同一形态，只是换了实体）。
+        // **不释放**：同一颗天体再进场时零成本再显（建件 0.5 s 不该付两次）。
+        shell.setVisible(false)
+        // A 层光晕同一条纪律：加法装饰一旦留在窗里，就是"太空里那道亮环跟着舱室飞"。
+        limbHalo.setVisible(false)
         streamer.reset()
         builtMeshes.clear()
         completedBuilds.clear()
@@ -930,6 +1128,7 @@ class TerrainSurfaceRig(
         // 滞回与地速的历史也必须清：换天体 / 重进贴地带后，上一段飞行的叶子集合与速度
         // 对新场景完全无效，留着会让第一帧就按"高速"选择粗块、并把旧键当成本帧的已展开节点。
         previousTiledLeaves = emptySet()
+        previousTiledBaseLevel = TiledTerrainPlanner.NO_PREVIOUS_BASE_LEVEL
         previousAnchorDirection = null
         smoothedGroundSpeedMps = 0.0
         return hidden
@@ -974,6 +1173,10 @@ class TerrainSurfaceRig(
     /** 释放全部资源与实体（幂等）。场景拆掉 / 换天体时调。 */
     fun dispose() {
         pool.close()
+        // 壳的资源随 rig 一起关：换载体路径 / 拆场都走这里，漏关就是每换一次泄漏一份网格
+        shell.release()
+        // A 层光晕同生共死：一张贴图 + 一个材质 + 一张四边形，漏关就每次拆场泄漏一份
+        limbHalo.release()
         attachedWorld
             ?.let { old -> runCatching { old.removeChild(terrainRoot) } }
             ?.onFailure { Log.w(TAG, "T3-RIG: 摘除 terrainRoot 失败 -> ${it.message}") }
@@ -983,6 +1186,11 @@ class TerrainSurfaceRig(
         completedBuilds.clear()
         body = null
         field = null
+        // 预热状态一起复位：dispose 之后同一个实例不会再被使用（组合根置空后新建），
+        // 但留着 `preparing = true` 会让下一个拥有者误以为"还在装配中"
+        preparing = false
+        placeholderChunk = null
+        placeholderSubmitted = false
     }
 
     /**
@@ -995,7 +1203,7 @@ class TerrainSurfaceRig(
 
     /** 一行读数（`T3-RIG` 日志用）。 */
     fun describe(): String =
-        "路径=$terrainPath 槽位=${pool.readySlotCount} 占用=${pool.occupiedSlotCount} 海面=${pool.seaSurfaceSlotCount} " +
+        "路径=$terrainPath ${shell.describe()} ${limbHalo.describe()} 槽位=${pool.readySlotCount} 占用=${pool.occupiedSlotCount} 海面=${pool.seaSurfaceSlotCount} " +
             // 可见槽位（ECS 真实 isVisible）：带外必须为 0，否则就是"地形跟着船飞"（BUG-0127）
             "可见=${pool.visibleSlotCount} " +
             // 裙边槽位数：产品路径必须每一块都带裙边。只读 `ChunkMesh` 的字段证明不了接线，
@@ -1045,6 +1253,7 @@ class TerrainSurfaceRig(
         skyToStage: FlightQuat,
         viewpointWorldM: Vec3,
         eyeAboveGroundM: Double,
+        uniformScale: Float = 1f,
     ) {
         val transform = terrainRoot.components[TransformComponent::class.java] ?: run {
             // 探针（BUG-0123 §13）：`Entity()` 建出来的空实体未必带 TransformComponent。
@@ -1061,6 +1270,15 @@ class TerrainSurfaceRig(
         val towardCenterStage = skyToStage.rotate((-frame.anchorDirection).toVec3())
         val anchorOffsetStage = towardCenterStage * eyeAboveGroundM.toFloat()
         transform.setPosition((viewpointWorldM + anchorOffsetStage).toVector3())
+        // 远带压缩的等比缩放（`1/k`）。三件事一起保证"屏幕不变"：
+        // 位置按 `1/k` 缩（上面那一行）、块偏移按 `1/k` 缩（这里）、雾与着色器按 `1/k` 换算。
+        // 稳态不写 ECS：压缩系数只在换档时变，`1e-3` 的相对阈值足够滤掉浮点抖动。
+        if (kotlin.math.abs((lastAppliedRootScale - uniformScale).toDouble()) > 1e-3) {
+            lastAppliedRootScale = uniformScale
+            transform.setScaleVector(
+                Vector3(uniformScale, uniformScale, uniformScale),
+            )
+        }
         // rotation = **体固定系 → Stage**（`skyRotation`）：块顶点是体坐标偏移
         // （`TerrainChunkMeshBuilder`），块偏移也走 `toBodyOffset`（同样体固定系）。
         // 这里**不能**再乘一次 ENU 基：那等于对同一批顶点做两次旋转，地面会翻到头顶
@@ -1246,6 +1464,46 @@ class TerrainSurfaceRig(
     }
 
     /**
+     * 巡航 / 跃迁期的**槽位预热**（设计 §6.5「槽位在进 T3 之前一次建好」，BUG-0351 的续篇）。
+     *
+     * ## 与 [attach] 的唯一差别：还没有天体
+     *
+     * 槽位不依赖天体（顶点数恒 721，半径只改 `replace` 的位置载荷）。所以这里先拿
+     * [TerrainSlotPlaceholder] 的**零起伏同形块**把槽位建出来，之后 [attach] 看到
+     * `pool.isFull` 会走 [TerrainSlotLifetime.reuseOnBodyChange] 的复用分支，只 `replace` 内容。
+     *
+     * 这一步真正的收益不是"省 2 s 建槽"，而是把**平台侧首次成本**挪走：
+     * 冷进程第一次 `MeshResource.createWithMeshModel` 与第一次 `ShaderGraphMaterial.load`
+     * 是秒级单帧（BUG-0349 §3.3 实测 4.5–5.1 s；模拟器 `T3-POOL` 最坏单槽 838 ms），
+     * 旧路径上它落在落地航段里，观感是"贴地前卡死一下"。
+     *
+     * ## 闸门
+     *
+     * - 已经 [attach] 过（`body != null`）⇒ 什么都不做：那一刻由装配路径负责，别抢；
+     * - 已建满 ⇒ 直接返回 `true`（幂等，可以每帧调）；
+     * - 建槽本身走 [TerrainMeshPool.pumpPrepare] 的时间闸门，单帧最多一个预算，不阻塞帧。
+     *
+     * @return `true` = 槽位已建满（此后 [attach] 只会复用，不再付建件成本）
+     */
+    fun prewarmSlots(): Boolean {
+        if (body != null) return pool.isFull
+        if (pool.isFull) return true
+        if (!preparing) {
+            preparing = true
+            // 占位网格由本类自己提交，不再走 `submitPlaceholderBuild`（那条要天体 / 高度场）
+            placeholderSubmitted = true
+            placeholderChunk = TerrainSlotPlaceholder.chunk(vertexColorRole)
+            Log.i(
+                TAG,
+                "T3-PREWARM: 开始预热槽位 ${pool.slotCapacity} 个（尚未 attach 天体，占位=零起伏同形块）",
+            )
+        }
+        ensureTerrainRootAttached()
+        pumpPreparing()
+        return pool.isFull
+    }
+
+    /**
      * 是否仍在渐进装配（[pumpAssemblyOnly] 返回 `false` 的那一天）。
      *
      * 只给日志用：`T3-PRELOAD` 行靠它回答"门外到底装完了没有"。
@@ -1269,11 +1527,16 @@ class TerrainSurfaceRig(
         pool.pumpPrepare()
         if (pool.isFull) {
             preparing = false
-            Log.i(TAG, "T3-RIG: 已装好天体 ${body?.describe()} ${pool.describe()}")
-            // 逐天体大气剖面（`P2-B6`）的模拟器读数：换天体就能在 logcat 里核对
-            // 标高 / 光学厚度 / 云壳是不是这颗天体自己的值，而不是一份地球常量。
-            body?.let { attached -> Log.i(TAG, "T3-RIG: 大气剖面 ${AtmosphereProfile.of(attached).describe()}") }
-
+            val attached = body
+            if (attached != null) {
+                Log.i(TAG, "T3-RIG: 已装好天体 ${attached.describe()} ${pool.describe()}")
+                // 逐天体大气剖面（`P2-B6`）的模拟器读数：换天体就能在 logcat 里核对
+                // 标高 / 光学厚度 / 云壳是不是这颗天体自己的值，而不是一份地球常量。
+                Log.i(TAG, "T3-RIG: 大气剖面 ${AtmosphereProfile.of(attached).describe()}")
+            } else {
+                // 预热路径（[prewarmSlots]）：槽位建满但还没有天体，寄存器里的是占位块
+                Log.i(TAG, "T3-PREWARM: 槽位预热完成（尚未 attach 天体） ${pool.describe()}")
+            }
         }
     }
 

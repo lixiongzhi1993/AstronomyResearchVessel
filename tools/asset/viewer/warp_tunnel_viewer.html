@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>跃迁涡管 · 模型查看器</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #05070c; overflow: hidden;
+    font: 12px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif; color: #cfe0f5; }
+  #view { position: fixed; inset: 0; display: block; }
+
+  #hud { position: fixed; top: 0; left: 0; width: 304px; padding: 12px 14px;
+    background: linear-gradient(180deg, rgba(8,14,24,.94), rgba(8,14,24,.84));
+    border-right: 1px solid #1b2c44; border-bottom: 1px solid #1b2c44;
+    border-bottom-right-radius: 10px; max-height: 100vh; overflow-y: auto; z-index: 10; }
+  h1 { margin: 0 0 2px; font-size: 13px; letter-spacing: .04em; color: #9fd0ff; font-weight: 600; }
+  .sub { color: #5d7a9e; font-size: 11px; margin-bottom: 10px; }
+  .group { margin: 10px 0 14px; }
+  .group > .cap { display: block; color: #6f8fb5; font-size: 11px;
+    text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+  select { width: 100%; background: #0d1726; color: #cfe0f5; border: 1px solid #23405f;
+    border-radius: 5px; padding: 5px 6px; font-size: 12px; }
+  .row { display: flex; gap: 6px; flex-wrap: wrap; }
+  button { flex: 1 1 auto; background: #10203a; color: #a9c8ea; border: 1px solid #23405f;
+    border-radius: 5px; padding: 6px 8px; cursor: pointer; font-size: 12px; }
+  button:hover { background: #16294a; }
+  button.on { background: #1d4b8f; border-color: #3f7fd4; color: #eaf4ff; }
+  .slider { margin: 8px 0; }
+  .slider .k { display: flex; justify-content: space-between; color: #7f9dbf; margin-bottom: 2px; }
+  .slider .k b { color: #b9d8fb; font-weight: 500; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; width: 100%; height: 3px;
+    background: #1e344f; border-radius: 2px; outline: none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px;
+    border-radius: 50%; background: #4e9ae8; cursor: pointer; }
+  .note { color: #7d93ac; font-size: 11px; line-height: 1.55; }
+  .note b { color: #ffcf7a; font-weight: 600; }
+  .note code { color: #8fc2f5; }
+  #stats { position: fixed; right: 12px; top: 12px; z-index: 10; text-align: right;
+    background: rgba(8,14,24,.85); border: 1px solid #1b2c44; border-radius: 8px;
+    padding: 8px 12px; font-variant-numeric: tabular-nums; line-height: 1.7; }
+  #stats span { color: #6f8fb5; }
+  #stats b { color: #a9d4ff; font-weight: 600; }
+  #msg { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%);
+    z-index: 20; text-align: center; color: #9fd0ff; font-size: 13px; display: none; }
+  #msg .bar { width: 220px; height: 2px; background: #1b2c44; margin-top: 8px; overflow: hidden; }
+  #msg .bar i { display: block; height: 100%; width: 4%; background: #4e9ae8; transition: width .15s; }
+  #err { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 30;
+    background: #3a1020; border: 1px solid #7a2440; color: #ffb0c4; padding: 8px 14px;
+    border-radius: 6px; display: none; max-width: 80vw; }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="hud">
+  <h1>跃迁涡管 · 模型查看器</h1>
+  <div class="sub">通道轴 = 局部 +X · 宽口 +X / 窄喉 −X</div>
+
+  <div class="group">
+    <div class="cap">资产</div>
+    <select id="asset">
+      <option value="tools/asset/candidates/warp_tunnel/warp_tunnel_lod5k_x3.glb">
+        lod5k × 3 层 — 0.73 MB / 8.9 万面（推荐档）
+      </option>
+      <option value="tools/asset/candidates/warp_tunnel/warp_tunnel_lod5k_x6.glb">
+        lod5k × 6 层 — 0.75 MB / 17.8 万面
+      </option>
+      <option value="tools/asset/candidates/warp_tunnel/warp_tunnel_lod8k_x2.glb">
+        lod8k × 2 层 — 0.93 MB / 7.7 万面
+      </option>
+      <option value="tools/asset/candidates/warp_tunnel/warp_tunnel_dedupe_x6.glb">
+        dedupe × 6 层 — 8.83 MB / 236 万面（原样几何）
+      </option>
+      <option value="docs/跃迁特效.glb">
+        原始文件 — 66.33 MB / 236 万面
+      </option>
+    </select>
+  </div>
+
+  <div class="group">
+    <div class="cap">材质</div>
+    <div class="row">
+      <button id="mAdd" class="on">加法发光</button>
+      <button id="mOrig">原始材质</button>
+      <button id="mWire">线框</button>
+    </div>
+    <div class="note" id="matNote" style="margin-top:6px">
+      加法 + 双面 + 不写深度：与 <code>WarpRedshiftCurtain</code> 同一套。
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="cap">视角</div>
+    <div class="row">
+      <button id="vEye" class="on">玩家视角（宽口在近）</button>
+      <button id="vSide">侧视</button>
+      <button id="vApex">窄喉正视</button>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="cap">布置（玩家视角生效）</div>
+    <div class="slider">
+      <div class="k"><span>缩放</span><b id="sScaleV">4.0×</b></div>
+      <input id="sScale" type="range" min="1" max="10" step="0.1" value="4" />
+    </div>
+    <div class="slider">
+      <div class="k"><span>宽口位置（+ 眼后 / − 眼前）</span><b id="sDistV">眼后 0.8 m</b></div>
+      <input id="sDist" type="range" min="-6" max="8" step="0.1" value="0.8" />
+    </div>
+    <div class="slider">
+      <div class="k"><span>亮度</span><b id="sGainV">0.08</b></div>
+      <input id="sGain" type="range" min="0.01" max="0.5" step="0.01" value="0.08" />
+    </div>
+    <div class="slider">
+      <div class="k"><span>自转倍速</span><b id="sSpinV">1.0×</b></div>
+      <input id="sSpin" type="range" min="0" max="4" step="0.1" value="1" />
+    </div>
+    <div class="row" style="margin-top:4px">
+      <button id="bStars" class="on">星尘</button>
+      <button id="bGrid">网格</button>
+      <button id="bClear">清空视野</button>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>原始材质</b>：alpha = 0.0047、metallic = 1.0。查看器用房间环境贴图兜底，
+    项目里没有 IBL，实际会更黑更透明。<br />
+    拖动旋转 / 滚轮缩放仅在「侧视」「窄喉正视」下生效。
+  </div>
+</div>
+
+<div id="stats">
+  <span>面</span> <b id="stTris">—</b><br />
+  <span>draw</span> <b id="stDraw">—</b><br />
+  <span>帧</span> <b id="stFps">—</b> ms
+</div>
+
+<div id="msg"><div id="msgTxt">加载中…</div><div class="bar"><i id="msgBar"></i></div></div>
+<div id="err"></div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// ---------------------------------------------------------------------------
+// 单位 = 米。眼在原点，通道轴 = +X，宽口在 +X（"宽口在近"）。
+// ---------------------------------------------------------------------------
+
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+renderer.setClearColor(0x03050a, 1);
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(78, 1, 0.02, 900);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.06).texture;
+
+// ---- 侧视 / 窄喉正视的轻量轨道 ----
+let dragging = false, lastX = 0, lastY = 0;
+let orbitYaw = 0.9, orbitPitch = 0.42, orbitDist = 7.5;
+const orbitTarget = new THREE.Vector3(-2, 0, 0);
+
+canvas.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+addEventListener('pointerup', () => { dragging = false; });
+addEventListener('pointermove', e => {
+  if (!dragging || viewMode === 'eye') return;
+  orbitYaw -= (e.clientX - lastX) * 0.005;
+  orbitPitch = Math.max(-1.25, Math.min(1.25, orbitPitch - (e.clientY - lastY) * 0.005));
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('wheel', e => {
+  if (viewMode === 'eye') return;
+  orbitDist = Math.max(1.0, Math.min(60, orbitDist * (1 + Math.sign(e.deltaY) * 0.08)));
+  e.preventDefault();
+}, { passive: false });
+
+// ---------------------------------------------------------------------------
+// 涡管
+// ---------------------------------------------------------------------------
+const container = new THREE.Group();
+scene.add(container);
+
+let mixer = null, modelRoot = null;
+let basePosition = new THREE.Vector3();
+let baseScale = new THREE.Vector3(1, 1, 1);
+let rawBox = new THREE.Box3();      // 单位化（scale=1, pos=0）后的包围盒，局部 X 轴 = 通道轴
+let maxRadius = 1;
+let currentUrl = '';
+let additiveMat = null;
+let triangleCount = 0;
+
+const VERT = /* glsl */`
+  varying vec3 vLocal;
+  void main() {
+    vLocal = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+const FRAG = /* glsl */`
+  uniform vec3  uColor;
+  uniform float uGain;
+  uniform float uMaxR;
+  uniform float uPower;
+  varying vec3 vLocal;
+  void main() {
+    float r = length(vLocal.yz) / uMaxR;
+    float edge = pow(clamp(1.0 - r, 0.0, 1.0), uPower);
+    float a = uGain * (0.22 + 0.78 * edge);
+    gl_FragColor = vec4(uColor * a, 1.0);
+  }
+`;
+
+function makeAdditive() {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0x5fb0ff) },
+      uGain:  { value: Number(sGain.value) },
+      uMaxR:  { value: maxRadius },
+      uPower: { value: 1.8 },
+    },
+    vertexShader: VERT,
+    fragmentShader: FRAG,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+const loader = new GLTFLoader();
+const msg = document.getElementById('msg');
+const msgTxt = document.getElementById('msgTxt');
+const msgBar = document.getElementById('msgBar');
+const errBox = document.getElementById('err');
+
+function fail(text) {
+  errBox.style.display = 'block';
+  errBox.textContent = text;
+  msg.style.display = 'none';
+}
+
+function disposeModel() {
+  if (!modelRoot) return;
+  container.remove(modelRoot);
+  modelRoot.traverse(o => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    if (o.material && o.material !== additiveMat) {
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      list.forEach(m => m.dispose());
+    }
+  });
+  if (additiveMat) additiveMat.dispose();
+  additiveMat = null;
+  modelRoot = null;
+  if (mixer) { mixer.stopAllAction(); mixer = null; }
+}
+
+function loadAsset(path) {
+  currentUrl = path;
+  disposeModel();
+  msg.style.display = 'block';
+  msgTxt.textContent = `加载 ${path.split('/').pop()} …`;
+  msgBar.style.width = '4%';
+
+  // 路径按仓库根给（页面在 tools/asset/viewer/ 下，必须用绝对路径）
+  const url = encodeURI(path.startsWith('/') ? path : '/' + path);
+  loader.load(url, gltf => {
+    msg.style.display = 'none';
+    modelRoot = gltf.scene;
+
+    basePosition.copy(modelRoot.position);
+    baseScale.copy(modelRoot.scale);
+
+    // 单位化量一次包围盒，之后所有布置都按解析式算，避免每次拖滑块重扫 236 万面
+    const keepPos = modelRoot.position.clone(), keepScale = modelRoot.scale.clone();
+    modelRoot.position.set(0, 0, 0);
+    modelRoot.scale.setScalar(1);
+    modelRoot.updateMatrixWorld(true);
+    rawBox.setFromObject(modelRoot);
+
+    maxRadius = 1;
+    modelRoot.traverse(o => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += 5) {
+        const r = Math.hypot(pos.getY(i), pos.getZ(i));
+        if (r > maxRadius) maxRadius = r;
+      }
+    });
+
+    triangleCount = 0;
+    modelRoot.traverse(o => {
+      if (!o.isMesh) return;
+      const g = o.geometry;
+      triangleCount += (g.index ? g.index.count : g.attributes.position.count) / 3;
+      o.frustumCulled = false;
+      o.userData.origMaterial = o.material;
+    });
+
+    modelRoot.position.copy(keepPos);
+    modelRoot.scale.copy(keepScale);
+
+    additiveMat = makeAdditive();
+    additiveMat.uniforms.uMaxR.value = maxRadius;
+    modelRoot.traverse(o => { if (o.isMesh) o.material = additiveMat; });
+
+    container.add(modelRoot);
+
+    if (gltf.animations && gltf.animations.length) {
+      mixer = new THREE.AnimationMixer(modelRoot);
+      mixer.clipAction(gltf.animations[0]).play();
+    }
+
+    setMatMode(matMode);
+    applyPlacement();
+    updateStats(true);
+  },
+  ev => {
+    if (ev.lengthComputable && ev.total) {
+      msgBar.style.width = Math.max(4, (ev.loaded / ev.total) * 100).toFixed(1) + '%';
+    } else {
+      msgTxt.textContent = `加载 ${(ev.loaded / 1048576).toFixed(1)} MB …`;
+    }
+  },
+  err => fail(`加载失败：${currentUrl} — ${(err && err.message) || err}`));
+}
+
+// ---------------------------------------------------------------------------
+// 布置：局部 +X 端 = 宽口，对齐到 x = mouthAt；通道中轴对齐 y=z=0。
+// ---------------------------------------------------------------------------
+const sScale = document.getElementById('sScale');
+const sDist = document.getElementById('sDist');
+const sGain = document.getElementById('sGain');
+const sSpin = document.getElementById('sSpin');
+
+let viewMode = 'eye';
+let matMode = 'add';
+const placed = { minX: 0, maxX: 0, mouthX: 0, apexX: 0 };
+
+function applyPlacement() {
+  const s = Number(sScale.value);
+  const mouthAt = Number(sDist.value);
+
+  document.getElementById('sScaleV').textContent = s.toFixed(1) + '×';
+  document.getElementById('sDistV').textContent =
+    (mouthAt >= 0 ? '眼后 ' : '眼前 ') + Math.abs(mouthAt).toFixed(1) + ' m';
+  document.getElementById('sGainV').textContent = Number(sGain.value).toFixed(2);
+  document.getElementById('sSpinV').textContent = Number(sSpin.value).toFixed(1) + '×';
+
+  if (!modelRoot) return;
+
+  const k = baseScale.x * s;                       // 局部单位 → 米
+  modelRoot.scale.copy(baseScale).multiplyScalar(s);
+
+  const cy = (rawBox.min.y + rawBox.max.y) / 2 * k;
+  const cz = (rawBox.min.z + rawBox.max.z) / 2 * k;
+
+  modelRoot.position.set(
+    basePosition.x + mouthAt - rawBox.max.x * k,   // 宽口落在 mouthAt
+    basePosition.y - cy,
+    basePosition.z - cz
+  );
+  modelRoot.updateMatrixWorld(true);
+
+  placed.maxX = mouthAt;
+  placed.minX = mouthAt - (rawBox.max.x - rawBox.min.x) * k;
+  placed.mouthX = mouthAt;
+  placed.apexX = placed.minX;
+
+  if (additiveMat) additiveMat.uniforms.uGain.value = Number(sGain.value);
+
+  if (viewMode === 'eye') {
+    camera.position.set(0, 0, 0);
+    camera.lookAt(-10, 0, 0);
+    camera.fov = 78;
+    orbitDist = 7.5;
+    orbitPitch = 0.42;
+    orbitYaw = 0.9;
+    orbitTarget.set((placed.minX + placed.maxX) / 2, 0, 0);
+  } else if (viewMode === 'side') {
+    camera.fov = 50;
+    orbitTarget.set((placed.minX + placed.maxX) / 2, 0, 0);
+    orbitDist = Math.max(2.5, (placed.maxX - placed.minX) * 1.35);
+  } else {
+    camera.fov = 70;
+    orbitTarget.set(placed.apexX, 0, 0);
+    orbitDist = Math.max(1.6, (placed.maxX - placed.minX) * 0.75);
+    orbitYaw = Math.PI;              // 从窄喉外侧朝 +X 看
+    orbitPitch = 0.15;
+  }
+  camera.updateProjectionMatrix();
+  rebuildStars();
+}
+
+// ---------------------------------------------------------------------------
+// 星尘：沿通道轴朝眼流动，给"向前飞"的参照
+// ---------------------------------------------------------------------------
+let stars = null, starData = null;
+const bStars = document.getElementById('bStars');
+
+function rebuildStars() {
+  if (stars) {
+    scene.remove(stars);
+    stars.geometry.dispose(); stars.material.dispose(); stars = null;
+  }
+  if (!bStars.classList.contains('on')) return;
+
+  const N = 2600;
+  const pos = new Float32Array(N * 3);
+  const vel = new Float32Array(N);
+  const x0 = Math.min(placed.minX, -8) - 42;
+  for (let i = 0; i < N; i++) {
+    const r = 0.5 + Math.pow(Math.random(), 0.65) * 5.0;
+    const a = Math.random() * Math.PI * 2;
+    pos[i * 3] = x0 + Math.random() * 46;
+    pos[i * 3 + 1] = Math.cos(a) * r;
+    pos[i * 3 + 2] = Math.sin(a) * r;
+    vel[i] = 0.7 + Math.random() * 1.8;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({
+    color: 0x9fc6ff, size: 0.03, sizeAttenuation: true,
+    transparent: true, opacity: 0.8,
+    blending: THREE.AdditiveBlending, depthWrite: false,
+  });
+  stars = new THREE.Points(g, m);
+  stars.frustumCulled = false;
+  starData = { pos, vel, wrap: 46, baseX: x0 };
+  scene.add(stars);
+}
+
+// ---------------------------------------------------------------------------
+// 网格参考
+// ---------------------------------------------------------------------------
+const grid = new THREE.GridHelper(26, 26, 0x1d3552, 0x101d2e);
+grid.rotation.z = Math.PI / 2;
+grid.visible = false;
+scene.add(grid);
+
+// ---------------------------------------------------------------------------
+// UI
+// ---------------------------------------------------------------------------
+const mAdd = document.getElementById('mAdd');
+const mOrig = document.getElementById('mOrig');
+const mWire = document.getElementById('mWire');
+const matNote = document.getElementById('matNote');
+const wireMat = new THREE.MeshBasicMaterial({
+  color: 0x63b8ff, wireframe: true, transparent: true, opacity: 0.3, depthWrite: false,
+});
+
+function setMatMode(mode) {
+  matMode = mode;
+  [mAdd, mOrig, mWire].forEach(b => b.classList.remove('on'));
+  ({ add: mAdd, orig: mOrig, wire: mWire })[mode].classList.add('on');
+
+  if (modelRoot) {
+    modelRoot.traverse(o => {
+      if (!o.isMesh) return;
+      o.material = mode === 'add' ? additiveMat : mode === 'orig' ? o.userData.origMaterial : wireMat;
+    });
+  }
+
+  matNote.innerHTML = mode === 'add'
+    ? '加法 + 双面 + 不写深度：与 <code>WarpRedshiftCurtain</code> 同一套。'
+    : mode === 'orig'
+      ? '<b>原始材质</b>：alpha = 0.0047、metallic = 1.0。项目里无 IBL，实际更黑。'
+      : '线框：看 24 层螺旋片的堆叠密度。';
+}
+mAdd.onclick = () => setMatMode('add');
+mOrig.onclick = () => setMatMode('orig');
+mWire.onclick = () => setMatMode('wire');
+
+const vEye = document.getElementById('vEye');
+const vSide = document.getElementById('vSide');
+const vApex = document.getElementById('vApex');
+
+function setView(mode) {
+  viewMode = mode;
+  [vEye, vSide, vApex].forEach(b => b.classList.remove('on'));
+  ({ eye: vEye, side: vSide, apex: vApex })[mode].classList.add('on');
+  applyPlacement();
+}
+vEye.onclick = () => setView('eye');
+vSide.onclick = () => setView('side');
+vApex.onclick = () => setView('apex');
+
+sScale.oninput = applyPlacement;
+sDist.oninput = applyPlacement;
+sGain.oninput = applyPlacement;
+sSpin.oninput = applyPlacement;
+
+bStars.onclick = () => { bStars.classList.toggle('on'); rebuildStars(); };
+document.getElementById('bGrid').onclick = e => {
+  e.currentTarget.classList.toggle('on');
+  grid.visible = !grid.visible;
+  grid.position.set((placed.minX + placed.maxX) / 2, -2.6, 0);
+};
+document.getElementById('bClear').onclick = () => {
+  bStars.classList.remove('on'); rebuildStars();
+  grid.visible = false;
+  document.getElementById('bGrid').classList.remove('on');
+};
+
+document.getElementById('asset').onchange = e => loadAsset(e.target.value);
+
+// ---------------------------------------------------------------------------
+// 统计与主循环
+// ---------------------------------------------------------------------------
+const stTris = document.getElementById('stTris');
+const stDraw = document.getElementById('stDraw');
+const stFps = document.getElementById('stFps');
+let dt = 16.7;
+
+function updateStats() {
+  stTris.textContent = triangleCount.toLocaleString('en-US');
+  stDraw.textContent = String(renderer.info.render.calls);
+  stFps.textContent = dt.toFixed(1);
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+const clock = new THREE.Clock();
+
+function tick() {
+  requestAnimationFrame(tick);
+  const elapsed = clock.getDelta();
+  dt = elapsed * 1000;
+
+  if (mixer) mixer.update(elapsed * Number(sSpin.value));
+
+  if (stars && starData) {
+    const p = starData.pos, v = starData.vel;
+    for (let i = 0; i < v.length; i++) {
+      p[i * 3] += v[i] * elapsed * 5;
+      if (p[i * 3] > 8) p[i * 3] -= starData.wrap;
+    }
+    stars.geometry.attributes.position.needsUpdate = true;
+  }
+
+  if (viewMode !== 'eye') {
+    camera.position.set(
+      orbitTarget.x + orbitDist * Math.cos(orbitPitch) * Math.sin(orbitYaw),
+      orbitTarget.y + orbitDist * Math.sin(orbitPitch),
+      orbitTarget.z + orbitDist * Math.cos(orbitPitch) * Math.cos(orbitYaw)
+    );
+    camera.lookAt(orbitTarget);
+  }
+
+  renderer.render(scene, camera);
+  updateStats();
+}
+tick();
+
+window.__dbg = { scene, renderer, container, camera, THREE };
+
+// 取证用自检：把当前相机渲到小 RT 再读回，返回平均亮度 / 覆盖率 / 峰值。// 用来确认"画面真的画出来了"，不依赖人眼（也避免截图取证的不确定性）。
+window.__probe = () => {
+  const w = 192, h = 108;
+  const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.UnsignedByteType });
+  const prevRT = renderer.getRenderTarget();
+  renderer.setRenderTarget(rt);
+  renderer.render(scene, camera);
+  const buf = new Uint8Array(w * h * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+  renderer.setRenderTarget(prevRT);
+  rt.dispose();
+
+  let sum = 0, max = 0, lit = 0;
+  for (let i = 0; i < w * h; i++) {
+    const l = (buf[i * 4] + buf[i * 4 + 1] + buf[i * 4 + 2]) / 3;
+    sum += l;
+    if (l > max) max = l;
+    if (l > 6) lit++;
+  }
+  return {
+    meanLuma: +(sum / (w * h)).toFixed(2),
+    maxLuma: max,
+    coveragePct: +((lit / (w * h)) * 100).toFixed(1),
+    tris: renderer.info.render.triangles,
+    calls: renderer.info.render.calls,
+    view: viewMode, mat: matMode,
+    loaded: !!modelRoot, url: currentUrl,
+    boxX: [placed.minX, placed.maxX].map(v => +v.toFixed(2)),
+    cam: camera.position.toArray().map(v => +v.toFixed(2)),
+    scaleSlider: sScale.value, distSlider: sDist.value, gain: sGain.value,
+  };
+};
+
+loadAsset(document.getElementById('asset').value);
+</script>
+</body>
+</html>

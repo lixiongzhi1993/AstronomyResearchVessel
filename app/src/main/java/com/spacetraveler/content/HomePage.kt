@@ -147,7 +147,7 @@ private const val TERMS_TEXT = "点击「启动游戏」即表示你已阅读并
  * @param context 任意应用上下文
  */
 private fun isDebuggable(context: Context): Boolean =
-    (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+    com.spacetraveler.platform.DiagnosticsGate.isEnabled(context)
 
 /**
  * 从 Compose 的 `Context` 里找出宿主 Activity，用来读启动 Intent。

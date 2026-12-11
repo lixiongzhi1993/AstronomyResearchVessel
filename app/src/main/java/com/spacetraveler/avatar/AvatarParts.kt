@@ -1,20 +1,6 @@
 package com.spacetraveler.avatar
 
 /**
- * 观察形象的方式：第一人称（玩家就在形象里面）与第三人称（全息移动时形象在别处走）。
- *
- * 只影响**用哪套手臂**（蒙皮的那套 / 刚性链的那套），**不决定头藏不藏**：
- * 头的显隐只由"眼睛离头中心的距离"决定，见 [AvatarHeadVisibility]。
- */
-enum class AvatarViewpoint {
-    /** 玩家与形象重合：看得见身体、腿与刚性手臂链；头按距离隐藏。 */
-    FIRST_PERSON,
-
-    /** 玩家在别处观察形象：整机可见（含头、头发、蒙皮手臂），刚性手臂链关闭。 */
-    THIRD_PERSON,
-}
-
-/**
  * 形象部件的**节点名**与**可见性策略**（纯数据，唯一口径）。
  *
  * ## 名字从哪来
@@ -23,10 +9,20 @@ enum class AvatarViewpoint {
  * 身体网格按骨权重切成 `BodyCore` / `BodyHead` / `BodyArms`，另外烘出"肩 → 肘 → 腕"
  * 三层刚性链（`AvatarFpUpperArm*` / `AvatarFpForearm*` / `AvatarFpHand*`）、
  * 两个堵缝关节球与一个头中心锚点。`Face` / `Hairs` 是"脸 / 发本来就独立"的资产
- * （VRM 转 GLB）才有的节点，两种形态都要能藏。
+ * （VRM 转 GLB）才有的节点，两种资产形态都要能藏。
  *
  * **改名必须两边一起改**（脚本的 `PART_*` / `upper_node()` 与本文件），否则运行时找不到节点，
  * 表现是"第一人称里没有手"或"头没被隐藏"，不会崩。
+ *
+ * ## 只有第一人称（2026-12-10 起）
+ *
+ * 形象只在"玩家就在形象里面"时出现；**全息移动（`AIM`）段整机不画**（见
+ * `locomotion/Holoport.kt` 的阶段与 `SurfaceWorldRig.applyAvatarPose`）。
+ * 原因：第三人称整机在瞄准时正好挡在正中视线上，且当前资产观感不达标
+ * （负责人 2026-12-10 判定"效果不佳且遮挡视线"）。设计改动见
+ * [`docs/changes/2026-12-10-remove-third-person-avatar.md`](../../../../../../docs/changes/2026-12-10-remove-third-person-avatar.md)。
+ *
+ * 因此本表只有一档：**藏蒙皮手臂**（刚性链接管双臂），头另由距离判据决定。
  *
  * ## 为什么第一人称换成刚性链
  *
@@ -49,7 +45,7 @@ object AvatarParts {
     /** 头 + 脸 + 头发（**按眼距隐藏**，见 [AvatarHeadVisibility]；不由观察方式决定）。 */
     const val HEAD = "BodyHead"
 
-    /** 蒙皮手臂（肩 + 上臂 + 前臂 + 手），第三人称可见，第一人称隐藏（换成刚性链）。 */
+    /** 蒙皮手臂（肩 + 上臂 + 前臂 + 手）：形象出现时**恒隐藏**，双臂由刚性链承担。 */
     const val ARMS = "BodyArms"
 
     /** 脸 / 眼 / 睫毛（只有"脸独立成网格"的资产才有；与 [HEAD] 同一套显隐）。 */
@@ -97,7 +93,7 @@ object AvatarParts {
     /**
      * 第一人称刚性手臂链的全部节点（一层 3 块 × 2 侧 + 4 个关节球）。
      *
-     * 顺序无意义，调用方按集合处理；第三人称整体关掉（蒙皮手臂接管）。
+     * 顺序无意义，调用方按集合处理。
      */
     val FIRST_PERSON_CHAIN: List<String> =
         listOf(
@@ -113,20 +109,18 @@ object AvatarParts {
             ELBOW_BALL_RIGHT,
         )
 
-    /** 全部会随观察方式切换的部件名（日志 / 体检用）。 */
+    /** 全部部件名（日志 / 体检用）。 */
     val ALL: List<String> = listOf(CORE, HEAD, ARMS, FACE, HAIRS, HEAD_PIVOT) + FIRST_PERSON_CHAIN
 
     /**
-     * 某个观察方式下**隐藏**的部件（不含头：头由 [AvatarHeadVisibility] 按距离决定）。
+     * 形象出现时**隐藏**的部件（不含头：头由 [AvatarHeadVisibility] 按距离决定）。
      *
      * 只列需要隐藏的：调用方先把整机设为可见，再按这个集合关掉，
      * 这样"资产里多了个新部件"默认是可见的（宁可多看见，也不要悄悄丢一个部件）。
+     *
+     * 恒定返回 [ARMS]：刚性链接管手臂，蒙皮手臂必须关掉，否则会出现两双手。
+     * 没有参数是刻意的 —— 形象只有第一人称一档，"整机是否可见"由
+     * [com.spacetraveler.avatar.adapter.AvatarRigEntity.setVisible] 单独管。
      */
-    fun hiddenParts(viewpoint: AvatarViewpoint): Set<String> =
-        when (viewpoint) {
-            // 刚性链接管手臂；蒙皮手臂必须关掉，否则会出现两双手
-            AvatarViewpoint.FIRST_PERSON -> setOf(ARMS)
-            // 第三人称用蒙皮手臂（跟片段动）；刚性链与关节球全部关掉（球会从皮肤里鼓出来）
-            AvatarViewpoint.THIRD_PERSON -> FIRST_PERSON_CHAIN.toSet()
-        }
+    fun hiddenParts(): Set<String> = setOf(ARMS)
 }

@@ -338,6 +338,107 @@ class TiledTerrainPlannerTest {
         return (touchesX && overlapY) || (touchesY && overlapX)
     }
 
+    /**
+     * 种子级别的**死区**：连续下降时不能每擦一次边界就把整份计划换一次地址（BUG-0350）。
+     *
+     * 判据（设计口径，不是数值巧合）：
+     * 1. 同一条边界来回抖动时，级别只在"越过死区"那一次变，纯 `floor` 会每次擦边都变；
+     * 2. 一次跨 ≥2 级的大跳（传送 / 跃迁 / 快速下降）必须**直通**目标级别，
+     *    否则细化会白付十几个 4 分叉、还没走到可见球冠槽位就光了。
+     */
+    @Test
+    fun `种子级别死区_擦边抖动不换级_大跳直通`() {
+        // 找到一条真实边界：`baseLevelFor` 从 L 变到 L+1 的高度
+        var boundaryM = 0.0
+        var coarser = 0
+        var finer = 0
+        var altM = 1_000.0
+        while (altM > 0.5 && boundaryM == 0.0) {
+            val level = TiledTerrainPlanner.baseLevelFor(earthRadiusM, altM)
+            if (level > 0) {
+                val next = TiledTerrainPlanner.baseLevelFor(earthRadiusM, altM * 0.9)
+                if (next > level) {
+                    boundaryM = altM
+                    coarser = level
+                    finer = next
+                }
+            }
+            altM *= 0.9
+        }
+        assertTrue("必须能在地球半径上找到一条种子级别边界（否则这条测试无效）", boundaryM > 0.0)
+        println("TILED-PLAN 种子边界 ${"%.2f".format(boundaryM)}m L$coarser→L$finer")
+
+        // 1. 擦边抖动：边界上方纹丝不动的高度来回抖，级别必须保持
+        val atCoarse = boundaryM * 1.01
+        assertEquals("边界上方 1% 仍应判为粗一级", coarser, TiledTerrainPlanner.baseLevelFor(earthRadiusM, atCoarse))
+        val jitter = atCoarse * 1.02
+        assertEquals("擦边抖动必须保持上一帧的级别", coarser, TiledTerrainPlanner.baseLevelWithHysteresis(earthRadiusM, jitter, coarser))
+
+        // 2. 死区两侧都必须真实出现：
+        //    「目标已是 L+1 但死区还没走完 ⇒ 维持 L」与「越过死区 ⇒ 采纳 L+1」。
+        //    这两条同时成立才说明死区是"延迟一次换级"，不是"永不换级"。
+        var heldInsideDeadband = 0
+        var adoptedBeyondDeadband = 0
+        var factor = 0.99
+        while (factor > 0.30) {
+            val alt = boundaryM * factor
+            val target = TiledTerrainPlanner.baseLevelFor(earthRadiusM, alt)
+            if (target == coarser + 1) {
+                val chosen = TiledTerrainPlanner.baseLevelWithHysteresis(earthRadiusM, alt, coarser)
+                if (chosen == coarser) heldInsideDeadband++
+                if (chosen == target) adoptedBeyondDeadband++
+            }
+            factor -= 0.01
+        }
+        assertTrue("死区内（目标已是细一级）必须出现过「维持粗级别」", heldInsideDeadband > 0)
+        assertTrue("越过死区后必须出现过「采纳细级别」", adoptedBeyondDeadband > 0)
+
+        // 3. 大跳直通：一次跨 ≥2 级不许吃死区（高度 8 倍 ⇒ 目标粗约 3 级）
+        val highM = boundaryM * 8.0
+        assertEquals(
+            "跨 ≥2 级时必须直通目标级别",
+            TiledTerrainPlanner.baseLevelFor(earthRadiusM, highM),
+            TiledTerrainPlanner.baseLevelWithHysteresis(earthRadiusM, highM, coarser),
+        )
+
+        // 4. 没有历史（首帧）时必须是纯目标值
+        assertEquals(
+            "首帧（无历史）必须等于目标级别",
+            TiledTerrainPlanner.baseLevelFor(earthRadiusM, jitter),
+            TiledTerrainPlanner.baseLevelWithHysteresis(earthRadiusM, jitter, TiledTerrainPlanner.NO_PREVIOUS_BASE_LEVEL),
+        )
+    }
+
+    /**
+     * 死区生效后，**计划里必须仍然覆盖可见球冠**。
+     *
+     * 为什么要单独锁：保留粗种子会让 3×3 根块更大，如果实现里错把"保留"当成"根块变少"，
+     * 覆盖会当场掉下来（球冠外围空白）。这条是死区是否安全的唯一判据。
+     */
+    @Test
+    fun `种子级别保留粗一级_覆盖仍够到地平线`() {
+        val fineTarget = TiledTerrainPlanner.baseLevelFor(earthRadiusM, 5.0)
+        val plan =
+            planner.plan(
+                bodySeed = earthSeed,
+                bodyRadiusM = earthRadiusM,
+                subPointDirection = groundDirection,
+                eyeAltitudeM = 5.0,
+                viewDirection = viewDirection,
+                // 假装上一帧是细一级（死区允许的极端情形）
+                previousBaseLevel =
+                    (fineTarget + 1).coerceAtMost(TerrainChunkKey.MAX_LEVEL - 4),
+            )
+        println("TILED-PLAN 死区保粗 ${plan.describe()}")
+        assertTrue(
+            "保留粗种子后覆盖 ${plan.coverageM}m 仍须够到地平线 ${plan.horizonM}m 的 70%",
+            plan.coverageM >= plan.horizonM * 0.70,
+        )
+        assertTrue("叶子数必须仍然 > 8", plan.leafCount >= 8)
+        // 计划必须把自己的种子级别报出来（调用方靠它喂回下一帧）
+        assertTrue("计划必须报告种子级别", plan.baseLevel in 0..TerrainChunkKey.MAX_LEVEL)
+    }
+
     /** 供"顶点预算"断言用的网格规格（与 `TerrainChunkMeshBuilder` 同源）。 */
     private val quadVertexCount: Int =
         (TerrainChunkMeshBuilder.GRID_QUADS + 1) * (TerrainChunkMeshBuilder.GRID_QUADS + 1) +

@@ -809,6 +809,48 @@ internal const val TERRAIN_EXIT_COVERAGE = 0.98f
 internal const val TERRAIN_EXIT_HANDOVER_TIMEOUT_SECONDS = 3.0
 
 /**
+ * 大气两层交接（**不是**常量，逻辑在 [com.spacetraveler.surface.AtmosphereLayerFade]）。
+ *
+ * ## 历史：这里原来是一条硬上限
+ *
+ * 第一版是 `ATMOSPHERIC_LAYER_MAX_ALTITUDE_M = 100_000.0`：100 km 以上四层大气装饰
+ * （天空穹顶 / 云穹顶 / 云团 / 空气透视）一刀切掉。理由成立（它们都是"以眼为球心的加法球"，
+ * 100 km 以上再画就是给整个太空刷蓝），但**形式**是硬切：
+ *
+ * - 下降穿过 100 km 那一帧，窗内从"没有大气的硬边球"跳到"整片蓝"；
+ * - 曲壳带入口（地球 985 km / 火星 524 km）到 100 km 这一整段，这颗天体**一点大气都没有** ——
+ *   那段恰好是"天体靠近的过程"里最长的一段。
+ *
+ * 现在换成**连续交叉**：眼心穹顶在 60 → 120 km 淡到 0，同一窗口里体心临边光晕
+ * （T3 的 A 层，[com.spacetraveler.surface.adapter.TerrainLimbHaloLayer]）从 0 淡到 1，
+ * 两者之和恒为 1 —— 大气不消失，也不加倍，只是从"以眼为心"换成"以天体为心"。
+ * 曲线与理由写在 `surface/AtmosphereLayerFade.kt`（那里可单测），本文件不再留阈值常量。
+ *
+ * 与 `RenderTiers.SURFACE_TIER_MAX_ALTITUDE_M`（40 km）**不是**同一个量：
+ * 那条约束的是"贴在 1 m 外的窗面四边形像不像一颗星球"。
+ * 两条脱钩见 `docs/design/t3-takeover-altitude-research.md` §8.2。
+ */
+
+/**
+ * 地形接管等待「整份计划就绪」的**停滞上限**（秒）。
+ *
+ * 为什么要有它（BUG-0359 / BUG-0350）：首次接管要求 90% 计划块上屏（见
+ * `TerrainTakeoverGate.REQUIRED_RESIDENT_RATIO`）。LOD 换级时整份计划会重新生成，
+ * `在画` 可能在几秒内回不到门槛 —— 那时球面代理一直被挡在窗外，角径被壳深钳死，
+ * 玩家看到"天体不再变大"。6 s 是"生成 + 上传 36 块"的 5 倍余量（实测 36 块约 1.2 s
+ * 上传 + 若干后台生成），超过它只可能是计划在打转，必须放行并留下日志。
+ */
+internal const val TERRAIN_TAKEOVER_STALL_SECONDS = 6.0
+
+/**
+ * `SURFACE-LAYERS` 诊断日志的最小间隔（秒）。
+ *
+ * 1 s：它要能对上"代理 alpha / 地形在画块数 / 大气层开没开"三条曲线的先后关系，
+ * 又不能在下降段把 logcat 环形缓冲刷掉（同一段里已有 `T3-DIAG` 每 5 帧一行）。
+ */
+internal const val SURFACE_LAYERS_LOG_INTERVAL_SECONDS = 1.0
+
+/**
  * 地形途径的**探针点**：`(名字, 纬度°, 经度°)`。
  *
  * 取这三个是因为它们的真实高程差异极大且在真实地球上位置明确：

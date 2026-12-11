@@ -84,6 +84,34 @@ data class PortholeAperture(
         get() = rimPolygonM.size >= 3 && carveRadiusM > 0f && intoRoomNormal.normalized() != Vec3.ZERO
 
     /**
+     * 一个轴对齐包围盒是否**可能**与柱体相交（只用于快速排除，不做最终判定）。
+     *
+     * 判据用球形外包：柱体里任意一点到 [centerM] 的距离 ≤ `carveRadiusM + halfThicknessM`
+     * （平面内距离 ≤ 外接圆半径，沿法线偏移 ≤ 半厚，三角不等式后再放宽一次），
+     * 所以"包围盒到窗心的最近距离大于这个半径"就是**确定不碰**。
+     *
+     * 为什么需要它：2026-12-10 实测 48 个锚点每次重算全量扫三角形要 1.9–2.2 s，
+     * 而真正被 3 扇窗切到的只有 9 个。这里返回 `false` 的锚点与原实现里
+     * `carved == 0` 的结果完全一致（都不重建），因此不改变画面语义。
+     *
+     * @param min 包围盒最小角（米，与 [centerM] 同一坐标系）
+     * @param max 包围盒最大角（米）
+     */
+    fun mayTouchBox(min: Vec3, max: Vec3): Boolean {
+        if (!hasUsableShape) return false
+        val center = centerM
+        // 盒上离窗心最近的点：逐轴夹取。
+        val nearestX = center.x.coerceIn(min.x, max.x)
+        val nearestY = center.y.coerceIn(min.y, max.y)
+        val nearestZ = center.z.coerceIn(min.z, max.z)
+        val dx = nearestX - center.x
+        val dy = nearestY - center.y
+        val dz = nearestZ - center.z
+        val distance = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+        return distance <= carveRadiusM + halfThicknessM
+    }
+
+    /**
      * 这块三角形是不是落在柱体里、该从遮挡体中挖掉。
      *
      * 四步依次判（任一步不过就保留）：

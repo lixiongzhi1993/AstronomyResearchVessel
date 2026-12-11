@@ -122,25 +122,56 @@ class RoomMeshOccluder private constructor(
                 return
             }
             carvedApertureCount = apertures.size
+            val carveStartNanos = System.nanoTime()
+            // ① 快速排除：包围盒离所有窗心都超过"外接圆柱 + 半厚"的锚点，一定没有该挖的三角形。
+            //    这一步等价于原实现里扫完发现 `carved == 0`（都不重建），只是不用真扫。
+            val candidates =
+                nodes.filter { node ->
+                    val bounds = node.bounds ?: return@filter true // 没有盒 = 宁可多扫，不漏挖
+                    apertures.any { aperture -> bounds.mayTouch(aperture) }
+                }
+            val skippedByBounds = nodes.size - candidates.size
+            // ② 几何扫描（顶点变换 + 逐三角形判定）一律在 IO：48 个锚点里真正被切到的
+            //    一次要几百毫秒，留在主线程就是一帧 2 s（BUG-0356）。这里只产出纯数据。
+            val plans =
+                withContext(Dispatchers.IO) {
+                    candidates.mapNotNull { node ->
+                        runCatching { planCarve(node, apertures) }
+                            .onFailure {
+                                Log.w(
+                                    TAG_ROOM_OCCLUDER,
+                                    "ROOM-OCC: 舷窗挖孔重建失败 ${node.anchor.anchorUUID} -> ${it.message}",
+                                )
+                            }
+                            .getOrNull()
+                    }
+                }
+            // ③ 回到主线程只做平台网格创建与 `mesh` 赋值。
             var rebuilt = 0
             var carvedTriangles = 0
-            for (node in nodes) {
-                val result =
-                    runCatching { rebuildNodeIfCarved(node, apertures) }
-                        .onFailure {
-                            Log.w(
-                                TAG_ROOM_OCCLUDER,
-                                "ROOM-OCC: 舷窗挖孔重建失败 ${node.anchor.anchorUUID} -> ${it.message}",
-                            )
-                        }
-                        .getOrNull()
-                        ?: continue
-                rebuilt++
-                carvedTriangles += result
+            var createMsTotal = 0.0
+            for (plan in plans) {
+                runCatching { applyCarve(plan) }
+                    .onFailure {
+                        Log.w(
+                            TAG_ROOM_OCCLUDER,
+                            "ROOM-OCC: 舷窗挖孔应用失败 ${plan.node.anchor.anchorUUID} -> ${it.message}",
+                        )
+                    }
+                    .onSuccess { createMs ->
+                        rebuilt++
+                        carvedTriangles += plan.carvedTriangles
+                        createMsTotal += createMs
+                    }
             }
             Log.i(
                 TAG_ROOM_OCCLUDER,
-                "ROOM-OCC: 舷窗挖孔 吸附区=${apertures.size} 重建锚点=$rebuilt 挖掉三角形=$carvedTriangles",
+                "ROOM-OCC: 舷窗挖孔 吸附区=${apertures.size} 重建锚点=$rebuilt 挖掉三角形=$carvedTriangles" +
+                    " 锚点总数=${nodes.size} 预筛跳过=$skippedByBounds 建网格合计=%.1fms 总耗时=%.1fms".format(
+                        java.util.Locale.US,
+                        createMsTotal,
+                        (System.nanoTime() - carveStartNanos) / 1_000_000.0,
+                    ),
             )
         }
     }
@@ -193,11 +224,11 @@ class RoomMeshOccluder private constructor(
     }
 
     /**
-     * 一个锚点如果被吸附区切到，重建它的网格。
+     * 一个锚点如果被吸附区切到，算出重建后的几何（**纯 Kotlin，可在 IO 上跑**）。
      *
-     * @return 挖掉的三角形数；没有切到（或数据缺失）返回 `null`，调用方跳过
+     * @return 挖孔计划；没有切到（或数据缺失）返回 `null`，调用方跳过
      */
-    private fun rebuildNodeIfCarved(node: OccluderNode, apertures: List<PortholeAperture>): Int? {
+    private fun planCarve(node: OccluderNode, apertures: List<PortholeAperture>): CarvePlan? {
         val anchor = node.anchor
         val vertices = anchor.vertices ?: return null
         val indices = anchor.indices ?: return null
@@ -227,6 +258,10 @@ class RoomMeshOccluder private constructor(
         val keptIndices = ArrayList<Int>(indices.size)
         val positions = ArrayList<Vector3>()
         var carved = 0
+        // 拆开计时：`扫描` = 逐三角形判定（纯 Kotlin），`建网格` = 平台 `createWithMeshModel`。
+        // 2026-12-10 实测整批 48 锚点 1.4–2.3 s，但单锚点建网格只有 6–34 ms，
+        // 必须先分清钱花在哪一段，否则"搬到后台线程"可能搬错了地方。
+        val scanStartNanos = System.nanoTime()
         // 挖孔数为 0 时最容易"看不出来为什么"：顺手留一块**横在窗心正前方**的三角形读数。
         // 只看投影包住窗心的面；取离窗面最近的那块（|平均偏移| 最小）。
         var bestDiagnostic: String? = null
@@ -268,26 +303,50 @@ class RoomMeshOccluder private constructor(
 
         // 遮挡材质只写深度、不读光照，法线给单位 +Y 即可；真正需要的是包围盒。
         val normals = ArrayList<Vector3>(positions.size).apply { repeat(positions.size) { add(Vector3.UP) } }
-        val box = boxOf(positions)
+        val scanMs = (System.nanoTime() - scanStartNanos) / 1_000_000.0
+        return CarvePlan(
+            node = node,
+            positions = positions,
+            indices = keptIndices,
+            normals = normals,
+            box = boxOf(positions),
+            carvedTriangles = carved,
+            originalTriangles = indices.size / 3,
+            scanMs = scanMs,
+        )
+    }
+
+    /**
+     * 把一份已经算好的挖孔结果落成平台网格并挂到实体上（**必须在主线程**）。
+     *
+     * @return 平台建网格耗时（毫秒），供调用方汇总
+     */
+    private fun applyCarve(plan: CarvePlan): Double {
         val startNanos = System.nanoTime()
-        val mesh = MeshResource.createWithMeshModel(MeshModel(positions, keptIndices, normals), box, "RoomOccluderCarved")
-        val component = node.entity.components[ModelComponent::class.java] ?: return null
+        val mesh =
+            MeshResource.createWithMeshModel(
+                MeshModel(plan.positions, plan.indices, plan.normals),
+                plan.box,
+                "RoomOccluderCarved",
+            )
+        val component = plan.node.entity.components[ModelComponent::class.java] ?: return 0.0
         component.mesh = mesh
-        node.mesh = mesh
+        plan.node.mesh = mesh
         val elapsedMs = (System.nanoTime() - startNanos) / 1_000_000.0
         Log.i(
             TAG_ROOM_OCCLUDER,
             String.format(
                 java.util.Locale.US,
-                "ROOM-OCC: 舷窗挖孔锚点 %s 三角形=%d→%d 顶点=%d 耗时=%.1fms",
-                anchor.dominantSemanticName(),
-                indices.size / 3,
-                keptIndices.size / 3,
-                positions.size,
+                "ROOM-OCC: 舷窗挖孔锚点 %s 三角形=%d→%d 顶点=%d 扫描=%.1fms 建网格=%.1fms",
+                plan.node.anchor.dominantSemanticName(),
+                plan.originalTriangles,
+                plan.indices.size / 3,
+                plan.positions.size,
+                plan.scanMs,
                 elapsedMs,
             ),
         )
-        return carved
+        return elapsedMs
     }
 
     /** 取（或新建）一个顶点在重建网格里的下标；保持三角形共享顶点，避免三份重复。 */
@@ -482,15 +541,18 @@ class RoomMeshOccluder private constructor(
                     failed++
                     continue
                 }
+                // 包围盒只在此刻算一次（顶点与变换是静态快照），之后每次挖孔重算拿它做快速排除。
+                val bounds = anchorContentBounds(loaded.anchor, shift)
                 nodes.add(
                     OccluderNode(
                         anchor = loaded.anchor,
                         entity = built,
                         mesh = mesh,
                         originalMesh = mesh,
+                        bounds = bounds,
                     ),
                 )
-                logAnchorFootprint(loaded.anchor, shift)
+                logAnchorFootprint(loaded.anchor, bounds)
             }
             if (nodes.isEmpty()) {
                 Log.w(
@@ -527,20 +589,44 @@ class RoomMeshOccluder private constructor(
          * 为什么要这么一行：遮挡体生效之后，判断"某件虚拟物体是被床挡的还是被地板吞的"
          * 只能靠比对包围盒。没有这张表就得靠猜，而床与地板在画面上都是棕色。
          *
-         * 盒子的算法：顶点是锚点局部坐标（米），先按锚点四元数转到世界系再平移；
-         * 不采信 `boundingBoxSize` 的语义（"以锚点原点为角"还是"以原点为中心"文档没写死）。
-         *
-         * [shift] 把盒子换到**内容空间**，这样读数才能直接与 `room` / 舷窗 / 座舱的位置比对。
+         * [bounds] 由 [anchorContentBounds] 算好（与挖孔预筛用的是同一份，不重复遍历顶点）。
          */
-        private fun logAnchorFootprint(anchor: MeshAnchor, shift: Vec3) {
-            val transform = anchor.transform
-            val position = transform?.position
-            val quaternion = transform?.quaternion
-            val vertices = anchor.vertices
-            if (position == null || vertices.isEmpty()) {
+        private fun logAnchorFootprint(anchor: MeshAnchor, bounds: AnchorBounds?) {
+            if (bounds == null) {
                 Log.i(TAG_ROOM_OCCLUDER, "ROOM-OCC: 锚点 ${anchor.dominantSemanticName()} 无变换/无顶点")
                 return
             }
+            Log.i(
+                TAG_ROOM_OCCLUDER,
+                String.format(
+                    java.util.Locale.US,
+                    "ROOM-OCC: 世界盒 %s x=[%.2f,%.2f] y=[%.2f,%.2f] z=[%.2f,%.2f] 顶点=%d",
+                    anchor.dominantSemanticName(),
+                    bounds.minX,
+                    bounds.maxX,
+                    bounds.minY,
+                    bounds.maxY,
+                    bounds.minZ,
+                    bounds.maxZ,
+                    anchor.vertices?.size ?: 0,
+                ),
+            )
+        }
+
+        /**
+         * 锚点原始网格在**内容空间**的轴对齐包围盒（米）；变换/顶点缺失时返回 `null`。
+         *
+         * 顶点是锚点局部坐标：先乘 [MeshAnchor.transform] 的缩放，再按四元数转到世界系，
+         * 最后平移并加 [shift]。**必须带上缩放** —— 挖孔判定里也乘了缩放，
+         * 不带就会把"放大过的小家具"误判成碰不到窗而漏挖。
+         */
+        private fun anchorContentBounds(anchor: MeshAnchor, shift: Vec3): AnchorBounds? {
+            val transform = anchor.transform
+            val position = transform?.position ?: return null
+            val quaternion = transform?.quaternion
+            val scale = transform?.scale ?: Vector3.ONE
+            val vertices = anchor.vertices
+            if (vertices.isEmpty()) return null
             var minX = Float.MAX_VALUE
             var minY = Float.MAX_VALUE
             var minZ = Float.MAX_VALUE
@@ -548,7 +634,8 @@ class RoomMeshOccluder private constructor(
             var maxY = -Float.MAX_VALUE
             var maxZ = -Float.MAX_VALUE
             for (vertex in vertices) {
-                val world = quaternion?.rotateVector(vertex) ?: vertex
+                val scaled = Vector3(vertex.x * scale.x, vertex.y * scale.y, vertex.z * scale.z)
+                val world = quaternion?.rotateVector(scaled) ?: scaled
                 val x = world.x + position.x + shift.x
                 val y = world.y + position.y + shift.y
                 val z = world.z + position.z + shift.z
@@ -559,21 +646,7 @@ class RoomMeshOccluder private constructor(
                 if (y > maxY) maxY = y
                 if (z > maxZ) maxZ = z
             }
-            Log.i(
-                TAG_ROOM_OCCLUDER,
-                String.format(
-                    java.util.Locale.US,
-                    "ROOM-OCC: 世界盒 %s x=[%.2f,%.2f] y=[%.2f,%.2f] z=[%.2f,%.2f] 顶点=%d",
-                    anchor.dominantSemanticName(),
-                    minX,
-                    maxX,
-                    minY,
-                    maxY,
-                    minZ,
-                    maxZ,
-                    vertices.size,
-                ),
-            )
+            return AnchorBounds(minX, minY, minZ, maxX, maxY, maxZ)
         }
 
         /**
@@ -678,6 +751,53 @@ private class OccluderNode(
     val entity: Entity,
     var mesh: MeshResource,
     val originalMesh: MeshResource,
+    /**
+     * 锚点原始网格在**内容空间**的轴对齐包围盒（米）；数据缺失时为 `null`。
+     *
+     * 建遮挡体时算一次就够（顶点与变换都是静态快照），之后每次挖孔重算只拿它做
+     * O(1) 快速排除：2026-12-10 实测 48 个锚点里只有 9 个真的会被窗切到，
+     * 另外 39 个全量扫三角形白花约 1.2 s（见 BUG-0356）。
+     */
+    val bounds: AnchorBounds?,
+)
+
+/**
+ * 遮挡体锚点在内容空间的轴对齐包围盒（米）。
+ *
+ * 只用于"确定碰不到就跳过"的快速排除：包围盒只会比真实几何**更大**，
+ * 所以按它排除掉的锚点一定没有该挖的三角形（不会漏挖）。
+ */
+private class AnchorBounds(
+    val minX: Float,
+    val minY: Float,
+    val minZ: Float,
+    val maxX: Float,
+    val maxY: Float,
+    val maxZ: Float,
+) {
+    /** 与一个舷窗吸附区做排除测试：`true` = 可能相交（要继续扫三角形）。 */
+    fun mayTouch(aperture: PortholeAperture): Boolean =
+        aperture.mayTouchBox(
+            Vec3(minX, minY, minZ),
+            Vec3(maxX, maxY, maxZ),
+        )
+}
+
+/**
+ * 一次挖孔重算里，**纯几何**阶段的产物：已经算好顶点 / 索引 / 法线，只差平台建网格。
+ *
+ * 拆出这个中间态是为了把重的部分（顶点变换 + 逐三角形判定）放在 IO，
+ * 主线程只做 `createWithMeshModel` 与 `mesh` 赋值 —— 设计 §6.4 的线程纪律。
+ */
+private class CarvePlan(
+    val node: OccluderNode,
+    val positions: List<Vector3>,
+    val indices: List<Int>,
+    val normals: List<Vector3>,
+    val box: BoundingBox,
+    val carvedTriangles: Int,
+    val originalTriangles: Int,
+    val scanMs: Double,
 )
 
 /**

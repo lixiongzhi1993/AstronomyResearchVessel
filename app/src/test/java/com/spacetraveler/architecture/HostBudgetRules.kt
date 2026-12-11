@@ -81,7 +81,7 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 676, mutableFields = 370, functions = 532, packages = 41),
+                shape = Shape(importLines = 680, mutableFields = 368, functions = 532, packages = 41),
                 reason =
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
@@ -384,7 +384,36 @@ object HostBudgetRules {
                         "准星 ≤5.2°）与双目标顺序全在 `surface/gpu/SurfaceWarmupTrigger`（纯函数 + JVM 用例），" +
                         "宿主是同包 `SurfaceWarmupHost`（0 import、0 可变字段），组合根只多一个 `val`。" +
                         "这是第二次被本闸拦下后改成句柄（第一次是 `stickAxes`）—— 数字外的手写逻辑一律先问" +
-                        "「能不能搬进同包的 `val` 句柄」。",
+                        "「能不能搬进同包的 `val` 句柄」。" +
+                        "2026-12-10 **+1 函数**（实测 676 / 370 / 533 / 41，设计 §6.5 槽位池预热）：" +
+                        "`terrainRigOrCreate` 把原本内联在 `advanceTerrainBand` 里的 rig 装配抽出来 —— " +
+                        "预热（`ST/terrainPrewarm`，系内巡航第一帧）与贴地带装配（预装配带）必须共用**同一份** rig，" +
+                        "两个 rig 等于两套槽位、建两遍。装配要用本类的 `content` / `space.sharedUniverseWorldRoot()` / " +
+                        "`DebugSwitches.terrainPath` / `terrainHorizonSource()` / `terrainSurfaceRigBuildScope`，" +
+                        "全是组合根的单一状态与生命周期（世界重建时还得重新挂 `terrainRoot`），搬进领域包就要把这些" +
+                        "反向暴露成接口。预热的闸门与调用直接写在帧循环里（不另开函数）；建槽逻辑本身落在 " +
+                        "`surface/TerrainSlotPlaceholder`（纯函数 + JVM 用例）与 `TerrainSurfaceRig.prewarmSlots()`，" +
+                        "可变字段 / import / 包都没涨。" +
+                        "2026-12-10 **+3 import / +1 可变字段 / +0 函数**（实测 679 / 371 / 533 / 41，" +
+                        "BUG-0355 红移水幕重建：1 维色表 + 预算闸 + 两片交替）：import 是 `DopplerColorTable`" +
+                        "（1 维色表）、`FrameBudgetGate`（预算闸）、`kotlin.concurrent.thread`（帧外建表）。" +
+                        "可变字段是 `shearCurtainFrontCurrent` / `shearCurtainRearBuilt`（两片交替重建的记忆），" +
+                        "同时删掉被闸取代的 `shearCurtainSinceRebuild`，净 +1。" +
+                        "**为什么必须在这里**：交替重建与「后片未建则下一帧补齐」都是**帧内时序**判断，" +
+                        "只有帧循环拿得到（`advanceRedshiftCurtain` 本来就住在这里）；色表预热要抢在第一次" +
+                        "跃迁之前、且不能在主线程付那 30 ms，所以放在本类 `init` 的一个 daemon 线程里。" +
+                        "建表算法、闸的判据、半片几何全在领域包（各有 JVM 用例），组合根只多三处接线。" +
+                        "2026-12-10 **+0 import / -1 可变字段**（实测 679 / 369 / 533 / 41，" +
+                        "两片交替游标收成 `WarpRedshiftCurtain.HalfTurn`）：上一笔把方向写在组合根的两个布尔" +
+                        "里，方向写反（后片永不刷新 + 闸门被每帧强制放行，实测重建覆盖 81% 帧）。" +
+                        "游标搬进领域对象后，方向与「后片是否补齐」由 `HalfTurn` 一处决定、有 JVM 用例锁" +
+                        "（`WarpRedshiftCurtainTest` 的三条 `交替/补齐/复位`），组合根只剩调用。" +
+                        "2026-12-11 **+1 import**（实测 680 / 368 / 532 / 41，BUG-0360 大气两层交接）：" +
+                        "`AtmosphereLayerFade`。旧实现是在 100 km 上把四层大气装饰一刀切掉（常量已删），" +
+                        "下降穿过那条线时窗内从「没有大气的硬边球」跳到「整片蓝」；现在眼心穹顶按曲线" +
+                        "淡到 0、体心临边光晕同步淡到 1，两者之和恒为 1。曲线与两端判据是纯函数（有 JVM 用例），" +
+                        "但**本帧强度**必须由组合根算：它同时喂给穹顶（`showSkyDome`）、云穹顶、云团、空气透视" +
+                        "四个 `show*` 调用，而那四个调用本来就住在这里。领域包拿不到「本帧画哪几层」这件事。",
                 measuredOn = "2026-12-10",
                 nextSlice =
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
@@ -396,7 +425,7 @@ object HostBudgetRules {
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",
-                shape = Shape(importLines = 214, mutableFields = 139, functions = 245, packages = 14),
+                shape = Shape(importLines = 214, mutableFields = 137, functions = 237, packages = 14),
                 reason =
                     "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
                         "黑洞全在一个类里。本轮只上闸，拆分等 R3 单独一轮。" +
@@ -414,8 +443,31 @@ object HostBudgetRules {
                         "`buildSharedLayerMesh` / `attachSkyLayers` / `requestedSharedLayers`）" +
                         "全在本类里；另起一个文件就需要把这条队列暴露成公开接口，代价比这 12 处调用更大。" +
                         "**这笔债记在 `nextSlice` 那条拆分上**：几何星点层随天空层一起搬进 " +
-                        "`PortholeSkyStack`，搬完这三个字段与本轮五个函数一并离开本类。",
-                measuredOn = "2026-12-10",
+                        "`PortholeSkyStack`，搬完这三个字段与本轮五个函数一并离开本类。" +
+                        "2026-12-10 **+0 import / -2 可变字段 / +3 函数**（实测 214 / 137 / 248 / 14，" +
+                        "BUG-0355 两片水幕）：两片遮罩从「一份实体 + 共享网格与材质」拆成两个独立实体。" +
+                        "字段从 3 个 `var`（`redshiftCurtain` / `redshiftCurtainMaterial` / " +
+                        "`redshiftCurtainMesh`）降成 2 个槽位（`redshiftCurtainFront` / `redshiftCurtainRear`）；" +
+                        "函数 +3 是 `showRedshiftCurtainHalf` / `hideRedshiftCurtainHalf` / " +
+                        "`detachRedshiftCurtainHalf` / `slotOf` 四个，减掉被 `showRedshiftCurtainHalf` 取代的" +
+                        "`showRedshiftCurtain`。**为什么必须在这里**：网格 / 材质是**本类持有的 GPU 资源**" +
+                        "（与 `bodyDiscTexture` 同一条理由），换网格与释放只能由持有者做；拆片是上载预算的" +
+                        "需要（≈11.5 ms / 1000 顶点且只能主线程，KB 06 §7.4.1），几何生成仍在 " +
+                        "`warp/WarpRedshiftCurtain.buildHalfGeometry`（纯函数 + JVM 用例）。" +
+                        "可变字段下降，不是上调。" +
+                        "2026-12-11 **+0 import / 0 可变字段 / +1 函数**（实测 214 / 137 / 249 / 14，" +
+                        "T2 光栅下沉后台线程）：新增 `clearSurfaceRenderTasks`。它必须同时清" +
+                        "**任务表**与**后台队列**（`surfaceRasterWorker`）—— 四个调用点（换天体 / 换布置 / " +
+                        "窗休眠 / 关场景）都要求两者一起清，只清一边会让旧任务的结果贴到新天体上。" +
+                        "执行器本身（`SurfaceRasterWorker`：单线程 + 完成队列）已经搬进独立文件，" +
+                        "本类只留这一个共用清理入口；若把它拆出去，就得把 `surfaceRenderTasks` 的" +
+                        "持有关系暴露给外部，比这 1 行函数贵。" +
+                        "2026-12-11 **+1 函数**（实测 214 / 137 / 237 / 14，BUG-0359 分层取证）：" +
+                        "新增 `planetProxyLayersOf`。`SURFACE-LAYERS` 必须能回答「窗外空了，是代理被" +
+                        "淡出了、还是根本没建」—— 三个事实（`planetProxyFades` 的 alpha、`worldRigs` 的" +
+                        "代理实体、ECS `isVisible`）全是本类的私有状态，别处拿不到；它是**只读**诊断，" +
+                        "不改任何行为。搬出去就得把淡出表与 rig 表暴露成公开接口，代价远大于 1 个函数。",
+                measuredOn = "2026-12-11",
                 nextSlice =
                     "先把天空层（`SkyLayers` / `SkyDome` 的调度与状态）摘成 `PortholeSkyStack`；" +
                         "2026-12-06 新增的 `proceduralStar*` 三个字段与 `pumpProceduralStars` 等" +

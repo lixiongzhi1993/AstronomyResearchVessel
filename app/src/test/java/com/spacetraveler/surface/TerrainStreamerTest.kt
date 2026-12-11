@@ -416,6 +416,85 @@ class TerrainStreamerTest {
         assertEquals(tick.droppedPinnedCount, again.droppedPinnedCount)
     }
 
+    // ---------------- 逐环换级（BUG-0350 的 tile 形态） ----------------
+
+    /**
+     * 换级时**不许先拆后建**：旧级粗块必须留到新级细块全部上屏。
+     *
+     * 现场形态（模拟器 / 真机都复现过）：下降越过种子边界 ⇒ 整份计划换地址 ⇒
+     * 上一帧在画的块全部"不在计划里" ⇒ 逐帧归还 ⇒ 外围一圈空白，越降越空。
+     *
+     * 这条测试用"把计划整份换成下一级子块"来复刻那次换地址：
+     * 1. 换级第一帧：**一块都不许归还**（那些粗块就是当前唯一画面），且记进兜底计数；
+     * 2. 细块陆续上屏后：粗块必须被归还（否则永远多付一遍绘制）。
+     */
+    @Test
+    fun `换级时粗块留到细块上屏_细块到位后才归还`() {
+        val streamer = TerrainStreamer(slotCapacity = 32, maxNewChunksPerSecond = 1000.0)
+        val coarseKeys =
+            listOf(
+                TerrainChunkKey(bodySeed = earthSeed, face = 2, level = 10, x = 500, y = 520),
+                TerrainChunkKey(bodySeed = earthSeed, face = 2, level = 10, x = 501, y = 520),
+                TerrainChunkKey(bodySeed = earthSeed, face = 2, level = 10, x = 500, y = 521),
+                TerrainChunkKey(bodySeed = earthSeed, face = 2, level = 10, x = 501, y = 521),
+            )
+        val coarsePlan = coarseKeys.mapIndexed { index, key -> RankedTerrainChunk(key, index, 0.0) }
+
+        // 阶段一：把粗块全部画出来
+        repeat(10) {
+            val tick = streamer.update(request(deltaSeconds = 1.0, externalPlan = coarsePlan))
+            tick.builds.forEach { streamer.onBuildFinished(it.key) }
+            tick.uploads.forEach { streamer.onUploadFinished(it.key) }
+        }
+        assertEquals("前提：粗块应当全部在画", 4, streamer.residentChunkCount)
+
+        // 阶段二：换级 —— 计划整份换成这四块的子块（地址空间完全不同）
+        val fineKeys = coarseKeys.flatMap { it.children() }
+        val finePlan = fineKeys.mapIndexed { index, key -> RankedTerrainChunk(key, index, 0.0) }
+
+        val firstSwitchTick = streamer.update(request(deltaSeconds = 1.0, externalPlan = finePlan))
+        assertTrue(
+            "换级第一帧不许归还任何粗块（它们是当前唯一画面）：${firstSwitchTick.evictions.size} 块被归还",
+            firstSwitchTick.evictions.isEmpty(),
+        )
+        assertEquals(
+            "换级第一帧四块粗块都应记进兜底",
+            4,
+            firstSwitchTick.retainedBackdropCount,
+        )
+        // 这一帧已经排进后台的细块必须照常回报完成（真实路径里后台一定会回报；
+        // 不回报就等于"在飞永不结束"，那是测试自己的错，不是调度器的行为）
+        firstSwitchTick.builds.forEach { streamer.onBuildFinished(it.key) }
+
+        // 阶段三：细块陆续生成 / 上屏；期间槽位守恒，粗块最终必须退场
+        repeat(40) {
+            val tick = streamer.update(request(deltaSeconds = 1.0, externalPlan = finePlan))
+            tick.builds.forEach { streamer.onBuildFinished(it.key) }
+            tick.uploads.forEach { streamer.onUploadFinished(it.key) }
+            assertSlotInvariant(streamer)
+        }
+        val finalTick = streamer.update(request(deltaSeconds = 1.0, externalPlan = finePlan))
+        println(
+            "RING-SWITCH 收尾 在画=${streamer.residentChunkCount} 兜底=${finalTick.retainedBackdropCount} " +
+                "缺细块=${fineKeys.filter { !streamer.isResident(it) }.map { it.path() }} " +
+                "仍在画粗块=${coarseKeys.filter { streamer.isResident(it) }.map { it.path() }} " +
+                "计划=${finalTick.wantedChunkCount} 丢=${finalTick.droppedByCapacity}",
+        )
+        assertEquals(
+            "细块全部上屏后粗块必须退场（兜底不是永久占位）",
+            0,
+            finalTick.retainedBackdropCount,
+        )
+        assertTrue(
+            "最终在画块必须全是细块",
+            fineKeys.all { streamer.isResident(it) },
+        )
+        assertTrue(
+            "最终不许再有粗块在画",
+            coarseKeys.none { streamer.isResident(it) },
+        )
+    }
+
     @Test
     fun `reset 之后槽位全部空闲`() {
         val streamer = TerrainStreamer(slotCapacity = 16)
@@ -436,6 +515,7 @@ class TerrainStreamerTest {
         isTerrainEnabled: Boolean = true,
         pinnedChunks: Set<TerrainChunkKey> = emptySet(),
         ringCount: Int = TerrainLodPolicy.RING_COUNT,
+        externalPlan: List<RankedTerrainChunk>? = null,
     ): TerrainStreamRequest =
         TerrainStreamRequest(
             bodySeed = earthSeed,
@@ -447,6 +527,7 @@ class TerrainStreamerTest {
             deltaSeconds = deltaSeconds,
             isTerrainEnabled = isTerrainEnabled,
             pinnedChunks = pinnedChunks,
+            externalPlan = externalPlan,
         )
 
     /**

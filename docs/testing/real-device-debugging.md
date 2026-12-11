@@ -136,6 +136,12 @@ $adb = "docs\emulator\pico-sdk\platform-tools\adb.exe"
 | `test-session.ps1 -Action status` | 看当前会话是否还在记录、日志多大 | 中途确认 |
 | `test-session.ps1 -Action finish` | 停两条日志、拉回设备侧日志、合并、打印摘要 | **每轮测试结束** |
 | `log-read.ps1` | 读一份 / 一目录日志，给时间范围、致命标记、关键事件、末尾行 | 测完复盘、把日志给 agent |
+| `thermal-sample.ps1 -Serial <端点> -Seconds <N>` | 每 5 s 记一次 `thermal_zone0..2` + `gpubusy` + CPU7 频率，写 `artifacts/device-logs/thermal-*.csv` | **任何真机性能测量期间**（用于区分"跑满"与"降频"，见下） |
+
+> **真机量性能必须同时记温度与频率**。同一句 `38 fps`，在满频（cpu7 = 1 497 600 kHz）与降频
+> 是两件事、处置完全相反。`res status` 只回答"谁在跑"，不回答"是不是被降了"。
+> 实测参照（2026-12-10，PICO Space Pro）：跃迁满负荷时 zone0 峰值 59.8 °C、cpu7 稳定在
+> `1 497 600 kHz`（= `scaling_max_freq`）⇒ 未降频；降频点经验值 ~70 °C。
 
 `test-session.ps1` 的会话状态存在 `artifacts/device-logs/session.json`，
 同时只允许一轮会话；残留但进程已死的状态可以用 `-Force` 覆盖。

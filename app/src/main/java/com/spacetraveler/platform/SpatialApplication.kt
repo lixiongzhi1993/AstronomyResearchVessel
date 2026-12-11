@@ -1,7 +1,6 @@
 package com.spacetraveler.platform
 
 import android.app.Application
-import android.content.pm.ApplicationInfo
 import com.pico.spatial.ui.foundation.dsl.launch
 import com.spacetraveler.debug.perf.ProcessResourceMonitor
 import com.spacetraveler.mainApp
@@ -15,8 +14,8 @@ import com.spacetraveler.mainApp
 class SpatialApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        // 只在可调试包里采：release 不该有一条每秒读 /proc 的线程（与调试指令通道同一判据）
-        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        // 只在诊断构建里采：release 不该有一条每秒读 /proc 的线程（与调试指令通道同一判据）。
+        if (DiagnosticsGate.isEnabled(this)) {
             ProcessResourceMonitor.start()
         }
         launch(::mainApp)

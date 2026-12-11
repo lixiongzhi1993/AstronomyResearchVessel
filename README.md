@@ -216,6 +216,7 @@ SpaceTraveler/
 │   │   ├── modular-decoupling.mdc     # 模块按能力切、单一所有者、异步不阻塞
 │   │   ├── coding-standards.mdc       # 命名与注释（每条声明必须有 KDoc）
 │   │   ├── bug-knowledge-base.mdc     # ★ 修 bug 先查 docs/bugs/；旧 bug 复现只追加；>2 次强制 BDD/TDD
+│   │   ├── design-first-bugfix.mdc    # ★ 修 bug 前先查设计与需求，按设计定方案（不许拿最小改动绕过设计）
 │   │   ├── design-change-report.mdc   # 改设计/需求就写 docs/changes/ 修改报告
 │   │   ├── research-before-decide.mdc # 无法决策时先调研
 │   │   └── skill-triggers.mdc         # 触发词 → 技能
@@ -280,6 +281,8 @@ SpaceTraveler/
 11. **文档写进 `docs/`**：取舍写 ADR，方案写 `docs/design/`，缺陷写 `docs/bugs/`，经验写 `docs/handover/`。
     **修 bug 前先查 [`docs/bugs/README.md`](docs/bugs/README.md)**：命中旧 bug 只追加复现记录，
     复现 >2 次必须先补 BDD/TDD 并每次编译后复测（见 [`bug-knowledge-base.mdc`](.cursor/rules/bug-knowledge-base.mdc)）。
+    查到之后**先读设计与需求再定改法**（见 [`design-first-bugfix.mdc`](.cursor/rules/design-first-bugfix.mdc)），
+    不许拿"最小改动"绕过设计口径。
 12. **听到触发词先读技能**：`整理项目` / `交接会话` / `维护索引` / `自主迭代`。映射见 [`skill-triggers.mdc`](.cursor/rules/skill-triggers.mdc)。
 13. **命名与注释是硬要求**：名字用意义明确的英文组合；类/函数/变量/常量都要注释，
     注释写「为什么」，长度写单位、角度写弧度还是度、位置写坐标系。

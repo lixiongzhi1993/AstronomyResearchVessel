@@ -232,6 +232,15 @@ VDB / clipmap / medium tiles 明确不取。**结论未拍板**。
 impostor / 运行时烘焙）、以及「绑贴图整层不画」可能是缺 `uv0` 的待验假设与 2×2 探针设计。
 **结论未拍板**。
 
+**天空载体的第六份调研（2026-12-10，便宜且好看的天空）**：
+[`sky-visual-alternatives-research.md`](sky-visual-alternatives-research.md)——
+起因是逐层归因实测把「灰蒙蒙像雾的滤镜」指到了**全屏体积步进的合成天空着色器**：其他六层全关时它仍值
+**22–55 ms**，关掉它地表空载是 **11.1 ms**（90 Hz 的全部预算），而 `cloud off` 只置 `coverage` ⇒ 帧时**一点不变**
+（所以"关云没差别"证明的是"载体贵"，不是"云不贵"）。把业界做法与本平台约束对完之后给六个候选，
+推荐 **天空 = 解析 Preetham（`Custom Function`，0 次贴图采样）+ 云 = 3 层预烘视差贴图壳**：
+前者买 V1–V3（太阳晕 / 方向性渐变 / 暮光），后者买 V4（云体积），且后者已有真机 27.3–35.8 fps 的实测。
+**结论未拍板**（S1 要不要立刻把默认切回顶点色，属负责人取舍）。
+
 **大气 / 体积云 / 地形的第四份调研（tellux）**：[`tellux-reference-analysis.md`](tellux-reference-analysis.md)——
 先拆开了它的真实来源：**tellux 自己没写大气与云**，那是 `@takram/three-atmosphere`（Bruneton 预计算
 LUT）与 `@takram/three-clouds`（Skybolt 系四层密度场 + Kulla 八阶多次散射 + 级联 Beer 阴影图），
@@ -259,6 +268,12 @@ LUT）与 `@takram/three-clouds`（Skybolt 系四层密度场 + Kulla 八阶多�
 同时**修正**上一份调研 §9 的「我们没有它的 LOD 问题」——被证伪的是这一句，不是"不接瓦片数据源"。
 已定：云的载体选 **GPU 逐像素（`SURF-13`）**；地形细节选**片元程序化 + 单张全局细节贴图（只进相对亮度）**
 + 解析法线，**不接逐瓦片影像 / 外部影像源**（§8.1 已于 2026-11-29 修正，原"不引任何贴图"的依据被实测推翻）。
+
+**无缝登陆总体架构（提案，2026-12-11，待拍板）**：
+[`seamless-landing-architecture.md`](seamless-landing-architecture.md)——回应"接近天体时整颗天体消失、
+只剩一块远景地形"：现状是四个表示层在三个边界上互相换人且每次都关掉旧层；提案改成
+**全球壳（常驻） + 接管环 + 近层 + 大气壳**四层叠画，只有"新层盖满旧层可见范围"才允许收旧层。
+含开源对照（KSP scaled space、Gaia、NoMansSkyThreeJS、CDLOD、Cesium `forbidHoles`）与 P0–P5 分阶段。
 
 **这条路径的开发经验（复盘）**：[`tellux-surface-path-lessons.md`](tellux-surface-path-lessons.md)——
 十二条经验（分带/路径/载体分离、纯函数先行、调度形状 vs 调参、判据随实测改口径、加槽前先做单常量 A/B、
@@ -303,6 +318,15 @@ CDLOD / Geometry Clipmap（15%–30% 距离带顶点 morph）、Cesium / OpenSpa
   "看视频必须摘头显退出"，规划**应用内浏览**：先做视频（2D / 3D SBS·TB / 180° / 360°，
   投影与几何是纯函数 + 自建网格，解码用 Media3），网页浏览留给平台问号 Q1/Q2 实测后定；
   候选引擎 **Wolvic**（MPL-2.0，官方支持 Pico 系）。
+
+**T3 接管高度能不能从 545 m 抬到 800 m～数 km（2026-12-11，真机反馈驱动，结论未拍板）**：
+[`t3-takeover-altitude-research.md`](t3-takeover-altitude-research.md)——
+用户真机看到"舷窗外只有一层贴在圆窗上的 2D 带锯齿图层、没有距离感"，根因是 800 m 时
+`1.2 × 地平距 = 121 km > 100 km` 上限，T3 被门关掉、退回 T2 窗面 128×127 平面图。
+调研把"缺多少"换算成**俯角差**：800 m 上只画到 100 km 与真地平线的角差是 **0 px**，
+且现场日志证明**63 块计划已经画到地平线**（`覆盖=100958m 地平=100958m`）——
+所以推荐**只改接管门为角差判据**（A），不抬 `ceiling`（B 会同时推高天空层半径与深度量子）；
+≥1.5 km / 数 km 给出为何不可行，以及落地前必须补的 V1–V6 验证。
 
 ## 已定
 

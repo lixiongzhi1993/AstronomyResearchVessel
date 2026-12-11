@@ -805,10 +805,8 @@ private class SurfaceWorldScene(
      * 与舱内宿主同一套限流日志。
      */
     private fun startDebugServer() {
-        val debuggable =
-            (appContext.applicationInfo.flags and
-                android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
-        if (!debuggable) return
+        // 诊断构建（perf）也要能开通道：判据见 `platform/DiagnosticsGate`。
+        if (!com.spacetraveler.platform.DiagnosticsGate.isEnabled(appContext)) return
         claimDebugChannel()
     }
 
@@ -925,7 +923,7 @@ private class SurfaceWorldScene(
                                 "地表世界还没装配"
                             } else {
                                 world.debugAvatarVisible = command.visible
-                                "avatar body：形象本体 -> ${if (command.visible) "显示" else "隐藏（第一/第三人称都不画）"}"
+                                "avatar body：形象本体 -> ${if (command.visible) "显示（只在第一人称）" else "隐藏（整机不画）"}"
                             }
                         }
                         DebugCommand.AvatarHandStatus ->
@@ -1426,7 +1424,10 @@ private class SurfaceWorldScene(
      * 免得取证的人在开关后的第一帧就截图、然后以为开关没生效。
      */
     private fun setSurfaceLayerLine(command: DebugCommand.SetSurfaceWorldLayer): String {
-        val rig = rig ?: return "地表世界还没装配，开关未生效"
+        // 无论地表世界装配没装配，都先记进「出舱预设」：这样下一次出舱会沿用这次的开关，
+        // 也是 BUG-0344 逐层 A/B 唯一可行的写法（崩溃发生在地表 Stage 就绪之前，见该记录 §3.1）。
+        DebugSwitches.setSurfaceLayerPreset(command.layer, command.visible)
+        val rig = rig ?: return "地表世界还没装配，开关未生效（已记为出舱预设：${DebugSwitches.describeSurfaceLayerPreset()}）"
         val name =
             when (command.layer) {
                 DebugCommand.SurfaceWorldLayer.TERRAIN -> {

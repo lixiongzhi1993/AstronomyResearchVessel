@@ -133,7 +133,7 @@ object DebugCommandParser {
           tablet page <overview|shape|frame|save|list|copy>  舷窗应用内切页
           tablet back              模拟按平板的「返回」
           tablet stop              模拟按驾驶台的「全停」
-          tablet axis <yaw|pitch|roll|strafe_h|strafe_v> <-1..1>  模拟推轮盘 / 翻滚条（保持，发 0 归零）
+          tablet axis <yaw|pitch|roll|strafe_h|strafe_v> <-1..1>  模拟推轮盘 / 翻滚条（保持；发 0 = 让出该轴，不是写 0）
           hud [status]             打一行 HUD 状态（展开态 / 方位 / 注视命中 / 行星行 / 最近内容）
           hud <show|hide>          整块显示 / 隐藏虚拟信息面板（截图取证用）
           hud <expand|collapse>    四屏一起展开 / 全部收起（日常由视线逐屏展开，见 hud orient）
@@ -4211,7 +4211,7 @@ object DebugCommandParser {
      * | `avatar lamp on|off` | 形象随身隐形光源开关 |
      * | `avatar lamp intensity <f>` | 随身光源强度（原生量纲，现场扫值用） |
      * | `avatar jump` | 请求一次跳跃（上升沿触发，站住时生效） |
-     * | `avatar body on|off` | 形象本体显隐（第三人称 A/B 取证） |
+     * | `avatar body on|off` | 形象本体显隐（图层归因取证） |
      * | `avatar hand` / `avatar hand status` | 手部链路读数（数据源 / 本帧手 / 挂件写入 / 部件显隐） |
      * | `avatar hand inject on|off` | 假手位姿注入（模拟器没有可动的手部输入时取证用） |
      * | `avatar gesture [status]` | 手势链路读数（稳定手势 / 几何证据 / 手枪阶段 / 锁存落点） |
@@ -4281,7 +4281,7 @@ object DebugCommandParser {
     }
 
     /**
-     * `avatar body <on|off>`：形象本体显隐（第三人称 A/B 取证）。
+     * `avatar body <on|off>`：形象本体显隐（图层归因取证）。
      *
      * 只接受 on / off（不像图层开关那样接受 true/false 别名）：
      * 这条指令的用途是截图对比，写错一次就白拍一轮，宁可拒得死一点。
@@ -5787,7 +5787,8 @@ object DebugCommandParser {
     /**
      * `avatar probe hold` 拆开面用的探针默认角度（度）。
      *
-     * 60°：第三人称看形象时"头 / 脊椎明显转过去"，又不会让关节翻折到穿模。
+     * 60°：数值判据上"读回值明显变过"，又不会让关节翻折到穿模。
+     * 视觉取证（第三人称看形象转没转）已随第三人称一起退场（2026-12-10）。
      */
     private const val AVATAR_PROBE_DEFAULT_DEGREES = 60f
 

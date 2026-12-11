@@ -6,12 +6,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * [AvatarParts]：部件名与两种观察方式的显隐表。
+ * [AvatarParts]：部件名与"形象出现时藏谁"的可见性表。
  *
- * 这张表是"第一人称到底藏了谁"的唯一口径。写错的三种表现都很隐蔽：
- * 藏了 `BodyCore` ⇒ 第一人称看不见自己的身体（像没装形象）；
+ * 这张表是"形象到底藏了谁"的唯一口径。写错的三种表现都很隐蔽：
+ * 藏了 `BodyCore` ⇒ 看不见自己的身体（像没装形象）；
  * 没藏 `BodyArms` ⇒ 蒙皮手臂与刚性链同时出画，看起来有四只手；
  * 把头写进这张表 ⇒ 头不再按距离显隐，玩家视线一离开头就看不见头（2026-12-05 用户报过）。
+ *
+ * 2026-12-10 起没有第三人称档：形象只在玩家与形象重合时出现，
+ * 全息移动段由 `AvatarRigEntity.setVisible(false)` 整机不画（见
+ * [`docs/changes/2026-12-10-remove-third-person-avatar.md`](../../../../../../docs/changes/2026-12-10-remove-third-person-avatar.md)）。
  */
 class AvatarPartsTest {
 
@@ -21,29 +25,20 @@ class AvatarPartsTest {
     }
 
     @Test
-    fun `第一人称只藏蒙皮手臂`() {
-        val hidden = AvatarParts.hiddenParts(AvatarViewpoint.FIRST_PERSON)
+    fun `形象出现时只藏蒙皮手臂`() {
+        val hidden = AvatarParts.hiddenParts()
         // 刚性链接管双臂：蒙皮手臂必须关掉，否则同一只手会画两遍
         assertEquals(setOf(AvatarParts.ARMS), hidden)
         // 刚性链（上臂 / 前臂 / 手 / 关节球）必须全部可见
         for (name in AvatarParts.FIRST_PERSON_CHAIN) {
-            assertFalse("第一人称不该藏 $name", name in hidden)
+            assertFalse("形象出现时不该藏 $name", name in hidden)
         }
         // 躯干留着，否则"看不见自己的身体"
         assertFalse(AvatarParts.CORE in hidden)
-        // 头不由观察方式决定：它只在"眼睛离头中心超过阈值"时才显示（见 AvatarHeadVisibility）
+        // 头不由这张表决定：它只在"眼睛离头中心超过阈值"时才显示（见 AvatarHeadVisibility）
         for (name in AvatarParts.HEAD_PARTS) {
-            assertFalse("头不该写进观察方式表（$name）", name in hidden)
+            assertFalse("头不该写进部件表（$name）", name in hidden)
         }
-    }
-
-    @Test
-    fun `第三人称藏刚性链并保留蒙皮手臂`() {
-        val hidden = AvatarParts.hiddenParts(AvatarViewpoint.THIRD_PERSON)
-        assertEquals(AvatarParts.FIRST_PERSON_CHAIN.toSet(), hidden)
-        assertFalse(AvatarParts.ARMS in hidden)
-        assertFalse(AvatarParts.CORE in hidden)
-        assertFalse(AvatarParts.HEAD in hidden)
     }
 
     @Test

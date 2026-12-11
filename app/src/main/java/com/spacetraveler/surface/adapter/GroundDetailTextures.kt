@@ -112,7 +112,15 @@ object GroundDetailTextures {
                     textureEncoding = encoding
                     mipmapMode = TextureMipmapMode.GENERATE_ALL
                 }
-            TextureResource.load(path, LoadType.FROM_ASSETS, option)
+            val created = TextureResource.load(path, LoadType.FROM_ASSETS, option)
+            // **必须钉成全局资源**（BUG-0352，与 BUG-0112/0115/0199 同一机制）：
+            // 本对象是进程级缓存，而槽位材质的 `close()` 会让平台连带关掉挂在它上面的贴图。
+            // "启动游戏"重建世界、或换载体路径拆 rig 时都会关一次材质 ⇒ 少了这一句，
+            // 下一次 `bindDetailToMaterial` 必然抛 `closed TextureResource`，
+            // 细节层静默消失（每次 300+ 行警告）。
+            runCatching { created.toGlobal() }
+                .onFailure { Log.w(TAG, "T4: 贴图转全局资源失败($path) -> ${it.message}") }
+            created
         }
             .onFailure { Log.w(TAG, "T4: TextureResource.load($path) 失败 -> ${it.javaClass.simpleName}: ${it.message}") }
             .getOrNull()

@@ -20,8 +20,10 @@ package com.spacetraveler.surface
  *
  * ## 判据为什么分"进"和"守"两档
  *
- * - **进**（[TerrainTakeoverGate.canTakeOver]）：必须凑够内环 `3 × 3`。这是"窗外不许
- *   露世界尽头"的内容质量门，只在**第一次**接管时用。
+ * - **进**（[TerrainTakeoverGate.canTakeOver]）：必须让**整份计划**基本就绪
+ *   （≥ 90%，且不少于内环 9 块）。这是"窗外不许露世界尽头"的内容质量门，只在
+ *   **第一次**接管时用。2026-12-11 由"内环 9 块"抬高：9/36 就接管会让代理淡出后
+ *   露出大半天空（BUG-0359）。
  * - **守**：只要还有块在画（[KEEP_MIN_RESIDENT_CHUNKS]）就继续归 T3。下降时 LOD 会
  *   换档，槽位被逐块 replace，`residentChunkCount` 在 8↔9 之间抖 —— 那不是"地形没了"，
  *   是"有一块正在生成"，退回 T2 反而把整层换成另一种画法。
@@ -52,9 +54,19 @@ class TerrainTakeoverLatch {
      *
      * @param residentChunkCount 已上屏（槽位里真的有网格）的块数
      * @param wantedChunkCount 本帧地形计划要画的块数（`0` = 地形没在跑，必须退回 T2）
+     * @param allowIncomplete 停滞兜底：等"整份计划就绪"等太久时允许提前接管。
+     *
+     *   只有**至少一块**真的在画时才允许（否则退回 2026-11-18 的黑窗）。
+     *   调用方负责计时并在放行时打日志 —— 本方法是纯逻辑，没有时钟。
+     *   这条兜底是 BUG-0350（换级把计划打散、`在画` 长期回不到门槛）的逃生口：
+     *   不设它，换级抖动时球面代理会一直挡在窗外，角径被壳深钳在 27.7° 不再增长。
      * @return `true` = 本帧用 T3；`false` = 调用方继续画 T2 / 球面代理
      */
-    fun update(residentChunkCount: Int, wantedChunkCount: Int): Boolean {
+    fun update(
+        residentChunkCount: Int,
+        wantedChunkCount: Int,
+        allowIncomplete: Boolean = false,
+    ): Boolean {
         if (wantedChunkCount <= 0) {
             ownsTerrain = false
             return false
@@ -64,6 +76,8 @@ class TerrainTakeoverLatch {
         ownsTerrain =
             if (ownsTerrain) {
                 residentChunkCount >= keepResidentChunks(wantedChunkCount)
+            } else if (allowIncomplete) {
+                residentChunkCount >= 1
             } else {
                 TerrainTakeoverGate.canTakeOver(residentChunkCount, wantedChunkCount)
             }

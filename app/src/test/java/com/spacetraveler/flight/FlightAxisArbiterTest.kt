@@ -1,6 +1,10 @@
 package com.spacetraveler.flight
 
+import com.spacetraveler.drive.ThrottleTier
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -101,5 +105,87 @@ class FlightAxisArbiterTest {
         input.releaseAll()
         assertEquals(0f, input.axis(FlightAxis.ROLL), 0f)
         assertEquals(0f, input.axis(FlightAxis.YAW), 0f)
+    }
+
+    /**
+     * 记录型替身：只区分两件事 —— 这条轴**被写入了意图**，还是**被让出了**。
+     *
+     * [FlightControl] 的其余成员都有默认实现，所以这里只覆盖关心的几条。
+     */
+    private class AxisRecorder : FlightControl {
+        /** 写上来的意图：轴 → 值（被让出时移除）。 */
+        val intents = HashMap<FlightAxis, Float>()
+
+        /** 让出次数（按轴计）。 */
+        val released = ArrayList<FlightAxis>()
+
+        override fun press(operation: FlightOperation) {}
+
+        override fun release(operation: FlightOperation) {}
+
+        override fun releaseAll() {
+            intents.clear()
+        }
+
+        override fun setAxis(axis: FlightAxis, value: Float) {
+            intents[axis] = value
+        }
+
+        override fun setAxis(source: FlightAxisSource, axis: FlightAxis, value: Float) {
+            intents[axis] = value
+        }
+
+        override fun releaseAxis(source: FlightAxisSource, axis: FlightAxis) {
+            intents.remove(axis)
+            released.add(axis)
+        }
+
+        override fun releaseSource(source: FlightAxisSource) {
+            intents.clear()
+        }
+
+        override fun setThrottle(fraction: Float) {}
+
+        override fun setThrottleLever(position: Float) {}
+
+        override fun axis(axis: FlightAxis): Float = intents[axis] ?: 0f
+
+        override fun throttleLever(): Float = 0.5f
+
+        override fun tier(): ThrottleTier = ThrottleTier.SUBLIGHT
+    }
+
+    @Test
+    fun `归零入口把 0 落成让出而不是写意图`() {
+        val control = AxisRecorder()
+        control.setAxis(FlightAxisSource.TABLET_PAD, FlightAxis.YAW, 0.6f)
+
+        val held = control.setAxisOrRelease(FlightAxisSource.TABLET_PAD, FlightAxis.YAW, 0f)
+
+        assertFalse("0 不是意图", held)
+        assertEquals("必须走 releaseAxis", listOf(FlightAxis.YAW), control.released)
+        assertNull("不许留下一条 0 意图（否则会压住自动驾驶，BUG-0347）", control.intents[FlightAxis.YAW])
+    }
+
+    @Test
+    fun `归零入口对非零值仍写意图`() {
+        val control = AxisRecorder()
+
+        val held = control.setAxisOrRelease(FlightAxisSource.TABLET_PAD, FlightAxis.YAW, -0.4f)
+
+        assertTrue(held)
+        assertEquals(-0.4f, control.intents[FlightAxis.YAW]!!, 1e-6f)
+        assertTrue("非零不该让出", control.released.isEmpty())
+    }
+
+    @Test
+    fun `负零也按让出处理`() {
+        val control = AxisRecorder()
+        control.setAxis(FlightAxisSource.TABLET_PAD, FlightAxis.YAW, 0.2f)
+
+        val held = control.setAxisOrRelease(FlightAxisSource.TABLET_PAD, FlightAxis.YAW, -0f)
+
+        assertFalse("-0f 与 0f 是同一个「归零」语义", held)
+        assertNull(control.intents[FlightAxis.YAW])
     }
 }

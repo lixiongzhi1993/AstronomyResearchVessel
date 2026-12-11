@@ -62,7 +62,7 @@ alwaysApply: true
 
 | 何时 | 先读 |
 | --- | --- |
-| 用户报 bug / 现象 / 闪退 / 画面不对，或自查发现缺陷、测试失败 | [`bug-knowledge-base.mdc`](bug-knowledge-base.mdc)：**先查 [`docs/bugs/`](../../docs/bugs/README.md)**，判定新 bug 还是旧 bug 复现，再动手 |
+| 用户报 bug / 现象 / 闪退 / 画面不对，或自查发现缺陷、测试失败 | [`bug-knowledge-base.mdc`](bug-knowledge-base.mdc)：**先查 [`docs/bugs/`](../../docs/bugs/README.md)**，判定新 bug 还是旧 bug 复现；**紧接着**读 [`design-first-bugfix.mdc`](design-first-bugfix.mdc)，先弄清「按设计应该是什么样」再定修复方案 |
 | **要调试某一个具体功能 / 截图取证 / 做 A/B** | [`debug-isolation.mdc`](debug-isolation.mdc)：**先清场**（`panel hide` / `tablet hide` / `hud hide` / `hud item star_map` …），藏掉无关界面与物体 |
 | **新增 / 修改任何屏或 HUD 的手柄落点提示** | [`pointer-cursor.mdc`](pointer-cursor.mdc)：指向点**只有一套样式**（0.7° 琥珀环 + 心点，`pointer/PointerCursorStyle.kt` 是唯一权威） |
 | **新增 / 修改任何 HUD 或虚拟按钮** | [`interactive-affordance.mdc`](interactive-affordance.mdc)：命中范围 / 悬停 / 按下 / 单一事件**四样缺一不可**，画多大就判多大 |
@@ -76,3 +76,5 @@ alwaysApply: true
 - 技能里的「不要做」章节和「步骤」同等重要
 - 技能产出写入文档时用 UTF-8；不写入密钥、令牌、完整 IP
 - 技能执行完就停，**不要顺手开始下一项开发**
+- **发现缺陷时先读设计再定方案**（[`design-first-bugfix.mdc`](design-first-bugfix.mdc)）：
+  「先查设计说这事该是什么样」永远排在「想一个能让现象消失的改法」前面

@@ -88,7 +88,47 @@ data class SurfaceCommand(
     val docked: Boolean,
     val finished: Boolean,
     val skipReason: RouteSkipReason? = null,
-)
+) {
+    /**
+     * 本帧位移是否**归控制器所有**（宿主据此把飞船自身的速度清零）。
+     *
+     * ## 为什么需要这个标志
+     *
+     * 这些阶段的船位是控制器逐帧"摆"出来的（[ReactionSpeedLaw] 剖面）：宿主每帧把船放到
+     * `天体半径 + 地形高度 + 目标离地高度`。只要飞控那一边还在按杆位 / 摇杆积分速度，
+     * 实际高度就变成 `剖面 − v·dt`，收敛点停在 `h ≈ 5·v` 而不是 5 m
+     * （BUG-0207 实测：杆位 1.00、亚光速约 2.6 km/s ⇒ 卡在 ~13 km 来回）。
+     *
+     * 判据只看"这一段是不是运动学剖面"，不看玩家意图。
+     *
+     * [SurfacePhase.TAKEOFF] **不在**其中：起飞是"松开地板"，玩家杆位本来就该把船带走。
+     */
+    val ownsMotion: Boolean
+        get() = phase.ownsMotion
+}
+
+/**
+ * 这个阶段是不是"船位由控制器逐帧摆出"的运动学剖面。
+ *
+ * 定义在 [SurfacePhase] 上而不是只留在 [SurfaceCommand] 里，是因为**输入闸**也要问同一句：
+ * 只把船位摆过去、却让飞控继续按杆位积分速度，等于每帧先被推走 `v·dt` 再摆回来，
+ * 收敛点会停在 `h ≈ 5·v`（BUG-0207）。组合根用 [SurfaceApproach.ownsMotion] 喂
+ * `DockedInputGate`，让"速度保持 0"与"摆位"同时成立。
+ */
+val SurfacePhase.ownsMotion: Boolean
+    get() = when (this) {
+        SurfacePhase.APPROACH,
+        SurfacePhase.LEVEL,
+        SurfacePhase.SCAN,
+        SurfacePhase.DESCENT,
+        SurfacePhase.HOVER,
+        -> true
+
+        SurfacePhase.IDLE,
+        SurfacePhase.DOCKED,
+        SurfacePhase.TAKEOFF,
+        -> false
+    }
 
 /**
  * **地表接近状态机**（纯逻辑，JVM 可测）。
@@ -167,6 +207,17 @@ class SurfaceApproach {
     /** 是否已经停在 5 m（输入全锁）。 */
     val isDocked: Boolean
         get() = phase == SurfacePhase.DOCKED
+
+    /**
+     * 本帧船位是否归控制器所有（[SurfacePhase.ownsMotion]）。
+     *
+     * 组合根把这个值接进 `DockedInputGate`：这些阶段飞控必须**把速度钉在 0**，
+     * 否则每帧 `advanceBy` 会先把船按杆位推出 `v·dt`，再被控制器摆回来 ——
+     * 平衡点停在 `h ≈ 5·v`（BUG-0207：杆 1.00 时 3 fps 卡 ~28 km、50 fps 卡 ~6 km，
+     * 因为每帧上浮量是 `a·dt²`）。
+     */
+    val ownsMotion: Boolean
+        get() = phase.ownsMotion
 
     /**
      * 开始接近地表。
@@ -629,18 +680,19 @@ class SurfaceApproach {
         val LEVEL_ALTITUDE_M: Double = LandingSite.MAX_ALTITUDE_M
 
         /**
-         * 取证悬停（`landing hover`）的高度上限（米）：**800 m**。
+         * 取证悬停（`landing hover`）的高度上限（米）：**2 000 m**。
          *
          * 它**不是**摆平高度 [LEVEL_ALTITUDE_M]（200 m），也不是产品飞行高度：
          * 这条指令唯一的用途是在 **T2 曲壳窗面与 T3 真几何的换层边界**两侧各停一帧做
          * 逐像素 A/B（`changes/2026-11-30-ground-draw-ceiling-100km.md`）。
-         * 边界由 `SurfaceDrawDistance.canUseTerrainBand` 给出，地球上是 **545 m**
-         * （2026-11-30 之前是 87 m，那时的悬停上限 200 m 够用；抬上限后必须跟着抬）。
          *
-         * 取 800 m = 545 m 的 1.47 倍：留出"边界随天体半径 / 地形高度漂移"的余量
-         * （同一上限在 1,000 km 半径的天体上给出 739 m），又不至于高到测的不是贴地画面。
+         * 边界由 `SurfaceDrawDistance.canUseTerrainBand` 给出，**2026-12-11 起分两条**：
+         * 有大气天体按角差（地球 ≈**1 396 m**），无大气天体按距离（地球 ≈**545 m**）。
+         * 上限取 2 000 m = 有大气边界的 1.43 倍：既能跨过两个口径各自的边界，
+         * 又留出"边界随天体半径 / 地形高度漂移"的余量
+         * （同一上限在 1 000 km 半径的天体上给出 739 m）。
          */
-        const val HOVER_MAX_ALTITUDE_M: Double = 800.0
+        const val HOVER_MAX_ALTITUDE_M: Double = 2_000.0
 
         /**
          * 摆平判据（度）：船底与当地水平面的夹角上限。

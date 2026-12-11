@@ -308,7 +308,7 @@ class SurfaceApproachTest {
     }
 
     @Test
-    fun `取证悬停的高度被钳到五米到八百米`() {
+    fun `取证悬停的高度被钳到五米到两千米`() {
         val approach = SurfaceApproach()
         heldAltitudeM = 100.0
         approach.begin(heldAltitudeM)
@@ -325,15 +325,16 @@ class SurfaceApproachTest {
         )
         assertEquals("非有限值直接拒绝，不改阶段", true, approach.hoverAt(Double.NaN) == null)
         assertEquals(SurfaceApproach.HOVER_MAX_ALTITUDE_M, approach.hoverAltitudeM, 1e-9)
-        // 上限必须能跨过换层边界：地球 545 m 要落在悬停可达范围内，否则 A/B 取证失效。
-        val boundaryM =
+        // 上限必须能跨过旧的换层边界（地球 545 m）：A/B 取证的"边界两侧"都要在悬停可达范围内。
+        // 有大气天体已经没有"接管上沿"这条判据（全程分级加载），所以这里只锁无大气那一档。
+        val airlessBoundaryM =
             SurfaceDrawDistance.altitudeForHalfAngleM(
                 SurfaceDrawDistance.groundCeilingAngleRad(BodyScale.EARTH_RADIUS_M),
                 BodyScale.EARTH_RADIUS_M,
             )
         assertTrue(
-            "换层边界 $boundaryM m 必须 ≤ 悬停上限 ${SurfaceApproach.HOVER_MAX_ALTITUDE_M} m",
-            boundaryM <= SurfaceApproach.HOVER_MAX_ALTITUDE_M,
+            "无大气换层边界 $airlessBoundaryM m 必须 ≤ 悬停上限 ${SurfaceApproach.HOVER_MAX_ALTITUDE_M} m",
+            airlessBoundaryM <= SurfaceApproach.HOVER_MAX_ALTITUDE_M,
         )
     }
 
@@ -804,5 +805,78 @@ class SurfaceApproachTest {
 
         assertEquals("应停靠在地板上（阶段=${lastPhase?.name}）", floorM, heldAltitudeM, 1e-9)
         assertTrue("停靠判据必须由阶段给出，实际 ${lastPhase?.name}", lastPhase == SurfacePhase.DOCKED)
+    }
+
+    /**
+     * 回归锁（BUG-0207）：**下降侧的全部阶段位移归控制器所有**，停靠 / 起飞 / 空闲不归。
+     *
+     * ## 这条锁的是什么
+     *
+     * 宿主看到 `ownsMotion = true` 就把飞船自身速度清零。少清一次，杆位那一路的速度
+     * 会与剖面叠加：实际高度 = 剖面 − `v·dt`，收敛点停在 `h ≈ 5·v` 而不是 5 m。
+     * 模拟器实测（杆位 1.00、亚光速）：从 3 km 起飞到 33 km 后卡在 12.9–21 km 来回，
+     * 阶段永远停在 `APPROACH`，T3 因此进不去。
+     *
+     * 反过来，`TAKEOFF` 若也被标成"归控制器"，杆位起飞会被每帧清零 —— 船起不来。
+     */
+    @Test
+    fun `下降侧阶段的位移归控制器_停靠与起飞不归`() {
+        fun commandOf(phase: SurfacePhase) =
+            SurfaceCommand(
+                phase = phase,
+                targetAltitudeM = null,
+                lateralSpeedM = 0.0,
+                levelAttitude = false,
+                docked = phase == SurfacePhase.DOCKED,
+                finished = false,
+            )
+
+        val ownedByController =
+            listOf(
+                SurfacePhase.APPROACH,
+                SurfacePhase.LEVEL,
+                SurfacePhase.SCAN,
+                SurfacePhase.DESCENT,
+                SurfacePhase.HOVER,
+            )
+        for (phase in ownedByController) {
+            assertTrue("${phase.name} 的位移应由控制器摆出", commandOf(phase).ownsMotion)
+        }
+        val ownedByFlight =
+            listOf(SurfacePhase.IDLE, SurfacePhase.DOCKED, SurfacePhase.TAKEOFF)
+        for (phase in ownedByFlight) {
+            assertFalse("${phase.name} 不应把飞船速度清零", commandOf(phase).ownsMotion)
+        }
+    }
+
+    /**
+     * 回归锁（BUG-0207 第 4 次复现，2026-12-10 真机）：**轨迹所有权与输入闸必须是同一句判据**。
+     *
+     * ## 这条锁的是什么
+     *
+     * 只把船位摆过去、却让飞控继续按杆位积分速度，等价于每帧先把船推出 `a·dt²`
+     * 再被摆回来：平衡点 `h ≈ 5·a·dt`，与帧长成正比 —— 真机 3 fps 卡 28 km、
+     * 50 fps 卡 6 km，`速度` 读数还是 0.0（每帧末被清零）。
+     *
+     * 所以组合根问"要不要把速度钉在 0"时读的必须是**同一个** `ownsMotion`：
+     * 它来自 [SurfacePhase.ownsMotion]，`SurfaceCommand` 与 `SurfaceApproach` 都只是转述。
+     */
+    @Test
+    fun `轨迹所有权在阶段上只有一处定义_命令与控制器同源`() {
+        for (phase in SurfacePhase.values()) {
+            val command = SurfaceCommand(
+                phase = phase,
+                targetAltitudeM = null,
+                lateralSpeedM = 0.0,
+                levelAttitude = false,
+                docked = phase == SurfacePhase.DOCKED,
+                finished = false,
+            )
+            assertEquals(
+                "阶段 ${phase.name} 的 ownsMotion 在命令与阶段上必须一致",
+                phase.ownsMotion,
+                command.ownsMotion,
+            )
+        }
     }
 }

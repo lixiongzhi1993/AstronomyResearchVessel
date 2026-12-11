@@ -282,6 +282,20 @@ class PlanetSurfaceShaderSurface(
      */
     fun show(recipe: PlanetSurfaceRecipe): Boolean {
         val startedAtNanos = System.nanoTime()
+        // 材质预热没就绪时**一个平台资源都不建**（2026-12-11，BUG-0349 帧预算）：
+        // 这一段以前在网格建好之后才判，于是"材质永远不就绪"的真机上，每帧每扇窗都会
+        // `MeshResource.createWithMeshModel` 建一次再 `close()` 扔掉 —— 实测 1732 次
+        // `GPU 窗面建件失败`，32 秒里 0 次成功接管。就绪判据是纯状态位读取（零成本），
+        // 放在最前面之后，未就绪期的代价从"建一次网格"降到"读一个 int"。
+        if (!warmInBackground(materialPath)) {
+            // 每帧都会走到这里，**必须限频**：40 s 级编译期里逐帧打日志会把日志缓冲冲掉。
+            val nowMs = System.currentTimeMillis()
+            if (nowMs - lastWarmWaitLogMs >= 3_000L) {
+                lastWarmWaitLogMs = nowMs
+                Log.i(TAG, "SURFACE-GPU: 材质预热未就绪，本帧不建件（$materialPath）")
+            }
+            return false
+        }
         close()
         this.recipe = recipe
 
@@ -302,21 +316,9 @@ class PlanetSurfaceShaderSurface(
         }.getOrNull() ?: return false
         mesh = builtMesh
 
-        // 材质预热没就绪时**不要在本帧加载材质**：真机首次 `loadFromAssetBundle` 是 5 s 级的
-        // 原生等待（等渲染线程编译着色器图），放在帧回调里就是 `Input dispatching timed out`，
-        // 平台渲染看门狗随后重启整个 XR 运行时（2026-12-10 两次真机 ANR，主线程栈都停在该调用）。
-        // 这里只起后台预热并让本帧退回 CPU / 球面代理，几秒后预热完成，建件自然恢复。
-        if (!warmInBackground(materialPath)) {
-            // 每帧都会走到这里，**必须限频**：40 s 级编译期里逐帧打日志会把日志缓冲冲掉。
-            val nowMs = System.currentTimeMillis()
-            if (nowMs - lastWarmWaitLogMs >= 3_000L) {
-                lastWarmWaitLogMs = nowMs
-                Log.i(TAG, "SURFACE-GPU: 材质预热未就绪，本帧不建件（$materialPath）")
-            }
-            close()
-            return false
-        }
-
+        // 上面那道就绪判据已经保证走到这里时材质是热的：真正 `loadFromAssetBundle` 只在此刻发生，
+        // 且后续帧走 `apply` 不再重建。若仍然拿不到材质（bundle 被换 / 资源回收），
+        // 退回 CPU 一次并关掉刚建的网格 —— 不允许留一块空窗。
         val builtMaterial = loadMaterial() ?: run {
             Log.w(TAG, "SURFACE-GPU: 材质不可用，窗面退回 CPU 光栅")
             close()
@@ -1110,6 +1112,19 @@ class PlanetSurfaceShaderSurface(
          * 同源，产品路径不许用；真机版在模拟器上会冻住渲染线程（KB C73）。
          */
         const val MATERIAL_PATH_LITE = "PlanetSurfaceScene/Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial"
+
+        /**
+         * 本平台该用哪一版窗面材质图。
+         *
+         * 「模拟器用哪一版着色器」只有这一处判据（`gpu-dual-path.mdc`：斜切只在组合根）。
+         * 调用方**两处都必须用它**：建件（[show]）与就绪判据（[isWarmReady] 的预热路径）——
+         * 两处各写一份 `if (isEmulator)` 会出现"判就绪看 Lite、建件建正式版"的错配，
+         * 那种错配在日志里表现为"材质永远未就绪"，与真的编译失败长得一样。
+         *
+         * @return 模拟器 = [MATERIAL_PATH_LITE]；真机 = [MATERIAL_PATH]
+         */
+        fun materialPathForPlatform(): String =
+            if (EmulatorRuntime.isEmulator()) MATERIAL_PATH_LITE else MATERIAL_PATH
 
         /** 端口 1–13：向量（float3）。顺序与 GLSL 形参一致。 */
         private const val PARAMETER_QUAD_CENTER = "CustomFunction_Default_1"

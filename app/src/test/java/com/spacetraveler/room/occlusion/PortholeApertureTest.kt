@@ -188,4 +188,53 @@ class PortholeApertureTest {
         val (a, b, c) = wallTriangle(0f, 1.5f)
         assertFalse(degenerate.shouldCarveTriangle(a, b, c))
     }
+
+    /**
+     * 预筛（`mayTouchBox`）只许"确定碰不到"才拒绝，绝不能把该挖的锚点漏掉。
+     *
+     * 背景（BUG-0356）：48 个锚点每次全量扫三角形要 1.9–2.2 s，其中 39 个离窗很远。
+     * 预筛用球形外包做 O(1) 拒绝，所以它的正确性判据只有两条：**远处一定拒**、
+     * **碰到柱体的盒一定放行**（放行多了只是慢，拒绝错了就是墙上多一块遮挡）。
+     */
+    @Test
+    fun `预筛只拒绝确定碰不到柱体的包围盒`() {
+        val aperture = rectangularAperture()
+        // 柱体：窗心 (0,1.5,0)、外接半径 1.12 m、沿法线两侧各 0.5 m ⇒ 球半径 1.62 m。
+        val sphereRadius = aperture.carveRadiusM + aperture.halfThicknessM
+
+        // 贴着窗心的盒：必须放行。
+        assertTrue(
+            "窗心处 10 cm 的盒要放行",
+            aperture.mayTouchBox(
+                Vec3(-0.05f, 1.45f, -0.05f),
+                Vec3(0.05f, 1.55f, 0.05f),
+            ),
+        )
+        // 盒到窗心的最近点正好落在球面上：保守起见要放行（等号算相交）。
+        assertTrue(
+            "最近点正好在球面上要放行",
+            aperture.mayTouchBox(
+                Vec3(sphereRadius, 1.5f, 0f),
+                Vec3(sphereRadius + 0.1f, 1.6f, 0.1f),
+            ),
+        )
+        // 离窗心 5 m 的盒：一定碰不到。
+        assertFalse(
+            "5 m 外的盒要拒绝",
+            aperture.mayTouchBox(
+                Vec3(5f, 5f, 5f),
+                Vec3(5.2f, 5.2f, 5.2f),
+            ),
+        )
+        // 退化的舷窗（没有形状）：不参与挖孔，也就不放行任何盒。
+        val degenerate =
+            PortholeAperture(
+                rimPolygonM = listOf(Vec3(0f, 1.5f, 0f), Vec3(0.1f, 1.5f, 0f)),
+                intoRoomNormal = Vec3(0f, 0f, 1f),
+            )
+        assertFalse(
+            "没有形状的舷窗不挖孔",
+            degenerate.mayTouchBox(Vec3(-0.05f, 1.45f, -0.05f), Vec3(0.05f, 1.55f, 0.05f)),
+        )
+    }
 }

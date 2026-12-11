@@ -1832,11 +1832,36 @@ entity.components.set(
 
 ---
 
+### 7.8 碰撞查询：`rayCast` / `convexCast` / 形状与网格（2026-12-10，`签名已核实`）
+
+> 本条只证明**签名在 6.2.8 里存在**（`javap` 反查 `core-6.2.8.aar`），**没有跑过任何一次查询**。
+> 命中字段语义、单次耗时、房间网格建体的代价全部 `未验证`。
+
+| 类 / 方法 | 签名要点 |
+| --- | --- |
+| `Scene.rayCast` | `(origin: Vector3, direction: Vector3, length: Float, hitMode: CollisionCastHitMode, group: CollisionGroup, referenceEntity: Entity?) : CollisionCastHitResults`（后三个有默认值） |
+| `Scene.convexCast` | `(shape: ShapeResource, origin: Vector3, orientation: Quat, direction: Vector3, length: Float, hitMode, group, referenceEntity?) : CollisionCastHitResults` |
+| `Entity.getScene()` | 公开方法 ⇒ 不必依赖特定容器就能拿到 `Scene` 去查询 |
+| `ShapeResource.Companion` | `createBox(Vector3)` / `createSphere(Float)` / `createCapsule(Float, Float)` / `createConvexMesh(MeshResource)` / `createStaticMesh(MeshResource)`；另有 `offsetByTranslation` / `offsetByRotation` 组合偏移 |
+| `MeshResource.Companion` | `createWithMeshModel(MeshModel, BoundingBox, String)` / `createWithRawMesh(RawMesh, String)` / `createBox` / `createCapsule` / `createPlane` … |
+| `MeshModel` | 构造函数就是 `(positions: List<Vector3>, triangleIndices: List<Int>, …)` ⇒ **任意三角形都能变成网格** |
+| `CollisionComponent` | `(shapes: List<ShapeResource>, material, responseMode: CollisionResponseMode, filter: CollisionFilter, detailLevel)` |
+| `Entity.createCollisionShapes(Boolean)` | 给已加载的模型实体按网格直接生成碰撞体 |
+
+**落点（项目侧）**
+
+- 「体积碰撞」不必上物理：鸟是运动学飞行，每帧用 `convexCast` 探一次即可（撞前偏转）。
+- 房间网格的三角形项目已经有（`room/adapter/RoomMeshOccluder` 在读 `MeshTrackingManager` 的顶点与索引），
+  但整张房间网格建碰撞体太大；优先用支撑面 / 墙面 slab 简化体。
+- 家具等虚拟物体用 `createBox` 即可，别给每个物件都挂静态网格。
+
+---
+
 ## 8. 待复核（别当成已知）
 
 | # | 项 | 为什么要复核 |
 | --- | --- | --- |
-| 1 | `Scene.rayCast(origin, direction, maxDistance, mode, ...)` 的参数表 | 本地 aar 里见过 `CollisionCastHitMode {NEAREST, ALL}` 与 `CollisionCastHitResults`，但项目尚未使用，落地前用 IDE 跳转核对 |
+| 1 | `Scene.rayCast` / `Scene.convexCast` 的**参数语义与命中字段** | 2026-12-10 已把 6.2.8 的签名补进 §7.8（`签名已核实`），但 `CollisionCastHit` 的字段（距离 / 实体 / 点 / 法线）、`CollisionCastHitMode` 与 `CollisionGroup` 的取值语义、单次查询耗时**仍未实测** |
 | 2 | `CollisionCastHit` 的字段（距离 / 实体 / 点 / 法线） | 同上；命中逻辑依赖它 |
 | 3 | 空间锚点管理器的持久化 API | 只确认「有锚点概念」，未确认读写接口 |
 | 4 | `SpatialPointerInfo.getInputDevicePose()` 在模拟器是否恒为空 | 与 C15 相关，但没单独测 |
