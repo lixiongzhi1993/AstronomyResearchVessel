@@ -185,3 +185,17 @@ docs/example/
 # `/.tmp_*.py` 只覆盖点前缀，这条补齐下划线前缀
 /_tmp_*.py
 editor-asset/.CacheData/
+
+# ---------------------------------------------------------------------------
+# docs/ 下的参考模型（离线评估件）：产品不加载、不进构建、不入库
+# ---------------------------------------------------------------------------
+# `docs/跃迁特效.glb`（69.5 MB）与 `docs/传送出口.glb`（893 KB）是 Sketchfab 原始导出，
+# 只作为 docs/perf/2026-12-10-warp-tunnel-model-feasibility.md 的静态分析对象；评估结论已
+# 产出 0.73 MB 的候选档（tools/asset/candidates/warp_tunnel/），产品要用的不是这两份原件。
+#
+# 为什么不入库：69.5 MB 一旦进 git 历史就无法回收，而赛事要求公开仓库（README 第 2 节）；
+# 原件留在本机即可复现评估（`tools/asset/build_warp_tunnel.py` 读的就是它）。
+# docs/ 是文档目录，其中的 .glb 一律按"参考件"处理；确要让某个小模型随仓库分发，
+# 用 `git add -f` 显式覆盖这条规则，并在 docs/asset-attribution.md 登记来源与许可。
+# 判据 = git check-ignore -v "docs/跃迁特效.glb"
+/docs/*.glb

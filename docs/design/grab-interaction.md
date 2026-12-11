@@ -260,6 +260,9 @@ configured for the object"，系统是按手姿态 + 手势识别 + 近场检测
 > 同语义内保持 `GrabCatalog.all` 登记序）+ `CockpitFixtureGrab.hitFixture` 改用它，
 > JVM 锁 `GrabPartPriorityTest`（5 例）。条目见
 > [`tasks-2026-12-09-hud-hand-eye-then-cockpit-grab.md`](../requirements/tasks-2026-12-09-hud-hand-eye-then-cockpit-grab.md) §2 C7。
+> **2026-12-11 又接上一处**：`tablet/CabinFurnitureGrab.nearestPortId`（星图桌 / 传送门 /
+> 蜂鸟栖杆 / 天星花蜜）也改用它 —— 天星花蜜变即时抓握之后，它与栖杆物理上可以挨着，
+> 按"壳距离最近"会随机选中一件。JVM 锁在 `CabinFurnitureGrabTest`（"两件重叠时即时部位优先"）。
 
 ### 4.4 双手规则（2026-12-08 用户定；2026-12-08 23:5x 开发人员确认"按原话改"，**代码待重写**）
 

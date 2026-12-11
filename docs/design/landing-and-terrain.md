@@ -705,8 +705,17 @@ LOD 与频带共用同一条规则：`w = smoothstep(0.6, 2.4, λ/footprint)`。
 | 缝 | 处理 |
 | --- | --- |
 | 同级相邻块 | 边界顶点采样同一 `heightM` → 天然重合（不需要对齐逻辑） |
-| 不同级相邻块 | **裙边**：块边界向下拉 `SKIRT_DEPTH = 4 × 块边长 × 最大坡度`（默认 0.05× 块边长） |
-| 立方球面与面之间 | 同上（法向不同但高度连续，裙边覆盖） |
+| 不同级相邻块 | **细侧投影到粗侧的 24 段弦**（`surface/TerrainSeamStitch.kt`）；缝合边的裙边降到 `STITCHED_SKIRT_DEPTH_M = 1 m`，只兜浮点误差 |
+| 无更粗邻居 / 立方球面与面之间 | 仍靠裙边：块边界向下拉 `SKIRT_DEPTH = 4 × 块边长 × 最大坡度`（默认 0.05× 块边长） |
+
+**2026-12-11 换判据（重要）**：原来跨级相邻只靠裙边盖住（判据写成"弦与地面的裂缝 ≤ 裙边深"），
+而裙边是沿**径向**往下拉 `0.05 × 块边长` ⇒ L11 ≈ 244 m、L10 ≈ 489 m。这个深度的竖直墙面
+沿整条块边界存在，侧视时就是一道**可见台阶**（用户截图里两条长直边、两侧亮度差 42.5 / 67.5 级）。
+现判据是**相邻块边界水密（逐点 ≤ 1 cm）+ 已缝合边裙边 ≤ 1 m**；
+JVM 实测同一夹具：未缝合落差 **30.92 m** → 缝合后 **0.000000 m**（2047 个边界顶点）。
+细节与取舍见 [`changes/2026-12-11-terrain-seam-stitching.md`](../changes/2026-12-11-terrain-seam-stitching.md)、
+[`design/continuous-terrain-research.md`](continuous-terrain-research.md) §4.1，缺陷记录
+[BUG-0361](../bugs/BUG-0361-terrain-block-seams-long-straight-steps.md)。
 
 **实现现状（2026-11-22）**：产品路径**每一块都带裙边**（`skirt = true`，占位块与真实块同形）。
 理由：同一帧里的相邻面常常属于不同环（不同 LOD），缝是"按 LOD 分环"的必然产物，不是偶发误差；
@@ -816,12 +825,61 @@ B 路有两条硬约束（来自 `gpu-dual-path.mdc`，不是建议）：
 
 | 量 | 值 | 说明 |
 | --- | --- | --- |
-| `AMBIENT` | 满昼 0.30 · 夜面 0.06 | **随当地太阳仰角衰减**（`SurfaceColorizer.ambientOf` / GLSL `tcAmbientAt`）：`sunUp = dot(指向主星, 当地天顶)` 在 −0.22…+0.22（±12.7°）之间 smoothstep。无大气取 0.22 / 0.03（对比更强）。见 [`changes/2026-11-24-terrain-ambient-follows-sun.md`](../changes/2026-11-24-terrain-ambient-follows-sun.md) |
+| `AMBIENT` | 满昼 0.30 · 夜面 **0.10**（2026-12-11 由 0.06 抬升） | **随当地太阳仰角衰减**（`SurfaceColorizer.ambientOf` / GLSL `tcAmbientAt`）：`sunUp = dot(指向主星, 当地天顶)` 在 −0.22…+0.22（±12.7°）之间 smoothstep。无大气取 0.22 / 0.03（对比更强）。**0.10 = 满昼的 1/3 上限**（不变式见 `SurfaceAmbientBySunTest`：「夜面地板不得高于白昼 1/3」）；0.06 时脚下只有 (4, 2, 1)/255，舷窗里地形是纯黑剪影。见 [`changes/2026-11-24-terrain-ambient-follows-sun.md`](../changes/2026-11-24-terrain-ambient-follows-sun.md) 与 §5.6 |
 | `DIFFUSE` | 0.70 | Lambert，法线由解析差分算（不依赖网格） |
+| `SHIP_LAMP` | 0.45（可 0…1.5） | 载具照明灯：`gain × 1/(1+(d/600m)²) × (0.25 + 0.75·max(0, n·toLamp))`，**加在 `lightFactor` 的直射项上、不乘 `terrainShadow`**。只存在于片元路径（顶点色路径没有灯端口），见 §5.6 |
 | `D_haze` | 0.6 × 视距 | 收边处与天空同色，看不出是几何尽头 |
 
 > 裙边、雾化、LOD 都只为**视觉连续**服务；它们**不参与**碰撞（§7）。
 > B 路只换"怎么算颜色"，不换"哪里是地面"——碰撞永远读 §7 的解析高度场。
+
+### 5.6 夜面可读性：环境光地板 + 载具照明灯（2026-12-11）
+
+**触发**：用户反馈「舷窗里地形都是黑色剪影」。诊断结论不是"没材质"也不是"没光照"——
+船在火星夜面（`太阳·地法线 = −0.92`），地形照度只剩夜面环境光，脚下实测 `(4, 2, 1)/255`，
+比同一片夜空的气辉底色（约 `38/255`）还暗 ⇒ 读起来就是一块黑影。
+
+两件事分工明确，**不要互相顶替**：
+
+| 现象 | 归谁 | 做法 |
+| --- | --- | --- |
+| 夜面**整片**地面比夜空还黑 | 环境光地板 | `AMBIENT_NIGHT_WITH_ATMOSPHERE` 0.06 → **0.10**（`SurfaceColorizer` 与 GLSL `TC_AMBIENT_NIGHT_WITH_ATMOSPHERE` 同值，结构锁比对） |
+| 落点附近**地形起伏**看不见 | 载具照明灯 | 新增 `surface/ShipLamp.kt`（纯函数）+ GLSL `tcShipLampAt` |
+| 舱内 / 出舱后**身边一圈**亮 | `AvatarLamp` / `AvatarLampGlow` | 已有，"人带着的灯" |
+
+**载具灯模型**（`ShipLamp` 是权威，GLSL 是同一条公式的第二份实现）：
+
+```
+illuminance = clampGain(gain) × falloff(d) × facing(n · toLamp)
+falloff(d)  = 1 / (1 + (d / 600m)²)
+facing(x)   = 0.25 + 0.75 × clamp(x, 0, 1)
+```
+
+| 参数 | 值 | 为什么是这个值 |
+| --- | --- | --- |
+| `FALLOFF_M` | 600 m | 100 m 高度 → 0.97（落点几乎满亮）；600 m → 0.50；2 km → 0.08；5 km → 0.014。更大就变成"给整片地表补光"（与环境光地板重复），更小则 5 m 停靠时光斑只剩脚下几米 |
+| 衰减形状 | `1/(1+x²)` | 不用 `smoothstep`：截断处会有一圈**可见的边界环**；这条曲线尾巴按 `1/d²` 掉、永不为 0，远山只是暗下去 |
+| `FACING_FLOOR` | 0.25 | 纯余弦会让背坡褶皱出现**纯黑死区**（像"那块没画"）；取 1 又失去起伏感 |
+| `DEFAULT_GAIN` | 0.45 | 地面照度从 0.12 变成 ≈0.57 ≈ 0.8 × 满昼直射；夜面读得清起伏，又不会被照成白昼 |
+| `MAX_GAIN` | 1.5 | 再高整片近场过曝成白色；非有限值按 0 处理（宁可关灯，不把 NaN 交给 GPU） |
+
+**灯心在哪**：`lampOffsetFromAnchorBody` 每帧由 Kotlin 按「观察者 − 块锚点」写入
+（与 `eyeOffsetFromAnchorBody` 同一算法、同一精度约定，大数不进片元）。舱内观察者就在船里
+⇒ 灯心 ≈ 船心，地面片元到灯心的距离天然是光程，不需要另算船的地面投影点。
+写入按位移 `SHIP_LAMP_REFRESH_STEP_M` 节流，改增益则**必须立即写**（不能等位移）。
+
+**为什么不乘 `terrainShadow`**：灯在船体上、离地几十米；山影是"远处山脊挡住太阳"的几何，
+与近场人造光无关。乘上去会让灯在背光的山谷里完全消失。
+
+**已知边界**：这条路只在**片元路径**（`terrainChunk.glsl`）成立。顶点色路径（A 路）的光照
+烘在顶点色里、没有灯端口 ⇒ `applyShipLamp()` 在这条路径下返回 0（`bakesLightIntoVertexColor`）。
+T3 贴地默认走片元路径，所以出舱能看到；若某天体降级到 A 路，灯**不亮**且日志会说明降级。
+
+**调试**：`surface lamp <0-1.5>` / `surface lamp status`（回执带"开 / 增益 / 衰减 / 槽位数"）。
+
+**档位**：**未验证**。只有三帧初始读数（`dock-lamp-off` / `day-lamp-off` / `ship-lamp-on`），
+且三帧机位不同（近地分区 55.1 / 67.6 / 128.5）—— 只能说明"没炸、方向对"，不能隔离灯效。
+要判灯必须固定机位再 `surface lamp 0` vs `0.45` 各一张。真机同样未测。
 
 ---
 
