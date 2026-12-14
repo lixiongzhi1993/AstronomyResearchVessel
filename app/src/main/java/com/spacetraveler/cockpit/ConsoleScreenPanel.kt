@@ -576,10 +576,10 @@ private fun Hairline() {
 // ---------------------------------------------------------------------------
 
 /** 毫米 → dp（面板内排版；density 固定 1 ⇒ dp 与 px 同值）。 */
-private fun mmDp(millimeters: Float): Dp = ConsolePanelSpec.dpFromMm(millimeters).dp
+private fun mmDp(millimeters: Float): Dp = ConsolePanelSpec.dpFromMm(millimeters * CockpitLayout.CONSOLE_RATIO).dp
 
 /** 毫米 → sp（fontScale 固定 1，与 dp 同值）。 */
-private fun mmSp(millimeters: Float): TextUnit = ConsolePanelSpec.spFromMm(millimeters).sp
+private fun mmSp(millimeters: Float): TextUnit = ConsolePanelSpec.spFromMm(millimeters * CockpitLayout.CONSOLE_RATIO).sp
 
 /** 版式横向 UV → dp（面板宽度 = [ConsolePanelSpec.WIDTH_DP]）。 */
 private fun uxDp(u: Float): Dp = (u * ConsolePanelSpec.WIDTH_DP).dp
@@ -595,14 +595,14 @@ private fun hDp(v0: Float, v1: Float): Dp = ((v1 - v0) * ConsolePanelSpec.HEIGHT
 
 /** 毫米 → 绘制像素（`Canvas` 的 `size` 已是 px；面板 density = 1 ⇒ 1 dp = 1 px）。 */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.mmToPx(millimeters: Float): Float =
-    ConsolePanelSpec.dpFromMm(millimeters)
+    ConsolePanelSpec.dpFromMm(millimeters * CockpitLayout.CONSOLE_RATIO)
 
 // ---------------------------------------------------------------------------
 // 配色与版面常量
 // ---------------------------------------------------------------------------
 
 /**
- * 字号（**物理毫米**，不是 dp）。
+ * 字号为原版毫米值，转换时跟随仪表台等比缩放。
  *
  * 取值依据：旧贴图 512 px 铺满 372 mm 宽玻璃（1 px ≈ 0.73 mm），旧版面正文 19 px、
  * 标题 26 px、速度 34 px、标签 24 px。乘 0.73 后取整得到下面这组 ——
@@ -694,10 +694,10 @@ private val BUTTON_OUTLINE = Color(0xFF16243A)
 private val BUTTON_DISABLED = Color(0xFF121A26)
 
 /** 标签圆角（2 mm，与平板同一档）。 */
-private val TAB_CORNER = RoundedCornerShape(2.dp)
+private val TAB_CORNER = RoundedCornerShape((2f * CockpitLayout.CONSOLE_RATIO).dp)
 
 /** 按钮圆角。 */
-private val BUTTON_CORNER = RoundedCornerShape(2.dp)
+private val BUTTON_CORNER = RoundedCornerShape((2f * CockpitLayout.CONSOLE_RATIO).dp)
 
 /** 「信息」页最多显示几行结构资料（再多会把下面的速度挤出屏）。 */
 private const val MAX_INFO_STRUCTURE_LINES = 4

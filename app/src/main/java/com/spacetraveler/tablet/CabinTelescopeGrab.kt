@@ -126,8 +126,8 @@ class CabinTelescopeGrab(
         val rig = port()
         if (rig == null) {
             // 望远镜被拆掉（收起走 `setVisible`，不会拆）：抓着的东西已经不存在，直接放下
+            hold.release()
             if (startInstallation != null) {
-                hold.release()
                 clearGrab()
                 return Step(justReleased = true, settled = false)
             }
@@ -342,7 +342,13 @@ class CabinTelescopeGrab(
     }
 
     /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
-    fun activePartId(): String? = hold.state().partId ?: lastAimed
+    fun activePartId(): String? = hold.state().partId
+
+    fun heldShell(): GrabShell? {
+        val start = startInstallation ?: return null
+        val rig = port() ?: return null
+        return TelescopeGrabShells.standShellM(start.assemblyPositionM, rig.mountScale.scale).translatedBy(dragDeltaM)
+    }
 
     /**
      * 本帧判定真正用过的壳（`grab volume on` 的可视化层只读）。

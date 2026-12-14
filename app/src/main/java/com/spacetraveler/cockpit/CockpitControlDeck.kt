@@ -69,6 +69,7 @@ class CockpitControlDeck(
     data class Step(
         val lever: Float,
         val shakeM: Vec3,
+        val shaking: Boolean,
         val channels: CockpitStickChannels?,
         val modeBlendFrom: CockpitStickMode? = null,
         val modeBlendAmount: Float = 1f,
@@ -220,6 +221,7 @@ class CockpitControlDeck(
         return Step(
             lever = out.position,
             shakeM = shakeM,
+            shaking = out.shake > 0f,
             channels = channels,
             modeBlendFrom = fromMode.takeIf { blending },
             modeBlendAmount = if (blending) blendAmount else 1f,

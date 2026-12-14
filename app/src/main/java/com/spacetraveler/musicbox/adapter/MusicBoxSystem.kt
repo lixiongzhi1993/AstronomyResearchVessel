@@ -366,6 +366,10 @@ class MusicBoxSystem private constructor(context: Context) {
      *
      * 只影响「掌心到乐器中心」这一下，不改变公转 / 自转用的别的手数据。
      */
+    fun heldInstrumentShell() = if (instrumentGrab.isHolding) {
+        rig?.let { com.spacetraveler.interaction.GrabShell.Sphere(it.centerStage(), InstrumentGrab.DEFAULT_PICK_RADIUS_M) }
+    } else null
+
     var grabHandAdjust: ((Vec3) -> Vec3)? = null
 
     /** 当前乐器（`piano` / `pipa`）：只读代理到 [settings]，不再另存一份。 */

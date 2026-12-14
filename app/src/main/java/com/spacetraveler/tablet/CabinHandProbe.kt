@@ -10,7 +10,7 @@ import com.spacetraveler.math.Vec3
 import java.util.Locale
 
 /**
- * 舱内**调试手**：在指定位置合成一只指定手势、指定腕姿态的右手（`cabin hand pose ...`）。
+ * 舱内**调试手**：在指定位置合成一只指定手势、指定腕姿态的手（`cabin hand [left|right] ...`）。
  *
  * ## 为什么需要
  *
@@ -67,18 +67,18 @@ class CabinHandProbe {
     }
 
     /** 当前注入；`null` = 没开启（产品路径读真实手部数据）。 */
-    private var pose: Pose? = null
+    private val poses = mutableMapOf<HandSide, Pose>()
 
     /** 是否正在注入调试手。 */
     val isActive: Boolean
-        get() = pose != null
+        get() = poses.isNotEmpty()
 
     /** 开始 / 更新注入；返回人读回执。 */
-    fun set(pose: Pose): String {
-        this.pose = pose
+    fun set(pose: Pose, side: HandSide = HandSide.RIGHT): String {
+        poses[side] = pose
         return String.format(
             Locale.US,
-            "CABIN-HAND: 调试手 = (%+.2f, %+.2f, %+.2f) 偏航%.0f° 俯仰%.0f° 滚转%.0f° %s" +
+            "CABIN-HAND: 调试手 $side = (%+.2f, %+.2f, %+.2f) 偏航%.0f° 俯仰%.0f° 滚转%.0f° %s" +
                 "（走产品去抖 / 分类 / 抓握路径）",
             pose.palmM.x,
             pose.palmM.y,
@@ -97,23 +97,27 @@ class CabinHandProbe {
 
     /** 关闭注入；返回人读回执。 */
     fun clear(): String {
-        val wasActive = pose != null
-        pose = null
+        val wasActive = isActive
+        poses.clear()
         return if (wasActive) "CABIN-HAND: 调试手已关闭（回到真实手部数据）" else "CABIN-HAND: 调试手本来就没开"
     }
 
     /**
      * 本帧的合成手；没开启时返回 `null`（调用方继续读真实数据源）。
      *
-     * @return 只含右手的列表（项目里指向 / 确认 / 抓握都按右手主权）
+     * @return 各侧独立更新，关闭注入时返回 null
      */
     fun frames(): List<HandFrame>? {
-        val current = pose ?: return null
+        if (!isActive) return null
+        return poses.map { (side, pose) -> frame(side, pose) }
+    }
+
+    private fun frame(side: HandSide, current: Pose): HandFrame {
         val base =
             HandGestureSynthesis.frame(
                 gesture = current.gesture,
                 palmM = current.palmM,
-                side = HandSide.RIGHT,
+                side = side,
             )
         val wristRotation =
             FlightQuat.fromLocalEuler(
@@ -149,6 +153,6 @@ class CabinHandProbe {
                         },
                 )
             }
-        return listOf(shaped)
+        return shaped
     }
 }

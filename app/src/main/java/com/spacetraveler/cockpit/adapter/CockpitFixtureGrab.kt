@@ -6,6 +6,7 @@ import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.cockpit.CockpitHandSample
 import com.spacetraveler.cockpit.CockpitHandSample.Side
+import com.spacetraveler.cockpit.FlightGrip
 import com.spacetraveler.cockpit.GRAB_MAX_DISTANCE_M
 import com.spacetraveler.cockpit.GrabLeverAxis
 import com.spacetraveler.cockpit.LeverShellMotion
@@ -171,11 +172,19 @@ class CockpitFixtureGrab(
         cabinHand: List<HandFrame>,
         controllerPoses: List<ControllerHandPose>,
         isFist: (HandSide) -> Boolean,
-    ): List<CockpitHandSample> =
-        CockpitHandSampler.withControllers(
-            CockpitHandSampler.of(cabinHand, isFist),
-            controllerPoses,
-        )
+    ): List<CockpitHandSample> {
+        val tracked = CockpitHandSampler.of(cabinHand, isFist)
+        // 去抖器在短暂丢帧期间仍保持握拳。冻结该手上一次输入，避免切到静止的手柄占位。
+        val samples = tracked.toMutableList()
+        for (side in Side.entries) {
+            if (instantGrabs[side.ordinal] == null && selfHandSide != side) continue
+            val hand = if (side == Side.LEFT) HandSide.LEFT else HandSide.RIGHT
+            if (isFist(hand) && tracked.none { it.side == side }) {
+                samples.add(CockpitHandSample(side, fist = true))
+            }
+        }
+        return CockpitHandSampler.withControllers(samples, controllerPoses)
+    }
 
     /** 自锁定抓握状态机（双手共用；同一时刻只搬一件整件）。 */
     private val hold = GrabHold()
@@ -344,33 +353,27 @@ class CockpitFixtureGrab(
         logAimed(hits[primarySide])
         logMissIfNeeded(hits, samples, nowSeconds, handReport)
 
-        // ---- 即时抓握：每只手各持一件，互不影响 ----
-        // 持有只看手势（`sample.fist`），**不再**要求本帧几何仍命中：手快速拖动时
-        // 判定区间会逐帧穿越边界，按几何续持就是"甩一下就掉"（BUG-0369 同类形态，2026-12-12 真机）。
+        // 先处理松手，左右互换顺序也不会抢走另一只手正在操作的杆。
         for (side in Side.entries) {
-            val sample = samples[side]
-            val hit = hits[side]
+            if (instantGrabs[side.ordinal] != null && samples[side]?.fist != true) releaseInstant(side)
+        }
+        for (side in Side.entries) {
+            val sample = samples[side] ?: continue
+            val hit = hits[side]?.fixture
             val active = instantGrabs[side.ordinal]
-            if (sample == null || !sample.fist) {
-                if (active != null) releaseInstant(side)
-                continue
-            }
-            if (hit != null && hit.fixture.part.mode == GrabMode.INSTANT) {
-                val hand = handOf(sample, hit.fixture)
-                if (active == null || active.fixture.id != hit.fixture.id) {
-                    // 起抓：别的模块已经拿着东西时不许起抓（BUG-0329 单手一件）
-                    if (ownerPartId != null) continue
-                    startInstant(side, hit.fixture, hand, currentLever)
-                }
-                updateInstant(side, hand)
-            } else if (active != null) {
-                // 已经在手里：本帧没命中不等于松手（手势未退出），继续按手位推进
+            val selected = FlightGrip.select(
+                active?.fixture?.id, hit?.id, instantGrabs[side.other().ordinal]?.fixture?.id,
+                selfGrab?.id ?: hold.state().partId ?: ownerPartId, sample.fist,
+            ) ?: continue
+            if (active != null) {
                 updateInstant(side, handOf(sample, active.fixture))
+            } else if (hit != null && selected == hit.id) {
+                startInstant(side, hit, handOf(sample, hit), currentLever)
             }
         }
 
-        // ---- 自锁定整件：一次只搬一件（优先当前那只手，其次右手）----
-        updateSelfLock(hits, samples, nowSeconds, ownerPartId)
+        // 任何一根杆在手上时，不允许另一只手同时开始搬动整组。
+        if (instantGrabs.all { it == null }) updateSelfLock(hits, samples, nowSeconds, ownerPartId)
 
         val stickGrab = instantGrabs.firstOrNull { it?.fixture?.id == GrabCatalog.joystickLever.id }
         val throttleGrab = instantGrabs.firstOrNull { it?.fixture?.id == GrabCatalog.throttleLever.id }
@@ -440,6 +443,7 @@ class CockpitFixtureGrab(
             return
         }
         val (side, hit) = candidate
+        if (selfHandSide != null && selfHandSide != side) hold.release()
         val state = hold.update(hit.fixture.id, true, nowSeconds, ownerPartId)
         selfHandSide = side
         if (state.phase != GrabHold.Phase.GRABBED) return
@@ -845,6 +849,20 @@ class CockpitFixtureGrab(
     }
 
     /** 当前抓在手上的部位 id（`null` = 没抓）；遮挡判定用 [grabbedObjectId] 更合适。 */
+    fun forEachHeldPart(emit: (String, List<GrabShell>) -> Unit) {
+        if (stowed || !isHolding()) return
+        val motion = LeverShellMotion(
+            slideOffsetM = rig.throttleSlideOffsetLocalM(),
+            pivotM = rig.stickPivotLocalM(),
+            tilt = rig.stickLeverTiltLocal() ?: FlightQuat.IDENTITY,
+        )
+        selfGrab?.let { emit(it.id, it.shellsM(motion)) }
+        for (grab in instantGrabs) {
+            val fixture = grab?.fixture ?: continue
+            emit(fixture.id, fixture.shellsM(motion))
+        }
+    }
+
     fun grabbedId(): String? = selfGrab?.id ?: instantGrabs.firstNotNullOfOrNull { it?.fixture?.id }
 
     /** 当前蓄力 / 抓住的部位 id（含 `CHARGING` 阶段）；影子仲裁用它判"连续性"。 */
@@ -913,7 +931,7 @@ class CockpitFixtureGrab(
      */
     fun releaseForHandSourceChange() {
         if (debugHeld) return
-        if (selfGrab == null && instantGrabs.all { it == null }) return
+        if (activePartId() == null) return
         Log.i(TAG_COCKPIT_GRAB, "COCKPIT-GRAB: 手部数据源切换 → 松手（停在当前位姿）")
         hold.release()
         releaseSelf(recordLock = true)

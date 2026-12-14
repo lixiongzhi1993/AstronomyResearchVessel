@@ -58,10 +58,7 @@ data class HoldStep(
  * 3. **边沿只在翻转时产生**
  *    - 逐帧布尔会在一次持续捏合里产生几十次"动作"；只在 `started` / `ended` 时动作。
  *
- * ## 判定优先级：平台值优先，几何兜底
- *
- * 有平台 `pinchValue` 时（真机手部追踪）用它：它是运行时会话算好的连续量，比我们自己
- * 从关节估更稳。没有时（手柄 / 调试注入）退回几何距离。
+ * 任一路明确满足进入条件时保持捏合。两路互相矛盾时，避免同一份读数交替触发开始和结束。
  *
  * ## 不做什么
  *
@@ -130,7 +127,7 @@ object PinchHold {
         val alive = previous.copy(lastValidSeconds = nowSeconds)
         // ② 两路信号取"谁更宽松"，不是二选一：
         //    平台值可能只给 0.7（进入阈值 0.8 差一点），而几何已经贴住；
-        //    反过来平台值可信时几何抖动也不该把持有打断。所以进入取「或」、退出取「或」。
+        //    反过来平台值可信时几何抖动也不该把持有打断。任一路明确进入时优先保持。
         val ratio = signal.ratio
         val distance = signal.tipToTipM
         val enters =
@@ -143,7 +140,7 @@ object PinchHold {
                 (signal.hasGeometry &&
                     (ratio >= GEOMETRY_EXIT_RATIO || distance >= GEOMETRY_EXIT_DISTANCE_M))
         return if (previous.held) {
-            if (releases) {
+            if (releases && !enters) {
                 HoldStep(alive.copy(held = false, startedAtSeconds = Double.NaN), ended = true)
             } else {
                 HoldStep(alive)

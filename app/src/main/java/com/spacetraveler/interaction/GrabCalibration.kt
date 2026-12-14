@@ -379,10 +379,13 @@ object GrabCalibrationBoxes {
             // 两只握把（x = ±0.062，半尺寸 0.025×0.059×0.075，心高 0.117）包成一个盒。
             GrabCatalog.throttleLever.id ->
                 LocalBox(Vec3(0f, 0.117f, 0f), Vec3(0.087f, 0.059f, 0.075f))
-            // 仪表台：局部 0.552×0.320×1.000 × CONSOLE_SCALE(1.0944) / 2，心高 CONSOLE_LIFT 0.175。
+            // 仪表台：局部 0.552×0.320×1.000 × CONSOLE_SCALE / 2，跟装配共用包络。
             // 不预转 −90°：根实体的四元数会转。
             GrabCatalog.console.id ->
-                LocalBox(Vec3(0f, 0.175f, 0f), Vec3(0.3020544f, 0.175104f, 0.5472f))
+                LocalBox(
+                    Vec3(0f, com.spacetraveler.cockpit.CockpitLayout.CONSOLE_LIFT_M, 0f),
+                    requireNotNull(com.spacetraveler.cockpit.CockpitGrabEnvelope.envelopeHalfExtentsM(GrabCatalog.console.id)),
+                )
             // 平板背板半尺寸，与 TabletGrab.HALF_* 一致（背板原点即盒心）。
             GrabCatalog.tablet.id ->
                 LocalBox(Vec3.ZERO, Vec3(0.312f, 0.216f, 0.006f))

@@ -64,14 +64,14 @@ class CockpitGrabEnvelopeTest {
     fun `仪表台两端抓得到_旧球判据抓不到`() {
         val shells = CockpitGrabEnvelope.shellsOf(GrabCatalog.console.id, origin, consoleRest)
         val envelope = requireNotNull(CockpitGrabEnvelope.envelopeHalfExtentsM(GrabCatalog.console.id))
-        // 包络是**装配根局部**：x = 模型宽 0.552（缩放后 0.604 的一半）、
-        // z = 模型长 1.000（缩放后 1.094 的一半）。−90° 后长边落到世界 X 上。
-        assertEquals("仪表台局部半宽（米）", 0.3021f, envelope.x, 1e-3f)
-        assertEquals("仪表台局部高的一半（米）", 0.175f, envelope.y, 1e-3f)
-        assertEquals("仪表台局部半长（米）", 0.5472f, envelope.z, 1e-3f)
+        // 包络是**装配根局部**：x = 模型宽 0.552（缩放后 0.403 的一半）、
+        // z = 模型长 1.000（缩放后 0.730 的一半）。−90° 后长边落到世界 X 上。
+        assertEquals("仪表台局部半宽（米）", 0.2014f, envelope.x, 1e-3f)
+        assertEquals("仪表台局部高的一半（米）", 0.1167f, envelope.y, 1e-3f)
+        assertEquals("仪表台局部半长（米）", 0.3648f, envelope.z, 1e-3f)
 
-        // 玩家手放在台面右端前方（世界 X 离中心 0.50 m，仍在半宽 0.547 之内）
-        val handAtEndM = Vec3(0.50f, 0.175f, 0f)
+        // 玩家手放在台面右端前方（世界 X 离中心 0.35 m，仍在半宽 0.365 之内）
+        val handAtEndM = Vec3(0.35f, 0.1167f, 0f)
         assertTrue("壳判据：台面端点抓得到", shells.any { it.touches(handAtEndM) })
 
         // 旧判据：以抓握点 (0, 0.17, 0) 为心、半径 0.26 + 手半径 0.055 = 0.315 m
@@ -82,7 +82,7 @@ class CockpitGrabEnvelopeTest {
         )
 
         // 壳也不是无边界：离台面 20 cm 的空气不抓
-        assertFalse("超出壳 + 手半径 20 cm 不抓", shells.any { it.touches(Vec3(0.50f, 0.175f + reachM + 0.20f, 0f)) })
+        assertFalse("超出壳 + 手半径 20 cm 不抓", shells.any { it.touches(Vec3(0.35f, 0.1167f + reachM + 0.20f, 0f)) })
     }
 
     @Test
@@ -229,16 +229,16 @@ class CockpitGrabEnvelopeTest {
     fun `根转过之后壳跟着转_旧朝向不再命中`() {
         val atRest = CockpitGrabEnvelope.shellsOf(GrabCatalog.console.id, origin, consoleRest)
         // 静止时（−90°）长边在世界 X 上：世界 X 0.50 m 处贴得住
-        assertTrue("静止：长边沿世界 X", atRest.any { it.touches(Vec3(0.50f, 0.175f, 0f)) })
+        assertTrue("静止：长边沿世界 X", atRest.any { it.touches(Vec3(0.35f, 0.1167f, 0f)) })
 
         // 抓着它再绕 Y 转 +90°（自锁定抓握的"跟手腕转"）：长边从世界 X 转到世界 Z
         val turned = FlightQuat.fromAxisAngle(Vec3.UP, Math.toRadians(90.0).toFloat()) * consoleRest
         val afterTurn = CockpitGrabEnvelope.shellsOf(GrabCatalog.console.id, origin, turned)
         assertFalse(
             "转过 90° 后世界 X 0.50 m 已在台面外（壳必须跟着转，只平移会让这里继续命中）",
-            afterTurn.any { it.touches(Vec3(0.50f, 0.175f, 0f)) },
+            afterTurn.any { it.touches(Vec3(0.35f, 0.1167f, 0f)) },
         )
-        assertTrue("转过 90° 后长边在世界 Z 上", afterTurn.any { it.touches(Vec3(0f, 0.175f, 0.50f)) })
+        assertTrue("转过 90° 后长边在世界 Z 上", afterTurn.any { it.touches(Vec3(0f, 0.1167f, 0.35f)) })
     }
 
     @Test
@@ -246,8 +246,8 @@ class CockpitGrabEnvelopeTest {
         val envelope = CockpitGrabEnvelope.envelopeHalfExtentsM(GrabCatalog.console.id)
         assertNotNull("仪表台应有包络", envelope)
         val radius = requireNotNull(envelope).length()
-        assertTrue("外接半径（$radius m）必须盖住半宽 0.547 m", radius > 0.547f)
-        assertTrue("外接半径不必超过对角 + 余量", radius < 0.70f)
+        assertTrue("外接半径（$radius m）必须盖住半宽 0.365 m", radius > 0.365f)
+        assertTrue("外接半径不必超过对角 + 余量", radius < 0.47f)
     }
 
     /** 壳的参考点：球 / 盒取中心，胶囊取线段中点（三处平移量相同，比较它们等价）。 */

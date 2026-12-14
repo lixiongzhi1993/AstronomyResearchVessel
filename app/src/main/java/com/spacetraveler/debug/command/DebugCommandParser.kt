@@ -5435,10 +5435,11 @@ object DebugCommandParser {
         if (sub != "hand" && sub != "手") {
             return DebugCommandParseResult.Rejected("不认识的 cabin 子指令「$sub」（支持 hand ...）")
         }
-        val rest = args.drop(1)
+        val side = args.getOrNull(1)?.lowercase(Locale.US)
+        val rest = args.drop(if (side == "left" || side == "right") 2 else 1)
         if (rest.isEmpty()) {
             return DebugCommandParseResult.Rejected(
-                "cabin hand 需要掌心位置（米），例如 `cabin hand 0.4 1.1 -0.6 30 0 0 fist`；" +
+                "cabin hand [left|right] 需要掌心位置（米），例如 `cabin hand 0.4 1.1 -0.6 30 0 0 fist`；" +
                     "或 `cabin hand off` 关闭",
             )
         }
@@ -5486,6 +5487,7 @@ object DebugCommandParser {
         val point = gestureWord?.lowercase(Locale.US)?.let { it == "point" || it == "指向" || it == "食指" } == true
         return DebugCommandParseResult.Accepted(
             DebugCommand.SetCabinHandProbe(
+                left = side == "left",
                 xM = x,
                 yM = y,
                 zM = z,

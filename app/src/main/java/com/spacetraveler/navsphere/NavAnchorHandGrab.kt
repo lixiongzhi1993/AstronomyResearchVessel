@@ -157,6 +157,7 @@ class NavAnchorHandGrab(
                     GrabRotation.following(start.attitude, startHandQuat, handQuat)
                         ?: pose.attitude
                 val dragged = ShipAnchorPose(positionM = newPosition, attitude = newAttitude)
+                lastShell = GrabShell.Sphere(newPosition, grabRadiusM)
                 return Step(pose = dragged)
             }
             GrabHold.Phase.IDLE,

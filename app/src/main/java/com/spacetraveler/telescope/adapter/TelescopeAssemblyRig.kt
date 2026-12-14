@@ -270,6 +270,14 @@ class TelescopeAssemblyRig private constructor(
     val magnification: Double get() = TelescopeZoom.magnificationOf(zoomFraction)
 
     /** 控制屏握持状态（组合根用来判"现在射线该不该改指向"）。 */
+    fun heldScreenShell() = if (screen.state == TelescopeScreenRig.State.HOLDING) screen.screenShellStageM() else null
+
+    fun heldTubeShell() = if (tube.state == TelescopeTubeGripRig.State.HOLDING) {
+        with(installation.installation) {
+            TelescopeGrabShells.tubeShellM(assemblyPositionM, assemblyRotation, scale, logicalAngles)
+        }
+    } else null
+
     val screenState: TelescopeScreenRig.State get() = screen.state
 
     /** 镜筒握持状态。 */

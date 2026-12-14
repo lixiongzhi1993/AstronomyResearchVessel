@@ -5,6 +5,7 @@ import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.cockpit.CockpitHandSample
 import com.spacetraveler.hud.adapter.ControllerHandPose
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.interaction.GripKeySemantics
 
 /**
  * 把手部追踪 / 手柄位姿翻译成座舱抓握层的**双手样本**（组合根唯一转换点）。
@@ -41,7 +42,7 @@ object CockpitHandSampler {
                 side = sideOf(frame.side),
                 positionM = point,
                 rotation = frame.wrist?.rotation,
-                fist = fistOf(frame.side),
+                fist = GripKeySemantics.gripHeldOf(frame.source, fistOf(frame.side), frame.gripAmount),
             )
         }
 

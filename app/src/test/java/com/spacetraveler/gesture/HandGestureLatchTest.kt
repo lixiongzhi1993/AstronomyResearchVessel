@@ -19,6 +19,14 @@ class HandGestureLatchTest {
     private val idle = HandGestureLatchState()
 
     @Test
+    fun directPinchToFistStillStartsSuppression() {
+        val pinch = HandGestureLatch.next(idle, GestureKind.PINCH, "button", 1.0)
+        val fist = HandGestureLatch.next(pinch.state, GestureKind.GRAB, "lever", 1.1)
+        assertEquals(LatchEvent.SUPPRESSED, fist.event)
+        assertEquals(LatchEvent.ADOPTED, HandGestureLatch.next(fist.state, GestureKind.GRAB, "lever", 1.4).event)
+    }
+
+    @Test
     fun `没有手势时状态清空`() {
         val result = HandGestureLatch.next(idle, kind = null, routedTargetId = null, nowSeconds = 1.0)
 

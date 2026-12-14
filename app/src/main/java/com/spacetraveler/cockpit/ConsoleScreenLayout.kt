@@ -132,7 +132,7 @@ object ConsoleScreenLayout {
      * 共面会 z-fighting；3 mm 在 0.5 m 视距上约 0.34° 的视差，
      * 肉眼读成"贴在屏幕上的一层光"，不会读成悬浮。
      */
-    const val SCREEN_LIFT_M: Float = 0.003f
+    const val SCREEN_LIFT_M: Float = 0.003f * CockpitLayout.CONSOLE_RATIO
 
     /**
      * 屏幕实际**上底**宽度（米，装配根口径）：模型实测 × 缩放 × [SCREEN_FILL_RATIO]。

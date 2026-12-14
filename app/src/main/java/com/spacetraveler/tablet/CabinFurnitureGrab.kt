@@ -278,6 +278,8 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
     }
 
     /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
+    fun heldPartId(): String? = heldPort?.partId
+
     fun activePartId(): String? = hold.state().partId ?: heldPort?.partId
 
     /**

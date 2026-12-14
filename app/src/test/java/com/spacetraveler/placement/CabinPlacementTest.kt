@@ -58,10 +58,8 @@ class CabinPlacementTest {
         // 2026-12-09：摇杆在 +X（右手）、推杆在 −X（左手）
         assertTrue(CockpitLayout.JOYSTICK_POSITION_M.x > 0.0)
         assertTrue(CockpitLayout.THROTTLE_POSITION_M.x < 0.0)
-        assertTrue(
-            "横向位置必须由足迹解出来（绝对值 > 0.584），不能写回 0.46",
-            abs(CockpitLayout.THROTTLE_POSITION_M.x) >= 0.584,
-        )
+        assertEquals(-0.50, CockpitLayout.THROTTLE_POSITION_M.x, 1e-6)
+        assertEquals(0.50, CockpitLayout.JOYSTICK_POSITION_M.x, 1e-6)
         assertEquals(
             "两杆同深度：都取 DEFAULT_CONTROL_Z_M",
             CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble(),

@@ -5126,6 +5126,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 又会写深度把穹顶挡掉（`RoomMeshOccluder.attach` 收尾 `setActive(true)`）。
         if (omniCapture.active) {
             cockpitRig?.setVisible(false)
+            cockpitGrab?.setStowed(true)
             cockpitRig?.setControlButtonsInteractive(false)
             stickAxes.release(flight)
             return
@@ -5140,6 +5141,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 房间遮挡体与挖孔**不在此闸内**（上一行已做）—— 它们属于舷窗，不属于驾驶台。
         if (!PerfModuleSwitches.enabled(PerfModule.COCKPIT)) {
             cockpitRig?.setVisible(false)
+            cockpitGrab?.setStowed(true)
             // 关掉模块 = 手不可能还在杆上：必须把 MANUAL 源让出去，否则最后一条杆位
             // 会永久留在飞行控制里（审查 R1：船自己一直转 / 一直平移）。
             stickAxes.release(flight)
@@ -5211,6 +5213,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 本帧编排：手抓杆位 / 摇杆两轴 → 卡位闸 → 实际杆位 + 震动 + 通道 + 按钮视觉。
         val deckStep =
             rig.stepControls(
+                eyeM = currentEyePositionM(),
                 tier = tier,
                 handLever = grabFrame.throttleLever,
                 handStickPitch = grabFrame.stickPitch,
@@ -5483,6 +5486,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             )
             val rig =
                 CockpitAssemblyRig.attach(
+                    context = appContext,
                     content = content,
                     shell = shell,
                     ship = ship,
@@ -8065,7 +8069,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         pinch = command.pinch,
                         point = command.point,
                         palmUp = command.palmUp,
-                    )
+                    ),
+                    side = if (command.left) HandSide.LEFT else HandSide.RIGHT,
                 )
             DebugCommand.ClearCabinHandProbe -> {
                 cabinHandProbe.clear()
@@ -8093,7 +8098,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
             DebugCommand.GrabVolumeStatus -> grabVolume.statusLine()
             is DebugCommand.SetGrabVolumeOverlay ->
-                grabVolume.setEnabled(command.enabled, content)
+                grabVolume.setEnabled(command.enabled)
             is DebugCommand.AvatarAim,
             is DebugCommand.AvatarStick,
             is DebugCommand.AvatarTravel,
@@ -11146,6 +11151,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 座舱三件套：三件根实体都挂在 `content` 下，托盘显示还持有 MeshResource / UnlitMaterial，
         // 必须在拆场景前「先摘实体、再关资源」（BUG-0091）。
         cockpitRig?.close()
+        grabVolume.close()
         cockpitGrab?.close()
         cockpitGrab = null
         runCatching { cabinHandSource?.stop() }
@@ -12166,17 +12172,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 本帧「谁已经拿着东西」——六个抓握模块共用的**单手一件**闸（BUG-0329）。
      *
      * 值来自 [grabArbitration] 上一帧结束时算出的唯一持有者（见 `holderPartId()`）。
-     * 帧首固定一次，之后各模块的 `update(ownerPartId = grabOwner.get())` 只读它：
-     * **已经有人拿着时必须只许保持、不许起抓**。`null` = 空手（与改前行为一致）。
+     * 空手帧按更新顺序登记首次占用，避免多个模块同帧起抓。
+     * 座舱内的另一只手可同时操作另一根杆。
      */
     private val grabOwner = GrabOwnerSnapshot()
 
     /**
      * 抓握判定区的**可见体积层**（`grab volume on`，用户 2026-12-09 需求）。
      *
-     * 默认关闭：只有开发者打开时才建实体、才每帧画。收集 6 个模块的只读壳快照
-     * 与点亮计时都收在同包 [GrabVolumeHost] 里，组合根只留一个 `val` 与一行转发
-     * （`HostBudgetTest` 要求"涨之前先搬"）。
+     * 默认开启，首次抓住时才分配实体。接触、蓄力和松手时不显示。
      */
     private val grabVolume = GrabVolumeHost()
 
@@ -19316,7 +19320,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 望远镜的交互与像面：同一帧里紧跟安装（本帧刚建好就立刻出画面，不黑一帧）。
         // 支架抓握排在它之前：同一只手 / 同一个握拳，不能一边给支架充能、一边被读成握筒。
         perfTrace("ST/telescopeGrab") { advanceTelescopeGrab() }
+        grabOwner.claim(telescopeGrab.activePartId())
         perfTrace("ST/furnitureGrab") { advanceFurnitureGrab() }
+        grabOwner.claim(furnitureGrab.activePartId())
         perfTrace("ST/telescopeView") { advanceTelescopeView(deltaSeconds) }
         // ---- 自适应调度上下文：本帧"哪些事做了也看不见" ----
         // 必须排在望远镜之后：这一帧刚判出的工作档（ACTIVE / COVERED / HIDDEN）与
@@ -19332,11 +19338,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 在此处（消费之前）释放，会把上一帧航线写下的意图清空 —— 动力学永远读到 0，
         // 表现为"自动驾驶算了转向但姿态一动不动"。释放点见 `advanceSystemCruise` 之前。
         perfTrace("ST/cockpit") { advanceCockpit(deltaSeconds) }
+        grabOwner.claim(cockpitGrab?.activePartId())
         // 平板滑入 / 滑出：放在 `flight ?: return` 之前，没进入飞行也要能看见动画
         advanceTabletSlide(deltaSeconds)
         // 平板即时抓握：排在滑入之后，抓住那一帧才能把滑动动画停掉（否则动画会把板写回轨迹）。
         // 不进 `FrameStage`：它和滑入动画同一段平板逻辑，本身只是十几个浮点运算。
         advanceTabletGrab()
+        grabOwner.claim(tabletGrab.activePartId())
         // 黄/绿点与食指确认。排在平板抓握之后：这一帧物体已经挪完，点跟的是新位置。
         grabCalibration.advance(deltaSeconds)
         // 天体音乐盒：召唤态的唱片机每帧推进公转 / 自转 / 音频结束判定。
@@ -19396,6 +19404,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 舷窗抓握：玻璃沿墙滑 / 外边框自锁定取放（用户 2026-12-07 R5.4）。
         // 排在平板之后：两者都要 `sampleCabinHand()`，本帧的手部缓存已经就绪。
         advancePortholeGrab()
+        grabOwner.claim(cabinPortholeGrab.activePartId())
         // 背景切换的闪光壳：同样不能因为"还没进入飞行"就跳过 —— 画质切换可能在
         // 飞行会话建好之前就发起，那一次的抬盖/揭盖也必须走完，否则壳会卡在盖满状态
         perfTrace("ST/skyBackdrop") { advanceSkyBackdrop(deltaSeconds) }
@@ -19404,7 +19413,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 判侧从不执行 —— 玩家在房间里看贴墙舷窗的背面（Portal 背面黑片）时，
         // 换侧那一步永远不会发生（BUG-0024 复现的直接原因之一）。
         perfTrace("ST/portholeFaceSide") { scene?.updateFaceSide(currentEyePositionM()) }
-        val session = flight ?: return
+        val grabs = CabinGrabFrame(
+            cockpitGrab, furnitureGrab, cabinPortholeGrab, telescopeGrab, tabletGrab, navAnchorHandGrab,
+            telescopeRig?.takeIf { HudInventoryItem.TELESCOPE in hudDeployedItems && !telescopeGrab.isBusy() },
+            musicBox,
+        )
+        val session = flight
+        if (session == null) {
+            // 飞行会话建立前，物件已经可以操作。
+            grabs.arbitrate(grabArbitration, deltaSeconds)
+            grabs.render(grabVolume, content)
+            return
+        }
         // 平板请求可能比头姿 / 背板先到：每帧补试一次，拿到就落地（正常情况下直接返回）
         retryTabletRefresh()
         // 存档里的锁定若是星表目标，重建时星表往往还没解析完：星表一到就补锁（见下）。
@@ -19712,35 +19732,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         perfTrace("ST/updateHud") { updateHud(session, state, deltaSeconds) }
         // 抓握仲裁影子观测（P0）：必须排在 HUD 之后 —— 锚点模型的手抓握在 `updateHud` 里推进，
         // 排前面会读到上一帧的"手上有没有东西"。它只记账，不改任何行为。
-        // 抓握仲裁的影子观测（P0，docs/design/interaction-arbitration.md §8）：
-        // 只记账、不拦截。必须排在 6 个模块（含 updateHud 里的锚点模型）全部推进之后，
-        // 否则读到的"手上有没有东西"会晚一帧，把一次正常抓握记成两次换手。
-        // deltaSeconds 只喂意图窗口（0 = 暂停/截图帧，只衰减不累积）。
-        perfTrace("ST/grabArbitration") {
-            grabArbitration.advance(
-                deltaSeconds = deltaSeconds,
-                cockpit = cockpitGrab,
-                furniture = furnitureGrab,
-                porthole = cabinPortholeGrab,
-                telescope = telescopeGrab,
-                tablet = tabletGrab,
-                navAnchor = navAnchorHandGrab,
-            )
-        }
-        // 抓握判定区体积层（`grab volume on`）：读的正是上面各模块本帧缓存的同一份壳，
-        // 所以必须排在 grabArbitration 之后。默认关闭时 advance 第一次判断就返回。
-        perfTrace("ST/grabVolume") {
-            grabVolume.advance(
-                deltaSeconds = deltaSeconds,
-                content = content,
-                cockpit = cockpitGrab,
-                furniture = furnitureGrab,
-                porthole = cabinPortholeGrab,
-                telescope = telescopeGrab,
-                tablet = tabletGrab,
-                navAnchor = navAnchorHandGrab,
-            )
-        }
+        // 导航锚点在 HUD 中推进，等它更新完再记录归属、绘制本帧光晕。
+        perfTrace("ST/grabArbitration") { grabs.arbitrate(grabArbitration, deltaSeconds) }
+        perfTrace("ST/grabVolume") { grabs.render(grabVolume, content) }
         // 存档（P1-A7）：层级变化当场写、其余 3 s 一次。必须排在 `handleWarpExit` 之后
         // （那一帧 `location` 才是新层级），且排在 HUD 之后（不占人眼可见的更新路径）。
         perfTrace("ST/flightSave") { persistFlightIfDue(session, deltaSeconds) }

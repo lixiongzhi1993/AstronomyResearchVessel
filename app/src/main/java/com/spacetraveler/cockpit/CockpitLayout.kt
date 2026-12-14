@@ -32,9 +32,7 @@ object CockpitLayout {
      * 速度推杆：玩家**左**前方。
      *
      * 2026-12-09（用户第 1 条）：推杆与摇杆**左右对调** —— 摇杆改到右手、推杆改到左手。
-     * 所以这里取 −X（玩家左手侧），摇杆取 +X。横向绝对值仍由
-     * `CabinFootprints.DEFAULT_CONTROL_X_M` 给：仪表台转过 −90° 后半宽按托盘跨度算，
-     * 0.46 m 会压进仪表台侧面。这里只引用那个数，不在两处各写一份。
+     * 两杆从中心线两侧的 60 cm 各内移 10 cm，横向间距由 CabinFootprints 统一给出。
      */
     val THROTTLE_POSITION_M: DoubleVec3 =
         DoubleVec3(-CabinFootprints.DEFAULT_CONTROL_X_M.toDouble(), 0.0, CabinFootprints.DEFAULT_CONTROL_Z_M.toDouble())
@@ -62,14 +60,15 @@ object CockpitLayout {
     // 中央仪表台（`cockpit/console.glb`）的模型局部口径
     // ------------------------------------------------------------------
 
-    /** Tripo 版的导入缩放：目标高度 0.35 m（`cockpit/SOURCE.md`）。 */
-    const val CONSOLE_SCALE: Float = 1.0944f
+    /** 以台底为原点，模型、显示件及其局部偏移统一缩至原来的 2/3。 */
+    const val CONSOLE_RATIO = 2f / 3f
+    const val CONSOLE_SCALE: Float = 1.0944f * CONSOLE_RATIO
 
     /**
      * 模型节点在装配根里的抬升（米）：Tripo 资产的原点在**几何中心**，
-     * 不抬 `+0.175`（= 0.160 × 1.0944）会陷进地板一半。
+     * 不抬升半个台高会陷进地板一半。
      */
-    const val CONSOLE_LIFT_M: Float = 0.175f
+    const val CONSOLE_LIFT_M: Float = 0.175f * CONSOLE_RATIO
 
     /**
      * 左托盘圆心（模型局部，米）：**2026-12-03 由 `console.glb` 网格实测**。
@@ -116,7 +115,7 @@ object CockpitLayout {
      * 任何视角都读成"一块贴在托盘上的图案"。要读成"浮在托盘上方的东西"，必须有足够的
      * **离面间距**造成视差 —— 抬头 / 低头时显示件的轮廓相对盘沿发生位移，眼睛才认得出高度。
      *
-     * 取值口径：托盘盘面半径 0.074 m，60 mm ≈ 半径的 0.8 倍（盘面直径 0.148 m 的 0.4 倍）。
+     * 缩放前的取值口径：托盘盘面半径 0.074 m，60 mm ≈ 半径的 0.8 倍（盘面直径 0.148 m 的 0.4 倍）。
      * 8 mm 以内只差 0.5° 视角，读成"贴着"；60 mm 是用户拍板的上界，再高就会明显脱离
      * 托盘包络、读成"悬浮的全息件"而不是"托盘上的显示"。这是**观感量**，不是几何约束，
      * 要调只改这一个数（地形与飞船共用，两者间距才会一致）。
@@ -124,7 +123,7 @@ object CockpitLayout {
      * 抬升沿**盘面法线**而不是竖直：盘面倾斜 24.8°，沿竖直抬 60 mm 只有 54.5 mm
      * 是离面距离，且四周离面量不均（近端比远端更贴）。
      */
-    const val TRAY_DISPLAY_LIFT_M: Float = 0.060f
+    const val TRAY_DISPLAY_LIFT_M: Float = 0.060f * CONSOLE_RATIO
 
     /** 左托盘圆心（装配根坐标，米）：地形六边形放这里。 */
     fun leftTrayM(): DoubleVec3 = trayToAssembly(LEFT_TRAY_LOCAL_M)
@@ -161,7 +160,7 @@ object CockpitLayout {
      * 六边形的外接圆与盘面圆重合，就是六边形的六个角顶到盘沿 —— 所以取的是外接圆半径，
      * 不是内切圆半径。
      */
-    const val TERRAIN_HEX_RADIUS_M: Float = 0.074f
+    const val TERRAIN_HEX_RADIUS_M: Float = 0.074f * CONSOLE_RATIO
 
     /**
      * 托盘里小飞船的机身长度（米）：**俯视外接圆与盘面圆内切**。
@@ -172,7 +171,7 @@ object CockpitLayout {
      *
      * 旧值 0.085 m 只有这个的 0.58 倍 —— 用户说"太小了"。
      */
-    const val SHIP_WIRE_LENGTH_M: Float = 0.147f
+    const val SHIP_WIRE_LENGTH_M: Float = 0.147f * CONSOLE_RATIO
 
     /**
      * 托盘里小飞船**壳体**的机身长度（米）：与线框同一个内切口径。
@@ -184,7 +183,7 @@ object CockpitLayout {
     const val SHIP_SHELL_LENGTH_M: Float = SHIP_WIRE_LENGTH_M
 
     /** 小飞船线半宽（米，缩放后）：0.6 mm 宽，在 0.4 m 视距上约 1–2 px，不会糊成面片。 */
-    const val SHIP_WIRE_HALF_WIDTH_M: Float = 0.0006f
+    const val SHIP_WIRE_HALF_WIDTH_M: Float = 0.0006f * CONSOLE_RATIO
 
     /**
      * 托盘显示件在**仪表台装配根**里的、绕盘面法线的偏航（弧度，基础朝向）。

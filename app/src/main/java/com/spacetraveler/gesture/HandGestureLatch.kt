@@ -119,9 +119,10 @@ object HandGestureLatch {
         if (!nowSeconds.isFinite()) return LatchResult(previous, LatchEvent.IDLE)
 
         // ① 无手势：清空，但记住"掐捏刚结束"的那一刻
+        val pinchEndedAt = if (previous.kind == GestureKind.PINCH && kind != GestureKind.PINCH) {
+            nowSeconds
+        } else previous.pinchEndedAtSeconds
         if (kind == null) {
-            val pinchEndedAt =
-                if (previous.kind == GestureKind.PINCH) nowSeconds else previous.pinchEndedAtSeconds
             return LatchResult(
                 HandGestureLatchState(pinchEndedAtSeconds = pinchEndedAt),
                 LatchEvent.IDLE,
@@ -130,7 +131,7 @@ object HandGestureLatch {
 
         // ② 掐捏 → 握拳的串扰抑制（见 PINCH_RELEASE_GRAB_SUPPRESS_SECONDS）
         if (kind == GestureKind.GRAB) {
-            val pinchedAt = previous.pinchEndedAtSeconds
+            val pinchedAt = pinchEndedAt
             if (pinchedAt.isFinite() && nowSeconds - pinchedAt <= suppressSeconds) {
                 // 抑制期间：手势视为无（不抓任何东西），但"掐捏刚结束"的时刻保留
                 return LatchResult(
@@ -147,7 +148,7 @@ object HandGestureLatch {
                     kind = kind,
                     targetId = routedTargetId,
                     heldSinceSeconds = nowSeconds,
-                    pinchEndedAtSeconds = previous.pinchEndedAtSeconds,
+                    pinchEndedAtSeconds = pinchEndedAt,
                     abandonedThisGesture = false,
                 )
             return LatchResult(

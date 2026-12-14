@@ -165,10 +165,11 @@ object CabinCollision {
  * 这一项决定"推杆到底会不会压到仪表台侧面"。
  */
 object CabinFootprints {
+    private const val CONSOLE_SCALE = com.spacetraveler.cockpit.CockpitLayout.CONSOLE_SCALE
 
-    /** 中央仪表台：本地 x ±0.25 m、z ±0.36 m；装配根偏航 −90°。 */
+    /** 与仪表台的装配缩放同步，绕 Y 轴转 −90°。 */
     val consoleAtOrigin =
-        CabinFootprint(0f, 0f, halfWidth = 0.25f, halfDepth = 0.36f, yawRadians = -Math.PI.toFloat() / 2f)
+        CabinFootprint(0f, 0f, halfWidth = 0.276f * CONSOLE_SCALE, halfDepth = 0.5f * CONSOLE_SCALE, yawRadians = -Math.PI.toFloat() / 2f)
 
     /** 速度推杆：0.327 × 0.268 m 外接盒的一半。 */
     val throttleAtOrigin = CabinFootprint(0f, 0f, halfWidth = 0.164f, halfDepth = 0.134f)
@@ -179,11 +180,9 @@ object CabinFootprints {
     /**
      * 三件套默认横向位置（米）。
      *
-     * 仪表台转过 −90° 后世界 x 半宽 = 本地 z 半宽 0.36 m；推杆半宽 0.164 m。
-     * 要留 0.06 m 间隙，`x ≥ 0.36 + 0.164 + 0.06 = 0.584`，取 0.60。
-     * 旧值 0.46 会让推杆内缘压进仪表台侧面约 0.06 m —— 这就是用户报的"三件套默认重叠"。
+     * 左右各从距中心 60 cm 内移 10 cm，纵向位置不变。
      */
-    const val DEFAULT_CONTROL_X_M: Float = 0.60f
+    const val DEFAULT_CONTROL_X_M: Float = 0.50f
 
     /**
      * 三件套默认纵向位置（米）：仪表台在 −0.98，两杆在 −0.54（玩家手自然落点）。

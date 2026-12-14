@@ -12,6 +12,20 @@ import org.junit.Test
  * 是两条独立的修法，所以这里分别锁住，避免以后只留一条。
  */
 class PinchHoldTest {
+    @Test
+    fun conflictingSignalsDoNotRetriggerOnEveryOtherFrame() {
+        for (signal in listOf(geometry(0.3f).copy(platformStrength = 0.4f), geometry(0.9f).copy(platformStrength = 0.9f))) {
+            var state = HoldState()
+            repeat(10) { frame ->
+                val step = PinchHold.next(state, signal, frame * 0.02)
+                assertTrue(step.held)
+                assertTrue(step.started == (frame == 0))
+                state = step.state
+            }
+            assertTrue(PinchHold.next(state, geometry(0.9f), 0.3).ended)
+        }
+    }
+
 
     /** 几何信号：比值与距离同时给出（距离 = 比值 × 掌宽，掌宽取 0.041 m 的真机实测值）。 */
     private fun geometry(ratio: Float): HandPinchSignal {

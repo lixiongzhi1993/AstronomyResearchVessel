@@ -766,8 +766,8 @@ class CockpitLayoutTest {
         // 横向对称、同深度、同高度：三件仍然是"一套坐姿配合的装置"
         assertEquals(console.x, 0.0 + 1.2, 1e-5)
         // 2026-12-09：摇杆在 +X（右手）、推杆在 −X（左手）
-        assertEquals(joystick.x, 0.60 + 1.2, 1e-5)
-        assertEquals(throttle.x, -0.60 + 1.2, 1e-5)
+        assertEquals(joystick.x, 0.50 + 1.2, 1e-5)
+        assertEquals(throttle.x, -0.50 + 1.2, 1e-5)
         assertEquals(throttle.z, joystick.z, 1e-5)
         assertEquals(
             throttle.z + (CabinFootprints.DEFAULT_CONSOLE_Z_M - CabinFootprints.DEFAULT_CONTROL_Z_M),

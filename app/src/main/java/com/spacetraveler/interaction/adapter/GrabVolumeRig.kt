@@ -19,13 +19,7 @@ import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 
 /**
- * 抓握判定区的**半透明体积层**（调试观察用，`grab volume on`）。
- *
- * ## 它画什么
- *
- * 每一帧把 [GrabVolumeEntry] 里的图元画成半透明实心体：即时抓握 = 浅绿 70%，
- * 自锁定抓握 = 浅黄 70%（用户 2026-12-09 指定）。体积**就是**判定用的那份壳
- * （见 `GrabVolumeShape`），所以"看见的部分抓不到 / 空气里反而抓得到"一眼可辨。
+ * 只在抓握生效期间渲染，绿色代表即时部位，黄色代表自锁部位。
  *
  * ## 为什么不每帧建网格
  *
@@ -35,16 +29,11 @@ import com.spacetraveler.math.Vec3
  *
  * | 形状 | 单位网格 | 缩放 |
  * | --- | --- | --- |
- * | 长方体 | `createBox(0.5, 0.5, 0.5)` = 1 m 立方 | `2 × halfExtents` |
+ * | 长方体 | `createBox(1, 1, 1)` = 1 m 立方 | `2 × halfExtents` |
  * | 球 | `createSphere(0.5)` = 半径 0.5 m | 均匀 `2 × radius` |
  * | 圆柱 | `createCylinder(1, 0.5)` = 高 1 m、半径 0.5 m，轴沿局部 `+Y` | `(2r, 2·halfLength, 2r)` |
  *
- * 每个实例一份材质（淡出进度各不相同，不能共用底色）。
- *
- * ## 默认关闭
- *
- * 组合根只在 `grab volume on` 之后调用 [render]。关掉时 [render] 立刻收到空表，
- * 所有实例隐藏、不产生任何每帧开销（只遍历已建实例置 `isVisible = false` 一次）。
+ * 每个实例一份材质。抓握结束当帧隐藏，网格保留复用。
  */
 class GrabVolumeRig private constructor(
     private val content: SpatialViewContent,
@@ -267,11 +256,11 @@ class GrabVolumeRig private constructor(
         /** 单轴最小尺寸（米）：避免缩放为 0 的退化变换被平台剔除或除零。 */
         private const val MIN_SIZE_M: Float = 1e-3f
 
-        /** 即时抓握：浅绿 70%（用户 2026-12-09 指定）。 */
-        val INSTANT_TINT: Color4 = Color4(0.45f, 0.90f, 0.45f, 0.70f)
+        /** 即时抓握：半透明绿色。 */
+        val INSTANT_TINT: Color4 = Color4(0.10f, 1.00f, 0.32f, 0.13f)
 
-        /** 自锁定抓握：浅黄 70%（用户 2026-12-09 指定）。 */
-        val SELF_LOCKING_TINT: Color4 = Color4(1.00f, 0.92f, 0.45f, 0.70f)
+        /** 自锁定抓握：半透明黄色。 */
+        val SELF_LOCKING_TINT: Color4 = Color4(1.00f, 0.85f, 0.10f, 0.13f)
 
         /** 按语义取底色。 */
         fun tintOf(mode: GrabMode): Color4 =
@@ -339,7 +328,7 @@ private class UnitMeshes(
          */
         private fun create(): UnitMeshes =
             UnitMeshes(
-                box = globalize(MeshResource.createBox(Vector3(0.5f, 0.5f, 0.5f), 0f), "单位盒"),
+                box = globalize(MeshResource.createBox(Vector3(1f, 1f, 1f), 0.13f), "单位盒"),
                 sphere = globalize(MeshResource.createSphere(0.5f), "单位球"),
                 cylinder = globalize(MeshResource.createCylinder(1f, 0.5f), "单位圆柱"),
             )

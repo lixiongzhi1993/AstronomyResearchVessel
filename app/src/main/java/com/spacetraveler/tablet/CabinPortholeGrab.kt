@@ -255,6 +255,21 @@ class CabinPortholeGrab(
     }
 
     /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
+    fun heldPartId(): String? = grabbedPartId
+
+    fun heldShell(): GrabShell? {
+        val id = grabbedId ?: return null
+        val record = records().firstOrNull { it.id == id } ?: sourceRecord ?: return null
+        val start = startFrame
+        val center = dragCenterM
+        val frame = if (grabbedPartId == GrabCatalog.porthole.id && start != null && center != null) {
+            detachedFrameOf(start, startAnchor, center, dragRotation ?: quatOf(start))
+        } else frameOf(record) ?: return null
+        val shape = windowGrabShapeOf(record, frame) ?: return null
+        return if (grabbedPartId == GrabCatalog.portholeGlass.id) portholeGlassShellOf(shape, frame)
+        else portholeFrameShellsOf(shape, frame)
+    }
+
     fun activePartId(): String? = hold.state().partId ?: grabbedPartId
 
     /**

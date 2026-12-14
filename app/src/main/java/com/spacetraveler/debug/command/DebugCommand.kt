@@ -2722,6 +2722,7 @@ object ApplyProceduralSkyProbe : DebugCommand
          * 蜂鸟"绕食指飞"认这个手形；模拟器没有手指关节，不给这一项就没法取证。
          */
         val point: Boolean = false,
+        val left: Boolean = false,
     ) : DebugCommand
 
     /** 舱内调试手：关闭注入（`cabin hand off`），回到真实手部数据。 */
@@ -3651,7 +3652,7 @@ fun DebugCommand.describe(): String =
         is DebugCommand.SetCabinHandProbe ->
             String.format(
                 Locale.US,
-                "cabin hand %.2f %.2f %.2f yaw=%.0f° pitch=%.0f° roll=%.0f° %s",
+                "cabin hand ${if (left) "left " else ""}%.2f %.2f %.2f yaw=%.0f° pitch=%.0f° roll=%.0f° %s",
                 xM,
                 yM,
                 zM,

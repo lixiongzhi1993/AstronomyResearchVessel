@@ -95,6 +95,7 @@ class CockpitAssemblyRig private constructor(
 
     /** 姿态显示（有状态：一阶低通 + 松手回正）。 */
     private val attitude = CockpitAttitudeDisplay()
+    private val feedback = throttleModel?.let { ThrottleFeedbackRig(throttleRoot, it) }
 
     /** 起落架收放（有状态：线性推进）。 */
     private val gear = CockpitGearDisplay()
@@ -258,7 +259,7 @@ class CockpitAssemblyRig private constructor(
      * 抓握点在装配根坐标里的偏置按 v3 资产实测包络（`cockpit/SOURCE.md`）：
      * 摇杆球心 `y = 0.086`、总高 0.29 ⇒ 杆的抓握点在 `y ≈ 0.19`；
      * 推杆总高 0.20、滑架在顶部 ⇒ 推杆抓握点在 `y ≈ 0.15`；
-     * 底座抓握点贴近底面（`y ≈ 0.04`），仪表台取屏幕中段（`y ≈ 0.17`）。
+     * 底座抓握点贴近底面（`y ≈ 0.04`），仪表台取屏幕中段（`y ≈ 0.117`）。
      *
      * 抓握**区域**不在这里取半径：每个部位的形状登记在
      * [`CockpitGrabEnvelope`]（杆 = 胶囊、底座 / 仪表台 = 长方体），此处只给
@@ -270,7 +271,7 @@ class CockpitAssemblyRig private constructor(
             GrabFixture(GrabCatalog.throttleLever, throttleRoot, Vector3(0f, 0.15f, 0f)),
             GrabFixture(GrabCatalog.joystick, stickRoot, Vector3(0f, 0.05f, 0f)),
             GrabFixture(GrabCatalog.joystickLever, stickRoot, Vector3(0f, 0.19f, 0f)),
-            GrabFixture(GrabCatalog.console, consoleRoot, Vector3(0f, 0.17f, 0f)),
+            GrabFixture(GrabCatalog.console, consoleRoot, Vector3(0f, CockpitLayout.CONSOLE_LIFT_M, 0f)),
         )
 
     /** 按 id 找可抓握实体（找不到返回 `null`）。 */
@@ -443,6 +444,7 @@ class CockpitAssemblyRig private constructor(
      * @return 本帧编排结果（组合根只消费杆位 / 通道 / 松手归零）
      */
     fun stepControls(
+        eyeM: Vec3,
         tier: ThrottleTier,
         handLever: Float?,
         handStickPitch: Float?,
@@ -454,6 +456,7 @@ class CockpitAssemblyRig private constructor(
         val step =
             controls.step(handLever, handStickPitch, handStickYaw, tier, externalLever, nowSeconds, deltaSeconds)
         applyThrottleShake(step.shakeM)
+        feedback?.update(step, tier, nowSeconds, eyeM)
         controlPanels?.updateVisual(step.visual)
         return step
     }
@@ -582,6 +585,7 @@ class CockpitAssemblyRig private constructor(
         consoleScreen?.setParentVisible(visible)
         if (summonVisible == visible) return
         summonVisible = visible
+        if (!visible) feedback?.stop()
         var meshCount = 0
         for (root in listOf(consoleRoot, throttleRoot, stickRoot)) {
             val pending = ArrayDeque<Entity>()
@@ -607,6 +611,7 @@ class CockpitAssemblyRig private constructor(
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 中间屏释放失败 -> ${it.message}") }
         runCatching { controlPanels?.close() }
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 按钮面板释放失败 -> ${it.message}") }
+        feedback?.close()
         controls.reset()
         runCatching { trays?.close() }
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 托盘释放失败 -> ${it.message}") }
@@ -669,6 +674,7 @@ class CockpitAssemblyRig private constructor(
          */
         @OptIn(ExperimentalSpatialApi::class)
         suspend fun attach(
+            context: Context,
             content: SpatialViewContent,
             shell: ShipShell?,
             ship: ShipWireframe?,
@@ -765,7 +771,7 @@ class CockpitAssemblyRig private constructor(
                 throttleModel = throttleModel,
                 controlPanels = controlPanels,
                 floorBaseY = floorY,
-            )
+            ).also { it.feedback?.attach(context) }
         }
 
         /**

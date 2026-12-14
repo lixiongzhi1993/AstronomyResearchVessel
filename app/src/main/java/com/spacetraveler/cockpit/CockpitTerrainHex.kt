@@ -29,7 +29,7 @@ import kotlin.math.sin
 object CockpitTerrainHex {
 
     /** 托盘上六边形的外接圆半径（米）。 */
-    const val DEFAULT_DISPLAY_RADIUS_M: Float = 0.074f
+    const val DEFAULT_DISPLAY_RADIUS_M: Float = CockpitLayout.TERRAIN_HEX_RADIUS_M
 
     /** 六边形的边数 / 每环方位数。 */
     const val SECTORS: Int = 6
