@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "run_id": "2026-12-14-1237-iteration",
+  "goal": "蜂鸟离线问答和语音",
+  "created_at": "2026-12-14 12:37:04",
+  "updated_at": "2026-12-14 12:52:46",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 稀疏检索与动作门控测试",
+      "priority": "P1",
+      "acceptance": "64 问法、动作反例、收起与未加载门控通过",
+      "status": "done",
+      "evidence": "CompanionGuideTest 3/3；artifacts/guide-build.log",
+      "created_at": "2026-12-14 12:37:04",
+      "updated_at": "2026-12-14 12:51:15"
+    },
+    {
+      "id": "T2",
+      "title": "P2 语音构建及资源校验",
+      "priority": "P2",
+      "acceptance": "15 条中文录音可解码，无静音文件",
+      "status": "done",
+      "evidence": "tools/companion_voice/build.ps1 本机生成，soundfile 读取 15 个 PCM16 文件，4.05~5.49 秒",
+      "created_at": "2026-12-14 12:37:04",
+      "updated_at": "2026-12-14 12:48:22"
+    },
+    {
+      "id": "T3",
+      "title": "P3 双路播放与编译回归",
+      "priority": "P3",
+      "acceptance": "两种模拟器播放完成，收起拦截动作，Debug 构建通过",
+      "status": "done",
+      "evidence": "artifacts/guide-emulator.log 双路播完，收起拦截。artifacts/guide-build.log 构建成功，真机听感未测",
+      "created_at": "2026-12-14 12:37:04",
+      "updated_at": "2026-12-14 12:52:46"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": []
+}

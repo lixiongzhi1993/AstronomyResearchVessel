@@ -77,17 +77,20 @@ class PanoMeshTest {
         }
     }
 
-    /** 纬度：v=0 在天顶（+Y），v=1 在脚底（−Y）。 */
     @Test
-    fun `纬度方向上下不翻`() {
-        val mesh = buildPanoMesh(180f, 10f, latSteps, lonSteps)
-        val top = vertexAt(mesh, latIndex = 0, lonIndex = 4)
-        assertEquals(10f, top.second, 1e-4f)
-        val bottom = vertexAt(mesh, latIndex = latSteps, lonIndex = 4)
-        assertEquals(-10f, bottom.second, 1e-4f)
-        // UV：天顶 v=0、脚底 v=1
-        assertEquals(0f, mesh.uv[(0 * columnCount + 4) * 2 + 1], 1e-6f)
-        assertEquals(1f, mesh.uv[(latSteps * columnCount + 4) * 2 + 1], 1e-6f)
+    fun `半球和整球的视频纹理从脚底到天顶递增`() {
+        for (halfLongitude in listOf(90f, 180f)) {
+            val mesh = buildPanoMesh(halfLongitude, 10f, latSteps, lonSteps)
+            for (row in 0..latSteps) {
+                val column = lonSteps / 2
+                val index = (row * columnCount + column) * 2
+                val v = mesh.uv[index + 1]
+                assertEquals(0.5f, mesh.uv[index], 1e-6f)
+                assertEquals(1f - row.toFloat() / latSteps, v, 1e-6f)
+                val y = vertexAt(mesh, row, column).second
+                assertEquals(10f * kotlin.math.sin((v - 0.5) * Math.PI).toFloat(), y, 1e-4f)
+            }
+        }
     }
 
     /** 法线必须是单位向量且朝外；绕序必须"从球外看逆时针"（正面朝外 ⇒ 剔正面看内壁）。 */

@@ -80,3 +80,39 @@ python tools/tripo3d/align_portal.py tools/tripo3d/out/portal/portal_frame_slim/
 python tools/tripo3d/tripo.py validate tools/tripo3d/out/portal/portal_frame_slim/v1_sym_fitted.glb --max-triangles 8000 --max-texture 1024
 python tools/tripo3d/tripo.py view --path tools/tripo3d/out/portal/portal_frame_slim/v1_sym_fitted.glb
 ```
+
+---
+
+# 地表传送出口台（交付件：`teleport_pad_v1.glb`）
+
+出舱后脚下那块 1 m 见方的传送出口台。**与原门框是两个独立资产**，不要混为一件。
+
+| 项 | 值 |
+| --- | --- |
+| 工程副本 | `app/src/main/assets/portal/teleport_pad_v1.glb`（**671,096 B**） |
+| 原始资产 | `docs/传送出口.glb`（893 KB，5,948 面 / 9 mesh / 9 材质 / 4 贴图，水平 9.14 × 8.93 m） |
+| sha256 前 16 位 | `0322e000336258a1` |
+| 面数 / 材质 | **2,801 面 / 9 材质**（原始 5,948 面） |
+| 包络（X 宽 × Y 高 × Z 深） | **1.000 × 0.1659 × 0.9776 m** |
+| 水平最大半径 | **0.506 m**（对角线方向） |
+| 贴图 | 1×1024² PNG（法线，由 2048² 降采样）+ 3×JPEG（底色 / 两张自发光） |
+| 轴心 | 底面中心：`min y = 0`、X/Z 居中 |
+| 朝向 | 无需额外旋转（导入直接用） |
+| 作者 / 来源 | **DevPoly3D** — <https://sketchfab.com/DevPoly3D>，作品 "Sci-Fi Platform / Teleporter Pad–Unity & Unreal"，<https://sketchfab.com/3d-models/sci-fi-platform-teleporter-padunity-unreal-ec178b39b6da429ea8d5a26f0981be77> |
+| 许可 | **CC BY 4.0** — <https://creativecommons.org/licenses/by/4.0/>（署名义务见 `docs/asset-attribution.md`） |
+| 修改 | 减面（5,948 → 2,801）、法线贴图 2048² → 1024²、整体缩放到水平最大边 1.0 m、底面归零、X/Z 居中 |
+| 加工脚本 | `tools/asset/process_teleport_exit.py`（可重跑） |
+| 状态 | **已交付、已接线**（`EgressHatchRig` 加载；未做引擎内观感验收） |
+
+## 尺寸口径
+
+用户要求"水平大小压缩到 1 平方米范围内"。取**最大水平边 = 1.0 m**：
+X ∈ [−0.500, +0.500]、Z ∈ [−0.4888, +0.4888]，水平外接矩形 **1.000 × 0.9776 m² ≤ 1 m²**，
+最大水平半径 0.506 m。弹窗退出半径 `EgressPrompt.EGRESS_EXIT_RADIUS_M = 0.51 m` 就是按它定的
+（站在台子外沿以内才显示，走出外沿即消失）。
+
+## 复现
+
+```powershell
+python tools/asset/process_teleport_exit.py
+```

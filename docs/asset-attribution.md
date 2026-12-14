@@ -63,6 +63,7 @@ $zip.Dispose()
 | H | 类星体示踪 Quaia | `assets/starmap/observable-tracers.bin` | **K. Storey-Fisher et al.**，arXiv:2306.17749；Zenodo `10.5281/zenodo.10403370` | **CC BY 4.0** | 界面署名 |
 | I | 恒星表 HYG v4.1 | `assets/stars/star_catalog.bin` | **David Nash（astronexus）**；上游 Hipparcos / Yale BSC5 / Gliese | **CC BY-SA 4.0**（派生数据也须同许可） | 界面署名 |
 | J | 深空星表 OpenNGC（+ Abell 星系团） | `assets/deepsky/deep_sky_catalog.bin` | **Mattia Verga** / OpenNGC；Abell 部分 **NASA/GSFC HEASARC**（Abell, Corwin & Olowin 1989） | **CC BY-SA 4.0**（OpenNGC 部分）；公有领域（Abell 部分） | 界面署名（SA 部分） |
+| P | 地表传送出口台「Sci-Fi Platform / Teleporter Pad」 | `assets/portal/teleport_pad_v1.glb` | **DevPoly3D**（<https://sketchfab.com/DevPoly3D>） | **CC BY 4.0** | 界面署名 |
 
 ### 1.2 只在仓库内分发（不进 APK，公开仓库仍需署名）
 
@@ -82,7 +83,7 @@ $zip.Dispose()
 
 ## 2. 声明文本（逐条可复制）
 
-### 2.1 应用内「关于 / 制作名单」建议整段（A–J）
+### 2.1 应用内「关于 / 制作名单」建议整段（A–J、P）
 
 按下面顺序整段粘贴即可覆盖全部随包义务。**不要删「Modified:」那类行**：CC BY 要求
 「保留署名 + 标明做过修改 + 给出许可链接」，删了就变成"原样分发"的错误表述。
@@ -99,6 +100,13 @@ Rig & animation base: Animal Animator — https://animalanimator.com/
 
 Companion bird (fallback): "Hummingbird – Rigged, 6 Animations (Open Bill)"
 by Animal Animator (Sketchfab), CC BY 4.0, decimated & repacked.
+
+Teleport pad: "Sci-Fi Platform / Teleporter Pad–Unity & Unreal"
+by DevPoly3D — https://sketchfab.com/DevPoly3D
+https://sketchfab.com/3d-models/sci-fi-platform-teleporter-padunity-unreal-ec178b39b6da429ea8d5a26f0981be77
+Licensed under CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+Modified: decimated (5,948 → 2,801 tris), normal map downsampled 2048² → 1024²,
+rescaled to 1.0 m widest horizontal edge, base re-centred at y = 0.
 
 —— 声音 ——
 
@@ -155,6 +163,7 @@ CC BY 4.0, decimated (repository-only candidate, not shipped).
 | J | [`assets/deepsky/SOURCE.md`](../app/src/main/assets/deepsky/SOURCE.md) |
 | K | [`tools/sky/reference/SOURCE.md`](../tools/sky/reference/SOURCE.md) |
 | L / M / N / O | [`tools/asset/candidates/SOURCE.md`](../tools/asset/candidates/SOURCE.md)、[`robotic_hummingbird_v4/SOURCE.md`](../tools/asset/candidates/robotic_hummingbird_v4/SOURCE.md) |
+| P | [`assets/portal/SOURCE.md`](../app/src/main/assets/portal/SOURCE.md)（"地表传送出口台"一节） |
 
 ---
 
@@ -174,7 +183,7 @@ CC BY 4.0, decimated (repository-only candidate, not shipped).
 | Abell 星系团表 | `assets/deepsky/deep_sky_catalog.bin` 的一部分 | NASA/GSFC HEASARC | **公有领域** |
 | Planck 2013 微波背景图 | `assets/starmap/cmb-planck2013.jpg` | ESA / Planck Collaboration，NASA Planck Science Center 策展 | **公有领域** |
 | 母星系全景 / 星云层 / 深空图集 / 星系模型 | `assets/stars/home_galaxy_equirect_*.jpg`、`nebula_home_equirect_1024.png`、`assets/deepsky/deep_sky_atlas.bin` | 本项目自研渲染（生成器即源码） | 项目自有 |
-| 飞船 / 座舱 / 平板壳体 / 望远镜 / 传送门 / 飞行器 / 角色 / 星图桌 | `assets/{starship,cockpit,tablet,telescope,portal,vehicle,character,starmap}/*.glb` | 项目自建或 Tripo3D 生成（付费额度，按 Tripo 服务条款用于本项目） | 项目自有 / Tripo 条款 |
+| 飞船 / 座舱 / 平板壳体 / 望远镜 / 传送门门框 / 飞行器 / 角色 / 星图桌 | `assets/{starship,cockpit,tablet,telescope,portal,vehicle,character,starmap}/*.glb` | 项目自建或 Tripo3D 生成（付费额度，按 Tripo 服务条款用于本项目） | 项目自有 / Tripo 条款。**例外**：`portal/teleport_pad_v1.glb` 是第三方 CC BY 4.0，见 §1.1 P |
 | 鸟鸣五条 / 起飞降落等飞行音效 | `res/raw/sfx_bird_chirp_*.wav`（合成）、`res/raw/sfx_*.ogg`（开发人员提供） | `tools/asset/make_companion_sounds.py` 程序化合成；其余为开发人员提供 | 项目自有 |
 | 多媒体测试片源（自建三条） | `assets/media/sample_{2d,tb,360}.mp4` | ffmpeg `testsrc2` / Pillow 逐帧绘制 | 项目自有 |
 

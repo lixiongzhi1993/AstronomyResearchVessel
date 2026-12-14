@@ -64,13 +64,13 @@ class StageSpaceRulesTest {
                 "tablet/Host.kt",
                 """
                 val pointer = controllerRayOf()
-                    ?: hudEyeRay.currentRay()
+                    ?: hudEyeRay.currentGaze()
                 """.trimIndent(),
             )
             val problems = StageSpaceRules.rawAccessorViolations(root)
             assertTrue(
                 "原样使用眼球射线没有被拦：\n" + problems.joinToString("\n") { "  - $it" },
-                problems.any { it.contains("hudEyeRay.currentRay()") },
+                problems.any { it.contains("hudEyeRay.currentGaze()") },
             )
         } finally {
             root.deleteRecursively()
@@ -85,7 +85,7 @@ class StageSpaceRulesTest {
             write(
                 root,
                 "tablet/Host.kt",
-                "val pointer = stageFrame.toContentPointer(hudEyeRay.currentRay())\n",
+                "val pointer = stageFrame.toContentPointer(hudEyeRay.currentGaze())\n",
             )
             val problems = StageSpaceRules.rawAccessorViolations(root)
             assertTrue(

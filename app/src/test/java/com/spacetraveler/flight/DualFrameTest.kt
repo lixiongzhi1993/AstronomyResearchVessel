@@ -51,6 +51,21 @@ class DualFrameTest {
         2f * acos(abs(quaternion.w).coerceIn(-1f, 1f))
 
     @Test
+    fun `姿态口径默认是SKY 显式写入BODY后转向不把它冲回SKY`() {
+        // 默认口径 = SKY（飞行态）：所有既有 withShipAttitude 调用方行为不变
+        assertEquals("新状态默认 SKY", AttitudeFrame.SKY, FlightState().attitudeFrame)
+        val aimed = FlightState().withModelAttitude(modelDelta).withShipAttitude(shipAim)
+        assertEquals("默认写入 SKY", AttitudeFrame.SKY, aimed.attitudeFrame)
+
+        // 贴地口径写入 BODY 后，转向（FlightDynamics.step 右乘局部增量）必须保留 BODY，
+        // 不能把口径冲回默认 SKY —— 否则贴地转向后位移/走廊会用错口径（BUG-0375 复现第 2 次）。
+        val grounded = FlightState().withModelAttitude(modelDelta).withShipAttitude(shipAim, AttitudeFrame.BODY)
+        assertEquals("显式写入 BODY", AttitudeFrame.BODY, grounded.attitudeFrame)
+        val turned = run(grounded, FlightInput(yaw = 1f), seconds = 1f)
+        assertEquals("转向不得换口径", AttitudeFrame.BODY, turned.attitudeFrame)
+    }
+
+    @Test
     fun `初始状态满足 R 等于 Delta 乘 A 的逆`() {
         val state =
             FlightState()

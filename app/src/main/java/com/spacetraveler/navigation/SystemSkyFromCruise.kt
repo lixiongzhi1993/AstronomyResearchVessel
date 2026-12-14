@@ -2,6 +2,7 @@ package com.spacetraveler.navigation
 
 import com.spacetraveler.math.AngularSize
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.SkyToBodyFrame
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.planet.BodyScale
@@ -387,6 +388,15 @@ object SystemSkyFromCruise {
                 if (it.lengthSquared() < 0.5f) starForward else it
             }
         return SkyToBodyFrame(starForward.toDoubleVec3()).toBody(dir.toDoubleVec3()).toVec3().normalized()
+    }
+
+    /**
+     * 系内局部 → 天球的旋转。与 [localDirectionOf] 互逆；零向量仍由 [SkyToBodyFrame] 退回 −Z。
+     * 三根轴都取同一份基，不能只对齐 +Z，否则斜向或近极区到站会丢滚转。
+     */
+    internal fun localToSkyRotation(starStageDirection: Vec3): FlightQuat {
+        val (right, up, forward) = localBasisOf(starStageDirection.normalized())
+        return FlightQuat.quatFromBasis(right, up, forward)
     }
 
     /**

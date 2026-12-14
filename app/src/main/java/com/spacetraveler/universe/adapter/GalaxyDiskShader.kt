@@ -13,6 +13,7 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.ShaderGraphMaterial
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.galaxy.GalaxyDiskProperties
+import com.spacetraveler.galaxy.GalaxyPointLod
 import com.spacetraveler.platform.quatFromTo
 import java.util.Locale
 
@@ -66,6 +67,13 @@ class GalaxyDiskShader(
 
     /** 当前拉线倍率（沿视线方向 +Z 拉伸，见 [GalaxyModelRig.setStretch]）。 */
     private var stretch = 1f
+
+    /**
+     * 当前原地放大倍率（2026-12-11 起：逼近不再收缩距离，只放大模型）。
+     *
+     * 与星点那一侧同一套语义，见 [GalaxyModelRig.setScale]。
+     */
+    private var modelScale = 1f
 
     /** 当前可见性（只在 [setVisible] 里改；**不要**每帧切，见 KB 的 `isVisible` 坑）。 */
     private var visible = true
@@ -250,6 +258,19 @@ class GalaxyDiskShader(
         applyTransform()
     }
 
+    /**
+     * 设置**原地放大**倍率（逼近第 ④ 段；与星点那一侧同一个量）。
+     *
+     * 底盘四边形的缩放 = `2 × 盘半径 × 倍率`，因为着色器按"盘半径 = 1"工作
+     * （见 [createGalaxyDiskQuadMeshModel]）。
+     *
+     * @param scale 均匀放大倍率（`1` = 建件尺寸）
+     */
+    fun setScale(scale: Float) {
+        this.modelScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        applyTransform()
+    }
+
     /** 显示 / 隐藏（不释放资源）。 */
     fun setVisible(visible: Boolean) {
         this.visible = visible
@@ -310,10 +331,10 @@ class GalaxyDiskShader(
         material = null
     }
 
-    /** 把缩放与朝向写回实体（盘半径 = 2 × 半边；`stretch` 只作用在 z 上）。 */
+    /** 把缩放与朝向写回实体（盘半径 = 2 × 半边 × 放大倍率；`stretch` 只作用在 z 上）。 */
     private fun applyTransform() {
         val transform = entity?.components?.get(TransformComponent::class.java) ?: return
-        val diameter = diskRadiusM * 2f
+        val diameter = diskRadiusM * 2f * modelScale
         runCatching { transform.setScaleVector(Vector3(diameter, diameter, stretch)) }
             .onFailure { Log.w(TAG, "GALAXY-DISK: 设置缩放失败 -> ${it.message}") }
     }
@@ -428,6 +449,12 @@ class GalaxyDiskShader(
 
         /** 拉线上限（与 `GalaxyModelRig.MAX_STRETCH` 同值）。 */
         private const val MAX_STRETCH = 12f
+
+        /** 放大上限（与 `GalaxyModelRig.MAX_SCALE` 同值：两侧必须同一个上限）。 */
+        private const val MAX_SCALE = GalaxyPointLod.MAX_IN_PLACE_SCALE
+
+        /** 放大下限（与 `GalaxyModelRig.MIN_SCALE` 同值）。 */
+        private const val MIN_SCALE = 0.05f
 
         /** 方向退化下限（米）。 */
         private const val MINIMUM_DIRECTION_LENGTH = 1e-4f

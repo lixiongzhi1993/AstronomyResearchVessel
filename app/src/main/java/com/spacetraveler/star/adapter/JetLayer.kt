@@ -27,8 +27,8 @@ import kotlin.math.sqrt
  *
  * ## 亮度不用 `isVisible`
  *
- * `ModelComponent.isVisible` 反复切换后存在"不再恢复绘制"的平台坑（KB 06 §5，
- * `AvatarGroundGlow` 有记录）。射流是加法混合，把基色写成 0 就等于不可见，
+ * `ModelComponent.isVisible` 反复切换后存在"不再恢复绘制"的平台坑（KB 06 §5）。
+ * 射流是加法混合，把基色写成 0 就等于不可见，
  * 而且随时能恢复 —— 所以 [setLevel] 只改材质基色。
  *
  * ## 两层的分工（2026-12-06 第七轮，照参照图重做）

@@ -1,0 +1,25 @@
+{
+  "object": "天文资料卡",
+  "sources": [
+    "docs/voice/astronomy.json"
+  ],
+  "instructions": "天文资料卡的使用方法与常见问题",
+  "clips": [
+    {
+      "id": "astronomy",
+      "answer": "这是相关的天文资料，点开链接还能了解更多。",
+      "questions": [
+        "怎么看天文资料卡",
+        "天文卡片有什么用"
+      ]
+    },
+    {
+      "id": "closecard",
+      "answer": "点系统显示屏下方的关闭按钮就可以啦。",
+      "questions": [
+        "怎么关闭天文资料卡",
+        "资料卡怎么关"
+      ]
+    }
+  ]
+}

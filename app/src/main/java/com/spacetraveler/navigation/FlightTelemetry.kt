@@ -3,6 +3,7 @@
 import com.spacetraveler.flight.FlightState
 import com.spacetraveler.drive.ThrottleLever
 import com.spacetraveler.drive.ThrottleTier
+import com.spacetraveler.flight.formatSpeedKmPerSecondReadout
 import com.spacetraveler.flight.formatTwoSignificantDigits
 import com.spacetraveler.drive.SpeedBand
 import com.spacetraveler.flight.isStationary
@@ -124,9 +125,13 @@ data class FlightTelemetry(
      * 速度读数，例如 `42.0 km/s` / `-12 km/s`（后退）。见 [displaySpeedKmPerSecond]。
      *
      * 单位 `km/s` 中英共用，所以这一条留在数据类里 —— 它不是"要翻译的措辞"。
+     *
+     * 数值 > 10000 km/s 时切指数记法（`3.4e7 km/s`），否则 HUD / 驾驶台 / 座舱屏上
+     * 会是一串被零撑满的裸数字（负责人 2026-12-14 需求 3）。口径在
+     * [formatSpeedKmPerSecondReadout]，三块显示屏共用这一份。
      */
     val speedReadout: String
-        get() = "${formatTwoSignificantDigits(displaySpeedKmPerSecond)} km/s"
+        get() = "${formatSpeedKmPerSecondReadout(displaySpeedKmPerSecond)} km/s"
 
     /**
      * 跃迁档是否"只能向前"（无转向 / 无平移 / 无后退）。

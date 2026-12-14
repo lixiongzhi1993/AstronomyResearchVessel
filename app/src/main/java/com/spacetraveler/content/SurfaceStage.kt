@@ -46,6 +46,7 @@ import com.spacetraveler.egress.adapter.EgressPromptRig
 import com.spacetraveler.hud.HudInventoryItem
 import com.spacetraveler.hud.HudPanelSlot
 import com.spacetraveler.hud.HudPointer
+import com.spacetraveler.hud.toHudPointer
 import com.spacetraveler.hud.HudSurfaceContext
 import com.spacetraveler.hud.HudViewerPose
 import com.spacetraveler.hud.adapter.ControllerRaySource
@@ -67,13 +68,12 @@ import com.spacetraveler.media.adapter.MediaStageTransition
 import com.spacetraveler.navigation.SurfaceGeo
 import com.spacetraveler.porthole.PortholeSpace
 import com.spacetraveler.surface.cloud.CloudStatusText
-import com.spacetraveler.surface.ShipLamp
 import com.spacetraveler.sound.AudioListeningStage
 import com.spacetraveler.sound.ShipCueChannel
 import com.spacetraveler.sound.ShipCueRoute
 import com.spacetraveler.sound.SoundCue
 import com.spacetraveler.sound.adapter.ShipSpatialCues
-import com.spacetraveler.tablet.EyeRaySource
+import com.spacetraveler.gaze.adapter.EyeTrackingSource
 import com.spacetraveler.tablet.HeadPose
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.tablet.toContentDirectionOrSelf
@@ -268,10 +268,10 @@ private class SurfaceWorldScene(
     /**
      * 眼球注视射线：地表弹窗与 HUD 的"看着就指"用它，没数据时退回 [hmd] 的头朝向。
      *
-     * 构造时传 Activity 上下文，只为一次性申请 `EYE_TRACKING`（见 `tablet/EyeRaySource`）；
+     * 构造时传 Activity 上下文，只为一次性申请 `EYE_TRACKING`（见 `gaze/adapter/EyeTrackingSource`）；
      * 拿不到数据不影响任何画面状态，只是退回"头往哪看 = 指向哪"。
      */
-    private val eyeRay = EyeRaySource(context)
+    private val eyeRay = EyeTrackingSource(context)
 
     /** 调试指令队列：本 Stage 自己的；谁消费由 [DebugCommandChannel] 裁定。 */
     private val debugInbox = DebugCommandInbox()
@@ -361,9 +361,6 @@ private class SurfaceWorldScene(
     /** 上一帧弹窗是否显示；喂给 `EgressPrompt.update` 的迟滞。 */
     private var boardPromptWasVisible: Boolean = false
 
-    /** 玩家按过取消后压住弹窗，直到走出退出半径（0.75 m）。 */
-    private var boardPromptCancelled: Boolean = false
-
     /**
      * 回舱弹窗是否"已武装"（走过一次出光束区）。
      *
@@ -371,7 +368,7 @@ private class SurfaceWorldScene(
      * 不武装的话，刚落到地表的第一帧就会问「是否返回驾驶舱？」，玩家还没站稳就撞上弹窗。
      * 用户原话是"**进入**飞船尾部光束区域"，所以必须先离开一次再走进来才算"进入"。
      *
-     * 置真的条件：距离 > `BOARD_EXIT_RADIUS_M`（0.75 m）；只在切到地表时重置为 `false`。
+     * 置真的条件：距离 > `BOARD_EXIT_RADIUS_M`（0.60 m）；只在切到地表时重置为 `false`。
      */
     private var boardPromptArmed: Boolean = false
 
@@ -519,11 +516,11 @@ private class SurfaceWorldScene(
      *
      * "回舱则是进入飞船尾部光束区域，hud 弹窗『是否返回驾驶舱？』点击确认则黑屏加载回房间驾驶舱"。
      *
-     * - 触发中心 = 接引光柱落点（[SurfaceWorldRig.boardingBeaconXZ]），与画出来的光柱同一个坐标；
-     * - 进入 0.60 m 显示、离开 0.75 m 消失（`EgressPrompt` 的 BOARD 档迟滞）；
+     * - 触发中心 = 接引光柱落点（[SurfaceWorldRig.boardingBeaconXZ]），与画出来的光柱 / 地面光圈同一个坐标；
+     * - 进入 0.55 m 显示、离开 0.60 m 消失（`EgressPrompt` 的 BOARD 档迟滞）；
      * - 确认走 [onBoardRequested]（组合根 → `EgressStageTransition.requestCabin`），
      *   本类不直接切 Stage；
-     * - 取消压到走出退出半径为止。
+     * - 取消方式只有"离开光圈"：走出去 0.60 m 就隐藏，再走回来会重新问（2026-12-11 起没有取消按钮）。
      *
      * @param pose 本帧头姿；`null` = 平台还没给（弹窗保持隐藏，不拿兜底眼位误触发）
      * @param triggerClicked 本帧是否有一次扳机点击（已由调用方从输入源取出，**本方法只在需要时认领**）
@@ -542,10 +539,7 @@ private class SurfaceWorldScene(
         val distanceM = kotlin.math.hypot(eye.x.toDouble() - beacon.xM, eye.z.toDouble() - beacon.zM)
         if (!boardPromptArmed && distanceM > EgressPrompt.BOARD_EXIT_RADIUS_M) {
             boardPromptArmed = true
-            Log.i(TAG_SURFACE_STAGE, "BOARD: 已走出光束区，回舱提示武装（再走进来才会问）")
-        }
-        if (boardPromptCancelled && distanceM > EgressPrompt.BOARD_EXIT_RADIUS_M) {
-            boardPromptCancelled = false
+            Log.i(TAG_SURFACE_STAGE, "BOARD: 已走出光圈，回舱提示武装（再走进来才会问）")
         }
         val decision =
             EgressPrompt.update(
@@ -554,7 +548,8 @@ private class SurfaceWorldScene(
                 wasVisible = boardPromptWasVisible,
             )
         boardPromptWasVisible = decision.visible
-        val shouldShow = decision.visible && boardPromptArmed && !boardPromptCancelled
+        // 取消方式只有"离开光圈"：退出半径一到就隐藏，再走回来会重新问（不再有取消按钮）。
+        val shouldShow = decision.visible && boardPromptArmed
         val prompt =
             egressPromptRig
                 ?: EgressPromptRig.create(promptContent, EgressPromptKind.BOARD, hudUploadExecutor)?.also {
@@ -570,7 +565,7 @@ private class SurfaceWorldScene(
             pointer =
                 debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
                     ?: stageFrame.toContentPointer(controllerRay.currentRay())
-                    ?: stageFrame.toContentPointer(eyeRay.currentRay())
+                    ?: stageFrame.toContentPointer(eyeRay.currentGaze()?.toHudPointer())
                     ?: HudPointer(originM = eye, direction = pose.forward),
             deltaSeconds = deltaSeconds,
         )
@@ -585,7 +580,7 @@ private class SurfaceWorldScene(
             val ray =
                 debugBoardRay?.let { HudPointer(originM = eye, direction = it.direction) }
                     ?: stageFrame.toContentPointer(controllerRay.currentRay())
-                    ?: stageFrame.toContentPointer(eyeRay.currentRay())
+                    ?: stageFrame.toContentPointer(eyeRay.currentGaze()?.toHudPointer())
                     ?: HudPointer(originM = eye, direction = pose.forward)
             clickedButton = prompt.hitTest(ray)
             Log.i(
@@ -603,11 +598,6 @@ private class SurfaceWorldScene(
                     prompt.hide()
                     boardPromptWasVisible = false
                 }
-            }
-            EgressPromptButton.CANCEL -> {
-                boardPromptCancelled = true
-                prompt.hide()
-                Log.i(TAG_SURFACE_STAGE, "BOARD: 弹窗取消 → 本次走进光束不再询问")
             }
             null -> Unit
         }
@@ -641,7 +631,7 @@ private class SurfaceWorldScene(
                 ?: stageFrame.toContentPointer(controllerRay.currentRay())
         // 没有手柄时用**眼球**注视射线（只动眼不转头也要跟），再没有才退回头朝向
         val pointer =
-            controllerPointer ?: stageFrame.toContentPointer(eyeRay.currentRay()) ?: HudPointer(originM = eye, direction = head.forward)
+            controllerPointer ?: stageFrame.toContentPointer(eyeRay.currentGaze()?.toHudPointer()) ?: HudPointer(originM = eye, direction = head.forward)
         val gripHeld =
             controllerPointer != null && controllerRay.gripSignalSeen() && controllerRay.gripHeld()
         deck.update(
@@ -674,7 +664,6 @@ private class SurfaceWorldScene(
             .onFailure { Log.w(TAG_SURFACE_STAGE, "HUD: 四面板释放失败 -> ${it.message}") }
         hudDeck = null
         boardPromptWasVisible = false
-        boardPromptCancelled = false
         boardPromptArmed = false
         if (controllerStarted) {
             controllerStarted = false
@@ -782,11 +771,6 @@ private class SurfaceWorldScene(
             Log.i(TAG_SURFACE_STAGE, "HUD-SWIPE: ${event.describe()} → $reply")
         }
         scope.launch {
-            // 两件要读文件的东西一起发出去：遮罩不必等两轮（形象失败只降级，不影响走动）
-            launch {
-                world.loadAvatar()
-                Log.i(TAG_SURFACE_STAGE, "SURFACE-STAGE: 形象装配阶段结束")
-            }
             world.loadShip()
             Log.i(TAG_SURFACE_STAGE, "SURFACE-STAGE: 飞船装配阶段结束（${world.lastTick}）")
         }
@@ -908,25 +892,6 @@ private class SurfaceWorldScene(
                             rig?.debugTravel(command.distanceM, command.yawDegrees) ?: "地表世界还没装配"
                         DebugCommand.AvatarStickLive ->
                             rig?.useLiveStick() ?: "地表世界还没装配"
-                        is DebugCommand.SetAvatarLampVisible ->
-                            rig?.setAvatarLampEnabled(command.visible) ?: "地表世界还没装配"
-                        is DebugCommand.SetAvatarLampIntensity ->
-                            rig?.setAvatarLampIntensity(command.intensity) ?: "地表世界还没装配"
-                        DebugCommand.AvatarJump -> rig?.requestJump() ?: "地表世界还没装配"
-                        DebugCommand.AvatarJointProbe -> rig?.probeAvatarJoint() ?: "地表世界还没装配"
-                        DebugCommand.AvatarJointProbeReport ->
-                            rig?.probeAvatarJointReport() ?: "地表世界还没装配"
-                        is DebugCommand.AvatarJointHold ->
-                            rig?.holdAvatarJoint(command.boneName, command.yawDegrees) ?: "地表世界还没装配"
-                        is DebugCommand.SetAvatarBodyVisible -> {
-                            val world = rig
-                            if (world == null) {
-                                "地表世界还没装配"
-                            } else {
-                                world.debugAvatarVisible = command.visible
-                                "avatar body：形象本体 -> ${if (command.visible) "显示（只在第一人称）" else "隐藏（整机不画）"}"
-                            }
-                        }
                         DebugCommand.AvatarHandStatus ->
                             rig?.avatarHandStatusLine() ?: "地表世界还没装配"
                         is DebugCommand.SetAvatarHandInject ->
@@ -945,6 +910,14 @@ private class SurfaceWorldScene(
                             "云实现=${if (command.enabled) "GPU 片元体积步进" else "CPU 烘顶点色"}" +
                                 "（下一帧生效；GPU 建件在第一次绘制时付一次）"
                         }
+                        is DebugCommand.SetBodySkinAtlas -> {
+                            DebugSwitches.bodySkinAtlas = command.enabled
+                            "皮肤图集=${if (command.enabled) "开" else "关"}" +
+                                "（T1 代理 / S 壳下一帧重建；地表世界不读这条）"
+                        }
+                        DebugCommand.BodySkinAtlasStatus ->
+                            "皮肤图集=${if (DebugSwitches.bodySkinAtlas) "开" else "关"} " +
+                                com.spacetraveler.surface.adapter.BodySkinAtlasTextures.describe()
                         is DebugCommand.SetCloudGpuDebug -> {
                             DebugSwitches.cloudGpuDebugMode = command.mode
                             "云调试档=${"%.0f".format(command.mode)}（GPU 实现下生效）"
@@ -973,141 +946,6 @@ private class SurfaceWorldScene(
                             }
                         }
                         DebugCommand.CloudStatus -> cloudStatusLine()
-                        is DebugCommand.SetTerrainReliefDepth -> {
-                            val scale = command.scale
-                            if (scale != null) {
-                                DebugSwitches.terrainReliefDepthScale = scale.coerceIn(0f, 2f)
-                            }
-                            val world = rig
-                            when {
-                                world == null -> String.format(
-                                    Locale.US,
-                                    "surface relief 倍率=%.2f（地表世界还没装配；新块上传时会带上它）",
-                                    DebugSwitches.terrainReliefDepthScale,
-                                )
-                                scale == null -> String.format(
-                                    Locale.US,
-                                    "surface relief 倍率=%.2f（0=关，1=标准）",
-                                    DebugSwitches.terrainReliefDepthScale,
-                                )
-                                else -> {
-                                    val written = world.applyReliefDepthScale()
-                                    String.format(
-                                        Locale.US,
-                                        "surface relief 倍率=%.2f 已写槽位=%d（下一帧生效）",
-                                        DebugSwitches.terrainReliefDepthScale,
-                                        written,
-                                    )
-                                }
-                            }
-                        }
-                        is DebugCommand.SetTerrainDetailTextureMix -> {
-                            val weight = command.weight
-                            if (weight != null) {
-                                DebugSwitches.terrainDetailTextureMix = weight.coerceIn(0f, 1f)
-                            }
-                            val world = rig
-                            when {
-                                world == null -> String.format(
-                                    Locale.US,
-                                    "surface texture 权重=%.2f（地表世界还没装配；新块上传时会带上它）",
-                                    DebugSwitches.terrainDetailTextureMix,
-                                )
-                                weight == null -> String.format(
-                                    Locale.US,
-                                    "surface texture 权重=%.2f（0=关，1=产品值）",
-                                    DebugSwitches.terrainDetailTextureMix,
-                                )
-                                else -> {
-                                    val written = world.applyDetailTextureMix()
-                                    String.format(
-                                        Locale.US,
-                                        "surface texture 权重=%.2f 已写槽位=%d（下一帧生效）",
-                                        DebugSwitches.terrainDetailTextureMix,
-                                        written,
-                                    )
-                                }
-                            }
-                        }
-                        is DebugCommand.SetTerrainEdgeBand -> {
-                            DebugSwitches.terrainEdgeBand = command.enabled
-                            val world = rig
-                            val released = world?.applyTerrainEdgeBand() ?: 0
-                            String.format(
-                                Locale.US,
-                                "地形边界带=%s（重建 %d 块；洋红窄带 = 四叉树块边界）%s",
-                                if (command.enabled) "on" else "off",
-                                released,
-                                if (world == null) "；地表世界还没装配（新块上传时会读当前开关）" else "",
-                            )
-                        }
-                        is DebugCommand.SetTerrainSeamStitch -> {
-                            DebugSwitches.terrainSeamStitch = command.enabled
-                            val world = rig
-                            val released = world?.applyTerrainSeamStitch() ?: 0
-                            String.format(
-                                Locale.US,
-                                "地形接缝缝合=%s（重建 %d 块；off = 复现跨级落差）%s",
-                                if (command.enabled) "on" else "off",
-                                released,
-                                if (world == null) "；地表世界还没装配（新块上传时会读当前开关）" else "",
-                            )
-                        }
-                        is DebugCommand.SetTerrainDetailMacroStrength -> {
-                            val strength = command.strength
-                            if (strength != null) {
-                                DebugSwitches.terrainMacroStrength = strength.coerceIn(0f, 1f)
-                            }
-                            val world = rig
-                            when {
-                                world == null -> String.format(
-                                    Locale.US,
-                                    "surface macro 强度=%.2f（地表世界还没装配；新块上传时会带上它）",
-                                    DebugSwitches.terrainMacroStrength,
-                                )
-                                strength == null -> String.format(
-                                    Locale.US,
-                                    "surface macro 强度=%.2f（0=只剩细节层，0.55=产品值）",
-                                    DebugSwitches.terrainMacroStrength,
-                                )
-                                else -> {
-                                    val written = world.applyDetailMacroStrength()
-                                    String.format(
-                                        Locale.US,
-                                        "surface macro 强度=%.2f 已写槽位=%d（下一帧生效）",
-                                        DebugSwitches.terrainMacroStrength,
-                                        written,
-                                    )
-                                }
-                            }
-                        }
-                        is DebugCommand.SetShipLampGain -> {
-                            val gain = command.gain
-                            if (gain != null) DebugSwitches.shipLampGain = gain
-                            val world = rig
-                            when {
-                                world == null -> String.format(
-                                    Locale.US,
-                                    "surface lamp 增益=%.2f（地表世界还没装配；新块上传时会带上它）",
-                                    DebugSwitches.shipLampGain,
-                                )
-                                gain == null -> String.format(
-                                    Locale.US,
-                                    "surface lamp 增益=%.2f（0=关灯，%.2f=产品值）",
-                                    DebugSwitches.shipLampGain,
-                                    ShipLamp.DEFAULT_GAIN,
-                                )
-                                else -> {
-                                    val written = world.applyShipLamp()
-                                    String.format(
-                                        Locale.US,
-                                        "surface lamp 增益=%.2f 已写槽位=%d（下一帧生效）",
-                                        DebugSwitches.shipLampGain,
-                                        written,
-                                    )
-                                }
-                            }
-                        }
                         is DebugCommand.SetHudRay -> {
                             val azimuth = command.azimuthDegrees
                             if (azimuth == null) {
@@ -1550,8 +1388,8 @@ private class SurfaceWorldScene(
     }
 
     /**
-     * `avatar status` 的回执：这一轮地表移动做到"指示器 + 地面采样 + 摇杆走（推杆 → 走 → 对齐）"，
-     * 把能读到的状态一次说清（形象本体尚未接入，见 `P4-D6f`）。
+     * `avatar status` 的回执：这一轮地表移动做到"指示器 + 地面采样 + 指点瞬移（瞄准 → 确认瞬移）"，
+     * 把能读到的状态一次说清。
      */
     private fun avatarStatusLine(): String {
         val rig = rig ?: return "avatar：地表世界还没装配"

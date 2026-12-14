@@ -58,7 +58,7 @@ class PortholeVisual private constructor(
     val recordId: Long,
     /** 所有子实体的父实体：位置 = 墙面上的锚点，朝向 = 墙面基向量。 */
     val root: Entity,
-    private val planeFrame: PlaneFrame,
+    private var planeFrame: PlaneFrame,
     /** 真实舷窗的 Portal 世界；虚拟舷窗为 null。 */
     private val portalWorld: Entity?,
     /** 真实舷窗窗面的材质（PortalMaterial 或洋红占位）；虚拟舷窗为 null。 */
@@ -215,7 +215,11 @@ class PortholeVisual private constructor(
      *
      * @param record 该舷窗的逻辑状态（形状、样式、状态、重心）
      */
-    fun update(record: PortholeRecord) {
+    fun update(record: PortholeRecord, frame: PlaneFrame = planeFrame) {
+        if (planeFrame != frame) {
+            planeFrame = frame
+            lastAnchor = null
+        }
         require(record.id == recordId) { "记录 id=${record.id} 与 visual id=$recordId 不一致" }
         val outline = regionOutline(record)
         if (outline.size < 3) {
@@ -245,6 +249,36 @@ class PortholeVisual private constructor(
         updateBand(outline, record.anchor, record.style)
         updateOutlineLine(outline, record.anchor, isReal, tone)
         updateHandles(record, record.anchor, isReal)
+        if (captureHidden) suppressWindow()
+    }
+
+    private var captureHidden = false
+    private var visibleHandles = 0
+
+    /** Preserve geometry, placement, activity and the shared universe behind the capture dome. */
+    fun setCaptureHidden(hidden: Boolean) {
+        if (captureHidden == hidden) return
+        captureHidden = hidden
+        if (hidden) {
+            suppressWindow()
+        } else {
+            face?.takeIf { it.triangleCount > 0 }?.let { applyFacePresentation(it) }
+            band?.let { it.setVisible(it.triangleCount > 0) }
+            outlineLine?.let { it.setVisible(it.triangleCount > 0) }
+            handleEntities.take(visibleHandles).forEach {
+                it.components[ModelComponent::class.java]?.isVisible = true
+            }
+        }
+    }
+
+    private fun suppressWindow() {
+        face?.let {
+            setPortalEnabled(it, false, "全沉浸取证")
+            it.setVisible(false)
+        }
+        band?.setVisible(false)
+        outlineLine?.setVisible(false)
+        handleEntities.forEach { it.components[ModelComponent::class.java]?.isVisible = false }
     }
 
     /**
@@ -287,6 +321,8 @@ class PortholeVisual private constructor(
                 .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: 舷窗 id=$recordId 释放材质失败 -> ${it.message}") }
         }
         ownedMaterials.clear()
+        grain?.close()
+        grain = null
     }
 
     /** 把 root 摆到锚点并转向墙面。锚点没变时跳过。 */
@@ -602,6 +638,11 @@ class PortholeVisual private constructor(
      * 每扇窗只有换侧 / 换形态 / 进出休眠档时才会走到这里，所以这里写 ECS 不做节流。
      */
     private fun applyFacePresentation(surface: PortholeSurface) {
+        if (captureHidden) {
+            setPortalEnabled(surface, false, "全沉浸取证")
+            surface.setVisible(false)
+            return
+        }
         val mode = faceMode ?: return
         val tone = lastFaceTone ?: return
         val dormant = activityTier == WindowActivityTier.DORMANT
@@ -645,6 +686,8 @@ class PortholeVisual private constructor(
      * 只做一圈平面三角形是没厚度的薄片，从侧面看边框会"消失"（负责人 2026-10-31 反馈）。
      * 挤出后玻璃凹在框里，才有"镶嵌在墙上的玻璃"的观感。
      */
+    private var grain: com.pico.spatial.core.ecs.resource.TextureResource? = null
+
     private fun updateBand(outline: List<Point2>, anchor: Point2, style: PortholeStyle) {
         val solid =
             buildPortholeSolid(
@@ -658,7 +701,12 @@ class PortholeVisual private constructor(
             band?.hide()
             return
         }
-        val material = bandMaterials.getOrPut(style) { own(FrameMaterialPalette.frameMaterial(style)) }
+        val material = bandMaterials.getOrPut(style) {
+            val wood = style.color == com.spacetraveler.window.model.FrameColor.OAK ||
+                style.color == com.spacetraveler.window.model.FrameColor.WALNUT
+            if (wood && grain == null) grain = runCatching { FrameMaterialPalette.woodGrain() }.getOrNull()
+            own(FrameMaterialPalette.frameMaterial(style, grain.takeIf { wood }))
+        }
         var surface = band
         if (surface == null) {
             surface =
@@ -711,6 +759,7 @@ class PortholeVisual private constructor(
 
     /** 控制点小球：只画"真能拖"的点，编辑态才有。 */
     private fun updateHandles(record: PortholeRecord, anchor: Point2, isReal: Boolean) {
+        visibleHandles = 0
         if (isReal || record.state != PortholeState.EDITING) {
             handleEntities.forEach { entity -> entity.components[ModelComponent::class.java]?.isVisible = false }
             return
@@ -725,6 +774,7 @@ class PortholeVisual private constructor(
                     ?: return
         handleMesh = mesh
         ensureHandleEntities(points.size, mesh)
+        visibleHandles = points.size
         for ((index, entity) in handleEntities.withIndex()) {
             val model = entity.components[ModelComponent::class.java]
             if (index >= points.size) {
@@ -753,6 +803,7 @@ class PortholeVisual private constructor(
 
     /** 隐藏所有可换形状的面（几何为空时用）。 */
     private fun hideAll() {
+        visibleHandles = 0
         face?.hide()
         band?.hide()
         outlineLine?.hide()

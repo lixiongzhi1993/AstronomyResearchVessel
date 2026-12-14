@@ -197,6 +197,21 @@ enum class PerfModule(
             "ST/t2Bind",
             "ST/t2Raster",
             "ST/t2Upload",
+            // 2026-12-12 卡顿定位：`cruiseSurfaceBand` 内部逐帧步骤拆成子切片。
+            // 之前只有父切片，看到"250 ms"也答不出是规划、缝合、调度还是上传。
+            // 命名以 `ST/terrain` 开头，一眼能看出是同一条流式装配链路。
+            "ST/terrainBandPlan",
+            "ST/terrainPlan",
+            "ST/terrainSeam",
+            "ST/terrainPin",
+            "ST/terrainStream",
+            "ST/terrainDrain",
+            "ST/terrainUpload",
+            "ST/terrainEvict",
+            "ST/terrainSubmit",
+            "ST/terrainHorizon",
+            "ST/terrainLamp",
+            "ST/terrainDetail",
         ),
         cpuInvisibleReason = "地形与水体由同一张网格、同一支片元着色器画（海平面以下是水的分支）；" +
             "主线程只做建块与上传，画的开销在 GPU。要量它只能看帧间隔差，不能看均摊/帧。",

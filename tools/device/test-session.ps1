@@ -75,6 +75,20 @@ function Test-DeviceLogProcessAlive {
     return (($result.Lines -join ' ') -match 'alive')
 }
 
+<# 给设备侧滚动日志排「从旧到新」的键。
+   规则来自 logcat 的 -r 滚动命名：`live.log.N` 里 N 越大越旧，无后缀的 `live.log` 最新。
+   返回 N 供 Sort-Object 降序用（.4=4 → ... → .1=1 → live.log=0）。
+   为什么不能按 mtime：`adb pull` 会把本地 mtime 改写成拉取时刻，mtime 顺序就是拉取顺序，
+   直接按它排会得到倒序（BUG-0374）。 #>
+function Get-RollingLogOrder {
+    param([System.IO.FileInfo]$File)
+    if ($File.Name -eq 'live.log') { return 0 }
+    $suffix = $File.Name -replace '^live\.log\.', ''
+    $number = 0
+    if ([int]::TryParse($suffix, [ref]$number)) { return $number }
+    return 0
+}
+
 function Start-Session {
     $target = Select-SpaceTravelerRealDevice -Serial $Serial
     $adb = $target.Adb
@@ -220,9 +234,13 @@ function Finish-Session {
 
     $combinedDeviceLog = Join-Path $sessionDir 'device-log-combined.log'
     $deviceFiles = @(Get-ChildItem -LiteralPath $localDeviceDir -Recurse -File -ErrorAction SilentlyContinue |
-        Where-Object { $_.Name -like 'live.log*' } | Sort-Object LastWriteTime)
+        Where-Object { $_.Name -like 'live.log*' } | Sort-Object { Get-RollingLogOrder -File $_ } -Descending)
     if ($deviceFiles.Count -gt 0) {
-        # 按修改时间从旧到新合并；滚动文件里最新的是 live.log。
+        # 排序**不按 mtime**：`adb pull` 会把本地文件的修改时间改写成拉取时刻，
+        # 于是 mtime 顺序 = 拉取顺序（live.log 最先被拉），合并出来是**倒序**——
+        # 实测 BUG-0374 前：合并文件第一行 06:43:10、最后一行 06:36:44，摘要的
+        # 「时间范围」和 tail 全都指错方向。滚动文件名的数字越大越旧、`live.log` 最新，
+        # 按这个规则排序才是真正的从旧到新。
         # 用 List 逐行 Add：几十万行时 `$array +=` 是 O(n²)，会把 finish 拖到几分钟。
         $merged = New-Object System.Collections.Generic.List[string]
         foreach ($file in $deviceFiles) {

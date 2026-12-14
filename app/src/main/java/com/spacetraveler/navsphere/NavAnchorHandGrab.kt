@@ -109,6 +109,7 @@ class NavAnchorHandGrab(
         handQuat: FlightQuat?,
         gripHeld: Boolean,
         nowSeconds: Double,
+        ownerPartId: String? = null,
     ): Step {
         val handM = handM?.let { raw -> handAdjust?.invoke(GrabCatalog.navAnchor.id, raw) ?: raw }
         // 不可见 = 不可操作：先松手，再让状态机看到"没有目标 / 没有握拳"。
@@ -127,7 +128,7 @@ class NavAnchorHandGrab(
         lastShell = if (gapM.isNaN()) null else GrabShell.Sphere(pose.positionM, grabRadiusM)
         val hit = !gapM.isNaN() && gapM <= grabRadiusM
         val hitPartId = if (hit) PART_ID else null
-        val state = hold.update(hitPartId, gripHeld, nowSeconds)
+        val state = hold.update(hitPartId, gripHeld, nowSeconds, ownerPartId)
         when (state.phase) {
             GrabHold.Phase.GRABBED -> {
                 val start = startPose

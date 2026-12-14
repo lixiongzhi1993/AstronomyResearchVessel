@@ -235,32 +235,6 @@ class GroundShadowTest {
     }
 
     @Test
-    fun `人偶骨架投影出四条胶囊且两腿分列两侧`() {
-        val shape =
-            GroundShadow.shapeOf(
-                anchor = origin,
-                heightM = 0.0,
-                bones = GroundShadow.avatarBones(),
-                axisX = 0.0,
-                axisZ = -1.0,
-                sunStageX = 0.0,
-                sunStageZ = 0.0,
-                sunUp = 1.0,
-                penumbraM = 0.02,
-            )!!
-        assertEquals("躯干 + 头 + 两条腿", 4, shape.capsules.size)
-        // 腿比躯干细：半径 0.10 对 0.20 / 0.12
-        val legs = shape.capsules.filter { it.radiusM < 0.11 }
-        assertEquals("两条腿必须是两条独立胶囊（塌成一条就分不出腿）", 2, legs.size)
-        // 长轴朝 −Z 时右方 = Stage +X；腿在局部 ±Z 两侧
-        val legCenters = legs.map { (it.axM + it.bxM) * 0.5 }.sorted()
-        assertTrue(
-            "两腿中心应分列原点左右，实际 $legCenters",
-            legCenters[0] < -0.05 && legCenters[1] > 0.05,
-        )
-    }
-
-    @Test
     fun `浓度斜坡单调且端点为预期值`() {
         assertEquals(
             "阈值以下为 0",

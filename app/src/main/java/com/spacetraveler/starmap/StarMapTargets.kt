@@ -39,6 +39,9 @@ object StarMapTargets {
     /** 行星系子路径前缀。 */
     private const val SYSTEM_PATH_PREFIX: String = "s"
 
+    /** 程序化星系团的 id 前缀（`ProceduralUniverse.clusterIdOf` 的产物，不带星图路径）。 */
+    private const val CLUSTER_ID_PREFIX: String = "cluster:"
+
     /**
      * 可跃迁的最大距离（光年）= 可观测宇宙共动半径，**由壳半径直接推出**（不是另写一个常数）。
      *
@@ -240,10 +243,30 @@ object StarMapTargets {
     }
 
     /**
+     * id 是否指向「星系团」这一层。
+     *
+     * 跃迁逼近要按它分两条路：团摊成**一整团成员贴片**（整团放大、逐层生成更多小星系），
+     * 星系才烘单颗模型（2026-12-11 负责人反馈：此前团被当成一颗星系在放大）。
+     *
+     * 两条 id 来源都要认：
+     * - 程序化团的 id 以 `cluster:` 开头（`ProceduralUniverse.clusterIdOf` 的产物，
+     *   星图上没有它的结构引用，只能按前缀判）；
+     * - 星图 id（`chart:group/<PGC>`）走 [structureOf] 的真解析 —— 不在这里复刻那套规则，
+     *   规则一旦漂开，演示里贴的是团、画出来的是星系。
+     *
+     * @param id 目标 id；`null` 返回 `false`
+     * @return 是星系团返回 `true`
+     */
+    fun isClusterId(id: String?): Boolean {
+        if (id == null) return false
+        if (id.startsWith(CLUSTER_ID_PREFIX)) return true
+        return structureOf(id)?.kind == StarMapStructureRef.Kind.GALAXY_CLUSTER
+    }
+
+    /**
      * 飞船所在层级 → 星图位置（Mpc）：按**行星系 → 星系 → 星系团**依次尝试，取第一个能解析的。
      *
      * ## 为什么必须降级（负责人 2026-11-15 决定）
-     *
      * 开局 `location = WarpLocation(galaxyId = "galaxy:Milky Way", systemId = "Sol")`，
      * 而 `"Sol"` 不在星图里（[positionOf] 只认 `chart:group/…` 与 `galaxy:Milky Way`）。
      * 只看最深一级会得到 `null` ⇒ 飞船标记永远不画，哪怕"我在银河系"是能解析的真话。

@@ -37,6 +37,7 @@ object EarthDemTexture {
 
     /** 上次失败的原因（只用于日志与调试读数，`null` = 没失败过）。 */
     private var failed = false
+    private val bitmaps = DeferredSurfaceBitmap(::decode)
 
     /**
      * 取（必要时先建）DEM 贴图。
@@ -44,7 +45,11 @@ object EarthDemTexture {
      * @param context 任意 Context（只用来读 assets，不持有）
      * @return 贴图；失败返回 `null`（调用方降级到占位图）
      */
-    fun texture(context: Context): TextureResource? {
+    fun texture(context: Context): TextureResource? = load(context, deferred = false)
+
+    internal fun pollTexture(context: Context): TextureResource? = load(context, deferred = true)
+
+    private fun load(context: Context, deferred: Boolean): TextureResource? {
         texture?.let { cached ->
             // 平台会随"最后一个持有它的材质"一起回收贴图（BUG-0199 实测：同进程第二次
             // 进地表带时，七个端口全部抛 `closed TextureResource`，23 548 次）。句柄失效
@@ -57,22 +62,22 @@ object EarthDemTexture {
         var builtWidth = 0
         var builtHeight = 0
         return runCatching {
-            val bitmap = decode(context)
-            builtWidth = bitmap.width
-            builtHeight = bitmap.height
-            // 行序镜像一次再上传：平台的 image 采样是 bottom-up，而 asset 是北在上（见
-            // [flipRowsForBottomUpSampler]）。不翻的话整窗会采到对跖点的灰度，
-            // 陆地被判成海盆（BUG-0154 §10.9 的实测读数）。
-            val flipped = flipRowsForBottomUpSampler(bitmap)
-            val created = TextureResource.create(flipped)
+            val flipped = if (deferred) bitmaps.poll(context) ?: return null else {
+                bitmaps.clear()
+                bitmaps.prepare(context)
+            }
+            builtWidth = flipped.width
+            builtHeight = flipped.height
+            val created = try {
+                TextureResource.create(flipped)
+            } finally {
+                flipped.recycle()
+            }
             // **必须钉成全局资源**：本对象是进程级单例，而材质释放时平台会连带关掉
             // 挂在它上面的贴图（与 `sharedBodyImpostorTexture` 同一条，BUG-0112/0115/0199）。
             // 少了这一句，第一次离开地表带就等于把这张贴图关掉，第二次进来必然抛。
             runCatching { created.toGlobal() }
                 .onFailure { Log.w(TAG, "DEM 贴图转全局资源失败 -> ${it.message}") }
-            // 只留一份贴图，两张位图可以回收：`create` 已经把像素拷进 SDK 的池子。
-            flipped.recycle()
-            bitmap.recycle()
             created
         }.onFailure {
             failed = true
@@ -87,6 +92,7 @@ object EarthDemTexture {
 
     /** 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 */
     fun clear() {
+        bitmaps.clear()
         runCatching { texture?.close() }
         texture = null
         failed = false

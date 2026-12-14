@@ -3,9 +3,9 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-20 |
-| 最后更新 | 2026-11-29（§13 追加第 3 次复现：出舱俯视水面**不灰了但仍是纯色平面**，纹理强度 0.32/255、`B−R` +17.4 未达 +30 判据） |
+| 最后更新 | 2026-12-14（§14 CDLOD 水面与飞控接触面） |
 | 状态 | **观察中**（几何压平与雾色已修；但眼高俯视下水面无波纹/无高光、平视地平线不可辨，见 §13） |
-| 复现次数 | 3（2026-11-20 首次；2026-11-21 用户报「海洋落成灰白地面」复现；2026-11-29 出舱俯视复核，见 §13） |
+| 复现次数 | 4（前三次见 §8–13；本次为 CDLOD 路径代码复核） |
 | 影响模块 | `surface`（`TerrainChunkMesh` / `TerrainSurfaceRig` / `surface/adapter/TerrainMeshPool`） |
 | 回归锁 | [`TerrainChunkSeaSurfaceTest`](../../app/src/test/java/com/spacetraveler/surface/TerrainChunkSeaSurfaceTest.kt)（5 条：压平几何 / 水深基线 / 不压平保持原样 / 陆地逐位不变 / 干天体不压平） |
 | 相关文档 | [BUG-0148](BUG-0148-ground-flips-above-ship-on-landing.md)（同一次取证；翻转修好后才暴露这一层）· [BUG-0121](BUG-0121-water-depth-normalized-by-amplitude.md)（水深按米算）· [BUG-0151](BUG-0151-land-detail-noise-flips-coastline-sign.md)（`heightM < 0` 判海的同一套分支） |
@@ -178,6 +178,7 @@ python tools/emulator/shot.py .tmp-shots/bug0153/pacific5.png --burst 6 --hide-p
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-11-20 | 模拟器 | `land 5 2 0 180` + `landing start` 到 5 m | —（首次；此前所有贴地验收都在陆地） | — |
+| 4 | 2026-12-14 | 代码复核 + JVM | 有海天体高度为负 | 原锁针对已删除的 CPU 网格，没有覆盖新顶点位移 | CDLOD 只按有水分色，未将水下顶点抬到 0 m |
 
 ## 9. 未决 / 边界
 
@@ -392,3 +393,12 @@ T3-DIAG 离地=5.00m 接触面高=0.0m 地形高=-3686.4m 计划=36 在画=36 �
 > ① 近场水面 `B−R ≥ +30`（原判据，改为在眼高 + 俯 35° 机位量）；
 > ② 近场水面 3×3 高通纹理强度 ≥ **1.5/255**（当前 0.32）—— 不允许"纯色平面"；
 > ③ 平视（俯仰 0°）时地平线必须可辨：地平线上下平均色差 ≥ 12/255（当前不可辨）。
+
+## 14. 单树几何回归（2026-12-14）
+
+按 `landing-and-terrain.md` §5.2.6，`cdlodVertex` 用 `TerrainHeightField.hasLiquidWater`
+决定是否将位移和坡面差分的原始高程夹到海面。细点与偶点先各自求接触面再 morph；
+分色仍读海床高。无海干盆地保持负高程。教训：必须测位移，蓝色像素不代表船下是海面。
+复测 `TerrainReliefContractTest` 南北镜像有海/无海对照和 `CdlodVertexShaderParityTest`
+顶点接线断言；模拟器同机位海陆判据见 [BUG-0154 §12](BUG-0154-low-altitude-window-shows-sky-only.md)。
+没有用水色推算几何高度，真机与水面观感未验证。

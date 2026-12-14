@@ -47,14 +47,17 @@ import kotlin.math.sin
  *
  * @param positions 单位球顶点位置，每顶点 3 个分量
  * @param normals 单位球法线（与位置相同），每顶点 3 个分量
- * @param colors 顶点色（线性 RGB），每顶点 3 个分量
+ * @param colors 顶点色（线性 RGB），每顶点 3 个分量。
+ *   P1 起可只含**光照份额**（见 [vertexColorAt] 的 `shadeOnly`），底色由 [uvs] 采图集
  * @param indices 三角形索引（逆时针为正面，已按外向绕向校正）
+ * @param uvs 立方球图集 UV（每顶点 2 个分量）；空数组 = 本网格不带贴图
  */
 class SphereProxyMesh(
     val positions: FloatArray,
     val normals: FloatArray,
     val colors: FloatArray,
     val indices: IntArray,
+    val uvs: FloatArray = FloatArray(0),
 ) {
     /** 顶点数。 */
     val vertexCount: Int get() = positions.size / 3
@@ -126,12 +129,14 @@ object SphereProxy {
         earthSkin: EarthSkin? = null,
         viewDirection: DoubleVec3 = DoubleVec3.ZERO,
         skinFrame: SkyToBodyFrame? = null,
+        shadeOnly: Boolean = false,
+        atlasFaceSize: Int = BodySkinAtlasBake.DEFAULT_FACE_SIZE,
     ): SphereProxyMesh {
         // 云采样器一次建好、逐顶点复用（每顶点新建一个会多 1 万个对象）。
         // 高度表取该天体的云壳（火星 15–25 km 等），与 T2 / T3 同一份。
         val clouds = CloudField.Sampler(body.seed, CloudDeck.of(AtmosphereProfile.of(body)))
         val cloudFootprintRad = edgeAngleRad(subdivision)
-        return buildColored(subdivision = subdivision) { direction ->
+        return buildColored(subdivision = subdivision, atlasFaceSize = atlasFaceSize) { direction ->
             vertexColorAt(
                 field = field,
                 body = body,
@@ -142,6 +147,7 @@ object SphereProxy {
                 viewDirection = viewDirection,
                 skinFrame = skinFrame,
                 cloudFootprintRad = cloudFootprintRad,
+                shadeOnly = shadeOnly,
             )
         }
     }
@@ -233,6 +239,7 @@ object SphereProxy {
      */
     private inline fun buildColored(
         subdivision: Int,
+        atlasFaceSize: Int = BodySkinAtlasBake.DEFAULT_FACE_SIZE,
         colorOf: (DoubleVec3) -> LinearRgb,
     ): SphereProxyMesh {
         require(subdivision in 0..6) { "细分级别必须在 0..6，收到 $subdivision" }
@@ -243,6 +250,7 @@ object SphereProxy {
         val positions = FloatArray(vertexCount * 3)
         val normals = FloatArray(vertexCount * 3)
         val colors = FloatArray(vertexCount * 3)
+        val uvs = FloatArray(vertexCount * 2)
 
         for (index in 0 until vertexCount) {
             val direction = vertices[index]
@@ -259,6 +267,11 @@ object SphereProxy {
             colors[base] = color.red
             colors[base + 1] = color.green
             colors[base + 2] = color.blue
+            // P1：UV 由**方向**推出（不是由 icosphere 的顶点序号），因此图集按面
+            // 横向拼接后，代理与 S 壳（立方球）在同一个方向采到同一个纹素
+            val uv = CubeSphereAtlas.packedUvOf(direction, atlasFaceSize)
+            uvs[index * 2] = uv[0]
+            uvs[index * 2 + 1] = uv[1]
         }
 
         return SphereProxyMesh(
@@ -266,6 +279,7 @@ object SphereProxy {
             normals = normals,
             colors = colors,
             indices = faces,
+            uvs = uvs,
         )
     }
 
@@ -347,12 +361,24 @@ object SphereProxy {
         viewDirection: DoubleVec3 = DoubleVec3.ZERO,
         skinFrame: SkyToBodyFrame? = null,
         cloudFootprintRad: Double = edgeAngleRad(COARSE_SUBDIVISION),
+        /**
+         * `true` = 只返回**光照份额**（白底受光），底色交给立方球图集。
+         *
+         * P1 原型（2026-12-11）：图集自带反照率与云，顶点色再乘一遍底色就会双计。
+         * 与旧路径的等价性：`shade` 对底色是线性的（`biome × lightFactor`），
+         * 所以 `图集(biome, 云) × shade(白)` 等于旧实现先分别受光再混云。
+         */
+        shadeOnly: Boolean = false,
     ): LinearRgb {
         // 皮肤 / 云 / 地形高度只认天体固定系（BUG-0149 根因 C）：先整体换系，
         // 之后的运算（点积、叉积）在旋转下不变，所以光照与几何都不受影响。
         val bodyDirection = skinFrame?.toBody(direction) ?: direction
         val bodySunDirection = skinFrame?.toBody(sunDirection) ?: sunDirection
         val bodyViewDirection = skinFrame?.toBody(viewDirection) ?: viewDirection
+        if (shadeOnly) {
+            // 贴图已含底色与云：这里只留"这颗球被照多亮"，且不再叠云（会双计）
+            return shadeOnlyAt(body, bodySunDirection, bodyDirection)
+        }
         val shaded =
             if (earthSkin != null) {
                 EarthSkinSurfacePainter.vertexColor(
@@ -401,6 +427,31 @@ object SphereProxy {
             )
         }
     }
+
+    /**
+     * 只算**光照份额**：白底（无底色、无云）受光后的线性 RGB。
+     *
+     * 用于 P1 图集路径：底色与云在图集里，顶点色乘这一份光照即得最终颜色。
+     * 与 [vertexColorAt] 的 `shadeOnly` 分支共用同一实现，所以"贴图版"与
+     * "顶点色版"的明暗不会分叉（等价性见 [BodySkinAtlasBake.verifyShadeCommutation]）。
+     *
+     * @param body 天体尺度（`hasAtmosphere` 影响环境光与天空色）
+     * @param sunDirection 指向主星的单位方向（**天体固定系**）
+     * @param direction 该点的单位法线（**天体固定系**）
+     */
+    fun shadeOnlyAt(
+        body: BodyScale,
+        sunDirection: DoubleVec3,
+        direction: DoubleVec3,
+    ): LinearRgb =
+        SurfaceColorizer.shade(
+            biome = WHITE_BIOME,
+            normal = direction,
+            sunDirection = sunDirection,
+            distanceM = 0.0,
+            viewDistanceM = 0.0,
+            hasAtmosphere = body.hasAtmosphere,
+        )
 
     /**
      * 程序化色板的顶点颜色（`earthSkin == null` 时走这里）。
@@ -457,7 +508,7 @@ object SphereProxy {
      * T1 代理上的云色：白，往该气候档的白昼天空色拉一截 —— 与 T2 着色器的
      * `litColor = mix(白, haze × 1.5 + 0.25, 0.35)` 同一条口径，换带时云色不跳。
      */
-    private fun cloudColorFor(body: BodyScale): LinearRgb {
+    internal fun cloudColorFor(body: BodyScale): LinearRgb {
         val sky = GroundSkyPalette.daySkyOf(body.climate)
         return LinearRgb(
             mixFloat(CLOUD_WHITE, sky.red * 1.5f + 0.25f, HAZE_MIX),
@@ -480,6 +531,14 @@ object SphereProxy {
 
     /** 云底色的白（线性光）：与 `CloudField.CLOUD_WHITE_*` 同值。 */
     private const val CLOUD_WHITE: Float = 0.95f
+
+    /**
+     * 光照份额用的"白底"。
+     *
+     * `shade` 对底色是线性的（`biome × lightFactor`），所以白底受光后的结果
+     * 就是纯光照因子；图集路径拿它乘反照率，与旧顶点色路径逐值等价。
+     */
+    internal val WHITE_BIOME: LinearRgb = LinearRgb(1f, 1f, 1f)
 
     /** 云色往散射色混合的比例：与 `CloudField.HAZE_MIX` 同值。 */
     private const val HAZE_MIX: Double = 0.35

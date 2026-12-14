@@ -11,6 +11,7 @@ import com.spacetraveler.universe.RenderTiers
 import kotlin.math.cos
 import kotlin.math.sin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -195,6 +196,32 @@ class RenderTargetClassifyTest {
         val candidates = listOf(candidate("edge", physicalHalfAngleDegrees = 2.0, angleToForward = 48.0))
         val frame = RenderTargetClassifier.classify(candidates, forward, navTargetId = null, prefetchWindowSeconds = 3.0)
         assertTrue(frame.entries.first { it.id == "edge" }.sighted)
+    }
+
+    /**
+     * BUG-0373 的翻档根因：**已入视必须按画出来的半角判**。
+     *
+     * 实测（2026-12-12 真机）：地球 `θ_phys = 83.96°`、画出来被夹到 `θ_disp = 60°`、
+     * 球心与眼位前向夹角 `δ = 132.9°`。按物理半角算 `132.9 − 83.96 = 48.94° ≤ 49°`
+     * 判成"已入视"（差 0.06° 就卡在门槛上）⇒ 它每 30 s 抢一次 `SALIENT`（上限 `PROXY`）
+     * 再退回，`TIER-SWITCH` 在 `BLOB ↔ PROXY` 之间反复翻档。
+     * 按画出来的 60° 算是 `72.9° > 49°` ⇒ 不在视野内，与屏幕上"那是一整片地面"一致。
+     */
+    @Test
+    fun `画出来的圆面在视野外时 物理半角超大也不算已入视`() {
+        val candidates =
+            listOf(
+                candidate(
+                    "earth",
+                    physicalHalfAngleDegrees = 83.96,
+                    displayHalfAngleDegrees = 60.0,
+                    angleToForward = 132.9,
+                ),
+            )
+        val frame = RenderTargetClassifier.classify(candidates, forward, navTargetId = null, prefetchWindowSeconds = 3.0)
+        val entry = frame.entries.first { it.id == "earth" }
+        assertFalse("画出来的圆面外沿在 72.9°，不该算已入视", entry.sighted)
+        assertEquals(RenderRole.AMBIENT, frame.roleOf("earth"))
     }
 
     @Test

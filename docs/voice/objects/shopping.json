@@ -1,0 +1,209 @@
+{
+  "object": "商城、珍藏品和消耗品",
+  "sources": [
+    "docs/design/store.md"
+  ],
+  "instructions": "商城、珍藏品和消耗品。按界面入口和实际操作逐项回答。",
+  "clips": [
+    {
+      "id": "howstoreitema",
+      "answer": "在平板主屏找商城图标。",
+      "questions": [
+        "怎么找到商城图标",
+        "怎么进入商城"
+      ]
+    },
+    {
+      "id": "howstoreitemb",
+      "answer": "上面找珍藏品，消耗品按数量使用。",
+      "questions": [
+        "商城有哪些分类",
+        "珍藏品和消耗品有何区别"
+      ]
+    },
+    {
+      "id": "howstoreitemc",
+      "answer": "当前商品都标为免费。",
+      "questions": [
+        "商城要花钱吗",
+        "为什么商城价格是零"
+      ]
+    },
+    {
+      "id": "howstoreitemd",
+      "answer": "看卡片上有没有已购买。",
+      "questions": [
+        "怎么知道商品买过没",
+        "已购买是什么意思"
+      ]
+    },
+    {
+      "id": "howstoreiteme",
+      "answer": "珍藏品买好后还要点取出。",
+      "questions": [
+        "买完东西为什么没出现",
+        "购买后会自动取出吗"
+      ]
+    },
+    {
+      "id": "howstoreitemf",
+      "answer": "打开已购买的商品，选择收起。",
+      "questions": [
+        "珍藏品怎么收回",
+        "怎么收起商城物件"
+      ]
+    },
+    {
+      "id": "howstoreitemg",
+      "answer": "珍藏品收起后可以再次取出。",
+      "questions": [
+        "收起后还要重新买吗",
+        "珍藏品是一次性的吗"
+      ]
+    },
+    {
+      "id": "howstoreitemh",
+      "answer": "看卡片上拥有后面的数字。",
+      "questions": [
+        "怎么看消耗品剩余数量",
+        "怎么查道具库存"
+      ]
+    },
+    {
+      "id": "howstoreitemi",
+      "answer": "每种消耗品最多存九十九件。",
+      "questions": [
+        "消耗品最多能买多少",
+        "消耗品为什么买不了了"
+      ]
+    },
+    {
+      "id": "howstoreitemj",
+      "answer": "点商品卡片，再点使用。",
+      "questions": [
+        "怎么使用消耗品",
+        "消耗品按钮在哪里"
+      ]
+    },
+    {
+      "id": "howstoreitemk",
+      "answer": "先看数量，没有库存就先买。",
+      "questions": [
+        "消耗品使用按钮为什么是灰的",
+        "为什么用不了消耗品"
+      ]
+    },
+    {
+      "id": "howstoreiteml",
+      "answer": "在商城消耗品里找天体收藏卡。",
+      "questions": [
+        "天体收藏卡在哪里买",
+        "怎么获得收藏卡"
+      ]
+    },
+    {
+      "id": "howstoreitemm",
+      "answer": "一张卡只收藏一颗天体。",
+      "questions": [
+        "天体收藏卡一次能收几颗",
+        "收藏卡可以多选吗"
+      ]
+    },
+    {
+      "id": "howstoreitemn",
+      "answer": "关闭选天体页不扣卡，收藏成功才扣。",
+      "questions": [
+        "取消收藏会扣卡吗",
+        "点开收藏卡就会消耗吗"
+      ]
+    },
+    {
+      "id": "howstoreitemo",
+      "answer": "只有成功加入收藏才用掉一张卡。",
+      "questions": [
+        "收藏失败会扣卡吗",
+        "什么时候扣除收藏卡"
+      ]
+    },
+    {
+      "id": "howstoreitemp",
+      "answer": "看选中圆环，再核对底部的已选名称。",
+      "questions": [
+        "怎么确认选中了哪个天体",
+        "收藏卡怎么知道选对了"
+      ]
+    },
+    {
+      "id": "howstoreitemq",
+      "answer": "正中央带光斑的是这个系统的中心天体。",
+      "questions": [
+        "收藏结构图中间是什么",
+        "结构图的光斑是什么意思"
+      ]
+    },
+    {
+      "id": "howstoreitemr",
+      "answer": "卫星轨道太小，结构图省略了这些圈。",
+      "questions": [
+        "为什么结构图没有卫星轨道",
+        "收藏卡为什么没有卫星圈"
+      ]
+    },
+    {
+      "id": "howstoreitems",
+      "answer": "打开平板天体唱片，查看左侧收藏。",
+      "questions": [
+        "收藏以后去哪里找",
+        "收藏卡收的天体去哪了"
+      ]
+    },
+    {
+      "id": "howstoreitemt",
+      "answer": "还要添加音乐，生成唱片并放上轨道。",
+      "questions": [
+        "收藏后能直接听歌吗",
+        "已经收藏了为什么不能播放"
+      ]
+    },
+    {
+      "id": "howstoreitemu",
+      "answer": "在商城消耗品里选天星花蜜再购买。",
+      "questions": [
+        "天星花蜜怎么买",
+        "花蜜属于什么商品"
+      ]
+    },
+    {
+      "id": "howstoreitemv",
+      "answer": "使用新花蜜时，上一盆花会被替换。",
+      "questions": [
+        "可以同时摆两盆花吗",
+        "为什么旧花不见了"
+      ]
+    },
+    {
+      "id": "howstoreitemw",
+      "answer": "花瓣消失只剩花茎时，就该换一朵啦。",
+      "questions": [
+        "花蜜喝完是什么样",
+        "花盆怎么只剩杆了"
+      ]
+    },
+    {
+      "id": "howstoreitemx",
+      "answer": "先找平稳的桌面，放好再叫我吃饭。",
+      "questions": [
+        "花放在哪比较好",
+        "花蜜要怎么摆"
+      ]
+    },
+    {
+      "id": "howstoreitemy",
+      "answer": "新花生成成功才会扣一件。",
+      "questions": [
+        "花蜜什么时候扣库存",
+        "花蜜生成失败会扣掉吗"
+      ]
+    }
+  ]
+}

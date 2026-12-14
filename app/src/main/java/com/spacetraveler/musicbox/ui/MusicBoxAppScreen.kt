@@ -1,6 +1,7 @@
 package com.spacetraveler.musicbox.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +18,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +36,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,6 +61,7 @@ import com.spacetraveler.musicbox.body.BodyBake
 import com.spacetraveler.musicbox.record.RecordPlaybackMode
 import com.spacetraveler.tablet.ui.tabletString
 import kotlinx.coroutines.delay
+import kotlin.math.min
 
 /**
  * 平板「音乐盒」应用页：左 1/3 收藏天体列表，右 2/3 选中天体的唱片编辑。
@@ -115,12 +123,14 @@ fun MusicBoxAppScreen(panel: MusicBoxPanel?, onBack: () -> Unit) {
 
     // 应用内选歌：本机音乐列表 + 权限状态。列表由适配层缓存，这里只保存一份快照。
     var picking by remember(panel) { mutableStateOf(false) }
-    var localTracks by remember(panel) { mutableStateOf<List<MusicBoxLocalTrackRow>>(emptyList()) }
+    var localTracks by remember(panel, picking) { mutableStateOf<List<MusicBoxLocalTrackRow>?>(null) }
     var audioGranted by remember(panel) { mutableStateOf(false) }
     // 版本一变就同步一次（扫描结果 / 授权结果都发生在适配层，界面靠这条拿回来）。
     LaunchedEffect(panel, version, picking) {
         audioGranted = panel?.audioPermissionGranted() ?: false
-        localTracks = if (picking) panel?.localTracks().orEmpty() else localTracks
+    }
+    LaunchedEffect(panel, picking, audioGranted) {
+        localTracks = if (picking && audioGranted) panel?.localTracks().orEmpty() else null
     }
 
     Column(
@@ -184,14 +194,7 @@ fun MusicBoxAppScreen(panel: MusicBoxPanel?, onBack: () -> Unit) {
                     picking = picking,
                     onOpenPicker = {
                         picking = true
-                        // 没权限先要权限（授权回调里会自动扫一次）；有权限就直接扫。
-                        if (panel != null) {
-                            if (panel.audioPermissionGranted()) {
-                                panel.refreshLocalTracks()
-                            } else {
-                                panel.requestAudioPermission()
-                            }
-                        }
+                        if (!panel.audioPermissionGranted()) panel.requestAudioPermission()
                     },
                     onClosePicker = { picking = false },
                     onRequestAudioPermission = { panel?.requestAudioPermission() },
@@ -345,6 +348,12 @@ private fun BodyRow(
                 .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // 「已经做成天体唱片」标记：行最左侧一个光盘图标。
+        // 占位固定 16 dp（没唱片的行留空），这样两行的天体图标与文字仍然对齐。
+        Box(modifier = Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            if (row.hasRecord) RecordDiscBadge(modifier = Modifier.size(14.dp))
+        }
+        Spacer(modifier = Modifier.width(6.dp))
         BodyIcon(appearance = row.appearance, modifier = Modifier.size(30.dp))
         Spacer(modifier = Modifier.width(8.dp))
         if (editing) {
@@ -409,7 +418,7 @@ private fun BodyRow(
 private fun RecordEditorColumn(
     modifier: Modifier,
     body: MusicBoxBodyRow?,
-    localTracks: List<MusicBoxLocalTrackRow>,
+    localTracks: List<MusicBoxLocalTrackRow>?,
     audioPermissionGranted: Boolean,
     picking: Boolean,
     onOpenPicker: () -> Unit,
@@ -453,7 +462,9 @@ private fun RecordEditorColumn(
         }
 
         // 曲目区 / 本机音乐区二选一：选歌时整块换成列表，避免两列滚动条互相抢高度。
-        Column(modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())) {
+        val trackScroll = rememberScrollState()
+        val scroll = if (picking) Modifier else Modifier.verticalScroll(trackScroll)
+        Column(modifier = Modifier.fillMaxWidth().weight(1f).then(scroll)) {
             if (picking) {
                 LocalTrackPicker(
                     tracks = localTracks,
@@ -582,7 +593,7 @@ private fun RecordEditorColumn(
  */
 @Composable
 private fun LocalTrackPicker(
-    tracks: List<MusicBoxLocalTrackRow>,
+    tracks: List<MusicBoxLocalTrackRow>?,
     audioPermissionGranted: Boolean,
     onRequestPermission: () -> Unit,
     onPick: (String) -> Unit,
@@ -611,6 +622,7 @@ private fun LocalTrackPicker(
                 onClick = onRequestPermission,
             )
         }
+        tracks == null -> Text(text = "…", color = TabletColors.textSecondary, fontSize = TabletMetrics.rowTitle)
         tracks.isEmpty() -> {
             Text(
                 text = tabletString(R.string.musicbox_local_empty),
@@ -619,9 +631,59 @@ private fun LocalTrackPicker(
             )
         }
         else -> {
-            TabletGroup {
-                tracks.forEachIndexed { index, track ->
-                    if (index > 0) TabletHairline()
+            var path by remember { mutableStateOf("") }
+            var query by remember(path) { mutableStateOf("") }
+            val folder = remember(tracks, path) { AudioFolder(tracks, path) }
+            val files = remember(folder, query) { folder.search(query) }
+            val listState = rememberLazyListState()
+            LaunchedEffect(path, query) { listState.scrollToItem(0) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (path.isNotEmpty()) {
+                    GlyphButton(text = "↑", onClick = { path = path.substringBeforeLast('/', "") })
+                    GlyphButton(text = "/", onClick = { path = "" })
+                }
+                Text(text = "/$path", color = TabletColors.textSecondary, fontSize = TabletMetrics.caption)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f).background(TabletColors.surface, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    textStyle = TextStyle(color = TabletColors.textPrimary, fontSize = TabletMetrics.rowValue),
+                    cursorBrush = SolidColor(TabletColors.accent),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) {
+                            Text(text = tabletString(R.string.musicbox_search_files),
+                                color = TabletColors.textTertiary, fontSize = TabletMetrics.caption)
+                        }
+                        inner()
+                    },
+                )
+                if (query.isNotEmpty()) GlyphButton(text = "✕", onClick = { query = "" })
+            }
+            LazyColumn(state = listState, modifier = Modifier.fillMaxWidth()) {
+                if (query.isBlank()) {
+                    items(folder.children) { name ->
+                        Row(
+                            Modifier.fillMaxWidth().height(TabletMetrics.rowHeight)
+                                .clickable { path = if (path.isEmpty()) name else "$path/$name" }
+                                .padding(horizontal = TabletMetrics.cardPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(text = "›  $name/", fontSize = TabletMetrics.rowTitle, color = TabletColors.accent)
+                        }
+                        TabletHairline()
+                    }
+                } else if (files.isEmpty()) {
+                    item {
+                        Text(text = tabletString(R.string.musicbox_no_match),
+                            color = TabletColors.textTertiary, fontSize = TabletMetrics.caption)
+                    }
+                }
+                items(files, key = { it.uri }) { track ->
+                    TabletHairline()
                     Row(
                         modifier =
                             Modifier.fillMaxWidth()
@@ -729,6 +791,40 @@ private fun BodyIcon(appearance: PlanetAppearance?, modifier: Modifier) {
 
 /** 图标边长（像素）：列表里画 30 dp，128 px 已有 4 倍余量且烘焙够快。 */
 private const val ICON_PIXELS = 128
+
+/**
+ * 行左侧的「已做成天体唱片」光盘标记。
+ *
+ * 为什么用 Canvas 画而不是一个 emoji / 特殊字符：`💿` 这类字形依赖系统字体，
+ * 一体机上缺字形就会变成豆腐块；这里三个圆环在任何字体下都一样。
+ *
+ * @param modifier 尺寸由调用方给（当前 14 dp）
+ * @param color 线色；默认用强调色（与"已有唱片"的状态文字同色）
+ */
+@Composable
+private fun RecordDiscBadge(
+    modifier: Modifier = Modifier,
+    color: Color = TabletColors.accent,
+) {
+    Canvas(modifier = modifier) {
+        val radius = min(size.width, size.height) / 2f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        // 外缘：唱片边缘
+        drawCircle(color = color, radius = radius * 0.92f, center = center, style = Stroke(width = radius * 0.22f))
+        // 中心孔：一眼区分"光盘"与"普通圆环"
+        drawCircle(color = color, radius = radius * 0.18f, center = center)
+        // 一道高光弧：读作"盘面的音轨"
+        drawArc(
+            color = color.copy(alpha = 0.5f),
+            startAngle = 205f,
+            sweepAngle = 95f,
+            useCenter = false,
+            topLeft = Offset(center.x - radius * 0.58f, center.y - radius * 0.58f),
+            size = Size(radius * 1.16f, radius * 1.16f),
+            style = Stroke(width = radius * 0.13f),
+        )
+    }
+}
 
 /** 面板快照轮询间隔（毫秒）：领域层没有 Compose 状态，靠它发现"外面改了"。 */
 private const val POLL_INTERVAL_MS = 250L

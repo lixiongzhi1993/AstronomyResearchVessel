@@ -42,6 +42,7 @@ data class GrabPart(
  * | 平板电脑 | 本体 `tablet` | 即时 | 全部可抓，跟手移动 |
  * | 三维星图 | 下方白桌 `starmap` | 自锁定 | 抓桌不抓球 |
  * | 传送门 | 门框 `portal` | 自锁定 | 抓框不抓门面 |
+ * | 传送出口 | 地面台子 `teleport.pad` | 自锁定 | 抓台面；松手落到地面水平放置（2026-12-11） |
  * | 锚点模型 | 机身 `nav.anchor` | 自锁定 | 抓握重标定飞船姿态；隐藏时不可操作 |
  * | 栖杆 | 横杆 `perch` | 自锁定 | 搬动鸟的休息位（需求 2026-12-11 §c-5） |
  * | 天星花蜜 | 花盆 `nectar` | 即时 | 搬动花；只改位置（姿态恒平放），松手吸附到水平面（需求 2026-12-11 §8、2026-12-11 14:0x 修正） |
@@ -132,6 +133,15 @@ object GrabCatalog {
         GrabPart("portal", "传送门", "portal", GrabMode.SELF_LOCKING, "门框")
 
     /**
+     * 地面传送出口（2026-12-11）：自锁定抓握，抓台面。
+     *
+     * 与立式门框 [portal] 分开：两者不是同一件东西，共用一个部位 id 会让
+     * `GrabHold` 把"先摸门框、再摸台子"当成同一部位继续 3 s 计时。
+     */
+    val teleportPad =
+        GrabPart("teleport.pad", "传送出口", "teleport", GrabMode.SELF_LOCKING, "台面")
+
+    /**
      * 锚点模型：自锁定抓握（用户 2026-12-08 补充）。
      *
      * 它是**飞船位姿的替身模型**（不是飞船本体）：抓住转 = 重新标定船体姿态，
@@ -179,6 +189,7 @@ object GrabCatalog {
             musicBox,
             starMap,
             portal,
+            teleportPad,
             navAnchor,
             perch,
             nectar,

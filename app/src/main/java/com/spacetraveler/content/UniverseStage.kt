@@ -66,6 +66,7 @@ import com.spacetraveler.debug.probe.porthole.runCaptureReferenceProbe
 import com.spacetraveler.debug.probe.porthole.runMaterialProbe
 import com.spacetraveler.debug.probe.porthole.runToneMappingProbe
 import com.spacetraveler.debug.probe.porthole.runVisibilityBeaconProbe
+import com.spacetraveler.debug.probe.surface.InstanceCustomDataProbe
 import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
 import com.spacetraveler.debug.probe.surface.SurfaceShaderProbe
 import com.spacetraveler.debug.probe.surface.TerrainChunkShaderProbe
@@ -623,8 +624,12 @@ private const val SLOW_FRAME_LOG_INTERVAL_NANOS = 1_000_000_000L
  *
  * 2026-12-05 由 5 提到 8：父段（`ST/telescopeView`）与它的子段（`ST/teleSample` 等）
  * 会同时进榜，只留 5 个名额时子段常被挤掉，看不到细分。
+ *
+ * 2026-12-12 由 8 提到 12：地形流式装配拆成了 12 个子切片（`ST/terrain*`），
+ * 父段 `ST/systemCruise` + `ST/cruiseSurfaceBand` 固定占 2 个名额，
+ * 只留 8 个名额时最贵的那几段子切片会被挤掉，正好看不到要定位的那一段。
  */
-private const val SLOW_FRAME_SECTION_COUNT = 8
+private const val SLOW_FRAME_SECTION_COUNT = 12
 
 /**
  * 慢帧探针：只在"帧间隔"或"我们自己这一帧的逻辑耗时"超过 [SLOW_FRAME_THRESHOLD_MS] 时打一行。
@@ -834,6 +839,12 @@ private class StageSceneHolder {
         if (VertexTextureProbe.ATTACHED) {
             VertexTextureProbe.attach(content)
         }
+        // R0 探针 V1+V2（seamless-landing-v3 §7）：顶点着色器读 instancecustomdata +
+        // modelPositionOffset 逐实例位移。3 个同 transform 实例、customData[0]=0/0.2/0.4，
+        // 判据见 `InstanceCustomDataProbe` 注释（排开三态归因）。
+        if (InstanceCustomDataProbe.ATTACHED) {
+            InstanceCustomDataProbe.attach(content)
+        }
         // GPU 行星表面探针（正式着色器 31 端口）：每次 attach 都调，内部自己判要不要建件 / 重挂。
         // 与上面的探针不同，它用的是**产品路径同一个材质**，所以它的结论能直接用于 T2 验收。
         if (DEBUG_PLANET_SURFACE_PROBE) {
@@ -855,6 +866,7 @@ private class StageSceneHolder {
         if (TerrainChunkShaderProbe.ATTACHED) TerrainChunkShaderProbe.stop()
         if (VertexStageProbe.ATTACHED) VertexStageProbe.stop()
         if (VertexTextureProbe.ATTACHED) VertexTextureProbe.stop()
+        if (InstanceCustomDataProbe.ATTACHED) InstanceCustomDataProbe.stop()
         closeQuietly(domeMesh, "穹顶球面网格")
         closeQuietly(starPointsMesh, "星点云网格")
         domeMesh = null

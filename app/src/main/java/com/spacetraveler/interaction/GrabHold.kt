@@ -82,13 +82,40 @@ class GrabHold(
     /**
      * 推进一帧。
      *
+     * ## `ownerPartId`：跨模块的"单手一件"闸（2026-12-12，BUG-0329 复现第 2 次）
+     *
+     * 六个抓握模块共用同一个握拳键，各自判几何 ⇒ 抓着 B 经过 A 时两个模块都会**起抓**，
+     * 玩家看到两件一起跟手（BUG-0329）。判据只能有一个出口，所以由组合根在帧首问
+     * "上一帧谁在持有"（[com.spacetraveler.tablet.GrabArbitrationHost.holderPartId]），
+     * 再把它传给每个模块：**已经有人拿着东西时，别人只许保持、不许起抓**。
+     *
+     * 三条边界：
+     * - 只在 [Phase.IDLE] 拦"起抓"，[Phase.CHARGING] / [Phase.GRABBED] 只认自己的 partId；
+     * - `CHARGING` 期间发现持有者变成了别人 → 立刻归零（两个模块同帧起抓时的裁决）；
+     * - `ownerPartId == null`（空手）时行为与改前完全一致（单测可原样锁住旧口径）。
+     *
      * @param hitPartId 本帧手与之重叠的可抓握部位 id；`null` = 没有重叠
      * @param gripHeld 是否保持握拳
      * @param nowSeconds 单调时钟（秒）；只要单调即可，不要求从 0 开始
+     * @param ownerPartId 本帧**别的模块**正在持有 / 蓄力的部位（`null` = 空手）。
+     *   与本模块的 `partId` 不同且非 `null` 时不许起抓
      * @return 本帧状态
      */
-    fun update(hitPartId: String?, gripHeld: Boolean, nowSeconds: Double): State {
+    fun update(
+        hitPartId: String?,
+        gripHeld: Boolean,
+        nowSeconds: Double,
+        ownerPartId: String? = null,
+    ): State {
         if (!nowSeconds.isFinite()) return state()
+        // 别人已经在拿着东西：本模块这一帧只允许"继续"，不允许"开始"
+        val blockedByOwner = ownerPartId != null && ownerPartId != partId
+        if (phase == Phase.CHARGING && blockedByOwner) {
+            // 同帧两个模块都起了抓：先到者（组合根记下的持有者）赢，这里让位
+            resetToIdle()
+            return state()
+        }
+        val effectiveHit = if (phase == Phase.IDLE && blockedByOwner) null else hitPartId
         when (phase) {
             Phase.GRABBED -> if (!gripHeld) finishRelease()
             Phase.CHARGING -> {
@@ -107,7 +134,7 @@ class GrabHold(
                     }
                 }
             }
-            Phase.IDLE -> if (gripHeld && hitPartId != null) begin(hitPartId, nowSeconds)
+            Phase.IDLE -> if (gripHeld && effectiveHit != null) begin(effectiveHit, nowSeconds)
         }
         return state()
     }

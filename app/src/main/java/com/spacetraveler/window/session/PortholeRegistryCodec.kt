@@ -156,7 +156,13 @@ object PortholeRegistryCodec {
                     append(HOST_PREFIX)
                     append(host.planeId.value).append(SEPARATOR)
                     append(host.halfWidthM).append(SEPARATOR)
-                    append(host.halfHeightM).append('\n')
+                    append(host.halfHeightM)
+                    host.spatialFrame?.let { frame ->
+                        for (v in listOf(frame.originM, frame.rightAxis, frame.upAxis, frame.normalAxis)) {
+                            append(SEPARATOR).append(v.x).append(SEPARATOR).append(v.y).append(SEPARATOR).append(v.z)
+                        }
+                    }
+                    append('\n')
                 }
                 record.shapes.forEach { shape -> appendShape(this, shape) }
                 if (record.outline.isNotEmpty()) {
@@ -269,6 +275,7 @@ object PortholeRegistryCodec {
         val byPlane = available.associateBy { it.planeId }
         return records.map { record ->
             val stored = record.host ?: return@map record
+            if (stored.spatialFrame != null) return@map record
             val current = byPlane[stored.planeId] ?: return@map record.copy(host = null)
             val inside =
                 abs(record.anchor.x) <= current.halfWidthM + RESTORE_WALL_SLACK_M &&
@@ -335,13 +342,20 @@ object PortholeRegistryCodec {
     /** 解析 `host=planeId;halfWidth;halfHeight`。 */
     private fun parseHost(text: String): HostPlane? {
         val parts = text.split(SEPARATOR)
-        if (parts.size != 3) return null
+        if (parts.size != 3 && parts.size != 15) return null
         val planeId = parts[0].toLongOrNull() ?: return null
         val halfWidth = finiteFloat(parts[1]) ?: return null
         val halfHeight = finiteFloat(parts[2]) ?: return null
         if (halfWidth <= 0f || halfHeight <= 0f) return null
         if (!coordinateInRange(halfWidth) || !coordinateInRange(halfHeight)) return null
-        return HostPlane(planeId = PlaneId(planeId), halfWidthM = halfWidth, halfHeightM = halfHeight)
+        val frame = if (parts.size == 15) {
+            val axes = parts.drop(3).map { finiteFloat(it) ?: return null }.chunked(3) {
+                com.spacetraveler.math.Vec3(it[0], it[1], it[2])
+            }
+            if (axes.drop(1).any { kotlin.math.abs(it.length() - 1f) > 0.001f }) return null
+            com.spacetraveler.window.render.PlaneFrame(axes[0], axes[1], axes[2], axes[3], halfWidth, halfHeight)
+        } else null
+        return HostPlane(PlaneId(planeId), halfWidth, halfHeight, frame)
     }
 
     /** 解析 `sh=` 之后的内容，三类图元各一个分支。 */

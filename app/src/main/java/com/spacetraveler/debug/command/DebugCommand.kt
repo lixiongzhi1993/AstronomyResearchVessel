@@ -130,97 +130,11 @@ sealed interface DebugCommand {
      */
     data class SetTerrainRelief(val reliefId: String) : DebugCommand
 
-    /**
-     * 改近景视差（R1）的**深度倍率**（`surface relief <倍率>|on|off`，2026-11-29）。
-     *
-     * ## 为什么必须是运行期指令
-     *
-     * 要证明"视差本身起了作用"，除它以外的一切都得逐位相同：同一机位、同一种子、
-     * 同一太阳相位。而编译期常量每改一次都要重打 bundle + 重装，摆位跟着重跑 ——
-     * 2026-11-29 实测**同一构建**连拍两张，近景带均值 175.8 / 189.1，机位没能复现，
-     * 跨构建的 A/B 差值里混着机位差（`BUG-0220` 的同一类问题）。
-     *
-     * 这条指令只写**一个** uniform（端口 31），不重建网格、不重新上传几何，下一帧生效。
-     *
-     * @param scale 深度倍率（0–2）：0 = 位移与自阴影都早退（基准帧），1 = 标准深度，
-     *   2 = 两倍深度（超出现象学范围，只用于看"过头"长什么样）；`null` = 只读当前值
-     */
-    data class SetTerrainReliefDepth(val scale: Float? = null) : DebugCommand
-
-    /**
-     * 改照片细节贴图（T4）的混合权重（`surface texture <权重>|on|off`，2026-11-29）。
-     *
-     * 与 [SetTerrainReliefDepth] 同一条纪律：贴图是常量资产、UV 只随块锚点定，
-     * 所以"有贴图 / 没贴图"的差别可以**在同一机位**上只改这一个 uniform 做 A/B。
-     * 权重 0 时片元里的 `texWeight > 0.002` 不成立 ⇒ 与 T4 之前的画面逐位相同。
-     *
-     * @param weight 混合权重（0–1）：0 = 关（基准帧），1 = 全强度（产品值）；`null` = 只读当前值
-     */
-    data class SetTerrainDetailTextureMix(val weight: Float? = null) : DebugCommand
-
-    /**
-     * 改照片细节贴图**宏观层**的强度（`surface macro <强度>|on|off`，2026-11-29）。
-     *
-     * 宏观层与细节层是同一张图的两次取样：细节层 3 m 一格（近处像不像土），
-     * 宏观层 ≈11 m 一格（30 m 外有没有网格）。分开可测，才能说清"是哪一层起了作用"。
-     *
-     * @param strength 强度（0–1）：0 = 只剩细节层（与加宏观层之前逐位相同），
-     *   产品值见 [`GroundDetailTextures.MACRO_STRENGTH`]；`null` = 只读当前值
-     */
-    data class SetTerrainDetailMacroStrength(val strength: Float? = null) : DebugCommand
-
-    /**
-     * 改**载具照明灯**的增益（`surface lamp <增益>|on|off`，2026-12-11）。
-     *
-     * ## 为什么需要这条运行期指令
-     *
-     * 灯只影响夜面近场：要判"亮度对不对"必须在**同一机位**上扫（落地一次 30 s 以上，
-     * 跨构建 A/B 会连机位一起换掉，见 BUG-0220）。这条指令只写两个 uniform
-     * （灯心不动、只改强度），不重建网格、不重新上传几何。
-     *
-     * @param gain 增益（0–1.5）：0 / `off` = 关灯（基准帧），`on` = 产品默认
-     *   `ShipLamp.DEFAULT_GAIN`；`null` = 只读当前值
-     */
-    data class SetShipLampGain(val gain: Float? = null) : DebugCommand
-
-    /**
-     * 切换地形**载体路径**（`terrain path ring|tiled`，`SURF-12`）。
-     *
-     * 环带（`ring`）是现行 4 环 × 3×3 = 36 槽；瓦片流（`tiled`）是立方球四叉树 + 屏幕空间误差，
-     * 64 槽。两条路径的槽位数不同 ⇒ 切换要**重建整片地形**（新的 `TerrainSurfaceRig`），
-     * 代价约数秒（占位网格逐帧建）。不是"改一个数立刻生效"。
-     *
-     * @param tiled `true` = 瓦片流；`false` = 环带
-     */
-    data class SetTerrainPath(val tiled: Boolean) : DebugCommand
-
-    /**
-     * 打开 / 关闭地形**块边界线框带**（`terrain edges on|off`，2026-12-11）。
-     *
-     * 只用于取证：`on` 之后每块地形沿四条边画一条洋红窄带，把画面里的长直边
-     * 与四叉树块边界对上。产品路径恒为 `false`（见 [DebugSwitches.terrainEdgeBand]）。
-     *
-     * @param enabled `true` = 画边界带
-     */
-    data class SetTerrainEdgeBand(val enabled: Boolean) : DebugCommand
-
-    /**
-     * 打开 / 关闭地形**跨级边界缝合**（`terrain seam on|off`，2026-12-11）。
-     *
-     * 只用于取证 A/B：关掉之后细块边界回到"按自己的采样点画"，与粗邻居的 24 段弦
-     * 之间会出现最高约 30 m 的竖向落差（BUG-0361 的现场形态）。产品路径恒为 `true`。
-     *
-     * @param enabled `false` = 退回未缝合（复现缺陷的机位）
-     */
-    data class SetTerrainSeamStitch(val enabled: Boolean) : DebugCommand
-
-    /**
-     * 打一行瓦片流读数（`terrain status`）：计划叶数 / 覆盖 / 误差 / 失衡 / 槽位占用。
-     *
-     * 判据全在这一行里：覆盖应等于地平距、失衡应接近 0、槽位占用应爬到叶数。
-     * 环带路径下返回环带的读数（说明当前不是瓦片流）。
-     */
+    /** `terrain status`：CDLOD 驻留数、实际显隐和选级/复用计数。 */
     data object TerrainStatus : DebugCommand
+
+    /** 仅调试：隔离舱内地形的 GPU 绘制，保留原位姿、碰撞与 CPU 更新。 */
+    data class SetTerrainDraw(val enabled: Boolean) : DebugCommand
 
     /**
      * 切换地表**云层实现**（`cloud gpu on|off`，`SURF-13`）。
@@ -236,6 +150,30 @@ sealed interface DebugCommand {
      * @param enabled `true` = GPU 片元步进；`false` = CPU 烘顶点色
      */
     data class SetCloudGpu(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 切换天体远景**皮肤图集**（`skin atlas on|off`，P1 原型，2026-12-11）。
+     *
+     * | 值 | T1 代理 / S 壳的底色 | 顶点色 |
+     * | --- | --- | --- |
+     * | `on`（默认） | 立方球六面图集（天体固定系，与 T2/T3 同源） | 只有光照份额 |
+     * | `off` | 顶点色自带底色与云（旧行为） | 最终色 |
+     *
+     * 两层的建件键都含这个开关 ⇒ **下一帧自动重建**，不用重启应用。
+     * 重建会付一次烘焙 + 上传（模拟器约 0.8 s，KB C50），A/B 时等日志出现
+     * `SKIN-ATLAS: ...` 再截图。
+     *
+     * @param enabled `true` = 图集路径；`false` = 旧顶点色路径
+     */
+    data class SetBodySkinAtlas(val enabled: Boolean) : DebugCommand
+
+    /**
+     * 打一行皮肤图集读数（`skin status`）：开关、图集缓存、当前 shell 路径。
+     *
+     * 为什么需要：A/B 时"开关改了但画面没变"最常见的原因是**没重建**
+     * （图集烘焙失败退回顶点色，或还在旧键上）。有了这行，判据不靠猜。
+     */
+    data object BodySkinAtlasStatus : DebugCommand
 
     /**
      * 写 GPU 云的调试档（`cloud debug <n>`，`SURF-13`）。
@@ -1224,6 +1162,21 @@ sealed interface DebugCommand {
     data class SetAirDomeVisible(val visible: Boolean) : DebugCommand
 
     /**
+     * 全沉浸取证模式（`omni <on|off>`）：一条指令忽略房间环境，四周全是宇宙场景。
+     *
+     * 为什么需要：真机取证时，天体（问题 1「中间距离消失」、问题 2「星辰透出」）都只在
+     * 舷窗 Portal 世界里渲染，而那个世界**搬不到主场景**（KB 06 §7.2.2）。要给开发者一条
+     * 「四周全是游戏场景、转飞船角度即可截图」的通道，唯一可靠路径是包一个**球形 Portal
+     * 穹顶**（KB 06 §7.2 已验证曲面 Portal 窗面 + 一个世界被多个 Portal 引用）。
+     *
+     * `on` = 建球形 Portal 穹顶 + 收房间网格遮挡体 + 隐舱壁/家具/HUD/面板；
+     * `off` = 拆穹顶 + 还原。见 [ImmersiveCaptureRig] 与组合根处理。
+     *
+     * @param enabled `true` = 进入全沉浸取证；`false` = 退出并还原
+     */
+    data class SetOmniCapture(val enabled: Boolean) : DebugCommand
+
+    /**
      * 单独开关导航球**球面线条**（`nav lines on|off|auto`，见 BUG-0162）。
      *
      * 与 `hud hide` 分开的理由：录制要"收起 2D 面板但保留准星 / 逃逸圈"，
@@ -1715,6 +1668,18 @@ sealed interface DebugCommand {
      * release 包没有这个 bundle ⇒ 该指令在 release 里必然回「没有资产包」。
      */
     data object RunShaderCompileLadder : DebugCommand
+
+    /**
+     * R0 取证 V3+V4 的 CDLOD 着色器探针（`surface cdlod`）。
+     *
+     * 与 [RunShaderCompileLadder] 的分工：那边测的是 `planetSurface.glsl` 的**片元**
+     * 编译阶梯（`ladder-asset.bundle`）；这边测的是 v3 方案的**顶点 18 octave 噪声**
+     * 与**片元 dFdx 法线**两份新材质（`editor-asset.bundle`），判据见
+     * `seamless-landing-v3-continuous-cdlod.md` §7 的 V3/V4。
+     *
+     * @param mode 探针动作：冷编计时 / 挂帧时网格 / 摘帧时网格
+     */
+    data class RunCdlodBench(val mode: CdlodBenchMode) : DebugCommand
 
     /**
      * 星系**底盘着色器**的运行期体检（`galaxy disk blend <add|opaque|alpha>` / `galaxy disk debug <0-3>`）。
@@ -2657,8 +2622,8 @@ object ApplyProceduralSkyProbe : DebugCommand
      * 地表移动：设置**摇杆读数**（`avatar stick <0…1> [yaw°]`），下一帧起走产品路径。
      *
      * 与 [AvatarAim] 的区别：那条只画一次弧（探针），这条是**持续的输入**——
-     * 形象会朝落点走、推杆变化会重锚、`stick 0` 会触发世界平移（`avatar align`）。
-     * 唯一伪造的是摇杆这个量本身，落点 / 行走 / 对齐仍由 `HoloportDriver` 按设计算。
+     * 瞄准阶段只画落点弧、落点记下但玩家原地不动，`stick 0` 松杆那一帧世界平移（指点瞬移）。
+     * 唯一伪造的是摇杆这个量本身，落点 / 瞬移仍由 `HoloportDriver` 按设计算。
      *
      * @property magnitude 推杆量（0…1；≤ 死区视为松杆）
      * @property yawDegrees 推杆方位覆盖（度，绕 +Y）；`null` = 用头部偏航（产品口径）
@@ -2694,39 +2659,10 @@ object ApplyProceduralSkyProbe : DebugCommand
     data object AvatarStickLive : DebugCommand
 
     /**
-     * 地表移动：形象**随身隐形光源**的开关（`avatar lamp on|off`）。
-     *
-     * 这盏灯挂在形象容器下、没有网格，第一人称（身体隐藏）时照常亮：
-     * 它替代的是"把全局地面反弹抬得很高"那条做法（2026-11-24 用户反馈）。
-     */
-    data class SetAvatarLampVisible(val visible: Boolean) : DebugCommand
-
-    /**
-     * 地表移动：随身光源的强度（`avatar lamp intensity <f>`，原生量纲）。
-     *
-     * 平台没有该字段的单位文档，只能现场扫值；范围由
-     * [com.spacetraveler.avatar.AvatarLamp.clampIntensity] 夹到 `0…2000`。
-     *
-     * @property intensity 期望强度（0 = 关灯）
-     */
-    data class SetAvatarLampIntensity(val intensity: Float) : DebugCommand
-
-    /**
-     * 地表移动：请求一次跳跃（`avatar jump`）。
-     *
-     * 与 `avatar stick` 同一条纪律：只伪造**输入**（按下跳跃键），
-     * "能不能跳 / 跳多久 / 落地回哪一档"仍由 `AvatarMotion` 状态机决定。
-     */
-    data object AvatarJump : DebugCommand
-
-    /** 地表移动：形象本体显隐（`avatar body on|off`，图层归因取证用）。 */
-    data class SetAvatarBodyVisible(val visible: Boolean) : DebugCommand
-
-    /**
      * 地表移动：读**手部链路**读数（`avatar hand` / `avatar hand status`）。
      *
-     * 一行说清三段：数据源（手部追踪 / 手柄）、本帧有几只手与腕位姿、挂件写入了几个目标。
-     * "手没动"的三种原因（没权限 / 有数据没写 / 写了看不见）靠这一行区分。
+     * 一行说清两段：数据源（手部追踪 / 手柄）、本帧有几只手与腕位姿。
+     * "手没动"的三种原因（没权限 / 没采到 / 采到了但语义没判定）靠这一行区分。
      */
     data object AvatarHandStatus : DebugCommand
 
@@ -2854,34 +2790,6 @@ object ApplyProceduralSkyProbe : DebugCommand
 
     /** 地表移动：读一行读数（`avatar status`）。 */
     data object AvatarStatus : DebugCommand
-
-    /**
-     * 地表移动：**骨架关节可写性探针**（`avatar probe`，`avatar-and-locomotion.md` §7 的 V1）。
-     *
-     * 只做一次"写一根骨 → 立刻读回 → 还原"，用来决定手势走 IK 还是预烘焙片段；
-     * 不改产品状态、不播片段、不影响后续帧的姿态。
-     */
-    data object AvatarJointProbe : DebugCommand
-
-    /**
-     * 地表移动：读**跨帧关节保持探针**的结论（`avatar probe report`）。
-     *
-     * `avatar probe` 布下探针后要跨约 2 s 的帧窗口才能回答"写进去的关节姿态会不会被动画系统
-     * 下一帧盖掉"——这条只读结果，不触发新的写入。
-     */
-    data object AvatarJointProbeReport : DebugCommand
-
-    /**
-     * 地表移动：布下**指定骨 / 指定角度**的跨帧保持探针（`avatar probe hold <骨> <度>`）。
-     *
-     * 为什么允许换骨和角度：不同骨在读数上的可辨识度不同（手 / 头 / 脊椎 / 上臂 / 大腿）。
-     * **视觉判据已于 2026-12-10 随第三人称一起退场**：形象只在第一人称出现，
-     * 这条探针现在只回答"写进去的局部旋转会不会被动画系统下一帧盖掉"（数值判据）。
-     *
-     * @property boneName 目标骨节点名（VRM 口径，如 `J_Bip_C_Head`）
-     * @property yawDegrees 绕 +Y 的偏航（度）
-     */
-    data class AvatarJointHold(val boneName: String, val yawDegrees: Float) : DebugCommand
 
     /** 天文望远镜：读一行读数（`telescope status`：档位 / θ / φ / 像面 / 握屏）。 */
     data object TelescopeStatus : DebugCommand
@@ -3315,20 +3223,13 @@ fun DebugCommand.describe(): String =
             )
         is DebugCommand.SetSunPhase ->
             phaseDegrees?.let { String.format(Locale.US, "sun phase %.0f°", it) } ?: "sun phase auto"
+        is DebugCommand.SetOmniCapture -> if (enabled) "omni on" else "omni off"
         is DebugCommand.SetTerrainRelief -> "relief $reliefId"
-        is DebugCommand.SetTerrainReliefDepth ->
-            scale?.let { String.format(Locale.US, "surface relief %.2f", it) } ?: "surface relief status"
-        is DebugCommand.SetTerrainDetailTextureMix ->
-            weight?.let { String.format(Locale.US, "surface texture %.2f", it) } ?: "surface texture status"
-        is DebugCommand.SetTerrainDetailMacroStrength ->
-            strength?.let { String.format(Locale.US, "surface macro %.2f", it) } ?: "surface macro status"
-        is DebugCommand.SetShipLampGain ->
-            gain?.let { String.format(Locale.US, "surface lamp %.2f", it) } ?: "surface lamp status"
-        is DebugCommand.SetTerrainPath -> "terrain path " + if (tiled) "tiled" else "ring"
-        is DebugCommand.SetTerrainEdgeBand -> "terrain edges " + if (enabled) "on" else "off"
-        is DebugCommand.SetTerrainSeamStitch -> "terrain seam " + if (enabled) "on" else "off"
         is DebugCommand.TerrainStatus -> "terrain status"
+        is DebugCommand.SetTerrainDraw -> "terrain draw " + if (enabled) "on" else "off"
         is DebugCommand.SetCloudGpu -> "cloud gpu " + if (enabled) "on" else "off"
+        is DebugCommand.SetBodySkinAtlas -> "skin atlas " + if (enabled) "on" else "off"
+        DebugCommand.BodySkinAtlasStatus -> "skin status"
         is DebugCommand.SetCloudGpuDebug -> String.format(Locale.US, "cloud debug %.0f", mode)
         is DebugCommand.SetCloudCoverage ->
             coverage?.let { String.format(Locale.US, "cloud coverage %.2f", it) } ?: "cloud coverage off"
@@ -3595,6 +3496,12 @@ fun DebugCommand.describe(): String =
             debugMode?.let { append(" debug ").append(it) }
         }
         DebugCommand.RunShaderCompileLadder -> "surface ladder"
+        is DebugCommand.RunCdlodBench ->
+            when (mode) {
+                CdlodBenchMode.COLD -> "surface cdlod cold"
+                CdlodBenchMode.FRAME -> "surface cdlod frame"
+                CdlodBenchMode.OFF -> "surface cdlod off"
+            }
         is DebugCommand.ShowGalaxyDistanceChart ->
             if (distancesM.isEmpty()) {
                 "galaxy chart ${when (visible) { true -> "on"; false -> "off"; null -> "status" }}"
@@ -3730,12 +3637,7 @@ fun DebugCommand.describe(): String =
             "avatar travel ${"%.2f".format(distanceM)}m" +
                 (yawDegrees?.let { " yaw=${"%.1f".format(it)}°" } ?: "")
         DebugCommand.AvatarStickLive -> "avatar stick live"
-        is DebugCommand.SetAvatarLampVisible -> "avatar lamp ${if (visible) "on" else "off"}"
-        is DebugCommand.SetAvatarLampIntensity ->
-            String.format(Locale.US, "avatar lamp intensity %.1f", intensity)
         DebugCommand.ClearAvatarAim -> "avatar aim clear"
-        DebugCommand.AvatarJump -> "avatar jump"
-        is DebugCommand.SetAvatarBodyVisible -> "avatar body ${if (visible) "on" else "off"}"
         DebugCommand.AvatarHandStatus -> "avatar hand status"
         DebugCommand.AvatarGestureStatus -> "avatar gesture status"
         DebugCommand.ResetAvatarGestureStats -> "avatar gesture reset"
@@ -3764,10 +3666,6 @@ fun DebugCommand.describe(): String =
             )
         DebugCommand.ClearCabinHandProbe -> "cabin hand off"
         DebugCommand.AvatarStatus -> "avatar status"
-        DebugCommand.AvatarJointProbe -> "avatar probe"
-        DebugCommand.AvatarJointProbeReport -> "avatar probe report"
-        is DebugCommand.AvatarJointHold ->
-            "avatar probe hold ${boneName.substringAfterLast('_')} ${"%.0f".format(yawDegrees)}°"
         DebugCommand.TelescopeStatus -> "telescope status"
         is DebugCommand.TelescopeZoom -> "telescope zoom ${if (direction > 0) "in" else "out"}"
         is DebugCommand.TelescopeField -> "telescope field $stepIndex"
@@ -3844,3 +3742,19 @@ internal const val SCENE_LOG_MAX_INTERVAL_SECONDS: Float = 60f
 
 /** `scene objects log` 首次打开时的默认间隔（秒）：2 s 对上"人眼扫一眼日志再抬头"的节奏。 */
 internal const val SCENE_LOG_DEFAULT_INTERVAL_SECONDS: Float = 2f
+
+/**
+ * CDLOD 着色器探针（`surface cdlod`）的动作。
+ *
+ * @see DebugCommand.RunCdlodBench
+ */
+enum class CdlodBenchMode {
+    /** 冷编 V3（顶点 18 octave）+ V4（片元 dFdx 法线）两份材质，只记 `loadFromAssetBundle` 耗时。 */
+    COLD,
+
+    /** 挂载 150 实例 × 33×33 顶点网格（V3 材质），供真机 `res` 读帧间隔（V3 帧时判据）。 */
+    FRAME,
+
+    /** 摘掉帧时网格。 */
+    OFF,
+}

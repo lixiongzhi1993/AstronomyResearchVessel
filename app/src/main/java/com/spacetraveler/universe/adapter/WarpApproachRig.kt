@@ -3,7 +3,12 @@ package com.spacetraveler.universe.adapter
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.resource.MeshModel
+import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_HEIGHT_PX
+import com.spacetraveler.universe.DEEP_SKY_ATLAS_WIDTH_PX
+import com.spacetraveler.universe.GalaxyClusterApproachLayout
 import com.spacetraveler.warp.WarpApproachStage
 import com.spacetraveler.warp.WarpApproachTimeline
 import com.spacetraveler.warp.WarpApproachVisual
@@ -18,7 +23,7 @@ import java.util.concurrent.Executors
  * | --- | --- |
  * | 32² 底盘 + 6 k 点云在模拟器上要 1.3 s（KB C67），塞不进 3 s 光斑窗口 | 后台线程烘，帧循环只取结果 |
  * | 建件（`createWithMeshModel`）要 0.5–1.0 s，会掉一帧 | 只在光斑盖住目标的那几帧建（玩家看不见） |
- * | 逼近期间每帧都要变（距离 / 曝光 / 拉伸） | 只改实体变换与材质基色，**永不重建** |
+ * | 逼近期间每帧都要变（放大倍率 / 点云填充 / 曝光 / 拉伸） | 只改实体变换与材质基色，**永不重建** |
  *
  * ## 为什么建件要等"光斑已盖住"
  *
@@ -52,7 +57,20 @@ class WarpApproachRig(
      * 探测要解析整张节点图，每帧一次就是白花时间。
      */
     useShaderDisk: Boolean = false,
+    /**
+     * 深空形态图集（`sharedDeepSkyAtlasTexture` 的取用口）——**星系团**那条路要用。
+     *
+     * 团的成员星系是"深空形态图集里的一格贴图"，而星系那条路用的是本类自己合成的
+     * PSF / 底盘图集。传 lambda 而不是 `Context`：组合根已经知道该读哪份资源
+     * （`appContext`），适配层不该再自己决定一次。
+     *
+     * `null` = 没有这条通道：团目标退回"单颗星系模型"（观感不对，但不会画空场景）。
+     */
+    deepSkyAtlasProvider: (() -> TextureResource)? = null,
 ) {
+
+    /** 深空形态图集的取用口（团那条路要用；`null` = 没有这条通道）。 */
+    private val atlasProvider = deepSkyAtlasProvider
 
     /** 平台侧的建 / 摆 / 隐（唯一碰 ECS 的对象；两版共用，见 [GalaxyModelView]）。 */
     private val rig = GalaxyModelView(content, universeWorld, useShaderDisk = useShaderDisk)
@@ -66,11 +84,22 @@ class WarpApproachRig(
             Thread(runnable, "warp-approach-bake").apply { isDaemon = true }
         }
 
-    /** 当前已请求烘焙的星系 id（`null` = 还没请求过）。 */
+    /** 当前已请求烘焙的目标 id（星系或团；`null` = 还没请求过）。 */
     private var requestedGalaxyId: String? = null
+
+    /**
+     * 当前目标的**团成员数**（星表 `Ngal`）。`null` = 目标是一颗星系，走星系那条路。
+     *
+     * 团这条路不烘单颗星系：它在后台把团体积摊成 4 层成员贴片（见
+     * `GalaxyClusterApproachLayout`），主线程只负责建件。
+     */
+    private var requestedClusterMemberCount: Int? = null
 
     /** 后台烘好的成品（一次性取走；取走后置 `null`）。 */
     @Volatile private var baked: GalaxyModelBake.BakedGalaxy? = null
+
+    /** 后台烘好的**团**成品（一次性取走；取走后置 `null`）。 */
+    @Volatile private var bakedCluster: BakedCluster? = null
 
     /** 请求失败 / 建件失败过的星系 id：同一个目标不再重试（避免每帧重烘）。 */
     private var failedGalaxyId: String? = null
@@ -88,36 +117,138 @@ class WarpApproachRig(
     val builtGalaxyId: String? get() = if (rig.isBuilt) requestedGalaxyId else null
 
     /**
-     * 请求后台烘某个星系的底盘与点云（幂等，每帧调只花几次比较）。
+     * 请求后台烘某个**星系**的底盘与点云（幂等，每帧调只花几次比较）。
      *
      * @param galaxyId 目标星系稳定 id；与上一次不同则丢弃旧模型、重新烘
      */
     fun prepare(galaxyId: String) {
-        if (galaxyId == requestedGalaxyId && failedGalaxyId != galaxyId) return
-        if (galaxyId == failedGalaxyId) return
-        // 换目标：旧模型立刻摘掉（它现在指向另一颗星系，留着就是错的）
+        request(galaxyId, clusterMemberCount = null)
+    }
+
+    /**
+     * 请求后台摊一个**星系团**（整团放大，不烘单颗星系模型）。
+     *
+     * ## 为什么团必须走另一条路（2026-12-11 负责人反馈）
+     *
+     * 旧实现把团 id 直接喂给 [GalaxyModelBake.bake]，于是"整个星系团"在窗外是
+     * **一张单星系贴图在原地放大**。负责人原话：
+     * 「应该为星系团整体放大，生成更多星系小贴图，而不是其中一个星系贴图在放大」。
+     *
+     * 现在团在后台被摊成 4 层成员贴片（核心 / 主体 / 晕 / 团缘模糊），
+     * 放大时按 `pointFillFraction` 逐层淡入 —— 这就是"不断生成更多星系小贴图"。
+     *
+     * 没有深空形态图集通道（[atlasProvider] 为 `null`）时退回 [prepare]：
+     * 观感不对，但不会画空场景，日志会写明降级。
+     *
+     * @param clusterId 团稳定 id（布局种子；同一个团永远同一张构图）
+     * @param memberCount 星表成员数（`<= 0` 时按 0 处理，只影响片数）
+     */
+    fun prepareCluster(clusterId: String, memberCount: Int) {
+        if (atlasProvider == null) {
+            Log.w(
+                TAG_APPROACH,
+                "WARP-APPROACH: 没有深空形态图集通道，团目标退回单星系模型（$clusterId）",
+            )
+            prepare(clusterId)
+            return
+        }
+        request(clusterId, clusterMemberCount = memberCount.coerceAtLeast(0))
+    }
+
+    /**
+     * 请求烘焙（星系 / 团统一入口，幂等）。
+     *
+     * @param targetId 目标 id
+     * @param clusterMemberCount `null` = 星系；非 `null` = 团（值 = 星表成员数）
+     */
+    private fun request(targetId: String, clusterMemberCount: Int?) {
+        if (targetId == requestedGalaxyId && targetId != failedGalaxyId) return
+        if (targetId == failedGalaxyId) return
+        // 换目标：旧模型立刻摘掉（它现在指向另一颗星系 / 另一个团，留着就是错的）
         rig.close()
         baked = null
-        requestedGalaxyId = galaxyId
+        bakedCluster = null
+        requestedGalaxyId = targetId
+        requestedClusterMemberCount = clusterMemberCount
+        if (clusterMemberCount != null) {
+            bakeCluster(targetId, clusterMemberCount)
+            return
+        }
         bakeExecutor.execute {
             val result =
                 // **必须走 [bake]（带 `withPlate = bakesPlate`）**：这里曾直接调
                 // `GalaxyModelBake.bake(galaxyId)`，默认 `withPlate = true`，于是着色器底盘路
                 // 拿到的 `diskProperties == null`，盘面整块不建（BUG-0200 实测）。
                 // 现在"要不要烘贴片"只有一个定义处，调用点不会再各写一份。
-                runCatching { bake(galaxyId) }
+                runCatching { bake(targetId) }
                     .onFailure {
                         Log.w(
                             TAG_APPROACH,
-                            "WARP-APPROACH: 烘焙失败 星系=$galaxyId -> " +
+                            "WARP-APPROACH: 烘焙失败 星系=$targetId -> " +
                                 "${it.javaClass.simpleName}: ${it.message}",
                         )
                     }
                     .getOrNull()
             if (result == null) {
-                failedGalaxyId = galaxyId
+                failedGalaxyId = targetId
             } else {
                 baked = result
+            }
+        }
+    }
+
+    /**
+     * 后台摊一个团：布局（纯数据）→ 每层一个网格模型。
+     *
+     * 全程不碰 ECS / GPU，所以能放在烘焙线程；主线程只做 `createWithMeshModel`。
+     *
+     * @param clusterId 团 id
+     * @param memberCount 星表成员数
+     */
+    private fun bakeCluster(clusterId: String, memberCount: Int) {
+        val atlas = atlasProvider?.invoke()
+        if (atlas == null) {
+            // 图集取不到（资产缺失 / 首次取用失败）：退回单星系，别画空场景
+            Log.w(TAG_APPROACH, "WARP-APPROACH: 深空形态图集取不到，团退回单星系模型（$clusterId）")
+            failedGalaxyId = clusterId
+            return
+        }
+        bakeExecutor.execute {
+            val startedAtNanos = System.nanoTime()
+            val result =
+                runCatching {
+                    val shells = GalaxyClusterApproachLayout.shellsOf(clusterId, memberCount)
+                    val models =
+                        shells.map { shell ->
+                            createClusterApproachMeshModel(shell, clusterRadiusM = diskRadiusM)
+                        }
+                    val sprites = shells.sumOf { it.spriteCount }
+                    Log.i(
+                        TAG_APPROACH,
+                        "WARP-APPROACH: 团布局完成 团=$clusterId 成员=$memberCount / ${shells.size} 层 / " +
+                            "$sprites 片（星系 ${GalaxyClusterApproachLayout.totalGalaxyCountOf(memberCount)} 片 + " +
+                            "光点 ${GalaxyClusterApproachLayout.totalPointCountOf(memberCount)} 个，" +
+                            "只有前方 ${GalaxyClusterApproachLayout.GALAXY_CONE_FULL_ANGLE_DEG}° 全角锥内是星系贴片） / " +
+                            "${(System.nanoTime() - startedAtNanos) / 1_000_000} ms",
+                    )
+                    BakedCluster(
+                        clusterId = clusterId,
+                        shells = models,
+                        spriteCount = sprites,
+                        atlas = atlas,
+                    )
+                }
+                    .onFailure {
+                        Log.w(
+                            TAG_APPROACH,
+                            "WARP-APPROACH: 团布局失败 团=$clusterId -> ${it.javaClass.simpleName}: ${it.message}",
+                        )
+                    }
+                    .getOrNull()
+            if (result == null) {
+                failedGalaxyId = clusterId
+            } else {
+                bakedCluster = result
             }
         }
     }
@@ -134,7 +265,7 @@ class WarpApproachRig(
      * @param gazeForwardM 视线正前方（单位向量，Stage 坐标）：模型沿它摆到窗外
      * @param durationSeconds 本次表演段总时长（秒，5–10，来自逼近预算）：六段按比例缩放
      * @param endsWithSkySwap 本段到站是否会换天。`false`（目标层级是团）时段表截止到"模型显现"，
-     *   之后是 [WarpApproachTimeline.PASS_THROUGH] 的过站：不贴脸、不白闪（BUG-0159）
+     *   之后是 [WarpApproachTimeline.PASS_THROUGH] 的过站：只放大、不拉线不白闪（BUG-0159）
      * @return 本帧的视觉参数（调用方据此画光斑 / 白闪、并在 `skySwapDue` 时换天）
      */
     fun advance(
@@ -172,6 +303,9 @@ class WarpApproachRig(
                 towardViewerM = Vector3(-direction.x, -direction.y, -direction.z),
             )
             rig.setExposure(visual.modelExposure)
+            // 原地放大 + 逐层填充（2026-12-11：不再收缩距离）
+            rig.setScale(visual.modelScale)
+            rig.setPointFill(visual.pointFillFraction)
             rig.setStretch(visual.modelStretch)
             rig.setVisible(visual.modelVisible)
         }
@@ -221,6 +355,9 @@ class WarpApproachRig(
         )
         // 停靠期间不该有曝光过冲与拉线：那是表演段的参数
         rig.setExposure(WarpApproachTimeline.NORMAL_EXPOSURE)
+        // 停靠是稳定态：不放大、所有星点层都要亮（分层只服务逼近的"填充"观感）
+        rig.setScale(1f)
+        rig.setPointFill(1f)
         rig.setStretch(1f)
         rig.setVisible(true)
         return true
@@ -256,12 +393,14 @@ class WarpApproachRig(
     fun clearVisible() {
         // 早退：窗口关着时这个函数**每帧**都会被调（`advanceWarpApproach` 的关闭分支），
         // 不早退就会每帧 close 一遍并刷一行日志。三个字段都空 = 真的没东西可收。
-        if (!rig.isBuilt && baked == null && requestedGalaxyId == null) return
+        if (!rig.isBuilt && baked == null && bakedCluster == null && requestedGalaxyId == null) return
         // 幂等：星点没建出来时也可能已经建了底盘（`.isBuilt` 只看星点那一半），
         // 所以无条件让 View 自己收两半 —— 它会跳过不存在的部分。
         rig.close()
         baked = null
+        bakedCluster = null
         requestedGalaxyId = null
+        requestedClusterMemberCount = null
         lastLoggedStage = null
         Log.i(TAG_APPROACH, "WARP-APPROACH: 模型已收起并释放（下一次逼近重新烘）")
     }
@@ -273,7 +412,8 @@ class WarpApproachRig(
      * 同一份烘焙（盘面倾角必须只有一个定义，否则星点云会浮在盘外）。
      */
     private fun bake(galaxyId: String): GalaxyModelBake.BakedGalaxy =
-        GalaxyModelBake.bake(galaxyId, withPlate = bakesPlate)
+        // `layeredStars = true`：原地放大时逐层填充新光点，盘缘点合并成软团块降开销
+        GalaxyModelBake.bake(galaxyId, withPlate = bakesPlate, layeredStars = true)
 
     /**
      * 后台结果到了就**立刻**建件（趁光斑还盖着）。
@@ -282,6 +422,7 @@ class WarpApproachRig(
      * 掉帧正好被看见。
      */
     private fun takeBakeIfReady() {
+        takeClusterBakeIfReady()
         val ready = baked ?: return
         baked = null
         if (ready.galaxyId != requestedGalaxyId) return
@@ -292,10 +433,35 @@ class WarpApproachRig(
                 diskProperties = ready.diskProperties,
                 diskRadiusM = diskRadiusM,
                 axisRatio = APPROACH_AXIS_RATIO.toDouble(),
+                starLayers = ready.cloudShells,
             )
         if (report == null) {
             failedGalaxyId = ready.galaxyId
-            Log.w(TAG_APPROACH, "WARP-APPROACH: 建件失败，退回光斑贴脸（星系=${ready.galaxyId}）")
+            Log.w(TAG_APPROACH, "WARP-APPROACH: 建件失败，退回光斑放大（星系=${ready.galaxyId}）")
+        }
+    }
+
+    /**
+     * 团的建件（在光斑还盖着的时候一次性做完：每层一次 `createWithMeshModel`）。
+     *
+     * 主线程做的是**建件**，不是布局：布局与顶点数组都已在烘焙线程算完。
+     */
+    private fun takeClusterBakeIfReady() {
+        val ready = bakedCluster ?: return
+        bakedCluster = null
+        if (ready.clusterId != requestedGalaxyId) return
+        val report =
+            rig.showCluster(
+                models = ready.shells,
+                sharedTexture = ready.atlas,
+                atlasWidthPx = DEEP_SKY_ATLAS_WIDTH_PX,
+                atlasHeightPx = DEEP_SKY_ATLAS_HEIGHT_PX,
+                spriteCount = ready.spriteCount,
+                clusterRadiusM = diskRadiusM,
+            )
+        if (report == null) {
+            failedGalaxyId = ready.clusterId
+            Log.w(TAG_APPROACH, "WARP-APPROACH: 团建件失败，退回光斑放大（团=${ready.clusterId}）")
         }
     }
 
@@ -310,8 +476,10 @@ class WarpApproachRig(
         Log.i(
             TAG_APPROACH,
             "WARP-APPROACH: 段=${visual.stage.labelZh}（剩余 ${"%.2f".format(visual.secondsLeft)} s / " +
-                "模型=$isModelBuilt 世界=${rig.hostedInUniverseWorld} 可见=${visual.modelVisible} / " +
+                "模型=$isModelBuilt 类型=${if (requestedClusterMemberCount == null) "星系" else "团"} " +
+                "世界=${rig.hostedInUniverseWorld} 可见=${visual.modelVisible} / " +
                 "$where 距离 ${"%.1f".format(visual.modelDistanceM)} m / " +
+                "放大 ${"%.2f".format(visual.modelScale)}× 填充 ${"%.2f".format(visual.pointFillFraction)} / " +
                 "光斑 ${"%.1f".format(visual.glareHalfAngleDeg)}° @ ${"%.2f".format(visual.glareIntensity)}）",
         )
     }
@@ -322,6 +490,21 @@ class WarpApproachRig(
         if (!length.isFinite() || length < MINIMUM_DIRECTION_LENGTH) return Vector3(0f, 0f, -1f)
         return Vector3(direction.x / length, direction.y / length, direction.z / length)
     }
+
+    /**
+     * 后台摊好的一整团（主线程只负责把网格变成 mesh 实体）。
+     *
+     * @param clusterId 团 id（用来校验"还是不是同一个目标"）
+     * @param shells 从亮到暗的各层网格（核心 / 主体 / 晕 / 团缘模糊）
+     * @param spriteCount 各层贴片总数（建件读数）
+     * @param atlas 深空形态图集（**调用方持有**，模型释放时不关它）
+     */
+    private class BakedCluster(
+        val clusterId: String,
+        val shells: List<MeshModel>,
+        val spriteCount: Int,
+        val atlas: TextureResource,
+    )
 
     /** 后台烘焙的成品类型（烘焙本体在 [GalaxyModelBake]，逼近与离别共用一份）。 */
     private companion object {

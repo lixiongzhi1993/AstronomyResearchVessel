@@ -115,7 +115,12 @@ class CabinTelescopeGrab(
      * @param fistHeld 是否保持握拳
      * @param nowSeconds 单调时钟（秒）
      */
-    fun update(handM: Vec3?, fistHeld: Boolean, nowSeconds: Double): Step {
+    fun update(
+        handM: Vec3?,
+        fistHeld: Boolean,
+        nowSeconds: Double,
+        ownerPartId: String? = null,
+    ): Step {
         // 每帧先清空：没有手 / 没装支架时不能留着上一帧的距离当候选（影子仲裁会读到脏值）
         lastGapM = Float.NaN
         val rig = port()
@@ -148,7 +153,7 @@ class CabinTelescopeGrab(
         } else if (hit != null || !fistHeld) {
             probe.reset()
         }
-        val state = hold.update(hit, fistHeld, nowSeconds)
+        val state = hold.update(hit, fistHeld, nowSeconds, ownerPartId)
         var justGrabbed = false
         var released: Boolean? = null
         var relocation: TelescopeRelocation? = null

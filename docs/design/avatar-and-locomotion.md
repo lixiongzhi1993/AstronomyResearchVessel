@@ -1,10 +1,14 @@
 # 虚拟形象与地表移动（物理行走 / 全息移动）
 
-- 状态：**已实现（2026-11-24，`P4-D6e` 两套移动 + `P4-D6f` 资产与运行时 + `P4-D6g` 上传校验纯函数）；
-  手势三档与上传的"真导入"未实现**（校验通过后怎么替换资产属于后续）。
-  交付口径的实测修正见 [`changes/2026-11-24-avatar-rig-delivery.md`](../changes/2026-11-24-avatar-rig-delivery.md)；
-  上传契约的落地细节见 [`changes/2026-11-24-avatar-import-contract.md`](../changes/2026-11-24-avatar-import-contract.md)。
-  实施拆项见 [`plans/2026-11-22-gap-closure-plan.md`](../plans/2026-11-22-gap-closure-plan.md) 的 `P4-D6e`–`P4-D6g`。
+> **2026-12-12 起整具形象已删除，移动改为「指点瞬移」**，本文件 §2.2「身体走」、§2.4「跳跃」、
+> §2.5「随身光源」、§3「虚拟形象契约」、§4「自定义形象上传」全部转为**历史记录**（不再现行）。
+> 现行口径见 §2.3（摇杆走 → 指点瞬移）与 §2.6（手势输入）；变更依据与删除清单见
+> [`changes/2026-12-12-remove-avatar-model-point-teleport.md`](../changes/2026-12-12-remove-avatar-model-point-teleport.md)。
+
+- 状态：**形象整体已删除（2026-12-12）**；地表移动为**指点瞬移**（只画落点弧与光圈，松杆/确认帧世界平移）。
+  手势（握拳 / 捏合 / 手枪瞄准 / 剑指）**保留**，独立于形象继续工作。
+  更早的状态（2026-11-24 `P4-D6e/D6f/D6g` 两套移动 + 资产运行时 + 上传校验）已随形象删除，
+  只作为历史记录保留在下文。
 - 需求来源：项目负责人 2026-11-24 口述（原文见
   [`requirements/notes-2026-11-24.md`](../requirements/notes-2026-11-24.md) 第 2 节）。
 - 配套：[`egress.md`](egress.md)（怎么出舱 / 世界怎么摆）、
@@ -15,8 +19,9 @@
 
 ## 0. 一句话
 
-出舱后玩家有两套移动：**身体走**（房间尺度，形象跟着身体）与**摇杆走**（全息移动，形象先走、视野后到）。
-两套驱动同一具虚拟形象；平台没有相机控制权，所以"视野瞬移"实现为**平移世界**（见 `egress.md` §5）。
+出舱后玩家只有一套移动：**摇杆走 / 手势指向**（指点瞬移）—— 指向时画落点弧与落点光圈，
+松杆或确认手势那一帧**世界平移**到落点（平台没有相机控制权，所以"视野瞬移"实现为**平移世界**，
+见 `egress.md` §5）。虚拟形象已删除（2026-12-12），不再有"身体走"。
 
 ---
 
@@ -74,19 +79,22 @@
 | 步速从哪来（2026-12-05） | `locomotion/HeadMotionSampler`：HMD 水平位移 → 一阶低通（`τ = 0.12 s`）+ 死区（`0.12 m/s`）→ 平滑步速，喂 `AvatarMotion` 分档 | 站立的呼吸 / 转头晃动压回 0；世界平移 / 调试摆位这类单帧大位移**重锚**、不当成迈步；只在 `IDLE` 段生效（`AIM` 段速度由落点与档位决定） |
 | 跳跃 | 手柄按键触发 `Jump` 片段；**不做真实弹道**（不离开地面），或做 0.35 s 的垂直位移（见 §2.4） | 负责人要求"角色动作包括跳跃"，不是"跳跃物理" |
 
-### 2.3 摇杆走（全息移动 / Holoport）
+### 2.3 摇杆走（全息移动 / 指点瞬移）
 
 负责人原话："前推手柄摇杆，射出一道抛物线，玩家绑定的虚拟人偶向前移动到抛物线目标位置，
 玩家松开摇杆时视野瞬间移动过去与模型匹配。"
 
 这就是 VRChat 的 **Holoport Locomotion**（官方设置页称"third person locomotion / Holoport Locomotion"）：
 推杆出现落点指针 → 形象朝目标走、视野不动（第三人称观察）→ 松手时视野瞬移到形象处。
-**我们照这个语义实现，不自创。**
 
-> **2026-12-10 修正**：位移语义与三段状态机不变，但**形象本体不再渲染**（第三人称整机移除，
-> 见 [`../changes/2026-12-10-remove-third-person-avatar.md`](../changes/2026-12-10-remove-third-person-avatar.md)）。
-> `AIM` 段玩家看到的是**落点弧 + 脚下随身暖光在走**，而不是一具角色模型 ——
-> 模型跟着落点走时正好挡在正中视线上，且当前资产观感不达标（负责人判定）。
+> **2026-12-12 起改为「指点瞬移」**：形象已删除，所以"形象走过去"这一步不存在了。
+> `AIM` 段玩家看到的是**落点弧 + 落点光圈**，落点只记不追；松杆 / `GUN_CONFIRM` 那一帧
+> 直接把世界平移到落点（`Δ = 玩家脚下 − 落点`，`isTeleport = true`）。
+> 语义与 VRChat 的差异：VRChat 是"人偶走过去、视野后到"，我们是"人偶已不存在、视野直接到"。
+> 详见 [`../changes/2026-12-12-remove-avatar-model-point-teleport.md`](../changes/2026-12-12-remove-avatar-model-point-teleport.md)。
+>
+> （更早的 2026-12-10 版本只把形象在第三人称段藏起来，见
+> [`../changes/2026-12-10-remove-third-person-avatar.md`](../changes/2026-12-10-remove-third-person-avatar.md)。）
 
 #### 2.3.0 输入来源（2026-11-24 增加真输入）
 
@@ -134,14 +142,16 @@ data class HoloportAim(
 - ❌ 抛物线 **不是**形象的运动轨迹：形象是**在地面上走过去**的（`Walk` / `Run` 片段），不是被抛过去。
 - 所以弧线与形象位置**各自独立计算**，不要在形象上加抛物线位移。
 
-#### 2.3.3 行走与对齐
+#### 2.3.3 瞬移与对齐（2026-12-12 起，形象已删除）
 
 | 阶段 | 行为 |
 | --- | --- |
-| `AIM`（推杆 > 死区） | 每帧重算落点；画弧 + 落点圈；形象开始朝落点走 |
-| `WALK` | 形象以 `1.4 m/s`（`m < 0.85`）或 `3.2 m/s`（`m ≥ 0.85`）朝落点走，加速度 `6 m/s²`；`Walk`/`Run` 交叉淡入；到落点 0.05 m 内停住并继续 `AIM`（允许继续推） |
-| `SETTLE`（松杆，或到点后松杆） | **一次性**执行世界平移 `Δ = playerGroundXZ − avatarXZ`，把形象摆回玩家脚下；形象朝向 = 松杆前的朝向 |
+| `AIM`（推杆 > 死区） | 每帧（或锚定变化时）算落点；画弧 + 落点圈；形象（= 玩家）**原地不动**，落点只记不追（`avatarSpeedMps = 0`） |
+| `SETTLE`（松杆，或 `GUN_CONFIRM`） | **一次性**执行世界平移 `Δ = 玩家脚下 − 落点`（`isTeleport = true`），落点来到玩家脚下；形象位置 = 落点 |
 | 取消 | 落点 `blocked != NONE` ⇒ 不移动、弧变红、不写世界 |
+
+> 旧的 `WALK` 段（`1.4/3.2 m/s`、`6 m/s²` 加速度、到点停住）随形象删除一并移除 ——
+> 没有形象可"走"，移动只剩"瞄准 → 松杆瞬移"两步。
 
 | 舒适度项 | 决策 |
 | --- | --- |
@@ -213,8 +223,8 @@ data class HoloportAim(
 | --- | --- | --- | --- |
 | **握拳** | 四指全部卷曲、指尖到掌心 < 阈值 | `GRAB` | 抓住物体的 **`grabArea`（抓握部位）** 拖拽；非抓握部位仍是交互面（点击 / 按钮），不触发抓取 |
 | **捏合** | 拇食指指尖距离 < 阈值 | `TAP` | 屏幕 / HUD 点击，等价于手柄扳机 |
-| **手枪瞄准**（图 1） | 食指伸直、中指 / 无名 / 小指卷曲、**拇指竖起** | `AIM` | 地表**指向移动**：只画落点预览，`stickMagnitude = 0`，形象**不动**（形象本身也不再渲染） |
-| **手枪确认**（图 2） | 同上，但**拇指并拢压在食指侧面** | `CONFIRM` | 锁存落点 → 形象走过去 → 到达后世界反向平移，玩家视角回到形象头部位置 |
+| **手枪瞄准**（图 1） | 食指伸直、中指 / 无名 / 小指卷曲、**拇指竖起** | `AIM` | 地表**指向移动**：只画落点预览（弧 + 光圈），`stickMagnitude = 0`，不移动 |
+| **手枪确认**（图 2） | 同上，但**拇指并拢压在食指侧面** | `CONFIRM` | 锁存落点 → **世界反向平移**（`Δ = 玩家脚下 − 落点`），玩家视角瞬移到落点 |
 | 手掌张开 | 五指伸展 | `NONE` | 什么都不做（不误触） |
 
 **去抖**：`HandGestureTracker` 进入需连续 **3 帧**、退出需连续 **2 帧**，避免拇指一抖就移动。
@@ -454,22 +464,20 @@ Mixamo 的**两套**写法（点号 `UpperArm.L` / 原生 `LeftArm`）只作别�
 
 ---
 
-## 5. 模块划分
+## 5. 模块划分（2026-12-12 起）
+
+形象相关的 `avatar/AvatarRig` / `AvatarMotion` / `AvatarBinding` / `AvatarImport` /
+`AvatarParts` / `AvatarHeadVisibility` / `ArmChainSolver` / `adapter/AvatarRigEntity` /
+`AvatarLamp*` / `AvatarGroundGlow` 与 `locomotion/HeadMotionSampler` 已删除。
 
 | 位置 | 内容 | 备注 |
 | --- | --- | --- |
-| `avatar/AvatarRig.kt` | 骨骼表 / 片段名 / 预算常量（**唯一数值来源**） | 纯 Kotlin |
-| `avatar/AvatarMotion.kt` | 动画状态机（Idle/Walk/Run/Jump/手势）+ 速度→播放速率 | 纯 Kotlin，输出"要播哪段、多快、混合多久" |
-| `avatar/AvatarBinding.kt` | 把 HMD / 手柄位姿换算成形象根位姿 + 手部目标（**纯函数**） | JVM 可测（喂假位姿） |
-| `avatar/AvatarImport.kt` | 上传校验（§4.2–§4.2.4）：清单 → 拒绝（全给）+ 警告 + 换算骨名 + 缩放 | 纯函数，JVM 可测 |
-| `avatar/AvatarParts.kt` | 部件节点名 + 两种观察方式的显隐表（**唯一口径**） | 纯 Kotlin |
-| `avatar/AvatarHeadVisibility.kt` | 头的唯一判据：眼睛离头中心多远才藏（**纯函数**） | JVM 可测 |
-| `avatar/ArmChainSolver.kt` | 两骨 IK：腕目标 + 手姿 → 上臂 / 前臂 / 手三个局部旋转（**纯函数**） | JVM 可测 |
-| `avatar/adapter/AvatarRigEntity.kt` | 加载 GLB、播片段、写刚性链旋转、按距离显隐头、销毁 | 只这里 import SDK |
-| *(未实现)* `avatar/AvatarBinding.kt` | 把 HMD / 手柄位姿换算成形象根位姿 + 手部目标（**纯函数**） | JVM 可测（喂假位姿）；`P4-D6e` 走的是移动状态机，暂不需要 |
+| `avatar/HandPose.kt` | 手部数据契约（`HandFrame` / `HandJointSource`） | 纯 Kotlin；HUD 捏合点击与手势判定用 |
+| `avatar/adapter/HandPoseSource.kt` | 手部追踪 / 手柄位姿的适配层 | 只这里 import SDK |
+| `avatar/gesture/*` | 握拳 / 捏合 / 手枪瞄准 / 剑指的分类与状态机 | 纯 Kotlin |
 | `locomotion/Holoport.kt` | 落点解算 / 夹取 / 弧线采样（§2.3.1） | 纯函数 |
-| `locomotion/HoloportDriver.kt` | `AIM → WALK → SETTLE` 状态机 + 世界平移量 | 纯 Kotlin，输出 `WorldShift` |
-| `locomotion/adapter/HoloportIndicator.kt` | 弧线 + 落点圈的网格（模拟器可画） | 只这里 import SDK |
+| `locomotion/HoloportDriver.kt` | `IDLE → AIM → SETTLE` 状态机 + 一次性世界平移量（指点瞬移） | 纯 Kotlin |
+| `locomotion/adapter/HoloportIndicator.kt` | 弧线 + 落点光圈网格（模拟器可画） | 只这里 import SDK |
 | 组合根 | 选实现、接线 | 一处开关 |
 
 **删掉 `avatar/adapter` 与 `locomotion/adapter` 后，其余模块仍能编译**（`modular-decoupling.mdc` 的验金石）。
@@ -481,17 +489,11 @@ Mixamo 的**两套**写法（点号 `UpperArm.L` / 原生 `LeftArm`）只作别�
 | 判据 | 手段 | 档位目标 |
 | --- | --- | --- |
 | 落点解算 / 夹取 / 世界平移量 | JVM：≥ 15 例（含 8 m 边界、35° 边界、无地面、离房间中心过远） | JVM |
-| `AvatarMotion` 状态迁移 | JVM：速度阈值 + 交叉淡入时长 + 缺片段降级 | JVM |
-| `AvatarImport` 拒绝原因 | JVM：每类各 1 例，含"多原因同时命中"（`AvatarImportTest` 15 例：15 类拒绝全覆盖 + 警告不升级 + 别名两套写法 + 身高不对称） | JVM ✅ 2026-11-24 |
-| 形象加载 / 动画播放 / 第一人称手臂与头 | `avatar status` 一行读完：`观察=` / `部件=n/16` / `隐藏=<部件名>` / `手=… 链=… 可达=… 夹取=…` / `头=藏|显示 距离=…m 阈值=0.50m`；再配 `scene objects` 看 `AvatarFpUpperArmL`…`AvatarFpHandR` 是否在场 | 模拟器 ✅ 2026-12-05（`部件=14/16 隐藏=BodyArms 链=LEFT,RIGHT 夹取=LEFT 头=藏 距离=0.10m`；14/16 = 本资产没有 `Face` / `Hairs`） |
-| 手部数据 → 刚性链写入 | `avatar hand status`：`来源=` / `注入=` / `本帧手=` / `挂件目标=` / `手=… 链=LEFT,RIGHT`；注入用 `avatar hand inject on\|off` | 模拟器 ✅ 2026-12-05（`挂件目标=2`；`夹取=LEFT` 是模拟器左手柄位姿恒在原点造成的退化输入） |
-| 头距判据 | JVM `AvatarHeadVisibilityTest`（重合藏 / 离开显示 / 阈值两侧翻转 / 缺数据降级）+ 日志 `头=藏 距离=0.10m`（模拟器眼高 1.28 m；真机眼高 1.62 m 时约 0.24 m） | JVM ✅ 2026-12-05 |
-| 两骨 IK | JVM `ArmChainSolverTest`（可达 / 长度守恒 / 夹取 / 退化输入 / 手姿采纳 / 肘朝下弯） | JVM ✅ 2026-12-05 |
-| 无腿部追踪的步速 | JVM `HeadMotionSamplerTest`（站立晃动 / 1 m/s 收敛 / 停下归零 / 瞬移重锚 / 非正时长）+ `HoloportDriverTest`（IDLE 由头显、AIM 由摇杆） | JVM ✅ 2026-12-05 |
-| 全息移动弧线与落点 | `avatar aim <distance>` 调试口令（固定输入）+ 截图 | 模拟器（**画面类结论受 KB C63/C64 限制，见注意事项**） |
-| 手部跟随 | 真机（模拟器手柄位姿恒定；手部追踪要 Full Space + 权限） | **真机** |
+| 指点瞬移状态机 | JVM `HoloportDriverTest`（原地不动 / 速度恒 0 / 松杆一次性世界平移 / 拒绝条件 / 单帧时长不影响） | JVM ✅ 2026-12-12 |
+| 手势分类 / 状态机 | JVM `HandGestureClassifierTest` / `HandGestureTrackerTest` / `SwordFingerSwipeTest` 等 | JVM ✅ |
+| 全息移动弧线与落点光圈 | `avatar aim <distance>` 调试口令（固定输入）+ 截图 | 模拟器（**画面类结论受 KB C63/C64 限制，见注意事项**） |
+| 手势指向瞬移 | 真机（模拟器手柄位姿恒定；手部追踪要 Full Space + 权限） | **真机** |
 | 世界平移后落脚点一致 | 日志 `对齐 前=(x,z) 后=(x,z) 偏差=<mm>` | 模拟器 |
-| 回舱后形象已销毁 | 日志 + `dumpsys meminfo` 前后对比 | 模拟器 |
 
 ---
 

@@ -22,7 +22,7 @@ private const val TAG_GROUND_SHADOW = "SpaceTraveler"
 /**
  * 影子盘隐藏时整棵子树挪到的高度（Stage Y，米）。
  *
- * 与 `HoloportIndicator` / `AvatarGroundGlow` 同一招：**不用 `ModelComponent.isVisible` 切换**，
+ * 与 `HoloportIndicator` 同一招：**不用 `ModelComponent.isVisible` 切换**，
  * 实测反复切 `isVisible` 后会不再恢复绘制（KB 06 §5 的已知坑）。
  */
 private const val HIDDEN_Y_M = -60f

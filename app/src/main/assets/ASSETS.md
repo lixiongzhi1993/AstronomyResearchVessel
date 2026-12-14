@@ -1,4 +1,4 @@
-﻿# 3D 资产索引（地表飞行器 / 传送门门框 / 天文望远镜 / 水晶钟）
+﻿# 3D 资产索引（地表飞行器 / 传送门门框 / 天文望远镜 / 传送出口台 / 水晶钟）
 
 > **署名义务去哪查**：所有需要声明的素材（CC BY / CC BY-SA）与逐字声明文本汇总在
 > [`docs/asset-attribution.md`](../../../../docs/asset-attribution.md)，本文件不重复。
@@ -23,6 +23,22 @@
 | 朝向 | 机头 **−Z**、+Y 向上、底面 `y=0`、水平居中 | 正面 **−Z**、+Y 向上、底面 `y=0`、X/Z 居中 | 镜筒前端 **−Z**、+Y 向上；底座底面 `y=0`；屏面法线 `(−0.191, +0.391, +0.900)`（朝观测者一侧） |
 | 额外旋转 | **不需要**（导入直接用） | **不需要**（导入直接用） | 底座 / 叉架 / 镜筒 / 连杆：**不需要**（静止旋转 = 单位阵，初始朝向在网格里）。**屏幕**：整机里已挂在 `Screen` 节点上；拆件路线要在屏幕实体上写 `R0 = RotY(+168°) · RotX(+23°)`（详见下节） |
 | 详细说明 | [`vehicle/SOURCE.md`](vehicle/SOURCE.md) | [`portal/SOURCE.md`](portal/SOURCE.md) | [`telescope/SOURCE.md`](telescope/SOURCE.md) |
+
+## 地表传送出口台（`portal/teleport_pad_v1.glb`）
+
+出舱后脚下那块**1 m 见方**的传送出口台，与上面的矩形门框无关，单独一件。
+
+| 项 | 值 |
+| --- | --- |
+| 工程内路径 | `app/src/main/assets/portal/teleport_pad_v1.glb` |
+| 文件大小 / sha256 前 16 位 | 671,096 B / `0322e000336258a1` |
+| 源资产 | `docs/传送出口.glb`（Sketchfab 原样下载，CC BY 4.0） |
+| 面数 / 材质 | 2,801 面 / 9 材质 |
+| 包围盒（X 宽 × Y 高 × Z 深） | **1.000 × 0.1659 × 0.9776 m**，水平最大半径 **0.506 m** |
+| 朝向 | **不需要**额外旋转；底面 `y = 0`、X/Z 居中 |
+| 加载者 | `EgressHatchRig`（`PortholeEditorHost.ensureEgressPadModel`），仅降落后出现、起飞即隐藏 |
+| 署名 / 许可 | **DevPoly3D, CC BY 4.0** —— 逐字文本见 [`docs/asset-attribution.md`](../../../../docs/asset-attribution.md) §1.1 P / §2.1 |
+| 详细说明 | [`portal/SOURCE.md`](portal/SOURCE.md) 的"地表传送出口台"一节 |
 
 ## 载入前必须知道的三件事
 

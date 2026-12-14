@@ -65,6 +65,9 @@ class BrowserQuadRig(private val sessionTag: String) {
     /** 场景句柄：`SpatialView.initial` 给的。 */
     private var content: SpatialViewContent? = null
 
+    // 网页紧贴导航栏所在的窗面，仅保留 1 mm 防止共面闪烁。
+    private val pageBiasM: Float get() = WindowLayerDepthProbe.biasFor(0.001f)
+
     /** 面板物理宽（米）。 */
     private var widthM: Float = 1.6f
 
@@ -106,31 +109,23 @@ class BrowserQuadRig(private val sessionTag: String) {
     /**
      * 设置面板的物理尺寸与纹理像素尺寸。
      *
-     * 像素尺寸只在**真的变了**时才换纹理：换纹理会让网页引擎那边拿到一张新 Surface，
-     * Gecko 要重建合成器（几百毫秒的闪黑）。窗口缩放时像素尺寸通常只在档位变化，
-     * 所以这里按整数比较即可。
-     *
-     * @return 纹理是否被换过（`true` 时调用方要重新 bindSurface）
+     * 纹理像素变化时调用方先摘掉旧 Surface 并释放实体。
      */
     fun setSize(
         widthM: Float,
         heightM: Float,
         textureWidthPx: Int,
         textureHeightPx: Int,
-    ): Boolean {
+    ) {
         val metersChanged =
             kotlin.math.abs(widthM - this.widthM) > SIZE_EPSILON_M ||
                 kotlin.math.abs(heightM - this.heightM) > SIZE_EPSILON_M
-        val pixelsChanged =
-            textureWidthPx != this.textureWidthPx || textureHeightPx != this.textureHeightPx
+        this.textureWidthPx = textureWidthPx
+        this.textureHeightPx = textureHeightPx
+        if (!metersChanged && entity != null) return
         this.widthM = widthM
         this.heightM = heightM
-        if (textureWidthPx > 0) this.textureWidthPx = textureWidthPx
-        if (textureHeightPx > 0) this.textureHeightPx = textureHeightPx
-        if (!metersChanged && !pixelsChanged) return false
-        if (entity == null) return false
-        rebuildMeters()
-        return pixelsChanged
+        if (entity != null) rebuildMeters()
     }
 
     /**
@@ -173,7 +168,7 @@ class BrowserQuadRig(private val sessionTag: String) {
         // z = 偏置（米，正方向朝玩家）：`depth(0.dp)+DepthBack` 已经把它钉到窗口背面，
         // 再往回让 0 就会与窗面共面，逐像素抢像素 → 紫白栅格（BUG-0298）。
         val freshTransform = TransformComponent().apply {
-            position = Vector3(0f, 0f, WindowLayerDepthProbe.biasM)
+            position = Vector3(0f, 0f, pageBiasM)
         }
         fresh.components.set(freshTransform)
         val freshComponent = VideoComponent(freshMesh, freshMaterial)
@@ -202,12 +197,13 @@ class BrowserQuadRig(private val sessionTag: String) {
                     textureHeightPx = textureHeightPx,
                 )
             },
+            initialBiasM = pageBiasM,
             applyBias = { meters -> transform?.position = Vector3(0f, 0f, meters) },
         )
         Log.i(
             TAG,
             "BROWSER[$sessionTag]: 页面面已建 ${widthM}x${heightM}m 纹理=${textureWidthPx}x$textureHeightPx " +
-                "偏置=${WindowLayerDepthProbe.biasM}m",
+                "偏置=${pageBiasM}m",
         )
     }
 

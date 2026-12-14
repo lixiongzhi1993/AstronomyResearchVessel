@@ -1,5 +1,6 @@
 package com.spacetraveler.tablet
 
+import com.spacetraveler.gaze.EyeGazeRay
 import com.spacetraveler.hud.HudPointer
 import com.spacetraveler.interaction.adapter.StageToContentFrame
 import com.spacetraveler.math.Vec3

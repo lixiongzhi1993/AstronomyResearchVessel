@@ -83,6 +83,8 @@ data class SpeedReading(
  *
  * 故意**不用科学计数法**：`2.0e3 c` 在 VR 里比 `2000 c` 难读，
  * 而且玩家对"多少倍光速"有直觉。超大数（跃迁档）由单位前缀吸收，不需要指数。
+ * **唯一的例外**是显示屏上的 km/s 读数（数值不带单位前缀，纯 km/s 会到 1e8 量级）：
+ * 那里走 [formatSpeedKmPerSecondReadout]，超过 10000 切指数记法。
  *
  * @param value 原始数值；负值保留符号
  * @param maxDecimals 小数点后最多几位（默认 4，见上）
@@ -127,8 +129,77 @@ fun formatTwoSignificantDigits(value: Double, maxDecimals: Int = MAX_SIGNIFICANT
     }
 }
 
+/**
+ * **显示屏上的 km/s 速度读数**：超过 [SPEED_EXPONENTIAL_THRESHOLD] 时改用指数记法。
+ *
+ * ## 为什么需要单独一条（负责人 2026-12-14 需求 3）
+ *
+ * 原话：「各个显示屏上的速度显示以 km/s 为单位会导致很多位 0 显示，建议数值显示在
+ * 大于 10000 时使用指数显示方式」。超巡 / 跃迁档的 km/s 数值是
+ * `33 800 000` / `120 000 000 000` 这种 8–12 位裸数字，两位有效数字**只截尾不截头**，
+ * 于是整块读数被一堆零撑满，玩家读不出量级。
+ *
+ * ## 口径
+ *
+ * | 量级 | 形式 | 例子 |
+ * | --- | --- | --- |
+ * | `|v| ≤ 10000` | 两位有效数字（与 [formatTwoSignificantDigits] 完全一致） | `200` / `1234` / `0.0012` |
+ * | `|v| > 10000` | 两位有效数字的指数记法，底数 ∈ [1, 10) | `1.2e4` / `3.4e7` / `2.8e19` |
+ *
+ * 指数不写 `+`、不补零（`1.2e4` 而不是 `1.2e+04`）：VR 里字宽固定，多两个字符就会
+ * 把相邻元素挤走（与 [formatLightYearDistance] 用中文量级词同一个理由）。
+ *
+ * 阈值是**严格大于** 10000：`10000` 本身仍写 `10000`（4 位数字，没有"很多位 0"的问题），
+ * `10001` 起才切。负值保留符号（后退速度必须读得出是倒车）。
+ *
+ * @param value 速度（km/s）；非有限值返回 `—`
+ */
+fun formatSpeedKmPerSecondReadout(value: Double): String {
+    if (!value.isFinite()) return "—"
+    val magnitude = abs(value)
+    if (magnitude <= SPEED_EXPONENTIAL_THRESHOLD) return formatTwoSignificantDigits(value)
+    val sign = if (value < 0.0) "-" else ""
+    val (mantissa, exponent) = twoSignificantDigitsExponential(magnitude)
+    return "$sign$mantissa" + "e" + exponent.toString()
+}
+
+/**
+ * 把正数写成"两位有效数字 × 10ᵉ"，返回 `(尾数文本, 指数)`。
+ *
+ * 尾数保留一位小数（两位有效数字），`rounded == 10.0` 时进位到 `1.0` 并把指数 +1 ——
+ * 少这一步，`9.99e4` 会印成 `10.0e4`（三位有效数字、且底数越界）。
+ *
+ * @param magnitude 正数（调用方保证 `> 0` 且有限）
+ */
+private fun twoSignificantDigitsExponential(magnitude: Double): Pair<String, Int> {
+    var exponent = floor(log10(magnitude)).toInt()
+    var mantissa = magnitude / 10.0.pow(exponent)
+    // log10 在 10 的整数幂上可能差一个 ulp（1e6 → 5.999999），这里先扶正
+    if (mantissa >= 10.0) {
+        exponent += 1
+        mantissa /= 10.0
+    } else if (mantissa < 1.0) {
+        exponent -= 1
+        mantissa *= 10.0
+    }
+    var rounded = Math.round(mantissa * 10.0) / 10.0
+    if (rounded >= 10.0) {
+        rounded = 1.0
+        exponent += 1
+    }
+    return String.format(java.util.Locale.US, "%.1f", rounded) to exponent
+}
+
 /** `pow(Int)` 的本地包装：只为让上面的公式读起来像公式。 */
 private fun Double.pow(exponent: Int): Double = Math.pow(this, exponent.toDouble())
+
+/**
+ * km/s 读数切指数记法的阈值：10000。
+ *
+ * 需求原文「数值显示在大于 10000 时使用指数显示方式」—— 是"大于"不是"大于等于"，
+ * 所以 10000 本身仍是四位定点（见 [formatSpeedKmPerSecondReadout]）。
+ */
+private const val SPEED_EXPONENTIAL_THRESHOLD = 10_000.0
 
 /**
  * 读数允许的最多小数位数。

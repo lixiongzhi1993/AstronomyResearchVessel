@@ -3,16 +3,16 @@ package com.spacetraveler.locomotion
 import com.spacetraveler.math.HorizontalPoint
 import kotlin.math.abs
 
-/** 地表移动的三个阶段（`design/avatar-and-locomotion.md` §2.3.3）。 */
+/** 地表移动的三个阶段（`design/avatar-and-locomotion.md` §2.3.3，2026-12-12 改为指点瞬移）。 */
 enum class HoloportPhase {
-    /** 没推杆：形象跟着玩家身体（身体走），速度为 0。 */
+    /** 没推杆：玩家（= 形象）就在头显脚下，不移动。 */
     IDLE,
 
     /**
-     * 正在瞄准并朝落点走（设计里的 `AIM` 与 `WALK` 合成一段）。
+     * 正在瞄准（**指点瞬移**）：只画落点弧与落点圈，落点记下但玩家原地不动。
      *
-     * 为什么合成一段：两者是**同时**发生的（推着杆就一直在瞄准 + 一直在走），
-     * 拆成两个阶段会出现"瞄准时不走 / 走时不能改落点"的假限制。
+     * 2026-12-12 起没有"走过去"这一环：形象模型已删除，松杆那一帧直接世界平移
+     * 到落点（见 [HoloportDriver.settleToPlayer] 与 `docs/changes/2026-12-12-*`）。
      */
     AIM,
 
@@ -32,9 +32,9 @@ enum class HoloportSettleRefusal {
 /**
  * 一帧的输入（全部是**世界水平坐标**，米）。
  *
- * @param deltaSeconds 本帧时长（秒）；非正 / 非有限时按 0 处理（不推进）
+ * @param deltaSeconds 本帧时长（秒）；**指点瞬移后不再参与积分**，仅保留以兼容既有调用方
  * @param headGround 头显的水平位置（玩家脚下，米）
- * @param headYawRadians 头部偏航（弧度）：身体走时是形象朝向，全息移动时是推杆方位
+ * @param headYawRadians 头部偏航（弧度）：指点瞬移时的推杆方位
  * @param stickMagnitude 摇杆量（0…1）
  * @param roomCenter 房间中心（米）：对齐时"玩家离中心太远"的判据
  * @param enforceRoomCenterLimit 对齐时是否执行"离房间中心不得超过
@@ -56,11 +56,9 @@ data class HoloportInput(
  * 一帧的输出（**只读数据**，由组合根决定谁写 ECS）。
  *
  * @param phase 本帧所处阶段
- * @param avatarGround 形象根的水平位置（米）
- * @param avatarYawRadians 形象朝向（弧度，绕 +Y）
- * @param avatarSpeedMps 形象本帧的水平速度（米/秒，给动画播放速率用）。
- *   `AIM` 时是摇杆走的速度（斜坡到走速 / 跑速）；`IDLE` 时是**头显位移折出的步速**
- *   （无腿部追踪时脚的迈步只能靠它，见 `HeadMotionSampler`）；`SETTLE` 那一帧为 0
+ * @param avatarGround 玩家根的水平位置（米）；`SETTLE` 那一帧 = 落点（供世界平移判据用）
+ * @param avatarYawRadians 玩家朝向（弧度，绕 +Y）
+ * @param avatarSpeedMps 恒为 0（形象模型已删，没有迈步动画要驱动）
  * @param aim 本帧的瞄准结果（`Idle` = 没推杆）
  * @param worldShift 本帧要执行的**一次性世界平移**（米）；`null` = 不平移
  * @param settleRefusal 松杆对齐被拒绝的原因（`NONE` = 没拒绝）
@@ -76,32 +74,32 @@ data class HoloportStep(
 )
 
 /**
- * 摇杆走（Holoport）的 `AIM → SETTLE` 状态机（纯 Kotlin，无 SDK）。
+ * 地表移动（**指点瞬移**）的 `AIM → SETTLE` 状态机（纯 Kotlin，无 SDK）。
  *
  * ## 为什么"对齐"是移动世界
  *
- * 平台没有相机控制权（设计 §1）。玩家松杆时"视野瞬移到形象处"只能等价实现成
- * **把世界平移 `Δ = 玩家脚下 − 形象位置`**：世界动 Δ，形象在 Stage 里的位置就变成玩家脚下，
- * 观感与 VRChat 把玩家挪过去一致。平移**一次性、不插值**（插值等于让世界滑过去，更晕）。
+ * 平台没有相机控制权（设计 §1）。玩家松杆 / 确认手势时"视野瞬移到落点"只能等价实现成
+ * **把世界平移 `Δ = 玩家脚下 − 落点`**：世界动 Δ，落点在 Stage 里的位置就变成玩家脚下。
+ * 平移**一次性、不插值**（插值等于让世界滑过去，更晕）。
  *
- * ## 身体走与摇杆走怎么共存
+ * ## 2026-12-12 起没有"走过去"
  *
- * `IDLE` 时形象根 = 头显水平位置（身体走：世界不动，人真的在走）；
- * 一旦推杆，形象改由本状态机驱动走远；松杆对齐后两者重新重合。
- * 所以**只有一个形象位置**，不存两份。
+ * 形象模型已删除（`docs/changes/2026-12-12-*`），移动从"形象走过去再对齐"改成
+ * **指点瞬移**：瞄准阶段只画落点弧 + 落点圈，落点记下但玩家原地不动；
+ * 松杆 / 确认那一帧直接把世界平移到落点（`shift = 玩家脚下 − 落点`，`isTeleport = true`）。
  *
  * ## 线程与所有权限定
  *
  * 本类是**可变状态**的单写者（组合根每帧调一次 [advance]）。
  * 不要把同一个实例共享给多个模块；需要读状态就取返回的 [HoloportStep]。
  *
- * @param initialAvatarGround 初始形象位置（米）；默认原点
+ * @param initialAvatarGround 初始玩家位置（米）；默认原点
  */
 class HoloportDriver(
     initialAvatarGround: HorizontalPoint = HorizontalPoint.ORIGIN,
 ) {
 
-    /** 形象当前水平位置（米，世界水平坐标）。 */
+    /** 玩家当前水平位置（米，世界水平坐标）；指点瞬移后 = 落点，`IDLE` 时 = 头显脚下。 */
     var avatarGround: HorizontalPoint = initialAvatarGround
         private set
 
@@ -109,16 +107,13 @@ class HoloportDriver(
     var avatarYawRadians: Float = 0f
         private set
 
-    /** 上一次输出的速度（米/秒）：起步 / 停下按加速度斜坡，不瞬间变速。 */
-    private var speedMps: Double = 0.0
-
     /**
-     * **身体走**（`IDLE`）时的步速估计：由头显水平位移折出来（米/秒）。
+     * 本次瞄准锁定的落点（米，世界水平坐标）；`null` = 没有可落点。
      *
-     * 无腿部追踪时，脚的迈步只能靠这个数驱动（见 [HeadMotionSampler] 的类注释）。
-     * 摇杆走（`AIM`）不用它：那段速度由落点距离与档位决定，与头部晃动无关。
+     * 指点瞬移**不再走过去**：瞄准阶段形象（= 玩家）原地不动，落点只记不追，
+     * 松杆 / 确认那一帧由 [settleToPlayer] 一次性世界平移过去（与 `avatar travel` 同一条路径）。
      */
-    private val headMotion: HeadMotionSampler = HeadMotionSampler()
+    private var teleportTarget: HorizontalPoint? = null
 
     /** 上一帧是否在瞄准：用来判"松杆"这个**边沿**（不是电平）。 */
     private var wasAiming: Boolean = false
@@ -156,27 +151,24 @@ class HoloportDriver(
      * @return 本帧的只读结果
      */
     fun advance(input: HoloportInput, sampler: GroundSampler): HoloportStep {
-        val dt = sanitizedDelta(input.deltaSeconds)
         val aiming = input.stickMagnitude.isFinite() &&
             input.stickMagnitude > Holoport.DEADZONE
 
         if (!aiming) {
             if (wasAiming) {
-                // 松杆边沿：只在这一帧产出世界平移
-                val step = settleToPlayer(input, dt)
+                // 松杆边沿：只在这一帧产出世界平移（指点瞬移）
+                val step = settleToPlayer(input)
                 wasAiming = false
                 return step
             }
-            // 身体走：形象跟头显水平位置，朝向跟头部偏航；
-            // 步速由头显位移折出来 —— 不打球杆时玩家真的在房间里迈步，脚要跟着迈（VRChat 同款）
+            // 没在瞄准：玩家（= 形象）就在头显脚下，没有迈步动画要驱动
             avatarGround = input.headGround
             avatarYawRadians = input.headYawRadians
-            speedMps = headMotion.advance(input.headGround, dt)
             return HoloportStep(
                 phase = HoloportPhase.IDLE,
                 avatarGround = avatarGround,
                 avatarYawRadians = avatarYawRadians,
-                avatarSpeedMps = speedMps,
+                avatarSpeedMps = 0.0,
                 aim = HoloportAimResult.Idle,
                 worldShift = null,
                 settleRefusal = HoloportSettleRefusal.NONE,
@@ -185,12 +177,9 @@ class HoloportDriver(
 
         val fromIdle = !wasAiming
         wasAiming = true
-        // 从身体走切到摇杆走：把步速估计清零，否则下次回到 IDLE 会先继承一个陈旧速度
-        // （表现为"站住了但脚还在迈半步"）
-        if (fromIdle) headMotion.reset()
         avatarYawRadians = input.headYawRadians
         if (fromIdle || aimInputChanged(input)) {
-            // 起推或推杆实质变化：从形象当前位置重新量落点
+            // 起推或推杆实质变化：从玩家当前位置重新量落点
             aimAnchor = avatarGround
             anchoredStickMagnitude = input.stickMagnitude
             anchoredYawRadians = input.headYawRadians
@@ -205,32 +194,13 @@ class HoloportDriver(
                     sampler = sampler,
                 ).also { cachedAim = it }
         val aim = (aimResult as? HoloportAimResult.Aim)?.aim
-        val landing = aim?.landing
-        if (landing == null) {
-            // 落点被拒：不移动、速度直接归零（速度为 0 才不会再"原地滑步"）
-            speedMps = 0.0
-        } else {
-            val remaining = (landing - avatarGround).lengthM
-            if (remaining <= Holoport.ARRIVE_EPS_M) {
-                // 到点：站住（继续 AIM，允许玩家改推杆再走一次）
-                avatarGround = landing
-                speedMps = 0.0
-            } else {
-                val target = if (anchoredStickMagnitude >= RUN_STICK_THRESHOLD) {
-                    RUN_SPEED_MPS
-                } else {
-                    WALK_SPEED_MPS
-                }
-                speedMps = rampSpeed(targetMps = target, dt = dt)
-                val travel = (speedMps * dt).coerceAtMost(remaining)
-                avatarGround = avatarGround + (landing - avatarGround) * (travel / remaining)
-            }
-        }
+        // 指点瞬移：落点只记不追。形象原地不动，松杆那一帧才世界平移过去。
+        teleportTarget = aim?.landing
         return HoloportStep(
             phase = HoloportPhase.AIM,
             avatarGround = avatarGround,
             avatarYawRadians = avatarYawRadians,
-            avatarSpeedMps = speedMps,
+            avatarSpeedMps = 0.0,
             aim = aimResult,
             worldShift = null,
             settleRefusal = HoloportSettleRefusal.NONE,
@@ -238,17 +208,16 @@ class HoloportDriver(
     }
 
     /**
-     * 松杆对齐：算一次世界平移，并把形象摆回玩家脚下。
+     * 松杆 / 确认：算一次世界平移，把落点搬到玩家脚下（指点瞬移）。
      *
      * 拒绝条件只有一条：`enforceRoomCenterLimit` 且玩家离房间中心 >
      * [ROOM_CENTER_MAX_OFFSET_M]（设计 §2.3.3）。它只对**舱内**成立：那里玩家被真实墙体
      * 框住，对齐到"贴墙的位置"会把世界挪进墙里。出舱地表是整片星球，没有墙，也没有
      * 让玩家真的走过去的必要（平台的全景球只有约 1.5 m），所以 Stage 侧传
      * `enforceRoomCenterLimit = false`。
-     * 拒绝时**不写世界**、形象留在原地（玩家得先回到房间中央再推一次杆）。
+     * 拒绝时**不写世界**、玩家留在原地。
      */
-    private fun settleToPlayer(input: HoloportInput, dt: Double): HoloportStep {
-        speedMps = rampSpeed(targetMps = 0.0, dt = dt)
+    private fun settleToPlayer(input: HoloportInput): HoloportStep {
         val playerOffset = input.headGround.distanceTo(input.roomCenter)
         val refusal =
             if (input.enforceRoomCenterLimit && playerOffset > ROOM_CENTER_MAX_OFFSET_M) {
@@ -256,14 +225,23 @@ class HoloportDriver(
             } else {
                 HoloportSettleRefusal.NONE
             }
+        // 指点瞬移：世界平移量 = 玩家脚下 − 落点（与 `avatar travel` 同一条式子）。
+        val target = teleportTarget ?: avatarGround
         val shift =
             if (refusal == HoloportSettleRefusal.NONE) {
-                input.headGround - avatarGround
+                input.headGround - target
             } else {
                 null
             }
-        if (shift != null) avatarGround = input.headGround
         avatarYawRadians = input.headYawRadians
+        // 瞬移后玩家（= 形象）落在落点；锚点跟落点，下一次瞄准从新位置量出去。
+        // 拒绝时不平移：形象留在玩家脚下（内部状态本就没被改），返回的 avatarGround 必须如实反映。
+        if (shift != null) {
+            avatarGround = target
+            aimAnchor = target
+        }
+        teleportTarget = null
+        cachedAim = null
         return HoloportStep(
             phase = HoloportPhase.SETTLE,
             avatarGround = avatarGround,
@@ -279,7 +257,7 @@ class HoloportDriver(
      * 推杆输入相对上次锚定是否发生了**实质**变化（要重新量落点）。
      *
      * 阈值是为了滤掉摇杆噪声：`AIM_MAGNITUDE_EPS` 之内、`AIM_YAW_EPS_RADIANS` 之内
-     * 视为"没动"，否则每帧微抖都会重新锚定，等于回到"一直走"的行为。
+     * 视为"没动"，否则每帧微抖都会重新锚定，等于"落点一直追着手指跳"。
      */
     private fun aimInputChanged(input: HoloportInput): Boolean {
         if (abs(input.stickMagnitude - anchoredStickMagnitude) > AIM_MAGNITUDE_EPS) return true
@@ -295,52 +273,22 @@ class HoloportDriver(
         return abs(delta)
     }
 
-    /** 按加速度把速度斜坡推到目标值（米/秒）。 */
-    private fun rampSpeed(targetMps: Double, dt: Double): Double {
-        if (dt <= 0.0) return speedMps
-        val maxDelta = ACCEL_MPS2 * dt
-        val delta = (targetMps - speedMps).coerceIn(-maxDelta, maxDelta)
-        speedMps += delta
-        if (abs(speedMps) < 1e-6) speedMps = 0.0
-        return speedMps
-    }
-
     /**
-     * 外部强制把形象放到某点（出舱落地 / 重进地表时用）。
+     * 外部强制把玩家放到某点（出舱落地 / 重进地表 / 调试平移时用）。
      *
      * 与 [advance] 不同：这是一次**摆位**，调用方必须先确认真实世界也摆到了同一处
-     * （地表世界锚定），否则会出现"形象在别处、脚下没有地"。
+     * （地表世界锚定），否则会出现"玩家在别处、脚下没有地"。
      */
     fun resetAvatar(newGround: HorizontalPoint, yawRadians: Float = 0f) {
         avatarGround = newGround
         avatarYawRadians = yawRadians
-        speedMps = 0.0
         wasAiming = false
         aimAnchor = newGround
+        teleportTarget = null
         cachedAim = null
-        // 摆位不是"走路"：不清的话下一帧会把这一整段跳当成人一步迈过去的位移
-        headMotion.reset()
-    }
-
-    private fun sanitizedDelta(seconds: Double): Double {
-        if (!seconds.isFinite() || seconds <= 0.0) return 0.0
-        // 单帧上限 0.2 s：切 Stage / 后台恢复后的长帧不该让形象"瞬移"一大段
-        return seconds.coerceAtMost(MAX_STEP_SECONDS)
     }
 
     companion object {
-        /** 身体走的基准速度（米/秒）：`Walk` 片段的基准步速。 */
-        const val WALK_SPEED_MPS: Double = 1.4
-
-        /** 推杆过 [RUN_STICK_THRESHOLD] 时的速度（米/秒）：`Run` 片段的基准步速。 */
-        const val RUN_SPEED_MPS: Double = 3.2
-
-        /** 走 / 跑的分界推杆量（0…1）。 */
-        const val RUN_STICK_THRESHOLD: Float = 0.85f
-
-        /** 速度斜坡的加速度（米/秒²）：0.23 s 从静止到走速，不会滑步。 */
-        const val ACCEL_MPS2: Double = 6.0
-
         /**
          * 松杆对齐时允许的玩家离房间中心距离（米），**只对 `enforceRoomCenterLimit = true` 成立**。
          *
@@ -350,10 +298,7 @@ class HoloportDriver(
          */
         const val ROOM_CENTER_MAX_OFFSET_M: Double = 1.2
 
-        /** 单帧时长上限（秒）：挡住切 Stage / 后台恢复后的长帧。 */
-        const val MAX_STEP_SECONDS: Double = 0.2
-
-        /** 推杆量变化超过它才重新锚定落点（0…1）：滤掉摇杆噪声，避免"帧帧重锚 = 一直走"。 */
+        /** 推杆量变化超过它才重新锚定落点（0…1）：滤掉摇杆噪声，避免"帧帧重锚"。 */
         const val AIM_MAGNITUDE_EPS: Float = 0.10f
 
         /** 推杆方位变化超过它才重新锚定落点（弧度）：约 3°，小于头部自然晃动幅度的一半。 */

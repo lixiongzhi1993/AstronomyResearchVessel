@@ -119,6 +119,10 @@ object BrowserWindowOwner {
                     state.onLocationChanged(url)
                 }
 
+                override fun onNavigationCapabilityChanged(canBack: Boolean, canForward: Boolean) {
+                    state.onNavigationCapabilityChanged(canBack, canForward)
+                }
+
                 override fun onProgress(progress: Int) {
                     state.onProgress(progress)
                 }

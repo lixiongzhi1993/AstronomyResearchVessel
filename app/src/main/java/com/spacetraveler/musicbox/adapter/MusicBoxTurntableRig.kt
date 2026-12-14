@@ -1,5 +1,10 @@
 ﻿package com.spacetraveler.musicbox.adapter
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.util.Log
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.LoadType
@@ -17,15 +22,20 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.musicbox.body.BodySizeTier
+import com.spacetraveler.musicbox.geometry.SphericalBandGeometryFactory
 import com.spacetraveler.musicbox.orbit.OrbitKinematics
 import com.spacetraveler.musicbox.orbit.OrbitPlane
 import com.spacetraveler.musicbox.orbit.OrbitSlots
 import com.spacetraveler.musicbox.playback.PlaybackBell
+import com.spacetraveler.musicbox.playback.PlayheadMath
 import com.spacetraveler.platform.quatFromTo
 import com.spacetraveler.platform.rotateVector
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -56,12 +66,52 @@ class MusicBoxTurntableRig private constructor(
     private val sphereMesh: MeshResource,
     private val ringBySlot: Map<Int, ModelEntity>,
     private val bandRings: List<ModelEntity>,
+    /** 每条带自己的文字材质（曲名贴图在 `setBandTitles` 里绑）。 */
+    private val bandMaterials: List<UnlitMaterial?>,
     /** 十二条轨道共用的一份线材质（调试改不透明度时只写这一份）。 */
     private val orbitLineMaterial: UnlitMaterial?,
 ) {
 
     private var instrument: Entity? = null
     private var bell: Entity? = null
+
+    /** 十条带当前的曲名贴图（与 [bandRings] 同序；`null` = 还没烘或没有曲目）。 */
+    private val bandTextures = arrayOfNulls<TextureResource>(PlaybackBell.BAND_COUNT)
+
+    /**
+     * 进度填色弧（2026-12-12 需求 4/5）：**一条**可重建的实体，永远只画当前曲目的那一段。
+     *
+     * 为什么不建十条：填色只属于正在播放的那条带；十条常驻实体既费显存，又要逐条判显隐。
+     * 重建频率由 [PROGRESS_BUCKET_RAD] 量化控制（见 [setBandProgress]）。
+     */
+    private var progressEntity: ModelEntity? = null
+
+    /** 进度填色的材质（整机一份，重建网格时复用）。 */
+    private val progressMaterial: UnlitMaterial? = MusicBoxAssets.createBandProgressMaterial()
+
+    /** 当前填色弧的量化桶（`-1` = 没有填色）；桶不变就不重建网格。 */
+    private var progressBucket: Int = -1
+
+    /** 当前填色所在的带序号（`-1` = 没有）。换带必须重建（极角不同）。 */
+    private var progressBandIndex: Int = -1
+
+    /** 带上的文字绕极轴滚动的相位（弧度）：只在带显示时推进。 */
+    private var bandSpinRad: Float = 0f
+
+    /**
+     * 唱片的**自转相位**（弧度），只用于把进度填色弧转到世界里的正确方位。
+     *
+     * ## 为什么填色要单独吃自转
+     *
+     * 带上的文字按设计只做缓慢滚动、不随唱片自转；而"播放进度"是**盘面上的扇区**：
+     * 起点随盘转、唱针（铃铛）世界固定。所以弧的几何写在"盘面本地经度"里，
+     * 必须再按 `自转 + 文字滚动` 转到世界，唱针端才会正好压在铃铛底下
+     * （2026-12-12 需求 4；判据见 [PlayheadMath]）。
+     */
+    private var playArcSpinRad: Float = 0f
+
+    /** 带当前是否显示（同时决定要不要推进滚动相位）。 */
+    private var bandsVisible: Boolean = false
 
     /** 整机根的世界位置（米，Stage 坐标）；[setCenter] 每帧写入，手部抓取要拿它换算世界点。 */
     private var centerStageM: Vec3 = Vec3(0f, 0f, 0f)
@@ -93,6 +143,35 @@ class MusicBoxTurntableRig private constructor(
 
     /** 铃铛是否已加载出来。 */
     val hasBell: Boolean get() = bell != null
+
+    /**
+     * 铃铛当前是否**在画**（平台回读：`Entity.enabled`）。
+     *
+     * 为什么要单独读：`hasBell` 只说明资产载进内存了，`enabled = false` 时实体仍在树里
+     * 但**一个像素都不画**。2026-12-11 的「看不到铃铛」正是这个状态（载入后默认隐藏，
+     * 而置可见的调用打在 `null` 上），只读 `hasBell` 会误判成"已显示"。
+     */
+    fun bellVisible(): Boolean = runCatching { bell?.enabled == true }.getOrDefault(false)
+
+    /**
+     * 唱片绕自身北极（局部 +Y）转过的角度（度，`0..360`；引擎回读）。
+     *
+     * 读的是 `TransformComponent.quaternion` 而不是本类记账的 `spinRad`：
+     * 这样"自转到底有没有写进 ECS"才有证据（`music orbits` 的焦点行用它）。
+     *
+     * @param recordId 唱片 id
+     * @return `null` = 没有这颗的实体 / 读不到变换
+     */
+    fun recordSpinDegrees(recordId: String): Float? {
+        val visual = records[recordId] ?: return null
+        val rotation = runCatching {
+            visual.entity.components[TransformComponent::class.java]?.quaternion
+        }.getOrNull() ?: return null
+        // 绕 +Y 的四元数是 (0, sin(θ/2), 0, cos(θ/2))：θ = 2·atan2(y, w)
+        val degrees = Math.toDegrees(2.0 * atan2(rotation.y.toDouble(), rotation.w.toDouble()))
+        val wrapped = ((degrees % 360.0) + 360.0) % 360.0
+        return wrapped.toFloat()
+    }
 
     /** 当前跟踪的唱片数量（调试读数）。 */
     val recordCount: Int get() = records.size
@@ -265,14 +344,204 @@ class MusicBoxTurntableRig private constructor(
     }
 
     /**
-     * 十條纬度带的可见性。
+     * 十条纬度带的可见性。
      *
-     * 本轮只画**淡色环**（文字滚动需要单独的光栅化管线，见设计 §9.5 与遗留项）。
+     * 设计 §9.5：带上要滚动显示曲名（没有曲目的带显示暗色「—」）。文字由
+     * [setBandTitles] 烘成贴图绑到每条带**自己的**材质上；本方法只管显隐。
+     *
+     * @param visible `true` = 铃铛被拿起、开始选带
      */
     fun setBandsVisible(visible: Boolean) {
+        bandsVisible = visible
         bandRings.forEach { ring ->
             runCatching { ring.enabled = visible }
         }
+        if (visible) applyBandSpin() else hideBandProgress()
+    }
+
+    /**
+     * **只显示一条**带（播放中，2026-12-12 需求 5）。
+     *
+     * 「音乐播放时，条带分界线隐藏，仅显示当前条带的播放进度颜色填充，以及当前条带上的
+     * 音乐名称」：十条带同显时，相邻带的边缘就是一条条分界线；播放中只留当前那条，
+     * 分界线自然消失。`null` = 恢复到"铃铛被拿起、十条全显"的挑带态。
+     *
+     * @param bandIndex 要单独显示的带序号；越界 / `-1` 视为"全显"
+     */
+    fun setBandsSolo(bandIndex: Int?) {
+        bandsVisible = true
+        bandRings.forEachIndexed { index, ring ->
+            val show = bandIndex == null || index == bandIndex
+            runCatching {
+                // 单曲带和进度弧共用铃底半径，重新选曲时恢复原来的贴面高度。
+                if (show) {
+                    val scale = if (bandIndex == null) selectionScale else playbackScale
+                    ring.components[TransformComponent::class.java]?.setScaleVector(Vector3(scale, scale, scale))
+                }
+                ring.enabled = show
+            }
+        }
+        applyBandSpin()
+    }
+
+    /**
+     * 画当前曲目的播放进度填色弧（2026-12-12 需求 4）。
+     *
+     * @param bandIndex 曲目所在带序号
+     * @param startLongitudeRad 这首歌的起点经度（本地系，弧的**终点**）
+     * @param progress `0..1`；`<= 0` 时隐藏填色
+     */
+    fun setBandProgress(bandIndex: Int, startLongitudeRad: Float, progress: Float) {
+        val material = progressMaterial
+        if (!alive || material == null) return
+        val clamped = progress.coerceIn(0f, 1f)
+        if (clamped <= MIN_PROGRESS_VISIBLE) {
+            hideBandProgress()
+            return
+        }
+        val sweep = PlayheadMath.fillSweepRad(clamped)
+        val bucket = (sweep / PROGRESS_BUCKET_RAD).toInt()
+        if (progressEntity != null && bucket == progressBucket && bandIndex == progressBandIndex) {
+            // 量化桶没变：位置 / 相位由 `setBandsCenter` / `applyBandSpin` 每帧写
+            return
+        }
+        // 重建：弧起点 = 唱针（起点经度 − 2π·p），扫角 = 2π·p
+        val arcStart = PlayheadMath.fillStartLongitudeRad(startLongitudeRad, clamped)
+        val segments = (2 + (sweep / ARC_SEGMENT_RAD).toInt()).coerceAtMost(PROGRESS_MAX_SEGMENTS)
+        val mesh =
+            MusicBoxAssets.unitSphereBandArcMesh(
+                polarCenterRad = PlaybackBell.bandPolarAngle(bandIndex),
+                widthRad = PlaybackBell.bandWidthRadians(),
+                startLongitudeRad = arcStart,
+                sweepRad = sweep,
+                segments = segments,
+                name = "MusicBoxProgress_$bandIndex",
+            ) ?: return
+        val entity = runCatching {
+            ModelEntity(mesh = mesh, material = material).apply { setName("MusicBoxProgress") }
+        }.getOrNull()
+        if (entity == null) {
+            runCatching { mesh.close() }
+            return
+        }
+        entity.components[TransformComponent::class.java]?.let { transform ->
+            val scale = playbackScale
+            transform.setPosition(Vector3(0f, 0f, 0f))
+            transform.setScaleVector(Vector3(scale, scale, scale))
+        }
+        val previous = progressEntity
+        root.addChild(entity)
+        previous?.let { runCatching { it.destroy() } }
+        progressEntity = entity
+        progressBucket = bucket
+        progressBandIndex = bandIndex
+        applyBandSpin()
+    }
+
+    /** 隐藏进度填色（拿起铃铛 / 放回北极 / 切歌等待中）。 */
+    fun hideBandProgress() {
+        val previous = progressEntity ?: return
+        progressEntity = null
+        progressBucket = -1
+        progressBandIndex = -1
+        runCatching { previous.destroy() }
+    }
+
+    /**
+     * 把十条带摆到**焦点天体**的球面上（设计 §9.5：带属于天体表面，不是唱片机中心）。
+     *
+     * 2026-12-11 起带的几何是**球面带**（极角已写进顶点），所以这里只写球心：
+     * 再叠加"球心高度"就会让带离开球面。每帧调用，跟随公转；自转/公转冻结时自然停住。
+     *
+     * @param bodyLocalCenterM 焦点天体球心（相对根，米）
+     */
+    fun setBandsCenter(bodyLocalCenterM: Vec3) {
+        bandRings.forEach { ring ->
+            runCatching {
+                ring.components[TransformComponent::class.java]?.setPosition(bodyLocalCenterM.toVector3())
+            }
+        }
+        progressEntity?.let { entity ->
+            runCatching {
+                entity.components[TransformComponent::class.java]?.setPosition(bodyLocalCenterM.toVector3())
+            }
+        }
+    }
+
+    /** 每帧推进带上文字的滚动（设计 §9.5「绕极轴缓慢旋转 = 文字沿纬线滚动」）。 */
+    fun advanceBands(deltaSeconds: Float) {
+        if (!bandsVisible || deltaSeconds <= 0f) return
+        bandSpinRad = (bandSpinRad + BAND_TEXT_SPIN_RAD_PER_SECOND * deltaSeconds) % (2f * PI.toFloat())
+        applyBandSpin()
+    }
+
+    /** 把 [bandSpinRad] 写进每条带的旋转（只绕 +Y，几何仍是同一个圆）。 */
+    private fun applyBandSpin() {
+        val half = bandSpinRad * 0.5f
+        val quat = com.pico.spatial.core.math.Quat(0f, sin(half), 0f, cos(half))
+        bandRings.forEach { ring ->
+            runCatching { ring.components[TransformComponent::class.java]?.setQuaternion(quat) }
+        }
+        // 进度弧与带同一份滚动相位，再叠加唱片自转（弧是盘面上的扇区，见 [playArcSpinRad]）
+        progressEntity?.let { entity ->
+            val arcHalf = (bandSpinRad + playArcSpinRad) * 0.5f
+            val arcQuat = com.pico.spatial.core.math.Quat(0f, sin(arcHalf), 0f, cos(arcHalf))
+            runCatching { entity.components[TransformComponent::class.java]?.setQuaternion(arcQuat) }
+        }
+    }
+
+    /**
+     * 每帧写入唱片自转相位（只影响进度填色弧的方位，不影响带文字的滚动）。
+     *
+     * @param spinRad 唱片自转角（弧度）
+     */
+    fun setPlayArcSpin(spinRad: Float) {
+        playArcSpinRad = spinRad
+        applyBandSpin()
+    }
+
+    /**
+     * 绑定十条带的曲名贴图（后台烘、主线程绑）。
+     *
+     * 没有曲目的带传 [EMPTY_BAND_TITLE]，画成暗色「—」。
+     * 贴图换绑顺序与其它资源一致：**先绑新的、再关旧的**。
+     *
+     * @param titles 按带序（0 = 最北）的曲名；短于十条时缺的按空带处理
+     */
+    suspend fun setBandTitles(titles: List<String>) {
+        if (!alive || bandRings.isEmpty()) return
+        val baked =
+            withContext(Dispatchers.Default) {
+                bandRings.indices.map { index ->
+                    val raw = titles.getOrNull(index)?.trim().orEmpty()
+                    val empty = raw.isEmpty() || raw == EMPTY_BAND_TITLE
+                    val label = if (empty) EMPTY_BAND_TITLE else raw
+                    val pixels = rasterizeBandTitle(label, empty)
+                    MusicBoxAssets.createTexture(
+                        pixels,
+                        BAND_TEXTURE_WIDTH,
+                        BAND_TEXTURE_HEIGHT,
+                        "musicbox-band-$index",
+                    )
+                }
+            }
+        if (!alive) {
+            baked.forEach { texture -> texture?.let { runCatching { it.close() } } }
+            return
+        }
+        baked.forEachIndexed { index, texture ->
+            if (texture == null) return@forEachIndexed
+            val material = bandMaterials.getOrNull(index) ?: return@forEachIndexed
+            runCatching {
+                material.setBaseColor(Color4.WHITE)
+                material.setOpacity(1f)
+                material.setBaseColorTexture(texture)
+            }.onFailure { Log.w(TAG, "MUSICBOX: 带曲名贴图绑定失败 $index -> ${it.message}") }
+            val previous = bandTextures[index]
+            bandTextures[index] = texture
+            previous?.let { runCatching { it.close() } }
+        }
+        Log.i(TAG, "MUSICBOX: 十条带曲名已绑定（${titles.count { it.isNotBlank() && it != EMPTY_BAND_TITLE }} 条有曲目）")
     }
 
     /**
@@ -463,6 +732,21 @@ class MusicBoxTurntableRig private constructor(
         return (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
     }
 
+    /**
+     * 这张唱片的音频**是不是真的在响**（平台真值，`AudioPlayerController.isPlaying()`）。
+     *
+     * 为什么要它：`playbackFraction()` 只看"位置 / 时长"，播放器建起来但没出声时
+     * 位置恒为 0、比例恒为 0 —— 拿它驱动自转会把天体贴死在 0°，
+     * 看起来就是「唱片不会转」（2026-12-11）。
+     *
+     * @param recordId 唱片 id
+     * @return `false` = 没有播放器 / 未在播放
+     */
+    fun isAudioPlaying(recordId: String): Boolean {
+        val player = records[recordId]?.player ?: return false
+        return runCatching { player.isPlaying() }.getOrDefault(false)
+    }
+
     /** 暂停（铃铛被拿起时用）。 */
     fun pauseAudio(recordId: String) {
         records[recordId]?.player?.let { player -> runCatching { player.pause() } }
@@ -505,8 +789,8 @@ class MusicBoxTurntableRig private constructor(
             }
             // 位置用这一帧的半径（放置过渡期间会从松手点缓入到轨道半径）
             val angle = state.plane.phaseRad + state.phaseRad
-            val local = state.plane.basisX * (cos(angle) * state.radiusM) +
-                state.plane.basisY * (sin(angle) * state.radiusM)
+            val local = state.heldLocalM ?: (state.plane.basisX * (cos(angle) * state.radiusM) +
+                state.plane.basisY * (sin(angle) * state.radiusM))
             runCatching {
                 val transform = visual.entity.components[TransformComponent::class.java]
                 transform?.setPosition(local.toVector3())
@@ -620,8 +904,13 @@ class MusicBoxTurntableRig private constructor(
         instrument = null
         runCatching { bell?.destroy() }
         bell = null
+        runCatching { progressEntity?.destroy() }
+        progressEntity = null
+        runCatching { progressMaterial?.close() }
         ringBySlot.values.forEach { ring -> runCatching { ring.destroy() } }
         runCatching { orbitLineMaterial?.close() }
+        bandTextures.forEach { texture -> runCatching { texture?.close() } }
+        bandMaterials.forEach { material -> runCatching { material?.close() } }
         bandRings.forEach { ring -> runCatching { ring.destroy() } }
         runCatching { sphereMesh.close() }
         runCatching { root.destroy() }
@@ -629,6 +918,9 @@ class MusicBoxTurntableRig private constructor(
     }
 
     companion object {
+        private const val selectionScale = PlaybackBell.BODY_RADIUS_M * SphericalBandGeometryFactory.SURFACE_LIFT
+        private val playbackScale = SphericalBandGeometryFactory.scaleForRadius(PlaybackBell.restingCenterDistance())
+
 
         /** 琵琶后仰 12° 的半角（四元数用）。 */
         private val PIPA_TILT_HALF: Float = MusicBoxAssets.PIPA_TILT_RADIANS * 0.5f
@@ -636,8 +928,82 @@ class MusicBoxTurntableRig private constructor(
     /** 轨道环的线宽（米）：0.8 mm（单侧）→ 1.6 mm 总宽。需求「更细的半透明灰白细线」。 */
     private const val RING_HALF_WIDTH_M = 0.0008f
 
-    /** 产品透明度：够淡不抢戏，又在深色舱内看得见（0.32 在截图上几乎消失）。 */
-    private const val RING_OPACITY = 0.42f
+        /** 产品透明度：够淡不抢戏，又在深色舱内看得见（0.32 在截图上几乎消失）。 */
+        private const val RING_OPACITY = 0.42f
+
+        /** 带上文字绕极轴的滚动角速度（弧度/秒）：约 18°/s，够看出在滚动但不晃眼。 */
+        private const val BAND_TEXT_SPIN_RAD_PER_SECOND = 0.32f
+
+        /** 带曲名贴图宽（像素）：绕一圈约 0.5 m，1024 px 在 20 cm 球上已看不到字边。 */
+        private const val BAND_TEXTURE_WIDTH = 1024
+
+        /** 带曲名贴图高（像素）：映射到 2 cm 带面上。 */
+        private const val BAND_TEXTURE_HEIGHT = 96
+
+        /** 进度填色的重建量化步长（弧度）：约 2°。一曲 180 次重建 ≈ 90 s 曲目每 0.5 s 一次。 */
+        private const val PROGRESS_BUCKET_RAD: Float = 0.035f
+
+        /** 进度弧的每段角度（弧度）：约 6°，一段 2 cm 的弧在 20 cm 球上看不出折线。 */
+        private const val ARC_SEGMENT_RAD: Float = 0.105f
+
+        /** 进度弧的最大分段（防止整圈时顶点暴涨）。 */
+        private const val PROGRESS_MAX_SEGMENTS: Int = 72
+
+        /** 进度小于这个值就不画（0 进度时弧退化成一条线）。 */
+        private const val MIN_PROGRESS_VISIBLE: Float = 0.002f
+
+        /** 没有曲目的带显示的占位符（暗色）。 */
+        const val EMPTY_BAND_TITLE: String = "—"
+
+        /**
+         * 把一条带的曲名画成位图（后台线程调用）。
+         *
+         * 文字沿 U 方向（绕纬线）重复：贴图不依赖 wrap 模式，任何平台都能显示整圈。
+         *
+         * @param title 曲名（或占位符）
+         * @param empty `true` = 空带，画暗色占位符
+         * @return `1024 × 96` 的 ARGB 像素；失败返回空数组（调用方据此跳过绑定）
+         */
+        fun rasterizeBandTitle(title: String, empty: Boolean): IntArray = runCatching {
+            val bitmap = Bitmap.createBitmap(
+                BAND_TEXTURE_WIDTH,
+                BAND_TEXTURE_HEIGHT,
+                Bitmap.Config.ARGB_8888,
+            )
+            val canvas = Canvas(bitmap)
+            canvas.drawColor(Color.TRANSPARENT)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (empty) Color.rgb(104, 110, 126) else Color.rgb(255, 228, 176)
+                textSize = BAND_TEXTURE_HEIGHT * 0.72f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+                if (!empty) {
+                    setShadowLayer(4f, 0f, 0f, Color.argb(170, 255, 190, 110))
+                }
+            }
+            val measured = paint.measureText(title)
+            // 每个重复至少留 0.8 个字高的间隙，避免字挤在一起读不出。
+            val step = (measured + BAND_TEXTURE_HEIGHT * 0.8f).coerceAtLeast(1f)
+            val repeats = (BAND_TEXTURE_WIDTH / step).toInt().coerceAtLeast(1)
+            val spacing = BAND_TEXTURE_WIDTH.toFloat() / repeats
+            val baseline =
+                BAND_TEXTURE_HEIGHT * 0.5f - (paint.ascent() + paint.descent()) * 0.5f
+            for (index in 0 until repeats) {
+                canvas.drawText(title, spacing * (index + 0.5f), baseline, paint)
+            }
+            val pixels = IntArray(BAND_TEXTURE_WIDTH * BAND_TEXTURE_HEIGHT)
+            bitmap.getPixels(
+                pixels,
+                0,
+                BAND_TEXTURE_WIDTH,
+                0,
+                0,
+                BAND_TEXTURE_WIDTH,
+                BAND_TEXTURE_HEIGHT,
+            )
+            bitmap.recycle()
+            pixels
+        }.onFailure { Log.w(TAG, "MUSICBOX: 带曲名光栅化失败 -> ${it.message}") }.getOrDefault(IntArray(0))
 
         /**
          * 建整套唱片机并挂进场景。
@@ -682,28 +1048,37 @@ class MusicBoxTurntableRig private constructor(
                     ringBySlot[slot] = entity
                 }
 
-                // 十条纬度带（只在铃铛被拿起时显示）
-                val bandMaterial = MusicBoxAssets.createOrbitMaterial(Color4(0.9f, 0.72f, 0.28f, 1f))
+                // 十条纬度带（只在铃铛被拿起时显示）。
+                // 2026-12-11 起带上显示曲名（设计 §9.5），且几何改成**球面带**
+                // （`geometry/SphericalBandGeometry`）：旧的平面环在极区与球面斜交，
+                // 带宽的一半会切进球体内部，曲名自然"看不见"。
+                // 球面带以球心为原点、统一缩放 R·抬升系数，位置每帧由 `setBandsCenter` 写到焦点球心。
                 val bandRings = ArrayList<ModelEntity>()
+                val bandMaterials = ArrayList<UnlitMaterial?>()
+                val bandScale = selectionScale
+                val bandWidthRad = PlaybackBell.bandWidthRadians()
                 for (index in 0 until PlaybackBell.BAND_COUNT) {
                     val polar = PlaybackBell.bandPolarAngle(index)
-                    val radius = sin(polar) * PlaybackBell.BODY_RADIUS_M
-                    val height = cos(polar) * PlaybackBell.BODY_RADIUS_M
-                    val mesh = MusicBoxAssets.unitRingMesh(
+                    val mesh = MusicBoxAssets.unitSphereBandMesh(
+                        polarCenterRad = polar,
+                        widthRad = bandWidthRad,
                         segments = 48,
-                        halfWidth = 0.02f,
                         name = "MusicBoxBand_$index",
                     ) ?: continue
-                    val entity = ModelEntity(mesh = mesh, material = bandMaterial ?: continue).apply {
+                    val material = MusicBoxAssets.createBandTextMaterial() ?: continue
+                    val entity = ModelEntity(mesh = mesh, material = material).apply {
                         setName("MusicBoxBand_$index")
                     }
                     entity.components[TransformComponent::class.java]?.let { transform ->
-                        transform.setPosition(Vector3(0f, height, 0f))
-                        transform.setScaleVector(Vector3(radius, 1f, radius))
+                        // 位置留在球心（0,0,0）：极角已经在顶点里，不能再叠加高度，
+                        // 否则带会离开球面（旧实现就是"高度 + 平面环"两处叠加导致的错位）。
+                        transform.setPosition(Vector3(0f, 0f, 0f))
+                        transform.setScaleVector(Vector3(bandScale, bandScale, bandScale))
                     }
                     entity.enabled = false
                     root.addChild(entity)
                     bandRings += entity
+                    bandMaterials += material
                 }
 
                 MusicBoxTurntableRig(
@@ -713,6 +1088,7 @@ class MusicBoxTurntableRig private constructor(
                     sphereMesh = sphereMesh,
                     ringBySlot = ringBySlot,
                     bandRings = bandRings,
+                    bandMaterials = bandMaterials,
                     orbitLineMaterial = orbitMaterial,
                 ).also {
                     it.alive = true
@@ -748,6 +1124,7 @@ data class RecordVisualState(
     val focused: Boolean,
     /** 这一帧实际使用的轨道半径（米）：放置过渡期间与 [plane] 的半径不同。 */
     val radiusM: Float = plane.radiusM,
+    val heldLocalM: Vec3? = null,
     /**
      * 缩略直径（米）：由唱片档位决定（1–6 cm，见 `BodySizeTier`）。
      *

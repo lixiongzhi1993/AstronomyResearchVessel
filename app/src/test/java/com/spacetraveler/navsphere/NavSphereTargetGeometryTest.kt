@@ -288,4 +288,73 @@ class NavSphereTargetGeometryTest {
         assertEquals(0f, placeholder.single().color.green, 1e-6f)
         assertEquals(0f, placeholder.single().color.blue, 1e-6f)
     }
+
+    // ---- 虚拟目标（绕行"先飞这里"，需求 2，2026-12-14）----
+
+    /** 虚拟目标构造器。 */
+    private fun detour(direction: Vec3, label: String = "出航绕行") = NavDetourWaypoint(direction, label)
+
+    @Test
+    fun `虚拟目标是虚线圆环_不填内盘`() {
+        val axis = Vec3(0.2f, 0.5f, -0.84f).normalized()
+        val ribbons = navDetourRibbons(detour(axis), target = null)
+        // 没有真目标时只有圆环，且是"开 2 空 2"：段数 = 总段数 / 4 × 2
+        val expected = NavSphereSpec.DETOUR_RING_SEGMENTS / NavSphereSpec.DETOUR_RING_PERIOD * NavSphereSpec.DETOUR_RING_ON
+        assertEquals("虚线圆环的段数必须正好是一半（开 2 空 2）", expected, ribbons.size)
+        ribbons.forEach { ribbon ->
+            assertEquals("每一段都是四边形细带（没有三角扇内盘）", 4, ribbon.corners.size)
+            assertEquals(NAV_DETOUR_COLOR.red, ribbon.color.red, 1e-6f)
+            assertEquals(NAV_DETOUR_COLOR.green, ribbon.color.green, 1e-6f)
+            assertEquals(NAV_DETOUR_COLOR.blue, ribbon.color.blue, 1e-6f)
+            ribbon.corners.forEach { corner ->
+                // 每个顶点都在环半径 ± 半线宽以内（相对环心）
+                val radius = angleBetween(corner, axis)
+                val tolerance = NavSphereSpec.DETOUR_RING_RADIUS_DEGREES + NavSphereSpec.DETOUR_RING_WIDTH_DEGREES
+                assertTrue("圆环顶点离环心 $radius° 超出 $tolerance°", radius <= tolerance)
+                assertEquals("顶点必须在单位球上", 1f, corner.length(), 1e-4f)
+            }
+        }
+    }
+
+    @Test
+    fun `虚拟目标与真目标之间画虚线_夹角太小不画`() {
+        val from = Vec3(0.3f, 0.4f, -0.87f).normalized()
+        val far = Vec3(-0.6f, 0.2f, -0.78f).normalized()
+        val withLink =
+            navDetourRibbons(detour(from), NavTargetMarker("t", "t", far, distanceLightYears = 1.0))
+        val ringOnly = navDetourRibbons(detour(from), target = null)
+        assertTrue("夹角够大时必须多出连线", withLink.size > ringOnly.size)
+        // 连线顶点必须落在两个端点之间的大圆附近：到起点的角距 ≤ 两点夹角 + 线宽
+        val total = angleBetween(from, far)
+        val linkRibbons = withLink.drop(ringOnly.size)
+        linkRibbons.forEach { ribbon ->
+            ribbon.corners.forEach { corner ->
+                val toFrom = angleBetween(corner, from)
+                assertTrue("连线顶点越出了大圆（到起点 $toFrom°，总长 $total°）", toFrom <= total + 1f)
+            }
+        }
+        // 几乎重合：只有圆环，没有连线
+        val nearlySame = (from + Vec3(0.01f, 0f, 0f)).normalized()
+        val coincident = navDetourRibbons(detour(from), NavTargetMarker("t", "t", nearlySame, 1.0))
+        assertEquals("夹角小于 2° 时不画连线", ringOnly.size, coincident.size)
+    }
+
+    @Test
+    fun `没有虚拟目标时不生成任何东西`() {
+        assertTrue(navDetourRibbons(null, NavTargetMarker("t", "t", Vec3.RIGHT, 1.0)).isEmpty())
+        // 退化方向也不能抛 / 也不能画到 NaN 上
+        assertTrue(navDetourRibbons(detour(Vec3.ZERO), null).isEmpty())
+    }
+
+    @Test
+    fun `连线终点挑的是强锁定目标`() {
+        val permanent = NavTargetMarker("p", "p", Vec3.FORWARD, 1.0, stronglyLocked = false)
+        val temporary =
+            NavTargetMarker("t", "t", Vec3.RIGHT, 1.0, stronglyLocked = false, role = NavTargetRole.TEMPORARY)
+        val locked = NavTargetMarker("l", "l", Vec3.UP, 1.0, stronglyLocked = true)
+        assertEquals("强锁定优先", "l", navLinkTargetOf(listOf(permanent, temporary, locked))?.id)
+        assertEquals("没有强锁时取常驻目标", "p", navLinkTargetOf(listOf(temporary, permanent))?.id)
+        assertEquals("只剩临时目标也要连", "t", navLinkTargetOf(listOf(temporary))?.id)
+        assertEquals(null, navLinkTargetOf(emptyList()))
+    }
 }

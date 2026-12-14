@@ -68,10 +68,11 @@ internal fun PortholeFramePage(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-        Text(text = "颜色", fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
+        Text(text = "材质与饰面", fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
         Spacer(modifier = Modifier.height(6.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            FrameColor.entries.forEach { color ->
+        FrameColor.entries.chunked(5).forEach { finishes ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            finishes.forEach { color ->
                 ColorSwatchTile(
                     color = color,
                     selected = state.currentStyle.color == color,
@@ -81,6 +82,7 @@ internal fun PortholeFramePage(
         }
 
         Spacer(modifier = Modifier.height(12.dp))
+        }
         TabletFooterNote(
             text =
                 state.notice

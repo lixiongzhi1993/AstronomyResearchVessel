@@ -1,0 +1,158 @@
+{
+  "object": "蜂鸟语音与知识卡",
+  "sources": [
+    "app/src/main/res/values/strings.xml",
+    "app/src/main/java/com/spacetraveler/companion/CompanionCommand.kt",
+    "app/src/main/java/com/spacetraveler/companion/SkyQuestion.kt",
+    "docs/design/hummingbird-companion.md"
+  ],
+  "clips": [
+    {
+      "id": "birdrename",
+      "answer": "到平板设置找到蜂鸟名称，输入新名字再保存。",
+      "questions": [
+        "怎么给蜂鸟改名",
+        "怎么改唤醒词",
+        "怎么修改你的名字"
+      ]
+    },
+    {
+      "id": "birdlength",
+      "answer": "名字用二到八个汉字或英文字母，记得保存。",
+      "questions": [
+        "蜂鸟名字能有多长",
+        "为什么蜂鸟名字保存不了"
+      ]
+    },
+    {
+      "id": "birdwake",
+      "answer": "先叫我保存后的名字，再说问题或指令。",
+      "questions": [
+        "怎么唤醒蜂鸟",
+        "蜂鸟改名后怎么叫"
+      ]
+    },
+    {
+      "id": "birdaway",
+      "answer": "收起时也能问我教程，想让我飞过来就先取出我。",
+      "questions": [
+        "蜂鸟收起来还能问问题吗",
+        "为什么收起后叫不来蜂鸟"
+      ]
+    },
+    {
+      "id": "birdmute",
+      "answer": "安静会持续一小时，别的动作指令能提前打断。",
+      "questions": [
+        "蜂鸟安静多久",
+        "怎么解除蜂鸟静音"
+      ]
+    },
+    {
+      "id": "birdrest",
+      "answer": "先取出休息支架，我才有地方落脚。",
+      "questions": [
+        "为什么叫你回去没反应",
+        "蜂鸟回家需要什么"
+      ]
+    },
+    {
+      "id": "birdlook",
+      "answer": "我会跟着你的视线选方向，说去那边前先看好位置。",
+      "questions": [
+        "蜂鸟怎么知道那边是哪",
+        "怎么指定蜂鸟飞行方向"
+      ]
+    },
+    {
+      "id": "birdmic",
+      "answer": "先检查麦克风权限，再叫我的名字提问。",
+      "questions": [
+        "为什么蜂鸟听不见我",
+        "语音识别没反应怎么办"
+      ]
+    },
+    {
+      "id": "birdempty",
+      "answer": "只叫名字时我会鸣叫，想听回答就接着问问题。",
+      "questions": [
+        "为什么蜂鸟只叫不说话",
+        "只喊名字会怎样"
+      ]
+    },
+    {
+      "id": "skycard",
+      "answer": "叫我的名字，再说介绍一下火星，就能试试知识卡。",
+      "questions": [
+        "怎么生成天文知识卡",
+        "怎么查天体资料",
+        "怎么打开知识卡"
+      ]
+    },
+    {
+      "id": "skylocked",
+      "answer": "先锁定目标，再问这个天体是什么。",
+      "questions": [
+        "怎么查询当前目标资料",
+        "怎么介绍锁定的星球"
+      ]
+    },
+    {
+      "id": "skynear",
+      "answer": "想找附近的行星，可以问我最近的行星是哪颗。",
+      "questions": [
+        "怎么问附近的行星",
+        "怎么查询最近的星球"
+      ]
+    },
+    {
+      "id": "skyview",
+      "answer": "可以问我前后左右有什么天体，方向以船头为准。",
+      "questions": [
+        "怎么查询飞船前方的天体",
+        "方向查询以什么为准"
+      ]
+    },
+    {
+      "id": "skyname",
+      "answer": "同名天体容易混淆，试试完整星表编号。",
+      "questions": [
+        "为什么查不到天体资料",
+        "天体重名怎么办"
+      ]
+    },
+    {
+      "id": "skyoffline",
+      "answer": "本机资料可以离线查看，打开外部链接需要联网。",
+      "questions": [
+        "天文知识卡需要联网吗",
+        "没网能看天文资料吗"
+      ]
+    },
+    {
+      "id": "skysource",
+      "answer": "在知识卡里看来源，点下方链接可以查看原始资料。",
+      "questions": [
+        "天文资料从哪里来",
+        "怎么查看知识卡来源"
+      ]
+    },
+    {
+      "id": "skydiff",
+      "answer": "知识卡看资料，收藏卡用来收藏天体做唱片。",
+      "questions": [
+        "天文知识卡和天体收藏卡有什么区别",
+        "知识卡可以做唱片吗"
+      ]
+    },
+    {
+      "id": "skystar",
+      "answer": "试着问我，北极星在哪个星座，或者离地球多远。",
+      "questions": [
+        "恒星可以问哪些问题",
+        "怎么问恒星距离"
+      ]
+    }
+  ],
+  "instructions": "蜂鸟语音与知识卡。叫已保存的名字后提问，指令只在取出时生效。"
+}

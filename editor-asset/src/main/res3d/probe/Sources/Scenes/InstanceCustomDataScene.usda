@@ -1,0 +1,130 @@
+#usda 1.0
+(
+    customLayerData = {
+        string Copyright = "SpaceTraveler 项目自建，无第三方来源"
+        string RuntimeVersion = "Runtime V6.2.1.0.master.20260820"
+        string Version = "Spatial Editor V6.2.0"
+    }
+    defaultPrim = "Root"
+    metersPerUnit = 1
+    upAxis = "Y"
+)
+
+// R0 探针 V1+V2 场景（seamless-landing-v3-continuous-cdlod.md §7 的「决定生死的探针」）。
+//
+// ## 它回答的唯一问题
+//
+// `instancecustomdata` 节点（`ND_instancecustomdata`，KB 06 §4.0.20）能不能在
+// **顶点着色器**阶段求值，并把读到的逐实例 float 喂给 `Geometry Modifier` 的
+// `modelPositionOffset` 端口，从而**逐实例位移顶点**（object space）。
+//
+// 这是 v3「共享网格 + 实例化 + 顶点 morph」整条技术路线的地基：
+//   若顶点阶段读不到 customData，就退回「每节点一个实体 + 每实体 transform」
+//   （draw call 回到 O(节点数)），方案选型完全改变。
+//
+// ## 材质连线（纯节点图，不用 Custom Function）
+//
+//   InstanceData(ND_instancecustomdata, Index=0) → float d
+//     ├→ OffsetVector(ND_combine3_vector3, d,0,0) → GeometryModifier.modelPositionOffset
+//     └→ OffsetColor (ND_combine3_color3,   d,0,0) → UnlitSurface.color
+//
+// 两个端口同时读 d：modelPositionOffset 验证**顶点阶段**，color 验证**片元阶段**，
+// 一次截图就能区分「顶点通 / 只有片元通 / 全不通」三态。
+//
+// ## 判据（运行时 Kotlin 侧放 3 个 transform 相同的实例，customData[0]=0/0.2/0.4）
+//
+//   | 现象 | 归因 |
+//   | --- | --- |
+//   | 3 个立方体沿 +X 排开（间距 0.2 m），颜色黑→红渐变 | V1+V2 全通（顶点位移生效） |
+//   | 1 个红色立方体（3 个重叠，只有片元读到 d） | 片元通、顶点读 customData 失败 / 位移不生效 |
+//   | 1 个黑色立方体（默认色） | 全不通（customData 没进 shader） |
+//
+// 关键点：3 个实例的 `transform` **完全相同**，唯一差异在 customData[0]。
+// 因此「排开」只能来自 modelPositionOffset，不会被 transform 掩盖。
+def Xform "Root"
+{
+    reorder nameChildren = ["InstanceCustomDataA"]
+
+    def Plane "InstanceCustomDataA" (
+        prepend apiSchemas = ["MaterialBindingAPI"]
+    )
+    {
+        uniform token axis = "Y"
+        float3[] extent = [(-0.5, 0, -0.5), (0.5, 0, 0.5)]
+        double length = 1
+        rel material:binding = </Root/InstanceCustomDataA/InstanceCustomDataMaterial>
+        double width = 1
+        float3 xformOp:scale = (1, 1, 1)
+        float3 xformOp:translate = (0, 1.5, -2)
+        float3 xformOp:rotateXYZ = (-90, 0, 0)
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Material "InstanceCustomDataMaterial" (
+            customData = {
+                bool applyToneMapping = 0
+                float opacityThreshold = 0
+                string materialType = "SHADER_GRAPH"
+            }
+            instanceable = false
+        )
+        {
+            // 端口名依据 = 编辑器自带 default_shadergraph.usda：
+            //   token outputs:mtlx:surface.connect = <.../PreviewSurface.outputs:out>
+            //   token outputs:spatial:vertex
+            // 前缀是 spatial:，不是 mtlx:（VertexStageScene.usda 头注释的教训）。
+            reorder properties = ["outputs:mtlx:surface", "outputs:spatial:vertex"]
+            token outputs:mtlx:surface.connect = </Root/InstanceCustomDataA/InstanceCustomDataMaterial/UnlitSurface.outputs:out>
+            token outputs:spatial:vertex.connect = </Root/InstanceCustomDataA/InstanceCustomDataMaterial/GeometryModifier.outputs:out>
+
+            // 逐实例自定义数据第 0 槽（float）。GLSL = getInstanceCustomData(0/4)[0%4]。
+            // 运行时每个实例的 customFloatData[0] 驱动它。
+            def Shader "InstanceData"
+            {
+                uniform token info:id = "ND_instancecustomdata"
+                int inputs:in1 = 0
+                float outputs:out
+            }
+
+            // d → (d, 0, 0) 向量：喂给 modelPositionOffset（object space 位移）。
+            def Shader "OffsetVector"
+            {
+                uniform token info:id = "ND_combine3_vector3"
+                float inputs:in1.connect = </Root/InstanceCustomDataA/InstanceCustomDataMaterial/InstanceData.outputs:out>
+                float inputs:in2 = 0
+                float inputs:in3 = 0
+                vector3f outputs:out
+            }
+
+            // d → (d, 0, 0) 颜色：喂给片元，做「片元阶段是否读到 d」的辅助判据。
+            // 类型必须 color3f（combine3_color3），vector3f 连不上 surface color。
+            def Shader "OffsetColor"
+            {
+                uniform token info:id = "ND_combine3_color3"
+                float inputs:in1.connect = </Root/InstanceCustomDataA/InstanceCustomDataMaterial/InstanceData.outputs:out>
+                float inputs:in2 = 0
+                float inputs:in3 = 0
+                color3f outputs:out
+            }
+
+            // 顶点着色器阶段：把 (d,0,0) 作为 object space 位移加到顶点上。
+            // GLSL 见 mx_geometrymodifier_vertexshader.glsl：
+            //   material.worldPosition.xyz += modelPositionOffset（object space）
+            def Shader "GeometryModifier"
+            {
+                uniform token info:id = "ND_geometrymodifier_vertexshader"
+                vector3f inputs:modelPositionOffset.connect = </Root/InstanceCustomDataA/InstanceCustomDataMaterial/OffsetVector.outputs:out>
+                token outputs:out
+            }
+
+            def Shader "UnlitSurface"
+            {
+                uniform token info:id = "ND_realitykit_unlit_surfaceshader"
+                bool inputs:applyPostProcessToneMap = 0
+                color3f inputs:color.connect = </Root/InstanceCustomDataA/InstanceCustomDataMaterial/OffsetColor.outputs:out>
+                bool inputs:hasPremultipliedAlpha = 0
+                float inputs:opacity = 1
+                token outputs:out
+            }
+        }
+    }
+}

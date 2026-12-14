@@ -36,9 +36,18 @@ import com.spacetraveler.math.Vec3
  * 船上仰 65° 时圈心会从当地天顶甩到地平线附近，看起来就是"圈画反了、朝向地面"。
  * 取值统一走 [navSphereSkyRotation] —— 不要在调用点自己写 `?:`。
  *
+ * **但"同基"只到这一步为止**：窗外那条线画在哪，是靠"喂预补偿过的顶点"实现的，
+ * 不是靠把整个导航球换成 `R_ground`。目标光点的**层旋转**必须留在飞行基
+ * （见 [targetSkyRotation]），否则贴地带会出现"船头对准目标、光点偏出 19°"
+ * （2026-12-14 需求 1，模拟器稳定复现）。判据：**准星与光点必须同基**，
+ * 而准星跟的是 `Δ`（`Δ = R_flight·A`），所以光点也只能落在 `R_flight·d` 上。
+ *
  * @property centerM 球心（米，Stage）：= 飞船锚点模型的位置
  * @property modelAttitude 模型姿态 `Δ`（船体 → 房间）：准星与锚点模型用
  * @property skyRotation 天球旋转 `R`（天球 → 房间）：逃逸圈用（圈轴在天球坐标里）
+ * @property targetSkyRotation 目标光点层的旋转（天球 → 房间）：**必须是飞行基 `R_flight`**，
+ *   不能用贴地覆盖 `R_ground`（2026-12-14 需求 1）。默认跟随 [skyRotation]，
+ *   只有"贴地覆盖已生效"时才需要显式分开。
  * @property radiusM 球半径（米），会被 [NavSphereSpec.clampRadius] 钳制
  * @property anchorVisible 是否显示锚点模型（设置项；隐藏时也不能抓）
  * @property linesVisible 是否画球面线条（准星 / 逃逸圈）；`hud hide` 或整层隐藏时 `false`
@@ -46,6 +55,7 @@ import com.spacetraveler.math.Vec3
  * @property escapeHalfAngleDegrees 逃逸圈半角（度）
  * @property escapeAligned 船头是否已经落进圈内（决定圈的颜色）
  * @property targetMarkers 本帧要画光点的目标（天球方向 + 距离）；空 = 不画光点
+ *   —— 方向是**物理天球方向**（与 `WarpTarget.direction` 同基），摆放由 [targetSkyRotation] 负责。
  * @property targetBadges 本帧要画的指向箭头（已按权重分档、已剔除可见区内的目标）
  * @property targetVisibleHalfAngleDegrees 目标可见范围（半角，度）；只用于预览圆与状态行
  * @property targetVisiblePreviewActive 是否正在拖"目标可见范围"滑块（拖时画出预览圆）
@@ -56,6 +66,24 @@ data class NavSphereRenderState(
     val centerM: Vec3,
     val modelAttitude: FlightQuat,
     val skyRotation: FlightQuat,
+    /**
+     * 目标光点层的旋转（天球 → 房间）。
+     *
+     * ## 为什么它与 [skyRotation] 可以不同（2026-12-14 需求 1）
+     *
+     * 用户原话：「行星系下飞船准星朝向目标天体飞行时，目标光点不在准星环中间」。
+     * 模拟器实测（地球贴地 100 m、锁定火星后 `face body 4`，`target angle` 读 夹角=0.00°）：
+     * `球心夹角=19.16°`、`眼位夹角=15.73°` —— 船头指得正，光点却明显偏出准星洞口。
+     *
+     * 机制：准星跟 `Δ`，而 `Δ = R_flight · A`（`ADR-0015` 的不变式 `R = Δ·A⁻¹`）。
+     * 光点画在 `R · d_sky` 上，于是"船头对准目标（`d_sky = A·(−Z)`）时点落在准星里"
+     * **只在 `R = R_flight` 时成立**。贴地带 [skyRotation] 被换成 `R_ground`
+     * （窗外星空要跟地平线走），两条判据随即差出 `R_ground⁻¹·R_flight` 的转角。
+     *
+     * 逃逸圈那条用的是"喂预补偿过的轴"（[escapeAxisInSky]），结果同样是世界方向；
+     * 目标光点这里换成"整层用一个单独的旋转"，少一层预补偿、少一处能写错的地方。
+     */
+    val targetSkyRotation: FlightQuat = skyRotation,
     val radiusM: Float,
     val anchorVisible: Boolean,
     val linesVisible: Boolean,
@@ -63,6 +91,13 @@ data class NavSphereRenderState(
     val escapeHalfAngleDegrees: Float,
     val escapeAligned: Boolean,
     val targetMarkers: List<NavTargetMarker> = emptyList(),
+    /**
+     * 本帧的**虚拟目标**（绕行途中的"先飞这里"）；`null` = 没有绕行，不画。
+     *
+     * 与 [targetMarkers] 同基：顶点直接进光点层那份网格（虚线圆环 + 到真目标的虚线），
+     * 层旋转同样是 [targetSkyRotation]。来源见 [NavDetourWaypoint]。
+     */
+    val detourWaypoint: NavDetourWaypoint? = null,
     val targetBadges: List<NavTargetBadge> = emptyList(),
     val targetVisibleHalfAngleDegrees: Float = NavSphereSpec.TARGET_VISIBLE_HALF_ANGLE_DEFAULT_DEGREES,
     val targetVisiblePreviewActive: Boolean = false,

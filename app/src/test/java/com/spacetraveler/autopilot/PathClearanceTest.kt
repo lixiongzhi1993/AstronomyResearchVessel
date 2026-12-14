@@ -239,4 +239,68 @@ class PathClearanceTest {
             )
         assertFalse("已经不挡路了，重置后不该重新进入绕行", again.active)
     }
+
+    // ---- 两段式：离场（径向背离）→ 规避（贴盘面边缘）----
+
+    @Test
+    fun `挡路天体半角超过解锁角时径向背离_不是贴盘面`() {
+        val course = DepartureCourse()
+        // 船在恒星内部（离球心 0.003 AU < 半径 0.00465 AU）⇒ 半角 = π/2 > 60° 解锁角
+        val sun = SkyBodyDatum("恒星", DoubleVec3(0.003, 0.0, 0.0), sunRadiusAu)
+        val decision =
+            course.advance(
+                shipAu = DoubleVec3.ZERO,
+                departureDirectionUnit = DoubleVec3(1.0, 0.0, 0.0),
+                bodies = listOf(sun),
+                maxDistanceAu = 10.0,
+            )
+        assertTrue(decision.active)
+        assertTrue("半角铺满视野必须判为离场段", decision.isEscape)
+        assertNotNull(decision.aimDirectionUnit)
+        // 径向背离 = 船相对球心 = (0 − 0.003, 0, 0) 归一化 = (−1, 0, 0)：远离恒星，不朝目标
+        assertEquals(-1.0, decision.aimDirectionUnit!!.x, 1e-9)
+        assertEquals(0.0, decision.aimDirectionUnit!!.y, 1e-9)
+    }
+
+    @Test
+    fun `挡路天体半角在解锁角内时贴盘面规避_不是离场`() {
+        val course = DepartureCourse()
+        // 半角 = asin(1/5) ≈ 11.5° < 60°：已出干扰带，但仍穿盘面 ⇒ 规避段
+        val decision =
+            course.advance(
+                shipAu = DoubleVec3.ZERO,
+                departureDirectionUnit = DoubleVec3(1.0, 0.0, 0.0),
+                bodies = listOf(body("行星", 5.0, 1.0)),
+                maxDistanceAu = 10.0,
+            )
+        assertTrue(decision.active)
+        assertFalse("半角小于解锁角必须走规避段而不是离场段", decision.isEscape)
+    }
+
+    @Test
+    fun `锁定同一颗天体_半角收进解锁角后从离场切到规避`() {
+        val course = DepartureCourse()
+        // 第一帧：船在恒星内部，离场段（径向背离 −x）
+        val sun = SkyBodyDatum("恒星", DoubleVec3(0.003, 0.0, 0.0), sunRadiusAu)
+        val first =
+            course.advance(
+                shipAu = DoubleVec3.ZERO,
+                departureDirectionUnit = DoubleVec3(1.0, 0.0, 0.0),
+                bodies = listOf(sun),
+                maxDistanceAu = 10.0,
+            )
+        assertTrue(first.isEscape)
+        // 船沿径向背离飞到 0.02 AU 外（半角 = asin(0.00465/0.02) ≈ 13.4° < 60°），
+        // 但仍没绕出余量退出带（恒星在 +x 前方，射线仍穿盘面）⇒ 切规避段
+        val second =
+            course.advance(
+                shipAu = DoubleVec3(-0.02, 0.0, 0.0),
+                departureDirectionUnit = DoubleVec3(1.0, 0.0, 0.0),
+                bodies = listOf(sun),
+                maxDistanceAu = 10.0,
+            )
+        assertTrue(second.active)
+        assertFalse("半角收进解锁角后应切到规避段", second.isEscape)
+        assertEquals("恒星", course.activeBlockerLabel)
+    }
 }

@@ -22,6 +22,8 @@
     <string name="musicbox_tracks">曲目</string>
     <string name="musicbox_no_tracks">还没有曲目，点下面「添加音乐」</string>
     <string name="musicbox_add_music">＋ 添加音乐</string>
+    <string name="musicbox_search_files">搜索当前文件夹中的文件名</string>
+    <string name="musicbox_no_match">当前文件夹没有匹配的音乐</string>
     <string name="musicbox_local_title">本机音乐</string>
     <string name="musicbox_local_close">收起</string>
     <string name="musicbox_local_need_permission">需要读取本机音乐的权限（只在本机读取，不上传）</string>
@@ -367,5 +369,10 @@
     <string name="store_item_pet_hummingbird">智能宠物-飞轮蜂鸟</string>
     <string name="store_item_celestial_card">天体收藏卡</string>
     <string name="store_item_star_nectar">天星花蜜</string>
+    <string name="settings_bird_title">蜂鸟名称</string>
+    <string name="settings_bird_current">当前唤醒词「%1$s」 · 试着说「%1$s，过来」</string>
+    <string name="settings_bird_hint">输入 2–8 个汉字或英文字母，保存后立即生效。</string>
+    <string name="settings_bird_save">保存</string>
+    <string name="settings_bird_reset">恢复默认</string>
 </resources>
 

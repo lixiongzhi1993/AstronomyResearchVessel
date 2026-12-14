@@ -1,5 +1,5 @@
 ---
-description: 听到整理项目、交接会话、维护索引、自主迭代时，先读对应技能并按其步骤执行
+description: 听到整理项目、交接会话、维护索引、自主迭代、提交github时，先读对应技能并按其步骤执行
 alwaysApply: true
 ---
 
@@ -16,6 +16,7 @@ alwaysApply: true
 | `自主迭代` | [`.cursor/skills/autonomous-iteration/SKILL.md`](../skills/autonomous-iteration/SKILL.md) |
 | `开始真机调试` | [`.cursor/skills/real-device-debug-start/SKILL.md`](../skills/real-device-debug-start/SKILL.md) |
 | `停止调试` | [`.cursor/skills/real-device-debug-stop/SKILL.md`](../skills/real-device-debug-stop/SKILL.md) |
+| `提交github` | [`.cursor/skills/github-submission/SKILL.md`](../skills/github-submission/SKILL.md) |
 
 另有五条按语境而非触发词生效的技能：
 
@@ -68,6 +69,7 @@ alwaysApply: true
 | **新增 / 修改任何 HUD 或虚拟按钮** | [`interactive-affordance.mdc`](interactive-affordance.mdc)：命中范围 / 悬停 / 按下 / 单一事件**四样缺一不可**，画多大就判多大 |
 | **读写任何平台追踪 / 感知数据（手 / 手柄 / 头 / 眼 / 平面 / 网格 / 点击落点），或把坐标写进实体、与实体几何比较** | [`coordinate-space.mdc`](coordinate-space.mdc)：追踪值是 **Stage**、实体是 **content**；**三问**定要不要换算，**只换一次**，禁止固定 26 cm 常量 |
 | **新增测试接缝 / 假实现 / 测试资源 / 为了测试改产品可见性或可变性** | [`test-code-tag.mdc`](test-code-tag.mdc)：能搬进 `src/test` 的就搬；搬不走的必须带 `T-TEST` 三要素，产品路径不得调用 `*ForTest` |
+| **要写任何「把飞船送到某处」的代码（航段 / 接近 / 起降 / 停靠 / 跃迁 / 换带 / 路线执行），或排查「船突然到了 / 场景跳了一下」** | [`no-ship-teleport.mdc`](no-ship-teleport.mdc)：位移唯一来源是飞控按 `dt` 积分；**正常流程里出现直接摆位，只能判为「临时测试操作」或「bug」**，没有第三种处理 |
 | 改了设计或需求（不是只修实现 bug） | [`design-change-report.mdc`](design-change-report.mdc)：写 `docs/changes/` 修改报告 |
 
 ## 执行纪律

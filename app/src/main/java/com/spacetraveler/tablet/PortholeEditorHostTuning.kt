@@ -480,6 +480,15 @@ internal const val NANOS_TO_SECONDS = 1e-9
 internal const val COCKPIT_RETRY_NANOS: Long = 3_000_000_000L
 
 /**
+ * 贴地航向换算探针（`NAV-FRAME`，BUG-0375）的节流间隔：0.5 s。
+ *
+ * 这条日志只在"有接触天体 + 有速度"时打，用来判"船头 → 系内局部方向"这一跳有没有把
+ * 竖直分量抹掉。取 0.5 s 是因为它的判据是**姿态与位移方向的点积**，那个量在 2 帧内
+ * 不变；打太密只会把 logcat 刷满、反而看不到推杆前后的变化。
+ */
+internal const val HEADING_FRAME_PROBE_INTERVAL_NANOS: Long = 500_000_000L
+
+/**
  * 望远镜安装失败后的重试间隔（纳秒）：3 s。
  *
  * 与 [COCKPIT_RETRY_NANOS] 同值同理由。原来**没有**节流：墙不够宽时
@@ -830,17 +839,6 @@ internal const val TERRAIN_EXIT_HANDOVER_TIMEOUT_SECONDS = 3.0
  * 那条约束的是"贴在 1 m 外的窗面四边形像不像一颗星球"。
  * 两条脱钩见 `docs/design/t3-takeover-altitude-research.md` §8.2。
  */
-
-/**
- * 地形接管等待「整份计划就绪」的**停滞上限**（秒）。
- *
- * 为什么要有它（BUG-0359 / BUG-0350）：首次接管要求 90% 计划块上屏（见
- * `TerrainTakeoverGate.REQUIRED_RESIDENT_RATIO`）。LOD 换级时整份计划会重新生成，
- * `在画` 可能在几秒内回不到门槛 —— 那时球面代理一直被挡在窗外，角径被壳深钳死，
- * 玩家看到"天体不再变大"。6 s 是"生成 + 上传 36 块"的 5 倍余量（实测 36 块约 1.2 s
- * 上传 + 若干后台生成），超过它只可能是计划在打转，必须放行并留下日志。
- */
-internal const val TERRAIN_TAKEOVER_STALL_SECONDS = 6.0
 
 /**
  * `SURFACE-LAYERS` 诊断日志的最小间隔（秒）。

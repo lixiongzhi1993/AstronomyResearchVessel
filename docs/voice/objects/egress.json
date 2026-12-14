@@ -1,0 +1,186 @@
+{
+  "object": "出舱、回舱与地表移动",
+  "sources": [
+    "docs/changes/2026-12-11-teleport-pad-and-single-confirm.md",
+    "docs/design/avatar-and-locomotion.md"
+  ],
+  "instructions": "出舱、回舱与地表移动。按界面入口和实际操作逐项回答。",
+  "clips": [
+    {
+      "id": "howsurfaceitema",
+      "answer": "落地停稳后，站上传送台再点确认。",
+      "questions": [
+        "飞船怎么出舱",
+        "怎么到星球表面"
+      ]
+    },
+    {
+      "id": "howsurfaceitemb",
+      "answer": "降落后看看脚边的地板，找传送台。",
+      "questions": [
+        "怎么找到传送出口",
+        "出舱传送台在哪"
+      ]
+    },
+    {
+      "id": "howsurfaceitemc",
+      "answer": "传送台只在停靠时出现。",
+      "questions": [
+        "为什么飞行中看不到传送台",
+        "起飞后传送台去哪了"
+      ]
+    },
+    {
+      "id": "howsurfaceitemd",
+      "answer": "再次降落时，它会重新出现在你附近。",
+      "questions": [
+        "每次降落传送台都在原地吗",
+        "为什么传送出口位置变了"
+      ]
+    },
+    {
+      "id": "howsurfaceiteme",
+      "answer": "在抓握区握拳三秒，锁住再拖动。",
+      "questions": [
+        "怎么移动传送台",
+        "传送出口可以搬吗"
+      ]
+    },
+    {
+      "id": "howsurfaceitemf",
+      "answer": "它会自动贴回地板，保持水平。",
+      "questions": [
+        "传送台为什么一松手就掉下去",
+        "传送台能悬空放吗"
+      ]
+    },
+    {
+      "id": "howsurfaceitemg",
+      "answer": "先站到传送台中心附近，再看提示。",
+      "questions": [
+        "出舱为什么不弹确认框",
+        "站在传送台边缘怎么没反应"
+      ]
+    },
+    {
+      "id": "howsurfaceitemh",
+      "answer": "走下传送台，确认框就会消失。",
+      "questions": [
+        "出舱确认框怎么取消",
+        "出舱怎么没有取消键"
+      ]
+    },
+    {
+      "id": "howsurfaceitemi",
+      "answer": "走到船尾光圈里，看到提示就点确认。",
+      "questions": [
+        "怎么回到飞船",
+        "在地面怎么回舱"
+      ]
+    },
+    {
+      "id": "howsurfaceitemj",
+      "answer": "找飞船后面的光柱，往它脚下看。",
+      "questions": [
+        "回舱光圈在哪里",
+        "返回飞船要去哪里"
+      ]
+    },
+    {
+      "id": "howsurfaceitemk",
+      "answer": "走出地面的回舱光圈就行。",
+      "questions": [
+        "回舱弹窗怎么关",
+        "我不想回舱怎么办"
+      ]
+    },
+    {
+      "id": "howsurfaceiteml",
+      "answer": "先走出光圈，再走回光圈中心。",
+      "questions": [
+        "怎么重新打开回舱确认",
+        "错过了回舱提示怎么办"
+      ]
+    },
+    {
+      "id": "howsurfaceitemm",
+      "answer": "船尾的光圈标出返回飞船的位置。",
+      "questions": [
+        "地上的光圈有什么用",
+        "飞船后面的圆圈是什么"
+      ]
+    },
+    {
+      "id": "howsurfaceitemn",
+      "answer": "推摇杆预览落点，松杆就能过去。",
+      "questions": [
+        "怎么在地表移动",
+        "出舱以后怎么走"
+      ]
+    },
+    {
+      "id": "howsurfaceitemo",
+      "answer": "弧线指向落点，先看光圈再确认。",
+      "questions": [
+        "地表的弧线是什么",
+        "移动时为什么出现弧线"
+      ]
+    },
+    {
+      "id": "howsurfaceitemp",
+      "answer": "食指前伸，拇指竖起，另外三指收拢。",
+      "questions": [
+        "怎么用手指选落点",
+        "地表移动手势怎么做"
+      ]
+    },
+    {
+      "id": "howsurfaceitemq",
+      "answer": "指向只预览落点，还要做确认手势。",
+      "questions": [
+        "为什么指着地面不移动",
+        "指点瞬移怎么没有过去"
+      ]
+    },
+    {
+      "id": "howsurfaceitemr",
+      "answer": "确认后直接到落点，中间不用等。",
+      "questions": [
+        "地面移动会走过去吗",
+        "瞬移要等角色走完吗"
+      ]
+    },
+    {
+      "id": "howsurfaceitems",
+      "answer": "现在只显示落点弧和光圈。",
+      "questions": [
+        "地上的人物怎么不见了",
+        "出舱后有角色模型吗"
+      ]
+    },
+    {
+      "id": "howsurfaceitemt",
+      "answer": "落点会避开不能站立的位置。",
+      "questions": [
+        "落点为什么不在我指的位置",
+        "为什么不能选那个地表落点"
+      ]
+    },
+    {
+      "id": "howsurfaceitemu",
+      "answer": "找到抓握部位，把四指向掌心收拢。",
+      "questions": [
+        "如何抓起舱内物件",
+        "手怎么做抓取动作"
+      ]
+    },
+    {
+      "id": "howsurfaceitemv",
+      "answer": "按钮用来点，试试换到物件的抓握区。",
+      "questions": [
+        "为什么握住按钮抓不动",
+        "物体哪里可以抓"
+      ]
+    }
+  ]
+}

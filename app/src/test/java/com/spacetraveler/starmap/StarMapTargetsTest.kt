@@ -171,6 +171,26 @@ class StarMapTargetsTest {
         assertNull(StarMapTargets.galaxyTargetOf(originGroup))
     }
 
+    /**
+     * 星系团判定：跃迁逼近按它分两条路（2026-12-11）。
+     *
+     * 错了会长什么样：团被当成一颗星系去烘模型 —— 画面上只有"其中一颗星系在放大"，
+     * 而不是整团摊开、逐层生成更多成员小星系。
+     *
+     * 两条 id 来源都要认：星表群（没有 `/g0` 后缀的 `chart:group/<PGC>`）与
+     * 程序化团（`cluster:<名>`）；星系 / 行星系 / 母星系都不能被误判成团。
+     */
+    @Test
+    fun `星系团判定覆盖两条 id 来源`() {
+        val group = catalog().groups.first()
+        assertTrue(StarMapTargets.isClusterId(StarMapTargets.clusterIdOf(group.pgc)))
+        assertTrue("程序化团不带星图路径，只能按前缀判", StarMapTargets.isClusterId("cluster:Abell 1656"))
+        assertTrue(!StarMapTargets.isClusterId(StarMapTargets.galaxyIdOf(group.pgc)))
+        assertTrue(!StarMapTargets.isClusterId(StarMapTargets.systemIdOf(group.pgc, 2)))
+        assertTrue(!StarMapTargets.isClusterId(HomeGalaxy.ID))
+        assertTrue(!StarMapTargets.isClusterId(null))
+    }
+
     /** 可观测宇宙跃迁的上限就是壳半径（`StarMapTargets` 不另写一个天文常数）。 */
     @Test
     fun `可跃迁上限等于可观测宇宙半径`() {

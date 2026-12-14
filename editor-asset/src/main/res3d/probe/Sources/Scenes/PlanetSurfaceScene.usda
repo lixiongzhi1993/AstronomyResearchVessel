@@ -646,10 +646,184 @@ def Xform "Root"
 
             // ─── P2-B4：真实反照率贴图（Earth albedo）──────────────────────────────
             //
-            // 与 `DemElevationImage` 用**同一个 uv**（`DemUv`）与同一套采样器约定；
+            // 反照率用 MapUV 切换球冠和全球投影，DEM 始终使用 DemUv；
             // 图上内容同样由 Kotlin 运行期替换（`AlbedoImage_file` ← `TextureResource`）。
             // `.usda` 里留 `probeDemRamp.png` 当占位：既让离线编译能出参数表
             // （缺 asset 会让整份材质静默降级，见 BUG-0155），又能在没换上时一眼看出 8 条灰带。
+            def Shader "UseGlobal"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+            def Shader "CapPoint"
+            {
+                uniform token info:id = "ND_normalize_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemHitToCenter.outputs:out>
+                vector3f outputs:out
+            }
+            def Shader "CapEast"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+            def Shader "CapEastDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapPoint.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapEast.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapNorth"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+            def Shader "CapNorthDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapPoint.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapNorth.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+            def Shader "CapCenterDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapPoint.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapCenter.outputs:out>
+                float outputs:out
+            }
+            def Shader "EastSq"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapEastDot.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapEastDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "NorthSq"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapNorthDot.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapNorthDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapSum"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/EastSq.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/NorthSq.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapSafe"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapSum.outputs:out>
+                // Keep sqrt and division finite for zero global axes in FP16.
+                float inputs:in2 = 0.0001
+                float outputs:out
+            }
+            def Shader "CapSin"
+            {
+                uniform token info:id = "ND_sqrt_float"
+                float inputs:in.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapSafe.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapAngle"
+            {
+                uniform token info:id = "ND_atan2_float"
+                float inputs:iny.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapSin.outputs:out>
+                float inputs:inx.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapCenterDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapScale"
+            {
+                uniform token info:id = "ND_divide_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapAngle.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapSin.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapUnit"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapScale.outputs:out>
+                float inputs:in2 = 0.550920957
+                float outputs:out
+            }
+            def Shader "CapU"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapEastDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "GlobalU"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/UseGlobal.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemLongitudeScaled.outputs:out>
+                float outputs:out
+            }
+            def Shader "OffsetU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/GlobalU.outputs:out>
+                float outputs:out
+            }
+            def Shader "MapU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/OffsetU.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapV"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapNorthDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "GlobalV"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/UseGlobal.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemLatitudeScaled.outputs:out>
+                float outputs:out
+            }
+            def Shader "OffsetV"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CapV.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/GlobalV.outputs:out>
+                float outputs:out
+            }
+            def Shader "MapV"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/OffsetV.outputs:out>
+                float outputs:out
+            }
+            def Shader "MapUV"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/MapU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/MapV.outputs:out>
+                vector2f outputs:out
+            }
             def Shader "AlbedoImage"
             {
                 uniform token info:id = "ND_image_color3"
@@ -657,13 +831,25 @@ def Xform "Root"
                 string inputs:filtertype = "linear"
                 string inputs:uaddressmode = "periodic"
                 string inputs:vaddressmode = "clamp"
-                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/DemUv.outputs:out>
+                vector2f inputs:texcoord.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/MapUV.outputs:out>
                 color3f outputs:out
             }
 
             // P3：这条天体是否走**真实高程**（DEM）通道（1 = 是）。
             // 由 Kotlin 每帧写 `DemRealElevation_in1`；`0` 时着色器走原来的程序化高度场。
             def Shader "DemRealElevation"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            // P1b（2026-12-11）：这条天体的底色是否来自它**自己的**远景皮肤图集。
+            // 由 Kotlin 在建件时写 `SkinAtlas_in1`（1 = 已把图集绑进 `AlbedoImage`）。
+            // 刻意与 `DemRealElevation` 分成两个端口：那个开关同时决定高程通道，
+            // 借它当"有图集"会在无真 DEM 的天体上把几何改坏。
+            def Shader "SkinAtlas"
             {
                 uniform token info:id = "ND_add_float"
                 float inputs:in1
@@ -798,7 +984,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "outputs:Default_52"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "inputs:Default_52", "outputs:Default_53"]
 
                 // 1 = fragPos（连线，不进参数表）
                 vector3f inputs:Default (
@@ -934,11 +1120,16 @@ def Xform "Root"
                 // 默认值 = 太阳在 1 AU 处的物理半角：Kotlin 漏传时画面是"地球档"，不是没有日盘。
                 float inputs:Default_51 = 0.26644
 
+                // 52 = P1b（2026-12-11）：底色是否来自这颗天体自己的远景皮肤图集
+                // （`SkinAtlas_in1`，1 = 已绑，0 = 走程序化色板）。默认 0：漏传时退回旧画面。
+                float inputs:Default_52
+                float inputs:Default_52.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/SkinAtlas.outputs:out>
+
                 string inputs:functionName = "planetSurface"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/planetSurface.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_52
+                color3f outputs:Default_53
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -946,7 +1137,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CustomFunction.outputs:Default_52>
+                color3f inputs:color.connect = </Root/PlanetSurface/PlanetSurfaceMaterial/CustomFunction.outputs:Default_53>
                 bool inputs:hasPremultipliedAlpha = 0
                 // 不透明度：混合方式由 Kotlin 侧选（GPU 路用 OPAQUE，见
                 // `PlanetSurfaceShaderSurface`）。这里给常量 1 只是为了让端口有值。
@@ -1560,6 +1751,180 @@ def Xform "Root"
             }
 
             // ─── P2-B4：真实反照率贴图（语义同完整版同名节点）────────────────────
+            def Shader "UseGlobal"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+            def Shader "CapPoint"
+            {
+                uniform token info:id = "ND_normalize_vector3"
+                vector3f inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemHitToCenter.outputs:out>
+                vector3f outputs:out
+            }
+            def Shader "CapEast"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+            def Shader "CapEastDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapPoint.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapEast.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapNorth"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+            def Shader "CapNorthDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapPoint.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapNorth.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapCenter"
+            {
+                uniform token info:id = "ND_add_vector3"
+                vector3f inputs:in1
+                vector3f inputs:in2 = (0, 0, 0)
+                vector3f outputs:out
+            }
+            def Shader "CapCenterDot"
+            {
+                uniform token info:id = "ND_dotproduct_vector3"
+                vector3f inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapPoint.outputs:out>
+                vector3f inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapCenter.outputs:out>
+                float outputs:out
+            }
+            def Shader "EastSq"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapEastDot.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapEastDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "NorthSq"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapNorthDot.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapNorthDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapSum"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/EastSq.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/NorthSq.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapSafe"
+            {
+                uniform token info:id = "ND_max_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapSum.outputs:out>
+                // Keep sqrt and division finite for zero global axes in FP16.
+                float inputs:in2 = 0.0001
+                float outputs:out
+            }
+            def Shader "CapSin"
+            {
+                uniform token info:id = "ND_sqrt_float"
+                float inputs:in.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapSafe.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapAngle"
+            {
+                uniform token info:id = "ND_atan2_float"
+                float inputs:iny.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapSin.outputs:out>
+                float inputs:inx.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapCenterDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapScale"
+            {
+                uniform token info:id = "ND_divide_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapAngle.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapSin.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapUnit"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapScale.outputs:out>
+                float inputs:in2 = 0.550920957
+                float outputs:out
+            }
+            def Shader "CapU"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapEastDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "GlobalU"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/UseGlobal.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemLongitudeScaled.outputs:out>
+                float outputs:out
+            }
+            def Shader "OffsetU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/GlobalU.outputs:out>
+                float outputs:out
+            }
+            def Shader "MapU"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/OffsetU.outputs:out>
+                float outputs:out
+            }
+            def Shader "CapV"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapUnit.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapNorthDot.outputs:out>
+                float outputs:out
+            }
+            def Shader "GlobalV"
+            {
+                uniform token info:id = "ND_multiply_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/UseGlobal.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemLatitudeScaled.outputs:out>
+                float outputs:out
+            }
+            def Shader "OffsetV"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CapV.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/GlobalV.outputs:out>
+                float outputs:out
+            }
+            def Shader "MapV"
+            {
+                uniform token info:id = "ND_subtract_float"
+                float inputs:in1 = 0.5
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/OffsetV.outputs:out>
+                float outputs:out
+            }
+            def Shader "MapUV"
+            {
+                uniform token info:id = "ND_combine2_vector2"
+                float inputs:in1.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/MapU.outputs:out>
+                float inputs:in2.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/MapV.outputs:out>
+                vector2f outputs:out
+            }
             def Shader "AlbedoImage"
             {
                 uniform token info:id = "ND_image_color3"
@@ -1567,13 +1932,25 @@ def Xform "Root"
                 string inputs:filtertype = "linear"
                 string inputs:uaddressmode = "periodic"
                 string inputs:vaddressmode = "clamp"
-                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/DemUv.outputs:out>
+                vector2f inputs:texcoord.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/MapUV.outputs:out>
                 color3f outputs:out
             }
 
             // P3：这条天体是否走**真实高程**（DEM）通道（1 = 是）。
             // 由 Kotlin 每帧写 `DemRealElevation_in1`；`0` 时着色器走原来的程序化高度场。
             def Shader "DemRealElevation"
+            {
+                uniform token info:id = "ND_add_float"
+                float inputs:in1
+                float inputs:in2 = 0
+                float outputs:out
+            }
+
+            // P1b（2026-12-11）：这条天体的底色是否来自它**自己的**远景皮肤图集。
+            // 由 Kotlin 在建件时写 `SkinAtlas_in1`（1 = 已把图集绑进 `AlbedoImage`）。
+            // 刻意与 `DemRealElevation` 分成两个端口：那个开关同时决定高程通道，
+            // 借它当"有图集"会在无真 DEM 的天体上把几何改坏。
+            def Shader "SkinAtlas"
             {
                 uniform token info:id = "ND_add_float"
                 float inputs:in1
@@ -1701,7 +2078,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "outputs:Default_52"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "inputs:Default_17", "inputs:Default_18", "inputs:Default_19", "inputs:Default_20", "inputs:Default_21", "inputs:Default_22", "inputs:Default_23", "inputs:Default_24", "inputs:Default_25", "inputs:Default_26", "inputs:Default_27", "inputs:Default_28", "inputs:Default_29", "inputs:Default_30", "inputs:Default_31", "inputs:Default_32", "inputs:Default_33", "inputs:Default_34", "inputs:Default_35", "inputs:Default_36", "inputs:Default_37", "inputs:Default_38", "inputs:Default_39", "inputs:Default_40", "inputs:Default_41", "inputs:Default_42", "inputs:Default_43", "inputs:Default_44", "inputs:Default_45", "inputs:Default_46", "inputs:Default_47", "inputs:Default_48", "inputs:Default_49", "inputs:Default_50", "inputs:Default_51", "inputs:Default_52", "outputs:Default_53"]
 
                 vector3f inputs:Default
                 vector3f inputs:Default.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/FragPosVec.outputs:out>
@@ -1801,11 +2178,16 @@ def Xform "Root"
                 // 默认值 = 太阳在 1 AU 处的物理半角：Kotlin 漏传时画面是"地球档"，不是没有日盘。
                 float inputs:Default_51 = 0.26644
 
+                // 52 = P1b（2026-12-11）：底色是否来自这颗天体自己的远景皮肤图集
+                // （`SkinAtlas_in1`，1 = 已绑，0 = 走程序化色板）。默认 0：漏传时退回旧画面。
+                float inputs:Default_52
+                float inputs:Default_52.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/SkinAtlas.outputs:out>
+
                 string inputs:functionName = "planetSurface"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/planetSurfaceLite.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_52
+                color3f outputs:Default_53
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -1813,7 +2195,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CustomFunction.outputs:Default_52>
+                color3f inputs:color.connect = </Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial/CustomFunction.outputs:Default_53>
                 bool inputs:hasPremultipliedAlpha = 0
                 float inputs:opacity = 1
                 token outputs:out

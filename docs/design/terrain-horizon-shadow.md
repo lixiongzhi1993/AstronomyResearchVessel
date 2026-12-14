@@ -1,5 +1,9 @@
 # T3 地形自阴影：地平线图（horizon map）数据格式与验收
 
+> ⚠️ **2026-12-13 已废弃，实现已删除**。本文描述的 `HorizonMap` 地平线阴影烘焙已由 V3 CDLOD
+> 取代，相关源文件（`HorizonGrid` / `HorizonMap` / `HorizonMapFrame` / `HorizonShadowSource` 等）
+> 与测试已删除。
+
 - 状态：**格式已定并落地；B1 通过、B4 已测（判据待按 §7 改口径）（2026-11-19，`模拟器已验证`），
   B2/B3/B5/B6/B7 未测；真机未验证**
   - 落地范围：`HorizonMap` 烘焙（CPU，512×512×8 方位×3 张 R8G8B8 贴图）、端口 22–26、片元阴影项、

@@ -1,5 +1,7 @@
 package com.spacetraveler.window.session
 
+import com.spacetraveler.window.render.PlaneFrame
+import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
 import com.spacetraveler.window.model.PortholeRecord
@@ -118,6 +120,66 @@ enum class WindowAttachResult {
 class PortholeEditSession(private val registry: PortholeRegistry) {
 
     /** 当前正在编辑的虚拟舷窗 id；没有编辑时为 null。 */
+    // Installed by the spatial host. Keep legacy/demo sessions wall-based.
+    var workspaceOrigin: (() -> PlaneFrame)? = null
+    var walls: List<HostSurface> = emptyList()
+
+    private fun collides(record: PortholeRecord, outline: List<Point2>, all: List<PortholeRecord>): Boolean =
+        PortholeCollision.overlapsAnotherRealWindow(record, outline, all, walls)
+
+    fun primary() = registry.snapshot().filter { it.isVirtual && it.host?.spatialFrame != null }.minByOrNull { it.id }
+
+    fun planeFits(frame: PlaneFrame): Boolean {
+        val host = primary()?.host ?: return false
+        val all = registry.snapshot()
+        val outside = all.filter { it.host != host }
+        val moved = host.copy(spatialFrame = frame)
+        return all.none { it.host == host && !it.isVirtual && collides(it.copy(host = moved), it.outline, outside) }
+    }
+
+    fun movePlane(frame: PlaneFrame, recordHistory: Boolean = true) =
+        mutating(recordHistory) {
+            val host = primary()?.host ?: return@mutating
+            if (!planeFits(frame)) return@mutating
+            val next = host.copy(spatialFrame = frame)
+            registry.restore(registry.snapshot().map {
+                if (it.host == host) it.copy(host = next) else it
+            }, registry.peekNextId())
+        }
+
+    /** Stage every connected component before publishing a single undoable snapshot. */
+    fun finishPlane(): Int = mutating {
+        val all = registry.snapshot()
+        val host = primary()?.host ?: current()?.host ?: return@mutating 0
+        val members = all.filter { it.host == host }
+        var next = registry.peekNextId()
+        val pending = members.flatMap { record ->
+            if (!record.isVirtual) listOf(record) else {
+                if (record.shapes.isEmpty()) return@mutating 0
+                record.shapes.mapIndexed { index, shape ->
+                    record.copy(id = if (index == 0) record.id else next++, state = PortholeState.CONFIRMED,
+                        shapes = listOf(shape), anchor = shape.centroid)
+                }
+            }
+        }.toMutableList()
+        val results = mutableListOf<PortholeRecord>()
+        while (true) {
+            val trigger = pending.firstOrNull { it.isVirtual } ?: break
+            val plan = (MergePlanner.evaluate(pending, trigger.id, next++, allowStandalone = true)
+                as? MergeOutcome.Done)?.plan ?: return@mutating 0
+            pending.removeAll { it.id in plan.consumedIds }
+            results += plan.mergedRecord
+        }
+        if (results.isEmpty()) return@mutating 0
+        val final = all.filter { it.host != host } + pending + results
+        if (final.size > PortholeRegistryCodec.MAX_RECORDS ||
+            results.any { it.outline.size > PortholeRegistryCodec.MAX_OUTLINE_POINTS }) return@mutating 0
+        if (results.any { collides(it, it.outline, final) }) return@mutating 0
+        editingId = null
+        registry.restore(final, next)
+        results.size
+    }
+
     var editingId: Long? = null
         private set
 
@@ -157,8 +219,16 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         style: PortholeStyle = PortholeStyle(),
         host: HostPlane? = null,
     ): Long = mutating {
-        val shape = clampedToSizeRange(firstShape)
         val id = registry.allocateId()
+        val plane = primary()?.host ?: workspaceOrigin?.invoke()?.let {
+            HostPlane(com.spacetraveler.window.model.PlaneId(Long.MIN_VALUE + id), it.halfWidthM, it.halfHeightM, it)
+        }
+        val initial = clampedToSizeRange(firstShape)
+        val shape = if (plane == null) initial else {
+            val count = registry.snapshot().count { it.host == plane && it.isVirtual }
+            val point = Point2((count % 6) * 0.18f, -(count / 6 % 5) * 0.18f)
+            initial.translated(point - initial.centroid)
+        }
         registry.add(
             PortholeRecord(
                 id = id,
@@ -166,7 +236,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
                 shapes = listOf(shape),
                 outline = emptyList(),
                 style = style,
-                host = host,
+                host = plane ?: host,
                 anchor = shape.centroid,
             ),
         )
@@ -236,6 +306,13 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
     fun moveWindow(id: Long, delta: Point2, recordHistory: Boolean = true): WindowMoveResult =
         mutating(recordHistory) {
         val record = registry.find(id) ?: return@mutating WindowMoveResult.NOT_FOUND
+        if (primary()?.id == id) {
+            val frame = requireNotNull(record.host?.spatialFrame)
+            val target = frame.copy(originM = frame.toWorld(delta))
+            if (!planeFits(target)) return@mutating WindowMoveResult.OVERLAPS_PORTHOLE
+            movePlane(target, recordHistory = false)
+            return@mutating WindowMoveResult.MOVED
+        }
         val moved = when (record.state) {
             PortholeState.REAL -> record.copy(outline = record.outline.map { it + delta })
             else -> record.copy(shapes = record.shapes.map { it.translated(delta) })
@@ -246,7 +323,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         val next = if (detached) withAnchor.copy(host = null) else withAnchor
         // 真实窗不能被搬到另一扇真实窗上：虚拟窗的重叠留给融合，真实窗已经融合完了
         if (!detached &&
-            PortholeCollision.overlapsAnotherRealWindow(record, regionOutline(next), registry.snapshot())
+            collides(record, regionOutline(next), registry.snapshot())
         ) {
             return@mutating WindowMoveResult.OVERLAPS_PORTHOLE
         }
@@ -269,6 +346,16 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
      * @param targetAnchor 目标重心（米，目标墙的平面坐标）
      * @return 见 [WindowAttachResult]
      */
+    fun canAttach(id: Long, host: HostPlane, anchor: Point2): Boolean {
+        val record = registry.find(id) ?: return false
+        if (!host.contains(anchor)) return false
+        if (record.isVirtual) return true
+        val delta = anchor - record.anchor
+        return !collides(
+            record.copy(host = host), record.outline.map { it + delta }, registry.snapshot()
+        )
+    }
+
     fun attachWindowTo(id: Long, host: HostPlane, targetAnchor: Point2): WindowAttachResult = mutating {
         val record = registry.find(id) ?: return@mutating WindowAttachResult.NOT_FOUND
         if (!host.contains(targetAnchor)) return@mutating WindowAttachResult.OUT_OF_WALL
@@ -281,7 +368,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         val attached = withRecomputedAnchor(moved).copy(host = host)
         // 用 `attached` 而不是旧记录：碰撞要按**目标墙**的平面 id 比较。
         // 传旧记录时换墙永远判成"不同墙 ⇒ 不碰撞"，测试 `真实舷窗换墙时…` 就是这样抓到的。
-        if (PortholeCollision.overlapsAnotherRealWindow(attached, regionOutline(attached), registry.snapshot())) {
+        if (collides(attached, regionOutline(attached), registry.snapshot())) {
             return@mutating WindowAttachResult.OVERLAPS_PORTHOLE
         }
         registry.update(attached)

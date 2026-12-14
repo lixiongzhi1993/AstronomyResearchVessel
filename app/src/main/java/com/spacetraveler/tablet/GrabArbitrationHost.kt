@@ -34,6 +34,19 @@ class GrabArbitrationHost(
     private val offers = ArrayList<GrabOffer>(8)
 
     /**
+     * 上一帧跨模块的唯一持有者（`null` = 空手）。
+     *
+     * 这是「单手一件」的**唯一出口**（BUG-0329，2026-12-12 复现第 2 次）：
+     * 六个抓握模块共用同一个握拳键、各自判几何，没有这一份共享持有者时，
+     * 抓着 B 经过 A 会让 A 也起抓。组合根在**帧首**把它传给每个模块的 `update`，
+     * 模块只允许"保持"、不允许"起抓"（见 `GrabHold.update(ownerPartId)`）。
+     *
+     * 晚一帧是刻意的：本帧的候选要等各模块推进完才算得出来（见 [advance] 的调用顺序）；
+     * 一帧 ≈ 16 ms 的延迟对"起抓"没有可感知影响，却让 P1 不需要改帧序。
+     */
+    private var holderPartId: String? = null
+
+    /**
      * 推进一帧。
      *
      * @param deltaSeconds 本帧秒数；`0`（截图 / 暂停帧）只衰减意图窗口，不累积
@@ -68,6 +81,7 @@ class GrabArbitrationHost(
                 ?: telescope.activePartId()
                 ?: tablet.activePartId()
                 ?: navAnchor.activePartId()
+        holderPartId = holdingPartId
         probe.onFrame(
             offers = offers,
             holdingPartId = holdingPartId,
@@ -78,6 +92,14 @@ class GrabArbitrationHost(
 
     /** 一行读数（`grab status` 的执行体）。 */
     fun statusLine(): String = probe.statusLine()
+
+    /**
+     * 上一帧跨模块的唯一持有者（部位 id；`null` = 空手）。
+     *
+     * 组合根在**帧首**把它传给六个抓握模块的 `update(ownerPartId = …)`，
+     * 用来实现「单手同一时间只抓一件」（BUG-0329）。
+     */
+    fun holderPartId(): String? = holderPartId
 
     /** 清零（`grab reset` 的执行体）。 */
     fun reset() = probe.reset()

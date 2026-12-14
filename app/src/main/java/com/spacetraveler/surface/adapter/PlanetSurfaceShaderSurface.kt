@@ -83,6 +83,17 @@ class PlanetSurfaceShaderSurface(
      */
     private val albedoTextureProvider: (() -> com.pico.spatial.core.ecs.resource.TextureResource?)? = null,
     /**
+     * 天体的 `AlbedoImage` 里绑的是不是它**自己的远景皮肤图集**（P1b，2026-12-11）。
+     *
+     * `true` 时写 `SkinAtlas_in1 = 1`，着色器把"底色来自贴图"这一支
+     * 从"只有真 DEM 天体"放宽到本载体（见 `planetSurface*.glsl` 的 `skinAtlas` 形参）。
+     * 刻意**不复用** `DemRealElevation_in1`：那个开关同时决定高程通道，
+     * 在无真 DEM 的天体上借它会把几何改坏。
+     */
+    private val skinAtlasEnabled: Boolean = false,
+    private val highResolution: Boolean = false,
+    private val cap: com.spacetraveler.surface.AppearanceCap? = null,
+    /**
      * 载体形状：窗面矩形（T2 曲壳带）或天球圆面（T1/T0 外部观察视角，ADR-0026）。
      *
      * 两者的**着色器完全相同**（同一套 `planetSurface.glsl`、同一批 42 个端口）：
@@ -513,7 +524,14 @@ class PlanetSurfaceShaderSurface(
             discAppliedFlatRadiusM <= 0f ||
                 abs(discFlatRadiusM - discAppliedFlatRadiusM) / discFlatRadiusM >
                 DISC_REAPPLY_DISTANCE_RATIO
-        if (!(angleChanged || distanceChanged || sizeChanged || sunChanged)) return false
+        if (!(angleChanged || distanceChanged || sizeChanged || sunChanged)) {
+            // A stationary disc still needs to collect asynchronously decoded textures.
+            val now = System.nanoTime()
+            if (needsSurfaceTextureBinding() && now >= textureBindRetryAtNanos) {
+                material?.let { bindSurfaceTextures(it, now) }
+            }
+            return false
+        }
         discAppliedDirStage = discDirStage
         discAppliedDistanceM = distanceM
         discAppliedFlatRadiusM = discFlatRadiusM
@@ -814,7 +832,13 @@ class PlanetSurfaceShaderSurface(
         val palette = recipe.palette
         val words = recipe.seedWords
 
+        fun stageAxis(axis: com.spacetraveler.math.DoubleVec3?) =
+            if (axis == null) Vector3(0f, 0f, 0f) else
+                (recipe.toBodyX * axis.x + recipe.toBodyY * axis.y + recipe.toBodyZ * axis.z).toVector3()
         val vectors = listOf(
+            "CapCenter_in1" to stageAxis(cap?.center),
+            "CapEast_in1" to stageAxis(cap?.east),
+            "CapNorth_in1" to stageAxis(cap?.north),
             PARAMETER_QUAD_CENTER to centerRel,
             PARAMETER_QUAD_RIGHT to rightHalf,
             PARAMETER_QUAD_UP to upHalf,
@@ -841,6 +865,7 @@ class PlanetSurfaceShaderSurface(
         // 判据与推导见 `PlanetSurfaceRecipe.shadingFootprintM`。
         val shadingFootprintM = PlanetSurfaceRecipe.shadingFootprintM(recipe.texelGroundM)
         val scalars = listOf(
+            "UseGlobal_in1" to if (cap == null) 1f else 0f,
             PARAMETER_RADIUS to recipe.radiusM.toFloat(),
             PARAMETER_EYE_DISTANCE to recipe.eyeDistanceM.toFloat(),
             PARAMETER_FOOTPRINT to shadingFootprintM.toFloat(),
@@ -890,6 +915,29 @@ class PlanetSurfaceShaderSurface(
             runCatching { material.setParameter(name, value) }.onFailure {
                 allWritten = false
                 Log.w(TAG, "SURFACE-GPU: setParameter($name, $value) 失败 -> ${it.javaClass.simpleName}: ${it.message}")
+            }
+        }
+
+        // P1b（2026-12-11）皮肤图集开关：**可选**材质参数（`SkinAtlas_in1`）。
+        // 为什么单独写、且失败**不记** `allWritten`：它是 P1b 新加的端口，旧 bundle
+        // （P1b 之前导出）里根本没有这个参数名。若像别的参数一样置 `allWritten=false`，
+        // 会让「旧 bundle + 新代码」的组合下圆面**每帧**退回球面代理 + 刷屏 ——
+        // 2026-12-13 排查到的 `SURFACE-DISC: 圆面建件失败` 刷屏根因正是这一行。
+        // 该参数默认 0 = 旧行为（只有真 DEM 天体采贴图），漏传时画面与 P1b 之前逐位相同，
+        // 所以写不进 = 安全降级，不阻断建件。
+        runCatching {
+            material.setParameter(PARAMETER_SKIN_ATLAS, if (highResolution) 2f else if (skinAtlasEnabled) 1f else 0f)
+        }.onFailure {
+            if (skinAtlasEnabled) {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastSkinAtlasParamMissingLogMs >= 3_000L) {
+                    lastSkinAtlasParamMissingLogMs = nowMs
+                    Log.w(
+                        TAG,
+                        "SURFACE-GPU: 皮肤图集参数不可用（$PARAMETER_SKIN_ATLAS 不在 bundle 里），" +
+                            "本天体退回程序化色板 -> ${it.javaClass.simpleName}: ${it.message}",
+                    )
+                }
             }
         }
 
@@ -1087,6 +1135,15 @@ class PlanetSurfaceShaderSurface(
         @Volatile
         private var lastWarmWaitLogMs = 0L
 
+        /**
+         * 「皮肤图集参数不可用」这行降级日志的限频间隔（毫秒）：3 s。
+         *
+         * 与 [lastWarmWaitLogMs] 同一理由：bundle 是旧版（P1b 之前导出）时
+         * `SkinAtlas_in1` 每帧都写不进，逐帧打会把 logcat 缓冲冲掉。
+         */
+        @Volatile
+        private var lastSkinAtlasParamMissingLogMs = 0L
+
         /** 实体名（从实体列表里一眼认出来）。 */
         private const val ENTITY_NAME = "PlanetSurfaceShaderSurface"
 
@@ -1216,6 +1273,15 @@ class PlanetSurfaceShaderSurface(
          * 写错名字不会报错：`setParameter` 静默忽略，日盘会停在 `.usda` 的默认值（1 AU 档）。
          */
         private const val PARAMETER_SUN_HALF_ANGLE = "CustomFunction_Default_51"
+
+        /**
+         * 底色是否来自这颗天体**自己的远景皮肤图集**（P1b）：`SkinAtlas_in1`（标量）。
+         *
+         * 与 [PARAMETER_DEM_REAL_ELEVATION] 是**两个**开关：那个同时决定高程通道，
+         * 这个只决定"陆地底色采不采 `AlbedoImage`"。场景已把 Default_52 连到 SkinAtlas，必须写源节点的 in1，否则
+         * 表现是圆面继续走程序化色板 —— 也就是 P1b 之前的样子。
+         */
+        private const val PARAMETER_SKIN_ATLAS = "SkinAtlas_in1"
 
         /*
          * ─── P1 探针：节点图算 uv 的 8 个常量（ADR-0024 §4）─────────────────────

@@ -91,6 +91,9 @@ data class BrowserSnapshot(
      * （空间窗口截图抓不到 2D 层，KB C20）。
      */
     val chromeVisible: Boolean = true,
+    val engineBack: Boolean? = null,
+    val engineForward: Boolean? = null,
+    val lastWebUrl: String? = null,
 ) {
 
     /** 首页标签行（固定第一位永远是「流媒体播放」）。 */
@@ -99,11 +102,11 @@ data class BrowserSnapshot(
 
     /** 能不能后退。 */
     val canGoBack: Boolean
-        get() = history.canGoBack
+        get() = engineBack ?: history.canGoBack
 
     /** 能不能前进。 */
     val canGoForward: Boolean
-        get() = history.canGoForward
+        get() = engineForward ?: history.canGoForward
 
     /** 正在加载（进度条只在加载时出现）。 */
     val isLoading: Boolean
@@ -192,6 +195,7 @@ class BrowserSessionState {
                 mode = BrowserMode.WEB,
                 addressText = label,
                 currentUrl = url,
+                lastWebUrl = url,
                 // 页面层按这一对 (currentUrl, loadGeneration) 加载：只比 URL 的话，
                 // "重新打开同一个地址"不会触发加载（用户点两次同一个标签就没反应）。
                 loadGeneration = snapshot.loadGeneration + 1,
@@ -286,7 +290,12 @@ class BrowserSessionState {
         // 引擎自己的历史与我们的 `BrowserHistory` 是两条线；这里只同步地址栏显示与当前页。
         // 用户正在改地址时**不回写**，否则加载完成的一瞬间会把半句输入吞掉。
         val address = if (addressEditedByUser) snapshot.addressText else url
-        publish(snapshot.copy(currentUrl = url, addressText = address))
+        publish(snapshot.copy(currentUrl = url, addressText = address, lastWebUrl = url))
+    }
+
+    /** 站内链接与浏览器历史跳转由 Gecko 管理。 */
+    fun onNavigationCapabilityChanged(back: Boolean, forward: Boolean) {
+        publish(snapshot.copy(engineBack = back, engineForward = forward))
     }
 
     /** 引擎报告加载进度。 */

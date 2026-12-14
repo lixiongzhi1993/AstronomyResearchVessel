@@ -31,6 +31,7 @@ data class HostPlane(
     val planeId: PlaneId,
     val halfWidthM: Float,
     val halfHeightM: Float,
+    val spatialFrame: com.spacetraveler.window.render.PlaneFrame? = null,
 ) {
     /**
      * 平面上的点是否落在这面墙的矩形范围内。
@@ -69,7 +70,7 @@ enum class FrameColor {
     RED,
     BLACK,
     BLUE,
-    WHITE,
+    WHITE, GOLD, SILVER, WALNUT, OAK, CERAMIC, COPPER,
 }
 
 /**

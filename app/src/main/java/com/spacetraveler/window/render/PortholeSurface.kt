@@ -8,6 +8,7 @@ import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.window.shape.MeshTriangle3
 import com.spacetraveler.window.shape.PlaneTriangle
@@ -209,7 +210,13 @@ class PortholeSurface private constructor(
                     .onFailure { Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 建实体网格失败 -> ${it.message}") }
                     .getOrNull()
                     ?: return null
-            val entity = ModelEntity(mesh = mesh, material = material).apply { setName(name) }
+            val entity = try {
+                ModelEntity(mesh = mesh, material = material).apply { setName(name) }
+            } catch (error: IllegalArgumentException) {
+                runCatching { mesh.close() }
+                Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: $name 实体创建失败 -> ${error.message}")
+                return null
+            }
             entity.components[TransformComponent::class.java]?.setPosition(localPositionM)
             parent.addChild(entity)
             return PortholeSurface(entity, mesh, name).apply { this.triangleCount = triangles.size }
@@ -247,6 +254,10 @@ fun buildMeshModel(triangles: List<PlaneTriangle>): MeshModel {
  * 顶点同样不共享：每个三角形的三个顶点各存一份，才能让同一位置的顶点有不同法线。
  */
 fun buildSolidMeshModel(triangles: List<MeshTriangle3>): MeshModel {
+    val uv = ArrayList<Vector2>(triangles.size * 3)
+    val span = triangles.maxOf { triangle ->
+        maxOf(groundSpan(triangle.first), groundSpan(triangle.second), groundSpan(triangle.third))
+    }.coerceAtLeast(.4f) * 2.2f
     val positions = ArrayList<Vector3>(triangles.size * 3)
     val normals = ArrayList<Vector3>(triangles.size * 3)
     val indices = ArrayList<Int>(triangles.size * 3)
@@ -256,10 +267,14 @@ fun buildSolidMeshModel(triangles: List<MeshTriangle3>): MeshModel {
             indices += positions.size
             positions += Vector3(point.x, point.y, point.z)
             normals += Vector3(normal.x, normal.y, normal.z)
+            uv += Vector2(.5f + (point.x + point.z) / span, .5f + (point.y + point.z) / span)
         }
     }
-    return MeshModel(positions, indices, normals)
+    return MeshModel(positions, indices, normals, uv0 = uv)
 }
+
+private fun groundSpan(point: com.spacetraveler.window.shape.Point3) =
+    maxOf(kotlin.math.abs(point.x), kotlin.math.abs(point.y))
 
 /**
  * 三角形列表的包围盒。

@@ -1,0 +1,513 @@
+{
+  "object": "平板设置与校准",
+  "sources": [
+    "app/src/main/res/values/strings.xml"
+  ],
+  "instructions": "平板设置与校准。按界面入口和实际操作逐项回答。",
+  "clips": [
+    {
+      "id": "howsettingsitema",
+      "answer": "勾选要校准的物件，找最大的黄色点。",
+      "questions": [
+        "设置里怎么校准握持",
+        "抓握校准从哪里开始"
+      ]
+    },
+    {
+      "id": "howsettingsitemb",
+      "answer": "食指竖起，拇指张开，其余三指收拢。",
+      "questions": [
+        "校准时手要怎么摆",
+        "手指校准是什么手势"
+      ]
+    },
+    {
+      "id": "howsettingsitemc",
+      "answer": "一共八个点，对应抓握区的八个角。",
+      "questions": [
+        "校准时有几个点",
+        "黄色标记为什么有八个"
+      ]
+    },
+    {
+      "id": "howsettingsitemd",
+      "answer": "先找比其他点大的那一个。",
+      "questions": [
+        "哪个点要先校准",
+        "怎么知道校准到哪一个点"
+      ]
+    },
+    {
+      "id": "howsettingsiteme",
+      "answer": "保持指定手势约零点三秒再换点。",
+      "questions": [
+        "校准点为什么没变绿",
+        "校准每个点要停多久"
+      ]
+    },
+    {
+      "id": "howsettingsitemf",
+      "answer": "绿色只表示认出了手势，还要对准位置。",
+      "questions": [
+        "为什么离黄点很远也变绿",
+        "变绿就一定校准准了吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemg",
+      "answer": "八点的偏移要足够一致，散得太开不会应用。",
+      "questions": [
+        "校准完为什么没变化",
+        "校准握持为什么失败"
+      ]
+    },
+    {
+      "id": "howsettingsitemh",
+      "answer": "八个偏移量要集中在两厘米以内。",
+      "questions": [
+        "校准允许多大误差",
+        "校准结果要多接近"
+      ]
+    },
+    {
+      "id": "howsettingsitemi",
+      "answer": "校准只做位置平移，方向要另调。",
+      "questions": [
+        "抓握校准会旋转物体吗",
+        "校准握持改变什么"
+      ]
+    },
+    {
+      "id": "howsettingsitemj",
+      "answer": "在设置的宇宙数据里打开虚拟天体。",
+      "questions": [
+        "怎么开虚拟天体",
+        "虚拟天体开关在哪里"
+      ]
+    },
+    {
+      "id": "howsettingsitemk",
+      "answer": "关掉虚拟天体，下一段锁定时生效。",
+      "questions": [
+        "怎么只看真实天体",
+        "能关闭虚拟天体吗"
+      ]
+    },
+    {
+      "id": "howsettingsiteml",
+      "answer": "已停靠的位置不变，下次锁定再看变化。",
+      "questions": [
+        "切换虚拟天体会换位置吗",
+        "宇宙数据开关什么时候生效"
+      ]
+    },
+    {
+      "id": "howsettingsitemm",
+      "answer": "这是程序补出的目标，名称里会标虚拟。",
+      "questions": [
+        "为什么显示虚拟未知",
+        "怎么区分虚拟目标"
+      ]
+    },
+    {
+      "id": "howsettingsitemn",
+      "answer": "缺少距离的目标无法用真实数据抵达。",
+      "questions": [
+        "关掉虚拟天体后为什么飞不到",
+        "为什么有些星表目标不能去"
+      ]
+    },
+    {
+      "id": "howsettingsitemo",
+      "answer": "在设置的导航球一栏调大球半径。",
+      "questions": [
+        "怎么把导航球变大",
+        "导航球大小在哪里调"
+      ]
+    },
+    {
+      "id": "howsettingsitemp",
+      "answer": "线条按角宽绘制，改半径不改线宽。",
+      "questions": [
+        "导航球缩小后线会变细吗",
+        "导航球半径影响线条吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemq",
+      "answer": "目标靠近准星时只画光点，找找准星附近。",
+      "questions": [
+        "导航球的箭头怎么没了",
+        "导航球为什么只有光点"
+      ]
+    },
+    {
+      "id": "howsettingsitemr",
+      "answer": "它决定目标靠多近时隐藏指向箭头。",
+      "questions": [
+        "目标可见范围有什么用",
+        "怎么调整导航球箭头消失范围"
+      ]
+    },
+    {
+      "id": "howsettingsitems",
+      "answer": "拖动目标可见范围时，圆圈用来预览范围。",
+      "questions": [
+        "导航球同心圆是什么",
+        "准星周围的圈为什么一松手就没了"
+      ]
+    },
+    {
+      "id": "howsettingsitemt",
+      "answer": "把目标可见范围调小些。",
+      "questions": [
+        "怎么让导航球箭头多显示一会",
+        "怎么让目标靠近时还有箭头"
+      ]
+    },
+    {
+      "id": "howsettingsitemu",
+      "answer": "在导航球设置里先显示飞船标定物。",
+      "questions": [
+        "为什么抓不到标定小飞船",
+        "飞船标定物为什么不能抓"
+      ]
+    },
+    {
+      "id": "howsettingsitemv",
+      "answer": "只隐藏小飞船，导航球还在。",
+      "questions": [
+        "隐藏飞船标定物会怎样",
+        "隐藏标定物会关掉导航球吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemw",
+      "answer": "打开设置里的沉浸星图，找到星图模式。",
+      "questions": [
+        "怎么切换星图模式",
+        "星图模式在哪"
+      ]
+    },
+    {
+      "id": "howsettingsitemx",
+      "answer": "星图模式选桌面沙盘，离开舱内再进来。",
+      "questions": [
+        "怎么用桌面沙盘",
+        "星图怎么换成桌面模式"
+      ]
+    },
+    {
+      "id": "howsettingsitemy",
+      "answer": "在星图模式选沉浸式，再重新进入舱内。",
+      "questions": [
+        "怎么进入沉浸式星图",
+        "桌面星图怎么改成沉浸式"
+      ]
+    },
+    {
+      "id": "howsettingsitemz",
+      "answer": "需要离开舱内再进入，才能换上另一套星图。",
+      "questions": [
+        "星图切换了为什么没变化",
+        "为什么星图模式未生效"
+      ]
+    },
+    {
+      "id": "howsettingsitemaa",
+      "answer": "两种模式一次只能用一种。",
+      "questions": [
+        "两种星图可以同时显示吗",
+        "能同时开沙盘和沉浸星图吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemab",
+      "answer": "在沉浸星图设置里调立方体边长。",
+      "questions": [
+        "星图立方体大小怎么调",
+        "哪里能改星图边长"
+      ]
+    },
+    {
+      "id": "howsettingsitemac",
+      "answer": "找到沉浸星图里的展开边界半径。",
+      "questions": [
+        "星图展开范围在哪里设置",
+        "怎么修改星图边界"
+      ]
+    },
+    {
+      "id": "howsettingsitemad",
+      "answer": "挤压进程要小于展开边界半径。",
+      "questions": [
+        "挤压坍缩进程为什么调不大",
+        "为什么调不了星图挤压距离"
+      ]
+    },
+    {
+      "id": "howsettingsitemae",
+      "answer": "比设定的展开边界半径小一厘米。",
+      "questions": [
+        "展开的结构半径怎么算",
+        "星图结构有多大"
+      ]
+    },
+    {
+      "id": "howsettingsitemaf",
+      "answer": "在设置里把抬头显示朝向切到自动。",
+      "questions": [
+        "怎么让抬头显示跟着我",
+        "怎么自动调整面板方向"
+      ]
+    },
+    {
+      "id": "howsettingsitemag",
+      "answer": "视线移出左右边界超过一秒才会转。",
+      "questions": [
+        "面板为什么不会马上转过来",
+        "自动朝向要等多久"
+      ]
+    },
+    {
+      "id": "howsettingsitemah",
+      "answer": "切到手动朝向，握住中央球拖动。",
+      "questions": [
+        "怎么用手调整抬头显示",
+        "怎么拖动面板朝向"
+      ]
+    },
+    {
+      "id": "howsettingsitemai",
+      "answer": "自动朝向会隐藏中央球，改手动就能抓。",
+      "questions": [
+        "面板中央球怎么不见了",
+        "为什么抓不到面板中间的球"
+      ]
+    },
+    {
+      "id": "howsettingsitemaj",
+      "answer": "看着的窗画得更细，其余窗减少渲染。",
+      "questions": [
+        "什么是注视分区",
+        "分级渲染有什么用"
+      ]
+    },
+    {
+      "id": "howsettingsitemak",
+      "answer": "在设置的分级渲染里打开注视分区。",
+      "questions": [
+        "注视分区在哪开",
+        "怎么启用注视分区"
+      ]
+    },
+    {
+      "id": "howsettingsitemal",
+      "answer": "关闭注视分区，视野里的窗就都用全效果。",
+      "questions": [
+        "怎么让每扇窗都用全效果",
+        "怎么关闭舷窗分级渲染"
+      ]
+    },
+    {
+      "id": "howsettingsitemam",
+      "answer": "调大注视区半角，覆盖范围就更宽。",
+      "questions": [
+        "怎么让更多窗保持清晰",
+        "注视区半角怎么调"
+      ]
+    },
+    {
+      "id": "howsettingsiteman",
+      "answer": "把面板上的半角乘二就是全角。",
+      "questions": [
+        "注视区全角怎么算",
+        "半角和全角什么关系"
+      ]
+    },
+    {
+      "id": "howsettingsitemao",
+      "answer": "注视分区开着时，外围窗会降低更新频率。",
+      "questions": [
+        "为什么侧面的窗刷新慢",
+        "余光里的窗为什么降档"
+      ]
+    },
+    {
+      "id": "howsettingsitemap",
+      "answer": "开启分区时，看不见的窗会暂停渲染。",
+      "questions": [
+        "背后的窗还在渲染吗",
+        "看不到的舷窗还会更新吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemaq",
+      "answer": "打开设置，先选画质预设再看效果。",
+      "questions": [
+        "怎么快速调整画质",
+        "画质预设在哪"
+      ]
+    },
+    {
+      "id": "howsettingsitemar",
+      "answer": "它会调整星空贴图和注视分区开关。",
+      "questions": [
+        "画质预设改变什么",
+        "画质预设影响导航球吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemas",
+      "answer": "单独改贴图或分区后会显示自定义。",
+      "questions": [
+        "画质为什么变成自定义",
+        "自定义画质是什么意思"
+      ]
+    },
+    {
+      "id": "howsettingsitemat",
+      "answer": "注视区半角单独设置，预设不会改它。",
+      "questions": [
+        "切换画质会改注视角度吗",
+        "预设会重置注视区半角吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemau",
+      "answer": "在设置的星空贴图一栏选择分辨率。",
+      "questions": [
+        "怎么切换星空贴图",
+        "星空清晰度在哪里改"
+      ]
+    },
+    {
+      "id": "howsettingsitemav",
+      "answer": "看状态是否显示已生效，再核对分辨率。",
+      "questions": [
+        "怎么看贴图切换成功没",
+        "贴图使用中是什么意思"
+      ]
+    },
+    {
+      "id": "howsettingsitemaw",
+      "answer": "等状态变成已生效，再继续调整。",
+      "questions": [
+        "贴图显示正在切换怎么办",
+        "切换贴图需要等吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemax",
+      "answer": "在显示与文字里调大平板字号。",
+      "questions": [
+        "怎么放大平板文字",
+        "平板字太小怎么办"
+      ]
+    },
+    {
+      "id": "howsettingsitemay",
+      "answer": "只改文字大小，图标和行高保持原样。",
+      "questions": [
+        "平板字号会改变图标吗",
+        "字大了图标怎么没变大"
+      ]
+    },
+    {
+      "id": "howsettingsitemaz",
+      "answer": "平板字号不影响抬头显示和星图桌沿。",
+      "questions": [
+        "为什么抬头显示文字没变",
+        "平板字体会影响星图吗"
+      ]
+    },
+    {
+      "id": "howsettingsitemba",
+      "answer": "到显示与文字里隐藏天体视界圈。",
+      "questions": [
+        "天体视界圈在哪里关",
+        "窗外的黄线在哪里关"
+      ]
+    },
+    {
+      "id": "howsettingsitembb",
+      "answer": "在设置里打开操作引导，满足条件就会慢闪。",
+      "questions": [
+        "怎么打开慢闪提示",
+        "起降按钮怎么恢复闪烁"
+      ]
+    },
+    {
+      "id": "howsettingsitembc",
+      "answer": "能，按钮变绿就可以用。",
+      "questions": [
+        "关掉操作引导还能起飞吗",
+        "关闭操作引导影响降落吗"
+      ]
+    },
+    {
+      "id": "howsettingsitembd",
+      "answer": "检查设置里的操作引导是否打开。",
+      "questions": [
+        "起降按钮变绿为什么不闪",
+        "绿色按钮不闪怎么办"
+      ]
+    },
+    {
+      "id": "howsettingsitembe",
+      "answer": "在平板设置里找到语言，选择想用的语言。",
+      "questions": [
+        "怎么改界面语言",
+        "英文界面怎么切换中文"
+      ]
+    },
+    {
+      "id": "howsettingsitembf",
+      "answer": "不用，平板和飞行面板会立即刷新。",
+      "questions": [
+        "换语言要重启吗",
+        "语言设置什么时候生效"
+      ]
+    },
+    {
+      "id": "howsettingsitembg",
+      "answer": "不会，显示名称变了，目标还是原来的。",
+      "questions": [
+        "切换语言会丢失锁定吗",
+        "换语言会改变存档吗"
+      ]
+    },
+    {
+      "id": "howsettingsitembh",
+      "answer": "在蜂鸟名称旁点恢复默认。",
+      "questions": [
+        "怎么恢复默认蜂鸟名字",
+        "怎么重置唤醒词"
+      ]
+    },
+    {
+      "id": "howsettingsitembi",
+      "answer": "打开蜂鸟名称设置，看当前唤醒词。",
+      "questions": [
+        "怎么知道现在的唤醒词",
+        "忘了蜂鸟名字怎么办"
+      ]
+    },
+    {
+      "id": "howsettingsitembj",
+      "answer": "不用，点保存就能用新名字叫我。",
+      "questions": [
+        "修改蜂鸟名字需要重启吗",
+        "蜂鸟改名多久生效"
+      ]
+    },
+    {
+      "id": "howsettingsitembk",
+      "answer": "检查名字长度，再确认点过保存。",
+      "questions": [
+        "为什么输入新名字还叫不来",
+        "蜂鸟改名没生效怎么办"
+      ]
+    }
+  ]
+}

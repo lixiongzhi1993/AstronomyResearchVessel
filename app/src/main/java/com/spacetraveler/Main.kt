@@ -1,5 +1,7 @@
 package com.spacetraveler
 
+import androidx.compose.ui.unit.dp
+import com.spacetraveler.companion.adapter.AstronomyWindow
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
 import com.pico.spatial.ui.foundation.dsl.Form
@@ -72,6 +74,16 @@ fun mainApp(scope: SpatialAppScope) =
         ) {
             PicoTheme { BrowserHostPage() }
         }
+
+        // Small planar reference window, pinned to the platform minimum width.
+        WindowContainer(
+            id = AstronomyWindow.ID,
+            form = Form.Planar,
+            defaultSize = WindowContainerSize(width = 320.dp, height = 208.dp),
+            resizeType = ContainerResizeType.ContentMinSize,
+            defaultCaptionBarType = CaptionBarType.Default,
+            enableMaterialBackground = false,
+        ) { PicoTheme { AstronomyWindow.Page() } }
 
         Stage(
             id = UNIVERSE_STAGE_ID,

@@ -118,8 +118,8 @@ class CabinPortalRig private constructor(
      * 舱内门窗内是借来的 `UniverseWorld@shared`，地形第一批块要 1–8 s 才到；
      * 这段时间用紫色光幕盖住洞口（曲线在 [PortalLoadingCurtain]）。就绪后 `0.8 s` 淡出。
      *
-     * @param ready 内容是否已经能看（`TerrainSurfaceRig.apertureContentReady`：接管门同一条
-     *   门槛——计划块里至少 9 块已上屏；没有地形 rig 时按就绪处理）
+     * @param ready 内容是否已经能看（V3 CDLOD 的 `CdlodSurfaceRig.isVisible()`：CDLOD 已上屏；
+     *   没有地形 rig 时按就绪处理）
      * @param nowNanos 当前时刻（`System.nanoTime()`）
      * @param contentToken 内容身份（地形 rig 的 `identityHashCode`）：换了内容 = 新的加载段，
      *   上一段的"超时已淡出"不继承，见 [PortalDoorRig.setContentReady]

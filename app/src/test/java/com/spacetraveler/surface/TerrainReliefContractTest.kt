@@ -1,10 +1,13 @@
 package com.spacetraveler.surface
 
+import com.spacetraveler.celestial.noise.TcHashU32
+import com.spacetraveler.celestial.terrain.SurfaceTerrain
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.math.MutableLinearRgb
 import com.spacetraveler.skin.EarthIdentity
 import com.spacetraveler.skin.EarthSkin
+import com.spacetraveler.surface.cdlod.CdlodBandBudget
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -232,6 +235,8 @@ class TerrainReliefContractTest {
         val dem = terrainReliefOf(ElevationDemTerrainRelief.ID, earth.seed, flatSkin())
         assertEquals(ElevationDemTerrainRelief.ID, dem.id)
         assertNotNull(dem.preferredAmplitudeM)
+        assertEquals(1.0, dem.realElevationShare, 0.0)
+        assertEquals(0.0, terrainReliefOf(dem.id, earth.seed, null).realElevationShare, 0.0)
     }
 
     /** 工厂：`blend:` 格式解析（含非法输入必须降级而不是抛异常）。 */
@@ -246,11 +251,65 @@ class TerrainReliefContractTest {
 
         val blended = terrainReliefOf("blend:60:40", earth.seed, flatSkin())
         assertTrue("混合标识必须造出混合途径：${blended.id}", blended.id.startsWith("blend"))
+        assertEquals("CDLOD 绑定的是归一化后的 DEM 权重，不是是否含真实数据", 0.4, blended.realElevationShare, 1e-12)
         assertEquals(
             "混合途径含真实高程，必须声明读真实数据",
             true,
             blended.usesRealElevation,
         )
+    }
+
+    /** BUG-0154/0153：模拟顶点高度链，比较飞控实际使用的接触面，而非只比较噪声表。 */
+    @Test
+    fun `南北纬镜像落点停靠时渲染高度与飞控同源且换带连续`() {
+        val skin = syntheticSkin()
+        for (latitude in listOf(42.0, -42.0)) {
+            val up = EarthSkin.directionOfLatitudeLongitudeDeg(latitude, 90.0)
+            val demM = skin.elevationMetersAt(up).toDouble()
+            assertTrue("北陆南海不能对调", demM * latitude > 0)
+            for (id in listOf("procedural", "earth-dem", "blend:60:40")) {
+                val relief = terrainReliefOf(id, earth.seed, skin)
+                for (water in listOf(true, false)) {
+                    val field = TerrainHeightField(earth.seed, relief.preferredAmplitudeM ?: 6000.0,
+                        relief = relief, baseAmplitudeM = 6000.0, hasLiquidWater = water)
+                    // 顶点频带只到 1.8 m；几何足迹滤掉更短频带，允许 Float32 舍入。
+                    val h = vertexElevationM(field, up, demM, 5.0)
+                    assertEquals("$id $latitude", field.heightM(up), h, 0.02)
+                    assertEquals(field.contactHeightM(up), if (water) maxOf(0.0, h) else h, 0.02)
+                    for (band in TcHashU32.VERTEX_BANDS.drop(1)) {
+                        val thresholdM = band.wavelengthM / CdlodBandBudget.NYQUIST_DIST_RATIO
+                        val before = vertexElevationM(field, up, demM, thresholdM * (1 - 1e-8))
+                        val after = vertexElevationM(field, up, demM, thresholdM * (1 + 1e-8))
+                        assertEquals("整档跳变：$id ${band.wavelengthM} m", before, after, 0.001)
+                    }
+                }
+            }
+        }
+    }
+
+    /** 着色器 cdHeight 的独立参考：方向在天体固定系，高程与选级距离均为物理米。 */
+    private fun vertexElevationM(field: TerrainHeightField, up: DoubleVec3, demM: Double, distanceM: Double): Double {
+        val peakM = ProceduralTerrainRelief.RELIEF_PEAK_SIGMAS_M
+        val seed = TcHashU32.foldBodySeed24(field.bodySeed)
+        var fine = -SurfaceTerrain.seaLevelMeters
+        var coarse = fine
+        for (index in 0..CdlodBandBudget.maxBandForDistance(distanceM)) {
+            val band = TcHashU32.VERTEX_BANDS[index]
+            val wavelengthM = band.wavelengthM.toDouble()
+            val fraction = (distanceM * 0.2 / wavelengthM - 1.0).coerceIn(0.0, 1.0)
+            val fade = if (index == 0) 1.0 else 1.0 - fraction * fraction * (3.0 - 2.0 * fraction)
+            val noise = TcHashU32.signedVertexNoise(band, TcHashU32.bandSeed32(seed, index),
+                up.x.toFloat(), up.y.toFloat(), up.z.toFloat())
+            val meters = noise * band.amplitudeM * fade
+            fine += meters * SurfaceTerrain.bandWeightFor(wavelengthM, 1.0)
+            coarse += meters * SurfaceTerrain.bandWeightFor(wavelengthM, 30000.0)
+        }
+        fine = fine.coerceIn(-peakM, peakM)
+        val detail = fine - coarse.coerceIn(-peakM, peakM)
+        val dem = demM + detail * abs(demM) / maxOf(1e-6, abs(demM) + abs(detail))
+        val share = field.relief.realElevationShare
+        return (fine * field.baseAmplitudeM / peakM * (1 - share) + dem.coerceIn(-11500.0, 11500.0) * share)
+            .coerceIn(-field.amplitudeM, field.amplitudeM)
     }
 
     /** 需要真实数据的判定：程序化不需要，DEM 与混合都需要。 */

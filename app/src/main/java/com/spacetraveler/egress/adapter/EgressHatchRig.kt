@@ -22,48 +22,55 @@ import com.spacetraveler.egress.PortalSpot
 private const val TAG_EGRESS_HATCH = "SpaceTraveler"
 
 /**
- * 舱内**圆形出舱盖**的实体（2026-12-06 从立式矩形门退回旧圆形方案）。
+ * 舱内**地面传送出口**的实体（2026-12-11 换成 `portal/teleport_pad_v1.glb`）。
  *
- * ## 形态
+ * ## 两种形态
  *
- * 三层贴地同心圆，口径来自 `design/egress.md` §3.1：
+ * | 时机 | 画什么 |
+ * | --- | --- |
+ * | GLB 加载完成 | `portal/teleport_pad_v1.glb`（5,948 → 2,801 面，水平 1.00 × 0.98 m） |
+ * | 加载中 / 加载失败 | 三层贴地同心圆的程序化占位层（外径 1.00 m，保证"降落了就有东西可站"） |
  *
- * | 层 | 半径 | 材质 |
- * | --- | --- | --- |
- * | 白瓷边框 | 0.475…0.600 m | 不透明 Unlit |
- * | 金色纹路 | 0.500…0.545 m | 不透明 Unlit |
- * | 紫色内盘 | 0…0.475 m | 加法混合（发光） |
- *
- * 三层 Y 各错开 2 mm，避免共面 z-fighting；总厚度 6 mm，小于设计上限 30 mm。
- *
- * ## 为什么不用 PBR
- *
- * 舱内只有一盏方向光；PBR 圆盘在暗处几乎全黑（机腹暗部 5–17/255 是同一个问题）。
- * 三层都先用 Unlit 常量色，观感上"白边框 + 发光内盘"就是设计要的两层语义。
- * Tripo 资产未接时这是可用的占位；接资产时替换网格，不改本类接口。
+ * 加载由宿主异步做（`Entity.loadSuspend` 要主线程协程），加载完调 [attachPad]；
+ * 本类不自己碰 IO / 协程。
  *
  * ## 摆放与触发是两件事
  *
- * 本类只负责**画**。玩家有没有站进内盘、弹窗该不该出现、确认后切哪个 Stage，
+ * 本类只负责**画**与**搬**。玩家有没有站进台面、弹窗该不该出现、确认后切哪个 Stage，
  * 全部在 `EgressPrompt` 与组合根里判；这里不读头姿，也不触发任何切换。
+ *
+ * 挪动由 [com.spacetraveler.egress.adapter.EgressPadGrab] 调 [place] 完成：
+ * 拖动时只写实体变换，松手才提交到 [spot]。
  */
 class EgressHatchRig private constructor(
     private val root: Entity,
+    private val fallbackEntities: List<Entity>,
     private val borderMaterial: UnlitMaterial,
     private val accentMaterial: UnlitMaterial,
     private val discMaterial: UnlitMaterial,
     private val meshes: List<MeshResource>,
 ) {
 
-    /** 当前摆放位；`null` = 还没摆（没有地板 / 没有头姿）。 */
+    /** 当前摆放位；`null` = 还没摆（没有地板 / 没有头姿 / 已起飞）。 */
     var spot: PortalSpot? = null
+        private set
+
+    /** 当前偏航（弧度，绕 +Y）；抓握端口在起拖时读它做增量。 */
+    var yawRadians: Float = 0f
         private set
 
     /** 当前是否可见（只在翻转时写 ECS）。 */
     private var visible: Boolean = false
 
-    /** 上一帧是否"玩家站在盖里"（只用于日志，不参与摆放）。 */
+    /** 上一帧是否"玩家站在出口里"（只用于日志，不参与摆放）。 */
     private var lastArmed: Boolean = false
+
+    /** GLB 台子的挂载点；`null` = 还在用程序化占位层。 */
+    private var padHolder: Entity? = null
+
+    /** GLB 是否已经挂上（宿主用它避免重复 `loadSuspend`）。 */
+    val hasPadModel: Boolean
+        get() = padHolder != null
 
     /**
      * 摆一次（不是每帧跟人）。
@@ -73,6 +80,7 @@ class EgressHatchRig private constructor(
      */
     fun place(newSpot: PortalSpot, yawRadians: Float) {
         spot = newSpot
+        this.yawRadians = yawRadians
         runCatching {
             transformOf(root)?.apply {
                 setPosition(
@@ -100,12 +108,44 @@ class EgressHatchRig private constructor(
     fun tick(armed: Boolean) {
         if (armed != lastArmed) {
             lastArmed = armed
-            Log.i(TAG_EGRESS_HATCH, "HATCH: 玩家${if (armed) "已站进" else "已离开"}出舱盖")
+            Log.i(TAG_EGRESS_HATCH, "HATCH: 玩家${if (armed) "已站进" else "已离开"}传送出口")
         }
+        // GLB 自己带发光材质；占位层才需要按 armed 改色（挂上模型后这段写入无害但无可见效果）。
         // 加法混合下 RGB 就是"加多少光"；alpha 恒 1（alpha 不参与亮度口径）
         borderMaterial.setBaseColor(BORDER_COLOR)
         accentMaterial.setBaseColor(if (armed) GOLD_ARMED else GOLD_IDLE)
         discMaterial.setBaseColor(if (armed) DISC_ARMED else DISC_IDLE)
+    }
+
+    /**
+     * 挂上 GLB 台子（宿主加载完成后调一次）。
+     *
+     * 用一层 holder 包住加载出来的实体：GLB 根节点自己的矩阵是资产坐标，不能覆盖；
+     * holder 只承担"整层显隐"，位置 / 偏航仍由 [root] 写。
+     *
+     * @param model `Entity.loadSuspend` 加载出来的 GLB 根实体
+     */
+    fun attachPad(model: Entity) {
+        if (padHolder != null) {
+            runCatching { model.destroy() }
+            return
+        }
+        val holder = Entity().apply { setName("CabinEgressPadModel") }
+        holder.addChild(model)
+        root.addChild(holder)
+        padHolder = holder
+        // 占位层任务完成：整层收掉，别让两套几何叠在同一块地面上闪。
+        fallbackEntities.forEach { setSubtreeVisible(it, false) }
+        setSubtreeVisible(holder, visible)
+        Log.i(
+            TAG_EGRESS_HATCH,
+            "HATCH: 传送出口 GLB 已挂上（水平 1.00 × 0.98 m，底面 y=0）→ 占位层已隐藏",
+        )
+    }
+
+    /** 清掉摆位（起飞时调）：下一次降落会按玩家附近的地面重新摆。 */
+    fun clearPlacement() {
+        spot = null
     }
 
     /** 显示 / 隐藏（可用性变化与 Stage 过渡都走这一条）。 */
@@ -113,6 +153,8 @@ class EgressHatchRig private constructor(
         if (this.visible == visible) return
         this.visible = visible
         setSubtreeVisible(root, visible)
+        // 挂上 GLB 之后占位层永远不再出现（否则 setSubtreeVisible(root, true) 会把它们放回来）。
+        if (padHolder != null) fallbackEntities.forEach { setSubtreeVisible(it, false) }
     }
 
     /** 立刻隐藏（出舱切换前调用），比等下一帧更早。 */
@@ -128,6 +170,7 @@ class EgressHatchRig private constructor(
         runCatching { discMaterial.close() }
         meshes.forEach { mesh -> runCatching { mesh.close() } }
         spot = null
+        padHolder = null
         visible = false
     }
 
@@ -198,10 +241,11 @@ class EgressHatchRig private constructor(
             content.addEntity(root)
             Log.i(
                 TAG_EGRESS_HATCH,
-                "HATCH: 圆盖已建 外径=${BORDER_OUTER_RADIUS_M * 2f}m 内盘=${DISC_RADIUS_M * 2f}m 层=边框+纹路+内盘",
+                "HATCH: 传送出口占位层已建 外径=${BORDER_OUTER_RADIUS_M * 2f}m 内盘=${DISC_RADIUS_M * 2f}m（等 GLB 替换）",
             )
             return EgressHatchRig(
                 root = root,
+                fallbackEntities = listOf(border, accent, disc),
                 borderMaterial = borderMaterial,
                 accentMaterial = accentMaterial,
                 discMaterial = discMaterial,
@@ -211,16 +255,21 @@ class EgressHatchRig private constructor(
     }
 }
 
-/** 边框内 / 外半径（米）：内盘 0.95 m 直径 ⇒ 0.475；外径 1.20 m ⇒ 0.600。 */
-private const val BORDER_INNER_RADIUS_M = 0.475f
-private const val BORDER_OUTER_RADIUS_M = 0.600f
+/**
+ * 占位层的内 / 外半径（米）：与 GLB 台子同一足迹（水平 1.00 × 0.98 m）。
+ *
+ * 内盘 0.43 m、外沿 0.50 m：正好落在真实模型 0.506 m 水平最大半径以内，
+ * 加载失败时玩家看到的仍是"1 m 见方的台子"，不会突然变成旧版 1.2 m 大圆盖。
+ */
+private const val BORDER_INNER_RADIUS_M = 0.430f
+private const val BORDER_OUTER_RADIUS_M = 0.500f
 
-/** 金色纹路圆环（米）：落在边框内侧，不盖住紫色内盘。 */
-private const val ACCENT_INNER_RADIUS_M = 0.500f
-private const val ACCENT_OUTER_RADIUS_M = 0.545f
+/** 金色纹路圆环（米）：落在边框内侧，不盖住内盘。 */
+private const val ACCENT_INNER_RADIUS_M = 0.434f
+private const val ACCENT_OUTER_RADIUS_M = 0.452f
 
-/** 紫色内盘半径（米）。 */
-private const val DISC_RADIUS_M = 0.475f
+/** 内盘半径（米）。 */
+private const val DISC_RADIUS_M = 0.430f
 
 /** 三层贴地偏移（米，相对地板）：各错 2 mm 防 z-fighting。 */
 private const val BORDER_OFFSET_Y_M = 0.002f

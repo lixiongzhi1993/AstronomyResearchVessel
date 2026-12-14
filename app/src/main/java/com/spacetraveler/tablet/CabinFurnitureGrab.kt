@@ -132,6 +132,8 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
      * @param handQuat 手腕姿态（局部 → 世界）；`null` = 没有旋转数据（手柄 / 丢帧）
      * @param fistHeld 是否保持握拳（[GripKeySemantics] 判过的手部语义）
      * @param nowSeconds 单调时钟（秒）
+     * @param ownerPartId 别的模块本帧正在持有 / 蓄力的部位（`null` = 空手）；
+     *   非空时本模块只许保持、不许起抓（BUG-0329 单手一件）
      */
     /**
      * 按部位的房间平移。星图桌和传送门可以各有一份。`null` = 都不平移。
@@ -140,12 +142,18 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
      */
     var handAdjust: ((String, Vec3) -> Vec3)? = null
 
-    fun update(handM: Vec3?, handQuat: FlightQuat?, fistHeld: Boolean, nowSeconds: Double): Step {
+    fun update(
+        handM: Vec3?,
+        handQuat: FlightQuat?,
+        fistHeld: Boolean,
+        nowSeconds: Double,
+        ownerPartId: String? = null,
+    ): Step {
         val debugId = debugPartId
         val hitPartId = debugId ?: handM?.let { nearestPortId(it) }
         // 调试后门里"手一直握着"：否则松拳帧会立刻把家具放下，后门就没法验拖动
         val gripHeld = debugId != null || fistHeld
-        val state = hold.update(hitPartId, gripHeld, nowSeconds)
+        val state = hold.update(hitPartId, gripHeld, nowSeconds, ownerPartId)
         if (hitPartId != lastAimed) {
             lastAimed = hitPartId
             if (hitPartId != null) {

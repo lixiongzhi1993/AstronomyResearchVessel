@@ -3,19 +3,9 @@ package com.spacetraveler.content
 import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
-import com.spacetraveler.avatar.AvatarHandBinding
-import com.spacetraveler.avatar.AvatarMotion
-import com.spacetraveler.avatar.AvatarMotionInput
-import com.spacetraveler.avatar.AvatarMotionOutput
-import com.spacetraveler.avatar.AvatarRig
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandJointKind
 import com.spacetraveler.avatar.HandSide
-import com.spacetraveler.avatar.HandTarget
-import com.spacetraveler.avatar.AvatarLamp
-import com.spacetraveler.avatar.AvatarLampGlow
-import com.spacetraveler.avatar.adapter.AvatarGroundGlow
-import com.spacetraveler.avatar.adapter.AvatarRigEntity
 import com.spacetraveler.avatar.adapter.HandPoseSource
 import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.avatar.gesture.HandGestureClassifier
@@ -76,18 +66,16 @@ import com.spacetraveler.surface.SurfaceAmbientLight
 import com.spacetraveler.surface.SurfaceAmbientLightModel
 import com.spacetraveler.surface.SurfaceColorizer
 import com.spacetraveler.surface.SurfaceFrame
+import com.spacetraveler.surface.SurfaceDrawDistance
 import com.spacetraveler.surface.SurfaceSkyDistance
 import com.spacetraveler.surface.SurfaceSunLight
 import com.spacetraveler.surface.SurfaceSunLightModel
 import com.spacetraveler.surface.TerrainHeightField
-import com.spacetraveler.surface.TerrainPath
 import com.spacetraveler.surface.VehicleSummonPlacement
-import com.spacetraveler.surface.TerrainStreamer
 import com.spacetraveler.surface.cloud.CloudDomeParams
 import com.spacetraveler.surface.cloud.CloudDomeGpuSteps
 import com.spacetraveler.surface.cloud.CloudLayerSpec
 import com.spacetraveler.surface.cloud.SurfaceSkyDomeParams
-import com.spacetraveler.surface.tiled.TileBudget
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.command.DebugCommand.SurfaceWorldLayer
 import com.spacetraveler.debug.DEBUG_PAIRED_PORTAL_DOOR_FLIP
@@ -105,18 +93,15 @@ import com.spacetraveler.portal.PortalTraversal
 import com.spacetraveler.portal.PortalWindowOcclusion
 import com.spacetraveler.portal.RoomDepthSource
 import com.spacetraveler.surface.adapter.HoverVehicleRig
-import com.spacetraveler.surface.adapter.DisabledHorizonShadowSource
 import com.spacetraveler.surface.adapter.GroundShadowDisc
 import com.spacetraveler.surface.adapter.StageGroundSampler
 import com.spacetraveler.surface.adapter.SurfaceAmbientRig
-import com.spacetraveler.surface.adapter.TerrainSurfaceRig
+import com.spacetraveler.surface.cdlod.adapter.CdlodSurfaceRig
 import com.spacetraveler.surface.GateGroundSample
 import com.spacetraveler.surface.GatePlacement
 import com.spacetraveler.surface.SurfaceGatePlacement
 import com.spacetraveler.portal.adapter.PortalDoorRig
-import com.spacetraveler.surface.TerrainTakeoverGate
 import com.spacetraveler.surface.groundSkyLook
-import com.spacetraveler.tablet.TERRAIN_CHUNK_SHADER_PATH
 import com.spacetraveler.tablet.surface.SurfaceBandAssembly
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -166,14 +151,6 @@ private const val MIN_EYE_HEIGHT_M = 0.8
 private const val MAX_EYE_HEIGHT_M = 2.5
 
 /**
- * 人偶影子的**半影宽度**（米）。
- *
- * 真实半影来自太阳张角（0.27°）× 离地高度，1.7 m 的人只有几毫米；但纯硬边影子
- * 在低分辨率移动 VR 上会闪成一排锯齿。0.10 m 是"看得软、又不糊掉腿的缺口"的取值。
- */
-private const val AVATAR_SHADOW_PENUMBRA_M = 0.10
-
-/**
  * 飞船影子的**半影宽度**（米）。
  *
  * 船体离地 3–6 m，半影按几何本该更宽（≈ 0.5 m）；取 0.45 m 让翼尖边缘不至于糊成一团，
@@ -185,14 +162,6 @@ private const val SHIP_SHADOW_PENUMBRA_M = 0.45
  * 行星飞行器召唤落点纯函数在 `surface/VehicleSummonPlacement.kt`
  * （`VehicleSummonPlacement.DISTANCE_M` 是唯一一份距离常量）。
  */
-
-/**
- * 人偶影子网格每边采样点数：20×20 = 400 顶点。
- *
- * 人偶的覆盖矩形约 1 m 见方 ⇒ 格距 5 cm，两条腿（半径 0.10 m、间距 0.21 m）分得开；
- * `replaceWithMeshModel` 约 4.6 ms/次（KB 06 §7.4.1 的 11.5 ms/千顶点）。
- */
-private const val AVATAR_SHADOW_RESOLUTION = 20
 
 /**
  * 飞船影子网格每边采样点数：26×26 = 676 顶点（约 7.8 ms/次）。
@@ -218,14 +187,6 @@ private val ROOM_CENTER_STAGE: HorizontalPoint = HorizontalPoint.ORIGIN
 
 /** 指示弧日志的"距离实质变化"阈值（米）：小于它不重复打日志（72 Hz 会刷屏）。 */
 private const val LOGGED_AIM_STEP_M = 0.05
-
-/**
- * `avatar probe hold` 的采样窗口（帧）。
- *
- * 150 帧：模拟器 20–30 fps ⇒ 5–7 s，够"发指令 → 走到形象可见 → 连拍取证"这一整个调试回合；
- * 数值判据（`avatar probe`）用的是 45 帧的短窗口，不需要这么长。
- */
-private const val AVATAR_VISUAL_HOLD_FRAMES = 150
 
 /**
  * 取"落点地面反照率"时声明的采样足迹（米）。
@@ -269,11 +230,11 @@ enum class SurfaceCurtainPhase {
 /**
  * 一帧的读数（只用于日志与"遮罩该不该收"的判定）。
  *
- * @param residentChunks 在画的地形块数
- * @param wantedChunks 本帧计划的地形块数
+ * @param residentChunks v3 CDLOD 下 = 在画实例数（无"计划/在画"两段门控，两者恒相等）
+ * @param wantedChunks v3 CDLOD 下 = 在画实例数（同 [residentChunks]）
  * @param eyeAboveGroundM 眼离地高度（米）
  * @param curtain 遮罩阶段
- * @param terrainReady 地形首批块是否已够（判据复用 [TerrainTakeoverGate]）
+ * @param terrainReady CDLOD 树是否已上屏且至少画了 1 个实例
  */
 data class SurfaceWorldTick(
     val residentChunks: Int,
@@ -292,8 +253,8 @@ data class SurfaceWorldTick(
  * ## 它做什么
  *
  * 1. 用一个**无 Portal** 的宇宙世界（[PortholeSpace.createSurfaceWorld]）承载星点 / 银河带；
- * 2. 复用 [com.spacetraveler.surface.adapter.TerrainSurfaceRig] 画地形 —— 高度场是**交接来的实例**，
- *    所以与舱内逐顶点相同（不是"同参数重建"）；
+ * 2. 复用 [com.spacetraveler.surface.cdlod.adapter.CdlodSurfaceRig] 画地形 —— 与舱内窗外是**同一棵树**
+ *    （一棵树从球外接到贴地），高度场仍是交接来的实例、但只当碰撞 / 接触面权威，几何高度由 GLSL 算；
  * 3. 复用 `PortholeSpace` 的地面天空 API（穹顶 / 云 / 太阳盘），**不重写天空**；
  * 4. 复用 [SurfaceShipRig] 放整机 + 光柱 + 光环，水平位置由 [EgressPlacement.shipWorldForLandingPoint] 反解；
  * 5. 装配期间在眼睛外画一层**呼吸光壳**，就绪后 0.8 s 淡出。
@@ -325,8 +286,8 @@ class SurfaceWorldRig(
     /**
      * 追踪空间（Stage）→ 本 Stage 内容空间的换算器。
      *
-     * 手挂件（[AvatarHandBinding]）与手枪指向都拿它把 `HandFrame` 换到 content：
-     * 形象实体在 content 里，用 Stage 腕位会让手相对模型偏一个房间向量
+     * 手枪指向（`GunAim` 的食指射线）拿它把 `HandFrame` 换到 content：
+     * 手势几何与地形都活在 content 里，用 Stage 腕位会让射线相对地形偏一个房间向量
      * （舱内真机实测 `|T| = 25.6 cm`，见 `docs/review/2026-12-09-coordinate-space-audit.md`）。
      */
     private val stageFrame = StageToContentFrame(content)
@@ -339,8 +300,8 @@ class SurfaceWorldRig(
      */
     private val bands = SurfaceBandAssembly { _, body -> com.spacetraveler.surface.ProceduralTerrainRelief(body.seed) }
 
-    /** 地形流式 rig。槽位数与舱内同一个默认值：两边的"能画几块"预算必须一致。 */
-    private var terrainRig: TerrainSurfaceRig? = null
+    /** v3 单一树 CDLOD rig：出舱地表与舱内窗外同一棵树（一棵树从球外接到贴地，无槽位/缝合）。 */
+    private var cdlodRig: CdlodSurfaceRig? = null
 
     /**
      * 天空层半径顶到上限的告警是否已经打过（BUG-0217）。
@@ -354,25 +315,16 @@ class SurfaceWorldRig(
     private var indicator: HoloportIndicator? = null
 
     /**
-     * 随身光的**贴地光池**（`avatar/adapter/AvatarGroundGlow`）；`null` = 还没建 / 建失败。
-     *
-     * 与 [indicator] 同一时机创建（锚点钉住之后），因为每帧要按地面高度重采顶点。
-     * 地形不吃点光源（自写着色器图），"照亮脚下"这件事只能由它画出来。
-     */
-    private var groundGlow: AvatarGroundGlow? = null
-
-    /**
-     * 贴身软影子（`surface/adapter/GroundShadowDisc`）：人偶 / 飞船各一块。
+     * 飞船贴地软影子（`surface/adapter/GroundShadowDisc`）。
      *
      * ## 为什么这里自己画，而不是开平台阴影
      *
      * 地形是自写着色器图，平台 `DirectionalLightComponent` 的阴影贴图投不到它上面；
      * 官方 `GroundShadowComponent` 又固定"影子在物体正下方"（跟着光源不动）。
-     * 所以要"影子随太阳偏"这件事只能由这两个贴地面片画出来，几何与浓度见 [GroundShadow]。
+     * 所以要"影子随太阳偏"这件事只能由这个贴地面片画出来，几何与浓度见 [GroundShadow]。
      *
      * `null` = 还没建 / 建失败（只少一层影子，地形与船照常）。
      */
-    private var avatarShadow: GroundShadowDisc? = null
     private var shipShadow: GroundShadowDisc? = null
 
     /**
@@ -409,17 +361,6 @@ class SurfaceWorldRig(
      * 影子骨架的 +X = 机头、+Z = 右翼，靠它转到 Stage；不另存一套朝向。
      */
     private var lastShipYawRadians: Double = 0.0
-
-    /**
-     * 随身光开关（产品值 = 开）。**唯一的写者**是 [setAvatarLampEnabled] / 调试通道。
-     *
-     * 为什么状态放在 rig 而不是形象实体里：形象可能加载失败（`avatarRig == null`），
-     * 但随身光池仍然要能开关（它不依赖 GLB）。点光源那一半由 [applyLampToAvatar] 同步过去。
-     */
-    private var avatarLampEnabled: Boolean = true
-
-    /** 随身光强度（流明，产品值 = [AvatarLamp.DEFAULT_INTENSITY]）。同上，rig 内唯一写者。 */
-    private var avatarLampIntensity: Float = AvatarLamp.DEFAULT_INTENSITY
 
     /**
      * Stage 水平坐标 → 地面（弧的落点解算用）。
@@ -615,15 +556,6 @@ class SurfaceWorldRig(
     private var lastEyeGround: HorizontalPoint? = null
 
     /**
-     * 上一次 [update] 拿到的**眼睛位置**（米，Stage）。
-     *
-     * 只给"不经过 update 的摆位路径"用（首帧装配、`avatar travel` 的调试落位）：
-     * 那里没有本帧 `eyeWorldM` 参数，但头的显隐仍然要按真实眼位判，不能退回"第一人称一律藏"。
-     * `null` = 还没拿到过头姿（此时 [AvatarHeadVisibility.hidden] 会按降级判据走）。
-     */
-    private var lastEyeStageForAvatar: Vec3? = null
-
-    /**
      * 最近一帧的**头部偏航**（弧度，绕 +Y，`Holoport.yawOf` 口径）。
      *
      * 调试虚拟位移（`avatar travel`）没给方位时沿它走：取头部而不是取推杆方位，
@@ -682,20 +614,11 @@ class SurfaceWorldRig(
     var lastLocomotion: HoloportStep? = null
         private set
 
-    /** 形象实体（GLB + 骨架 + 片段）；`null` = 还没加载好或加载失败。 */
-    private var avatarRig: AvatarRigEntity? = null
-
     /**
-     * 手部数据源（手柄位姿 / 手部 26 关节）；`null` = 形象还没装配或已释放。
+     * 手部数据源（手柄位姿 / 手部 26 关节）；`null` = 还没建立或已释放。
      *
-     * ## 为什么跟形象同生命周期
-     *
-     * 手挂件是形象的一部分（`AvatarFpHandL/R` 是 GLB 里的节点）。形象没装配时开追踪
-     * 只是白占会话；形象释放后再读数据会写到已经 destroy 的实体上。
-     *
-     * ## 唯一写者
-     *
-     * [startHandSource] / [release] 建与拆；每帧只有 [update] 读它（`sample()` 不抛）。
+     * 手势链路（手枪指向瞬移 / 剑指 HUD 开关 / 捏合点击）全读它，所以它与地表世界同生命周期：
+     * [startHandSource]（[attach] 里建）与 [release] 建与拆；每帧只有 [update] 读它（`sample()` 不抛）。
      */
     private var handSource: HandPoseSource? = null
 
@@ -754,27 +677,6 @@ class SurfaceWorldRig(
     /** 本帧手枪移动给推杆的命令（`avatar gesture status` 用）。 */
     var lastGunCommand: GunPointCommand = GunPointCommand.INACTIVE
         private set
-
-    /** 最近一帧真的写进挂件的手（日志与取证用）。 */
-    private var lastHandTargets: List<HandTarget> = emptyList()
-
-    /** 形象动作状态机（唯一写者：主线程 [update]）。 */
-    private val avatarMotion: AvatarMotion = AvatarMotion()
-
-    /** 最近一帧的形象动作读数（给 `avatar status` 用）。 */
-    var lastAvatarMotion: AvatarMotionOutput? = null
-        private set
-
-    /** 本帧是否收到"跳"（调试 / 将来的手柄键写，[update] 消费后清掉）。 */
-    private var jumpRequested: Boolean = false
-
-    /**
-     * 调试图层：形象本体是否可见（`avatar body on|off`）。
-     *
-     * 关掉 = 整机不画（连自己的身体与双手也不画）。产品路径本来就在全息移动段整机不画
-     * （第三人称已移除，见 `applyAvatarPose`），这一条开关是给"这块画面是谁画的"取证用的。
-     */
-    var debugAvatarVisible: Boolean = true
 
     /** 遮罩阶段（单一写者：本类的主线程 update）。 */
     var curtain: SurfaceCurtainPhase = SurfaceCurtainPhase.LOADING
@@ -1031,6 +933,8 @@ class SurfaceWorldRig(
         // 右手摇杆轴：产品路径的推杆来源。模拟器没有摇杆（KB C15），启动成功也只会没有事件，
         // 此时 `current()` 返回 null ⇒ 推杆量恒 0 ⇒ 退回"身体走"，不会把场景卡在 AIM。
         thumbstick.start()
+        // 手部数据源：手枪指向（指点瞬移）与捏合点击、剑指 HUD 开关都读它，与地表世界同生命周期。
+        startHandSource()
         Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 开始装配 ${handover.describe()}")
         if (!handover.isSelfConsistent()) {
             // 不自洽 = 采集点取错了方向。仍然装配（画面能看），但必须留证据：
@@ -1081,46 +985,28 @@ class SurfaceWorldRig(
         // （建不出来只降级成"没有直射光"，画面里就是既有的暗部欠账）。
         sunLightRig = SystemLightRig.attach(content)
         ambientRig = SurfaceAmbientRig.attach(context, content)
-        val rig =
-            runCatching {
-                TerrainSurfaceRig(
-                    content = content,
-                    universeWorld = { space.sharedUniverseWorldRoot() },
-                    buildScope = buildScope,
-                    // 与舷窗路径同一套槽位口径：瓦片流 64、环带 36（`DebugSwitches.terrainPath`）。
-                    // 这里只在 `attach`（落地 / 出舱）读一次：走在地表时改路径要重新进出一次。
-                    slotCapacity =
-                        if (DebugSwitches.terrainPath == TerrainPath.TILED) {
-                            TileBudget.SLOT_CAPACITY_TARGET
-                        } else {
-                            TerrainStreamer.DEFAULT_SLOT_CAPACITY
-                        },
-                    terrainPath = DebugSwitches.terrainPath,
-                    // 与舱内同一个片元路径：两条路径的色板 / 雾 / 光照口径不同，
-                    // 地表若降级成顶点色，出舱瞬间地形会换个脸色（`gpu-dual-path.mdc` 同一理由）
-                    shaderMaterialPath = TERRAIN_CHUNK_SHADER_PATH,
-                    // 自阴影先关：真烘是 512² 后台任务，地表首帧不需要它就能看；
-                    // 差异只在"背光面是否有软阴影"，记在 `surface-world.md` §9
-                    horizonSource = DisabledHorizonShadowSource,
-                )
-            }
-                .onFailure {
-                    Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 地形 rig 建失败（只画天空）-> ${it.message}")
-                }
-                .getOrNull()
-                ?: return false
-        terrainRig = rig
-        // 载具照明灯（2026-12-11）：出舱后船就停在接引光柱旁边，灯留着 —— 这是
-        // "落地以后落点还被照得清清楚楚"的那个因果，不是给玩家头顶点一盏头灯。
-        rig.setShipLampGain(DebugSwitches.shipLampGain)
-        val attached =
-            rig.attach(
-                body = handover.body,
-                field = handover.field,
-                sunDirection = handover.sunDirectionBody,
-                appearanceOverride = surfaceAppearance,
-            )
-        Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 地形上下文已挂 attach=$attached")
+        if (seaFloor) {
+            // 气巨 / 冰巨光谱海面：v3 CDLOD 的 `cdHeight` 纯函数假设岩质地形，画气巨会得到
+            // 错误的起伏。海面本就是平的（flat 伪高度场，接触面 = 流体层顶），本帧只画
+            // 天空 + 飞船 + 海面色，脚下碰撞仍是 flat 接触面。CDLOD 海面适配留待 P2-B10 后续。
+            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 气巨海面暂不接 CDLOD（只画天空与飞船）")
+            return true
+        }
+        // v3 单一树 CDLOD：出舱地表与舱内窗外是**同一棵树**（一棵树从球外接到贴地）。
+        // 几何高度由 GLSL 顶点纯函数算（`cdlodVertex.glsl` 的 `cdHeight`），这里不把高度烘进顶点；
+        // `handover.field`（TerrainHeightField）仍是脚下接触面 / 碰撞的权威，不进几何。
+        // 没有槽位池 / 环带 / CPU 接缝缝合，所以也没有 `buildScope` / `terrainPath` 这些 V2 参数。
+        val rig = CdlodSurfaceRig(universeWorld = { space.sharedUniverseWorldRoot() }, context = context)
+        cdlodRig = rig
+        val attached = rig.attach(body = handover.body, field = handover.field)
+        if (attached) {
+            // 出舱后地表 Stage 是地形树的唯一所有者（无"带内/带外"之分），必须激活上屏权。
+            // `CdlodSurfaceRig.ownershipActive` 初始为 false，只有归属切换才会写显隐。
+            // 不激活则实体不可见，
+            // 地形画不出来（`terrainReady` 恒 false，遮罩装配超时 20 s 兜底停在当前画面）。
+            rig.setOwnershipActive(true)
+        }
+        Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: CDLOD 地形已挂 attach=$attached")
         return attached
     }
 
@@ -1161,32 +1047,10 @@ class SurfaceWorldRig(
     }
 
     /**
-     * 加载虚拟形象（异步，主线程协程里调）。
-     *
-     * 与 [loadShip] 同一时机：装配阶段结束前把两件"要读文件"的东西都发出去，
-     * 遮罩就不必等两轮。失败只降级（看不到形象），不阻塞走动与对齐。
-     */
-    suspend fun loadAvatar() {
-        val rig =
-            runCatching { AvatarRigEntity.load(content) }
-                .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 形象加载抛异常 -> ${it.message}") }
-                .getOrNull()
-            ?: return
-        avatarRig = rig
-        Log.i(TAG_SURFACE_WORLD, "SURFACE-WORLD: 形象已装配 片段=${rig.clipNames} 部件=${rig.presentPartNames}")
-        // 手部数据源与形象同生命周期：形象在，手挂件才有地方写
-        startHandSource()
-        // 形象的 PBR 点光源按 rig 里的开关 / 强度补一次（光池那半在创建时就独立存在）
-        applyLampToAvatar()
-        // 首帧就该站在玩家脚下：不等第一次 update 才"从原点冒出来"
-        // （还没头姿 ⇒ 传 null 让头走降级判据，下一次 update 会立刻按真实距离纠正）
-        lastLocomotion?.let { applyAvatarPose(it, 0.0, null) }
-    }
-
-    /**
      * 启动手部数据源（`HandTrackingProvider` + `ControllerTrackingProvider`）。
      *
-     * 失败只降级：没有手数据 ⇒ 刚性手挂件不画（手臂停在静止姿势），不影响走动与对齐。
+     * 手势链路（手枪指向瞬移 / 剑指 HUD 开关 / 捏合点击）全读它，失败只降级：
+     * 没有手数据 ⇒ 手枪指向与捏合点击不可用，摇杆 / 调试平移照常。
      */
     private fun startHandSource() {
         if (handSource != null) return
@@ -1200,7 +1064,7 @@ class SurfaceWorldRig(
                 .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源启动失败 -> ${it.message}") }
                 .getOrDefault(false)
         if (!started) {
-            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源不可用（手挂件不画，手臂停在静止姿势）")
+            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 手部数据源不可用（手枪指向与捏合点击不生效）")
             return
         }
         handSource = source
@@ -1243,7 +1107,6 @@ class SurfaceWorldRig(
         }
         val origin = originStageM
         if (eye != null) lastEyeGround = HorizontalPoint(eye.x.toDouble(), eye.z.toDouble())
-        lastEyeStageForAvatar = eye
         if (headForward != null) lastHeadForwardStage = headForward
         val eyeHeightM =
             if (eye == null) {
@@ -1258,11 +1121,9 @@ class SurfaceWorldRig(
         handClockSeconds += deltaSeconds.toFloat().coerceAtLeast(0f)
         sampleHandGesture()
         advanceLocomotion(headForward, deltaSeconds, lastGestureEvidence.gesture)
-        // 形象必须在摇杆走之后摆：本帧的形象位置 / 速度 / 朝向都来自上一步的输出
-        lastLocomotion?.let { applyAvatarPose(it, deltaSeconds, eye) }
-        // 随身光池跟形象脚下走（可见时形象就在玩家脚下；全息移动段跟着形象走，标记落点）
-        lastLocomotion?.let { tickGroundGlow(it) }
 
+        // v3 CDLOD 没有"计划块 / 在画块"之分：一帧选节点、一帧写实例，选出来就画。
+        // 所以 resident / wanted 都用"当前在画实例数"表示（下游遮罩判据只关心"有没有画出来"）。
         var resident = 0
         var wanted = 0
         if (origin != null) {
@@ -1277,22 +1138,19 @@ class SurfaceWorldRig(
             val currentOrigin = originStageM ?: origin
             val viewpoint = Vec3(currentOrigin.x, (currentOrigin.y + eyeHeightM).toFloat(), currentOrigin.z)
             val tickStartedNanos = System.nanoTime()
-            val tick =
-                terrainRig?.update(
+            val drawn =
+                cdlodRig?.update(
                     frame = frame,
                     skyToStage = handover.skyToStage,
                     viewpointWorldM = viewpoint,
                     eyeAboveGroundM = eyeHeightM,
-                    // 无注视偏好：地表这一轮不做"看向哪边就优先铺哪边"（与舱内等价于全向）
-                    viewDirectionBody = DoubleVec3.ZERO,
-                    deltaSeconds = deltaSeconds,
-                    isTerrainEnabled = debugTerrainVisible,
-                )
+                    sunDirectionBody = handover.sunDirectionBody,
+                ) ?: false
             recordFrameSample(deltaSeconds, (System.nanoTime() - tickStartedNanos) / 1_000_000.0)
-            resident = tick?.residentChunkCount ?: 0
-            wanted = tick?.wantedChunkCount ?: 0
+            resident = if (drawn) cdlodRig?.instanceCount() ?: 0 else 0
+            wanted = resident
         }
-        applySky(handover, eye)
+        applySky(handover, eye, eyeHeightM)
         tickShadows()
         applyBeacon(eye, originStageM)
         // 舱外门的观察侧（P4 的 A2-1 分侧呈现）：眼位拿不到就沿用上一帧判定
@@ -1300,9 +1158,8 @@ class SurfaceWorldRig(
         // 起落架动画：每帧推进并在播完后钉在末帧（平台会自己循环，见 SurfaceShipRig.update）
         shipRig?.update(deltaSeconds.toFloat())
 
-        val ready =
-            shipSettled && wanted > 0 &&
-                resident >= TerrainTakeoverGate.requiredResidentChunks(wanted)
+        // CDLOD 就绪 = 飞船就绪 + 树已上屏且至少画了 1 个实例（无"计划/在画"两段门控）。
+        val ready = shipSettled && (cdlodRig?.isVisible() == true) && resident > 0
         advanceCurtain(nowNanos, ready)
         logFrameReadoutOnce(eyeHeightM, resident, wanted)
         return SurfaceWorldTick(
@@ -1336,13 +1193,9 @@ class SurfaceWorldRig(
             .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 停止手部数据源失败 -> ${it.message}") }
         handSource = null
         lastHandFrames = emptyList()
-        lastHandTargets = emptyList()
         lastGestureEvidence = HandGestureEvidence.NONE
         gunPoint.reset()
         rightHandGestureTracker.reset()
-        runCatching { avatarRig?.close() }
-            .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 形象释放失败 -> ${it.message}") }
-        avatarRig = null
         runCatching { shipRig?.close() }
             .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 飞船释放失败 -> ${it.message}") }
         shipRig = null
@@ -1353,19 +1206,13 @@ class SurfaceWorldRig(
         runCatching { indicator?.close() }
             .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 指示器释放失败 -> ${it.message}") }
         indicator = null
-        runCatching { groundGlow?.close() }
-            .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 随身光池释放失败 -> ${it.message}") }
-        groundGlow = null
-        runCatching { avatarShadow?.close() }
-            .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 人偶影子释放失败 -> ${it.message}") }
-        avatarShadow = null
         runCatching { shipShadow?.close() }
             .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 飞船影子释放失败 -> ${it.message}") }
         shipShadow = null
         groundSampler = null
-        runCatching { terrainRig?.dispose() }
-            .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 地形释放失败 -> ${it.message}") }
-        terrainRig = null
+        runCatching { cdlodRig?.dispose() }
+            .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: CDLOD 地形释放失败 -> ${it.message}") }
+        cdlodRig = null
         runCatching { sunLightRig?.release() }
             .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 太阳平行光释放失败 -> ${it.message}") }
         sunLightRig = null
@@ -1409,32 +1256,14 @@ class SurfaceWorldRig(
         if (createdIndicator == null) {
             Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 落点指示器不可用（瞄准只写日志）")
         }
-        // 随身光池：与采样器同批创建（它每帧要按地面高度重采顶点）。
-        // 建不出来只降级成"脚下没有光"，不阻塞移动与形象（形象自己还有 PBR 点光源可用）。
-        groundGlow =
-            runCatching { AvatarGroundGlow.create(content) }
-                .onFailure {
-                    Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 随身光池创建失败 -> ${it.message}")
-                }
-                .getOrNull()
-        if (groundGlow == null) {
-            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 随身光池不可用（地面只剩环境光）")
-        }
-        // 贴地软影子（人偶 / 飞船）：与光池同一时机创建，因为两者都要求"能按地面高度重采顶点"。
-        // 建不出来只降级成"地上没有影子"，不阻塞移动与形象。
-        avatarShadow =
-            runCatching { GroundShadowDisc.create(content, "AvatarGroundShadow", AVATAR_SHADOW_RESOLUTION) }
-                .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 人偶影子创建失败 -> ${it.message}") }
-                .getOrNull()
+        // 飞船贴地软影子：与采样器同批创建，因为它要求"能按地面高度重采顶点"。
+        // 建不出来只降级成"地上没有影子"，不阻塞移动与地形。
         shipShadow =
             runCatching { GroundShadowDisc.create(content, "ShipGroundShadow", SHIP_SHADOW_RESOLUTION) }
                 .onFailure { Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 飞船影子创建失败 -> ${it.message}") }
                 .getOrNull()
-        if (avatarShadow == null || shipShadow == null) {
-            Log.w(
-                TAG_SURFACE_WORLD,
-                "SURFACE-WORLD: 影子不完整（人偶=${avatarShadow != null} 飞船=${shipShadow != null}）—— 缺的那块不画",
-            )
+        if (shipShadow == null) {
+            Log.w(TAG_SURFACE_WORLD, "SURFACE-WORLD: 飞船影子不可用（地上没有影子，不影响其它层）")
         }
     }
 
@@ -1559,40 +1388,13 @@ class SurfaceWorldRig(
     }
 
     /**
-     * 随身光源开关（`avatar lamp on|off`）。
+     * 飞船贴地软影子总开关（`surface world shadow on|off`）。
      *
-     * 一盏灯的两半一起开关：形象容器下的 PBR 点光源（飞船 / 形象吃光）+ 贴地光池
-     * （地形不吃光，见 `avatar/AvatarLampGlow.kt`）。形象没装配时只有光池那半生效。
-     *
-     * @param visible `true` = 按当前强度点亮
-     * @return 一行回执（含光池当前亮度）
-     */
-    fun setAvatarLampEnabled(visible: Boolean): String {
-        avatarLampEnabled = visible
-        applyLampToAvatar()
-        return "avatar lamp：${if (visible) "点亮" else "熄灭"} ${lampLine()}"
-    }
-
-    /**
-     * 随身光源强度（`avatar lamp intensity <f>`，**流明**，由 `AvatarLamp` 夹取）。
-     *
-     * @param intensity 期望强度（0 = 关灯）
-     * @return 一行回执（含夹取后的实际值与光池亮度）
-     */
-    fun setAvatarLampIntensity(intensity: Float): String {
-        avatarLampIntensity = AvatarLamp.clampIntensity(intensity)
-        applyLampToAvatar()
-        return "avatar lamp：强度=${"%.1f".format(avatarLampIntensity)}（请求=${"%.2f".format(intensity)}） ${lampLine()}"
-    }
-
-    /**
-     * 贴地软影子总开关（`surface world shadow on|off`）。
-     *
-     * 一次管两块（人偶 + 飞船）：取证 A/B 要的是"同一机位、同一太阳下有没有影子"，
-     * 分两次切会留下"只关了一半"的中间态，差值就不再是影子的贡献。
+     * 取证 A/B 要的是"同一机位、同一太阳下有没有影子"，一次切干净，
+     * 差值才是影子的贡献。
      *
      * @param visible `true` = 按当前浓度画
-     * @return 一行回执（含当前浓度与两块影子是否装配）
+     * @return 一行回执（含当前浓度与影子是否装配）
      */
     fun setShadowVisible(visible: Boolean): String {
         shadowVisible = visible
@@ -1753,7 +1555,6 @@ class SurfaceWorldRig(
      * @return 一行回执
      */
     fun setShadowProbeTint(probe: Boolean): String {
-        avatarShadow?.setProbeTint(probe)
         shipShadow?.setProbeTint(probe)
         return "surface world：影子探针色=${if (probe) "品红" else "正常"} ${shadowLine()}"
     }
@@ -1773,7 +1574,7 @@ class SurfaceWorldRig(
     }
 
     /**
-     * 影子一行读数：开关 / 浓度 / 两块是否装配 / 本帧太阳高度。
+     * 影子一行读数：开关 / 浓度 / 飞船影子是否装配 / 本帧太阳高度。
      *
      * 太阳高度要在这里报：`shadow off` 的画面差异为 0 时，"太阳是不是已经下山了"
      * 与"影子没画出来"是两种完全不同的原因，从截图上分不开。
@@ -1790,79 +1591,13 @@ class SurfaceWorldRig(
                 else -> "隐藏"
             }
         return "开关=${if (shadowVisible) "on" else "off"} 浓度=${"%.2f".format(shadowStrength)} " +
-            "人偶=${stateOf(avatarShadow != null, avatarShadow?.isVisible == true)} " +
             "飞船=${stateOf(shipShadow != null, shipShadow?.isVisible == true)} " +
             sunText
     }
 
     /**
-     * 随身光一行读数（`avatar status`）：点光源（PBR 那半）+ 光池（地形那半）。
-     *
-     * 两半必须分开报：只报"点光源已挂"会让人以为地面也被照亮了（模拟器上它照不亮地形）。
-     */
-    private fun lampLine(): String {
-        val light = avatarRig?.lampLine() ?: "未接入（形象没装配）"
-        val brightness = AvatarLampGlow.brightnessOf(avatarLampEnabled, avatarLampIntensity)
-        val glow =
-            if (groundGlow == null) {
-                "未接入"
-            } else {
-                "亮度=${"%.2f".format(brightness)} 半径=${"%.0f".format(AvatarLampGlow.RADIUS_M)}m"
-            }
-        return "开关=${if (avatarLampEnabled) "on" else "off"} 点光源=[$light] 光池=[$glow]"
-    }
-
-    /**
-     * 请求一次跳跃（调试通道 `avatar jump`；将来由手柄键写同一处）。
-     *
-     * 只置一帧的电平：真正起跳由 [AvatarMotion] 在下一帧按上升沿判定，
-     * 所以这里不关心是否落地 —— "能不能跳"是状态机的事，不是输入的事（`modular-decoupling` 同一条）。
-     */
-    fun requestJump(): String =
-        if (avatarRig == null) {
-            "avatar jump：形象还没装配（本体不可见，跳跃不产生画面）"
-        } else {
-            jumpRequested = true
-            "avatar jump：已请求（下一帧播 ${AvatarRig.JUMP.designName}，站住时生效）"
-        }
-
-    /**
-     * 骨架关节可写性探针（`avatar probe`，V1）。
-     *
-     * 一次发两条结论：同帧"写→读"（平台是否接受写入）+ 布下跨帧保持探针
-     * （写进去的姿态会不会在下一帧被动画系统盖掉）。后者约 2 s 后由 `avatar probe report` 取回。
-     *
-     * @return 一行回执（形象没装配时给出原因，不抛）
-     */
-    fun probeAvatarJoint(): String {
-        val rig = avatarRig ?: return "avatar probe：形象还没装配（本场景不显示形象）"
-        val immediate = rig.probeJointWritability()
-        if (immediate.contains("关节可写（同一帧可读回）")) {
-            return immediate + "\n" + rig.startJointHoldProbe()
-        }
-        return immediate
-    }
-
-    /** 跨帧保持探针的结论（`avatar probe report`）。 */
-    fun probeAvatarJointReport(): String =
-        avatarRig?.jointHoldReportLine() ?: "avatar probe：形象还没装配（本场景不显示形象）"
-
-    /**
-     * 按指定骨 / 角度布下跨帧保持探针（`avatar probe hold <骨> <度>`）。
-     *
-     * 与 [probeAvatarJoint] 同一套采样，只是换了目标骨与角度：数值判据用默认的左手 30°，
-     * "写进去能不能出画"用头 / 脊椎 60–90°。
-     *
-     * @param boneName VRM 节点名（由解析层从口语名映射好）
-     * @param yawDegrees 绕 +Y 的偏航（度）
-     */
-    fun holdAvatarJoint(boneName: String, yawDegrees: Float): String =
-        avatarRig?.startJointHoldProbe(boneName, yawDegrees, totalFrames = AVATAR_VISUAL_HOLD_FRAMES)
-            ?: "avatar probe：形象还没装配（本场景不显示形象）"
-
-    /**
      * 一行移动读数（`avatar status`）：
-     * 阶段 / 推杆 / 形象位置 / 速度 / 累计世界平移 / 脚下的地面高度 / 形象本体动作。
+     * 阶段 / 推杆 / 玩家位置 / 速度 / 累计世界平移 / 脚下的地面高度。
      *
      * `脚下地面` 是**对齐正确性**的判据：不论之前平移过多少次，玩家站在 Stage 原点，
      * 脚下的地形永远是 Stage Y ≈ 0（不为 0 就是竖直对齐算错了）。
@@ -1876,17 +1611,6 @@ class SurfaceWorldRig(
             } else {
                 " 上次对齐=${step.settleRefusal}"
             }
-        val motion = lastAvatarMotion
-        val body =
-            if (avatarRig == null) {
-                "未接入"
-            } else {
-                val clip = motion?.clip?.clipName ?: "—"
-                val rate = motion?.playbackRate ?: 0f
-                "${motion?.activity ?: "—"}/$clip 速率=${"%.2f".format(rate)} 可见=${
-                    if (avatarRig?.visible == true) "是" else "否"
-                }"
-            }
         val stickText =
             when (stickSource) {
                 StickSource.DEBUG ->
@@ -1897,33 +1621,29 @@ class SurfaceWorldRig(
                         "右手柄 x=${"%.2f".format(raw.x)} y=${"%.2f".format(raw.y)}"
                     } ?: "右手柄（无信号，模拟器不派发摇杆轴）"
             }
-        val lamp = lampLine()
-        val layout = avatarRig?.layoutLine() ?: "观察=未装配"
         return "AVATAR · 阶段=${step?.phase ?: "未推进"} 推杆=${"%.2f".format(stickMagnitude)} " +
-            "形象=${step?.avatarGround?.describe() ?: "—"} " +
+            "玩家=${step?.avatarGround?.describe() ?: "—"} " +
             "速度=${"%.2f".format(step?.avatarSpeedMps ?: 0.0)}m/s " +
             "累计平移=${totalWorldShiftM.describe()} " +
             "脚下地面=${ground?.let { "%.2f".format(it) } ?: "—"}m " +
             "指示器=${if (debugIndicatorVisible) "on" else "off"} " +
-            "形象本体=$body 摇杆输入=$stickText 随身光=$lamp $layout$refusal"
+            "摇杆输入=$stickText$refusal"
     }
 
     /**
      * 手部读数（`avatar hand` / `avatar hand status`）：
-     * 数据源 / 手部追踪状态 / 本帧有几只手 / 每只手的腕位姿 / 挂件写没写进去。
+     * 数据源 / 手部追踪状态 / 本帧有几只手 / 每只手的腕位姿。
      *
      * ## 为什么单独一行
      *
-     * "手没动"有三种完全不同的原因：没权限（数据源没起来）、有数据但挂件没写（换算 / 实体问题）、
-     * 写了但看不见（观察方式或显隐问题）。挤在 `avatar status` 里会混在一起，
-     * 所以这里把手部链路的三段各报一段。
+     * "手没动"有三种完全不同的原因：没权限（数据源没起来）、有数据但没采到（追踪未启动）、
+     * 采到了但语义没判定（手势分类问题）。挤在 `avatar status` 里会混在一起，
+     * 所以这里把手部链路各段各报一段。
      */
     fun avatarHandStatusLine(): String {
         val source = handSource
-            ?: return "avatar hand：手部数据源未建立（形象还没装配 / 已释放）"
-        val rig = avatarRig ?: return "avatar hand：形象还没装配"
+            ?: return "avatar hand：手部数据源未建立（地表世界还没装配 / 已释放）"
         val frames = lastHandFrames
-        val targets = lastHandTargets
         val hands =
             frames.joinToString(" | ") { frame ->
                 val wrist = frame.joints[HandJointKind.WRIST]
@@ -1940,20 +1660,19 @@ class SurfaceWorldRig(
         val tracking = if (source.handTrackingActive()) "在给数据" else "未启动/无数据"
         return "AVATAR-HAND · 来源=${source.label} 手部追踪=$tracking" +
             (source.handSupportName()?.let { " support=$it" } ?: "") +
-            " $inject 本帧手=[$hands] 挂件目标=${targets.size} 问题=${source.lastIssue ?: "无"}" +
-            " | ${rig.layoutLine()}"
+            " $inject 本帧手=[$hands] 问题=${source.lastIssue ?: "无"}"
     }
 
     /**
      * 打开 / 关闭**假手位姿注入**（`avatar hand inject on|off`）。
      *
      * 用途：模拟器的手柄位姿是静态占位（KB C37）、手部追踪要开实验室设置。
-     * 注入走的是产品同一条 `HandJointSource.sample()` 出口，所以调的是"手挂件跟不跟位姿"本身。
+     * 注入走的是产品同一条 `HandJointSource.sample()` 出口，所以调的是手势输入本身。
      *
      * @param enabled true = 右手摆在脸前缓慢摆动（左手在身侧）
      */
     fun debugInjectHands(enabled: Boolean): String {
-        val source = handSource ?: return "avatar hand：手部数据源未建立（形象还没装配 / 已释放）"
+        val source = handSource ?: return "avatar hand：手部数据源未建立（地表世界还没装配 / 已释放）"
         source.injectTestPose(enabled)
         return "avatar hand inject：${if (enabled) "打开（双手摆在眼前 0.4m、指尖朝前，缓慢摆动）" else "关闭（回到手柄 / 手部追踪）"}" +
             " 来源=${source.label}"
@@ -1964,10 +1683,10 @@ class SurfaceWorldRig(
      * 稳定手势 / 几何证据 / 手枪阶段 / 锁存落点 / 是否注入。
      *
      * 分开报"识别"与"状态机"两段：识别对了但状态机没动，通常是手部帧没进这条链路；
-     * 状态机在动但形象不走，通常是落点不可用或推杆被别的来源覆盖。
+     * 状态机在动但不瞬移，通常是落点不可用或推杆被别的来源覆盖。
      */
     fun avatarGestureStatusLine(): String {
-        val source = handSource ?: return "avatar gesture：手部数据源未建立（形象还没装配 / 已释放）"
+        val source = handSource ?: return "avatar gesture：手部数据源未建立（地表世界还没装配 / 已释放）"
         val evidence = lastGestureEvidence
         val command = lastGunCommand
         val latched = gunPoint.latchedSample()
@@ -1984,18 +1703,18 @@ class SurfaceWorldRig(
      * @param gesture 要注入的手势；`null` = 关闭注入
      */
     fun debugInjectGesture(gesture: HandGesture?): String {
-        val source = handSource ?: return "avatar gesture：手部数据源未建立（形象还没装配 / 已释放）"
+        val source = handSource ?: return "avatar gesture：手部数据源未建立（地表世界还没装配 / 已释放）"
         source.injectGesture(gesture)
         return "avatar gesture inject：${gesture?.name ?: "关闭（回到手柄 / 手部追踪）"}" +
             " 来源=${source.label}"
     }
 
     /**
-     * 每帧推进摇杆走（`AIM → SETTLE`）并写落点指示器。
+     * 每帧推进地表移动（**指点瞬移**，`AIM → SETTLE`）并写落点指示器。
      *
-     * 三段各自的动作（`design/avatar-and-locomotion.md` §2.3.3）：
-     * - `AIM`：形象朝落点走，弧 + 落点圈**每帧**按同一个锚点重画（弧不随形象前进而前移）；
-     * - `SETTLE`：一次世界平移（[applyWorldShift]），弧收起；
+     * 三段各自的动作（`design/avatar-and-locomotion.md` §2.3.3，2026-12-12 起无行走）：
+     * - `AIM`：只画弧 + 落点圈，落点记下但玩家原地不动；
+     * - `SETTLE`：一次世界平移（[applyWorldShift]，`isTeleport = true`），弧收起；
      * - `IDLE`：不写指示器 —— 调试探针 `avatar aim` 画的那条弧不该被这里抹掉。
      *
      * @param headForward 头部前向（Stage，不必单位化）；`null` = 头姿不可用（推杆方位退回 −Z）
@@ -2040,10 +1759,10 @@ class SurfaceWorldRig(
                 sampler,
             )
         lastLocomotion = step
-        // 手枪确认后走到落点：驱动已站住（速度 0、仍在 AIM）就发起世界平移
+        // 手枪确认即瞬移：驱动已把落点记下（速度恒 0），确认帧直接进入 SETTLING
         if (lastGunCommand.confirmed && step.phase == HoloportPhase.AIM && step.avatarSpeedMps == 0.0) {
             if (gunPoint.notifyArrived()) {
-                Log.i(TAG_SURFACE_WORLD, "GUN: 已到落点，发起世界平移（锁存=${gunPoint.latchedSample().requestedDistanceM}m）")
+                Log.i(TAG_SURFACE_WORLD, "GUN: 已确认，发起指点瞬移（锁存=${gunPoint.latchedSample().requestedDistanceM}m）")
             }
         }
         when (step.phase) {
@@ -2055,6 +1774,8 @@ class SurfaceWorldRig(
                         avatarGround = step.avatarGround,
                         sampler = sampler,
                         eyeGround = eyeGround,
+                        // 指点瞬移：一帧跨几米，不是走过去 —— 舱外门穿门锚点必须作废（BUG-0284）
+                        isTeleport = true,
                     )
                 }
                 gunPoint.notifySettled()
@@ -2109,109 +1830,10 @@ class SurfaceWorldRig(
     private data class StickCommand(val magnitude: Float, val yawRadians: Float)
 
     /**
-     * 把本帧移动读数落到形象本体上：摆位 → 动作档位 → 播放速率 → 显隐 → 手挂件。
-     *
-     * ## 位置从哪来
-     *
-     * 只用 [HoloportStep.avatarGround]（`locomotion` 的纯输出），Y 由地面采样器给：
-     * 形象原点在脚底，所以"脚下地面的 Stage Y"就是实体的位置 Y
-     * （`AvatarRigEntity` 再抬 2 cm 避开三角化误差）。
-     *
-     * ## 只在第一人称画（2026-12-10 起）
-     *
-     * | 阶段 | 表现 |
-     * | --- | --- |
-     * | `IDLE`（身体走，形象与玩家重合） | 刚性手臂链跟手柄 / 手部关节；头按"眼睛离头中心多远"隐藏 |
-     * | `AIM`（摇杆走，形象在别处走） | **整机不画**，只留落点弧与脚下的随身暖光 |
-     * | `SETTLE`（松杆对齐那一帧） | 沿用上一档，形象一帧内回到玩家脚下，画面不该闪一下 |
-     *
-     * 第三人称整机已移除：它跟着落点走时正好挡在正中视线上，且当前资产观感不达标
-     * （负责人 2026-12-10 判定）。设计改动见
-     * [`docs/changes/2026-12-10-remove-third-person-avatar.md`](../../../../../../docs/changes/2026-12-10-remove-third-person-avatar.md)。
-     *
-     * `SETTLE` 不切回可见是刻意的：它是"世界平移"的瞬间，紧接着就是 `IDLE`，
-     * 切换会在那一帧多一次整棵子树的显隐重写（约 6–8 层遍历），收益为零。
-     *
-     * @param step 本帧移动读数
-     * @param deltaSeconds 本帧时长（秒）
-     * @param eyeStageM 本帧眼睛位置（米，Stage 坐标）；`null` = 还没拿到头姿。
-     *   头的显隐按"眼睛离头中心多远"判（[com.spacetraveler.avatar.AvatarHeadVisibility]）
-     */
-    private fun applyAvatarPose(step: HoloportStep, deltaSeconds: Double, eyeStageM: Vec3?) {
-        val rig = avatarRig ?: return
-        val sampler = groundSampler ?: return
-        val groundY = sampler.stageGroundYAt(step.avatarGround) ?: return
-        rig.place(
-            xM = step.avatarGround.xM.toFloat(),
-            groundYM = groundY,
-            zM = step.avatarGround.zM.toFloat(),
-            avatarYawRadians = step.avatarYawRadians,
-        )
-        val motion =
-            avatarMotion.advance(
-                AvatarMotionInput(
-                    deltaSeconds = deltaSeconds,
-                    speedMps = step.avatarSpeedMps,
-                    jumpRequested = jumpRequested,
-                    availableClips = rig.clipNames.toSet(),
-                ),
-            )
-        // 跳跃键是"一次性电平"：消费掉，下一帧不按就不算起跳
-        jumpRequested = false
-        lastAvatarMotion = motion
-        if (motion.degraded) {
-            Log.w(TAG_SURFACE_WORLD, "AVATAR: 缺片段「${motion.activity}」，已降级到 ${motion.clip.clipName}")
-        }
-        rig.apply(motion)
-        // 跨帧保持探针必须在 `apply()` 之后读：动画写入发生在本帧 apply 与平台求值之间，
-        // 早读会把"还没被覆盖"误判成"一直保持"（见 AvatarRigEntity.tickJointHoldProbe）。
-        rig.tickJointHoldProbe()
-        if (step.phase == HoloportPhase.SETTLE) avatarMotion.reset()
-        // 形象只在"玩家就在形象里面"时画；全息移动段整机不画（第三人称已移除，见本函数 KDoc）
-        rig.setVisible(debugAvatarVisible && step.phase != HoloportPhase.AIM)
-        // 头的显隐与本帧头姿绑在一起：眼睛离开头中心超过阈值就要把头显示出来
-        rig.tickHeadVisibility(eyeStageM)
-        applyAvatarHands(rig, step)
-    }
-
-    /**
-     * 每帧把手部数据写成刚性手挂件的位姿（**只在形象可见时**）。
-     *
-     * ## 为什么全息移动段不写
-     *
-     * `AIM` 段整机不画（第三人称已移除），写手臂位姿既看不见也白费；
-     * `AvatarRigEntity.applyHands` 自己也会按"整机可见"短路，这里提前判是为了不白算。
-     * **数据不在本函数采集**：手势判定要用同一帧数据（手枪指向在摇杆解算之前），
-     * 所以采集在 [sampleHandGesture]，这里只消费 [lastHandFrames]。
-     *
-     * ## 数据形状
-     *
-     * `HandFrame`（可能 0–2 个）→ `HandTarget`（世界位姿）。换算成模型局部坐标由
-     * `AvatarRigEntity.applyHands` 做（它持有形象的位姿）。
-     *
-     * @param rig 形象实体
-     * @param step 本帧移动读数（只用到阶段）
-     */
-    private fun applyAvatarHands(rig: AvatarRigEntity, step: HoloportStep) {
-        if (step.phase == HoloportPhase.AIM) {
-            // 不动 lastHandFrames：手势链路仍在读同一帧（否则手枪指向会自杀）
-            if (lastHandTargets.isNotEmpty()) {
-                lastHandTargets = emptyList()
-                rig.applyHands(emptyList())
-            }
-            return
-        }
-        val frames = lastHandFrames
-        val targets = frames.mapNotNull(AvatarHandBinding::targetOf)
-        lastHandTargets = targets
-        rig.applyHands(targets)
-    }
-
-    /**
      * 每帧采一帧手部数据并判定右手手势（**唯一**的手部采样点）。
      *
      * 必须在 [advanceLocomotion] 之前调用：手枪指向会把"食指方向 + 落点"折成推杆输入。
-     * 同时写 [lastHandFrames] 给 [applyAvatarHands] 消费，避免一帧采两次 SDK。
+     * 采到的帧写进 [lastHandFrames]，同时供 `avatar hand` 读数与手势判定使用。
      */
     private fun sampleHandGesture() {
         val source = handSource
@@ -2266,27 +1888,7 @@ class SurfaceWorldRig(
     }
 
     /**
-     * 每帧把随身光池摆到形象脚下。
-     *
-     * ## 位置取的是"形象"而不是"眼睛"
-     *
-     * 第一人称（`IDLE`）两者重合；全息移动（`AIM`）时玩家镜头不动、形象在别处走，
-     * 灯要跟着**形象**（灯挂在角色身上，这是用户要的因果）。松杆对齐后两者再次重合。
-     *
-     * 关灯 / 解析不到地形时由 [AvatarGroundGlow] 自己挪到隐藏位（不切 `isVisible`）。
-     */
-    private fun tickGroundGlow(step: HoloportStep) {
-        val glow = groundGlow ?: return
-        val sampler = groundSampler ?: return
-        glow.tick(
-            center = step.avatarGround,
-            groundYAt = sampler::stageGroundYAt,
-            brightness = AvatarLampGlow.brightnessOf(avatarLampEnabled, avatarLampIntensity),
-        )
-    }
-
-    /**
-     * 每帧写两块**贴地剪影影子**（人偶 + 飞船）。
+     * 每帧写**飞船贴地剪影影子**。
      *
      * ## 太阳方向从哪来
      *
@@ -2295,14 +1897,14 @@ class SurfaceWorldRig(
      *
      * ## 形状从哪来
      *
-     * 两块都是 `GroundShadow` 的**骨架投影**（不是椭圆）：人偶 = 躯干 + 头 + 两条腿；
-     * 飞船 = 机身 + 翼展 + 尾部。每个骨架点按自己的高度沿背太阳方向平移，
-     * 所以低太阳时影子会被几何自身拉长，不需要额外的 `1/sin` 拟合。
+     * `GroundShadow` 的**骨架投影**（不是椭圆）：机身 + 翼展 + 尾部。
+     * 每个骨架点按自己的高度沿背太阳方向平移，所以低太阳时影子会被几何自身拉长，
+     * 不需要额外的 `1/sin` 拟合。
      *
      * ## 失败形态
      *
-     * 任何一块建不出来（[avatarShadow] / [shipShadow] 为 `null`）就只少那一块；
-     * 太阳落地平线下 / 地面采样失败时 [GroundShadowDisc] 自己挪到隐藏位。
+     * [shipShadow] 建不出来就只少这块影子；太阳落地平线下 / 地面采样失败时
+     * [GroundShadowDisc] 自己挪到隐藏位。
      */
     private fun tickShadows() {
         val sampler = groundSampler ?: return
@@ -2312,27 +1914,6 @@ class SurfaceWorldRig(
         val sunUp = sun.y.toDouble()
         val strength = if (shadowVisible) shadowStrength else 0f
         val groundYAt = sampler::stageGroundYAt
-
-        avatarShadow?.tick(
-            shape =
-                lastLocomotion?.let { step ->
-                    val yaw = step.avatarYawRadians.toDouble()
-                    GroundShadow.shapeOf(
-                        anchor = step.avatarGround,
-                        // 骨架高度已经是"从脚下算起"的绝对高度，接地点不再额外抬升
-                        heightM = 0.0,
-                        bones = GroundShadow.avatarBones(),
-                        axisX = sin(yaw),
-                        axisZ = -cos(yaw),
-                        sunStageX = sunStageX,
-                        sunStageZ = sunStageZ,
-                        sunUp = sunUp,
-                        penumbraM = AVATAR_SHADOW_PENUMBRA_M,
-                    )
-                },
-            strength = strength,
-            groundYAt = groundYAt,
-        )
 
         shipShadow?.tick(
             shape =
@@ -2358,18 +1939,6 @@ class SurfaceWorldRig(
             strength = strength,
             groundYAt = groundYAt,
         )
-    }
-
-    /**
-     * 把当前开关 / 强度同步到形象的 PBR 点光源（形象没装配时静默跳过）。
-     *
-     * 点光源与光池是**同一盏灯的两半**：前者照会受光的材质（飞船 / 形象），
-     * 后者照自写着色器的地形。任何一半缺失都不影响另一半工作。
-     */
-    private fun applyLampToAvatar() {
-        val rig = avatarRig ?: return
-        rig.setLampEnabled(avatarLampEnabled)
-        rig.setLampIntensity(avatarLampIntensity)
     }
 
     /**
@@ -2544,8 +2113,7 @@ class SurfaceWorldRig(
         )
         val doorOffsetAfter = exteriorDoor?.pose?.let { PairedPortalModel.signedFrontOffsetM(door = it, pointXZ = player) }
         driver.resetAvatar(destination, lastHeadYawRadians)
-        // 回填一帧"已站定"读数：`avatar status` 与形象摆位都读它，否则调试平移之后
-        // 会显示"未推进"，而形象还停在旧位置。
+        // 回填一帧"已站定"读数：`avatar status` 读它，否则调试平移之后会显示"未推进"。
         lastLocomotion =
             HoloportStep(
                 phase = HoloportPhase.SETTLE,
@@ -2556,7 +2124,6 @@ class SurfaceWorldRig(
                 worldShift = null,
                 settleRefusal = HoloportSettleRefusal.NONE,
             )
-        lastLocomotion?.let { applyAvatarPose(it, 0.0, lastEyeStageForAvatar) }
         val groundUnderFeet = sampler.stageGroundYAt(player)
         // 回执里说清"这一趟跨过了舱外门"：本条调试平移**不会**回舱（BUG-0284），
         // 但方位选在门那一侧意味着取证者下一步还会撞上它，不如当场告诉他换个方位。
@@ -3039,7 +2606,7 @@ class SurfaceWorldRig(
      * 全部走 `PortholeSpace` 的公开 API —— 与舱内是**同一份实现**，
      * 所以地平线色、太阳方位、昼夜都按同一个 `groundSkyLook` 算出来（I2）。
      */
-    private fun applySky(handover: SurfaceHandover, eye: Vec3?) {
+    private fun applySky(handover: SurfaceHandover, eye: Vec3?, eyeAboveGroundM: Double) {
         val frame =
             SurfaceFrame(
                 anchorDirection = handover.anchorDirection,
@@ -3088,7 +2655,7 @@ class SurfaceWorldRig(
         // 天空层半径（BUG-0217）：这四层是"读深度、不写深度"的透明层，必须**比地形远**，
         // 否则加法天空层会通过深度测试压在地面上，只在脚下 10 m 以内被地形挡掉 ⇒ 一圈硬边。
         // 半径只能由地形自己报（覆盖半径随眼高变），所以这里按它的真实覆盖反算，不写常数。
-        applySkyLayerRadius()
+        applySkyLayerRadius(handover.surfaceRadiusM, eyeAboveGroundM)
 
         val sunUp = AtmosphereSky.sunUp(handover.sunDirectionBody, frame.up)
         val cloudColor = CloudLayer.cloudBaseColor(body.hasAtmosphere, sunUp)
@@ -3330,10 +2897,12 @@ class SurfaceWorldRig(
      * 四层是懒建的：第一次 `show` 时才建网格与实体。缩放要在建件那一刻就生效
      * （`buildDome` / `showSunDisk` 会读当前缩放），否则第一帧又会看到那个 10 m 小球。
      */
-    private fun applySkyLayerRadius() {
-        val reachM = terrainRig?.viewDistanceM ?: 0.0
-        val radiusM = SurfaceSkyDistance.layerRadiusM(reachM)
-        space.setSkyLayerRadiusM(radiusM.toFloat())
+    private fun applySkyLayerRadius(radiusM: Double, eyeAboveGroundM: Double) {
+        // v3 CDLOD 覆盖到地平线（无 V2 的"渲染视距 / 远带压缩"上限），天空层半径直接按
+        // "地平线到达"反算（与舱内 `advanceCdlodTerrain` 同一条公式），不再读 `TerrainSurfaceRig.viewDistanceM`。
+        val reachM = SurfaceDrawDistance.horizonReachM(radiusM, eyeAboveGroundM)
+        val skyLayerRadiusM = SurfaceSkyDistance.layerRadiusM(reachM)
+        space.setSkyLayerRadiusM(skyLayerRadiusM.toFloat())
         // 顶到上限时不变式就保不住了（天空层会重新落进地形里）—— 必须留下一条告警，
         // 而不是让"半径够不够"这件事静默失效。只打一次，避免高高度时刷屏。
         if (!skyLayerCeilingWarned && SurfaceSkyDistance.exceedsCeiling(reachM)) {
@@ -3345,64 +2914,6 @@ class SurfaceWorldRig(
             )
         }
     }
-
-    /**
-     * 把近景视差（R1）的深度倍率写到当前地形 rig（`surface relief` 的地表 Stage 入口）。
-     *
-     * 只重写一个 uniform，不重建网格 —— 这是"同一机位扫深度"的唯一通道
-     * （跨构建 A/B 会连机位一起换掉，读数不可比，见 BUG-0220）。
-     *
-     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前倍率）
-     */
-    fun applyReliefDepthScale(): Int = terrainRig?.applyReliefDepthScale() ?: 0
-
-    /**
-     * 把照片细节贴图（T4）的混合权重写到当前地形 rig（`surface texture` 的地表 Stage 入口）。
-     *
-     * 只重写一个 uniform：贴图与 UV 不变，"有关 / 无贴图"在同一机位上只差这一个数。
-     *
-     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前权重）
-     */
-    fun applyDetailTextureMix(): Int = terrainRig?.applyDetailTextureMix() ?: 0
-
-    /**
-     * 让地形流水线按当前 `DebugSwitches.terrainEdgeBand` 重建全部块（`terrain edges` 的地表 Stage 入口）。
-     *
-     * 边界带是**烘进顶点缓冲**的，改开关只改一个 bool 不会让已上传的块变化；
-     * 必须整条流水线重传，否则在 T3 里切开关"看起来没生效"。
-     *
-     * @return 本次释放重建的槽位数；还没有地形 rig 时为 0（新块上传时会读当前开关）
-     */
-    fun applyTerrainEdgeBand(): Int = terrainRig?.rebuildAllChunks() ?: 0
-
-    /**
-     * 让地形流水线按当前 `DebugSwitches.terrainSeamStitch` 重建全部块（`terrain seam` 的地表 Stage 入口）。
-     *
-     * 缝合结果烘在顶点高度里，改开关必须重传，否则同机位 A/B 只会拿到两张一样的帧。
-     *
-     * @return 本次释放重建的槽位数；还没有地形 rig 时为 0
-     */
-    fun applyTerrainSeamStitch(): Int = terrainRig?.rebuildAllChunks() ?: 0
-
-    /**
-     * 把照片细节贴图**宏观层**的强度写到当前地形 rig（`surface macro` 的地表 Stage 入口）。
-     *
-     * 与 [applyDetailTextureMix] 同一条：只重写一个 uniform，贴图与 UV 不变，
-     * 所以"有没有宏观层"在同一机位上只差这一个数（BUG-0220 的 A/B 纪律）。
-     *
-     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前强度）
-     */
-    fun applyDetailMacroStrength(): Int = terrainRig?.applyDetailMacroStrength() ?: 0
-
-    /**
-     * 把**载具照明灯**增益写到当前地形 rig（`surface lamp` 的地表 Stage 入口）。
-     *
-     * 灯心就是观察者，出舱后它落在落点附近 —— 与"船停在光柱旁"是同一处，
-     * 所以这条在 T3 里也成立，不需要另算船的位置。
-     *
-     * @return 实际写入的槽位数；还没有地形 rig 时为 0（新块上传时会带上当前增益）
-     */
-    fun applyShipLamp(): Int = terrainRig?.applyShipLamp() ?: 0
 
     /**
      * GPU 云穹顶的本帧读数（`cloud status` 用）。
@@ -3690,7 +3201,7 @@ class SurfaceWorldRig(
                 "%.1f".format(stats.intervalP95Ms)
             })ms 地形tick=(${"%.1f".format(stats.tickP50Ms)}/${"%.1f".format(stats.tickP95Ms)})ms " +
                 "槽位=${stats.slotCapacity} 在画=$residentChunks/计划=$wantedChunks " +
-                "${terrainRig?.seamReadout() ?: "缝合=-"} " +
+                "CDLOD实例=${cdlodRig?.instanceCount() ?: 0} " +
                 "眼高=${"%.1f".format(eyeAboveGroundM)}m",
         )
     }
@@ -3716,7 +3227,8 @@ class SurfaceWorldRig(
 
     /** 按当前环形缓冲算一次分位（样本为空时返回全 0，槽位仍如实给出）。 */
     private fun frameStats(): FrameStats {
-        val slots = terrainRig?.slotCapacityValue() ?: 0
+        // v3 CDLOD 无"槽位容量"（那是 v2 瓦片流几何叶子上限）；用当前在画实例数顶替槽位读数。
+        val slots = cdlodRig?.instanceCount() ?: 0
         if (frameSampleCount <= 0) {
             return FrameStats(0, 0.0, 0.0, 0.0, 0.0, slots)
         }

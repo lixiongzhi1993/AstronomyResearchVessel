@@ -3,9 +3,9 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-12-11 |
-| 最后更新 | 2026-12-11 |
-| 状态 | 已修复 · 模拟器已证缝合在跑（`T3-FRAME 缝合=56块/88边`）；C3 / C4 的整幅对比待补 |
-| 复现次数 | 1 |
+| 最后更新 | 2026-12-12 |
+| 状态 | 已修复（第 2 轮）：固定 1 m 裙边不足以覆盖跨级合并 / 拆分后的弦差，已改为「3 格渐变折叠 + 按实测拉动加深裙边 + 近场弦失效重建」；JVM 已验证，真机 / 模拟器画面待复测 |
+| 复现次数 | 2 |
 | 影响模块 | `surface`（瓦片流地形 / 裙边）、`tablet`（调试指令） |
 | 回归锁 | `TerrainSeamStitchTest`（4 条）+ `TiledSeamDepthTest`（保留作"未缝合基线"对照） |
 | 相关文档 | [修改报告](../changes/2026-12-11-terrain-seam-stitching.md) · [`tiled-terrain-path.md` §4.4](../design/tiled-terrain-path.md) · [`continuous-terrain-research.md`](../design/continuous-terrain-research.md) |
@@ -72,11 +72,16 @@
 | 2 | 建块时边界顶点用弦高；已缝合边裙边降到 `1 m`，未缝合边仍 `5%`；新增调试边界带 | `surface/TerrainChunkMesh.kt` |
 | 3 | 每帧按「计划叶子 ∪ 在屏块」算缝合表（集合指纹不变则跳过），弦随建块任务下发；`rebuildAllChunks()` 供开关重传 | `surface/adapter/TerrainSurfaceRig.kt` |
 | 4 | 取证设施 `terrain edges on\|off`（每块四条边叠 6 m 宽洋红窄带，产品恒关） | `debug/DebugSwitches.kt` · `debug/command/*` · `tablet/PortholeEditorHost.kt` |
+| 5 | **3 格渐变折叠**：弦修正不再只压在边界顶点上（那会在 1 格内形成 ~30° 陡坎），而是沿 `1.0 → 0.75 → 0.25 → 0` 在 3 格内衰减到真实高度场；距离 0 处仍逐位对齐粗块弦 | `surface/TerrainSeamStitch.kt`（`foldedHeightAt` / `foldWeightAt`） · `surface/TerrainChunkMesh.kt` |
+| 6 | **裙边按实测拉动加深**：建块时在每条已缝合边量 `pull = \|弦 − 真实高度\|`，裙边深 = `max(1 m, pull + 1 m)`。弦失效时自动兜住开口，不再靠"固定 1 m"或"5% 块边长" | `surface/TerrainChunkMesh.kt` |
+| 7 | **近场弦失效检测 + 原地重建**：每帧对比 `bakedChords` 与实际弦，只查前 12 名（覆盖脚下 ~500 m）且与变化块相邻的叶；用 `pool.upload` **原地覆盖同一槽**，不经过释放 / 重新上屏（避免黑帧 / 天空闪一帧），限速 1 块/tick、30 帧冷却 | `surface/adapter/TerrainSurfaceRig.kt`（`planSeamRefreshes` / `drainSeamRefreshes`） · `surface/adapter/TerrainMeshPool.kt`（`slotOfKey`） |
+| 8 | 相邻判定统一到整数格：`TileAdjacency.touches` 一次覆盖"同面同种子 / 跨级 / 跨面 / 跨天体"，计划器与重建共用同一判据 | `surface/tiled/TileAdjacency.kt` · `surface/tiled/TiledTerrainPlanner.kt` |
 
 **不变式**（修复后必须一直成立的那句话，写成可断言的形式）：
 
-> 对任意跨越相邻叶子边界的细块边界顶点（角点除外），它的高度与粗块该位置弦的差值 ≤ 1 cm；
-> 已缝合边上的裙边深度 = `TerrainChunkMeshBuilder.STITCHED_SKIRT_DEPTH_M`（1 m）。
+> ① 对任意跨越相邻叶子边界的细块边界顶点（角点除外），它的高度与粗块该位置弦的差值 ≤ 1 cm；
+> ② 该修正沿边界法向在 3 格内余弦衰减到真实高度场（第 4 格起差 < 1 mm），不留 1 格陡坎；
+> ③ 已缝合边上的裙边深度 ≥ `该边实测 pull + 1 m`，且 ≥ 1 m —— 弦失效到重建之间也不露天空。
 
 ## 5. 验证
 
@@ -87,19 +92,22 @@
 | 全量单测 | 首轮 3 项失败（`TerrainChunkShaderParamsTest`：载具照明灯新增 2 个 GPU 端口，期望未同步）；**本轮补齐期望后 6882 项 0 失败** | `模拟器已验证` |
 | 模拟器贴地实拍（火星日面 / `sun phase 20` / 5 m 停靠，2026-12-11） | `T3-FRAME ... 缝合=56块/88边` ⇒ 产品路径确实在缝合；`terrain seam off` 后同机位 A/B 有 **902 px** 变化（最大 54 级），集中在 y 1194–1474 / x 1467–2003 的一条块边界 | `模拟器已验证`（画面状态，不判帧率） |
 | 模拟器整幅 A/B（C3 / C4） | **仍缺**：`rebuildAllChunks` / `land` 之后截图管道返回同一帧（KB C93），两帧只在上述 902 px 上有差；要整幅对比必须每次 `board` → 重新下降 → `egress` 重建 Stage | `未验证` |
+| JVM 第 2 轮（`TerrainSeamStitchTest` / `ScratchSeamRefreshCost`） | 折叠衰减：距离 0 逐位对齐、1/2/3 格权重 0.75/0.25/0、第 4 格起与真实高度差 **< 1e-3 m**；裙边：缝合顶点 ≥ `pull + 1 m`、不超过 `max(pull) + 2 m`；近环 63 块检测 **0.25 ms**、单块重建 **6.9 ms**、近环最大 pull **30.92 m** ⇒ 裙边 31.92 m | `模拟器已验证`（JVM 纯函数） |
+| 全量单测（第 2 轮） | `:app:testDebugUnitTest` 6882+ 项 **0 失败** | `模拟器已验证` |
 
 **未验证的部分**：
 
 - 模拟器同机位 A/B（缝合前 / 后、`terrain edges on` / `off`）；
-- 真机任何读数；
-- 父级兜底退出后，细块仍用"对祖先块"的旧弦：理论上会留下小于原缺陷的残余台阶，未实测；
-- 缝合表重算的单次耗时（只在集合变化时发生）。
+- 真机画面（第 2 轮修法只过了 JVM，真机缝隙是否消失待复测）；
+- 近场原地重建在真机低帧率下的观感（`pool.upload` 是否会让该块闪一帧黑）；
+- 前 12 名之外的块（> ~500 m）弦失效时只靠加深裙边兜底，未实测是否仍有细缝。
 
 ## 6. 复测清单（每次编译后）
 
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest --tests "com.spacetraveler.surface.TerrainSeamStitchTest"
 .\gradlew.bat :app:testDebugUnitTest --tests "com.spacetraveler.surface.tiled.TiledSeamDepthTest"
+.\gradlew.bat :app:testDebugUnitTest --tests "com.spacetraveler.surface.tiled.TileAdjacencyTest"
 ```
 
 人工 / 日志判据（无法 JVM 化时）：
@@ -132,11 +140,31 @@
 
 **如果只能留一句**：验收判据必须能直接否掉"把缺陷盖住"的修法。
 
+**第 2 轮补一条**：**兜底的量必须是测出来的，不能是拍的**。第 1 轮把已缝合边的裙边写死成
+`1 m`，理由是"顶点已经对齐，裙边只需要遮住浮点误差"；这个理由只在**弦还有效**时成立。
+邻居 LOD 一合并 / 拆分，弦就换了，`pull` 立刻到 **30.92 m** —— 判定"顶点对齐"的测试永远绿，
+画面却在露天空。凡是"用一个常量盖住误差"的地方，都要再问一句：
+**产生这个误差的输入会不会变？变了之后这个常量还是上游量的上界吗？**
+若答不上来，就把常量换成"实测误差 + 余量"。
+
 ## 8. 复现历史
 
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-11 | 模拟器截图 + JVM 量化 | 火星日面 5 m 停靠，`失衡=29`、`裙边=63/63` | —（首次） | — |
+| 2 | 2026-12-12 | 真机（PICO Space Pro）低空 / 贴地观察，位姿回模拟器复刻 | 真机低空飞行与贴地时，块与块之间仍见**缝隙**（不是台阶而是透出天空的开口），低空比贴地更明显 | ① 缝合只把**细块顶点投到粗块弦**上，已缝合边的裙边被固定压到 `1 m`；② 邻居 LOD 合并 / 拆分后弦已失效，但细块仍按**旧弦**建块，`pull` 可达 **30.92 m**（JVM 实测），`1 m` 裙边根本盖不住；③ 看不到台阶就以为修好了 —— 判据只测"顶点与弦重合"，没测"弦本身是否还有效" | 现象从「长直边台阶」变成「块间开口露天空」；用 `terrain edges` 与 `T3-TILED` 读数无法区分，必须查"弦失效后裙边深是否够" |
+
+**第 2 轮复现的量化（JVM，地球 6371 km / 振幅 6 km / 5 m 眼高）**：
+
+| 量 | 值 | 含义 |
+| --- | --- | --- |
+| 单块重建（带弦） | 中位 **6.9–8.5 ms** | 近场重建 1 块的代价，可在后台协程里跑 |
+| 63 块弦重算（检测） | 中位 **0.25–0.38 ms** | 每帧全量检测也够便宜 |
+| 近环最大拉动 | **30.92 m** | 弦失效时固定 1 m 裙边必然露缝 |
+| 前 12 名块覆盖 | 边 19–305 m，中心距脚下 ≤ **498 m** | 只重建近场 12 块即可覆盖肉眼可见缝的尺度 |
+
+**第 2 轮的修法**（对应 §4 第 5–8 条）：3 格余弦渐变折叠、按 `pull` 加深裙边、
+近场弦失效检测 + 原地重建、跨面 / 跨种子统一用整数格判邻。
 
 ## 9. 未决 / 边界
 

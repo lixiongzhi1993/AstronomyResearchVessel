@@ -73,17 +73,19 @@ object AutoFacingGuidance {
     /**
      * 这一帧是否由自动朝向接管姿态。
      *
-     * 五个条件必须同时成立，任一不成立就立刻交回玩家：
+     * 六个条件必须同时成立，任一不成立就立刻交回玩家：
      *
      * | 条件 | 为什么 |
      * | --- | --- |
      * | 有锁定目标 | 没有目标就没有"朝向谁" |
+     * | 目标是可跃迁结构（非星体） | 星体只能锁定、不可跃迁（`WarpTargetKind.isCelestialBody`）；锁定星体时没有"跃迁准备"，不应接管姿态（BUG-0379） |
      * | 杆在越界档 | 推杆 = 出发意图；松杆 / 降档 = 取消（负责人 2026-11-25） |
      * | 档位还不是跃迁档 | 进入跃迁档之后时间线开始走，姿态归 `applyWarpAlignment` |
      * | 跃迁时间线处于 `IDLE` | 对齐 / 充能 / 跃迁途中不许与 `slerp` 同帧写姿态 |
      * | 姿态未被别的流程占用 | 地表接近 / 起飞 / 停靠由 `SurfaceApproach` 独占 |
      *
      * @param hasLockedTarget 是否有跃迁锁定目标
+     * @param targetIsCelestial 锁定目标是否是**星体**（不可跃迁）；锁定星体时本函数恒为 `false`
      * @param leverInOverdrive 推力杆是否在**越界档**（`ThrottleLever.isOverdrive`）
      * @param tierIsJump 当前档位是否已是跃迁档（`ThrottleTier.isJump`）
      * @param warpOwnsAttitude 跃迁时间线是否已接管姿态（相位不是 `IDLE`）
@@ -92,12 +94,14 @@ object AutoFacingGuidance {
      */
     fun isActive(
         hasLockedTarget: Boolean,
+        targetIsCelestial: Boolean,
         leverInOverdrive: Boolean,
         tierIsJump: Boolean,
         warpOwnsAttitude: Boolean,
         attitudeOwnedExternally: Boolean,
     ): Boolean =
         hasLockedTarget &&
+            !targetIsCelestial &&
             leverInOverdrive &&
             !tierIsJump &&
             !warpOwnsAttitude &&

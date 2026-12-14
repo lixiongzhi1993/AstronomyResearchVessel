@@ -659,10 +659,16 @@ token outputs:spatial:vertex.connect = </Root/X/XMaterial/GeometryModifier.outpu
    不暴露 UV ⇒ **Color 是唯一可用的插值通道**。但**采样不受这条限制**：可以自造 UV
    去查贴图，见 §4.0.9 —— 外部数据（高度场等）仍能进顶点阶段，走贴图而不是 UV 属性。
 3. **一份材质只能一个 `Custom Function`**（§4.0.4.0）在这条路上**不构成障碍**：
-   顶点阶段那个可以和片元阶段那个是**同一个** `Custom Function` 节点图吗？
-   —— 不是。本次探针用的是**顶点阶段独占**一个 `Custom Function`、片元阶段用内置
-   `Geom Color`。若地形材质既要片元着色又要顶点阴影，需要把两者合并进**同一个**
-   `Custom Function` 的输出端口，或让片元改用内置节点组合（**未验证**，见 §8）。
+   顶点阶段那个和片元阶段那个**可以是同一个 `Custom Function` 节点图**（2026-12-13 已验证）：
+   一个 `Custom Function` 的多个输出可以分别接 `GeometryModifier.modelPositionOffset`（vertex）
+   与 `UnlitSurface.inputs:color`（fragment），MaterialX 会在两个阶段各生成一次调用。
+   **但**：函数体会被**整体 inline 到引用它的每个阶段**，`dFdx`/`dFdy`（片元专用内置）
+   若裸写在函数体里，会泄漏进顶点阶段导致编译失败、材质被 pack 静默丢弃（探针
+   `DualStageDfdxMaterial` 只有 `.mat`/`.mtlx`、无 `.material`）。
+   **解法**：用 `#ifdef HAS_MODIFIER_POSITION`（生成器在 vertex 阶段注入、fragment 没有）
+   把 `dFdx` 隔离在 fragment 分支 —— 探针 `DualStageGuardedMaterial` 进包验证通过。
+   探针见 `probe/Sources/Assets/dualStage.glsl`（`dualStageGuarded`）与
+   `DualStageProbeScene.usda`；CDLOD 的顶点坡面差分可删掉、片元拿回 dFdx 微法线。
 
 #### 影响
 
@@ -1208,6 +1214,112 @@ $sdk  = "$env:USERPROFILE\.pico\6.2\editor\spatialbundle\resources\shader_sdk.db
   实测账见 [`docs/perf/2026-12-10-planet-surface-shader-gpu-feasibility.md`](../../perf/2026-12-10-planet-surface-shader-gpu-feasibility.md) §13。
 
 **档位**：`官方语料核对`（api-reference / experience 原文）；真机行为另见 perf 文档。
+
+### 4.0.20 ShaderGraph 有 `instancecustomdata` 节点读 `MeshInstancesResource` 的逐实例数据（2026-12-12，`官方语料 + 本机 mtlx 核实`）
+
+**事实**（三处来源互相印证）：
+
+| 来源 | 内容 |
+| --- | --- |
+| 官方 `llms.txt` 节点索引 | `[Instance Custom Data]`：用于返回 `MeshInstancesResource` 实例 custom data 里的浮点值 |
+| 本机 `spatial_lib/spatial_lib_defs.mtlx` | `ND_instancecustomdata`：输入 `in1` = `Index`（整数，`uimin=0 uimax=15`），输出 `float` |
+| 本机 `spatial_lib/genglsl/spatial_lib_genglsl_impl.mtlx` | GLSL 实现 = `getInstanceCustomData({{in1}} / 4)[{{in1}} % 4]` —— customData 按 `vec4` 分块存，16 个 float = 4 个 `vec4` |
+
+`getInstanceCustomData(i)` 是**引擎注入的内置函数**（编辑器资源里搜不到定义，与 `getPositionObjectSpace()`
+同类，§4.0.4），返回第 `i` 个 `vec4`；节点 index 0–15 映射 `vec4[i/4]` 的第 `i%4` 个分量。
+
+**配套 API**（官方文档 + 样例 `sample_mesh.md` `MeshInstancesCustomDataEntity`）：
+
+- `MeshInstancesResource.create(name, customDataCount, instances)`，`customDataCount` 范围 0–16；
+- 每实例 `Instance(id, transform, FloatArray(16))`，`transform` 由引擎**自动应用**（`EXT_mesh_gpu_instancing`）；
+- 官方样例只演示了**片元阶段**读 customData 给实例上色（`color.r@[1] / g@[5] / b@[9]`），
+  **未演示顶点阶段**读 customData（本文件 §4.0.8 只验证了顶点阶段写 `color` / 采样贴图）。
+
+**影响**：
+
+- 这是"行星 CDLOD：一个共享网格 + N 个 chunk 实例 + 1 个 draw call"方案的关键通道
+  （见 [`docs/design/seamless-landing-v3-continuous-cdlod.md`](../../design/seamless-landing-v3-continuous-cdlod.md) §3.2）。
+- **顶点阶段读 `instancecustomdata` + 改 `modelPositionOffset` 已在模拟器验证**（§4.0.21，闸门 V1/V2），
+  **真机尚未验证** —— 模拟器证明了"逐实例读 + 顶点位移"通道成立，真机只差 Adreno 冷编帧时（V3）。
+
+**档位**：`官方语料核对 + 本机 mtlx 核实`（节点与实现确实存在）+ **`模拟器已验证`**（顶点阶段逐实例读 + 顶点位移，§4.0.21）；**真机 `未验证`**（Adreno 冷编帧时、逐实例行为）。
+
+### 4.0.21 `instancecustomdata` 在顶点阶段**严格逐实例**，且驱动 `modelPositionOffset` 真实位移（2026-12-12，`模拟器已验证`）
+
+**实验**（`InstanceCustomDataProbe`，三件套对照，截图 `probe-7-interact.png`）：
+
+- **绿对照**：单方块 + `UnlitMaterial`，`x = −0.5 m`（验证原始网格渲染）。
+- **蓝对照**：`MeshInstancesResource` 3 实例 + `UnlitMaterial`，每实例 `transform` 沿 +X 排开 `−0.2 / 0 / +0.2 m`，`customData` 全 0（验证 transform 逐实例）。
+- **红探针**：`MeshInstancesResource` 3 实例，`customData[0] = [0.4, 0.1, 0.2]`（**乱序**），
+  材质用 `ND_instancecustomdata`（`Index=0`）读 `customData[0]`，**同时**接
+  `ND_geometrymodifier_vertexshader.inputs:modelPositionOffset`（X 位移）和 `OffsetColor` 的 R 通道（把同一个值可视化）。
+
+**结果**（像素逐列剖面，标尺 720 px/m、`0 m = 944 px`）：
+
+| 红方块 | 屏幕位置 | 米 | R 值 | 对应 `customData[0]` |
+| --- | --- | --- | --- | --- |
+| 最暗 | `x≈1010 px` | `+0.10 m` | `98` | `0.1` |
+| 中间 | `x≈1060 px` | `+0.20 m` | `136` | `0.2` |
+| 最亮 | `x≈1230 px` | `+0.40 m` | `186` | `0.4` |
+
+三个红方块落在**三个不同位置**、亮度**单调随 `customData[0]` 递增**，与乱序的三份 customData
+一一对应；蓝对照 3 实例按 transform 排开（`0.3 / 0.5 / 0.7 m`）。绿对照在 `−0.5 m` 原位。
+
+**结论**：
+
+1. `ND_instancecustomdata` 在**顶点阶段严格逐实例**（per-instance）：每个实例读自己的
+   `customFloatData[i]`，不是批次统一值、不是"最后一个 / 第一个实例"。
+2. `ND_geometrymodifier_vertexshader` 的 `modelPositionOffset` 在顶点阶段**真实产生几何位移**
+   （物体空间 X 偏移），与 §4.0.8（顶点阶段写 color / 采样贴图）拼成"顶点阶段三件事"。
+3. 二者结合 = **"一个共享网格 + N chunk 实例 + 顶点阶段逐实例位移 + 1 draw call"通道在模拟器上打通**
+   —— v3 CDLOD 方案（[`docs/design/seamless-landing-v3-continuous-cdlod.md`](../../design/seamless-landing-v3-continuous-cdlod.md) §3.2）
+   的**闸门 V1（顶点读 customData）与 V2（顶点改位置）同时通过**（模拟器档）。
+
+**注意事项（别误读）**：
+
+- 这是**模拟器**（宿主机 NVIDIA 显卡）的结论。`per-instance` 是着色器语义（引擎注入
+  `getInstanceCustomData`，不依赖具体 GPU），但**真机 Adreno 的冷编帧时（V3）仍 `未验证`**。
+- 同一实验把 `customData[0]` 同时接到 `modelPositionOffset` 和 `OffsetColor`，所以"位移"与"亮度"
+  是**同一个值**的两个投影——亮度台阶只是位移的**可视化证据**，不是额外结论。
+- 偏移 `0.1` 与 `0.2` 相距 0.1 m（72 px），方块宽约 0.14 m（100 px），故二者在屏上**部分重叠**
+  成一段宽约 0.21 m 的连通域，但逐列 R 值仍在 `x≈1020/1030` 处跳变（98→136），证明是两个实例。
+- 之前一次取证（`probe-4ctl-v30`，偏移 `[0, 0.2, 0.4]`）只看到 `0.4` 一个方块，是那次**判读条件
+  不足**（偏移按升序排列，无法区分"逐实例"与"读到最大/最后一个值"），不是"收缩到一个值"——
+  本轮**乱序偏移** + **分离蓝对照**把结论钉死了。
+
+### 4.0.22 顶点直接读取已绑定图像的整数纹素（2026-12-14）
+
+- **事实**：本工程生成的 CDLOD 材质在顶点 `Custom Function` 中可对
+  `materialParams_DemElevationImage_file` 使用 `textureSize` / `texelFetch(..., 0)`。
+  整数行索引不会经过 `image` 节点的 UV 转换。
+- **证据**：`CdlodVertexScene` 保留 `ND_image_color3` 连线，运行时替换为已翻行的
+  `EarthDemTexture`。直接按原图行号采样时，东经 90° 的北纬 42° 画海、南纬 42° 画陆；
+  见 [BUG-0154 §12](../../bugs/BUG-0154-low-altitude-window-shows-sky-only.md)。
+- **档位**：模拟器已验证；真机未验证。生成符号不是 SDK 的稳定 API。
+- **影响**：直接读已翻行纹理时，取 `height - 1 - clamp(row, 0, height - 1)`。
+  不要再次翻转上传位图，否则会影响仍走 `image` 节点的其它材质。升级工具链须复查生成符号及陆海对照。
+
+### 4.0.23 GeometryModifier 的 `modelPositionOffset` 在**场景根/world** 相加，不代做父实体旋转（2026-12-14）
+
+- **事实**：生成的 `mx_geometrymodifier_vertexshader.glsl` 里，`HAS_MODIFIER_POSITION` 分支是
+
+  ```glsl
+  if (SPATIAL_PIPELINE) {
+      material.worldPosition.xyz += mulMat3x3Float3(inverse(getWorldToRootMatrix()), modelPositionOffset);
+  } else {
+      material.worldPosition.xyz += modelPositionOffset;
+  }
+  ```
+
+  即：位移先按**平台根变换**换到 world，再相加；**父实体的 `TransformComponent.rotation`
+  不会被补上**。顶点位置本身（`position`）是被父级正常旋转的。
+- **证据**：`editor-asset/src/main/res3d/probe/Sources/Assets/cdlodVertex.glsl` 与生成的
+  `.material` 内联体；同机位 A/B 见 [BUG-0386 §8.2](../../bugs/BUG-0386-cdlod-level-band-budget-square-cliffs.md)：
+  位移留在体固系、实例被 `skyToStage` 旋转时，斜视出现浮空矩形片，正俯视不可见。
+- **档位**：模拟器已验证（几何契约 + 画面）；真机未验证。生成符号不是稳定 API。
+- **影响**：挂在**有旋转的父实体**下的几何修改器，位移必须自己乘上 `父→场景根` 的旋转，
+  且要**先减掉共享网格（object 空间）的原始顶点位置**，否则每个顶点会多叠一次网格坐标。
+  法线同理：输出空间必须与位移一致，否则片元光照会随父级姿态转歪。
 
 ---
 

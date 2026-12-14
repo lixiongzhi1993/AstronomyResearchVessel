@@ -111,6 +111,7 @@ data class MusicBoxLocalTrackRow(
     val label: String,
     val artist: String?,
     val durationMs: Long,
+    val folder: String = "",
 ) {
     /** 时长文本（`4:05` / `--:--`），与草稿行同一种写法。 */
     val durationLabel: String
@@ -175,25 +176,14 @@ interface MusicBoxPanel {
     /** 改名（空名恢复原名）。 */
     fun renameBody(fingerprint: String, name: String): String
 
-    /**
-     * 本机音乐清单（应用内选择用）。
-     *
-     * 只在 [refreshLocalTracks] 之后有值；页面每次进「添加音乐」时先调它再读。
-     * 为空可能是「没权限」也可能是「本机真没有音乐」，两者用 [audioPermissionGranted] 区分。
-     */
-    fun localTracks(): List<MusicBoxLocalTrackRow>
+    /** 按次读取本机音频，关闭选歌页后取消本次加载。 */
+    suspend fun localTracks(): List<MusicBoxLocalTrackRow>
+
     /** 当前是否已持有读本机音乐的权限。 */
     fun audioPermissionGranted(): Boolean
 
-    /** 请求读本机音乐的权限（结果异步；授权后页面再调 [refreshLocalTracks]）。 */
+    /** 请求读本机音乐的权限，授权后页面自动加载。 */
     fun requestAudioPermission(): String
-
-    /**
-     * 重新扫本机音乐。
-     *
-     * @return 一行结果（`找到 12 首` / `没有读音乐权限`），显示在页面底部
-     */
-    fun refreshLocalTracks(): String
 
     /** 直接用一个 URI / 路径加一首（调试与"分享到"路径用）。 */
     fun addTrack(fingerprint: String, uriOrPath: String): String
@@ -215,4 +205,19 @@ interface MusicBoxPanel {
 
     /** 点列表行：选中该天体的唱片（放大到 20 cm）。 */
     fun selectBody(fingerprint: String): String
+}
+
+/** 相对路径按目录边界匹配，只搜索当前层的文件名。 */
+internal class AudioFolder(tracks: List<MusicBoxLocalTrackRow>, path: String) {
+    private val prefix = if (path.isEmpty()) "" else "$path/"
+    val children = tracks.asSequence().map { it.folder }
+        .filter { it != path && it.startsWith(prefix) }
+        .map { it.removePrefix(prefix).substringBefore('/') }
+        .distinct().sortedWith(String.CASE_INSENSITIVE_ORDER).toList()
+    private val files = tracks.filter { it.folder == path }
+
+    fun search(query: String): List<MusicBoxLocalTrackRow> {
+        val words = query.trim().split(Regex("\\s+"))
+        return files.filter { file -> words.all { file.label.contains(it, ignoreCase = true) } }
+    }
 }

@@ -250,9 +250,13 @@ object RenderTargetClassifier {
             val candidate = candidates[index]
             val angle = angleToForwardDegrees(forward, candidate.direction)
             angles[index] = angle
-            // 圆面外沿进视野即算"已入视"：大天体贴着视野边缘时球心在外、盘面已经进来
+            // 圆面外沿进视野即算"已入视"：大天体贴着视野边缘时球心在外、盘面已经进来。
+            // **必须按画出来的半角判**（`displayHalfAngleDegrees`）：地球这类天体
+            // θ_phys = 84° 而画出来被夹到 60°，按物理半角算 `132.9° − 84° = 48.9° ≤ 49°`
+            // 会判成"已入视"，于是它每 30 s 抢一次 `SALIENT` 再退回（翻档）。
+            // 按画出来的 60° 算是 `72.9° > 49°` ⇒ 不在视野内，与屏幕上的事实一致。
             sighted[index] =
-                (angle - candidate.physicalHalfAngleDegrees) <= (VIEW_HALF_ANGLE_DEG + VIEW_MARGIN_DEG)
+                (angle - drawnHalfAngleDegrees(candidate)) <= (VIEW_HALF_ANGLE_DEG + VIEW_MARGIN_DEG)
             renderTarget[index] = isRenderTarget(candidate)
             enterSeconds[index] =
                 entersViewSeconds(
@@ -355,6 +359,26 @@ object RenderTargetClassifier {
     /** 预判量是否落在窗口内（`0` 也算：已经 / 即将成立；`null` = 不会发生）。 */
     private fun entersWithinWindow(seconds: Double?, window: Double): Boolean =
         seconds != null && seconds <= window
+
+    /**
+     * 这颗天体**画出来**的半角（度）：`displayHalfAngleDegrees`。
+     *
+     * 与 `physicalHalfAngleDegrees` 的区别是两处夹取：小目标有显示下限（不被画成不可见），
+     * 大目标被夹到 60°（`SkyBody.halfAngleDegrees` 的上限）。"已入视"问的是
+     * "屏幕上那块圆面的外沿进来没有"，所以必须用画出来的这一份。
+     *
+     * 退化（调用方没填 / 给了非正值）时退回物理半角：宁可保守，也不把已经画在
+     * 屏幕上的东西判成看不见。
+     *
+     * @param candidate 候选
+     * @return 度
+     */
+    private fun drawnHalfAngleDegrees(candidate: RenderCandidate): Double =
+        if (candidate.displayHalfAngleDegrees > 0.0 && candidate.displayHalfAngleDegrees.isFinite()) {
+            candidate.displayHalfAngleDegrees
+        } else {
+            candidate.physicalHalfAngleDegrees
+        }
 
     /**
      * 一帧的层级（把分类结果与 [RenderTiers] 接起来）。

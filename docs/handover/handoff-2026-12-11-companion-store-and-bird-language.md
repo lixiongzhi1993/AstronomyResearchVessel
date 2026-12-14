@@ -43,7 +43,7 @@
 
 | 判据 | 结论 | 档位 |
 | --- | --- | --- |
-| 全量单测 | `BUILD SUCCESSFUL`，6882 项 0 失败（含新增 `CompanionUtteranceTest` 6 例、`ShipLampTest`、`TerrainSeamStitchTest` 4/4、`StoreDeployAnchorTest` 7 例） | 模拟器 / JVM |
+| 全量单测 | `BUILD SUCCESSFUL`，6888 项 0 失败 / 1 跳过（750 份测试类结果统计；含新增 `CompanionUtteranceTest` 6 例、`ShipLampTest`、`TerrainSeamStitchTest` 4/4、`StoreDeployAnchorTest` 7 例） | 模拟器 / JVM |
 | 气泡与伴音成对 | 日志 `BIRD: 气泡 → 啾！有蜜！（伴 birdChirpHungry，10 s）`、`啾～好甜（伴 birdChirpHappy，10 s）` —— 每次气泡都带一条 `伴 <声音键>` | 模拟器 |
 | 花蜜抽干 → 花瓣 / 花蕊消失 | 三次采食吃完 200 点：`NECTAR: 花的状态=凋谢（只剩茎与花托）`；`bird status` 写 `状态=凋谢（只剩茎与花托） 花蜜=0/200.0（已抽干）`；同机位 A/B 差异 2.34% 像素、全落在花头（x≤380 / y 792–1475），掩码内均值 `(59,55,59) → (24,10,6)` | 模拟器 |
 | 商城召唤落点 | `store use star_nectar` → `来源=平板旁 浮空=是`，花 `(1.04,1.78,−0.18)` 与平板 `(0.14,1.90,−0.79)` 同高、横向 0.46 m；浮空花仍可采食（花蜜 200→119→0） | 模拟器 |

@@ -1,0 +1,36 @@
+{
+  "object": "航线规划",
+  "sources": [
+    "app/src/main/res/values/strings.xml"
+  ],
+  "instructions": "航线规划的使用方法与常见问题",
+  "clips": [
+    {
+      "id": "addroute",
+      "answer": "先锁定目的地，再点加入锁定目标。",
+      "questions": [
+        "怎么添加航点",
+        "怎么规划航线",
+        "怎么把目标加入航线"
+      ]
+    },
+    {
+      "id": "autoroute",
+      "answer": "确认好航点顺序，再点开始航线，交给自动驾驶。",
+      "questions": [
+        "怎么开始航线",
+        "怎么开启自动驾驶",
+        "航线怎么启动"
+      ]
+    },
+    {
+      "id": "editroute",
+      "answer": "运行中不能改草稿，出发前可以逐行移除航点。",
+      "questions": [
+        "怎么删除航点",
+        "为什么不能编辑航线",
+        "航线草稿怎么修改"
+      ]
+    }
+  ]
+}

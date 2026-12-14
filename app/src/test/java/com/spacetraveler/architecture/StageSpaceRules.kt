@@ -25,7 +25,7 @@ import java.io.File
  * | --- | --- | --- |
  * | `tablet/HmdPoseSource.kt` | 头姿（Stage） | `PortholeEditorHost.currentEyePositionM()` / `SurfaceStage.contentHeadPose()` / `MediaImmersivePage` |
  * | `hud/adapter/ControllerRaySource.kt` | 手柄射线（Stage） | `PortholeEditorHost.controllerRayOf()` → `stageToContentPointer` |
- * | `tablet/EyeRaySource.kt` | 眼球注视射线（Stage） | 同上（`controllerRayOf` 的降级分支） |
+ * | `gaze/adapter/EyeTrackingSource.kt` | 眼球注视射线（Stage） | 同上（`controllerRayOf` 的降级分支） |
  * | `avatar/adapter/HandPoseSource.kt` | 手部关节（Stage） | `PortholeEditorHost.sampleCabinHand()` 逐关节换算 |
  * | `locomotion/adapter/ThumbstickInput.kt` | 摇杆轴（无量纲） | 不需要（不是位置） |
  * | `debug/ControllerProbe.kt` | 调试读数 | 不需要（只打日志） |
@@ -45,7 +45,7 @@ object StageSpaceRules {
             "debug/ControllerProbe.kt",
             "hud/adapter/ControllerRaySource.kt",
             "locomotion/adapter/ThumbstickInput.kt",
-            "tablet/EyeRaySource.kt",
+            "gaze/adapter/EyeTrackingSource.kt",
             "tablet/HmdPoseSource.kt",
         )
 
@@ -61,7 +61,6 @@ object StageSpaceRules {
      */
     internal val RAW_TRACKING_ACCESSORS: List<String> =
         listOf(
-            "hudEyeRay.currentRay()",
             "hudEyeRay.currentGaze()",
             "hudControllerRay.currentRay()",
             "hudControllerRay.currentHandPoses()",
@@ -73,7 +72,7 @@ object StageSpaceRules {
      * ## 为什么需要这一层（2026-12-10 恢复事故实测）
      *
      * [TRACKING_ALLOWED_FILES] 只拦"谁能 import 平台追踪模块"，拦不住下面这种：
-     * 宿主本来就有 `stageFrame`，某处却直接把 `hudEyeRay.currentRay()` 交给判定。
+     * 宿主本来就有 `stageFrame`，某处却直接把 `hudEyeRay.currentGaze()` 交给判定。
      * 那个文件不在白名单违规里（它没 import tracking），但换算就是少了一次。
      * 恢复事故里 `advanceCabinEgress()` 的出舱弹窗射线正好这样丢过一次 ——
      * 编译通过、单测全绿、模拟器 `|Δ|=0` 也看不出来，是**逐方法字节码比对**才发现的。

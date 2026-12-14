@@ -24,10 +24,12 @@ import com.spacetraveler.universe.adapter.sharedBodyImpostorTexture
  *
  * @param subdivision icosphere 细分级别（4 粗 / 5 细）
  * @param mesh [createSphereProxyResource] 产物
+ * @param skinTexture P1 皮肤图集；`null` = 顶点色自带底色（旧路径）
  */
 internal data class PlanetProxyMeshCache(
     val subdivision: Int,
     val mesh: MeshResource,
+    val skinTexture: TextureResource? = null,
 )
 
 /**

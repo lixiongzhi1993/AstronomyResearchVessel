@@ -99,6 +99,17 @@ object PlaybackBell {
         }
     }
 
+    /**
+     * 带的角宽（弧度）：弧宽 2 cm 在半径 R 上张的角。
+     *
+     * 球面带的几何按**极角**生成（不是平面环的径向半宽），所以带宽必须换算成角。
+     * 判据只有这里一份：`SphericalBandGeometryFactory` 与吸附容差都用它。
+     *
+     * @param bodyRadiusM 天体半径（米，放大态 0.10）
+     */
+    fun bandWidthRadians(bodyRadiusM: Float = BODY_RADIUS_M): Float =
+        BAND_WIDTH_M / bodyRadiusM.coerceAtLeast(1e-4f)
+
     /** 带序号 → 极角（弧度，从北极算起）。北半球在 `π/2` 之前，南半球在之后。 */
     fun bandPolarAngle(bandIndex: Int, bodyRadiusM: Float = BODY_RADIUS_M): Float {
         val delta = bandArcFromEquatorM(bandIndex) / bodyRadiusM.coerceAtLeast(1e-4f)

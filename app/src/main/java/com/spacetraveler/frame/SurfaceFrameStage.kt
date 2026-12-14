@@ -61,17 +61,6 @@ enum class SurfaceFrameStage(
         why = "必须早于地形与天空：对齐会挪锚点，本帧的地形与天空要按新锚点画；" +
             "反过来的话对齐那一帧先画旧世界，下一帧再跳过去（一帧可见错位）",
     ),
-    AVATAR_POSE(
-        tracingId = "avatarPose",
-        titleZh = "形象摆位",
-        why = "必须在摇杆之后：形象的位置 / 速度 / 朝向全部来自本帧摇杆输出，" +
-            "排在前面会用上一帧输入，走起来像拖影",
-    ),
-    GROUND_GLOW(
-        tracingId = "groundGlow",
-        titleZh = "随身光池",
-        why = "必须跟在形象之后：光池挂在形象脚下；先摆光池会让第一人称的手电亮在上一帧的位置",
-    ),
     TERRAIN(
         tracingId = "terrain",
         titleZh = "地形流式",

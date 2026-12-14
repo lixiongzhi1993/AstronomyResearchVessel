@@ -39,6 +39,27 @@
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
 
+    <!-- 语音指令（宠物蜂鸟「啾啾」）要读麦克风，把玩家说的一句话交给识别服务转文本。
+         这是运行时权限：清单之后还要在 Activity 上申请，见
+         `companion/adapter/MicrophoneAccess`（两条 STT 通道共用同一个请求码）。
+         没授权不会崩，只是识别器不会启动（`bird mic status` 会写明缺权限）。 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Android 11+ 的包可见性：`SpeechRecognizer.isRecognitionAvailable` 与
+         `createSpeechRecognizer` 都要按这个 action 查系统识别服务。不声明的话
+         在 targetSdk 30+ 上查不到 `com.qualcomm.qti.voiceai.speech/.SpeechRecognitionService`
+         （真机 OS 6.3.1 的默认识别服务），会被误判成"设备没有识别服务"。
+         `com.bytedance.pico.matrix` 同理，但它是**按包名**查的：PPS 语音识别要用
+         `createPackageContext("com.bytedance.pico.matrix")` 反射取它里面的 ASR 引擎
+         （`SpeechReflectHelper.getAsrEngineClass`），看不见这个包就直接
+         `NameNotFoundException` → 初始化失败。 -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <package android:name="com.bytedance.pico.matrix" />
+    </queries>
+
     <application
         android:name=".platform.SpatialApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -108,6 +129,15 @@
         <meta-data
             android:name="icon.sdf.list"
             android:resource="@array/icon_sdf_list" />
+
+        <!-- PICO 平台服务（PPS）语音识别要的 APP ID：PICO 开发者平台按应用分配。
+             值来自 `local.properties` 的 `pvr.app.id`（见 `app/build.gradle.kts` 的
+             `pvrAppIdFromLocalProperties`），**不要把真实 ID 提交进仓库**。
+             留空也能构建：真机上 Matrix 可能按包名下发配置，由 `PpsSpeechInput` 的
+             初始化结果回答（`bird mic status` 会显示读到了什么）。 -->
+        <meta-data
+            android:name="pvr.app.id"
+            android:value="${pvrAppId}" />
     </application>
 
 </manifest>

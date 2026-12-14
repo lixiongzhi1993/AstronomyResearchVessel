@@ -103,6 +103,55 @@ data class NavTargetMarker(
 )
 
 /**
+ * **虚拟目标**（绕行途中的"先飞这里"）：自动驾驶为了避开挡路天体而在飞的方向。
+ *
+ * ## 为什么需要它（2026-12-14 需求 2）
+ *
+ * 用户原话：「自动驾驶系统似乎为了绕行某天体，一开始飞行时导航球准星不会直接瞄准此天体，
+ * 需要增加功能，不瞄准天体时导航球应该增加一个虚拟目标光点（虚线圆环）并用虚线连接真实目标，
+ * 以此标识飞船当前需要先飞行到虚拟目标然后再飞往准确目标」。
+ *
+ * 绕行有两处会"故意不瞄准真目标"，两者的**转向目标**都由自动驾驶算出、都在天球坐标里：
+ *
+ * | 绕行 | 谁算 | 场 |
+ * | --- | --- | --- |
+ * | 跃迁出航绕行（射线被天体挡） | `autopilot/DepartureCourse` | `departureDetourActive` |
+ * | 背面落点绕行（进干扰带前先飞门） | `autopilot/DetourGates` | `waypointDetour.gateDirectionUnit` |
+ *
+ * 导航球把"当前真正要去的方向"画成**虚线圆环**，再用**虚线**连到真目标光点，
+ * 玩家就能读出"先到这里 → 再飞那里"，而不会以为自动驾驶锁错了目标。
+ *
+ * ## 坐标口径
+ *
+ * [directionSky] 与 [NavTargetMarker.directionSky] 同一套（**物理天球基**），
+ * 层旋转与光点层共用 [NavSphereRenderState.targetSkyRotation] —— 两者必须同基，
+ * 否则虚线连线的两端会在球面上错开（2026-12-14 需求 1 的同一条判据）。
+ *
+ * @param directionSky 本帧该朝哪飞的单位方向（物理天球基）
+ * @param label 来源标签（日志 / 状态行用，如 "出航绕行" / "背面落点门"）
+ */
+data class NavDetourWaypoint(
+    val directionSky: Vec3,
+    val label: String = "",
+)
+
+/**
+ * 从目标表里挑出"虚线连线要连到谁"（虚拟目标 → 真目标那一条线，需求 2）。
+ *
+ * 判据按优先级：
+ * 1. **强锁定**的那个（`stronglyLocked`）—— 玩家的锁定是唯一的，连线当然指向它；
+ * 2. 否则第一个常驻目标（`PERMANENT`）—— 有锁但强锁标志丢了（航点下潜那一类）；
+ * 3. 否则第一个（只剩临时目标时：连线仍要连到"真目标"，不然看不出"先到这里"的意义）。
+ *
+ * @param markers 这一帧的目标表
+ * @return 连线终点；空表返回 `null`
+ */
+fun navLinkTargetOf(markers: List<NavTargetMarker>): NavTargetMarker? =
+    markers.firstOrNull { it.stronglyLocked }
+        ?: markers.firstOrNull { it.role == NavTargetRole.PERMANENT }
+        ?: markers.firstOrNull()
+
+/**
  * 一支指向箭头的摆位与样式（**输出**）。
  *
  * @param id 目标 id（适配层按它判"箭头集合有没有变"）
@@ -286,6 +335,23 @@ fun navTargetOffAngleDegrees(bodyDirection: Vec3): Float {
     if (unit.lengthSquared() < 0.5f) return 180f
     val cosine = Vec3.dot(unit, Vec3.FORWARD).coerceIn(-1f, 1f)
     return Math.toDegrees(acos(cosine.toDouble())).toFloat()
+}
+
+/**
+ * 两个**同一坐标系**方向之间的夹角（度，0..180）。
+ *
+ * 虚拟目标那条虚线（需求 2）就是按这个角画到真目标上的，读出来也能回答
+ * "自动驾驶这一帧离真目标偏了多少度"。
+ *
+ * @param first 方向一（天球基，不必单位化）
+ * @param second 方向二（天球基，不必单位化）
+ * @return 夹角（度）；任一退化时返回 180
+ */
+fun navTargetSeparationDegrees(first: Vec3, second: Vec3): Float {
+    val a = first.normalized()
+    val b = second.normalized()
+    if (a.lengthSquared() < 0.5f || b.lengthSquared() < 0.5f) return 180f
+    return Math.toDegrees(acos(Vec3.dot(a, b).coerceIn(-1f, 1f).toDouble())).toFloat()
 }
 
 /**

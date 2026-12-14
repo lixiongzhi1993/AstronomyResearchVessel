@@ -152,6 +152,43 @@ class SpeedReadingTest {
     }
 
     @Test
+    fun `显示屏 km 每秒读数在大于 10000 时切指数记法`() {
+        // 负责人 2026-12-14 需求 3：以 km/s 为单位的读数会被零撑满，> 10000 用指数。
+        // 阈值是"严格大于"：10000 本身仍是定点。
+        assertEquals("10000", formatSpeedKmPerSecondReadout(10_000.0))
+        assertEquals("-10000", formatSpeedKmPerSecondReadout(-10_000.0))
+        assertEquals("1.0e4", formatSpeedKmPerSecondReadout(10_001.0))
+        assertEquals("1.2e4", formatSpeedKmPerSecondReadout(12_345.0))
+        assertEquals("-1.2e4", formatSpeedKmPerSecondReadout(-12_345.0))
+        assertEquals("3.4e7", formatSpeedKmPerSecondReadout(33_800_000.0))
+        assertEquals("1.2e19", formatSpeedKmPerSecondReadout(1.2e19))
+        // 进位不能印成 `10.0e4`（底数必须 ∈ [1, 10)）
+        assertEquals("1.0e5", formatSpeedKmPerSecondReadout(99_999.0))
+        // 小量级仍走两位有效数字，不换成指数
+        assertEquals("200", formatSpeedKmPerSecondReadout(200.0))
+        assertEquals("0.0012", formatSpeedKmPerSecondReadout(0.0012))
+        assertEquals("—", formatSpeedKmPerSecondReadout(Double.NaN))
+    }
+
+    @Test
+    fun `HUD 速度读数在超巡量级切成指数`() {
+        // 三块显示屏（HUD / 驾驶台 / 座舱）都读 telemetry.speedReadout
+        val telemetry =
+            FlightTelemetry(
+                speedKmPerSecond = 33_800_000.0,
+                forwardSpeedKmPerSecond = 33_800_000.0,
+                throttle = 1f,
+                throttleLeverPosition = 1f,
+                tier = ThrottleTier.SUPERCRUISE,
+                odometerMeters = 1e9,
+                targetDescription = null,
+                isStationary = false,
+            )
+        assertEquals("3.4e7 km/s", telemetry.speedReadout)
+        assertTrue("读数不能被零撑满：${telemetry.speedReadout}", telemetry.speedReadout.length <= 12)
+    }
+
+    @Test
     fun `跃迁速度的合速度不会溢出成无穷`() {
         // Float 的平方在 1.8e19 就溢出：直接平方再开方会得到 Infinity，
         // HUD 上就是"— Mly/s"（模拟器实测踩到过）。平方和必须用 Double 累加。

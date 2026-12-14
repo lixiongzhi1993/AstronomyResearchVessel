@@ -3,6 +3,8 @@ package com.spacetraveler.universe.adapter
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.resource.MeshModel
+import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.galaxy.GalaxyCloud
 import com.spacetraveler.galaxy.GalaxyDiskProperties
@@ -66,6 +68,12 @@ class GalaxyModelView(
     /** 最近一次曝光倍率（同上）。 */
     private var lastExposure = 1f
 
+    /** 最近一次原地放大倍率（同上，2026-12-11 起替代"收缩距离"）。 */
+    private var lastScale = 1f
+
+    /** 最近一次沿视线拉伸倍率（同上）。 */
+    private var lastStretch = 1f
+
     /** 是否已经建好（星点建成即算；底盘缺失时 `diskMissing` 会为 `true`）。 */
     val isBuilt: Boolean get() = stars.isBuilt
 
@@ -81,11 +89,13 @@ class GalaxyModelView(
     /**
      * 建出整件模型（**覆盖**之前那一件）。
      *
-     * @param cloud 点云（星点位置与颜色）
+     * @param cloud 点云（星点位置与颜色）——[starLayers] 为空时只用这一份
      * @param plate 底盘贴片（**只有 CPU 路用**；着色器路传 `null`）
      * @param diskProperties 着色器参数（**只有着色器路用**；CPU 路传 `null`）
      * @param diskRadiusM 盘半径的渲染尺寸（米）
      * @param axisRatio 短轴 / 长轴（两条路都必须是这个值）
+     * @param starLayers 从亮到暗的多层点云（原地放大时逐层填充）。
+     *   非空时**覆盖** [cloud]；空 = 不分层（只有 [cloud] 那一层）
      * @return 建件报告；星点建不出来返回 `null`（调用方退回上一档表现）
      */
     fun show(
@@ -94,6 +104,7 @@ class GalaxyModelView(
         diskProperties: GalaxyDiskProperties?,
         diskRadiusM: Float,
         axisRatio: Double,
+        starLayers: List<GalaxyCloud> = emptyList(),
     ): GalaxyModelBuildReport? {
         val shader = disk
         // 着色器路只有"参数齐备"才成立。参数缺失时旧实现"星点照画、盘面静默消失"
@@ -107,15 +118,28 @@ class GalaxyModelView(
                     if (plate == null) "（贴片也没给，盘面只能缺失）" else "",
             )
         }
+        val layers = if (starLayers.isEmpty()) listOf(cloud) else starLayers
         val report =
             if (shaderUsable) {
-                stars.showStarsOnly(cloud = cloud, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
+                stars.showLayered(
+                    clouds = layers,
+                    plate = null,
+                    diskRadiusM = diskRadiusM,
+                    axisRatio = axisRatio,
+                    includeDiskPlate = false,
+                )
             } else {
                 if (plate == null) {
                     Log.w(TAG, "GALAXY-MODEL: 两条底盘路都缺料（无贴片 / 无参数），模型不建")
                     return null
                 }
-                stars.show(cloud = cloud, plate = plate, diskRadiusM = diskRadiusM, axisRatio = axisRatio)
+                stars.showLayered(
+                    clouds = layers,
+                    plate = plate,
+                    diskRadiusM = diskRadiusM,
+                    axisRatio = axisRatio,
+                    includeDiskPlate = true,
+                )
             } ?: return null
 
         if (shaderUsable) {
@@ -125,10 +149,53 @@ class GalaxyModelView(
                 // 补上此前记下的变换状态：建件顺序里底盘可能刚建出来
                 lastCenterM?.let { center -> shader.placeAt(center, lastTowardViewerM ?: Vector3.ZERO) }
                 shader.setExposure(lastExposure)
+                shader.setScale(lastScale)
+                shader.setStretch(lastStretch)
                 shader.setVisible(lastVisible)
             }
         }
         return report
+    }
+
+    /**
+     * 建出**星系团**的整件模型（团体积里的一群成员星系，每层一个实体）。
+     *
+     * ## 与 [show] 的分工（2026-12-11 需求变更）
+     *
+     * [show] 是"一颗星系"：一块底盘 + 6 k 星点。团不能再走这条路 ——
+     * 负责人 2026-12-11 的原话是「应该为星系团整体放大，生成更多星系小贴图，
+     * 而不是其中一个星系贴图在放大」。团的几何由
+     * `createClusterApproachMeshModel` 从 `GalaxyClusterApproachLayout` 烘出来，
+     * 贴图用**深空形态图集**（旋涡 / 棒旋 / 椭圆 / 柔边雾格都在里面）。
+     *
+     * 所以这里把**底盘那一半收掉**：着色器盘画的是一颗星系的盘面，
+     * 摆在团心里就是一块"假星系"压在团心光上。
+     *
+     * @param models 从亮到暗的各层网格（每层已含顶点色与 UV）
+     * @param sharedTexture 深空形态图集（**进程级共用**，本类不释放）
+     * @param atlasWidthPx 图集宽（像素）
+     * @param atlasHeightPx 图集高（像素）
+     * @param spriteCount 各层贴片总数（建件读数用）
+     * @param clusterRadiusM 团的渲染半径（米）：只用于包围盒与读数
+     * @return 建件报告；失败返回 `null`（调用方退回光斑放大）
+     */
+    fun showCluster(
+        models: List<MeshModel>,
+        sharedTexture: TextureResource,
+        atlasWidthPx: Int,
+        atlasHeightPx: Int,
+        spriteCount: Int,
+        clusterRadiusM: Float,
+    ): GalaxyModelBuildReport? {
+        disk?.close()
+        return stars.showPrebuiltLayers(
+            models = models,
+            sharedTexture = sharedTexture,
+            atlasWidthPx = atlasWidthPx,
+            atlasHeightPx = atlasHeightPx,
+            spriteCount = spriteCount,
+            boundingRadiusM = clusterRadiusM,
+        )
     }
 
     /**
@@ -153,8 +220,34 @@ class GalaxyModelView(
         disk?.takeIf { it.isBuilt }?.setExposure(exposure)
     }
 
+    /**
+     * 设置**原地放大**倍率（逼近第 ④ 段）。
+     *
+     * 星点与着色器底盘必须同一个倍率：底盘是"盘半径 = 1 × 实体缩放"，
+     * 两边不同步就会看到星点云浮在盘面外面（ADR-0022 的同一条纪律）。
+     *
+     * @param scale 均匀放大倍率（`1` = 建件尺寸）
+     */
+    fun setScale(scale: Float) {
+        lastScale = scale
+        stars.setScale(scale)
+        disk?.takeIf { it.isBuilt }?.setScale(scale)
+    }
+
+    /**
+     * 设置点云**填充进度**（`0..1`）：逐层淡入更暗的星点（见 [GalaxyModelRig.setPointFill]）。
+     *
+     * 着色器底盘没有"层"，无需转发。
+     *
+     * @param fraction 填充进度
+     */
+    fun setPointFill(fraction: Float) {
+        stars.setPointFill(fraction)
+    }
+
     /** 设置沿视线方向的拉伸倍率（逼近第 ⑤ 段的拉线）。 */
     fun setStretch(stretch: Float) {
+        lastStretch = stretch
         stars.setStretch(stretch)
         disk?.takeIf { it.isBuilt }?.setStretch(stretch)
     }

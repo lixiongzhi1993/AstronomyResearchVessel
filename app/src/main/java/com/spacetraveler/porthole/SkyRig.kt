@@ -244,6 +244,9 @@ internal class SkyRig(
     /** 行星 T1 球面代理实体：label → Entity（**世界级**）。 */
     val planetProxies: HashMap<String, Entity> get() = worldState.planetProxies
 
+    /** 行星球面代理的 depth-only 遮挡体：label → Entity（世界级）。 */
+    val planetProxyOccluders: HashMap<String, Entity> get() = worldState.planetProxyOccluders
+
     /** 各行星代理当前使用的细分级别（换档时重建实体，世界级）。 */
     val planetProxySubdivisions: HashMap<String, Int>
         get() = worldState.planetProxySubdivisions
@@ -398,6 +401,16 @@ internal class SharedUniverseWorld(
 
     /** 行星球面代理：label → 实体（世界级）。 */
     val planetProxies: HashMap<String, Entity> = HashMap()
+
+    /**
+     * 行星球面代理的 **depth-only 遮挡体**：label → 实体（世界级）。
+     *
+     * 与 [planetProxies] 同球心、同半径、同网格，但材质是 `OPAQUE + alpha 0 +
+     * depthWrite`（[createSphereProxyOccluderMaterial]）：只写深度不画颜色，把天体
+     * 盘锥内的星点用深度测试剔除（问题 2「天体透出背景星辰」的修复，见
+     * `docs/design/universe-visuals.md` §6.5.1 方案 A）。
+     */
+    val planetProxyOccluders: HashMap<String, Entity> = HashMap()
 
     /** 各行星代理当前细分级别（世界级）。 */
     val planetProxySubdivisions: HashMap<String, Int> = HashMap()

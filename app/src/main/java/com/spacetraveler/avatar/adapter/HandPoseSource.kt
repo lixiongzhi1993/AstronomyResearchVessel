@@ -33,7 +33,7 @@ import kotlin.math.PI
  * | 手部追踪已授权且平台在给数据 | `HandTrackingProvider` | 26 个关节（`position` + `rotation`） |
  * | 否则（手柄 / 模拟器 / 权限被拒 / 不在 Full Space） | `ControllerTrackingProvider` | 左右腕位姿（无手指） |
  *
- * 上层（`AvatarRigEntity`）不需要知道来自哪条：`HandFrame.source` 会说明。
+ * 上层不需要知道来自哪条：`HandFrame.source` 会说明。
  *
  * ## 平台事实（不要当成已验证）
  *
@@ -430,8 +430,8 @@ private const val INJECT_EYE_HEIGHT_M = 1.65f
 /**
  * 注入手的手指朝向：绕 +Y 转 90°。
  *
- * 手挂件的局部 +X 是指尖方向（`AvatarHandBinding.PROP_ORIENTATION` 之后），
- * 绕 +Y 转 90° 把 +X 转到 −Z，即"指尖朝正前方"，看起来才像伸出去的手。
+ * 手挂件的局部 +X 是指尖方向，绕 +Y 转 90° 把 +X 转到 −Z，
+ * 即"指尖朝正前方"，看起来才像伸出去的手。
  */
 private val FINGERS_FORWARD: FlightQuat =
     FlightQuat.fromAxisAngle(Vec3.UP, (PI / 2.0).toFloat())

@@ -224,6 +224,31 @@ class CompanionAudio private constructor(
     }
 
     /** 一行读数（`bird status` 用）。 */
+    /** 独立播放器复用随头移动的实体，鸟鸣结束时不关闭教程。 */
+    fun playGuide(file: File, head: Vec3): AudioPlayerController {
+        lastHeadM = head
+        val emitter = checkNotNull(ensureEmitter(Kind.CHIRP))
+        moveEmitter(emitter, head)
+        val resource = AudioResource.load(file.name, file.absolutePath, LoadType.FROM_STORAGE)
+        guideResource = resource
+        val player = emitter.playAudio(resource)
+        guidePlayer = player
+        player.setLoop(false)
+        player.play()
+        return player
+    }
+
+    private var guidePlayer: AudioPlayerController? = null
+    private var guideResource: AudioResource? = null
+
+    fun stopGuide() {
+        runCatching { guidePlayer?.stop() }
+        runCatching { guidePlayer?.close() }
+        runCatching { guideResource?.close() }
+        guidePlayer = null
+        guideResource = null
+    }
+
     fun statusLine(): String {
         val hum = if (humPlayer != null) "响" else "静"
         val chirp = lastChirp?.key ?: "无"
@@ -234,6 +259,7 @@ class CompanionAudio private constructor(
     override fun close() {
         if (released) return
         released = true
+        stopGuide()
         stopHum()
         stopChirp()
         for ((cue, resource) in resources) {

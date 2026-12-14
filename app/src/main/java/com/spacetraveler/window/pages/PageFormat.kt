@@ -34,13 +34,19 @@ internal fun FrameColor.uiColor(): Color =
         FrameColor.BLACK -> Color(0xFF3D444E)
         FrameColor.BLUE -> Color(0xFF2A4C97)
         FrameColor.WHITE -> Color(0xFFD8DDE3)
+            FrameColor.GOLD -> Color(0xFFEDBC57)
+            FrameColor.SILVER -> Color(0xFFBCCAD7)
+            FrameColor.WALNUT -> Color(0xFF774431)
+            FrameColor.OAK -> Color(0xFFD39B62)
+            FrameColor.CERAMIC -> Color(0xFFFFF4DE)
+            FrameColor.COPPER -> Color(0xFFBD6846)
     }
 
 /** 色块上的勾用什么颜色：亮底用深色，暗底用白。 */
 internal fun FrameColor.contrastTextColor(): Color =
     when (this) {
-        FrameColor.WHITE, FrameColor.BLUE -> Color(0xFF10141C)
-        FrameColor.RED, FrameColor.BLACK -> TabletColors.textPrimary
+        FrameColor.WHITE, FrameColor.GOLD, FrameColor.SILVER, FrameColor.CERAMIC, FrameColor.OAK -> Color(0xFF10141C)
+        else -> TabletColors.textPrimary
     }
 
 /** 图元名：3–8 正多边形 / 圆。`sideCount <= 0` 表示圆。 */

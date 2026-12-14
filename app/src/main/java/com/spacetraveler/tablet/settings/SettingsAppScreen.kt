@@ -18,6 +18,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.TextStyle
+import com.spacetraveler.companion.CompanionCommand
+import com.spacetraveler.settings.BirdNameSettings
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,6 +115,7 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  */
 @Composable
 fun SettingsAppScreen(
+    birdName: BirdNameSettings,
     settings: SkyQualitySettings,
     navSphere: NavSphereSettings,
     immersiveChart: ImmersiveChartSettings,
@@ -141,6 +151,9 @@ fun SettingsAppScreen(
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
         ) {
+            BirdNamePanel(birdName)
+            Spacer(modifier = Modifier.height(10.dp))
+
             SettingsGroup(title = tabletString(R.string.settings_group_grab_calibration)) {
                 for (part in grabCalibration.options) {
                     ToggleRow(
@@ -811,6 +824,66 @@ private fun ToggleRow(
  * @param title 分组标题（左对齐的小标题）
  * @param content 行内容
  */
+@Composable
+private fun BirdNamePanel(settings: BirdNameSettings) {
+    val focus = LocalFocusManager.current
+    var draft by remember(settings.name) { mutableStateOf(settings.name) }
+    val valid = CompanionCommand.isValidName(draft.trim())
+    fun save(name: String) {
+        settings.save(name)
+        draft = settings.name
+        focus.clearFocus()
+    }
+    SettingsGroup(title = tabletString(R.string.settings_bird_title)) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text(
+                text = tabletString(R.string.settings_bird_current, settings.name),
+                color = TabletColors.textPrimary, fontSize = TabletMetrics.rowTitle,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val shape = RoundedCornerShape(8.dp)
+                BasicTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = TabletColors.textPrimary, fontSize = TabletMetrics.rowValue),
+                    cursorBrush = SolidColor(TabletColors.accent),
+                    modifier = Modifier.weight(1f)
+                        .background(TabletColors.appBackground, shape)
+                        .border(1.dp, if (valid) TabletColors.cardStroke else TabletColors.danger, shape)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                )
+                NameButton(tabletString(R.string.settings_bird_save), valid && draft.trim() != settings.name) {
+                    save(draft)
+                }
+                NameButton(tabletString(R.string.settings_bird_reset),
+                    settings.name != CompanionCommand.PET_NAME || draft != settings.name) {
+                    save(CompanionCommand.PET_NAME)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = tabletString(R.string.settings_bird_hint), fontSize = TabletMetrics.caption,
+                color = if (valid) TabletColors.textSecondary else TabletColors.danger,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NameButton(label: String, enabled: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(8.dp)
+    Spacer(Modifier.width(8.dp))
+    Box(
+        Modifier.clip(shape).border(1.dp, TabletColors.cardStroke, shape)
+            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(text = label, fontSize = TabletMetrics.rowValue,
+            color = if (enabled) TabletColors.accent else TabletColors.textTertiary)
+    }
+}
+
 @Composable
 private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {

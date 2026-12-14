@@ -17,10 +17,10 @@ class EgressPromptAffordanceTest {
     @Test
     fun `hover follows the pointed button`() {
         val affordance = EgressPromptAffordance()
+        assertNull(affordance.visual.hovered)
         affordance.update(EgressPromptButton.CONFIRM, deltaSeconds = 0.016f)
         assertEquals(EgressPromptButton.CONFIRM, affordance.visual.hovered)
-        affordance.update(EgressPromptButton.CANCEL, deltaSeconds = 0.016f)
-        assertEquals(EgressPromptButton.CANCEL, affordance.visual.hovered)
+        // 2026-12-11 起只有一个「确认」：移出按钮（射线离开面板 / 落到留白）就是悬停清空
         affordance.update(null, deltaSeconds = 0.016f)
         assertNull(affordance.visual.hovered)
     }
@@ -41,11 +41,12 @@ class EgressPromptAffordanceTest {
     @Test
     fun `press does not change which button is highlighted`() {
         val affordance = EgressPromptAffordance()
-        affordance.update(EgressPromptButton.CANCEL, deltaSeconds = 0.016f)
-        affordance.press(EgressPromptButton.CANCEL)
-        // 按下与悬停是两个独立状态：确认按钮被按下不该让悬停跳到它上面
-        assertEquals(EgressPromptButton.CANCEL, affordance.visual.hovered)
-        assertEquals(EgressPromptButton.CANCEL, affordance.visual.pressed)
+        affordance.update(EgressPromptButton.CONFIRM, deltaSeconds = 0.016f)
+        // 悬停清空后按下的确认按钮仍保留自己的按下态（两个状态互相独立）
+        affordance.update(null, deltaSeconds = 0.016f)
+        affordance.press(EgressPromptButton.CONFIRM)
+        assertNull(affordance.visual.hovered)
+        assertEquals(EgressPromptButton.CONFIRM, affordance.visual.pressed)
     }
 
     @Test
@@ -69,12 +70,13 @@ class EgressPromptAffordanceTest {
 
     @Test
     fun `button hit bounds match the drawn layout`() {
-        // 版面常量是绘制与命中的唯一来源：按钮行 0.60..0.90、接缝 0.50±0.04
-        assertEquals(EgressPromptButton.CANCEL, EgressPrompt.buttonAt(u = 0.20f, v = 0.75f))
-        assertEquals(EgressPromptButton.CONFIRM, EgressPrompt.buttonAt(u = 0.80f, v = 0.75f))
-        // 接缝与标题区都不算按钮：避免"想取消却点成出舱"
-        assertNull(EgressPrompt.buttonAt(u = 0.50f, v = 0.75f))
-        assertNull(EgressPrompt.buttonAt(u = 0.20f, v = 0.30f))
-        assertNull(EgressPrompt.buttonAt(u = 0.20f, v = 0.95f))
+        // 版面常量是绘制与命中的唯一来源：单个居中按钮 0.26..0.74 × 0.60..0.90
+        assertEquals(EgressPromptButton.CONFIRM, EgressPrompt.buttonAt(u = 0.50f, v = 0.75f))
+        assertEquals(EgressPromptButton.CONFIRM, EgressPrompt.buttonAt(u = 0.30f, v = 0.62f))
+        // 两侧留白、标题区、按钮下沿之外都不算按钮
+        assertNull(EgressPrompt.buttonAt(u = 0.20f, v = 0.75f))
+        assertNull(EgressPrompt.buttonAt(u = 0.80f, v = 0.75f))
+        assertNull(EgressPrompt.buttonAt(u = 0.50f, v = 0.30f))
+        assertNull(EgressPrompt.buttonAt(u = 0.50f, v = 0.95f))
     }
 }

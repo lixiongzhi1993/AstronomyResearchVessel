@@ -3,11 +3,11 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-19 |
-| 最后更新 | 2026-11-19 |
+| 最后更新 | 2026-12-13 |
 | 状态 | 已修复 · 待真机 |
-| 复现次数 | 1（2026-11-19 B1 验收现场发现） |
-| 影响模块 | `surface`（T3 地形片元着色器）、`editor-asset`（材质端口） |
-| 回归锁 | `TerrainChunkShaderParamsTest.水面分支必须同时要求 hasLiquidWater` + 同类的端口映射三链断言 |
+| 复现次数 | 2（2026-11-19 B1 验收现场发现；2026-12-13 v3 CDLOD 顶点色反照率复现） |
+| 影响模块 | `surface`（T3 地形片元着色器 + v3 CDLOD 顶点着色器）、`editor-asset`（材质端口） |
+| 回归锁 | `TerrainChunkShaderParamsTest.水面分支必须同时要求 hasLiquidWater` + 同类的端口映射三链断言；CDLOD 侧：`cdlodVertex.glsl` 的 `cdBiomeElevation(h, hasWater)` 干色板分支（无 `hasWater` 的写死 Earth 色板会被代码审查拦） |
 | 相关文档 | [`docs/design/terrain-horizon-shadow.md`](../design/terrain-horizon-shadow.md) §4.4 / §7 B1；[`BUG-0124`](BUG-0124-silent-material-drop-on-shader-compile-failure.md)（同一轮踩到的静默丢材质） |
 
 ## 1. 现象（关键词优先，写用户原话）
@@ -141,6 +141,7 @@
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-11-19 | 模拟器 | `land 100 3` + `sun phase 30`，切 `horizon off/90` | —（首次） | — |
+| 2 | 2026-12-13 | 模拟器 | `land 100 3`（火星）+ `surface cdlod rig on`，舷窗内 CDLOD 顶点色反照率 | 上次只修了 `terrainChunk.glsl` 片元判水那一行，没把「`hasLiquidWater` 是着色器判水的必要条件」推广为**跨着色器**的结构约束；v3 CDLOD（2026-12-12 新建）的 `cdlodVertex.glsl` 反照率 `cdBiomeElevation` 写死 Earth 色板（深水→雪线），没有 climate 输入，重新踩了「从高度反推物理属性」的同一坑 | 路径从 v2 T3 片元（`terrainChunk.glsl`）换成 v3 CDLOD 顶点色反照率（`cdlodVertex.glsl`）；修法从「判水加 `hasLiquidWater` 条件」升级为「反照率按 `hasWater` 分海陆/干盆两套色板（干盆取 `PlanetAppearance.MARTIAN` 暖棕）」 |
 
 ## 9. 未决 / 边界
 

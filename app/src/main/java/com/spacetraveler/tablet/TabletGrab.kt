@@ -113,6 +113,7 @@ class TabletGrab(
         handM: Vec3?,
         handQuat: FlightQuat? = null,
         fistHeld: Boolean,
+        ownerPartId: String? = null,
     ): Step {
         val handM = handM?.let { raw -> handAdjust?.invoke(GrabCatalog.tablet.id, raw) ?: raw }
         if (!fistHeld) {
@@ -151,6 +152,9 @@ class TabletGrab(
         val gap = shell?.gapM(handM) ?: Float.MAX_VALUE
         lastGapM = gap
         if (gap <= reachM) {
+            // 单手一件（BUG-0329）：别的模块已经在拿着东西时，本帧只许"看"，不许"起抓"。
+            // 已经抓着的情况在上面的 `isHolding` 分支里早退了，这里一定是"起抓"。
+            if (ownerPartId != null) return Step(holding = false)
             offsetM = plate.positionM - handM
             startHandQuat = handQuat
             startPlateQuat = plate.rotation

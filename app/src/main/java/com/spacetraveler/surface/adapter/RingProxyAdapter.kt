@@ -37,6 +37,7 @@ fun createRingMeshModel(mesh: RingProxyMesh): MeshModel {
         triangleIndices = mesh.indices.toList(),
         normals = normals,
         colors = colors,
+        uv0 = mesh.uv?.let { uv -> List(vertexCount) { com.pico.spatial.core.math.Vector2(uv[it*2], uv[it*2+1]) } },
     )
 }
 
@@ -67,8 +68,12 @@ private fun ringBoundingBox(mesh: RingProxyMesh): BoundingBox {
  *
  * 覆盖率在**顶点 alpha**里；基色必须白，否则顶点色会被乘成近黑。
  */
-fun createRingMaterial(): UnlitMaterial =
+fun createRingMaterial(texture: com.pico.spatial.core.ecs.resource.TextureResource? = null): UnlitMaterial =
     UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
         setBaseColor(Color4(1f, 1f, 1f, 1f))
         setApplyToneMapping(false)
+        if (texture != null) {
+            setCullingMode(com.pico.spatial.core.ecs.resource.MaterialCullingMode.NONE)
+            setBaseColorTexture(texture)
+        }
     }

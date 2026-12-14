@@ -117,7 +117,7 @@ object MergePlanner {
      * @param triggerId 玩家点了"融合保存"的那一扇
      * @param newId 新真实舷窗要用的 id
      */
-    fun evaluate(records: List<PortholeRecord>, triggerId: Long, newId: Long): MergeOutcome {
+    fun evaluate(records: List<PortholeRecord>, triggerId: Long, newId: Long, allowStandalone: Boolean = false): MergeOutcome {
         val trigger = records.firstOrNull { it.id == triggerId }
             ?: return MergeOutcome.Refused(MergeRefusal.TRIGGER_MISSING)
         if (trigger.state == PortholeState.REAL) {
@@ -135,7 +135,7 @@ object MergePlanner {
         }
 
         val group = collectOverlapGroup(trigger, candidates)
-        if (group.none { it.state == PortholeState.REAL }) {
+        if (!allowStandalone && group.none { it.state == PortholeState.REAL }) {
             return MergeOutcome.Refused(MergeRefusal.NO_REAL_MEMBER)
         }
 
@@ -212,7 +212,7 @@ object MergePlanner {
      */
     private fun pickStyleFromRealMembers(group: List<PortholeRecord>): PortholeStyle {
         val realMembers = group.filter { it.state == PortholeState.REAL }
-        return realMembers
+        return realMembers.ifEmpty { group }
             .sortedWith(compareByDescending<PortholeRecord> { regionArea(it) }.thenBy { it.id })
             .first()
             .style

@@ -113,6 +113,9 @@ interface TerrainRelief {
      */
     val usesRealElevation: Boolean get() = false
 
+    /** 几何中真实高程的份额（0..1）；混合途径要传比例，不能把“含 DEM”当成“全 DEM”。 */
+    val realElevationShare: Double get() = if (usesRealElevation) 1.0 else 0.0
+
     /**
      * 本途径是否有**真实反照率**（`albedoInto` 会返回 `true`）。
      *
@@ -532,6 +535,10 @@ class BlendedTerrainRelief(
     }
 
     override val usesRealElevation: Boolean get() = members.any { it.relief.usesRealElevation }
+
+    /** 与 heightMetersAt 相同的米制加权，含零权重成员也不会误启用贴图。 */
+    override val realElevationShare: Double =
+        members.sumOf { it.relief.realElevationShare * it.weight } / totalWeight
 
     /** 任一成员有真实反照率 ⇒ 顶点色里可能混进了原色（按成员权重混合，见 [albedoInto]）。 */
     override val usesRealAlbedo: Boolean get() = members.any { it.relief.usesRealAlbedo }

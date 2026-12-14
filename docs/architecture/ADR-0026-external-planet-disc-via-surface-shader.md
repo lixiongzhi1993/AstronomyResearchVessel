@@ -3,7 +3,7 @@
 - 状态：**阶段 A + B 已落地（2026-11-21）**。§2 的覆盖角判据（A）已实现并单测通过；§3 的圆面网格（B）
   已在模拟器出图：20 000 km（半角 14.0°）与 3 000 km（半角 42.9°）都能看到逐像素地表 + 体积云，
   不再有 icosphere 的折面与"远看无云"。修好过程中发现的量纲缺陷另记
-  [BUG-0165](../bugs/BUG-0165-sky-disc-shaded-in-render-meters.md)。阶段 C（真实反照率）未做。
+  [BUG-0165](../bugs/BUG-0165-sky-disc-shaded-in-render-meters.md)。阶段 C 的地球真实反照率已在模拟器出图，当前范围见 §9。
 - 决策者：项目负责人（「外部视角云效果很差」+ 选定「T1 + T0 一起换」「体积步进」）、Agent（取证与方案）
 - 触发：2026-11-21 需求「有大气行星的外部观察视角 + 体积云」，参考 `E:\pico\labs\pre_dev_celestial_lab`
 - 关联：[ADR-0012](ADR-0012-gaze-proxy-lod.md)（注视锥代理）· [ADR-0017](ADR-0017-tiered-activity-rendering.md)（逐窗档位）
@@ -212,7 +212,7 @@ JVM 单测锁住。
 | 圆面外仍是真星空 | 未单独取证（本轮只截窗内） | `未验证` |
 | 云的形态人眼复核 / 真机 | 未做 | `未验证` |
 
-阶段 C（真实地球反照率接入圆面）仍是下一步，见 §4。
+当时的下一步为阶段 C（§4），后续接入见 §9。
 
 ---
 
@@ -264,3 +264,11 @@ JVM 单测锁住。
 开关 `surface gpu halo on|off`，读数为 `skyDiscStatesText()` 的 `光晕=在画|关|圆面不可见`。
 修改报告见 [`changes/2026-11-21-planet-limb-halo.md`](../changes/2026-11-21-planet-limb-halo.md)。
 
+
+## 9. 光滑圆面的采样与遮挡（2026-12-15）
+
+来源为本轮实现与模拟器往返复测。已实现，真机待验。
+
+1. **高程与外观分别采样**。球冠切换不应改变高程坐标。完整版与 Lite 的 `DemElevationImage` 继续使用 `DemUv`，`AlbedoImage` 使用 `MapUV`。全球模式下球冠轴为零，将 `CapSafe` 平方下限设为 0.0001，降低半精度除零风险。此前蓝色还涉及预设配色，未单独证明下溢是唯一原因。实现和测试见 `PlanetSurfaceScene.usda`、`PlanetSurfaceShaderParityTest.kt`。
+2. **深度球跟随低模代理**。圆面位于球心平面，重访时残留的代理前半球会遮住圆面。`PortholeSpace.kt` 在圆面接管时同时隐藏低模代理和深度球，回到低模分支才恢复。该选择需要持续复查背景漏星与环体遮挡。见 [BUG-0393](../bugs/BUG-0393-planet-disc-capture.md)。
+3. **世界持有共享纹理**。`AppearanceAssets.kt` 用单工作线程解码、翻行并创建纹理，尝试通过 `toGlobal()` 保持纹理跨圆面重建有效。遇到失效句柄会重新请求。世界关闭时释放缓存。代价是没有容量淘汰，不能从进程 PSS 推算显存。覆盖规则及资产范围见[外观设计](../design/smooth-landing-appearance.md)。

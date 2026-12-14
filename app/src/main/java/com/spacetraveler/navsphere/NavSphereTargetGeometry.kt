@@ -1,6 +1,7 @@
 package com.spacetraveler.navsphere
 
 import com.spacetraveler.math.Vec3
+import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -287,6 +288,155 @@ fun navTargetVisibleRingRibbons(
             color = NAV_TARGET_PREVIEW_COLOR,
         )
     }
+}
+
+/**
+ * 虚拟目标的颜色：**天蓝 `#59D9FF`**。
+ *
+ * 为什么不复用绿 / 黄 / 橙：那三色已经分别表示"常驻锁定""临时目标""内盘"。
+ * 虚拟目标回答的是**另一个问题**——"现在该往哪飞"（自动驾驶的当前意图），
+ * 与"目标在天上哪个方向"必须一眼区分开，否则玩家会以为自动驾驶改锁了别的东西。
+ */
+val NAV_DETOUR_COLOR = RibbonColor(0.35f, 0.85f, 1.00f)
+
+/**
+ * 生成**虚拟目标**的两件东西（**单位球、天球坐标**，2026-12-14 需求 2）：
+ *
+ * 1. [waypoint] 位置的**虚线圆环**（空心，半径 [NavSphereSpec.DETOUR_RING_RADIUS_DEGREES]）——
+ *    "先飞到这里"；
+ * 2. 从圆环到 [target] 真目标光点的**虚线**（沿大圆、逐段断开）——
+ *    "到了这里再飞它"。
+ *
+ * ## 两个方向的夹角太小就不画连线
+ *
+ * 见 [NavSphereSpec.DETOUR_LINK_MIN_SEPARATION_DEGREES]：两端几乎重合时虚线只剩几段，
+ * 读起来像圆环上的毛刺。
+ *
+ * ## 退化处理
+ *
+ * 方向为零 / 非有限 → 返回空表（适配层会按"没有内容"处理，不换网格）。
+ *
+ * @param waypoint 虚拟目标（方向必须是**物理天球基**，与光点同基）
+ * @param target 真目标光点；`null` = 没有锁定目标，只画圆环
+ * @return 圆环 + 连线的细带；空输入返回空表
+ */
+fun navDetourRibbons(
+    waypoint: NavDetourWaypoint?,
+    target: NavTargetMarker?,
+): List<ColoredSphereRibbon> {
+    val axis = waypoint?.directionSky?.normalized() ?: return emptyList()
+    if (axis.lengthSquared() < 0.5f) return emptyList()
+    if (!axis.x.isFinite() || !axis.y.isFinite() || !axis.z.isFinite()) return emptyList()
+    val ribbons = ArrayList<ColoredSphereRibbon>(NavSphereSpec.DETOUR_RING_SEGMENTS / 2 + 24)
+    ribbons.addAll(dashedRingAround(axis, NAV_DETOUR_COLOR))
+    val targetAxis = target?.directionSky?.normalized()
+    if (targetAxis != null && targetAxis.lengthSquared() > 0.5f) {
+        ribbons.addAll(dashedGreatCircle(axis, targetAxis, NAV_DETOUR_COLOR))
+    }
+    return ribbons
+}
+
+/**
+ * 绕 [axis] 的虚线圆环（单位球坐标）。
+ *
+ * @param axis 圆环中心方向（不必单位化）
+ * @param color 顶点色
+ * @return "开 [NavSphereSpec.DETOUR_RING_ON] 空 [period − on]" 的细四边形表
+ */
+private fun dashedRingAround(axis: Vec3, color: RibbonColor): List<ColoredSphereRibbon> {
+    val segments = NavSphereSpec.DETOUR_RING_SEGMENTS
+    val radius = NavSphereSpec.DETOUR_RING_RADIUS_DEGREES
+    val halfWidth = NavSphereSpec.DETOUR_RING_WIDTH_DEGREES * 0.5f
+    val (right, up) = dotBasis(axis)
+    fun point(radiusDegrees: Float, angleRadians: Float): Vec3 {
+        val r = radians(radiusDegrees)
+        val ring = right * cos(angleRadians) + up * sin(angleRadians)
+        return (axis * cos(r) + ring * sin(r)).normalized()
+    }
+    val ribbons = ArrayList<ColoredSphereRibbon>(segments / 2)
+    for (index in 0 until segments) {
+        if (index % NavSphereSpec.DETOUR_RING_PERIOD >= NavSphereSpec.DETOUR_RING_ON) continue
+        val start = index.toFloat() / segments * TWO_PI
+        val end = (index + 1).toFloat() / segments * TWO_PI
+        ribbons.add(
+            ColoredSphereRibbon(
+                corners =
+                    listOf(
+                        point(radius - halfWidth, start),
+                        point(radius + halfWidth, start),
+                        point(radius + halfWidth, end),
+                        point(radius - halfWidth, end),
+                    ),
+                color = color,
+            ),
+        )
+    }
+    return ribbons
+}
+
+/**
+ * 两个球面方向之间的**虚线**（沿大圆，逐段断开）。
+ *
+ * @param from 起点方向（不必单位化）
+ * @param to 终点方向（不必单位化）
+ * @param color 顶点色
+ * @return 每段虚线的细四边形；夹角小于 [NavSphereSpec.DETOUR_LINK_MIN_SEPARATION_DEGREES] 时为空
+ */
+private fun dashedGreatCircle(from: Vec3, to: Vec3, color: RibbonColor): List<ColoredSphereRibbon> {
+    val start = from.normalized()
+    val end = to.normalized()
+    val dot = Vec3.dot(start, end).coerceIn(-1f, 1f)
+    val totalDegrees = Math.toDegrees(acos(dot.toDouble())).toFloat()
+    if (!totalDegrees.isFinite() || totalDegrees < NavSphereSpec.DETOUR_LINK_MIN_SEPARATION_DEGREES) {
+        return emptyList()
+    }
+    val halfWidth = radians(NavSphereSpec.DETOUR_LINK_WIDTH_DEGREES * 0.5f)
+    val dashDegrees = NavSphereSpec.DETOUR_LINK_DASH_DEGREES
+    val stepDegrees = dashDegrees + NavSphereSpec.DETOUR_LINK_GAP_DEGREES
+    val ribbons = ArrayList<ColoredSphereRibbon>((totalDegrees / stepDegrees).toInt() + 1)
+    var cursor = 0f
+    while (cursor < totalDegrees) {
+        val dashEnd = (cursor + dashDegrees).coerceAtMost(totalDegrees)
+        // 每段虚线内部再切 3 小段：大圆在球面上是曲线，一段太长会切进球体
+        val pieces = 3
+        for (index in 0 until pieces) {
+            val t0 = cursor + (dashEnd - cursor) * index / pieces
+            val t1 = cursor + (dashEnd - cursor) * (index + 1) / pieces
+            val a = slerpOnSphere(start, end, (t0 / totalDegrees).coerceIn(0f, 1f), dot)
+            val b = slerpOnSphere(start, end, (t1 / totalDegrees).coerceIn(0f, 1f), dot)
+            val mid = (a + b).normalized()
+            val side = Vec3.cross(mid, b - a)
+            if (side.lengthSquared() < 1e-12f) continue
+            // 角半宽 w 在单位球上对应弦长 sin(w)：直接乘 w 会在两端略微变宽
+            val offset = side.normalized() * sin(halfWidth)
+            ribbons.add(
+                ColoredSphereRibbon(
+                    corners = listOf((a - offset).normalized(), (a + offset).normalized(), (b + offset).normalized(), (b - offset).normalized()),
+                    color = color,
+                ),
+            )
+        }
+        cursor += stepDegrees
+    }
+    return ribbons
+}
+
+/**
+ * 球面两点之间的插值（大圆弧）。
+ *
+ * @param start 起点（单位向量）
+ * @param end 终点（单位向量）
+ * @param t 0..1
+ * @param dot `start·end`（调用方已经算过，避免重复点积）
+ * @return 插值方向（单位向量）
+ */
+private fun slerpOnSphere(start: Vec3, end: Vec3, t: Float, dot: Float): Vec3 {
+    val theta = acos(dot.coerceIn(-1f, 1f))
+    val sinTheta = sin(theta)
+    if (sinTheta < 1e-5f) return start
+    val weightStart = sin((1f - t) * theta) / sinTheta
+    val weightEnd = sin(t * theta) / sinTheta
+    return (start * weightStart + end * weightEnd).normalized()
 }
 
 /**

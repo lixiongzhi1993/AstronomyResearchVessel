@@ -171,6 +171,13 @@ class WarpTransit {
     /** 本次锁定是否需要 3 s 充能。 */
     private var needsCharge: Boolean = false
 
+    /** 只在最终捕获窗口前预告，不能把中继航点的剩余时间当成退出提示。 */
+    private var terminalLeg = false
+    val exitLeadSeconds: Double?
+        get() = if (terminalLeg && phase == WarpPhase.TRANSIT) matchingSecondsLeft else null
+
+    val preparingJump: Boolean get() = needsCharge && isChargingUp
+
     /** 充能进度 `0..1`（HUD 画进度环用）。 */
     val chargeProgress: Float
         get() =
@@ -431,6 +438,7 @@ class WarpTransit {
         exitWindowAllowed: Boolean = true,
     ): WarpEvent {
         if (deltaSeconds <= 0f || !deltaSeconds.isFinite()) return WarpEvent.NONE
+        terminalLeg = exitWindowAllowed
         val delta = deltaSeconds.coerceAtMost(MAX_STEP_SECONDS)
 
         when (phase) {

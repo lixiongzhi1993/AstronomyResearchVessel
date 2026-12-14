@@ -251,6 +251,10 @@ object PathClearance {
  * @param blocker 正在绕的那颗天体；`active = false` 时为 `null`
  * @param justStarted 本帧刚从"清空"进入"绕行"（只用于打一行日志）
  * @param justCleared 本帧刚从"绕行"回到"清空"（只用于打一行日志）
+ * @param isEscape 本帧是**离场段**（径向背离）还是规避段（贴盘面边缘）。
+ *   离场段出现在"挡路天体物理半角 > 解锁角"时：贴盘面边缘切出的方向不是径向背离，
+ *   船头进不了逃逸锥 ⇒ 升档锁死 ⇒ 亚光速飞不出干扰带（BUG-0192 第五次复现）。
+ *   组合根据此把升档放行判据换成"船头离背离方向 ≤ 30°"。
  */
 data class DepartureDecision(
     val active: Boolean,
@@ -258,6 +262,7 @@ data class DepartureDecision(
     val blocker: PathBlocker? = null,
     val justStarted: Boolean = false,
     val justCleared: Boolean = false,
+    val isEscape: Boolean = false,
 )
 
 /**
@@ -277,12 +282,34 @@ data class DepartureDecision(
  * 进入时记下那颗天体的标签。只要它的余量没有回到安全值，就一直绕它 ——
  * 不去追"当前最挡路的那颗"。否则两颗天体交替成为 worst 时，规避方向会来回翻。
  *
+ * ## 两段式：离场（径向背离）→ 规避（贴盘面边缘）
+ *
+ * [WaypointClearance]（BUG-0192）已经确立了"先径向离场飞出干扰带，再贴盘面规避"的
+ * 两段口径。旧版本状态机只做了规避段：挡路天体半角 > 解锁角时，[PathClearance.detourDirectionUnit]
+ * 给出的"贴盘面边缘切出"方向**不是径向背离**，船头进不了逃逸锥，升档被锁死 ⇒
+ * 亚光速（200 km/s）贴着恒星永远飞不出干扰带（2026-12-12 真机复现：`s2` 恒星旁锁定
+ * `s6` 黑洞，出航射线穿过恒星，`余量=-0.001245AU 偏差=85.5° 档位=亚光速` 死锁）。
+ *
+ * 现在按半角分两段：半角 > [rearmHalfAngleRad] 走径向背离（`isEscape = true`），
+ * 半角收进解锁角但仍穿盘面时走贴盘面边缘。退出判据（余量回安全值）两段共用。
+ *
  * ## 它不做什么
  *
  * 不发任何意图、不读会话：输入是"船位 + 方向 + 天体表"，输出是"该朝哪飞"。
  * 转向 / 档位 / 杆位仍由组合根按产品入口写，见 `first-principles.mdc` §四。
  */
 class DepartureCourse {
+
+    companion object {
+        /**
+         * 离场段门槛默认值（弧度）：挡路天体物理半角超过它就径向背离，而不是贴盘面规避。
+         *
+         * 60° 与 `SurfaceProximity.CRUISE_REARM_HALF_ANGLE_RAD`（升档锁的解锁角）**同源**：
+         * 半角 > 60° 时升档仍锁着，贴盘面规避出不了逃逸锥（BUG-0192 根因 C 的同一形态）；
+         * 所以必须在这一段先径向离场。用 `val` 而非 `const` 是因为 `Math.toRadians` 非编译期常量。
+         */
+        val DEFAULT_REARM_HALF_ANGLE_RAD: Double = Math.toRadians(60.0)
+    }
 
     /** 正在绕的那颗天体的标签；`null` = 当前没有绕行。 */
     var activeBlockerLabel: String? = null
@@ -303,6 +330,7 @@ class DepartureCourse {
      * @param exitMarginFraction 退出阈值（以**正在绕的那颗天体半径**为单位）：
      *   余量回到 `半径 × 该比例` 之外才放行。10% 对地球（6371 km）是 637 km 的净空，
      *   对小卫星（100 km）只有 10 km —— 用绝对 AU 会让小卫星要绕出几百倍半径才放行。
+     * @param rearmHalfAngleRad 离场段门槛（弧度）：挡路天体半角超过它就径向背离（见类注释）。
      * @return 本帧决策
      */
     fun advance(
@@ -312,6 +340,7 @@ class DepartureCourse {
         maxDistanceAu: Double,
         enterMarginAu: Double = 0.0,
         exitMarginFraction: Double = 0.10,
+        rearmHalfAngleRad: Double = DEFAULT_REARM_HALF_ANGLE_RAD,
     ): DepartureDecision {
         val direction = departureDirectionUnit.normalized()
         val startMargin = if (enterMarginAu.isFinite()) enterMarginAu.coerceAtLeast(0.0) else 0.0
@@ -329,18 +358,37 @@ class DepartureCourse {
                 activeBlockerLabel = null
                 return DepartureDecision(active = false, justCleared = true)
             }
-            val aim = PathClearance.detourDirectionUnit(shipAu, direction, latched)
-            return DepartureDecision(active = true, aimDirectionUnit = aim, blocker = latched)
+            return depart(shipAu, direction, latched, rearmHalfAngleRad)
         }
         val worst = PathClearance.worstOf(blocked) ?: return DepartureDecision(active = false)
         activeBlockerLabel = worst.label
         legsFlown++
-        val aim = PathClearance.detourDirectionUnit(shipAu, direction, worst)
+        return depart(shipAu, direction, worst, rearmHalfAngleRad).copy(justStarted = true)
+    }
+
+    /**
+     * 已锁定 [blocker] 时本帧该朝哪飞：半角 > [rearmHalfAngleRad] 径向背离（离场段），
+     * 否则贴盘面边缘（规避段）。径向背离几何退化（船与球心重合）时退回规避段。
+     */
+    private fun depart(
+        shipAu: DoubleVec3,
+        direction: DoubleVec3,
+        blocker: PathBlocker,
+        rearmHalfAngleRad: Double,
+    ): DepartureDecision {
+        val isEscape = blocker.halfAngleRad > rearmHalfAngleRad
+        val aim =
+            if (isEscape) {
+                WaypointClearance.radialOutUnit(shipAu, blocker.centerAu)
+                    ?: PathClearance.detourDirectionUnit(shipAu, direction, blocker)
+            } else {
+                PathClearance.detourDirectionUnit(shipAu, direction, blocker)
+            }
         return DepartureDecision(
             active = true,
             aimDirectionUnit = aim,
-            blocker = worst,
-            justStarted = true,
+            blocker = blocker,
+            isEscape = isEscape,
         )
     }
 

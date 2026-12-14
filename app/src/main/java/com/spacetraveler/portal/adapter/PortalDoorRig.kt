@@ -326,7 +326,7 @@ class PortalDoorRig private constructor(
      * 背面（`A2` / `B1`）按 R4 是"透过去看自己这侧的世界"，窗面本来就不画；
      * 在背面摆一块紫板等于把 R4 的结果盖掉。所以可见性 = 正面 × 未收工 × 门可见 × 不在移动锁。
      *
-     * @param ready 内容是否已经能看（舱内门喂 `TerrainSurfaceRig.apertureContentReady`）
+     * @param ready 内容是否已经能看（舱内门喂 V3 CDLOD 的 `CdlodSurfaceRig.isVisible()`）
      * @param nowNanos 当前时刻（`System.nanoTime()`）
      */
     fun setContentReady(ready: Boolean, nowNanos: Long, contentToken: Int = 0) {

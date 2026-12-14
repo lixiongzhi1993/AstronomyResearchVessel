@@ -44,7 +44,7 @@ fun frameOfPorthole(
     defaultFrame: PlaneFrame,
 ): PlaneFrame {
     val host = record.host ?: return detachedFrames[record.id] ?: defaultFrame
-    return framesByPlane[host.planeId] ?: defaultFrame
+    return host.spatialFrame ?: framesByPlane[host.planeId] ?: defaultFrame
 }
 
 /**

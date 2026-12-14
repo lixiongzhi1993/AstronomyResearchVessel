@@ -51,6 +51,9 @@ class CabinFistKeysTest {
     }
 
     private val rightOpen: HandFrame = handOf(HandGesture.OPEN_PALM, HandSide.RIGHT)
+
+    /** 剑指 / 手枪指向：食指伸直、其余三根蜷着 —— 真机握拳抖动的实际形态（3 根 ≥ 保持阈值 2）。 */
+    private val rightPoint: HandFrame = handOf(HandGesture.SWORD, HandSide.RIGHT)
     private val leftFist: HandFrame = handOf(HandGesture.FIST, HandSide.LEFT)
     private val rightFist: HandFrame = handOf(HandGesture.FIST, HandSide.RIGHT)
 
@@ -105,10 +108,19 @@ class CabinFistKeysTest {
     }
 
     /**
-     * 真机握拳会在 FIST 与手枪指向之间闪 50–250 ms（2026-12-09：3 s 里 8 次握拳进入）。
+     * 真机握拳会在 FIST 与**手枪指向 / 剑指**之间闪 50–250 ms（2026-12-09：3 s 里 8 次握拳进入）。
      *
      * 抓握键必须扛住这种抖动：否则推杆"推到一半被放开、再抓住时起点重算"，
      * 玩家感受就是"推杆推不动"。
+     *
+     * ## 为什么抖动用 `SWORD` 而不是 `OPEN_PALM`（2026-12-11 口径变更）
+     *
+     * `GripHold` 的口径是「保持看蜷起的**根数** ≥ [GripHold.HOLD_MIN_CURLED]（2 根），
+     * 0.25 s 丢帧容忍只兜**没有手部数据**」——见 `gesture/GripHold.kt` 的阈值表。
+     * 真机抖动是食指伸直（剑指 / 手枪指向），另外三根仍蜷着 ⇒ 3 根 ≥ 2，应当继续held。
+     * 整只张开（0 根）是**真的松手**，它的判据在 `持续张开后抓握键会松开` 里，
+     * 若把这个用例也写成 `OPEN_PALM`，就等于要求"张开手 0.25 s 内也不许松"——
+     * 那与新的双阈值口径冲突，会让"放不下"变成合法行为。
      */
     @Test
     fun `握拳抖动不掉抓握键`() {
@@ -116,8 +128,8 @@ class CabinFistKeysTest {
         val keys = keysWith(clock)
         repeat(8) { step(keys, clock, right = rightFist, left = null) }
         assertTrue(keys.grabKey)
-        // 掉 5 帧（≈0.21 s，真机抖动窗口内）后立刻回到握拳
-        repeat(5) { step(keys, clock, right = rightOpen, left = null) }
+        // 掉 5 帧（≈0.21 s，真机抖动窗口内）的剑指姿势后立刻回到握拳
+        repeat(5) { step(keys, clock, right = rightPoint, left = null) }
         assertTrue("0.25 s 内的手形抖动不能松手", keys.grabKey)
         repeat(3) { step(keys, clock, right = rightFist, left = null) }
         assertTrue(keys.grabKey)
@@ -153,5 +165,38 @@ class CabinFistKeysTest {
         // 注意：`grabHand` 在没有控制手时仍会按"右优先"给一只手（位置读数用），
         // 抓握判定必须**只用 `grabKey` 闸住**，不要拿"有没有手"当"抓没抓住"。
         assertNull("没有手部数据时没有抓握手", keys.grabHand(emptyList()))
+    }
+
+    /**
+     * 左手掐捏、右手张开 —— 两只手都用的玩家最常见的形态。
+     *
+     * 旧实现只认主手（右手）的捏合：右手在视野里时，左手怎么捏都不生效，
+     * 唱片机永远收不到捏合（2026-12-11 真机反馈）。
+     */
+    @Test
+    fun `左手掐捏时捏合成立 且判定点用左手`() {
+        val clock = FakeClock()
+        val keys = keysWith(clock)
+        val leftPinch = handOf(HandGesture.PINCH, HandSide.LEFT)
+        val hands = listOf(rightOpen, leftPinch)
+        repeat(8) { step(keys, clock, right = rightOpen, left = leftPinch) }
+
+        assertTrue("任意一侧掐捏都必须成立（玩家两只手都用）", keys.primaryPinch)
+        assertEquals(HandSide.LEFT, keys.pinchSide)
+        assertEquals("谁捏用谁的手：不能拿右手的点去判左手的捏", HandSide.LEFT, keys.gestureHand(hands)?.side)
+    }
+
+    /** 右手掐捏时仍按右手（主手口径不变），避免"修正左手"把右手改坏。 */
+    @Test
+    fun `右手掐捏时捏合成立 且判定点用右手`() {
+        val clock = FakeClock()
+        val keys = keysWith(clock)
+        val rightPinch = handOf(HandGesture.PINCH, HandSide.RIGHT)
+        val hands = listOf(rightPinch, handOf(HandGesture.OPEN_PALM, HandSide.LEFT))
+        repeat(8) { step(keys, clock, right = rightPinch, left = handOf(HandGesture.OPEN_PALM, HandSide.LEFT)) }
+
+        assertTrue(keys.primaryPinch)
+        assertEquals(HandSide.RIGHT, keys.pinchSide)
+        assertEquals(HandSide.RIGHT, keys.gestureHand(hands)?.side)
     }
 }

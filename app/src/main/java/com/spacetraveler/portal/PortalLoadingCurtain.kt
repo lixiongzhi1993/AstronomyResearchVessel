@@ -8,7 +8,7 @@ import kotlin.math.sin
  *
  * ## 为什么要盖住而不是"什么都不画"
  *
- * 舱内门的窗内是**借来的** `UniverseWorld@shared`：地形第一批块（`TerrainTakeoverGate`）
+ * 舱内门的窗内是**借来的** `UniverseWorld@shared`：CDLOD 地形树第一批实例
  * 要 1–8 s 才到。这段时间洞里是空的（黑 / 透出舱壁阴影），玩家看到的是"门是坏的"。
  * 紫色是项目里唯一的"正在装配"色（与地表 `SurfaceWorldRig` 的全屏蓝幕是同一叙事），
  * 但它只盖**洞口**，不是整屏 —— 房间本身早就可看，没理由把整个视野压掉。
@@ -69,7 +69,7 @@ object PortalLoadingCurtain {
      * 洞门随后空着（玩家看到的是"门坏了"），正是 R10 要避免的那一帧。
      *
      * `30.0` = 实测 `21 s` 的 1.4 倍余量。超时仍只是**最后兜底**：正常路径由
-     * `TerrainSurfaceRig.apertureContentReady`（接管门同一条门槛）在内容可看的那一帧淡出。
+     * V3 CDLOD 的 `CdlodSurfaceRig.isVisible()`（CDLOD 已上屏 = 内容可看）在就绪的那一帧淡出。
      * 真机比模拟器快，超时只会更少被碰到。
      */
     const val TIMEOUT_SECONDS: Double = 30.0

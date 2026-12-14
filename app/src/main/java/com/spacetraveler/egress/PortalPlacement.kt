@@ -26,6 +26,12 @@ data class PortalSpot(
     val fitted: Boolean,
     val clampedIntoFloor: Boolean,
     val distanceFromPlayerM: Double,
+    /** 这块地板的中心（水平，米）：抓起后把台子夹回地板内时用。 */
+    val floorCenterM: HorizontalPoint = HorizontalPoint(0.0, 0.0),
+    /** 地板沿 Stage X 的半宽（米）。 */
+    val floorHalfWidthM: Double = 0.0,
+    /** 地板沿 Stage Z 的半深（米）。 */
+    val floorHalfDepthM: Double = 0.0,
 )
 
 /**
@@ -146,6 +152,9 @@ object PortalPlacement {
             fitted = insideFloorBand && advanceM >= MIN_DISTANCE_FROM_PLAYER_M,
             clampedIntoFloor = advanceM < DEFAULT_DISTANCE_FROM_PLAYER_M - CLAMP_TOLERANCE_M,
             distanceFromPlayerM = advanceM,
+            floorCenterM = floorCenter,
+            floorHalfWidthM = floorHalfWidthM,
+            floorHalfDepthM = floorHalfDepthM,
         )
     }
 
@@ -182,13 +191,11 @@ object PortalPlacement {
     }
 
     /**
-     * 圆形出舱盖的**默认摆放位**（纯函数）。
+     * 地面传送出口的**默认摆放位**（纯函数）。
      *
-     * 出舱装置 2026-12-06 从立式矩形门退回**地面平放的圆形盖**：
-     * 外径 1.20 m（半径 0.60 m）、内盘直径 0.95 m，玩家站进内盘触发。
-     * 默认位沿用旧口径「玩家正前方 1.2 m 的地板上」，但不再按门框的轴对齐半尺寸
-     * （那个宽 0.85 m），而是按圆的半径 0.60 m 收边 —— 用门框尺寸会把盖子挤到
-     * 离墙过远的位置，玩家反而走不上去。
+     * 2026-12-11 起出口是 `portal/teleport_pad_v1.glb` 台子：水平 1.00 × 0.98 m、
+     * 水平最大半径 0.506 m。默认位沿用旧口径「玩家正前方 1.2 m 的地板上」，
+     * 收边按 [HATCH_RADIUS_M] = 0.55 m（比真实半径多 4 cm，保证台子不插进墙里）。
      *
      * @param playerFloor 玩家脚下（头部水平投影，米）
      * @param forward 玩家朝向的水平分量（无需单位化）
@@ -196,7 +203,7 @@ object PortalPlacement {
      * @param floorHalfWidthM 地板沿 Stage X 的半宽（米）
      * @param floorHalfDepthM 地板沿 Stage Z 的半深（米）
      * @param floorYM 地板高度（米，Stage 的 Y）
-     * @return 摆放位；`fitted=false` 时调用方不要摆盖（说明这块地板放不下 1.2 m 的圆）
+     * @return 摆放位；`fitted=false` 时调用方不要摆台子（说明这块地板放不下 1.1 m 见方的圆）
      */
     fun defaultHatchSpot(
         playerFloor: HorizontalPoint,
@@ -236,11 +243,14 @@ object PortalPlacement {
             fitted = insideFloorBand && advanceM >= HATCH_MIN_DISTANCE_FROM_PLAYER_M,
             clampedIntoFloor = advanceM < HATCH_DEFAULT_DISTANCE_M - CLAMP_TOLERANCE_M,
             distanceFromPlayerM = advanceM,
+            floorCenterM = floorCenter,
+            floorHalfWidthM = floorHalfWidthM,
+            floorHalfDepthM = floorHalfDepthM,
         )
     }
 
-    /** 圆形出舱盖的半径（米）：外径 1.20 m。 */
-    const val HATCH_RADIUS_M: Double = 0.60
+    /** 地面传送出口的放置半径（米）：模型水平最大半径 0.506 m，取 0.55 m 留 4 cm 余量。 */
+    const val HATCH_RADIUS_M: Double = 0.55
 
     /** 圆盖默认位离玩家的距离（米）：沿旧圆形装置口径 1.2 m。 */
     const val HATCH_DEFAULT_DISTANCE_M: Double = 1.2
@@ -252,6 +262,33 @@ object PortalPlacement {
      * 玩家始终可以迈出内盘取消弹窗，所以"太近"不会造成误触。
      */
     const val HATCH_MIN_DISTANCE_FROM_PLAYER_M: Double = 0.35
+
+    /**
+     * 把抓握拖动后的台子中心夹回**同一块地板**（纯函数）。
+     *
+     * 玩家可能把台子拖向墙：提交前必须按 [HATCH_RADIUS_M] + [FLOOR_EDGE_MARGIN_M] 内缩，
+     * 否则台子会一半插进墙里。只夹水平位置，高度永远回到 [PortalSpot.floorYM]
+     * （用户 2026-12-11：放手后"自动落到地面水平放置"）。
+     *
+     * @param centerM 拖动后的目标中心（米）
+     * @param spot 起始摆放位（提供地板中心 / 半宽 / 半深）
+     * @return 夹进地板后的中心；地板小到放不下台子时返回 `null`（调用方写回原位）
+     */
+    fun clampHatchCenter(centerM: HorizontalPoint, spot: PortalSpot): HorizontalPoint? {
+        val usableHalfWidthM =
+            spot.floorHalfWidthM - HATCH_RADIUS_M - FLOOR_EDGE_MARGIN_M
+        val usableHalfDepthM =
+            spot.floorHalfDepthM - HATCH_RADIUS_M - FLOOR_EDGE_MARGIN_M
+        if (usableHalfWidthM < 0.0 || usableHalfDepthM < 0.0) return null
+        return HorizontalPoint(
+            xM =
+                (centerM.xM - spot.floorCenterM.xM)
+                    .coerceIn(-usableHalfWidthM, usableHalfWidthM) + spot.floorCenterM.xM,
+            zM =
+                (centerM.zM - spot.floorCenterM.zM)
+                    .coerceIn(-usableHalfDepthM, usableHalfDepthM) + spot.floorCenterM.zM,
+        )
+    }
 
     /** 一行日志：摆放位被写进日志之后，"门为什么不在正前方"才有据可查。 */
     fun describe(spot: PortalSpot): String =        String.format(

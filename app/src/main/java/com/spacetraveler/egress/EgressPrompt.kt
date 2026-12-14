@@ -1,7 +1,5 @@
 package com.spacetraveler.egress
 
-import kotlin.math.abs
-
 /**
  * 视野中央 HUD 弹窗要问的那一件事。
  *
@@ -19,11 +17,8 @@ enum class EgressPromptKind {
     BOARD,
 }
 
-/** 弹窗里的两个按钮。 */
+/** 弹窗里唯一的按钮。取消不靠按钮，靠离开触发范围（用户 2026-12-11 要求）。 */
 enum class EgressPromptButton {
-    /** 取消 / 继续留在这里。 */
-    CANCEL,
-
     /** 确认出舱或回舱。 */
     CONFIRM,
 }
@@ -53,11 +48,15 @@ data class EgressPromptDecision(
  *
  * | 弹窗 | 显示 | 隐藏 |
  * | --- | --- | --- |
- * | 出舱 | ≤ 0.45 m | > 0.60 m |
- * | 回舱 | ≤ 0.60 m | > 0.75 m |
+ * | 出舱 | ≤ 0.45 m | > 0.51 m |
+ * | 回舱 | ≤ 0.55 m | > 0.60 m |
  *
- * 0.60 m 的出舱隐藏半径与回舱进入半径相同，是有意的：站在舱盖边缘向外走，
- * 出舱弹窗消失的那一刻正好是"已经不可能误触"的位置，不会与回舱提示重叠。
+ * 更新（2026-12-11）：传送出口换成 1 m 见方的 GLB 台子（水平最大半径 0.506 m），
+ * 弹窗的退出半径改成**台子边缘** 0.51 m —— 用户要求"站在此传送出口范围内才有，
+ * 出此范围即消失"。回舱光圈外沿 0.60 m，进入半径收 5 cm 做迟滞。
+ *
+ * 2026-12-11 同一轮起，弹窗**只剩一个「确认」按钮**：取消方式只有玩家离开
+ * 传送出口 / 光柱范围，不再有「取消」按钮。
  *
  * ## 不做什么
  *
@@ -66,17 +65,17 @@ data class EgressPromptDecision(
  */
 object EgressPrompt {
 
-    /** 出舱弹窗的进入半径（米）= 舱盖内盘半径 0.475 − 2.5 cm 容差。 */
+    /** 出舱弹窗的进入半径（米）：站在台子内圈（半径 0.45 m）就显示。 */
     const val EGRESS_ENTER_RADIUS_M: Double = 0.45
 
-    /** 出舱弹窗的退出半径（米）：比进入半径宽 0.15 m，走出内盘才消失。 */
-    const val EGRESS_EXIT_RADIUS_M: Double = 0.60
+    /** 出舱弹窗的退出半径（米）= 台子水平最大半径 0.506 m，取 0.51 m。 */
+    const val EGRESS_EXIT_RADIUS_M: Double = 0.51
 
-    /** 回舱弹窗的进入半径（米）：光束区域半径 0.60 m。 */
-    const val BOARD_ENTER_RADIUS_M: Double = 0.60
+    /** 回舱弹窗的进入半径（米）：比光圈外沿 0.60 m 收 5 cm 做迟滞。 */
+    const val BOARD_ENTER_RADIUS_M: Double = 0.55
 
-    /** 回舱弹窗的退出半径（米）。 */
-    const val BOARD_EXIT_RADIUS_M: Double = 0.75
+    /** 回舱弹窗的退出半径（米）= 地面光圈外沿 0.60 m。 */
+    const val BOARD_EXIT_RADIUS_M: Double = 0.60
 
     /**
      * 算本帧弹窗该不该显示。
@@ -120,22 +119,23 @@ object EgressPrompt {
      * ```text
      * ┌──────────────────────────────┐
      * │ 标题 / 说明                    │  v < 0.60
-     * │ ┌──────────┐  ┌────────────┐ │
-     * │ │  取消     │  │   确认      │ │  0.60 ≤ v ≤ 0.90
-     * │ └──────────┘  └────────────┘ │
+     * │      ┌──────────────┐         │
+     * │      │     确认      │         │  0.60 ≤ v ≤ 0.90
+     * │      └──────────────┘         │
      * └──────────────────────────────┘
      * ```
+     *
+     * 2026-12-11 起只有一个居中按钮：取消方式改成"离开触发范围"，
+     * 所以没有"想取消却点成确认"的缝了。
      *
      * @param u 面板归一化横坐标（从左到右 0..1）
      * @param v 面板归一化纵坐标（从上到下 0..1）
      * @return 命中的按钮；落在标题区 / 边距 / 面板外时 `null`（= 这一次点击不算数）
      */
     fun buttonAt(u: Float, v: Float): EgressPromptButton? {
-        if (u !in 0f..1f || v !in 0f..1f) return null
+        if (u !in BUTTON_LEFT_U..BUTTON_RIGHT_U) return null
         if (v < BUTTON_TOP_V || v > BUTTON_BOTTOM_V) return null
-        // 两个按钮之间留 4% 的缝：点缝不算确认，避免"想取消却点成出舱"
-        if (abs(u - BUTTON_GAP_U) <= BUTTON_GAP_HALF_WIDTH_U) return null
-        return if (u < BUTTON_GAP_U) EgressPromptButton.CANCEL else EgressPromptButton.CONFIRM
+        return EgressPromptButton.CONFIRM
     }
 
     /** 按钮行的上沿（归一化 v）。 */
@@ -144,13 +144,13 @@ object EgressPrompt {
     /** 按钮行的下沿（归一化 v）。 */
     const val BUTTON_BOTTOM_V: Float = 0.90f
 
-    /** 两个按钮的接缝（归一化 u）。 */
-    const val BUTTON_GAP_U: Float = 0.50f
+    /** 居中按钮的左沿（归一化 u）：48% 宽，两侧各留 26%。 */
+    const val BUTTON_LEFT_U: Float = 0.26f
 
-    /** 接缝两侧各留的空白（归一化 u）：缝宽 8%。 */
-    const val BUTTON_GAP_HALF_WIDTH_U: Float = 0.04f
+    /** 居中按钮的右沿（归一化 u）。 */
+    const val BUTTON_RIGHT_U: Float = 0.74f
 
-    /** 面板物理宽度（米）：0.56 m 在 0.90 m 处约 34° 宽，标题与两个按钮都放得下。 */
+    /** 面板物理宽度（米）：0.56 m 在 0.90 m 处约 34° 宽，标题与单个「确认」按钮都放得下。 */
     const val PANEL_WIDTH_M: Float = 0.56f
 
     /** 面板物理高度（米）：按贴图 512×256 的比例。 */
@@ -171,7 +171,7 @@ object EgressPrompt {
     fun hintOf(kind: EgressPromptKind): String =
         when (kind) {
             EgressPromptKind.NONE -> ""
-            EgressPromptKind.EGRESS -> "确认后黑屏加载，进入天体世界"
-            EgressPromptKind.BOARD -> "确认后黑屏加载，返回飞船驾驶舱"
+            EgressPromptKind.EGRESS -> "确认后进入天体世界；离开台子即取消"
+            EgressPromptKind.BOARD -> "确认后返回飞船驾驶舱；离开光圈即取消"
         }
 }

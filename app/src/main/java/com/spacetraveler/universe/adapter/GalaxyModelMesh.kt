@@ -128,8 +128,13 @@ fun createGalaxyModelMeshModel(
         if (!centerX.isFinite() || !centerY.isFinite() || !centerZ.isFinite()) return@forEach
 
         val brightness = starBrightness(star.flux, referenceFlux)
-        val halfSize = starSpriteHalfSizeM(brightness, diskRadiusM)
-        val intensity = starIntensity(brightness)
+        val baseHalfSize = starSpriteHalfSizeM(brightness, diskRadiusM)
+        // 边缘合并出来的团块带物理半径（kpc）：四边形要放大成一片软光，而不是一颗粒子。
+        // 面积变大后按面积比压暗顶点色，总光通量才不会因为"合并成一颗"而暴涨。
+        val blobHalfSize = (star.radiusKpc * metersPerKpc).toFloat() * BLOB_RADIUS_SCALE
+        val halfSize = maxOf(baseHalfSize, blobHalfSize)
+        val areaCompensation = if (halfSize > baseHalfSize) baseHalfSize / halfSize else 1f
+        val intensity = starIntensity(brightness) * areaCompensation
         val color = starColorOf(star.red, star.green, star.blue, intensity) ?: return@forEach
 
         val baseIndex = positions.size
@@ -396,6 +401,14 @@ private const val STAR_SPRITE_BRIGHTNESS_GROWTH = 0.6
 
 /** 星点强度下限（见 [starIntensity]）。 */
 private const val STAR_MIN_INTENSITY = 0.12f
+
+/**
+ * 带物理半径的团块（[GalaxyCloudStar.radiusKpc] > 0）在网格里的尺寸系数。
+ *
+ * 1.0 = 直接用物理半径；团块的 `radiusKpc` 已由 `GalaxyPointLod.mergeRim`
+ * 取成"该格子角向弧长与径向宽度的合成半宽"，再放大会糊成一片。
+ */
+private const val BLOB_RADIUS_SCALE = 1.0f
 
 /** 光度幂律压缩的指数（见 [starBrightness]）：1/4 让 1/1000 光度的星保留 0.18 的亮度。 */
 private const val FLUX_COMPRESSION_EXPONENT = 0.25

@@ -9,6 +9,7 @@ import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
+import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
@@ -17,6 +18,7 @@ import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.galaxy.GalaxyCloud
 import com.spacetraveler.galaxy.GalaxyModelAtlas
 import com.spacetraveler.galaxy.GalaxyPlate
+import com.spacetraveler.galaxy.GalaxyPointLod
 import com.spacetraveler.platform.quatFromTo
 
 /**
@@ -34,20 +36,37 @@ import com.spacetraveler.platform.quatFromTo
  *
  * `MeshResource.createWithMeshModel` 实测 0.5–1.0 s（KB 06 §7.4），
  * 而且**掉 1 帧**。所以整件（底盘 + 6 k 星点）走**一个** mesh + **一张**图集，
- * 建完就不再上传：逼近过程只改实体变换（[placeAt]），零重建。
+ * 建完就不再上传：逼近过程只改实体变换与材质基色，零重建。
  *
- * ## 逼近只改距离
+ * ## 分层填充（2026-12-11）
  *
- * 单眼画面里"放大"与"靠近"逐帧等价，但视差只有靠近才有。所以模型尺寸固定、
- * 距离从远收到近（[distanceForHalfAngle] 给"要多大张角需要多近"）。
+ * 需求是"原地放大时**不断填充新的光点**"。建件后改网格 = `replaceWithMeshModel`，
+ * 24 k 顶点约 276 ms（KB 06 §7.4.1），放进 1.8 s 的放大段就是三次卡顿。
+ * 所以**建件时**就把点云切成若干层（[GalaxyPointLod.splitIntoShells]），
+ * 每层一个实体、一份材质，共用**同一张图集贴图**：
+ *
+ * | 层 | 内容 | 何时可见 |
+ * | --- | --- | --- |
+ * | 0（也带底盘） | 最亮的星 + 尘埃 | 一直可见 |
+ * | 1..n | 越来越暗的星 | [setPointFill] 按放大进度**逐层淡入** |
+ *
+ * 淡入靠每层材质自己的基色系数（加法混合下"基色 0 = 不加光"），所以不会一次弹出。
+ *
+ * ## 原地放大而不是收缩距离（2026-12-11 需求变更）
+ *
+ * 单眼画面里"放大"与"靠近"逐帧等价，但**视差**只有靠近才有 —— 旧实现正是靠靠近，
+ * 结果 2D 底盘贴片被拉到眼前变成一张海报。现在距离固定（显形距离），
+ * 只把整件模型按 [setScale] 放大；视差由三维星点云自己提供。
  *
  * ## 用法（P3 的逼近时间线调用）
  *
  * ```kotlin
- * val report = rig.show(cloud, plate, diskRadiusM = 3.0f, axisRatio = 0.6)
+ * val report = rig.showLayered(clouds, plate, diskRadiusM = 3.0f, axisRatio = 0.6)
  * rig.placeAt(centerM = eye + direction * distance, towardViewer = -direction)
- * rig.setVisible(false)   // 白闪那一帧隐藏
- * rig.close()             // 换目标 / 退出星系时释放
+ * rig.setScale(1.8f)          // 原地放大
+ * rig.setPointFill(0.5f)      // 放出第二层星点
+ * rig.setVisible(false)       // 白闪那一帧隐藏
+ * rig.close()                 // 换目标 / 退出星系时释放
  * ```
  *
  * 日志标签 `WARP-APPROACH`：建件耗时、顶点数、星点数、图集尺寸 ——
@@ -69,23 +88,60 @@ class GalaxyModelRig(
     private val universeWorld: (() -> Entity?)? = null,
 ) {
 
-    /** 图集贴图（底盘 + PSF 拼在一张里，见 [GalaxyModelAtlas]）。 */
+    /**
+     * 一层星点（一个实体 + 一份网格 + 一份材质）。
+     *
+     * 材质必须**每层一份**：填充淡入改的是基色，而基色是材质级参数
+     * （共用一份材质就只能整层一起亮，填充就没有"逐个亮起来"的效果）。
+     * 贴图仍然共用 [texture] —— 那是大对象，重复建一张要多花几百毫秒。
+     */
+    private class StarLayer(
+        /** 场景里的实体。 */
+        val entity: Entity,
+        /** 这一层的网格（`close` 时释放）。 */
+        val mesh: MeshResource,
+        /** 这一层的材质（`close` 时释放）。 */
+        val material: UnlitMaterial,
+    )
+
+    /** 图集贴图：所有星点层共用一张（`close` 时**按 [ownsTexture] 决定**要不要释放）。 */
     private var texture: TextureResource? = null
 
-    /** 整件网格（底盘面 + 全部星点）。 */
-    private var mesh: MeshResource? = null
+    /**
+     * 当前贴图是不是本类建的。
+     *
+     * 星系的图集（PSF / 底盘）由本类合成，归本类释放；
+     * 星系团用的是**进程级共用的深空形态图集**（`sharedDeepSkyAtlasTexture`），
+     * 关它会把全场景所有深空层一起弄黑（BUG-0112 / BUG-0115）。
+     */
+    private var ownsTexture = true
 
-    /** 材质：无光照 + 加法 + 不写深度 + 关色调映射。 */
-    private var material: UnlitMaterial? = null
+    /** 星点层（索引 0 = 最亮的一层，必要时带底盘四边形）。 */
+    private val layers = ArrayList<StarLayer>(GalaxyPointLod.DEFAULT_SHELL_COUNT)
 
-    /** 场景里的那一个实体。 */
-    private var entity: Entity? = null
+    /** 每层的填充淡入系数（`0..1`；索引 0 恒为 1）。由 [setPointFill] 写。 */
+    private var layerRamps = FloatArray(0)
 
     /** 实体当前挂在哪个世界根下（`null` = 挂在房间 content 上）。 */
     private var hostedWorld: Entity? = null
 
+    /** 当前曝光倍率（写进每层材质的基色，见 [setExposure]）。 */
+    private var exposure = 1f
+
+    /** 当前原地放大倍率（见 [setScale]）。 */
+    private var scale = 1f
+
+    /** 当前沿视线拉伸倍率（见 [setStretch]）。 */
+    private var stretch = 1f
+
+    /** 当前可见性（只在 [setVisible] 里改）。 */
+    private var visible = true
+
     /** 是否已经建好（建好之后 [show] 才会跳过重建）。 */
-    val isBuilt: Boolean get() = entity != null
+    val isBuilt: Boolean get() = layers.isNotEmpty()
+
+    /** 建了几层星点（日志 / 自检用；`0` = 没建）。 */
+    val layerCount: Int get() = layers.size
 
     /**
      * 建出整件并挂进场景（**覆盖**之前那一件）。
@@ -93,11 +149,11 @@ class GalaxyModelRig(
      * 重复调用会先释放旧的资源：模型是"换目标才换"的东西，留着旧的只会占
      * GPU 内存（6 k 星点 + 一张图集在低内存设备上不是小数）。
      *
-     * 失败时返回 `null` 并**不留半成品**：P3 的降级路径要能据此退回"贴片贴脸"。
+     * 失败时返回 `null` 并**不留半成品**：P3 的降级路径要能据此退回"贴片放大"。
      *
      * @param cloud 点云（`GalaxyCloudBuilder.build` 的产物）
      * @param plate 底盘贴片（`GalaxyBake.impostor` 的产物，正方形）
-     * @param diskRadiusM 盘半径的渲染尺寸（米）；贴脸时盘要铺满整扇窗
+     * @param diskRadiusM 盘半径的渲染尺寸（米）；放大到出框前盘要能铺满整扇窗
      * @param axisRatio 短轴 / 长轴（0–1），**必须**与烘底盘时用的值相同
      * @return 建件报告；失败返回 `null`
      */
@@ -106,9 +162,9 @@ class GalaxyModelRig(
         plate: GalaxyPlate,
         diskRadiusM: Float,
         axisRatio: Double,
-    ): GalaxyModelBuildReport? = showInternal(
-        cloud = cloud,
-        atlas = GalaxyModelAtlas.compose(plate),
+    ): GalaxyModelBuildReport? = showLayered(
+        clouds = listOf(cloud),
+        plate = plate,
         diskRadiusM = diskRadiusM,
         axisRatio = axisRatio,
         includeDiskPlate = true,
@@ -130,21 +186,61 @@ class GalaxyModelRig(
         cloud: GalaxyCloud,
         diskRadiusM: Float,
         axisRatio: Double,
-    ): GalaxyModelBuildReport? = showInternal(
-        cloud = cloud,
-        atlas = GalaxyModelAtlas.psfOnly(),
+    ): GalaxyModelBuildReport? = showLayered(
+        clouds = listOf(cloud),
+        plate = null,
         diskRadiusM = diskRadiusM,
         axisRatio = axisRatio,
         includeDiskPlate = false,
     )
 
     /**
+     * 建**多层**星点（原地放大时逐层填充）。
+     *
+     * 每层一个实体、一份材质，共用一张图集贴图；**只有第一层**会带底盘四边形
+     * （`includeDiskPlate = true` 时），因为底盘只需要画一次。
+     *
+     * @param clouds 从亮到暗的点云层（[GalaxyPointLod.splitIntoShells] 的产物）；
+     *   空列表按"只有一层的空云"处理（建出来的就是一块底盘）
+     * @param plate 底盘贴片（只在 [includeDiskPlate] 时用）
+     * @param diskRadiusM 盘半径的渲染尺寸（米）
+     * @param axisRatio 短轴 / 长轴（0–1）
+     * @param includeDiskPlate 是否把底盘四边形并进第一层
+     * @return 建件报告；失败返回 `null`
+     */
+    fun showLayered(
+        clouds: List<GalaxyCloud>,
+        plate: GalaxyPlate?,
+        diskRadiusM: Float,
+        axisRatio: Double,
+        includeDiskPlate: Boolean,
+    ): GalaxyModelBuildReport? {
+        // 要底盘就必须有贴片：缺料时直接失败，让调用方退回上一档表现（不许画空场景）
+        if (includeDiskPlate && plate == null) {
+            Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 要画底盘但没有贴片，模型不建")
+            return null
+        }
+        return showInternal(
+            clouds = clouds,
+            atlas = if (includeDiskPlate) {
+                GalaxyModelAtlas.compose(plate!!)
+            } else {
+                GalaxyModelAtlas.psfOnly()
+            },
+            diskRadiusM = diskRadiusM,
+            axisRatio = axisRatio,
+            includeDiskPlate = includeDiskPlate,
+        )
+    }
+
+    /**
      * 建件主流程（底盘是否入网格由 [includeDiskPlate] 决定）。
      *
+     * @param clouds 从亮到暗的星点层
      * @param atlas 已经拼好的图集（CPU 底盘路含底盘块；着色器底盘路只有 PSF）
      */
     private fun showInternal(
-        cloud: GalaxyCloud,
+        clouds: List<GalaxyCloud>,
         atlas: GalaxyModelAtlas.AtlasPixels,
         diskRadiusM: Float,
         axisRatio: Double,
@@ -155,98 +251,210 @@ class GalaxyModelRig(
 
         val builtTexture = buildTexture(atlas) ?: return null
         texture = builtTexture
+        ownsTexture = true
         val textureMillis = (System.nanoTime() - startedAtNanos) / 1_000_000
 
-        val meshStartedAtNanos = System.nanoTime()
-        val model = createGalaxyModelMeshModel(
-            cloud = cloud,
-            atlas = atlas,
-            diskRadiusM = diskRadiusM,
-            axisRatio = axisRatio,
-            includeDiskPlate = includeDiskPlate,
-        )
-        val builtMesh = runCatching { createGalaxyModelMesh(model, diskRadiusM) }
-            .onFailure {
-                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 网格建件失败 -> ${it.javaClass.simpleName}: ${it.message}")
-            }
-            .getOrNull()
-        if (builtMesh == null) {
+        // 空层没有意义：一件零顶点网格只会白掉一帧。至少保留一层（那份云可能是空的）。
+        val effectiveClouds = clouds.filter { it.stars.isNotEmpty() }.ifEmpty { clouds.take(1) }
+        if (effectiveClouds.isEmpty()) {
+            Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 没有任何点云层可建（模型不建）")
             close()
             return null
         }
-        mesh = builtMesh
+
+        val models =
+            effectiveClouds.mapIndexed { index, cloud ->
+                createGalaxyModelMeshModel(
+                    cloud = cloud,
+                    atlas = atlas,
+                    diskRadiusM = diskRadiusM,
+                    axisRatio = axisRatio,
+                    // 底盘只并进第一层：再有几层星点，盘面也只有一块
+                    includeDiskPlate = includeDiskPlate && index == 0,
+                )
+            }
+        return buildLayerEntities(
+            models = models,
+            atlasWidthPx = atlas.widthPx,
+            atlasHeightPx = atlas.heightPx,
+            starCount = effectiveClouds.sumOf { it.stars.size },
+            diskRadiusM = diskRadiusM,
+            textureMillis = textureMillis,
+            startedAtNanos = startedAtNanos,
+        )
+    }
+
+    /**
+     * 建**预先烘好的多层四边形**：每层一个实体、一份材质，共用同一张贴图。
+     *
+     * ## 为什么要这条路（2026-12-11，星系团）
+     *
+     * 星系团的逼近不是"一颗星系"，而是"团体积里的一群成员星系"：
+     * 网格由 `createClusterApproachMeshModel` 从 [com.spacetraveler.universe.ClusterApproachShell]
+     * 烘出来，贴图用**深空形态图集**（`DeepSkyAtlas`），而不是本类的 PSF / 底盘图集。
+     * 除了"几何从哪来"和"贴图从哪来"，后面的生命周期（实体 / 材质 / 分层淡入 / 摆位 / 释放）
+     * 与星系那条路**完全一样** —— 所以收在同一个类里，不另起一套（那必然漂开）。
+     *
+     * ## 贴图所有权
+     *
+     * 传进来的贴图归**调用方**（深空图集是进程级共用资源），所以 [close] 不会关它。
+     * 关它会把全场景所有深空层一起弄黑（BUG-0112 / BUG-0115 的同一条教训）。
+     *
+     * @param models 从亮到暗的各层网格（每层已含顶点色与 UV）
+     * @param sharedTexture 共用的贴图（**调用方持有**，这里不释放）
+     * @param atlasWidthPx 贴图宽（像素，只用于日志 / 读数）
+     * @param atlasHeightPx 贴图高（像素）
+     * @param spriteCount 各层贴片总数（日志里的"星数"，对团模型就是贴片数）
+     * @param boundingRadiusM 单件模型的渲染半径（米）：只用于包围盒与日志
+     * @return 建件报告；失败返回 `null`
+     */
+    fun showPrebuiltLayers(
+        models: List<MeshModel>,
+        sharedTexture: TextureResource,
+        atlasWidthPx: Int,
+        atlasHeightPx: Int,
+        spriteCount: Int,
+        boundingRadiusM: Float,
+    ): GalaxyModelBuildReport? {
+        if (models.isEmpty()) {
+            Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 没有任何网格层可建（模型不建）")
+            return null
+        }
+        val startedAtNanos = System.nanoTime()
+        close()
+        texture = sharedTexture
+        ownsTexture = false
+        return buildLayerEntities(
+            models = models,
+            atlasWidthPx = atlasWidthPx,
+            atlasHeightPx = atlasHeightPx,
+            starCount = spriteCount,
+            diskRadiusM = boundingRadiusM,
+            textureMillis = 0L,
+            startedAtNanos = startedAtNanos,
+        )
+    }
+
+    /**
+     * 建层：每层一个网格 + 一份材质 + 一个实体，最后挂进世界并写初始变换与颜色。
+     *
+     * 两条建件路径（星系的点云层 / 团的贴片层）都收在这里 —— 它们之后的生命周期
+     * 完全一致，分开写就会有两份"实体没建出来时要不要回滚"的逻辑。
+     *
+     * @param models 从亮到暗的各层网格
+     * @param atlasWidthPx 贴图宽（像素，读数用）
+     * @param atlasHeightPx 贴图高（像素）
+     * @param starCount 各层星 / 贴片总数（读数用）
+     * @param diskRadiusM 单件模型的渲染半径（米）：只用于包围盒
+     * @param textureMillis 图集合成 + 上传耗时（毫秒；贴片层没有这一步，传 0）
+     * @param startedAtNanos 建件起点（纳秒），用于总耗时
+     */
+    private fun buildLayerEntities(
+        models: List<MeshModel>,
+        atlasWidthPx: Int,
+        atlasHeightPx: Int,
+        starCount: Int,
+        diskRadiusM: Float,
+        textureMillis: Long,
+        startedAtNanos: Long,
+    ): GalaxyModelBuildReport? {
+        val currentTexture = texture
+        if (currentTexture == null) {
+            Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 没有贴图就建不了材质（模型不建）")
+            return null
+        }
+        val meshStartedAtNanos = System.nanoTime()
+        var vertexCount = 0
+        var triangleCount = 0
+        for ((index, model) in models.withIndex()) {
+            val builtMesh =
+                runCatching { createGalaxyModelMesh(model, diskRadiusM) }
+                    .onFailure {
+                        Log.w(
+                            TAG_GALAXY_MODEL,
+                            "GALAXY-MODEL: 网格建件失败（第 ${index + 1} 层）-> ${it.javaClass.simpleName}: ${it.message}",
+                        )
+                    }
+                    .getOrNull()
+            if (builtMesh == null) {
+                close()
+                return null
+            }
+            val builtMaterial = createMaterial(currentTexture)
+            if (builtMaterial == null) {
+                runCatching { builtMesh.close() }
+                close()
+                return null
+            }
+            val builtEntity =
+                runCatching {
+                    ModelEntity(mesh = builtMesh, material = builtMaterial).apply { setName(ENTITY_NAME) }
+                }
+                    .onFailure {
+                        Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 实体创建失败 -> ${it.javaClass.simpleName}: ${it.message}")
+                    }
+                    .getOrNull()
+            if (builtEntity == null) {
+                runCatching { builtMesh.close() }
+                runCatching { builtMaterial.close() }
+                close()
+                return null
+            }
+            layers += StarLayer(entity = builtEntity, mesh = builtMesh, material = builtMaterial)
+            vertexCount += model.positions.size
+            triangleCount += model.triangleIndices.size / INDICES_PER_TRIANGLE
+        }
+        layerRamps = FloatArray(layers.size) { if (it == 0) 1f else 0f }
         val meshMillis = (System.nanoTime() - meshStartedAtNanos) / 1_000_000
 
-        val builtMaterial = runCatching {
-            UnlitMaterial.create(BlendingMode.ADD).apply {
-                setBaseColor(Color4.WHITE)
-                setBaseColorTexture(builtTexture)
-                // 底盘与星点都是"从任何角度看都是正面"的四边形；关剔除避免侧看时消失
-                setCullingMode(MaterialCullingMode.NONE)
-                // 不写深度：加法叠加，星点之间靠叠亮而不是遮挡
-                setDepthWrite(false)
-                setDepthTest(true)
-                setApplyToneMapping(false)
-                setOpacity(1f)
-            }
-        }
-            .onFailure {
-                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 材质创建失败 -> ${it.javaClass.simpleName}: ${it.message}")
-            }
-            .getOrNull()
-        if (builtMaterial == null) {
-            close()
-            return null
-        }
-        material = builtMaterial
-
-        val builtEntity = runCatching {
-            ModelEntity(mesh = builtMesh, material = builtMaterial).apply { setName("GalaxyModel") }
-        }
-            .onFailure {
-                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 实体创建失败 -> ${it.javaClass.simpleName}: ${it.message}")
-            }
-            .getOrNull()
-        if (builtEntity == null) {
-            close()
-            return null
-        }
-        entity = builtEntity
         // 有宇宙世界就直接挂进去（**不要**先 addEntity 到房间再迁：中间那一步会把实体
         // 从房间渲染树摘掉，而 `addChild` 之后它未必重新进渲染图 —— 2026-11-15 实测
         // "日志说已挂进宇宙世界、窗外还是没有"）
-        val world = universeWorld?.invoke()
-        if (world != null) {
-            world.addChild(builtEntity)
-            hostedWorld = world
-            Log.i(TAG_GALAXY_MODEL, "GALAXY-MODEL: 已挂进宇宙世界（窗外 Portal 可见）")
-        } else {
-            content.addEntity(builtEntity)
-            hostedWorld = null
-        }
-        val hasTransform = builtEntity.components?.get(TransformComponent::class.java) != null
-        if (!hasTransform) {
-            Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 新建实体没有 TransformComponent —— 它会被钉在原点")
-        }
+        hostLayers()
 
         val totalMillis = (System.nanoTime() - startedAtNanos) / 1_000_000
-        val report = GalaxyModelBuildReport(
-            starCount = cloud.stars.size,
-            vertexCount = model.positions.size,
-            triangleCount = model.triangleIndices.size / INDICES_PER_TRIANGLE,
-            atlasWidthPx = atlas.widthPx,
-            atlasHeightPx = atlas.heightPx,
-            textureMillis = textureMillis,
-            meshMillis = meshMillis,
-            totalMillis = totalMillis,
-        )
+        val report =
+            GalaxyModelBuildReport(
+                starCount = starCount,
+                vertexCount = vertexCount,
+                triangleCount = triangleCount,
+                atlasWidthPx = atlasWidthPx,
+                atlasHeightPx = atlasHeightPx,
+                textureMillis = textureMillis,
+                meshMillis = meshMillis,
+                totalMillis = totalMillis,
+                layerCount = layers.size,
+            )
         Log.i(
             TAG_GALAXY_MODEL,
             "WARP-APPROACH: 模型建件 ${report.starCount} 星 / ${report.vertexCount} 顶点 / " +
-                "${report.triangleCount} 三角形 / 图集 ${report.atlasWidthPx}x${report.atlasHeightPx} / " +
+                "${report.triangleCount} 三角形 / ${report.layerCount} 层 / " +
+                "图集 ${report.atlasWidthPx}x${report.atlasHeightPx} / " +
                 "贴图 ${report.textureMillis} ms / 网格 ${report.meshMillis} ms / 总 ${report.totalMillis} ms",
         )
         return report
+    }
+
+    /** 把已建好的层挂到当前世界根下（首次建件走一次）。 */
+    private fun hostLayers() {
+        val world = universeWorld?.invoke()
+        for (layer in layers) {
+            if (world != null) {
+                world.addChild(layer.entity)
+            } else {
+                content.addEntity(layer.entity)
+            }
+            if (layer.entity.components?.get(TransformComponent::class.java) == null) {
+                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 新建实体没有 TransformComponent —— 它会被钉在原点")
+            }
+        }
+        hostedWorld = world
+        if (world != null) {
+            Log.i(TAG_GALAXY_MODEL, "GALAXY-MODEL: 已挂进宇宙世界（窗外 Portal 可见，${layers.size} 层）")
+        }
+        applyTransform()
+        applyLayerColors()
+        applyVisibility()
     }
 
     /** 模型是否挂在共享宇宙世界下（`false` = 还在房间 content 上，窗外看不见）。 */
@@ -260,26 +468,29 @@ class GalaxyModelRig(
      * - 世界被重建过（`universeWorlds.clear()`，例如换房间 / 重扫）→ 旧根已废，迁到新根。
      */
     fun ensureUniverseHosted() {
-        val entity = entity ?: return
+        if (layers.isEmpty()) return
         val world = universeWorld?.invoke()
         if (world === hostedWorld) return
         val previous = hostedWorld
-        if (previous != null) {
-            runCatching { previous.removeChild(entity) }
-                .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从旧宇宙世界摘除失败 -> ${it.message}") }
-        } else {
-            runCatching { content.removeEntity(entity) }
-                .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从房间摘除失败 -> ${it.message}") }
+        for (layer in layers) {
+            if (previous != null) {
+                runCatching { previous.removeChild(layer.entity) }
+                    .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从旧宇宙世界摘除失败 -> ${it.message}") }
+            } else {
+                runCatching { content.removeEntity(layer.entity) }
+                    .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从房间摘除失败 -> ${it.message}") }
+            }
+            if (world != null) {
+                world.addChild(layer.entity)
+            } else {
+                // 世界还没建：留在房间里（看不见，但下一帧世界建好就会迁过去）
+                content.addEntity(layer.entity)
+            }
         }
-        if (world == null) {
-            // 世界还没建：留在房间里（看不见，但下一帧世界建好就会迁过去）
-            content.addEntity(entity)
-            hostedWorld = null
-            return
-        }
-        world.addChild(entity)
         hostedWorld = world
-        Log.i(TAG_GALAXY_MODEL, "GALAXY-MODEL: 已挂进宇宙世界（窗外 Portal 可见）")
+        if (world != null) {
+            Log.i(TAG_GALAXY_MODEL, "GALAXY-MODEL: 已挂进宇宙世界（窗外 Portal 可见）")
+        }
     }
 
     /**
@@ -294,25 +505,28 @@ class GalaxyModelRig(
      * @param towardViewerM 从模型中心**指向观察者**的方向（不必归一化；长度过小时保持原朝向）
      */
     fun placeAt(centerM: Vector3, towardViewerM: Vector3) {
-        val transform = entity?.components?.get(TransformComponent::class.java)
-        if (transform == null) {
+        if (layers.isEmpty()) {
             // 静默返回过一次就够贵了：日志里"建件成功"、画面上什么都没有，
             // 排查方向会被引到渲染而不是摆位（2026-11-15 的教训）
             Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 实体没有变换组件，摆位被跳过（模型会停在原点）")
             return
         }
-        transform.setPosition(centerM)
-        if (towardViewerM.length() < MINIMUM_DIRECTION_LENGTH) return
-        // 网格的四边形朝 +Z；把 +Z 转到"指向观察者"就等于正对观察者
-        runCatching { transform.setQuaternion(quatFromTo(Vector3.FORWARD, towardViewerM.normalize())) }
-            .onFailure {
-                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置朝向失败 -> ${it.message}")
+        val degenerate = towardViewerM.length() < MINIMUM_DIRECTION_LENGTH
+        val quaternion = if (degenerate) null else quatFromTo(Vector3.FORWARD, towardViewerM.normalize())
+        for (layer in layers) {
+            val transform = layer.entity.components?.get(TransformComponent::class.java) ?: continue
+            transform.setPosition(centerM)
+            // 网格的四边形朝 +Z；把 +Z 转到"指向观察者"就等于正对观察者
+            if (quaternion != null) {
+                runCatching { transform.setQuaternion(quaternion) }
+                    .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置朝向失败 -> ${it.message}") }
             }
+        }
     }
 
     /** 平台侧实体**真的**在哪（Stage 坐标，米）；`null` = 没有实体 / 没有变换组件。 */
     val positionM: Vector3?
-        get() = entity?.components?.get(TransformComponent::class.java)?.position
+        get() = layers.firstOrNull()?.entity?.components?.get(TransformComponent::class.java)?.position
 
     /**
      * 设置曝光倍率（逼近第 ③ 段的"从过曝降到正常"）。
@@ -324,12 +538,20 @@ class GalaxyModelRig(
      * @param exposure 曝光倍率（`>= 1`；小于 1 按 1 处理，压暗由光斑负责）
      */
     fun setExposure(exposure: Float) {
-        val material = material ?: return
-        val level = exposure.coerceIn(1f, MAX_EXPOSURE)
-        runCatching { material.setBaseColor(Color4(level, level, level, 1f)) }
-            .onFailure {
-                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置曝光失败 -> ${it.message}")
-            }
+        this.exposure = exposure.coerceIn(1f, MAX_EXPOSURE)
+        applyLayerColors()
+    }
+
+    /**
+     * 设置**原地放大**倍率（逼近第 ④ 段；2026-12-11 起不再收缩距离）。
+     *
+     * 三个轴同比缩放，`stretch` 再乘在局部 +Z 上（[setStretch]）。
+     *
+     * @param scale 均匀放大倍率（`1` = 建件时的盘半径；上限见 [MAX_SCALE]）
+     */
+    fun setScale(scale: Float) {
+        this.scale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        applyTransform()
     }
 
     /**
@@ -346,12 +568,27 @@ class GalaxyModelRig(
      * @param stretch 拉伸倍率（`1` = 不拉伸；上限见 [MAX_STRETCH]）
      */
     fun setStretch(stretch: Float) {
-        val transform = entity?.components?.get(TransformComponent::class.java) ?: return
-        val clamped = stretch.coerceIn(1f, MAX_STRETCH)
-        runCatching { transform.setScaleVector(Vector3(1f, 1f, clamped)) }
-            .onFailure {
-                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置拉伸失败 -> ${it.message}")
-            }
+        this.stretch = stretch.coerceIn(1f, MAX_STRETCH)
+        applyTransform()
+    }
+
+    /**
+     * 设置点云**填充进度**（`0..1`）：逐层淡入更暗的星点。
+     *
+     * 第 0 层恒亮；其余层按 [GalaxyPointLod.layerRamp] 在自己那一段窗口里淡入。
+     * 淡入是材质基色乘系数（加法混合下系数 0 = 这层完全不发光），
+     * 所以不会出现"整层突然弹出"。
+     *
+     * @param fraction 填充进度（`0` = 只有最亮一层；`1` = 全部层都亮）
+     */
+    fun setPointFill(fraction: Float) {
+        if (layers.size <= 1) return
+        val updated = FloatArray(layers.size) { index ->
+            GalaxyPointLod.layerRamp(fraction, index, layers.size)
+        }
+        if (updated.contentEquals(layerRamps)) return
+        layerRamps = updated
+        applyLayerColors()
     }
 
     /**
@@ -363,45 +600,98 @@ class GalaxyModelRig(
      * @param visible 是否可见
      */
     fun setVisible(visible: Boolean) {
-        val model = entity?.components?.get(ModelComponent::class.java) ?: return
-        model.isVisible = visible
+        this.visible = visible
+        applyVisibility()
     }
 
     /**
      * 释放整件资源（幂等）。
      *
      * 顺序有意为之：先摘实体、再关网格 / 贴图 / 材质。反过来的话平台可能还在
-     * 用旧网格画这一帧，表现为闪一下黑。
+     * 用旧网格画这一帧，表现为闪一下黑。贴图放最后关：材质还引用着它。
      */
     fun close() {
-        entity?.let { current ->
+        for (layer in layers) {
             val world = hostedWorld
             if (world != null) {
-                runCatching { world.removeChild(current) }
+                runCatching { world.removeChild(layer.entity) }
                     .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 从宇宙世界摘除实体失败 -> ${it.message}") }
             } else {
-                runCatching { content.removeEntity(current) }
+                runCatching { content.removeEntity(layer.entity) }
                     .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 摘除实体失败 -> ${it.message}") }
             }
-        }
-        entity = null
-        hostedWorld = null
-        mesh?.let { current ->
-            runCatching { current.close() }
+            runCatching { layer.mesh.close() }
                 .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 释放网格失败 -> ${it.message}") }
-        }
-        mesh = null
-        texture?.let { current ->
-            runCatching { current.close() }
-                .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 释放贴图失败 -> ${it.message}") }
-        }
-        texture = null
-        material?.let { current ->
-            runCatching { current.close() }
+            runCatching { layer.material.close() }
                 .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 释放材质失败 -> ${it.message}") }
         }
-        material = null
+        layers.clear()
+        hostedWorld = null
+        val current = texture
+        texture = null
+        // 共用的贴图（深空形态图集）不归本类：关掉它会让所有深空层一起变黑
+        if (ownsTexture) {
+            current?.let {
+                runCatching { it.close() }
+                    .onFailure { error -> Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 释放贴图失败 -> ${error.message}") }
+            }
+        }
+        ownsTexture = true
+        layerRamps = FloatArray(0)
     }
+
+    /** 把缩放与拉伸写回每个实体的变换（放大 × 拉伸，局部 +Z 是"指向观察者"）。 */
+    private fun applyTransform() {
+        for (layer in layers) {
+            val transform = layer.entity.components?.get(TransformComponent::class.java) ?: continue
+            // 每个实体一份新的向量：平台可能持有引用，共用同一个实例会互相改写
+            runCatching { transform.setScaleVector(Vector3(scale, scale, scale * stretch)) }
+                .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置缩放失败 -> ${it.message}") }
+        }
+    }
+
+    /** 曝光 × 该层填充系数写进每层材质的基色。 */
+    private fun applyLayerColors() {
+        for ((index, layer) in layers.withIndex()) {
+            val ramp = layerRamps.getOrElse(index) { if (index == 0) 1f else 0f }
+            val level = exposure * ramp
+            runCatching { layer.material.setBaseColor(Color4(level, level, level, 1f)) }
+                .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置曝光失败 -> ${it.message}") }
+        }
+    }
+
+    /** 可见性写到每个实体的 `ModelComponent`。 */
+    private fun applyVisibility() {
+        for (layer in layers) {
+            val model = layer.entity.components?.get(ModelComponent::class.java) ?: continue
+            model.isVisible = visible
+        }
+    }
+
+    /**
+     * 建一份星点材质（与首版一致：无光照 + 加法 + 不写深度 + 关色调映射）。
+     *
+     * @param texture 共用的图集贴图
+     * @return 材质；失败返回 `null`
+     */
+    private fun createMaterial(texture: TextureResource): UnlitMaterial? =
+        runCatching {
+            UnlitMaterial.create(BlendingMode.ADD).apply {
+                setBaseColor(Color4.WHITE)
+                setBaseColorTexture(texture)
+                // 底盘与星点都是"从任何角度看都是正面"的四边形；关剔除避免侧看时消失
+                setCullingMode(MaterialCullingMode.NONE)
+                // 不写深度：加法叠加，星点之间靠叠亮而不是遮挡
+                setDepthWrite(false)
+                setDepthTest(true)
+                setApplyToneMapping(false)
+                setOpacity(1f)
+            }
+        }
+            .onFailure {
+                Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 材质创建失败 -> ${it.javaClass.simpleName}: ${it.message}")
+            }
+            .getOrNull()
 
     /**
      * 把图集像素传成平台贴图。
@@ -431,6 +721,13 @@ class GalaxyModelRig(
 
     /** 一个三角形 3 个索引。 */
     private companion object {
+
+        /** 与全局一致的日志标签。 */
+        const val TAG_GALAXY_MODEL = "SpaceTraveler"
+
+        /** 实体名（从实体列表里一眼认出来）。 */
+        const val ENTITY_NAME = "GalaxyModel"
+
         /** 三角形数 = 索引数 ÷ 3。 */
         const val INDICES_PER_TRIANGLE = 3
 
@@ -452,20 +749,33 @@ class GalaxyModelRig(
          * 上限比它略宽松一点，留出"以后想拉更长"的余地而又不至于贴到天上。
          */
         const val MAX_STRETCH = 12f
+
+        /**
+         * 放大倍率上限（倍）。
+         *
+         * [GalaxyPointLod.MAX_IN_PLACE_SCALE]（12）：145° 终态视野要 9.73 倍，
+         * 这个上限是它的 1.23 倍余量。与 `GalaxyDiskShader` 共用同一个常量 ——
+         * 两侧各写一个数迟早会漂开，星点云就会浮在盘面之外。
+         */
+        const val MAX_SCALE = GalaxyPointLod.MAX_IN_PLACE_SCALE
+
+        /** 放大倍率下限：小于 0.05 的点云只剩像素级噪点，没有意义。 */
+        const val MIN_SCALE = 0.05f
     }
 }
 
 /**
  * 一次模型建件的读数（P2 的验收数据，进日志也进调用方）。
  *
- * @param starCount 星点数（点云的星 / HII 数量）
+ * @param starCount 星点数（点云的星 / HII 数量，各层合计）
  * @param vertexCount 顶点数（底盘 4 + 每颗星 4）
  * @param triangleCount 三角形数
  * @param atlasWidthPx 图集宽（像素）
  * @param atlasHeightPx 图集高（像素）
  * @param textureMillis 图集合成 + 贴图上传耗时（毫秒）
- * @param meshMillis `createWithMeshModel` 耗时（毫秒）—— 这就是"掉的那一帧"
+ * @param meshMillis 所有层的 `createWithMeshModel` 合计耗时（毫秒）—— 这就是"掉的那几帧"
  * @param totalMillis 整件耗时（毫秒）
+ * @param layerCount 建了几层星点（`1` = 不分层，原地放大时没有逐层填充）
  */
 data class GalaxyModelBuildReport(
     val starCount: Int,
@@ -476,7 +786,5 @@ data class GalaxyModelBuildReport(
     val textureMillis: Long,
     val meshMillis: Long,
     val totalMillis: Long,
+    val layerCount: Int = 1,
 )
-
-/** 日志标签（与全局 TAG 一致，便于 `adb logcat -s SpaceTraveler` 一次筛出）。 */
-private const val TAG_GALAXY_MODEL = "SpaceTraveler"

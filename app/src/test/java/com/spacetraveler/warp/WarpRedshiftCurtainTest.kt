@@ -8,23 +8,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * 红移 / 蓝移遮罩（需求 2 / 4、BUG-0105、2026-11-16 四条观感改动）的纯函数锁。
+ * 全局红移壳（2026-12-11 重做）的纯函数锁。
  *
- * 遮罩是"顶点色 + 加法混合"的几何，不碰渲染就能断言四件事：
+ * 这一层是"顶点色 + 加法混合"的几何，不碰渲染就能断言五件事：
  *
- * 1. **形状**：顶点贴在梭壁上，只覆盖前后两个锥，梭形中段是空的；
- * 2. **没有外圈**：只有主环、没有泼洒环 —— 边缘之外不许再出现更亮的几何；
- * 3. **亮度分布**：中心是"高原"而不是尖点、径向平滑降到边缘全黑（加法下的"透明"），
- *    中心只到峰值的一半左右（否则加法会把后面的星系模型洗白）；
- * 4. **档位与过渡**：档越高边缘拉得越开（25°→69°）、破碎越大、波浪越快，
- *    边缘是多频**不规则**波纹（没有可数的瓣）；换档后外观按 2 秒限速逼近，
- *    **单帧不许跳完**。
+ * 1. **覆盖**：前 / 后两个 90° 半球拼成整圈，赤道处两半顶点重合（无黑缝），
+ *    侧向（`|z| ≈ 0`）必须有几何 —— 旧版锥形在这里是空的；
+ * 2. **不遮挡**：顶点色里没有 alpha，亮度 0 = 不加光 = 完全透明，
+ *    所以"遮罩挡住前景"这种形态在数据结构上就不存在（见 [WarpRedshiftCurtain] 类注释）；
+ * 3. **没有水波**：径向包络是单调的余弦钟形，赤道留 0.72 亮度而不是降到 0；
+ * 4. **噪声条纹**：值恒在 `0..1`、沿飞行轴被拉长、随相位从前向后滚动、
+ *    且对相位**严格周期**（不存在"跳回起点"的那一帧）；
+ * 5. **相位只改颜色不改几何**：滚动靠顶点色，不靠重排顶点（重建预算与旧版相同）。
  *
- * 顶点排列约定：一片遮罩内按 `圈号 × SECTORS_PER_RING + 扇区号` 排列，
- * 一共 `MAIN_RING_COUNT` 圈（`t = 0` 轴心 → `t = 1` 边缘），**没有泼洒圈**。
+ * 顶点排列约定：一片壳内按 `圈号 × SECTORS_PER_RING + 扇区号` 排列，
+ * 一共 `MAIN_RING_COUNT` 圈（`t = 0` 轴心 → `t = 1` 赤道）。
  */
 class WarpRedshiftCurtainTest {
 
@@ -39,12 +42,23 @@ class WarpRedshiftCurtainTest {
             ThrottleTier.JUMP_OBSERVABLE,
         )
 
+    /** 一片壳的顶点数（前后两片共用同一个常量）。 */
+    private val perHalfVertexCount: Int =
+        WarpRedshiftCurtain.MAIN_RING_COUNT * WarpRedshiftCurtain.SECTORS_PER_RING
+
+    /** 把某个档位的外观**去掉噪声**：用来看纯粹的径向包络。 */
+    private fun noiselessTuning(tier: ThrottleTier): WarpRedshiftCurtain.Tuning =
+        WarpRedshiftCurtain.tuningOf(tier).copy(noiseDepth = 0f)
+
+    // ---- 形状与覆盖 ----
+
     @Test
-    fun `顶点数等于两片遮罩的预算`() {
+    fun `顶点数等于前后两半球的预算`() {
         val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_GALACTIC, phaseSeconds = 1.7f, fade = 1f)
-        assertEquals("前蓝 + 后红 = 两片", WarpRedshiftCurtain.VERTEX_COUNT * 2, geometry.positions.size)
+        assertEquals("前半球 + 后半球", WarpRedshiftCurtain.VERTEX_COUNT * 2, geometry.positions.size)
         assertEquals("每片 2 个三角形一段", WarpRedshiftCurtain.TRIANGLE_COUNT * 2 * 3, geometry.indices.size)
         assertEquals("颜色与顶点一一对应", geometry.positions.size, geometry.colors.size)
+        assertEquals("常量必须与圈数一致", WarpRedshiftCurtain.VERTEX_COUNT, perHalfVertexCount)
     }
 
     @Test
@@ -54,126 +68,50 @@ class WarpRedshiftCurtainTest {
     }
 
     @Test
-    fun `没有泼洒外圈 顶点只由主环构成`() {
-        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_OBSERVABLE, phaseSeconds = 3.3f, fade = 1f)
-        val perHalf = WarpRedshiftCurtain.MAIN_RING_COUNT * WarpRedshiftCurtain.SECTORS_PER_RING
-        assertEquals(
-            "一片遮罩只许有主环顶点（多的就是被删掉的泼洒外圈）",
-            perHalf * 2,
-            geometry.positions.size,
-        )
-        assertEquals("常量也要与主环一致", WarpRedshiftCurtain.VERTEX_COUNT, perHalf)
-    }
-
-    @Test
-    fun `边缘之外没有更亮的几何`() {
-        // 需求"去掉外圈"的可观察形式：边缘那一圈之外，不许再有比它更亮的顶点。
-        // 旧实现里泼洒第一圈亮度 0.37×peak，而边缘是 0 —— 那就是截图里那圈亮边框。
-        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_OBSERVABLE, phaseSeconds = 2.9f, fade = 1f)
-        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
-        val edgeStart = (WarpRedshiftCurtain.MAIN_RING_COUNT - 1) * sectors
-        val edgeBrightness =
-            (0 until sectors).map { brightness(geometry.colors[edgeStart + it]) }.average().toFloat()
-        assertTrue("边缘本身必须近乎全黑（实际=${"%.1f".format(edgeBrightness)}）", edgeBrightness < 3f)
-    }
-
-    @Test
-    fun `越靠轴心越亮且边缘全黑`() {
-        val tier = ThrottleTier.JUMP_GALACTIC
-        val geometry = WarpRedshiftCurtain.build(tier, phaseSeconds = 3.1f, fade = 1f)
-        val ringAverage = ringBrightness(geometry)
-
-        val axisRing = ringAverage.first()
-        val middleRing = ringAverage[WarpRedshiftCurtain.MAIN_RING_COUNT / 2]
-        val edgeRing = ringAverage[WarpRedshiftCurtain.MAIN_RING_COUNT - 1]
-        assertTrue("轴心必须明显亮（实际=$axisRing）", axisRing > 40f)
-        assertTrue("中间环要暗于轴心（轴心=$axisRing 中间=$middleRing）", middleRing < axisRing)
-        assertTrue(
-            "边缘必须淡到全黑（实际=$edgeRing）",
-            edgeRing < axisRing * 0.05f,
-        )
-    }
-
-    @Test
-    fun `亮度随圈号单调下降`() {
-        val tier = ThrottleTier.JUMP_GROUP
-        val geometry = WarpRedshiftCurtain.build(tier, phaseSeconds = 2.4f, fade = 1f)
-        val ringAverage = ringBrightness(geometry)
-        for (ring in 1 until WarpRedshiftCurtain.MAIN_RING_COUNT) {
-            assertTrue(
-                "第 $ring 圈必须比上一圈暗（${ringAverage[ring - 1]} → ${ringAverage[ring]}）",
-                ringAverage[ring] <= ringAverage[ring - 1] * 1.02f,
-            )
-        }
-    }
-
-    @Test
-    fun `整体亮度比旧版低三成`() {
-        // 旧表首档 0.55、顶档 0.95；需求"透明度增加 30%" ⇒ 乘 0.7。
-        assertEquals(
-            "首档峰值必须是 0.55 × 0.7",
-            0.55f * WarpRedshiftCurtain.OPACITY_SCALE,
-            WarpRedshiftCurtain.peakStrength(ThrottleTier.JUMP_SECTOR),
-            1e-4f,
-        )
-        assertEquals(
-            "顶档峰值必须是 0.95 × 0.7",
-            0.95f * WarpRedshiftCurtain.OPACITY_SCALE,
-            WarpRedshiftCurtain.peakStrength(ThrottleTier.JUMP_OBSERVABLE),
-            1e-4f,
-        )
-    }
-
-    @Test
-    fun `边缘极角从二十五度拉到六十九度`() {
-        assertEquals(
-            "最低疾驰档边缘 25°",
-            25f,
-            WarpRedshiftCurtain.rimAngleDegOf(ThrottleTier.JUMP_SECTOR),
-            0.01f,
-        )
-        assertEquals(
-            "顶档边缘 69°",
-            69f,
-            WarpRedshiftCurtain.rimAngleDegOf(ThrottleTier.JUMP_OBSERVABLE),
-            0.01f,
-        )
-        shearTiers.zipWithNext().forEach { (low, high) ->
-            assertTrue(
-                "${high.titleZh} 的边缘必须比 ${low.titleZh} 更开",
-                WarpRedshiftCurtain.rimAngleDegOf(high) > WarpRedshiftCurtain.rimAngleDegOf(low),
-            )
-        }
-    }
-
-    @Test
-    fun `边缘顶点夹角等于边缘极角乘破碎上限`() {
-        val tier = ThrottleTier.JUMP_OBSERVABLE
-        val geometry = WarpRedshiftCurtain.build(tier, phaseSeconds = 5.3f, fade = 1f)
-        val breakup = WarpRedshiftCurtain.edgeBreakupOf(tier)
-        val rimAngle = WarpRedshiftCurtain.rimAngleDegOf(tier)
-        val limitDeg = rimAngle * (1f + breakup) + 0.5f
-        val perHalf = WarpRedshiftCurtain.MAIN_RING_COUNT * WarpRedshiftCurtain.SECTORS_PER_RING
-        val frontHalf = geometry.positions.take(perHalf)
-        frontHalf.forEach { position ->
-            val angle = angleFromAxisDeg(position)
-            assertTrue("顶点必须在 边缘×(1+破碎) 以内（实际=${"%.2f".format(angle)}° > ${"%.2f".format(limitDeg)}°）", angle <= limitDeg)
-        }
-        // 边缘那一圈的平均角必须接近 rimAngle（不是旧版的固定 15°）
-        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
-        val edgeStart = (WarpRedshiftCurtain.MAIN_RING_COUNT - 1) * sectors
-        val edgeMean = (0 until sectors).map { angleFromAxisDeg(frontHalf[edgeStart + it]) }.average()
-        assertTrue(
-            "边缘圈平均角必须接近边缘极角（实际=${"%.2f".format(edgeMean)}° 目标=${"%.2f".format(rimAngle)}°）",
-            abs(edgeMean - rimAngle) < rimAngle * breakup * 0.6,
-        )
-    }
-
-    @Test
-    fun `梭形中段没有遮罩`() {
+    fun `每片覆盖到赤道 也就是整圈 360 度`() {
         val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_OBSERVABLE, phaseSeconds = 0f, fade = 1f)
-        val nearest = geometry.positions.minOf { it.length() }
-        assertTrue("眼睛附近（梭形中段、横向）必须是空的（最近顶点=${"%.2f".format(nearest)} m）", nearest > 1f)
+        val angles = geometry.positions.map { angleFromAxisDeg(it) }
+        assertEquals("一片壳的极角上限必须是 90°（两个半球拼成整圈）", 90f, WarpRedshiftCurtain.HALF_COVERAGE_DEG, 0.01f)
+        assertTrue(
+            "顶点不许越过赤道（实际最大 ${"%.2f".format(angles.max())}°）",
+            angles.max() <= WarpRedshiftCurtain.HALF_COVERAGE_DEG + 0.5f,
+        )
+        val equatorRing = ringAngles(geometry, ring = WarpRedshiftCurtain.MAIN_RING_COUNT - 1)
+        assertEquals(
+            "最后一圈必须正好落在赤道（实际 ${"%.2f".format(equatorRing.average())}°）",
+            90.0,
+            equatorRing.average(),
+            0.5,
+        )
+    }
+
+    @Test
+    fun `侧向必须有几何 旧锥形在那里的缺口已补上`() {
+        // 需求"覆盖飞船周围视角"的可观察形式：存在 `|z|` 很小的顶点，也就是正侧方被覆盖。
+        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_GROUP, phaseSeconds = 0f, fade = 1f)
+        val nearestToEquator = geometry.positions.minOf { abs(it.z) }
+        assertTrue(
+            "必须有顶点落在 z≈0 的赤道圈上（实际最近 |z|=${"%.3f".format(nearestToEquator)} m）",
+            nearestToEquator < 0.05f,
+        )
+    }
+
+    @Test
+    fun `两半球在赤道重合 拼接没有缝`() {
+        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_SUPERCLUSTER, phaseSeconds = 0.9f, fade = 1f)
+        val front = geometry.positions.take(perHalfVertexCount)
+        val rear = geometry.positions.drop(perHalfVertexCount)
+        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
+        val equatorStart = (WarpRedshiftCurtain.MAIN_RING_COUNT - 1) * sectors
+        for (sector in 0 until sectors) {
+            val a = front[equatorStart + sector]
+            val b = rear[equatorStart + sector]
+            val distance = (a - b).length()
+            assertTrue(
+                "赤道第 $sector 段两半必须重合（间距 ${"%.4f".format(distance)} m）",
+                distance < 0.01f,
+            )
+        }
     }
 
     @Test
@@ -186,156 +124,268 @@ class WarpRedshiftCurtainTest {
                     (position.x * position.x + position.y * position.y) / (radius * radius) +
                         position.z * position.z / (WarpLens.HALF_LENGTH_M * WarpLens.HALF_LENGTH_M)
                 assertTrue(
-                    "${tier.titleZh} 的遮罩顶点必须在梭内或壁上（u²=${"%.3f".format(normalized)}）",
+                    "${tier.titleZh} 的红移壳顶点必须在梭内或壁上（u²=${"%.3f".format(normalized)}）",
                     normalized <= 1.02f,
                 )
             }
         }
     }
 
-    /**
-     * 需求 4 的**几何级**锁：档越高，边缘起伏越大、边缘拉得越开。
-     *
-     * ## 为什么不能只锁参数表
-     *
-     * "参数单调"那条只证明表格是递增的，不证明这些参数**真的进了顶点**
-     * （曾经出现过"参数改了、几何没读"的形态）。这条从顶点反算：
-     *
-     * - **破碎**：边缘那一圈顶点到轴的夹角，在 40 个扇区上的标准差。
-     *   顶档破碎是 `0.36`、星区档是 `0.08`，标准差的比值必须同量级放大；
-     * - **拉伸**：边缘圈离轴的夹角均值，顶档必须显著大于星区档。
-     */
     @Test
-    fun `档越高边缘起伏越大且边缘拉得更开`() {
-        val low = WarpRedshiftCurtain.build(ThrottleTier.JUMP_SECTOR, phaseSeconds = 1.3f, fade = 1f)
-        val high = WarpRedshiftCurtain.build(ThrottleTier.JUMP_OBSERVABLE, phaseSeconds = 1.3f, fade = 1f)
+    fun `贴到梭壁的顶点不会钻进眼睛附近`() {
+        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_OBSERVABLE, phaseSeconds = 0f, fade = 1f)
+        val nearest = geometry.positions.minOf { it.length() }
+        assertTrue("最近顶点=${"%.2f".format(nearest)} m（顶档梭壁半径 1.44 m）", nearest > 1f)
+    }
 
-        val lowWobble = rimWobbleDegrees(low)
-        val highWobble = rimWobbleDegrees(high)
-        assertTrue(
-            "顶档的边缘必须明显更破碎（星区=${"%.2f".format(lowWobble)}° 顶档=${"%.2f".format(highWobble)}°）",
-            highWobble > lowWobble * 2.5f,
-        )
+    // ---- 径向包络（去噪声后看） ----
 
-        val lowMean = rimMeanAngleDeg(low)
-        val highMean = rimMeanAngleDeg(high)
+    @Test
+    fun `径向包络从轴心到赤道单调下降但赤道不归零`() {
+        val tuning = noiselessTuning(ThrottleTier.JUMP_GROUP)
+        val geometry = WarpRedshiftCurtain.build(tuning, phaseRadians = 0f, fade = 1f)
+        val ringAverage = ringBrightness(geometry)
+
+        val axis = ringAverage.first()
+        val equator = ringAverage.last()
+        for (ring in 1 until WarpRedshiftCurtain.MAIN_RING_COUNT) {
+            assertTrue(
+                "第 $ring 圈不许比上一圈亮（${ringAverage[ring - 1]} → ${ringAverage[ring]}）",
+                ringAverage[ring] <= ringAverage[ring - 1] * 1.01f,
+            )
+        }
+        assertTrue("轴心必须最亮（实际=${"%.1f".format(axis)}）", axis > 1f)
         assertTrue(
-            "顶档的边缘必须显著更开（星区=${"%.1f".format(lowMean)}° 顶档=${"%.1f".format(highMean)}°）",
-            highMean > lowMean * 2f,
+            "赤道必须留亮度，否则闭合壳上会出现一条黑缝（实际=${"%.1f".format(equator)}）",
+            equator > axis * 0.5f,
         )
     }
 
     @Test
-    fun `档位越高破碎越大波浪越快`() {
-        var previousBreakup = -1f
+    fun `峰值亮度乘了透明度与球壳两个系数`() {
+        // 旧表首档 0.55、顶档 0.95；"透明度 +30%" ⇒ ×0.7；"整圈覆盖再压一次" ⇒ ×0.30。
+        assertEquals(
+            "首档峰值必须是 0.55 × 0.7 × 0.30",
+            0.55f * WarpRedshiftCurtain.OPACITY_SCALE * WarpRedshiftCurtain.SHELL_STRENGTH_SCALE,
+            WarpRedshiftCurtain.peakStrength(ThrottleTier.JUMP_SECTOR),
+            1e-4f,
+        )
+        assertEquals(
+            "顶档峰值必须是 0.95 × 0.7 × 0.30",
+            0.95f * WarpRedshiftCurtain.OPACITY_SCALE * WarpRedshiftCurtain.SHELL_STRENGTH_SCALE,
+            WarpRedshiftCurtain.peakStrength(ThrottleTier.JUMP_OBSERVABLE),
+            1e-4f,
+        )
+    }
+
+    @Test
+    fun `档位越高噪声越深滚得越快亮度越高`() {
+        var previousDepth = -1f
         var previousSpeed = -1f
         var previousPeak = -1f
         shearTiers.forEach { tier ->
-            val breakup = WarpRedshiftCurtain.edgeBreakupOf(tier)
-            val speed = WarpRedshiftCurtain.waveSpeedRadPerSecond(tier)
+            val depth = WarpRedshiftCurtain.noiseDepthOf(tier)
+            val speed = WarpRedshiftCurtain.scrollSpeedRadPerSecond(tier)
             val peak = WarpRedshiftCurtain.peakStrength(tier)
-            assertTrue("${tier.titleZh} 的边缘必须更破碎", breakup > previousBreakup)
-            assertTrue("${tier.titleZh} 的波浪必须更快", speed > previousSpeed)
+            assertTrue("${tier.titleZh} 的噪声必须更深", depth > previousDepth)
+            assertTrue("${tier.titleZh} 的滚动必须更快", speed > previousSpeed)
             assertTrue("${tier.titleZh} 的亮度不能倒退", peak >= previousPeak)
-            previousBreakup = breakup
+            previousDepth = depth
             previousSpeed = speed
             previousPeak = peak
         }
     }
 
+    // ---- 噪声（需求："一层从前向后循环滚动的噪声贴图"） ----
+
     @Test
-    fun `边缘是多频不规则波纹 没有可数的瓣`() {
-        // 2026-11-16 晚需求：取消固定 6 瓣，"边缘依然拉长层次不齐"。
-        // 判据三条：①最强角向分量不是 6；②没有任何单一瓣数占绝对主导（能量占比 < 62%）；
-        // ③相邻扇区的起伏不相等（层次不齐 ⇒ 极角差的标准差明显大于 0）。
-        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_OBSERVABLE, phaseSeconds = 0f, fade = 1f)
-        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
-        val edgeStart = (WarpRedshiftCurtain.MAIN_RING_COUNT - 1) * sectors
-        val angles =
-            (0 until sectors).map { sector ->
-                angleFromAxisDeg(geometry.positions[edgeStart + sector])
+    fun `噪声值恒落在零到一之间`() {
+        val phases = listOf(0f, 0.37f, 1.9f, 4.4f, 11.1f)
+        var minimum = 1f
+        var maximum = 0f
+        phases.forEach { phase ->
+            for (polarStep in 0..18) {
+                val polar = Math.PI * polarStep / 18.0
+                for (azimuthStep in 0 until 20) {
+                    val azimuth = 2.0 * Math.PI * azimuthStep / 20.0
+                    val direction =
+                        Vec3(
+                            (sin(polar) * cos(azimuth)).toFloat(),
+                            (sin(polar) * sin(azimuth)).toFloat(),
+                            cos(polar).toFloat(),
+                        )
+                    val value = WarpRedshiftCurtain.noiseAt(direction, phase)
+                    assertTrue("噪声必须是有限值（实际=$value）", value.isFinite())
+                    minimum = minOf(minimum, value)
+                    maximum = maxOf(maximum, value)
+                }
             }
-        val mean = angles.average()
-        val centered = angles.map { it - mean }
-        fun energyOf(branches: Int): Double {
-            val cosine = centered.indices.sumOf { index -> centered[index] * kotlin.math.cos(2.0 * Math.PI * branches * index / sectors) }
-            val sine = centered.indices.sumOf { index -> centered[index] * kotlin.math.sin(2.0 * Math.PI * branches * index / sectors) }
-            return cosine * cosine + sine * sine
         }
-        val candidates = (2..18).toList()
-        val strongest = candidates.maxBy { energyOf(it) }
-        val total = candidates.sumOf { energyOf(it) }
+        assertTrue("噪声下界（实际 ${"%.3f".format(minimum)}）", minimum >= 0f)
+        assertTrue("噪声上界（实际 ${"%.3f".format(maximum)}）", maximum <= 1f)
         assertTrue(
-            "取消 6 瓣之后最强分量不许还是 6（实际=$strongest）",
-            strongest != 6,
-        )
-        assertTrue(
-            "不许有单一瓣数占绝对主导（最强=$strongest 占比=${"%.2f".format(energyOf(strongest) / total)}）",
-            energyOf(strongest) / total < 0.62,
-        )
-        val steps = angles.zipWithNext { a, b -> abs(b - a) }.toFloatArray()
-        val stepMean = steps.average().toFloat()
-        val stepDeviation =
-            sqrt(steps.sumOf { step -> ((step - stepMean) * (step - stepMean)).toDouble() } / steps.size).toFloat()
-        assertTrue(
-            "相邻扇区的起伏必须不相等，才是层次不齐（极角差标准差=${"%.3f".format(stepDeviation)}°）",
-            stepDeviation > stepMean * 0.35f,
+            "五个分量必须真的让值跑满两端，否则就是「纯色」（范围 ${"%.2f".format(maximum - minimum)}）",
+            maximum - minimum > 0.6f,
         )
     }
 
     @Test
-    fun `中心亮度有绝对上限 不会把星系洗白`() {
-        // 加法混合不遮挡，但中心太亮会把后面的星系模型叠到饱和（用户："中心点透明度不足"）。
-        // 判据：高档中心 = 绝对上限；低档本来就低于上限 ⇒ 不压（否则低档等于消失）。
-        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
-        fun centerBrightness(tier: ThrottleTier): Float {
-            val geometry = WarpRedshiftCurtain.build(tier, phaseSeconds = 3.7f, fade = 1f)
-            return (0 until sectors).map { brightness(geometry.colors[it]) }.average().toFloat()
-        }
-        val high = centerBrightness(ThrottleTier.JUMP_OBSERVABLE)
-        assertEquals(
-            "顶档中心必须正好落在绝对上限（实际=${"%.1f".format(high)}）",
-            WarpRedshiftCurtain.CENTER_BRIGHTNESS_CEILING * 255f,
-            high,
-            2f,
-        )
-        val lowPeak = WarpRedshiftCurtain.peakStrength(ThrottleTier.JUMP_SECTOR)
+    fun `噪声沿飞行轴被拉长 不是圆斑`() {
+        // 沿 z 走一段的过零次数必须明显少于沿 x 走同样长度 —— 这就是"条纹被拉长"。
+        val axialCrossings = zeroCrossings { t -> Vec3(0f, 0f, t) }
+        val transverseCrossings = zeroCrossings { t -> Vec3(t, 0f, 0f) }
         assertTrue(
-            "首档峰值本来就低于上限，中心不该再压",
-            WarpRedshiftCurtain.centerFractionOf(ThrottleTier.JUMP_SECTOR) > 0.99f,
+            "轴向过零必须少于横向（轴向=$axialCrossings 横向=$transverseCrossings）",
+            axialCrossings * 2 < transverseCrossings,
         )
-        val low = centerBrightness(ThrottleTier.JUMP_SECTOR)
-        assertEquals(
-            "首档中心必须等于它自己的峰值（实际=${"%.1f".format(low)} 峰值=${"%.1f".format(lowPeak * 255f)}）",
-            lowPeak * 255f,
-            low,
-            2f,
+        assertTrue(
+            "轴向 / 横向频率比应当是一个可读的数量级（实际 ×${"%.1f".format(WarpRedshiftCurtain.noiseStretchRatio())}）",
+            WarpRedshiftCurtain.noiseStretchRatio() > 3f,
         )
     }
 
     @Test
-    fun `径向亮度从中心到边缘无级下降且没有台阶`() {
-        // "类似高度场的渐变（无级渐变，不突变）"：圈均亮度单调不升，且相邻圈的落差没有突刺。
-        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_GROUP, phaseSeconds = 1.9f, fade = 1f)
-        val ringAverage = ringBrightness(geometry)
-        for (ring in 1 until WarpRedshiftCurtain.MAIN_RING_COUNT) {
-            assertTrue(
-                "第 $ring 圈不许比上一圈亮（${ringAverage[ring - 1]} → ${ringAverage[ring]}）",
-                ringAverage[ring] <= ringAverage[ring - 1] * 1.02f,
+    fun `噪声对相位严格周期 不存在跳回起点的一帧`() {
+        val directions =
+            listOf(
+                Vec3(0f, 0f, 1f),
+                Vec3(0.6f, 0.2f, 0.77f),
+                Vec3(0f, 0f, -1f),
+                Vec3(-0.4f, 0.8f, -0.45f),
+            )
+        directions.forEach { direction ->
+            val start = WarpRedshiftCurtain.noiseAt(direction, 0f)
+            val afterFullTurn = WarpRedshiftCurtain.noiseAt(direction, (Math.PI * 2.0).toFloat())
+            assertEquals(
+                "相位 +2π 必须回到同一图案（$direction）",
+                start,
+                afterFullTurn,
+                1e-4f,
             )
         }
-        val drops = (1 until WarpRedshiftCurtain.MAIN_RING_COUNT).map { ring ->
-            ringAverage[ring - 1] - ringAverage[ring]
+    }
+
+    @Test
+    fun `相位回卷不改变画面 且永远停在零到两π之间`() {
+        val directions =
+            listOf(
+                Vec3(0f, 0f, 1f),
+                Vec3(0.6f, 0.2f, -0.77f),
+                Vec3(-0.31f, 0.93f, 0.2f),
+                Vec3(0.15f, -0.4f, -0.9f),
+            )
+        val rawPhases = listOf(0f, 1.7f, -2.3f, 41.9f, 1_234.5f, -987.6f)
+        for (raw in rawPhases) {
+            val wrapped = WarpRedshiftCurtain.wrapPhase(raw)
+            assertTrue("回卷结果必须落在 [0, 2π)（$raw → $wrapped）", wrapped >= 0f)
+            assertTrue("回卷结果必须落在 [0, 2π)（$raw → $wrapped）", wrapped < WarpRedshiftCurtain.PHASE_PERIOD_RADIANS)
+            for (direction in directions) {
+                assertEquals(
+                    "回卷是等价相位：噪声必须一模一样（$raw → $wrapped）",
+                    WarpRedshiftCurtain.noiseAt(direction, raw),
+                    WarpRedshiftCurtain.noiseAt(direction, wrapped),
+                    1e-3f,
+                )
+            }
         }
-        val dropMean = drops.average().toFloat()
+        assertEquals("非有限相位退回 0", 0f, WarpRedshiftCurtain.wrapPhase(Float.NaN), 1e-6f)
+    }
+
+    @Test
+    fun `噪声随相位推进而改变`() {
+        // 单点可能刚好落在五个分量的抵消处，所以看**整片视野**的平均变化。
+        var totalChange = 0f
+        var samples = 0
+        for (polarStep in 1..8) {
+            val polar = Math.PI * polarStep / 10.0
+            for (azimuthStep in 0 until 8) {
+                val azimuth = Math.PI * 2.0 * azimuthStep / 8.0
+                val direction =
+                    Vec3(
+                        (sin(polar) * cos(azimuth)).toFloat(),
+                        (sin(polar) * sin(azimuth)).toFloat(),
+                        cos(polar).toFloat(),
+                    )
+                val base = WarpRedshiftCurtain.noiseAt(direction, 0f)
+                val shifted = WarpRedshiftCurtain.noiseAt(direction, 0.6f)
+                totalChange += abs(shifted - base)
+                samples++
+            }
+        }
+        val meanChange = totalChange / samples
         assertTrue(
-            "圈间落差必须有实质变化（无级 ⇒ 不是等距台阶），最大落差 ${"%.2f".format(drops.max())} 均值 ${"%.2f".format(dropMean)}",
-            drops.max() > dropMean * 1.15f,
+            "0.6 rad 之后整片视野必须明显变化（平均 ${"%.3f".format(meanChange)}）",
+            meanChange > 0.05f,
+        )
+    }
+
+    // ---- 相位只改颜色，不改几何 ----
+
+    @Test
+    fun `滚动靠顶点色 不重排几何`() {
+        val tier = ThrottleTier.JUMP_SUPERCLUSTER
+        val first = WarpRedshiftCurtain.build(tier, phaseSeconds = 0f, fade = 1f)
+        val later = WarpRedshiftCurtain.build(tier, phaseSeconds = 0.7f, fade = 1f)
+        assertEquals("几何必须完全一样（滚动不许动顶点）", first.positions, later.positions)
+
+        var maxColorDelta = 0
+        first.colors.indices.forEach { index ->
+            maxColorDelta = maxOf(maxColorDelta, abs(first.colors[index] and 0xFF - (later.colors[index] and 0xFF)))
+        }
+        assertTrue(
+            "颜色必须真的变（蓝色通道最大变化=$maxColorDelta 级）",
+            maxColorDelta > 8,
         )
     }
 
     @Test
-    fun `降档时遮罩按秒淡出而不是一帧消失`() {
+    fun `赤道圈上颜色不是纯色 有无变化感`() {
+        // 需求："让红移效果不至于完全纯色，无变化感"。
+        val geometry = WarpRedshiftCurtain.build(ThrottleTier.JUMP_OBSERVABLE, phaseSeconds = 2.1f, fade = 1f)
+        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
+        val equatorStart = (WarpRedshiftCurtain.MAIN_RING_COUNT - 1) * sectors
+        val equator =
+            (0 until sectors).map { sector ->
+                brightness(geometry.colors[equatorStart + sector])
+            }
+        val mean = equator.average().toFloat()
+        val deviation =
+            sqrt(equator.sumOf { value -> ((value - mean) * (value - mean)).toDouble() } / equator.size)
+                .toFloat()
+        assertTrue(
+            "赤道圈的明暗必须有起伏（均值=${"%.2f".format(mean)} 标准差=${"%.2f".format(deviation)}）",
+            deviation > mean * 0.04f,
+        )
+    }
+
+    @Test
+    fun `船头偏蓝 船尾偏红`() {
+        // 逐顶点取色用的就是视线方向的 `z`：轴心两端必须是"全局红移"的两个极端。
+        val tier = ThrottleTier.JUMP_OBSERVABLE
+        val geometry = WarpRedshiftCurtain.build(tier, phaseSeconds = 0f, fade = 1f)
+        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
+        val frontAxis = geometry.colors.first()
+        val rearAxis = geometry.colors[perHalfVertexCount] // 后片第 0 圈 = 船尾轴心
+
+        val frontBlue = frontAxis and 0xFF
+        val frontRed = (frontAxis shr 16) and 0xFF
+        val rearBlue = rearAxis and 0xFF
+        val rearRed = (rearAxis shr 16) and 0xFF
+        assertTrue(
+            "船头必须偏蓝（R=$frontRed B=$frontBlue）",
+            frontBlue > frontRed,
+        )
+        assertTrue(
+            "船尾必须偏红（R=$rearRed B=$rearBlue）",
+            rearRed > rearBlue,
+        )
+        assertEquals("前片仍是每圈 ${sectors} 个顶点", sectors, geometry.positions.size / 2 / WarpRedshiftCurtain.MAIN_RING_COUNT)
+    }
+
+    // ---- 淡入淡出 ----
+
+    @Test
+    fun `降档时红移按秒淡出而不是一帧消失`() {
         val afterOneFrame = WarpRedshiftCurtain.fadeStep(1f, 0f, 1f / 60f)
         assertTrue("一帧不能把红移抹掉（剩 ${"%.3f".format(afterOneFrame)}）", afterOneFrame > 0.9f)
 
@@ -353,30 +403,18 @@ class WarpRedshiftCurtainTest {
 
         val full = WarpRedshiftCurtain.build(ThrottleTier.JUMP_GALACTIC, phaseSeconds = 1f, fade = 1f)
         val dim = WarpRedshiftCurtain.build(ThrottleTier.JUMP_GALACTIC, phaseSeconds = 1f, fade = 0.3f)
-        assertTrue("淡出中的遮罩必须更暗", totalBrightness(dim) < totalBrightness(full) * 0.6f)
+        assertTrue("淡出中的红移必须更暗", totalBrightness(dim) < totalBrightness(full) * 0.6f)
     }
 
-    @Test
-    fun `波浪相位推进会让边缘形状变化`() {
-        val tier = ThrottleTier.JUMP_SUPERCLUSTER
-        val first = WarpRedshiftCurtain.build(tier, phaseSeconds = 0f, fade = 1f)
-        val later = WarpRedshiftCurtain.build(tier, phaseSeconds = 0.7f, fade = 1f)
-        var maxDelta = 0f
-        first.positions.indices.forEach { index ->
-            val a = first.positions[index]
-            val b = later.positions[index]
-            maxDelta = maxOf(maxDelta, abs(a.x - b.x) + abs(a.y - b.y) + abs(a.z - b.z))
-        }
-        assertTrue("相位推进必须让遮罩形状真的变（最大位移=${"%.3f".format(maxDelta)} m）", maxDelta > 0.01f)
-    }
+    // ---- 换档过渡 ----
 
     /**
      * 需求"换档 2 秒内渐变、不许突变"的锁。
      *
      * 三件事一起锁：
      * 1. **单帧不许跳完**（60 fps 一帧要远远到不了目标）；
-     * 2. **2 秒必须到位**（满量程两档之间）；
-     * 3. **色相与透明度互不借道**（色相走的是三通道插值，峰值亮度是独立的量）。
+     * 2. **2 秒必须到位**；
+     * 3. **色相与亮度互不借道**（色相走三通道 + β 插值，峰值亮度是独立的量）。
      */
     @Test
     fun `换档后外观两秒内渐变而不是突变`() {
@@ -385,12 +423,11 @@ class WarpRedshiftCurtainTest {
 
         val oneFrame = WarpRedshiftCurtain.approachTuning(low, high, 1f / 60f)
         assertTrue(
-            "一帧不许把边缘拉到目标（${"%.2f".format(oneFrame.rimAngleDeg)}° → 目标 ${"%.1f".format(high.rimAngleDeg)}°）",
-            oneFrame.rimAngleDeg < low.rimAngleDeg + (high.rimAngleDeg - low.rimAngleDeg) * 0.05f,
+            "一帧不许把噪声深度拉到目标（${"%.3f".format(oneFrame.noiseDepth)} → 目标 ${"%.3f".format(high.noiseDepth)}）",
+            oneFrame.noiseDepth < low.noiseDepth + (high.noiseDepth - low.noiseDepth) * 0.05f,
         )
-        // 2026-12-06：色相改为由 β 经相对论多普勒算出（`RelativisticDoppler`），
-        // 而恒星级以上的前向色相已经落在 sRGB 边界（同一个值）⇒ "色相有没有跳"
-        // 改看 β 有没有一帧走完。
+        // 色相由 β 经相对论多普勒算出，恒星级以上的前向色相已落在 sRGB 边界，
+        // 所以"色相有没有跳"改看 β 有没有一帧走完。
         assertTrue(
             "一帧的 β 也不能跳完（${"%.4f".format(oneFrame.beta)} → 目标 ${"%.4f".format(high.beta)}）",
             oneFrame.beta < low.beta + (high.beta - low.beta) * 0.05f,
@@ -413,67 +450,18 @@ class WarpRedshiftCurtainTest {
     }
 
     @Test
-    fun `过渡只改色相不改峰值亮度的语义`() {
-        // "色彩改变透明度不变"：色相走三通道插值，而 peakStrength 自己按同一条 2 s 规则走，
-        // 不会出现"为了改颜色把亮度也拉走"的耦合。
+    fun `过渡只按时间走 不受色相影响`() {
         val low = WarpRedshiftCurtain.tuningOf(ThrottleTier.JUMP_SECTOR)
         val high = WarpRedshiftCurtain.tuningOf(ThrottleTier.JUMP_OBSERVABLE)
         val mid = WarpRedshiftCurtain.approachTuning(low, high, 0.1f)
         val expectedPeak =
             low.peakStrength +
                 (high.peakStrength - low.peakStrength) * (0.1f / WarpRedshiftCurtain.TRANSITION_SECONDS)
-        assertEquals("峰值亮度只按时间走，不受色相影响", expectedPeak, mid.peakStrength, 1e-4f)
-    }
-
-    /** 前方那一片的主环亮度（按圈取平均），下标 `0..MAIN_RING_COUNT-1`。 */
-    private fun ringBrightness(geometry: WarpRedshiftCurtain.Geometry): FloatArray {
-        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
-        return FloatArray(WarpRedshiftCurtain.MAIN_RING_COUNT) { ring ->
-            var sum = 0f
-            for (sector in 0 until sectors) {
-                sum += brightness(geometry.colors[ring * sectors + sector])
-            }
-            sum / sectors
-        }
-    }
-
-    /** 顶点色里最大的通道（`0..255`）：加法混合下它就等于"这一点的亮度"。 */
-    private fun brightness(rgb: Int): Float =
-        maxOf((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF).toFloat()
-
-    /** 整片遮罩的总亮度（判断淡出用）。 */
-    private fun totalBrightness(geometry: WarpRedshiftCurtain.Geometry): Float =
-        geometry.colors.sumOf { brightness(it).toDouble() }.toFloat()
-
-    /** 位置与轴的夹角（度）：取绝对值，前 / 后两片都能用。 */
-    private fun angleFromAxisDeg(position: Vec3): Float =
-        Math.toDegrees(
-            atan2(
-                sqrt(position.x * position.x + position.y * position.y).toDouble(),
-                abs(position.z).toDouble(),
-            ),
-        ).toFloat()
-
-    /** 前方边缘圈各顶点夹角（度）。 */
-    private fun rimAngles(geometry: WarpRedshiftCurtain.Geometry): List<Float> {
-        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
-        val first = (WarpRedshiftCurtain.MAIN_RING_COUNT - 1) * sectors
-        return (0 until sectors).map { sector -> angleFromAxisDeg(geometry.positions[first + sector]) }
-    }
-
-    /** 前方边缘圈夹角的**标准差**（度）：它是"边缘有多破碎"的几何度量。 */
-    private fun rimWobbleDegrees(geometry: WarpRedshiftCurtain.Geometry): Float {
-        if (geometry.isEmpty) return 0f
-        val angles = rimAngles(geometry)
-        val mean = angles.average().toFloat()
-        val variance = angles.sumOf { angle -> ((angle - mean) * (angle - mean)).toDouble() } / angles.size
-        return sqrt(variance).toFloat()
-    }
-
-    /** 前方边缘圈夹角的**均值**（度）：它是"边缘拉到多开"的几何度量。 */
-    private fun rimMeanAngleDeg(geometry: WarpRedshiftCurtain.Geometry): Float {
-        if (geometry.isEmpty) return 0f
-        return rimAngles(geometry).average().toFloat()
+        assertEquals("峰值亮度只按时间走", expectedPeak, mid.peakStrength, 1e-4f)
+        val expectedSpeed =
+            low.scrollSpeedRadPerSecond +
+                (high.scrollSpeedRadPerSecond - low.scrollSpeedRadPerSecond) * (0.1f / WarpRedshiftCurtain.TRANSITION_SECONDS)
+        assertEquals("滚动速度只按时间走（相位才不会抖）", expectedSpeed, mid.scrollSpeedRadPerSecond, 1e-3f)
     }
 
     // ---- 两片交替重建游标（2026-12-10 回归锁） ----
@@ -482,13 +470,12 @@ class WarpRedshiftCurtainTest {
      * 交替方向必须**严格相反**：前 → 后 → 前 → 后。
      *
      * 锁的是 2026-12-10 的实际缺陷：组合根里写成 `rearSide = built && !frontLast`，
-     * 后片永远轮不到，导致后片几何一直停在首帧（画面：红幕半片不随航向变化），
+     * 后片永远轮不到，导致后片几何一直停在首帧（画面：半片不随航向变化），
      * 并且 `rearPending` 每帧为真、把间隔闸强制放行（实测重建覆盖 81% 的帧）。
      */
     @Test
     fun `交替游标按前片后片严格轮流`() {
         val turn = WarpRedshiftCurtain.HalfTurn()
-        // 首建走前片
         assertFalse("首建必须是前片", turn.next())
         turn.record(rearSide = false)
         assertTrue("前片之后必须轮到后片", turn.next())
@@ -500,16 +487,13 @@ class WarpRedshiftCurtainTest {
         assertFalse("两个来回之后仍必须严格交替", turn.next())
     }
 
-    /** 后片补齐判据：只有"还没建过后片"才强制放行，建过之后不再强制。 */
     @Test
     fun `后片没建过才强制补齐`() {
         val turn = WarpRedshiftCurtain.HalfTurn()
         val firstSide = turn.next()
         assertFalse("首建是前片", firstSide)
-        // 首帧建完前片：后片还没建 ⇒ 下一帧要强制补齐
         assertTrue("后片未建时必须强制补齐", turn.rearPending(firstSide))
         turn.record(rearSide = firstSide)
-        // 第二帧建完后片：不再需要强制
         val secondSide = turn.next()
         assertTrue("第二帧必须轮到后片", secondSide)
         assertFalse("后片建过之后不许再强制放行", turn.rearPending(secondSide))
@@ -517,7 +501,6 @@ class WarpRedshiftCurtainTest {
         assertTrue("后片应已标记为建过", turn.rearBuilt)
     }
 
-    /** 退场复位：下一次进入疾驰档必须重新从前片开始（前片承载蓝移主色）。 */
     @Test
     fun `退场复位后重新从前片开始`() {
         val turn = WarpRedshiftCurtain.HalfTurn()
@@ -528,4 +511,59 @@ class WarpRedshiftCurtainTest {
         assertFalse("复位后后片视为未建，下一帧要补齐", turn.rearBuilt)
         assertTrue("复位后必须重新强制补齐后片", turn.rearPending(currentRearSide = false))
     }
+
+    // ---- 工具 ----
+
+    /**
+     * 沿一条射线数"噪声穿过 0.5"的次数。
+     *
+     * @param pointAt 参数 `t ∈ [0,1]` → 射线上的点（方向不必是单位向量，噪声只认分量）
+     */
+    private fun zeroCrossings(pointAt: (Float) -> Vec3): Int {
+        val samples = 400
+        var crossings = 0
+        var previous = WarpRedshiftCurtain.noiseAt(pointAt(0f), 0f) - 0.5f
+        for (index in 1..samples) {
+            val current = WarpRedshiftCurtain.noiseAt(pointAt(index / samples.toFloat()), 0f) - 0.5f
+            if ((previous >= 0f) != (current >= 0f)) crossings++
+            previous = current
+        }
+        return crossings
+    }
+
+    /** 前方那一片的圈均亮度，下标 `0..MAIN_RING_COUNT-1`。 */
+    private fun ringBrightness(geometry: WarpRedshiftCurtain.Geometry): FloatArray {
+        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
+        return FloatArray(WarpRedshiftCurtain.MAIN_RING_COUNT) { ring ->
+            var sum = 0f
+            for (sector in 0 until sectors) {
+                sum += brightness(geometry.colors[ring * sectors + sector])
+            }
+            sum / sectors
+        }
+    }
+
+    /** 某一圈所有顶点的极角（度）。 */
+    private fun ringAngles(geometry: WarpRedshiftCurtain.Geometry, ring: Int): List<Double> {
+        val sectors = WarpRedshiftCurtain.SECTORS_PER_RING
+        val start = ring * sectors
+        return (0 until sectors).map { sector -> angleFromAxisDeg(geometry.positions[start + sector]).toDouble() }
+    }
+
+    /** 顶点色里最大的通道（`0..255`）：加法混合下它就等于"这一点的亮度"。 */
+    private fun brightness(rgb: Int): Float =
+        maxOf((rgb shr 16) and 0xFF, (rgb shr 8) and 0xFF, rgb and 0xFF).toFloat()
+
+    /** 整片壳的总亮度（判断淡出用）。 */
+    private fun totalBrightness(geometry: WarpRedshiftCurtain.Geometry): Float =
+        geometry.colors.sumOf { brightness(it).toDouble() }.toFloat()
+
+    /** 位置与轴的夹角（度）：取绝对值，前 / 后两片都能用。 */
+    private fun angleFromAxisDeg(position: Vec3): Float =
+        Math.toDegrees(
+            atan2(
+                sqrt(position.x * position.x + position.y * position.y).toDouble(),
+                abs(position.z).toDouble(),
+            ),
+        ).toFloat()
 }

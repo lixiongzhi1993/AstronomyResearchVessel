@@ -1,0 +1,4 @@
+interface:
+  display_name: "更新语音资料"
+  short_description: "按物体使用说明维护蜂鸟问答语料、语音素材与晓晓预录音频"
+  default_prompt: "使用 $update-voice 更新语音资料，并验证教程匹配与音频完整性。"

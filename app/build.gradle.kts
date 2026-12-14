@@ -1,10 +1,31 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
 }
 
+// Spatial Tools 6.2.2 may leave packageDebugAssets/out empty after an incremental
+// pack. Stage only the two named outputs, never cache files or probe bundles.
+val stageSpatialDebug by tasks.registering(Sync::class) {
+    dependsOn(":editor-asset:spatial_pack_task", ":ladder-asset:spatial_pack_task")
+    from(project(":editor-asset").layout.buildDirectory.file("spatial/bundle/editor-asset.bundle"))
+    from(project(":ladder-asset").layout.buildDirectory.file("spatial/bundle/ladder-asset.bundle"))
+    into(layout.buildDirectory.dir("generated/spatialDebug"))
+    doLast {
+        for (file in listOf("editor-asset.bundle", "ladder-asset.bundle")) {
+            check(destinationDir.resolve(file).length() > 0) { "Missing spatial asset $file" }
+        }
+    }
+}
+
+tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(stageSpatialDebug) }
+
 android {
+    // Optional, ignored output of tools/astronomy/stage_local.py.
+    sourceSets.getByName("main").assets.srcDir(rootProject.file("artifacts/local-assets"))
+    sourceSets.getByName("debug").assets.srcDir(layout.buildDirectory.dir("generated/spatialDebug"))
     namespace = "com.spacetraveler"
     compileSdk = 35
 
@@ -19,6 +40,14 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters.add("arm64-v8a") }
+
+        // PICO 开发者平台给本应用分配的 APP ID：PPS 语音识别初始化时交给 Matrix
+        // `get_platform_configuration` 换 asr 配置（官方《语音转文字》的硬要求）。
+        // 取值顺序：`-PpvrAppId=…` → `local.properties` 的 `pvr.app.id` → 空串。
+        // 留空也照常构建与运行（真机上 Matrix 可能按包名下发配置，这一点由
+        // `PpsSpeechInput` 的初始化结果回答；`bird mic status` 会显示 appId 读到了什么）。
+        manifestPlaceholders["pvrAppId"] = (findProperty("pvrAppId") as String?)
+            ?: (pvrAppIdFromLocalProperties() ?: "")
     }
 
     androidResources { noCompress += listOf(".bundle") }
@@ -143,6 +172,10 @@ dependencies {
     implementation(libs.geckoview)
     // 网络磁盘（SMB2/3）：播放 NAS / Windows 共享上的视频。见 `libs.versions.toml` 的许可证说明。
     implementation(libs.smbj)
+    // 平台语音识别（PPS Speech Pack）：宠物蜂鸟「啾啾」的 STT 主路径。
+    // **只能真机用**（引擎在系统 Matrix 应用里）；模拟器上初始化失败会自动退回系统通道，
+    // 所以它可以无条件进包 —— 它不会让模拟器起不来。见 `companion/adapter/PpsSpeechInput`。
+    implementation(libs.pps.speech)
     implementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.annotation)
@@ -161,4 +194,21 @@ configurations.all {
         exclude("androidx.compose.ui", "ui-text")
         exclude("androidx.compose.foundation", "foundation")
     }
+}
+
+/**
+ * 从 `local.properties` 读 `pvr.app.id`（PICO 开发者平台分配给本应用的 APP ID）。
+ *
+ * 为什么放 `local.properties` 而不是 `gradle.properties`：这份 ID 与开发者账号绑定，
+ * 提交进仓库会让别人的构建带上我们的 ID（而它只影响语音识别的初始化）。
+ * 该文件已在 `.gitignore` 里；值形如 `pvr.app.id=1234567890`。
+ *
+ * @return APP ID；文件不存在 / 没配 / 空串时返回 `null`
+ */
+fun pvrAppIdFromLocalProperties(): String? {
+    val file = rootProject.file("local.properties")
+    if (!file.exists()) return null
+    val properties = Properties()
+    file.inputStream().use { properties.load(it) }
+    return properties.getProperty("pvr.app.id")?.trim()?.takeIf { value -> value.isNotEmpty() }
 }

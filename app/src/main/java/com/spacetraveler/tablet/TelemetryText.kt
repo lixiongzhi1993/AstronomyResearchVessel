@@ -14,7 +14,7 @@ import java.util.Locale
  * ## 精度口径（不要随手改）
  *
  * - 长度一律**米**，日志三位小数；毫米级读数（薄壳 / 停靠间隙）用 [formatMillimeters]；
- * - 速度单位是 **km/s**，跨 25 个数量级，过 10⁶ 切科学计数法；
+ * - 速度单位是 **km/s**，跨 25 个数量级，过 10⁴ 切科学计数法（与显示屏同阈值）；
  * - 余弦只保留两位：让位按 `1/cos` 放大，第三位之后不影响判据。
  */
 
@@ -31,15 +31,18 @@ internal fun Float.round3(): String = String.format(Locale.US, "%.3f", this)
 internal fun formatFixed(value: Float): String = "%.3f".format(Locale.US, value)
 
 /**
- * 速度格式化（日志用）。
+ * 速度格式化（**日志**用，一位小数）。
  *
- * 跨 25 个数量级，所以小于 10⁶ 用定点、之上用科学计数法：
+ * 跨 25 个数量级，所以不超过 10⁴ 用定点、之上用科学计数法：
  * 统一用 `%f` 会在跃迁档打出一长串没有意义的尾数，统一用 `%e` 又让 km/s 的小数字读不出量级。
+ *
+ * 阈值 10⁴ 与显示屏的口径一致（[com.spacetraveler.flight.formatSpeedKmPerSecondReadout]，
+ * 负责人 2026-12-14 需求 3）—— 只改显示屏不改日志，会让"同一帧的屏幕与日志"读起来是两个量级。
  *
  * @param value 速度（km/s）
  */
 internal fun formatSpeedKmPerSecond(value: Double): String =
-    if (kotlin.math.abs(value) < 1_000_000.0) {
+    if (kotlin.math.abs(value) <= 10_000.0) {
         "%.1f".format(Locale.US, value)
     } else {
         "%.3e".format(Locale.US, value)

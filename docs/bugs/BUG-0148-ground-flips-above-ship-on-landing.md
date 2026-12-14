@@ -3,9 +3,9 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-19 |
-| 最后更新 | 2026-11-20 |
-| 状态 | **已修**（2026-11-20 第 2 次复现后定位并修复；模拟器已验证） |
-| 复现次数 | **2**（1：用户 2026-11-19 截图 + 口述；2：2026-11-20 用户"怀疑上下颠倒"→ 读数取证命中） |
+| 最后更新 | 2026-12-14 |
+| 状态 | 旧停靠档读入参考系已修，见 §11 |
+| 复现次数 | **4**（前三次见 §8；第 4 次为真机跨版本读档） |
 | 影响模块 | `tablet`（`PortholeEditorHost.installDebugLand` / `installDebugMoonAhead`）· `surface`（`GroundSkyOrientation.leveledShipAttitude`） |
 | 回归锁 | `LeveledShipAttitudeTest`（3 条：4 个坐标为天顶都在 Stage +Y / 取逆的旧写法必须判失败 / 赤道落点天顶与锚向不差 180°） |
 | 相关文档 | [BUG-0123](BUG-0123-surface-dark-and-flat-when-grounded.md) §10.4（同型：多乘一次 ENU 基会把地面翻到头顶）· [BUG-0138](BUG-0138-surface-direction-frame-mix.md)（同族：球心方向被两套消费者反向使用） |
@@ -151,6 +151,9 @@ FlightQuat.aligning(from = subPointDirection, to = Vec3.UP)
 
 ## 6. 复测清单（每次编译后）
 
+第 4 次：`HeadingFrameBridgeTest` 必须同时覆盖旧 BODY 停靠档、再存 SKY 后重读、
+歧义档默认 SKY。实机覆盖安装后核对同一落点 `surface where` 的翻滚与俯仰，不能只看 DOCKED。
+
 ```powershell
 .\gradlew.bat :app:testDebugUnitTest --tests "com.spacetraveler.surface.*" --tests "com.spacetraveler.navigation.*"
 ```
@@ -188,6 +191,7 @@ python tools/emulator/shot.py .tmp-shots/bug0148/sahara5.png --burst 6 --hide-pa
 | 1 | 2026-11-19 | 模拟器（用户机） | 低空 → 按降落 → 自动下降到 5 m | —（首次） | — |
 | 2 | 2026-11-20 | 模拟器 | `land 5 2 0 180`（太平洋）→ `landing start` 到 5 m | ① 上一次只记了现象、没有取 `地法线Stage` 这类直接读数，把嫌疑放在"T3 接管那一帧多乘一次 ENU"上，而真正错的是一行姿态构造；② 没有任何断言检查 `R·天顶` 的方向，`GroundSkyOrientationTest` 只锁 ENU 基本身 | 用户补了一句"怀疑上下颠倒" ⇒ 直接算 `R·upBody`，一眼看出 `y = cos 2θ = −1` |
 | 3 | 2026-11-22 | 模拟器（本轮） | 贴地后执行 `surface attitude 0 20 0`（调试指令），画面变成"天空在下、地面在上" | ② 号修复只覆盖了 `leveledShipAttitude` 这一条写 `A` 的路径；`surface attitude` 走的是**另一条**（`SurfaceAttitude.toShipAttitude`），它把三轴送进 `SystemSkyFromCruise.stageDirectionOf`（系内局部 +Z→主星），与贴地世界「按 `R` 摆天体固定系几何」的口径差一层旋转。当时 §9 把这条写成"独立缺陷、暂不修"，等于把它排除在回归范围外 | 摆平（`0 0 0`）实测 `地法线Stage=(-0.00,-0.69,-0.72)`；`land 5` 同时刻仍是 `(0,+1,0)` ⇒ 一眼把锅定位到该指令的双向换算 |
+| 4 | 2026-12-14 | 真机 B3110 | 地球停靠旧包覆盖安装后恢复 | 旧锁只验摆平、调试指令和新档往返，旧档未标姿态参考系 | 船位不变，翻滚 0° → 179.76°，根 Y 从 −5.00 变为 +4.98 m |
 
 ## 10. 第 3 次复现（2026-11-22）：`surface attitude` 走了另一条姿态链
 
@@ -253,3 +257,18 @@ surface attitude 0 0 0 → 地法线Stage = (-0.00, -0.69, -0.72)   ❌
   合成，旧实现把三轴送进星向局部映射，回读出来的 `窗外·上` 与 `R = A⁻¹` 的贴地摆位对不上。
   修复后回读自带 `地法线Stage` / `与+Y夹`，取证优先看这两项。
 - 图3 里竖直的黄色线未判定（与 BUG-0146 §9 同一条待查）。
+
+## 11. 第 4 次：旧停靠档未标参考系
+
+`applyRestoredFlightScene` 一律以 SKY 解释保存轴，旧包却可能直接存了 BODY。按
+[停靠锁死](../design/landing-and-terrain.md) 的「姿态保持落地那一刻的贴地姿态」，
+仅在 `advanceRestoreDocked` 恢复成功时，由 `SurfaceHeadingFrameHost.isLegacyDockedBody`
+比较两种解释下的上轴与本帧落点天顶。只有 SKY 不满足、BODY 满足降落摆平门槛（5°）时，
+才以原四元数恢复 BODY；不改船位、航向或滚转分量，不在飞行和正常降落期间推断。
+若均满足或均不满足，不能消歧，保持 SKY。新档仍统一写 SKY，见 [BUG-0375](BUG-0375-near-surface-flight-heading-frame-inversion.md)。
+
+真机已验证：2026-12-14 03:13:48.096，B3110 日志 `停靠旧档仅 BODY 满足摆平，按体固轴恢复`，
+同一时间 `DOCKED` 地球 5.000 m。`surface where` 航向 2.49°、俯仰 0°、翻滚 0°，
+与旧版存档前一致；根 Y 从 +4.98 m 恢复到 −5.00 m。本次没有用调试命令写真机姿态。
+模拟器已验证：100 m 摆平地法线 Y=+1，正常下降至 5 m、起飞回 100 m；`face escape` 后
+首次与稳定回读的窗外和导航球逃逸圈均与地法线点积 +1.000。

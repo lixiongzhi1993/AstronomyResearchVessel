@@ -22,6 +22,21 @@ class FrameStageOrderTest {
     /** 宿主源码（模块工作目录 = `app`）。 */
     private val hostSource = File("src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt")
 
+    /** BUG-0375：摆平会改写姿态，若先投影逃逸圈，两条圈都会读到上一帧的天顶。 */
+    @Test
+    fun `given a leveling ship when projecting escape then the current terrain frame is already available`() {
+        // 只检查系内帧的调用顺序；不把注释或其他函数里的同名调用算进去。
+        val cruise = hostSource.readText().substringAfter("private fun advanceSystemCruise(", "")
+            .substringBefore("\n    private fun ").lineSequence()
+            .filterNot { it.trimStart().startsWith("//") }.toList()
+        val approach = cruise.indexOfFirst { "advanceSurfaceApproach(" in it }
+        val terrain = cruise.indexOfFirst { "advanceSurfaceShellBand(" in it }
+        val project = cruise.indexOfFirst { "ringWorldAxis(" in it && "awayFromBody = true" in it }
+        val draw = cruise.indexOfFirst { "showEscapeRing(" in it }
+        assertTrue("顺序应为摆平 → 地表天顶 → 逃逸轴 → 画圈",
+            approach >= 0 && terrain > approach && project > terrain && draw > project)
+    }
+
     /**
      * 抽出 `advanceFlight` 函数体里 `perfTrace(“ST/…”)` 的切片名，按出现顺序返回。
      *

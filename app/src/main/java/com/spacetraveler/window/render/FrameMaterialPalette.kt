@@ -1,6 +1,9 @@
 package com.spacetraveler.window.render
 
 import android.util.Log
+import android.graphics.Bitmap
+import com.pico.spatial.core.ecs.resource.TextureResource
+import kotlin.math.sin
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
@@ -43,6 +46,12 @@ object FrameMaterialPalette {
             FrameColor.BLACK -> Color4(0.09f, 0.10f, 0.11f, 1f)
             FrameColor.BLUE -> Color4(0.13f, 0.24f, 0.50f, 1f)
             FrameColor.WHITE -> Color4(0.82f, 0.84f, 0.86f, 1f)
+            FrameColor.GOLD -> Color4(1f,.71f,.23f,1f)
+            FrameColor.SILVER -> Color4(.90f,.93f,.97f,1f)
+            FrameColor.WALNUT -> Color4(.24f,.085f,.035f,1f)
+            FrameColor.OAK -> Color4(.59f,.31f,.12f,1f)
+            FrameColor.CERAMIC -> Color4(.96f,.92f,.80f,1f)
+            FrameColor.COPPER -> Color4(.94f,.43f,.24f,1f)
         }
 
     /**
@@ -67,13 +76,23 @@ object FrameMaterialPalette {
      *
      * @param style 当前粗细 × 颜色（粗细不改材质，只有颜色影响这里）
      */
-    fun frameMaterial(style: PortholeStyle): Material =
+    fun frameMaterial(style: PortholeStyle, grain: TextureResource? = null): Material =
         runCatching {
                 PhysicallyBasedMaterial.create(BlendingMode.OPAQUE).apply {
                     setBaseColor(baseColorOf(style.color))
                     // 金属 0.9 / 粗糙 0.35：像磨砂金属，能映出房间亮处又不像镜子
-                    setMetallic(FRAME_METALLIC)
-                    setRoughness(FRAME_ROUGHNESS)
+                    if (grain != null) setBaseColorTexture(grain)
+                    val (metal, roughness) = when (style.color) {
+                        FrameColor.GOLD -> 1f to .22f
+                        FrameColor.SILVER -> 1f to .16f
+                        FrameColor.COPPER -> .95f to .35f
+                        FrameColor.WALNUT -> 0f to .52f
+                        FrameColor.OAK -> 0f to .68f
+                        FrameColor.CERAMIC -> 0f to .12f
+                        else -> FRAME_METALLIC to FRAME_ROUGHNESS
+                    }
+                    setMetallic(metal)
+                    setRoughness(roughness)
                     setEmissiveColor(
                         Color4(FRAME_EMISSIVE, FRAME_EMISSIVE, FRAME_EMISSIVE, 1f),
                     )
@@ -96,6 +115,23 @@ object FrameMaterialPalette {
      * 用 Unlit 而不是 PBR：这里要的是一个**稳定的颜色**，用来读状态；
      * PBR 在无光环境会变黑，状态颜色就读不出来了。
      */
+    fun woodGrain(): TextureResource {
+        val size = 256
+        val pixels = IntArray(size * size) { i ->
+            val x = (i % size) / size.toDouble()
+            val y = (i / size) / size.toDouble()
+            val rings = 258 * y + 7 * sin(5 * x + 8 * y) + 2 * sin(18 * x + 13 * y)
+            val tone = (210 + 23 * sin(rings) + 14 * sin(rings * 3.1) + 7 * sin(1093 * y + 8 * x)).toInt()
+            android.graphics.Color.rgb(tone, tone, tone)
+        }
+        val bitmap = Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888)
+        return try {
+            TextureResource.create(bitmap).apply { toGlobal() }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     fun fillMaterial(tone: FillTone): UnlitMaterial =
         UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
             setBaseColor(colorOf(tone))

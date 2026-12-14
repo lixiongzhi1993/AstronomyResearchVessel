@@ -1,0 +1,251 @@
+{
+  "object": "多媒体浏览器",
+  "sources": [
+    "app/src/main/java/com/spacetraveler/browser/adapter/BrowserChrome.kt",
+    "app/src/main/java/com/spacetraveler/browser/adapter/BrowserHubPage.kt",
+    "app/src/main/java/com/spacetraveler/browser/adapter/BrowserHostPage.kt"
+  ],
+  "instructions": "多媒体浏览器。按界面入口和实际操作逐项回答。",
+  "clips": [
+    {
+      "id": "howmediaitema",
+      "answer": "在平板主屏点多媒体浏览器。",
+      "questions": [
+        "怎么打开浏览器",
+        "浏览器入口在哪"
+      ]
+    },
+    {
+      "id": "howmediaitemb",
+      "answer": "点地址栏，输入网址再点前往。",
+      "questions": [
+        "怎么打开网页",
+        "浏览器怎么访问网址"
+      ]
+    },
+    {
+      "id": "howmediaitemc",
+      "answer": "把搜索词填进地址栏，点前往。",
+      "questions": [
+        "怎么搜索网页",
+        "浏览器的搜索框在哪"
+      ]
+    },
+    {
+      "id": "howmediaitemd",
+      "answer": "地址栏不能为空，先输入网址或关键词。",
+      "questions": [
+        "浏览器为什么不能点前往",
+        "网页提示地址为空怎么办"
+      ]
+    },
+    {
+      "id": "howmediaiteme",
+      "answer": "点导航条上的首页。",
+      "questions": [
+        "浏览器怎么回首页",
+        "怎么返回浏览器主页"
+      ]
+    },
+    {
+      "id": "howmediaitemf",
+      "answer": "点后退，有上一页时才可用。",
+      "questions": [
+        "怎么回上一个网页",
+        "浏览器后退为什么是灰的"
+      ]
+    },
+    {
+      "id": "howmediaitemg",
+      "answer": "后退之后，点前进可以回到后一页。",
+      "questions": [
+        "网页怎么前进",
+        "怎么撤销网页后退"
+      ]
+    },
+    {
+      "id": "howmediaitemh",
+      "answer": "点浏览器导航条上的刷新。",
+      "questions": [
+        "网页怎么重新加载",
+        "网页没加载好怎么办"
+      ]
+    },
+    {
+      "id": "howmediaitemi",
+      "answer": "点全屏，网页就能占满窗口。",
+      "questions": [
+        "怎么隐藏浏览器地址栏",
+        "浏览器怎么进影院模式"
+      ]
+    },
+    {
+      "id": "howmediaitemj",
+      "answer": "点退出全屏，导航条就会回来。",
+      "questions": [
+        "怎么退出影院模式",
+        "浏览器地址栏不见了怎么办"
+      ]
+    },
+    {
+      "id": "howmediaitemk",
+      "answer": "用系统标题栏关闭或最小化窗口。",
+      "questions": [
+        "浏览器全屏后怎么关窗",
+        "影院模式怎么最小化"
+      ]
+    },
+    {
+      "id": "howmediaiteml",
+      "answer": "找到浏览器的电脑模式开关。",
+      "questions": [
+        "网页怎么切换电脑版",
+        "浏览器能用桌面模式吗"
+      ]
+    },
+    {
+      "id": "howmediaitemm",
+      "answer": "看看导航条上有没有返回网页。",
+      "questions": [
+        "看完视频怎么回网页",
+        "怎么返回上次打开的网站"
+      ]
+    },
+    {
+      "id": "howmediaitemn",
+      "answer": "打开流媒体播放，选本机视频。",
+      "questions": [
+        "怎么播放本地视频",
+        "本机视频在哪里"
+      ]
+    },
+    {
+      "id": "howmediaitemo",
+      "answer": "先点允许读取视频，同意后刷新列表。",
+      "questions": [
+        "为什么看不到本机视频",
+        "本地视频权限怎么打开"
+      ]
+    },
+    {
+      "id": "howmediaitemp",
+      "answer": "在本机视频页点刷新列表。",
+      "questions": [
+        "刚下载的视频怎么找",
+        "视频列表怎么更新"
+      ]
+    },
+    {
+      "id": "howmediaitemq",
+      "answer": "在本机视频页输入文件名搜索。",
+      "questions": [
+        "怎么快速找视频",
+        "本机视频能按名字查吗"
+      ]
+    },
+    {
+      "id": "howmediaitemr",
+      "answer": "文件名旁边可以看时长和文件大小。",
+      "questions": [
+        "视频旁边的数字是什么",
+        "怎么看本地视频多大"
+      ]
+    },
+    {
+      "id": "howmediaitems",
+      "answer": "在流媒体播放里切到网络磁盘。",
+      "questions": [
+        "怎么打开网络视频库",
+        "网络磁盘入口在哪里"
+      ]
+    },
+    {
+      "id": "howmediaitemt",
+      "answer": "点添加网络磁盘，填写共享地址再保存。",
+      "questions": [
+        "怎么添加网络磁盘",
+        "怎么连接共享文件夹"
+      ]
+    },
+    {
+      "id": "howmediaitemu",
+      "answer": "可以添加共享文件夹或网络文件服务地址。",
+      "questions": [
+        "网络磁盘支持哪些类型",
+        "能连家庭网络磁盘吗"
+      ]
+    },
+    {
+      "id": "howmediaitemv",
+      "answer": "先复制地址，再点从系统剪贴板导入。",
+      "questions": [
+        "怎么粘贴网络磁盘地址",
+        "怎么从剪贴板导入磁盘"
+      ]
+    },
+    {
+      "id": "howmediaitemw",
+      "answer": "只复制共享地址，别带账号和查询参数。",
+      "questions": [
+        "为什么磁盘地址导入失败",
+        "剪贴板地址无效怎么办"
+      ]
+    },
+    {
+      "id": "howmediaitemx",
+      "answer": "导入后先核对服务器，再点保存。",
+      "questions": [
+        "为什么网络磁盘没有自动保存",
+        "导入地址以后怎么办"
+      ]
+    },
+    {
+      "id": "howmediaitemy",
+      "answer": "在地址编辑页点取消。",
+      "questions": [
+        "怎么取消添加网络磁盘",
+        "我不想添加磁盘了怎么办"
+      ]
+    },
+    {
+      "id": "howmediaitemz",
+      "answer": "浏览文件夹时点上一级。",
+      "questions": [
+        "网络磁盘怎么返回上一层",
+        "怎么退出当前网络文件夹"
+      ]
+    },
+    {
+      "id": "howmediaitemaa",
+      "answer": "点左侧的磁盘列表就能重新选。",
+      "questions": [
+        "怎么回到磁盘列表",
+        "网络磁盘怎么换一个"
+      ]
+    },
+    {
+      "id": "howmediaitemab",
+      "answer": "在视频条目旁选平面播放。",
+      "questions": [
+        "怎么播放普通视频",
+        "平面播放在哪里"
+      ]
+    },
+    {
+      "id": "howmediaitemac",
+      "answer": "在视频旁展开全景选项，选匹配的投影。",
+      "questions": [
+        "怎么看全景视频",
+        "怎么切换视频投影"
+      ]
+    },
+    {
+      "id": "howmediaitemad",
+      "answer": "检测到多个来源时，点换源切换。",
+      "questions": [
+        "网页视频怎么换源",
+        "为什么没有换源按钮"
+      ]
+    }
+  ]
+}

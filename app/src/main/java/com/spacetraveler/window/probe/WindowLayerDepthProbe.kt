@@ -85,8 +85,10 @@ object WindowLayerDepthProbe {
     private val layers = LinkedHashMap<String, Layer>()
 
     /** 当前偏置（米）；0 = 共面（用来复现栅格）。 */
-    var biasM: Float = DEFAULT_BIAS_M
-        private set
+    private var overrideM: Float? = null
+    val biasM: Float get() = overrideM ?: DEFAULT_BIAS_M
+
+    fun biasFor(defaultM: Float): Float = overrideM ?: defaultM
 
     /**
      * 注册一个 3D 面。
@@ -103,10 +105,11 @@ object WindowLayerDepthProbe {
         key: String,
         kind: String,
         facts: () -> Facts,
+        initialBiasM: Float = biasM,
         applyBias: (Float) -> Unit,
     ) {
-        layers[key] = Layer(kind, facts, applyBias, biasM)
-        runCatching { applyBias(biasM) }
+        layers[key] = Layer(kind, facts, applyBias, initialBiasM)
+        runCatching { applyBias(initialBiasM) }
     }
 
     /** 注销（实体销毁 / 窗口关闭）。 */
@@ -117,7 +120,7 @@ object WindowLayerDepthProbe {
     /** 清空并恢复默认偏置（只给单测用；产品路径不要调）。 */
     fun reset() {
         layers.clear()
-        biasM = DEFAULT_BIAS_M
+        overrideM = null
     }
 
     /**
@@ -128,7 +131,7 @@ object WindowLayerDepthProbe {
      */
     fun setBiasM(meters: Float): String {
         val clamped = meters.coerceIn(0f, MAX_BIAS_M)
-        biasM = clamped
+        overrideM = clamped
         layers.values.forEach { layer ->
             layer.appliedBiasM = clamped
             runCatching { layer.applyBias(clamped) }

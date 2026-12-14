@@ -133,6 +133,18 @@ object CompanionSpec {
     const val LANDING_SECONDS: Float = 0.9f
 
     /**
+     * 「只叫了名字、没给指令」时**两声**疑惑鸣叫之间的间隔（秒）。
+     *
+     * 0.30 s 取自日常应答的节奏：太短会糊成一声（素材本身 ~0.2 s），
+     * 太长会让玩家以为鸟叫到一半卡住了。两声的总时长必须短于
+     * [CompanionBubbleText.SHOW_SECONDS]，否则气泡还没画就该收掉了（虽然这一段不出文本）。
+     */
+    const val CONFUSED_CHIRP_GAP_SECONDS: Float = 0.30f
+
+    /** 「只叫了名字」时疑惑鸣叫的声数（需求 2026-12-14：叫 2 声表示疑惑）。 */
+    const val CONFUSED_CHIRP_COUNT: Int = 2
+
+    /**
      * 资产自带朝向与 Stage 的夹角（弧度）。
      *
      * 交付件的喙朝 **+Z**，而 Stage 的正前方是 **−Z** ⇒ 补 180°。

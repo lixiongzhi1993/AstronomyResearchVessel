@@ -19,6 +19,7 @@ import com.spacetraveler.navsphere.NAV_RETICLE_COLOR
 import com.spacetraveler.navsphere.NavSphereGeometry
 import com.spacetraveler.navsphere.NavSphereRenderState
 import com.spacetraveler.navsphere.NavSphereSpec
+import com.spacetraveler.navsphere.NavTargetMarker
 import com.spacetraveler.navsphere.ShipAnchorModelSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,10 +33,15 @@ import com.spacetraveler.navsphere.navSphereLayerVisibility
 import com.spacetraveler.navsphere.navTargetArrowBake
 import com.spacetraveler.navsphere.navTargetArrowRibbonRefresh
 import com.spacetraveler.navsphere.navTargetArrowRibbons
+import com.spacetraveler.navsphere.navDetourRibbons
+import com.spacetraveler.navsphere.navDotBakeQuantumDegrees
+import com.spacetraveler.navsphere.navLinkTargetOf
 import com.spacetraveler.navsphere.navTargetDotBake
+import com.spacetraveler.navsphere.NavTargetDotBake
 import com.spacetraveler.navsphere.navTargetDotRibbonRefresh
 import com.spacetraveler.navsphere.navTargetDotRibbons
 import com.spacetraveler.navsphere.navTargetPlaceholderRibbons
+import com.spacetraveler.navsphere.navTargetSeparationDegrees
 import com.spacetraveler.navsphere.navTargetVisibleRingRibbons
 import com.spacetraveler.platform.toVector3
 
@@ -163,8 +169,39 @@ class NavSphereRig private constructor(
      */
     private var arrowBuffer: Int = 0
 
-    /** 上一次建光点网格用的签名（`id|距离档`）：光点只随**目标集合**变，转向靠实体旋转自动跟随。 */
-    private var dotBaked: List<String> = emptyList()
+    /**
+     * 上一次烘进光点网格的内容（目标 `id / 档 / 角色 / **当时的天球方向**` + 虚拟目标）。
+     *
+     * 为什么记方向：顶点是**烘死**在天球坐标里的，实体只负责乘 `targetSkyRotation`；
+     * 船一移动，锁定天体在天球里的方位就变，网格里的方位会落后于真值
+     * （2026-12-14 模拟器实测：超巡 32 s 落后 71.9°）。判据与探针都读这一份。
+     */
+    private var dotBaked: NavTargetDotBake? = null
+
+    /** 光点烘焙漂移探针上一次打印时刻（`System.nanoTime()`，纳秒）；`0` = 还没打过。 */
+    private var dotDriftLogNanos: Long = 0L
+
+    /**
+     * 光点网格成功重建的累计次数（只在 [logDotBakeDrift] 里读数用）。
+     *
+     * 为什么记它：重建一次的代价约 2.7 ms，而"移动时该不该重建"的判据是量化步长 ——
+     * 步长选得对不对只能用**实际速率**核对（相邻两行探针 1 s 一行，差值就是次/秒）。
+     */
+    private var dotRebuildCount: Int = 0
+
+    /** 上一帧用来估"目标方位角速率"的天球方向；`null` = 还没有上一帧。 */
+    private var dotRatePreviousDirection: Vec3? = null
+
+    /** 上一帧估速率的时间戳（`System.nanoTime()`，纳秒）；`0` = 还没有上一帧。 */
+    private var dotRatePreviousNanos: Long = 0L
+
+    /**
+     * 目标方位当前的角速率（度/秒，一阶低通后的读数）。
+     *
+     * 它只做一件事：给光点重建步长定档（[navDotBakeQuantumDegrees]）——
+     * 慢时用 0.10° 求"洞里居中"，快时放大步长把重建频率压到 12.5 次/秒以内。
+     */
+    private var dotDriftRateDegreesPerSecond: Float = 0f
 
     /** 上一次建预览圆用的量化半角（度 × 2，即 0.5° 一档）；`null` = 还没建过。 */
     private var previewHalfAngleKey: Int? = null
@@ -257,11 +294,16 @@ class NavSphereRig private constructor(
             }
         }
 
-        // ---- 目标光点：顶点就在**天球方向**上，所以用 `R` ----
+        // ---- 目标光点：顶点就在**天球方向**上，所以用天球旋转 ----
         // 这样转向时不需要重建网格：光点随星空刚性一起转，与窗外那颗星严格同向。
+        //
+        // 但它用的是**目标光点层自己的旋转** `targetSkyRotation`（默认等于 `R`）：贴地带的
+        // `R` 是 `R_ground`（窗外星空跟地平线走），光点若跟着它换基，就会与准星（`Δ`，
+        // 蕴含 `R_flight`）差出一个转角 —— 用户 2026-12-14 需求 1：船头对准目标、光点偏出 19.16°。
+        val targetQuat = state.targetSkyRotation.toSdkQuat()
         dots.transform()?.let { transform ->
             transform.setPosition(center)
-            transform.setQuaternion(skyQuat)
+            transform.setQuaternion(targetQuat)
             transform.setScaleVector(Vector3(radiusM, radiusM, radiusM))
         }
 
@@ -482,17 +524,25 @@ class NavSphereRig private constructor(
 
         // ---- 光点 ----
         val markers = state.targetMarkers
-        when (navTargetDotRibbonRefresh(dotBaked, markers)) {
+        val detour = state.detourWaypoint
+        // 步长按**当前角速率**定档：慢时 0.10°（洞里居中），快时放大到 1.00°（重建频率 ≤ 12.5 次/秒）
+        val dotQuantum = navDotBakeQuantumDegrees(updateDotDriftRate(markers))
+        when (navTargetDotRibbonRefresh(dotBaked, markers, detour, dotQuantum)) {
             RibbonRefresh.KEEP -> Unit
             RibbonRefresh.HIDE -> {
-                dotBaked = emptyList()
+                dotBaked = null
                 Log.i(TAG_NAV_SPHERE, "NAV: 目标光点隐藏（没有目标）")
             }
             RibbonRefresh.REBUILD -> if (meshReplaceAllowed()) {
+                // 虚拟目标与光点共用这一份网格与同一个层旋转：两者的连线必须落在同基上，
+                // 分开两份网格就多一次"两层错位"的机会（2026-12-14 需求 2）。
+                val ribbons =
+                    navTargetDotRibbons(markers) +
+                        navDetourRibbons(detour, navLinkTargetOf(markers))
                 val replaced =
                     runCatching {
                             dotsMesh.replaceWithMeshModel(
-                                coloredRibbonMeshModel(navTargetDotRibbons(markers)),
+                                coloredRibbonMeshModel(ribbons),
                                 unitSphereBoundingBox(),
                             )
                         }
@@ -500,14 +550,20 @@ class NavSphereRig private constructor(
                         .getOrDefault(false)
                 if (replaced) {
                     meshFailureStreak = 0
-                    dotBaked = navTargetDotBake(markers)
-                    Log.i(TAG_NAV_SPHERE, "NAV: 目标光点重建 个数=${markers.size}")
+                    dotBaked = navTargetDotBake(markers, detour)
+                    dotRebuildCount++
+                    Log.i(
+                        TAG_NAV_SPHERE,
+                        "NAV: 目标光点重建 个数=${markers.size} 步长=${"%.2f".format(dotQuantum)}° " +
+                            "角速率=${"%.2f".format(dotDriftRateDegreesPerSecond)}°/s",
+                    )
                 } else {
                     // 同箭头：失败不记账，冷却后重试；绝不每帧重试
                     noteMeshReplaceFailure()
                 }
             }
         }
+        logDotBakeDrift(markers)
 
         // ---- 可见范围预览圆 ----
         if (state.targetVisiblePreviewActive && meshReplaceAllowed()) {
@@ -536,6 +592,75 @@ class NavSphereRig private constructor(
                 }
             }
         }
+    }
+
+    /**
+     * 估"目标方位在天球里的角速率"（度/秒，一阶低通）。
+     *
+     * 只用来给光点重建步长定档：慢时步长 0.10°（求洞里居中），快时放大步长把重建频率
+     * 压到 [NAV_DOT_REBUILD_MIN_INTERVAL_SECONDS] 的倒数以下（求帧预算）。
+     *
+     * 用**相邻两帧**的方向差除以时间差来估，而不是"与上一次烘焙比" ——
+     * 后者总是小于当前步长，估不出真实速率。
+     *
+     * @param markers 这一帧的目标；空集时保留上一次读数（这一帧本来就要走"隐藏"分支）
+     * @return 平滑后的角速率（度/秒）
+     */
+    private fun updateDotDriftRate(markers: List<NavTargetMarker>): Float {
+        val reference = markers.firstOrNull()?.directionSky?.normalized()
+        if (reference == null || reference.lengthSquared() < 0.5f) return dotDriftRateDegreesPerSecond
+        val now = System.nanoTime()
+        val previous = dotRatePreviousDirection
+        val previousNanos = dotRatePreviousNanos
+        if (previous != null && previousNanos != 0L) {
+            val elapsedSeconds = (now - previousNanos) / 1_000_000_000f
+            if (elapsedSeconds > 1e-4f) {
+                val moved = navTargetSeparationDegrees(previous, reference)
+                val instantaneous = moved / elapsedSeconds
+                // 一阶低通：单帧抖动不该把步长一下顶到上限（0.3 = 约 3 帧跟上真实速率）
+                dotDriftRateDegreesPerSecond = dotDriftRateDegreesPerSecond * 0.7f + instantaneous * 0.3f
+            }
+        }
+        dotRatePreviousDirection = reference
+        dotRatePreviousNanos = now
+        return dotDriftRateDegreesPerSecond
+    }
+
+    /**
+     * 光点网格「烘进网格的方位 vs 这一帧的真方位」探针（≤1 s 一行，超阈值才打）。
+     *
+     * ## 为什么需要它
+     *
+     * 光点的顶点烘死在天球坐标里（实体只乘 `targetSkyRotation`），所以**只有重建才能改方位**。
+     * 而船一移动，锁定的天体在天球里的方位就跟着变 —— 网格里的方位会**落后**于这一帧的真值，
+     * 画面上的光点因此越飞越偏（2026-12-14 实测：超巡 32 s 落后 71.9°）。
+     * 这个落后量没有任何别的观察点：`NavSphereProbe` 用的是这一帧的活数据（永远算得出 0.00°），
+     * `nav status` 同理 —— 只有这里能看见"网格里那份旧方位"。
+     *
+     * 判据：落后量应始终 ≤ 这一帧的量化步长，超过 [DOT_DRIFT_LOG_THRESHOLD_DEGREES] 才打一行。
+     *
+     * @param markers 这一帧的目标（与网格里那份同 id 比对）
+     */
+    private fun logDotBakeDrift(markers: List<NavTargetMarker>) {
+        val baked = dotBaked ?: return
+        if (markers.isEmpty()) return
+        var worst = 0f
+        markers.forEach { marker ->
+            val bakedMarker = baked.markers.firstOrNull { it.id == marker.id } ?: return@forEach
+            val live = marker.directionSky.normalized()
+            if (live.lengthSquared() < 0.5f) return@forEach
+            val drift = navTargetSeparationDegrees(bakedMarker.directionSky, live)
+            if (drift > worst) worst = drift
+        }
+        if (worst < DOT_DRIFT_LOG_THRESHOLD_DEGREES) return
+        val now = System.nanoTime()
+        if (dotDriftLogNanos != 0L && now - dotDriftLogNanos < DOT_DRIFT_LOG_INTERVAL_NANOS) return
+        dotDriftLogNanos = now
+        Log.i(
+            TAG_NAV_SPHERE,
+            "NAV: 光点烘焙漂移=${"%.2f".format(worst)}°（网格里的方位 vs 这一帧的真方位；" +
+                "角速率=${"%.2f".format(dotDriftRateDegreesPerSecond)}°/s 重建=累计 $dotRebuildCount 次）",
+        )
     }
 
     /**
@@ -733,6 +858,18 @@ class NavSphereRig private constructor(
          * 又不会让一次瞬时失败看起来像永久消失。
          */
         private const val MESH_REPLACE_RETRY_COOLDOWN_NANOS = 500_000_000L
+
+        /**
+         * 光点烘焙漂移探针的打印阈值（度）。
+         *
+         * 0.30° = 准星洞口判定阈值（BUG-0190 用的就是它）：光点外半径只有 1.2°，
+         * 落后超过它就"看着不在洞里"了；而按角速率定档的步长在慢速段只有 0.10°，
+         * 于是"该重建没重建"一定会越过这条线。
+         */
+        private const val DOT_DRIFT_LOG_THRESHOLD_DEGREES = 0.30f
+
+        /** 光点烘焙漂移探针的最小打印间隔（纳秒）：1 s 一行，飞行时不会刷屏。 */
+        private const val DOT_DRIFT_LOG_INTERVAL_NANOS = 1_000_000_000L
     }
 }
 

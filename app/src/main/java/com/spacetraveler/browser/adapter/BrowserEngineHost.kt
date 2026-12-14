@@ -48,6 +48,10 @@ object BrowserEngineHost {
                         // 网络监听，而我们没有远程调试的需求（要调试时再临时打开）。
                         .remoteDebuggingEnabled(false)
                         .javaScriptEnabled(true)
+                        // 离屏纹理宽度最高 1440 px，避免再次按头显密度折算成窄屏。
+                        .displayDensityOverride(1f)
+                        .automaticFontSizeAdjustment(false)
+                        .fontSizeFactor(1f)
                         // 页面 `console.log` 转进 logcat（`GeckoConsole`）。内容脚本发的
                         // `[SVT] ...` 标记靠它可见 —— 这是"脚本注入成功没有"的唯一证据。
                         // 只在可调试包里开启，正式包里不让每个站点的日志刷进日志缓冲。

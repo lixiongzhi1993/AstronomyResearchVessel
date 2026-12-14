@@ -8,6 +8,7 @@ import com.spacetraveler.galaxy.GalaxyDiskProperties
 import com.spacetraveler.galaxy.galaxyDiskPropertiesOf
 import com.spacetraveler.galaxy.GalaxyParameters
 import com.spacetraveler.galaxy.GalaxyPlate
+import com.spacetraveler.galaxy.GalaxyPointLod
 import com.spacetraveler.universe.GalaxyModelRecipe
 
 /**
@@ -64,6 +65,14 @@ object GalaxyModelBake {
         /** 星点云（kpc 尺度；建件时按盘半径缩放） */
         val cloud: GalaxyCloud,
         /**
+         * 星点云的**分层**（从亮到暗，见 [GalaxyPointLod.splitIntoShells]）。
+         *
+         * 原地放大时按放大进度逐层淡入，这就是"不断填充新的光点"；
+         * 盘缘外的点已在烘焙线程里合并成软团块（[GalaxyPointLod.mergeRim]），
+         * 层数越多越省绘制开销。只有一个元素时等价于"不分层"。
+         */
+        val cloudShells: List<GalaxyCloud> = listOf(cloud),
+        /**
          * 着色器底盘要的参数（归一化后的纯数据）。
          *
          * 在**烘焙线程**就算好：这些都是除法与夹取，主线程建件时不该再算一遍。
@@ -82,11 +91,14 @@ object GalaxyModelBake {
      * @param withPlate 是否烘底盘贴片。`false` = 只出点云（底盘走着色器，见 ADR-0022 §2.1）；
      *   这时日志打的是 `点云完成`，**`烘焙完成` 那一行不再出现** —— 那是"底盘搬走了"的判据
      * @param parameters 该星系的配方；`null` = 按 id 现算
+     * @param layeredStars 是否把点云切成多层并合并盘缘点（原地放大的填充与降开销）。
+     *   逼近走 `true`；离别 / 停靠那种"一眼看整盘"的场合保持 `false`，观感不变
      */
     fun bake(
         galaxyId: String,
         withPlate: Boolean = true,
         parameters: GalaxyParameters = GalaxyModelRecipe.of(galaxyId),
+        layeredStars: Boolean = false,
     ): BakedGalaxy {
         val startedAtNanos = System.nanoTime()
         val plate: GalaxyPlate? = if (withPlate) {
@@ -100,17 +112,25 @@ object GalaxyModelBake {
             null
         }
         val cloud: GalaxyCloud = GalaxyCloudBuilder.build(parameters)
+        val merged = if (layeredStars) GalaxyPointLod.mergeRim(cloud) else cloud
+        val shells = if (layeredStars) GalaxyPointLod.splitIntoShells(merged) else listOf(cloud)
         val millis = (System.nanoTime() - startedAtNanos) / 1_000_000
+        val shellNote =
+            if (layeredStars) {
+                " / ${shells.size} 层（盘缘合并 ${GalaxyPointLod.mergedAwayCount(cloud, merged)} 点）"
+            } else {
+                ""
+            }
         if (plate == null) {
             Log.i(
                 TAG_GALAXY_BAKE,
-                "GALAXY-MODEL: 点云完成 星系=$galaxyId ${millis} ms / ${cloud.stars.size} 星" +
+                "GALAXY-MODEL: 点云完成 星系=$galaxyId ${millis} ms / ${cloud.stars.size} 星$shellNote" +
                     "（底盘走着色器，不烘贴片）",
             )
         } else {
             Log.i(
                 TAG_GALAXY_BAKE,
-                "GALAXY-MODEL: 烘焙完成 星系=$galaxyId ${PLATE_SIZE_PX}²=${millis} ms / ${cloud.stars.size} 星",
+                "GALAXY-MODEL: 烘焙完成 星系=$galaxyId ${PLATE_SIZE_PX}²=${millis} ms / ${cloud.stars.size} 星$shellNote",
             )
         }
         return BakedGalaxy(
@@ -118,6 +138,7 @@ object GalaxyModelBake {
             parameters = parameters,
             plate = plate,
             cloud = cloud,
+            cloudShells = shells,
             diskProperties = if (plate == null) {
                 galaxyDiskPropertiesOf(parameters, AXIS_RATIO.toDouble())
             } else {

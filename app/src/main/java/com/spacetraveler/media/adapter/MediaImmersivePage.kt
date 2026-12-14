@@ -19,6 +19,7 @@ import com.spacetraveler.debug.command.describe
 import com.spacetraveler.debug.perf.PerfLiveReporter
 import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.hud.adapter.ControllerRaySource
+import com.spacetraveler.hud.toHudPointer
 import com.spacetraveler.interaction.SpatialClickRouter
 import com.spacetraveler.interaction.adapter.StageToContentFrame
 import com.spacetraveler.interaction.adapter.spacePointOf
@@ -27,7 +28,7 @@ import com.spacetraveler.interaction.adapter.spatialTapInput
 import com.spacetraveler.media.MediaDebugPort
 import com.spacetraveler.media.MediaPanelSpec
 import com.spacetraveler.media.MediaSessionSnapshot
-import com.spacetraveler.tablet.EyeRaySource
+import com.spacetraveler.gaze.adapter.EyeTrackingSource
 import com.spacetraveler.tablet.HeadPose
 import com.spacetraveler.tablet.HmdPoseSource
 import com.spacetraveler.tablet.HmdPoseSource.Companion.DEFAULT_HEAD_POSE
@@ -117,7 +118,7 @@ fun MediaImmersivePage() {
     // 沉浸期间舱内宿主已经销毁、它的数据源已 stop，所以这里新建不会两边抢设备。
     val context = androidx.compose.ui.platform.LocalContext.current
     // 眼球注视射线：手柄不抬时"看着就指"（`EYE_TRACKING` 没授权时恒为 null，行为同以前）
-    val eyeRay = remember(context) { EyeRaySource(context) }
+    val eyeRay = remember(context) { EyeTrackingSource(context) }
     // 标准空间输入：平台眼手 / 捏合 / 指尖戳先归一化成 SpatialClick，再按优先级路由。
     // 控制条是本页唯一一块可点面，注册进去之后"平台点哪儿、归谁"只有一份实现。
     val clickRouter = remember { SpatialClickRouter() }
@@ -217,7 +218,7 @@ fun MediaImmersivePage() {
                         } ?: head
                     lastSpaceDeltaM = (headContent.positionM - head.positionM).length()
                     // 指向：手柄 → 眼球注视（都没数据时与以前一样是 null，控制条不抢高亮）
-                    val rawPointer = controllerRay.currentRay() ?: eyeRay.currentRay()
+                    val rawPointer = controllerRay.currentRay() ?: eyeRay.currentGaze()?.toHudPointer()
                     val pointerOriginM =
                         rawPointer?.originM?.let { origin -> frameNow?.toContent(origin) ?: origin }
                     val pointerDirectionM =

@@ -1,5 +1,6 @@
-﻿package com.spacetraveler.tablet
+package com.spacetraveler.tablet
 
+import com.spacetraveler.surface.SmoothLanding
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
@@ -95,19 +96,14 @@ import com.spacetraveler.planet.LandingPermission
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.atmosphere.GasGiantDescent
 import com.spacetraveler.math.AstronomicalUnit
-import com.spacetraveler.surface.PlanetAppearanceSource
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.GroundSkyPalette
 import com.spacetraveler.planet.LandingVisualProfile
-import com.spacetraveler.surface.ShipLamp
 import com.spacetraveler.surface.SurfaceDrawDistance
 import com.spacetraveler.surface.SurfaceFrame
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.surface.TerrainHeightField
-import com.spacetraveler.surface.TerrainPath
-import com.spacetraveler.surface.TerrainStreamer
 import com.spacetraveler.surface.terrainPlacementViewpointM
-import com.spacetraveler.surface.tiled.TileBudget
 import com.spacetraveler.surface.TerrainRelief
 import com.spacetraveler.surface.ProceduralTerrainRelief
 import com.spacetraveler.surface.FlatTerrainRelief
@@ -115,16 +111,10 @@ import com.spacetraveler.surface.terrainReliefNeedsRealData
 import com.spacetraveler.surface.landformReliefOf
 import com.spacetraveler.surface.LandformTerrainRelief
 import com.spacetraveler.surface.terrainReliefOf
-import com.spacetraveler.surface.TerrainTakeoverGate
-import com.spacetraveler.surface.TerrainTakeoverLatch
-import com.spacetraveler.surface.adapter.BakedHorizonShadowSource
-import com.spacetraveler.surface.adapter.DisabledHorizonShadowSource
 import com.spacetraveler.surface.adapter.EarthSkinLoader
 import com.spacetraveler.surface.adapter.EarthDemTexture
 import com.spacetraveler.surface.adapter.EarthAlbedoTexture
-import com.spacetraveler.surface.adapter.HorizonShadowControls
-import com.spacetraveler.surface.adapter.HorizonShadowSource
-import com.spacetraveler.surface.adapter.TerrainSurfaceRig
+import com.spacetraveler.surface.cdlod.adapter.CdlodSurfaceRig
 import com.spacetraveler.surface.AtmosphereSky
 import com.spacetraveler.surface.AtmosphereLayerFade
 import com.spacetraveler.celestial.appearance.CloudDeck
@@ -142,6 +132,7 @@ import com.pico.spatial.ui.foundation.content.AttachmentPanelBuilder
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.spacetraveler.flight.CockpitShake
 import com.spacetraveler.flight.ArrivalRecord
+import com.spacetraveler.flight.AttitudeFrame
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.flight.FlightAxisSource
 import com.spacetraveler.flight.FlightInput
@@ -244,6 +235,8 @@ import com.spacetraveler.room.wallFacingOf
 import com.spacetraveler.navsphere.AnchorRay
 import com.spacetraveler.navsphere.NavAnchorDrag
 import com.spacetraveler.navsphere.NavAnchorHandGrab
+import com.spacetraveler.navsphere.NavDetourReadout
+import com.spacetraveler.navsphere.NavDetourSources
 import com.spacetraveler.navsphere.NavSphereGeometry
 import com.spacetraveler.navsphere.NavSphereSpec
 import com.spacetraveler.navsphere.anchorGripAllowed
@@ -359,6 +352,13 @@ import com.spacetraveler.hud.hudTargetChainText
 import com.spacetraveler.hud.hudWaypointChainText
 import com.spacetraveler.hud.HudPortalGlowSquare
 import com.spacetraveler.hud.wrapDegrees
+import com.spacetraveler.gaze.GazePipeline
+import com.spacetraveler.gaze.adapter.EyeTrackingSource
+import com.spacetraveler.hud.HudEyeTrace
+import com.spacetraveler.hud.buildHudEyeTraceLine
+import com.spacetraveler.hud.hudEyeTraceKeyOf
+import com.spacetraveler.hud.hudNearestPanel
+import com.spacetraveler.hud.toHudPointer
 import com.spacetraveler.hud.adapter.ControllerHandPose
 import com.spacetraveler.hud.adapter.ControllerRaySource
 import com.spacetraveler.hud.adapter.HudCelestialModelRig
@@ -410,9 +410,10 @@ import com.spacetraveler.surface.MillimeterTier
 import com.spacetraveler.surface.gpu.PlanetSurfaceShaderRequest
 import com.spacetraveler.debug.probe.surface.PlanetSurfaceGpuProbe
 import com.spacetraveler.debug.probe.surface.ShaderCompileLadder
+import com.spacetraveler.debug.probe.surface.CdlodShaderBench
+import com.spacetraveler.debug.command.CdlodBenchMode
 import com.spacetraveler.debug.probe.surface.DepthPrecisionChart
 import com.spacetraveler.debug.probe.surface.DepthPrecisionModel
-import com.spacetraveler.debug.probe.surface.TerrainStreamProbe
 import com.spacetraveler.debug.probe.scene.SceneObjectInventory
 import com.spacetraveler.debug.probe.scene.SceneObjectProbe
 import com.spacetraveler.debug.probe.scene.SceneObjectSnapshot
@@ -600,6 +601,7 @@ import com.spacetraveler.debug.perf.PerfReport
 import com.spacetraveler.debug.perf.SectionMeter
 import com.spacetraveler.debug.command.DebugCommandParser
 import com.spacetraveler.debug.command.DebugCommandParseResult
+import com.spacetraveler.debug.immersive.OmniCaptureHost
 import com.spacetraveler.frame.FrameBudgetGate
 import com.spacetraveler.frame.FrameDataGate
 import com.spacetraveler.frame.FrameStage
@@ -942,6 +944,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * **只管玩家界面**：日志与调试读数仍按宿主语言（中文）走。
      */
     val languageSettings = AppLanguageSettings(context)
+    val birdNameSettings = com.spacetraveler.settings.BirdNameSettings(context)
 
     /**
      * 注视方向平滑器（τ = 200 ms）。
@@ -1099,7 +1102,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 所以换房间（重新扫描）不需要重建本对象。
      */
     private val companion: CompanionSystem? =
-        CompanionSystem.create(appContext) { scan?.horizontalSurfaces.orEmpty() }
+        CompanionSystem.create(appContext, { birdNameSettings.name }) { scan?.horizontalSurfaces.orEmpty() }
 
     /**
      * 平板摆放帧的读取句柄（商城召唤物的定位基准：花 / 栖杆 / 唱片机落在平板旁边）。
@@ -1216,22 +1219,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var lastGroundNormalStage: Vec3? = null
 
     /**
-     * 地形接管等待「整份计划就绪」的计时器（BUG-0359 / BUG-0350）。
-     *
-     * 拿它判"等太久走停滞兜底"（`TERRAIN_TAKEOVER_STALL_SECONDS`）。
-     * 两个私有字段与换天体清零都在句柄内部，组合根只持有一个 `val` —— 结构规模棘轮
-     * （`HostBudgetTest`）要求"新增状态先问能不能搬进同包句柄"，这段逻辑也有 JVM 用例。
-     */
-    private val terrainTakeoverWait = TerrainTakeoverWait()
-
-    /**
-     * `SURFACE-LAYERS` 取证读数（代理 / 地形 / 大气三层状态）。
-     *
-     * 限流 1 s、先判后格式化；组合根只负责在贴地带每帧喂一次。
-     */
-    private val terrainLayerProbe = TerrainLayerProbe()
-
-    /**
      * 舱内那盏"中央恒星"平行光（B→A 光照方案的第二半）。
      *
      * 它照亮的是**房间里的 PBR 材质**（窗框、离墙玻璃、平板背板），不是窗外的天体：
@@ -1292,29 +1279,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var depthPrecisionChartSeparationM: Float? = null
 
     /**
-     * T3 流式调度探针（`surface pin run`）：在设备上驱动 `TerrainStreamer` 跑生成 / 上传 / 常驻。
+     * v3 **单一树 CDLOD** 地形 rig（R1-E）：共享网格 + `MeshInstancesResource` + 顶点 morph，
+     * 一棵树取代 V2 多阶段框架（`T0 圆面 / G 壳 / P 近层 + 槽池 + CPU 接缝缝合`）。
      *
-     * 只由调试指令建（产品路径永远为 `null`）。按"容器换了就重建"处理：池子的实体挂在
-     * 当前 `SpatialViewContent` 上，Stage 重建后旧容器已经死了（BUG-0091 的形态）。
+     * 只由 [advanceTerrainBand] 在近域带内驱动；是**唯一**的地形路径（V2 已废弃）。
      */
-    private var terrainStreamProbe: TerrainStreamProbe? = null
-
-    /** 当前探针绑在哪个容器上（`null` = 还没建）。容器换了就要换探针。 */
-    private var terrainStreamProbeContent: SpatialViewContent? = null
-
-    /** 探针用的作用域：探针跑一百多帧，必须活得比单条指令长。 */
-    private var terrainStreamProbeScope: CoroutineScope? = null
-
-    /**
-     * T3 真几何地形 rig（切片 D）：`terrainRoot` + 槽池 + 流式，产品接线。
-     *
-     * 只由 [advanceSurfaceShellBand] 在进入贴地带时驱动；产品路径永远只有一个实例。
-     * 宇宙世界重建时 rig 的 `universeWorld` 每次现取，`terrainRoot` 会自动重挂，不重建 rig。
-     */
-    private var terrainSurfaceRig: TerrainSurfaceRig? = null
-
-    /** T3 地形 rig 的**后台生成**作用域（`Dispatchers.Default`）：625 顶点 × 噪声的 CPU 活不占主线程。 */
-    private var terrainSurfaceRigBuildScope: CoroutineScope? = null
+    private var cdlodSurfaceRig: CdlodSurfaceRig? = null
 
     /**
      * 最近一帧 T3 贴地带**正在用**的那份参数（出舱交接单）。
@@ -1358,8 +1328,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private var cabinDoorRig: CabinPortalRig? = null
 
-    /** 舱内地面圆形出舱盖（2026-12-06 出舱方案回退，见 `design/egress.md`）。 */
+    /** 舱内地面传送出口（2026-12-11 换成 `portal/teleport_pad_v1.glb`）。 */
     private var egressHatchRig: EgressHatchRig? = null
+
+    /** 传送出口 GLB 的异步加载器（作用域 / 重试闩都搬在它里面，见 `tablet/EgressPadHost.kt`）。 */
+    private val egressPadHost = EgressPadHost()
 
     /** 舱内视野中央"是否出舱登陆？"弹窗；与圆盖同生共死。 */
     private var egressPromptRig: EgressPromptRig? = null
@@ -1377,16 +1350,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     val spatialInputHub: SpatialInputHub
         get() = spatialInput
 
-    /** 圆盖的摆位落在哪个房间扫描版本上；换扫描 = 重新摆。 */
+    /** 传送出口的摆位落在哪个房间扫描版本上；换扫描 = 重新摆。 */
     private var egressHatchScanToken: Int = -1
-
-    /**
-     * 玩家按过"取消"之后是否暂时压住弹窗。
-     *
-     * 取消必须**真的能取消**：只把弹窗藏掉、下一帧又被 `EgressPrompt.update` 点亮，
-     * 等于没有取消。这里记到玩家走出退出半径为止（`EgressPrompt` 的 0.60 m）。
-     */
-    private var egressPromptCancelled: Boolean = false
 
     /**
      * `walk <米>` 的调试位移（米，沿当前视线水平前向）。
@@ -1610,6 +1575,36 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var roomOccluderRequested: Boolean = false
 
     /**
+     * 全沉浸取证（`omni on|off`）的编排句柄：建球形 Portal 穹顶 + 收起房间环境。
+     *
+     * 状态（穹顶实体 / 是否激活）都在 [OmniCaptureHost] 里，这里只留一个 `val`。
+     * 房间环境（遮挡体 + HUD 三件套 + 导航球线条）的收起 / 恢复以回调注入，句柄不反向依赖本类。
+     */
+    private val omniCapture = OmniCaptureHost(
+        content = { content },
+        universeWorldRoot = { space?.sharedUniverseWorldRoot() },
+        onEnter = {
+            scene?.setCaptureHidden(true)
+            roomOccluder?.setActive(false)
+            setHudPanelVisible(false)
+            setHomePanelVisible(false)
+            setTabletVisible(false)
+            // 导航球球面装饰层（准星 / 逃逸圈 / 目标标记 / 读数）是独立的开关，
+            // 不与 HUD 面板联动；不关它，取证截图里会残留大片亮区污染画面（2026-12-13 实测）。
+            setNavLinesVisible(false)
+        },
+        onExit = {
+            scene?.setCaptureHidden(false)
+            roomOccluder?.setActive(true)
+            setHudPanelVisible(true)
+            setHomePanelVisible(true)
+            setTabletVisible(true)
+            // 取证结束回到默认（常显）；与三件套的无条件恢复同风格，不记忆取证前的状态。
+            setNavLinesVisible(null)
+        },
+    )
+
+    /**
      * 需要从墙体深度里挖掉的**舷窗吸附区**（Stage 坐标，米）。
      *
      * 两路来源合并成这一张表：
@@ -1726,96 +1721,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var cabinDoorWalk: PortalDoorWalkTrajectory? = null
 
     /**
-     * 地形自阴影（地平线图）的**运行期控制面**：`horizon <度>` 指令在这里写强制仰角。
-     *
-     * 它是显式字段而不是 `object` 单例（`modular-decoupling.mdc` §三）：写者只有本类的
-     * 调试指令分支，读者只有 [BakedHorizonShadowSource]。产品路径从不写它（恒为 `null`）。
-     */
-    private val terrainHorizonControls = HorizonShadowControls()
-
-    /** 地平线图数据源（唯一实例）：首次进入贴地带时建，之后一直复用（图随位移重烘）。 */
-    private var terrainHorizonBakedSource: BakedHorizonShadowSource? = null
-
-    /** 地平线图烘焙用的后台作用域：512² 采样 + 上凸包不占主线程。 */
-    private var terrainHorizonScope: CoroutineScope? = null
-
-    /**
-     * 取地平线图数据源（首次调用时建）。
-     *
-     * 懒建的理由：产品里没进过贴地带就永远不需要烘焙，而 512² 的字节缓冲、
-     * 后台作用域都是"进了地表才有意义"的东西。
-     */
-    private fun terrainHorizonSource(): HorizonShadowSource {
-        terrainHorizonBakedSource?.let { return it }
-        val scope =
-            CoroutineScope(SupervisorJob() + Dispatchers.Default).also { terrainHorizonScope = it }
-        return BakedHorizonShadowSource(controls = terrainHorizonControls, scope = scope)
-            .also { terrainHorizonBakedSource = it }
-    }
-
-    /** T3 地形 rig 当前绑定的天体 label（换天体时重新 `attach` 重建高度场上下文）。 */
-    private var terrainSurfaceRigBodyLabel: String? = null
-
-    /**
-     * T3 地形 rig 当前用的**载体路径**（`SURF-12`）。
-     *
-     * 只用于判断"路径换了要不要换 rig"：槽位池在构造时按数量建好，不能热改。
-     * `null` = 还没有 rig。
-     */
-    private var terrainSurfaceRigPath: TerrainPath? = null
-
-    /**
-     * T3 所有权锁存（BUG-0160 根因 D）：第一次接管要凑够内环 `3 × 3`，
-     * 之后只要还有块在画就守住 —— 否则下降时换 LOD 会让 `在画` 在 8↔9 之间抖，
-     * 每一抖都整层换画法（T2 窗面 / 地形块 / 天空穹顶一起进出），实测一次停靠跳 5 次。
-     */
-    private val terrainTakeoverLatch = TerrainTakeoverLatch()
-
-    /**
-     * 上一帧 T3 地形块**是否真的在上屏**（`TerrainSurfaceRig.publishingVisible` 的回读）。
-     *
-     * 为什么要自己记一份：`preloadOnly` 只说明"门关了"，不说明"上一帧还在画"。
-     * 起飞侧的退层交接只对"从画到不画"这一条边沿成立；本来就在预装配带里待着的帧
-     * 直接不上屏即可（没有旧层可退）。
-     */
-    private var terrainPublishedLastFrame: Boolean = false
-
-    /**
-     * 起飞退层交接的起始时刻（纳秒；`0` = 当前没有交接）。
-     *
-     * ## 它治的是什么（BUG-0160 复现 #7）
-     *
-     * 上升穿过接管高度（地球 545 m）时，视距门当帧变假。旧实现立刻
-     * `setPublishingVisible(false)` 把 47 块地形一帧收掉，而 T2 窗面刚从 0 开始淡入
-     * （接管时 `hideSurfaceView` 把斜坡 `snapTo(0)`）——于是有 0.45 s 两层都不满，
-     * 观感是"窗外闪一下"。
-     *
-     * 现在按 KSP / Cesium 的同一条规则：**新层先就位 → 旧层后退休**。
-     * 交接期间地形继续上屏当背板，直到 [PortholeSpace.surfaceViewCoverage] 报盖满
-     * （或超时，见 [TERRAIN_EXIT_HANDOVER_TIMEOUT_SECONDS]）。
-     *
-     * 只被 `advanceTerrainBand` 写，只被它读（单一所有者）。
-     */
-    private var terrainExitHandoverSinceNanos: Long = 0L
-
-    /**
-     * 退层交接是否进行中（供调用方决定"要不要收起天空穹顶"）。
-     *
-     * 交接期间地形与天空都还在画，所以调用方**不能**执行 `hideSkyDome` 那五连收 ——
-     * 否则背板上只剩星空，交叉期的混合会变成"蓝 + 黑"。
-     */
-    private val terrainExitHandoverActive: Boolean
-        get() = terrainExitHandoverSinceNanos != 0L
-
-    /**
-     * T3 地形 rig 上一次 `attach` 用的**太阳方向**（天体坐标）。
-     *
-     * 太阳方向在 `attach` 时写进每块的着色器参数与顶点雾色，只在首次上传时生效一次；
-     * 所以它一变就必须重建（`sun phase` 换日面 / 夜面）。产品里同一颗天体的太阳方向恒定。
-     */
-    private var terrainSurfaceRigSunDirection: DoubleVec3? = null
-
-    /**
      * 「表面世界拆场」倒计时（秒；`null` = 没有排队中的拆场）。
      *
      * ## 为什么不一出带就立刻拆（2026-11-25）
@@ -1838,9 +1743,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 落到仰角 −48.9°）。真值只有一个：T3 实际用的 `frame.anchorDirection`。
      */
     private var terrainSunZenithBody: DoubleVec3? = null
-
-    /** T3 地形帧计数（节流诊断日志用，每 [TERRAIN_LOG_EVERY_FRAMES] 帧打一行）。 */
-    private var terrainDebugFrameCounter: Int = 0
 
     /**
      * 本帧 T3 被拒的**原因签名**（`null` = 上一帧没有拒过）。
@@ -2331,6 +2233,30 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private var departureDetourActive: Boolean = false
 
+    /**
+     * 本帧两处**绕行方向**（导航球虚拟目标的数据源，2026-12-14 需求 2）。
+     *
+     * 出航绕行方向由 [advanceWarpDepartureClearance] 写、背面落点门方向由
+     * [advanceWaypointApproach] 写（都是**激活时写、失活 / 让位时清 `null`**）；
+     * 只有 `updateNavSphere` 读它。两者合成一个字段，是因为它们回答同一个问题
+     * "这一帧要不要画虚拟目标、画在哪"，优先级（出航 > 落点门）在
+     * `navsphere/NavDetourSources.kt` 里一条规则定死。
+     */
+    private val navDetourSources = NavDetourSources()
+
+    /**
+     * 虚拟目标（绕行"先飞这里"）的读数与日志宿主（2026-12-14 需求 2）。
+     *
+     * 日志与两条读数（`nav status` 末尾、P12 探针）必须在同一处，否则"日志说出现了、
+     * 状态行却说没有"这类自证偏差迟早发生；逻辑全在 `navsphere/NavDetourReadout.kt`，可 JVM 单测。
+     * 只在 [updateNavSphere] 里写（每帧一次）。
+     */
+    private val navDetourReadout =
+        NavDetourReadout(
+            logLine = { message -> Log.i(TAG_EDITOR_HOST, message) },
+            traceLine = { message -> FlightTrace.line(TraceChannel.NAV) { message } },
+        )
+
     /** 出航绕行日志的上一行时间（纳秒）；0 = 本段还没打过。 */
     private var departureLogNanos: Long = 0L
 
@@ -2711,6 +2637,22 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private val portalFrameGrab = PortalFrameGrab(rig = { cabinDoorRig })
 
     /**
+     * 地面传送出口的整件搬动（2026-12-11）。
+     *
+     * 与立式门框 [portalFrameGrab] 分开：两者都叫"传送门"，但一个是门框、一个是
+     * 地面台子；共用 `GrabCatalog.portal` 会让状态机把"抓门框 2 s 后门框没建、
+     * 手摸到台子"当成**同一部位**继续计时。所以台子用自己的 `teleport.pad` 部位 id。
+     */
+    private val egressPadGrab =
+        egressPadGrabPort(
+            rig = { egressHatchRig },
+            playerFloor = {
+                val base = baseViewerPose().eyeM
+                HorizontalPoint(base.x.toDouble(), base.z.toDouble())
+            },
+        )
+
+    /**
      * 整件搬动的家具集合（顺序 = 同一帧多件重叠时的优先顺序）。
      *
      * 星图桌排在门前：门洞正中握拳也会落在门的抓握球里（见 `PortalFrameGrab.radiusM`），
@@ -2721,7 +2663,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     internal val furnitureGrab =
         CabinFurnitureGrab(
-            listOf(starMapTableGrab, portalFrameGrab) + companion?.propGrabPorts().orEmpty(),
+            listOf(starMapTableGrab, portalFrameGrab, egressPadGrab) +
+                companion?.propGrabPorts().orEmpty(),
         )
 
     /**
@@ -2786,6 +2729,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 5 m 与 100 m 的到位判据"全部可以在 JVM 里验（见 `SurfaceApproachTest`）。
      */
     private val surfaceApproach = SurfaceApproach()
+
+    /**
+     * 贴地航向口径的唯一入口（BUG-0375）。
+     *
+     * 姿态 `A` 的语义随**最后一次写 `A` 的入口**分叉：贴地（摆平段 / 调试贴地摆位 /
+     * `surface attitude`）时是**船体 → 天体固定系**，其余时候是船体 → 天球。
+     * 位移积分与逃逸锥都必须问它，不许各自判：2026-12-11 就是位移那条链漏了分叉，
+     * 低头推杆把船推上了高轨。
+     *
+     * 判据用 [FlightState.attitudeFrame]（显式口径），**不再**用旧 V2 的
+     * `terrainSurfaceRigBodyLabel != null`（该代理字段已随 V2 删除）：近域带内 CDLOD 在
+     * 曲壳带边界就接管，而 `A` 要到摆平段才写成天体固定系，中间"超巡接近"那一段旧判据
+     * 会漏判成地形态，接近走廊把 closingCosine 算负、船满速穿过地球（BUG-0375 复现第 2 次）。
+     */
+    private val headingFrame = SurfaceHeadingFrameHost { cruiseStarDirection ?: Vec3.FORWARD }
 
     /**
      * 当前航线执行器；`null` = 没有在跑航线。
@@ -2996,6 +2954,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 两者在日志里长得一样（本项排查踩到）。
      */
     private var surfaceBandReadout: String? = null
+
+    /**
+     * CDLOD 路径的大气层读数（`surface cdlod rig status` 末尾追加）。
+     *
+     * 旧 v2 瓦片流路径的大气探针已随 V2 删除；CDLOD 路径（`advanceCdlodTerrain`）
+     * 需要等价的可 grep 大气读数，R3 验收「大气 60→120 km 连续淡入」才能用日志判据。
+     * 本字段每帧在 `advanceCdlodTerrain` 末尾刷新，`surface cdlod rig status` 与
+     * `surface gpu status` 都能读到 `大气=穹=X 晕=Y 太阳盘=亮|收`。
+     */
+    private var cdlodAtmosphereReadout: String? = null
+
+    /** 上一次打 `CDLOD-ATMOS` 日志的时刻（`nanoTime`）；限流用，`0L` = 还没打过。 */
+    private var lastCdlodAtmosphereLogNanos: Long = 0L
 
     /**
      * 岩质行星的解析高度场缓存（按行星名）。
@@ -3227,9 +3198,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     /** 上一次已上报的降落阶段；只在进入新阶段那一帧写 `FLOW`。 */
     private var lastFlowSurfacePhase: SurfacePhase? = null
-
-    /** 上一次已上报的地表模式；只在切换那一帧写 `STATE`/`FLOW`。 */
-    private var lastFlowSurfaceMode: SurfaceContactMode? = null
 
     /** T2 曲壳带当前是否接管（边沿写 `GATE T2_TAKEOVER` 与 `RENDER`）。 */
     private var flowT2Active: Boolean = false
@@ -3714,6 +3682,24 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     fun attachWindowNavigator(navigator: SpatialNavigator) {
         windowNavigator = navigator
+        companion?.bindAstronomy(navigator, { flight?.warpTarget()?.let { it.name to it.kind.label } }) { question ->
+            val session = flight ?: return@bindAstronomy null
+            if (session.isInIntergalacticVoid) return@bindAstronomy null
+            question.resolve(buildLocationChain(session.location), currentViewerPose().forward) {
+                val system = arrivedSystem ?: return@resolve emptyList()
+                val ship = systemCruise?.positionAuDouble() ?: return@resolve emptyList()
+                val rotation = session.state.value.skyRotation
+                session.systemBodyList().mapNotNull { target ->
+                    if (target.parentId != system.id) return@mapNotNull null
+                    // 行星、卫星的 distanceLightYears 是轨道半径，不能当船距。
+                    val distance = SystemBodyOrbitProbe.probeOf(system, target.id, ship)?.shipDistanceAu
+                        ?: return@mapNotNull null
+                    com.spacetraveler.companion.SkyQuestion.Body(
+                        target.name, target.kind, rotation.rotate(target.direction), distance,
+                    )
+                }
+            }
+        }
         // 中间 45° 视野必须清空（需求 5b）。三件装置里只有这一件**不是我们的实体**：
         // 平台文档明确写 "The default WindowContainer does not support configuring its
         // position when opened"（KB：spatial-sdk_..._declare-a-windowcontainer.md），
@@ -3809,7 +3795,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             "deselect" -> box.deselectByPrefix(argument)
             "bell" -> box.placeBellOnFocused(
                 bandIndex = argument.orEmpty().toIntOrNull() ?: -1,
-                seekFraction = argument2.orEmpty().toFloatOrNull() ?: 0f,
+                dropLongitudeFraction = argument2.orEmpty().toFloatOrNull() ?: 0f,
             )
             "grab" -> box.grabBellFocused()
             "release" -> box.releaseBellFocused()
@@ -3993,6 +3979,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 因为那时根本没发起切换（BUG-0236）。
      */
     fun requestEgressToSurface(reason: String): Boolean {
+        if (!SmoothLanding.GENERATE_WORLD) return false
         val handover = lastSurfaceHandover
         if (handover == null) {
             Log.i(TAG_EDITOR_HOST, "EGRESS: 拒绝（reason=$reason）—— 尚未进入 T3 贴地带")
@@ -4021,7 +4008,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         Log.i(
             TAG_EDITOR_HOST,
             "EGRESS: 已交接 token=$token body=${handover.bodyLabel} " +
-                "ground=${handover.groundHeightM} rig=${terrainSurfaceRig?.describe() ?: "n/a"}",
+                "ground=${handover.groundHeightM} rig=${cdlodSurfaceRig?.describe() ?: "n/a"}",
         )
         // 过渡期先收掉门：切换期间门内是"另一端的画面"，留着会在黑屏前闪一帧对不上的内容
         cabinDoorRig?.setVisible(false)
@@ -4060,7 +4047,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 保留这段推进与 `CabinPortalRig`，是因为舷窗成对 Portal（P4 取证）与门共用
         // 同一套配对 / 穿越 / 光幕机制，彻底删掉要连那套取证工具一起重做（另起一轮）。
         // 打开开关时的行为与 2026-12-05 的产品态一致：停靠后按墙面摆出、可穿行。
-        if (!DEBUG_CABIN_DOOR) return
+        if (!SmoothLanding.GENERATE_WORLD || !DEBUG_CABIN_DOOR) return
         val docked = surfaceApproach.isDocked
         if (docked && cabinDoorRig == null) ensureCabinDoor()
         // ★ 2026-12-06：hud-4 不再有「传送门」这一行（出舱改走地面圆盖 + 中央弹窗），
@@ -4082,17 +4069,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (needPlace) placeCabinDoor(rig)
         rig.setVisible(rig.pose != null)
         // R10：每帧告诉门"窗内的地形能看没有" —— 没就绪就盖紫色光幕，就绪后淡出。
-        // 没有地形 rig（深空 / 还没接管）时按"就绪"处理：没有内容在装配，就不该盖一块紫板。
-        // 判据用 `apertureContentReady`（接管门同一条门槛：计划块里至少 9 块已上屏），
-        // **不是** `isReady`（那只是"槽位建满"）：2026-12-02 实测 `isReady` 长期为 false，
-        // 紫幕盖着已经画好的地形到 8 s 超时才对（BUG-0239）。
-        // 第三个数是**内容身份**：地形 rig 每重建一次就换一个值，门据此把"新的一段加载"与
-        // "同一段还没加载完"分开（否则超时淡出后的下一帧会重新点亮，7 s 闪一次紫块）。
-        val terrainRig = terrainSurfaceRig
+        // v3 CDLOD 进带当帧就能画，没有"槽位装配"延迟，所以"就绪" = CDLOD 已上屏；
+        // 没有 CDLOD（深空 / 还没接管）时按"就绪"处理：没有内容在装配，就不该盖一块紫板。
+        // 第三个数是**内容身份**：换天体时 CDLOD 的读数（seed/半径）会变，门据此把
+        // "新的一段加载"与"同一段还没加载完"分开。
+        val terrainRig = cdlodSurfaceRig
         rig.setContentReady(
-            ready = terrainRig?.apertureContentReady ?: true,
+            ready = terrainRig?.isVisible() != false,
             nowNanos = System.nanoTime(),
-            contentToken = System.identityHashCode(terrainRig),
+            contentToken = terrainRig?.describe()?.hashCode() ?: 0,
         )
 
         // 调试：`door walk` 在跑时用**假设眼位**推进（产品路径这个分支永远进不来）
@@ -4123,17 +4108,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
-     * 每帧推进**地面圆形出舱盖 + 视野中央确认弹窗**（2026-12-06 出舱方案回退）。
+     * 每帧推进**地面传送出口台 + 视野中央确认弹窗**（2026-12-11 换成 1 m 台子）。
      *
      * ## 触发口径（用户原话）
      *
      * "玩家站立在此位置上……视野中间出现 hud 弹窗『是否出舱登陆？』点击确定即黑屏加载出舱，
      * 离开此范围则弹窗自动消失"。
      *
-     * - 圆盖**只摆一次**（房间扫描换版本才重摆）：它是一个地面装置，不跟着玩家走；
-     * - 弹窗由 `EgressPrompt.update` 判可见（0.45 m 进入 / 0.60 m 退出，带迟滞）；
+     * - 台子**只摆一次**（房间扫描换版本才重摆）：它是一个地面装置，不跟着玩家走；
+     * - 弹窗由 `EgressPrompt.update` 判可见（0.45 m 进入 / **0.51 m** 退出，带迟滞）；
      * - 确认走 `requestEgressToSurface`（与旧门同一条交接单链路，不改 Stage 切换实现）；
-     * - 取消后压到走出退出半径，避免"点了取消下一帧又弹"。
+     * - 取消方式只有**离开台子范围**（2026-12-11 起没有取消按钮）。
      *
      * ## 为什么不在 `advanceCabinDoor` 里做
      *
@@ -4142,12 +4127,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * "还没点确认就被门判穿行带走"。
      */
     private fun advanceCabinEgress(deltaSeconds: Float) {
+        if (!SmoothLanding.GENERATE_WORLD) return
         val docked = surfaceApproach.isDocked
         if (!docked) {
             egressHatchRig?.setVisible(false)
+            // 起飞即撤：不仅藏起来，还要把摆位清掉。下一次降落会按"玩家附近的底面"
+            // 重新摆一次（用户 2026-12-11 要求：起飞时传送出口消失、降落时重新刷新）。
+            egressHatchRig?.clearPlacement()
+            egressHatchScanToken = -1
+            egressPadHost.resetForNextLanding()
             egressPromptRig?.hide()
             egressPromptWasVisible = false
-            egressPromptCancelled = false
             return
         }
         val content = this.content ?: return
@@ -4166,6 +4156,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
         }
         val hatch = egressHatchRig ?: return
+        // GLB 台子异步加载一次；加载失败保留程序化占位层（场景照常能跑）。
+        egressPadHost.ensureModel(hatch) { egressHatchRig === hatch }
         val floor = scan?.admittedHorizontal(HorizontalKind.FLOOR)
         if (floor == null) {
             hatch.setVisible(false)
@@ -4208,17 +4200,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 eye.x.toDouble() - spot.centerM.xM,
                 eye.z.toDouble() - spot.centerM.zM,
             )
-        // 取消只在"还站在退出半径内"时有效；走出去就重置，下次站上来会重新问
-        if (egressPromptCancelled && distanceM > EgressPrompt.EGRESS_EXIT_RADIUS_M) {
-            egressPromptCancelled = false
-        }
+        // 取消方式只有"离开触发范围"：`EgressPrompt.update` 的退出半径一到就隐藏，
+        // 再走回来会重新问（2026-12-11 用户要求，弹窗不再有取消按钮）。
         val decision =
             EgressPrompt.update(
                 kind = EgressPromptKind.EGRESS,
                 distanceM = distanceM,
                 wasVisible = egressPromptWasVisible,
             )
-        val shouldShow = decision.visible && !egressPromptCancelled
+        val shouldShow = decision.visible
         egressPromptWasVisible = decision.visible
         val prompt =
             egressPromptRig
@@ -4237,11 +4227,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             //   弹窗的两个按钮是 content 实体，只换一侧就是 25.6 cm 的固定偏移（BUG-0328 §11）。
             pointer =
                 controllerRayOf()
-                    ?: stageFrame.toContentPointer(hudEyeRay.currentRay())
+                    ?: stageFrame.toContentPointer(hudEyeRay.currentGaze()?.toHudPointer())
                     ?: HudPointer(originM = eye, direction = viewer.forward),
             deltaSeconds = deltaSeconds,
         )
-        hatch.tick(decision.visible && !egressPromptCancelled)
+        hatch.tick(decision.visible)
 
         // 点击：手柄射线优先，模拟器没有手柄时退回注视射线。
         // ★ 必须在 `advanceHudPointer` 之前消费：它也会 `consumeTriggerClick()`，
@@ -4280,11 +4270,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     egressPromptWasVisible = false
                 }
             }
-            EgressPromptButton.CANCEL -> {
-                egressPromptCancelled = true
-                prompt.hide()
-                Log.i(TAG_EDITOR_HOST, "HATCH: 弹窗取消 → 本次站上去不再询问")
-            }
             null -> Unit
         }
     }
@@ -4299,7 +4284,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             "配对代数=$cabinDoorGeneration " +
             (cabinDoorPlacementPairing?.describe() ?: "配对=未记录") + "\n" +
             cabinDoorWorldBindingLine(rig) + "\n" +
-            "窗内世界槽位：${terrainSurfaceRig?.describe() ?: "地形 rig 未建"}"
+            "窗内世界地形：${cdlodSurfaceRig?.describe() ?: "CDLOD 地形未建"}"
     }
 
     /**
@@ -4312,9 +4297,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun cabinDoorWorldBindingLine(rig: CabinPortalRig): String {
         val doorWorld = rig.portalWorld
         val shared = space?.sharedUniverseWorldRoot()
-        val terrainWorld = terrainSurfaceRig?.attachedWorldEntity()
+        // v3 CDLOD 地形树挂到 `universeWorld()` = 同一个共享世界根，所以"地形世界"即"共享世界"。
         return "世界绑定 门=${entityTag(doorWorld)} 共享=${entityTag(shared)} 同一=${doorWorld === shared} " +
-            "地形根挂=${entityTag(terrainWorld)} 地形同一=${terrainWorld === shared}"
+            "CDLOD根挂=${entityTag(shared)} CDLOD同一=${shared !== null}"
     }
 
     /**
@@ -5063,7 +5048,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 捏合 = 系统默认"点击"：只记一个"待注入"，由下一帧帧首 [flushHandClick] 真正写进通道。
         // 帧序理由见 [pendingHandClick]：就地注入会被同一帧的四面板 HUD 先吃掉。
         // 剑指期间不产生点击（"同一次手势只允许一个语义"，手势规范 §五）。
-        val pinch = stable == HandGesture.PINCH
+        val pinch = cabinFistKeys.primaryPinch
         if (pinch && !cabinPinchHeld) {
             if (cabinSword.suppressesPointer) {
                 // 剑指互斥把这一次捏合压掉了（"同一次手势只允许一个语义"）。
@@ -5136,6 +5121,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 一帧只画一个指向点：本函数所有早退分支（没建件 / 收起）都必须让中间屏算"没指到"，
         // 否则四屏 HUD 的兜底光标会一直给一块看不见的屏让位。
         consolePanelUnderPointer = false
+        // 全沉浸取证：不建房间遮挡体、不挖孔、三件套隐藏 —— 让球形 Portal 穹顶整片渲染宇宙。
+        // 早退必须放在 ensureRoomOccluder 之前：omni on 时房间遮挡体若还没建，这一帧建起来
+        // 又会写深度把穹顶挡掉（`RoomMeshOccluder.attach` 收尾 `setActive(true)`）。
+        if (omniCapture.active) {
+            cockpitRig?.setVisible(false)
+            cockpitRig?.setControlButtonsInteractive(false)
+            stickAxes.release(flight)
+            return
+        }
         // 房间遮挡体与舷窗挖孔**不依附三件套**：三件套被 hud-4 收起时这两件事仍然要做
         // （否则收掉驾驶组件后新放的舷窗 / 收起的望远镜就再也不会重算墙面 ——
         //  2026-12-03 实测：先 `hud item cockpit_gear` 收起，再收起望远镜，
@@ -5192,6 +5186,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     },
                 nowSeconds = nowSeconds,
                 currentLever = control?.throttleLever() ?: 0.5f,
+                // 单手一件：本帧别的模块已经拿着东西时，座舱只许保持、不许起抓（BUG-0329）
+                ownerPartId = grabOwner.get(),
                 // 握拳但没够到时的一次性读数（1 s 限频）：两只手的掌与腕 + 控制手 + 头。
                 // 这是分辨"控制手选错手"与"关节与 Stage 不同系"的唯一判据（BUG-0328 §10.3）。
                 handReport = {
@@ -5210,7 +5206,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 悬停：手柄射线优先，其次注视。两条都是同一套按钮面几何（与点击判据同源）。
         val hoverRay =
             stageFrame.toContentPointer(hudControllerRay.currentRay())
-                ?: stageFrame.toContentPointer(hudEyeRay.currentRay())
+                ?: stageFrame.toContentPointer(hudEyeRay.currentGaze()?.toHudPointer())
         rig.setControlHover(hoverRay?.let { rig.controlButtonAt(it.originM, it.direction) }?.second)
         // 本帧编排：手抓杆位 / 摇杆两轴 → 卡位闸 → 实际杆位 + 震动 + 通道 + 按钮视觉。
         val deckStep =
@@ -5554,7 +5550,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         eyePositionM = currentEyePositionM(),
                         universe = universe,
                         avoidWallPolygons = occupied,
+                        stillCurrent = { this@PortholeEditorHost.space === space },
                     )
+                if (this@PortholeEditorHost.space !== space) {
+                    telescopeLoading = false
+                    return@launch
+                }
                 if (attempt != null) {
                     rig = attempt
                     chosen = surface.kind
@@ -6360,6 +6361,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 handQuat = hand?.wrist?.rotation,
                 fistHeld = cabinFistKeys.grabKey,
                 nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+                ownerPartId = grabOwner.get(),
             )
         if (step.justGrabbed) {
             Log.i(
@@ -6406,6 +6408,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 handM = handPointM,
                 fistHeld = cabinFistKeys.grabKey,
                 nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+                ownerPartId = grabOwner.get(),
             )
         if (step.justGrabbed) {
             Log.i(
@@ -6450,6 +6453,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             handQuat = wrist?.rotation,
             fistHeld = cabinFistKeys.grabKey,
             nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+            ownerPartId = grabOwner.get(),
         )
     }
 
@@ -6503,6 +6507,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 handM = handPointM,
                 handQuat = hand?.wrist?.rotation,
                 fistHeld = cabinFistKeys.grabKey,
+                ownerPartId = grabOwner.get(),
             )
         tabletGrab.takeDiagnostic(System.nanoTime() * NANOS_TO_SECONDS)?.let {
             // 读数自带 `TABLET-GRAB:` 前缀（GrabProbe 拼的），不要在这里再加一次
@@ -7486,7 +7491,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             // 天球 +前（= 行星方向）才会落在窗外正中。
             // 运行时指令可能在任意姿态下发出（转了一半再摆位），所以这里显式复位 ——
             // 编译期入口本来就从单位姿态起步，行为不变。
-            session.resetShipAttitude(shipAttitude ?: FlightQuat.IDENTITY)
+            // 贴地摆位（`land <高度>`）传入的是 `leveledShipAttitude`（船体 → 天体固定系），
+            // 必须同时把口径标成 BODY，否则超巡接近 / 贴地位移会用错口径（BUG-0375 复现第 2 次）。
+            session.resetShipAttitude(
+                shipAttitude ?: FlightQuat.IDENTITY,
+                frame = if (shipAttitude != null) AttitudeFrame.BODY else AttitudeFrame.SKY,
+            )
         }
         systemCruise = ship
         cruiseStarDirection = centerDirection
@@ -7601,7 +7611,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // ## 方向为什么是 `+Y → 天顶`（2026-11-20 晚改正，BUG-0148 复现第 2 次）
         //
         // 推导（`FlightState.withShipAttitude`）：`R = Δ·A⁻¹`，`Δ = I` 时 `R = A⁻¹`。
-        // 地形块与星空**都**按 `R` 摆（`TerrainSurfaceRig.placeTerrainRoot`），
+        // 地形块与星空**都**按 `R` 摆（CDLOD 地形根 / 星空层朝向），
         // 所以"当地天顶在 Stage 里朝哪儿" = `R·天顶 = A⁻¹·天顶`。
         // 要它等于 `+Y`，必须 `A·(+Y) = 天顶`，即 `aligning(from = +Y, to = 天顶)`。
         //
@@ -7719,6 +7729,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 } else {
                     FlightQuat.IDENTITY
                 },
+                frame = if (insideExitShell) AttitudeFrame.BODY else AttitudeFrame.SKY,
             )
         }
         systemCruise = ship
@@ -8030,7 +8041,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             DebugCommand.CancelLanding -> cancelLandingLine()
             DebugCommand.TakeoffLanding -> takeoffLine()
             DebugCommand.EgressToSurface ->
-                if (requestEgressToSurface("调试指令")) {
+                if (!SmoothLanding.GENERATE_WORLD) {
+                    "egress：光滑球面降落模式下已关闭出舱"
+                } else if (requestEgressToSurface("调试指令")) {
                     "egress：已受理，正在切到地表 Stage（遮罩跟载）"
                 } else {
                     "egress：未受理 —— 需要先在 T3 贴地带（landing start 降到 5 m 后自动进入）"
@@ -8085,17 +8098,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             is DebugCommand.AvatarStick,
             is DebugCommand.AvatarTravel,
             DebugCommand.AvatarStickLive,
-            is DebugCommand.SetAvatarLampVisible,
-            is DebugCommand.SetAvatarLampIntensity,
-            DebugCommand.AvatarJump,
-            is DebugCommand.SetAvatarBodyVisible,
             DebugCommand.AvatarHandStatus,
             is DebugCommand.SetAvatarHandInject,
             DebugCommand.ClearAvatarAim,
             DebugCommand.AvatarStatus,
-            DebugCommand.AvatarJointProbe,
-            DebugCommand.AvatarJointProbeReport,
-            is DebugCommand.AvatarJointHold,
             ->
                 // 显式拒绝而不是照做：avatar travel 在 T3 的语义是把世界反向平移，舱内的世界原点
                 // 钉在玩家脚下、舱壁地板是真实房间网格（搬不动），平移只会让舱室与房间错位。也不要
@@ -8172,6 +8178,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 }
                 "sky cloud ${if (command.visible) "on" else "off"}（下一帧生效）"
             }
+            is DebugCommand.SetOmniCapture -> omniCapture.setEnabled(command.enabled)
             is DebugCommand.SetCloudPuffsVisible -> {
                 cloudPuffsVisible = command.visible
                 if (!command.visible) space?.hideCloudPuffs()
@@ -8262,6 +8269,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 galaxyDiskDiagnosticsLine(command.blend, command.debugMode)
             is DebugCommand.TunePlanetSurfaceProbe -> planetSurfaceProbeLine(command)
             DebugCommand.RunShaderCompileLadder -> ShaderCompileLadder.run()
+            is DebugCommand.RunCdlodBench -> cdlodShaderBenchLine(command.mode)
             is DebugCommand.ShowGalaxyDistanceChart ->
                 galaxyDistanceChartLine(command.visible, command.distancesM)
             is DebugCommand.ShowDepthPrecisionChart ->
@@ -8273,9 +8281,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     command.separationM,
                 )
             is DebugCommand.ShowMillimeterTier -> millimeterTierLine(command)
-            is DebugCommand.ShowTerrainPinning -> terrainPinningLine(command)
-            is DebugCommand.SetTerrainHorizon -> setTerrainHorizonLine(command)
-            DebugCommand.ShowTerrainHorizon -> terrainHorizonLine()
+            is DebugCommand.ShowTerrainPinning -> "surface pin 探针：随 V2 废弃（CDLOD 无槽位流式调度）"
+            is DebugCommand.SetTerrainHorizon -> "地平线阴影烘焙：随 V2 废弃（CDLOD 不烘地平线贴图）"
+            DebugCommand.ShowTerrainHorizon -> "地平线阴影：随 V2 废弃（CDLOD 不烘地平线贴图）"
             DebugCommand.RingStatus -> ringStatusLine()
             is DebugCommand.SetHorizonRingVisible -> setHorizonRingVisibleLine(command.visible)
             is DebugCommand.SetTabletTextScale -> setTabletTextScaleLine(command.scale)
@@ -9164,7 +9172,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     matches.first().target
                 }
             }
-        val attitude = session.state.value.shipAttitude
+        val attitude = headingFrame.inSky(session.state.value).shipAttitude
         val forwardSky = attitude.rotate(Vec3.FORWARD)
         val towardTargetSky = target.direction.normalized()
         val angle = SurfaceAttitude.angleBetweenDegrees(forwardSky.toDoubleVec3(), towardTargetSky.toDoubleVec3())
@@ -9275,7 +9283,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * 同一个 `A` 在两种模式下指两个系：
      *
-     * - **地形态**（T3 地形在画 / `land` / `surface attitude` / 摆平段写入）：`A` 是
+     * - **地形态**（`land` / `surface attitude` / 摆平段写入）：`A` 是
      *   船体 → 天体固定系，`R = A⁻¹` 直接摆地形与太阳盘，**不能再套任何系内局部映射**；
      * - **飞行态**：`A` 是船体 → 天球，必须经 `SystemSkyFromCruise.localDirectionOf`
      *   换回天体固定系（那一步是「天球 → 系内局部（+Z 指向主星）」的逆）。
@@ -9283,6 +9291,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 旧代码只有飞行态那一条。贴地时地形按 `R` 摆在天体固定系里，而读数又转了一次
      * 星向局部 —— 两处"互逆"只是互相抵消，实际写进 `R` 的姿态与地形差一整层：
      * 2026-11-22 模拟器实测摆平后 `地法线Stage=(-0.00,-0.69,-0.72)`，画面上下颠倒。
+     *
+     * 判据用 [FlightState.attitudeFrame]（显式口径），不用旧 V2 的
+     * `terrainSurfaceRigBodyLabel != null`（已随 V2 删除）：近域带内 CDLOD 在曲壳带边界就接管，
+     * 但 `A` 要到摆平段才写成天体固定系，旧判据会把"超巡接近（CDLOD 已接管、`A` 仍是天球）"
+     * 误判成地形态（BUG-0375 复现第 2 次）。
      */
     private fun currentSurfaceNavigationSnapshot(): SurfaceNavigationSnapshot? {
         val session = flight ?: return null
@@ -9290,20 +9303,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val live = systemCruise ?: return null
         val gravity = surfaceBands.widestGeometryOf(arrivedBodies, live, system) ?: return null
         val enu = SurfaceGeo.enuOf(gravity.outwardDirectionUnit) ?: return null
-        val attitude = session.state.value.shipAttitude
-        val groundMode = terrainSurfaceRigBodyLabel != null
-        val forwardBody: DoubleVec3
-        val rightBody: DoubleVec3
-        if (groundMode) {
-            forwardBody = attitude.rotate(Vec3.FORWARD).toDoubleVec3()
-            rightBody = attitude.rotate(Vec3.RIGHT).toDoubleVec3()
-        } else {
-            val starDirection = cruiseStarDirection ?: Vec3.FORWARD
-            forwardBody =
-                SystemSkyFromCruise.localDirectionOf(attitude.rotate(Vec3.FORWARD), starDirection).toDoubleVec3()
-            rightBody =
-                SystemSkyFromCruise.localDirectionOf(attitude.rotate(Vec3.RIGHT), starDirection).toDoubleVec3()
-        }
+        val attitude = headingFrame.inBody(session.state.value).shipAttitude
+        val forwardBody = attitude.rotate(Vec3.FORWARD).toDoubleVec3()
+        val rightBody = attitude.rotate(Vec3.RIGHT).toDoubleVec3()
         val readout = SurfaceAttitude.measure(forwardBody, rightBody, enu)
         return SurfaceNavigationSnapshot(
             geometry = gravity,
@@ -9399,7 +9401,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         )
         val attitude = SurfaceAttitude.toShipAttitude(basis)
             ?: return "失败：姿态解算退化（方向为零）"
-        session.resetShipAttitude(attitude)
+        // `toShipAttitude` 解出的是相对当地地平线的**天体固定系**姿态，必须把口径标成 BODY，
+        // 否则下一次位移积分会把天体固定系方向再往天球映射一次（BUG-0375 复现第 2 次）。
+        session.resetShipAttitude(attitude, frame = AttitudeFrame.BODY)
         val after = currentSurfaceNavigationSnapshot()
         val readback =
             after?.readout?.describe()
@@ -9571,152 +9575,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     landingSunPhaseDeg?.let { "%.0f°".format(Locale.US, it) } ?: "真实几何",
                 )
             }
-            is DebugCommand.SetTerrainReliefDepth -> {
-                val scale = command.scale
-                if (scale == null) {
-                    String.format(
-                        Locale.US,
-                        "surface relief 倍率=%.2f（0=关，1=标准；`surface relief <0-2>` 改它）",
-                        DebugSwitches.terrainReliefDepthScale,
-                    )
-                } else {
-                    DebugSwitches.terrainReliefDepthScale = scale.coerceIn(0f, 2f)
-                    // 只重写一个端口：已上传的块下一帧就按新深度步进，不重建、不重新流式上传。
-                    // 这是"同一机位扫深度"的前提（跨构建 A/B 会连机位一起换掉，见 BUG-0220）。
-                    val written = terrainSurfaceRig?.applyReliefDepthScale() ?: 0
-                    String.format(
-                        Locale.US,
-                        "surface relief 倍率=%.2f 已写槽位=%d（下一帧生效）%s",
-                        DebugSwitches.terrainReliefDepthScale,
-                        written,
-                        if (terrainSurfaceRig == null) "；当前没有地形 rig（新块上传时自动带上）" else "",
-                    )
-                }
-            }
-            is DebugCommand.SetTerrainDetailTextureMix -> {
-                val weight = command.weight
-                if (weight == null) {
-                    String.format(
-                        Locale.US,
-                        "surface texture 权重=%.2f（0=关，1=产品值；`surface texture <0-1>` 改它）",
-                        DebugSwitches.terrainDetailTextureMix,
-                    )
-                } else {
-                    DebugSwitches.terrainDetailTextureMix = weight.coerceIn(0f, 1f)
-                    // 与 `surface relief` 同一条：只重写一个端口，已上传的块下一帧就换权重，
-                    // 贴图与 UV 不动 ⇒ 同一机位上的 A/B 只差"贴图这一层"。
-                    val written = terrainSurfaceRig?.applyDetailTextureMix() ?: 0
-                    String.format(
-                        Locale.US,
-                        "surface texture 权重=%.2f 已写槽位=%d（下一帧生效）%s",
-                        DebugSwitches.terrainDetailTextureMix,
-                        written,
-                        if (terrainSurfaceRig == null) "；当前没有地形 rig（新块上传时自动带上）" else "",
-                    )
-                }
-            }
-            is DebugCommand.SetTerrainDetailMacroStrength -> {
-                val strength = command.strength
-                if (strength == null) {
-                    String.format(
-                        Locale.US,
-                        "surface macro 强度=%.2f（0=只剩细节层，0.55=产品值；`surface macro <0-1>` 改它）",
-                        DebugSwitches.terrainMacroStrength,
-                    )
-                } else {
-                    DebugSwitches.terrainMacroStrength = strength.coerceIn(0f, 1f)
-                    // 与 `surface texture` 同一条：只重写一个端口，贴图与 UV 不动 ⇒
-                    // 同一机位上的 A/B 只差"宏观层这一层"。
-                    val written = terrainSurfaceRig?.applyDetailMacroStrength() ?: 0
-                    String.format(
-                        Locale.US,
-                        "surface macro 强度=%.2f 已写槽位=%d（下一帧生效）%s",
-                        DebugSwitches.terrainMacroStrength,
-                        written,
-                        if (terrainSurfaceRig == null) "；当前没有地形 rig（新块上传时自动带上）" else "",
-                    )
-                }
-            }
-            is DebugCommand.SetShipLampGain -> {
-                val gain = command.gain
-                if (gain == null) {
-                    String.format(
-                        Locale.US,
-                        "surface lamp 增益=%.2f（0=关灯，%.2f=产品值；`surface lamp <0-%.1f>` 改它）%s",
-                        DebugSwitches.shipLampGain,
-                        ShipLamp.DEFAULT_GAIN,
-                        ShipLamp.MAX_GAIN,
-                        terrainSurfaceRig?.shipLampReadout()?.let { "；$it" } ?: "",
-                    )
-                } else {
-                    DebugSwitches.shipLampGain = gain
-                    // 与 `surface relief` / `surface texture` 同一条：只重写两个端口（灯心 + 增益），
-                    // 几何与顶点色不动 ⇒ 同一机位上的 A/B 只差"这盏灯"。
-                    val written = terrainSurfaceRig?.applyShipLamp() ?: 0
-                    String.format(
-                        Locale.US,
-                        "surface lamp 增益=%.2f 已写槽位=%d（下一帧生效）%s",
-                        DebugSwitches.shipLampGain,
-                        written,
-                        if (terrainSurfaceRig == null) "；当前没有地形 rig（新块上传时自动带上）" else "",
-                    )
-                }
-            }
-            is DebugCommand.SetTerrainPath -> {
-                val next = if (command.tiled) TerrainPath.TILED else TerrainPath.RING_BAND
-                DebugSwitches.terrainPath = next
-                // 槽位池按数量建好，换路径只能换一个 rig：清掉天体 label 让下一帧
-                // 走"重建"分支（见 `ensureTerrainRig` 里的路径比对），这里不直接 dispose，
-                // 免得在指令回调里拆掉正在被渲染帧读取的实体。
-                terrainSurfaceRigBodyLabel = null
-                terrainSurfaceRigSunDirection = null
-                terrainTakeoverLatch.reset()
-                String.format(
-                    Locale.US,
-                    "地形路径=%s（槽位=%d；下一帧重建整片地形，约 5 s 长满）%s",
-                    next,
-                    if (next == TerrainPath.TILED) {
-                        TileBudget.SLOT_CAPACITY_TARGET
-                    } else {
-                        TerrainStreamer.DEFAULT_SLOT_CAPACITY
-                    },
-                    if (terrainSurfaceRig == null) "；当前没有地形 rig" else "",
-                )
-            }
-            is DebugCommand.SetTerrainEdgeBand -> {
-                DebugSwitches.terrainEdgeBand = command.enabled
-                // 边界带烘在顶点缓冲里：必须让流水线重传，否则开关"看起来没生效"
-                val released = terrainSurfaceRig?.rebuildAllChunks() ?: 0
-                String.format(
-                    Locale.US,
-                    "地形边界带=%s（重建 %d 块；洋红窄带 = 四叉树块边界）%s",
-                    if (command.enabled) "on" else "off",
-                    released,
-                    if (terrainSurfaceRig == null) "；当前没有地形 rig（上车后自动带上）" else "",
-                )
-            }
-            is DebugCommand.SetTerrainSeamStitch -> {
-                DebugSwitches.terrainSeamStitch = command.enabled
-                // 缝合烘在顶点里：不重传就"看起来没生效"
-                val released = terrainSurfaceRig?.rebuildAllChunks() ?: 0
-                String.format(
-                    Locale.US,
-                    "地形接缝缝合=%s（重建 %d 块；off = 复现跨级落差）%s",
-                    if (command.enabled) "on" else "off",
-                    released,
-                    if (terrainSurfaceRig == null) "；当前没有地形 rig（上车后自动带上）" else "",
-                )
-            }
-            is DebugCommand.TerrainStatus -> {
-                val tiled = terrainSurfaceRig?.tiledReadout()
-                if (tiled != null) {
-                    tiled
-                } else {
-                    val rig = terrainSurfaceRig
-                    "地形路径=${DebugSwitches.terrainPath}" +
-                        (rig?.let { "（环带读数：${it.describe()}）" } ?: "（还没有地形 rig）")
-                }
-            }
+            DebugCommand.TerrainStatus ->
+                "地形路径=CDLOD 单一树（V2 tiled/ring 已废弃）" +
+                    (cdlodSurfaceRig?.let { "（读数：${it.describe()}）" } ?: "（还没有 CDLOD 地形）")
+            is DebugCommand.SetTerrainDraw ->
+                cdlodSurfaceRig?.let {
+                    it.setDebugDrawEnabled(command.enabled)
+                    "舱内 CDLOD 仅切绘制：${it.describe()}"
+                } ?: "还没有 CDLOD 地形"
             is DebugCommand.SetCloudGpu -> {
                 DebugSwitches.cloudGpu = command.enabled
                 // 与地形路径不同：两份云都是世界级一份的实体，只切可见性 ⇒ 下一帧就生效。
@@ -9727,6 +9593,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     if (command.enabled) "GPU 片元体积步进" else "CPU 烘顶点色",
                 )
             }
+            is DebugCommand.SetBodySkinAtlas -> {
+                DebugSwitches.bodySkinAtlas = command.enabled
+                String.format(
+                    Locale.US,
+                    "皮肤图集=%s（T1 代理 / S 壳下一帧重建；重建会付一次烘焙 + 上传，等日志 SKIN-ATLAS 再截图）",
+                    if (command.enabled) "开 · 立方球六面图集" else "关 · 顶点色旧路径",
+                )
+            }
+            DebugCommand.BodySkinAtlasStatus ->
+                "皮肤图集=${if (DebugSwitches.bodySkinAtlas) "开" else "关"} " +
+                    com.spacetraveler.surface.adapter.BodySkinAtlasTextures.describe() +
+                    // 判据：图集只接到球面代理 / S 壳，而 ≥1.2° 的天体默认由圆面着色器接管并
+                    // 把代理收起（PortholeSpace 的 discRecipe 分支）。没有这一项，A/B 会在
+                    // "画面上根本没有代理" 的那一档上得到逐像素零差，被误读成"图集没生效"。
+                    " 画法=" + drawnTierReading()
             is DebugCommand.SetCloudGpuDebug -> {
                 DebugSwitches.cloudGpuDebugMode = command.mode
                 String.format(
@@ -9766,16 +9647,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 )
             is DebugCommand.SetTerrainRelief -> {
                 activeTerrainReliefId = command.reliefId
-                // 两处缓存必须一起清，否则"改了没效果"：
-                // ① 高度场按 `途径 id + 天体名` 缓存（`terrainFieldCached`）——
-                //    不清就继续用旧途径出来的山，画面上看不出任何变化；
-                // ② T3 的块只在 `attach` 时读途径（反照率端口 `usesVertexAlbedo` 是每块写一次的常量），
-                //    清掉天体签名让它下一帧重新 attach 一轮。
+                // 高度场按 `途径 id + 天体名` 缓存（`terrainFieldCached`）—— 不清就继续用旧途径
+                // 出来的山，画面上看不出任何变化。CDLOD 逐帧读 `terrainFieldOf` 的同一份缓存，
+                // 清空后下一帧重新按新途径解析。
                 terrainFieldsByPlanetName.clear()
-                terrainSurfaceRigBodyLabel = null
-                terrainSurfaceRigSunDirection = null
-                // 换途径 = 全部块重建，所有权从"进"重新判
-                terrainTakeoverLatch.reset()
                 // 按同一组参数重摆：新途径在同一落点的地形高度可能差几公里，
                 // 不重摆就不是"同一机位只变途径"（见 [LandRequest]）。
                 val replanted =
@@ -10000,7 +9875,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         pitchRadians = Math.toRadians(command.pitchDegrees.toDouble()).toFloat(),
                         rollRadians = Math.toRadians(command.rollDegrees.toDouble()).toFloat(),
                     )
-                session.resetShipAttitude(session.state.value.shipAttitude * delta)
+                // 相对旋转不改口径：`A` 在天球系就还在天球系、在贴地态就还在贴地态（右乘局部轴）。
+                session.resetShipAttitude(
+                    session.state.value.shipAttitude * delta,
+                    frame = session.state.value.attitudeFrame,
+                )
                 String.format(
                     Locale.US,
                     "姿态已转：偏航=%.1f° 俯仰=%.1f° 翻滚=%.1f°（船头=%s）",
@@ -10624,6 +10503,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         bodyScale: BodyScale,
         baseAmplitudeM: Double = TerrainHeightField.BASE_AMPLITUDE_M,
     ): TerrainHeightField {
+        if (!SmoothLanding.GENERATE_WORLD) {
+            val flatKey = "smooth/$cacheKey/${bodyScale.seed}/${profile.surfaceRadiusM}"
+            return terrainFieldsByPlanetName.getOrPut(flatKey) {
+                TerrainHeightField.flat(bodyScale.seed, profile.surfaceRadiusM)
+            }
+        }
         val relief = terrainReliefFor(bodyName, bodyScale)
         // 途径必须进缓存键：否则切换途径后仍拿到旧地形，"改了没效果"的经典假象
         val key = "${relief.id}/$cacheKey"
@@ -11226,16 +11111,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         runCatching { cabinDoorRig?.close() }
             .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-DOOR: 释放失败 -> ${it.message}") }
         cabinDoorRig = null
-        // 圆形出舱盖与中央弹窗：同样是本宿主持有的实体 / 贴图，必须在 `space.dispose()` 之前释放。
+        // 传送出口与中央弹窗：同样是本宿主持有的实体 / 贴图，必须在 `space.dispose()` 之前释放。
+        // 先取消加载作用域：`Entity.loadSuspend` 可能还在跑，挂到已销毁的根上会出 BUG-0027 形态。
+        egressPadHost.release()
+        egressPadGrab.cancel()
         runCatching { egressPromptRig?.close() }
             .onFailure { Log.w(TAG_EDITOR_HOST, "HATCH: 弹窗释放失败 -> ${it.message}") }
         egressPromptRig = null
         runCatching { egressHatchRig?.close() }
-            .onFailure { Log.w(TAG_EDITOR_HOST, "HATCH: 圆盖释放失败 -> ${it.message}") }
+            .onFailure { Log.w(TAG_EDITOR_HOST, "HATCH: 传送出口释放失败 -> ${it.message}") }
         egressHatchRig = null
         egressHatchScanToken = -1
         egressPromptWasVisible = false
-        egressPromptCancelled = false
         cabinDoorScope?.cancel()
         cabinDoorScope = null
         cabinDoorLoading = false
@@ -11300,26 +11187,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         landingAssessNanos = 0L
         landingVerdictLogKey = null
         surfaceMode = SurfaceContactMode.FLIGHT
-        terrainTakeoverLatch.reset()
-        // T3 地形 rig：36 个槽位的网格 + 36 份片元材质 + 3 张地平线图贴图全是
-        // `com.pico.spatial.runtime` 池子里的资源（GC 管不到，KB C30）。它必须在
-        // `space.dispose()` 之前「先摘实体、再关资源」（BUG-0091 的顺序）。
-        // 2026-11-19 之前这里**没有任何调用** —— `TerrainSurfaceRig.dispose()` 全项目 0 处调用，
-        // 每进出一次 Stage 就漏一轮地形资源（与 BUG-0092 星图桌同一形态，见 BUG-0141）。
-        runCatching { terrainSurfaceRig?.dispose() }
-            .onFailure { Log.w(TAG_EDITOR_HOST, "T3-RIG: 释放失败 -> ${it.message}") }
-        terrainSurfaceRig = null
-        terrainSurfaceRigBodyLabel = null
-        terrainSurfaceRigSunDirection = null
-        terrainSurfaceRigBuildScope?.cancel()
-        terrainSurfaceRigBuildScope = null
-        // 流式探针同样是本宿主持有的槽位池（`surface pin` 建的那一个），
-        // 不 cancel 会让它继续往已摘除的容器里建实体
-        terrainStreamProbe?.cancel()
-        terrainStreamProbe = null
-        terrainStreamProbeContent = null
-        terrainStreamProbeScope?.cancel()
-        terrainStreamProbeScope = null
+        // v3 CDLOD 地形树：摘实体 + 清实例（网格/材质是进程级缓存，留给下一次 attach）。
+        // 必须在 `space.dispose()` 之前「先摘实体」（BUG-0091 的顺序）。
+        cdlodSurfaceRig?.dispose()
+        cdlodSurfaceRig = null
         // 舷窗场景：先摘注册表监听、销毁实体树，再释放它引用的 `space`（缺口 #34）。
         // 顺序不能反：真实舷窗的宇宙世界挂在 space 里，先关 space 再销毁场景会拿到已释放的实体。
         scene?.let { previous ->
@@ -11405,12 +11276,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         discardPendingProceduralSky("拆舞台")
         proceduralSkyRegisterHandler.removeCallbacksAndMessages(null)
         proceduralSkyRegisterExecutor.shutdown()
-        // 地平线图烘焙作用域：烘焙可能在 Stage 拆掉之后才回来（512² 采样），
-        // 不 cancel 会让它把结果写进已死的 host，并且占着 3 张已无人使用的贴图名额。
-        terrainHorizonScope?.cancel()
-        terrainHorizonScope = null
-        terrainHorizonBakedSource = null
-        terrainHorizonControls.forceElevationDeg(null)
     }
 
     /**
@@ -11581,6 +11446,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             TAG_EDITOR_HOST,
             "PORTHOLE-SCENE: 重建场景（旧场景 / 旧 space / 旧面板状态已释放）注册表监听=${registry.listenerCount}",
         )
+        session.walls = surfaces.surfaces.filter { it.isWall }
+        session.workspaceOrigin = {
+            val viewer = baseViewerPose()
+            val horizontal = Vec3(viewer.forward.x, 0f, viewer.forward.z)
+            val forward = if (horizontal.lengthSquared() < .001f) Vec3.FORWARD else horizontal.normalized()
+            frontSurface.frame.copy(
+                originM = viewer.eyeM + forward * .58f - Vec3.UP * .14f,
+                rightAxis = Vec3.cross(forward, Vec3.UP), upAxis = Vec3.UP, normalAxis = -forward,
+                halfWidthM = 1.8f, halfHeightM = 1.2f,
+            )
+        }
+        cabinPortholeGrab.showGuides = { nearby, target, moving ->
+            scene?.showGuides(nearby, target, moving)
+        }
         val newState =
             PortholeEditorState(
                 registry = registry,
@@ -11628,10 +11507,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 starStageDirectionProvider = { cruiseStarDirection ?: Vec3.FORWARD },
                 // DEM 贴图（ADR-0024 §4 的 P2）：`assets/earth/height_2048.png` 转成材质参数。
                 // 进程内只建一份（8 MB 贴图池），失败返回 null ⇒ 着色器落在 8 条灰带占位图上。
-                demTextureProvider = { EarthDemTexture.texture(appContext) },
+                demTextureProvider = { EarthDemTexture.pollTexture(appContext) },
                 // 真实反照率（P2-B4 / Gap 17b）：`assets/earth/albedo_4096.png` 下采样成 2048×1024。
                 // 与上面那张高程图进**不同** image 节点（`AlbedoImage`），只有地球会绑。
-                albedoTextureProvider = { EarthAlbedoTexture.texture(appContext) },
+                albedoTextureProvider = { EarthAlbedoTexture.pollTexture(appContext) },
+                appearanceAssets = com.spacetraveler.surface.adapter.AppearanceAssets(appContext),
             )
         this.space = space
         // 天球半径留一份给地面天空穹顶（穹顶半径 = 天球半径 × `SKY_DOME_RADIUS_SHARE`，
@@ -11860,6 +11740,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             ).also { it.attach(registry) }
 
         scene = newScene
+        newScene.setCaptureHidden(omniCapture.active)
     // 新场景的判定参数是默认值（注视分区关）：把已灌过的值作废，下一帧按设置重灌一次
     appliedGazeHalfAngleDeg = null
         // 旧面板状态已在上面的重建收尾里摘掉监听（`state = null`），这里只是换成新的。
@@ -12282,6 +12163,15 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private val grabArbitration = GrabArbitrationHost()
 
     /**
+     * 本帧「谁已经拿着东西」——六个抓握模块共用的**单手一件**闸（BUG-0329）。
+     *
+     * 值来自 [grabArbitration] 上一帧结束时算出的唯一持有者（见 `holderPartId()`）。
+     * 帧首固定一次，之后各模块的 `update(ownerPartId = grabOwner.get())` 只读它：
+     * **已经有人拿着时必须只许保持、不许起抓**。`null` = 空手（与改前行为一致）。
+     */
+    private val grabOwner = GrabOwnerSnapshot()
+
+    /**
      * 抓握判定区的**可见体积层**（`grab volume on`，用户 2026-12-09 需求）。
      *
      * 默认关闭：只有开发者打开时才建实体、才每帧画。收集 6 个模块的只读壳快照
@@ -12310,7 +12200,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 没授权 / 设备不支持时 [com.spacetraveler.tablet.EyeRaySource.currentRay] 返回 `null`，
      * 调用点自动退回 [HudViewerPose.forward]，**不阻塞帧、不改画面状态**。
      */
-    private val hudEyeRay = EyeRaySource(context)
+    private val hudEyeRay = EyeTrackingSource(context)
 
     /**
      * 导航球的实体句柄；`null` = 还没建（房间扫描完成前）或建失败（整层不显示）。
@@ -12439,9 +12329,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * 它是 BUG-0307 R4 / R5 的修复落点：眼追数据本身不稳时，直接拿原始方向做悬停会让高亮
      * 在相邻行闪、并让"视线离开 5 s"的计时永远攒不满（22 s 自动收起 5 次的直接原因）。
-     * 状态整块在同包的 [HudGazePipeline] 里 —— 组合根只多一个 `val`，不多可变字段。
+     * 状态整块在 `gaze/GazePipeline.kt` 里 —— 组合根只多一个 `val`，不多可变字段。
      */
-    private val hudGazePipeline = HudGazePipeline()
+    private val gazePipeline = GazePipeline()
 
     /**
      * 眼手协同读数的节流器（H1）。
@@ -14115,7 +14005,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         lastSurfaceAlignErrorM = Double.NaN
         landedLatched = false
         landedBodyLabel = null
-        terrainTakeoverLatch.reset()
         // 调试摆位会换天体 / 换经纬度：上一个天体的落点方向不能跨天体存活
         //（否则下一次降落会朝"上一颗星球的某个点"对准）。
         waypointTargetLatitudeDeg = Double.NaN
@@ -14611,8 +14500,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 超时退回飞行模式（100 m 地板），并把原因写清楚。
      *
      * @param deltaSeconds 本帧秒数
+     * @param outward 读档落点的体固天顶；没有评估结果时不推断旧档参考系。
      */
-    private fun advanceRestoreDocked(deltaSeconds: Float) {
+    private fun advanceRestoreDocked(deltaSeconds: Float, outward: DoubleVec3?) {
         if (deltaSeconds.isFinite() && deltaSeconds > 0f) restoreDockedElapsedSeconds += deltaSeconds
         val hasTarget =
             landingTargetCenterAu != null &&
@@ -14632,6 +14522,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
             restoreDockedPending = false
             restoreDockedElapsedSeconds = 0f
+            // 只在载入停靠档的这一帧解释旧轴。保留原四元数和船位，不干预正常降落。
+            val session = flight
+            if (session != null && outward != null && headingFrame.isLegacyDockedBody(session.state.value, outward)) {
+                session.resetShipAttitude(session.state.value.shipAttitude, frame = AttitudeFrame.BODY)
+                Log.i(TAG_EDITOR_HOST, "SAVE: 停靠旧档仅 BODY 满足摆平，按体固轴恢复")
+            }
             landedLatched = true
             // 锁存必须带上天体名：`surface where` 的「已着陆（?）」与起飞日志都读它，
             // 只置锁存不置名字会打出一个问号（2026-12-06 实测）。
@@ -14669,7 +14565,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private fun currentSurfaceTiltDegrees(upUnit: DoubleVec3): Double {
         val session = flight ?: return 0.0
-        val up = session.state.value.upDirection()
+        val up = headingFrame.inBody(session.state.value).upDirection()
         val shipUp = DoubleVec3(up.x.toDouble(), up.y.toDouble(), up.z.toDouble())
         return SurfaceGeometry.tiltDegrees(shipUp, upUnit)
     }
@@ -14687,11 +14583,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val session = flight ?: return
         if (!(deltaSeconds > 0f)) return
         val target = GroundSkyOrientation.leveledShipAttitude(upUnit)
-        val current = session.state.value.shipAttitude
+        // 首帧先等价换基，再插值；不能在天球姿态与体固姿态之间直接 slerp。
+        val current = headingFrame.inBody(session.state.value).shipAttitude
         val fraction =
             (1.0 - exp(-deltaSeconds.toDouble() / LEVEL_ATTITUDE_TAU_SECONDS)).toFloat()
         if (fraction <= 0f) return
-        session.resetShipAttitude(FlightQuat.slerp(current, target, fraction))
+        // 摆平目标 `leveledShipAttitude` 是船体 → 天体固定系；从摆平段开始 `A` 的口径就切到 BODY，
+        // 与 `A` 同一次原子更新（不是等"转完"才切 —— 转的过程中位移/走廊已经按 BODY 口径用）。
+        session.resetShipAttitude(FlightQuat.slerp(current, target, fraction), frame = AttitudeFrame.BODY)
     }
 
     /**
@@ -15144,6 +15043,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 handQuat = hand?.wrist?.rotation,
                 gripHeld = handGripHeld,
                 nowSeconds = System.nanoTime() * NANOS_TO_SECONDS,
+                ownerPartId = grabOwner.get(),
             )
         if (handStep.justGrabbed) {
             // 手抓握接管时把射线拖动放掉：两颗球不能同时被同一个握持键拖走
@@ -15188,7 +15088,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 写回后的**飞行**姿态（拖动那一帧已经生效；不拖动时等于入参）。
         // 注意：这里之后的 `latest` 只用来算飞行数值（船头对准判定），
         // 不再用于模型朝向 —— 模型读 [navAnchorAttitude]。
-        val latest = session.state.value
+        val latest = headingFrame.inSky(session.state.value)
         // 逃逸圈轴是**天球坐标**（`SystemSkyFromCruise.stageDirectionOf` 的返回值，名字里的
         // "stage" 是旧称）。所以圈用 `skyRotation` 摆位，船头判定用 `A·(−Z)`：
         // 两边同在宇宙坐标系，`dot(A·(−Z), c)` 与 `dot(Δ·(−Z), R·c)` 恒等（ADR-0015 §2.5）。
@@ -15221,6 +15121,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 NavTargetMarker(
                     id = target.id,
                     name = target.name,
+                    // 这里喂的是**物理天球方向**。摆放交给 `targetSkyRotation`，
+                    // 不能在这里预补偿 —— 指向箭头与探针的极角还要用它算 `A⁻¹·d`。
                     directionSky = target.direction.normalized(),
                     distanceLightYears = target.distanceLightYears,
                     stronglyLocked = true,
@@ -15241,6 +15143,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             }
         val targetMarkers = listOfNotNull(permanentMarker, temporaryMarker)
         lastNavTargetMarkers = targetMarkers
+        navDetourReadout.lastMarkers = targetMarkers
+        // 虚拟目标（需求 2）：自动驾驶为了绕行而**故意不瞄准真目标**时，把"先飞这里"交给导航球。
+        // 两处绕行的方向都由自动驾驶本帧算好（见 `advanceWarpDepartureClearance` /
+        // `advanceWaypointApproach`），这里只做取舍（优先级在 `navDetourSources.waypoint()` 里判），
+        // 不另算方向 —— 否则会出现"球上指一个方向、船按另一个方向转"的第二份真相。
+        val detourWaypoint = navDetourReadout.note(navDetourSources.waypoint())
         // 行星表面 GPU 材质的预热触发（用户 2026-12-10 口径）：与目标标记同源、同帧判定。
         surfaceWarmup.tick(
             lockedTarget = session.navigationTarget() ?: session.warpTarget(),
@@ -15321,6 +15229,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 贴地时圈心会被船体俯仰甩到地平线以下 —— 用户 2026-12-09 报"逃逸圈画反了、朝向地面"。
                 // 判据与推导见 `navSphereSkyRotation`。
                 skyRotation = navRotation,
+                // 目标光点**例外**：它必须与准星同基（`Δ = R_flight·A`），不能跟着贴地覆盖换基，
+                // 否则船头对准目标时光点会偏出准星洞口（2026-12-14 需求 1，实测 19.16°）。
+                targetSkyRotation = latest.skyRotation,
                 radiusM = navSphereSettings.radiusM,
                 anchorVisible = navSphereSettings.anchorVisible,
                 // 四屏显隐**只管四块面板**，球面装饰层（准星 / 逃逸圈 / 目标标记 / 读数）
@@ -15341,6 +15252,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                             halfAngleDegrees = halfAngleDegrees,
                         ),
                 targetMarkers = targetMarkers,
+                detourWaypoint = detourWaypoint,
                 targetBadges = targetBadges,
                 targetReadout = targetReadout,
                 warpHint = warpHint,
@@ -15379,6 +15291,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         navProbeLogNanos = now
         val eye = currentViewerPose().eyeM
         val samples = navSphereProbeSamples(state, flightState.shipAttitude, eye)
+        // TRACE-PROBE(P12) 虚拟目标（绕行"先飞这里"）：极角 / 方位 + 它离真目标多远。
+        // 有了这三个数，才能事后判断"球上那个圈是不是真的指在自动驾驶要飞的方向上"。
+        navDetourReadout.probeLine(flightState.shipAttitude, state.targetMarkers)?.let { line ->
+            FlightTrace.event(TraceChannel.NAV) { line }
+        }
         samples.forEach { sample ->
             // TRACE-PROBE(P10) 目标光点 / 准星球面坐标 + 眼位视差
             FlightTrace.event(TraceChannel.NAV, TraceCounters.NAV_SAMPLE) {
@@ -15518,7 +15435,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         "θ=${"%.1f".format(badge.offAngleDegrees)}° 权重=${"%.1f".format(badge.totalWeight)}]"
                 }
             }
-        return "目标光点=$dots 箭头=$arrows 可见范围=$visible$preview"
+        return "目标光点=$dots 箭头=$arrows 可见范围=$visible$preview${navDetourReadout.statusText()}"
     }
 
     /**
@@ -16183,21 +16100,67 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
-     * 把后台建好的 HUD 贴图换绑到材质上（主线程，每帧一次，代价只有几次原子读）。
+     * 把后台建好的 HUD 贴图换绑到材质上（主线程，**每帧最多一张**）。
      *
-     * `FAILED` 时必须把「这张内容已上传」的标记清掉，否则这块面板会永远停在失败那一刻；
-     * 同步路径（[HudPanelEntity.upload]）失败时不更新标记，语义与此一致。
+     * ## 为什么限制成一张（2026-12-14 真机，BUG-0344 §3.3.1）
+     *
+     * `material.setBaseColorTexture` 是主线程上的 GPU 写。GPU 正常时它 <1 ms，
+     * 但一次 HUD 展开会让四块面板同时有"待换绑"的图：四张同帧换绑实测 **320–324 ms**
+     * 一帧（`FRAME … 324ms@ST/updateHud`）；GPU 侧在等 fence 时更糟 —— 崩溃那次
+     * 就是卡在这里（`vkWaitForFences still pending after 3s`）。
+     *
+     * 改成每帧一张后，展开的最坏代价从"一帧 300 ms"摊成"四帧各几十毫秒"，
+     * 面板多等 3 帧（≈50 ms）才换读数是玩家看不出来的。**旧图会一直留在面板上**，
+     * 所以等待期间画面不变白。
+     *
+     * 顺序：先给**正在展开**的那几块，再给其余（收起态预烘焙的图也要换绑，否则展开
+     * 那一刻才有图就晚了 —— 见 [hudPrebakedWhileCollapsed]）；最后才是中央球与光标。
+     * `FAILED` 时必须把"这张内容已上传"的标记清掉，否则那块面板会永远停在失败那一刻。
      */
     private fun pumpHudUploads() {
-        hudHub?.let { hub ->
-            if (hub.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) hudHubUploaded = false
+        var bound = false
+        // 展开中的面板优先（顺序判据在 `HudUploadOrder`，有 JVM 用例）；
+        // 面板整体隐藏时没有"正在看哪块"，全部退化成一个普通队列。
+        val expandedSlots =
+            if (hudPanelHidden) {
+                emptySet()
+            } else {
+                HudPanelSlot.entries.filter { hudRuntime.isExpanded(it) }.toSet()
+            }
+        for (slot in HudUploadOrder.candidates(HudPanelSlot.entries, expandedSlots)) {
+            val panel = hudPanels[slot] ?: continue
+            when (panel.pumpPendingUpload()) {
+                // 本帧额度用掉了：`FAILED` 也算用掉（它已经出队，不该再占预算），
+                // 同时把"这张内容已上传"的标记清掉，否则那块面板会永远停在失败那一刻
+                HudPanelEntity.UploadOutcome.BOUND -> {
+                    bound = true
+                    break
+                }
+                HudPanelEntity.UploadOutcome.FAILED -> {
+                    hudUploadedContents.remove(slot)
+                    bound = true
+                    break
+                }
+                HudPanelEntity.UploadOutcome.NONE -> Unit
+            }
         }
-        HudPanelSlot.entries.forEach { slot ->
-            val panel = hudPanels[slot] ?: return@forEach
-            if (panel.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) hudUploadedContents.remove(slot)
+        if (!bound) {
+            hudHub?.let { hub ->
+                when (hub.pumpPendingUpload()) {
+                    HudPanelEntity.UploadOutcome.BOUND -> bound = true
+                    HudPanelEntity.UploadOutcome.FAILED -> hudHubUploaded = false
+                    HudPanelEntity.UploadOutcome.NONE -> Unit
+                }
+            }
         }
-        hudCursor?.let { cursor ->
-            if (cursor.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) hudCursorUploaded = false
+        if (!bound) {
+            hudCursor?.let { cursor ->
+                when (cursor.pumpPendingUpload()) {
+                    HudPanelEntity.UploadOutcome.BOUND -> bound = true
+                    HudPanelEntity.UploadOutcome.FAILED -> hudCursorUploaded = false
+                    HudPanelEntity.UploadOutcome.NONE -> Unit
+                }
+            }
         }
         // 冷启动预烘焙算完成：四块面板都已有贴图（`redrawHudIfDue` 见标记就停止提交）
         if (!hudPrebakedWhileCollapsed && !hudPanelExpanded && hudHubUploaded) {
@@ -16243,11 +16206,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val eyeGaze = stageFrame.toContentGaze(hudEyeRay.currentGaze())
         // 眼追 → 悬停的整条合成链：R4 起点选择（同源才用真眼位）+ R5 方向稳定（中值滤波 +
         // 跳变需两次同向确认 + 连续跳变退回头朝向）+ 退化边沿日志。
-        // 状态整块在同包的 [HudGazePipeline] 里 —— 组合根只多一个 `val`，不多可变字段。
-        val gazeInput = hudGazePipeline.advance(eyeGaze, viewer)
+        // 状态整块在 `gaze/GazePipeline.kt` 里 —— 组合根只多一个 `val`，不多可变字段。
+        val gazeInput = gazePipeline.advance(eyeGaze, viewer.eyeM, viewer.forward)
         gazeInput.edgeMessage?.let { Log.i(TAG_EDITOR_HOST, it) }
         // 注视几何：眼球射线优先；没数据才退回头朝向（只动眼不转头也要跟）
-        val gazePointer = gazeInput.pointer
+        val gazePointer = HudPointer(originM = gazeInput.originM, direction = gazeInput.direction)
         // 本帧真正用的是哪条射线。读数必须跟**实际选中的那条**走，
         // 不能用"手柄在不在"代替 —— 默认顺位下眼追在用时手柄也可能连着。
         val pointerFromController: Boolean
@@ -16344,7 +16307,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 3) 抓球只在手动模式：自动模式球既不显示也不可抓（用户需求第 3 条）
         // **一次点击只消费一次**（读后清）：这里取出的类型在后面"算不算 HUD 点击"处复用，
         // 再消费一次就会永远读到 null（自建手势 / 扳机全都不生效）。
-        val triggerClickKind = hudControllerRay.consumeTriggerClickKind(claim = "四面板HUD")
+        //
+        // **只在真的瞄准了 HUD 时才认领**（2026-12-11 真机实测）：无条件认领会把
+        // "点世界物体"的捏合整条吞掉 —— 读数 `捏合=39 认领=39（四面板HUD=39）丢弃=39
+        // （HUD无目标=39）`，有效率 0%，而被吞掉的点击本该留给后面的世界层消费者
+        // （沉浸星图 / 望远镜 / 平板）。`hit` 在 2) 已经算好，这里不重复求交。
+        val hudHasPanelTarget = hit is HudDeckHit.Panel
+        val triggerClickKind =
+            if (hudHasPanelTarget || hudHubGrab.grabbed) {
+                hudControllerRay.consumeTriggerClickKind(claim = "四面板HUD")
+            } else {
+                null
+            }
         val triggerClicked = triggerClickKind != null
         val releasedByTrigger = triggerClicked && hudHubGrab.grabbed
         // 只有这个输入源真的派发过握持事件，才把"没按住"当成放手信号（模拟器从不派发）。
@@ -17559,7 +17533,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         hudCursorOnTarget = false
         hudCursor?.setVisible(false)
         // 隐藏期间眼追样本不该继续攒：再打开时用旧样本会把高亮先拽回"隐藏前看的地方"
-        hudGazePipeline.reset()
+        gazePipeline.reset()
         hudEyeTrace.reset()
     }
 
@@ -18635,6 +18609,34 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
+     * `surface cdlod [cold|frame|off]` 的执行：V3/V4 CDLOD 着色器探针。
+     *
+     * - `COLD` 异步起一轮冷编（耗时结果只看日志，同步等会卡住调试通道）；
+     * - `FRAME` 挂 150 实例 × 33×33 顶点网格到 `content`（真机 `res` 读帧间隔）；
+     * - `OFF` 摘帧时网格。
+     */
+    private fun cdlodShaderBenchLine(mode: CdlodBenchMode): String {
+        val line = when (mode) {
+            CdlodBenchMode.COLD -> CdlodShaderBench.runColdCompile()
+            CdlodBenchMode.FRAME -> {
+                val target = content
+                if (target == null) {
+                    "CDLOD-BENCH: 场景内容容器未就绪，挂不了帧时网格"
+                } else {
+                    CdlodShaderBench.attachFrameBench(target)
+                    "CDLOD-BENCH: 已请求挂帧时网格（读帧间隔用 `res`）"
+                }
+            }
+            CdlodBenchMode.OFF -> {
+                CdlodShaderBench.stop()
+                "CDLOD-BENCH: 已请求摘帧时网格"
+            }
+        }
+        Log.i(TAG_EDITOR_HOST, line)
+        return line
+    }
+
+    /**
      * `shear curtain normal|flip` 的执行：把红移 / 蓝移水幕相对航向翻 180°。
      *
      * ## 为什么这条调试指令不能"顺手影响产品路径"
@@ -18672,9 +18674,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             "水幕档位覆盖 · ${tier?.name ?: "auto（按真实档位）"}" +
                 " · 真实档位=${realTier?.name ?: "—"}" +
                 " · 疾驰档=${if (warpShearActive) "是" else "否"}" +
-                " · 边缘=${String.format(Locale.US, "%.1f", WarpRedshiftCurtain.rimAngleDegOf(shownTier))}°" +
-                " · 破碎=${String.format(Locale.US, "%.2f", WarpRedshiftCurtain.edgeBreakupOf(shownTier))}" +
-                " · 波速=${String.format(Locale.US, "%.2f", WarpRedshiftCurtain.waveSpeedRadPerSecond(shownTier))}" +
+                " · 覆盖=${String.format(Locale.US, "%.0f", WarpRedshiftCurtain.HALF_COVERAGE_DEG)}°半球×2" +
+                " · 噪声深度=${String.format(Locale.US, "%.2f", WarpRedshiftCurtain.noiseDepthOf(shownTier))}" +
+                " · 滚动=${String.format(Locale.US, "%.2f", WarpRedshiftCurtain.scrollSpeedRadPerSecond(shownTier))} rad/s" +
                 " · 渐变=${WarpRedshiftCurtain.TRANSITION_SECONDS.toInt()}s 内到位"
         Log.i(TAG_EDITOR_HOST, "WARP-SHEAR: $result")
         return result
@@ -19121,7 +19123,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             append(" 眼追自检=")
             append(hudEyeRay.statusLine(System.currentTimeMillis()))
             append(" 眼追稳定=")
-            append(hudGazePipeline.statusLine())
+            append(gazePipeline.statusLine())
         }
 
     /** 朝向模式的短描述（`手动` / `自动`），状态行与日志共用。 */
@@ -19302,6 +19304,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 舱内手部采样是**一帧一次**：剑指 / 捏合都是边沿判定，采两次会把同一次手势判两遍。
         // 帧首清空缓存，第一个消费者（座舱 / 望远镜 / 平板）负责真正采样。
         cabinHandsFrame = null
+        // 单手一件（BUG-0329）：帧首取上一帧的唯一持有者，六个抓握模块本帧只许保持、不许起抓。
+        grabOwner.set(grabArbitration.holderPartId())
         // 标点平移要在本帧抓握判定之前接上（座舱三件套是后来才建的，每帧重接一次）。
         grabCalibration.bindAdjust()
         // 舱内地面圆形出舱盖（2026-12-06 回退）：先于飞行推进，回舱第一帧就要能看到它。
@@ -19375,13 +19379,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 掌心取本帧缓存（与其它抓握同一次采样），手势沿用 CabinFistKeys 的分类结果 ——
         // 这里再判一次"手指间距"会与舱内其它抓握漂移。
         run {
-            val hand = cabinFistKeys.grabHand(sampleCabinHand())
+            // 手势手而不是抓握手：玩家可能用左手掐捏、右手垂在身侧，
+            // 用 `grabHand`（右优先）取点会把判定点放到另一只手上（2026-12-11 修正）。
+            val hand = cabinFistKeys.gestureHand(sampleCabinHand())
             musicBox?.feedHand(
                 // 判定点 = 真实掌心（手柄来源退回握持点，见 `HandFrame.grabPointM`）
                 palmStageM = hand?.grabPointM,
                 fistHeld = cabinFistKeys.grabKey,
                 pinching = cabinFistKeys.primaryPinch,
                 handQuat = hand?.wrist?.rotation,
+                // 掐捏用指尖接触点：与握持腔相差约 3.5 cm，点 3–4.5 cm 的缩略唱片时
+                // 那 3.5 cm 会吃掉大半命中容差（2026-12-11 真机反馈）
+                pinchStageM = hand?.pinchPointM,
             )
         }
         // 舷窗抓握：玻璃沿墙滑 / 外边框自锁定取放（用户 2026-12-07 R5.4）。
@@ -19440,22 +19449,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 推进点放在这里而不是 `clear()` 里：跃迁 / 系内超巡 / 原地不动都要能走到。
         advanceSurfaceWorldTeardown(deltaSeconds.toDouble())
 
-        // ---- 槽位池预热（设计 §6.5）：进系统后就开始建槽，不等 2.1 km 预装配带 ----
-        // 建槽本身约 2.4 s（64 槽，分帧），其中平台侧**首次** `createWithMeshModel` /
-        // `ShaderGraphMaterial.load` 是秒级单帧（BUG-0349 §3.3）。把它挪到系内巡航里，
-        // 落地航段就只剩流式上传；槽位不依赖天体（BUG-0351），所以这一刻不需要落点行星。
-        //
-        // 三个闸：跃迁档不建（那一刻刚撤所有权、世界要换）；不在行星系内不建（没有可降的天体）；
-        // 表面世界正在排队拆场时不建（拆场倒计时到点会 `dispose` 整个 rig，这一刻建好的槽位
-        // 2 s 后就被扔掉 —— 实测冷启动初期出现过"开始预热 1.1 s 后被 `T3-POOL: 已释放` 打断"）。
-        // 已 `attach` 过 / 已建满时 `prewarmSlots()` 内部直接返回，所以这里可以无脑每帧调。
+        // ---- R3 预加载（v3 CDLOD）：进系统后就把 CDLOD 地形资源预热进进程级缓存 ----
+        // v2 的「槽位池预热」（`terrainRigOrCreate().prewarmSlots()`）已随多阶段框架废弃；
+        // CDLOD 没有槽位池，只有「bundle 解析 + 着色器冷编 + 共享网格建件」三样进程级资源，
+        // 由 [CdlodSurfaceRig.prewarm]（幂等）在进系统后尽早付一次冷编成本。
         if (!session.tier().isJump &&
             session.location.systemId != null &&
             surfaceTeardownCountdownSeconds == null
         ) {
-            space?.let { currentSpace ->
-                perfTrace("ST/terrainPrewarm") { terrainRigOrCreate(currentSpace)?.prewarmSlots() }
-            }
+            // R3 预加载：进系统后就把 CDLOD 地形资源（bundle 解析 + 着色器冷编 + 共享网格建件）
+            // 预热进进程级缓存。系内超巡与跃迁到站都会经过"在行星系内"这一态，比只挂
+            // `preloadArrivalBodies`（仅跃迁 TRANSIT 期间）覆盖更全 —— 2026-12-12 实测
+            // 地球→火星的系内超巡航线不经过 TRANSIT，`predictedLanding` 全程为 null，
+            // 若只挂那里 CDLOD 资源要到第一次 attach 火星时才现场冷编（卡一帧）。
+            // prewarm 幂等（`prewarmAttempted` 门），每帧调用只在首次真正付成本。
+            if (SmoothLanding.GENERATE_WORLD) CdlodSurfaceRig.prewarm()
         }
 
         // ---- 抵达前预加载：落点行星系的天体先装好，倒计时才允许开始 ----
@@ -19560,8 +19568,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 单独一个切片才能在 Perfetto 上把这两种帧分开。
         // perf 模块闸（`perf module sky off`）：不写天球朝向（姿态不变时本来也会早退，
         // 关掉之后是"这一帧连比较都不做"）
+        // 降落摆平可能刚在本帧切成 BODY。远景、目标遥测与分级只读切换后的天球姿态。
+        val skyState = headingFrame.inSky(session.state.value)
         perfTrace("ST/skyOrientation") {
-            if (PerfModuleSwitches.enabled(PerfModule.SKY)) skyRig?.apply(state, shakeOffset)
+            if (PerfModuleSwitches.enabled(PerfModule.SKY)) skyRig?.apply(skyState, shakeOffset)
         }
         // 星体的自转与日珥脉动：`skyRig.apply` 在姿态不变时会提前返回，
         // 所以动画必须走**独立入口**，否则"站着不动"时恒星就是一张静止的图。
@@ -19662,7 +19672,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             lastTelemetryNanos = now
             telemetry =
                 buildFlightTelemetry(
-                    state = state,
+                    state = skyState,
                     targetFinder = targetFinder,
                     throttleLeverPosition = session.throttleLever(),
                     tier = session.tier(),
@@ -19695,7 +19705,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 渲染分级（方案 §10 第 6 步）排在星图之前：它要读本帧刚更新完的天体表
         // （`arrivedBodies`），而它的输出只影响下一帧的建件选择，不阻塞本帧任何逻辑。
         perfTrace("ST/renderTiers") {
-            advanceRenderTiers(session, state, gazeForward, activityPose.trusted, deltaSeconds)
+            advanceRenderTiers(session, skyState, gazeForward, activityPose.trusted, deltaSeconds)
         }
         perfTrace("ST/starMap") { advanceStarMap(session) }
         perfTrace("ST/updateNavSphere") { updateNavSphere(session, state) }
@@ -19737,6 +19747,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 舷窗布置落盘（P3-C1）：变更后 1 s 内写一次。排在存档之后 —— 两者都是低优先级 IO，
         // 但布置变更更稀疏，先保证飞行存档的时序不受影响。
         perfTrace("ST/portholeSave") { persistPortholesIfDue(deltaSeconds) }
+        companion?.flightVoice?.update(session.tier(), session.warp)
         logTierTransition(session)
         logWarpState(session, deltaSeconds)
         // 全流程看门狗：某段停留超过正常上限时写一行 `FLOW … step=STALL`
@@ -20012,6 +20023,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             flowPreloadRequestedSystemId = landing.system.id
             // 背景音乐与天体一起预生成：抵达前把落点系中央天体的曲子渲好（需求第 9 条）
             flightSound?.prefetchArrivalMusic(landing.system.id)
+            // R3 预加载：进 2° 前把 CDLOD 地形资源（bundle 解析 + 着色器冷编 + 共享网格建件）
+            // 预热进进程级缓存，避免跃迁到站后巡航接近贴地带时主线程卡一帧（v3 §6 R3 验收）。
+            if (SmoothLanding.GENERATE_WORLD) CdlodSurfaceRig.prewarm()
             // 装载计时的起点：与"发出预加载请求"同刻（排期第一优先级的实测输入）
             session.noteLoadStarted(LegLoadStage.SYSTEM_TO_ARRIVAL, System.currentTimeMillis())
             flowStage(
@@ -20168,19 +20182,27 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             return
         }
         val skyToStage = state.skyRotation
+        // 排除"画面由 T3 地形接管"的那颗天体：它的球心方向就是脚下的地面，
+        // 恒在视野内、角径又最大，会**一直**抢 `SALIENT` 角色（上限 `PROXY`），
+        // 而它真正的画法是地形 —— 于是每 30 s 在 `BLOB ↔ PROXY` 之间翻一次档
+        // （2026-12-12 实测 `TIER-SWITCH … 原因=角色上限视野显著目标`）。
+        // 它也不该计入"窗外有几颗天体"：窗外那块地面归地形。
+        val terrainOwnedLabel = space?.terrainOwnedBodyOrNull()
         val candidates =
-            arrivedBodies.map { body ->
-                RenderCandidate(
-                    id = renderTargetIdOf(body),
-                    direction = skyToStage.rotate(body.direction).toDoubleVec3(),
-                    physicalHalfAngleDegrees = body.effectivePhysicalHalfAngleDegrees.toDouble(),
-                    displayHalfAngleDegrees = body.halfAngleDegrees.toDouble(),
-                    kind = renderBodyKindOf(body.kind, body.discSkin),
-                    // 离地高度由 T2 / T3 曲壳带自己回答（它才知道地形高度）。
-                    // 本流水线封顶 `PROXY`，高度那一支在这里恒不触发 —— 见 pump 的 `pipelineCeiling`。
-                    altitudeAboveGroundM = Double.POSITIVE_INFINITY,
-                )
-            }
+            arrivedBodies
+                .filter { body -> terrainOwnedLabel == null || body.label != terrainOwnedLabel }
+                .map { body ->
+                    RenderCandidate(
+                        id = renderTargetIdOf(body),
+                        direction = skyToStage.rotate(body.direction).toDoubleVec3(),
+                        physicalHalfAngleDegrees = body.effectivePhysicalHalfAngleDegrees.toDouble(),
+                        displayHalfAngleDegrees = body.halfAngleDegrees.toDouble(),
+                        kind = renderBodyKindOf(body.kind, body.discSkin),
+                        // 离地高度由 T2 / T3 曲壳带自己回答（它才知道地形高度）。
+                        // 本流水线封顶 `PROXY`，高度那一支在这里恒不触发 —— 见 pump 的 `pipelineCeiling`。
+                        altitudeAboveGroundM = Double.POSITIVE_INFINITY,
+                    )
+                }
         val output =
             renderTierPump.update(
                 RenderTierFrameInput(
@@ -20530,6 +20552,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 departureCourse.reset()
                 departureDetourActive = false
             }
+            navDetourSources.departureDirectionSky = null
             return
         }
         val target = session.warpTarget()
@@ -20539,6 +20562,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 departureCourse.reset()
                 departureDetourActive = false
             }
+            navDetourSources.departureDirectionSky = null
             return
         }
         val localDirection =
@@ -20550,10 +20574,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 departureDirectionUnit = localDirection,
                 bodies = bodies,
                 maxDistanceAu = departureDetachDistanceAu(system),
+                rearmHalfAngleRad = SurfaceProximity.CRUISE_REARM_HALF_ANGLE_RAD,
             )
         val aim = decision.aimDirectionUnit
         if (!decision.active || aim == null) {
             departureDetourActive = false
+            navDetourSources.departureDirectionSky = null
             if (decision.justCleared) {
                 Log.i(
                     TAG_EDITOR_HOST,
@@ -20572,45 +20598,60 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 localDirection = Vec3(aim.x.toFloat(), aim.y.toFloat(), aim.z.toFloat()),
                 starStageDirection = starDir,
             )
+        // 导航球的虚拟目标（需求 2）：这一帧自动驾驶真正在飞的方向。
+        navDetourSources.departureDirectionSky = skyDirection.normalized()
         val bearingBody = state.shipAttitude.conjugate().rotate(skyDirection)
         val steering = ApproachSteering.steeringCommandFor(bearingBody)
         session.setAxis(FlightAxisSource.AUTOPILOT, FlightAxis.YAW, steering.yawAxis)
         session.setAxis(FlightAxisSource.AUTOPILOT, FlightAxis.PITCH, steering.pitchAxis)
         // 滚转"不要"就**让出**，不写 0：写 0 会压住调试摆位在同一轴上的意图。
         session.releaseAxis(FlightAxisSource.AUTOPILOT, FlightAxis.ROLL)
-        // 档位：只在本帧升档没被**干扰锁存**锁住时拉超巡。用 `upshiftLockLatched`
-        // （近距离天体的锁存）而不是 `session.upshiftLocked`：后者包含本函数自己写的
-        // "出航绕行"那一位，拿它当条件会导致绕行第一帧拉到超巡、第二帧又降不回去。
-        // 真在干扰带里时强拉超巡会被强制退超巡每帧打回（与 BUG-0192 同一形态）。
-        if (!upshiftLockLatched && session.tier() == ThrottleTier.SUBLIGHT) {
+        // 船头离本帧瞄准方向的偏差角（度）：离场段升档放行要按它判，见下。
+        val bearingLength = sqrt(
+            bearingBody.x * bearingBody.x +
+                bearingBody.y * bearingBody.y +
+                bearingBody.z * bearingBody.z,
+        )
+        val offDegrees =
+            if (bearingLength > 1e-6f) {
+                Math.toDegrees(acos((-bearingBody.z / bearingLength).coerceIn(-1f, 1f).toDouble()))
+            } else {
+                0.0
+            }
+        // 档位：离场段（径向背离）的放行判据是"船头离背离方向 ≤ 30°"（本段自己算的量），
+        // 不能看 `upshiftLockLatched`——挡路天体半角 > 60° 时锁存仍为 true，但船已对准背离
+        // 方向、进逃逸锥，升超巡不会被强制退超巡打回（与 `advanceWaypointApproach` 离场段同源，
+        // BUG-0192 教训：放行判据必须用本段自己能算的量）。
+        // 规避段（贴盘面边缘）仍沿用旧判据：只在本帧升档没被干扰锁存锁住时拉超巡。
+        // 用 `upshiftLockLatched`（近距离天体的锁存）而不是 `session.upshiftLocked`：
+        // 后者包含本函数自己写的"出航绕行"那一位，拿它当条件会导致绕行第一帧拉到超巡、
+        // 第二帧又降不回去。
+        val shouldUpshift =
+            if (decision.isEscape) {
+                offDegrees <= SurfaceProximity.ESCAPE_CONE_FULL_ANGLE_DEG / 2.0
+            } else {
+                !upshiftLockLatched
+            }
+        if (shouldUpshift && session.tier() == ThrottleTier.SUBLIGHT) {
             session.setTier(ThrottleTier.SUPERCRUISE)
         }
         val now = System.nanoTime()
         if (now - departureLogNanos >= WAYPOINT_STEER_LOG_INTERVAL_NANOS) {
             departureLogNanos = now
             val blocker = decision.blocker
-            val bearingLength = sqrt(
-                bearingBody.x * bearingBody.x +
-                    bearingBody.y * bearingBody.y +
-                    bearingBody.z * bearingBody.z,
-            )
-            val offDegrees =
-                if (bearingLength > 1e-6f) {
-                    Math.toDegrees(acos((-bearingBody.z / bearingLength).coerceIn(-1f, 1f).toDouble()))
-                } else {
-                    0.0
-                }
             Log.i(
                 TAG_EDITOR_HOST,
                 "NAV: 跃迁出航绕行 目标=${target.name} 遮挡=${blocker?.label ?: "?"} " +
                     "余量=${"%.6f".format(blocker?.clearanceAu ?: 0.0)}AU " +
                     "偏差=${"%.1f".format(offDegrees)}° 档位=${session.tier().titleZh}" +
+                    (if (decision.isEscape) "（离场·径向背离）" else "（规避·贴盘面）") +
                     (if (decision.justStarted) "（开始绕行）" else ""),
             )
             FlightTrace.line(TraceChannel.NAV) {
                 "出航绕行 目标=${target.name} 遮挡=${blocker?.label ?: "?"} " +
                     "余量=${"%.6f".format(blocker?.clearanceAu ?: 0.0)}AU " +
-                    "偏差=${"%.1f".format(offDegrees)}° 档位=${session.tier().titleEn}"
+                    "偏差=${"%.1f".format(offDegrees)}° 档位=${session.tier().titleEn}" +
+                    (if (decision.isEscape) " 离场=径向背离" else " 规避=贴盘面")
             }
         }
     }
@@ -20707,6 +20748,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         planetCenters: List<DoubleVec3>,
         moonEntries: List<Pair<Moon, DoubleVec3>>,
     ) {
+        // 虚拟目标（需求 2）每帧先清后写：只有"门在飞"时才有值，下面几条让位 / 放弃分支
+        // 因此不需要各自再清一次（漏清会让导航球一直画着一个早就不飞的虚拟目标）。
+        navDetourSources.waypointDirectionSky = null
         val label = waypointApproachLabel
         if (label == null) {
             waypointDistanceAu = Double.NaN
@@ -20976,6 +21020,22 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 走廊不会限速（实测一帧就飞过门）。不喂这一项，绕行段必然刹不住。
         waypointCorridorGatePointAu =
             if (gateDirection != null) DoubleVec3(aimXAu, aimYAu, aimZAu) else null
+        // 导航球的虚拟目标（需求 2）：门在飞时，"现在该往哪飞"就是门的方位。
+        // 瞄落点壳点 / 球心不算虚拟目标 —— 那本来就是真目标一侧，不需要"先到这里"。
+        if (gateDirection != null) {
+            navDetourSources.waypointDirectionSky =
+                SystemSkyFromCruise
+                    .stageDirectionOf(
+                        localDirection =
+                            Vec3(
+                                gateDirection.x.toFloat(),
+                                gateDirection.y.toFloat(),
+                                gateDirection.z.toFloat(),
+                            ),
+                        starStageDirection = starDir,
+                    )
+                    .normalized()
+        }
         // 瞄准点本身（门 / 落点壳点 / 球心）：给"到瞄准点的总步长"限速用。
         // 只限"往天体收"拦不住转身那几秒 —— 超巡速度跟着船头走，转身就是瞬移。
         waypointAimPointAu = DoubleVec3(aimXAu, aimYAu, aimZAu)
@@ -21266,15 +21326,30 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 船头在**系内局部**的分量：位移积分与逃逸锥判定共用同一份。
         // 以前这两处各算一次（其中逃逸锥那处干脆用天球分量直接点积本地量），
         // 于是"朝向"在两个坐标系之间被比较，符号会翻（BUG-0018）。
-        val headingLocal =
-            SystemSkyFromCruise.localDirectionOf(
-                skyDirection = state.headingDirection(),
-                starStageDirection = starDir,
-            )
+        //
+        // 这一步**必须按姿态口径分叉**（BUG-0375）：贴地时 `A` 已经是船体 → 天体固定系
+        // （`R = A⁻¹` 直接摆地形 / 穹顶 / 太阳盘），再套一次星向局部映射就会把竖直分量
+        // 转掉 —— 2026-12-11 实测低头 60° 推杆 0.9，`船头·外法线` 从 −0.866 变成 +0.921，
+        // 船越飞越高。判据与 `currentSurfaceNavigationSnapshot` 同一条（那个函数是同一课
+        // 的第一次复现，见 BUG-0148 §10.4）。
+        val headingLocal = headingFrame.localHeading(state, starDir)
+        // 航线目标和两条圈的轴都是天球方向；与地形、积分共用同一物理姿态。
+        val skyState = headingFrame.inSky(state)
+        // 取证探针（BUG-0375）：把"船头 → 系内局部方向"这一跳的各个量打在同一行。
+        headingFrame.logProbeIfDue(
+            state = state,
+            headingLocal = headingLocal,
+            cruise = cruise,
+            starStageDirection = starDir,
+            centersAu = planetCenters + moonEntries.map { it.second },
+            tierName = tier.name,
+            throttleLever = session.throttleLever(),
+            contactBodyLabel = contactBodyLabel,
+        )
         // ---- 航线导航（A2）：转向 / 档位 / 杆位，只发意图，不摆位 ----
         advanceWaypointApproach(
             session = session,
-            state = state,
+            state = skyState,
             starDir = starDir,
             cruise = cruise,
             system = system,
@@ -21284,7 +21359,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // ---- 跃迁出航绕行（2026-11-30）：射线还挡着时先绕，清空才允许升跃迁档 ----
         advanceWarpDepartureClearance(
             session = session,
-            state = state,
+            state = skyState,
             starDir = starDir,
             system = system,
             planetCenters = planetCenters,
@@ -21937,7 +22012,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     )
                 // 天球方向 → 画圈用的世界（Stage）方向，见 `ringWorldAxis` 的说明（BUG-0145）
                 space?.showWorldHorizonRing(
-                    ringWorldAxis(state.skyRotation, skyAxis, awayFromBody = false),
+                    ringWorldAxis(skyState.skyRotation, skyAxis, awayFromBody = false),
                     horizonRingHalfAngleDeg,
                 )
                 if (!horizonRingVisible) {
@@ -21973,7 +22048,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         )
         // 停靠恢复第二步（`P4-D6d-2`）：目标天体刚被上面的评估填上，同一帧推到 DOCKED，
         // 下一帧起与"正常降落到位"走完全同一条路径（不会再被 100 m 地板顶起来）。
-        if (restoreDockedPending) advanceRestoreDocked(deltaSeconds)
+        if (restoreDockedPending) advanceRestoreDocked(deltaSeconds, landingCandidateUpUnit)
         systemCruise = live
         // 面板「天体」行的次读数：本帧张角最大的那个天体（与干扰判据同一个数）
         contactHalfAngleDegrees = Math.toDegrees(maxHalfAngleRad).toFloat()
@@ -21982,13 +22057,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val interferenceActive = SurfaceProximity.shouldForceSublight(maxHalfAngleRad)
         // 船头必须换算到**系内局部**再点积（`escapeConeDot` 的另一半是"船位 − 天体中心"）。
         // 直接拿天球船头点积是跨坐标系比较：实测面向行星却判成"背对"，
-        // 圈亮与升档放行全反了（BUG-0018）。换算走 `escapeConeDotFromSkyHeading`，
-        // 与画圈用的 `stageDirectionOf` 互为逆 —— 两者不可能再各算一套。
+        // 圈亮与升档放行全反了（BUG-0018）。
+        //
+        // 换算口径与位移积分**必须同一个**（BUG-0375）：贴地时 `A` 已经是船体 → 天体固定系，
+        // 再套一次星向局部映射会让"低头压向地面"被判成"背对天体"（2026-12-11 实测
+        // `status` 里 `锥=是`，而船头正 60° 压在地面上）。所以这里不再调
+        // `escapeConeDotFromSkyHeading`，改成先用 [SurfaceHeadingFrameHost] 取本帧局部船头。
+        // 直接复用积分的局部船头，避免摆平段在同帧切换参考系后重新解释旧向量。
         val escapeDot =
             if (interfererCenterAu != null) {
-                SurfaceProximity.escapeConeDotFromSkyHeading(
-                    skyHeading = state.headingDirection(),
-                    starStageDirection = starDir,
+                SurfaceProximity.escapeConeDot(
+                    headingX = headingLocal.x.toDouble(),
+                    headingY = headingLocal.y.toDouble(),
+                    headingZ = headingLocal.z.toDouble(),
                     shipAu = DoubleVec3(live.xAu, live.yAu, live.zAu),
                     bodyCenterAu = interfererCenterAu,
                 )
@@ -22012,16 +22093,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     starStageDirection = starDir,
                 )
             lastEscapeAxisStageDirection = escapeAxis
-            // 天球方向 → 画圈用的世界（Stage）方向，见 `ringWorldAxis`（BUG-0145）。
-            // 这个值同时是**两条圈的唯一口径**：窗外圈直接用它画，导航球那条在
-            // `updateNavSphere` 里按自己的 `skyRotation` 反算回去（BUG-0145 第 3 次复现）。
-            val ringWorldAxisStage = ringWorldAxis(state.skyRotation, escapeAxis, awayFromBody = true)
-            escapeRingAxisMemo.portholeStageAxis = ringWorldAxisStage
-            space?.showEscapeRing(
-                axis = ringWorldAxisStage,
-                halfAngleDegrees = (SurfaceProximity.ESCAPE_CONE_FULL_ANGLE_DEG / 2.0).toFloat(),
-                aligned = escapeCone,
-            )
         } else {
             lastEscapeAxisStageDirection = null
             escapeRingAxisMemo.portholeStageAxis = null
@@ -22271,9 +22342,21 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         perfTrace("ST/cruiseSurfaceBand") {
             // perf 模块闸（`perf module terrain off`）：地表带几何 / 纹理不再重建
-            if (PerfModuleSwitches.enabled(PerfModule.TERRAIN)) {
+            if (SmoothLanding.GENERATE_WORLD && PerfModuleSwitches.enabled(PerfModule.TERRAIN)) {
                 advanceSurfaceShellBand(bodies, live, system, deltaSeconds.toDouble())
             }
+        }
+        // 摆平已改变姿态，必须等 CDLOD 写完本帧天顶再投影，不能把上一帧的圈画到新地形上。
+        // 窗外和导航球共用同一根 Stage 轴（BUG-0375、BUG-0145）。
+        lastEscapeAxisStageDirection?.let { escapeAxis ->
+            val rotation = headingFrame.inSky(session.state.value).skyRotation
+            val ringAxis = ringWorldAxis(rotation, escapeAxis, awayFromBody = true)
+            escapeRingAxisMemo.portholeStageAxis = ringAxis
+            space?.showEscapeRing(
+                axis = ringAxis,
+                halfAngleDegrees = (SurfaceProximity.ESCAPE_CONE_FULL_ANGLE_DEG / 2.0).toFloat(),
+                aligned = escapeCone,
+            )
         }
         // 窗外画面 + 船位探针（1 Hz）。放在带推进**之后**：读到的归属是这一帧真正生效的那一份，
         // 放在之前会打出"上一帧的归属 + 这一帧的船位"（差一帧就足以误判"带=关但窗面在画"）。
@@ -22472,7 +22555,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 anchorDirection = anchor,
                 groundHeightM = groundHeightM,
                 sunDirectionBody = sunDirectionBody,
-                skyToStage = flight?.state?.value?.skyRotation ?: FlightQuat.IDENTITY,
+                skyToStage = flight?.state?.value?.let { headingFrame.inBody(it).skyRotation } ?: return,
                 starTemperatureK = system.centerTemperatureK,
                 starLuminositySolar = system.centerLuminositySolar,
                 starDistanceAu = live.distanceToStarAu(),
@@ -22559,7 +22642,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (!LandingPermission.allows(bodyClass)) {
             // 只在**真的还占着画面**时撤：`dropSurfaceOwnership` 会 reset 地形 rig，
             // 逐帧调等于每帧一次 teardown。
-            if (surfaceHandover.isActive || space.hasSurfaceView()) {
+            if (surfaceHandover.isActive || space.hasSurfaceView() || space.terrainOwnedBodyOrNull() != null) {
                 dropSurfaceOwnership(
                     "登陆许可未开放 天体=${gravity.body.label} 类别=${bodyClass.label} " +
                         "（${LandingPermission.describe()}）",
@@ -22615,11 +22698,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val liveEnterDegrees = space.surfaceShellHandoverDeg()
         val wasActive = surfaceHandover.isActive
         val active = surfaceHandover.update(liveEnterDegrees, degrees)
+        // 房间尺度只决定近域交互，不决定岩质天体的几何。最大天体能分辨成圆面时
+        // 就由同一棵树从根画到叶；低于渲染目标门槛时仍由星点层负责。
+        val resolvedSolid = degrees >= RenderTargetClassifier.RENDER_TARGET_MIN_PHYSICAL_HALF_DEG &&
+            (gravity.moon != null || gravity.planet?.let {
+                PlanetLanding.surfaceKindOf(it) == PlanetSurfaceKind.ROCKY
+            } == true)
         // 回到带内 = 取消排队中的拆场（瞬时回摆不该付一次 18 s 重建）。
         // 放在这里而不是 `!active` 分支：一帧只判一次，两个分支互斥。
-        if (active) surfaceTeardownCountdownSeconds = null
+        if (active || resolvedSolid) surfaceTeardownCountdownSeconds = null
         if (wasActive != active) {
-            // 全流程证据：近域带（球面代理 ⇄ 真几何 T3）的开合
+            // 全流程证据：近域交互带的开合，独立于 CDLOD 渲染归属。
             flowT2Active = active
             FlightTrace.gate("SURFACE_BAND", active) {
                 "天体=${gravity.body.label} 半角=${"%.2f".format(degrees)}°" +
@@ -22631,9 +22720,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     " 阶段=${flowWatchdog.stage?.token ?: "?"}"
             }
         }
+        if (resolvedSolid && advanceTerrainBand(gravity, system, live.distanceToStarAu(), deltaSeconds)) {
+            return
+        }
         if (!active) {
-            // 离开 T2 带 = 离开 T3 带（T3 是 T2 的子带）。撤销动作统一走 dropSurfaceOwnership：
-            // 它同时隐藏 36 个地形槽（旧版只清记账，槽位实体仍可见 —— BUG-0127）。
+            // 既不在交互带内、也没有就绪的树，撤销残留归属（BUG-0127）。
             //
             // **只在"真的还占着画面"时撤**（2026-12-05 帧预算修复）：本分支在带外**每帧**
             // 都会走到，而 `dropSurfaceOwnership` 里有 30+ 次 ECS 写（reset 36 槽位 + 6 层隐藏
@@ -22646,10 +22737,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             val stillOwned =
                 surfaceHandover.isActive ||
                     lastSurfaceHandover != null ||
-                    terrainExitHandoverSinceNanos != 0L ||
                     space.hasSurfaceView() ||
-                    space.isTerrainActive() ||
-                    (terrainSurfaceRig?.visibleSlotCount ?: 0) > 0
+                    space.terrainOwnedBodyOrNull() != null ||
+                    (cdlodSurfaceRig?.isVisible() == true)
             if (stillOwned) {
                 dropSurfaceOwnership("半角跌破退出阈值 天体=${gravity.body.label} 半角=${"%.2f".format(degrees)}°")
             }
@@ -22667,39 +22757,26 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 不在带里就没有"窗外那片海"可言；在带里但没停靠 / 不在流体层顶，
         // `publishGasGiantSeaHandover` 会撤回（`EgressGate` 读的是"有没有交接单"）。
         gasSeaAltitudeM?.let { altitudeM -> publishGasGiantSeaHandover(painted, system, live, altitudeM) }
-        // ---- T3 贴地带（真几何地形，切片 D 第一档）----
-        // T3 是 T2 的子带（贴得更近），半角更大。先试 T3：固体天体 + 视距够到地平线才接管，
-        // 否则退回 T2 窗面四边形（降级路径，硬约束 3 的"不要世界尽头"）。
-        if (advanceTerrainBand(gravity, system, live.distanceToStarAu(), deltaSeconds)) {
-            return
-        }
-        // 没接管：解除"地形拥有这颗天体"，T2 窗面 / 球面代理照旧负责它。
-        // **例外**：起飞退层交接进行中时地形还在上屏当背板（见 `terrainExitHandoverSinceNanos`）——
-        // 此刻解除归属会让代理球 / impostor 按"没有地形"重建，正好在交叉期多画一个东西。
-        if (!terrainExitHandoverActive) {
-            space.setTerrainOwnedBody(null)
-        }
-        // 没有地形就没有地面天空：退回 T2 窗面时窗外不该留一片大气蓝。
-        // 同样的例外：收掉天空会让背板上只剩星空，与正在淡入的 T2 图像混合成"蓝 + 黑"。
-        if (!terrainExitHandoverActive) {
-            space.hideSkyDome()
-            space.hideCloudDome()
-            space.hideAirDome()
-            space.hideCloudPuffs()
-            space.hideSunDisk()
-            noteRenderVisibility(
-                skyDome = false,
-                cloudDome = false,
-                cloudPuffs = false,
-                sunDisk = false,
-                label = gravity.body.label,
-            )
-        }
-        // 星空层朝向还回飞行姿态（覆盖只在贴地带有效）。交接期间例外：地形还在画，
-        // 星空必须仍是当地地平线基，否则背板上的天顶会跟着船转。
-        if (!terrainExitHandoverActive) {
-            space.setGroundSkyOrientation(null)
-        }
+        // 没接管：解除"地形拥有这颗天体"，球面代理照旧负责它。
+        cdlodSurfaceRig?.setOwnershipActive(false)
+        if (gasSeaAltitudeM == null) lastSurfaceHandover = null
+        space.setSkyLayerRadiusM(0f)
+        space.setTerrainOwnedBody(null)
+        // 没有地形就没有地面天空：退回球面代理时窗外不该留一片大气蓝。
+        space.hideSkyDome()
+        space.hideCloudDome()
+        space.hideAirDome()
+        space.hideCloudPuffs()
+        space.hideSunDisk()
+        noteRenderVisibility(
+            skyDome = false,
+            cloudDome = false,
+            cloudPuffs = false,
+            sunDisk = false,
+            label = gravity.body.label,
+        )
+        // 星空层朝向还回飞行姿态（覆盖只在贴地带有效）。
+        space.setGroundSkyOrientation(null)
 
         val painter =
             surfaceBands.painter(painted, system, cruiseStarDirection)
@@ -22768,14 +22845,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     }
 
     /**
-     * 撤掉一切"贴地 / 贴空"的画面所有权：T3 地形槽、T2 窗面、地面天空、体积云、太阳盘、天球朝向。
+     * 撤掉一切"贴地 / 贴空"的画面所有权：CDLOD 地形树、窗面、地面天空、体积云、太阳盘、天球朝向。
      *
      * ## 为什么必须集中成一个出口
      *
      * 贴地所有权有**五条**退出路径：半角跌破阈值（`advanceSurfaceShellBand`）、
-     * 视距不够（`advanceTerrainBand` 退 T2）、本帧没有任何天体（`gravity == null`）、
+     * 视距不够（`advanceTerrainBand`）、本帧没有任何天体（`gravity == null`）、
      * **进跃迁档**、以及**飞出这个行星系**（`SYSTEM-DETACH`）。2026-11-18 之前前两条各抄了
-     * 一份清理代码，后两条完全没清 —— 于是 36 块 T3 地形留在 `terrainRoot`（窗心）继续可见，
+     * 一份清理代码，后两条完全没清 —— 于是旧 V2 的 36 块 T3 地形槽留在窗心继续可见，
      * 船一进跃迁就"带着地表世界一起飞"（BUG-0127）。
      *
      * 新增一条退出路径时**只调这里**，不要再抄第二份清理代码。
@@ -22783,39 +22860,27 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * ## 幂等
      *
      * 每帧调也安全：`hideSurfaceView` / `hideSkyDome` 等自身幂等；
-     * `TerrainSurfaceRig.reset` 只是 36 次 `isVisible=false` 与清队列。只在真的撤掉了可见
-     * 内容时打日志，所以长时间跃迁不会每帧刷一行。
-     *
-     * **不清 `terrainSurfaceRigBodyLabel`**：回到同一颗天体时槽位资源要复用（重建 36 份
-     * `createWithMeshModel` 约 18 s，见 BUG-0049 第 19 次）。
+     * v3 CDLOD 这里只做 `setOwnershipActive(false)`（把地形树交出上屏权，本身无资源析构）。
+     * 只在真的撤掉了可见内容时打日志，所以长时间跃迁不会每帧刷一行。
      *
      * @param reason 日志用：哪条路径撤的（半角 / 跃迁档 / SYSTEM-DETACH）
      */
     private fun dropSurfaceOwnership(reason: String) {
         val space = space ?: return
-        // 先拿走 rig 的引用：`reset` 之后它可能被 `destroySurfaceWorld` 置空，日志还要读它的可见槽位
-        val rig = terrainSurfaceRig
-        // reset 返回真正隐藏的槽位数：它同时把 streamer 记账清空，回到带内会重新流式上传
-        val hiddenChunks = rig?.reset() ?: 0
-        // 声明式交还画面归属（BUG-0127 的结构闸门）：即使某条退出路径以后忘了调 reset，
-        // `update` 也不会再上传 / show 任何槽位 —— 漏撤的后果从"永久残留"降为"这一帧没画完"。
-        rig?.setOwnershipActive(false)
-        // 撤销所有权（离开 T3 带 / 跃迁 / 飞出星系）：下一次接管必须重新凑够内环
-        terrainTakeoverLatch.reset()
-        // 接管等待计时一起作废：否则同一个天体再进场时，旧的"已等 6 s"会立刻触发停滞兜底
-        terrainTakeoverWait.reset()
-        // 预装配签名同清：撤掉之后重新进场要能重新打一行 `T3-PRELOAD`
-        // 起飞退层交接一并作废：这条路径已经是"整个带都不要了"，没有"再等窗面盖上来"可言
-        terrainExitHandoverSinceNanos = 0L
-        terrainPublishedLastFrame = false
+        // 先读 CDLOD 是否在上屏（供下方日志判「真的撤掉了可见内容」），再交还画面。
+        val cdlodWasVisible = cdlodSurfaceRig?.isVisible() == true
+        val cdlodInstances = cdlodSurfaceRig?.instanceCount() ?: 0
+        // v3 单一树 CDLOD：唯一的贴地地形路径（旧 T3 多阶段槽位已随 V2 废弃）。
+        cdlodSurfaceRig?.setOwnershipActive(false)
         val bandWasActive = surfaceHandover.isActive
         val viewWasVisible = space.hasSurfaceView()
-        val terrainWasOwned = space.isTerrainActive()
+        val terrainWasOwned = space.terrainOwnedBodyOrNull() != null
         surfaceHandover.reset()
         // 出舱交接单一起作废：`EgressGate` 读的是"有没有交接单"，留着会让带外也能出舱。
         // 岩质那边每帧在 T3 分支里重写，气巨那边由 `publishGasGiantSeaHandover` 重写。
         lastSurfaceHandover = null
         // 解除"地形拥有这颗天体"：带外由贴片 / 球面代理 / T2 窗面照常负责
+        if (terrainWasOwned) space.setSkyLayerRadiusM(0f)
         space.setTerrainOwnedBody(null)
         space.hideSurfaceView()
         // 地面天空 / 体积云 / 太阳盘都是"贴地带"的装饰层，带外留着就是一片假大气蓝
@@ -22840,6 +22905,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 贴地所有权一撤，着陆锁存也必须解除：留着它会让下一处"看起来已着陆"而其实在太空里
         landedLatched = false
         landedBodyLabel = null
+        // 姿态口径回天球系（BUG-0375 复现第 2 次）：口径必须与 `A` 的实际写入同步。
+        // 撤地表所有权 = 离开贴地口径（BODY），此后 `A` 回到"船体 → 天球"口径。
+        // 只能换表达，不能转船：若只改枚举，离场第一帧的速度方向会反转（BUG-0375）。
+        flight?.let { session ->
+            if (session.state.value.attitudeFrame == AttitudeFrame.BODY) {
+                session.resetShipAttitude(headingFrame.inSky(session.state.value).shipAttitude, frame = AttitudeFrame.SKY)
+            }
+        }
         // **但「贴到地板」的接触锁存不许在这里清**（BUG-0201 第 2 次，2026-11-26）。
         // 本函数在"带外"分支里**每帧**都被调用（`advanceSurfaceShellBand` 的 `if (!active)`），
         // 于是这里的 `surfaceContactLatched = false` 会把地板闸的"每次接触只报一行"锁存
@@ -22853,26 +22926,23 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 出带 ≠ 立刻拆：瞬时回摆会让人站在地面原地转头就付 18 s 重建。这里只**排队**，
         // 倒计时到点仍在本尺度外才真拆（见 `surfaceTeardownCountdownSeconds`）。
         queueSurfaceWorldTeardown(reason)
-        if (hiddenChunks > 0 || bandWasActive || viewWasVisible || terrainWasOwned) {
+        if (cdlodWasVisible || bandWasActive || viewWasVisible || terrainWasOwned) {
             // 全流程证据：贴地所有权撤销（"离开地表 / 飞出星系 / 进跃迁档"的统一出口）。
             // `实际=` 是**撤完后重新读一遍实体可见性**：前半段全是"我们叫了清理"的意图，
             // 只有这一项能证明残留没留在 ECS 里（用户报的"旧场景没闭环"就是这两者分叉）。
             val actualOwner = space?.windowOwnershipProbe() ?: "未建"
-            // `T3可见=` 读的是 ECS `ModelComponent.isVisible`（不是记账）：这一项为 0 才等于
-            // "旧场景真的从场景图里撤下去了"（BUG-0127 的判据，用户报的"没闭环"就是这里分叉）
-            val remainingChunks = rig?.visibleSlotCount ?: 0
             FlightTrace.line(TraceChannel.RENDER) {
-                "撤贴地所有权 原因=$reason 地形块=$hiddenChunks" +
+                "撤贴地所有权 原因=$reason" +
                     " 曲壳带=${if (bandWasActive) "开" else "关"}" +
                     " 窗面=${if (viewWasVisible) "在画" else "无"}" +
                     " 阶段=${flowWatchdog.stage?.token ?: "?"}" +
-                    " | 实际=$actualOwner T3可见=$remainingChunks"
+                    " | 实际=$actualOwner CDLOD可见=$cdlodWasVisible 实例=$cdlodInstances"
             }
             Log.i(
                 TAG_EDITOR_HOST,
-                "SURFACE-EXIT: 撤贴地所有权（$reason）地形块=$hiddenChunks " +
+                "SURFACE-EXIT: 撤贴地所有权（$reason）" +
                     "曲壳带=${if (bandWasActive) "开" else "关"} 窗面=${if (viewWasVisible) "在画" else "无"} " +
-                    "实际=$actualOwner T3可见=$remainingChunks",
+                    "实际=$actualOwner CDLOD可见=$cdlodWasVisible 实例=$cdlodInstances",
             )
         }
     }
@@ -22889,14 +22959,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun queueSurfaceWorldTeardown(reason: String) {
         if (surfaceTeardownCountdownSeconds != null) return
         val space = space
-        val hasTerrain = terrainSurfaceRig != null
+        val hasCdlod = cdlodSurfaceRig != null
         val hasSurface = space?.hasSurfaceWorldContent() == true
-        if (!hasTerrain && !hasSurface) return
+        if (!hasCdlod && !hasSurface) return
         surfaceTeardownCountdownSeconds = SURFACE_TEARDOWN_DELAY_SECONDS
         FlightTrace.line(TraceChannel.RENDER) {
             "世界拆场排队 尺度=表面 原因=$reason" +
                 " 倒计时=${"%.1f".format(Locale.US, SURFACE_TEARDOWN_DELAY_SECONDS)}s" +
-                " 地形rig=${if (hasTerrain) "在" else "无"}"
+                " CDLOD=${if (hasCdlod) "在" else "无"}"
         }
     }
 
@@ -22940,33 +23010,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @param reason 日志用：哪条路径拆的
      */
     private fun destroySurfaceWorld(reason: String) {
-        val rig = terrainSurfaceRig
-        terrainSurfaceRig = null
-        terrainSurfaceRigBodyLabel = null
-        terrainSurfaceRigSunDirection = null
-        terrainSurfaceRigBuildScope?.cancel()
-        terrainSurfaceRigBuildScope = null
-        terrainTakeoverLatch.reset()
+        // v3 单一树 CDLOD：拆场时交还（清实例 + 摘实体，资源在进程内缓存留给下一次 attach）。
+        cdlodSurfaceRig?.dispose()
         val startedNanos = System.nanoTime()
-        val rigReport =
-            if (rig == null) {
-                "无"
-            } else {
-                val slots = runCatching { rig.describe() }.getOrDefault("读数失败")
-                runCatching { rig.dispose() }
-                    .fold(
-                        onSuccess = { slots },
-                        onFailure = { "释放失败(${it.javaClass.simpleName}: ${it.message})" },
-                    )
-            }
         val spaceReport = space?.disposeSurfaceWorld(reason) ?: "无舷窗"
         val elapsedMs = (System.nanoTime() - startedNanos) / NANOS_PER_MILLISECOND
         FlightTrace.line(TraceChannel.RENDER) {
-            "世界拆场 尺度=表面 原因=$reason 耗时=${elapsedMs}ms T3=($rigReport) $spaceReport"
+            "世界拆场 尺度=表面 原因=$reason 耗时=${elapsedMs}ms CDLOD=已交还 $spaceReport"
         }
         Log.i(
             TAG_EDITOR_HOST,
-            "SURFACE-DISPOSE: 表面世界已拆（$reason）T3=($rigReport) $spaceReport 耗时=${elapsedMs}ms",
+            "SURFACE-DISPOSE: 表面世界已拆（$reason）CDLOD=已交还 $spaceReport 耗时=${elapsedMs}ms",
         )
     }
 
@@ -22994,22 +23048,17 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private fun probeSurfaceFrame() {
         val space = space ?: return
-        // 出口侧自检（BUG-0127）：**意图**说"不在贴地带"时，ECS 里不许有可见地形槽。
-        // 放在节流之外每帧跑：代价是 36 次布尔读；收益是任何"漏调 reset"的退出路径
-        // 最多残留一帧，并在日志里被点名（而不是等玩家飞到下一颗行星才发现）。
-        val rig = terrainSurfaceRig
-        if (rig != null && !surfaceHandover.isActive) {
-            val leaked = rig.visibleSlotCount
-            if (leaked > 0) {
-                runCatching { rig.reset() }
-                    .onFailure { Log.w(TAG_EDITOR_HOST, "T3-LEAK: 强制复位失败 -> ${it.message}") }
-                rig.setOwnershipActive(false)
-                Log.w(
-                    TAG_EDITOR_HOST,
-                    "T3-LEAK: 带外仍有 $leaked 块地形可见，已强制隐藏" +
-                        "（档位=${flight?.tier()?.name ?: "?"} 阶段=${flowWatchdog.stage?.token ?: "?"}）",
-                )
-            }
+        // 出口侧自检（BUG-0127）：只查渲染归属。轨道上的树可见不等于已进入近域交互。
+        // 放在节流之外每帧跑：代价是一次布尔读；收益是任何"漏调 setOwnershipActive(false)"的
+        // 退出路径最多残留一帧，并在日志里被点名（而不是等玩家飞到下一颗行星才发现）。
+        val cdlodRig = cdlodSurfaceRig
+        if (cdlodRig != null && space.terrainOwnedBodyOrNull() == null && cdlodRig.isVisible()) {
+            cdlodRig.setOwnershipActive(false)
+            Log.w(
+                TAG_EDITOR_HOST,
+                "CDLOD-LEAK: 带外仍有地形树可见，已强制隐藏" +
+                    "（档位=${flight?.tier()?.name ?: "?"} 阶段=${flowWatchdog.stage?.token ?: "?"}）",
+            )
         }
         FlightTrace.lineThrottled(
             key = "surface.frame",
@@ -23058,91 +23107,29 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
     }
 
-    /**
-     * 取（必要时装配）T3 地形 rig。
-     *
-     * ## 为什么单独抽出来
-     *
-     * 装配 rig 原来写在 [advanceTerrainBand] 里 —— 而那条路径要求"已经在贴地预装配带内"。
-     * 槽位池的建件成本（含平台侧**首次** `createWithMeshModel` / `ShaderGraphMaterial.load`，
-     * 冷进程实测秒级单帧，BUG-0349 §3.3）不该等到那一刻才付，所以 `advanceFlight` 的
-     * **槽位预热**（`ST/terrainPrewarm`，设计 §6.5）也要能拿到同一个 rig，
-     * 且**两边必须是同一份**（两个 rig = 两套槽位 = 建两遍）。
-     *
-     * 载体路径由调试开关决定（唯一入口 `DebugSwitches.terrainPath`）。两条路径的槽位数
-     * 不同（36 / 64），所以**路径变了必须换一个 rig**：槽位池是构造时按数量建好的，
-     * 不能热改。切换时先释放旧 rig（摘实体 + 关资源），下一帧按新路径重新装配。
-     *
-     * @param space 已经建好窗面的空间（`universeWorld` 探针要用它的世界根）
-     * @return rig；`null` = 房间内容还没就绪（拿不到 `content`），本帧装配不了
-     */
-    private fun terrainRigOrCreate(space: PortholeSpace): TerrainSurfaceRig? {
-        val content = this.content ?: return null
-        val desiredPath = DebugSwitches.terrainPath
-        if (terrainSurfaceRig != null && terrainSurfaceRigPath != desiredPath) {
-            runCatching { terrainSurfaceRig?.dispose() }
-                .onFailure { Log.w(TAG_EDITOR_HOST, "T3-RIG: 换路径释放失败 -> ${it.message}") }
-            terrainSurfaceRig = null
-            terrainSurfaceRigBodyLabel = null
-            terrainSurfaceRigSunDirection = null
-            terrainTakeoverLatch.reset()
-            Log.i(TAG_EDITOR_HOST, "T3-RIG: 载体路径 → $desiredPath（旧 rig 已释放，重建槽位）")
-        }
-        return terrainSurfaceRig
-            ?: TerrainSurfaceRig(
-                content = content,
-                universeWorld = { space.sharedUniverseWorldRoot() },
-                buildScope =
-                    terrainSurfaceRigBuildScope
-                        ?: CoroutineScope(SupervisorJob() + Dispatchers.Default).also { terrainSurfaceRigBuildScope = it },
-                // 槽位数随路径：环带 36（4 环 × 9）、瓦片流 64（`TileBudget` 的先验值）。
-                slotCapacity =
-                    if (desiredPath == TerrainPath.TILED) {
-                        TileBudget.SLOT_CAPACITY_TARGET
-                    } else {
-                        TerrainStreamer.DEFAULT_SLOT_CAPACITY
-                    },
-                // 切片 F1 组合根开关：null = 顶点色路径；非 null = 片元着色器路径。
-                shaderMaterialPath = TERRAIN_CHUNK_SHADER_PATH,
-                // 地形自阴影的唯一数据源（设计文档 §5）。产品行为 = 按 512 m 位移真烘；
-                // `horizon <度>` 调试指令可以临时换成常量图跑 B1 / B7 的 A/B。
-                horizonSource = terrainHorizonSource(),
-                terrainPath = desiredPath,
-            ).also {
-                terrainSurfaceRig = it
-                terrainSurfaceRigPath = desiredPath
-                // 载具照明灯（2026-12-11）：舱内宿主是"船就在你周围"的那个宿主，
-                // 由它打开灯；地表 Stage 的 rig 保持 0（那时灯属于停着的船，
-                // 身边一圈亮由 `AvatarLamp` 负责，两者不要叠）。
-                it.setShipLampGain(DebugSwitches.shipLampGain)
-            }
-    }
 
     /**
-     * 尝试把本帧交给 **T3 真几何地形**（切片 D 第一档：1 km 壳 + 顶点色 `UnlitMaterial`）。
+     * 尝试把本帧交给 **CDLOD 单一树真几何地形**（v3，取代旧 T3 多阶段框架）。
      *
-     * ## 接管判据（顺序，任何一步不满足就退回 T2）
+     * ## 接管判据（顺序，任何一步不满足就退回窗面 / 球面代理）
      *
      * 1. 目标必须是**固体天体**（岩质行星 / 卫星）—— 气巨 / 冰巨 / 恒星 / 黑洞没有实体地表；
      * 2. 高度场可解析（[terrainFieldOf] 非空）；
-     * 3. 视距够到地平线（[SurfaceDrawDistance.canUseTerrainBand]），否则地形块外缘会在天空里
-     *    露一条"世界尽头"硬边（硬约束 3）。2026-12-11 起**有大气天体**判的是"外缘与真地平线的
-     *    俯角差 ≤ 0.05°"（地球入口 ≈1.40 km）、无大气天体仍判 `1.2 × 地平距 ≤ 100 km`
-     *    （外缘是可见硬边，不能靠雾盖）。
+     * 3. 材质与本帧实例全部就绪；远处按地平距统一缩放，不以视距为换层阈值。
      *
-     * ## 第一档只验几何（不验片元着色）
+     * ## 实现
      *
-     * 这是 `t3-terrain-implementation-plan.md` §8 步 3 的口径：先把"锚点系 / `terrainRoot` /
-     * 槽池"这三件与深度无关的事用顶点色验通，片元着色（切片 F）在下一档接。
-     * 所以这里上传的是 [TerrainChunkMeshBuilder] 烘好顶点色的 [ChunkMesh]，材质是 `UnlitMaterial`。
+     * 本函数是 v3 CDLOD 的**唯一地形入口**：所有近域带岩质天体一律交给 [advanceCdlodTerrain]。
+     * 旧 V2 的"锚点系 / terrainRoot / 槽池 + CPU 接缝缝合"三层门控已随多阶段框架废弃
+     * （见 2026-12-13 重构报告）。
      *
-     * @param geometry 本帧物理半角最大的天体（与 T2 判据同源）
+     * @param geometry 本帧物理半角最大的天体（与窗面判据同源）
      * @param system 行星系
      * @param starDistanceAu 船到**主星**的距离（AU）。**不是** [SurfaceBandGeometry.distanceAu]
      *   （那个是眼到球心）；地表太阳平行光的强度只认前者 —— 混用在 1 AU 的行星上会得到
      *   `4e-5 AU`，强度直接顶到饱和上限（2026-11-24 实测日志：`主星=…4.2590e-05AU`）
-     * @param deltaSeconds 距上一帧的秒数（[TerrainStreamer] 的令牌桶用）
-     * @return `true` = 本帧已由地形块接管（调用方应直接返回，不再走 T2 窗面）
+     * @param deltaSeconds 距上一帧的秒数（保留签名兼容；CDLOD 路径不使用令牌桶）
+     * @return `true` = 本帧已由地形块接管（调用方应直接返回，不再走窗面）
      */
     private fun advanceTerrainBand(
         geometry: SurfaceBandGeometry,
@@ -23152,304 +23139,158 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     ): Boolean {
         val space = space ?: return false
 
-        // 只接固体天体；气巨 / 冰巨（`GAS_GIANT` / `ICE_GIANT`）与恒星 / 黑洞直接退回 T2
+        // v3 单一树 CDLOD：近域带内岩质天体一律交给 [CdlodSurfaceRig]（一棵树从球外接到贴地）。
+        // 旧 T3 多阶段框架（T0 圆面 / G 壳 / P 近层 + CPU 接缝缝合）已废弃（见 2026-12-13 重构报告）。
+        return advanceCdlodTerrain(space, geometry, system, starDistanceAu)
+    }
+
+    /**
+     * v3 **单一树 CDLOD** 的近域带接管（R1-E）：岩质天体从 1 AU 到 5 m 用**一棵树**画，
+     * 取代 [advanceTerrainBand] 其余部分的 T3 多阶段框架（槽池 + CPU 接缝缝合）。
+     *
+     * ## 与旧 T3 路径的差别
+     *
+     * 旧 V2 路径要"先装配槽位 → 全球壳就绪 → 近层铺满"三层门控；CDLOD 是**一帧选节点、
+     * 一帧写实例列表**（零顶点上传），没有生成延迟，所以没有旧槽池门控 /
+     * 接管等待 —— 进带当帧就能画，接管当帧就上屏。
+     *
+     * 高度场的角色不变：`TerrainHeightField.contactHeightM` 仍是"脚下接触面"的唯一来源
+     * （floating origin 的锚点高 + `eyeAboveGroundM`），但**几何高度**由顶点着色器的
+     * `cdHeight`（位置纯函数）在 GPU 上算，这里不把高度烘进顶点。
+     *
+     * ## 大气（R3，v2 §4.5）
+     *
+     * 本函数现在接**两层大气**：D 层眼心天穹（贴地全强度，60 km 起淡出）+ 太阳盘 +
+     * 当地地平线基星空；A 层体心临边光晕在 [CdlodSurfaceRig.update] 里按
+     * [com.spacetraveler.surface.AtmosphereLayerFade] 与 D 层互补淡入。
+     * 体积云 / 云团 / 空气透视**仍隐藏**：体积云不在 R3 范围（且 TILED 云团烘焙有
+     * BUG-0380 的 OOM 风险），空气透视层的后台烘焙与云团共用 [MeshBakeSlot]，先不引入。
+     *
+     * ## 还没做的
+     *
+     * - 体积云（cloudDome / cloudPuffs）：另一条线，R3 之后。
+     * - 空气透视（airDome）：待天空穹顶闭环 A/B 后再接（后台烘焙同 BUG-0380 路径）。
+     * - 出舱交接单 `lastSurfaceHandover` 仍按旧口径构造（`TerrainHeightField` 是碰撞权威）。
+     * - 出舱后的地表 Stage 由 `SurfaceWorldRig` 独立接 CDLOD（阶段 B），与舱内窗共享同一棵
+     *   树的高度场与渲染核心，两条路径用同一 `TerrainHeightField` 权威。
+     *
+     * @return `true` = 本帧地形已接管画面；`false` = 非岩质 / 无高度场，退回球面代理
+     */
+    private fun advanceCdlodTerrain(
+        space: PortholeSpace,
+        geometry: SurfaceBandGeometry,
+        system: PlanetarySystem,
+        starDistanceAu: Double,
+    ): Boolean {
+        // 只接固体天体；气巨 / 冰巨与恒星 / 黑洞退回球面代理（与旧路径同一道闸）。
         val body: BodyScale
-        val field: TerrainHeightField?
         val bodyLabel: String
         val planet = geometry.planet
         val moon = geometry.moon
         when {
             planet != null -> {
                 if (PlanetLanding.surfaceKindOf(planet) != PlanetSurfaceKind.ROCKY) {
-                    logTerrainGateRejectOnce(
-                        key = "非岩质/${planet.name}",
-                    ) { "T3-GATE 退：${planet.name} 不是岩质（${PlanetLanding.surfaceKindOf(planet)}）" }
-                    terrainTakeoverLatch.reset()
+                    logTerrainGateRejectOnce(key = "cdlod-非岩质/${planet.name}") {
+                        "CDLOD-GATE 退：${planet.name} 不是岩质（${PlanetLanding.surfaceKindOf(planet)}）"
+                    }
                     return false
                 }
                 val profile = PlanetLanding.profileOf(planet)
                 body = PlanetLanding.bodyScaleOf(planet).copy(radiusM = profile.surfaceRadiusM)
-                field = terrainFieldOf(planet)
                 bodyLabel = planet.name
             }
             moon != null -> {
                 val profile = PlanetLanding.profileOf(system.id, moon)
                 body = PlanetLanding.bodyScaleOf(system.id, moon).copy(radiusM = profile.surfaceRadiusM)
-                field = terrainFieldOf(system.id, moon)
                 bodyLabel = "${system.id}/moon/${moon.name}"
             }
             else -> {
-                logTerrainGateRejectOnce(
-                    key = "非行星非卫星/${geometry.body.label}",
-                ) { "T3-GATE 退：天体既不是行星也不是卫星（${geometry.body.label}）" }
-                terrainTakeoverLatch.reset()
+                logTerrainGateRejectOnce(key = "cdlod-非行星非卫星/${geometry.body.label}") {
+                    "CDLOD-GATE 退：天体既不是行星也不是卫星（${geometry.body.label}）"
+                }
                 return false
             }
         }
         val heightField =
-            field ?: run {
-                logTerrainGateRejectOnce(
-                    key = "高度场为空/$bodyLabel",
-                ) { "T3-GATE 退：高度场为空（$bodyLabel）" }
-                terrainTakeoverLatch.reset()
+            when {
+                planet != null -> terrainFieldOf(planet)
+                moon != null -> terrainFieldOf(system.id, moon)
+                else -> null
+            } ?: run {
+                logTerrainGateRejectOnce(key = "cdlod-高度场为空/$bodyLabel") {
+                    "CDLOD-GATE 退：高度场为空（$bodyLabel）"
+                }
                 return false
             }
 
         val radiusM = body.radiusM
-        // 锚点方向（**天体固定系**，径向**向外**）。必须用 `outwardDirectionUnit`：
-        // `centerDirection` 是天球系"眼 → 球心"（T2 着色器要用它），拿它当地体固定系方向
-        // 会把地形建到**镜像点**上 —— 2026-11-19 实测同一帧两个方向相差 6.4 km、
-        // 地形高差 271.8 m，碰撞按真外法线把船刷到离地 100 m，画面里却仍在地面下（BUG-0138）。
-        // 同一条约定见 `SurfaceContact.sample`（方向取"船位 − 球心"）与 `holdDistanceM`。
+        // 锚点方向（天体固定系，径向向外）：与旧路径同一条约定（`outwardDirectionUnit`，BUG-0138）。
         val anchorDirection = geometry.outwardDirectionUnit
-        // `sun phase` 的天顶真值：就是这一处锚点（T3 画的就是这一点，`sun phase` 要的是
-        // "脚下这一点正午"）。放在这里而不是摆位路径里，冷启恢复停靠态时才不会退回初值。
         terrainSunZenithBody = anchorDirection
-        // 眼在天体坐标系里的**带符号**高度（米）：盆地 / 海面以下为负，**不能**夹到 0。
-        // 夹 0 会把"平均球面下 1,130 m 的船"当成"贴着平均球面"，锚点整片抬到地形上方
-        // （2026-11-17「贴地整窗空白」的根因之一，见 `docs/bugs/BUG-00xx`）。
+        // 带符号高度与脚下接触面：与旧路径同一套口径（floating origin 锚点高 + 离地高度）。
         val signedAltitudeM = geometry.distanceAu * METERS_PER_AU - radiusM
-        // 脚下**接触面**高度（米，相对平均球面）：锚点摆位与锚点系的**同一个数**。
-        // 有液态水海洋时水下按海面 0 m（`contactHeightM`）：停在洋面时锚点必须在海面，
-        // 否则"离地"按海床算成 2 km、T3 视距判据（当前 100 km 上限）当场拒绝接管，
-        // 窗外退回 T2 又没有这个半角档 —— 贴海洋面的窗会整片空白。
         val groundHeightM = heightField.contactHeightM(anchorDirection)
-        // 脚下**原始地形**高度（米）：只进日志。水下时它是海床深度（与接触面差上千米），
-        // 留着它才能在 T3-GATE 的诊断行里分辨"贴在海面"与"贴在海床"。
-        val terrainHeightM = heightField.heightM(anchorDirection)
-        // 眼离**脚下接触面**的高度（米）：LOD 选块、视距、锚点偏移只认这个量。
-        // `eyeAltitudeM`（离平均球面）在地球上就是"海拔"，但玩家看到的是离地高度 ——
-        // 两者差一个接触面高度，盆地差 1 km 量级、深海盆地差 2 km 以上。
         val eyeAboveGroundM = (signedAltitudeM - groundHeightM).coerceAtLeast(0.0)
 
-        // 视距判据（硬约束 3）：不够到地平线就退回 T2，并清掉上一帧可能残留的地形块。
-        // 必须用**离地**高度：100 km 视距上限约束的是"眼睛到地平线"，不是海拔。
-        //
-        // 2026-12-11：**有大气天体改判角差**（`hasAtmosphere` 一路传进判据）。
-        // 距离口径在地球 545 m 以上会把所有高度一刀切掉，而 800 m 处地形画到 100 km 的
-        // 外缘与真地平线的俯角差是 **0°**（用户反馈"窗外只有一张贴图、没有距离感"）。
-        // 角差口径把地球的上沿抬到 ≈1.40 km；无大气天体仍走旧的距离口径（外缘是可见硬边）。
-        // 判据与数字见 `SurfaceDrawDistance.TAKEOVER_EDGE_GAP_DEG` 与
-        // `docs/design/t3-takeover-altitude-research.md` §2。
-        //
-        // 2026-11-30 第四轮：**进带与留带用两个判据**（单向滞回）。上升穿过上沿时
-        // `canUseTerrainBand` 当帧变假；若立刻收层，接管那一帧刚被 `hideSurfaceView`
-        // 归零的 T2 窗面还在从 0 淡入 ⇒ 0.45 s 内两层都不满，观感是"窗外闪一下"。
-        // 留带判据更宽（无大气 3% 视距 ⇒ 高度 6.1%；有大气 0.065° ⇒ 地球 1 396 → 1 495 m），
-        // 把这条边沿变成单向的；退层本身另有交接（见下）。
-        // ---- 全程分级加载（2026-12-11 晚，取代"视距够不够到地平线"）----
-        //
-        // 旧判据（距离口径 → 角差口径 → 门外预装配带）问的都是同一个问题：
-        // "**渲染距离**够不够画到地平线"。远带压缩（`TerrainRenderCompression`）把这个前提
-        // 换掉了：整片地形以眼为中心等比缩小 `k` 倍，渲染距离恒 ≤ 100 km，真实覆盖由 `k` 吸收。
-        // 于是"够不够"不再是问题 —— 岩质天体（上面已判过）在曲壳带内一律交给真几何。
-        //
-        // 谁能画只有一个判据：**有没有高度场**（上面 `heightField ?: return false`）。
-        // 画不画得满由内容就绪门控（`TerrainTakeoverGate`）与父级兜底负责，不再退回 T2。
-        // 压缩系数与真实/渲染两个覆盖数写进 `T3-TILED`，取证时一个高度一行可对。
-        // 装配 rig（惰性）：`universeWorld` 每次现取世界根，世界重建时 rig 自己重挂 `terrainRoot`
-        if (this.content == null) return false
-        val rig = terrainRigOrCreate(space) ?: return false
-
-        // 指向主星的方向（天体坐标）：光照、穹顶昼夜、T2 着色三处必须是同一个值
-        val sunDirectionBody = surfaceBands.sunDirectionOf(geometry, cruiseStarDirection)
-        // ## 太阳方向与天体身份必须分开处理（BUG-0169，2026-11-22）
-        //
-        // 第一性原理：**天体身份**（半径 / 高度场 / 种子）决定顶点布局，改了必须重建槽位；
-        // **太阳方向**是外部光照场，只改"这一帧谁在照它"，几何与顶点色都不该动。
-        // 旧实现把两者塞进同一个 `if`，于是 `sun phase` 一次调相就 `pool.close()` 36 块，
-        // 贴地覆盖掉回飞行姿态约 5 s，逃逸圈跟着翻走。
-        //
-        // 现在的分工：
-        // - 换天体 → [TerrainSurfaceRig.attach]（重建，必须 reset 所有权锁存，因为 `在画` 从 0 起）；
-        // - 只换太阳 → [TerrainSurfaceRig.setSunDirection]（只重写 uniform，**不重建、不 reset**）；
-        // - 顶点色降级路径把光照烘在顶点色里，没有 uniform 可改 → 只能走 attach
-        //   （该路径仅在 bundle 加载失败时使用，见 `bakesLightIntoVertexColor`）。
-        if (terrainSurfaceRigBodyLabel != bodyLabel) {
-            // attach 现在**只开始装配**（清池 + 后台生成占位网格），真正建满由 update 每帧泵
-            // （TerrainSurfaceRig.pumpPreparing，时间闸门）。返回 false 只剩防御性失败
-            // （上下文缺失），不再代表"建满与否"（BUG-0049 第 19 次）。
-            if (!rig.attach(body, heightField, sunDirectionBody)) {
-                terrainSurfaceRigBodyLabel = null
-                terrainSurfaceRigSunDirection = null
-                terrainTakeoverLatch.reset()
-                return false
+        val rig =
+            cdlodSurfaceRig
+                ?: CdlodSurfaceRig(universeWorld = { space.sharedUniverseWorldRoot() }, context = appContext)
+                    .also { cdlodSurfaceRig = it }
+        if (!rig.attach(body, heightField)) {
+            // 资源缺失（材质 bundle 未打包 / 网格建件失败）：本帧无树可画，退回球面代理。
+            logTerrainGateRejectOnce(key = "cdlod-资源未就绪/$bodyLabel") {
+                "CDLOD-GATE 退：单一树资源未就绪（$bodyLabel）"
             }
-            terrainSurfaceRigBodyLabel = bodyLabel
-            terrainSurfaceRigSunDirection = sunDirectionBody
-            // 换天体 = 槽位全部重建（`在画` 从 0 起），所有权从"进"重新判
-            terrainTakeoverLatch.reset()
-        } else if (rig.applySunDirection(sunDirectionBody)) {
-            // 只换了太阳（外部光照场）：片元路径在上面已就地重写 uniform —— 不重建、不 reset，
-            // 贴地覆盖与逃逸圈朝向都保持不变（BUG-0169）。
-            terrainSurfaceRigSunDirection = sunDirectionBody
-            if (rig.bakesLightIntoVertexColor) {
-                // 降级路径：光照烘死在顶点色里，重写 uniform 没用，只能重烘（整层重建一次）。
-                if (!rig.attach(body, heightField, sunDirectionBody)) {
-                    terrainSurfaceRigBodyLabel = null
-                    terrainSurfaceRigSunDirection = null
-                    terrainTakeoverLatch.reset()
-                    return false
-                }
-                terrainTakeoverLatch.reset()
-            }
+            return false
         }
 
-        // ---- 全程接管：直接上屏（2026-12-11 晚）----
-        //
-        // 预装配带（"只装不画"）与起飞侧退层交接（"先等 T2 窗面盖上来"）都是为
-        // **T3 ⇄ T2 换层**服务的。全程分级加载之后岩质天体不再退回 T2（压缩保证覆盖到地平线），
-        // 所以这两条路一起退场：
-        //
-        // - `setPublishingVisible(true)`：建好的块直接可见，没有"门外藏着"的阶段；
-        // - `terrainExitHandoverSinceNanos = 0`：不存在"等旧层淡入"的交接；
-        // - T3 与 T2 的切换现在只发生在**曲壳带边界（60°）**：那里 T3 随 `dropSurfaceOwnership`
-        //   一起收，窗外直接回到球面代理，不再经过 0.45 s 的双层交叉。
-        rig.setOwnershipActive(true)
-        rig.setPublishingVisible(true)
-        terrainPublishedLastFrame = true
-        terrainExitHandoverSinceNanos = 0L
-        // 锚点系：锚点落在**脚下地形面**上，所以 `anchorAltitudeM` 传的是地形高度
-        // （相对平均球面，盆地里为负）。`terrainRoot` 的摆位用的是 `eyeAboveGroundM`，
-        // 两者相减正好落在同一点 —— 传 0 会让块偏移与 `terrainRoot` 差一段地形高度。
+        // 锚点系：与旧路径同构（`anchorAltitudeM` 传接触面高，锚点落在脚下地形面上）。
         val frame =
             SurfaceFrame(
                 anchorDirection = anchorDirection,
                 bodyRadiusM = radiusM,
                 anchorAltitudeM = groundHeightM,
             )
-        val skyToStage = flight?.state?.value?.skyRotation ?: FlightQuat.IDENTITY
-        // 窗外世界的摆位视点：**水平取窗心、竖直取船体接触面**（两个坐标分量各有理由，
-        // 见 `surface/TerrainPlacementViewpoint.kt` 的表）：
-        // - 水平：Portal 只渲染窗平面之外的内容，按眼睛摆会把地形摆进房间；
-        // - 竖直：`eyeAboveGroundM` 是"船离地"，视点的 y 必须就是船的高度。
-        //   取窗心（y≈1.86）等于假设"窗心就是船"，整片地形会抬高 1.86 m ——
-        //   日志报 `离地=5.00m`、画面上地面只有 3.14 m 远（视差偏快，门里地面显得更近）。
-        //   2026-12-02 模拟器实测：改正前根变换 y=−3.14，改正后 −5.00（= −离地）。
-        // 见 `docs/bugs/BUG-0238-terrain-datum-uses-window-center.md`。
+        // CDLOD 已上屏不代表 A 已是 BODY。地形、临边光晕、穹顶和出舱交接都要体固 → 舱室。
+        val state = flight?.state?.value ?: return false
+        val bodyToStage = headingFrame.inBody(state).skyRotation
+        // 摆位视点：水平窗心、竖直船体接触面（与旧路径同一个 `terrainPlacementViewpointM`）。
         val viewpointWorldM =
             terrainPlacementViewpointM(
                 windowCenterM = space.nearestWindowCenterM(),
                 eyePositionM = currentEyePositionM(),
                 contactPlaneY = SHIP_CONTACT_PLANE_Y_M,
             )
-        // 注视方向 = 指向球心（脚下）：让最近环优先加载脚下，而不是视野边缘。
-        // 必须是**天体固定系**的下法线 = 外法线的反方向（`outwardDirectionUnit`，见 BUG-0138）。
-        val viewDirectionBody = -geometry.outwardDirectionUnit
+        // 主星方向（天体固定系，单位向量）：R2-D 光照 uniform（与下方 handover 同一条来源）。
+        val sunDirectionBody = surfaceBands.sunDirectionOf(geometry, cruiseStarDirection)
 
-        // 声明"画面归这套地形"（与 `dropSurfaceOwnership` 的 `false` 成对）：
-        // 只有真正走到要画的那一帧才允许上传 / 上屏。带外漏调的后果是"这一帧没画"，
-        // 而不是"地形永久留在舱室里"（BUG-0127 的结构闸门）。
+        val ready = rig.update(
+            frame = frame,
+            skyToStage = bodyToStage,
+            viewpointWorldM = viewpointWorldM,
+            eyeAboveGroundM = eyeAboveGroundM,
+            sunDirectionBody = sunDirectionBody,
+            // 细级锥轴 = VR 头显前向（内容空间）。不在舷窗里的地面也要画，只是锥外更粗。
+            viewForwardStage = currentViewerPose().forward,
+            docked = surfaceApproach.isDocked,
+        )
+        // 绑定成功不代表本帧已有可画的树。未就绪时不得撤代理或签发出舱交接单。
+        if (!ready) return false
         rig.setOwnershipActive(true)
-        val tick =
-            rig.update(
-                frame = frame,
-                skyToStage = skyToStage,
-                viewpointWorldM = viewpointWorldM,
-                eyeAboveGroundM = eyeAboveGroundM,
-                viewDirectionBody = viewDirectionBody,
-                deltaSeconds = deltaSeconds,
-                isTerrainEnabled = true,
-            )
-        // 全流程证据：地形分块流送（生成 / 上传 / 归还）。逐帧一行太贵，5 s 一行足够看出
-        // "在画数是不是在涨"；接管那一刻另有一行 `GATE T3_TAKEOVER pass=true`。
         FlightTrace.lineThrottled(
-            key = "t3.terrain.stream",
+            key = "t3.cdlod.stream",
             intervalSeconds = 5.0,
             channel = TraceChannel.MODEL,
         ) {
-            "T3 地形流送 天体=$bodyLabel 离地=${"%.1f".format(eyeAboveGroundM)}m ${tick.describe()}"
+            "T3-CDLOD 地形流送 天体=$bodyLabel 离地=${"%.1f".format(eyeAboveGroundM)}m ${rig.describe()}"
         }
 
-        // ---- 预装配期到此为止：块已经在槽位里，但还没到接管高度 ----
-        //
-        // 必须**在**内容就绪门控之前返回：预装配带的语义是"装好但不画"，
-        // 若继续往下走会 `setTerrainOwnedBody` + `hideSurfaceView`，
-        // 那就是提前接管（旧 bug 的另一面）。
-        // ---- 内容就绪门控（2026-11-18：黑窗 / "穿模看到深空"的根因）----
-        // 地形还在装配或第一批块还没上传时，**不能**宣告接管：接管会同时
-        // 跳过球面代理（`setTerrainOwnedBody`）并收起 T2 窗面（`hideSurfaceView`），
-        // 若此时可画的块数不足内环一圈，窗外就只剩星点。判据与门槛的理由见
-        // `TerrainTakeoverGate`（那里是可单测的纯函数，不在本类里再写一遍阈值）。
-        //
-        // 2026-11-21（BUG-0160 根因 D）：门控只管**第一次**接管。接管之后由
-        // `TerrainTakeoverLatch` 守住 —— 下降换 LOD 时 `在画` 会在门槛上下抖，
-        // 旧写法（每帧重新判 `canTakeOver`）每抖一次就整层退回 T2，实测一次停靠跳 5 次。
-        //
-        // ---- 交接门（2026-12-11，BUG-0359 的结构修法）----
-        //
-        // 旧门问的是"近层块数够不够"，于是 9 块（只覆盖脚下）就淡出整颗代理 ⇒
-        // 球冠其余 3/4 方向没有任何一层在画。
-        //
-        // 现在门只问一件事：**全球壳（S 层）画上了没有**。
-        // 壳是"整颗天体"的那一层（`TerrainSurfaceRig.isShellReady`），它一就绪，
-        // 代理淡出后每个方向都还有东西；近层块数从此只决定**叠加质量**，不决定交接。
-        // 这样也顺带解决了 BUG-0350 的死结：近层换级打转时，画面退化为壳，而不是黑天。
-        val requiredResidentChunks = TerrainTakeoverGate.requiredResidentChunks(tick.wantedChunkCount)
-        // 近层就绪 = 诊断口径（接管后仍要读它看"叠上来的覆盖够不够"），不再拦交接
-        val nearLayerReady =
-            terrainTakeoverLatch.update(
-                residentChunkCount = tick.residentChunkCount,
-                wantedChunkCount = tick.wantedChunkCount,
-                allowIncomplete = false,
-            )
-        val gateWaitedSeconds =
-            terrainTakeoverWait.elapsedSeconds(
-                bodyLabel = bodyLabel,
-                residentChunks = tick.residentChunkCount,
-                requiredChunks = requiredResidentChunks,
-                nowNanos = System.nanoTime(),
-            )
-        terrainLayerProbe.note(
-            space = space,
-            bodyLabel = bodyLabel,
-            body = body,
-            eyeAboveGroundM = eyeAboveGroundM,
-            radiusM = radiusM,
-            distanceAu = geometry.distanceAu,
-            residentChunks = tick.residentChunkCount,
-            wantedChunks = tick.wantedChunkCount,
-            requiredChunks = requiredResidentChunks,
-            shellText = rig.shellReadout(),
-        )
-        // 调试读数：接管前窗外到底是谁在画、还差多少块
-        surfaceBandReadout = terrainLayerProbe.readout
-        if (!rig.isShellReady) {
-            logTerrainGateRejectOnce("shell-not-ready") {
-                "T3-GATE 退：全球壳未就绪 已上屏=${tick.residentChunkCount}/$requiredResidentChunks " +
-                    "计划=${tick.wantedChunkCount} 离地=${"%.1f".format(eyeAboveGroundM)}m" +
-                    " 已等=${"%.1f".format(gateWaitedSeconds)}s" +
-                    "（本帧继续画球面代理；壳建好后整颗球由壳接住）"
-            }
-            return false
-        }
-        if (!nearLayerReady) {
-            // 壳就绪但近层还没铺满：这在设计上是**允许**的（壳兜底），只留一行证据。
-            //
-            // 为什么用**时间**节流而不是 `logTerrainGateRejectOnce` 的签名锁：
-            // 那条路每一帧都会被下面的 `terrainGateRejectKey = null`（接管成功的收尾）清空，
-            // 于是"签名相同"从来没成立过 —— 2026-12-11 实测这一行按帧刷（1.4 s 内 10 行），
-            // 正好把 `SURFACE-LAYERS` 挤出 logcat 环形缓冲。它是进度行，不是门沿事件。
-            FlightTrace.lineThrottled(
-                key = "t3.shell.backfill",
-                intervalSeconds = 5.0,
-                channel = TraceChannel.RENDER,
-            ) {
-                "T3-GATE 过（壳兜底）：重叠覆盖 已上屏=${tick.residentChunkCount}/" +
-                    "$requiredResidentChunks 计划=${tick.wantedChunkCount} " +
-                    "离地=${"%.1f".format(eyeAboveGroundM)}m 已等=${"%.1f".format(gateWaitedSeconds)}s"
-            }
-        }
-        terrainTakeoverWait.reset()
-
-        // ---- 出舱交接单（`P4-D6d`）：就录本帧 rig 正在用的那一份 ----
-        // 时机：内容门控之后。此时 `heightField` / `body` / `sunDirectionBody` / `skyToStage`
-        // 全部是本帧真正画出去的那一组；字段只被出舱指令读一次（单一写者）。
+        // ---- 出舱交接单（与旧路径同口径）：`TerrainHeightField` 仍是碰撞权威 ----
+        // （`sunDirectionBody` 已在上方算好并传给 rig，这里直接复用同一份。）
         val handover =
             SurfaceHandover(
                 bodyLabel = bodyLabel,
                 hierarchyChainText = currentHierarchyChainText(),
-                // 行星与卫星在交接单的 body 里长得一样，只有这一级能分出"站在卫星上"
                 bodyKind = if (moon != null) WarpTargetKind.MOON else WarpTargetKind.PLANET,
                 planetKind = planet?.kind,
                 body = body,
@@ -23458,73 +23299,53 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 anchorDirection = frame.anchorDirection,
                 groundHeightM = groundHeightM,
                 sunDirectionBody = sunDirectionBody,
-                skyToStage = skyToStage,
-                // 地表太阳平行光的三个量：与舱内那盏灯（`updateSystemLight`）同源，
-                // 都取本帧这颗主星的读数 —— 两处各算一套必然让"舱内亮度"与"地表色温"分叉。
-                // 距离必须用 `starDistanceAu`（船→主星），不能用 `geometry.distanceAu`（眼→球心）。
+                skyToStage = bodyToStage,
                 starTemperatureK = system.centerTemperatureK,
                 starLuminositySolar = system.centerLuminositySolar,
                 starDistanceAu = starDistanceAu,
-                // 本轮机头恒朝 Stage −Z（`design/egress.md` §1.4）
                 shipYawRadians = 0f,
                 portalGeneration = cabinDoorGeneration,
                 playerCount = 1,
                 capturedAtNanos = System.nanoTime(),
             )
-        // 天体几何退化时**不出舱**：交接单在帧循环里构造，不能靠抛异常表达"这次不行"。
-        if (!handover.isUsable) {
-            lastSurfaceHandover = null
-            Log.w(
-                TAG_EDITOR_HOST,
-                "EGRESS: T3 交接单不可用，撤回出舱（天体=$bodyLabel " +
-                    "落点方向=${frame.anchorDirection.length()} 太阳方向=${sunDirectionBody.length()} " +
-                    "落点高=$groundHeightM）",
-            )
-        } else {
-            lastSurfaceHandover = handover
-        }
+        lastSurfaceHandover = if (surfaceHandover.isActive && handover.isUsable) handover else null
 
-        // 地面天空（切片 H）：地平线以上是大气散射，以下也是同色 —— 于是地形块的
-        // **边缘不再是"世界尽头"**，它被雾拉到与天空同色（`AtmosphereSky` 的文件头）。
-        //
-        // 用 `groundSkyLook` 而不是 `GroundSkyOrientation.rotation`：大气是轴对称的，
-        // 没有"星空朝向"可言；那份带 `BodyFromSky` 叙事姿态的旋转只给星点 / 银河带用。
+        // ---- 接管画面 + R3 大气（v2 §4.5）----
+        // 顺序不能换：先声明"这颗天体归地形"，再收窗面（与旧路径同一条不变式）。
+        space.setTerrainOwnedBody(geometry.body.label)
+        space.hideSurfaceView()
+
+        // 大气两层（v2 §4.5 / BUG-0360）：D 层眼心天穹（贴地全强度）+ A 层体心临边光晕
+        // （在 [CdlodSurfaceRig.update] 里，与 D 层按 60→120 km 互补淡入）。体积云不在
+        // R3 范围（另一条线，且 TILED 云团烘焙有 BUG-0380 的 OOM 风险），本路径保持隐藏，
+        // 窗外是"地形 + 大气 + 星空"的干净画面。
         val atmosphere = AtmosphereProfile.of(body)
         val look =
             groundSkyLook(
                 frame = frame,
                 sunDirectionBody = sunDirectionBody,
-                skyToStage = skyToStage,
+                skyToStage = bodyToStage,
                 hasAtmosphere = body.hasAtmosphere,
-                // 火星（ARID）的白天是暖尘色，不能沿用写死的地球蓝（2026-11-18 缺陷）
                 daySky = GroundSkyPalette.daySkyOf(body.climate),
-                // 云感知（W7）：阴天穹顶与环境光一起压暗去饱和（与出舱态同一个参数）
                 cloudCoverage01 = atmosphere.cloudCoverage01,
-                // 逐通道天顶份额（V3）：与地表 Stage 同一份（`GroundSkyLook.zenithShares`）
                 profile = atmosphere,
             )
-        // 贴地天空层半径（BUG-0217）：舱内这档天球半径是 1000 m（穹顶 980 m），而地形块
-        // 画到 `rig.viewDistanceM`（贴地 5 m 时约 1.8 km）—— 同一条"加法层比地形近就会压
-        // 在路面上"的不变式在**窗内**同样成立，所以先把四层穹顶推到地形之外再画。
-        // 与地表 Stage 共用同一个纯函数（`SurfaceSkyDistance`），不另立口径。
-        space.setSkyLayerRadiusM(SurfaceSkyDistance.layerRadiusM(rig.viewDistanceM).toFloat())
-        // ---- 大气两层的交接（2026-12-11 晚，BUG-0360）----
-        //
-        // 穹顶是"以眼为球心的加法球"。贴地时它是对的（大气确实在所有方向）；
-        // 而 100 km 以上玩家已经在大气之上，再画一个包住眼的蓝球就是把整个太空染蓝。
-        //
-        // 旧实现是在 100 km 上一刀切掉；现在改成**连续交叉**：眼心穹顶在 60 → 120 km
-        // 之间淡到 0，同时体心临边光晕（`TerrainSurfaceRig` 的 A 层）从 0 淡到 1
-        // （曲线见 `AtmosphereLayerFade`，两者之和恒为 1）。于是下降穿过 100 km 时
-        // 窗内不会"忽然多/少一整片蓝"，而"曲壳带入口 → 100 km"这段长航程也终于有大气。
+        // 取证必须分别经过 ENU 和地形根，不能拿同一条推导自证（BUG-0145 / BUG-0375）。
+        lastGroundUpStage = look.enuToStage.rotate(Vec3(0f, 0f, 1f))
+        lastGroundNormalStage = bodyToStage.rotate(anchorDirection.toVec3())
+        // 天空层半径：CDLOD 覆盖到地平线，加法层必须比地形远（BUG-0217 同一条不变式）。
+        space.setSkyLayerRadiusM(
+            SurfaceSkyDistance.layerRadiusM(
+                SurfaceDrawDistance.horizonReachM(radiusM, eyeAboveGroundM),
+            ).toFloat(),
+        )
+        // D 层眼心天穹强度：贴地全强度，60→120 km 淡出（与 A 层临边光晕互补）。
         val domeStrength =
             if (body.hasAtmosphere) AtmosphereLayerFade.domeStrength01(eyeAboveGroundM) else 0f
         if (domeStrength > 0f) {
             space.showSkyDome(
                 model = surfaceBands.ensureAtmosphereDome(portholeSkyRadiusM, look.zenithShares),
                 rotation = look.enuToStage,
-                // 地平线色：夜面按"有没有大气"分成气辉 / 真空两档（BUG-0161 的唯一判据）；
-                // 再乘本帧强度 —— 加法层没有独立的 alpha 端口，亮度缩放等价于淡出。
                 red = look.horizon.red * domeStrength,
                 green = look.horizon.green * domeStrength,
                 blue = look.horizon.blue * domeStrength,
@@ -23532,117 +23353,24 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         } else {
             space.hideSkyDome()
         }
-
-        // 体积云（阶段 1.3，模拟器版）：与天空穹顶同一个 ENU → Stage，另一个**透明**球。
-        // 云基色 = 白昼云白 × 昼夜因子，与天空穹顶同一时刻亮 / 暗（见 CloudLayer.cloudBaseColor）。
-        // 材质基色只承担"方位无关"的那一半：白昼亮度与昼夜／大气；顶点色承担
-        // 不透明度（alpha）与天顶光下的自阴影亮度（RGB），见 CloudDomeShading。
+        // 太阳盘：白昼有太阳才画（与旧路径同一套 SunDisk / SunAngularSize；火星半角按真实角径）。
         val sunUp = AtmosphereSky.sunUp(sunDirectionBody, frame.up)
-        val cloudColor = CloudLayer.cloudBaseColor(body.hasAtmosphere, sunUp)
-        // 后台烘焙：还没烘好时返回 null（主线程不再冻 2.7 s），这时把云穹顶藏起来，
-        // 天空穹顶照常画 —— 见 SurfaceBandAssembly.ensureCloudDome 的实测数据。
-        val cloudDomeModel =
-            surfaceBands.ensureCloudDome(
-                skyRadiusM = portholeSkyRadiusM,
-                seed = body.seed,
-                // 与 T2 着色器同一个云量：否则贴地前后云多寡会跳
-                coverage =
-                    PlanetAppearanceSource
-                        .appearanceOf(PlanetSurfaceKind.ROCKY, body)
-                        .cloudCoverage,
-                // 换基：穹顶顶点是当地 ENU，云场方向是天体坐标系
-                frame = frame,
-                deck = CloudDeck.of(atmosphere),
-            )
-        if (cloudDomeModel == null || !cloudDomeVisible || domeStrength <= 0f) {
-            space.hideCloudDome()
-        } else {
-            space.showCloudDome(
-                model = cloudDomeModel,
-                rotation = look.enuToStage,
-                // 与天空穹顶同一条淡出曲线：云是"加法球里的一层"，穹顶淡到 0 时它必须同步淡掉，
-                // 否则 60–120 km 之间会剩下"没有天空的云"。
-                red = cloudColor.red * domeStrength,
-                green = cloudColor.green * domeStrength,
-                blue = cloudColor.blue * domeStrength,
-            )
-        }
-
-        // 云团粒子层（"穹顶 + 粒子"混合方案）：几百片软边四边形，补掉底云"方块边"。
-        // 它与底云共用种子 / 云量 / 落点格，所以两条烘焙同时起、同时到；图集贴图走预热，
-        // 还没建好时 showCloudPuffs 返回 false（底云照常在画，不会出现空天）。
-        val cloudPuffModel =
-            surfaceBands.ensureCloudPuffs(
-                skyRadiusM = portholeSkyRadiusM,
-                seed = body.seed,
-                coverage =
-                    PlanetAppearanceSource
-                        .appearanceOf(PlanetSurfaceKind.ROCKY, body)
-                        .cloudCoverage,
-                frame = frame,
-                deck = CloudDeck.of(atmosphere),
-            )
-        if (cloudPuffModel == null || domeStrength <= 0f || !cloudDomeVisible || !cloudPuffsVisible) {
-            space.hideCloudPuffs()
-        } else {
-            space.showCloudPuffs(
-                model = cloudPuffModel,
-                rotation = look.enuToStage,
-                red = cloudColor.red * domeStrength,
-                green = cloudColor.green * domeStrength,
-                blue = cloudColor.blue * domeStrength,
-            )
-        }
-
-        // 空气透视层：云前面那段空气（`AerialPerspective`）。必须**最后 show** ——
-        // 半径 0.25 档比云穹顶与云团都靠内，"远 → 近"排序会把它画在所有云之后。
-        // 基色取 horizon（与天空穹顶同一个值）：这一层"空白天区逐像素不变"的恒等性质全靠它。
-        // 整体不透明度写昼夜因子：夜里整层退场，否则气辉底光会把星星洗灰。
-        // 可见性不跟云联动：晴空处这一层等于没画（恒等），独立开关才能做恒等性 A/B。
-        val airDomeModel =
-            surfaceBands.ensureAirDome(
-                skyRadiusM = portholeSkyRadiusM,
-                seed = body.seed,
-                frame = frame,
-                zenithShares = look.zenithShares,
-                profile = atmosphere,
-                deck = CloudDeck.of(atmosphere),
-            )
-        if (airDomeModel == null || domeStrength <= 0f || !airDomeVisible) {
-            space.hideAirDome()
-        } else {
-            space.showAirDome(
-                model = airDomeModel,
-                rotation = look.enuToStage,
-                red = look.horizon.red,
-                green = look.horizon.green,
-                blue = look.horizon.blue,
-                // 昼夜因子 × 穹顶强度：空气透视是"穹顶这条腿"的一部分，必须与它同步淡出。
-                opacity = (AtmosphereSky.dayFactor(body.hasAtmosphere, sunUp).toFloat() * domeStrength)
-                    .coerceIn(0f, 1f),
-            )
-        }
-
-        // 太阳盘（Phase 2.2）：太阳本体，与云穹顶同一个 ENU → Stage 骨架的加法面片。
-        // 方向 = sunDirectionBody 投到当地 ENU 基；亮度随 sunUp 起落，地平线以下隐藏。
-        // 太阳盘是光球本身，与有无大气无关（月球白昼照样有太阳盘，只是没有散射天光）。
-        val sunEnu =
-            Vec3(
-                DoubleVec3.dot(sunDirectionBody, frame.east).toFloat(),
-                DoubleVec3.dot(sunDirectionBody, frame.north).toFloat(),
-                DoubleVec3.dot(sunDirectionBody, frame.up).toFloat(),
-            ).normalized()
-        val sunDiskBrightness = SunDisk.brightness(sunUp)
+        // 地面天空只在接近地表时逐渐接替飞行天空，远处不重复画恒星或改写星空朝向。
+        val localSkyShare = AtmosphereLayerFade.domeStrength01(eyeAboveGroundM)
+        val sunDiskBrightness = SunDisk.brightness(sunUp) * localSkyShare
         if (sunDiskBrightness > 0f) {
-            // 半角按**真实角径**现算（V7）：主星半径 × 星体距离，与 T1 / T2 同一个函数。
-            // 固定 0.267° 会把 1.52 AU 的火星太阳画大 52%（火星物理半角只有 0.175°）。
+            val sunEnu =
+                Vec3(
+                    DoubleVec3.dot(sunDirectionBody, frame.east).toFloat(),
+                    DoubleVec3.dot(sunDirectionBody, frame.north).toFloat(),
+                    DoubleVec3.dot(sunDirectionBody, frame.up).toFloat(),
+                ).normalized()
             val starRadiusAu = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
             val sunHalfAngleDeg = SunAngularSize.halfAngleDegreesOfAu(starRadiusAu, starDistanceAu)
             space.showSunDisk(
                 directionEnu = sunEnu,
                 rotation = look.enuToStage,
-                halfAngleDeg =
-                    if (sunHalfAngleDeg > 0f) sunHalfAngleDeg else SunDisk.HALF_ANGLE_DEG,
+                halfAngleDeg = if (sunHalfAngleDeg > 0f) sunHalfAngleDeg else SunDisk.HALF_ANGLE_DEG,
                 red = SunDisk.DISK_COLOR_RED * sunDiskBrightness,
                 green = SunDisk.DISK_COLOR_GREEN * sunDiskBrightness,
                 blue = SunDisk.DISK_COLOR_BLUE * sunDiskBrightness,
@@ -23650,107 +23378,63 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         } else {
             space.hideSunDisk()
         }
-        // 全流程证据：贴地带四层装饰（天空穹顶 / 云穹顶 / 云团 / 太阳盘）各自画没画。
-        // 这四层任何一层"该画却没画"都会让窗外看起来像"贴地失败"，而 T3-GATE 是绿的。
+        // 云穹顶 / 云团 / 空气透视：R3 不含云；空气透视层的后台烘焙与 BUG-0380 的
+        // 云团烘焙共用 [MeshBakeSlot]，先不引入（保持隐藏，天空穹顶已能盖掉灰天）。
+        space.hideCloudDome()
+        space.hideCloudPuffs()
+        space.hideAirDome()
+        // 星空层朝向：当地地平线基 + 天体基准姿态（有大气白天被散射穹顶淹掉、夜里可见）。
+        space.setGroundSkyOrientation(
+            if (localSkyShare <= 0f) null else FlightQuat.slerp(
+                headingFrame.inSky(state).skyRotation,
+                GroundSkyOrientation.rotation(
+                    look.enuToStage,
+                    GroundSkyOrientation.enuFromBody(frame.east, frame.north, frame.up),
+                    GroundSkyOrientation.bodyBaseAttitude(body.seed),
+                ),
+                localSkyShare,
+            ),
+        )
         noteRenderVisibility(
-            skyDome = true,
-            cloudDome = cloudDomeModel != null && cloudDomeVisible,
-            cloudPuffs = cloudPuffModel != null && cloudDomeVisible && cloudPuffsVisible,
+            skyDome = domeStrength > 0f,
+            cloudDome = false,
+            cloudPuffs = false,
             sunDisk = sunDiskBrightness > 0f,
             label = bodyLabel,
         )
 
-        // 星空层朝向（切片 H，R-T3-4）：当地地平线基 + 天体基准姿态。
-        // 有大气时白天被散射穹顶淹掉、夜里照常可见；无大气（月球）则星空直下地平线。
-        // `R_ground = StageFromENU ∘ ENUFromBody ∘ BodyFromSky`，`StageFromENU` 复用 `look.enuToStage`
-        // （与地形块同一个旋转，见 `GroundSkyOrientation` 文件头"不许各算一份"）。
-        space.setGroundSkyOrientation(
-            GroundSkyOrientation.rotation(
-                look.enuToStage,
-                GroundSkyOrientation.enuFromBody(frame.east, frame.north, frame.up),
-                GroundSkyOrientation.bodyBaseAttitude(body.seed),
-            ),
-        )
-
-        // 诊断日志（节流）：有活动（生成/上传/归还）即打，或每 60 帧打一次心跳。
-        // 目的：定位"贴地后槽位占用=0"到底卡在生成、上传还是根本没进 update。
-        // 2026-11-17 追加「上Stage / 窗外·上」两项（BUG-0123 §13）：24 块在画、上传 0 失败、
-        // 片元纯洋红却一个像素都没有 —— 必须先确定"窗朝哪儿"，再看地形摆到了哪一侧。
-        // `上Stage` = ENU 的 +Z 经 `enuToStage` 转到 Stage（真上方向）；`窗外·上` =
-        // 眼→窗心 与它���点积（+1 仰视天顶 / 0 平视 / −1 俯视地面）。
-        val upStage = look.enuToStage.rotate(Vec3(0f, 0f, 1f))
-        // 「地法线Stage」= `R·当地天顶`，**不经过** `enuToStage` 的 ENU 复合链。
-        // 为什么单独一项（BUG-0148 第 2 次复现）：地形块与星空都只乘 `skyRotation`，
-        // 所以"地面到底在脚下还是头顶"的权威读数是这一项；`上Stage` 还掺了 ENU→Stage 的
-        // 复合（`enuFromBody` 的方向约定），两者不一致时先信这一项。
-        val groundNormalStage =
-            skyToStage.rotate(
-                Vec3(frame.up.x.toFloat(), frame.up.y.toFloat(), frame.up.z.toFloat()),
-            )
-        lastGroundUpStage = upStage
-        lastGroundNormalStage = groundNormalStage
-        val outwardWindow = (viewpointWorldM - currentEyePositionM()).normalized()
-        terrainDebugFrameCounter++
-        // 节流（2026-11-30 第二轮）：预装配 + 低空细化期**每帧都有** build/upload/eviction，
-        // 旧条件会在下降段刷出 20 行/秒的巨型行，把 logcat 环形缓冲冲掉 —— 于是"接管发生在
-        // 多高"这类真正要看的行反而读不到（实测 60 s 后缓冲里只剩 T3-DIAG）。
-        // 现在：有活动时最多 5 帧一行；没活动时 60 帧一行心跳。
-        val activeThisFrame = tick.builds.isNotEmpty() || tick.uploads.isNotEmpty() || tick.evictions.isNotEmpty()
-        if ((activeThisFrame && terrainDebugFrameCounter % 5L == 0L) || terrainDebugFrameCounter % 60L == 0L) {
+        surfaceBandReadout =
+            "T3-CDLOD 天体=${geometry.body.label} 离地=${"%.1f".format(eyeAboveGroundM)}m " +
+                rig.describe()
+        // R3 大气取证：CDLOD 路径的大气层状态读数（穹/晕互补强度 + 太阳盘）。
+        // `surface gpu status` 与 CDLOD-ATMOS 日志用于检查 60→120 km 大气过渡。
+        val atmosphereText =
+            AtmosphereLayerFade.describe(eyeAboveGroundM, body.hasAtmosphere) +
+                " 太阳盘=${if (sunDiskBrightness > 0f) "亮" else "收"}"
+        cdlodAtmosphereReadout = atmosphereText
+        val atmosphereNowNanos = System.nanoTime()
+        val atmosphereIntervalNanos =
+            (SURFACE_LAYERS_LOG_INTERVAL_SECONDS * NANOS_PER_SECOND).toLong()
+        if (
+            lastCdlodAtmosphereLogNanos == 0L ||
+            atmosphereNowNanos - lastCdlodAtmosphereLogNanos >= atmosphereIntervalNanos
+        ) {
+            lastCdlodAtmosphereLogNanos = atmosphereNowNanos
             Log.i(
                 TAG_EDITOR_HOST,
-                "T3-DIAG 帧=$terrainDebugFrameCounter 离地=${"%.2f".format(eyeAboveGroundM)}m " +
-                    "接触面高=${"%.1f".format(groundHeightM)}m " +
-                    "地形高=${"%.1f".format(terrainHeightM)}m " +
-                    "代数=${"%.2f".format(signedAltitudeM)}m 半径=${"%.0f".format(radiusM)}m " +
-                    "距心=${"%.1f".format(geometry.distanceAu * METERS_PER_AU)}m " +
-                    "视点=(${"%.2f".format(viewpointWorldM.x)},${"%.2f".format(viewpointWorldM.y)},${"%.2f".format(viewpointWorldM.z)}) " +
-                    "上Stage=(${"%.2f".format(upStage.x)},${"%.2f".format(upStage.y)},${"%.2f".format(upStage.z)}) " +
-                    "地法线Stage=(${"%.2f".format(groundNormalStage.x)},${"%.2f".format(groundNormalStage.y)},${"%.2f".format(groundNormalStage.z)}) " +
-                    "窗外·上=${"%.3f".format(Vec3.dot(outwardWindow, upStage))} " +
-                    // 太阳·地法线 = sin(太阳高度角)（1 = 正午 / 0 = 地平线 / 负 = 夜面）。
-                    // 为什么必须有这一项（BUG-0123 §16.4）：环境光 0.30 是**逐像素均匀**的，
-                    // 夜里太阳项为 0 时，着色器无论细节多强都只能画出一块平色 ——
-                    // 没有这条读数就无法区分"细节幅度太小"和"这一面根本没直射光"。
-                    "太阳·地法线=${"%.2f".format(AtmosphereSky.sunUp(sunDirectionBody, frame.up))} " +
-                    // 穹顶基色 = 地形雾的饱和目标（**同一份值**）。BUG-0161 的判据就落在这里：
-                    // 有大气夜面必须显著亮于真空夜面，且两者都不能是白昼色。没有这条读数时
-                    // 只能对着截图猜"窗户里那块蓝到底是天还是海"（2026-11-21 实测踩过）。
-                    "天空=(${"%.3f".format(look.horizon.red)},${"%.3f".format(look.horizon.green)}," +
-                    "${"%.3f".format(look.horizon.blue)}) 大气=${if (body.hasAtmosphere) "有" else "无"} " +
-                    "锚向=${frame.anchorDirection.describe()} ${tick.describe()} ${rig.describe()}",
+                "CDLOD-ATMOS 天体=$bodyLabel 离地=${"%.1f".format(eyeAboveGroundM / 1_000.0)}km $atmosphereText",
             )
         }
-
-        surfaceBandReadout =
-            "T3贴地 天体=${geometry.body.label} 离地=${"%.1f".format(eyeAboveGroundM)}m " +
-                "计划=${tick.wantedChunkCount} 常驻=${tick.pinnedChunkCount} 在画=${tick.residentChunkCount} " +
-                rig.describe() + " | " + terrainLayerProbe.readout
-
-        // 隐藏 T2 窗面四边形：地形块接管画面。四边形仍留作降级（R-T3-1 的中间态），但此刻不画。
-        // 顺序不能换：先声明"这颗天体归 T3"，再收窗面 —— `hideSurfaceView` 会清掉 T2 的
-        // 交接标记，若先收后声明，中间这一帧代理球会被建出来（并一直留到下一帧重建）。
-        space.setTerrainOwnedBody(geometry.body.label)
-        space.hideSurfaceView()
+        terrainGateRejectKey = null
         if (flowT3Label != bodyLabel) {
             flowT3Label = bodyLabel
-            // 全流程证据：T3 真几何地形接管（"贴地后窗外到底是谁在画"的最终答案）。
-            // 只在**接管边沿**打一行：这段每帧都走，逐帧打会在贴地时刷出 80 行/秒，
-            // 把 FLOW 阶段行挤出 logcat 环形缓冲（本脚本读不到 SURFACE_APPROACH 就是这么丢的）。
             FlightTrace.gate("T3_TAKEOVER", true) {
-                "天体=$bodyLabel 离地=${"%.1f".format(eyeAboveGroundM)}m" +
-                    " 计划=${tick.wantedChunkCount} 常驻=${tick.pinnedChunkCount}" +
-                    " 在画=${tick.residentChunkCount} 半径=${"%.0f".format(radiusM)}m"
+                "天体=$bodyLabel 离地=${"%.1f".format(eyeAboveGroundM)}m 半径=${"%.0f".format(radiusM)}m ${rig.describe()}"
             }
             FlightTrace.line(TraceChannel.RENDER) {
-                "T3 地形登台 天体=$bodyLabel 离地=${"%.1f".format(eyeAboveGroundM)}m" +
-                    " 在画=${tick.residentChunkCount}/${tick.wantedChunkCount}" +
-                    " 阶段=${flowWatchdog.stage?.token ?: "?"}"
+                "T3-CDLOD 地形登台 天体=$bodyLabel 离地=${"%.1f".format(eyeAboveGroundM)}m ${rig.describe()}"
             }
         }
-        // 接管成功 = 上一段"被拒"结束：清掉签名，下一次被拒（换天体 / 掉出视距）会重新打一行
-        terrainGateRejectKey = null
-        // 预装配签名同清：起飞爬升再次进入预装配带时要能重新打一行"装配中"
         return true
     }
 
@@ -24657,8 +24341,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             )
         advanceShearCurtainTuning(session, stepSeconds)
         if (curtainActive) {
-            // 相位按**当帧波速**累加（不是按秒乘波速）：波速在 2 s 内渐变时相位必须连续。
-            shearCurtainPhaseRadians += stepSeconds * currentShearCurtainTuning.waveSpeedRadPerSecond
+            // 相位按**当帧滚动速度**累加（不是按秒乘速度）：速度在 2 s 内渐变时相位必须连续。
+            // 累加后立刻回卷：噪声对相位严格 `2π` 周期，回卷不改变画面，
+            // 却让长会话里的相位不会涨到 `10⁴` 量级把 float 精度磨掉（届时噪声会"跳格"）。
+            shearCurtainPhaseRadians =
+                WarpRedshiftCurtain.wrapPhase(
+                    shearCurtainPhaseRadians +
+                        stepSeconds * currentShearCurtainTuning.scrollSpeedRadPerSecond,
+                )
         }
         advanceRedshiftCurtain(session, stepSeconds)
         if (shearActive == warpShearActive) return
@@ -24677,12 +24367,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 " 红移=#%06X".format(tuning.rearRgb) +
                 " β=%.4f".format(tuning.beta) +
                 " 蓝移锥=%.1f°".format(RelativisticDoppler.blueshiftConeHalfAngleDegrees(tuning.beta)) +
-                " 边缘=%.1f°".format(tuning.rimAngleDeg) +
-                " 破碎=%.2f".format(tuning.edgeBreakup) +
-                " 波速=%.2f rad/s".format(tuning.waveSpeedRadPerSecond) +
-                " 边缘波形=不规则×%d".format(WarpRedshiftCurtain.EDGE_WAVE_COMPONENT_COUNT) +
-                " 中心上限=%.2f".format(WarpRedshiftCurtain.CENTER_BRIGHTNESS_CEILING) +
-                " 亮度=%.2f".format(tuning.peakStrength) +
+                " 覆盖=%.0f°半球×2".format(WarpRedshiftCurtain.HALF_COVERAGE_DEG) +
+                " 噪声深度=%.2f".format(tuning.noiseDepth) +
+                " 滚动=%.2f rad/s".format(tuning.scrollSpeedRadPerSecond) +
+                " 噪声分量=%d".format(WarpRedshiftCurtain.NOISE_COMPONENT_COUNT) +
+                " 拉长×%.1f".format(WarpRedshiftCurtain.noiseStretchRatio()) +
+                " 峰值亮度=%.2f".format(tuning.peakStrength) +
                 " 光束最长=${"%.1f".format(StarDustLengthTable.shearMaxLengthMeters(tier))} m" +
                 " 梭=%.2f m/%.2f".format(WarpLens.radiusM(tier), WarpLens.ratio(tier)) +
                 " 星系=${session.location.galaxyId ?: "-"}",
@@ -24921,10 +24611,29 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val content = this.content ?: return null
         val rig =
             warpApproachRig
-                ?: WarpApproachRig(content, universeWorld = { space?.universeWorldRoot }, useShaderDisk = galaxyDiskUsesShader).also {
-                    warpApproachRig = it
-                }
-        rig.prepare(galaxyId)
+                ?: WarpApproachRig(
+                    content,
+                    universeWorld = { space?.universeWorldRoot },
+                    useShaderDisk = galaxyDiskUsesShader,
+                    deepSkyAtlasProvider = { sharedDeepSkyAtlasTexture(appContext) },
+                ).also { warpApproachRig = it }
+        // 星系团走"整团放大"那条路（2026-12-11 负责人反馈）：团不再烘单颗星系模型，
+        // 而是摊成 4 层成员星系贴片，放大时逐层淡入。判据只用"这个目标是不是团"：
+        // 真实路径看 `WarpTargetKind`，演示路径（`galaxy approach <id>`）看 id。
+        val clusterTarget =
+            if (demo) null else session.warpTarget()?.takeIf { it.kind == WarpTargetKind.GALAXY_CLUSTER }
+        val clusterMemberCount =
+            when {
+                clusterTarget != null -> dockedMemberCountOf(clusterTarget)
+                demo && StarMapTargets.isClusterId(galaxyId) ->
+                    warpTargeting?.childrenOf(galaxyId)?.size ?: 0
+                else -> null
+            }
+        if (clusterMemberCount != null) {
+            rig.prepareCluster(galaxyId, clusterMemberCount)
+        } else {
+            rig.prepare(galaxyId)
+        }
 
         val viewer = currentViewerPose()
         // 模型沿**目标方向**摆（不是沿头姿）：玩家侧头看窗时，星系仍在船的航向上
@@ -25352,7 +25061,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val galaxyId = debugApproachGalaxyId ?: return "WARP: 演示启动失败（没有可贴脸的星系）"
         val seconds = WarpApproachTimeline.WINDOW_SECONDS / debugApproachSpeed
         return "WARP: 逼近演示开始 星系=$galaxyId 倍率=${"%.2f".format(Locale.US, debugApproachSpeed)} " +
-            "时长=${"%.1f".format(Locale.US, seconds)} s（六段：光点 10→6 / 光斑 6→3 / 模型 3→2.4 / 贴脸 2.4→0.6 / 拉线 0.6→0.05 / 白闪换天）"
+            "时长=${"%.1f".format(Locale.US, seconds)} s（六段：光点 10→6 / 光斑 6→3 / 显形 3→2.4 / " +
+            "**原地放大** 2.4→0.6（距离恒 ${"%.1f".format(WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M)} m，" +
+            "倍率 1→${"%.1f".format(WarpApproachTimeline.IN_FACE_SCALE)}，点云逐层填充）/ " +
+            "拉线 0.6→0.05 / 白闪换天）"
     }
 
     /**
@@ -25644,99 +25356,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         return text
     }
 
-    /**
-     * `surface pin ...` 的回执：T3 流式调度探针（驱动代码见 `debug/probe/surface/TerrainStreamProbe`）。
-     *
-     * ## 为什么拆成"起一次 / 读回执"两条
-     *
-     * 装配 9 份 625 顶点网格在模拟器上约 0.5 s/份，跑三段还要一百多帧；同步等会把这条
-     * 调试 HTTP 请求拖到超时（调试服务器是单线程的，一卡整条通道都没响应）。
-     * 所以 `run` 只启动任务，结果留在探针里，再发一次裸的 `surface pin` 读整段回执。
-     *
-     * ## 为什么容器换了要重建探针
-     *
-     * 探针的槽位池把实体挂在 `SpatialViewContent` 上。Stage 重建会换容器，
-     * 旧容器上的实体已随场景死掉（BUG-0091 的形态：指向已关资源的实体），
-     * 所以按 content 身份判一次，换了就丢掉旧探针。
-     *
-     * @param command `surface pin` 的解析结果（`run` = 起一次，否则读回执）
-     */
-    private fun terrainPinningLine(command: DebugCommand.ShowTerrainPinning): String {
-        val content = content ?: return "失败：场景容器还没绑上（先 `stage open`）"
-        if (terrainStreamProbe == null || terrainStreamProbeContent !== content) {
-            terrainStreamProbe?.cancel()
-            terrainStreamProbe = TerrainStreamProbe(content)
-            terrainStreamProbeContent = content
-        }
-        val probe = terrainStreamProbe ?: return "失败：探针没建起来"
-        if (!command.run) {
-            val text = probe.lastReport()
-            Log.i(TAG_EDITOR_HOST, "T3-PIN: $text")
-            return text
-        }
-        val scope =
-            terrainStreamProbeScope
-                ?: CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also {
-                    terrainStreamProbeScope = it
-                }
-        val text =
-            probe.start(
-                scope = scope,
-                hoverAltitudeM = command.hoverAltitudeM,
-                cruiseAltitudeM = command.cruiseAltitudeM,
-                framesPerPhase = command.framesPerPhase,
-                slotCapacity = command.slotCapacity,
-            )
-        Log.i(TAG_EDITOR_HOST, "T3-PIN: $text")
-        return text
-    }
-
-    /**
-     * 换地形自阴影数据源（`horizon <度|off|bake>`），返回一行回执。
-     *
-     * 只写 [terrainHorizonControls]，不碰 rig / 池子：下一次 `ensure` 自然会产出新图，
-     * 绑定与取样基重写仍是 `pumpHorizonShadow` 那一条唯一入口（不在指令里抄第二份）。
-     */
-    private fun setTerrainHorizonLine(command: DebugCommand.SetTerrainHorizon): String {
-        terrainHorizonControls.forceElevationDeg(command.elevationDeg)
-        terrainHorizonSource()
-        val text =
-            if (command.elevationDeg == null) {
-                "地平线图：回真烘焙（下一个位移阈值出第一张图）"
-            } else {
-                "地平线图：强制常量仰角 ${"%.1f".format(Locale.US, command.elevationDeg)}°" +
-                    if (command.elevationDeg == 0f) "（= 无遮挡，B1/B7 的基准帧）" else "（= 全遮挡，只剩环境光）"
-            }
-        Log.i(TAG_EDITOR_HOST, "HORIZON-CMD: $text")
-        return text
-    }
-
-    /**
-     * 地平线图读数（`horizon`）：模式 / 上次烘焙耗时与序号 / 已绑定张数 / 当前图中心。
-     *
-     * 烘焙耗时那一项是判据 B8（≤ 40 ms）的唯一直接证据；绑定张数是 B1 的"有没有绑上"的
-     * **辅助**证据（真正的判据仍然只有画面，见设计文档 §8）。
-     */
-    private fun terrainHorizonLine(): String {
-        val forced = terrainHorizonControls.forcedElevationDeg
-        val mode =
-            when {
-                forced == null -> "真烘焙"
-                forced == 0f -> "常量 0°（无遮挡）"
-                else -> "常量 ${"%.1f".format(Locale.US, forced)}°"
-            }
-        val bake =
-            if (terrainHorizonControls.lastBakeSerial == 0L) {
-                "还没烘过"
-            } else {
-                "用时=${"%.1f".format(Locale.US, terrainHorizonControls.lastBakeMillis)}ms " +
-                    "序号=${terrainHorizonControls.lastBakeSerial}"
-            }
-        val rigText = terrainSurfaceRig?.horizonReadout() ?: "T3 未装配（贴地带没接管）"
-        val text = "地平线图：模式=$mode 烘焙=$bake $rigText"
-        Log.i(TAG_EDITOR_HOST, "HORIZON: $text")
-        return text
-    }
 
     /**
      * 把**天球方向**换成**画圈用的世界（Stage）方向**。
@@ -25894,7 +25513,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             // ③ 若喂的是飞行姿态基的天球方向 + 飞行姿态（2026-12-09 用户报"圈画反了"的口径）。
             // ① 的输入取自 `escapeRingAxisMemo.navSphereSkyAxis`（`updateNavSphere` 真的交下去的那一份），
             // 不在读数里另算一份 —— 否则读数会自证。
-            val flightRotation = flight?.state?.value?.skyRotation
+            val flightRotation = flight?.state?.value?.let { headingFrame.inSky(it).skyRotation }
             val navRotation =
                 flightRotation?.let { rotation ->
                     navSphereSkyRotation(
@@ -26995,7 +26614,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     "1 ly（跃迁掉档遗留的伪速度？），保留上一份存档",
             )
         }
-        val state = session.state.value
+        // 读档固定按天球姿态恢复；写入前同时换算船头和上轴，保留滚转与地表朝向。
+        val state = headingFrame.inSky(session.state.value)
         val save =
             FlightSave(
                 address = address,
@@ -27541,9 +27161,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun ensureWarpApproachRig(): WarpApproachRig? {
         warpApproachRig?.let { return it }
         val content = this.content ?: return null
-        return WarpApproachRig(content, universeWorld = { space?.universeWorldRoot }, useShaderDisk = galaxyDiskUsesShader).also {
-            warpApproachRig = it
-        }
+        return WarpApproachRig(
+            content,
+            universeWorld = { space?.universeWorldRoot },
+            useShaderDisk = galaxyDiskUsesShader,
+            deepSkyAtlasProvider = { sharedDeepSkyAtlasTexture(appContext) },
+        ).also { warpApproachRig = it }
     }
 
     /**

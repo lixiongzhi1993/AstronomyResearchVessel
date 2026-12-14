@@ -2823,6 +2823,10 @@ void planetSurface(
     vec3 cloudDeckEdge,
     vec3 ozoneTau,
     float sunHalfAngleDeg,
+    // 天体远景**皮肤图集**开关（P1b，2026-12-11）：1 = `AlbedoImage` 里绑的是这颗天体
+    // 自己的远景底色图集（`BodySkinAtlas` 的等距圆柱版），0 = 只有真 DEM 天体才采贴图。
+    // 与 `demRealElevation` **分开**：后者决定高程通道走不走真 DEM，改它会把几何一起改掉。
+    float skinAtlas,
     out vec3 colorOut)
 {
     // 种子：真机版拼 4×16 位。这里只取 32 位的混合值即可（不求同源）。
@@ -3205,14 +3209,17 @@ void planetSurface(
     // 2026-11-23 第二次改口径：大气内看到的是云层下方的液面，不再是云顶条带。
     // 所以不走 `psGas` + `psShade` + 临边昏暗（没有直射光可算），
     // 光照烘在 `psGasSea` 的两层色里。
+    // Smooth landing uses one cloud-top surface from orbit to touchdown.
     if (kind > 0.5)
     {
-        vec3 eastG;
-        vec3 northG;
-        vec3 upG;
-        psGasEnu(-camBody, eastG, northG, upG);
-        vec3 rayLocalG = vec3(dot(rayBody, eastG), dot(rayBody, northG), dot(rayBody, upG));
-        colorOut = psGasSea(rayLocalG, tHit, eyeAltitudeM, p0, p1, p2, p4, shapeSeed);
+        float gasLat = hitDirection.y;
+        float gasBand = 0.5 + 0.32 * sin(35.0 * gasLat + 0.7 * sin(hitDirection.x * 8.0))
+            + 0.15 * sin(112.0 * gasLat + 2.0 * hitDirection.z);
+        vec3 gasColor = mix(p1, p3, gasBand);
+        if (skinAtlas > 1.5) gasColor = clamp(probeAlbedoColor, 0.0, 1.0);
+        float gasMu = max(0.0, dot(hitDirection, viewDirBody));
+        float gasDay = max(0.0, dot(hitDirection, sunDirBody));
+        colorOut = gasColor * (0.12 + 0.88 * sqrt(gasDay)) * (0.55 + 0.45 * gasMu);
         return;
     }
 
@@ -3275,13 +3282,19 @@ void planetSurface(
     vec3 biome = psBiome(heightRatio, seaLevel01, p0, p1, p2, p3, p4);
     float rockiness = 0.0;
     vec3 albedo;
-    if (demRealElevation > 0.5)
+    // 真实反照率保留原色。程序天体的低分辨率图集只影响大色块。
+    if (demRealElevation > 0.5 || skinAtlas > 1.5)
     {
         // DEM 途径的陆地底色取自真实反照率贴图（语义同完整版：只换底色，不叠第二次岩石压暗）。
         albedo = clamp(probeAlbedoColor, 0.0, 1.0) * psLandDetail(hitLocalBody, footprintM, shapeSeed);
     }
     else
     {
+        // 保留逐像素地貌边界与坡度细节，避免 512 宽底图加载后盘心失焦。
+        if (skinAtlas > 0.5)
+        {
+            biome = mix(biome, clamp(probeAlbedoColor, 0.0, 1.0), 0.25);
+        }
         albedo = psLandAlbedo(
             biome, normal, hitDirection, hitLocalBody, heightRatio, p4, footprintM, shapeSeed, rockiness);
     }
@@ -3299,7 +3312,7 @@ void planetSurface(
     }
 
     float seaRatio = seaLevel01 * 2.0 - 1.0;
-    if (heightRatio < seaRatio)
+    if (heightRatio < seaRatio && skinAtlas < 1.5)
     {
         // 水深用米算（`height` 相对海平面，负 = 水下）；与 `planetSurface.glsl` 同一条修法。
         float depthM = max(-height, 0.0);

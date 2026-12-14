@@ -89,16 +89,24 @@ class PlaybackSession(
         pendingSeekFraction = 0f
     }
 
-    /** 铃铛被捏起：停止播放（若在播放）、暂停掉计时。 */
+    /** 铃铛被捏起：停止播放（若在播放）、取消待起播 / 待切歌，计时从头算。 */
     fun onBellGrabbed(nowMs: Long): List<PlaybackEffect> {
         if (state == BellState.IDLE) return emptyList()
         bellGrabbed = true
         stateEnteredAtMs = nowMs
-        return if (state == BellState.PLAYING) {
-            state = BellState.SELECTED
-            listOf(PlaybackEffect.StopAudio)
-        } else {
-            emptyList()
+        return when (state) {
+            BellState.PLAYING -> {
+                state = BellState.SELECTED
+                listOf(PlaybackEffect.StopAudio)
+            }
+            // 2026-12-12 需求 6：捏起铃铛 = 玩家要重新挑位置。
+            // `ARMED` 不清的话，2 s 后仍会自动起播（铃铛正在手里）；`SWITCHING` 同理会把
+            // 铃铛从玩家手里挪到下一首的带上。
+            BellState.ARMED, BellState.SWITCHING -> {
+                state = BellState.SELECTED
+                listOf(PlaybackEffect.StopAudio)
+            }
+            else -> emptyList()
         }
     }
 

@@ -207,6 +207,9 @@ object FlightDynamics {
             yawRateRadPerSecond = yawRate,
             pitchRateRadPerSecond = pitchRate,
             rollRateRadPerSecond = rollRate,
+            // 转向在 `A` 上右乘局部增量、不换口径（天球系还在天球系、贴地态还在贴地态），
+            // 所以保留入参口径；重置成默认 SKY 会把贴地态（BODY）冲掉（BUG-0375 复现第 2 次）。
+            attitudeFrame = state.attitudeFrame,
         )
     }
 

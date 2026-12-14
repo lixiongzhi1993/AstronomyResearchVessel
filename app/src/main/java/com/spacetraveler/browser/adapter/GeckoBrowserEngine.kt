@@ -166,10 +166,9 @@ class GeckoBrowserEngine(private val runtime: GeckoRuntime) {
         val created =
             GeckoSession(
                 GeckoSessionSettings.Builder()
-                    // 手机形态 UA + 移动视口：这块屏的物理尺寸与平板接近，移动版排版更容易一屏装下。
-                    // 桌面 UA 会让不少站点返回不能缩放的大页面（窗口里只看到左上角一块）。
-                    .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
-                    .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
+                    // 统一桌面站点与布局视口，避免宽屏收到手机模板。
+                    .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_DESKTOP)
+                    .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_DESKTOP)
                     .allowJavascript(true)
                     .build(),
             )
@@ -322,26 +321,6 @@ class GeckoBrowserEngine(private val runtime: GeckoRuntime) {
             }
             .onFailure { Log.w(TAG, "BROWSER: surfaceChanged 失败 -> ${it.message}") }
             .onSuccess { Log.i(TAG, "BROWSER: 已绑定渲染目标 ${widthPx}x${heightPx}") }
-    }
-
-    /**
-     * 视口尺寸变化（窗口被缩放 / 布局重排）。
-     *
-     * 不变就不动：每次重组都调 `surfaceChanged` 会让 Gecko 反复重建合成器。
-     */
-    fun resizeViewport(widthPx: Int, heightPx: Int) {
-        if (widthPx <= 0 || heightPx <= 0) return
-        if (widthPx == viewportWidthPx && heightPx == viewportHeightPx) return
-        viewportWidthPx = widthPx
-        viewportHeightPx = heightPx
-        val surface = boundSurface ?: return
-        val target = display ?: return
-        runCatching {
-                target.surfaceChanged(
-                    GeckoDisplay.SurfaceInfo.Builder(surface).size(widthPx, heightPx).build(),
-                )
-            }
-            .onFailure { Log.w(TAG, "BROWSER: 改视口失败 -> ${it.message}") }
     }
 
     /** 打开一个地址。 */

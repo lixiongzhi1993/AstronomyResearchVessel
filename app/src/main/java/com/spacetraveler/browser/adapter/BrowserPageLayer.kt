@@ -109,30 +109,8 @@ fun BrowserPageLayer(
         Box(modifier = Modifier.fillMaxSize().background(BrowserTheme.paper))
         return
     }
-    // 区域尺寸变化 → 换网格 + 换视口（纹理像素变了要重新绑 Surface）。
-    LaunchedEffect(hasArea, widthMeter, heightMeter, viewportWidthPx, viewportHeightPx) {
-        if (!hasArea) return@LaunchedEffect
-        val textureChanged =
-            ProbeMeter.measure("browser.resize") {
-                quadRig.setSize(
-                    widthM = widthMeter,
-                    heightM = heightMeter,
-                    textureWidthPx = viewportWidthPx,
-                    textureHeightPx = viewportHeightPx,
-                )
-            }
-        if (textureChanged) {
-            ProbeMeter.measure("browser.bindSurface") {
-                quadRig.renderTexture()?.let { engine.bindSurface(it, viewportWidthPx, viewportHeightPx) }
-            }
-        } else {
-            ProbeMeter.measure("browser.resizeViewport") {
-                engine.resizeViewport(viewportWidthPx, viewportHeightPx)
-            }
-        }
-    }
-
-    // 首次进入 / 地址变化 → 加载。只在这里把"快照里的 URL"翻译成一次引擎调用：
+    // 仅响应用户提交的导航。引擎内跳转和后退只同步地址，重复 load 会清空前进历史。
+    // 首次进入 / 加载代变化 → 加载。只在这里把"快照里的 URL"翻译成一次引擎调用：
     // 界面（地址栏 / 标签 / 快捷卡片）只改状态，不直接碰引擎 —— 否则同一次导航会被
     // 加载两遍（实测日志：`loadUri` 连续两条），第二次把第一次的进度打回 0%。
     // 窗口重挂（Stage 切换回来）时 effect 会再跑一次：地址与加载代都没变就跳过，
@@ -140,7 +118,7 @@ fun BrowserPageLayer(
     //
     // `hasArea` 也算一个键：没量到尺寸之前加载，等于先让页面按 1×1 排版、再被拉成 1440 宽，
     // 中间那一轮重排与合成器重建既慢又容易触发模拟器的 GL 编码器崩溃（见上方注释）。
-    LaunchedEffect(hasArea, snapshot.currentUrl, snapshot.loadGeneration) {
+    LaunchedEffect(hasArea, snapshot.loadGeneration) {
         if (!hasArea) return@LaunchedEffect
         val url = snapshot.currentUrl ?: return@LaunchedEffect
         ProbeMeter.measure("browser.load") { engine.loadIfNeeded(url, snapshot.loadGeneration) }
@@ -181,9 +159,9 @@ fun BrowserPageLayer(
             Modifier.fillMaxSize().depth(0.dp).alignDepth(DepthAlignment.DepthBack),
             // 两个 lambda 都调 attach：`content` 每次重组都重跑、`initial` 只跑一次，
             // 先后顺序不保证 ⇒ attach 必须幂等（`BrowserQuadRig` 里已按实体判重）。
-            { scene, _ -> attachQuad(quadRig, engine, scene, viewportWidthPx, viewportHeightPx) },
+            { scene, _ -> attachQuad(quadRig, engine, scene, widthMeter, heightMeter, viewportWidthPx, viewportHeightPx) },
             {},
-            { scene, _ -> attachQuad(quadRig, engine, scene, viewportWidthPx, viewportHeightPx) },
+            { scene, _ -> attachQuad(quadRig, engine, scene, widthMeter, heightMeter, viewportWidthPx, viewportHeightPx) },
         )
         // 透明输入层：浏览器内容不在 Compose 命中树里，手指要在这里接住再转发。
         Box(
@@ -213,11 +191,21 @@ private fun attachQuad(
     quadRig: BrowserQuadRig,
     engine: GeckoBrowserEngine,
     scene: com.pico.spatial.core.container.SpatialViewContent,
+    widthMeter: Float,
+    heightMeter: Float,
     viewportWidthPx: Int,
     viewportHeightPx: Int,
 ) {
     // 没量到尺寸：**不要**先按 1×1 建面再改（见调用处那条 GL 编码器崩溃的实测）。
     if (viewportWidthPx <= 1 || viewportHeightPx <= 1) return
+    // 先按内容区定尺寸，再创建纹理。收起导航时旧纹理高度已不适用。
+    if (quadRig.isAttached &&
+        (quadRig.textureWidth() != viewportWidthPx || quadRig.textureHeight() != viewportHeightPx)
+    ) {
+        engine.detachSurface()
+        quadRig.release()
+    }
+    quadRig.setSize(widthMeter, heightMeter, viewportWidthPx, viewportHeightPx)
     if (!quadRig.isAttached) {
         quadRig.attach(scene)
         Log.i(TAG, "BROWSER: 四边形已挂到场景")

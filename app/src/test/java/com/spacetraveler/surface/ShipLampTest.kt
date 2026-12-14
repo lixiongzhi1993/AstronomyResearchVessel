@@ -6,37 +6,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 载具照明灯的**公式锁 + 结构锁**（2026-12-11）。
+ * 载具照明灯的**公式锁 + 结构锁**（2026-12-11；2026-12-13 随 V3 CDLOD 换口径）。
  *
  * ## 为什么需要锁这些
  *
  * 这盏灯横跨三处、每一处写错都**静默**：
  *
- * 1. `terrainChunk.glsl` 的 `tcShipLampAt` 与 [ShipLamp] 是同一公式的两份实现（着色器读不到
+ * 1. `cdlodVertex.glsl` 的 `cdShipLampAt` 与 [ShipLamp] 是同一公式的两份实现（着色器读不到
  *    Kotlin 常量）—— 常量或曲线漂了，画面只是"亮一点 / 暗一点"，不会报错；
- * 2. 端口号（`CustomFunction_Default_37/38`）错一位，`setParameter` 照样返回成功，
+ * 2. 端口号（`CustomFunction_Default_8/14`）错一位，`setParameter` 照样返回成功，
  *    只会把别的端口写坏（KB 06 §4.0.10）；
  * 3. `.usda` 的 `inputs:Default_N` 与 GLSL 形参**按声明顺序**映射，新增端口必须与
  *    形参顺序同时改，否则整份材质画错。
  *
  * 所以本类盯死三件事：**曲线行为**（纯函数）、**常量镜像**（GLSL ↔ Kotlin）、
  * **端口顺序**（Kotlin ↔ usda ↔ GLSL）。
+ *
+ * ## V2 → V3 口径变化（2026-12-13）
+ *
+ * V2 的灯挂在 `terrainChunk.glsl`（T3 片元着色器）+ `TerrainMeshPool.kt`（端口 37/38）；
+ * V3 单一树 CDLOD 的灯挂在 `cdlodVertex.glsl`（顶点+片元两分支）+ `CdlodSurfaceRig.kt`
+ * （端口 8=灯心 cameraBody / 14=增益 lampGain），灯增益固定写 `ShipLamp.DEFAULT_GAIN`，
+ * 不再有 `DebugSwitches.shipLampGain` 调试覆盖。
  */
 class ShipLampTest {
 
     /** 着色器源文件（相对 `app/` 模块根，与其它地形结构锁同一约定）。 */
     private val shaderFile =
-        File("../editor-asset/src/main/res3d/probe/Sources/Assets/terrainChunk.glsl")
+        File("../editor-asset/src/main/res3d/probe/Sources/Assets/cdlodVertex.glsl")
 
     /** 场景（材质节点图）文件：端口声明顺序的权威。 */
     private val sceneFile =
-        File("../editor-asset/src/main/res3d/probe/Sources/Scenes/TerrainChunkScene.usda")
+        File("../editor-asset/src/main/res3d/probe/Sources/Scenes/CdlodVertexScene.usda")
 
-    /** 池子：**唯一**写参数名的地方。 */
-    private val poolFile = File("src/main/java/com/spacetraveler/surface/adapter/TerrainMeshPool.kt")
-
-    /** 调试开关：产品默认增益的第二处（第一处是 [ShipLamp.DEFAULT_GAIN]）。 */
-    private val switchesFile = File("src/main/java/com/spacetraveler/debug/DebugSwitches.kt")
+    /** 唯一写参数名的地方（V3 CDLOD rig）。 */
+    private val rigFile = File("src/main/java/com/spacetraveler/surface/cdlod/adapter/CdlodSurfaceRig.kt")
 
     private fun source(file: File): String {
         assertTrue("文件必须存在：${file.absolutePath}", file.isFile)
@@ -50,7 +54,7 @@ class ShipLampTest {
             ?.groupValues
             ?.get(1)
             ?.toDouble()
-            ?: error("terrainChunk.glsl 里找不到 float 常量 $name")
+            ?: error("cdlodVertex.glsl 里找不到 float 常量 $name")
 
     // ─── 一、曲线行为（纯函数）──────────────────────────────────────────────
 
@@ -120,86 +124,74 @@ class ShipLampTest {
         assertEquals(
             "衰减长度漂了会让「落点满亮」的高度整体挪位",
             ShipLamp.FALLOFF_M.toDouble(),
-            floatConstant("TC_SHIP_LAMP_FALLOFF_M"),
+            floatConstant("CD_SHIP_LAMP_FALLOFF_M"),
             1e-4,
         )
         assertEquals(
             "背坡保底份额漂了会把褶皱画成纯黑死区",
             ShipLamp.FACING_FLOOR.toDouble(),
-            floatConstant("TC_SHIP_LAMP_FACING_FLOOR"),
+            floatConstant("CD_SHIP_LAMP_FACING_FLOOR"),
             1e-4,
         )
     }
 
     @Test
-    fun `调试开关的默认增益必须等于产品增益`() {
-        val declared = Regex("""var\s+shipLampGain:\s*Float\s*=\s*([0-9.]+)f""")
-            .find(source(switchesFile))
-            ?.groupValues
-            ?.get(1)
-            ?.toDouble()
-            ?: error("DebugSwitches.kt 里找不到 shipLampGain 的默认值")
-        assertEquals(
-            "调试开关默认值必须等于 ShipLamp.DEFAULT_GAIN（否则 on / 初始状态是两个亮度）",
-            ShipLamp.DEFAULT_GAIN.toDouble(),
-            declared,
-            1e-6,
+    fun `cdlod写的是产品默认增益_不是硬编码`() {
+        val rig = source(rigFile)
+        assertTrue(
+            "灯增益必须写 `ShipLamp.DEFAULT_GAIN`（不是硬编码数字，否则改常量会漏一处）",
+            Regex("""setParameter\(PARAM_LAMP_GAIN,\s*ShipLamp\.DEFAULT_GAIN\)""").containsMatchIn(rig),
         )
     }
 
     // ─── 三、端口顺序：Kotlin ↔ usda ↔ GLSL ────────────────────────────────
 
     @Test
-    fun `灯的两个端口名必须与usda声明一致`() {
-        val pool = source(poolFile)
-        assertTrue(
-            "池子必须写灯心端口 CustomFunction_Default_37",
-            pool.contains("\"CustomFunction_Default_37\""),
-        )
-        assertTrue(
-            "池子必须写增益端口 CustomFunction_Default_38",
-            pool.contains("\"CustomFunction_Default_38\""),
-        )
+    fun `灯的灯心与增益端口必须与usda声明一致`() {
+        val rig = source(rigFile)
+        // 灯心 = cameraBody（船体位置），不是独立参数；增益是独立端口。
+        assertTrue("rig 必须写灯心端口 CustomFunction_Default_8", rig.contains("\"CustomFunction_Default_8\""))
+        assertTrue("rig 必须写增益端口 CustomFunction_Default_14", rig.contains("\"CustomFunction_Default_14\""))
         val scene = source(sceneFile)
-        assertTrue("usda 必须声明 inputs:Default_37（灯心）", scene.contains("inputs:Default_37"))
-        assertTrue("usda 必须声明 inputs:Default_38（增益）", scene.contains("inputs:Default_38"))
+        assertTrue("usda 必须声明 inputs:Default_8（灯心 = cameraBody）", scene.contains("inputs:Default_8"))
+        assertTrue("usda 必须声明 inputs:Default_14（增益）", scene.contains("inputs:Default_14"))
         assertTrue(
-            "新增两个输入端口后，输出端口必须顺延到 outputs:Default_39（否则节点图接到旧编号）",
-            scene.contains("outputs:Default_39"),
+            "reorder properties 必须同时列出灯心端口（缺一项编辑器里就会丢线）",
+            Regex("""reorder\s+properties\s*=\s*\[[^\]]*"inputs:Default_8"[^\]]*\]""").containsMatchIn(scene),
         )
         assertTrue(
-            "reorder properties 必须同时列出新端口（缺一项编辑器里就会丢线）",
-            scene.contains("\"inputs:Default_37\", \"inputs:Default_38\", \"outputs:Default_39\""),
+            "reorder properties 必须同时列出增益端口（缺一项编辑器里就会丢线）",
+            Regex("""reorder\s+properties\s*=\s*\[[^\]]*"inputs:Default_14"[^\]]*\]""").containsMatchIn(scene),
         )
     }
 
     @Test
-    fun `glsl形参必须以灯心与增益结尾`() {
-        // 端口按**声明顺序**映射：新增端口只能追加在 `out colorOut` 之前，
-        // 插在中间会把后面所有参数整体错位（画面全错、不报错）
+    fun `glsl形参的灯心与增益必须紧邻法线之前`() {
+        // 端口按**声明顺序**映射：灯心（cameraBody）与增益（lampGain）必须排在 worldNormal 之前，
+        // 顺序漂了会把后面所有参数整体错位（画面全错、不报错）。
         val text = source(shaderFile)
         val matches =
             Regex(
-                """vec3\s+lampOffsetFromAnchorBody,\s*float\s+lampGain,\s*out\s+vec3\s+colorOut""",
+                """vec3\s+cameraBody,\s*float\s+radiusM,\s*vec3\s+sunDir,\s*float\s+bodySeed,\s*float\s+hasWater,\s*float\s+hasAtmosphere,\s*float\s+lampGain,\s*vec3\s+worldNormal,""",
             ).findAll(text).toList()
-        assertEquals("terrainChunk 的形参表里必须正好有一份灯心 + 增益（在 out 之前）", 1, matches.size)
+        assertEquals("cdlodVertex 的形参表里必须正好一份灯心 + 增益（在 worldNormal 之前）", 1, matches.size)
     }
 
     @Test
     fun `灯必须加在照度上且与自阴影无关`() {
         val text = source(shaderFile)
         assertTrue(
-            "灯必须与直射项**并列**加进 lightFactor（乘进去会被山影掐掉）",
-            Regex("""float\s+lightFactor\s*=\s*ambient\s*\+\s*TC_DIFFUSE\s*\*\s*lambert\s*\*\s*terrainShadow\s*\*\s*reliefShadow\s*\+\s*shipLamp""")
+            "灯必须与直射项**并列**加进 litColor（乘进去会被山影掐掉）",
+            Regex("""litColor\s*=\s*albedo\s*\*\s*\(ambient\s*\+\s*CD_DIFFUSE\s*\*\s*ndl\s*\+\s*shipLamp\)""")
                 .containsMatchIn(text),
         )
         assertTrue(
-            "关灯必须早退（gain <= 0 一次指令都不付，顶点色路径也不该有亮度差）",
+            "关灯必须早退（gain <= 0.0001 一次指令都不付，顶点分支也不该有亮度差）",
             Regex("""if\s*\(gain\s*<=\s*0\.0001\)\s*return\s+0\.0;""").containsMatchIn(text),
         )
         assertTrue(
-            "灯心到片元的距离必须用 `lampOffsetFromAnchorBody - fragPos`（与眼睛偏移同一框）",
-            Regex("""vec3\s+toLamp\s*=\s*lampOffsetFromAnchorBody\s*-\s*fragPos;""").containsMatchIn(text),
+            "灯心到片元的距离必须用 `lampPos - fragPos`（与眼睛偏移同一框）",
+            Regex("""vec3\s+toLamp\s*=\s*lampPos\s*-\s*fragPos;""").containsMatchIn(text),
         )
     }
 }

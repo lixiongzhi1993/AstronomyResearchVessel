@@ -27,6 +27,17 @@ data class HudPointer(
     val direction: Vec3,
 )
 
+/**
+ * 眼追样本 → 指向射线（**唯一转换点**）。
+ *
+ * 为什么是这里的扩展而不是 `gaze` 包里的方法：`gaze` 是**下层能力**，不许反向 import `hud`
+ * （`modular-decoupling.mdc` 的依赖方向）。所以"换算成 HUD 的射线类型"这一步只能写在 `hud` 这边。
+ *
+ * @return `null` 时不该调用（调用方先用 `currentGaze()?.let { … }` 判过）
+ */
+fun com.spacetraveler.gaze.EyeGazeRay.toHudPointer(): HudPointer =
+    HudPointer(originM = originM, direction = direction)
+
 /** 一条指向落在**四面板系统**上的目标。 */
 sealed interface HudDeckHit {
 

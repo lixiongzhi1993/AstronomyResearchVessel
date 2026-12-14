@@ -265,11 +265,15 @@ object SurfaceProximity {
     /**
      * 用**天球船头**直接判"船头 · 背离天体"：内部先把船头换算成系内局部分量。
      *
-     * ## 为什么生产路径只走这一条
+     * ## ⚠️ 这里假定船头是"天球"口径（飞行态），贴地时不能用
      *
-     * 换算是 `SystemSkyFromCruise.localDirectionOf`，与画圈的 `stageDirectionOf` 互为逆，
-     * 所以"圈的轴向"与"锥内判定"永远同源。让调用方各自记得先换算，正是 BUG-0018
-     * 的成因（组合根漏了一次，锥就整体反了）。
+     * 换算固定走 `SystemSkyFromCruise.localDirectionOf`，等于**假定 `A` 是船体 → 天球**。
+     * 贴地（T3 地形在画）时 `A` 已经是船体 → 天体固定系（`R = A⁻¹` 直接摆地形，见 BUG-0148 §10.4），
+     * 再套这一层会把竖直分量转掉：2026-12-11 实测船头 60° 压向地面却被判成"背对天体"
+     * （BUG-0375）。生产路径因此改走
+     * `HeadingFrameBridge.localHeadingOf(...)` + [escapeConeDot]，由组合根按姿态口径分叉。
+     *
+     * 本函数保留给"确知是飞行态"的调用点与单测（它锁的是星向局部映射本身）。
      *
      * @param skyHeading 船头单位方向（**天球**坐标，来自 `FlightState.headingDirection()`）
      * @param starStageDirection 本系中心天体在天球上的方向（到站船头）

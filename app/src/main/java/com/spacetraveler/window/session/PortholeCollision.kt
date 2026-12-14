@@ -1,5 +1,7 @@
 package com.spacetraveler.window.session
 
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
 import com.spacetraveler.window.shape.Point2
@@ -33,15 +35,23 @@ object PortholeCollision {
         record: PortholeRecord,
         outline: List<Point2>,
         records: List<PortholeRecord>,
+        walls: List<HostSurface> = emptyList(),
     ): Boolean {
         if (record.state != PortholeState.REAL) return false
         val host = record.host ?: return false
         if (outline.size < 3) return false
         return records.any { other ->
-            other.id != record.id &&
-                other.state == PortholeState.REAL &&
-                other.host?.planeId == host.planeId &&
-                runCatching { regionsOverlap(outline, regionOutline(other)) }.getOrDefault(false)
+            if (other.id == record.id || other.isVirtual) return@any false
+            val target = other.host ?: return@any false
+            val projected = if (host.planeId == target.planeId) regionOutline(other) else {
+                // Distinct finished workspaces can occupy the same physical plane.
+                val a = host.spatialFrame ?: walls.find { it.planeId == host.planeId }?.frame ?: return@any false
+                val b = target.spatialFrame ?: walls.find { it.planeId == target.planeId }?.frame ?: return@any false
+                if (kotlin.math.abs(Vec3.dot(a.normalAxis,b.normalAxis)) < .999f ||
+                    kotlin.math.abs(Vec3.dot(a.normalAxis,b.originM - a.originM)) > .04f) return@any false
+                other.outline.map { a.toPlane(b.toWorld(it)) }
+            }
+            runCatching { regionsOverlap(outline, projected) }.getOrDefault(false)
         }
     }
 }

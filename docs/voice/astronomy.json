@@ -1,0 +1,258 @@
+[
+  {
+    "names": [
+      "太阳系"
+    ],
+    "kind": "行星系统",
+    "body": "太阳的引力把八颗行星、矮行星和大量小天体维系在一起。内侧四颗行星以岩石为主，外侧则是两颗气态巨行星和两颗冰巨星。海王星轨道之外还有柯伊伯带。",
+    "url": "https://science.nasa.gov/solar-system/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "太阳系"
+  },
+  {
+    "names": [
+      "太阳"
+    ],
+    "kind": "恒星",
+    "body": "太阳是离地球最近的恒星。核心的氢聚变成氦，释放出能量。我们平时看到的明亮圆面叫光球，日全食时才容易看见外层稀薄的日冕。",
+    "url": "https://science.nasa.gov/sun/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "太阳"
+  },
+  {
+    "names": [
+      "水星"
+    ],
+    "kind": "岩石行星",
+    "body": "水星是最靠近太阳的行星，绕太阳一周只用约八十八个地球日。它几乎没有能保存热量的大气，昼面炽热，夜面却极冷。",
+    "url": "https://science.nasa.gov/mercury/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "水星"
+  },
+  {
+    "names": [
+      "金星"
+    ],
+    "kind": "岩石行星",
+    "body": "金星和地球大小相近。浓密的二氧化碳大气产生强烈的温室效应，使它成为太阳系表面最热的行星。它的自转方向也与地球相反。",
+    "url": "https://science.nasa.gov/venus/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "金星"
+  },
+  {
+    "names": [
+      "地球"
+    ],
+    "kind": "岩石行星",
+    "body": "地球表面约七成被水覆盖。液态海洋、大气和岩石不断交换物质。地球自转轴相对轨道平面的法线倾斜，公转时两半球轮流获得更多阳光，形成四季。",
+    "url": "https://science.nasa.gov/earth/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "地球"
+  },
+  {
+    "names": [
+      "月球",
+      "月亮"
+    ],
+    "kind": "天然卫星",
+    "body": "月球自转一周和绕地球一周所需的时间接近，因此总是大致同一面朝向地球。月相变化来自我们看到的受光部分不同。月面大片暗区是古代熔岩铺成的平原。",
+    "url": "https://science.nasa.gov/moon/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "月球"
+  },
+  {
+    "names": [
+      "火星"
+    ],
+    "kind": "岩石行星",
+    "body": "火星表面的铁矿物氧化，使尘土呈红色。干谷、三角洲和沉积岩留下了古代流水的痕迹。今天火星大气稀薄，水主要以冰的形式存在。",
+    "url": "https://science.nasa.gov/mars/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "火星"
+  },
+  {
+    "names": [
+      "木星"
+    ],
+    "kind": "气态巨行星",
+    "body": "木星是太阳系最大的行星，主要由氢和氦组成。明暗相间的云带沿不同方向流动。著名的大红斑是一场延续了数百年的巨大风暴。",
+    "url": "https://science.nasa.gov/jupiter/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "木星"
+  },
+  {
+    "names": [
+      "土星"
+    ],
+    "kind": "气态巨行星",
+    "body": "土星环由大量以水冰为主的颗粒组成。颗粒各自绕土星运行，有些缝隙与卫星的引力作用有关。从侧面看，宽阔的环会变成极细的线。",
+    "url": "https://science.nasa.gov/saturn/facts/",
+    "domestic": "https://www.bjp.org.cn/xwzx/gndt/4028c1369dd5b6c5019dd6d3331b000d.shtml",
+    "keyword": "土星"
+  },
+  {
+    "names": [
+      "天王星"
+    ],
+    "kind": "冰巨星",
+    "body": "天王星的自转轴几乎躺在轨道平面上。它绕太阳一周大约需要八十四个地球年，两极因此会经历漫长的极昼与极夜。大气中的甲烷吸收红光。",
+    "url": "https://science.nasa.gov/uranus/facts/",
+    "domestic": "https://www.bjp.org.cn/APOD/4028c1369ce3abda019ce5053e94000b.shtml",
+    "keyword": "天王星"
+  },
+  {
+    "names": [
+      "海王星"
+    ],
+    "kind": "冰巨星",
+    "body": "海王星是八大行星中离太阳最远的一颗。阳光到那里已经很弱，大气中却有极快的风和巨大的风暴。绕太阳一周约需一百六十五个地球年。",
+    "url": "https://science.nasa.gov/neptune/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "海王星"
+  },
+  {
+    "names": [
+      "冥王星"
+    ],
+    "kind": "矮行星",
+    "body": "冥王星位于柯伊伯带。表面明亮的心形区域中有一片氮冰平原，周围耸立着水冰山脉。它与最大的卫星卡戎彼此总以同一面相对。",
+    "url": "https://science.nasa.gov/dwarf-planets/pluto/facts/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcs/index.shtml",
+    "keyword": "冥王星"
+  },
+  {
+    "names": [
+      "行星",
+      "八大行星"
+    ],
+    "kind": "天体分类",
+    "body": "太阳系的行星绕太阳运行，自身引力让它们接近球形，并在轨道附近占据引力主导地位。从水星到海王星，行星的大小、成分和大气差别很大。",
+    "url": "https://science.nasa.gov/solar-system/planets/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "行星"
+  },
+  {
+    "names": [
+      "小行星",
+      "小行星带"
+    ],
+    "kind": "太阳系小天体",
+    "body": "小行星是太阳系形成早期留下的岩石或金属天体。大多数已知小行星位于火星与木星之间的主带。它们之间通常相隔很远。",
+    "url": "https://science.nasa.gov/solar-system/asteroids/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "小行星"
+  },
+  {
+    "names": [
+      "彗星"
+    ],
+    "kind": "太阳系小天体",
+    "body": "彗核含冰、尘埃和岩石。靠近太阳时，冰升华释放气体和尘埃，形成彗发。太阳风使离子尾大致背向太阳，尘埃尾通常更弯曲。",
+    "url": "https://science.nasa.gov/solar-system/comets/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "彗星"
+  },
+  {
+    "names": [
+      "恒星",
+      "星星"
+    ],
+    "kind": "恒星演化",
+    "body": "恒星从星际气体和尘埃聚集的云团中诞生。主序阶段，内部的氢聚变持续供能。质量越大的恒星通常消耗燃料越快，寿命也越短。",
+    "url": "https://science.nasa.gov/universe/stars/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "恒星"
+  },
+  {
+    "names": [
+      "中子星"
+    ],
+    "kind": "恒星遗迹",
+    "body": "一些大质量恒星在超新星爆发后留下极其致密的核心。它能把超过太阳的质量压缩到城市尺度。如果旋转时辐射束周期性扫过地球，我们就可能观测到脉冲星。",
+    "url": "https://science.nasa.gov/universe/stars/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "中子星"
+  },
+  {
+    "names": [
+      "黑洞",
+      "事件视界"
+    ],
+    "kind": "致密天体",
+    "body": "黑洞的事件视界是一道连光也无法向外逃离的边界。落入之前，周围物质可能形成高温吸积盘。天文学家可以利用这些辐射和附近恒星的运动研究黑洞。",
+    "url": "https://science.nasa.gov/universe/black-holes/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcs/index.shtml",
+    "keyword": "黑洞"
+  },
+  {
+    "names": [
+      "银河系",
+      "银河"
+    ],
+    "kind": "棒旋星系",
+    "body": "太阳系位于银河系的盘面内，远离中心。夜空中横跨天际的银河，是我们沿着盘面看见的大量恒星。中心附近有一颗超大质量黑洞，叫人马座 A 星。",
+    "url": "https://science.nasa.gov/universe/galaxies/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "银河系"
+  },
+  {
+    "names": [
+      "星系"
+    ],
+    "kind": "宇宙结构",
+    "body": "星系是由引力维系的恒星、气体、尘埃和暗物质系统。有些具有清晰的旋臂，有些呈椭圆形，还有些外形不规则。相邻星系可以相互作用甚至合并。",
+    "url": "https://science.nasa.gov/universe/galaxies/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "星系"
+  },
+  {
+    "names": [
+      "白矮星"
+    ],
+    "kind": "恒星遗迹",
+    "body": "像太阳这样的恒星在演化末期会抛出外层，留下致密的核心。白矮星靠残余热量发光，随着时间推移慢慢冷却。",
+    "url": "https://science.nasa.gov/universe/stars/types/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "白矮星"
+  },
+  {
+    "names": [
+      "星系团"
+    ],
+    "kind": "宇宙结构",
+    "body": "星系团包含许多受共同引力束缚的星系。星系之间还有炽热的稀薄气体，可以用 X 射线望远镜观测。",
+    "url": "https://science.nasa.gov/universe/galaxies/",
+    "domestic": "https://nao.cas.cn/news/ky/202406/t20240612_7187532.html",
+    "keyword": "星系团"
+  },
+  {
+    "names": [
+      "卫星"
+    ],
+    "kind": "天然卫星",
+    "body": "天然卫星绕行星或其他小天体运行。有些卫星表面布满撞击坑，有些被冰壳覆盖，冰层下面可能存在海洋。",
+    "url": "https://science.nasa.gov/solar-system/moons/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcy/index.shtml",
+    "keyword": "卫星"
+  },
+  {
+    "names": [
+      "恒星系"
+    ],
+    "kind": "行星系统",
+    "body": "恒星和围绕它运行的行星等天体可以组成行星系统。太阳系以外的行星称为系外行星，有些系统里还存在多颗恒星。",
+    "url": "https://science.nasa.gov/exoplanets/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcs/index.shtml",
+    "keyword": "系外行星"
+  },
+  {
+    "names": [
+      "矮行星"
+    ],
+    "kind": "天体分类",
+    "body": "矮行星绕太阳运行，自身引力足以使它接近球形，但还没有清除轨道附近的其他天体。冥王星和谷神星都属于这一类。",
+    "url": "https://science.nasa.gov/solar-system/planets/",
+    "domestic": "https://www.bjp.org.cn/twzl/cszl/yzcs/index.shtml",
+    "keyword": "矮行星"
+  }
+]

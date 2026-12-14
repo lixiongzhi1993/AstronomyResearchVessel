@@ -33,6 +33,7 @@ class AutoFacingGuidanceTest {
 
     private fun active(
         hasLockedTarget: Boolean = true,
+        targetIsCelestial: Boolean = false,
         leverInOverdrive: Boolean = true,
         tierIsJump: Boolean = false,
         warpOwnsAttitude: Boolean = false,
@@ -40,6 +41,7 @@ class AutoFacingGuidanceTest {
     ): Boolean =
         AutoFacingGuidance.isActive(
             hasLockedTarget = hasLockedTarget,
+            targetIsCelestial = targetIsCelestial,
             leverInOverdrive = leverInOverdrive,
             tierIsJump = tierIsJump,
             warpOwnsAttitude = warpOwnsAttitude,
@@ -47,9 +49,10 @@ class AutoFacingGuidanceTest {
         )
 
     @Test
-    fun `五个条件齐备才接管姿态`() {
+    fun `六个条件齐备才接管姿态`() {
         assertTrue("条件齐备时必须接管", active())
         assertFalse("没有锁定目标不接管", active(hasLockedTarget = false))
+        assertFalse("锁定星体（不可跃迁）不接管", active(targetIsCelestial = true))
         assertFalse("杆不在越界档不接管（松杆 = 取消）", active(leverInOverdrive = false))
         assertFalse("已是跃迁档不接管（交给跃迁时间线）", active(tierIsJump = true))
         assertFalse("时间线已启动不接管（避免与 slerp 抢姿态）", active(warpOwnsAttitude = true))

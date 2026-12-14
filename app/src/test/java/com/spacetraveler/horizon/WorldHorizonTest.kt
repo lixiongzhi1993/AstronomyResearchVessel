@@ -137,14 +137,15 @@ class WorldHorizonTest {
     }
 
     @Test
-    fun `限速从贴地 50 米每秒升到外沿 30 公里每秒`() {
+    fun `限速从贴地 1 米每秒升到外沿 30 公里每秒`() {
         val horizon = earth.horizonAltitudeM
         assertEquals(
-            "贴地 = 50 m/s",
+            "贴地 = 1 m/s（2026-12-14 需求 5）",
             WorldHorizon.SURFACE_SPEED_CAP_KM_PER_SECOND,
             WorldHorizon.speedCapKmPerSecond(0.0, horizon),
-            1e-9,
+            1e-12,
         )
+        assertEquals("边界：10 m 仍是 1 m/s", 1.0 / 1000.0, WorldHorizon.speedCapKmPerSecond(10.0, horizon), 1e-9)
         assertEquals(
             "外沿 = 30 km/s",
             WorldHorizon.SHELL_SPEED_CAP_KM_PER_SECOND,
@@ -157,6 +158,24 @@ class WorldHorizonTest {
             WorldHorizon.speedCapKmPerSecond(horizon * 1.5, horizon),
             0.0,
         )
+    }
+
+    @Test
+    fun `十米以下恒为 1 米每秒（精细着陆带）`() {
+        // 需求原文「最小速度可以限制到 1 m/s（距离地面 10 米左右时）」：
+        // 停靠 5 m / 调试 land 5 都落在这一带，这一带不允许出现"一推杆就 50 m/s"。
+        val horizon = earth.horizonAltitudeM
+        listOf(0.0, 0.5, 2.0, 5.0, 9.9, WorldHorizon.FINE_CONTROL_ALTITUDE_M).forEach { altitude ->
+            assertEquals(
+                "h = $altitude m 必须恒为 1 m/s",
+                1.0 / 1000.0,
+                WorldHorizon.speedCapKmPerSecond(altitude, horizon),
+                1e-9,
+            )
+        }
+        // 刚过精细带：仍然只比 1 m/s 大一点点（连续，不跳变）
+        val justAbove = WorldHorizon.speedCapKmPerSecond(WorldHorizon.FINE_CONTROL_ALTITUDE_M + 0.5, horizon)
+        assertTrue("10.5 m 不能跳到几十 m/s（实际 $justAbove km/s）", justAbove < 0.01)
     }
 
     @Test
@@ -174,7 +193,7 @@ class WorldHorizonTest {
 
     @Test
     fun `每帧位移小于最细地形特征`() {
-        // 贴地 50 m/s @ 60 Hz = 0.83 m < 1.8 m 最细几何波长（见 TerrainHeightField）
+        // 贴地 1 m/s @ 60 Hz = 1.7 cm < 1.8 m 最细几何波长（见 TerrainHeightField）
         val perFrame = WorldHorizon.SURFACE_SPEED_CAP_KM_PER_SECOND * 1000.0 / 60.0
         assertTrue("贴地每帧 $perFrame m", perFrame < 1.8)
         // 视界处 30 km/s @ 60 Hz = 500 m，16 点扫掠的间隔 31 m

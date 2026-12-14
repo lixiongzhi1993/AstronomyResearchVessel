@@ -64,6 +64,9 @@ object TraceCounters {
     /** 模型 / 贴图 / 地形分块就绪条数（`MODEL` 通道）。 */
     const val MODEL_READY = "model.ready"
 
+    /** CDLOD 地形资源预热完成条数（R3 预加载，`CdlodSurfaceRig.prewarm`）。 */
+    const val CDLOD_PREWARM = "cdlod.prewarm"
+
     /** 画面登台 / 撤台条数（`RENDER` 通道）。 */
     const val RENDER_SHOWN = "render.shown"
 
@@ -91,6 +94,7 @@ object TraceCounters {
             FLOW_STAGE to "流程段",
             GATE_REFUSED to "闸门拒绝",
             MODEL_READY to "资源就绪",
+            CDLOD_PREWARM to "CDLOD预热",
             RENDER_SHOWN to "画面登台",
         )
 }

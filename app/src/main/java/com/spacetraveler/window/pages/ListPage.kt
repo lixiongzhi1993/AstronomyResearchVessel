@@ -140,6 +140,9 @@ private fun WallActionCard(
             fontSize = TabletMetrics.caption,
             color = TabletColors.textSecondary,
         )
+        if (state.planeLeader != null && record.host != state.planeLeader?.host) {
+            TabletButton(label = "加入编辑平面", modifier = Modifier.fillMaxWidth(), onClick = state::joinPlane)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TabletButton(
                 label = "← 左",
@@ -165,6 +168,7 @@ private fun WallActionCard(
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TabletButton(
                 label = "换墙 →",
+                enabled = record.id != state.planeLeader?.id,
                 modifier = Modifier.weight(1f),
                 onClick = { state.cycleSelectedWall() },
             )

@@ -39,8 +39,7 @@ object EgressPromptRasterizer {
     private val TITLE = Color.rgb(255, 248, 232)
     private val HINT = Color.rgb(176, 196, 220)
 
-    /** 取消按钮的冷灰、确认按钮的青色。 */
-    private val CANCEL = Color.rgb(120, 132, 148)
+    /** 确认按钮的青色（2026-12-11 起弹窗只剩这一个按钮）。 */
     private val CONFIRM = Color.rgb(96, 224, 196)
 
     /**
@@ -95,33 +94,15 @@ object EgressPromptRasterizer {
         canvas.drawText(EgressPrompt.hintOf(kind), TEXTURE_WIDTH_PX / 2f, 112f, hint)
 
         // 按钮位置直接由归一化常量换到像素：与 EgressPrompt.buttonAt 同一组数
-        val gapLeft = EgressPrompt.BUTTON_GAP_U - EgressPrompt.BUTTON_GAP_HALF_WIDTH_U
-        val gapRight = EgressPrompt.BUTTON_GAP_U + EgressPrompt.BUTTON_GAP_HALF_WIDTH_U
         val top = EgressPrompt.BUTTON_TOP_V * TEXTURE_HEIGHT_PX
         val bottom = EgressPrompt.BUTTON_BOTTOM_V * TEXTURE_HEIGHT_PX
-        val cancelRect =
-            RectF(
-                36f,
-                top,
-                gapLeft * TEXTURE_WIDTH_PX,
-                bottom,
-            )
         val confirmRect =
             RectF(
-                gapRight * TEXTURE_WIDTH_PX,
+                EgressPrompt.BUTTON_LEFT_U * TEXTURE_WIDTH_PX,
                 top,
-                TEXTURE_WIDTH_PX - 36f,
+                EgressPrompt.BUTTON_RIGHT_U * TEXTURE_WIDTH_PX,
                 bottom,
             )
-        drawButton(
-            canvas = canvas,
-            rect = cancelRect,
-            label = "取消",
-            color = CANCEL,
-            typeface = typeface,
-            hovered = hovered == EgressPromptButton.CANCEL,
-            pressed = pressed == EgressPromptButton.CANCEL,
-        )
         drawButton(
             canvas = canvas,
             rect = confirmRect,

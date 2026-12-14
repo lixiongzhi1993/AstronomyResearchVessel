@@ -27,6 +27,8 @@
 | [`competition/pico-space-program-2026.md`](competition/pico-space-program-2026.md) | 赛事事实：赛道、奖金、评分、日程、资格 | 任何与参赛有关的判断 |
 | [`competition/scoring.md`](competition/scoring.md) | 评分维度拆解与取舍 | 排优先级、评估要不要做某功能 |
 | [`competition/submission.md`](competition/submission.md) | 提交规则、仓库要求、时间线 | 提交前、建 GitHub 仓库时 |
+| [`competition/vibelab-submission.md`](competition/vibelab-submission.md) | **VibeLab 云端打包的 18 条硬要求 + 本项目体检**（提交 = 仓库 + commit id，不收 APK） | 判断「这工程能不能被云端构建出来」时 |
+| [`competition/vibelab-upload-guide.md`](competition/vibelab-upload-guide.md) | **VibeLab 上传方式操作手册**：Deploy Key 配置、commit 锁定、表单材料清单、常见失败判读 | 真正要提交作品、配置私有仓库访问时 |
 | [`references/official-docs.md`](references/official-docs.md) | 官方文档入口与抓取方法 | 需要查原文、核对版本 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 本知识库的变更记录 | 想知道某条结论什么时候来的 |
 

@@ -157,6 +157,9 @@ class MusicBoxOrbitTest {
         assertEquals(0.01f, PlaybackBell.bandArcFromEquatorM(4), 1e-4f)
         assertEquals(0.01f, PlaybackBell.bandArcFromEquatorM(5), 1e-4f)
         assertEquals(0.09f, PlaybackBell.bandArcFromEquatorM(9), 1e-4f)
+        // 球面带几何按**极角**生成，所以 2 cm 弧宽必须换算成角宽：0.02 / 0.10 = 0.2 rad。
+        // 这一项掉了，带上文字会变成 2 cm 之外那条"错宽度"的带（BUG-0364 的同族形态）。
+        assertEquals(0.2f, PlaybackBell.bandWidthRadians(), 1e-4f)
     }
 
     @Test

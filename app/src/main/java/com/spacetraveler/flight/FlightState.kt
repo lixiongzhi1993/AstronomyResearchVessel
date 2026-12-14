@@ -64,6 +64,28 @@ data class FlightVelocity(
 }
 
 /**
+ * 姿态 `A`（[FlightState.shipAttitude]）的口径：`A` 是"船体 → 天球"还是"船体 → 天体固定系"。
+ *
+ * ## 为什么是显式状态而不是从承载模型反推（BUG-0375 复现第 2 次）
+ *
+ * 同一个 `A` 字段被两种口径写过（BUG-0148 §10.4）：飞行态里是"船体 → 天球"（`R = Δ·A⁻¹`，
+ * 星空按 `R` 摆），贴地态里是"船体 → 天体固定系"（地形 / 穹顶 / 太阳盘按 `R = A⁻¹` 直接摆）。
+ * 之前用"T3 地形 rig 在画"（`terrainSurfaceRigBodyLabel != null`）当代理判据，但全程分级加载
+ * （2026-12-11 晚）让 T3 在曲壳带边界（60° 半角，约 970 km 高空）就接管，而 `A` 要到降落摆平段
+ * 才由 `levelShipTowardLocalHorizon` 写成天体固定系 —— 中间这段（超巡接近）代理判据失效，
+ * 接近走廊把对天体的 `closingCosine` 算成负值（+0.964 → −0.054），船满速穿过地球。
+ * 所以口径必须是"最后一次写 `A` 的入口"留下的显式状态，与 `A` 在同一次 [withShipAttitude] 里
+ * 原子更新，任何"从 `terrainSurfaceRigBodyLabel` 反推"的写法都会再次漏掉同一段。
+ */
+enum class AttitudeFrame {
+    /** 船体 → 天球（飞行态）："船头"消费者要过 `SystemSkyFromCruise.localDirectionOf` 才回到系内局部。 */
+    SKY,
+
+    /** 船体 → 天体固定系（贴地态）：`A` 本身就在系内局部系里，再套任何旋转都会把竖直分量转掉。 */
+    BODY,
+}
+
+/**
  * 某一时刻的完整飞行状态（不可变）。
  *
  * **单一所有者**：只有 [FlightSession] 会产出新实例；渲染 / HUD / 平板只读。
@@ -101,6 +123,7 @@ data class FlightState(
     val yawRateRadPerSecond: Float = 0f,
     val pitchRateRadPerSecond: Float = 0f,
     val rollRateRadPerSecond: Float = 0f,
+    val attitudeFrame: AttitudeFrame = AttitudeFrame.SKY,
 ) {
 
     /**
@@ -175,10 +198,17 @@ data class FlightState(
      * 之所以写成"给 A、算 R"，是因为飞行手感（角速度斜坡、对准进度）本来就定义在 `A` 上，
      * 换一种写法要重造一遍动力学。
      *
-     * @param attitude 目标天球姿态 `A`（船体 → 天球），内部会归一化
+     * @param attitude 目标姿态 `A`，内部会归一化
+     * @param frame `attitude` 的口径（[AttitudeFrame]）：贴地带写入"天体固定系姿态"时传 [AttitudeFrame.BODY]，
+     *   其余（跃迁对准 / 转向 / 存档恢复）保持默认 [AttitudeFrame.SKY]。口径与 `A` 同一次原子更新，
+     *   任何"从承载模型反推口径"的写法都会漏掉"超巡接近（T3 已接管但 `A` 仍是天球）"这段
+     *   （见 [AttitudeFrame] 的说明）。
      */
-    fun withShipAttitude(attitude: FlightQuat): FlightState =
-        copy(skyRotation = (modelAttitude * attitude.normalized().conjugate()).normalized())
+    fun withShipAttitude(attitude: FlightQuat, frame: AttitudeFrame = AttitudeFrame.SKY): FlightState =
+        copy(
+            skyRotation = (modelAttitude * attitude.normalized().conjugate()).normalized(),
+            attitudeFrame = frame,
+        )
 
     /**
      * 只改 `Δ`（抓握标定）：`R` 原样保留，`A = R⁻¹Δ` 自动跟着变（ADR-0015 §3.1）。

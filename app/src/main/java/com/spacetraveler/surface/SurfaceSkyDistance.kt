@@ -82,6 +82,7 @@ object SurfaceSkyDistance {
      */
     fun layerRadiusM(terrainReachM: Double): Double {
         if (!terrainReachM.isFinite() || terrainReachM <= 0.0) return MIN_LAYER_RADIUS_M
+        // ==== 临时实验 B（BUG-0373 取证用：回到 1.5× / 150 km 上限）====
         val wanted = terrainReachM * OVER_TERRAIN_SCALE
         return wanted.coerceIn(MIN_LAYER_RADIUS_M, MAX_LAYER_RADIUS_M)
     }

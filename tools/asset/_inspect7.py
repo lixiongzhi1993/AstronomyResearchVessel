@@ -1,0 +1,11 @@
+﻿import zipfile, struct, json
+z = zipfile.ZipFile(r"E:\pico\SpaceTraveler\build\tmp_installed.apk")
+data = z.read("assets/companion/props_flower_v1.glb")
+clen, _ = struct.unpack_from("<II", data, 12)
+j = json.loads(data[20:20+clen])
+print("scenes", j.get("scenes"))
+print("scene", j.get("scene"))
+print("top keys", sorted(j.keys()))
+print("asset", j.get("asset"))
+print("materials sample", json.dumps(j["materials"][12], indent=1)[:600])
+print("buffer len", j["buffers"], "views", len(j["bufferViews"]), "accessors", len(j["accessors"]))

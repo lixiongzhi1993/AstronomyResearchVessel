@@ -1,0 +1,19 @@
+{
+  "object": "休息支架",
+  "sources": [
+    "docs/design/hummingbird-companion.md"
+  ],
+  "instructions": "取出蜂鸟时配套放置。蜂鸟在场且有支架才能执行回杆。",
+  "clips": [
+    {
+      "id": "home",
+      "answer": "有休息支架时，叫我的名字，说回去就行啦。",
+      "questions": [
+        "怎么让你回去",
+        "怎么让蜂鸟回到架子上",
+        "怎么让你回家",
+        "怎么让你回到栖杆"
+      ]
+    }
+  ]
+}

@@ -313,6 +313,10 @@ ED 的轨道线是**细实线**、颜色接近 `#FFB020`–`#FFD84A`、亮度低
 
 - 第 1 行载具名 + 当前速度（`telemetry.speedReadout`）；第 2 行距目标剩余距离，
   **1 Hz** 刷新（`HUD_TARGET_DISTANCE_REFRESH_NANOS`），无目标写 `-`。
+- **速度数值 > 10000 km/s 时切指数记法**（`3.4e7 km/s`，2026-12-14 需求 3）：
+  口径唯一在 `flight/SpeedReading.kt` 的 `formatSpeedKmPerSecondReadout`（阈值严格大于 10000，
+  10000 本身仍写 `10000`；尾数两位有效数字、指数不写 `+`、不补零）。
+  三块显示屏（HUD / 驾驶台 / 座舱屏）共用 `speedReadout` 这一份，不许各自插 `when`。
 - 后续增加天体表面载具时，只换"载具名 + 速度"这两个入参，不改版面。
 
 #### hud-4：物品召唤 / 收起
@@ -473,6 +477,7 @@ ED 的轨道线是**细实线**、颜色接近 `#FFB020`–`#FFD84A`、亮度低
 | 方形光效 | 每块面板 3 块，错开 0.16 露出进度，寿命 0.55，边长 0.34×面板高，最远平移 0.55×面板宽，平方衰减；**只有伸出时有** | `hudPortalGlowSquares()` · `HudSolidQuadEntity` |
 | 球贴图 | **128²** 径向渐变（中心亮、边缘透明） | 同上 |
 | 重画频率 | 内容 **4 Hz**（250 ms；内容比较相等就不上传）；姿态每帧跟随 | `tablet/PortholeEditorHost.kt` |
+| 换绑频率 | **每帧最多一张**（四块面板 + 球 + 光标共用这一个预算）；顺序：正在展开的槽位 → 其余槽位 → 球 → 光标。理由是 `setBaseColorTexture` 在主线程上是 GPU 写，2026-12-14 真机实测四张同帧换绑 = 一帧 320–324 ms，GPU 侧等 fence 时更久（BUG-0344 §3.3.1）；摊到每帧一张后最坏只多等 3 帧（≈50 ms），期间旧图仍在面板上 | `pumpHudUploads()` · `hud/adapter/HudPanelAdapter.kt` |
 | 材质 | Unlit + `BlendingMode.ADD` + 基色白 + 双面 + `depthWrite=false` + 关色调映射 | `hud/adapter/HudMeshFactory.kt` |
 | 内容结构 | 类型化页面：`HudLocationPage` / `HudCelestialPage` / `HudFlightPage` / `HudInventoryPage`；最多 8 行；缺数据写 `-` | `hud/HudDeckPage.kt` · `HudLocation.kt` · `HudCelestial.kt` · `HudRouteChain.kt` · `HudInventory.kt` |
 | 航线链 | 每行 5 格 × 3 行 = 15 格蛇形（奇偶行反向），飞船附近截窗（回看 2 格）；格位半径 ±0.032 u / ±0.040 v、命中 ±0.06 / ±0.055 | `hud/HudRouteChain.kt` |

@@ -1,0 +1,5011 @@
+{
+  "style": {
+    "preset": "cute_girl",
+    "voice": "zh-CN-XiaoxiaoNeural",
+    "pitch": "+20Hz",
+    "rate": "-2%",
+    "volume": "+0%"
+  },
+  "clips": {
+    "birdrename": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "到平板设置找到蜂鸟名称，输入新名字再保存。",
+      "fingerprint": "a232bd467f959d7b8f1284cce9666a72e0366e71840010d0e262f79394006506"
+    },
+    "birdlength": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "名字用二到八个汉字或英文字母，记得保存。",
+      "fingerprint": "35146ff361b7685669f75f92e10b747ede35beddf7b3bfc2b7e4abd81a36e069"
+    },
+    "birdwake": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "先叫我保存后的名字，再说问题或指令。",
+      "fingerprint": "b44908856712f65257b858561d7a2e48137fb2e04f18271871a27f57af0a41a7"
+    },
+    "birdaway": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "收起时也能问我教程，想让我飞过来就先取出我。",
+      "fingerprint": "97378faf7f1aa2d0f0795d6c71fdb8789e7665d792bba47be1ba52b3c7c01f51"
+    },
+    "birdmute": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "安静会持续一小时，别的动作指令能提前打断。",
+      "fingerprint": "15fe3e40ebd0874351f6a23321055f358b70ede649a394f888d11b592a9dbfcc"
+    },
+    "birdrest": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "先取出休息支架，我才有地方落脚。",
+      "fingerprint": "6dfa9997439ba3ffc95fd5cc5065baadf90369b8814a64caee6d22b06bdf979c"
+    },
+    "birdlook": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "我会跟着你的视线选方向，说去那边前先看好位置。",
+      "fingerprint": "d59d1b45c3557996a193efe7d8298462b492823e60525518f56ec14dcb80c63f"
+    },
+    "birdmic": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "先检查麦克风权限，再叫我的名字提问。",
+      "fingerprint": "2e1d7d76a52e238525b616f096cd107bf2d9920198f93661bbc4c640374c26c1"
+    },
+    "birdempty": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "只叫名字时我会鸣叫，想听回答就接着问问题。",
+      "fingerprint": "996dea5941a2504b020ac73d8a8452d5125607f51634946e3edc91bfefb686da"
+    },
+    "skycard": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "叫我的名字，再说介绍一下火星，就能试试知识卡。",
+      "fingerprint": "6ed82a8f6affe088a3b128a01a12450dae2e736dbae9ba752d439cf551786a67"
+    },
+    "skylocked": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "先锁定目标，再问这个天体是什么。",
+      "fingerprint": "6cb9599c6e79b7efc8f8aedf1fc62c2a9c4e3fbcf9fe4b16a3c948e709e18ed0"
+    },
+    "skynear": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "想找附近的行星，可以问我最近的行星是哪颗。",
+      "fingerprint": "5389058ef67dd059d9f8f0541c0e61840fa2e3b208d3a5afb425ad146ab393c1"
+    },
+    "skyview": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "可以问我前后左右有什么天体，方向以船头为准。",
+      "fingerprint": "2405ea3efcffb4c9c96fdd7112e60cae5ecd18da1e1ea8f85d283de9f5f95d4b"
+    },
+    "skyname": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "同名天体容易混淆，试试完整星表编号。",
+      "fingerprint": "cc43d72b0ff63601eb2a8562fd11f6ec67ee7f1501d87248bebe03b649530f6c"
+    },
+    "skyoffline": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "本机资料可以离线查看，打开外部链接需要联网。",
+      "fingerprint": "8403921d85a588d012d66d0730e7dedb0c22c904725ba6665aac11ac016892bf"
+    },
+    "skysource": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "在知识卡里看来源，点下方链接可以查看原始资料。",
+      "fingerprint": "9a3ab2e9636798fc28dbc76ed6df28b49019bb80b7125066a188e89759f5bf86"
+    },
+    "skydiff": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "知识卡看资料，收藏卡用来收藏天体做唱片。",
+      "fingerprint": "7066f886b3c789e3e3dffcf8722be39200400f6425f6ca6678273258d750c722"
+    },
+    "skystar": {
+      "object": "蜂鸟语音与知识卡",
+      "speech": "试着问我，北极星在哪个星座，或者离地球多远。",
+      "fingerprint": "56857f0261361ce820a29b10e6c880b78837fc775a2656b3e2e3764aad9d9931"
+    },
+    "astronomy": {
+      "object": "天文资料卡",
+      "speech": "这是相关的天文资料，点开链接还能了解更多。",
+      "fingerprint": "b27f718b462a6d8873db3ff488c1bef7e116f3e137a7e6193605afd53c3a5b73"
+    },
+    "closecard": {
+      "object": "天文资料卡",
+      "speech": "点系统显示屏下方的关闭按钮就可以啦。",
+      "fingerprint": "b20401a6d6d4cd112bf69f0b1a45a78fd8de56b00d55bf23a781191f162a9df5"
+    },
+    "summon": {
+      "object": "飞轮蜂鸟",
+      "speech": "在平板商城买下蜂鸟，再点取出，我就来啦！",
+      "fingerprint": "bb36e28d3ac8deaa5cf1b308b40c0b3377bfcb9977fe4668d7a0ec93ad315afd"
+    },
+    "dismiss": {
+      "object": "飞轮蜂鸟",
+      "speech": "在商城里找到蜂鸟，再点收起就好啦。",
+      "fingerprint": "2e4952fee0fa672421fc2f0a2e1bd3aa0abf211e71aa41736c3cbd3fc652e825"
+    },
+    "come": {
+      "object": "飞轮蜂鸟",
+      "speech": "先把我取出来，再叫我的名字，说过来！",
+      "fingerprint": "e485e8aace6cd2f2a0818d72c03649af8a55cd7a81ae67b0fded479992a17d49"
+    },
+    "hand": {
+      "object": "飞轮蜂鸟",
+      "speech": "先叫我过来，再摊开手，掌心朝上哦！",
+      "fingerprint": "e656e9a117faee77736c1899ab9b3da2ee7e1ad816e92123e3c6d8d4aaedb272"
+    },
+    "there": {
+      "object": "飞轮蜂鸟",
+      "speech": "看着想去的地方，叫我的名字，说去那边。",
+      "fingerprint": "779242cf9399859555323461e1714e60924d861a455e804771563e2a20bda72c"
+    },
+    "quiet": {
+      "object": "飞轮蜂鸟",
+      "speech": "叫我的名字，说安静，我就安静一小时。",
+      "fingerprint": "01e78a6f60d7eeed465dff5f38b0c942af6b627fd66889f94f5fd869fa027e15"
+    },
+    "commands": {
+      "object": "飞轮蜂鸟",
+      "speech": "叫我的名字，再说过来、回去、去那边、吃饭或安静。",
+      "fingerprint": "165be74a444db3ab2ae2fbb53d665eb022e0283cccdad20ae95cea042cfd3ed9"
+    },
+    "help": {
+      "object": "飞轮蜂鸟",
+      "speech": "我能教你起飞、降落，还能教你怎么喂我！",
+      "fingerprint": "15dd6946bda9e2ec0d5f8539206b525c01440731ffead32c20948f62d8494459"
+    },
+    "howmediaitema": {
+      "object": "多媒体浏览器",
+      "speech": "在平板主屏点多媒体浏览器。",
+      "fingerprint": "10ee97d520d1b1347e203ce1fcec2894ec28c603f1225b7f363c76efe3562eee"
+    },
+    "howmediaitemb": {
+      "object": "多媒体浏览器",
+      "speech": "点地址栏，输入网址再点前往。",
+      "fingerprint": "05eacab179dffa47d42889d5956c4ef5166a14a935ebffcce8385c418305a847"
+    },
+    "howmediaitemc": {
+      "object": "多媒体浏览器",
+      "speech": "把搜索词填进地址栏，点前往。",
+      "fingerprint": "2ca99860730c3acdac532b677e83e459c36eed343e7afd7f39251f614edf4b6f"
+    },
+    "howmediaitemd": {
+      "object": "多媒体浏览器",
+      "speech": "地址栏不能为空，先输入网址或关键词。",
+      "fingerprint": "52108d57507274c30f78d359e638aee02c8dd1e7ec80ff7615b9893966e96ae2"
+    },
+    "howmediaiteme": {
+      "object": "多媒体浏览器",
+      "speech": "点导航条上的首页。",
+      "fingerprint": "22fbf5e436b518b1ab19374c7ada84a0e75323aac8709bda2ed33e9cb1b1229d"
+    },
+    "howmediaitemf": {
+      "object": "多媒体浏览器",
+      "speech": "点后退，有上一页时才可用。",
+      "fingerprint": "35c7f4fff841baf991651b6ccf8b077812c2c14f9065fff30af7812efb66db24"
+    },
+    "howmediaitemg": {
+      "object": "多媒体浏览器",
+      "speech": "后退之后，点前进可以回到后一页。",
+      "fingerprint": "554541c601d0fa32465ccc67d1705f1c02417ea79a8bdfb75ac7a57f29da6290"
+    },
+    "howmediaitemh": {
+      "object": "多媒体浏览器",
+      "speech": "点浏览器导航条上的刷新。",
+      "fingerprint": "1f696a59286573423c6de3d171d5d56486b1b72dce7670b19b0e8a559b4a19f4"
+    },
+    "howmediaitemi": {
+      "object": "多媒体浏览器",
+      "speech": "点全屏，网页就能占满窗口。",
+      "fingerprint": "e49c9b451cb2aeb502fa7204ad196761c329f6f1f3edd86a4051ed51cca68efb"
+    },
+    "howmediaitemj": {
+      "object": "多媒体浏览器",
+      "speech": "点退出全屏，导航条就会回来。",
+      "fingerprint": "580ba529bdf0875005f4b256883e1b72d9a152f550781c4dd1efeee88c5ea7a0"
+    },
+    "howmediaitemk": {
+      "object": "多媒体浏览器",
+      "speech": "用系统标题栏关闭或最小化窗口。",
+      "fingerprint": "5f26d32013f16023624423e1a416417370d207148554346e7d1dace2006c1c24"
+    },
+    "howmediaiteml": {
+      "object": "多媒体浏览器",
+      "speech": "找到浏览器的电脑模式开关。",
+      "fingerprint": "7054cff05956bc3756b83d6cf1d45e3777dfa5140fe5011f0c1ac3dd68dfdc6d"
+    },
+    "howmediaitemm": {
+      "object": "多媒体浏览器",
+      "speech": "看看导航条上有没有返回网页。",
+      "fingerprint": "ef4bce1ac5c301f36fa817d20a0729b1fbc9dcb0f6774b6b96a608cca1ccbfc7"
+    },
+    "howmediaitemn": {
+      "object": "多媒体浏览器",
+      "speech": "打开流媒体播放，选本机视频。",
+      "fingerprint": "1d4a3ca9b9da80a077d13f31ad1cec7dc504662c17146396b63428faf5ebac7c"
+    },
+    "howmediaitemo": {
+      "object": "多媒体浏览器",
+      "speech": "先点允许读取视频，同意后刷新列表。",
+      "fingerprint": "9669f854edda303a6e1d81666ccf96b2c2605a800f42c7bf327d17001114beaf"
+    },
+    "howmediaitemp": {
+      "object": "多媒体浏览器",
+      "speech": "在本机视频页点刷新列表。",
+      "fingerprint": "68b069f35d5bb17339e4efcd2c2258841c0e9f328b3848eac27ef61c2fdefe17"
+    },
+    "howmediaitemq": {
+      "object": "多媒体浏览器",
+      "speech": "在本机视频页输入文件名搜索。",
+      "fingerprint": "0df81f7268b869c3f0f23d9dcbfc2f64d746b6069a07628feef101625b97a92a"
+    },
+    "howmediaitemr": {
+      "object": "多媒体浏览器",
+      "speech": "文件名旁边可以看时长和文件大小。",
+      "fingerprint": "d577203b96d52cf2153bd62854b2283931aecbdf63f75dd7b6240a4b0112858d"
+    },
+    "howmediaitems": {
+      "object": "多媒体浏览器",
+      "speech": "在流媒体播放里切到网络磁盘。",
+      "fingerprint": "003eb9c1f265f0d689fc79c9ad0e8e3ef6362020550201d2ffe67a596b7adae7"
+    },
+    "howmediaitemt": {
+      "object": "多媒体浏览器",
+      "speech": "点添加网络磁盘，填写共享地址再保存。",
+      "fingerprint": "56b6679bcb309f23b83111d9e21dc8415f937cf582dbd059968b8efabf845efc"
+    },
+    "howmediaitemu": {
+      "object": "多媒体浏览器",
+      "speech": "可以添加共享文件夹或网络文件服务地址。",
+      "fingerprint": "25090e55f8b10f94e0b66c980455070e9940a269f89725a8e207dfe9a837e340"
+    },
+    "howmediaitemv": {
+      "object": "多媒体浏览器",
+      "speech": "先复制地址，再点从系统剪贴板导入。",
+      "fingerprint": "6f0c13d475c3efbb11d63bad7329c50be9c5bcab7926b0b8a426e1c79054611a"
+    },
+    "howmediaitemw": {
+      "object": "多媒体浏览器",
+      "speech": "只复制共享地址，别带账号和查询参数。",
+      "fingerprint": "d509737a917ee18064b4837aa5aa0e7a79d315dc188f8b9b6831e229dc0ae05c"
+    },
+    "howmediaitemx": {
+      "object": "多媒体浏览器",
+      "speech": "导入后先核对服务器，再点保存。",
+      "fingerprint": "9f3b726875fd47c4a7fc0c41600ae28123972a2272e52da407e621a0c49e9d07"
+    },
+    "howmediaitemy": {
+      "object": "多媒体浏览器",
+      "speech": "在地址编辑页点取消。",
+      "fingerprint": "e429f57fa1f92cf8db053bca2e3083580f9acd1ef79e7a376448d8d783db6d7e"
+    },
+    "howmediaitemz": {
+      "object": "多媒体浏览器",
+      "speech": "浏览文件夹时点上一级。",
+      "fingerprint": "33d39e0b8647149206d8c1ee7deeca79b81d566118007f4591e3602738fda607"
+    },
+    "howmediaitemaa": {
+      "object": "多媒体浏览器",
+      "speech": "点左侧的磁盘列表就能重新选。",
+      "fingerprint": "b8d7edff9976bd8a6200808407c9eb4b08293fa1fedd8594fc93cec8e0ff32f3"
+    },
+    "howmediaitemab": {
+      "object": "多媒体浏览器",
+      "speech": "在视频条目旁选平面播放。",
+      "fingerprint": "e35b6fd0baed94572129f58f127cfd430a840803a11b4308616f1455485b3c10"
+    },
+    "howmediaitemac": {
+      "object": "多媒体浏览器",
+      "speech": "在视频旁展开全景选项，选匹配的投影。",
+      "fingerprint": "765649a55f20c1bc3fdab84ac80ead4405c6f6f18b7c6a38aa2202e93b3a0093"
+    },
+    "howmediaitemad": {
+      "object": "多媒体浏览器",
+      "speech": "检测到多个来源时，点换源切换。",
+      "fingerprint": "a62cdc56c7985cbf7d73f4c931dbba8647323470bb108fbb0667d6d9d41f4b01"
+    },
+    "sphere": {
+      "object": "座舱辅助标记",
+      "speech": "导航球上的黄色空心准星指向船头。",
+      "fingerprint": "00eafecec6aac35b71706e9b3be2aa92de1845bb38aae9ee8ce24aecbfba0c55"
+    },
+    "escape": {
+      "object": "座舱辅助标记",
+      "speech": "导航球的虚线圈标出背向天体的逃逸方向。",
+      "fingerprint": "2af3b592a2a50461d3e1b960993b19447e063b5af7e572b1846ada9213730d31"
+    },
+    "anchor": {
+      "object": "座舱辅助标记",
+      "speech": "在设置里显示飞船标定物，再握住小飞船调整。",
+      "fingerprint": "bc456b67c1868e49fd69d295baee22949491f76028fad8cd954f3683859dad66"
+    },
+    "horizon": {
+      "object": "座舱辅助标记",
+      "speech": "窗外的黄色实线是世界视界，里面会按高度限速。",
+      "fingerprint": "3711a80d1f8f6260d2c6535fb7540587ef7a80a04c4ee1d5630a5eebb434deb0"
+    },
+    "hide": {
+      "object": "座舱辅助标记",
+      "speech": "设置里能隐藏世界视界线，限速仍然有效哦。",
+      "fingerprint": "94dd0f07edca1b4bdfc26be099c7943fec4a7db0c3d6218e5691faf9186eb129"
+    },
+    "card": {
+      "object": "天体收藏卡",
+      "speech": "使用天体收藏卡，在结构图里选中天体，再点收藏。",
+      "fingerprint": "fc3765123c0465277e73627d9a6458ab2348b7ebb0b4067a9797d9a808fd8c19"
+    },
+    "chatpresent": {
+      "object": "蜂鸟日常对话",
+      "speech": "我在的主人。",
+      "fingerprint": "b7517edbfb631b15f38c28b9226d370d8017ad0bd4daf29aaa39c7621ae32df0"
+    },
+    "chatunknown": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，你的问题缺少资料，我也不清楚呢。",
+      "fingerprint": "84d020a5755b07f5b4758ffa0b8144c66f2859bd16eae7e4fb2071a1faa311ac"
+    },
+    "chathello": {
+      "object": "蜂鸟日常对话",
+      "speech": "你好呀，主人！今天想去哪颗星球？",
+      "fingerprint": "86ded4830cd1fd22e8c357e8fbec72b7939a1b8655bf793e536b423406fee337"
+    },
+    "chathear": {
+      "object": "蜂鸟日常对话",
+      "speech": "听得见，主人，我在听呢。",
+      "fingerprint": "1e63a87a2ad705589b3fe94e5d9086fd7b9a807d4ca7c223d3063d8028177480"
+    },
+    "chatname": {
+      "object": "蜂鸟日常对话",
+      "speech": "我叫啾啾，是陪你旅行的小蜂鸟。",
+      "fingerprint": "940b2f7c69c2031a85e5f91ae940e05f20787d915760c569bf4e8c0cde617ca0"
+    },
+    "chatmorning": {
+      "object": "蜂鸟日常对话",
+      "speech": "早安，主人！今天也一起去看星星吧。",
+      "fingerprint": "2a3767598a4a5e40477f52d5998e96cc6fd0734fd00ea5e91d0964161b947d08"
+    },
+    "chatevening": {
+      "object": "蜂鸟日常对话",
+      "speech": "晚上好，主人。今晚想看什么星星？",
+      "fingerprint": "d2314999c29b3969abded73d191050987759c7a56618b734b435bb67acef7717"
+    },
+    "chatnight": {
+      "object": "蜂鸟日常对话",
+      "speech": "晚安，主人。祝你梦见一整片星海。",
+      "fingerprint": "a7d321f66518bba07d7a2f1c61fc86b5ee20cffbd99e3d7df2d807a674e0b5e7"
+    },
+    "chatbye": {
+      "object": "蜂鸟日常对话",
+      "speech": "再见，主人，下次见！",
+      "fingerprint": "b1619a0a1c29fc34dc7edf19c9299f1d597d31311e09fd63bceb4145d5e8f849"
+    },
+    "chatthanks": {
+      "object": "蜂鸟日常对话",
+      "speech": "不客气，主人！能帮上忙我很开心。",
+      "fingerprint": "e20bdaf680a5c19515362328cab1a2e8e383831b51cc5b43907f4df1b62ce880"
+    },
+    "chatpraise": {
+      "object": "蜂鸟日常对话",
+      "speech": "嘿嘿，谢谢主人夸我！",
+      "fingerprint": "1cf7dd956c7a1d3bf5c06fcdd861489ba6364a91c5aad37f9ef508c761624cfe"
+    },
+    "chatcompany": {
+      "object": "蜂鸟日常对话",
+      "speech": "好呀，主人。我们一起看看窗外吧。",
+      "fingerprint": "86eb8a2262a81b87486c1715fbb55faad9c19f3c35c021aee799bc883cf2f2c1"
+    },
+    "chatmood": {
+      "object": "蜂鸟日常对话",
+      "speech": "能和主人一起旅行，我很开心呀！",
+      "fingerprint": "c3269e6feee4b650c67ce239464023b1b389bcf300eaab64e57cdc65ca10bd83"
+    },
+    "chattired": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，先休息一下吧，星星会等我们的。",
+      "fingerprint": "f62df84c579bdddfa816be2841336ede7039db55cb57ba8933e247e4865fa787"
+    },
+    "chatsorry": {
+      "object": "蜂鸟日常对话",
+      "speech": "没关系的，主人。",
+      "fingerprint": "08e7fe79b9f77083737218715cf1f5148187bd169a8e87cad07ea3ae8572616c"
+    },
+    "chatmiss": {
+      "object": "蜂鸟日常对话",
+      "speech": "我也很想你，主人。欢迎回来！",
+      "fingerprint": "f75f5be4cfe5137a46b3d40a52397d4bac75caa7ad1e9c46999f768ddf94f785"
+    },
+    "chatstars": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢和你一起挑选下一个目的地。",
+      "fingerprint": "722f2f0cb831fb9f8cf72225a7c51e0a2370a50b39506d9e4e137a624f5a562e"
+    },
+    "chatsuggest": {
+      "object": "蜂鸟日常对话",
+      "speech": "可以问我怎么驾驶飞船，或者让我介绍火星。",
+      "fingerprint": "d85366e6a01e693a58d20750d3ae4fc9a6044aeb763a3c91e5401809db5d0e29"
+    },
+    "chatlost": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，请先锁定一个天体，再让我介绍它吧。",
+      "fingerprint": "386a381fb030047af73d74efa25fc70c2e28c63b69701e648c290be90c4c2921"
+    },
+    "chatlocation": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，这是我们现在的位置。",
+      "fingerprint": "821180894cb746482b01efa3c35d3a9079a4bd7d0e960e314be4173217695b91"
+    },
+    "chatgalaxy": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，我们所在的星系资料在这里。",
+      "fingerprint": "9edc99483f172e79a9e5fcad215b81da1af738da7149fe6b5a17c01163cf1310"
+    },
+    "chatnearest": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，离我们最近的是这一颗。",
+      "fingerprint": "f5497f858d53ac58d68ee340c90446426eb851b4b1be4ee7cfea8c45f2a39bca"
+    },
+    "chatdirection": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，这个方向的天体资料在这里。",
+      "fingerprint": "264bdc83650ddab6b769bab2f12cfcee777909b9faeb09f0d48514ed3ced6c10"
+    },
+    "chatnotarget": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，我暂时找不到对应的天体呢。",
+      "fingerprint": "3ad49bfa61fa021e0c857ab2cedfeae1abe4520da220bbceca645c3d8ba64620"
+    },
+    "chatrename": {
+      "object": "蜂鸟日常对话",
+      "speech": "主人，在平板设置里可以查看和修改我的名字。",
+      "fingerprint": "9fdb55e4f46c401e821bbfada27940a3291d0ea7b8e2462dd6f51f1c701574ce"
+    },
+    "chatdailyitema": {
+      "object": "蜂鸟日常对话",
+      "speech": "午安！今天午饭吃得香吗？",
+      "fingerprint": "b04e6c9776b90e62d2a45d9d86643c5c5bbfcf98f763a74ad5deb52b90e0f71b"
+    },
+    "chatdailyitemb": {
+      "object": "蜂鸟日常对话",
+      "speech": "下午好，给自己留点小小的空闲吧。",
+      "fingerprint": "601059b4c645832b6143423de46e267c55c19a909aacf29c1e023306d88eecbb"
+    },
+    "chatdailyitemc": {
+      "object": "蜂鸟日常对话",
+      "speech": "我也高兴，一睁眼就有旅伴啦。",
+      "fingerprint": "49252d6541206dce7aa83da4150f7be77c3de42dc09dd5b2aa31226fda725c9b"
+    },
+    "chatdailyitemd": {
+      "object": "蜂鸟日常对话",
+      "speech": "早呀，今天想先做点什么？",
+      "fingerprint": "88b188d893adb78a3b14c613e8a11ce732092a36603cc8685c22ac3959555237"
+    },
+    "chatdailyiteme": {
+      "object": "蜂鸟日常对话",
+      "speech": "慢慢来，先伸个懒腰吧。",
+      "fingerprint": "c78029e01b374e93cdb2310207e7eaf1b548811d8fde78042ebf4a711855895d"
+    },
+    "chatdailyitemf": {
+      "object": "蜂鸟日常对话",
+      "speech": "我梦见自己睡在花瓣里，软乎乎的。",
+      "fingerprint": "0f31bc86d4bfc2d3aa769ff625613e3f33ffaf9e9533d9f2340bd54768ef8259"
+    },
+    "chatdailyitemg": {
+      "object": "蜂鸟日常对话",
+      "speech": "梦里有没有一双小翅膀？",
+      "fingerprint": "0829a9c73181c0dc75fff0f330f98767331799d0c7f5ebe5ce45176b0b8a7e20"
+    },
+    "chatdailyitemh": {
+      "object": "蜂鸟日常对话",
+      "speech": "趁还记得，给这个梦取个名字吧。",
+      "fingerprint": "dbd74d3468f0bee35d8adfe019e46b80725a110494a32aaa7c09b1d361fddb1d"
+    },
+    "chatdailyitemi": {
+      "object": "蜂鸟日常对话",
+      "speech": "现在已经醒啦，我陪你缓一缓。",
+      "fingerprint": "d6e6c02b8c9325052a53575c2d9ddc484ab0058f08c9b5ae76d6a05cf7fa2113"
+    },
+    "chatdailyitemj": {
+      "object": "蜂鸟日常对话",
+      "speech": "那我们给今天留个特别的回忆吧。",
+      "fingerprint": "d9a1d8496560ab56589d98baf5dba1d9b01f9a0c6f2f6e50934ed5daa4be0827"
+    },
+    "chatdailyitemk": {
+      "object": "蜂鸟日常对话",
+      "speech": "路上慢慢走，回来讲给我听呀。",
+      "fingerprint": "631dcdef37fc5e557694fcf93104a5ae9fa9f2ababdd1547804395886500efb6"
+    },
+    "chatdailyiteml": {
+      "object": "蜂鸟日常对话",
+      "speech": "欢迎到家，终于能放松一下啦。",
+      "fingerprint": "e8e061c3b6595857b5edb0f40c6ad08e7b7586bf47d1f6beb25cbcef2e832d09"
+    },
+    "chatdailyitemm": {
+      "object": "蜂鸟日常对话",
+      "speech": "欢迎登船，今天也请多关照。",
+      "fingerprint": "6c3f3a2fd8fab4e1d5754d06a7effb57ff749cd9bf7a7684629ba18401f9494f"
+    },
+    "chatdailyitemn": {
+      "object": "蜂鸟日常对话",
+      "speech": "这次轮到你选想聊的话题啦。",
+      "fingerprint": "1488f968bded7b4c8c58496c56ab2d76318ada8ad190861fb83c4bbfe6888f2f"
+    },
+    "chatdailyitemo": {
+      "object": "蜂鸟日常对话",
+      "speech": "没关系，刚好赶上我们的聊天时间。",
+      "fingerprint": "08f310bd70e5019a0450e56154ca3a14f55d614a54543ad6919c2eed95b207f5"
+    },
+    "chatdailyitemp": {
+      "object": "蜂鸟日常对话",
+      "speech": "久等啦，先听你说。",
+      "fingerprint": "9521c28a53b98791c116490a0b1e57c61d983027949bf7657292b9e1d02e8774"
+    },
+    "chatdailyitemq": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，你慢慢来。",
+      "fingerprint": "968cf6dce92269d07de9721d954f0e61ab20336b72a4b401c352c19e0d8757a8"
+    },
+    "chatdailyitemr": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，祝你手头的事顺顺利利。",
+      "fingerprint": "4f148a44784aa215fe706b059e4ddd98ffd2fc80be959b3adb13227533e6cf64"
+    },
+    "chatdailyitems": {
+      "object": "蜂鸟日常对话",
+      "speech": "辛苦啦，给忙完的自己鼓个掌吧。",
+      "fingerprint": "442998d76433758332990dc972badf436f3047d578b86a5b6da2388c189e19f4"
+    },
+    "chatdailyitemt": {
+      "object": "蜂鸟日常对话",
+      "speech": "下班快乐！今天想怎么放松？",
+      "fingerprint": "773c4529438b38158eb8eb8f2db917cd4dcedb584a4c7c20273a6a89dd17dd93"
+    },
+    "chatdailyitemu": {
+      "object": "蜂鸟日常对话",
+      "speech": "祝你工作顺利，别忘了留点休息时间。",
+      "fingerprint": "cad3e5c4c964ab8310502a5054b46418bdb041db1a48246d73e638c8facdb02b"
+    },
+    "chatdailyitemv": {
+      "object": "蜂鸟日常对话",
+      "speech": "放学啦，今天有什么新鲜事？",
+      "fingerprint": "96134899197275465a259e59cd5bf397f94f6dcf0525f91d5d82f3e570691302"
+    },
+    "chatdailyitemw": {
+      "object": "蜂鸟日常对话",
+      "speech": "那就带上好奇心，出发吧。",
+      "fingerprint": "797a27a58c5823d218b45ed287ee9868b3620bf0c05beb9b2a57d5e73d5dbdb7"
+    },
+    "chatdailyitemx": {
+      "object": "蜂鸟日常对话",
+      "speech": "我当你的安静同桌。",
+      "fingerprint": "ab49bbe78607f5b1a01abe3b33562155728a5aeeefabb49a30992de9d07d130a"
+    },
+    "chatdailyitemy": {
+      "object": "蜂鸟日常对话",
+      "speech": "先做最有把握的那一题吧。",
+      "fingerprint": "de48b278ee9d3193c878f5e42004e13ddbd0ccaedcb98f827ce4ff9aec96fac8"
+    },
+    "chatdailyitemz": {
+      "object": "蜂鸟日常对话",
+      "speech": "真不错，铅笔也能休息啦。",
+      "fingerprint": "302e64050d06715e5596f02d37436d46704f11dc0315baafcfa278dc201ff7ae"
+    },
+    "chatdailyitemaa": {
+      "object": "蜂鸟日常对话",
+      "speech": "把要带的东西备好，今晚早点休息。",
+      "fingerprint": "41e510301b480ef9e3fbce19ff0789ea87fd1896ec36af01b6e9a7acae72fc16"
+    },
+    "chatdailyitemab": {
+      "object": "蜂鸟日常对话",
+      "speech": "先让脑袋放个小假吧。",
+      "fingerprint": "6fc49c77841c6bf5a08a1dd3cb02e28935ed6fea5ea2a06b9aa3fff4353aaf4e"
+    },
+    "chatdailyitemac": {
+      "object": "蜂鸟日常对话",
+      "speech": "恭喜！认真准备的你值得庆祝。",
+      "fingerprint": "6f3755f5a69eb30f9e36f7323b97dd39242190e31f1bdb01401e785067b537a0"
+    },
+    "chatdailyitemad": {
+      "object": "蜂鸟日常对话",
+      "speech": "一次考试说明不了全部，慢慢找原因。",
+      "fingerprint": "12cfc26b341e3d8216e0af3f1a38d42cb026c41a103fc9463b322287d73bff27"
+    },
+    "chatdailyitemae": {
+      "object": "蜂鸟日常对话",
+      "speech": "放假快乐！要不要试试平时没空做的事？",
+      "fingerprint": "d03bf21ca9b5a91ec0198191a3763372718cea55e7a3395bfe24f4f3d43f568a"
+    },
+    "chatdailyitemaf": {
+      "object": "蜂鸟日常对话",
+      "speech": "周末快乐，今天的节奏由你定。",
+      "fingerprint": "2adc0eb4be621a3bd8b6bb422cc27c6b1bd8e83a3661d136a6319704e2abf005"
+    },
+    "chatdailyitemag": {
+      "object": "蜂鸟日常对话",
+      "speech": "那先给自己放一分钟的小假吧。",
+      "fingerprint": "8901a9a6985963a6d97de9aac0fabc70a08be743a9456e852d7ac795a6d37dcb"
+    },
+    "chatdailyitemah": {
+      "object": "蜂鸟日常对话",
+      "speech": "去找点喜欢吃的吧，我帮你看着窗外。",
+      "fingerprint": "1beb5329abe14a3d7ec63d1e3556d82261021e431e0e3e5786f277791ce8b9d6"
+    },
+    "chatdailyitemai": {
+      "object": "蜂鸟日常对话",
+      "speech": "吃得满足就好，咱们慢慢聊。",
+      "fingerprint": "15c4a1d029704c51aeff38dd6a514a4550dfa1b99652a1abc45798804cfe5d22"
+    },
+    "chatdailyitemaj": {
+      "object": "蜂鸟日常对话",
+      "speech": "好好吃饭，回来再见。",
+      "fingerprint": "579f8071d8bddd407061d9c5ae816ee7439af227cb2a39961ee5bf310bd8a3fa"
+    },
+    "chatdailyitemak": {
+      "object": "蜂鸟日常对话",
+      "speech": "我惦记的是花蜜，你吃了吗？",
+      "fingerprint": "caa5864041cbf76bd333c3693d0621fed8371caf84648492ff8be11f52d17715"
+    },
+    "chatdailyitemal": {
+      "object": "蜂鸟日常对话",
+      "speech": "早饭配好心情，今天开局不错。",
+      "fingerprint": "2a1a8b39a450bf907e4d925c25936d38a220516cda6189ab393a173e17a195a2"
+    },
+    "chatdailyitemam": {
+      "object": "蜂鸟日常对话",
+      "speech": "想吃热乎的就来碗面，怎么样？",
+      "fingerprint": "56d50eb1de35c2896aa93719a6d35488f297950363bfd6216da25ba3a7cac2ca"
+    },
+    "chatdailyiteman": {
+      "object": "蜂鸟日常对话",
+      "speech": "不如挑一道你最拿手的家常菜。",
+      "fingerprint": "135b7cac043f75ddd77ee563c314a46a3fe3066bb0a8820b9ad347dfcfebc725"
+    },
+    "chatdailyitemao": {
+      "object": "蜂鸟日常对话",
+      "speech": "要是我来选，肯定挑桂花味的。",
+      "fingerprint": "c2891ff081816823eb39c052e1b187e3c2a6dc40526f74a0acb182aa7914422b"
+    },
+    "chatdailyitemap": {
+      "object": "蜂鸟日常对话",
+      "speech": "先喝口水，回来接着聊。",
+      "fingerprint": "46b610240329cc13818990d8646b87395d69e65a9bd53d492381fdbe5302c77a"
+    },
+    "chatdailyitemaq": {
+      "object": "蜂鸟日常对话",
+      "speech": "我在这儿，慢慢喝。",
+      "fingerprint": "cb3c2d0e11d26fe8dbc5947dced7070f50efa06be2daf54f96beb1c2771ee95a"
+    },
+    "chatdailyitemar": {
+      "object": "蜂鸟日常对话",
+      "speech": "好啦，嗓子也休息过了。",
+      "fingerprint": "9592aaf447eb3f6872aa10aab49bcb3a8cbb19430c86b7565ad34d0c80ac2d29"
+    },
+    "chatdailyitemas": {
+      "object": "蜂鸟日常对话",
+      "speech": "回头见，祝你洗完一身轻松。",
+      "fingerprint": "eff608323872fa0d19ec4a6d2dead894167dbd1bcba7083adf1764d6d2f7b4fd"
+    },
+    "chatdailyitemat": {
+      "object": "蜂鸟日常对话",
+      "speech": "那就午安，祝你睡个舒服的小觉。",
+      "fingerprint": "e8707b02297f0d494dcb4e656a91e40db6a97620a55d9f60736020714f49cd6e"
+    },
+    "chatdailyitemau": {
+      "object": "蜂鸟日常对话",
+      "speech": "要不要听个短故事，慢慢放松？",
+      "fingerprint": "7b2be024118585ca7df90bbbaf8164c93b0bf21d0982cbf10f78f6e07bc4df57"
+    },
+    "chatdailyitemav": {
+      "object": "蜂鸟日常对话",
+      "speech": "欢迎回来，刚刚休息得怎么样？",
+      "fingerprint": "2ea45ce8db8ac2fc6d637400e76b58710f0b49a95b18729a5e3602c03ca96392"
+    },
+    "chatdailyitemaw": {
+      "object": "蜂鸟日常对话",
+      "speech": "明天见，给明天留个小惊喜。",
+      "fingerprint": "fdde33f0369e2235ef9a2b7bbabff89dc626c33856988047a609c1014c9fae3d"
+    },
+    "chatdailyitemax": {
+      "object": "蜂鸟日常对话",
+      "speech": "一会儿见，我等你的新话题。",
+      "fingerprint": "06476db0b965b5f41d2e288a3725c2992f446a66cd4646d0b2420384c3eeb621"
+    },
+    "chatdailyitemay": {
+      "object": "蜂鸟日常对话",
+      "speech": "也祝你一路顺风，常有好风景。",
+      "fingerprint": "c7bdd2bd7d0fcc54be7a84e6afaa16c9c843cf9d3bab69f077bd5715942849a8"
+    },
+    "chatdailyitemaz": {
+      "object": "蜂鸟日常对话",
+      "speech": "生日快乐！愿你许的愿望慢慢实现。",
+      "fingerprint": "6c4aafc9c37609607d39afaa9d6753440e1616d10830e16ad1f3e9d50208f5c6"
+    },
+    "chatdailyitemba": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢！分你一块想象中的小蛋糕。",
+      "fingerprint": "c2bc1a247cdbfe46a0c1c96703a4e539d6b14cc5ec41fa6687c00d1e810a9e0e"
+    },
+    "chatdailyitembb": {
+      "object": "蜂鸟日常对话",
+      "speech": "新年快乐！愿你今年常有新发现。",
+      "fingerprint": "c06f7ec172c20b4caaf21af0195626603a21e8eaab5186dee7f101fd99fde55a"
+    },
+    "chatdailyitembc": {
+      "object": "蜂鸟日常对话",
+      "speech": "春节快乐，祝你和家人团团圆圆。",
+      "fingerprint": "4167d75b399f3e18dc31716b0ed02b13df593d99819741c96ff98f709772c3e9"
+    },
+    "chatdailyitembd": {
+      "object": "蜂鸟日常对话",
+      "speech": "元宵快乐，你喜欢什么馅儿的汤圆？",
+      "fingerprint": "2da8ebca1ebe4bff8c9afa4394aa6a16c808e31365b8333e69544e55dbc1d0cc"
+    },
+    "chatdailyitembe": {
+      "object": "蜂鸟日常对话",
+      "speech": "端午安康，粽叶的香味最特别啦。",
+      "fingerprint": "c6130d0fdabfd51a96be88b096d3fe2e8b324090a936e534d0e2281727d8e450"
+    },
+    "chatdailyitembf": {
+      "object": "蜂鸟日常对话",
+      "speech": "中秋快乐，给惦记的人送句问候吧。",
+      "fingerprint": "523084505209d720f5e4da28bc835c797e0714f79268bc3f7290a8487daf0192"
+    },
+    "chatdailyitembg": {
+      "object": "蜂鸟日常对话",
+      "speech": "祝你一直有发现好玩的东西的本领。",
+      "fingerprint": "15f5eb68d3922b3e0295bb4cc7e1db8fadf39bed9c9e35205f0347121a4b9bb6"
+    },
+    "chatdailyitembh": {
+      "object": "蜂鸟日常对话",
+      "speech": "圣诞快乐！想象一下系着蝴蝶结的飞船。",
+      "fingerprint": "fab4644feef03b1cd38a21059a297e515f171890d257246bc97da0848c4767a8"
+    },
+    "chatdailyitembi": {
+      "object": "蜂鸟日常对话",
+      "speech": "同乐！今天给自己一点仪式感吧。",
+      "fingerprint": "f5a57362f03802125944c58b3387973df84c8a9a5051c43b6159b29da0ebe9fe"
+    },
+    "chatdailyitembj": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢，开心要和你分一半。",
+      "fingerprint": "182e211bc603211c7ebc4292d4ac2aa9d9b15831be87b49c3a574a273f97fdc2"
+    },
+    "chatdailyitembk": {
+      "object": "蜂鸟日常对话",
+      "speech": "祝你好运，愿准备好的本事都派上用场。",
+      "fingerprint": "2aa5e57717907e49e8e18871238f194e87c2161271b01b2a0681c20b695a97cf"
+    },
+    "chatdailyitembl": {
+      "object": "蜂鸟日常对话",
+      "speech": "收到啦，也送你一份好运。",
+      "fingerprint": "18bbd8d7827c76a44051d04a40ef81af6b247dc54e6ec448cd467eaeb98fdfa8"
+    },
+    "chatdailyitembm": {
+      "object": "蜂鸟日常对话",
+      "speech": "你也辛苦了，咱俩都值得歇一会儿。",
+      "fingerprint": "82ccd9ff39c9d56b1f6c1c767f288b5961890ef337d0343248135d6056a13041"
+    },
+    "chatdailyitembn": {
+      "object": "蜂鸟日常对话",
+      "speech": "那我就把这份好意收下啦。",
+      "fingerprint": "686ac851876b53fb4434ba1565b4d3a9074e009b04bbc0a04444f7367801257c"
+    },
+    "chatdailyitembo": {
+      "object": "蜂鸟日常对话",
+      "speech": "我也喜欢有人一起看风景。",
+      "fingerprint": "5b8c3ef894f51e7b17cf33148b8164d9dfc0519cb6cf9126b4c7fc25543fdc0d"
+    },
+    "chatdailyitembp": {
+      "object": "蜂鸟日常对话",
+      "speech": "很高兴帮上了忙，接下来靠你啦。",
+      "fingerprint": "525fc0171f2568fc825c4a7a38c57b15bf49dcfa5518e4a4becfe797a2579cd0"
+    },
+    "chatdailyitembq": {
+      "object": "蜂鸟日常对话",
+      "speech": "不打扰，你想问什么？",
+      "fingerprint": "df256ee2c258e85f6f44dcb7ec45900c115e826c69278ec81089e7344047ae59"
+    },
+    "chatdailyitembr": {
+      "object": "蜂鸟日常对话",
+      "speech": "没事，换个说法再来。",
+      "fingerprint": "e680af566fc5138edf775ab469d9c85c0425c8102502295d4211eb3d5bc4af9f"
+    },
+    "chatdailyitembs": {
+      "object": "蜂鸟日常对话",
+      "speech": "可以拆开问我，一次问一个步骤。",
+      "fingerprint": "a180a8f294a8b950c61c36d1489706d57fbe60341baed6ecb26b5a0099c8a963"
+    },
+    "chatdailyitembt": {
+      "object": "蜂鸟日常对话",
+      "speech": "太好啦，轮到你试试了。",
+      "fingerprint": "91683be58ab46271bcccdec66117746cccedc9e23bd574f56d72ed6dec65c7d1"
+    },
+    "chatdailyitembu": {
+      "object": "蜂鸟日常对话",
+      "speech": "这一步你已经会啦，真不错。",
+      "fingerprint": "844c5e74add800bc465f31b21d17bff3958c99e5e3746c2269bbd564c20d3d05"
+    },
+    "chatdailyitembv": {
+      "object": "蜂鸟日常对话",
+      "speech": "你做到了！我给你拍翅膀庆祝。",
+      "fingerprint": "9bfaed068d518fa8b56a5e32000c1acfa87fb700e7d5ee49bdd57506b5373fe2"
+    },
+    "chatdailyitembw": {
+      "object": "蜂鸟日常对话",
+      "speech": "没成功也有收获，想先重试哪一步？",
+      "fingerprint": "de534ef315a77eefb05c77da0c5d8a1acab2d0138a35c5ead4c7eee5b7a6a49c"
+    },
+    "chatdailyitembx": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，这次只改一个地方试试。",
+      "fingerprint": "c85a48ae0444f86eaa6f10709cae5163cda7d089686b98f910a3ea94aef085ed"
+    },
+    "chatdailyitemby": {
+      "object": "蜂鸟日常对话",
+      "speech": "先停一会儿，等想好了再决定。",
+      "fingerprint": "da9d8222507bcd31111993b1d456e5405a4ad679006b6e61ba6db0e3fb172255"
+    },
+    "chatdailyitembz": {
+      "object": "蜂鸟日常对话",
+      "speech": "真好，记住今天做对了什么吧。",
+      "fingerprint": "d7f7a483c31dd5fb434b73efae93ebf12b0e1ab7c99e06222fdb0fadd6e48cee"
+    },
+    "chatdailyitemca": {
+      "object": "蜂鸟日常对话",
+      "speech": "有时候慢一点，也是在往前走。",
+      "fingerprint": "6d5f36552c579bc73838a9b165595dd630cc815a4e0bcf96147cdaa586c8e6d0"
+    },
+    "chatdailyitemcb": {
+      "object": "蜂鸟日常对话",
+      "speech": "让我猜猜，有好消息？",
+      "fingerprint": "d4773eebbce9111883fe24e4d01d7994ef61a45a4198124acabd7a29a27c5133"
+    },
+    "chatdailyitemcc": {
+      "object": "蜂鸟日常对话",
+      "speech": "快说快说，我已经竖起小耳朵啦。",
+      "fingerprint": "2b0abad641b7e449175a8d4175a27f62e1ebf7ac563e930488d4f3ddb277f2ec"
+    },
+    "chatdailyitemcd": {
+      "object": "蜂鸟日常对话",
+      "speech": "难过也没关系，我愿意听你讲。",
+      "fingerprint": "7557afdca6c15f58bc1b3ae7c064d145d422d2b777b085c945ec6a3bb48f3d99"
+    },
+    "chatdailyitemce": {
+      "object": "蜂鸟日常对话",
+      "speech": "想哭就哭一会儿，不用勉强微笑。",
+      "fingerprint": "1feae87052ceea88b4994176e21ad07cf26019778126802ee92ed02666a38b57"
+    },
+    "chatdailyitemcf": {
+      "object": "蜂鸟日常对话",
+      "speech": "先停一下，等气消一点再决定怎么做。",
+      "fingerprint": "4f16f2c8206cbb2592b1e60356fb177bc4b06ac0b522e8aca86c14e3bb5f1849"
+    },
+    "chatdailyitemcg": {
+      "object": "蜂鸟日常对话",
+      "speech": "烦心事很多吗？先挑一件说说吧。",
+      "fingerprint": "2a7e4f638f3bd851e69ba749b12505dd1f491ed02f5df25a2920c5597e0d51b0"
+    },
+    "chatdailyitemch": {
+      "object": "蜂鸟日常对话",
+      "speech": "慢慢呼一口气，我们一步一步来。",
+      "fingerprint": "23bc15d44e77dbc85a6784503df0818508694801f65ec9bcd8e850c6935f2ec2"
+    },
+    "chatdailyitemci": {
+      "object": "蜂鸟日常对话",
+      "speech": "先停在让你安心的地方吧，我陪你。",
+      "fingerprint": "269ef362e3f570ede7f47060c3acec06fafd14f0b1748499c6dfcaae694adafb"
+    },
+    "chatdailyitemcj": {
+      "object": "蜂鸟日常对话",
+      "speech": "你最担心的是哪件事呢？",
+      "fingerprint": "f1c97b7fabf8448e77df90877a0f4b929f7b3ba007cae56612396f02ef2e0603"
+    },
+    "chatdailyitemck": {
+      "object": "蜂鸟日常对话",
+      "speech": "先挑一件很小的事做完就好。",
+      "fingerprint": "b6ec9301f36b81c850b39e11aa8c46ca4ef6038711fa7273d5d1e38b9db52f58"
+    },
+    "chatdailyitemcl": {
+      "object": "蜂鸟日常对话",
+      "speech": "先试最简单的一步，做完再看。",
+      "fingerprint": "68c2d7b54fa675e0e4946c97629ffb074699639aadebac901be5a7f20fe0c577"
+    },
+    "chatdailyitemcm": {
+      "object": "蜂鸟日常对话",
+      "speech": "要不要玩个字谜？可以跟我说出个字谜。",
+      "fingerprint": "8eec28a2f94106165e199af62f3a23d5c64eaee69342a7c0a2c20bcb4be0cbed"
+    },
+    "chatdailyitemcn": {
+      "object": "蜂鸟日常对话",
+      "speech": "我在听，想聊聊今天发生的事吗？",
+      "fingerprint": "0d196d4e4c996de48f905bcde33a5e54096834e9f4fbf6687dd5feb1b1798ca0"
+    },
+    "chatdailyitemco": {
+      "object": "蜂鸟日常对话",
+      "speech": "有空给家里捎个口信吧。",
+      "fingerprint": "a574f201fb829ff5966e6f00bdf957d387e9e281d951b8c06a3d87e7d1639864"
+    },
+    "chatdailyitemcp": {
+      "object": "蜂鸟日常对话",
+      "speech": "要不要给朋友发一句最近好吗？",
+      "fingerprint": "804e06b24deb2a91ef170a620a46a3096b4096d7befbeaad81bad6b98c672f49"
+    },
+    "chatdailyitemcq": {
+      "object": "蜂鸟日常对话",
+      "speech": "期待落空确实不好受，先歇歇吧。",
+      "fingerprint": "4c5c68b0781ea3672888c9144bce2fe7b1f9ef4c6ad863d10b60866b9a44ef12"
+    },
+    "chatdailyitemcr": {
+      "object": "蜂鸟日常对话",
+      "speech": "要是还能补救，你想先做哪一步？",
+      "fingerprint": "72d8c2add95daa29df42d16cf943f5c34ebde8c11115bb9a9f419de19b082ddb"
+    },
+    "chatdailyitemcs": {
+      "object": "蜂鸟日常对话",
+      "speech": "过段时间，也许就成了个小趣事。",
+      "fingerprint": "8b5e9bc0a176f41220b184e45fd0c2e885c6d1fedaf7a94c94272dbeb9dda2de"
+    },
+    "chatdailyitemct": {
+      "object": "蜂鸟日常对话",
+      "speech": "小声说也可以，我在听。",
+      "fingerprint": "80b8c2373af587eaa462b58f4e824d385ec53156c5a09d1f834e8a9c2162e294"
+    },
+    "chatdailyitemcu": {
+      "object": "蜂鸟日常对话",
+      "speech": "听起来有大事要发生啦！",
+      "fingerprint": "aca61085a250419257cc70161515e488888a8f28cec654d04411018d54e8dca4"
+    },
+    "chatdailyitemcv": {
+      "object": "蜂鸟日常对话",
+      "speech": "我也好奇，最盼着哪一刻？",
+      "fingerprint": "0857775c829f1bcbdf0c82184ad97bd00f22ed3691b4a50cdfda07f734f09c74"
+    },
+    "chatdailyitemcw": {
+      "object": "蜂鸟日常对话",
+      "speech": "那就给这次旅程打颗小星星吧。",
+      "fingerprint": "b7be010a85fefb6f0668b9f311da1efd15058d6a021cb2820e982f656feaa2ec"
+    },
+    "chatdailyitemcx": {
+      "object": "蜂鸟日常对话",
+      "speech": "真好，希望你记得这一刻的感觉。",
+      "fingerprint": "137785e13bdc0f02cadcb2a96b4291ad782be31eafd273c8412300cbeb9a5d76"
+    },
+    "chatdailyitemcy": {
+      "object": "蜂鸟日常对话",
+      "speech": "好运来敲门啦，快接住！",
+      "fingerprint": "0ba9cfee0f42501bfedd1ccef8c7c806fd714c1a287b843ef77cb45b0ce2152a"
+    },
+    "chatdailyitemcz": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，留一点时间给自己吧。",
+      "fingerprint": "c462d8c4705f421db5f0e49c8860ce29d00b72bc398ad4abd8cac732df12d121"
+    },
+    "chatdailyitemda": {
+      "object": "蜂鸟日常对话",
+      "speech": "那就好，接下来慢慢来。",
+      "fingerprint": "4968ad6605e4c7904237f254fdfdc6aeaba1a3f89f6c8a1938f15141d0698da7"
+    },
+    "chatdailyitemdb": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，今天的旅程由你来带路。",
+      "fingerprint": "8044e2f152a3a87f835a6bcd20a29ef6357e5e42f2badf9165a3db58f1c2414b"
+    },
+    "chatdailyitemdc": {
+      "object": "蜂鸟日常对话",
+      "speech": "不用赶，我等你准备好。",
+      "fingerprint": "350ccd357f70c335fa2f23481349108e24d42df763ddddb6c16e9a2e1cd26c89"
+    },
+    "chatdailyitemdd": {
+      "object": "蜂鸟日常对话",
+      "speech": "先排除最不喜欢的那个，试试看。",
+      "fingerprint": "17d675cf9bda0bd8d4241d5c2607a961e80967595bdc68ba4f9b923df5252002"
+    },
+    "chatdailyitemde": {
+      "object": "蜂鸟日常对话",
+      "speech": "先回想一下，刚才想完成什么？",
+      "fingerprint": "351efffe74284f7ae7a0d0688b7ba7d75ede7aac70a12d0d1103b7e80a96e74a"
+    },
+    "chatdailyitemdf": {
+      "object": "蜂鸟日常对话",
+      "speech": "没关系，从记得的那一步开始吧。",
+      "fingerprint": "17c68d2f4b643fc0180b0fc497e6780fe2f28ace8e9cc9cf106d4b9d36bb2bc5"
+    },
+    "chatdailyitemdg": {
+      "object": "蜂鸟日常对话",
+      "speech": "太好了，趁现在记下来吧。",
+      "fingerprint": "793b231426dc96bf162cdce120cd8966439be41382dfccf9ea4d3af93d1d1797"
+    },
+    "chatdailyitemdh": {
+      "object": "蜂鸟日常对话",
+      "speech": "你问吧，一次说一件事就好。",
+      "fingerprint": "55d0aa7ce626c8eb4bdb88f6c209a28e5dbb605fe9952a9cb640be2c4483261e"
+    },
+    "chatdailyitemdi": {
+      "object": "蜂鸟日常对话",
+      "speech": "如果是隐私，留给自己就好。",
+      "fingerprint": "b89f6d6bb7e606f048a4be916a3b344167dffd71b760a0f16740c49b2ca6c22b"
+    },
+    "chatdailyitemdj": {
+      "object": "蜂鸟日常对话",
+      "speech": "听起来有意思，你想先怎么试？",
+      "fingerprint": "29627422e743c2912b1af80b85ec39362f983c00d42135a328427c52fd68cb96"
+    },
+    "chatdailyitemdk": {
+      "object": "蜂鸟日常对话",
+      "speech": "发呆也挺好，让思绪自己散散步。",
+      "fingerprint": "d896de6ae5a102289dc8eddc46256e43982e379e6818cfd1e98b437d842f6ae5"
+    },
+    "chatdailyitemdl": {
+      "object": "蜂鸟日常对话",
+      "speech": "雨点落在窗上，像不像在打节拍？",
+      "fingerprint": "314f08e99e8536fd7f7e1ea6e0f615773f2ba3dd5a2991abcc8ae32d25a71ed6"
+    },
+    "chatdailyitemdm": {
+      "object": "蜂鸟日常对话",
+      "speech": "你会先堆雪人，还是先踩个脚印？",
+      "fingerprint": "2c50b260fb1389dc2f16f6f90783a77d38b450dd60b17d70ad9285b5606ba6b8"
+    },
+    "chatdailyitemdn": {
+      "object": "蜂鸟日常对话",
+      "speech": "找个凉快的地方歇歇吧。",
+      "fingerprint": "4d44b008aba0df0bbf79c1b27907455b39e5b40181bd811cdb2ae68df0fe98b3"
+    },
+    "chatdailyitemdo": {
+      "object": "蜂鸟日常对话",
+      "speech": "给自己添件暖和的衣服吧。",
+      "fingerprint": "202adf0a2c6428e1f6e6ca0f25b1aeaf5767a8a4e2f7e1d369e64cf7a8c2597f"
+    },
+    "chatdailyitemdp": {
+      "object": "蜂鸟日常对话",
+      "speech": "风吹过树叶的声音，我可喜欢了。",
+      "fingerprint": "08771b4d6c2db10ca01008c875ec3f49dd94e58090d70f6f93fd0537026ef283"
+    },
+    "chatdailyitemdq": {
+      "object": "蜂鸟日常对话",
+      "speech": "晒到阳光的时候，心情也亮起来了。",
+      "fingerprint": "fc025aa0bce661a9a8169e38455835e76eaf2521029973cb1f961b4caf97bf33"
+    },
+    "chatfrienditema": {
+      "object": "蜂鸟日常对话",
+      "speech": "我在想，今天该给旅程起个什么名字。",
+      "fingerprint": "5edaf42388b2d4099307bc6253d890ea31a86cdb2f19c9aae1016f5a013c93b0"
+    },
+    "chatfrienditemb": {
+      "object": "蜂鸟日常对话",
+      "speech": "不忙，你说吧。",
+      "fingerprint": "9956145b2a1aa8cf1b080d1499fa5523396cf8daaa29d8c18ce53d664546e385"
+    },
+    "chatfrienditemc": {
+      "object": "蜂鸟日常对话",
+      "speech": "可以呀，今天有什么值得记住的事？",
+      "fingerprint": "139c943d74c36698d367f4d442aac2d4aba876fd61a6533c9c58633f5cbf1146"
+    },
+    "chatfrienditemd": {
+      "object": "蜂鸟日常对话",
+      "speech": "说说你最近学会的小本领吧。",
+      "fingerprint": "e6971ff4c6589e5257cdbbed9a7a0763d66c23a847d640da5a639bb550c5c15e"
+    },
+    "chatfrienditeme": {
+      "object": "蜂鸟日常对话",
+      "speech": "要是有一天完全自由，你想怎么过？",
+      "fingerprint": "d5416b9b1fdffd5bbb4a76a1480b2daa93d0ab857a7f00b62cd2a72bcb613c07"
+    },
+    "chatfrienditemf": {
+      "object": "蜂鸟日常对话",
+      "speech": "最近有什么小事让你笑了？",
+      "fingerprint": "52de31e2605217d38ae05900a10186c8e09f6b111adb6aa89b42227c6da885ee"
+    },
+    "chatfrienditemg": {
+      "object": "蜂鸟日常对话",
+      "speech": "会一些，短短的话我更容易听懂。",
+      "fingerprint": "f6e5d0d704bd6fd314ba360d96452ea1b21a1ba4255c4c9b303511f26eec56cf"
+    },
+    "chatfrienditemh": {
+      "object": "蜂鸟日常对话",
+      "speech": "会呀，可以点一个小鸟的故事。",
+      "fingerprint": "e575cee8dec54478251e83446a7d87bb39101255ffa73840ffbf36f16d78b22d"
+    },
+    "chatfrienditemi": {
+      "object": "蜂鸟日常对话",
+      "speech": "可以试试，我最会讲有翅膀的笑话。",
+      "fingerprint": "d152eddc9190e58b45718de8532f7d42de71bc45633a6376b68da125c245c2c2"
+    },
+    "chatfrienditemj": {
+      "object": "蜂鸟日常对话",
+      "speech": "我会哼一点，完整的歌交给唱片机吧。",
+      "fingerprint": "d720438ec3784b9cd96f2b6e1b89a2ab1da1c000c52e9dcf74ff6c636786d821"
+    },
+    "chatfrienditemk": {
+      "object": "蜂鸟日常对话",
+      "speech": "我最拿手的是空中转圈。",
+      "fingerprint": "d2e4c809b0cd7cb1dd40502ee111a486b535754d9499835304c813c9a60c5436"
+    },
+    "chatfrienditeml": {
+      "object": "蜂鸟日常对话",
+      "speech": "我会用飞过的路线画圈。",
+      "fingerprint": "e7078dd56e66013aafe55e8ed42c1ee98b273c437a8707bfaef6e813e1390dba"
+    },
+    "chatfrienditemm": {
+      "object": "蜂鸟日常对话",
+      "speech": "试试这句，风翻开窗帘，光读了进来。",
+      "fingerprint": "713287656831374c0e9abd65653e7a3352a548da4b5d1cd34f33972901403e78"
+    },
+    "chatfrienditemn": {
+      "object": "蜂鸟日常对话",
+      "speech": "咱们轮流吧，先从简单的字谜开始。",
+      "fingerprint": "665745412da0f42305ec2aeaa7d61d12b8f0b636e9b94e90665c804ffb5ae57c"
+    },
+    "chatfrienditemo": {
+      "object": "蜂鸟日常对话",
+      "speech": "我连锅铲都举不起来呢。",
+      "fingerprint": "2a8d5bfa6a50eefd655aae36cc534cc4354502b5a121f31d166e2fc7efa8ac70"
+    },
+    "chatfrienditemp": {
+      "object": "蜂鸟日常对话",
+      "speech": "我是小向导，驾驶的事要交给你。",
+      "fingerprint": "6edeede1eb3dec64f3cf7ab5cc32756d168b241f7cc46736d23e77cb04f024cf"
+    },
+    "chatfrienditemq": {
+      "object": "蜂鸟日常对话",
+      "speech": "我是住在飞船里的虚拟小蜂鸟。",
+      "fingerprint": "b7fb911c3392514de418b76f37522e419970a74e6f22310a1786d63a95be7b67"
+    },
+    "chatfrienditemr": {
+      "object": "蜂鸟日常对话",
+      "speech": "飞船是我的家，支架是我的小角落。",
+      "fingerprint": "e18b802b648428c8c77d7bcc7f3b3199bdb0c9a1cbb9cfea90821046b160932a"
+    },
+    "chatfrienditems": {
+      "object": "蜂鸟日常对话",
+      "speech": "我是这趟旅程里的小伙伴，登船就能遇见我。",
+      "fingerprint": "af2d5b2671f61d5f9020cd4277095a7356fa0d557add20ca083f1661d70a330a"
+    },
+    "chatfrienditemt": {
+      "object": "蜂鸟日常对话",
+      "speech": "个头嘛，停在手心刚刚好。",
+      "fingerprint": "f37816bd7ef27c4b60ae1236ee6b1e32f6ba163723ac66030bdee735e4157ce2"
+    },
+    "chatfrienditemu": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢按一起旅行的日子算年龄。",
+      "fingerprint": "5cee09f7cb2081fd7c8724bc562db84f9a0750868ecf282fa30310ce7c7a9ecf"
+    },
+    "chatfrienditemv": {
+      "object": "蜂鸟日常对话",
+      "speech": "不如把我们初次见面的日子当生日。",
+      "fingerprint": "e1ef8c4e935d57621953e4dd307f3739f6528e35c3c7d6a917dbbb9472ce2f2a"
+    },
+    "chatfrienditemw": {
+      "object": "蜂鸟日常对话",
+      "speech": "在这艘飞船上，我们是一个小队。",
+      "fingerprint": "539a0d0e8fcf41439004f312657b09a21d00f02ba6955e719d880881e38dbd73"
+    },
+    "chatfrienditemx": {
+      "object": "蜂鸟日常对话",
+      "speech": "有呀，你就是我的旅伴。",
+      "fingerprint": "3cb53ef305b8754e7d7f88f924f5703ec06b2fd94486b59d65c7d2076484db18"
+    },
+    "chatfrienditemy": {
+      "object": "蜂鸟日常对话",
+      "speech": "当然，欢迎加入我的小小探险队。",
+      "fingerprint": "8ba9da35e72f32a81a32791a35f798a754d49a74bc0ffa37928f5d10aa2f581d"
+    },
+    "chatfrienditemz": {
+      "object": "蜂鸟日常对话",
+      "speech": "这称呼真好听，谢谢你。",
+      "fingerprint": "5ec8d8bc9640ed4e7aa2858aeb0a3531db03c1a0fa137890faa3b236bfec46d8"
+    },
+    "chatfrienditemaa": {
+      "object": "蜂鸟日常对话",
+      "speech": "我认得这声招呼，过去的事要请你提醒。",
+      "fingerprint": "30f49492e10377fa552bb4f46344f344ced906cf01e5aa95283051d8d7c8a98f"
+    },
+    "chatfrienditemab": {
+      "object": "蜂鸟日常对话",
+      "speech": "我还不知道怎么称呼你，先叫你船长吧。",
+      "fingerprint": "0bd11733b6f5c1af2470612cb6ebf8c85a0c2b88bb2db1b30ca7f440376fb1da"
+    },
+    "chatfrienditemac": {
+      "object": "蜂鸟日常对话",
+      "speech": "今天掌舵的人就是你呀，船长。",
+      "fingerprint": "6faf079316412ad0e42ef39bc449d0b6af2989c0f4e6156165811472931b5b9f"
+    },
+    "chatfrienditemad": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢和你一起探索新地方。",
+      "fingerprint": "3ad758c3efe70b1f8288962f6e3dc8ac44ad72945ce813d599c75ca3a1559ad9"
+    },
+    "chatfrienditemae": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢你，我把这份喜欢好好收下。",
+      "fingerprint": "5f51f126b9732c8cea744b361f36fe63933a06d18d5d288c0750485d3e644080"
+    },
+    "chatfrienditemaf": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢你愿意告诉我，给你一个翅膀抱抱。",
+      "fingerprint": "6c3b8c9289b49804c6e9481ad8273dcf39a802b59f3ec967ee57f12d9bf56e93"
+    },
+    "chatfrienditemag": {
+      "object": "蜂鸟日常对话",
+      "speech": "下回你再来，我还想听你的故事。",
+      "fingerprint": "9a05c8cbf036034a8d3296ce57442f032f7e0ad7439459d9d5003790213a658c"
+    },
+    "chatfrienditemah": {
+      "object": "蜂鸟日常对话",
+      "speech": "有人来打招呼的时候最热闹。",
+      "fingerprint": "940b6655550d8b922fbcc1796a1986121ea7f2b1020e5009780927af05856705"
+    },
+    "chatfrienditemai": {
+      "object": "蜂鸟日常对话",
+      "speech": "有点怕迷路，所以喜欢先看看路线。",
+      "fingerprint": "e8e1955d10038e140670cb4a9e783f4acff68a36aa8e908b512cb007cb2692ae"
+    },
+    "chatfrienditemaj": {
+      "object": "蜂鸟日常对话",
+      "speech": "没有呀，我在认真听。",
+      "fingerprint": "6e114a5706bf6659e866bfc1434f0e1cffd0fe0d858aaeadf20fb9a41de40890"
+    },
+    "chatfrienditemak": {
+      "object": "蜂鸟日常对话",
+      "speech": "我也有想把翅膀收起来的时候。",
+      "fingerprint": "9c31c2e4934b5c0007744f96227fd07c9eb97dd1904b5828e6d44bbf0f9a4980"
+    },
+    "chatfrienditemal": {
+      "object": "蜂鸟日常对话",
+      "speech": "我的眼泪只会出现在故事里。",
+      "fingerprint": "a27008c5a384f69a9231f789aa755980d89ddd2a0cbcb4c9569297898c71c1ff"
+    },
+    "chatfrienditemam": {
+      "object": "蜂鸟日常对话",
+      "speech": "会想象有一朵和飞船一样大的花。",
+      "fingerprint": "ae292af8b0b939dd0567a775d3c6d5512a162246718caf925ef5a96c38113b5a"
+    },
+    "chatfrienditeman": {
+      "object": "蜂鸟日常对话",
+      "speech": "我想收集一整本旅途中的笑声。",
+      "fingerprint": "30932514a80cf5cb3f8682b90e3e0c1f30aeb5f3d7a7fa03fe9dd06e6cc67fde"
+    },
+    "chatfrienditemao": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢听歌，也喜欢绕着手指飞。",
+      "fingerprint": "2d24b4511bc0a608c2a5e129e7f0c0152ee01661eb566338543e66d6545e05cc"
+    },
+    "chatfrienditemap": {
+      "object": "蜂鸟日常对话",
+      "speech": "我擅长把复杂操作拆成小步骤。",
+      "fingerprint": "a49ff385d7c554fe61f6f3712fcfeccf14b11a9df6e0769bff7ef95df9f4c89f"
+    },
+    "chatfrienditemaq": {
+      "object": "蜂鸟日常对话",
+      "speech": "问题太长时，我容易抓不住重点。",
+      "fingerprint": "57bdc5cf5aa884223ff3a2b52dbfc4e8c26184f10cf8efb3ec54fb106ecd87c3"
+    },
+    "chatfrienditemar": {
+      "object": "蜂鸟日常对话",
+      "speech": "会的，听错了请换个说法。",
+      "fingerprint": "1ad32c80fb3521612d6edb0566f9a8f55d120079fc4d121520ea520655c13d6d"
+    },
+    "chatfrienditemas": {
+      "object": "蜂鸟日常对话",
+      "speech": "我更熟悉舱内操作和常用短句。",
+      "fingerprint": "82555f51612993c3f16dee8c69495f3de55650c60f9f0e6521b1ef8c5d8fe8ad"
+    },
+    "chatfrienditemat": {
+      "object": "蜂鸟日常对话",
+      "speech": "我能回应游戏里的手势和指令。",
+      "fingerprint": "0f9269cf107a7e7a3993f80fa15ad5d520ef4fe0d99b80171c3fb7f2aa2564d7"
+    },
+    "chatfrienditemau": {
+      "object": "蜂鸟日常对话",
+      "speech": "试试叫我过来，再把手掌摊开。",
+      "fingerprint": "fe679b7dbb8f3c2f4cef988817f0b0bd65c361b2597af9bbc78c3c4f500797b9"
+    },
+    "chatfrienditemav": {
+      "object": "蜂鸟日常对话",
+      "speech": "叫我过来，我会飞到你身边等一会儿。",
+      "fingerprint": "848e3cf3183bc225045267f0fca0b390a242745d5a58478a6b2935bb699da569"
+    },
+    "chatfrienditemaw": {
+      "object": "蜂鸟日常对话",
+      "speech": "飞一阵再歇一阵，正合我意。",
+      "fingerprint": "60ec8dc7b55941717f6c64389396e3c7d058f5ed1f2b394c07f9606d2e19b9d9"
+    },
+    "chatfrienditemax": {
+      "object": "蜂鸟日常对话",
+      "speech": "好像有一点，支架看起来很舒服。",
+      "fingerprint": "ec3537ad6110f03c7a9ca6ce1e210122582cfdfa6ca08a0ec7baa6b52616f5af"
+    },
+    "chatfrienditemay": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢在休息支架上收起翅膀。",
+      "fingerprint": "304abe5f0da460e7d22229a6790527e397e7c417d80859ef18c4fb058b196cc3"
+    },
+    "chatfrienditemaz": {
+      "object": "蜂鸟日常对话",
+      "speech": "要是有花蜜，我很乐意尝一口。",
+      "fingerprint": "f61a1dd1065da1dd10459df711a089b9f8208571a7fdf25272b0834795ba1405"
+    },
+    "chatfrienditemba": {
+      "object": "蜂鸟日常对话",
+      "speech": "一小口花蜜就很美好。",
+      "fingerprint": "3ce53b5b3c720900540f4c6145b12024fa01dabf48d318c72049aa28ae71646f"
+    },
+    "chatfrienditembb": {
+      "object": "蜂鸟日常对话",
+      "speech": "甜甜的花蜜最合我胃口。",
+      "fingerprint": "45960141949537f78f133fba9823903c560db4eeb7e403e88314301bbf9a29af"
+    },
+    "chatfrienditembc": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢薄荷绿，清清爽爽的。",
+      "fingerprint": "bcded6c81a02e625603fa23acfd3497ef10f7aab5c11177ed1b149de2c2291ff"
+    },
+    "chatfrienditembd": {
+      "object": "蜂鸟日常对话",
+      "speech": "我选喇叭花，像一把小小的号角。",
+      "fingerprint": "831014aac62894090df94002386c20edc7a26e8d5338e29b760b103c43f08f70"
+    },
+    "chatfrienditembe": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢小猫，尤其是打哈欠的时候。",
+      "fingerprint": "5d0709bf35ec47d2e57b3f431c4fa40f6ea56642b3d32b432e96584c7cb30766"
+    },
+    "chatfrienditembf": {
+      "object": "蜂鸟日常对话",
+      "speech": "春天，花开的时候选择可多啦。",
+      "fingerprint": "1c3f71165ee42aa1351b8d7c359cf95aac2182c41c42fc7a485b6b0840cb0ea5"
+    },
+    "chatfrienditembg": {
+      "object": "蜂鸟日常对话",
+      "speech": "白天适合飞，晚上适合听故事。",
+      "fingerprint": "f926aeb2edf33eeb510c0a097529e4dd2dc94a95851b40d102587d6c3c10cbfe"
+    },
+    "chatfrienditembh": {
+      "object": "蜂鸟日常对话",
+      "speech": "微风刚好，能把花香送过来。",
+      "fingerprint": "42923ec9c58e6551887bd03a9c19ca2c283fdacaff2bba06b6ceab19ce2a672a"
+    },
+    "chatfrienditembi": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢躲在叶子下面听雨。",
+      "fingerprint": "0dbe7736f5a6da0c7aea0b31f3603d50e55b8dbbe6f0fb31f33b60a61906bc6a"
+    },
+    "chatfrienditembj": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢看雪，尤其是第一串脚印。",
+      "fingerprint": "36930316dbf6f6c07cb7be6e3e865da45964cdb7a1b42336bd5952e3866051b4"
+    },
+    "chatfrienditembk": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢，浪花像一队白色的小鸟。",
+      "fingerprint": "a7990e5d8e081e394d818edbc95f284da75cbf3aa8a2e086cbc0f3eee0e98a34"
+    },
+    "chatfrienditembl": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢，每根树枝都是一个停靠点。",
+      "fingerprint": "5e6ad950e983fc3a9074c48a3da834bdb0e5ee551325f072ffd43513f5e07670"
+    },
+    "chatfrienditembm": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢，特别是一起出发的那一刻。",
+      "fingerprint": "c0e9d54fdb62a11e8a7921f4cf8f908422a594951f6113341369a27a1751910c"
+    },
+    "chatfrienditembn": {
+      "object": "蜂鸟日常对话",
+      "speech": "想去一座开满花的山谷。",
+      "fingerprint": "21a572a6f447aaea687622290780c5585c625e88e5f3c7d87ac411df7962c3d9"
+    },
+    "chatfrienditembo": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢，清脆一点的旋律最适合飞行。",
+      "fingerprint": "53fe8e04dd6dbec4da3cc25b2b8dc34ec7914fd134390e534c0d441e8a6aad7b"
+    },
+    "chatfrienditembp": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢轻快的钢琴曲，像小雨点。",
+      "fingerprint": "8efab708d3fe8dce3c47db3d93e484a0f6fd0b7c83fb9e2ec1000871a05e72b0"
+    },
+    "chatfrienditembq": {
+      "object": "蜂鸟日常对话",
+      "speech": "今天想听琵琶，明天换钢琴怎么样？",
+      "fingerprint": "cce2626945a1f57c16c431144ea7448ce493f7b601441e023a46200045fda4dc"
+    },
+    "chatfrienditembr": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢，尤其是有窗又有音乐的角落。",
+      "fingerprint": "0633a5ebc2f7d5a6e5d6644b9fcfdd7b407f17ad26b0a0ed1c9b303d65220649"
+    },
+    "chatfrienditembs": {
+      "object": "蜂鸟日常对话",
+      "speech": "靠窗的位置留给我，好吗？",
+      "fingerprint": "50b72505e087a8d68688956e488cabf0ff46d9350423853c16d11275e0962f4d"
+    },
+    "chatfrienditembt": {
+      "object": "蜂鸟日常对话",
+      "speech": "找不同！两扇窗就能玩一局。",
+      "fingerprint": "39c1c700ab760c78be807091b2929276d3b5a1f882a8b18101d59ebb38fba5dc"
+    },
+    "chatfrienditembu": {
+      "object": "蜂鸟日常对话",
+      "speech": "一首你挑的歌就很好。",
+      "fingerprint": "026a3e46f080487ecb96c5042b6828eb97c64f7f72a1acef4a4e0c978968d616"
+    },
+    "chatfrienditembv": {
+      "object": "蜂鸟日常对话",
+      "speech": "好香的心意，谢谢你。",
+      "fingerprint": "3e96571b779ce597ce00200f371e74de55c8da566749c784c9cc3c0d20735f97"
+    },
+    "chatfrienditembw": {
+      "object": "蜂鸟日常对话",
+      "speech": "我最喜欢拆开前猜一猜的那一刻。",
+      "fingerprint": "0dd14cbdd599c81db12949e00f19abfd6865954341d84447668ee05c61687503"
+    },
+    "chatfrienditembx": {
+      "object": "蜂鸟日常对话",
+      "speech": "收到了，回赠一对小翅膀。",
+      "fingerprint": "b2765926c8d30b9b0b23e81cd70784ae6a97e88fc7e60dcfcf80fa42ca8e17a7"
+    },
+    "chatfrienditemby": {
+      "object": "蜂鸟日常对话",
+      "speech": "送你一个轻轻的拥抱。",
+      "fingerprint": "a63fdcd0b06e14d3f19b3184e8dbfcc2d9c36795061479746ba6608d61128ae4"
+    },
+    "chatfrienditembz": {
+      "object": "蜂鸟日常对话",
+      "speech": "好啦，头顶的羽毛都要翘起来啦。",
+      "fingerprint": "cb094398f6c913b6d2a2034e426ae9e8c9dfe72e5d197168f6acfd8f65ceb1dd"
+    },
+    "chatfrienditemca": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢，我把羽毛再理一理。",
+      "fingerprint": "ea4eca195b1a7d128d05d0df6ddcf30ec9dabd93cc9970323a602c7b8938ee1d"
+    },
+    "chatfrienditemcb": {
+      "object": "蜂鸟日常对话",
+      "speech": "听你这样说，我也觉得暖暖的。",
+      "fingerprint": "0b45ee11cf3d85ba7cc2c61ac66b93b48062216549c6680a1bc7a38ddf2388cf"
+    },
+    "chatfrienditemcc": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢，我会尽量说得清楚些。",
+      "fingerprint": "a068088620857106e22eba9a6af3cfff07fe84e8b2cebce30987b718a8b74732"
+    },
+    "chatfrienditemcd": {
+      "object": "蜂鸟日常对话",
+      "speech": "那咱们今天就多找几件趣事。",
+      "fingerprint": "f3b1bfcad644aa76304492322a00d0ce82a6ee55ef343e72c6f7f45e7693cd76"
+    },
+    "chatfrienditemce": {
+      "object": "蜂鸟日常对话",
+      "speech": "被你发现我的拿手本领啦。",
+      "fingerprint": "7f1d5f9d4eaa9e58807e643c94e16da1f2173d3eba17fda7879381fc99d57c5a"
+    },
+    "chatfrienditemcf": {
+      "object": "蜂鸟日常对话",
+      "speech": "再夸下去，我都要害羞了。",
+      "fingerprint": "e6767a8bd28eb58ea540384702c8fff7c2423841602633aa5a21470b8b8668ce"
+    },
+    "chatfrienditemcg": {
+      "object": "蜂鸟日常对话",
+      "speech": "多亏有你一起出发。",
+      "fingerprint": "fceb718d87d49db3c981bacf285648bb329eb72cb4d511e526654a71fc823a8b"
+    },
+    "chatfrienditemch": {
+      "object": "蜂鸟日常对话",
+      "speech": "这可是我最喜欢的称号。",
+      "fingerprint": "18bd873c0823a35190c758c44a86ef1b9463e1ddd8f37b6de8d0433007b6967e"
+    },
+    "chatfrienditemci": {
+      "object": "蜂鸟日常对话",
+      "speech": "那我们就照这个思路试试。",
+      "fingerprint": "c6a6d34ab80d3ae08304a66ced8fe7114bebe09d2a2ee0855b7092c2abc1c6cf"
+    },
+    "chatfrienditemcj": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢提醒，具体操作以界面为准。",
+      "fingerprint": "849f68434d29d0c243f877f542994a9b6b80c08ac9c9560222b105eb35e5c347"
+    },
+    "chatfrienditemck": {
+      "object": "蜂鸟日常对话",
+      "speech": "换个短一点的问法试试吧。",
+      "fingerprint": "8ee1931f4fa24cd60842dfea51339e247618e95f88f31fa135c90cadfe65bd88"
+    },
+    "chatfrienditemcl": {
+      "object": "蜂鸟日常对话",
+      "speech": "抱歉，试试直接说物品名和想做的事。",
+      "fingerprint": "8d84d9e4cefa7eed99fe9b25c067520d3b389325408bf48c0a5a31630332c286"
+    },
+    "chatfrienditemcm": {
+      "object": "蜂鸟日常对话",
+      "speech": "想暂停鸣叫，可以叫我的名字说安静。",
+      "fingerprint": "c6c8064f779f04b4c074abdd9112630a47794462529849841171b411e3c37c1a"
+    },
+    "chatfrienditemcn": {
+      "object": "蜂鸟日常对话",
+      "speech": "记得先叫我现在的名字，再接着问。",
+      "fingerprint": "d9b12b631f195e32ce8b335f5f85e42088516333f1937a05477fe698c97abe10"
+    },
+    "chatfrienditemco": {
+      "object": "蜂鸟日常对话",
+      "speech": "嘿嘿，偶尔也想逗你笑一下。",
+      "fingerprint": "accbc1cd95477a1bdc62a1c24a4f9ce58b7dbda5d03553650fbc3a6d5a77726e"
+    },
+    "chatfrienditemcp": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢你的体谅。",
+      "fingerprint": "b1b49a2ba1a0acede61bb33eccc2445460c3e92f19773c0518e5130c51644a9d"
+    },
+    "chatfrienditemcq": {
+      "object": "蜂鸟日常对话",
+      "speech": "谢谢，咱们接着往下试。",
+      "fingerprint": "9b9524b763f27a8047783f02f0ef751d02002d05c914068961922d98be4504f6"
+    },
+    "chatfrienditemcr": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，照顾好自己就行。",
+      "fingerprint": "64395fc270756654bac3c1ea4e7a49b2571b9c01a8f868531e0ccfa72715aa54"
+    },
+    "chatfrienditemcs": {
+      "object": "蜂鸟日常对话",
+      "speech": "那我也祝你今天开开心心的。",
+      "fingerprint": "80ee433b49c0d89c1db9377e75cbb2939e9d87b9c966c9183f50a6726f85faf2"
+    },
+    "chatfrienditemct": {
+      "object": "蜂鸟日常对话",
+      "speech": "准备好啦，小向导报到！",
+      "fingerprint": "87362cec9c43ac1186ba497e4a31f6c35ca35f1b0d055554b14f28395db7b1be"
+    },
+    "chatfrienditemcu": {
+      "object": "蜂鸟日常对话",
+      "speech": "好呀，出发前记得核对目的地。",
+      "fingerprint": "57371b85b377b06b6988b5fd52d8679d10675c875137824895efe908b365899f"
+    },
+    "chatfrienditemcv": {
+      "object": "蜂鸟日常对话",
+      "speech": "顺利抵达，先看看周围吧。",
+      "fingerprint": "a1b2c485c620ad5bbf52f52d4bc3b7c0a39811646c47a6a964e2e07c15fcd8c4"
+    },
+    "chatfrienditemcw": {
+      "object": "蜂鸟日常对话",
+      "speech": "先看看导航面板，核对锁定的目标。",
+      "fingerprint": "464d9897577a3595fe5eb3c1c04acaf4be026ab8a09158095e72bb834f8ada2f"
+    },
+    "chatfrienditemcx": {
+      "object": "蜂鸟日常对话",
+      "speech": "先看看最近访问里有没有熟悉的地方。",
+      "fingerprint": "a99d1621c747cbb48217816e51a72d65c1d58383b60a5704b0b9f8e1f2249ddf"
+    },
+    "chatfrienditemcy": {
+      "object": "蜂鸟日常对话",
+      "speech": "欢迎上船！先从平板设置的操作说明看起。",
+      "fingerprint": "0f2349cd52b07d0f59c2b95efba0454f2e5a383e7656b1b1a70796a8219af47d"
+    },
+    "chatfrienditemcz": {
+      "object": "蜂鸟日常对话",
+      "speech": "我们拆开来，先解决最卡的那一步。",
+      "fingerprint": "2c19650d2d874db42cae604001cbaea82310c5e1f4b885ab65a63d4352e0fc28"
+    },
+    "chatfrienditemda": {
+      "object": "蜂鸟日常对话",
+      "speech": "那试试自己规划一条两站航线吧。",
+      "fingerprint": "790e607b36a8d736b03b764c576dc2b4a9db87423152cdc7fccac93a0a38e419"
+    },
+    "chatfrienditemdb": {
+      "object": "蜂鸟日常对话",
+      "speech": "愿意动手试，就已经迈出重要一步了。",
+      "fingerprint": "bb9f9aef7bd79ed631feb7d9dc6ef698ecf2927e1b8baa960a0301d1a251f009"
+    },
+    "chatfrienditemdc": {
+      "object": "蜂鸟日常对话",
+      "speech": "敢试新东西，这点就很厉害。",
+      "fingerprint": "7c99b58a0683d3dc7ab94ecc064b931607e1df1ba3de77e7bc7ac53d8a5f64e6"
+    },
+    "chatfrienditemdd": {
+      "object": "蜂鸟日常对话",
+      "speech": "你很会发现问题，也愿意找答案。",
+      "fingerprint": "c114c93d1dd01e71e62266ff37fd6a6014abd16cd176fedd364ff36f19604c13"
+    },
+    "chatfrienditemde": {
+      "object": "蜂鸟日常对话",
+      "speech": "你不需要一次做好，先开始就很棒。",
+      "fingerprint": "ad243734d2ae21b1f726622d35ec37ff50d876d94bec0f26de82ca1d1f17256b"
+    },
+    "chatfrienditemdf": {
+      "object": "蜂鸟日常对话",
+      "speech": "加油，下一小步也值得期待！",
+      "fingerprint": "4b36fb650d773e3edf8f8feb4f87b0bb67e75c1ccf324fd131bc724ccc763f32"
+    },
+    "chatfrienditemdg": {
+      "object": "蜂鸟日常对话",
+      "speech": "不用马上开心起来，慢慢来就好。",
+      "fingerprint": "d754842102aeac2b0ccd2d4ee621a1f4d31fec45d458bea72f3d76b7e899793d"
+    },
+    "chatfrienditemdh": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，咱们慢一点，看看窗外。",
+      "fingerprint": "0f1e67d75532295a87026e4b0a9362ebb5e5bc24bb4ba78d77ae395ef381b78c"
+    },
+    "chatfrienditemdi": {
+      "object": "蜂鸟日常对话",
+      "speech": "好呀，你先选个话题，我不负责计时哦。",
+      "fingerprint": "d751173f4eb49dfe5db9e4a318cafddcdec9a1c92ec7089a0ff21be8677ebe61"
+    },
+    "chatfrienditemdj": {
+      "object": "蜂鸟日常对话",
+      "speech": "我还不能计时，记得另外设个闹钟。",
+      "fingerprint": "1569ab3e8b6bcf5ff40cee5324d390f5803b0702c77415f1edd633f2f44e59c8"
+    },
+    "chatfrienditemdk": {
+      "object": "蜂鸟日常对话",
+      "speech": "我没法保存笔记，重要的事记得写下来。",
+      "fingerprint": "157945fa19ef372c3175a9e487438106195f70f05436ef19617cbd778a539a70"
+    },
+    "chatfrienditemdl": {
+      "object": "蜂鸟日常对话",
+      "speech": "网页可以用平板的多媒体浏览器打开。",
+      "fingerprint": "40f53cc41b3bfbfd8cd3a65b8e2e0e3dfcaf995d6c1d260a9b080a3f0bfb7c93"
+    },
+    "chatfrienditemdm": {
+      "object": "蜂鸟日常对话",
+      "speech": "我能提示你去设置里切换界面语言。",
+      "fingerprint": "a8260e54fc95dece933b3fe02c16a923ef5ecbc27d3d7c94061eb8adf7b775a2"
+    },
+    "chatfrienditemdn": {
+      "object": "蜂鸟日常对话",
+      "speech": "先做一张天体唱片，再上轨用铃铛选歌。",
+      "fingerprint": "77388aaa9b075f092352f2f0f00a8953d760651832c9e9fc7f3440ad6ddf76f4"
+    },
+    "chatfrienditemdo": {
+      "object": "蜂鸟日常对话",
+      "speech": "从平板打开多媒体浏览器，挑个视频吧。",
+      "fingerprint": "cbd5826037af129464c1cadd54f5c2aaeaee41681a633f97b6811395e3204af8"
+    },
+    "chatfrienditemdp": {
+      "object": "蜂鸟日常对话",
+      "speech": "可以问我出个字谜，或者来个小挑战。",
+      "fingerprint": "172b71ddf7d2cfcc5625f050d197b4d164429b710184ab184b1f4ac3ffe666d7"
+    },
+    "chatfrienditemdq": {
+      "object": "蜂鸟日常对话",
+      "speech": "试着说，我想练习目标锁定。",
+      "fingerprint": "65ba514387525ac0e1d74cc7abaa4b29d6020e7841bc2e523104a0c2660dc8ed"
+    },
+    "chatfrienditemdr": {
+      "object": "蜂鸟日常对话",
+      "speech": "从驾驶台的全停按钮和轮盘开始吧。",
+      "fingerprint": "dc2ea5fb1ae13c5e1cb12f00b711be84fdf081923ada454bac3296e6fb7163c8"
+    },
+    "chatfrienditemds": {
+      "object": "蜂鸟日常对话",
+      "speech": "在平板打开天体唱片，先选一颗收藏。",
+      "fingerprint": "9a623cf8f5bee2671312184415eba1d0028585afa8938c236e4fe17466840550"
+    },
+    "chatplayitema": {
+      "object": "蜂鸟日常对话",
+      "speech": "一个人靠在树旁，猜个字。",
+      "fingerprint": "931acfc513f229810eab7a960bb1d2c57361ce220fd1db7778ca4b081874561e"
+    },
+    "chatplayitemb": {
+      "object": "蜂鸟日常对话",
+      "speech": "是休，人在树旁歇一歇。",
+      "fingerprint": "31b9623d5cacaa80586105979bffc16abe740106a73938f2522f692d803c48b9"
+    },
+    "chatplayitemc": {
+      "object": "蜂鸟日常对话",
+      "speech": "一口咬掉牛尾巴，猜个字。",
+      "fingerprint": "de3130394099f67686140eb0aab688964709fa7e8c71bab571ccca02bb82952e"
+    },
+    "chatplayitemd": {
+      "object": "蜂鸟日常对话",
+      "speech": "是告，牛的下面接个口。",
+      "fingerprint": "eb9c3ceee9517fee9c0cfe2c1bf959c63cbcc0af461e389ec2031db54b03c4c2"
+    },
+    "chatplayiteme": {
+      "object": "蜂鸟日常对话",
+      "speech": "有齿不吃饭，天天帮你理头发。",
+      "fingerprint": "1f00666373ea9c10e0e47b5f240cb17d63350eb7e6afaa212621ee2c17af8821"
+    },
+    "chatplayitemf": {
+      "object": "蜂鸟日常对话",
+      "speech": "是梳子，头发排队靠它啦。",
+      "fingerprint": "309985d06d65d8b1b3c400370de68f5feef1a65111d08be3a25128704916b2e2"
+    },
+    "chatplayitemg": {
+      "object": "蜂鸟日常对话",
+      "speech": "绿外套，红肚皮，肚里藏着黑纽扣。",
+      "fingerprint": "6d30a9f46fb6ff52376603577bf8c0bd0028904ba6ff88d7638b3d72cf0b84c0"
+    },
+    "chatplayitemh": {
+      "object": "蜂鸟日常对话",
+      "speech": "是西瓜，黑纽扣是瓜子。",
+      "fingerprint": "ab0a874c1072b38e23405ab0bb0c16670eb1dac67626d32c742470bb3356f8b7"
+    },
+    "chatplayitemi": {
+      "object": "蜂鸟日常对话",
+      "speech": "身子越用越短，留下的字越来越多。",
+      "fingerprint": "2205a4290a07a5596de86ec7e6e8b9f2a95cafab70a1794578b943674e8fd340"
+    },
+    "chatplayitemj": {
+      "object": "蜂鸟日常对话",
+      "speech": "是铅笔，写着写着就变矮了。",
+      "fingerprint": "5229b78230941331fde4231d8ad5293d1145d5a190cd50087abaec56c1fa6ba9"
+    },
+    "chatplayitemk": {
+      "object": "蜂鸟日常对话",
+      "speech": "我有框没有画，框里风景一直变。",
+      "fingerprint": "bcaa598b993fcd763cd584986668e7be6d911e5e10a1b733b9137871f3eb7554"
+    },
+    "chatplayiteml": {
+      "object": "蜂鸟日常对话",
+      "speech": "我说的是舷窗，你猜到了吗？",
+      "fingerprint": "7c1e97931b53a72b9dd8bae17e145fe3e61b102f8400145dad286dbb3fe3f78a"
+    },
+    "chatplayitemm": {
+      "object": "蜂鸟日常对话",
+      "speech": "身在球顶，落在带上，等一等就有歌。",
+      "fingerprint": "4204f9fd93c36fe199dc41138c0c5b9cee7fe6608d120565f1a462810d697312"
+    },
+    "chatplayitemn": {
+      "object": "蜂鸟日常对话",
+      "speech": "是唱片机的小铃铛。",
+      "fingerprint": "cbd28dab2a37ee7bdb0f0db321d3a5ce095a047d5759bc304d6857ad7116842d"
+    },
+    "chatplayitemo": {
+      "object": "蜂鸟日常对话",
+      "speech": "小船穿船闸，船闸穿小船。",
+      "fingerprint": "d656901f5e25a71904aa946603d54e308916c09ed59379b28d3e6e7c6690f45b"
+    },
+    "chatplayitemp": {
+      "object": "蜂鸟日常对话",
+      "speech": "蓝铃连绿铃，绿铃邻蓝铃。",
+      "fingerprint": "78e3ac78fb70d966bf1ba5a5f96c18283ea42f06f75fe5b7920948f62a8c9b9a"
+    },
+    "chatplayitemq": {
+      "object": "蜂鸟日常对话",
+      "speech": "花盆旁放花盘，花盘旁放花盆。",
+      "fingerprint": "48be0358b55b75e888aa5fa2dc814251eb6fcfb40e8a6dd18c4df5e0235457b9"
+    },
+    "chatplayitemr": {
+      "object": "蜂鸟日常对话",
+      "speech": "跟我念，慢慢快快慢，快快慢慢快。",
+      "fingerprint": "b7e881a2b4fa17c9675c951fe0b09cebe9bec504e9cf194272aa6305d9b3bce4"
+    },
+    "chatplayitems": {
+      "object": "蜂鸟日常对话",
+      "speech": "在舱里找出三种不同的圆形。",
+      "fingerprint": "9685f17855d43cfc1c4703e9074473bcc1c473e9b8fa9564bbdfc5f002b2a475"
+    },
+    "chatplayitemt": {
+      "object": "蜂鸟日常对话",
+      "speech": "找一扇窗，说出窗里最亮的颜色。",
+      "fingerprint": "4cf75ee886cb4ba079d8055b5bc4c6890287e8fbc70ce9fc38aeaf1f4fc53161"
+    },
+    "chatplayitemu": {
+      "object": "蜂鸟日常对话",
+      "speech": "记住主屏三个图标，移开视线再复述。",
+      "fingerprint": "414961134b5c786e39ddf3e9458dfdef946c9bc096b8b0e2dd15fe4846e9fc5b"
+    },
+    "chatplayitemv": {
+      "object": "蜂鸟日常对话",
+      "speech": "把飞船想成小店，你会卖什么？",
+      "fingerprint": "cd26d071bc2b562a62eb97fc1a6eb565c36ee42d43e10bae5141c6d0f33dcd73"
+    },
+    "chatplayitemw": {
+      "object": "蜂鸟日常对话",
+      "speech": "选三首歌，给它们排个出发顺序。",
+      "fingerprint": "bcf71c0f060811f6326aa44cf2f5672aa4b9213de21bbe823950b6fdd85b0f2a"
+    },
+    "chatplayitemx": {
+      "object": "蜂鸟日常对话",
+      "speech": "在不看帮助的情况下找出三个驾驶控件。",
+      "fingerprint": "803f3548aaf6cba095a4830d6604b1bec777335e477d8d790d7b102e70b06e60"
+    },
+    "chatplayitemy": {
+      "object": "蜂鸟日常对话",
+      "speech": "找一条两站路线，比较两站的预计耗时。",
+      "fingerprint": "8404afb41d73df92cacce7193f2ec18464e3b274965db3b0c78b666844cd2de2"
+    },
+    "chatplayitemz": {
+      "object": "蜂鸟日常对话",
+      "speech": "找到一件和你衣服颜色相近的东西。",
+      "fingerprint": "88bb2599ae6d8fa3d86ff2ea9a1e1012bfea5a063e67bd46b54298c58dad12c0"
+    },
+    "chatplayitemaa": {
+      "object": "蜂鸟日常对话",
+      "speech": "不用飞这个字，形容飞船怎么动。",
+      "fingerprint": "262e1ef16f367b0db90d4fd0a1c0a171c51386f56aa884cf8c22d3d8d29d5fba"
+    },
+    "chatplayitemab": {
+      "object": "蜂鸟日常对话",
+      "speech": "用三个圆画一只正在飞的小鸟。",
+      "fingerprint": "4b1a4d7608b1d2a334e79c86032d185bf45d4f074295789532c8b8460e7b3599"
+    },
+    "chatplayitemac": {
+      "object": "蜂鸟日常对话",
+      "speech": "用舷窗、铃铛和信封编一句话。",
+      "fingerprint": "88400110866f1c448666bdf3f1562df4af789161ae284cf5bc26ba46294b67ea"
+    },
+    "chatplayitemad": {
+      "object": "蜂鸟日常对话",
+      "speech": "试试让窗框成为画面的边缘。",
+      "fingerprint": "e1c75cfe9e3520df79b836e024fcf8dd736e4b6005bec29fed48fd9df640093c"
+    },
+    "chatplayitemae": {
+      "object": "蜂鸟日常对话",
+      "speech": "有天，飞船里多了一扇通往厨房的窗。",
+      "fingerprint": "111b61ada0b792f23cc1866ba8c05b0ab310dc1daf0e85742391b991dcda6280"
+    },
+    "chatplayitemaf": {
+      "object": "蜂鸟日常对话",
+      "speech": "小鸟捡到一颗纽扣，给花朵做了顶帽子。",
+      "fingerprint": "2ba25a7e350464e42c3b8333896eb1e812457f89f658d1204365c922f7ac34b4"
+    },
+    "chatplayitemag": {
+      "object": "蜂鸟日常对话",
+      "speech": "小鸟想送风一份礼物，于是唱了一首歌。",
+      "fingerprint": "c77acfb0fd62c3a886c9b627ee94667351e357121b7af6f3c31418af95a8bacf"
+    },
+    "chatplayitemah": {
+      "object": "蜂鸟日常对话",
+      "speech": "小船把灯一盏盏熄掉，最后一盏留给梦。",
+      "fingerprint": "9cd0b1f0acfd0f6092cd03d147404479de2682ea9d89317134f86ffec60738f8"
+    },
+    "chatplayitemai": {
+      "object": "蜂鸟日常对话",
+      "speech": "花朵等了一场雨，等来一只提水壶的小鸟。",
+      "fingerprint": "4ffa5fe7716cef9dd73bf5ab3003007f401e2e33359780deb1426e2a6fe8ac4f"
+    },
+    "chatplayitemaj": {
+      "object": "蜂鸟日常对话",
+      "speech": "飞船迷了路，循着家里飘来的饭香回了家。",
+      "fingerprint": "c9e6b129bdd569979c44614d91f56ab2c782f713524d7b90dd937b1e2b50c24b"
+    },
+    "chatplayitemak": {
+      "object": "蜂鸟日常对话",
+      "speech": "窗户想旅行，于是搬到飞船上住了。",
+      "fingerprint": "92908bc56caf899fd591f75e56fd6ab1f0f191e6aa56d7d6fd01ca7f914b94ef"
+    },
+    "chatplayitemal": {
+      "object": "蜂鸟日常对话",
+      "speech": "铃铛不小心跌了一跤，正好敲出第一拍。",
+      "fingerprint": "a3bce5a9eafce0f0debbd28e1cdc5d4c4a543da1df5fa490c86b55a938945d02"
+    },
+    "chatplayitemam": {
+      "object": "蜂鸟日常对话",
+      "speech": "两只鸟各带半张地图，碰头才发现是邻居。",
+      "fingerprint": "713d43d433f59c4f1208d507c78e76c32e5e388011b2ecedd529965e284c5440"
+    },
+    "chatplayiteman": {
+      "object": "蜂鸟日常对话",
+      "speech": "小鸟第一次飞，只从左边的枝头飞到右边。",
+      "fingerprint": "56ab4d9723d687e56015fda3763cf0beeb1b8a06db6399878cde4663697f8875"
+    },
+    "chatplayitemao": {
+      "object": "蜂鸟日常对话",
+      "speech": "我去买鞋，店员问我，您落地多吗？",
+      "fingerprint": "b742c939a9c3602021be2f6e8afee198c957edf6767185c4ac8c210124a7177f"
+    },
+    "chatplayitemap": {
+      "object": "蜂鸟日常对话",
+      "speech": "为什么唱片怕痒？因为有人总想搓它。",
+      "fingerprint": "0056b8eacdc3809aeb98089e45b3dd851491875c3f7eb429ff4261a02797d96e"
+    },
+    "chatplayitemaq": {
+      "object": "蜂鸟日常对话",
+      "speech": "冰箱去旅行，走到哪儿都自带冷场。",
+      "fingerprint": "bc0dd9e16e5b43fee6650a7826607a1c626398a5f6162960635fa87b0b2228d9"
+    },
+    "chatplayitemar": {
+      "object": "蜂鸟日常对话",
+      "speech": "鸟儿寄信忘贴邮票，只好自己送过去。",
+      "fingerprint": "f9e427fbc0cc59cb6501a9abbcf0b92c2806338912b01ce7152661e6f61ae79d"
+    },
+    "chatplayitemas": {
+      "object": "蜂鸟日常对话",
+      "speech": "飞船去洗车，老板问它要不要洗一下底盘。",
+      "fingerprint": "a0380eb69daa6215aa089b1105a0ce010e94ab0ad832f4713411d27db3b9acfc"
+    },
+    "chatplayitemat": {
+      "object": "蜂鸟日常对话",
+      "speech": "小鸟考试为什么不慌？它有备而飞。",
+      "fingerprint": "79c11cd8c407a9931d44b16b078eae4f980089d76b1cb59ecda16e348fee4ece"
+    },
+    "chatplayitemau": {
+      "object": "蜂鸟日常对话",
+      "speech": "看好船头再选站，出发之前瞧面板。",
+      "fingerprint": "58721e48d9b44249edcafe7b5bf1a83bb7c3c7ba69f84fa19b5ae966202dda59"
+    },
+    "chatplayitemav": {
+      "object": "蜂鸟日常对话",
+      "speech": "做好唱片上轨道，捏起铃铛选曲调。",
+      "fingerprint": "50f0665a01c6c60e191f8b1a348b1a52c221778b7d0a9835cb62e09c7e1dbc46"
+    },
+    "chatplayitemaw": {
+      "object": "蜂鸟日常对话",
+      "speech": "先叫名，再说话，掌心向上等我下。",
+      "fingerprint": "4428b2b8feab096d84d5e5607f727ffa2aee0ea742d97f36996d27130f729f81"
+    },
+    "chatplayitemax": {
+      "object": "蜂鸟日常对话",
+      "speech": "先锁定，再加站，站站核对再开船。",
+      "fingerprint": "44ba6dc1e8d1a4311fba978d8526304bb496c6e05bd9af7106e87e8e9102ec76"
+    },
+    "chatplayitemay": {
+      "object": "蜂鸟日常对话",
+      "speech": "落地找台，回船找圈。",
+      "fingerprint": "e0964b772b41d61a812fe03b15242200ca5746d7adf6f752097262d1977c7351"
+    },
+    "chatplayitemaz": {
+      "object": "蜂鸟日常对话",
+      "speech": "风把白帆叠好，梦把小船摇。",
+      "fingerprint": "163b43fb75c6903d54a9287b07b5a75a641d84845c7a346ed3990c06dcb87730"
+    },
+    "chatplayitemba": {
+      "object": "蜂鸟日常对话",
+      "speech": "一缕光推开门，早晨跟着跑进来。",
+      "fingerprint": "e5ad3a21fee64d62346f361193699494cbea3ca5a024e74399fc5e73c31c8138"
+    },
+    "chatplayitembb": {
+      "object": "蜂鸟日常对话",
+      "speech": "花开得很轻，却把整个春天叫醒。",
+      "fingerprint": "58d6051ab5bb7ea6d105f784c9bbd64201929f30e0a561728cd112e0fb4b4601"
+    },
+    "chatplayitembc": {
+      "object": "蜂鸟日常对话",
+      "speech": "雨点在屋檐排队，一个一个往下跳。",
+      "fingerprint": "d455bfa20053e2c9da920abc62c2fc3f6b108c950f57243deaa445ee44aaf960"
+    },
+    "chatplayitembd": {
+      "object": "蜂鸟日常对话",
+      "speech": "风没有口袋，却带来一路花香。",
+      "fingerprint": "9308dd3f1f041719fd65379d0e5249bb4fea52a32a59f4f0f5f0601ca3123538"
+    },
+    "chatplayitembe": {
+      "object": "蜂鸟日常对话",
+      "speech": "把远方展开，第一行写着出发。",
+      "fingerprint": "638a949dd21568fa9def7c8f82ce27152c28595af003403643efc80857f26999"
+    },
+    "chatplayitembf": {
+      "object": "蜂鸟日常对话",
+      "speech": "一首歌落进水里，涟漪有了节拍。",
+      "fingerprint": "46305cf6a755941144c87beaa6dfeaccdb751c3db91e37a239efebd7038794ef"
+    },
+    "chatplayitembg": {
+      "object": "蜂鸟日常对话",
+      "speech": "一双翅膀，把两棵树缝在一起。",
+      "fingerprint": "432dd173a3b6fd4ec637fe06f3316df87f579dd1416295f9e82d1ce5a648e517"
+    },
+    "chatplayitembh": {
+      "object": "蜂鸟日常对话",
+      "speech": "叫顺风号吧，听着就适合远行。",
+      "fingerprint": "b52c1def7d1f46bca58092bb846f4822b41d1e180904f2c5a8f77be6bd5b7a12"
+    },
+    "chatplayitembi": {
+      "object": "蜂鸟日常对话",
+      "speech": "叫窗边的第一首歌，怎么样？",
+      "fingerprint": "ff4485b7197b78629fddc2d79874a78a810856d12199942c7c06afec953f0840"
+    },
+    "chatplayitembj": {
+      "object": "蜂鸟日常对话",
+      "speech": "不如叫慢慢看，提醒我们别错过沿途。",
+      "fingerprint": "976a697171daadcf5a2b629592454a1c594a73b2658bcfe8d8988d9163c00408"
+    },
+    "chatplayitembk": {
+      "object": "蜂鸟日常对话",
+      "speech": "叫小翅膀探险队吧。",
+      "fingerprint": "620a82ac005f0e8cb76e38d68c5fac2fba4837a2dc3811a80335da17c197788a"
+    },
+    "chatplayitembl": {
+      "object": "蜂鸟日常对话",
+      "speech": "我想叫你舷窗边的船长。",
+      "fingerprint": "8e34c2211b23874a3e93dc0046672be24b2f73ec6808f6247d736e2bafe4aba1"
+    },
+    "chatplayitembm": {
+      "object": "蜂鸟日常对话",
+      "speech": "小小翅膀，大大旅程！",
+      "fingerprint": "b95ece2ac44515034490dbfc30574cdcdf679d2fd07961b457df7158ece9fd7e"
+    },
+    "chatplayitembn": {
+      "object": "蜂鸟日常对话",
+      "speech": "今天也有新发现，怎么样？",
+      "fingerprint": "24cb1945420e230e042af15a3fcaa10592cb407914ce1996c8da214e4aaaa579"
+    },
+    "chatplayitembo": {
+      "object": "蜂鸟日常对话",
+      "speech": "每次学会一点，下次就能多走一步。",
+      "fingerprint": "43839a4d823708f88579c85c77e797c1b580155db8ec33fc7705eb140d02da75"
+    },
+    "chatplayitembp": {
+      "object": "蜂鸟日常对话",
+      "speech": "挑一首喜欢的歌，做成自己的唱片吧。",
+      "fingerprint": "94f86501b53fe05c8cb293bf7d2321533eca90143d3eea5be5210c3465ee7015"
+    },
+    "chatplayitembq": {
+      "object": "蜂鸟日常对话",
+      "speech": "试试轻快的纯音乐，适合边听边看风景。",
+      "fingerprint": "1473db03bb032e2ed34adc0cce130e0d873843066c171eb77a187cdaac7acd4d"
+    },
+    "chatplayitembr": {
+      "object": "蜂鸟日常对话",
+      "speech": "选首慢歌，找一扇喜欢的窗吧。",
+      "fingerprint": "741e41af88e17d697c0d5c1b120d24eed347eeee9cc1293bdc09bdf646f2990c"
+    },
+    "chatplayitembs": {
+      "object": "蜂鸟日常对话",
+      "speech": "给身边最普通的东西想一个新用途。",
+      "fingerprint": "6247b3ee7cc60b5562e8386816265d0aaf1f6c74912ae81620d062a56934d950"
+    },
+    "chatplayitembt": {
+      "object": "蜂鸟日常对话",
+      "speech": "把眼前的事分成三步，只看第一步。",
+      "fingerprint": "dd84915ff634e2c97f1e126d5e5b39327e3de9dd5e13a1950ef166aa6812130c"
+    },
+    "chatplayitembu": {
+      "object": "蜂鸟日常对话",
+      "speech": "那就从最容易撤回的一小步试起。",
+      "fingerprint": "9c12bf58045ecc97a234a1eb9fd2b6516831e484eff565dffdb344001a4e8c91"
+    },
+    "chatplayitembv": {
+      "object": "蜂鸟日常对话",
+      "speech": "先花两分钟准备，做完再决定下一步。",
+      "fingerprint": "a721ca751ff8b505d8fbca619978a2dfe2ac3dfafe7c70c6c0f31b5d06e9c324"
+    },
+    "chatplayitembw": {
+      "object": "蜂鸟日常对话",
+      "speech": "给自己定个今天能完成的小目标吧。",
+      "fingerprint": "77fba15aed1f1be5835884ffd60eed80076325dca8f7c74a646e2471712bcaee"
+    },
+    "chatplayitembx": {
+      "object": "蜂鸟日常对话",
+      "speech": "把新习惯接在每天都做的事情后面。",
+      "fingerprint": "c08083f136aefd470d0cc60adf4f322ed814d933de1d06e40212cf57e35af428"
+    },
+    "chatplayitemby": {
+      "object": "蜂鸟日常对话",
+      "speech": "越着急越容易漏步骤，先核对第一项。",
+      "fingerprint": "33f7f54a631e0ed4f2fd540786a2f97de3eb02ade93dbddf823ad7a724a301b0"
+    },
+    "chatplayitembz": {
+      "object": "蜂鸟日常对话",
+      "speech": "选个好奇的问题，先试一次，再讲给我听。",
+      "fingerprint": "12ba62b58ac9934d48eae68823337509357c2548815ad17b91bd86a477cb2f9d"
+    },
+    "chatplayitemca": {
+      "object": "蜂鸟日常对话",
+      "speech": "选一首最开心的歌，给自己当庆祝曲吧。",
+      "fingerprint": "6dc4fe6792dded43a9d68f6a757563d3fa994f53ab352bae7ce01125480e7ba7"
+    },
+    "chatplayitemcb": {
+      "object": "蜂鸟日常对话",
+      "speech": "写下一个画面、一句话和一种心情。",
+      "fingerprint": "f42a1243d8069e0e7e4a106cf0e6b44189d74356f8a14ac03acde8ee17d30667"
+    },
+    "chatplayitemcc": {
+      "object": "蜂鸟日常对话",
+      "speech": "可以从一句你也喜欢这个吗开始。",
+      "fingerprint": "51c2c49459c03f7b8b84ef6a32d99f2600d155089ad82030aaa3d7f2023be6d5"
+    },
+    "chatplayitemcd": {
+      "object": "蜂鸟日常对话",
+      "speech": "说说今天吃过的、看过的，随便哪件都行。",
+      "fingerprint": "bc2f72482e8efa34985258b18a9292c32263052eab4500c5ee209d5ba73cf378"
+    },
+    "chatplayitemce": {
+      "object": "蜂鸟日常对话",
+      "speech": "听故事时喜欢安静，庆祝时喜欢热闹。",
+      "fingerprint": "229a5597335dfdf61ca0c31fe57e6c2b7ea492bc90764684b9504bd7e792bb09"
+    },
+    "chatplayitemcf": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢，春天像刚打开的颜料盒。",
+      "fingerprint": "dd15f2300efe37e0693ecc22b3cd6da1de4bf3d6d884be5f5604fd78a533e976"
+    },
+    "chatplayitemcg": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢树荫下的风，还有冰凉的西瓜。",
+      "fingerprint": "aa51105d014e75b07ecf52fc4fd271b5330a8a8ad15df001a5c860d8aefc6105"
+    },
+    "chatplayitemch": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢，踩落叶的声音像在给我伴奏。",
+      "fingerprint": "5faf404745cd0b8b48f55cd89c8bd152693cbe81fc0864ce69bfd39b51d7a382"
+    },
+    "chatplayitemci": {
+      "object": "蜂鸟日常对话",
+      "speech": "喜欢看窗上起雾，再画个小笑脸。",
+      "fingerprint": "14f13a78d3c2ac8c4e04e4f1c6a8f8c690faab716e4d00fc8962f43c226ff4a9"
+    },
+    "chatplayitemcj": {
+      "object": "蜂鸟日常对话",
+      "speech": "小猫适合一起打盹，小狗适合一起跑。",
+      "fingerprint": "d365bd98fff26bb711d5cd5f7fd7fa183a68472ae06389221933fb9fc07861af"
+    },
+    "chatplayitemck": {
+      "object": "蜂鸟日常对话",
+      "speech": "甜的胜出，花蜜投了关键一票。",
+      "fingerprint": "e417bbfcd5e3ded6967fffbef0bd4fb088c226577e8957002a975d4188a794f5"
+    },
+    "chatplayitemcl": {
+      "object": "蜂鸟日常对话",
+      "speech": "轮流来吧，这样咱们都有新故事听。",
+      "fingerprint": "a1d42342e667e48939c222191d57862adef071d5e0a2e94d1b6be5155ff86311"
+    },
+    "chatplayitemcm": {
+      "object": "蜂鸟日常对话",
+      "speech": "起程听快歌，休息我选慢歌。",
+      "fingerprint": "ab9412f325d18fb8b00250510502288002cc80276392e282bda71a960faca632"
+    },
+    "chatplayitemcn": {
+      "object": "蜂鸟日常对话",
+      "speech": "我喜欢翻书声，像翅膀轻轻扇了一下。",
+      "fingerprint": "0c89e0430f29e981e6c11e13cde5790c044cf1f30cd4e1ab45a3109ad77f33e1"
+    },
+    "chatplayitemco": {
+      "object": "蜂鸟日常对话",
+      "speech": "同一件事，换个角度就有新发现。",
+      "fingerprint": "090dd09389e27cbde1cbe5ddbf31f277f6ed47e7c4416519025c233934771de9"
+    },
+    "chatplayitemcp": {
+      "object": "蜂鸟日常对话",
+      "speech": "别忘了看看沿途，赶路只是旅行的一部分。",
+      "fingerprint": "543a4748680c3f2960ced50021320a2f8812537eaab96326835d5b656b649f1e"
+    },
+    "chatplayitemcq": {
+      "object": "蜂鸟日常对话",
+      "speech": "好，今天的旅程先告一段落。",
+      "fingerprint": "f9073c4c48ba12c7efbc782db3b9891a78a29e7d2e872a920d4012eac2e6f929"
+    },
+    "chatplayitemcr": {
+      "object": "蜂鸟日常对话",
+      "speech": "下次见，记得带一个新故事来。",
+      "fingerprint": "6d8fef4b2f0b502f3a67d32c3600cbc5737ab98ddbb226da96a18b2e33248429"
+    },
+    "landing": {
+      "object": "中央仪表台",
+      "speech": "看中央仪表台，降落按钮变绿就能按啦！",
+      "fingerprint": "ff30b32c39551f867b0ad8e1d4a2102a5c4e83d799a5a3cb7be234e5d9a188cc"
+    },
+    "takeoff": {
+      "object": "中央仪表台",
+      "speech": "看看中央仪表台，起飞按钮变绿就能起飞啦！",
+      "fingerprint": "0f4f9b2242b8e474aa9439b5431168e54c20e748994d102be9c808f94ee76e43"
+    },
+    "gray": {
+      "object": "中央仪表台",
+      "speech": "按钮变灰，说明起飞或降落的条件还没满足哦。",
+      "fingerprint": "78e6b546904d6f2f30deba97601537121dba4e935e05df44af1601f5b796375b"
+    },
+    "guide": {
+      "object": "中央仪表台",
+      "speech": "在设置里关掉操作引导，就不会慢闪啦！",
+      "fingerprint": "59ee60561ca167a40727348189377392e8dbd221f1c6f484ea64cbdc85a025e1"
+    },
+    "move": {
+      "object": "平板驾驶台",
+      "speech": "用平移轮盘控制左右和上下，松手就会回中。",
+      "fingerprint": "e23e9b9603b1d87e4f523824fe939fc34356d799ba484e8c841a9dec1dc4b24a"
+    },
+    "steer": {
+      "object": "平板驾驶台",
+      "speech": "用转向轮盘调整船头，推得越远转得越快。",
+      "fingerprint": "3fbafd810886cf8919580485031e4e0dc0799071536d6fb06dcd51548d19e85f"
+    },
+    "barrel": {
+      "object": "平板驾驶台",
+      "speech": "用轮盘下方的横条，向左或向右滚转。",
+      "fingerprint": "f5a2d44bca1e72b937cba03d59ca49cd7fc7ffd4390aafdb8fa779aadba70a4e"
+    },
+    "gear": {
+      "object": "平板驾驶台",
+      "speech": "按住升档按钮不放，就能逐档升到最高档。",
+      "fingerprint": "3d3a4f0ff6e7d2d3376e41e98901e19708dd382670e34e62c794e5ffc786e2be"
+    },
+    "speed": {
+      "object": "平板驾驶台",
+      "speech": "推力杆控制当前档位的速度上限。",
+      "fingerprint": "8136460e1f841e94127c6742d4b32268c7db96aca68655ac6a43e16681664b4e"
+    },
+    "stop": {
+      "object": "平板驾驶台",
+      "speech": "点驾驶台的全停按钮，就能收杆并把速度归零。",
+      "fingerprint": "90e235deef6ac147e94133e1e6c9311dd008e4ecb7b83cc9e948a7d4b3253a66"
+    },
+    "lock": {
+      "object": "平板驾驶台",
+      "speech": "让船头对准目标，再用驾驶台顶部的卡片锁定。",
+      "fingerprint": "8cd9843176408480b33c0640133ffffcf90ce56b595102d6cf2030638da2124d"
+    },
+    "disceditor": {
+      "object": "天体唱片编辑",
+      "speech": "在平板主屏打开天体唱片，左边选天体，右边编辑。",
+      "fingerprint": "3d056567f33942b0bb188d1a14853c580607a06ccdc9ab090aaefe8941e74e1f"
+    },
+    "discmake": {
+      "object": "天体唱片编辑",
+      "speech": "在天体唱片选收藏的天体，添加音乐，再点生成。",
+      "fingerprint": "ffc3317307aad2da093eaeffe6f92f1870d7d9111eb5ec142220ba0a066b5f74"
+    },
+    "disccollect": {
+      "object": "天体唱片编辑",
+      "speech": "飞到天体附近，打开天体唱片，点附近天体旁的收藏。",
+      "fingerprint": "92ecf7ba6c9d424e8c044f1b853f3c2a52e88af13308152a203e88186afcf9c1"
+    },
+    "discremote": {
+      "object": "天体唱片编辑",
+      "speech": "不方便飞过去时，可以用天体收藏卡远程收藏。",
+      "fingerprint": "a453fe8fea1803b29532a6fa632d6d16529eeb23613e4c0ae81fc69be09e30e8"
+    },
+    "discadd": {
+      "object": "天体唱片编辑",
+      "speech": "点添加音乐，再点本机歌曲旁的加号。",
+      "fingerprint": "fbc3d3b980ebd318bb89c08213ccdc074fc37567ad8750e88ab8666bb60c9670"
+    },
+    "discgrant": {
+      "object": "天体唱片编辑",
+      "speech": "在选歌页点允许读取本机音乐，再确认权限。",
+      "fingerprint": "7841ce0ae5550c211d6d9ed034c4da270884969dfcb791ef18ba8f3e42ab300f"
+    },
+    "discfiles": {
+      "object": "天体唱片编辑",
+      "speech": "先检查读取权限，再把音频放进本机音乐目录。",
+      "fingerprint": "16d713c995f0c5fba8358d3530e0cea35db1775765974ccfc681ece3d65c6f89"
+    },
+    "discfilter": {
+      "object": "天体唱片编辑",
+      "speech": "搜索只看当前文件夹，换个目录或缩短文件名试试。",
+      "fingerprint": "2557fd1c274b8d317050348c2fdd0e4e2e772d6a260981ced5c917488afac439"
+    },
+    "discprivacy": {
+      "object": "天体唱片编辑",
+      "speech": "选歌读取的是本机音频，选歌时不会上传。",
+      "fingerprint": "6008180d07ac6c7ede8245bfec592fdd99ad9c0d4d292e6c7a48b7153724fe95"
+    },
+    "disccount": {
+      "object": "天体唱片编辑",
+      "speech": "每张唱片至少放一首歌，最多十首。",
+      "fingerprint": "7cd2f3a0c51d3bd4671b4b71e9057a9600ad669e3ea280fd6c9bbfc60351f702"
+    },
+    "discsize": {
+      "object": "天体唱片编辑",
+      "speech": "单张唱片上限五百兆，封面和音频都算在内。",
+      "fingerprint": "c1d525630ccc3cfe2c6658908137dc1b7fa639be21d45659c6eee61e42b8389f"
+    },
+    "discfail": {
+      "object": "天体唱片编辑",
+      "speech": "检查有没有选歌，曲目别超过十首，总量别超五百兆。",
+      "fingerprint": "a7018098f6e2786495c3a8ac671fa5fd4f555e432c60d7b8e5a111a0c09318c9"
+    },
+    "discmodes": {
+      "object": "天体唱片编辑",
+      "speech": "编辑唱片时，可以选单曲循环、随机或全部循环。",
+      "fingerprint": "b7fcc2527dcf9eb08350dff1b2ec334ed2972d3b6f1cc5ae6c2c6fe3287351c2"
+    },
+    "discloop": {
+      "object": "天体唱片编辑",
+      "speech": "想一直听同一首，就在播放模式里选单曲循环。",
+      "fingerprint": "dca1760747336d551bbd114d679b51ceab01e8582b9abfe93c19df468dcb557c"
+    },
+    "discrandom": {
+      "object": "天体唱片编辑",
+      "speech": "做唱片时把播放模式改成随机，就能打乱顺序。",
+      "fingerprint": "691f9eb06660ef54053827b9032780e7a1bc2588668cce47cb440337b7e7c12f"
+    },
+    "discping": {
+      "object": "天体唱片编辑",
+      "speech": "全部循环会在歌单两端折返，倒着换曲目。",
+      "fingerprint": "807be33cd856e1c9328b0a70ded4ffb0dc47eac41d1d9f5b87fd936d4ba1b980"
+    },
+    "discrename": {
+      "object": "天体唱片编辑",
+      "speech": "点收藏天体旁的改名，输入备注名后点确定。",
+      "fingerprint": "c23f49ab6c773cbd07ef675b51bb8c61ed69d62888aec7c6e710ed45cb93cb5b"
+    },
+    "discpreview": {
+      "object": "天体唱片编辑",
+      "speech": "点收藏列表里的眼睛图标，打开全息预览。",
+      "fingerprint": "51fb686fe2d06d55b833d0550562dc85040a112dd9bda1fdd2d4bd9149445369"
+    },
+    "dischold": {
+      "object": "天体唱片编辑",
+      "speech": "只有做成唱片才能取走，握拳靠近球心再拉出。",
+      "fingerprint": "e0d474e35dbf0cda2a6c26f7bd233ade84ae555c1a0587ec66bcad4976680671"
+    },
+    "discdetach": {
+      "object": "天体唱片编辑",
+      "speech": "握住全息球，移出槽位至少五厘米再松手。",
+      "fingerprint": "77142526da862eeb7791b035e0e8cec61c990e8ac6ac27deb9fee23ae8a4de48"
+    },
+    "discreturn": {
+      "object": "天体唱片编辑",
+      "speech": "在边界外握住取出的唱片，放回平板全息槽。",
+      "fingerprint": "0b3231000956a6d8bdd13d4ad1d573cb7f987ffd24902e8e426e3508adc71626"
+    },
+    "disctaken": {
+      "object": "天体唱片编辑",
+      "speech": "显示已拿取时，先看看唱片机的轨道。",
+      "fingerprint": "22d59bad01da9a6f157d911c7a3282cdcc715b40055851d54500bbf9189d774a"
+    },
+    "discdelete": {
+      "object": "天体唱片编辑",
+      "speech": "在平板选好天体，核对右边的唱片再点删除唱片。",
+      "fingerprint": "faec1009b0ec71324a96580ecc1e1fa47ffa6780636055d44d06cca9d704c52d"
+    },
+    "discimage": {
+      "object": "天体唱片编辑",
+      "speech": "唱片把封面、天体资料和音乐装在同一个图片文件里。",
+      "fingerprint": "a3b89b0b0201487d443981d34069fb999b345209e097c16e5c21d169dcc9a87f"
+    },
+    "howsurfaceitema": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "落地停稳后，站上传送台再点确认。",
+      "fingerprint": "1647978f0a7cee814a22a5f52516d291eb39209227cdd20282d3829e70a80b32"
+    },
+    "howsurfaceitemb": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "降落后看看脚边的地板，找传送台。",
+      "fingerprint": "cc2223966400bc244d3861a231c6ca1b4d0600247c9673c8908d27d6604d373f"
+    },
+    "howsurfaceitemc": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "传送台只在停靠时出现。",
+      "fingerprint": "0310063e2433a701ac2f83dd55be8df84c76ae591b6ad39ecb6c37be616fe8c9"
+    },
+    "howsurfaceitemd": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "再次降落时，它会重新出现在你附近。",
+      "fingerprint": "5acd69496437d47285547996e97bdde0e918361d02ed2b8f89bee263b1aa6254"
+    },
+    "howsurfaceiteme": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "在抓握区握拳三秒，锁住再拖动。",
+      "fingerprint": "e9a4f734ede36fc00946a82f3a5bed8429377faf069c8f4b55a1b2e160e8a160"
+    },
+    "howsurfaceitemf": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "它会自动贴回地板，保持水平。",
+      "fingerprint": "db209dc8e34425ec838b8f93ee9e2bb2c369e87520b5226b0888ee127296981f"
+    },
+    "howsurfaceitemg": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "先站到传送台中心附近，再看提示。",
+      "fingerprint": "8d514d87ad9f7ff2528c786f8fa7d754850b7a7046d3d65815f9ff30f1ca8b7f"
+    },
+    "howsurfaceitemh": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "走下传送台，确认框就会消失。",
+      "fingerprint": "e36cd9ff713ea9b7a9ada5dbbea1dfaf5fd3737a8a6ccc22fb1fbcb7f1ab1583"
+    },
+    "howsurfaceitemi": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "走到船尾光圈里，看到提示就点确认。",
+      "fingerprint": "8b5946b0bdb151a6ad65e2a418c142d711fb0f112913e10ab8cf9dd143c5b287"
+    },
+    "howsurfaceitemj": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "找飞船后面的光柱，往它脚下看。",
+      "fingerprint": "ebcdf2cd84f80f5d7e17e0d29888cddc5c6de042777f7ec11592ea3b4c641d86"
+    },
+    "howsurfaceitemk": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "走出地面的回舱光圈就行。",
+      "fingerprint": "d3ed32b924813964035904332727a63804292fe50a251eec858351787ec7df76"
+    },
+    "howsurfaceiteml": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "先走出光圈，再走回光圈中心。",
+      "fingerprint": "909eb422e904b3c4f5402c4a5d70020351c4f60c64abff7e1aaf1e4b204d4c0d"
+    },
+    "howsurfaceitemm": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "船尾的光圈标出返回飞船的位置。",
+      "fingerprint": "70a2cf363aa0bab5d378c4fd0c029c9cbc137f05186c571a74105050b20e8d9f"
+    },
+    "howsurfaceitemn": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "推摇杆预览落点，松杆就能过去。",
+      "fingerprint": "e2754d879925bc9a8879b6e92c4cadb66f1e018e3a871f6edeef05a00deb8dcb"
+    },
+    "howsurfaceitemo": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "弧线指向落点，先看光圈再确认。",
+      "fingerprint": "a2c98ccb58cbf0eb6a96ebb9f0e80adf2995cc9dc79fb1471031056052f494b5"
+    },
+    "howsurfaceitemp": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "食指前伸，拇指竖起，另外三指收拢。",
+      "fingerprint": "8439384a8319410c517f98d2a31d4109d402948d6b494e0f0c12720ac1ed73e9"
+    },
+    "howsurfaceitemq": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "指向只预览落点，还要做确认手势。",
+      "fingerprint": "73f11dcace2f6ea87efe3546a82dc1aa0013156a1a004ae1193c713a5ea8ef7c"
+    },
+    "howsurfaceitemr": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "确认后直接到落点，中间不用等。",
+      "fingerprint": "f510424b7af492a0c718ab2e07bed6e9649d18286163b024a0a30700442d8801"
+    },
+    "howsurfaceitems": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "现在只显示落点弧和光圈。",
+      "fingerprint": "3bdd066a7ecc13c2eb0f524b9425dc1645e1f62c43f676ab8e87e93969b4f1ce"
+    },
+    "howsurfaceitemt": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "落点会避开不能站立的位置。",
+      "fingerprint": "93d0e790cad9aefd71687ef06603973a918012a21c30a83c9d95fd5c4085b344"
+    },
+    "howsurfaceitemu": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "找到抓握部位，把四指向掌心收拢。",
+      "fingerprint": "9d65aaa89f5caeedf9873f8e22eda94bec9f188b2338cbb691a7438b91bb8930"
+    },
+    "howsurfaceitemv": {
+      "object": "出舱、回舱与地表移动",
+      "speech": "按钮用来点，试试换到物件的抓握区。",
+      "fingerprint": "3eb14b161bf4ca7a1f30bc3818e2e09e8dd744604b6803efc457c8f324cc6c8e"
+    },
+    "expand": {
+      "object": "抬头显示器",
+      "speech": "注视收起的图标，大约零点四秒就会展开。",
+      "fingerprint": "26dd80adb17b7018bd90d10e38e1f208a83a5727b38a6c4f259422897d89edc2"
+    },
+    "progress": {
+      "object": "抬头显示器",
+      "speech": "在飞行面板看当前档位、速度和航线进度。",
+      "fingerprint": "e10b8cf26f99ad1ee974238f438634f8038cc95db6fa5ee44955928759bf537a"
+    },
+    "near": {
+      "object": "抬头显示器",
+      "speech": "天体面板会显示最近的天体和逃逸锥。",
+      "fingerprint": "e4b78904508f888aa62cfc8389f0a0de99feec2f06a30ac1e560443c162c9f03"
+    },
+    "skip": {
+      "object": "抬头显示器",
+      "speech": "看看辅助面板的橙色提示，里面会解释原因。",
+      "fingerprint": "9ea1f4f63af694f4e80d4e63d3947be2b3cc6716e6416196273d281650ee00a5"
+    },
+    "howplaybackitema": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "中央乐器代表外观，音乐要从唱片选。",
+      "fingerprint": "7ea0805cb196b2d17a484fc036de9add3303e32e725297fa9b0bd1a6182e61f1"
+    },
+    "howplaybackitemb": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "钢琴是外观，捏选小球，再把铃铛放到歌名上。",
+      "fingerprint": "ef6fbd3da1e164ba6442b04399bdcdb5c03b8bf4db9273bdffa009770213538f"
+    },
+    "howplaybackitemc": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "选轨道上的唱片，捏铃铛放到想听的曲目带上。",
+      "fingerprint": "8257f8215584a90bbc5b380f4be65098ddd301d634e510963304d241cb4cb5ff"
+    },
+    "howplaybackitemd": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "在天体唱片点眼睛，握住全息球送进轨道区。",
+      "fingerprint": "080e334a7b55f9302a56ff956062e64b8b821de87a0e2397fb2d43e7d34d904a"
+    },
+    "howplaybackiteme": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "眼睛只管预览，还得取出唱片上轨选歌。",
+      "fingerprint": "9b5600a7ae04aca5dc048a9fd8ed41cc8e4365ba857facc1e2974e33f7a5ca31"
+    },
+    "howplaybackitemf": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "上轨后还得选中唱片，用铃铛挑歌。",
+      "fingerprint": "c2a7bf4e45ced7198709ec93bfe21a5c9721f66ccbdf2acdd43da4dfac161b24"
+    },
+    "howplaybackitemg": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "选中只会放大，拿起球顶铃铛选歌才会响。",
+      "fingerprint": "b4e18dfb5bca8bd1d81c70f020b6ed6fdd24d18565b205c7ba698d94e9e66ee7"
+    },
+    "howplaybackitemh": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "手里拿着铃铛会暂停，要放上曲目带。",
+      "fingerprint": "b58951f4c75483e761f50c8d76972581351e5f7c7ee0763f07f90c04d133ec51"
+    },
+    "howplaybackitemi": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "看曲名是否留下，等两秒听有没有起播。",
+      "fingerprint": "79fcaf4e40e882c031f71d0d520b594c25a2f8deb4fb68301c8c9b386fcb5ccf"
+    },
+    "howplaybackitemj": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "把铃铛放回球顶，再重新选择那首歌。",
+      "fingerprint": "8154224b221c1bd4aee91fdd2a7f7a9063258aa7381997c27305a9ba8608b6e0"
+    },
+    "howplaybackitemk": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "同一条带上，离起点转过半圈就是一半。",
+      "fingerprint": "321bebb56beb7d448d3755f263c6ff2ffced491bd33b33f1a98a90a06a764d8c"
+    },
+    "howplaybackiteml": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "看放大唱片上留下的那条带子。",
+      "fingerprint": "dc409082076e934c1e57b259c761b4e6b94f40fa23879cfc05209f145e60403f"
+    },
+    "howplaybackitemm": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "只保留正在播放的歌名和进度。",
+      "fingerprint": "7c8c8c18c4cba951c75088fd4be8f71676ffb634c2a8118b28772c18edf20e8a"
+    },
+    "howplaybackitemn": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "有多首歌时，随机模式会避开刚播的歌。",
+      "fingerprint": "c4c74413f5cb7a53616307301ab429011497bb2921a2abba21f6a296c4d3f180"
+    },
+    "howplaybackitemo": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "不会，末曲播完就往前一首走。",
+      "fingerprint": "522175def668325fd0bae53648a6b02f9c621afd79ddc3b097ca509782cea35b"
+    },
+    "howplaybackitemp": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "先一二三，再二一，接着往回走。",
+      "fingerprint": "abbb4a71ac0e3d0c424dee0c86b2554f5ed1f605f07225914a66cb87c957dd83"
+    },
+    "howplaybackitemq": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "只有手拿铃铛时才暂停这张唱片的公转。",
+      "fingerprint": "e9fcb4db718f7085cf39f925fa4fdf71e4aa64f151b2291acdafedcc3ec1f77c"
+    },
+    "howplaybackitemr": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "只停你手上操作的那张，别的照常转。",
+      "fingerprint": "ae494dbe6c6d1e2390831626996bac0e62b95ed1cb91488332493d6e96418715"
+    },
+    "howplaybackitems": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "松手时会选附近的空轨，满了就放不进。",
+      "fingerprint": "f4528a2698bc240a828c914eaa091a7481bdfe67bd325a8b8eded71896871532"
+    },
+    "howplaybackitemt": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "拿起唱片，离中心远一点再放手。",
+      "fingerprint": "28d1b5ecce51313433e50041195c131923579fb8e6ef47dc1edc05bfe19a1646"
+    },
+    "howplaybackitemu": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "每个有唱片的轨道对应一条线。",
+      "fingerprint": "c138261c30c65ed9a38e3c8b7502595dc22443576f8780f8336892a27f0e1b9f"
+    },
+    "howplaybackitemv": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "选好收藏天体，再从本机添加那段音乐生成。",
+      "fingerprint": "cb1503b9c2dd9fcf95c8a6f612cd7e798e43fe6927886b57874bb2f13320afad"
+    },
+    "howplaybackitemw": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "可以，加好一首就能生成。",
+      "fingerprint": "371d70d7261c551fde6b9e55085e916425bae7c1bd9c829b9ff6fffca4aac62e"
+    },
+    "howplaybackitemx": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "至少添加一首，才能生成唱片。",
+      "fingerprint": "c389d03e43769f96796f9818e50d55968e2c5809fd6d09c718d7caf747bdd7e9"
+    },
+    "howplaybackitemy": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "不会自动截断，先减少曲目再生成。",
+      "fingerprint": "0779d5911f25228abb8aaa90436eed10a2c34680679932617b662bd928125d05"
+    },
+    "howplaybackitemz": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "封面和其他资料也占空间，给它们留点余量。",
+      "fingerprint": "66ae55ea7bb55db464143bd5c727cd4e975de03ca537241108b9dbc270008b6d"
+    },
+    "howplaybackitemaa": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "从其他应用左上角返回，再选天体唱片。",
+      "fingerprint": "2878f5bb4188cac2eae9848d2ff9117ae99529d39b90fc856d5f70c1f2cd96c6"
+    },
+    "howplaybackitemab": {
+      "object": "唱片播放排查与进阶操作",
+      "speech": "可以先在平板做唱片，播放前再取出唱片机。",
+      "fingerprint": "a255d6d7f334614e3ab2716352df2a2e2bed39debfb68904b89d876a5e89229c"
+    },
+    "distance": {
+      "object": "导航面板",
+      "speech": "在导航里看锁定目标，名称旁有距离。",
+      "fingerprint": "aa8ad6299d89bf22e8b66ab17afca234f456a9d854c6974f27d5e3169d86e63c"
+    },
+    "unlock": {
+      "object": "导航面板",
+      "speech": "解除锁定后，跃迁和降落都不再指向它。",
+      "fingerprint": "3cd324494bced90bb95a24d775d1acea76fb8febc22a8324baf88c5626fb2578"
+    },
+    "search": {
+      "object": "导航面板",
+      "speech": "在导航里用数字键盘输入星表编号，再点候选行。",
+      "fingerprint": "c3840a4840e5f0e46131b8d171089a8f52fc11008d054c9a9e76274ff9b6d735"
+    },
+    "estimate": {
+      "object": "导航面板",
+      "speech": "看搜索结果里的预计耗时，再决定去哪儿。",
+      "fingerprint": "f6012e3b240c6d6f859c3528922ebddb3bc62fd2ea7994d9e852c0b079ab30ab"
+    },
+    "favorite": {
+      "object": "导航面板",
+      "speech": "点星号就能收藏，最近去过的地方会自动记录。",
+      "fingerprint": "48899416efabca8dc479990ec8cad105b3514d4b2ec9086970a095584a5ed9f0"
+    },
+    "planetlist": {
+      "object": "导航面板",
+      "speech": "打开导航的本星系列表，点行星或卫星就能锁定。",
+      "fingerprint": "0f9a478308e6fbf2e20d8b332a9eb7d8ee797b4895ba953ceff7384df20c3915"
+    },
+    "nectar": {
+      "object": "天星花蜜",
+      "speech": "在平板商城使用天星花蜜，花就出现在平板旁啦！",
+      "fingerprint": "7d5bd9cc1ecf55e3154b77a793c635e7e49c7add22bb6d6306b01aefb25905f3"
+    },
+    "food": {
+      "object": "天星花蜜",
+      "speech": "我爱吃天星花蜜，把它放平，再叫我来吃饭！",
+      "fingerprint": "7abee091c037c0509a10ae40dd6bb0582387d7cbb88bf39d4ea6275edf8afb3a"
+    },
+    "hungry": {
+      "object": "天星花蜜",
+      "speech": "看看有没有天星花蜜，还要把它放平哦。",
+      "fingerprint": "e80f1170875ccd1e1196d862daa2976c62c049c1396eaa7af1b4b0bbcacda91b"
+    },
+    "home": {
+      "object": "休息支架",
+      "speech": "有休息支架时，叫我的名字，说回去就行啦。",
+      "fingerprint": "88114b95fc63c4685d8143bb488e2053f3465f9d873785f1f71923cfe8f91c7f"
+    },
+    "howpetitema": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "先叫我过来，再竖起食指。",
+      "fingerprint": "6235b38cdd8d0341f211f3ff2782f07a69b78d8f28e2e0e0dc81c4f0abba2780"
+    },
+    "howpetitemb": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "一次最多停留二十秒左右。",
+      "fingerprint": "e8342ef77d09f6784de1855e26ab6c3567cfde580767853188437046012a7055"
+    },
+    "howpetitemc": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "等手势约二十秒后，我会去巡视。",
+      "fingerprint": "65ec6749cc94aba214a129165b2e75f9b4a670518f60d29e78e99c9b36f50567"
+    },
+    "howpetitemd": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "收起手势，保持半秒左右。",
+      "fingerprint": "9abb8e961763a3dd3c6c525d12e5360a896989b7d984b249856616a9ec88cd47"
+    },
+    "howpetiteme": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "再叫一次我的名字，说过来。",
+      "fingerprint": "e89c8ce0ec020fde52367723c4a1def0f06be1295de9c73e31daace90e2718bb"
+    },
+    "howpetitemf": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "摊开手让我落下，或伸食指让我绕圈。",
+      "fingerprint": "fbd36597733728755aee154a9fbd68f59c8eb0bcd19642290e6f413d66a7e017"
+    },
+    "howpetitemg": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "叫我过来后，掌心向上稳住一会儿。",
+      "fingerprint": "754c2a987ff4f050ec9cbe16b3e7ac0232f93825aaa03a36463f4e1ccfbf7508"
+    },
+    "howpetitemh": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "我会稍微靠右，给你留出正前方。",
+      "fingerprint": "d2bd28778be10b7d3e6b68786aba3889eb4584342fd5cde400a928eccb728d18"
+    },
+    "howpetitemi": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "取出支架，叫我的名字，再说回去。",
+      "fingerprint": "7d2553a7473f13856d961efc98dd96079aed4af965960201a75c7b7c962c93ef"
+    },
+    "howpetitemj": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "摆好花蜜，叫我的名字，再说来吃饭。",
+      "fingerprint": "98ab592f497bd6c54de3c00fed583a3864a422867341e0a505fead4669b0f4ab"
+    },
+    "howpetitemk": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "可以，花蜜摆好就能叫我来。",
+      "fingerprint": "e1cefe751160a065c123b32b5f34a92b9212ee3e02c089d68c481d225e23e5f4"
+    },
+    "howpetiteml": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "等我采完蜜，再看花朵的变化。",
+      "fingerprint": "c279c23154a72c12df2e25e508026bed155781ee33c44b4310d49e6b6a103a4e"
+    },
+    "howpetitemm": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "叫我的名字，再说安静，就能暂停主动鸣叫。",
+      "fingerprint": "27a69fc5cf1deac409d14abda42f1ca18f8b98a0d435fafb38b7bd9e843e763a"
+    },
+    "howpetitemn": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "一小时到了，或新动作打断了安静。",
+      "fingerprint": "c862dd9525995a3ac6d84f7b883d05b104153d60563b168661d5f39a8590016d"
+    },
+    "howpetitemo": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "把我的名字放在指令最前面。",
+      "fingerprint": "0508b55b467a336ff0a6c4061006dca8ac67d25fcb632574a428808b03996c11"
+    },
+    "howpetitemp": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "先叫名字，我才知道你在跟我说话。",
+      "fingerprint": "7827eb1d88da68095edb12c326ab6a9382e81c00c0da9c6f95a9d875a141412d"
+    },
+    "howpetitemq": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "回去是回支架，收起要到商城操作。",
+      "fingerprint": "ba8aa0288fa3801bf30df7071183e524f9bb9e423fb1953e6f9387a2fd417a68"
+    },
+    "howpetitemr": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "我可以教你操作，驾驶请用驾驶台。",
+      "fingerprint": "a62cbdb2a0ec733ef0848ca659a9ee2da30366651c1d922d3ddec96fbc7d8968"
+    },
+    "howpetitems": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "我能教你换歌，选曲要自己移动铃铛。",
+      "fingerprint": "05a7578ebe4105e88b84f69dfb9a696279c3ae58facc840bdffdf3ebaf74b068"
+    },
+    "howpetitemt": {
+      "object": "蜂鸟互动和语音指令",
+      "speech": "叫我的名字，再问物品叫什么、怎么用。",
+      "fingerprint": "0fc0361d6b5a3d541a67470f1e89401b62141cdea0469187818ad6cbd3e820df"
+    },
+    "window": {
+      "object": "舷窗编辑器",
+      "speech": "在平板打开舷窗，选形状与尺寸，调整大小。",
+      "fingerprint": "024e9c0acbc15dcc501abe64f1a6d7ca7a530c5fdb5a5e24b50ebf3fed2b2801"
+    },
+    "border": {
+      "object": "舷窗编辑器",
+      "speech": "选中舷窗后调整边框样式，效果会立即显示。",
+      "fingerprint": "011ddf16daedecfde3b25ae2836898d32ec79cac0014d7cc4372d0b2cd3814ec"
+    },
+    "save": {
+      "object": "舷窗编辑器",
+      "speech": "在保存与融合里确认编辑，条件合适时可以融合。",
+      "fingerprint": "b0af088962218787be9f3d10021db69aedb552274f23d2ca3ff20d599eca0e67"
+    },
+    "shift": {
+      "object": "舷窗编辑器",
+      "speech": "在全部舷窗里选中一扇，点方向键每次移五厘米。",
+      "fingerprint": "2b0790e0396772a753cd7ef8919396a2475db04f30b47365c5a689f71a301730"
+    },
+    "wall": {
+      "object": "舷窗编辑器",
+      "speech": "在全部舷窗里选中窗户，点换墙就能移到下一面。",
+      "fingerprint": "948126dd4102e866f79467e4304f47d2adf2bb14272793c54d7ae6d254c45b66"
+    },
+    "delete": {
+      "object": "舷窗编辑器",
+      "speech": "在全部舷窗里选中目标，核对后点删除这扇。",
+      "fingerprint": "97aca91b2ff2e8632e7dd2f4c8e287f095f5b833dd8fea80af4c553660ac8bdd"
+    },
+    "copy": {
+      "object": "舷窗编辑器",
+      "speech": "打开复制真实窗，把房间的窗户变成可编辑舷窗。",
+      "fingerprint": "7ea0b6823260df0b3c22b4aea70a0fb83704a94911e2b805b5557adf7f536ffb"
+    },
+    "scan": {
+      "object": "舷窗编辑器",
+      "speech": "可以重新扫描，也能试用不会写入存档的演示房间。",
+      "fingerprint": "1f9d6d8a5eea8d136424145e6a60a636cf3bd5284f86d64c04fcbed64ad952c7"
+    },
+    "howpracticeitema": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开设置，再退回主屏试试。",
+      "fingerprint": "ddcd33d5bd12befde6982df89ea42adebd4959d6ab87024242f13f51ca32ade9"
+    },
+    "howpracticeitemb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "主屏上再按返回会收起场景。",
+      "fingerprint": "6236b0b62faa66cea1bad65cef3e4f8059d78210ab86332055b493aa3d2e8a69"
+    },
+    "howpracticeitemc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "把光标移到设置图标上，按确认。",
+      "fingerprint": "725db3f69b12d2bbe30e9af57d96c00d9db1b34da078ab68b9ea5946c32f11dd"
+    },
+    "howpracticeitemd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先对准再按，留意高亮变化。",
+      "fingerprint": "5ec70c6c849eac98a4effcc7ff2150b60e2c7755a1ab6e65398bb46e0e197642"
+    },
+    "howpracticeiteme": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先用目光找到按钮，再按确认。",
+      "fingerprint": "5ba6f903cd20f0109030bf1f368e403dcee664a6956f7d83b0e62c3a50c6661f"
+    },
+    "howpracticeitemf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看准后再确认，别急着移开视线。",
+      "fingerprint": "298492316c9d020ccc443dab3874cb10e85a6814148f5745702d1ed6127beb34"
+    },
+    "howpracticeitemg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "从主屏用射线选中导航图标。",
+      "fingerprint": "fbd742d152c9947f68f2e986b2b2d24cf41f5faf9640eaba81a38c7d5cbb64eb"
+    },
+    "howpracticeitemh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看射线的落点，别只看手的方向。",
+      "fingerprint": "73113c1a9c404068f831328e96b42f80159516509f95d1cbb0725ba8d53add20"
+    },
+    "howpracticeitemi": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开操作说明，试着从头翻到末尾。",
+      "fingerprint": "4bfb671653e43d0e02d519c06840b59023a8dfc69f5b249209be66a2b0f877b7"
+    },
+    "howpracticeitemj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "从空白处拖，避开能点的按钮。",
+      "fingerprint": "18cc9d6f31444898fd1f901494e0d8cd5a671b717c86f1ac431d0a38a03b62b4"
+    },
+    "howpracticeitemk": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "进入导航，找左上角的返回。",
+      "fingerprint": "cd310c5edb8fead6e87854cce56a28c83b8b069a5a4a063a28885058169af8bd"
+    },
+    "howpracticeiteml": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看见主屏图标就可以停了。",
+      "fingerprint": "93e4751b9c1c303ac23454a8b3c6f8e0a85d45d425b40074ec9ed130daf8e04d"
+    },
+    "howpracticeitemm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到平板的电量和无线信号。",
+      "fingerprint": "a2a9a5aa99947885a9b5fbc20dfe01e14f8057cfa69c9a34fbec494ae9b922fe"
+    },
+    "howpracticeitemn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "两个读数都在右上角。",
+      "fingerprint": "410d3e1eeea8d0d8cb884c63511946699e039c91f3b256179df3186ca3281773"
+    },
+    "howpracticeitemo": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在设置里找出驾驶台那一段帮助。",
+      "fingerprint": "dea6a471f2376058c4fed9bedcb8c816cd05e84c4e6daf79481d8e2689ccd33e"
+    },
+    "howpracticeitemp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先找帮助分组，再点操作说明。",
+      "fingerprint": "a0cf9d5c46f70878f47436b99ed04cb2005bc8a4a36b1c52f7affd8f17878193"
+    },
+    "howpracticeitemq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "调大一档平板字号，再读一遍菜单。",
+      "fingerprint": "1b1cd65997806990a8d064af2019e1886e68f635a14d96f0241a5a474e92b28f"
+    },
+    "howpracticeitemr": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "如果文字太挤，就调回小一档。",
+      "fingerprint": "1287f3a65199d15a6dd3f80ad22fc579eef533272d87e4d0aeca9bc84f69ecdd"
+    },
+    "howpracticeitems": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "换种语言，看看导航面板的变化。",
+      "fingerprint": "c34f40ab93e6d407854533b4bef61edd6320999366d647c9582ebce19dc3cade"
+    },
+    "howpracticeitemt": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "记住语言选项的位置，方便切回来。",
+      "fingerprint": "ecb78cb0fcae87adf797a9e1ab4d1e89e32c1ca7ee826839a3ca71d1986b804b"
+    },
+    "howpracticeitemu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "竖起食指，另外三指收好，拇指打开。",
+      "fingerprint": "4bd9c407bf9d8c73cf04b897b7d93093aceb48435013722c442b3391516a8acf"
+    },
+    "howpracticeitemv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先稳住手形，再去对黄点。",
+      "fingerprint": "0b5b6fa67819b3275467594152c2744605f94d77ef8635a0c112449686b85b2d"
+    },
+    "howpracticeitemw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找一件物体，依次指向八个大黄点。",
+      "fingerprint": "3a60bc0933a05808bd492f1606b5d210ac25a2176457a753374fb60afa3e16b9"
+    },
+    "howpracticeitemx": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "每次认准变大的那个点。",
+      "fingerprint": "0415cce8d6bb5e426e1415627c070733bf7c37bf4c35fe040bc8a2329271a4bc"
+    },
+    "howpracticeitemy": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "校准后，试着重新抓起同一件东西。",
+      "fingerprint": "24ce7d60217bd86ed64aa6bfcf563b6f9aaf62e97c83db7ba2b2b049bfcbf007"
+    },
+    "howpracticeitemz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "八次指的位置要和实际抓握区对应。",
+      "fingerprint": "abab92ad2e64acf407bd30e53152c335b1305eb250f71548554e1b405863a3a8"
+    },
+    "howpracticeitemaa": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在抓握区握拳，慢慢拖一小段。",
+      "fingerprint": "c040f85aafa29e09de42a2ae3ac7846d9ac097bee935ecb62cc3a0edc6bba7e2"
+    },
+    "howpracticeitemab": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "抓握点要贴近物件，别隔空握拳。",
+      "fingerprint": "1ad6e718158a20775b59d187ee413f56e94ab96803fe381bb6f9e3c66f930235"
+    },
+    "howpracticeitemac": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "显示小飞船，先观察它和船头的方向。",
+      "fingerprint": "46ceb68fbbe9c744ceb2b77d1f8839e2d9eab0efda0c47925d21c01f12ccb2bc"
+    },
+    "howpracticeitemad": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "抓住标定物会改变整个飞船的位姿。",
+      "fingerprint": "a00d18646f472f8dc741f5a6b9d4dda119d9b712e5017bb7a272177c47ace51b"
+    },
+    "howpracticeitemae": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "试着改小导航球，再调回原来的大小。",
+      "fingerprint": "14a014d1029de11393dea33a8f9de73df23571234e45de460695adedf72031eb"
+    },
+    "howpracticeitemaf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先记下原来的半径，方便恢复。",
+      "fingerprint": "5eff7fd14bf552fb70682890c57e0d0780c3ddfa2d155e81100c24be214223af"
+    },
+    "howpracticeitemag": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在导航球上找出黄色空心准星。",
+      "fingerprint": "b02f928a473612d75adbd06532c56a7587292f0c944ec986afc6ccbf63924de6"
+    },
+    "howpracticeitemah": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "注意区分准星和旁边的目标光点。",
+      "fingerprint": "d2cc738fd6774ba6e6261caa66d37f4e72f3b7b226ab1836088d9e432cba4c1d"
+    },
+    "howpracticeitemai": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到导航球上的虚线圈。",
+      "fingerprint": "8ab36723f6445b298eb9c0ad3d1a14fe173f21ba5aa30c0d30eaee1cd7c837a7"
+    },
+    "howpracticeitemaj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "虚线圈标记背离天体的方向。",
+      "fingerprint": "a0d9269eda72227e7dcdd0b503eb18abf0d8bf6b42528bbe71e7dc447a1c77db"
+    },
+    "howpracticeitemak": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "拖动可见范围，观察准星周围的预览。",
+      "fingerprint": "db2bba007e1b5be033b6adfebfa5c36f738af31965151d94667c8166920837ce"
+    },
+    "howpracticeitemal": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "松手前先看圆圈覆盖了多大范围。",
+      "fingerprint": "779037e7070fa24da0d9c21909e3bd248b6df6a780c55a598174ec644ee75251"
+    },
+    "howpracticeitemam": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "切到手动，轻拖中央球调整面板。",
+      "fingerprint": "7049a56c8b35018ad8fadb4a273cb34fe3eaff530a6a9ed1a997d70fb624f148"
+    },
+    "howpracticeiteman": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "抓的是中央球，别去拖文字。",
+      "fingerprint": "095c32748f13529d37821ddfd85afda635f3eb010a9a85492e87679beaffa6bc"
+    },
+    "howpracticeitemao": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "切成自动，往面板侧面看一会儿。",
+      "fingerprint": "816b23fcbbc519bcc96f4f217eb18ab9e8e8bf7e9ebd6eec2e3e27b94db8923f"
+    },
+    "howpracticeitemap": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "视线要越过左右边界并停留一秒以上。",
+      "fingerprint": "31d9157328923f1c7fae51a612bc7f479a743a1a2a14925dbc754c5f73aa12af"
+    },
+    "howpracticeitemaq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到收起的图标，注视半秒。",
+      "fingerprint": "fa186c8315afe357f5fe236de4110db7ad551d5ab522000848263e6da2610874"
+    },
+    "howpracticeitemar": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "目光先停稳，再读展开的面板。",
+      "fingerprint": "00b9df18efb819803f570c69e174bffc665f7da4b29f638230b08153b4e7f91a"
+    },
+    "howpracticeitemas": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "分别找出速度、锁定目标和最近天体。",
+      "fingerprint": "4bd3663c5aa393ad8b52e0f671d194d44ff54c274ad6ec141674802844f8caa6"
+    },
+    "howpracticeitemat": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "飞行看速度，导航看目标，天体看附近。",
+      "fingerprint": "8edc852fc98bb67356554eb6ab6212c32923f693109628412df685b5b8ff9b3d"
+    },
+    "howpracticeitemau": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到引导开关，看看起降按钮的变化。",
+      "fingerprint": "381363ce69bd5b1a6dc2e6289fead3a3751cddfdcd81718d84bb4ca4ec6bc093"
+    },
+    "howpracticeitemav": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "慢闪只是提醒，最终看按钮是否变绿。",
+      "fingerprint": "2474b1761aa5e3a908c2a7a05c64255126eace4d289c9d92a7bf716599daceba"
+    },
+    "howpracticeitemaw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在设置里隐藏黄线，再把它显示出来。",
+      "fingerprint": "8b3031cdc83338b293d78072ea7d358f5bf011cdbf0dcc2d7be7acff4d661018"
+    },
+    "howpracticeitemax": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "关掉线条也要留意限速。",
+      "fingerprint": "25ccb109de7f74c066cee07b45228a0dfe13391754bebc1abe70868aebc4533a"
+    },
+    "howpracticeitemay": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "选一个预设，再单独调注视分区。",
+      "fingerprint": "2736e0bd3c1a16a7f181f9864f881b63e778ef72d6885791dc6502a3e1b5a712"
+    },
+    "howpracticeitemaz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "依次改动，才容易比较效果。",
+      "fingerprint": "e71cd48c7d438a180cd098fe7cf4d84ca627c2816432b7cb0294729dfb22cd24"
+    },
+    "howpracticeitemba": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在两扇窗之间移动视线，比较细节。",
+      "fingerprint": "319d136ee5d7b7972bc14b075bbbb1ebcea2550cec8cf3b507ffedcc72ed2f04"
+    },
+    "howpracticeitembb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看向另一扇窗时给它一点刷新时间。",
+      "fingerprint": "4a84220ee77826ca020ff6fd17ebe86803a8cac3eaa3319776175af1f03b19de"
+    },
+    "howpracticeitembc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先找到桌面沙盘和沉浸式两个选项。",
+      "fingerprint": "4a7d42833bfe9c0b739e257412dc8b87dae0d6b0162a5574353fec2cfa64a90c"
+    },
+    "howpracticeitembd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "换好模式后记得重新进入舱内。",
+      "fingerprint": "eb3734d88dc192b8fdd120f6dff60b0fc1cf353c683bbc2a9926b01aa5eef58e"
+    },
+    "howpracticeitembe": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "比较边界半径和挤压进程的数值。",
+      "fingerprint": "76f051df78602be714f20eade8b4ebcd579b798e4888af41702b1da625b4e8f8"
+    },
+    "howpracticeitembf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先留够边界空间，再调挤压距离。",
+      "fingerprint": "41fae06d9c26b02fdd3328cdc8eb69ead87a7076cc320a5a46714daa81265cf5"
+    },
+    "howpracticeitembg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看目标名称里有没有虚拟标记。",
+      "fingerprint": "5f8de40eab35bff8bfdc57c680ca3bfed600461cdecb78a6f6f1dea1e3966edc"
+    },
+    "howpracticeitembh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "关掉生成后，再观察下一次锁定。",
+      "fingerprint": "dd812c53ab73b790debf1e022cd7545c89af908feac5d4d8dc0e8de06efd5d31"
+    },
+    "howpracticeitembi": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先在驾驶台找出全停和两个轮盘。",
+      "fingerprint": "2e4663628d0439d3788be5c8e58fe2ba8720ef5fba60f0297cf8c7c927ef44b0"
+    },
+    "howpracticeitembj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "熟悉全停的位置再试推杆。",
+      "fingerprint": "e043940d07128d6147eaa6cc367d3f47c83991f5667fca9b0f86c164e3fc9cff"
+    },
+    "howpracticeitembk": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到全停按钮，确认按下后速度归零。",
+      "fingerprint": "1c005711dce2262ebc255acb5f536b12ba8f1d818fe604bee51277caa5ffc7ab"
+    },
+    "howpracticeitembl": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看实际速度，别只看杆位。",
+      "fingerprint": "384eea93e8654f8a0c388c498b8ec435ef87a2a9fe15a67bc7e779c8e395ddb4"
+    },
+    "howpracticeitembm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "轻推轮盘后放开，观察它如何归位。",
+      "fingerprint": "28deda2f106ee5f18064e90a1b3496059326e5f4d9c238609ab1af11df1bee6f"
+    },
+    "howpracticeitembn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "轮盘回中不代表飞船速度已经归零。",
+      "fingerprint": "a9c2dab5770f83067426f6ea45dddd20a709591e3766beb72c55672de67c7098"
+    },
+    "howpracticeitembo": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在开阔处轻推平移轮盘向左再向右。",
+      "fingerprint": "fe3decfbd912a74cda4a1d3156707b161d4e472d3ac3a8c75bda633bd042c1e7"
+    },
+    "howpracticeitembp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "用平移轮盘，别把船头转过去。",
+      "fingerprint": "75fbecf75b3c2990c82dfefabff49263398b9b6a548cef07476052e35fb523bb"
+    },
+    "howpracticeitembq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "轻推平移轮盘上下，注意船头方向。",
+      "fingerprint": "8efe438ac32b0aac8d90343bfd5fb07c75f03d7a116d6b4defe2c0626a9e5b10"
+    },
+    "howpracticeitembr": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "留意上下空间，先用小幅度。",
+      "fingerprint": "c1989e7a84af81384fd6a96c78dac82e02d7f76969cf2ce3504b7b7c2eca829c"
+    },
+    "howpracticeitembs": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "轻推转向轮盘，让准星移向目标。",
+      "fingerprint": "b56cbd50e6f4db930a9390defafa2d186152ddd09a66532787205423df4f7790"
+    },
+    "howpracticeitembt": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "接近目标时减小推量。",
+      "fingerprint": "2ce69fb1d4462aace68b11049e84eb7cbf0d1ed27dc7cf1bc55f486646ab0b29"
+    },
+    "howpracticeitembu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "给转向轮盘一点上下输入。",
+      "fingerprint": "03b74701e05ca25bcb6c6a17b979ce39e9de157ab6da80e2b3fa8ad94f254ba9"
+    },
+    "howpracticeitembv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看准星的高低，区分升降和抬头。",
+      "fingerprint": "36cfeb97774e0bf175da02fb89bddf548c67dde15974528940c43b20ec2430fc"
+    },
+    "howpracticeitembw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "轻拨轮盘下方的横条再松手。",
+      "fingerprint": "3eaa35e63050b548b43ab9904ab56acb836d5a24af68b2d60504c29e9eab8224"
+    },
+    "howpracticeitembx": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先小幅试转，留意窗外方向。",
+      "fingerprint": "718b705880092f49616bc5cc44a0b288a6c2b6da9e4d77451713cbdd4fb0c4fc"
+    },
+    "howpracticeitemby": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到底座后的按钮，依次看三种模式。",
+      "fingerprint": "34782d4d450e9aae7f5edf88677ad05a2b69b68538434bc4040aadb4a0acb94e"
+    },
+    "howpracticeitembz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "每次切换后再确认当前模式。",
+      "fingerprint": "f9026ecd0a59267de8f322e5284b4516010008be2b0f59464a1b39f554a85e91"
+    },
+    "howpracticeitemca": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "切到转向，轻轻左右拨杆。",
+      "fingerprint": "1c87f04702eb6ca79d06362a7949e46a37045e14668450a5354544b2db669edc"
+    },
+    "howpracticeitemcb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "前后拨杆调俯仰，左右才是转弯。",
+      "fingerprint": "2705957c4a5b40af5355d946bd1341d34c8ab8bd5895f01dfbe4002bd0ebaa0d"
+    },
+    "howpracticeitemcc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "选横移模式，试一下轻轻侧移。",
+      "fingerprint": "6fd0e293ca255a06c1ae7592a4203944e3209d8575bf3e12c3e5cdab907266ec"
+    },
+    "howpracticeitemcd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "横移看船的位置，不用追着准星转。",
+      "fingerprint": "c20a5a1169e8d378fa6f69943dc3044a088742ad362c301ef95ed66abfaca9dd"
+    },
+    "howpracticeitemce": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先选滚转，再轻拨一下左右。",
+      "fingerprint": "eecb9636446ec64159ef67e7e38656e727b65af127209b80462d6f530eae74f2"
+    },
+    "howpracticeitemcf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "不熟悉方向时先短拨一下。",
+      "fingerprint": "e9e204e623d52400b092ce5d361ca8790caa790d3ecc844671fddf47db0a7482"
+    },
+    "howpracticeitemcg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在低档位小幅移动推力杆，观察速度。",
+      "fingerprint": "d9f87a19ee181ae4205a94870506e4fe11f07ed314ecf5a1e01a909d17f4f94b"
+    },
+    "howpracticeitemch": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "杆位给的是速度上限，别一下推满。",
+      "fingerprint": "5ed8721da38c6d4ea389e0bffa4b482bc19051771bfd154cf6b08b5ead15ddb5"
+    },
+    "howpracticeitemci": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到亚光速档推杆的中间位置。",
+      "fingerprint": "87542ee674264f22887f95cac82f42ebbcab8b5630c37243c3b67887fb2b21f4"
+    },
+    "howpracticeitemcj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "中间是零速位，想立即停船用全停。",
+      "fingerprint": "de8c07daad1926c2fd9ac20a32c81b5fc5c2fb5982146b4881b13ad6d65b2073"
+    },
+    "howpracticeitemck": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先在飞行面板找到当前档位。",
+      "fingerprint": "ad7b4bf4b440a444acd84233641504e999a12a7c3077e4dda2b32d6f4a1ce36d"
+    },
+    "howpracticeitemcl": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "长按会连续升档，别一直按着。",
+      "fingerprint": "77181611eb34476ea906d3542b4b4fd2b699be4f415a231282bd6660bf76602f"
+    },
+    "howpracticeitemcm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "对照飞行面板和推力杆的位置。",
+      "fingerprint": "e03b68a73a1c0e2196f92670f65739717218da5fe921cf402a8353bf11bce8d4"
+    },
+    "howpracticeitemcn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "把当前速度和速度上限分开看。",
+      "fingerprint": "e70b2bb10702f2646b18d76b3ec2b34a3ac4bdc9531d66f1da2dbc0e2960fc8c"
+    },
+    "howpracticeitemco": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "停靠后先找到中央仪表台的起飞键。",
+      "fingerprint": "6d41ec9fcd5896b37cb5f4beccec0dfba3ff76d3c1422ab219598f997debff9c"
+    },
+    "howpracticeitemcp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看到绿色再按，灰色表示还不能用。",
+      "fingerprint": "09f3561ec1cfc769da79a9887d8d6db14ec3efafd47aeac3d6a68090b0149603"
+    },
+    "howpracticeitemcq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "练习观察落点，再看降落键的颜色。",
+      "fingerprint": "5c5ef752641de0cbc753cb2e4eff82172f2015c9a86d810fa06f8e2aeb165487"
+    },
+    "howpracticeitemcr": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "贴近地面也要有合适的落点。",
+      "fingerprint": "00476f72e48ff65912420ef925b21c7570efb1f12e4b14f0451b508655b142a8"
+    },
+    "howpracticeitemcs": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "船头对准目标，看看顶部卡片的名字。",
+      "fingerprint": "af13f9fb0d1a7532517946c6097ad27e60eab6485bc67391952f1d31bb08f958"
+    },
+    "howpracticeitemct": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "确认名称再锁，避免选中旁边的目标。",
+      "fingerprint": "a451673d8d33388ef0c7ab99abdc3e57e48a99c69de12d296f4fa37a6d1ab1ba"
+    },
+    "howpracticeitemcu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先找出当前锁定的名称和解除入口。",
+      "fingerprint": "0cc178be97600603701bc8ea3112fa58e1c3af6cd8cca31e48e16fc232e1b3de"
+    },
+    "howpracticeitemcv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "解除后，原目标不再用于跃迁和降落。",
+      "fingerprint": "eb9dbf1d19f9c08817d2fcfb06a6605dbe894a36632a5ac45c2714b45da7df84"
+    },
+    "howpracticeitemcw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在导航页找到目标名字旁的距离。",
+      "fingerprint": "57a77095f8f5303a11ae7c78ba8a231b0f778e94b472178e78dbd4bce82ae619"
+    },
+    "howpracticeitemcx": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "比较距离前先看清单位。",
+      "fingerprint": "22efad44ffdfb1a8e9662ef3718a2686b3e144c668f153d357400cc8d6246495"
+    },
+    "howpracticeitemcy": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先输入编号开头，再补全剩余数字。",
+      "fingerprint": "95dde5f9f8c3c0ab4c0461e722ea4ba11589bb618f5332a1dd1bbbcee82014a3"
+    },
+    "howpracticeitemcz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "完整编号比片段更容易找准目标。",
+      "fingerprint": "c28b10e2d3f3d7756488f8c91e27857a4d69558b85cfd1fdf0ecb863ffdb0b90"
+    },
+    "howpracticeitemda": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "比较同一编号只输前几位和输全的结果。",
+      "fingerprint": "e63886f339c14445d2f9232f68bf04d1fc7a207f9d9e2608007915fcacf69ac8"
+    },
+    "howpracticeitemdb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "只有部分编号时，先找星系群那一行。",
+      "fingerprint": "2b7a510eeaa5140f53aae9b33fb1bff51d549421c25b3a5070357e5d3d4f7d0d"
+    },
+    "howpracticeitemdc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "比较两行候选的名字、距离和耗时。",
+      "fingerprint": "c3ae10a961328aabc58f9d4c33d2fc1c494ce3bd7ac82eddbc34a296bc607351"
+    },
+    "howpracticeitemdd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "点一整行就会锁定，先看清再点。",
+      "fingerprint": "819d3fd2ff8c60c215be1807423957bfbc47798a4ee09d62e04c1d89c87400f7"
+    },
+    "howpracticeitemde": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找两个候选，比较它们的预计耗时。",
+      "fingerprint": "b4972a6887e13121b2ed7d8149a62d4c1a1aa309492410a14487d704c799b57c"
+    },
+    "howpracticeitemdf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "预计耗时用来参考，别当作到达承诺。",
+      "fingerprint": "514c3b572444d1d6d60a9743ff18aec0449347493118d34d5112b3f65ec2f419"
+    },
+    "howpracticeitemdg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在搜索结果找到喜欢的目标和星号。",
+      "fingerprint": "0df4aadeb95e90c48363e8d00ee3b27a5476adafda4c006616a13b078880e32f"
+    },
+    "howpracticeitemdh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "想保留的点星号，最近访问会自动记。",
+      "fingerprint": "c5c253cd88de0ff25477d39e015054ad4aa9d95b250ebd71ce7347fc1b92a02c"
+    },
+    "howpracticeitemdi": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开本星系列表，分辨行星和卫星。",
+      "fingerprint": "13a8e1be6d6164462153302b62b3739529a9b28f2f84facd7fc000283e1e80f4"
+    },
+    "howpracticeitemdj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看清具体名称再点对应的行。",
+      "fingerprint": "9160e18a432522257bb6634bfdafc320f0b2c455ac1da42a4bc9af2ed9adc781"
+    },
+    "howpracticeitemdk": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到导航面板的行星行，注视目标。",
+      "fingerprint": "c83f29c2c84c7db9395c0d18c4063dd523837841d894e7fa8b9ba74808f965af"
+    },
+    "howpracticeitemdl": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "眼睛对准那一行，别盯着面板标题。",
+      "fingerprint": "e42644265460879c746841172504c3312bbe5ffa9a3ef83dc1c9e37fa6877757"
+    },
+    "howpracticeitemdm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "试着做一份两站的航线草稿。",
+      "fingerprint": "af5d0c2a63600e61bcfa10ae63e73eaa9a560241e1d0523f22de0e475b3c1bce"
+    },
+    "howpracticeitemdn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "添加下一站前，先切换锁定目标。",
+      "fingerprint": "b5ac060d89d8c4c4636826e12f9bacf19e08fcaefd77a93368d01bd29acbad3e"
+    },
+    "howpracticeitemdo": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "锁定一个目标，把它加入草稿。",
+      "fingerprint": "dfaa38edf2b3a73f41b9d301132f04e43df0e33b708602e29eae3beae9aa1b9f"
+    },
+    "howpracticeitemdp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "加完核对草稿，别重复添加。",
+      "fingerprint": "dc4092abe8a96a5532ef90f54c0b40c3e67f351790b3f4a34ed09d34037f86fa"
+    },
+    "howpracticeitemdq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在草稿里找到要移除的那一行。",
+      "fingerprint": "adf550a264db8a0b79b0c3aba7be7e3a27fdeda33c4a409950a5af34a4508b6a"
+    },
+    "howpracticeitemdr": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "运行中不能改，出发前先检查。",
+      "fingerprint": "b352f68d26d4c9120e05a0d88cfb76d73e33c5418c6614d45edefdb20ebf2ef0"
+    },
+    "howpracticeitemds": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "从第一站开始，逐行读一遍草稿。",
+      "fingerprint": "571b0f2d82de3ac17105b1f150f3528443aec996b705fa414afcd2af5bd9eba4"
+    },
+    "howpracticeitemdt": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "顺序有误时，先移除再按顺序添加。",
+      "fingerprint": "9b773ad00eb3839dba354bda334eca14d7cd58cd6909ec4f9c8da51da3f37641"
+    },
+    "howpracticeitemdu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先找开始航线，再找飞行进度读数。",
+      "fingerprint": "5c03dc9aa1a3376403f9b229e6253e384f1034385aec4167cce3984a9f7d80cf"
+    },
+    "howpracticeitemdv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "启动前逐站核对目的地。",
+      "fingerprint": "3ead7c719b21b2a4f554b9ded136aa6b5fbe39406a3b5cf3471d5935b0eec8eb"
+    },
+    "howpracticeitemdw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在飞行面板找到第几站和当前阶段。",
+      "fingerprint": "e765c94cc38878a474510c44b4df906557a8f3b616aa8ab2ab4c7fb972265020"
+    },
+    "howpracticeitemdx": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "遇到跳站，再到辅助面板查原因。",
+      "fingerprint": "5923cf7e09b451d7cb9d25d99759be40b9faf66b8f43fd5838e283ab31f4dbeb"
+    },
+    "howpracticeitemdy": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看看辅助面板有没有橙色文字。",
+      "fingerprint": "11e12b681d19a2aea512039eac02555468e8e37c61fe789bbcc9939ee475797a"
+    },
+    "howpracticeitemdz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先读完提示，再决定要不要重排行程。",
+      "fingerprint": "93dfc2ff957b9f9562fe1d32e982e6d001a5e8be132ca1c7009095e6fb0a164e"
+    },
+    "howpracticeitemea": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开舷窗，找齐五个编辑分区。",
+      "fingerprint": "8bcc26987c157d9bc39feabb1121d682f6be6d5cb913c67f5d7b1e254284bd69"
+    },
+    "howpracticeitemeb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先确定正在改哪一扇窗。",
+      "fingerprint": "04b4641c165ad5fefdb20835f95edf7f25d029cba04da605fc4f4871488980bd"
+    },
+    "howpracticeitemec": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在形状与尺寸里比较两种窗形。",
+      "fingerprint": "301c313032248730acd0e0b915000cc910210b1597a1532df6c106503f7e568f"
+    },
+    "howpracticeitemed": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "改完先看看实际窗户的样子。",
+      "fingerprint": "9536834d2cf3b08e75fc8b2d55aad3efdd3a29e0a3ef7e47553329ccdced63e7"
+    },
+    "howpracticeitemee": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "调整窗户大小，观察边缘的位置。",
+      "fingerprint": "2f5aac9385dc8cae0fcc908845fc7829cedd196bf7d546f00b5940619fe684f0"
+    },
+    "howpracticeitemef": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "每次少调一点，避免挡住其他窗。",
+      "fingerprint": "57d5d584553cb56f7100c403b54581f10b8f2167dc04c29113c9bb9a99e25ae5"
+    },
+    "howpracticeitemeg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "改变转角，比较窗户四个角的变化。",
+      "fingerprint": "d887442d87b8040b7eccbb3480234d88a78c3f08120dd5a7ae6e5a6ef1fb0239"
+    },
+    "howpracticeitemeh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "形状与尺寸管轮廓，边框样式管外观。",
+      "fingerprint": "e490c90b12d4166cc420bc24be712115d4cc2682181689d5e9356db7151dbda5"
+    },
+    "howpracticeitemei": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "比较两种框色和舱内背景的搭配。",
+      "fingerprint": "befe2686a87efc2353f0694b7e933a74f6184dc881ade59ca6b45b7012211e0c"
+    },
+    "howpracticeitemej": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "换色会立即显示，选看得清的颜色。",
+      "fingerprint": "d204904f7c025e7b264b6393da225ac6407e529d6b6abbff979e528c781b7775"
+    },
+    "howpracticeitemek": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "从全部舷窗里找出你面前的那一扇。",
+      "fingerprint": "4b3f8a18cb40bb103d031ea30440f1e9e0c092d8f4b80c01481a23a7c20542c3"
+    },
+    "howpracticeitemel": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先选中再移动，避免改错对象。",
+      "fingerprint": "625f7529cac0bfa98b118580e427baf1f6b4421a9fe947d036d79cf09f74b055"
+    },
+    "howpracticeitemem": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "试试向右移一下，再向左移一下。",
+      "fingerprint": "f5a6bd72b78f1c3744ffea00895d0effb3465fe8cb3858612c211a5092bc286f"
+    },
+    "howpracticeitemen": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "每按一次方向键是五厘米。",
+      "fingerprint": "6602a6919276d92026b5a5cf6b2e60b12038d041b2d9f1ac1acc734315b38312"
+    },
+    "howpracticeitemeo": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在列表里选好窗，找换墙按钮。",
+      "fingerprint": "a3abd2b39948317407982c46377c5f9a6d3de4fc72213be82ee76ea71f3277c0"
+    },
+    "howpracticeitemep": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "换墙会跳到下一面墙，微调用方向键。",
+      "fingerprint": "f0af7a6873a50111799afebdf874fa06e86b935977efedc04ab2a85411c75c61"
+    },
+    "howpracticeitemeq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "改好一扇窗，进入保存与融合。",
+      "fingerprint": "04dce873169f06684fa9c113be999ba7d7a649aaf27a0c454003a942a6bd5d73"
+    },
+    "howpracticeitemer": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "确认编辑和融合进墙是两件事。",
+      "fingerprint": "aaabe363fca013b526f293a8db6a6289504f434efc3ff82b60e23a2894fe7774"
+    },
+    "howpracticeitemes": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "去复制真实窗里找房间原有的窗。",
+      "fingerprint": "fbd0cbc8375410c283d3e74d4e8d457cb81421a261ed4fa8b680ca49c2dfe88f"
+    },
+    "howpracticeitemet": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "要有房间里的真实窗才能复制。",
+      "fingerprint": "bc3c696cb69689cf806cffbd06d1204345de3aa22af6759492acc2b578cf32eb"
+    },
+    "howpracticeitemeu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "扫描没成功时，找找重新扫描入口。",
+      "fingerprint": "6174bed9ca01e22b41ae923e8ff0392d62a09fa1b5e2fc58973f7444189a6d92"
+    },
+    "howpracticeitemev": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "只想试用可以选演示房间。",
+      "fingerprint": "74afcde84a9546bd384fefb8dc7328470b099a92c8568ab6120d10f78fd07d18"
+    },
+    "howpracticeitemew": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "落地以后，先找地板上的传送出口。",
+      "fingerprint": "19cc76e3fa2469fc189102e919f77cff8eee2704d3dee04265673f42e46bac10"
+    },
+    "howpracticeitemex": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先停靠，飞行时不会显示台子。",
+      "fingerprint": "2b27915a71f8f813f7a47a67119da0939a20a54151c05fd802de6ac5f87e9017"
+    },
+    "howpracticeitemey": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "对着抓握区握拳三秒，再慢慢拖。",
+      "fingerprint": "a29c3a92791cded4cd48b44851c52a092f2eda0956fed60a085603f9bdd2f05c"
+    },
+    "howpracticeitemez": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "松手后会水平落回地面。",
+      "fingerprint": "b598652fb4891403ace9671f758c663f21f971b17066f191ea5b32f257e36b60"
+    },
+    "howpracticeitemfa": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先站到台子中心，看看确认框。",
+      "fingerprint": "0ebaa296bc4c076cb4a1370618c7f6e8250d2fd30a166d3012f2e1b94234e00b"
+    },
+    "howpracticeitemfb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "不打算出去就离开台子。",
+      "fingerprint": "19073c230e10ce53bf5dc3cee6eba262a1e3c544c62f64322a626bd64f96135f"
+    },
+    "howpracticeitemfc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "从地面找到船尾光柱和下方光圈。",
+      "fingerprint": "be9103fc4c97f2add26c0fc3f98a312ddb2e57bbc29b89e431d2346256e8fa38"
+    },
+    "howpracticeitemfd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "要走到光圈里才会出现回舱提示。",
+      "fingerprint": "e3ce1d4b33e5433e126267458b832ddb2c2c35f6be3762e7dc259c2572a3b4e0"
+    },
+    "howpracticeitemfe": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "走进光圈，再退出去看看弹窗变化。",
+      "fingerprint": "7a4e596631c44ab7c92c5720ca39e79b2a938589ce14b70120a9f9e3d7e6ba07"
+    },
+    "howpracticeitemff": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "要回去时，在圈内点确认。",
+      "fingerprint": "97fc01ba54b2ae501aa4e7337c27b80ea8df36a9811e0b77b888ff4ec7322589"
+    },
+    "howpracticeitemfg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "轻推摇杆，先选一个近处落点。",
+      "fingerprint": "b38503bc1b8aa515666d36083bb5d11a730462559c7374c3e5f21bc2d0b7981a"
+    },
+    "howpracticeitemfh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "松杆就会移动，提前看好光圈。",
+      "fingerprint": "c42f68626bc9840887026c10afe42b349db2504e1f65286aae2842f2e61a41c0"
+    },
+    "howpracticeitemfi": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "伸出食指和拇指，观察落点弧。",
+      "fingerprint": "4ec67ad6fcc8e06e57e780d301cc06448b55113a261ef9acd3d0c4feb37cf930"
+    },
+    "howpracticeitemfj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "另外三根手指要收拢。",
+      "fingerprint": "ce3c44fe58bd234b5a5acbc1a09d7f85b14a9162eac20a9dcc6c6fa786fc6f17"
+    },
+    "howpracticeitemfk": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "选好落点后，把拇指压向食指侧面。",
+      "fingerprint": "eddc2b158175342b3f717112b3c97eea1eb0b7dcb13c819886db7175310a6162"
+    },
+    "howpracticeitemfl": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "确认前保持指向稳定。",
+      "fingerprint": "7dc51c3bc7b7331a0f9fb8850205f1170e540a21d7d3cd6b1b54da50403a8126"
+    },
+    "howpracticeitemfm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "试着把落点放在平坦的位置。",
+      "fingerprint": "b6cd8dadec39d023071db9081eb9fffa8129207fa8f48ed0b49fe2a9aa0b0bcb"
+    },
+    "howpracticeitemfn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看光圈实际停在哪儿再松杆。",
+      "fingerprint": "730f65d5359eea8505153853735a26bb8f85c18f503eac7fc9b83873f4a71244"
+    },
+    "howpracticeitemfo": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开商城，先分清珍藏品和消耗品。",
+      "fingerprint": "865a555ca27dd2c3bc00a42b0a06b292c2f0ba5d4937c7f0e2bf7d7ee8f10007"
+    },
+    "howpracticeitemfp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "点开卡片可以看可用操作。",
+      "fingerprint": "51f25bf7d4f826d9c23f94f16498f09aa9975bce14365cc517a170b6403bec66"
+    },
+    "howpracticeitemfq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到已购买的物件，点取出。",
+      "fingerprint": "5db16ea1a66fe8b447db0e43b176d2860c9349f96e5943f57649be0146aa6530"
+    },
+    "howpracticeitemfr": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "取出后先看看平板附近。",
+      "fingerprint": "6eb6f5eeafeff3438608e3d9c96f7f33f4cfbda12e7ba5cd2c312baad6b2681f"
+    },
+    "howpracticeitemfs": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找到已取出的商品，查看收起选项。",
+      "fingerprint": "a10fac0d18f896ea32998d5be0511047747fcfde5965752d0e6929ae38f1c607"
+    },
+    "howpracticeitemft": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "收起后下次可以直接取出。",
+      "fingerprint": "bbbc1ff5bcd130236ab2f1dbf4d8bc4ebe0b02b9a4de4b61d37471655576cd21"
+    },
+    "howpracticeitemfu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开收藏卡，选一个目标再取消。",
+      "fingerprint": "3e8b1d1d56caf4b70f3fa66a42f5fe21b9da1ffa43a9be7d7a31e62b6571da2b"
+    },
+    "howpracticeitemfv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先练选中，不点收藏就不扣卡。",
+      "fingerprint": "bf33e488da3a342207251b284d64dabd3ebbcd4e639084608436bded6008f50f"
+    },
+    "howpracticeitemfw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "找中央光斑，再看轨道圈上的目标。",
+      "fingerprint": "e75bc5f0e296500f85be3a5acaacc179d96a10a5a0891c5a92478b2e8e6e1a1e"
+    },
+    "howpracticeitemfx": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "选中后先核对底部名称。",
+      "fingerprint": "52bc3be15df9abc83bdd57132d4cbeafffc91a76479eca9f336becfb248373e8"
+    },
+    "howpracticeitemfy": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "选定天体后点收藏，再去唱片页找它。",
+      "fingerprint": "074f634b0f95b35709a21ebdbd4f5ce3f827ed9c8b1d5ecfae2c892696d04bef"
+    },
+    "howpracticeitemfz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "每成功收藏一次用一张卡。",
+      "fingerprint": "8d374ffe645867260f6e0dede83f7036fe8462317eb7e7b864a697c9bf423c37"
+    },
+    "howpracticeitemga": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "去天体唱片页，找附近天体这一栏。",
+      "fingerprint": "2c922ad793b168cf011f0e93a96e5e91060214b0d7ccef75840806b0cf4314b4"
+    },
+    "howpracticeitemgb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看清附近天体的名字再收藏。",
+      "fingerprint": "6c6fd6b5e563137c6e8ff09c7631629772cc31df8a80593c5f965b33c30fa330"
+    },
+    "howpracticeitemgc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在商城找到飞轮蜂鸟，购买后取出。",
+      "fingerprint": "d2eb14cb6a005b4038e5dfd159030afd73cc9db3908eca3722c28073cae9f69e"
+    },
+    "howpracticeitemgd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "想用动作口令，要等我出现在舱里。",
+      "fingerprint": "7f34c8b6aa12a2e7623cbc8e7cf57a2034bdae25139e06ddd710956f038ec6d3"
+    },
+    "howpracticeitemge": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先叫我的名字，再问我在不在。",
+      "fingerprint": "def265762890c2afacf264c4bf03a599661144d7f5c0f62a629bb9c187d00ef2"
+    },
+    "howpracticeitemgf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "把称呼放开头，问题紧跟在后面。",
+      "fingerprint": "35313bc4f6d94f4eae28119e1cfa437a9420cb39354c000a3fd5bcfb2f0dca13"
+    },
+    "howpracticeitemgg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "到设置里找名字输入框和保存键。",
+      "fingerprint": "3032aea9215a7533f7ce008182cbe3103bb51044399ef0f5d6f3beb69da681e4"
+    },
+    "howpracticeitemgh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先记住新名字，再点保存。",
+      "fingerprint": "759a4a032a3453ca99e2b69e3e9ecc82b120823506bf976bc878df5dda9cad21"
+    },
+    "howpracticeitemgi": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "取出我以后，叫名字再说过来。",
+      "fingerprint": "a33ce4cd291633f7b7a95bce2447fe4fc98d15b761c8d3448d04a5f9183e2d59"
+    },
+    "howpracticeitemgj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "一次说一个动作就够了。",
+      "fingerprint": "0baf4e67c93f801f9b21f962391b57387bfa03febb3c7125084a40a34f1cee99"
+    },
+    "howpracticeitemgk": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "叫我过来后，慢慢摊开手掌。",
+      "fingerprint": "290ab85646f32cb74524799f70257eb9fe2de050b36a37f6ae89a1f18a8c27a3"
+    },
+    "howpracticeitemgl": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "手心向上，保持稳定。",
+      "fingerprint": "09243398551aa102bde1ea532838ac5cdd2e0888af210c1e18225916bbca7851"
+    },
+    "howpracticeitemgm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "叫我过来，再竖起一根食指。",
+      "fingerprint": "95b6e3cdebc463c71d3a40724ca54f9542148b8ea0815eab61c8b388097e9aed"
+    },
+    "howpracticeitemgn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "手势要稳，别马上握拳。",
+      "fingerprint": "0bdb573986dbab824b7ca645281011893ec3568a419bce2fe0df7155fe2c5595"
+    },
+    "howpracticeitemgo": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看好一个位置，叫名字再说去那边。",
+      "fingerprint": "d49a2355434fa10c846bac3e44ab743b26e3828ea1a46aff33f02117ec59b26f"
+    },
+    "howpracticeitemgp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "发出口令时先别移开视线。",
+      "fingerprint": "0beef97c6cf9eb46551d28f848eea3b7c70a397dac2fb35d30e81b2bd1d912eb"
+    },
+    "howpracticeitemgq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先找休息支架，再叫我回去。",
+      "fingerprint": "eb7e7b19c99f84ae914ea3af17fd121f826c2ea728d819aebdd1842bd7b7f1a5"
+    },
+    "howpracticeitemgr": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "收起支架前先让我离开。",
+      "fingerprint": "1b7a4057e0fb0c65cfea40501079a5533edd63c69b8d661f340396ea7d065b3b"
+    },
+    "howpracticeitemgs": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "使用一朵花蜜，检查花盆底面。",
+      "fingerprint": "8b63f9da4c3057d05dee203fdd5f5a52813021e3a8bdcfd00c6b52154de0adcf"
+    },
+    "howpracticeitemgt": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "放平花盆，给花朵上方留点空间。",
+      "fingerprint": "3d98be0aa46cb79a8fc5db9e69b4c27ae77761958286bae5a8b91e0ed73227b1"
+    },
+    "howpracticeitemgu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "把花蜜放平，叫我的名字说吃饭。",
+      "fingerprint": "7428a52124b3b1c98352cb962d1e5a14beefd96a9d2450e9589b53f38c0038b3"
+    },
+    "howpracticeitemgv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "等采蜜结束再挪动花盆。",
+      "fingerprint": "a7579b7e77888b6751769e38cf48498dd87a5fba4f4802d84ed4a5b80fcd052f"
+    },
+    "howpracticeitemgw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "叫我的名字，然后说安静。",
+      "fingerprint": "c57c8ae91e16d7b1f75ffce7e7aa1b3ba1767cf01c1165a57d41837efb18a985"
+    },
+    "howpracticeitemgx": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "别的动作会提前结束静音。",
+      "fingerprint": "d9a40b2215fef8babcc7da0c0e31202b796422a528b3d9afe6e658e6db89edf7"
+    },
+    "howpracticeitemgy": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先问唱片怎么做，再问怎么播放。",
+      "fingerprint": "41748846ceada4642ff2eaba88ffc5353d3dafec30d59c0080cd29171606ef16"
+    },
+    "howpracticeitemgz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "带上物品名称，更容易问准。",
+      "fingerprint": "03bf689254173ea8fc09b5b7985eac06b0982b6124039e1069825568b4ace760"
+    },
+    "howpracticeitemha": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "叫我的名字，说打开火星知识卡。",
+      "fingerprint": "5640a26875f8a0234592eba8bfc62ff34deba09e61f476ba613a87934002d4e1"
+    },
+    "howpracticeitemhb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "查看资料请看卡片，读完点关闭。",
+      "fingerprint": "b706c7d79da7c5f37c26e8b4bd64c8e43429757fe67d7042875d45fafc2d312d"
+    },
+    "howpracticeitemhc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "锁定一颗行星，试着问我打开当前目标的知识卡。",
+      "fingerprint": "7cb2d1255d2f5e866587689106fd6a943b2674f4e6894ff960d380912a904368"
+    },
+    "howpracticeitemhd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "换目标后记得重新提问。",
+      "fingerprint": "3a41fa7e11c76bf829cb0f02c0d4f7000885422672a464f909808b11f3bb3b55"
+    },
+    "howpracticeitemhe": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "试着分别问前面和左边有什么天体。",
+      "fingerprint": "f45d44472ae9300623706d3fef8615dd93bb6cf39b6a235a93a11c9e32158233"
+    },
+    "howpracticeitemhf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "方位以船头为准，留意当前朝向。",
+      "fingerprint": "d6e7fd123afb056cc79ee5d97546faa9fe20825f85ced19daa6e9ee03a391d41"
+    },
+    "howpracticeitemhg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "选一颗收藏天体，先加一首歌做唱片。",
+      "fingerprint": "3e652b8915c11baeb258ce39b7b9aa7ceded9ee8f35eb034c91d9b49b59149bd"
+    },
+    "howpracticeitemhh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "等显示已生成，再拿全息球。",
+      "fingerprint": "4509da3c89406211a6e9c53b384a3ba84662d1b4892312826ce04f34af352da2"
+    },
+    "howpracticeitemhi": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开本机音乐，点一首歌旁的加号。",
+      "fingerprint": "d994f6703128b0fe39b89f908b1e3d2345a2b6496621b4e70aaa2c9e9a2164c1"
+    },
+    "howpracticeitemhj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先允许读取音乐，再找歌曲。",
+      "fingerprint": "36364629c881ed469d4b8800265d00de314061a5840f951670a7975de48d1610"
+    },
+    "howpracticeitemhk": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "用文件名的一小段试着搜索。",
+      "fingerprint": "9815bd881dcdbfff8b51c76934da3946164d121031ce8cace7c096bd6c62297b"
+    },
+    "howpracticeitemhl": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "查不到时，确认当前文件夹。",
+      "fingerprint": "cbf1cf0a9b09c98df5dfa4d666b41832dc1dcfc159cd891574a130028baa803f"
+    },
+    "howpracticeitemhm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先加两首容易分辨的歌。",
+      "fingerprint": "dd11340f87ef1e844afecc5d9b5dc6633cd2b6fbc05c8715b173a3ec2c5c88b4"
+    },
+    "howpracticeitemhn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "用不同的曲名，方便在球面上辨认。",
+      "fingerprint": "91f74f5fd8856ab53403d79e279a884c7454d0ccb1634387f9816f48c069df27"
+    },
+    "howpracticeitemho": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看看右侧曲目列表里有几首歌。",
+      "fingerprint": "722998fb17f6be3b3a8a99da6a1329694921e3b7abdaff7d94d12787dab81db8"
+    },
+    "howpracticeitemhp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "一张最多十首，至少要有一首。",
+      "fingerprint": "c2de0b1dbce646e82213340adb9fea05bb81de8527e66a1165d828e72e580f88"
+    },
+    "howpracticeitemhq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "制作时选单曲循环，听结束后怎么接。",
+      "fingerprint": "1c2730c7a5465f5a766f045818f668140937ed7d0802839448c4023e77780a3f"
+    },
+    "howpracticeitemhr": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "想听另一首，移动铃铛换条带。",
+      "fingerprint": "a2bc19dd1a50a8dcb24423b0054d38782a1096d95c511b3358233b92539077a7"
+    },
+    "howpracticeitemhs": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "加几首歌，再选择随机播放。",
+      "fingerprint": "20507e17cecc547327641374bcfd3d1a5726ec8e78378a373440c1165d74ff2a"
+    },
+    "howpracticeitemht": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "至少两首才能听出切换效果。",
+      "fingerprint": "d9b25621707cc2b6ff4a77be50bc8978016901d62ab2fb13d24e83ab37969f82"
+    },
+    "howpracticeitemhu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "加三首歌，选全部循环试听。",
+      "fingerprint": "7a75bf8e75a1606225fbb11645798d1bed22dd7ae7571263bc6152663c879f86"
+    },
+    "howpracticeitemhv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "听到第三首后，留意是否回到第二首。",
+      "fingerprint": "6c1463c9154de353e1f32748c4e3c761d5b608794525ea6969e46cafd91fbddb"
+    },
+    "howpracticeitemhw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "点一下眼睛看全息球，再点一下收起。",
+      "fingerprint": "83b166ec4cace664cc2f4c6b2b1e3b0af826a631b6fcab68436d7281596f361b"
+    },
+    "howpracticeitemhx": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "预览成功不代表已经生成唱片。",
+      "fingerprint": "d2a0201530623b210c94ecf76a56ed4c1abbbb2faa44335a5b791ebfc207e85a"
+    },
+    "howpracticeitemhy": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "握拳靠近全息球心，慢慢移出槽位。",
+      "fingerprint": "bc92c82abc2631b149785e3d2d2d23c2bdf21cd23b5bf5c18731488292c84745"
+    },
+    "howpracticeitemhz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "移出五厘米以上再松手。",
+      "fingerprint": "53790cab532f90f6a8be62f5533156dfae61e792343c8c522f16e5cae94fd8ab"
+    },
+    "howpracticeitemia": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "拿着做好的唱片，在边界内松手。",
+      "fingerprint": "73c75907584ec9caeb2787aebd07be68e44d84ee7db3c97d36d3fc4d855a4117"
+    },
+    "howpracticeitemib": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先确认唱片机已取出。",
+      "fingerprint": "4ea1ed3267244e24ed0bee1180eadb3a4841a588558e744a5bdcf3a163dd9d31"
+    },
+    "howpracticeitemic": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在靠近中心的地方放一张唱片。",
+      "fingerprint": "84a3c02ebd4c1ed2048e8f570e6c727b9155b18eddc46dbf238c39e46b9a95cb"
+    },
+    "howpracticeitemid": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "有占用时，会吸附到附近空轨。",
+      "fingerprint": "35e188668ac9326612cd6fc5ed2591389aae89e97faa201cac1c7a12893e5cce"
+    },
+    "howpracticeitemie": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "靠近轨道小球，捏一下让它放大。",
+      "fingerprint": "1d9be5b6a85b8c33a3ea36aed7f95e05b1db2488ac4025771a813f057c8d0391"
+    },
+    "howpracticeitemif": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "放大后看球顶，找到铃铛。",
+      "fingerprint": "32700f7e1f1a11cb857a2e81680beadf79a5b9ec89bedad2d812ad1ab1243799"
+    },
+    "howpracticeitemig": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "捏住球顶铃铛，观察曲目带变化。",
+      "fingerprint": "b4d41be376d7f07981cd9e76811d5f2b4cf4080da5b689888ec3c13150931f72"
+    },
+    "howpracticeitemih": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "拿稳再移动，别急着松手。",
+      "fingerprint": "2d57ffb9b323aa525bfd1961c3990b34cabd760a9b6f1c3d3d8c6b9b6deb50b7"
+    },
+    "howpracticeitemii": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "把铃铛放到有歌名的带上。",
+      "fingerprint": "a7f24d30fd96a91431beede9b0ec397f1da7960e832beb64cb690386b6dbc259"
+    },
+    "howpracticeitemij": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "松手后等两秒，别马上再捏。",
+      "fingerprint": "99d825a6fdd4786d209010e8d11afa82c53ec31b746fd4fc0901ffaf1ada8257"
+    },
+    "howpracticeitemik": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "从当前曲目带移到相邻的另一条。",
+      "fingerprint": "32a8a374aedb83f85d2a2d02f936e6a527626e87bb76e3708ac5562f8caa2718"
+    },
+    "howpracticeitemil": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看准新歌名再放开铃铛。",
+      "fingerprint": "59e74ecd3c3997a32c299adda0f51f058d024f064740255f5ded1308346f3004"
+    },
+    "howpracticeitemim": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "播放时捏起铃铛，先不要放下。",
+      "fingerprint": "9058d51d7de6cf1b095186abeb26616129867437f01ff0691a279a4968718959"
+    },
+    "howpracticeitemin": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "放回曲目带会重新准备播放。",
+      "fingerprint": "42def52caea4e77e01b118bd1aec182178e63b88eeca7c4b6fd3bedff437f82f"
+    },
+    "howpracticeitemio": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "把铃铛沿原来的条带挪半圈。",
+      "fingerprint": "54eec8ee02f24443afca23b16fd884a2affdb3ed640019e4ca5e1dee4091b03a"
+    },
+    "howpracticeitemip": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "要留在同一首歌的带子上。",
+      "fingerprint": "1188761d9b1c8922dc366748286196904b61d900fd6cff108b54510b67788367"
+    },
+    "howpracticeitemiq": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "看看浅绿色弧线怎样随音乐变化。",
+      "fingerprint": "775a455a744e8fb5163edd786df904d06c54ee8ae0e2d4dae140390491426b30"
+    },
+    "howpracticeitemir": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "绿色部分表示已经播放过的进度。",
+      "fingerprint": "9f6d9d6650190251b62efad317c7a4da253becc16b9f373a706e6abcaeed2c8c"
+    },
+    "howpracticeitemis": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "把铃铛放回球顶，再选一首。",
+      "fingerprint": "f1ea3bc9e1d87bc1a2e5dc6bc7ec65e3dfd7b758b3a5e5199f04c6782a01ae8c"
+    },
+    "howpracticeitemit": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "回到球顶会清掉原来的起点。",
+      "fingerprint": "53760d54aaa7977f31aa9c022a863b276765345ad8b60b2e9c7db5db8991c8be"
+    },
+    "howpracticeitemiu": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "选中另一颗小球，看看上一颗的变化。",
+      "fingerprint": "03499de2b4bbedec985eeff518988521e4d36849c88f415eaacd465251fa6009"
+    },
+    "howpracticeitemiv": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "换唱片会停止原来那张的音乐。",
+      "fingerprint": "d92ebb07cb56dadfcee4a89a37433c51c20801f0b6ea3605f48d61d3a88cca03"
+    },
+    "howpracticeitemiw": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "试着在商城取出另一款乐器。",
+      "fingerprint": "e91541905342282f5f37457f15a2136b8e9f09b8c7803bcecb608d5ec01cb69e"
+    },
+    "howpracticeitemix": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "换外观不用重新添加歌曲。",
+      "fingerprint": "35eaa9e697d84577c3345d3619499a97f6085d90a797aaef9cffcc6ca85201c4"
+    },
+    "howpracticeitemiy": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开浏览器，找到地址栏和前往按钮。",
+      "fingerprint": "7e9be27ed1ac0885630de9f8691b95e8633091a3fb92aefb48a3f43e51b8e265"
+    },
+    "howpracticeitemiz": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "网址和搜索词都可以填进地址栏。",
+      "fingerprint": "a5683c27ad7e59044142f477ce6d4c800126872b65642fe2c2c6f26237c31a5e"
+    },
+    "howpracticeitemja": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "输入一组关键词，点前往。",
+      "fingerprint": "4291fb1fa7ecc3b3a5ddde3bc1b8c4a65864ce6e3254ff038b0883514369771b"
+    },
+    "howpracticeitemjb": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "想查得更准，试试加上具体名称。",
+      "fingerprint": "2427d2d82e5a5246deb89795729edc264f2a38e7dabb61217fca3e165ac5520d"
+    },
+    "howpracticeitemjc": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开两页后试试后退和前进。",
+      "fingerprint": "c985a5e73c2db2c1604659f6c22c2471ddb7b6bb96650528c0d8201e76c6f449"
+    },
+    "howpracticeitemjd": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "没有浏览记录时，按钮可能不可用。",
+      "fingerprint": "daa4773826eb7483231cabf6225f209dc1017073518af2178b318d82374730ef"
+    },
+    "howpracticeitemje": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开全屏，再找到退出全屏。",
+      "fingerprint": "6a2e864e8fdb9a23519e324a7c14dac2576596e8ccebf1582e61a0b69fc899a9"
+    },
+    "howpracticeitemjf": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "全屏会收起地址栏和标签行。",
+      "fingerprint": "0411d50a96dd278eaa8de4678a7749bf845d27cac64077f0ec3fa7f1fd140540"
+    },
+    "howpracticeitemjg": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在本机视频列表选一个短片试播。",
+      "fingerprint": "a9e47d4e695353afebd0a53d21887bd4e7c458069d34bf133b27bb75921cdd93"
+    },
+    "howpracticeitemjh": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "没有列表时先检查读取权限。",
+      "fingerprint": "2e1cc1c8506866c8e4dd6ff6c4b8ca36595d6ac291a135cff244c4feec42333d"
+    },
+    "howpracticeitemji": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在视频列表输入几个文件名里的字。",
+      "fingerprint": "c340cebdb9634a3e53418011458675076128ceafa011a8efe41688a4c0f16ba5"
+    },
+    "howpracticeitemjj": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "新文件没出现时点刷新列表。",
+      "fingerprint": "5c844ea468c992f31b0a75ea04792a3934fd9b533982bbdff202f9303038a0c9"
+    },
+    "howpracticeitemjk": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "打开一个目录，再点上一级回来。",
+      "fingerprint": "bad300e18f55f5853cdff7c4840b3477d929530ffcaa7323f59f794afd1aee2f"
+    },
+    "howpracticeitemjl": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "回到磁盘列表才能换另一个磁盘。",
+      "fingerprint": "062af789863f2c7c056e39bbdf80d6ef62cffea989d2ec2c515fc71b79d5e576"
+    },
+    "howpracticeitemjm": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "在添加页找到从剪贴板导入。",
+      "fingerprint": "977c834165989b8b0b9df7dcd9fd0c1e84619f6ed9ca7b38a3b07324ed89df2f"
+    },
+    "howpracticeitemjn": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先核对地址，确认无误再保存。",
+      "fingerprint": "5e4cf8d5c1def974454892abc0afe166699c5e2e232b284c3a6f23331f213f4e"
+    },
+    "howpracticeitemjo": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "先选平面播放，再看看全景选项。",
+      "fingerprint": "f97b6c3639908388c20859ac22d683ab3ec9b7e5b7f551bb5c44fa9bd7715c1e"
+    },
+    "howpracticeitemjp": {
+      "object": "舱内分步练习和操作提示",
+      "speech": "按视频原来的格式选择投影。",
+      "fingerprint": "b7460fd8f0e7d7c04b9b58b7e295e5b2c224c5c173384e8b562487c830a95500"
+    },
+    "howsettingsitema": {
+      "object": "平板设置与校准",
+      "speech": "勾选要校准的物件，找最大的黄色点。",
+      "fingerprint": "cbb759215aa9767a1dd182907ab2b8902d566fba4d6a2dbf58d4df2ec25d13c9"
+    },
+    "howsettingsitemb": {
+      "object": "平板设置与校准",
+      "speech": "食指竖起，拇指张开，其余三指收拢。",
+      "fingerprint": "232a1c4e56ca7c44e8f5bae26c961ff7c9426b051893213661c940833ebef951"
+    },
+    "howsettingsitemc": {
+      "object": "平板设置与校准",
+      "speech": "一共八个点，对应抓握区的八个角。",
+      "fingerprint": "8745e0c50f716b162d558ed2d68df786e17c46842b8d03e2cd0a834de5a8bfe3"
+    },
+    "howsettingsitemd": {
+      "object": "平板设置与校准",
+      "speech": "先找比其他点大的那一个。",
+      "fingerprint": "524a6a334864dc5381235380ba4f4fd926b092181ae582a57469dd5ca78052e6"
+    },
+    "howsettingsiteme": {
+      "object": "平板设置与校准",
+      "speech": "保持指定手势约零点三秒再换点。",
+      "fingerprint": "290e26c8ea9976d5d0ce8cfe615ea68005609f18ccaf320121ae502130c9f30b"
+    },
+    "howsettingsitemf": {
+      "object": "平板设置与校准",
+      "speech": "绿色只表示认出了手势，还要对准位置。",
+      "fingerprint": "724f648aa0f60a307796188e3bd5fd7e3ad4f065ef494eee098bafeb5ba1b6dc"
+    },
+    "howsettingsitemg": {
+      "object": "平板设置与校准",
+      "speech": "八点的偏移要足够一致，散得太开不会应用。",
+      "fingerprint": "3894f954802ec0438d103568a5fc0d1bb27a5006bd0c416d8b647332642ea008"
+    },
+    "howsettingsitemh": {
+      "object": "平板设置与校准",
+      "speech": "八个偏移量要集中在两厘米以内。",
+      "fingerprint": "8ff3980dfb4a16413a545d3686687ffd7df6aea563923b3205f2aa0192510345"
+    },
+    "howsettingsitemi": {
+      "object": "平板设置与校准",
+      "speech": "校准只做位置平移，方向要另调。",
+      "fingerprint": "e913b470576e619ffbaa3219e0aa54bb1d2b9d1a39ad063d86fcb2aaf7a702fb"
+    },
+    "howsettingsitemj": {
+      "object": "平板设置与校准",
+      "speech": "在设置的宇宙数据里打开虚拟天体。",
+      "fingerprint": "22afbdd3b989552b90117d7adbf7bd0d12458f82f703856d0a427a44aed5c7c4"
+    },
+    "howsettingsitemk": {
+      "object": "平板设置与校准",
+      "speech": "关掉虚拟天体，下一段锁定时生效。",
+      "fingerprint": "c7ba48cba6cfe905cc2fbf6113c3f6a4753a89a59ecc23234c912022d34119ad"
+    },
+    "howsettingsiteml": {
+      "object": "平板设置与校准",
+      "speech": "已停靠的位置不变，下次锁定再看变化。",
+      "fingerprint": "284ab4f98b619253ed1be117182b7a22bf03017e984f3ecf2a4d5a8bc3b1859a"
+    },
+    "howsettingsitemm": {
+      "object": "平板设置与校准",
+      "speech": "这是程序补出的目标，名称里会标虚拟。",
+      "fingerprint": "d4f9019d34e9692ae5ec6d6c7e77b68547b2c2f24621bb23d2ab1ecce336eddb"
+    },
+    "howsettingsitemn": {
+      "object": "平板设置与校准",
+      "speech": "缺少距离的目标无法用真实数据抵达。",
+      "fingerprint": "12ed489fb9ff12645ed2f34b9af2af56eede0e41e2e451d4f773d4925941a179"
+    },
+    "howsettingsitemo": {
+      "object": "平板设置与校准",
+      "speech": "在设置的导航球一栏调大球半径。",
+      "fingerprint": "1852720fc490fe163459dbec1e79ef038bb06011829de4a13fb82e38992fb991"
+    },
+    "howsettingsitemp": {
+      "object": "平板设置与校准",
+      "speech": "线条按角宽绘制，改半径不改线宽。",
+      "fingerprint": "066df921791bf2ca3007ea640df1af45d6f841fbda1387b83a6bf9e5985aa3de"
+    },
+    "howsettingsitemq": {
+      "object": "平板设置与校准",
+      "speech": "目标靠近准星时只画光点，找找准星附近。",
+      "fingerprint": "edf05e20e2fdb4a36b0e521b997b89f213c4a022816297647b9b79e92e2f9e6d"
+    },
+    "howsettingsitemr": {
+      "object": "平板设置与校准",
+      "speech": "它决定目标靠多近时隐藏指向箭头。",
+      "fingerprint": "6a30fc0cc544361761a6d4b6155384d4c59a98d8d2d834e4bb6a802acaeb71c0"
+    },
+    "howsettingsitems": {
+      "object": "平板设置与校准",
+      "speech": "拖动目标可见范围时，圆圈用来预览范围。",
+      "fingerprint": "972f44a3f78946cbdf5276796dc8e5a6ae30085df593ab3ab6374f6e5d34d4e9"
+    },
+    "howsettingsitemt": {
+      "object": "平板设置与校准",
+      "speech": "把目标可见范围调小些。",
+      "fingerprint": "611f925358bd479b51f975a9c89a50710588e6930c9fc8071956a6fba4982dee"
+    },
+    "howsettingsitemu": {
+      "object": "平板设置与校准",
+      "speech": "在导航球设置里先显示飞船标定物。",
+      "fingerprint": "12c5594df8e4553b027a7ff88e2d399b187671df5fe0f9758e20cd1e2d56dc91"
+    },
+    "howsettingsitemv": {
+      "object": "平板设置与校准",
+      "speech": "只隐藏小飞船，导航球还在。",
+      "fingerprint": "84966faee933a20d1f5778deb6ea49752b8e43aad445c0a5c19e90206be73e71"
+    },
+    "howsettingsitemw": {
+      "object": "平板设置与校准",
+      "speech": "打开设置里的沉浸星图，找到星图模式。",
+      "fingerprint": "6b34f31b0924c81653923da5e210cd5c839b7c6835421b2e37c1ee5da3a6c6da"
+    },
+    "howsettingsitemx": {
+      "object": "平板设置与校准",
+      "speech": "星图模式选桌面沙盘，离开舱内再进来。",
+      "fingerprint": "2bd79433d7749b675a06fdddc08e50fa550701f0d1c8d7d45008b3de5b762467"
+    },
+    "howsettingsitemy": {
+      "object": "平板设置与校准",
+      "speech": "在星图模式选沉浸式，再重新进入舱内。",
+      "fingerprint": "1fab5c0056768d261509523f706d90e369ff0ecccd923be0204818d1816a63ab"
+    },
+    "howsettingsitemz": {
+      "object": "平板设置与校准",
+      "speech": "需要离开舱内再进入，才能换上另一套星图。",
+      "fingerprint": "2612acf2e65d729913087e2056b16aceab91152867f9206fd034ed505dd949f3"
+    },
+    "howsettingsitemaa": {
+      "object": "平板设置与校准",
+      "speech": "两种模式一次只能用一种。",
+      "fingerprint": "0c131a612ab25627c259b10cc387319e57f0f55065ae44d806c0614fc2d66469"
+    },
+    "howsettingsitemab": {
+      "object": "平板设置与校准",
+      "speech": "在沉浸星图设置里调立方体边长。",
+      "fingerprint": "a8a8c723391bf95ac2aefa3f124aea3382055be44739f4796cde55b65043043a"
+    },
+    "howsettingsitemac": {
+      "object": "平板设置与校准",
+      "speech": "找到沉浸星图里的展开边界半径。",
+      "fingerprint": "1313dc3fe78a42ca0d32e07b113b8018f0bca273006d2078b1f235c049c096d3"
+    },
+    "howsettingsitemad": {
+      "object": "平板设置与校准",
+      "speech": "挤压进程要小于展开边界半径。",
+      "fingerprint": "20a1159c331a5b0da762b305f9f2c794a2b24b51877daab567b3546e1b91298e"
+    },
+    "howsettingsitemae": {
+      "object": "平板设置与校准",
+      "speech": "比设定的展开边界半径小一厘米。",
+      "fingerprint": "c38141c3c17c84800ece6a427ab7fdf077260d5a65750ebbd3ad6402f32edde8"
+    },
+    "howsettingsitemaf": {
+      "object": "平板设置与校准",
+      "speech": "在设置里把抬头显示朝向切到自动。",
+      "fingerprint": "2dafddbd58b577e4684d77c915f1500df2d682462ebc6b2be2db3fb20039c013"
+    },
+    "howsettingsitemag": {
+      "object": "平板设置与校准",
+      "speech": "视线移出左右边界超过一秒才会转。",
+      "fingerprint": "e8d2aa2f684097c42d0b8bc7cbcc0d03f2f18de765723275db58f423c925fce2"
+    },
+    "howsettingsitemah": {
+      "object": "平板设置与校准",
+      "speech": "切到手动朝向，握住中央球拖动。",
+      "fingerprint": "eb61d618c82d6064cad872cf2d6cb2b13857aa1cd6fdb86c2ecc3441ccef86db"
+    },
+    "howsettingsitemai": {
+      "object": "平板设置与校准",
+      "speech": "自动朝向会隐藏中央球，改手动就能抓。",
+      "fingerprint": "3cce98c8035f1f057eded09ba06b6463be2b79d6bfb7ddde3a3b895498332287"
+    },
+    "howsettingsitemaj": {
+      "object": "平板设置与校准",
+      "speech": "看着的窗画得更细，其余窗减少渲染。",
+      "fingerprint": "15e26a901a460203ca83e76877893deb8fc6a5ab305df6442c975fe512938531"
+    },
+    "howsettingsitemak": {
+      "object": "平板设置与校准",
+      "speech": "在设置的分级渲染里打开注视分区。",
+      "fingerprint": "4dd9489dd5a3ee3ad697bee17f13434b12154a19ccffde14ad577d797f767334"
+    },
+    "howsettingsitemal": {
+      "object": "平板设置与校准",
+      "speech": "关闭注视分区，视野里的窗就都用全效果。",
+      "fingerprint": "526079d04a58ff0ae39057a9b50f984873b09c12d7c09b86b59f215b04fb5e13"
+    },
+    "howsettingsitemam": {
+      "object": "平板设置与校准",
+      "speech": "调大注视区半角，覆盖范围就更宽。",
+      "fingerprint": "8ad809b907e25ba2dcc85df41c1efba1ce2a13e957692765763caf340a179918"
+    },
+    "howsettingsiteman": {
+      "object": "平板设置与校准",
+      "speech": "把面板上的半角乘二就是全角。",
+      "fingerprint": "d47f4badb8de47afc37f6f03420f71495d2a24d26dff776a681a043392d539fd"
+    },
+    "howsettingsitemao": {
+      "object": "平板设置与校准",
+      "speech": "注视分区开着时，外围窗会降低更新频率。",
+      "fingerprint": "31816889cd3b4dc87c42818d9bc941923495bdbcac0b61e52a56829b68893b37"
+    },
+    "howsettingsitemap": {
+      "object": "平板设置与校准",
+      "speech": "开启分区时，看不见的窗会暂停渲染。",
+      "fingerprint": "99a17380328f11a9637c16a17cb63bc9a9c607c356feea2a9a8add727db3186f"
+    },
+    "howsettingsitemaq": {
+      "object": "平板设置与校准",
+      "speech": "打开设置，先选画质预设再看效果。",
+      "fingerprint": "2a29d2663b480a5ee4bc495b2dcf2ef34708ab744678c028f362c6d04dc6d609"
+    },
+    "howsettingsitemar": {
+      "object": "平板设置与校准",
+      "speech": "它会调整星空贴图和注视分区开关。",
+      "fingerprint": "d76e8aa4bff8d165b59e32b4117d17fe6f29562f21dd4f65257967fda9efa261"
+    },
+    "howsettingsitemas": {
+      "object": "平板设置与校准",
+      "speech": "单独改贴图或分区后会显示自定义。",
+      "fingerprint": "4dc0e660640fbe7288b4a8fbb33b0c561fe02ddf4d11259d23bf757e60b1d8d6"
+    },
+    "howsettingsitemat": {
+      "object": "平板设置与校准",
+      "speech": "注视区半角单独设置，预设不会改它。",
+      "fingerprint": "1367fbd8463aefbd2161ffee8470c503f8075629e48bf3737fbdd85e18d2aa4c"
+    },
+    "howsettingsitemau": {
+      "object": "平板设置与校准",
+      "speech": "在设置的星空贴图一栏选择分辨率。",
+      "fingerprint": "576106f2d4f39d396a287e7dc123c80a78149119a6edb3531efa7bc338bb2a9c"
+    },
+    "howsettingsitemav": {
+      "object": "平板设置与校准",
+      "speech": "看状态是否显示已生效，再核对分辨率。",
+      "fingerprint": "30d4dd59fe28fa94858699077873829a61b743fe8ce1f59327032e95283dfbad"
+    },
+    "howsettingsitemaw": {
+      "object": "平板设置与校准",
+      "speech": "等状态变成已生效，再继续调整。",
+      "fingerprint": "e25ea1722e5fe98b24e4521c7cf6997695a420fbc2a83a45d15910eafc6ae2c0"
+    },
+    "howsettingsitemax": {
+      "object": "平板设置与校准",
+      "speech": "在显示与文字里调大平板字号。",
+      "fingerprint": "a2af5cea1bbcbe472cae759b54853cba0b48a7ffd2d251ff1d016a9939a091b3"
+    },
+    "howsettingsitemay": {
+      "object": "平板设置与校准",
+      "speech": "只改文字大小，图标和行高保持原样。",
+      "fingerprint": "d1931d4c54eb68855c94bca637d6fcabfc1c5ebcbcd815d81d177a4eaaf44bcc"
+    },
+    "howsettingsitemaz": {
+      "object": "平板设置与校准",
+      "speech": "平板字号不影响抬头显示和星图桌沿。",
+      "fingerprint": "eea4cb32a100ae89e21422729d7956c564e1a0170d32cc2da8464c21ab2c9a27"
+    },
+    "howsettingsitemba": {
+      "object": "平板设置与校准",
+      "speech": "到显示与文字里隐藏天体视界圈。",
+      "fingerprint": "e5c44e2a1029d0359009d05204e0e24e4241cd4f041f8d550a2b0aacc94bcb51"
+    },
+    "howsettingsitembb": {
+      "object": "平板设置与校准",
+      "speech": "在设置里打开操作引导，满足条件就会慢闪。",
+      "fingerprint": "c0112cac54e49ff906144824ad480f581ef3975ea5cb3d8ecf06ae23760471a9"
+    },
+    "howsettingsitembc": {
+      "object": "平板设置与校准",
+      "speech": "能，按钮变绿就可以用。",
+      "fingerprint": "bb29cc386506698e484a625408b680a0a6070b89d5da24a2e72c303fde867c30"
+    },
+    "howsettingsitembd": {
+      "object": "平板设置与校准",
+      "speech": "检查设置里的操作引导是否打开。",
+      "fingerprint": "201b5400845797814156b0c6d3067eb1c765508cec6318ffa3331803a069a784"
+    },
+    "howsettingsitembe": {
+      "object": "平板设置与校准",
+      "speech": "在平板设置里找到语言，选择想用的语言。",
+      "fingerprint": "e81882ddba82dee3615c322c1557ca13c295a83f6ecb74f192508253b06b2f22"
+    },
+    "howsettingsitembf": {
+      "object": "平板设置与校准",
+      "speech": "不用，平板和飞行面板会立即刷新。",
+      "fingerprint": "254b38e7c327f0f1f684f79ce306940079a43062f1bcb0e4231dd8055f183065"
+    },
+    "howsettingsitembg": {
+      "object": "平板设置与校准",
+      "speech": "不会，显示名称变了，目标还是原来的。",
+      "fingerprint": "10540fc605ac2fc440523b4ea667a4bd47264d9822ad84cbdc4fd43d279d849b"
+    },
+    "howsettingsitembh": {
+      "object": "平板设置与校准",
+      "speech": "在蜂鸟名称旁点恢复默认。",
+      "fingerprint": "0246123e97d4233fa566bc8ce173428181997a33b88b0ce24b8fb1c581f2849a"
+    },
+    "howsettingsitembi": {
+      "object": "平板设置与校准",
+      "speech": "打开蜂鸟名称设置，看当前唤醒词。",
+      "fingerprint": "7a2dfc9710bfdf16610ec89a98555bb8be72ef3bb3adea72cd4c8ef94676f770"
+    },
+    "howsettingsitembj": {
+      "object": "平板设置与校准",
+      "speech": "不用，点保存就能用新名字叫我。",
+      "fingerprint": "8a07368ad31c311a4126ff921fe927a5ce7d8b241ad6243ecec18a8c3917e2a2"
+    },
+    "howsettingsitembk": {
+      "object": "平板设置与校准",
+      "speech": "检查名字长度，再确认点过保存。",
+      "fingerprint": "b3806ef2c05d1cb6a888617a15ea2ec8c0907b2e48e2809981e3ad0003e38b4f"
+    },
+    "addroute": {
+      "object": "航线规划",
+      "speech": "先锁定目的地，再点加入锁定目标。",
+      "fingerprint": "d786c54af64683378f908a62d660cdf143857c30ff4fd116933f58c1a5616f30"
+    },
+    "autoroute": {
+      "object": "航线规划",
+      "speech": "确认好航点顺序，再点开始航线，交给自动驾驶。",
+      "fingerprint": "6a322bee51ce3e668bfee5a99cba7121261f5dd145020e88e9ed8ddcf5678e5d"
+    },
+    "editroute": {
+      "object": "航线规划",
+      "speech": "运行中不能改草稿，出发前可以逐行移除航点。",
+      "fingerprint": "5c5ee0833bec1fb5e22cf239006c2690f17f6e25940784491e9253eef9ceca30"
+    },
+    "howstoreitema": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "在平板主屏找商城图标。",
+      "fingerprint": "34b0044417fae1b2ad41251f5cfa994beae15138ff63d4f6b2d69639382d9d1d"
+    },
+    "howstoreitemb": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "上面找珍藏品，消耗品按数量使用。",
+      "fingerprint": "97159a270695830963f201e1d3abab6ea2c313b376f373300a38feaf0351b1c7"
+    },
+    "howstoreitemc": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "当前商品都标为免费。",
+      "fingerprint": "09f15641b68c37c876c1c47955523f916d64842c45e86a4f23da43d567b2aeb0"
+    },
+    "howstoreitemd": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "看卡片上有没有已购买。",
+      "fingerprint": "ca1df3090df5adf393849dae4f17aafa545c0dc6979e43b2d7d898e8429395f9"
+    },
+    "howstoreiteme": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "珍藏品买好后还要点取出。",
+      "fingerprint": "1f13724c27724c05bd3d35b8162be44168760c39af452f009fbccd1cae60f6cf"
+    },
+    "howstoreitemf": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "打开已购买的商品，选择收起。",
+      "fingerprint": "b3e2632bff3568259b0bcdb8035d7c939e99512647d1263d9d9070e89a1743f6"
+    },
+    "howstoreitemg": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "珍藏品收起后可以再次取出。",
+      "fingerprint": "bcc697a3d0ee84adb28e78544fc870fd5852370c3cc1f816bbf76141c2df8899"
+    },
+    "howstoreitemh": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "看卡片上拥有后面的数字。",
+      "fingerprint": "67c0b91b2878eb1036af319dd42f6950450b9b87a093f9e216d03229962bf2f9"
+    },
+    "howstoreitemi": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "每种消耗品最多存九十九件。",
+      "fingerprint": "58df19f5e4a90d2806932135fc218f8aae49d8a37a6495248edf33f345361c6a"
+    },
+    "howstoreitemj": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "点商品卡片，再点使用。",
+      "fingerprint": "fc6e0c8d86305bac27258c10b4d9c6f2383ede4c1b7d2813f33ea8c631c20676"
+    },
+    "howstoreitemk": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "先看数量，没有库存就先买。",
+      "fingerprint": "0e5b01fd13bba8e8df47fc065969559e1c428bdae3e71bd90b7dbb189bd6d838"
+    },
+    "howstoreiteml": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "在商城消耗品里找天体收藏卡。",
+      "fingerprint": "345d4828920f87c26fd281ade72a6892c6808785d4597f02158634d457e6d4b4"
+    },
+    "howstoreitemm": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "一张卡只收藏一颗天体。",
+      "fingerprint": "44853ba4c89e92a8fb781ea9bc039fe8583203f01fa86c690a2dc9bffd420061"
+    },
+    "howstoreitemn": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "关闭选天体页不扣卡，收藏成功才扣。",
+      "fingerprint": "b5b8524c589275c7541448b8b55ab6297feecf1ba73dd5f8d09a8b002f2cc970"
+    },
+    "howstoreitemo": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "只有成功加入收藏才用掉一张卡。",
+      "fingerprint": "c462bdaf71026b7f4a715b2b2722d24660e15d732f408a0c7c69145f3e11c5eb"
+    },
+    "howstoreitemp": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "看选中圆环，再核对底部的已选名称。",
+      "fingerprint": "f23829679a53125e73620feca6e4445708022426017c1881b1435de084445352"
+    },
+    "howstoreitemq": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "正中央带光斑的是这个系统的中心天体。",
+      "fingerprint": "209e679671e81a7085cc5d7cbefb18b6d7ebe8d543b465dd6ca9eb8e899839a4"
+    },
+    "howstoreitemr": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "卫星轨道太小，结构图省略了这些圈。",
+      "fingerprint": "1c6acd30601bd18a049da19d3b59370c1b0e2e761cc7befb683174844bf9e90d"
+    },
+    "howstoreitems": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "打开平板天体唱片，查看左侧收藏。",
+      "fingerprint": "d17813353161b54f61493b77cd2bb3a82045a0f3fb71055dc392101ff8fd00b1"
+    },
+    "howstoreitemt": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "还要添加音乐，生成唱片并放上轨道。",
+      "fingerprint": "bb489fbda8dff946bbe6a457e115b5b2a8701ec2bd4a23f7e836ca41d6963e6d"
+    },
+    "howstoreitemu": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "在商城消耗品里选天星花蜜再购买。",
+      "fingerprint": "d78ecc6059618355e242d0745a2165651fe2c9d320956cd4fa4190736f97955d"
+    },
+    "howstoreitemv": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "使用新花蜜时，上一盆花会被替换。",
+      "fingerprint": "e8b0895132f193c81f6e52d087cda1f8d195ed5221383e7b2e8b8a56a09e8f51"
+    },
+    "howstoreitemw": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "花瓣消失只剩花茎时，就该换一朵啦。",
+      "fingerprint": "9051a28d210d20ae6d54054f4dad596a4d05db6a265e34701fa00fe198df8c7d"
+    },
+    "howstoreitemx": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "先找平稳的桌面，放好再叫我吃饭。",
+      "fingerprint": "43bf99b0d082af755d6bf6c7fbb0efb61ded319c4f96905ad8e458dae5c2e5b7"
+    },
+    "howstoreitemy": {
+      "object": "商城、珍藏品和消耗品",
+      "speech": "新花生成成功才会扣一件。",
+      "fingerprint": "6096ec8e0b971a3fe43f784b26c85d8eb101e59a70847ddd09176a23a4d9b5dc"
+    },
+    "mode": {
+      "object": "飞行摇杆",
+      "speech": "按摇杆底座后面的按钮，切换转向、滚转和横移。",
+      "fingerprint": "b82e30ee188e013f043af131bb78fffd0b7fb347b58c73920d6c1e273832c184"
+    },
+    "turn": {
+      "object": "飞行摇杆",
+      "speech": "切到转向模式，左右转弯，前后调机头高低。",
+      "fingerprint": "1dcb2d265bc12d90111ccc626be093de9c6277279098bd26621500e4912cc185"
+    },
+    "roll": {
+      "object": "飞行摇杆",
+      "speech": "切到滚转模式，再左右拨动摇杆。",
+      "fingerprint": "574fa9712824b71c7b4d5d3274d2b79bb045a6a0d5eaadebb9090bd73860db36"
+    },
+    "slide": {
+      "object": "飞行摇杆",
+      "speech": "切到横移模式，左右平移，前后调高度。",
+      "fingerprint": "92289af1e4cb7bd630a71963f26a22ad1fdd0a5fae85c1d1c2d31a161f556dbc"
+    },
+    "buy": {
+      "object": "平板商城",
+      "speech": "打开平板商城，买下珍藏品后点取出。",
+      "fingerprint": "60ad5f88223cfc7d255f847b74432fe534c6e5939f57022315be38c7de9ee5e0"
+    },
+    "stock": {
+      "object": "平板商城",
+      "speech": "先看看数量，消耗品用完要再买哦。",
+      "fingerprint": "296adb85a77704f30f164aaeea2748e7fd725f8717cf7e450d16a485ada8d93a"
+    },
+    "tap": {
+      "object": "平板电脑",
+      "speech": "把光标对准按钮，再按扳机或确认键。",
+      "fingerprint": "b981150e84b15a56feff060d499038bbdf577d3db74f34c34c5ccf11664dc206"
+    },
+    "back": {
+      "object": "平板电脑",
+      "speech": "点应用左上角的返回，就能回到平板主屏。",
+      "fingerprint": "61570c4508feb12ce36301dee8feccb2b58999193698b473f9349b680ac2e780"
+    },
+    "scroll": {
+      "object": "平板电脑",
+      "speech": "手指在空白处上下拖，就能看到后面的内容。",
+      "fingerprint": "2bb4ea2b5fcce038c893fc4fc7019f1cb07b99aa41f74c134ee19502d3c67be2"
+    },
+    "power": {
+      "object": "平板电脑",
+      "speech": "看平板右上角，那里有电量和无线信号。",
+      "fingerprint": "a1c257ef0f658a5eb679692fa33525e3ebc2d528df02a2847ebae9ff86725dfd"
+    },
+    "lever": {
+      "object": "速度推杆",
+      "speech": "亚光速档下，把左手推杆移到中间就是零速位。",
+      "fingerprint": "69e4fa505fc24ce5259c9aea4cd80b09492e6e13287a68837564b9754c93297a"
+    },
+    "gate": {
+      "object": "速度推杆",
+      "speech": "亚光速档不能再退档啦，松开推杆就好。",
+      "fingerprint": "33e17a9af3b39d6f5c2a43482687996562e05e20da023ebb7e8036cc54d0d859"
+    },
+    "manual": {
+      "object": "舱内操作说明",
+      "speech": "打开平板设置，点操作说明就能看教程。",
+      "fingerprint": "29a258f730736b5fc364d627542b452deaac4d6e6c3e1f1c1fbd89000d088433"
+    },
+    "tabhome": {
+      "object": "舱内操作说明",
+      "speech": "平板主屏可以打开驾驶、导航、商城和天体唱片。",
+      "fingerprint": "d4aebc396995f39d21175c2ae832d54010eab7b1f658a69d0c44f50c34e56614"
+    },
+    "tabhide": {
+      "object": "舱内操作说明",
+      "speech": "先退回平板主屏，再返回一次就会收起场景。",
+      "fingerprint": "ca00acdf2905eddc6842d1cc8e7e141dae7255d93f91de809e8ce7e6f81e6a16"
+    },
+    "tabwifi": {
+      "object": "舱内操作说明",
+      "speech": "平板右上角的无线图标可以看信号强弱。",
+      "fingerprint": "bf2cfb1d23b9028efe9238496717ef7e20f2877f7dc14dcb6b2f8b6429c2ea00"
+    },
+    "dialcenter": {
+      "object": "舱内操作说明",
+      "speech": "两个轮盘松手都会回中，要停船就点全停。",
+      "fingerprint": "49ab56ad345a1dc1cf63472a328690f51f6759521a45d4ad747aac438a176daa"
+    },
+    "dialtilt": {
+      "object": "舱内操作说明",
+      "speech": "转向轮盘上下推，可以抬高或压低船头。",
+      "fingerprint": "196839d6cf578f95ecaa6d4446fe70255fa37ba5782791102874b7be46832495"
+    },
+    "dialfine": {
+      "object": "舱内操作说明",
+      "speech": "想慢慢调整方向，转向轮盘只推一点点。",
+      "fingerprint": "5dc92f2a0285397a5a059ca686ac778fad16c2a4732de93ac8a9c6ce13e465bc"
+    },
+    "dialmax": {
+      "object": "舱内操作说明",
+      "speech": "已经升到最高档时，继续按升档也不会再升。",
+      "fingerprint": "895464415165034b6efa1de4f56241fe28baee5a6acf1a47390a6e346d8fe63a"
+    },
+    "dialcap": {
+      "object": "舱内操作说明",
+      "speech": "推力杆调的是本档速度上限，升档才能提高上限。",
+      "fingerprint": "1c993387b579afc9b4a8ee459f15cf27abd36d4d854925b8ccde7e477bc86984"
+    },
+    "dialbrake": {
+      "object": "舱内操作说明",
+      "speech": "紧急时先点驾驶台全停，再检查船头方向。",
+      "fingerprint": "223dc50eb718d3ad7f6b5def3b21afe97718dd9eeed93fccf34bfbb9677d5578"
+    },
+    "dialground": {
+      "object": "舱内操作说明",
+      "speech": "先靠近地面，找合适的落点，再看降落按钮。",
+      "fingerprint": "f9ef2764c6bffbf003ffa4c1bbcfdf98eea6a1a0b60546997e12b523a55de878"
+    },
+    "dialleave": {
+      "object": "舱内操作说明",
+      "speech": "落地停稳后，中央仪表台才会显示起飞。",
+      "fingerprint": "60d6831f01304f8e53a2c8d08cd53ccdd5621a9f93463a2103e2f94424c184e6"
+    },
+    "diallimit": {
+      "object": "舱内操作说明",
+      "speech": "靠近天体进入世界视界，高度越低限速越严。",
+      "fingerprint": "6fafc99b93ad651dca1acfe47f63508b14b1741f511353154aa0ac448979d2b6"
+    },
+    "dialwarp": {
+      "object": "舱内操作说明",
+      "speech": "太靠近天体会强制退出跃迁或超巡。",
+      "fingerprint": "c48b4d5cf5672f02f76985081f452adbac5c3870f5a1e99a5cf09beb6e873deb"
+    },
+    "dialanchor": {
+      "object": "舱内操作说明",
+      "speech": "旋转标定用的小飞船，就能调整舱内朝向。",
+      "fingerprint": "9a151f4ffd4bdc48ea13d875a9f25843bf687e97c4c0604859c0947d5ca5e4ce"
+    },
+    "navdigits": {
+      "object": "舱内操作说明",
+      "speech": "数字键盘最多输入九位，先检查编号有没有多输。",
+      "fingerprint": "4ca014d160adcf6440c9258fca36df04f15c2aabc6c1b66b9840f36c0da4d6ba"
+    },
+    "navmatch": {
+      "object": "舱内操作说明",
+      "speech": "只记得一部分也能搜，开头匹配的星系群靠前。",
+      "fingerprint": "b63626a670a2dd3eb0226afb23e9178e3581c46097624c141359e0f23c6453af"
+    },
+    "navgroup": {
+      "object": "舱内操作说明",
+      "speech": "输入完整星系群编号，再看展开的星系和行星系。",
+      "fingerprint": "9a18eeb5a7ada46a9a1db253c613bf3b419522f23e10368af4fea5bfd09e9b7d"
+    },
+    "navmembers": {
+      "object": "舱内操作说明",
+      "speech": "精确匹配时，每个群最多列出前八个行星系。",
+      "fingerprint": "0356a94140d98c5dbd0a369a68439213bcc672190a542352d032a8ffafec3836"
+    },
+    "navchoose": {
+      "object": "舱内操作说明",
+      "speech": "核对候选行的名称和距离，点中那一行就锁定了。",
+      "fingerprint": "e52618760460cee06df6793a897175c5424756280a9cbdb88bb7a8aa06323a91"
+    },
+    "navrecent": {
+      "object": "舱内操作说明",
+      "speech": "最近去过的地方会自动记下，不用每次点星号。",
+      "fingerprint": "0abc06d454212db5e25a22b8046c323ea52cbd6d28210b2d7ba5e014347735b7"
+    },
+    "navdraft": {
+      "object": "舱内操作说明",
+      "speech": "先锁定第一站加入草稿，再依次锁定并添加后面的站。",
+      "fingerprint": "ebb1c54c99acdb2dcd3dfb5aff85c8b0999ea848a97c4337a76b8e3f983a5821"
+    },
+    "navremove": {
+      "object": "舱内操作说明",
+      "speech": "出发前在草稿里找到那一站，逐行移除即可。",
+      "fingerprint": "d38b78c7b2784c05fa5ff412a8eff0ee52c3dde23be6b2811441b5113920235b"
+    },
+    "navauto": {
+      "object": "舱内操作说明",
+      "speech": "飞行面板显示第几站，辅助面板解释提前结束的原因。",
+      "fingerprint": "824ef59908cb1c5aa4936ac3ed91624ea107848d111634cedd4373a506a6e29a"
+    },
+    "navgaze": {
+      "object": "舱内操作说明",
+      "speech": "看导航面板的行星行，可以用注视锁定。",
+      "fingerprint": "0fe6bdf43b0f147db1097781524d92e6680c4f9892afd82e291d3edeed9ad968"
+    },
+    "navalert": {
+      "object": "舱内操作说明",
+      "speech": "想判断附近有什么干扰，先看天体面板。",
+      "fingerprint": "d0520f1f8a827b0b22888b7a2ee248480b18c75cee0fdee81b6c38c807b55863"
+    },
+    "navorange": {
+      "object": "舱内操作说明",
+      "speech": "辅助面板的橙色文字是需要留意的航行提示。",
+      "fingerprint": "94b237a0948e55d170c63785aaff64b2e2734a8e35f272ef89832e54634b836b"
+    },
+    "navview": {
+      "object": "舱内操作说明",
+      "speech": "导航看目标，飞行看速度，天体看附近，辅助看提示。",
+      "fingerprint": "d50dc1bd3dd0350c7cda099927ebc158eada4dda9487114640e0091cc73f4b6e"
+    },
+    "winlist": {
+      "object": "舱内操作说明",
+      "speech": "在平板舷窗里打开全部舷窗，就能逐扇选。",
+      "fingerprint": "86bb58f423e513e4db92203869a0023789fba0ad7db46bff4d341a7f28343eaa"
+    },
+    "wincorner": {
+      "object": "舱内操作说明",
+      "speech": "在形状与尺寸里调转角，改完直接看窗上的效果。",
+      "fingerprint": "4e36f089c5cae679daaa0e819acb4004ff896bb1318531ed9dbad35bb2e35f87"
+    },
+    "winframe": {
+      "object": "舱内操作说明",
+      "speech": "进入边框样式调整框色，窗上会立刻更新。",
+      "fingerprint": "dda07bc41079dae43c0020a9d47956487ce44437679185e0b922804fbf9a27c6"
+    },
+    "windemo": {
+      "object": "舱内操作说明",
+      "speech": "演示房间只供试用，布局不会写入你的存档。",
+      "fingerprint": "6e22d5ef833f1de3812b74c7207ce5a418a3c601fd147760c8aa5280b2f480ba"
+    },
+    "winmerge": {
+      "object": "舱内操作说明",
+      "speech": "先确认这扇窗的编辑，条件满足后才能融合进墙面。",
+      "fingerprint": "69a4b48c3ed6de789bb3c770857275ed9e15e77e7ffad4dda0aee07cc9579bea"
+    },
+    "winamount": {
+      "object": "舱内操作说明",
+      "speech": "方向键点一下移五厘米，想移十厘米就点两下。",
+      "fingerprint": "7c7609209be9c31da735606dd96c1f614ee525088a90f04549f45612547e77e3"
+    },
+    "record": {
+      "object": "天体唱片机",
+      "speech": "在商城买下天体唱片机，再点取出。",
+      "fingerprint": "9e36630beaf1ba4dcf6560c6c9836b8a2bef8528266627f030cc4c625db57a1b"
+    },
+    "skin": {
+      "object": "天体唱片机",
+      "speech": "在商城取出另一款唱片机，就能切换钢琴和琵琶。",
+      "fingerprint": "fdefe67e7d11d6eaec88c296b7d3b8d6eebfc6ef9d4fb4fdf93670baa7e133a4"
+    },
+    "discplay": {
+      "object": "天体唱片机",
+      "speech": "捏选轨道上的唱片，把铃铛放到曲目带上就能播。",
+      "fingerprint": "837426e0240286b3d15900f4771b73d1bdd294a382b0c93937bc981e21f79168"
+    },
+    "disclink": {
+      "object": "天体唱片机",
+      "speech": "平板做天体唱片，放到舱里的唱片机上播放。",
+      "fingerprint": "faad8a35c04a9da135f653020b766f0f501990eb88a5c6dd0b633731a26a528e"
+    },
+    "discbegin": {
+      "object": "天体唱片机",
+      "speech": "先用平板做唱片，再拿上轨道，捏铃选歌。",
+      "fingerprint": "862f3832c7f32b37933512d7fd215081627b3223682e16c6dbb04caffb2a1d57"
+    },
+    "discorbit": {
+      "object": "天体唱片机",
+      "speech": "点眼睛，握拳拿出全息唱片，放进唱片机边界。",
+      "fingerprint": "bd26655d2c2c4bd85ea8759fb40f5f3d720e549864092204288ed0a95339aee9"
+    },
+    "discempty": {
+      "object": "天体唱片机",
+      "speech": "新唱片要手动上轨，点眼睛拿出全息球试试。",
+      "fingerprint": "8bb7ddeeb3718536502bda2b8acba64a46bdd436a6ef8877f1789a7dc3cb75d4"
+    },
+    "discfocus": {
+      "object": "天体唱片机",
+      "speech": "靠近轨道上的小球，捏合或握拳就能选中放大。",
+      "fingerprint": "cd5723d8b7be1da8d812b9338b28bafc67881002295be9234165d3668f4ae007"
+    },
+    "discbell": {
+      "object": "天体唱片机",
+      "speech": "先选中一张唱片，铃铛就在球顶。",
+      "fingerprint": "2f3fe5c7ce6032a518fb47e6bdbbd3cd28b03366259bf6af3a1f2148aded8219"
+    },
+    "disctrack": {
+      "object": "天体唱片机",
+      "speech": "捏起球顶的铃铛，每条带子对应一首歌。",
+      "fingerprint": "3f77f01ff4d21e198ca15cb892ad75d9359fe571cd82900ea36a9db15407f91d"
+    },
+    "discswitch": {
+      "object": "天体唱片机",
+      "speech": "捏起铃铛，换一条有歌名的带子再松手。",
+      "fingerprint": "a3d6126ce9a8849a750beaf4934356cba9dacf29da973b0260f17bfac107ba13"
+    },
+    "discpause": {
+      "object": "天体唱片机",
+      "speech": "捏起铃铛，拿在手里就会暂停。",
+      "fingerprint": "d3f8df275a6b06ca3b6d7d50c1f43697f8b9305f9279da9b3062062820ecfcdd"
+    },
+    "discstop": {
+      "object": "天体唱片机",
+      "speech": "把铃铛放回球顶，播放和进度都会重置。",
+      "fingerprint": "769a1c908934db3c88e67ed634175921350bd9372d3fb85bee0021222adcbefb"
+    },
+    "discseek": {
+      "object": "天体唱片机",
+      "speech": "提起铃铛，沿同一条曲目带换个位置放下。",
+      "fingerprint": "12ed07e524c49c14dc4bd625014a206f86c489e29106bda5e3b410c07cc35306"
+    },
+    "discstart": {
+      "object": "天体唱片机",
+      "speech": "第一次落铃的位置就是这首歌的起点。",
+      "fingerprint": "e06137c5f87f7add04eb5a2e083139a54750088c22418d36616bcaa27ff1c6d1"
+    },
+    "discgreen": {
+      "object": "天体唱片机",
+      "speech": "浅绿色弧线越长，这首歌已经播得越多。",
+      "fingerprint": "060f6bf8e428bd2f167af36839a97c6ca4cf37dbf007f02e06286617ed8b22e7"
+    },
+    "discwait": {
+      "object": "天体唱片机",
+      "speech": "松手后等两秒，期间别再拿起铃铛。",
+      "fingerprint": "bf908b7dff45b6c8665354c9d09f28bf6206adcd5212db9807a901100641bdbc"
+    },
+    "discmiss": {
+      "object": "天体唱片机",
+      "speech": "铃底要对准有歌的条带，落空会回到球顶。",
+      "fingerprint": "1a5aa81fe95ca106cd044422a54a15c76804c871bda97c978e5ccc44662eaa64"
+    },
+    "discshrink": {
+      "object": "天体唱片机",
+      "speech": "放大后十秒没操作，唱片就会缩回去。",
+      "fingerprint": "b1b57196083d5fdeb0919c4bdc14109a2f49e501ad0a3252ecca8b8dd2cba943"
+    },
+    "discfreeze": {
+      "object": "天体唱片机",
+      "speech": "拿着铃铛时，这张唱片才会暂停公转。",
+      "fingerprint": "1354153722843f95ff9f1a61e8fd71878578b8c0346ae43e6c8de6625e5593ea"
+    },
+    "discspin": {
+      "object": "天体唱片机",
+      "speech": "选中待播时自转暂停，播放时会跟着歌曲转。",
+      "fingerprint": "3928856a1e0d4847a7fdf459756da29505e87359380d5caf624bce1df17af10b"
+    },
+    "discreplace": {
+      "object": "天体唱片机",
+      "speech": "选另一张唱片，上一张就会停下并缩小。",
+      "fingerprint": "5d4d1ae6f5134ae57e5eb89ebab85c862e553e48bfa00235673c1088e0753075"
+    },
+    "disccapacity": {
+      "object": "天体唱片机",
+      "speech": "唱片机有十二条轨道，每条放一张唱片。",
+      "fingerprint": "841b514de65021189db7152aa51ea20dd2c247d9c39158739349dbea1c4b6715"
+    },
+    "discradius": {
+      "object": "天体唱片机",
+      "speech": "松手越靠近中心，越容易落到内圈空轨。",
+      "fingerprint": "d31b1bf882c91d8d9cf1a85f89b63cba5c1a9a98d8c73393efe3141f11a028f6"
+    },
+    "discring": {
+      "object": "天体唱片机",
+      "speech": "只有摆了唱片的轨道才会画出细灰线。",
+      "fingerprint": "f2c983e05b8cb7b72d603a7106c5bd4eb09c965cf2b322005668700157c9149f"
+    },
+    "discspeed": {
+      "object": "天体唱片机",
+      "speech": "内圈唱片公转快，外圈绕一圈花的时间更长。",
+      "fingerprint": "c8fea740623538b83d77c58d1e5185ac9aa851b872ede927ac46a80314488efa"
+    },
+    "discdismiss": {
+      "object": "天体唱片机",
+      "speech": "在商城收起唱片机，音乐也会停下来。",
+      "fingerprint": "c1a3195d16c1cabae2b03cb82a6a89a62096df37d1efd6630a13e9a3f6c905a9"
+    },
+    "discrestore": {
+      "object": "天体唱片机",
+      "speech": "再取出唱片机，原来放上轨道的唱片会回来。",
+      "fingerprint": "195c37ee1583ac7ef26995bac619406e53b21c07326a923178cdbb9c7d97bf50"
+    },
+    "discpair": {
+      "object": "天体唱片机",
+      "speech": "钢琴和琵琶只能取出一款，换外观不用重做唱片。",
+      "fingerprint": "5004c60caffe6f69e1b59d2034a95e8fa142457713920a8110ea8ce79c2c8cfa"
+    },
+    "discbands": {
+      "object": "天体唱片机",
+      "speech": "播放时只显示当前曲目，拿起铃铛再看其他歌。",
+      "fingerprint": "583789f09c5f21b6663bc2789e8a28cae9bec9bb3c529e527562bf8b0d3341cb"
+    },
+    "disccancel": {
+      "object": "天体唱片机",
+      "speech": "等待播放时再捏起铃铛，就取消这次起播。",
+      "fingerprint": "c08af2bee40172b270e315baa4c3bee338bb8813b9c76ff511e7b24f7f3c46cb"
+    }
+  }
+}

@@ -41,7 +41,7 @@ enum class CompanionUtterance(
 ) {
 
     /** 「过来」：飞到眼前悬停、等玩家手势（问候音，需求 §c 原文"发出啾啾鸟叫声"）。 */
-    COME("啾啾！我来啦", CompanionSound.CHIRP_GREETING),
+    COME("啾！我来啦", CompanionSound.CHIRP_GREETING),
 
     /** 「去那边」：已经解算出落点，起飞过去。 */
     GO_THERE("啾！这就过去", CompanionSound.CHIRP_HAPPY),
@@ -69,6 +69,17 @@ enum class CompanionUtterance(
 
     /** 采蜜途中花被玩家搬走：这段飞行已经没有意义，退回悬停并问一句。 */
     FLOWER_MOVED("啾？花呢", CompanionSound.CHIRP_ANXIOUS),
+
+    /**
+     * 「回去」：已经朝休息支架起飞（需求 2026-12-14）。
+     *
+     * 用轻快音而不是"服从"的短音：回支架对鸟来说是"回家"，不是被赶走；
+     * 与 [COME]（问候音）成对，玩家听得出两个方向相反的动作。
+     */
+    GO_BACK("啾！回去啦", CompanionSound.CHIRP_HAPPY),
+
+    /** 「回去」但没有休息支架（没召唤 / 已收起）：说明原因，不制造空飞。 */
+    NO_PERCH("啾？栖杆呢", CompanionSound.CHIRP_BORED),
     ;
 
     init {

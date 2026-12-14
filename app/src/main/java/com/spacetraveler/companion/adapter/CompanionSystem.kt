@@ -5,6 +5,8 @@ import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.companion.CompanionTask as Task
+import com.spacetraveler.companion.CompanionTaskClock
 import com.spacetraveler.companion.CompanionClip
 import com.spacetraveler.companion.CompanionBubbleText
 import com.spacetraveler.companion.CompanionCommand
@@ -18,6 +20,9 @@ import com.spacetraveler.companion.CompanionOutcome
 import com.spacetraveler.companion.CompanionPilot
 import com.spacetraveler.companion.CompanionRoam
 import com.spacetraveler.companion.CompanionSound
+import com.spacetraveler.companion.CompanionSpeechEvent
+import com.spacetraveler.companion.CompanionSpeechInput
+import com.spacetraveler.companion.CompanionSpeechPolicy
 import com.spacetraveler.companion.CompanionSpec
 import com.spacetraveler.companion.CompanionUtterance
 import com.spacetraveler.companion.CompanionVoice
@@ -34,6 +39,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import android.media.MediaPlayer
+import com.spacetraveler.companion.CompanionGuide
+import com.spacetraveler.companion.AstronomyCard
+import com.spacetraveler.companion.SkyQuestion
+import java.io.File
 import kotlin.math.abs
 import java.util.Locale
 
@@ -72,7 +88,8 @@ private const val TAG_BIRD = "SpaceTraveler"
  * | 玩家手势（掌心向上 / 食指） | ✅ 「过来」后 20 s 窗口内落手 / 绕指（`companion/CompanionHand.kt`） |
  * | 叫声 / 振翅音效 | ✅ 程序化合成的六条素材（`tools/asset/make_companion_sounds.py`），两个空间音源：振翅挂鸟背、鸟鸣挂鸟头 |
  * | 气泡文本 | ✅ 只说**鸟自己的一句话**（`companion/CompanionUtterance`），每条必配一条鸟鸣；不回显玩家指令 |
- * | AI 通道 / STT | ❌ 下一阶段（ADR-0032 / 可行性 §2.1–§2.2） |
+ * | AI 通道 | ❌ 下一阶段（ADR-0032） |
+ * | STT 语音输入 | ✅ 两条通道可切：默认 PICO PPS（`PpsSpeechInput`），备选系统 `SpeechRecognizer`（`SystemSpeechInput`；该机 Qualcomm 服务实测必失败）；`bird mic engine pps/system` 切换 |
  * | 栖杆玩家抓放 | ❌ 本轮自动放置，抓握接线是下一阶段 |
  *
  * @param surfacesProvider 当前房间水平面（内容空间）；组合根每帧给最新一份
@@ -80,6 +97,7 @@ private const val TAG_BIRD = "SpaceTraveler"
 class CompanionSystem private constructor(
     /** 应用上下文：只给 [CompanionAudio] 读 `res/raw` 与写缓存目录用（不持有 Activity）。 */
     private val context: Context,
+    private val petName: () -> String,
     private val surfacesProvider: () -> List<HorizontalSurface>,
 ) {
 
@@ -117,11 +135,11 @@ class CompanionSystem private constructor(
     private var tabletFrameProvider: () -> TabletDeployFrame? = { null }
 
     /** 当前任务（时间线的唯一状态）。 */
-    private var task: Task = Task.IDLE
-        private set
+    private val clock = CompanionTaskClock()
+    private val task get() = clock.phase
 
     /** 当前任务已进行的秒数（等待 / 播采蜜动画）。 */
-    private var taskSeconds = 0f
+    private val taskSeconds get() = clock.seconds
 
     /** 自发巡视的倒计时（秒）。 */
     private var roamCountdown = CompanionSpec.ROAM_INTERVAL_MAX_SECONDS
@@ -136,7 +154,7 @@ class CompanionSystem private constructor(
     private var eatCooldown = 0f
 
     /** 静音剩余秒数（「安静」的 60 分钟）。 */
-    private var quietSeconds = 0f
+    private var quietSeconds by clock::quietSeconds
 
     /** 本次召唤后是否已经"落过杆"（避免空闲时每帧重新起飞）。 */
     private var perchedSinceSummon = false
@@ -160,6 +178,21 @@ class CompanionSystem private constructor(
     private val voice: CompanionAudio = CompanionAudio.create(context)
 
     /**
+     * **语音输入**（默认 PICO PPS；可切到系统 `RecognitionService`）。
+     *
+     * 场景绑定后可询问教程，动作另按在场状态过滤。
+     * [dispose] → [CompanionSpeechInput.stop]。调试可用 `bird mic on|off` 单独控制，
+     * 通道用 `bird mic engine pps|system` 切换（默认 PPS 的依据见 [SpeechEngineSwitch] 的类注释）。
+     *
+     * 最终文本走 [say] —— 与 `bird say` 同一条解析器，所以"真机听得懂、模拟器里调不出来"
+     * 这件事不会再出现（两条来源都在同一张词表上）。
+     */
+    private val speech = SpeechEngineSwitch(context, ::onSpeechEvent)
+
+    /** 最近一条局部识别文本（同一句会重复上报，只在变化时打日志）。 */
+    private var lastPartialSpeech: String = ""
+
+    /**
      * 距上一次鸟鸣的秒数（限频用；[CompanionVoice.ambientChirp] 按饥饿分档给它不同的门槛）。
      *
      * 初值取得比任何门槛都大：召唤后第一帧就该能叫一声，而不是等满 60 s。
@@ -169,8 +202,8 @@ class CompanionSystem private constructor(
     /** 本帧可用的玩家手势（内容空间）；由组合根每帧喂进来，`null` = 这一帧没有有效手势。 */
     private var handTarget: CompanionHandTarget? = null
 
-    /** 「过来」之后等手势的剩余秒数；`<= 0` = 不再等（自己去巡视）。 */
-    private var handWaitSeconds = 0f
+    private val handWaitSeconds get() =
+        if (task == Task.COME_WAIT) (CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS - taskSeconds).coerceAtLeast(0f) else 0f
 
     /**
      * 手势已经消失多久（秒）。
@@ -182,6 +215,17 @@ class CompanionSystem private constructor(
 
     /** 绕指相位（弧度）：只在 [Task.FINGER_ORBIT] 里累加，进入时归零。 */
     private var orbitRadians = 0f
+
+    /**
+     * 「只叫了名字、没给指令」后还要补叫几声（需求 2026-12-14：两声表示疑惑）。
+     *
+     * 不在 [say] 里连调两次 `chirp`：两个音源共享同一条播放通道，同帧连发会糊成一声。
+     * 所以第一声当帧响、第二声由 [advance] 按 [CompanionSpec.CONFUSED_CHIRP_GAP_SECONDS] 补。
+     */
+    private var confusedChirpsRemaining = 0
+
+    /** 下一声疑惑鸣叫的倒计时（秒）；`<= 0` 且 [confusedChirpsRemaining] > 0 时补一声。 */
+    private var confusedChirpDelaySeconds = 0f
 
     /** 最近一次摆位的鸟身位置（米，内容空间）；只用于 `bird status` 读数与日志。 */
     private var birdPosition: Vec3 = Vec3.ZERO
@@ -240,6 +284,33 @@ class CompanionSystem private constructor(
         voice.playChirp(sound)
     }
 
+    /**
+     * 开始"只叫了名字"的疑惑回应：第一声立即响，其余按间隔补。
+     *
+     * 为什么分帧：同一条音源通道同帧连发两次只会听到一声（后一次覆盖前一次），
+     * 而需求要的是玩家**数得清的两声**。
+     */
+    private fun startConfusedChirps() {
+        confusedChirpsRemaining = CompanionSpec.CONFUSED_CHIRP_COUNT
+        confusedChirpDelaySeconds = 0f
+        // 立刻叫第一声；剩下的交给 [advanceConfusedChirps]
+        advanceConfusedChirps(0f)
+    }
+
+    /**
+     * 补"疑惑鸣叫"的剩余声数。
+     *
+     * @param dtSeconds 帧间隔（秒）；0 = 立刻补一声
+     */
+    private fun advanceConfusedChirps(dtSeconds: Float) {
+        if (confusedChirpsRemaining <= 0) return
+        confusedChirpDelaySeconds -= dtSeconds
+        if (confusedChirpDelaySeconds > 0f) return
+        chirp(CompanionSound.CHIRP_BORED)
+        confusedChirpsRemaining--
+        confusedChirpDelaySeconds = CompanionSpec.CONFUSED_CHIRP_GAP_SECONDS
+    }
+
     /** 蜂鸟是否在场（已召唤且实体在）。 */
     val visible: Boolean get() = bird?.visible == true
 
@@ -270,6 +341,8 @@ class CompanionSystem private constructor(
      * @param content 新的场景容器
      */
     fun bindContent(content: SpatialViewContent) {
+        if (this.content !== content) cancelGuide()
+        if (this.content == null && micEnabled) speech.start()
         this.content = content
         // 气泡与鸟同一个容器：容器换了要重建（旧实体已随旧容器销毁）
         bubble?.close()
@@ -294,6 +367,7 @@ class CompanionSystem private constructor(
      * @return 结果（`ok=false` 时世界未变，商城应回滚持有状态）
      */
     fun summon(perchAnchorM: Vec3? = null): CompanionOutcome {
+        if (!birdRequested) cancelGuide()
         birdRequested = true
         if (content == null) return CompanionOutcome.failure("bird：场景容器还没就绪（等下一次同步）")
         ensureBird()
@@ -322,14 +396,15 @@ class CompanionSystem private constructor(
         birdRequested = false
         pilot.request(CompanionMode.OFF)
         pilot.clearDestination()
-        task = Task.IDLE
-        handWaitSeconds = 0f
+        clock.enter(Task.IDLE)
         handLostSeconds = 0f
         bird?.setVisible(false)
         bubble?.hide()
         clearMessage()
         // 收起后不留一个"空中还在嗡嗡"的音源
         voice.setWingHum(false)
+        confusedChirpsRemaining = 0
+        cancelGuide()
         Log.i(TAG_BIRD, "BIRD: 已收起（饥饿=${hungerState.readout()}）")
         return CompanionOutcome.success("bird：已收起")
     }
@@ -546,17 +621,34 @@ class CompanionSystem private constructor(
      * @return 一行读数（调试回执；**不是**气泡内容 —— 气泡只说鸟自己的话，见 `CompanionUtterance`）
      */
     fun say(text: String): String {
-        val parsed = CompanionCommand.parse(text) ?: return "bird：这句话不是对我的（未解析）"
+        val started = System.nanoTime()
+        val request = CompanionCommand.route(text, birdRequested, bird != null, petName())
+        Log.d(TAG_BIRD, "BIRD: route=${request.javaClass.simpleName} us=${(System.nanoTime() - started) / 1000}")
+        val parsed = when (request) {
+            CompanionCommand.Request.Ignore -> return "bird：未呼叫"
+            CompanionCommand.Request.Inactive -> return "bird：收起中，忽略动作"
+            CompanionCommand.Request.NameOnly -> {
+                startConfusedChirps()
+                return "bird：只叫了名字，没有指令（疑惑鸣叫 ${CompanionSpec.CONFUSED_CHIRP_COUNT} 声）"
+            }
+            is CompanionCommand.Request.Question -> return requestGuide(request.body, text.trimEnd().lastOrNull() in listOf('？', '?'))
+            is CompanionCommand.Request.Action -> request.parsed
+        }
+        if (clock.renew(parsed.intent)) {
+            Log.i(TAG_BIRD, "BIRD: 重复指令=${parsed.intent.designName} 保持=${task.designName}")
+            return "bird：${parsed.intent.designName}（继续当前动作）"
+        }
+        cancelGuide()
         // 任何有效命令都打断静音（需求：直到被新命令打断）
         quietSeconds = 0f
         when (parsed.intent) {
             CompanionCommand.Intent.COME -> {
                 if (bird == null) return "bird：还没召唤"
-                cancelTask()
+                perchedSinceSummon = true
+                clock.enter(Task.COME_WAIT)
                 pilot.clearDestination()
                 pilot.request(CompanionMode.HOVER)
                 // 需求：飞到眼前悬停后等玩家做手势（落手 / 绕指），20 s 没有就自己去巡视
-                handWaitSeconds = CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS
                 handLostSeconds = 0f
                 speak(CompanionUtterance.COME)
                 Log.i(TAG_BIRD, "BIRD: 指令=过来")
@@ -576,15 +668,29 @@ class CompanionSystem private constructor(
                             speak(CompanionUtterance.NO_LANDING)
                             return "bird：视线上没有可落的水平面（平视 / 抬头时没有落点）"
                         }
-                cancelTask()
-                task = Task.GO_THERE
-                taskSeconds = 0f
+                clock.enter(Task.GO_THERE)
+                perchedSinceSummon = true
                 pilot.flyTo(target, landing = true, lookAtM = eyeM)
                 speak(CompanionUtterance.GO_THERE)
                 Log.i(TAG_BIRD, "BIRD: 指令=去那边 → (${fmt(target)})")
                 return "bird：去那边 → (${fmt(target)})"
             }
             CompanionCommand.Intent.EAT -> return startEating(manual = true)
+            CompanionCommand.Intent.GO_BACK -> {
+                if (bird == null) return "bird：还没召唤"
+                val rig = perch
+                if (rig == null) {
+                    // 没有支架就不空飞（同「没看到花」的口径）：说明原因，等玩家取出栖杆。
+                    speak(CompanionUtterance.NO_PERCH)
+                    Log.i(TAG_BIRD, "BIRD: 指令=回去，但场景里没有休息支架")
+                    return "bird：回去 —— 没有休息支架（先在商城取出栖杆）"
+                }
+                perchedSinceSummon = true
+                startPerchFlight()
+                speak(CompanionUtterance.GO_BACK)
+                Log.i(TAG_BIRD, "BIRD: 指令=回去 → 休息支架(${fmt(rig.baseM)})")
+                return "bird：回去（飞回休息支架）"
+            }
             CompanionCommand.Intent.QUIET -> {
                 // 先说完这一句（含那一声叫），再进静音期 —— 反过来的话 `speak` 会拦掉它，
                 // 玩家点「安静」就什么反馈都没有了。
@@ -596,11 +702,192 @@ class CompanionSystem private constructor(
         }
     }
 
+    private var micEnabled = true
+    private var guideJob: Job? = null
+    private var guideSpeaking = false
+    private val guide = scope.async(Dispatchers.Default) {
+        context.assets.open("guide/answers.txt").bufferedReader().use { CompanionGuide(it.readLines()) }
+    }
+
+    private val cards = scope.async(Dispatchers.IO) {
+        context.assets.open("guide/astronomy.json").bufferedReader().use { AstronomyWindow.read(it.readText()) }
+    }
+    private var cardNavigator: com.pico.spatial.ui.platform.containers.SpatialNavigator? = null
+    private var lockedName: () -> Pair<String, String>? = { null }
+
+    private var skyReading: (SkyQuestion) -> SkyQuestion.Result? = { null }
+
+    fun bindAstronomy(
+        navigator: com.pico.spatial.ui.platform.containers.SpatialNavigator,
+        target: () -> Pair<String, String>?,
+        reading: (SkyQuestion) -> SkyQuestion.Result?,
+    ) {
+        skyReading = reading
+        cardNavigator = navigator
+        lockedName = target
+    }
+
+    private fun cancelGuide() {
+        guideJob?.cancel()
+        guideJob = null
+        guideSpeaking = false
+    }
+
+    /** 预录台词不包含唤醒词。播放和尾音期间丢弃识别结果，避免频繁重建 PPS 引擎。 */
+    private fun requestGuide(body: String, explicitQuestion: Boolean): String {
+        if (guideSpeaking || body.isBlank()) return "bird：未处理"
+        guideJob?.cancel()
+        guideJob = scope.launch {
+            try {
+                val target = lockedName()
+                val library = guide.await()
+                val started = System.nanoTime()
+                val question = SkyQuestion.parse(body)
+                val reading = question?.let(skyReading)
+                val daily = library.conversation(body)
+                val topic = when {
+                    question != null -> reading?.name
+                    daily != null -> null
+                    else -> AstronomyCard.subject(body, target?.first)
+                }
+                val classifyNs = System.nanoTime() - started
+                val card = withContext(Dispatchers.IO) {
+                    if (topic.isNullOrBlank()) return@withContext null
+                    fun local(name: String) = LocalAstronomy.lookup(context, name)
+                    val exact = local(topic) ?: cards.await().firstOrNull { topic in it.names }
+                    if (reading != null) {
+                        val info = exact ?: local(reading.kind) ?: cards.await().firstOrNull { reading.kind in it.names }
+                        val hierarchy = reading.hierarchy.takeIf { it.isNotBlank() && it != reading.name }
+                        if (exact != null) {
+                            return@withContext if (reading.clip == "chatlocation" && hierarchy != null)
+                                exact.copy(body = "$hierarchy\n\n" + exact.body) else exact
+                        }
+                        val intro = listOfNotNull(hierarchy, info?.body).joinToString("\n\n")
+                        return@withContext info?.copy(names = listOf(reading.name), kind = reading.kind, body = intro)
+                            ?: AstronomyCard(listOf(reading.name), reading.kind, intro, "", "", "", "星表")
+                    }
+                    exact
+                        ?: target?.takeIf { AstronomyCard.subject(body, null) == null }?.let { (name, kind) ->
+                            val type = local(kind) ?: cards.await().firstOrNull { kind in it.names }
+                            type?.copy(names = listOf(name), kind = kind)
+                        }
+                }
+                if (card != null) {
+                    AstronomyWindow.show(card, checkNotNull(cardNavigator))
+                    return@launch
+                }
+                val selected = withContext(Dispatchers.Default) {
+                    val lookupStart = System.nanoTime()
+                    val result = if (question != null) library.byId(reading?.clip ?: "chatnotarget")
+                    else daily ?: library.afterConversationMiss(body, target != null, explicitQuestion)
+                    Log.d(TAG_BIRD, "BIRD: answer=${result?.id} sky=${question?.mode} us=${(classifyNs + System.nanoTime() - lookupStart) / 1000}")
+                    result
+                } ?: return@launch
+                val answer = library.personalize(selected, petName())
+                val file = withContext(Dispatchers.IO) {
+                    val target = File(context.cacheDir, "guide-${answer.id}.wav")
+                    // 同一问题连续到达时，已取消的后台拷贝不能覆盖正在播放的文件。
+                    val tmp = File.createTempFile("guide", ".wav", context.cacheDir)
+                    try {
+                        context.assets.open("guide/${answer.id}.wav").use { input ->
+                            tmp.outputStream().use { input.copyTo(it) }
+                        }
+                        check(tmp.renameTo(target))
+                    } finally {
+                        tmp.delete()
+                    }
+                    target
+                }
+                val head = bird?.takeIf { birdRequested }?.headM()
+                if (head != null && quietSeconds > 0f) return@launch
+                guideSpeaking = true
+                Log.i(TAG_BIRD, "BIRD-GUIDE: ${answer.id} route=${if (head == null) "global" else "head"}")
+                withTimeout(12_000) {
+                    if (head == null) {
+                        val player = MediaPlayer()
+                        try {
+                            player.setDataSource(file.absolutePath)
+                            player.setVolume(1f, 1f)
+                            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
+                            player.setOnCompletionListener { done.complete(Unit) }
+                            player.setOnErrorListener { _, what, extra ->
+                                done.completeExceptionally(IllegalStateException("MediaPlayer $what/$extra"))
+                                true
+                            }
+                            player.setOnPreparedListener {
+                                if (done.isActive) runCatching { it.start() }.onFailure(done::completeExceptionally)
+                            }
+                            player.prepareAsync()
+                            try { done.await() } finally { done.cancel() }
+                        } finally {
+                            player.release()
+                        }
+                    } else {
+                        message = answer.text
+                        messageSeconds = CompanionBubbleText.SHOW_SECONDS
+                        bubble?.show(answer.text)
+                        try {
+                            val player = voice.playGuide(file, head)
+                            do { delay(80) } while (!player.isCompleted())
+                        } finally {
+                            voice.stopGuide()
+                        }
+                    }
+                }
+                Log.i(TAG_BIRD, "BIRD-GUIDE: 播完 ${answer.id}")
+                delay(350)
+            } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                Log.w(TAG_BIRD, "BIRD-GUIDE: 播放超时")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG_BIRD, "BIRD-GUIDE: 回答失败", e)
+            } finally {
+                if (guideJob === coroutineContext[Job]) guideSpeaking = false
+            }
+        }
+        return "bird：已提交教程检索"
+    }
+
+    /**
+     * 语音事件（主线程）：只有最终文本驱动行为。
+     *
+     * | 事件 | 处理 |
+     * | --- | --- |
+     * | 就绪 | 只打日志（含实际生效的识别服务） |
+     * | 局部 | 只在文本变化时打一行（**不**喂解析器：半句话解析不出命令） |
+     * | 最终 | 走 [say]（与 `bird say` 同一条解析器），把回执写进日志 |
+     * | 失败 | 只打日志；降级行为由 `SystemSpeechInput` 自己负责（重开 / 停麦） |
+     *
+     * @param event 识别器上报的事件（主线程）
+     */
+    private fun onSpeechEvent(event: CompanionSpeechEvent) {
+        if (!micEnabled || guideSpeaking) return
+        when (event) {
+            is CompanionSpeechEvent.Ready ->
+                Log.i(TAG_BIRD, "BIRD-STT: 就绪（服务=${event.provider}）")
+            is CompanionSpeechEvent.Partial -> {
+                if (event.text == lastPartialSpeech) return
+                lastPartialSpeech = event.text
+                Log.i(TAG_BIRD, "BIRD-STT: 局部「${event.text}」")
+            }
+            is CompanionSpeechEvent.Final -> {
+                Log.i(TAG_BIRD, "BIRD-STT: 最终「${event.text}」")
+                // 回调已在主线程（`SystemSpeechInput` 保证），`say` 会改实体与飞行目标，
+                // 所以这里不另起线程；回执写日志供真机取证。
+                val outcome = say(event.text)
+                Log.i(TAG_BIRD, "BIRD-STT: 解析 → $outcome")
+            }
+            is CompanionSpeechEvent.Failure ->
+                Log.w(TAG_BIRD, "BIRD-STT: 失败 ${event.code} — ${event.message}")
+        }
+    }
+
     /**
      * 调试指令（`bird <动作>`）的唯一执行体。
      *
      * 动作：`summon` / `off` / `status` / `say <文本>` / `flower` / `flower off` /
-     * `perch` / `hunger <值>` / `snd <键>` / `bloom [on|off]`。
+     * `perch` / `hunger <值>` / `snd <键>` / `bloom [on|off]` / `mic [on|off|engine <通道>]`。
      *
      * @param argument 动作与参数（小写空格分隔）
      * @return 一行读数
@@ -614,6 +901,32 @@ class CompanionSystem private constructor(
             "summon" -> summon().line
             "off" -> dismiss().line
             "say" -> if (rest.isEmpty()) "bird：say 后面要跟一句话" else say(rest)
+            "mic" ->
+                when {
+                    rest.isBlank() -> speech.statusLine()
+                    rest.equals("status", ignoreCase = true) -> speech.statusLine()
+                    rest.equals("on", ignoreCase = true) -> {
+                        micEnabled = true
+                        speech.start()
+                        "bird：麦克风已开（${speech.statusLine()}）"
+                    }
+                    rest.equals("off", ignoreCase = true) -> {
+                        micEnabled = false
+                        speech.stop()
+                        "bird：麦克风已关"
+                    }
+                    rest.startsWith("engine", ignoreCase = true) -> {
+                        // `bird mic engine pps|system`：切换 STT 通道（选择只在 SpeechEngineSwitch 里）
+                        val key = rest.removePrefix("engine").trim().removePrefix("=").trim()
+                        if (key.isEmpty()) {
+                            "bird：mic engine 后面要跟通道（${SpeechEngine.entries.joinToString("/") { it.key }}）"
+                        } else {
+                            if (SpeechEngine.byKey(key) != null) micEnabled = true
+                            "bird：${speech.select(key)}"
+                        }
+                    }
+                    else -> "bird：mic 只接受 on / off / engine <通道>（裸发读状态）"
+                }
             "flower" ->
                 if (rest == "off") {
                     clearFlower()
@@ -691,6 +1004,7 @@ class CompanionSystem private constructor(
             if (messageSeconds <= 0f) message = null
         }
         if (eatCooldown > 0f) eatCooldown = (eatCooldown - dtSeconds).coerceAtLeast(0f)
+        advanceConfusedChirps(dtSeconds)
 
         val rig = bird ?: run {
             bubble?.hide()
@@ -712,7 +1026,7 @@ class CompanionSystem private constructor(
             eyeM = this.eyeM,
             visible = frame.visible && message != null,
         )
-        taskSeconds += dtSeconds
+        clock.advance(dtSeconds)
         advanceTask(frame, dtSeconds)
         // 采蜜动画必须盖住片段选择：位姿仍在推进，但姿态是"吸食"
         val clip = if (task == Task.EATING) CompanionClip.FEEDING else frame.clip
@@ -754,7 +1068,7 @@ class CompanionSystem private constructor(
         )
         voice.setWingHum(CompanionVoice.wingHumAudible(frame.visible && clip != CompanionClip.PERCHED))
         chirpClock += dtSeconds
-        if (!frame.visible) return
+        if (!frame.visible || guideSpeaking) return
         val calm = task == Task.IDLE || task == Task.PERCH_REST || task == Task.ROAM_HOLD
         if (!calm) return
         CompanionVoice.ambientChirp(
@@ -776,7 +1090,7 @@ class CompanionSystem private constructor(
             "饥饿=${hungerState.readout()} 静音剩=${quietSeconds.toInt()}s $flower 栖杆=${perch != null} " +
             "手势=${handTarget?.kind?.name ?: "无"}" +
             (if (handWaitSeconds > 0f) "（等手势剩 ${handWaitSeconds.toInt()}s）" else "") +
-            " ${voice.statusLine()}"
+            " ${voice.statusLine()} ${speech.statusLine()}"
     }
 
     /** 花的外观状态（`bird status` 与调试回执用）。 */
@@ -784,7 +1098,13 @@ class CompanionSystem private constructor(
         if (rig.blooming) "盛开" else "凋谢（只剩茎与花托）"
 
     /** 释放全部实体与协程（宿主关闭时调；幂等）。 */
+    val flightVoice = FlightVoice(context)
+
     fun dispose() {
+        flightVoice.release()
+        micEnabled = false
+        cancelGuide()
+        speech.stop()
         voice.close()
         bubble?.close()
         bubble = null
@@ -806,11 +1126,13 @@ class CompanionSystem private constructor(
      */
     private fun advanceTask(frame: CompanionFrame, dtSeconds: Float) {
         when (task) {
+            Task.COME_WAIT -> {
+                if (!startHandTask() && handWaitSeconds <= 0f) startRoam()
+            }
             Task.GO_THERE -> if (frame.settled) beginHold(3f)
             Task.EAT_FLY -> when {
                 frame.settled -> {
-                    task = Task.EATING
-                    taskSeconds = 0f
+                    clock.enter(Task.EATING)
                     Log.i(TAG_BIRD, "BIRD: 已落到花上，开始采蜜")
                 }
                 taskSeconds > CompanionSpec.EAT_TIMEOUT_SECONDS -> {
@@ -825,21 +1147,19 @@ class CompanionSystem private constructor(
             Task.HAND_PERCH -> advanceHandPerch(frame, dtSeconds)
             Task.FINGER_ORBIT -> advanceFingerOrbit(dtSeconds)
             Task.ROAM_FLY -> if (frame.settled) beginHold(holdSecondsFor(roamIndex))
-            Task.ROAM_HOLD -> if (taskSeconds >= currentHoldSeconds) {
+            Task.GO_HOLD, Task.ROAM_HOLD -> if (taskSeconds >= currentHoldSeconds) {
                 roamCountdown = CompanionSpec.ROAM_INTERVAL_MIN_SECONDS
                 if (perch != null) startPerchFlight() else cancelTask()
             }
             Task.PERCH_FLY -> if (frame.settled) {
-                task = Task.PERCH_REST
-                taskSeconds = 0f
+                clock.enter(Task.PERCH_REST)
                 clearMessage()
             }
             Task.PERCH_REST -> if (taskSeconds >= CompanionSpec.PERCH_REST_SECONDS) {
                 roamIndex += 1
                 roamCountdown = CompanionSpec.ROAM_INTERVAL_MIN_SECONDS +
                     (holdSecondsFor(roamIndex) * 3f)
-                task = Task.IDLE
-                taskSeconds = 0f
+                clock.enter(Task.IDLE)
             }
             Task.IDLE -> advanceIdle(dtSeconds)
         }
@@ -851,19 +1171,8 @@ class CompanionSystem private constructor(
         // 召唤后的第一件事：落到横杆上（默认休息位）。栖杆是异步加载的，所以每帧试。
         if (!perchedSinceSummon && perch != null) {
             perchedSinceSummon = true
-            handWaitSeconds = 0f
             startPerchFlight()
             return
-        }
-        // 「过来」之后的手势窗口：先看手势（玩家一伸手就落下去），窗口到点还没手势就去巡视
-        if (handWaitSeconds > 0f) {
-            if (startHandTask()) return
-            handWaitSeconds = (handWaitSeconds - dtSeconds).coerceAtLeast(0f)
-            if (handWaitSeconds <= 0f) {
-                Log.i(TAG_BIRD, "BIRD: 等手势超时（${CompanionSpec.HAND_SEEK_TIMEOUT_SECONDS.toInt()} s），去巡视")
-                startRoam()
-                return
-            }
         }
         if (roamCountdown > 0f) roamCountdown -= dtSeconds
         if (hungerState.seeksFood && eatCooldown <= 0f && nectarState.feedable && nectar != null) {
@@ -888,12 +1197,8 @@ class CompanionSystem private constructor(
                 CompanionHandKind.PALM_UP -> Task.HAND_PERCH
                 CompanionHandKind.INDEX_POINT -> Task.FINGER_ORBIT
             }
-        cancelTask()
-        task = next
-        taskSeconds = 0f
+        clock.enter(next)
         handLostSeconds = 0f
-        // 手势窗口用完就清掉：不进手势段时它是"还在等"，进来之后它就是过期读数
-        handWaitSeconds = 0f
         orbitRadians = 0f
         pilot.clearDestination()
         Log.i(
@@ -967,7 +1272,6 @@ class CompanionSystem private constructor(
     private fun endHandTask(reason: String) {
         Log.i(TAG_BIRD, "BIRD: 结束手势段（$reason）")
         cancelTask()
-        handWaitSeconds = 0f
         handLostSeconds = 0f
         orbitRadians = 0f
         startRoam()
@@ -987,9 +1291,8 @@ class CompanionSystem private constructor(
         // 花的姿态由抓放规则保证（只改位置、恒平放，见 `FurnitureGrabPort.acceptsYaw`），
         // 采食点又是"花头上方"（跟着花走），所以只要花存在、还有蜜，鸟就应该能吃。
         if (bird == null) return "bird：还没召唤"
-        cancelTask()
-        task = Task.EAT_FLY
-        taskSeconds = 0f
+        if (manual) perchedSinceSummon = true
+        clock.enter(Task.EAT_FLY)
         val head = rig.headM()
         pilot.flyTo(
             head + Vec3.UP * CompanionSpec.FLOWER_FEED_HOVER_UP_M,
@@ -1022,8 +1325,7 @@ class CompanionSystem private constructor(
             "BIRD: 采蜜完成 吃掉=${taken.given.round1()} 饥饿=${hungerState.readout()} " +
                 "花蜜剩=${nectarState.readout()}",
         )
-        task = Task.IDLE
-        taskSeconds = 0f
+        clock.enter(Task.IDLE)
         pilot.clearDestination()
         if (perch != null) startPerchFlight() else pilot.request(CompanionMode.HOVER)
     }
@@ -1045,9 +1347,7 @@ class CompanionSystem private constructor(
             if (perch != null) startPerchFlight()
             return
         }
-        cancelTask()
-        task = Task.ROAM_FLY
-        taskSeconds = 0f
+        clock.enter(Task.ROAM_FLY)
         // 巡视不落地：悬停在航点上方（需求写的是"悬停 / 降落等待 / 直接离开"三选一，
         // 本轮统一取悬停 —— 落桌面需要逐面判断可栖性，留给下一阶段）
         pilot.flyTo(point + Vec3.UP * CompanionSpec.WAYPOINT_HOVER_UP_M, landing = false, lookAtM = eyeM)
@@ -1057,16 +1357,13 @@ class CompanionSystem private constructor(
     /** 飞回横杆并收翅。 */
     private fun startPerchFlight() {
         val rig = perch ?: return
-        cancelTask()
-        task = Task.PERCH_FLY
-        taskSeconds = 0f
+        clock.enter(Task.PERCH_FLY)
         pilot.flyTo(rig.perchPointM(), landing = true, lookAtM = eyeM)
     }
 
     /** 到一个临时航点后的停留段。 */
     private fun beginHold(seconds: Float) {
-        task = Task.ROAM_HOLD
-        taskSeconds = 0f
+        clock.enter(if (task == Task.GO_THERE) Task.GO_HOLD else Task.ROAM_HOLD)
         currentHoldSeconds = seconds
     }
 
@@ -1079,8 +1376,7 @@ class CompanionSystem private constructor(
 
     /** 终止当前任务（不关实体）。 */
     private fun cancelTask() {
-        task = Task.IDLE
-        taskSeconds = 0f
+        clock.enter(Task.IDLE)
     }
 
     // ---- 实体装配 -----------------------------------------------------------
@@ -1167,39 +1463,6 @@ class CompanionSystem private constructor(
     private fun placeableSurfaces(): List<HorizontalSurface> =
         surfacesProvider().filter { it.kind != HorizontalKind.CEILING }
 
-    /** 任务名（日志 / 状态行口径）。 */
-    private enum class Task(val designName: String) {
-        /** 空闲：等指令 / 等巡视计时。 */
-        IDLE("空闲"),
-
-        /** 「去那边」：飞向注视落点。 */
-        GO_THERE("去那边"),
-
-        /** 飞向花。 */
-        EAT_FLY("去花"),
-
-        /** 采蜜动画中。 */
-        EATING("采蜜"),
-
-        /** 自发巡视：飞向航点。 */
-        ROAM_FLY("巡视飞行"),
-
-        /** 到航点后停留。 */
-        ROAM_HOLD("巡视停留"),
-
-        /** 飞回栖杆。 */
-        PERCH_FLY("回杆"),
-
-        /** 停在杆上。 */
-        PERCH_REST("栖杆休息"),
-
-        /** 落在玩家摊开的手掌上（跟随手移动）。 */
-        HAND_PERCH("落在手上"),
-
-        /** 绕着食指尖飞。 */
-        FINGER_ORBIT("绕指飞行"),
-    }
-
     /** [beginHold] 决定的停留时长（秒）：ROAM_HOLD 段按它判定结束。 */
     private var currentHoldSeconds: Float = 3f
 
@@ -1213,8 +1476,9 @@ class CompanionSystem private constructor(
          */
         fun create(
             context: Context,
+            petName: () -> String,
             surfacesProvider: () -> List<HorizontalSurface>,
-        ): CompanionSystem = CompanionSystem(context, surfacesProvider)
+        ): CompanionSystem = CompanionSystem(context, petName, surfacesProvider)
     }
 }
 

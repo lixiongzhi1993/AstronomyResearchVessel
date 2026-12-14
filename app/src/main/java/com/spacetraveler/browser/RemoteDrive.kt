@@ -161,3 +161,27 @@ fun parentRemotePath(path: String): String? {
     val parent = normalized.substringBeforeLast('/', missingDelimiterValue = "")
     return if (parent.isEmpty()) "/" else parent
 }
+
+/** 只导入明确的网络地址，拒绝包含账号、口令或查询参数的链接。 */
+internal fun importDriveAddress(raw: String): Pair<RemoteDriveKind, String>? {
+    val text = raw.trim()
+    if (text.length > 2048 || text.any { it.isISOControl() }) return null
+    val address = when {
+        text.startsWith("\\\\") -> "smb://" + text.drop(2).replace('\\', '/')
+        text.startsWith("webdav://", true) -> "http://" + text.substringAfter("://")
+        text.startsWith("webdavs://", true) -> "https://" + text.substringAfter("://")
+        else -> text
+    }
+    val uri = runCatching { java.net.URI(address.replace(" ", "%20")) }.getOrNull() ?: return null
+    if (uri.host.isNullOrBlank() || uri.userInfo != null || uri.query != null || uri.fragment != null ||
+        uri.port == 0 || uri.port > 65535
+    ) return null
+    return when (uri.scheme?.lowercase()) {
+        "smb" -> {
+            if (uri.path.removePrefix("/").substringBefore('/').isBlank() || ':' in uri.host) return null
+            RemoteDriveKind.SMB to "smb://${uri.rawAuthority}${uri.path}"
+        }
+        "http", "https" -> RemoteDriveKind.WEBDAV to "${uri.scheme.lowercase()}://${uri.rawAuthority}${uri.rawPath}"
+        else -> null
+    }
+}

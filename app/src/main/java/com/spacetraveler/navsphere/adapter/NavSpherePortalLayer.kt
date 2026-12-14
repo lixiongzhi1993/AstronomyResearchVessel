@@ -226,6 +226,10 @@ class NavSpherePortalLayer(
         // 两个四元数**必须分开**：窗外那条圈乘了天球旋转，球面上这条漏乘就是 BUG-0034。
         val modelQuat = state?.modelAttitude?.toSdkQuat() ?: Quat.identity()
         val skyQuat = state?.skyRotation?.toSdkQuat() ?: Quat.identity()
+        // 目标光点层的旋转与逃逸圈**可以不同**：贴地带的 `skyRotation` 是 `R_ground`（窗外星空
+        // 跟地平线走），而光点必须与准星同基（`Δ` 蕴含 `R_flight`）。默认两者相等，
+        // 见 `NavSphereRenderState.targetSkyRotation`（2026-12-14 需求 1）。
+        val targetQuat = state?.targetSkyRotation?.toSdkQuat() ?: skyQuat
         val visible = navSphereLayerVisibility(state)
         val centerM = state?.centerM
 
@@ -246,12 +250,17 @@ class NavSpherePortalLayer(
                             transform.setScaleVector(scale)
                         }
                     }
-                    listOf(mirror.ring, mirror.dots).forEach { entity ->
-                        entity.components[TransformComponent::class.java]?.let { transform ->
-                            transform.setPosition(local)
-                            transform.setQuaternion(skyQuat)
-                            transform.setScaleVector(scale)
-                        }
+                    // 逃逸圈：`skyQuat`
+                    mirror.ring.components[TransformComponent::class.java]?.let { transform ->
+                        transform.setPosition(local)
+                        transform.setQuaternion(skyQuat)
+                        transform.setScaleVector(scale)
+                    }
+                    // 光点层：`targetQuat`（默认与 `skyQuat` 相同，贴地带两者不同）
+                    mirror.dots.components[TransformComponent::class.java]?.let { transform ->
+                        transform.setPosition(local)
+                        transform.setQuaternion(targetQuat)
+                        transform.setScaleVector(scale)
                     }
                 }.onFailure { error ->
                     Log.w(

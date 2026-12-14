@@ -49,9 +49,9 @@ class SurfaceAmbientLightTest {
     fun `产品地面反弹份额留在实测标定区间内`() {
         // 判据：0.10–0.20 是 2026-11-24 用户反馈后重新定的区间（"地面附近太亮" ⇒ 从 0.40 降下来）。
         // 机腹亮度与份额的现场关系是 ≈ 1.6 + 50.3 × 份额，所以 0.15 ≈ 9/255：
-        // 轮廓可见但不发光，"照亮四周"改由形象随身的点光源承担（`AvatarLamp`）。
+        // 轮廓可见但不发光。
         // 有人把它改回 0.40（机腹 24/255、地面附近整片偏亮）或调出区间时，这条会失败 ——
-        // 必须重新拍一组读数并更新 `changes/2026-11-24-avatar-lamp-and-third-person-stick.md`。
+        // 必须重新拍一组读数。
         val share = SurfaceAmbientLightModel.GROUND_BOUNCE_SHARE
         assertTrue("产品份额 $share 超出实测标定区间 0.10–0.20", share in 0.10f..0.20f)
     }

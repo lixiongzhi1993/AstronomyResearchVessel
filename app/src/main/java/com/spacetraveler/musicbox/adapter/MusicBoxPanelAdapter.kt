@@ -135,20 +135,24 @@ class MusicBoxPanelAdapter(
         return result
     }
 
-    override fun localTracks(): List<MusicBoxLocalTrackRow> =
-        system.localAudio().map { entry ->
-            MusicBoxLocalTrackRow(
-                uri = entry.uri,
-                label = entry.label,
-                artist = entry.artist,
-                durationMs = entry.durationMs,
-            )
+    override suspend fun localTracks(): List<MusicBoxLocalTrackRow> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (!audioPermissionGranted()) return@withContext emptyList()
+            LocalAudioLibrary.list(context).map { entry ->
+                MusicBoxLocalTrackRow(
+                    uri = entry.uri,
+                    label = entry.displayName,
+                    folder = entry.folder,
+                    artist = entry.artist,
+                    durationMs = entry.durationMs,
+                )
+            }
         }
 
     override fun audioPermissionGranted(): Boolean = system.audioPermissionGranted()
 
     override fun requestAudioPermission(): String {
-        if (system.audioPermissionGranted()) return refreshLocalTracks()
+        if (system.audioPermissionGranted()) return "music：已授权"
         // 运行时权限只有 Activity 能发起；这里的 context 是平板 Compose 的上下文（含 Activity）。
         val sent = MusicAudioAccess.request(context)
         actionNote =
@@ -158,12 +162,6 @@ class MusicBoxPanelAdapter(
                 "这台设备弹不出权限对话框（可到系统设置里手动授权）"
             }
         return actionNote
-    }
-
-    override fun refreshLocalTracks(): String {
-        val result = system.refreshLocalAudio()
-        actionNote = result
-        return result
     }
 
     override fun addTrack(fingerprint: String, uriOrPath: String): String {

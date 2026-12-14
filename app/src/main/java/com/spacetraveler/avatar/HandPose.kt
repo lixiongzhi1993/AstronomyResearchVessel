@@ -124,7 +124,7 @@ data class HandFrame(
      * | 来源 | 判定点 | 为什么 |
      * | --- | --- | --- |
      * | 手部追踪 / 调试注入 | [fistGripPointM] | 拳头握住物体时，物体躺在**指根连线**上，不在掌心 |
-     * | 手柄 | 腕位姿 | 手柄只有一个腕位姿，而那个位姿**就是握持点**（≈ 掌心）；`AvatarHandBinding` 为了画手挂件才沿 `−X` 退 6 cm |
+     * | 手柄 | 腕位姿 | 手柄只有一个腕位姿，而那个位姿**就是握持点**（≈ 掌心） |
      *
      * ## 为什么从掌心改到指根（2026-12-09 真机）
      *
@@ -181,6 +181,29 @@ data class HandFrame(
             val length = toKnuckles.length()
             if (length < MIN_PALM_TO_KNUCKLE_M) return palm
             return centroid + toKnuckles * (FIST_GRIP_ADVANCE_M / length)
+        }
+
+    /**
+     * **掐捏接触点**（米，Stage 坐标）：拇指尖与食指尖的中点；缺关节时为 `null`。
+     *
+     * ## 为什么掐捏不能用 [grabPointM]（2026-12-11 真机反馈）
+     *
+     * 握持腔在**指根连线**上（掌前约 13.5 cm），而掐捏的真实接触点在**指尖**
+     * （掌前约 17 cm）：两者相差 3.5 cm，且方向固定差"指尖那一段"。
+     * 用握持腔去点一颗 3.5 cm 的缩略唱片（命中半径 5.75 cm）时，这 3.5 cm 白白吃掉
+     * 61% 的容差，观感就是"看着点上了却没选中"。
+     *
+     * 设计口径是"玩家**手指**点击选中此天体"（`docs/design/celestial-music-box.md` §9.1），
+     * 所以掐捏必须用指尖，不能用握持腔。
+     *
+     * 只读到 `THUMB_TIP` / `INDEX_TIP` 两个关节；任一缺失返回 `null`（调用方退回握持腔），
+     * 因为"只有一个指尖"算不出接触点。
+     */
+    val pinchPointM: Vec3?
+        get() {
+            val thumbTip = joints[HandJointKind.THUMB_TIP]?.positionM ?: return null
+            val indexTip = joints[HandJointKind.INDEX_TIP]?.positionM ?: return null
+            return (thumbTip + indexTip) * 0.5f
         }
 
     /**
@@ -291,7 +314,7 @@ private const val FIST_GRIP_ADVANCE_M: Float = 0.03f
  * ## 失败口径
  *
  * `sample()` **不抛异常**：没权限、追踪没启动、平台还没给第一帧时返回空列表。
- * 调用方（`AvatarRigEntity`）把空列表当成"这一帧没有手"，保持上一帧姿势或隐藏手挂件，
+ * 调用方把空列表当成"这一帧没有手"，保持上一帧判定或按无手处理，
  * 不要用上一次的旧数据硬撑（旧数据会让手粘在空气里）。
  */
 interface HandJointSource {

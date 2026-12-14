@@ -81,7 +81,7 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 682, mutableFields = 368, functions = 533, packages = 42),
+                shape = Shape(importLines = 684, mutableFields = 356, functions = 530, packages = 43),
                 reason =
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
@@ -430,8 +430,83 @@ object HostBudgetRules {
                         "与「调试指令转发一行」—— 帧节拍和眼位只有组合根拿得到。商城那一侧走 " +
                         "`tablet/StoreHost` 的既有注入（三个 lambda），**没有**新增字段。" +
                         "**这笔债记在 `nextSlice`**：`birdLine` 与 companion 的 advance 调用可随 " +
-                        "`FrameContext` 一起搬进 `tablet/CompanionHost`。",
-                measuredOn = "2026-12-11",
+                        "`FrameContext` 一起搬进 `tablet/CompanionHost`。" +
+                        "2026-12-11 **-1 可变字段 / -0 函数 / -0 import**（实测 682 / 367 / 533 / 42，传送出口换资产）：" +
+                        "GLB 的异步加载（作用域 / 正在加载 / 本次停靠已尝试）与抓握端口工厂搬进同包 " +
+                        "`tablet/EgressPadHost.kt` —— 这些状态是「一次加载的进行时」，与帧节拍 / Stage " +
+                        "生命周期无关，按「涨之前先搬」处理；组合根只多一个 `val`。" +
+                        "2026-12-11 **+9 import / +0 字段 / +0 函数 / +1 包**（实测 691 / 367 / 533 / 43，" +
+                        "眼追 → 指向射线 + 远景皮肤图集）：9 条 import = `gaze` 3 条（`GazePipeline` / " +
+                        "`GazeResult` / `EyeTrackingSource`）+ `hud` 6 条（`HudEyeTrace` / `HudNearestPanel` / " +
+                        "`buildHudEyeTraceLine` / `hudEyeTraceKeyOf` / `hudNearestPanel` / `toHudPointer`）；" +
+                        "新包只有 `gaze`（`hud` 早就在册）。**为什么必须在这里**：眼追样本要按帧喂进 HUD 的" +
+                        "「谁在指」通道，而帧节拍、HUD 显隐与平台 `SpatialViewContent` 的眼追句柄只有组合根" +
+                        "拿得到；合成链、稳定器、起点选择全在 `gaze/`（有 JVM 用例），组合根只多两处调用。" +
+                        "可变字段没涨：眼追缓存的节流器是 `hud/HudEyeTrace` 的 `val` 句柄。" +
+                        "**这笔债记在 `nextSlice`**：眼追这两处接触点可随 `FrameContext` 搬进 `tablet/GazeHost`。" +
+                        "2026-12-12 **+2 import / +1 函数**（实测 693 / 367 / 534 / 43，CDLOD 着色器基准探针）：" +
+                        "import 是 `debug/probe/surface/CdlodShaderBench` 与 `debug/command/CdlodBenchMode`；函数是 " +
+                        "`cdlodShaderBenchLine`（`cdlod` 调试指令执行体，与 `musicBoxLine` / `birdLine` 同一形态）。" +
+                        "基准探针本身（烘焙 / 采样 / 计时）全在 `debug/probe/surface/CdlodShaderBench.kt`（纯函数，有 JVM 用例），" +
+                        "组合根只做「调试指令转发 + 帧节拍喂参」两件事 —— 帧节拍与命令通道只有组合根拿得到。" +
+                        "**这笔债记在 `nextSlice`**：`cdlodShaderBenchLine` 可随 `FrameContext` 一起搬进 `tablet/CdlodHost`。" +
+                        "2026-12-12 **+1 import**（实测 694 / 367 / 534 / 43，BUG-0375 复现第 2 次修）：`AttitudeFrame`。" +
+                        "姿态口径从「用 `terrainSurfaceRigBodyLabel != null` 反推」改成 `FlightState.attitudeFrame` 显式状态" +
+                        "（与 `A` 同一次原子更新），组合根要在 `headingFrame` 判定 / 贴地摆位 / 摆平段 / `surface attitude` " +
+                        "四处指名 `AttitudeFrame`。枚举本体与字段都在 `flight` 包（不进本类），组合根只多这一条 import。" +
+                        "详见 `docs/bugs/BUG-0375` 复现第 2 次。" +
+                        "2026-12-12 **+1 import / +1 可变字段 / +1 函数**（实测 695 / 368 / 535 / 43，" +
+                        "v3 单一树 CDLOD 地形 rig 接线 R1-E）：import 是 `surface/cdlod/adapter/CdlodSurfaceRig`；" +
+                        "字段是 `cdlodSurfaceRig`（`private var`，与 `terrainSurfaceRig` 同一形态，世界重建时现取" +
+                        "`universeWorld` 不重建 rig）；函数是 `advanceCdlodTerrain`（`advanceTerrainBand` 顶部的 " +
+                        "`DebugSwitches.cdlodEnabled` 分支走它，与旧 T3 槽位流互斥）。**为什么必须在这里**：" +
+                        "它要读 `space`（`setTerrainOwnedBody` / `hideSurfaceView` / `sharedUniverseWorldRoot`）、" +
+                        "`flight.skyRotation`、`surfaceBands`（太阳方向）、`terrainSunZenithBody` / " +
+                        "`lastSurfaceHandover` / `flowT3Label` 这些组合根的单一状态，还要复用 `terrainFieldOf` / " +
+                        "`terrainPlacementViewpointM` / `currentEyePositionM` 三个本类私有入口 —— 与 " +
+                        "`advanceTerrainBand` / `terrainRigOrCreate` 是同一条「谁在编排本帧画面」的职责，" +
+                        "搬进领域包就要把 Stage 生命周期与窗口归属反向暴露成接口（违反 `modular-decoupling`）。" +
+                        "重活（共享网格 / 实例增删 / 材质 uniform）全在 `CdlodSurfaceRig`（`surface/cdlod/adapter/`），" +
+                        "节点选择 / morph / 高度场在 `surface/cdlod/` 纯 Kotlin（有 JVM 用例）。" +
+                        "**这笔债记在 `nextSlice`**：`advanceCdlodTerrain` + `cdlodSurfaceRig` 可随 " +
+                        "`FrameContext` 一起搬进 `tablet/CdlodTerrainHost`。" +
+                        "2026-12-13 **+2 可变字段（补登记，R3 大气验收漏同步）**（实测 695 / 370 / 535 / 43，" +
+                        "CDLOD 大气读数探针）：`cdlodAtmosphereReadout` 与 `lastCdlodAtmosphereLogNanos`。" +
+                        "R3 验收「大气 60→120 km 连续淡入」需要日志判据，而 `TerrainLayerProbe.note` 只服务 " +
+                        "v2 瓦片流路径，CDLOD 路径（`advanceCdlodTerrain`）没有等价读数，故每帧在 " +
+                        "`advanceCdlodTerrain` 末尾刷新 `cdlodAtmosphereReadout`（`surface cdlod rig status` / " +
+                        "`surface gpu status` 读到「大气=穹=X 晕=Y 太阳盘=亮|收」），`lastCdlodAtmosphereLogNanos` " +
+                        "是 `CDLOD-ATMOS` 日志的限流时间戳，与读数成对存在。本轮同步 Shape 时发现此前漏登记，补上。" +
+                        "2026-12-13 **+1 import / +0 可变字段 / +0 函数**（实测 696 / 370 / 535 / 43，" +
+                        "全沉浸取证 `omni on|off`）：import 是 `debug/immersive/OmniCaptureHost`。" +
+                        "球形 Portal 穹顶的建 / 拆与状态（`active` / `rig`）全在 `debug/immersive/`" +
+                        "（`ImmersiveCaptureRig` / `OmniCaptureHost`），组合根只留一个 `val` 句柄、 " +
+                        "`advanceCockpit` 里一处早退（`omniCapture.active`）与指令转发一行。" +
+                        "第一版把 `omniCaptureActive` / `omniCaptureRig` 两个 var 与 `setOmniCapture` " +
+                        "函数直接写在组合根里（实测 +1 import / +2 字段 / +1 函数），被 `HostBudgetTest` " +
+                        "拦下后改成句柄 —— 与 `AdaptiveFrameHost` / `CockpitShakeHost` 同一种做法。" +
+                        "房间环境（遮挡体 + HUD 三件套）的收起 / 恢复以回调注入，句柄不反向依赖 `tablet`。" +
+                        "2026-12-13 **屏蔽 V2 多阶段地形**（实测 684 / 357 / 530 / 43，全面重构）：" +
+                        "V2 多阶段地表（T0 假盘 → T1 球代理 → T2 壳带 → T3 瓦片槽 → T4 地表 Stage）整体废弃，" +
+                        "组合根删掉 `TerrainTakeoverLatch` / `TerrainTakeoverWait` 的持有与调用、" +
+                        "`advanceTerrainBand` 里的 V2 槽位流装配（`terrainRigOrCreate`）与 7 条旧调试指令" +
+                        "（`SetTerrainReliefDepth` / `SetTerrainDetailTextureMix` / `SetTerrainEdgeBand` / " +
+                        "`SetTerrainSeamStitch` / `SetTerrainDetailMacroStrength` / `SetShipLampGain` / `SetTerrainPath`）" +
+                        "的定义与调用点（`DebugCommand` / `DebugCommandParser` / `SurfaceWorldRig` 空方法一并清理），" +
+                        "地表渲染切到 V3 单一树 CDLOD（`advanceCdlodTerrain`）唯一路径。import / 字段 / 函数只降不升，" +
+                        "`nextSlice` 不变。" +
+                        "2026-12-14 **+2 import / -4 可变字段 / -2 函数**（实测 684 / 356 / 530 / 43，" +
+                        "导航球虚拟目标，需求 2）：**没有往上加**，全部搬出去——" +
+                        "① 虚拟目标的出现 / 消失日志、`nav status` 末尾读数、P12 探针收进 " +
+                        "`navsphere/NavDetourReadout`（带注入的日志 / 追踪回调，JVM 可测），" +
+                        "组合根只留一个 `val` 句柄，删掉 `lastNavDetourLabel` / `lastNavDetourWaypoint` " +
+                        "两个字段与 `logNavDetourChange` / `navDetourStatusText` 两个函数；" +
+                        "② 两处绕行方向合成 `navsphere/NavDetourSources`（出航 / 落点门，优先级在那边一条规则定死），" +
+                        "删掉 `departureDetourSkyDirectionUnit` / `waypointDetourSkyDirectionUnit` 两个字段；" +
+                        "③ 顺手删掉 V2 遗留的死字段 `lastFlowSurfaceMode` 与两条已无用的 import。" +
+                        "第一版把这几样直接写在组合根里（+2 字段 / +2 函数），被 `HostBudgetTest` 拦下后改成句柄 —— " +
+                        "与 `AdaptiveFrameHost` / `OmniCaptureHost` 同一种做法。",
+                measuredOn = "2026-12-13",
                 nextSlice =
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +
@@ -443,7 +518,7 @@ object HostBudgetRules {
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",
-                shape = Shape(importLines = 214, mutableFields = 137, functions = 237, packages = 14),
+                shape = Shape(importLines = 217, mutableFields = 137, functions = 238, packages = 14),
                 reason =
                     "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
                         "黑洞全在一个类里。本轮只上闸，拆分等 R3 单独一轮。" +
@@ -484,8 +559,25 @@ object HostBudgetRules {
                         "新增 `planetProxyLayersOf`。`SURFACE-LAYERS` 必须能回答「窗外空了，是代理被" +
                         "淡出了、还是根本没建」—— 三个事实（`planetProxyFades` 的 alpha、`worldRigs` 的" +
                         "代理实体、ECS `isVisible`）全是本类的私有状态，别处拿不到；它是**只读**诊断，" +
-                        "不改任何行为。搬出去就得把淡出表与 rig 表暴露成公开接口，代价远大于 1 个函数。",
-                measuredOn = "2026-12-11",
+                        "不改任何行为。搬出去就得把淡出表与 rig 表暴露成公开接口，代价远大于 1 个函数。" +
+                        "2026-12-11 **+2 import / 0 可变字段 / 0 函数**（实测 216 / 137 / 249 / 14，" +
+                        "远景皮肤图集 P1 原型）：`DebugSwitches`（`skin atlas on|off` 的唯一开关）与 " +
+                        "`surface/adapter/BodySkinAtlasTextures`（图集 → 平台贴图，按种子 LRU）。**为什么" +
+                        "必须在这里**：代理网格的缓存键要带上「图集开关」（否则 `on`/`off` 复用同一份网格，" +
+                        "切换看起来没生效 —— 2026-12-11 实测过），而缓存键、建件与材质换绑都住在这个类里；" +
+                        "贴图句柄又必须与代理实体同生共死（`clearPlanetSphereProxies` 同步释放）。" +
+                        "烘焙与 UV 换算全在 `surface/`（纯函数 + JVM 用例），本类只多两行接线。" +
+                        "2026-12-12 **+1 import / +1 函数**（实测 217 / 137 / 238 / 14，" +
+                        "问题 2「星辰透出天体」的球面代理 depth-only 遮挡体）：import 是 " +
+                        "`surface/adapter/createSphereProxyOccluderMaterial`（OPAQUE + alpha 0 + depthWrite，" +
+                        "只写深度不画颜色）；函数是 `ensurePlanetProxyOccluder`（世界级一份、幂等，与 " +
+                        "`ensurePlanetProxyEntity` 同球心同半径同网格，位置 / 缩放由 `updatePlanetSphereProxies` " +
+                        "每帧写，球对称所以不进 `rotatingEntities`）。**为什么必须在这里**：遮挡体与球面代理共用 " +
+                        "本类持有的网格句柄、`rig.skyAnchor` 挂载点与 `planetProxyOccluders` 缓存表，材质 / 实体 " +
+                        "也必须随代理一起被 `clearPlanetSphereProxies` 释放 —— 全是本类的私有状态。同轮 " +
+                        "`ensurePlanetProxyEntity` 改签名（多传 `skinTexture`）与 " +
+                        "`isTerrainActive(): Boolean` → `terrainOwnedBodyOrNull(): String?` 的谓词改写都是净 0，不占增量。",
+                measuredOn = "2026-12-13",
                 nextSlice =
                     "先把天空层（`SkyLayers` / `SkyDome` 的调度与状态）摘成 `PortholeSkyStack`；" +
                         "2026-12-06 新增的 `proceduralStar*` 三个字段与 `pumpProceduralStars` 等" +

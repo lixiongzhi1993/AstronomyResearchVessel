@@ -1,0 +1,235 @@
+{
+  "object": "唱片播放排查与进阶操作",
+  "sources": [
+    "docs/design/celestial-music-box.md",
+    "app/src/main/java/com/spacetraveler/musicbox/playback/TrackSequencer.kt",
+    "app/src/main/java/com/spacetraveler/musicbox/playback/PlaybackSession.kt"
+  ],
+  "instructions": "唱片播放排查与进阶操作。按界面入口和实际操作逐项回答。",
+  "clips": [
+    {
+      "id": "howplaybackitema",
+      "answer": "中央乐器代表外观，音乐要从唱片选。",
+      "questions": [
+        "为什么唱片机只有一件乐器",
+        "唱片机中间的琴干嘛用"
+      ]
+    },
+    {
+      "id": "howplaybackitemb",
+      "answer": "钢琴是外观，捏选小球，再把铃铛放到歌名上。",
+      "questions": [
+        "钢琴唱片机怎么放歌",
+        "钢琴能怎么播放音乐"
+      ]
+    },
+    {
+      "id": "howplaybackitemc",
+      "answer": "选轨道上的唱片，捏铃铛放到想听的曲目带上。",
+      "questions": [
+        "琵琶唱片机怎么播放音乐",
+        "琵琶怎么放歌"
+      ]
+    },
+    {
+      "id": "howplaybackitemd",
+      "answer": "在天体唱片点眼睛，握住全息球送进轨道区。",
+      "questions": [
+        "怎么把第一张唱片放上去",
+        "唱片做好了怎么用"
+      ]
+    },
+    {
+      "id": "howplaybackiteme",
+      "answer": "眼睛只管预览，还得取出唱片上轨选歌。",
+      "questions": [
+        "为什么光点眼睛没有播放",
+        "全息预览能听歌吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemf",
+      "answer": "上轨后还得选中唱片，用铃铛挑歌。",
+      "questions": [
+        "为什么把唱片放上去没有声音",
+        "唱片上轨会自动播放吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemg",
+      "answer": "选中只会放大，拿起球顶铃铛选歌才会响。",
+      "questions": [
+        "为什么我选中唱片还不响",
+        "选中唱片会自动播吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemh",
+      "answer": "手里拿着铃铛会暂停，要放上曲目带。",
+      "questions": [
+        "为什么捏住铃铛没有音乐",
+        "捏着铃铛能听歌吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemi",
+      "answer": "看曲名是否留下，等两秒听有没有起播。",
+      "questions": [
+        "如何确认铃铛放对了",
+        "怎么判断落铃成功"
+      ]
+    },
+    {
+      "id": "howplaybackitemj",
+      "answer": "把铃铛放回球顶，再重新选择那首歌。",
+      "questions": [
+        "怎么从头播放当前歌曲",
+        "怎么重播同一首"
+      ]
+    },
+    {
+      "id": "howplaybackitemk",
+      "answer": "同一条带上，离起点转过半圈就是一半。",
+      "questions": [
+        "搓唱片是怎么计算的",
+        "怎么跳到歌曲一半"
+      ]
+    },
+    {
+      "id": "howplaybackiteml",
+      "answer": "看放大唱片上留下的那条带子。",
+      "questions": [
+        "怎么查看正在播放的歌名",
+        "当前曲目名称在哪里"
+      ]
+    },
+    {
+      "id": "howplaybackitemm",
+      "answer": "只保留正在播放的歌名和进度。",
+      "questions": [
+        "播放时为什么有的带子消失",
+        "播放时分界线去哪了"
+      ]
+    },
+    {
+      "id": "howplaybackitemn",
+      "answer": "有多首歌时，随机模式会避开刚播的歌。",
+      "questions": [
+        "随机播放会连着播同一首吗",
+        "随机会立刻重复吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemo",
+      "answer": "不会，末曲播完就往前一首走。",
+      "questions": [
+        "折返会把最后一首播两遍吗",
+        "歌单折返怎么换歌"
+      ]
+    },
+    {
+      "id": "howplaybackitemp",
+      "answer": "先一二三，再二一，接着往回走。",
+      "questions": [
+        "三首歌折返怎么播",
+        "全部循环能举个例子吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemq",
+      "answer": "只有手拿铃铛时才暂停这张唱片的公转。",
+      "questions": [
+        "为什么自动换歌时还在公转",
+        "自动切歌公转会暂停吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemr",
+      "answer": "只停你手上操作的那张，别的照常转。",
+      "questions": [
+        "拿铃铛时所有唱片都停吗",
+        "其他唱片为什么还在转"
+      ]
+    },
+    {
+      "id": "howplaybackitems",
+      "answer": "松手时会选附近的空轨，满了就放不进。",
+      "questions": [
+        "唱片会自动找空轨道吗",
+        "想放的轨道被占了怎么办"
+      ]
+    },
+    {
+      "id": "howplaybackitemt",
+      "answer": "拿起唱片，离中心远一点再放手。",
+      "questions": [
+        "怎么换到更外面的轨道",
+        "外圈唱片怎么放"
+      ]
+    },
+    {
+      "id": "howplaybackitemu",
+      "answer": "每个有唱片的轨道对应一条线。",
+      "questions": [
+        "唱片机一圈灰线代表几张",
+        "怎么分辨占用的唱片轨道"
+      ]
+    },
+    {
+      "id": "howplaybackitemv",
+      "answer": "选好收藏天体，再从本机添加那段音乐生成。",
+      "questions": [
+        "纯音乐可以怎么做成唱片",
+        "怎么把喜欢的歌做成唱片"
+      ]
+    },
+    {
+      "id": "howplaybackitemw",
+      "answer": "可以，加好一首就能生成。",
+      "questions": [
+        "一首歌能做唱片吗",
+        "做唱片一定要十首吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemx",
+      "answer": "至少添加一首，才能生成唱片。",
+      "questions": [
+        "唱片可以不添加音乐吗",
+        "没选歌能生成唱片吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemy",
+      "answer": "不会自动截断，先减少曲目再生成。",
+      "questions": [
+        "唱片超过十首会自动截断吗",
+        "歌太多怎么做唱片"
+      ]
+    },
+    {
+      "id": "howplaybackitemz",
+      "answer": "封面和其他资料也占空间，给它们留点余量。",
+      "questions": [
+        "音频不到五百兆为什么还是超限",
+        "唱片大小只算歌曲吗"
+      ]
+    },
+    {
+      "id": "howplaybackitemaa",
+      "answer": "从其他应用左上角返回，再选天体唱片。",
+      "questions": [
+        "怎么找回平板上的天体唱片应用",
+        "唱片编辑页怎么重新进入"
+      ]
+    },
+    {
+      "id": "howplaybackitemab",
+      "answer": "可以先在平板做唱片，播放前再取出唱片机。",
+      "questions": [
+        "唱片和唱片机哪个先准备",
+        "做唱片一定要先买唱片机吗"
+      ]
+    }
+  ]
+}

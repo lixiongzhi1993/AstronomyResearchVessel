@@ -4,8 +4,10 @@ import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
+import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.surface.SphereProxyMesh
@@ -41,12 +43,17 @@ fun createSphereProxyMeshModel(mesh: SphereProxyMesh): MeshModel {
     val positions = ArrayList<Vector3>(vertexCount)
     val normals = ArrayList<Vector3>(vertexCount)
     val colors = ArrayList<Color4>(vertexCount)
+    val hasUvs = mesh.uvs.size == vertexCount * 2
+    val uvs = if (hasUvs) ArrayList<Vector2>(vertexCount) else null
 
     for (vertex in 0 until vertexCount) {
         val base = vertex * 3
         positions += Vector3(mesh.positions[base], mesh.positions[base + 1], mesh.positions[base + 2])
         normals += Vector3(mesh.normals[base], mesh.normals[base + 1], mesh.normals[base + 2])
         colors += Color4(mesh.colors[base], mesh.colors[base + 1], mesh.colors[base + 2], 1f)
+        if (uvs != null) {
+            uvs += Vector2(mesh.uvs[vertex * 2], mesh.uvs[vertex * 2 + 1])
+        }
     }
 
     return MeshModel(
@@ -54,6 +61,7 @@ fun createSphereProxyMeshModel(mesh: SphereProxyMesh): MeshModel {
         triangleIndices = mesh.indices.toList(),
         normals = normals,
         colors = colors,
+        uv0 = uvs,
     )
 }
 
@@ -98,7 +106,7 @@ fun unitSphereBoundingBox(): BoundingBox =
  * 代价与取舍：透明混合不写深度（否则同一颗球的自遮挡会按绘制顺序出错），
  * 而球面代理本来就画在星空层**前面**、且是窗外唯一的大块实体，不写深度不会漏遮挡。
  */
-fun createSphereProxyMaterial(): UnlitMaterial =
+fun createSphereProxyMaterial(skinTexture: TextureResource? = null): UnlitMaterial =
     UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
         setBaseColor(Color4(1f, 1f, 1f, 1f))
         // 顶点色就是最终颜色；淡入淡出走 setOpacity，不动基色（基色带 alpha 会与贴图相乘）
@@ -107,6 +115,39 @@ fun createSphereProxyMaterial(): UnlitMaterial =
         // 会让"正在淡出的球"透出自己后半球的顶点色，观感像两层球重叠。
         setDepthWrite(false)
         setDepthTest(true)
+        setApplyToneMapping(false)
+        // P1：图集提供反照率，顶点色只提供光照份额（白底受光）⇒ 相乘即最终色。
+        if (skinTexture != null) setBaseColorTexture(skinTexture)
+    }
+
+/**
+ * 球面代理的 **depth-only 遮挡体**材质（问题 2：天体必须遮挡背景星辰）。
+ *
+ * ## 为什么球面代理自己不能写深度
+ *
+ * [createSphereProxyMaterial] 是 `TRANSPARENT` 混合：透明混合写深度会让同一颗球的
+ * 自遮挡按绘制顺序出错（`depthWrite=false` 见该函数注释）。而且 `alpha=0` 的像素也写
+ * 深度的话，会在天体周围钉一块看不见的方板，把方板内的星点全剔掉。
+ *
+ * ## 遮挡体的做法（`runCockpitOcclusionProbe` 同款）
+ *
+ * `OPAQUE` + 基色 `alpha=0` + `setOpacity(0)` ⇒ 帧缓冲输出 `(0,0,0,0)`（不画颜色），
+ * 但 `depthWrite=true` 把深度写进深度缓冲。星点层本来就 `depthTest=true`
+ * （`SKY_ADDITIVE_DRAW_STYLE` / `Starfield.createStarfieldMaterial`），于是落在天体
+ * 盘锥内的星点深度比遮挡体球面远、被深度测试剔除 —— 不依赖半透明队列的排序。
+ *
+ * 与球面代理同球心、同半径（同一份单位球网格），所以球面共面；深度比较是 `LEQUAL`
+ * （KB 06 §4.0.5），球面代理（半透明队列、后画）在共面处仍通过测试、正常画出颜色。
+ *
+ * @see com.spacetraveler.debug.probe.cockpit.runCockpitOcclusionProbe
+ */
+fun createSphereProxyOccluderMaterial(): UnlitMaterial =
+    UnlitMaterial.create(BlendingMode.OPAQUE).apply {
+        // 关键组合：不透明混合 + alpha 0 ⇒ 输出 (0,0,0,0)，但深度照写。
+        setBaseColor(Color4(0f, 0f, 0f, 0f))
+        setOpacity(0f)
+        setDepthTest(true)
+        setDepthWrite(true)
         setApplyToneMapping(false)
     }
 

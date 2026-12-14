@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "run_id": "2026-12-13-0745-cdlod-b-custom-function-custom-function",
+  "goal": "CDLOD 片元微法线优化（方案 B）：突破一份材质一个 Custom Function 挡板，用双阶段 Custom Function + 局部重定基高频噪声 + PerturbNormal 片元微法线，消除 96.4% 平坦块状观感",
+  "created_at": "2026-12-13 07:45:49",
+  "updated_at": "2026-12-13 08:36:44",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "调研与裁决 Float32 精度卡点（band 12-14 高频在 32 位下无法全局表达，落局部重定基方案）",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "数值验证(dir×频率 fract 崩坏) + terrainChunk.glsl/TerrainChunkDetailFrame.kt 已有绝对格号方案 + research-1 裁决方案A",
+      "created_at": "2026-12-13 07:45:49",
+      "updated_at": "2026-12-13 07:47:55"
+    },
+    {
+      "id": "T2",
+      "title": "落 ADR（双阶段 Custom Function + 片元微法线架构）",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "ADR-0034-cdlod-dual-stage-fragment-micronormal.md 已写：双阶段 Custom Function（#ifdef HAS_MODIFIER_POSITION 双分支）+ 绝对整数格号（TerrainChunkDetailFrame）+ tcPerturbNormal 有限差分 + 通道分配（modelPositionOffset/GeometryModifier.normal/color）",
+      "created_at": "2026-12-13 07:45:49",
+      "updated_at": "2026-12-13 07:51:45"
+    },
+    {
+      "id": "T3",
+      "title": "写 changes 报告（dFdx 法线从观感专门分支拉回本项目）",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "changes 报告 2026-12-13-cdlod-fragment-micronormal-pullback.md 已写 + README.md 索引行已加 + design/seamless-landing-v3 §3.4 补注（拉回本项目）+ KB 06 §4.0.8 #3 与 CHANGELOG 已回写",
+      "created_at": "2026-12-13 07:45:49",
+      "updated_at": "2026-12-13 07:51:46"
+    },
+    {
+      "id": "T4",
+      "title": "阶段 1 探针（局部重定基高频噪声 + PerturbNormal 法线正确性 + 跨块连续）",
+      "priority": "P2",
+      "acceptance": "ADR §7 两个通道假设判据：H1=片元 ND_normal_vector3 world 读到顶点写 GeometryModifier.normal 的法线；H2=normal 不破坏 modelPositionOffset 位移。打包进 bundle + 生成代码证据",
+      "status": "done",
+      "evidence": "新建 cdlodDualStage.glsl + CdlodDualStageProbeScene.usda（三输出 Custom Function：offset→modelPositionOffset / normalOut→GeometryModifier.normal / color→UnlitSurface）。打包退出码 0、进 bundle（MaterialCache 出现 CdlodDualStageProbeMaterial_365885a6.material）。.mat 生成代码验证：顶点阶段注入 HAS_MODIFIER_NORMAL+HAS_MODIFIER_POSITION，mx_geometrymodifier 里 material.worldNormal=normalize(normal)（H1 写入端）与 material.worldPosition.xyz+=modelPositionOffset（H2 位移）是两个独立 if 块；片元阶段 WorldNormal_out=normalize(getNormalWorldSpace()) 读回（H1 读入端）。绝对格号+跨块连续归 T5（需 CPU 传格号 uniform，探针层无此数据流）",
+      "created_at": "2026-12-13 07:45:49",
+      "updated_at": "2026-12-13 08:10:00"
+    },
+    {
+      "id": "T5",
+      "title": "改造产品着色器 cdlodVertex.glsl + CdlodVertexScene.usda + CPU parity",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "cdlodVertex.glsl 改为双阶段（#ifdef HAS_MODIFIER_POSITION 顶点分支：位移+坡面法线+局部坐标回传；#else 片元分支：读回 world normal 转天体固定系+cdPerturbNormal 微法线+光照）。CdlodVertexScene.usda 重连 27 输入/4 输出。CdlodInstanceDesc customData 7→13（新增 fineBase/fineFraction，由 TerrainChunkDetailFrame.of(centerBodyM) 拆分）。CdlodSurfaceRig 新增 stageToSky 四元数 uniform（skyToStage.conjugate()）。单测：CdlodInstanceStreamerTest 扩到 13 浮点布局 + fineBase 精确整数断言；CdlodVertexShaderParityTest 新增「片元微法线常量与T3同值」「双阶段结构完整且四输出双分支都写」。testDebugUnitTest --tests cdlod.* 全部通过",
+      "created_at": "2026-12-13 07:45:49",
+      "updated_at": "2026-12-13 08:25:00"
+    },
+    {
+      "id": "T6",
+      "title": "打包 + bundle 守卫 + 单测验证",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "pack-shaders.ps1 清 109 个材质缓存后打包：exit 0、bundle 2269121 字节、时间戳 08:22:32 更新。verify_bundle.py 通过（editor-asset.bundle）。CdlodVertexMaterial .mat 编译产物含双阶段：materialVertex(3)/modelPositionOffset(5) 顶点端 + litColor(12)/cdBiomeElevation(4)/cdPerturbNormal(4)/worldNormal(10) 片元端。:app:testDebugUnitTest 全量 BUILD SUCCESSFUL",
+      "created_at": "2026-12-13 07:45:49",
+      "updated_at": "2026-12-13 08:28:00"
+    },
+    {
+      "id": "T7",
+      "title": "维护索引：CdlodInstanceDesc 新增字段/常量 + 测试方法（--check 通过）",
+      "priority": "P3",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "build_index.py 重生成 symbols + --check 退出码 0（索引校验通过）。本轮无新增/删除 .kt 文件、类、一级包，files.md / modules.md 无需人工补行；仅 CdlodInstanceDesc 扩字段与常量、测试方法，符号由自动生成覆盖",
+      "created_at": "2026-12-13 08:25:00",
+      "updated_at": "2026-12-13 08:30:00"
+    },
+    {
+      "id": "T8",
+      "title": "模拟器部署 + 日/夜两面视觉取证（消除 96.4% 平坦块状）",
+      "priority": "P2",
+      "acceptance": "夜面无着色器报错/伪影；日面（sun phase 45）漫反射出现高频坡度对比，量化判据（拉普拉斯 RMS/梯度）显著高于平坦插值基线",
+      "status": "done",
+      "evidence": "部署到模拟器 emulator-5554 并导航至火星表面（landing start -> DOCKED -> egress -> avatar travel 25 180 -> surface world ship off）。夜面 cdlod-night.png 无着色器报错/伪影。日面 sun phase 45（太阳上分量=0.71）连拍 8 帧取方差最大帧 cdlod-day.png：地表带 mean=177.75 var=1475.88（min2 max255），拉普拉斯 RMS=11.40、mean|lap|=8.39，梯度 mean=9.25/RMS=11.39/p99=31.3，亮度直方图 16 档从 111-255 充分分布 + 阴影尾——微法线漫反射坡度对比成立，96.4% 平坦块状已消除",
+      "created_at": "2026-12-13 08:36:35",
+      "updated_at": "2026-12-13 08:36:44"
+    }
+  ],
+  "blockers": [],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-float32-vs-band-12-14.md",
+      "topic": "Float32 精度 vs band 12-14 高频噪声",
+      "task": "T1",
+      "created_at": "2026-12-13 07:47:51"
+    }
+  ],
+  "checkpoints": []
+}

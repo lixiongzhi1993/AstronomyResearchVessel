@@ -183,8 +183,9 @@ class PortholeEditorState(
         get() = records.filter { it.state == PortholeState.REAL }
 
     /** 当前样式：编辑中的窗取它自己的样式，否则取默认值（新窗用）。 */
+    private var draftStyle by mutableStateOf(PortholeStyle())
     val currentStyle: PortholeStyle
-        get() = currentRecord?.style ?: PortholeStyle()
+        get() = currentRecord?.style ?: draftStyle
 
     /** 当前处于哪一档状态，给面板显示用。 */
     val currentStateLabel: String
@@ -261,7 +262,7 @@ class PortholeEditorState(
                 val center =
                     stackedShapeCenterM(
                         existingShapes = record.shapes,
-                        base = spawnCenterM,
+                        base = if (record.host?.spatialFrame != null) record.shapes.firstOrNull()?.centroid ?: record.anchor else spawnCenterM,
                         // 新图元的外接半径就是面板上的尺寸（正多边形 = 外接半径、圆 = 半径）
                         enclosingRadiusM = shapeRadiusM,
                         // 悬浮窗（host == null）没有墙可判，落点不做夹取
@@ -290,13 +291,34 @@ class PortholeEditorState(
             notice = "已经没有图元了"
             return
         }
+        if (record.shapes.size == 1 && record.host?.spatialFrame != null) {
+            discard()
+            return
+        }
         session.removeShape(record.shapes.lastIndex)
         notice = "删掉了一个图元"
     }
 
     // ────────────────────────── 状态迁移 ──────────────────────────
 
-    /** 「图形确定」：校验并集连通，通过后仍是虚拟窗（可取消确定）。 */
+    /** 最早创建且仍在编辑平面上的虚拟窗。 */
+    val planeLeader get() = records.filter { it.isVirtual && it.host?.spatialFrame != null }.minByOrNull { it.id }
+
+    fun finish() {
+        val count = session.finishPlane()
+        editingId = session.editingId
+        notice = if (count > 0) "已完成 · 生成 $count 扇真实舷窗" else "无法完成，请移开重叠的真实窗或简化轮廓"
+    }
+
+    fun joinPlane() {
+        val id = selectedWindowId ?: return
+        val host = planeLeader?.host ?: return
+        notice = when (session.attachWindowTo(id, host, Point2(0f,0f))) {
+            WindowAttachResult.ATTACHED -> "已加入编辑平面，抓玻璃可微调位置"
+            else -> "中心已有真实窗，请抓外框移至空位"
+        }
+    }
+
     fun confirm() {
         notice = describeConfirm(session.confirm())
     }
@@ -515,6 +537,7 @@ class PortholeEditorState(
      */
     fun wallLabelOf(record: PortholeRecord): String {
         val host = record.host ?: return "悬浮"
+        if (host.spatialFrame != null) return if (host == planeLeader?.host) "编辑平面" else "空间舷窗"
         return walls.firstOrNull { it.planeId == host.planeId }?.label ?: "平面 ${host.planeId.value}"
     }
 
@@ -535,6 +558,7 @@ class PortholeEditorState(
     private fun applyStyle(style: PortholeStyle) {
         val record = currentRecord
         if (record == null) {
+            draftStyle = style
             notice = "当前没有选中的舷窗，样式会应用到下一扇新建的窗"
             return
         }

@@ -169,10 +169,10 @@
 | **天体唱片文件** | celestial record · `.jpg` 多义容器 | 生成出来的那一个文件：合法 JPEG 封面 + 尾部追加的 `body.json` / `albedo.png` / 曲目 / 清单。**自包含**（拿到别的机器上也能显示与播放）。2026-12-11 起不再单称「天体唱片」（那个名字归平板 app）。 | 唱片、唱片文件、天体唱片（文件义，作废） | 同上 §5 |
 | **异空间高度解耦** | heterotopic altitude decoupling | 驾驶舱离地 **5 m** 与飞船起落架接地高度是**两个独立量**，永不互相计算。两个 Stage 不共享高度基准。 | 5 m 悬停、飞船悬停高度 | [egress.md](design/egress.md) §1 |
 | **飞船整机** | starship exterior · `starship_v1_rigged` | 出舱后看到的飞船外形（14.19 × 6.06 × 17.44 m，含起落架收放动画）。**只在 `ON_SURFACE` 加载**。 | 飞船底部（旧：只做圆盘）、飞碟 | [egress.md](design/egress.md) §1.3 |
-| **虚拟形象** | avatar | 出舱后代表玩家的人偶（二次元女性，55 骨含 30 根指骨）。**舱内不出现**。后续允许玩家上传替换。**2026-12-10 起只有第一人称**：全息移动段整机不画（第三人称已移除），玩家看到的是落点弧与脚下暖光。 | 人偶、角色模型 | [avatar-and-locomotion.md](design/avatar-and-locomotion.md) §3 |
-| **刚性手臂链** | rigid arm chain | 第一人称下替代蒙皮手臂的**三段刚体**（`skins = 0`）：上臂（枢轴 = 肩）→ 前臂（枢轴 = 肘）→ 手（枢轴 = 腕），父子嵌套、每帧只写旋转。平台写骨骼不出画（KB 06 §7.5），所以手臂只能这样做 IK；只用"手挂件 / 刚体手"指一只原点在手腕的旧做法时，前臂会绕腕摆、与上臂裂开（2026-12-05 已废弃）。 | 手挂件、刚体手、骨架 IK | 同上 §3.4 |
-| **藏头半径** | hide radius · `AvatarHeadVisibility.HIDE_RADIUS_M` | 头的**唯一**显隐判据：眼睛与头中心距离 < **0.50 m** 才不画头。**不再**按"第一人称 / 第三人称"决定。 | 第一人称隐头、切换藏头 | 同上 §3.4.2 |
-| **全息移动** | Holoport locomotion | 摇杆推 → 地面抛物线落点 → 人偶沿地表走过去 → 松杆瞬间把**世界平移**到人偶位置。**不是瞬移人偶**。 | 第三人称移动、摇杆移动 | 同上 §2.3 |
+| **虚拟形象** | avatar | ~~出舱后代表玩家的人偶~~。**2026-12-12 起已整体删除**（模型破损、影响舱外地表截图）：无网格 / 蒙皮 / 动画 / 随身光源。出舱移动改为**指点瞬移**（只画落点弧与光圈），手部手势独立于形象继续工作。 | 人偶、角色模型（历史） | [avatar-and-locomotion.md](design/avatar-and-locomotion.md) §0、[changes/2026-12-12-remove-avatar-model-point-teleport.md](changes/2026-12-12-remove-avatar-model-point-teleport.md) |
+| **刚性手臂链** | rigid arm chain | ~~第一人称下替代蒙皮手臂的三段刚体~~。**2026-12-12 起随形象一并删除**（历史）。 | 手挂件、刚体手、骨架 IK（历史） | 同上 §3.4 |
+| **藏头半径** | hide radius · `AvatarHeadVisibility.HIDE_RADIUS_M` | ~~头的显隐判据~~。**2026-12-12 起随形象一并删除**（历史）。 | 第一人称隐头、切换藏头（历史） | 同上 §3.4.2 |
+| **全息移动** | Holoport locomotion | 摇杆推 / 手势指向 → 地面抛物线落点与光圈 → 松杆 / 确认瞬间把**世界平移**到落点。**2026-12-12 起是「指点瞬移」**：形象已删除，不再有"人偶走过去"这一步。 | 第三人称移动、摇杆移动、指点瞬移 | 同上 §2.3 |
 | **世界平移** | world shift | 平台没有相机控制权（无 `CameraComponent`），所以"把视野挪到某处"一律实现为**把地表世界根平移过去**，人始终站在自己房间的地板上。出舱落点对齐与松杆后视角对齐都用它。 | 移动相机、传送玩家 | [egress.md](design/egress.md) §5 |
 | **出舱门** | egress gate · `egress/EgressGate` | 出舱/回舱的**唯一控制接口**（`availability()` / `request(action)` + 状态流）。UI 只调它，不直接改状态机。 | 传送接口 | [egress.md](design/egress.md) §3.5 |
 | **空间音频喇叭** | spatial audio emitter | 挂在舱内物体上的音源（`ObjectAudioComponent` / `AmbientAudioComponent`）。**当前没有任何音频素材，只记录设计意图，不实现。** | 音响、音源 | [navigation.md](design/navigation.md) §5 M5 |
@@ -281,7 +281,7 @@
 | **天体 impostor** | body impostor | 远域天体的"实心圆面 + 外发光"代理贴片。 | 代理、贴片、billboard | [universe-visuals.md](design/universe-visuals.md) §6.7 |
 | **星系光点** | galaxy point | **窗外**星系在角径 < 3 px 时的画法：一个带色调的各向异性高斯（早型偏黄红 / 晚型偏蓝白）。与沙盘上的「星图光点」不是一件事。 | 星系小点 | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §1 |
 | **星系贴片** | galaxy sprite | 3 px ≤ 半角 < 6° 的星系：用子项目的星系生成算法离屏烘一张小图，贴在正对摄像机的四边形上。**不是**「天体 impostor」（那是实心圆面 + 外发光）。 | 星系 impostor、billboard 星系 | 同上 §1 |
-| **星系点云模型** | galaxy point-cloud model | **只有跃迁目标**（或半角 ≥ 6°）才升级到的三维表示：底盘贴片（弥散光 / 尘埃 / 核球）+ 5–6 k 颗点云，一次建件、靠**距离动画**逼近到贴脸。 | 星系 3D 模型、星系模型 | 同上 §2 |
+| **星系点云模型** | galaxy point-cloud model | **只有跃迁目标**（或半角 ≥ 6°）才升级到的三维表示：底盘贴片（弥散光 / 尘埃 / 核球）+ 5–6 k 颗点云，一次建件、靠**原地放大**（距离恒定）逼近到贴脸。 | 星系 3D 模型、星系模型 | 同上 §2 |
 | **光斑遮挡** | glow occluder | 逼近期盖在目标位置的程序化径向加法贴片，遮住模型第一次出现的接缝；随后变暗消失，露出模型。**不是**「闪光遮挡」（那是换天用的加法球壳）。 | 光斑、遮挡光斑 | 同上 §3 |
 | **光晕面片** | glow quad | 发光天体外围的加法面片，**必须正对摄像机**。 | 光晕、glow | 同上 §6.12 |
 | **系内天体** | system bodies | 当前行星系内的恒星、行星、矮行星与卫星（随跃迁抵达而换一批）。 | 体系内天体 | 同上 §2.3 |
@@ -544,14 +544,17 @@
 
 | 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
 | --- | --- | --- | --- | --- |
-| **乘员角色** | crew member · `character/crew_member` | 舱内的人形角色资产（Tripo 图生模型，1.60 m 静态站姿，**面朝本地 +X**）。2026-11-15 只有资产，**没有玩法、没有代码加载**。 | ❌「NPC」❌「主角」（都没定，别提前用） | [assets/character/SOURCE.md](../app/src/main/assets/character/SOURCE.md) |
+| **乘员角色** | crew member · `character/crew_member` | ~~舱内的人形角色资产（Tripo 图生模型，1.60 m 静态站姿，**面朝本地 +X**）。~~ **2026-12-12 整体删除**：模型破损不可用且影响舱外地表截图；出舱移动改「指点瞬移」，不再需要人形形象。 | ❌「NPC」❌「主角」（都没定，别提前用） | [changes/2026-12-12-remove-avatar-model-point-teleport.md](changes/2026-12-12-remove-avatar-model-point-teleport.md) |
 | **低空飞行器**（地面载具） | low-altitude vehicle · `vehicle/hover_lowalt` | 地面 / 低空悬浮的整机载具（Tripo **纯文本**生成，7,120 面，**机头 −Z**、底面 `y=0`、机长 4.6 m）。**不是飞船**：不进舱、不走跃迁、不共用 `starship` 的资产 id。2026-11-29 只有资产，**没有代码加载、没有驾驶物理**。 | ❌「悬浮车」（形体的长宽比是 1:1 飞翼，不是车）❌「飞行器」单独出现（会与飞船混） | [assets/vehicle/SOURCE.md](../app/src/main/assets/vehicle/SOURCE.md) |
 
 ### 12.2 抵达、节拍与数据真实性（2026-11-16 新增）
 
 | 统一名 | 英文 / 代码 | 一句话定义 | 旧称 / 别称 | 详见 |
 | --- | --- | --- | --- | --- |
-| **贴脸表演** | in-face performance | 跃迁最后 10 s 里"目标从光点长到糊满舷窗"的整套演出；**第 10 秒的前 2 帧**才是完全贴脸。 | 逼近表演、过场 | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §3 |
+| **贴脸表演** | in-face performance | 跃迁最后 10 s 里"目标从光点长到糊满舷窗"的整套演出。**2026-12-11 起是"原地放大"**：模型中心恒在 9.2 m，只把倍率推到 3.8 倍（盘面半角 18°→51°）并沿视线向后拉伸，不再收缩距离。 | 逼近表演、过场 | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §3 |
+| **原地放大** | in-place scale-up | 贴脸段的现行做法：**距离恒定、只放大**。旧做法"从 9.2 m 收到 2.4 m"已作废（2D 底盘会被拉成一张糊脸海报）。放大过程中逐层填出新光点、盘缘合并成软团块。 | 贴脸、靠近贴脸（均指旧做法） | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §2.3 |
+| **红移壳** | redshift shell | 包住整艘船的一圈加法几何（前后两个 90° 半球，赤道重合），顶点贴在梭形外壁上、亮度由逐顶点相对论多普勒取色给出。**不是遮罩**：加法只加光，挡不住前景。2026-12-11 起取代"前后各 30° 锥的水幕"。 | 水幕、红移遮罩、蓝移遮罩 | [warp-vision-filter.md](design/warp-vision-filter.md) §3.1 |
+| **噪声滚动** | scrolling noise | 红移壳上"从前向后循环滚动"的明暗条纹：五分量各向异性正弦叠成，横向频率 3–20、轴向 0.62–2.36（被拉长 5–20 倍），对相位严格 2π 周期（永不重置）。**只改顶点色，不动顶点**。 | 水波纹（旧做法，2026-12-11 取消） | 同上 §3.1 |
 | **飞越** | pass-by · `PASSED_BY` | 10 s 窗口到期仍未拉杆：飞船穿过行星系、目标在船尾缩小消失，**不落点**。 | 错过（"错过"另指越界档冲过航点） | [throttle-tiers-and-warp.md](design/throttle-tiers-and-warp.md) §6.4.2 |
 | **动作节拍** | action beat | 两次"飞船状态切换"之间的最小间隔，基准 **1.5 s**；自动接管期间一帧只允许一个动作。 | 表演时间、冷却 | 同上 §6.4.2 |
 | **刹车表演** | braking performance | 白光之后 **4 s `CB` 震动**；恒星从"停稳角径 − 10° 全角"涨到停稳角径，表示"急刹仍向前滑行"。**那 10° 是视场余量，不是到站时天体占的角径**。 | 到站抖动 | [galaxy-model-and-approach.md](design/galaxy-model-and-approach.md) §3 |
@@ -819,6 +822,7 @@
 | 手挂件 / 刚体手（指第一人称手臂） | **刚性手臂链** | 2026-12-05：一只手挂件（原点在手腕）会让前臂绕腕摆、与上臂裂开；现在每侧是三段链 |
 | 第一人称隐头 / 按观察方式藏头 | **藏头半径** | 2026-12-05：头的显隐只由"眼睛离头中心 < 0.50 m"决定，与第一 / 第三人称无关 |
 | 第三人称观察形象 / 全息移动看整机 | **已移除**（不写进正文） | 2026-12-10：全息移动段整机不画；形象只在玩家与形象重合时出现。见 [changes](changes/2026-12-10-remove-third-person-avatar.md) |
+| 虚拟形象 / 出舱人偶 / 角色模型 | **已移除**（不写进正文） | 2026-12-12：整具形象删除（模型破损、影响舱外截图），出舱移动改指点瞬移。见 [changes](changes/2026-12-12-remove-avatar-model-point-teleport.md) |
 | 返舰标记 | **接引光柱落点** | 地表上的回舱触发位置，不是舱内装置 |
 | 飞船本体 / 本体的映射 / 锚点即飞船 | **位姿刚性绑定飞船本体** | "等价于本体"是错的读法：位置只在锚点状态里，不写回飞行会话 |
 | 无限加速 / 无限加速引擎 / 无限加速档 | **越界档** | 口语可保留"无限加速档" |

@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "run_id": "2026-12-13-0338-1-lod-2-3-cdlod",
+  "goal": "真机+模拟器双端修复三个无缝降落画面缺陷：1)天体LOD加载跳变(消失又出现) 2)天体未遮挡背后星辰 3)CDLOD地形交接替换可见；遵循时间换空间+内存换算力原则",
+  "created_at": "2026-12-13 03:38:53",
+  "updated_at": "2026-12-13 03:42:37",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "调研三现象根因(查bug库+设计+代码定位)，产出research记录",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-13 03:38:53",
+      "updated_at": "2026-12-13 03:38:53"
+    },
+    {
+      "id": "T2",
+      "title": "天体LOD加载跳变修复(分级装载交接不跳变)",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-13 03:38:53",
+      "updated_at": "2026-12-13 03:38:53"
+    },
+    {
+      "id": "T3",
+      "title": "天体遮挡背后星辰失败修复(深度遮挡)",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-13 03:38:53",
+      "updated_at": "2026-12-13 03:38:53"
+    },
+    {
+      "id": "T4",
+      "title": "CDLOD地形交接替换可见优化(时间换空间+内存换算力)",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "todo",
+      "evidence": "",
+      "created_at": "2026-12-13 03:38:53",
+      "updated_at": "2026-12-13 03:38:53"
+    }
+  ],
+  "blockers": [],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-topic.md",
+      "topic": "三个无缝降落画面缺陷根因(天体消失/遮挡星辰/地块交接)",
+      "task": "T1",
+      "created_at": "2026-12-13 03:42:37"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "真机三缺陷+双端优化开工",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-13 03:39:17"
+    }
+  ]
+}

@@ -38,6 +38,7 @@ object EarthAlbedoTexture {
 
     /** 上次建件失败过（不再重试，避免每帧一次解码失败刷屏）。 */
     private var failed = false
+    private val bitmaps = DeferredSurfaceBitmap(::decode)
 
     /**
      * 取（必要时先建）反照率贴图。
@@ -45,7 +46,11 @@ object EarthAlbedoTexture {
      * @param context 任意 Context（只用来读 assets，不持有）
      * @return 贴图；失败返回 `null`（调用方降级到占位图）
      */
-    fun texture(context: Context): TextureResource? {
+    fun texture(context: Context): TextureResource? = load(context, deferred = false)
+
+    internal fun pollTexture(context: Context): TextureResource? = load(context, deferred = true)
+
+    private fun load(context: Context, deferred: Boolean): TextureResource? {
         texture?.let { cached ->
             // 与 [EarthDemTexture] 同一条：平台随最后一个材质释放贴图（BUG-0199），
             // 句柄失效就重建，不许把死句柄继续发给材质。
@@ -57,20 +62,21 @@ object EarthAlbedoTexture {
         var builtWidth = 0
         var builtHeight = 0
         return runCatching {
-            val bitmap = decode(context)
-            builtWidth = bitmap.width
-            builtHeight = bitmap.height
-            // 行序镜像一次再上传：平台的 image 采样是 bottom-up，而 asset 是北在上（见
-            // [flipRowsForBottomUpSampler]）。不翻的话纬度会被镜像，采到对跖点的像素。
-            val flipped = flipRowsForBottomUpSampler(bitmap)
-            val created = TextureResource.create(flipped)
+            val flipped = if (deferred) bitmaps.poll(context) ?: return null else {
+                bitmaps.clear()
+                bitmaps.prepare(context)
+            }
+            builtWidth = flipped.width
+            builtHeight = flipped.height
+            val created = try {
+                TextureResource.create(flipped)
+            } finally {
+                flipped.recycle()
+            }
             // 进程级共用 ⇒ 必须钉成全局：不加这一句，上一件窗面材质释放时平台会连带
             // 关掉它（BUG-0199，与 `sharedBodyImpostorTexture` 同一条）。
             runCatching { created.toGlobal() }
                 .onFailure { Log.w(TAG, "反照率贴图转全局资源失败 -> ${it.message}") }
-            // 只留 SDK 池里的那份，两张位图都可以回收（与 EarthDemTexture 同一个理由）。
-            flipped.recycle()
-            bitmap.recycle()
             created
         }.onFailure {
             failed = true
@@ -84,6 +90,7 @@ object EarthAlbedoTexture {
 
     /** 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 */
     fun clear() {
+        bitmaps.clear()
         runCatching { texture?.close() }
         texture = null
         failed = false

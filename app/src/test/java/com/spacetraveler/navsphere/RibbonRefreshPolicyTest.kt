@@ -181,48 +181,171 @@ class RibbonRefreshPolicyTest {
 
     @Test
     fun `没有光点目标 - 只隐藏_绝不重建`() {
-        assertEquals(RibbonRefresh.KEEP, navTargetDotRibbonRefresh(emptyList(), emptyList()))
-        assertEquals(RibbonRefresh.HIDE, navTargetDotRibbonRefresh(listOf("t|1"), emptyList()))
+        assertEquals(RibbonRefresh.KEEP, navTargetDotRibbonRefresh(null, emptyList()))
+        assertEquals(
+            RibbonRefresh.HIDE,
+            navTargetDotRibbonRefresh(navTargetDotBake(listOf(markerAtPolar(10f))), emptyList()),
+        )
     }
 
     @Test
     fun `光点距离档变了 - 重建`() {
-        val marker = NavTargetMarker(
-            id = "t",
-            name = "t",
-            directionSky = com.spacetraveler.math.Vec3.FORWARD,
-            distanceLightYears = 5.0,
-        )
-        val level = navTargetDotLevel(marker.distanceLightYears)
+        val near = markerAtPolar(10f)
+        val far = near.copy(distanceLightYears = 1e7)
+        assertNotEquals(navTargetDotLevel(near.distanceLightYears), navTargetDotLevel(far.distanceLightYears))
         assertEquals(
             RibbonRefresh.REBUILD,
-            navTargetDotRibbonRefresh(listOf("other|$level|PERMANENT"), listOf(marker)),
+            navTargetDotRibbonRefresh(navTargetDotBake(listOf(near)), listOf(far)),
         )
-        // 相同签名不该重建（转向时靠实体旋转跟随星空）
+        // 同一份内容不该重建（船转身靠实体旋转跟随星空）
         assertEquals(
             RibbonRefresh.KEEP,
-            navTargetDotRibbonRefresh(navTargetDotBake(listOf(marker)), listOf(marker)),
+            navTargetDotRibbonRefresh(navTargetDotBake(listOf(near)), listOf(near)),
         )
     }
 
     @Test
     fun `光点角色变了 - 重建（换色要重烘顶点色）`() {
-        val temporary = NavTargetMarker(
-            id = "t",
-            name = "t",
-            directionSky = com.spacetraveler.math.Vec3.FORWARD,
-            distanceLightYears = 5.0,
-            role = NavTargetRole.TEMPORARY,
-        )
-        // 只有角色不同、id / 距离档相同：不重建就看不到从绿换成黄橙
+        val temporary = markerAtPolar(10f).copy(role = NavTargetRole.TEMPORARY)
+        // 只有角色不同、id / 距离档 / 方向相同：不重建就看不到从绿换成黄橙
         assertEquals(
             RibbonRefresh.REBUILD,
-            navTargetDotRibbonRefresh(navTargetDotBake(listOf(temporary)), listOf(temporary.copy(role = NavTargetRole.PERMANENT))),
+            navTargetDotRibbonRefresh(
+                navTargetDotBake(listOf(temporary)),
+                listOf(temporary.copy(role = NavTargetRole.PERMANENT)),
+            ),
+        )
+    }
+
+    // ---- 光点：方位随船位更新（2026-12-14 需求 1 的第二个根因）----
+
+    /** 按极角造一个锁定目标（天球方向；方位恒 0，只看极角这一个自由度）。 */
+    private fun markerAtPolar(polarDegrees: Float): NavTargetMarker {
+        val polar = Math.toRadians(polarDegrees.toDouble()).toFloat()
+        return NavTargetMarker(
+            id = "t",
+            name = "t",
+            directionSky = com.spacetraveler.math.Vec3(
+                kotlin.math.sin(polar),
+                0f,
+                -kotlin.math.cos(polar),
+            ).normalized(),
+            distanceLightYears = 5.0,
+        )
+    }
+
+    @Test
+    fun `船在动导致目标方位变了 - 光点必须重烘`() {
+        // 顶点烘死在天球坐标里，实体只乘 `targetSkyRotation`：方位变了不重建就永远画在旧方位上。
+        // 2026-12-14 模拟器实测：行星系内超巡 32 s，网格方位落后真值 71.9°。
+        val baked = navTargetDotBake(listOf(markerAtPolar(20f)))
+        val moved = listOf(markerAtPolar(20f + NAV_DOT_BAKE_QUANTUM_MIN_DEGREES * 2f))
+        assertEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(baked, moved))
+    }
+
+    @Test
+    fun `目标方位抖动小于步长 - 不重建`() {
+        // 停着时方位会有浮点 / 姿态噪声级抖动。这条锁住"抖动不刷网格"，
+        // 否则静止悬停也会每秒重烘几十次（2.7 ms/次）。
+        val baked = navTargetDotBake(listOf(markerAtPolar(20f)))
+        val jitter = listOf(markerAtPolar(20f + NAV_DOT_BAKE_QUANTUM_MIN_DEGREES * 0.4f))
+        assertEquals(RibbonRefresh.KEEP, navTargetDotRibbonRefresh(baked, jitter))
+    }
+
+    @Test
+    fun `目标方位按步长推进 - 重建次数只与转角成正比`() {
+        // 与箭头同一条判据：10° 的方位漂移按 0.05°/帧推进，用 0.5° 的步长时
+        // 应只在跨步长时重建（10 / 0.5 = 20 次量级），而不是每帧一次。
+        val quantum = 0.5f
+        var baked = navTargetDotBake(listOf(markerAtPolar(1f)))
+        var rebuilds = 0
+        var polar = 1f
+        repeat(200) {
+            polar += 0.05f
+            val markers = listOf(markerAtPolar(polar))
+            if (navTargetDotRibbonRefresh(baked, markers, null, quantum) == RibbonRefresh.REBUILD) {
+                rebuilds++
+                baked = navTargetDotBake(markers)
+            }
+        }
+        assertTrue("重建 $rebuilds 次，应约为 10° / 0.5° ≈ 20 次，且远小于 200 帧", rebuilds in 10..30)
+    }
+
+    @Test
+    fun `步长按角速率定档_慢时求准_快时限流`() {
+        // 静止 / 悬停：最细步长，光点必须落在准星洞里
+        assertEquals(NAV_DOT_BAKE_QUANTUM_MIN_DEGREES, navDotBakeQuantumDegrees(0f), 1e-6f)
+        // 慢速接近（1°/s）：仍在最细档（1 × 0.08 = 0.08° < 0.10°）
+        assertEquals(NAV_DOT_BAKE_QUANTUM_MIN_DEGREES, navDotBakeQuantumDegrees(1f), 1e-6f)
+        // 快速掠过（10°/s）：步长放大到 0.8°，重建频率被压到 12.5 次/秒以内
+        val fast = navDotBakeQuantumDegrees(10f)
+        assertTrue("快速掠过时步长应放大，实际 $fast", fast >= 0.79f && fast <= 0.81f)
+        assertTrue(
+            "重建频率上限 1/0.08 ≈ 12.5 次/秒，实际 ${10f / fast}",
+            (10f / fast) <= 1f / NAV_DOT_REBUILD_MIN_INTERVAL_SECONDS + 0.1f,
+        )
+        // 极端速率：封顶
+        assertEquals(NAV_DOT_BAKE_QUANTUM_MAX_DEGREES, navDotBakeQuantumDegrees(500f), 1e-6f)
+        // 非法读数（NaN / 负数）退回最细档，不能变成"永不重建"
+        assertEquals(NAV_DOT_BAKE_QUANTUM_MIN_DEGREES, navDotBakeQuantumDegrees(Float.NaN), 1e-6f)
+        assertEquals(NAV_DOT_BAKE_QUANTUM_MIN_DEGREES, navDotBakeQuantumDegrees(-3f), 1e-6f)
+    }
+
+    // ---- 虚拟目标（绕行"先飞这里"，需求 2）----
+
+    /** 一个锁定目标与一个朝某方向略偏的虚拟目标。 */
+    private fun detourState(
+        targetPolarDegrees: Float = 60f,
+        detourPolarDegrees: Float = 3f,
+    ): Pair<NavTargetMarker, NavDetourWaypoint> {
+        fun directionAt(polarDegrees: Float): com.spacetraveler.math.Vec3 {
+            val polar = Math.toRadians(polarDegrees.toDouble()).toFloat()
+            return com.spacetraveler.math.Vec3(
+                kotlin.math.sin(polar),
+                0f,
+                -kotlin.math.cos(polar),
+            ).normalized()
+        }
+        return NavTargetMarker("t", "t", directionAt(targetPolarDegrees), 5.0) to
+            NavDetourWaypoint(directionAt(detourPolarDegrees), "出航绕行")
+    }
+
+    @Test
+    fun `虚拟目标出现与消失都要重建`() {
+        val (marker, detour) = detourState()
+        val withDetour = navTargetDotBake(listOf(marker), detour)
+        // 出现：只锁目标时没有 detour 那一项 ⇒ 必须重建才画得出圆环
+        assertEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(navTargetDotBake(listOf(marker)), listOf(marker), detour))
+        // 稳定：同一方向两帧之间只重建一次（第二帧 KEEP）
+        assertEquals(RibbonRefresh.KEEP, navTargetDotRibbonRefresh(withDetour, listOf(marker), detour))
+        // 消失：绕行结束后圆环与虚线都要擦掉
+        assertEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(withDetour, listOf(marker), null))
+        // 只有虚拟目标、没有锁定目标时也不能被判成 HIDE
+        assertEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(null, emptyList(), detour))
+    }
+
+    @Test
+    fun `虚拟目标方向的量化步长_小于半步不重建_达到步长重建`() {
+        val (marker, detour) = detourState(detourPolarDegrees = 3f)
+        val baked = navTargetDotBake(listOf(marker), detour)
+        val quantum = NAV_DETOUR_BAKE_QUANTUM_DEGREES
+        // 抖动 0.2 × 步长：不应重建（否则转弯时每帧重建网格）
+        val tinyDetour = detourState(detourPolarDegrees = 3f + quantum * 0.2f).second
+        assertEquals(
+            "小于半步不该重建",
+            RibbonRefresh.KEEP,
+            navTargetDotRibbonRefresh(baked, listOf(marker), tinyDetour),
+        )
+        // 越过步长：必须重建，圆环才会跟到新方向
+        val moved = detourState(detourPolarDegrees = 3f + quantum * 1.5f).second
+        assertEquals(
+            "超过步长必须重建",
+            RibbonRefresh.REBUILD,
+            navTargetDotRibbonRefresh(baked, listOf(marker), moved),
         )
     }
 
     // ---- 通用签名判据 ----
-
     @Test
     fun `通用签名判据_空集只隐藏_同签名不动`() {
         assertEquals(RibbonRefresh.KEEP, ribbonSignatureRefresh(emptyList(), emptyList()))
@@ -242,8 +365,11 @@ class RibbonRefreshPolicyTest {
         val nonEmptyBake = navTargetArrowBake(listOf(badge(), badge(id = "b", level = 6)))
         assertNotEquals(RibbonRefresh.REBUILD, navTargetArrowRibbonRefresh(emptyList(), emptyList()))
         assertNotEquals(RibbonRefresh.REBUILD, navTargetArrowRibbonRefresh(nonEmptyBake, emptyList()))
-        assertNotEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(emptyList(), emptyList()))
-        assertNotEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(listOf("a|1|PERMANENT"), emptyList()))
+        assertNotEquals(RibbonRefresh.REBUILD, navTargetDotRibbonRefresh(null, emptyList()))
+        assertNotEquals(
+            RibbonRefresh.REBUILD,
+            navTargetDotRibbonRefresh(navTargetDotBake(listOf(markerAtPolar(10f))), emptyList()),
+        )
         assertNotEquals(RibbonRefresh.REBUILD, ribbonSignatureRefresh(emptyList(), emptyList()))
         assertNotEquals(RibbonRefresh.REBUILD, ribbonSignatureRefresh(listOf("a"), emptyList()))
     }

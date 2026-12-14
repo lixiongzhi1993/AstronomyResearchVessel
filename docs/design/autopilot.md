@@ -53,6 +53,10 @@
 `installDebugLand` 只允许出现在两处：调试指令（`land` / `route` 的调试实现）与单测前置条件
 （测试名必须写清"从摆位开始"）。**不得**被 `RouteRunner` 当作"到达下一航点"的手段。
 
+> 这条边界的**通用判定口径**（不只是自动驾驶：任何"系统正常机制"里出现直接摆位，
+> 只能判为「临时测试操作」或「bug」，两种归类的准入条件与审计清单）见
+> [`.cursor/rules/no-ship-teleport.mdc`](../../.cursor/rules/no-ship-teleport.mdc)（2026-12-12 开发人员要求）。
+
 ### 1.1.3 已落地：飞船操作接口（A1，2026-11-22）
 
 `autopilot` 与飞控之间现在只有一条通道 `ShipOperations`（四个能力接口 + 只读遥测）

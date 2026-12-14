@@ -1,0 +1,2989 @@
+{
+  "object": "蜂鸟日常对话",
+  "sources": [
+    "docs/design/hummingbird-companion.md"
+  ],
+  "instructions": "句首称呼后按完整短句匹配。缺资料和未锁定由路由决定。日常回应不触发动作。平板设置可修改蜂鸟的唤醒名。自定义名字时自我介绍使用通用改名录音，气泡显示实际名字。",
+  "clips": [
+    {
+      "id": "chatpresent",
+      "answer": "我在的主人。",
+      "questions": [
+        "你在吗",
+        "在吗",
+        "在不在",
+        "你在不在",
+        "你还在吗",
+        "还在吗",
+        "你在不在呀",
+        "你在嘛",
+        "在嘛"
+      ]
+    },
+    {
+      "id": "chatunknown",
+      "answer": "主人，你的问题缺少资料，我也不清楚呢。",
+      "questions": [
+        "你不知道怎么办",
+        "没有相关资料怎么办"
+      ]
+    },
+    {
+      "id": "chathello",
+      "answer": "你好呀，主人！今天想去哪颗星球？",
+      "questions": [
+        "你好",
+        "你好呀",
+        "嗨",
+        "哈喽",
+        "你好啊",
+        "哈罗",
+        "hello"
+      ]
+    },
+    {
+      "id": "chathear",
+      "answer": "听得见，主人，我在听呢。",
+      "questions": [
+        "听得见吗",
+        "你听得见我说话吗",
+        "能听到吗",
+        "听得到吗",
+        "能听见我吗",
+        "你能听到我吗",
+        "听得清吗"
+      ]
+    },
+    {
+      "id": "chatname",
+      "answer": "我叫啾啾，是陪你旅行的小蜂鸟。",
+      "questions": [
+        "你叫什么",
+        "你叫什么名字",
+        "你是谁",
+        "你是什么鸟",
+        "你的名字是什么",
+        "你是什么"
+      ]
+    },
+    {
+      "id": "chatmorning",
+      "answer": "早安，主人！今天也一起去看星星吧。",
+      "questions": [
+        "早",
+        "早安",
+        "早上好",
+        "早呀"
+      ]
+    },
+    {
+      "id": "chatevening",
+      "answer": "晚上好，主人。今晚想看什么星星？",
+      "questions": [
+        "晚上好",
+        "晚上好呀"
+      ]
+    },
+    {
+      "id": "chatnight",
+      "answer": "晚安，主人。祝你梦见一整片星海。",
+      "questions": [
+        "晚安",
+        "我要睡觉了",
+        "我要睡了",
+        "我去睡觉了"
+      ]
+    },
+    {
+      "id": "chatbye",
+      "answer": "再见，主人，下次见！",
+      "questions": [
+        "再见",
+        "拜拜",
+        "回头见",
+        "下次见",
+        "再见啦",
+        "我先走了"
+      ]
+    },
+    {
+      "id": "chatthanks",
+      "answer": "不客气，主人！能帮上忙我很开心。",
+      "questions": [
+        "谢谢",
+        "谢谢你",
+        "多谢",
+        "谢谢你啦",
+        "辛苦了",
+        "辛苦你了",
+        "感谢你"
+      ]
+    },
+    {
+      "id": "chatpraise",
+      "answer": "嘿嘿，谢谢主人夸我！",
+      "questions": [
+        "你真棒",
+        "真棒",
+        "你好可爱",
+        "你真可爱",
+        "你真聪明",
+        "真厉害",
+        "好可爱",
+        "你太厉害了"
+      ]
+    },
+    {
+      "id": "chatcompany",
+      "answer": "好呀，主人。我们一起看看窗外吧。",
+      "questions": [
+        "陪陪我",
+        "陪我一会",
+        "陪我一会儿",
+        "你能陪陪我吗",
+        "陪我看星星",
+        "我有点孤单"
+      ]
+    },
+    {
+      "id": "chatmood",
+      "answer": "能和主人一起旅行，我很开心呀！",
+      "questions": [
+        "你好吗",
+        "你开心吗",
+        "今天过得怎么样",
+        "你今天好吗",
+        "你心情怎么样"
+      ]
+    },
+    {
+      "id": "chattired",
+      "answer": "主人，先休息一下吧，星星会等我们的。",
+      "questions": [
+        "我累了",
+        "我有点累",
+        "我想休息一下",
+        "我好累"
+      ]
+    },
+    {
+      "id": "chatsorry",
+      "answer": "没关系的，主人。",
+      "questions": [
+        "对不起",
+        "抱歉",
+        "不好意思",
+        "对不起啊"
+      ]
+    },
+    {
+      "id": "chatmiss",
+      "answer": "我也很想你，主人。欢迎回来！",
+      "questions": [
+        "我想你了",
+        "想你了",
+        "我回来了",
+        "好久不见"
+      ]
+    },
+    {
+      "id": "chatstars",
+      "answer": "我喜欢和你一起挑选下一个目的地。",
+      "questions": [
+        "你喜欢哪颗星球",
+        "你最喜欢什么星球",
+        "你最喜欢哪颗行星"
+      ]
+    },
+    {
+      "id": "chatsuggest",
+      "answer": "可以问我怎么驾驶飞船，或者让我介绍火星。",
+      "questions": [
+        "我可以问你什么",
+        "有什么好玩的",
+        "我该做什么",
+        "给我点建议",
+        "我能问你什么"
+      ]
+    },
+    {
+      "id": "chatlost",
+      "answer": "主人，请先锁定一个天体，再让我介绍它吧。",
+      "questions": [
+        "还没锁定目标怎么办",
+        "没有锁定天体怎么办"
+      ]
+    },
+    {
+      "id": "chatlocation",
+      "answer": "主人，这是我们现在的位置。",
+      "questions": [
+        "我在哪里",
+        "我们在哪里",
+        "我现在在哪里",
+        "我们现在在哪里"
+      ]
+    },
+    {
+      "id": "chatgalaxy",
+      "answer": "主人，我们所在的星系资料在这里。",
+      "questions": [
+        "当前是哪个星系",
+        "我们在哪个星系"
+      ]
+    },
+    {
+      "id": "chatnearest",
+      "answer": "主人，离我们最近的是这一颗。",
+      "questions": [
+        "最近的天体是什么",
+        "离我们最近的行星是什么"
+      ]
+    },
+    {
+      "id": "chatdirection",
+      "answer": "主人，这个方向的天体资料在这里。",
+      "questions": [
+        "前面是什么天体",
+        "左边是什么星球"
+      ]
+    },
+    {
+      "id": "chatnotarget",
+      "answer": "主人，我暂时找不到对应的天体呢。",
+      "questions": [
+        "找不到对应的天体怎么办"
+      ]
+    },
+    {
+      "id": "chatrename",
+      "answer": "主人，在平板设置里可以查看和修改我的名字。",
+      "questions": [
+        "怎么给你改名",
+        "怎么改你的名字",
+        "在哪里改蜂鸟的名字",
+        "我能给你换个名字吗"
+      ]
+    },
+    {
+      "id": "chatdailyitema",
+      "answer": "午安！今天午饭吃得香吗？",
+      "questions": [
+        "中午好",
+        "午安"
+      ]
+    },
+    {
+      "id": "chatdailyitemb",
+      "answer": "下午好，给自己留点小小的空闲吧。",
+      "questions": [
+        "下午好",
+        "下午好啊"
+      ]
+    },
+    {
+      "id": "chatdailyitemc",
+      "answer": "我也高兴，一睁眼就有旅伴啦。",
+      "questions": [
+        "早上见到你真好",
+        "早上见到你好开心"
+      ]
+    },
+    {
+      "id": "chatdailyitemd",
+      "answer": "早呀，今天想先做点什么？",
+      "questions": [
+        "我起床了",
+        "我刚睡醒"
+      ]
+    },
+    {
+      "id": "chatdailyiteme",
+      "answer": "慢慢来，先伸个懒腰吧。",
+      "questions": [
+        "我还没睡醒",
+        "我好困啊"
+      ]
+    },
+    {
+      "id": "chatdailyitemf",
+      "answer": "我梦见自己睡在花瓣里，软乎乎的。",
+      "questions": [
+        "睡得好吗",
+        "昨晚睡得好吗"
+      ]
+    },
+    {
+      "id": "chatdailyitemg",
+      "answer": "梦里有没有一双小翅膀？",
+      "questions": [
+        "我做梦了",
+        "我昨天做了个梦"
+      ]
+    },
+    {
+      "id": "chatdailyitemh",
+      "answer": "趁还记得，给这个梦取个名字吧。",
+      "questions": [
+        "我做了个好梦",
+        "我梦到好事了"
+      ]
+    },
+    {
+      "id": "chatdailyitemi",
+      "answer": "现在已经醒啦，我陪你缓一缓。",
+      "questions": [
+        "我做噩梦了",
+        "我做了个噩梦"
+      ]
+    },
+    {
+      "id": "chatdailyitemj",
+      "answer": "那我们给今天留个特别的回忆吧。",
+      "questions": [
+        "今天是个好日子",
+        "今天真是个好日子"
+      ]
+    },
+    {
+      "id": "chatdailyitemk",
+      "answer": "路上慢慢走，回来讲给我听呀。",
+      "questions": [
+        "我出门了",
+        "我要出门了"
+      ]
+    },
+    {
+      "id": "chatdailyiteml",
+      "answer": "欢迎到家，终于能放松一下啦。",
+      "questions": [
+        "我到家了",
+        "我回到家了"
+      ]
+    },
+    {
+      "id": "chatdailyitemm",
+      "answer": "欢迎登船，今天也请多关照。",
+      "questions": [
+        "我来了",
+        "我来啦"
+      ]
+    },
+    {
+      "id": "chatdailyitemn",
+      "answer": "这次轮到你选想聊的话题啦。",
+      "questions": [
+        "我又来了",
+        "我又回来啦"
+      ]
+    },
+    {
+      "id": "chatdailyitemo",
+      "answer": "没关系，刚好赶上我们的聊天时间。",
+      "questions": [
+        "我来晚了",
+        "抱歉我迟到了"
+      ]
+    },
+    {
+      "id": "chatdailyitemp",
+      "answer": "久等啦，先听你说。",
+      "questions": [
+        "我等了好久",
+        "让人等好久"
+      ]
+    },
+    {
+      "id": "chatdailyitemq",
+      "answer": "好，你慢慢来。",
+      "questions": [
+        "等我一下",
+        "等我一会儿"
+      ]
+    },
+    {
+      "id": "chatdailyitemr",
+      "answer": "好，祝你手头的事顺顺利利。",
+      "questions": [
+        "我去忙了",
+        "我得去忙了"
+      ]
+    },
+    {
+      "id": "chatdailyitems",
+      "answer": "辛苦啦，给忙完的自己鼓个掌吧。",
+      "questions": [
+        "我忙完了",
+        "终于忙完了"
+      ]
+    },
+    {
+      "id": "chatdailyitemt",
+      "answer": "下班快乐！今天想怎么放松？",
+      "questions": [
+        "我下班了",
+        "终于下班了"
+      ]
+    },
+    {
+      "id": "chatdailyitemu",
+      "answer": "祝你工作顺利，别忘了留点休息时间。",
+      "questions": [
+        "我要上班了",
+        "我去上班了"
+      ]
+    },
+    {
+      "id": "chatdailyitemv",
+      "answer": "放学啦，今天有什么新鲜事？",
+      "questions": [
+        "我放学了",
+        "我刚放学"
+      ]
+    },
+    {
+      "id": "chatdailyitemw",
+      "answer": "那就带上好奇心，出发吧。",
+      "questions": [
+        "我要上课了",
+        "我要去上学了"
+      ]
+    },
+    {
+      "id": "chatdailyitemx",
+      "answer": "我当你的安静同桌。",
+      "questions": [
+        "我在学习",
+        "我在看书"
+      ]
+    },
+    {
+      "id": "chatdailyitemy",
+      "answer": "先做最有把握的那一题吧。",
+      "questions": [
+        "我在写作业",
+        "我还有作业"
+      ]
+    },
+    {
+      "id": "chatdailyitemz",
+      "answer": "真不错，铅笔也能休息啦。",
+      "questions": [
+        "作业写完了",
+        "我写完作业了"
+      ]
+    },
+    {
+      "id": "chatdailyitemaa",
+      "answer": "把要带的东西备好，今晚早点休息。",
+      "questions": [
+        "明天要考试",
+        "我快考试了"
+      ]
+    },
+    {
+      "id": "chatdailyitemab",
+      "answer": "先让脑袋放个小假吧。",
+      "questions": [
+        "我考完试了",
+        "考试结束了"
+      ]
+    },
+    {
+      "id": "chatdailyitemac",
+      "answer": "恭喜！认真准备的你值得庆祝。",
+      "questions": [
+        "我考得很好",
+        "我考过了"
+      ]
+    },
+    {
+      "id": "chatdailyitemad",
+      "answer": "一次考试说明不了全部，慢慢找原因。",
+      "questions": [
+        "我没考好",
+        "考砸了"
+      ]
+    },
+    {
+      "id": "chatdailyitemae",
+      "answer": "放假快乐！要不要试试平时没空做的事？",
+      "questions": [
+        "今天放假",
+        "我放假了"
+      ]
+    },
+    {
+      "id": "chatdailyitemaf",
+      "answer": "周末快乐，今天的节奏由你定。",
+      "questions": [
+        "周末快乐",
+        "周末好"
+      ]
+    },
+    {
+      "id": "chatdailyitemag",
+      "answer": "那先给自己放一分钟的小假吧。",
+      "questions": [
+        "我想放假",
+        "好想休假"
+      ]
+    },
+    {
+      "id": "chatdailyitemah",
+      "answer": "去找点喜欢吃的吧，我帮你看着窗外。",
+      "questions": [
+        "我饿了",
+        "肚子饿了"
+      ]
+    },
+    {
+      "id": "chatdailyitemai",
+      "answer": "吃得满足就好，咱们慢慢聊。",
+      "questions": [
+        "我吃饱了",
+        "我吃完饭了"
+      ]
+    },
+    {
+      "id": "chatdailyitemaj",
+      "answer": "好好吃饭，回来再见。",
+      "questions": [
+        "我去吃饭了",
+        "我要吃饭了"
+      ]
+    },
+    {
+      "id": "chatdailyitemak",
+      "answer": "我惦记的是花蜜，你吃了吗？",
+      "questions": [
+        "吃饭了吗",
+        "你吃过饭了吗"
+      ]
+    },
+    {
+      "id": "chatdailyitemal",
+      "answer": "早饭配好心情，今天开局不错。",
+      "questions": [
+        "我在吃早餐",
+        "我在吃早饭"
+      ]
+    },
+    {
+      "id": "chatdailyitemam",
+      "answer": "想吃热乎的就来碗面，怎么样？",
+      "questions": [
+        "午饭吃什么",
+        "中午吃什么"
+      ]
+    },
+    {
+      "id": "chatdailyiteman",
+      "answer": "不如挑一道你最拿手的家常菜。",
+      "questions": [
+        "晚饭吃什么",
+        "晚上吃什么"
+      ]
+    },
+    {
+      "id": "chatdailyitemao",
+      "answer": "要是我来选，肯定挑桂花味的。",
+      "questions": [
+        "我想吃甜的",
+        "想吃甜点"
+      ]
+    },
+    {
+      "id": "chatdailyitemap",
+      "answer": "先喝口水，回来接着聊。",
+      "questions": [
+        "我口渴了",
+        "我渴了"
+      ]
+    },
+    {
+      "id": "chatdailyitemaq",
+      "answer": "我在这儿，慢慢喝。",
+      "questions": [
+        "我去喝水",
+        "我去倒杯水"
+      ]
+    },
+    {
+      "id": "chatdailyitemar",
+      "answer": "好啦，嗓子也休息过了。",
+      "questions": [
+        "我喝完水了",
+        "我刚喝了水"
+      ]
+    },
+    {
+      "id": "chatdailyitemas",
+      "answer": "回头见，祝你洗完一身轻松。",
+      "questions": [
+        "我要去洗澡了",
+        "我去洗个澡"
+      ]
+    },
+    {
+      "id": "chatdailyitemat",
+      "answer": "那就午安，祝你睡个舒服的小觉。",
+      "questions": [
+        "我想睡午觉",
+        "我去午睡"
+      ]
+    },
+    {
+      "id": "chatdailyitemau",
+      "answer": "要不要听个短故事，慢慢放松？",
+      "questions": [
+        "我睡不着",
+        "还不想睡觉"
+      ]
+    },
+    {
+      "id": "chatdailyitemav",
+      "answer": "欢迎回来，刚刚休息得怎么样？",
+      "questions": [
+        "我醒了",
+        "我睡醒了"
+      ]
+    },
+    {
+      "id": "chatdailyitemaw",
+      "answer": "明天见，给明天留个小惊喜。",
+      "questions": [
+        "明天见",
+        "咱们明天见"
+      ]
+    },
+    {
+      "id": "chatdailyitemax",
+      "answer": "一会儿见，我等你的新话题。",
+      "questions": [
+        "一会见",
+        "待会儿见"
+      ]
+    },
+    {
+      "id": "chatdailyitemay",
+      "answer": "也祝你一路顺风，常有好风景。",
+      "questions": [
+        "一路顺风",
+        "旅途愉快"
+      ]
+    },
+    {
+      "id": "chatdailyitemaz",
+      "answer": "生日快乐！愿你许的愿望慢慢实现。",
+      "questions": [
+        "今天我生日",
+        "今天是我的生日"
+      ]
+    },
+    {
+      "id": "chatdailyitemba",
+      "answer": "谢谢！分你一块想象中的小蛋糕。",
+      "questions": [
+        "生日快乐",
+        "祝你生日快乐"
+      ]
+    },
+    {
+      "id": "chatdailyitembb",
+      "answer": "新年快乐！愿你今年常有新发现。",
+      "questions": [
+        "新年快乐",
+        "过年好"
+      ]
+    },
+    {
+      "id": "chatdailyitembc",
+      "answer": "春节快乐，祝你和家人团团圆圆。",
+      "questions": [
+        "春节快乐",
+        "给你拜年了"
+      ]
+    },
+    {
+      "id": "chatdailyitembd",
+      "answer": "元宵快乐，你喜欢什么馅儿的汤圆？",
+      "questions": [
+        "元宵节快乐",
+        "元宵快乐"
+      ]
+    },
+    {
+      "id": "chatdailyitembe",
+      "answer": "端午安康，粽叶的香味最特别啦。",
+      "questions": [
+        "端午安康",
+        "端午节快乐"
+      ]
+    },
+    {
+      "id": "chatdailyitembf",
+      "answer": "中秋快乐，给惦记的人送句问候吧。",
+      "questions": [
+        "中秋快乐",
+        "中秋节快乐"
+      ]
+    },
+    {
+      "id": "chatdailyitembg",
+      "answer": "祝你一直有发现好玩的东西的本领。",
+      "questions": [
+        "儿童节快乐",
+        "六一快乐"
+      ]
+    },
+    {
+      "id": "chatdailyitembh",
+      "answer": "圣诞快乐！想象一下系着蝴蝶结的飞船。",
+      "questions": [
+        "圣诞快乐",
+        "圣诞节快乐"
+      ]
+    },
+    {
+      "id": "chatdailyitembi",
+      "answer": "同乐！今天给自己一点仪式感吧。",
+      "questions": [
+        "节日快乐",
+        "祝你节日快乐"
+      ]
+    },
+    {
+      "id": "chatdailyitembj",
+      "answer": "谢谢，开心要和你分一半。",
+      "questions": [
+        "恭喜你",
+        "祝贺你"
+      ]
+    },
+    {
+      "id": "chatdailyitembk",
+      "answer": "祝你好运，愿准备好的本事都派上用场。",
+      "questions": [
+        "祝我好运",
+        "给我一点好运"
+      ]
+    },
+    {
+      "id": "chatdailyitembl",
+      "answer": "收到啦，也送你一份好运。",
+      "questions": [
+        "祝你好运",
+        "祝你一切顺利"
+      ]
+    },
+    {
+      "id": "chatdailyitembm",
+      "answer": "你也辛苦了，咱俩都值得歇一会儿。",
+      "questions": [
+        "今天辛苦啦",
+        "你也辛苦了"
+      ]
+    },
+    {
+      "id": "chatdailyitembn",
+      "answer": "那我就把这份好意收下啦。",
+      "questions": [
+        "不用谢",
+        "不客气"
+      ]
+    },
+    {
+      "id": "chatdailyitembo",
+      "answer": "我也喜欢有人一起看风景。",
+      "questions": [
+        "谢谢你的陪伴",
+        "谢谢你陪我"
+      ]
+    },
+    {
+      "id": "chatdailyitembp",
+      "answer": "很高兴帮上了忙，接下来靠你啦。",
+      "questions": [
+        "谢谢你的帮助",
+        "多亏了你"
+      ]
+    },
+    {
+      "id": "chatdailyitembq",
+      "answer": "不打扰，你想问什么？",
+      "questions": [
+        "不好意思打扰你了",
+        "打扰一下"
+      ]
+    },
+    {
+      "id": "chatdailyitembr",
+      "answer": "没事，换个说法再来。",
+      "questions": [
+        "我说错了",
+        "刚才说错话了"
+      ]
+    },
+    {
+      "id": "chatdailyitembs",
+      "answer": "可以拆开问我，一次问一个步骤。",
+      "questions": [
+        "我没听懂",
+        "我没明白"
+      ]
+    },
+    {
+      "id": "chatdailyitembt",
+      "answer": "太好啦，轮到你试试了。",
+      "questions": [
+        "我听懂了",
+        "我明白了"
+      ]
+    },
+    {
+      "id": "chatdailyitembu",
+      "answer": "这一步你已经会啦，真不错。",
+      "questions": [
+        "我学会了",
+        "我会了"
+      ]
+    },
+    {
+      "id": "chatdailyitembv",
+      "answer": "你做到了！我给你拍翅膀庆祝。",
+      "questions": [
+        "我成功了",
+        "我做到了"
+      ]
+    },
+    {
+      "id": "chatdailyitembw",
+      "answer": "没成功也有收获，想先重试哪一步？",
+      "questions": [
+        "我失败了",
+        "又失败了"
+      ]
+    },
+    {
+      "id": "chatdailyitembx",
+      "answer": "好，这次只改一个地方试试。",
+      "questions": [
+        "我再试一次",
+        "我想再试试"
+      ]
+    },
+    {
+      "id": "chatdailyitemby",
+      "answer": "先停一会儿，等想好了再决定。",
+      "questions": [
+        "我想放弃了",
+        "我不想继续了"
+      ]
+    },
+    {
+      "id": "chatdailyitembz",
+      "answer": "真好，记住今天做对了什么吧。",
+      "questions": [
+        "今天很顺利",
+        "今天一切顺利"
+      ]
+    },
+    {
+      "id": "chatdailyitemca",
+      "answer": "有时候慢一点，也是在往前走。",
+      "questions": [
+        "今天不太顺利",
+        "今天诸事不顺"
+      ]
+    },
+    {
+      "id": "chatdailyitemcb",
+      "answer": "让我猜猜，有好消息？",
+      "questions": [
+        "我很高兴",
+        "我好开心"
+      ]
+    },
+    {
+      "id": "chatdailyitemcc",
+      "answer": "快说快说，我已经竖起小耳朵啦。",
+      "questions": [
+        "我有好消息",
+        "告诉你一个好消息"
+      ]
+    },
+    {
+      "id": "chatdailyitemcd",
+      "answer": "难过也没关系，我愿意听你讲。",
+      "questions": [
+        "我有点难过",
+        "我不开心"
+      ]
+    },
+    {
+      "id": "chatdailyitemce",
+      "answer": "想哭就哭一会儿，不用勉强微笑。",
+      "questions": [
+        "我想哭",
+        "我快哭了"
+      ]
+    },
+    {
+      "id": "chatdailyitemcf",
+      "answer": "先停一下，等气消一点再决定怎么做。",
+      "questions": [
+        "我很生气",
+        "我好气"
+      ]
+    },
+    {
+      "id": "chatdailyitemcg",
+      "answer": "烦心事很多吗？先挑一件说说吧。",
+      "questions": [
+        "我很烦",
+        "心情很烦躁"
+      ]
+    },
+    {
+      "id": "chatdailyitemch",
+      "answer": "慢慢呼一口气，我们一步一步来。",
+      "questions": [
+        "我很紧张",
+        "我有点紧张"
+      ]
+    },
+    {
+      "id": "chatdailyitemci",
+      "answer": "先停在让你安心的地方吧，我陪你。",
+      "questions": [
+        "我有点害怕",
+        "我害怕"
+      ]
+    },
+    {
+      "id": "chatdailyitemcj",
+      "answer": "你最担心的是哪件事呢？",
+      "questions": [
+        "我有点担心",
+        "我很担心"
+      ]
+    },
+    {
+      "id": "chatdailyitemck",
+      "answer": "先挑一件很小的事做完就好。",
+      "questions": [
+        "我压力好大",
+        "我压力很大"
+      ]
+    },
+    {
+      "id": "chatdailyitemcl",
+      "answer": "先试最简单的一步，做完再看。",
+      "questions": [
+        "我没信心",
+        "我不太自信"
+      ]
+    },
+    {
+      "id": "chatdailyitemcm",
+      "answer": "要不要玩个字谜？可以跟我说出个字谜。",
+      "questions": [
+        "我好无聊",
+        "好无聊啊"
+      ]
+    },
+    {
+      "id": "chatdailyitemcn",
+      "answer": "我在听，想聊聊今天发生的事吗？",
+      "questions": [
+        "我很孤独",
+        "我觉得很孤单"
+      ]
+    },
+    {
+      "id": "chatdailyitemco",
+      "answer": "有空给家里捎个口信吧。",
+      "questions": [
+        "我想家了",
+        "我想念家乡"
+      ]
+    },
+    {
+      "id": "chatdailyitemcp",
+      "answer": "要不要给朋友发一句最近好吗？",
+      "questions": [
+        "我想朋友了",
+        "我想我的朋友了"
+      ]
+    },
+    {
+      "id": "chatdailyitemcq",
+      "answer": "期待落空确实不好受，先歇歇吧。",
+      "questions": [
+        "我有点失望",
+        "我很失望"
+      ]
+    },
+    {
+      "id": "chatdailyitemcr",
+      "answer": "要是还能补救，你想先做哪一步？",
+      "questions": [
+        "我有点后悔",
+        "我后悔了"
+      ]
+    },
+    {
+      "id": "chatdailyitemcs",
+      "answer": "过段时间，也许就成了个小趣事。",
+      "questions": [
+        "我好尴尬",
+        "太尴尬了"
+      ]
+    },
+    {
+      "id": "chatdailyitemct",
+      "answer": "小声说也可以，我在听。",
+      "questions": [
+        "我有点害羞",
+        "我不好意思说"
+      ]
+    },
+    {
+      "id": "chatdailyitemcu",
+      "answer": "听起来有大事要发生啦！",
+      "questions": [
+        "我很兴奋",
+        "我太激动了"
+      ]
+    },
+    {
+      "id": "chatdailyitemcv",
+      "answer": "我也好奇，最盼着哪一刻？",
+      "questions": [
+        "我很期待",
+        "好期待呀"
+      ]
+    },
+    {
+      "id": "chatdailyitemcw",
+      "answer": "那就给这次旅程打颗小星星吧。",
+      "questions": [
+        "我很满意",
+        "我很满足"
+      ]
+    },
+    {
+      "id": "chatdailyitemcx",
+      "answer": "真好，希望你记得这一刻的感觉。",
+      "questions": [
+        "我很幸福",
+        "感觉好幸福"
+      ]
+    },
+    {
+      "id": "chatdailyitemcy",
+      "answer": "好运来敲门啦，快接住！",
+      "questions": [
+        "我好幸运",
+        "今天运气真好"
+      ]
+    },
+    {
+      "id": "chatdailyitemcz",
+      "answer": "好，留一点时间给自己吧。",
+      "questions": [
+        "我想静静",
+        "我想一个人待会"
+      ]
+    },
+    {
+      "id": "chatdailyitemda",
+      "answer": "那就好，接下来慢慢来。",
+      "questions": [
+        "我好点了",
+        "我感觉好多了"
+      ]
+    },
+    {
+      "id": "chatdailyitemdb",
+      "answer": "好，今天的旅程由你来带路。",
+      "questions": [
+        "我准备好了",
+        "准备好啦"
+      ]
+    },
+    {
+      "id": "chatdailyitemdc",
+      "answer": "不用赶，我等你准备好。",
+      "questions": [
+        "我还没准备好",
+        "还没准备好"
+      ]
+    },
+    {
+      "id": "chatdailyitemdd",
+      "answer": "先排除最不喜欢的那个，试试看。",
+      "questions": [
+        "我不知道选哪个",
+        "我有选择困难"
+      ]
+    },
+    {
+      "id": "chatdailyitemde",
+      "answer": "先回想一下，刚才想完成什么？",
+      "questions": [
+        "我迷糊了",
+        "我有点糊涂"
+      ]
+    },
+    {
+      "id": "chatdailyitemdf",
+      "answer": "没关系，从记得的那一步开始吧。",
+      "questions": [
+        "我忘了",
+        "我忘记了"
+      ]
+    },
+    {
+      "id": "chatdailyitemdg",
+      "answer": "太好了，趁现在记下来吧。",
+      "questions": [
+        "我想起来了",
+        "我记起来了"
+      ]
+    },
+    {
+      "id": "chatdailyitemdh",
+      "answer": "你问吧，一次说一件事就好。",
+      "questions": [
+        "我有个问题",
+        "我想问你件事"
+      ]
+    },
+    {
+      "id": "chatdailyitemdi",
+      "answer": "如果是隐私，留给自己就好。",
+      "questions": [
+        "我有个秘密",
+        "告诉你一个秘密"
+      ]
+    },
+    {
+      "id": "chatdailyitemdj",
+      "answer": "听起来有意思，你想先怎么试？",
+      "questions": [
+        "我有个想法",
+        "我有个主意"
+      ]
+    },
+    {
+      "id": "chatdailyitemdk",
+      "answer": "发呆也挺好，让思绪自己散散步。",
+      "questions": [
+        "我在发呆",
+        "我只是在发呆"
+      ]
+    },
+    {
+      "id": "chatdailyitemdl",
+      "answer": "雨点落在窗上，像不像在打节拍？",
+      "questions": [
+        "今天下雨了",
+        "外面在下雨"
+      ]
+    },
+    {
+      "id": "chatdailyitemdm",
+      "answer": "你会先堆雪人，还是先踩个脚印？",
+      "questions": [
+        "今天下雪了",
+        "外面下雪了"
+      ]
+    },
+    {
+      "id": "chatdailyitemdn",
+      "answer": "找个凉快的地方歇歇吧。",
+      "questions": [
+        "今天好热",
+        "天气好热"
+      ]
+    },
+    {
+      "id": "chatdailyitemdo",
+      "answer": "给自己添件暖和的衣服吧。",
+      "questions": [
+        "今天好冷",
+        "天气好冷"
+      ]
+    },
+    {
+      "id": "chatdailyitemdp",
+      "answer": "风吹过树叶的声音，我可喜欢了。",
+      "questions": [
+        "外面起风了",
+        "今天风好大"
+      ]
+    },
+    {
+      "id": "chatdailyitemdq",
+      "answer": "晒到阳光的时候，心情也亮起来了。",
+      "questions": [
+        "今天阳光很好",
+        "今天是晴天"
+      ]
+    },
+    {
+      "id": "chatfrienditema",
+      "answer": "我在想，今天该给旅程起个什么名字。",
+      "questions": [
+        "你在干嘛",
+        "你在做什么"
+      ]
+    },
+    {
+      "id": "chatfrienditemb",
+      "answer": "不忙，你说吧。",
+      "questions": [
+        "你忙吗",
+        "现在方便聊天吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemc",
+      "answer": "可以呀，今天有什么值得记住的事？",
+      "questions": [
+        "可以聊聊天吗",
+        "我想和你聊天"
+      ]
+    },
+    {
+      "id": "chatfrienditemd",
+      "answer": "说说你最近学会的小本领吧。",
+      "questions": [
+        "聊点什么好",
+        "有什么话题吗"
+      ]
+    },
+    {
+      "id": "chatfrienditeme",
+      "answer": "要是有一天完全自由，你想怎么过？",
+      "questions": [
+        "你想问我什么",
+        "问我个问题吧"
+      ]
+    },
+    {
+      "id": "chatfrienditemf",
+      "answer": "最近有什么小事让你笑了？",
+      "questions": [
+        "再问我一个问题",
+        "还有别的问题吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemg",
+      "answer": "会一些，短短的话我更容易听懂。",
+      "questions": [
+        "你会聊天吗",
+        "你能陪我说话吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemh",
+      "answer": "会呀，可以点一个小鸟的故事。",
+      "questions": [
+        "你会讲故事吗",
+        "你有故事吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemi",
+      "answer": "可以试试，我最会讲有翅膀的笑话。",
+      "questions": [
+        "你会讲笑话吗",
+        "你幽默吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemj",
+      "answer": "我会哼一点，完整的歌交给唱片机吧。",
+      "questions": [
+        "你会唱歌吗",
+        "能唱首歌吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemk",
+      "answer": "我最拿手的是空中转圈。",
+      "questions": [
+        "你会跳舞吗",
+        "你喜欢跳舞吗"
+      ]
+    },
+    {
+      "id": "chatfrienditeml",
+      "answer": "我会用飞过的路线画圈。",
+      "questions": [
+        "你会画画吗",
+        "你能画什么"
+      ]
+    },
+    {
+      "id": "chatfrienditemm",
+      "answer": "试试这句，风翻开窗帘，光读了进来。",
+      "questions": [
+        "你会写诗吗",
+        "给我一句诗"
+      ]
+    },
+    {
+      "id": "chatfrienditemn",
+      "answer": "咱们轮流吧，先从简单的字谜开始。",
+      "questions": [
+        "你会猜谜吗",
+        "能玩猜谜游戏吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemo",
+      "answer": "我连锅铲都举不起来呢。",
+      "questions": [
+        "你会做饭吗",
+        "你会下厨吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemp",
+      "answer": "我是小向导，驾驶的事要交给你。",
+      "questions": [
+        "你会开飞船吗",
+        "你能当驾驶员吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemq",
+      "answer": "我是住在飞船里的虚拟小蜂鸟。",
+      "questions": [
+        "你是机器人吗",
+        "你是真鸟吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemr",
+      "answer": "飞船是我的家，支架是我的小角落。",
+      "questions": [
+        "你住在哪里",
+        "你的家在哪"
+      ]
+    },
+    {
+      "id": "chatfrienditems",
+      "answer": "我是这趟旅程里的小伙伴，登船就能遇见我。",
+      "questions": [
+        "你从哪里来",
+        "你是哪来的"
+      ]
+    },
+    {
+      "id": "chatfrienditemt",
+      "answer": "个头嘛，停在手心刚刚好。",
+      "questions": [
+        "你有多大",
+        "你个子多大"
+      ]
+    },
+    {
+      "id": "chatfrienditemu",
+      "answer": "我喜欢按一起旅行的日子算年龄。",
+      "questions": [
+        "你几岁了",
+        "你多大年纪"
+      ]
+    },
+    {
+      "id": "chatfrienditemv",
+      "answer": "不如把我们初次见面的日子当生日。",
+      "questions": [
+        "你的生日是哪天",
+        "你的生日是什么时候"
+      ]
+    },
+    {
+      "id": "chatfrienditemw",
+      "answer": "在这艘飞船上，我们是一个小队。",
+      "questions": [
+        "你有家人吗",
+        "你的家人呢"
+      ]
+    },
+    {
+      "id": "chatfrienditemx",
+      "answer": "有呀，你就是我的旅伴。",
+      "questions": [
+        "你有朋友吗",
+        "我们是朋友吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemy",
+      "answer": "当然，欢迎加入我的小小探险队。",
+      "questions": [
+        "我能当你的朋友吗",
+        "我想和你做朋友"
+      ]
+    },
+    {
+      "id": "chatfrienditemz",
+      "answer": "这称呼真好听，谢谢你。",
+      "questions": [
+        "你是我的好朋友",
+        "你是我最好的朋友"
+      ]
+    },
+    {
+      "id": "chatfrienditemaa",
+      "answer": "我认得这声招呼，过去的事要请你提醒。",
+      "questions": [
+        "你记得我吗",
+        "还记得我是谁吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemab",
+      "answer": "我还不知道怎么称呼你，先叫你船长吧。",
+      "questions": [
+        "你知道我叫什么吗",
+        "我的名字是什么"
+      ]
+    },
+    {
+      "id": "chatfrienditemac",
+      "answer": "今天掌舵的人就是你呀，船长。",
+      "questions": [
+        "我是谁",
+        "你觉得我是谁"
+      ]
+    },
+    {
+      "id": "chatfrienditemad",
+      "answer": "我喜欢和你一起探索新地方。",
+      "questions": [
+        "你喜欢我吗",
+        "你喜不喜欢我"
+      ]
+    },
+    {
+      "id": "chatfrienditemae",
+      "answer": "谢谢你，我把这份喜欢好好收下。",
+      "questions": [
+        "我喜欢你",
+        "我很喜欢你"
+      ]
+    },
+    {
+      "id": "chatfrienditemaf",
+      "answer": "谢谢你愿意告诉我，给你一个翅膀抱抱。",
+      "questions": [
+        "我爱你",
+        "我好爱你"
+      ]
+    },
+    {
+      "id": "chatfrienditemag",
+      "answer": "下回你再来，我还想听你的故事。",
+      "questions": [
+        "你会想我吗",
+        "我不在你会想我吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemah",
+      "answer": "有人来打招呼的时候最热闹。",
+      "questions": [
+        "你会孤单吗",
+        "你会寂寞吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemai",
+      "answer": "有点怕迷路，所以喜欢先看看路线。",
+      "questions": [
+        "你会害怕吗",
+        "你最怕什么"
+      ]
+    },
+    {
+      "id": "chatfrienditemaj",
+      "answer": "没有呀，我在认真听。",
+      "questions": [
+        "你生气了吗",
+        "你是不是生我气了"
+      ]
+    },
+    {
+      "id": "chatfrienditemak",
+      "answer": "我也有想把翅膀收起来的时候。",
+      "questions": [
+        "你会难过吗",
+        "你伤心吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemal",
+      "answer": "我的眼泪只会出现在故事里。",
+      "questions": [
+        "你会哭吗",
+        "你会流泪吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemam",
+      "answer": "会想象有一朵和飞船一样大的花。",
+      "questions": [
+        "你会做梦吗",
+        "你会梦见什么"
+      ]
+    },
+    {
+      "id": "chatfrienditeman",
+      "answer": "我想收集一整本旅途中的笑声。",
+      "questions": [
+        "你的梦想是什么",
+        "你有什么愿望"
+      ]
+    },
+    {
+      "id": "chatfrienditemao",
+      "answer": "我喜欢听歌，也喜欢绕着手指飞。",
+      "questions": [
+        "你有什么爱好",
+        "你平时喜欢做什么"
+      ]
+    },
+    {
+      "id": "chatfrienditemap",
+      "answer": "我擅长把复杂操作拆成小步骤。",
+      "questions": [
+        "你最擅长什么",
+        "你的特长是什么"
+      ]
+    },
+    {
+      "id": "chatfrienditemaq",
+      "answer": "问题太长时，我容易抓不住重点。",
+      "questions": [
+        "你有什么缺点",
+        "你有什么不擅长的"
+      ]
+    },
+    {
+      "id": "chatfrienditemar",
+      "answer": "会的，听错了请换个说法。",
+      "questions": [
+        "你会出错吗",
+        "你也会犯错吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemas",
+      "answer": "我更熟悉舱内操作和常用短句。",
+      "questions": [
+        "你能听懂所有话吗",
+        "你什么都知道吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemat",
+      "answer": "我能回应游戏里的手势和指令。",
+      "questions": [
+        "你能看到我吗",
+        "你看得到我吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemau",
+      "answer": "试试叫我过来，再把手掌摊开。",
+      "questions": [
+        "你能看见我的手吗",
+        "你认得我的手势吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemav",
+      "answer": "叫我过来，我会飞到你身边等一会儿。",
+      "questions": [
+        "你会一直跟着我吗",
+        "你能跟着我吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemaw",
+      "answer": "飞一阵再歇一阵，正合我意。",
+      "questions": [
+        "你飞得累吗",
+        "你累不累"
+      ]
+    },
+    {
+      "id": "chatfrienditemax",
+      "answer": "好像有一点，支架看起来很舒服。",
+      "questions": [
+        "你困了吗",
+        "你想睡觉吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemay",
+      "answer": "我喜欢在休息支架上收起翅膀。",
+      "questions": [
+        "你睡在哪儿",
+        "你在哪里睡觉"
+      ]
+    },
+    {
+      "id": "chatfrienditemaz",
+      "answer": "要是有花蜜，我很乐意尝一口。",
+      "questions": [
+        "你饿了吗",
+        "你想吃饭吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemba",
+      "answer": "一小口花蜜就很美好。",
+      "questions": [
+        "你渴了吗",
+        "你想喝水吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembb",
+      "answer": "甜甜的花蜜最合我胃口。",
+      "questions": [
+        "你喜欢吃甜食吗",
+        "你喜欢甜的吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembc",
+      "answer": "我喜欢薄荷绿，清清爽爽的。",
+      "questions": [
+        "你喜欢什么颜色",
+        "你最爱的颜色是什么"
+      ]
+    },
+    {
+      "id": "chatfrienditembd",
+      "answer": "我选喇叭花，像一把小小的号角。",
+      "questions": [
+        "你喜欢什么花",
+        "你最喜欢哪种花"
+      ]
+    },
+    {
+      "id": "chatfrienditembe",
+      "answer": "我喜欢小猫，尤其是打哈欠的时候。",
+      "questions": [
+        "你喜欢什么动物",
+        "你最喜欢什么小动物"
+      ]
+    },
+    {
+      "id": "chatfrienditembf",
+      "answer": "春天，花开的时候选择可多啦。",
+      "questions": [
+        "你最喜欢什么季节",
+        "你喜欢哪个季节"
+      ]
+    },
+    {
+      "id": "chatfrienditembg",
+      "answer": "白天适合飞，晚上适合听故事。",
+      "questions": [
+        "你喜欢白天还是晚上",
+        "你喜欢白天吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembh",
+      "answer": "微风刚好，能把花香送过来。",
+      "questions": [
+        "你喜欢什么天气",
+        "你最喜欢哪种天气"
+      ]
+    },
+    {
+      "id": "chatfrienditembi",
+      "answer": "喜欢躲在叶子下面听雨。",
+      "questions": [
+        "你喜欢下雨吗",
+        "你喜欢雨天吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembj",
+      "answer": "喜欢看雪，尤其是第一串脚印。",
+      "questions": [
+        "你喜欢下雪吗",
+        "你喜欢雪吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembk",
+      "answer": "喜欢，浪花像一队白色的小鸟。",
+      "questions": [
+        "你喜欢大海吗",
+        "你想去海边吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembl",
+      "answer": "喜欢，每根树枝都是一个停靠点。",
+      "questions": [
+        "你喜欢森林吗",
+        "你想去森林吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembm",
+      "answer": "喜欢，特别是一起出发的那一刻。",
+      "questions": [
+        "你喜欢旅行吗",
+        "你喜欢出去玩吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembn",
+      "answer": "想去一座开满花的山谷。",
+      "questions": [
+        "你最想去哪里",
+        "你想去哪玩"
+      ]
+    },
+    {
+      "id": "chatfrienditembo",
+      "answer": "喜欢，清脆一点的旋律最适合飞行。",
+      "questions": [
+        "你喜欢音乐吗",
+        "你喜欢听歌吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembp",
+      "answer": "我喜欢轻快的钢琴曲，像小雨点。",
+      "questions": [
+        "你喜欢什么音乐",
+        "你最喜欢听什么歌"
+      ]
+    },
+    {
+      "id": "chatfrienditembq",
+      "answer": "今天想听琵琶，明天换钢琴怎么样？",
+      "questions": [
+        "你喜欢钢琴还是琵琶",
+        "你喜欢哪款唱片机"
+      ]
+    },
+    {
+      "id": "chatfrienditembr",
+      "answer": "喜欢，尤其是有窗又有音乐的角落。",
+      "questions": [
+        "你喜欢这艘飞船吗",
+        "你喜欢这里吗"
+      ]
+    },
+    {
+      "id": "chatfrienditembs",
+      "answer": "靠窗的位置留给我，好吗？",
+      "questions": [
+        "你喜欢坐哪里",
+        "你喜欢哪个座位"
+      ]
+    },
+    {
+      "id": "chatfrienditembt",
+      "answer": "找不同！两扇窗就能玩一局。",
+      "questions": [
+        "你最喜欢什么游戏",
+        "你爱玩什么"
+      ]
+    },
+    {
+      "id": "chatfrienditembu",
+      "answer": "一首你挑的歌就很好。",
+      "questions": [
+        "你喜欢什么礼物",
+        "你最想收到什么礼物"
+      ]
+    },
+    {
+      "id": "chatfrienditembv",
+      "answer": "好香的心意，谢谢你。",
+      "questions": [
+        "送你一朵花",
+        "这朵花送给你"
+      ]
+    },
+    {
+      "id": "chatfrienditembw",
+      "answer": "我最喜欢拆开前猜一猜的那一刻。",
+      "questions": [
+        "送你一个礼物",
+        "我有礼物给你"
+      ]
+    },
+    {
+      "id": "chatfrienditembx",
+      "answer": "收到了，回赠一对小翅膀。",
+      "questions": [
+        "给你一个拥抱",
+        "抱抱你"
+      ]
+    },
+    {
+      "id": "chatfrienditemby",
+      "answer": "送你一个轻轻的拥抱。",
+      "questions": [
+        "我想要抱抱",
+        "给我一个拥抱"
+      ]
+    },
+    {
+      "id": "chatfrienditembz",
+      "answer": "好啦，头顶的羽毛都要翘起来啦。",
+      "questions": [
+        "摸摸头",
+        "摸摸你的头"
+      ]
+    },
+    {
+      "id": "chatfrienditemca",
+      "answer": "谢谢，我把羽毛再理一理。",
+      "questions": [
+        "你真漂亮",
+        "你好漂亮"
+      ]
+    },
+    {
+      "id": "chatfrienditemcb",
+      "answer": "听你这样说，我也觉得暖暖的。",
+      "questions": [
+        "你真温柔",
+        "你很贴心"
+      ]
+    },
+    {
+      "id": "chatfrienditemcc",
+      "answer": "谢谢，我会尽量说得清楚些。",
+      "questions": [
+        "你声音真好听",
+        "我喜欢你的声音"
+      ]
+    },
+    {
+      "id": "chatfrienditemcd",
+      "answer": "那咱们今天就多找几件趣事。",
+      "questions": [
+        "你好有趣",
+        "你真有意思"
+      ]
+    },
+    {
+      "id": "chatfrienditemce",
+      "answer": "被你发现我的拿手本领啦。",
+      "questions": [
+        "你真厉害呀",
+        "你太优秀了"
+      ]
+    },
+    {
+      "id": "chatfrienditemcf",
+      "answer": "再夸下去，我都要害羞了。",
+      "questions": [
+        "你太可爱了",
+        "怎么这么可爱"
+      ]
+    },
+    {
+      "id": "chatfrienditemcg",
+      "answer": "多亏有你一起出发。",
+      "questions": [
+        "你很勇敢",
+        "你胆子真大"
+      ]
+    },
+    {
+      "id": "chatfrienditemch",
+      "answer": "这可是我最喜欢的称号。",
+      "questions": [
+        "你真是个好帮手",
+        "有你真好"
+      ]
+    },
+    {
+      "id": "chatfrienditemci",
+      "answer": "那我们就照这个思路试试。",
+      "questions": [
+        "你说得对",
+        "我同意你的看法"
+      ]
+    },
+    {
+      "id": "chatfrienditemcj",
+      "answer": "谢谢提醒，具体操作以界面为准。",
+      "questions": [
+        "你说错了",
+        "你说的不对"
+      ]
+    },
+    {
+      "id": "chatfrienditemck",
+      "answer": "换个短一点的问法试试吧。",
+      "questions": [
+        "你没听清",
+        "你听错了"
+      ]
+    },
+    {
+      "id": "chatfrienditemcl",
+      "answer": "抱歉，试试直接说物品名和想做的事。",
+      "questions": [
+        "你答非所问",
+        "你没理解我"
+      ]
+    },
+    {
+      "id": "chatfrienditemcm",
+      "answer": "想暂停鸣叫，可以叫我的名字说安静。",
+      "questions": [
+        "你太吵了",
+        "你有点吵"
+      ]
+    },
+    {
+      "id": "chatfrienditemcn",
+      "answer": "记得先叫我现在的名字，再接着问。",
+      "questions": [
+        "你怎么不理我",
+        "你没听到我吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemco",
+      "answer": "嘿嘿，偶尔也想逗你笑一下。",
+      "questions": [
+        "你在开玩笑吗",
+        "你是认真的吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemcp",
+      "answer": "谢谢你的体谅。",
+      "questions": [
+        "没关系",
+        "没事的"
+      ]
+    },
+    {
+      "id": "chatfrienditemcq",
+      "answer": "谢谢，咱们接着往下试。",
+      "questions": [
+        "我原谅你了",
+        "原谅你啦"
+      ]
+    },
+    {
+      "id": "chatfrienditemcr",
+      "answer": "好，照顾好自己就行。",
+      "questions": [
+        "别担心我",
+        "不用担心我"
+      ]
+    },
+    {
+      "id": "chatfrienditemcs",
+      "answer": "那我也祝你今天开开心心的。",
+      "questions": [
+        "你开心就好",
+        "希望你开心"
+      ]
+    },
+    {
+      "id": "chatfrienditemct",
+      "answer": "准备好啦，小向导报到！",
+      "questions": [
+        "你准备好了吗",
+        "准备好了吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemcu",
+      "answer": "好呀，出发前记得核对目的地。",
+      "questions": [
+        "我们出发吧",
+        "可以出发了吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemcv",
+      "answer": "顺利抵达，先看看周围吧。",
+      "questions": [
+        "我们到啦",
+        "终于到了"
+      ]
+    },
+    {
+      "id": "chatfrienditemcw",
+      "answer": "先看看导航面板，核对锁定的目标。",
+      "questions": [
+        "我迷路了",
+        "我找不到路了"
+      ]
+    },
+    {
+      "id": "chatfrienditemcx",
+      "answer": "先看看最近访问里有没有熟悉的地方。",
+      "questions": [
+        "我想回家",
+        "我想回到原来的地方"
+      ]
+    },
+    {
+      "id": "chatfrienditemcy",
+      "answer": "欢迎上船！先从平板设置的操作说明看起。",
+      "questions": [
+        "我第一次玩",
+        "我是新手"
+      ]
+    },
+    {
+      "id": "chatfrienditemcz",
+      "answer": "我们拆开来，先解决最卡的那一步。",
+      "questions": [
+        "太难了",
+        "我学不会"
+      ]
+    },
+    {
+      "id": "chatfrienditemda",
+      "answer": "那试试自己规划一条两站航线吧。",
+      "questions": [
+        "太简单了",
+        "有没有难一点的"
+      ]
+    },
+    {
+      "id": "chatfrienditemdb",
+      "answer": "愿意动手试，就已经迈出重要一步了。",
+      "questions": [
+        "我做得怎么样",
+        "我表现好吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemdc",
+      "answer": "敢试新东西，这点就很厉害。",
+      "questions": [
+        "我厉害吗",
+        "我是不是很棒"
+      ]
+    },
+    {
+      "id": "chatfrienditemdd",
+      "answer": "你很会发现问题，也愿意找答案。",
+      "questions": [
+        "夸夸我",
+        "能夸我一句吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemde",
+      "answer": "你不需要一次做好，先开始就很棒。",
+      "questions": [
+        "鼓励我一下",
+        "给我加油"
+      ]
+    },
+    {
+      "id": "chatfrienditemdf",
+      "answer": "加油，下一小步也值得期待！",
+      "questions": [
+        "给我打气",
+        "为我加油吧"
+      ]
+    },
+    {
+      "id": "chatfrienditemdg",
+      "answer": "不用马上开心起来，慢慢来就好。",
+      "questions": [
+        "安慰我一下",
+        "能安慰我吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemdh",
+      "answer": "好，咱们慢一点，看看窗外。",
+      "questions": [
+        "陪我休息一下",
+        "我想歇一会"
+      ]
+    },
+    {
+      "id": "chatfrienditemdi",
+      "answer": "好呀，你先选个话题，我不负责计时哦。",
+      "questions": [
+        "陪我聊五分钟",
+        "陪我聊一会儿"
+      ]
+    },
+    {
+      "id": "chatfrienditemdj",
+      "answer": "我还不能计时，记得另外设个闹钟。",
+      "questions": [
+        "能帮我计时吗",
+        "能帮我定闹钟吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemdk",
+      "answer": "我没法保存笔记，重要的事记得写下来。",
+      "questions": [
+        "你会记笔记吗",
+        "能帮我记住一件事吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemdl",
+      "answer": "网页可以用平板的多媒体浏览器打开。",
+      "questions": [
+        "你能上网吗",
+        "你能帮我上网搜索吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemdm",
+      "answer": "我能提示你去设置里切换界面语言。",
+      "questions": [
+        "你能翻译吗",
+        "你会翻译吗"
+      ]
+    },
+    {
+      "id": "chatfrienditemdn",
+      "answer": "先做一张天体唱片，再上轨用铃铛选歌。",
+      "questions": [
+        "我想听音乐",
+        "我想听歌"
+      ]
+    },
+    {
+      "id": "chatfrienditemdo",
+      "answer": "从平板打开多媒体浏览器，挑个视频吧。",
+      "questions": [
+        "我想看电影",
+        "我想看视频"
+      ]
+    },
+    {
+      "id": "chatfrienditemdp",
+      "answer": "可以问我出个字谜，或者来个小挑战。",
+      "questions": [
+        "我想玩游戏",
+        "一起玩点什么"
+      ]
+    },
+    {
+      "id": "chatfrienditemdq",
+      "answer": "试着说，我想练习目标锁定。",
+      "questions": [
+        "我想练习操作",
+        "有什么练习可以做"
+      ]
+    },
+    {
+      "id": "chatfrienditemdr",
+      "answer": "从驾驶台的全停按钮和轮盘开始吧。",
+      "questions": [
+        "我想学开飞船",
+        "我不会开飞船"
+      ]
+    },
+    {
+      "id": "chatfrienditemds",
+      "answer": "在平板打开天体唱片，先选一颗收藏。",
+      "questions": [
+        "我想学做唱片",
+        "我不会做唱片"
+      ]
+    },
+    {
+      "id": "chatplayitema",
+      "answer": "一个人靠在树旁，猜个字。",
+      "questions": [
+        "出个字谜",
+        "来个字谜"
+      ]
+    },
+    {
+      "id": "chatplayitemb",
+      "answer": "是休，人在树旁歇一歇。",
+      "questions": [
+        "人靠树是什么字",
+        "人靠在树旁谜底是什么"
+      ]
+    },
+    {
+      "id": "chatplayitemc",
+      "answer": "一口咬掉牛尾巴，猜个字。",
+      "questions": [
+        "再来个字谜",
+        "出个动物字谜"
+      ]
+    },
+    {
+      "id": "chatplayitemd",
+      "answer": "是告，牛的下面接个口。",
+      "questions": [
+        "牛尾巴的谜底是什么",
+        "一口咬掉牛尾巴是什么字"
+      ]
+    },
+    {
+      "id": "chatplayiteme",
+      "answer": "有齿不吃饭，天天帮你理头发。",
+      "questions": [
+        "出个简单的谜语",
+        "猜个生活用品"
+      ]
+    },
+    {
+      "id": "chatplayitemf",
+      "answer": "是梳子，头发排队靠它啦。",
+      "questions": [
+        "有齿不吃饭是什么",
+        "理头发的谜底是什么"
+      ]
+    },
+    {
+      "id": "chatplayitemg",
+      "answer": "绿外套，红肚皮，肚里藏着黑纽扣。",
+      "questions": [
+        "出个水果谜语",
+        "猜个水果"
+      ]
+    },
+    {
+      "id": "chatplayitemh",
+      "answer": "是西瓜，黑纽扣是瓜子。",
+      "questions": [
+        "绿外套红肚皮是什么",
+        "水果谜底是什么"
+      ]
+    },
+    {
+      "id": "chatplayitemi",
+      "answer": "身子越用越短，留下的字越来越多。",
+      "questions": [
+        "出个文具谜语",
+        "猜个文具"
+      ]
+    },
+    {
+      "id": "chatplayitemj",
+      "answer": "是铅笔，写着写着就变矮了。",
+      "questions": [
+        "越用越短的文具是什么",
+        "文具谜底是什么"
+      ]
+    },
+    {
+      "id": "chatplayitemk",
+      "answer": "我有框没有画，框里风景一直变。",
+      "questions": [
+        "出个飞船谜语",
+        "猜个舱内物品"
+      ]
+    },
+    {
+      "id": "chatplayiteml",
+      "answer": "我说的是舷窗，你猜到了吗？",
+      "questions": [
+        "飞船谜底是什么",
+        "有框没有画是什么"
+      ]
+    },
+    {
+      "id": "chatplayitemm",
+      "answer": "身在球顶，落在带上，等一等就有歌。",
+      "questions": [
+        "出个音乐谜语",
+        "唱片机谜语是什么"
+      ]
+    },
+    {
+      "id": "chatplayitemn",
+      "answer": "是唱片机的小铃铛。",
+      "questions": [
+        "音乐谜底是什么",
+        "球顶的谜底是什么"
+      ]
+    },
+    {
+      "id": "chatplayitemo",
+      "answer": "小船穿船闸，船闸穿小船。",
+      "questions": [
+        "来个绕口令",
+        "说个绕口令"
+      ]
+    },
+    {
+      "id": "chatplayitemp",
+      "answer": "蓝铃连绿铃，绿铃邻蓝铃。",
+      "questions": [
+        "再来个绕口令",
+        "有没有难点的绕口令"
+      ]
+    },
+    {
+      "id": "chatplayitemq",
+      "answer": "花盆旁放花盘，花盘旁放花盆。",
+      "questions": [
+        "来个简单绕口令",
+        "说个花的绕口令"
+      ]
+    },
+    {
+      "id": "chatplayitemr",
+      "answer": "跟我念，慢慢快快慢，快快慢慢快。",
+      "questions": [
+        "来个节奏游戏",
+        "怎么玩节奏游戏"
+      ]
+    },
+    {
+      "id": "chatplayitems",
+      "answer": "在舱里找出三种不同的圆形。",
+      "questions": [
+        "给我一个小挑战",
+        "来个小挑战"
+      ]
+    },
+    {
+      "id": "chatplayitemt",
+      "answer": "找一扇窗，说出窗里最亮的颜色。",
+      "questions": [
+        "给我一个观察挑战",
+        "怎么练观察力"
+      ]
+    },
+    {
+      "id": "chatplayitemu",
+      "answer": "记住主屏三个图标，移开视线再复述。",
+      "questions": [
+        "给我一个记忆挑战",
+        "来个记忆游戏"
+      ]
+    },
+    {
+      "id": "chatplayitemv",
+      "answer": "把飞船想成小店，你会卖什么？",
+      "questions": [
+        "给我一个想象挑战",
+        "怎么玩想象游戏"
+      ]
+    },
+    {
+      "id": "chatplayitemw",
+      "answer": "选三首歌，给它们排个出发顺序。",
+      "questions": [
+        "给我一个音乐挑战",
+        "来个听歌挑战"
+      ]
+    },
+    {
+      "id": "chatplayitemx",
+      "answer": "在不看帮助的情况下找出三个驾驶控件。",
+      "questions": [
+        "给我一个驾驶挑战",
+        "来个驾驶小测验"
+      ]
+    },
+    {
+      "id": "chatplayitemy",
+      "answer": "找一条两站路线，比较两站的预计耗时。",
+      "questions": [
+        "给我一个导航挑战",
+        "来个导航小测验"
+      ]
+    },
+    {
+      "id": "chatplayitemz",
+      "answer": "找到一件和你衣服颜色相近的东西。",
+      "questions": [
+        "给我一个颜色挑战",
+        "来个找颜色游戏"
+      ]
+    },
+    {
+      "id": "chatplayitemaa",
+      "answer": "不用飞这个字，形容飞船怎么动。",
+      "questions": [
+        "给我一个语言挑战",
+        "来个说话挑战"
+      ]
+    },
+    {
+      "id": "chatplayitemab",
+      "answer": "用三个圆画一只正在飞的小鸟。",
+      "questions": [
+        "给我一个绘画挑战",
+        "画点什么好"
+      ]
+    },
+    {
+      "id": "chatplayitemac",
+      "answer": "用舷窗、铃铛和信封编一句话。",
+      "questions": [
+        "给我一个写作挑战",
+        "给我一个写作题目"
+      ]
+    },
+    {
+      "id": "chatplayitemad",
+      "answer": "试试让窗框成为画面的边缘。",
+      "questions": [
+        "给我一个拍照灵感",
+        "怎么找构图灵感"
+      ]
+    },
+    {
+      "id": "chatplayitemae",
+      "answer": "有天，飞船里多了一扇通往厨房的窗。",
+      "questions": [
+        "给我一个故事开头",
+        "我想编故事"
+      ]
+    },
+    {
+      "id": "chatplayitemaf",
+      "answer": "小鸟捡到一颗纽扣，给花朵做了顶帽子。",
+      "questions": [
+        "讲个小故事",
+        "我想听故事"
+      ]
+    },
+    {
+      "id": "chatplayitemag",
+      "answer": "小鸟想送风一份礼物，于是唱了一首歌。",
+      "questions": [
+        "讲个小鸟的故事",
+        "小鸟有什么故事"
+      ]
+    },
+    {
+      "id": "chatplayitemah",
+      "answer": "小船把灯一盏盏熄掉，最后一盏留给梦。",
+      "questions": [
+        "讲个睡前故事",
+        "睡前故事有吗"
+      ]
+    },
+    {
+      "id": "chatplayitemai",
+      "answer": "花朵等了一场雨，等来一只提水壶的小鸟。",
+      "questions": [
+        "讲个花的故事",
+        "有没有花朵的故事"
+      ]
+    },
+    {
+      "id": "chatplayitemaj",
+      "answer": "飞船迷了路，循着家里飘来的饭香回了家。",
+      "questions": [
+        "讲个飞船的故事",
+        "我想听飞船的故事"
+      ]
+    },
+    {
+      "id": "chatplayitemak",
+      "answer": "窗户想旅行，于是搬到飞船上住了。",
+      "questions": [
+        "讲个窗户的故事",
+        "有没有舷窗的故事"
+      ]
+    },
+    {
+      "id": "chatplayitemal",
+      "answer": "铃铛不小心跌了一跤，正好敲出第一拍。",
+      "questions": [
+        "讲个音乐故事",
+        "唱片机有什么故事"
+      ]
+    },
+    {
+      "id": "chatplayitemam",
+      "answer": "两只鸟各带半张地图，碰头才发现是邻居。",
+      "questions": [
+        "讲个关于朋友的故事",
+        "讲个友情故事"
+      ]
+    },
+    {
+      "id": "chatplayiteman",
+      "answer": "小鸟第一次飞，只从左边的枝头飞到右边。",
+      "questions": [
+        "讲一个关于勇气的故事",
+        "有勇气的故事吗"
+      ]
+    },
+    {
+      "id": "chatplayitemao",
+      "answer": "我去买鞋，店员问我，您落地多吗？",
+      "questions": [
+        "讲个笑话",
+        "逗我笑一下"
+      ]
+    },
+    {
+      "id": "chatplayitemap",
+      "answer": "为什么唱片怕痒？因为有人总想搓它。",
+      "questions": [
+        "再讲个笑话",
+        "还有别的笑话吗"
+      ]
+    },
+    {
+      "id": "chatplayitemaq",
+      "answer": "冰箱去旅行，走到哪儿都自带冷场。",
+      "questions": [
+        "讲个冷笑话",
+        "来个冷笑话"
+      ]
+    },
+    {
+      "id": "chatplayitemar",
+      "answer": "鸟儿寄信忘贴邮票，只好自己送过去。",
+      "questions": [
+        "说个小鸟笑话",
+        "有没有蜂鸟笑话"
+      ]
+    },
+    {
+      "id": "chatplayitemas",
+      "answer": "飞船去洗车，老板问它要不要洗一下底盘。",
+      "questions": [
+        "讲个飞船笑话",
+        "有没有驾驶笑话"
+      ]
+    },
+    {
+      "id": "chatplayitemat",
+      "answer": "小鸟考试为什么不慌？它有备而飞。",
+      "questions": [
+        "讲个谐音笑话",
+        "来个谐音梗"
+      ]
+    },
+    {
+      "id": "chatplayitemau",
+      "answer": "看好船头再选站，出发之前瞧面板。",
+      "questions": [
+        "来句顺口溜",
+        "有什么顺口溜"
+      ]
+    },
+    {
+      "id": "chatplayitemav",
+      "answer": "做好唱片上轨道，捏起铃铛选曲调。",
+      "questions": [
+        "来个唱片口诀",
+        "唱片操作口诀怎么说"
+      ]
+    },
+    {
+      "id": "chatplayitemaw",
+      "answer": "先叫名，再说话，掌心向上等我下。",
+      "questions": [
+        "来个蜂鸟口诀",
+        "蜂鸟口令怎么记"
+      ]
+    },
+    {
+      "id": "chatplayitemax",
+      "answer": "先锁定，再加站，站站核对再开船。",
+      "questions": [
+        "来个导航口诀",
+        "航线怎么记最简单"
+      ]
+    },
+    {
+      "id": "chatplayitemay",
+      "answer": "落地找台，回船找圈。",
+      "questions": [
+        "来个出舱口诀",
+        "出舱回舱怎么记"
+      ]
+    },
+    {
+      "id": "chatplayitemaz",
+      "answer": "风把白帆叠好，梦把小船摇。",
+      "questions": [
+        "来句晚安诗",
+        "给我一首晚安诗"
+      ]
+    },
+    {
+      "id": "chatplayitemba",
+      "answer": "一缕光推开门，早晨跟着跑进来。",
+      "questions": [
+        "来句早安诗",
+        "给我一句早安诗"
+      ]
+    },
+    {
+      "id": "chatplayitembb",
+      "answer": "花开得很轻，却把整个春天叫醒。",
+      "questions": [
+        "写一句关于花的诗",
+        "你能写花吗"
+      ]
+    },
+    {
+      "id": "chatplayitembc",
+      "answer": "雨点在屋檐排队，一个一个往下跳。",
+      "questions": [
+        "写一句关于雨的诗",
+        "来首雨天的诗"
+      ]
+    },
+    {
+      "id": "chatplayitembd",
+      "answer": "风没有口袋，却带来一路花香。",
+      "questions": [
+        "写一句关于风的诗",
+        "来首风的诗"
+      ]
+    },
+    {
+      "id": "chatplayitembe",
+      "answer": "把远方展开，第一行写着出发。",
+      "questions": [
+        "写一句关于旅行的诗",
+        "来首旅行的诗"
+      ]
+    },
+    {
+      "id": "chatplayitembf",
+      "answer": "一首歌落进水里，涟漪有了节拍。",
+      "questions": [
+        "写一句关于音乐的诗",
+        "给音乐写句诗"
+      ]
+    },
+    {
+      "id": "chatplayitembg",
+      "answer": "一双翅膀，把两棵树缝在一起。",
+      "questions": [
+        "写一句关于小鸟的诗",
+        "来首小鸟的诗"
+      ]
+    },
+    {
+      "id": "chatplayitembh",
+      "answer": "叫顺风号吧，听着就适合远行。",
+      "questions": [
+        "帮飞船起个名字",
+        "飞船取什么名好"
+      ]
+    },
+    {
+      "id": "chatplayitembi",
+      "answer": "叫窗边的第一首歌，怎么样？",
+      "questions": [
+        "帮唱片起个名字",
+        "唱片取什么名字"
+      ]
+    },
+    {
+      "id": "chatplayitembj",
+      "answer": "不如叫慢慢看，提醒我们别错过沿途。",
+      "questions": [
+        "帮航线取个名字",
+        "航线取什么名好"
+      ]
+    },
+    {
+      "id": "chatplayitembk",
+      "answer": "叫小翅膀探险队吧。",
+      "questions": [
+        "给小队起个名字",
+        "我们的队名叫什么好"
+      ]
+    },
+    {
+      "id": "chatplayitembl",
+      "answer": "我想叫你舷窗边的船长。",
+      "questions": [
+        "给我起个外号",
+        "我适合什么外号"
+      ]
+    },
+    {
+      "id": "chatplayitembm",
+      "answer": "小小翅膀，大大旅程！",
+      "questions": [
+        "帮我想个口号",
+        "我们的口号是什么"
+      ]
+    },
+    {
+      "id": "chatplayitembn",
+      "answer": "今天也有新发现，怎么样？",
+      "questions": [
+        "给今天起个标题",
+        "今天叫什么名字好"
+      ]
+    },
+    {
+      "id": "chatplayitembo",
+      "answer": "每次学会一点，下次就能多走一步。",
+      "questions": [
+        "给我一句座右铭",
+        "推荐一句座右铭"
+      ]
+    },
+    {
+      "id": "chatplayitembp",
+      "answer": "挑一首喜欢的歌，做成自己的唱片吧。",
+      "questions": [
+        "今天做点什么好",
+        "推荐一个今天的活动"
+      ]
+    },
+    {
+      "id": "chatplayitembq",
+      "answer": "试试轻快的纯音乐，适合边听边看风景。",
+      "questions": [
+        "今天听什么好",
+        "推荐一种音乐"
+      ]
+    },
+    {
+      "id": "chatplayitembr",
+      "answer": "选首慢歌，找一扇喜欢的窗吧。",
+      "questions": [
+        "我想放松一下",
+        "怎么放松一会儿"
+      ]
+    },
+    {
+      "id": "chatplayitembs",
+      "answer": "给身边最普通的东西想一个新用途。",
+      "questions": [
+        "我想找点灵感",
+        "灵感从哪里来"
+      ]
+    },
+    {
+      "id": "chatplayitembt",
+      "answer": "把眼前的事分成三步，只看第一步。",
+      "questions": [
+        "我想专心一点",
+        "怎么集中注意力"
+      ]
+    },
+    {
+      "id": "chatplayitembu",
+      "answer": "那就从最容易撤回的一小步试起。",
+      "questions": [
+        "我不敢开始",
+        "怎么迈出第一步"
+      ]
+    },
+    {
+      "id": "chatplayitembv",
+      "answer": "先花两分钟准备，做完再决定下一步。",
+      "questions": [
+        "我总是拖延",
+        "拖延怎么办"
+      ]
+    },
+    {
+      "id": "chatplayitembw",
+      "answer": "给自己定个今天能完成的小目标吧。",
+      "questions": [
+        "我没动力",
+        "怎么找回动力"
+      ]
+    },
+    {
+      "id": "chatplayitembx",
+      "answer": "把新习惯接在每天都做的事情后面。",
+      "questions": [
+        "我想养成好习惯",
+        "怎么坚持一件小事"
+      ]
+    },
+    {
+      "id": "chatplayitemby",
+      "answer": "越着急越容易漏步骤，先核对第一项。",
+      "questions": [
+        "我有点着急",
+        "我太心急了"
+      ]
+    },
+    {
+      "id": "chatplayitembz",
+      "answer": "选个好奇的问题，先试一次，再讲给我听。",
+      "questions": [
+        "我想学新东西",
+        "今天学什么好"
+      ]
+    },
+    {
+      "id": "chatplayitemca",
+      "answer": "选一首最开心的歌，给自己当庆祝曲吧。",
+      "questions": [
+        "我想庆祝一下",
+        "成功了怎么庆祝"
+      ]
+    },
+    {
+      "id": "chatplayitemcb",
+      "answer": "写下一个画面、一句话和一种心情。",
+      "questions": [
+        "我想记录今天",
+        "日记可以写什么"
+      ]
+    },
+    {
+      "id": "chatplayitemcc",
+      "answer": "可以从一句你也喜欢这个吗开始。",
+      "questions": [
+        "我想交朋友",
+        "怎么和别人聊起来"
+      ]
+    },
+    {
+      "id": "chatplayitemcd",
+      "answer": "说说今天吃过的、看过的，随便哪件都行。",
+      "questions": [
+        "我不知道说什么",
+        "我没话题了"
+      ]
+    },
+    {
+      "id": "chatplayitemce",
+      "answer": "听故事时喜欢安静，庆祝时喜欢热闹。",
+      "questions": [
+        "你喜欢安静还是热闹",
+        "你喜欢热闹吗"
+      ]
+    },
+    {
+      "id": "chatplayitemcf",
+      "answer": "喜欢，春天像刚打开的颜料盒。",
+      "questions": [
+        "你喜欢春天吗",
+        "你眼里的春天什么样"
+      ]
+    },
+    {
+      "id": "chatplayitemcg",
+      "answer": "喜欢树荫下的风，还有冰凉的西瓜。",
+      "questions": [
+        "你喜欢夏天吗",
+        "你眼里的夏天什么样"
+      ]
+    },
+    {
+      "id": "chatplayitemch",
+      "answer": "喜欢，踩落叶的声音像在给我伴奏。",
+      "questions": [
+        "你喜欢秋天吗",
+        "你眼里的秋天什么样"
+      ]
+    },
+    {
+      "id": "chatplayitemci",
+      "answer": "喜欢看窗上起雾，再画个小笑脸。",
+      "questions": [
+        "你喜欢冬天吗",
+        "你眼里的冬天什么样"
+      ]
+    },
+    {
+      "id": "chatplayitemcj",
+      "answer": "小猫适合一起打盹，小狗适合一起跑。",
+      "questions": [
+        "你喜欢猫还是狗",
+        "你更喜欢猫还是狗"
+      ]
+    },
+    {
+      "id": "chatplayitemck",
+      "answer": "甜的胜出，花蜜投了关键一票。",
+      "questions": [
+        "你喜欢甜的还是咸的",
+        "甜咸你选哪个"
+      ]
+    },
+    {
+      "id": "chatplayitemcl",
+      "answer": "轮流来吧，这样咱们都有新故事听。",
+      "questions": [
+        "你喜欢听故事还是讲故事",
+        "你更想听还是说"
+      ]
+    },
+    {
+      "id": "chatplayitemcm",
+      "answer": "起程听快歌，休息我选慢歌。",
+      "questions": [
+        "你喜欢快歌还是慢歌",
+        "快歌慢歌怎么选"
+      ]
+    },
+    {
+      "id": "chatplayitemcn",
+      "answer": "我喜欢翻书声，像翅膀轻轻扇了一下。",
+      "questions": [
+        "你喜欢什么声音",
+        "你最爱听什么声音"
+      ]
+    },
+    {
+      "id": "chatplayitemco",
+      "answer": "同一件事，换个角度就有新发现。",
+      "questions": [
+        "你觉得什么最有趣",
+        "什么事情让你好奇"
+      ]
+    },
+    {
+      "id": "chatplayitemcp",
+      "answer": "别忘了看看沿途，赶路只是旅行的一部分。",
+      "questions": [
+        "你想对我说什么",
+        "送我一句话"
+      ]
+    },
+    {
+      "id": "chatplayitemcq",
+      "answer": "好，今天的旅程先告一段落。",
+      "questions": [
+        "今天就到这里",
+        "今天先这样"
+      ]
+    },
+    {
+      "id": "chatplayitemcr",
+      "answer": "下次见，记得带一个新故事来。",
+      "questions": [
+        "下次再聊",
+        "回头再聊"
+      ]
+    }
+  ]
+}

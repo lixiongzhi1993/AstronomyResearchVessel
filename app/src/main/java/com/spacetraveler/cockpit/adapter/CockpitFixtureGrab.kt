@@ -315,6 +315,7 @@ class CockpitFixtureGrab(
         nowSeconds: Double,
         currentLever: Float = 0.5f,
         handReport: (() -> String)? = null,
+        ownerPartId: String? = null,
     ): Frame {
         if (stowed) return Frame()
         // 杆身关节当前状态：壳必须跟着关节走（推杆滑架 Z 偏移 / 摇杆枢轴倾斜）
@@ -344,23 +345,32 @@ class CockpitFixtureGrab(
         logMissIfNeeded(hits, samples, nowSeconds, handReport)
 
         // ---- 即时抓握：每只手各持一件，互不影响 ----
+        // 持有只看手势（`sample.fist`），**不再**要求本帧几何仍命中：手快速拖动时
+        // 判定区间会逐帧穿越边界，按几何续持就是"甩一下就掉"（BUG-0369 同类形态，2026-12-12 真机）。
         for (side in Side.entries) {
             val sample = samples[side]
             val hit = hits[side]
-            if (sample == null || !sample.fist || hit == null || hit.fixture.part.mode != GrabMode.INSTANT) {
-                if (instantGrabs[side.ordinal] != null) releaseInstant(side)
+            val active = instantGrabs[side.ordinal]
+            if (sample == null || !sample.fist) {
+                if (active != null) releaseInstant(side)
                 continue
             }
-            val hand = handOf(sample, hit.fixture)
-            val active = instantGrabs[side.ordinal]
-            if (active == null || active.fixture.id != hit.fixture.id) {
-                startInstant(side, hit.fixture, hand, currentLever)
+            if (hit != null && hit.fixture.part.mode == GrabMode.INSTANT) {
+                val hand = handOf(sample, hit.fixture)
+                if (active == null || active.fixture.id != hit.fixture.id) {
+                    // 起抓：别的模块已经拿着东西时不许起抓（BUG-0329 单手一件）
+                    if (ownerPartId != null) continue
+                    startInstant(side, hit.fixture, hand, currentLever)
+                }
+                updateInstant(side, hand)
+            } else if (active != null) {
+                // 已经在手里：本帧没命中不等于松手（手势未退出），继续按手位推进
+                updateInstant(side, handOf(sample, active.fixture))
             }
-            updateInstant(side, hand)
         }
 
         // ---- 自锁定整件：一次只搬一件（优先当前那只手，其次右手）----
-        updateSelfLock(hits, samples, nowSeconds)
+        updateSelfLock(hits, samples, nowSeconds, ownerPartId)
 
         val stickGrab = instantGrabs.firstOrNull { it?.fixture?.id == GrabCatalog.joystickLever.id }
         val throttleGrab = instantGrabs.firstOrNull { it?.fixture?.id == GrabCatalog.throttleLever.id }
@@ -397,14 +407,16 @@ class CockpitFixtureGrab(
         hits: Map<Side, Candidate>,
         samples: Map<Side, CockpitHandSample>,
         nowSeconds: Double,
+        ownerPartId: String?,
     ) {
-        // 正在搬的那一件：手一松 / 换目标就放开
+        // 正在搬的那一件：**只有手势退出**才放开（设计 §4.7「一旦抓握，手势变化之前目标不变」）。
+        // 不能用 `hits[side]` 续持：快速拖动时手一帧跨过判定壳，几何就会短暂判不中，
+        // 按几何续持的观感就是"甩一下就掉"（2026-12-12 真机报的第 2 条）。
         val current = selfGrab
         if (current != null) {
             val side = selfHandSide
             val sample = side?.let { samples[it] }
-            val stillHolding =
-                side != null && sample != null && sample.fist && hits[side]?.fixture?.id == current.id
+            val stillHolding = side != null && sample != null && sample.fist
             if (!stillHolding) {
                 hold.release()
                 releaseSelf(recordLock = true)
@@ -428,7 +440,7 @@ class CockpitFixtureGrab(
             return
         }
         val (side, hit) = candidate
-        val state = hold.update(hit.fixture.id, true, nowSeconds)
+        val state = hold.update(hit.fixture.id, true, nowSeconds, ownerPartId)
         selfHandSide = side
         if (state.phase != GrabHold.Phase.GRABBED) return
         val sample = samples[side] ?: return

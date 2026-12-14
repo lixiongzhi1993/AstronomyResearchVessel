@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "run_id": "2026-12-14-2206-iteration",
+  "goal": "光滑天体外观集成与验证",
+  "created_at": "2026-12-14 22:06:46",
+  "updated_at": "2026-12-15 01:31:16",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "全球采样及定向测试",
+      "priority": "P2",
+      "acceptance": "全球条带及 full/Lite 回归通过",
+      "status": "done",
+      "evidence": "artifacts/20261214-global/clean-jupiter.png、clean-saturn.png、checks.log，417 个 JVM 测试通过。",
+      "created_at": "2026-12-14 22:06:46",
+      "updated_at": "2026-12-15 00:37:05"
+    },
+    {
+      "id": "T2",
+      "title": "切换、星环与墙面",
+      "priority": "P2",
+      "acceptance": "同经纬远近对照、跨星返回及普通房间与 omni 对照",
+      "status": "done",
+      "evidence": "artifacts/20261214-global/checked-*、last-* 及 v4-bind.log，模拟器实测。",
+      "created_at": "2026-12-14 22:06:46",
+      "updated_at": "2026-12-15 01:31:16"
+    },
+    {
+      "id": "T3",
+      "title": "独立 v1 存档生成和端内读取",
+      "priority": "P1",
+      "acceptance": "任意签名 Long 存档可重建离线缓存并在端内按体积匹配",
+      "status": "done",
+      "evidence": "tools/planet-textures/test_package_save.py，artifacts/20261214-global/clean-ceres.png、clean-saved-cap.png、final.log；不含端内噪声生成。",
+      "created_at": "2026-12-14 22:06:46",
+      "updated_at": "2026-12-15 01:31:16"
+    },
+    {
+      "id": "T4",
+      "title": "真机性能及视觉验证",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "bypassed",
+      "evidence": "",
+      "created_at": "2026-12-14 22:06:46",
+      "updated_at": "2026-12-15 00:37:05"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "task": "T4",
+      "kind": "resource",
+      "summary": "真机调试设备已离线，adb devices 仅列出 emulator-5554。",
+      "attempts": 1,
+      "status": "bypassed",
+      "bypass": "仅记录模拟器画面和加载日志。真机重新连接、有佩戴者时安装相同版本复测性能和观感。",
+      "created_at": "2026-12-15 00:37:05",
+      "updated_at": "2026-12-15 00:37:05"
+    }
+  ],
+  "research": [],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "首次构建和环境核对",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-14 22:33:48"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "模拟器复测结束",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-15 01:31:16"
+    }
+  ]
+}

@@ -24,6 +24,12 @@ internal fun FrameColor.label(): String =
         FrameColor.BLACK -> "黑"
         FrameColor.BLUE -> "蓝"
         FrameColor.WHITE -> "白"
+            FrameColor.GOLD -> "黄金"
+            FrameColor.SILVER -> "银"
+            FrameColor.WALNUT -> "胡桃木"
+            FrameColor.OAK -> "橡木"
+            FrameColor.CERAMIC -> "白瓷"
+            FrameColor.COPPER -> "红铜"
     }
 
 /** 舷窗状态的中文名（与 `PortholeState` 的三档一一对应）。 */

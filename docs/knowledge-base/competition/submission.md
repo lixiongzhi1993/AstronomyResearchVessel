@@ -2,6 +2,7 @@
 
 - 来源：赛事官网原文（[pico-space-program-2026.md](pico-space-program-2026.md) §4）+ 本机工程实践
 - 适用：本机所有参赛项目（`E:\SpaceTraveler`、`E:\CivilizationSandbox`）
+- **云端打包的工程侧硬要求见 [vibelab-submission.md](vibelab-submission.md)**（提交 = 仓库 + commit id，不收 APK）
 
 ---
 

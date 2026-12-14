@@ -15,6 +15,7 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.render.PlaneFrame
+import com.spacetraveler.window.render.nearGrip
 import com.spacetraveler.window.render.autoSnapTarget
 import com.spacetraveler.window.render.portholeFrameShellsOf
 import com.spacetraveler.window.render.portholeGlassShellOf
@@ -75,6 +76,24 @@ class CabinPortholeGrab(
     val detachedFrames: MutableMap<Long, PlaneFrame> = LinkedHashMap()
 
     /** 抓握状态机（两种语义共用；语义来自 `GrabCatalog`）。 */
+    var showGuides: (List<HostSurface>, HostSurface?, PlaneFrame?) -> Unit = { _, _, _ -> }
+    private var movingPlane = false
+    private var sourceRecord: PortholeRecord? = null
+
+    private fun alignedFrame(snap: com.spacetraveler.window.render.WallSnap, frame: PlaneFrame): PlaneFrame {
+        val wall = snap.surface.frame
+        return wall.copy(originM = wall.toWorld(snap.planeAnchor - startAnchor),
+            halfWidthM = frame.halfWidthM, halfHeightM = frame.halfHeightM)
+    }
+
+    private fun targets(): List<HostSurface> = buildList {
+        val host = session.primary()?.host
+        if (!movingPlane && host?.spatialFrame != null) {
+            add(HostSurface(com.spacetraveler.window.render.SurfaceKind.FRONT, host.spatialFrame, host))
+        }
+        addAll(surfaces().filter { it.isWall })
+    }
+
     private val hold = GrabHold()
 
     /** 当前抓住的那扇窗；`null` = 没抓。 */
@@ -160,7 +179,13 @@ class CabinPortholeGrab(
      */
     var handAdjust: ((String, Vec3) -> Vec3)? = null
 
-    fun update(handM: Vec3?, handQuat: FlightQuat?, fistHeld: Boolean, nowSeconds: Double): Step {
+    fun update(
+        handM: Vec3?,
+        handQuat: FlightQuat?,
+        fistHeld: Boolean,
+        nowSeconds: Double,
+        ownerPartId: String? = null,
+    ): Step {
         val hit = handM?.let { hitTest(it) }
         if (hit?.key != lastAimedKey) {
             lastAimedKey = hit?.key
@@ -188,7 +213,7 @@ class CabinPortholeGrab(
         } else if (hit != null || !fistHeld) {
             probe.reset()
         }
-        val state = hold.update(hit?.partId, fistHeld, nowSeconds)
+        val state = hold.update(hit?.partId, fistHeld, nowSeconds, ownerPartId)
         val wasGrabbing = grabbedId != null
         var justGrabbed = false
         when (state.phase) {
@@ -294,6 +319,7 @@ class CabinPortholeGrab(
     private fun beginGrab(id: Long, partId: String, handM: Vec3?, handQuat: FlightQuat?) {
         val record = records().firstOrNull { it.id == id } ?: return
         val frame = frameOf(record) ?: return
+        sourceRecord = record
         grabbedId = id
         grabbedPartId = partId
         lastHandM = handM
@@ -310,7 +336,8 @@ class CabinPortholeGrab(
         handOffsetM = if (handM == null) Vec3.ZERO else center.minus(handM)
         // 先写一次位姿覆盖再取下：`detachWindow` 会触发场景刷新，覆盖在才不会跳位
         applyPose(id, center, dragRotation?.toSdkQuat())
-        val detached = session.detachWindow(id)
+        movingPlane = session.primary()?.id == id
+        val detached = !movingPlane && session.detachWindow(id)
         Log.i(
             TAG_PORTHOLE_GRAB,
             "PORTHOLE-GRAB: 抓住外边框 #$id（${if (detached) "已从墙上取下" else "本来就在空中"}），" +
@@ -322,13 +349,34 @@ class CabinPortholeGrab(
     private fun drag(id: Long, handM: Vec3?, handQuat: FlightQuat?) {
         if (grabbedPartId == GrabCatalog.portholeGlass.id) {
             slideGlass(id, handM)
+            if (grabbedId != null) {
+                val record = records().find { it.id == id } ?: return
+                val frame = frameOf(record) ?: return
+                val center = frame.toWorld(record.anchor)
+                val nearby = surfaces().filter { it.nearGrip(center) }
+                showGuides(nearby, nearby.find { it.planeId == record.host?.planeId }, null)
+            }
             return
         }
         val center = handM?.let { it.plus(handOffsetM) } ?: dragCenterM ?: return
         val rotation = rotationOf(handQuat)
         dragCenterM = center
         dragRotation = rotation
-        applyPose(id, center, rotation.toSdkQuat())
+        val frame = startFrame ?: return
+        val floating = detachedFrameOf(frame, startAnchor, center, rotation)
+        val nearby = targets().filter { it.nearGrip(center) }
+        val snap = autoSnapTarget(center, floating.normalAxis, nearby)
+        val ready = snap?.takeIf {
+            if (movingPlane) session.planeFits(alignedFrame(it,frame))
+            else session.canAttach(id, it.surface.hostPlane, it.planeAnchor)
+        }
+        showGuides(nearby, ready?.surface, floating.takeIf { movingPlane })
+        if (movingPlane) {
+            val host = session.primary()?.host ?: return
+            records().filter { it.host == host }.forEach {
+                applyPose(it.id, floating.toWorld(it.anchor), rotation.toSdkQuat())
+            }
+        } else applyPose(id, center, rotation.toSdkQuat())
     }
 
     /**
@@ -380,7 +428,15 @@ class CabinPortholeGrab(
         val center = dragCenterM ?: return
         val frame = startFrame ?: return
         val rotation = dragRotation ?: quatOf(frame)
-        val snap = autoSnapTarget(center, rotation.rotate(frame.normalAxis), surfaces())
+        val floating = detachedFrameOf(frame, startAnchor, center, rotation)
+        val snap = autoSnapTarget(center, floating.normalAxis, targets())
+        if (movingPlane) {
+            val host = session.primary()?.host ?: return
+            records().filter { it.host == host }.forEach { applyPose(it.id, null, null) }
+            val target = snap?.let { alignedFrame(it, frame) } ?: floating
+            session.movePlane(if (session.planeFits(target)) target else frame)
+            return
+        }
         if (snap != null) {
             applyPose(id, null, null)
             when (session.attachWindowTo(id, snap.surface.hostPlane, snap.planeAnchor)) {
@@ -401,8 +457,11 @@ class CabinPortholeGrab(
                 }
                 WindowAttachResult.OUT_OF_WALL ->
                     Log.w(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: #$id 吸附落点出墙，改为悬浮")
-                WindowAttachResult.OVERLAPS_PORTHOLE ->
-                    Log.i(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: #$id 那面墙上已有真实窗，改为悬浮")
+                WindowAttachResult.OVERLAPS_PORTHOLE -> {
+                    val source = sourceRecord
+                    if (source?.host != null &&
+                        session.attachWindowTo(id, source.host, source.anchor) == WindowAttachResult.ATTACHED) return
+                }
                 WindowAttachResult.NOT_FOUND -> {
                     Log.w(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: #$id 已不存在")
                     return
@@ -420,6 +479,9 @@ class CabinPortholeGrab(
 
     /** 清掉"抓在手上"的本地记忆（状态机由 [hold] 自己管）。 */
     private fun clearGrab() {
+        movingPlane = false
+        sourceRecord = null
+        showGuides(emptyList(), null, null)
         grabbedId = null
         grabbedPartId = null
         lastHandM = null
@@ -508,6 +570,7 @@ class CabinPortholeGrab(
     /** 这扇窗的坐标系：贴墙用墙面、悬浮用空中坐标系；都没有时退回第一面墙（判定用兜底）。 */
     private fun frameOf(record: PortholeRecord): PlaneFrame? {
         val host = record.host
+        host?.spatialFrame?.let { return it }
         val all = surfaces()
         if (host != null) {
             all.firstOrNull { it.planeId == host.planeId }?.let { return it.frame }
@@ -541,9 +604,9 @@ class CabinPortholeGrab(
         center: Vec3,
         rotation: FlightQuat,
     ): PlaneFrame {
-        val right = rotation.rotate(frame.rightAxis)
-        val up = rotation.rotate(frame.upAxis)
-        val normal = rotation.rotate(frame.normalAxis)
+        val right = rotation.rotate(Vec3.RIGHT)
+        val up = rotation.rotate(Vec3.UP)
+        val normal = rotation.rotate(-Vec3.FORWARD)
         val anchorOffset = right.times(anchor.x).plus(up.times(anchor.y))
         return PlaneFrame(
             originM = center.minus(anchorOffset),

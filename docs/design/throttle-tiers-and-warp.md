@@ -174,6 +174,13 @@ v_required = 剩余距离 ÷ (飞行剩余 + 表演剩余)
 HUD 自动换单位（`km/s` → `c` → `ly/s` → `kly/s` → `Mly/s`），
 两位有效数字；档位名前缀始终显示，例如 `JUMP_STELLAR · 12 ly/s · 剩余 8.4 s`。
 
+**例外：纯 km/s 读数**（显示屏上不带单位前缀的那几块，`FlightTelemetry.speedReadout`）
+超过 **10000 km/s** 时切指数记法（`3.4e7 km/s`）。理由与口径见
+[`navigation-hud.md`](./navigation-hud.md) 的 hud-3 与
+`flight/SpeedReading.kt:formatSpeedKmPerSecondReadout`：裸 km/s 在超巡档是 8–12 位数字，
+两位有效数字只截尾不截头，整块读数会被零撑满。**带单位的读数照旧不走指数**
+（`2001 c` 比 `2.0e3 c` 好读，玩家对"多少倍光速"有直觉）。
+
 ### 3.5 档间**首尾相接**（2026-11-15 取代"允许跳变"）
 
 阶梯的每一段都是 `[mins[i], mins[i+1])`，所以**相邻两档没有缺口**：

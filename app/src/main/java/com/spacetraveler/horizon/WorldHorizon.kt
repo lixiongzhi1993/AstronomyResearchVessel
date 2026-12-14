@@ -306,21 +306,37 @@ object WorldHorizon {
     /**
      * 视界内的**速度上限**（km/s）：把正负前进速度与侧移一起压到这个值以下。
      *
-     * ## 曲线
+     * ## 曲线（两段，2026-12-14 需求 5 改）
      *
      * ```
-     * cap(h) = 50 m/s + (30 km/s − 50 m/s) · (h / (1.15 · H_h))^1.5
+     * h ≤ 10 m（精细着陆带）      cap = 1 m/s
+     * h > 10 m                    cap = 1 m/s + (30 km/s − 1 m/s) · ((h − 10) / (1.15 · H_h − 10))^1.5
      * ```
      *
      * - `h ≥ 1.15 · H_h`：不限（返回 `POSITIVE_INFINITY`）。这个 1.15 也是强制退巡航的边界，
      *   所以"进界 → 退巡航 + 开始减速"是同一帧、同一个数，不会出现"退了巡航却还全速"的空档；
-     * - `h = H_h`（视界高度）≈ **22 km/s**（地球量级）—— 这就是"进入视界后大幅降低"；
-     * - `h = 0.1 · H_h`（约 10 km）≈ 0.8 km/s；贴地 ≈ **50 m/s**。
+     * - `h ≤ 10 m`：**1 m/s** —— 负责人 2026-12-14 需求「最小速度可以限制到 1 m/s
+     *   （距离地面 10 米左右时）」。停靠高度 5 m、调试 `land 5` 都落在这一带，
+     *   于是进场最后 10 m 是一段可以贴住地面的爬行，而不是"一推杆就 50 m/s 撞上去"；
+     * - `h = 0.1 · H_h`（约 10 km）≈ **0.77 km/s**（旧曲线 0.82 km/s，差 6%）；
+     * - `h = H_h`（视界高度）≈ **24 km/s** —— 这就是"进入视界后大幅降低"。
      *
-     * ## 为什么是 50 m/s 与 30 km/s 这两个端值
+     * ## 为什么把"锚点"从 0 移到 10 m 而不是整体乘一个系数
      *
-     * - 贴地 50 m/s：60 Hz 下每帧 0.83 m，比地形最细特征（1.8 m 波长）还短，
-     *   解析高度场扫掠（`SurfaceContact.SWEEP_SAMPLES = 16` 点）不可能漏山；
+     * 旧曲线把 50 m/s 锚在 `h = 0`，而 1.5 次幂在 `h → 0` 处几乎是平的：
+     * 要让 `h = 10 m` 落到 1 m/s，只能把整个低空段一起压下来（10 m 与 0 m 在这个形状下
+     * 只差 0.7%）。所以把锚点搬到 10 m 之后：**10 m 以下恒为 1 m/s**（需求要的"最小速度"），
+     * **10 m 以上仍按 1.5 次幂涨**，1 km 以上与旧曲线的差距 < 3 倍、10 km 以上几乎一致。
+     *
+     * 已知取舍（写在这里，别当成缺陷）：贴地 100 m 附近的上限从 ~50 m/s 降到 ~1.6 m/s，
+     * 低空横向机动会明显变慢。这是"最小 1 m/s"的直接后果 —— 上限是**上界**，
+     * 想要更快就得先爬高（横向扫掠另有 `LateralSweepLaw`，不受这一条影响）。
+     *
+     * ## 为什么端值是 1 m/s 与 30 km/s
+     *
+     * - 贴地 1 m/s：60 Hz 下每帧 1.7 cm，远小于地形最细特征（1.8 m 波长），
+     *   解析高度场扫掠（`SurfaceContact.SWEEP_SAMPLES = 16` 点）不可能漏山 ——
+     *   比旧值 50 m/s（每帧 0.83 m）更保守；
      * - 视界处 30 km/s：60 Hz 下每帧 500 m，16 点扫掠的采样间隔 31 m，仍小于地形块
      *   最细**几何**波长（`TerrainHeightField.FINEST_GEOMETRY_WAVELENGTH_M`）。
      *   再高（200 km/s 亚光速满杆 = 3.3 km/帧）就会从 6 km 宽的山峰上一跃而过。
@@ -333,7 +349,13 @@ object WorldHorizon {
         if (horizonAltitudeM <= 0.0 || !horizonAltitudeM.isFinite()) return Double.POSITIVE_INFINITY
         val outerAltitude = horizonAltitudeM * CAP_OUTER_RATIO
         if (altitudeM > outerAltitude) return Double.POSITIVE_INFINITY
-        val t = (altitudeM.coerceAtLeast(0.0) / outerAltitude).coerceIn(0.0, 1.0)
+        val altitude = altitudeM.coerceAtLeast(0.0)
+        if (altitude <= FINE_CONTROL_ALTITUDE_M) return SURFACE_SPEED_CAP_KM_PER_SECOND
+        // 视界极低的天体（H_h 小于精细带）在数值上是退化输入：整段直接用外沿值，
+        // 否则下面的分母会 ≤ 0（会算出 Infinity 或负幂）。
+        val riseSpan = outerAltitude - FINE_CONTROL_ALTITUDE_M
+        if (riseSpan <= 0.0) return SHELL_SPEED_CAP_KM_PER_SECOND
+        val t = ((altitude - FINE_CONTROL_ALTITUDE_M) / riseSpan).coerceIn(0.0, 1.0)
         val shaped = t.pow(SPEED_CAP_EXPONENT)
         return SURFACE_SPEED_CAP_KM_PER_SECOND + (SHELL_SPEED_CAP_KM_PER_SECOND - SURFACE_SPEED_CAP_KM_PER_SECOND) * shaped
     }
@@ -359,8 +381,22 @@ object WorldHorizon {
      */
     const val CAP_OUTER_RATIO = 1.15
 
-    /** 贴地速度上限（km/s）：50 m/s，依据见 [speedCapKmPerSecond]。 */
-    const val SURFACE_SPEED_CAP_KM_PER_SECOND = 0.05
+    /**
+     * 贴地速度上限（km/s）：**1 m/s**（2026-12-14 需求 5，原为 50 m/s）。
+     *
+     * 依据见 [speedCapKmPerSecond]：停在 1 m/s 才能让进场最后 10 m 有一段能贴住地面的
+     * 爬行速度；对地形扫掠只会更安全（每帧 1.7 cm）。
+     */
+    const val SURFACE_SPEED_CAP_KM_PER_SECOND = 0.001
+
+    /**
+     * 精细着陆带高度（米）：**10 m**。
+     *
+     * 这一带及以下上限恒为 [SURFACE_SPEED_CAP_KM_PER_SECOND]（1 m/s）；
+     * 需求原文「最小速度可以限制到 1 m/s（距离地面 10 米左右时）」。
+     * 停靠高度 5 m 在这个带内，所以"停靠 → 起飞"的第一段也受它约束。
+     */
+    const val FINE_CONTROL_ALTITUDE_M = 10.0
 
     /** 视界外沿的速度上限（km/s）：30 km/s，依据见 [speedCapKmPerSecond]。 */
     const val SHELL_SPEED_CAP_KM_PER_SECOND = 30.0

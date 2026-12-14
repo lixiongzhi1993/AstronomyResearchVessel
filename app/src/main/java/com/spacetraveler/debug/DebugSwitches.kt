@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import com.spacetraveler.debug.command.DebugCommand.SurfaceWorldLayer
-import com.spacetraveler.surface.TerrainPath
 
 /**
  * **全部调试开关的唯一入口**。
@@ -44,22 +43,23 @@ object DebugSwitches {
     var pointerEventLogCount: Int = 0
 
     /**
-     * 地形**载体路径**（`terrain path ring|tiled`，`SURF-12`）。
+     * 天体远景**皮肤图集**（P1 原型，2026-12-11）：`true` = T1 球面代理 / S 全球壳
+     * 用一张烘好的立方球图集取底色，顶点色只留光照份额。
      *
-     * 只在地形 rig **构造**时读：两条路径的槽位数不同（环带 36 / 瓦片流 64），
-     * 换路径要重建整片地形（新的 `TerrainSurfaceRig` + 64 个槽位）。所以改它之后
-     * 必须让 rig 重建一次，不是"下一帧就换"。
+     * 为什么要一个运行时开关：这是本项目第一次把"远景底色从顶点搬到纹理"，
+     * 必须在**同一机位**做像素 A/B（开 / 关各截一张，比较与 T3 的色差），
+     * 编译期常量做不到"不重启切换"。调试指令 `skin atlas on|off` 改它，
+     * 两层的建件键都包含它，下一帧自动重建。
      *
-     * 默认瓦片流（2026-11-28 切）：与环带的同机位 A/B 是"平均差 4.08 级、差异集中在
-     * 2 km 以外"，瓦片流覆盖 7.82 km、环带只到 1.95 km（远景山脊只有瓦片流画得出）。
-     * 现场若瓦片流出问题，`terrain path ring` 一条指令即可回落。
+     * 产品默认值：`true`。若真机帧率或包体出问题，改这一处即可整层退回。
      */
-    var terrainPath: TerrainPath = TerrainPath.TILED
+    @Volatile
+    var bodySkinAtlas: Boolean = true
 
     /**
      * 地表**云层实现**（`cloud gpu on|off`，`SURF-13`）：`true` = GPU 片元体积步进。
      *
-     * 与 [terrainPath] 不同，这一条**下一帧就生效**：两份云都是世界级一份的实体，
+     * 这一条**下一帧就生效**：两份云都是世界级一份的实体，
      * 切换只改"画哪一份 + 另一份藏起来"，不重建任何网格。
      *
      * **默认 CPU（`false`，2026-12-10 切回）**。2026-11-28 曾默认 GPU，当时的理由是同机位 A/B 里
@@ -116,80 +116,6 @@ object DebugSwitches {
     var cloudEvolutionFrozenSec: Float? = null
 
     /**
-     * 地形近景视差（R1）的**深度倍率**（`surface relief <倍率>`，2026-11-29）。
-     *
-     * 0 = 位移与自阴影都早退（基准帧），1 = `terrainChunk.glsl` 里的 `TC_RELIEF_DEPTH_M`。
-     *
-     * ## 为什么必须是运行期量
-     *
-     * 要证明"视差本身起了作用"，除它以外的一切都得相同 —— 同一个机位、同一个种子、
-     * 同一个太阳相位。而本项目改编译期常量就要重打 bundle + 重装，摆位会重跑：
-     * 2026-11-29 实测**同一构建**连拍两张，近景带均值 175.8 / 189.1、天空 212 / 210，
-     * 机位与帧状态都没能复现（`BUG-0220` 的同一类问题）。跨构建的 A/B 差值因此不可比。
-     *
-     * 写入口：[`TerrainMeshPool.setReliefDepthScale`]（只重写一个端口，不重建网格）。
-     * **调试专用**：产品路径写 1.0，不得把别的行为挂在这条开关上。
-     */
-    var terrainReliefDepthScale: Float = 1f
-
-    /**
-     * 照片细节贴图（T4）的混合权重（`surface texture <0–1>`，2026-11-29）。
-     *
-     * 0 = 这一层完全不存在（`terrainChunk.glsl` 里的 `texWeight` 恒 0，乘法项是 `mix(1, ·, 0)`
-     * ⇒ 逐位等于加这一层之前的帧）；1 = 贴图按 `TC_TEX_ALBEDO_STRENGTH` 全额调制。
-     *
-     * 与 [terrainReliefDepthScale] 同一条纪律：只在**同一机位**上扫，跨构建的 A/B 不可比
-     * （BUG-0220）。写入口是 [`TerrainMeshPool.setDetailTextureMix`]，只改一个端口。
-     */
-    var terrainDetailTextureMix: Float = 1f
-
-    /**
-     * 照片细节贴图**宏观层**的强度（`surface macro <0–1>`，2026-11-29）。
-     *
-     * 0 = 只剩细节层（与加宏观层之前的帧逐位相同）；产品值是 0.55
-     * （`GroundDetailTextures.MACRO_STRENGTH`，由 JVM 结构锁保证两处一致）。
-     * 宏观层解决的是"3 m 网格在 30 m 外的重复感"，与 [terrainDetailTextureMix]
-     * （近处像不像土）是两件事，所以必须能单独扫。
-     */
-    var terrainMacroStrength: Float = 0.55f
-
-    /**
-     * 调试边界带开关（`terrain edges on|off`，2026-12-11）。
-     *
-     * 开着时每块地形沿四条边叠一条洋红窄带（[TerrainChunkMeshBuilder] 的 `debugEdgeBand`），
-     * 用来**把画面里的长直边与四叉树块边界对上**：先确认"看到的那条台阶确实是块边界"，
-     * 再去判断缝合有没有生效（`docs/design/continuous-terrain-research.md` §3 C4）。
-     * 产品配置必须为 `false`：它每块多 384 个顶点，且会画出一条不存在的地形特征。
-     */
-    var terrainEdgeBand: Boolean = false
-
-    /**
-     * 地形**跨级边界缝合**开关（`terrain seam on|off`，2026-12-11）。
-     *
-     * 产品恒为 `true`：细块边界顶点投影到粗邻居的 24 段弦上，共享边水密
-     * （`TerrainSeamStitch`，实测逐点落差 0.000000 m）。
-     *
-     * 置 `false` 只用于取证 A/B：退回"细块按自己采样点画"，同一对邻居会出现
-     * 最高约 30.92 m 的竖向落差 + 5% 块边长的裙边幕墙 —— 也就是 BUG-0361
-     * 现场截图的形态。改动要 `rebuildAllChunks()` 才生效（缝合烘在顶点里）。
-     */
-    var terrainSeamStitch: Boolean = true
-
-    /**
-     * 载具照明灯增益（`surface lamp <0–1.5>`，2026-12-11）。
-     *
-     * 0 = 关灯（片元里 `tcShipLampAt` 早退，与加这盏灯之前的画面逐位相同）；
-     * 产品值是 [com.spacetraveler.surface.ShipLamp.DEFAULT_GAIN]（0.45，由 JVM 结构锁保证两处一致）。
-     *
-     * ## 为什么需要一个运行期量
-     *
-     * 灯只影响**夜面近场**，白天与高空都看不出来；要判"这盏灯的亮度对不对，只能在
-     * **同一机位**上扫：落地一次要 30 s 以上，跨构建 A/B 会连机位一起换掉（BUG-0220）。
-     * 写入口是 `TerrainSurfaceRig.setShipLampGain`（只重写两个端口，不重建网格）。
-     */
-    var shipLampGain: Float = 0.45f
-
-    /**
      * 地表 Stage 图层的**出舱预设**（`surface world <层> <on|off>` 在舱内 Stage 下发时写这里）。
      *
      * ## 为什么需要它（2026-12-10 实测）
@@ -203,7 +129,7 @@ object DebugSwitches {
      *
      * ## 归属与写法
      *
-     * 单一写入方 = 调试指令；读取方 = [`SurfaceWorldRig`] 的构造（只读一次，与 `terrainPath` 同一条纪律）。
+     * 单一写入方 = 调试指令；读取方 = [`SurfaceWorldRig`] 的构造（只读一次）。
      * 缺省（没写过的层）= 可见，所以不带预设时行为与以前逐位相同。
      */
     private val surfaceLayerPreset: MutableMap<SurfaceWorldLayer, Boolean> =

@@ -3,12 +3,12 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-12-09 |
-| 最后更新 | 2026-12-09 |
-| 状态 | 观察中（根因已定位，未修） |
-| 复现次数 | 1（2026-12-09 真机） |
+| 最后更新 | 2026-12-12 |
+| 状态 | 已修复 · 待真机复测（第 2 次复现后落成 `ownerPartId` 闸） |
+| 复现次数 | 2（2026-12-09 真机；2026-12-12 真机） |
 | 影响模块 | `interaction` / `tablet` / `cockpit` / `telescope` |
-| 回归锁 | 无（待补 `GrabSingleOwnerTest`：持有 A 时任何其他模块的候选都不得起抓） |
-| 相关文档 | [`design/interaction-arbitration.md`](../design/interaction-arbitration.md) §8 · [`changes/2026-12-09-interaction-arbitration-scheme.md`](../changes/2026-12-09-interaction-arbitration-scheme.md) |
+| 回归锁 | `GrabHoldTest`（6 例：持有 A 时其他模块的候选不得起抓 / 蓄力被撤销 / 几何丢失不掉抓） |
+| 相关文档 | [`design/interaction-arbitration.md`](../design/interaction-arbitration.md) §8 · [`changes/2026-12-09-interaction-arbitration-scheme.md`](../changes/2026-12-09-interaction-arbitration-scheme.md) · [BUG-0370](BUG-0370-grab-handle-lost-on-fast-drag.md) |
 
 ## 1. 现象（关键词优先，写用户原话）
 
@@ -58,15 +58,20 @@
 
 ## 4. 修复
 
-**未修**。待修（= 设计文档里的 P1 第一步，最小切口）：
+**2026-12-12 已修（第 2 次复现后）**：把"唯一持有者"落成六个模块共用的 `ownerPartId` 闸，
+但**不引入 P1 的授予 token**（那需要改帧序）——只做"已经有人拿着时，别人只许保持、不许起抓"。
 
-| # | 要改什么 | 关键路径 |
+| # | 改了什么 | 关键路径 |
 | --- | --- | --- |
-| 1 | `GrabArbiter` 的结论对外可见：`GrabArbitrationHost.grantedPartId()` 每帧一个 token | `tablet/GrabArbitrationHost.kt` |
-| 2 | 6 个模块的**起抓**条件加一句 `granted == 自己的 partId`；**保持**只看自己（连续性） | 6 个 `*.update()` |
-| 3 | 影子探针追加"同一帧持握者数 > 1"的计数，作为回归判据 | `tablet/GrabArbitrationProbe.kt` |
+| 1 | `GrabArbitrationHost` 保留上一帧的唯一持有者，`holderPartId()` 对外可见 | `tablet/GrabArbitrationHost.kt` |
+| 2 | 组合根**帧首**把它固定进 `GrabOwnerSnapshot`，六个模块的 `update(ownerPartId = …)` 共读这一份 | `tablet/PortholeEditorHost.kt` · `tablet/GrabOwnerSnapshot.kt` |
+| 3 | `GrabHold` / `TabletGrab` / `CockpitFixtureGrab` 与四个舱内抓握适配器：`IDLE` 阶段命中 `ownerPartId` 属他人时**不许起抓**；`CHARGING` 被抢占则撤销 | `interaction/GrabHold.kt` 等 8 处 |
+| 4 | 已在 `GRABBED` 的模块**不受**这条闸影响（连续性优先），且不再要求本帧几何命中（见 [BUG-0370](BUG-0370-grab-handle-lost-on-fast-drag.md)） | 同上 |
 
-**不变式**：
+**为什么用"上一帧"而不是同帧授予**：本帧候选要等六个模块都推进完才算得出来，
+同帧授予必须改帧序（P1）。一帧 ≈16 ms 对"起抓"没有可感知影响，却不需要动帧循环。
+
+**不变式**（同原记录，已由 JVM 用例锁住）：
 
 > 任意一帧，`cockpit / furniture / porthole / telescope / tablet / navAnchor` 里
 > `activePartId() != null` 的模块数 ≤ 1。
@@ -75,10 +80,13 @@
 
 | 手段 | 结论 | 档位 |
 | --- | --- | --- |
-| 真机 | 抓仪表台拖向平板，两件同时跟手 | `真机已验证` |
-| 静态复核 | `GrabArbitrationHost` 只记账；6 处 `fistHeld = grabKey` 无授予闸 | `未验证`（待单测） |
+| 真机（第 1 次复现时） | 抓仪表台拖向平板，两件同时跟手 | `真机已验证`（缺陷形态） |
+| JVM | `GrabHoldTest` 6 例：空手可起抓 / 他人持有时不许起抓 / 被阻塞帧保持阻塞 / 蓄力被撤销 / 持有不因几何丢失而结束 / 自己持有不阻塞自己 | JVM 已验证 |
+| 全量单测 | `:app:testDebugUnitTest` 7055 例通过 | JVM 已验证 |
+| 真机（修复后） | 抓 B 拖过 A，A 不得被抓起 | **未验证** |
 
-**未验证的部分**：真机上"抓住一件时手从别的部位旁边经过"有多频繁（决定 P1 的宽限期该给多长）。
+**未验证的部分**：真机上"另一只手同时想抓第二件"是否被这条闸误伤（当前闸是**全局**单持有者，
+按需求"单手同时只能抓握同一个物体"，双手各自持有尚未实现）。
 
 ## 6. 复测清单（每次编译后）
 
@@ -102,6 +110,18 @@
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-12-09 | 真机 | 抓仪表台拖向平板 | —（首次） | 首次有`grab volume`能同时点亮两块体积，粘连第一次可视 |
+| 2 | 2026-12-12 | 真机 | 自锁定抓住物体 B，带着它移动经过物体 A | 第 1 次只把根因写进记录、没有实现"唯一持有者"闸（P0 影子期"只测不改"） | 用户同时报告了反向形态（快速拖动掉抓，[BUG-0370](BUG-0370-grab-handle-lost-on-fast-drag.md)）⇒ 本轮把"起抓严格 / 保持宽松"一起落地 |
+
+## 8.1 复测清单（修复后每次编译）
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest --tests "*GrabHoldTest" --tests "*Grab*"
+```
+
+真机判据：
+
+- 握住仪表台扫过平板 / 舷窗 / 望远镜支架 / 锚点模型：日志只允许出现**一条** `抓住…`；
+- 反向：松开握拳时必须立刻 `松手`（闸不得把松手也卡住）。
 
 ## 9. 未决 / 边界
 

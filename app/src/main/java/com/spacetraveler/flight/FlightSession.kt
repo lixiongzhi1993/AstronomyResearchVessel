@@ -953,7 +953,7 @@ class FlightSession(
      * ## 谁在调
      *
      * 组合根每帧一次：`WorldHorizon.speedCapKmPerSecond(...)` 给出天体世界视界内的上限
-     * （贴地 50 m/s → 视界外沿 30 km/s）。放进视界之后不夹，调用点传 `Infinity` 即可
+     * （贴地 1 m/s（10 m 以下）→ 视界外沿 30 km/s）。放进视界之后不夹，调用点传 `Infinity` 即可
      * （本方法对非有限值直接返回）。
      *
      * ## 为什么夹"合速度"而不是只夹前进
@@ -2237,6 +2237,7 @@ class FlightSession(
             deltaSeconds > 0f &&
                 AutoFacingGuidance.isActive(
                     hasLockedTarget = target != null,
+                    targetIsCelestial = target?.kind?.isCelestialBody == true,
                     leverInOverdrive = ThrottleLever.isOverdrive(inputState.throttleLever()),
                     tierIsJump = tierController.tier.isJump,
                     warpOwnsAttitude = warp.phase != WarpPhase.IDLE,
@@ -3256,9 +3257,14 @@ class FlightSession(
      * 语义是 `A`（船体 → 天球），实现走 [FlightState.withShipAttitude]：
      * 只有 `R` 变、`Δ`（模型在房间里的姿态）不变 —— 这是 [FlightState.skyRotation] 的
      * 唯一写入路径（ADR-0015 §2.2）。抓握标定请用 [setModelAttitude]。
+     *
+     * @param attitude 目标姿态 `A`，内部会归一化
+     * @param frame 姿态口径（[AttitudeFrame]）。贴地带写入"天体固定系姿态"（`leveledShipAttitude` /
+     *   `levelShipTowardLocalHorizon` / `surface attitude`）时传 [AttitudeFrame.BODY]，
+     *   其余（跃迁对准 / 转向 / 复位 / 存档恢复）保持默认 [AttitudeFrame.SKY]。
      */
-    fun resetShipAttitude(attitude: FlightQuat) {
-        mutableState.value = mutableState.value.withShipAttitude(attitude)
+    fun resetShipAttitude(attitude: FlightQuat, frame: AttitudeFrame = AttitudeFrame.SKY) {
+        mutableState.value = mutableState.value.withShipAttitude(attitude, frame)
     }
 
     /**

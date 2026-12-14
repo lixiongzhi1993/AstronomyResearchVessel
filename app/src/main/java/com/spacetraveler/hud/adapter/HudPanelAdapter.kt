@@ -79,6 +79,9 @@ class HudPanelEntity private constructor(
     /** 是否已经打过一次"贴图已就绪"日志（每次换绑都会绑新图，只打第一次）。 */
     private var loggedFirstBind = false
 
+    /** 上次打"换绑偏慢"日志的时刻（纳秒）；0 = 还没打过。用来限频，避免每帧刷屏。 */
+    private var lastSlowBindLogNanos = 0L
+
     /** 面板当前是否可见（由持有方决定，本类只记状态避免重复写 ECS）。 */
     var visible: Boolean = true
         private set
@@ -168,7 +171,22 @@ class HudPanelEntity private constructor(
         val previous = texture
         texture = created
         textureSize = "${widthPx}x${heightPx}"
+        // `setBaseColorTexture` 是主线程上的 GPU 写：GPU 正常时 <1 ms，GPU 侧在等 fence 时
+        // 可以到几百毫秒甚至秒级（2026-12-14 真机 GPU 挂死那次，同帧四次换绑 = 324 ms）。
+        // 这里只**记录**耗时，不做任何规避 —— 规避在调用方（每帧最多换绑一张）。
+        val startedAtNanos = System.nanoTime()
         material.setBaseColorTexture(created)
+        val costMs = (System.nanoTime() - startedAtNanos) / 1_000_000.0
+        if (costMs >= HUD_BIND_SLOW_MS) {
+            val nowNanos = System.nanoTime()
+            if (lastSlowBindLogNanos == 0L || nowNanos - lastSlowBindLogNanos >= HUD_BIND_SLOW_LOG_NANOS) {
+                lastSlowBindLogNanos = nowNanos
+                Log.w(
+                    TAG_HUD_PANEL,
+                    String.format(java.util.Locale.US, "HUD: 换绑偏慢 %s %.1fms（%dx%d）", name, costMs, widthPx, heightPx),
+                )
+            }
+        }
         previous?.let { runCatching { it.close() } }
         // 首次就绪打一行：冷启动改成后台建贴图之后，这是"面板到底有没有内容"的唯一直接证据
         // （截图里面板是黑底 + 亮字，肉眼和像素统计都容易误判成没绑上）
@@ -327,6 +345,17 @@ class HudPanelEntity private constructor(
 
 /** 日志标签：与项目其它模块同一串。 */
 private const val TAG_HUD_PANEL = "SpaceTraveler"
+
+/**
+ * 换绑耗时超过它才记一行（毫秒）。
+ *
+ * 30 ms 的依据：正常 `setBaseColorTexture` 在本次实测里 <1 ms（`perf report raw` 的
+ * `updateHud` 最大 6.7 ms 里就含着一次换绑）；30 ms 已经等于一帧的 3 倍，够格算"异常"。
+ */
+private const val HUD_BIND_SLOW_MS = 30.0
+
+/** "换绑偏慢"日志的最小间隔（纳秒，2 s）：故障时可能每帧都慢，不能刷屏。 */
+private const val HUD_BIND_SLOW_LOG_NANOS = 2_000_000_000L
 
 /** 平台可点面的 id（四屏共用一条，见 `interaction/HudDeckSurfaceId`）。 */
 private const val SURFACE_ID = HudDeckSurfaceId.DECK_PANEL

@@ -274,7 +274,7 @@ class CockpitGrabHoldTest {
         )
         assertEquals(
             "自锁定部位：摇杆底座 / 推杆底座 / 仪表台 / 望远镜支架 / 舷窗 / 星图桌 / 传送门 / " +
-                "锚点模型 / 栖杆",
+                "传送出口 / 锚点模型 / 栖杆",
             setOf(
                 "joystick",
                 "throttle",
@@ -283,6 +283,7 @@ class CockpitGrabHoldTest {
                 "porthole",
                 "starmap",
                 "portal",
+                "teleport.pad",
                 "nav.anchor",
                 "perch",
             ),

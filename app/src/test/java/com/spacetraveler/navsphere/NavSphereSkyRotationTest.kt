@@ -3,6 +3,7 @@ package com.spacetraveler.navsphere
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -78,6 +79,103 @@ class NavSphereSkyRotationTest {
         assertTrue(
             "两个口径的偏差应看得见（实测 $deviationDegrees°，要求 > 30°）",
             deviationDegrees > 30.0,
+        )
+    }
+
+    // ---------------------------------------------------------------------
+    // 需求 1（2026-12-14）：贴地带"船头对准目标、光点却偏出准星"的 JVM 锁
+    // ---------------------------------------------------------------------
+
+    /** 目标在**物理天球基**里的方向：非对称，避免极轴把符号抵消掉。 */
+    private val targetSky = Vec3(0.62f, -0.24f, 0.75f).normalized()
+
+    /** 船体姿态 `A`：船头 `−Z` 正对目标 —— 等价 `target angle` 读 夹角=0.00° 的那一帧。 */
+    private val aimedAttitude = FlightQuat.aligning(Vec3.FORWARD, targetSky)
+
+    /** 飞行基 `R`：随便取一个与贴地覆盖明显不同的旋转（真实值是窗外星空层的姿态）。 */
+    private val flightRotation = FlightQuat.fromAxisAngle(Vec3(0.3f, 1f, 0.2f), 1.1f)
+
+    /** 不变式 `Δ = R_flight·A`（ADR-0015 §2.5）：准星与飞行基由这一个等式绑在一起。 */
+    private val modelAttitude = (flightRotation * aimedAttitude).normalized()
+
+    /**
+     * 造一份贴地带的渲染态。
+     *
+     * @param dotRotation 目标光点层的旋转；`null` = 回退到缺陷口径（跟随 `R_ground`）
+     */
+    private fun groundState(dotRotation: FlightQuat?): NavSphereRenderState =
+        NavSphereRenderState(
+            centerM = Vec3.ZERO,
+            modelAttitude = modelAttitude,
+            // 贴地带：窗外星空层换成当地地平线基
+            skyRotation = groundHorizon,
+            targetSkyRotation = dotRotation ?: groundHorizon,
+            radiusM = 5f,
+            anchorVisible = true,
+            linesVisible = true,
+            escapeAxisUniverseDirection = null,
+            escapeHalfAngleDegrees = 0f,
+            escapeAligned = false,
+            targetMarkers =
+                listOf(
+                    NavTargetMarker(
+                        id = "mars",
+                        name = "火星",
+                        directionSky = targetSky,
+                        distanceLightYears = 0.78,
+                        stronglyLocked = true,
+                    ),
+                ),
+        )
+
+    @Test
+    fun `贴地带船头对准目标时光点必须落在准星洞里`() {
+        // 眼放在球心：排除视差，只量"光点 vs 准星"的几何。
+        val fixed =
+            navSphereProbeSamples(
+                state = groundState(dotRotation = flightRotation),
+                shipAttitude = aimedAttitude,
+                eyeM = Vec3.ZERO,
+            ).single()
+        assertEquals("船头对准目标时球心夹角必须为 0", 0f, fixed.centerSeparationDegrees, 0.05f)
+        assertEquals("光点极角 = 目标离船头多少度 = 0", 0f, fixed.targetPolarDegrees, 0.05f)
+        assertFalse("不该判成偏离准心", fixed.drifted)
+    }
+
+    @Test
+    fun `贴地带若让光点跟随贴地覆盖就偏得看得见`() {
+        // 缺陷口径：`targetSkyRotation` 跟着 `R_ground` 走（= 本轮修复前的行为）。
+        val legacy =
+            navSphereProbeSamples(
+                state = groundState(dotRotation = null),
+                shipAttitude = aimedAttitude,
+                eyeM = Vec3.ZERO,
+            ).single()
+        assertTrue(
+            "回归必须能被测出来（实测 ${legacy.centerSeparationDegrees}°，要求 > 10°）",
+            legacy.centerSeparationDegrees > 10f,
+        )
+        assertTrue("缺陷口径下会被判成偏离准心", legacy.drifted)
+    }
+
+    @Test
+    fun `没有贴地覆盖时光点层旋转默认跟随天球旋转`() {
+        val plain =
+            NavSphereRenderState(
+                centerM = Vec3.ZERO,
+                modelAttitude = modelAttitude,
+                skyRotation = flightRotation,
+                radiusM = 5f,
+                anchorVisible = true,
+                linesVisible = true,
+                escapeAxisUniverseDirection = null,
+                escapeHalfAngleDegrees = 0f,
+                escapeAligned = false,
+            )
+        assertEquals(
+            "默认值必须是同一份旋转（缺省不能把两层拆开）",
+            plain.skyRotation,
+            plain.targetSkyRotation,
         )
     }
 }

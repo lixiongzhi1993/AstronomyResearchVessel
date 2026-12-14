@@ -295,6 +295,7 @@ class TelescopeInstallationRig private constructor(
             universe: RealPortholeUniverse?,
             windowId: Long = WINDOW_ID,
             avoidWallPolygons: List<List<Point2>> = emptyList(),
+            stillCurrent: () -> Boolean = { true },
         ): TelescopeInstallationRig? {
             val mountScale = TelescopeMountScale.forEyeHeight(eyePositionM.y.toDouble())
 
@@ -388,6 +389,13 @@ class TelescopeInstallationRig private constructor(
                         runCatching { assembly.destroy() }
                         return null
                     }
+
+            // The room may have been rebuilt while loading the mount. Its old portal is closed.
+            if (!stillCurrent()) {
+                mount.detach()
+                runCatching { assembly.destroy() }
+                return null
+            }
 
             // ② 舷窗根：位置 / 朝向来自同一份 placement
             val portholeRoot = Entity().setNameExt("TelescopePortholeRoot")

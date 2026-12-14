@@ -4,7 +4,14 @@ import android.util.Log
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.avatar.gesture.HandGesture
+import com.spacetraveler.avatar.gesture.HandGestureEvidence
 import com.spacetraveler.avatar.gesture.HandGestureTracker
+import com.spacetraveler.gesture.GripHold
+import com.spacetraveler.gesture.HandGripSignal
+import com.spacetraveler.gesture.HandGripSignalReader
+import com.spacetraveler.gesture.HandPinchSignalReader
+import com.spacetraveler.gesture.HoldState
+import com.spacetraveler.gesture.PinchHold
 import com.spacetraveler.interaction.resolveHandController
 
 /**
@@ -42,7 +49,7 @@ class CabinFistKeys(
      * **按真实侧别命名**：只有左手时这里必须是 `false`，否则控制手会永远停在右手，
      * 左手抓不到任何东西（`isFist(HandSide.RIGHT)` 的语义就靠这条成立）。
      *
-     * 带**松手保持**（见 [RELEASE_HOLD_SECONDS]）：真机握拳会在 FIST 与手枪指向之间
+     * 带**双阈值滞回 + 丢帧容忍**（见 [GripHold]）：真机握拳会在 FIST 与手枪指向之间
      * 闪 50–250 ms，不保持就会"抓住 → 放开 → 再抓住"，推杆推一半被打断。
      */
     var rightFist: Boolean = false
@@ -54,8 +61,27 @@ class CabinFistKeys(
      * 主手 = 右手；只有左手时按左手语义（与"单手势命令不能因为换手就丢掉"一致）。
      * 与 [rightFist] 一样是**去抖后**的语义：捏合上升沿当帧确认放置，
      * 抖动不能连着确认两次（那会放下两套三件套）。
+     *
+     * ## 2026-12-11 修正：两只手都算
+     *
+     * 真机实测玩家**两只手都用**（`both_hands`）。旧口径"只认右手"的直接后果是：
+     * 右手在视野里、玩家用左手掐捏点唱片 → 这里恒 `false`，唱片机永远收不到捏合，
+     * 观感就是"怎么捏都没反应"。现在 [primaryPinch] = **任意一侧**稳定捏合，
+     * 位置由 [gestureHand] 给出（谁捏用谁的手），两只手各管一件事。
      */
     var primaryPinch: Boolean = false
+        private set
+
+    /** 右手本帧是否稳定捏合。 */
+    var rightPinch: Boolean = false
+        private set
+
+    /** 左手本帧是否稳定捏合。 */
+    var leftPinch: Boolean = false
+        private set
+
+    /** 本帧正在捏合的那只手；`null` = 两只手都没捏。 */
+    var pinchSide: HandSide? = null
         private set
 
     /** 左手本帧是否稳定握拳（抓握键）；松手保持与右手同一口径。 */
@@ -97,13 +123,27 @@ class CabinFistKeys(
     private var leftLogged: Boolean = false
 
     /**
-     * 右手握拳的**保持截止时刻**（秒，同一时钟）：`now < rightHoldUntil` 视为仍握着。
-     * 见 [RELEASE_HOLD_SECONDS]。
+     * 右手握拳的**持续状态**（双阈值滞回 + 丢帧容忍，见 [GripHold]）。
+     *
+     * 2026-12-11 之前这里是"松手保持截止时刻"（`rightHoldUntil`）：只兜住退出侧，
+     * 进入侧仍是分类器的单阈值，抖一帧就是"根本没抓住"。
      */
-    private var rightHoldUntil: Double = 0.0
+    private var rightFistState: HoldState = HoldState()
 
-    /** 左手握拳的保持截止时刻（秒）。 */
-    private var leftHoldUntil: Double = 0.0
+    /** 左手握拳的持续状态（与右手同一口径）。 */
+    private var leftFistState: HoldState = HoldState()
+
+    /**
+     * 右手的捏合持续状态（双阈值滞回 + 丢帧容忍，见 [PinchHold]）。
+     *
+     * 为什么不用 `HandGestureTracker` 的分类结果直接当捏合键：分类是**单阈值**的，
+     * 真机上捏合比值会在 0.45 附近逐帧穿越，于是"捏住"会在帧间反复成立与失效。
+     * 铃铛这类"捏着拖动"的东西一旦失效一帧就会掉回北极（2026-12-11 用户报）。
+     */
+    private var rightPinchState: HoldState = HoldState()
+
+    /** 左手的捏合持续状态。 */
+    private var leftPinchState: HoldState = HoldState()
 
     /**
      * 吃一帧手部数据。
@@ -118,17 +158,36 @@ class CabinFistKeys(
         val leftGesture = leftTracker.update(leftFrame)
         // 主手手势：右优先；只有左手时退回左手（单手势命令不能因为换手就丢掉）
         val primaryGesture = if (rightFrame != null) rightGesture else leftGesture
-        // 握拳带**松手保持**：真机握拳会在 FIST / 手枪指向之间闪（某根手指一帧判成 NEUTRAL），
-        // 直接跟随会让推杆"推一半被放开、再抓住时起点重算"。按住时间而不是帧数：
-        // 本机实测合成手帧只有 ~24 fps，按帧算会把 0.25 s 放大成 0.75 s。
         val now = clockSeconds()
-        if (rightGesture == HandGesture.FIST) rightHoldUntil = now + RELEASE_HOLD_SECONDS
-        if (leftGesture == HandGesture.FIST) leftHoldUntil = now + RELEASE_HOLD_SECONDS
-        rightFist = now < rightHoldUntil
-        leftFist = now < leftHoldUntil
-        // 捏合只认主手（单手势命令），且必须与剑指互斥 —— 后者由调用方用
-        // `cabinSword.suppressesPointer` 再筛一次，这里只报分类结果
-        primaryPinch = primaryGesture == HandGesture.PINCH
+        // 捏合：**每侧都认**（2026-12-11 修正，see `primaryPinch`）。旧口径只认主手，
+        // 右手在视野里时左手掐捏永远不生效 —— 真机玩家是两只手一起用的。
+        // 2026-12-11 二次修正：捏合不再直接用分类器的瞬时结果，改走 [PinchHold]
+        // （双阈值滞回 + 200/300 ms 丢帧容忍）。单阈值会让"捏住拖动"每隔几帧掉一次。
+        rightPinchState = PinchHold.next(rightPinchState, HandPinchSignalReader.of(rightFrame), now).state
+        leftPinchState = PinchHold.next(leftPinchState, HandPinchSignalReader.of(leftFrame), now).state
+        rightPinch = rightPinchState.held
+        leftPinch = leftPinchState.held
+        primaryPinch = rightPinch || leftPinch
+        pinchSide =
+            when {
+                rightPinch -> HandSide.RIGHT
+                leftPinch -> HandSide.LEFT
+                else -> null
+            }
+        // 握拳：2026-12-11 起与捏合**同一套口径**（双阈值滞回 + 丢帧容忍，见 [GripHold]）。
+        // 旧的"单阈值 + 0.25 s 松手保持"只兜住退出侧，进入侧抖一帧就根本没抓住。
+        // 进入 / 保持看的是四指蜷起的**根数**（连续量），单帧二值只当进入的严格闸。
+        // 同侧捏合成立时立刻挡掉握拳（同一次手势只允许一个语义）。
+        rightFistState =
+            GripHold
+                .next(rightFistState, gripSignalOf(rightTracker.evidence, rightPinch), now)
+                .state
+        leftFistState =
+            GripHold
+                .next(leftFistState, gripSignalOf(leftTracker.evidence, leftPinch), now)
+                .state
+        rightFist = rightFistState.held
+        leftFist = leftFistState.held
         // 每侧按**真实侧别**判断握拳：只有左手时 `rightFist` 必须是 false，
         // 不能算成"右手握着"（否则控制手会永远停在右手，左手抓不到任何东西）。
         val ownership =
@@ -144,7 +203,9 @@ class CabinFistKeys(
         controllerSide = ownership.controller
         logEdge(side = HandSide.RIGHT, held = rightFist, logged = rightLogged).let { rightLogged = it }
         logEdge(side = HandSide.LEFT, held = leftFist, logged = leftLogged).let { leftLogged = it }
-        return primaryGesture
+        // 稳定捏合优先于分类器的瞬时结果：两边不一致时以 [PinchHold] 为准，
+        // 否则"捏着拖动"会在 tracker 判 NEUTRAL 的那些帧里被调用方当成没捏。
+        return if (primaryPinch) HandGesture.PINCH else primaryGesture
     }
 
     /**
@@ -173,15 +234,38 @@ class CabinFistKeys(
             ?: hands.firstOrNull()
     }
 
+    /**
+     * 本帧**正在做手势**的那只手：捏合优先，其次抓握控制手，最后右优先 / 唯一的那只。
+     *
+     * ## 为什么不能直接用 [grabHand]
+     *
+     * 两只手同时出现时，[grabHand] 的兜底是"右优先"。玩家用**左手**掐捏点唱片、
+     * 右手垂在身侧时，`grabHand` 会把右手交出去，而 [primaryPinch] 说的是"有人捏了" ——
+     * 于是判定点用了右手的位置、手势用了左手的标志，判定必然落空。
+     * 捏合这类**由手形发起**的手势必须"谁捏用谁的手"。
+     *
+     * @param hands 本帧手部缓存（调用方一帧只采一次）
+     * @return 该把手势对应的手；本帧没有手数据时为 `null`
+     */
+    fun gestureHand(hands: List<HandFrame>): HandFrame? {
+        pinchSide?.let { side -> hands.firstOrNull { it.side == side }?.let { return it } }
+        return grabHand(hands)
+    }
+
     /** 手部追踪整段不可用 / 拆舞台：下一次必须重新连续确认。 */
     fun reset() {
         rightTracker.reset()
         leftTracker.reset()
-        rightHoldUntil = 0.0
-        leftHoldUntil = 0.0
+        rightFistState = HoldState()
+        leftFistState = HoldState()
+        rightPinchState = HoldState()
+        leftPinchState = HoldState()
         rightFist = false
         leftFist = false
         primaryPinch = false
+        rightPinch = false
+        leftPinch = false
+        pinchSide = null
         controllerSide = null
         controllerHandoff = false
         rightLogged = false
@@ -208,19 +292,20 @@ class CabinFistKeys(
 private const val TAG_CABIN_FIST = "SpaceTraveler"
 
 /**
- * 握拳松手前的**保持时长**（秒）。
+ * 把某一侧这一帧的抓握证据转成 [GripHold] 要的连续量。
  *
- * ## 为什么必须有（2026-12-09 真机）
+ * 只在这一侧**没有**稳定捏合时才算握拳：同一次手形只允许一个语义，
+ * 否则"捏着铃铛同时把推杆抓住"。
  *
- * 真机的握拳在分类器上不是连续的：四指里任意一根一帧判成 NEUTRAL，手势就从 FIST
- * 掉成手枪指向 / 无手势，日志里 `握拳开始 → 握拳结束` 相隔 50–250 ms 反复出现
- * （`CABIN-GESTURE` 窗口：3 s 里 8 次握拳进入）。抓握键直接跟它走，后果是
- * `抓住 throttle.lever → 放开 → 抓住`：推杆推到一半输入清零、再抓时起点重算，
- * 玩家感受就是"推杆推不动 / 抓不牢"。
- *
- * ## 为什么用时间而不是帧数
- *
- * 本机实测**合成手帧只有约 24 fps**（`CABIN-GESTURE` 的 手帧计数 / 窗口秒数），
- * 18 帧会变成 0.75 s —— 松手明显发粘。0.25 s 与帧率无关，抖动窗口上界正好覆盖。
+ * @param evidence 该侧这一帧的证据（**没有手数据时为 `null`**）；`null` 交 [GripHold]
+ *   按"这一帧没看到手"处理，由丢帧容忍决定要不要松手
+ * @param pinchHeld 该侧这一帧是否稳定捏合
+ * @return 给 [GripHold.next] 的信号；捏合成立时显式标记为被其它手势挡住
  */
-private const val RELEASE_HOLD_SECONDS: Double = 0.25
+private fun gripSignalOf(
+    evidence: HandGestureEvidence,
+    pinchHeld: Boolean,
+): HandGripSignal {
+    val base = HandGripSignalReader.of(evidence)
+    return if (pinchHeld) base.copy(blockedByOtherGesture = true) else base
+}

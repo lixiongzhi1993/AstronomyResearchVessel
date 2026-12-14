@@ -221,6 +221,7 @@ fun TabletShell(host: PortholeEditorHost) {
 
             TabletRoute.SettingsApp ->
                 SettingsAppScreen(
+                    birdName = host.birdNameSettings,
                     settings = host.skyQuality,
                     navSphere = host.navSphereSettings,
                     immersiveChart = host.immersiveChartSettings,

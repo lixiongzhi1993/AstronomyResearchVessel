@@ -6,33 +6,6 @@ import androidx.compose.ui.unit.sp
 import com.spacetraveler.browser.BrowserPalette
 import com.spacetraveler.design.ContrastMath
 
-/**
- * 浏览器窗口的**Compose 侧设计语言**：把 [BrowserPalette] 的数值变成 `Color`，
- * 再把尺寸 / 字号集中到一处。
- *
- * ## 版式（2026-12-07 重构）
- *
- * ```
- * ┌──────────────────────────────────────────────────────────┐
- * │ [←][→][⟳][⌂]   [ 地址 / 搜索                    ] [前往] │ 工具栏 64dp（白）
- * ├──────────────────────────────────────────────────────────┤
- * │ [流媒体播放] [站点A] [站点B] [＋]                         │ 标签行 52dp（纸底）
- * ├──────────────────────────────────────────────────────────┤
- * │                     内容区                                │
- * └──────────────────────────────────────────────────────────┘
- * ```
- *
- * 三层用**亮度递进**分层（白工具栏 → 纸底标签行 → 纸底内容），
- * 不加投影、不加描边：空间屏上的阴影在真实房间光环境里会变成一坨灰，
- * 而参考图里本来就是平面化的干净设计。
- *
- * ## 尺寸为什么是这个数量级
- *
- * 窗口默认 1280×800 dp。这块面在离眼 1.75 m 处约 1.0 m 宽，
- * 64 dp 工具栏 ≈ 5 cm，与"一米宽屏幕上的常规工具栏"比例一致（对照手机 56 dp）。
- *
- * @see com.spacetraveler.browser.BrowserPalette 色值与非 Compose 的对比度工具
- */
 object BrowserTheme {
 
     /** 纸感底色：窗口主背景。 */
@@ -69,7 +42,7 @@ object BrowserTheme {
     val danger = color(BrowserPalette.DANGER)
 
     /** 工具栏高度。 */
-    val toolbarHeight = 64.dp
+    val toolbarHeight = 76.dp
 
     /** 标签行高度。 */
     val tabStripHeight = 52.dp
@@ -84,7 +57,7 @@ object BrowserTheme {
     val contentPaddingV = 22.dp
 
     /** 控件高度（按钮 / 输入框）。 */
-    val controlHeight = 40.dp
+    val controlHeight = 48.dp
 
     /** 控件圆角。 */
     val controlCorner = 10.dp
@@ -99,16 +72,16 @@ object BrowserTheme {
     val titlePage = 30.sp
 
     /** 区块标题。 */
-    val titleSection = 15.sp
+    val titleSection = 16.sp
 
     /** 正文。 */
     val body = 16.sp
 
     /** 次要说明。 */
-    val caption = 13.sp
+    val caption = 16.sp
 
     /** 按钮文字。 */
-    val buttonLabel = 15.sp
+    val buttonLabel = 16.sp
 
     /** 把 24 位 RGB 变成不透明的 Compose `Color`。 */
     private fun color(rgb: Int): Color =

@@ -1,5 +1,6 @@
 package com.spacetraveler.content
 
+import com.spacetraveler.surface.SmoothLanding
 import android.content.Context
 import android.util.Log
 import androidx.compose.foundation.layout.Column
@@ -76,11 +77,11 @@ fun HomePage() {
     LaunchedEffect(Unit) {
         val intent = activityOf(context)?.intent
         val debugOpenSurfaceStage =
-            isDebuggable(context) &&
+            SmoothLanding.GENERATE_WORLD && isDebuggable(context) &&
                 intent?.getBooleanExtra(EXTRA_OPEN_SURFACE_STAGE, false) == true
         // G2 门控：地表留在 Mixed（要验"地表世界能不能把真实房间完全盖住"）
         val debugOpenSurfaceStageMixed =
-            isDebuggable(context) &&
+            SmoothLanding.GENERATE_WORLD && isDebuggable(context) &&
                 intent?.getBooleanExtra(EXTRA_SURFACE_STAGE_MIXED, false) == true
         val debugOpenStage =
             isDebuggable(context) &&

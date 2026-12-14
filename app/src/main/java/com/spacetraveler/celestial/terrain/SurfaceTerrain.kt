@@ -10,6 +10,7 @@
 package com.spacetraveler.celestial.terrain
 
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.celestial.noise.TcHashU32
 import com.spacetraveler.celestial.noise.ValueNoise3
 import com.spacetraveler.math.fnv1a64
 import com.spacetraveler.math.smoothstep
@@ -84,7 +85,9 @@ private data class NoiseBand(
  *
  * ## 确定性
  *
- * 全部来自显式 `seed` 派生的 [ValueNoise3]；没有 `Random`、没有系统时间、没有 `hashCode()`。
+ * 全部来自显式 `seed`：几何段 0–11 是 [TcHashU32]（32 位，`seed` 折叠派生频带种子），
+ * 高频 12–14 与颜色噪声是 [ValueNoise3]（64 位，`seed` 派生）；没有 `Random`、没有系统
+ * 时间、没有 `hashCode()`。
  *
  * @param seed 显式种子（与天体外观种子相同，才能让"轨道上看到的"与"地面站着的"是同一颗星）
  * @param climateSeed 湿度 / 植被的种子（默认同 [seed]）
@@ -108,6 +111,14 @@ class SurfaceTerrain(
     /** 斑驳度噪声（只影响颜色）。 */
     private val detailNoise = ValueNoise3(surfaceSeed xor fnv1a64("descent:detail"))
 
+    /** 32 位折叠天体种子（[TcHashU32.foldBodySeed24]；几何段 0–11 的种子来源）。 */
+    private val bodySeed24: Int = TcHashU32.foldBodySeed24(seed)
+
+    /** 12 段几何频带的 32 位种子（预派生，热循环里零派生开销）。 */
+    private val bandSeeds: IntArray = IntArray(TcHashU32.VERTEX_BANDS.size) { index ->
+        TcHashU32.bandSeed32(bodySeed24, index)
+    }
+
     /**
      * 地表高程（米，相对基准海平面）。
      *
@@ -115,22 +126,15 @@ class SurfaceTerrain(
      * @param footprintMeters 当前采样点一个像素覆盖的地表尺度（米）；
      *   波长明显小于它的频带会被淡出，避免远处出现噪声墙
      */
-    fun heightMeters(direction: DoubleVec3, footprintMeters: Double): Double {
-        var height = 0.0
-        for (band in BANDS) {
-            val weight = bandWeight(band.wavelengthMeters, footprintMeters)
-            if (weight <= 0.0) continue
-            val k = EARTH_RADIUS_METERS / band.wavelengthMeters
-            val signed = signedNoise(band, direction.x * k, direction.y * k, direction.z * k)
-            height += band.amplitudeMeters * weight * signed
-        }
-        // 减去基准海平面：海平面不是"高程场的平均值"，而是比它低约 0.55σ 的水位。
-        // 取 0.55σ 是因为高斯分布下 P(h > 0) ≈ 29%，与地球海陆比（陆地 29%）吻合。
-        return height - seaLevelMeters
-    }
+    fun heightMeters(direction: DoubleVec3, footprintMeters: Double): Double =
+        heightMeters(direction.x, direction.y, direction.z, footprintMeters)
 
     /**
-     * [heightMeters] 的**标量版本**（热循环用；与向量版同一个表达式）。
+     * [heightMeters] 的**标量版本**（热循环用；向量版委托到它，两边同一表达式）。
+     *
+     * 频带分成两段，噪声来源不同（R2 起的「CPU/GPU 同源」硬约束，v3 §3.3）：
+     * - **几何段 0–11（2,800 km → 1.8 m）：32 位 [TcHashU32]，与 `cdlodVertex.glsl` 位对位**。
+     * - 高频 12–14（0.42 m → 0.035 m）：64 位 [ValueNoise3]，只影响贴地 / 画色细节。
      *
      * @param x 单位方向 X 分量（天体坐标系，不要求单位长度以外的东西）
      * @param y 单位方向 Y 分量
@@ -138,15 +142,45 @@ class SurfaceTerrain(
      * @param footprintMeters 该采样覆盖的地表米数
      */
     fun heightMeters(x: Double, y: Double, z: Double, footprintMeters: Double): Double {
-        var height = 0.0
-        for (band in BANDS) {
+        var height = vertexBandHeightM(x, y, z, footprintMeters)
+        for (band in HIGH_BANDS) {
             val weight = bandWeight(band.wavelengthMeters, footprintMeters)
             if (weight <= 0.0) continue
             val k = EARTH_RADIUS_METERS / band.wavelengthMeters
-            val signed = signedNoise(band, x * k, y * k, z * k)
-            height += band.amplitudeMeters * weight * signed
+            height += band.amplitudeMeters * weight * signedNoise(band, x * k, y * k, z * k)
         }
+        // 减去基准海平面：海平面不是"高程场的平均值"，而是比它低约 0.55σ 的水位。
+        // 取 0.55σ 是因为高斯分布下 P(h > 0) ≈ 29%，与地球海陆比（陆地 29%）吻合。
         return height - seaLevelMeters
+    }
+
+    /**
+     * 几何段 12 段（2,800 km → 1.8 m）的加权和：**32 位 [TcHashU32]**，与 `cdlodVertex.glsl`
+     * 的 `cdHeight` 位对位（CPU 碰撞与 GPU 顶点位移同源，v3 §3.3）。
+     *
+     * 方向分量先转成 Float32 再喂噪声（GPU 的 `dir` 也是 Float32），乘法在 Float32 里
+     * 回绕，与着色器逐位一致。频率用 [TcHashU32.VertexBand.frequency]（`R/λ` 的 Float32
+     * 字面量），不用这边 `R/λ` 的 Double 除——那是两种舍入，会差出亚米级高度。
+     * 脊状段（band 2 / 3）走 [TcHashU32.signedRidged3]，其余走 [TcHashU32.signedNoise]，
+     * 由 [TcHashU32.signedVertexNoise] 统一派发。种子用预派生的 [bandSeeds]（天体种子派生）。
+     *
+     * @param x 单位方向 X 分量（Double，转 Float32 后与 GPU 位对位）
+     * @param y 方向 Y 分量
+     * @param z 方向 Z 分量
+     * @param footprintMeters 该采样覆盖的地表米数（与高频共用同一套 LOD 规则）
+     */
+    private fun vertexBandHeightM(x: Double, y: Double, z: Double, footprintMeters: Double): Double {
+        val fx = x.toFloat()
+        val fy = y.toFloat()
+        val fz = z.toFloat()
+        var sum = 0.0
+        for ((index, band) in TcHashU32.VERTEX_BANDS.withIndex()) {
+            val weight = bandWeight(band.wavelengthM.toDouble(), footprintMeters)
+            if (weight <= 0.0) continue
+            val signed = TcHashU32.signedVertexNoise(band, bandSeeds[index], fx, fy, fz).toDouble()
+            sum += band.amplitudeM.toDouble() * weight * signed
+        }
+        return sum
     }
 
     /**
@@ -465,6 +499,14 @@ class SurfaceTerrain(
             TerrainBand(0.12, 0.004, octaves = 2), // 土块，典型坡度 11.8°
             TerrainBand(0.035, 0.00115, octaves = 2), // 草叶级，典型坡度 11.7°
         )
+
+        /**
+         * 高频段 `BANDS[12..14]`（碎石→草叶）：64 位 [ValueNoise3]，只影响贴地 / 画色细节。
+         *
+         * 几何段 `BANDS[0..11]` 已全部交给 32 位 [TcHashU32]（见 [vertexBandHeightM]）；
+         * 64 位 [ValueNoise3] 只剩这一段纯视觉高频（贴地片元微法线）。
+         */
+        private val HIGH_BANDS = BANDS.subList(12, 15)
 
         /**
          * 基准海平面相对高程场零点的偏移（米）。

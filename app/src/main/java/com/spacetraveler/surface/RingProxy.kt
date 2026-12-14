@@ -43,6 +43,7 @@ class RingProxyMesh(
     val normals: FloatArray,
     val colors: FloatArray,
     val indices: IntArray,
+    val uv: FloatArray? = null,
 ) {
     /** 顶点数。 */
     val vertexCount: Int get() = positions.size / 3
@@ -77,6 +78,34 @@ object RingProxy {
      * @param sunDirection 指向主星的方向（单位向量，环面坐标系）；[DoubleVec3.ZERO] 退化为环境光
      * @return 扁平环面网格，顶点色已含「径向剖面 × 环带不透明度 × 反照率 × 受光」
      */
+    fun textured(u: DoubleVec3, v: DoubleVec3, inner: Double, outer: Double): RingProxyMesh {
+        val count = 256
+        val n = (count + 1) * 2
+        val pos = FloatArray(3 * n)
+        val normals = FloatArray(3 * n)
+        val uv = FloatArray(2 * n)
+        val pole = u.cross(v).normalized()
+        for (j in 0..count) {
+            val angle = 2 * Math.PI * j / count
+            val dir = u * kotlin.math.cos(angle) + v * kotlin.math.sin(angle)
+            for (k in 0..1) {
+                val idx = 2*j + k
+                val p = dir * if (k == 0) inner else outer
+                pos[3*idx] = p.x.toFloat()
+                pos[3*idx+1] = p.y.toFloat()
+                pos[3*idx+2] = p.z.toFloat()
+                normals[3*idx] = pole.x.toFloat()
+                normals[3*idx+1] = pole.y.toFloat()
+                normals[3*idx+2] = pole.z.toFloat()
+                uv[2*idx] = k.toFloat()
+                uv[2*idx+1] = j.toFloat()/count
+            }
+        }
+        val order = intArrayOf(0,1,2,2,1,3)
+        return RingProxyMesh(pos, normals, FloatArray(n*4) { 1f },
+            IntArray(count*6) { 2*(it/6)+order[it%6] }, uv)
+    }
+
     fun build(system: RingSystemSpec, sunDirection: DoubleVec3): RingProxyMesh {
         val sampler = RingSampler(system)
         val axis = sampler.axis

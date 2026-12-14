@@ -16,8 +16,8 @@ import kotlin.math.sin
  *
  * - 经度 `lon = 0` ⇒ 正前方（−Z）；`lon = +90°` ⇒ 右（+X）；`lon = −90°` ⇒ 左（−X）。
  * - 纬度 `lat = 0` ⇒ 赤道（与眼同高）；`+90°` 天顶、`−90°` 脚底。
- * - UV：`u = (lon + halfLon) / (2 * halfLon)`，`v = (90 - lat) / 180`
- *   ⇒ `u = 0.5` 永远是玩家正前方，`v = 0` 天顶、`v = 0.5` 赤道、`v = 1` 脚底。
+ * - UV：`u = (lon + halfLon) / (2 * halfLon)`，`v = (90 + lat) / 180`
+ *   ⇒ `u = 0.5` 永远是玩家正前方，`v = 1` 天顶、`v = 0.5` 赤道、`v = 0` 脚底。
  *
  * ## 顶点绕序
  *
@@ -76,9 +76,9 @@ fun buildPanoMesh(
     val uv = FloatArray(vertexCount * 2)
 
     for (latIndex in 0..rings) {
-        // lat 从 +90° 递减到 -90°，这样 v=0 在最上面一行（纹理的顶行）。
-        val v = latIndex.toFloat() / rings
-        val latRad = Math.toRadians(90.0 - v * 180.0)
+        // 从天顶向下遍历，VideoMaterial 的 V 轴向上。
+        val rowFraction = latIndex.toFloat() / rings
+        val latRad = Math.toRadians(90.0 - rowFraction * 180.0)
         val cosLat = cos(latRad)
         val sinLat = sin(latRad)
         for (lonIndex in 0..segments) {
@@ -98,7 +98,7 @@ fun buildPanoMesh(
             normals[vertex * 3 + 1] = ny
             normals[vertex * 3 + 2] = nz
             uv[vertex * 2] = u
-            uv[vertex * 2 + 1] = v
+            uv[vertex * 2 + 1] = 1f - rowFraction
         }
     }
 

@@ -18,13 +18,12 @@ package com.spacetraveler.surface
  * | --- | --- |
  * | 夜面整片地面比夜空还黑 | 环境光地板 `SurfaceColorizer.AMBIENT_NIGHT_*` |
  * | 落点附近的地形起伏看不见 | 本灯的 `facing` 项 + 距离衰减 |
- * | 舱内 / 出舱后身边一圈亮 | `AvatarLamp` / `AvatarLampGlow`（那是"人带着的灯"） |
  *
  * ## 权威在哪
  *
- * `terrainChunk.glsl` 的 `tcShipLampAt` 与本类是**同一条公式的两份实现**（着色器读不到
+ * `cdlodVertex.glsl` 的 `cdShipLampAt` 与本类是**同一条公式的两份实现**（着色器读不到
  * Kotlin 侧的常量，平台没有共享常量的通道）。所以：
- * - 本类常量是**权威**，GLSL 侧的 `TC_SHIP_LAMP_*` 由 JVM 结构锁
+ * - 本类常量是**权威**，GLSL 侧的 `CD_SHIP_LAMP_*` 由 JVM 结构锁
  *   （`ShipLampTest`）逐值比对，漂了直接失败；
  * - 改公式时两边一起改，测试会卡住只改一边的情况。
  *

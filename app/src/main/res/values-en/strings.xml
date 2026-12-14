@@ -20,6 +20,8 @@
     <string name="musicbox_tracks">Tracks</string>
     <string name="musicbox_no_tracks">No tracks yet. Tap Add Music below.</string>
     <string name="musicbox_add_music">+ Add Music</string>
+    <string name="musicbox_search_files">Search filenames in this folder</string>
+    <string name="musicbox_no_match">No matching music in this folder</string>
     <string name="musicbox_local_title">Music on device</string>
     <string name="musicbox_local_close">Close</string>
     <string name="musicbox_local_need_permission">Needs permission to read music on this device (local only, nothing is uploaded)</string>
@@ -364,5 +366,10 @@
     <string name="store_item_pet_hummingbird">Smart Pet · Wheel Hummingbird</string>
     <string name="store_item_celestial_card">Celestial Collection Card</string>
     <string name="store_item_star_nectar">Star Nectar</string>
+    <string name="settings_bird_title">Hummingbird name</string>
+    <string name="settings_bird_current">Wake word “%1$s” · Try “%1$s，过来”</string>
+    <string name="settings_bird_hint">Use 2–8 Chinese characters or English letters. Saving updates the wake word immediately.</string>
+    <string name="settings_bird_save">Save</string>
+    <string name="settings_bird_reset">Reset</string>
 </resources>
 

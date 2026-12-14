@@ -1,0 +1,171 @@
+{
+  "object": "蜂鸟互动和语音指令",
+  "sources": [
+    "docs/design/hummingbird-companion.md",
+    "app/src/main/java/com/spacetraveler/companion/CompanionSpec.kt",
+    "app/src/main/java/com/spacetraveler/companion/CompanionCommand.kt"
+  ],
+  "instructions": "蜂鸟互动和语音指令。按界面入口和实际操作逐项回答。",
+  "clips": [
+    {
+      "id": "howpetitema",
+      "answer": "先叫我过来，再竖起食指。",
+      "questions": [
+        "怎么让蜂鸟绕手指",
+        "蜂鸟怎么绕指飞行"
+      ]
+    },
+    {
+      "id": "howpetitemb",
+      "answer": "一次最多停留二十秒左右。",
+      "questions": [
+        "你能在手上待多久",
+        "蜂鸟能停在手上多久"
+      ]
+    },
+    {
+      "id": "howpetitemc",
+      "answer": "等手势约二十秒后，我会去巡视。",
+      "questions": [
+        "为什么蜂鸟过来又飞走了",
+        "叫你过来后能等多久"
+      ]
+    },
+    {
+      "id": "howpetitemd",
+      "answer": "收起手势，保持半秒左右。",
+      "questions": [
+        "怎么让蜂鸟离开手掌",
+        "怎么结束绕指"
+      ]
+    },
+    {
+      "id": "howpetiteme",
+      "answer": "再叫一次我的名字，说过来。",
+      "questions": [
+        "怎么让蜂鸟多停一会",
+        "蜂鸟站手时能续时间吗"
+      ]
+    },
+    {
+      "id": "howpetitemf",
+      "answer": "摊开手让我落下，或伸食指让我绕圈。",
+      "questions": [
+        "叫蜂鸟过来后先做什么",
+        "蜂鸟过来能玩什么"
+      ]
+    },
+    {
+      "id": "howpetitemg",
+      "answer": "叫我过来后，掌心向上稳住一会儿。",
+      "questions": [
+        "为什么蜂鸟不停到手上",
+        "蜂鸟落手要什么姿势"
+      ]
+    },
+    {
+      "id": "howpetitemh",
+      "answer": "我会稍微靠右，给你留出正前方。",
+      "questions": [
+        "为什么蜂鸟在我右边",
+        "蜂鸟悬停在哪里"
+      ]
+    },
+    {
+      "id": "howpetitemi",
+      "answer": "取出支架，叫我的名字，再说回去。",
+      "questions": [
+        "怎么让蜂鸟回架子",
+        "蜂鸟回窝口令是什么"
+      ]
+    },
+    {
+      "id": "howpetitemj",
+      "answer": "摆好花蜜，叫我的名字，再说来吃饭。",
+      "questions": [
+        "怎样叫蜂鸟去采蜜",
+        "蜂鸟吃饭口令是什么"
+      ]
+    },
+    {
+      "id": "howpetitemk",
+      "answer": "可以，花蜜摆好就能叫我来。",
+      "questions": [
+        "蜂鸟不饿还能喂吗",
+        "什么时候能喂蜂鸟"
+      ]
+    },
+    {
+      "id": "howpetiteml",
+      "answer": "等我采完蜜，再看花朵的变化。",
+      "questions": [
+        "花蜜为什么没马上减少",
+        "采蜜结束才消耗吗"
+      ]
+    },
+    {
+      "id": "howpetitemm",
+      "answer": "叫我的名字，再说安静，就能暂停主动鸣叫。",
+      "questions": [
+        "怎么让蜂鸟停止主动鸣叫",
+        "怎么让你暂时不出声"
+      ]
+    },
+    {
+      "id": "howpetitemn",
+      "answer": "一小时到了，或新动作打断了安静。",
+      "questions": [
+        "为什么蜂鸟又开始叫了",
+        "静音为什么提前结束"
+      ]
+    },
+    {
+      "id": "howpetitemo",
+      "answer": "把我的名字放在指令最前面。",
+      "questions": [
+        "为什么直接说过来没反应",
+        "口令一定要加名字吗"
+      ]
+    },
+    {
+      "id": "howpetitemp",
+      "answer": "先叫名字，我才知道你在跟我说话。",
+      "questions": [
+        "能不能先说指令后叫名字",
+        "唤醒词应该放哪"
+      ]
+    },
+    {
+      "id": "howpetitemq",
+      "answer": "回去是回支架，收起要到商城操作。",
+      "questions": [
+        "回去和收起有什么区别",
+        "回去就是关闭蜂鸟吗"
+      ]
+    },
+    {
+      "id": "howpetitemr",
+      "answer": "我可以教你操作，驾驶请用驾驶台。",
+      "questions": [
+        "蜂鸟能帮我控制飞船吗",
+        "能用语音开飞船吗"
+      ]
+    },
+    {
+      "id": "howpetitems",
+      "answer": "我能教你换歌，选曲要自己移动铃铛。",
+      "questions": [
+        "蜂鸟可以帮我换歌吗",
+        "能语音控制唱片机吗"
+      ]
+    },
+    {
+      "id": "howpetitemt",
+      "answer": "叫我的名字，再问物品叫什么、怎么用。",
+      "questions": [
+        "怎么让蜂鸟解释物品",
+        "如何提问物体教程"
+      ]
+    }
+  ]
+}

@@ -38,91 +38,54 @@ import com.spacetraveler.window.editing.label
 import com.spacetraveler.window.editing.shapeSummary
 import com.spacetraveler.window.model.PortholeState
 
-/**
- * 概览页：当前对象卡片 + 五个功能入口。
- *
- * 卡片本身就是"去改形状"的入口（点它进「形状与尺寸」）——
- * 玩家看到最想改的东西，点它就能改，不用先找菜单。
- *
- * @param state 编辑器状态
- * @param onNavigate 切页
- * @param onExitToHome 回主屏（这一页的返回是"退出应用"）
- */
+import com.spacetraveler.design.TabletButton
+import com.spacetraveler.design.TabletButtonStyle
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+
 @Composable
 internal fun PortholeOverviewPage(
     state: PortholeEditorState,
     onNavigate: (PortholePage) -> Unit,
     onExitToHome: () -> Unit,
 ) {
-    PortholeScaffold(
-        title = PortholePage.OVERVIEW.title,
-        backLabel = "主屏",
-        onBack = onExitToHome,
-        trailing = "共 ${state.records.size} 扇",
-    ) {
-        CurrentObjectCard(state) { onNavigate(PortholePage.SHAPE) }
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val record = state.currentRecord
-        val shapeValue =
-            record?.shapeSummary()
-                ?: "${pendingShapeLabel(state.polygonSideCount)} · ${formatCentimeters(state.shapeRadiusM)}"
-        val frameValue =
-            "${formatCentimeters(state.currentStyle.thickness.bandWidthM)} · ${state.currentStyle.color.label()}"
-        val saveValue =
-            when (record?.state) {
-                PortholeState.EDITING -> "待图形确定"
-                PortholeState.CONFIRMED -> "可融合保存"
-                PortholeState.REAL -> "已完成"
-                null -> "—"
+    val primary = state.planeLeader
+    val count = state.records.count { it.isVirtual && it.host == primary?.host }
+    PortholeScaffold("舷窗工坊", "主屏", onExitToHome, "真实窗  ${state.realRecords.size}") {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(Color(0xFF173C51), Color(0xFF152235))))
+            .padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(text = primary?.let { "编辑平面    /    主窗 #${it.id}    ·    $count 扇草稿" } ?: "自由创建    /    从第一扇窗开始",
+                color = Color(0xFF91E9EA), fontSize = TabletMetrics.caption)
+            CurrentObjectCard(state) { onNavigate(PortholePage.SHAPE) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TabletButton(label = if (primary == null) "＋ 创建舷窗" else "＋ 添加一扇",
+                    modifier = Modifier.weight(1f), onClick = state::startNewWindow)
+                TabletButton(label = "编辑完成", style = TabletButtonStyle.PROMINENT,
+                    enabled = primary != null || state.currentRecord?.host != null,
+                    modifier = Modifier.weight(1f), onClick = state::finish)
             }
-
-        TabletGroup {
-            TabletSettingsRow(
-                title = "形状与尺寸",
-                value = shapeValue,
-                onClick = { onNavigate(PortholePage.SHAPE) },
-            )
-            TabletHairline()
-            TabletSettingsRow(
-                title = "边框样式",
-                value = frameValue,
-                onClick = { onNavigate(PortholePage.FRAME) },
-            )
-            TabletHairline()
-            TabletSettingsRow(
-                title = "保存与融合",
-                value = saveValue,
-                onClick = { onNavigate(PortholePage.SAVE) },
-            )
-            TabletHairline()
-            TabletSettingsRow(
-                title = "全部舷窗",
-                value = "${state.records.size} 扇",
-                onClick = { onNavigate(PortholePage.LIST) },
-            )
-            TabletHairline()
-            TabletSettingsRow(
-                title = "复制真实窗",
-                value = "${state.realRecords.size} 扇可复制",
-                onClick = { onNavigate(PortholePage.COPY) },
-            )
         }
-
-        Spacer(modifier = Modifier.height(10.dp))
-        TabletFooterNote(
-            text = state.notice ?: "选形状 → 新建 / 叠加 → 图形确定 → 融合保存",
-            color = if (state.notice != null) TabletColors.textSecondary else TabletColors.textTertiary,
-        )
+        Spacer(Modifier.height(8.dp))
+        Text(text = state.notice ?: "抓主窗外框移动整组，抓玻璃平移。重叠合并，分开独立。",
+            color = TabletColors.textSecondary, fontSize = TabletMetrics.caption)
+        Spacer(Modifier.height(8.dp))
+        UndoRedoRow(state.canUndo, state.canRedo, state::undo, state::redo)
+        listOf(PortholePage.SHAPE to PortholePage.FRAME, PortholePage.LIST to PortholePage.COPY).forEach { pair ->
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (page in listOf(pair.first, pair.second)) {
+                    TabletButton(label = page.title, modifier = Modifier.weight(1f), onClick = { onNavigate(page) })
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(text = "窗心距墙 1 m 内显示蓝格。靠近至 20 cm 内、夹角小于 20°，变绿后松手。",
+            color = TabletColors.textTertiary, fontSize = TabletMetrics.caption)
     }
 }
 
-/**
- * 当前编辑对象卡片：左轮廓预览、右状态摘要。
- *
- * @param state 编辑器状态
- * @param onClick 点卡片进「形状与尺寸」
- */
 @Composable
 private fun CurrentObjectCard(state: PortholeEditorState, onClick: () -> Unit) {
     val record = state.currentRecord
@@ -150,14 +113,14 @@ private fun CurrentObjectCard(state: PortholeEditorState, onClick: () -> Unit) {
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = record?.let { "#${it.id}" } ?: "未选中",
+                    text = record?.let { "#${it.id}" } ?: "新窗预览",
                     fontSize = TabletMetrics.titlePage,
                     fontWeight = FontWeight(600),
                     color = TabletColors.textPrimary,
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 TabletStatusBadge(
-                    text = record?.state?.label() ?: "未选中",
+                    text = record?.state?.label() ?: "待创建",
                     color = record?.state?.uiColor() ?: TabletColors.textTertiary,
                 )
             }
@@ -171,7 +134,7 @@ private fun CurrentObjectCard(state: PortholeEditorState, onClick: () -> Unit) {
             )
             Spacer(modifier = Modifier.height(3.dp))
             Text(
-                text = record?.attachmentLabel() ?: "点这里改形状，或直接新建一扇",
+                text = record?.let { state.wallLabelOf(it) } ?: "点这里改形状，或直接新建一扇",
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )

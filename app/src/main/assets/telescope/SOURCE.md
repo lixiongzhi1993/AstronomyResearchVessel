@@ -95,7 +95,7 @@
 ```kotlin
 // 整机路线：容器原点 = 地面上的摆放点
 val model = Entity.loadSuspend("asset://telescope/telescope_rigged_v5.glb").getOrThrow()
-val yaw = model.findChildByName("YawJoint")     // 项目里 AvatarRigEntity.findBoneEntity 就是这套遍历
+val yaw = model.findChildByName("YawJoint")
 val pitch = model.findChildByName("PitchJoint")
 val arm = model.findChildByName("ScreenArmJoint")
 val wrist = model.findChildByName("ScreenWristJoint")

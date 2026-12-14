@@ -64,6 +64,12 @@ class PortholeScene(
 
     /** 舷窗 id → 实体树。 */
     private val visuals = LinkedHashMap<Long, PortholeVisual>()
+    private var captureHidden = false
+
+    fun setCaptureHidden(hidden: Boolean) {
+        captureHidden = hidden
+        visuals.values.forEach { it.setCaptureHidden(hidden) }
+    }
 
     /** 舷窗 id → 它当前用的墙面坐标系归属。换墙时要重建实体树（朝向变了）。 */
     private val hostByVisual = LinkedHashMap<Long, HostPlane?>()
@@ -273,7 +279,18 @@ class PortholeScene(
      *
      * @param records 注册表快照（不可变）
      */
+    private val guides = SnapGuides(content)
+    private var workspace: HostSurface? = null
+
+    fun showGuides(nearby: List<HostSurface>, target: HostSurface?, moving: PlaneFrame?) {
+        val plane = workspace?.let { if (moving == null) it else it.copy(frame = moving) }
+        guides.show(nearby.filter { it.hostPlane.spatialFrame == null } + listOfNotNull(plane), target)
+    }
+
     fun sync(records: List<PortholeRecord>) {
+        val host = records.firstOrNull { it.isVirtual && it.host?.spatialFrame != null }?.host
+        workspace = host?.spatialFrame?.let { HostSurface(SurfaceKind.FRONT, it, host) }
+        showGuides(emptyList(), null, null)
         val alive = records.mapTo(HashSet()) { it.id }
         pruneVisuals(alive)
 
@@ -433,7 +450,7 @@ class PortholeScene(
      */
     private fun updateVisual(record: PortholeRecord, visual: PortholeVisual) {
         val buildStartNanos = System.nanoTime()
-        runCatching { visual.update(record) }
+        runCatching { visual.update(record, frameOf(record)) }
             .onFailure {
                 Log.w(TAG_PORTHOLE_SCENE, "PORTHOLE-SCENE: 更新失败 id=${record.id} -> ${it.message}")
             }
@@ -836,6 +853,7 @@ class PortholeScene(
      * 漏一次就会留下一个永久监听（缺口 #34）。`destroy()` 幂等，重复调用安全。
      */
     fun destroy() {
+        guides.close()
         detach()
         visuals.keys.toList().forEach { id ->
             visuals.remove(id)?.destroy()
@@ -922,6 +940,7 @@ class PortholeScene(
                 ?: return null
 
         visuals[record.id] = visual
+        visual.setCaptureHidden(captureHidden)
         hostByVisual[record.id] = record.host
         world?.let { universeWorlds[record.id] = it }
         Log.i(

@@ -1,5 +1,10 @@
 # T3 真几何地形：落地实施方案
 
+> ⚠️ **2026-12-13 已废弃，实现已删除**。本文描述的 T3 真几何地形（瓦片槽流式建块 +
+> `TerrainSeamStitch` CPU 缝合 + 地平线阴影）已由
+> [`seamless-landing-v3-continuous-cdlod.md`](seamless-landing-v3-continuous-cdlod.md)
+> 取代，相关源文件与测试已删除。保留本文与"多阶段"无关的结论。
+
 - 状态：**方案（A/B/C/V3/M0–M3/D 第一档已落地，F1 / F2 已落地，G/H 待实施）**。2026-11-17 用户拍板走 T3 后制定；
   同日 08:35 按 R-T3-1 / R-T3-2 收紧（见 [修改报告](../changes/2026-11-17-celestial-3d-mesh-and-gpu-first.md)）；
   同日下午切片 F 方案经源码层调研后**修正**（见 [修改报告](../changes/2026-11-17-slice-f-mesh-surface-shader.md)）；

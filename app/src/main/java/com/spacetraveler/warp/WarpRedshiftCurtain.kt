@@ -3,84 +3,70 @@ package com.spacetraveler.warp
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.Vec3
 import kotlin.math.abs
-import kotlin.math.atan
+import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.sign
 import kotlin.math.sin
 import kotlin.math.sqrt
-import kotlin.math.tan
 
 /**
- * 跃迁疾驰档的**红移 / 蓝移遮罩**（负责人 2026-11-15 需求 2 / 4；2026-11-16 改为"无外圈"形态）。
+ * 跃迁的**全局红移壳 + 向后滚动的噪声条纹**（R4 于 2026-12-11 重做）。
  *
  * ## 它画在哪
  *
- * 遮罩是**贴在梭形扭曲场外壁上的一片面**：正前方与正后方各一片。几何直接从 [WarpLens]
- * 的椭球拿出来 —— 每个顶点都落在 `(r/R)² + (z/L)² = 1` 上，所以"遮罩贴合跃迁梭形扭曲场"
- * 不是另一套参数，而是**同一个曲面**。
+ * 一层**包住整艘船**的加法球壳（前半球一片 + 后半球一片），顶点贴在 [WarpLens] 的梭壁上。
+ * 与旧版（"正前 / 正后各 25°–69° 一片水幕，侧向没有几何"）的区别：
  *
- * ```
- *        蓝幕（前方）
- *      ╲           ╱      ← 顶点在梭壁上，越靠轴越亮
- *       ╲         ╱
- *        ╲       ╱   ← 边缘：6 瓣波浪，亮度衰减到全黑（没有外圈）
- *         ╲     ╱
- *          ╲   ╱
- *           ╲ ╱
- *            ●  ← 眼睛
- *           ╱ ╲
- *          ╱   ╲
- *         ╱     ╲      ← 后方红幕（对称）
- * ```
- *
- * ## 2026-11-16 的改动（都改变了观感，不是重构）
- *
- * 1. **去掉外圈**：旧实现除主环外还有 3 圈"泼洒环"，而主环边缘亮度已衰减到 0、
- *    泼洒第一圈却是 `0.37 × peak` ⇒ 边缘处出现一圈**亮度跳变的亮边框**，
- *    模拟器截图里就是一整片浅蓝水幕外面套一个更亮的多边形环。现在泼洒环整段删除，
- *    亮度从轴心到边缘单调降到 0，不再有第二条边框。
- * 2. **更透明**：顶点亮度整体乘 [OPACITY_SCALE]（加法混合下亮度即不透明度）；
- *    中心再受绝对上限 [CENTER_CEILING] 约束，因为加法叠在星系模型上时中心太亮会把星系洗白。
- * 3. **不规则边缘（当日两轮）**：上午先按"泼溅分支 6"写成规则 6 瓣 + 9 瓣，
- *    画面上是**六角花**（每瓣一样宽一样深）；当晚改成
- *    [WAVE_FREQUENCIES] 四个非整数倍频率的不规则叠加，边缘层次不齐、无可数瓣数。
- * 4. **边缘拉伸替代泼洒**：边缘极角不再是固定 15°，而是 **25°（最低档）→ 69°（顶档）**
- *    （[RIM_ANGLE_DEG]）。这样"档越高边缘拉得越开"由主环自己承担，
- *    不再需要"半径不变、z 变近"的泼洒环把那圈亮度堆出来。
- * 5. **径向改高度场式无级渐变**：`1 − t²` 换成 [radialProfile]（余弦半波），
- *    两端一阶导为 0 ⇒ 不存在任何折线 / 台阶，剖面上看得到连续层次。
- *
- * ## 为什么亮度还烘在顶点色里
- *
- * 遮罩走**加法**混合（与星尘 / 深空同一套 `SKY_ADDITIVE_DRAW_STYLE`）。加法的语义是
- * "把颜色加起来"，所以把顶点色调到全黑就是**完全透明的加法**，不需要 shader 也不需要
- * 逐顶点 alpha。渐变、波浪、破碎全部烘进顶点色 ⇒ 模拟器上就能验
- * （`gpu-dual-path.mdc` 的模拟器版：网格 + 无光照材质 + CPU 算好的顶点）。
- *
- * ## 为什么切成"参数结构 + 2 秒渐变"而不是继续传档位
- *
- * 需求：**颜色与边缘拉伸在换档后 2 秒内渐变，不许突变**。而档位是高度离散的
- * （`JUMP_SECTOR` → `JUMP_OBSERVABLE` 一帧就能跳完），所以把"这一帧画成什么"
- * 抽成 [Tuning]，由组合根每帧用 [approachTuning] 把当前值往目标值推。
- * 相位也改成**由组合根累加弧度**（[build] 收 `phaseRadians`）——
- * 如果还按 `秒 × 波速` 算，波速渐变的瞬间相位会跳，边缘形状会闪一下。
- *
- * ## 档位怎么影响观感
- *
- * | 量 | 低档 | 高档 |
+ * | 项 | 旧（2026-11-16） | 新（2026-12-11） |
  * | --- | --- | --- |
- * | 边缘极角 `rimAngle` | 25° | 69° |
- * | 边缘破碎 `edgeBreakup` | 0.08 | 0.36 |
- * | 波浪速度 `waveSpeed` | 0.45 rad/s | 1.75 rad/s |
- * | 峰值亮度 `peakStrength` | 0.385 | 0.665 |
+ * | 覆盖 | 前后锥，侧向为空 | **整圈 360°**（前后两半球拼成一个闭合壳） |
+ * | 角向形态 | 6 瓣水波 → 四频不规则波浪 | **不要波浪**：噪声条纹沿飞行轴拉长 |
+ * | 时间变化 | 边缘起伏来回摆 | **噪声从前向后循环滚动** |
+ * | 亮度 | 中心 0.385–0.665（锥内） | 0.115–0.20（全视野，压得更淡） |
+ *
+ * 需求原话（负责人 2026-12-11）：
+ *
+ * > 初开始出现全局红移现象(覆盖飞船周围视角)，并且红移现象取消当前的水波纹效果，
+ * > 换成覆盖一层从前向后循环滚动的噪声贴图，让红移效果不至于完全纯色，无变化感。
+ *
+ * ## 为什么是"加法几何"而不是遮罩
+ *
+ * 遮罩（不透明面）会把**前景场景挡住**，需求明确不接受。这里走
+ * `SKY_ADDITIVE_DRAW_STYLE`（`BlendingMode.ADD` + `depthWrite = false`）：
+ * 加法只往画面里**加光**，挡不住任何东西，观感是"整个视野被染上一层颜色"。
+ * 判断依据在代码里就是这一行 —— [WarpRedshiftCurtain] 只产出**顶点色**，
+ * 强度为 0 的顶点不加光，等价于完全透明。
+ *
+ * ## 为什么噪声是"顶点色里的程序化噪声"而不是一张贴图
+ *
+ * 平台没有更新贴图像素的 API（KB C49：`TextureResource` 只有 `create(Bitmap)` /
+ * `load` / `close`），每次换一张噪声图都要重建并重传，模拟器实测 800–919 ms。
+ * 而顶点色本来就是这条通道里唯一的"逐顶点可变量"（`gpu-dual-path.mdc` 的模拟器版）。
+ * 所以噪声写成 [noiseAt] 纯函数，按 10 Hz 烘进顶点色 —— 几何与颜色一起上载，
+ * 代价与旧版一次性上载相同。
+ *
+ * ## 噪声为什么看起来"被向后拉"
+ *
+ * 三个手法叠在一起：
+ *
+ * 1. **各向异性频率**：横向（x/y）频率 3–20，轴向（z）频率只有 0.6–2.4
+ *    ⇒ 每一道条纹都是"沿飞行方向拉长的长条"，而不是一个个圆斑；
+ * 2. **沿 -z 平移**：所有分量共用同一个 `-phase` 轴向项，相位越大条纹越往船尾走；
+ * 3. **色相按视线方向取**：用 [RelativisticDoppler.directionChromaticFast]
+ *    逐顶点取色 —— 船头偏蓝、船尾偏红、侧向居中，正是"全局红移"的物理形态。
+ *
+ * ## 与旧实现的关系
+ *
+ * 旧版的水波（[WAVE_FREQUENCIES]、`angularShimmer`、边缘极角波浪、破碎幅度）**整段删除**。
+ * 现在没有"边缘"，因为壳是闭合的：`θ` 从船头 0° 走到 90°（赤道），后半球再接回船尾。
+ * 两半在赤道**重合于同一圈顶点位置**（`sin θ = 1`、`z = 0`），所以拼起来没有缝。
+ *
+ * ## 线程与预算
+ *
+ * 纯函数，不碰 ECS。组合根按 [REBUILD_INTERVAL_SECONDS]（10 Hz）与
+ * [REBUILD_BUDGET_SECONDS]（单次 ≤ 8 ms）两片交替重建 —— 见 [HalfTurn]。
  */
 object WarpRedshiftCurtain {
-
-    /** 遮罩**最小**边缘极角（度）：最低疾驰档的边缘离轴 25°。 */
-    const val RIM_ANGLE_MIN_DEG: Float = 25f
-
-    /** 遮罩**最大**边缘极角（度）：越界档（顶档）的边缘拉到 69°。 */
-    const val RIM_ANGLE_MAX_DEG: Float = 69f
 
     /**
      * 顶点亮度整体系数：需求"透明度增加 30%"，加法混合下亮度就是不透明度，故乘 0.7。
@@ -91,23 +77,29 @@ object WarpRedshiftCurtain {
     const val OPACITY_SCALE: Float = 0.7f
 
     /**
-     * 换档后外观渐变时长（秒）。
+     * 球壳相比"锥内水幕"再压一次的系数（2026-12-11）。
      *
-     * 实现是**速率限幅**（每秒最多走满量程的 1/本值），所以任意两档之间
-     * *至多* 2 秒到位、近档更快；同时保证单帧变化量很小，不会闪。
+     * 旧版只染前后各一片锥，中心可以亮到 0.385–0.665；现在**整个视野**都是这一层，
+     * 同样的亮度会变成"一片糊住窗外的色板"。0.30 把峰值压到 0.115–0.20：
+     *
+     * - 低档 0.55 × 0.7 × 0.30 ≈ **0.116**：暗色天空上能看出整体偏色，但星系 / 星尘仍然清楚；
+     * - 顶档 0.95 × 0.7 × 0.30 ≈ **0.200**：明显"被染色"，还没到洗白。
+     *
+     * 这是本文件里唯一该调的"整层浓淡"旋钮（与 [OPACITY_SCALE] 同一性质）。
      */
+    const val SHELL_STRENGTH_SCALE: Float = 0.30f
+
+    /** 换档后外观渐变时长（秒）：速率限幅，任意两档至多这么久到位。 */
     const val TRANSITION_SECONDS: Float = 2f
 
-    /** 网格重建间隔（秒）：波浪是缓慢变化的，10 Hz 足够。下面那条预算才是幅度约束。 */
+    /** 网格重建间隔（秒）：噪声是缓慢滚动的，10 Hz 足够。 */
     const val REBUILD_INTERVAL_SECONDS: Float = 0.1f
 
     /**
      * **单次重建的耗时预算上限（秒）**：几何 + 顶点色 + 上载合计。
      *
-     * 8 ms = 90 fps 的 0.7 帧。实测依据（2026-12-10，模拟器）：
-     * 改成 1 维色表前单次 168–171 ms，比 [REBUILD_INTERVAL_SECONDS] 还长 ⇒ 节流每帧失效、
-     * 帧率锁死在 4.8 fps（BUG-0355）。只约束频率不约束幅度，等于没有约束。
-     *
+     * 8 ms = 90 fps 的 0.7 帧。实测依据（2026-12-10，模拟器）：只约束频率不约束幅度，
+     * 一次 168–171 ms 的构建会把帧率锁死在 4.8 fps（BUG-0355）。
      * 执行者是组合根的 `FrameBudgetGate`：间隔 = `max(本值以上, 3 × 上次实测耗时)`。
      */
     const val REBUILD_BUDGET_SECONDS: Float = 0.008f
@@ -116,20 +108,19 @@ object WarpRedshiftCurtain {
     const val FADE_SECONDS: Float = 0.45f
 
     /**
-     * 红移遮罩的**生效判据**：与疾驰档（[WarpShearVision.MIN_TIER]）**不同**。
+     * 一片壳覆盖的极角（度）：**90°**，两片拼成整圈。
      *
-     * ## 为什么比疾驰档低一档
+     * 旧版是 25°–69°（锥）。改成 90° 之后"侧向没有几何"这个缺口消失，
+     * 也就是需求要的"覆盖飞船周围视角"。
+     */
+    const val HALF_COVERAGE_DEG: Float = 90f
+
+    /**
+     * 红移壳的**生效判据**：与疾驰档（[WarpShearVision.MIN_TIER]）**不同**。
      *
      * 需求把"最低跃迁档 = `v/c = 12%` 红移"钉死了，所以 `JUMP_STELLAR` 也必须有色。
-     * 而疾驰档那套"撤天球 / 直线光束 / 船尾后掠"是**为了追上 0.3 kpc 的重烘阈值**
-     * （`JUMP_STELLAR` 下要 182 s，天球跟得上），没有理由在最低档就把天球撤掉。
-     *
-     * 于是两条判据分开：
-     *
-     * | 档 | 疾驰档（换剖面） | 红移遮罩 |
-     * | --- | --- | --- |
-     * | `JUMP_STELLAR` | 否 | **是**（β = 0.12） |
-     * | `JUMP_SECTOR` 及以上 | 是 | 是 |
+     * 而疾驰档那套"撤天球 / 直线光束 / 船尾后掠"是为了追上 0.3 kpc 的重烘阈值，
+     * 没有理由在最低档就把天球撤掉。
      *
      * @param tier 当前速度档
      * @param inTransit 是否在跃迁途中（充能 / 巡航都不算）
@@ -144,90 +135,56 @@ object WarpRedshiftCurtain {
     /**
      * 一圈的分段数（φ 方向）。
      *
-     * 40 段 = 9° 一段，能干净分辨 2..18 瓣的角向起伏。
-     * 2026-11-16 晚起边缘改成**多频不规则叠加**（见 [WAVE_FREQUENCIES]），
-     * 频率彼此不成整数比，所以没有"必须整除"的约束；40 段只决定最高能分辨到 20 瓣。
+     * 40 段 = 9° 一段。噪声的横向频率最高到 20 rad/单位方向，
+     * 按 40 段采样刚好不混叠（低于 2 个样本/周期就会退化成随机闪烁）。
      */
     private const val SECTORS = 40
 
     /**
-     * 从轴心到边缘的分环数（t 方向）。
+     * 从船头（或船尾）轴到赤道的分环数（t 方向）。
      *
-     * 2026-11-16 晚由 6 提到 10：需求要"类似高度场的**无级**渐变"，
-     * 6 段会在径向看出分带（每圈一段亮度平台）；10 段（11 圈）配余弦钟形之后，
-     * 相邻圈的落差小于 4 级色阶，肉眼就是连续过渡。顶点数代价：440/片（原 280）。
+     * 10 段（11 圈）配 [shellProfile] 的余弦钟形之后，相邻圈的亮度落差小于 4 级色阶，
+     * 肉眼就是连续过渡。顶点数代价：一片 440（与旧版相同，重建预算不变）。
      */
     private const val RINGS = 10
 
-    /**
-     * 边缘波浪的分量频率（每圈出现多少个波峰，**非整数、彼此不成整数比**）。
-     *
-     * ## 为什么不再是单一 6 瓣
-     *
-     * 2026-11-16 上午按"泼溅分支 6"写成了 `sin(6φ)` + `sin(9φ)`，画面上是**规则的六角花**
-     * —— 每瓣一样宽、一样深。负责人要的是"层次不齐的波纹"：有宽有窄、有深有浅，
-     * 且不呈现明显的瓣数。
-     *
-     * 四个频率（2.6 / 4.3 / 7.1 / 11.4）的最小公周期极长（互不成简单整数比），
-     * 叠加后一个圆周内看不到重复图案 ⇒ 观感是"不规则的长波 + 细碎起伏"。
-     */
-    private val WAVE_FREQUENCIES = floatArrayOf(2.6f, 4.3f, 7.1f, 11.4f)
-
-    /** 各频率的幅度权重（和为 1）：低频占比大 ⇒ 大尺度"被拉长"，高频只负责把边缘打碎。 */
-    private val WAVE_WEIGHTS = floatArrayOf(0.38f, 0.28f, 0.20f, 0.14f)
+    /** 赤道方向的亮度衰减：轴心 1.0、赤道 0.72。两片在赤道取同一个值 ⇒ 接缝不会有亮度台阶。 */
+    private const val EQUATOR_DIM = 0.28f
 
     /**
-     * 色散：每个频率分量的相速依次加快 [WAVE_DISPERSION] 倍。
+     * 噪声的**轴向频率上界**（`|fz|`）。
      *
-     * 同相速时四个分量会整体同步推进，看起来像"整圈一起呼吸"；
-     * 加色散后细碎起伏比大波长波走得快，波纹才会**互相错开**（真水面的形态）。
+     * 0.6–2.4 与横向 3–20 相差一个数量级 ⇒ 条纹被拉长成 5–20 倍长的条。
+     * 再小就变成"整圈一起明暗"（等于没变化），再大就看不出是被拉长的。
      */
-    private const val WAVE_DISPERSION = 0.19f
+    private val NOISE_AXIAL_FREQUENCIES = floatArrayOf(0.62f, 0.88f, 1.31f, 1.77f, 2.36f)
+
+    /** 横向频率对（`fx`, `fy`）：与轴向频率**不成整数比**，所以一圈内没有重复图案。 */
+    private val NOISE_TRANSVERSE_X = floatArrayOf(3.1f, -5.7f, 8.9f, -13.3f, 19.7f)
+    private val NOISE_TRANSVERSE_Y = floatArrayOf(2.3f, 4.4f, 7.6f, 11.1f, -17.9f)
+
+    /** 各分量权重（和为 1）：低频占比大 ⇒ 大尺度色差，高频只负责把条纹打碎。 */
+    private val NOISE_WEIGHTS = floatArrayOf(0.26f, 0.22f, 0.20f, 0.17f, 0.15f)
+
+    /** 逐档噪声深度（相对峰值的比例）：0.35 → 0.62。越高档明暗差越大。 */
+    private val NOISE_DEPTH = floatArrayOf(0.35f, 0.40f, 0.44f, 0.49f, 0.53f, 0.58f, 0.62f)
 
     /**
-     * 中心亮度的**绝对上限**（加法亮度 `0..1`）。
+     * 逐档滚动角速度（rad/s）：1.0 → 4.0。
      *
-     * ## 为什么是"上限"而不是"乘一个比例"
-     *
-     * 遮罩是加法混合（`SKY_ADDITIVE_DRAW_STYLE`，`depthWrite = false`），所以它
-     * **在几何上不会遮挡**后面的星系模型 —— 但中心亮度叠上去之后，星系贴图的暗部细节
-     * 会被加到饱和（旧实现顶档中心 8-bit 值到 `(70,153,218)`），玩家看到的是
-     * "星系被蓝幕糊住了"。
-     *
-     * 洗白的判据是**绝对亮度**，不是相对峰值：低档峰值本来只有 `0.385`，
-     * 再乘一个固定比例会把它压到几乎看不见（实测 B−R 只剩 19，水幕等于消失）；
-     * 而高档 `0.665` 才真的需要压。所以这里给一条绝对线：
-     * `中心 = min(峰值, CENTER_CEILING)`。
-     *
-     * 实测依据：旧实现（中心 = 满峰值）顶档水幕 B−R 最大 167，中心一片 `(70,153,218)`；
-     * 加上限之后中心降到 0.40 左右，同一姿态下水幕里能看见星尘线穿过去（不遮挡）。
-     *
-     * 取 0.40 而不是 0.36：首档峰值是 `0.55 × 0.7 = 0.385`，卡在 0.40 以下
-     * ⇒ 最低档的水幕**完全不压**（否则 25° 的小水幕会淡到看不见）。
+     * 轴向位移速度 = 本值 ÷ 该分量的轴向频率；最慢分量（`fz = 2.36`）顶档约 1.7 方向单位/秒，
+     * 最快（`fz = 0.62`）首档约 1.6 —— 条纹每秒横扫视野两三个来回，读起来是"迎面甩过去"。
      */
-    private const val CENTER_CEILING = 0.40f
+    private val NOISE_SCROLL_SPEED = floatArrayOf(1.0f, 1.4f, 1.8f, 2.3f, 2.8f, 3.3f, 4.0f)
 
-    /** 网格顶点在梭壁上再往内收的比例：避免与"梭壁"这个数学面重合时出现条纹。 */
-    private const val WALL_INSET = 0.995f
-
-    /** 逐档边缘极角（度）：25 → 69 线性，下标 = `tier.ordinal - JUMP_SECTOR.ordinal`。 */
-    private val RIM_ANGLE_DEG =
-        floatArrayOf(25f, 32.33f, 39.67f, 47f, 54.33f, 61.67f, 69f)
-
-    /** 逐档边缘破碎幅度（边缘极角的比例）：0.08 → 0.36。 */
-    private val EDGE_BREAKUP = floatArrayOf(0.08f, 0.12f, 0.16f, 0.20f, 0.25f, 0.30f, 0.36f)
-
-    /** 逐档峰值加法亮度（`0..1`，**未**乘 [OPACITY_SCALE]）：0.55 → 0.95。 */
+    /** 逐档峰值加法亮度（`0..1`，**未**乘 [OPACITY_SCALE] / [SHELL_STRENGTH_SCALE]）：0.55 → 0.95。 */
     private val PEAK_STRENGTH = floatArrayOf(0.55f, 0.61f, 0.67f, 0.73f, 0.80f, 0.87f, 0.95f)
-
-    /** 逐档波浪角速度（rad/s）：0.45 → 1.75。 */
-    private val WAVE_SPEED = floatArrayOf(0.45f, 0.60f, 0.78f, 0.98f, 1.20f, 1.45f, 1.75f)
 
     /** 色相满量程（0..255）：颜色渐变按"每秒 127.5"推进，最远两个色 2 秒到位。 */
     private const val RGB_FULL_RANGE = 255f
 
     /**
-     * 一片遮罩的网格数据（局部坐标，眼睛在原点、`+z` 朝船头）。
+     * 一片壳的网格数据（局部坐标，眼睛在原点、`+z` 朝船头）。
      *
      * @param positions 顶点位置（米）
      * @param colors 顶点色 `0xRRGGBB`（已乘上强度；`0x000000` = 完全透明）
@@ -243,30 +200,28 @@ object WarpRedshiftCurtain {
     }
 
     /**
-     * 这一帧把遮罩画成什么样（可从两个档位之间**插值**得到）。
+     * 这一帧把壳画成什么样（可从两个档位之间**插值**得到）。
      *
      * ## 为什么单独抽出来
      *
-     * 需求要求"换档后颜色与边缘拉伸 2 秒渐变"，而 [ThrottleTier] 是离散的。
+     * 需求要求"换档后颜色与形态 2 秒渐变"，而 [ThrottleTier] 是离散的。
      * 把外观全部收进这个结构，[build] 就只认"现在长什么样"，不再认档位；
      * 组合根用 [approachTuning] 每帧推进一步，几何与色相一起平滑。
      *
      * @param frontRgb 前方（蓝移）色相 `0xRRGGBB`（**中轴**取值，供读数与测试）
      * @param rearRgb 后方（红移）色相 `0xRRGGBB`（**中轴**取值）
      * @param beta 速度比 `0..0.9999`：逐顶点的 `D` 由它与该顶点的方向算出
-     * @param rimAngleDeg 边缘极角（度，`25..69`）：越高档拉得越开
-     * @param edgeBreakup 边缘破碎幅度（边缘极角的比例）
-     * @param waveSpeedRadPerSecond 波浪角速度（rad/s）：**只给组合根累加相位用**
-     * @param peakStrength 峰值加法亮度（`0..1`，已乘 [OPACITY_SCALE]）
-     * @param lensRadiusM 梭形横向半径（米）：遮罩必须和透镜共用它，过渡期间也一起插值
+     * @param noiseDepth 噪声深度 `0..1`：0 = 完全纯色，1 = 明暗差到峰值 ±100%
+     * @param scrollSpeedRadPerSecond 噪声滚动角速度（rad/s）：**只给组合根累加相位用**
+     * @param peakStrength 峰值加法亮度（`0..1`，已乘 [OPACITY_SCALE] 与 [SHELL_STRENGTH_SCALE]）
+     * @param lensRadiusM 梭形横向半径（米）：壳必须和透镜共用它，过渡期间也一起插值
      */
     data class Tuning(
         val frontRgb: Int,
         val rearRgb: Int,
         val beta: Float,
-        val rimAngleDeg: Float,
-        val edgeBreakup: Float,
-        val waveSpeedRadPerSecond: Float,
+        val noiseDepth: Float,
+        val scrollSpeedRadPerSecond: Float,
         val peakStrength: Float,
         val lensRadiusM: Float,
     )
@@ -274,16 +229,15 @@ object WarpRedshiftCurtain {
     /**
      * 某个档位**目标**外观（不做任何过渡）。
      *
-     * @param tier 速度档；低于首个疾驰档时按首档取，高于顶档按顶档取
+     * @param tier 速度档；低于首个跃迁档时按首档取，高于顶档按顶档取
      */
     fun tuningOf(tier: ThrottleTier): Tuning =
         Tuning(
             frontRgb = WarpShearVision.frontRgb(tier),
             rearRgb = WarpShearVision.rearRgb(tier),
             beta = RelativisticDoppler.betaOf(tier),
-            rimAngleDeg = rimAngleDegOf(tier),
-            edgeBreakup = edgeBreakupOf(tier),
-            waveSpeedRadPerSecond = waveSpeedRadPerSecond(tier),
+            noiseDepth = noiseDepthOf(tier),
+            scrollSpeedRadPerSecond = scrollSpeedRadPerSecond(tier),
             peakStrength = peakStrength(tier),
             lensRadiusM = WarpLens.radiusM(tier),
         )
@@ -312,13 +266,18 @@ object WarpRedshiftCurtain {
             rearRgb = approachRgb(current.rearRgb, target.rearRgb, step),
             // β 是逐顶点取色的输入，必须与其它量同步过渡；满量程 1（0→0.9999）
             beta = approach(current.beta, target.beta, 1f, step),
-            rimAngleDeg = approach(current.rimAngleDeg, target.rimAngleDeg, RIM_ANGLE_MAX_DEG - RIM_ANGLE_MIN_DEG, step),
-            edgeBreakup = approach(current.edgeBreakup, target.edgeBreakup, MAXIMUM_BREAKUP - MINIMUM_BREAKUP, step),
-            waveSpeedRadPerSecond =
+            noiseDepth =
                 approach(
-                    current.waveSpeedRadPerSecond,
-                    target.waveSpeedRadPerSecond,
-                    MAXIMUM_WAVE_SPEED - MINIMUM_WAVE_SPEED,
+                    current.noiseDepth,
+                    target.noiseDepth,
+                    MAXIMUM_NOISE_DEPTH - MINIMUM_NOISE_DEPTH,
+                    step,
+                ),
+            scrollSpeedRadPerSecond =
+                approach(
+                    current.scrollSpeedRadPerSecond,
+                    target.scrollSpeedRadPerSecond,
+                    MAXIMUM_SCROLL_SPEED - MINIMUM_SCROLL_SPEED,
                     step,
                 ),
             peakStrength =
@@ -339,10 +298,10 @@ object WarpRedshiftCurtain {
     }
 
     /**
-     * 建两片遮罩（前蓝 + 后红）的合并网格。
+     * 建两片壳（前半球 + 后半球）的合并网格。
      *
      * @param tuning 这一帧的外观（见 [approachTuning]）
-     * @param phaseRadians 波浪的**累计相位**（弧度，由组合根按波速累加；不是秒）
+     * @param phaseRadians 噪声的**累计相位**（弧度，由组合根按滚动速度累加；不是秒）
      * @param fade 淡入淡出系数 `0..1`（见 [fadeStep]）；`0` 返回空网格
      * @return 网格数据；`fade <= 0` 或参数退化时为空
      */
@@ -359,7 +318,7 @@ object WarpRedshiftCurtain {
     }
 
     /**
-     * 只建**一片**（前蓝或后红）。
+     * 只建**一片**（前半球或后半球）。
      *
      * 组合根把两片拆成两个网格交替重建（单次上载的顶点数减半，见
      * `docs/changes/2026-12-10-warp-curtain-rebuild-budget.md`），所以半片构建是正式入口；
@@ -368,7 +327,7 @@ object WarpRedshiftCurtain {
      * @param tuning 这一帧的外观
      * @param phaseRadians 累计相位（弧度）
      * @param fade 淡入淡出系数 `0..1`；`<= 0` 返回空网格
-     * @param rearSide `true` = 后方（沿 `-z`）
+     * @param rearSide `true` = 后方半球（沿 `-z`）
      */
     fun buildHalfGeometry(
         tuning: Tuning,
@@ -386,13 +345,13 @@ object WarpRedshiftCurtain {
      * 只给测试与调试读数用 —— 产品路径必须走 [approachTuning]（否则换档会突变）。
      *
      * @param tier 目标档位
-     * @param phaseSeconds 相位秒数（内部乘该档波速；不解耦相位，仅供一次性取证）
+     * @param phaseSeconds 相位秒数（内部乘该档滚动速度；不解耦相位，仅供一次性取证）
      * @param fade 淡入淡出系数
      */
     fun build(tier: ThrottleTier, phaseSeconds: Float, fade: Float): Geometry =
         build(
             tuning = tuningOf(tier),
-            phaseRadians = phaseSeconds * waveSpeedRadPerSecond(tier),
+            phaseRadians = phaseSeconds * scrollSpeedRadPerSecond(tier),
             fade = fade,
         )
 
@@ -400,10 +359,10 @@ object WarpRedshiftCurtain {
      * 淡入淡出的一步（纯函数，调用方每帧喂一次）。
      *
      * 降档时 `target` 变 0，系数按 [FADE_SECONDS] 线性降到 0 —— 这就是
-     * "红移现象不会突然消失"那条修复（[BUG-0105]）。
+     * "红移现象不会突然消失"那条修复（BUG-0105）。
      *
      * @param current 当前系数 `0..1`
-     * @param target 目标系数（疾驰档内为 1，退出为 0）
+     * @param target 目标系数（跃迁中为 1，退出为 0）
      * @param deltaSeconds 本帧秒数；`<=0` / 非有限值时原样返回
      * @return 新系数 `0..1`
      */
@@ -416,28 +375,80 @@ object WarpRedshiftCurtain {
         return (current + if (difference > 0f) maxStep else -maxStep).coerceIn(0f, 1f)
     }
 
-    /** 该档的波浪角速度（rad/s）：档越高变化越快。 */
-    fun waveSpeedRadPerSecond(tier: ThrottleTier): Float = table(WAVE_SPEED, tier)
-
-    /** 该档的边缘破碎幅度（边缘极角的比例）：`0.08` = 边缘起伏 ±8%。 */
-    fun edgeBreakupOf(tier: ThrottleTier): Float = table(EDGE_BREAKUP, tier)
-
-    /** 该档的边缘极角（度）：25°（最低档）→ 69°（顶档）。 */
-    fun rimAngleDegOf(tier: ThrottleTier): Float = table(RIM_ANGLE_DEG, tier)
-
-    /** 该档的峰值加法亮度（`0..1`，**已乘** [OPACITY_SCALE]）。 */
-    fun peakStrength(tier: ThrottleTier): Float = table(PEAK_STRENGTH, tier) * OPACITY_SCALE
+    /**
+     * 程序化噪声（`0..1`）：沿飞行轴拉长的条纹，随时间**向前滚动**。
+     *
+     * ## 形态
+     *
+     * 五个正弦分量按 [NOISE_WEIGHTS] 叠加（权重和为 1 ⇒ 严格落在 `0..1`）：
+     *
+     * ```
+     * term_k = fx_k·x + fy_k·y − fz_k·z − phase
+     * value  = 0.5 + 0.5 · Σ w_k · sin(term_k)
+     * ```
+     *
+     * - 横向频率 3–20、轴向频率 0.6–2.4 ⇒ 条纹沿 z **拉长 5–20 倍**；
+     * - `−phase`（配合负的 `−fz·z`）让条纹沿 **−z**（船尾方向）平移：
+     *   固定相位处 `z = (const − phase) / fz`，相位增大 ⇒ `z` 减小 ⇒ 往船尾走；
+     * - 频率彼此不成整数比 ⇒ 一个圆周内看不到重复图案，
+     *   但每个分量都是周期函数，所以整体是**永不重置的循环滚动**（不存在"跳回起点"那一帧）。
+     *
+     * @param direction 单位方向（眼睛指向该顶点；`z` 越大越靠近船头）
+     * @param phaseRadians 累计相位（弧度）
+     * @return `0..1` 的噪声值
+     */
+    fun noiseAt(direction: Vec3, phaseRadians: Float): Float {
+        var value = 0f
+        for (index in NOISE_AXIAL_FREQUENCIES.indices) {
+            val term =
+                NOISE_TRANSVERSE_X[index] * direction.x +
+                    NOISE_TRANSVERSE_Y[index] * direction.y -
+                    NOISE_AXIAL_FREQUENCIES[index] * direction.z -
+                    phaseRadians
+            value += NOISE_WEIGHTS[index] * sin(term)
+        }
+        return (0.5f + 0.5f * value).coerceIn(0f, 1f)
+    }
 
     /**
-     * 建半片（前或后）。
+     * 把累计相位**回卷到一圈内**（`[0, 2π)`）。
      *
-     * 只建主环：`t = 0`（轴心）→ `1`（边缘），每个顶点都落在梭壁上。
-     * 2026-11-16 起**没有泼洒环** —— 边缘拉伸由 [Tuning.rimAngleDeg] 承担。
+     * ## 为什么可以随便回卷
+     *
+     * 噪声的每个分量都是同一个 `sin(… − phase)`，所以整个场对相位严格 `2π` 周期
+     * （单测锁住）。回卷不改变任何像素，却让相位永远停在 `0..6.3`：
+     * 否则长会话（几十分钟高速档，1–4 rad/s）会累到 `10⁴–10⁵` rad，
+     * `float` 在该量级的步长（≈ 0.008 rad @ 1e5）已经能看出噪声在"跳格"。
+     *
+     * @param phaseRadians 任意累计相位（可以很大、可以负）
+     * @return 等价相位，落在 `[0, [PHASE_PERIOD_RADIANS])`
+     */
+    fun wrapPhase(phaseRadians: Float): Float {
+        if (!phaseRadians.isFinite()) return 0f
+        val wrapped = phaseRadians % PHASE_PERIOD_RADIANS
+        return if (wrapped < 0f) wrapped + PHASE_PERIOD_RADIANS else wrapped
+    }
+
+    /** 噪声对相位的周期（弧度）：与球面的 `2π` 同值，但含义是"相位的一圈"。 */
+    const val PHASE_PERIOD_RADIANS: Float = 6.2831855f
+
+    /** 该档的噪声深度（`0..1`）：越高档明暗差越大。 */
+    fun noiseDepthOf(tier: ThrottleTier): Float = table(NOISE_DEPTH, tier)
+
+    /** 该档的滚动角速度（rad/s）：档越高滚得越快。 */
+    fun scrollSpeedRadPerSecond(tier: ThrottleTier): Float = table(NOISE_SCROLL_SPEED, tier)
+
+    /** 该档的峰值加法亮度（`0..1`，**已乘** [OPACITY_SCALE] 与 [SHELL_STRENGTH_SCALE]）。 */
+    fun peakStrength(tier: ThrottleTier): Float =
+        table(PEAK_STRENGTH, tier) * OPACITY_SCALE * SHELL_STRENGTH_SCALE
+
+    /**
+     * 建半片（前或后）：从轴（`t = 0`）到赤道（`t = 1`），每个顶点都落在梭壁上。
      *
      * @param tuning 本帧外观
      * @param phaseRadians 累计相位（弧度）
      * @param fade 淡入淡出系数 `0..1`
-     * @param rearSide `true` = 后方（沿 `-z`）
+     * @param rearSide `true` = 后方半球（沿 `-z`）
      */
     private fun buildHalf(
         tuning: Tuning,
@@ -447,26 +458,26 @@ object WarpRedshiftCurtain {
     ): Geometry {
         val radius = tuning.lensRadiusM
         val halfLength = WarpLens.HALF_LENGTH_M
-        val breakup = tuning.edgeBreakup
-        // 用**未乘淡出**的峰值算中心比例：淡出只整体缩放，不该改变亮度分布的形状
-        val centerFraction = centerFraction(tuning.peakStrength)
         val peak = tuning.peakStrength * fade
         val positions = ArrayList<Vec3>((RINGS + 1) * SECTORS)
         val colors = ArrayList<Int>(positions.size)
         val indices = ArrayList<Int>()
 
         for (ring in 0..RINGS) {
+            // t = sinθ：屏幕半径比例就是 t，所以等间距分环在画面上也是等间距
             val t = ring.toFloat() / RINGS
+            val thetaRad = asin(t.coerceIn(0f, 1f))
             for (sector in 0 until SECTORS) {
                 val phi = TWO_PI * sector / SECTORS
-                val thetaRad = edgeAngleRadians(t, phi, breakup, phaseRadians, tuning.rimAngleDeg)
                 val direction = directionOf(thetaRad, phi, rearSide)
                 val wall = wallDistanceM(direction, radius, halfLength)
                 positions += direction * (wall * WALL_INSET)
-                val strength = radialProfile(t, centerFraction)
-                val shimmer = angularShimmer(phi, phaseRadians, breakup)
-                val brightness = (peak * strength * shimmer).coerceIn(0f, 1f)
-                // 逐顶点取色：`direction.z` 就是与船头的夹角余弦（后幕天然为负）。
+                val strength = shellProfile(t)
+                val noise = noiseAt(direction, phaseRadians)
+                // 噪声围绕 1 上下摆：深度 0 = 纯色，深度 1 = 明暗差到 ±100%
+                val modulation = (1f + tuning.noiseDepth * (2f * noise - 1f)).coerceIn(0f, 2f)
+                val brightness = (peak * strength * modulation).coerceIn(0f, 1f)
+                // 逐顶点取色：`direction.z` 就是与船头的夹角余弦（后壳天然为负）。
                 // 走 1 维色表（`D` 是唯一输入），不在这里做 81 波段积分 —— 见 DopplerColorTable。
                 val rgb = RelativisticDoppler.directionChromaticFast(tuning.beta, direction.z)
                 colors += scalePacked(rgb, brightness)
@@ -502,116 +513,23 @@ object WarpRedshiftCurtain {
     }
 
     /**
-     * 某个 `(t, φ)` 对应的极角（弧度，从船头轴量起）。
+     * 径向亮度包络（无级渐变）。
      *
-     * ## 为什么 θ 不是 `rimAngle × t`，而是 `atan(t × tan(rimAngle))`
+     * `1 − EQUATOR_DIM·t²`：轴心 1.0、赤道 0.72，两端一阶导为 0 之外处处平滑，
+     * 前后两半在赤道取**同一个值**，所以闭合壳没有亮度台阶。
      *
-     * 屏幕上看到的"到中心的距离"正比于 `tan θ`，不是 `θ` 本身。
-     * 若直接 `θ = rimAngle × t`，顶档 69° 时 `tan` 增长极快：
-     * 角度 `t = 0.5` 对应屏幕半径只有 `tan(34.5°) / tan(69°) ≈ 26%` ——
-     * 一圈环在**画面上**挤在中心，观感是"中心一大片等亮、外侧突然掉下去"（实测剖面如此）。
+     * 与旧版的区别：旧版 `0.5·(1 + cos(π·t))` 在边缘**降到 0**（锥要渐隐）；
+     * 现在是闭合壳，边缘必须留亮度，否则赤道上会出现一条黑缝。
      *
-     * 用 `atan` 反解之后，`t` 就是**屏幕半径比例**：`t = 0.5` 的环落在画面一半处，
-     * 径向亮度 [radialProfile] 才看得出一条连续的渐变，而不是一块平顶。
-     *
-     * @param t 屏幕半径比例 `0..1`（0 = 轴心，1 = 边缘）
-     * @param phi 绕轴方位（弧度）
-     * @param breakup 边缘破碎幅度（相对 [rimAngleDeg]）
-     * @param phaseRadians 累计相位（弧度）
-     * @param rimAngleDeg 这一帧的边缘极角（度）
-     * @return 极角（弧度）
+     * @param t 屏幕半径比例 `0..1`（0 = 轴心，1 = 赤道）
+     * @return 亮度系数 `0..1`
      */
-    private fun edgeAngleRadians(
-        t: Float,
-        phi: Float,
-        breakup: Float,
-        phaseRadians: Float,
-        rimAngleDeg: Float,
-    ): Float {
-        val rimRadians = Math.toRadians(rimAngleDeg.toDouble()).toFloat()
-        val base: Float = atan(t * tan(rimRadians))
-        val wave = angularWave(phi, phaseRadians, phaseOffsetIndex = 0)
-        return base * (1f + breakup * t * t * wave)
-    }
-
-    /**
-     * 不规则角向波形（`-1..1`）：四个非整数倍频率按 [WAVE_WEIGHTS] 叠加。
-     *
-     * ## 为什么权重和为 1
-     *
-     * 权重和为 1 ⇒ 每项最大幅度相加也恰好是 1，所以输出**严格落在 `[-1, 1]`**，
-     * 不用再归一化、也不会因为参数调整而越界（越界会让边缘极角超过 `rimAngle×(1+breakup)`，
-     * 单测 `边缘顶点夹角等于边缘极角乘破碎上限` 会失败）。
-     *
-     * ## 为什么每个分量相速不同
-     *
-     * 见 [WAVE_DISPERSION]：同步推进看起来像"整圈一起呼吸"，错开才像水面。
-     *
-     * @param phi 绕轴方位（弧度）
-     * @param phaseRadians 累计相位（弧度）
-     * @param phaseOffsetIndex 用第几组错开相位（0 = 边缘形状，1 = 亮度厚薄）
-     */
-    private fun angularWave(phi: Float, phaseRadians: Float, phaseOffsetIndex: Int): Float {
-        var value = 0f
-        for (index in WAVE_FREQUENCIES.indices) {
-            val frequency = WAVE_FREQUENCIES[index]
-            val weight = WAVE_WEIGHTS[index]
-            // 相位错开：让"边缘凹凸"与"明暗厚薄"不在同一处同相，避免看起来像规则花纹
-            val offset = if (phaseOffsetIndex == 0) 0f else 1.7f * (index + 1)
-            val speed = 1f + index * WAVE_DISPERSION
-            value += weight * sin(frequency * phi + speed * phaseRadians + offset)
-        }
-        return value.coerceIn(-1f, 1f)
-    }
-
-    /**
-     * 径向亮度包络（高度场式、无级渐变）。
-     *
-     * ## 形状
-     *
-     * ```
-     * 1.0 ┤██
-     *     │  ██
-     *     │    ███
-     *     │       ████
-     *     │           ██████
-     * 0.0 └──────────────────█████
-     *      0        0.5        1.0（边缘）
-     * ```
-     *
-     * 余弦半波 `0.5·(1 + cos(π·t))`：
-     *
-     * - `t = 0` 取 1、`t = 1` 取 0 —— 中心最明显、边缘全透明；
-     * - **两端一阶导都为 0**（`sin(0) = sin(π) = 0`）⇒ 中心不是尖点、边缘不是折线，
-     *   整条曲线处处连续可导，这就是"无级渐变、不突变"；
-     * - 与 smoothstep 的区别：这条曲线从中段就开始明显下降，剖面上看得到**连续的层次**；
-     *   而 smoothstep 在中心附近几乎是平的（一片等亮的圆盘），不像"渐变"。
-     *
-     * ## 为什么乘 `centerFraction`
-     *
-     * 加法叠在星系模型上时，中心亮度必须留出余量，否则星系会被洗白
-     * （见 [CENTER_CEILING]）。这里乘的是**相对峰值**的比例，所以低档几乎不减。
-     *
-     * @param t 屏幕半径比例 `0..1`（0 = 轴心，1 = 边缘）
-     * @param centerFraction 中心亮度相对峰值的比例（`0..1`，见 [centerFraction]）
-     * @return 亮度系数 `0..centerFraction`
-     */
-    private fun radialProfile(t: Float, centerFraction: Float): Float {
+    private fun shellProfile(t: Float): Float {
         val clamped = t.coerceIn(0f, 1f)
-        val shape = 0.5f * (1f + cos(PI * clamped))
-        return (centerFraction * shape).coerceIn(0f, 1f)
+        return (1f - EQUATOR_DIM * clamped * clamped).coerceIn(0f, 1f)
     }
 
-    /**
-     * 中心亮度相对峰值的比例：**低档不压、高档压到 [CENTER_CEILING]**。
-     *
-     * @param peak 该档的峰值亮度（已乘 [OPACITY_SCALE]，**不含**淡出系数）
-     * @return `0..1`；峰值不超过上限时为 1
-     */
-    private fun centerFraction(peak: Float): Float =
-        if (peak <= CENTER_CEILING || peak <= 0f) 1f else CENTER_CEILING / peak
-
-    /** 半球上的单位方向：`θ` 从轴量起、`φ` 绕轴；后幕沿 `-z`。 */
+    /** 半球上的单位方向：`θ` 从轴量起、`φ` 绕轴；后壳沿 `-z`。 */
     private fun directionOf(thetaRad: Float, phi: Float, rearSide: Boolean): Vec3 {
         val sinTheta = sin(thetaRad)
         val cosTheta = cos(thetaRad)
@@ -630,18 +548,6 @@ object WarpRedshiftCurtain {
         val b = abs(direction.z) / halfLength
         val denominator = sqrt(a * a + b * b)
         return if (denominator > MINIMUM_DENOMINATOR) 1f / denominator else halfLength
-    }
-
-    /**
-     * 绕轴的亮度厚薄：让"破碎"不只是几何边，而是明暗也跟着碎。
-     *
-     * 用与边缘形状**同一组频率但错开相位**（`phaseOffsetIndex = 1`）：如果同相，
-     * 每个凸起都恰好是高光、每个凹陷都恰好是暗部，看起来像规则的浮雕花纹；
-     * 错开后"厚处不一定凸、凸处不一定亮"，才像被拉长的水幕。
-     */
-    private fun angularShimmer(phi: Float, phaseRadians: Float, breakup: Float): Float {
-        val shimmer = 1f + breakup * 0.9f * angularWave(phi, phaseRadians, phaseOffsetIndex = 1)
-        return shimmer.coerceIn(0.15f, 1.6f)
     }
 
     /** 档位 → 表项（低于首档按首档，超出按末档）。 */
@@ -682,8 +588,7 @@ object WarpRedshiftCurtain {
      * 把一条 `0xRRGGBB` 色相按亮度系数缩放到顶点色（`0xRRGGBB`）。
      *
      * 加法混合下顶点色就是"加多少光"，所以"亮度 = 各通道同乘一个系数"，
-     * 不需要 alpha。取整用截断而不是四舍五入：边缘要能落到**恰好 0**，
-     * 那条"边缘之外没有更亮的几何"的单测就靠这个 0。
+     * 不需要 alpha。
      *
      * @param rgb 色相（最亮通道为 255 时最饱和）
      * @param brightness 亮度系数 `0..1`
@@ -701,67 +606,60 @@ object WarpRedshiftCurtain {
 
     private const val TWO_PI: Float = (Math.PI * 2.0).toFloat()
 
-    /** 半圈弧度（余弦钟形用）；与 [TWO_PI] 同源。 */
-    private const val PI: Float = Math.PI.toFloat()
-
-    /** 方向退化判据：`sinθ/R` 与 `cosθ/L` 同时为 0 是不可能的，这个阈值只防除零。 */
+    /** 洞径退化判据：`sinθ/R` 与 `cosθ/L` 同时为 0 是不可能的，这个阈值只防除零。 */
     private const val MINIMUM_DENOMINATOR = 1e-6f
 
-    /** 破碎幅度表的两端（给 [approachTuning] 定速率）。 */
-    private val MINIMUM_BREAKUP = EDGE_BREAKUP.first()
-    private val MAXIMUM_BREAKUP = EDGE_BREAKUP.last()
+    /** 顶点位置相对梭壁的内收比例：正好落在数学面上会出现深度条纹。 */
+    private const val WALL_INSET = 0.995f
 
-    /** 波速表的两端（给 [approachTuning] 定速率）。 */
-    private val MINIMUM_WAVE_SPEED = WAVE_SPEED.first()
-    private val MAXIMUM_WAVE_SPEED = WAVE_SPEED.last()
+    /** 噪声深度表的两端（给 [approachTuning] 定速率）。 */
+    private val MINIMUM_NOISE_DEPTH = NOISE_DEPTH.first()
+    private val MAXIMUM_NOISE_DEPTH = NOISE_DEPTH.last()
 
-    /** 峰值亮度表的两端，**已乘** [OPACITY_SCALE]（给 [approachTuning] 定速率）。 */
-    private val MINIMUM_PEAK = PEAK_STRENGTH.first() * OPACITY_SCALE
-    private val MAXIMUM_PEAK = PEAK_STRENGTH.last() * OPACITY_SCALE
+    /** 滚动速度表的两端（给 [approachTuning] 定速率）。 */
+    private val MINIMUM_SCROLL_SPEED = NOISE_SCROLL_SPEED.first()
+    private val MAXIMUM_SCROLL_SPEED = NOISE_SCROLL_SPEED.last()
+
+    /** 峰值亮度表的两端，**已乘**两个系数（给 [approachTuning] 定速率）。 */
+    private val MINIMUM_PEAK = PEAK_STRENGTH.first() * OPACITY_SCALE * SHELL_STRENGTH_SCALE
+    private val MAXIMUM_PEAK = PEAK_STRENGTH.last() * OPACITY_SCALE * SHELL_STRENGTH_SCALE
 
     /**
      * 梭形半径的**变化跨度**（米）：首档 `6.60 m` → 顶档 `1.44 m`。
      *
-     * 过渡期间遮罩的椭球与透镜同步收细，不会出现"水幕还在旧梭上、星线已经贴新梭"的错位。
+     * 过渡期间壳的椭球与透镜同步收细，不会出现"壳还在旧梭上、星线已经贴新梭"的错位。
      * 必须取绝对值 —— 半径随档位是**变小**的，直接相减会得到负数速率（一路往外跑）。
      */
     private val LENS_RADIUS_SPAN =
-        kotlin.math.abs(WarpLens.radiusM(ThrottleTier.JUMP_SECTOR) - WarpLens.radiusM(ThrottleTier.JUMP_OBSERVABLE))
+        abs(WarpLens.radiusM(ThrottleTier.JUMP_SECTOR) - WarpLens.radiusM(ThrottleTier.JUMP_OBSERVABLE))
 
-    /** 顶点预算的自检：主环 `(RINGS + 1)` 圈，每圈 [SECTORS] 个。 */
+    /** 一片壳的顶点数：`(RINGS + 1)` 圈 × 每圈 [SECTORS] 个。 */
     const val VERTEX_COUNT: Int = (RINGS + 1) * SECTORS
 
-    /** 一片遮罩的**主环**圈数（含轴心那一圈，`t = 0` 的顶点就在这里）。 */
+    /** 一片壳的圈数（含轴心那一圈，`t = 0` 的顶点在这里）。 */
     const val MAIN_RING_COUNT: Int = RINGS + 1
 
     /** 每圈顶点数（φ 分段数）；顶点在数组里按 `圈号 × 本值 + 扇区号` 排列。 */
     const val SECTORS_PER_RING: Int = SECTORS
 
-    /** 一片遮罩的三角形数（主环段，每段每扇区 2 个）。 */
+    /** 一片壳的三角形数（每圈段每扇区 2 个）。 */
     const val TRIANGLE_COUNT: Int = RINGS * SECTORS * 2
 
-    /**
-     * 边缘波浪的**分量个数**：测试与调试读数用。
-     *
-     * 2026-11-16 晚取消了"固定 6 瓣"，改成多频不规则叠加 —— 所以这里报的是
-     * "由几个频率叠出来的"，**不是瓣数**。观感上没有可数的瓣。
-     */
-    const val EDGE_WAVE_COMPONENT_COUNT: Int = 4
+    /** 噪声由几个正弦分量叠成（调试读数用）。 */
+    const val NOISE_COMPONENT_COUNT: Int = 5
 
-    /** 该档中心亮度相对峰值的比例（`1` = 不压）：测试与调试读数用。 */
-    fun centerFractionOf(tier: ThrottleTier): Float = centerFraction(peakStrength(tier))
+    /** 噪声的轴向 / 横向频率比（读数用）：条纹被拉长的倍数。 */
+    fun noiseStretchRatio(): Float =
+        NOISE_TRANSVERSE_X.maxOf { abs(it) } / NOISE_AXIAL_FREQUENCIES.max()
 
-    /** 中心亮度的绝对上限（加法亮度 `0..1`）：测试与调试读数用。 */
-    const val CENTER_BRIGHTNESS_CEILING: Float = CENTER_CEILING
-
-    /** 供调试读数：一片遮罩的顶点数。 */
+    /** 供调试读数：一片壳的顶点数。 */
     fun vertexCount(): Int = VERTEX_COUNT
 
-    /** 供调试读数：一片遮罩的三角形数。 */
+    /** 供调试读数：一片壳的三角形数。 */
     fun triangleCount(): Int = TRIANGLE_COUNT
 
     /**
-     * 两片水幕的**交替重建游标**（纯状态机；组合根每帧用它决定这次建哪一片）。
+     * 两片壳的**交替重建游标**（纯状态机；组合根每帧用它决定这次建哪一片）。
      *
      * 为什么要有它：`MeshResource.replaceWithMeshModel` 是整块替换，一片 440 顶点
      * 单次上载 ≈ 10 ms（2026-12-10 模拟器实测），三片窗口共享主线程，所以一次只付一片。
@@ -780,11 +678,11 @@ object WarpRedshiftCurtain {
         var frontLast: Boolean = false
             private set
 
-        /** 后片是否建过（首帧只建前片，后片必须下一帧补齐，否则只有半边水幕）。 */
+        /** 后片是否建过（首帧只建前片，后片必须下一帧补齐，否则只有半边壳）。 */
         var rearBuilt: Boolean = false
             private set
 
-        /** 这一次该建哪一片：`true` = 后片（红），`false` = 前片（蓝）。 */
+        /** 这一次该建哪一片：`true` = 后片，`false` = 前片。 */
         fun next(): Boolean = built && frontLast
 
         /** 记下这一次建的是哪一片（必须在**上载成功之后**调用）。 */
@@ -797,7 +695,7 @@ object WarpRedshiftCurtain {
         /** 后片还没建过、且这一次也没轮到它 ⇒ 下一帧必须强制补齐。 */
         fun rearPending(currentRearSide: Boolean): Boolean = !rearBuilt && !currentRearSide
 
-        /** 遮罩退场后复位：下次再进来重新从前片开始。 */
+        /** 壳退场后复位：下次再进来重新从前片开始。 */
         fun reset() {
             built = false
             frontLast = false

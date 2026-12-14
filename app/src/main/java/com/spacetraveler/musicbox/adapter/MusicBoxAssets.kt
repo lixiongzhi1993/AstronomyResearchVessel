@@ -17,6 +17,8 @@ import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.musicbox.body.BodySizeTier
+import com.spacetraveler.musicbox.geometry.SphericalBandGeometryFactory
+import com.spacetraveler.musicbox.geometry.UnitSphereGeometryFactory
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -93,12 +95,22 @@ object MusicBoxAssets {
      * `OPAQUE` + 写深度 + 不测深度：星球是实体，应该挡住在它后面的东西；
      * 不测深度是为了避开水晶乐器的透明排序（水晶会先写深度导致星球被裁掉一块）。
      */
+    /**
+     * 行星表面（唱片球）的无光照材质。
+     *
+     * **必须参与深度测试**（`setDepthTest(true)`）：平台在关闭深度测试时既不比较也不写深度，
+     * 于是"谁盖住谁"完全由提交顺序决定 —— 铃铛贴在天体球面外 5 mm 也会被球盖掉，
+     * 曲名带同样被吃掉（2026-12-11 用户报「某些角度只能看到天体唱片，看不到铃铛」，BUG-0367）。
+     * 球是**不透明**的，正常写深度还让 `depthTest(true)` 的透明带（曲名）在球背面被正确挡住。
+     *
+     * 不参与深度测试的全息预览另有 [createHologramMaterial]，两者不要混用。
+     */
     fun createBodyMaterial(): UnlitMaterial? = runCatching {
         UnlitMaterial.create(BlendingMode.OPAQUE).apply {
             setBaseColor(Color4.WHITE)
             setCullingMode(MaterialCullingMode.BACK)
             setDepthWrite(true)
-            setDepthTest(false)
+            setDepthTest(true)
             setApplyToneMapping(false)
             setOpacity(1f)
         }
@@ -179,6 +191,43 @@ object MusicBoxAssets {
         }
     }.onFailure { Log.w(TAG, "MUSICBOX: 文字牌材质创建失败 -> ${it.message}") }.getOrNull()
 
+    /**
+     * 球面 HUD 带的曲名材质（设计 §9.5）。
+     *
+     * 与文字牌的区别是 **`depthTest(true)`**：带贴在天体球面上，远侧的字必须被球体挡住，
+     * 否则会在球前叠出一圈镜像文字。球体材质 `depthWrite(true)`，所以只要带的绘制
+     * 排在球体之后（透明材质通常在 opaque 之后），深度测试就能正确遮挡。
+     *
+     * 还没绑贴图时画成旧版淡琥珀细环（`opacity 0.35`），绑上后由 `setBandTitles` 提回 1.0。
+     */
+    fun createBandTextMaterial(): UnlitMaterial? = runCatching {
+        UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+            setBaseColor(Color4(0.90f, 0.72f, 0.28f, 1f))
+            setCullingMode(MaterialCullingMode.NONE)
+            setDepthWrite(false)
+            setDepthTest(true)
+            setApplyToneMapping(false)
+            setOpacity(0.35f)
+        }
+    }.onFailure { Log.w(TAG, "MUSICBOX: 带曲名材质创建失败 -> ${it.message}") }.getOrNull()
+
+    /**
+     * 播放进度填色的材质（2026-12-12 需求 4）：「极淡的半透明绿色背景覆盖当前播放的条带进度」。
+     *
+     * 0.18 的不透明度：在 20 cm 球上刚好能看出"这一段已经播过"，又不至于把曲名字压掉。
+     * 不写深度只读：填色与带在同一球面上（同一 `SURFACE_LIFT`），写深度会与带互相裁切。
+     */
+    fun createBandProgressMaterial(): UnlitMaterial? = runCatching {
+        UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+            setBaseColor(Color4(0.36f, 0.95f, 0.55f, 1f))
+            setCullingMode(MaterialCullingMode.NONE)
+            setDepthWrite(false)
+            setDepthTest(true)
+            setApplyToneMapping(false)
+            setOpacity(0.18f)
+        }
+    }.onFailure { Log.w(TAG, "MUSICBOX: 进度填色材质创建失败 -> ${it.message}") }.getOrNull()
+
     // ---- 网格 ----
     /**
      * 单位 UV 球（半径 1，`+Y` 为北极）。
@@ -190,50 +239,105 @@ object MusicBoxAssets {
      * @param rings 纬度分段
      */
     fun unitSphereMesh(segments: Int, rings: Int, name: String): MeshResource? = runCatching {
-        val positions = ArrayList<Vector3>()
-        val normals = ArrayList<Vector3>()
-        val uvs = ArrayList<Vector2>()
-        val indices = ArrayList<Int>()
-        for (ring in 0..rings) {
-            val v = ring.toFloat() / rings
-            val polar = v * PI.toFloat()
-            val sinPolar = sin(polar)
-            val cosPolar = cos(polar)
-            for (segment in 0..segments) {
-                val u = segment.toFloat() / segments
-                val longitude = u * 2f * PI.toFloat()
-                val x = sinPolar * cos(longitude)
-                val z = sinPolar * sin(longitude)
-                positions += Vector3(x, cosPolar, z)
-                normals += Vector3(x, cosPolar, z)
-                // 北极 v=1：与"第 0 行是北极"的位图约定一致（纹理 v 向上）
-                uvs += Vector2(u, 1f - v)
-            }
+        // 顶点与索引由纯函数生成（`geometry/UnitSphereGeometry`）：绕序朝外这件事在 JVM 里锁住，
+        // 适配层只做平台类型转换。旧实现把索引写反，`CULLING BACK` 下看到的是远半球内壁。
+        val geometry = UnitSphereGeometryFactory.create(segments, rings)
+        meshOfGeometry(geometry, BoundingBox(Vector3(-1f, -1f, -1f), Vector3(1f, 1f, 1f)), name)
+    }.onFailure { Log.w(TAG, "MUSICBOX: 球网格创建失败（$name）-> ${it.message}") }.getOrNull()
+
+    /**
+     * 一圈**球面带**（半径 1，`+Y` 为北极，略高于球面）。
+     *
+     * 曲名 HUD 带用它替换旧的水平平面环：平面环在极区与球面斜交，半个带宽会切进球体内部
+     * （2026-12-11 用户报「曲名嵌进天体内看不到」）。几何由
+     * [SphericalBandGeometryFactory] 生成，绕序与 UV 约定与单位球完全一致。
+     *
+     * @param polarCenterRad 带中心极角（弧度，从北极算起）
+     * @param widthRad 带角宽（弧度）：沿经线方向
+     * @param segments 经度分段
+     */
+    fun unitSphereBandMesh(
+        polarCenterRad: Float,
+        widthRad: Float,
+        segments: Int,
+        name: String,
+    ): MeshResource? = runCatching {
+        val geometry = SphericalBandGeometryFactory.create(polarCenterRad, widthRad, segments)
+        val lift = SphericalBandGeometryFactory.SURFACE_LIFT
+        meshOfGeometry(
+            geometry,
+            BoundingBox(Vector3(-lift, -lift, -lift), Vector3(lift, lift, lift)),
+            name,
+        )
+    }.onFailure { Log.w(TAG, "MUSICBOX: 球面带网格创建失败（$name）-> ${it.message}") }.getOrNull()
+
+    /**
+     * 一段**球面带圆弧**（进度填色，2026-12-12 需求 4/5）。
+     *
+     * 与 [unitSphereBandMesh] 同一份几何（`SphericalBandGeometryFactory.createArc`），
+     * 只是经度只铺 `sweepRad`。调用方按进度量化后重建，所以段数由调用方给。
+     *
+     * @param startLongitudeRad 弧起点经度（弧度）
+     * @param sweepRad 扫角（弧度，`0..2π`）
+     */
+    fun unitSphereBandArcMesh(
+        polarCenterRad: Float,
+        widthRad: Float,
+        startLongitudeRad: Float,
+        sweepRad: Float,
+        segments: Int,
+        name: String,
+    ): MeshResource? = runCatching {
+        val geometry =
+            SphericalBandGeometryFactory.createArc(
+                polarCenterRad = polarCenterRad,
+                widthRad = widthRad,
+                startLongitudeRad = startLongitudeRad,
+                sweepRad = sweepRad,
+                segments = segments,
+            )
+        val lift = SphericalBandGeometryFactory.SURFACE_LIFT
+        meshOfGeometry(
+            geometry,
+            BoundingBox(Vector3(-lift, -lift, -lift), Vector3(lift, lift, lift)),
+            name,
+        )
+    }.onFailure { Log.w(TAG, "MUSICBOX: 进度弧网格创建失败（$name）-> ${it.message}") }.getOrNull()
+
+    /** 纯函数几何 → 平台 `MeshResource`（球 / 球带共用，避免两处各写一遍顶点转换）。 */
+    private fun meshOfGeometry(
+        geometry: com.spacetraveler.musicbox.geometry.UnitSphereGeometry,
+        bounds: BoundingBox,
+        name: String,
+    ): MeshResource {
+        val positions = List(geometry.vertexCount) { index ->
+            Vector3(
+                geometry.positions[index * 3],
+                geometry.positions[index * 3 + 1],
+                geometry.positions[index * 3 + 2],
+            )
         }
-        val stride = segments + 1
-        for (ring in 0 until rings) {
-            for (segment in 0 until segments) {
-                val a = ring * stride + segment
-                val b = a + stride
-                indices += a
-                indices += b
-                indices += a + 1
-                indices += a + 1
-                indices += b
-                indices += b + 1
-            }
+        val normals = List(geometry.vertexCount) { index ->
+            Vector3(
+                geometry.normals[index * 3],
+                geometry.normals[index * 3 + 1],
+                geometry.normals[index * 3 + 2],
+            )
         }
-        MeshResource.createWithMeshModel(
+        val uvs = List(geometry.vertexCount) { index ->
+            Vector2(geometry.uvs[index * 2], geometry.uvs[index * 2 + 1])
+        }
+        return MeshResource.createWithMeshModel(
             MeshModel(
                 positions = positions,
-                triangleIndices = indices,
+                triangleIndices = geometry.indices.toList(),
                 normals = normals,
                 uv0 = uvs,
             ),
-            BoundingBox(Vector3(-1f, -1f, -1f), Vector3(1f, 1f, 1f)),
+            bounds,
             name,
         )
-    }.onFailure { Log.w(TAG, "MUSICBOX: 球网格创建失败（$name）-> ${it.message}") }.getOrNull()
+    }
 
     /**
      * 单位赤道环（半径 1，位于 XZ 平面，绕 +Y）。

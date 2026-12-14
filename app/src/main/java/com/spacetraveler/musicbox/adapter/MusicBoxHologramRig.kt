@@ -152,18 +152,22 @@ class MusicBoxHologramRig private constructor(
         return previous
     }
 
-    /** 绑定文字牌贴图（`天体已拾取`）。 */
-    fun bindPlateTexture(next: TextureResource) {
-        val material = plateMaterial ?: run {
-            runCatching { next.close() }
-            return
-        }
+    /**
+     * 绑定文字牌贴图（`天体已拾取` / `唱片已拿取` / 需求提示）。
+     *
+     * **不关旧贴图**，而是交还调用方：三张固定文案由 `MusicBoxSystem` 缓存，
+     * 切来切去不应该反复烘焙 / 关闭（与全息球贴图同一条纪律）。
+     *
+     * @return 上一张贴图（所有权转回调用方）；之前没有时返回 `null`
+     */
+    fun bindPlateTexture(next: TextureResource): TextureResource? {
+        val material = plateMaterial ?: return null
         runCatching { material.setBaseColorTexture(next) }
             .onFailure { Log.w(TAG, "MUSICBOX: 文字牌贴图绑定失败 -> ${it.message}") }
         val previous = plateTexture
         plateTexture = next
-        previous?.let { runCatching { it.close() } }
         showPlate(true)
+        return previous
     }
 
     /** 全息球是否已经绑过贴图（避免重复烘焙）。 */
@@ -172,6 +176,24 @@ class MusicBoxHologramRig private constructor(
     /** 显示 / 隐藏全息球（拿走之后球消失，只剩文字牌）。 */
     fun showPreview(visible: Boolean) {
         runCatching { preview.enabled = visible }
+    }
+
+    /** 文字牌是否显示中（调试读数用）。 */
+    fun plateVisible(): Boolean = runCatching { plate?.enabled == true }.getOrDefault(false)
+
+    /**
+     * 文字牌相对球心的横向偏移（米，局部 +X = 屏幕右）。
+     *
+     * 「唱片已拿取 / 天体已拾取」居中；「需要先制作成天体唱片」是**球旁边的提示**，
+     * 偏移到球右侧，避免盖住玩家正在看的全息影像。
+     */
+    fun setPlateOffsetM(rightM: Float) {
+        if (!alive) return
+        runCatching {
+            plate?.components?.get(TransformComponent::class.java)?.setPosition(
+                Vector3(rightM, 0f, HologramGeometry.SCREEN_TO_BODY_M),
+            )
+        }
     }
 
     /** 显示 / 隐藏文字牌。 */
@@ -241,7 +263,8 @@ class MusicBoxHologramRig private constructor(
         runCatching { beam?.destroy() }
         runCatching { plate?.destroy() }
         runCatching { texture?.close() }
-        runCatching { plateTexture?.close() }
+        // 文字牌贴图的所有权在 `MusicBoxSystem` 的缓存里（三种固定文案复用同一张自建贴图），
+        // 本类只借用，不在这里关。
         runCatching { previewMaterial.close() }
         runCatching { plateMaterial?.close() }
         runCatching { beamMaterial?.close() }
@@ -280,6 +303,12 @@ class MusicBoxHologramRig private constructor(
 
         /** 文字牌文案（需求原文）。 */
         const val TAKEN_PLATE_TEXT: String = "天体已拾取"
+
+        /** 天体已在唱片机上：全息位置改成立体文本（2026-12-11 需求）。 */
+        const val RECORD_TAKEN_PLATE_TEXT: String = "唱片已拿取"
+
+        /** 还没做成唱片就想拿走：球旁边的提示（2026-12-11 需求）。 */
+        const val NEED_RECORD_PLATE_TEXT: String = "需要先制作成天体唱片"
 
         /**
          * 建整套全息装置并挂进场景。
@@ -392,6 +421,13 @@ class MusicBoxHologramRig private constructor(
                 typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER
                 setShadowLayer(6f, 0f, 0f, Color.argb(200, 255, 200, 110))
+            }
+            // 长文案（「需要先制作成天体唱片」9 个字）按可用宽度自动缩字号，
+            // 否则 512 px 宽的牌会把两端裁掉。
+            val available = PLATE_TEXTURE_WIDTH * 0.94f
+            val measured = paint.measureText(text)
+            if (measured > available && measured > 0f) {
+                paint.textSize = paint.textSize * available / measured
             }
             val baseline = PLATE_TEXTURE_HEIGHT * 0.5f - (paint.ascent() + paint.descent()) * 0.5f
             canvas.drawText(text, PLATE_TEXTURE_WIDTH * 0.5f, baseline, paint)

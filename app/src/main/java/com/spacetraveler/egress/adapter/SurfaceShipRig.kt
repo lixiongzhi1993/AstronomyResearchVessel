@@ -61,8 +61,27 @@ private const val DEPLOY_END_TOLERANCE_S = 0.05f
 private const val HATCH_RING_INNER_RADIUS_M = 0.26f
 private const val HATCH_RING_OUTER_RADIUS_M = 0.34f
 
+/**
+ * 地面回舱光圈（2026-12-11）：与回舱触发半径同口径，外沿 0.60 m。
+ *
+ * 画在接引光柱落点的地面上，玩家"回到飞船后面的光圈内"才出现回舱弹窗。
+ * 内沿 0.50 m ⇒ 10 cm 宽带，远看是一条圈，不是一块实心圆盘。
+ */
+private const val BOARDING_RING_INNER_RADIUS_M = 0.50f
+private const val BOARDING_RING_OUTER_RADIUS_M = 0.60f
+
+/** 地面光圈离地高度（米）：5 mm 防 z-fighting，肉眼看不出来。 */
+private const val BOARDING_RING_LIFT_M = 0.005f
+
 /** 接引光柱与出舱口光环的浅蓝色（加法混合下不参与 alpha，强度写在 RGB）。 */
 private val PILLAR_COLOR: Color4 = Color4(0.55f, 0.78f, 1.0f, 1f)
+
+/**
+ * 地面回舱光圈的基色：比光柱稍暗（约 0.78×），免得贴地的加法叠加把地形照亮一条白边。
+ *
+ * 不跟 [setBeaconIntensity] 变暗 —— 玩家走进圈里时正是最该看清它的时刻。
+ */
+private val BOARDING_RING_COLOR: Color4 = Color4(0.43f, 0.61f, 0.78f, 1f)
 
 /**
  * 光柱加法强度的最小写入间隔。
@@ -81,7 +100,8 @@ private const val BEACON_INTENSITY_STEP: Float = 0.02f
  * root（容器：位置 = 飞船原点、绕 +Y 偏航、缩放恒 1）
  * ├── hull（GLB 整机：缩放 = ShipLandingGear.DISPLAY_SCALE）
  * ├── pillar×3（接引光柱：世界米，不受整机缩放影响）
- * └── ring×3（出舱口光环：世界米位置，XZ 缩放跟随整机）
+ * ├── ring×3（出舱口光环：世界米位置，XZ 缩放跟随整机）
+ * └── boardingRing（地面回舱光圈：世界米位置，贴在接引光柱落点地面）
  * ```
  *
  * 为什么分两层：整机要放大（负责人 2026-11-24），而光柱的长度是**世界米**
@@ -104,7 +124,7 @@ private const val BEACON_INTENSITY_STEP: Float = 0.02f
  * ## 资源所有权
  *
  * - 整机实体（含骨骼 / 贴图 / 材质）由 `Entity.loadSuspend` 建，[close] 时 `destroy()`；
- * - 光柱与光环的 `MeshResource` / `UnlitMaterial` 是本类自建，必须单独 `close()`（BUG-0091 的顺序：
+ * - 光柱 / 出舱口光环 / 地面回舱光圈的 `MeshResource` / `UnlitMaterial` 是本类自建，必须单独 `close()`（BUG-0091 的顺序：
  *   先摘实体、再关资源）；
  * - 动画资源**属于实体**，不能在这里 `close()`，否则实体销毁时会二次释放。
  */
@@ -119,6 +139,10 @@ class SurfaceShipRig private constructor(
     private val ringMaterial: UnlitMaterial,
     private val pillars: Map<Int, ModelEntity>,
     private val rings: Map<Int, ModelEntity>,
+    /** 地面回舱光圈（2026-12-11）：挂在 [root] 下，位置 = 接引光柱落点的地面。 */
+    private val boardingRing: ModelEntity,
+    private val boardingRingMesh: MeshResource,
+    private val boardingRingMaterial: UnlitMaterial,
     private val skeletonRoots: List<Entity>,
     private val deployAnimation: AnimationResource?,
 ) {
@@ -219,6 +243,11 @@ class SurfaceShipRig private constructor(
             // 光环跟着光柱走：单机只亮中间那圈，另外两个位置留空（联机才点亮）
             setEntityVisible(ring, hullVisible && slot in litSet)
         }
+        // 地面回舱光圈只在"刚从这里出舱"的那个槽位上画：与回舱触发半径同口径
+        setEntityVisible(
+            boardingRing,
+            hullVisible && HatchAnchors.middle.slot in litSet,
+        )
         if (hullVisible) {
             Log.i(
                 TAG_SURFACE_SHIP,
@@ -278,6 +307,36 @@ class SurfaceShipRig private constructor(
                 )
                 setScaleVector(Vector3(displayScale, 1f, displayScale))
             }
+        }
+        placeBoardingRing(pose, worldXZ, terrainContactHeightAt, scale, landingShiftM)
+    }
+
+    /**
+     * 把地面回舱光圈摆到**接引光柱落点**的地面上（与回舱弹窗同一个触发中心）。
+     *
+     * 光圈是 [root] 的子实体，所以位置用飞船局部坐标写：XZ = 中间出舱口锚点
+     * （含机尾外移量），Y = 落点地形接触面 − 飞船原点高度。
+     *
+     * 为什么不跟着 [setBeaconIntensity] 变暗：玩家站在光圈里时相机水平距离约 0.6 m，
+     * 按光柱的强度曲线会掉到 0.3 左右；而这条圈是"这里能回舱"的唯一地面标记，
+     * 越靠近越该看得清，所以它用固定基色。
+     */
+    private fun placeBoardingRing(
+        pose: ShipPose,
+        worldXZ: HorizontalPoint,
+        terrainContactHeightAt: (HorizontalPoint) -> Double,
+        scale: Double,
+        landingShiftM: Double,
+    ) {
+        val anchor = HatchAnchors.middle.scaledBy(scale).let {
+            if (landingShiftM == 0.0) it else it.copy(zM = it.zM + landingShiftM)
+        }
+        val landing = EgressPlacement.landingPoint(anchor, worldXZ, pose.yawRadians)
+        val bottomWorldYM = terrainContactHeightAt(landing)
+        val localY = bottomWorldYM - pose.originHeightM + BOARDING_RING_LIFT_M
+        transformOf(boardingRing)?.apply {
+            setPosition(Vector3(anchor.xM.toFloat(), localY.toFloat(), anchor.zM.toFloat()))
+            setScaleVector(Vector3(1f, 1f, 1f))
         }
     }
 
@@ -439,6 +498,10 @@ class SurfaceShipRig private constructor(
             .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 出舱口光环材质释放失败 -> ${it.message}") }
         runCatching { ringMesh.close() }
             .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 出舱口光环网格释放失败 -> ${it.message}") }
+        runCatching { boardingRingMaterial.close() }
+            .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 地面光圈材质释放失败 -> ${it.message}") }
+        runCatching { boardingRingMesh.close() }
+            .onFailure { Log.w(TAG_SURFACE_SHIP, "EGRESS: 地面光圈网格释放失败 -> ${it.message}") }
     }
 
     /**
@@ -552,7 +615,12 @@ class SurfaceShipRig private constructor(
                 pillars[anchor.slot] = pillar
             }
 
-            val ringMesh = MeshResource.createWithMeshModel(hatchRingMeshModel(), hatchRingBoundingBox(), "HatchRing")
+            val ringMesh =
+                MeshResource.createWithMeshModel(
+                    ringMeshModel(HATCH_RING_INNER_RADIUS_M, HATCH_RING_OUTER_RADIUS_M),
+                    ringBoundingBox(HATCH_RING_OUTER_RADIUS_M),
+                    "HatchRing",
+                )
             val ringMaterial =
                 UnlitMaterial.create(BlendingMode.ADD).apply {
                     setBaseColor(PILLAR_COLOR)
@@ -574,6 +642,35 @@ class SurfaceShipRig private constructor(
                 rings[anchor.slot] = ring
             }
 
+            // 地面回舱光圈：位置由 [place] 写到接引光柱落点；初始隐藏（ON_SURFACE 之前不可见）
+            val boardingRingMesh =
+                MeshResource.createWithMeshModel(
+                    ringMeshModel(BOARDING_RING_INNER_RADIUS_M, BOARDING_RING_OUTER_RADIUS_M),
+                    ringBoundingBox(BOARDING_RING_OUTER_RADIUS_M),
+                    "BoardingRing",
+                )
+            val boardingRingMaterial =
+                UnlitMaterial.create(BlendingMode.ADD).apply {
+                    setBaseColor(BOARDING_RING_COLOR)
+                    setCullingMode(MaterialCullingMode.NONE)
+                    setDepthWrite(false)
+                    setDepthTest(true)
+                    setApplyToneMapping(false)
+                }
+            val boardingRing =
+                ModelEntity(mesh = boardingRingMesh, material = boardingRingMaterial).apply {
+                    setName("SurfaceShipBoardingRing")
+                    transformOf(this)?.setPosition(
+                        Vector3(
+                            HatchAnchors.middle.xM.toFloat(),
+                            HatchAnchors.middle.yM.toFloat(),
+                            HatchAnchors.middle.zM.toFloat(),
+                        ),
+                    )
+                }
+            setEntityVisible(boardingRing, false)
+            root.addChild(boardingRing)
+
             content.addEntity(root)
 
             val skeletonRoots = runCatching { hull.findSkeletonRootEntity(true).toList() }
@@ -589,7 +686,7 @@ class SurfaceShipRig private constructor(
             Log.i(
                 TAG_SURFACE_SHIP,
                 "EGRESS: 飞船整机已加载 骨架根=${skeletonRoots.size} 动画=$animationNames 光柱=3 光环=3 " +
-                    "显示缩放=${ShipLandingGear.DISPLAY_SCALE}",
+                    "地面光圈=1 显示缩放=${ShipLandingGear.DISPLAY_SCALE}",
             )
             return SurfaceShipRig(
                 root = root,
@@ -600,6 +697,9 @@ class SurfaceShipRig private constructor(
                 ringMaterial = ringMaterial,
                 pillars = pillars,
                 rings = rings,
+                boardingRing = boardingRing,
+                boardingRingMesh = boardingRingMesh,
+                boardingRingMaterial = boardingRingMaterial,
                 skeletonRoots = skeletonRoots,
                 deployAnimation = deployAnimation,
             )
@@ -661,12 +761,16 @@ private fun setSubtreeVisible(root: Entity, visible: Boolean) {
 }
 
 /**
- * 出舱口光环的几何：XZ 平面上的**圆环**（内 / 外两根圆，法线 +Y）。
+ * 圆环的几何：XZ 平面上的**圆环**（内 / 外两根圆，法线 +Y）。
  *
  * 为什么自己建而不是用 `createCylinder`：圆柱是实心盘，套在出舱口上会盖住贴图里的蓝圈，
  * 玩家就看不到"光柱是从哪个口出来的"。圆环只有一个薄圈，正好描出那个圆。
+ * 出舱口光环与地面回舱光圈共用这套几何，半径由调用方给。
+ *
+ * @param innerRadiusM 内圈半径（米，恒 > 0）
+ * @param outerRadiusM 外圈半径（米，必须大于内圈）
  */
-private fun hatchRingMeshModel(): MeshModel {
+private fun ringMeshModel(innerRadiusM: Float, outerRadiusM: Float): MeshModel {
     val segments = 48
     val positions = ArrayList<Vector3>((segments + 1) * 2)
     val normals = ArrayList<Vector3>((segments + 1) * 2)
@@ -675,8 +779,8 @@ private fun hatchRingMeshModel(): MeshModel {
         val angle = Math.PI * 2.0 * index / segments
         val cos = kotlin.math.cos(angle).toFloat()
         val sin = kotlin.math.sin(angle).toFloat()
-        positions.add(Vector3(cos * HATCH_RING_INNER_RADIUS_M, 0f, sin * HATCH_RING_INNER_RADIUS_M))
-        positions.add(Vector3(cos * HATCH_RING_OUTER_RADIUS_M, 0f, sin * HATCH_RING_OUTER_RADIUS_M))
+        positions.add(Vector3(cos * innerRadiusM, 0f, sin * innerRadiusM))
+        positions.add(Vector3(cos * outerRadiusM, 0f, sin * outerRadiusM))
         normals.add(Vector3.UP)
         normals.add(Vector3.UP)
         colors.add(Color4.WHITE)
@@ -704,8 +808,8 @@ private fun hatchRingMeshModel(): MeshModel {
     )
 }
 
-/** 光环包围盒（本地坐标）：覆盖外圈，Y 给 1 cm 余量方便剔除判定。 */
-private fun hatchRingBoundingBox(): BoundingBox {
-    val half = HATCH_RING_OUTER_RADIUS_M * 1.1f
+/** 圆环包围盒（本地坐标）：覆盖外圈，Y 给 1 cm 余量方便剔除判定。 */
+private fun ringBoundingBox(outerRadiusM: Float): BoundingBox {
+    val half = outerRadiusM * 1.1f
     return BoundingBox(Vector3.ZERO, Vector3(half, 0.01f, half))
 }

@@ -1,6 +1,10 @@
 package com.spacetraveler.browser.adapter
 
 import android.util.Log
+import com.spacetraveler.browser.BrowserTile
+import com.spacetraveler.browser.BrowserTileTarget
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +62,27 @@ fun BrowserHostPage() {
         onDispose { state.removeListener(listener) }
     }
 
+    var network by remember { mutableStateOf(false) }
+    val bookmarks = remember { context.getSharedPreferences("browser_bookmarks", 0) }
+    LaunchedEffect(state) {
+        if (state.snapshot.userTiles.isEmpty()) {
+            val saved = runCatching { JSONArray(bookmarks.getString("sites", "[]")) }.getOrNull()
+            if (saved != null) for (i in 0 until saved.length()) {
+                val site = saved.optJSONObject(i) ?: continue
+                val url = site.optString("url")
+                state.addTile(BrowserTile(url, site.optString("name"), BrowserTileTarget.Web(url)))
+            }
+        }
+    }
+    fun saveSites() {
+        val sites = JSONArray()
+        state.snapshot.userTiles.forEach { tile ->
+            val target = tile.target as? BrowserTileTarget.Web ?: return@forEach
+            sites.put(JSONObject().put("url", target.url).put("name", tile.label))
+        }
+        bookmarks.edit().putString("sites", sites.toString()).apply()
+    }
+
     // 引擎：进程级所有者持有，窗口重挂只重新绑定渲染目标，**不重建会话**。
     // 冷启 Gecko 要几秒，且重建会话会让网页从头加载（返回浏览时会丢滚动位置）。
     val engine = remember { BrowserWindowOwner.attach(context) }
@@ -65,7 +90,7 @@ fun BrowserHostPage() {
     // 影院模式：收起导航 + 标签行，网页占满整块窗口。
     // 状态放在 `BrowserSessionState`（唯一写者）而不是窗口内 `remember`：
     // 进沉浸会关 Stage、窗口组合重建，局部状态会让"回来以后导航条自己冒出来"。
-    val chromeHidden = !snapshot.chromeVisible
+    val chromeHidden = snapshot.mode == BrowserMode.WEB && !snapshot.chromeVisible
 
     // 只有"在看网页"时引擎才活跃：在播放器 / 首页时后台页面不该继续跑动画与音频。
     LaunchedEffect(snapshot.mode) {
@@ -113,8 +138,12 @@ fun BrowserHostPage() {
                     // 由页面层的 `LaunchedEffect(currentUrl, loadGeneration)` 统一加载。
                     state.openTile(tile)
                 },
-                onAddTile = { state.setNotice("添加标签：在「流媒体播放」页把网络磁盘或站点加入标签（下一步实现）") },
-                onRemoveTile = { id -> state.removeTile(id) },
+                onAddTile = {
+                    snapshot.currentUrl?.let { url ->
+                        val name = snapshot.pageTitle.ifBlank { android.net.Uri.parse(url).host ?: url }
+                        if (state.addTile(BrowserTile(url, name, BrowserTileTarget.Web(url)))) saveSites()
+                    }
+                },
                 onToggleFullscreen = { state.setChromeVisible(false) },
             )
         }
@@ -129,10 +158,14 @@ fun BrowserHostPage() {
                         onTileClick = { tile ->
                             state.openTile(tile)
                         },
-                        onRemoveTile = { id -> state.removeTile(id) },
+                        onRemoveTile = { id -> state.removeTile(id); saveSites() },
+                        onLibrary = { network = it; state.openHub() },
                     )
                 BrowserMode.HUB ->
                     BrowserHubPage(
+                        notice = snapshot.notice,
+                        network = network,
+                        selectNetwork = { network = it },
                         state = state,
                         onPlay = { url, projection, title ->
                             state.requestPlayback(url, projection, title)

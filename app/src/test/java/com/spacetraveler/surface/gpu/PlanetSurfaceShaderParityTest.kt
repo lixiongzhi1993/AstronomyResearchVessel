@@ -408,7 +408,7 @@ class PlanetSurfaceShaderParityTest {
                 "${file.name} 的主函数必须在 colorOut 之前接收 vec3 hazeColor、六个探针端口、demRealElevation 开关（P3）、" +
                     "五个地貌槽（P2-B5b）、V1 的云带 / 天空光学三端口与 V7 的日盘角径端口",
                 Regex(
-                    """vec3\s+hazeColor\s*,\s*vec3\s+probeTexColor\s*,\s*vec3\s+probeUvColor\s*,\s*vec3\s+probeDemColor\s*,\s*vec3\s+probeDemMapColor\s*,\s*vec3\s+probeDemNorth\s*,\s*vec3\s+probeDemSouth\s*,\s*vec3\s+probeDemEast\s*,\s*vec3\s+probeDemWest\s*,\s*float\s+demRealElevation\s*,\s*vec3\s+probeAlbedoColor\s*,\s*vec3\s+landformCraterLarge\s*,\s*vec3\s+landformCraterSmall\s*,\s*vec3\s+landformCanyon\s*,\s*vec3\s+landformVolcano\s*,\s*vec3\s+landformDune\s*,\s*vec3\s+cloudDeck\s*,\s*vec3\s+cloudDeckEdge\s*,\s*vec3\s+ozoneTau\s*,\s*float\s+sunHalfAngleDeg\s*,\s*out\s+vec3\s+colorOut""",
+                    """vec3\s+hazeColor\s*,\s*vec3\s+probeTexColor\s*,\s*vec3\s+probeUvColor\s*,\s*vec3\s+probeDemColor\s*,\s*vec3\s+probeDemMapColor\s*,\s*vec3\s+probeDemNorth\s*,\s*vec3\s+probeDemSouth\s*,\s*vec3\s+probeDemEast\s*,\s*vec3\s+probeDemWest\s*,\s*float\s+demRealElevation\s*,\s*vec3\s+probeAlbedoColor\s*,\s*vec3\s+landformCraterLarge\s*,\s*vec3\s+landformCraterSmall\s*,\s*vec3\s+landformCanyon\s*,\s*vec3\s+landformVolcano\s*,\s*vec3\s+landformDune\s*,\s*vec3\s+cloudDeck\s*,\s*vec3\s+cloudDeckEdge\s*,\s*vec3\s+ozoneTau\s*,\s*float\s+sunHalfAngleDeg\s*,(?:\s|//[^\n]*\n)*float\s+skinAtlas\s*,\s*out\s+vec3\s+colorOut""",
                 ).containsMatchIn(source),
             )
             assertTrue(
@@ -426,14 +426,19 @@ class PlanetSurfaceShaderParityTest {
             Regex("""float3\s+inputs:Default_32\b""").findAll(sceneText).count(),
         )
         assertEquals(
-            "输出端口必须顺延到 Default_52（P0 / P1 / P2 / P3 七条连线 + P2-B4 反照率 + P2-B5b 五个地貌槽 + V1 三个云带 / 天空端口 + V7 日盘角径）",
+            "输出端口必须顺延到 Default_53（P0 / P1 / P2 / P3 七条连线 + P2-B4 反照率 + P2-B5b 五个地貌槽 + V1 三个云带 / 天空端口 + V7 日盘角径 + P1b 皮肤图集开关）",
             2,
-            Regex("""color3f\s+outputs:Default_52\b""").findAll(sceneText).count(),
+            Regex("""color3f\s+outputs:Default_53\b""").findAll(sceneText).count(),
         )
         assertEquals(
-            "UnlitSurface 必须接到 Default_52",
+            "UnlitSurface 必须接到 Default_53",
             2,
-            sceneText.split("CustomFunction.outputs:Default_52").size - 1,
+            sceneText.split("CustomFunction.outputs:Default_53").size - 1,
+        )
+        assertEquals(
+            "两份材质都要有 P1b 的皮肤图集开关端口 float inputs:Default_52（连线到 SkinAtlas 节点）",
+            2,
+            Regex("""float\s+inputs:Default_52\.connect\s*=\s*</Root/[^>]*/SkinAtlas\.outputs:out>""").findAll(sceneText).count(),
         )
         assertEquals(
             "两份材质都要有 V7 的日盘角径端口 float inputs:Default_51（标量、未接线、默认 1 AU）",
@@ -556,13 +561,20 @@ class PlanetSurfaceShaderParityTest {
             2,
             sceneText.split("def Shader \"DemElevationImage\"").size - 1,
         )
-        assertEquals(
-            "接 DemUv 的采样节点 = DEM 高程 + 反照率（每份材质两个 ⇒ 4）",
-            4,
-            Regex(
-                """vector2f\s+inputs:texcoord\.connect\s*=\s*</Root/PlanetSurface(Lite)?/PlanetSurface(Lite)?Material/DemUv\.outputs:out>""",
-            ).findAll(sceneText).count(),
-        )
+        for (surface in listOf("PlanetSurface", "PlanetSurfaceLite")) {
+            val path = "/Root/$surface/${surface}Material"
+            for ((node, uv) in listOf("DemElevationImage" to "DemUv", "AlbedoImage" to "MapUV")) {
+                val blocks = sceneText.split("def Shader \"$node\"").drop(1).map { it.substringBefore("}") }
+                assertEquals("$surface $node must sample $uv", 1, blocks.count {
+                    it.contains("inputs:texcoord.connect = <$path/$uv.outputs:out>")
+                })
+            }
+        }
+        // The squared sine must stay normal even in half precision when all cap axes are zero.
+        for (block in sceneText.split("def Shader \"CapSafe\"").drop(1)) {
+            val floor = block.substringBefore("}").substringAfter("inputs:in2 = ").substringBefore("\n").trim()
+            assertTrue(floor.toFloat() >= 1f / 16384f)
+        }
         assertEquals(
             "整幅预览节点 def Shader \"DemMapPreview\" 要有 2 个（每份材质一个）",
             2,

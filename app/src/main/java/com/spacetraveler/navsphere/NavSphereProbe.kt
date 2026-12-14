@@ -102,8 +102,8 @@ fun navSphereProbeSamples(
     val reticlePoint = center + reticleDirection * radius
     return state.targetMarkers.map { marker ->
         val skyDirection = marker.directionSky.normalized()
-        // 光点在天球坐标里，实体按 R 摆位。
-        val dotDirection = state.skyRotation.rotate(skyDirection).normalized()
+        // 光点画在**目标光点层**的旋转下（默认 = `R`，贴地带 ≠ `R_ground`）。
+        val dotDirection = state.targetSkyRotation.rotate(skyDirection).normalized()
         val dotPoint = center + dotDirection * radius
         // 船体坐标下的极角 / 方位角：这就是"目标离准星多少度、在哪个方向"。
         val bodyDirection = navTargetBodyDirection(shipAttitude, skyDirection)

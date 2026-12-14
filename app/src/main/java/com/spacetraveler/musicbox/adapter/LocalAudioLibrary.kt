@@ -23,6 +23,7 @@ data class LocalAudioEntry(
     val artist: String?,
     val durationMs: Long,
     val sizeBytes: Long,
+    val folder: String,
 ) {
     /** 列表里显示的名字（标签标题优先，退回文件名）。 */
     val label: String
@@ -61,15 +62,16 @@ object LocalAudioLibrary {
      * 所以用 `IS_MUSIC != 0 OR DURATION > 0` 兜住 adb push / 下载进来的音频。
      *
      * @param context 任意上下文（内部用 `applicationContext`）
-     * @param limit 最多返回多少首（平板一屏放不下更多；默认 [DEFAULT_LIMIT]）
      * @return 音频列表；查询失败为空列表
      */
-    fun list(context: Context, limit: Int = DEFAULT_LIMIT): List<LocalAudioEntry> {
+    fun list(context: Context): List<LocalAudioEntry> {
         val app = context.applicationContext
         val projection =
             arrayOf(
                 MediaStore.Audio.Media._ID,
                 MediaStore.Audio.Media.DISPLAY_NAME,
+                MediaStore.Audio.Media.RELATIVE_PATH,
+                MediaStore.Audio.Media.VOLUME_NAME,
                 MediaStore.Audio.Media.TITLE,
                 MediaStore.Audio.Media.ARTIST,
                 MediaStore.Audio.Media.DURATION,
@@ -89,13 +91,15 @@ object LocalAudioLibrary {
                         val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
                         val nameIndex =
                             cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+                        val pathIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.RELATIVE_PATH)
+                        val volumeIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.VOLUME_NAME)
                         val titleIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
                         val artistIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
                         val durationIndex =
                             cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
                         val sizeIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
                         buildList {
-                            while (cursor.moveToNext() && size < limit) {
+                            while (cursor.moveToNext()) {
                                 val id = cursor.getLong(idIndex)
                                 val sizeBytes = cursor.getLong(sizeIndex)
                                 // 0 字节的条目（扫描残留 / 未下载完）加了也生成不了唱片，直接跳过
@@ -114,6 +118,8 @@ object LocalAudioLibrary {
                                         artist = cursor.getString(artistIndex),
                                         durationMs = cursor.getLong(durationIndex),
                                         sizeBytes = sizeBytes,
+                                        folder = listOf(cursor.getString(volumeIndex), cursor.getString(pathIndex))
+                                            .filterNotNull().joinToString("/").trim('/'),
                                     ),
                                 )
                             }
@@ -124,14 +130,6 @@ object LocalAudioLibrary {
             .onFailure { Log.w(TAG, "MUSICBOX: 读本机音乐失败 -> ${it.message}") }
             .getOrDefault(emptyList())
     }
-
-    /**
-     * 默认条数上限。
-     *
-     * 平板右侧面板一屏大约能放 8 行，20 首够用且查询/渲染都便宜；
-     * 再多只会让"往下翻"变成一长串滚动，不是这次要解决的体验问题。
-     */
-    const val DEFAULT_LIMIT = 20
 
     private const val TAG = "SpaceTraveler"
 }

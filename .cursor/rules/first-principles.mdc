@@ -82,6 +82,10 @@ alwaysApply: true
 
 **自动驾驶模块是"玩家操作的替代者"，不是"导演"。**
 
+> 本节的适用范围是**一切系统正常机制**（航段、接近、起降、停靠、跃迁、换带、路线执行），
+> 不只自动驾驶模块；判定口径（出现直接摆位 = 临时测试操作或 bug）见
+> [`no-ship-teleport.mdc`](no-ship-teleport.mdc)。
+
 | 允许 | 禁止 |
 | --- | --- |
 | 调用飞船操作接口：姿态输入、推力杆、档位请求、目标锁定、降落请求、起飞请求 | **直接设定飞船位置 / 姿态 / 高度** |
@@ -159,6 +163,7 @@ alwaysApply: true
 ## 七、相关
 
 - 解耦与接口：`modular-decoupling.mdc`（扩展点、唯一写者、异步）
+- 飞船位移的连续性与"禁止直接摆位"的判定：`no-ship-teleport.mdc`
 - 无法决策时先实测：`research-before-decide.mdc`
 - 设计与需求变更留痕：`design-change-report.mdc`
 - 名词口径：`glossary.mdc`

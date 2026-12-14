@@ -188,6 +188,31 @@ fun slideDeltaOnPlane(fromHandM: Vec3, toHandM: Vec3, frame: PlaneFrame): Point2
     return Point2(Vec3.dot(delta, frame.rightAxis), Vec3.dot(delta, frame.upAxis))
 }
 
+private const val GUIDE_RADIUS_M = 1f
+
+/** Squared distance from the held centroid to the nearest supported wall point. */
+internal fun HostSurface.nearGrip(center: Vec3): Boolean {
+    if (!isWall) return false
+    val d = center - frame.originM
+    val depth = Vec3.dot(d, frame.normalAxis)
+    val budget = GUIDE_RADIUS_M * GUIDE_RADIUS_M - depth * depth
+    if (budget < 0f) return false
+    val u = Vec3.dot(d, frame.rightAxis)
+    val v = Vec3.dot(d, frame.upAxis)
+    fun within(left: Float, right: Float, bottom: Float, top: Float): Boolean {
+        if (left > right || bottom > top) return false
+        val dx = u - u.coerceIn(left, right)
+        val dy = v - v.coerceIn(bottom, top)
+        return dx * dx + dy * dy <= budget
+    }
+    val w = hostPlane.halfWidthM
+    val h = hostPlane.halfHeightM
+    if (!within(-w, w, -h, h)) return false
+    return patches.isEmpty() || patches.any {
+        within(maxOf(-w,it.minU), minOf(w,it.maxU), maxOf(-h,it.minV), minOf(h,it.maxV))
+    }
+}
+
 /**
  * 一面墙的自动吸附结果。
  *
@@ -241,6 +266,7 @@ fun autoSnapTarget(
         if (angle >= maxAngleDeg) continue
         val anchor = frame.toPlane(centerM)
         if (!surface.hostPlane.contains(anchor)) continue
+        if (surface.patches.isNotEmpty() && surface.patches.none { it.contains(anchor.x, anchor.y) }) continue
         val candidate = WallSnap(surface = surface, planeAnchor = anchor, distanceM = distance, angleDeg = angle)
         best = betterSnap(best, candidate) ?: continue
     }

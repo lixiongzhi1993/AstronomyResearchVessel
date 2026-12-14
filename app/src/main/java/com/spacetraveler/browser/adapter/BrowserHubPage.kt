@@ -1,6 +1,10 @@
 package com.spacetraveler.browser.adapter
 
+import android.content.ClipboardManager
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +37,7 @@ import com.spacetraveler.browser.BrowserSessionState
 import com.spacetraveler.browser.RemoteDrive
 import com.spacetraveler.browser.RemoteDriveKind
 import com.spacetraveler.browser.RemoteEntry
+import com.spacetraveler.browser.importDriveAddress
 import com.spacetraveler.browser.parentRemotePath
 import com.spacetraveler.media.MediaProjection
 import kotlinx.coroutines.Dispatchers
@@ -64,6 +69,9 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 fun BrowserHubPage(
+    notice: String?,
+    network: Boolean,
+    selectNetwork: (Boolean) -> Unit,
     state: BrowserSessionState,
     onPlay: (url: String, projection: MediaProjection, title: String) -> Unit,
 ) {
@@ -84,13 +92,9 @@ fun BrowserHubPage(
         onDispose { MediaPermission.setResultHandler(null) }
     }
 
-    // 第一次进本页时主动要一次权限。只在"还没授权"时发，避免每次重组都弹窗。
-    LaunchedEffect(Unit) {
-        if (!videosReadable) MediaPermission.request(context)
-    }
-
     // 读媒体库要跨进程（`ContentResolver`），放 IO 线程；主线程只接结果。
-    LaunchedEffect(refreshKey, videosReadable) {
+    LaunchedEffect(refreshKey, videosReadable, network) {
+        if (network) return@LaunchedEffect
         localVideos = if (videosReadable) withContext(Dispatchers.IO) { LocalVideoLibrary.list(context) } else null
     }
 
@@ -98,8 +102,8 @@ fun BrowserHubPage(
         modifier =
             Modifier.fillMaxSize()
                 .background(BrowserTheme.paper)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 20.dp),
+
+                .padding(horizontal = 40.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(
@@ -108,133 +112,134 @@ fun BrowserHubPage(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
-                text = "流媒体播放",
+                text = "媒体库",
                 color = BrowserTheme.ink,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.SemiBold,
             )
+            Action("本机视频", !network) { selectNetwork(false) }
+            Action("网络磁盘", network) { selectNetwork(true) }
             Box(modifier = Modifier.weight(1f))
-            // 权限可能是在系统设置里刚改的，所以每次刷新都重新读一遍实际授权状态，
-            // 不能只信本地缓存（否则撤销/授予之后必须重开页面才能生效）。
-            HubActionButton(label = "刷新") {
-                videosReadable = MediaPermission.isGranted(context)
-                refreshKey += 1
+            if (!network) {
+                Action("刷新列表") {
+                    videosReadable = MediaPermission.isGranted(context)
+                    refreshKey += 1
+                }
+            } else if (browsing == null && !adding && drives.isNotEmpty()) {
+                Action("添加网络磁盘", true) { adding = true }
             }
         }
-
-        // ---- 本机视频 ----
-        HubSectionTitle("本机视频")
-        val videos = localVideos
-        when {
-            !videosReadable -> {
-                HubHint("需要「视频」读取权限才能列出本机视频")
-                HubActionButton(label = "授权") {
-                    // 已经授权（例如刚在系统设置里打开）时 request() 不会再发请求，
-                    // 就地刷新状态，避免按钮看起来没反应。
-                    if (!MediaPermission.request(context)) {
-                        videosReadable = MediaPermission.isGranted(context)
-                        refreshKey += 1
+        if (!network) {
+            val videos = localVideos
+            when {
+                !videosReadable -> LibraryWelcome(false, "查看本机视频", "允许访问视频后，可在这里选择播放方式。") {
+                    Action("允许读取视频", true) {
+                        if (!MediaPermission.request(context)) videosReadable = MediaPermission.isGranted(context)
                     }
                 }
-            }
-            videos == null ->
-                HubHint("正在读取本机视频…")
-            videos.isEmpty() -> {
-                HubHint("本机没有找到视频")
-                HubHint("把视频放到设备的 Movies 目录后系统会自动索引（模拟器：adb push 到 /sdcard/Movies）")
-            }
-            else ->
-                videos.forEach { entry ->
-                    HubRow(
-                        title = entry.displayName,
-                        subtitle = "${formatDuration(entry.durationMs)} · ${formatBytes(entry.sizeBytes)}",
-                        actions = playActions { projection ->
-                            onPlay(entry.uri, projection, entry.displayName)
-                        },
-                    )
+                videos == null -> HubHint("正在读取本机视频…")
+                videos.isEmpty() -> LibraryWelcome(false, "本机暂无视频", "将视频放入设备的 Movies 文件夹，然后刷新列表。") {
+                    Action("浏览网络磁盘", true) { selectNetwork(true) }
                 }
-        }
-
-        HairlineDivider()
-
-        // ---- 网络磁盘 ----
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            HubSectionTitle("网络磁盘（SMB / WebDAV）")
-            Box(modifier = Modifier.weight(1f))
-            HubActionButton(label = if (adding) "取消添加" else "添加") { adding = !adding }
-        }
-
-        if (adding) {
-            AddDriveForm(
-                onCancel = { adding = false },
-                onAdd = { kind, endpoint, username, password, label ->
-                    val created = store.create(kind, endpoint, username, password, label)
-                    if (created == null) {
-                        state.setNotice("地址无效：请填写形如 smb://nas/share 或 https://nas/dav 的地址")
-                    } else {
-                        store.save(created)
-                        drives = store.list()
-                        adding = false
-                        state.setNotice("已添加网络磁盘「${created.label}」")
+                else -> {
+                    var filter by remember { mutableStateOf("") }
+                    val matches = remember(filter, videos) {
+                        videos.filter { it.displayName.contains(filter.trim(), ignoreCase = true) }
                     }
-                },
-            )
-        }
-
-        val current = browsing
-        if (current == null) {
-            if (drives.isEmpty()) {
-                HubHint("还没有添加网络磁盘。添加一台 NAS 或 Windows 共享后，可以在这里浏览目录直接播放。")
-            } else {
-                drives.forEach { drive ->
-                    HubRow(
-                        title = drive.label,
-                        subtitle = "${drive.kindLabel} · ${drive.endpoint}",
-                        actions =
-                            listOf(
-                                "浏览" to { browsing = drive },
-                                "删除" to {
-                                    store.remove(drive.id)
-                                    drives = store.list()
-                                },
-                            ),
-                    )
+                    SearchField(value = filter, onValueChange = { filter = it }, onSearch = { filter = it },
+                        placeholder = { Text("按文件名搜索 · 共 ${videos.size} 个视频", color = BrowserTheme.inkSecondary) },
+                        modifier = Modifier.fillMaxWidth())
+                    if (matches.isEmpty()) HubHint("没有匹配的视频，请更换关键词。")
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(matches, key = { it.uri }) { entry ->
+                            HubRow(
+                                title = entry.displayName,
+                                subtitle = "${formatDuration(entry.durationMs)} · ${formatBytes(entry.sizeBytes)}",
+                                actions = playActions { projection -> onPlay(entry.uri, projection, entry.displayName) },
+                            )
+                        }
+                    }
                 }
             }
         } else {
-            RemoteBrowseView(
-                drive = current,
-                onBack = { browsing = null },
-                onPlay = onPlay,
-            )
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) library@{
+                notice?.let { HubHint(it) }
+                if (adding) {
+                    AddDriveForm(
+                        onCancel = { adding = false },
+                        onAdd = { kind, endpoint, username, password, label ->
+                            val created = store.create(kind, endpoint, username, password, label)
+                            if (created == null) {
+                                state.setNotice("地址无效：请填写形如 smb://nas/share 或 https://nas/dav 的地址")
+                            } else {
+                                store.save(created)
+                                drives = store.list()
+                                adding = false
+                                state.setNotice("已添加网络磁盘「${created.label}」")
+                            }
+                        },
+                    )
+                }
+
+                if (adding) return@library
+                val current = browsing
+                if (current == null) {
+                    if (drives.isEmpty()) {
+                        LibraryWelcome(true, "连接网络磁盘", "添加 SMB 共享或 WebDAV 地址，直接浏览和播放网络视频。") {
+                            Action("添加网络磁盘", true) { adding = true }
+                        }
+                    } else {
+                        drives.forEach { drive ->
+                            HubRow(
+                                title = drive.label,
+                                subtitle = "${drive.kindLabel} · ${drive.endpoint}",
+                                actions =
+                                    listOf(
+                                        "浏览" to { browsing = drive },
+                                        "删除" to {
+                                            store.remove(drive.id)
+                                            drives = store.list()
+                                        },
+                                    ),
+                            )
+                        }
+                    }
+                } else {
+                    RemoteBrowseView(
+                        drive = current,
+                        onBack = { browsing = null },
+                        onPlay = onPlay,
+                    )
+                }
+            }
         }
     }
 }
 
-/**
- * 三个投影按钮的动作列表。
- *
- * 每行都是同一组（3D / 180° 3D / 全景）：用户点哪个就按哪个投影播。
- * 抽成函数是为了让"本机视频"与"网络磁盘视频"两处**必然一致** ——
- * 两处各写一份的典型漂移是"网络磁盘少了 180° 3D"。
- */
-private fun playActions(onChoose: (MediaProjection) -> Unit): List<Pair<String, () -> Unit>> =
-    listOf(
-        "3D" to { onChoose(MediaProjection.FLAT_SBS) },
-        "180° 3D" to { onChoose(MediaProjection.PANORAMA_180_SBS) },
-        "全景" to { onChoose(MediaProjection.PANORAMA_360) },
-    )
+@Composable
+private fun LibraryWelcome(network: Boolean, title: String, detail: String, action: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().heightIn(min = 370.dp).clip(RoundedCornerShape(24.dp))
+        .background(BrowserTheme.surface).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)) {
+        LibraryIcon(network)
+        Text(title, fontSize = 25.sp, color = BrowserTheme.ink, fontWeight = FontWeight.SemiBold)
+        HubHint(detail)
+        action()
+    }
+}
 
-/** 添加网络磁盘的表单（地址 / 名字 / 账号 / 口令）。 */
+private fun playActions(onChoose: (MediaProjection) -> Unit): List<Pair<String, () -> Unit>> =
+    viewingModes.map { (label, mode) -> label to { onChoose(mode) } }
+
 @Composable
 private fun AddDriveForm(
     onCancel: () -> Unit,
     onAdd: (RemoteDriveKind, String, String, String, String) -> Unit,
 ) {
+    val context = LocalContext.current
+    var importHint by remember { mutableStateOf("可从系统剪贴板导入 SMB 或 WebDAV 地址，账号密码需另填。") }
     var kind by remember { mutableStateOf(RemoteDriveKind.WEBDAV) }
     var endpoint by remember { mutableStateOf("") }
     var label by remember { mutableStateOf("") }
@@ -256,7 +261,25 @@ private fun AddDriveForm(
                     emphasis = kind == option,
                 ) { kind = option }
             }
+            HubActionButton(label = "从系统剪贴板导入") {
+                val address = runCatching {
+                    context.getSystemService(ClipboardManager::class.java)?.primaryClip
+                        ?.getItemAt(0)?.let { it.text ?: it.uri?.toString() }
+                        ?.let { importDriveAddress(it.toString()) }
+                }.getOrNull()
+                if (address == null) {
+                    importHint = "请先复制 smb://主机/共享、Windows 共享路径或 HTTP(S) 地址，不含账号、密码和查询参数。"
+                } else {
+                    kind = address.first
+                    endpoint = address.second
+                    username = ""
+                    password = ""
+                    label = ""
+                    importHint = "已导入地址。请核对服务器并按需填写账号、密码后保存。"
+                }
+            }
         }
+        HubHint(importHint)
         SearchField(
             value = endpoint,
             onValueChange = { endpoint = it },
@@ -401,60 +424,47 @@ private fun RemoteBrowseView(
 /** 一行：左边名字与副标题，右边若干动作按钮。 */
 @Composable
 private fun HubRow(title: String, subtitle: String, actions: List<Pair<String, () -> Unit>>) {
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(BrowserTheme.surface)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(text = title, color = BrowserTheme.ink, fontSize = 16.sp)
-            Text(text = subtitle, color = BrowserTheme.inkTertiary, fontSize = 13.sp)
+    val video = actions.size == viewingModes.size
+    var expanded by remember(title, subtitle) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(BrowserTheme.surface)
+        .padding(18.dp, 14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f).clickable(enabled = actions.isNotEmpty()) { actions.firstOrNull()?.second?.invoke() }.padding(vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = BrowserTheme.ink, fontSize = 19.sp, fontWeight = FontWeight.Medium)
+                Text(subtitle, color = BrowserTheme.inkTertiary, fontSize = 15.sp)
+            }
+            if (video) {
+                Action("平面播放", true, click = actions.first().second)
+                Action(if (expanded) "收起" else "3D / 全景", expanded) { expanded = !expanded }
+            } else {
+                actions.forEach { (label, action) ->
+                    if (label == "删除") {
+                        if (expanded) {
+                            Action("取消") { expanded = false }
+                            Action("确认删除", danger = true, click = action)
+                        } else Action("删除", danger = true) { expanded = true }
+                    } else Action(label, true, click = action)
+                }
+            }
         }
-        actions.forEach { (label, action) ->
-            HubActionButton(label = label, onClick = action)
+        if (video && expanded) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End)) {
+                actions.drop(1).forEach { (label, action) -> Action(label, click = action) }
+            }
         }
     }
 }
 
-/** 小动作按钮（`emphasis` = 这一步是主操作：强调色实底 + 白字）。 */
 @Composable
 private fun HubActionButton(label: String, emphasis: Boolean = false, onClick: () -> Unit) {
-    Box(
-        modifier =
-            Modifier.height(36.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (emphasis) BrowserTheme.accent else BrowserTheme.sunken)
-                .clickable { onClick() }
-                .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (emphasis) BrowserTheme.onAccent else BrowserTheme.ink,
-            fontSize = 15.sp,
-        )
-    }
-}
-
-/** 小节标题。 */
-@Composable
-private fun HubSectionTitle(text: String) {
-    Text(
-        text = text,
-        color = BrowserTheme.inkSecondary,
-        fontSize = 15.sp,
-        fontWeight = FontWeight.Medium,
-    )
+    Action(label, emphasis, click = onClick)
 }
 
 /** 一行说明（空列表 / 加载中 / 用法提示）。 */
 @Composable
 private fun HubHint(text: String) {
-    Text(text = text, color = BrowserTheme.inkTertiary, fontSize = 13.sp)
+    Text(text = text, color = BrowserTheme.inkTertiary, fontSize = 16.sp)
 }
 
 /** 协议名的界面写法（与 `RemoteDrive.kindLabel` 同源，供表单里的类型开关用）。 */

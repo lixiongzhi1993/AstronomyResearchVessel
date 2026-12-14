@@ -29,6 +29,11 @@ geckoview = "136.0.20250310180126"
 # 选 `smbj` 而不是 `jcifs-ng`：后者是 LGPL-2.1（传染性需评估），前者 Apache-2.0 可直接用。
 # 传递依赖 slf4j-api / mbassador / asn-one / bcprov-jdk18on 全部可商用。
 smbj = "0.15.0"
+# PICO 平台服务语音识别（PPS Speech Pack，官方《语音转文字》）。
+# **坐标只有 1.0.0 是稳定版**（1.1.1 在 Volcengine 仓库 404，见 KB `pico-device/02-platform-services.md`）。
+# 它把 ASR 引擎放在系统 Matrix 应用里（`com.bytedance.pico.matrix.speech.AsrEngineSingleton`），
+# 所以**只对真机有效**：模拟器没有 Matrix 语音服务，初始化会失败（会自动降级到系统通道）。
+ppsSpeech = "1.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -48,6 +53,7 @@ androidx-annotation = { group = "androidx.annotation", name = "annotation", vers
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 geckoview = { group = "org.mozilla.geckoview", name = "geckoview-omni", version.ref = "geckoview" }
 smbj = { group = "com.hierynomus", name = "smbj", version.ref = "smbj" }
+pps-speech = { group = "com.pico.pps", name = "platform-service-speech", version.ref = "ppsSpeech" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
