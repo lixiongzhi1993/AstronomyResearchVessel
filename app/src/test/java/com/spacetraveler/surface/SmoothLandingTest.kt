@@ -11,13 +11,13 @@ class SmoothLandingTest {
     private val base = CelestialRenderPlacement(100.0, 30.0, 17.46, 140.0)
 
     @Test fun fullAngle90PreservesSilhouette() {
-        val disc = SmoothLanding.discPlacement(base, 45.0)
+        val disc = base.discPlacement(45.0)
         assertEquals(90.0, 2 * Math.toDegrees(asin(disc.renderRadiusM / disc.renderDistanceM)), 1e-9)
         assertEquals(base.renderDistanceM, disc.renderDistanceM, 0.0)
     }
 
     @Test fun touchdownKeepsProjectionFinite() {
-        val disc = SmoothLanding.discPlacement(base, 90.0)
+        val disc = base.discPlacement(90.0)
         assertTrue(disc.renderRadiusM < disc.renderDistanceM)
         assertEquals(89.0, disc.halfAngleDegrees, 0.0)
     }

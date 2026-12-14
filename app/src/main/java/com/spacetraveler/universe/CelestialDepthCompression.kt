@@ -65,7 +65,18 @@ data class CelestialRenderPlacement(
     val halfAngleDegrees: Double,
     val idealRenderDistanceM: Double,
     val physicalHalfAngleDegrees: Double = halfAngleDegrees,
-)
+) {
+    // 圆面没有球体前缘穿窗问题。只压缩深度，保持双精度导航计算出的张角。
+    // 与着色器的最近观察距离一致，避免正好 90° 半角时投影奇异。
+    fun discPlacement(physicalHalfDeg: Double): CelestialRenderPlacement {
+        val angle = physicalHalfDeg.coerceIn(0.0, 89.0)
+        return copy(
+            renderRadiusM = renderDistanceM * sin(Math.toRadians(angle)),
+            halfAngleDegrees = angle,
+            physicalHalfAngleDegrees = angle,
+        )
+    }
+}
 
 /**
  * 把语义船位压进舷窗可画深度壳，并给出与物理角径一致的渲染半径。

@@ -4597,7 +4597,7 @@ class PortholeSpace(
             // `active` 名单过滤掉，见 [showBodyImpostors] 的调用点。
             val physicalHalf = sky.physicalHalfAngleDegrees?.toDouble() ?: placement.physicalHalfAngleDegrees
             val smoothDisc = !SmoothLanding.GENERATE_WORLD && physicalHalf >= SurfaceBandSpec.T0_T1_BOUNDARY_DEG
-            val discPlacement = if (smoothDisc) SmoothLanding.discPlacement(placement, physicalHalf) else placement
+            val discPlacement = if (smoothDisc) placement.discPlacement(physicalHalf) else placement
             val wantsLowSphere = !smoothDisc &&
                 plannedTierOf(sky)?.let { it.ordinal >= RenderTier.LOW.ordinal } == true
             val discRecipe =
