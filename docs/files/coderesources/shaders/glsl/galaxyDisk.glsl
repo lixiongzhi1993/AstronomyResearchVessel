@@ -310,5 +310,8 @@ void galaxyDisk(
         return;
     }
 
-    colorOut = color * max(exposure, 0.0);
+    // Preserve the bulge hue and leave headroom for the additive point cloud.
+    vec3 exposed = color * max(exposure, 0.0);
+    float peak = max(exposed.r, max(exposed.g, exposed.b));
+    colorOut = exposed / (1.0 + peak);
 }
