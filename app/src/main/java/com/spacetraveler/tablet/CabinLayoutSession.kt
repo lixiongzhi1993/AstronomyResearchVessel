@@ -22,7 +22,17 @@ import com.spacetraveler.starmap.immersive.adapter.ImmersiveStarMapHost
 /** One save per object, including all three independently movable cockpit roots.
  * Never interpret the old absolute Stage coordinates as headset offsets. */
 internal class CabinLayoutSession(context: Context, private val deployed: MutableSet<HudInventoryItem>) {
-    private val preferences = context.getSharedPreferences("cabin_head_poses_v1", Context.MODE_PRIVATE)
+    companion object {
+        private const val PREFERENCES_NAME = "cabin_head_poses_v1"
+
+        fun clearSavedLayout(context: Context) {
+            // 旧平板位姿仍用作 tabletVisible 的缺省值，两代存档必须一起清。
+            CabinLayoutStore.clear(context)
+            context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE).edit().clear().apply()
+        }
+    }
+
+    private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
     private val archive = CabinPoseArchive(CabinItem.entries.mapNotNull { item ->
         val raw = runCatching { preferences.getString(item.name, null) }.getOrNull()
         CabinPoseCodec.decode(item, raw)?.let { item to it }

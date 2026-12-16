@@ -389,6 +389,12 @@ const val DEBUG_TABLET_UI_TOUR = false
 const val DEBUG_TABLET_START_IN_FLIGHT = false
 
 /**
+ * 仅诊断构建。开启后每次从启动场景进游戏前，永久清除上次的飞船、舷窗和舱内布置。
+ * 本局仍正常保存。改回 false 并重新编译后，继续最近一次保存的游戏。
+ */
+const val DEBUG_FORCE_FIRST_LAUNCH = true
+
+/**
  * 开局把船头直接对准最近的一个星系团目标。
  *
  * 为什么需要它：模拟器的空间面板只能靠 `adb input tap` 点到按钮，转不动轮盘（KB C13），

@@ -186,7 +186,7 @@ class MusicBoxSystem private constructor(context: Context) {
     private var handBellRecordId: String? = null
     private var bellContactM: Vec3? = null
     private var heldRecord: HeldRecord? = null
-    private val savedOrbits = appContext.getSharedPreferences("musicbox_orbits_v1", Context.MODE_PRIVATE)
+    private val savedOrbits = appContext.getSharedPreferences(ORBIT_PREFERENCES, Context.MODE_PRIVATE)
     private var hologramMotion: HeldRecord? = null
     private var detachedPositionM: Vec3? = null
 
@@ -3211,6 +3211,13 @@ class MusicBoxSystem private constructor(context: Context) {
         "(%.2f, %.2f, %.2f)".format(position.x, position.y, position.z)
 
     companion object {
+
+        private const val ORBIT_PREFERENCES = "musicbox_orbits_v1"
+
+        /** 清除唱片在唱片机上的摆位，保留唱片库和音轨。 */
+        internal fun clearSavedOrbits(context: Context) {
+            context.getSharedPreferences(ORBIT_PREFERENCES, Context.MODE_PRIVATE).edit().clear().apply()
+        }
 
         /** 钢琴（默认）：口径唯一来源是 [MusicBoxInstrument.PIANO]。 */
         const val INSTRUMENT_PIANO: String = MusicBoxInstrument.PIANO
