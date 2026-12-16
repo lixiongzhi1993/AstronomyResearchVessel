@@ -148,7 +148,7 @@ fun TabletShell(host: PortholeEditorHost) {
                 )
 
             TabletRoute.PortholeApp ->
-                if (editorState == null) {
+                if (editorState == null || (editorState.records.isEmpty() && host.roomScanStatus.offersRecovery)) {
                     // 扫描四态（缺口 #3）：扫描中只是等，失败态给「重新扫描 / 演示房间」两个出口。
                     // 状态本身是 Compose state，重试后随之重组，不需要面板自己轮询。
                     PortholeScanGate(
@@ -196,23 +196,23 @@ fun TabletShell(host: PortholeEditorHost) {
                     starMap = host.starMapNavSection,
                     routePanel =
                         RoutePanelState(
-                            rows = routeDraftRows(host.routeDraft, host.routeRunInfo, readoutTexts),
-                            readout = routeReadoutText(host.routeDraft, host.routeRunInfo, readoutTexts),
+                            rows = routeDraftRows(host.displayedRoute, host.routeRunInfo, readoutTexts),
+                            readout = routeReadoutText(host.displayedRoute, host.routeRunInfo, readoutTexts),
                             notice = host.routeNotice,
                             running = host.routeRunInfo.running,
                             canAddWaypoint = host.canAddLockedRouteWaypoint(),
-                            hasWaypoints = !host.routeDraft.isEmpty,
+                            hasWaypoints = !host.displayedRoute.isEmpty,
                         ),
                     onAddRouteWaypoint = { host.addLockedRouteWaypoint() },
+                    onAppendBody = { host.appendRouteWaypoint(it) },
+                    onEditRouteWaypoint = { index, delta -> host.editRouteWaypoint(index, delta) },
                     onRemoveRouteWaypoint = { index -> host.removeRouteWaypoint(index) },
                     onClearRoute = { host.clearRouteDraft() },
                     onStartRoute = { host.startRouteFromDraft() },
                     onStopRoute = { host.stopRouteFromDraft() },
-                    onStarMapDigit = { digit -> host.appendStarMapQueryDigit(digit) },
-                    onStarMapBackspace = { host.backspaceStarMapQuery() },
-                    onStarMapClearQuery = { host.clearStarMapQuery() },
+                    onStarMapQueryChange = { digit -> host.updateStarMapQuery(digit) },
                     onStarMapLock = { id -> host.lockStarMapTarget(id) },
-                    onStarMapToggleBookmark = { id -> host.toggleStarMapBookmark(id) },
+                    onStarMapToggleWaypoint = { id -> host.toggleNavWaypoint(id) },
                     onStarMapClearHistory = { host.clearStarMapHistory() },
                     onLock = { target -> host.lockNavigationTarget(target) },
                     onClearLock = { host.clearNavigationTarget() },

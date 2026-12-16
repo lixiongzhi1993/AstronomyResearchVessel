@@ -49,7 +49,7 @@ class PhotosphereSurfacePainterTest {
         )
 
     /** 恒等转换（天体坐标系 = Stage），便于手算方向。 */
-    private fun painter(appearance: StarAppearance, eyeDistance: Double = eyeDistanceM) =
+    private fun painter(appearance: StarAppearance, eyeDistance: Double = eyeDistanceM, glow: Boolean = false) =
         PhotosphereSurfacePainter(
             appearance = appearance,
             radiusM = solarRadiusM,
@@ -58,7 +58,19 @@ class PhotosphereSurfacePainterTest {
             toBodyZ = DoubleVec3(0.0, 0.0, 1.0),
             centerDirectionUnit = toCenter,
             eyeDistanceM = eyeDistance,
+            photosphereGlow = glow,
         )
+
+    @Test
+    fun `贴近时光球保留同色散射光`() {
+        val ray = rayAt(0.0)
+        val hit = SurfaceRaycast.hit(ray, toCenter, eyeDistanceM, solarRadiusM)!!
+        val plain = painter(plainAppearance()).colorAt(hit, ray, 1.0)
+        val lit = painter(plainAppearance(), glow = true).colorAt(hit, ray, 1.0)
+        assertTrue(lit.green > plain.green && lit.blue > plain.blue)
+        val tint = StarCorona.glowTint(baseColor)
+        assertEquals(tint.green / tint.blue, (lit.green - plain.green) / (lit.blue - plain.blue), 1e-4f)
+    }
 
     /** 绕 +Y 轴偏 ψ 角的射线（球心在 −Z）。 */
     private fun rayAt(psi: Double): DoubleVec3 = DoubleVec3(sin(psi), 0.0, -cos(psi)).normalized()

@@ -89,6 +89,7 @@ object EgressStageTransition {
     fun requestSurface(
         navigator: SpatialNavigator,
         reason: String,
+        fullProbe: Boolean = false,
         onSettled: (Boolean) -> Unit = {},
     ): Boolean {
         if (!transitioning.compareAndSet(false, true)) {
@@ -102,11 +103,12 @@ object EgressStageTransition {
                 val closed = closeStageLogged(navigator, reason)
                 Log.i(TAG_SWITCH, "STAGE-SWITCH[$reason]: closeStage 完成=$closed，开地表 Stage")
                 // 形态固定 `Mixed`：`Full` 会关掉透传，`B2` 面就看不见真实房间了（见 SURFACE_STAGE_STYLE）。
+                val style = SURFACE_STAGE_STYLE
                 opened =
                     openStageLogged(
                         navigator = navigator,
                         id = SURFACE_STAGE_ID,
-                        style = SURFACE_STAGE_STYLE,
+                        style = if (fullProbe) StageStyle.Full else style,
                         reason = "$reason → 地表",
                     )
             } finally {

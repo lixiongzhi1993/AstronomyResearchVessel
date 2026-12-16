@@ -255,9 +255,9 @@ internal const val WORLD_HORIZON_LINE_HALF_WIDTH_DEG = 0.10f
  */
 internal val WORLD_HORIZON_TINT = SkyTint(1.0f, 0.86f, 0.24f)
 
-/** 恒星光斑重建的方向阈值：与上一帧方向的内积低于它（约 0.25°）才重建。 */
+/** 光斑偏移控制在约一个像素，避免亮核脱离小圆面。 */
 internal val STAR_GLARE_REBUILD_DOT: Float =
-    kotlin.math.cos(Math.toRadians(0.25)).toFloat()
+    kotlin.math.cos(Math.toRadians(0.05)).toFloat()
 
 /**
  * 恒星光斑重建的半角阈值（度）。
@@ -265,9 +265,6 @@ internal val STAR_GLARE_REBUILD_DOT: Float =
  * 0.02°：2K 舷窗上不到半个像素，低于它重建纯属浪费；超过它说明"看得见的大小"变了。
  */
 internal const val STAR_GLARE_REBUILD_HALF_ANGLE_DEG = 0.02f
-
-/** 恒星光斑重建的亮度阈值：三通道均值变化小于它就不重建。 */
-internal const val STAR_GLARE_REBUILD_BRIGHTNESS = 0.02f
 
 /**
  * 地表天空层半径缩放的**写入阈值**（相对变化量，无量纲）。
@@ -398,29 +395,6 @@ internal const val BAND_YAW_AXIS_EPSILON_SQUARED = 1e-9f
  * （抵达 14°、远景成员 0.6°），是刻意留的空档。
  */
 internal const val SPHERE_STAR_MIN_HALF_ANGLE_DEG = 2f
-
-/**
- * 黑洞背景星空引力透镜的**阴影半角**（度）：用抵达时的阴影角径定标。
- *
- * 为什么是常量而不是跟着瞬时角径：见 `PortholeSpace.skyLens` 的说明 ——
- * 超巡中阴影角径被连续压缩（2°–14°），逐帧跟随会让 0.3–0.5 s/层的星点重建
- * 卡十几次。14° 是抵达时的阴影半角（`SystemSkyLayout.arrivalDistanceAu` 定标），
- * 此时爱因斯坦环落在 20.3°（= 14° × 1.45），正好压在阴影外侧一圈。
- *
- * 调到 10° 以下：环会贴进阴影边缘（进近时"环在阴影里"，看不见）；
- * 调到 18° 以上：环跑到窗面视场（约 12°）之外，抵达时反而看不到。
- */
-internal const val LENS_SHADOW_HALF_ANGLE_DEG = 14.0
-
-/**
- * 开引力透镜所需的**到站进度**（0–1）。
- *
- * 0.95：进近的最后 5%（约 0.07 s）才开。理由与 [LENS_SHADOW_HALF_ANGLE_DEG] 同源 ——
- * 进近过程中阴影球在放大（0.7°→14°），而透镜用的是到站角径，
- * 早开会看到"小阴影配大环"持续 1.4 s（`STAR_ARRIVAL_APPROACH_SECONDS`）。
- * 0.95 之后阴影已经 ≥ 13°，环与阴影边缘对得上。
- */
-internal const val LENS_APPLY_PROGRESS = 0.95f
 
 /**
  * 纳秒 → 秒（`1e-9`）：注视锥的"最短停留"以秒表达（人眼可分辨量级），

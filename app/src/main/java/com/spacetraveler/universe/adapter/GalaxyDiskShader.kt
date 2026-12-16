@@ -91,7 +91,7 @@ class GalaxyDiskShader(
      * @param diskRadiusM 盘半径的渲染尺寸（米）
      * @return 是否建成；失败返回 `false`（调用方退回 CPU 底盘，不许画成空场景）
      */
-    fun show(properties: GalaxyDiskProperties, diskRadiusM: Float): Boolean {
+    fun show(properties: GalaxyDiskProperties, diskRadiusM: Float, lensStrength: Float = 0f): Boolean {
         val startedAtNanos = System.nanoTime()
         close()
         this.diskRadiusM = diskRadiusM
@@ -131,6 +131,8 @@ class GalaxyDiskShader(
         // （`.usda` 里 `inputs:opacity` 只能给常量），整块四边形按不透明画，
         // 盘外的黑就成了一块盖住房间的黑板（实测整幅均值 40.24）。
         builtMaterial.setBlendingMode(BlendingMode.ADD)
+        // 盘面是叠光层，四边形的透明区域也不得遮掉红移水幕和星点。
+        builtMaterial.setDepthWrite(false)
         // 双面：盘面是"一块发光的面"，从侧面看也不能消失（与 CPU 版同一约定）
         builtMaterial.setCullingMode(MaterialCullingMode.NONE)
 
@@ -154,7 +156,7 @@ class GalaxyDiskShader(
         }
         applyTransform()
         setVisible(visible)
-        if (!applyProperties(properties)) {
+        if (!applyProperties(properties, lensStrength)) {
             Log.w(TAG, "GALAXY-DISK: 参数没有全部写入（画面可能不对，但通道是通的）")
         }
         val millis = (System.nanoTime() - startedAtNanos) / 1_000_000
@@ -354,7 +356,7 @@ class GalaxyDiskShader(
      *
      * @return 是否全部写入且读回一致
      */
-    private fun applyProperties(properties: GalaxyDiskProperties): Boolean {
+    private fun applyProperties(properties: GalaxyDiskProperties, lensStrength: Float = 0f): Boolean {
         val material = material ?: return false
         val values = listOf(
             PARAMETER_AXIS_RATIO to properties.axisRatio,
@@ -372,6 +374,7 @@ class GalaxyDiskShader(
             PARAMETER_SEED to properties.seedOffset,
             PARAMETER_EXPOSURE to exposure,
             PARAMETER_DEBUG to 0f,
+            "CustomFunction_Default_16" to lensStrength,
         )
         var allWritten = true
         for ((name, value) in values) {
@@ -454,7 +457,7 @@ class GalaxyDiskShader(
         private const val MAX_SCALE = GalaxyPointLod.MAX_IN_PLACE_SCALE
 
         /** 放大下限（与 `GalaxyModelRig.MIN_SCALE` 同值）。 */
-        private const val MIN_SCALE = 0.05f
+        private const val MIN_SCALE = 0.001f
 
         /** 方向退化下限（米）。 */
         private const val MINIMUM_DIRECTION_LENGTH = 1e-4f

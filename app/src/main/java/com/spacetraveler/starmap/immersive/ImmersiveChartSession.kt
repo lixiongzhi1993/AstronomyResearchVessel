@@ -54,7 +54,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
 
     /** 现在允不允许操作星图（需求第 7 条：导航飞行期间不能操作）。 */
     val interactionEnabled: Boolean
-        get() = !state.navigating && state.transition == null
+        get() = !state.navigating && state.transition == null && state.pose.lock?.animating != true
 
     /**
      * 换一组参数（平板设置页写入）。
@@ -79,22 +79,28 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
                 safe.softMaxExpandedRadiusM,
             )
             ImmersivePhase.SHELL -> safe.markedStructureRadiusM
-            ImmersivePhase.SELECTED -> landed.containerRadiusM
+            ImmersivePhase.SELECTED -> if (landed.container == null) {
+                safe.markedStructureRadiusM
+            } else {
+                landed.containerRadiusM.coerceIn(safe.minExpandedRadiusM, safe.softMaxExpandedRadiusM)
+            }
         }
         val containerCenter = clampCenter(landed.containerCenterM, containerRadius)
+        val pan = clampPan(landed.panM)
         val selectionCenter = ImmersiveGeometry.clampCenterToCube(
-            landed.selectionCenterM,
+            landed.selectionCenterM + pan,
             safe.markedStructureRadiusM,
             safe.cubeEdgeM,
-        )
+        ) - pan
         state = state.copy(
             params = safe,
             pose = landed.copy(
+                lock = null,
                 containerRadiusM = containerRadius,
                 containerCenterM = containerCenter,
                 selectionRadiusM = safe.markedStructureRadiusM,
                 selectionCenterM = selectionCenter,
-                panM = clampPan(landed.panM),
+                panM = pan,
                 squeezeProgressM = 0.0,
                 reboundRadiusM = null,
             ),
@@ -102,42 +108,36 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
         )
     }
 
-    /**
-     * 选中一个结构（点击微波背景壳 / 点击某个光点）。
-     *
-     * 不满足条件时原样返回 `false`：
-     * - 导航飞行中 / 正在过渡；
-     * - 结构层级不是当前构图的可点选层（见 [ImmersiveChartState.itemTier]）。
-     *
-     * 选中是**瞬时**的（需求第 2 条"点击此球壳时，外围显示细黄色线条圆圈"）：
-     * 结构半径立刻变成"边界 − 1 cm"，圈随之出现。
-     *
-     * @param structure 被点中的结构
-     */
-    fun select(structure: ImmersiveStructure): Boolean {
+    /** 搜索与调试按星表 ID 直接选中，裸手掐捏从 [pinch] 进入。 */
+    fun select(structure: ImmersiveStructure): Boolean = selectAt(structure, null)
+
+    /** 调用方只在稳定捏合的按下沿传入两指中点，位置已换到立方体坐标。 */
+    fun pinch(pointM: Vec3, items: List<ImmersiveStructure>, focus: ImmersiveFocus? = null): Boolean {
+        if (!interactionEnabled) return false
+        if (state.container?.tier == ImmersiveTier.PLANETARY_SYSTEM) {
+            val hit = ImmersiveSystem.pick(state, pointM, items, focus) ?: return false
+            return selectAt(hit, null)
+        }
+        val cell = ImmersivePinchGrid.cellAt(pointM, params.cubeEdgeM) ?: return false
+        val target = ImmersivePinchGrid.target(state, cell, items) ?: return false
+        return selectAt(target, ImmersiveCellLock(cell.relativeTo(state.panM)))
+    }
+
+    private fun selectAt(structure: ImmersiveStructure, lock: ImmersiveCellLock?): Boolean {
         if (!interactionEnabled) return false
         if (!state.canSelect(structure)) return false
-        if (state.pose.selection?.id == structure.id) return false
+        if (lock == null && state.pose.selection?.id == structure.id) return false
         val isShell = structure.tier == ImmersiveTier.COSMIC_MICROWAVE_BACKGROUND
-        val center = if (isShell) {
-            // 壳被拖过：选中点就是它当前显示的位置
-            ImmersiveGeometry.clampCenterToCube(
-                state.pose.panM,
-                params.markedStructureRadiusM,
-                params.cubeEdgeM,
-            )
-        } else {
-            ImmersiveGeometry.clampCenterToCube(
-                structure.centerM,
-                params.markedStructureRadiusM,
-                params.cubeEdgeM,
-            )
-        }
+        // 内容根统一加一次 pan。先在立方体空间夹取，再转回根下局部位置。
+        val pose = state.pose
+        val local = lock?.cell?.center ?: if (isShell) Vec3.ZERO else structure.centerM * pose.layerZoom(params)
+        val center = clampCenter(local + pose.panM, params.markedStructureRadiusM) - pose.panM
         val normalized = if (isShell) microwaveBackground else structure
         state = state.copy(
             pose = state.pose.copy(
                 phase = ImmersivePhase.SELECTED,
                 selection = normalized,
+                lock = lock,
                 selectionRadiusM = params.markedStructureRadiusM,
                 selectionCenterM = center,
                 squeezeProgressM = 0.0,
@@ -153,7 +153,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      * 回到父层构图（有父层 = 展开态，没有 = 微波背景壳），父层姿态不变。
      */
     fun cancelSelection(): Boolean {
-        if (!interactionEnabled) return false
+        if (state.navigating || state.transition != null) return false
         val pose = state.pose
         if (pose.phase != ImmersivePhase.SELECTED) return false
         val phase = if (pose.container == null) ImmersivePhase.SHELL else ImmersivePhase.EXPANDED
@@ -161,6 +161,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
             pose = pose.copy(
                 phase = phase,
                 selection = null,
+                lock = null,
                 selectionRadiusM = params.markedStructureRadiusM,
                 selectionCenterM = Vec3.ZERO,
                 squeezeProgressM = 0.0,
@@ -196,6 +197,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
         val target = pose.copy(
             phase = ImmersivePhase.EXPANDED,
             container = nextContainer,
+            lock = null,
             containerRadiusM = params.minExpandedRadiusM,
             containerCenterM = Vec3.ZERO,
             selection = null,
@@ -263,6 +265,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
         val target = parent.copy(
             phase = ImmersivePhase.SELECTED,
             selection = expanded,
+            lock = null,
             containerRadiusM = parentRadius,
             containerCenterM = parentCenter,
             selectionRadiusM = params.markedStructureRadiusM,
@@ -270,7 +273,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
                 pose.containerCenterM + pose.panM,
                 params.markedStructureRadiusM,
                 params.cubeEdgeM,
-            ),
+            ) - parent.panM,
             squeezeProgressM = 0.0,
             reboundRadiusM = null,
         )
@@ -306,6 +309,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
                 reboundRadiusM = null,
             )
             ImmersivePhase.SELECTED -> pose.copy(
+                panM = Vec3.ZERO,
                 selectionRadiusM = params.markedStructureRadiusM,
                 selectionCenterM = Vec3.ZERO,
                 squeezeProgressM = 0.0,
@@ -336,11 +340,12 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      * 清空展开栈与选中；航线由调用方另行决定（本类不持有航线）。
      */
     fun reset(): Boolean {
+        val cancelled = state.pose.lock?.animating == true && cancelSelection()
         if (!interactionEnabled) return false
         val pose = state.pose
         val target = ImmersiveChartState.initial(params).pose
         poseStack.clear()
-        if (pose == target) return false
+        if (pose == target) return cancelled
         state = state.copy(
             transition = ImmersiveTransition(
                 kind = ImmersiveTransitionKind.RESET,
@@ -394,7 +399,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
                 target
             },
             selectionRadiusM = radius,
-            selectionCenterM = ImmersiveGeometry.clampCenterToCube(centered, radius, params.cubeEdgeM),
+            selectionCenterM = ImmersiveGeometry.clampCenterToCube(centered, radius, params.cubeEdgeM) - pan,
             panM = pan,
             squeezeProgressM = 0.0,
             reboundRadiusM = null,
@@ -427,7 +432,8 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
         if (!interactionEnabled) return false
         val pose = state.pose
         if (pose.phase != ImmersivePhase.SELECTED) return false
-        val movedPan = clampPan(pose.panM + deltaM)
+        val proposed = clampPan(pose.panM + deltaM)
+        val movedPan = clampCenter(pose.selectionCenterM + proposed, pose.selectionRadiusM) - pose.selectionCenterM
         if (movedPan == pose.panM) return false
         state = state.copy(pose = pose.copy(panM = movedPan))
         return true
@@ -453,10 +459,10 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
         val pose = state.pose
         if (pose.phase != ImmersivePhase.SELECTED) return false
         val moved = ImmersiveGeometry.clampCenterToCube(
-            pose.selectionCenterM + deltaM,
-            params.markedStructureRadiusM,
+            pose.selectionCenterM + pose.panM + deltaM,
+            pose.selectionRadiusM,
             params.cubeEdgeM,
-        )
+        ) - pose.panM
         if (moved == pose.selectionCenterM) return false
         state = state.copy(pose = pose.copy(selectionCenterM = moved))
         return true
@@ -478,6 +484,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
             pose = pose.copy(
                 phase = if (pose.container == null) ImmersivePhase.SHELL else ImmersivePhase.EXPANDED,
                 selection = null,
+                lock = null,
                 selectionRadiusM = params.markedStructureRadiusM,
                 selectionCenterM = Vec3.ZERO,
                 squeezeProgressM = 0.0,
@@ -516,7 +523,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      */
     fun scaleBy(factor: Double, handSpanDeltaM: Double = 0.0): Boolean {
         if (!interactionEnabled) return false
-        if (!factor.isFinite() || factor <= 0.0) return false
+        if (!factor.isFinite() || !handSpanDeltaM.isFinite() || factor <= 0.0) return false
         val pose = state.pose
         return when (pose.phase) {
             ImmersivePhase.SELECTED -> scaleSelection(pose, factor)
@@ -535,6 +542,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
         state = state.copy(
             pose = pose.copy(
                 selectionRadiusM = next,
+                selectionCenterM = clampCenter(pose.selectionCenterM + pose.panM, next) - pose.panM,
                 // 握持中不预置回弹目标；松手才回弹（同 container 的纪律）
                 reboundRadiusM = null,
             ),
@@ -571,7 +579,9 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
 
         val next = (pose.containerRadiusM * factor).coerceIn(minimum, softMaximum)
         val progress = if (next <= minimum + RADIUS_EPSILON && factor < 1.0) {
-            pose.squeezeProgressM + (-handSpanDeltaM).coerceAtLeast(0.0)
+            // 跨过最小半径时，先扣除用于正常缩小的那段手距。
+            val excess = ((minimum / pose.containerRadiusM - factor) / (1.0 - factor)).coerceIn(0.0, 1.0)
+            pose.squeezeProgressM + (-handSpanDeltaM).coerceAtLeast(0.0) * excess
         } else {
             0.0
         }
@@ -659,7 +669,13 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      * @return 这一帧画面是否变了
      */
     fun advance(deltaSeconds: Double): Boolean {
-        if (deltaSeconds <= 0.0) return false
+        if (!deltaSeconds.isFinite() || deltaSeconds <= 0.0) return false
+        val lock = state.pose.lock
+        if (lock != null && lock.animating && state.transition == null) {
+            val elapsed = min(ImmersiveCellLock.DURATION, lock.elapsed + deltaSeconds)
+            state = state.copy(pose = state.pose.copy(lock = lock.copy(elapsed = elapsed)))
+            return true
+        }
         val transition = state.transition
         if (transition != null) {
             val next = transition.advanced(deltaSeconds)
@@ -711,7 +727,9 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
         val landed = state.transition?.to
         state = state.copy(
             navigating = navigating,
-            pose = landed ?: state.pose,
+            pose = landed ?: state.pose.lock?.let {
+                state.pose.copy(lock = it.copy(elapsed = ImmersiveCellLock.DURATION))
+            } ?: state.pose,
             transition = null,
         )
     }
@@ -862,6 +880,7 @@ data class ImmersivePose(
     val panM: Vec3,
     val squeezeProgressM: Double = 0.0,
     val reboundRadiusM: Double? = null,
+    val lock: ImmersiveCellLock? = null,
 ) {
 
     /** 这一帧"主角"的半径：选中 > 展开 > 壳。 */
@@ -1027,6 +1046,7 @@ data class ImmersiveTransition(
             containerRadiusM = lerp(from.containerRadiusM, to.containerRadiusM, outer),
             containerCenterM = lerp(from.containerCenterM, to.containerCenterM, outer),
             selection = from.selection,
+            lock = from.lock,
             selectionRadiusM = selectionRadius,
             selectionCenterM = selectionCenter,
             panM = lerp(from.panM, to.panM, outer),
@@ -1142,7 +1162,7 @@ data class ImmersiveChartState(
     val selectionRadiusM: Double get() = effectivePose.selectionRadiusM
 
     /** 选中结构的绝对中心（米，已含平移）。 */
-    val selectionCenterAbsoluteM: Vec3 get() = effectivePose.selectionCenterM
+    val selectionCenterAbsoluteM: Vec3 get() = effectivePose.let { it.selectionCenterM + it.panM }
 
     /** 整张星图的平移（米）。 */
     val panM: Vec3 get() = effectivePose.panM
@@ -1201,3 +1221,8 @@ data class ImmersiveChartState(
         }
     }
 }
+
+
+/** 星表位置按最小展开半径生成，当前层放大倍数以此为 1。 */
+internal fun ImmersivePose.layerZoom(params: ImmersiveChartParams): Float =
+    if (container == null) 1f else (containerRadiusM / params.minExpandedRadiusM).toFloat()

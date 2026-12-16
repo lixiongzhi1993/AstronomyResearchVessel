@@ -55,7 +55,7 @@ object StoreCardDiagram {
 
     /** 进轨道图的天体（行星）：`orbitFraction != null` 的那些，顺序与目录一致。 */
     fun diagramBodies(bodies: List<StoreCardBody>): List<StoreCardBody> =
-        bodies.filter { it.orbitFraction != null }
+        bodies.filter { it.isCenter || it.orbitFraction != null }
 
     /** 某颗行星的卫星（`parentKey` 指向它）；母星键为空时返回空表。 */
     fun satellitesOf(bodies: List<StoreCardBody>, parentKey: String?): List<StoreCardBody> {
@@ -72,9 +72,7 @@ object StoreCardDiagram {
      * @return 像素坐标；相位角 0 = 右、逆时针为正（屏幕 y 向下，所以 sin 取负）
      */
     fun pointPx(body: StoreCardBody, widthPx: Int, heightPx: Int): PointPx {
-        val shortSide = minOf(widthPx, heightPx).toFloat()
-        val fraction = (body.orbitFraction ?: 0f).coerceIn(0f, 1f)
-        val radiusPx = shortSide * (INNER_FRACTION + (OUTER_FRACTION - INNER_FRACTION) * fraction)
+        val radiusPx = orbitRadiusPx(body, widthPx, heightPx)
         val radians = Math.toRadians(body.azimuthDegrees.toDouble())
         return PointPx(
             x = widthPx * 0.5f + cos(radians).toFloat() * radiusPx,
@@ -84,6 +82,7 @@ object StoreCardDiagram {
 
     /** 轨道圈的像素半径（短边折算）。 */
     fun orbitRadiusPx(body: StoreCardBody, widthPx: Int, heightPx: Int): Float {
+        if (body.isCenter) return 0f
         val shortSide = minOf(widthPx, heightPx).toFloat()
         val fraction = (body.orbitFraction ?: 0f).coerceIn(0f, 1f)
         return shortSide * (INNER_FRACTION + (OUTER_FRACTION - INNER_FRACTION) * fraction)

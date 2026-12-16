@@ -52,8 +52,8 @@ class RemoteDriveStore(context: Context) {
     }
 
     /** 新增 / 覆盖一台磁盘（按 [RemoteDrive.id] 去重）。 */
-    fun save(drive: RemoteDrive) {
-        val next = (list().filterNot { it.id == drive.id } + drive).sortedBy { it.label }
+    fun save(drive: RemoteDrive, previousId: String? = null) {
+        val next = (list().filterNot { it.id == drive.id || it.id == previousId } + drive).sortedBy { it.label }
         write(next)
     }
 

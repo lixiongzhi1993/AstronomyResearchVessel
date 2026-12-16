@@ -65,6 +65,10 @@ object WarpLens {
         return RATIO[index.coerceIn(0, RATIO.size - 1)]
     }
 
+    /** 以盘半径归一化，中心放大、外缘压密。半径 1 固定，放大时不会倒退或折叠。
+     * 与 galaxyDisk.glsl 的逆投影配对，强度按入场档锁存，和眼距无关。 */
+    fun projectionStrength(tier: ThrottleTier): Float = 1f / ratio(tier) - 1f
+
     /** 该档的梭形半径（米）：`ratio × HALF_LENGTH_M`。 */
     fun radiusM(tier: ThrottleTier): Float = ratio(tier) * HALF_LENGTH_M
 

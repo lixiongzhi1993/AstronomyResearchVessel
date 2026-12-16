@@ -1,7 +1,9 @@
 package com.spacetraveler.placement
 
+import com.spacetraveler.cockpit.CockpitLayout
 import com.spacetraveler.hud.HudInventoryItem
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.starmap.StarMapSandbox
 
 /**
  * 一件可召唤物品**怎么被放进房间**（放置方式）。
@@ -11,16 +13,8 @@ import com.spacetraveler.math.Vec3
  */
 enum class PlacementMode {
 
-    /**
-     * 跟手：虚影中心 = 右手掌心 + 手前方向 × 0.20 m，手抬多高就在多高。
-     *
-     * 走 `cockpit/CockpitGearFollow`，**不求解任何承载面**（用户 2026-12-08 R14：
-     * 「驾驶组件可以凌空放置」）。降级（手不可用）时才退回射线抛物线。
-     */
+    /** 默认手掌心前方 20 cm，自由放置，绕竖直轴跟随手腕。 */
     HAND_FOLLOW,
-
-    /** 抛物线：沿射线找最早的地板 / 墙面交点（星图、望远镜、飞行器的通用求解）。 */
-    PARABOLA,
 
     /**
      * 直接出现在玩家眼前：不画虚影、不走布置模式（平板电脑）。
@@ -54,7 +48,7 @@ enum class PlacementMode {
  * | --- | --- |
  * | `placementFormOf`（hud-4 布置） | `FLOOR`（只能落地） |
  * | `CabinPlacementCatalog`（舱内放置规则） | `VOID_ALLOWED`（可凌空） |
- * | 产品路径（`CockpitGearFollow`） | 跟手凌空 —— **实际行为** |
+ * | 产品路径（`HudHandPlacement`） | 跟手凌空 —— **实际行为** |
  *
  * 三份都不算错，但对"这件东西能不能凌空"给出了不同答案，于是 `hud place probe`
  * 的读数与真实放置行为相反。R14 的口径是**约束表，不是建议**，所以它必须只有一处。
@@ -78,18 +72,13 @@ data class PlacementRule(
     val envelopeSource: String,
 ) {
 
-    /** 落点是否由右手给（跟手凌空）：宿主据此分支，不必再判物品身份。 */
+    /** 落点是否由默认手给（跟手凌空）：宿主据此分支，不必再判物品身份。 */
     val followsHand: Boolean
         get() = mode == PlacementMode.HAND_FOLLOW
 
-    /**
-     * hud-4 布置模式能否为它解任意落点。
-     *
-     * [PlacementMode.PARABOLA] 与 [PlacementMode.HAND_FOLLOW] 可以；
-     * 望远镜 / 飞行器有自己的安装通道，平板直接出现在眼前，浏览器只是动作入口。
-     */
+    /** 只有跟手物品进入 HUD-4 布置，其余物品沿用各自的召唤通道。 */
     val placeableByPointer: Boolean
-        get() = mode == PlacementMode.PARABOLA || mode == PlacementMode.HAND_FOLLOW
+        get() = followsHand
 }
 
 /**
@@ -131,43 +120,28 @@ object PlacementRules {
         )
 
     /**
-     * 三维星图：贴墙或贴地（R14），走抛物线。
+     * 三维星图与驾驶组件共用默认手跟随放置。
      *
-     * 半尺寸 = 桌面沙盘资产实测包络 `0.822 × 1.000 × 0.818 m` 的一半
-     * （`assets/starmap/SOURCE.md`：桌面半径 0.411 m、整机高 1.000 m）。
+     * 桌面形态按缩放后的沙盘、控制面板及全息球取尺寸。
      * **沉浸形态**时半长 = 显示范围立方体的半边长，由调用方传入
      * （本层不许 import 沉浸星图装配层），见 [PlacementRules.halfExtentsOf]。
      */
     val starMap =
         PlacementRule(
             item = HudInventoryItem.STAR_MAP,
-            mode = PlacementMode.PARABOLA,
-            surfaces = PlacementForm.EITHER,
-            halfExtentsM = Vec3(0.411f, 0.50f, 0.409f),
-            envelopeSource = "assets/starmap/SOURCE.md：0.822 × 1.000 × 0.818 m（桌面沙盘）",
+            mode = PlacementMode.HAND_FOLLOW,
+            surfaces = PlacementForm.FREE,
+            halfExtentsM = Vec3(StarMapSandbox.TABLE_RADIUS_M, StarMapSandbox.HALF_HEIGHT_M, StarMapSandbox.HALF_DEPTH_M),
+            envelopeSource = "StarMapSandbox：桌底至球顶，含前侧面板",
         )
 
-    /**
-     * 驾驶组件三件套：**跟手凌空**（R14「驾驶组件可以凌空放置」），不吸附任何承载面。
-     *
-     * 半尺寸 = 三件套装配后**并集包络**，推导如下（Stage 米，`y = 0` = 地板）：
-     *
-     * | 件 | 位置 | 资产包络 | 落在哪 |
-     * | --- | --- | --- | --- |
-     * | 仪表台 | (0, 0, −0.98)，偏航 −90° | 0.730 × 0.233 × 0.403 | X ±0.365 |
-     * | 推杆 | (−0.50, 0, −0.54) | 0.327 × 0.200 × 0.268 | X −0.664…−0.336 |
-     * | 摇杆 | (+0.50, 0, −0.54) | 0.204 × 0.290 × 0.196 | X 0.398…0.602 |
-     *
-     * 三件并集宽约 1.266 m，高 0.290 m，深 0.775 m。半宽取到推杆外沿。
-     * 来源：`CockpitLayout`（位置 / 缩放 / 抬升）+ `cockpit/SOURCE.md`（三件资产包络）。
-     * 这份推导由 `PlacementRuleTest` 用座舱常量重算一遍并逐轴比对（±4 cm 取整带）。
-     */
+    /** 外框和放置原点都由三件默认布局的实际边界计算。 */
     val cockpitGear =
         PlacementRule(
             item = HudInventoryItem.COCKPIT_GEAR,
             mode = PlacementMode.HAND_FOLLOW,
             surfaces = PlacementForm.FREE,
-            halfExtentsM = Vec3(0.67f, 0.15f, 0.39f),
+            halfExtentsM = CockpitLayout.GEAR_HALF_EXTENTS_M,
             envelopeSource = "CockpitLayout 装配位置 + cockpit/SOURCE.md 三件资产包络的并集",
         )
 

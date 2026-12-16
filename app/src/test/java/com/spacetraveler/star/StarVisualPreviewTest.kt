@@ -52,12 +52,13 @@ class StarVisualPreviewTest {
                 seed = PREVIEW_SEED,
                 granulationAmplitude = amplitude,
             )
-        val coronaColor = photosphereWhitened(appearance.baseColor, 0.55f, 0.55f)
+        val gain = StarExposure.surfaceGain(halfAngleDeg.toFloat())
+        val coronaColor = StarCorona.glowTint(appearance.baseColor)
         // 圆面外结构（日珥 / 针状体）：与产品同一套纯函数与同一块公告板几何，
         // 所以这里的归一化半径映射与日冕完全一致（见下方 textureRadius 的推导）。
         val limbPixels =
             if (StarLimbStructures.hasStructures(appearance)) {
-                StarLimbStructures.renderArgb(LIMB_PREVIEW_SIZE_PX, appearance)
+                StarLimbStructures.renderArgb(LIMB_PREVIEW_SIZE_PX, appearance, includeActiveGlow = true)
             } else {
                 null
             }
@@ -75,6 +76,7 @@ class StarVisualPreviewTest {
         val discB = DoubleArray(width * height)
         val covered = BooleanArray(width * height)
         val rgb = ByteArray(width * height * 3)
+        val exposure = gain * gain
         val direction = DoubleArray(3)
         val color = FloatArray(3)
 
@@ -114,7 +116,7 @@ class StarVisualPreviewTest {
                             StarCorona.DISC_EDGE_RATIO)).toFloat()
                 val angle = atan2(tangentY, tangentX)
                 if (textureRadius < 1f) {
-                    val level = StarCorona.intensityAt(textureRadius, angle, PREVIEW_SEED).toDouble() * CORONA_PEAK
+                    val level = StarCorona.glowAt(textureRadius, -angle, PREVIEW_SEED).toDouble() * CORONA_PEAK
                     red += coronaColor.red * level
                     green += coronaColor.green * level
                     blue += coronaColor.blue * level
@@ -132,9 +134,9 @@ class StarVisualPreviewTest {
                 }
 
                 val slot = index * 3
-                rgb[slot] = encodeChannel(red)
-                rgb[slot + 1] = encodeChannel(green)
-                rgb[slot + 2] = encodeChannel(blue)
+                rgb[slot] = encodeChannel(red * exposure)
+                rgb[slot + 1] = encodeChannel(green * exposure)
+                rgb[slot + 2] = encodeChannel(blue * exposure)
             }
         }
 
@@ -270,7 +272,10 @@ class StarVisualPreviewTest {
         val y0 = y.toInt().coerceIn(0, size - 2)
         val fx = x - x0
         val fy = y - y0
-        fun at(column: Int, row: Int): Float = ((pixels[row * size + column] shr 8) and 0xFF) / 255f
+        fun at(column: Int, row: Int): Float {
+            val value = ((pixels[row * size + column] shr 8) and 0xFF) / 255f
+            return if (value <= 0.04045f) value / 12.92f else ((value + 0.055f) / 1.055f).pow(2.4f)
+        }
         val top = at(x0, y0) * (1f - fx) + at(x0 + 1, y0) * fx
         val bottom = at(x0, y0 + 1) * (1f - fx) + at(x0 + 1, y0 + 1) * fx
         return top * (1f - fy) + bottom * fy
@@ -328,7 +333,7 @@ class StarVisualPreviewTest {
         /** 预览用的固定种子（产品里由系统 id 派生，预览只求可复现）。 */
         const val PREVIEW_SEED = 0x5A17C0DEL
 
-        /** 日冕在预览里的峰值亮度（与 `CORONA_BRIGHTNESS` 一致）。 */
+        /** 取脉动周期中间亮度，0.92 的平方近似为 0.85。 */
         const val CORONA_PEAK = 0.85
 
         /**

@@ -15,6 +15,30 @@ class EditPlaneTest {
     private val session = PortholeEditSession(registry).apply { workspaceOrigin = { frame } }
     private val shape = EllipseShape.circle(Point2(0f,0f), .15f)
 
+    @Test fun finishedFloatingWindowNeedsRoomSurfaceForSky() {
+        session.beginVirtual(shape)
+        assertEquals(1, session.finishPlane())
+        val real = registry.snapshot().single()
+        assertFalse(real.isVirtual)
+        assertNotNull(real.host?.spatialFrame)
+        assertFalse(real.isAttachedToWall)
+        assertFalse(real.copy(host = null).isAttachedToWall)
+        assertTrue(real.copy(host = HostPlane(PlaneId(1L), 2f, 1f)).isAttachedToWall)
+    }
+
+    @Test fun leavingWorkshopKeepsRealAndNeverRestoresDrafts() {
+        session.beginVirtual(shape)
+        session.finishPlane()
+        val real = registry.snapshot()
+        repeat(3) { session.beginVirtual(shape) }
+        session.discardVirtualWindows()
+        assertEquals(real, registry.snapshot())
+        assertNull(session.editingId)
+        while (session.undo()) assertTrue(registry.snapshot().none { it.isVirtual })
+        while (session.redo()) assertTrue(registry.snapshot().none { it.isVirtual })
+        assertEquals(real, registry.snapshot())
+    }
+
     @Test fun chainAndIndependentAreOneTransaction() {
         val leader = session.beginVirtual(shape)
         repeat(2) { session.beginVirtual(shape) }
@@ -32,7 +56,7 @@ class EditPlaneTest {
         assertEquals(2, registry.snapshot().size)
     }
 
-    @Test fun realMembersBlockEachOtherAndSupplyFinish() {
+    @Test fun realMembersSeparateAndSupplyFinish() {
         session.beginVirtual(shape, PortholeStyle(color = FrameColor.GOLD))
         assertEquals(1, session.finishPlane())
         val real = registry.snapshot().single()
@@ -41,7 +65,8 @@ class EditPlaneTest {
         val duplicate = real.copy(id = registry.allocateId(), host = null)
         registry.add(duplicate)
         assertEquals(WindowAttachResult.ATTACHED, session.attachWindowTo(real.id,host,Point2(0f,0f)))
-        assertEquals(WindowAttachResult.OVERLAPS_PORTHOLE, session.attachWindowTo(duplicate.id,host,Point2(0f,0f)))
+        assertEquals(WindowAttachResult.ATTACHED, session.attachWindowTo(duplicate.id,host,Point2(0f,0f)))
+        assertEquals(.1f, registry.find(duplicate.id)!!.host!!.spatialFrame!!.originM.z, .001f)
         registry.remove(duplicate.id)
         assertEquals(1, session.finishPlane())
         assertEquals(FrameColor.GOLD, registry.snapshot().single().style.color)
@@ -50,12 +75,14 @@ class EditPlaneTest {
         assertEquals(registry.snapshot(), PortholeRegistryCodec.reconcileHosts(loaded, emptyList()))
     }
 
-    @Test fun twoIndependentPlanesCannotCreateCoincidentRealWindows() {
+    @Test fun coincidentDraftMergesAcrossPlanesAndUndoRestoresBoth() {
         session.beginVirtual(shape)
         assertEquals(1, session.finishPlane())
         session.beginVirtual(shape)
         val before = registry.snapshot()
-        assertEquals(0, session.finishPlane())
+        assertEquals(1, session.finishPlane())
+        assertFalse(registry.snapshot().single().isVirtual)
+        assertTrue(session.undo())
         assertEquals(before, registry.snapshot())
         session.movePlane(frame.copy(originM = Vec3.RIGHT))
         assertEquals(1, session.finishPlane())

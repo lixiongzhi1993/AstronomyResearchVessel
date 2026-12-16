@@ -8,8 +8,43 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 跃迁天空交接：窗口提交程序化天、途中 impostor。 */
+/** 跃迁天空交接：窗口提交程序化天、途中 远方模型。 */
 class WarpSkyHandoffTest {
+
+    @Test
+    fun `压缩航段也从巡航角径连续接到光斑`() {
+        for (duration in listOf(10.0, 2.5)) {
+            assertEquals(1.25f, WarpSkyHandoff.windowPointAngle(1.25f, duration, duration), 0.0001f)
+            assertEquals(WarpApproachTimeline.GLARE_START_HALF_ANGLE_DEG,
+                WarpSkyHandoff.windowPointAngle(1.25f, duration * 0.6, duration), 0.0001f)
+        }
+    }
+
+    @Test
+    fun `中转团和同星系短跳不重复播放贴脸`() {
+        assertNull(WarpSkyHandoff.presentationId("cluster", null, "home"))
+        assertNull(WarpSkyHandoff.presentationId("cluster", "other", "home"))
+        assertEquals("other", WarpSkyHandoff.presentationId(null, "other", "home"))
+        assertNull(WarpSkyHandoff.presentationId(null, "other", "other"))
+    }
+
+    @Test
+    fun `短跳和长跳都用同一颗三维光点单调放大到换天`() {
+        for (duration in listOf(5.0, 10.0)) {
+            var previous = 0f
+            for (step in 0..1000) {
+                val left = duration * (1.0 - step / 1000.0)
+                val point = WarpSkyHandoff.windowPointAngle(0.18f, left, duration)
+                val visual = WarpApproachTimeline.visualAt(left, true, point, duration)
+                assertEquals(!visual.skySwapDue, visual.modelVisible)
+                assertEquals(9.2f, visual.modelDistanceM, 1e-5f)
+                assertTrue("缩回 t=$left", visual.modelScale >= previous - 1e-5f)
+                if (step == 0) assertEquals(0.18f, WarpApproachTimeline.halfAngleForScale(visual.modelScale), 1e-4f)
+                previous = visual.modelScale
+            }
+            assertEquals(WarpApproachTimeline.IN_FACE_SCALE, previous, 1e-4f)
+        }
+    }
 
     @Test
     fun `目标非母星系时预烘`() {
@@ -27,11 +62,11 @@ class WarpSkyHandoffTest {
             )
         assertEquals("galaxy:Other", d.prefetchGalaxyId)
         assertNull(d.commitProceduralGalaxyId)
-        assertNotNull(d.approachImpostor)
+        assertNotNull(d.distantHalfAngleDeg)
     }
 
     @Test
-    fun `白闪峰值那一帧才提交程序化天并清 impostor`() {
+    fun `白闪峰值那一帧才提交程序化天并清 远方模型`() {
         val d =
             WarpSkyHandoff.decide(
                 currentGalaxyId = HomeGalaxy.ID,
@@ -46,7 +81,7 @@ class WarpSkyHandoffTest {
                 alreadyAppliedProceduralGalaxyId = null,
             )
         assertEquals("galaxy:Other", d.commitProceduralGalaxyId)
-        assertNull("窗口期不再挂远方 impostor", d.approachImpostor)
+        assertNull("窗口期不再挂远方 远方模型", d.distantHalfAngleDeg)
     }
 
     @Test
@@ -67,7 +102,7 @@ class WarpSkyHandoffTest {
                 alreadyAppliedProceduralGalaxyId = null,
             )
         assertNull("窗口期但未到换天帧，不应提交", d.commitProceduralGalaxyId)
-        assertNull("窗口期也不该退回远方 impostor（那时是光斑 / 模型在演）", d.approachImpostor)
+        assertNull("窗口期也不该退回远方 远方模型（那时是光斑 / 模型在演）", d.distantHalfAngleDeg)
         assertEquals("但预烘要一直在", "galaxy:Other", d.prefetchGalaxyId)
     }
 
@@ -106,11 +141,11 @@ class WarpSkyHandoffTest {
             )
         assertNull(d.prefetchGalaxyId)
         assertNull(d.commitProceduralGalaxyId)
-        assertNull(d.approachImpostor)
+        assertNull(d.distantHalfAngleDeg)
     }
 
     @Test
-    fun `匹配段缩短时 impostor 半角增大`() {
+    fun `匹配段缩短时 远方模型 半角增大`() {
         val far = WarpSkyHandoff.approachHalfAngleDegrees(WarpSkyHandoff.approachProgress(40.0))
         val near = WarpSkyHandoff.approachHalfAngleDegrees(WarpSkyHandoff.approachProgress(2.0))
         assertTrue("靠近窗口应更大：$far -> $near", near > far)

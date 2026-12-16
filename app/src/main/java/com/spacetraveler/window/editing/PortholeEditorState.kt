@@ -60,8 +60,11 @@ class PortholeEditorState(
     private val session: PortholeEditSession,
     private val spawnHost: HostPlane?,
     private val spawnCenterM: Point2,
-    private val walls: List<PortholeWallOption> = emptyList(),
+    walls: List<PortholeWallOption> = emptyList(),
 ) {
+    var walls: List<PortholeWallOption> by mutableStateOf(walls)
+        internal set
+
 
     /** 全部舷窗的快照（注册表每次变更后更新）。面板据此显示列表与当前状态。 */
     var records: List<PortholeRecord> by mutableStateOf(registry.snapshot())
@@ -238,11 +241,19 @@ class PortholeEditorState(
     // ────────────────────────── 加图元 ──────────────────────────
 
     /** 「新建一扇」：先结束上一扇的编辑，再以当前参数建一扇新的虚拟舷窗。 */
-    fun startNewWindow() {
+    fun startNewWindow() = startShape(buildPolygonOrCircle(spawnCenterM))
+
+    fun startPointWindow(hull: com.spacetraveler.window.shape.HullShape) {
+        val radius = hull.points.maxOf { it.distanceTo(hull.centroid) }
+        val scaled = hull.scaled(shapeRadiusM / radius)
+        startShape(scaled.translated(spawnCenterM - scaled.centroid))
+    }
+
+    private fun startShape(shape: Shape2D) {
         session.endEditing()
         editingId = session.editingId
         notice = null
-        addShape(buildPolygonOrCircle(spawnCenterM), "新建了一扇虚拟舷窗")
+        addShape(shape, "新建了一扇虚拟舷窗")
     }
 
     /**
@@ -307,7 +318,7 @@ class PortholeEditorState(
     fun finish() {
         val count = session.finishPlane()
         editingId = session.editingId
-        notice = if (count > 0) "已完成 · 生成 $count 扇真实舷窗" else "无法完成，请移开重叠的真实窗或简化轮廓"
+        notice = if (count > 0) "已完成 · 生成 $count 扇真实舷窗" else "无法完成，请检查图元或简化轮廓"
     }
 
     fun joinPlane() {
@@ -315,7 +326,7 @@ class PortholeEditorState(
         val host = planeLeader?.host ?: return
         notice = when (session.attachWindowTo(id, host, Point2(0f,0f))) {
             WindowAttachResult.ATTACHED -> "已加入编辑平面，抓玻璃可微调位置"
-            else -> "中心已有真实窗，请抓外框移至空位"
+            else -> "未能加入编辑平面，请重新选择舷窗和落点"
         }
     }
 
@@ -490,7 +501,7 @@ class PortholeEditorState(
             return
         }
         val target = nextWallOption(walls, record.host?.planeId) ?: return
-        if (walls.size == 1) {
+        if (walls.size == 1 && record.host?.planeId == target.planeId) {
             notice = "房间里只有一面可承载的墙，没有别的墙可换"
             return
         }
@@ -548,6 +559,18 @@ class PortholeEditorState(
         applyStyle(currentStyle.copy(thickness = thickness))
     }
 
+    fun setProfile(profile: com.spacetraveler.window.model.FrameProfile) {
+        applyStyle(currentStyle.copy(profile = profile))
+    }
+
+    fun exitWorkshop() {
+        session.discardVirtualWindows()
+        editingId = null
+        selectedWindowId = null
+        selectedRealId = null
+        notice = null
+    }
+
     /** 换边框颜色。 */
     fun setColor(color: FrameColor) {
         applyStyle(currentStyle.copy(color = color))
@@ -563,7 +586,7 @@ class PortholeEditorState(
             return
         }
         session.setStyle(record.id, style)
-        notice = "边框已改为 ${style.thickness.bandWidthM * 100f} cm / ${style.color.label()}"
+        notice = "边框已改为 ${style.profile.label} / ${style.thickness.bandWidthM * 100f} cm / ${style.color.label()}"
     }
 
     /** 按当前参数造一个图元：`polygonSideCount == 0` 时造圆。落点由调用方给。 */

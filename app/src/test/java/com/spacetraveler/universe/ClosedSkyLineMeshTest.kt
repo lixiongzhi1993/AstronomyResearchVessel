@@ -51,7 +51,7 @@ class ClosedSkyLineMeshTest {
         val directions = ring(segments = 128)
         val model = createClosedSkyLineMeshModel(directions, radiusM = 100f, halfWidthDegrees = 0.10f, tint = TINT)
         // 128 个方向 ⇒ 128 段（含首尾相接那一段）；漏闭合时只有 127 段
-        assertEquals("段数必须等于方向数", 128 * 4, model.positions.size)
+        assertEquals("段数必须等于方向数", 128 * 2, model.positions.size)
         assertEquals(128 * 6, model.triangleIndices.size)
         assertEquals("法线与顶点一一对应", model.positions.size, model.normals?.size ?: 0)
         assertEquals("顶点色与顶点一一对应", model.positions.size, model.colors?.size ?: 0)
@@ -68,7 +68,7 @@ class ClosedSkyLineMeshTest {
         )
         assertEquals(
             "60 段以上必须完整画出",
-            64 * 4,
+            64 * 2,
             createClosedSkyLineMeshModel(ring(segments = 64), 100f, 0.10f, TINT).positions.size,
         )
     }
@@ -81,13 +81,13 @@ class ClosedSkyLineMeshTest {
         // 同一个半角、两个差 100 倍的半径：屏幕上的角宽度必须一样（细线 = 玩家视角）
         for (radiusM in listOf(1f, 100f)) {
             val model = createClosedSkyLineMeshModel(directions, radiusM, halfWidth, TINT)
-            assertEquals(segments * 4, model.positions.size)
+            assertEquals(segments * 2, model.positions.size)
             for (segment in 0 until segments) {
                 val start = directions[segment]
                 val end = directions[(segment + 1) % segments]
-                val base = segment * 4
-                // 顶点顺序：start+, end+, end−, start−（见 `createOrbitRingMeshModel`）
-                listOf(base, base + 3).forEach { index ->
+                val base = segment * 6
+                val indices = model.triangleIndices
+                listOf(indices[base], indices[base + 5]).forEach { index ->
                     val position = model.positions[index]
                     assertEquals(
                         "r=$radiusM 段 $segment 顶点 $index：线宽半角必须是 $halfWidth°",
@@ -96,7 +96,7 @@ class ClosedSkyLineMeshTest {
                         0.01f,
                     )
                 }
-                listOf(base + 1, base + 2).forEach { index ->
+                listOf(indices[base + 1], indices[base + 2]).forEach { index ->
                     val position = model.positions[index]
                     assertEquals(
                         "r=$radiusM 段 $segment 顶点 $index：终点侧半角必须是 $halfWidth°",
@@ -141,7 +141,7 @@ class ClosedSkyLineMeshTest {
         val directions = ArrayList(ring(segments = 64))
         directions.add(4, directions[3])
         val model = createClosedSkyLineMeshModel(directions, 100f, 0.10f, TINT)
-        assertTrue("只该丢一段，不是整圈", model.positions.size >= 60 * 4)
+        assertTrue("只该丢一段，不是整圈", model.positions.size >= 60 * 2)
         model.positions.forEach { position ->
             assertTrue(
                 "不能出现 NaN / 原点顶点",

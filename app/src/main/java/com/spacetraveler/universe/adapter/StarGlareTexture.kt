@@ -3,8 +3,25 @@ package com.spacetraveler.universe.adapter
 import android.graphics.Bitmap
 import android.util.Log
 import com.pico.spatial.core.ecs.resource.TextureResource
+import com.spacetraveler.universe.StarGlareOptics
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sqrt
+
+private const val CENTRAL_GLARE_SIZE_PX = 192
+
+/**
+ * 亮核和散射晕共用的径向分布。内侧衰减快，外侧留柔和的尾光，边缘一阶连续。
+ * 形状与增益由实时视向控制，纹理自身在任意方位的同一半径上都等亮。
+ */
+internal fun centralGlareIntensityAt(dx: Float, dy: Float): Float {
+    val r2 = dx * dx + dy * dy
+    if (r2 >= 1f) return 0f
+    val h = StarGlareOptics.HALF_LIGHT_RADIUS
+    val q = r2 / (h * h)
+    val edge = 1f - r2
+    return (0.52f * exp(-0.75f * q) + 0.48f / (1f + 0.62f * q)) * edge * edge
+}
 
 /**
  * 生成星点**晕圈**用的径向衰减贴图。
@@ -38,7 +55,10 @@ import kotlin.math.sqrt
  *   更大的图只会多占显存，不会更平滑
  * @return GPU 贴图资源；调用方必须**缓存复用**（每调一次就多占一份显存）
  */
-fun createStarGlareTexture(sizePx: Int = STAR_GLARE_TEXTURE_SIZE_PX): TextureResource {
+fun createStarGlareTexture(sizePx: Int = STAR_GLARE_TEXTURE_SIZE_PX): TextureResource =
+    createGlareTexture(sizePx, central = false)
+
+private fun createGlareTexture(sizePx: Int, central: Boolean): TextureResource {
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val pixels = IntArray(sizePx * sizePx)
     val center = (sizePx - 1) * 0.5f
@@ -48,9 +68,13 @@ fun createStarGlareTexture(sizePx: Int = STAR_GLARE_TEXTURE_SIZE_PX): TextureRes
         val dy = (y - center) * invCenter
         for (x in 0 until sizePx) {
             val dx = (x - center) * invCenter
-            // 归一化半径：中心 0，四边形边界 1（角上会到 √2，被 clamp 到 1 后归零）
-            val radius = sqrt(dx * dx + dy * dy).coerceAtMost(1f)
-            val value = glareIntensityAt(radius)
+            val value = if (central) {
+                // 位图按 sRGB 采样，先编码线性光强以保住窄星芒与柔光的暗端。
+                val light = centralGlareIntensityAt(dx, dy)
+                if (light <= 0.0031308f) 12.92f * light else 1.055f * light.pow(1f / 2.4f) - 0.055f
+            } else {
+                glareIntensityAt(sqrt(dx * dx + dy * dy))
+            }
             val level = (value * 255f).toInt().coerceIn(0, 255)
             // alpha 固定 255：强度全在 RGB 里，理由见文件头
             pixels[y * sizePx + x] = (0xFF shl 24) or (level shl 16) or (level shl 8) or level
@@ -66,7 +90,7 @@ fun createStarGlareTexture(sizePx: Int = STAR_GLARE_TEXTURE_SIZE_PX): TextureRes
 }
 
 /**
- * 全局共享的晕圈贴图（64×64，约 16 KB）。
+ * 全局共享的晕圈贴图。普通星点用 64² 的径向图，中央恒星的两层散射共用 192² 的无方向径向图。
  *
  * 所有舷窗共用一份：每调一次 `TextureResource.create` 就多占一份显存，
  * 而这张图内容永远相同。**首次取用必须在同一个线程完成**：`?:` 缓存不是线程安全的，
@@ -75,16 +99,18 @@ fun createStarGlareTexture(sizePx: Int = STAR_GLARE_TEXTURE_SIZE_PX): TextureRes
  * 线程**不要求**是渲染线程（KB C50：api-reference 无 `@MainThread`，实测后台创建可行）；
  * 限制在首次取用纯粹是成本 —— 模拟器单次 800–919 ms，不能每帧调。
  */
-fun sharedStarGlareTexture(): TextureResource =
-    cachedStarGlareTexture?.takeIf { it.valid } ?: createStarGlareTexture().also { texture ->
-        // 进程级共用 ⇒ 必须钉成全局资源：它会被交给**每颗亮星各建一份**的材质，
-        // 材质释放时平台会连带关掉挂着的贴图（BUG-0112 实测），缓存却还指着它（BUG-0115）。
-        runCatching { texture.toGlobal() }
-            .onFailure { Log.w(TAG_STAR_GLARE, "STAR-GLARE: 晕圈贴图转全局资源失败 -> ${it.message}") }
-        cachedStarGlareTexture = texture
-    }
+fun sharedStarGlareTexture(central: Boolean = false): TextureResource {
+    val cached = if (central) cachedCentralGlareTexture else cachedStarGlareTexture
+    if (cached != null && cached.valid) return cached
+    val texture = if (central) createGlareTexture(CENTRAL_GLARE_SIZE_PX, central = true) else createStarGlareTexture()
+    // 同一张图可能挂到多个材质，不能随第一间舱室释放。
+    runCatching { texture.toGlobal() }
+        .onFailure { Log.w(TAG_STAR_GLARE, "STAR-GLARE: 晕圈贴图转全局资源失败 -> ${it.message}") }
+    if (central) cachedCentralGlareTexture = texture else cachedStarGlareTexture = texture
+    return texture
+}
 
-/** 已缓存的晕圈贴图；`toGlobal()` 过，常驻到进程结束，**任何路径都不要 close**。 */
+private var cachedCentralGlareTexture: TextureResource? = null
 private var cachedStarGlareTexture: TextureResource? = null
 
 /**

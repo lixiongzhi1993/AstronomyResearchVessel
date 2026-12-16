@@ -4,12 +4,49 @@ import com.spacetraveler.interaction.GRAB_SHELL_SLACK_M
 import com.spacetraveler.interaction.GrabShell
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.window.model.PortholeRecord
+import com.spacetraveler.window.session.regionOutline
 import com.spacetraveler.window.session.regionPolygons
+import com.spacetraveler.window.shape.distancePointToSegment
+import com.spacetraveler.window.shape.pointInPolygonOrOnBoundary
 import com.spacetraveler.window.shape.Point2
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.max
 import kotlin.math.sqrt
+
+/** 仅在掐捏按下沿查询，按实际轮廓挑最近的贴墙窗或悬空真窗。悬空窗整面都能抓起。 */
+data class WallPortholeHit(val id: Long, val glass: Boolean, val distanceM: Float)
+
+fun wallPortholeAtGaze(
+    records: List<PortholeRecord>,
+    surfaces: List<HostSurface>,
+    originM: Vec3,
+    direction: Vec3,
+): WallPortholeHit? {
+    var best: WallPortholeHit? = null
+    for (record in records) {
+        val host = record.host ?: continue
+        if (record.isVirtual && host.spatialFrame != null) continue
+        val frame = host.spatialFrame
+            ?: surfaces.firstOrNull { it.isWall && it.planeId == host.planeId }?.frame ?: continue
+        val denominator = Vec3.dot(direction, frame.normalAxis)
+        if (abs(denominator) < 1e-5f) continue
+        val distance = Vec3.dot(frame.originM - originM, frame.normalAxis) / denominator
+        if (!distance.isFinite() || distance <= 0f || (best != null && distance >= best.distanceM)) continue
+        val point = frame.toPlane(originM + direction * distance)
+        val outline = if (record.isVirtual) regionOutline(record) else record.outline
+        if (outline.size < 3) continue
+        val glass = pointInPolygonOrOnBoundary(point, outline)
+        val band = record.style.thickness.bandWidthM
+        if (glass || outline.indices.any { i ->
+                distancePointToSegment(point, outline[i], outline[(i + 1) % outline.size]) <= band
+            }
+        ) {
+            best = WallPortholeHit(record.id, glass && record.isAttachedToWall, distance)
+        }
+    }
+    return best
+}
 
 /**
  * 一扇舷窗**在抓握判定里要用到的几何**（世界坐标，米）。

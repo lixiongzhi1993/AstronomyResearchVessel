@@ -51,40 +51,24 @@ class WarpApproachTimelineTest {
     // ---- ② 光斑遮挡 ----
 
     @Test
-    fun `光斑只在遮挡与显形两段存在 且必能盖住模型`() {
-        // 光点段不该有光斑（那时只有贴片 / 光点）
-        assertEquals(0f, WarpApproachTimeline.visualAt(8.0, modelReady = false).glareIntensity, 1e-6f)
-        // 遮挡段满亮度
-        assertEquals(1f, WarpApproachTimeline.visualAt(5.0, modelReady = false).glareIntensity, 1e-6f)
-        // 显形段亮度单调降到 0
-        val atStart = WarpApproachTimeline.visualAt(3.0, modelReady = true).glareIntensity
-        val mid = WarpApproachTimeline.visualAt(2.7, modelReady = true).glareIntensity
-        val atEnd = WarpApproachTimeline.visualAt(2.4, modelReady = true).glareIntensity
-        assertEquals(1f, atStart, 1e-4f)
-        assertTrue("显形中途应介于两者之间（实际 $mid）", mid in 0f..1f && mid < atStart && mid > 0f)
-        assertTrue("显形结束时应该已经透明（实际 $atEnd）", atEnd < 1e-3f)
-        // 放大段之后不再画光斑
-        assertEquals(0f, WarpApproachTimeline.visualAt(1.5, modelReady = true).glareHalfAngleDeg, 1e-6f)
-
-        // 光斑半角必须比模型盘面大 GLARE_COVER_RATIO 倍，否则模型会在边缘"长出来"
-        val cover = WarpApproachTimeline.halfAngleForDistance(WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M)
-        val glareAtReveal = WarpApproachTimeline.visualAt(3.0, modelReady = true).glareHalfAngleDeg
-        assertEquals(
-            "遮挡半角 = 显形距离下的盘面半角 × 倍率",
-            cover * WarpApproachTimeline.GLARE_COVER_RATIO,
-            glareAtReveal,
-            1e-3f,
-        )
+    fun `立体放大承接光点半角且曝光连续`() {
+        val start = WarpApproachTimeline.visualAt(6.0, modelReady = true)
+        assertEquals(2.6f, WarpApproachTimeline.halfAngleForScale(start.modelScale), 1e-5f)
+        assertEquals(1f, start.modelExposure, 1e-5f)
+        val growing = WarpApproachTimeline.visualAt(4.5, modelReady = true)
+        assertTrue(growing.modelScale > start.modelScale && growing.modelScale < 1f)
+        assertTrue(growing.modelExposure > 1f && growing.modelExposure < WarpApproachTimeline.REVEAL_EXPOSURE)
+        val end = WarpApproachTimeline.visualAt(3.00001, modelReady = true)
+        assertEquals(1f, end.modelScale, 1e-4f)
+        assertEquals(WarpApproachTimeline.REVEAL_EXPOSURE, end.modelExposure, 1e-4f)
     }
 
-    // ---- ③ 模型显形 ----
-
     @Test
-    fun `模型就绪前不出模型 就绪后才在第 ③ 段显形`() {
-        // 光点 / 光斑两段：模型不可见（后台在建）
-        assertFalse(WarpApproachTimeline.visualAt(8.0, modelReady = true).modelVisible)
-        assertFalse(WarpApproachTimeline.visualAt(4.0, modelReady = true).modelVisible)
-        // 没建好就走降级：第 ③④⑤ 段也一律不可见（由光斑顶替）
+    fun `立体模型从光点开始可见 换天时收起`() {
+        // 光点段就由同一套三维点云和底盘绘制
+        assertTrue(WarpApproachTimeline.visualAt(8.0, modelReady = true).modelVisible)
+        assertTrue(WarpApproachTimeline.visualAt(4.0, modelReady = true).modelVisible)
+        // 没建好就走降级：第 ③④⑤ 段也一律不可见（保留信标）
         assertFalse(WarpApproachTimeline.visualAt(2.7, modelReady = false).modelVisible)
         assertFalse(WarpApproachTimeline.visualAt(1.5, modelReady = false).modelVisible)
         // 建好之后：显形、放大、拉线三段可见；换天那一帧必须已经隐藏

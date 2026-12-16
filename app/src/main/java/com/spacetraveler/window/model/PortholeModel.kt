@@ -82,7 +82,12 @@ enum class FrameColor {
 data class PortholeStyle(
     val thickness: FrameThickness = FrameThickness.MEDIUM,
     val color: FrameColor = FrameColor.BLACK,
+    val profile: FrameProfile = FrameProfile.RECTANGLE,
 )
+
+enum class FrameProfile(val label: String) {
+    RECTANGLE("矩形"), ROUNDED("圆角矩形"), TRAPEZOID("等腰梯形"), TRIANGLE("三角形"),
+}
 
 /**
  * 舷窗状态（ADR-0006 D6）。
@@ -132,7 +137,7 @@ data class PortholeRecord(
     val isVirtual: Boolean
         get() = state != PortholeState.REAL
 
-    /** 是否已吸附在墙面上：只有吸附着才允许融合（ADR-0006 D9）。 */
+    /** 空中编辑平面也有 host，仅用于定位，不属于房间墙面。 */
     val isAttachedToWall: Boolean
-        get() = host != null
+        get() = host != null && host.spatialFrame == null
 }

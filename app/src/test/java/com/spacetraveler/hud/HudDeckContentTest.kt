@@ -211,7 +211,7 @@ class HudDeckContentTest {
     }
 
     @Test
-    fun `点天体只选中不锁定再点锁定按钮才转绿`() {
+    fun `中心和行星均可命中且状态文字不可点击`() {
         val list = bodies()
         val page =
             HudCelestialPage(
@@ -221,25 +221,18 @@ class HudDeckContentTest {
                 bodies = list,
                 selectedIndex = 1,
                 lockedIndex = null,
-                showLockButton = true,
             )
         val firstBodyPoint = HudSystemDiagramLayout.pointOf(list[0])
         assertEquals(HudPageHit.CelestialBody(0), page.hitAt(firstBodyPoint))
-        val lockRect = HudSystemDiagramLayout.lockButtonRect()
+        val lockRect = HudSystemDiagramLayout.lockedStatusRect()
         val lockCenter =
             HudPanelPoint(u = (lockRect.u0 + lockRect.u1) / 2f, v = (lockRect.v0 + lockRect.v1) / 2f)
-        assertEquals(
-            "右下角必须能点到锁定按钮",
-            HudPageHit.LockButton,
-            page.hitAt(lockCenter),
-        )
-        val locked = page.copy(lockedIndex = 1, selectedIndex = 1)
-        assertEquals("锁定后同一个下标仍是那一颗", 1, locked.lockedIndex)
-        val noButton = page.copy(showLockButton = false)
-        assertNull(
-            "没选中天体时不该画锁定按钮，也不该点到",
-            noButton.hitAt(lockCenter),
-        )
+        assertNull(page.hitAt(lockCenter))
+        val center = list.first().copy(name = "太阳", targetId = "sun", isCenter = true)
+        val locked = page.copy(bodies = list + center, lockedIndex = list.size)
+        assertNull(locked.hitAt(lockCenter))
+        val point = HudPanelPoint(HudSystemDiagramLayout.CENTER_U, HudSystemDiagramLayout.CENTER_V)
+        assertEquals(HudPageHit.CelestialBody(list.size), locked.hitAt(point))
     }
 
     // ---- hud-3：载具状态 --------------------------------------------------------
@@ -254,11 +247,11 @@ class HudDeckContentTest {
     // ---- hud-4：物品清单 --------------------------------------------------------
 
     @Test
-    fun `舱内四件舱外两件且顺序按需求原话`() {
+    fun `舱内三件舱外一件且顺序按需求原话`() {
         // 2026-12-06：用户要求"去掉直立矩形传送门，退化到地面放置的圆形出舱传送盖"，
         // 于是「传送门」这一行随门一起退出 hud-4（出舱走地面圆盖，回舱走地表光束）。
         assertEquals(
-            listOf("平板电脑", "星图", "驾驶组件", "天体唱片机"),
+            listOf("平板电脑", "星图", "驾驶组件"),
             hudInventoryItemsOf(HudSceneContext.SHIP_CABIN).map { it.labelIn(HudSceneContext.SHIP_CABIN) },
         )
         // 2026-12-07：地表没有平板（平板是舱内装置），第一行换成「多媒体浏览器」动作行——
@@ -287,7 +280,7 @@ class HudDeckContentTest {
                 deployed = setOf(HudInventoryItem.TABLET, HudInventoryItem.RECORD_PLAYER),
             )
         assertTrue(entries.single { it.item == HudInventoryItem.TABLET }.deployed)
-        assertTrue(entries.single { it.item == HudInventoryItem.RECORD_PLAYER }.deployed)
+        assertTrue(entries.none { it.item == HudInventoryItem.RECORD_PLAYER })
         assertFalse(entries.single { it.item == HudInventoryItem.STAR_MAP }.deployed)
     }
 

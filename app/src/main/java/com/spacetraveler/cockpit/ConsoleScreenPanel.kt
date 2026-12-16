@@ -154,7 +154,7 @@ private fun WaitingContent() {
 /** 顶部三个标签：位置与命中区都取 [ConsoleScreenLayout.TAB_RECTS]。 */
 @Composable
 private fun TabBar(page: ConsoleScreenPage) {
-    // 玩家不在「自动驾驶」页、而此刻可以起飞 / 降落 ⇒ 那一格标签底色慢闪（2026-12-05 需求）
+    // 玩家不在「驾驶」页、而此刻可以起飞 / 降落 ⇒ 那一格标签底色慢闪（2026-12-05 需求）
     val hintTab = page.autopilotTabHint()
     ConsoleScreenLayout.TAB_RECTS.forEach { (tab, rect) ->
         val active = page.tab == tab
@@ -295,7 +295,7 @@ private fun NavigationContent(nav: ConsoleNavigationPage) {
     Column(
         modifier = Modifier.offset(x = uxDp(NAV_SIDE_U0), y = vyDp(0.30f)).width(wDp(NAV_SIDE_U0, 0.96f)),
     ) {
-        BasicText(text = "临时目标", style = TextStyle(fontSize = mmSp(TYPE_LABEL), color = TEXT_TERTIARY))
+        BasicText(text = "锁定目标", style = TextStyle(fontSize = mmSp(TYPE_LABEL), color = TEXT_TERTIARY))
         Spacer(Modifier.height(mmDp(GAP_LINE)))
         BasicText(
             text = nav.selectedName ?: "未选中",
@@ -310,14 +310,14 @@ private fun NavigationContent(nav: ConsoleNavigationPage) {
         )
         Spacer(Modifier.height(mmDp(GAP_BLOCK)))
         BasicText(
-            text = nav.emptyHint ?: "点示意图上的星球可标记 / 取消临时目标",
+            text = nav.emptyHint ?: "点示意图上的星球可锁定或解除锁定",
             style = TextStyle(fontSize = mmSp(TYPE_SMALL), color = TEXT_TERTIARY),
         )
     }
 }
 
 /**
- * 「自动驾驶」页：航线列表 + 开始 / 停止 / 起飞降落按钮 + 上一次操作的回执 + 屏底状态行。
+ * 「驾驶」页：航线列表 + 开始 / 停止 / 起飞降落按钮 + 上一次操作的回执 + 屏底状态行。
  *
  * 右下角那一格是**唯一**且**互斥**的起降按钮（天体世界里才画）：
  * 谁出现、是否可点、要不要慢闪全由 [ConsoleScreenPage.surfaceButton] 决定，
@@ -332,55 +332,43 @@ private fun AutopilotContent(page: ConsoleScreenPage) {
             Modifier.offset(x = uxDp(rect.u0), y = vyDp(rect.v0))
                 .size(width = wDp(rect.u0, rect.u1), height = hDp(rect.v0, AUTOPILOT_LIST_V1)),
     ) {
-        BasicText(
-            text = if (autopilot.running) "自动驾驶运行中" else "航线",
-            style =
-                TextStyle(
-                    fontSize = mmSp(TYPE_TITLE),
-                    color = if (autopilot.running) ACCENT else TEXT_PRIMARY,
-                    fontWeight = FontWeight.Medium,
-                ),
-        )
-        Spacer(Modifier.height(mmDp(GAP_LINE)))
         if (autopilot.stops.isEmpty()) {
-            BasicText(
-                text = "航线为空 —— 先在平板的「导航」页添加航点",
-                style = TextStyle(fontSize = mmSp(TYPE_BODY), color = TEXT_TERTIARY),
-            )
+            BasicText("瞄准或锁定目标后即可开始", style = TextStyle(fontSize = mmSp(TYPE_TITLE), color = TEXT_PRIMARY))
+            Spacer(Modifier.height(mmDp(GAP_LINE)))
+            BasicText("在星图或平板导航中添加后续航点", style = TextStyle(fontSize = mmSp(TYPE_BODY), color = TEXT_SECONDARY))
         } else {
-            autopilot.stops.forEachIndexed { index, stop ->
-                val current = autopilot.running && index == autopilot.currentIndex
-                val passed = autopilot.running && index < autopilot.currentIndex
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(mmDp(4.6f))
-                            .background(
-                                when {
-                                    current -> ACCENT
-                                    passed -> TEXT_TERTIARY
-                                    else -> ORBIT_COLOR
-                                },
-                                RoundedCornerShape(50),
-                            ),
-                    )
-                    Spacer(Modifier.width(mmDp(GAP_LINE)))
-                    BasicText(
-                        text = "${index + 1}. $stop",
-                        style =
-                            TextStyle(
-                                fontSize = mmSp(TYPE_BODY),
-                                color = if (current) TEXT_PRIMARY else TEXT_SECONDARY,
-                                fontWeight = if (current) FontWeight.Medium else FontWeight.Normal,
-                            ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            val focus = autopilot.focus
+            BasicText(
+                text = "${autopilot.phaseText}  ${focus + 1}/${autopilot.stops.size}     ${autopilot.remaining.orEmpty()}",
+                style = TextStyle(fontSize = mmSp(TYPE_TITLE), color = ACCENT, fontWeight = FontWeight.Medium),
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(mmDp(GAP_TIGHT)))
+            for (index in autopilot.visibleStops) {
+                val active = index == focus
+                val marker = when {
+                    index in autopilot.skipped -> "跳过"
+                    index < focus -> "已到"
+                    active -> "▶"
+                    else -> "·"
                 }
-                Spacer(Modifier.height(mmDp(GAP_TIGHT)))
+                val color = when {
+                    active -> ACCENT
+                    index < focus -> TEXT_TERTIARY
+                    else -> TEXT_SECONDARY
+                }
+                val style = TextStyle(fontSize = mmSp(TYPE_BODY), color = color)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(marker, modifier = Modifier.width(mmDp(39f)), style = style)
+                    BasicText(
+                        "${index + 1}   ${autopilot.stops[index]}",
+                        modifier = Modifier.weight(1f), style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    BasicText(autopilot.actions.getOrNull(index).orEmpty(), style = style)
+                }
             }
         }
     }
-    // 回执：按钮上方一行，说明上一次操作发生了什么
     autopilot.notice?.let { notice ->
         BasicText(
             text = notice,
@@ -419,7 +407,7 @@ private fun AutopilotContent(page: ConsoleScreenPage) {
  * 起降按钮：可点时是绿色，不可点时置灰；需要引导时底色在绿色与亮绿之间**慢闪**。
  *
  * 与 [ConsoleButton]（琥珀色的航线启停）刻意分开：绿色是起降判定的既定色，
- * 与驾驶台左托盘的绿盘 / 平板驾驶页的绿按钮同一支，玩家低头看到的是同一件事。
+ * 与平板驾驶页的绿按钮同一支，玩家低头看到的是同一件事。
  */
 @Composable
 private fun SurfaceActionButton(
@@ -626,10 +614,10 @@ private const val GAP_BLOCK: Float = 12f
 /** 「定位」页右侧信息栏的起始 U（画布左半留给示意图）。 */
 private const val NAV_SIDE_U0 = 0.66f
 
-/** 「自动驾驶」页航线列表的下边界（再往下是回执行与按钮）。 */
+/** 「驾驶」页航线列表的下边界（再往下是回执行与按钮）。 */
 private const val AUTOPILOT_LIST_V1 = 0.70f
 
-/** 「自动驾驶」页回执行的 V（按钮上方一行；只放一行，第二行会和按钮行重叠）。 */
+/** 「驾驶」页回执行的 V（按钮上方一行；只放一行，第二行会和按钮行重叠）。 */
 private const val NOTICE_V0 = 0.735f
 
 /**
@@ -653,7 +641,7 @@ private val TAB_BACKGROUND = Color(0xFF111A26)
 private val TAB_BACKGROUND_ACTIVE = Color(0xFF16243A)
 
 /**
- * 「自动驾驶」标签慢闪时的峰值底色（浅绿）。
+ * 「驾驶」标签慢闪时的峰值底色（浅绿）。
  *
  * 它是"提醒"而不是"选中"：亮度压在 [ACTION_GREEN] 与 [ACTION_GREEN_BRIGHT] 之间，
  * 与琥珀色的选中下划线不抢，玩家一眼能分出"这一页在提醒我"而不是"这一页被选中了"。

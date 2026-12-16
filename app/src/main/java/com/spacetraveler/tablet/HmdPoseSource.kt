@@ -12,7 +12,7 @@ import com.spacetraveler.platform.toVec3
  * @param positionM 头部位置（米，Stage 坐标：原点在打开 Stage 那一刻的脚下）
  * @param forward 头部前向（单位向量，Stage 坐标；不是水平化后的值）
  */
-data class HeadPose(val positionM: Vec3, val forward: Vec3)
+data class HeadPose(val positionM: Vec3, val forward: Vec3, val rotation: FlightQuat = FlightQuat.IDENTITY)
 
 /**
  * 头部追踪的**适配层**（唯一 import `com.pico.spatial.tracking.*` 的地方）。
@@ -107,12 +107,14 @@ class HmdPoseSource {
         val data = runCatching { provider.latestData }.getOrNull() ?: return null
         val pose = data.hmdPose
         val positionM = pose.position.toVec3()
+        if (!positionM.lengthSquared().isFinite()) return null
         lastRawPositionM = positionM
         val rotation = FlightQuat(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w)
         // 局部 −Z 是头显的正前方（与 Stage 约定一致）；四元数是"局部 → 世界"
+        if (rotation.length() !in 0.9f..1.1f) return null
         val forward = rotation.rotate(LOCAL_FORWARD).normalized()
         if (forward.lengthSquared() < MIN_FORWARD_LENGTH_SQUARED) return null
-        val usable = usableHeadPose(HeadPose(positionM = positionM, forward = forward))
+        val usable = usableHeadPose(HeadPose(positionM = positionM, forward = forward, rotation = rotation.normalized()))
         lastReadUsedFallbackPosition = usable.positionM != positionM
         // 只在**这次没走兜底**时记账：兜底值（1.6 m）不是测出来的眼高，存它等于没修
         if (!lastReadUsedFallbackPosition) lastValidEyeHeightM = usable.positionM.y

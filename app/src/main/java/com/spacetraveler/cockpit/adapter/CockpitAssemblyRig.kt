@@ -30,7 +30,15 @@ import com.spacetraveler.cockpit.liftedBy
 import com.spacetraveler.cockpit.shiftedBy
 import com.spacetraveler.debug.probe.cockpit.CockpitTrayProbe
 import com.spacetraveler.drive.ThrottleTier
-import com.spacetraveler.landing.LandingDiskGeometry
+import com.spacetraveler.cockpit.TargetLabelFacing
+import com.spacetraveler.platform.quatFromBasis
+import com.spacetraveler.platform.toVector3
+import com.spacetraveler.hud.orthogonalUp
+import com.spacetraveler.hud.HudCelestialPage
+import com.spacetraveler.hud.HudPanelPose
+import com.spacetraveler.hud.adapter.HudCelestialModelRig
+import com.spacetraveler.navsphere.NavTargetReadout
+import com.spacetraveler.navsphere.adapter.NavTargetReadoutQuad
 import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.interaction.GrabPart
 import com.spacetraveler.interaction.GrabShell
@@ -55,7 +63,7 @@ import kotlin.math.sin
  * | --- | --- | --- | --- |
  * | 速度推杆 | `ThrottleSlide` | **只写位置** `(0, 0, z)`，`z = +0.070 − 0.140 × 杆位` | `design/flight-controls-model-motion.md` §3 |
  * | 飞行摇杆 | `StickPivot` | **只写旋转** `qX(pitch) · qZ(−yaw)`，每轴 ±18° | 同上 §4 |
- * | 仪表台托盘 | 子实体 | 地形六边形 / 小飞船姿态 + 起落架折角 | `CockpitConsoleTrays` |
+ * | 仪表台托盘 | 子实体 | 目标全息投影 / 小飞船姿态 + 起落架折角 | `CockpitConsoleTrays` |
  *
  * 三个"不要"：不给摇杆写位置（球心 0.086 在节点 `matrix` 上，写位置会把杆挪走）、
  * 不给推杆写 x / y、不累乘四元数（每帧从输入重算，松手回正后才不会漂）。
@@ -72,6 +80,9 @@ class CockpitAssemblyRig private constructor(
     private val slide: TransformComponent?,
     private val pivot: TransformComponent?,
     private val trays: CockpitConsoleTrays?,
+    private val targetRoot: Entity,
+    private val targetModel: HudCelestialModelRig?,
+    private val targetText: NavTargetReadoutQuad?,
     private val consoleScreen: CockpitConsoleScreenRig?,
     /**
      * 推杆**模型实体**（底座模型的根；`ThrottleSlide` 在它下面）。
@@ -82,15 +93,6 @@ class CockpitAssemblyRig private constructor(
     private val throttleModel: Entity?,
     /** 两块按钮面板（`null` = 没建出来；按钮不显示，飞行照常）。 */
     private val controlPanels: CockpitControlPanelRig?,
-    /**
-     * 装配时的**地板基准**（米，Stage 坐标）= 三件套根原始的 `y`。
-     *
-     * 三件的布局 `y` 全是 0（[CockpitLayout] 的约定："`y = 0` = 地板"），所以它同时是
-     * "这一套的底面高度"。搬动时用它当**下限**：允许整体往上放到空中，
-     * 不允许沉到地板以下（沉下去就再也抓不到底座，玩家会以为放置失败）。
-     * 见 BUG-0308。
-     */
-    private val floorBaseY: Float = 0f,
 ) {
 
     /** 姿态显示（有状态：一阶低通 + 松手回正）。 */
@@ -147,7 +149,7 @@ class CockpitAssemblyRig private constructor(
      */
     fun throttleSlideOffsetLocalM(): Float = slide?.position?.z ?: 0f
 
-    /** 左托盘地形是否可显示（有托盘时由组合根每帧喂几何）。 */
+    /** 右托盘模型是否可用。 */
     val hasTrays: Boolean get() = trays != null
 
     /** 中间屏是否建出来了（`false` = 网格 / 材质不可用，仪表台照常显示）。 */
@@ -173,6 +175,9 @@ class CockpitAssemblyRig private constructor(
      */
     fun setConsoleScreenParentVisible(visible: Boolean) {
         consoleScreen?.setParentVisible(visible)
+        if (!visible) labelFacing.hide()
+        val show = visible && summonVisible
+        if (targetRoot.enabled != show) targetRoot.enabled = show
     }
 
     /**
@@ -299,60 +304,18 @@ class CockpitAssemblyRig private constructor(
         return Vector3(x / 3f, y / 3f, z / 3f)
     }
 
-    /**
-     * 把三件套**按出厂相对布局**摆到落点（`hud place cockpit_gear` 的确认路径）。
-     *
-     * ## 为什么重新放置要**重置相对布局**（BUG-0331）
-     *
-     * 这个入口原来只做"整体平移"：三件之间的间距沿用**当前**位置。而自锁定抓握是
-     * 逐件搬的（用户可以把推杆单独拖到一米外、把仪表台单独抬高），于是平移只是把
-     * "已经散开的一套"搬到别处 —— 用户 2026-12-09 实测："放完三个组件继承上一轮的
-     * 相对位置，距离太远，无法顺利操作"。
-     *
-     * 重新放置 = 重新摆一套设备，不是搬一堆零件：三件回到 `CockpitLayout` 的出厂间距、
-     * 出厂朝向（仪表台 −90°、推杆 / 摇杆 0°），只有"这一套在哪"由 [targetM] 决定。
-     * 换算在 [CockpitLayout.gearRootsAt]（纯函数），装配只负责写变换。
-     *
-     * ## 为什么只换位置、不额外旋转
-     *
-     * 三件的朝向是**资产里写死的**（仪表台屏幕面向座位、推杆轨道沿船体纵轴）。
-     * 三个根各自旋转后，`ThrottleSlide` / `StickPivot` 的局部轴还会跟着转，
-     * 杆位与姿态显示的坐标系就与座舱口径不一致了。落点朝向在虚影阶段已经给玩家看过，
-     * 这里只负责"搬过去"，朝向回到出厂装配。
-     *
-     * @param targetM 落点（Stage 米）。**三个轴都用**：玩家抬多高就放多高（R13 的"凌空放置"），
-     *   `y` 只夹在"不沉到地板以下"（[floorBaseY]）—— 见 BUG-0308
-     * @return 一行回执（含位移与移动后的中心），失败时返回原因
-     */
-    fun moveGearTo(targetM: Vector3): String {
-        val before = gearCenterM() ?: return "（失败：三件套根实体缺少变换，无法搬动）"
-        val roots = CockpitLayout.gearRootsAt(Vec3(targetM.x, targetM.y, targetM.z), floorBaseY)
-        // 写回三件：位置 + 出厂朝向。朝向一并重置，否则单件拖转过的推杆会让局部轴歪掉
-        // （推杆按局部 +Z 滑动，轴一歪，"推"就变成"侧推"）。
-        placeRoot(consoleRoot, roots.consoleM, CockpitLayout.CONSOLE_YAW_RADIANS)
-        placeRoot(throttleRoot, roots.throttleM, CockpitLayout.CONTROLS_YAW_RADIANS)
-        placeRoot(stickRoot, roots.joystickM, CockpitLayout.CONTROLS_YAW_RADIANS)
-        val moved = gearCenterM() ?: before
-        Log.i(
-            TAG_COCKPIT_RIG,
-            String.format(
-                Locale.US,
-                "COCKPIT: 三件套按出厂布局重摆 → 中心=(%.2f, %.2f, %.2f)m（原中心=(%.2f, %.2f, %.2f)m，间距已重置）",
-                moved.x,
-                moved.y,
-                moved.z,
-                before.x,
-                before.y,
-                before.z,
-            ),
-        )
-        return String.format(
-            Locale.US,
-            "（三件套按出厂布局重摆 → 中心=(%.2f, %.2f, %.2f)m，三件间距/朝向已重置为出厂值）",
-            moved.x,
-            moved.y,
-            moved.z,
-        )
+    /** 单件微调不会改变上次整体放置的朝向。 */
+    var gearRotation: FlightQuat = FlightQuat.IDENTITY
+        private set
+
+    /** 按整组底座均值和偏航摆放，保持仪表台与两杆之间的相对朝向。 */
+    fun moveGearTo(targetM: Vec3, yawRadians: Float): String {
+        val roots = CockpitLayout.gearRootsAt(targetM, yawRadians = yawRadians)
+        placeRoot(consoleRoot, roots.consoleM, CockpitLayout.CONSOLE_YAW_RADIANS + yawRadians)
+        placeRoot(throttleRoot, roots.throttleM, CockpitLayout.CONTROLS_YAW_RADIANS + yawRadians)
+        placeRoot(stickRoot, roots.joystickM, CockpitLayout.CONTROLS_YAW_RADIANS + yawRadians)
+        gearRotation = FlightQuat.fromAxisAngle(Vec3.UP, yawRadians)
+        return "（三件套底座中心=${targetM.describe()}，偏航=%.1f°）".format(Locale.US, Math.toDegrees(yawRadians.toDouble()))
     }
 
     /**
@@ -498,13 +461,38 @@ class CockpitAssemblyRig private constructor(
     ): Pair<CockpitControlLayout.Panel, CockpitControlLayout.Button>? =
         controlPanels?.hoverButton(originM, direction)
 
-    /** 刷新左托盘地形（几何由组合根从 `LandingSite.Patch` 转成六边形）。 */
-    fun showTerrain(geometry: LandingDiskGeometry.Geometry, ready: Boolean, key: String): Boolean =
-        trays?.showTerrain(geometry, ready, key) ?: false
+    private val trayPose = CockpitLayout.leftTrayM().let {
+        HudPanelPose(Vec3(it.x.toFloat(), it.y.toFloat(), it.z.toFloat()), Vec3(1f, 0f, 0f), Vec3.UP)
+    }
 
-    /** 收起左托盘地形。 */
-    fun hideTerrain() {
-        trays?.hideTerrain()
+    private val labelPosition = trayPose.centerM + Vec3.UP * CockpitLayout.TARGET_LABEL_LIFT_M
+    private val labelFacing = TargetLabelFacing()
+    private var shownTarget: HudCelestialPage? = null
+
+    fun showTarget(page: HudCelestialPage?, readout: NavTargetReadout?, eyeM: Vec3) {
+        val visible = summonVisible && targetRoot.enabled
+        val visiblePage = page.takeIf { visible }
+        if (shownTarget !== visiblePage) {
+            targetModel?.frame(visiblePage, trayPose, CockpitLayout.TARGET_MODEL_WIDTH_M, 0f, 1f, !visible)
+            shownTarget = visiblePage
+        }
+        val text = targetText ?: return
+        if (visible && readout != null) {
+            val normal = labelFacing.sample(System.nanoTime()) {
+                val transform = consoleRoot.components[TransformComponent::class.java]
+                if (transform == null) Vec3.ZERO else {
+                    val local = rotateByInverse(transform.quaternion, eyeM.toVector3() - transform.position)
+                    Vec3(local.x, local.y, local.z) - labelPosition
+                }
+            }
+            if (normal != null) {
+                val up = orthogonalUp(normal, Vec3.UP)
+                val right = Vec3.cross(up, normal).normalized()
+                text.place(labelPosition.toVector3(), quatFromBasis(right.toVector3(), up.toVector3(), normal.toVector3()), 1f)
+            }
+        } else labelFacing.hide()
+        text.pump()
+        text.update(readout, visible)
     }
 
     /** 一行状态读数（调试指令 `cockpit status`）。 */
@@ -526,7 +514,7 @@ class CockpitAssemblyRig private constructor(
             "显示角=(pitch=${fmt(lastAngles.pitchDegrees)} yaw=${fmt(lastAngles.yawDegrees)} " +
             "roll=${fmt(lastAngles.rollDegrees)}) " +
             "起落架=${fmt(gear.current())} " +
-            "托盘=${if (trays == null) "无" else "地形+${if (!trays.hasShip) "无飞船" else if (trays.isShell) "飞船壳(${trays.hullTriangleCount}+${trays.gearTriangleCount}面)" else "飞船线框(${trays.hullEdgeCount}+${trays.gearEdgeCount}边)"}"} " +
+            "托盘=${if (trays == null) "无" else "目标+${if (!trays.hasShip) "无飞船" else if (trays.isShell) "飞船壳(${trays.hullTriangleCount}+${trays.gearTriangleCount}面)" else "飞船线框(${trays.hullEdgeCount}+${trays.gearEdgeCount}边)"}"} " +
             "托盘抬升=${String.format(Locale.US, "%.1f", CockpitLayout.TRAY_DISPLAY_LIFT_M * 1000f)}mm " +
             "中心=${gearCenterM()?.let { String.format(Locale.US, "(%.2f, %.2f, %.2f)m", it.x, it.y, it.z) } ?: "—"} " +
             describeGrabPoses() +
@@ -585,6 +573,8 @@ class CockpitAssemblyRig private constructor(
         consoleScreen?.setParentVisible(visible)
         if (summonVisible == visible) return
         summonVisible = visible
+        if (!visible) labelFacing.hide()
+        targetRoot.enabled = visible
         if (!visible) feedback?.stop()
         var meshCount = 0
         for (root in listOf(consoleRoot, throttleRoot, stickRoot)) {
@@ -593,7 +583,9 @@ class CockpitAssemblyRig private constructor(
             while (pending.isNotEmpty()) {
                 val current = pending.removeFirst()
                 // 中间屏自己管显隐（显隐有调试开关这一路），不能被整棵子树覆盖
-                if (runCatching { current.getName() }.getOrNull() == CockpitConsoleScreenRig.ENTITY_NAME) continue
+                when (runCatching { current.getName() }.getOrNull()) {
+                    CockpitConsoleScreenRig.ENTITY_NAME, "CockpitTargetRoot" -> continue
+                }
                 val model = current.components[ModelComponent::class.java]
                 if (model != null) {
                     model.isVisible = visible
@@ -613,6 +605,8 @@ class CockpitAssemblyRig private constructor(
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 按钮面板释放失败 -> ${it.message}") }
         feedback?.close()
         controls.reset()
+        runCatching { targetModel?.close() }
+        runCatching { targetText?.close() }
         runCatching { trays?.close() }
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 托盘释放失败 -> ${it.message}") }
         for (root in listOf(consoleRoot, throttleRoot, stickRoot)) {
@@ -650,7 +644,7 @@ class CockpitAssemblyRig private constructor(
          * 缺件时其余照常工作，日志写明缺哪一件（部分降级优于整层不显示）。
          *
          * @param content 场景内容容器
-         * @param ship 右托盘的线框小飞船；`null` = 只出地形
+         * @param ship 右托盘的线框小飞船；`null` = 仅保留目标投影
          * @param floorY 物理地板的高度（米，**与 [rootShiftM] 同一坐标系**）：三件套的 `y = 0`
          *   是**地板**，所以整组要抬到扫描到的地板基准上。见下方「为什么必须抬」。
          * @param rootShiftM 装配根的**水平**平移量（米，只取 `x` / `z`）：
@@ -681,6 +675,7 @@ class CockpitAssemblyRig private constructor(
             floorY: Float = 0f,
             rootShiftM: Vec3? = null,
             consolePanelEntity: Entity? = null,
+            attachTargetText: (Entity) -> NavTargetReadoutQuad? = { null },
         ): CockpitAssemblyRig? {
             // 装配根的 `x` / `z` 平移（Stage → content）。`y` 不从这儿走：高度由 floorY 决定。
             val shiftXM = rootShiftM?.x ?: 0f
@@ -734,6 +729,8 @@ class CockpitAssemblyRig private constructor(
             if (slide == null) Log.w(TAG_COCKPIT_RIG, "COCKPIT: 推杆缺关节 $SLIDE_NODE（滑架不会动）")
             if (pivot == null) Log.w(TAG_COCKPIT_RIG, "COCKPIT: 摇杆缺关节 $PIVOT_NODE（杆不会动）")
 
+            val targetRoot = Entity().apply { setName("CockpitTargetRoot") }
+            consoleRoot.addChild(targetRoot)
             val trays = CockpitConsoleTrays.attach(consoleRoot, shell, ship)
             // 中间屏附着屏：与托盘同一层挂法（仪表台根的子实体），建不出来不影响托盘
             val consoleScreen =
@@ -767,10 +764,12 @@ class CockpitAssemblyRig private constructor(
                 slide = slide,
                 pivot = pivot,
                 trays = trays,
+                targetRoot = targetRoot,
+                targetModel = HudCelestialModelRig.create(content, targetRoot),
+                targetText = attachTargetText(targetRoot),
                 consoleScreen = consoleScreen,
                 throttleModel = throttleModel,
                 controlPanels = controlPanels,
-                floorBaseY = floorY,
             ).also { it.feedback?.attach(context) }
         }
 

@@ -1,6 +1,8 @@
 package com.spacetraveler.musicbox.grab
 
+import com.spacetraveler.gesture.GestureKind
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.musicbox.CollectRules
 
 /**
  * 唱片机里「手指点选某颗缩略唱片」的命中判定（纯函数）。
@@ -15,6 +17,12 @@ import com.spacetraveler.math.Vec3
  * 抽成纯函数之后可以逐条断言：命中最近的、不选被排除的那颗、半径下限、边界相等算命中。
  */
 object RecordPick {
+    private val selectable = setOf(GestureKind.GRAB, GestureKind.PINCH)
+    private val moveOnly = setOf(GestureKind.GRAB)
+
+    /** 特殊天体只响应握拳搬移，不参与捏合选片。 */
+    fun acceptedGestures(bodyClass: String): Set<GestureKind> =
+        if (CollectRules.canMakeRecord(bodyClass)) selectable else moveOnly
 
     /**
      * 找出判定点落在哪些唱片的命中球里，取**最近**的一颗。

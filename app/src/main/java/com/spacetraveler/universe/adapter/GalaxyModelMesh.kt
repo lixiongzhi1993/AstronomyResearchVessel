@@ -9,6 +9,7 @@ import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.galaxy.GalaxyCloud
 import com.spacetraveler.galaxy.GalaxyModelAtlas
 import kotlin.math.asin
+import com.spacetraveler.math.RadialProjection
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.sin
@@ -68,6 +69,10 @@ fun createGalaxyModelMeshModel(
     axisRatio: Double = 1.0,
     plateMarginRatio: Double = DEFAULT_PLATE_MARGIN_RATIO,
     includeDiskPlate: Boolean = true,
+    approach: Boolean = false,
+    trails: Boolean = false,
+    referencePeak: Double? = null,
+    lensStrength: Float = 0f,
 ): MeshModel {
     require(diskRadiusM > 0f) { "盘半径必须为正，收到 $diskRadiusM" }
 
@@ -84,7 +89,7 @@ fun createGalaxyModelMeshModel(
     val metersPerKpc = metersPerKpcOf(cloud, diskRadiusM)
 
     // 参考光度：点云已按光度降序，第一颗就是最亮的。空云时用 1 避免除零。
-    val referenceFlux = cloud.stars.firstOrNull()?.flux?.takeIf { it > 0.0 } ?: 1.0
+    val referenceFlux = (referencePeak ?: cloud.stars.firstOrNull()?.flux)?.takeIf { it > 0.0 } ?: 1.0
 
     // ---- 底盘面（先写：它是"面"，星点是"点"，绘制顺序无关但语义上底盘在下）----
     // GPU 底盘路（`includeDiskPlate = false`）：这一块由着色器材质所在的另一个实体画，
@@ -93,26 +98,25 @@ fun createGalaxyModelMeshModel(
         val diskHalfSize = (diskRadiusM * plateMarginRatio).toFloat()
         val diskBaseIndex = positions.size
         // 顶点顺序：左下 → 右下 → 右上 → 左上（与 UV 的 (u0,v0) (u1,v0) (u1,v1) (u0,v1) 对应）
-        positions += Vector3(-diskHalfSize, -diskHalfSize, 0f)
-        positions += Vector3(diskHalfSize, -diskHalfSize, 0f)
-        positions += Vector3(diskHalfSize, diskHalfSize, 0f)
-        positions += Vector3(-diskHalfSize, diskHalfSize, 0f)
-        val diskUv = atlas.diskUv
-        uvs += Vector2(diskUv.u0, diskUv.v0)
-        uvs += Vector2(diskUv.u1, diskUv.v0)
-        uvs += Vector2(diskUv.u1, diskUv.v1)
-        uvs += Vector2(diskUv.u0, diskUv.v1)
-        repeat(VERTICES_PER_DISK) {
-            // 法线朝观察者；底盘是"一块发光的面"，顶点色只给强度（色度已经在像素里）
+        // CPU 兜底盘也沿相同的径向曲线投影，普通盘仍只用一格。
+        val grid = if (lensStrength > 0f) 32 else 1
+        val uv = atlas.diskUv
+        for (j in 0..grid) for (i in 0..grid) {
+            val u = i.toFloat() / grid
+            val v = j.toFloat() / grid
+            val x = (2f * u - 1f) * diskHalfSize
+            val y = (2f * v - 1f) * diskHalfSize
+            val k = RadialProjection.projectedScale(x, y, diskRadiusM, lensStrength)
+            positions += Vector3(x * k, y * k, 0f)
+            uvs += Vector2(uv.u0 + u * (uv.u1 - uv.u0), uv.v0 + v * (uv.v1 - uv.v0))
             normals += Vector3(0f, 0f, 1f)
             colors += Color4(1f, 1f, 1f, 1f)
+            if (i < grid && j < grid) {
+                val a = diskBaseIndex + j * (grid + 1) + i
+                val b = a + grid + 1
+                indices.addAll(listOf(a, a + 1, b + 1, a, b + 1, b))
+            }
         }
-        indices += diskBaseIndex
-        indices += diskBaseIndex + 1
-        indices += diskBaseIndex + 2
-        indices += diskBaseIndex
-        indices += diskBaseIndex + 2
-        indices += diskBaseIndex + 3
     }
 
     // ---- 星点 ----
@@ -121,9 +125,13 @@ fun createGalaxyModelMeshModel(
         val modelX = -star.zKpc
         val modelY = -sinTilt * star.xKpc + cosTilt * star.yKpc
         val modelZ = cosTilt * star.xKpc + sinTilt * star.yKpc
-        val centerX = (modelX * metersPerKpc).toFloat()
-        val centerY = (modelY * metersPerKpc).toFloat()
-        val centerZ = (modelZ * metersPerKpc).toFloat()
+        val rawX = (modelX * metersPerKpc).toFloat()
+        val rawY = (modelY * metersPerKpc).toFloat()
+        val lens = RadialProjection.projectedScale(rawX, rawY, diskRadiusM, lensStrength)
+        val centerX = rawX * lens
+        val centerY = rawY * lens
+        val rawZ = (modelZ * metersPerKpc).toFloat()
+        val centerZ = if (approach) approachDepthM(rawZ) else rawZ
         // 非有限值（坏配方）直接跳过：写进网格会让整块 mesh 变成花屏
         if (!centerX.isFinite() || !centerY.isFinite() || !centerZ.isFinite()) return@forEach
 
@@ -132,16 +140,27 @@ fun createGalaxyModelMeshModel(
         // 边缘合并出来的团块带物理半径（kpc）：四边形要放大成一片软光，而不是一颗粒子。
         // 面积变大后按面积比压暗顶点色，总光通量才不会因为"合并成一颗"而暴涨。
         val blobHalfSize = (star.radiusKpc * metersPerKpc).toFloat() * BLOB_RADIUS_SCALE
-        val halfSize = maxOf(baseHalfSize, blobHalfSize)
+        val halfSize = if (approach) {
+            // 末段只见盘心，外缘合并块保留柔边，点源限制在小光核。
+            maxOf(baseHalfSize * 0.48f, blobHalfSize.coerceAtMost(baseHalfSize * 2f))
+        } else maxOf(baseHalfSize, blobHalfSize)
         val areaCompensation = if (halfSize > baseHalfSize) baseHalfSize / halfSize else 1f
         val intensity = starIntensity(brightness) * areaCompensation
         val color = starColorOf(star.red, star.green, star.blue, intensity) ?: return@forEach
 
         val baseIndex = positions.size
-        positions += Vector3(centerX - halfSize, centerY - halfSize, centerZ)
-        positions += Vector3(centerX + halfSize, centerY - halfSize, centerZ)
-        positions += Vector3(centerX + halfSize, centerY + halfSize, centerZ)
-        positions += Vector3(centerX - halfSize, centerY + halfSize, centerZ)
+        // 拖迹在投影平面沿半径伸展，内端指向消失点。中心点没有径向速度。
+        val length = if (trails) kotlin.math.hypot(centerX, centerY) else 0f
+        val ux = if (trails && length > 1e-6f) centerX / length else 1f
+        val uy = if (trails && length > 1e-6f) centerY / length else 0f
+        val along = if (trails) length * 0.105f else halfSize
+        val across = if (trails) halfSize * 0.55f else halfSize
+        val x = if (trails) centerX - ux * along else centerX
+        val y = if (trails) centerY - uy * along else centerY
+        positions += Vector3(x - ux * along + uy * across, y - uy * along - ux * across, centerZ)
+        positions += Vector3(x + ux * along + uy * across, y + uy * along - ux * across, centerZ)
+        positions += Vector3(x + ux * along - uy * across, y + uy * along + ux * across, centerZ)
+        positions += Vector3(x - ux * along - uy * across, y - uy * along + ux * across, centerZ)
         uvs += Vector2(starUv.u0, starUv.v0)
         uvs += Vector2(starUv.u1, starUv.v0)
         uvs += Vector2(starUv.u1, starUv.v1)
@@ -421,3 +440,7 @@ private const val GALAXY_MODEL_BOUNDING_RADIUS_SCALE = 1.6f
 
 /** 单位四边形包围盒相对半边长的倍数（见 [galaxyDiskQuadBoundingBox]）。 */
 private const val GALAXY_DISK_QUAD_BOUNDING_SCALE = 1.7f
+
+/** 局部深度只保留近远排序和微弱立体感；相对目标中心始终在 ±0.6 m 内。 */
+internal fun approachDepthM(localZ: Float): Float =
+    0.6f * localZ / (1f + kotlin.math.abs(localZ))

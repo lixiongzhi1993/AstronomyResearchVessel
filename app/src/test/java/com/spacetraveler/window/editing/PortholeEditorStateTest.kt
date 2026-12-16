@@ -27,6 +27,22 @@ import org.junit.Test
  * 因为这些是本轮新写的、最容易出现"点了没反应 / 提示词不匹配"的部分。
  */
 class PortholeEditorStateTest {
+    @Test
+    fun pointWindowPreservesHullAndSize() {
+        val (state, registry) = newState()
+        val hull = requireNotNull(HullShape.fromPoints(listOf(
+            Point2(0f, 0f), Point2(1f, 0f), Point2(.2f, .1f), Point2(.7f, .6f), Point2(0f, .4f),
+        )))
+        state.shapeRadiusM = .32f
+        state.startPointWindow(hull)
+        val record = registry.snapshot().single()
+        val shape = record.shapes.single() as HullShape
+        assertEquals(PortholeState.EDITING, record.state)
+        assertEquals(4, shape.points.size)
+        assertEquals(.32f, shape.points.maxOf { it.distanceTo(shape.centroid) }, .0001f)
+        assertEquals(0f, shape.centroid.distanceTo(spawn), .0001f)
+    }
+
 
     private val host = HostPlane(PlaneId(42L), halfWidthM = 3f, halfHeightM = 1.5f)
     private val spawn = Point2(0f, 0.4f)

@@ -142,6 +142,7 @@ object StarLimbStructures {
         sizePx: Int,
         appearance: StarAppearance,
         discEdgeRatio: Float = StarCorona.DISC_EDGE_RATIO,
+        includeActiveGlow: Boolean = false,
     ): IntArray {
         require(sizePx > 0) { "贴图边长必须为正：$sizePx" }
         val pixels = IntArray(sizePx * sizePx) { OPAQUE_BLACK }
@@ -157,19 +158,58 @@ object StarLimbStructures {
         }
         rasterizeSpicules(accumulate, sizePx, halfSize, pxPerRadius, appearance, level)
 
+        // 日珥板和光球同速自转，亮斑不会在表面上漂移。半径补回日冕板为遮缝预留的 2%。
+        if (includeActiveGlow) {
+            val discPx = pxPerRadius / (1f - StarLayerLayout.CORONA_SEAM_OVERLAP.toFloat())
+            scatterActiveRegions(accumulate, sizePx, halfSize, discPx, appearance)
+        }
         val clearRadiusPx = DISC_CLEAR_RADIUS * pxPerRadius
         val clearRadiusSquared = clearRadiusPx * clearRadiusPx
         for (y in 0 until sizePx) {
             val dy = y - halfSize
             for (x in 0 until sizePx) {
                 val dx = x - halfSize
-                if (dx * dx + dy * dy < clearRadiusSquared) continue
+                val r2 = dx * dx + dy * dy
+                val inside = r2 < clearRadiusSquared
+                if (inside && !includeActiveGlow) continue
                 val index = y * sizePx + x
-                val intensity = (accumulate[index] * 255f).toInt().coerceIn(0, 255)
+                val light = accumulate[index]
+                if (light <= 0f) continue
+                val value = if (inside) {
+                    val mix = ((1.0 - r2 / clearRadiusSquared) * 5.0).toFloat().coerceIn(0f, 1f)
+                    light + mix * (StarSurfaceDisc.encode(light, srgbEncoded = true) - light)
+                } else light
+                val intensity = (value * 255f).toInt().coerceIn(0, 255)
                 pixels[index] = (0xFF shl 24) or (intensity shl 16) or (intensity shl 8) or intensity
             }
         }
         return pixels
+    }
+
+    /** 在约 48×48 个点上取光，按每格一个标准差扩散，权重按二维高斯积分归一。 */
+    private fun scatterActiveRegions(
+        accumulate: FloatArray,
+        sizePx: Int,
+        center: Float,
+        radiusPx: Float,
+        appearance: StarAppearance,
+    ) {
+        val strength = (appearance.spotCoverage / StarAppearance.DEFAULT_SPOT_COVERAGE).coerceIn(0f, 1f)
+        if (strength == 0f || radiusPx <= 0f) return
+        val steps = 24
+        val sigma = radiusPx / steps
+        val direction = DoubleArray(3)
+        for (j in -steps..steps) {
+            val y = j.toDouble() / steps
+            for (i in -steps..steps) {
+                val x = i.toDouble() / steps
+                if (!StarSurfaceDisc.directionAt(x, y, direction)) continue
+                val light = StarSurfaceDisc.activeLightAt(x, y, direction[2], appearance)
+                if (light <= 0.002f) continue
+                splat(accumulate, sizePx, center + i * sigma, center - j * sigma, sigma,
+                    strength * light / (2f * Math.PI.toFloat()))
+            }
+        }
     }
 
     /**

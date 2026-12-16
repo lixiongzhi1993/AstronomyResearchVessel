@@ -29,10 +29,65 @@ import com.spacetraveler.universe.blackbodySrgb
 object ImmersiveSceneBuilder {
 
     /**
+     * 每个宿主独享、只保留当前层。星表和预览子表均是换层时整体替换的只读列表。
+     * 改变眼位、平移、缩放时不重复求黑体色，也不重新生成选中星系的螺旋臂。
+     */
+    class ContentCache {
+        private var source: List<ImmersiveStructure>? = null
+        private var excluded: String? = null
+        private var parent: ImmersiveStructure? = null
+        private var edge = 0.0
+        private var children: List<ImmersiveStructure>? = null
+        private var selected: ImmersiveStructure? = null
+        private var preview: ImmersivePreview? = null
+        internal var dots: List<ImmersiveSceneDot> = emptyList()
+            private set
+        internal var system: ImmersiveSystem? = null
+            private set
+        internal var sprites: List<ImmersiveSceneSprite> = emptyList()
+            private set
+
+        internal fun previewOf(
+            target: ImmersiveStructure,
+            items: List<ImmersiveStructure>,
+            palette: ImmersiveFogPalette,
+        ): ImmersivePreview {
+            val cached = preview
+            if (cached != null && selected == target && children === items) return cached
+            children = items
+            selected = target
+            return ImmersivePreviewFactory.of(target, items, palette).also { preview = it }
+        }
+
+        internal fun prepare(
+            structures: List<ImmersiveStructure>,
+            container: ImmersiveStructure?,
+            selectionId: String?,
+            cubeEdgeM: Double,
+            palette: ImmersiveFogPalette,
+        ) {
+            if (source === structures && parent == container && excluded == selectionId && edge == cubeEdgeM) return
+            source = structures
+            parent = container
+            excluded = selectionId
+            edge = cubeEdgeM
+            val tier = container?.tier
+            system = if (tier == ImmersiveTier.PLANETARY_SYSTEM) ImmersiveSystem.of(structures, selectionId) else null
+            dots = if (tier == null) emptyList() else structures.mapNotNull { item ->
+                if (item.tier != (tier.child ?: tier) || item.id == selectionId) null
+                else ImmersiveSceneDot(item, item.centerM, item.radiusM, dotColorOf(item))
+            }
+            sprites = if (tier == ImmersiveTier.GALAXY_CLUSTER) {
+                galaxyLayerSprites(dots, palette, cubeEdgeM)
+            } else emptyList()
+        }
+    }
+
+    /**
      * 装配一帧。
      *
      * @param state 当前星图状态（可以处于过渡中，内部用 `effectivePose`）
-     * @param structures 当前内容层里全部可点选结构（立方体本地坐标，含平移）
+     * @param structures 当前内容层里全部可点选结构（最小展开时的内容坐标，不含平移）
      * @param viewerM 玩家眼睛位置（立方体本地坐标）
      * @param route 航线只读镜像
      * @param waypointDraft 未确认的航点草稿；`null` = 没有
@@ -46,6 +101,7 @@ object ImmersiveSceneBuilder {
         waypointDraft: ImmersiveWaypointDraft? = null,
         ship: ImmersiveShipInput? = null,
         selectionChildren: List<ImmersiveStructure> = emptyList(),
+        cache: ContentCache = ContentCache(),
     ): ImmersiveChartScene {
         val pose = state.effectivePose
         val params = state.params
@@ -74,14 +130,22 @@ object ImmersiveSceneBuilder {
         // 微波背景球壳是"面"：放大（选中后捏合 / 展开过渡的目标放大）就该消失，
         // 否则它会把内部的雾与光点整块挡住（负责人 2026-12-04）。
         val ballOpacity = shellBallOpacityOf(state, pose)
-        val selectionScene = selection?.let { selected ->
-            val frame = ImmersiveGeometry.billboardFacing(pose.selectionCenterM, contentViewerM)
+        val lock = pose.lock
+        val growth = lock?.growth ?: 1f
+        val selectionScene = selection?.takeIf { growth > 0f }?.let { selected ->
+            val center = if (lock != null && lock.animating) {
+                lock.cell.center + (pose.selectionCenterM - lock.cell.center) * growth
+            } else pose.selectionCenterM
+            val radius = pose.selectionRadiusM * growth
+            val frame = ImmersiveGeometry.billboardFacing(center, contentViewerM)
             val palette = ImmersiveFog.paletteFor(selected)
+            val focus = ImmersiveFocus(viewerM, center + pose.panM, (params.boundaryRadiusM * growth).toFloat())
             ImmersiveSceneSelection(
                 structure = selected,
-                centerM = pose.selectionCenterM,
-                radiusM = pose.selectionRadiusM,
-                ringRadiusM = params.boundaryRadiusM,
+                centerM = center,
+                focus = focus,
+                radiusM = radius,
+                ringRadiusM = params.boundaryRadiusM * growth,
                 frame = frame,
                 title = selected.name,
                 subtitle = selected.coordinatesLabel.ifBlank {
@@ -92,16 +156,16 @@ object ImmersiveSceneBuilder {
                     canExpand = selected.canExpand,
                     hasWaypointDraft = waypointDraft != null,
                 ),
-                preview = ImmersivePreviewFactory.of(selected, selectionChildren, palette),
-                previewOpacity = previewOpacityOf(state),
+                preview = cache.previewOf(selected, selectionChildren, palette),
+                previewOpacity = 1f,
                 // 微波背景选中球就是"球壳"本身：放大后按同一口径淡出 / 隐藏
                 ballOpacity = ballOpacity,
                 // 需求第 3–6 条：光圈里加载出来的目标带自己的体积雾（与外围层不同光谱）
-                fog = ImmersiveSceneFog.of(
+                fog = if (selected.tier == ImmersiveTier.CELESTIAL_BODY) null else ImmersiveSceneFog.of(
                     tier = selected.tier,
                     palette = palette,
-                    centerM = pose.selectionCenterM,
-                    radiusM = pose.selectionRadiusM,
+                    centerM = center,
+                    radiusM = radius,
                     opacity = previewOpacityOf(state) * SELECTION_FOG_OPACITY,
                     seed = selected.id.hashCode().toLong(),
                     fitInside = true,
@@ -131,46 +195,27 @@ object ImmersiveSceneBuilder {
             centerM = fogCenter,
             radiusM = fogRadius,
             opacity = fogOpacity,
-            seed = (container?.id ?: selection?.id ?: "shell").hashCode().toLong(),
+            seed = (container?.id ?: "shell").hashCode().toLong(),
         )
 
-        val dots = if (container == null) {
-            emptyList()
-        } else {
-            structures
-                .asSequence()
-                .filter { it.tier == state.itemTier }
-                .filter { it.id != selection?.id }
-                .map { structure ->
-                    ImmersiveSceneDot(
-                        structure = structure,
-                        positionM = structure.centerM,
-                        radiusM = structure.radiusM,
-                        color = dotColorOf(structure),
-                    )
-                }
-                .toList()
-        }
-
-        // 需求星图第 4 条：星系团层除了光点，还要有"大量星系的二维贴图"。
-        // 贴片位置就是该星系在内容坐标里的真实位置；渲染层用星系精灵贴图铺它们。
-        val layerSprites = if (container?.tier == ImmersiveTier.GALAXY_CLUSTER) {
-            galaxyLayerSprites(structures, fogPalette, params.cubeEdgeM)
-        } else {
-            emptyList()
-        }
+        // 网格锁定只切掉格内的星空，不能让远处与目标同 ID 的星点凭空消失。
+        cache.prepare(structures, container, if (lock == null) selection?.id else null, params.cubeEdgeM, fogPalette)
 
         return ImmersiveChartScene(
             clipCubeEdgeM = params.cubeEdgeM,
+            layerZoom = pose.layerZoom(params),
+            lock = lock,
             panM = pose.panM,
             fog = fog,
             shell = shell,
             selection = selectionScene,
-            dots = dots,
-            layerSprites = layerSprites,
+            dots = cache.dots,
+            system = cache.system,
+            layerSprites = cache.sprites,
             hud = ImmersiveGeometry.hudPose(viewerM, Vec3.ZERO, params),
             route = ImmersiveRouteLayout.layout(route),
-            routeNodes3D = route.stops.mapIndexed { index, stop ->
+            routeNodes3D = route.stops.mapIndexedNotNull { index, stop ->
+                if (!stop.visible) return@mapIndexedNotNull null
                 ImmersiveSceneRouteNode(
                     stop = stop,
                     positionM = stop.positionM,
@@ -184,7 +229,7 @@ object ImmersiveSceneBuilder {
             ship = shipMarker(state, structures, ship),
             containerScale = state.containerScale,
             selectionScale = state.selectionScale,
-            interactionEnabled = !state.navigating && state.transition == null,
+            interactionEnabled = !state.navigating && state.transition == null && lock?.animating != true,
             loading = state.awaitingWorld,
             loadProgress = state.loadProgress,
             dotSpread = dotSpreadOf(state),
@@ -197,16 +242,17 @@ object ImmersiveSceneBuilder {
      * 尺寸按立方体边长取 1.6–3.4%：2 m 立方体上约 3–7 cm，读得出"一片星系"，
      * 又不会互相糊成一块。颜色取该星系的黑体色，再往团的雾色拉一点，保持同族。
      *
-     * @param structures 当前层结构（含星系）
+     * @param dots 当前层未选中的光点
      * @param palette 星系团的雾配色
      * @param cubeEdgeM 立方体边长（米）
      */
     private fun galaxyLayerSprites(
-        structures: List<ImmersiveStructure>,
+        dots: List<ImmersiveSceneDot>,
         palette: ImmersiveFogPalette,
         cubeEdgeM: Double,
-    ): List<ImmersiveSceneSprite> = structures
+    ): List<ImmersiveSceneSprite> = dots
         .asSequence()
+        .map { it.structure }
         .filter { it.tier == ImmersiveTier.GALAXY }
         .take(LAYER_SPRITE_BUDGET)
         .map { structure ->
@@ -277,7 +323,11 @@ object ImmersiveSceneBuilder {
         } else {
             ImmersiveFog.baselineOf(structure.tier)
         }
-        return base.lerp(WHITE, DOT_BRIGHTEN)
+        // 无光谱的团保留紫色层级标识，给星核少量冷白变化。
+        val whiten = if (kelvin == null && structure.tier == ImmersiveTier.GALAXY_CLUSTER) {
+            0.28f + 0.36f * ((structure.id.hashCode() * 0x45d9f3b) ushr 24) / 255f
+        } else DOT_BRIGHTEN
+        return base.lerp(WHITE, whiten)
     }
 
     /**
@@ -303,16 +353,17 @@ object ImmersiveSceneBuilder {
             onBody = true,
             selectedBodyId = bodyId,
         )
+        val frame = frameOf(body, state)
         val selected = state.selection?.id == bodyId
         val position = if (selected) {
             ImmersiveShipOnBody.markerPosition(
-                body = body,
+                body = frame,
                 latitudeRad = ship.latitudeRad,
                 longitudeRad = ship.longitudeRad,
                 attachFraction = 1.0,
             )
         } else {
-            body.centerM
+            frame.centerM
         }
         return ImmersiveSceneShip(
             positionM = position,
@@ -399,6 +450,10 @@ data class ImmersiveChartScene(
     val panM: Vec3 = Vec3.ZERO,
     /** 星系团层里的二维星系贴片（需求星图第 4 条）；其它层为空。 */
     val layerSprites: List<ImmersiveSceneSprite> = emptyList(),
+    /** 星点和星系贴片在内容根下的实际缩放，最小展开时为 1。 */
+    val layerZoom: Float = 1f,
+    val lock: ImmersiveCellLock? = null,
+    val system: ImmersiveSystem? = null,
 )
 
 /**
@@ -450,7 +505,10 @@ data class ImmersiveSceneSelection(
      * 这个是刚加载出来的目标自己的雾（光谱不同、形态也不同）。
      */
     val fog: ImmersiveSceneFog? = null,
-)
+    val focus: ImmersiveFocus? = null,
+) {
+    val rimCenterM: Vec3 get() = centerM + frame.normal * (focus?.rimAdvance ?: 0f)
+}
 
 /**
  * 一片直接摆在星图内容里的**二维贴片**（星系团层的星系贴图）。

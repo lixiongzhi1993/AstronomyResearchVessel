@@ -23,6 +23,35 @@ class StarCoronaTest {
     private val seed = 9876L
 
     @Test
+    fun `光球上方有连续散射光且外晕逐渐收尽`() {
+        val edge = StarCorona.DISC_EDGE_RATIO
+        for (i in 0..15) {
+            fun sample(r: Float) = StarCorona.glowAt(edge * r, i * Math.PI / 8.0, seed)
+            assertTrue(sample(0f) in 0.12f..0.55f)
+            assertTrue(sample(0.75f) in 0.08f..0.50f)
+            assertTrue(sample(1f) > sample(0.75f))
+            assertEquals(sample(0.9999f), sample(1.0001f), 0.005f)
+            assertTrue(sample(1.12f) > 0.1f)
+            assertTrue(sample(1.12f) > sample(1.40f))
+            assertTrue(sample(1.40f) > 0.005f)
+            assertEquals(0f, sample(1f / edge), 1e-5f)
+        }
+    }
+
+    @Test
+    fun `占位与成品都有芯光且致密天体不叠加光球光晕`() {
+        for (size in listOf(96, 512)) {
+            val glow = StarCorona.renderArgb(size, seed, photosphereGlow = true)
+            val compact = StarCorona.renderArgb(size, seed, photosphereGlow = false)
+            val center = size / 2 * size + size / 2
+            assertTrue(glow[center] and 255 in 80..205)
+            assertEquals(0, compact[center] and 255)
+            assertEquals(0, glow[0] and 255)
+            assertEquals(0, glow[size / 2] and 255)
+        }
+    }
+
+    @Test
     fun `圆面内部完全没有日冕`() {
         // 圆面内任何半径、任何角度都必须是 0，否则会把光球轮廓画糊
         for (step in 0..10) {

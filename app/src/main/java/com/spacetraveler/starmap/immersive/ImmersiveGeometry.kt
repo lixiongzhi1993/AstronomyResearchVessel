@@ -46,6 +46,14 @@ object ImmersiveGeometry {
         )
     }
 
+    /** 眼位至六面均有 9 cm 余量才算头显进入。再深入 6 cm 平滑渐暗，原路退出无残留。 */
+    fun exteriorOpacity(eye: Vec3, cubeEdgeM: Double): Float {
+        val clearance = (cubeEdgeM * 0.5).toFloat() - maxOf(abs(eye.x), abs(eye.y), abs(eye.z))
+        if (!clearance.isFinite()) return 0f
+        val t = ((clearance - 0.09f) / 0.06f).coerceIn(0f, 1f)
+        return 0.966f * t * t * (3f - 2f * t)
+    }
+
     /**
      * 点是否严格落在立方体内（边界上算"在里面"，与旧星图的 `insideModel` 同口径）。
      *
@@ -65,6 +73,24 @@ object ImmersiveGeometry {
      * @param pointM 点（立方体本地坐标，米）
      * @param cubeEdgeM 立方体边长（米）
      */
+    /** 参数区间裁剪。两端都在外面时也保留穿过立方体的部分。 */
+    fun clipSegment(a: Vec3, b: Vec3, edge: Double): Pair<Vec3, Vec3>? {
+        val delta = b - a
+        val h = edge.toFloat() * 0.5f
+        var lo = 0f
+        var hi = 1f
+        fun slab(p: Float, d: Float): Boolean {
+            if (kotlin.math.abs(d) < 1e-7f) return p in -h..h
+            val left = (-h - p) / d
+            val right = (h - p) / d
+            lo = maxOf(lo, minOf(left, right))
+            hi = minOf(hi, maxOf(left, right))
+            return hi > lo
+        }
+        if (!slab(a.x, delta.x) || !slab(a.y, delta.y) || !slab(a.z, delta.z)) return null
+        return (a + delta * lo) to (a + delta * hi)
+    }
+
     fun clipPointToCube(pointM: Vec3, cubeEdgeM: Double): Vec3 {
         val half = (cubeEdgeM * 0.5).toFloat()
         return Vec3(

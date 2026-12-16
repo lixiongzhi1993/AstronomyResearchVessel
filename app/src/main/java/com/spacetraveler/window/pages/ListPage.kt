@@ -225,6 +225,13 @@ private fun RecordRow(
                 .padding(horizontal = TabletMetrics.cardPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        PortholeSilhouettePreview(
+            outline = com.spacetraveler.window.session.regionOutline(record),
+            bandWidthM = record.style.thickness.bandWidthM,
+            frameColor = record.style.color.uiColor(),
+            modifier = Modifier.size(44.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
         Box(
             modifier =
                 Modifier.size(8.dp)

@@ -31,7 +31,7 @@ object MediaDebugPort {
 
     /** 最近一次播放页写回的读数（`media status` 直接回它，不必等下一帧）。 */
     @Volatile
-    private var lastReadout: String = "显示屏未打开"
+    private var lastReadout: String = "未打开"
 
     /**
      * 投递一条动作。

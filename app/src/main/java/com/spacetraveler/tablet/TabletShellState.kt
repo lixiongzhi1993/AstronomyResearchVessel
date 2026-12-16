@@ -64,11 +64,16 @@ sealed interface TabletRoute {
  * 这个类要能被 JVM 单测直接驱动（`android.util.Log` 在单测里是空桩，一调就抛）。
  * 所以只记录 [lastNavigation] 文字，由 UI 层统一写日志。
  */
-class TabletShellState {
+class TabletShellState(private val onExitPorthole: () -> Unit = {}) {
 
     /** 当前层级。 */
-    var route: TabletRoute by mutableStateOf(TabletRoute.Home)
-        private set
+    private var activeRoute: TabletRoute by mutableStateOf(TabletRoute.Home)
+    var route: TabletRoute
+        get() = activeRoute
+        private set(value) {
+            if (activeRoute == TabletRoute.PortholeApp && value != activeRoute) onExitPorthole()
+            activeRoute = value
+        }
 
     /** 舷窗应用内的页面；[route] 不是 [TabletRoute.PortholeApp] 时无意义。 */
     var portholePage: PortholePage by mutableStateOf(PortholePage.OVERVIEW)

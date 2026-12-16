@@ -1,5 +1,6 @@
 package com.spacetraveler.lighting
 
+import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,6 +12,18 @@ import org.junit.Test
  * 产品值允许在真机标定后调整，但"越靠近恒星越亮、越远越暗、上下有界"这三条不许被改坏。
  */
 class SystemLightModelTest {
+
+    @Test
+    fun `窗框只有迎光面产生淡色溢光`() {
+        val normal = -Vec3.FORWARD
+        val full = SystemLightModel.MAX_INTENSITY
+        assertEquals(0.12f, SystemLightModel.windowSpill(normal, Vec3.FORWARD, full), 1e-6f)
+        assertEquals(0f, SystemLightModel.windowSpill(normal, normal, full), 0f)
+        assertEquals(0f, SystemLightModel.windowSpill(normal, Vec3.RIGHT, full), 0f)
+        assertEquals(0f, SystemLightModel.windowSpill(normal, null, full), 0f)
+        assertEquals(0f, SystemLightModel.windowSpill(normal, Vec3.FORWARD, 0f), 0f)
+        assertEquals(0.06f, SystemLightModel.windowSpill(normal, Vec3.FORWARD, full / 4f), 1e-6f)
+    }
 
     @Test
     fun `degraded inputs turn the light off`() {

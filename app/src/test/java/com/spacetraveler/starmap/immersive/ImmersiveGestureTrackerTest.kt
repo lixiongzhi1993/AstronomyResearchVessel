@@ -140,4 +140,77 @@ class ImmersiveGestureTrackerTest {
         assertTrue(step.started)
         assertNull(step.delta)
     }
+
+    @Test
+    fun slowPanAndStretchAccumulateIndependently() {
+        val tracker = ImmersiveGestureTracker()
+        fun pair(span: Float, y: Float) = ImmersiveGestureInput(
+            left = hand(Vec3(-span / 2, y, 0f)),
+            right = hand(Vec3(span / 2, y, 0f)),
+        )
+        tracker.step(pair(0.40f, 0f))
+        assertEquals(1.0, tracker.step(pair(0.402f, 0.01f)).delta!!.scaleFactor, 0.0)
+        val zoom = tracker.step(pair(0.405f, 0.02f)).delta!!
+        assertEquals(0.405 / 0.40, zoom.scaleFactor, 1e-6)
+        assertEquals(0.005, zoom.spanDeltaM, 1e-6)
+        assertEquals(0.01f, zoom.panM.y, 1e-6f)
+        tracker.step(pair(0.42f, 0.0203f))
+        assertEquals(0.0006f, tracker.step(pair(0.44f, 0.0206f)).delta!!.panM.y, 1e-6f)
+    }
+
+    @Test
+    fun switchingHandsWithoutAnIdleFrameReacquiresWithoutJumping() {
+        val tracker = ImmersiveGestureTracker()
+        val left = hand(Vec3(-0.2f, 0f, 0f))
+        val right = hand(Vec3(0.2f, 0f, 0f))
+        tracker.step(ImmersiveGestureInput(left, right.copy(gripHeld = false)))
+        val step = tracker.step(ImmersiveGestureInput(left.copy(gripHeld = false), right.copy(positionM = Vec3.UP))) {
+            ImmersiveGrabTarget.SELECTED_STRUCTURE
+        }
+        assertTrue(step.started)
+        assertEquals(ImmersiveGrabTarget.SELECTED_STRUCTURE, step.target)
+        assertNull(step.delta)
+    }
+
+    @Test
+    fun rejectsOutsideGripButRetainsInsideGripUntilRelease() {
+        val tracker = ImmersiveGestureTracker()
+        val anchor = Vec3(2f, 1f, -1f)
+        val state = ImmersiveChartSession().state
+        fun move(x: Float) = tracker.stepInCube(input(anchor + Vec3(x, 0f, 0f)), ImmersiveAnchor(anchor), state)
+        assertFalse(move(0.76f).started)
+        assertTrue(move(0.74f).started)
+        assertEquals(0.03f, move(0.77f).delta!!.panM.x, 1e-6f)
+        assertTrue(move(Float.NaN).released)
+        assertFalse(tracker.isHolding)
+    }
+
+    @Test
+    fun worldDragUsesAxesOfRotatedCube() {
+        val tracker = ImmersiveGestureTracker()
+        val anchor = ImmersiveAnchor(Vec3(0.2f, 1f, -1f), (Math.PI / 2).toFloat())
+        val state = ImmersiveChartSession().state
+        tracker.stepInCube(input(anchor.centerM), anchor, state)
+        val shift = tracker.stepInCube(input(anchor.centerM + Vec3.FORWARD * 0.1f), anchor, state).delta!!.panM
+        assertEquals(0.1f, shift.x, 1e-5f)
+        assertEquals(0f, shift.z, 1e-5f)
+    }
+
+    @Test
+    fun controllerRayAndFistBothUsePannedSelectionCenter() {
+        val session = ImmersiveChartSession()
+        session.dragChartBy(Vec3(0.38f, 0f, 0f))
+        session.select(session.microwaveBackground)
+        val state = session.state
+        val center = Vec3(0.38f, 0f, 0f)
+        val ray = ImmersiveHand(true, center + Vec3(0f, 0f, 1.5f), Vec3.FORWARD)
+        assertTrue(ImmersiveGrabRouter.canStart(ray, 1.5))
+        assertFalse(ImmersiveGrabRouter.canStart(ray.copy(forward = -Vec3.FORWARD), 1.5))
+        assertFalse(ImmersiveGrabRouter.canStart(ray.copy(forward = Vec3.UP), 1.5))
+        assertEquals(ImmersiveGrabTarget.SELECTED_STRUCTURE, ImmersiveGrabRouter.targetOf(state, input(center)))
+        assertEquals(ImmersiveGrabTarget.EMPTY, ImmersiveGrabRouter.targetOf(state, input(Vec3.ZERO)))
+        val left = ImmersiveGestureInput(left = ray)
+        assertEquals(ImmersiveGrabTarget.SELECTED_STRUCTURE, ImmersiveGrabRouter.targetOf(state, left))
+    }
+
 }

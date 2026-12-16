@@ -16,7 +16,8 @@ import org.junit.Test
  */
 class ImmersiveGeometryTest {
 
-    private val params = ImmersiveChartParams.DEFAULT
+    // 这组射线和角点按半边长 1 m 构造，另由场景测试覆盖默认尺寸。
+    private val params = ImmersiveChartParams(cubeEdgeM = 2.0)
 
     @Test
     fun `球心逐轴夹到立方体内`() {

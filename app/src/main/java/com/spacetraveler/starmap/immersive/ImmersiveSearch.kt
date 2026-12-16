@@ -39,6 +39,7 @@ object ImmersiveSearch {
         val path: String,
         /** 匹配得分（越大越靠前） */
         val score: Int,
+        internal val normalizedText: String = normalize("${structure.name} $path ${structure.id}"),
     )
 
     /**
@@ -103,6 +104,10 @@ object ImmersiveSearch {
         return result
     }
 
+    private val ranking = compareByDescending<Hit> { it.score }
+        .thenBy { it.structure.tier.ordinal }
+        .thenBy { it.path }
+
     /**
      * 执行模糊搜索。
      *
@@ -113,18 +118,20 @@ object ImmersiveSearch {
     fun search(index: List<Hit>, query: String, limit: Int = MAX_RESULTS): List<Hit> {
         val needle = normalize(query)
         if (needle.isBlank()) return emptyList()
-        val scored = ArrayList<Hit>(limit * 4)
+        if (limit <= 0) return emptyList()
+        // HUD 只展示前几项。相同分数和路径保持原始索引顺序。
+        val best = ArrayList<Hit>(minOf(limit, index.size))
         for (hit in index) {
-            val haystack = normalize("${hit.structure.name} ${hit.path} ${hit.structure.id}")
-            val score = fuzzyScore(needle, haystack) ?: continue
-            scored += hit.copy(score = score)
+            val score = fuzzyScore(needle, hit.normalizedText) ?: continue
+            if (best.size == limit && score < best.last().score) continue
+            val candidate = hit.copy(score = score)
+            var at = best.size
+            while (at > 0 && ranking.compare(candidate, best[at - 1]) < 0) at--
+            if (at >= limit) continue
+            if (best.size == limit) best.removeAt(limit - 1)
+            best.add(at, candidate)
         }
-        scored.sortWith(
-            compareByDescending<Hit> { it.score }
-                .thenBy { it.structure.tier.ordinal }
-                .thenBy { it.path },
-        )
-        return scored.take(limit)
+        return best
     }
 
     /**
@@ -162,13 +169,15 @@ object ImmersiveSearch {
         return score - haystack.length / 24
     }
 
+    private val whitespace = Regex("\\s+")
+
     /**
      * 归一化：小写、全角空格 / 连续空白压成一个空格。
      *
      * @param text 原始文本
      */
     fun normalize(text: String): String =
-        text.lowercase().replace('\u3000', ' ').trim().replace(Regex("\\s+"), " ")
+        text.lowercase().replace('\u3000', ' ').trim().replace(whitespace, " ")
 
     /** 面包屑：给结果行左边显示（层级 · 名称）。 */
     fun labelOf(hit: Hit): String = "${hit.structure.tier.displayName} · ${hit.structure.name}"

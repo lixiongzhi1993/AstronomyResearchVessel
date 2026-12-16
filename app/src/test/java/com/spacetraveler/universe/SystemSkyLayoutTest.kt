@@ -383,6 +383,23 @@ class SystemSkyLayoutTest {
      * 扫出一个中子星系统。中子星只占生成器样本的一小部分，
      * 手写系统又容易与生成器字段漂移（见 [sampleSystem] 的注释）。
      */
+    @Test
+    fun `黑洞扑面和巡航共用三十度落点且接近视界时角径不回跳`() {
+        val system = (0..10000).asSequence().map { PlanetarySystemGenerator.generate("BH-$it") }
+            .first { it.centerKind == SystemCenterKind.BLACK_HOLE }
+        val dock = SystemSkyLayout.arrivalDistanceAu(system)
+        val horizon = PlanetLanding.centerSurfaceRadiusAuOf(system.centerKind, system.centerMassSolar)!!
+        assertEquals(0.5, SystemSkyLayout.renderRadiusAu(system, dock) / dock, 1e-6)
+        var previous = 0.0
+        for (step in 0..200) {
+            val d = horizon + (dock * 2 - horizon) * (200 - step) / 200
+            val ratio = SystemSkyLayout.renderRadiusAu(system, d) / d
+            assertTrue(ratio >= previous && ratio <= 1.0)
+            previous = ratio
+        }
+        assertEquals(1.0, previous, 1e-6)
+    }
+
     private fun neutronStarSystem(): PlanetarySystem =
         (0 until 400)
             .map { PlanetarySystemGenerator.generate("A1656-G3-N$it") }

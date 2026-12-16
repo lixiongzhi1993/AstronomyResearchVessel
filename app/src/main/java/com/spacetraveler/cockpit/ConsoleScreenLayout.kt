@@ -222,13 +222,13 @@ object ConsoleScreenLayout {
         /** 「定位」页点中一颗星球。 */
         data class Planet(val bodyId: String) : Hit
 
-        /** 「自动驾驶」页点「开始自动驾驶」。 */
+        /** 「驾驶」页点「开始自动驾驶」。 */
         data object StartAutopilot : Hit
 
-        /** 「自动驾驶」页点「停止自动驾驶」。 */
+        /** 「驾驶」页点「停止自动驾驶」。 */
         data object StopAutopilot : Hit
 
-        /** 「自动驾驶」页右下角点「起飞 / 降落」（天体世界里才有这一格）。 */
+        /** 「驾驶」页右下角点「起飞 / 降落」（天体世界里才有这一格）。 */
         data class SurfaceAction(val action: ConsoleSurfaceAction) : Hit
     }
 
@@ -250,7 +250,7 @@ object ConsoleScreenLayout {
     val CONTENT_RECT: Rect = Rect(0.065f, TAB_BAR_V1 + 0.02f, 0.935f, 0.96f)
 
     /**
-     * 「自动驾驶」页底部**按钮行**的 UV 上下边界（用户 2026-12-05 版式调整）。
+     * 「驾驶」页底部**按钮行**的 UV 上下边界（用户 2026-12-05 版式调整）。
      *
      * 整行从 0.82..0.94 上移到 0.79..0.895：屏底要留给「当前状态」那一行文字。
      * 原来状态行写在 0.965（越过内容区下边界 0.96），Compose 会把它裁掉一半 ——
@@ -279,7 +279,7 @@ object ConsoleScreenLayout {
     val SURFACE_BUTTON_RECT: Rect = Rect(0.63f, BUTTON_ROW_V0, 0.93f, BUTTON_ROW_V1)
 
     /**
-     * 「自动驾驶」页屏底**状态行**的 UV 上边界（贴着按钮行下方）。
+     * 「驾驶」页屏底**状态行**的 UV 上边界（贴着按钮行下方）。
      *
      * 0.905..0.96 ≈ 17.5 mm，够放一行 11 mm 的字（行高约 14 mm）。
      * 下边界取 [CONTENT_RECT] 的 0.96，那里可见宽度仍比 1 小 12.8%，左缘在 u = 0.0615，
@@ -341,7 +341,7 @@ object ConsoleScreenLayout {
     /**
      * 命中判定（纯函数）。
      *
-     * @param page 当前内容页（决定「定位」页的星球位置与「自动驾驶」页的按钮状态）
+     * @param page 当前内容页（决定「定位」页的星球位置与「驾驶」页的按钮状态）
      * @param point 屏幕 UV
      * @return 语义命中；空白处 [Hit.None]
      */
@@ -388,6 +388,7 @@ object ConsoleScreenLayout {
      */
     fun planetPixelOf(body: ConsoleNavBody): Pair<Float, Float> {
         val (centerX, centerY) = navDiagramCenterPx()
+        if (body.isCenter) return centerX to centerY
         val radius = navDiagramRadiusPx() * (NAV_ORBIT_INNER + (1f - NAV_ORBIT_INNER) * body.orbitFraction)
         return centerX + radius * cos(body.angleRadians) to centerY + radius * sin(body.angleRadians)
     }

@@ -6,11 +6,8 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
-import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.platform.toVector3
-import com.spacetraveler.warp.WarpLens
 import com.spacetraveler.warp.WarpRedshiftCurtain
-import kotlin.math.sqrt
 
 /**
  * 红移 / 蓝移遮罩（[WarpRedshiftCurtain]）的**平台侧网格封装**。
@@ -39,8 +36,8 @@ internal object RedshiftCurtainMesh {
      */
     fun createModel(geometry: WarpRedshiftCurtain.Geometry): MeshModel {
         if (geometry.isEmpty) return EMPTY_MODEL
-        val positions = geometry.positions.map { it.toVector3() }
-        val normals = positions.map { position -> inwardNormal(position) }
+        // 梭壁仅决定采样方向。两半球的环、扇区和方向固定，换档只变采样距离和顶点色。
+        val shell = if (geometry.positions.first().z > 0f) front else rear
         val colors =
             geometry.colors.map { rgb ->
                 Color4(
@@ -51,11 +48,11 @@ internal object RedshiftCurtainMesh {
                 )
             }
         return MeshModel(
-            positions = positions,
+            positions = shell.positions,
             triangleIndices = geometry.indices,
-            normals = normals,
+            normals = shell.normals,
             colors = colors,
-            uv0 = List(positions.size) { Vector2(0f, 0f) },
+            uv0 = shell.uv,
         )
     }
 
@@ -68,32 +65,24 @@ internal object RedshiftCurtainMesh {
     fun createMesh(model: MeshModel): MeshResource =
         MeshResource.createWithMeshModel(model, boundingBox(), MESH_NAME)
 
-    /**
-     * 局部包围盒（中心在原点）。
-     *
-     * 半边长取"最粗那一档的梭半径"与"梭长"再各留 30%：遮罩顶点全在梭壁上，
-     * 任何档位都不会超出；偏大只影响剔除，偏小会让整片遮罩被整体剔掉。
-     */
+    // 以眼睛为中心，把各方向投到同一个球面。原梭尖延伸到 12 m，穿过了 9.2 m 的盘面。
+    // 保留舷窗宇宙内的绘制范围；深度测试和写入在 PortholeSpace 中均关闭。
+    private const val DRAW_RADIUS_M = 7f
+
+    private class Shell(rearSide: Boolean) {
+        private val directions = WarpRedshiftCurtain.halfDirections(rearSide)
+        val positions = directions.map { (it * DRAW_RADIUS_M).toVector3() }
+        val normals = directions.map { (-it).toVector3() }
+        val uv = List(directions.size) { Vector2(0f, 0f) }
+    }
+
+    private val front by lazy { Shell(false) }
+    private val rear by lazy { Shell(true) }
+
     fun boundingBox(): BoundingBox {
-        val extent = WarpLens.radiusM(ThrottleTier.JUMP_SECTOR) * BOX_MARGIN
-        val longitudinal = WarpLens.HALF_LENGTH_M * BOX_MARGIN
-        return BoundingBox(Vector3.ZERO, Vector3(extent, extent, longitudinal))
+        val extent = DRAW_RADIUS_M * 1.3f
+        return BoundingBox(Vector3.ZERO, Vector3(extent, extent, extent))
     }
-
-    /** 指向眼睛的反向单位向量；原点退化时给 `+z`（无光照下不影响画面）。 */
-    private fun inwardNormal(position: Vector3): Vector3 {
-        val length = sqrt(
-            position.x * position.x + position.y * position.y + position.z * position.z,
-        )
-        if (!(length > MINIMUM_LENGTH) || !length.isFinite()) return Vector3(0f, 0f, 1f)
-        return Vector3(-position.x / length, -position.y / length, -position.z / length)
-    }
-
-    /** 包围盒余量（相对梭半径 / 梭长）。 */
-    private const val BOX_MARGIN = 1.3f
-
-    /** 法线退化的判定阈值（米）。 */
-    private const val MINIMUM_LENGTH = 1e-5f
 
     /** 网格资源名（调试 / 资源池读数里能认出是哪一份）。 */
     private const val MESH_NAME = "RedshiftCurtain"

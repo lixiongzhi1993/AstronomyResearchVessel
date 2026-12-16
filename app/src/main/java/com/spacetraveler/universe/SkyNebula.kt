@@ -164,7 +164,10 @@ object SkyNebula {
         val strand = ridged(rx * STRAND_FREQUENCY, ry * STRAND_FREQUENCY, rz * STRAND_FREQUENCY, seed + 0x8E8, STRAND_OCTAVES)
         val thread = ridged(rx * THREAD_FREQUENCY, ry * THREAD_FREQUENCY, rz * THREAD_FREQUENCY, seed + 0x9F9, THREAD_OCTAVES)
         val wisps = strand * (THREAD_BASE + (1f - THREAD_BASE) * thread)
-        return body * BODY_SHARE + wisps * (1f - BODY_SHARE)
+        // 让吸收带穿过发光区。独立的低频脊挖出暗巷，强度随细丝减弱，避免平铺黑洞。
+        val dust = valueNoise(rx * 5.1f, ry * 5.1f, rz * 5.1f, seed + 0xAA1)
+        val lane = 1f - smoothStep(0.012f, 0.105f, kotlin.math.abs(dust - 0.48f))
+        return (body * BODY_SHARE + wisps * (1f - BODY_SHARE)) * (1f - 0.19f * lane * (1f - thread))
     }
 
     /**
@@ -233,35 +236,24 @@ object SkyNebula {
         val typeBias = typeBiasAt(x, y, z, seed)
         val intensity = density * density * PEAK_STRENGTH
 
-        if (isReflectionCloud(typeBias)) {
-            // 反射星云只散射，没有发射线：色度取自照亮它的 B 型星连续谱，亮度弱于 HII 区
-            val reflection = reflectionColor
-            val scaled = intensity * REFLECTION_BRIGHTNESS
-            return floatArrayOf(
-                reflection.first * scaled,
-                reflection.second * scaled,
-                reflection.third * scaled,
-            )
-        }
-
+        // 两类云在空间中连续混合。低频色场跨过阈值时不能产生一条锐利的双色边界。
+        val reflectionShare = smoothStep(REFLECTION_THRESHOLD - 0.065f, REFLECTION_THRESHOLD + 0.065f, typeBias)
+        val reflection = reflectionColor
         val hii = hiiRegionColor
         val oiii = planetaryColor
         // 稀薄处几乎纯 Hα（深红 / 粉），致密核心按激发度掺 [O III]（青绿）
         val bodyShare = OIII_BODY_MIN + (OIII_BODY_MAX - OIII_BODY_MIN) * typeBias
         val tealShare = (bodyShare + (1f - bodyShare) * core * OIII_CORE_GAIN).coerceIn(0f, 1f)
+        // 过渡区由混合谱和散射连续谱共同照亮，经过近白色，避免叠出高饱和蓝紫边。
+        val emission = 1f - smoothStep(0f, 0.5f, reflectionShare)
+        val scatter = smoothStep(0.5f, 1f, reflectionShare) * REFLECTION_BRIGHTNESS
+        val neutral = (1f - emission - scatter / REFLECTION_BRIGHTNESS) * 0.60f
         return floatArrayOf(
-            lerp(hii.first, oiii.first, tealShare) * intensity,
-            lerp(hii.second, oiii.second, tealShare) * intensity,
-            lerp(hii.third, oiii.third, tealShare) * intensity,
+            (lerp(hii.first, oiii.first, tealShare) * emission + neutral + reflection.first * scatter) * intensity,
+            (lerp(hii.second, oiii.second, tealShare) * emission + neutral + reflection.second * scatter) * intensity,
+            (lerp(hii.third, oiii.third, tealShare) * emission + neutral + reflection.third * scatter) * intensity,
         )
     }
-
-    /**
-     * 这个方向是不是**反射星云**（低频噪声，成片分布）。
-     *
-     * @param typeBias [linearColorAt] 里算好的低频噪声值（0–1）
-     */
-    private fun isReflectionCloud(typeBias: Float): Boolean = typeBias >= REFLECTION_THRESHOLD
 
     /**
      * 某个天球方向上的"云类型"低频噪声（0–1）：越接近 1 越可能是反射星云。
@@ -320,7 +312,7 @@ object SkyNebula {
     }
 
     /** 三维值噪声：格点哈希 + 三线性插值（C¹ 连续的 smoothstep 权重）。 */
-    private fun valueNoise(x: Float, y: Float, z: Float, seed: Long): Float {
+    internal fun valueNoise(x: Float, y: Float, z: Float, seed: Long): Float {
         val x0 = floor(x)
         val y0 = floor(y)
         val z0 = floor(z)

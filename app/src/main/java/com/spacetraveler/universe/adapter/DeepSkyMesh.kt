@@ -9,6 +9,7 @@ import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.universe.DEEP_SKY_ATLAS_TILE_COUNT
 import com.spacetraveler.universe.DeepSkyCatalog
+import com.spacetraveler.universe.DeepSkyType
 import com.spacetraveler.universe.GalaxySpectrum
 import com.spacetraveler.universe.NebulaSpectrum
 import com.spacetraveler.universe.deepSkyTileOf
@@ -73,8 +74,12 @@ fun createDeepSkyMeshModel(
         val majorAxis = north.times(cos(angleRadians)).plus(east.times(sin(angleRadians))).normalize()
         val minorAxis = north.times(-sin(angleRadians)).plus(east.times(cos(angleRadians))).normalize()
 
-        val halfMajorM = halfSizeMeters(deepSky.majorAxisArcmin) * radiusM
-        val halfMinorM = halfSizeMeters(deepSky.effectiveMinorAxisArcmin) * radiusM
+        // 小于分辨率的壳层不能用普通深空天体的最小尺寸放大成同款彩环。
+        val shell = deepSky.type == DeepSkyType.PLANETARY_NEBULA ||
+            deepSky.type == DeepSkyType.SUPERNOVA_REMNANT
+        val floor = if (shell) 0.045f else MIN_HALF_ANGLE_DEG
+        val halfMajorM = halfSizeMeters(deepSky.majorAxisArcmin, floor) * radiusM
+        val halfMinorM = halfSizeMeters(deepSky.effectiveMinorAxisArcmin, floor) * radiusM
 
         val brightness =
             (displayBrightness(deepSky.magnitude) * surfaceBrightnessFactor(deepSky.surfaceBrightness) *
@@ -206,8 +211,8 @@ internal fun displayBrightness(magnitude: Float?): Float {
  * @param diameterArcmin 视直径（角分）
  * @return `tan(半角)`，乘以球半径就是半边长的米数
  */
-internal fun halfSizeMeters(diameterArcmin: Float): Float {
-    val halfAngleDegrees = (diameterArcmin / 60f / 2f).coerceIn(MIN_HALF_ANGLE_DEG, MAX_HALF_ANGLE_DEG)
+internal fun halfSizeMeters(diameterArcmin: Float, minimum: Float = MIN_HALF_ANGLE_DEG): Float {
+    val halfAngleDegrees = (diameterArcmin / 60f / 2f).coerceIn(minimum, MAX_HALF_ANGLE_DEG)
     return tan(Math.toRadians(halfAngleDegrees.toDouble())).toFloat()
 }
 

@@ -19,12 +19,22 @@ import com.spacetraveler.frame.FrameDataGate
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.pointer.PointerCursorStyle
+import com.spacetraveler.starmap.immersive.ImmersiveBillboardFrame
+import com.spacetraveler.starmap.immersive.ImmersiveMenuLayout
+import com.spacetraveler.starmap.immersive.ImmersiveChartParams
 import com.spacetraveler.starmap.immersive.ImmersiveChartScene
+import com.spacetraveler.starmap.immersive.ImmersiveCell
+import com.spacetraveler.starmap.immersive.ImmersiveGeometry
+import com.spacetraveler.starmap.immersive.ImmersiveDisk
+import com.spacetraveler.starmap.immersive.ImmersiveSurface
+import com.spacetraveler.starmap.immersive.ImmersiveField
+import com.spacetraveler.starmap.immersive.ImmersiveFieldView
 import com.spacetraveler.starmap.immersive.ImmersiveFogColor
 import com.spacetraveler.starmap.immersive.ImmersiveHud
 import com.spacetraveler.starmap.immersive.ImmersiveHudLayout
 import com.spacetraveler.starmap.immersive.ImmersiveHudPose
 import com.spacetraveler.starmap.immersive.ImmersiveHudTab
+import com.spacetraveler.starmap.immersive.ImmersivePreview
 import com.spacetraveler.starmap.immersive.ImmersivePreviewKind
 import com.spacetraveler.starmap.immersive.ImmersiveSceneFog
 import com.spacetraveler.starmap.immersive.ImmersiveSceneSelection
@@ -48,7 +58,8 @@ import kotlin.math.sqrt
  * ├── shell         微波背景球壳（单位球 + 缩放，贴图异步）
  * ├── dots          当前层光点（换层时重建，每个点一个正对玩家的四边形）
  * ├── fog           体积雾（按形态建一次**单位**雾团，之后只写位置 / 缩放 / 透明度）
- * ├── preview       选中光圈里的光点 + 轨道环（换选中时重建，单位半径 + 缩放）
+ * ├── preview       选中光圈里的星光
+ * ├── systemLayer   行星系小球与轨道（预览和展开共用）
  * ├── previewSprites 星系团预览的星系贴片（同一套单位变换）
  * ├── route         航线站点与连线（站点变化时重建）
  * ├── ring          天文结构展开边界（**单位环**，每帧只写变换）
@@ -96,15 +107,25 @@ class ImmersiveStarMapRig(
 
     private var cubeBars: ModelEntity? = null
     private var shell: ModelEntity? = null
-    private var dots: ModelEntity? = null
-    private var fog: ModelEntity? = null
-    private var selectionFog: ModelEntity? = null
-    private var layerSprites: ModelEntity? = null
+    private val backdrop = ImmersiveBackdrop(rigRoot, content)
+    private val field = ImmersiveField()
+    private val selectedField = ImmersiveField()
+    private val cores = ImmersiveCloudLayer("ImmersiveCores", contentRoot, ::opaqueMaterial, ::logBuild)
+    private val previewCores = ImmersiveCloudLayer("ImmersivePreviewCores", contentRoot, ::opaqueMaterial, ::logBuild)
+    private var interior: ModelEntity? = null
+    private val systemLayer = ImmersiveCloudLayer("ImmersiveOrbits", contentRoot, ::opaqueMaterial, ::logBuild)
+    private val dots = ImmersiveCloudLayer("ImmersiveDots", contentRoot, ::createDotMaterial, ::logBuild)
+    private val fog = ImmersiveCloudLayer("ImmersiveFog", contentRoot, ::createFogMaterial, ::logBuild)
+    private val selectionFog = ImmersiveCloudLayer("ImmersiveSelectionFog", contentRoot, ::createFogMaterial, ::logBuild)
+    private val layerSprites = ImmersiveCloudLayer("ImmersiveLayerSprites", contentRoot, ::createGalaxySpriteMaterial, ::logBuild)
     private var preview: ModelEntity? = null
     private var previewSprites: ModelEntity? = null
     private var route: ModelEntity? = null
     private var ring: ModelEntity? = null
+    private var pinchSpark: ModelEntity? = null
+    private var sparkMaterial: UnlitMaterial? = null
     private var selectionBall: ModelEntity? = null
+    private var placeholderBall: ModelEntity? = null
 
     /**
      * 微波背景球壳的**选中形态**（带 Planck 贴图的那一颗球）。
@@ -166,19 +187,10 @@ class ImmersiveStarMapRig(
 
     /** 可替换网格的持有者：`replaceWithMeshModel` 是 `MeshResource` 的方法。 */
     private var barsMesh: MeshResource? = null
-    private var dotsMesh: MeshResource? = null
-    private var fogMesh: MeshResource? = null
-    private var selectionFogMesh: MeshResource? = null
-    private var layerSpritesMesh: MeshResource? = null
     private var previewMesh: MeshResource? = null
     private var previewSpritesMesh: MeshResource? = null
     private var routeMesh: MeshResource? = null
 
-    /** 光点 / 雾 / 航线三层各自的材质（换贴图时按引用改）。 */
-    private var dotMaterial: UnlitMaterial? = null
-    private var fogMaterial: UnlitMaterial? = null
-    private var selectionFogMaterial: UnlitMaterial? = null
-    private var layerSpriteMaterial: UnlitMaterial? = null
     private var previewMaterial: UnlitMaterial? = null
     private var previewSpriteMaterial: UnlitMaterial? = null
     private var routeMaterial: UnlitMaterial? = null
@@ -191,16 +203,18 @@ class ImmersiveStarMapRig(
     /** 上一次建的立方体棱长（米）：参数变了才重建。 */
     private var builtCubeEdgeM: Double = 0.0
 
-    /** 上一次建光点 / 雾用的签名：层模板 + 光点 id 列表 + 雾配色。 */
-    private var builtDotsSignature: String? = null
-    private var builtFogSignature: String? = null
-    private var builtSelectionFogSignature: String? = null
-    private var builtLayerSpriteSignature: String? = null
-    private var builtPreviewSignature: String? = null
+    private var builtPreview: ImmersivePreview? = null
+    private var previewEye: Vec3? = null
     private var builtRouteSignature: String? = null
 
     /** 菜单 / HUD 的内容签名：只有内容变了才重新光栅化（一次 0.8 s）。 */
     private var builtMenuSignature: String? = null
+
+    /** 旧图更新期间仍截获面板内捏合，但不执行与屏上文字不一致的新动作。 */
+    var menuVisible = false
+        private set
+    var menuCurrent = false
+        private set
     private var builtHudSignature: String? = null
 
     /**
@@ -241,6 +255,11 @@ class ImmersiveStarMapRig(
      * 单飞 + 最新优先：一张在产时不再提交新的（避免输入 / 翻页时排一长队 0.8 s 的注册），
      * 结果回来时键已不是想要的（玩家又换了选中 / 翻了页）就丢弃 —— 绝不让旧字覆盖新字。
      */
+    private val surface = ImmersiveMapTexture(chartTextureRegisterExecutor, "星图天体", opaqueMaterial())
+    private val diskMap = ImmersiveMapTexture(chartTextureRegisterExecutor, "星系旋臂", additiveMaterial(Color4.WHITE))
+    private val diskLayer = ImmersiveCloudLayer("ImmersiveDisk", contentRoot, { diskMap.material }, ::logBuild)
+    private var surfaceKey: String? = null
+    private var texturedBody = false
     private val menuTextureGate = FrameDataGate()
 
     /** HUD 贴图的判据（与菜单分开：两块面板各自变化，互不阻塞）。 */
@@ -257,6 +276,8 @@ class ImmersiveStarMapRig(
     /** 搜索页当前的查询文字（画在查询行里，也决定结果行数）。 */
     var searchQuery: String = ""
         private set
+
+    private var searchPending = false
 
     /** 搜索页当前结果条数（决定光栅化画几行、命中区域有几块）。 */
     var searchResultCount: Int = 0
@@ -276,10 +297,11 @@ class ImmersiveStarMapRig(
         query: String,
         resultCount: Int,
         labels: List<String> = emptyList(),
+        pending: Boolean = false,
     ) {
         val clamped = resultCount.coerceIn(0, ImmersiveHudLayout.SEARCH_RESULT_ROWS)
         if (searchMode == mode && searchQuery == query && searchResultCount == clamped &&
-            searchResultLabels == labels
+            searchResultLabels == labels && searchPending == pending
         ) {
             return
         }
@@ -287,6 +309,7 @@ class ImmersiveStarMapRig(
         searchQuery = query
         searchResultCount = clamped
         searchResultLabels = labels
+        searchPending = pending
         builtHudSignature = null
     }
 
@@ -335,9 +358,11 @@ class ImmersiveStarMapRig(
             .onFailure { Log.w(TAG, "IMMERSIVE: 星图根实体挂载失败 -> ${it.message}") }
 
         textures.createSprites()
-        buildBars(ImmersiveChartParamsDefaults.EDGE_M)
+        buildBars(ImmersiveChartParams.DEFAULT_CUBE_EDGE_M)
+        backdrop.build()
         buildShell()
         buildSelectionBall()
+        buildInterior()
         buildCmbBall()
         buildPreview()
         buildPreviewSprites()
@@ -373,6 +398,7 @@ class ImmersiveStarMapRig(
     fun setVisible(visible: Boolean) {
         if (this.visible == visible) return
         this.visible = visible
+        if (!visible) backdrop.hide()
         applyVisible()
         Log.i(TAG, "IMMERSIVE: ${if (visible) "放出" else "收起"}整块星图")
     }
@@ -381,6 +407,10 @@ class ImmersiveStarMapRig(
     fun moveTo(position: Vector3) {
         anchorM = position
         rigRoot.components[TransformComponent::class.java]?.setPosition(position)
+    }
+
+    fun orient(rotation: com.spacetraveler.math.FlightQuat) {
+        rigRoot.components[TransformComponent::class.java]?.setQuaternion(Quat(rotation.x, rotation.y, rotation.z, rotation.w))
     }
 
     /** 切 HUD 页（调试指令 / 未来点击）。 */
@@ -454,24 +484,35 @@ class ImmersiveStarMapRig(
      * @param scene 这一帧要画什么（立方体本地坐标）
      * @param viewerLocalM 玩家眼睛位置（立方体本地坐标）
      */
-    fun frame(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
+    fun frame(
+        scene: ImmersiveChartScene,
+        viewerLocalM: Vec3,
+        menuHit: ImmersiveMenuLayout.Hit?,
+        liveEye: Vec3 = viewerLocalM,
+    ) {
         if (released) return
         if (!visible) return
         expireBlinkIfDue()
         applyCubeEdge(scene.clipCubeEdgeM)
+        backdrop.update(liveEye, scene.clipCubeEdgeM)
         // 内容根承载平移：一次写入，光点 / 雾 / 选中 / 航线全部跟着走（需求第 9 条）
         contentRoot.components[TransformComponent::class.java]?.setPosition(scene.panM.toVector3())
         // 生成网格时要用"内容坐标"下的眼位；平移已经在内容根上，不能重复减
         val contentViewerM = viewerLocalM - scene.panM
-        updateDots(scene, contentViewerM)
-        updateFog(scene, contentViewerM)
-        updateSelectionFog(scene, contentViewerM)
-        updateLayerSprites(scene, contentViewerM)
+        updateField(scene, viewerLocalM)
+        updateSystem(scene, viewerLocalM)
         updateRoute(scene, contentViewerM)
         updateShell(scene)
-        updateSelection(scene)
+        updateSpark(scene, contentViewerM)
+        updateSelection(scene, contentViewerM)
+        updateInterior(scene, viewerLocalM)
         updateMenu(scene)
         updateHud(scene, viewerLocalM)
+        // 选中菜单与外侧 HUD 共用一个光标。交点已在立方体坐标系，不再叠加 pan。
+        if (menuVisible && menuHit != null && scene.selection != null) {
+            hudHover?.showOrHide(false)
+            showCursor(menuHit.pointM, viewerLocalM, scene.selection.frame)
+        }
     }
 
     /** 调试回执的一行状态。 */
@@ -480,14 +521,18 @@ class ImmersiveStarMapRig(
             lastBuildCostMs,
             builtCubeEdgeM,
             entityVisibilityText(shell),
-            entityVisibilityText(selectionBall),
+            entityVisibilityText(if (texturedBody) selectionBall else placeholderBall),
             entityVisibilityText(cmbBall),
-            entityVisibilityText(dots),
-            entityVisibilityText(layerSprites),
+            entityVisibilityText(dots.entity),
+            entityVisibilityText(layerSprites.entity),
             entityVisibilityText(hud),
             entityVisibilityText(hudBackdrop),
             if (hudPanelBlink) "开" else "关",
-        )
+        ) + " 星场网格上传=" + (dots.uploads + fog.uploads + selectionFog.uploads + layerSprites.uploads) +
+            " 轨道实体=" + entityVisibilityText(systemLayer.entity) + " 轨道上传=" + systemLayer.uploads +
+            " 星系盘=" + entityVisibilityText(diskLayer.entity) + " 天体贴图=" + texturedBody +
+            " 暗幕=" + backdrop.opacity + " 内壁=" + entityVisibilityText(interior) +
+            " 星核上传=" + (cores.uploads + previewCores.uploads)
 
     /** 实体可见性一行（`null` = 还没建；`false` = 被隐藏）。 */
     private fun entityVisibilityText(entity: ModelEntity?): String = when {
@@ -538,6 +583,9 @@ class ImmersiveStarMapRig(
         menuTextureGate.invalidate()
         hudTextureGate.invalidate()
         chartTextureRegisterHandler.removeCallbacksAndMessages(null)
+        backdrop.dispose()
+        surface.dispose()
+        diskMap.dispose()
         chartTextureRegisterExecutor.shutdown()
         runCatching { content.removeEntity(rigRoot) }
             .onFailure { Log.w(TAG, "IMMERSIVE: 星图根实体移除失败 -> ${it.message}") }
@@ -547,6 +595,9 @@ class ImmersiveStarMapRig(
         TextureBinding.retire(hudTexture, "沉浸星图-HUD收尾")
         menuTexture = null
         hudTexture = null
+        runCatching { route?.destroy() }
+        runCatching { routeMesh?.close() }
+        runCatching { routeMaterial?.close() }
         textures.dispose()
         meshBuildCount = 0
     }
@@ -608,33 +659,62 @@ class ImmersiveStarMapRig(
         logBuild("微波背景壳", startedAt)
     }
 
-    /**
-     * 选中结构本体（天体用）：**不带贴图**的单位球，颜色由选中结构的基色给。
-     *
-     * 微波背景换成 [buildCmbBall] 那一颗带贴图的球 —— 两个实体分开是为了让
-     * "微波背景的橙色花纹"永远不会留在天体球上（贴图只能绑不能解绑）。
-     */
+    /** 从外部只见远半球内壁，遮挡舱外画面。内壁与真实的三维预览共同写深度。 */
+    private fun buildInterior() {
+        val mesh = MeshResource.createWithMeshModel(
+            ImmersiveChartMesh.unitSphere(interior = true),
+            BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f)), "ImmersiveInterior",
+        )
+        val material = opaqueMaterial().apply { setCullingMode(MaterialCullingMode.FRONT) }
+        interior = ModelEntity(mesh = mesh, material = material).also {
+            it.setName("ImmersiveInterior")
+            contentRoot.addChild(it)
+            it.showOrHide(false)
+        }
+    }
+
+    private fun updateInterior(scene: ImmersiveChartScene, eye: Vec3) {
+        val selection = scene.selection
+        val radius = selection?.radiusM?.toFloat() ?: 0f
+        if (selection == null || radius < 0.001f || selection.preview.body != null ||
+            selection.preview.kind == ImmersivePreviewKind.SPHERE
+        ) {
+            interior?.showOrHide(false)
+            previewCores.hide()
+            return
+        }
+        val center = selection.centerM
+        val view = ImmersiveFieldView(eye, scene.panM + center, radius, (scene.clipCubeEdgeM * 0.5).toFloat())
+        interior?.components[TransformComponent::class.java]?.apply {
+            setPosition(center.toVector3())
+            setScaleVector(Vector3(radius, radius, radius))
+        }
+        interior?.showOrHide(true)
+        if (selection.preview.system != null) return previewCores.hide()
+        val points = selection.preview.points
+        previewCores.update(points, view, center, fixedRadius = 1f) {
+            ImmersiveStarCores(view, points.size).preview(points)
+        }
+    }
+
+    /** 表面尚在烘焙时先用不透明基色，天体和微波背景分别持有材质。 */
     private fun buildSelectionBall() {
         val startedAt = System.nanoTime()
         val mesh = MeshResource.createWithMeshModel(
-            ImmersiveChartMesh.unitSphere(),
+            ImmersiveChartMesh.unitSphere(body = true),
             BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f)),
             "ImmersiveSelectionBall",
         )
-        val material = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-            setBaseColor(Color4.WHITE)
-            setCullingMode(MaterialCullingMode.BACK)
-            setDepthWrite(false)
-            setDepthTest(true)
-            setApplyToneMapping(false)
-            setOpacity(0.55f)
+        // SDK 6.2.8 替换最后一个引用会关闭材质。两个实体常驻同一网格，各自保留材质。
+        fun ball(name: String, material: UnlitMaterial) = ModelEntity(mesh = mesh, material = material).also {
+            it.setName(name)
+            it.showOrHide(false)
+            contentRoot.addChild(it)
         }
-        val entity = ModelEntity(mesh = mesh, material = material).apply { setName("ImmersiveSelectionBall") }
-        selectionBall = entity
-        selectionMaterial = material
-        contentRoot.addChild(entity)
-        // 建件即隐藏：等第一帧的 updateSelection 决定谁可见，避免"两颗球同框"的一帧闪
-        entity.showOrHide(false)
+        selectionBall = ball("ImmersiveSelectionBall", surface.material)
+        val placeholder = opaqueMaterial()
+        selectionMaterial = placeholder
+        placeholderBall = ball("ImmersiveBodyPlaceholder", placeholder)
         logBuild("选中球", startedAt)
     }
 
@@ -650,14 +730,7 @@ class ImmersiveStarMapRig(
             BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f)),
             "ImmersiveCmbBall",
         )
-        val material = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-            setBaseColor(Color4.WHITE)
-            setCullingMode(MaterialCullingMode.BACK)
-            setDepthWrite(false)
-            setDepthTest(true)
-            setApplyToneMapping(false)
-            setOpacity(SELECTION_BALL_HOME_OPACITY)
-        }
+        val material = opaqueMaterial().apply { setCullingMode(MaterialCullingMode.BACK) }
         textures.cmbTexture?.let { texture ->
             TextureBinding.bindBaseColor(material, texture, site = "沉浸星图-微波背景选中球建件")
         }
@@ -671,7 +744,7 @@ class ImmersiveStarMapRig(
     }
 
     /**
-     * 选中光圈里的预览几何：单位半径的点云 + 轨道环（换选中时重建，之后只写变换）。
+     * 选中光圈里的预览几何：单位半径的点云（换选中时重建，之后只写变换）。
      *
      * 建成**单位半径**而不是按当前半径建：展开动画里半径每帧都在变，逐帧重建网格
      * 会直接把帧率打到个位数（KB C50）。
@@ -683,17 +756,7 @@ class ImmersiveStarMapRig(
             BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f)),
             "ImmersiveSelectionPreview",
         )
-        val material = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-            setBaseColor(Color4.WHITE)
-            setCullingMode(MaterialCullingMode.NONE)
-            setDepthWrite(false)
-            setDepthTest(true)
-            setApplyToneMapping(false)
-            setOpacity(1f)
-        }
-        // 星光贴图：这是**一颗亮星**（选中结构的代表光点），不是满天的暗星点，
-        // 所以用带光晕与四道衍射芒的精灵（需求 3b）。雾片在它后面，正好是"雾内光斑"。
-        // 星光贴图没建出来时退回光点精灵，保证这一层永远有东西画。
+        val material = additiveMaterial(Color4.WHITE)
         (textures.starGlareTexture ?: textures.dotTexture)?.let {
             TextureBinding.bindBaseColor(material, it, site = "沉浸星图-预览星光")
         }
@@ -935,248 +998,117 @@ class ImmersiveStarMapRig(
         logBuild("HUD 悬停片", startedAt)
     }
 
-    /**
-     * 光点层：签名（层级 + id 列表 + 亮度）变化才重建。
-     *
-     * ## 为什么"空光点"必须**隐藏并真正摘掉**旧实体
-     *
-     * 光点实体挂在 `contentRoot` 下（要跟平移），旧写法却从 `rigRoot` 摘 ——
-     * 摘不到也不会报错，实体留在场景里继续画。于是坍缩回壳态后
-     * 「微波背景球 + 上一层的光点」同框（负责人 2026-12-04 截图，BUG-0264）。
-     * 这里先 `showOrHide(false)` 再从正确父节点摘，任一步失败都不会留下可见残影。
-     */
-    private fun updateDots(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
-        val signature = buildString {
-            append(scene.dots.size)
-            for (dot in scene.dots) {
-                append('|').append(dot.structure.id)
+    /** 内容根承担平移，批次承担缩放。雾、微光和星表共用同一裁剪盒与眼位。 */
+    private fun updateField(scene: ImmersiveChartScene, eye: Vec3) {
+        val half = (scene.clipCubeEdgeM * 0.5).toFloat()
+        val layer = ImmersiveFieldView(
+            eye, scene.panM, scene.layerZoom, half,
+            cut = scene.lock?.cell?.relativeTo(Vec3.ZERO, scene.layerZoom),
+            focus = scene.selection?.focus,
+        )
+        field.prepare(scene.fog)
+        // 只在有星表目标的层补微光，避免空层、坍缩回壳后残留。
+        val stars = if (scene.dots.isEmpty()) emptyList() else field.stars
+        val targets = if (scene.system == null) scene.dots else emptyList()
+        cores.update(targets, layer, additional = stars, fixedRadius = half * 1.2f, coarseClip = true) {
+            ImmersiveStarCores(layer, targets.size + stars.size).field(targets, stars)
+        }
+        dots.update(scene.dots, layer, additional = stars) {
+            ImmersiveChartMesh.dotCloud(scene.dots, stars, layer)
+        }
+        layerSprites.update(scene.layerSprites, layer) {
+            ImmersiveChartMesh.sceneSprites(scene.layerSprites, layer)
+        }
+        updateFog(fog, field, scene.fog, layer, scene.lock?.cell)
+        val selected = scene.selection?.fog
+        if (selected == null) {
+            selectionFog.hide()
+        } else {
+            selectedField.prepare(selected)
+            updateFog(selectionFog, selectedField, selected, layer)
+        }
+        val selectedDisk = if (selected == null) null else selectedField.disk
+        val disk = selectedDisk ?: field.disk
+        // 行星系预览前景不能叠加父星系盘的银心，外围星场继续显示。
+        if (disk == null || scene.selection?.preview?.system != null) {
+            diskLayer.hide()
+            diskMap.clear()
+        } else {
+            val volume = if (selectedDisk != null) requireNotNull(selected) else scene.fog
+            val key = disk.seed.toString()
+            if (!volume.visible || volume.radiusM < 0.001 ||
+                !diskMap.request(key, ImmersiveDisk.SIDE, ImmersiveDisk.SIDE, disk::pixels)
+            ) return diskLayer.hide()
+            val view = ImmersiveFieldView(eye, scene.panM + volume.centerM, volume.radiusM.toFloat(), half)
+            diskLayer.update(listOf(disk.seed), view, volume.centerM, volume.opacity, fixedRadius = 1.415f) {
+                ImmersiveChartMesh.disk(disk, view)
             }
         }
-        if (signature != builtDotsSignature) {
-            val startedAt = System.nanoTime()
-            val model = ImmersiveChartMesh.dotCloud(scene.dots, viewerLocalM)
-            if (model == null) {
-                dots?.let { stale ->
-                    stale.showOrHide(false)
-                    contentRoot.removeChild(stale)
-                }
-                dots = null
-                dotsMesh = null
-            } else {
-                val box = ImmersiveChartMesh.sceneBoundingBox(scene.clipCubeEdgeM)
-                val existing = dots
-                if (existing == null) {
-                    val material = createDotMaterial()
-                    val mesh = MeshResource.createWithMeshModel(model, box, "ImmersiveDots")
-                    val entity = ModelEntity(mesh = mesh, material = material).apply { setName("ImmersiveDots") }
-                    dotMaterial = material
-                    dots = entity
-                    dotsMesh = mesh
-                    contentRoot.addChild(entity)
-                } else {
-                    dotsMesh?.replaceWithMeshModel(model, box)
-                }
-            }
-            builtDotsSignature = signature
-            logBuild("光点云 ${scene.dots.size} 点", startedAt)
-        }
-        dots?.showOrHide(scene.dots.isNotEmpty())
     }
 
-    /** 雾层：形态 / 配色 / 种子变化才重建（建成单位雾团，之后只写变换与透明度）。 */
-    private fun updateFog(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
-        val fogScene = scene.fog
-        if (!fogScene.visible) {
-            fog?.showOrHide(false)
-            return
+    private fun updateFog(
+        layer: ImmersiveCloudLayer,
+        samples: ImmersiveField,
+        volume: ImmersiveSceneFog,
+        chart: ImmersiveFieldView,
+        cut: ImmersiveCell? = null,
+    ) {
+        if (!volume.visible || volume.radiusM <= 0.0) return layer.hide()
+        val view = ImmersiveFieldView(
+            chart.eye, chart.offset + volume.centerM, volume.radiusM.toFloat(), chart.half, volume.fitInside,
+            cut = cut?.relativeTo(volume.centerM, volume.radiusM.toFloat()),
+            focus = if (volume.fitInside) null else chart.focus,
+        )
+        layer.update(samples.clouds, view, volume.centerM, volume.opacity) {
+            ImmersiveChartMesh.fogVolume(samples.clouds, view)
         }
-        val palette = fogScene.palette
-        val signature = buildString {
-            append(fogScene.shape).append('|').append(fogScene.seed).append('|')
-            append(fogScene.flatten).append('|')
-            append(fogScene.axis.x).append(',').append(fogScene.axis.y).append(',').append(fogScene.axis.z)
-            append('|').append(palette.inner.red).append(',').append(palette.inner.green).append(',')
-            append(palette.inner.blue).append('|').append(palette.outer.red).append(',')
-            append(palette.outer.green).append(',').append(palette.outer.blue)
-            append('|').append(palette.density)
-        }
-        if (signature != builtFogSignature) {
-            val startedAt = System.nanoTime()
-            // 单位雾团：位置在原点、半径 1；朝向只需要"玩家在哪个方向"
-            val model = ImmersiveChartMesh.fogVolume(fogScene, viewerLocalM - fogScene.centerM)
-            if (model == null) {
-                fog?.let { stale ->
-                    // 先隐藏再摘：摘除若失败（父节点不一致 / 平台排队）也不会留下可见残影
-                    stale.showOrHide(false)
-                    contentRoot.removeChild(stale)
-                }
-                fog = null
-                fogMesh = null
-            } else {
-                val box = BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f))
-                val existing = fog
-                if (existing == null) {
-                    val material = createFogMaterial()
-                    val mesh = MeshResource.createWithMeshModel(model, box, "ImmersiveFog")
-                    val entity = ModelEntity(mesh = mesh, material = material).apply { setName("ImmersiveFog") }
-                    fogMaterial = material
-                    fog = entity
-                    fogMesh = mesh
-                    contentRoot.addChild(entity)
-                } else {
-                    fogMesh?.replaceWithMeshModel(model, box)
-                }
-            }
-            builtFogSignature = signature
-            logBuild("体积雾", startedAt)
-        }
-        fog?.components[TransformComponent::class.java]?.apply {
-            setPosition(fogScene.centerM.toVector3())
-            val radius = fogScene.radiusM.toFloat()
-            setScaleVector(Vector3(radius, radius, radius))
-        }
-        // 过渡里整体淡出（需求：外围雾先变稀薄直到消失）
-        runCatching { fogMaterial?.setOpacity(fogScene.opacity.coerceIn(0f, 1f)) }
-        fog?.showOrHide(true)
     }
 
-    /**
-     * 选中光圈里目标自己的雾（需求星图第 3–6 条：光点加载完成后在光圈内展开成
-     * "与光谱相同的体积雾 + 雾内光斑"）。
-     *
-     * 与外围雾分开两个实体：外围雾在过渡里淡出，目标雾要独立淡入；
-     * 共用网格尺寸方案（单位雾 + 实体缩放），所以放大过程不重建网格。
-     */
-    private fun updateSelectionFog(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
-        val fogScene = scene.selection?.fog
-        if (fogScene == null || !fogScene.visible) {
-            selectionFog?.showOrHide(false)
-            return
+    private fun updateSystem(scene: ImmersiveChartScene, eye: Vec3) {
+        val preview = scene.selection?.takeIf { it.preview.system != null }
+        val system = preview?.preview?.system ?: scene.system ?: return systemLayer.hide()
+        val center = preview?.centerM ?: Vec3.ZERO
+        val scale = preview?.radiusM?.toFloat() ?: scene.layerZoom
+        if (scale < 0.001f) return systemLayer.hide()
+        val view = ImmersiveFieldView(eye, scene.panM + center, scale, (scene.clipCubeEdgeM * 0.5).toFloat(),
+            focus = if (preview == null) scene.selection?.focus else null)
+        systemLayer.update(system.balls, view, center, additional = system.orbits, fixedRadius = system.extent) {
+            ImmersiveSystemMesh(view).build(system)
         }
-        val signature = fogSignatureOf(fogScene, "sel")
-        if (signature != builtSelectionFogSignature) {
-            val startedAt = System.nanoTime()
-            val model = ImmersiveChartMesh.fogVolume(fogScene, viewerLocalM - fogScene.centerM)
-            if (model == null) {
-                selectionFog?.let { stale ->
-                    stale.showOrHide(false)
-                    contentRoot.removeChild(stale)
-                }
-                selectionFog = null
-                selectionFogMesh = null
-            } else {
-                val box = BoundingBox(Vector3.ZERO, Vector3(1f, 1f, 1f))
-                val existing = selectionFog
-                if (existing == null) {
-                    val material = createFogMaterial()
-                    val mesh = MeshResource.createWithMeshModel(model, box, "ImmersiveSelectionFog")
-                    val entity = ModelEntity(mesh = mesh, material = material)
-                        .apply { setName("ImmersiveSelectionFog") }
-                    selectionFogMaterial = material
-                    selectionFog = entity
-                    selectionFogMesh = mesh
-                    contentRoot.addChild(entity)
-                } else {
-                    selectionFogMesh?.replaceWithMeshModel(model, box)
-                }
-            }
-            builtSelectionFogSignature = signature
-            logBuild("选中雾", startedAt)
-        }
-        selectionFog?.components[TransformComponent::class.java]?.apply {
-            setPosition(fogScene.centerM.toVector3())
-            val radius = fogScene.radiusM.toFloat()
-            setScaleVector(Vector3(radius, radius, radius))
-        }
-        runCatching { selectionFogMaterial?.setOpacity(fogScene.opacity.coerceIn(0f, 1f)) }
-        selectionFog?.showOrHide(true)
     }
 
-    /**
-     * 星系团层的星系二维贴片（需求星图第 4 条）。
-     *
-     * 网格坐标就是内容坐标，所以实体留在内容根原点，随星图一起平移；
-     * 重建只发生在"换了层 / 星系集合变了"的时候。
-     */
-    private fun updateLayerSprites(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
-        val sprites = scene.layerSprites
-        if (sprites.isEmpty()) {
-            layerSprites?.showOrHide(false)
-            return
-        }
-        val signature = buildString {
-            for (sprite in sprites) {
-                append('|').append(sprite.positionM.x).append(',').append(sprite.positionM.y)
-                append(',').append(sprite.positionM.z).append(',').append(sprite.sizeM)
-                append(',').append(sprite.spinRad)
-            }
-        }
-        if (signature != builtLayerSpriteSignature) {
-            val startedAt = System.nanoTime()
-            val model = ImmersiveChartMesh.sceneSprites(sprites, viewerLocalM)
-            if (model == null) {
-                layerSprites?.let { stale ->
-                    stale.showOrHide(false)
-                    contentRoot.removeChild(stale)
-                }
-                layerSprites = null
-                layerSpritesMesh = null
-            } else {
-                val box = ImmersiveChartMesh.sceneBoundingBox(scene.clipCubeEdgeM)
-                val existing = layerSprites
-                if (existing == null) {
-                    val material = createGalaxySpriteMaterial()
-                    val mesh = MeshResource.createWithMeshModel(model, box, "ImmersiveLayerSprites")
-                    val entity = ModelEntity(mesh = mesh, material = material)
-                        .apply { setName("ImmersiveLayerSprites") }
-                    layerSpriteMaterial = material
-                    layerSprites = entity
-                    layerSpritesMesh = mesh
-                    contentRoot.addChild(entity)
-                } else {
-                    layerSpritesMesh?.replaceWithMeshModel(model, box)
-                }
-            }
-            builtLayerSpriteSignature = signature
-            logBuild("星系贴片 ${sprites.size} 片", startedAt)
-        }
-        layerSprites?.showOrHide(true)
-    }
-
-    /** 雾的建件签名：形态 / 种子 / 配色 / 压扁 / 朝向任何一项变了都要重建。 */
-    private fun fogSignatureOf(fogScene: ImmersiveSceneFog, tag: String): String = buildString {
-        append(tag).append('|').append(fogScene.shape).append('|').append(fogScene.seed).append('|')
-        append(fogScene.flatten).append('|')
-        append(fogScene.axis.x).append(',').append(fogScene.axis.y).append(',').append(fogScene.axis.z)
-        val palette = fogScene.palette
-        append('|').append(palette.inner.red).append(',').append(palette.inner.green).append(',')
-        append(palette.inner.blue).append('|').append(palette.outer.red).append(',')
-        append(palette.outer.green).append(',').append(palette.outer.blue)
-        append('|').append(palette.density)
+    private fun opaqueMaterial() = UnlitMaterial.create(BlendingMode.OPAQUE).apply {
+        setBaseColor(Color4.WHITE)
+        setCullingMode(MaterialCullingMode.NONE)
+        setDepthWrite(true)
+        setDepthTest(true)
+        setApplyToneMapping(false)
     }
 
     /** 航线层：站点 / 状态变化才重建。 */
     private fun updateRoute(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
+        if (scene.routeNodes3D.isEmpty() && scene.ship == null && scene.waypointDraft == null && route == null) return
         val signature = buildString {
+            append(scene.panM).append(scene.waypointDraft).append(scene.clipCubeEdgeM)
+            fun quantized(p: Vec3, scale: Int) {
+                append('|').append((p.x * scale).toInt()).append(',').append((p.y * scale).toInt())
+                    .append(',').append((p.z * scale).toInt())
+            }
+            scene.ship?.let { quantized(it.positionM, 1000) }
+            quantized(viewerLocalM, 30)
             for (node in scene.routeNodes3D) {
-                append('|').append(node.stop.id).append(node.state).append(node.transitTarget)
+                append('|').append(node.positionM).append(node.stop.id).append(node.state).append(node.transitTarget)
             }
         }
         if (signature != builtRouteSignature) {
-            val startedAt = System.nanoTime()
             val model = ImmersiveChartMesh.routeCloud(scene, viewerLocalM)
             if (model == null) {
-                route?.let { stale ->
-                    stale.showOrHide(false)
-                    contentRoot.removeChild(stale)
-                }
-                route = null
-                routeMesh = null
+                route?.showOrHide(false)
             } else {
                 val box = ImmersiveChartMesh.sceneBoundingBox(scene.clipCubeEdgeM)
                 val existing = route
                 if (existing == null) {
-                    val material = createDotMaterial()
+                    val material = additiveMaterial(Color4.WHITE).apply { setDepthTest(false) }
                     val mesh = MeshResource.createWithMeshModel(model, box, "ImmersiveRoute")
                     val entity = ModelEntity(mesh = mesh, material = material).apply { setName("ImmersiveRoute") }
                     routeMaterial = material
@@ -1187,10 +1119,10 @@ class ImmersiveStarMapRig(
                     routeMesh?.replaceWithMeshModel(model, box)
                 }
             }
+            route?.showOrHide(model != null)
             builtRouteSignature = signature
-            logBuild("航线站点", startedAt)
         }
-        route?.showOrHide(scene.routeNodes3D.isNotEmpty())
+
     }
 
     /** 微波背景壳：壳态才显示；选中 CMB 时由选中球接手；放大后按 [ImmersiveShellVisibility] 淡出。 */
@@ -1209,54 +1141,85 @@ class ImmersiveStarMapRig(
     }
 
     /** 选中球 + 边界圈 + 光圈内预览：位置 / 朝向 / 缩放全部每帧写。 */
-    private fun updateSelection(scene: ImmersiveChartScene) {
+    /** 单独一块常驻小面片，只在格内星空被截断后显现。放大阶段退给目标预览。 */
+    private fun updateSpark(scene: ImmersiveChartScene, viewer: Vec3) {
+        val lock = scene.lock
+        if (lock == null || lock.spark <= 0f) {
+            pinchSpark?.showOrHide(false)
+            return
+        }
+        val entity = pinchSpark ?: run {
+            val mesh = MeshResource.createWithMeshModel(
+                ImmersiveChartMesh.unitQuad(),
+                BoundingBox(Vector3.ZERO, Vector3(0.5f, 0.5f, 0.01f)), "ImmersivePinchSpark",
+            )
+            val material = createDotMaterial()
+            sparkMaterial = material
+            ModelEntity(mesh = mesh, material = material).also {
+                it.setName("ImmersivePinchSpark")
+                contentRoot.addChild(it)
+                pinchSpark = it
+            }
+        }
+        val center = lock.cell.center
+        val frame = ImmersiveGeometry.billboardFacing(center, viewer)
+        entity.components[TransformComponent::class.java]?.apply {
+            setPosition(center.toVector3())
+            setScaleVector(Vector3(0.034f, 0.034f, 0.034f))
+            setQuaternion(quatOf(frame.right, frame.up, frame.normal))
+        }
+        sparkMaterial?.setOpacity(lock.spark)
+        entity.showOrHide(true)
+    }
+
+    private fun updateSelection(scene: ImmersiveChartScene, viewerM: Vec3) {
         val selection = scene.selection
         val ball = selectionBall
         val cmb = cmbBall
         val ringEntity = ring
+        if (selection?.preview?.body == null) {
+            surface.clear()
+            texturedBody = false
+            surfaceKey = null
+        }
         if (selection == null) {
             ball?.showOrHide(false)
+            placeholderBall?.showOrHide(false)
             cmb?.showOrHide(false)
             ringEntity?.showOrHide(false)
             preview?.showOrHide(false)
             previewSprites?.showOrHide(false)
             return
         }
-        // 微波背景用带贴图的那颗球；天体用实心染色球；其它层级由预览几何画
         val isCmb = selection.structure.tier == ImmersiveTier.COSMIC_MICROWAVE_BACKGROUND
-        val isBody = selection.structure.tier == ImmersiveTier.CELESTIAL_BODY
-        val showBall = isCmb || isBody
-        val radius = Vector3(
-            selection.radiusM.toFloat(),
-            selection.radiusM.toFloat(),
-            selection.radiusM.toFloat(),
-        )
-        listOfNotNull(ball, cmb).forEach { entity ->
-            entity.components[TransformComponent::class.java]?.apply {
-                setPosition(selection.centerM.toVector3())
-                setScaleVector(radius)
-                setQuaternion(Quat.identity())
+        val body = selection.preview.body
+        if (body != null) {
+            val key = selection.structure.id
+            texturedBody = surface.request(key, ImmersiveSurface.WIDTH, ImmersiveSurface.HEIGHT) {
+                ImmersiveSurface.pixels(body)
             }
+            if (!texturedBody && surfaceKey != key) selectionMaterial?.setBaseColor(body.color.toColor4())
+            surfaceKey = key
         }
-        // 天体球：纯色实心（材质不带贴图，微波背景的花纹不会串到这儿）
-        selectionMaterial?.let { material ->
-            val tint = selection.preview.body?.color ?: ImmersiveFogColor(0.55f, 0.62f, 0.95f)
-            runCatching { material.setBaseColor(Color4(tint.red, tint.green, tint.blue, 1f)) }
-            runCatching { material.setOpacity(1f) }
+        val active = when {
+            isCmb && ImmersiveShellVisibility.visible(selection.ballOpacity) -> cmb
+            body == null -> null
+            texturedBody -> ball
+            else -> placeholderBall
         }
-        // 微波背景球：Planck 贴图 + 家位底色 0.92，再乘显隐系数（放大后淡出）
-        cmbBallMaterial?.let { material ->
-            runCatching { material.setOpacity(SELECTION_BALL_HOME_OPACITY * selection.ballOpacity) }
+        active?.components[TransformComponent::class.java]?.apply {
+            setPosition(selection.centerM.toVector3())
+            val r = selection.radiusM.toFloat()
+            setScaleVector(Vector3(r, r, r))
         }
-        // 球壳放大到限位：整块不画（低不透明度的混合结果不可靠，直接隐藏）
-        val ballVisible = ImmersiveShellVisibility.visible(selection.ballOpacity)
-        ball?.showOrHide(showBall && isBody && ballVisible)
-        cmb?.showOrHide(showBall && isCmb && ballVisible)
-        updatePreview(selection)
+        ball?.showOrHide(active === ball)
+        placeholderBall?.showOrHide(active === placeholderBall)
+        cmb?.showOrHide(active === cmb)
+        updatePreview(selection, viewerM)
 
         // 边界圈：单位环 + 朝向 + 半径
         ringEntity?.components[TransformComponent::class.java]?.apply {
-            setPosition(selection.centerM.toVector3())
+            setPosition(selection.rimCenterM.toVector3())
             setQuaternion(quatOf(selection.frame.right, selection.frame.up, selection.frame.normal))
             val radius = selection.ringRadiusM.toFloat()
             setScaleVector(Vector3(radius, radius, radius))
@@ -1265,27 +1228,30 @@ class ImmersiveStarMapRig(
     }
 
     /**
-     * 光圈内的预览：光点 / 轨道环 / 星系贴片。
+     * 光圈内的预览星光与星系贴片。
      *
      * 网格建成**单位半径**，实体缩放 = 光圈半径；于是展开动画里每帧只写变换，
      * 不重建网格。只有"换了选中结构"或"子结构加载完成（点数变了）"才重建一次。
      */
-    private fun updatePreview(selection: ImmersiveSceneSelection) {
+    private fun updatePreview(selection: ImmersiveSceneSelection, viewerM: Vec3) {
         val previewScene = selection.preview
         val toast = preview ?: return
         val sprites = previewSprites
         val showGeometry = previewScene.kind != ImmersivePreviewKind.SPHERE &&
-            previewScene.kind != ImmersivePreviewKind.CELESTIAL_BODY
-        val signature = buildString {
-            append(selection.structure.id).append('|').append(previewScene.kind).append('|')
-            append(previewScene.points.size).append('|').append(previewScene.orbits.size).append('|')
-            append(previewScene.sprites.size)
+            previewScene.kind != ImmersivePreviewKind.CELESTIAL_BODY && previewScene.system == null
+        if (!showGeometry) {
+            toast.showOrHide(false)
+            sprites?.showOrHide(false)
+            return
         }
-        if (signature != builtPreviewSignature) {
+        val unitViewer = (viewerM - selection.centerM) / selection.radiusM.toFloat().coerceAtLeast(0.001f)
+        val lastEye = previewEye
+        if (previewScene !== builtPreview || lastEye == null ||
+            lastEye.normalized().distanceTo(unitViewer.normalized()) > 0.07f ||
+            (unitViewer.length() < 2f && lastEye.distanceTo(unitViewer) > 0.12f)
+        ) {
             val startedAt = System.nanoTime()
-            // 方向只用于"片子朝哪"：传单位方向即可
-            val direction = (selection.frame.normal).let { it }
-            val unitViewer = direction
+            previewEye = unitViewer
             val cloud = ImmersiveChartMesh.previewCloud(
                 preview = previewScene,
                 centerM = Vec3.ZERO,
@@ -1313,7 +1279,7 @@ class ImmersiveStarMapRig(
                 previewSpritesMesh?.replaceWithMeshModel(spriteModel, box)
                 sprites?.showOrHide(true)
             }
-            builtPreviewSignature = signature
+            builtPreview = previewScene
             logBuild("选中预览 ${previewScene.kind}", startedAt)
         }
         toast.components[TransformComponent::class.java]?.apply {
@@ -1329,39 +1295,39 @@ class ImmersiveStarMapRig(
         val opacity = selection.previewOpacity.coerceIn(0f, 1f)
         runCatching { previewMaterial?.setOpacity(opacity) }
         runCatching { previewSpriteMaterial?.setOpacity(opacity) }
-        if (!showGeometry) {
-            toast.showOrHide(false)
-            sprites?.showOrHide(false)
-        }
+        toast.showOrHide(previewScene.points.isNotEmpty())
+        sprites?.showOrHide(previewScene.sprites.isNotEmpty())
     }
 
     /** 菜单贴片：边界圈右侧，正对玩家；内容变了才重新光栅化。 */
     private fun updateMenu(scene: ImmersiveChartScene) {
-        val selection: ImmersiveSceneSelection = scene.selection ?: run {
+        val selection: ImmersiveSceneSelection = scene.selection?.takeUnless { scene.lock?.animating == true } ?: run {
+            menuVisible = false
+            menuCurrent = false
             menu?.showOrHide(false)
             return
         }
         val signature = "${selection.title}|${selection.subtitle}|" +
             selection.buttons.joinToString("|") { "${it.action}:${it.enabled}" }
+        // A → B → A 时，即使 A 仍挂在实体上，也需要让迟到的 B 失效。
+        menuTextureGate.want(signature)
         if (signature != builtMenuSignature) {
-            menuTextureGate.want(signature)
             // 单飞：一张在产就不再提交（结果回来时发现键变了会丢弃，下一帧用最新的再产一次）。
             // 这一行也是"打字 / 连点不会排起一队 0.8 s 注册"的闸门。
             if (!menuTextureGate.isInFlight) submitMenuTexture(selection, signature)
         }
-        // 放在圈的右侧：中心 + 右 × (圈半径 + 半个菜单宽)，再略微抬高
         val frame = selection.frame
-        val ringRadius = selection.ringRadiusM
-        val offset = ringRadius + MENU_HALF_WIDTH_M * 0.92
-        val center = selection.centerM + frame.right * offset.toFloat() + frame.up * 0.02f
+        val center = ImmersiveMenuLayout.centerOf(selection)
         menu?.components[TransformComponent::class.java]?.apply {
             setPosition(center.toVector3())
             setQuaternion(quatOf(frame.right, frame.up, frame.normal))
-            setScaleVector(Vector3(MENU_WIDTH_M, MENU_HEIGHT_M, 1f))
+            setScaleVector(Vector3(ImmersiveMenuLayout.WIDTH_M, ImmersiveMenuLayout.HEIGHT_M, 1f))
         }
         // 一张都还没绑过时先不显示：空材质会画成一整块浅色，比"晚 0.9 s 出现"差得多。
         // 已经绑过旧图（上一个选中）就照常显示 —— 与 HUD 面板同一条约定：宁可旧，不要空。
-        menu?.showOrHide(menuTexture != null)
+        menuVisible = menuTexture != null
+        menuCurrent = menuVisible && signature == builtMenuSignature
+        menu?.showOrHide(menuVisible)
     }
 
     /**
@@ -1449,7 +1415,7 @@ class ImmersiveStarMapRig(
             return
         }
         val signature = "${scene.hud?.face}|$hudTab|$selectedStopId|$searchMode|$searchQuery|" +
-            "$searchResultCount|" + routeSignatureOf(scene)
+            "$searchPending|$searchResultCount|" + routeSignatureOf(scene)
         // 调试导出要求"这一帧立刻重画一次"，所以它也算一次内容变化
         val dumpRequested = hudDumpRequested
         if (dumpRequested) {
@@ -1465,6 +1431,7 @@ class ImmersiveStarMapRig(
                 searchQuery = searchQuery,
                 searchResults = searchResultLabels,
                 resultCount = searchResultCount,
+                searchPending = searchPending,
                 zoomThumb = zoomThumb,
             )
             textures.dumpBitmap(bitmap, "hud")
@@ -1530,6 +1497,7 @@ class ImmersiveStarMapRig(
             searchQuery = searchQuery,
             searchResults = searchResultLabels,
             resultCount = searchResultCount,
+            searchPending = searchPending,
             zoomThumb = zoomThumb,
         )
         logBuild("HUD 贴图光栅", startedAt)
@@ -1612,15 +1580,7 @@ class ImmersiveStarMapRig(
             hover?.showOrHide(false)
             return
         }
-        ensureCursorTextureBound()
-        cursor?.showOrHide(true)
-        val eyeDistanceM = (hit.pointM - viewerLocalM).length()
-        val cursorSideM = PointerCursorStyle.quadSideMeters(eyeDistanceM)
-        cursor?.components[TransformComponent::class.java]?.apply {
-            setPosition((hit.pointM + pose.normal * CURSOR_LIFT_M).toVector3())
-            setQuaternion(quatOf(pose.right, pose.up, pose.normal))
-            setScaleVector(Vector3(cursorSideM, cursorSideM, 1f))
-        }
+        showCursor(hit.pointM, viewerLocalM, ImmersiveBillboardFrame(pose.normal, pose.right, pose.up))
         val rect = hit.target?.let {
             ImmersiveHudLayout.regionOf(
                 it,
@@ -1649,6 +1609,17 @@ class ImmersiveStarMapRig(
         }
     }
 
+    private fun showCursor(pointM: Vec3, viewerM: Vec3, frame: ImmersiveBillboardFrame) {
+        ensureCursorTextureBound()
+        val sideM = PointerCursorStyle.quadSideMeters(pointM.distanceTo(viewerM))
+        hudCursor?.showOrHide(true)
+        hudCursor?.components[TransformComponent::class.java]?.apply {
+            setPosition((pointM + frame.normal * CURSOR_LIFT_M).toVector3())
+            setQuaternion(quatOf(frame.right, frame.up, frame.normal))
+            setScaleVector(Vector3(sideM, sideM, 1f))
+        }
+    }
+
     /**
      * 光标贴图若被 `ensureSprites()` 重建过，重新绑一次。
      *
@@ -1674,7 +1645,8 @@ class ImmersiveStarMapRig(
     // ------------------------------------------------------------ 工具
 
     private fun applyVisible() {
-        rigRoot.showOrHide(visible)
+        // 不遍历重开所有子模型，避免重新放出时短暂显示旧遮罩或旧选中球。
+        rigRoot.enabled = visible
     }
 
     private fun logBuild(what: String, startedAtNanos: Long) {
@@ -1694,10 +1666,10 @@ class ImmersiveStarMapRig(
             setOpacity(1f)
         }
 
-    /** 光点材质：透明混合，色相留在顶点色，软边来自精灵贴图。 */
+    /** 加法叠光，星核不会被相邻微光的黑底压暗。 */
     private fun createDotMaterial(): UnlitMaterial {
         textures.ensureSprites()
-        val material = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
+        val material = UnlitMaterial.create(BlendingMode.ADD).apply {
             setBaseColor(Color4.WHITE)
             setCullingMode(MaterialCullingMode.NONE)
             setDepthWrite(false)
@@ -1709,17 +1681,10 @@ class ImmersiveStarMapRig(
         return material
     }
 
-    /** 雾材质：透明混合，软边来自雾精灵。 */
+    /** 星云只贡献辐射亮度，避免灰色前景吸收星核。 */
     private fun createFogMaterial(): UnlitMaterial {
         textures.ensureSprites()
-        val material = UnlitMaterial.create(BlendingMode.TRANSPARENT).apply {
-            setBaseColor(Color4.WHITE)
-            setCullingMode(MaterialCullingMode.NONE)
-            setDepthWrite(false)
-            setDepthTest(true)
-            setApplyToneMapping(false)
-            setOpacity(1f)
-        }
+        val material = additiveMaterial(Color4.WHITE)
         textures.fogTexture?.let { TextureBinding.bindBaseColor(material, it, site = "沉浸星图-雾精灵") }
         return material
     }
@@ -1787,16 +1752,7 @@ class ImmersiveStarMapRig(
         val CUBE_EDGE_COLOR: Color4 = Color4(0.35f, 0.72f, 0.95f, 0.55f)
 
         /** 边界圈颜色：细黄（需求第 2 条）。 */
-        val RING_COLOR: Color4 = Color4(1f, 0.82f, 0.25f, 0.95f)
-
-        /** 菜单贴片的物理宽（米）。 */
-        const val MENU_WIDTH_M: Float = 0.16f
-
-        /** 菜单贴片的物理高（米）：16:9 与 512×288 贴图一致。 */
-        const val MENU_HEIGHT_M: Float = 0.09f
-
-        /** 菜单贴片半宽（米）：摆位时用。 */
-        const val MENU_HALF_WIDTH_M: Float = MENU_WIDTH_M * 0.5f
+        val RING_COLOR: Color4 = Color4(1f, 0.82f, 0.35f, 0.78f)
 
         /** 指向光标沿面板法线抬起的距离（米）：避免与面板共面闪烁。 */
         const val CURSOR_LIFT_M: Float = 0.003f
@@ -1898,25 +1854,17 @@ class ImmersiveStarMapRig(
         /** 缩放缓块的居中位置（0..1）：松开后回中，但当前缩放不回退。 */
         const val ZOOM_THUMB_CENTER: Double = 0.5
 
-        /**
-         * 微波背景选中球在家位的不透明度。
-         *
-         * 0.92：0.55 太淡、1.0 完全挡死内部的雾（旧桌面沙盘给壳的是 1.0 / 0.5 两档）；
-         * 取 0.92 让球体读成"一颗实体球"，放大时再乘 [ImmersiveSceneSelection.ballOpacity] 淡出。
-         */
-        const val SELECTION_BALL_HOME_OPACITY: Float = 0.92f
     }
-}
-
-/** 默认参数里只借一个边长：建棱时还没有场景数据（首帧之前）。 */
-private object ImmersiveChartParamsDefaults {
-    /** 与 `ImmersiveChartParams.DEFAULT_CUBE_EDGE_M` 同值（2 m）。 */
-    const val EDGE_M: Double = 2.0
 }
 
 /** 显示 / 隐藏一棵子树（平台把可见性放在 `ModelComponent.isVisible`）。 */
 internal fun Entity.showOrHide(visible: Boolean) {
     runCatching {
+        // 帧内只切换叶子，整棵树只在放出 / 收起时遍历。
+        if (this is ModelEntity) {
+            components[ModelComponent::class.java]?.let { if (it.isVisible != visible) it.isVisible = visible }
+            return
+        }
         val pending = ArrayDeque<Entity>()
         pending.addLast(this)
         while (pending.isNotEmpty()) {

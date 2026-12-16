@@ -19,7 +19,12 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.core.container.SpatialViewContent
+import com.pico.spatial.core.math.Quat
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.quatFromTo
+import com.spacetraveler.platform.toVec3
+import com.spacetraveler.platform.toVector3
 import com.spacetraveler.readout.ReadoutTexts
 import com.spacetraveler.readout.StarMapMessage
 import com.spacetraveler.starmap.ChartCatalog
@@ -185,6 +190,21 @@ class StarMapSandboxHost(
      * 之后由 [setAnchorOverride] 负责把已经在的沙盘搬过去。
      */
     private var anchorOverride: Vector3? = null
+    internal var placementRotation = FlightQuat.IDENTITY
+        private set
+
+    internal fun restorePlacement(anchorM: Vec3, rotation: FlightQuat) {
+        placementRotation = rotation
+        rig?.orient(placementRotation.toQuat())
+        setAnchorOverride(anchorM.toVector3())
+    }
+
+    /** 沙盘根在全息球心，放置外框中心在整组高度的一半。 */
+    fun placeAt(centerM: Vec3, yawRadians: Float) {
+        val lift = StarMapSandbox.CENTER_HEIGHT_M - StarMapSandbox.HALF_HEIGHT_M
+        restorePlacement(centerM + Vec3.UP * lift, FlightQuat.fromAxisAngle(Vec3.UP, yawRadians))
+    }
+
 
     /**
      * 沙盘当前实际所在的锚点（Stage 米），供宿主写回 [com.spacetraveler.platform.CabinLayoutStore]。
@@ -438,10 +458,16 @@ class StarMapSandboxHost(
         runCatching {
             backplate?.applyTreeVisible(playerVisible)
             arm?.applyTreeVisible(playerVisible)
-            backplate?.components?.get(TransformComponent::class.java)
-                ?.setPosition(panelPositionM(target))
-            arm?.components?.get(TransformComponent::class.java)
-                ?.setPosition(consoleArmPositionM(target))
+            // 支臂和面板是独立根，连同局部偏移一起转到桌子的朝向。
+            backplate?.components?.get(TransformComponent::class.java)?.apply {
+                setPosition(target + placementRotation.rotate(panelPositionM(Vector3.ZERO).toVec3()).toVector3())
+                val tilt = quatFromTo(Vector3.FORWARD, StarMapConsoleMount.FACING)
+                setQuaternion((placementRotation * FlightQuat(tilt.x, tilt.y, tilt.z, tilt.w)).toQuat())
+            }
+            arm?.components?.get(TransformComponent::class.java)?.apply {
+                setPosition(target + placementRotation.rotate(StarMapConsoleMount.armCenterLocal().toVec3()).toVector3())
+                setQuaternion(placementRotation.toQuat())
+            }
         }.onFailure { Log.w(TAG, "STARMAP: 控制台显隐写入失败 -> ${it.message}") }
     }
 
@@ -500,7 +526,8 @@ class StarMapSandboxHost(
         advanceLinkage(deltaSeconds)
         // 航点链：锁定目标的下潜链（团 → 星系 → 行星系）。
         // 途中被 WARP 清空锁定（团内虚空）时沿用上一条链，避免最长的那几段航线中途消失。
-        val freshChain = StarMapWaypoints.chainOf(feed.lockedTarget, chart)
+        val freshChain = if (feed.remainingIds.isEmpty()) StarMapWaypoints.chainOf(feed.lockedTarget, chart)
+            else feed.remainingIds.flatMap { StarMapWaypoints.pathOf(it, chart) }.distinctBy { it.id }
         val chain = StarMapWaypoints.retainedChain(
             previous = lastChain,
             fresh = freshChain,
@@ -555,7 +582,11 @@ class StarMapSandboxHost(
         rig.setRingLocked(controls.isLocked && !aimPending)
         // 层级形态：锁定三层结构时跟着目标走，否则表示"正在看哪一层"（判定见 StarMapTierMarks）
         rig.setTierMarker(StarMapTierMarks.shapeOf(feed.lockedTarget?.kind, controls.view.level))
-        rig.update(controls.view, marker, eyePositionM)
+        // 旧沙盘按相对锚点的眼位画面向玩家的光圈。先撤销整组偏航。
+        val eye = if (placementRotation == FlightQuat.IDENTITY) eyePositionM else {
+            placedAnchor + placementRotation.conjugate().rotate((eyePositionM - placedAnchor).toVec3()).toVector3()
+        }
+        rig.update(controls.view, marker, eye)
         if (feed.inTransit != lastInTransit) {
             lastInTransit = feed.inTransit
             Log.i(
@@ -1197,6 +1228,7 @@ class StarMapSandboxHost(
                     scope = scope,
                 ),
             )
+            created.orient(placementRotation.toQuat())
             rig = created
             placedAnchor = anchor
             // 沙盘可能是在玩家已经收起星图之后才建起来的（星表要读几秒）：
@@ -1349,6 +1381,8 @@ private fun panelPositionM(anchor: Vector3): Vector3 =
  */
 private fun consoleArmPositionM(anchor: Vector3): Vector3 =
     anchor + StarMapConsoleMount.armCenterLocal()
+
+private fun FlightQuat.toQuat() = Quat(x, y, z, w)
 
 /** 日志标签。 */
 private const val TAG = "SpaceTraveler"

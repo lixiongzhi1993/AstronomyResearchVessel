@@ -10,6 +10,7 @@ import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
+import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
@@ -66,6 +67,9 @@ class HudPanelEntity private constructor(
     private class PendingUpload(val texture: TextureResource?, val widthPx: Int, val heightPx: Int)
 
     private val pendingUpload = AtomicReference<PendingUpload?>(null)
+
+    /** 退出场景可能早于预热结束。关闭后到达的贴图不再有下一帧接管。 */
+    @Volatile private var closed = false
 
     /** 是否有后台任务在跑；`true` 时 [uploadAsync] 直接丢帧，避免排队堆积。 */
     private val uploadBusy = AtomicBoolean(false)
@@ -130,7 +134,7 @@ class HudPanelEntity private constructor(
      * @return 是否真的提交了；`false` = 上一张还在建（调用方应保留"未上传"标记，下帧重提）
      */
     fun uploadAsync(producer: () -> Bitmap?, executor: Executor): Boolean {
-        if (!uploadBusy.compareAndSet(false, true)) return false
+        if (closed || !uploadBusy.compareAndSet(false, true)) return false
         executor.execute {
             var bitmap: Bitmap? = null
             var widthPx = 0
@@ -149,6 +153,7 @@ class HudPanelEntity private constructor(
                     bitmap?.let { if (!it.isRecycled) it.recycle() }
                 }
             pendingUpload.set(PendingUpload(created, widthPx, heightPx))
+            if (closed) discardPendingUpload()
         }
         return true
     }
@@ -282,8 +287,17 @@ class HudPanelEntity private constructor(
             " vis=${visible ?: "?"} tex=${textureSize ?: "—"}"
     }
 
+    /** 主线程和后台上传结束时都可能收尾，用原子取出保证只释放一次。 */
+    private fun discardPendingUpload() {
+        pendingUpload.getAndSet(null)?.texture?.let { runCatching { it.close() } }
+    }
+
     /** 释放贴图与材质（舞台拆掉时调用；**幂等**）。 */
-    fun close() {        texture?.let { runCatching { it.close() } }
+    fun close() {
+        if (closed) return
+        closed = true
+        discardPendingUpload()
+        texture?.let { runCatching { it.close() } }
         texture = null
         runCatching { material.close() }
     }
@@ -306,6 +320,7 @@ class HudPanelEntity private constructor(
          *   附着在实体表面的屏（中央仪表台中间屏）必须传承面根实体，才会跟着它一起移动
          * @param depthTest 是否测深度。**默认 `false`**：用户 HUD 不能被房间网格 / 舱壁遮挡
          *   （用户 2026-12-07 需求第 2 条）；需要被真实几何遮挡的面板才传 `true`。
+         * @param blending 发光字默认加法混合，亮背景上的小字可选透明混合保留深色衬底。
          * @return 面板句柄；网格或材质建不出来时返回 `null`（HUD 整层不显示，不影响飞行）
          */
         fun create(
@@ -316,10 +331,11 @@ class HudPanelEntity private constructor(
             mesh: MeshResource? = null,
             parent: Entity? = null,
             depthTest: Boolean = false,
+            blending: BlendingMode = BlendingMode.ADD,
         ): HudPanelEntity? {
             val quadMesh = mesh ?: unitHudQuadMesh() ?: return null
             return runCatching {
-                    val material = createHudMaterial(depthTest)
+                    val material = createHudMaterial(depthTest, blending)
                     val entity = ModelEntity(mesh = quadMesh, material = material).apply { setName(name) }
                     entity.components[TransformComponent::class.java]?.setScaleVector(
                         Vector3(widthM, heightM, 1f),

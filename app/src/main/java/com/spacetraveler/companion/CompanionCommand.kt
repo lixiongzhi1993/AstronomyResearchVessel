@@ -132,7 +132,9 @@ object CompanionCommand {
             return spoken.substring(petName.length)
         }
         val name = firstPetName(spoken)?.takeIf { it.index == 0 } ?: return null
-        return spoken.substring(name.variant.length)
+        var end = name.variant.length
+        while (spoken.startsWith(name.variant, end)) end += name.variant.length
+        return spoken.substring(end)
     }
 
     /** 收起只隐藏模型。在任何行为副作用前统一分流，含仅叫名字和静音。 */

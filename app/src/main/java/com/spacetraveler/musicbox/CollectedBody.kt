@@ -1,5 +1,6 @@
 package com.spacetraveler.musicbox
 
+import com.spacetraveler.musicbox.body.BodyDescriptor
 import com.spacetraveler.musicbox.body.BodySize
 import com.spacetraveler.musicbox.body.BodySizeTier
 
@@ -48,9 +49,30 @@ data class CollectedBody(
     val size: BodySize = BodySizeTier.estimate(radiusKm = radiusKm, seed = seed),
 ) {
 
+    val canMakeRecord: Boolean get() = CollectRules.canMakeRecord(bodyClass)
+
+    /** 特殊天体按收藏指纹记轨道，不伪造唱片或音轨。普通收藏仍须先制片。 */
+    val orbitId: String? get() = if (canMakeRecord) recordId else "body-$fingerprint"
+
     /** 是否已在本机生成（或导入）唱片。 */
     val hasRecord: Boolean get() = recordId != null
 }
+
+/** 从同一份天体档案生成玩家收藏或预设收藏。采集时间为列表排序使用的 epoch 毫秒。 */
+internal fun BodyDescriptor.collectedBody(name: String, collectedAtMs: Long, recordId: String? = null) =
+    CollectedBody(
+        fingerprint = identity.fingerprint,
+        displayName = name,
+        defaultName = identity.displayName,
+        originSystemId = identity.originSystemId,
+        originBodyLabel = identity.originBodyLabel,
+        bodyClass = identity.bodyClass,
+        radiusKm = identity.radiusKm,
+        seed = appearance.seed,
+        collectedAtMs = collectedAtMs,
+        recordId = recordId,
+        size = size,
+    )
 
 /**
  * 收藏库：**唯一写者**（`modular-decoupling.mdc` §三 的"单一所有者"）。
@@ -131,7 +153,7 @@ class CelestialLibrary {
      */
     fun attachRecord(fingerprint: String, recordId: String): Boolean {
         val current = entries[fingerprint] ?: return false
-        if (current.recordId != null) return false
+        if (!current.canMakeRecord || current.recordId != null) return false
         entries[fingerprint] = current.copy(recordId = recordId)
         mutate()
         return true

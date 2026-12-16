@@ -3,7 +3,6 @@ package com.spacetraveler.cockpit
 import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.interaction.GrabHold
 import com.spacetraveler.interaction.GrabMode
-import com.spacetraveler.landing.LandingSite
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
@@ -412,72 +411,6 @@ class CockpitGrabAimTest {
     }
 }
 
-class CockpitTerrainHexTest {
-
-    /** 12 方位 / 3 环的合成采样：第 r 环第 s 个点的东向 = r × cos(s·30°)。 */
-    private fun syntheticPatch(): LandingSite.Patch {
-        val points = ArrayList<LandingSite.PatchPoint>()
-        points.add(LandingSite.PatchPoint(0.0, 0.0, 0.0))
-        for (ring in 1..3) {
-            for (sector in 0 until 12) {
-                val azimuth = 2.0 * Math.PI * sector / 12.0
-                points.add(
-                    LandingSite.PatchPoint(
-                        eastM = ring * Math.cos(azimuth),
-                        northM = ring * Math.sin(azimuth),
-                        heightM = ring * 0.1,
-                    ),
-                )
-            }
-        }
-        return LandingSite.Patch(points = points, rings = 3, sectors = 12, footprintRadiusM = 3.0)
-    }
-
-    @Test
-    fun `12 方位降成 6 方位`() {
-        val hex = CockpitTerrainHex.hexPatchOf(syntheticPatch())
-        assertNotNull(hex)
-        hex!!
-        assertEquals(6, hex.sectors)
-        assertEquals(3, hex.rings)
-        assertEquals(1 + 3 * 6, hex.points.size)
-    }
-
-    @Test
-    fun `每环取到的点落在 60 度整数倍上`() {
-        val hex = CockpitTerrainHex.hexPatchOf(syntheticPatch())!!
-        for (ring in 1..3) {
-            for (corner in 0 until 6) {
-                val point = hex.points[1 + (ring - 1) * 6 + corner]
-                val expectedEast = ring * Math.cos(Math.toRadians(corner * 60.0))
-                val expectedNorth = ring * Math.sin(Math.toRadians(corner * 60.0))
-                assertEquals("ring=$ring corner=$corner", expectedEast, point.eastM, 1e-9)
-                assertEquals("ring=$ring corner=$corner", expectedNorth, point.northM, 1e-9)
-            }
-        }
-    }
-
-    @Test
-    fun `方位数不是 6 的倍数时拒绝`() {
-        val patch = syntheticPatch().copy(sectors = 8, points = syntheticPatch().points.take(1 + 3 * 8))
-        assertNull(CockpitTerrainHex.hexPatchOf(patch))
-    }
-
-    @Test
-    fun `采样与几何都能建出来`() {
-        val geometry = CockpitTerrainHex.build(syntheticPatch(), displayRadiusM = 0.045f)
-        assertNotNull(geometry)
-        geometry!!
-        assertTrue(geometry.positions.isNotEmpty())
-        assertTrue(geometry.indices.isNotEmpty())
-        assertEquals(geometry.positions.size / 3, geometry.gray.size)
-
-        val flat = CockpitTerrainHex.flat(displayRadiusM = 0.045f, footprintRadiusM = 1.0)
-        assertTrue(flat.positions.isNotEmpty())
-        assertTrue(flat.indices.isNotEmpty())
-    }
-}
-
 class CockpitShipWireTest {
 
     @Test
@@ -665,19 +598,6 @@ class CockpitLayoutTest {
     }
 
     @Test
-    fun `平铺四元数把高度的 +Z 转到盘面法线且盘面不竖立`() {
-        val quat = CockpitLayout.trayFlatQuat()
-        val normal = CockpitLayout.trayNormalLocal()
-        val height = quat.rotate(DoubleVec3(0.0, 0.0, 1.0))
-        assertEquals(normal.x, height.x, 1e-9)
-        assertEquals(normal.y, height.y, 1e-9)
-        assertEquals(normal.z, height.z, 1e-9)
-        // 地形几何的"北"（+Y）必须落在盘面内、且不指向盘面法线方向以外。
-        val north = quat.rotate(DoubleVec3.AXIS_Y)
-        assertEquals(0.0, north.dot(normal), 1e-9)
-    }
-
-    @Test
     fun `小飞船机头指向玩家正前方`() {
         // 完整链路：机身局部 −Z →（基础偏航）→（盘面倾斜）→（仪表台 −90°）→ Stage。
         val tray = CockpitLayout.trayTiltQuat() *
@@ -707,15 +627,11 @@ class CockpitLayoutTest {
     }
 
     @Test
-    fun `地形与飞船的俯视尺寸都与盘面圆内切`() {
-        assertTrue(
-            "地形外接圆=${CockpitLayout.TERRAIN_HEX_RADIUS_M} 盘面=$trayRadiusM",
-            CockpitLayout.TERRAIN_HEX_RADIUS_M <= trayRadiusM + 1e-4,
-        )
-        assertTrue(
-            "地形太小，直径只到盘面的 ${CockpitLayout.TERRAIN_HEX_RADIUS_M / trayRadiusM}",
-            CockpitLayout.TERRAIN_HEX_RADIUS_M >= trayRadiusM * 0.9,
-        )
+    fun `目标和文字位于左托盘范围内，右侧飞船与盘面内切`() {
+        val radius = CockpitLayout.TARGET_MODEL_WIDTH_M * 0.29f
+        assertTrue(radius < trayRadiusM)
+        assertTrue(CockpitLayout.TARGET_LABEL_LIFT_M - CockpitLayout.TARGET_LABEL_HEIGHT_M / 2 > radius)
+        assertTrue(CockpitLayout.TARGET_LABEL_WIDTH_M < trayRadiusM * 2)
         assertTrue(
             "小飞船长度=${CockpitLayout.SHIP_WIRE_LENGTH_M} 应≈盘面直径",
             CockpitLayout.SHIP_WIRE_LENGTH_M >= trayRadiusM * 1.6,

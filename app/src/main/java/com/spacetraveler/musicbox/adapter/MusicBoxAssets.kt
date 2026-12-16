@@ -16,6 +16,7 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.musicbox.body.BodyRelief
 import com.spacetraveler.musicbox.body.BodySizeTier
 import com.spacetraveler.musicbox.geometry.SphericalBandGeometryFactory
 import com.spacetraveler.musicbox.geometry.UnitSphereGeometryFactory
@@ -242,7 +243,9 @@ object MusicBoxAssets {
         // 顶点与索引由纯函数生成（`geometry/UnitSphereGeometry`）：绕序朝外这件事在 JVM 里锁住，
         // 适配层只做平台类型转换。旧实现把索引写反，`CULLING BACK` 下看到的是远半球内壁。
         val geometry = UnitSphereGeometryFactory.create(segments, rings)
+        // 这张共用球在位移网格就绪后可能暂时没有实体引用，下次上轨仍需使用。
         meshOfGeometry(geometry, BoundingBox(Vector3(-1f, -1f, -1f), Vector3(1f, 1f, 1f)), name)
+            .apply { toGlobal() }
     }.onFailure { Log.w(TAG, "MUSICBOX: 球网格创建失败（$name）-> ${it.message}") }.getOrNull()
 
     /**
@@ -303,6 +306,13 @@ object MusicBoxAssets {
             name,
         )
     }.onFailure { Log.w(TAG, "MUSICBOX: 进度弧网格创建失败（$name）-> ${it.message}") }.getOrNull()
+
+    internal fun reliefMesh(height: ByteArray, width: Int, name: String): MeshResource =
+        meshOfGeometry(
+            BodyRelief.sphere(height, width),
+            BoundingBox(Vector3(-1f, -1f, -1f), Vector3(1f, 1f, 1f)),
+            "$name-relief",
+        )
 
     /** 纯函数几何 → 平台 `MeshResource`（球 / 球带共用，避免两处各写一遍顶点转换）。 */
     private fun meshOfGeometry(

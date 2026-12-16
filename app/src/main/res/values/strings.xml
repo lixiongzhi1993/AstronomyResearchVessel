@@ -36,6 +36,7 @@
     <string name="musicbox_mode_single">单曲循环</string>
     <string name="musicbox_mode_shuffle">随机</string>
     <string name="musicbox_mode_pingpong">全部循环（折返）</string>
+    <string name="musicbox_special_body">特殊天体无法制作唱片</string>
     <string name="musicbox_record_none">未生成唱片</string>
     <string name="musicbox_record_ready">唱片已生成</string>
     <string name="musicbox_rename">改名</string>
@@ -96,6 +97,10 @@
     <string name="settings_angle_full_value">%1$s°（全角 %2$s°）</string>
 
     <!-- 平板：设置页 · HUD -->
+    <string name="settings_default_hand">默认手</string>
+    <string name="settings_right_hand">右手</string>
+    <string name="settings_left_hand">左手</string>
+    <string name="settings_default_hand_note">从 HUD-4 取出驾驶组件或星图后，移动默认手调整位置，转动手腕调整朝向，松开后再用这只手掐捏即可放置。</string>
     <string name="settings_group_hud">HUD</string>
     <string name="settings_hud_auto_orient">自动朝向</string>
     <string name="settings_hud_orient_mode_auto">自动</string>
@@ -200,7 +205,7 @@
     <string name="help_nav_search_name">星图搜索</string>
     <string name="help_nav_search_detail">用面板上的数字键盘输入星表编号（PGC），候选行给出距离与预计耗时；点一行即锁定。★ 收藏，最近访问自动记录。</string>
     <string name="help_nav_route_name">航线</string>
-    <string name="help_nav_route_detail">「加入锁定目标」把当前目标加进草稿；逐行可移除；「开始航线」交给自动驾驶，运行中不能改草稿。</string>
+    <string name="help_nav_route_detail">瞄准或锁定目标即可开始自动驾驶。点「追加」加入下一站，可调整顺序或切换飞越与降落。飞行中可移除非当前站。</string>
     <string name="help_nav_bodies_name">本系天体</string>
     <string name="help_nav_bodies_detail">本星系的行星与卫星列表，点一行按 id 锁定。</string>
     <string name="help_porthole_overview_name">概览</string>
@@ -298,11 +303,12 @@
     <string name="nav_bodies_footer">点一行即锁定。锁定后船头仍需自己转过去 —— 舷窗边缘的箭头会指方向。</string>
     <string name="nav_route">航线</string>
     <string name="nav_route_count">航线 · %1$d 个航点</string>
-    <string name="nav_add_locked">加入锁定目标</string>
+    <string name="nav_add_locked">保存首站</string>
     <string name="nav_stop_route">停止航线</string>
     <string name="nav_start_route">开始航线</string>
     <string name="nav_clear">清空</string>
-    <string name="nav_route_footer">加入的是当前锁定的本系天体，落点默认 0°/0°；航线会保存，重启后仍在，但不会自动起飞。</string>
+    <string name="nav_append_stop">追加</string>
+    <string name="nav_route_footer">瞄准或锁定后可直接飞越。点天体行切换首站，点「追加」保留首站并添加后续目标。航点可改为降落，默认落点 0°/0°。</string>
     <string name="nav_remove">移除</string>
     <string name="nav_locked">已锁定</string>
     <string name="nav_lock_action">锁定 ›</string>
@@ -311,10 +317,11 @@
 
     <!-- 平板：导航 · 星图搜索（静态文案；查询状态行由领域层给） -->
     <string name="starmap_section">星图搜索</string>
-    <string name="starmap_note">点一行 = 定位并锁定（含 8 000 条抽样目标表之外的群）。距离与 ETA 是最快到达时间，不含接近段减速。</string>
-    <string name="starmap_bookmarks">书签</string>
-    <string name="starmap_bookmarks_count">书签 · %1$d</string>
-    <string name="starmap_no_bookmarks">还没有收藏。点搜索结果右侧的 ☆ 即可收藏。</string>
+    <string name="starmap_note">点行锁定，点「追加」加入航线。星图标记单独保存。预计时间不含接近段减速。</string>
+    <string name="starmap_add_waypoint">标记</string>
+    <string name="starmap_bookmarks">星图标记</string>
+    <string name="starmap_bookmarks_count">星图标记 · %1$d</string>
+    <string name="starmap_no_bookmarks">点「标记」保存常用目标，点「× 序号」移除标记。</string>
     <string name="starmap_history">最近访问</string>
     <string name="starmap_history_count">最近访问 · %1$d</string>
     <string name="starmap_clear">清空</string>

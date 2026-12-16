@@ -22,6 +22,41 @@ import kotlin.math.sqrt
  */
 class GravitationalLensTest {
 
+    @Test
+    fun `背景顶点向环外偏折且保留天球半径和背面`() {
+        val data = floatArrayOf(0f, 0f, 5f, 3f, 0f, 4f, 0f, 0f, -5f)
+        val out = FloatArray(data.size)
+        lens().warpPositions(data, out)
+        assertTrue(out[3] > data[3] + 0.1f)
+        assertEquals(0f, out[4], 0f)
+        assertEquals(25f, out[3] * out[3] + out[5] * out[5], 1e-4f)
+        assertEquals(5f, out[2], 0f)
+        assertEquals(-5f, out[8], 0f)
+        val closeX = out[3]
+        lens(7.0).warpPositions(data, out)
+        assertTrue(out[3] < closeX)
+        lens(2.0).warpPositions(data, out)
+        assertTrue(data.contentEquals(out))
+    }
+
+    @Test
+    fun `靠近时连续背景不能折返或撕开`() {
+        val input = FloatArray(3 * 721)
+        for (i in 0..720) {
+            val point = sourceAt(Math.toRadians(i * 0.25))
+            input[3 * i] = point.x.toFloat()
+            input[3 * i + 2] = point.z.toFloat()
+        }
+        val output = FloatArray(input.size)
+        for (angle in listOf(2.0, 14.0, 30.0, 60.0, 82.0)) {
+            lens(angle).warpPositions(input, output)
+            for (i in 1..720) {
+                val z = output[3 * i + 2]
+                assertTrue("半角=$angle 第 $i 点", z.isFinite() && z <= output[3 * i - 1])
+            }
+        }
+    }
+
     private val center = normalize(DoubleVec3(0.0, 0.0, 1.0))
 
     private fun normalize(v: DoubleVec3): DoubleVec3 {

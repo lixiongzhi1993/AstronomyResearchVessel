@@ -7,11 +7,8 @@ import com.spacetraveler.starmap.ChartStarField
 import com.spacetraveler.starmap.ChartUniverse
 import com.spacetraveler.starmap.ChartVector
 import com.spacetraveler.universe.blackbodySrgb
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -45,7 +42,7 @@ object ImmersiveStructureSource {
     const val MAX_CLUSTERS: Int = 160
 
     /** 一个星系团里最多画多少个星系。 */
-    const val MAX_GALAXIES: Int = 36
+    const val MAX_GALAXIES: Int = com.spacetraveler.starmap.StarMapTargets.MAX_MEMBER_GALAXIES
 
     /** 一个星系里最多画多少个行星系。 */
     const val MAX_SYSTEMS: Int = 24
@@ -167,9 +164,10 @@ object ImmersiveStructureSource {
         val pgc = pgcOf(galaxy.id) ?: return emptyList()
         val galaxyIndex = galaxyIndexOf(galaxy.id) ?: 0
         val seed = galaxy.id.hashCode().toLong()
+        val disk = ImmersiveDisk(seed)
         val result = ArrayList<ImmersiveStructure>(MAX_SYSTEMS)
         for (index in 0 until MAX_SYSTEMS) {
-            val position = spiralPoint(seed, index, MAX_SYSTEMS, fillRadius)
+            val position = spiralPoint(disk, index, MAX_SYSTEMS, fillRadius)
             // 每颗恒星的光谱由 PGC + 序号确定（与旧星图的星场同源）
             val (red, green, blue) = proceduralStarColor(pgc, index)
             result += ImmersiveStructure(
@@ -191,7 +189,7 @@ object ImmersiveStructureSource {
      * 一个行星系内部：天体。
      *
      * 位置与轨道比例都来自 `ChartPlanetarySystem`：`orbitFraction` = 轨道半径 / 最外层，
-     * 需求星图第 6 条的轨道环与天体小球直接读它。
+     * 正半径标记稳定轨道。轨道环和小球使用同一个投影后的中心距离。
      */
     private fun bodiesOf(system: ImmersiveStructure, fillRadius: Double): List<ImmersiveStructure> {
         val pgc = pgcOf(system.id) ?: return emptyList()
@@ -201,16 +199,25 @@ object ImmersiveStructureSource {
         val bodies = expanded.bodies.take(MAX_BODIES)
         if (bodies.isEmpty()) return emptyList()
         val furthest = max(expanded.outerRadiusAu(), 1e-6)
+        val normal = with(expanded.axisY) { Vec3(x.toFloat(), y.toFloat(), z.toFloat()) }
         val result = ArrayList<ImmersiveStructure>(bodies.size)
         for ((index, body) in bodies.withIndex()) {
             val planar = expanded.axisX * body.positionAu.x + expanded.axisZ * body.positionAu.z
             val orbitFraction = (body.orbitRadiusAu / furthest).coerceIn(0.0, 1.0)
+            val id = bodyId(pgc, galaxyIndex, systemIndex, index)
+            val star = index < expanded.multiplicity
+            val color = with(body.color) { ImmersiveFogColor(get(0) / 255f, get(1) / 255f, get(2) / 255f) }
+            // 仅改变示意图的径向刻度。保留 AU 比供导航使用，稠密内圈按平方根展开。
+            val distance = sqrt((planar.length() / furthest).coerceIn(0.0, 1.0)) * fillRadius
+            val center = planar.normalized() * distance
+            val radius = if (star) 0.020 else 0.010 + body.radiusAu * 0.52
             result += ImmersiveStructure(
-                id = bodyId(pgc, galaxyIndex, systemIndex, index),
+                id = id,
                 tier = ImmersiveTier.CELESTIAL_BODY,
-                name = if (index == 0) "恒星" else "天体 ${index}",
-                centerM = spherePoint(planar, furthest, fillRadius),
-                radiusM = SYSTEM_DOT_RADIUS_M.toDouble(),
+                name = if (!star) "天体 $index" else if (index == 0) "恒星" else "恒星 ${index + 1}",
+                centerM = Vec3(center.x.toFloat(), center.y.toFloat(), center.z.toFloat()),
+                radiusM = minOf(radius, fillRadius * 0.032),
+                body = ImmersiveBody(ImmersivePreviewFactory.seedOf(id), color, star, normal),
                 spectrumKelvin = kelvinOf(body.color[0], body.color[1], body.color[2]),
                 expandable = false,
                 coordinatesLabel = "PGC $pgc · 星系 $galaxyIndex · 行星系 $systemIndex · 天体 $index",
@@ -245,18 +252,13 @@ object ImmersiveStructureSource {
      * 与 `ImmersivePreviewFactory` 的兜底螺旋同一套口径：预览先看到什么，
      * 展开后就是什么。
      */
-    private fun spiralPoint(seed: Long, index: Int, total: Int, fillRadius: Double): Vec3 {
-        val random = ProceduralRandom(seed + index * 7919L)
-        val arm = if (index % 2 == 0) 0.0 else PI
+    private fun spiralPoint(disk: ImmersiveDisk, index: Int, total: Int, fillRadius: Double): Vec3 {
+        val random = ProceduralRandom(disk.seed + index * 7919L)
         val t = (index + 0.5) / total.coerceAtLeast(1)
-        val radial = 0.16 + 0.82 * sqrt(t)
-        val angle = arm + radial * SPIRAL_TWIST_RAD + random.nextUnit() * 0.30
-        val thickness = (random.nextUnit() - 0.5) * 0.10 * (1.2 - radial * 0.6)
-        return Vec3(
-            (radial * cos(angle) * fillRadius).toFloat(),
-            (thickness * fillRadius).toFloat(),
-            (radial * sin(angle) * fillRadius).toFloat(),
-        )
+        val radial = 0.14 + 0.86 * sqrt(t)
+        val thickness = (random.nextUnit() - 0.5) * 0.09 * (1.2 - radial * 0.6)
+        return disk.point(index % 2, radial * FILL_FRACTION, (random.nextUnit() - 0.5) * 0.32, thickness) *
+            (fillRadius / FILL_FRACTION).toFloat()
     }
 
     /** 程序化恒星显示色：由 PGC + 序号决定，越靠外的行星系越冷。 */
@@ -361,8 +363,6 @@ object ImmersiveStructureSource {
     /** 对数距离读数。 */
     fun logarithmicExponent(value: Double): Int = if (value <= 0.0) 0 else (ln(value) / ln(10.0)).toInt()
 
-    /** 螺旋臂扭转角（弧度）：与预览的兜底螺旋同一口径。 */
-    private const val SPIRAL_TWIST_RAD: Double = 2.4
 }
 
 /**

@@ -71,7 +71,11 @@ import kotlinx.coroutines.delay
  * @return 扫描产出（四态 + 成功时的几何）。**不会编造房间**：没有墙就是
  *   [RoomScanOutcome.noWall]，权限被拒就是 [RoomScanOutcome.denied]
  */
-suspend fun loadRoomScan(context: Context, source: RoomSource = RoomSource.MESH): RoomScanOutcome {
+suspend fun loadRoomScan(
+    context: Context, source: RoomSource = RoomSource.MESH,
+    viewer: () -> Vec3 = { Vec3.ZERO },
+    onMesh: (List<MeshAnchor>) -> Unit = {},
+): RoomScanOutcome {
     if (!awaitSpatialDataPermission(context)) {
         return RoomScanOutcome.denied(
             "空间数据权限未授予，网格与平面检测都停在暂停状态",
@@ -80,8 +84,8 @@ suspend fun loadRoomScan(context: Context, source: RoomSource = RoomSource.MESH)
     val scan =
         supplementHorizontals(
             when (source) {
-                RoomSource.MESH -> meshRoomScan()
-                RoomSource.SENSE -> senseRoomScan()
+                RoomSource.MESH -> meshRoomScan(viewer, onMesh)
+                RoomSource.SENSE -> senseRoomScan(viewer)
             },
         )
 
@@ -137,7 +141,7 @@ private suspend fun awaitSpatialDataPermission(context: Context): Boolean {
 }
 
 /** 当前进程是否已经拿到空间数据权限。 */
-private fun spatialDataGranted(context: Context): Boolean =
+internal fun spatialDataGranted(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, SPATIAL_DATA_PERMISSION) ==
         PackageManager.PERMISSION_GRANTED
 
@@ -214,7 +218,7 @@ private suspend fun supplementHorizontals(scan: RoomScan): RoomScan {
  * 轮询逻辑与 [senseRoomScan] 同因：模拟器的环境系统**按需加载场景**，
  * `start()` 后立刻取必然是 0 个网格。
  */
-private suspend fun meshRoomScan(): RoomScan {
+private suspend fun meshRoomScan(viewer: () -> Vec3, onMesh: (List<MeshAnchor>) -> Unit): RoomScan {
     MeshTrackingManager.start()
     // 平面检测同时开：它比网格晚出好几秒（实测网格 ~2 s、平面 ~7 s），
     // 串行等会白白多花一段时间。这里只是 start()，真正的读取在补齐天花板时才做。
@@ -228,17 +232,18 @@ private suspend fun meshRoomScan(): RoomScan {
         if (anchors.isNotEmpty()) break
     }
 
+    onMesh(anchors)
     if (anchors.isEmpty()) {
         Log.w(
             TAG_ROOM,
             "MESH-SCAN: no mesh anchor within ${SENSE_TIMEOUT_MS}ms " +
                 "(state=${MeshTrackingManager.state}), falling back to SENSE planes",
         )
-        return senseRoomScan()
+        return senseRoomScan(viewer)
     }
 
     Log.i(TAG_ROOM, "MESH-SCAN: got ${anchors.size} mesh anchors after ${waitedMs}ms")
-    val scan = RoomScan.fromMesh(anchors)
+    val scan = RoomScan.fromMesh(anchors, viewer())
     // 判据是「有没有**能承载**的墙」，不是「walls 非不非空」：
     // 2026-12-08 真机 05:04 实测，网格只扫到一面 1.53×2.50 m 的 DOOR（walls=1、hostWalls=0），
     // 旧条件 `walls.isNotEmpty()` 直接返回 ⇒ 不降级 ⇒ 相位定死 NO_WALL ⇒
@@ -255,7 +260,7 @@ private suspend fun meshRoomScan(): RoomScan {
                 "（门 / 窗 / 坡面语义），falling back to SENSE planes"
         },
     )
-    return senseRoomScan()
+    return senseRoomScan(viewer)
 }
 
 /**
@@ -264,14 +269,14 @@ private suspend fun meshRoomScan(): RoomScan {
  * 轮询逻辑与 `universe/PlaneProbe.kt` 同因：模拟器的环境系统**按需加载场景**，
  * `start()` 后立刻取必然是 0 个平面。
  */
-private suspend fun senseRoomScan(): RoomScan {
+private suspend fun senseRoomScan(viewer: () -> Vec3): RoomScan {
     PlaneTrackingManager.start()
     var waitedMs = 0L
     while (waitedMs < SENSE_TIMEOUT_MS) {
         delay(SENSE_POLL_INTERVAL_MS)
         waitedMs += SENSE_POLL_INTERVAL_MS
 
-        val scan = RoomScan.fromSense(PlaneTrackingManager.loadAllAnchors().toList())
+        val scan = RoomScan.fromSense(PlaneTrackingManager.loadAllAnchors().toList(), viewer())
         if (scan.walls.isNotEmpty()) {
             Log.i(TAG_ROOM, "ROOM-SCAN: sense gave ${scan.walls.size} WALL planes after ${waitedMs}ms")
             return logMerge(scan)
@@ -324,7 +329,7 @@ private fun logMerge(scan: RoomScan): RoomScan {
  *
  * @param anchors 平面锚点（`PlaneTrackingManager.loadAllAnchors()` 的原始结果）
  */
-fun RoomScan.Companion.fromSense(anchors: List<PlaneAnchor>): RoomScan {
+fun RoomScan.Companion.fromSense(anchors: List<PlaneAnchor>, viewer: Vec3 = Vec3.ZERO): RoomScan {
     val walls =
         anchors.asSequence()
             .filter { it.planeOrientation == PlaneOrientation.VERTICAL }
@@ -338,7 +343,7 @@ fun RoomScan.Companion.fromSense(anchors: List<PlaneAnchor>): RoomScan {
                 val center = centerSdk.toVec3()
                 val rawNormal = quaternion.rotateVector(Vector3.FORWARD).toVec3()
                 // 墙心指向原点（玩家脚下）的水平向量；点积为负说明法线背着房间，需要翻
-                val toPlayer = Vec3(-center.x, 0f, -center.z)
+                val toPlayer = viewer - center
                 val normal =
                     if (Vec3.dot(rawNormal, toPlayer) >= 0f) rawNormal else rawNormal.times(-1f)
 

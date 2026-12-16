@@ -10,6 +10,7 @@ import com.spacetraveler.galaxy.GalaxyCloudStar
 import com.spacetraveler.galaxy.GalaxyModelAtlas
 import com.spacetraveler.galaxy.GalaxyParameters
 import com.spacetraveler.galaxy.GalaxyPlate
+import com.spacetraveler.universe.adapter.approachDiskExposure
 import com.spacetraveler.universe.adapter.DEFAULT_PLATE_MARGIN_RATIO
 import com.spacetraveler.universe.adapter.createGalaxyModelMeshModel
 import com.spacetraveler.universe.adapter.galaxyModelBoundingBox
@@ -50,6 +51,15 @@ import kotlin.math.abs
  */
 class GalaxyModelMeshTest {
 
+    @Test
+    fun `底盘在放大中逐渐降低亮度给星核留余量`() {
+        val curve = (0..100).map { approachDiskExposure(1f, 1f + it * 0.0873f) }
+        assertTrue(curve.first() in 0.2f..0.3f)
+        assertTrue(curve.last() in 0.06f..0.11f)
+        assertTrue(curve.zipWithNext().all { (a, b) -> a > b })
+        assertEquals(2.5f * curve.first(), approachDiskExposure(2.5f, 1f), 0.0001f)
+    }
+
     /** 测试用配方：银河系形态，固定种子（与 `GalaxyCloudTest` 同一个入口）。 */
     private fun parameters(seed: Long = 42L) = GalaxyParameters.milkyWay(seed)
 
@@ -79,6 +89,46 @@ class GalaxyModelMeshTest {
             diskRadiusM = renderRadiusM,
             axisRatio = axisRatio,
         )
+
+    @Test
+    fun `跃迁星系与星系团的点只在远景展开且拖迹沿投影半径`() {
+        val id = "chart:group/166084"
+        val timeline = com.spacetraveler.warp.WarpApproachTimeline
+        val cloud = com.spacetraveler.galaxy.GalaxyPointLod.mergeRim(
+            com.spacetraveler.galaxy.GalaxyPointLod.approachCloud(GalaxyModelRecipe.of("$id/g0")),
+        )
+        fun mesh(trails: Boolean) = createGalaxyModelMeshModel(
+            cloud, atlas(), renderRadiusM, 0.55, includeDiskPlate = false, approach = true, trails = trails,
+        )
+        val core = mesh(false).positions
+        val trail = mesh(true).positions
+        assertEquals(core.size, trail.size)
+        for (i in core.indices step 4) {
+            val dx = trail[i + 1].x - trail[i].x
+            val dy = trail[i + 1].y - trail[i].y
+            val x = (core[i].x + core[i + 2].x) * 0.5f
+            val y = (core[i].y + core[i + 2].y) * 0.5f
+            assertEquals(0f, x * dy - y * dx, 1e-5f)
+            assertTrue(dx * x + dy * y >= 0f)
+            assertEquals(core[i].z, trail[i].z, 1e-6f)
+        }
+        val cluster = GalaxyClusterApproachLayout.shellsOf(id, 220).flatMap { shell ->
+            val model = com.spacetraveler.universe.adapter.createClusterApproachMeshModel(shell, renderRadiusM)
+            model.positions.chunked(4).filterIndexed { index, _ -> shell.sprites[index].isPoint }.flatten()
+        }
+        for ((label, points) in listOf("galaxy" to core, "cluster" to cluster)) {
+            val depths = points.map { timeline.MODEL_REVEAL_DISTANCE_M - it.z }
+            assertTrue(depths.min() >= 8.59f && depths.max() <= 9.81f)
+            val count = points.chunked(4).count { quad ->
+                val depth = timeline.MODEL_REVEAL_DISTANCE_M - quad[0].z
+                val x = (quad[0].x + quad[2].x) * 0.5f * timeline.IN_FACE_SCALE
+                val y = (quad[0].y + quad[2].y) * 0.5f * timeline.IN_FACE_SCALE
+                kotlin.math.abs(x) < depth * 0.6f / 0.9f && kotlin.math.abs(y) < depth * 0.4f / 0.9f
+            }
+            println("APPROACH-PROJECTION $label minDepth=${depths.min()} maxDepth=${depths.max()} inWindow=$count")
+            assertTrue("末段窗内点数不足 $label $count", count >= if (label == "galaxy") 2200 else 950)
+        }
+    }
 
     @Test
     fun `顶点与索引数量等于底盘加每颗星`() {

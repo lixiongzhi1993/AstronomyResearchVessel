@@ -204,7 +204,7 @@ internal fun deepSkyTileIntensity(tileIndex: Int, nx: Float, ny: Float): Float {
             tileIndex == TILE_LENTICULAR -> lenticularIntensity(radius)
             tileIndex == TILE_IRREGULAR -> irregularIntensity(nx, ny, radius)
             tileIndex == TILE_STAR_GRAINS -> starGrainIntensity(nx, ny, radius)
-            tileIndex == TILE_PLANETARY_RING -> shellIntensity(radius)
+            tileIndex == TILE_PLANETARY_RING -> shellIntensity(nx, ny, radius)
             tileIndex == TILE_HII_PATCHES -> hiiPatchIntensity(nx, ny, radius)
             tileIndex == TILE_SUPERNOVA_SHELL -> supernovaShellIntensity(nx, ny, radius)
             tileIndex == TILE_REFLECTION_HAZE -> reflectionHazeIntensity(nx, ny, radius)
@@ -485,10 +485,15 @@ private fun starGrainIntensity(nx: Float, ny: Float, radius: Float): Float {
 }
 
 /** 行星状星云：中心星 + 一圈明显的壳层（真实形态是环 / 蝶形，环是最常见的一类）。 */
-private fun shellIntensity(radius: Float): Float {
-    val ring = exp(-((radius - PLANETARY_RING_RADIUS) / PLANETARY_RING_WIDTH).pow(2f))
+private fun shellIntensity(nx: Float, ny: Float, radius: Float): Float {
+    // 双极喷流形成两瓣，湍流改变壳面半径；壳内保留弥散光，不画等亮圆周。
+    val turbulence = fractalNoise(nx * 3.8f + 4.1f, ny * 4.6f)
+    val lobe = nx * nx / (radius * radius + 0.01f)
+    val rim = PLANETARY_RING_RADIUS + (turbulence - 0.5f) * 0.30f - (1f - lobe) * 0.14f
+    val shell = exp(-((radius - rim) / PLANETARY_RING_WIDTH).pow(2f))
+    val gas = exp(-3.8f * radius * radius) * (0.18f + 0.28f * turbulence)
     val core = exp(-(radius / PLANETARY_CORE_SIZE).pow(2f)) * PLANETARY_CORE_WEIGHT
-    return (ring * PLANETARY_RING_WEIGHT + core).coerceIn(0f, 1f)
+    return (gas + shell * PLANETARY_RING_WEIGHT * lobe * (0.25f + turbulence) + core).coerceIn(0f, 1f)
 }
 
 /** 电离氢区：中心亮团 + 噪声状的丝状边缘（真实 HII 区被尘埃切得很碎）。 */
@@ -500,9 +505,13 @@ private fun hiiPatchIntensity(nx: Float, ny: Float, radius: Float): Float {
 
 /** 超新星遗迹：带噪声的薄壳（真实的 SNR 是丝状壳层，不是均匀圆环）。 */
 private fun supernovaShellIntensity(nx: Float, ny: Float, radius: Float): Float {
-    val shell = exp(-((radius - SUPERNOVA_SHELL_RADIUS) / SUPERNOVA_SHELL_WIDTH).pow(2f))
-    val noise = 0.55f + 0.45f * fractalNoise(nx * SUPERNOVA_NOISE_SCALE, ny * SUPERNOVA_NOISE_SCALE)
-    return (shell * noise * SUPERNOVA_SHELL_WEIGHT).coerceIn(0f, 1f)
+    // 遗迹沿密度突变处出现断裂的激波丝，背面仅留下很淡的内辉。
+    val cloud = fractalNoise(nx * 2.8f + 7f, ny * 2.8f)
+    val grain = fractalNoise(nx * SUPERNOVA_NOISE_SCALE, ny * SUPERNOVA_NOISE_SCALE)
+    val front = SUPERNOVA_SHELL_RADIUS + (cloud - 0.5f) * 0.48f + (grain - 0.5f) * 0.19f
+    val shock = exp(-((radius - front) / SUPERNOVA_SHELL_WIDTH).pow(2f))
+    val arcs = smoothStep((grain + 0.25f * ny - 0.39f) / 0.32f)
+    return (shock * arcs * SUPERNOVA_SHELL_WEIGHT + 0.24f * cloud * exp(-3f * radius * radius)).coerceIn(0f, 1f)
 }
 
 /** 反射星云：平滑的宽晕（尘埃散射星光，没有发射线结构）。 */

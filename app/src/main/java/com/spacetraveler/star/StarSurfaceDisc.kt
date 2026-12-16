@@ -174,12 +174,6 @@ object StarSurfaceDisc {
     /** 暗条带宽（弧度，用球面方向的距离近似）。0.03 ≈ 1.7°。 */
     private const val FILAMENT_WIDTH = 0.03
 
-    /** 活动区噪声的种子偏移（与米粒 / 黑子 / 纤维各自独立）。 */
-    private const val ACTIVE_REGION_SEED_OFFSET = 0x1A2B3C4D5E6F7081L
-
-    /** 纤维网络的种子偏移。 */
-    private const val FIBRE_SEED_OFFSET = 0x2B3C4D5E6F708192L
-
     /** 耀斑方向的哈希通道号（与活动区 / 暗条的通道错开）。 */
     private const val FLARE_CHANNEL = 31
 
@@ -226,9 +220,10 @@ object StarSurfaceDisc {
         z: Double,
         appearance: StarAppearance,
         out: FloatArray,
+        // 收藏用整球经纬图，没有固定观察面，临边昏暗不能烘进背面。
+        mu: Float = z.coerceIn(0.0, 1.0).toFloat(),
     ) {
         require(out.size >= 3) { "输出数组至少 3 个元素，收到 ${out.size}" }
-        val mu = z.coerceIn(0.0, 1.0).toFloat()
 
         // 快路：既没有米粒也没有磁活动（中子星 / 白矮星 / 黑洞阴影）时，
         // 表面只剩临边昏暗。跳过两次噪声采样 —— 一张 1024² 贴图约省 200 ms 烘焙时间，
@@ -242,7 +237,7 @@ object StarSurfaceDisc {
 
         // 米粒：三档湍流。a 是峰谷半幅（1 − 2a .. 1）
         val amplitude = (appearance.granulationAmplitude * GRANULE_GAIN).coerceIn(0f, 0.5f)
-        val cells = granulationAt(x, y, z, appearance.seed)
+        val cells = granulationAt(x, y, z, appearance)
         val modulation = 1f - 2f * amplitude + 2f * amplitude * cells
 
         // 黑子 + 光斑：同一份噪声，阈值以上压暗（本影 / 半影），阈值稍低处提亮。
@@ -261,8 +256,8 @@ object StarSurfaceDisc {
         // 活动区（成片的谱斑 / 光斑）与它内部的纤维状亮网络。光斑在**临边**更显眼
         // （视线穿过磁流管的时间更长），所以按 (1 − μ) 提亮：这正是参考图里
         // 右侧方框那一块"靠近边缘的亮斑"。
-        val activeRegion = activeRegionAt(x, y, z, appearance.seed)
-        val fibre = fibreNetworkAt(x, y, z, appearance.seed)
+        val activeRegion = activeRegionAt(x, y, z, appearance)
+        val fibre = fibreNetworkAt(x, y, z, appearance)
         val plage =
             1f + PLAGE_GAIN * magneticActivity * activeRegion *
                 (0.35f + 0.65f * fibre) * (0.45f + 0.55f * (1f - mu))
@@ -293,91 +288,30 @@ object StarSurfaceDisc {
         return LinearRgb(out[0], out[1], out[2])
     }
 
-    /**
-     * 圆面某点的**米粒亮度**（0–1）：三档湍流噪声的加权和。
-     *
-     * 湍流 = `Σ w_k·|valueNoise_k|`。绝对值把噪声的"零交叉面"变成**暗纹网络**，
-     * 格子内部（噪声远离 0）是亮的 —— 这正是米粒 / 超米粒的形态。
-     * 直接叠 fBm 会得到一团团圆丘，没有"细胞壁"。
-     *
-     * @param x 单位方向 X
-     * @param y 单位方向 Y
-     * @param z 单位方向 Z
-     * @param seed 表面种子
-     * @return 0（暗纹中心）– 1（格子内部）
-     */
-    fun granulationAt(x: Double, y: Double, z: Double, seed: Long): Float {
-        var sum = 0.0
-        for (band in GRANULE_FREQUENCIES.indices) {
-            val sample =
-                SeededNoise.value3(
-                    seed = seed + band * BAND_SEED_STRIDE,
-                    x = x * GRANULE_FREQUENCIES[band],
-                    y = y * GRANULE_FREQUENCIES[band],
-                    z = z * GRANULE_FREQUENCIES[band],
-                )
+    // 球面三维采样。最粗层同时扰动细层，打散轴对齐的纹路，保留米粒间的暗沟。
+    private fun granulationAt(x: Double, y: Double, z: Double, appearance: StarAppearance): Float {
+        val coarse = appearance.noise(x, y, z, GRANULE_FREQUENCIES[0], 1)
+        val bend = coarse * 0.006
+        var sum = GRANULE_WEIGHTS[0] * abs(coarse)
+        for (band in 1 until GRANULE_FREQUENCIES.size) {
+            val sample = appearance.noise(x + bend * y, y - bend * z, z + bend * x, GRANULE_FREQUENCIES[band], band + 1)
             sum += GRANULE_WEIGHTS[band] * abs(sample)
         }
-        // |value3| 的均值约 0.33、峰值接近 1；按 0.72 归一后典型值落在 0.45 附近。
-        val raw = (sum / 0.72).toFloat().coerceIn(0f, 1f)
-        // 对比度拉伸：把"典型区间"拉满。不拉伸时三档加权和的动态范围只有 0.25–0.7，
-        // 乘上幅度后峰谷只有 15%，画面上是一片奶油色（负责人第一轮的反馈）。
-        // 0.30 / 0.88 的端点让暗纹真正压到 0、格子内部真正顶到 1，
-        // 再套一次 smoothstep 让暗纹的边沿更"硬"（米粒边界是陡的，不是渐变）。
-        val stretched = ((raw - LANE_FLOOR) / (LANE_CEIL - LANE_FLOOR)).coerceIn(0f, 1f)
-        return smoothStepUnit(stretched)
+        return smoothStepUnit((sum / 0.57f - LANE_FLOOR) / (LANE_CEIL - LANE_FLOOR))
     }
 
-    /**
-     * **活动区**（active region）的掩膜（0–1）：成片的强磁场区域，谱斑 / 光斑长在里面。
-     *
-     * 用一层低频噪声 + 阈值，而不是复用黑子噪声：黑子是**点状**的（频率 9 rad⁻¹），
-     * 活动区是**成片**的（2.3 rad⁻¹ ≈ 25° 尺度）。参考图右侧那一大块亮斑就是
-     * 一个活动区里的一串谱斑。
-     *
-     * @param x 单位方向 X
-     * @param y 单位方向 Y
-     * @param z 单位方向 Z（指向观察者）
-     * @param seed 表面种子
-     * @return 0（区外）– 1（区中心）
-     */
-    fun activeRegionAt(x: Double, y: Double, z: Double, seed: Long): Float {
-        val raw =
-            SeededNoise.value3(
-                seed = seed xor ACTIVE_REGION_SEED_OFFSET,
-                x = x * ACTIVE_REGION_FREQUENCY,
-                y = y * ACTIVE_REGION_FREQUENCY,
-                z = z * ACTIVE_REGION_FREQUENCY,
-            )
-        val stretched = ((raw - ACTIVE_REGION_THRESHOLD) / (1.0 - ACTIVE_REGION_THRESHOLD))
-            .coerceIn(0.0, 1.0)
-        return smoothStepUnit(stretched.toFloat())
+    private fun activeRegionAt(x: Double, y: Double, z: Double, appearance: StarAppearance): Float {
+        val raw = appearance.noise(x, y, z, ACTIVE_REGION_FREQUENCY, 4)
+        return smoothStepUnit(((raw - ACTIVE_REGION_THRESHOLD) / (1.0 - ACTIVE_REGION_THRESHOLD)).toFloat())
     }
 
-    /**
-     * 活动区内部的**纤维状亮网络**（0–1）。
-     *
-     * 谱斑不是一个平涂的亮斑：它是磁流管聚成的一条条亮纤维。用高频 `|噪声|`
-     * 取脊线（与米粒同一套形态学，但频率更高、只当"亮网络"用）。
-     *
-     * @param x 单位方向 X
-     * @param y 单位方向 Y
-     * @param z 单位方向 Z
-     * @param seed 表面种子
-     * @return 0（纤维之间）– 1（纤维中心）
-     */
-    fun fibreNetworkAt(x: Double, y: Double, z: Double, seed: Long): Float {
-        val raw =
-            kotlin.math.abs(
-                SeededNoise.value3(
-                    seed = seed xor FIBRE_SEED_OFFSET,
-                    x = x * FIBRE_FREQUENCY,
-                    y = y * FIBRE_FREQUENCY,
-                    z = z * FIBRE_FREQUENCY,
-                ),
-            )
-        val stretched = ((raw - FIBRE_FLOOR) / (FIBRE_CEIL - FIBRE_FLOOR)).coerceIn(0.0, 1.0)
-        return smoothStepUnit(stretched.toFloat())
+    /** 与光球同源的谱斑和耀斑。外层在低分辨率上取样并扩散，黑子与细颗粒由原圆面保留。 */
+    internal fun activeLightAt(x: Double, y: Double, z: Double, appearance: StarAppearance): Float =
+        activeRegionAt(x, y, z, appearance) + flareKernelAt(x, y, appearance.seed)
+
+    private fun fibreNetworkAt(x: Double, y: Double, z: Double, appearance: StarAppearance): Float {
+        val raw = abs(appearance.noise(x, y, z, FIBRE_FREQUENCY, 5))
+        return smoothStepUnit(((raw - FIBRE_FLOOR) / (FIBRE_CEIL - FIBRE_FLOOR)).toFloat())
     }
 
     /**
@@ -441,12 +375,6 @@ object StarSurfaceDisc {
         val t = value.coerceIn(0f, 1f)
         return t * t * (3f - 2f * t)
     }
-
-    /**
-     * 三档米粒各自的种子偏移：与 `StarPhotosphere` 用同一个黄金比步长，
-     * 但方向相反 —— 两处共用种子时必须保证"第 k 档"不是同一份噪声。
-     */
-    private const val BAND_SEED_STRIDE = -0x61C8864680B583EBL
 
     /** 贴图里"圆面外"的像素也填上边缘色，避免双线性采样在轮廓处吸到黑边。 */
     fun edgeDirectionAt(normalizedX: Double, normalizedY: Double, out: DoubleArray) {
@@ -514,7 +442,7 @@ object StarSurfaceDisc {
     }
 
     /** 线性亮度 → 写进 8 位贴图的值（见 [renderArgb] 的 `srgbEncoded`）。 */
-    private fun encode(linear: Float, srgbEncoded: Boolean): Float {
+    internal fun encode(linear: Float, srgbEncoded: Boolean): Float {
         val clamped = linear.coerceIn(0f, 1f)
         if (!srgbEncoded) return clamped
         return if (clamped <= 0.0031308f) {

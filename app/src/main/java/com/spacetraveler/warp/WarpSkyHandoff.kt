@@ -17,47 +17,35 @@ import kotlin.math.pow
  *
  * ## 本对象回答什么
  *
- * 组合根每帧问一次：要不要预烘、要不要在 **10 s 退出窗口一开始**就提交程序化天、
- * 窗口前要不要挂一颗「远方目标星系」impostor（小光斑长大，不是第二张天球）。
+ * 按航段决定是否预烘、是否在白闪峰值提交新天空，以及远处立体模型的初始半角。
  *
  * 信标仍由 [WarpExitBeacon] 负责；方位用落点 [LandingSite.centerDirection]，
  * 与船头对准目标一致（ED：到站朝向保持航线）。
  */
 object WarpSkyHandoff {
 
-    /**
-     * 一帧的天空交接动作。
-     *
- * @param prefetchGalaxyId 应后台预烘的目标星系；`null` = 不用烘
- * @param commitProceduralGalaxyId 白闪峰值那一帧、应闪光换上的程序化天星系；`null` = 本帧不提交
-     * @param approachImpostor 窗口前的远方星系 impostor；`null` = 清掉 / 不显示
-     */
+    /** 第一个可见角承接远处立体星系，最后一帧精确接到光斑的起始角。 */
+    fun windowPointAngle(baseAngle: Float, secondsLeft: Double, durationSeconds: Double): Float {
+        if (durationSeconds <= 0.0 || !durationSeconds.isFinite() || !secondsLeft.isFinite()) return baseAngle
+        val span = 1.0 - WarpApproachTimeline.STAR_POINT_END_SECONDS / WarpApproachTimeline.WINDOW_SECONDS
+        val t = ((1.0 - secondsLeft / durationSeconds) / span).coerceIn(0.0, 1.0).toFloat()
+        return baseAngle + (WarpApproachTimeline.GLARE_START_HALF_ANGLE_DEG - baseAngle) * t * t
+    }
+
+    /** 星系团仅中转。即使已预选下一颗星系，也只在星系航段播放一次。 */
+    fun presentationId(clusterId: String?, destinationGalaxyId: String?, currentGalaxyId: String?): String? =
+        destinationGalaxyId?.takeIf { clusterId == null && it != currentGalaxyId }
+
+    /** 疾驰退出后只叠少量滚动色光，白闪抬升时收掉，团过站保持连续。 */
+    fun arrivalCurtain(visual: WarpApproachVisual?): Float =
+        if (visual == null || visual.skySwapDue) 0f
+        else (0.45f + 0.55f * visual.pointFillFraction) * (1f - visual.flashCover)
+
     data class Decision(
         val prefetchGalaxyId: String?,
         val commitProceduralGalaxyId: String?,
-        val approachImpostor: ApproachImpostor?,
-    )
-
-    /**
-     * 跃迁途中正前方的目标星系占位（加法 impostor，不是天空球）。
-     *
-     * @param galaxyId 目标星系 id（形态/色种子）
-     * @param direction 天球方向（通常 = 锁定目标或落点中心方向）
-     * @param halfAngleDegrees 半角（度），随接近窗口增大
-     * @param progress 0..1，供单测与日志
-     */
-    data class ApproachImpostor(
-        val galaxyId: String,
-        val direction: Vec3,
-        val halfAngleDegrees: Float,
-        val progress: Double,
-        /**
-         * 亮度倍率 `0..1`：显形段的"光斑变暗"就是靠它。
-         *
-         * 默认 `1` = 满亮（窗口前的远方星系、光点 / 光斑段）。降到 0 时占位完全消失，
-         * 底下的 3D 模型正好露出来。
-         */
-        val brightness: Float = 1f,
+        /** 远处同一颗三维星系的半角。进入表演后由时间线接管。 */
+        val distantHalfAngleDeg: Float?,
     )
 
     /**
@@ -65,7 +53,7 @@ object WarpSkyHandoff {
      *
      * @param currentGalaxyId 飞船当前所在星系（[WarpLocation.galaxyId]）；虚空为 `null`
      * @param destinationGalaxyId 预测落点所属星系；无法定星系时为 `null`（团外虚空等）
-     * @param destinationDirection 目标方向（天球）；`null` 则不画 impostor
+     * @param destinationDirection 目标方向（天球）；`null` 则不画 远方模型
      * @param homeGalaxyId 母星系（母星系档）；默认银河系
      * @param isInTransit 是否已在跃迁途中
      * @param isWithinCaptureWindow 10 s 退出窗口是否已开
@@ -103,32 +91,17 @@ object WarpSkyHandoff {
                 null
             }
 
-        val impostor =
-            if (
-                needsProcedural &&
-                    isInTransit &&
-                    !isWithinCaptureWindow &&
-                    !overshot &&
-                    destinationDirection != null &&
-                    destinationGalaxyId != currentGalaxyId
-            ) {
-                val progress = approachProgress(matchingSecondsLeft)
-                ApproachImpostor(
-                    galaxyId = destinationGalaxyId!!,
-                    direction = destinationDirection.normalized().let {
-                        if (it.lengthSquared() < 0.5f) Vec3.FORWARD else it
-                    },
-                    halfAngleDegrees = approachHalfAngleDegrees(progress),
-                    progress = progress,
-                )
-            } else {
-                null
-            }
+        val distantHalfAngleDeg = if (
+            isInTransit && !isWithinCaptureWindow && !skySwapDue && !overshot &&
+            destinationDirection != null && destinationGalaxyId != null && destinationGalaxyId != currentGalaxyId
+        ) {
+            approachHalfAngleDegrees(approachProgress(matchingSecondsLeft))
+        } else null
 
         return Decision(
             prefetchGalaxyId = prefetch,
             commitProceduralGalaxyId = commit,
-            approachImpostor = impostor,
+            distantHalfAngleDeg = distantHalfAngleDeg,
         )
     }
 
@@ -148,7 +121,7 @@ object WarpSkyHandoff {
     }
 
     /**
-     * impostor 半角（度）：远点小像素 → 近窗口可读盘面，仍远小于到站恒星 14°。
+     * 远方模型 半角（度）：远点小像素 → 近窗口可读盘面，仍远小于到站恒星 14°。
      *
      * @param progress 0..1
      */
@@ -165,9 +138,9 @@ object WarpSkyHandoff {
     /** 匹配剩余衰减常数（秒）：约等于半程进度对应的剩余时间。 */
     const val MATCHING_HALF_LIFE_SECONDS = 10.0
 
-    /** impostor 远点半角（度）。 */
+    /** 远方模型 远点半角（度）。 */
     const val IMPOSTOR_MIN_HALF_ANGLE_DEG = 0.18
 
-    /** impostor 近窗口半角（度）：可读星系盘，不抢信标/恒星。 */
+    /** 远方模型 近窗口半角（度）：可读星系盘，不抢信标/恒星。 */
     const val IMPOSTOR_MAX_HALF_ANGLE_DEG = 2.2
 }

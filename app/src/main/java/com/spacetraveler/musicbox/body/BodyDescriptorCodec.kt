@@ -86,6 +86,8 @@ object BodyDescriptorCodec {
                     "collectedAtMs" to identity.collectedAtMs.json(),
                 ),
             "appearance" to appearanceToJson(appearance),
+            "stellarTemperatureK" to descriptor.stellarTemperatureK?.json(),
+            "ringArgb" to descriptor.ringArgb?.json(),
             // 无环时**整段省略**：省 200+ 字节，且"缺 rings"就是"没有环"（设计 §4.3）
             "rings" to descriptor.rings?.let { ringsToJson(it) },
             "model" to
@@ -108,6 +110,10 @@ object BodyDescriptorCodec {
                     "albedoHash" to bake.albedoHash.json(),
                     "iconWidth" to bake.iconWidth.json(),
                     "iconHash" to bake.iconHash.json(),
+                    "heightEntry" to bake.heightEntry.json(),
+                    "heightWidth" to bake.heightWidth.json(),
+                    "heightHeight" to bake.heightHeight.json(),
+                    "heightHash" to bake.heightHash.json(),
                 ),
             // 档位（1–6 cm）随唱片一起走：赠予给别人时对方看到的缩略大小是同一档。
             // 只存档位与依据，直径由档位派生（两处都存必然漂移）。
@@ -139,6 +145,9 @@ object BodyDescriptorCodec {
         val appearance = appearanceFromJson(root.objOrEmpty("appearance"))
         // 缺 rings 段 = 没有环（等价于无环，不是错误）
         val rings = root.obj("rings")?.let { ringsFromJson(it as? JsonValue.Obj ?: error("rings 必须是对象")) }
+        if (rings != null) {
+            require(rings.outerRadius.isFinite() && rings.pole.lengthSquared() > 1e-9)
+        }
         val model = modelFromJson(root.objOrEmpty("model"))
         val bake = bakeFromJson(root.objOrEmpty("bake"))
         // 缺 size 段（旧版本档案）= 按半径现算，与"新建天体"同一个函数，不另写兜底
@@ -154,6 +163,8 @@ object BodyDescriptorCodec {
             model = model,
             bake = bake,
             size = size,
+            stellarTemperatureK = root.double("stellarTemperatureK"),
+            ringArgb = root.string("ringArgb")?.also { require(rings != null && BodyRing.validMap(it)) },
         )
     }
 
@@ -170,6 +181,7 @@ object BodyDescriptorCodec {
         jsonObject(
             "preset" to appearance.preset.name.json(),
             "seed" to appearance.seed.json(),
+            "seed64" to appearance.seed.toString().json(),
             "kind" to appearance.kind.name.json(),
             "palette" to jsonArray(appearance.palette.map { it.toJson() }),
             "seaLevel" to appearance.seaLevel.json(),
@@ -202,7 +214,7 @@ object BodyDescriptorCodec {
         val atmosphere = json.objOrEmpty("atmosphere")
         return PlanetAppearance(
             preset = preset,
-            seed = json.longOf("seed") ?: 0L,
+            seed = json.string("seed64")?.toLongOrNull() ?: json.longOf("seed") ?: 0L,
             kind = kind,
             palette = palette,
             seaLevel = json.double("seaLevel") ?: 0.0,
@@ -233,6 +245,7 @@ object BodyDescriptorCodec {
         jsonObject(
             "pole" to rings.pole.toJson(),
             "seed" to rings.seed.json(),
+            "seed64" to rings.seed.toString().json(),
             "bands" to
                 jsonArray(
                     rings.bands.map { band ->
@@ -259,6 +272,7 @@ object BodyDescriptorCodec {
                                     },
                                 ),
                             "seed" to band.seed.json(),
+                            "seed64" to band.seed.toString().json(),
                             "label" to band.label.json(),
                         )
                     },
@@ -291,14 +305,14 @@ object BodyDescriptorCodec {
                     albedo = band.double("albedo") ?: 0.62,
                     radialDetail = band.double("radialDetail") ?: 1.0,
                     sectors = sectors.ifEmpty { listOf(RingArc(0.0, 360.0)) },
-                    seed = band.longOf("seed") ?: 0L,
+                    seed = band.string("seed64")?.toLongOrNull() ?: band.longOf("seed") ?: 0L,
                     label = band.string("label") ?: "",
                 )
             }
         return RingSystemSpec(
             bands = bands,
             pole = json.obj("pole")?.let { requireVec3(it) } ?: RING_DEFAULT_POLE,
-            seed = json.longOf("seed") ?: 0L,
+            seed = json.string("seed64")?.toLongOrNull() ?: json.longOf("seed") ?: 0L,
         )
     }
 
@@ -325,6 +339,10 @@ object BodyDescriptorCodec {
             albedoHash = json.string("albedoHash") ?: "",
             iconWidth = json.int("iconWidth") ?: 512,
             iconHash = json.string("iconHash") ?: "",
+            heightEntry = json.string("heightEntry") ?: "",
+            heightWidth = json.int("heightWidth") ?: 0,
+            heightHeight = json.int("heightHeight") ?: 0,
+            heightHash = json.string("heightHash") ?: "",
         )
 
     /**

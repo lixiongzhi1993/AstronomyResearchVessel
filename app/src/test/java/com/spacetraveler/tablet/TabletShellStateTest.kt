@@ -15,6 +15,20 @@ import org.junit.Test
  * 3. 每次导航都留下 [TabletShellState.lastNavigation]，日志与测试都靠它判读。
  */
 class TabletShellStateTest {
+    @Test fun exitOnlyWhenLeavingWorkshop() {
+        var exits = 0
+        val shell = TabletShellState { exits++ }
+        shell.openPorthole()
+        shell.showPortholePage(com.spacetraveler.window.pages.PortholePage.FRAME)
+        shell.back()
+        assertEquals(0, exits)
+        shell.back()
+        assertEquals(1, exits)
+        shell.openPorthole()
+        shell.openSettings()
+        assertEquals(2, exits)
+    }
+
 
     @Test
     fun `初始在主屏且没有导航记录`() {

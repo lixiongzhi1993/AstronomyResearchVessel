@@ -26,18 +26,8 @@ import kotlin.math.tan
  * | [bakeAlbedo] | 等距柱状（equirectangular） | **无**（纯反照率） | 贴到会自转的球上。若把太阳方向烘进贴图，用无光照材质渲染时晨昏线会跟着表面一起转 —— 画面状态是错的 |
  * | [bakeIcon] | 正交圆面 | Lambert 主光 + 大气边缘 | 静止 2D 图，承担"在列表 / 文件管理器里认出是哪颗天体" |
  *
- * ## 与项目其它路径的一致性
- *
- * 两支都调用同一支 [PlanetSurfaceShader.sampleInto]，所以"收藏前在窗外看到的"与
- * "收藏后模型上的"是同一套公式、同一个 seed —— 这是负责人需求里"收藏的天体建模将被保存"
- * 的实际含义（不存几何，存配方与像素）。
- *
- * ## CPU 预算
- *
- * 1024 × 512 逐纹素调用一次 `sampleInto`（6 层 fbm）。项目里同量级的
- * `BodyImpostorTexture` 在 256² 上是"百毫秒级"，1024×512 约 16 倍像素，
- * 首次收藏可能到 1–2 s。因此调用方必须在**后台线程**烘焙，且只在收藏那一刻做一次
- * （不是每帧、不是每次打开 app）。
+ * 有全球图时直接缩小原图。只有程序天体需要在后台逐纹素调用
+ * [PlanetSurfaceShader.sampleInto]，同时输出颜色与高度。静态图标可直接投影已保存的颜色。
  */
 object BodyBake {
 
@@ -59,14 +49,17 @@ object BodyBake {
      * @param appearance 外观配方
      * @param width 贴图宽（像素），会被强制为偶数（否则赤道落在两行之间，纬度对称性破掉）
      * @param height 贴图高（像素），默认 `width / 2`
+     * @param relief 需要高度时传入等长数组，接收与颜色同一采样点的相对高度
      * @return ARGB_8888 像素，行优先；alpha 恒为 255
      */
     fun bakeAlbedo(
         appearance: PlanetAppearance,
         width: Int = DEFAULT_ALBEDO_WIDTH,
         height: Int = width / 2,
+        relief: IntArray? = null,
     ): IntArray {
         require(width >= 8 && height >= 4) { "贴图尺寸过小：${width}×$height" }
+        require(relief == null || relief.size == width * height)
         val noise = ValueNoise3(appearance.seed)
         val scratch = SurfaceScratch()
         val pixels = IntArray(width * height)
@@ -83,6 +76,7 @@ object BodyBake {
                 val nz = cosLatitude * sin(longitude)
                 PlanetSurfaceShader.sampleInto(appearance, noise, nx, ny, nz, 1.0, scratch)
                 pixels[y * width + x] = packStored(scratch.color)
+                if (relief != null) relief[y * width + x] = (scratch.relief * 4096).toInt()
             }
         }
         return pixels
@@ -96,14 +90,20 @@ object BodyBake {
      * @param appearance 外观配方
      * @param size 边长（像素）
      * @param sunDirection 光源方向（**指向光源**，世界 / 图标空间同一朝向即可）
+     * @param albedo 已保存的等距柱状颜色图，缺省时使用程序配方
+     * @param width 颜色图宽（高为宽的一半）
      * @return ARGB_8888 像素（圆外透明）
      */
     fun bakeIcon(
         appearance: PlanetAppearance,
         size: Int = DEFAULT_ICON_SIZE,
         sunDirection: DoubleVec3 = DEFAULT_ICON_SUN,
+        albedo: IntArray? = null,
+        width: Int = DEFAULT_ALBEDO_WIDTH,
+        emissive: Boolean = false,
     ): IntArray {
         require(size >= 16) { "图标尺寸过小：$size" }
+        require(albedo == null || (width >= 2 && width % 2 == 0 && albedo.size == width * (width / 2)))
         val noise = ValueNoise3(appearance.seed)
         val scratch = SurfaceScratch()
         val pixels = IntArray(size * size)
@@ -128,7 +128,26 @@ object BodyBake {
                 val nx = east / length
                 val ny = north / length
                 val nzc = nz / length
-                PlanetSurfaceShader.sampleInto(appearance, noise, nx, ny, nzc, 1.0, scratch)
+                if (albedo == null) {
+                    PlanetSurfaceShader.sampleInto(appearance, noise, nx, ny, nzc, 1.0, scratch)
+                } else {
+                    // 与位移球相同，朝向 +Z 为零经度。封面和列表都取收藏时保存的像素。
+                    val col = ((0.5 + atan2(nx, nzc) / (2 * PI)) * width).toInt()
+                    val row = ((0.5 - asin(ny.coerceIn(-1.0, 1.0)) / PI) * (width / 2)).toInt()
+                        .coerceIn(0, width / 2 - 1)
+                    val rgb = albedo[row * width + col]
+                    if (emissive) {
+                        val gain = 0.5 + 0.5 * nzc
+                        fun channel(shift: Int) = (((rgb ushr shift) and 255) * gain).toInt() shl shift
+                        pixels[y * size + x] = (255 shl 24) or channel(16) or channel(8) or channel(0)
+                        continue
+                    }
+                    scratch.color.set(
+                        LinearColor.storedChannelToLinear(rgb ushr 16),
+                        LinearColor.storedChannelToLinear(rgb ushr 8),
+                        LinearColor.storedChannelToLinear(rgb),
+                    )
+                }
                 val lambert = (nx * light.x + ny * light.y + nzc * light.z).coerceIn(0.0, 1.0)
                 // 环境光 0.10，主光上限 1.15：让暗面不黑洞、亮面不过曝（图标要"认得出"）
                 val shade = AMBIENT + lambert * DIRECT

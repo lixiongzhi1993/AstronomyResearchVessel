@@ -75,7 +75,7 @@ internal fun PortholeRecord.shapeSummary(): String =
 
 /** 吸附状态摘要：只区分"在墙上/悬浮"，具体哪面墙不在列表里展开。 */
 internal fun PortholeRecord.attachmentLabel(): String =
-    if (host == null) "悬浮" else "已吸附"
+    if (isAttachedToWall) "已吸附" else "悬浮"
 
 /**
  * 米 → 厘米的文字（面板上不显示小数）。

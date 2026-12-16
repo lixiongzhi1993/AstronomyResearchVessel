@@ -14,6 +14,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.spacetraveler.window.shape.HullShape
+import com.spacetraveler.window.shape.Point2
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -52,6 +60,7 @@ import kotlin.math.sin
 internal fun PortholeShapePage(
     state: PortholeEditorState,
     onBack: () -> Unit,
+    onPoints: () -> Unit,
 ) {
     PortholeScaffold(
         title = PortholePage.SHAPE.title,
@@ -94,8 +103,7 @@ internal fun PortholeShapePage(
                 onClick = { state.polygonSideCount = 0 },
                 modifier = Modifier.weight(1f),
             )
-            // 第二排只有 3 个控件，补一个等宽空位让它们和第一排对齐
-            Spacer(modifier = Modifier.weight(1f))
+            TabletButton(label = "标点", modifier = Modifier.weight(1f), onClick = onPoints)
         }
 
         Spacer(modifier = Modifier.height(10.dp))
@@ -208,4 +216,66 @@ private fun DrawScope.drawShapeGlyph(sideCount: Int) {
     }
     path.close()
     drawPath(path = path, color = color, style = Stroke(width = 1.8f))
+}
+
+
+@Composable
+internal fun PointWindowPage(state: PortholeEditorState, onBack: () -> Unit) {
+    var history by remember { mutableStateOf(listOf(emptyList<Point2>())) }
+    var hint by remember { mutableStateOf<String?>(null) }
+    val points = history.last()
+    val hull = HullShape.fromPoints(points)
+    val accent = TabletColors.accent
+    PortholeScaffold("标点多边形", "舷窗", onBack, "${points.size} 个顶点") {
+        TabletFooterNote(hint ?: "点击画板添加顶点，至少 3 个不共线的点。自动连接最外侧的点。")
+        Spacer(Modifier.height(8.dp))
+        Canvas(Modifier.fillMaxWidth().height(248.dp).clip(RoundedCornerShape(14.dp))
+            .background(TabletColors.surface).pointerInput(Unit) {
+                detectTapGestures { tap ->
+                    val point = Point2(tap.x / size.height, -tap.y / size.height)
+                    val previous = history.last()
+                    val next = previous + point
+                    val outline = if (next.size < 3) next else HullShape.fromPoints(next)?.points
+                    hint = when {
+                        previous.any { it.distanceTo(point) < .035f } -> "距离已有顶点太近，请换个位置"
+                        outline == null -> "顶点不能都在一条直线上"
+                        point !in outline -> "轮廓内部或边上的点已忽略"
+                        else -> {
+                            history = history + listOf(outline)
+                            null
+                        }
+                    }
+                }
+            }) {
+            val step = size.height / 10
+            for (i in 1..(size.width / step).toInt())
+                drawLine(accent.copy(alpha = .14f), Offset(i * step, 0f), Offset(i * step, size.height))
+            for (i in 1..9)
+                drawLine(accent.copy(alpha = .14f), Offset(0f, i * step), Offset(size.width, i * step))
+            val vertices = points.map { Offset(it.x * size.height, -it.y * size.height) }
+            if (vertices.size >= 2) {
+                val path = Path().apply {
+                    moveTo(vertices.first().x, vertices.first().y)
+                    vertices.drop(1).forEach { lineTo(it.x, it.y) }
+                    if (hull != null) close()
+                }
+                if (hull != null) drawPath(path, accent.copy(alpha = .2f))
+                drawPath(path, accent, style = Stroke(2.dp.toPx()))
+            }
+            vertices.forEach { drawCircle(accent, 5.dp.toPx(), it) }
+        }
+        Spacer(Modifier.height(8.dp))
+        LabeledSlider(label = "尺寸", valueText = formatCentimeters(state.shapeRadiusM),
+            fraction = toFraction(state.shapeRadiusM, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M),
+            onValueChange = { state.shapeRadiusM = fromFraction(it, MIN_SHAPE_RADIUS_M, MAX_SHAPE_RADIUS_M) })
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TabletButton(label = "撤销", enabled = points.isNotEmpty(), modifier = Modifier.weight(1f),
+                onClick = { history = history.dropLast(1); hint = null })
+            TabletButton(label = "清空", enabled = points.isNotEmpty(), modifier = Modifier.weight(1f),
+                onClick = { history = listOf(emptyList()); hint = null })
+            TabletButton(label = "创建舷窗", style = TabletButtonStyle.PROMINENT,
+                enabled = hull != null, modifier = Modifier.weight(1.6f),
+                onClick = { if (hull != null) { state.startPointWindow(hull); onBack() } })
+        }
+    }
 }

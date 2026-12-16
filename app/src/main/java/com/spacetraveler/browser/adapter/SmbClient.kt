@@ -71,9 +71,7 @@ class SmbClient(private val drive: RemoteDrive) : RemoteMediaClient {
         val colon = hostPort.indexOf(':')
         host = if (colon < 0) hostPort else hostPort.substring(0, colon)
         port = if (colon < 0) DEFAULT_PORT else hostPort.substring(colon + 1).toIntOrNull() ?: DEFAULT_PORT
-        if (shareName.isBlank()) {
-            throw IOException("SMB 地址缺共享名：${drive.endpoint}（应形如 smb://host/share）")
-        }
+
     }
 
     override fun list(path: String): Result<List<RemoteEntry>> =
@@ -150,6 +148,32 @@ class SmbClient(private val drive: RemoteDrive) : RemoteMediaClient {
      */
     private fun connect(): DiskShare {
         share?.let { return it }
+        if (shareName.isBlank()) {
+            throw IOException("SMB 地址缺共享名：${drive.endpoint}（应形如 smb://host/share）")
+        }
+        val activeSession = login()
+        val connected = activeSession.connectShare(shareName) as? DiskShare
+            ?: throw IOException("共享 $shareName 不是磁盘共享")
+        share = connected
+        return connected
+    }
+
+    internal fun listShares(): List<SmbFolder> {
+        val ipc = login().connectShare("IPC$") as com.hierynomus.smbj.share.PipeShare
+        return ipc.open(
+            "srvsvc",
+            com.hierynomus.mssmb2.SMB2ImpersonationLevel.Impersonation,
+            setOf(AccessMask.GENERIC_READ, AccessMask.GENERIC_WRITE),
+            emptySet(),
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            emptySet(),
+        ).use { pipe ->
+            SmbShareEnumerator(pipe::write, pipe::read).list(host)
+        }
+    }
+
+    private fun login(): Session {
         val smb =
             SMBClient(
                 com.hierynomus.smbj.SmbConfig
@@ -170,11 +194,7 @@ class SmbClient(private val drive: RemoteDrive) : RemoteMediaClient {
             )
         val activeSession = conn.authenticate(auth)
         session = activeSession
-        val connected = activeSession.connectShare(shareName) as? DiskShare
-            ?: throw IOException("共享 $shareName 不是磁盘共享")
-        share = connected
-        Log.i(TAG, "BROWSER: SMB 已连接 $host:$port/$shareName")
-        return connected
+        return activeSession
     }
 
     /** 把"磁盘根相对路径"补上共享内的基础子路径（`smb://host/share/movies` 的 `/movies`）。 */

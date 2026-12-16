@@ -117,9 +117,9 @@ object DebugCommandParser {
           sound star [系统id]      读中央天体背景音乐状态（渲染中 / 已就绪 / 正在播）；给 id 则补请求该系预生成
           media [status|open|close]  读 / 开 / 关系统多媒体显示屏窗口（窗口里是网页或视频）
           media bar [on|off]       显 / 隐播放控制条（窗口态与 180°/360° 沉浸态同一套状态机）
-          media click              注入一次扳机点击（模拟器不派发扳机；验"点击召唤控制条"）
-          media pinch              注入一次合成捏合（再发一次 = 松开；验"手势点击召唤控制条"）
-          media tap <0..1>         按平台点击同一条路由注入一个表面落点（条内横向位置；验"落点→按钮→动作"）
+          media click              仅沉浸播放页：注入一次扳机点击（模拟器不派发扳机；验"点击召唤控制条"）
+          media pinch              仅沉浸播放页：注入一次合成捏合（再发一次 = 松开；验"手势点击召唤控制条"）
+          media tap <0..1>         仅沉浸播放页：按平台点击同一条路由注入一个表面落点（条内横向位置；验"落点→按钮→动作"）
           media source <url>       调试后门：绕过网页把视频直接交给播放页（180°，模拟器 Gecko 崩时取证用）
           media theater [on|off]   影院模式：收起 / 恢复浏览器导航条（off = 收起，只留网页）
           media probe [z<毫米>]    窗口里 3D 面与窗面共面探针：读层数 / 尺寸 / 偏置，`z0` 复现紫白栅格
@@ -129,7 +129,7 @@ object DebugCommandParser {
           tablet [status]          打一行平板状态（层级 / 页面 / 背板可见性）
           tablet <show|hide>       召唤平板到眼前 / 收到视野外（截图取证用）
           tablet <home|flight|porthole|navigation|settings|help|store>  模拟点平板上的应用图标 / 打开操作说明页
-          tablet page <overview|shape|frame|save|list|copy>  舷窗应用内切页
+          tablet page <overview|shape|points|frame|save|list|copy>  舷窗应用内切页
           tablet back              模拟按平板的「返回」
           tablet stop              模拟按驾驶台的「全停」
           tablet axis <yaw|pitch|roll|strafe_h|strafe_v> <-1..1>  模拟推轮盘 / 翻滚条（保持；发 0 = 让出该轴，不是写 0）
@@ -164,7 +164,7 @@ object DebugCommandParser {
           store buy <商品id>       购买（价 0；珍藏品只能 1 件、消耗品到 99 件）
           store take|put <商品id>  取出 / 收起珍藏品（取出同组皮肤 = 替换）
           store use <商品id>       使用消耗品（天体收藏卡走 collect）
-          store collect <天体键>   用一张天体收藏卡收一颗天体（planet:<下标> / moon:<名>）
+          store collect <天体键>   用一张天体收藏卡收一颗天体（center / companion:<下标> / planet:<下标> / moon:<名>）
           nav [status]             打一行导航球状态（半径 / 窗外侧 / 标定物 / 船体三轴 / 逃逸圈）
           nav radius <0.5..6>      设导航球半径（米）
           nav lines <on|off|auto>   单独开关导航球球面线条（自动 = 跟随 hud show/hide）
@@ -2806,7 +2806,7 @@ object DebugCommandParser {
         if (rest == null) {
             val hint =
                 if (action == "collect") {
-                    "天体键（planet:<下标> / moon:<名>）"
+                    "天体键（center / companion:<下标> / planet:<下标> / moon:<名>）"
                 } else {
                     "商品 id（turntable_piano / turntable_pipa / pet_hummingbird / " +
                         "celestial_card / star_nectar）"
@@ -5574,6 +5574,7 @@ object DebugCommandParser {
             when (name) {
                 "overview", "home" -> PortholePage.OVERVIEW
                 "shape", "size" -> PortholePage.SHAPE
+                "points" -> PortholePage.POINTS
                 "frame", "border" -> PortholePage.FRAME
                 "save", "merge" -> PortholePage.SAVE
                 "list", "all" -> PortholePage.LIST

@@ -98,6 +98,7 @@ data class HudDiagramBody(
     val tintArgb: Int,
     val kindLabel: String,
     val targetId: String? = null,
+    val isCenter: Boolean = false,
 )
 
 /**
@@ -111,7 +112,6 @@ data class HudDiagramBody(
  * @param bodies 轨道图天体（仅 [HudCelestialMode.SYSTEM] 有）
  * @param selectedIndex 被点选的天体下标（黄圈）；`null` = 没有选中
  * @param lockedIndex 已锁定的天体下标（绿圈）；`null` = 没有
- * @param showLockButton 是否显示右下角「锁定」按钮
  * @param use3dModel 是否由组合根在面板前叠真实 3D 模型（贴图只留文字）；
  *   `false` 时退回贴图里的二维示意图（模拟器兜底与 JVM 测试用）
  */
@@ -124,7 +124,6 @@ data class HudCelestialPage(
     val bodies: List<HudDiagramBody> = emptyList(),
     val selectedIndex: Int? = null,
     val lockedIndex: Int? = null,
-    val showLockButton: Boolean = false,
     val use3dModel: Boolean = true,
 ) : HudPage
 
@@ -153,7 +152,6 @@ fun HudCelestialPage.describeCelestial(): String =
             }
             append("]")
         }
-        if (showLockButton) append(" | 锁定按钮=显示")
     }
 
 /**
@@ -213,7 +211,8 @@ object HudSystemDiagramLayout {
     }
 
     /** 某颗天体在面板上的位置。 */
-    fun pointOf(body: HudDiagramBody): HudPanelPoint = pointOf(body.orbitFraction, body.azimuthDegrees)
+    fun pointOf(body: HudDiagramBody): HudPanelPoint =
+        if (body.isCenter) HudPanelPoint(CENTER_U, CENTER_V) else pointOf(body.orbitFraction, body.azimuthDegrees)
 
     /**
      * 落点命中的天体下标（取最近的、且在容差内的一颗）。
@@ -240,23 +239,23 @@ object HudSystemDiagramLayout {
     }
 
     /**
-     * 右下角「锁定」按钮的矩形（归一化）。
+     * 右下角「已锁定」文字的矩形（归一化）。
      *
      * 尺寸按 1.15 m 距离折算约 5 cm 高，头动误差 1–2° 也点得中。
      */
-    fun lockButtonRect(): HudPanelRect =
+    fun lockedStatusRect(): HudPanelRect =
         HudPanelRect(u0 = LOCK_BUTTON_LEFT_U, v0 = LOCK_BUTTON_TOP_V, u1 = LOCK_BUTTON_RIGHT_U, v1 = LOCK_BUTTON_BOTTOM_V)
 
-    /** 锁定按钮左边界（归一化）。 */
+    /** 锁定状态左边界（归一化）。 */
     private const val LOCK_BUTTON_LEFT_U = 0.63f
 
-    /** 锁定按钮右边界。 */
+    /** 锁定状态右边界。 */
     private const val LOCK_BUTTON_RIGHT_U = 0.95f
 
-    /** 锁定按钮上边界。 */
+    /** 锁定状态上边界。 */
     private const val LOCK_BUTTON_TOP_V = 0.855f
 
-    /** 锁定按钮下边界。 */
+    /** 锁定状态下边界。 */
     private const val LOCK_BUTTON_BOTTOM_V = 0.955f
 
     /** 点选容差（归一化 u）：约 28 px。 */
@@ -312,6 +311,7 @@ fun hudSystemBodiesOf(
     val inner = radii.minOrNull() ?: 0.0
     val outer = radii.maxOrNull() ?: 0.0
     val span = outer - inner
+    val center = bodyTargets.firstOrNull { it.id == com.spacetraveler.universe.centerDesignationOf(system.id) }
     return entries.map { entry ->
         val fraction =
             when {
@@ -328,9 +328,15 @@ fun hudSystemBodiesOf(
             azimuthDegrees = azimuth,
             tintArgb = hudBodyTintArgbOf(entry.kind),
             kindLabel = entry.kind.label,
-            targetId = bodyTargets.firstOrNull { it.name == entry.name }?.id,
+            targetId = bodyTargets.firstOrNull { it.id == entry.name || it.name == entry.name }?.id,
         )
-    }
+    } + listOfNotNull(center?.let {
+        HudDiagramBody(
+            name = it.name, orbitFraction = 0f, azimuthDegrees = 0f,
+            tintArgb = hudBodyTintArgbOf(it.kind), kindLabel = it.kind.label,
+            targetId = it.id, isCenter = true,
+        )
+    })
 }
 
 /**

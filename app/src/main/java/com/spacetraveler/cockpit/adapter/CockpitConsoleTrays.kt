@@ -3,7 +3,6 @@ package com.spacetraveler.cockpit.adapter
 import android.util.Log
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
-import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
@@ -18,13 +17,11 @@ import com.spacetraveler.cockpit.CockpitAttitudeDisplay
 import com.spacetraveler.cockpit.CockpitLayout
 import com.spacetraveler.cockpit.CockpitShellGeometry
 import com.spacetraveler.cockpit.CockpitShipPose
-import com.spacetraveler.cockpit.CockpitTerrainHex
 import com.spacetraveler.cockpit.CockpitWireGeometry
 import com.spacetraveler.cockpit.ShellPart
 import com.spacetraveler.cockpit.ShipShell
 import com.spacetraveler.cockpit.ShipWireframe
 import com.spacetraveler.cockpit.WirePart
-import com.spacetraveler.landing.LandingDiskGeometry
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
 import java.util.Locale
@@ -32,47 +29,8 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.cos
 
-/**
- * 中央仪表台**两个托盘上的显示件**（左：地形六边形，右：小飞船）。
- *
- * ## 右托盘的小飞船有两种形态，**二选一**
- *
- * | 形态 | 何时 | 观感 |
- * | --- | --- | --- |
- * | **半透明实体壳**（[ShipShell]） | 默认（2026-12-03 用户要求"换成半透明黄色素体模型"） | 有体积，能看出机身 / 机翼 / 机腹 |
- * | 黄色线框（[ShipWireframe]） | 壳体资产读不到 / 解析失败时降级 | 只有轮廓，读不出体积 |
- *
- * 两者共用同一套摆位、缩放基准、机头朝向与起落架髋部，所以降级时模型**不跳位**。
- * 不做"壳 + 线"叠加：线框是 1.5 m 格距聚类出来的近似轮廓，与 4 515 面的精确壳
- * 有 4–9% 的位置差，叠在一起会看到线穿出壳外。
- *
- * ## 挂在哪一层
- *
- * 挂成仪表台装配根的子实体：托盘圆心的局部坐标已经在 [CockpitLayout] 里算成
- * **仪表台根坐标系**（先乘导入缩放、再加落位抬升、最后沿盘面法线抬显示高度）。跟着仪表台一起
- * 被抓握移动 / 转向时，显示件不需要重算位置。
- *
- * ## 材质
- *
- * **地形**：加法混合 + 不写深度 —— 它是"从托盘面浮起来的光"。
- * **飞船壳**：普通透明混合（`TRANSPARENT`）+ 关背面剔除的**反面**（只画朝镜头那层壳）
- * + 不写深度。这样半透明只叠加一次，不会因为前后两层壳叠成一坨。
- *
- * ## 右托盘小飞船的三层旋转
- *
- * | 层 | 谁 | 转什么 |
- * | --- | --- | --- |
- * | 托盘倾斜（`qTilt`） | 本类 | 盘面法线（24.8°）：让"飞船的 +Y"贴住盘面 |
- * | 基础朝向（`qBase`） | 本类 | 机头指向玩家正前方（Stage −Z），不是指向玩家 |
- * | 姿态（`qAttitude`） | 本类 | 由输入合成的俯仰 / 偏航 / 滚转 |
- *
- * 合成顺序 `qTilt · qBase · qAttitude` 不能换：姿态角是**飞船自己的轴**（抬头绕机身横轴），
- * 不是仪表台坐标系的轴。反过来合成会让"抬头"变成"滚转"。
- */
+/** 两个子树都挂在驾驶台根节点。左侧目标投影和右侧姿态模型独立更新。 */
 class CockpitConsoleTrays private constructor(
-    private val terrainEntity: ModelEntity,
-    private val terrainMesh: MeshResource,
-    private val terrainMaterial: UnlitMaterial,
     private val shipRoot: Entity?,
     private val hullMesh: MeshResource?,
     private val gearNodes: List<GearNode>,
@@ -89,19 +47,13 @@ class CockpitConsoleTrays private constructor(
         val mesh: MeshResource,
     )
 
-    /** 上一次建托盘地形用的内容键：键没变就不重建网格。 */
-    private var terrainKey: String? = null
-
-    /** 上一次的地形配色（`true` = 可降落绿）。 */
-    private var terrainReady: Boolean? = null
-
     /** 小飞船当前朝向（弧度，绕托盘竖直轴）：`null` = 还没有小飞船。 */
     private var shipBaseYawRadians: Double? = null
 
     /** 托盘面倾斜（局部 → 装配根）：显示件的 +Y 贴住盘面法线。 */
     private val tiltQuat: DoubleQuat = CockpitLayout.trayTiltQuat()
 
-    /** 托盘里到底有没有小飞船（资产解析失败时为 `false`，不影响地形）。 */
+    /** 托盘里到底有没有小飞船（资产解析失败时为 `false`，不影响目标投影）。 */
     val hasShip: Boolean get() = shipBaseYawRadians != null
 
     /** 机身边数（日志 / 调试指令用；线框形态才有）。 */
@@ -124,44 +76,6 @@ class CockpitConsoleTrays private constructor(
     var isShell: Boolean = false
         private set
 
-    /**
-     * 刷新左托盘的地形六边形。
-     *
-     * @param geometry 由 [CockpitTerrainHex.build] 生成的六边形几何
-     * @param ready `true` = 可降落（绿），`false` = 不可（红）
-     * @param key 内容键（天体 + 船下方方向）：键不变时只改颜色 / 可见性
-     * @return 是否成功显示（`false` = 平台拒绝替换网格，调用方不要每帧重试）
-     */
-    fun showTerrain(geometry: LandingDiskGeometry.Geometry, ready: Boolean, key: String): Boolean {
-        if (geometry.positions.isEmpty()) return false
-        if (key != terrainKey) {
-            val replaced =
-                runCatching { terrainMesh.replaceWithMeshModel(toMeshModel(geometry), terrainBox()) }
-                    .onFailure { Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 托盘地形网格替换失败 -> ${it.message}") }
-                    .getOrDefault(false)
-            if (!replaced) return false
-            terrainKey = key
-        }
-        if (terrainReady != ready) {
-            terrainMaterial.setBaseColor(if (ready) READY_COLOR else BLOCKED_COLOR)
-            terrainReady = ready
-        }
-        setVisible(terrainEntity, true)
-        return true
-    }
-
-    /** 收起左托盘地形（没有解析地形 / 离地太高）。 */
-    fun hideTerrain() {
-        terrainKey = null
-        setVisible(terrainEntity, false)
-    }
-
-    /**
-     * 推进右托盘的小飞船姿态与起落架。
-     *
-     * @param angles 显示角（由 [CockpitAttitudeDisplay] 给出）
-     * @param deploy `0` = 收起 / `1` = 放下（由 `CockpitGearDisplay` 给出）
-     */
     fun applyShip(angles: CockpitAttitudeDisplay.Angles, deploy: Float) {
         val baseYaw = shipBaseYawRadians ?: return
         val root = shipRoot ?: return
@@ -177,36 +91,27 @@ class CockpitConsoleTrays private constructor(
         }
     }
 
-    /** 释放两条托盘显示（先摘实体、再关资源：与舷窗 / 星图同一套顺序，BUG-0091）。 */
+    /** 释放右托盘显示（先摘实体、再关资源：与舷窗 / 星图同一套顺序，BUG-0091）。 */
     fun close() {
         runCatching { shipRoot?.destroy() }
             .onFailure { Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 小飞船释放失败 -> ${it.message}") }
-        runCatching { terrainEntity.destroy() }
-            .onFailure { Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 托盘地形释放失败 -> ${it.message}") }
         for (node in gearNodes) {
             runCatching { node.mesh.close() }
                 .onFailure { Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 起落架网格释放失败 -> ${it.message}") }
         }
         runCatching { hullMesh?.close() }
-        runCatching { terrainMesh.close() }
         runCatching { shipMaterial?.close() }
-        runCatching { terrainMaterial.close() }
-    }
-
-    private fun setVisible(entity: ModelEntity, visible: Boolean) {
-        runCatching { entity.components[ModelComponent::class.java]?.isVisible = visible }
-            .onFailure { Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 可见性设置失败 -> ${it.message}") }
     }
 
     companion object {
 
         /**
-         * 建两条托盘显示。
+         * 建立右托盘飞船。
          *
          * @param consoleRoot 仪表台装配根（子实体继承它的位置与朝向）
          * @param shell 半透明实体壳（首选）；`null` = 资产不可用
          * @param ship 线框小飞船（[shell] 不可用或建失败时降级用）；`null` = 也不可用
-         * @return 句柄；地形占位网格建不出来时返回 `null`
+         * @return 句柄；装配失败时返回 `null`
          */
         fun attach(
             consoleRoot: Entity,
@@ -214,62 +119,17 @@ class CockpitConsoleTrays private constructor(
             ship: ShipWireframe?,
         ): CockpitConsoleTrays? =
             runCatching {
-                    val flat = CockpitTerrainHex.flat(displayRadiusM = CockpitLayout.TERRAIN_HEX_RADIUS_M)
-                    val terrainMesh =
-                        MeshResource.createWithMeshModel(
-                            toMeshModel(flat),
-                            terrainBox(),
-                            "CockpitTrayTerrain",
-                        )
-                    val terrainMaterial =
-                        UnlitMaterial.create(BlendingMode.ADD).apply {
-                            setBaseColor(BLOCKED_COLOR)
-                            setCullingMode(MaterialCullingMode.NONE)
-                            setDepthWrite(false)
-                            // 不测深度：显示件整块**浮在盘面上方**（`TRAY_DISPLAY_LIFT_M` = 30 mm），
-                            // 而盘面是**曲面 + 倾斜 24.8°**。早先只抬 4 mm 时（沿法线只有 3.6 mm
-                            // 是竖直量）曲面凹陷处（托盘是压暗的浅坑）比这更深 ⇒ 2026-12-03 实测
-                            // 整块显示件被盘面按深度咬掉、一个像素都不出。
-                            // 抬高之后仍然关深度：显示件永远是"光"，不该被托盘的自阴影或护栏切掉。
-                            setDepthTest(false)
-                            setApplyToneMapping(false)
-                        }
-                    val terrainEntity =
-                        ModelEntity(mesh = terrainMesh, material = terrainMaterial).apply {
-                            setName("CockpitTrayTerrain")
-                        }
-                    val left = CockpitLayout.leftTrayM()
-                    terrainEntity.components[TransformComponent::class.java]?.apply {
-                        setPosition(Vector3(left.x.toFloat(), left.y.toFloat(), left.z.toFloat()))
-                        // 盘面朝上：几何是 (东, 北, 高度) 的 XY 面，要转到 XZ 再贴住倾斜的盘面。
-                        setQuaternion(CockpitLayout.trayFlatQuat().toSdkQuat())
-                        setScaleVector(Vector3(1f, 1f, 1f))
-                    }
-                    runCatching { terrainEntity.components[ModelComponent::class.java]?.isVisible = false }
-                    consoleRoot.addChild(terrainEntity)
-
-                    // 抬升量必须能从日志里读到：它是"浮起来没有"的唯一硬判据（观感量没有别的数字）
-                    Log.i(
-                        TAG_COCKPIT_TRAYS,
-                        "COCKPIT: 托盘显示抬升 ${fmtMm(CockpitLayout.TRAY_DISPLAY_LIFT_M)} mm（沿盘面法线，" +
-                            "竖直分量 ${fmtMm(CockpitLayout.TRAY_DISPLAY_LIFT_M * CockpitLayout.trayNormalLocal().y.toFloat())} mm）",
-                    )
-
-                    // 半透明壳优先。壳装配失败（网格建不出来）时退回线框，线框也不可用就只留地形。
                     shell?.let { asset ->
-                        attachShell(consoleRoot, terrainEntity, terrainMesh, terrainMaterial, asset)
+                        attachShell(consoleRoot, asset)
                             ?.let { return@runCatching it }
                         Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 半透明壳装配失败 → 降级到线框")
                     }
                     ship?.let { asset ->
-                        attachWire(consoleRoot, terrainEntity, terrainMesh, terrainMaterial, asset)
+                        attachWire(consoleRoot, asset)
                             ?.let { return@runCatching it }
                     }
-                    Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 没有可用的小飞船资产 → 右托盘留空（地形照常）")
+                    Log.w(TAG_COCKPIT_TRAYS, "COCKPIT: 没有可用的小飞船资产 → 右托盘留空")
                     CockpitConsoleTrays(
-                        terrainEntity = terrainEntity,
-                        terrainMesh = terrainMesh,
-                        terrainMaterial = terrainMaterial,
                         shipRoot = null,
                         hullMesh = null,
                         gearNodes = emptyList(),
@@ -286,9 +146,6 @@ class CockpitConsoleTrays private constructor(
          */
         private fun attachShell(
             consoleRoot: Entity,
-            terrainEntity: ModelEntity,
-            terrainMesh: MeshResource,
-            terrainMaterial: UnlitMaterial,
             shell: ShipShell,
         ): CockpitConsoleTrays? {
             val material =
@@ -349,9 +206,6 @@ class CockpitConsoleTrays private constructor(
                     "腿=${shell.gears.joinToString("/") { "${it.name}:${it.part.triangles.size / 3}" }}",
             )
             return CockpitConsoleTrays(
-                terrainEntity = terrainEntity,
-                terrainMesh = terrainMesh,
-                terrainMaterial = terrainMaterial,
                 shipRoot = root,
                 hullMesh = hullMesh,
                 gearNodes = gears,
@@ -371,9 +225,6 @@ class CockpitConsoleTrays private constructor(
          */
         private fun attachWire(
             consoleRoot: Entity,
-            terrainEntity: ModelEntity,
-            terrainMesh: MeshResource,
-            terrainMaterial: UnlitMaterial,
             ship: ShipWireframe,
         ): CockpitConsoleTrays? {
             val material =
@@ -381,7 +232,6 @@ class CockpitConsoleTrays private constructor(
                     setBaseColor(WIRE_COLOR)
                     setCullingMode(MaterialCullingMode.NONE)
                     setDepthWrite(false)
-                    // 与地形同一理由（见 `attach` 里的 `terrainMaterial`）：曲面盘面会把整架
                     // 小飞船按深度咬掉。线宽 0.6 mm 本来就靠加法混合读出来。
                     setDepthTest(false)
                     setApplyToneMapping(false)
@@ -435,9 +285,6 @@ class CockpitConsoleTrays private constructor(
                     "腿=${ship.gears.joinToString("/") { "${it.name}:${it.part.edges.size}" }}",
             )
             return CockpitConsoleTrays(
-                terrainEntity = terrainEntity,
-                terrainMesh = terrainMesh,
-                terrainMaterial = terrainMaterial,
                 shipRoot = root,
                 hullMesh = hullMesh,
                 gearNodes = gears,
@@ -515,38 +362,6 @@ class CockpitConsoleTrays private constructor(
         }
 
         /** 地形几何 → 平台 `MeshModel`（灰度在顶点色，颜色在材质基色）。 */
-        private fun toMeshModel(geometry: LandingDiskGeometry.Geometry): MeshModel {
-            val vertexCount = geometry.positions.size / 3
-            val positions = ArrayList<Vector3>(vertexCount)
-            val normals = ArrayList<Vector3>(vertexCount)
-            val colors = ArrayList<Color4>(vertexCount)
-            for (index in 0 until vertexCount) {
-                positions.add(
-                    Vector3(
-                        geometry.positions[index * 3],
-                        geometry.positions[index * 3 + 1],
-                        geometry.positions[index * 3 + 2],
-                    ),
-                )
-                normals.add(Vector3.UP)
-                val gray = geometry.gray.getOrElse(index) { 1f }
-                colors.add(Color4(gray, gray, gray, 1f))
-            }
-            return MeshModel(
-                positions = positions,
-                triangleIndices = geometry.indices,
-                normals = normals,
-                colors = colors,
-            )
-        }
-
-        /** 地形包围盒：六边形外接圆半径再留 20%（起伏只抬高、不扩横向）。 */
-        private fun terrainBox(): BoundingBox {
-            val half = CockpitLayout.TERRAIN_HEX_RADIUS_M * 1.2f
-            return BoundingBox(Vector3.ZERO, Vector3(half, half, half))
-        }
-
-        /** 线框包围盒：按几何实际跨度算（边宽 1 mm 量级，多留 20%）。 */
         private fun wireBox(part: WirePart, scale: Double): BoundingBox {
             var maxAbs = 0.0
             for (vertex in part.vertices) {
@@ -652,7 +467,6 @@ class CockpitConsoleTrays private constructor(
             Vector3((hipM.x * scale).toFloat(), (hipM.y * scale).toFloat(), (hipM.z * scale).toFloat())
 
         /** 毫米读数（一位小数）：抬升量是 10 mm 量级，用米读（0.02）在日志里分不清 2 cm 与 2 mm。 */
-        private fun fmtMm(meters: Float): String = String.format(Locale.US, "%.1f", meters * 1000f)
 
         /**
          * 线框小飞船在机身局部坐标里的最低点（米，通常是负值）。
@@ -680,10 +494,8 @@ class CockpitConsoleTrays private constructor(
         }
 
         /** 可降落地形的绿：与驾驶台「降落」按钮 / hud 同一条绿色口径（0.24, 1.0, 0.42）。 */
-        private val READY_COLOR: Color4 = Color4(0.24f, 1.0f, 0.42f, 1f)
 
         /** 不可降落地形的红（偏橙，加法混合下不会糊成白点）。 */
-        private val BLOCKED_COLOR: Color4 = Color4(1.0f, 0.20f, 0.16f, 1f)
 
         /** 线框小飞船的黄：偏暖，在托盘上辨识度够。 */
         private val WIRE_COLOR: Color4 = Color4(1.0f, 0.82f, 0.15f, 1f)

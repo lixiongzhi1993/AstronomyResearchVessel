@@ -167,8 +167,7 @@ object CabinLayoutStore {
      * 这样任何一次跨启动都不会把上一轮的散乱布局继承下来。
      *
      * @param centerM 三件根位置的算术平均（米）；`y` = 这一套的**底面**高度
-     * @param rotation 整组朝向（局部 → Stage）。目前产品恒为出厂朝向，留字段是为了
-     *   以后允许"整组转向"时不必再改存储格式
+     * @param rotation HUD-4 放置时的整组偏航。旧存档为单位四元数。
      */
     data class GearPose(val centerM: Vec3, val rotation: FlightQuat)
 

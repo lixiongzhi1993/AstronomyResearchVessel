@@ -32,7 +32,7 @@ import kotlin.math.sqrt
  *
  * ## 哪些窗要挖（2026-12-03 用户口径）
  *
- * **只有吸附在墙上的窗**（`host != null`）。离墙的窗**没有**这条防遮挡区间：
+ * **只有吸附在墙上的窗**（`isAttachedToWall`）。离墙的窗**没有**这条防遮挡区间：
  * 它按普通虚拟物体的空间位置关系，被所有物体与房间网格正常遮挡。
  *
  * 吸附在墙上、但这次房间扫描没扫到那面墙的窗（`framesByPlane` 缺项）：渲染侧会退回
@@ -52,7 +52,7 @@ fun aperturesOfPortholes(
     val apertures = ArrayList<PortholeAperture>(records.size)
     for (record in records) {
         // 防墙壁遮挡区间只在吸附状态生效：离墙的窗可以被所有物体与房间网格按位置遮挡。
-        if (record.host == null) continue
+        if (!record.isAttachedToWall) continue
         val outline = regionOutline(record)
         if (outline.size < 3) continue
         val frame = frameOfPorthole(record, framesByPlane, emptyMap(), defaultFrame)

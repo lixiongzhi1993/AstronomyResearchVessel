@@ -61,8 +61,8 @@ import kotlin.math.tan
 fun createStarPointMeshModel(
     catalog: StarCatalog,
     radiusM: Float,
-    /** 星等上限；默认 [GEOMETRIC_STAR_MAGNITUDE_LIMIT]（全质量档） */
-    magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+    /** 星等上限；默认 [FULL_SKY_MAGNITUDE_LIMIT]（全质量档） */
+    magnitudeLimit: Float = FULL_SKY_MAGNITUDE_LIMIT,
     lens: GravitationalLens? = null,
 ): MeshModel =
     buildStarQuadModel(
@@ -75,7 +75,7 @@ fun createStarPointMeshModel(
     )
 
 /**
- * 亮星的**晕圈**网格（与 [createStarPointMeshModel] 同一批星、同一个球心）。
+ * 亮星的**晕圈**网格（与 [createStarPointMeshModel] 同心，仅覆盖亮于或等于 3.8 等的子集）。
  *
  * ## 为什么需要单独一层
  *
@@ -85,7 +85,7 @@ fun createStarPointMeshModel(
  * 于是改成"每颗星自带一圈更大的、很淡的加法四边形"来近似。
  *
  * 与核心的区别：
- * - 半角是核心的 2–5 倍（越亮越大），但单位面积强度只有核心的 1/3 左右；
+ * - 半角是核心的 1.7–3.8 倍（越亮越大），但单位面积强度只有核心的 1/3 左右；
  * - 必须配 `BlendingMode.ADD` 与 [createStarGlareTexture] 的径向衰减贴图，
  *   否则会看到硬边方块，而不是光晕。
  *
@@ -107,6 +107,7 @@ fun createStarHaloMeshModel(
             HALO_INTENSITY_BASE + HALO_INTENSITY_PER_BRIGHTNESS * brightness
         },
         withUv = true,
+        magnitudeLimit = 3.8f,
         lens = lens,
     )
 
@@ -127,16 +128,11 @@ private fun buildStarQuadModel(
     halfAngleDegrees: (normalizedBrightness: Float) -> Float,
     intensity: (normalizedBrightness: Float) -> Float,
     withUv: Boolean = false,
-    magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+    magnitudeLimit: Float = FULL_SKY_MAGNITUDE_LIMIT,
     lens: GravitationalLens? = null,
 ): MeshModel {
-    // 只给亮星建几何点：设备实测可用内存仅约 120 MB（MemTotal 4 GB），
-    // 8920 颗星 × 每颗 10 个对象会直接 OOM。5.0 等是"一眼看得见"的分界
-    // （全天 1638 颗），更暗的星仍由贴图承担，两者不重叠。
-    //
-    // `magnitudeLimit` 参数是给世界级降档用的（ADR-0017 §6.5）：轻量档传
-    // [PERIPHERAL_STAR_MAGNITUDE_LIMIT]（4.0 等，全天约 500 颗），
-    // 少掉的星仍在银河带贴图里，不会出现"那片天变空了"。
+    // 母星系底图只有弥散光。完整档用同一张网格补 HYG 暗星，保持一个 draw call；
+    // 轻量档仍按传入的星等截断，晕圈只给明亮恒星。透镜作用于同一批方向。
     val stars = catalog.stars.filter { it.magnitude <= magnitudeLimit }
     val starCount = stars.size
     val positions = ArrayList<Vector3>(starCount * 4)
@@ -177,6 +173,8 @@ private fun buildStarQuadModel(
         // 旧实现用 `2.512^Δm` 再 `^0.32` 幂函数，亮暗比例仍会随参照星漂移，
         // 这也是"亮星像光斑、暗星看不见"的一部分原因，见 ADR-0007 R1/R4。
         val brightness = normalizedBrightness(star.magnitude)
+        val faint = ((star.magnitude - GEOMETRIC_STAR_MAGNITUDE_LIMIT) /
+            (FULL_SKY_MAGNITUDE_LIMIT - GEOMETRIC_STAR_MAGNITUDE_LIMIT)).coerceIn(0f, 1f)
         val (red, green, blue) = kelvinToRgb(colorIndexToKelvin(star.colorIndex))
         appendStarQuad(
             positions = positions,
@@ -186,7 +184,7 @@ private fun buildStarQuadModel(
             uvs = uvs,
             direction = direction,
             radiusM = radiusM,
-            halfAngleDegrees = halfAngleDegrees(brightness),
+            halfAngleDegrees = halfAngleDegrees(brightness) * (1f - 0.18f * faint),
             red = red,
             green = green,
             blue = blue,
@@ -194,7 +192,7 @@ private fun buildStarQuadModel(
             // `src.rgb×a + dst` 还是 `src.rgb + dst` 实现，文档没写；把强度放进色值，
             // 两种实现结果一致（a 不参与）。代价是单通道上限 1.0，超过的部分靠
             // "加法叠层"（核心 + 晕圈 + 贴图）自然饱和，这也更接近真实相机的过曝行为。
-            intensity = intensity(brightness).coerceIn(0f, 1f) * lensGain,
+            intensity = intensity(brightness).coerceIn(0f, 1f) * lensGain * (1f - 0.65f * faint),
         )
     }
 
@@ -209,14 +207,11 @@ private fun buildStarQuadModel(
     )
 }
 
-/**
- * 几何星点的星等上限。
- *
- * 5.0 等 ≈ 全天 1638 颗，是"不用刻意找就能看见"的分界。
- * 更大的值会让设备内存吃紧（每颗星约 10 个 JVM 对象），
- * 更暗的星留给背景贴图，两者按星等**互斥**，不会重复绘制。
- */
+/** 超过此星等开始渐弱，防止密集暗星与亮星亮度相同。 */
 const val GEOMETRIC_STAR_MAGNITUDE_LIMIT = 5.0f
+
+/** 完整星核档，覆盖到 HYG 星表的肉眼极限，外围另有轻量档。 */
+private const val FULL_SKY_MAGNITUDE_LIMIT = 6.5f
 
 /**
  * 往顶点数组里追加**一颗星**的四边形（2 个三角形、4 个顶点）。
@@ -489,21 +484,21 @@ private const val CORE_INTENSITY_PER_BRIGHTNESS = 0.55f
  * 暗星几乎不加晕圈：真实天空里 5 等星不产生可见光晕，
  * 给它们加只会让星密集区发雾。
  */
-private const val HALO_HALF_ANGLE_FACTOR_BASE = 2.0f
+private const val HALO_HALF_ANGLE_FACTOR_BASE = 1.7f
 
 /**
  * 亮度每满 1 时晕圈额外放大的倍数。
  *
- * 最亮星总倍率 = 2.0 + 3.0 = 5.0 → 0.26° 半角（约 13 屏幕像素），
+ * 最亮星总倍率 = 1.7 + 2.1 = 3.8 → 约 0.20° 半角，
  * 这是"能看出光晕、又不至于像一团雾"的折中；要更强就调这个系数。
  */
-private const val HALO_HALF_ANGLE_FACTOR_PER_BRIGHTNESS = 3.0f
+private const val HALO_HALF_ANGLE_FACTOR_PER_BRIGHTNESS = 2.1f
 
 /** 晕圈中心强度（最暗星）。必须远小于核心，叠两三层后才像光晕。 */
-private const val HALO_INTENSITY_BASE = 0.18f
+private const val HALO_INTENSITY_BASE = 0.06f
 
 /** 晕圈强度的亮度增量。 */
-private const val HALO_INTENSITY_PER_BRIGHTNESS = 0.30f
+private const val HALO_INTENSITY_PER_BRIGHTNESS = 0.20f
 
 /**
  * 引力透镜输出的分量数：`[0..2]` 像的方向 + `[3]` 亮度放大率。
@@ -549,7 +544,7 @@ fun celestialDirection(raHours: Float, decDegrees: Float): Vector3 =
 fun createStarPointMesh(
     catalog: StarCatalog,
     radiusM: Float,
-    magnitudeLimit: Float = GEOMETRIC_STAR_MAGNITUDE_LIMIT,
+    magnitudeLimit: Float = FULL_SKY_MAGNITUDE_LIMIT,
     name: String = "StarPoints",
     lens: GravitationalLens? = null,
 ): MeshResource {

@@ -2,9 +2,11 @@ package com.spacetraveler.navigation
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.AsteroidBelt
-import com.spacetraveler.universe.adapter.OrbitRingPath
 import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.adapter.OrbitPathKind
+import com.spacetraveler.universe.adapter.OrbitRingPath
 import com.spacetraveler.universe.adapter.orbitRingStyleOf
+import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.cos
 import kotlin.math.max
@@ -38,18 +40,9 @@ import kotlin.math.sqrt
  *
  * ## 一个必须承认的几何事实：共面轨道会投成**同一个大圆**
  *
- * 八条轨道都在黄道面上，船也几乎在平面上（开局离面 0.0002 AU ≈ 3 万 km）。
- * 于是每条线的每个采样点投到天球上都在**同一个大圆**附近（实测最大偏角 0.04°）：
- * 从平面内部看，所有轨道天然叠成"绕着船的一圈"。这不是投影算错，
- * 也不能靠改公式消掉。能做的只有两件事，本对象都做了：
- *
- * 1. **重合归一**（[bandWeightOf]）：船在某条轨道圆**里面**时那条线的投影覆盖整圈，
- *    太阳系开局这类线有 5 条，完全重合。逐条压到 `1 / 重合条数` ⇒ 屏幕上的总亮度
- *    等于"一条线"的亮度，不会因为叠了 5 遍而饱和（实测修复前最亮像素 `(255,254,87)`，
- *    R/G 双双裁到 255）。
- * 2. **行星就近高亮**（[PLANET_HIGHLIGHT_HALF_DEG]）：每条线在自己行星附近满亮度，
- *    离得越远越压到重合归一那一档。于是"哪条线属于哪颗行星"重新可读，
- *    而整圈几何没有放弃。
+ * 低高度穿过黄道面时，多条轨道可以在同一像素上重叠。
+ * 导航线按 alpha 覆盖，交汇处的颜色受线本身限制。绕船的轨道另按 [bandWeightOf]
+ * 分摊远处的覆盖率，行星附近 [PLANET_HIGHLIGHT_HALF_DEG] 范围平滑恢复可见度。
  *
  * ## 近弧细分：为什么"贴着自己轨道飞"时必须加密采样
  *
@@ -60,7 +53,7 @@ import kotlin.math.sqrt
  * 现象就是用户报的「**地球不在任何轨道线上**」。旧实现用
  * `0.15% × a`（1 AU 上 22 万 km）的近距剔除把这个缺口又放大到把整颗地球吞掉。
  *
- * 现在的做法：先按 240 点均分，再把**相邻方向差超过 [SUBDIVIDE_STEP_DEGREES] 的段**
+ * 现在的做法：先按投影弦高定粗采样数，再把**相邻方向差超过 [SUBDIVIDE_STEP_DEGREES] 的段**
  * 二分加密（最多 [NEAR_ARC_MAX_EXTRA_SAMPLES] 个额外采样、[SUBDIVIDE_MAX_PASSES] 轮）。
  * 只有"船贴着某条轨道"的那一条会多出采样（实测开局多 30–60 个），
  * 其余七条点数不变；加密后的近弧能被画出来，地球重新落在一条**可见的**线上。
@@ -97,41 +90,18 @@ object SystemOrbitRings {
      */
     const val SAMPLES_PER_RING = 128
 
-    /**
-     * 粗采样的**角步长**（度）：每条线按"投影角长 ÷ 它"定段数，与 128 段画 360° 等价。
-     *
-     * 2.8125° = 360 / 128。用它而不是"固定 128 段"，是为了让缩成小闭环的轨道自动降采样
-     * （见 [adaptiveSampleCount]）。
-     */
     const val RING_SAMPLE_STEP_DEGREES = 360f / SAMPLES_PER_RING
+    const val MIN_RING_SAMPLES = 12
 
-    /**
-     * 自适应后的最少段数。
-     *
-     * 8 段 = 小闭环也至少有 8 个采样点，行星高亮带（14°）的明暗过渡才有几个点；
-     * 再少就会看出多边形（见 [adaptiveSampleCount] 的注释）。
-     */
-    const val MIN_RING_SAMPLES = 8
+    // 2K 舷窗约 20 px/°。半径 R 的小圈用 n 条弦，弦高 ≤ R·π²/(2n²)。
+    // 按周长 C = 2πR 反推段数，另保留大圈的角步长限制和近弧细分。
+    internal const val TARGET_SAG_DEGREES = 0.022f
 
-    /**
-     * 测"这条轨道在窗外占多少角度"用的粗探针数。
-     *
-     * 32 个点在闭合平滑曲线上测出的折线角长已经足够稳定（误差 < 1%），
-     * 而它的成本是每条线 32 次投影 —— 相比 128 段顶点构建可以忽略。
-     * 取值再大只会让"自适应"本身变贵，收益为零。
-     */
-    private const val ADAPTIVE_PROBE_SAMPLES = 32
-
-    /**
-     * 按投影角长决定粗采样段数（纯函数，可单测）。
-     *
-     * @param totalAngleDegrees 一圈投影后的总角长（度）；由 [adaptiveSampleCount] 用探针测出
-     * @return 段数，夹在 [MIN_RING_SAMPLES] 与 [SAMPLES_PER_RING] 之间
-     */
     internal fun ringSampleCountFor(totalAngleDegrees: Float): Int {
         if (!totalAngleDegrees.isFinite() || totalAngleDegrees <= 0f) return MIN_RING_SAMPLES
-        val needed = Math.ceil((totalAngleDegrees / RING_SAMPLE_STEP_DEGREES).toDouble())
-        return needed.toInt().coerceIn(MIN_RING_SAMPLES, SAMPLES_PER_RING)
+        val bySag = sqrt(Math.PI * totalAngleDegrees / (4.0 * TARGET_SAG_DEGREES))
+        val byStep = totalAngleDegrees.toDouble() / RING_SAMPLE_STEP_DEGREES
+        return Math.ceil(max(bySag, byStep)).toInt().coerceIn(MIN_RING_SAMPLES, SAMPLES_PER_RING)
     }
 
     /**
@@ -141,6 +111,7 @@ object SystemOrbitRings {
      * 留一点余量：加密到 4° 以下的段在渲染层一定不会被当成异常段丢掉。
      */
     const val SUBDIVIDE_STEP_DEGREES = 4f
+    private val subdivideDot = cos(Math.toRadians(SUBDIVIDE_STEP_DEGREES.toDouble())).toFloat()
 
     /**
      * 允许画出的最大相邻夹角（度）。超过这个角的段两端亮度压到 0。
@@ -219,7 +190,7 @@ object SystemOrbitRings {
                 starStageDirection = starStageDirection,
                 locked = locked,
                 // 锁定的那条整圈都亮（"我正在去这里"），不参与重合归一；
-                // 其余覆盖整圈的压到 1/重合条数，保证叠起来的总亮度 = 单条线的亮度。
+                // 其余覆盖整圈的压到 1/重合条数，交汇处也不会比单条线更亮。
                 farFade = when {
                     locked -> 1f
                     wrapsAroundShip -> wrappingWeight
@@ -235,7 +206,7 @@ object SystemOrbitRings {
      * 船在某条轨道圆**里面**（`a ≥ 船到主星的水平距离`）时，那条半径 `a` 的圆在船周围
      * 绕一整圈，投到天球上覆盖 **360° 方位**；圆外的行星只投出一段弧。
      * 所以"同一个大圆上叠了几条"= 覆盖整圈的条数，用它的倒数当远景亮度，
-     * 屏幕上的合计亮度就与条数无关（加法混合下这是唯一能稳住亮度的做法）。
+     * 作为普通透明混合下的覆盖率，既能透出背景，也能让重合处保持在单线亮度以内。
      *
      * 注意：这个系数只该用在**覆盖整圈**的那些轨道上（见 [pathsOf]）。
      *
@@ -298,93 +269,83 @@ object SystemOrbitRings {
     }
 
     /**
-     * 生成小行星带的**天球投影淡带**：把带内一圈圈同心轨道投成天球方向。
+     * 将小行星带投成连续的透明层。所有半径共用方位采样，径向只插值密度，
+     * 解决远看多条等宽线覆盖同一像素、近看带内呈条纹的问题。
      *
-     * 与 [pathsOf] 的差别只在"亮度怎么定"：带内没有行星可高亮，每一圈的亮度 =
-     * **径向密度 × 重合归一**（覆盖整圈的圈各自压到 1/圈数，不覆盖整圈的保持满亮度）。
-     * 圈数、颜色、线宽都来自 [AsteroidBelt]，不在这里写死。
-     *
-     * @param belt 小行星带规格
-     * @param cruise 船位（AU）
-     * @param starStageDirection 主星天球方向
-     * @return 与 [AsteroidBelt.radii] 等长的轨道线；系统没有带时调用方不应传入
+     * 共面时环面正好退化成线。用单圈薄尘过渡，避免飞进带内时跨过观察点连三角形。
      */
     fun beltPathsOf(
         belt: AsteroidBelt,
         cruise: SystemCruiseState,
         starStageDirection: Vec3,
     ): List<OrbitRingPath> {
-        if (belt.radii.isEmpty()) return emptyList()
-        val shipRadiusAu = sqrt(cruise.xAu * cruise.xAu + cruise.zAu * cruise.zAu)
-        // 船在带圈**里面**（a ≥ 船到主星的水平距离）时那条圈投成覆盖整圈的大圆、互相重合；
-        // 归一系数 = 1 / 重合圈数，与 [bandWeightOf] 同一思路，但只算带自己的圈，
-        // 不把行星轨道线也算进来（两者颜色不同，叠加不会把任一色通道裁到饱和）。
-        val wrapping = belt.radii.count { it >= shipRadiusAu }
-        val wrapWeight = 1f / max(1, wrapping).toFloat()
-        return belt.radii.map { radius ->
-            val wrapsAroundShip = radius >= shipRadiusAu
-            beltRingOf(
-                semiMajorAxisAu = radius,
-                belt = belt,
-                ringBrightness = if (wrapsAroundShip) wrapWeight else 1f,
-                cruise = cruise,
-                starStageDirection = starStageDirection,
+        val width = belt.outerAu - belt.innerAu
+        val height = abs(cruise.yAu)
+        val distance = cruise.distanceToStarAu()
+        // 远处用投影带宽判断是否还能分辨上下边界，带内按离面高度防止奇点。
+        val projectedWidth = Math.toDegrees(width * height / max(distance * distance, width * width))
+        val face = smoothStep(0.25f, 1f, (projectedWidth / belt.halfWidthDegrees).toFloat()) *
+            smoothStep(0.01f, 0.05f, (height / width).toFloat())
+        val paths = ArrayList<OrbitRingPath>()
+        val shipRadius = sqrt(cruise.xAu * cruise.xAu + cruise.zAu * cruise.zAu)
+        val (outer, steps) = projectRing(belt.outerAu, 0.0, cruise, starStageDirection)
+        if (face < 1f) {
+            // 圈外看去前后两段重合，各分一半。圈内则只有一层。
+            val weight = (1f - face) * if (shipRadius < belt.outerAu) 1f else 0.5f
+            paths += OrbitRingPath(
+                directions = outer.map { it.direction },
+                fades = steps.map { weight * (1f - smoothStep(SUBDIVIDE_STEP_DEGREES, MAX_SAMPLE_STEP_DEGREES, it)) },
+                tint = belt.tint,
+                halfWidthDegrees = belt.halfWidthDegrees,
+                kind = OrbitPathKind.BELT_EDGE,
             )
         }
-    }
+        if (face <= 0f) return paths
 
-    /**
-     * 单圈小行星带的投影：无行星高亮，亮度 = 径向密度 × [ringBrightness]（重合归一）。
-     *
-     * 方位角固定从 0 起：带圈是对称的，起点不影响整圈的形状，省掉一个无意义的入参。
-     */
-    private fun beltRingOf(
-        semiMajorAxisAu: Double,
-        belt: AsteroidBelt,
-        ringBrightness: Float,
-        cruise: SystemCruiseState,
-        starStageDirection: Vec3,
-    ): OrbitRingPath {
-        val (points, steps) = projectRing(semiMajorAxisAu, 0.0, cruise, starStageDirection)
-
-        // 带内这一圈的最终亮度：径向密度 × 重合归一。密度是双精度的纯函数，
-        // 乘上 Float 权重后取 Float —— 亮度的量级本来就远小于 1，这里没有精度隐患。
-        val baseBrightness = (belt.densityOf(semiMajorAxisAu) * ringBrightness).toFloat()
-
-        val directions = ArrayList<Vec3>(points.size)
-        val fades = ArrayList<Float>(points.size)
-        for (i in points.indices) {
-            val point = points[i]
-            val singular =
-                point.distanceAu < SINGULAR_DISTANCE_AU ||
-                    (i > 0 && points[i - 1].distanceAu < SINGULAR_DISTANCE_AU) ||
-                    (i < points.size - 1 && points[i + 1].distanceAu < SINGULAR_DISTANCE_AU)
-            val stepFade = 1f - smoothStep(SUBDIVIDE_STEP_DEGREES, MAX_SAMPLE_STEP_DEGREES, steps[i])
-            val brightness = stepFade * baseBrightness
-            directions += point.direction
-            fades += if (singular) 0f else brightness
+        // 外缘给出远景弦高上界，近船处再按最接近船的半径补方位采样。
+        val nearest = shipRadius.coerceIn(belt.innerAu, belt.outerAu)
+        val gridRadius = if (distance < 2.0 * belt.outerAu) nearest else belt.outerAu
+        val grid = if (gridRadius < belt.outerAu) {
+            outer.mapTo(ArrayList()) { sampleOf(it.theta, nearest, cruise, starStageDirection) }.also {
+                subdivideNearArc(it, nearest, cruise, starStageDirection)
+            }
+        } else outer
+        // 径向密度平坦的区间可跨行连接。最近点处合并后的跨度不超过约 6°，
+        // 否则保留原有径向采样。两侧软边不简化。
+        val range = kotlin.math.hypot(height, nearest - shipRadius)
+        val radii = if (belt.ringCount > 2) belt.radii else listOf(belt.innerAu, belt.innerAu + width / 2, belt.outerAu)
+        var previous = belt.innerAu
+        for ((index, radius) in radii.withIndex()) {
+            val next = radii.getOrNull(index + 1)
+            if (next != null && next - previous <= 0.1 * range &&
+                belt.densityOf(previous) == 1.0 && belt.densityOf(next) == 1.0
+            ) continue
+            previous = radius
+            val density = belt.densityOf(radius).toFloat() * face
+            val directions = if (radius == gridRadius) {
+                grid.map { it.direction }
+            } else {
+                grid.map { sampleOf(it.theta, radius, cruise, starStageDirection).direction }
+            }
+            paths += OrbitRingPath(
+                directions = directions,
+                fades = List(grid.size) { density },
+                tint = belt.tint,
+                halfWidthDegrees = belt.halfWidthDegrees,
+                kind = OrbitPathKind.BELT_ROW,
+            )
         }
-
-        return OrbitRingPath(
-            directions = directions,
-            fades = fades,
-            tint = belt.tint,
-            halfWidthDegrees = belt.halfWidthDegrees,
-        )
+        return paths
     }
 
     /**
-     * 把一圈轨道投成天球采样 + 近弧细分，返回采样点与每点的**最大相邻夹角**（度）。
-     *
-     * 行星轨道线（[ringOf]）与小行星带（[beltRingOf]）共用这一份几何投影：
-     * 两者的差别只在**亮度怎么定**（行星就近高亮 vs 径向密度），投影本身完全一致。
-     * 抽出来是为了不把同一段 40 行的投影循环复制两遍。
+     * 把一圈轨道投成天球采样 + 近弧细分，返回采样点与每点超阈值的最大相邻夹角（度，正常段记 0）。
      *
      * @param semiMajorAxisAu 半长轴（AU，> 0）
      * @param azimuthRad 采样起始相位（弧度；行星 = 方位角，带 = 0）
      * @param cruise 船位
      * @param starStageDirection 主星天球方向
-     * @return 采样点（首尾同向、已近弧细分）+ 每点最大相邻夹角（度）
+     * @return 采样点（首尾同向、已近弧细分）+ 每点超阈值的最大相邻夹角（度，正常段记 0）
      */
     private fun projectRing(
         semiMajorAxisAu: Double,
@@ -392,10 +353,14 @@ object SystemOrbitRings {
         cruise: SystemCruiseState,
         starStageDirection: Vec3,
     ): Pair<List<RingSample>, FloatArray> {
-        // 粗采样数按**投影后的角长**自适应（2026-11-10 晚，BUG-0065 §15）：
-        // 轨道在原处是完整一圈，但船离得远、轨道缩成窗外一个小闭环时（例如站在 40 AU 看水星轨道），
-        // 那一圈只有几度，128 段等于每段 0.05° —— 比"肉眼可分辨"细 60 倍，纯浪费顶点。
-        val samples = adaptiveSampleCount(semiMajorAxisAu, azimuthRad, cruise, starStageDirection)
+        // 正对轨道时投影小圆的球面周长为 360°·a/√(d²+a²)。用 a/d 略高估，
+        // 斜看也给长轴留足采样，省掉每圈 33 次试投影和小角度 acos 的精度损失。
+        val distance = cruise.distanceToStarAu()
+        val share = if (distance > 0.0) (semiMajorAxisAu / distance).coerceIn(0.0, 1.0) else 1.0
+        // 侧看时椭圆若已薄到分不出短轴，周长渐近于两倍直径。船在圈内时仍用满采样。
+        val minor = if (share < 1.0) Math.toDegrees(share * kotlin.math.abs(cruise.yAu) / distance) else 1.0
+        val flat = (1.0 - minor / TARGET_SAG_DEGREES).coerceIn(0.0, 1.0)
+        val samples = ringSampleCountFor((360.0 * share * (1.0 - flat * (1.0 - 2.0 / Math.PI))).toFloat())
         val points = ArrayList<RingSample>(samples + 1 + NEAR_ARC_MAX_EXTRA_SAMPLES)
         for (i in 0..samples) {
             points += sampleOf(
@@ -408,73 +373,19 @@ object SystemOrbitRings {
         subdivideNearArc(points, semiMajorAxisAu, cruise, starStageDirection)
 
         val steps = FloatArray(points.size)
-        for (i in points.indices) {
-            val toPrevious = if (i > 0) angleDegrees(points[i - 1].direction, points[i].direction) else 0f
-            val toNext = if (i < points.size - 1) angleDegrees(points[i].direction, points[i + 1].direction) else 0f
-            steps[i] = max(toPrevious, toNext)
+        for (i in 1 until points.size) {
+            val a = points[i - 1].direction
+            val b = points[i].direction
+            // 正常段的衰减恒为 1，只在近弧加密仍未达标时算精确角距。
+            if (Vec3.dot(a, b) < subdivideDot) {
+                val step = angleDegrees(a, b)
+                steps[i - 1] = max(steps[i - 1], step)
+                steps[i] = step
+            }
         }
         return points to steps
     }
 
-    /**
-     * 这条轨道在窗外**实际占多少角度**，按它决定粗采样数。
-     *
-     * ## 为什么不能统一用 128
-     *
-     * 128 段是给"整圈 360° 摊在整个视野周围"的情形定的（开局 98 AU 处，船在全部轨道圆外，
-     * 每条线都绕船一圈）。但同一个行星系的轨道，站在主星附近看时**内行星会缩成窗外一个小闭环**：
-     * 实测（`docs/bugs/BUG-0065` §15）水星轨道投成 6–20° 的圈，128 段等于每段 0.05°，
-     * 比线宽 0.12° 细 60 倍 —— 顶点全花在肉眼分辨不出的地方，而 `replaceWithMeshModel`
-     * 是按顶点线性收费的。
-     *
-     * 所以先按 [ADAPTIVE_PROBE_SAMPLES] 个点粗测一圈的角长，再按
-     * [RING_SAMPLE_STEP_DEGREES] 反推需要的段数（与 128 段在 360° 上等价），
-     * 夹在 [MIN_RING_SAMPLES] 与 [SAMPLES_PER_RING] 之间。
-     *
-     * ## 为什么下限是 8 而不是 3
-     *
-     * 小闭环上的行星高亮带是 [PLANET_HIGHLIGHT_HALF_DEG]（14°）—— 8 段时每段 45°/8 ≈ 5.6° 的
-     * 完整圈也有 45° 角径，高亮带的明暗过渡才有几个采样点；再少就会方块化。
-     *
-     * @param semiMajorAxisAu 半长轴（AU）
-     * @param azimuthRad 行星当前方位角（采样起点，必须落在行星上）
-     * @param cruise 船位（AU）
-     * @param starStageDirection 主星天球方向
-     * @return 粗采样段数（[MIN_RING_SAMPLES]..[SAMPLES_PER_RING]）
-     */
-    private fun adaptiveSampleCount(
-        semiMajorAxisAu: Double,
-        azimuthRad: Double,
-        cruise: SystemCruiseState,
-        starStageDirection: Vec3,
-    ): Int {
-        var total = 0.0f
-        var previous = sampleOf(azimuthRad, semiMajorAxisAu, cruise, starStageDirection).direction
-        for (step in 1..ADAPTIVE_PROBE_SAMPLES) {
-            val theta = azimuthRad + (step.toDouble() / ADAPTIVE_PROBE_SAMPLES) * FULL_TURN_RADIANS
-            val direction = sampleOf(theta, semiMajorAxisAu, cruise, starStageDirection).direction
-            total += angleDegrees(previous, direction)
-            previous = direction
-        }
-        return ringSampleCountFor(total)
-    }
-
-    /**
-     * 在"相邻方向跳变过大"的地方二分加密采样（就近修改 [points]）。
-     * ## 为什么必须加密而不是丢弃
-     *
-     * 船贴着自己那条轨道飞时，最近的采样点就在正下方，方向从"正下方"一路扫到"贴着黄道面"。
-     * 240 段均分只能采到这条扫程的两端，中间一段的方向差能到 160° 以上 ——
-     * 既不能画（弦会横穿天球），又会把**行星所在的那一段**一起丢掉。
-     * 加密后扫程被拆成 4° 以下的小段，行星就落在一条真正画出来的线上。
-     *
-     * 只影响"船贴着"的那一条：其余轨道最近点都在 0.5 AU 以上，一段都不会插。
-     *
-     * @param points 采样点（按 θ 升序，首尾同向；本函数原地插入中点）
-     * @param semiMajorAxisAu 半长轴（AU）
-     * @param cruise 船位
-     * @param starStageDirection 主星天球方向
-     */
     private fun subdivideNearArc(
         points: MutableList<RingSample>,
         semiMajorAxisAu: Double,
@@ -488,7 +399,7 @@ object SystemOrbitRings {
             changed = false
             var i = 0
             while (i < points.size - 1 && extra < NEAR_ARC_MAX_EXTRA_SAMPLES) {
-                if (angleDegrees(points[i].direction, points[i + 1].direction) > SUBDIVIDE_STEP_DEGREES) {
+                if (Vec3.dot(points[i].direction, points[i + 1].direction) < subdivideDot) {
                     val middleTheta = (points[i].theta + points[i + 1].theta) * 0.5
                     points.add(
                         i + 1,

@@ -122,14 +122,8 @@ internal const val SURFACE_TEARDOWN_DELAY_SECONDS: Double = 2.0
  */
 internal const val FACE_CHECK_MAX_WAIT_FRAMES = 30
 
-/**
- * 飞行存档的周期写盘间隔（游戏秒）。
- *
- * 3 s：`SharedPreferences` 写入 + fsync 是一次同步 IO（模拟器上 1–3 ms），
- * 每帧写会在长时间巡航天里白烧主线程；3 s 的丢失窗口对"重启回到上一处"完全够用，
- * 而**层级变化**是单独当场写的（见 `persistFlightIfDue`），跃迁到站不会丢。
- */
-internal const val FLIGHT_SAVE_INTERVAL_SECONDS = 3f
+/** 游戏期间每分钟存一次。层级变化、暂停、退出另行触发。 */
+internal const val FLIGHT_SAVE_INTERVAL_SECONDS = 60f
 
 /**
  * 停靠状态恢复的最长等待（游戏秒，`P4-D6d-2`）。
@@ -351,12 +345,9 @@ internal const val DOCKED_COMPOSITION_COOLDOWN_SECONDS = 0.25f
 internal const val HUD_PANEL_REDRAW_INTERVAL_NANOS = 250_000_000L
 
 /**
- * hud-3 的"距目标剩余距离"刷新周期（纳秒）。
- *
- * 用户 2026-12-03 明确要求"每秒刷新 1 次"：比面板重画（4 Hz）更低，
- * 是因为距离每帧都在变，跟着重画四位小数只会让读数一直在跳，反而读不出来。
+ * 托盘、导航球、驾驶页和 HUD-3 共用采样；切换目标时立即更新。
  */
-internal const val HUD_TARGET_DISTANCE_REFRESH_NANOS = 1_000_000_000L
+internal const val HUD_TARGET_DISTANCE_REFRESH_NANOS = 5_000_000_000L
 
 /**
  * 中间屏「信息」页最多列几行结构资料。
@@ -904,7 +895,7 @@ internal val TERRAIN_CHUNK_SHADER_PATH: String? =
 /**
  * 沉浸星图的立方体中心相对**地板**的高度（米）。
  *
- * 1.45 m：2 m 立方体垂直占 0.45–2.45 m。玩家站进去时微波背景壳（默认 r=20 cm）
+ * 1.45 m：默认 1.5 m 立方体垂直占 0.70–2.20 m。玩家站进去时微波背景壳（默认 r=20 cm）
  * 正好在胸口高度 —— 抬头能看壳顶、低头能看壳底，不必蹲。
  */
 internal const val IMMERSIVE_CUBE_CENTER_HEIGHT_M: Float = 1.45f
@@ -912,13 +903,7 @@ internal const val IMMERSIVE_CUBE_CENTER_HEIGHT_M: Float = 1.45f
 /**
  * 立方体中心相对玩家当前眼位的**正前方**距离（米）。
  *
- * 1.45 m：立方体近面落在眼前 0.45 m 处 —— 玩家站在面外，看得见整块立方体
- * （0.45–2.45 m），立方体外的 HUD 面板贴在近面外 5 cm，离眼 0.40 m，字读得清；
- * 往前迈一步（0.45 m）就走进星图区域。
- *
- * 为什么不是更近：1.15 m 时近面只在眼前 0.15 m，HUD 会顶到眼睛（见
- * `ImmersiveHud.MIN_TRIGGER_DISTANCE_M` 的注释），而壳又小到只有 8°。
- * 为什么不是更远：超过 1.8 m 就得走两步以上才进得去，验收和日常使用都变慢。
+ * 默认边长 1.5 m 时近面距眼 0.70 m，留出面外 HUD 的倾斜与操作空间。
  */
 internal const val IMMERSIVE_CUBE_FORWARD_M: Float = 1.45f
 
@@ -929,7 +914,7 @@ internal const val IMMERSIVE_EYE_HEIGHT_FALLBACK_M: Float = 1.6f
  * 立方体贴墙时背面与墙面的间隙（米）。
  *
  * 5 cm：与 HUD 面板离面间隙同一档，够避免墙面网格与立方体棱线 z-fighting；
- * 再大会让 2 m 立方体从墙里凸出过多，玩家一步就撞进去。
+ * 再大会让立方体从墙里凸出过多，玩家一步就撞进去。
  */
 internal const val IMMERSIVE_CUBE_WALL_GAP_M: Double = 0.05
 

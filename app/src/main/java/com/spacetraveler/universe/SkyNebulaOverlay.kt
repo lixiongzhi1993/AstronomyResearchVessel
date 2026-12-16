@@ -6,19 +6,9 @@ import kotlin.math.floor
 import kotlin.math.sin
 
 /**
- * 把 [SkyNebula] 的星云**加法**叠到一张赤道等距柱面天图上（CPU，纯整数像素运算）。
- *
- * ## 为什么单独一层
- *
- * 星云有两个烘焙入口，必须**同一份实现**：
- *
- * | 入口 | 谁调用 | 分辨率 | 时机 |
- * | --- | --- | --- | --- |
- * | 程序化天图 | [createGalaxySkyBitmap] | 输出分辨率（1024×512） | 跃迁抵达后后台烘 |
- * | 母星系天图 | [loadHomeGalaxyPanorama] | 贴图分辨率（2048×1024 起） | 启动时解码后 |
- *
- * 如果两边各写一遍，"窗外那片云"在母星系与别的星系就会是两种质感，
- * 而且改一处参数另一处不会跟着变。这里收成三条纯函数：`网格 → 单像素 → 整张图`。
+ * 两条路径共用 [SkyNebula] 的三维密度场与谱色。
+ * 母星系按参考天区离线烘出 1024×512 叠加图。异星系另用 [NebulaVolume]
+ * 沿视线预积分，在原有后台网格中保存发光量和透射率，不新增逐帧绘制。
  *
  * ## 同步口径（需求 3b："随高速飞行时星云应该如何同步渐变"）
  *
@@ -50,8 +40,8 @@ import kotlin.math.sin
  *
  * 星云不是整张天图均匀铺的：HII 区与尘埃云是**薄盘**天体（|b| 多在 10° 以内），
  * 而且面密度向银心一侧集中。这条权重**烘进颜色网格**，而不是逐像素现算：
- * 网格是每张天图一万三千次采样，而天图是 1024×512 个像素 —— 权重烘进去之后
- * 逐像素只剩"双线性取色 + 加法"。权重由 [SkyNebulaBand] 给：
+ * 网格是每张天图约十三万次采样，而天图是 1024×512 个像素 —— 权重烘进去之后
+ * 逐像素只需双线性取色和合成。权重由 [SkyNebulaBand] 给：
  *
  * | 入口 | 用哪个坐标系 | 为什么 |
  * | --- | --- | --- |
@@ -61,8 +51,6 @@ import kotlin.math.sin
  * ## 为什么自带网格缓存
  *
  * [SkyNebula.linearColorAtUv] 一次调用要跑两层域扭曲 + 两个分形（约 30 次噪声求值）。
- * 星云是**低频**结构，192×96 的网格双线性放大后肉眼看不出方格，
- * 而成本从「每像素一次」降到「每张图一万七千次」。
  * 天图跟随重烘（[GalaxySkyTextureCache]）会用**同一个种子**反复烘，所以再缓存一份网格。
  */
 object SkyNebulaOverlay {
@@ -71,7 +59,7 @@ object SkyNebulaOverlay {
      * 星云网格宽（像素）。512 ⇒ 每格 0.70°，才够表达 2–3° 的絮状细丝。
      *
      * 旧值 192（每格 1.9°）会把细丝全部插值掉 —— 2026-12-06 负责人反馈
-     * "星云缺失絮状感"的直接原因。网格仍是低频缓存（每张天图一万三千次采样），
+     * "星云缺失絮状感"的直接原因。网格仍是低频缓存（每张天图约十三万次采样），
      * 不是逐像素噪声。
      */
     const val GRID_WIDTH_PX: Int = 512
@@ -92,7 +80,7 @@ object SkyNebulaOverlay {
     private const val MAX_CACHED_GRIDS = 3
 
     /** 网格缓存的键：同一张图必须用同一个坐标系，换坐标系要重烘（否则云会整体偏出银河带）。 */
-    private data class GridKey(val seed: Long, val band: String)
+    private data class GridKey(val seed: Long, val band: SkyNebulaBand)
 
     /** 网格缓存：`(种子, 坐标系) → 三分量颜色网格`。烘焙线程与调试导出可能并发调用。 */
     private val gridCache = object : LinkedHashMap<GridKey, NebulaColorGrid>(4, 0.75f, true) {
@@ -110,14 +98,16 @@ object SkyNebulaOverlay {
      * @param red 红分量
      * @param green 绿分量
      * @param blue 蓝分量
+     * @param transmission 近处气体对远处盘面的透射率。母星系留空。
      */
     class NebulaColorGrid(
         val seed: Long,
         val red: FloatArray,
         val green: FloatArray,
         val blue: FloatArray,
+        val transmission: FloatArray? = null,
     ) {
-        /** 网格像素数（三个数组同长）。 */
+        /** 各通道共用的网格像素数。 */
         val size: Int get() = red.size
     }
 
@@ -130,9 +120,22 @@ object SkyNebulaOverlay {
      */
     fun gridOf(seed: Long, band: SkyNebulaBand = SkyNebulaBand.GALACTIC): NebulaColorGrid =
         synchronized(gridLock) {
-            val key = GridKey(seed, band.label)
-            gridCache[key] ?: bakeGrid(seed, band).also { gridCache[key] = it }
+            val key = GridKey(seed, band)
+            gridCache[key] ?: run {
+                val steps = if (NebulaVolume.enabled(seed, band)) NebulaVolume.STEPS else 0
+                bakeGrid(seed, band, steps).also { gridCache[key] = it }
+            }
         }
+
+    /** 仅对程序化盘面施加前景消光，云层的自遮蔽已在积分中计算。 */
+    internal fun compositeArgb(base: Int, u: Float, v: Float, grid: NebulaColorGrid): Int {
+        val transmission = grid.transmission ?: return additiveArgb(base, u, v, grid, 1f)
+        val t = sample(transmission, u, v)
+        val r = (((base ushr 16) and 255) * t + sample(grid.red, u, v) * 255f).toInt().coerceAtMost(255)
+        val g = (((base ushr 8) and 255) * t + sample(grid.green, u, v) * 255f).toInt().coerceAtMost(255)
+        val b = ((base and 255) * t + sample(grid.blue, u, v) * 255f).toInt().coerceAtMost(255)
+        return (255 shl 24) or (r shl 16) or (g shl 8) or b
+    }
 
     /**
      * 一个像素的加法叠加：把星云颜色加到 `baseArgb` 上。
@@ -203,24 +206,35 @@ object SkyNebulaOverlay {
     }
 
     /** 按种子 + 坐标系烘一张网格（512×256 个方向，三维方向采样，避开等距柱面接缝）。 */
-    private fun bakeGrid(seed: Long, band: SkyNebulaBand): NebulaColorGrid {
+    internal fun bakeGrid(seed: Long, band: SkyNebulaBand, steps: Int): NebulaColorGrid {
         val red = FloatArray(GRID_WIDTH_PX * GRID_HEIGHT_PX)
         val green = FloatArray(red.size)
         val blue = FloatArray(red.size)
+        val transmission = if (steps > 0) FloatArray(red.size) { 1f } else null
+        val grid = NebulaColorGrid(seed, red, green, blue, transmission)
         for (row in 0 until GRID_HEIGHT_PX) {
             val v = (row + 0.5f) / GRID_HEIGHT_PX
+            val latitude = (0.5f - v) * PI_F
+            val cosLatitude = cos(latitude)
+            val z = sin(latitude)
             for (column in 0 until GRID_WIDTH_PX) {
                 val u = (column + 0.5f) / GRID_WIDTH_PX
-                val color = SkyNebula.linearColorAtUv(u, v, seed)
+                val longitude = (u - 0.5f) * TWO_PI_F
+                val x = cosLatitude * cos(longitude)
+                val y = cosLatitude * sin(longitude)
+                val color = SkyNebula.linearColorAt(SkyNebula.densityAt(x, y, z, seed), x, y, z, seed)
                 // 盘面权重在这里乘进去：网格以外的逐像素路径只剩加法
-                val weight = band.weightAtUv(u, v)
+                val weight = band.weightAt(x, y, z)
                 val index = row * GRID_WIDTH_PX + column
                 red[index] = color[0] * weight
                 green[index] = color[1] * weight
                 blue[index] = color[2] * weight
+                if (transmission != null) {
+                    transmission[index] = NebulaVolume.integrate(grid, index, x, y, z, weight, steps)
+                }
             }
         }
-        return NebulaColorGrid(seed = seed, red = red, green = green, blue = blue)
+        return grid
     }
 
     /** 双线性采样网格（`u` 环绕、`v` 夹紧）。 */

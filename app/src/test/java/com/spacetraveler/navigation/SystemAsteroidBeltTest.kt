@@ -2,34 +2,36 @@ package com.spacetraveler.navigation
 
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.AsteroidBelts
+import com.spacetraveler.universe.SkyTint
+import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.adapter.OrbitPathKind
+import com.spacetraveler.universe.adapter.createOrbitRingMeshModel
+import com.spacetraveler.universe.adapter.orbitRingGroupChanged
+import com.spacetraveler.universe.adapter.splitOrbitRingGroups
 import com.spacetraveler.universe.angularDistanceDegrees
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.math.sqrt
 
-/**
- * 小行星带**天球投影淡带**的投影锁（阶段 2.4）。
- *
- * 带走的是与行星轨道线同一条投影管线，但亮度规则不同（径向密度 × 重合归一，
- * 无行星就近高亮）。这里锁四件事：圈数、闭合、重合归一、以及带外看它是太阳旁的一小片。
- */
+/** 尘带投影、透明度上限与跨星系切换。 */
 class SystemAsteroidBeltTest {
 
     private val belt = AsteroidBelts.MAIN_BELT
+    // 太阳系主带每侧三个软边采样，加上满密度区的两个端点。
+    private val farRows = belt.radii.take(4) + belt.radii.takeLast(4)
 
     /** 主星天球方向：与 `SystemSkyFromCruise.bodiesOf` 传入的是同一个（`Vec3.FORWARD`）。 */
     private val starDirection = SolarSystemOpening.STAR_STAGE_DIRECTION
 
     @Test
-    fun `一圈一条闭合线`() {
+    fun `径向只保留软边和等密度两端且每行闭合`() {
         val paths =
             SystemOrbitRings.beltPathsOf(
                 belt = belt,
-                cruise = SolarSystemOpening.cruise,
+                cruise = OuterSolarView.cruise,
                 starStageDirection = starDirection,
             )
-        assertEquals("带圈数与半径条数一致", belt.radii.size, paths.size)
+        assertEquals("带圈数与半径条数一致", farRows.size, paths.size)
         paths.forEach { ring ->
             assertEquals("方向与亮度必须等长", ring.directions.size, ring.fades.size)
             val first = ring.directions.first()
@@ -52,12 +54,12 @@ class SystemAsteroidBeltTest {
         val paths =
             SystemOrbitRings.beltPathsOf(
                 belt = belt,
-                cruise = SolarSystemOpening.cruise,
+                cruise = OuterSolarView.cruise,
                 starStageDirection = starDirection,
             )
-        val sun = SolarSystemOpening.viewDirectionToStar
+        val sun = OuterSolarView.viewDirectionToStar
         paths.forEachIndexed { index, ring ->
-            val radius = belt.radii[index]
+            val radius = farRows[index]
             val widest = ring.directions.maxOf { angularDistanceDegrees(it, sun) }
             assertTrue(
                 "圈 $radius AU 必须收在太阳旁（最大角距 ${widest}°，应 < 6°）",
@@ -71,45 +73,49 @@ class SystemAsteroidBeltTest {
     }
 
     @Test
-    fun `船进带内时 覆盖整圈的圈归一 未覆盖的保持满亮度`() {
-        // 船放在带内 2.6 AU、黄道面上：带圈里半径 ≥ 2.6 的会投成绕船的大圆并互相重合，
-        // 逐圈压到 1/重合圈数；半径 < 2.6 的投成主星方向的弧，不参与叠加、保持满亮度。
-        val ship = SystemCruiseState(xAu = 2.6, yAu = 0.0, zAu = 0.0)
-        val shipRadiusAu = sqrt(ship.xAu * ship.xAu + ship.zAu * ship.zAu)
-        val wrapping = belt.radii.count { it >= shipRadiusAu }
-        assertTrue("带内必须有多圈覆盖整圈（实际 $wrapping）", wrapping >= 2)
-        val wrapWeight = 1f / wrapping
+    fun `带内和侧视共面时只显示一条半透明薄带`() {
+        for (radius in listOf(0.0, 2.6, 3.3, 99.0)) {
+            val ship = SystemCruiseState(radius, 0.0, 0.0)
+            val paths = SystemOrbitRings.beltPathsOf(belt, ship, starDirection)
+            assertEquals(OrbitPathKind.BELT_EDGE, paths.single().kind)
+            val colors = createOrbitRingMeshModel(paths, 1000f).colors.orEmpty()
+            assertTrue(colors.isNotEmpty())
+            assertTrue(colors.all { it.alpha in 0f..0.32f && it.red <= 0.056f })
+        }
+    }
 
-        val paths =
-            SystemOrbitRings.beltPathsOf(
-                belt = belt,
-                cruise = ship,
-                starStageDirection = starDirection,
-            )
-        belt.radii.forEachIndexed { index, radius ->
-            val expectedBrightness =
-                (belt.densityOf(radius) * (if (radius >= shipRadiusAu) wrapWeight else 1f)).toFloat()
-            val maxFade = paths[index].fades.maxOrNull() ?: 0f
-            assertEquals(
-                "圈 $radius AU 的最大亮度 = 密度 × 归一（覆盖整圈=${radius >= shipRadiusAu}）",
-                expectedBrightness,
-                maxFade,
-                0.05f,
-            )
+    @Test
+    fun `不同星系带宽和配色都遵守同一透明度与亮度上限`() {
+        val ship = OuterSolarView.cruise
+        val planets = SystemOrbitRings.pathsOf(SolarSystem.SYSTEM, ship, starDirection, null)
+        for (spec in listOf(belt, belt.copy(innerAu = 1.6, outerAu = 4.2, ringCount = 12, tint = SkyTint(0.5f, 0.8f, 1f)))) {
+            val paths = SystemOrbitRings.beltPathsOf(spec, ship, starDirection)
+            val groups = splitOrbitRingGroups(planets + paths)
+            assertEquals(paths, groups.last())
+            assertEquals(planets, groups.dropLast(1).flatten())
+            assertTrue(paths.all { it.kind == OrbitPathKind.BELT_ROW })
+            assertTrue(orbitRingGroupChanged(paths, paths.map { it.copy(fades = it.fades.map { f -> f * 0.5f }) }))
+            val mesh = createOrbitRingMeshModel(paths, 1000f)
+            val colors = mesh.colors.orEmpty()
+            val columns = paths.first().directions.size - 1
+            assertTrue(colors.take(columns).all { it.alpha == 0f })
+            assertTrue(colors.takeLast(columns).all { it.alpha == 0f })
+            assertTrue(colors.all { maxOf(it.red, it.green, it.blue) <= 0.056f })
+            assertEquals(0.32f, colors.maxOf { it.alpha }, 0.001f)
+            assertTrue(mesh.triangleIndices.all { it in colors.indices })
         }
     }
 
     @Test
     fun `带外看时 每圈亮度就是径向密度`() {
-        // 船在带外（99 AU）：没有任何圈覆盖整圈，归一系数回到 1，
-        // 每圈最大亮度 = 径向密度 —— 中间圈满亮、边缘圈（2.1 / 3.3）为 0。
+        // 远处按径向密度插值，满密度颜色和最终不透明度由材质层限制。
         val paths =
             SystemOrbitRings.beltPathsOf(
                 belt = belt,
-                cruise = SolarSystemOpening.cruise,
+                cruise = OuterSolarView.cruise,
                 starStageDirection = starDirection,
             )
-        belt.radii.forEachIndexed { index, radius ->
+        farRows.forEachIndexed { index, radius ->
             val maxFade = paths[index].fades.maxOrNull() ?: 0f
             assertEquals(
                 "圈 $radius AU 最大亮度 = 径向密度",
@@ -121,9 +127,9 @@ class SystemAsteroidBeltTest {
         // 边缘圈密度为 0，整圈都该是 0（界桩圈不可见）
         assertTrue("内缘圈全灭", paths.first().fades.all { it <= 1e-6f })
         assertTrue("外缘圈全灭", paths.last().fades.all { it <= 1e-6f })
-        // 带心圈满亮
-        val midIndex = belt.radii.indices.minBy { kotlin.math.abs(belt.radii[it] - 2.6) }
-        assertEquals("带心圈满亮", 1f, paths[midIndex].fades.maxOrNull() ?: 0f, 0.05f)
+        // 两个满密度端点之间只需一次插值。
+        assertEquals(1f, paths[3].fades.first(), 1e-6f)
+        assertEquals(1f, paths[4].fades.first(), 1e-6f)
     }
 
     @Test
@@ -131,7 +137,7 @@ class SystemAsteroidBeltTest {
         val paths =
             SystemOrbitRings.beltPathsOf(
                 belt = belt,
-                cruise = SolarSystemOpening.cruise,
+                cruise = OuterSolarView.cruise,
                 starStageDirection = starDirection,
             )
         paths.forEach { ring ->
@@ -150,7 +156,7 @@ class SystemAsteroidBeltTest {
                 cruise = atCenter,
                 starStageDirection = starDirection,
             )
-        assertEquals(belt.radii.size, paths.size)
+        assertEquals(OrbitPathKind.BELT_EDGE, paths.single().kind)
         paths.forEach { ring ->
             assertTrue(ring.directions.all { it.lengthSquared() > 0.5f })
         }

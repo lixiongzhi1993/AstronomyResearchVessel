@@ -111,7 +111,7 @@ class NavAnchorHandGrab(
         nowSeconds: Double,
         ownerPartId: String? = null,
     ): Step {
-        val handM = handM?.let { raw -> handAdjust?.invoke(GrabCatalog.navAnchor.id, raw) ?: raw }
+        val adjustedHandM = handM?.let { raw -> handAdjust?.invoke(GrabCatalog.navAnchor.id, raw) ?: raw }
         // 不可见 = 不可操作：先松手，再让状态机看到"没有目标 / 没有握拳"。
         // 顺序很重要：先松手才能把 `lockedPartId` 清掉，避免"隐藏再显示"时还停在已抓住状态。
         if (!anchorVisible) {
@@ -121,36 +121,36 @@ class NavAnchorHandGrab(
             release()
             return Step(justReleased = released)
         }
-        val gapM = if (handM == null) Float.NaN else (pose.positionM - handM).length()
+        val gapM = if (adjustedHandM == null) Float.NaN else (pose.positionM - adjustedHandM).length()
         lastGapM = gapM
         // 判定体积 = 以模型中心为心、抓握半径为半径的球（判据是"掌心进入它"）。
         // 可视化层直接画它，与判定用的是同一份几何。
         lastShell = if (gapM.isNaN()) null else GrabShell.Sphere(pose.positionM, grabRadiusM)
         val hit = !gapM.isNaN() && gapM <= grabRadiusM
         val hitPartId = if (hit) PART_ID else null
-        val state = hold.update(hitPartId, gripHeld, nowSeconds, ownerPartId)
+        val state = hold.update(hitPartId, gripHeld, nowSeconds, ownerPartId, handM)
         when (state.phase) {
             GrabHold.Phase.GRABBED -> {
                 val start = startPose
                 if (start == null) {
                     // 刚好满 3 s：记下起点。位置 / 姿态都相对这一刻算。
                     startPose = pose
-                    startHandM = handM
+                    startHandM = adjustedHandM
                     startHandQuat = handQuat
                     handOffsetM =
-                        if (handM == null) {
+                        if (adjustedHandM == null) {
                             Vec3.ZERO
                         } else {
-                            pose.positionM - handM
+                            pose.positionM - adjustedHandM
                         }
                     grabbed = true
                     return Step(pose = pose, justGrabbed = true)
                 }
                 val newPosition =
-                    if (handM == null) {
+                    if (adjustedHandM == null) {
                         pose.positionM
                     } else {
-                        handM + handOffsetM
+                        adjustedHandM + handOffsetM
                     }
                 // 手部旋转缺失时保持**当前**姿态（不是起点姿态）：中途丢一帧不该把模型拧回去
                 val newAttitude =
@@ -187,6 +187,8 @@ class NavAnchorHandGrab(
 
     /** 自锁定进度 `0..1`（调试读数用）。 */
     fun progress(): Float = hold.state().progress
+
+    val charge: GrabHold.Charge? get() = hold.charge
 
     /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
     fun activePartId(): String? = hold.state().partId

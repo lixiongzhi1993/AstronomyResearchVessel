@@ -86,7 +86,7 @@ class RoutePanelTextTest {
         val text = routeReadoutText(RouteDraft.EMPTY, RouteRunInfo())
 
         assertTrue(text.contains("航线为空"))
-        assertTrue(text.contains("加入锁定目标"))
+        assertTrue(text.contains("瞄准目标即可开始"))
     }
 
     @Test

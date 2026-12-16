@@ -1,0 +1,85 @@
+package com.spacetraveler.starmap.immersive
+
+import com.spacetraveler.math.Vec3
+import kotlin.math.abs
+
+/** 天体在本星表中的外观身份。seed 只依赖完整天体 ID，不受星图尺寸和缩放影响。 */
+data class ImmersiveBody(
+    val seed: Long,
+    val color: ImmersiveFogColor,
+    val star: Boolean,
+    val orbitNormal: Vec3,
+)
+
+/** 选中行星系和展开后的图元共用同一轨道面、相位和径向刻度。 */
+data class ImmersiveSystem(
+    val balls: List<ImmersivePreviewPoint>,
+    val orbits: List<ImmersivePreviewOrbit>,
+) {
+    val extent = maxOf(
+        balls.maxOfOrNull { Vec3(it.x, it.y, it.z).length() + it.radius } ?: 0f,
+        orbits.maxOfOrNull { it.radius + it.thickness } ?: 0f,
+    )
+
+    companion object {
+        fun of(items: List<ImmersiveStructure>, exclude: String? = null, preview: Boolean = false): ImmersiveSystem {
+            val outer = items.maxOfOrNull { it.centerM.length() } ?: 0f
+            val scale = if (preview && outer > 0f) 0.86f / outer else 1f
+            val balls = ArrayList<ImmersivePreviewPoint>()
+            val orbits = ArrayList<ImmersivePreviewOrbit>()
+            for (item in items) {
+                if (item.tier != ImmersiveTier.CELESTIAL_BODY) continue
+                val body = item.body
+                val p = item.centerM * scale
+                if (item.id != exclude) {
+                    balls += ImmersivePreviewPoint(
+                        p.x, p.y, p.z, body?.color ?: ImmersiveSceneBuilder.dotColorOf(item),
+                        item.radiusM.toFloat() * scale, body?.star == true,
+                    )
+                }
+                // 选中后只移走小球，保留该轨道。双星共用一圈，零半径代表没有稳定圆轨道。
+                val radius = p.length()
+                if (item.orbitFraction <= 0.0 || radius <= 1e-5f ||
+                    orbits.any { abs(it.radius - radius) < 1e-5f }
+                ) continue
+                val u = p / radius
+                val v = Vec3.cross(body?.orbitNormal ?: Vec3.UP, u).normalized()
+                if (v.lengthSquared() < 0.9f) continue
+                orbits += ImmersivePreviewOrbit(
+                    radius, if (body?.star == true) GOLD else CYAN, if (preview) 0.0028f else 0.00105f, u, v,
+                )
+            }
+            return ImmersiveSystem(balls, orbits)
+        }
+
+        /** 按实际显示球半径命中。跨过裁剪面的球整颗隐藏，空白和轨道线都不吸附。 */
+        fun pick(
+            state: ImmersiveChartState, point: Vec3, items: List<ImmersiveStructure>, focus: ImmersiveFocus?,
+        ): ImmersiveStructure? {
+            if (!ImmersiveGeometry.isInsideCube(point, state.params.cubeEdgeM)) return null
+            val zoom = state.pose.layerZoom(state.params)
+            val half = state.params.cubeHalfEdgeM.toFloat()
+            var best: ImmersiveStructure? = null
+            var closest = Float.POSITIVE_INFINITY
+            for (item in items) {
+                if (!state.canSelect(item) || item.id == state.selection?.id) continue
+                val center = state.panM + item.centerM * zoom
+                val radius = item.radiusM.toFloat() * zoom
+                if (!visible(center, radius, half, focus)) continue
+                val d = (point - center).lengthSquared()
+                if (d <= radius * radius && (d < closest || d == closest && best != null && item.id < best.id)) {
+                    closest = d
+                    best = item
+                }
+            }
+            return best
+        }
+
+        fun visible(center: Vec3, radius: Float, half: Float, focus: ImmersiveFocus?): Boolean =
+            radius > 0f && maxOf(abs(center.x), abs(center.y), abs(center.z)) + radius <= half &&
+                (focus == null || focus.clearance(center) > radius)
+
+        private val GOLD = ImmersiveFogColor(0.86f, 0.55f, 0.23f)
+        private val CYAN = ImmersiveFogColor(0.24f, 0.61f, 0.80f)
+    }
+}

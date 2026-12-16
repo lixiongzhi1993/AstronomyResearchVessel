@@ -50,7 +50,9 @@ import kotlin.math.abs
  * 墙面判断只要区分"竖直的大面"和"家具侧面 / 天花 / 地面"，不需要毫米级精度。
  * 阈值全部提炼成下面带注释的常量，调的时候改常量，不要在多处写魔法数。
  */
-fun RoomScan.Companion.fromMesh(anchors: List<MeshAnchor>): RoomScan {
+fun RoomScan.Companion.fromMesh(
+    anchors: List<MeshAnchor>, viewer: Vec3 = Vec3.ZERO, verbose: Boolean = true,
+): RoomScan {
     val clusters = mutableListOf<WallCluster>()
     val floorRects = mutableListOf<FloorRect>()
     val horizontalCandidates = mutableListOf<HorizontalSurface>()
@@ -120,19 +122,19 @@ fun RoomScan.Companion.fromMesh(anchors: List<MeshAnchor>): RoomScan {
     }
 
     // 收敛到玩家所在的这一间屋：网格锚点覆盖整套房，不收敛会挑到隔壁房间的墙。
-    val room = FloorRect.containingOrigin(floorRects)
+    val room = floorRects.firstOrNull { it.contains(viewer.x to viewer.z) }
     val walls =
         clusters
             .filter { it.isUsableWall() }
             .filter { room == null || room.contains(it.centerXZ()) }
-            .map { it.toWallPlane() }
+            .map { it.toWallPlane(viewer) }
             .sortedByDescending { it.halfWidth * it.halfHeight }
 
     // 地板 / 天花板各挑一块：优先包住玩家脚下原点的那块（同一间屋），否则取最大的。
     // 先过**准入**（缺口 #32）：桌面 / 床面被误标成 FLOOR 时比最低地板高出一截，
     // 会被 `HostSurfaceRules` 筛掉；没有被筛掉的就按原规则挑。
     val floorReferenceY = floorReferenceYOf(horizontalCandidates)
-    horizontalCandidates.forEach { surface ->
+    if (verbose) horizontalCandidates.forEach { surface ->
         surface.rejection(floorReferenceY)?.let { rejection ->
             Log.i(TAG_MESH_SCAN, "MESH-SCAN: 不承载 ${surface.describe()} 原因=${rejection.describe()}")
         }
@@ -140,19 +142,19 @@ fun RoomScan.Companion.fromMesh(anchors: List<MeshAnchor>): RoomScan {
     val admitted = admittedHorizontals(horizontalCandidates)
     val horizontalSurfaces =
         listOfNotNull(
-            pickHorizontal(admitted, HorizontalKind.FLOOR),
-            pickHorizontal(admitted, HorizontalKind.CEILING),
+            pickHorizontal(admitted, HorizontalKind.FLOOR, viewer),
+            pickHorizontal(admitted, HorizontalKind.CEILING, viewer),
         )
 
-    Log.i(
+    if (verbose) Log.i(
         TAG_MESH_SCAN,
         "MESH-SCAN: anchors=$anchorCount structural=${anchorCount - skippedAnchors} " +
             "triangles=$triangleCount vertical=$verticalTriangleCount " +
             "clusters=${clusters.size} walls=${walls.size} " +
             "horizontal=${horizontalSurfaces.size} room=${room?.describe() ?: "unknown"}",
     )
-    walls.forEach { Log.i(TAG_MESH_SCAN, "MESH-SCAN: ${it.describe()}") }
-    horizontalSurfaces.forEach { Log.i(TAG_MESH_SCAN, "MESH-SCAN: ${it.describe()}") }
+    if (verbose) walls.forEach { Log.i(TAG_MESH_SCAN, "MESH-SCAN: ${it.describe()}") }
+    if (verbose) horizontalSurfaces.forEach { Log.i(TAG_MESH_SCAN, "MESH-SCAN: ${it.describe()}") }
 
     return RoomScan(
             source = "sense://mesh-tracking",
@@ -175,10 +177,11 @@ fun RoomScan.Companion.fromMesh(anchors: List<MeshAnchor>): RoomScan {
 private fun pickHorizontal(
     candidates: List<HorizontalSurface>,
     kind: HorizontalKind,
+    viewer: Vec3,
 ): HorizontalSurface? {
     val ofKind = candidates.filter { it.kind == kind }
     if (ofKind.isEmpty()) return null
-    return ofKind.firstOrNull { it.containsWorldXZ(0f, 0f) }
+    return ofKind.firstOrNull { it.containsWorldXZ(viewer.x, viewer.z) }
         ?: ofKind.maxByOrNull { it.halfWidth * it.halfHeight }
 }
 
@@ -347,14 +350,14 @@ private class WallCluster(
      * 语义写的是**这面墙占多数的语义**（`WALL(mesh)` / `DOOR(mesh)` / `UNKNOWN(mesh)`…）：
      * `HostSurfaceRules` 靠它拒绝"门扇上装窗"，靠 `UNKNOWN` 承认模拟器那些无标签的承重面。
      */
-    fun toWallPlane(): WallPlane {
+    fun toWallPlane(viewer: Vec3): WallPlane {
         val (spanStart, spanEnd) = coveredSpan() ?: (0f to 0f)
         val baseCenter = centerPoint()
         val halfWidth = (spanEnd - spanStart) / 2f
         val halfHeight = (vMax - vMin) / 2f
 
         // 法线必须朝房间内侧：原点在玩家脚下，玩家一定在内侧（与 fromSense 同一判据）
-        val toPlayer = Vec3(-baseCenter.x, 0f, -baseCenter.z)
+        val toPlayer = viewer - baseCenter
         val flipped = Vec3.dot(normal, toPlayer) < 0f
         val inwardNormal = if (flipped) normal.times(-1f) else normal
 
@@ -433,16 +436,6 @@ private class FloorRect(
             return FloorRect(minX, maxX, minZ, maxZ)
         }
 
-        /** 取包含原点的地板（玩家站在原点上）；没有包含的就取离原点最近的一块。 */
-        fun containingOrigin(rects: List<FloorRect>): FloorRect? =
-            rects.firstOrNull { it.contains(0f to 0f) }
-                ?: rects.minByOrNull { it.distanceToOrigin() }
-
-        private fun FloorRect.distanceToOrigin(): Float {
-            val dx = maxOf(0f, maxOf(minX, -minX))
-            val dz = maxOf(0f, maxOf(minZ, -minZ))
-            return dx * dx + dz * dz
-        }
     }
 }
 
@@ -452,7 +445,7 @@ private class FloorRect(
  * `MeshAnchor.semantics` 是**按顶点**给的：一个 320 顶点的柜子锚点会给出 320 个 `CABINET`。
  * 所以不能"锚点里出现 WALL 就当墙"，必须看主导标签。
  */
-private fun MeshAnchor.dominantSemantic(): String {
+internal fun MeshAnchor.dominantSemantic(): String {
     val labels = semantics ?: return SEMANTIC_NONE
     if (labels.isEmpty()) return SEMANTIC_NONE
     return labels.groupingBy { it.name }.eachCount().maxByOrNull { it.value }?.key ?: SEMANTIC_NONE

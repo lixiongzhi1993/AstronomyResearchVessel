@@ -22,6 +22,7 @@ data class StarMapStructureRef(
     val kind: Kind,
     val pgc: Int,
     val starIndex: Int? = null,
+    val galaxyIndex: Int = 0,
 ) {
 
     /** 结构层级。顺序即"由大到小"，用于"飞船在哪一层"的比较。 */
@@ -176,7 +177,7 @@ object StarMapFraming {
 
             StarMapStructureRef.Kind.GALAXY -> {
                 if (group == null) return null
-                val extent = galaxyExtentMpc(structure.pgc, fromPointMpc, group.positionMpc)
+                val extent = galaxyExtentMpc(structure.pgc, fromPointMpc, group.positionMpc + StarMapTargets.galaxyOffset(structure.pgc, structure.galaxyIndex))
                 (extent * FRAME_MARGIN).coerceIn(GALAXY_FLOOR_MPC, GALAXY_CEILING_MPC)
             }
 
@@ -185,7 +186,7 @@ object StarMapFraming {
                 val ordinal = structure.starIndex ?: return null
                 val star = ChartStarField.headStars(structure.pgc, ordinal + 1).getOrNull(ordinal)
                     ?: return null
-                val center = group.positionMpc + star.offsetMpc
+                val center = group.positionMpc + StarMapTargets.galaxyOffset(structure.pgc, structure.galaxyIndex) + star.offsetMpc
                 val system = ChartPlanetarySystem.of(structure.pgc, ordinal)
                 // 取"最外层天体到质心的距离"（含当前位置半径，见 outerRadiusAu 的注释）
                 val inscribed = max(system.outerRadiusAu() * StarMapScale.MPC_PER_AU, StarMapScale.MIN_VIEW_MPC)

@@ -175,6 +175,13 @@ class RouteDirector(
      *
      * 已经停靠时不自动起飞（解锁只有产品入口），与 `route stop` 的既有口径一致。
      */
+    fun removeOther(index: Int): Boolean {
+        if (!runner.removeOther(index)) return false
+        if (index < approachRequestedForIndex) approachRequestedForIndex--
+        if (index < landingRejectionReportedForIndex) landingRejectionReportedForIndex--
+        return true
+    }
+
     fun stop() {
         runner.stop()
         ship.cancelWaypointApproach()

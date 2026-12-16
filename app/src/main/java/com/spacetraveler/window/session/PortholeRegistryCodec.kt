@@ -6,6 +6,7 @@ import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
+import com.spacetraveler.window.model.FrameProfile
 import com.spacetraveler.window.model.PortholeStyle
 import com.spacetraveler.window.shape.EllipseShape
 import com.spacetraveler.window.shape.HullShape
@@ -150,7 +151,9 @@ object PortholeRegistryCodec {
                 append(record.style.thickness.name).append(SEPARATOR)
                 append(record.style.color.name).append(SEPARATOR)
                 append(record.anchor.x).append(SEPARATOR)
-                append(record.anchor.y).append('\n')
+                append(record.anchor.y)
+                if (record.style.profile != FrameProfile.RECTANGLE) append(SEPARATOR).append(record.style.profile.name)
+                append('\n')
                 if (record.autoInstalled) append(AUTO_PREFIX).append(1).append('\n')
                 record.host?.let { host ->
                     append(HOST_PREFIX)
@@ -323,7 +326,8 @@ object PortholeRegistryCodec {
      */
     private fun parseRecordHead(text: String): RecordBuilder? {
         val parts = text.split(SEPARATOR)
-        if (parts.size != 6) return null
+        if (parts.size !in 6..7) return null
+        val profile = if (parts.size == 6) FrameProfile.RECTANGLE else enumOrNull<FrameProfile>(parts[6]) ?: return null
         val id = parts[0].toLongOrNull() ?: return null
         val state = enumOrNull<PortholeState>(parts[1]) ?: return null
         val thickness = enumOrNull<FrameThickness>(parts[2]) ?: return null
@@ -334,7 +338,7 @@ object PortholeRegistryCodec {
         return RecordBuilder(
             id = id,
             state = state,
-            style = PortholeStyle(thickness = thickness, color = color),
+            style = PortholeStyle(thickness = thickness, color = color, profile = profile),
             anchor = Point2(anchorX, anchorY),
         )
     }

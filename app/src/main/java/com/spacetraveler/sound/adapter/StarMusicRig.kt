@@ -17,6 +17,8 @@ import com.pico.spatial.core.ecs.audio.DistanceAttenuationMode
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.audio.synth.DockedMusicRender
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.sound.ArrivalMusicGate
+import com.spacetraveler.sound.BodyMusicMix
 import com.spacetraveler.sound.SystemMusicSeed
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
@@ -90,7 +92,7 @@ class StarMusicRig : AutoCloseable {
     /** 正在播的播放器；`null` = 没在播。 */
     private var player: AudioStreamPlayerController? = null
 
-    /** 正在播的地伴星系 id（`null` = 没在播）。 */
+    /** 正在播的行星系 id（`null` = 没在播）。 */
     private var playbackSystemId: String? = null
 
     /** 淡出结束时刻（秒）；`null` = 没在淡出。 */
@@ -105,19 +107,15 @@ class StarMusicRig : AutoCloseable {
     /** 上一帧时钟（秒）；`NaN` = 还没推过帧。 */
     private var lastFrameSeconds: Double = Double.NaN
 
-    /**
-     * 本系本次抵达的音乐**已经播完**（120 s 生命周期结束 / 被唱片机压完）。
-     *
-     * 用途：不自动重播 —— 否则"播完释放播放器"的下一帧就会命中"同系未播 ⇒ 起播"，
-     * 变成循环。离开该系时清空，下次抵达再放。
-     */
-    private var finishedSystemId: String? = null
+    private val gate = ArrivalMusicGate()
+    private var mix = BodyMusicMix()
+    private var lastRadii = Double.POSITIVE_INFINITY
 
-    /** 唱片机压低开始的时刻（秒）；`null` = 没触发。 */
-    private var duckStartedAtSeconds: Double? = null
-
-    /** 压低开始那一刻的生命周期音量比例（0..1）；压低从它的一半开始降。 */
-    private var duckBaseFraction: Float? = null
+    /** 只有实际跃迁抵达触发。读档时已有的 systemId 仅用作位置。 */
+    fun onArrival(systemId: String) {
+        if (player != null) finishPlayback("新的抵达")
+        gate.arrive(systemId)
+    }
 
     /** 上一次写给平台的音量；`null` = 还没写过（用于省掉重复下发）。 */
     private var lastAppliedVolume: Float? = null
@@ -153,7 +151,7 @@ class StarMusicRig : AutoCloseable {
     }
 
     /**
-     * 每帧推进：摆音源位置、按"所在星系"起停播放、按生命周期与唱片机状态调音量。
+     * 每帧推进空间方位、距离、生命周期和唱片机压低。
      *
      * ## 衰减规则（需求 2026-12-10 第 5 条）
      *
@@ -178,87 +176,45 @@ class StarMusicRig : AutoCloseable {
         nowSeconds: Double,
         systemId: String?,
         starDirection: Vec3?,
+        distanceRadii: Double,
         musicBoxPlaying: Boolean = false,
     ) {
         if (released) return
-        if (starDirection != null) moveEmitter(starDirection)
-
-        // 帧间隔：用两次时钟的差而不是固定 1/72 s —— 掉帧时音量衰减才不会慢下来
-        val previousFrame = lastFrameSeconds
+        if (systemId != null) lastRadii = distanceRadii
+        val previous = lastFrameSeconds
         lastFrameSeconds = nowSeconds
-        val deltaSeconds =
-            if (previousFrame.isNaN()) 0.0
-            else (nowSeconds - previousFrame).coerceIn(0.0, MAX_FRAME_SECONDS)
+        val dt = if (previous.isNaN()) 0.0 else (nowSeconds - previous).coerceIn(0.0, MAX_FRAME_SECONDS)
 
-        // ---- 离系淡出收尾 ----
-        val fadeUntil = fadeOutUntilSeconds
-        if (fadeUntil != null && nowSeconds >= fadeUntil) {
-            fadeOutUntilSeconds = null
-            leaveFadeStartedAtSeconds = null
-            releasePlayer()
-            playbackSystemId = null
-            Log.i(TAG_STAR_MUSIC, "STAR-MUSIC: 淡出结束，已停")
+        if (player != null && playbackSystemId != systemId && leaveFadeStartedAtSeconds == null) {
+            if (systemId == null) {
+                leaveFadeStartedAtSeconds = nowSeconds
+                fadeOutUntilSeconds = nowSeconds + FADE_OUT_MILLIS / 1000.0
+            } else finishPlayback("换系")
         }
-
-        // ---- 换系 / 离系 ----
-        if (systemId != playbackSystemId) {
-            if (playbackSystemId != null) {
-                if (systemId == null) {
-                    // 离开行星系：按帧音量在 1.2 s 内收到 0（不硬切）
-                    leaveFadeStartedAtSeconds = nowSeconds
-                    fadeOutUntilSeconds = nowSeconds + FADE_OUT_MILLIS / 1000.0
-                    Log.i(TAG_STAR_MUSIC, "STAR-MUSIC: 离系淡出 ${playbackSystemId} → 虚空")
-                } else {
-                    // 换到另一个行星系：直接停（抵达帧有跃迁急停音效盖住，不需要叠淡出）
-                    releasePlayer()
-                }
-                playbackSystemId = null
-            }
-            // 离开旧系即解除"本系已播完"，下次再抵达还能重新放
-            if (finishedSystemId != null && finishedSystemId != systemId) finishedSystemId = null
-            if (systemId != null) {
-                requestRenderIfNeeded(systemId, nowSeconds)
-                tryStart(nowSeconds, systemId)
-            }
+        if (nowSeconds >= (fadeOutUntilSeconds ?: Double.POSITIVE_INFINITY)) {
+            finishPlayback("离系淡出")
             return
         }
-
-        // ---- 同一系里等渲染完成 ----
-        if (systemId != null && playbackSystemId == null && fadeOutUntilSeconds == null) {
+        if (player == null) {
+            if (!gate.ready(systemId, distanceRadii, musicBoxPlaying) || systemId == null) return
             requestRenderIfNeeded(systemId, nowSeconds)
             tryStart(nowSeconds, systemId)
+            if (player != null) {
+                gate.started()
+                starDirection?.let(::moveEmitter)
+            }
+            return
         }
-
         val controller = player ?: return
-        // 播放时长只在"真的在播且没在离系淡出"时累加
-        if (playbackSystemId != null && fadeOutUntilSeconds == null) {
-            playbackElapsedSeconds += deltaSeconds
+        if (leaveFadeStartedAtSeconds == null) {
+            starDirection?.let(::moveEmitter)
+            playbackElapsedSeconds += dt
         }
-
-        // ---- 唱片机压低：开始那一刻立刻半音，30 s 内到 0 ----
-        if (musicBoxPlaying && duckStartedAtSeconds == null && playbackSystemId != null) {
-            duckStartedAtSeconds = nowSeconds
-            duckBaseFraction = lifecycleFraction(playbackElapsedSeconds)
-            Log.i(
-                TAG_STAR_MUSIC,
-                "STAR-MUSIC: 唱片机开始播放 → 背景音立刻减半 " +
-                    "基准=${"%.2f".format(Locale.US, duckBaseFraction ?: 1f)} ${DUCK_FADE_SECONDS.toInt()}s 内消失",
-            )
-        }
-
-        // ---- 生命周期：120 s 到点释放（不再重播，见 finishedSystemId） ----
         if (playbackElapsedSeconds >= LIFETIME_SECONDS) {
-            finishPlayback("抵达背景音 ${LIFETIME_SECONDS.toInt()}s 生命周期结束")
+            finishPlayback("抵达背景音生命周期结束")
             return
         }
-        // 唱片机压低走完 30 s：已经听不见了，释放播放器（资源还给平台）
-        val duckStart = duckStartedAtSeconds
-        if (duckStart != null && nowSeconds - duckStart >= DUCK_FADE_SECONDS) {
-            finishPlayback("唱片机已接管，背景音 ${DUCK_FADE_SECONDS.toInt()}s 内消失完毕")
-            return
-        }
-
-        applyVolume(controller, nowSeconds)
+        applyVolume(controller, nowSeconds, musicBoxPlaying)
     }
 
     /**
@@ -279,14 +235,8 @@ class StarMusicRig : AutoCloseable {
      * @param controller 正在播的播放器
      * @param nowSeconds 帧时钟（秒）
      */
-    private fun applyVolume(controller: AudioStreamPlayerController, nowSeconds: Double) {
+    private fun applyVolume(controller: AudioStreamPlayerController, nowSeconds: Double, musicBoxPlaying: Boolean) {
         var fraction = lifecycleFraction(playbackElapsedSeconds)
-        val duckStart = duckStartedAtSeconds
-        val duckBase = duckBaseFraction
-        if (duckStart != null && duckBase != null) {
-            val sinceDuck = (nowSeconds - duckStart).coerceAtLeast(0.0)
-            fraction = (duckBase * DUCK_INITIAL_FRACTION * (1.0 - sinceDuck / DUCK_FADE_SECONDS)).toFloat()
-        }
         // 起播渐入 2 s
         val fadeInSeconds = FADE_IN_MILLIS / 1000.0
         val fadeIn = (playbackElapsedSeconds / fadeInSeconds).coerceIn(0.0, 1.0).toFloat()
@@ -297,6 +247,13 @@ class StarMusicRig : AutoCloseable {
             val leaveSeconds = FADE_OUT_MILLIS / 1000.0
             val leave = (1.0 - (nowSeconds - leaveStart) / leaveSeconds).coerceIn(0.0, 1.0).toFloat()
             fraction *= leave
+        }
+        val wasDucking = mix.ducking
+        fraction = mix.level(nowSeconds, lastRadii, musicBoxPlaying, fraction)
+        if (!wasDucking && mix.ducking) Log.i(TAG_STAR_MUSIC, "STAR-MUSIC: 唱片机接管，立即减半，30s 内消失")
+        if (mix.finished) {
+            finishPlayback(if (lastRadii >= 20.0) "超出播放距离" else "唱片机接管")
+            return
         }
         val target = (fraction * MASTER_VOLUME).coerceIn(0f, MASTER_VOLUME)
         val previous = lastAppliedVolume
@@ -317,10 +274,7 @@ class StarMusicRig : AutoCloseable {
         playbackSystemId = null
         leaveFadeStartedAtSeconds = null
         fadeOutUntilSeconds = null
-        duckStartedAtSeconds = null
-        duckBaseFraction = null
         playbackElapsedSeconds = 0.0
-        if (finished != null) finishedSystemId = finished
         Log.i(TAG_STAR_MUSIC, "STAR-MUSIC: 播放结束（$reason）system=$finished")
     }
 
@@ -355,7 +309,7 @@ class StarMusicRig : AutoCloseable {
             when {
                 systemId == null && playbackSystemId == null -> "不在行星系"
                 systemId != null && playbackSystemId == systemId -> "正在播"
-                systemId != null && renderedSystemId == systemId -> "已就绪待起播"
+                systemId != null && renderedSystemId == systemId -> "已缓存，等待跃迁抵达"
                 systemId != null && (renderingSystemId == systemId || requested == systemId) -> "渲染中"
                 systemId != null -> "未请求"
                 else -> "离系淡出中"
@@ -368,12 +322,8 @@ class StarMusicRig : AutoCloseable {
                 elapsed < LIFETIME_FADE_START_SECONDS -> "满幅"
                 else -> "衰减"
             }
-        val duck =
-            when {
-                duckStartedAtSeconds == null -> "否"
-                else -> "是"
-            }
-        return "中央天体背景音乐：当前系=${systemId ?: "—"} 状态=$state " +
+        val duck = if (mix.ducking && player != null) "是" else "否"
+        return "中央天体背景音乐：当前系=${systemId ?: "—"} 状态=$state 中心距=${"%.2f".format(Locale.US, lastRadii)}R " +
             "已渲好=${renderedSystemId ?: "—"} 渲染中=${renderingSystemId ?: "—"} " +
             "渲染请求=${requested ?: "—"} 线程=${if (renderThread?.isAlive == true) "活" else "无"} " +
             "音源=${if (emitter?.valid == true) "有" else "无"} 距离=${EMITTER_DISTANCE_M}m " +
@@ -478,8 +428,6 @@ class StarMusicRig : AutoCloseable {
      */
     private fun tryStart(nowSeconds: Double, systemId: String) {
         if (renderedSystemId != systemId) return
-        // 本系本次抵达已经播完：不再自动重播（见 finishedSystemId）
-        if (finishedSystemId == systemId) return
         val pcm = pcmHolder.get() ?: return
         val entity = ensureEmitter() ?: return
         val controller =
@@ -511,8 +459,7 @@ class StarMusicRig : AutoCloseable {
         fadeOutUntilSeconds = null
         leaveFadeStartedAtSeconds = null
         playbackElapsedSeconds = 0.0
-        duckStartedAtSeconds = null
-        duckBaseFraction = null
+        mix = BodyMusicMix()
         lastAppliedVolume = 0f
         runCatching {
             controller.setVolume(0f)
@@ -684,12 +631,6 @@ class StarMusicRig : AutoCloseable {
 
         /** 开始衰减的时刻（秒）：第 1 分钟整开始降，到第 2 分钟为 0（需求第 5 条）。 */
         private const val LIFETIME_FADE_START_SECONDS = 60.0
-
-        /** 唱片机压低后完全消失的时长（秒）：需求"30 秒内逐渐消失"。 */
-        private const val DUCK_FADE_SECONDS = 30.0
-
-        /** 唱片机开始播放那一刻立刻降到的比例：需求"音量立刻减半"。 */
-        private const val DUCK_INITIAL_FRACTION = 0.5f
 
         /**
          * 单帧最大计入的生命周期（秒）。

@@ -12,7 +12,6 @@ import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.PortalWorldComponent
 import com.pico.spatial.core.ecs.TransformComponent
-import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
 import com.pico.spatial.core.ecs.resource.MeshResource
@@ -36,7 +35,6 @@ import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.blackhole.BlackHoleGlowPaths
-import com.spacetraveler.blackhole.GravitationalLens
 import com.spacetraveler.blackhole.adapter.BlackHoleLensBakeJob
 import com.spacetraveler.blackhole.adapter.createBlackHoleLensTexture
 import com.spacetraveler.compact.CompactStructure
@@ -82,7 +80,6 @@ import com.spacetraveler.surface.SurfaceViewRasterizer
 import com.spacetraveler.surface.T2TakeoverDecision
 import com.spacetraveler.surface.T2TakeoverGate
 import com.spacetraveler.surface.WindowContentState
-import com.spacetraveler.surface.isNightSide
 import com.spacetraveler.surface.sunElevationCos
 import com.spacetraveler.surface.SURFACE_VIEW_SLICE_COUNT
 import com.spacetraveler.surface.TerrainHeightField
@@ -149,6 +146,7 @@ import com.spacetraveler.universe.adapter.ORBIT_LINE_LOCKED_HALF_WIDTH_DEG
 import com.spacetraveler.universe.adapter.ORBIT_RING_GROUP_COUNT
 import com.spacetraveler.universe.adapter.OrbitRingPath
 import com.spacetraveler.universe.adapter.PERIPHERAL_STAR_MAGNITUDE_LIMIT
+import com.spacetraveler.universe.ORBIT_RING_DRAW_STYLE
 import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
 import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.PlanetRings
@@ -193,6 +191,7 @@ import com.spacetraveler.universe.adapter.createProceduralStarPointMesh
 import com.spacetraveler.universe.adapter.createSkyCoverEntity
 import com.spacetraveler.universe.adapter.createSkyCoverMesh
 import com.spacetraveler.universe.adapter.createSkyDomeEntity
+import com.spacetraveler.universe.StarGlareOptics
 import com.spacetraveler.universe.adapter.createStarHaloMesh
 import com.spacetraveler.universe.adapter.createStarPointMesh
 import com.spacetraveler.universe.adapter.createStarfieldEntity
@@ -731,11 +730,8 @@ class PortholeSpace(
     /** 上一帧光斑方向；`null` = 现在没有眩光。 */
     private var starGlareDirection: Vec3? = null
 
-    /** 上一帧光斑半角（度）。 */
-    private var starGlareHalfAngleDeg: Float = -1f
-
-    /** 上一帧光斑亮度（三通道均值）；只用来判断"值不值得重建"。 */
-    private var starGlareBrightness: Float = -1f
+    /** 最近一次天体快照给出的基础光斑颜色和角径。 */
+    private var starGlareColor: StarGlare? = null
 
     /**
      * 地面天空太阳盘（Phase 2.2）的**四边形网格**。
@@ -1813,21 +1809,7 @@ class PortholeSpace(
     /** 当前正在画的那颗恒星（`null` = 这一层没装）。 */
     private var starBody: SkyBody? = null
 
-    /**
-     * 当前背景星空生效的**引力透镜**（`null` = 不透镜）。
-     *
-     * 只有"黑洞当中心天体、且已到站"时才非空。它是星点网格的**烘焙输入**，
-     * 一变就得重建三层星点（见 [applySkyLens]）。
-     *
-     * ## 为什么用固定角径而不是跟着阴影的瞬时角径
-     *
-     * 超巡中各扇窗的阴影角径被 `CelestialDepthCompression` 连续压缩（2°–14°），
-     * 星点网格的建造成本约 0.3–0.5 s/层。若角径逐帧变化就逐帧重建，
-     * 一次进近会卡十几次。所以取**到站角径**（[LENS_SHADOW_HALF_ANGLE_DEG] 由
-     * 到站 14° 阴影定标）作常量：进近过程中阴影还很小，环看着略大一点，
-     * 到站时环正好压在阴影外侧 —— 观感上就是"越来越像一个黑洞"。
-     */
-    private var skyLens: GravitationalLens? = null
+    private val skyLens = SkyLensRig(earthDiscUploadExecutor)
 
     /** 星体表面扰动的种子；同一个种子始终给出同一个表面（便于 A/B 对比截图）。 */
     private var starSeed: Long = STAR_DEFAULT_SEED
@@ -2179,6 +2161,7 @@ class PortholeSpace(
             val dustAttached = attachStarDustIfReady(rig)
             // 系统天体层：已经抵达过行星系时，新窗也要立刻挂上（否则新窗里没有主星 / 行星）
             attachBodyImpostorIfReady(rig)
+            if (starGlareDirection != null) attachStarGlareIfReady(rig)
             // 虚空星系层：进过虚空档之后新建的窗也要立刻挂上（否则新窗里一片黑）
             attachVoidGalaxiesIfReady(rig)
             // 导航层（轨道弧 / 逃逸圈）：这两层是"按事件刷新"的，只有状态变化时才重建网格。
@@ -2187,7 +2170,7 @@ class PortholeSpace(
             // 这类"状态早于窗"的漏挂也是一条独立成因）。
             attachOrbitRingsIfReady(rig)
             for (groupIndex in 0 until ORBIT_RING_GROUP_COUNT) {
-                state.orbitGroups[groupIndex]?.let { setEntityVisible(it, orbitRingsVisible) }
+                state.orbitGroups[groupIndex]?.let { setEntityVisible(it, orbitRingsVisible && orbitGroupActive[groupIndex]) }
             }
             attachEscapeRingIfReady(rig)
             state.escape?.let { setEntityVisible(it, escapeRingAxis != null) }
@@ -3500,7 +3483,8 @@ class PortholeSpace(
                         // 两片水幕都是单面薄壳，从哪边看都得有：不剔除
                         setCullingMode(MaterialCullingMode.NONE)
                         setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
-                        setDepthTest(true)
+                        // 仅在舷窗的宇宙世界叠色。梭壁是方向采样面，不参与天体深度竞争。
+                        setDepthTest(false)
                         // 自发光：走色调映射会把"水幕"压成灰
                         setApplyToneMapping(false)
                         setOpacity(1f)
@@ -3981,7 +3965,7 @@ class PortholeSpace(
         if (direction != null) {
             setEntityPosition(entity, direction.toVector3().normalize().times(radiusM))
         }
-        val halfSizeM = VoidGalaxyImpostorScale.halfSizeM(radiusM, halfAngleDegrees)
+        val halfSizeM = VoidGalaxyImpostorScale.halfSizeM(radiusM, halfAngleDegrees, expanded = true)
         val changed =
             halfSizeM > 0f &&
                 (voidGalaxyImpostorHalfSizeM <= 0f ||
@@ -4150,7 +4134,6 @@ class PortholeSpace(
      * 各类型登陆视觉留后续单独规划。
      *
      * @param bodies [SystemSkyFromCruise] 摊出的天体（主星在前）
-     * @param centerRadiusAu 中心天体物理半径（AU）
      * @param centerDistanceAu 船到中心距离（AU）
      * @param arrivalDistanceAu 到站落点距（AU）
      * @param system 行星系（行星 BodyScale / 代理用）
@@ -4158,7 +4141,6 @@ class PortholeSpace(
      */
     fun updateCruiseSkyBodies(
         bodies: List<SkyBody>,
-        centerRadiusAu: Double,
         centerDistanceAu: Double,
         arrivalDistanceAu: Double,
         system: PlanetarySystem,
@@ -4174,6 +4156,8 @@ class PortholeSpace(
             return
         }
         val lead = bodies.first()
+        // 到站和巡航都画同一发光区。接触判定另取事件视界，不能在交接帧换半径。
+        val centerRadiusAu = com.spacetraveler.universe.SystemSkyLayout.renderRadiusAu(system, centerDistanceAu)
         // 眩光跟着"这一帧窗外画的那颗星"走（颜色 / 方向都取它，不另算一遍）
         showStarGlareOf(bodies)
         // 中心天体的温度：只影响**光球质感**（米粒对比度 / 黑子覆盖率），颜色由顶点色给。
@@ -4219,7 +4203,10 @@ class PortholeSpace(
             }
         val displayLead =
             lead.copy(
-                halfAngleDegrees = bodyHalfAngleDegrees.toFloat().coerceAtLeast(0.001f),
+                // 远处的光球和眩光使用同一显示下限。物理角径仍供曝光和飞行判断。
+                halfAngleDegrees = bodyHalfAngleDegrees.toFloat().coerceAtLeast(
+                    if (lead.isStar) StarGlareModel.GLARE_UNITY_HALF_ANGLE_DEG else 0.001f,
+                ),
                 physicalHalfAngleDegrees =
                     Math.toDegrees(
                         asin((centerRadiusAu / centerDistanceAu).coerceIn(0.0, 1.0)),
@@ -7059,9 +7046,6 @@ class PortholeSpace(
         val direction = body.direction
         if (direction.lengthSquared() < 0.5f) return
         starBody = body
-        // 到站后再挂球（新开窗 / 换窗）：透镜已经该生效，挂完就得让星空跟着扭曲，
-        // 否则补建出来的星点与"这一刻的黑洞"对不上
-        refreshSkyLens()
         skyBodies = listOf(body)
         // 每个天体一套自己的表面：种子由**天体名**派生（label 是系统的稳定编号，如
         // `A1656-G3-S2 A`）。同一个系统永远是同一张表面，换一个系统就换一套米粒 /
@@ -7134,7 +7118,9 @@ class PortholeSpace(
                             surfaceTexture = resources.surfaceTexture,
                             coronaTexture = resources.coronaTexture,
                             photosphereColor = resources.surface.appearance.baseColor,
-                            glowColor = resources.surface.glowColor,
+                            glowColor = if (resources.surface.style == CenterBodySurfaceStyle.PHOTOSPHERE) {
+                                StarCorona.glowTint(resources.surface.appearance.baseColor)
+                            } else resources.surface.glowColor,
                             glowEdgeRatio = resources.coronaEdgeRatio,
                             approach = approach,
                             starSkyDirection = direction.toVector3(),
@@ -7302,6 +7288,7 @@ class PortholeSpace(
                                     createCoronaTexture(
                                         sizePx = PLACEHOLDER_TEXTURE_SIZE_PX,
                                         seed = starSeed,
+                                        photosphereGlow = surface.style == CenterBodySurfaceStyle.PHOTOSPHERE,
                                     ),
                                     "日冕贴图（兜底）",
                                 ).also { starCoronaTexture = it },
@@ -7438,11 +7425,12 @@ class PortholeSpace(
                     Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 圆面占位贴图失败 -> ${it.message}")
                 }
                 .getOrNull()
+        val photosphereGlow = surface.style == CenterBodySurfaceStyle.PHOTOSPHERE
         starCoronaTexture =
             if (bakeCorona) {
                 runCatching {
                         persistSharedResource(
-                            createCoronaTexture(PLACEHOLDER_TEXTURE_SIZE_PX, seed = starSeed),
+                            createCoronaTexture(PLACEHOLDER_TEXTURE_SIZE_PX, seed = starSeed, photosphereGlow = photosphereGlow),
                             "日冕贴图（占位）",
                         )
                     }
@@ -7454,9 +7442,7 @@ class PortholeSpace(
                 null
             }
         starLimbTexture =
-            if (surface.style == CenterBodySurfaceStyle.PHOTOSPHERE &&
-                StarLimbStructures.hasStructures(surface.appearance)
-            ) {
+            if (photosphereGlow && StarLimbStructures.hasStructures(surface.appearance)) {
                 runCatching {
                         persistSharedResource(
                             createLimbStructureTexture(PLACEHOLDER_TEXTURE_SIZE_PX, surface.appearance),
@@ -7476,6 +7462,7 @@ class PortholeSpace(
                 appearance = surface.appearance,
                 seed = starSeed,
                 bakeCorona = bakeCorona,
+                photosphereGlow = photosphereGlow,
             ).start()
         val placeholderMs = (System.nanoTime() - startedAtNanos) / 1_000_000
         Log.i(
@@ -7793,6 +7780,7 @@ class PortholeSpace(
      * 只脱离实体，**不释放网格与贴图**：下一次还会用到，而重建要 0.5–1 s。
      */
     private fun detachStarLayer() {
+        skyLens.clear()
         if (starBody == null && worldRigs.none { it.star != null }) return
         worldRigs.forEach { rig ->
             rig.star?.detach()
@@ -7803,136 +7791,15 @@ class PortholeSpace(
         // 它会以"远点"尺寸出现，看起来像一颗坏掉的恒星
         starArrivalApproachElapsedSeconds = null
         starApproachProgress = 1f
-        // 中心天体没了 ⇒ 黑洞那种"星空被拽向一点"的扭曲也必须撤掉，
-        // 否则离开黑洞系之后整片星空仍然是变形的（且再也解释不了）
-        applySkyLens(null)
     }
 
-    /**
-     * 让背景星空按**当前中心天体**施加 / 撤销引力透镜（黑洞周围的环境扭曲）。
-     *
-     * ## 为什么必须重建网格
-     *
-     * 透镜改的是**星点位置**（顶点），平台没有"按材质参数扭曲顶点"的通道；
-     * 星点 / 晕圈 / 轻量星点三份网格又是全场景共用的。所以只能
-     * 摘实体 → 关共用网格 → 重新登记 (`requestedSharedLayers`)，
-     * 由 [pumpSkyLayers] 分帧建（一层一帧，见它的说明）。
-     * 观感代价：星点在 1 s 内逐层消失再逐层回来；只在**进站 / 离站**各发生一次。
-     *
-     * ## 幂等
-     *
-     * 上游每帧都会调（`setStarApproachProgress` / `showCenterBodySphere`），
-     * 判据是 [GravitationalLens.matches]（方向 2°、角径 10% 容差）：
-     * 落在容差里就只更新引用，**不重建**。
-     *
-     * ## 网格还没建时
-     *
-     * 什么都不做 —— 下一次 `buildSharedLayerMesh` 取网格时自然带上新透镜。
-     *
-     * @param lens 新透镜；`null` = 撤销（未透镜的星空）
-     */
-    private fun applySkyLens(lens: GravitationalLens?) {
-        if ((lens == null && skyLens == null) || (lens != null && lens.matches(skyLens))) return
-        skyLens = lens
-        val layers =
-            buildList {
-                if (sharedStarPointMesh != null) add(SharedSkyLayer.STAR_POINTS)
-                if (sharedStarHaloMesh != null) add(SharedSkyLayer.STAR_HALOS)
-                if (sharedStarPointLightMesh != null) add(SharedSkyLayer.STAR_POINTS_LIGHT)
-            }
-        if (layers.isEmpty()) {
-            Log.i(
-                TAG_PORTHOLE_SPACE,
-                "PORTHOLE-SPACE: 星空引力透镜已登记（网格未建，下次建时生效） ${
-                    lens?.let { describeLens(it) } ?: "无"
-                }",
-            )
-            return
-        }
-        var detached = 0
-        worldRigs.forEach { rig ->
-            rig.starPoints?.let { entity ->
-                runCatching { rig.skyAnchor.removeChild(entity) }
-                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "LENS-REBUILD: 摘星点实体失败 -> ${it.message}") }
-                rig.rotatingEntities.remove(entity)
-                rig.starPoints = null
-                detached++
-            }
-            rig.starHalos?.let { entity ->
-                runCatching { rig.skyAnchor.removeChild(entity) }
-                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "LENS-REBUILD: 摘晕圈实体失败 -> ${it.message}") }
-                rig.rotatingEntities.remove(entity)
-                rig.starHalos = null
-                detached++
-            }
-            rig.lightStarPoints?.let { entity ->
-                runCatching { rig.skyAnchor.removeChild(entity) }
-                    .onFailure {
-                        Log.w(TAG_PORTHOLE_SPACE, "LENS-REBUILD: 摘轻量星点实体失败 -> ${it.message}")
-                    }
-                rig.rotatingEntities.remove(entity)
-                rig.lightStarPoints = null
-                detached++
-            }
-        }
-        // 关掉共用网格：下一次 `pumpSkyLayers` 会用新透镜重新烘顶点
-        sharedStarPointMesh?.let { closeQuietly(it, "星点网格（透镜重建）") }
-        sharedStarPointMesh = null
-        sharedStarHaloMesh?.let { closeQuietly(it, "晕圈网格（透镜重建）") }
-        sharedStarHaloMesh = null
-        sharedStarPointLightMesh?.let { closeQuietly(it, "轻量星点网格（透镜重建）") }
-        sharedStarPointLightMesh = null
-        requestedSharedLayers += layers
-        Log.i(
-            TAG_PORTHOLE_SPACE,
-            "PORTHOLE-SPACE: 星空引力透镜${if (lens == null) "撤销" else "生效"} ${
-                lens?.let { describeLens(it) } ?: "无"
-            } 摘实体=${detached}件 重建层=${layers.joinToString("/") { it.label }}",
+    private fun refreshSkyLens() {
+        skyLens.update(
+            skyBodies.firstOrNull(), skySphereMesh, sharedStarPointMesh, sharedStarHaloMesh,
+            sharedStarPointLightMesh, sharedProceduralStarMesh,
         )
     }
 
-    /** 透镜的一行读数（日志用）：阴影半角 / 爱因斯坦环半角 / 中心方向。 */
-    private fun describeLens(lens: GravitationalLens): String =
-        "阴影=${"%.2f".format(Math.toDegrees(lens.shadowHalfAngleRad))}° " +
-            "环=${"%.2f".format(Math.toDegrees(lens.einsteinHalfAngleRad))}°"
-
-    /**
-     * 按"当前中心天体 + 到站进度"决定透镜该开还是该关（幂等，可每帧调）。
-     *
-     * 开：中心天体是黑洞，且已到站（[LENS_APPLY_PROGRESS]）—— 此时阴影已到 14°，
-     * 环落在 20° 的一圈上。
-     * 关：其余全部情况（恒星 / 中子星 / 白矮星 / 还没到站 / 已经离站）。
-     *
-     * 走 `applySkyLens` 而不是直接写字段，是因为"开 / 关"都可能要重建三层星点网格 ——
-     * 那份逻辑只该有一处。
-     */
-    private fun refreshSkyLens() {
-        val body = starBody
-        val lens =
-            if (body != null &&
-                body.kind == SkyBodyKind.BLACK_HOLE &&
-                starApproachProgress >= LENS_APPLY_PROGRESS
-            ) {
-                GravitationalLens.of(
-                    DoubleVec3(
-                        body.direction.x.toDouble(),
-                        body.direction.y.toDouble(),
-                        body.direction.z.toDouble(),
-                    ),
-                    Math.toRadians(LENS_SHADOW_HALF_ANGLE_DEG),
-                )
-            } else {
-                null
-            }
-        applySkyLens(lens)
-    }
-
-    /**
-     * 安排一次延迟重试：连续失败按 1 → 2 → 4 → 8 s 退避（上限 8 s）。
-     *
-     * 上限 8 s 的理由：天体重建一次要 0.5–1 s，退避过短等于没有退避（每帧一发），
-     * 过长会让"资源池临时紧张"这种可恢复故障看起来像永久坏了。
-     */
     private fun scheduleStarLayerRetry() {
         starLayerRetryDelayMs =
             if (starLayerRetryDelayMs <= 0L) {
@@ -8006,8 +7873,9 @@ class PortholeSpace(
      *
      * @param elapsedSeconds 场景累计秒数（由组合根维护，单调递增）
      * @param deltaSeconds 距上一帧的秒数（抵达逼近动画按它推进）；`<= 0` 不推进动画
+     * @param viewForward 与舷窗判档共用的观察前向，已转换到舱内坐标。
      */
-    fun updateStarAnimation(elapsedSeconds: Float, deltaSeconds: Float = 0f) {
+    fun updateStarAnimation(elapsedSeconds: Float, deltaSeconds: Float, viewForward: Vec3) {
         // 后台烘焙完成的贴图在这里换到活着的实体上：帧线程只做 setPixels + 建贴图（几毫秒），
         // 零测地线的 5.6 s 在后台线程里跑完（BlackHoleLensBakeJob）
         pollBlackHoleBake()
@@ -8019,13 +7887,27 @@ class PortholeSpace(
         // 恒星在远处还是个 impostor 时（`starBody == null`），进度若被那句早退拦住，
         // 就会永远停在 0 —— 旧的"扑面只动真球"实现正好把这个缺陷遮住了。
         advanceStarArrivalApproach(deltaSeconds)
-        if (starBody == null) return
+        refreshSkyLens()
+        val direction = starGlareDirection
+        val glare = starGlareColor
+        val body = starBody
+        if (body == null && direction == null) return
+        // 先把头显前向转回天球系。即使飞船静止，转头仍会改变观察夹角。
+        val forward = effectiveSkyRotation?.conjugate()?.rotate(viewForward) ?: viewForward
+        if (direction != null && glare != null) {
+            worldRigs.forEach { it.glare?.update(direction, glare, forward) }
+        }
+        if (body == null) return
         val eye = eyeWorldM.toVector3()
         worldRigs.forEach { rig ->
             val star = rig.star ?: return@forEach
-            // 视觉光照自适应：近看压暗光球与日冕，让米粒 / 黑子的层次回来；
-            // 远看满亮度（"越远看起来越亮"）。增益只写材质基色，不动几何。
-            star.setSurfaceExposure(surfaceExposureGainOf(star))
+            val gain = surfaceExposureGainOf(star)
+            if (body.isStar) {
+                val focus = StarGlareOptics.alignment(star.skyDirection.toVec3(), forward)
+                star.setSurfaceExposure(StarGlareOptics.discGain(gain, focus), StarGlareOptics.coronaGain(focus))
+            } else {
+                star.setSurfaceExposure(gain)
+            }
             star.updateAnimation(elapsedSeconds, eye)
         }
     }
@@ -8167,7 +8049,7 @@ class PortholeSpace(
         val lockedCount = paths.count { it.halfWidthDegrees > ORBIT_LINE_HALF_WIDTH_DEG }
         val previousLockedCount = orbitRingLockedCount
         orbitRingLockedCount = lockedCount
-        // 按半长轴顺序（`paths` 与 `system.planets` 同序、内→外）均分成 [ORBIT_RING_GROUP_COUNT] 组。
+        // 有小行星带时末组保留给整片尘带，行星仍按半长轴顺序分组。
         val groups = splitOrbitRingGroups(paths)
         // 哪些组属于当前行星系：分不到线的组必须显式收掉，不能沿用上一次行星系的网格（BUG-0278）。
         val shouldShow = orbitGroupShouldShow(paths)
@@ -8588,7 +8470,7 @@ class PortholeSpace(
         }
         val glare =
             StarGlareModel.glareOfBody(
-                physicalHalfAngleDeg = lead.halfAngleDegrees,
+                physicalHalfAngleDeg = lead.effectivePhysicalHalfAngleDegrees,
                 red = lead.red,
                 green = lead.green,
                 blue = lead.blue,
@@ -8597,24 +8479,8 @@ class PortholeSpace(
     }
 
     /**
-     * 显示 / 刷新**中央恒星的眩光**（视觉适应后的圆形平面光源）。
-     *
-     * ## 为什么单独一层，而不是把恒星 impostor 画大一点
-     *
-     * 恒星 impostor 的角径是 `asin(R/d)`，它决定"恒星本体看起来多大"，必须是真的。
-     * 眩光是眼球的过载扩散，**比本体大、比本体暗、随距离改变**，而且要在换 3D 球之前
-     * 淡出到 0。两者绑在一起就没法在"看得清表面"时把眩光收掉。
-     *
-     * 几何与材质完全复用 impostor 那一套（同一张贴图、同一个加法混合样式），
-     * 半径取 [SkyLayerRadii.bodyImpostorRadiusM] **再近一档**（× 0.995）：
-     * 加法混合本身不需要遮挡，但近一档能保证它画在恒星本体之后、被深度测试放行，
-     * 换球那一帧也不会与 3D 球面互相穿插。
-     *
-     * 去重：光斑半角变化 < [STAR_GLARE_REBUILD_HALF_ANGLE_DEG] 且亮度变化 < 0.02 时不重建
-     * （超巡时恒星角径逐帧微变，每帧重建 1 个四边形不值得，但重建代价也就 1 个 quad）。
-     *
-     * @param direction 恒星的天球方向（与窗外那一帧同源）
-     * @param glare 眩光（半角 + 颜色）；`null` 视同清空
+     * 只在第一次显示时建一次单位板。角径、颜色和偏轴散射交给 [StarGlareLayer]，
+     * [updateStarAnimation] 以同一帧的天球旋转和头显前向更新。
      */
     fun showStarGlare(direction: Vec3, glare: StarGlare?) {
         if (glare == null || !glare.isVisible) {
@@ -8624,86 +8490,47 @@ class PortholeSpace(
         val normalized = direction.normalized().let {
             if (it.lengthSquared() < 0.5f) Vec3.FORWARD else it
         }
-        val previousDirection = starGlareDirection
-        val directionChanged =
-            previousDirection == null || Vec3.dot(previousDirection, normalized) < STAR_GLARE_REBUILD_DOT
-        val halfAngleChanged =
-            kotlin.math.abs(starGlareHalfAngleDeg - glare.halfAngleDegrees) > STAR_GLARE_REBUILD_HALF_ANGLE_DEG
-        val brightnessChanged =
-            kotlin.math.abs(starGlareBrightness - (glare.red + glare.green + glare.blue) / 3f) >
-                STAR_GLARE_REBUILD_BRIGHTNESS
-        if (starGlareMesh != null && !directionChanged && !halfAngleChanged && !brightnessChanged) {
-            // 不需要重建，但可能刚新建了一扇窗 —— 补挂一次
-            worldRigs.forEach { rig ->
-                if (rig.glare == null) attachStarGlareIfReady(rig)
-                rig.glare?.let { setEntityVisible(it, true) }
-            }
-            return
-        }
-        val body =
-            SkyBody(
-                direction = normalized,
-                halfAngleDegrees = glare.halfAngleDegrees.coerceAtLeast(0.01f),
-                red = glare.red.coerceIn(0f, 1f),
-                green = glare.green.coerceIn(0f, 1f),
-                blue = glare.blue.coerceIn(0f, 1f),
-                kind = SkyBodyKind.STAR,
-                label = "star-glare",
-            )
-        val radiusM = SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.995f
-        val model = createBodyImpostorMeshModel(listOf(body), radiusM)
-        val existing = starGlareMesh
-        if (existing == null) {
-            val mesh =
-                runCatching { createBodyImpostorMesh(model, radiusM) }
-                    .onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 恒星光斑网格失败 -> ${it.message}") }
-                    .getOrNull()
-                    ?: return
-            starGlareMesh = mesh
+        if (starGlareMesh == null) {
+            val board = starBillboardMesh(halfSizeM = 1f, distanceM = 0f, color = LinearRgb(1f, 1f, 1f))
+            starGlareMesh = runCatching {
+                createStarMeshResource(board, starBillboardBoundingBox(board), "StarGlare")
+            }.onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 恒星光斑网格失败 -> ${it.message}") }
+                .getOrNull() ?: return
             Log.i(
                 TAG_PORTHOLE_SPACE,
                 "PORTHOLE-SPACE: 恒星光斑已装上 半角=${"%.2f".format(glare.halfAngleDegrees)}° " +
                     "亮度=${"%.2f".format(starGlareBrightnessOf(glare))}",
             )
-            worldRigs.forEach { attachStarGlareIfReady(it) }
-        } else {
-            runCatching { existing.replaceWithMeshModel(model, bodyImpostorBoundingBox(radiusM)) }
-            worldRigs.forEach { rig ->
-                attachStarGlareIfReady(rig)
-                rig.glare?.let { setEntityVisible(it, true) }
-            }
         }
+        worldRigs.forEach { attachStarGlareIfReady(it) }
         starGlareDirection = normalized
-        starGlareHalfAngleDeg = glare.halfAngleDegrees
-        starGlareBrightness = starGlareBrightnessOf(glare)
+        starGlareColor = glare
     }
 
     /** 收起恒星眩光（恒星已经近到能看清表面，交给 3D 恒星球）。 */
     fun clearStarGlare() {
-        if (starGlareMesh == null && starGlareDirection == null) return
-        worldRigs.forEach { rig -> rig.glare?.let { setEntityVisible(it, false) } }
+        if (starGlareDirection == null) return
+        worldRigs.forEach { it.glare?.hide() }
         starGlareDirection = null
-        starGlareHalfAngleDeg = -1f
-        starGlareBrightness = -1f
+        starGlareColor = null
     }
 
-    /**
-     * 眩光的"亮度标量"（三通道均值）：只用于判断要不要重建网格。
-     *
-     * 单独取均值而不是逐通道比较：色温在超巡中不变，变的是亮度，
-     * 逐通道比较只会让重建更频繁。
-     */
+    /** 日志所用的基础亮度，未计入视角。 */
     private fun starGlareBrightnessOf(glare: StarGlare): Float = (glare.red + glare.green + glare.blue) / 3f
 
     /** 把恒星眩光实体挂到一扇窗的天球根上。 */
     private fun attachStarGlareIfReady(rig: SkyRig): Boolean {
         if (rig.glare != null) return true
         val mesh = starGlareMesh ?: return false
-        val entity = createAdditiveSkyEntity(mesh, "UniverseStarGlare") ?: return false
-        skyRotation?.let { rotation -> applyRotation(entity, rotation.toSdkQuat()) }
-        rig.skyAnchor.addChild(entity)
-        rig.glare = entity
-        rig.rotatingEntities += entity
+        val layer = runCatching {
+            StarGlareLayer(mesh, sharedStarGlareTexture(central = true), SkyLayerRadii.bodyImpostorRadiusM(skyRadiusM) * 0.995f)
+        }.onFailure { Log.w(TAG_PORTHOLE_SPACE, "PORTHOLE-SPACE: 恒星光斑挂载失败 -> ${it.message}") }
+            .getOrNull() ?: return false
+        effectiveSkyRotation?.let { applyRotation(layer.root, it.toSdkQuat()) }
+        rig.skyAnchor.addChild(layer.root)
+        scaleSkyLayerEntity(layer.root, skyLayerRadiusScale)
+        rig.glare = layer
+        rig.rotatingEntities += layer.root
         return true
     }
 
@@ -8727,7 +8554,7 @@ class PortholeSpace(
     private fun attachOrbitRingGroupIfReady(rig: SkyRig, groupIndex: Int): Boolean {
         if (rig.orbitGroup(groupIndex) != null) return true
         val mesh = orbitGroupMeshes[groupIndex] ?: return false
-        val entity = createAdditiveLineEntity(mesh, "UniverseOrbitArcs$groupIndex") ?: return false
+        val entity = createSkyLineEntity(mesh, "UniverseOrbitArcs$groupIndex", ORBIT_RING_DRAW_STYLE) ?: return false
         skyRotation?.let { rotation -> applyRotation(entity, rotation.toSdkQuat()) }
         rig.skyAnchor.addChild(entity)
         rig.setOrbitGroup(groupIndex, entity)
@@ -8747,7 +8574,7 @@ class PortholeSpace(
     }
 
     /**
-     * 建一份**无贴图**的加法线实体（轨道弧 / 将来的导航辅助线用）。
+     * 建无贴图的天球网格。轨道和小行星带走普通透明混合，视界线保留加法。
      *
      * 与 [createAdditiveSkyEntity] 的唯一区别是**不设基色贴图**：
      * 那张贴图是"中心亮、边缘圆的径向衰减图"，贴到细长四边形带上会在每一段中间
@@ -8757,16 +8584,20 @@ class PortholeSpace(
      * @param mesh 共用网格
      * @param name 实体名（日志 / 调试）
      */
-    private fun createAdditiveLineEntity(mesh: MeshResource, name: String): Entity? =
+    private fun createSkyLineEntity(
+        mesh: MeshResource,
+        name: String,
+        style: SkyLayerDrawStyle = SKY_ADDITIVE_DRAW_STYLE,
+    ): Entity? =
         runCatching {
                 ModelEntity(
                         mesh = mesh,
                         material =
-                            UnlitMaterial.create(SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending())
+                            UnlitMaterial.create(style.blending.toSdkBlending())
                                 .apply {
                                     setBaseColor(Color4.WHITE)
                                     setCullingMode(MaterialCullingMode.NONE)
-                                    setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
+                                    setDepthWrite(style.depthWrite)
                                     setDepthTest(true)
                                     setApplyToneMapping(false)
                                     setOpacity(1f)
@@ -8795,14 +8626,14 @@ class PortholeSpace(
      * 把天体世界视界线挂到一扇窗的天球根上。
      *
      * 与 [attachEscapeRingIfReady] 同一套"网格世界级共用 + 实体每扇窗一个"，但材质走
-     * [createAdditiveLineEntity]（**无基色贴图**）：视界线是细长四边形带，贴上那张
+     * [createSkyLineEntity]（**无基色贴图**）：视界线是细长四边形带，贴上那张
      * "中心亮、边缘圆"的圆面贴图会在每一段中间亮一下、两头断开，看上去又变回虚线。
      * **不进** `rotatingEntities` —— 顶点已经是 Stage 方向，再转一次就会翻到背后（BUG-0145）。
      */
     private fun attachWorldHorizonRingIfReady(rig: SkyRig): Boolean {
         if (rig.horizon != null) return true
         val mesh = worldHorizonMesh ?: return false
-        val entity = createAdditiveLineEntity(mesh, "UniverseWorldHorizonRing") ?: return false
+        val entity = createSkyLineEntity(mesh, "UniverseWorldHorizonRing") ?: return false
         rig.skyAnchor.addChild(entity)
         rig.horizon = entity
         // 与逃逸圈同一条规矩：顶点是 Stage 方向，不跟着天球转（BUG-0145）。
@@ -8817,7 +8648,11 @@ class PortholeSpace(
      * @param mesh 共用网格
      * @param name 实体名（日志 / 调试）
      */
-    private fun createAdditiveSkyEntity(mesh: MeshResource, name: String): Entity? =
+    private fun createAdditiveSkyEntity(
+        mesh: MeshResource,
+        name: String,
+        textureProvider: () -> TextureResource = ::sharedBodyImpostorTexture,
+    ): Entity? =
         runCatching {
                 ModelEntity(
                         mesh = mesh,
@@ -8825,7 +8660,7 @@ class PortholeSpace(
                             UnlitMaterial.create(SKY_ADDITIVE_DRAW_STYLE.blending.toSdkBlending())
                                 .apply {
                                     setBaseColor(Color4.WHITE)
-                                    bindGuarded(sharedBodyImpostorTexture(), "加法天体实体")
+                                    bindGuarded(textureProvider(), "加法天体实体")
                                     setCullingMode(MaterialCullingMode.NONE)
                                     setDepthWrite(SKY_ADDITIVE_DRAW_STYLE.depthWrite)
                                     setDepthTest(true)
@@ -8891,9 +8726,6 @@ class PortholeSpace(
         if (next == starApproachProgress) return
         starApproachProgress = next
         worldRigs.forEach { it.star?.setApproachProgress(next) }
-        // 到站（及离站）时开 / 关黑洞的星空引力透镜。中间进度不动：
-        // 透镜用的是到站角径，进近时开会让"小阴影配大环"（见 LENS_APPLY_PROGRESS）
-        refreshSkyLens()
     }
 
     /**
@@ -9011,7 +8843,7 @@ class PortholeSpace(
                 }
                 rig.setOrbitGroup(groupIndex, null)
             }
-            rig.glare?.let { entity ->
+            rig.glare?.root?.let { entity ->
                 runCatching { rig.skyAnchor.removeChild(entity) }
                     .onFailure { Log.w(TAG_PORTHOLE_SPACE, "SYSTEM-DISPOSE: 摘恒星眩光实体失败 -> ${it.message}") }
                 rig.rotatingEntities.remove(entity)
@@ -9061,8 +8893,7 @@ class PortholeSpace(
         }
         starGlareMesh = null
         starGlareDirection = null
-        starGlareHalfAngleDeg = -1f
-        starGlareBrightness = -1f
+        starGlareColor = null
 
         // 6. 中心天体三层：摘实体 + 释放共享网格 / 贴图
         //    黑洞透镜图**留着**：它是每张 9.7 s 烘出来的，拆一次行星系不等一次重烘
@@ -9304,6 +9135,7 @@ class PortholeSpace(
         // 先立"已销毁"标记再释放资源：后台线程可能正拿着这扇窗的贴图往主线程回投，
         // `submitBackgroundUpload` 的回调看到它就直接 close 新贴图，不再碰已回收的实体。
         disposed = true
+        skyLens.dispose()
         surfaceUploadExecutor.shutdown()
         // 光栅化线程同样先停：`disposed` 标记让它在下一块就退出，不再往结果队列里放图
         surfaceRasterWorker.shutdown()
@@ -9419,12 +9251,7 @@ class PortholeSpace(
         worldHorizonHalfAngleDeg = -1f
         starGlareMesh = null
         starGlareDirection = null
-        starGlareHalfAngleDeg = -1f
-        starGlareBrightness = -1f
-        starGlareMesh = null
-        starGlareDirection = null
-        starGlareHalfAngleDeg = -1f
-        starGlareBrightness = -1f
+        starGlareColor = null
         voidGalaxyMesh = null
         voidGalaxies = emptyList()
         deepSkyBrightnessScale = 1f
@@ -10037,13 +9864,13 @@ class PortholeSpace(
      */
     private fun sharedStarPointMesh(stars: StarCatalog, radiusM: Float): MeshResource {
         sharedStarPointMesh?.let { return it }
-        return createStarPointMesh(stars, radiusM, lens = skyLens).also { sharedStarPointMesh = it }
+        return createStarPointMesh(stars, radiusM).also { sharedStarPointMesh = it }
     }
 
     /** 取（必要时建）共用的亮星晕圈网格；与 [sharedStarPointMesh] 同一套理由。 */
     private fun sharedStarHaloMesh(stars: StarCatalog, radiusM: Float): MeshResource {
         sharedStarHaloMesh?.let { return it }
-        return createStarHaloMesh(stars, radiusM, lens = skyLens).also { sharedStarHaloMesh = it }
+        return createStarHaloMesh(stars, radiusM).also { sharedStarHaloMesh = it }
     }
 
     /**
@@ -10059,7 +9886,6 @@ class PortholeSpace(
                 radiusM = radiusM,
                 magnitudeLimit = PERIPHERAL_STAR_MAGNITUDE_LIMIT,
                 name = "StarPointsLight",
-                lens = skyLens,
             )
             .also { sharedStarPointLightMesh = it }
     }

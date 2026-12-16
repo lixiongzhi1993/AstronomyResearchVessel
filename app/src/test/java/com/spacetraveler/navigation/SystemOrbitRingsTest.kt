@@ -29,8 +29,24 @@ import org.junit.Test
  */
 class SystemOrbitRingsTest {
 
+    @Test
+    fun `轨道透明度写入顶点 alpha 交汇处保持原色`() {
+        val style = orbitRingStyleOf(locked = false)
+        val path = OrbitRingPath(
+            directions = listOf(Vec3.FORWARD, Vec3(0.03f, 0f, -1f).normalized()),
+            fades = listOf(0.25f, 1f),
+            tint = style.tint,
+        )
+        val colors = createOrbitRingMeshModel(List(8) { path }, 1000f).colors.orEmpty()
+        assertEquals(32, colors.size)
+        assertTrue(colors.all { it.red == style.tint.red && it.green == style.tint.green && it.blue == style.tint.blue })
+        assertEquals(16, colors.count { it.alpha == 0.25f })
+        assertEquals(16, colors.count { it.alpha == 1f })
+    }
+
+
     /** 开局船位：所有轨道圆外侧、黄道面上方。玩家第一眼的几何判据都在它上面验。 */
-    private val opening = SolarSystemOpening.cruise
+    private val opening = OuterSolarView.cruise
 
     /**
      * 贴着黄道面、水平半径 1 AU 的船位。
@@ -129,7 +145,7 @@ class SystemOrbitRingsTest {
                 starStageDirection = starDirection,
                 lockedPlanetName = null,
             )
-        val sun = SolarSystemOpening.viewDirectionToStar
+        val sun = OuterSolarView.viewDirectionToStar
         val right =
             Vec3.cross(Vec3.UP, sun).normalized().let { candidate ->
                 if (candidate.lengthSquared() < 0.5f) {
@@ -455,7 +471,7 @@ class SystemOrbitRingsTest {
                 listOf(ring.copy(halfWidthDegrees = ORBIT_LINE_LOCKED_HALF_WIDTH_DEG)),
                 radiusM = 100f,
             )
-        assertEquals("8 段各 4 个顶点", 8 * 4, coarse.positions.size)
+        assertEquals("开弧 9 个点各一对顶点", 9 * 2, coarse.positions.size)
         assertEquals("线宽只改顶点位置，不改顶点数", coarse.positions.size, wide.positions.size)
         assertEquals("8 段各 2 个三角 × 3 个索引", 8 * 6, coarse.triangleIndices.size)
         assertEquals("顶点色与顶点一一对应", coarse.positions.size, coarse.colors?.size ?: 0)

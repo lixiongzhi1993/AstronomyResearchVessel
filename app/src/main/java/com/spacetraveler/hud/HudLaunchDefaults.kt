@@ -16,7 +16,7 @@ package com.spacetraveler.hud
  *
  * ## 单写者
  *
- * - **写**：`HomePage` 的「启动游戏」（每次点击一次）；
+ * - **写**：`LaunchScene` 的「进入游戏」（每次点击一次）；
  * - **读**：舱内组合根首帧 `consume()`（读一次就清空，不会把下一次的启动意图带进来）。
  */
 object HudLaunchDefaults {

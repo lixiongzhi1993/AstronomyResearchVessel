@@ -15,7 +15,7 @@ enum class ConsoleScreenTab(val label: String) {
     NAVIGATION("定位"),
 
     /** 自动驾驶：航线站点图 + 开始 / 停止按钮。 */
-    AUTOPILOT("自动驾驶"),
+    AUTOPILOT("驾驶"),
 }
 
 /**
@@ -54,6 +54,7 @@ data class ConsoleNavBody(
     val orbitFraction: Float,
     val angleRadians: Float,
     val selected: Boolean,
+    val isCenter: Boolean = false,
 )
 
 /**
@@ -99,7 +100,7 @@ enum class ConsoleDriveStatus(val label: String) {
 }
 
 /**
- * 「自动驾驶」页右下角那个**唯一**的起降按钮的语义动作（天体世界里才存在，二者互斥）。
+ * 「驾驶」页右下角那个**唯一**的起降按钮的语义动作（天体世界里才存在，二者互斥）。
  *
  * @param label 按钮文案
  */
@@ -125,7 +126,7 @@ data class ConsoleSurfaceButton(
 )
 
 /**
- * 「自动驾驶」页的一屏内容。
+ * 「驾驶」页的一屏内容。
  *
  * @param stops 航线站点标签（顺序即航线顺序）
  * @param currentIndex 当前站下标（0 起；`-1` = 还没开始）
@@ -143,7 +144,27 @@ data class ConsoleAutopilotPage(
     val canStart: Boolean,
     val canStop: Boolean,
     val driveStatus: ConsoleDriveStatus = ConsoleDriveStatus.MANUAL,
-)
+    val actions: List<String> = emptyList(),
+    val skipped: Set<Int> = emptySet(),
+    val remaining: String? = null,
+    val phase: String = "",
+    val preview: Boolean = false,
+) {
+    val focus: Int get() = currentIndex.coerceIn(0, stops.lastIndex.coerceAtLeast(0))
+    val visibleStops: IntRange get() {
+        val start = (focus - 1).coerceIn(0, (stops.size - 4).coerceAtLeast(0))
+        return start until minOf(stops.size, start + 4)
+    }
+
+    val phaseText: String get() = when {
+        preview -> "瞄准"
+        !running -> "航线"
+        phase == "DESCENDING" -> "降落中"
+        phase == "TAKING_OFF" -> "起飞中"
+        phase == "WAITING_SITE" -> "检查落点"
+        else -> "前往"
+    }
+}
 
 /**
  * 附着屏这一帧要画的内容。
@@ -248,7 +269,7 @@ fun takeoffGuideQuiet(elapsedSinceTakeoffCompletionMs: Long?): Boolean =
         elapsedSinceTakeoffCompletionMs in 0 until TAKEOFF_GUIDE_QUIET_MS
 
 /**
- * 「自动驾驶」**标签**这一帧是否需要慢闪（玩家不在该页时的提醒）。
+ * 「驾驶」**标签**这一帧是否需要慢闪（玩家不在该页时的提醒）。
  *
  * 三个条件缺一不可：引导开着、按钮此刻可点、当前不在自动驾驶页。
  * 已经在那一页时标签保持常态 —— 提醒的目的已经达到。
@@ -257,7 +278,7 @@ fun ConsoleScreenPage.autopilotTabHint(): Boolean =
     tab != ConsoleScreenTab.AUTOPILOT && surfaceButton?.guide == true
 
 /**
- * 「自动驾驶」页里的**起降按钮**这一帧是否需要慢闪。
+ * 「驾驶」页里的**起降按钮**这一帧是否需要慢闪。
  *
  * 与 [autopilotTabHint] 互补：在页内看按钮闪，不在页内看标签闪，同一时刻只有一处闪。
  */

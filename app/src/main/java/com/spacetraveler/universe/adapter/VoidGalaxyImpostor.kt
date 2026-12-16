@@ -144,10 +144,11 @@ object VoidGalaxyImpostorScale {
      * @param halfAngleDegrees 目标半角（度，`0..90`）
      * @return 实体各轴缩放；参数退化（半径非正 / 角径非有限 / 角径 ≤ 0）时返回 0
      */
-    fun halfSizeM(radiusM: Float, halfAngleDegrees: Float): Float {
+    fun halfSizeM(radiusM: Float, halfAngleDegrees: Float, expanded: Boolean = false): Float {
         if (!radiusM.isFinite() || radiusM <= 0f) return 0f
         if (!halfAngleDegrees.isFinite() || halfAngleDegrees <= 0f) return 0f
-        val clampedDegrees = halfAngleDegrees.coerceAtMost(MAXIMUM_HALF_ANGLE_DEGREES)
+        val limit = if (expanded) 72.5f else MAXIMUM_HALF_ANGLE_DEGREES
+        val clampedDegrees = halfAngleDegrees.coerceAtMost(limit)
         return (tan(Math.toRadians(clampedDegrees.toDouble())) * radiusM).toFloat()
     }
 

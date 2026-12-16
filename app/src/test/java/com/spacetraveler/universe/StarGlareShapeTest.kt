@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.universe.adapter.centralGlareIntensityAt
 import com.spacetraveler.universe.adapter.glareIntensityAt
 import com.spacetraveler.universe.adapter.streakIntensityAt
 import org.junit.Assert.assertEquals
@@ -14,6 +15,38 @@ import org.junit.Test
  * 都不必等到看截图。
  */
 class StarGlareShapeTest {
+
+    @Test
+    fun `主星散射没有固定星芒且由内向外连续衰减`() {
+        for (degrees in 0 until 360 step 5) {
+            val angle = Math.toRadians(degrees.toDouble())
+            var last = 1f
+            for (i in 1..100) {
+                val radius = i / 100f
+                val intensity = centralGlareIntensityAt(
+                    radius * kotlin.math.cos(angle).toFloat(), radius * kotlin.math.sin(angle).toFloat(),
+                )
+                assertEquals(centralGlareIntensityAt(radius, 0f), intensity, 1e-5f)
+                assertTrue(intensity <= last)
+                last = intensity
+            }
+        }
+    }
+
+    @Test
+    fun `主星光线保留圆形亮核且四边严格为黑`() {
+        assertEquals(1f, centralGlareIntensityAt(0f, 0f), 0.001f)
+        for (i in -32..32) {
+            val t = i / 32f
+            for (edge in listOf(-1f, 1f)) {
+                assertEquals(0f, centralGlareIntensityAt(edge, t), 0f)
+                assertEquals(0f, centralGlareIntensityAt(t, edge), 0f)
+            }
+            for (j in -32..32) {
+                assertTrue(centralGlareIntensityAt(t, j / 32f) in 0f..1f)
+            }
+        }
+    }
 
     @Test
     fun `中心强度为 1`() {

@@ -40,19 +40,24 @@ enum class FillTone {
 object FrameMaterialPalette {
 
     /** 边框颜色 → 基色 RGB（线性空间近似值，够用即可，不做色彩管理）。 */
-    private fun baseColorOf(color: FrameColor): Color4 =
-        when (color) {
-            FrameColor.RED -> Color4(0.55f, 0.12f, 0.12f, 1f)
-            FrameColor.BLACK -> Color4(0.09f, 0.10f, 0.11f, 1f)
-            FrameColor.BLUE -> Color4(0.13f, 0.24f, 0.50f, 1f)
-            FrameColor.WHITE -> Color4(0.82f, 0.84f, 0.86f, 1f)
-            FrameColor.GOLD -> Color4(1f,.71f,.23f,1f)
-            FrameColor.SILVER -> Color4(.90f,.93f,.97f,1f)
-            FrameColor.WALNUT -> Color4(.24f,.085f,.035f,1f)
-            FrameColor.OAK -> Color4(.59f,.31f,.12f,1f)
-            FrameColor.CERAMIC -> Color4(.96f,.92f,.80f,1f)
-            FrameColor.COPPER -> Color4(.94f,.43f,.24f,1f)
+    private fun baseColorOf(color: FrameColor, selected: Boolean): Color4 {
+        // 在不透明边框底色上预合成 60% 琥珀色，避免共面透明层闪烁。
+        fun tint(r: Float, g: Float, b: Float, alpha: Float) =
+            if (selected) Color4(.4f * r + .6f, .4f * g + .27f, .4f * b + .012f, alpha)
+            else Color4(r, g, b, alpha)
+        return when (color) {
+            FrameColor.RED -> tint(0.55f, 0.12f, 0.12f, 1f)
+            FrameColor.BLACK -> tint(0.09f, 0.10f, 0.11f, 1f)
+            FrameColor.BLUE -> tint(0.13f, 0.24f, 0.50f, 1f)
+            FrameColor.WHITE -> tint(0.82f, 0.84f, 0.86f, 1f)
+            FrameColor.GOLD -> tint(1f,.71f,.23f,1f)
+            FrameColor.SILVER -> tint(.90f,.93f,.97f,1f)
+            FrameColor.WALNUT -> tint(.24f,.085f,.035f,1f)
+            FrameColor.OAK -> tint(.59f,.31f,.12f,1f)
+            FrameColor.CERAMIC -> tint(.96f,.92f,.80f,1f)
+            FrameColor.COPPER -> tint(.94f,.43f,.24f,1f)
         }
+    }
 
     /**
      * 真实/预览用的边框材质：磨砂金属。
@@ -76,10 +81,10 @@ object FrameMaterialPalette {
      *
      * @param style 当前粗细 × 颜色（粗细不改材质，只有颜色影响这里）
      */
-    fun frameMaterial(style: PortholeStyle, grain: TextureResource? = null): Material =
+    fun frameMaterial(style: PortholeStyle, grain: TextureResource? = null, selected: Boolean = false): Material =
         runCatching {
                 PhysicallyBasedMaterial.create(BlendingMode.OPAQUE).apply {
-                    setBaseColor(baseColorOf(style.color))
+                    setBaseColor(baseColorOf(style.color, selected))
                     // 金属 0.9 / 粗糙 0.35：像磨砂金属，能映出房间亮处又不像镜子
                     if (grain != null) setBaseColorTexture(grain)
                     val (metal, roughness) = when (style.color) {
@@ -94,7 +99,7 @@ object FrameMaterialPalette {
                     setMetallic(metal)
                     setRoughness(roughness)
                     setEmissiveColor(
-                        Color4(FRAME_EMISSIVE, FRAME_EMISSIVE, FRAME_EMISSIVE, 1f),
+                        if (selected) Color4(.42f, .16f, .005f, 1f) else Color4(FRAME_EMISSIVE, FRAME_EMISSIVE, FRAME_EMISSIVE, 1f),
                     )
                     setCullingMode(FRAME_CULLING_MODE)
                 }
@@ -102,7 +107,7 @@ object FrameMaterialPalette {
             .getOrElse {
                 Log.w(TAG_PORTHOLE_RENDER, "PORTHOLE-RENDER: PBR 边框不可用，降级为 Unlit -> ${it.message}")
                 UnlitMaterial.create(BlendingMode.OPAQUE).apply {
-                    setBaseColor(baseColorOf(style.color))
+                    setBaseColor(baseColorOf(style.color, selected))
                     setCullingMode(FRAME_CULLING_MODE)
                     // 与 PBR 主干、以及窗内星空保持一致：平台默认开映射，会把设色压暗（KB C56）
                     setApplyToneMapping(false)
@@ -242,7 +247,7 @@ private val FRAME_CULLING_MODE: MaterialCullingMode = MaterialCullingMode.BACK
 private const val FRAME_ROUGHNESS = 0.35f
 
 /** 自发光强度：0.04 在无光环境刚好保住轮廓，有光时几乎不可见。 */
-private const val FRAME_EMISSIVE = 0.04f
+internal const val FRAME_EMISSIVE = 0.04f
 
 /** 虚拟窗面填充的透明度：0.35 足够看清背景，又不会盖掉几何关系。 */
 private const val FILL_OPACITY = 0.35f

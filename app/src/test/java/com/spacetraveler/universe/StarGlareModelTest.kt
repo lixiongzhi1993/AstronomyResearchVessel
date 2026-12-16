@@ -1,7 +1,9 @@
 package com.spacetraveler.universe
 
-import com.spacetraveler.universe.StarGlareModel
-import com.spacetraveler.universe.kelvinToRgb
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.star.StarExposure
+import com.spacetraveler.universe.adapter.centralGlareIntensityAt
 import kotlin.math.sqrt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -22,6 +24,71 @@ import org.junit.Test
  * | 色温决定颜色 | 蓝超巨星画成黄色 |
  */
 class StarGlareModelTest {
+
+    @Test
+    fun `正视时亮核半亮角与显示半角一致且外晕同心`() {
+        val star = Vec3.FORWARD
+        val glare = requireNotNull(StarGlareModel.glareOf(0.0027f, 5772f))
+        val profile = StarGlareOptics.profile(star, star, glare.halfAngleDegrees)
+        val radius = kotlin.math.tan(Math.toRadians(glare.halfAngleDegrees.toDouble()))
+        assertEquals(0.5f, centralGlareIntensityAt((radius / profile.coreHalfSize).toFloat(), 0f), 0.01f)
+        assertEquals(profile.scatterHalfWidth, profile.scatterHalfLength, 0.000001f)
+        assertEquals(0f, profile.scatterOffset.length(), 0.000001f)
+        assertEquals(1f, profile.coreGain, 0.00001f)
+        // 亮度不能只集中在一个白点。离星心约 0.5° 时仍有可见的宽晕。
+        val radiusInHalo = kotlin.math.tan(Math.toRadians(0.5)).toFloat() / profile.scatterHalfLength
+        val halo = centralGlareIntensityAt(radiusInHalo, 0f) * profile.scatterGain
+        assertTrue(halo in 0.50f..0.62f)
+        assertTrue(profile.scatterGain < 0.70f)
+    }
+
+    @Test
+    fun `船不动只转头时主星亮度连续变化且仅散射层沿视线延伸`() {
+        val star = Vec3.FORWARD
+        val profiles = (0..70).map { degrees ->
+            val gaze = FlightQuat.fromAxisAngle(Vec3.UP, Math.toRadians(degrees.toDouble()).toFloat()).rotate(star)
+            StarGlareOptics.profile(star, gaze, 0.15f).also { profile ->
+                assertEquals(0f, Vec3.dot(star, profile.scatterOffset), 1e-6f)
+                if (degrees > 0) assertTrue(Vec3.dot(gaze, profile.scatterOffset) > 0f)
+            }
+        }
+        for ((a, b) in profiles.zipWithNext()) {
+            assertTrue(b.coreGain < a.coreGain && b.scatterGain < a.scatterGain)
+            assertEquals(a.coreHalfSize, b.coreHalfSize, 1e-6f)
+            assertTrue(b.scatterHalfLength > a.scatterHalfLength && b.scatterHalfWidth < a.scatterHalfWidth)
+            assertTrue(a.coreGain - b.coreGain < 0.03f)
+        }
+        assertTrue(profiles[35].scatterGain < profiles[0].scatterGain * 0.55f)
+    }
+
+    @Test
+    fun `左右和上下扫过星心时外晕连续反向且没有固定方位`() {
+        for (star in listOf(Vec3.FORWARD, Vec3.UP, Vec3.RIGHT)) {
+            for (axis in listOf(Vec3.UP, Vec3.RIGHT, Vec3.FORWARD)) {
+                if (axis == star) continue
+                for (step in listOf(0.00001f, 0.2f, 0.5f)) {
+                    val a = StarGlareOptics.profile(star, (star + axis * step).normalized(), 0.15f)
+                    val b = StarGlareOptics.profile(star, (star - axis * step).normalized(), 0.15f)
+                    assertTrue(Vec3.dot(a.scatterOffset, axis) > 0f)
+                    assertEquals(0f, (a.scatterOffset + b.scatterOffset).length(), 1e-7f)
+                    assertEquals(a.scatterGain, b.scatterGain, 1e-6f)
+                    assertTrue(a.scatterOffset.length() <= step * 0.035f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `近景正视亮度上升但保留距离曝光且转头主要改变外晕`() {
+        val center = StarGlareOptics.alignment(Vec3.FORWARD, Vec3.FORWARD)
+        val side = StarGlareOptics.alignment(Vec3.FORWARD, Vec3.RIGHT)
+        assertEquals(side, StarGlareOptics.alignment(Vec3.FORWARD, -Vec3.FORWARD), 0f)
+        val near = StarExposure.surfaceGain(14f)
+        val brighter = StarGlareOptics.discGain(near, center)
+        assertTrue(brighter > StarGlareOptics.discGain(near, side))
+        assertTrue(brighter < StarGlareOptics.discGain(StarExposure.surfaceGain(4f), center))
+        assertTrue(StarGlareOptics.coronaGain(center) - StarGlareOptics.coronaGain(side) > 0.4f)
+    }
 
     /** 太阳真实角半角（1 AU，`asin(696 000 km / 149 597 871 km)`）。 */
     private val sunHalfAngleAtOneAu = 0.2665f

@@ -28,6 +28,7 @@ import com.spacetraveler.companion.CompanionUtterance
 import com.spacetraveler.companion.CompanionVoice
 import com.spacetraveler.companion.StarNectar
 import com.spacetraveler.interaction.FurnitureGrabPort
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.placement.StoreDeployLayout
 import com.spacetraveler.placement.StoreDeploySlot
@@ -43,6 +44,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import android.media.MediaPlayer
@@ -355,7 +357,7 @@ class CompanionSystem private constructor(
         // 花与栖杆是"已经在世界里"的物件：容器换了要按同一位置重建
         val flowerBase = nectar?.baseM
         if (flowerBase != null) rebuildFlower(flowerBase)
-        val perchBase = perch?.baseM
+        val perchBase = perchBaseM()
         if (perchBase != null) rebuildPerch(perchBase)
     }
 
@@ -366,7 +368,7 @@ class CompanionSystem private constructor(
      *   读不到平板帧时退回"眼前偏左、吸附低于眼睛的水平面"的旧口径
      * @return 结果（`ok=false` 时世界未变，商城应回滚持有状态）
      */
-    fun summon(perchAnchorM: Vec3? = null): CompanionOutcome {
+    fun summon(perchAnchorM: Vec3? = null, perchRotation: FlightQuat = FlightQuat.IDENTITY): CompanionOutcome {
         if (!birdRequested) cancelGuide()
         birdRequested = true
         if (content == null) return CompanionOutcome.failure("bird：场景容器还没就绪（等下一次同步）")
@@ -380,7 +382,7 @@ class CompanionSystem private constructor(
             val anchor =
                 perchAnchorM
                     ?: tabletFrameProvider()?.let { StoreDeployLayout.anchorOf(it, StoreDeploySlot.PERCH) }
-            if (anchor != null) placePerchAt(anchor) else placeDefaultPerch()
+            if (anchor != null) rebuildPerch(anchor, perchRotation) else placeDefaultPerch()
         }
         chirp(CompanionSound.CHIRP_GREETING)
         Log.i(TAG_BIRD, "BIRD: 召唤（饥饿=${hungerState.readout()}，栖杆=${perch != null}）")
@@ -394,6 +396,7 @@ class CompanionSystem private constructor(
      */
     fun dismiss(): CompanionOutcome {
         birdRequested = false
+        clearPerch()
         pilot.request(CompanionMode.OFF)
         pilot.clearDestination()
         clock.enter(Task.IDLE)
@@ -499,10 +502,10 @@ class CompanionSystem private constructor(
     // 单一写者仍是本类 —— 宿主的眼位、房间水平面、鸟的任务状态都只有这里拿得到。
 
     /** 栖杆底座（内容空间米）；`null` = 还没有栖杆。 */
-    fun perchBaseM(): Vec3? = perch?.baseM
+    fun perchBaseM(): Vec3? = perch?.baseM ?: pendingPerch?.first
 
     /** 栖杆偏航（弧度，绕 +Y）；没有栖杆时为 `0`。 */
-    fun perchYawRadians(): Float = perch?.yawRadians ?: 0f
+    fun perchRotation(): FlightQuat = perch?.rotation ?: pendingPerch?.second ?: FlightQuat.IDENTITY
 
     /** 花盆底面中心（内容空间米）；`null` = 场景里没有花。 */
     fun nectarBaseM(): Vec3? = nectar?.baseM
@@ -513,10 +516,10 @@ class CompanionSystem private constructor(
      * 拖动期间只许写实体变换：60 Hz 都走一次吸附会让杆在桌沿来回跳，玩家看到"杆在抖"。
      *
      * @param baseM 杆底座中心（内容空间米）
-     * @param yawRadians 杆的偏航（弧度，绕 +Y）
+     * @param rotation 杆在内容空间中的朝向
      */
-    fun previewPerch(baseM: Vec3, yawRadians: Float) {
-        perch?.moveTo(baseM, yawRadians)
+    fun previewPerch(baseM: Vec3, rotation: FlightQuat) {
+        perch?.moveTo(baseM, rotation)
     }
 
     /**
@@ -536,10 +539,10 @@ class CompanionSystem private constructor(
      * 所以杆一挪，鸟下一段飞行就落在新杆上。
      *
      * @param baseM 玩家放下的杆底座中心（内容空间米）
-     * @param yawRadians 杆的偏航（弧度，绕 +Y）
+     * @param rotation 杆在内容空间中的朝向
      * @return `true` = 真的落位了
      */
-    fun placePerch(baseM: Vec3, yawRadians: Float): Boolean {
+    fun placePerch(baseM: Vec3, rotation: FlightQuat): Boolean {
         val rig = perch ?: return false
         val surfaces = placeableSurfaces()
         val snapped =
@@ -550,10 +553,10 @@ class CompanionSystem private constructor(
                 CompanionSpec.PERCH_EDGE_MARGIN_M,
             ) ?: CompanionRoam.snapBelowEye(baseM, eyeM, surfaces, marginM = 0f)
         val landing = snapped ?: baseM
-        rig.moveTo(landing, yawRadians)
+        rig.moveTo(landing, rotation)
         Log.i(
             TAG_BIRD,
-            "BIRD: 栖杆落位 ${fmt(landing)} 偏航=${Math.toDegrees(yawRadians.toDouble()).toInt()}° " +
+            "BIRD: 栖杆落位 ${fmt(landing)} " +
                 "吸附=${if (snapped != null) "是" else "否（没有低于眼睛的水平面）"}",
         )
         // 鸟已经在杆上 / 空闲：跟到新栖位（需求："再抓起换位置鸟跟过去"）
@@ -628,6 +631,7 @@ class CompanionSystem private constructor(
             CompanionCommand.Request.Ignore -> return "bird：未呼叫"
             CompanionCommand.Request.Inactive -> return "bird：收起中，忽略动作"
             CompanionCommand.Request.NameOnly -> {
+                cancelGuide()
                 startConfusedChirps()
                 return "bird：只叫了名字，没有指令（疑惑鸣叫 ${CompanionSpec.CONFUSED_CHIRP_COUNT} 声）"
             }
@@ -733,11 +737,12 @@ class CompanionSystem private constructor(
         guideSpeaking = false
     }
 
-    /** 预录台词不包含唤醒词。播放和尾音期间丢弃识别结果，避免频繁重建 PPS 引擎。 */
+    /** 预录台词不包含唤醒词。新呼叫可打断上一条播报。 */
     private fun requestGuide(body: String, explicitQuestion: Boolean): String {
-        if (guideSpeaking || body.isBlank()) return "bird：未处理"
-        guideJob?.cancel()
+        if (body.isBlank()) return "bird：未处理"
+        cancelGuide()
         guideJob = scope.launch {
+            var pendingCard: AstronomyCard? = null
             try {
                 val target = lockedName()
                 val library = guide.await()
@@ -772,10 +777,11 @@ class CompanionSystem private constructor(
                             type?.copy(names = listOf(name), kind = kind)
                         }
                 }
-                if (card != null) {
+                if (card != null && question == null) {
                     AstronomyWindow.show(card, checkNotNull(cardNavigator))
                     return@launch
                 }
+                pendingCard = card
                 val selected = withContext(Dispatchers.Default) {
                     val lookupStart = System.nanoTime()
                     val result = if (question != null) library.byId(reading?.clip ?: "chatnotarget")
@@ -835,7 +841,6 @@ class CompanionSystem private constructor(
                     }
                 }
                 Log.i(TAG_BIRD, "BIRD-GUIDE: 播完 ${answer.id}")
-                delay(350)
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
                 Log.w(TAG_BIRD, "BIRD-GUIDE: 播放超时")
             } catch (e: CancellationException) {
@@ -844,6 +849,11 @@ class CompanionSystem private constructor(
                 Log.w(TAG_BIRD, "BIRD-GUIDE: 回答失败", e)
             } finally {
                 if (guideJob === coroutineContext[Job]) guideSpeaking = false
+                val navigator = cardNavigator
+                if (isActive && pendingCard != null && navigator != null) {
+                    runCatching { AstronomyWindow.show(pendingCard, navigator) }
+                        .onFailure { Log.w(TAG_BIRD, "BIRD-CARD: 打开失败", it) }
+                }
             }
         }
         return "bird：已提交教程检索"
@@ -862,7 +872,7 @@ class CompanionSystem private constructor(
      * @param event 识别器上报的事件（主线程）
      */
     private fun onSpeechEvent(event: CompanionSpeechEvent) {
-        if (!micEnabled || guideSpeaking) return
+        if (!micEnabled) return
         when (event) {
             is CompanionSpeechEvent.Ready ->
                 Log.i(TAG_BIRD, "BIRD-STT: 就绪（服务=${event.provider}）")
@@ -1112,8 +1122,7 @@ class CompanionSystem private constructor(
         bird = null
         nectar?.dispose()
         nectar = null
-        perch?.dispose()
-        perch = null
+        clearPerch()
         scope.cancel()
     }
 
@@ -1410,34 +1419,33 @@ class CompanionSystem private constructor(
     }
 
     /** 重建栖杆实体。 */
-    private fun rebuildPerch(baseM: Vec3, container: SpatialViewContent? = content) {
-        val scene = container ?: return
+    private var perchGeneration = 0L
+    private var pendingPerch: Pair<Vec3, FlightQuat>? = null
+
+    private fun clearPerch() {
+        perchGeneration++
+        pendingPerch = null
+        perch?.dispose()
+        perch = null
+    }
+
+    private fun rebuildPerch(baseM: Vec3, rotation: FlightQuat = perchRotation()) {
+        val scene = content ?: return
+        clearPerch()
+        val generation = perchGeneration
+        pendingPerch = baseM to rotation
         scope.launch {
-            perch?.dispose()
-            perch = PerchRig.load(scene, baseM)
-            if (perch == null) Log.w(TAG_BIRD, "BIRD: 栖杆实体加载失败")
+            val loaded = PerchRig.load(scene, baseM, rotation)
+            if (generation != perchGeneration) {
+                loaded?.dispose()
+                return@launch
+            }
+            perch = loaded
+            if (loaded == null) Log.w(TAG_BIRD, "BIRD: 栖杆实体加载失败")
+            else pendingPerch = null
         }
     }
 
-    /**
-     * 把栖杆摆到**平板旁边**（浮空，底面水平，不吸附房间平面）。
-     *
-     * 需求 2026-12-11：鸟（含休息支架）出现在平板附近、与平板保持相同高度。
-     * 杆脚不落到桌面上是刻意的：平板本身悬空在眼前一臂远，杆贴面反而会跑到画面外。
-     *
-     * @param baseM 杆底座中心（米，内容空间）
-     */
-    private fun placePerchAt(baseM: Vec3) {
-        rebuildPerch(baseM)
-        Log.i(TAG_BIRD, "BIRD: 栖杆跟随平板 @ (${fmt(baseM)}) 浮空=是")
-    }
-
-    /**
-     * 默认栖杆（**没有平板帧时的兜底**）：眼前偏左的地面上。
-     *
-     * 只是**初始摆位**：杆是可抓放件（需求 2026-12-11 第 5 条），玩家抓起来放到桌上 /
-     * 别处后，[placePerch] 会用新底座重算 [PerchRig.perchPointM]，鸟跟着落到新杆上。
-     */
     private fun placeDefaultPerch() {
         val surfaces = placeableSurfaces()
         val horizontal = Vec3(forward.x, 0f, forward.z)
@@ -1448,7 +1456,7 @@ class CompanionSystem private constructor(
         val base =
             CompanionRoam.snapBelowEye(wanted, eyeM, surfaces, marginM = 0.2f)
                 ?: CompanionRoam.snapBelowEye(wanted, eyeM, surfaces, marginM = 0f)
-                ?: return
+                ?: wanted - Vec3.UP * .35f
         rebuildPerch(base)
         Log.i(TAG_BIRD, "BIRD: 默认栖杆 @ (${fmt(base)})")
     }

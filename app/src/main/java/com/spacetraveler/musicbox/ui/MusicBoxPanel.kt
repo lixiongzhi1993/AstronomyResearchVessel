@@ -1,6 +1,5 @@
 package com.spacetraveler.musicbox.ui
 
-import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.musicbox.record.RecordPlaybackMode
 
 /**
@@ -61,7 +60,7 @@ enum class MusicBoxPreviewState {
  * @param defaultName 采集时的原名（"恢复原名"用）
  * @param tier 缩略档位（0..10）
  * @param diameterCm 该档位的直径（厘米）
- * @param appearance 外观配方（用于自动烘焙图标；`null` = 配方丢失）
+ * @param loadIcon 根据指定边长从收藏快照异步生成圆面图标
  * @param recordId 在册唱片 id；`null` = 还没生成
  * @param recordTrackCount 唱片里的曲目数
  * @param recordBytes 唱片文件大小（字节）
@@ -75,13 +74,14 @@ data class MusicBoxBodyRow(
     val defaultName: String,
     val tier: Int,
     val diameterCm: Float,
-    val appearance: PlanetAppearance?,
+    val loadIcon: suspend (Int) -> IntArray?,
     val recordId: String?,
     val recordTrackCount: Int,
     val recordBytes: Long,
     val mode: RecordPlaybackMode,
     val tracks: List<MusicBoxTrackRow>,
     val previewState: MusicBoxPreviewState = MusicBoxPreviewState.IN_LIBRARY,
+    val canMakeRecord: Boolean = true,
 ) {
     /** 是否有唱片。 */
     val hasRecord: Boolean get() = recordId != null

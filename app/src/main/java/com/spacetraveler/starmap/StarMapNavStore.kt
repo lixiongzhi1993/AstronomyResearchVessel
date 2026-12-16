@@ -34,6 +34,13 @@ class StarMapNavStore(context: Context) {
      *
      * @return 书签列表；`null` = 没有存档或存档无效
      */
+    fun readWaypoints(): StarMapTargetList =
+        read("waypoints", StarMapTargetList.BOOKMARK_CAPACITY)
+            ?: StarMapTargetList.empty(StarMapTargetList.BOOKMARK_CAPACITY)
+
+    fun writeWaypoints(value: StarMapTargetList): Boolean =
+        write("waypoints", value, StarMapTargetList.BOOKMARK_CAPACITY)
+
     fun readBookmarks(): StarMapTargetList? = read(KEY_BOOKMARKS, StarMapTargetList.BOOKMARK_CAPACITY)
 
     /**

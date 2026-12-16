@@ -9,7 +9,7 @@ import org.junit.Test
  * 沉浸星图几何参数（需求第 8 条）的回归锁。
  *
  * 锁三件事：
- * 1. 默认值就是需求里的 2 m / 21 cm / 10 cm；
+ * 1. 默认值就是需求里的 1.5 m / 21 cm / 10 cm；
  * 2. **严格不等式**不能被闭区间偷偷放宽（`>` 不是 `>=`）；
  * 3. 非法输入经 [ImmersiveChartParams.sanitized] 之后一定落在可执行范围内，
  * 且不会因为浮点余量算出"下界大于上界"而抛异常。
@@ -19,7 +19,7 @@ class ImmersiveChartParamsTest {
     @Test
     fun `默认参数就是需求给的三个值`() {
         val params = ImmersiveChartParams.DEFAULT
-        assertEquals(2.0, params.cubeEdgeM, 1e-9)
+        assertEquals(1.5, params.cubeEdgeM, 1e-9)
         assertEquals(0.21, params.boundaryRadiusM, 1e-9)
         assertEquals(0.10, params.squeezeDistanceM, 1e-9)
     }
@@ -119,14 +119,22 @@ class ImmersiveChartParamsTest {
 
     @Test
     fun `最小展开半径是立方体半边长 拉伸上限六倍`() {
-        assertEquals(1.0, ImmersiveChartParams.DEFAULT.minExpandedRadiusM, 1e-9)
-        assertEquals(6.0, ImmersiveChartParams.DEFAULT.maxExpandedRadiusM, 1e-9)
-        assertEquals(6.36, ImmersiveChartParams.DEFAULT.softMaxExpandedRadiusM, 1e-9)
+        assertEquals(0.75, ImmersiveChartParams.DEFAULT.minExpandedRadiusM, 1e-9)
+        assertEquals(4.5, ImmersiveChartParams.DEFAULT.maxExpandedRadiusM, 1e-9)
+        assertEquals(4.77, ImmersiveChartParams.DEFAULT.softMaxExpandedRadiusM, 1e-9)
     }
 
     @Test
     fun `立方体半边长与最大中心偏移`() {
-        assertEquals(1.0, ImmersiveChartParams.DEFAULT.cubeHalfEdgeM, 1e-9)
-        assertEquals(0.80, ImmersiveChartParams.DEFAULT.maxMarkedCenterOffsetM, 1e-9)
+        assertEquals(0.75, ImmersiveChartParams.DEFAULT.cubeHalfEdgeM, 1e-9)
+        assertEquals(0.55, ImmersiveChartParams.DEFAULT.maxMarkedCenterOffsetM, 1e-9)
+    }
+
+    @Test
+    fun partialStoredParamsKeepBoundaryAboveExistingSqueeze() {
+        val safe = ImmersiveChartParams(Double.NaN, Double.NaN, 0.42).sanitized()
+        assertTrue(safe.isValid)
+        assertEquals(1.5, safe.cubeEdgeM, 0.0)
+        assertEquals(0.42, safe.squeezeDistanceM, 0.0)
     }
 }

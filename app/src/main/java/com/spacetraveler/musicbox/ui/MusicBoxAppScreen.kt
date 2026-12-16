@@ -31,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -47,7 +49,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.pico.spatial.ui.design.Text
 import com.spacetraveler.R
-import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.design.TabletButton
 import com.spacetraveler.design.TabletButtonStyle
 import com.spacetraveler.design.TabletColors
@@ -57,11 +58,10 @@ import com.spacetraveler.design.TabletHairline
 import com.spacetraveler.design.TabletMetrics
 import com.spacetraveler.design.TabletNavBar
 import com.spacetraveler.design.logPanelSize
-import com.spacetraveler.musicbox.body.BodyBake
 import com.spacetraveler.musicbox.record.RecordPlaybackMode
 import com.spacetraveler.tablet.ui.tabletString
-import kotlinx.coroutines.delay
 import kotlin.math.min
+import kotlinx.coroutines.delay
 
 /**
  * 平板「音乐盒」应用页：左 1/3 收藏天体列表，右 2/3 选中天体的唱片编辑。
@@ -122,7 +122,7 @@ fun MusicBoxAppScreen(panel: MusicBoxPanel?, onBack: () -> Unit) {
     var editingText by remember { mutableStateOf("") }
 
     // 应用内选歌：本机音乐列表 + 权限状态。列表由适配层缓存，这里只保存一份快照。
-    var picking by remember(panel) { mutableStateOf(false) }
+    var picking by remember(panel, selected?.fingerprint) { mutableStateOf(false) }
     var localTracks by remember(panel, picking) { mutableStateOf<List<MusicBoxLocalTrackRow>?>(null) }
     var audioGranted by remember(panel) { mutableStateOf(false) }
     // 版本一变就同步一次（扫描结果 / 授权结果都发生在适配层，界面靠这条拿回来）。
@@ -211,11 +211,13 @@ fun MusicBoxAppScreen(panel: MusicBoxPanel?, onBack: () -> Unit) {
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-        TabletFooterNote(
-            text = panel?.statusLine ?: tabletString(R.string.musicbox_select_hint),
-            color = if (panel != null && rows.isNotEmpty()) TabletColors.textSecondary else TabletColors.textTertiary,
-        )
+        if (selected?.canMakeRecord != false) {
+            Spacer(modifier = Modifier.height(6.dp))
+            TabletFooterNote(
+                text = panel?.statusLine ?: tabletString(R.string.musicbox_select_hint),
+                color = if (panel != null && rows.isNotEmpty()) TabletColors.textSecondary else TabletColors.textTertiary,
+            )
+        }
     }
 }
 
@@ -354,7 +356,7 @@ private fun BodyRow(
             if (row.hasRecord) RecordDiscBadge(modifier = Modifier.size(14.dp))
         }
         Spacer(modifier = Modifier.width(6.dp))
-        BodyIcon(appearance = row.appearance, modifier = Modifier.size(30.dp))
+        BodyIcon(row, modifier = Modifier.size(30.dp))
         Spacer(modifier = Modifier.width(8.dp))
         if (editing) {
             BasicTextField(
@@ -430,6 +432,16 @@ private fun RecordEditorColumn(
     onDeleteRecord: (String) -> Unit,
     onCycleMode: (String) -> Unit,
 ) {
+    if (body != null && !body.canMakeRecord) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Text(
+                text = tabletString(R.string.musicbox_special_body),
+                fontSize = TabletMetrics.rowTitle,
+                color = TabletColors.textSecondary,
+            )
+        }
+        return
+    }
     Column(modifier = modifier) {
         if (body == null) {
             Text(
@@ -765,19 +777,13 @@ private fun GlyphButton(
 
 /** 自动烘焙的天体图标（列表行缩略图）。 */
 @Composable
-private fun BodyIcon(appearance: PlanetAppearance?, modifier: Modifier) {
-    val bitmap =
-        remember(appearance) {
-            if (appearance == null) {
-                null
-            } else {
-                runCatching {
-                    val size = ICON_PIXELS
-                    val pixels = BodyBake.bakeIcon(appearance, size)
-                    Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
-                }.getOrNull()
-            }
-        }
+private fun BodyIcon(row: MusicBoxBodyRow, modifier: Modifier) {
+    val state = produceState<ImageBitmap?>(null, row.fingerprint, row.recordId) {
+        value = null
+        val pixels = row.loadIcon(ICON_PIXELS) ?: return@produceState
+        value = Bitmap.createBitmap(pixels, ICON_PIXELS, ICON_PIXELS, Bitmap.Config.ARGB_8888).asImageBitmap()
+    }
+    val bitmap = state.value
     if (bitmap == null) {
         Box(modifier = modifier.clip(CircleShape).background(TabletColors.surfaceElevated))
     } else {

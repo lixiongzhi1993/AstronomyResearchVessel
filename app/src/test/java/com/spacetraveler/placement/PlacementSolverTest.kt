@@ -257,7 +257,7 @@ class PlacementSolverTest {
         val cube = ghostHalfExtentsM(HudInventoryItem.STAR_MAP, immersiveCubeHalfM = 1f)
         assertEquals(Vec3(1f, 1f, 1f), cube)
         val tabletop = ghostHalfExtentsM(HudInventoryItem.STAR_MAP, immersiveCubeHalfM = null)
-        assertEquals(Vec3(0.411f, 0.50f, 0.409f), tabletop)
+        assertEquals(Vec3(0.34f, (0.695f + 0.34f + 0.05f + 0.34f) * 0.5f, 0.34f + 0.055f + 0.035f), tabletop)
         // 其他物品不受沉浸形态影响
         assertEquals(
             ghostHalfExtentsM(HudInventoryItem.TELESCOPE),
@@ -274,9 +274,9 @@ class PlacementSolverTest {
         assertEquals(Vec3(0.423f, 0.801f, 0.696f), ghostHalfExtentsM(HudInventoryItem.TELESCOPE))
         // 飞行器 `assets/vehicle/SOURCE.md`：机长/翼展 4.6 m、含天线高 2.564 m
         assertEquals(Vec3(2.30f, 1.282f, 2.30f), ghostHalfExtentsM(HudInventoryItem.HOVER_VEHICLE))
-        // 星图桌面沙盘 `assets/starmap/SOURCE.md`：0.822 × 1.000 × 0.818 m
+        // 桌面沙盘按缩放后的桌底到全息球顶计算，深度包含面板
         assertEquals(
-            Vec3(0.411f, 0.50f, 0.409f),
+            Vec3(0.34f, (0.695f + 0.34f + 0.05f + 0.34f) * 0.5f, 0.34f + 0.055f + 0.035f),
             ghostHalfExtentsM(HudInventoryItem.STAR_MAP, immersiveCubeHalfM = null),
         )
         // 防退回"每件都给 1 m 盒"：这四件的高度两两不同
@@ -292,9 +292,9 @@ class PlacementSolverTest {
     @Test
     fun `驾驶组件的虚影盒是宽而扁的并盖住三件套并集包络`() {
         val half = ghostHalfExtentsM(HudInventoryItem.COCKPIT_GEAR)
-        assertTrue("推杆外沿", half.x in 0.6635f..0.70f)
+        assertEquals("左右两侧外沿", (0.6635f + 0.602f) / 2f, half.x, 1e-5f)
         assertTrue("摇杆最高点", half.y in 0.145f..0.18f)
-        assertTrue("仪表台前缘到推杆后沿", half.z in 0.388f..0.42f)
+        assertEquals("仪表台前缘到推杆后沿", 0.38778f, half.z, 1e-4f)
         // 形态判据：宽是高的 3 倍以上（"扁平"的可断言版本）
         assertTrue("宽/高=${half.x / half.y} 应 ≥ 3（这是扁平盒的定义）", half.x / half.y >= 3f)
         // 体积与三件套并集同量级（1.5 × 0.35 × 0.85 m）

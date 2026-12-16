@@ -1,6 +1,7 @@
 package com.spacetraveler.lighting
 
 import com.spacetraveler.celestial.photometry.SunAngularSize
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.kelvinToRgb
 import kotlin.math.max
 
@@ -29,6 +30,13 @@ import kotlin.math.max
  * 亮度只由强度决定，换色温不该顺带改亮度（否则蓝星会把房间压暗，看起来像"灯坏了"）。
  */
 object SystemLightModel {
+    /** 窗法线朝舱内。背光时无溢光，正对恒星时附加发光强度上限为 0.12。 */
+    fun windowSpill(intoRoom: Vec3, toStar: Vec3?, intensity: Float): Float {
+        if (toStar == null || intensity <= 0f || !intensity.isFinite()) return 0f
+        val incidence = (-Vec3.dot(intoRoom, toStar)).coerceIn(0f, 1f)
+        val flux = kotlin.math.sqrt((intensity / MAX_INTENSITY).coerceIn(0f, 1f))
+        return incidence * flux * 0.12f
+    }
 
     /**
      * 强度上限（引擎的**物理级**光度单位）。

@@ -74,11 +74,9 @@ import com.spacetraveler.universe.WarpTarget
  * @param lockedReadout 顶部"当前锁定"的一句话读数
  * @param systemLabel 所在行星系的标签（`G 型黄星` 或 id）；`null` = 不在行星系内
  * @param starMap 星图搜索区的只读快照（输入 / 命中 / 书签 / 历史）
- * @param onStarMapDigit 数字键盘按下一个键
- * @param onStarMapBackspace 数字键盘退格
- * @param onStarMapClearQuery 清空查询
+ * @param onStarMapQueryChange 系统键盘更新查询
  * @param onStarMapLock 星图点一行：按 id 定位并锁定
- * @param onStarMapToggleBookmark 收藏 / 取消收藏一个星图目标
+ * @param onStarMapToggleWaypoint 添加或移除航点
  * @param onStarMapClearHistory 清空最近访问
  * @param onLock 点某一行：锁定该目标
  * @param onClearLock 解除当前锁定
@@ -100,15 +98,15 @@ fun NavigationAppScreen(
     starMap: StarMapNavSectionState,
     routePanel: RoutePanelState,
     onAddRouteWaypoint: () -> Unit,
+    onAppendBody: (WarpTarget) -> Unit,
+    onEditRouteWaypoint: (Int, Int) -> Unit,
     onRemoveRouteWaypoint: (Int) -> Unit,
     onClearRoute: () -> Unit,
     onStartRoute: () -> Unit,
     onStopRoute: () -> Unit,
-    onStarMapDigit: (String) -> Unit,
-    onStarMapBackspace: () -> Unit,
-    onStarMapClearQuery: () -> Unit,
+    onStarMapQueryChange: (String) -> Unit,
     onStarMapLock: (String) -> Unit,
-    onStarMapToggleBookmark: (String) -> Unit,
+    onStarMapToggleWaypoint: (String) -> Unit,
     onStarMapClearHistory: () -> Unit,
     onLock: (WarpTarget) -> Unit,
     onClearLock: () -> Unit,
@@ -187,11 +185,10 @@ fun NavigationAppScreen(
             // 放在「当前锁定」之后、「航线」之前：找目标 → 锁定 → 编入航线是同一个流向。
             StarMapNavSection(
                 panel = starMap,
-                onDigit = onStarMapDigit,
-                onBackspace = onStarMapBackspace,
-                onClearQuery = onStarMapClearQuery,
+                onQueryChange = onStarMapQueryChange,
                 onLock = onStarMapLock,
-                onToggleBookmark = onStarMapToggleBookmark,
+                onToggleWaypoint = onStarMapToggleWaypoint,
+                onAppend = onAppendBody.takeUnless { routePanel.running },
                 onClearHistory = onStarMapClearHistory,
             )
 
@@ -202,6 +199,7 @@ fun NavigationAppScreen(
                 panel = routePanel,
                 onAddWaypoint = onAddRouteWaypoint,
                 onRemoveWaypoint = onRemoveRouteWaypoint,
+                onEdit = onEditRouteWaypoint,
                 onClearRoute = onClearRoute,
                 onStartRoute = onStartRoute,
                 onStopRoute = onStopRoute,
@@ -229,7 +227,7 @@ fun NavigationAppScreen(
                         val target = if (row.locked) null else findTargetById(row.id, bodies)
                         val onClick: (() -> Unit)? =
                             if (target == null) null else ({ onLock(target) })
-                        BodyRow(row = row, onClick = onClick)
+                        BodyRow(row, onClick, if (routePanel.running || target == null) null else ({ onAppendBody(target) }))
                     }
                 }
             }
@@ -276,6 +274,7 @@ private fun RouteSection(
     panel: RoutePanelState,
     onAddWaypoint: () -> Unit,
     onRemoveWaypoint: (Int) -> Unit,
+    onEdit: (Int, Int) -> Unit,
     onClearRoute: () -> Unit,
     onStartRoute: () -> Unit,
     onStopRoute: () -> Unit,
@@ -319,14 +318,14 @@ private fun RouteSection(
                     TabletButton(
                         label = tabletString(R.string.nav_start_route),
                         style = TabletButtonStyle.PROMINENT,
-                        enabled = panel.hasWaypoints,
+                        enabled = panel.hasWaypoints || panel.canAddWaypoint,
                         onClick = onStartRoute,
                     )
                 }
                 TabletButton(
                     label = tabletString(R.string.nav_clear),
                     style = TabletButtonStyle.SECONDARY,
-                    enabled = panel.hasWaypoints && !panel.running,
+                    enabled = panel.hasWaypoints,
                     onClick = onClearRoute,
                 )
             }
@@ -342,6 +341,8 @@ private fun RouteSection(
                 row = row,
                 running = panel.running,
                 onRemove = { onRemoveWaypoint(row.index) },
+                onEdit = { delta -> onEdit(row.index, delta) },
+                last = rowIndex == panel.rows.lastIndex,
             )
         }
     }
@@ -357,7 +358,7 @@ private fun RouteSection(
  * @param onRemove 移除这一行（按下时用的是行里带的草稿下标）
  */
 @Composable
-private fun RouteWaypointRow(row: RouteDraftRow, running: Boolean, onRemove: () -> Unit) {
+private fun RouteWaypointRow(row: RouteDraftRow, running: Boolean, onRemove: () -> Unit, onEdit: (Int) -> Unit, last: Boolean) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -400,10 +401,19 @@ private fun RouteWaypointRow(row: RouteDraftRow, running: Boolean, onRemove: () 
             )
             Spacer(modifier = Modifier.width(8.dp))
         }
+        if (!running) {
+            if (row.canLand) TabletButton(
+                label = LocalReadoutTexts.current.routeAction(if (row.action == com.spacetraveler.autopilot.RouteAction.LAND)
+                    com.spacetraveler.autopilot.RouteAction.FLYBY else com.spacetraveler.autopilot.RouteAction.LAND),
+                style = TabletButtonStyle.SECONDARY, onClick = { onEdit(0) },
+            )
+            TabletButton(label = "↑", style = TabletButtonStyle.SECONDARY, enabled = row.index > 0, onClick = { onEdit(-1) })
+            TabletButton(label = "↓", style = TabletButtonStyle.SECONDARY, enabled = !last, onClick = { onEdit(1) })
+        }
         TabletButton(
             label = tabletString(R.string.nav_remove),
             style = TabletButtonStyle.SECONDARY,
-            enabled = !running,
+            enabled = !running || row.state != RouteRowState.CURRENT,
             onClick = onRemove,
         )
     }
@@ -422,7 +432,7 @@ private fun SectionTitle(text: String) {
  * @param onClick 点击动作；`null` = 不可点（已锁定）
  */
 @Composable
-private fun BodyRow(row: NavigationBodyRow, onClick: (() -> Unit)?) {
+private fun BodyRow(row: NavigationBodyRow, onClick: (() -> Unit)?, onAppend: (() -> Unit)?) {
     Row(
         modifier =
             Modifier.fillMaxWidth()
@@ -453,6 +463,8 @@ private fun BodyRow(row: NavigationBodyRow, onClick: (() -> Unit)?) {
                 color = TabletColors.textSecondary,
             )
         }
+        if (onAppend != null) TabletButton(label = tabletString(R.string.nav_append_stop),
+            style = TabletButtonStyle.SECONDARY, onClick = onAppend)
         when {
             row.locked ->
                 Text(text = tabletString(R.string.nav_locked), fontSize = TabletMetrics.rowValue, color = TabletColors.success)

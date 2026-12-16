@@ -47,10 +47,11 @@ class GalaxyModelView(
     universeWorld: (() -> Entity?)? = null,
     /** `true` = 底盘走着色器；`false` = 底盘走 CPU 烘的 32² 贴片。只在组合根定一次。 */
     private val useShaderDisk: Boolean,
+    private val approach: Boolean = false,
 ) {
 
     /** 星点（CPU，两版共用）。 */
-    private val stars = GalaxyModelRig(content, universeWorld)
+    private val stars = GalaxyModelRig(content, universeWorld, approach)
 
     /** 底盘（着色器版；`null` = 走 CPU 贴片）。 */
     private val disk: GalaxyDiskShader? =
@@ -105,6 +106,7 @@ class GalaxyModelView(
         diskRadiusM: Float,
         axisRatio: Double,
         starLayers: List<GalaxyCloud> = emptyList(),
+        lensStrength: Float = 0f,
     ): GalaxyModelBuildReport? {
         val shader = disk
         // 着色器路只有"参数齐备"才成立。参数缺失时旧实现"星点照画、盘面静默消失"
@@ -123,6 +125,7 @@ class GalaxyModelView(
             if (shaderUsable) {
                 stars.showLayered(
                     clouds = layers,
+                    lensStrength = lensStrength,
                     plate = null,
                     diskRadiusM = diskRadiusM,
                     axisRatio = axisRatio,
@@ -135,6 +138,7 @@ class GalaxyModelView(
                 }
                 stars.showLayered(
                     clouds = layers,
+                    lensStrength = lensStrength,
                     plate = plate,
                     diskRadiusM = diskRadiusM,
                     axisRatio = axisRatio,
@@ -143,12 +147,12 @@ class GalaxyModelView(
             } ?: return null
 
         if (shaderUsable) {
-            if (!shader.show(diskProperties, diskRadiusM)) {
+            if (!shader.show(diskProperties, diskRadiusM, lensStrength)) {
                 Log.w(TAG, "GALAXY-MODEL: 着色器底盘建件失败，本件只有星点")
             } else {
                 // 补上此前记下的变换状态：建件顺序里底盘可能刚建出来
                 lastCenterM?.let { center -> shader.placeAt(center, lastTowardViewerM ?: Vector3.ZERO) }
-                shader.setExposure(lastExposure)
+                shader.setExposure(diskExposure())
                 shader.setScale(lastScale)
                 shader.setStretch(lastStretch)
                 shader.setVisible(lastVisible)
@@ -215,9 +219,15 @@ class GalaxyModelView(
 
     /** 设置曝光倍率（逼近第 ③ 段的过曝回落）。 */
     fun setExposure(exposure: Float) {
+        if (lastExposure == exposure && approach) return
         lastExposure = exposure
         stars.setExposure(exposure)
-        disk?.takeIf { it.isBuilt }?.setExposure(exposure)
+        disk?.takeIf { it.isBuilt }?.setExposure(diskExposure())
+    }
+
+    // 盘面覆盖视野后给逐层显出的星核留出动态范围。离别与实验室曝光不受影响。
+    private fun diskExposure(): Float {
+        return if (approach) approachDiskExposure(lastExposure, lastScale) else lastExposure
     }
 
     /**
@@ -229,9 +239,13 @@ class GalaxyModelView(
      * @param scale 均匀放大倍率（`1` = 建件尺寸）
      */
     fun setScale(scale: Float) {
+        val changed = lastScale != scale
         lastScale = scale
         stars.setScale(scale)
-        disk?.takeIf { it.isBuilt }?.setScale(scale)
+        disk?.takeIf { it.isBuilt }?.let {
+            it.setScale(scale)
+            if (approach && changed) it.setExposure(diskExposure())
+        }
     }
 
     /**
@@ -294,3 +308,8 @@ class GalaxyModelView(
         const val TAG = "SpaceTraveler"
     }
 }
+
+
+/** 只压低着色器底盘。显形结束约 0.26，满幅约 0.08，星核保留原曝光。 */
+internal fun approachDiskExposure(exposure: Float, scale: Float): Float =
+    exposure * 0.26f / kotlin.math.sqrt(scale.coerceAtLeast(1f))

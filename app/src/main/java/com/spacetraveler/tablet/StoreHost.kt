@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.spacetraveler.companion.adapter.CompanionSystem
+import com.spacetraveler.hud.hudBodyTintArgbOf
 import com.spacetraveler.hud.hudSystemBodiesOf
 import com.spacetraveler.musicbox.MusicBoxInstrument
 import com.spacetraveler.musicbox.adapter.MusicBoxSystem
@@ -24,6 +25,11 @@ import com.spacetraveler.store.StoreState
 import com.spacetraveler.store.adapter.StoreRepository
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.centerDesignationOf
+import com.spacetraveler.universe.centerKindToTargetKind
+
+private const val CENTER_KEY = "center"
+private const val COMPANION_KEY_PREFIX = "companion:"
 
 /**
  * 商城的**世界接线**（取出 / 收起 / 使用；需求 2026-12-11）。
@@ -168,7 +174,7 @@ class StoreHost(
      * 不绕过"卡才 1 张就收不了第二颗"这类规则（次数与持有量都走 [State]）。
      *
      * @param action 动作词（小写）：`status` / `buy` / `take` / `put` / `use` / `collect`
-     * @param argument 商品 id（`buy` / `take` / `put` / `use`）或天体键（`collect`，`planet:<下标>` / `moon:<名>`）
+     * @param argument 商品 id（`buy` / `take` / `put` / `use`）或天体键（`collect`，`center` / `companion:<下标>` / `planet:<下标>` / `moon:<名>`）
      * @return 一行给人看的回执
      */
     fun debug(action: String, argument: String?): String {
@@ -215,14 +221,14 @@ class StoreHost(
                 val item = itemOf(arg) ?: return "store：目录里没有「$arg」"
                 if (state.ownedCount(item.id) <= 0) return "store：还没购买「${item.displayName}」"
                 if (item.effect == StoreItemEffect.CELESTIAL_CARD) {
-                    return "store：天体收藏卡要先选天体，用 `store collect planet:<下标>` / `moon:<名>`"
+                    return "store：天体收藏卡要先选天体，用 `store collect <天体键>`"
                 }
                 val result = useConsumable(item)
                 if (result.ok) repository.useConsumable(item.id)
                 "store：${result.message}（剩 ${state.ownedCount(item.id)} 件）"
             }
             "collect" -> {
-                if (arg.isEmpty()) return "store：collect 需要天体键（planet:<下标> / moon:<名>）"
+                if (arg.isEmpty()) return "store：collect 需要天体键（center / companion:<下标> / planet:<下标> / moon:<名>）"
                 val card = StoreCatalog.item(StoreCatalog.CELESTIAL_CARD_ID)
                     ?: return "store：目录里没有天体收藏卡"
                 if (state.ownedCount(card.id) <= 0) return "store：天体收藏卡数量为 0，不能收藏"
@@ -303,6 +309,15 @@ class StoreHost(
         val box = musicBox ?: return StoreActionResult.failure("天体唱片功能未装配")
         val target =
             when {
+                key == CENTER_KEY ->
+                    NearbyCollectTarget(system, NearbyBodyRef.Center, centerDesignationOf(system.id))
+                key.startsWith(COMPANION_KEY_PREFIX) -> {
+                    val index = key.removePrefix(COMPANION_KEY_PREFIX).toIntOrNull()
+                        ?: return StoreActionResult.failure("天体键无法解析：$key")
+                    val star = system.companions.getOrNull(index)
+                        ?: return StoreActionResult.failure("这颗伴星已不在当前行星系")
+                    NearbyCollectTarget(system, NearbyBodyRef.CompanionStar(index), star.name)
+                }
                 key.startsWith(PLANET_KEY_PREFIX) -> {
                     val index =
                         key.removePrefix(PLANET_KEY_PREFIX).toIntOrNull()
@@ -323,7 +338,7 @@ class StoreHost(
             }
         val descriptor =
             NearbyCollectSource.descriptorOf(target)
-                ?: return StoreActionResult.failure("这颗天体没有可收藏的反照率地表")
+                ?: return StoreActionResult.failure("无法读取这颗天体的档案")
         val line = box.collect(descriptor, target.label)
         // `collect` 的返回串既可能是"已收藏"也可能是"已在收藏库"：
         // 以库里是否真有这条指纹为准，避免把去重提示当成失败。
@@ -344,7 +359,7 @@ class StoreHost(
     }
 
     /**
-     * 本系可收藏天体（中心天体不在内：恒星 / 黑洞没有反照率地表）。
+     * 本系可收藏天体，包括没有行星的星系中心。
      *
      * 行星键用**下标**：同一系里两颗行星重名是生成器的合法输出，名字不是稳定键；
      * 卫星用名字（本系内唯一，与 `FlightSession.systemBodyList` 同口径）。
@@ -355,15 +370,21 @@ class StoreHost(
      * （hud-2 轨道图的唯一来源），这里只做 name → key 的搬运，不另算一份。
      * 卫星的 `parentKey` 由 `moon.parentName` 反查行星下标得到。
      *
-     * ## 为什么不含伴生致密天体
-     *
-     * 伴生天体（中子星 / 白矮星）没有可烘焙的反照率地表，`NearbyCollectSource` 给不出
-     * 描述符 —— 列进图里只会得到一个"点了必然失败"的点，所以**不列**。
+     * 伴星和行星同样使用 HUD 上的轨道位置。
      */
     private fun cardBodiesOf(system: PlanetarySystem?): List<StoreCardBody> {
         if (system == null) return emptyList()
         val diagram = hudSystemBodiesOf(system).associateBy { it.name }
         return buildList {
+            add(
+                StoreCardBody(
+                    key = CENTER_KEY,
+                    name = centerDesignationOf(system.id),
+                    detail = system.centerLabel,
+                    tintArgb = hudBodyTintArgbOf(centerKindToTargetKind(system.centerKind)),
+                    isCenter = true,
+                ),
+            )
             system.planets.forEachIndexed { index, planet ->
                 val shape = diagram[planet.name]
                 add(
@@ -374,6 +395,19 @@ class StoreHost(
                         orbitFraction = shape?.orbitFraction,
                         azimuthDegrees = shape?.azimuthDegrees ?: 0f,
                         tintArgb = shape?.tintArgb ?: CARD_TINT_FALLBACK_ARGB,
+                    ),
+                )
+            }
+            system.companions.forEachIndexed { index, star ->
+                val shape = diagram.getValue(star.name)
+                add(
+                    StoreCardBody(
+                        key = "$COMPANION_KEY_PREFIX$index",
+                        name = star.name,
+                        detail = star.kind.label,
+                        orbitFraction = shape.orbitFraction,
+                        azimuthDegrees = shape.azimuthDegrees,
+                        tintArgb = shape.tintArgb,
                     ),
                 )
             }

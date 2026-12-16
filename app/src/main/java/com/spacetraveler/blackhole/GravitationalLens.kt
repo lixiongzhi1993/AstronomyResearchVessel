@@ -183,6 +183,43 @@ class GravitationalLens private constructor(
     }
 
     /**
+     * 连续背景使用主像方程的平滑版本。轴心保留有限斜率，避免一片连续三角形被撕到环上。
+     * 在环外逐渐回到原位，背向视线逐位不变。输入是原始天球顶点，始终从它算，避免累积漂移。
+     */
+    internal fun warpPositions(source: FloatArray, out: FloatArray) {
+        require(source.size == out.size && source.size % 3 == 0 && source !== out)
+        source.copyInto(out)
+        val ring = minOf(einsteinHalfAngleRad, shadowHalfAngleRad + 0.24)
+        val limit = minOf(4.5 * ring, Math.PI)
+        val minDot = kotlin.math.cos(limit)
+        val core = ring * 0.24
+        val strength = 4.0 * ring * ring
+        var i = 0
+        while (i < source.size) {
+            val x = source[i].toDouble()
+            val y = source[i + 1].toDouble()
+            val z = source[i + 2].toDouble()
+            val radius = sqrt(x * x + y * y + z * z)
+            val dot = (x * centerX + y * centerY + z * centerZ) / radius
+            if (dot > minDot && dot < 1.0 && radius > 0.0) {
+                val beta = acos(dot)
+                val u = beta / limit
+                // 外沿的偏折及一阶导数一起归零；中心区正则化，在被阴影遮住的位置连续过渡。
+                val fade = 1.0 - u * u * (3.0 - 2.0 * u)
+                val bend = 0.5 * (sqrt(beta * beta + strength) - beta) *
+                    fade * (beta / sqrt(beta * beta + core * core))
+                val along = kotlin.math.sin(bend) / sqrt(1.0 - dot * dot)
+                val scale = kotlin.math.cos(bend) + dot * along
+                val away = radius * along
+                out[i] = (x * scale - centerX * away).toFloat()
+                out[i + 1] = (y * scale - centerY * away).toFloat()
+                out[i + 2] = (z * scale - centerZ * away).toFloat()
+            }
+            i += 3
+        }
+    }
+
+    /**
      * 两个透镜是否**足够等价**（不必重建星点网格）：方向 2°、角径 10% 以内视为同一个。
      *
      * 为什么带容差：上游（`setStarApproachProgress`）每帧都会拿当下的中心天体方向 / 角径

@@ -27,4 +27,7 @@ class SurfaceScratch {
 
     /** 上一次调用是否水面。 */
     var isWater: Boolean = false
+
+    /** 无量纲的可见层高度。供收藏球生成视差图，海面取海平面，气巨取云带。 */
+    var relief: Double = 0.0
 }

@@ -61,10 +61,10 @@ object StarMapFogSprite {
      *
      * 雾片是**面向玩家**的薄片，没有真正的深度，所以取 `z = [SLAB_DEPTH]` 这一层
      * 采样：等于"从星云里切一片薄片贴在四边形上"。切片的厚度决定结构的横向尺度，
-     * 0.35 让 32 像素里大约出现 3–4 条丝，再多就是噪点。
+     * 横纵方向以不同比例采样，再按每片的随机转角打散。
      *
      * 覆盖度 = 径向软边 ×（[STRUCTURE_FLOOR] + 其余部分给噪声）。
-     * 下限 0.35 保证"雾还是雾"：纯噪声会让雾片变成镂空的蕾丝，
+     * 下限 0.43 保证"雾还是雾"：纯噪声会让雾片变成镂空的蕾丝，
      * 叠几十片之后反而看不出体积。
      *
      * @param sidePx 边长，至少 2
@@ -78,16 +78,16 @@ object StarMapFogSprite {
         for (y in 0 until side) {
             for (x in 0 until side) {
                 // 像素中心（x + 0.5）：偶数边长时几何中心在两像素之间，见星光贴图同一处注释。
-                val dx = (((x + 0.5) - center) / radius).toFloat()
-                val dy = (((y + 0.5) - center) / radius).toFloat()
+                val dx = ((x - center) / radius).toFloat()
+                val dy = ((y - center) / radius).toFloat()
                 val radius2 = (dx * dx + dy * dy).toDouble()
                 if (radius2 >= 1.0) {
                     pixels[y * side + x] = 0
                     continue
                 }
                 val remain = 1.0 - radius2
-                val radial = remain * remain
-                val density = SkyNebula.densityAt(dx, dy, SLAB_DEPTH, seed)
+                val radial = remain * (0.55 + 0.45 * remain)
+                val density = SkyNebula.densityAt(dx * 0.62f, dy * 0.85f, SLAB_DEPTH, seed)
                 val structure = STRUCTURE_FLOOR + (1f - STRUCTURE_FLOOR) * density
                 val coverage = (radial * structure).coerceIn(0.0, 1.0)
                 val alpha = (coverage * 255.0 + 0.5).toInt().coerceIn(0, 255)
@@ -100,6 +100,6 @@ object StarMapFogSprite {
     /** 采样切片所在的深度（星云噪声的 z 坐标）：决定雾片内部结构的横向尺度。 */
     private const val SLAB_DEPTH = 0.35f
 
-    /** 结构下限：0.45 表示"最空的地方仍有 45% 覆盖度"，雾片不会变成镂空网。 */
-    private const val STRUCTURE_FLOOR = 0.45f
+    /** 结构下限：0.43 表示"最空的地方仍有 43% 覆盖度"，雾片不会变成镂空网。 */
+    private const val STRUCTURE_FLOOR = 0.43f
 }

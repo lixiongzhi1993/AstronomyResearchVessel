@@ -52,6 +52,21 @@ class PortholeEditHistory(private val capacity: Int = DEFAULT_UNDO_CAPACITY) {
     /** 实际容量：把非法入参夹到至少 1 步，避免"永远撤销不了"这种静默失效。 */
     private val effectiveCapacity: Int = capacity.coerceAtLeast(1)
 
+    // 离开工坊后撤销与重做仍可作用于真实窗，但不能复活草稿。
+    internal fun keepRealWindows(current: List<PortholeRecord>) {
+        for (stack in listOf(undoStack, redoStack)) {
+            var previous = current
+            val snapshots = stack.toList()
+            stack.clear()
+            for (snapshot in snapshots.asReversed()) {
+                val real = snapshot.records.filterNot { it.isVirtual }
+                if (real != previous) stack.addFirst(PortholeEditSnapshot(real, null))
+                previous = real
+            }
+        }
+        onChanged?.invoke()
+    }
+
     /**
      * 历史发生变化（入栈 / 撤销 / 重做 / 清空）后的回调。
      *

@@ -60,6 +60,8 @@ class CompanionCommandTest {
     fun `只叫名字能判出来`() {
         assertTrue(CompanionCommand.isNameOnly("啾啾"))
         assertTrue(CompanionCommand.isNameOnly("啾啾。"))
+        assertTrue(CompanionCommand.isNameOnly("啾啾，啾啾！"))
+        assertEquals("我们在哪里", CompanionCommand.addressedBody("啾啾，啾啾，我们在哪里？"))
         assertTrue(CompanionCommand.isNameOnly("舅舅？"))
         assertTrue(CompanionCommand.isNameOnly("  球球！ "))
     }

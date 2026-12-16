@@ -198,8 +198,6 @@ sealed interface HudPageHit {
      */
     data class CelestialBody(val index: Int) : HudPageHit
 
-    /** 指着 hud-2 右下角的「锁定」按钮。 */
-    data object LockButton : HudPageHit
 
     /**
      * 指着 hud-4 的某一格物品。
@@ -229,12 +227,7 @@ fun HudPage.hitAt(point: HudPanelPoint, targetEntityRow: Int? = null): HudPageHi
                 }
             }
         is HudCelestialPage ->
-            when {
-                showLockButton && HudSystemDiagramLayout.lockButtonRect().contains(point) ->
-                    HudPageHit.LockButton
-                else ->
-                    HudSystemDiagramLayout.bodyAt(point, bodies)?.let { HudPageHit.CelestialBody(it) }
-            }
+            HudSystemDiagramLayout.bodyAt(point, bodies)?.let { HudPageHit.CelestialBody(it) }
         is HudInventoryPage ->
             HudInventoryLayout.cellAt(point, entries.size, targetEntityRow)?.let { index ->
                 val rect = HudInventoryLayout.cellRect(index)

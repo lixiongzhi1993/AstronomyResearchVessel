@@ -68,13 +68,14 @@ class SkyBackdropTransition {
      *   false = 上一次切换还没走完（**不排队**：连续两次换背景没有意义，
      *   而且第二次的资产可能已经过期）
      */
-    fun request(): Boolean {
+    fun request(initialCover: Float = 0f): Boolean {
         if (isBusy) return false
         phase = SkyBackdropPhase.COVER_RISE
-        riseElapsedSeconds = 0f
+        // 抵达白闪可能已盖满。交接时沿用亮度，避免先暗一帧又重新闪白。
+        coverOpacity = if (initialCover.isFinite()) initialCover.coerceIn(0f, 1f) else 0f
+        riseElapsedSeconds = coverOpacity * COVER_RISE_SECONDS
         waitElapsedSeconds = 0f
         fallElapsedSeconds = 0f
-        coverOpacity = 0f
         return true
     }
 

@@ -81,8 +81,12 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 684, mutableFields = 356, functions = 530, packages = 43),
+                shape = Shape(importLines = 674, mutableFields = 349, functions = 530, packages = 43),
                 reason =
+                    "2026-12-16 航线存档和航点解析归入 RouteBook，距离采样归入 TargetProjection，收紧 3 个字段和 2 个函数。" +
+                    "2026-12-16 开场预载与暂停保存共用组合根的模型装配、存档句柄，增加 2 个生命周期入口。移除旧首页控制，减少 1 个导入、1 个字段和 1 个函数。" +
+                    "2026-12-15 HUD-4 共用跟手放置，收紧一条导入预算。" +
+                    "2026-12-15 抽出演示时钟 ApproachDemoClock，收紧字段和导入预算。" +
                     "R1（P0）：组合根同时承担 8 个角色 —— DI 容器 / 帧调度 / 平台 ECS 适配 / " +
                         "存档迁移 / 手势分派 / 调试通道宿主 / 日志节流 / Stage 生命周期。" +
                         "2026-12-08 +1 import（`telescopeBlockedReason`）：望远镜装不上时由组合根" +
@@ -505,9 +509,14 @@ object HostBudgetRules {
                         "删掉 `departureDetourSkyDirectionUnit` / `waypointDetourSkyDirectionUnit` 两个字段；" +
                         "③ 顺手删掉 V2 遗留的死字段 `lastFlowSurfaceMode` 与两条已无用的 import。" +
                         "第一版把这几样直接写在组合根里（+2 字段 / +2 函数），被 `HostBudgetTest` 拦下后改成句柄 —— " +
-                        "与 `AdaptiveFrameHost` / `OmniCaptureHost` 同一种做法。",
-                measuredOn = "2026-12-13",
+                        "与 `AdaptiveFrameHost` / `OmniCaptureHost` 同一种做法。" +
+                        "2026-12-15 窗口占位计算移入 WarpSkyHandoff，减一条 import 和一个函数，抵达色层强度在帧内传递。" +
+                        "沉浸星图握持判定移到跟踪器，减少两条 import。" +
+                        "2026-12-16 删除猜墙恢复依赖。新增 watchRoom 和 sampleCabinLayout 两个生命周期入口，" +
+                        "前者连接 Stage 与感知数据，后者取宿主持有的各实体。计时和写盘分别在 RoomMonitor 与 CabinLayoutSession。",
+                measuredOn = "2026-12-16",
                 nextSlice =
+                    "后续把航线动作的发布和飞行会话联动继续移入 RouteBook。" +
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +
                         "再把调用序列交给 `frame/FrameStage` 列表（R5 的调用迁移依赖这一步）；" +
                         "同时把 `media` 的两个入口（`openMediaScreen` / `mediaControlLine`）搬进 " +
@@ -518,7 +527,7 @@ object HostBudgetRules {
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",
-                shape = Shape(importLines = 217, mutableFields = 137, functions = 238, packages = 14),
+                shape = Shape(importLines = 216, mutableFields = 135, functions = 236, packages = 14),
                 reason =
                     "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
                         "黑洞全在一个类里。本轮只上闸，拆分等 R3 单独一轮。" +
@@ -577,9 +586,9 @@ object HostBudgetRules {
                         "也必须随代理一起被 `clearPlanetSphereProxies` 释放 —— 全是本类的私有状态。同轮 " +
                         "`ensurePlanetProxyEntity` 改签名（多传 `skinTexture`）与 " +
                         "`isTerrainActive(): Boolean` → `terrainOwnedBodyOrNull(): String?` 的谓词改写都是净 0，不占增量。",
-                measuredOn = "2026-12-13",
+                measuredOn = "2026-12-16",
                 nextSlice =
-                    "先把天空层（`SkyLayers` / `SkyDome` 的调度与状态）摘成 `PortholeSkyStack`；" +
+                    "透镜逻辑已拆至 SkyLensRig，眩光角径和颜色合并，本次收紧 1 条导入、2 个字段和 2 个函数。下一步把天空层（`SkyLayers` / `SkyDome` 的调度与状态）摘成 `PortholeSkyStack`；" +
                         "2026-12-06 新增的 `proceduralStar*` 三个字段与 `pumpProceduralStars` 等" +
                         "五个函数随之迁出；import 216 → 211 是清掉 6 个未使用 import 后回填的实测值",
             ),

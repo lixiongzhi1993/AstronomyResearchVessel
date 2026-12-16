@@ -1,5 +1,7 @@
 ﻿package com.spacetraveler.window.shape
 
+import com.spacetraveler.window.model.FrameProfile
+
 import kotlin.math.abs
 import kotlin.math.sqrt
 
@@ -115,11 +117,16 @@ fun buildPortholeSolid(
     bandWidthM: Float,
     depthM: Float,
     glassInsetM: Float,
+    profile: FrameProfile = FrameProfile.RECTANGLE,
 ): PortholeSolid {
     val ring = ensureCounterClockwise(simplifyPolygon(outline))
     if (ring.size < 3 || bandWidthM <= 0f || depthM <= 0f) return PortholeSolid(emptyList(), 0f)
 
     val band = buildBandOutline(ring, bandWidthM)
+    if (profile != FrameProfile.RECTANGLE) {
+        val seat = depthM * .08f
+        return PortholeSolid(sweepProfile(band, profile, bandWidthM, depthM, seat), seat * .5f)
+    }
     val frontZ = depthM
     val backZ = 0f
     val triangles = ArrayList<MeshTriangle3>(band.capTriangles.size * 2 + (band.outer.size + ring.size) * 2)
@@ -176,6 +183,7 @@ fun buildPortholeSolid(
 internal class BandOutline(
     val inner: List<Point2>,
     val outer: List<Point2>,
+    val origins: List<Point2>,
     val capTriangles: List<PlaneTriangle>,
 )
 
@@ -197,6 +205,7 @@ internal fun buildBandOutline(ring: List<Point2>, bandWidthM: Float): BandOutlin
     val edgeCount = ring.size
     val normals = Array(edgeCount) { index -> outwardNormal(ring[index], ring[(index + 1) % edgeCount]) }
     val outer = ArrayList<Point2>(edgeCount * 4)
+    val origins = ArrayList<Point2>()
     val outerStartIndex = IntArray(edgeCount)
     val cornerPointsAfterEdge = ArrayList<List<Point2>>(edgeCount)
 
@@ -225,6 +234,8 @@ internal fun buildBandOutline(ring: List<Point2>, bandWidthM: Float): BandOutlin
                 radiusM = bandWidthM,
             )
         outer += cornerPoints
+        origins += start
+        repeat(1 + cornerPoints.size) { origins += end }
         cornerPointsAfterEdge += cornerPoints
     }
 
@@ -249,7 +260,7 @@ internal fun buildBandOutline(ring: List<Point2>, bandWidthM: Float): BandOutlin
         addPlanarTriangle(capTriangles, end, previous, outer[outerStartIndex[(index + 1) % edgeCount]])
     }
 
-    return BandOutline(inner = ring, outer = outer, capTriangles = capTriangles)
+    return BandOutline(inner = ring, outer = outer, origins = origins, capTriangles = capTriangles)
 }
 
 /**
@@ -398,6 +409,56 @@ private const val DEGENERATE_TRIANGLE_EPSILON = 1e-12f
 
 /** 求法线时判定"叉积长度为零"的阈值（米²）。 */
 private const val NORMAL_LENGTH_EPSILON = 1e-12f
+
+// Each outer sample retains its inner corner, including every sample on a rounded turn.
+// Sweep from the inner glass seat over the crown and back along the mounting face.
+private fun sweepProfile(
+    band: BandOutline, profile: FrameProfile, width: Float, depth: Float, seat: Float,
+): List<MeshTriangle3> {
+    val left = Point2(0f, seat)
+    val right = Point2(width, seat)
+    val inset = if (profile == FrameProfile.TRAPEZOID) width * .24f else 0f
+    val crown = if (profile == FrameProfile.TRIANGLE) listOf(Point2(width * .5f, depth))
+        else listOf(Point2(inset, depth), Point2(width - inset, depth))
+    val corners = listOf(left) + crown + right
+    val section = mutableListOf(Point2(0f, 0f), left)
+    // Quadratic fillets, limited to a quarter edge so adjacent curves cannot cross.
+    for (i in 1..crown.size) {
+        val tip = corners[i]
+        fun tangent(other: Point2) = tip + (other - tip) *
+            minOf(.25f, minOf(.008f, width * .18f) / tip.distanceTo(other))
+        val a = tangent(corners[i - 1])
+        val b = tangent(corners[i + 1])
+        for (step in 0..4) {
+            val t = step / 4f
+            val u = 1f - t
+            section += a * (u * u) + tip * (2f * u * t) + b * (t * t)
+        }
+    }
+    section += right
+    section += Point2(width, 0f)
+    val heightScale = depth / section.maxOf { it.y }
+    fun layer(p: Point2) = band.outer.mapIndexed { i, outside ->
+        val inside = band.origins[i]
+        val xy = inside + (outside - inside) * (p.x / width)
+        Point3(xy.x, xy.y, p.y * heightScale)
+    }
+    val mesh = ArrayList<MeshTriangle3>()
+    fun add(a: Point3, b: Point3, c: Point3) {
+        if (a != b && b != c && a != c) mesh += MeshTriangle3(a, b, c)
+    }
+    var lower = layer(section.last())
+    for (p in section) {
+        val upper = layer(p)
+        for (i in lower.indices) {
+            val j = (i + 1) % lower.size
+            add(lower[i], upper[i], upper[j])
+            add(lower[i], upper[j], lower[j])
+        }
+        lower = upper
+    }
+    return mesh
+}
 
 /** 玻璃面允许的最小 `z`（米）：贴着后环面再往内就没有意义了。 */
 private const val MIN_GLASS_DEPTH_M = 0.001f

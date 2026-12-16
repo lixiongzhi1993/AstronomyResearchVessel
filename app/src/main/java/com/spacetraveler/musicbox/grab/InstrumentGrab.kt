@@ -149,6 +149,11 @@ class InstrumentGrab(
      * 旋转**不**清：乐器姿态是"装置当前长什么样"，收起再召唤应当仍是同一姿态
      * （与位移同一条口径 —— 重新召唤会把位置写回原点，但朝向没有理由跳变）。
      */
+    fun initialize(rotation: FlightQuat?) {
+        cancel()
+        this.rotation = rotation
+    }
+
     fun cancel() {
         isHolding = false
         offsetM = Vec3.ZERO

@@ -16,6 +16,17 @@ import org.junit.Test
  */
 class StoreCardDiagramTest {
 
+    @Test
+    fun `中心天体可点选且不占用最内圈行星的位置`() {
+        val star = StoreCardBody("center", "太阳", "恒星", isCenter = true)
+        val planet = body("planet:0", 0f)
+        val diagram = StoreCardDiagram.diagramBodies(listOf(star, planet))
+        assertEquals(star, StoreCardDiagram.hitTest(diagram, 300f, 200f, 600, 400))
+        assertEquals(0f, StoreCardDiagram.orbitRadiusPx(star, 600, 400), 0f)
+        val point = StoreCardDiagram.pointPx(planet, 600, 400)
+        assertEquals(planet, StoreCardDiagram.hitTest(diagram, point.x, point.y, 600, 400))
+    }
+
     /** 一颗进图的行星：归一化半径 [fraction]、相位 [azimuthDegrees]。 */
     private fun body(
         key: String,

@@ -7,7 +7,7 @@ import com.spacetraveler.math.Vec3
  *
  * ## 用途与边界
  *
- * 只用于调试观察（`grab volume on`）。**不参与任何判定** —— 判定仍走 [GrabShell.gapM]，
+ * 用于抓握反馈（`grab volume on`）。**不参与任何判定** —— 判定仍走 [GrabShell.gapM]，
  * 这里的图元由同一个壳换算而来，所以"看到的体积"就是"判定的体积"，不是另算一份。
  *
  * 为什么需要它：真机上玩家看到的体积感（半透明块贴不贴住模型）比任何读数都容易判
@@ -69,16 +69,16 @@ sealed interface GrabVolumeShape {
 }
 
 /**
- * 一条要画出来的抓握区：部位 id + 语义 + 图元 + 当前不透明度。
+ * 一条要画出来的抓握区。颜色取决于当前阶段，解锁后的自锁定部位与即时部位同色。
  *
  * @param partId 部位 id（[GrabCatalog] 的口径；日志与去重都用它）
- * @param mode 抓握语义（决定颜色：即时 = 浅绿，自锁定 = 浅黄）
+ * @param charge 蓄力时携带倒计时，已抓住时为空
  * @param shapes 该部位的图元（1–N 个；空表不画）
  * @param opacity 当前不透明度（`0..1`）：`1` = 刚点亮，趋 `0` = 正在淡出
  */
 data class GrabVolumeEntry(
     val partId: String,
-    val mode: GrabMode,
+    val charge: GrabHold.Charge?,
     val shapes: List<GrabVolumeShape>,
     val opacity: Float,
 )

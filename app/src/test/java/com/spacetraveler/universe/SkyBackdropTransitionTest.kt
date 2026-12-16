@@ -65,6 +65,17 @@ class SkyBackdropTransitionTest {
 
     /** 抬盖期间不换内容：只要还没盖满，`swapNow` 就不许出现。 */
     @Test
+    fun `接续跃迁白闪不二次抬盖且只提交一次`() {
+        val transition = SkyBackdropTransition()
+        assertTrue(transition.request(initialCover = 1f))
+        val swap = transition.tick(0.016f, assetsReady = true)
+        assertTrue(swap.swapNow)
+        assertEquals(1f, swap.coverOpacity, 1e-6f)
+        val fade = transition.tick(0.016f, assetsReady = true)
+        assertTrue(!fade.swapNow && fade.coverOpacity < 1f)
+    }
+
+    @Test
     fun `盖满之前不会换`() {
         val transition = SkyBackdropTransition()
         assertTrue(transition.request())

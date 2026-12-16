@@ -34,7 +34,7 @@ import com.spacetraveler.navsphere.NavTargetReadout
  *
  * @param typeface 字体（由组合根传入 HUD 已选定的那个；缺中文字形会画成方框）
  */
-internal class NavTargetReadoutRasterizer(private val typeface: Typeface) {
+internal class NavTargetReadoutRasterizer(private val typeface: Typeface, private val centered: Boolean = false) {
 
     /** 复用的画笔：字号 / 颜色每次 `render` 里重设，省一次对象分配。 */
     private val paint =
@@ -56,12 +56,14 @@ internal class NavTargetReadoutRasterizer(private val typeface: Typeface) {
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.BLACK)
 
+        paint.textAlign = if (centered) Paint.Align.CENTER else Paint.Align.LEFT
+        val x = if (centered) width / 2f else TEXT_PADDING_PX
         val maxTextWidth = width - 2f * TEXT_PADDING_PX
 
         // 第一行：目标简名（主色，满亮度）
         paint.color = argbOf(NAV_RETICLE_COLOR.red, NAV_RETICLE_COLOR.green, NAV_RETICLE_COLOR.blue)
         val name = fitText(readout.name, maxTextWidth)
-        canvas.drawText(name, TEXT_PADDING_PX, NAME_BASELINE_PX, paint)
+        canvas.drawText(name, x, NAME_BASELINE_PX, paint)
 
         // 第二行：剩余距离（同色相、压到 0.78 亮度：主次分明但不换色相）
         paint.color =
@@ -71,7 +73,7 @@ internal class NavTargetReadoutRasterizer(private val typeface: Typeface) {
                 NAV_RETICLE_COLOR.blue * DISTANCE_BRIGHTNESS,
             )
         val distance = fitText(readout.distanceText, maxTextWidth)
-        canvas.drawText(distance, TEXT_PADDING_PX, DISTANCE_BASELINE_PX, paint)
+        canvas.drawText(distance, x, DISTANCE_BASELINE_PX, paint)
 
         return bitmap
     }

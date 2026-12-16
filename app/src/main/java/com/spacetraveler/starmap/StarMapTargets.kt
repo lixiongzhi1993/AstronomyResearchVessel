@@ -34,6 +34,7 @@ object StarMapTargets {
     const val ID_PREFIX: String = "chart:group/"
 
     /** 群中心那颗星系的固定子路径。 */
+    const val MAX_MEMBER_GALAXIES = 36
     private const val CENTER_GALAXY_PATH: String = "g0"
 
     /** 行星系子路径前缀。 */
@@ -205,11 +206,16 @@ object StarMapTargets {
         val parts = id.removePrefix(ID_PREFIX).split('/')
         val pgc = parts.firstOrNull()?.toIntOrNull() ?: return null
         val group = catalog.groupOf(pgc) ?: return null
-        if (parts.size < 3) return group.positionMpc
-        val ordinal = parts[2].removePrefix(SYSTEM_PATH_PREFIX).toIntOrNull() ?: return group.positionMpc
-        val star = ChartStarField.headStars(pgc, ordinal + 1).getOrNull(ordinal) ?: return group.positionMpc
-        return group.positionMpc + star.offsetMpc
+        val structure = structureOf(id) ?: return null
+        val world = group.positionMpc + galaxyOffset(pgc, structure.galaxyIndex)
+        val ordinal = structure.starIndex ?: return world
+        val star = ChartStarField.headStars(pgc, ordinal + 1).getOrNull(ordinal) ?: return world
+        return world + star.offsetMpc
     }
+
+    /** g0 保持旧存档的群中心，沉浸式星图中其它成员共享确定性位置。 */
+    internal fun galaxyOffset(pgc: Int, index: Int): ChartVector =
+        if (index == 0) ChartVector.ZERO else ChartStarField.headStars(pgc, index + 1)[index].offsetMpc
 
     /**
      * id → 它指向的**那一级结构**（2026-11-27，星图联动用）。
@@ -229,17 +235,20 @@ object StarMapTargets {
         if (id == null || !id.startsWith(ID_PREFIX)) return null
         val parts = id.removePrefix(ID_PREFIX).split('/')
         val pgc = parts.firstOrNull()?.toIntOrNull() ?: return null
-        if (parts.size >= 2 && parts[1] != CENTER_GALAXY_PATH) return null
+        val galaxy = if (parts.size < 2) 0 else {
+            if (!parts[1].startsWith("g")) return null
+            parts[1].drop(1).toIntOrNull()?.takeIf { it in 0 until MAX_MEMBER_GALAXIES } ?: return null
+        }
         if (parts.size <= 2) {
             return if (parts.size == 2) {
-                StarMapStructureRef(StarMapStructureRef.Kind.GALAXY, pgc)
+                StarMapStructureRef(StarMapStructureRef.Kind.GALAXY, pgc, galaxyIndex = galaxy)
             } else {
                 StarMapStructureRef(StarMapStructureRef.Kind.GALAXY_CLUSTER, pgc)
             }
         }
         val ordinal = parts[2].removePrefix(SYSTEM_PATH_PREFIX).toIntOrNull()
-            ?: return StarMapStructureRef(StarMapStructureRef.Kind.GALAXY, pgc)
-        return StarMapStructureRef(StarMapStructureRef.Kind.PLANETARY_SYSTEM, pgc, ordinal)
+            ?: return StarMapStructureRef(StarMapStructureRef.Kind.GALAXY, pgc, galaxyIndex = galaxy)
+        return StarMapStructureRef(StarMapStructureRef.Kind.PLANETARY_SYSTEM, pgc, ordinal, galaxy)
     }
 
     /**

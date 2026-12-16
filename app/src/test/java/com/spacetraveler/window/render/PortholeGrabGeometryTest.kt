@@ -11,6 +11,7 @@ import com.spacetraveler.window.shape.Point2
 import com.spacetraveler.window.shape.RegularPolygonShape
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -68,6 +69,31 @@ class PortholeGrabGeometryTest {
             host = frontSurface.hostPlane,
             anchor = Point2(0f, 0f),
         )
+
+    @Test
+    fun gazePicksNearestOutlineAndGrabsFloatingGlassAsAFrame() {
+        val eye = Vec3(0f, 1.5f, 0f)
+        val far = realWindow()
+        val nearer = frontFrame.copy(originM = Vec3(0f, 1.5f, -1f))
+        val surface = HostSurface(SurfaceKind.FRONT, nearer, nearer.toHostPlane(PlaneId(3L)))
+        val near = far.copy(id = 8L, host = surface.hostPlane)
+        val surfaces = listOf(frontSurface, surface)
+        val windows = listOf(far, near)
+        val hit = requireNotNull(wallPortholeAtGaze(windows, surfaces, eye, Vec3.FORWARD))
+        assertEquals(8L, hit.id)
+        assertTrue(hit.glass)
+        // 六边形外接矩形内的角落，已经超出玻璃和边框带。
+        val corner = Vec3(0.39f, 0.34f, -1f).normalized()
+        assertNull(wallPortholeAtGaze(listOf(near), surfaces, eye, corner))
+        val floating = near.copy(host = surface.hostPlane.copy(spatialFrame = nearer))
+        val pickup = requireNotNull(wallPortholeAtGaze(listOf(far, floating), surfaces, eye, Vec3.FORWARD))
+        assertEquals(floating.id, pickup.id)
+        assertFalse(pickup.glass)
+        assertNull(wallPortholeAtGaze(listOf(floating.copy(host = null)), surfaces, eye, Vec3.FORWARD))
+        val editing = floating.copy(state = PortholeState.EDITING, outline = emptyList())
+        assertNull(wallPortholeAtGaze(listOf(editing), surfaces, eye, Vec3.FORWARD))
+        assertNull(wallPortholeAtGaze(windows, surfaces, eye, -Vec3.FORWARD))
+    }
 
     @Test
     fun `玻璃沿墙滑只取平面内位移`() {

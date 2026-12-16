@@ -112,11 +112,23 @@ object RecordImportGuard {
         // 档案必须存在且能解析：没有它，接收方拿不到天体信息（"自包含"是硬要求）
         val bodyEntry = manifest.entry("body.json")
             ?: return Result.Rejected(Reason.MISSING_BODY, "缺少 body.json")
+        if (bodyEntry.length !in 1L..RecordSurface.MAX_DESCRIPTOR_BYTES.toLong()) {
+            return Result.Rejected(Reason.BAD_BODY, "档案过大")
+        }
         val bodyBytes = source.read(bodyEntry.offset, bodyEntry.length.toInt())
             ?: return Result.Rejected(Reason.READ_FAILED, "读取 body.json 失败")
         val bodyText = bodyBytes.toString(Charsets.UTF_8)
-        if (com.spacetraveler.musicbox.body.BodyDescriptorCodec.decode(bodyText) == null) {
-            return Result.Rejected(Reason.BAD_BODY, "body.json 不可解析")
+        val descriptor = com.spacetraveler.musicbox.body.BodyDescriptorCodec.decode(bodyText)
+            ?: return Result.Rejected(Reason.BAD_BODY, "body.json 不可解析")
+        if (!descriptor.canMakeRecord) return Result.Rejected(Reason.BAD_BODY, "特殊天体无法制作唱片")
+        if (descriptor.bake.recipeVersion >= 2 || manifest.entry(RecordLayout.HEIGHT_ENTRY) != null) {
+            val surface = RecordSurface.read(descriptor) { name, limit ->
+                val entry = manifest.entry(name) ?: return@read null
+                if (entry.length in 1L..limit.toLong()) source.read(entry.offset, entry.length.toInt()) else null
+            }
+            if (surface == null || descriptor.identity.fingerprint != manifest.bodyFingerprint) {
+                return Result.Rejected(Reason.BAD_BODY, "视差贴图缺失、尺寸或哈希不符")
+            }
         }
         if (verifyContentHash) {
             val actual = contentHashOf(source, manifest) ?: return Result.Rejected(Reason.READ_FAILED, "算内容哈希失败")

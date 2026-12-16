@@ -1,5 +1,6 @@
 package com.spacetraveler.star
 
+import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.SeededNoise
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -149,6 +150,34 @@ object StarCorona {
         return exp(-height / PLUME_SCALE_RADII)
     }
 
+    /** 取自同一光谱色，略提高晕光色度，避免和白色高光叠加后丢掉恒星的冷暖差别。 */
+    internal fun glowTint(base: LinearRgb): LinearRgb = base.lerp(base.modulate(base), 0.65f)
+
+    /**
+     * 光球面上的散射光。宽分量向中心增亮，窄分量沿轮廓抬升，取样变量为距盘心距离的平方。
+     * 与 [intensityAt] 的外部冕流分开，近到只看见表面时也能用相同的内侧剖面。
+     */
+    internal fun surfaceScatter(radiusSquared: Float): Float {
+        val r2 = radiusSquared.coerceIn(0f, 1f)
+        val r6 = r2 * r2 * r2
+        return 0.54f - 0.31f * r2 + 0.52f * r6 * r6
+    }
+
+    /** 光球、亮边与外晕共用原有日冕板。所有分量在线性光强下叠加后一次编码。 */
+    internal fun glowAt(radius: Float, angle: Double, seed: Long, edge: Float = DISC_EDGE_RATIO): Float {
+        if (edge <= 0f || edge >= 1f || radius >= 1f) return 0f
+        val r = radius / edge
+        if (r <= 1f) return surfaceScatter(r * r)
+        val height = r - 1f
+        // 从内侧的 0.75 连续接入两种尺度的外晕。宽晕在板边界以前完全淡出。
+        val broad = 0.40f * exp(-height / 0.19f)
+        val narrow = 0.35f * exp(-height * height / 0.0064f)
+        val t = (radius - edge) / (1f - edge)
+        val fade = (1.0 - smoothStepUnit((t - 0.30) / 0.70)).toFloat()
+        val streams = intensityAt(radius, angle, seed, edge) * smoothStepUnit(height / 0.028).toFloat()
+        return ((broad + narrow) * fade + 0.68f * streams).coerceIn(0f, 1f)
+    }
+
     /**
      * 把整张日冕贴图烘成**行优先 ARGB**（纯 Kotlin，可 JVM 单测，不碰 `Bitmap`）。
      *
@@ -167,20 +196,24 @@ object StarCorona {
         sizePx: Int,
         seed: Long,
         discEdgeRatio: Float = DISC_EDGE_RATIO,
+        photosphereGlow: Boolean = true,
     ): IntArray {
         require(sizePx > 0) { "贴图边长必须为正：$sizePx" }
         val pixels = IntArray(sizePx * sizePx)
         val center = (sizePx - 1) * 0.5f
-        val invCenter = 1f / center
+        val invCenter = if (center > 0f) 1f / center else 0f
         for (y in 0 until sizePx) {
             val dy = (y - center) * invCenter
             for (x in 0 until sizePx) {
                 val dx = (x - center) * invCenter
                 val radius = sqrt(dx * dx + dy * dy)
-                val angle = atan2(dy.toDouble(), dx.toDouble())
-                val level = (intensityAt(radius, angle, seed, discEdgeRatio) * 255f)
-                    .toInt()
-                    .coerceIn(0, 255)
+                val angle = if (radius > discEdgeRatio && radius < 1f) atan2(dy.toDouble(), dx.toDouble()) else 0.0
+                val value = if (photosphereGlow) {
+                    StarSurfaceDisc.encode(glowAt(radius, angle, seed, discEdgeRatio), srgbEncoded = true)
+                } else {
+                    intensityAt(radius, angle, seed, discEdgeRatio)
+                }
+                val level = (value * 255f).toInt().coerceIn(0, 255)
                 pixels[y * sizePx + x] = (0xFF shl 24) or (level shl 16) or (level shl 8) or level
             }
         }

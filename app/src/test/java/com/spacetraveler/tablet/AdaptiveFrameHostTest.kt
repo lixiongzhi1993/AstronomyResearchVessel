@@ -44,6 +44,22 @@ class AdaptiveFrameHostTest {
     private val galaxyB = WarpLocation(clusterId = "C1", galaxyId = "G2")
 
     @Test
+    fun `高负载时水幕与常规星尘错帧但不可连续推迟`() {
+        val frame = host()
+        fun sample(upload: Boolean, pressure: Boolean): Boolean {
+            frame.publishContext(1, false, true)
+            if (upload) frame.noteCurtainUpload()
+            return frame.allowRoutineDustBake(pressure)
+        }
+        assertTrue(sample(true, false))
+        assertFalse(sample(true, true))
+        assertTrue(sample(true, true))
+        assertFalse(sample(true, true))
+        assertTrue(sample(false, true))
+        assertTrue(sample(false, true))
+    }
+
+    @Test
     fun `首帧必须刷新`() {
         assertTrue(host().starMapRefreshDue(galaxyA))
     }

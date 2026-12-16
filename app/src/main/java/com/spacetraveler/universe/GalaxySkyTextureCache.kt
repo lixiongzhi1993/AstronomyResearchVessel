@@ -128,6 +128,7 @@ object GalaxySkyTextureCache {
                             nebulaSeed = SkyNebula.seedOf(order.galaxyId),
                             // 星点位置跟着银河带聚：权重表同样只由星系 id 决定
                             // （观察点固定取配方默认位置），见 `SkyStarPlacement`。
+                            starCount = 0, // 单独的几何层负责全部点源，底图不重复盖模糊光斑。
                             starField = SkyStarPlacement.fieldOf(order.galaxyId),
                         )
                     }

@@ -63,7 +63,15 @@ class PortholeScene(
 ) {
 
     /** 舷窗 id → 实体树。 */
+    fun showManagedWindow(id: Long?) {
+        for ((key, visual) in visuals) visual.setManaged(key == id)
+    }
+
     private val visuals = LinkedHashMap<Long, PortholeVisual>()
+    internal fun updateStarlight(toStar: Vec3?, red: Float, green: Float, blue: Float, intensity: Float) {
+        for (visual in visuals.values) visual.updateStarlight(toStar, red, green, blue, intensity)
+    }
+
     private var captureHidden = false
 
     fun setCaptureHidden(hidden: Boolean) {

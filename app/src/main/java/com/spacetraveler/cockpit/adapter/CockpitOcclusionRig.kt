@@ -221,6 +221,7 @@ class CockpitOcclusionRig(
                 ownedVisibilityNames =
                     setOf(
                         CockpitConsoleScreenRig.ENTITY_NAME,
+                        "CockpitTargetRoot",
                     )
                 onOwnedVisibility = { rig.setConsoleScreenParentVisible(it) }
             }
@@ -250,6 +251,8 @@ class CockpitOcclusionRig(
             val name = runCatching { current.getName() }.getOrNull()
             if (!name.isNullOrEmpty() && name in ownedVisibilityNames) {
                 ownedHit = true
+                // 目标模型、雾和文字分别受内容控制，墙体遮挡仅切换整个根节点。
+                if (name == "CockpitTargetRoot") continue
             } else {
                 current.components[ModelComponent::class.java]?.isVisible = visible
             }

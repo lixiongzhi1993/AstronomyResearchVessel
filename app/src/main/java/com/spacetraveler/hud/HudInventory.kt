@@ -8,7 +8,7 @@ package com.spacetraveler.hud
  */
 enum class HudSceneContext {
 
-    /** 舱内（驾驶舱房间）：平板 / 星图 / 驾驶组件 / 天体唱片机。 */
+    /** 舱内（驾驶舱房间）：平板 / 星图 / 驾驶组件。 */
     SHIP_CABIN,
 
     /** 天体表面（舱外）：只有多媒体浏览器（2026-12-07 起隐藏飞行器选项）。 */
@@ -59,7 +59,7 @@ enum class HudInventoryItem(
     /**
      * 天文望远镜。
      *
-     * 2026-12-09 起**不进玩家 hud-4**：同一格换成 [RECORD_PLAYER]。
+     * 2026-12-09 起**不进玩家 hud-4**：[RECORD_PLAYER] 也已移至平板。
      * 枚举与安装通道保留，调试指令 `telescope …` 仍能装 / 读；`shipLabel` 置空即从清单消失。
      */
     TELESCOPE("telescope", "", ""),
@@ -95,45 +95,16 @@ enum class HudInventoryItem(
         if (context == HudSceneContext.SHIP_CABIN) shipLabel else surfaceLabel
 }
 
-/**
- * 进 Stage 那一刻**场上真实存在**的已放出物品（hud-4 的初始集合）。
- *
- * ## 契约（审查 R11，2026-12-05）
- *
- * 这份集合必须与各实体层启动时的真实显隐逐项一致：
- *
- * | 物品 | 进舱时真的在场上吗 | 依据 |
- * | --- | --- | --- |
- * | 平板 | 是 | 默认挂眼前（`tabletParked = false`） |
- * | 驾驶组件三件套 | 是 | 座舱资产随舱装配 |
- * | 天文望远镜 | **否** | 2026-12-09 起退出玩家清单，进舱不再自动装 |
- * | 天体唱片机 | **否** | 玩家点 hud-4 才召唤 |
- * | 星图（沉浸 / 沙盘） | **否** | 2026-12-04 用户要求默认收起；由 `ChartPresentationPolicy` 决定 |
- *
- * "谁建成谁写集合"是这一行的关键：不在这里预先声明星图，就不会出现
- * "hud-4 说已放出、场上没有东西"的假状态。
- *
- * ## 2026-12-06 起没有「传送门」这一行了
- *
- * 用户要求"去掉直立矩形传送门，退化到地面放置的圆形出舱传送盖"，出舱改走圆盖 +
- * 中央 HUD 弹窗（见 `docs/changes/2026-12-06-cabin-gesture-placement-and-egress-modal.md`），
- * 所以矩形的舱内门 / 地表门都退出 hud-4。门只留在调试开关后面（`DEBUG_CABIN_DOOR`）。
- */
+/** 新舱只有玩家 HUD、导航锚点与普通舷窗。可召唤物的显隐由存档单独恢复。 */
 object HudInitialDeployment {
-
-    /** 舱内初始已放出集合；顺序无关（上层用 `LinkedHashSet`）。 */
-    fun cabin(): Set<HudInventoryItem> =
-        setOf(
-            HudInventoryItem.TABLET,
-            HudInventoryItem.COCKPIT_GEAR,
-        )
+    fun cabin(): Set<HudInventoryItem> = emptySet()
 }
 
 /**
  * 某个语境下 hud-4 显示的物品清单（顺序即面板行序）。
  *
- * 顺序按清单书写顺序：舱内「平板电脑 / 星图 / 驾驶组件 / 天体唱片机」
- * （2026-12-09 起天文望远镜退出玩家清单，同一格换成天体唱片机），
+ * 顺序按清单书写顺序：舱内「平板电脑 / 星图 / 驾驶组件」
+ * 唱片机仅从平板进入，
  * 舱外只剩"多媒体浏览器"（2026-12-07 起把「平板电脑」换成「多媒体浏览器」：
  * 地表没有平板实体，点这一行直接打开系统多媒体显示屏窗口；
  * 同日按用户需求第 1 条隐藏「行星飞行器」选项）。
@@ -141,7 +112,7 @@ object HudInitialDeployment {
  * @param context 场景语境
  */
 fun hudInventoryItemsOf(context: HudSceneContext): List<HudInventoryItem> =
-    HudInventoryItem.entries.filter { it.labelIn(context).isNotEmpty() }
+    HudInventoryItem.entries.filter { it != HudInventoryItem.RECORD_PLAYER && it.labelIn(context).isNotEmpty() }
 
 /**
  * hud-4 上的一格：物品 + 当前是否已放出。

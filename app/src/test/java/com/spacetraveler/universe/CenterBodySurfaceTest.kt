@@ -51,6 +51,20 @@ class CenterBodySurfaceTest {
         )
 
     @Test
+    fun `光球用线性色烘焙后只编码一次光谱色`() {
+        for (kelvin in listOf(3000f, 5772f, 18000f)) {
+            val (r, g, b) = kelvinToRgb(kelvin)
+            val body = bodyOf(SkyBodyKind.STAR, r, g, b)
+            val appearance = centerBodySurfaceOf(body, 1L, kelvin.toDouble())!!.appearance
+            val smooth = appearance.copy(granulationAmplitude = 0f, spotCoverage = 0f)
+            val pixel = StarSurfaceDisc.renderArgb(1, smooth, srgbEncoded = true).single()
+            assertEquals(r, ((pixel ushr 16) and 255) / 255f, 0.002f)
+            assertEquals(g, ((pixel ushr 8) and 255) / 255f, 0.002f)
+            assertEquals(b, (pixel and 255) / 255f, 0.002f)
+        }
+    }
+
+    @Test
     fun `恒星走光球`() {
         val surface = centerBodySurfaceOf(bodyOf(SkyBodyKind.STAR), seed = 7L)!!
         assertEquals(CenterBodySurfaceStyle.PHOTOSPHERE, surface.style)

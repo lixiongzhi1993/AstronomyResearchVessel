@@ -103,7 +103,7 @@ class ImmersiveWaypointTest {
         )
         assertEquals(ImmersiveWaypointAttachment.FREE, moved.attachment)
         assertNull(moved.hostId)
-        assertEquals(1.0f, moved.positionM.x, 1e-6f)
+        assertEquals(params.cubeHalfEdgeM.toFloat(), moved.positionM.x, 1e-6f)
     }
 
     @Test

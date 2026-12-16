@@ -1,5 +1,6 @@
 package com.spacetraveler.starmap.immersive
 
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.blackbodySrgb
 import kotlin.math.PI
 import kotlin.math.cos
@@ -61,6 +62,7 @@ data class ImmersivePreviewPoint(
     val z: Float,
     val color: ImmersiveFogColor,
     val radius: Float,
+    val star: Boolean = false,
 )
 
 /**
@@ -74,6 +76,8 @@ data class ImmersivePreviewOrbit(
     val radius: Float,
     val color: ImmersiveFogColor,
     val thickness: Float,
+    val u: Vec3 = Vec3.RIGHT,
+    val v: Vec3 = Vec3.UP,
 )
 
 /**
@@ -106,6 +110,7 @@ data class ImmersivePreviewBody(
     val color: ImmersiveFogColor,
     val banded: Boolean,
     val seed: Long,
+    val star: Boolean = false,
 )
 
 /**
@@ -127,6 +132,7 @@ data class ImmersivePreview(
     val sprites: List<ImmersivePreviewSprite> = emptyList(),
     val body: ImmersivePreviewBody? = null,
     val seed: Long = 0L,
+    val system: ImmersiveSystem? = null,
 ) {
 
     /** 有没有需要画的几何（纯球壳预览也算"有"：球由选中球层画）。 */
@@ -139,14 +145,11 @@ data class ImmersivePreview(
  */
 object ImmersivePreviewFactory {
 
-    /** 星系盘最多画多少点：光圈 20 cm 上 720 点已能读成旋臂，再多人眼看不出。 */
-    const val GALAXY_POINT_BUDGET: Int = 720
+    /** 星系盘最多画多少点：光圈 20 cm 上 420 点已能读成旋臂，再多人眼看不出。 */
+    const val GALAXY_POINT_BUDGET: Int = 420
 
     /** 星系团最多画多少片星系贴图。 */
     const val CLUSTER_SPRITE_BUDGET: Int = 28
-
-    /** 行星系最多画多少条轨道。 */
-    const val ORBIT_BUDGET: Int = 8
 
     /**
      * 生成预览。
@@ -170,8 +173,8 @@ object ImmersivePreviewFactory {
             )
             ImmersiveTier.OBSERVABLE_UNIVERSE -> universePreview(children, palette, base, seed)
             ImmersiveTier.GALAXY_CLUSTER -> clusterPreview(children, palette, base, seed)
-            ImmersiveTier.GALAXY -> galaxyPreview(children, palette, base, seed)
-            ImmersiveTier.PLANETARY_SYSTEM -> systemPreview(children, palette, base, seed)
+            ImmersiveTier.GALAXY -> galaxyPreview(children, palette, base, seed, ImmersiveDisk(structure.id.hashCode().toLong()))
+            ImmersiveTier.PLANETARY_SYSTEM -> systemPreview(children, palette, seed)
             ImmersiveTier.CELESTIAL_BODY -> bodyPreview(structure, base, seed)
         }
     }
@@ -256,40 +259,26 @@ object ImmersivePreviewFactory {
         palette: ImmersiveFogPalette,
         base: ImmersiveFogColor,
         seed: Long,
+        disk: ImmersiveDisk,
     ): ImmersivePreview {
         val points = ArrayList<ImmersivePreviewPoint>(GALAXY_POINT_BUDGET)
-        if (children.size >= MIN_SPIRAL_FROM_CHILDREN) {
-            for (child in children) {
-                val direction = normalizedOrFallback(child)
-                points += ImmersivePreviewPoint(
-                    x = direction.x,
-                    y = direction.y * GALAXY_THICKNESS,
-                    z = direction.z,
-                    color = dotColorOf(child),
-                    radius = GALAXY_CHILD_DOT_FRACTION,
-                )
-            }
+        val outer = children.maxOfOrNull { it.centerM.length() } ?: 0f
+        if (outer > 0f) for (child in children.take(ImmersiveStructureSource.MAX_SYSTEMS)) {
+            val p = child.centerM * (0.85f / outer)
+            points += ImmersivePreviewPoint(p.x, p.y, p.z, dotColorOf(child), 0.032f)
         }
-        // 补足到预算：沿两条对数螺旋撒点（同一份种子每次一致）
         val random = DeterministicRandom(seed)
-        val remaining = GALAXY_POINT_BUDGET - points.size
-        repeat(remaining) {
-            val arm = if (it % 2 == 0) 0.0 else PI
-            val t = random.nextFloat()
-            val radial = 0.16f + 0.82f * sqrt(t)
-            val angle = (arm + radial * SPIRAL_TWIST_RAD + random.nextFloat() * 0.35f).toFloat()
-            val thickness = (random.nextFloat() - 0.5f) * GALAXY_THICKNESS * (1.2f - radial * 0.6f)
-            val tint = base.lerp(
-                WHITE,
-                (0.55f - radial * 0.45f).coerceIn(0f, 0.6f),
-            )
-            points += ImmersivePreviewPoint(
-                x = (radial * cos(angle)).toFloat(),
-                y = thickness,
-                z = (radial * sin(angle)).toFloat(),
-                color = tint,
-                radius = GALAXY_STAR_DOT_FRACTION * (0.7f + 0.6f * random.nextFloat()),
-            )
+        // 银心与亮星有较宽的晕，旋臂间保留暗隙。每颗星有独立离盘高度。
+        points += ImmersivePreviewPoint(0f, 0f, 0f, GOLD, 0.21f)
+        repeat(GALAXY_POINT_BUDGET - points.size) {
+            val r = 0.035 + 0.89 * random.nextFloat()
+            val scatter = if (it % 6 == 0) 1.6 else 0.48
+            val p = disk.point(it % 2, r, (random.nextFloat() - 0.5) * scatter,
+                (random.nextFloat() - 0.5) * (0.17 - r * 0.12))
+            val tint = if (r < 0.23) GOLD else if (it % 11 == 0) ROSE else ICE
+            val magnitude = random.nextFloat()
+            points += ImmersivePreviewPoint(p.x, p.y, p.z, tint.lerp(base, 0.22f),
+                0.008f + 0.019f * magnitude * magnitude * magnitude)
         }
         return ImmersivePreview(
             kind = ImmersivePreviewKind.GALAXY_DISK,
@@ -299,40 +288,18 @@ object ImmersivePreviewFactory {
         )
     }
 
-    /** 行星系：轨道环 + 天体小球；轨道半径来自子结构（天体）的真实轨道比例。 */
     private fun systemPreview(
         children: List<ImmersiveStructure>,
         palette: ImmersiveFogPalette,
-        base: ImmersiveFogColor,
         seed: Long,
     ): ImmersivePreview {
-        val orbits = ArrayList<ImmersivePreviewOrbit>(ORBIT_BUDGET)
-        val points = ArrayList<ImmersivePreviewPoint>(ORBIT_BUDGET)
-        for (child in children.take(ORBIT_BUDGET + 1)) {
-            val fraction = child.orbitFraction.coerceIn(ORBIT_MIN_FRACTION, 1.0).toFloat()
-            val color = dotColorOf(child).lerp(base, 0.45f)
-            orbits += ImmersivePreviewOrbit(
-                radius = fraction,
-                color = color.lerp(base, 0.35f),
-                thickness = ORBIT_THICKNESS_FRACTION,
-            )
-            // 天体在轨道上的位置：用子结构真实方向投到水平面，保留"谁在哪"
-            val direction = normalizedOrFallback(child)
-            val radial = sqrt(direction.x * direction.x + direction.z * direction.z)
-            val azimuth = if (radial < 1e-4f) 0f else kotlin.math.atan2(direction.z, direction.x)
-            points += ImmersivePreviewPoint(
-                x = (fraction * cos(azimuth)).toFloat(),
-                y = 0f,
-                z = (fraction * sin(azimuth)).toFloat(),
-                color = dotColorOf(child),
-                radius = BODY_DOT_FRACTION,
-            )
-        }
+        val system = ImmersiveSystem.of(children, preview = true)
         return ImmersivePreview(
             kind = ImmersivePreviewKind.ORBIT_SYSTEM,
             palette = palette,
-            points = points,
-            orbits = orbits,
+            points = system.balls,
+            orbits = system.orbits,
+            system = system,
             seed = seed,
         )
     }
@@ -346,9 +313,10 @@ object ImmersivePreviewFactory {
         kind = ImmersivePreviewKind.CELESTIAL_BODY,
         palette = ImmersiveFog.paletteFor(structure),
         body = ImmersivePreviewBody(
-            color = base,
-            banded = structure.spectrumKelvin != null,
-            seed = seed,
+            color = structure.body?.color ?: base,
+            banded = (structure.body?.seed ?: seed) and 2L != 0L,
+            star = structure.body?.star == true,
+            seed = structure.body?.seed ?: seed,
         ),
         seed = seed,
     )
@@ -403,28 +371,9 @@ object ImmersivePreviewFactory {
     /** 星系团光点半径比例。 */
     private const val CLUSTER_DOT_FRACTION: Float = 0.006f
 
-    /** 子结构数量达到它才认为"这是真实的盘"，否则补螺旋兜底。 */
-    private const val MIN_SPIRAL_FROM_CHILDREN: Int = 12
-
-    /** 星系盘厚（归一化半径的比例）。 */
-    private const val GALAXY_THICKNESS: Float = 0.10f
-
-    /** 螺旋臂扭转角（弧度）：2.4 ≈ 137°，两臂绕一圈多一点，读起来像旋涡。 */
-    private const val SPIRAL_TWIST_RAD: Float = 2.4f
-
-    /** 星系内子结构（行星系）光点 / 兜底星点半径比例。 */
-    private const val GALAXY_CHILD_DOT_FRACTION: Float = 0.007f
-    private const val GALAXY_STAR_DOT_FRACTION: Float = 0.0045f
-
-    /** 轨道环最内半径比例（防止天体挤在中心重叠）。 */
-    private const val ORBIT_MIN_FRACTION: Double = 0.12
-
-    /** 轨道线宽（相对预览半径）。 */
-    private const val ORBIT_THICKNESS_FRACTION: Float = 0.004f
-
-    /** 行星系里天体小球半径比例。 */
-    private const val BODY_DOT_FRACTION: Float = 0.012f
-
+    private val GOLD = ImmersiveFogColor(1f, 0.78f, 0.46f)
+    private val ROSE = ImmersiveFogColor(1f, 0.38f, 0.62f)
+    private val ICE = ImmersiveFogColor(0.49f, 0.79f, 1f)
     private val WHITE = ImmersiveFogColor(1f, 1f, 1f)
 }
 

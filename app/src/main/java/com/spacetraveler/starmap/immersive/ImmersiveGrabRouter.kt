@@ -47,6 +47,44 @@ enum class ImmersiveGrabTarget {
  */
 object ImmersiveGrabRouter {
 
+    /** 近场握持点在盒内，或手柄的正向射线穿过盒子。各轴取同一段射线参数的交集。 */
+    fun canStart(hand: ImmersiveHand, cubeEdgeM: Double): Boolean {
+        val origin = hand.positionM
+        if (!origin.lengthSquared().isFinite()) return false
+        if (ImmersiveGeometry.isInsideCube(origin, cubeEdgeM)) return true
+        val d = hand.forward ?: return false
+        if (!d.lengthSquared().isFinite() || d.lengthSquared() < 1e-8f) return false
+        val half = cubeEdgeM.toFloat() * 0.5f
+        var near = 0f
+        var far = Float.POSITIVE_INFINITY
+        fun crosses(p: Float, v: Float): Boolean {
+            if (kotlin.math.abs(v) < 1e-6f) return p in -half..half
+            val a = (-half - p) / v
+            val b = (half - p) / v
+            near = maxOf(near, minOf(a, b))
+            far = minOf(far, maxOf(a, b))
+            return near <= far
+        }
+        return crosses(origin.x, d.x) && crosses(origin.y, d.y) && crosses(origin.z, d.z)
+    }
+
+    /** 按实际起握的手判定目标。手部追踪直接测握点，手柄另测自身射线。 */
+    fun targetOf(state: ImmersiveChartState, input: ImmersiveGestureInput): ImmersiveGrabTarget {
+        if (state.phase != ImmersivePhase.SELECTED) return ImmersiveGrabTarget.EMPTY
+        val center = state.selectionCenterAbsoluteM
+        val radius = state.selectionRadiusM
+        fun hit(hand: ImmersiveHand?): Boolean {
+            if (hand?.gripHeld != true) return false
+            if (hand.positionM.distanceTo(center) <= radius) return true
+            val direction = hand.forward ?: return false
+            return targetOf(state.phase, center, radius, ImmersivePickRay(hand.positionM, direction)) ==
+                ImmersiveGrabTarget.SELECTED_STRUCTURE
+        }
+        return if (hit(input.left) || hit(input.right)) ImmersiveGrabTarget.SELECTED_STRUCTURE
+        else ImmersiveGrabTarget.EMPTY
+    }
+
+
     /**
      * 判定这一次握持抓住的是什么。
      *

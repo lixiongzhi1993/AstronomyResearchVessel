@@ -12,12 +12,14 @@ import com.pico.spatial.core.ecs.portal.PortalBackgroundMode
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.Material
 import com.pico.spatial.core.ecs.resource.MeshResource
+import com.pico.spatial.core.ecs.resource.PhysicallyBasedMaterial
 import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color3
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.debug.DEBUG_PORTAL_BACKGROUND_PROBE
+import com.spacetraveler.lighting.SystemLightModel
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.window.activity.WindowActivityTier
@@ -88,7 +90,7 @@ class PortholeVisual private constructor(
     /** 材质按"键"缓存，避免拖动时每帧新建材质。键是提示色或样式。 */
     private val fillMaterials = HashMap<FillTone, Material>()
     private val outlineMaterials = HashMap<FillTone, Material>()
-    private val bandMaterials = HashMap<PortholeStyle, Material>()
+    private val bandMaterials = HashMap<Pair<com.spacetraveler.window.model.FrameColor, Boolean>, Material>()
 
     /**
      * 本扇窗创建过的**全部材质**（换呈现 / 换样式时会被换出 `ModelComponent`）。
@@ -688,6 +690,56 @@ class PortholeVisual private constructor(
      */
     private var grain: com.pico.spatial.core.ecs.resource.TextureResource? = null
 
+    private fun bandMaterial(style: PortholeStyle): Material =
+        bandMaterials.getOrPut(style.color to managed) {
+            val wood = style.color == com.spacetraveler.window.model.FrameColor.OAK ||
+                style.color == com.spacetraveler.window.model.FrameColor.WALNUT
+            if (wood && grain == null) grain = runCatching { FrameMaterialPalette.woodGrain() }.getOrNull()
+            own(FrameMaterialPalette.frameMaterial(style, grain.takeIf { wood }, selected = managed))
+        }.also { litBand = if (managed) null else it as? PhysicallyBasedMaterial }
+
+    private var litBand: PhysicallyBasedMaterial? = null
+    private var spillMaterial: PhysicallyBasedMaterial? = null
+    private var spillRed = 0f
+    private var spillGreen = 0f
+    private var spillBlue = 0f
+
+    /** 复用窗框材质。颜色逐通道限频，离墙、背光和关灯时精确回到框的原始自发光。 */
+    internal fun updateStarlight(toStar: Vec3?, red: Float, green: Float, blue: Float, intensity: Float) {
+        val material = litBand
+        if (material !== spillMaterial && spillMaterial != null) {
+            spillMaterial?.setEmissiveColor(Color4(FRAME_EMISSIVE, FRAME_EMISSIVE, FRAME_EMISSIVE, 1f))
+            spillMaterial = null
+        }
+        if (material == null || band == null) return
+        val amount = if (faceMode == FaceMode.UNIVERSE && viewedFromRoom && !captureHidden &&
+            activityTier != WindowActivityTier.DORMANT && grabPositionM == null
+        ) SystemLightModel.windowSpill(planeFrame.normalAxis, toStar, intensity) else 0f
+        val r = amount * red
+        val g = amount * green
+        val b = amount * blue
+        if (amount == 0f && spillMaterial == null) return
+        if (spillMaterial === material && amount > 0f &&
+            maxOf(kotlin.math.abs(r - spillRed), kotlin.math.abs(g - spillGreen), kotlin.math.abs(b - spillBlue)) < 0.004f
+        ) return
+        material.setEmissiveColor(Color4(FRAME_EMISSIVE + r, FRAME_EMISSIVE + g, FRAME_EMISSIVE + b, 1f))
+        spillMaterial = material.takeIf { amount > 0f }
+        spillRed = r
+        spillGreen = g
+        spillBlue = b
+    }
+
+    private var managed = false
+    private var currentStyle: PortholeStyle? = null
+
+    fun setManaged(value: Boolean) {
+        if (managed == value) return
+        managed = value
+        val style = currentStyle ?: return
+        val surface = band ?: return
+        if (surface.setMaterial(bandMaterial(style))) bandMaterialKey = style to managed
+    }
+
     private fun updateBand(outline: List<Point2>, anchor: Point2, style: PortholeStyle) {
         val solid =
             buildPortholeSolid(
@@ -695,18 +747,16 @@ class PortholeVisual private constructor(
                 bandWidthM = style.thickness.bandWidthM,
                 depthM = FRAME_DEPTH_M,
                 glassInsetM = GLASS_RECESS_M,
+                profile = style.profile,
             )
+        face?.entity?.components?.get(TransformComponent::class.java)?.setPosition(Vector3(0f, 0f, solid.glassZ))
         val triangles = relativeToSolid(solid.frame, anchor)
         if (triangles.isEmpty()) {
             band?.hide()
             return
         }
-        val material = bandMaterials.getOrPut(style) {
-            val wood = style.color == com.spacetraveler.window.model.FrameColor.OAK ||
-                style.color == com.spacetraveler.window.model.FrameColor.WALNUT
-            if (wood && grain == null) grain = runCatching { FrameMaterialPalette.woodGrain() }.getOrNull()
-            own(FrameMaterialPalette.frameMaterial(style, grain.takeIf { wood }))
-        }
+        currentStyle = style
+        val material = bandMaterial(style)
         var surface = band
         if (surface == null) {
             surface =
@@ -720,8 +770,8 @@ class PortholeVisual private constructor(
             band = surface
         }
         surface.updateSolid(triangles)
-        if (bandMaterialKey != style) {
-            bandMaterialKey = style
+        if (bandMaterialKey != (style to managed)) {
+            bandMaterialKey = style to managed
             surface.setMaterial(material)
         }
     }

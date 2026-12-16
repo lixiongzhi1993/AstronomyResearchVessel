@@ -377,6 +377,9 @@ class ReadoutTexts(val language: ReadoutLanguage) {
     fun warpHintTierUp(secondsLeft: Int): String =
         pick("跃迁升级 $secondsLeft 秒", "Warp tier-up ${secondsLeft}s")
 
+    /** 自锁定抓握的手边提示，解锁当帧直接收起。 */
+    fun grabUnlock(secondsLeft: Int): String = pick("解锁:${secondsLeft}秒", "Unlock: ${secondsLeft}s")
+
     /** 退出窗口进度条右侧标签：`跳出窗口 6.4 s`。 */
     fun exitWindowLabel(secondsText: String): String =
         pick("跳出窗口 $secondsText", "Exit window $secondsText")
@@ -752,8 +755,8 @@ class ReadoutTexts(val language: ReadoutLanguage) {
     /** 空草稿的读数（明确告诉玩家"不会自己起飞"）。 */
     val routeEmptyDraft: String
         get() = pick(
-            "未运行 · 航线为空：先锁定一颗本系天体，再点「加入锁定目标」",
-            "Idle · route empty: lock a body in this system, then tap Add locked target",
+            "未运行 · 航线为空。瞄准目标即可开始，也可锁定首站后追加航点",
+            "Aim at a target to start, or lock your first stop and append more.",
         )
 
     /** 有草稿未启动的读数：`未运行 · 草稿 2 个航点（不会自动起飞…）`。 */

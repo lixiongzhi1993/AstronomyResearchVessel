@@ -6,6 +6,8 @@ import com.spacetraveler.musicbox.CelestialLibraryCodec
 import com.spacetraveler.musicbox.CollectedBody
 import com.spacetraveler.musicbox.body.BodyDescriptor
 import com.spacetraveler.musicbox.body.BodyDescriptorCodec
+import com.spacetraveler.musicbox.record.RecordLayout
+import com.spacetraveler.musicbox.record.RecordSurface
 import com.spacetraveler.musicbox.track.TrackCandidate
 import com.spacetraveler.musicbox.track.TrackDraftCodec
 import java.io.File
@@ -19,6 +21,7 @@ import java.io.File
  * filesDir/musicbox/
  *   library.json                 收藏库（身份 + 名字 + 档位 + 唱片 id）
  *   bodies/<fingerprint>.json    天体完整配方（不可变，与库分开读）
+ *   bodies/<fingerprint>.albedo.png / .height.r8   收藏时定格的颜色与视差高度
  *   drafts/<fingerprint>.json    待打包曲目（只有元数据，几 KB）
  *   records/<recordId>.jpg       唱片容器（见 MusicBoxRecordStore）
  * ```
@@ -48,15 +51,15 @@ class MusicBoxBodyCache(context: Context) {
 
     // ---- 收藏库 ----
 
-    /** 读收藏库；没有文件 / 读不出来返回空列表（首次启动即这种状态）。 */
-    fun loadLibrary(): List<CollectedBody> {
+    /** 没有文件是新玩家，读取失败为 null，不能触发预设写入。 */
+    fun loadLibrary(): List<CollectedBody>? {
         val file = File(root, LIBRARY_FILE)
         if (!file.isFile) return emptyList()
         return runCatching {
-            val bodies = CelestialLibraryCodec.decode(file.readText(Charsets.UTF_8))
+            val bodies = checkNotNull(CelestialLibraryCodec.decodeOrNull(file.readText(Charsets.UTF_8)))
             Log.i(TAG, "MUSICBOX: 收藏库已装载 ${bodies.size} 条")
             bodies
-        }.onFailure { Log.w(TAG, "MUSICBOX: 收藏库读取失败 -> ${it.message}") }.getOrDefault(emptyList())
+        }.onFailure { Log.w(TAG, "MUSICBOX: 收藏库读取失败 -> ${it.message}") }.getOrNull()
     }
 
     /** 写收藏库（原子替换）。 */
@@ -85,6 +88,32 @@ class MusicBoxBodyCache(context: Context) {
         writeAtomically(file, BodyDescriptorCodec.encode(descriptor))
     }
 
+    /** 先写像素，最后原子替换带哈希的档案。中途退出时可凭原配方重试。 */
+    internal fun saveSurface(descriptor: BodyDescriptor, surface: RecordSurface) {
+        ensureDirs()
+        val key = descriptor.identity.fingerprint
+        writeBytes(surfaceFile(key, RecordLayout.ALBEDO_ENTRY), surface.albedo)
+        writeBytes(surfaceFile(key, RecordLayout.HEIGHT_ENTRY), surface.height)
+        writeBytes(descriptorFile(key), BodyDescriptorCodec.encode(surface.archive(descriptor)).toByteArray())
+    }
+
+    internal fun loadSurface(key: String): RecordSurface? {
+        val descriptor = loadDescriptor(key) ?: return null
+        if (descriptor.identity.fingerprint != key || descriptor.bake.heightHash.isEmpty()) return null
+        return RecordSurface.read(descriptor) { name, limit ->
+            val file = surfaceFile(key, name)
+            if (file.length() in 1L..limit.toLong()) file.readBytes() else null
+        }
+    }
+
+    private fun surfaceFile(key: String, name: String) = File(bodiesDir, "$key.$name")
+
+    private fun writeBytes(target: File, bytes: ByteArray) {
+        val temp = File(target.parentFile, target.name + ".tmp")
+        temp.writeBytes(bytes)
+        check(temp.renameTo(target)) { "无法保存 ${target.name}" }
+    }
+
     // ---- 曲目草稿 ----
 
     /** 读某颗天体的待打包曲目；没有草稿返回空列表。 */
@@ -111,16 +140,15 @@ class MusicBoxBodyCache(context: Context) {
     /** 删除一颗收藏体的全部磁盘痕迹（配方 + 草稿）。 */
     fun deleteBody(fingerprint: String) {
         descriptorFile(fingerprint).delete()
+        surfaceFile(fingerprint, RecordLayout.ALBEDO_ENTRY).delete()
+        surfaceFile(fingerprint, RecordLayout.HEIGHT_ENTRY).delete()
         File(draftsDir, "$fingerprint.json").delete()
     }
 
     /** 写临时文件再 rename；失败时打日志但不抛（调用方继续跑，下次再写）。 */
     private fun writeAtomically(target: File, text: String) {
         runCatching {
-            val temp = File(target.parentFile, target.name + ".tmp")
-            temp.writeText(text, Charsets.UTF_8)
-            if (target.exists()) target.delete()
-            if (!temp.renameTo(target)) error("rename 失败")
+            writeBytes(target, text.toByteArray(Charsets.UTF_8))
         }.onFailure { Log.w(TAG, "MUSICBOX: 写 ${target.name} 失败 -> ${it.message}") }
     }
 

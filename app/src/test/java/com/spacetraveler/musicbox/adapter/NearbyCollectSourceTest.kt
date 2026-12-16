@@ -1,10 +1,17 @@
 package com.spacetraveler.musicbox.adapter
 
+import com.spacetraveler.musicbox.CelestialLibrary
+import com.spacetraveler.musicbox.CelestialLibraryCodec
+import com.spacetraveler.musicbox.CollectedBody
+import com.spacetraveler.musicbox.body.BodyDescriptorCodec
 import com.spacetraveler.musicbox.body.BodyIdentityCodec
+import com.spacetraveler.musicbox.body.StellarBake
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.surface.PlanetAppearanceSource
+import com.spacetraveler.universe.BlackHoleTestSystem
 import com.spacetraveler.universe.PlanetLanding
 import com.spacetraveler.universe.SolarSystem
+import com.spacetraveler.universe.SystemCenterKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -18,7 +25,7 @@ import kotlin.math.abs
  * 锁三件事：
  * 1. 档案里的半径 / 种子 / 外观与**窗外那颗**同源（否则收藏前后不是同一张脸）；
  * 2. 指纹的四个输入没有错位（系统 id / 天体名 / 半径 / 种子）—— 收藏库去重靠它；
- * 3. 中心天体（恒星 / 黑洞）明确不可收藏。
+ * 3. 中心天体都可收藏，仅中子星、黑洞直接以缩略模型上轨。
  */
 class NearbyCollectSourceTest {
 
@@ -105,14 +112,68 @@ class NearbyCollectSourceTest {
     }
 
     @Test
-    fun `中心天体不可收藏`() {
-        val target =
-            NearbyCollectTarget(
-                system = system,
-                ref = NearbyBodyRef.Center,
-                label = SolarSystem.CENTER_NAME,
+    fun `中心天体都可收藏但只有恒星和白矮星能制片`() {
+        for (kind in SystemCenterKind.entries) {
+            val source = system.copy(id = kind.name, centerKind = kind, planets = emptyList())
+            fun descriptor(label: String) = requireNotNull(
+                NearbyCollectSource.descriptorOf(NearbyCollectTarget(source, NearbyBodyRef.Center, label)),
             )
-        assertNull("恒星没有反照率地表", NearbyCollectSource.descriptorOf(target))
+            val original = descriptor("中心")
+            val restored = requireNotNull(BodyDescriptorCodec.decode(BodyDescriptorCodec.encode(original)))
+            val identity = restored.identity
+            val canMakeRecord = kind == SystemCenterKind.STAR || kind == SystemCenterKind.WHITE_DWARF
+            assertEquals(kind.name, identity.bodyClass)
+            assertEquals(canMakeRecord, restored.canMakeRecord)
+            assertEquals(source.centerTemperatureK, restored.stellarTemperatureK!!, 1e-8)
+            assertEquals(original.appearance.seed, restored.appearance.seed)
+            assertEquals(identity.fingerprint, descriptor("另一个显示名").identity.fingerprint)
+            val pixels = StellarBake.pixels(restored, 64)
+            assertEquals(64 * 32, pixels.size)
+            assertEquals(kind == SystemCenterKind.STAR, pixels.distinct().size > 1)
+            assertEquals(kind == SystemCenterKind.BLACK_HOLE, (pixels.first() and 255) < 80)
+
+            val body = CollectedBody(
+                identity.fingerprint, "中心", "中心", source.id, "中心", kind.name,
+                identity.radiusKm, restored.appearance.seed, 42L, size = restored.size,
+            )
+            val library = CelestialLibrary()
+            assertEquals(CelestialLibrary.CollectOutcome.ADDED, library.collect(body))
+            assertEquals(!canMakeRecord, body.orbitId != null)
+            assertEquals(canMakeRecord, library.attachRecord(body.fingerprint, "song"))
+            library.rename(body.fingerprint, "行星")
+            val saved = CelestialLibraryCodec.decode(CelestialLibraryCodec.encode(library.bodies())).single()
+            assertEquals(canMakeRecord, saved.hasRecord)
+            assertEquals(if (canMakeRecord) "song" else body.orbitId, saved.orbitId)
+            assertEquals(body.seed, saved.seed)
+            assertTrue(saved.size.diameterM <= 0.06f)
+        }
+    }
+
+    @Test
+    fun `黑洞系中心和两颗伴星分别收藏且白矮星可制片`() {
+        val source = BlackHoleTestSystem.SYSTEM
+        val refs = listOf(NearbyBodyRef.Center, NearbyBodyRef.CompanionStar(0), NearbyBodyRef.CompanionStar(1))
+        val entries = refs.map {
+            requireNotNull(NearbyCollectSource.descriptorOf(NearbyCollectTarget(source, it, "同名")))
+        }
+        assertEquals(3, entries.map { it.identity.fingerprint }.distinct().size)
+        assertEquals(listOf(false, false, true), entries.map { it.canMakeRecord })
+        assertEquals(listOf("BLACK_HOLE", "NEUTRON_STAR", "WHITE_DWARF"), entries.map { it.identity.bodyClass })
+        assertNull(NearbyCollectSource.descriptorOf(NearbyCollectTarget(source, NearbyBodyRef.CompanionStar(2), "无")))
+    }
+
+    @Test
+    fun `土星和天王星在无外观包时也保留环带`() {
+        for (name in listOf("土星", "天王星", "地球")) {
+            val index = system.planets.indexOfFirst { it.name == name }
+            val target = NearbyCollectTarget(system, NearbyBodyRef.Planet(index), name)
+            val descriptor = requireNotNull(NearbyCollectSource.descriptorOf(target))
+            val restored = requireNotNull(BodyDescriptorCodec.decode(BodyDescriptorCodec.encode(descriptor)))
+            assertTrue(restored.canMakeRecord)
+            assertEquals(name != "地球", restored.model.hasRingMesh)
+            assertEquals(name != "地球", restored.rings != null)
+            assertEquals(descriptor.rings, restored.rings)
+        }
     }
 
     @Test

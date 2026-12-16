@@ -14,7 +14,7 @@ package com.spacetraveler.autopilot
  * FLYBY|火星|0.0|0.0
  * ```
  * 第一段是 [RouteAction] 名（`LAND` / `FLYBY`），第二段是没带 `|` 的天体标签，
- * 第三、四段是纬度 / 经度（度）。**改格式必须同时改 [RouteTarget.encodeLine]**。
+ * 第三、四段是纬度 / 经度（度）。新航点末尾附目标 ID、行星系 ID、星图 ID 和可选偏移，旧四段仍可读。**改格式必须同时改 [RouteTarget.encodeLine]**。
  *
  * @param waypoints 按飞行顺序排列的航点；空列表表示"没有航线"
  */
@@ -61,10 +61,10 @@ data class RoutePlan(val waypoints: List<RouteTarget> = emptyList()) {
                 val line = rawLine.trim()
                 if (line.isEmpty() || line.startsWith("#")) return@forEachIndexed
                 val parts = line.split('|').map { it.trim() }
-                if (parts.size != 4) {
+                if (parts.size != 4 && parts.size != 8) {
                     return RoutePlanParse.Failure(
                         lineNumber,
-                        "需要 4 段（动作|天体|纬度|经度），实际 ${parts.size} 段",
+                        "需要 4 段或 8 段（含导航 ID），实际 ${parts.size} 段",
                     )
                 }
                 val action = when (parts[0].uppercase()) {
@@ -82,6 +82,14 @@ data class RoutePlan(val waypoints: List<RouteTarget> = emptyList()) {
                         latitudeDegrees = latitude,
                         longitudeDegrees = normalizeLongitude(longitude),
                         action = action,
+                        targetId = parts.getOrNull(4)?.ifEmpty { null },
+                        systemId = parts.getOrNull(5)?.ifEmpty { null },
+                        chartId = parts.getOrNull(6)?.ifEmpty { null },
+                        offset = parts.getOrNull(7)?.takeIf { it.isNotEmpty() }?.let {
+                            val xyz = it.split(',').map(String::toFloat)
+                            require(xyz.size == 3) { "航点偏移需要三个坐标" }
+                            com.spacetraveler.math.Vec3(xyz[0], xyz[1], xyz[2])
+                        },
                     )
                 } catch (invalid: IllegalArgumentException) {
                     return RoutePlanParse.Failure(lineNumber, invalid.message ?: "航点不合法")

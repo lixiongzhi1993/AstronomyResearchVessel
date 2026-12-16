@@ -150,6 +150,18 @@ class DeepSkyAppearanceTest {
     }
 
     @Test
+    fun `彩色星云壳保留局部结构但没有一整圈等亮边缘`() {
+        for ((tile, radius) in listOf(TILE_PLANETARY_RING to 0.55, TILE_SUPERNOVA_SHELL to 0.62)) {
+            val rim = List(64) { step ->
+                val angle = step * Math.PI / 32
+                deepSkyTileIntensity(tile, (radius * kotlin.math.cos(angle)).toFloat(), (radius * kotlin.math.sin(angle)).toFloat())
+            }
+            assertTrue("格 $tile 必须有发射区", rim.max() > 0.25f)
+            assertTrue("格 $tile 必须有缺口", rim.count { it < rim.max() * 0.25f } >= 10)
+        }
+    }
+
+    @Test
     fun `行星状星云画成环而不是实心点`() {
         val tile = deepSkyTileOf(galaxy(null, type = DeepSkyType.PLANETARY_NEBULA))
         val atRing = deepSkyTileIntensity(tile, 0.55f, 0f)

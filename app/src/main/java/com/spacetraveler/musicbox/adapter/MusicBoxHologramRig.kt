@@ -61,7 +61,7 @@ class MusicBoxHologramRig private constructor(
 ) {
 
     /** 天体贴图（与全息球 / 世界实体共用）。 */
-    private var texture: TextureResource? = null
+    private var texture: BodyVisual? = null
 
     /** 文字牌的贴图（`天体已拾取`）。 */
     private var plateTexture: TextureResource? = null
@@ -113,11 +113,11 @@ class MusicBoxHologramRig private constructor(
      *
      * @param fraction 0 = 收起（不画），1 = 完整 20 cm
      */
-    fun setOpenFraction(fraction: Float) {
+    fun setOpenFraction(fraction: Float, diameterM: Float) {
         if (!alive) return
         val clamped = fraction.coerceIn(0f, 1f)
         val scale = HologramGeometry.scaleOf(clamped)
-        val diameter = HologramGeometry.BODY_DIAMETER_M * scale
+        val diameter = diameterM * scale
         runCatching {
             preview.enabled = clamped > 0.001f
             preview.components[TransformComponent::class.java]?.setScaleVector(
@@ -139,15 +139,19 @@ class MusicBoxHologramRig private constructor(
      *
      * @return 上一张贴图（所有权转回调用方）；之前没有贴图时返回 `null`
      */
-    fun bindTexture(next: TextureResource): TextureResource? {
-        runCatching { previewMaterial.setBaseColorTexture(next) }
-            .onFailure { Log.w(TAG, "MUSICBOX: 全息贴图绑定失败 -> ${it.message}") }
-        // 世界实体若已经存在（先拿到过、又换了一颗天体），贴图要一起换
-        detachedMaterial?.let { solid ->
-            runCatching { solid.setBaseColorTexture(next) }
-                .onFailure { Log.w(TAG, "MUSICBOX: 世界实体贴图绑定失败 -> ${it.message}") }
+    internal fun bindTexture(next: BodyVisual): BodyVisual? {
+        fun applyVisual(visual: BodyVisual) {
+            visual.bind(preview, previewMaterial, sphereMesh)
+            detached?.let { visual.bind(it, detachedMaterial ?: previewMaterial, sphereMesh) }
         }
         val previous = texture
+        try {
+            applyVisual(next)
+        } catch (error: Exception) {
+            runCatching { previous?.let(::applyVisual) }
+            throw error
+        }
+        if (previous !== next) previous?.attachment?.detach()
         texture = next
         return previous
     }
@@ -171,7 +175,7 @@ class MusicBoxHologramRig private constructor(
     }
 
     /** 全息球是否已经绑过贴图（避免重复烘焙）。 */
-    val hasTexture: Boolean get() = texture != null
+    val hasTexture: Boolean get() = texture?.valid == true
 
     /** 显示 / 隐藏全息球（拿走之后球消失，只剩文字牌）。 */
     fun showPreview(visible: Boolean) {
@@ -239,12 +243,13 @@ class MusicBoxHologramRig private constructor(
         // 摆在舱里会像一团发光的雾。用星球同一份不透明材质，并把当前贴图一并绑上
         // （贴图所有权仍在 rig，`dispose` 只关一次）。
         val material = MusicBoxAssets.createBodyMaterial() ?: previewMaterial
-        texture?.let { bound -> runCatching { material.setBaseColorTexture(bound) } }
+        texture?.let { bound -> runCatching { material.setBaseColorTexture(bound.color) } }
         if (material !== previewMaterial) detachedMaterial = material
-        val entity = ModelEntity(mesh = sphereMesh, material = material).apply {
+        val entity = ModelEntity(mesh = texture?.mesh ?: sphereMesh, material = material).apply {
             setName("MusicBoxTakenBody")
         }
         content.addEntity(entity)
+        texture?.attachment?.bind(entity)
         entity.enabled = false
         detached = entity
         Log.i(TAG, "MUSICBOX: 全息脱离为世界实体")
@@ -255,6 +260,7 @@ class MusicBoxHologramRig private constructor(
     fun dispose() {
         if (!alive) return
         alive = false
+        texture?.attachment?.detach()
         runCatching { detached?.destroy() }
         detached = null
         runCatching { detachedMaterial?.close() }

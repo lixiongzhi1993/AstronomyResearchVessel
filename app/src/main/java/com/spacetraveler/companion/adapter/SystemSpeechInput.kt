@@ -291,13 +291,13 @@ class SystemSpeechInput(
                 previousAgeSeconds = nowSeconds - lastFinalAtSeconds,
                 currentText = text,
             )
-        lastFinalText = text
-        lastFinalAtSeconds = nowSeconds
         if (duplicate) {
             Log.i(TAG_SPEECH, "BIRD-STT: 丢弃重复的最终文本「$text」")
             scheduleRestart()
             return
         }
+        lastFinalText = text
+        lastFinalAtSeconds = nowSeconds
         finalCount++
         status = "在听"
         onEvent(CompanionSpeechEvent.Final(text))

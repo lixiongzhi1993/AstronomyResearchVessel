@@ -852,6 +852,20 @@ class FlightSessionWarpTest {
     }
 
     @Test
+    fun `跃迁中全停在帧线程解除航段并保持静止`() {
+        val session = FlightSession(targeting = WarpTargeting(listOf(clusterAhead(distanceLightYears = 1.0e8))))
+        session.runUntilTransit()
+        val epoch = session.manualInputEpoch()
+        session.press(FlightOperation.STOP)
+        assertTrue(session.manualInputEpoch() > epoch)
+        repeat(120) { session.advanceBy(frame) }
+        assertEquals(WarpPhase.IDLE, session.warp.phase)
+        assertEquals(ThrottleTier.SUBLIGHT, session.tier())
+        assertEquals(ThrottleLever.ZERO_SPEED_POSITION, session.throttleLever(), 1e-6f)
+        assertTrue(session.state.value.isStationary(tolerance = 1f))
+    }
+
+    @Test
     fun `推力杆零点随档位变化`() {
         // 跃迁档没有后退区，零点落在降档档位边界（本档最低速），而不是正中
         val session = FlightSession()

@@ -1,5 +1,6 @@
 package com.spacetraveler.starmap.immersive
 
+
 /**
  * 一帧握持手势的处理结果（组合根按它调会话）。
  *
@@ -41,16 +42,41 @@ data class ImmersiveGestureStep(
  *
  * ## 模拟器
  *
- * 平台不派发握持事件（KB C37），组合根读到"没有握持能力"时应直接调 [reset]，
- * 而不是把"恒为 false 的握持"喂进来 —— 否则第一帧就会被当成"松手"。
+ * 模拟器无手柄握持时可用舱内调试手验证实际的握拳与松开路径。
  */
 class ImmersiveGestureTracker {
 
-    /** 上一帧的输入；`null` = 上一帧没在握持（下一帧只建立基准）。 */
+    private var spanM = 0.0
+
+    /** 最后一次平移的基准；`null` = 上一帧没在握持（下一帧只建立基准）。 */
     private var previous: ImmersiveGestureInput? = null
 
     /** 本段握持锁定的抓取目标；不在握持时为 `null`。 */
     private var target: ImmersiveGrabTarget? = null
+
+    /**
+     * 输入和锚点均为内容空间米。只在起握或第二只手加入时检查范围，跨过边界仍可拖回。
+     * 只取一种设备，来源切换会重新建立基准。
+     */
+    fun stepInCube(
+        input: ImmersiveGestureInput,
+        anchor: ImmersiveAnchor,
+        state: ImmersiveChartState,
+    ): ImmersiveGestureStep {
+        val before = previous
+        fun capture(hand: ImmersiveHand?, old: ImmersiveHand?): ImmersiveHand? {
+            if (hand?.gripHeld != true || !hand.positionM.lengthSquared().isFinite()) return null
+            val local = anchor.localHand(hand)
+            return local.takeIf {
+                old?.gripHeld == true || ImmersiveGrabRouter.canStart(local, state.params.cubeEdgeM)
+            }
+        }
+        val wasController = (before?.left ?: before?.right)?.forward != null
+        val controller = (input.left ?: input.right)?.forward != null
+        if (before != null && input.mask != 0 && wasController != controller) return step(null)
+        val captured = ImmersiveGestureInput(capture(input.left, before?.left), capture(input.right, before?.right))
+        return step(captured) { ImmersiveGrabRouter.targetOf(state, captured) }
+    }
 
     /** 当前是否正握着（已锁定目标、还没松手）。 */
     val isHolding: Boolean get() = target != null
@@ -62,6 +88,7 @@ class ImmersiveGestureTracker {
      * 下次握上时重新建立基准，不会因为中间隔了几秒而产生一次大跳。
      */
     fun reset() {
+        spanM = 0.0
         previous = null
         target = null
     }
@@ -78,34 +105,27 @@ class ImmersiveGestureTracker {
         current: ImmersiveGestureInput?,
         targetIfPressed: () -> ImmersiveGrabTarget = { ImmersiveGrabTarget.EMPTY },
     ): ImmersiveGestureStep {
-        if (current == null) {
-            val wasHolding = target != null
+        val before = previous
+        if (current == null || current.mask == 0) {
+            val held = isHolding
             reset()
-            return ImmersiveGestureStep(
-                delta = null,
-                target = null,
-                started = false,
-                released = wasHolding,
-            )
+            return ImmersiveGestureStep(null, null, started = false, released = held)
         }
-
-        val previousGripping = previous?.grippingHands ?: 0
-        val gripping = current.grippingHands
-        var started = false
-        if (gripping > 0 && previousGripping == 0) {
-            target = targetIfPressed()
-            started = true
+        // 两手增减保留已锁定目标。单手直接换边时要重新命中，不能跨手相减。
+        if (before == null || before.mask != current.mask) {
+            val started = before == null || (before.mask and current.mask) == 0
+            if (started) target = targetIfPressed()
+            previous = current
+            spanM = current.spanM
+            return ImmersiveGestureStep(null, target, started, released = false)
         }
-        val released = gripping == 0 && previousGripping > 0
-        if (released) target = null
-
-        val delta = ImmersiveGesture.resolve(previous, current)
-        previous = current
-        return ImmersiveGestureStep(
-            delta = delta,
-            target = target,
-            started = started,
-            released = released,
-        )
+        val delta = ImmersiveGesture.resolve(before, current, spanM)
+        if (delta != null && delta.panM.lengthSquared() > 0f) previous = current
+        // 间距过小时丢弃比例基准，重新分开那一帧也不跳变。
+        val span = current.spanM
+        if (span < ImmersiveGesture.MIN_TWO_HAND_SPAN_M || spanM < ImmersiveGesture.MIN_TWO_HAND_SPAN_M ||
+            (delta != null && delta.scaleFactor != 1.0)
+        ) spanM = span
+        return ImmersiveGestureStep(delta, target, started = false, released = false)
     }
 }

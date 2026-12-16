@@ -1,6 +1,7 @@
 package com.spacetraveler.tablet
 
 import com.pico.spatial.core.math.Quat
+import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.interaction.GrabHold
 import com.spacetraveler.math.Vec3
@@ -21,6 +22,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -114,6 +116,96 @@ class CabinPortholeGrabTest {
         }
     }
 
+    private val eye = Vec3(0f, 1.5f, 0f)
+    private val remote = Vec3(0f, 1.2f, -0.35f)
+
+    @Test
+    fun gazeAndPinchSlideGlassWithoutTouchingWallOrChangingDepth() {
+        val registry = registryWithWindow()
+        val grab = Harness(registry).grab
+        assertTrue(grab.beginWallPinch(HandSide.LEFT, eye, Vec3.FORWARD, 0.0))
+        assertTrue(!grab.beginWallPinch(HandSide.RIGHT, eye, Vec3.FORWARD, 0.1))
+        assertEquals(HandSide.LEFT, grab.pinchSide)
+        assertNull(grab.update(remote, null, false, 0.1, pinching = true).grabbedPartId)
+        val step = grab.update(remote, null, false, 0.21, pinching = true)
+        assertEquals(GrabCatalog.portholeGlass.id, step.grabbedPartId)
+        assertEquals(0f, registry.snapshot().single().anchor.x, 1e-5f)
+        val moved = remote + Vec3(0.10f, 0.05f, 0.30f)
+        grab.update(moved, null, false, 0.4, pinching = true)
+        assertTrue(grab.update(moved, null, false, 0.5, pinching = false).justReleased)
+        assertNull(grab.pinchSide)
+        val record = registry.snapshot().single()
+        assertEquals(0.10f, record.anchor.x, 1e-4f)
+        assertEquals(0.05f, record.anchor.y, 1e-4f)
+        assertNotNull(record.host)
+    }
+
+    @Test
+    fun remoteFrameKeepsThreeSecondHoldAndDoesNotJumpToHand() {
+        val registry = registryWithWindow()
+        val harness = Harness(registry)
+        val grab = harness.grab
+        assertTrue(grab.beginWallPinch(HandSide.RIGHT, eye, Vec3(0.44f, 0f, -3f).normalized(), 0.0))
+        grab.update(remote, null, false, 0.0, pinching = true)
+        assertEquals(GrabHold.Charge(remote, 3), grab.charge)
+        assertTrue(requireNotNull(grab.activeShell()).touches(centerM + Vec3.RIGHT * 0.44f))
+        grab.update(remote, null, false, 2.9, pinching = true)
+        assertEquals(1, grab.charge?.secondsLeft)
+        assertNotNull(registry.snapshot().single().host)
+        assertTrue(grab.update(remote, null, false, 3.1, pinching = true).justGrabbed)
+        assertNull(grab.charge)
+        assertNotNull(grab.activeShell())
+        assertTrue(centerM.distanceTo(requireNotNull(harness.poseCenter)) < 1e-5f)
+        val moved = remote + Vec3(0f, 0f, 0.50f)
+        grab.update(moved, null, false, 3.2, pinching = true)
+        assertEquals(-2.50f, requireNotNull(harness.poseCenter).z, 1e-5f)
+        grab.update(moved, null, false, 3.3, pinching = false)
+        val floating = registry.snapshot().single()
+        assertFalse(floating.isAttachedToWall)
+        assertEquals(-2.50f, floating.host!!.spatialFrame!!.toWorld(floating.anchor).z, 1e-5f)
+        assertNull(grab.pinchSide)
+        assertNull(grab.activeShell())
+    }
+
+    @Test
+    fun movingToAnotherFrameRestartsTheCountdownAndLightsOnlyThatFrame() {
+        val registry = registryWithWindow()
+        val first = registry.snapshot().single()
+        registry.add(first.copy(
+            id = registry.allocateId(),
+            outline = first.outline.map { Point2(it.x + 1f, it.y) },
+            anchor = Point2(1f, 0f),
+        ))
+        val grab = Harness(registry).grab
+        val left = centerM - Vec3.RIGHT * 0.45f
+        val right = centerM + Vec3.RIGHT * 1.45f
+        grab.update(left, null, true, 0.0)
+        grab.update(left, null, true, 2.5)
+        assertEquals(1, grab.charge?.secondsLeft)
+        grab.update(right, null, true, 2.7, ownerPartId = grab.activePartId())
+        assertEquals(GrabHold.Charge(right, 3), grab.charge)
+        assertTrue(requireNotNull(grab.activeShell()).touches(right))
+        assertFalse(requireNotNull(grab.activeShell()).touches(left))
+        assertFalse(grab.update(right, null, true, 3.1).justGrabbed)
+        grab.update(right, null, false, 3.2)
+        assertNull(grab.charge)
+        assertNull(grab.activeShell())
+    }
+
+    @Test
+    fun shortTapLostTrackingAndFloatingWindowDoNotStartRemoteGrab() {
+        val grab = Harness(registryWithWindow()).grab
+        assertTrue(grab.beginWallPinch(HandSide.LEFT, eye, Vec3.FORWARD, 0.0))
+        grab.update(remote, null, false, 0.1, pinching = false)
+        assertNull(grab.pinchSide)
+        assertTrue(grab.beginWallPinch(HandSide.RIGHT, eye, Vec3.FORWARD, 0.2))
+        grab.update(null, null, false, 0.5, pinching = true)
+        assertNull(grab.pinchSide)
+        assertTrue(!grab.beginWallPinch(HandSide.RIGHT, eye, Vec3.UP, 0.6))
+        val floating = Harness(registryWithWindow(attached = false)).grab
+        assertTrue(!floating.beginWallPinch(HandSide.LEFT, eye, Vec3.FORWARD, 0.0))
+    }
+
     @Test
     fun `玻璃是即时抓握且只沿当前墙面滑`() {
         val registry = registryWithWindow()
@@ -193,8 +285,10 @@ class CabinPortholeGrabTest {
         harness.grab.update(far, null, fistHeld = true, nowSeconds = 3.1)
         harness.grab.update(far, null, fistHeld = false, nowSeconds = 3.2)
         val record = registry.snapshot().single()
-        assertNull("离墙 50 cm 不该吸附", record.host)
-        assertNotNull("悬浮窗必须留下空中坐标系，否则重建后会跳回默认墙", harness.grab.detachedFrames[record.id])
+        assertFalse("离墙 50 cm 不该吸附", record.isAttachedToWall)
+        val saved = com.spacetraveler.window.session.PortholeRegistryCodec.encode(listOf(record), registry.peekNextId())
+        val restored = com.spacetraveler.window.session.PortholeRegistryCodec.decode(saved)!!.records.single()
+        assertEquals(-2.5f, restored.host!!.spatialFrame!!.toWorld(restored.anchor).z, .001f)
         assertTrue("松手后要清掉位姿覆盖，让场景按空中坐标系重摆", harness.poseCleared)
     }
 

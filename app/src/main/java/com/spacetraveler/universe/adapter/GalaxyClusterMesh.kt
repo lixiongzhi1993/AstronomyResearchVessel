@@ -6,10 +6,13 @@ import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.universe.TILE_SOFT_GLOW
 import com.spacetraveler.universe.ClusterApproachShell
+import com.spacetraveler.universe.GalaxyClusterApproachLayout
 import com.spacetraveler.universe.ClusterApproachSprite
 import com.spacetraveler.universe.encodedLuminance
 import com.spacetraveler.universe.isDeepSkyTileColorBaked
+import com.spacetraveler.math.RadialProjection
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -47,6 +50,7 @@ import kotlin.math.sin
 fun createClusterApproachMeshModel(
     shell: ClusterApproachShell,
     clusterRadiusM: Float,
+    lensStrength: Float = 0f,
 ): MeshModel {
     require(clusterRadiusM > 0f) { "团半径必须为正，收到 $clusterRadiusM" }
     val sprites = shell.sprites
@@ -56,11 +60,29 @@ fun createClusterApproachMeshModel(
     val uvs = ArrayList<Vector2>(sprites.size * VERTS_PER_SPRITE)
     val indices = ArrayList<Int>(sprites.size * INDICES_PER_SPRITE)
 
+    // 0.22° 的点只占几像素。整格采样会把星团颗粒平均成黑色，改取无色光核的中央约 10 像素。
+    val glow = deepSkyTileUvRect(TILE_SOFT_GLOW)
+    val insetU = (glow.u1 - glow.u0) * 0.42f
+    val insetV = (glow.v1 - glow.v0) * 0.42f
+    val pointUv = DeepSkyTileUvRect(glow.u0 + insetU, glow.v0 + insetV, glow.u1 - insetU, glow.v1 - insetV)
     sprites.forEach { sprite ->
-        val centerX = sprite.x * clusterRadiusM
-        val centerY = sprite.y * clusterRadiusM
-        val centerZ = sprite.z * clusterRadiusM
-        val halfSize = sprite.halfSize * clusterRadiusM
+        val centerZ = approachDepthM(sprite.z * clusterRadiusM)
+        val layout = GalaxyClusterApproachLayout
+        val z = centerZ / layout.terminalClusterRadiusM()
+        // 贴片按新纵深重新投影以保留 5° 锥；外围光点在中心加密，边界半径不变。
+        val radialScale = if (sprite.isPoint) {
+            0.42f + 0.58f * (sprite.x * sprite.x + sprite.y * sprite.y)
+        } else if (layout.isInsideGalaxyCone(sprite.x, sprite.y, sprite.z) && sprite.z < layout.eyeDistanceRadii) {
+            (layout.eyeDistanceRadii - z) / (layout.eyeDistanceRadii - sprite.z)
+        } else 1f
+        val rawX = sprite.x * clusterRadiusM * radialScale
+        val rawY = sprite.y * clusterRadiusM * radialScale
+        val lens = RadialProjection.projectedScale(rawX, rawY, clusterRadiusM, lensStrength)
+        val centerX = rawX * lens
+        val centerY = rawY * lens
+        val oldDistance = layout.distanceFromEyeRadii(sprite.x, sprite.y, sprite.z)
+        val newDistance = layout.distanceFromEyeRadii(sprite.x * radialScale, sprite.y * radialScale, z)
+        val halfSize = sprite.halfSize * clusterRadiusM * (newDistance / oldDistance)
         // 非有限值（坏配方）直接跳过：写进网格会让整块 mesh 变成花屏
         if (!centerX.isFinite() || !centerY.isFinite() || !centerZ.isFinite() || !halfSize.isFinite()) {
             return@forEach
@@ -99,7 +121,7 @@ fun createClusterApproachMeshModel(
         val color = clusterSpriteColorOf(sprite)
         repeat(VERTS_PER_SPRITE) { colors += color }
 
-        val tileRect = deepSkyTileUvRect(sprite.tileIndex)
+        val tileRect = if (sprite.isPoint) pointUv else deepSkyTileUvRect(sprite.tileIndex)
         uvs += Vector2(tileRect.u0, tileRect.v0)
         uvs += Vector2(tileRect.u1, tileRect.v0)
         uvs += Vector2(tileRect.u1, tileRect.v1)

@@ -31,6 +31,7 @@ data class StoreCardBody(
     val azimuthDegrees: Float = 0f,
     val tintArgb: Int = CARD_TINT_FALLBACK_ARGB,
     val parentKey: String? = null,
+    val isCenter: Boolean = false,
 )
 
 /**

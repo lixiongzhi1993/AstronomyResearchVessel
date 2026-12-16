@@ -1,5 +1,7 @@
 package com.spacetraveler.window.session
 
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.render.PlaneFrame
 import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.model.HostPlane
@@ -122,29 +124,69 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
     /** 当前正在编辑的虚拟舷窗 id；没有编辑时为 null。 */
     // Installed by the spatial host. Keep legacy/demo sessions wall-based.
     var workspaceOrigin: (() -> PlaneFrame)? = null
+    var viewerEye: () -> Vec3 = { Vec3.ZERO }
+    // Missing walls remain valid only for already mounted windows and undo. New snaps
+    // and the wall picker always use the current scan, never the retained frames.
+    private val known = linkedMapOf<PlaneId, HostSurface>()
+    val framesByPlane = linkedMapOf<PlaneId, PlaneFrame>()
+    val knownSurfaces get() = known.values.toList()
     var walls: List<HostSurface> = emptyList()
+        set(value) {
+            field = value
+            for (surface in value) {
+                known[surface.planeId] = surface
+                framesByPlane[surface.planeId] = surface.frame
+            }
+        }
+
+    // 原墙暂时没扫到时，正前方的窗只用于等待手动摆放。玩家未挪动就退出，
+    // 保留原墙记录，下次既能找回原墙，也能按新的头显方向重新生成等待位置。
+    private val awaitingPlacement = mutableMapOf<Long, Pair<PortholeRecord, PortholeRecord>>()
+
+    internal fun restoreLayout(snapshot: PortholeSnapshot, eye: Vec3, forward: Vec3): List<PortholeRecord> {
+        awaitingPlacement.clear()
+        val displayed = restoreWindows(snapshot.records, walls, eye, forward) { window, original ->
+            awaitingPlacement[window.id] = window to original
+        }
+        registry.restore(displayed, snapshot.nextId)
+        return displayed
+    }
+
+    internal fun recordsForSave() = registry.snapshot().map { window ->
+        val saved = awaitingPlacement[window.id]
+        if (saved != null && saved.first == window) saved.second else window
+    }
+
+    private fun place(record: PortholeRecord): Boolean {
+        val all = registry.snapshot()
+        if (record.isVirtual || !collides(record, record.outline, all)) {
+            registry.update(record)
+            return true
+        }
+        if (record.host?.frameOn(knownSurfaces) == null) return false
+        val moved = all.map { if (it.id == record.id) record else it }
+        registry.restore(separateRealWindows(moved, knownSurfaces, viewerEye()), registry.peekNextId())
+        return true
+    }
+
+    fun placeFloating(id: Long, frame: PlaneFrame) = mutating {
+        val record = registry.find(id) ?: return@mutating
+        place(record.floating(frame))
+    }
 
     private fun collides(record: PortholeRecord, outline: List<Point2>, all: List<PortholeRecord>): Boolean =
-        PortholeCollision.overlapsAnotherRealWindow(record, outline, all, walls)
+        PortholeCollision.overlapsAnotherRealWindow(record, outline, all, knownSurfaces)
 
     fun primary() = registry.snapshot().filter { it.isVirtual && it.host?.spatialFrame != null }.minByOrNull { it.id }
-
-    fun planeFits(frame: PlaneFrame): Boolean {
-        val host = primary()?.host ?: return false
-        val all = registry.snapshot()
-        val outside = all.filter { it.host != host }
-        val moved = host.copy(spatialFrame = frame)
-        return all.none { it.host == host && !it.isVirtual && collides(it.copy(host = moved), it.outline, outside) }
-    }
 
     fun movePlane(frame: PlaneFrame, recordHistory: Boolean = true) =
         mutating(recordHistory) {
             val host = primary()?.host ?: return@mutating
-            if (!planeFits(frame)) return@mutating
             val next = host.copy(spatialFrame = frame)
-            registry.restore(registry.snapshot().map {
+            val moved = registry.snapshot().map {
                 if (it.host == host) it.copy(host = next) else it
-            }, registry.peekNextId())
+            }
+            registry.restore(separateRealWindows(moved, knownSurfaces, viewerEye()), registry.peekNextId())
         }
 
     /** Stage every connected component before publishing a single undoable snapshot. */
@@ -162,21 +204,26 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
                 }
             }
         }.toMutableList()
+        // A real window may belong to the wall or another free plane. Work on
+        // projected copies only, and remove originals only if actually consumed.
+        val outside = all.filter { it.host != host }
+        pending += outside.filterNot { it.isVirtual }.mapNotNull { it.projectTo(host, knownSurfaces) }
+        val consumed = mutableSetOf<Long>()
         val results = mutableListOf<PortholeRecord>()
         while (true) {
             val trigger = pending.firstOrNull { it.isVirtual } ?: break
             val plan = (MergePlanner.evaluate(pending, trigger.id, next++, allowStandalone = true)
                 as? MergeOutcome.Done)?.plan ?: return@mutating 0
             pending.removeAll { it.id in plan.consumedIds }
-            results += plan.mergedRecord
+            consumed += plan.consumedIds
+            results += plan.mergedRecord.snapAfterUnion(walls)
         }
         if (results.isEmpty()) return@mutating 0
-        val final = all.filter { it.host != host } + pending + results
+        val final = all.filterNot { it.id in consumed } + results
         if (final.size > PortholeRegistryCodec.MAX_RECORDS ||
             results.any { it.outline.size > PortholeRegistryCodec.MAX_OUTLINE_POINTS }) return@mutating 0
-        if (results.any { collides(it, it.outline, final) }) return@mutating 0
         editingId = null
-        registry.restore(final, next)
+        registry.restore(separateRealWindows(final, knownSurfaces, viewerEye()), next)
         results.size
     }
 
@@ -202,6 +249,14 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
 
     /** 当前正在编辑的舷窗记录。 */
     fun current(): PortholeRecord? = editingId?.let { registry.find(it) }
+
+    fun discardVirtualWindows() {
+        val records = registry.snapshot()
+        val real = records.filterNot { it.isVirtual }
+        editingId = null
+        if (records.size != real.size) registry.restore(real, registry.peekNextId())
+        history.keepRealWindows(real)
+    }
 
     /**
      * 新建一个虚拟舷窗并进入编辑态。
@@ -291,10 +346,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
      *
      * ## 重心出墙 = 脱离墙面
      *
-     * 平移后重算面积重心；若这扇窗原本吸附在墙上、而新重心已出墙，
-     * 就把 `host` 清成 `null`（悬浮）。这与 ADR-0006 D10「融合后重心出墙 ⇒ 脱离墙面」
-     * 是同一条规则，不另造一套：窗在墙上才渲染星空，出墙就变背面玻璃，
-     * 玩家能一眼看出"它不再贴墙了"，而不是看到一扇位置越界但仍显示星空的窗。
+     * 平移后重算面积重心。出墙后保留世界位姿，切换为悬浮玻璃，仍然可以抓取。
      *
      * 已经悬浮的窗平移后仍是悬浮（不会因为没有墙可判就自动吸附）。
      *
@@ -309,7 +361,6 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         if (primary()?.id == id) {
             val frame = requireNotNull(record.host?.spatialFrame)
             val target = frame.copy(originM = frame.toWorld(delta))
-            if (!planeFits(target)) return@mutating WindowMoveResult.OVERLAPS_PORTHOLE
             movePlane(target, recordHistory = false)
             return@mutating WindowMoveResult.MOVED
         }
@@ -319,15 +370,11 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         }
         val withAnchor = withRecomputedAnchor(moved)
         val host = withAnchor.host
-        val detached = host != null && !host.contains(withAnchor.anchor)
-        val next = if (detached) withAnchor.copy(host = null) else withAnchor
-        // 真实窗不能被搬到另一扇真实窗上：虚拟窗的重叠留给融合，真实窗已经融合完了
-        if (!detached &&
-            collides(record, regionOutline(next), registry.snapshot())
-        ) {
-            return@mutating WindowMoveResult.OVERLAPS_PORTHOLE
-        }
-        registry.update(next)
+        val detached = host != null && host.spatialFrame == null && !host.contains(withAnchor.anchor)
+        val next = if (detached) {
+            host?.frameOn(knownSurfaces)?.let { withAnchor.floating(it) } ?: withAnchor.copy(host = null)
+        } else withAnchor
+        if (!place(next)) return@mutating WindowMoveResult.OVERLAPS_PORTHOLE
         if (detached) WindowMoveResult.DETACHED_OUT_OF_WALL else WindowMoveResult.MOVED
     }
 
@@ -349,7 +396,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
     fun canAttach(id: Long, host: HostPlane, anchor: Point2): Boolean {
         val record = registry.find(id) ?: return false
         if (!host.contains(anchor)) return false
-        if (record.isVirtual) return true
+        if (record.isVirtual || host.frameOn(knownSurfaces) != null) return true
         val delta = anchor - record.anchor
         return !collides(
             record.copy(host = host), record.outline.map { it + delta }, registry.snapshot()
@@ -368,10 +415,7 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         val attached = withRecomputedAnchor(moved).copy(host = host)
         // 用 `attached` 而不是旧记录：碰撞要按**目标墙**的平面 id 比较。
         // 传旧记录时换墙永远判成"不同墙 ⇒ 不碰撞"，测试 `真实舷窗换墙时…` 就是这样抓到的。
-        if (collides(attached, regionOutline(attached), registry.snapshot())) {
-            return@mutating WindowAttachResult.OVERLAPS_PORTHOLE
-        }
-        registry.update(attached)
+        if (!place(attached)) return@mutating WindowAttachResult.OVERLAPS_PORTHOLE
         WindowAttachResult.ATTACHED
     }
 

@@ -1,0 +1,115 @@
+package com.spacetraveler.tablet
+
+import com.spacetraveler.autopilot.RouteAction
+import com.spacetraveler.autopilot.RouteDraft
+import com.spacetraveler.autopilot.RouteRunner
+import com.spacetraveler.autopilot.RouteRunPhase
+import com.spacetraveler.autopilot.RouteSkipReason
+import com.spacetraveler.autopilot.RouteTarget
+import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.flight.FlightSession
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.warp.WarpPhase
+
+internal fun WarpTarget.flyby() = RouteTarget(
+    bodyLabel = name, action = RouteAction.FLYBY, targetId = id,
+    systemId = parentId.takeIf { kind.isCelestialBody },
+)
+
+internal fun RouteTarget.matches(body: WarpTarget): Boolean =
+    if (targetId == null) bodyLabel == body.name || bodyLabel == body.id
+    else targetId == body.id && (systemId == null || systemId == body.parentId)
+
+/** 明确锁定时替换首站，保留后续站。未锁定的准星候选只在没有已编航线时生效。 */
+internal fun routeWithAim(draft: RouteDraft, locked: WarpTarget?, candidate: WarpTarget?): RouteDraft {
+    val aim = locked ?: candidate?.takeIf { draft.isEmpty } ?: return draft
+    if (draft.waypointAt(0)?.let { it.matches(aim) || it.systemId == aim.id } == true) return draft
+    // 已在下一站时直接晋升，保留该站设置的落点和动作，避免出现两个连续的同名目标。
+    if (draft.waypointAt(1)?.matches(aim) == true) return draft.without(0)
+    return RouteDraft(listOf(aim.flyby()) + draft.waypoints.drop(1))
+}
+
+/** 星系间航段只提交锁定和推力意图。进系后由原有 RouteDirector 接管接近与起降。 */
+internal class RouteTravel {
+    var active = false
+        private set
+    private var elapsed = 0f
+    private var previousLeg: String? = null
+    private var remaining = Double.POSITIVE_INFINITY
+
+    fun reset() {
+        active = false
+        elapsed = 0f
+        previousLeg = null
+        remaining = Double.POSITIVE_INFINITY
+    }
+
+    fun stop(session: FlightSession?, manual: Boolean = false) {
+        if (active && session != null) {
+            if (session.warp.phase != WarpPhase.IDLE) session.abortWarp()
+            if (!manual) session.setThrottleLever(ThrottleLever.ZERO_SPEED_POSITION)
+        }
+        reset()
+    }
+
+    fun advance(
+        session: FlightSession, runner: RouteRunner, dt: Float, detouring: Boolean,
+        resolve: (String) -> WarpTarget?,
+    ): Boolean {
+        if (runner.phase != RouteRunPhase.SEEKING) return false
+        val waypoint = runner.current ?: return false
+        val id = waypoint.systemId ?: waypoint.targetId ?: return false
+        val here = session.location
+        val arrived = id == here.systemId || id == here.galaxyId || id == here.clusterId ||
+            id == session.dockedStructureId
+        if (arrived && session.warp.phase == WarpPhase.IDLE) {
+            if (active) stop(session)
+            if (waypoint.systemId == null) {
+                runner.noteFlybyPassed()
+                return true
+            }
+            if (session.systemBodyList().any(waypoint::matches)) {
+                reset()
+                return false
+            }
+            // 进系后天体表由渲染侧异步发布。不能把第一帧的旧表当作导航失败。
+            elapsed += dt
+            if (elapsed > 15f) fail(session, runner)
+            return true
+        }
+        if (!active) {
+            val target = session.navigationTarget()?.takeIf { it.id == id } ?: resolve(id)
+            if (target == null || target.kind.isCelestialBody ||
+                (session.navigationTarget()?.id != id && !session.lockTarget(target))
+            ) {
+                fail(session, runner)
+                return true
+            }
+            active = true
+        }
+        val leg = session.warpTarget()
+        if (leg == null || session.warp.overshot) {
+            fail(session, runner)
+            return true
+        }
+        val distance = leg.distanceLightYears - session.warpTravelledLightYears
+        if (previousLeg != leg.id || distance < remaining * 0.99) {
+            previousLeg = leg.id
+            remaining = distance
+            elapsed = 0f
+        }
+        elapsed += dt
+        if (elapsed > 180f) {
+            fail(session, runner)
+        } else if (!detouring) {
+            // 远程段须保留升档能力。速度和逐级降档由 FlightSession 的航段调度控制。
+            session.setThrottleLever(if (session.warp.isWithinCaptureWindow) 0f else 1f)
+        }
+        return true
+    }
+
+    private fun fail(session: FlightSession, runner: RouteRunner) {
+        stop(session)
+        runner.noteNavigationFailed(RouteSkipReason.UNREACHABLE)
+    }
+}

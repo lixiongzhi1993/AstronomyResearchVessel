@@ -7,6 +7,10 @@ import com.spacetraveler.musicbox.body.BodyDescriptor
 import com.spacetraveler.musicbox.body.BodyDescriptorCodec
 import com.spacetraveler.musicbox.body.BodyIdentity
 import com.spacetraveler.musicbox.body.BodyModelSpec
+import com.spacetraveler.musicbox.body.BodyRelief
+import com.spacetraveler.musicbox.body.BodyRing
+import com.spacetraveler.musicbox.body.BodyBakeKey
+import com.spacetraveler.universe.PlanetRings
 import com.spacetraveler.musicbox.body.BodySizeTier
 import com.spacetraveler.musicbox.record.RecordByteSource
 import com.spacetraveler.musicbox.record.RecordContainer
@@ -17,10 +21,17 @@ import com.spacetraveler.musicbox.record.RecordManifestCodec
 import com.spacetraveler.musicbox.record.RecordPlaybackMode
 import com.spacetraveler.musicbox.record.RecordPlaybackState
 import com.spacetraveler.musicbox.record.RecordPlaybackStateCodec
+import com.spacetraveler.musicbox.record.RecordSurface
 import com.spacetraveler.musicbox.record.RecordWriteSpec
 import com.spacetraveler.musicbox.track.TrackCandidate
 import com.spacetraveler.musicbox.track.TrackDraftCodec
 import com.spacetraveler.musicbox.track.TrackImportRules
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.nio.ByteBuffer
+import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -52,7 +63,7 @@ class MusicBoxRecordBuildTest {
         appearance = PlanetAppearance.of(PlanetPreset.EARTHLIKE, 5L),
         rings = null,
         model = BodyModelSpec(),
-        bake = BodyBakeSpec(),
+        bake = BodyBakeSpec(recipeVersion = 1), // 旧版唱片没有高度图
     )
 
     private fun cover(): ByteArray = ByteArray(400).also {
@@ -97,20 +108,22 @@ class MusicBoxRecordBuildTest {
         return out
     }
 
-    private fun buildPlan(): Triple<RecordLayout.Result.Ok, Map<String, ByteArray>, ByteArray> {
+    private fun buildPlan(surface: RecordSurface? = null, body: BodyDescriptor = descriptor()): Triple<RecordLayout.Result.Ok, Map<String, ByteArray>, ByteArray> {
         val cover = cover()
-        val bodyBytes = BodyDescriptorCodec.encode(descriptor()).toByteArray()
-        val albedo = ByteArray(64) { it.toByte() }
+        val archive = surface?.archive(body, cover) ?: body
+        val bodyBytes = BodyDescriptorCodec.encode(archive).toByteArray()
+        val albedo = surface?.albedo ?: ByteArray(64) { it.toByte() }
         val playback = RecordPlaybackStateCodec.encode(RecordPlaybackState()).toByteArray()
         val trackA = ByteArray(1024) { (it % 97).toByte() }
         val trackB = ByteArray(512) { (it % 13).toByte() }
-        val payloads = mapOf(
+        val payloads = mutableMapOf(
             RecordLayout.BODY_ENTRY to bodyBytes,
             RecordLayout.ALBEDO_ENTRY to albedo,
             RecordLayout.PLAYBACK_ENTRY to playback,
             "tracks/01.mp3" to trackA,
             "tracks/02.mp3" to trackB,
         )
+        if (surface != null) payloads[RecordLayout.HEIGHT_ENTRY] = surface.height
         // 哈希顺序必须与 `RecordLayout` 排布后的条目顺序一致（非曲目按名、再曲目按名），
         // 因为门禁是按清单顺序流式重算的 —— 这里刻意用它而不是 map 的插入序。
         val orderedNames = payloads.keys.sortedWith(
@@ -144,6 +157,94 @@ class MusicBoxRecordBuildTest {
     }
 
     // ------------------------------------------------------------ 用例
+
+    private fun surface(width: Int): RecordSurface {
+        // Android JVM 单测没有 Bitmap 编码器，写一张 1 bit 灰度 PNG 作为容器输入。
+        val png = ByteArrayOutputStream()
+        val writer = DataOutputStream(png)
+        writer.writeLong(0x89504e470d0a1a0auL.toLong())
+        fun chunk(name: String, data: ByteArray) {
+            val content = name.toByteArray() + data
+            writer.writeInt(data.size)
+            writer.write(content)
+            writer.writeInt(CRC32().apply { update(content) }.value.toInt())
+        }
+        chunk("IHDR", ByteBuffer.allocate(13).putInt(width).putInt(width / 2).put(1).array())
+        val compressed = ByteArrayOutputStream()
+        DeflaterOutputStream(compressed).use { it.write(ByteArray((width / 8 + 1) * (width / 2))) }
+        chunk("IDAT", compressed.toByteArray())
+        chunk("IEND", byteArrayOf())
+        return RecordSurface(png.toByteArray(), ByteArray(BodyRelief.SIZE) { it.toByte() }, width)
+    }
+
+    @Test
+    fun `特殊天体即使有完整音轨也不允许导入成唱片`() {
+        for (name in listOf("BLACK_HOLE", "NEUTRON_STAR")) {
+            val body = descriptor().let { it.copy(identity = it.identity.copy(bodyClass = name)) }
+            val (plan, payloads, cover) = buildPlan(surface(512), body)
+            val result = RecordImportGuard.inspect(BytesSource(assemble(plan, cover, payloads)))
+            assertEquals(RecordImportGuard.Reason.BAD_BODY, (result as RecordImportGuard.Result.Rejected).reason)
+        }
+    }
+
+    @Test
+    fun `星环图和几何随唱片往返且封面缓存区分星环`() {
+        val spec = requireNotNull(PlanetRings.ringSystemOf("土星", 5833678843491123211L))
+        val pixels = IntArray(BodyRing.WIDTH * BodyRing.HEIGHT) { 0xffaa4400.toInt() or (it % 256) }
+        val ring = BodyRing.capture(spec, pixels)
+        val surface = surface(512).let { RecordSurface(it.albedo, it.height, it.width, ring) }
+        val (plan, payloads, cover) = buildPlan(surface)
+        val bytes = BytesSource(assemble(plan, cover, payloads))
+        assertTrue(RecordImportGuard.inspect(bytes) is RecordImportGuard.Result.Accepted)
+        val json = payloads.getValue(RecordLayout.BODY_ENTRY).decodeToString()
+        val body = requireNotNull(BodyDescriptorCodec.decode(json))
+        assertTrue(body.model.hasRingMesh)
+        assertEquals(spec, body.rings)
+        val restored = RecordSurface.read(body) { name, _ -> payloads[name] }!!
+        assertArrayEquals(pixels, restored.ring!!.pixels())
+        assertNull(BodyDescriptorCodec.decode(json.replace(ring.argb, "bad")))
+        assertTrue(BodyBakeKey.icon(body.appearance, 2, 64, surface.albedoHash) !=
+            BodyBakeKey.icon(body.appearance, 2, 64, surface.albedoHash, ring))
+        val disc = IntArray(128 * 128) { 0xff112233.toInt() }
+        val icon = ring.frame(disc, 128)
+        assertEquals(disc.first(), icon[64 * 128 + 64])
+        assertTrue(icon.any { (it and 0xffffff00.toInt()) == 0xffaa4400.toInt() })
+        assertEquals(0, icon.first())
+    }
+
+    @Test
+    fun parallaxRoundTripAndCorruption() {
+        for (width in listOf(512, 1024)) {
+            val surface = surface(width)
+            val (plan, payloads, cover) = buildPlan(surface)
+            val bytes = assemble(plan, cover, payloads)
+            val source = BytesSource(bytes)
+            val accepted = RecordImportGuard.inspect(source) as RecordImportGuard.Result.Accepted
+            val archive = BodyDescriptorCodec.decode(payloads.getValue(RecordLayout.BODY_ENTRY).decodeToString())!!
+            assertEquals(2, archive.bake.recipeVersion)
+            assertEquals(width, archive.bake.albedoWidth)
+            assertEquals(BodyRelief.WIDTH, archive.model.segments)
+            assertEquals(BodyRelief.HEIGHT, archive.model.rings)
+            assertNull(RecordSurface.pngWidth(surface.albedo.copyOf(surface.albedo.size - 1)))
+            assertEquals(64, archive.bake.iconHash.length)
+            val restored = RecordSurface.read(archive) { name, limit ->
+                val entry = accepted.manifest.entry(name)!!
+                assertTrue(entry.length <= limit)
+                source.read(entry.offset, entry.length.toInt())
+            }!!
+            assertArrayEquals(surface.albedo, restored.albedo)
+            assertArrayEquals(surface.height, restored.height)
+            for (name in listOf(RecordLayout.HEIGHT_ENTRY, RecordLayout.ALBEDO_ENTRY)) {
+                val damaged = bytes.copyOf()
+                val at = plan.manifest.entry(name)!!.offset.toInt()
+                damaged[at] = (damaged[at].toInt() xor 1).toByte()
+                val rejected = RecordImportGuard.inspect(BytesSource(damaged), verifyContentHash = false)
+                assertEquals(RecordImportGuard.Reason.BAD_BODY, (rejected as RecordImportGuard.Result.Rejected).reason)
+            }
+            assertNull(RecordSurface.read(archive) { name, _ -> if (name == RecordLayout.HEIGHT_ENTRY) null else payloads[name] })
+            assertNull(RecordSurface.read(archive.copy(bake = archive.bake.copy(heightWidth = 0))) { name, _ -> payloads[name] })
+        }
+    }
 
     @Test
     fun `生成的唱片能通过导入门禁`() {

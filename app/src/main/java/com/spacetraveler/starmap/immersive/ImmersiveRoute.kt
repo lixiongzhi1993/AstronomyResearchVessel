@@ -32,6 +32,8 @@ data class ImmersiveRouteStop(
     val name: String,
     val coordinatesLabel: String,
     val positionM: Vec3 = Vec3.ZERO,
+    val visible: Boolean = true,
+    val canLand: Boolean = false,
 )
 
 /** 航线站点的显示状态。 */

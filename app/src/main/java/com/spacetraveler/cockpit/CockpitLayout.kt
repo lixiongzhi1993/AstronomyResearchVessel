@@ -2,6 +2,8 @@
 
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.placement.CabinFootprints
 
 /**
@@ -49,7 +51,7 @@ object CockpitLayout {
      * 所以 `θ = −90°` 时正面指向 **+Z（玩家）**。
      *
      * 顺带把两个托盘也定死了：本地 +Z（左托盘）映到 −X（玩家左手），
-     * 本地 −Z（右托盘）映到 +X（玩家右手）—— 与用户说的"左托盘放地形、右托盘放飞船"一致。
+     * 本地 −Z（右托盘）映到 +X（玩家右手）—— 与用户说的"左托盘放目标、右托盘放飞船"一致。
      */
     const val CONSOLE_YAW_RADIANS: Double = -Math.PI / 2.0
 
@@ -118,14 +120,14 @@ object CockpitLayout {
      * 缩放前的取值口径：托盘盘面半径 0.074 m，60 mm ≈ 半径的 0.8 倍（盘面直径 0.148 m 的 0.4 倍）。
      * 8 mm 以内只差 0.5° 视角，读成"贴着"；60 mm 是用户拍板的上界，再高就会明显脱离
      * 托盘包络、读成"悬浮的全息件"而不是"托盘上的显示"。这是**观感量**，不是几何约束，
-     * 要调只改这一个数（地形与飞船共用，两者间距才会一致）。
+     * 要调只改这一个数（目标与飞船共用，两者间距才会一致）。
      *
      * 抬升沿**盘面法线**而不是竖直：盘面倾斜 24.8°，沿竖直抬 60 mm 只有 54.5 mm
      * 是离面距离，且四周离面量不均（近端比远端更贴）。
      */
     const val TRAY_DISPLAY_LIFT_M: Float = 0.060f * CONSOLE_RATIO
 
-    /** 左托盘圆心（装配根坐标，米）：地形六边形放这里。 */
+    /** 左托盘圆心（装配根坐标，米）：目标全息投影放这里。 */
     fun leftTrayM(): DoubleVec3 = trayToAssembly(LEFT_TRAY_LOCAL_M)
 
     /** 右托盘圆心（装配根坐标，米）：飞船线框放这里。 */
@@ -153,14 +155,11 @@ object CockpitLayout {
     // 托盘显示件的尺度
     // ------------------------------------------------------------------
 
-    /**
-     * 地形六边形的外接圆半径（米）：**与盘面圆内切**（留 6% 边距，不压盘沿）。
-     *
-     * `0.072 × 1.0944 × 0.94 ≈ 0.074`。用户 2026-12-03 原话："俯视图面积应该与托盘圆面内切"；
-     * 六边形的外接圆与盘面圆重合，就是六边形的六个角顶到盘沿 —— 所以取的是外接圆半径，
-     * 不是内切圆半径。
-     */
-    const val TERRAIN_HEX_RADIUS_M: Float = 0.074f * CONSOLE_RATIO
+    /** 左托盘目标投影与双行读数。文字面板和导航球共用 512 × 160 纹理规格。 */
+    const val TARGET_MODEL_WIDTH_M = 0.133f
+    const val TARGET_LABEL_WIDTH_M = 0.096f
+    const val TARGET_LABEL_HEIGHT_M = TARGET_LABEL_WIDTH_M * 160f / 512f
+    const val TARGET_LABEL_LIFT_M = 0.069f
 
     /**
      * 托盘里小飞船的机身长度（米）：**俯视外接圆与盘面圆内切**。
@@ -208,26 +207,7 @@ object CockpitLayout {
     fun trayTiltQuat(): DoubleQuat =
         DoubleQuat.fromAxisAngle(DoubleVec3(0.0, 0.0, 1.0), -TRAY_TILT_RADIANS)
 
-    /**
-     * 把"盘面朝上（XZ 平面）、+Y 为高度"的几何摆进托盘的四元数：
-     * `qTilt · qFlat`，其中 `qFlat = R_x(−90°)`。
-     *
-     * `LandingDiskGeometry` 的顶点是 `(东, 北, 高度)` —— 盘面在 **XY** 平面、+Z 朝上
-     * （见该类的 `Geometry` 文档）。仪表台托盘要的是 XZ 平面，所以先绕 X 转 −90°
-     * （+Z → +Y、+Y → −Z），再按盘面倾斜转一次。漏掉 `qFlat` 时盘面是**竖着**的，
-     * 这正是用户 2026-12-03 看到"地形没放到托盘上"的直接原因。
-     */
-    fun trayFlatQuat(): DoubleQuat =
-        trayTiltQuat() *
-            DoubleQuat.fromAxisAngle(DoubleVec3(1.0, 0.0, 0.0), -Math.PI / 2.0)
-
-    /**
-     * 三件套**出厂几何中心**（米，Stage；`y = 0` = 底面贴地）。
-     *
-     * 三件根位置的算术平均，与 `CockpitAssemblyRig.gearCenterM()` 的口径一致：
-     * 玩家说"这一套东西在哪"指的是三件的中心，不是任何单件的原点。
-     * 放置时以它为锚，才能让"放下的位置"与"虚影中心"是同一个点（BUG-0310 的同一条口径）。
-     */
+    /** 三个底座原点的均值，沿用存档坐标。外框中心另按实物边界计算。 */
     val GEAR_CENTER_M: DoubleVec3 =
         DoubleVec3(
             (CONSOLE_POSITION_M.x + THROTTLE_POSITION_M.x + JOYSTICK_POSITION_M.x) / 3.0,
@@ -235,34 +215,47 @@ object CockpitLayout {
             (CONSOLE_POSITION_M.z + THROTTLE_POSITION_M.z + JOYSTICK_POSITION_M.z) / 3.0,
         )
 
-    /**
-     * 把三件套按**出厂相对布局**摆到 [targetCenterM] 时，各件的根位置（米，Stage）。
-     *
-     * ## 为什么要有这个纯函数（BUG-0331）
-     *
-     * 用户 2026-12-09：重新放置驾驶组件后，摇杆 / 推杆 / 仪表台**继承了上一轮的比例**
-     * ——因为自锁定抓握是逐件搬的，三件的相对关系被一次次的单件拖动改掉了，
-     * 再整体"平移"只是把散开的布局搬到别处，于是"距离太远，无法顺利操作"。
-     *
-     * 重新放置 = 重新摆一套设备，不是搬一堆零件：这里显式回到出厂间距。
-     * 纯函数（只做加减）便于 JVM 用例锁住"放下后间距与出厂一致"这条不变式。
-     *
-     * @param targetCenterM 三件套目标几何中心（米，`y` 是**底面**高度）
-     * @param floorY 地板基准（米）；根位置按它抬升，与装配时同一口径
-     * @return 三件根位置（`console` / `throttle` / `joystick` 顺序固定）
-     */
-    fun gearRootsAt(targetCenterM: com.spacetraveler.math.Vec3, floorY: Float): GearRoots {
-        // 只搬底面：目标中心越低就越贴近地板，但不会把三件按到地板下
-        val centerY = maxOf(targetCenterM.y, floorY)
-        val dx = targetCenterM.x - GEAR_CENTER_M.x.toFloat()
-        // 根位置已经抬过一层地板基准，这里只补"从地板到目标底面"的差，不能再加一次 floorY
-        val dy = centerY - floorY - GEAR_CENTER_M.y.toFloat()
-        val dz = targetCenterM.z - GEAR_CENTER_M.z.toFloat()
-        return GearRoots(
-            consoleM = CONSOLE_POSITION_M.liftedBy(floorY).shiftedBy(dx, dy, dz),
-            throttleM = THROTTLE_POSITION_M.liftedBy(floorY).shiftedBy(dx, dy, dz),
-            joystickM = JOYSTICK_POSITION_M.liftedBy(floorY).shiftedBy(dx, dy, dz),
+    // 三个 GLB 的局部半尺寸。抓握和放置共用缩放后的实物尺寸。
+    internal val CONSOLE_HALF_LOCAL_M = Vec3(0.276258f, 0.15999025f, 0.5f) * CONSOLE_SCALE
+    internal val THROTTLE_HALF_LOCAL_M = Vec3(0.1635f, 0.100f, 0.134f)
+    internal val JOYSTICK_HALF_LOCAL_M = Vec3(0.102f, 0.145f, 0.098f)
+
+    private fun DoubleVec3.positionM() = Vec3(x.toFloat(), y.toFloat(), z.toFloat())
+
+    // console.glb 绕 Y 转 -90° 后，局部 X 对应深度。两杆模型的原点都在底面中心。
+    private val gearBounds = run {
+        val console = CONSOLE_POSITION_M.positionM() + Vec3.UP * CONSOLE_LIFT_M
+        val throttle = THROTTLE_POSITION_M.positionM() + Vec3.UP * THROTTLE_HALF_LOCAL_M.y
+        val joystick = JOYSTICK_POSITION_M.positionM() + Vec3.UP * JOYSTICK_HALF_LOCAL_M.y
+        val consoleHalf = CONSOLE_HALF_LOCAL_M.let { Vec3(it.z, it.y, it.x) }
+        val corners = listOf(
+            console - consoleHalf, console + consoleHalf,
+            throttle - THROTTLE_HALF_LOCAL_M, throttle + THROTTLE_HALF_LOCAL_M,
+            joystick - JOYSTICK_HALF_LOCAL_M, joystick + JOYSTICK_HALF_LOCAL_M,
         )
+        val min = Vec3(corners.minOf { it.x }, corners.minOf { it.y }, corners.minOf { it.z })
+        val max = Vec3(corners.maxOf { it.x }, corners.maxOf { it.y }, corners.maxOf { it.z })
+        min to max
+    }
+    val GEAR_HALF_EXTENTS_M = (gearBounds.second - gearBounds.first) * 0.5f
+    private val rootOffsetM = GEAR_CENTER_M.positionM() - (gearBounds.first + gearBounds.second) * 0.5f
+
+    /** 将手上的外框中心换算成存档使用的底座均值，偏移随整组转动。 */
+    fun gearCenterForBox(boxCenterM: Vec3, yawRadians: Float): Vec3 =
+        boxCenterM + FlightQuat.fromAxisAngle(Vec3.UP, yawRadians).rotate(rootOffsetM)
+
+    /** 按出厂间距绕整组中心偏航。只有明确传入支撑面时才限制底面高度。 */
+    fun gearRootsAt(
+        targetCenterM: Vec3,
+        floorY: Float = Float.NEGATIVE_INFINITY,
+        yawRadians: Float = 0f,
+    ): GearRoots {
+        val center = DoubleVec3(
+            targetCenterM.x.toDouble(), maxOf(targetCenterM.y, floorY).toDouble(), targetCenterM.z.toDouble(),
+        )
+        val rotation = DoubleQuat.fromAxisAngle(DoubleVec3(0.0, 1.0, 0.0), yawRadians.toDouble())
+        fun place(position: DoubleVec3) = center + rotation.rotate(position - GEAR_CENTER_M)
+        return GearRoots(place(CONSOLE_POSITION_M), place(THROTTLE_POSITION_M), place(JOYSTICK_POSITION_M))
     }
 }
 

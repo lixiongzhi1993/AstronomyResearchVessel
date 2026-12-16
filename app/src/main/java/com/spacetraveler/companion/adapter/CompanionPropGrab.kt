@@ -5,6 +5,7 @@ import com.spacetraveler.companion.CompanionPropShapes
 import com.spacetraveler.interaction.FurnitureGrabPort
 import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.interaction.GrabShell
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 
 /**
@@ -41,7 +42,7 @@ class PerchGrabPort(private val system: CompanionSystem) : FurnitureGrabPort {
 
     /** 杆的几何中心（内容空间米）。 */
     override val anchorM: Vec3
-        get() = system.perchBaseM()?.let(CompanionPropShapes::perchAnchorM) ?: Vec3.ZERO
+        get() = system.perchBaseM()?.let { CompanionPropShapes.perchAnchorM(it, system.perchRotation()) } ?: Vec3.ZERO
 
     /** 抓握区半径（米）：杆长的一半（只作为读数用，判定走 [shell] 的长方体）。 */
     override val radiusM: Float
@@ -52,36 +53,36 @@ class PerchGrabPort(private val system: CompanionSystem) : FurnitureGrabPort {
         get() {
             if (!available) return null
             val base = system.perchBaseM() ?: return null
-            return CompanionPropShapes.perchShell(base, system.perchYawRadians())
+            return CompanionPropShapes.perchShell(base, system.perchRotation())
         }
 
     /** 抓起那一刻的杆底座（内容空间米）；`null` = 没在拖。 */
     private var startBaseM: Vec3? = null
 
     /** 抓起那一刻的杆偏航（弧度）。 */
-    private var startYawRadians: Float = 0f
+    private var startRotation = FlightQuat.IDENTITY
 
     override fun beginDrag(): Boolean {
         val base = system.perchBaseM() ?: return false
         startBaseM = base
-        startYawRadians = system.perchYawRadians()
+        startRotation = system.perchRotation()
         return true
     }
 
     override fun previewOffset(deltaM: Vec3, yawRadians: Float) {
         val start = startBaseM ?: return
-        system.previewPerch(start + deltaM, startYawRadians + yawRadians)
+        system.previewPerch(start + deltaM, CompanionPropShapes.yawQuaternion(yawRadians) * startRotation)
     }
 
     override fun clearPreview() {
         val start = startBaseM ?: return
-        system.previewPerch(start, startYawRadians)
+        system.previewPerch(start, startRotation)
     }
 
     override fun commit(deltaM: Vec3, yawRadians: Float): Boolean {
         val start = startBaseM ?: return false
         startBaseM = null
-        return system.placePerch(start + deltaM, startYawRadians + yawRadians)
+        return system.placePerch(start + deltaM, CompanionPropShapes.yawQuaternion(yawRadians) * startRotation)
     }
 }
 

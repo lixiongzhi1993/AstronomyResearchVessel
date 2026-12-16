@@ -127,6 +127,19 @@ class RouteProgress(plan: RoutePlan = RoutePlan()) {
      *
      * @param newPlan 新航线；默认沿用当前这条，等价于"从头再飞一遍"
      */
+    /** 删除执行目标以外的站，保持游标指向同一航点，同步跳过记录的下标。 */
+    internal fun removeOther(index: Int): Boolean {
+        if (index !in plan.waypoints.indices || index == currentIndex || isFinished) return false
+        plan = RouteDraft.of(plan).without(index).plan()
+        if (index < currentIndex) currentIndex--
+        skipped.removeAll { it.waypointIndex == index }
+        skipped.indices.forEach { i ->
+            val old = skipped[i]
+            if (old.waypointIndex > index) skipped[i] = old.copy(waypointIndex = old.waypointIndex - 1)
+        }
+        return true
+    }
+
     fun reset(newPlan: RoutePlan = plan) {
         plan = newPlan
         currentIndex = 0

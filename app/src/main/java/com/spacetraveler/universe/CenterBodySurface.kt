@@ -98,7 +98,7 @@ fun centerBodySurfaceOf(
                 style = CenterBodySurfaceStyle.PHOTOSPHERE,
                 appearance =
                     StarAppearance(
-                        baseColor = baseColorOf(body),
+                        baseColor = photosphereColor(body),
                         seed = seed,
                         granulationAmplitude = activity.granulationAmplitude,
                         spotCoverage = activity.spotCoverage,
@@ -159,12 +159,16 @@ fun centerBodySurfaceOf(
         SkyBodyKind.PLANET, SkyBodyKind.GALAXY -> null
     }
 
-/**
- * 天体色 → 表面基色。
- *
- * `SkyBody` 的顶点色已经乘过亮度，所以这里只做"归一化峰值为 1"：
- * 否则同一颗星在星点层与球体层会是两种亮度。
- */
+/** 恒星色按峰值归一化，保持同一谱型在各级细节下的色调。 */
+private fun photosphereColor(body: SkyBody): LinearRgb {
+    // 天球颜色取自 kelvinToRgb（显示 sRGB），光球烘焙及贴近着色在线性空间进行。
+    fun decode(channel: Float): Float {
+        val value = channel.coerceIn(0f, 1f)
+        return if (value <= 0.04045f) value / 12.92f else Math.pow((value + 0.055) / 1.055, 2.4).toFloat()
+    }
+    return LinearRgb(decode(body.red), decode(body.green), decode(body.blue)).withBrightness(PHOTOSPHERE_BRIGHTNESS)
+}
+
 private fun baseColorOf(body: SkyBody): LinearRgb =
     LinearRgb(body.red, body.green, body.blue).withBrightness(PHOTOSPHERE_BRIGHTNESS)
 

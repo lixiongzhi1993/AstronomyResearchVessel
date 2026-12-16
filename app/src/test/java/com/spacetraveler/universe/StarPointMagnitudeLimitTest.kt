@@ -5,6 +5,7 @@ import com.spacetraveler.universe.StarCatalog
 import com.spacetraveler.universe.adapter.GEOMETRIC_STAR_MAGNITUDE_LIMIT
 import com.spacetraveler.universe.adapter.PERIPHERAL_STAR_MAGNITUDE_LIMIT
 import com.spacetraveler.universe.adapter.createStarPointMeshModel
+import com.spacetraveler.universe.adapter.createStarHaloMeshModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -40,6 +41,18 @@ class StarPointMagnitudeLimitTest {
             if (declination > 80f) declination = -80f
         }
         return StarCatalog(stars, "synthetic")
+    }
+
+    @Test
+    fun `无星底图上暗星仍有独立星核且只有亮星有晕圈`() {
+        val magnitudes = listOf(1f, 3.8f, 3.9f, 5f, 6.5f, 6.6f)
+        val sample = syntheticCatalog().stars.first()
+        val catalog = StarCatalog(magnitudes.map { sample.copy(magnitude = it) }, "limits")
+        val cores = createStarPointMeshModel(catalog, radiusM = 100f)
+        assertEquals(5 * 4, cores.positions.size)
+        assertEquals(2 * 4, createStarHaloMeshModel(catalog, radiusM = 100f).positions.size)
+        val red = cores.colors!!.map { it.red }
+        assertTrue(red.last() > 0f && red.last() < red[12])
     }
 
     @Test

@@ -45,6 +45,20 @@ class StarDustRigTest {
         )
 
     @Test
+    fun `水幕占帧仍补首窗且推迟轮转不清时钟`() {
+        val rig = StarDustRig()
+        val windows = roomWindows().take(1)
+        fun advance() = rig.advance(
+            frameSeconds, forwardFull, Vec3.ZERO, FlightQuat.IDENTITY, Vec3.ZERO, Vec3.ZERO, windows,
+        )
+        advance()
+        assertEquals(0, rig.takeBake(allowRoutine = false)?.first)
+        repeat(6) { advance() }
+        assertEquals(null, rig.takeBake(allowRoutine = false))
+        assertEquals(0, rig.takeBake()?.first)
+    }
+
+    @Test
     fun `前进时各窗的窗外分量有确定符号`() {
         val rig = StarDustRig()
         val windows = roomWindows()

@@ -62,7 +62,7 @@ def Xform "Root"
                 }
             )
             {
-                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "outputs:Default_16"]
+                reorder properties = ["inputs:sourceFile", "inputs:functionName", "inputs:Default", "inputs:Default_1", "inputs:Default_2", "inputs:Default_3", "inputs:Default_4", "inputs:Default_5", "inputs:Default_6", "inputs:Default_7", "inputs:Default_8", "inputs:Default_9", "inputs:Default_10", "inputs:Default_11", "inputs:Default_12", "inputs:Default_13", "inputs:Default_14", "inputs:Default_15", "inputs:Default_16", "outputs:Default_17"]
 
                 // 1 = fragPos（连线，不进参数表）
                 vector3f inputs:Default (
@@ -105,12 +105,13 @@ def Xform "Root"
                 float inputs:Default_14 = 1
                 // 16 = debugMode（0 正常 / 1 亮度 / 2 星点 / 3 半径分档）
                 float inputs:Default_15 = 0
+                float inputs:Default_16 = 0
 
                 string inputs:functionName = "galaxyDisk"
                 string inputs:functionName.connect = None
                 asset inputs:sourceFile = @../Assets/galaxyDisk.glsl@
                 asset inputs:sourceFile.connect = None
-                color3f outputs:Default_16
+                color3f outputs:Default_17
                 float2 ui:nodegraph:subgraphOutputs:pos = (377.25, 102.75)
             }
 
@@ -118,7 +119,7 @@ def Xform "Root"
             {
                 uniform token info:id = "ND_realitykit_unlit_surfaceshader"
                 bool inputs:applyPostProcessToneMap = 0
-                color3f inputs:color.connect = </Root/GalaxyDisk/GalaxyDiskMaterial/CustomFunction.outputs:Default_16>
+                color3f inputs:color.connect = </Root/GalaxyDisk/GalaxyDiskMaterial/CustomFunction.outputs:Default_17>
                 bool inputs:hasPremultipliedAlpha = 0
                 // 混合方式是 Kotlin 侧的 `BlendingMode.ADD`（见 `GalaxyDiskShader`），
                 // 加法混合下这个不透明度**不参与计算**：盘外 `色 0` 就等于"什么都没加"，

@@ -35,7 +35,8 @@ object CompanionPropShapes {
      * @param baseM 杆底座中心（内容空间米）
      * @return 锚点 = 底座 + 上方向 × 半高
      */
-    fun perchAnchorM(baseM: Vec3): Vec3 = baseM + Vec3.UP * (CompanionSpec.PERCH_SIZE_M.y * 0.5f)
+    fun perchAnchorM(baseM: Vec3, rotation: FlightQuat = FlightQuat.IDENTITY): Vec3 =
+        baseM + rotation.rotate(Vec3.UP) * (CompanionSpec.PERCH_SIZE_M.y * 0.5f)
 
     /**
      * 花盆的抓握锚点（整朵花的几何中心）。
@@ -55,12 +56,13 @@ object CompanionPropShapes {
      * @param yawRadians 杆的偏航（弧度，绕 +Y，与 `PerchRig.moveTo` 同一口径）
      * @return 长方体壳；三个轴跟着偏航转（杆被玩家转过 90° 后长边横在 X 上）
      */
-    fun perchShell(baseM: Vec3, yawRadians: Float): GrabShell {
-        val rotation = yawQuaternion(yawRadians)
+    fun perchShell(baseM: Vec3, yawRadians: Float): GrabShell = perchShell(baseM, yawQuaternion(yawRadians))
+
+    fun perchShell(baseM: Vec3, rotation: FlightQuat): GrabShell {
         return GrabShell.Box(
-            centerM = perchAnchorM(baseM),
+            centerM = perchAnchorM(baseM, rotation),
             rightAxis = rotation.rotate(Vec3.RIGHT),
-            upAxis = Vec3.UP,
+            upAxis = rotation.rotate(Vec3.UP),
             // 第三个轴用**道具局部 +Z**（不是 `Vec3.FORWARD` = −Z）：`GrabShell.Box` 的三轴是
             // 物体的局部基，与 `CockpitGrabEnvelope` / `TelescopeGrabShells` 的写法一致。
             forwardAxis = rotation.rotate(Vec3(0f, 0f, 1f)),

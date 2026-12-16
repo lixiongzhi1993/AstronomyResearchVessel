@@ -34,10 +34,9 @@ class ChartPresentationWiringTest {
     }
 
     @Test
-    fun `进舱初始已放出集合只含平板与驾驶组件_望远镜星图唱片机传送门不在其中`() {
+    fun `无存档时所有可召唤物收起`() {
         val initial = HudInitialDeployment.cabin()
-        assertTrue("平板进舱即在眼前", HudInventoryItem.TABLET in initial)
-        assertTrue("驾驶组件随舱装配", HudInventoryItem.COCKPIT_GEAR in initial)
+        assertTrue(initial.isEmpty())
         assertFalse("2026-12-09 起望远镜退出玩家清单，进舱不再自动装", HudInventoryItem.TELESCOPE in initial)
         assertFalse("天体唱片机由玩家点 hud-4 才召唤", HudInventoryItem.RECORD_PLAYER in initial)
         assertFalse("星图默认不放出（2026-12-04 用户要求）", HudInventoryItem.STAR_MAP in initial)

@@ -30,7 +30,7 @@ class ImmersiveChartSceneTest {
         assertNull(scene.selection)
         assertTrue(scene.dots.isEmpty())
         assertNull(scene.hud)
-        assertEquals(2.0, scene.clipCubeEdgeM, 1e-9)
+        assertEquals(1.5, scene.clipCubeEdgeM, 1e-9)
         assertTrue(scene.interactionEnabled)
     }
 
@@ -243,17 +243,17 @@ class ImmersiveChartSceneTest {
         )
         val ship = requireNotNull(scene.ship)
         assertTrue(ship.onBody)
-        assertEquals(body.centerM, ship.positionM)
+        assertEquals(body.centerM * scene.layerZoom, ship.positionM)
     }
 
     @Test
     fun `靠近立方体正面时出现对准玩家的 HUD`() {
         val session = ImmersiveChartSession(params)
-        val scene = ImmersiveSceneBuilder.build(session.state, emptyList(), Vec3(0f, 0f, -2f))
+        val scene = ImmersiveSceneBuilder.build(session.state, emptyList(), Vec3(0f, 0f, -1.75f))
         val hud = requireNotNull(scene.hud)
         assertEquals(ImmersiveCubeFace.FRONT, hud.face)
         // 面板是"水平朝向 + 朝眼睛那侧倾 30°"：中心在 5 cm 近边 + 半高 × sin30° 之外
-        val expectedZ = -(1.0 + 0.05 + ImmersiveHud.PANEL_HEIGHT_M * 0.5 * kotlin.math.sin(Math.toRadians(30.0)))
+        val expectedZ = -(0.75 + 0.05 + ImmersiveHud.PANEL_HEIGHT_M * 0.5 * kotlin.math.sin(Math.toRadians(30.0)))
         assertEquals(expectedZ.toFloat(), hud.centerM.z, 1e-5f)
         // 法线朝上、朝外（不再是竖直面的法线）
         assertEquals(0.5f, hud.normal.y, 1e-5f)

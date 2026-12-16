@@ -49,6 +49,9 @@ data class ImmersiveStructure(
     val coordinatesLabel: String = "",
     val orbitFraction: Double = 0.0,
     val parentId: String = "",
+    /** 行星系的真实轨道面与天体类型，中心星及不稳定轨道同样携带外观。 */
+    val body: ImmersiveBody? = null,
+    val flightTarget: com.spacetraveler.universe.WarpTarget? = null,
 ) {
 
     /**

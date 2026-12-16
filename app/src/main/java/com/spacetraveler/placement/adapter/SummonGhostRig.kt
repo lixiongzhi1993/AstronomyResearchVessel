@@ -14,20 +14,19 @@ import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.hud.HudInventoryItem
 import com.spacetraveler.math.Vec3
-import com.spacetraveler.placement.PlacementForm
 import com.spacetraveler.placement.ghostHalfExtentsM
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * hud-4 布置模式的**物品包围盒虚影**（绿色 = 可放置 / 红色 = 不可放置）。
+ * hud-4 布置模式的**物品包围盒虚影**（有效姿态显示绿色）。
  *
  * ## 2026-12-08：一律"刚好包裹物体的长方体"
  *
  * 这是对 2026-12-04「按物体形态画模型线框」的**直接反转**。用户 2026-12-08 原话：
  * 「放出物体时的物体 mesh 图，改为刚好包裹物体的长方体区域」。
  * 反转理由是**远距离可读性**：形态线框在真机上远看读成一团，而包围盒能一眼看出
- * "占多大、贴不贴得上"，而且它正好是 `PlacementSolver` 判合法性用的那份体积。
+ * "占多大、贴不贴得上"。
  *
  * > 想再给虚影加物体细节之前，先读
  * > [`changes/2026-12-08-hud4-two-column-ghost-box-and-hand-place.md`](../../../../../../../../docs/changes/2026-12-08-hud4-two-column-ghost-box-and-hand-place.md) §2.3：
@@ -67,29 +66,12 @@ class SummonGhostRig private constructor(
     /** 当前线框半尺寸（米，仅用于日志/读数）。 */
     private var halfExtentsM: Vec3 = Vec3(0f, 0f, 0f)
 
-    /**
-     * 显示 / 更新虚影。
-     *
-     * @param item 物品（决定线框尺寸）
-     * @param positionM 落点（Stage 米）：FLOOR = 地面接触点；WALL = 墙面接触点
-     * @param yawRadians 物件朝向（弧度，绕 +Y；0 = 面向 Stage −Z）
-     * @param form 落在哪种面上（决定竖直方向的抬起方式）
-     * @param valid `true` = 绿色可放置；`false` = 红色不可放置
-     * @param immersiveCubeEdgeM 沉浸式星图显示立方体的边长（米）；`null` = 当前不是沉浸形态。
-     *   只对星图生效：虚影半长变成 `边长/2`，与 `confirmHudPlacement` 改锚点用的那个
-     *   `cubeEdgeM * 0.5` 同源（用户 2026-12-08 第 3 条）。
-     * @param centerOverrideM 直接给定的盒体中心（Stage 米）；`null` = 按 [form] 从落点推。
-     *   沉浸式星图用它把"落地 / 贴墙两条形态的中心"与确认放置**同源**到同一个纯函数
-     *   （`placement/immersiveCubeCenterM`），不再让虚影用 `落点 + 半高`。
-     */
+    /** 默认手给出的坐标就是外框中心，高度无需再按地面或墙面偏移。 */
     fun show(
         item: HudInventoryItem,
-        positionM: Vec3,
+        centerM: Vec3,
         yawRadians: Float,
-        form: PlacementForm,
-        valid: Boolean,
         immersiveCubeEdgeM: Float? = null,
-        centerOverrideM: Vec3? = null,
     ) {
         val half =
             ghostHalfExtentsM(
@@ -104,35 +86,13 @@ class SummonGhostRig private constructor(
             // 网格已经按米建好（不是单位盒），所以缩放恒为 1。
             // 换物品才重建网格，逐帧只写位置与朝向。
             transform.setScaleVector(Vector3(1f, 1f, 1f))
-            // 地面物件把线框抬到"贴地"：中心 = 落点 + 半高。
-            // 墙面物件的落点是墙面接触点，线框沿它的局部 +Z（背对墙）退半深，
-            // 免得一半埋进墙里；朝向已由 solver 定为"面向房间内侧"。
-            val forwardX = sin(yawRadians)
-            val forwardZ = -cos(yawRadians)
-            val center =
-                // 沉浸星图：中心由调用方按 `immersiveCubeCenterM` 算好（与确认放置同一份）
-                centerOverrideM?.let { Vector3(it.x, it.y, it.z) }
-                    ?: when (form) {
-                        // FREE（凌空跟手）的落点是"这一套的底面"，与 FLOOR 同一种抬起方式：
-                        // 中心 = 底面点 + 半高。它不吸附任何面，但盒子不该有一半沉在落点下方。
-                        PlacementForm.FLOOR,
-                        PlacementForm.EITHER,
-                        PlacementForm.FREE,
-                        -> Vector3(positionM.x, positionM.y + half.y, positionM.z)
-                        PlacementForm.WALL ->
-                            Vector3(
-                                positionM.x - forwardX * half.z,
-                                positionM.y,
-                                positionM.z - forwardZ * half.z,
-                            )
-                    }
-            transform.setPosition(center)
+            transform.setPosition(Vector3(centerM.x, centerM.y, centerM.z))
             val halfYaw = yawRadians * 0.5f
             transform.setQuaternion(
                 com.pico.spatial.core.math.Quat(0f, sin(halfYaw), 0f, cos(halfYaw)).normalize(),
             )
         }
-        material.setBaseColor(if (valid) VALID_COLOR else INVALID_COLOR)
+        material.setBaseColor(VALID_COLOR)
         if (!shown) {
             entity.components[com.pico.spatial.core.ecs.ModelComponent::class.java]?.isVisible = true
             shown = true
@@ -163,7 +123,7 @@ class SummonGhostRig private constructor(
     /**
      * 每帧推进落定淡出（由宿主的 HUD 每帧调用；没在淡出时是空操作）。
      *
-     * 透明度从可放置色（0.80）线性降到 0，同时整体轻微放大 4%，读起来像"贴合"。
+     * 透明度从可放置色（0.80）线性降到 0，保持落定时的边界。
      */
     fun advanceSettle() {
         val start = settleStartNanos
@@ -172,9 +132,6 @@ class SummonGhostRig private constructor(
         val progress = (elapsed / settleSeconds).coerceIn(0f, 1f)
         val alpha = (1f - progress) * VALID_COLOR.alpha
         material.setBaseColor(Color4(VALID_COLOR.red, VALID_COLOR.green, VALID_COLOR.blue, alpha))
-        entity.components[TransformComponent::class.java]?.setScaleVector(
-            Vector3(1f + 0.04f * progress, 1f + 0.04f * progress, 1f + 0.04f * progress),
-        )
         if (progress >= 1f) {
             settleStartNanos = 0L
             entity.components[com.pico.spatial.core.ecs.ModelComponent::class.java]?.isVisible = false

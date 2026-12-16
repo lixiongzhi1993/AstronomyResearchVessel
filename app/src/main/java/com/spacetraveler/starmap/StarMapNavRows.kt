@@ -23,6 +23,7 @@ data class StarMapNavRow(
     val distanceLightYears: Double,
     val etaSeconds: Double?,
     val locked: Boolean,
+    val target: com.spacetraveler.universe.WarpTarget,
 ) {
 
     /** 距离 · ETA：`1.2 亿 ly · 约 2 min 10 s` / `120 Mly · ~ 2 min 10 s`。 */
@@ -77,6 +78,7 @@ fun starMapNavRowOf(
         distanceLightYears = reading.distanceLightYears,
         etaSeconds = reading.etaSeconds,
         locked = hit.target.id == lockedId,
+        target = hit.target,
     )
 }
 

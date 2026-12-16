@@ -25,6 +25,11 @@ import kotlin.math.max
  */
 object CollectRules {
 
+    /** 按档案类别判定，和显示名、半径、是否已经放上轨道无关。 */
+    fun canMakeRecord(bodyClass: String): Boolean =
+        bodyClass != "NEUTRON_STAR" && bodyClass != "BLACK_HOLE"
+
+
     /** 可收藏距离的天体半径倍数（设计 §3.1 的 `20 R`）。 */
     const val RADIUS_MULTIPLE: Double = 20.0
 

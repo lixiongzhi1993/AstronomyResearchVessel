@@ -120,6 +120,8 @@ sealed interface ImmersiveChartCommand {
 
     /** `chart route delete`：删除选中的航点。 */
     data object DeleteWaypoint : ImmersiveChartCommand
+    data object LocalSystem : ImmersiveChartCommand
+    data class RouteSelect(val index: Int) : ImmersiveChartCommand
 
     /**
      * `chart params ...`：改三个几何参数（需求第 8 条）。
@@ -130,7 +132,7 @@ sealed interface ImmersiveChartCommand {
      * @param cubeEdgeM 立方体边长（米）；`null` = 本次不改
      * @param boundaryRadiusM 展开边界半径（米）；`null` = 本次不改
      * @param squeezeDistanceM 挤压进程长度（米）；`null` = 本次不改
-     * @param reset 是否先恢复需求默认值（2 m / 21 cm / 10 cm）
+     * @param reset 是否先恢复需求默认值（1.5 m / 21 cm / 10 cm）
      */
     data class Params(
         val cubeEdgeM: Double? = null,
@@ -341,6 +343,8 @@ sealed interface ImmersiveChartCommand {
                 ?: return Rejected("chart route 需要 clear / delete")
             return when (token) {
                 "clear", "清空" -> ClearRoute
+                "local" -> LocalSystem
+                "select" -> args.getOrNull(1)?.toIntOrNull()?.let { RouteSelect(it - 1) } ?: Rejected("请输入站号")
                 "delete", "删除" -> DeleteWaypoint
                 else -> Rejected("未知航线参数「$token」；用法：chart route <clear|delete>")
             }

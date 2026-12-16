@@ -1,5 +1,7 @@
 package com.spacetraveler.interaction
 
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.readout.ReadoutTexts
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -20,6 +22,59 @@ class GrabHoldTest {
 
     private val tablet = GrabCatalog.tablet.id
     private val portholeGlass = GrabCatalog.portholeGlass.id
+
+    @Test
+    fun unlockCountdownFollowsTheCurrentHandAndDisappearsOnTheGrabFrame() {
+        val hold = GrabHold()
+        val id = GrabCatalog.joystick.id
+        val hand = Vec3(0.2f, 1.1f, -0.5f)
+        hold.update(id, false, 10.0, handM = hand)
+        assertNull(hold.charge)
+        for ((elapsed, seconds) in listOf(0.0 to 3, 0.999 to 3, 1.0 to 2, 1.999 to 2, 2.0 to 1, 2.999 to 1)) {
+            val point = hand + Vec3.RIGHT * (elapsed.toFloat() * 0.01f)
+            val state = hold.update(id, true, 11.0 + elapsed, handM = point)
+            assertEquals(GrabHold.Phase.CHARGING, state.phase)
+            assertEquals(GrabHold.Charge(point, seconds), hold.charge)
+            assertEquals("解锁:${seconds}秒", ReadoutTexts.Chinese.grabUnlock(seconds))
+        }
+        assertEquals(GrabHold.Phase.GRABBED, hold.update(id, true, 14.0, handM = hand).phase)
+        assertNull(hold.charge)
+        hold.release()
+        assertNull(hold.charge)
+    }
+
+    @Test
+    fun missingHandCoordinatesDoNotChangeTheChargePhase() {
+        val hold = GrabHold()
+        hold.update(GrabCatalog.console.id, true, 0.0)
+        assertEquals(GrabHold.Charge(null, 3), hold.charge)
+        hold.forceGrab(GrabCatalog.console.id)
+        assertNull(hold.charge)
+    }
+
+    @Test
+    fun cancelledAndInstantGrabsNeverKeepAStaleCountdown() {
+        val hold = GrabHold()
+        val id = GrabCatalog.console.id
+        fun step(part: String?, time: Double, grip: Boolean = true) {
+            hold.update(part, grip, time, handM = Vec3.FORWARD)
+        }
+        step(id, 0.0)
+        step(id, 2.2)
+        assertEquals(1, hold.charge?.secondsLeft)
+        step(null, 2.3)
+        assertNull(hold.charge)
+        step(id, 2.4)
+        assertEquals(3, hold.charge?.secondsLeft)
+        step(id, 2.5, grip = false)
+        assertNull(hold.charge)
+        step(id, 3.0)
+        step(GrabCatalog.throttle.id, 5.1)
+        assertEquals(3, hold.charge?.secondsLeft)
+        step(GrabCatalog.throttleLever.id, 5.2)
+        assertEquals(GrabHold.Phase.GRABBED, hold.state().phase)
+        assertNull(hold.charge)
+    }
 
     @Test
     fun `empty hand can begin a grab as before`() {

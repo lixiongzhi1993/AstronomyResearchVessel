@@ -81,6 +81,7 @@ fun BrowserHubPage(
     var drives by remember { mutableStateOf(store.list()) }
     var refreshKey by remember { mutableStateOf(0) }
     var browsing by remember { mutableStateOf<RemoteDrive?>(null) }
+    var editing by remember { mutableStateOf<RemoteDrive?>(null) }
     var adding by remember { mutableStateOf(false) }
     // 13 起列本机视频要读媒体权限；没有这条权限时查询返回 0 行（不报错），
     // 所以这里必须先判权限，否则页面会稳定地显示"本机没有找到视频"。
@@ -126,7 +127,7 @@ fun BrowserHubPage(
                     refreshKey += 1
                 }
             } else if (browsing == null && !adding && drives.isNotEmpty()) {
-                Action("添加网络磁盘", true) { adding = true }
+                Action("添加网络磁盘", true) { editing = null; adding = true }
             }
         }
         if (!network) {
@@ -167,17 +168,15 @@ fun BrowserHubPage(
                 notice?.let { HubHint(it) }
                 if (adding) {
                     AddDriveForm(
-                        onCancel = { adding = false },
-                        onAdd = { kind, endpoint, username, password, label ->
-                            val created = store.create(kind, endpoint, username, password, label)
-                            if (created == null) {
-                                state.setNotice("地址无效：请填写形如 smb://nas/share 或 https://nas/dav 的地址")
-                            } else {
-                                store.save(created)
-                                drives = store.list()
-                                adding = false
-                                state.setNotice("已添加网络磁盘「${created.label}」")
-                            }
+                        original = editing,
+                        store = store,
+                        onCancel = { adding = false; editing = null },
+                        onSave = { drive ->
+                            store.save(drive, editing?.id)
+                            drives = store.list()
+                            adding = false
+                            editing = null
+                            state.setNotice("已保存网络磁盘「${drive.label}」")
                         },
                     )
                 }
@@ -187,7 +186,7 @@ fun BrowserHubPage(
                 if (current == null) {
                     if (drives.isEmpty()) {
                         LibraryWelcome(true, "连接网络磁盘", "添加 SMB 共享或 WebDAV 地址，直接浏览和播放网络视频。") {
-                            Action("添加网络磁盘", true) { adding = true }
+                            Action("添加网络磁盘", true) { editing = null; adding = true }
                         }
                     } else {
                         drives.forEach { drive ->
@@ -197,6 +196,7 @@ fun BrowserHubPage(
                                 actions =
                                     listOf(
                                         "浏览" to { browsing = drive },
+                                        "编辑" to { editing = drive; adding = true },
                                         "删除" to {
                                             store.remove(drive.id)
                                             drives = store.list()
@@ -236,16 +236,81 @@ private fun playActions(onChoose: (MediaProjection) -> Unit): List<Pair<String, 
 @Composable
 private fun AddDriveForm(
     onCancel: () -> Unit,
-    onAdd: (RemoteDriveKind, String, String, String, String) -> Unit,
+    original: RemoteDrive?,
+    store: RemoteDriveStore,
+    onSave: (RemoteDrive) -> Unit,
 ) {
     val context = LocalContext.current
     var importHint by remember { mutableStateOf("可从系统剪贴板导入 SMB 或 WebDAV 地址，账号密码需另填。") }
-    var kind by remember { mutableStateOf(RemoteDriveKind.WEBDAV) }
-    var endpoint by remember { mutableStateOf("") }
-    var label by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    var kind by remember { mutableStateOf(original?.kind ?: RemoteDriveKind.WEBDAV) }
+    var endpoint by remember { mutableStateOf(original?.endpoint.orEmpty()) }
+    var label by remember { mutableStateOf(original?.label.orEmpty()) }
+    var username by remember { mutableStateOf(original?.username.orEmpty()) }
+    var password by remember { mutableStateOf(original?.password.orEmpty()) }
 
+    var pending by remember { mutableStateOf<RemoteDrive?>(null) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var choosing by remember { mutableStateOf<RemoteDrive?>(null) }
+    choosing?.let { drive ->
+        var shares by remember(drive) { mutableStateOf<List<SmbFolder>?>(null) }
+        var showHidden by remember(drive) { mutableStateOf(false) }
+        LaunchedEffect(drive) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { SmbClient(drive).use { it.listShares() } }
+            }
+            result.onSuccess { shares = it }.onFailure {
+                failure = remoteFailure(it, listingShares = true)
+                choosing = null
+            }
+        }
+        val host = drive.endpoint.removePrefix("smb://").substringBefore('/')
+        HubHint(when {
+            shares == null -> "正在登录 $host 并读取共享文件夹…"
+            shares.isNullOrEmpty() -> "未找到公开的磁盘共享，可返回手动填写共享名。"
+            else -> "选择 $host 上的共享文件夹，保存时会验证读取权限。"
+        })
+        HubActionButton("返回设置") { choosing = null }
+        var selected by remember(drive) { mutableStateOf<String?>(null) }
+        selected?.let { share ->
+            SmbDirectoryPicker(
+                drive.copy(endpoint = "smb://$host/$share"),
+                onBack = { selected = null },
+                onChoose = { address ->
+                    endpoint = address
+                    importHint = "已选择 $address，点击保存验证访问权限。"
+                    choosing = null
+                },
+            )
+            return
+        }
+        if (shares.orEmpty().any { it.hidden }) {
+            HubActionButton(if (showHidden) "隐藏特殊共享" else "显示隐藏共享") { showHidden = !showHidden }
+        }
+        val visible = shares.orEmpty().filter { showHidden || !it.hidden }
+        if (!shares.isNullOrEmpty() && visible.isEmpty()) HubHint("仅发现隐藏共享，可点击上方按钮查看。")
+        visible.forEach { folder ->
+            val name = folder.name
+            HubActionButton(name) { selected = name }
+            if (folder.remark.isNotBlank()) HubHint(folder.remark.take(160))
+        }
+        return
+    }
+    pending?.let { drive ->
+        LaunchedEffect(drive) {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    RemoteMediaClient.of(drive).use { it.list(drive.rootPath.ifBlank { "/" }).getOrThrow() }
+                }
+            }
+            result.onSuccess { onSave(drive) }.onFailure {
+                failure = remoteFailure(it)
+                pending = null
+            }
+        }
+        HubHint("正在连接「${drive.label}」并读取目录…")
+        HubActionButton(label = "返回设置") { pending = null }
+        return
+    }
     Column(
         modifier =
             Modifier.fillMaxWidth()
@@ -311,27 +376,140 @@ private fun AddDriveForm(
                     value = username,
                     onValueChange = { username = it },
                     onSearch = {},
-                    placeholder = { Text(text = "账号", color = BrowserTheme.inkTertiary, fontSize = 15.sp) },
+                    placeholder = { Text(text = "登录账号", color = BrowserTheme.inkTertiary, fontSize = 15.sp) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
             Box(modifier = Modifier.weight(1f)) {
-                SearchField(
+                androidx.compose.foundation.text.BasicTextField(
                     value = password,
                     onValueChange = { password = it },
-                    onSearch = {},
-                    placeholder = { Text(text = "口令", color = BrowserTheme.inkTertiary, fontSize = 15.sp) },
-                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+                    ),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = BrowserTheme.ink, fontSize = 16.sp),
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(BrowserTheme.ink),
+                    modifier = Modifier.fillMaxWidth()
+                        .background(BrowserTheme.ink.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                        .padding(16.dp),
+                    decorationBox = { field ->
+                        Box {
+                            if (password.isEmpty()) Text("登录密码", color = BrowserTheme.inkTertiary, fontSize = 15.sp)
+                            field()
+                        }
+                    },
                 )
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (kind == RemoteDriveKind.SMB) {
+                HubActionButton("登录并列出共享") {
+                    val drive = store.create(kind, endpoint, username, password, label)
+                    failure = if (drive == null) "请先填写服务器地址或选择局域网设备。" else null
+                    choosing = drive
+                }
+            }
             HubActionButton(label = "保存", emphasis = true) {
-                onAdd(kind, endpoint, username, password, label)
+                val candidate = store.create(kind, endpoint, username, password, label)
+                failure = if (candidate == null) "地址无效，请检查服务器地址和共享路径" else null
+                if (candidate != null && store.list().any { it.id == candidate.id && it.id != original?.id }) {
+                    failure = "该地址已保存，请编辑已有的网络磁盘"
+                } else {
+                    pending = candidate?.copy(rootPath = original?.rootPath.orEmpty())
+                }
             }
             HubActionButton(label = "取消", onClick = onCancel)
         }
-        HubHint("口令只存在本机应用私有配置里，不写日志、不上传。")
+        failure?.let { Text(it, color = BrowserTheme.danger, fontSize = 16.sp) }
+        if (kind == RemoteDriveKind.SMB) {
+            HubHint("使用服务器登录名和密码，Windows 请使用账户密码。可登录并列出共享，或手动填写共享路径。")
+            SmbDeviceList { address ->
+                endpoint = "smb://$address/"
+                username = ""
+                password = ""
+                label = ""
+                failure = null
+                importHint = "已选择 $address，请填写登录信息并点击「登录并列出共享」。"
+            }
+        } else {
+            HubHint("请填写服务器登录账号和密码。WebDAV 使用 Basic 认证，建议使用 HTTPS。")
+        }
+    }
+}
+
+@Composable
+private fun SmbDirectoryPicker(drive: RemoteDrive, onBack: () -> Unit, onChoose: (String) -> Unit) {
+    var path by remember(drive) { mutableStateOf("/") }
+    var directories by remember(path) { mutableStateOf<List<RemoteEntry>?>(null) }
+    var error by remember(path) { mutableStateOf<String?>(null) }
+    LaunchedEffect(drive, path) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                SmbClient(drive).use { it.list(path).getOrThrow().filter { entry -> entry.isDirectory } }
+            }
+        }
+        result.onSuccess { directories = it }.onFailure { error = remoteFailure(it) }
+    }
+    val address = drive.endpoint + path.trimEnd('/')
+    HubHint(address)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        HubActionButton("返回共享列表", onClick = onBack)
+        parentRemotePath(path)?.let { parent ->
+            HubActionButton("上一级") { path = parent }
+        }
+        if (directories != null) HubActionButton("选择此目录", emphasis = true) { onChoose(address) }
+    }
+    when {
+        error != null -> Text(error.orEmpty(), color = BrowserTheme.danger, fontSize = 16.sp)
+        directories == null -> HubHint("正在验证读取权限并加载子目录…")
+        directories.isNullOrEmpty() -> HubHint("没有子目录，可选择当前目录。")
+        else -> directories.orEmpty().forEach { entry ->
+            HubActionButton(entry.name) { path = entry.path }
+        }
+    }
+}
+
+@Composable
+private fun SmbDeviceList(onSelect: (String) -> Unit) {
+    val context = LocalContext.current
+    var refresh by remember { mutableStateOf(0) }
+    var searching by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val devices = remember { androidx.compose.runtime.mutableStateMapOf<String, String>() }
+    LaunchedEffect(refresh) {
+        devices.clear()
+        searching = true
+        error = null
+        try {
+            val nsd = checkNotNull(context.getSystemService(android.net.nsd.NsdManager::class.java))
+            kotlinx.coroutines.withTimeoutOrNull(6000L) {
+                discoverSmbDevices(nsd).collect { device ->
+                    if (device.address !in devices || device.name != "Windows 网络设备") {
+                        devices[device.address] = device.name
+                    }
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = "网络发现受限：${e.message}，可手动填写地址。"
+        }
+        searching = false
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        HubHint(if (searching) "正在搜索局域网设备…" else "局域网设备（${devices.size}）")
+        if (!searching) HubActionButton("重新搜索") { refresh++ }
+    }
+    error?.let { HubHint(it) }
+    if (!searching && devices.isEmpty()) {
+        HubHint("未发现设备。请检查是否在同一局域网，Windows 是否开启网络发现和文件共享，也可直接填写地址。")
+    } else {
+        HubHint("选择设备后可登录查看共享文件夹。保存时验证共享是否可用。")
+    }
+    devices.toSortedMap().forEach { (address, name) ->
+        HubActionButton("$name · $address") { onSelect(address) }
     }
 }
 
@@ -357,7 +535,7 @@ private fun RemoteBrowseView(
         result
             .onSuccess { entries = it }
             .onFailure {
-                error = "${it.javaClass.simpleName}: ${it.message}"
+                error = remoteFailure(it)
                 entries = emptyList()
             }
     }

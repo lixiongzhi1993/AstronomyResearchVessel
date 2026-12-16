@@ -29,6 +29,8 @@ import kotlin.math.abs
 data class ImmersiveHand(
     val gripHeld: Boolean,
     val positionM: Vec3,
+    /** 手柄可从立方体外指入，徒手只允许近场起握。 */
+    val forward: Vec3? = null,
 )
 
 /**
@@ -43,6 +45,12 @@ data class ImmersiveGestureInput(
     val left: ImmersiveHand? = null,
     val right: ImmersiveHand? = null,
 ) {
+
+    internal val mask: Int
+        get() = (if (left?.gripHeld == true) 1 else 0) or (if (right?.gripHeld == true) 2 else 0)
+
+    internal val spanM: Double
+        get() = if (mask == 3) left!!.positionM.distanceTo(right!!.positionM).toDouble() else 0.0
 
     /** 按住握持键的手数（0 / 1 / 2）。 */
     val grippingHands: Int
@@ -84,7 +92,7 @@ enum class ImmersiveGestureSource {
 /**
  * 沉浸星图的手势解算器（零 SDK 依赖，可 JVM 测）。
  *
- * 真机由 `ControllerRaySource` 填手的位置；模拟器没有握持事件时由调试通道注入。
+ * 接收内容空间下的握拳点或手柄握持点，模拟器可注入调试手。
  */
 object ImmersiveGesture {
 
@@ -129,11 +137,18 @@ object ImmersiveGesture {
         current: ImmersiveGestureInput,
     ): ImmersiveGestureDelta? {
         if (previous == null) return null
-        val previousGripping = previous.grippingHands
-        val currentGripping = current.grippingHands
-        if (previousGripping == 0 || previousGripping != currentGripping) return null
-        return if (currentGripping == 2) {
-            twoHandDelta(previous, current)
+        return resolve(previous, current, previous.spanM)
+    }
+
+    /** 平移和间距的死区独立，允许两条轴分别使用最后一次实际输出的基准。 */
+    internal fun resolve(
+        previous: ImmersiveGestureInput,
+        current: ImmersiveGestureInput,
+        beforeSpan: Double,
+    ): ImmersiveGestureDelta? {
+        if (current.mask == 0 || current.mask != previous.mask) return null
+        return if (current.mask == 3) {
+            twoHandDelta(previous, current, beforeSpan)
         } else {
             singleHandDelta(previous, current)
         }
@@ -143,15 +158,11 @@ object ImmersiveGesture {
         previous: ImmersiveGestureInput,
         current: ImmersiveGestureInput,
     ): ImmersiveGestureDelta? {
-        val pair = when {
-            current.right?.gripHeld == true && previous.right != null ->
-                current.right to previous.right
-            current.left?.gripHeld == true && previous.left != null ->
-                current.left to previous.left
-            else -> null
-        } ?: return null
-        val (now, before) = pair
-        val move = deadZoned(now.positionM - before.positionM)
+        val move = if (current.right?.gripHeld == true) {
+            deadZoned(current.right.positionM - (previous.right ?: return null).positionM)
+        } else {
+            deadZoned((current.left ?: return null).positionM - (previous.left ?: return null).positionM)
+        }
         if (move.lengthSquared() == 0f) return null
         return ImmersiveGestureDelta(
             panM = move,
@@ -164,6 +175,7 @@ object ImmersiveGesture {
     private fun twoHandDelta(
         previous: ImmersiveGestureInput,
         current: ImmersiveGestureInput,
+        beforeSpan: Double,
     ): ImmersiveGestureDelta? {
         val beforeLeft = previous.left ?: return null
         val beforeRight = previous.right ?: return null
@@ -174,8 +186,8 @@ object ImmersiveGesture {
         val nowMid = (nowLeft.positionM + nowRight.positionM) * 0.5f
         val move = deadZoned(nowMid - beforeMid)
 
-        val beforeSpan = (beforeRight.positionM - beforeLeft.positionM).length().toDouble()
         val nowSpan = (nowRight.positionM - nowLeft.positionM).length().toDouble()
+        if (!nowSpan.isFinite() || !beforeSpan.isFinite()) return null
         val spanDelta = nowSpan - beforeSpan
         val scale = if (beforeSpan < MIN_TWO_HAND_SPAN_M || nowSpan < MIN_TWO_HAND_SPAN_M) {
             1.0
@@ -198,5 +210,5 @@ object ImmersiveGesture {
 
     /** 位移小于死区时返回零向量。 */
     private fun deadZoned(delta: Vec3): Vec3 =
-        if (delta.length() < PAN_DEAD_ZONE_M) Vec3.ZERO else delta
+        if (!delta.lengthSquared().isFinite() || delta.lengthSquared() < PAN_DEAD_ZONE_M * PAN_DEAD_ZONE_M) Vec3.ZERO else delta
 }

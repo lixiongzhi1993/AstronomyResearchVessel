@@ -95,13 +95,12 @@ object PlanetSurfaceShader {
         detailFrequencyScale: Double,
         scratch: SurfaceScratch,
     ) {
-        val color = scratch.color
         scratch.isWater = false
         when (appearance.kind) {
             SurfaceKind.ROCKY ->
                 rockySurfaceInto(appearance, noise, normalX, normalY, normalZ, detailFrequencyScale, scratch)
             SurfaceKind.GAS ->
-                gasSurfaceInto(appearance, noise, normalX, normalY, normalZ, detailFrequencyScale, color)
+                gasSurfaceInto(appearance, noise, normalX, normalY, normalZ, detailFrequencyScale, scratch)
             SurfaceKind.ICE ->
                 iceSurfaceInto(appearance, noise, normalX, normalY, normalZ, detailFrequencyScale, scratch)
         }
@@ -149,6 +148,7 @@ object PlanetSurfaceShader {
         // 极冠：|y| 大时并入白色。
         val polar = smoothstep(0.70, 0.93, abs(normalY))
 
+        scratch.relief = max(height, appearance.seaLevel)
         val isWater = height < appearance.seaLevel
         if (isWater) {
             val depth = ((appearance.seaLevel - height) / max(1e-6, appearance.seaLevel)).coerceIn(0.0, 1.0)
@@ -186,6 +186,7 @@ object PlanetSurfaceShader {
             val density = noise.fbm(scratch.warp[0], scratch.warp[1], scratch.warp[2], octaves = 6)
             val threshold = appearance.cloudClearThresholdAt(normalY)
             val clouds = smoothstep(threshold, threshold + 0.22, density)
+            scratch.relief += clouds * 0.18
             out.mixToward(appearance.cloudColor, clouds * 0.72)
         }
 
@@ -200,8 +201,9 @@ object PlanetSurfaceShader {
         normalY: Double,
         normalZ: Double,
         detailFrequencyScale: Double,
-        out: MutableLinearColor,
+        scratch: SurfaceScratch,
     ) {
+        val out = scratch.color
         val palette = appearance.palette
         // 湍流：让带纹"流动"而不是水平直线。
         val turbulence =
@@ -214,6 +216,7 @@ object PlanetSurfaceShader {
         val latitude = normalY + turbulence * appearance.bandTurbulence * 0.16
 
         val band = (sin(latitude * appearance.bandFrequency * PI) * 0.5 + 0.5).coerceIn(0.0, 1.0)
+        scratch.relief = band
         when {
             band < 0.35 -> mixInto(out, palette[0], palette[1], band / 0.35)
             band < 0.75 -> mixInto(out, palette[1], palette[2], (band - 0.35) / 0.40)
@@ -230,6 +233,7 @@ object PlanetSurfaceShader {
                     octaves = 4,
                 )
             val storm = smoothstep(0.62, 0.80, stormNoise) * appearance.stormStrength
+            scratch.relief += storm * 0.2
             out.mixToward(palette[3], storm)
         }
 
@@ -269,6 +273,7 @@ object PlanetSurfaceShader {
                 ) * 2.0 - 1.0,
             )
         val height = shell * 0.82 + cracks * 0.18 * appearance.ridgeStrength
+        scratch.relief = height
 
         when {
             height < appearance.seaLevel -> mixInto(out, palette[0], palette[1], height / appearance.seaLevel)

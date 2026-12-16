@@ -3,7 +3,7 @@ package com.spacetraveler
 import androidx.compose.ui.unit.dp
 import com.spacetraveler.companion.adapter.AstronomyWindow
 import com.pico.spatial.ui.design.PicoTheme
-import com.pico.spatial.ui.foundation.dsl.DefaultWindowContainer
+import com.pico.spatial.ui.foundation.dsl.DefaultStage
 import com.pico.spatial.ui.foundation.dsl.Form
 import com.pico.spatial.ui.foundation.dsl.Immersion
 import com.pico.spatial.ui.foundation.dsl.SpatialAppScope
@@ -23,9 +23,8 @@ import com.spacetraveler.media.adapter.MediaImmersivePage
 /**
  * 应用所有空间容器的声明入口。
  *
- * 承载模型（见 docs/design/README.md 决策 W、X，ADR-0004）：
- * - **默认容器 = WindowContainer**：房间里的 2D 界面（仪表 / 航路 / 日志）。
- * - **非默认容器 = Stage**：舱内空间。启动时不自动打开，需 `openStage()` 显式打开。
+ * 默认 LaunchStage 在同一空间中完成开场与进舱。出舱或沉浸播放后，
+ * 保留独立的 UniverseStage 回舱入口，避免重播开场。
  *
  * ## 关于 `immersion`（2026-10-30 追加，**仅用于调试**）
  *
@@ -45,7 +44,7 @@ import com.spacetraveler.media.adapter.MediaImmersivePage
  */
 fun mainApp(scope: SpatialAppScope) =
     with(scope) {
-        DefaultWindowContainer { PicoTheme { HomePage() } }
+        DefaultStage { PicoTheme { HomePage() } }
 
         // 多媒体系统显示屏（M1 / M2）：**不是默认容器**，由平板上的多媒体 App 打开
         // （`SpatialNavigator.openWindowContainer(MediaPanelSpec.WINDOW_ID, WINDOW_TAG)`）。
@@ -141,7 +140,7 @@ const val SURFACE_STAGE_ID = "SurfaceStage"
 
 /**
  * **调试入口**：启动 Activity 时带 `--ez com.spacetraveler.extra.OPEN_STAGE true`，
- * 应用启动后自动打开 [UNIVERSE_STAGE_ID]。
+ * 跳过片头，直接在默认 Stage 进舱。
  *
  * ## 为什么需要它
  *
@@ -150,7 +149,7 @@ const val SURFACE_STAGE_ID = "SurfaceStage"
  * 没有这个入口，每次验证舱内改动都要人工在模拟器里用鼠标找按钮，无法脚本化。
  *
  * 只在可调试包里生效（判据 `ApplicationInfo.FLAG_DEBUGGABLE`，
- * 见 `content/HomePage.kt` 的 `isDebuggable()`），release 包带这个参数也没用。
+ * 见 `platform/DiagnosticsGate.kt`），release 包带这个参数也没用。
  */
 const val EXTRA_OPEN_STAGE = "com.spacetraveler.extra.OPEN_STAGE"
 

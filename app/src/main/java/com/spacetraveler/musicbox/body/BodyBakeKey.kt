@@ -58,13 +58,20 @@ object BodyBakeKey {
      * @param appearance 外观配方
      * @param recipeVersion 配方版本
      * @param size 封面边长（像素）
+     * @param albedoHash 收藏快照的 SHA-256，同一配方可来自不同的离线全球图
      * @return 64 位小写十六进制 SHA-256
      */
     fun icon(
         appearance: PlanetAppearance,
         recipeVersion: Int,
         size: Int,
-    ): String = digest("icon", appearance, recipeVersion, size, size)
+        albedoHash: String = "",
+        ring: BodyRing? = null,
+    ): String {
+        val source = if (ring == null) albedoHash else
+            "$albedoHash|ring=${ring.spec.innerRadius},${ring.spec.outerRadius},${ring.argb}"
+        return digest("icon", appearance, recipeVersion, size, size, source)
+    }
 
     private fun digest(
         kind: String,
@@ -72,6 +79,7 @@ object BodyBakeKey {
         recipeVersion: Int,
         width: Int,
         height: Int,
+        albedoHash: String = "",
     ): String {
         // `JsonCodec.write` 对同一棵树逐字节稳定（见 `JsonValue` 文件头），
         // 所以"同配方 → 同键"不依赖对象哈希或 map 遍历顺序。
@@ -82,6 +90,7 @@ object BodyBakeKey {
                 append("|recipe=").append(recipeVersion)
                 append("|width=").append(width)
                 append("|height=").append(height)
+                if (albedoHash.isNotEmpty()) append("|albedo=").append(albedoHash)
                 append("|appearance=")
                 append(JsonCodec.write(BodyDescriptorCodec.appearanceToJson(appearance)))
             }

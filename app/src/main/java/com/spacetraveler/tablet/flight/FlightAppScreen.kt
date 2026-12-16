@@ -1140,7 +1140,6 @@ private fun StopRow(control: FlightControl?, enabled: Boolean) {
                 .clickable(
                     enabled = enabled,
                     onClick = {
-                        control?.noteManualInput()
                         control?.press(FlightOperation.STOP)
                     },
                 ),
@@ -1165,8 +1164,7 @@ private fun StopRow(control: FlightControl?, enabled: Boolean) {
  *
  * ## 为什么可降落时用绿色而不是强调蓝
  *
- * 绿色是降落判定的"可降落"色（中央仪表台左托盘的地形六边形用同一个绿）：座舱里看到绿盘、
- * 低头看到绿按钮，两个通道说同一件事。蓝色在本项目里已经是"主要动作"（返回、锁定），
+ * 绿色表示落点评估通过。蓝色在本项目里已经是"主要动作"（返回、锁定），
  * 再拿它表示"安全降落"会让两者混起来。
  *
  * @param landing 降落评估读数；`null` = 还没有评估（第一帧）

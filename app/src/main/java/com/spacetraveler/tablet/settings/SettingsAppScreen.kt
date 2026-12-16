@@ -46,6 +46,7 @@ import com.spacetraveler.navsphere.NavSphereSpec
 import com.spacetraveler.tablet.GrabCalibrationHost
 import com.spacetraveler.platform.EmulatorRuntime
 import com.spacetraveler.settings.FoveationSettings
+import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.settings.HudOrientationSettings
 import com.spacetraveler.settings.AppLanguage
 import com.spacetraveler.settings.AppLanguageSettings
@@ -340,6 +341,25 @@ fun SettingsAppScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
+            SettingsGroup(title = tabletString(R.string.settings_default_hand)) {
+                for (side in listOf(HandSide.RIGHT, HandSide.LEFT)) {
+                    ToggleRow(
+                        title = tabletString(
+                            if (side == HandSide.RIGHT) R.string.settings_right_hand else R.string.settings_left_hand,
+                        ),
+                        value = "",
+                        checked = hudOrientation.defaultHand == side,
+                        onClick = { hudOrientation.chooseDefaultHand(side) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = tabletString(R.string.settings_default_hand_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
             SettingsGroup(title = tabletString(R.string.settings_group_hud)) {
                 ToggleRow(
                     title = tabletString(R.string.settings_hud_auto_orient),

@@ -60,6 +60,7 @@ class WebDavClient(private val drive: RemoteDrive) : RemoteMediaClient {
                 if (response.status !in 200..299) {
                     throw IOException("PROPFIND $normalized -> HTTP ${response.status}（${authHint(response)}）")
                 }
+                if (response.status != 207) throw IOException("HTTP ${response.status}，请检查是否为 WebDAV 目录地址")
                 val entries = parseListing(response.body, normalized)
                 Log.i(TAG, "BROWSER: WebDAV 目录 $normalized -> ${entries.size} 条 ${entries.take(4).map { it.name }}")
                 entries
@@ -128,7 +129,26 @@ class WebDavClient(private val drive: RemoteDrive) : RemoteMediaClient {
      * @param depth `Depth` 头；目录列举用 `1`
      */
     private fun propfind(path: String, depth: String): DavResponse {
-        val url = URL(baseUrl + path)
+        var url = URL(baseUrl + path)
+        repeat(6) {
+            val response = requestDirectory(url, depth)
+            if (response.status !in setOf(301, 302, 307, 308)) return response
+            val location = response.headers["location"]
+                ?: throw IOException("HTTP ${response.status} 重定向缺少 Location")
+            val next = URL(url, location)
+            if (!url.host.equals(next.host, true) || next.userInfo != null ||
+                url.protocol != next.protocol ||
+                (url.port.takeIf { it >= 0 } ?: url.defaultPort) !=
+                (next.port.takeIf { it >= 0 } ?: next.defaultPort)
+            ) {
+                throw IOException("HTTP ${response.status} 重定向到其他服务，请直接填写目标地址：${next.protocol}://${next.host}${if (next.port >= 0) ":${next.port}" else ""}${next.path}")
+            }
+            url = next
+        }
+        throw IOException("WebDAV 重定向次数过多，请检查目录地址")
+    }
+
+    private fun requestDirectory(url: URL, depth: String): DavResponse {
         val secure = url.protocol.equals("https", ignoreCase = true)
         val host = url.host
         val port = if (url.port > 0) url.port else if (secure) 443 else 80
@@ -196,6 +216,7 @@ class WebDavClient(private val drive: RemoteDrive) : RemoteMediaClient {
                             line.substring(separator + 1).trim()
                     }
                 }
+                if (status in 300..399) return DavResponse(status, headers, "")
                 val payload = readBody(input, headers)
                 val charset = charsetOf(headers["content-type"])
                 return DavResponse(status, headers, payload.toString(charset))

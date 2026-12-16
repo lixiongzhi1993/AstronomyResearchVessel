@@ -701,6 +701,7 @@ private fun DrawScope.drawSystemDiagram(
     )
     // 轨道圈：每个天体一条
     bodies.forEach { body ->
+        if (body.isCenter) return@forEach
         drawCircle(
             color = Color(0x2EFFFFFF),
             radius = StoreCardDiagram.orbitRadiusPx(body, size.width, size.height),
@@ -714,7 +715,7 @@ private fun DrawScope.drawSystemDiagram(
         val offset = Offset(point.x, point.y)
         drawCircle(
             color = Color(body.tintArgb),
-            radius = shortSide * StoreCardDiagram.BODY_FRACTION,
+            radius = shortSide * if (body.isCenter) StoreCardDiagram.CENTER_FRACTION else StoreCardDiagram.BODY_FRACTION,
             center = offset,
         )
         if (body.key == selectedKey) {

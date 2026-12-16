@@ -27,7 +27,7 @@ import com.spacetraveler.starmap.immersive.ImmersiveEditableRanges
  *
  * ## 默认值
  *
- * 就是需求给的 2 m / 21 cm / 10 cm。参数校验与派生半径（边界 − 1 cm）全部在
+ * 就是需求给的 1.5 m / 21 cm / 10 cm。参数校验与派生半径（边界 − 1 cm）全部在
  * [ImmersiveChartParams] 内，本类不复制第二套真值。
  *
  * @param context 用于打开应用私有偏好文件
@@ -103,7 +103,7 @@ class ImmersiveChartSettings(context: Context) {
     fun setSqueezeDistanceM(value: Double): Boolean =
         apply(params.copy(squeezeDistanceM = value))
 
-    /** 恢复需求默认值（2 m / 21 cm / 10 cm）。 */
+    /** 恢复需求默认值（1.5 m / 21 cm / 10 cm）。 */
     fun resetDefaults(): Boolean = apply(ImmersiveChartParams.DEFAULT)
 
     /**
@@ -212,7 +212,7 @@ class ImmersiveChartSettings(context: Context) {
         /** 与画质 / 导航球共用一个偏好文件。 */
         const val PREFERENCES_NAME = "spacetraveler_settings"
 
-        /** 立方体边长的步长（米）：0.1 m，2 m 立方体按 10 cm 调。 */
+        /** 立方体边长的步长（米）：0.1 m。 */
         const val CUBE_EDGE_STEP_M = 0.1
 
         /** 展开边界半径的步长（米）：1 cm，默认 21 cm 按 1 cm 调。 */

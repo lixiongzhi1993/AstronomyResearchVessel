@@ -1,5 +1,7 @@
 package com.spacetraveler.navigation
 
+import com.spacetraveler.universe.AsteroidBelts
+import com.spacetraveler.universe.adapter.createOrbitRingMeshModel
 import com.spacetraveler.universe.SolarSystem
 import com.spacetraveler.universe.angularDistanceDegrees
 import org.junit.Assert.assertEquals
@@ -36,10 +38,46 @@ class SystemOrbitRingsAdaptiveSamplesTest {
         )
 
     @Test
+    fun `俯视远景的内圈误差不超过半个像素且复用顶点`() {
+        val rings = ringsOf(openingLookDown)
+        val belt = SystemOrbitRings.beltPathsOf(AsteroidBelts.MAIN_BELT, openingLookDown, SolarSystemOpening.STAR_STAGE_DIRECTION)
+        val paths = rings + belt
+        for (path in paths.take(5) + belt) {
+            val segments = path.directions.size - 1
+            val diameter = path.directions.maxOf { it.distanceTo(path.directions.first()) }
+            val sag = Math.toDegrees(diameter * 0.5 * (1.0 - kotlin.math.cos(Math.PI / segments)))
+            assertTrue("弦高 $sag°", sag < 0.025)
+        }
+        val model = createOrbitRingMeshModel(rings, 1000f)
+        val visibleSegments = model.triangleIndices.size / 6
+        assertEquals(visibleSegments * 2, model.positions.size)
+        val dust = createOrbitRingMeshModel(belt, 1000f)
+        val columns = belt.first().directions.size - 1
+        assertEquals(columns * belt.size, dust.positions.size)
+        assertEquals(columns * (belt.size - 1) * 6, dust.triangleIndices.size)
+        val vertices = model.positions.size + dust.positions.size
+        assertTrue("顶点 $vertices", vertices <= 2124)
+    }
+
+    @Test
+    fun `侧看和极远处不超过原本的顶点预算`() {
+        // 同一份太阳系数据，原先的八段下限、33 点预估和每段四顶点的实测值。
+        for ((cruise, budget) in listOf(
+            SystemCruiseState(0.0, 0.0, -99.0) to 1972,
+            SystemCruiseState(0.0, 99.0, 0.0) to 2108,
+            SystemCruiseState(0.0, 700.0, -700.0) to 1120,
+        )) {
+            val belt = SystemOrbitRings.beltPathsOf(AsteroidBelts.MAIN_BELT, cruise, SolarSystemOpening.STAR_STAGE_DIRECTION)
+            val count = createOrbitRingMeshModel(ringsOf(cruise) + belt, 1000f).positions.size
+            assertTrue("船位 $cruise 顶点 $count，预算 $budget", count in 1..budget)
+        }
+    }
+
+    @Test
     fun `俯视整个太阳系时每条线必须降采样`() {
         val rings = ringsOf(openingLookDown)
         val total = rings.sumOf { it.directions.size }
-        // 13 条线全部 128 段时是 1677 点；俯视时圈只有几度，实测自适应后 368 点。
+        // 13 条线全部 128 段时是 1677 点；俯视时圈只有几度，以弦高和角步长共同限制采样。
         // 阈值取 900：既拦住"自适应没生效"，也不把具体实现钉死。
         assertTrue(
             "俯视时总采样数应远小于 13×129（实际 $total）",
@@ -87,10 +125,10 @@ class SystemOrbitRingsAdaptiveSamplesTest {
     fun `段数公式的边界`() {
         // 整圈 360° ⇒ 128 段（与旧行为一致，不能因为自适应而变粗）
         assertEquals(128, SystemOrbitRings.ringSampleCountFor(360f))
-        // 半圈 ⇒ 64 段
-        assertEquals(64, SystemOrbitRings.ringSampleCountFor(180f))
-        // 6° 的小闭环 ⇒ 3 段不够看，夹到下限
-        assertEquals(SystemOrbitRings.MIN_RING_SAMPLES, SystemOrbitRings.ringSampleCountFor(6f))
+        // 半圈按弦高加密
+        assertEquals(81, SystemOrbitRings.ringSampleCountFor(180f))
+        // 3° 的小闭环 ⇒ 2 段不够看，夹到下限
+        assertEquals(SystemOrbitRings.MIN_RING_SAMPLES, SystemOrbitRings.ringSampleCountFor(3f))
         // 退化输入不能变成 0 段（否则除零 / 空网格）
         assertEquals(SystemOrbitRings.MIN_RING_SAMPLES, SystemOrbitRings.ringSampleCountFor(0f))
         assertEquals(SystemOrbitRings.MIN_RING_SAMPLES, SystemOrbitRings.ringSampleCountFor(Float.NaN))

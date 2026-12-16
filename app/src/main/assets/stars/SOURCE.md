@@ -7,13 +7,13 @@
 
 | 文件 | 来源 | 作者 / 维护者 | 许可证 | 获取日期 | 完整说明 |
 | --- | --- | --- | --- | --- | --- |
-| `home_galaxy_equirect_2048.jpg`<br>`home_galaxy_equirect_4096.jpg`<br>`home_galaxy_equirect_8192.jpg` | **本项目自研**：`E:\pico\labs\pre_dev_sky_lab` 的程序化银河渲染 + `tools/sky/bake_home_sky.py` 重投影导出 | 本项目 | 项目自有（无第三方义务） | 2026-11-13（重烤 2026-11-25） | `tools/sky/README.md` |
-| `nebula_home_equirect_1024.png` | **本项目自研**：`universe/SkyNebula` + `universe/SkyNebulaBand` + `universe/SkyNebulaOverlay` 按产品同一份算法经 `HomeNebulaOverlayAssetTest` 烘出（`$env:HOME_NEBULA_BAKE=1` 时重写） | 本项目 | 项目自有（无第三方义务） | 2026-12-06 | [`design/sky-backdrop-and-approach.md`](../../../../docs/design/sky-backdrop-and-approach.md) §1.5.1、[`design/sky-generation-research.md`](../../../../docs/design/sky-generation-research.md) §5.4 |
+| `home_galaxy_equirect_2048.jpg`<br>`home_galaxy_equirect_4096.jpg`<br>`home_galaxy_equirect_8192.jpg` | **本项目自研**：`E:\pico\labs\pre_dev_sky_lab` 的程序化银河渲染 + `tools/sky/bake_home_sky.py` 重投影导出 | 本项目 | 项目自有（无第三方义务） | 2026-11-13（无星重烤 2026-12-15） | `tools/sky/README.md` |
+| `nebula_home_equirect_1024.png` | **本项目自研**：`universe/SkyNebula` + `universe/SkyNebulaBand` + `universe/SkyNebulaOverlay` 按产品同一份算法经 `HomeNebulaOverlayAssetTest` 烘出（`$env:HOME_NEBULA_BAKE=1` 时重写） | 本项目 | 项目自有（无第三方义务） | 2026-12-15 | [`design/sky-backdrop-and-approach.md`](../../../../docs/design/sky-backdrop-and-approach.md) §1.5.1、[`design/sky-generation-research.md`](../../../../docs/design/sky-generation-research.md) §5.4 |
 | `star_catalog.bin` | HYG Database v4.1，<https://github.com/astronexus/HYG-Database> | David Nash（astronexus） | **CC BY-SA 4.0** | 2026-10-30 | `docs/astronomy/SOURCE.md` |
 
 ## 署名义务
 
-- 母星系全景与星云叠加层：**无**。它们由本项目的渲染器 / 星云算法生成，不含第三方素材。
+- 母星系全景与星云叠加层均由本项目生成。2026-12-15 的三档全景由 `tools/sky/bake_home_sky.py` 在无星积分图上生成弥散光、云丝与尘带，未引入额外图像素材。
 - 星云叠加层与天图**同一套等距柱面口径**，只是黑底 + 星云颜色，运行时用 `BlendMode.PLUS` 叠到全景上；
   **改了星云参数就必须重烘这张图**（同名 `.txt` 指纹锁会拦住忘重烘）。
 - 星表：注明 **HYG v4.1 及其上游（Hipparcos / Yale BSC5 / Gliese）**；

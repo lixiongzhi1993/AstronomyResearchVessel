@@ -1,6 +1,5 @@
 package com.spacetraveler.cockpit.adapter
 
-import android.content.Context
 import android.util.Log
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
@@ -27,7 +26,6 @@ import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.math.describe
 import com.spacetraveler.navigation.adapter.toSdkQuat
-import com.spacetraveler.platform.CabinLayoutStore
 import com.spacetraveler.platform.toDoubleVec3
 import com.spacetraveler.platform.toVector3
 import com.pico.spatial.core.math.Vector3
@@ -72,88 +70,7 @@ import java.util.Locale
  * `cockpit aim <部位>` / `cockpit grab <部位>` / `cockpit move|turn` 是取证入口，
  * 它们走**同一个** [GrabHold] 与同一条跟手 / 偏转路径，只是跳过 3 s 计时。
  */
-class CockpitFixtureGrab(
-    private val rig: CockpitAssemblyRig,
-    /**
-     * 跨会话保存位姿用的上下文；`null` = 不保存（单测 / 还没拿到应用上下文）。
-     *
-     * 用户 2026-12-07：自锁定抓握挪动过的家具要"下次启动还在原地"。
-     */
-    private val context: Context? = null,
-) {
-
-    /**
-     * 构造即恢复上次会话的位姿。
-     *
-     * 时机是刻意的：宿主在装配成功后的第一帧才构造本类（`advanceCockpit`），
-     * 此刻三件套的根实体已经有变换，写位姿不会被装配覆盖。
-     */
-    init {
-        restoreLockedPoses()
-    }
-
-    /**
-     * 把上次会话说过的"这一套在哪"恢复回来（用户 2026-12-07：自锁定抓握挪动后要跨启动保存）。
-     *
-     * ## 按**整组**恢复，不按件恢复（BUG-0331）
-     *
-     * 旧实现逐件读 `fixture.<ownerId>` 并逐件 `placeAt`：单件拖动过的推杆 / 仪表台
-     * 各自带着自己的高度与转角回来，于是启动后三件相距一米以上、还浮在半空
-     * （真机日志：`恢复 throttle pos=(0.45, 0.96, -0.65)`、`恢复 console pos=(-0.73, 0.72, -0.15)`）。
-     *
-     * 现在只记"三件的几何中心"，恢复时由 `moveGearTo` 按出厂间距重新摆一套 ——
-     * 跨启动不会继承上一轮的散乱布局。
-     */
-    private fun restoreLockedPoses() {
-        val context = context ?: return
-        val stored = CabinLayoutStore.loadGear(context) ?: return
-        runCatching {
-                // 与 HUD-4 放置同一条路径：位置取存档中心，相对间距 / 朝向回出厂口径
-                rig.moveGearTo(Vector3(stored.centerM.x, stored.centerM.y, stored.centerM.z))
-            }
-            .onSuccess { receipt ->
-                Log.i(
-                    TAG_COCKPIT_GRAB,
-                    "COCKPIT-GRAB: 恢复三件套整组中心 pos=${stored.centerM.describe()} → $receipt",
-                )
-            }
-            .onFailure {
-                Log.w(TAG_COCKPIT_GRAB, "COCKPIT-GRAB: 恢复三件套位姿失败 -> ${it.message}")
-            }
-    }
-
-    /**
-     * 记下"这一套现在在哪"（跨会话保存）。
-     *
-     * 只在**自锁定**松手时写：即时抓握的杆 / 推杆不动根实体，没有可存的东西。
-     * 存整组中心而不是单件位姿 —— 理由见 [restoreLockedPoses]。
-     *
-     * @param fixture 刚松手的部位（只用来确认是自锁定语义）
-     */
-    private fun saveLockedPose(fixture: GrabFixture) {
-        if (fixture.part.mode != GrabMode.SELF_LOCKING) return
-        saveGearPlacement()
-    }
-
-    /**
-     * 把三件套当前的整组中心写进存档（自锁定松手 / HUD-4 重新放置后调用）。
-     *
-     * 重新放置也必须写：否则下次启动会恢复到"放置之前"的旧位置。
-     */
-    fun saveGearPlacement() {
-        val context = context ?: return
-        val center = rig.gearCenterM() ?: return
-        runCatching {
-                CabinLayoutStore.saveGear(
-                    context,
-                    CabinLayoutStore.GearPose(
-                        centerM = Vec3(center.x, center.y, center.z),
-                        rotation = FlightQuat.IDENTITY,
-                    ),
-                )
-            }
-            .onFailure { Log.w(TAG_COCKPIT_GRAB, "COCKPIT-GRAB: 保存三件套中心失败 -> ${it.message}") }
-    }
+class CockpitFixtureGrab(private val rig: CockpitAssemblyRig) {
 
     /**
      * 本帧的双手抓握样本：手部追踪优先，手柄腕位姿兜底（两条输入的并集）。
@@ -444,7 +361,7 @@ class CockpitFixtureGrab(
         }
         val (side, hit) = candidate
         if (selfHandSide != null && selfHandSide != side) hold.release()
-        val state = hold.update(hit.fixture.id, true, nowSeconds, ownerPartId)
+        val state = hold.update(hit.fixture.id, true, nowSeconds, ownerPartId, samples[side]?.positionM)
         selfHandSide = side
         if (state.phase != GrabHold.Phase.GRABBED) return
         val sample = samples[side] ?: return
@@ -510,7 +427,6 @@ class CockpitFixtureGrab(
         val fixture = selfGrab ?: return
         if (recordLock) {
             Log.i(TAG_COCKPIT_GRAB, "COCKPIT-GRAB: 放开 ${fixture.id}（已重新锁定）")
-            saveLockedPose(fixture)
         }
         selfGrab = null
         selfHandSide = null
@@ -815,7 +731,6 @@ class CockpitFixtureGrab(
     fun debugRelease(): String {
         val id = selfGrab?.id ?: "—"
         debugHeld = false
-        selfGrab?.let { saveLockedPose(it) }
         hold.release()
         selfGrab = null
         selfHandSide = null
@@ -848,18 +763,19 @@ class CockpitFixtureGrab(
         return "COCKPIT-GRAB: 调试瞄准 = ${fixture.id}（握拳即抓；`cockpit aim off` 取消）"
     }
 
-    /** 当前抓在手上的部位 id（`null` = 没抓）；遮挡判定用 [grabbedObjectId] 更合适。 */
-    fun forEachHeldPart(emit: (String, List<GrabShell>) -> Unit) {
+    /** 自锁定按实际计时手选中的部位取壳。即时抓握仍可左右手各亮一根杆。 */
+    fun forEachActivePart(emit: (String, List<GrabShell>, GrabHold.Charge?) -> Unit) {
         if (stowed || !isHolding()) return
         val motion = LeverShellMotion(
             slideOffsetM = rig.throttleSlideOffsetLocalM(),
             pivotM = rig.stickPivotLocalM(),
             tilt = rig.stickLeverTiltLocal() ?: FlightQuat.IDENTITY,
         )
-        selfGrab?.let { emit(it.id, it.shellsM(motion)) }
+        val fixture = selfGrab ?: hold.state().partId?.let { rig.grabFixture(it) }
+        if (fixture != null) emit(fixture.id, fixture.shellsM(motion), hold.charge)
         for (grab in instantGrabs) {
-            val fixture = grab?.fixture ?: continue
-            emit(fixture.id, fixture.shellsM(motion))
+            val lever = grab?.fixture ?: continue
+            emit(lever.id, lever.shellsM(motion), null)
         }
     }
 

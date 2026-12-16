@@ -13,18 +13,19 @@ import com.spacetraveler.gesture.HandGestureLatch
 import com.spacetraveler.math.AstronomicalUnit
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.musicbox.CelestialLibrary
 import com.spacetraveler.musicbox.CollectRules
 import com.spacetraveler.musicbox.CollectedBody
-import com.spacetraveler.musicbox.CelestialLibrary
 import com.spacetraveler.musicbox.MusicBoxFeature
 import com.spacetraveler.musicbox.MusicBoxInstrument
 import com.spacetraveler.musicbox.NearbyBodyText
-import com.spacetraveler.musicbox.body.BodyBake
+import com.spacetraveler.musicbox.collectedBody
 import com.spacetraveler.musicbox.body.BodyBakeSpec
 import com.spacetraveler.musicbox.body.BodyDescriptor
 import com.spacetraveler.musicbox.body.BodyIdentity
 import com.spacetraveler.musicbox.body.BodyIdentityCodec
 import com.spacetraveler.musicbox.body.BodyModelSpec
+import com.spacetraveler.musicbox.body.BodyRelief
 import com.spacetraveler.musicbox.body.BodySizeTier
 import com.spacetraveler.musicbox.grab.HeldRecord
 import com.spacetraveler.musicbox.grab.InstrumentGrab
@@ -38,10 +39,10 @@ import com.spacetraveler.musicbox.orbit.OrbitSlots
 import com.spacetraveler.musicbox.orbit.OrbitSnapshot
 import com.spacetraveler.musicbox.playback.BellState
 import com.spacetraveler.musicbox.playback.PlaybackArbiter
-import com.spacetraveler.musicbox.playback.PlaybackSpin
 import com.spacetraveler.musicbox.playback.PlaybackBell
 import com.spacetraveler.musicbox.playback.PlaybackEffect
 import com.spacetraveler.musicbox.playback.PlaybackSession
+import com.spacetraveler.musicbox.playback.PlaybackSpin
 import com.spacetraveler.musicbox.playback.PlayheadMath
 import com.spacetraveler.musicbox.playback.SelectionFreeze
 import com.spacetraveler.musicbox.record.RecordBuildStage
@@ -53,17 +54,19 @@ import com.spacetraveler.musicbox.track.TrackCandidate
 import com.spacetraveler.musicbox.track.TrackImportRules
 import com.spacetraveler.settings.MusicBoxSettings
 import com.spacetraveler.universe.PlanetarySystem
+import java.io.File
+import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.yield
-import java.io.File
-import java.util.UUID
-import kotlin.math.PI
-import kotlin.math.pow
+
+private const val SPECIAL_BODY_MESSAGE = "music：特殊天体无法制作唱片"
 
 /**
  * 天体音乐盒的**装配层**：把纯领域对象、实体、贴图、音频接在一起。
@@ -192,7 +195,7 @@ class MusicBoxSystem private constructor(context: Context) {
     /** 全息装置（懒建：第一次打开预览时创建；**与唱片机是否召唤无关**）。 */
     private var hologram: MusicBoxHologramRig? = null
 
-    /** 全息打开进度 0..1（0 = 收起，1 = 完整 20 cm）。 */
+    /** 全息打开进度 0..1（0 = 收起，1 = 达到目标直径）。 */
     private var hologramOpenFraction: Float = 0f
 
     /**
@@ -204,7 +207,7 @@ class MusicBoxSystem private constructor(context: Context) {
      */
     private var hologramTextureFingerprint: String? = null
 
-    /** 已经开始预烘的天体（避免重复起预烘协程）。 */
+    /** 正在加载的天体，避免重复创建纹理。 */
     private val hologramTexturePending = HashSet<String>()
 
     /**
@@ -215,10 +218,7 @@ class MusicBoxSystem private constructor(context: Context) {
      * 所有权约定：贴图一旦 `bindTexture` 交给装置，就从缓存里摘掉（装置负责关旧的），
      * 因此缓存里只放"没被任何实体引用"的贴图，释放时统一 close。
      */
-    private val hologramTextureCache = LinkedHashMap<String, TextureResource>()
-
-    /** 是否已经发起过全息贴图预烘（一次就够，列表变化不影响首批）。 */
-    private var hologramPrefetchStarted = false
+    private val hologramTextureCache = LinkedHashMap<String, BodyVisual>()
 
     /** 立体文本贴图缓存（文案 → 贴图）：三种固定文案共用，切换不重烘。 */
     private val hologramPlateTextures = HashMap<String, TextureResource>()
@@ -283,9 +283,6 @@ class MusicBoxSystem private constructor(context: Context) {
      */
     private val recordTargets = ArrayList<GestureTarget>(RecordLimits.MAX_ENTRIES)
 
-    /** 手点选唱片时的目标能力：握拳与掐捏都算"点选"（模拟器只有握拳）。 */
-    private val recordGestureAccepts = setOf(GestureKind.GRAB, GestureKind.PINCH)
-
     /** 手正抓着全息球（`null` = 没抓）。 */
     private var handHologramGrabbed: Boolean = false
 
@@ -324,7 +321,7 @@ class MusicBoxSystem private constructor(context: Context) {
         // 库一变形就落盘：改名 / 挂唱片 / 删唱片都只在这里落一次，别处不再各写一份
         library.addListener {
             uiVersion += 1
-            bodyCache.saveLibrary(library.bodies())
+            if (libraryLoaded) bodyCache.saveLibrary(library.bodies())
         }
         // 读音乐权限的结果回到这里（LaunchActivity 转发）：授权成功就立刻扫一次，
         // 玩家点完"允许"能马上看到列表，不用再点一次「添加音乐」。
@@ -466,9 +463,9 @@ class MusicBoxSystem private constructor(context: Context) {
         // 否则下一帧"已经是这颗的贴图"会早退，全息球永远没有贴图。
         clearHologramTextureCache()
         if (rig != null) {
-            val wasSummoned = true
+            val rotation = instrumentGrab.rotation
             dismiss()
-            if (wasSummoned) summonAt(centerM)
+            summonAt(centerM, rotation)
         }
     }
 
@@ -497,9 +494,6 @@ class MusicBoxSystem private constructor(context: Context) {
         if (!MusicBoxFeature.ENABLED) return
         val wasAppOpen = musicBoxAppOpen
         musicBoxAppOpen = appOpen
-        // 音乐盒 app 一开就预烘全息贴图：等玩家点眼睛时切谁都是缓存命中，
-        // 否则第一次切换要等 1–3 s 的烘焙，看起来像"没切换"（2026-12-08）。
-        if (appOpen && !wasAppOpen) prefetchHologramTextures()
         tabletScreenCenterM = screenCenterM
         tabletNormalM = normalM
         tabletUpM = upM ?: Vec3.UP
@@ -560,18 +554,10 @@ class MusicBoxSystem private constructor(context: Context) {
         get() = arbiter.hologramBodyFingerprint != null || hologramPlateOnlyFingerprint != null
 
     /**
-     * 这张唱片是否已经**在天体唱片机上**（设计 §7.2 的 `IN_PLAYER`）。
-     *
-     * 检查运行中的轨道以及尚未召唤的已存轨道。**注意两套 id**：`orbits` 的键是
-     * `CollectedBody.recordId`（唱片文件 id），而全息 / 列表用的是 `fingerprint`
-     * （天体指纹）。两者不是同一个字符串，直接拿指纹查轨道永远查不到
-     * （2026-12-08 模拟器实测：全息照常打开，说明这条排除规则当时是空转的）。
-     *
-     * @param fingerprint 天体指纹（与 `library.body(...)` 同一个键）
+     * 已上轨的天体只显示拿取提示。普通天体用唱片 ID，特殊天体用独立的收藏轨道键。
      */
     fun isInPlayer(fingerprint: String): Boolean {
-        if (orbits.containsKey(fingerprint)) return true
-        val recordId = library.body(fingerprint)?.recordId ?: return false
+        val recordId = library.body(fingerprint)?.orbitId ?: return false
         return orbits.containsKey(recordId) || savedPlane(recordId) != null
     }
 
@@ -605,10 +591,10 @@ class MusicBoxSystem private constructor(context: Context) {
             hologramPlateOnlyFingerprint = fingerprint
             hologramHintFingerprint = null
             ensureHologramRig()
-            setHologramPlateText(MusicBoxHologramRig.RECORD_TAKEN_PLATE_TEXT)
+            setHologramPlateText(inPlayerText(fingerprint))
             uiVersion += 1
             Log.i(TAG, "MUSICBOX: ${body.displayName} 已在唱片机上（全息位置只显示立体文本）")
-            return "music：${body.displayName} 的唱片已拿取（全息位置显示立体文本）"
+            return "music：${body.displayName} 已在唱片机上"
         }
         if (tabletScreenCenterM == null) return "music：平板不在场内（先 tablet show）"
         hologramSuppressed = false
@@ -618,14 +604,13 @@ class MusicBoxSystem private constructor(context: Context) {
         // 第一次打开才从 0 长出来；在已开着的全息里换一颗不重播动画
         if (replaced == null && !isHologramOpenFractionRunning()) hologramOpenFraction = 0f
         refreshHologramTexture(fingerprint)
-        prefetchHologramTextures()
         setHologramPlateText(null)
         uiVersion += 1
         Log.i(TAG, "MUSICBOX: 全息打开 ${body.displayName}${if (replaced != null) "（顶替 ${replaced.take(8)}）" else ""}")
         return if (replaced != null) {
             "music：全息预览切到 ${body.displayName}（同时只允许一个）"
         } else {
-            "music：全息预览 ${body.displayName}（屏前 40cm，直径 20cm）"
+            "music：全息预览 ${body.displayName}（屏前 40cm，直径 ${"%.1f".format(hologramDiameter(fingerprint) * 100f)}cm）"
         }
     }
 
@@ -701,7 +686,7 @@ class MusicBoxSystem private constructor(context: Context) {
             val plateOnly = hologramPlateOnlyFingerprint
             when {
                 open != null -> append("开=").append(open.take(8))
-                plateOnly != null -> append("文本=唱片已拿取(").append(plateOnly.take(8)).append(")")
+                plateOnly != null -> append("文本=").append(inPlayerText(plateOnly)).append("(").append(plateOnly.take(8)).append(")")
                 else -> append("关")
             }
             append(" 进度=${"%.2f".format(hologramOpenFraction)}")
@@ -745,11 +730,12 @@ class MusicBoxSystem private constructor(context: Context) {
     private fun refreshHologramTexture(fingerprint: String) {
         if (hologram == null) return
         if (hologramTextureFingerprint == fingerprint) return
-        // 命中预烘缓存：只做一次 `setBaseColorTexture`（同一帧生效）
         hologramTextureCache.remove(fingerprint)?.let { texture ->
-            bindHologramTexture(fingerprint, texture)
-            Log.i(TAG, "MUSICBOX: 全息贴图换绑（缓存命中）${fingerprint.take(8)}")
-            return
+            if (texture.valid) {
+                bindHologramTexture(fingerprint, texture)
+                return
+            }
+            texture.close()
         }
         if (!hologramTexturePending.add(fingerprint)) return
         scope.launch {
@@ -758,7 +744,7 @@ class MusicBoxSystem private constructor(context: Context) {
             if (texture == null) return@launch
             // 烘焙是一次秒级挂起，这期间可能又切了：绑之前再确认当前全息仍是这一颗，
             // 否则晚到的那张会把别人顶掉（"点得快就一直错一颗"）。
-            if (arbiter.hologramBodyFingerprint == fingerprint) {
+            if ((arbiter.hologramBodyFingerprint ?: arbiter.takenBodyFingerprint) == fingerprint) {
                 bindHologramTexture(fingerprint, texture)
             } else {
                 // 没赶上：留在缓存里，下次切回来直接命中
@@ -767,60 +753,44 @@ class MusicBoxSystem private constructor(context: Context) {
         }
     }
 
-    /**
-     * 预烘所有已收藏天体的全息贴图（切谁都是缓存命中）。
-     *
-     * 串行烘：`TextureResource.create` 是秒级的重活（KB C50），并发会把模拟器帧率压垮，
-     * 反而让"切换"看起来更卡。一次进场烘完全部，之后切换只花一次材质赋值。
-     */
-    private fun prefetchHologramTextures() {
-        if (hologramPrefetchStarted) return
-        hologramPrefetchStarted = true
-        val fingerprints = bodies().map { it.fingerprint }
-        if (fingerprints.isEmpty()) return
-        Log.i(TAG, "MUSICBOX: 全息贴图预烘开始（${fingerprints.size} 颗）")
-        scope.launch {
-            for (fingerprint in fingerprints) {
-                if (hologramTextureCache.containsKey(fingerprint) || hologramTextureFingerprint == fingerprint) continue
-                if (!hologramTexturePending.add(fingerprint)) continue
-                val texture = bakeHologramTexture(fingerprint)
-                hologramTexturePending.remove(fingerprint)
-                if (texture == null) continue
-                if (arbiter.hologramBodyFingerprint == fingerprint) {
-                    bindHologramTexture(fingerprint, texture)
-                } else {
-                    putHologramTexture(fingerprint, texture)
-                }
-                // 每烘完一张让出一次：长循环里不 yield 会把主线程上的帧循环挤住
-                yield()
-            }
-            Log.i(TAG, "MUSICBOX: 全息贴图预烘完成（缓存 ${hologramTextureCache.size} 张）")
-        }
+    private suspend fun bakeHologramTexture(fingerprint: String): BodyVisual? {
+        val descriptor = descriptorOf(fingerprint) ?: return null
+        val width = BodyRelief.widthFor(hologramDiameter(fingerprint))
+        return loadVisual(descriptor, library.body(fingerprint)?.recordId, width, "holo")
     }
 
-    /**
-     * 烘一张全息球反照率贴图（**调用方负责**把返回的贴图交给装置或放进缓存）。
-     *
-     * @return `null` = 配方读不到 / 贴图创建失败（下一次打开会再试）
-     */
-    private suspend fun bakeHologramTexture(fingerprint: String): TextureResource? {
+    /** 后台完成读取、降采样和平台创建。切场景取消时仍要释放已创建的资源。 */
+    private suspend fun loadVisual(
+        descriptor: BodyDescriptor,
+        recordId: String?,
+        width: Int,
+        kind: String,
+    ): BodyVisual? {
+        var result: BodyVisual? = null
+        try {
+            withContext(Dispatchers.IO) {
+                val surface = recordStore.surfaceOf(recordId, descriptor)
+                val key = descriptor.identity.fingerprint.take(12)
+                result = BodyVisual.create(descriptor, surface, width, "musicbox-$kind-$key-$width")
+            }
+        } catch (cancelled: CancellationException) {
+            result?.close()
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "MUSICBOX: 视差贴图读取失败 $kind", error)
+        }
+        return result
+    }
+
+    /** 列表和封面采用同一个球面投影。 */
+    internal suspend fun iconPixels(fingerprint: String, size: Int): IntArray? {
         val descriptor = descriptorOf(fingerprint) ?: return null
-        val bakeStartNanos = System.nanoTime()
-        val pixels = withContext(Dispatchers.Default) {
-            BodyBake.bakeAlbedo(descriptor.appearance, 256, 128)
+        val recordId = library.body(fingerprint)?.recordId
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                BodySurfaceBaker.icon(descriptor, recordStore.surfaceOf(recordId, descriptor), size)
+            }.onFailure { Log.w(TAG, "MUSICBOX: 图标生成失败", it) }.getOrNull()
         }
-        val bakeMs = (System.nanoTime() - bakeStartNanos) / 1_000_000
-        // `TextureResource.create` 在模拟器上单张 0.8–0.9 s（KB C50），不能在主线程做
-        val uploadStartNanos = System.nanoTime()
-        val texture = withContext(Dispatchers.Default) {
-            MusicBoxAssets.createTexture(pixels, 256, 128, "musicbox-holo-$fingerprint")
-        }
-        val uploadMs = (System.nanoTime() - uploadStartNanos) / 1_000_000
-        // 耗时是"切换看起来卡不卡"的唯一判据：光栅（CPU 纯函数）/ 上传（平台贴图），
-        // 实测都是秒级（2026-12-08 模拟器：光栅 0.5–4.8 s、上传 0.3–0.7 s），
-        // 所以切换要快只能靠缓存命中，不能指望"烘得快"。
-        Log.i(TAG, "MUSICBOX: 全息贴图烘焙 ${fingerprint.take(8)} 光栅=${bakeMs}ms 上传=${uploadMs}ms")
-        return texture
     }
 
     /**
@@ -829,13 +799,17 @@ class MusicBoxSystem private constructor(context: Context) {
      * 装置把**上一张贴图交还**这里（不自己关）：放回缓存，下次切回那颗天体直接命中，
      * 不必重新烘（切换 A→B→A 是最常见的操作）。
      */
-    private fun bindHologramTexture(fingerprint: String, texture: TextureResource) {
+    private fun bindHologramTexture(fingerprint: String, texture: BodyVisual) {
         val current = hologram ?: run {
             runCatching { texture.close() }
             return
         }
         val previousFingerprint = hologramTextureFingerprint
-        val previous = current.bindTexture(texture)
+        val previous = runCatching { current.bindTexture(texture) }.getOrElse {
+            Log.w(TAG, "MUSICBOX: 全息贴图绑定失败", it)
+            texture.close()
+            return
+        }
         if (previous != null && previousFingerprint != null && previousFingerprint != fingerprint) {
             putHologramTexture(previousFingerprint, previous)
         } else {
@@ -847,7 +821,7 @@ class MusicBoxSystem private constructor(context: Context) {
     }
 
     /** 放进缓存；同一颗已经有缓存就丢掉新烘的（等价贴图，避免同一键被覆盖后漏关）。 */
-    private fun putHologramTexture(fingerprint: String, texture: TextureResource) {
+    private fun putHologramTexture(fingerprint: String, texture: BodyVisual) {
         if (hologramTextureCache.containsKey(fingerprint)) {
             runCatching { texture.close() }
             return
@@ -865,7 +839,6 @@ class MusicBoxSystem private constructor(context: Context) {
         hologramTextureCache.clear()
         hologramTexturePending.clear()
         hologramTextureFingerprint = null
-        hologramPrefetchStarted = false
         hologramPlateTextures.values.forEach { runCatching { it.close() } }
         hologramPlateTextures.clear()
         hologramPlateBakingTexts.clear()
@@ -967,6 +940,15 @@ class MusicBoxSystem private constructor(context: Context) {
         }
     }
 
+    private fun inPlayerText(fingerprint: String): String =
+        if (library.body(fingerprint)?.canMakeRecord == false) "天体已上轨"
+        else MusicBoxHologramRig.RECORD_TAKEN_PLATE_TEXT
+
+    private fun hologramDiameter(fingerprint: String?): Float {
+        val body = fingerprint?.let(library::body)
+        return if (body != null && !body.canMakeRecord) body.size.diameterM else HologramGeometry.BODY_DIAMETER_M
+    }
+
     /**
      * 全息每帧：推进打开动画、写缩放、按"球 / 立体文本"三态切换。
      *
@@ -978,7 +960,7 @@ class MusicBoxSystem private constructor(context: Context) {
      * | 天体被拿走成世界实体 | 只剩立体文本「天体已拾取」 |
      * | 天体已在唱片机上 | **不画球**，只画立体文本「唱片已拿取」 |
      *
-     * 未做成唱片就想拿：球照常画，旁边额外弹「需要先制作成天体唱片」（限时）。
+     * 普通天体未做成唱片就想拿：球照常画，旁边额外弹「需要先制作成天体唱片」（限时）。
      *
      * @param deltaSeconds 帧间隔（秒）
      * @param nowMs 当前时刻（毫秒）；提示与拿走态都按它判
@@ -989,7 +971,8 @@ class MusicBoxSystem private constructor(context: Context) {
         if (deltaSeconds > 0f) {
             hologramOpenFraction = HologramGeometry.advanceFraction(hologramOpenFraction, opening, deltaSeconds)
         }
-        current.setOpenFraction(hologramOpenFraction)
+        val showing = arbiter.hologramBodyFingerprint ?: arbiter.takenBodyFingerprint ?: hologramTextureFingerprint
+        current.setOpenFraction(hologramOpenFraction, hologramDiameter(showing))
         val taken = arbiter.takenBodyFingerprint
         val plateOnly = hologramPlateOnlyFingerprint
         // 被拿走 / 已在唱片机：球不画（只剩立体文本）
@@ -1004,7 +987,7 @@ class MusicBoxSystem private constructor(context: Context) {
                 arbiter.hologramBodyFingerprint == hologramHintFingerprint
         val text = when {
             taken != null -> MusicBoxHologramRig.TAKEN_PLATE_TEXT
-            plateOnly != null -> MusicBoxHologramRig.RECORD_TAKEN_PLATE_TEXT
+            plateOnly != null -> inPlayerText(plateOnly)
             hintActive -> MusicBoxHologramRig.NEED_RECORD_PLATE_TEXT
             else -> null
         }
@@ -1038,14 +1021,14 @@ class MusicBoxSystem private constructor(context: Context) {
      * @param pointM 整机中心（米，内容空间 / Stage；两者在舱内是同一空间）
      * @return 一行给调用方的读数
      */
-    fun summonAt(pointM: Vec3): String {
+    fun summonAt(pointM: Vec3, rotation: FlightQuat? = null): String {
         if (!MusicBoxFeature.ENABLED) return "music：功能已禁用"
         val container = content ?: return "music：还没有场景容器（bindContent 未调用）"
         val target = pointM
         centerM = target
         summonOriginM = target
         // 重召唤 = 位置被改写，正在进行的乐器抓握要放开（否则下一帧会用旧偏移把整机拽回去）
-        instrumentGrab.cancel()
+        instrumentGrab.initialize(rotation)
         if (rig != null) {
             follower.reset(target)
             rig?.setCenter(target)
@@ -1054,8 +1037,9 @@ class MusicBoxSystem private constructor(context: Context) {
         }
         val created = createTurntable(target, container) ?: return "music：唱片机创建失败（网格不可用）"
         rig = created
+        created.setCenter(target)
+        created.setInstrumentRotation(rotation)
         created.syncRecords(orbits.keys)
-        orbits.values.forEach { refreshTexture(it) }
         restoreRecordsOnOrbits()
         applyFrame()
         follower.reset(target)
@@ -1251,7 +1235,6 @@ class MusicBoxSystem private constructor(context: Context) {
         // 否则"已经在唱片机上"这颗的眼睛图标会一直画成可用。
         uiVersion += 1
         rig?.syncRecords(orbits.keys)
-        refreshTexture(runtime)
         // 立刻按档位写一次尺寸，避免"下一帧才变大"的一帧闪小
         applyFrame()
         Log.i(
@@ -1260,6 +1243,7 @@ class MusicBoxSystem private constructor(context: Context) {
                 "d=${"%.3f".format(runtime.thumbnailDiameterM)}m tier=${descriptor.size.tier} " +
                 "n=(${"%.2f".format(plane.normal.x)},${"%.2f".format(plane.normal.y)},${"%.2f".format(plane.normal.z)})",
         )
+        if (!descriptor.canMakeRecord) return runtime
         runtime.mode = recordStore.manifestOf(recordId)?.mode ?: RecordPlaybackMode.DEFAULT
         runtime.trackIndex = (recordStore.playbackStateOf(recordId)?.trackIndex ?: 0).coerceAtLeast(0)
         hydrateTracks(runtime)
@@ -1420,13 +1404,14 @@ class MusicBoxSystem private constructor(context: Context) {
     fun recordBytesOf(fingerprint: String): Long {
         ensureLibraryLoaded()
         val recordId = library.body(fingerprint)?.recordId ?: return 0L
-        return recordStore.recordFile(recordId).length()
+        return recordStore.lengthOf(recordId)
     }
 
     /** 按收藏体选中它的唱片（平板眼睛图标 / 列表点击）。 */
     fun selectBody(fingerprint: String): String {
         ensureLibraryLoaded()
         val body = library.body(fingerprint) ?: return "music：没有这颗天体"
+        if (!body.canMakeRecord) return SPECIAL_BODY_MESSAGE
         val recordId = body.recordId ?: return "music：${body.displayName} 还没有唱片"
         if (recordId !in orbits) return "music：点眼睛显示全息天体，握拳拿到唱片机上"
         return select(recordId)
@@ -1497,9 +1482,22 @@ class MusicBoxSystem private constructor(context: Context) {
      */
     private fun ensureLibraryLoaded() {
         if (libraryLoaded) return
-        libraryLoaded = true
         val bodies = bodyCache.loadLibrary()
-        if (bodies.isNotEmpty()) library.restore(bodies)
+        if (!bodies.isNullOrEmpty()) library.restore(bodies)
+        libraryLoaded = true
+        if (bodies == null) return
+        runCatching {
+            val earth = EarthRecord.descriptor()
+            if (EarthRecord.alreadyCollected(bodies, earth)) return
+            val key = earth.identity.fingerprint
+            val archived = checkNotNull(recordStore.archivedDescriptor(EarthRecord.ID, key))
+            // 删除唱片后仍能读取独立的地球配方，允许在这颗收藏体上重新制片。
+            bodyCache.saveDescriptor(archived)
+            descriptors[key] = archived
+            val identity = archived.identity
+            library.collect(archived.collectedBody(identity.displayName, identity.collectedAtMs, EarthRecord.ID))
+            Log.i(TAG, "MUSICBOX: 默认收藏地球 ${key.take(8)} 唱片=${EarthRecord.ID}")
+        }.onFailure { Log.w(TAG, "MUSICBOX: 地球示例唱片未载入，保留已有收藏", it) }
     }
 
     /** 收藏库内容（平板列表用；**只读快照**）。 */
@@ -1511,7 +1509,9 @@ class MusicBoxSystem private constructor(context: Context) {
     /** 读一颗收藏体的完整配方（内存缓存 → 磁盘）。 */
     fun descriptorOf(fingerprint: String): BodyDescriptor? {
         descriptors[fingerprint]?.let { return it }
-        val loaded = bodyCache.loadDescriptor(fingerprint) ?: return null
+        val loaded = bodyCache.loadDescriptor(fingerprint)
+            ?: library.body(fingerprint)?.recordId?.let { recordStore.archivedDescriptor(it, fingerprint) }
+            ?: return null
         descriptors[fingerprint] = loaded
         return loaded
     }
@@ -1529,22 +1529,15 @@ class MusicBoxSystem private constructor(context: Context) {
         ensureLibraryLoaded()
         val identity = descriptor.identity
         val name = displayName.trim().ifEmpty { identity.displayName }
-        val body = CollectedBody(
-            fingerprint = identity.fingerprint,
-            displayName = name,
-            defaultName = identity.displayName,
-            originSystemId = identity.originSystemId,
-            originBodyLabel = identity.originBodyLabel,
-            bodyClass = identity.bodyClass,
-            radiusKm = identity.radiusKm,
-            seed = descriptor.appearance.seed,
-            collectedAtMs = System.currentTimeMillis(),
-            size = descriptor.size,
-        )
+        val body = descriptor.collectedBody(name, System.currentTimeMillis())
         val outcome = library.collect(body)
         if (outcome == CelestialLibrary.CollectOutcome.ADDED) {
             bodyCache.saveDescriptor(descriptor)
             descriptors[identity.fingerprint] = descriptor
+            scope.launch(Dispatchers.IO) {
+                runCatching { recordStore.surfaces.snapshot(descriptor) }
+                    .onFailure { Log.w(TAG, "MUSICBOX: 收藏外观生成失败，使用时重试", it) }
+            }
             Log.i(TAG, "MUSICBOX: 收藏 ${name} tier=${descriptor.size.tier} d=${descriptor.size.diameterM}")
             return "music：已收藏 $name（tier=${descriptor.size.tier}，直径=${"%.1f".format(descriptor.size.diameterM * 100f)}cm）"
         }
@@ -1651,7 +1644,7 @@ class MusicBoxSystem private constructor(context: Context) {
         if (!target.collectable) return "music：离 ${target.label} 太远，先飞近一点"
         val descriptor =
             NearbyCollectSource.descriptorOf(target)
-                ?: return "music：${target.label} 没有可烘焙的反照率地表，不能收藏"
+                ?: return "music：无法读取 ${target.label} 的档案"
         return collect(descriptor, target.label)
     }
 
@@ -1760,7 +1753,8 @@ class MusicBoxSystem private constructor(context: Context) {
 
     private fun addCandidate(fingerprint: String, candidate: TrackCandidate): String {
         ensureLibraryLoaded()
-        if (library.body(fingerprint) == null) return "music：没有这颗天体"
+        val body = library.body(fingerprint) ?: return "music：没有这颗天体"
+        if (!body.canMakeRecord) return SPECIAL_BODY_MESSAGE
         val current = draftsOf(fingerprint).toMutableList()
         val rejection = TrackImportRules.rejectAdding(current, candidate)
         if (rejection != null) {
@@ -1800,6 +1794,7 @@ class MusicBoxSystem private constructor(context: Context) {
         if (!MusicBoxFeature.ENABLED) return "music：功能已禁用"
         ensureLibraryLoaded()
         val body = library.body(fingerprint) ?: return "music：没有这颗天体"
+        if (!body.canMakeRecord) return SPECIAL_BODY_MESSAGE
         if (body.hasRecord) return "music：已有唱片（先删除才能重新生成）"
         // 一张 40 MB 音轨的唱片在模拟器上要写 ~1 分钟（实测 2026-12-08：67 s）。
         // 这段时间里 `hasRecord` 还是 false，再点一次就会并发再写一张 —— 两条协程写同一个
@@ -1979,7 +1974,7 @@ class MusicBoxSystem private constructor(context: Context) {
         val next = currentMode.next()
         currentRuntime?.mode = next
         sessions[recordId]?.sequencer?.mode = next
-        // 清单是模式的权威存储（内容哈希不覆盖清单，所以可以原地改）
+        // 普通唱片修改清单，随包唱片由存储层记本机模式。
         recordStore.updateManifest(recordId) { it.copy(mode = next) }
         uiVersion += 1
         Log.i(TAG, "MUSICBOX: 播放模式 $recordId ${currentMode.name} -> ${next.name}")
@@ -2000,10 +1995,10 @@ class MusicBoxSystem private constructor(context: Context) {
         val recordId = body.recordId ?: return "${body.displayName}：未生成唱片"
         val manifest = recordStore.manifestOf(recordId)
             ?: return "${body.displayName}：唱片文件读不出来（$recordId）"
-        val file = recordStore.recordFile(recordId)
+        val bytes = recordStore.lengthOf(recordId)
         return buildString {
             append(body.displayName).append("：")
-            append("${manifest.trackCount} 首 / ${formatBytes(file.length())}")
+            append("${manifest.trackCount} 首 / ${formatBytes(bytes)}")
             append(" / 模式=").append(modeText(manifest.mode))
             append(" / tier=").append(manifest.bodyFingerprint.take(6))
         }
@@ -2018,6 +2013,7 @@ class MusicBoxSystem private constructor(context: Context) {
         if (!MusicBoxFeature.ENABLED) return "music：功能已禁用"
         ensureLibraryLoaded()
         val runtime = orbits[recordId] ?: return "music：这张唱片不在轨道上"
+        if (!runtime.descriptor.canMakeRecord) return SPECIAL_BODY_MESSAGE
         val previous = arbiter.claimFocus(recordId)
         if (previous != null && previous != recordId) {
             sessions[previous]?.let { old ->
@@ -2312,7 +2308,7 @@ class MusicBoxSystem private constructor(context: Context) {
         // 于是玩家在唱片机前"点了没反应"，也就永远看不到北极上的铃铛。
         if (focused == null) {
             if (kindRising && !instrumentGrab.isHolding) {
-                pickRecordAt(pointM, kind)?.let { return it }
+                pickRecordAt(pointM, kind, nowMs)?.let { return it }
             }
             advanceInstrumentGrab(palmStageM, handQuat, grabbing)?.let { return it }
             return null
@@ -2347,7 +2343,7 @@ class MusicBoxSystem private constructor(context: Context) {
                     }
                 }
             }
-            pickRecordAt(pointM, kind)?.let { return it }
+            pickRecordAt(pointM, kind, nowMs)?.let { return it }
         }
 
         val holding = handBellRecordId
@@ -2414,12 +2410,12 @@ class MusicBoxSystem private constructor(context: Context) {
      * @param kind 本帧这只手唯一的手势（决定用哪个判定点、以及目标是否接受它）
      * @return 选中时的一行读数；没命中 / 点的就是当前焦点返回 `null`
      */
-    private fun pickRecordAt(pointM: Vec3, kind: GestureKind): String? {
+    private fun pickRecordAt(pointM: Vec3, kind: GestureKind, nowMs: Long): String? {
         val currentRig = rig ?: return null
         val center = currentRig.centerStage()
         val focused = arbiter.focusedRecordId
         recordTargets.clear()
-        orbits.keys.forEach { recordId ->
+        orbits.forEach { (recordId, runtime) ->
             if (recordId == focused) return@forEach
             val local = currentRig.recordLocalCenter(recordId) ?: return@forEach
             recordTargets +=
@@ -2431,7 +2427,7 @@ class MusicBoxSystem private constructor(context: Context) {
                     // 换成分配层不会改变"点没点上"的判定（只多一步广相位剔除）。
                     radiusM = 0f,
                     reachM = recordPickRadius(recordId),
-                    accepts = recordGestureAccepts,
+                    accepts = RecordPick.acceptedGestures(runtime.descriptor.identity.bodyClass),
                 )
         }
         // 统一分配层（`docs/design/interaction-arbitration.md` §4.6）：
@@ -2439,14 +2435,19 @@ class MusicBoxSystem private constructor(context: Context) {
         // 就是"物体变多时判定成本是否线性增长"的直接读数。
         val decision = GestureRouting.route(kind, pointM, recordTargets, latchedTargetId = null)
         val hit = decision.targetId ?: return null
-        val distance =
-            recordTargets.firstOrNull { it.id == hit }?.let { pointM.distanceTo(it.centerM) } ?: 0f
+        val hitCenter = recordTargets.first { it.id == hit }.centerM
+        val distance = pointM.distanceTo(hitCenter)
         Log.i(
             TAG,
             "MUSICBOX: 手点选唱片 ${orbits[hit]?.displayName ?: hit} 距离=${"%.3f".format(distance)}m" +
                 " 手势=${kind.name} 评估=${decision.evaluated} 跳过=${decision.skipped}",
         )
-        return select(hit)
+        if (orbits[hit]?.descriptor?.canMakeRecord == false) {
+            // 握拳只移动缩略模型，不抢占当前唱片的焦点和铃铛。
+            heldRecord = HeldRecord(hit, pointM, hitCenter, nowMs)
+            return "music：抓起收藏天体"
+        }
+        return select(hit, nowMs)
     }
 
     /**
@@ -2525,9 +2526,8 @@ class MusicBoxSystem private constructor(context: Context) {
         val slot = hologramSlotCenterM() ?: return null
         val open = arbiter.hologramBodyFingerprint ?: return null
         if (palmStageM.distanceTo(slot) > HologramGeometry.PICK_RADIUS_M) return null
-        // 2026-12-11 需求：只有**已经做成天体唱片**的收藏才能抓出来凝实上机。
-        // 没做唱片也能抓的话，玩家会拿到一个无法上机的"空壳"，到唱片机旁边又只能放手。
-        if (library.body(open)?.hasRecord != true) {
+        // 特殊天体可直接上轨，普通天体需要先制作唱片。
+        if (library.body(open)?.orbitId == null) {
             if (!rising && hologramHintFingerprint == open) return null
             hologramHintFingerprint = open
             hologramHintUntilMs = System.currentTimeMillis() + HINT_DURATION_MS
@@ -2568,14 +2568,14 @@ class MusicBoxSystem private constructor(context: Context) {
         ) {
             handHologramDetached = true
             arbiter.markTaken(fingerprint)
-            hologram?.placeDetached(palmStageM)
+            hologram?.placeDetached(palmStageM, hologramDiameter(fingerprint))
             hologramOpenFraction = 0f
             setHologramPlateText(MusicBoxHologramRig.TAKEN_PLATE_TEXT)
             uiVersion += 1
             Log.i(TAG, "MUSICBOX: 全息脱离（≥5cm）-> TAKEN ${fingerprint.take(8)}")
             return "music：天体已拾取（松手放下；在音乐盒 app 里放回平板会重新出现）"
         }
-        if (handHologramDetached) hologram?.placeDetached(motion.centerM)
+        if (handHologramDetached) hologram?.placeDetached(motion.centerM, hologramDiameter(fingerprint))
         return null
     }
 
@@ -2604,7 +2604,7 @@ class MusicBoxSystem private constructor(context: Context) {
             val relative = releaseM - centerM
             if (OrbitSlots.isInsideBoundary(relative)) {
                 val body = library.body(fingerprint)
-                val recordId = body?.recordId
+                val recordId = body?.orbitId
                 val descriptor = descriptorOf(fingerprint)
                 val slot = if (body != null && recordId != null && descriptor != null) {
                     placeOnOrbit(recordId, body.displayName, descriptor, relative, velocity)
@@ -2641,7 +2641,7 @@ class MusicBoxSystem private constructor(context: Context) {
             Log.i(TAG, "MUSICBOX: 天体放回平板 ${fingerprint.take(8)}")
             "music：天体已放回平板"
         } else {
-            detachedPositionM?.let { current?.placeDetached(it) }
+            detachedPositionM?.let { current?.placeDetached(it, hologramDiameter(fingerprint)) }
             Log.i(TAG, "MUSICBOX: 天体留在世界（未放回）${fingerprint.take(8)}")
             "music：天体已放在这里（回到音乐盒 app 可在平板前放开放回）"
         }
@@ -2650,10 +2650,14 @@ class MusicBoxSystem private constructor(context: Context) {
     /** 开始播放（调试快捷入口：等于选中 + 立即从第一首开头播）。 */
     fun play(recordId: String? = null): String {
         ensureLibraryLoaded()
-        val target = recordId?.let { orbits[it] }
-            ?: orbits.values.firstOrNull { it.tracks.isNotEmpty() }
-            ?: orbits.values.firstOrNull()
-            ?: return "music：没有可播放的轨道（先 music demo）"
+        val target = if (recordId == null) {
+            orbits.values.firstOrNull { it.descriptor.canMakeRecord && it.tracks.isNotEmpty() }
+                ?: return "music：没有可播放的轨道（先 music demo）"
+        } else {
+            val id = resolveRecordId(recordId) ?: return "music：找不到唱片"
+            orbits[id] ?: return "music：这张唱片不在轨道上"
+        }
+        if (!target.descriptor.canMakeRecord) return SPECIAL_BODY_MESSAGE
         if (target.tracks.isEmpty()) return "music：${target.displayName} 没有可播放的曲目（先生成唱片）"
         val previous = arbiter.claimPlayback(target.recordId)
         if (previous != null && previous != target.recordId) {
@@ -2694,7 +2698,7 @@ class MusicBoxSystem private constructor(context: Context) {
     private fun restoreRecordsOnOrbits() {
         ensureLibraryLoaded()
         for (body in library.bodies()) {
-            val id = body.recordId ?: continue
+            val id = body.orbitId ?: continue
             if (id in orbits) continue
             val plane = savedPlane(id) ?: continue
             val descriptor = descriptorOf(body.fingerprint)
@@ -2902,7 +2906,7 @@ class MusicBoxSystem private constructor(context: Context) {
             rig?.syncRecords(orbits.keys)
             applyFrame()
             uiVersion++
-            return "music：唱片已收回平板"
+            return if (runtime.descriptor.canMakeRecord) "music：唱片已收回平板" else "music：天体已收回平板"
         }
         val occupied = orbits.values.map { OrbitSlots.nearestSlot(it.plane.radiusM) }.toSet()
         val slot = held.pickSlot(centerM, runtime.plane.radiusM, occupied) ?: return "music：保留原轨道"
@@ -2917,7 +2921,7 @@ class MusicBoxSystem private constructor(context: Context) {
         runtime.transitElapsedSeconds = 0f
         saveOrbit(runtime)
         applyFrame()
-        return "music：唱片移到第 ${slot + 1} 条轨道"
+        return "music：天体移到第 ${slot + 1} 条轨道"
     }
 
     private fun stopAll() {
@@ -3088,11 +3092,14 @@ class MusicBoxSystem private constructor(context: Context) {
         val focused = arbiter.focusedRecordId
         currentRig.applyRecordStates(
             orbits.values.map { runtime ->
+                val enlarged = runtime.descriptor.canMakeRecord &&
+                    (runtime.recordId == focused || runtime.recordId == heldRecord?.id)
+                refreshTexture(currentRig, runtime, enlarged)
                 RecordVisualState(
                     recordId = runtime.recordId,
                     plane = runtime.plane,
                     phaseRad = runtime.phaseRad,
-                    focused = runtime.recordId == focused || runtime.recordId == heldRecord?.id,
+                    focused = enlarged,
                     heldLocalM = heldRecord?.takeIf { it.id == runtime.recordId }?.centerM?.minus(centerM),
                     radiusM = runtime.radiusNowM(),
                     thumbnailDiameterM = runtime.thumbnailDiameterM,
@@ -3102,20 +3109,17 @@ class MusicBoxSystem private constructor(context: Context) {
         )
     }
 
-    /** 后台烘焙贴图 → 主线程建贴图 → 绑定。已绑过的跳过。 */
-    private fun refreshTexture(runtime: OrbitRuntime) {
-        val currentRig = rig ?: return
-        if (currentRig.hasTexture(runtime.recordId)) return
+    private fun refreshTexture(currentRig: MusicBoxTurntableRig, runtime: OrbitRuntime, enlarged: Boolean) {
+        val width = BodyRelief.widthFor(BodySizeTier.displayDiameterM(enlarged, runtime.thumbnailDiameterM))
+        val id = runtime.recordId
+        if (!currentRig.requestTexture(id, width, enlarged)) return
         scope.launch {
-            val pixels = withContext(Dispatchers.Default) {
-                BodyBake.bakeAlbedo(runtime.descriptor.appearance, 256, 128)
-            }
-            val texture = withContext(Dispatchers.Main.immediate) {
-                MusicBoxAssets.createTexture(pixels, 256, 128, "musicbox-${runtime.recordId}")
-            }
-            if (texture != null) {
-                currentRig.bindTexture(runtime.recordId, texture)
-                Log.i(TAG, "MUSICBOX: 贴图已绑定 ${runtime.displayName}")
+            val recordId = id.takeIf { runtime.descriptor.canMakeRecord }
+            val visual = loadVisual(runtime.descriptor, recordId, width, "record") ?: return@launch
+            if (rig === currentRig && orbits[id] === runtime) {
+                currentRig.bindTexture(id, visual, width, enlarged)
+            } else {
+                visual.close()
             }
         }
     }
@@ -3242,13 +3246,8 @@ class MusicBoxSystem private constructor(context: Context) {
          */
         private const val RECORD_PICK_MARGIN_M: Float = 0.04f
 
-        /**
-         * 全息贴图缓存上限（张）。
-         *
-         * 256×128 ARGB = 128 KB/张，12 张约 1.5 MB（一辆一体机的显存完全吃得下）；
-         * 上限按"收藏库上限"量级取 12，超出关最旧的一张，避免极端情况下无限增长。
-         */
-        private const val HOLOGRAM_TEXTURE_CACHE_LIMIT = 12
+        /** 只保留最近两颗未绑定的全息球，颜色合计至多 4 MiB（不含 mip）。 */
+        private const val HOLOGRAM_TEXTURE_CACHE_LIMIT = 2
 
         /** 玩家展示名（谱系里写；本机没有账号体系，固定为"旅行者"）。 */
         private const val PLAYER_DISPLAY_NAME: String = "旅行者"

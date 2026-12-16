@@ -59,6 +59,7 @@ class StarSurfaceBakeJob(
     val bakeCorona: Boolean = true,
     val limbSizePx: Int = StarLimbStructures.TEXTURE_SIZE_PX,
     val bakeLimb: Boolean = StarLimbStructures.hasStructures(appearance),
+    val photosphereGlow: Boolean = true,
 ) {
 
     /** 所有跨线程字段共用一把锁：发布 / 取走 / 关闭都是短临界区。 */
@@ -249,7 +250,7 @@ class StarSurfaceBakeJob(
     private fun bakeCorona(startedAtNanos: Long) {
         if (cancelled) return
         val bakedAtNanos = System.nanoTime()
-        val pixels = coronaArgbPixels(coronaSizePx, seed, StarCorona.DISC_EDGE_RATIO)
+        val pixels = coronaArgbPixels(coronaSizePx, seed, StarCorona.DISC_EDGE_RATIO, photosphereGlow)
         val rasterMs = (System.nanoTime() - bakedAtNanos) / 1_000_000
         if (cancelled) return
         val texture =
@@ -290,7 +291,7 @@ class StarSurfaceBakeJob(
     private fun bakeLimb(startedAtNanos: Long) {
         if (cancelled) return
         val rasterAtNanos = System.nanoTime()
-        val pixels = StarLimbStructures.renderArgb(limbSizePx, appearance)
+        val pixels = StarLimbStructures.renderArgb(limbSizePx, appearance, includeActiveGlow = true)
         val rasterMs = (System.nanoTime() - rasterAtNanos) / 1_000_000
         if (cancelled) return
         val texture =

@@ -27,7 +27,7 @@ import kotlin.math.tan
  *
  * @param directions 天球方向（单位向量，首尾同向 = 闭合）；相邻两点连成一段线
  * @param fades 逐点亮度系数（0 = 不画，1 = 满亮度），长度必须等于 [directions]
- * @param tint 顶点色（线性空间）；加法混合，最终亮度 = tint × fade
+ * @param tint 线性空间颜色。导航线与小行星带都按透明度混合。
  * @param halfWidthDegrees 线宽**半**角（度）：顶点偏移按 `半径 × tan(半角)` 落在天球球面内，
  *   所以屏幕上的粗细只由视场决定，与天体远近无关
  */
@@ -36,7 +36,20 @@ data class OrbitRingPath(
     val fades: List<Float>,
     val tint: SkyTint,
     val halfWidthDegrees: Float = ORBIT_LINE_HALF_WIDTH_DEG,
+    val kind: OrbitPathKind = OrbitPathKind.ORBIT,
 )
+
+/** 相邻的 BELT_ROW 共享方位采样，沿径向相连。极侧视时仅保留一条 BELT_EDGE。 */
+enum class OrbitPathKind { ORBIT, BELT_ROW, BELT_EDGE }
+
+private const val BELT_MAX_ALPHA = 0.32f
+private const val BELT_MAX_CHANNEL = 0.055f
+
+/** 所有星系的尘带共享亮度上限，按比例保留各自色相。 */
+private fun dustColor(tint: SkyTint, density: Float): Color4 {
+    val scale = BELT_MAX_CHANNEL / maxOf(BELT_MAX_CHANNEL, tint.red, tint.green, tint.blue)
+    return Color4(tint.red * scale, tint.green * scale, tint.blue * scale, BELT_MAX_ALPHA * density.coerceIn(0f, 1f))
+}
 
 /**
  * 一条轨道线的样式（颜色 + 线宽）：与实际几何分开，便于单测，也避免"锁定"这件事
@@ -55,7 +68,7 @@ data class OrbitRingStyle(
  *
  * ## 为什么要两个通道
  *
- * 只有亮度差（0.45 → 0.85）在屏幕上并不可靠：加法混合下，线要压在明亮的银河带上，
+ * 只有亮度差（0.45 → 0.85）在屏幕上并不可靠：当线压在明亮的银河带上，
  * 亮度差会被背景吃掉；而 2K 舷窗上 0.12° 只有 2.4 px，亮度差在 2 px 的线里也不明显。
  * 线宽差（0.12° → 0.18°）是**几何**差异，缩到 2–4 px 仍然读得出"这条更粗 = 我正在去这里"。
  *
@@ -124,7 +137,33 @@ fun createOrbitRingMeshModel(
 
     val minSegmentDot = cos(Math.toRadians(MAX_RING_SEGMENT_DEGREES.toDouble())).toFloat()
 
+    var previousRow = -1
+    var previousColumns = 0
     paths.forEach { path ->
+        if (path.kind == OrbitPathKind.BELT_ROW) {
+            // 相邻径向采样只共享一条边。即便带宽小于一个像素也没有多圈重复加亮。
+            val columns = path.directions.size - 1
+            val row = positions.size
+            for (i in 0 until columns) {
+                val d = path.directions[i]
+                positions += Vector3(d.x * radiusM, d.y * radiusM, d.z * radiusM)
+                normals += Vector3(-d.x, -d.y, -d.z)
+                colors += dustColor(path.tint, path.fades[i])
+                uvs += Vector2(0.5f, 0.5f)
+                if (previousRow < 0 || previousColumns != columns) continue
+                val next = (i + 1) % columns
+                indices += previousRow + i
+                indices += row + i
+                indices += row + next
+                indices += previousRow + i
+                indices += row + next
+                indices += previousRow + next
+            }
+            previousRow = row
+            previousColumns = columns
+            return@forEach
+        }
+        previousRow = -1
         // 线宽逐条算：锁定目标那条更粗（`orbitRingStyleOf`）。坏参数只让这一条不画，
         // 不要让它把整层线都吃掉。
         val halfWidthM = (radiusM * tan(Math.toRadians(path.halfWidthDegrees.toDouble()))).toFloat()
@@ -132,28 +171,60 @@ fun createOrbitRingMeshModel(
         val count = minOf(path.directions.size, path.fades.size)
         if (count < 2) return@forEach
 
-        for (i in 0 until count - 1) {
-            val startFade = path.fades[i]
-            val endFade = path.fades[i + 1]
-            if (startFade <= 0f && endFade <= 0f) continue
+        // 相邻段共享左右顶点。两段法线的平分线给出圆滑接缝，断口只用有效一侧。
+        // 闭环末点复用起点，遇到共面投影折返时不把相反的左右边接成交叉带。
+        val last = count - 1
+        val closed = path.directions.first() == path.directions[last] && path.fades.first() == path.fades[last]
+        fun sideAt(i: Int): Vec3? {
+            if (i !in 0 until last || (path.fades[i] <= 0f && path.fades[i + 1] <= 0f)) return null
             val start = path.directions[i]
             val end = path.directions[i + 1]
-            if (Vec3.dot(start, end) < minSegmentDot) continue
-            val tangent = unitOf(end - start) ?: continue
-            val sideAtStart = sideOf(start, tangent) ?: continue
-            val sideAtEnd = sideOf(end, tangent) ?: continue
-
-            val baseIndex = positions.size
-            addRingVertex(positions, normals, colors, uvs, start, sideAtStart, halfWidthM, radiusM, path.tint, startFade, +1f)
-            addRingVertex(positions, normals, colors, uvs, end, sideAtEnd, halfWidthM, radiusM, path.tint, endFade, +1f)
-            addRingVertex(positions, normals, colors, uvs, end, sideAtEnd, halfWidthM, radiusM, path.tint, endFade, -1f)
-            addRingVertex(positions, normals, colors, uvs, start, sideAtStart, halfWidthM, radiusM, path.tint, startFade, -1f)
-            indices += baseIndex
-            indices += baseIndex + 1
-            indices += baseIndex + 2
-            indices += baseIndex
-            indices += baseIndex + 2
-            indices += baseIndex + 3
+            if (Vec3.dot(start, end) < minSegmentDot) return null
+            return unitOf(Vec3.cross(start, end))
+        }
+        fun pair(i: Int, side: Vec3): Int {
+            val base = positions.size
+            val direction = path.directions[i]
+            val fade = path.fades[i]
+            val color = if (path.kind == OrbitPathKind.BELT_EDGE) {
+                dustColor(path.tint, fade)
+            } else {
+                Color4(path.tint.red, path.tint.green, path.tint.blue, fade.coerceIn(0f, 1f))
+            }
+            addRingVertex(positions, normals, colors, uvs, direction, side, halfWidthM, radiusM, color, +1f)
+            addRingVertex(positions, normals, colors, uvs, direction, side, halfWidthM, radiusM, color, -1f)
+            return base
+        }
+        var previous = if (closed) sideAt(last - 1) else null
+        var startPair = -1
+        var seamPair = -1
+        for (i in 0..last) {
+            val next = sideAt(i)
+            val incoming = previous
+            val join = if (incoming != null && next != null && Vec3.dot(incoming, next) > -0.9f) {
+                unitOf(incoming + next)
+            } else null
+            val endPair = when {
+                i == last && seamPair >= 0 -> seamPair
+                join != null -> pair(i, join)
+                i > 0 && incoming != null -> pair(i, incoming)
+                else -> -1
+            }
+            if (i == 0 && join != null) seamPair = endPair
+            if (startPair >= 0 && endPair >= 0) {
+                indices += startPair
+                indices += endPair
+                indices += endPair + 1
+                indices += startPair
+                indices += endPair + 1
+                indices += startPair + 1
+            }
+            startPair = when {
+                next == null -> -1
+                join != null -> endPair
+                else -> pair(i, next)
+            }
+            previous = next
         }
     }
 
@@ -272,13 +343,14 @@ internal fun splitOrbitRingGroups(
     groupCount: Int = ORBIT_RING_GROUP_COUNT,
 ): List<List<OrbitRingPath>> {
     val groups = List(groupCount) { ArrayList<OrbitRingPath>() }
-    val total = paths.size
-    if (total == 0 || groupCount <= 0) return groups
-    for (index in 0 until total) {
-        // 用 (index * 组数) / 总数 而不是整除后再余数，保证 1 条线也能落进第 0 组。
-        val groupIndex = ((index.toLong() * groupCount) / total)
-            .toInt().coerceIn(0, groupCount - 1)
-        groups[groupIndex].add(paths[index])
+    if (groupCount == 0) return groups
+    val planets = paths.count { it.kind == OrbitPathKind.ORBIT }
+    // 尘带的径向行必须留在同一网格中。没有尘带时，行星照常用满六组。
+    val planetGroups = if (planets < paths.size && groupCount > 1) groupCount - 1 else groupCount
+    var index = 0
+    for (path in paths) {
+        val group = if (path.kind == OrbitPathKind.ORBIT) index++ * planetGroups / planets else groupCount - 1
+        groups[group].add(path)
     }
     return groups
 }
@@ -333,6 +405,7 @@ internal const val ORBIT_RING_GROUP_ANGLE_PROBES = 8
  * 3. 某条线的采样数变了（近弧细分开关）；
  * 4. 某条线的**线宽或颜色**变了（锁定 / 解锁只改这两样）；
  * 5. 采样方向的夹角超过 [toleranceDegrees]。
+ * 6. 轨道与尘带互换，或尘带正在改变可见度。
  *
  * 第 5 条只抽查固定数量的等距采样，不逐点比较 —— 128 个点 × 数条线的方向点乘
  * 在低帧率设备上也是纯浪费，而"整条线在屏幕上的偏移"由抽查点就能代表。
@@ -361,7 +434,8 @@ internal fun orbitRingGroupChanged(
         val new = after[i]
         if (old.directions.size != new.directions.size) return true
         if (old.halfWidthDegrees != new.halfWidthDegrees) return true
-        if (old.tint != new.tint) return true
+        if (old.tint != new.tint || old.kind != new.kind) return true
+        if (new.kind != OrbitPathKind.ORBIT && old.fades.firstOrNull() != new.fades.firstOrNull()) return true
         val sampleCount = new.directions.size
         if (sampleCount == 0) continue
         val stride = maxOf(1, sampleCount / maxOf(1, probes))
@@ -415,27 +489,9 @@ private fun unitOf(vector: Vec3): Vec3? {
 }
 
 /**
- * 在球切平面内、垂直于轨道线方向的一侧。
- *
- * @param direction 球面上的点方向（单位）
- * @param tangent 轨道线的切线方向（单位）
- * @return 单位侧向量；退化时返回 `null`
- */
-private fun sideOf(direction: Vec3, tangent: Vec3): Vec3? {
-    val side =
-        Vec3(
-            direction.y * tangent.z - direction.z * tangent.y,
-            direction.z * tangent.x - direction.x * tangent.z,
-            direction.x * tangent.y - direction.y * tangent.x,
-        )
-    return unitOf(side)
-}
-
-/**
  * 写入一个外沿（`sign = +1`）或内沿（`sign = -1`）顶点。
  *
- * @param tint 顶点色（线性空间）
- * @param fade 亮度系数（0 = 完全渐隐）：与 `tint` 相乘，让近距剔除处的断头不显生硬
+ * @param color 线性颜色与顶点覆盖率
  */
 private fun addRingVertex(
     positions: MutableList<Vector3>,
@@ -446,8 +502,7 @@ private fun addRingVertex(
     side: Vec3,
     halfWidthM: Float,
     radiusM: Float,
-    tint: SkyTint,
-    fade: Float,
+    color: Color4,
     sign: Float,
 ) {
     val offset = sign * halfWidthM
@@ -459,6 +514,6 @@ private fun addRingVertex(
         )
     // 朝向球心：从房间内部任何角度看都是正面（与星点 / 天体 impostor 同约定）
     normals += Vector3(-direction.x, -direction.y, -direction.z)
-    colors += Color4(tint.red * fade, tint.green * fade, tint.blue * fade, 1f)
+    colors += color
     uvs += Vector2(0.5f, 0.5f)
 }

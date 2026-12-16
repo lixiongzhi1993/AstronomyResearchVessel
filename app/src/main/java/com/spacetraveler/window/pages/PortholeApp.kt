@@ -67,7 +67,8 @@ fun PortholeApp(
     Box(modifier = Modifier.fillMaxSize().logPanelSize("舷窗-${page.title}")) {
         when (page) {
             PortholePage.OVERVIEW -> PortholeOverviewPage(state, onNavigate, onExitToHome)
-            PortholePage.SHAPE -> PortholeShapePage(state, onBack)
+            PortholePage.SHAPE -> PortholeShapePage(state, onBack) { onNavigate(PortholePage.POINTS) }
+            PortholePage.POINTS -> PointWindowPage(state, onBack)
             PortholePage.FRAME -> PortholeFramePage(state, onBack)
             PortholePage.SAVE -> PortholeSavePage(state, onNavigate, onBack)
             PortholePage.LIST -> PortholeListPage(state, onNavigate, onBack)

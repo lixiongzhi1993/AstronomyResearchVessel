@@ -14,7 +14,7 @@ import org.junit.Test
  * 放置权威表（[PlacementRules]）的纯函数锁。
  *
  * 这张表要同时承担三件事，缺一条就会出现口径分裂：
- * 1. **R14 放置分工**（用户 2026-12-08 04:20）：驾驶组件凌空、望远镜只贴墙、星图墙地都行、
+ * 1. **R14 放置分工**（用户 2026-12-08 04:20）：驾驶组件凌空、望远镜只贴墙、星图跟手凌空、
  *    平板直接出现在眼前。以前 `placementFormOf` 说驾驶组件 `FLOOR`、
  *    `CabinPlacementCatalog` 说 `VOID_ALLOWED`、产品路径实际跟手凌空 —— 三份说法。
  * 2. **虚影盒 = 刚好包裹实物**（BUG-0310 不变式）：每个值都要能指到资产实测或装配并集。
@@ -25,7 +25,7 @@ import org.junit.Test
 class PlacementRuleTest {
 
     @Test
-    fun `R14 四行分工逐件对上_驾驶组件凌空_望远镜只贴墙_星图墙地都行_平板眼前出现`() {
+    fun `R14 四行分工逐件对上_驾驶组件凌空_望远镜只贴墙_星图跟手凌空_平板眼前出现`() {
         val cockpit = assertRule(HudInventoryItem.COCKPIT_GEAR)
         assertEquals("驾驶组件：跟手凌空", PlacementMode.HAND_FOLLOW, cockpit.mode)
         assertEquals("驾驶组件：不吸附任何承载面", PlacementForm.FREE, cockpit.surfaces)
@@ -36,8 +36,8 @@ class PlacementRuleTest {
         assertFalse("望远镜有自己的安装通道，不进 hud-4 布置", telescope.placeableByPointer)
 
         val starMap = assertRule(HudInventoryItem.STAR_MAP)
-        assertEquals("星图：墙或地", PlacementForm.EITHER, starMap.surfaces)
-        assertEquals("星图：抛物线", PlacementMode.PARABOLA, starMap.mode)
+        assertEquals("星图：不吸附任何承载面", PlacementForm.FREE, starMap.surfaces)
+        assertEquals("星图：跟手", PlacementMode.HAND_FOLLOW, starMap.mode)
         assertTrue("星图可以确认放置", starMap.placeableByPointer)
 
         val tablet = assertRule(HudInventoryItem.TABLET)
@@ -76,7 +76,7 @@ class PlacementRuleTest {
         assertEquals(Vec3(0.423f, 0.801f, 0.696f), ghostHalfExtentsM(HudInventoryItem.TELESCOPE))
         assertEquals(Vec3(2.30f, 1.282f, 2.30f), ghostHalfExtentsM(HudInventoryItem.HOVER_VEHICLE))
         assertEquals(
-            Vec3(0.411f, 0.50f, 0.409f),
+            Vec3(0.34f, (0.695f + 0.34f + 0.05f + 0.34f) * 0.5f, 0.34f + 0.055f + 0.035f),
             ghostHalfExtentsM(HudInventoryItem.STAR_MAP, immersiveCubeHalfM = null),
         )
         // 沉浸形态由调用方覆盖：半长 = 显示范围立方体半边长
@@ -91,11 +91,9 @@ class PlacementRuleTest {
         val half = ghostHalfExtentsM(HudInventoryItem.COCKPIT_GEAR)
         val union = cockpitGearUnionHalfExtentsM()
 
-        // 逐轴：表值必须**盖住**并集（不许小），且取整带不超过 4 cm（不许虚胖）。
-        // 4 cm 的依据：X 轴刻意上探 3 cm 盖住推杆外沿，留 1 cm 取整余量。
-        assertCovers("X（宽）", half.x, union.x)
-        assertCovers("Y（高）", half.y, union.y)
-        assertCovers("Z（深）", half.z, union.z)
+        assertEquals(union.x, half.x, 1e-5f)
+        assertEquals(union.y, half.y, 1e-5f)
+        assertEquals(union.z, half.z, 1e-5f)
 
         // 形态判据：扁平（宽 ≥ 3 倍高）。旧值 1.20×0.90 的高窄盒就是在这里被挡住的。
         assertTrue("宽/高=${half.x / half.y} 应 ≥ 3", half.x / half.y >= 3f)
@@ -119,27 +117,20 @@ class PlacementRuleTest {
     }
 
     @Test
-    fun `星图与望远镜的形态要求不同_同一方向上判定就不同`() {
-        val room = PlacementRoom(floorHeightM = 0f)
-        val down = Vec3(0f, -0.2f, -1f)
-        // 同一束朝前下方的射线：星图接受地面，望远镜只接受墙面 → 星图合法、望远镜不合法
-        val star = PlacementSolver.solve(PlacementForm.EITHER, Vec3(0f, 1.4f, 0f), down, room)
-        val scope = PlacementSolver.solve(PlacementForm.WALL, Vec3(0f, 1.4f, 0f), down, room)
-        assertTrue("星图落地面应合法：${star.reason}", star.valid)
-        assertFalse("望远镜落地面应非法：${scope.reason}", scope.valid)
-    }
-
-    /** 断言表值盖住并集，且不虚胖（逐轴 ≤ +4 cm）。 */
-    private fun assertCovers(axis: String, tableHalf: Float, unionHalf: Float) {
-        assertTrue(
-            "$axis：表值 ${tableHalf} 必须盖住并集 ${unionHalf}（允许 1 cm 取整偏差）",
-            tableHalf >= unionHalf - 0.01f,
-        )
-        val slackCm = (tableHalf - unionHalf) * 100f
-        assertTrue(
-            "$axis：表值 ${tableHalf} 比并集 ${unionHalf} 多出 ${"%.1f".format(slackCm)} cm，超过 4 cm 就是虚胖",
-            tableHalf <= unionHalf + 0.04f,
-        )
+    fun rotatedGearTouchesAllSixFacesOfPreviewWithoutFloorSnap() {
+        val center = Vec3(2.1f, -0.2f, -1.3f)
+        val yaw = (Math.PI / 2).toFloat()
+        val roots = CockpitLayout.gearRootsAt(CockpitLayout.gearCenterForBox(center, yaw), yawRadians = yaw)
+        val half = ghostHalfExtentsM(HudInventoryItem.COCKPIT_GEAR)
+        // 偏航 +90° 将局部 +Z 转到 +X，局部 +X 转到 -Z。
+        assertEquals(center.x - half.z, roots.consoleM.x.toFloat() - 0.276258f * CockpitLayout.CONSOLE_SCALE, 1e-5f)
+        assertEquals(center.x + half.z, roots.throttleM.x.toFloat() + 0.134f, 1e-5f)
+        assertEquals(center.z + half.x, roots.throttleM.z.toFloat() + 0.1635f, 1e-5f)
+        assertEquals(center.z - half.x, roots.joystickM.z.toFloat() - 0.102f, 1e-5f)
+        val consoleBottom = roots.consoleM.y.toFloat() + CockpitLayout.CONSOLE_LIFT_M -
+            0.15999025f * CockpitLayout.CONSOLE_SCALE
+        assertEquals(center.y - half.y, consoleBottom, 1e-5f)
+        assertEquals(center.y + half.y, roots.joystickM.y.toFloat() + 0.29f, 1e-5f)
     }
 
     /**
@@ -156,9 +147,9 @@ class PlacementRuleTest {
         val scale = CockpitLayout.CONSOLE_SCALE
         // 仪表台：世界 x 半 = 局地 z 半（转过 −90°），世界 z 半 = 局地 x 半
         val consoleHalfX = 1.000f * scale * 0.5f
-        val consoleHalfZ = 0.552f * scale * 0.5f
+        val consoleHalfZ = 0.552516f * scale * 0.5f
         val consoleCenterZ = CabinFootprints.DEFAULT_CONSOLE_Z_M
-        val consoleHalfY = 0.320f * scale * 0.5f
+        val consoleHalfY = 0.3199805f * scale * 0.5f
         val consoleMinY = CockpitLayout.CONSOLE_LIFT_M - consoleHalfY
         val consoleMaxY = CockpitLayout.CONSOLE_LIFT_M + consoleHalfY
         // 推杆（左）/ 摇杆（右）：2026-12-09 两件左右对调
@@ -169,7 +160,8 @@ class PlacementRuleTest {
         val minX = minOf(-consoleHalfX, -controlX - throttleHalf.x, controlX - joystickHalf.x)
         val maxX = maxOf(consoleHalfX, -controlX + throttleHalf.x, controlX + joystickHalf.x)
         val minY = minOf(consoleMinY, 0f)
-        val maxY = maxOf(consoleMaxY, throttleHalf.y, joystickHalf.y)
+        // 两个底座的原点在底面，顶部高度是模型全高。
+        val maxY = maxOf(consoleMaxY, throttleHalf.y * 2f, joystickHalf.y * 2f)
         val minZ = minOf(consoleCenterZ - consoleHalfZ, controlZ - throttleHalf.z)
         val maxZ = maxOf(consoleCenterZ + consoleHalfZ, controlZ + throttleHalf.z)
         return Vec3((maxX - minX) * 0.5f, (maxY - minY) * 0.5f, (maxZ - minZ) * 0.5f)

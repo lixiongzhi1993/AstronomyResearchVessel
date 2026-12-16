@@ -184,7 +184,8 @@ fun coronaArgbPixels(
     sizePx: Int,
     seed: Long,
     discEdgeRatio: Float = StarCorona.DISC_EDGE_RATIO,
-): IntArray = StarCorona.renderArgb(sizePx, seed, discEdgeRatio)
+    photosphereGlow: Boolean = true,
+): IntArray = StarCorona.renderArgb(sizePx, seed, discEdgeRatio, photosphereGlow)
 
 /**
  * 生成**日冕**贴图（灰度，强度写在 RGB、alpha 恒为 255）。
@@ -202,9 +203,10 @@ fun createCoronaTexture(
     sizePx: Int = CORONA_TEXTURE_SIZE_PX,
     seed: Long,
     discEdgeRatio: Float = StarCorona.DISC_EDGE_RATIO,
+    photosphereGlow: Boolean = true,
 ): TextureResource {
     val startedAtNanos = System.nanoTime()
-    val pixels = coronaArgbPixels(sizePx, seed, discEdgeRatio)
+    val pixels = coronaArgbPixels(sizePx, seed, discEdgeRatio, photosphereGlow)
     val bakedAtNanos = System.nanoTime()
     val texture = textureFromArgbPixels(pixels, sizePx)
     val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000
@@ -307,7 +309,7 @@ fun createLimbStructureTexture(
     appearance: StarAppearance,
 ): TextureResource {
     val startedAtNanos = System.nanoTime()
-    val pixels = StarLimbStructures.renderArgb(sizePx, appearance)
+    val pixels = StarLimbStructures.renderArgb(sizePx, appearance, includeActiveGlow = true)
     val rasterMs = (System.nanoTime() - startedAtNanos) / 1_000_000
     val texture = textureFromArgbPixels(pixels, sizePx)
     val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000

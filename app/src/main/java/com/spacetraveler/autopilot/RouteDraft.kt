@@ -68,6 +68,18 @@ data class RouteDraft(val waypoints: List<RouteTarget> = emptyList()) {
         }
 
     /** 清空所有航点。 */
+    fun moved(index: Int, to: Int): RouteDraft {
+        if (index !in waypoints.indices || to !in waypoints.indices || index == to) return this
+        return RouteDraft(waypoints.toMutableList().apply { add(to, removeAt(index)) })
+    }
+
+    fun toggled(index: Int): RouteDraft {
+        val target = waypointAt(index) ?: return this
+        if (target.targetId != null && target.systemId == null) return this
+        val action = if (target.action == RouteAction.LAND) RouteAction.FLYBY else RouteAction.LAND
+        return RouteDraft(waypoints.toMutableList().apply { set(index, target.copy(action = action, offset = null)) })
+    }
+
     fun cleared(): RouteDraft = copy(waypoints = emptyList())
 
     /**

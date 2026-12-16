@@ -268,6 +268,7 @@ object RecordLayout {
 
     /** 贴图条目名（封面之外的星球表面图）。 */
     const val ALBEDO_ENTRY: String = "albedo.png"
+    const val HEIGHT_ENTRY: String = "height.r8"
 
     /** 播放状态条目名。 */
     const val PLAYBACK_ENTRY: String = RecordPlaybackState.ENTRY_NAME

@@ -2,6 +2,7 @@ package com.spacetraveler.warp
 
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.math.RadialProjection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -17,6 +18,25 @@ import kotlin.math.abs
  * 所以"梭内直线保持直线、梭外被拧弯"可以在 JVM 上锁死。
  */
 class WarpLensTest {
+    @Test
+    fun `星系和团的角向压缩不折叠且与底盘逆投影重合`() {
+        for (tier in listOf(ThrottleTier.JUMP_SECTOR, ThrottleTier.JUMP_GROUP, ThrottleTier.JUMP_OBSERVABLE)) {
+            val k = WarpLens.projectionStrength(tier)
+            var last = -1f
+            for (step in 0..100) {
+                val r = step / 100f
+                val screen = r * RadialProjection.projectedScale(r, 0f, 1f, k)
+                assertTrue(screen > last)
+                val source = screen / kotlin.math.sqrt(1f + k * (1f - screen * screen))
+                assertEquals(r, source, 1e-5f)
+                assertEquals(screen, r * RadialProjection.projectedScale(0f, r * 3f, 3f, k), 1e-5f)
+                last = screen
+            }
+            assertEquals(1f, last, 1e-6f)
+            assertTrue(RadialProjection.projectedScale(0.5f, 0f, 1f, k) > 1.1f)
+        }
+    }
+
 
     private val identity = WarpLens.frameOf(Vec3.FORWARD)!!
 

@@ -386,10 +386,11 @@ class StarDustRig(seed: Long = DEFAULT_SEED) {
      *
      * @return `窗口下标 to 光条`；无需重烘时为 `null`
      */
-    fun takeBake(): Pair<Int, List<StarDustStreak>>? {
+    fun takeBake(allowRoutine: Boolean = true): Pair<Int, List<StarDustStreak>>? {
         if (trackedWindowCount == 0 || lastWindows.isEmpty()) return null
         pickForcedWindow()?.let { index -> return bakeWindowAt(index) }
         pickApertureOvertravelWindow()?.let { index -> return bakeWindowAt(index) }
+        if (!allowRoutine) return null
         for (step in 0 until trackedWindowCount) {
             val index = (bakeCursor + step) % trackedWindowCount
             // 休眠窗（Portal 已关）一律不烘：不清时钟、不清脏标记 ——

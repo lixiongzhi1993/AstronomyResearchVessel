@@ -5,6 +5,7 @@ import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.TransformComponent
 import com.spacetraveler.companion.CompanionSpec
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVector3
 
@@ -17,21 +18,14 @@ private const val TAG_PERCH = "SpaceTraveler"
  * ## 实体结构
  *
  * ```
- * CompanionPerchRoot（容器：位置 = 杆底座中心，绕 +Y 偏航）
+ * CompanionPerchRoot（容器：位置 = 杆底座中心，姿态由四元数表示）
  *  └── 模型（GLB：单节点 `PerchBar`，底面烘焙在 y=0）
  * ```
  *
  * ## 栖位怎么算
  *
  * 鸟的根节点在脚底，杆顶在局部 `y = 0.065`（[CompanionSpec.PERCH_TOP_LOCAL_M]，拆分脚本
- * 实测的包围盒）。所以栖位 = 杆底座 + 上方向 × 0.065。箱体是水平的，不随偏航变化。
- *
- * ## 还没做的
- *
- * 设计 §2.5 要的是"玩家自锁定抓握摆放 + 栖位相对姿态从 `prop_perch` 骨骼反解"。
- * 本轮只做**自动放置**（召唤时放到眼前地面）与调试挪位；抓握接
- * `CabinFurnitureGrab` 是下一阶段的事，`PerchRig` 已经把"世界栖位"收成一个方法，
- * 那一步只需要在抓握落定时调 [moveTo]。
+ * 实测的包围盒）。所以栖位 = 杆底座 + 杆自身的上方向 × 0.065。
  */
 class PerchRig private constructor(private val root: Entity) {
 
@@ -39,26 +33,21 @@ class PerchRig private constructor(private val root: Entity) {
     var baseM: Vec3 = Vec3.ZERO
         private set
 
-    /**
-     * 杆的偏航（弧度，绕 +Y）。
-     *
-     * 只有抓握壳需要它：杆转了 90° 之后，长边横在 X 上，"贴住杆身"与"贴住杆端"
-     * 是两处不同的空间（见 `CompanionPropShapes.perchShell`）。
-     */
-    var yawRadians: Float = 0f
+    /** 杆的内容空间朝向，模型、抓握壳与栖位共用。 */
+    var rotation: FlightQuat = FlightQuat.IDENTITY
         private set
 
     /** 鸟该站的栖位（米，内容空间）：杆顶中心。 */
-    fun perchPointM(): Vec3 = baseM + Vec3.UP * CompanionSpec.PERCH_TOP_LOCAL_M
+    fun perchPointM(): Vec3 = baseM + rotation.rotate(Vec3.UP) * CompanionSpec.PERCH_TOP_LOCAL_M
 
     /** 挪到新的位置（抓放落定 / 调试挪位）。 */
-    fun moveTo(baseM: Vec3, yawRadians: Float = 0f) {
+    fun moveTo(baseM: Vec3, rotation: FlightQuat = FlightQuat.IDENTITY) {
         this.baseM = baseM
-        this.yawRadians = yawRadians
+        this.rotation = rotation
         runCatching {
             root.components[TransformComponent::class.java]?.apply {
                 setPosition(baseM.toVector3())
-                setQuaternion(yawQuaternion(yawRadians))
+                setQuaternion(com.pico.spatial.core.math.Quat(rotation.x, rotation.y, rotation.z, rotation.w))
             }
         }.onFailure { Log.w(TAG_PERCH, "PERCH: 摆位失败 -> ${it.message}") }
     }
@@ -76,10 +65,10 @@ class PerchRig private constructor(private val root: Entity) {
          *
          * @param content 舱内场景容器
          * @param baseM 底座中心（米，内容空间）
-         * @param yawRadians 朝向（弧度）
+         * @param rotation 休息横杆的内容空间朝向
          * @return 装配好的实体；加载失败返回 `null`
          */
-        suspend fun load(content: SpatialViewContent, baseM: Vec3, yawRadians: Float = 0f): PerchRig? {
+        suspend fun load(content: SpatialViewContent, baseM: Vec3, rotation: FlightQuat = FlightQuat.IDENTITY): PerchRig? {
             val model =
                 runCatching { Entity.loadSuspend(CompanionSpec.PERCH_ASSET_PATH) }
                     .onFailure { Log.w(TAG_PERCH, "PERCH: 资产加载失败 -> ${it.message}") }
@@ -91,7 +80,7 @@ class PerchRig private constructor(private val root: Entity) {
                 root.addChild(model)
                 content.addEntity(root)
                 val rig = PerchRig(root)
-                rig.moveTo(baseM, yawRadians)
+                rig.moveTo(baseM, rotation)
                 Log.i(TAG_PERCH, "PERCH: 已生成（杆顶 y=+${CompanionSpec.PERCH_TOP_LOCAL_M} m）")
                 rig
             }
@@ -102,10 +91,4 @@ class PerchRig private constructor(private val root: Entity) {
                 .getOrNull()
         }
     }
-}
-
-/** 绕 +Y 的偏航四元数（与 `HummingbirdRig` 同口径）。 */
-private fun yawQuaternion(yawRadians: Float): com.pico.spatial.core.math.Quat {
-    val half = yawRadians * 0.5f
-    return com.pico.spatial.core.math.Quat(0f, kotlin.math.sin(half), 0f, kotlin.math.cos(half)).normalize()
 }

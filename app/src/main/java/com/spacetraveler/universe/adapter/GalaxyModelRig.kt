@@ -86,6 +86,7 @@ class GalaxyModelRig(
      * 局部坐标 = Stage 坐标，[placeAt] 不用换算）。
      */
     private val universeWorld: (() -> Entity?)? = null,
+    private val approach: Boolean = false,
 ) {
 
     /**
@@ -102,7 +103,10 @@ class GalaxyModelRig(
         val mesh: MeshResource,
         /** 这一层的材质（`close` 时释放）。 */
         val material: UnlitMaterial,
-    )
+    ) {
+        // 填充、拖迹和曝光同帧更新时，只向 SDK 写入真正变化的层。
+        var appliedLevel = Float.NaN
+    }
 
     /** 图集贴图：所有星点层共用一张（`close` 时**按 [ownsTexture] 决定**要不要释放）。 */
     private var texture: TextureResource? = null
@@ -133,6 +137,9 @@ class GalaxyModelRig(
 
     /** 当前沿视线拉伸倍率（见 [setStretch]）。 */
     private var stretch = 1f
+
+    /** 仅星系逼近有独立拖迹材质，团和离别模型仍只含普通层。 */
+    private var trailIndex = -1
 
     /** 当前可见性（只在 [setVisible] 里改）。 */
     private var visible = true
@@ -214,6 +221,7 @@ class GalaxyModelRig(
         diskRadiusM: Float,
         axisRatio: Double,
         includeDiskPlate: Boolean,
+        lensStrength: Float = 0f,
     ): GalaxyModelBuildReport? {
         // 要底盘就必须有贴片：缺料时直接失败，让调用方退回上一档表现（不许画空场景）
         if (includeDiskPlate && plate == null) {
@@ -229,6 +237,7 @@ class GalaxyModelRig(
             },
             diskRadiusM = diskRadiusM,
             axisRatio = axisRatio,
+            lensStrength = lensStrength,
             includeDiskPlate = includeDiskPlate,
         )
     }
@@ -245,6 +254,7 @@ class GalaxyModelRig(
         diskRadiusM: Float,
         axisRatio: Double,
         includeDiskPlate: Boolean,
+        lensStrength: Float = 0f,
     ): GalaxyModelBuildReport? {
         val startedAtNanos = System.nanoTime()
         close()
@@ -271,10 +281,27 @@ class GalaxyModelRig(
                     axisRatio = axisRatio,
                     // 底盘只并进第一层：再有几层星点，盘面也只有一块
                     includeDiskPlate = includeDiskPlate && index == 0,
+                    lensStrength = lensStrength,
+                    approach = approach,
+                    referencePeak = effectiveClouds.first().stars.firstOrNull()?.flux,
                 )
             }
+        val trails = if (approach && effectiveClouds.first().stars.isNotEmpty()) {
+            val bright = effectiveClouds.first()
+            createGalaxyModelMeshModel(
+                cloud = bright.copy(stars = bright.stars.take(384)),
+                atlas = atlas,
+                diskRadiusM = diskRadiusM,
+                axisRatio = axisRatio,
+                includeDiskPlate = false,
+                approach = true,
+                lensStrength = lensStrength,
+                trails = true,
+            )
+        } else null
+        if (trails != null) trailIndex = models.size
         return buildLayerEntities(
-            models = models,
+            models = if (trails != null) models + trails else models,
             atlasWidthPx = atlas.widthPx,
             atlasHeightPx = atlas.heightPx,
             starCount = effectiveClouds.sumOf { it.stars.size },
@@ -545,7 +572,7 @@ class GalaxyModelRig(
     /**
      * 设置**原地放大**倍率（逼近第 ④ 段；2026-12-11 起不再收缩距离）。
      *
-     * 三个轴同比缩放，`stretch` 再乘在局部 +Z 上（[setStretch]）。
+     * 逼近时只改平面投影，纵深固定。离别和诊断视图保留等比缩放。
      *
      * @param scale 均匀放大倍率（`1` = 建件时的盘半径；上限见 [MAX_SCALE]）
      */
@@ -554,22 +581,12 @@ class GalaxyModelRig(
         applyTransform()
     }
 
-    /**
-     * 设置沿**视线方向**的拉伸倍率（逼近第 ⑤ 段的"拉出直线光束"）。
-     *
-     * 模型局部 +Z 就是"指向观察者"的方向（见 [placeAt]），所以 `scale.z = stretch`
-     * 正好是把整盘沿视线拉长 —— 星点四边形被拉成细长的亮条，
-     * 而盘面本身因为正对视线几乎看不出变化。零几何重建。
-     *
-     * 为什么不用线几何另画一套：`streak` 的时长只有 0.6 s，
-     * 为它再建一件 6 k 顶点的网格（`MeshResource.createWithMeshModel` 0.5–1.0 s）
-     * 反而会掉一帧。拉伸同一个实体是这份时间线里最便宜的近似（§2.4 A 档）。
-     *
-     * @param stretch 拉伸倍率（`1` = 不拉伸；上限见 [MAX_STRETCH]）
-     */
+    /** 逼近用此值控制预建径向拖迹的亮度，不能将星点沿视线推到眼前。 */
     fun setStretch(stretch: Float) {
-        this.stretch = stretch.coerceIn(1f, MAX_STRETCH)
-        applyTransform()
+        val value = stretch.coerceIn(1f, MAX_STRETCH)
+        if (this.stretch == value) return
+        this.stretch = value
+        if (approach) applyLayerColors() else applyTransform()
     }
 
     /**
@@ -583,12 +600,15 @@ class GalaxyModelRig(
      */
     fun setPointFill(fraction: Float) {
         if (layers.size <= 1) return
-        val updated = FloatArray(layers.size) { index ->
-            GalaxyPointLod.layerRamp(fraction, index, layers.size)
+        val count = if (trailIndex >= 0) trailIndex else layers.size
+        var changed = false
+        for (index in 0 until count) {
+            val next = GalaxyPointLod.layerRamp(fraction, index, count)
+            if (layerRamps[index] == next) continue
+            layerRamps[index] = next
+            changed = true
         }
-        if (updated.contentEquals(layerRamps)) return
-        layerRamps = updated
-        applyLayerColors()
+        if (changed) applyLayerColors()
     }
 
     /**
@@ -626,6 +646,8 @@ class GalaxyModelRig(
                 .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 释放材质失败 -> ${it.message}") }
         }
         layers.clear()
+        trailIndex = -1
+        stretch = 1f
         hostedWorld = null
         val current = texture
         texture = null
@@ -645,7 +667,7 @@ class GalaxyModelRig(
         for (layer in layers) {
             val transform = layer.entity.components?.get(TransformComponent::class.java) ?: continue
             // 每个实体一份新的向量：平台可能持有引用，共用同一个实例会互相改写
-            runCatching { transform.setScaleVector(Vector3(scale, scale, scale * stretch)) }
+            runCatching { transform.setScaleVector(Vector3(scale, scale, if (approach) 1f else scale * stretch)) }
                 .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置缩放失败 -> ${it.message}") }
         }
     }
@@ -654,8 +676,12 @@ class GalaxyModelRig(
     private fun applyLayerColors() {
         for ((index, layer) in layers.withIndex()) {
             val ramp = layerRamps.getOrElse(index) { if (index == 0) 1f else 0f }
-            val level = exposure * ramp
+            val level = exposure * if (index == trailIndex) {
+                ((stretch - 1f) / 7f).coerceIn(0f, 1f)
+            } else ramp
+            if (level == layer.appliedLevel) continue
             runCatching { layer.material.setBaseColor(Color4(level, level, level, 1f)) }
+                .onSuccess { layer.appliedLevel = level }
                 .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置曝光失败 -> ${it.message}") }
         }
     }
@@ -760,7 +786,7 @@ class GalaxyModelRig(
         const val MAX_SCALE = GalaxyPointLod.MAX_IN_PLACE_SCALE
 
         /** 放大倍率下限：小于 0.05 的点云只剩像素级噪点，没有意义。 */
-        const val MIN_SCALE = 0.05f
+        const val MIN_SCALE = 0.001f
     }
 }
 

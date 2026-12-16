@@ -25,8 +25,6 @@ object CockpitControlButtonsRasterizer {
     /** 速度按钮的琥珀色（与指向光标 / HUD 强调色同族）。 */
     private val SPEED_COLOR = Color.rgb(255, 208, 116)
 
-    /** 模式按钮的青色（与确认类动作同族，和速度按钮区分开）。 */
-    private val MODE_COLOR = Color.rgb(96, 224, 196)
 
     /** 置灰：低饱和冷灰。 */
     private val DISABLED_COLOR = Color.rgb(96, 104, 116)
@@ -49,7 +47,7 @@ object CockpitControlButtonsRasterizer {
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.TRANSPARENT)
         val typeface = HudPanelRasterizer.chooseTypeface()
-        val baseColor = if (panel == Panel.STICK) MODE_COLOR else SPEED_COLOR
+        val baseColor = SPEED_COLOR
         for (button in CockpitControlLayout.buttonsOf(panel)) {
             val bounds = CockpitControlLayout.chipBounds(panel, button) ?: continue
             val rect =

@@ -204,7 +204,7 @@ class MusicBoxRecordTest {
             appearance = PlanetAppearance.of(PlanetPreset.EARTHLIKE, 5L),
             rings = null,
             model = BodyModelSpec(),
-            bake = BodyBakeSpec(),
+            bake = BodyBakeSpec(recipeVersion = 1), // 旧版唱片没有高度图
         )
         val body = BodyDescriptorCodec.encode(descriptor).toByteArray()
         val track = ByteArray(2048) { (it % 251).toByte() }

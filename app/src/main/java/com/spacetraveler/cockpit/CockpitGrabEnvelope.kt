@@ -168,28 +168,8 @@ object CockpitGrabEnvelope {
     // 中央仪表台（`cockpit/console.glb`）：Stage 包络 1.094 × 0.350 × 0.604 m
     // ------------------------------------------------------------------
 
-    /**
-     * 仪表台模型局部尺寸（米，未缩放）：`cockpit/SOURCE.md` 的 `console.glb` 实测包络
-     * `0.552 × 0.320 × 1.000`（X 宽 / Y 高 / Z 长）。
-     */
-    private const val CONSOLE_LOCAL_WIDTH_M = 0.552f
-    private const val CONSOLE_LOCAL_HEIGHT_M = 0.320f
-    private const val CONSOLE_LOCAL_LENGTH_M = 1.000f
-
-    /**
-     * 仪表台在**装配根局部**的半尺寸（米）。
-     *
-     * 局部口径沿用模型：`x` = 宽（0.552 × 缩放）、`z` = 长（1.000 × 缩放）、
-     * `y` = 高（0.320 × 缩放 = 0.350，与 `CONSOLE_LIFT_M` 一致，原点在几何中心）。
-     * 不要在这里预先绕 −90°：那个朝向由装配根的当前姿态给（[shellsOf] 会转），
-     * 预先转一次再被根转一次，变成转了 180°。
-     */
-    private val CONSOLE_HALF_LOCAL_M: Vec3 =
-        Vec3(
-            x = CONSOLE_LOCAL_WIDTH_M * CockpitLayout.CONSOLE_SCALE / 2f,
-            y = CONSOLE_LOCAL_HEIGHT_M * CockpitLayout.CONSOLE_SCALE / 2f,
-            z = CONSOLE_LOCAL_LENGTH_M * CockpitLayout.CONSOLE_SCALE / 2f,
-        )
+    /** 外壳由装配根旋转到世界空间，这里保留模型局部轴。 */
+    private val CONSOLE_HALF_LOCAL_M = CockpitLayout.CONSOLE_HALF_LOCAL_M
 
     /** 仪表台中心高度（米）：装配根在地板，模型抬到 `CONSOLE_LIFT_M`。 */
     private const val CONSOLE_CENTER_Y_M = CockpitLayout.CONSOLE_LIFT_M
@@ -290,8 +270,8 @@ object CockpitGrabEnvelope {
      */
     fun envelopeHalfExtentsM(partId: String): Vec3? =
         when (partId) {
-            GrabCatalog.joystick.id -> Vec3(0.102f, 0.145f, 0.098f)
-            GrabCatalog.throttle.id -> Vec3(0.1635f, 0.100f, 0.134f)
+            GrabCatalog.joystick.id -> CockpitLayout.JOYSTICK_HALF_LOCAL_M
+            GrabCatalog.throttle.id -> CockpitLayout.THROTTLE_HALF_LOCAL_M
             GrabCatalog.console.id -> CONSOLE_HALF_LOCAL_M
             GrabCatalog.joystickLever.id ->
                 // 射线判据只取长度当外接球半径：轴杆口径 + 握把深度，够包住整根杆。

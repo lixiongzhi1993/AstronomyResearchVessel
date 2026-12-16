@@ -1,5 +1,8 @@
 package com.spacetraveler.musicbox.adapter
 
+import com.spacetraveler.celestial.appearance.PlanetAppearance
+import com.spacetraveler.celestial.appearance.PlanetPreset
+import com.spacetraveler.math.fnv1a64
 import com.spacetraveler.musicbox.CollectRules
 import com.spacetraveler.musicbox.body.BodyBakeSpec
 import com.spacetraveler.musicbox.body.BodyDescriptor
@@ -10,7 +13,10 @@ import com.spacetraveler.planet.BodyScale
 import com.spacetraveler.planet.PlanetSurfaceKind
 import com.spacetraveler.surface.PlanetAppearanceSource
 import com.spacetraveler.universe.PlanetLanding
+import com.spacetraveler.universe.PlanetRings
 import com.spacetraveler.universe.PlanetarySystem
+import com.spacetraveler.universe.SystemCenterKind
+import com.spacetraveler.universe.centerDesignationOf
 
 /**
  * 「附近天体」在**本系里**的身份引用。
@@ -22,14 +28,15 @@ import com.spacetraveler.universe.PlanetarySystem
  * 换系 / 换天体时一眼能看出变了没有；真正的对象由 [NearbyCollectTarget.system] 现查，
  * 于是行星系重生成之后也不会拿着一颗已经不在系里的旧对象。
  *
- * 中心天体（恒星 / 中子星 / 白矮星 / 黑洞）也留了一档：它**能被选中显示**
- * （玩家贴着光球飞时「附近天体」就是它），但 [NearbyCollectSource.descriptorOf] 会拒绝收藏 ——
- * 它没有反照率地表，烘焙出来的贴图会是黑的。
+ * 中心天体使用独立的光球或黑洞外观，和行星、卫星共用收藏距离判定。
  */
 sealed interface NearbyBodyRef {
 
     /** 行星系中心天体（发光体或黑洞）。 */
     data object Center : NearbyBodyRef
+
+    /** 绕中心公转的白矮星或中子星。 */
+    data class CompanionStar(val index: Int) : NearbyBodyRef
 
     /**
      * 行星。
@@ -108,11 +115,16 @@ object NearbyCollectSource {
      * 由「附近天体」造一份可落盘的档案。
      *
      * @param target 宿主喂来的最近天体
-     * @return 档案；`null` = 这颗天体没有可烘焙的反照率地表（中心天体：恒星 / 黑洞）
+     * @return 档案；`null` = 引用失效或没有有效半径
      */
     fun descriptorOf(target: NearbyCollectTarget): BodyDescriptor? =
         when (val ref = target.ref) {
-            NearbyBodyRef.Center -> null
+            NearbyBodyRef.Center -> stellarDescriptor(
+                target, centerDesignationOf(target.system.id), target.system.centerKind, target.system.centerMassSolar,
+            )
+            is NearbyBodyRef.CompanionStar -> target.system.companions.getOrNull(ref.index)?.let {
+                stellarDescriptor(target, it.name, it.kind, it.massSolar)
+            }
             is NearbyBodyRef.Planet -> {
                 val planet = target.system.planets.getOrNull(ref.index)
                 if (planet == null) {
@@ -125,6 +137,7 @@ object NearbyCollectSource {
                         bodyClass = planet.kind.name,
                         landingClass = PlanetLanding.landingClassOf(planet).name,
                         appearanceKind = PlanetLanding.surfaceKindOf(planet),
+                        planetName = planet.name,
                     )
                 }
             }
@@ -146,6 +159,37 @@ object NearbyCollectSource {
             }
         }
 
+    private fun stellarDescriptor(
+        target: NearbyCollectTarget,
+        id: String,
+        kind: SystemCenterKind,
+        massSolar: Double,
+    ): BodyDescriptor? {
+        val system = target.system
+        val radiusM = PlanetLanding.centerProfileOf(kind, massSolar)?.surfaceRadiusM ?: return null
+        val radiusKm = radiusM / METERS_PER_KILOMETER
+        // 虚拟星系的显示名会随观察方向变。商店与附近收藏必须指向同一个中心。
+        val seed = fnv1a64("star/$id")
+        return BodyDescriptor(
+            identity = BodyIdentity(
+                fingerprint = BodyIdentityCodec.fingerprintOf(system.id, id, radiusKm, seed),
+                originSystemId = system.id,
+                originBodyLabel = target.label,
+                displayName = target.label,
+                bodyClass = kind.name,
+                landingClass = PlanetLanding.landingClassOfCenter(kind).name,
+                radiusKm = radiusKm,
+                collectedAtMs = System.currentTimeMillis(),
+            ),
+            // 兼容 v1 的必填外观字段。光球使用独立采样器，不使用地表色板。
+            appearance = PlanetAppearance.of(PlanetPreset.MOON, seed),
+            stellarTemperatureK = kind.temperatureK(massSolar),
+            rings = null,
+            model = BodyModelSpec(),
+            bake = BodyBakeSpec(),
+        )
+    }
+
     /**
      * 四段档案的公共装配。
      *
@@ -163,7 +207,9 @@ object NearbyCollectSource {
         bodyClass: String,
         landingClass: String,
         appearanceKind: PlanetSurfaceKind,
+        planetName: String? = null,
     ): BodyDescriptor {
+        val rings = planetName?.let { PlanetRings.ringSystemOf(it, scale.seed) }
         val radiusKm = scale.radiusM / METERS_PER_KILOMETER
         return BodyDescriptor(
             identity =
@@ -180,9 +226,9 @@ object NearbyCollectSource {
                     collectedAtMs = System.currentTimeMillis(),
                 ),
             appearance = PlanetAppearanceSource.appearanceOf(kind = appearanceKind, body = scale),
-            // 本轮星环只存不画（设计 §4.2 第 3 条），行星 / 卫星都还没有环配方 → 恒 null
-            rings = null,
-            model = BodyModelSpec(),
+            // 离线环带与用户外观包在后台定格，未提供图片时沿用程序星环。
+            rings = rings,
+            model = BodyModelSpec(hasRingMesh = rings != null),
             bake = BodyBakeSpec(),
         )
     }

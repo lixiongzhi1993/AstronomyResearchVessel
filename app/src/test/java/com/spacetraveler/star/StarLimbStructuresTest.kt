@@ -48,6 +48,20 @@ class StarLimbStructuresTest {
     }
 
     @Test
+    fun `星面亮斑散射只进入开启光晕的恒星图层`() {
+        val size = 192
+        val activity = StarLimbStructures.renderArgb(size, activeAppearance, includeActiveGlow = true)
+        val quiet = StarLimbStructures.renderArgb(size, quietAppearance, includeActiveGlow = true)
+        assertTrue(quiet.all { it == OPAQUE_BLACK })
+        val levels = (size / 3 until 2 * size / 3).flatMap { y ->
+            (size / 3 until 2 * size / 3).map { x -> activity[y * size + x] and 255 }
+        }
+        assertTrue("亮区需要局部增强", levels.max() > 55)
+        assertTrue("暗部需要保留原有细节", levels.min() < 8)
+        assertTrue("不能铺成均匀蒙层", levels.distinct().size > 20)
+    }
+
+    @Test
     fun `太阳档有结构且条数在 2 到 6 之间`() {
         assertTrue(StarLimbStructures.hasStructures(activeAppearance))
         val arcs = StarLimbStructures.arcCount(activeAppearance)

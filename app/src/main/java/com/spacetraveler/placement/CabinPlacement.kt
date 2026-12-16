@@ -18,7 +18,7 @@ enum class CabinPlacementRule {
     /** 必须贴墙放置。 */
     WALL_ONLY,
 
-    /** 必须贴墙或贴地（沉浸式星图）。 */
+    /** 必须贴墙或贴地。 */
     WALL_OR_FLOOR,
 }
 
@@ -63,9 +63,9 @@ object CabinPlacementCatalog {
     /** 天文望远镜：必须贴墙（球冠窗只能长在竖直墙面上）。 */
     val telescope = CabinPlacementSpec("telescope", "天文望远镜", CabinPlacementRule.WALL_ONLY, hasVolume = true)
 
-    /** 沉浸式星图：必须贴墙或贴地；内部无体积，但与房间墙壁有体积碰撞。 */
+    /** 沉浸式星图允许跟手凌空放置。 */
     val starMap =
-        CabinPlacementSpec("starmap", "沉浸式星图", CabinPlacementRule.WALL_OR_FLOOR, hasVolume = false)
+        CabinPlacementSpec("starmap", "沉浸式星图", CabinPlacementRule.VOID_ALLOWED, hasVolume = false)
 
     /** 全部规则（顺序固定，便于日志复现）。 */
     val all: List<CabinPlacementSpec> = listOf(throttle, joystick, console, tablet, porthole, telescope, starMap)

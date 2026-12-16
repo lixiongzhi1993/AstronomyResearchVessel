@@ -518,7 +518,7 @@ internal class SurfaceBandAssembly(
             )
         }
         // 中心天体：恒星 / 中子星 / 白矮星走光球；黑洞走**视界地表**（纯黑地面 + 透镜天穹）
-        val surface = centerBodySurfaceOf(geometry.body, starSeedOf(geometry.body.label)) ?: return null
+        val surface = centerBodySurfaceOf(geometry.body, starSeedOf(geometry.body.label), system.centerTemperatureK) ?: return null
         if (surface.style == CenterBodySurfaceStyle.ACCRETION_SHADOW) {
             // 视界半径与停靠面同源：`PlanetLanding.centerProfileOf` 的 `surfaceRadiusM`。
             // 取不到（质量非法）时退回远场发光区尺寸 —— 至少不会把半径算成 0 而整幅跳过。
@@ -541,6 +541,7 @@ internal class SurfaceBandAssembly(
             centerDirectionUnit = geometry.centerDirection,
             eyeDistanceM = geometry.distanceAu * AstronomicalUnit.METERS_PER_AU,
             exposureGain = surfaceExposureGainOf(geometry),
+            photosphereGlow = surface.style == CenterBodySurfaceStyle.PHOTOSPHERE,
         )
     }
 

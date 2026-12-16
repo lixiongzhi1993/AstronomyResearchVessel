@@ -3,16 +3,17 @@ package com.spacetraveler.musicbox.adapter
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import com.spacetraveler.musicbox.CollectedBody
-import com.spacetraveler.musicbox.body.BodyBake
 import com.spacetraveler.musicbox.body.BodyBakeKey
+import com.spacetraveler.musicbox.body.BodyBakeSpec
 import com.spacetraveler.musicbox.body.BodyDescriptor
 import com.spacetraveler.musicbox.body.BodyDescriptorCodec
+import com.spacetraveler.musicbox.body.BodyRelief
+import com.spacetraveler.musicbox.body.BodyRing
 import com.spacetraveler.musicbox.record.RecordBuildStage
 import com.spacetraveler.musicbox.record.RecordContainer
 import com.spacetraveler.musicbox.record.RecordEntry
@@ -22,12 +23,12 @@ import com.spacetraveler.musicbox.record.RecordManifest
 import com.spacetraveler.musicbox.record.RecordPlaybackMode
 import com.spacetraveler.musicbox.record.RecordPlaybackState
 import com.spacetraveler.musicbox.record.RecordPlaybackStateCodec
+import com.spacetraveler.musicbox.record.RecordSurface
 import com.spacetraveler.musicbox.record.RecordWriteSpec
 import com.spacetraveler.musicbox.track.TrackCandidate
 import com.spacetraveler.musicbox.track.TrackImportRules
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.security.MessageDigest
 import java.util.UUID
@@ -56,11 +57,9 @@ class MusicBoxRecordStore(context: Context) {
     private val appContext: Context = context.applicationContext
     private val resolver: ContentResolver get() = appContext.contentResolver
 
-    /**
-     * 贴图缓存（反照率 PNG / 封面 JPEG）。
-     *
-     * 同一配方重复生成时直接复用编码后的字节；缓存坏掉会当场重烘，不影响正确性。
-     */
+    internal val surfaces = BodySurfaceBaker(appContext)
+
+    /** 只缓存可重新生成的封面。颜色和高度属于收藏档案。 */
     private val bakeCache: BodyBakeCache = BodyBakeCache(File(appContext.filesDir, BAKE_DIR))
 
     /** 唱片目录（不存在时创建）。 */
@@ -69,6 +68,23 @@ class MusicBoxRecordStore(context: Context) {
 
     /** 一张唱片的文件（**不保证存在**）。 */
     fun recordFile(recordId: String): File = File(recordsDir(), "$recordId.jpg")
+
+    /** APK 内只读唱片不落第二份。每次读取由 AssetManager 定位到资源自身的起点。 */
+    private val earthInput by lazy {
+        runCatching {
+            val length = appContext.assets.openFd(EarthRecord.ASSET).use { it.length }
+            RecordInput(length) { appContext.assets.open(EarthRecord.ASSET, android.content.res.AssetManager.ACCESS_RANDOM) }
+        }.onFailure { Log.w(TAG, "MUSICBOX: 无法打开地球示例唱片", it) }.getOrNull()
+    }
+
+    /** 预设只允许本地修改播放模式，清单与原始文件仍由安装包提供。 */
+    private val presetModes by lazy { appContext.getSharedPreferences("musicbox-preset-modes", Context.MODE_PRIVATE) }
+
+    private fun inputOf(recordId: String): RecordInput? =
+        if (recordId == EarthRecord.ID) earthInput else recordFile(recordId).takeIf { it.isFile }?.let(::RecordInput)
+
+    /** 列表与调试摘要共用的完整容器字节数。 */
+    internal fun lengthOf(recordId: String): Long = inputOf(recordId)?.length ?: 0L
 
     /** 解包音轨的缓存目录（按唱片 id 隔离）。 */
     private fun unpackDir(recordId: String): File =
@@ -83,10 +99,12 @@ class MusicBoxRecordStore(context: Context) {
 
     /** 删除一张唱片文件（库里挂着的引用由 `CelestialLibrary` 负责摘）。 */
     fun delete(recordId: String): Boolean {
-        val file = recordFile(recordId)
-        val deleted = if (file.exists()) file.delete() else false
         unpackDir(recordId).deleteRecursively()
-        return deleted
+        if (recordId == EarthRecord.ID) {
+            // 删除后若立刻退出，异步写可能留下上一次的播放模式。
+            return presetModes.edit().remove(recordId).commit()
+        }
+        return recordFile(recordId).delete()
     }
 
     // ---- 音轨导入 ----
@@ -193,6 +211,7 @@ class MusicBoxRecordStore(context: Context) {
 
     /** 生成失败原因。 */
     enum class Reason {
+        SPECIAL_BODY,
         /** 曲目列表不通过规则（0 首 / >10 首 / 非音频 / 超 500 MiB）。 */
         TRACKS_REJECTED,
 
@@ -241,10 +260,12 @@ class MusicBoxRecordStore(context: Context) {
         nowMs: Long = System.currentTimeMillis(),
         onStage: (RecordBuildStage) -> Unit = {},
     ): BuildResult {
+        if (!body.canMakeRecord || !descriptor.canMakeRecord) {
+            return BuildResult.Failed(Reason.SPECIAL_BODY, "特殊天体无法制作唱片")
+        }
         onStage(RecordBuildStage.PREPARING)
         val rejection = TrackImportRules.rejectBuilding(tracks)
         if (rejection != null) return BuildResult.Failed(Reason.TRACKS_REJECTED, rejection.name)
-        val bodyBytes = BodyDescriptorCodec.encode(descriptor).toByteArray(Charsets.UTF_8)
         val playback = RecordPlaybackState(
             mode = mode,
             trackIndex = 0,
@@ -257,36 +278,18 @@ class MusicBoxRecordStore(context: Context) {
         // 没有分段读数就只能猜是"光栅慢"还是"写盘慢"（见 BUG-0319 的排查记录）。
         val bakeStartMs = System.currentTimeMillis()
         onStage(RecordBuildStage.BAKING_ALBEDO)
-        val albedoKey =
-            BodyBakeKey.albedo(
-                appearance = descriptor.appearance,
-                recipeVersion = descriptor.bake.recipeVersion,
-                width = ALBEDO_WIDTH,
-                height = ALBEDO_HEIGHT,
-            )
-        val albedoBytes =
-            bakeCache.albedoPng(albedoKey) {
-                encodePng(
-                    BodyBake.bakeAlbedo(descriptor.appearance, ALBEDO_WIDTH, ALBEDO_HEIGHT),
-                    ALBEDO_WIDTH,
-                    ALBEDO_HEIGHT,
-                )
-            } ?: return BuildResult.Failed(Reason.WRITE_FAILED, "albedo 编码失败")
+        val surface = runCatching { surfaces.snapshot(descriptor) }.getOrElse {
+            return BuildResult.Failed(Reason.WRITE_FAILED, "视差贴图生成失败：${it.message}")
+        }
         onStage(RecordBuildStage.BAKING_COVER)
-        val coverKey =
-            BodyBakeKey.icon(
-                appearance = descriptor.appearance,
-                recipeVersion = descriptor.bake.recipeVersion,
-                size = COVER_SIZE,
-            )
-        val coverBytes =
-            bakeCache.iconJpeg(coverKey) {
-                encodeJpeg(
-                    BodyBake.bakeIcon(descriptor.appearance, COVER_SIZE),
-                    COVER_SIZE,
-                    COVER_SIZE,
-                )
-            } ?: return BuildResult.Failed(Reason.WRITE_FAILED, "封面编码失败")
+        // 同一配方可装载不同的离线全球图。封面缓存按实际像素哈希隔离。
+        val coverKey = BodyBakeKey.icon(
+            descriptor.appearance, BodyBakeSpec.RECIPE_VERSION, COVER_SIZE, surface.albedoHash, surface.ring,
+        )
+        val coverBytes = bakeCache.iconJpeg(coverKey) {
+            encodeJpeg(BodySurfaceBaker.icon(descriptor, surface, COVER_SIZE), COVER_SIZE, COVER_SIZE)
+        } ?: return BuildResult.Failed(Reason.WRITE_FAILED, "封面编码失败")
+        val bodyBytes = BodyDescriptorCodec.encode(surface.archive(descriptor, coverBytes)).toByteArray()
         val bakeMs = System.currentTimeMillis() - bakeStartMs
         // 源音频的**真实**长度：清单里的 offset/length 必须与写入字节一致，
         // 用候选对象的 sizeBytes 会在"文件被替换 / URI 报告大小不准"时写出越界条目。
@@ -294,10 +297,15 @@ class MusicBoxRecordStore(context: Context) {
         val sourceStartMs = System.currentTimeMillis()
         val sourceLengths = tracks.map { sourceLength(it) ?: return BuildResult.Failed(Reason.SOURCE_FAILED, it.displayName) }
         val sourceMs = System.currentTimeMillis() - sourceStartMs
-        val entrySpecs = ArrayList<RecordLayout.EntrySpec>(tracks.size + 3)
-        entrySpecs += RecordLayout.EntrySpec(RecordLayout.BODY_ENTRY, bodyBytes.size.toLong())
-        entrySpecs += RecordLayout.EntrySpec(RecordLayout.ALBEDO_ENTRY, albedoBytes.size.toLong())
-        entrySpecs += RecordLayout.EntrySpec(RecordLayout.PLAYBACK_ENTRY, playbackBytes.size.toLong())
+        val payloadBytes = mapOf(
+            RecordLayout.BODY_ENTRY to bodyBytes,
+            RecordLayout.ALBEDO_ENTRY to surface.albedo,
+            RecordLayout.HEIGHT_ENTRY to surface.height,
+            RecordLayout.PLAYBACK_ENTRY to playbackBytes,
+        )
+        val entrySpecs = payloadBytes.map { (name, bytes) ->
+            RecordLayout.EntrySpec(name, bytes.size.toLong())
+        }.toMutableList()
         tracks.forEachIndexed { index, track ->
             entrySpecs += RecordLayout.EntrySpec(
                 name = com.spacetraveler.musicbox.record.RecordLimits.trackEntryName(index + 1, track.extension),
@@ -335,11 +343,6 @@ class MusicBoxRecordStore(context: Context) {
         val ordered = (dryRun as RecordLayout.Result.Ok).entries
         val target = recordFile(recordId)
         val digest = MessageDigest.getInstance("SHA-256")
-        val payloadBytes = mapOf(
-            RecordLayout.BODY_ENTRY to bodyBytes,
-            RecordLayout.ALBEDO_ENTRY to albedoBytes,
-            RecordLayout.PLAYBACK_ENTRY to playbackBytes,
-        )
         onStage(RecordBuildStage.WRITING)
         val writeStartMs = System.currentTimeMillis()
         val written = runCatching {
@@ -399,12 +402,55 @@ class MusicBoxRecordStore(context: Context) {
 
     /** 生成后自检：走与外来回读**同一条**门禁（结构 / CRC / 内容哈希）。 */
     private fun verifyFile(file: File): String? {
-        val source = FileByteSource(file)
+        val source = RecordInput(file)
         return when (val result = com.spacetraveler.musicbox.record.RecordImportGuard.inspect(source)) {
             is com.spacetraveler.musicbox.record.RecordImportGuard.Result.Accepted -> null
             is com.spacetraveler.musicbox.record.RecordImportGuard.Result.Rejected ->
                 "${result.reason}:${result.detail}"
         }
+    }
+
+    /** 仅按清单读取图像条目，不在切换尺寸时解包、扫描音轨。v1 从原图补出相对高度。 */
+    internal fun surfaceOf(recordId: String?, descriptor: BodyDescriptor): RecordSurface {
+        if (recordId != null) {
+            runCatching { embeddedSurface(recordId, descriptor.identity.fingerprint) }
+                .onFailure { Log.w(TAG, "MUSICBOX: 内嵌贴图无法读取 $recordId", it) }
+                .getOrNull()?.let { return surfaces.withLegacyRing(descriptor, it) }
+        }
+        return surfaces.snapshot(descriptor)
+    }
+
+    /** 本地配方缺失时仍可凭唱片本身恢复。只读小档案，像素在工作线程按需加载。 */
+    internal fun archivedDescriptor(recordId: String, key: String): BodyDescriptor? {
+        val manifest = manifestOf(recordId) ?: return null
+        if (manifest.bodyFingerprint != key) return null
+        return readDescriptor(inputOf(recordId) ?: return null, manifest)
+    }
+
+    private fun readDescriptor(file: RecordInput, manifest: RecordManifest): BodyDescriptor? {
+        val entry = manifest.entry(RecordLayout.BODY_ENTRY) ?: return null
+        if (entry.length !in 1L..RecordSurface.MAX_DESCRIPTOR_BYTES.toLong()) return null
+        val bytes = file.read(entry.offset, entry.length.toInt()) ?: return null
+        return BodyDescriptorCodec.decode(bytes.toString(Charsets.UTF_8))
+            ?.takeIf { it.identity.fingerprint == manifest.bodyFingerprint }
+    }
+
+    private fun embeddedSurface(recordId: String, key: String): RecordSurface? {
+        val manifest = manifestOf(recordId) ?: return null
+        if (manifest.bodyFingerprint != key) return null
+        val file = inputOf(recordId) ?: return null
+        fun load(name: String, limit: Int): ByteArray? {
+            val entry = manifest.entry(name) ?: return null
+            if (entry.length !in 1L..limit.toLong()) return null
+            return file.read(entry.offset, entry.length.toInt())
+        }
+        val archived = readDescriptor(file, manifest) ?: return null
+        if (archived.bake.recipeVersion >= 2) return RecordSurface.read(archived, ::load)
+        val png = load(RecordLayout.ALBEDO_ENTRY, RecordSurface.MAX_LEGACY_PNG_BYTES) ?: return null
+        val width = RecordSurface.pngWidth(png) ?: return null
+        val colors = BodySurfaceBaker.decodeAlbedo(png, BodyRelief.WIDTH)
+        val height = BodyRelief.fromColor(colors, BodyRelief.WIDTH)
+        return RecordSurface(png, height, width, BodyRing.fromDescriptor(archived))
     }
 
     // ---- 读唱片 / 解包音轨 ----
@@ -415,41 +461,32 @@ class MusicBoxRecordStore(context: Context) {
      * @return 音轨列表（可能为空 = 文件读不出来）；调用方据此决定"能不能播"
      */
     fun unpackTracks(recordId: String): List<UnpackedTrack> {
-        val file = recordFile(recordId)
-        if (!file.isFile) return emptyList()
-        val manifest = manifestOf(file) ?: return emptyList()
+        val input = inputOf(recordId) ?: return emptyList()
+        val manifest = input.manifest() ?: return emptyList()
         val dir = unpackDir(recordId)
         return runCatching {
-            RandomAccessFile(file, "r").use { raf ->
-                manifest.tracks().mapNotNull { entry ->
-                    val target = File(dir, entry.name.replace('/', '_'))
-                    if (!target.isFile || target.length() != entry.length) {
-                        raf.seek(entry.offset)
-                        FileOutputStream(target).use { out ->
-                            val buffer = ByteArray(COPY_BUFFER)
-                            var remaining = entry.length
-                            while (remaining > 0L) {
-                                val chunk = minOf(remaining, buffer.size.toLong()).toInt()
-                                val read = raf.read(buffer, 0, chunk)
-                                if (read <= 0) error("读取 ${entry.name} 提前结束")
-                                out.write(buffer, 0, read)
-                                remaining -= read
-                            }
-                        }
-                    }
-                    UnpackedTrack(
-                        name = entry.name,
-                        title = entry.title.orEmpty(),
-                        durationMs = entry.durationMs ?: 0L,
-                        absolutePath = target.absolutePath,
-                    )
-                }
+            val buffer = ByteArray(COPY_BUFFER)
+            manifest.tracks().map { entry ->
+                val target = File(dir, entry.name.replace('/', '_'))
+                input.unpack(entry, target, buffer)
+                UnpackedTrack(
+                    name = entry.name,
+                    title = entry.title.orEmpty(),
+                    durationMs = entry.durationMs ?: 0L,
+                    absolutePath = target.absolutePath,
+                )
             }
         }.onFailure { Log.w(TAG, "MUSICBOX: 解包音轨失败 $recordId -> ${it.message}") }.getOrDefault(emptyList())
     }
 
     /** 读一张唱片的清单（不校验内容哈希；用于列表与调试读数）。 */
-    fun manifestOf(recordId: String): RecordManifest? = manifestOf(recordFile(recordId))
+    fun manifestOf(recordId: String): RecordManifest? {
+        val manifest = inputOf(recordId)?.manifest()?.takeIf { it.recordId == recordId } ?: return null
+        if (recordId != EarthRecord.ID) return manifest
+        val saved = presetModes.getString(recordId, null) ?: return manifest
+        val mode = RecordPlaybackMode.entries.firstOrNull { it.name == saved } ?: return manifest
+        return manifest.copy(mode = mode)
+    }
 
     /**
      * **原地重写清单**（只改身份 / 模式 / 谱系这类小字段）。
@@ -468,6 +505,12 @@ class MusicBoxRecordStore(context: Context) {
         recordId: String,
         transform: (RecordManifest) -> RecordManifest,
     ): RecordManifest? {
+        if (recordId == EarthRecord.ID) {
+            val current = manifestOf(recordId) ?: return null
+            val next = transform(current)
+            if (next != current.copy(mode = next.mode)) return null
+            return next.takeIf { presetModes.edit().putString(recordId, next.mode.name).commit() }
+        }
         val file = recordFile(recordId)
         if (!file.isFile) return null
         return runCatching {
@@ -503,37 +546,11 @@ class MusicBoxRecordStore(context: Context) {
 
     /** 读文件里记录的播放状态；缺 `playback.json` 或损坏时返回 `null`。 */
     fun playbackStateOf(recordId: String): RecordPlaybackState? {
-        val file = recordFile(recordId)
-        if (!file.isFile) return null
-        return runCatching {
-            val manifest = manifestOf(file) ?: return null
-            val entry = manifest.entry(RecordPlaybackState.ENTRY_NAME) ?: return null
-            RandomAccessFile(file, "r").use { raf ->
-                raf.seek(entry.offset)
-                val bytes = ByteArray(entry.length.toInt())
-                raf.readFully(bytes)
-                RecordPlaybackStateCodec.decode(bytes.toString(Charsets.UTF_8))
-            }
-        }.getOrNull()
-    }
-
-    private fun manifestOf(file: File): RecordManifest? {
-        if (!file.isFile) return null
-        return runCatching {
-            RandomAccessFile(file, "r").use { raf ->
-                val length = raf.length()
-                if (length < RecordContainer.MIN_FILE_BYTES) return null
-                val footerBytes = ByteArray(RecordContainer.FOOTER_SIZE)
-                raf.seek(length - RecordContainer.FOOTER_SIZE)
-                raf.readFully(footerBytes)
-                val footer = RecordContainer.decodeFooter(footerBytes) ?: return null
-                val manifestBytes = ByteArray(footer.manifestLength)
-                raf.seek(footer.manifestOffset)
-                raf.readFully(manifestBytes)
-                com.spacetraveler.musicbox.record.RecordManifestCodec
-                    .decode(manifestBytes.toString(Charsets.UTF_8))
-            }
-        }.getOrNull()
+        val input = inputOf(recordId) ?: return null
+        val entry = input.manifest()?.entry(RecordPlaybackState.ENTRY_NAME) ?: return null
+        if (entry.length !in 1L..RecordContainer.MANIFEST_CAPACITY.toLong()) return null
+        val bytes = input.read(entry.offset, entry.length.toInt()) ?: return null
+        return RecordPlaybackStateCodec.decode(bytes.toString(Charsets.UTF_8))
     }
 
     /** 一首已解包的音轨。 */
@@ -583,20 +600,15 @@ class MusicBoxRecordStore(context: Context) {
             true
         }.getOrDefault(false)
 
-    private fun encodePng(pixels: IntArray, width: Int, height: Int): ByteArray? = runCatching {
-        val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-        ByteArrayOutputStream().also { stream ->
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
-            bitmap.recycle()
-        }.toByteArray()
-    }.onFailure { Log.w(TAG, "MUSICBOX: PNG 编码失败 -> ${it.message}") }.getOrNull()
-
     private fun encodeJpeg(pixels: IntArray, width: Int, height: Int): ByteArray? = runCatching {
         val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
-        ByteArrayOutputStream().also { stream ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, COVER_QUALITY, stream)
+        try {
+            ByteArrayOutputStream().also { stream ->
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, COVER_QUALITY, stream))
+            }.toByteArray()
+        } finally {
             bitmap.recycle()
-        }.toByteArray()
+        }
     }.onFailure { Log.w(TAG, "MUSICBOX: JPEG 编码失败 -> ${it.message}") }.getOrNull()
 
     private fun hex(bytes: ByteArray): String {
@@ -606,21 +618,6 @@ class MusicBoxRecordStore(context: Context) {
             out.append(HEX[value ushr 4]).append(HEX[value and 0x0F])
         }
         return out.toString()
-    }
-
-    /** `RandomAccessFile` 版本的 [com.spacetraveler.musicbox.record.RecordByteSource]（导入门禁复用）。 */
-    private class FileByteSource(private val file: File) :
-        com.spacetraveler.musicbox.record.RecordByteSource {
-        override val length: Long get() = file.length()
-
-        override fun read(offset: Long, count: Int): ByteArray? = runCatching {
-            RandomAccessFile(file, "r").use { raf ->
-                raf.seek(offset)
-                val bytes = ByteArray(count)
-                raf.readFully(bytes)
-                bytes
-            }
-        }.getOrNull()
     }
 
     companion object {
@@ -639,12 +636,6 @@ class MusicBoxRecordStore(context: Context) {
 
         /** 封面 JPEG 质量（0..100）：90 在深色星体上仍能看出大气边缘。 */
         const val COVER_QUALITY: Int = 90
-
-        /** 容器内反照率贴图尺寸（与设计 §3.2 的 1024 × 512 一致）。 */
-        const val ALBEDO_WIDTH: Int = 1024
-
-        /** 见 [ALBEDO_WIDTH]。 */
-        const val ALBEDO_HEIGHT: Int = 512
 
         /** 流式拷贝块大小（1 MiB）。 */
         private const val COPY_BUFFER: Int = 1024 * 1024

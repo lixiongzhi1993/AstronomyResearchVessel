@@ -33,7 +33,7 @@ import kotlin.math.max
  * @param anchorStageM 沙盘锚点（全息球中心，Stage 米）
  * @return 复合壳（1–2 段圆柱）
  */
-fun starMapTableShellOf(anchorStageM: Vec3): GrabShell {
+fun starMapTableShellOf(anchorStageM: Vec3, up: Vec3 = Vec3.UP): GrabShell {
     val tableTopY =
         anchorStageM.y - (StarMapSandbox.MODEL_RADIUS_M + StarMapSandbox.HOLOGRAM_FLOAT_GAP_M)
     val floorY = tableTopY - StarMapSandbox.TABLE_HEIGHT_M
@@ -43,8 +43,8 @@ fun starMapTableShellOf(anchorStageM: Vec3): GrabShell {
 
     val disk =
         GrabShell.Cylinder(
-            centerM = Vec3(anchorStageM.x, diskCenterY, anchorStageM.z),
-            axisM = Vec3.UP,
+            centerM = anchorStageM + up * (diskCenterY - anchorStageM.y),
+            axisM = up,
             halfHeightM = STARMAP_TABLE_TOP_HALF_HEIGHT_M,
             radiusM = StarMapSandbox.TABLE_RADIUS_M,
         )
@@ -52,8 +52,8 @@ fun starMapTableShellOf(anchorStageM: Vec3): GrabShell {
     val columnCenterY = (columnTopY + floorY) * 0.5f
     val column =
         GrabShell.Cylinder(
-            centerM = Vec3(anchorStageM.x, columnCenterY, anchorStageM.z),
-            axisM = Vec3.UP,
+            centerM = anchorStageM + up * (columnCenterY - anchorStageM.y),
+            axisM = up,
             halfHeightM = columnHalfHeightM,
             radiusM = STARMAP_COLUMN_RADIUS_M,
         )

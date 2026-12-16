@@ -50,6 +50,19 @@ import kotlin.math.tan
  * 而且**不会扰动** `PlanetarySystemGenerator` 的随机流（它只读系统对象，不抽新数）。
  */
 object SystemSkyLayout {
+    /**
+     * 远场黑洞按 3 Rs 构图，接触面为 Rs。越过 30° 落点后连续收束到视界，
+     * 保持视半角随接近单调增加，避免把飞船包进远场阴影球。
+     */
+    fun renderRadiusAu(system: PlanetarySystem, distanceAu: Double): Double {
+        val far = system.centerRadiusSolar * PlanetModel.SUN_RADIUS_IN_AU
+        if (system.centerKind != SystemCenterKind.BLACK_HOLE || distanceAu >= far * 2.0) return far
+        val horizon = PlanetLanding.centerSurfaceRadiusAuOf(system.centerKind, system.centerMassSolar) ?: return far
+        if (distanceAu <= horizon) return horizon
+        val progress = (distanceAu - horizon) / (2.0 * far - horizon)
+        return distanceAu / (1.0 + progress)
+    }
+
 
     /**
      * 主星的**显示**半角下限（度）。

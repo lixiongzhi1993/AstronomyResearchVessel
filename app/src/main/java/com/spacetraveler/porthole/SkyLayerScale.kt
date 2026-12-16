@@ -48,6 +48,7 @@ internal fun applySkyLayerScaleToWorld(world: SharedUniverseWorld, scale: Float)
     scaleSkyLayerEntity(world.deepSky, scale)
     scaleSkyLayerEntity(world.voidGalaxies, scale)
     scaleSkyLayerEntity(world.bodies, scale)
+    scaleSkyLayerEntity(world.glare?.root, scale)
     // 逃逸圈 / 世界视界线：顶点是"Stage 方向 × 半径"（不进 `rotatingEntities`），
     // 但同样画在天球半径上，贴地时一样会浮在地面上方
     scaleSkyLayerEntity(world.escape, scale)

@@ -22,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.pico.spatial.ui.design.Text
+import com.spacetraveler.design.TabletButton
+import com.spacetraveler.design.TabletButtonStyle
+import com.spacetraveler.window.model.FrameProfile
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.design.TabletFooterNote
 import com.spacetraveler.design.TabletMetrics
@@ -53,6 +56,19 @@ internal fun PortholeFramePage(
         PreviewPanel(state, heightDp = 112)
         Spacer(modifier = Modifier.height(12.dp))
 
+        Text(text = "边框截面", fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
+        FrameProfile.entries.chunked(2).forEach { profiles ->
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                profiles.forEach { profile ->
+                    val selected = state.currentStyle.profile == profile
+                    TabletButton(label = profile.label, modifier = Modifier.weight(1f),
+                        style = if (selected) TabletButtonStyle.PROMINENT else TabletButtonStyle.SECONDARY,
+                        onClick = { state.setProfile(profile) })
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
         Text(text = "粗细", fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
         Spacer(modifier = Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

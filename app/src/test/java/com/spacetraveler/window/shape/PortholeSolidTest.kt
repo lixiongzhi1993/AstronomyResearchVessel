@@ -22,6 +22,17 @@ import kotlin.math.abs
 class PortholeSolidTest {
 
     /** 边长 [sizeM] 的正方形，左下角在原点，逆时针。 */
+    @org.junit.Test
+    fun roundedProfilesAreClosedAndFaceOutward() {
+        val volumes = com.spacetraveler.window.model.FrameProfile.entries.map { profile ->
+            val solid = buildPortholeSolid(square(1f), .07f, .04f, .012f, profile)
+            assertNoBoundaryEdge(profile.name, solid, false)
+            signedVolume(solid.frame)
+        }
+        check(volumes.all { it > 0f })
+        check(volumes.zipWithNext().all { (a, b) -> a > b })
+    }
+
     private fun square(sizeM: Float): List<Point2> =
         listOf(
             Point2(0f, 0f),
@@ -190,7 +201,11 @@ class PortholeSolidTest {
             )
 
         for ((label, outline) in convexOutlines) {
-            assertNoBoundaryEdge(label, buildPortholeSolid(outline, 0.06f, 0.04f, 0.012f), allowOverlap = false)
+            for (profile in com.spacetraveler.window.model.FrameProfile.entries) {
+                val solid = buildPortholeSolid(outline, 0.06f, 0.04f, 0.012f, profile)
+                assertNoBoundaryEdge("$label $profile", solid, allowOverlap = false)
+                check(solid.frame.all { it.areaM2() > 0f })
+            }
         }
     }
 

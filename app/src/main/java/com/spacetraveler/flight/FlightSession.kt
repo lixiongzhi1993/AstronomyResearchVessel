@@ -788,7 +788,14 @@ class FlightSession(
      */
     private var exitedWarpThisFrame: Boolean = false
 
+    // UI 线程只提交请求，取消航段和改档都留给帧线程。
+    private val warpStopRequested = java.util.concurrent.atomic.AtomicBoolean(false)
+
     override fun press(operation: FlightOperation) {
+        if (operation == FlightOperation.STOP) {
+            noteManualInput()
+            if (warp.phase != WarpPhase.IDLE) warpStopRequested.set(true)
+        }
         inputState.press(operation)
     }
 
@@ -1237,6 +1244,13 @@ class FlightSession(
             lastWarpEvent = WarpEvent.NONE
             exitedWarpThisFrame = false
             descendedThisFrame = false
+            if (warpStopRequested.getAndSet(false) && abortWarp()) {
+                // 跃迁和超巡的零杆仍有最低航速。显式全停才退到能静止的亚光速档。
+                clearApproach()
+                setTier(ThrottleTier.SUBLIGHT)
+                inputState.releaseAll()
+                current = mutableState.value
+            }
             // 每帧复位：只有本帧真的被规则挡下才置位（见 `advanceTier` 末尾）
             upshiftRejectedForNoTarget = false
 

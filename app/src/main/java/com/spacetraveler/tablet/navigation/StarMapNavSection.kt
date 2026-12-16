@@ -1,7 +1,8 @@
 package com.spacetraveler.tablet.navigation
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,53 +28,48 @@ import com.spacetraveler.starmap.StarMapNavRow
 import com.spacetraveler.starmap.StarMapNavSectionState
 import com.spacetraveler.tablet.ui.LocalReadoutTexts
 import com.spacetraveler.tablet.ui.tabletString
+import com.spacetraveler.universe.WarpTarget
 
-/**
- * 平板「导航」页的星图搜索区（缺口 #20）。
- *
- * ## 为什么是面板内数字键盘，而不是系统的输入框
- *
- * Stage 里挂的是 3D 四边形上的 Compose 面板，Android 的软键盘（IME）不会为它弹出
- * （KB C13：输入事件到得了根、到不了内层控件那类平台限制的反面 —— 这里根本没有 IME 入口）。
- * 所以 PGC 只能靠屏幕上的 0–9 / 退格 / 清空输入，**不依赖外部键盘**。
- *
- * ## 三块为什么长一样
- *
- * 搜索结果、书签、最近访问都渲染成同一种行（[StarMapNavRow]）：
- * 同一个目标在三处必须显示同一个名字、同一个距离，否则玩家会以为收藏的和搜到的是两个东西。
- * `☆` 是唯一的附加动作：收藏 / 取消收藏；行本身点下去 = 定位并锁定。
- *
- * @param panel 组合根发布的只读快照（输入 / 命中 / 书签 / 历史 / 反馈）
- * @param onDigit 按下一个数字键（`"0"`–`"9"`）
- * @param onBackspace 退格
- * @param onClearQuery 清空查询
- * @param onLock 点一行：按 id 定位并锁定
- * @param onToggleBookmark 点 `☆` / `★`：收藏 / 取消收藏
- * @param onClearHistory 清空最近访问
- */
+/** 系统输入法输入 PGC。点行锁定，追加到实际航线与保存星图标记相互独立。 */
 @Composable
 fun StarMapNavSection(
     panel: StarMapNavSectionState,
-    onDigit: (String) -> Unit,
-    onBackspace: () -> Unit,
-    onClearQuery: () -> Unit,
+    onQueryChange: (String) -> Unit,
     onLock: (String) -> Unit,
-    onToggleBookmark: (String) -> Unit,
+    onToggleWaypoint: (String) -> Unit,
+    onAppend: ((WarpTarget) -> Unit)?,
     onClearHistory: () -> Unit,
 ) {
-    val bookmarkedIds = panel.bookmarks.mapTo(HashSet()) { it.id }
+    val order = panel.bookmarks.mapIndexed { index, row -> row.id to index + 1 }.toMap()
 
     SectionTitle(tabletString(R.string.starmap_section))
     Spacer(modifier = Modifier.height(4.dp))
     TabletGroup {
         Column(modifier = Modifier.fillMaxWidth().padding(TabletMetrics.cardPadding)) {
-            Text(
-                text = queryLine(panel),
-                fontSize = TabletMetrics.rowTitle,
-                color = if (panel.query.isEmpty()) TabletColors.textSecondary else TabletColors.textPrimary,
+            androidx.compose.foundation.text.BasicTextField(
+                value = panel.query,
+                onValueChange = onQueryChange,
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number,
+                ),
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = TabletColors.textPrimary, fontSize = TabletMetrics.rowTitle,
+                ),
+                cursorBrush = androidx.compose.ui.graphics.SolidColor(TabletColors.textPrimary),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+                    .border(1.dp, TabletColors.cardStroke, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 12.dp),
+                decorationBox = { inner ->
+                    androidx.compose.foundation.layout.Box(contentAlignment = Alignment.CenterStart) {
+                        if (panel.query.isEmpty()) {
+                            Text(queryLine(panel), fontSize = TabletMetrics.rowTitle, color = TabletColors.textSecondary)
+                        }
+                        inner()
+                    }
+                },
             )
-            Spacer(modifier = Modifier.height(6.dp))
-            DigitKeypad(onDigit = onDigit, onBackspace = onBackspace, onClear = onClearQuery, clearEnabled = panel.hasQuery)
+            if (panel.hasQuery) Text(queryLine(panel), fontSize = TabletMetrics.caption, color = TabletColors.textSecondary)
             panel.notice?.let { notice ->
                 Spacer(modifier = Modifier.height(6.dp))
                 // 反馈用警告色：按钮点下去到底有没有生效，平板没有 toast 只能靠这一行
@@ -84,9 +80,10 @@ fun StarMapNavSection(
             if (index == 0) TabletHairline()
             StarMapRow(
                 row = row,
-                bookmarked = row.id in bookmarkedIds,
+                waypointNumber = order[row.id],
                 onLock = onLock,
-                onToggleBookmark = onToggleBookmark,
+                onToggleWaypoint = onToggleWaypoint,
+                onAppend = onAppend,
             )
         }
     }
@@ -110,9 +107,10 @@ fun StarMapNavSection(
                 if (index > 0) TabletHairline()
                 StarMapRow(
                     row = row,
-                    bookmarked = true,
+                    waypointNumber = index + 1,
                     onLock = onLock,
-                    onToggleBookmark = onToggleBookmark,
+                    onToggleWaypoint = onToggleWaypoint,
+                    onAppend = onAppend,
                 )
             }
         }
@@ -145,9 +143,10 @@ fun StarMapNavSection(
                 if (index > 0) TabletHairline()
                 StarMapRow(
                     row = row,
-                    bookmarked = row.id in bookmarkedIds,
+                    waypointNumber = order[row.id],
                     onLock = onLock,
-                    onToggleBookmark = onToggleBookmark,
+                    onToggleWaypoint = onToggleWaypoint,
+                    onAppend = onAppend,
                 )
             }
         }
@@ -173,84 +172,13 @@ private fun queryLine(panel: StarMapNavSectionState): String =
         else -> tabletString(R.string.starmap_status_hits, panel.query, panel.hits.size)
     }
 
-/**
- * 0–9 数字键盘（3×3 + 底排「⌫ / 0 / 清空」）。
- *
- * 三列等宽：数字键的宽度一致，玩家盲按（戴着 VR 看不清键盘）时不会按到隔壁。
- */
-@Composable
-private fun DigitKeypad(
-    onDigit: (String) -> Unit,
-    onBackspace: () -> Unit,
-    onClear: () -> Unit,
-    clearEnabled: Boolean,
-) {
-    KeypadRow(listOf("1", "2", "3"), onDigit)
-    Spacer(modifier = Modifier.height(6.dp))
-    KeypadRow(listOf("4", "5", "6"), onDigit)
-    Spacer(modifier = Modifier.height(6.dp))
-    KeypadRow(listOf("7", "8", "9"), onDigit)
-    Spacer(modifier = Modifier.height(6.dp))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        TabletButton(
-            modifier = Modifier.weight(1f),
-            label = "⌫",
-            style = TabletButtonStyle.SECONDARY,
-            onClick = onBackspace,
-        )
-        TabletButton(
-            modifier = Modifier.weight(1f),
-            label = "0",
-            style = TabletButtonStyle.SECONDARY,
-            onClick = { onDigit("0") },
-        )
-        TabletButton(
-            modifier = Modifier.weight(1f),
-            label = tabletString(R.string.starmap_clear),
-            style = TabletButtonStyle.SECONDARY,
-            enabled = clearEnabled,
-            onClick = onClear,
-        )
-    }
-}
-
-/** 一行三个数字键。 */
-@Composable
-private fun KeypadRow(digits: List<String>, onDigit: (String) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        digits.forEach { digit ->
-            TabletButton(
-                modifier = Modifier.weight(1f),
-                label = digit,
-                style = TabletButtonStyle.SECONDARY,
-                onClick = { onDigit(digit) },
-            )
-        }
-    }
-}
-
-/**
- * 一行星图目标：名字 / 层级 + 距离 · ETA + 收藏键。
- *
- * @param row 已格式化的行
- * @param bookmarked 是否已收藏（决定画 ★ 还是 ☆）
- * @param onLock 点行：按 id 定位并锁定
- * @param onToggleBookmark 点星标：收藏 / 取消收藏
- */
 @Composable
 private fun StarMapRow(
     row: StarMapNavRow,
-    bookmarked: Boolean,
+    waypointNumber: Int?,
     onLock: (String) -> Unit,
-    onToggleBookmark: (String) -> Unit,
+    onToggleWaypoint: (String) -> Unit,
+    onAppend: ((WarpTarget) -> Unit)?,
 ) {
     Row(
         modifier =
@@ -286,11 +214,17 @@ private fun StarMapRow(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
-        // 星标用文字按钮而不是图标：Pad 上没有图标资源，且"★/☆"在系统字体里就有
         TabletButton(
-            label = if (bookmarked) "★" else "☆",
+            label = tabletString(R.string.nav_append_stop),
+            enabled = onAppend != null,
             style = TabletButtonStyle.SECONDARY,
-            onClick = { onToggleBookmark(row.id) },
+            onClick = { onAppend?.invoke(row.target) },
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        TabletButton(
+            label = waypointNumber?.let { "× $it" } ?: tabletString(R.string.starmap_add_waypoint),
+            style = TabletButtonStyle.SECONDARY,
+            onClick = { onToggleWaypoint(row.id) },
         )
     }
 }

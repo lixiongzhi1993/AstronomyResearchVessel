@@ -12,14 +12,13 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
-import com.spacetraveler.interaction.GrabMode
 import com.spacetraveler.interaction.GrabVolumeEntry
 import com.spacetraveler.interaction.GrabVolumeShape
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 
 /**
- * 只在抓握生效期间渲染，绿色代表即时部位，黄色代表自锁部位。
+ * 开始蓄力即显示黄色，所有已生效的抓握统一为绿色。
  *
  * ## 为什么不每帧建网格
  *
@@ -55,7 +54,7 @@ class GrabVolumeRig private constructor(
         var used = 0
         for (entry in entries) {
             if (entry.opacity <= MIN_VISIBLE_OPACITY) continue
-            val tint = tintOf(entry.mode)
+            val tint = if (entry.charge != null) CHARGING_TINT else GRABBED_TINT
             for (shape in entry.shapes) {
                 if (used >= MAX_SLOTS) break
                 val slot = slotAt(used) ?: continue
@@ -119,7 +118,7 @@ class GrabVolumeRig private constructor(
                         // 关掉之后壳恒在模型之上，既能看见"区域在哪"，也能一眼看出它是否盖住模型。
                         setDepthTest(false)
                         setApplyToneMapping(false)
-                        setBaseColor(INSTANT_TINT)
+                        setBaseColor(GRABBED_TINT)
                     }
                 val entity =
                     ModelEntity(mesh = unitMeshes.box, material = material).apply {
@@ -256,21 +255,20 @@ class GrabVolumeRig private constructor(
         /** 单轴最小尺寸（米）：避免缩放为 0 的退化变换被平台剔除或除零。 */
         private const val MIN_SIZE_M: Float = 1e-3f
 
-        /** 即时抓握：半透明绿色。 */
-        val INSTANT_TINT: Color4 = Color4(0.10f, 1.00f, 0.32f, 0.13f)
+        /** 已抓住的部位沿用即时抓握的半透明绿色。 */
+        private val GRABBED_TINT = Color4(0.10f, 1.00f, 0.32f, 0.13f)
 
-        /** 自锁定抓握：半透明黄色。 */
-        val SELF_LOCKING_TINT: Color4 = Color4(1.00f, 0.85f, 0.10f, 0.13f)
+        /** 只在自锁定蓄力期间显示半透明黄色。 */
+        private val CHARGING_TINT = Color4(1.00f, 0.85f, 0.10f, 0.13f)
 
-        /** 按语义取底色。 */
-        fun tintOf(mode: GrabMode): Color4 =
-            when (mode) {
-                GrabMode.INSTANT -> INSTANT_TINT
-                GrabMode.SELF_LOCKING -> SELF_LOCKING_TINT
-            }
+        /** 提前准备共享几何，避免第一次握拳时同步创建三份网格。失败时由 attach 重试。 */
+        internal fun prewarm() {
+            runCatching { UnitMeshes.shared() }
+                .onFailure { Log.w(TAG, "抓握体积层：网格预热失败 -> ${it.message}") }
+        }
 
         /**
-         * 建可视层（只在第一次 `grab volume on` 时调）。
+         * 建可视层（第一次显示抓握区域时调）。
          *
          * @param content 场景内容容器
          * @return 失败返回 `null`（没有可视层也能抓握，只是看不到壳）

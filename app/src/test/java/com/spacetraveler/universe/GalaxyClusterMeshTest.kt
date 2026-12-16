@@ -135,6 +135,11 @@ class GalaxyClusterMeshTest {
             )
         val color = colorsOf(model).first()
         // 星团颗粒格没烘色 ⇒ 顶点色仍带色相（红 > 绿 > 蓝 的暖白）
+        val glow = deepSkyTileUvRect(TILE_SOFT_GLOW)
+        val uv = uvsOf(model)
+        val width = (uv.maxOf { it.x } - uv.minOf { it.x }) / (glow.u1 - glow.u0)
+        assertTrue("小于几像素的光点只采样光核", width in 0.12f..0.25f)
+        assertTrue(uv.all { it.x in glow.u0..glow.u1 && it.y in 0.35f..0.65f })
         assertTrue("光点不该被压成灰阶", color.red > color.blue)
         assertTrue(color.red <= 1f && color.green <= 1f && color.blue <= 1f)
     }

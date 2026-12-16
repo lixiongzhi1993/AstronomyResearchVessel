@@ -1,5 +1,8 @@
 package com.spacetraveler.musicbox.grab
 
+import com.spacetraveler.gesture.GestureKind
+import com.spacetraveler.gesture.GestureRouting
+import com.spacetraveler.gesture.GestureTarget
 import com.spacetraveler.math.Vec3
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -15,6 +18,21 @@ class RecordPickTest {
 
     private val a = Vec3(0f, 1f, -2f)
     private val b = Vec3(0.12f, 1f, -2f)
+
+    @Test
+    fun 特殊天体在球心捏合也无法选中但能握拳搬移() {
+        fun hit(bodyClass: String, gesture: GestureKind): String? {
+            val target = GestureTarget(bodyClass, a, 0f, 0.05f, RecordPick.acceptedGestures(bodyClass))
+            return GestureRouting.route(gesture, a, listOf(target), latchedTargetId = null).targetId
+        }
+        for (kind in listOf("NEUTRON_STAR", "BLACK_HOLE")) {
+            assertNull(hit(kind, GestureKind.PINCH))
+            assertEquals(kind, hit(kind, GestureKind.GRAB))
+        }
+        for (kind in listOf("GAS_GIANT", "STAR", "WHITE_DWARF")) {
+            assertEquals(kind, hit(kind, GestureKind.PINCH))
+        }
+    }
 
     private fun centers() = mapOf("a" to a, "b" to b)
 

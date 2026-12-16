@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.hud.HudOrientationMode
 
 /**
@@ -33,6 +34,19 @@ class HudOrientationSettings(context: Context) {
     /** 偏好文件（与星空画质 / 导航球 / HUD 其它设置共用一个，键名互相独立）。 */
     private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
+    /** HUD-4 的虚影与放置确认共用同一只手，其余双手操作不受影响。 */
+    var defaultHand by mutableStateOf(
+        preferences.getString(KEY_DEFAULT_HAND, null)?.let { stored ->
+            HandSide.entries.firstOrNull { it.name == stored }
+        } ?: HandSide.RIGHT,
+    )
+        private set
+
+    fun chooseDefaultHand(side: HandSide) {
+        defaultHand = side
+        preferences.edit().putString(KEY_DEFAULT_HAND, side.name).apply()
+    }
+
     /** 当前朝向模式（Compose 状态：设置页与组合根读同一份）。 */
     var mode: HudOrientationMode by
         mutableStateOf(readMode(preferences.getString(KEY_HUD_ORIENTATION, null)))
@@ -59,6 +73,7 @@ class HudOrientationSettings(context: Context) {
     fun modeLabel(): String = mode.label
 
     private companion object {
+        const val KEY_DEFAULT_HAND = "hud.default_hand"
 
         /** 与星空画质 / 导航球共用同一个偏好文件。 */
         const val PREFERENCES_NAME = "spacetraveler_settings"

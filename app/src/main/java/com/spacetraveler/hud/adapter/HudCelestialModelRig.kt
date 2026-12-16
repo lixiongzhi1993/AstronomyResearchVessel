@@ -50,6 +50,7 @@ class HudCelestialModelRig private constructor(
     private val fog: ModelEntity,
     private val fogMesh: MeshResource,
     private val fogMaterial: UnlitMaterial,
+    private val hologram: Boolean,
 ) {
 
     /** 当前网格对应的内容签名：只有它变了才重建。 */
@@ -255,10 +256,10 @@ class HudCelestialModelRig private constructor(
         val yellow = Color4(1f, 0.82f, 0.22f, 1f)
         page.bodies.forEachIndexed { index, body ->
             val fraction = body.orbitFraction.coerceIn(0f, 1f)
-            val radius =
+            val radius = if (body.isCenter) 0f else
                 HudSystemDiagramLayout.MIN_RADIUS_U +
                     (HudSystemDiagramLayout.MAX_RADIUS_U - HudSystemDiagramLayout.MIN_RADIUS_U) * fraction
-            soup.ring(
+            if (!body.isCenter) soup.ring(
                 center = Vector3(0f, 0f, -0.004f),
                 radius = radius,
                 thickness = 0.0018f,
@@ -268,7 +269,7 @@ class HudCelestialModelRig private constructor(
             val x = (cos(radians) * radius).toFloat()
             val y = (sin(radians) * radius).toFloat()
             val tint = argbToColor4(body.tintArgb)
-            soup.sphere(
+            if (!body.isCenter) soup.sphere(
                 center = Vector3(x, y, 0.006f),
                 radius = BODY_RADIUS_UNITS,
                 tint = tint,
@@ -282,7 +283,7 @@ class HudCelestialModelRig private constructor(
             } ?: return@forEachIndexed
             soup.ring(
                 center = Vector3(x, y, 0.012f),
-                radius = BODY_RADIUS_UNITS * 1.9f,
+                radius = if (body.isCenter) 0.032f else BODY_RADIUS_UNITS * 1.9f,
                 thickness = 0.0016f,
                 color = ringColor,
             )
@@ -299,6 +300,7 @@ class HudCelestialModelRig private constructor(
             tint = tint,
             bands = if (page.visual.banded) 0.35f else 0f,
             seed = page.name.hashCode().toLong(),
+            hologram = hologram,
         )
     }
 
@@ -366,12 +368,15 @@ class HudCelestialModelRig private constructor(
          * @param content 场景内容容器
          * @return 句柄；建不出来（网格 / 材质失败）时返回 `null`，hud-2 退回贴图模式
          */
-        fun create(content: SpatialViewContent): HudCelestialModelRig? = runCatching {
-            val solidMaterial = UnlitMaterial.create(com.pico.spatial.core.ecs.resource.BlendingMode.OPAQUE)
+        fun create(content: SpatialViewContent, parent: com.pico.spatial.core.ecs.Entity? = null): HudCelestialModelRig? = runCatching {
+            val solidMaterial = UnlitMaterial.create(
+                if (parent == null) com.pico.spatial.core.ecs.resource.BlendingMode.OPAQUE
+                else com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT,
+            )
                 .apply {
                     setBaseColor(Color4.WHITE)
                     setCullingMode(MaterialCullingMode.NONE)
-                    setDepthWrite(true)
+                    setDepthWrite(parent == null)
                     setDepthTest(true)
                     setApplyToneMapping(false)
                     setOpacity(1f)
@@ -394,11 +399,18 @@ class HudCelestialModelRig private constructor(
             val fog = ModelEntity(mesh = fogMesh, material = fogMaterial).apply {
                 setName("HudCelestialFog")
             }
-            content.addEntity(solid)
-            content.addEntity(fog)
+            if (parent == null) {
+                content.addEntity(solid)
+                content.addEntity(fog)
+            } else {
+                solidMaterial.setOpacity(0.74f)
+                solidMaterial.setBaseColor(Color4(0.95f, 0.97f, 1f, 1f))
+                parent.addChild(solid)
+                parent.addChild(fog)
+            }
             runCatching { solid.components[ModelComponent::class.java]?.isVisible = false }
             runCatching { fog.components[ModelComponent::class.java]?.isVisible = false }
-            HudCelestialModelRig(solid, solidMesh, solidMaterial, fog, fogMesh, fogMaterial)
+            HudCelestialModelRig(solid, solidMesh, solidMaterial, fog, fogMesh, fogMaterial, parent != null)
         }
             .onFailure { Log.w(TAG_HUD_CELESTIAL, "HUD-2 3D 模型实体创建失败：${it.message}") }
             .getOrNull()
@@ -509,11 +521,12 @@ private class MeshSoup {
         tint: Color4,
         bands: Float,
         seed: Long,
+        hologram: Boolean = false,
     ) {
         // 20×12：板上的天体球直径只有 ~1 cm（BODY_RADIUS_UNITS=0.019 × 32 cm），
         // 28×16 是浪费（SYSTEM 重建曾到 738 ms）。20×12 在 32 cm 面板上仍看不出棱。
-        val segments = 20
-        val rings = 12
+        val segments = if (hologram) 48 else 20
+        val rings = if (hologram) 36 else 12
         val base = positions.size
         for (ring in 0..rings) {
             val v = ring.toFloat() / rings
@@ -539,7 +552,14 @@ private class MeshSoup {
                 } else {
                     1f
                 }
-                colors += tint.scaled(0.72f + 0.28f * (0.5f + 0.5f * sinLat) * stripe)
+                colors += if (hologram) {
+                    // 托盘模型只在换目标时建网格。把光照、表面纹理和扫描线烘进顶点颜色。
+                    val light = (normal.y * 0.62f - normal.x * 0.67f + normal.z * 0.4f).coerceAtLeast(0f)
+                    val detail = sin(normal.x * 11f + sin(normal.z * 7f + (seed % 19).toFloat()) * 2f + sinLat * 8f)
+                    val albedo = if (bands > 0f) stripe else 0.84f + 0.16f * detail
+                    val scan = if (ring % 4 == 0) 0.21f else 0.035f
+                    tint.scaled((0.10f + light * 0.89f) * albedo).lerp(Color4(0.12f, 0.87f, 1f, 1f), scan)
+                } else tint.scaled(0.72f + 0.28f * (0.5f + 0.5f * sinLat) * stripe)
                 uvs += Vector2(segment.toFloat() / segments, 1f - v)
             }
         }
@@ -550,8 +570,14 @@ private class MeshSoup {
                 val b = a + 1
                 val c = a + stride
                 val d = c + 1
-                triangle(a, c, b)
-                triangle(b, c, d)
+                if (hologram) {
+                    // 托盘材质已关闭背面剔除，避免半透明表面重复混合。
+                    indices.add(a); indices.add(c); indices.add(b)
+                    indices.add(b); indices.add(c); indices.add(d)
+                } else {
+                    triangle(a, c, b)
+                    triangle(b, c, d)
+                }
             }
         }
     }

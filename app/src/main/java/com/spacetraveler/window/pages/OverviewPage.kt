@@ -71,6 +71,9 @@ internal fun PortholeOverviewPage(
         Text(text = state.notice ?: "抓主窗外框移动整组，抓玻璃平移。重叠合并，分开独立。",
             color = TabletColors.textSecondary, fontSize = TabletMetrics.caption)
         Spacer(Modifier.height(8.dp))
+        TabletButton(label = "＋ 标点多边形", modifier = Modifier.fillMaxWidth(),
+            onClick = { onNavigate(PortholePage.POINTS) })
+        Spacer(Modifier.height(8.dp))
         UndoRedoRow(state.canUndo, state.canRedo, state::undo, state::redo)
         listOf(PortholePage.SHAPE to PortholePage.FRAME, PortholePage.LIST to PortholePage.COPY).forEach { pair ->
             Spacer(Modifier.height(8.dp))

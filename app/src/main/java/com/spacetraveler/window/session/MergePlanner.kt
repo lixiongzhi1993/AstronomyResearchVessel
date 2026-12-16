@@ -150,7 +150,7 @@ object MergePlanner {
         val anchor = polygonCentroid(outline)
         // 重心出墙 = 新窗没法说"由这面墙承载"。旧实现把它写成 host=null 交给渲染，
         // 得到的是一扇位置越界、显示背面玻璃的悬空窗；现在直接拒绝，让玩家先把窗挪回墙内。
-        if (!host.contains(anchor)) {
+        if (host.spatialFrame == null && !host.contains(anchor)) {
             return MergeOutcome.Refused(MergeRefusal.CENTROID_OUT_OF_WALL)
         }
         val style = pickStyleFromRealMembers(group)

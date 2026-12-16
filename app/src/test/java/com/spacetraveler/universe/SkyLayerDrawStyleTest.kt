@@ -25,6 +25,13 @@ import org.junit.Test
  */
 class SkyLayerDrawStyleTest {
 
+    @Test
+    fun `舷窗导航线交汇时按覆盖率混合且不遮掉背景层`() {
+        assertEquals(SkyLayerBlending.ALPHA, ORBIT_RING_DRAW_STYLE.blending)
+        assertFalse(ORBIT_RING_DRAW_STYLE.depthWrite)
+        assertEquals(SkyLayerBlending.ADD, SKY_ADDITIVE_DRAW_STYLE.blending)
+    }
+
     /** 背景银河带球必须是 OPAQUE：不透明队列永远先于半透明绘制，加法层必然压得住它。 */
     @Test
     fun `背景银河带球走不透明队列`() {

@@ -65,4 +65,11 @@ class BodyBakeKeyTest {
         val icon = BodyBakeKey.icon(earth, recipeVersion = 1, size = 512)
         assertNotEquals("两种产物不能互相复用", albedo, icon)
     }
+
+    @Test
+    fun sameRecipeWithDifferentStoredMapsDoesNotReuseCover() {
+        val first = BodyBakeKey.icon(earth, BodyBakeSpec.RECIPE_VERSION, 512, "a".repeat(64))
+        val second = BodyBakeKey.icon(earth, BodyBakeSpec.RECIPE_VERSION, 512, "b".repeat(64))
+        assertNotEquals(first, second)
+    }
 }

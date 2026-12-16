@@ -80,6 +80,11 @@ object StarMapSandbox {
      */
     const val CENTER_HEIGHT_M: Float = TABLE_HEIGHT_M + MODEL_RADIUS_M + HOLOGRAM_FLOAT_GAP_M
 
+    /** 整组外框从桌底到全息球顶，前缘还要覆盖向玩家伸出的控制面板。 */
+    const val HALF_HEIGHT_M = (CENTER_HEIGHT_M + MODEL_RADIUS_M) * 0.5f
+    const val CONSOLE_PROTRUDE_M = 0.055f
+    const val HALF_DEPTH_M = TABLE_RADIUS_M + CONSOLE_PROTRUDE_M + 0.035f
+
     /**
      * 瞄准圈半径（米）。直径 16 mm，是 2026-11-13 那一版 64 mm 直径的 1/4。
      *

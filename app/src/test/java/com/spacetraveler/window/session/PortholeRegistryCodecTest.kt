@@ -34,7 +34,7 @@ class PortholeRegistryCodecTest {
                 state = PortholeState.REAL,
                 shapes = emptyList(),
                 outline = squareOutline(0.6f),
-                style = PortholeStyle(FrameThickness.THICK, FrameColor.WHITE),
+                style = PortholeStyle(FrameThickness.THICK, FrameColor.WHITE, com.spacetraveler.window.model.FrameProfile.TRIANGLE),
                 host = frontWall,
                 anchor = Point2(0f, 0f),
             )

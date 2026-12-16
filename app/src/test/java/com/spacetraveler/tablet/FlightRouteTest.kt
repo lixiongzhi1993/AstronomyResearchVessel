@@ -1,0 +1,138 @@
+package com.spacetraveler.tablet
+
+import com.spacetraveler.autopilot.RouteAction
+import com.spacetraveler.autopilot.RouteDraft
+import com.spacetraveler.autopilot.RouteRunner
+import com.spacetraveler.autopilot.RouteSkipReason
+import com.spacetraveler.cockpit.ConsoleAutopilotPage
+import com.spacetraveler.cockpit.ConsoleScreenTab
+import com.spacetraveler.cockpit.TargetLabelFacing
+import com.spacetraveler.flight.FlightSession
+import com.spacetraveler.warp.WarpLocation
+import com.spacetraveler.warp.WarpTargeting
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.WarpTarget
+import com.spacetraveler.universe.WarpTargetKind
+import org.junit.Assert.*
+import org.junit.Test
+
+class FlightRouteTest {
+    private val earth = WarpTarget("earth", "地球", WarpTargetKind.PLANET, Vec3.FORWARD, 0.1, "Sol")
+    private val mars = earth.copy(id = "mars", name = "火星")
+    private val moon = earth.copy(id = "moon", name = "月球", kind = WarpTargetKind.MOON)
+
+    @Test fun singleAimAndRetargetingKeepExplicitActionsAndTail() {
+        val one = routeWithAim(RouteDraft.EMPTY, null, earth)
+        assertEquals(earth.flyby(), one.waypoints.single())
+        val landing = one.toggled(0).append(moon.flyby())
+        assertEquals(RouteAction.LAND, landing.waypoints.first().action)
+        assertSame(landing, routeWithAim(landing, earth, mars))
+        assertSame(landing, routeWithAim(landing, null, mars))
+        assertEquals(landing.without(0), routeWithAim(landing, moon, null))
+        val changed = routeWithAim(landing, mars, earth)
+        assertEquals(listOf(mars.flyby(), moon.flyby()), changed.waypoints)
+        assertEquals(moon.flyby(), changed.moved(1, 0).waypoints.first())
+        assertSame(changed, changed.moved(0, -1))
+        val parent = earth.copy(id = "Sol", kind = WarpTargetKind.PLANETARY_SYSTEM, parentId = "MilkyWay")
+        assertSame(landing, routeWithAim(landing, parent, null))
+        val structural = RouteDraft(listOf(parent.flyby()))
+        assertSame(structural, structural.toggled(0))
+    }
+
+    @Test fun persistStableIdsAndReadLegacyPlans() {
+        val first = earth.flyby().copy(chartId = "local/Sol/body/earth", offset = Vec3.UP)
+        val route = RouteDraft(listOf(first, mars.flyby()))
+        assertEquals(route, RouteDraft.decode(route.encode()))
+        assertFalse(first.matches(earth.copy(parentId = "AnotherSystem")))
+        assertTrue(first.matches(earth.copy(name = "Earth")))
+        assertTrue(RouteDraft.decode("LAND|地球|0|12")!!.waypoints.single().matches(earth))
+        assertNull(RouteDraft.decode("FLYBY|a|1|2|t|s|p|NaN,0,1"))
+    }
+
+    @Test fun removeBeforeOrAfterCursorPreservesActiveLeg() {
+        val runner = RouteRunner(RouteDraft(listOf(earth.flyby(), moon.flyby(), mars.flyby(), earth.flyby())).plan())
+        assertTrue(runner.start())
+        runner.noteFlybyPassed()
+        runner.noteNavigationFailed(RouteSkipReason.UNREACHABLE)
+        assertFalse(runner.removeOther(2))
+        assertTrue(runner.removeOther(3))
+        assertTrue(runner.removeOther(0))
+        assertEquals(1, runner.currentIndex)
+        assertEquals(mars.flyby(), runner.current)
+        assertEquals(0, runner.skippedWaypoints.single().waypointIndex)
+        runner.noteFlybyPassed()
+        assertTrue(runner.isFinished)
+    }
+
+    @Test fun trayAndReticleUseOneSampleWithImmediateIdentityChanges() {
+        val projection = TargetProjection()
+        var calls = 0
+        fun show(target: WarpTarget?, now: Long) = projection.update(target, null, "zh", now, { it }, { "${++calls} km" })
+        show(earth, 0)
+        val model = projection.page
+        show(earth, 4_999_999_999L)
+        assertEquals("1 km", projection.text?.distanceText)
+        show(earth, 5_000_000_000L)
+        assertSame(model, projection.page)
+        assertEquals("2 km", projection.text?.distanceText)
+        show(mars, 5_010_000_000L)
+        assertEquals("火星", projection.page?.name)
+        assertEquals("3 km", projection.text?.distanceText)
+        show(null, 5_020_000_000L)
+        assertNull(projection.page)
+        assertNull(projection.text)
+        show(mars, 5_030_000_000L)
+        assertEquals(4, calls)
+    }
+
+    @Test fun labelDoesNotReadEyePosePerFrameOrRewriteStableRotation() {
+        val facing = TargetLabelFacing()
+        assertEquals(Vec3.UP, facing.sample(0) { Vec3.UP })
+        assertNull(facing.sample(199_999_999L) { error("不应计算眼位") })
+        assertNull(facing.sample(200_000_000L) { Vec3(0.001f, 1f, 0f) })
+        assertEquals(Vec3.FORWARD, facing.sample(400_000_000L) { Vec3.FORWARD })
+        facing.hide()
+        assertEquals(Vec3.UP, facing.sample(400_000_001L) { Vec3.UP })
+    }
+
+    @Test fun cockpitFollowsCursorBeyondFirstFourStops() {
+        val page = ConsoleAutopilotPage(List(12) { it.toString() }, 9, true, null, false, true)
+        assertEquals("驾驶", ConsoleScreenTab.AUTOPILOT.label)
+        assertEquals("瞄准", page.copy(running = false, preview = true).phaseText)
+        assertEquals(8..11, page.visibleStops)
+        assertTrue(page.copy(stops = emptyList()).visibleStops.isEmpty())
+    }
+
+    @Test fun localBodyUsesApproachAndMissingBodiesTimeOut() {
+        val session = FlightSession(initialLocation = WarpLocation(systemId = "Sol"))
+        session.setSystemBodies(listOf(earth))
+        val runner = RouteRunner(RouteDraft(listOf(earth.flyby())).plan())
+        runner.start()
+        val travel = RouteTravel()
+        assertFalse(travel.advance(session, runner, 0.1f, false) { null })
+        session.setSystemBodies(emptyList())
+        repeat(16) { travel.advance(session, runner, 1f, false) { null } }
+        assertTrue(runner.isFinished)
+        assertEquals(RouteSkipReason.UNREACHABLE, runner.skippedWaypoints.single().reason)
+    }
+
+    @Test fun singleClusterRouteCompletesThroughNormalWarp() {
+        val cluster = WarpTarget("cluster:test", "测试团", WarpTargetKind.GALAXY_CLUSTER, Vec3.FORWARD, 1.0e8)
+        val session = FlightSession(targeting = WarpTargeting(listOf(cluster)))
+        val runner = RouteRunner(RouteDraft(listOf(cluster.flyby())).plan())
+        runner.start()
+        val travel = RouteTravel()
+        var frames = 0
+        var status = ""
+        while (!runner.isFinished && frames++ < 15000) {
+            if (frames % 600 == 0) status += " $frames ${session.tier()} ${session.warp.phase} ${session.approachPhase} ${session.warpTravelledLightYears}"
+            travel.advance(session, runner, 1f / 60f, false) { cluster }
+            session.advanceBy(1f / 60f)
+        }
+        assertTrue("phase=${session.warp.phase}, lever=${session.throttleLever()}", runner.isFinished)
+        assertTrue("${runner.skippedWaypoints} location=${session.location} frames=$frames $status", runner.skippedWaypoints.isEmpty())
+        assertEquals(cluster.id, session.location.clusterId)
+        assertFalse(travel.active)
+        assertEquals(0.5f, session.throttleLever(), 0.001f)
+    }
+}

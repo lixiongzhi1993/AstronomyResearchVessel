@@ -1,5 +1,8 @@
 package com.spacetraveler.interaction
 
+import com.spacetraveler.math.Vec3
+import kotlin.math.ceil
+
 /**
  * **抓握状态机**（纯函数、零 SDK、时间由调用方注入）。
  *
@@ -75,6 +78,18 @@ class GrabHold(
     private var progress: Float = 0f
     private var lockedPartId: String? = null
 
+    /** 倒计时沿用计时手的实际位置（内容空间，米），不受各部位命中校准的平移影响。 */
+    data class Charge(val handM: Vec3?, val secondsLeft: Int)
+
+    private var chargeHandM: Vec3? = null
+
+    /** 与解锁读同一份进度。只在蓄力时给出剩余整秒，松开、强制抓取也不会残留读数。 */
+    val charge: Charge?
+        get() {
+            if (phase != Phase.CHARGING) return null
+            return Charge(chargeHandM, ceil((1.0 - progress) * selfLockSeconds).toInt().coerceAtLeast(1))
+        }
+
     /** 当前状态（不推进）。 */
     fun state(): State =
         State(phase = phase, partId = partId, mode = mode, progress = progress, lockedPartId = lockedPartId)
@@ -99,6 +114,7 @@ class GrabHold(
      * @param nowSeconds 单调时钟（秒）；只要单调即可，不要求从 0 开始
      * @param ownerPartId 本帧**别的模块**正在持有 / 蓄力的部位（`null` = 空手）。
      *   与本模块的 `partId` 不同且非 `null` 时不许起抓
+     * @param handM 本帧掌心或捏合点（内容空间，米），只供提示定位，不参与判定
      * @return 本帧状态
      */
     fun update(
@@ -106,8 +122,10 @@ class GrabHold(
         gripHeld: Boolean,
         nowSeconds: Double,
         ownerPartId: String? = null,
+        handM: Vec3? = null,
     ): State {
         if (!nowSeconds.isFinite()) return state()
+        chargeHandM = handM
         // 别人已经在拿着东西：本模块这一帧只允许"继续"，不允许"开始"
         val blockedByOwner = ownerPartId != null && ownerPartId != partId
         if (phase == Phase.CHARGING && blockedByOwner) {

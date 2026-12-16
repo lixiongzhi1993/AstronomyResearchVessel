@@ -112,8 +112,8 @@ const val GALAXY_SKY_FLOOR = 0.015f
  * | 层 | 来源 | 分辨率 | 变化依据 |
  * | --- | --- | --- | --- |
  * | 银河带 / 核球 / 尘埃 | [GalaxySkyRadianceSource] 视线积分 | 包络 128×64/256×128 → 双线性 | 观察点位置（重烘） |
- * | **星云** | [SkyNebula] 域扭曲分形 + 发射线色带（由 [SkyNebulaOverlay] 叠加） | 网格 512×256 → 双线性 | **只由星系 id 决定** |
- * | **星点** | [SkyStarSpeckle] + [SkyStarPlacement]（跟着带聚）+ 幂律亮度 | 输出分辨率上逐颗点绘 | 只由星系 id 决定 |
+ * | **星云** | [SkyNebula] 域扭曲分形、[NebulaVolume] 前向积分与尘埃遮蔽 | 网格 512×256 → 双线性 | **只由星系 id 决定** |
+ * | **星点** | [SkyStarSpeckle] + [SkyStarPlacement]（跟着带聚）+ 幂律亮度 | 默认使用独立几何层，仅诊断时可烘入贴图 | 只由星系 id 决定 |
  *
  * 后两层**与观察点无关**：玩家在盘内移动时天图会重烘，但星云与星点是同一片
  * （同一种子），所以窗外不会出现"云换了位置"。这也是需求 3b 里
@@ -137,9 +137,31 @@ fun createGalaxySkyBitmap(
     envelopeWidthPx: Int = GALAXY_SKY_ENVELOPE_WIDTH_PX,
     envelopeHeightPx: Int = GALAXY_SKY_ENVELOPE_HEIGHT_PX,
     nebulaSeed: Long = 0L,
-    starCount: Int = SkyStarSpeckle.DEFAULT_COUNT,
+    starCount: Int = 0,
     starField: SkyStarPlacement.Field? = null,
 ): Bitmap {
+    val pixels = renderGalaxySkyPixels(
+        source, widthPx, heightPx, envelopeWidthPx, envelopeHeightPx, nebulaSeed, starCount, starField,
+        report = { Log.i(TAG_GALAXY_SKY, it) },
+    )
+    return Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888).apply {
+        setPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
+    }
+}
+
+/** 与设备共用的像素烘焙路径。分离平台位图分配，便于离线对照相同观察位置。 */
+internal fun renderGalaxySkyPixels(
+    source: GalaxySkyRadianceSource,
+    widthPx: Int,
+    heightPx: Int,
+    envelopeWidthPx: Int,
+    envelopeHeightPx: Int,
+    nebulaSeed: Long,
+    starCount: Int = 0,
+    starField: SkyStarPlacement.Field? = null,
+    gridOf: (Long) -> SkyNebulaOverlay.NebulaColorGrid = { SkyNebulaOverlay.gridOf(it) },
+    report: ((String) -> Unit)? = null,
+): IntArray {
     require(widthPx > 0 && heightPx > 0) { "程序化天图尺寸必须为正：${widthPx}x$heightPx" }
     val startedAt = System.nanoTime()
 
@@ -174,19 +196,12 @@ fun createGalaxySkyBitmap(
     // ---- 第一遍半：星云（低分辨率网格，星云是低频结构）----
     // 种子为 0 表示"这张图不要星云"（调试 / 单测路径），跳过整段。
     // 网格由 `SkyNebulaOverlay` 按种子缓存：天图跟随重烘会用同一个种子反复取它。
-    val nebulaGrid =
-        if (nebulaSeed != 0L) {
-            // 程序化天图自己就是银道系（u = 0.5 银心、v = 0.5 银道面）：
-            // 星云的盘面权重按 `SkyNebulaBand.GALACTIC` 烘进网格，母星系贴图用另一套（见 `SkyNebulaOverlay`）。
-            SkyNebulaOverlay.gridOf(nebulaSeed, SkyNebulaBand.GALACTIC)
-        } else {
-            null
-        }
+    val nebulaGrid = if (nebulaSeed != 0L) gridOf(nebulaSeed) else null
     val nebulaElapsedMs = (System.nanoTime() - startedAt) / 1_000_000 - envelopeElapsedMs
 
     // ---- 第二遍：银河带 + 分形细节 + 星云，**在受限宽度上渲染** ----
     //
-    // 这一遍每像素要跑 4 阶分形 + 三次星云双线性采样，是整张图最贵的一段
+    // 这一遍每像素要跑 4 阶分形 + 星云颜色及透射率双线性采样，是整张图最贵的一段
     // （2026-12-06 模拟器实测：2048×1024 上 10.2 s，1024×512 上约 2.5 s）。
     // 但它的内容全是低频的：细节层最细一阶 ≈0.9°、星云网格每格 0.70°，
     // 都远大于 1024 宽贴图的一个纹素（0.35°）。所以在 [DETAIL_MAX_WIDTH_PX]
@@ -212,16 +227,18 @@ fun createGalaxySkyBitmap(
             val modulated =
                 (brightness * (1f + detail * GALAXY_SKY_DETAIL_AMPLITUDE * mask))
                     .coerceIn(GALAXY_SKY_FLOOR, 1f)
-            val channel = (modulated * 255f).toInt().coerceIn(0, 255)
-            var packed =
+            var packed = if (nebulaGrid?.transmission != null) {
+                NebulaVolume.diskArgb(modulated, red, green, blue)
+            } else {
+                val channel = (modulated * 255f).toInt().coerceIn(0, 255)
                 (0xFF shl 24) or
                     ((red * channel).toInt().coerceIn(0, 255) shl 16) or
                     ((green * channel).toInt().coerceIn(0, 255) shl 8) or
                     (blue * channel).toInt().coerceIn(0, 255)
-            // 星云：加法叠在银河带上（星云是发光体，不该擦掉背后的带）。
-            // 盘面偏置（极区更弱）与增益都在 `SkyNebulaOverlay` 里，母星系那张图走同一条路。
+            }
+            // 先衰减背景再加云层自发光。无体积层的网格沿用原有加法。
             if (nebulaGrid != null) {
-                packed = SkyNebulaOverlay.additiveArgb(packed, u, v, nebulaGrid, 1f)
+                packed = SkyNebulaOverlay.compositeArgb(packed, u, v, nebulaGrid)
             }
             detailPixels[row * detailWidthPx + column] = packed
         }
@@ -245,11 +262,8 @@ fun createGalaxySkyBitmap(
             SkyStarSpeckle.stamp(pixels, widthPx, heightPx, speck)
         }
     }
-    val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
-    bitmap.setPixels(pixels, 0, widthPx, 0, 0, widthPx, heightPx)
     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-    Log.i(
-        TAG_GALAXY_SKY,
+    report?.invoke(
         "GALAXY-SKY: 天图已生成 ${widthPx}x${heightPx}" +
             " 来源=${source.describe()}" +
             " 平均消光=${"%.1f".format(extinctionSum / brightnessGrid.size)}mag" +
@@ -261,7 +275,7 @@ fun createGalaxySkyBitmap(
             " 星点=${if (starCount > 0) starCount else 0}" +
             " 合计=${elapsedMs}ms",
     )
-    return bitmap
+    return pixels
 }
 
 /**

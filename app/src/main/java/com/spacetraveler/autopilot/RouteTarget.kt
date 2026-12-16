@@ -33,9 +33,18 @@ data class RouteTarget(
     val latitudeDegrees: Double = 0.0,
     val longitudeDegrees: Double = 0.0,
     val action: RouteAction = RouteAction.LAND,
+    /** 旧版四列航点在启动时按本系名称解析。结构航点只填目标 ID。 */
+    val targetId: String? = null,
+    val systemId: String? = null,
+    val chartId: String? = null,
+    /** 自由点相对宿主的位置，按星图原始尺度存储。 */
+    val offset: com.spacetraveler.math.Vec3? = null,
 ) {
     init {
-        require(bodyLabel.isNotBlank()) { "航点的天体标签不能为空" }
+        require(listOfNotNull(bodyLabel, targetId, systemId, chartId).all { field ->
+            field.isNotBlank() && field.none { it == '|' || it == '\n' || it == '\r' }
+        }) { "航点字段为空或包含分隔符" }
+        require(offset == null || listOf(offset.x, offset.y, offset.z).all { it.isFinite() })
         require(latitudeDegrees.isFinite() && latitudeDegrees in -90.0..90.0) {
             "纬度必须在 [-90, 90] 度，实际是 $latitudeDegrees"
         }
@@ -84,7 +93,10 @@ data class RouteTarget(
      */
     fun encodeLine(): String {
         val actionToken = if (action == RouteAction.LAND) "LAND" else "FLYBY"
-        return "$actionToken|$bodyLabel|$latitudeDegrees|${normalizedLongitude()}"
+        val line = "$actionToken|$bodyLabel|$latitudeDegrees|${normalizedLongitude()}"
+        if (targetId == null && systemId == null && chartId == null && offset == null) return line
+        val xyz = offset?.let { "${it.x},${it.y},${it.z}" }.orEmpty()
+        return "$line|${targetId.orEmpty()}|${systemId.orEmpty()}|${chartId.orEmpty()}|$xyz"
     }
 
     companion object {

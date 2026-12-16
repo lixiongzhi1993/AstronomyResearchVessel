@@ -24,6 +24,7 @@ enum class PortholePage(val title: String) {
 
     /** 形状与尺寸：图元类型、大小、旋转、加/删图元。 */
     SHAPE("形状与尺寸"),
+    POINTS("标点多边形"),
 
     /** 边框样式：粗细 × 颜色。 */
     FRAME("边框样式"),

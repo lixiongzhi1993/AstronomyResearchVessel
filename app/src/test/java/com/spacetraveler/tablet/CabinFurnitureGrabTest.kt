@@ -34,6 +34,8 @@ class CabinFurnitureGrabTest {
 
         val charging = grab.update(handOnAnchor, null, fistHeld = true, nowSeconds = 0.0)
         assertFalse("第一帧只是开始计时", charging.justGrabbed)
+        assertEquals(handOnAnchor, grab.charge?.handM)
+        assertEquals(3, grab.charge?.secondsLeft)
         assertFalse(port.begun)
 
         grab.update(handOnAnchor, null, fistHeld = true, nowSeconds = GrabCatalog.SELF_LOCK_SECONDS - 0.1)
@@ -41,6 +43,7 @@ class CabinFurnitureGrabTest {
 
         val grabbed = grab.update(handOnAnchor, null, fistHeld = true, nowSeconds = GrabCatalog.SELF_LOCK_SECONDS)
         assertTrue("满 3 s 当帧抓起", grabbed.justGrabbed)
+        assertNull(grab.charge)
         assertTrue(port.begun)
         assertEquals("starmap", grabbed.grabbedPartId)
     }

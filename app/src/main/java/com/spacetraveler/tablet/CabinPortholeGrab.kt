@@ -2,6 +2,7 @@
 
 import android.util.Log
 import com.pico.spatial.core.math.Quat
+import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.interaction.GRAB_HAND_RADIUS_M
 import com.spacetraveler.interaction.GRAB_SHELL_SLACK_M
 import com.spacetraveler.interaction.GrabCatalog
@@ -20,6 +21,7 @@ import com.spacetraveler.window.render.autoSnapTarget
 import com.spacetraveler.window.render.portholeFrameShellsOf
 import com.spacetraveler.window.render.portholeGlassShellOf
 import com.spacetraveler.window.render.slideDeltaOnPlane
+import com.spacetraveler.window.render.wallPortholeAtGaze
 import com.spacetraveler.window.render.windowGrabShapeOf
 import com.spacetraveler.window.session.PortholeEditSession
 import com.spacetraveler.window.session.WindowAttachResult
@@ -36,6 +38,9 @@ import java.util.Locale
  * | --- | --- | --- | --- |
  * | 玻璃 `porthole.glass` | 即时 | 沿**当前那面墙**平移（[PortholeEditSession.moveWindow]） | 停在原地 |
  * | 外边框 `porthole` | 自锁定 3 s | 从墙上取下，整扇窗跟手（位置 + 手腕转角） | 窗心离墙 ≤ 20 cm 且夹角 < 20° 时自动吸附，否则留在空中 |
+ *
+ * 贴墙时可注视玻璃或边框后保持掐捏，无需把手伸进墙面。按下沿锁定手和部位，
+ * 玻璃保持 0.18 s 后开始沿墙滑动，外框沿用 3 s 取下计时。近场握拳仍走原判定。
  *
  * ## 为什么玻璃只在吸附态可用
  *
@@ -95,6 +100,23 @@ class CabinPortholeGrab(
     }
 
     private val hold = GrabHold()
+
+    /** 所有窗框共用一个部位 id，蓄力时还要区分具体哪一扇窗。 */
+    private var chargingId: Long? = null
+
+    /** 只在按下时选窗和部位。持续掐捏期间即便视线或另一只手移到别处也不会换目标。 */
+    private data class WallPinch(val side: HandSide, val target: PortholeHit, val startedAt: Double)
+
+    private var wallPinch: WallPinch? = null
+    val pinchSide: HandSide? get() = wallPinch?.side
+
+    fun beginWallPinch(side: HandSide, originM: Vec3, direction: Vec3, nowSeconds: Double): Boolean {
+        if (wallPinch != null || activePartId() != null) return false
+        val hit = wallPortholeAtGaze(records(), session.knownSurfaces.ifEmpty { surfaces() }, originM, direction) ?: return false
+        val part = if (hit.glass) GrabCatalog.portholeGlass else GrabCatalog.porthole
+        wallPinch = WallPinch(side, PortholeHit(hit.id, part.id, 0f), nowSeconds)
+        return true
+    }
 
     /** 当前抓住的那扇窗；`null` = 没抓。 */
     private var grabbedId: Long? = null
@@ -185,12 +207,30 @@ class CabinPortholeGrab(
         fistHeld: Boolean,
         nowSeconds: Double,
         ownerPartId: String? = null,
+        pinching: Boolean = false,
     ): Step {
-        val hit = handM?.let { hitTest(it) }
+        val capture = wallPinch
+        val hit = if (capture == null) {
+            handM?.let { hitTest(it) }
+        } else {
+            val target = capture.target
+            // 取框后窗会主动脱墙，只有起抓前才要求仍吸附。丢手或目标被删则结束。
+            val valid = pinching && handM != null && (ownerPartId == null || ownerPartId == target.partId) &&
+                records().any {
+                    it.id == target.id && (it.isAttachedToWall || grabbedId == it.id ||
+                        (!it.isVirtual && it.host?.spatialFrame != null))
+                }
+            if (!valid) wallPinch = null
+            target.takeIf { valid }
+        }
+        // 过滤短促点击造成的玻璃抖动，外框仍由 GrabHold 计满原有的 3 秒。
+        val held = if (capture == null) fistHeld else hit != null &&
+            (hit.partId == GrabCatalog.porthole.id || nowSeconds - capture.startedAt >= GLASS_PINCH_HOLD_SECONDS)
         if (hit?.key != lastAimedKey) {
             lastAimedKey = hit?.key
             if (hit != null) {
-                Log.i(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: 手贴到 #${hit.id} 的${hit.label()}")
+                val source = if (capture == null) "手贴到" else "注视掐捏"
+                Log.i(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: $source #${hit.id} 的${hit.label()}")
             }
         }
         // 握拳但没贴到：留下"手在哪、最近的窗差多少、门槛是多少"（BUG-0305 的取证能力）。
@@ -213,7 +253,12 @@ class CabinPortholeGrab(
         } else if (hit != null || !fistHeld) {
             probe.reset()
         }
-        val state = hold.update(hit?.partId, fistHeld, nowSeconds, ownerPartId)
+        // 切窗时上一帧的占用仍属于本模块，不能把它当成别人的抓握而让新窗漏亮一帧。
+        val switchedWindow = chargingId != null && chargingId != hit?.id
+        if (switchedWindow) hold.release()
+        val otherOwner = ownerPartId?.takeUnless { switchedWindow && it == GrabCatalog.porthole.id }
+        val state = hold.update(hit?.partId, held, nowSeconds, otherOwner, handM)
+        chargingId = if (state.phase == GrabHold.Phase.CHARGING) hit?.id else null
         val wasGrabbing = grabbedId != null
         var justGrabbed = false
         when (state.phase) {
@@ -246,6 +291,8 @@ class CabinPortholeGrab(
 
     /** 立即松手（切 Stage / 释放装配 / 调试指令）。走的与自然松手同一条路径。 */
     fun release() {
+        wallPinch = null
+        chargingId = null
         val id = grabbedId
         val partId = grabbedPartId
         hold.release()
@@ -254,11 +301,12 @@ class CabinPortholeGrab(
         clearGrab()
     }
 
-    /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
-    fun heldPartId(): String? = grabbedPartId
+    val charge: GrabHold.Charge? get() = hold.charge
 
-    fun heldShell(): GrabShell? {
-        val id = grabbedId ?: return null
+    /** 近场蓄力复用本帧命中壳，隔空蓄力按掐捏锁定的窗取框，拖动时按预览姿态重算。 */
+    fun activeShell(): GrabShell? {
+        if (chargingId != null && wallPinch == null) return lastHitShells.singleOrNull()
+        val id = grabbedId ?: chargingId ?: return null
         val record = records().firstOrNull { it.id == id } ?: sourceRecord ?: return null
         val start = startFrame
         val center = dragCenterM
@@ -382,8 +430,7 @@ class CabinPortholeGrab(
         val nearby = targets().filter { it.nearGrip(center) }
         val snap = autoSnapTarget(center, floating.normalAxis, nearby)
         val ready = snap?.takeIf {
-            if (movingPlane) session.planeFits(alignedFrame(it,frame))
-            else session.canAttach(id, it.surface.hostPlane, it.planeAnchor)
+            movingPlane || session.canAttach(id, it.surface.hostPlane, it.planeAnchor)
         }
         showGuides(nearby, ready?.surface, floating.takeIf { movingPlane })
         if (movingPlane) {
@@ -449,7 +496,7 @@ class CabinPortholeGrab(
             val host = session.primary()?.host ?: return
             records().filter { it.host == host }.forEach { applyPose(it.id, null, null) }
             val target = snap?.let { alignedFrame(it, frame) } ?: floating
-            session.movePlane(if (session.planeFits(target)) target else frame)
+            session.movePlane(target)
             return
         }
         if (snap != null) {
@@ -484,7 +531,8 @@ class CabinPortholeGrab(
             }
         }
         // 没吸上（或吸附被拒）：留在松手的位置，空中坐标系按"窗心 + 当前朝向"反解
-        detachedFrames[id] = detachedFrameOf(frame, startAnchor, center, rotation)
+        detachedFrames.remove(id)
+        session.placeFloating(id, floating)
         applyPose(id, null, null)
         Log.i(
             TAG_PORTHOLE_GRAB,
@@ -494,6 +542,7 @@ class CabinPortholeGrab(
 
     /** 清掉"抓在手上"的本地记忆（状态机由 [hold] 自己管）。 */
     private fun clearGrab() {
+        wallPinch = null
         movingPlane = false
         sourceRecord = null
         showGuides(emptyList(), null, null)
@@ -542,7 +591,7 @@ class CabinPortholeGrab(
             val glassGap = glassShell.gapM(glassPoint)
             val frameGap = frameShell.gapM(framePoint)
             // 悬浮窗没有"当前墙"，玻璃不可用（只能走外边框的自锁定取放）
-            val glassAvailable = record.host != null
+            val glassAvailable = record.isAttachedToWall || record.host != null && record.host == session.primary()?.host
             val glassHit = glassAvailable && glassGap <= REACH_M
             val frameHit = frameGap <= REACH_M
             if (!glassHit && !frameHit) {
@@ -588,6 +637,7 @@ class CabinPortholeGrab(
         host?.spatialFrame?.let { return it }
         val all = surfaces()
         if (host != null) {
+            session.framesByPlane[host.planeId]?.let { return it }
             all.firstOrNull { it.planeId == host.planeId }?.let { return it.frame }
         }
         detachedFrames[record.id]?.let { return it }
@@ -643,13 +693,14 @@ class CabinPortholeGrab(
 
         /** 人读的部位名（日志用）。 */
         fun label(): String =
-            if (partId == GrabCatalog.portholeGlass.id) "玻璃（即时，沿墙滑）" else "外边框（握拳 3 s 自锁定）"
+            if (partId == GrabCatalog.portholeGlass.id) "玻璃（即时，沿墙滑）" else "外边框（保持 3 s 自锁定）"
     }
 
     private companion object {
 
         /** 与舷窗其它模块同一个标签，方便一次筛出整条链路。 */
         const val TAG_PORTHOLE_GRAB = "SpaceTraveler"
+        const val GLASS_PINCH_HOLD_SECONDS = 0.18
 
         /**
          * 抓握门槛（米）：掌心到物体表面 ≤ 手球半径 5.5 cm + 物体侧外扩 1 cm。

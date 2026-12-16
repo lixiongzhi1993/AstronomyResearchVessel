@@ -17,6 +17,7 @@ import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.navsphere.NavSphereSpec
 import com.spacetraveler.navsphere.NavTargetReadout
 import com.spacetraveler.platform.quatFromBasis
+import com.spacetraveler.cockpit.CockpitLayout
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -78,6 +79,7 @@ class NavTargetReadoutQuad private constructor(
 
     /** 已绑定贴图对应的**名字**；`null` = 还没有任何贴图。 */
     private var boundName: String? = null
+    private val closed = AtomicBoolean(false)
 
     /** 当前绑在材质上的贴图；换绑成功后关掉旧图。 */
     private var texture: TextureResource? = null
@@ -164,6 +166,7 @@ class NavTargetReadoutQuad private constructor(
      * 面片网格是组合根传进来的**共享**单位四边形（HUD 也在用），本类不关它。
      */
     fun close() {
+        closed.set(true)
         // 还在飞的那张也算"本类持有"：它建好之后没有人会再来换绑，只能在这里关
         pending.getAndSet(null)?.texture?.let { runCatching { it.close() } }
         texture?.let { runCatching { it.close() } }
@@ -179,7 +182,7 @@ class NavTargetReadoutQuad private constructor(
      */
     private fun submitIfDue(content: NavTargetReadout) {
         val now = System.nanoTime()
-        if (lastSubmitNanos != 0L && now - lastSubmitNanos < NavSphereSpec.TARGET_READOUT_REUPLOAD_NANOS) {
+        if (submittedContent?.name == content.name && lastSubmitNanos != 0L && now - lastSubmitNanos < NavSphereSpec.TARGET_READOUT_REUPLOAD_NANOS) {
             return
         }
         if (!uploadBusy.compareAndSet(false, true)) return
@@ -198,7 +201,9 @@ class NavTargetReadoutQuad private constructor(
                     } finally {
                         bitmap?.let { if (!it.isRecycled) it.recycle() }
                     }
-                pending.set(PendingUpload(created, content))
+                val upload = PendingUpload(created, content)
+                pending.set(upload)
+                if (closed.get() && pending.compareAndSet(upload, null)) created?.let { runCatching { it.close() } }
             }
         try {
             executor.execute(task)
@@ -228,6 +233,7 @@ class NavTargetReadoutQuad private constructor(
             executor: Executor,
             quadMesh: MeshResource,
             typeface: Typeface,
+            trayParent: Entity? = null,
         ): NavTargetReadoutQuad? =
             runCatching {
                     val material =
@@ -244,11 +250,17 @@ class NavTargetReadoutQuad private constructor(
                     val quad =
                         ModelEntity(mesh = quadMesh, material = material).apply {
                             setName(ENTITY_NAME)
-                            val (position, rotation) = localPose()
                             components[TransformComponent::class.java]?.let { transform ->
-                                transform.setPosition(position)
-                                transform.setQuaternion(rotation)
-                                transform.setScaleVector(localScale())
+                                if (trayParent == null) {
+                                    val (position, rotation) = localPose()
+                                    transform.setPosition(position)
+                                    transform.setQuaternion(rotation)
+                                    transform.setScaleVector(localScale())
+                                } else {
+                                    transform.setScaleVector(Vector3(
+                                        CockpitLayout.TARGET_LABEL_WIDTH_M, CockpitLayout.TARGET_LABEL_HEIGHT_M, 1f,
+                                    ))
+                                }
                             }
                         }
                     val root =
@@ -256,14 +268,14 @@ class NavTargetReadoutQuad private constructor(
                             setName("NavSphereTargetReadoutRoot")
                             addChild(quad)
                         }
-                    content.addEntity(root)
+                    if (trayParent == null) content.addEntity(root) else trayParent.addChild(root)
                     // 与准星同一套首帧策略：先隐藏，等第一帧 render 按真实状态点亮，
                     // 否则会在球心处闪一块白面片
                     root.setSubtreeModelVisible(false)
                     NavTargetReadoutQuad(
                         root = root,
                         material = material,
-                        rasterizer = NavTargetReadoutRasterizer(typeface),
+                        rasterizer = NavTargetReadoutRasterizer(typeface, centered = trayParent != null),
                         executor = executor,
                     )
                 }

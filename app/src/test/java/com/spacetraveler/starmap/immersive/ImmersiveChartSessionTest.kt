@@ -101,10 +101,10 @@ class ImmersiveChartSessionTest {
         assertTrue(s.dragSelectedStructureBy(Vec3(0.5f, 0f, 0f)))
         assertEquals(0.5f, s.state.selectionCenterAbsoluteM.x, 1e-6f)
         assertTrue(s.dragSelectedStructureBy(Vec3(10f, 0f, 0f)))
-        assertEquals(0.8f, s.state.selectionCenterAbsoluteM.x, 1e-6f)
-        // 反方向也卡在 −0.8
+        assertEquals(0.55f, s.state.selectionCenterAbsoluteM.x, 1e-6f)
+        // 反方向也卡在 −0.55
         s.dragSelectedStructureBy(Vec3(-100f, 0f, 0f))
-        assertEquals(-0.8f, s.state.selectionCenterAbsoluteM.x, 1e-6f)
+        assertEquals(-0.55f, s.state.selectionCenterAbsoluteM.x, 1e-6f)
     }
 
     @Test
@@ -132,13 +132,13 @@ class ImmersiveChartSessionTest {
         val mid = s.state.effectivePose
         // 外围先放大：容器半径在长，选中结构静默等加载（需求「缓冲加载」）
         assertTrue(mid.containerRadiusM > 0.2)
-        assertTrue(mid.containerRadiusM < 1.0)
+        assertTrue(mid.containerRadiusM < defaultParams.minExpandedRadiusM)
         // 光圈内目标在外围放大阶段保持原位（不被拉到立方体中心）
         assertEquals(0.4f, mid.selectionCenterM.x, 1e-5f)
 
         s.finishTransition()
         assertEquals(ImmersivePhase.EXPANDED, s.state.phase)
-        assertEquals(1.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.minExpandedRadiusM, s.state.containerRadiusM, 1e-9)
         assertEquals(Vec3.ZERO, s.state.containerCenterAbsoluteM)
         assertEquals(ImmersiveTier.OBSERVABLE_UNIVERSE, s.state.contentTier)
         assertEquals(ImmersiveTier.GALAXY_CLUSTER, s.state.itemTier)
@@ -178,7 +178,7 @@ class ImmersiveChartSessionTest {
         assertEquals(0.20, s.state.selectionRadiusM, 1e-9)
         // 父层（可观测宇宙）的缩放被姿态栈恢复，而不是重置
         assertEquals(ImmersiveTier.OBSERVABLE_UNIVERSE, s.state.container?.tier)
-        assertEquals(1.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.minExpandedRadiusM, s.state.containerRadiusM, 1e-9)
     }
 
     @Test
@@ -242,7 +242,7 @@ class ImmersiveChartSessionTest {
         s.select(s.microwaveBackground)
         s.expand()
         s.finishTransition()
-        assertEquals(1.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.minExpandedRadiusM, s.state.containerRadiusM, 1e-9)
 
         // 前 4 cm：只累计进程，不坍缩
         assertTrue(s.scaleBy(0.5, handSpanDeltaM = -0.04))
@@ -267,7 +267,7 @@ class ImmersiveChartSessionTest {
         assertEquals(0.06, s.state.squeezeProgressM, 1e-9)
         assertTrue(s.endGrip())
         assertEquals(0.0, s.state.squeezeProgressM, 1e-9)
-        assertEquals(1.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.minExpandedRadiusM, s.state.containerRadiusM, 1e-9)
         assertNull(s.state.transition)
         assertEquals(ImmersivePhase.EXPANDED, s.state.phase)
     }
@@ -280,12 +280,12 @@ class ImmersiveChartSessionTest {
         s.finishTransition()
 
         assertTrue(s.scaleBy(10.0))
-        assertEquals(6.36, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.softMaxExpandedRadiusM, s.state.containerRadiusM, 1e-9)
         assertTrue(s.endGrip())
-        assertEquals(6.0, s.state.pose.reboundRadiusM!!, 1e-9)
+        assertEquals(defaultParams.maxExpandedRadiusM, s.state.pose.reboundRadiusM!!, 1e-9)
 
         s.advance(1.0)
-        assertEquals(6.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.maxExpandedRadiusM, s.state.containerRadiusM, 1e-9)
         s.advance(0.1)
         assertNull(s.state.pose.reboundRadiusM)
     }
@@ -298,12 +298,12 @@ class ImmersiveChartSessionTest {
         s.finishTransition()
         s.scaleBy(2.0)
         s.dragChartBy(Vec3(0.3f, 0f, 0f))
-        assertEquals(2.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(2 * defaultParams.minExpandedRadiusM, s.state.containerRadiusM, 1e-9)
 
         assertTrue(s.align())
         assertEquals(ImmersiveTransitionKind.ALIGN, s.state.transition?.kind)
         s.finishTransition()
-        assertEquals(1.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.minExpandedRadiusM, s.state.containerRadiusM, 1e-9)
         assertEquals(Vec3.ZERO, s.state.containerCenterAbsoluteM)
         assertEquals(Vec3.ZERO, s.state.panM)
     }
@@ -319,7 +319,7 @@ class ImmersiveChartSessionTest {
         assertTrue(s.align())
         s.finishTransition()
         assertEquals(Vec3.ZERO, s.state.selectionCenterAbsoluteM)
-        assertEquals(1.0, s.state.containerRadiusM, 1e-9)
+        assertEquals(defaultParams.minExpandedRadiusM, s.state.containerRadiusM, 1e-9)
     }
 
     @Test
@@ -479,9 +479,9 @@ class ImmersiveChartSessionTest {
     fun `拖动空白时平移量也夹在立方体内`() {
         val s = session()
         s.dragChartBy(Vec3(100f, 0f, 0f))
-        assertEquals(0.8f, s.state.panM.x, 1e-6f)
+        assertEquals(0.55f, s.state.panM.x, 1e-6f)
         s.dragChartBy(Vec3(-200f, 0f, 0f))
-        assertEquals(-0.8f, s.state.panM.x, 1e-6f)
+        assertEquals(-0.55f, s.state.panM.x, 1e-6f)
     }
 
     @Test
@@ -489,4 +489,40 @@ class ImmersiveChartSessionTest {
         val s = session()
         assertFalse(s.dragSelectedStructureBy(Vec3(1f, 0f, 0f)))
     }
+
+    @Test
+    fun selectedDotFollowsZoomAndPanExactlyOnce() {
+        val s = session()
+        s.select(s.microwaveBackground)
+        s.expand()
+        s.finishTransition()
+        s.scaleBy(2.0)
+        s.dragChartBy(Vec3(0.1f, 0f, 0f))
+        val star = structure(ImmersiveTier.GALAXY_CLUSTER, centerM = Vec3(0.15f, 0f, 0f))
+        val scene = ImmersiveSceneBuilder.build(s.state, listOf(star), Vec3.UP)
+        val projected = scene.dots.single().positionM * scene.layerZoom + scene.panM
+        assertEquals(0.4f, projected.x, 1e-6f)
+        assertTrue(s.select(star))
+        assertEquals(projected, s.state.selectionCenterAbsoluteM)
+        s.dragGrabbedSelectionBy(Vec3.RIGHT)
+        assertEquals(0.55f, s.state.selectionCenterAbsoluteM.x, 1e-6f)
+        s.align()
+        s.finishTransition()
+        assertEquals(Vec3.ZERO, s.state.selectionCenterAbsoluteM)
+    }
+
+    @Test
+    fun squeezeOnlyCountsTravelBelowMinimum() {
+        val s = session()
+        s.select(s.microwaveBackground)
+        s.expand()
+        s.finishTransition()
+        s.scaleBy(1.2)
+        s.scaleBy(0.8, -0.12)
+        assertEquals(0.02, s.state.squeezeProgressM, 1e-6)
+        assertNull(s.state.transition)
+        s.endGrip()
+        assertEquals(0.0, s.state.squeezeProgressM, 0.0)
+    }
+
 }

@@ -104,7 +104,7 @@ class CabinPlacementTest {
             assertTrue("$id 应可虚空放置", spec?.rule == CabinPlacementRule.VOID_ALLOWED)
         }
         assertTrue(CabinPlacementCatalog.telescope.rule == CabinPlacementRule.WALL_ONLY)
-        assertTrue(CabinPlacementCatalog.starMap.rule == CabinPlacementRule.WALL_OR_FLOOR)
+        assertTrue(CabinPlacementCatalog.starMap.rule == CabinPlacementRule.VOID_ALLOWED)
         assertFalse("沉浸式星图内部无体积", CabinPlacementCatalog.starMap.hasVolume)
         assertTrue("望远镜有体积", CabinPlacementCatalog.telescope.hasVolume)
     }

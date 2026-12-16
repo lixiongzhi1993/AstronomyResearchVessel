@@ -2,20 +2,27 @@ package com.spacetraveler.tablet
 
 import com.pico.spatial.core.container.SpatialViewContent
 import com.spacetraveler.cockpit.adapter.CockpitFixtureGrab
+import com.spacetraveler.hud.adapter.GrabUnlockHint
 import com.spacetraveler.interaction.GrabCatalog
+import com.spacetraveler.interaction.GrabHold
 import com.spacetraveler.interaction.GrabShell
 import com.spacetraveler.interaction.GrabVolumeEntry
 import com.spacetraveler.interaction.GrabVolumeShape
 import com.spacetraveler.interaction.adapter.GrabVolumeRig
 import com.spacetraveler.interaction.volumeShapes
-import com.spacetraveler.navsphere.NavAnchorHandGrab
-import com.spacetraveler.telescope.adapter.TelescopeAssemblyRig
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.musicbox.adapter.MusicBoxSystem
+import com.spacetraveler.navsphere.NavAnchorHandGrab
+import com.spacetraveler.readout.ReadoutTexts
+import com.spacetraveler.telescope.adapter.TelescopeAssemblyRig
 import java.util.Locale
+import java.util.concurrent.Executor
 
-/** 只画已生效的抓握。接触、蓄力、刚松开的部位都没有图元。 */
-class GrabVolumeHost {
+/** 只画实际蓄力或已抓住的部位。单纯接触、松开和取消均不留光晕。 */
+class GrabVolumeHost(private val executor: Executor) {
     private var rig: GrabVolumeRig? = null
+    private var warmingStarted = false
+    private val hint = GrabUnlockHint(executor)
     private val entries = ArrayList<GrabVolumeEntry>(4)
     var enabled: Boolean = true
         private set
@@ -23,48 +30,55 @@ class GrabVolumeHost {
     fun setEnabled(on: Boolean): String {
         enabled = on
         if (!on) reset()
-        return if (on) "抓握光晕已开启（即时绿色，自锁黄色）" else "抓握光晕已关闭"
+        return if (on) "抓握光晕已开启（解锁中黄色，抓住绿色）" else "抓握光晕已关闭"
     }
 
-    private fun add(partId: String, shells: List<GrabShell>) {
-        val mode = GrabCatalog.find(partId)?.mode ?: return
-        if (shells.isNotEmpty()) entries.add(GrabVolumeEntry(partId, mode, shells.flatMap { it.volumeShapes() }, 1f))
+    private fun add(partId: String, shells: List<GrabShell>, charge: GrabHold.Charge? = null) {
+        if (shells.isNotEmpty()) entries.add(GrabVolumeEntry(partId, charge, shells.flatMap { it.volumeShapes() }, 1f))
     }
 
-    private fun add(partId: String, shell: GrabShell?) {
-        if (shell != null) add(partId, listOf(shell))
+    private fun add(partId: String, shell: GrabShell?, charge: GrabHold.Charge? = null) {
+        if (shell != null) add(partId, listOf(shell), charge)
     }
 
     internal fun advance(content: SpatialViewContent?, frame: CabinGrabFrame): Unit = with(frame) {
         if (!enabled || content == null) return@with
+        if (!warmingStarted) {
+            warmingStarted = true
+            executor.execute { GrabVolumeRig.prewarm() }
+        }
         entries.clear()
-        cockpit?.forEachHeldPart(::add)
-        furniture.heldPartId()?.let { add(it, furniture.calibrationShell(it)) }
-        porthole.heldPartId()?.let { add(it, porthole.heldShell()) }
-        add(GrabCatalog.telescopeStand.id, telescope.heldShell())
+        cockpit?.forEachActivePart(::add)
+        furniture.activePartId()?.let { add(it, furniture.calibrationShell(it), furniture.charge) }
+        porthole.activePartId()?.let { add(it, porthole.activeShell(), porthole.charge) }
+        telescope.activePartId()?.let { add(it, telescope.activeShell(), telescope.charge) }
         add(GrabCatalog.telescopeScreen.id, optics?.heldScreenShell())
         add(GrabCatalog.telescopeTube.id, optics?.heldTubeShell())
         add(GrabCatalog.musicBox.id, music?.heldInstrumentShell())
         tablet.activePartId()?.let { add(it, tablet.debugShells(it)) }
-        if (navAnchor.grabbed) add(GrabCatalog.navAnchor.id, navAnchor.debugShells(GrabCatalog.navAnchor.id))
+        navAnchor.activePartId()?.let { add(it, navAnchor.debugShells(it), navAnchor.charge) }
         if (entries.isNotEmpty() && rig == null) rig = GrabVolumeRig.attach(content)
         rig?.render(entries)
+        hint.render(content, entries.firstNotNullOfOrNull { it.charge }, eyeM, texts)
     }
 
     fun statusLine(): String {
         val head = "抓握体积层=${if (enabled) "开" else "关"} 显示=${entries.size} 个部位 实例=${rig?.slotCount ?: 0}"
         return head + entries.joinToString("；") { entry ->
-            " ${entry.partId} ${entry.shapes.firstOrNull()?.let(::describeShape).orEmpty()}"
+            val phase = entry.charge?.let { "黄色 ${ReadoutTexts.Chinese.grabUnlock(it.secondsLeft)}" } ?: "绿色"
+            " ${entry.partId} $phase ${entry.shapes.firstOrNull()?.let(::describeShape).orEmpty()}"
         }
     }
 
     fun reset() {
         entries.clear()
         rig?.hide()
+        hint.hide()
     }
 
     fun close() {
         entries.clear()
+        hint.close()
         rig?.close()
         rig = null
     }
@@ -116,6 +130,8 @@ internal class CabinGrabFrame(
     val navAnchor: NavAnchorHandGrab,
     val optics: TelescopeAssemblyRig?,
     val music: MusicBoxSystem?,
+    val eyeM: Vec3,
+    val texts: ReadoutTexts,
 ) {
     fun arbitrate(host: GrabArbitrationHost, deltaSeconds: Float) =
         host.advance(deltaSeconds, cockpit, furniture, porthole, telescope, tablet, navAnchor)

@@ -135,7 +135,7 @@ class MoonBodyTest {
      */
     @Test
     fun `远距离时月地视方向不可分辨时锁定落在母行星`() {
-        val cruise = SolarSystemOpening.cruise
+        val cruise = com.spacetraveler.navigation.OuterSolarView.cruise
         val starDirection = SolarSystemOpening.STAR_STAGE_DIRECTION
         val bodies = SystemSkyFromCruise.bodiesOf(system, cruise, starDirection)
         val targets = systemBodyTargetsOf(system, bodies, cruise.distanceToStarAu())
@@ -208,8 +208,8 @@ class MoonBodyTest {
     }
 
     @Test
-    fun `方向未变时月球仍在母行星旁边`() {
-        val cruise = SolarSystemOpening.cruise
+    fun `远景到站距离下月球仍在母行星旁边`() {
+        val cruise = com.spacetraveler.navigation.OuterSolarView.cruise
         val starDirection = SolarSystemOpening.STAR_STAGE_DIRECTION
         val bodies = SystemSkyFromCruise.bodiesOf(system, cruise, starDirection)
         val earth = bodies.first { it.bodyId == "地球" }

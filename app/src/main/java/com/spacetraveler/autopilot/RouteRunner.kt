@@ -82,6 +82,8 @@ class RouteRunner(plan: RoutePlan = RoutePlan()) {
         private set
 
     /** 当前航点；走完 / 未启动时为 `null`。 */
+    val plan: RoutePlan get() = progress.plan
+    internal fun removeOther(index: Int): Boolean = progress.removeOther(index)
     val current: RouteTarget? get() = progress.current
 
     /** 当前航点序号（0 起）；走完时等于航点总数。 */

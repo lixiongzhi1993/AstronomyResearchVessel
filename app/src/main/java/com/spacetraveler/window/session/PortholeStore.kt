@@ -78,31 +78,7 @@ class PortholeStore(context: Context) {
             .getOrDefault(false)
     }
 
-    /**
-     * 「左右侧舷窗是否已补齐」的一次性迁移标志。
-     *
-     * 为什么需要它，而不是靠版本号：`PortholeRegistryCodec.VERSION` 描述的是**存档格式**，
-     * 而"默认布置包含左右侧窗"是**布局语义**。如果用版本号承载，那么"房间这次没扫到左右墙、
-     * 一扇都没装上"也会把版本写高，玩家换到有侧墙的房间后就永远补不上。
-     *
-     * 语义：本机升级后第一次启动为 `false` → 组合根把两侧缺的窗装一次 → 装齐后置 `true`。
-     * 置位之后玩家自己删掉侧窗不会被强行装回（默认布置只在注册表为空 / 刚重铺时动手）。
-     */
-    fun isSideViewportsInstalled(): Boolean {
-        val prefs = preferences ?: return false
-        return runCatching { prefs.getBoolean(KEY_SIDE_VIEWPORTS, false) }
-            .onFailure { Log.w(TAG, "PORTHOLE-SAVE: 读侧舷窗标志失败 -> ${it.message}") }
-            .getOrDefault(false)
-    }
-
-    /** 记录"左右侧舷窗已补齐"（见 [isSideViewportsInstalled]）。写失败只记一行警告。 */
-    fun markSideViewportsInstalled() {
-        val prefs = preferences ?: return
-        runCatching { prefs.edit().putBoolean(KEY_SIDE_VIEWPORTS, true).commit() }
-            .onFailure { Log.w(TAG, "PORTHOLE-SAVE: 写侧舷窗标志失败 -> ${it.message}") }
-    }
-
-    /** 清掉布置记录（调试 `porthole clear` / 玩家删光窗时用）：下次启动回默认布置。 */
+    /** 仅调试重置，玩家删空时仍保存下一编号。 */
     fun clear() {
         val prefs = preferences ?: return
         runCatching {
@@ -118,7 +94,7 @@ class PortholeStore(context: Context) {
         /** 单槽位键。 */
         const val KEY_SNAPSHOT = "porthole.snapshot"
 
-        /** 左右侧舷窗是否已补齐（一次性迁移标志，见 [isSideViewportsInstalled]）。 */
+        /** 清理旧版本的侧窗迁移标记。 */
         const val KEY_SIDE_VIEWPORTS = "porthole.sideViewports"
 
         const val TAG = "SpaceTraveler"

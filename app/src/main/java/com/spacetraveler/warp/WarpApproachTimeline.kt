@@ -9,8 +9,8 @@ import kotlin.math.tan
  * | 段 | 剩余秒 | 画面 |
  * | --- | --- | --- |
  * | [STAR_POINT] | 10.0 → 6.0 | 正前方一个光点，角径随距离变大 |
- * | [GLARE_COVER] | 6.0 → 3.0 | 程序化径向光斑盖住目标，后台建模型 |
- * | [MODEL_REVEAL] | 3.0 → 2.4 | 光斑变暗到 0，底下的模型从过曝降到正常 |
+ * | [GLARE_COVER] | 6.0 → 3.0 | 同一颗三维星系从光点连续长到显形尺寸 |
+ * | [MODEL_REVEAL] | 3.0 → 2.4 | 立体星系的曝光从峰值降到正常 |
  * | [IN_FACE] | 2.4 → 0.6 | 模型**原地放大**到边缘出框（距离固定），同时沿视线向后拉伸到 [IN_FACE_STRETCH] |
  * | [STREAK_FLASH] | 0.6 → 0.05 | 星点沿视线拉成光束（继续拉到 [STREAK_STRETCH]）+ 白光抬盖 |
  * | [SKY_SWAP] | 0.05 → 0 | 白闪峰值那一帧换天、隐藏模型 |
@@ -24,8 +24,8 @@ import kotlin.math.tan
  */
 enum class WarpApproachStage(val labelZh: String) {
     STAR_POINT("光点"),
-    GLARE_COVER("光斑遮挡"),
-    MODEL_REVEAL("模型显现"),
+    GLARE_COVER("立体放大"),
+    MODEL_REVEAL("曝光回落"),
     IN_FACE("原地放大"),
     STREAK_FLASH("拉线闪白"),
     SKY_SWAP("换天"),
@@ -46,9 +46,6 @@ enum class WarpApproachStage(val labelZh: String) {
  *
  * @param stage 当前所处的段
  * @param secondsLeft 逼近时钟剩余秒（10 → 0）；窗口没开时为 [WarpApproachTimeline.NO_CLOCK]
- * @param haloHalfAngleDeg 光点 / 贴片占位的半角（第 ①② 段用；模型就绪后由模型接管）
- * @param glareHalfAngleDeg 径向光斑的半角（第 ②③ 段用；0 = 不画）
- * @param glareIntensity 光斑亮度 `0..1`（第 ③ 段从 1 降到 0）
  * @param modelVisible 模型是否可见（建好之后才可能为真）
  * @param modelDistanceM 模型中心到眼睛的距离（米）：**原地放大**之后固定在显形距离，不再收缩
  * @param modelScale 模型的均匀放大倍率（`1` = 原始盘半径；第 ④ 段从 1 涨到 [WarpApproachTimeline.IN_FACE_SCALE]）
@@ -61,9 +58,6 @@ enum class WarpApproachStage(val labelZh: String) {
 data class WarpApproachVisual(
     val stage: WarpApproachStage,
     val secondsLeft: Double,
-    val haloHalfAngleDeg: Float,
-    val glareHalfAngleDeg: Float,
-    val glareIntensity: Float,
     val modelVisible: Boolean,
     val modelDistanceM: Float,
     val modelScale: Float,
@@ -109,10 +103,10 @@ object WarpApproachTimeline {
     /** 逼近时钟总长（秒），与退出窗口同值。 */
     const val WINDOW_SECONDS = 10.0
 
-    /** 光点段结束（秒）：此后来的是光斑而不是点。 */
+    /** 光点段结束（秒）。 */
     const val STAR_POINT_END_SECONDS = 6.0
 
-    /** 光斑遮挡段结束（秒）：此后模型开始显形。 */
+    /** 立体放大段结束（秒），此后曝光逐渐回落。 */
     const val GLARE_END_SECONDS = 3.0
 
     /** 显形段结束（秒）：此后开始原地放大。 */
@@ -178,15 +172,7 @@ object WarpApproachTimeline {
      */
     val IN_FACE_SCALE: Float = scaleForHalfAngle(IN_FACE_HALF_ANGLE_DEG)
 
-    /**
-     * 光斑遮挡的半角相对模型盘面的倍率。
-     *
-     * 必须 **> 1**：光斑要能盖住模型出现的那个洞，否则第 ③ 段会看到模型
-     * 在光斑边缘"长出来"（pop-in）。
-     */
-    const val GLARE_COVER_RATIO = 1.15f
-
-    /** 光斑在第 ② 段起点的半角（度）：略大于光点阶段末尾的贴片，接得上。 */
+    /** 光点长到这个半角后继续放大到原始盘面尺寸。 */
     const val GLARE_START_HALF_ANGLE_DEG = 2.6f
 
     /** 模型刚显形时的过曝倍率（第 ③ 段起点）。 */
@@ -195,23 +181,10 @@ object WarpApproachTimeline {
     /** 显形结束后的正常曝光。 */
     const val NORMAL_EXPOSURE = 1f
 
-    /** 拉线时模型沿视线的拉伸倍率（§2.4 A 档：非均匀缩放，零建件）。 */
+    /** 拖迹强度上限。只影响预建径向拖迹的亮度，点云 Z 轴保持 1。 */
     const val STREAK_STRETCH = 8f
 
-    /**
-     * 原地放大段结束时模型沿视线被拉到几倍（2026-12-11 新跃迁特效）。
-     *
-     * 需求："让前面的场景画面向飞船后面拉伸扭曲，营造速度感"，并且
-     * "星系 / 星系团场景切换即为使用扭曲特效将其向后拉伸"。
-     *
-     * 所以拉伸**从放大段就开始**（旧版只在最后 0.55 s 的 [STREAK_FLASH] 里拉到 8 倍，
-     * 观感是"放大完了突然被拽走"，没有"被越拉越快地吸走"的过程）。这里取 2.4：
-     *
-     * - 星点云的厚度沿视线被拉长 2.4 倍，盘缘的星点向船尾方向拖成短条；
-     * - 与 [IN_FACE_SCALE]（≈ 9.7 倍，终态全角 145°）的同时放大一起施加 ⇒
-     *   画面中央向外扩、深度向后拉，两者叠加才是"我在高速穿过它"，而不是"它在靠近我"；
-     * - 再往上（>3）盘面会被拉成一根管，放大段还不到拉线那一步。
-     */
+    /** 放大段先显出弱拖迹，再由白闪段接力。 */
     const val IN_FACE_STRETCH = 2.4f
 
     /**
@@ -247,9 +220,8 @@ object WarpApproachTimeline {
      * 本帧该画成什么样。
      *
      * @param secondsLeft 逼近时钟剩余秒（`null` = 窗口还没开，按满格处理）
-     * @param modelReady 模型是否已经建好并摆进场景；`false` 时第 ③ 段起只能继续给光斑
-     *   （降级：贴片原地放大，见 §3 的"模型没就绪"边界）
-     * @param haloHalfAngleDeg 光点 / 贴片当前半角（第 ① 段由调用方按距离算，第 ② 段起由本类接管）
+     * @param modelReady 模型尚未就绪时只保留信标，不放大图集贴片。
+     * @param haloHalfAngleDeg 光点当前半角（用于换算同一模型的缩放倍率）
      * @param durationSeconds 本次逼近的总时长（秒）；六段按比例缩放，见 [stageOf]
      * @param endsWithSkySwap 本段到站是否会换天；`false` 时后三段换成 [WarpApproachStage.PASS_THROUGH]
      *   （放大但不拉线、不白闪、不换天），见 [stageOf]
@@ -264,54 +236,16 @@ object WarpApproachTimeline {
         val scale = scaleOf(durationSeconds)
         val t = clampSeconds(secondsLeft, durationSeconds)
         val stage = stageOf(t, durationSeconds, endsWithSkySwap)
-        val coverHalfAngle = halfAngleForDistance(MODEL_REVEAL_DISTANCE_M) * GLARE_COVER_RATIO
-
-        // ---- 光斑：第 ② 段从接得上光点的角度涨到盖住模型，第 ③ 段亮度降到 0 ----
-        val glareHalfAngle =
-            when (stage) {
-                WarpApproachStage.STAR_POINT -> 0f
-                WarpApproachStage.GLARE_COVER -> {
-                    val progress =
-                        progressBetween(
-                            t,
-                            from = STAR_POINT_END_SECONDS * scale,
-                            to = GLARE_END_SECONDS * scale,
-                        )
-                    lerpAngle(GLARE_START_HALF_ANGLE_DEG, coverHalfAngle, easeOut(progress))
-                }
-                WarpApproachStage.MODEL_REVEAL -> {
-                    // 显形期间光斑不再长大，只变暗（长大 + 变暗同时做会像"往外炸开"）
-                    coverHalfAngle
-                }
-                WarpApproachStage.IN_FACE,
-                WarpApproachStage.STREAK_FLASH -> {
-                    0f
-                }
-                WarpApproachStage.SKY_SWAP -> 0f
-                // 过站：光斑早已变暗到 0，窗外只剩模型本身
-                WarpApproachStage.PASS_THROUGH -> 0f
-            }
-        val glareIntensity =
-            when (stage) {
-                WarpApproachStage.STAR_POINT -> 0f
-                WarpApproachStage.GLARE_COVER -> 1f
-                WarpApproachStage.MODEL_REVEAL -> {
-                    val progress =
-                        progressBetween(
-                            t,
-                            from = GLARE_END_SECONDS * scale,
-                            to = REVEAL_END_SECONDS * scale,
-                        )
-                    1f - progress.coerceIn(0f, 1f)
-                }
-                else -> 0f
-            }
-
-        // ---- 模型：建好之后第 ③ 段显形、第 ④ 段**原地放大**（距离固定） ----
+        // ---- 从光点到贴脸只缩放同一模型，中心距离、朝向和点云种子固定 ----
         // 距离不再收缩：旧做法把 2D 底盘贴图拉到 2.4 m，VR 里是一张贴纸。
         val modelDistance = MODEL_REVEAL_DISTANCE_M
         val modelScale =
             when (stage) {
+                WarpApproachStage.STAR_POINT -> scaleForHalfAngle(haloHalfAngleDeg)
+                WarpApproachStage.GLARE_COVER -> {
+                    val progress = progressBetween(t, STAR_POINT_END_SECONDS * scale, GLARE_END_SECONDS * scale)
+                    lerpScale(scaleForHalfAngle(GLARE_START_HALF_ANGLE_DEG), 1f, easeIn(progress))
+                }
                 WarpApproachStage.MODEL_REVEAL -> 1f
                 WarpApproachStage.IN_FACE -> {
                     val progress =
@@ -321,7 +255,7 @@ object WarpApproachTimeline {
                             to = FACE_END_SECONDS * scale,
                         )
                     // 缓入：先慢慢离开"窗口里一颗"，最后一段才迅速铺满视野
-                    lerpScale(1f, IN_FACE_SCALE, easeIn(progress))
+                    growthScale(progress)
                 }
                 WarpApproachStage.STREAK_FLASH,
                 WarpApproachStage.SKY_SWAP -> IN_FACE_SCALE
@@ -333,13 +267,16 @@ object WarpApproachTimeline {
                             from = REVEAL_END_SECONDS * scale,
                             to = 0.0,
                         )
-                    lerpScale(1f, IN_FACE_SCALE, easeIn(progress))
+                    growthScale(progress)
                 }
-                else -> 1f
             }
         val pointFillFraction = ((modelScale - 1f) / (IN_FACE_SCALE - 1f)).coerceIn(0f, 1f)
         val exposure =
             when (stage) {
+                WarpApproachStage.GLARE_COVER -> {
+                    val progress = progressBetween(t, STAR_POINT_END_SECONDS * scale, GLARE_END_SECONDS * scale)
+                    lerpScale(NORMAL_EXPOSURE, REVEAL_EXPOSURE, easeIn(progress))
+                }
                 WarpApproachStage.MODEL_REVEAL -> {
                     val progress =
                         progressBetween(
@@ -351,17 +288,7 @@ object WarpApproachTimeline {
                 }
                 else -> NORMAL_EXPOSURE
             }
-        val modelVisible =
-            modelReady &&
-                when (stage) {
-                    WarpApproachStage.STAR_POINT, WarpApproachStage.GLARE_COVER -> false
-                    WarpApproachStage.MODEL_REVEAL,
-                    WarpApproachStage.IN_FACE,
-                    WarpApproachStage.STREAK_FLASH -> true
-                    WarpApproachStage.SKY_SWAP -> false
-                    // 过站：模型一直留在窗外（显形距离），到段末由组合根收走
-                    WarpApproachStage.PASS_THROUGH -> true
-                }
+        val modelVisible = modelReady && stage != WarpApproachStage.SKY_SWAP
 
         // ---- 拉线与白闪：第 ⑤ 段抬盖，第 ⑥ 段满盖并换天 ----
         // 拉伸**从放大段就开始**（2026-12-11）：场景切换要靠"向后拉伸 + 红移"完成，
@@ -404,10 +331,6 @@ object WarpApproachTimeline {
         return WarpApproachVisual(
             stage = stage,
             secondsLeft = t,
-            // 光点段用调用方给的角度（随距离匹配段长大）；光斑一起接管之后由 glare 字段表达
-            haloHalfAngleDeg = if (stage == WarpApproachStage.STAR_POINT) haloHalfAngleDeg else 0f,
-            glareHalfAngleDeg = glareHalfAngle,
-            glareIntensity = glareIntensity,
             modelVisible = modelVisible,
             modelDistanceM = modelDistance,
             modelScale = modelScale,
@@ -534,6 +457,21 @@ object WarpApproachTimeline {
     }
 
     /** 缓入：开头慢、结尾快（最后糊脸用）。 */
+    /** 按投影视角匀速展开，中间 64% 匀速，两端各用 18% 加减速，终点无速度跳变。 */
+    private fun growthScale(progress: Float): Float {
+        if (progress <= 0f) return 1f
+        if (progress >= 1f) return IN_FACE_SCALE
+        val ramp = 0.18f
+        val remaining = 1f - progress
+        val angleProgress = when {
+            progress < ramp -> progress * progress / (2f * ramp)
+            remaining < ramp -> 1f - ramp - remaining * remaining / (2f * ramp)
+            else -> progress - ramp * 0.5f
+        } / (1f - ramp)
+        val start = halfAngleForDistance(MODEL_REVEAL_DISTANCE_M)
+        return scaleForHalfAngle(lerpAngle(start, IN_FACE_HALF_ANGLE_DEG, angleProgress)).coerceIn(1f, IN_FACE_SCALE)
+    }
+
     private fun easeIn(progress: Float): Float {
         val p = progress.coerceIn(0f, 1f)
         return p * p

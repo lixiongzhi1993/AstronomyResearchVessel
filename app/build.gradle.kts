@@ -1,4 +1,8 @@
 import java.util.Properties
+import javax.imageio.ImageIO
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     alias(libs.plugins.android.application)
@@ -22,6 +26,117 @@ val stageSpatialDebug by tasks.registering(Sync::class) {
 
 tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(stageSpatialDebug) }
 
+// Android 允许应用省略图标，PICO 的分层元数据也可被静默移除。所有构建类型共用这组资源。
+val verifyLauncherIcons by tasks.registering {
+    group = "verification"
+    description = "检查 SpaceTraveler 的 Android 启动图标和 PICO 分层图标"
+    val main = layout.projectDirectory.dir("src/main")
+    val manifest = main.file("AndroidManifest.xml").asFile
+    val arrays = main.file("res/values/drawables_3d.xml").asFile
+    val launcher = main.file("res/mipmap-xxxhdpi/ic_spatial_launcher.png").asFile
+    // 前景在前，背景在后。每一层的 SDF 必须与对应的颜色图处于同一位置。
+    val layers = listOf("icon_3d_layer_1", "icon_3d_layer_0")
+    val distances = listOf("icon_3d_sdf_1", "icon_3d_sdf_0")
+    val images = listOf(launcher) + (layers + distances).map { main.file("res/drawable/$it.png").asFile }
+    inputs.files(manifest, arrays, images)
+
+    doLast {
+        val xml = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        }.newDocumentBuilder()
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val app = xml.parse(manifest).getElementsByTagName("application").item(0) as Element
+        for (attr in listOf("icon", "roundIcon")) {
+            check(app.getAttributeNS(androidNs, attr) == "@mipmap/ic_spatial_launcher") {
+                "AndroidManifest.xml 中 android:$attr 必须引用 @mipmap/ic_spatial_launcher"
+            }
+        }
+        val resources = xml.parse(arrays).documentElement
+        fun Element.entries(tag: String): List<Element> {
+            val nodes = getElementsByTagName(tag)
+            return List(nodes.length) { nodes.item(it) as Element }
+        }
+        fun checkLayers(key: String, name: String, expected: List<String>) {
+            val meta = app.entries("meta-data").singleOrNull { it.getAttributeNS(androidNs, "name") == key }
+            check(meta?.getAttributeNS(androidNs, "resource") == "@array/$name") {
+                "AndroidManifest.xml 中 $key 必须引用 @array/$name"
+            }
+            val array = resources.entries("array").singleOrNull { it.getAttribute("name") == name }
+            check(array?.entries("item")?.map { it.textContent.trim() } == expected.map { "@drawable/$it" }) {
+                "drawables_3d.xml 中 $name 必须按前景、背景顺序引用 $expected"
+            }
+        }
+        checkLayers("icon.3d.list", "icon_3d_list", layers)
+        checkLayers("icon.sdf.list", "icon_sdf_list", distances)
+        for (file in images) {
+            check(file.isFile && file.length() > 0) { "应用图标文件 $file 缺失或为空" }
+            val image = ImageIO.read(file)
+            check(image != null && image.width == 1024 && image.height == 1024) {
+                "应用图标 $file 必须为可读取的 1024 × 1024 图片"
+            }
+            if (file == launcher) {
+                // 圆角图标四角透明，中心必须可见，防止用全透明占位图打包。
+                val edges = listOf(0, image.width - 1)
+                val clearCorners = edges.all { x -> edges.all { y -> image.getRGB(x, y) ushr 24 == 0 } }
+                check(clearCorners && image.getRGB(512, 512) ushr 24 == 255) {
+                    "启动图标 $file 必须保留透明四角和不透明的中心"
+                }
+            }
+        }
+    }
+}
+
+tasks.named("preBuild") { dependsOn(verifyLauncherIcons) }
+
+// 用当前变体编译出的唱片编解码器制片。工具只在构建机运行，原始 MP3 不作为散文件进包。
+abstract class GenerateEarthRecord : JavaExec() {
+    @get:OutputDirectory
+    abstract val assetDirectory: DirectoryProperty
+}
+
+val recordToolRuntime by configurations.creating
+dependencies { recordToolRuntime(kotlin("stdlib")) }
+
+// 开场音乐作为游戏资源随包发布，原版 MP3 直接复制，避免二次编码。
+abstract class GenerateOpeningMusic : Sync() {
+    @get:OutputDirectory
+    abstract val assetDirectory: DirectoryProperty
+}
+
+androidComponents.onVariants { variant ->
+    val suffix = variant.name.replaceFirstChar { it.uppercase() }
+    val openingMusic = tasks.register<GenerateOpeningMusic>("generate${suffix}OpeningMusic") {
+        val original = rootProject.file("docs/musics/earth/cc-by/Scott Buckley - Age of Wonder.mp3")
+        inputs.file(original)
+        from(original) {
+            into("opening")
+            rename { "age_of_wonder.mp3" }
+        }
+        into(assetDirectory)
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(openingMusic, GenerateOpeningMusic::assetDirectory)
+    val generated = tasks.register<GenerateEarthRecord>("generate${suffix}EarthRecord") {
+        val tool = rootProject.file("tools/musicbox/BuildEarthRecord.java")
+        val tracks = rootProject.file("docs/musics")
+        val assets = file("src/main/assets")
+        inputs.files(tool, rootProject.file("tools/musicbox/earth-tracks.tsv"))
+        inputs.files(tracks.resolve("cc0"), tracks.resolve("cc-by"))
+        inputs.files(assets.resolve("planet-v1/721619-global.jpg"), assets.resolve("earth/height_2048.png"))
+        inputs.file(assets.resolve("musicbox/SOURCE.md"))
+        classpath(tasks.named<KotlinCompile>("compile${suffix}Kotlin").flatMap { it.destinationDirectory }, recordToolRuntime)
+        mainClass.set(tool.absolutePath)
+        jvmArgs("-Dfile.encoding=UTF-8", "-Djava.awt.headless=true")
+        args(rootProject.projectDir)
+        doFirst { args(assetDirectory.get().asFile) }
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(generated, GenerateEarthRecord::assetDirectory)
+    tasks.matching { it.name == "test${suffix}UnitTest" }.configureEach {
+        inputs.dir(generated.flatMap { it.assetDirectory })
+        (this as Test).systemProperty("musicbox.assets", generated.get().assetDirectory.get().asFile)
+    }
+}
+
 android {
     // Optional, ignored output of tools/astronomy/stage_local.py.
     sourceSets.getByName("main").assets.srcDir(rootProject.file("artifacts/local-assets"))
@@ -33,9 +148,8 @@ android {
         applicationId = "com.spacetraveler"
         minSdk = 35
         targetSdk = 35
-        versionCode = 1
-        // 与 SDK BOM 同号，便于在设备上核对运行时版本
-        versionName = libs.versions.spatialBom.get()
+        versionCode = 2
+        versionName = "0.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -102,6 +216,9 @@ android {
         // 被 zip 压缩后 `openFd` 直接抛 `FileNotFoundException: This file can not be opened as
         // a file descriptor; it is probably compressed`。片源本来就已压缩，再压也没收益。
         noCompress += "mp4"
+        noCompress += "mp3"
+        // 天体唱片用 JPEG 封面，尾部含可定位的清单与音轨。首次收藏只读几个小条目。
+        noCompress += "jpg"
     }
 
     testOptions {

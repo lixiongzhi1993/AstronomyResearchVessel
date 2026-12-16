@@ -230,7 +230,7 @@ class ConsoleScreenLayoutTest {
             ConsoleNavigationPage(
                 structureName = "太阳系",
                 tierLabel = "行星系",
-                bodies = listOf(body),
+                bodies = listOf(body, body.copy(id = "太阳", isCenter = true)),
                 emptyHint = null,
                 selectedName = null,
             )
@@ -241,6 +241,12 @@ class ConsoleScreenLayoutTest {
             py / ConsoleScreenLayout.TEXTURE_HEIGHT_PX,
         )
         assertEquals(ConsoleScreenLayout.Hit.Planet("地球"), ConsoleScreenLayout.hitTest(current, point))
+        val (cx, cy) = ConsoleScreenLayout.navDiagramCenterPx()
+        val center = ConsoleScreenLayout.Point(
+            cx / ConsoleScreenLayout.TEXTURE_WIDTH_PX,
+            cy / ConsoleScreenLayout.TEXTURE_HEIGHT_PX,
+        )
+        assertEquals(ConsoleScreenLayout.Hit.Planet("太阳"), ConsoleScreenLayout.hitTest(current, center))
     }
 
     /** 「自动驾驶」页：开始 / 停止按钮按状态分别可点。 */

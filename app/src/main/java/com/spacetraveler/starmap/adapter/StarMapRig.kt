@@ -715,6 +715,10 @@ class StarMapRig internal constructor(
     /** 整块沙盘当前是否处于放出状态（hud-4 读数的真值来源）。 */
     val visibleForSummon: Boolean get() = rigVisible
 
+    fun orient(rotation: Quat) {
+        rigRoot.components[TransformComponent::class.java]?.setQuaternion(rotation)
+    }
+
     /**
      * 把整个沙盘搬到 Stage 的某点。
      *

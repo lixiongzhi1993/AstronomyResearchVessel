@@ -41,7 +41,9 @@ class SpeechEngineSwitch(
 ) : CompanionSpeechInput {
 
     /** 当前通道名（状态读数用）。 */
-    private var engine: SpeechEngine = DEFAULT_ENGINE
+    // PICO x86 模拟器在获准录音后启动 PPS 原生采集会触发 Scudo 崩溃。真机沿用 PPS。
+    private var engine: SpeechEngine =
+        if (com.spacetraveler.platform.EmulatorRuntime.isEmulator()) SpeechEngine.SYSTEM else DEFAULT_ENGINE
 
     /** 当前实现（构造时就建好默认那条：召唤后第一次 `start` 不该等装配）。 */
     private var active: CompanionSpeechInput = build(engine)

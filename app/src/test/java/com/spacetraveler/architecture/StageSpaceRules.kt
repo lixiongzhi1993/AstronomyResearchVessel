@@ -84,13 +84,13 @@ object StageSpaceRules {
      *
      * | 文件 | 访问器 | 次数 | 为什么可以原样 |
      * | --- | --- | --- | --- |
-     * | `tablet/PortholeEditorHost.kt` | `hudControllerRay.currentHandPoses()` | 3 | ① `contentControllerPoses()` 拿完**紧接着**逐位姿换算（同一函数内）；② 沉浸星图、③ 星图桌手势只用**相对量**（`now − before` 的位移与双手间距），常量平移会抵消 |
+     * | `tablet/PortholeEditorHost.kt` | `hudControllerRay.currentHandPoses()` | 2 | ① `contentControllerPoses()` 拿完**紧接着**逐位姿换算（同一函数内）；② 星图桌手势只用**相对量**（`now − before` 的位移与双手间距），常量平移会抵消 |
      *
      * 其余文件的同类调用都在**同一行**里过 `toContent*`（如 `SurfaceStage` / `MediaImmersivePage`），
      * 不需要登记。
      */
     internal val RAW_ACCESSOR_ALLOWED: Map<String, Int> =
-        mapOf("tablet/PortholeEditorHost.kt|hudControllerRay.currentHandPoses()" to 3)
+        mapOf("tablet/PortholeEditorHost.kt|hudControllerRay.currentHandPoses()" to 2)
 
     /** 出现在同一行即视为"已经换算过"。 */
     private const val CONVERSION_MARKER = "toContent"

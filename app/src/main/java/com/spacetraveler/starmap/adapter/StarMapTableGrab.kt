@@ -72,7 +72,7 @@ class StarMapTableGrab(
     override val shell: GrabShell?
         get() {
             if (!available) return null
-            return starMapTableShellOf(anchorM)
+            return starMapTableShellOf(anchorM, host()?.placementRotation?.rotate(Vec3.UP) ?: Vec3.UP)
         }
 
     /** 抓起那一刻的桌心（Stage 米）；`null` = 没在拖。 */

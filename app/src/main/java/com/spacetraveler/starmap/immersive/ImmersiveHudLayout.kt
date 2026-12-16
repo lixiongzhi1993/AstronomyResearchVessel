@@ -141,6 +141,8 @@ object ImmersiveHudLayout {
 
         /** 搜索结果行右侧的「查看」按钮。 */
         data class Result(val index: Int) : Target
+        data class Stop(val index: Int) : Target
+        data class RouteButton(val command: RouteCommand) : Target
     }
 
     /**
@@ -178,9 +180,15 @@ object ImmersiveHudLayout {
      * @param mode 搜索页的显示态（其它页忽略）
      * @param resultCount 搜索结果条数（0..[SEARCH_RESULT_ROWS]）
      */
+    enum class RouteCommand(val label: String) {
+        LOCAL("当前行星系"), PREV("上一页"), NEXT("下一页"), UP("前移"), DOWN("后移"), ACTION("切换动作"),
+    }
+
     data class Context(
         val mode: SearchMode = SearchMode.KEYBOARD,
         val resultCount: Int = 0,
+        val firstStop: Int = 0,
+        val stopCount: Int = 0,
     )
 
     /**
@@ -213,7 +221,7 @@ object ImmersiveHudLayout {
     /** 某一页正文里的可点区域。 */
     private fun bodyRegions(page: ImmersiveHudTab, context: Context): List<Region> = when (page) {
         ImmersiveHudTab.SETTINGS -> settingsRegions()
-        ImmersiveHudTab.ROUTE -> routeRegions()
+        ImmersiveHudTab.ROUTE -> routeRegions(context)
         ImmersiveHudTab.SEARCH -> searchRegions(context)
     }
 
@@ -265,9 +273,27 @@ object ImmersiveHudLayout {
     }
 
     /** 航线页：底部两个按钮（清除 / 删除）。 */
-    private fun routeRegions(): List<Region> = bottomButtons(
-        listOf(ImmersiveHudAction.CLEAR_ROUTE, ImmersiveHudAction.DELETE_WAYPOINT),
-    )
+    const val ROUTE_ROWS = 5
+
+    fun routeStart(nodes: List<ImmersiveRouteNode>, selected: String?): Int {
+        val selectedIndex = nodes.indexOfFirst { it.stop.id == selected }
+        val active = nodes.indexOfFirst { it.state == ImmersiveRouteStopState.NEXT }
+        return (if (selectedIndex >= 0) selectedIndex else active.coerceAtLeast(0)) / ROUTE_ROWS * ROUTE_ROWS
+    }
+
+    fun routeRegions(context: Context): List<Region> = buildList {
+        fun addRect(x: Int, y: Int, w: Int, h: Int, target: Target) {
+            add(Region(Rect(x / 768.0, 1 - (y + h) / 512.0, (x + w) / 768.0, 1 - y / 512.0), target))
+        }
+        for (i in 0 until ROUTE_ROWS) {
+            val index = context.firstStop + i
+            if (index < context.stopCount) addRect(22, 78 + i * 55, 505, 54, Target.Stop(index))
+        }
+        RouteCommand.entries.forEachIndexed { i, command ->
+            addRect(540, 74 + i * 56, 206, 50, Target.RouteButton(command))
+        }
+        addAll(buttonRegions(ImmersiveHudTab.ROUTE))
+    }
 
     // ------------------------------------------------------------ 搜索页
 

@@ -22,6 +22,7 @@ package com.spacetraveler.universe
  * | --- | --- | --- |
  * | 背景银河带球 | [SkyLayerBlending.OPAQUE] | 不透明队列**永远先画**，加法层必然叠在它上面 |
  * | 星点 / 晕圈 / 深空 / 星尘 | [SkyLayerBlending.ADD] | 光源相加，彼此与顺序无关（可交换） |
+ * | 轨道线 / 小行星带 | [SkyLayerBlending.ALPHA] | 重合处按覆盖率混合，限制亮度 |
  * | 系统天体（恒星 / 行星圆面） | [SkyLayerBlending.ALPHA] | 实体必须遮挡背景，见 [BODY_SOLID_DRAW_STYLE] |
  *
  * 这条规则写成数据而不是注释，是为了能被 `SkyLayerDrawStyleTest` 卡住：
@@ -127,4 +128,12 @@ val BODY_SOLID_DRAW_STYLE: SkyLayerDrawStyle =
         depthWrite = false,
         reason = "天体是实体，alpha over 才能遮挡背后的星点；不写深度是因为 alpha=0 的像素也会写深度，" +
             "会在行星周围挖掉一块方形星空（球半径比值保证天体层最后画）",
+    )
+
+/** 舷窗轨道线与小行星带共用。星点、恒星晕光和视界线仍各自发光。 */
+val ORBIT_RING_DRAW_STYLE: SkyLayerDrawStyle =
+    SkyLayerDrawStyle(
+        blending = SkyLayerBlending.ALPHA,
+        depthWrite = false,
+        reason = "导航轨道按覆盖率混合，交汇处亮度不累加，尘带能透出背景",
     )

@@ -57,16 +57,16 @@ class MusicBoxPanelAdapter(
     override val playingFingerprint: String?
         get() {
             val recordId = system.arbiter.playingRecordId ?: return null
-            return system.library.bodies().firstOrNull { it.recordId == recordId }?.fingerprint
+            return system.bodies().firstOrNull { it.recordId == recordId }?.fingerprint
         }
 
     override fun rows(): List<MusicBoxBodyRow> {
         val current = version
         if (current == cachedVersion) return cachedRows
         cachedRows =
-            system.library.bodies().map { body ->
+            system.bodies().map { body ->
                 val manifest: RecordManifest? = system.manifestOf(body.fingerprint)
-                val drafts = system.draftsOf(body.fingerprint)
+                val drafts = if (body.canMakeRecord) system.draftsOf(body.fingerprint) else emptyList()
                 val tracks =
                     if (manifest != null) {
                         manifest.tracks().map { entry ->
@@ -93,8 +93,9 @@ class MusicBoxPanelAdapter(
                     defaultName = body.defaultName,
                     tier = body.size.tier,
                     diameterCm = body.size.diameterM * 100f,
-                    appearance = system.descriptorOf(body.fingerprint)?.appearance,
+                    loadIcon = { size -> system.iconPixels(body.fingerprint, size) },
                     recordId = body.recordId,
+                    canMakeRecord = body.canMakeRecord,
                     recordTrackCount = manifest?.trackCount ?: 0,
                     recordBytes = system.recordBytesOf(body.fingerprint),
                     mode = system.playbackModeOf(body.fingerprint),
@@ -102,7 +103,7 @@ class MusicBoxPanelAdapter(
                     previewState = previewStateOf(system, body.fingerprint),
                 )
             }
-        cachedVersion = current
+        cachedVersion = version
         return cachedRows
     }
 
@@ -119,8 +120,10 @@ class MusicBoxPanelAdapter(
         // "已收藏"按来源行星系 + 天体名判：这与档案指纹的两个输入同源，
         // 但不必为了显示去解算外观 / 半径（那要走 `PlanetLanding` + 外观配方的整条链）。
         val collected =
-            system.library.bodies().any {
-                it.originSystemId == target.system.id && it.originBodyLabel == target.label
+            system.bodies().any {
+                it.originSystemId == target.system.id &&
+                    (it.originBodyLabel == target.label ||
+                        (target.ref == NearbyBodyRef.Center && it.bodyClass == target.system.centerKind.name))
             }
         return MusicBoxNearbyRow(
             label = target.label,

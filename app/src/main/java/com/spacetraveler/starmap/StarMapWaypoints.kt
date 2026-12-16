@@ -221,7 +221,11 @@ object StarMapWaypoints {
         locked: com.spacetraveler.universe.WarpTarget?,
         catalog: ChartCatalog,
     ): List<StarMapWaypoint> {
-        val ref = StarMapTargets.structureOf(locked?.id) ?: return emptyList()
+        return pathOf(locked?.id, catalog)
+    }
+
+    internal fun pathOf(id: String?, catalog: ChartCatalog): List<StarMapWaypoint> {
+        val ref = StarMapTargets.structureOf(id) ?: return emptyList()
         val group = catalog.groupOf(ref.pgc) ?: return emptyList()
         val chain = ArrayList<StarMapWaypoint>(3)
         chain += StarMapWaypoint(
@@ -232,19 +236,12 @@ object StarMapWaypoints {
         if (ref.kind == StarMapStructureRef.Kind.GALAXY_CLUSTER) return chain
         // 星表里"群中心星系"就是群的位置（`g0`），所以这两站在数据上重合。
         // 仍然分开记：折叠规则要能表达"星系这一站"，将来换成真实成员表也不用改这里。
-        chain += StarMapWaypoint(
-            id = StarMapTargets.galaxyIdOf(ref.pgc),
-            tier = StarMapWaypointTier.GALAXY,
-            worldMpc = group.positionMpc,
-        )
-        if (ref.kind == StarMapStructureRef.Kind.GALAXY) return chain
+        val galaxyId = "${chain.first().id}/g${ref.galaxyIndex}"
+        val world = group.positionMpc + StarMapTargets.galaxyOffset(ref.pgc, ref.galaxyIndex)
+        chain += StarMapWaypoint(galaxyId, StarMapWaypointTier.GALAXY, world)
         val ordinal = ref.starIndex ?: return chain
         val star = ChartStarField.headStars(ref.pgc, ordinal + 1).getOrNull(ordinal) ?: return chain
-        chain += StarMapWaypoint(
-            id = StarMapTargets.systemIdOf(ref.pgc, ordinal),
-            tier = StarMapWaypointTier.PLANETARY_SYSTEM,
-            worldMpc = group.positionMpc + star.offsetMpc,
-        )
+        chain += StarMapWaypoint("$galaxyId/s$ordinal", StarMapWaypointTier.PLANETARY_SYSTEM, world + star.offsetMpc)
         return chain
     }
 

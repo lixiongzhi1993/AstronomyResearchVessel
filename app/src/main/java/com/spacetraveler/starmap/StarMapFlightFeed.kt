@@ -34,6 +34,7 @@ data class StarMapFlightFeed(
     val shipLocation: WarpLocation? = null,
     val lockedTarget: WarpTarget? = null,
     val routeInProgress: Boolean = false,
+    val remainingIds: List<String> = emptyList(),
 ) {
 
     /** 没有飞行会话时的空快照：星图不动、不画标记。 */

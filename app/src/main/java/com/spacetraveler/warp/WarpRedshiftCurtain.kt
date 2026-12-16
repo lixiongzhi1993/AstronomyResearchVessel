@@ -460,16 +460,14 @@ object WarpRedshiftCurtain {
         val halfLength = WarpLens.HALF_LENGTH_M
         val peak = tuning.peakStrength * fade
         val positions = ArrayList<Vec3>((RINGS + 1) * SECTORS)
-        val colors = ArrayList<Int>(positions.size)
-        val indices = ArrayList<Int>()
+        val colors = ArrayList<Int>(VERTEX_COUNT)
+        val directions = halfDirections(rearSide)
 
         for (ring in 0..RINGS) {
             // t = sinθ：屏幕半径比例就是 t，所以等间距分环在画面上也是等间距
             val t = ring.toFloat() / RINGS
-            val thetaRad = asin(t.coerceIn(0f, 1f))
             for (sector in 0 until SECTORS) {
-                val phi = TWO_PI * sector / SECTORS
-                val direction = directionOf(thetaRad, phi, rearSide)
+                val direction = directions[ring * SECTORS + sector]
                 val wall = wallDistanceM(direction, radius, halfLength)
                 positions += direction * (wall * WALL_INSET)
                 val strength = shellProfile(t)
@@ -483,9 +481,23 @@ object WarpRedshiftCurtain {
                 colors += scalePacked(rgb, brightness)
             }
         }
-        connectRings(indices, firstRing = 0, ringCount = RINGS, sectors = SECTORS)
-        return Geometry(positions = positions, colors = colors, indices = indices)
+        return Geometry(positions = positions, colors = colors, indices = halfIndices)
     }
+
+    // 方向与档位、相位无关。逻辑梭壁和绘制球面使用同一份角度网格。
+    private fun directions(rearSide: Boolean): List<Vec3> = List(VERTEX_COUNT) { index ->
+        val t = (index / SECTORS).toFloat() / RINGS
+        directionOf(asin(t), TWO_PI * (index % SECTORS) / SECTORS, rearSide)
+    }
+
+    private val forwardDirections by lazy { directions(false) }
+    private val backwardDirections by lazy { directions(true) }
+    private val halfIndices by lazy {
+        ArrayList<Int>(TRIANGLE_COUNT * 3).also { connectRings(it, 0, RINGS, SECTORS) }
+    }
+
+    fun halfDirections(rearSide: Boolean): List<Vec3> =
+        if (rearSide) backwardDirections else forwardDirections
 
     /**
      * 把第 `ring` 圈到第 `ring+1` 圈之间接成四边形（每段两个三角形）。

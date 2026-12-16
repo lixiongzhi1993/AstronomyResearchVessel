@@ -14,13 +14,15 @@ import java.io.File
 import java.io.FileOutputStream
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.pointer.PointerCursorBitmap
-import com.spacetraveler.starmap.StarMapDotSprite
+import com.spacetraveler.starmap.immersive.ImmersiveMenuLayout
+import com.spacetraveler.starmap.immersive.ImmersiveGlow
 import com.spacetraveler.starmap.StarMapFogSprite
 import com.spacetraveler.starmap.StarMapStarGlareSprite
 import com.spacetraveler.starmap.immersive.ImmersiveActionButton
 import com.spacetraveler.starmap.immersive.ImmersiveChartScene
 import com.spacetraveler.starmap.immersive.ImmersiveHudAction
 import com.spacetraveler.starmap.immersive.ImmersiveHudLayout
+import com.spacetraveler.starmap.immersive.ImmersiveRouteStopState
 import com.spacetraveler.starmap.immersive.ImmersiveHudTab
 import com.spacetraveler.starmap.immersive.ImmersiveSceneSelection
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +42,7 @@ import kotlinx.coroutines.isActive
  *
  * | 贴图 | 什么时候建 | 尺寸 |
  * | --- | --- | --- |
- * | 光点精灵 / 雾精灵 | 开机一次 | 32² ×2 |
+ * | 光点精灵 / 雾精灵 | 开机一次 | 64² ×2 |
  * | 微波背景球壳 | 开机一次（后台线程） | 3000×1500 解码 + 后台上传 |
  * | 边界圈菜单 | 选中层级 / 按钮可用性变化时 | 512×288 |
  * | 立方体外 HUD | 玩家靠近某面 + 内容变化时 | 768×512 |
@@ -138,11 +140,11 @@ internal class ImmersiveChartTextures(
         }
     }
 
-    /** 建光点精灵（64² 软边圆盘）；失败返回 `null`，光点退化成纯顶点色四边形。 */
+    /** 建光点精灵（64² 星核、内晕与外晕）；失败返回 `null`，光点退化成纯顶点色四边形。 */
     private fun createDotSprite(): TextureResource? = runCatching {
-        val side = StarMapDotSprite.SIDE_PX
+        val side = ImmersiveGlow.SIDE_PX
         val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(StarMapDotSprite.argb(side), 0, side, 0, 0, side, side)
+        bitmap.setPixels(ImmersiveGlow.argb(), 0, side, 0, 0, side, side)
         val texture = TextureResource.create(bitmap)
         bitmap.recycle()
         texture
@@ -150,14 +152,14 @@ internal class ImmersiveChartTextures(
         .getOrNull()
 
     /**
-     * 建雾精灵（32² 软边 + 内部絮状结构）。
+     * 建雾精灵（64² 软边 + 内部絮状结构）。
      *
      * 需求 3b：把窗外那片星云的噪声形态**带进星图的体积雾**，
      * 所以用 [StarMapFogSprite.argbNebula]（同一套 [com.spacetraveler.universe.SkyNebula] 分形）
      * 而不是各向同性圆盘。失败返回 `null`，雾退化成纯色半透明片。
      */
     private fun createFogSprite(): TextureResource? = runCatching {
-        val side = StarMapFogSprite.SIDE_PX
+        val side = 64
         val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         bitmap.setPixels(StarMapFogSprite.argbNebula(side), 0, side, 0, 0, side, side)
         val texture = TextureResource.create(bitmap)
@@ -197,41 +199,13 @@ internal class ImmersiveChartTextures(
     /**
      * 建星系贴片（128² 的螺旋星系剪影，白色 + alpha）。
      *
-     * 只画"亮核 + 两条旋臂 + 少量亮斑"：星系团预览里每片只有 1–2 cm，
+     * 亮核与旋臂之间保留一层弥散星盘：星系团预览里每片只有 1–2 cm，
      * 再细的结构在光圈里也分辨不出来。
      */
     private fun createGalaxySprite(): TextureResource? = runCatching {
         val side = GALAXY_SIDE_PX
         val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val center = side * 0.5f
-        // 亮核：中心白、向外快速衰减
-        val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.RadialGradient(
-                center, center, side * 0.20f,
-                intArrayOf(Color.WHITE, Color.argb(120, 255, 255, 255), Color.TRANSPARENT),
-                floatArrayOf(0f, 0.45f, 1f),
-                android.graphics.Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawCircle(center, center, side * 0.20f, core)
-        // 旋臂：两条对数螺旋的点阵
-        val arm = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-        }
-        for (armIndex in 0 until 2) {
-            val phase = if (armIndex == 0) 0.0 else Math.PI
-            for (step in 0 until 90) {
-                val t = step / 90.0
-                val radius = side * (0.06 + 0.40 * t)
-                val angle = phase + t * 3.4
-                val x = center + (radius * kotlin.math.cos(angle)).toFloat()
-                val y = center + (radius * kotlin.math.sin(angle)).toFloat()
-                val fade = (1.0 - t * 0.85).coerceIn(0.0, 1.0)
-                arm.color = Color.argb((150 * fade).toInt(), 255, 255, 255)
-                canvas.drawCircle(x, y, (side * 0.014f).toFloat(), arm)
-            }
-        }
+        bitmap.setPixels(ImmersiveGlow.galaxyArgb(side), 0, side, 0, 0, side, side)
         val texture = TextureResource.create(bitmap)
         bitmap.recycle()
         texture
@@ -284,8 +258,8 @@ internal class ImmersiveChartTextures(
      */
     fun renderMenu(selection: ImmersiveSceneSelection?): Bitmap? {
         if (selection == null) return null
-        val width = MENU_WIDTH_PX
-        val height = MENU_HEIGHT_PX
+        val width = ImmersiveMenuLayout.WIDTH_PX
+        val height = ImmersiveMenuLayout.HEIGHT_PX
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val frame = RectF(2f, 2f, width - 2f, height - 2f)
@@ -295,18 +269,18 @@ internal class ImmersiveChartTextures(
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.textSize = MENU_TITLE_PX
         textPaint.color = AMBER
-        canvas.drawText(fit(selection.title, width - 2f * MENU_PADDING_PX), MENU_PADDING_PX, MENU_TITLE_BASELINE_PX, textPaint)
+        canvas.drawText(fit(selection.title, width - 2f * ImmersiveMenuLayout.PADDING_PX), ImmersiveMenuLayout.PADDING_PX, MENU_TITLE_BASELINE_PX, textPaint)
 
         textPaint.textSize = MENU_SUBTITLE_PX
         textPaint.color = AMBER_DIM
         canvas.drawText(
-            fit(selection.subtitle, width - 2f * MENU_PADDING_PX),
-            MENU_PADDING_PX,
+            fit(selection.subtitle, width - 2f * ImmersiveMenuLayout.PADDING_PX),
+            ImmersiveMenuLayout.PADDING_PX,
             MENU_SUBTITLE_BASELINE_PX,
             textPaint,
         )
 
-        drawButtonRow(canvas, selection.buttons, width)
+        drawButtonRow(canvas, selection.buttons)
         return bitmap
     }
 
@@ -331,6 +305,7 @@ internal class ImmersiveChartTextures(
         searchQuery: String = "",
         searchResults: List<String> = emptyList(),
         resultCount: Int = 0,
+        searchPending: Boolean = false,
         zoomThumb: Double = 0.5,
     ): Bitmap {
         val width = HUD_WIDTH_PX
@@ -362,7 +337,7 @@ internal class ImmersiveChartTextures(
         when (tab) {
             ImmersiveHudTab.SETTINGS -> drawSettingsPage(canvas, zoomThumb)
             ImmersiveHudTab.ROUTE -> drawRoutePage(canvas, scene, selectedStopId)
-            ImmersiveHudTab.SEARCH -> drawSearchPage(canvas, searchMode, searchQuery, searchResults, resultCount)
+            ImmersiveHudTab.SEARCH -> drawSearchPage(canvas, searchMode, searchQuery, searchResults, resultCount, searchPending)
         }
         textPaint.clearShadowLayer()
         return bitmap
@@ -472,6 +447,7 @@ internal class ImmersiveChartTextures(
         query: String,
         results: List<String>,
         resultCount: Int,
+        pending: Boolean,
     ) {
         // 查询行
         val field = ImmersiveHudLayout.searchFieldRect()
@@ -501,7 +477,7 @@ internal class ImmersiveChartTextures(
         if (mode == ImmersiveHudLayout.SearchMode.KEYBOARD) {
             drawSearchKeyboard(canvas)
         } else {
-            drawSearchResults(canvas, results, resultCount)
+            drawSearchResults(canvas, results, resultCount, pending)
             drawHudButtons(canvas, ImmersiveHudTab.SEARCH, listOf(true, true))
         }
     }
@@ -548,14 +524,14 @@ internal class ImmersiveChartTextures(
     }
 
     /** 搜索结果：逐行画层级 + 名称 + 右侧「查看」。 */
-    private fun drawSearchResults(canvas: Canvas, results: List<String>, resultCount: Int) {
+    private fun drawSearchResults(canvas: Canvas, results: List<String>, resultCount: Int, pending: Boolean) {
         val width = HUD_WIDTH_PX.toFloat()
         val height = HUD_HEIGHT_PX.toFloat()
         textPaint.textAlign = Paint.Align.LEFT
         if (resultCount <= 0) {
             textPaint.textSize = HUD_INFO_PX
             textPaint.color = AMBER_DIM
-            canvas.drawText("没有匹配的天体结构", HUD_PADDING_PX, 160f, textPaint)
+            canvas.drawText(if (pending) "正在搜索…" else "没有匹配的天体结构", HUD_PADDING_PX, 160f, textPaint)
             return
         }
         textPaint.textSize = SEARCH_RESULT_TEXT_PX
@@ -606,105 +582,80 @@ internal class ImmersiveChartTextures(
      */
     private fun drawRoutePage(canvas: Canvas, scene: ImmersiveChartScene, selectedStopId: String?) {
         val nodes = scene.route.nodes
-        val segments = scene.route.segments
-        val originX = HUD_PADDING_PX + ROUTE_AREA_LEFT_PX
-        val originY = HUD_TAB_BASELINE_PX + ROUTE_AREA_TOP_PX
-        val columnWidth = ROUTE_COLUMN_PX
-        val rowHeight = ROUTE_ROW_PX
-
-        // 虚线：逐段画，跃迁段用红色
-        val dashed = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f
-        }
-        for (segment in segments) {
-            dashed.color = if (segment.inTransit) ROUTE_RED else ROUTE_GREEN
-            val fromX = originX + if (segment.fromIndex % 2 == 0) 0f else columnWidth
-            val fromY = originY + segment.fromIndex * rowHeight
-            val toX = originX + if (segment.toIndex % 2 == 0) 0f else columnWidth
-            val toY = originY + segment.toIndex * rowHeight
-            drawDashed(canvas, fromX, fromY, toX, toY, dashed)
-        }
-        // 站点
-        for ((index, node) in nodes.withIndex()) {
-            val x = originX + if (index % 2 == 0) 0f else columnWidth
-            val y = originY + index * rowHeight
-            val color = when {
-                node.transitTarget -> ROUTE_RED
-                node.state == com.spacetraveler.starmap.immersive.ImmersiveRouteStopState.VISITED -> ROUTE_GREY
-                node.state == com.spacetraveler.starmap.immersive.ImmersiveRouteStopState.CURRENT -> ROUTE_GREEN
-                else -> ROUTE_GREEN
-            }
-            buttonPaint.color = color
-            if (node.state == com.spacetraveler.starmap.immersive.ImmersiveRouteStopState.NEXT) {
-                framePaint.color = color
-                canvas.drawCircle(x, y, ROUTE_NEXT_RADIUS_PX, framePaint)
-            } else {
-                canvas.drawCircle(x, y, ROUTE_DOT_RADIUS_PX, buttonPaint)
-            }
-            textPaint.textSize = ROUTE_LABEL_PX
-            textPaint.color = color
-            canvas.drawText(
-                fit(node.stop.name, columnWidth - 8f),
-                if (index % 2 == 0) x + ROUTE_LABEL_GAP_PX else x + ROUTE_LABEL_GAP_PX,
-                y + ROUTE_LABEL_PX * 0.35f,
-                textPaint,
-            )
-        }
-        // 飞船标志（起点）
-        buttonPaint.color = if (scene.route.startSegmentInTransit) ROUTE_RED else ROUTE_GREEN
-        canvas.drawRect(
-            scene.route.shipPointM.xM.toFloat() + originX - ROUTE_DOT_RADIUS_PX,
-            originY - ROUTE_ROW_PX - ROUTE_DOT_RADIUS_PX,
-            scene.route.shipPointM.xM.toFloat() + originX + ROUTE_DOT_RADIUS_PX,
-            originY - ROUTE_ROW_PX + ROUTE_DOT_RADIUS_PX,
-            buttonPaint,
-        )
-
-        // 左下角：选中站信息
-        val selectedNode = scene.route.nodes.firstOrNull { it.stop.id == selectedStopId }
-        val selected = selectedNode?.stop
-        textPaint.textSize = HUD_INFO_PX
-        textPaint.color = AMBER
+        val first = ImmersiveHudLayout.routeStart(nodes, selectedStopId)
+        val selected = nodes.indexOfFirst { it.stop.id == selectedStopId }
+        val context = ImmersiveHudLayout.Context(firstStop = first, stopCount = nodes.size)
+        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f }
+        val running = nodes.any { it.transitTarget }
         textPaint.textAlign = Paint.Align.LEFT
-        if (selected == null) {
-            canvas.drawText("未选中航点", HUD_PADDING_PX, HUD_HEIGHT_PX - HUD_INFO_BOTTOM_PX, textPaint)
-        } else {
-            canvas.drawText(
-                "${selected.tier.displayName} / ${selected.name}",
-                HUD_PADDING_PX,
-                HUD_HEIGHT_PX - HUD_INFO_BOTTOM_PX * 2f,
-                textPaint,
-            )
-            textPaint.color = AMBER_DIM
-            canvas.drawText(
-                selected.coordinatesLabel,
-                HUD_PADDING_PX,
-                HUD_HEIGHT_PX - HUD_INFO_BOTTOM_PX,
-                textPaint,
-            )
+        textPaint.textSize = 23f
+        textPaint.color = AMBER
+        if (nodes.isEmpty()) {
+            canvas.drawText("尚无航点", 40f, 151f, textPaint)
+            canvas.drawText("选中天体后创建并确认航点", 40f, 200f, textPaint)
+            canvas.drawText("拖至表面可指定降落点", 40f, 245f, textPaint)
         }
-
-        val hasSelection = selectedStopId != null
-        // 正在跃迁的航点不可删（需求第 9 条）：`transitTarget` 就是跃迁目标
-        val canDelete = selectedNode != null && !selectedNode.transitTarget
-        drawHudButtons(
-            canvas = canvas,
-            page = ImmersiveHudTab.ROUTE,
-            enabledFlags = listOf(true, hasSelection && canDelete),
-        )
+        for (region in ImmersiveHudLayout.routeRegions(context)) {
+            val r = region.rect
+            val rect = RectF((r.minU * 768).toFloat(), ((1 - r.maxV) * 512).toFloat(),
+                (r.maxU * 768).toFloat(), ((1 - r.minV) * 512).toFloat())
+            val y = rect.centerY()
+            when (val target = region.target) {
+                is ImmersiveHudLayout.Target.Stop -> {
+                    val i = target.index
+                    val node = nodes[i]
+                    val x = if (i % 2 == 0) 57f else 136f
+                    val color = when {
+                        node.transitTarget -> ROUTE_RED
+                        node.state == ImmersiveRouteStopState.VISITED -> ROUTE_GREY
+                        else -> ROUTE_GREEN
+                    }
+                    if (i == selected) {
+                        stroke.color = AMBER
+                        canvas.drawRoundRect(rect, 9f, 9f, stroke)
+                    }
+                    if (i > first) {
+                        stroke.color = if (node.transitTarget) ROUTE_RED else ROUTE_GREEN
+                        drawDashed(canvas, 193f - x, y - 55f, x, y, stroke)
+                    }
+                    buttonPaint.color = color
+                    stroke.color = color
+                    when (node.state) {
+                        ImmersiveRouteStopState.NEXT -> canvas.drawCircle(x, y, 12f, stroke)
+                        ImmersiveRouteStopState.CURRENT -> canvas.drawText("▶", x - 10f, y + 8f, textPaint.apply { this.color = color })
+                        else -> canvas.drawCircle(x, y, 8f, buttonPaint)
+                    }
+                    textPaint.color = color
+                    canvas.drawText(fit("${i + 1}  ${node.stop.name}", 260f), 171f, y + 8f, textPaint)
+                    canvas.drawText(node.stop.coordinatesLabel.substringBefore(" · "), 454f, y + 8f, textPaint)
+                }
+                is ImmersiveHudLayout.Target.RouteButton -> {
+                    val enabled = when (target.command) {
+                        ImmersiveHudLayout.RouteCommand.LOCAL -> !scene.loading && !running
+                        ImmersiveHudLayout.RouteCommand.PREV -> first > 0
+                        ImmersiveHudLayout.RouteCommand.NEXT -> first + ImmersiveHudLayout.ROUTE_ROWS < nodes.size
+                        ImmersiveHudLayout.RouteCommand.UP -> !running && selected > 0
+                        ImmersiveHudLayout.RouteCommand.DOWN -> !running && selected in 0 until nodes.lastIndex
+                        ImmersiveHudLayout.RouteCommand.ACTION -> !running && nodes.getOrNull(selected)?.stop?.canLand == true
+                        else -> true
+                    }
+                    stroke.color = if (enabled) AMBER else AMBER_DIM
+                    canvas.drawRoundRect(rect, 10f, 10f, stroke)
+                    textPaint.color = stroke.color
+                    val label = target.command.label
+                    canvas.drawText(label, rect.centerX() - textPaint.measureText(label) / 2, y + 8f, textPaint)
+                }
+                else -> Unit
+            }
+        }
+        val point = nodes.getOrNull(selected)
+        textPaint.color = AMBER
+        val detail = point?.stop?.let { "${it.tier.displayName} · ${it.name} · ${it.coordinatesLabel}" }
+            ?: "共 ${nodes.size} 站 · 点选航点查看详情"
+        canvas.drawText(fit(detail, 496f), 24f, 395f, textPaint)
+        drawHudButtons(canvas, ImmersiveHudTab.ROUTE, listOf(nodes.isNotEmpty(), point?.selectable == true))
     }
 
-    /**
-     * 按 `ImmersiveHudLayout` 的版式画按钮横排。
-     *
-     * 位置 / 尺寸全部来自领域层那份 UV（命中判定读同一份），本类只负责"UV → 像素"，
-     * 这样画出来的框和手柄点得中的区域永远对得上。
-     *
-     * @param canvas 目标画布
-     * @param page 当前页（决定按钮顺序与数量）
-     * @param enabledFlags 与按钮同序的可用性；缺省按"可点"
-     */
     private fun drawHudButtons(
         canvas: Canvas,
         page: ImmersiveHudTab,
@@ -737,23 +688,19 @@ internal class ImmersiveChartTextures(
     }
 
     /** 边界圈菜单的按钮行。 */
-    private fun drawButtonRow(canvas: Canvas, buttons: List<ImmersiveActionButton>, width: Int) {
-        if (buttons.isEmpty()) return
-        val gap = MENU_BUTTON_GAP_PX
-        val buttonWidth = (width - 2f * MENU_PADDING_PX - gap * (buttons.size - 1)) / buttons.size
-        val top = MENU_BUTTON_TOP_PX
+    private fun drawButtonRow(canvas: Canvas, buttons: List<ImmersiveActionButton>) {
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = MENU_BUTTON_TEXT_PX
         for ((index, button) in buttons.withIndex()) {
-            val left = MENU_PADDING_PX + index * (buttonWidth + gap)
-            val rect = RectF(left, top, left + buttonWidth, top + MENU_BUTTON_HEIGHT_PX)
+            val bounds = ImmersiveMenuLayout.buttonRect(index, buttons.size)
+            val rect = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
             buttonPaint.color = if (button.enabled) BUTTON_FILL else BUTTON_FILL_DISABLED
             canvas.drawRoundRect(rect, BUTTON_CORNER_PX, BUTTON_CORNER_PX, buttonPaint)
             framePaint.color = if (button.enabled) AMBER else AMBER_DIM
             canvas.drawRoundRect(rect, BUTTON_CORNER_PX, BUTTON_CORNER_PX, framePaint)
             textPaint.color = if (button.enabled) AMBER else AMBER_DIM
             canvas.drawText(
-                fit(button.label, buttonWidth - 8f),
+                fit(button.label, rect.width() - 8f),
                 rect.centerX(),
                 rect.centerY() + textPaint.textSize * 0.36f,
                 textPaint,
@@ -818,15 +765,6 @@ internal class ImmersiveChartTextures(
         /** 微波背景贴图（与旧沙盘同一份资产）。 */
         const val CMB_ASSET = "starmap/cmb-planck2013.jpg"
 
-        /** 菜单贴图宽（像素）：与 0.16 m 的片同宽高比。 */
-        const val MENU_WIDTH_PX = 512
-
-        /** 菜单贴图高。 */
-        const val MENU_HEIGHT_PX = 288
-
-        /** 菜单左右留白。 */
-        const val MENU_PADDING_PX = 20f
-
         /** 标题字号。 */
         const val MENU_TITLE_PX = 30f
 
@@ -841,15 +779,6 @@ internal class ImmersiveChartTextures(
 
         /** 副行基线。 */
         const val MENU_SUBTITLE_BASELINE_PX = 88f
-
-        /** 按钮行顶部。 */
-        const val MENU_BUTTON_TOP_PX = 150f
-
-        /** 按钮高度。 */
-        const val MENU_BUTTON_HEIGHT_PX = 74f
-
-        /** 按钮间隔。 */
-        const val MENU_BUTTON_GAP_PX = 16f
 
         /** 圆角。 */
         const val CORNER_RADIUS_PX = 14f

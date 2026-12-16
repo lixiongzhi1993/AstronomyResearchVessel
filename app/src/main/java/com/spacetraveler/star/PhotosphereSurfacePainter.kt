@@ -3,7 +3,6 @@ package com.spacetraveler.star
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.LinearRgb
 import com.spacetraveler.math.MutableLinearRgb
-import com.spacetraveler.math.SeededNoise
 import com.spacetraveler.surface.SurfaceSample
 import com.spacetraveler.surface.SurfaceViewPainter
 import kotlin.math.ln
@@ -59,6 +58,7 @@ class PhotosphereSurfacePainter(
     override val centerDirectionUnit: DoubleVec3,
     override val eyeDistanceM: Double,
     private val exposureGain: Float = 1f,
+    private val photosphereGlow: Boolean = false,
 ) : SurfaceViewPainter {
 
     /**
@@ -72,6 +72,8 @@ class PhotosphereSurfacePainter(
      * @param rayUnit 从眼睛出发的单位射线（Stage）
      * @param texelGroundM 该纹素覆盖的光球表面米数（已按入射角拉伸）
      */
+    private val scatterColor = StarCorona.glowTint(appearance.baseColor)
+
     override fun colorInto(sample: SurfaceSample, out: MutableLinearRgb) {
         // μ 逐纹素精确：指向观察者的方向就是 −射线（与烘死版本的关键差别）
         val mu =
@@ -97,8 +99,7 @@ class PhotosphereSurfacePainter(
             if (granulationWeight <= 0.0) {
                 0.0
             } else {
-                SeededNoise.fbm(
-                    seed = appearance.seed,
+                appearance.turbulence(
                     x = directionX,
                     y = directionY,
                     z = directionZ,
@@ -113,10 +114,15 @@ class PhotosphereSurfacePainter(
         // 曝光增益走**显示域**（先 sRGB 编码、乘增益、再解码回线性）：星层 T1 的压暗是
         // 平台把基色乘在编码后的显示值上，这里直写线性值就只能照同一口径算，
         // 否则接管那一刻整块亮 1.4 倍（见 `StarExposure.applyDisplayGain` 的实测表）。
+        // 曲面接管后日冕板被收起。按同一视角的 r² = 1 − μ² 补回光球内侧散射。
+        val scatter = if (photosphereGlow) {
+            StarCorona.surfaceScatter(1f - mu * mu) * 0.85f * exposureGain * exposureGain
+        } else 0f
+        val color = appearance.baseColor
         out.set(
-            StarExposure.applyDisplayGain(appearance.baseColor.red * limbRed * modulation, exposureGain),
-            StarExposure.applyDisplayGain(appearance.baseColor.green * limbGreen * modulation, exposureGain),
-            StarExposure.applyDisplayGain(appearance.baseColor.blue * limbBlue * modulation, exposureGain),
+            StarExposure.applyDisplayGain(color.red * limbRed * modulation, exposureGain) + scatterColor.red * scatter,
+            StarExposure.applyDisplayGain(color.green * limbGreen * modulation, exposureGain) + scatterColor.green * scatter,
+            StarExposure.applyDisplayGain(color.blue * limbBlue * modulation, exposureGain) + scatterColor.blue * scatter,
         )
         out.clamp()
     }

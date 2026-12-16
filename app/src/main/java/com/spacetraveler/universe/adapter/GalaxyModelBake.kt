@@ -111,7 +111,7 @@ object GalaxyModelBake {
         } else {
             null
         }
-        val cloud: GalaxyCloud = GalaxyCloudBuilder.build(parameters)
+        val cloud = if (layeredStars) GalaxyPointLod.approachCloud(parameters) else GalaxyCloudBuilder.build(parameters)
         val merged = if (layeredStars) GalaxyPointLod.mergeRim(cloud) else cloud
         val shells = if (layeredStars) GalaxyPointLod.splitIntoShells(merged) else listOf(cloud)
         val millis = (System.nanoTime() - startedAtNanos) / 1_000_000

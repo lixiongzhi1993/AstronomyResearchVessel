@@ -225,4 +225,16 @@ class StarMapTargetsTest {
         assertNull(StarMapTargets.pgcOf("chart:group/12a"))
         assertNull(StarMapTargets.pgcOf("chart:group/-5"))
     }
+
+    @Test fun immersiveMemberKeepsParentAndWorldPositionAcrossViews() {
+        val id = "chart:group/1000/g3/s12"
+        val chart = catalog()
+        val path = com.spacetraveler.starmap.immersive.ChartFlightMap.path(id, chart, true)
+        assertEquals("chart:group/1000/g3", path.last().parentId)
+        val chain = StarMapWaypoints.chainOf(path.last(), chart)
+        assertEquals(path.map { it.id }, chain.map { it.id })
+        assertEquals(StarMapTargets.positionOf(id, chart), chain.last().worldMpc)
+        assertEquals(3, StarMapTargets.structureOf(id)?.galaxyIndex)
+        assertEquals(1, com.spacetraveler.starmap.immersive.ChartFlightMap.path(id, chart, false).size)
+    }
 }

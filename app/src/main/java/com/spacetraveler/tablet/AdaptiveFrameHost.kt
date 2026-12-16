@@ -47,6 +47,18 @@ class AdaptiveFrameHost(
      * 上一层级"的错误画面（原则 2 的连续性）。[WarpLocation] 是 data class，相等即"没换"。
      */
     private var lastStarMapLocation: WarpLocation? = null
+    private var curtainUploaded = false
+    private var dustDeferred = false
+
+    fun noteCurtainUpload() {
+        curtainUploaded = true
+    }
+
+    /** 只将常规重烘与高负载下的水幕上载错开一帧。强制刷新和孔径越界仍由星尘层优先处理。 */
+    fun allowRoutineDustBake(underPressure: Boolean = overBudget): Boolean {
+        dustDeferred = underPressure && curtainUploaded && !dustDeferred
+        return !dustDeferred
+    }
 
     /**
      * 发布本帧上下文（**必须在无人机 / 望远镜之后、各段渲染之前调用一次**）。
@@ -62,6 +74,7 @@ class AdaptiveFrameHost(
     ) {
         // 浏览器是否占住视野由窗口宿主自己答（`BrowserWindowOwner.occupiesView`）：
         // 平台不给窗口位姿，所以只能到「开着 / 挂上了」这一级（见 `FrameContext` 的说明）
+        curtainUploaded = false
         publishContextSink(
             FrameContext(
                 browserWindowOpen = BrowserWindowOwner.occupiesView,
@@ -114,5 +127,7 @@ class AdaptiveFrameHost(
     /** 清空位置记忆（切场景 / 读档）：下一帧必须重投影一次。 */
     fun reset() {
         lastStarMapLocation = null
+        curtainUploaded = false
+        dustDeferred = false
     }
 }

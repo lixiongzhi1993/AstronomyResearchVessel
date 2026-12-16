@@ -120,7 +120,9 @@ class MusicBoxTurntableRig private constructor(
     private class RecordVisual(
         val entity: ModelEntity,
         val material: UnlitMaterial,
-        var texture: TextureResource? = null,
+        var texture: BodyVisual? = null,
+        var thumbnail: BodyVisual? = null,
+        var requestedWidth: Int = 0,
     ) {
         /** 当前直径（米）；初值 0 = "还没按档位写过"，第一帧就会写入真实档位尺寸。 */
         var diameterM: Float = 0f
@@ -592,7 +594,8 @@ class MusicBoxTurntableRig private constructor(
         val stale = records.keys.filter { it !in wanted }
         stale.forEach { id ->
             val visual = records.remove(id) ?: return@forEach
-            runCatching { visual.texture?.close() }
+            visual.texture?.close()
+            if (visual.thumbnail !== visual.texture) visual.thumbnail?.close()
             runCatching { visual.material.close() }
             runCatching { visual.entity.destroy() }
         }
@@ -614,25 +617,44 @@ class MusicBoxTurntableRig private constructor(
         }
     }
 
-    /**
-     * 绑定一颗星球的贴图（后台建好后在主线程调用）。
-     *
-     * 换绑顺序：**先绑新的、再关旧的**。
-     */
-    fun bindTexture(recordId: String, texture: TextureResource) {
-        val visual = records[recordId] ?: run {
-            runCatching { texture.close() }
-            return
+    /** 尺寸跨档才申请。放大期间保留缩略资源，收起时原地换回并释放大图。 */
+    internal fun requestTexture(recordId: String, width: Int, focused: Boolean): Boolean {
+        val visual = records[recordId] ?: return false
+        if (visual.requestedWidth == width) return false
+        visual.requestedWidth = width
+        if (!focused) visual.thumbnail?.let {
+            if (it.valid && bindTexture(recordId, it, width, false)) return false
+            visual.thumbnail = null
+            if (it !== visual.texture) it.close()
         }
-        runCatching { visual.material.setBaseColorTexture(texture) }
-            .onFailure { Log.w(TAG, "MUSICBOX: 贴图绑定失败 $recordId -> ${it.message}") }
-        val previous = visual.texture
-        visual.texture = texture
-        previous?.let { runCatching { it.close() } }
+        return true
     }
 
-    /** 是否已经给这颗星球绑过贴图（避免重复烘焙）。 */
-    fun hasTexture(recordId: String): Boolean = records[recordId]?.texture != null
+    internal fun bindTexture(recordId: String, next: BodyVisual, width: Int, focused: Boolean): Boolean {
+        val visual = records[recordId]
+        if (!alive || visual == null || width != visual.requestedWidth) {
+            next.close()
+            return false
+        }
+        val previous = visual.texture
+        if (next === previous) return true
+        try {
+            next.bind(visual.entity, visual.material, sphereMesh)
+        } catch (error: Exception) {
+            Log.w(TAG, "MUSICBOX: 贴图绑定失败 $recordId", error)
+            runCatching { previous?.bind(visual.entity, visual.material, sphereMesh) }
+            if (next !== visual.thumbnail) next.close()
+            return false
+        }
+        previous?.attachment?.detach()
+        visual.texture = next
+        if (previous !== visual.thumbnail) previous?.close()
+        if (!focused && next !== visual.thumbnail) {
+            visual.thumbnail?.close()
+            visual.thumbnail = next
+        }
+        return true
+    }
 
     /**
      * 整机显隐（调试 / 截图 A/B 用）。
@@ -885,7 +907,9 @@ class MusicBoxTurntableRig private constructor(
             }
             append(" 引擎直径=").append("%.2fcm".format(scale.x * 2f * 100f))
             append(" 记账直径=").append("%.2fcm".format(visual.diameterM * 100f))
-            append(" 贴图=").append(if (visual.texture != null) "有" else "无")
+            val active = visual.texture?.takeIf { it.valid }
+            append(" 贴图=").append(if (active != null) "有" else "无")
+            if (active != null) append(" ${active.width}×${active.width / 2} 视差=${active.mesh != null} 附属=${active.attachment?.label ?: "-"}")
         }
     }
 
@@ -896,7 +920,8 @@ class MusicBoxTurntableRig private constructor(
         records.values.forEach { visual ->
             runCatching { visual.player?.stop() }
             runCatching { visual.audio?.close() }
-            runCatching { visual.texture?.close() }
+            visual.texture?.close()
+            if (visual.thumbnail !== visual.texture) visual.thumbnail?.close()
             runCatching { visual.material.close() }
         }
         records.clear()

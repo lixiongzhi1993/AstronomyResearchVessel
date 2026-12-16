@@ -368,7 +368,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
             HudCelestialMode.CLUSTER -> drawCenteredName(canvas, page.name, primary, NAME_BASELINE_PX)
             HudCelestialMode.SYSTEM -> {
                 drawCenteredName(canvas, page.name, primary, NAME_BASELINE_PX)
-                if (page.showLockButton) drawLockButton(canvas, page, primary)
+                if (page.lockedIndex != null) drawLockedStatus(canvas)
             }
             HudCelestialMode.GALAXY, HudCelestialMode.BODY ->
                 drawCenteredName(canvas, page.name, primary, TEXTURE_HEIGHT_PX - NAME_BOTTOM_MARGIN_PX)
@@ -501,7 +501,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
     }
 
     /**
-     * 行星系轨道图：中心天体 + 轨道圈 + 天体点 + 选中环 + 锁定按钮。
+     * 行星系轨道图：中心天体 + 轨道圈 + 天体点 + 选中环 + 锁定状态。
      *
      * @param canvas 画布
      * @param page 页面
@@ -518,6 +518,7 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
         // 轨道圈：每个天体一条
         linePaint.strokeWidth = 1.5f
         page.bodies.forEach { body ->
+            if (body.isCenter) return@forEach
             val radiusU =
                 HudSystemDiagramLayout.MIN_RADIUS_U +
                     (HudSystemDiagramLayout.MAX_RADIUS_U - HudSystemDiagramLayout.MIN_RADIUS_U) *
@@ -562,30 +563,25 @@ class HudDeckRasterizer(private val typeface: Typeface = HudPanelRasterizer.choo
         }
 
         drawCenteredName(canvas, page.name, primary, NAME_BASELINE_PX)
-        if (page.showLockButton) drawLockButton(canvas, page, primary)
+        if (page.lockedIndex != null) drawLockedStatus(canvas)
     }
 
     /**
-     * 右下角「锁定」按钮。
+     * 右下角「已锁定」文字。
      *
      * @param canvas 画布
      * @param page 页面
      * @param primary 主色
      */
-    private fun drawLockButton(canvas: Canvas, page: HudCelestialPage, primary: Int) {
-        val rect = HudSystemDiagramLayout.lockButtonRect()
+    private fun drawLockedStatus(canvas: Canvas) {
+        val rect = HudSystemDiagramLayout.lockedStatusRect()
         val left = rect.u0 * TEXTURE_WIDTH_PX
         val top = rect.v0 * TEXTURE_HEIGHT_PX
         val right = rect.u1 * TEXTURE_WIDTH_PX
         val bottom = rect.v1 * TEXTURE_HEIGHT_PX
-        val locked = page.lockedIndex != null && page.lockedIndex == page.selectedIndex
-        val color = if (locked) HudPanelSpec.LOCKED_COLOR_ARGB else primary
-        linePaint.strokeWidth = 2f
-        linePaint.color = scaled(color, 0.95f)
-        canvas.drawRoundRect(RectF(left, top, right, bottom), BUTTON_CORNER_PX, BUTTON_CORNER_PX, linePaint)
         textPaint.textSize = ROW_TEXT_PX
-        textPaint.color = color
-        val text = if (locked) "已锁定" else "锁定"
+        textPaint.color = HudPanelSpec.LOCKED_COLOR_ARGB
+        val text = "已锁定"
         val width = textPaint.measureText(text)
         canvas.drawText(
             text,

@@ -29,6 +29,7 @@ data class RouteDraftRow(
     val action: RouteAction,
     val coordinateText: String,
     val state: RouteRowState?,
+    val canLand: Boolean = true,
 )
 
 /**
@@ -81,6 +82,7 @@ fun routeDraftRows(
                     "—"
                 },
             state = info.stateOf(index),
+            canLand = target.targetId == null || target.systemId != null,
         )
     }
 

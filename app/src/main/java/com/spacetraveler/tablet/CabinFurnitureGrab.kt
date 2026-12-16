@@ -153,7 +153,7 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
         val hitPartId = debugId ?: handM?.let { nearestPortId(it) }
         // 调试后门里"手一直握着"：否则松拳帧会立刻把家具放下，后门就没法验拖动
         val gripHeld = debugId != null || fistHeld
-        val state = hold.update(hitPartId, gripHeld, nowSeconds, ownerPartId)
+        val state = hold.update(hitPartId, gripHeld, nowSeconds, ownerPartId, handM)
         if (hitPartId != lastAimed) {
             lastAimed = hitPartId
             if (hitPartId != null) {
@@ -277,9 +277,9 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
         )
     }
 
-    /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
-    fun heldPartId(): String? = heldPort?.partId
+    val charge: GrabHold.Charge? get() = hold.charge
 
+    /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
     fun activePartId(): String? = hold.state().partId ?: heldPort?.partId
 
     /**

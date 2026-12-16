@@ -57,6 +57,16 @@ class NavAnchorHandGrabTest {
     }
 
     @Test
+    fun chargeLabelUsesTheRealPalmEvenWhenTheHitPointIsCalibrated() {
+        val grab = NavAnchorHandGrab()
+        grab.handAdjust = { _, _ -> handOnAnchor }
+        grab.update(anchorPose, true, handFarAway, null, true, 0.0)
+        assertEquals(handFarAway, grab.charge?.handM)
+        grab.update(anchorPose, false, handFarAway, null, true, 0.1)
+        assertNull(grab.charge)
+    }
+
+    @Test
     fun `握拳贴住满 3 秒才抓住`() {
         val grab = NavAnchorHandGrab()
         val step = chargeToGrab(grab)

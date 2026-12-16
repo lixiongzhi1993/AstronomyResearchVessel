@@ -89,6 +89,10 @@ class StageToContentFrame(private val content: SpatialViewContent) {
      */
     private var contentOriginStageM: Vec3? = null
 
+    fun invalidateOrigin() {
+        contentOriginStageM = null
+    }
+
     /** 锚点是否可用。 */
     val ready: Boolean
         get() = anchor != null

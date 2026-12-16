@@ -34,6 +34,7 @@
     <string name="musicbox_mode_single">Single loop</string>
     <string name="musicbox_mode_shuffle">Shuffle</string>
     <string name="musicbox_mode_pingpong">All, ping-pong</string>
+    <string name="musicbox_special_body">Special celestial bodies cannot be made into records</string>
     <string name="musicbox_record_none">No record</string>
     <string name="musicbox_record_ready">Record ready</string>
     <string name="musicbox_rename">Rename</string>
@@ -92,6 +93,10 @@
     <string name="settings_angle_full_value">%1$s° (full %2$s°)</string>
 
     <!-- Tablet: settings · HUD -->
+    <string name="settings_default_hand">Default hand</string>
+    <string name="settings_right_hand">Right hand</string>
+    <string name="settings_left_hand">Left hand</string>
+    <string name="settings_default_hand_note">After choosing the flight controls or star map on HUD-4, move your default hand to position the preview and turn your wrist to rotate it. Release and pinch again with the same hand to place it.</string>
     <string name="settings_group_hud">HUD</string>
     <string name="settings_hud_auto_orient">Auto orientation</string>
     <string name="settings_hud_orient_mode_auto">Auto</string>
@@ -197,7 +202,7 @@
     <string name="help_nav_search_name">Star-map search</string>
     <string name="help_nav_search_detail">Type a catalog number (PGC) on the on-panel keypad; each candidate row gives distance and estimated time. Tap a row to lock it. ★ bookmarks it; recent targets are recorded automatically.</string>
     <string name="help_nav_route_name">Route</string>
-    <string name="help_nav_route_detail">"Add locked target" appends the current target to the draft; each row can be removed; "Start route" hands it to the autopilot, and the draft is locked while it runs.</string>
+    <string name="help_nav_route_detail">Aim or lock a target to start autopilot. Append stops, change their order, or switch between flyby and landing. In flight you can remove any stop except the active one.</string>
     <string name="help_nav_bodies_name">Bodies in this system</string>
     <string name="help_nav_bodies_detail">The planets and moons of this system; tap a row to lock it by id.</string>
     <string name="help_porthole_overview_name">Overview</string>
@@ -295,11 +300,12 @@
     <string name="nav_bodies_footer">Tap a row to lock it. After locking you still have to turn the bow yourself — the arrow at the porthole edge shows the direction.</string>
     <string name="nav_route">Route</string>
     <string name="nav_route_count">Route · %1$d waypoints</string>
-    <string name="nav_add_locked">Add locked target</string>
+    <string name="nav_add_locked">Save first stop</string>
     <string name="nav_stop_route">Stop route</string>
     <string name="nav_start_route">Start route</string>
     <string name="nav_clear">Clear</string>
-    <string name="nav_route_footer">Adds the currently locked body of this system; the landing site defaults to 0°/0°. The route is saved and survives a restart, but never takes off by itself.</string>
+    <string name="nav_append_stop">Append</string>
+    <string name="nav_route_footer">Aim or lock to fly by. Select a body to change the first stop or tap Append to add a later one. Landing defaults to 0°/0°.</string>
     <string name="nav_remove">Remove</string>
     <string name="nav_locked">Locked</string>
     <string name="nav_lock_action">Lock ›</string>
@@ -308,10 +314,11 @@
 
     <!-- Tablet: navigation · star-map search (static labels; the query status line comes from the domain) -->
     <string name="starmap_section">Star-map search</string>
-    <string name="starmap_note">Tap a row to locate and lock it (including groups beyond the 8,000-row sample table). Distance and ETA are the fastest arrival time without the approach deceleration.</string>
-    <string name="starmap_bookmarks">Bookmarks</string>
-    <string name="starmap_bookmarks_count">Bookmarks · %1$d</string>
-    <string name="starmap_no_bookmarks">No bookmarks yet. Tap the ☆ on the right of a search hit to bookmark it.</string>
+    <string name="starmap_note">Tap a row to lock it or Append to add a stop. Pins are saved separately. ETA excludes approach braking.</string>
+    <string name="starmap_add_waypoint">Pin</string>
+    <string name="starmap_bookmarks">Map pins</string>
+    <string name="starmap_bookmarks_count">Map pins · %1$d</string>
+    <string name="starmap_no_bookmarks">Tap Pin to save a target. Tap × and its number to remove a pin.</string>
     <string name="starmap_history">Recent</string>
     <string name="starmap_history_count">Recent · %1$d</string>
     <string name="starmap_clear">Clear</string>

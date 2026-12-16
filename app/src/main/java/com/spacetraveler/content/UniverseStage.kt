@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -80,7 +83,10 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.FrameSectionRecorder
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.platform.toVector3
-import com.spacetraveler.room.adapter.loadRoomScan
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.repeatOnLifecycle
 import com.spacetraveler.settings.SkyQualitySettings
 import com.spacetraveler.starmap.adapter.STAR_MAP_PANEL_KEY
 import com.spacetraveler.surface.adapter.EarthAlbedoTexture
@@ -164,7 +170,7 @@ import kotlinx.coroutines.withContext
  * 中间是半透明混合，这是调试才付的代价。
  */
 @Composable
-fun UniverseStage() {
+internal fun UniverseStage(opening: LaunchScene? = null) {
     val context = LocalContext.current
 
     // 沉浸度：读得到的 IntState。读 .intValue 会订阅，值一变就重组
@@ -242,7 +248,7 @@ fun UniverseStage() {
     // 取不到时（理论上不该发生：Stage 也是平台容器）只是这条调试指令不可用，不影响场景。
     val windowNavigator =
         runCatching { com.pico.spatial.ui.platform.containers.LocalSpatialNavigator.current }
-            .onFailure { Log.w(TAG, "NAV: 取不到容器导航句柄，`panel hide/show` 不可用 -> ${it.message}") }
+            .onFailure { Log.w(TAG, "NAV: 取不到容器导航句柄，无法打开外部面板 -> ${it.message}") }
             .getOrNull()
     LaunchedEffect(editor, windowNavigator) {
         windowNavigator?.let { editor.attachWindowNavigator(it) }
@@ -278,7 +284,23 @@ fun UniverseStage() {
     // 而它里面要解码 4096×2048 的银河带并注册成 GPU 贴图（约 33 MB，带 mipmap 约 43 MB）。
     // 以前没把结果记下来，于是每重跑一次就多占一份池子且旧的那份没人关 ——
     // 这是本项目最容易忽略的一处泄漏（KB C30：池子在另一个进程里，GC 管不到）。
-    val stageAssets = remember(editor) { prepareStageAssets(context, editor.skyQuality) }
+    val loading = opening == null || opening.loading
+    var assets by remember(editor) {
+        mutableStateOf(if (opening == null) prepareStageAssets(context, editor.skyQuality) else null)
+    }
+    if (loading && opening != null) {
+        LaunchedEffect(editor) { opening.preload(editor) }
+        LaunchedEffect(editor) {
+            var pending: StageAssets? = null
+            try {
+                withContext(Dispatchers.IO) { pending = prepareStageAssets(context, editor.skyQuality) }
+                assets = pending
+                pending = null
+            } finally {
+                pending?.let { closeSkyTexture(it.skyTexture) }
+            }
+        }
+    }
 
     // 舞台拆掉时把手里的 GPU 资源还回池子。
     //
@@ -287,25 +309,31 @@ fun UniverseStage() {
     // 池子被吃满后，下一次 `TextureResource.create` 会以 NO_MEMORY 崩掉，
     // 而且重启应用也不一定立刻好（服务端回收有滞后，实测过 30 s 才涨回来）。
     DisposableEffect(editor) {
-        // 「打开平板终端」的跨容器通道：默认窗口的按钮请求落到这里（注销在 dispose 里）
+        // 保留平板终端的跨容器调用，退出舱内时注销。
         editor.registerTabletTerminal()
         onDispose {
             // `scene.starTexture` 是"当前那张"（换档时穹顶侧会跟着换成新的）。
             // 只有在它还是 null（content lambda 没跑过）时才用首帧那张兜底 ——
             // 这样不会把换档时**已经关掉的旧图**再关一次。
-            closeSkyTexture(scene.starTexture ?: stageAssets.skyTexture)
+            opening?.release()
+            closeSkyTexture(scene.starTexture ?: assets?.skyTexture)
             scene.release()
             editor.dispose()
         }
     }
 
-    LaunchedEffect(editor.roomScanRetryToken) {
-        // 房间扫描喂给编辑系统：没墙就没有"窗建在哪"，编辑器会自己打日志并暂不启用。
-        // 四态（正在扫描 / 就绪 / 无墙 / 无权限）由 `loadRoomScan` 的产出给出，
-        // 平板据此显示理由与「重新扫描 / 使用演示房间」两个出口（缺口 #3）。
-        // 重试通过 `roomScanRetryToken` 递增触发：这个 effect 以它为 key，重跑即重扫。
-        val outcome = loadRoomScan(context)
-        editor.supplyRoom(outcome)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(editor, lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE) editor.saveOnPause()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    if (loading) LaunchedEffect(editor, lifecycle, editor.roomScanRetryToken) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            editor.watchRoom(context)
+        }
     }
 
     // 星空画质切换（4K ⇄ 8K）。
@@ -314,6 +342,7 @@ fun UniverseStage() {
     // lambda 里同步加载的，那时本效果可能还没跑。等 flight 就绪再判断，就不会重复解码一次
     // 上百 MB 的位图（8K 重复解码两次足以把模拟器拖死）。
     LaunchedEffect(editor.skyQuality.quality, editor.flight) {
+        val stageAssets = assets ?: return@LaunchedEffect
         val quality = editor.skyQuality.quality
         if (editor.flight == null) return@LaunchedEffect
         if (editor.skyQuality.appliedQuality == quality) return@LaunchedEffect
@@ -405,7 +434,8 @@ fun UniverseStage() {
                 // 清掉上一帧的切片累计：本帧结束时要把"最贵的几段"写进慢帧日志
                 FrameSectionRecorder.reset()
                 // 无论有没有飞行会话都要跑：否则摆位 / 收起面板这类取证指令永远不执行
-                editor.drainDebugCommands()
+                opening?.tick(editor, deltaSeconds)
+                if (opening == null || opening.finished) editor.drainDebugCommands()
                 // 房间扫描自愈：**必须在这里**（而不是 `advanceFlight` 里）。
                 // 无墙时 `flight == null`，`advanceFlight` 整段不跑，而"无墙 → 没有飞行会话"
                 // 正是要自愈的那个状态（BUG-0313：HUD / 手部 / 平板抓握全部停摆）。
@@ -469,7 +499,8 @@ fun UniverseStage() {
                     false // 不吞事件：系统 UI 与按钮要常工
                 }
             },
-        { content, attachments ->
+        update@{ content, attachments ->
+            val stageAssets = assets ?: return@update
             // 平台空间输入的**换算锚点**：视图局部像素（SpatialTapValue.position）要经它
             // 换成米才能与本项目实体的摆位比较。平台可能给新容器，所以每次重组都同步一次
             // （`attachContent` 幂等，同实例直接返回）。
@@ -483,6 +514,7 @@ fun UniverseStage() {
             // 星空贴图与星表交给编辑系统：真实舷窗的窗外宇宙用同一份资源
             // （星点由几何 mesh 画，贴图只负责银河带，所以两者要一起给）
             editor.supplyAssets(skyTexture, catalog, deepSky)
+            opening?.assetsReady = true
             // 首帧用的就是当前档位：记下来，切换逻辑据此判断"要不要重新加载"。
             //
             // **只报一次**：这个 lambda 每次重组都会重跑，无条件 `markApplied` 会
@@ -515,6 +547,7 @@ fun UniverseStage() {
             }
             // 设置平板要**每次重组都登记**（平台按 key 覆盖旧面板，不登记会一起销毁）
             editor.registerPanel(this)
+            if (opening != null && !opening.finished) registerLaunchPanel(opening)
         },
         // 这个参数是 initial（suspend）：只执行一次
         { content, attachments ->
@@ -602,13 +635,18 @@ fun UniverseStage() {
                 )
             }
             // 舷窗编辑系统：把场景容器与面板实体交给组合根（面板可能还没登记，后面补）
-            editor.bindContent(content, attachments.entity(SETTINGS_TABLET_KEY))
-            // 星图控制面板必须挂到**能渲染的实体**（背板）下才画得出来，所以它的实体单独交给
-            // 星图组合根。只登记内容不挂实体时，面板在空间里是透明的（`TabletAttachmentProbe` 实测）
-            editor.bindStarMapPanel(attachments.entity(STAR_MAP_PANEL_KEY))
-            // 中间屏面板：挂在仪表台根的子实体下（平台面板必须在能渲染的实体之下才画得出来）。
-            // 仪表台三件套是异步装配的，这里只把实体交给宿主，装配时再挂。
-            editor.bindConsoleScreenPanel(attachments.entity(CONSOLE_SCREEN_PANEL_KEY))
+            val bind = {
+                editor.bindContent(content, attachments.entity(SETTINGS_TABLET_KEY))
+                // 星图控制面板必须挂到**能渲染的实体**（背板）下才画得出来，所以它的实体单独交给
+                // 星图组合根。只登记内容不挂实体时，面板在空间里是透明的（`TabletAttachmentProbe` 实测）
+                editor.bindStarMapPanel(attachments.entity(STAR_MAP_PANEL_KEY))
+                // 中间屏面板：挂在仪表台根的子实体下（平台面板必须在能渲染的实体之下才画得出来）。
+                // 仪表台三件套是异步装配的，这里只把实体交给宿主，装配时再挂。
+                editor.bindConsoleScreenPanel(attachments.entity(CONSOLE_SCREEN_PANEL_KEY))
+            }
+            if (opening == null) bind() else {
+                opening.attach(context, content, attachments.entity(INTRO_PANEL), editor, windowNavigator, bind)
+            }
         },
     )
 }

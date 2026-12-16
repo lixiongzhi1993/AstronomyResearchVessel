@@ -171,6 +171,7 @@ object ImmersiveWaypointPlacement {
         params: ImmersiveChartParams,
         hostStructure: ImmersiveStructure,
         body: ImmersiveStructure? = null,
+        panM: Vec3 = Vec3.ZERO,
     ): ImmersiveWaypointDraft {
         if (requiresStructureSurface(draft.tier)) {
             val onSurface = ImmersiveGeometry.projectOntoSphere(
@@ -203,7 +204,7 @@ object ImmersiveWaypointPlacement {
             }
         }
         return draft.copy(
-            positionM = ImmersiveGeometry.clipPointToCube(targetM, params.cubeEdgeM),
+            positionM = ImmersiveGeometry.clipPointToCube(targetM + panM, params.cubeEdgeM) - panM,
             attachment = ImmersiveWaypointAttachment.FREE,
             hostId = null,
         )

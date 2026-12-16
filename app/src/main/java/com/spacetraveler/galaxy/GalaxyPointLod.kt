@@ -65,6 +65,16 @@ object GalaxyPointLod {
     /** 三层的截断权重（最亮 → 最暗，和为 1）。 */
     private val DEFAULT_SHELL_WEIGHTS = doubleArrayOf(0.45, 0.30, 0.25)
 
+    /** 放大后舷窗只看得到盘心。加密同配方采样，按半径保留内部细节，外围仍走软团块。 */
+    fun approachCloud(parameters: GalaxyParameters): GalaxyCloud {
+        val dense = GalaxyCloudBuilder.build(parameters, starCount = GalaxyCloudBuilder.DEFAULT_STAR_COUNT * 2)
+        val radius = dense.diskRadiusKpc
+        val stars = dense.stars.filterIndexed { index, star ->
+            index % 2 == 0 || star.diskRadiusKpc() <= radius * 0.32
+        }
+        return dense.copy(stars = stars)
+    }
+
     /**
      * 把一份点云按光度切成若干层（每层都是一份完整的 [GalaxyCloud]）。
      *

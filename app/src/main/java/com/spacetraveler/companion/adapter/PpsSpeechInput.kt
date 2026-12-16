@@ -466,13 +466,13 @@ class PpsSpeechInput(
                 previousAgeSeconds = nowSeconds - lastFinalAtSeconds,
                 currentText = text,
             )
-        lastFinalText = text
-        lastFinalAtSeconds = nowSeconds
         if (duplicate) {
             Log.i(TAG_SPEECH, "BIRD-STT: 丢弃重复的最终文本「$text」")
             restartOnMain("重复结果")
             return
         }
+        lastFinalText = text
+        lastFinalAtSeconds = nowSeconds
         finalCount++
         status = "在听"
         onEvent(CompanionSpeechEvent.Final(text))

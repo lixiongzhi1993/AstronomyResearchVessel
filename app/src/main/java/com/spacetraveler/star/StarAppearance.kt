@@ -1,6 +1,7 @@
 package com.spacetraveler.star
 
 import com.spacetraveler.math.LinearRgb
+import com.spacetraveler.math.vendor.FastNoiseLite
 
 /**
  * 一颗恒星"长什么样"的全部输入。
@@ -26,7 +27,33 @@ data class StarAppearance(
     val spotCoverage: Float = DEFAULT_SPOT_COVERAGE,
 ) {
 
-    /** 表面扰动的种子是否一致（用于日志与单测，不参与渲染）。 */
+    // 每颗星一份只读采样器。不同频带平移到独立区域，避免共用直角格点。
+    private val field = FastNoiseLite((seed xor (seed ushr 32)).toInt()).apply {
+        SetNoiseType(FastNoiseLite.NoiseType.OpenSimplex2S)
+        SetFrequency(1f)
+    }
+
+    internal fun noise(x: Double, y: Double, z: Double, frequency: Double, channel: Int): Float =
+        field.GetNoise(
+            (x * frequency + 17.3 * channel).toFloat(),
+            (y * frequency - 23.7 * channel).toFloat(),
+            (z * frequency + 31.1 * channel).toFloat(),
+        )
+
+    internal fun turbulence(x: Double, y: Double, z: Double, frequency: Double, octaves: Int): Float {
+        var total = 0f
+        var weight = 1f
+        var norm = 0f
+        var scale = frequency
+        for (i in 0 until octaves) {
+            total += weight * noise(x, y, z, scale, i + 6)
+            norm += weight
+            scale *= 2.03
+            weight *= 0.5f
+        }
+        return total / norm
+    }
+
     fun describe(): String =
         "星体外观 基色=${"%.2f/%.2f/%.2f".format(baseColor.red, baseColor.green, baseColor.blue)} " +
             "米粒=${"%.2f".format(granulationAmplitude)} 黑子=${"%.2f".format(spotCoverage)}"

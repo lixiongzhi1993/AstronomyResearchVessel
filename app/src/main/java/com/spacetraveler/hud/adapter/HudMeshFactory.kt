@@ -161,13 +161,13 @@ fun trapezoidHudQuadMesh(bottomToTopRatio: Float, name: String): MeshResource? {
 }
 
 /**
- * HUD 唯一的材质配方：无光照 + 加法混合 + 不写深度 + 双面 + 关色调映射。
+ * HUD 共用材质配方：无光照 + 默认加法混合 + 不写深度 + 双面 + 关色调映射。
  *
  * 每一项都有理由（缺一项就有一种具体穿帮）：
  * | 项 | 值 | 不设会怎样 |
  * | --- | --- | --- |
  * | 基色 | 白 | 贴图被乘暗，黄色字变成土黄 |
- * | 混合 | `ADD` | 带上一块灰底，见文件头 |
+ * | 混合 | 默认 `ADD` | 发光字用黑底消隐。带衬底的手边提示用 `TRANSPARENT` |
  * | 写深度 | `false` | 会挡住同方向的星空层 / 轨道弧 |
  * | 双面 | `NONE` | 面板稍微侧一点就整块消失 |
  * | 色调映射 | `false` | 平台会把 HDR 映射压一遍，字的黄会偏色 |
@@ -178,8 +178,8 @@ fun trapezoidHudQuadMesh(bottomToTopRatio: Float, name: String): MeshResource? {
  *   房间网格（`RoomMeshOccluder` 的只写深度体）与舱壁不该挡住它
  *   （用户 2026-12-07 需求第 2 条）。需要被真实几何遮挡的 HUD 才传 `true`。
  */
-fun createHudMaterial(depthTest: Boolean = false): UnlitMaterial =
-    UnlitMaterial.create(BlendingMode.ADD).apply {
+fun createHudMaterial(depthTest: Boolean = false, blending: BlendingMode = BlendingMode.ADD): UnlitMaterial =
+    UnlitMaterial.create(blending).apply {
         setBaseColor(Color4.WHITE)
         setCullingMode(MaterialCullingMode.NONE)
         setDepthWrite(false)

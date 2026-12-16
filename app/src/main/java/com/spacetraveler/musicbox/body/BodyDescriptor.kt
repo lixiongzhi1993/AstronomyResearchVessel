@@ -3,6 +3,7 @@ package com.spacetraveler.musicbox.body
 import com.spacetraveler.celestial.appearance.PlanetAppearance
 import com.spacetraveler.celestial.ring.RingSystemSpec
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.musicbox.CollectRules
 import java.security.MessageDigest
 import java.util.Locale
 
@@ -22,7 +23,7 @@ import java.util.Locale
  * | --- | --- | --- |
  * | [identity] | 身份与溯源 | 决定"这是不是同一颗"（去重与合并） |
  * | [appearance] | 完整外观配方 | 可按配方重烘焙（[BodyBakeSpec.recipeVersion] 相同时） |
- * | [rings] | 星环 | 本轮只存不画（见设计 §4.2） |
+ * | [rings] | 星环 | 环带几何与可选的颜色、透明度采样 |
  * | [model] | 模型描述 | 未知 `type` 降级为贴图球 |
  * | [bake] | 烘焙产物与版本 | 版本不同 ⇒ 只读内嵌贴图，不动配方 |
  * | [size] | 缩略尺寸档位 | 只影响唱片机里的缩略直径（[BodySizeTier]） |
@@ -45,7 +46,13 @@ data class BodyDescriptor(
         radiusKm = identity.radiusKm,
         seed = BodySizeTier.seedOf(identity.fingerprint),
     ),
-)
+    /** 中心天体由光球配方生成，沿用 appearance.seed 作为旧版可读的种子。 */
+    val stellarTemperatureK: Double? = null,
+    /** 星环径向 × 周向 ARGB 采样，随 body.json 一起赠送。 */
+    val ringArgb: String? = null,
+) {
+    val canMakeRecord: Boolean get() = CollectRules.canMakeRecord(identity.bodyClass)
+}
 
 /**
  * 身份段：它是什么、从哪来。
@@ -109,7 +116,7 @@ data class BodyModelSpec(
  * [recipeVersion] 是代码里的常量：`PlanetSurfaceShader` / 云层 / 色板公式任一改动必须 +1。
  * 接收方版本相同 → 可按配方重烘焙更高分辨率；不同 → **只读内嵌贴图**，不动配方。
  *
- * @param recipeVersion 烘焙配方版本（当前 1）
+ * @param recipeVersion 烘焙配方版本（v2 增加 R8 视差高度图）
  * @param albedoWidth 贴图宽（像素）
  * @param albedoHeight 贴图高（像素）
  * @param albedoHash 贴图内容 SHA-256（十六进制）
@@ -123,6 +130,10 @@ data class BodyBakeSpec(
     val albedoHash: String = "",
     val iconWidth: Int = 512,
     val iconHash: String = "",
+    val heightEntry: String = "",
+    val heightWidth: Int = 0,
+    val heightHeight: Int = 0,
+    val heightHash: String = "",
 ) {
     companion object {
         /**
@@ -132,7 +143,7 @@ data class BodyBakeSpec(
          * （云层阈值）、`PlanetAppearance.of(...)`（预置色板）。改了却不 +1，
          * 老唱片会按新公式重烘焙，同一颗天体在不同版本里长得不一样。
          */
-        const val RECIPE_VERSION: Int = 1
+        const val RECIPE_VERSION: Int = 2
     }
 }
 

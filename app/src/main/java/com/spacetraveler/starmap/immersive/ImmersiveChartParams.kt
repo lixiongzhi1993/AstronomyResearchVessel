@@ -10,7 +10,7 @@ import kotlin.math.min
  *
  * | 参数 | 含义 | 默认 | 范围（需求第 8 条） |
  * | --- | --- | --- | --- |
- * | [cubeEdgeM] | 星图立方体边长（米） | 2.0 m | `> 1 m` |
+ * | [cubeEdgeM] | 星图立方体边长（米） | 1.5 m | `> 1 m` |
  * | [boundaryRadiusM] | 天文结构展开边界半径（米） | 0.21 m | `< 1 m` 且 `> 挤压进程长度` |
  * | [squeezeDistanceM] | 双手挤压坍缩所需的进程长度（米） | 0.10 m | `> 5 cm` |
  * | **派生** | 被选中的天文结构半径 | 0.20 m | `= boundaryRadiusM − 1 cm` |
@@ -132,7 +132,7 @@ data class ImmersiveChartParams(
         val safeBoundary = boundaryRadiusM
             .takeIf { it.isFinite() }
             ?.coerceIn(safeSqueeze + NUMERIC_EPSILON, MAX_BOUNDARY_RADIUS_M - NUMERIC_EPSILON)
-            ?: DEFAULT_BOUNDARY_RADIUS_M
+            ?: max(DEFAULT_BOUNDARY_RADIUS_M, safeSqueeze + NUMERIC_EPSILON)
 
         val minimumEdge = max(MIN_CUBE_EDGE_M + NUMERIC_EPSILON, safeBoundary * 2.0 + NUMERIC_EPSILON)
         val safeEdge = cubeEdgeM
@@ -161,8 +161,8 @@ data class ImmersiveChartParams(
 
     companion object {
 
-        /** 默认立方体边长（米）：2 m × 2 m × 2 m，玩家可以走进去。 */
-        const val DEFAULT_CUBE_EDGE_M: Double = 2.0
+        /** 默认立方体边长（米）：1.5 m × 1.5 m × 1.5 m，玩家可以走进去。 */
+        const val DEFAULT_CUBE_EDGE_M: Double = 1.5
 
         /** 默认天文结构展开边界半径（米）：21 cm。 */
         const val DEFAULT_BOUNDARY_RADIUS_M: Double = 0.21
@@ -218,7 +218,7 @@ data class ImmersiveChartParams(
         /** 严格不等式的数值余量：让 `=` 的输入不会在浮点上偶然通过。 */
         private const val NUMERIC_EPSILON: Double = 1e-6
 
-        /** 需求的默认参数（2 m 立方体 / 21 cm 边界 / 10 cm 挤压）。 */
+        /** 需求的默认参数（1.5 m 立方体 / 21 cm 边界 / 10 cm 挤压）。 */
         val DEFAULT: ImmersiveChartParams = ImmersiveChartParams()
 
         /**

@@ -193,14 +193,15 @@ const val ECLIPTIC_FLATTEN: Float = 0.06f
  *
  * @param seed 确定性种子
  */
-private fun galaxyDiskAxis(seed: Long): Vec3 {
+internal fun galaxyDiskAxis(seed: Long): Vec3 {
     val mixed = ((seed * 6364136223846793005L + 1442695040888963407L) ushr 33).toInt()
+    // 默认从正面观察时保留旋臂可读性，玩家仍可绕到侧面看见盘厚。
     val azimuth = (mixed and 0xFFFF).toDouble() / 65535.0 * Math.PI * 2.0
-    val tilt = 0.25 + ((mixed ushr 16) and 0xFF).toDouble() / 255.0 * 0.75
-    val horizontal = kotlin.math.cos(tilt)
+    val tilt = 0.38 + ((mixed ushr 16) and 0xFF).toDouble() / 255.0 * 0.62
+    val horizontal = kotlin.math.sin(tilt)
     return Vec3(
         (horizontal * kotlin.math.cos(azimuth)).toFloat(),
-        kotlin.math.sin(tilt).toFloat(),
         (horizontal * kotlin.math.sin(azimuth)).toFloat(),
+        kotlin.math.cos(tilt).toFloat(),
     ).normalized()
 }

@@ -125,14 +125,18 @@ class HomeNebulaOverlayAssetTest {
 
     /** 按产品算法烘出叠加层像素（黑底 + 加法）。 */
     private fun bakePixels(): IntArray {
-        val pixels = IntArray(widthPx * heightPx) { 0xFF000000.toInt() }
-        val grid =
-            SkyNebulaOverlay.gridOf(
-                seed = SkyNebula.seedOf(HomeGalaxy.ID),
-                band = SkyNebulaBand.HOME_PANORAMA,
-            )
-        SkyNebulaOverlay.applyAdditive(pixels, widthPx, heightPx, grid, SkyNebulaOverlay.HOME_GAIN)
-        return pixels
+        // 离线图直接按输出像素中心采样。运行时程序星系仍走缓存网格。
+        val seed = SkyNebula.seedOf(HomeGalaxy.ID)
+        return IntArray(widthPx * heightPx) { index ->
+            val u = (index % widthPx + 0.5f) / widthPx
+            val v = (index / widthPx + 0.5f) / heightPx
+            val color = SkyNebula.linearColorAtUv(u, v, seed)
+            val gain = SkyNebulaBand.HOME_PANORAMA.weightAtUv(u, v) * SkyNebulaOverlay.HOME_GAIN * 255f
+            val red = (color[0] * gain).toInt().coerceIn(0, 255)
+            val green = (color[1] * gain).toInt().coerceIn(0, 255)
+            val blue = (color[2] * gain).toInt().coerceIn(0, 255)
+            (0xff shl 24) or (red shl 16) or (green shl 8) or blue
+        }
     }
 
     /** ARGB → RGB 字节（叠加层不需要 alpha：运行时用 `BlendMode.PLUS` 加法）。 */

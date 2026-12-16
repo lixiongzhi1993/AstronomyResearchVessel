@@ -106,10 +106,18 @@ void galaxyDisk(
     float seedOffset,
     float exposure,
     float debugMode,
+    float lensStrength,
     out vec3 colorOut)
 {
     // 单位四边形 → 盘归一化坐标：1.0 = 盘半径。
     vec2 uv = fragPos.xy * 2.0;
+    // Inverse of WarpLens.projectedScale. Ordinary and docked disks use zero.
+    float denom = 1.0 + lensStrength * (1.0 - dot(uv, uv));
+    if (denom <= 0.0) {
+        colorOut = vec3(0.0);
+        return;
+    }
+    uv *= inversesqrt(denom);
 
     // 压扁：y 除以轴比之后在"圆盘坐标"里算，画面上的椭圆短轴/长轴就是 axisRatio。
     // 下限 0.05：轴比趋 0（完全侧视）时除法会放大到无意义，交给 clamp 收住。
@@ -310,5 +318,8 @@ void galaxyDisk(
         return;
     }
 
-    colorOut = color * max(exposure, 0.0);
+    // Preserve the bulge hue and leave headroom for the additive point cloud.
+    vec3 exposed = color * max(exposure, 0.0);
+    float peak = max(exposed.r, max(exposed.g, exposed.b));
+    colorOut = exposed / (1.0 + peak);
 }

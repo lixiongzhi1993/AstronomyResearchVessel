@@ -135,7 +135,9 @@ fun attachStarLayer(
     jetAxisSky: Vector3? = null,
     jetColor: LinearRgb? = null,
 ): StarLayerEntities {
-    val photosphereMaterial = createPhotosphereMaterial(surfaceTexture, photosphereColor)
+    // 圆盘纹理已按光谱着色，材质只施加曝光。无贴图降级时才用纯色。
+    val discTint = if (surfaceTexture != null) LinearRgb(1f, 1f, 1f) else photosphereColor
+    val photosphereMaterial = createPhotosphereMaterial(surfaceTexture, discTint)
     val photosphere =
         ModelEntity(
             mesh = discMesh,
@@ -197,7 +199,7 @@ fun attachStarLayer(
         parentWorld = world,
         photosphere = photosphere,
         photosphereMaterial = photosphereMaterial,
-        photosphereColor = photosphereColor,
+        photosphereColor = discTint,
         corona = corona,
         coronaMaterial = coronaMaterial,
         coronaColor = coronaColor,
@@ -301,6 +303,7 @@ class StarLayerEntities(
      * 由 [setSurfaceExposure] 写入，只影响材质基色，**不改半径 / 距离**。
      */
     private var surfaceGain: Float = 1f
+    private var coronaViewGain: Float = 1f
 
     /** 后层当前挂着的贴图（换帧时只换它，前层不动），供调用方比对避免重复写。 */
     var backGlowTexture: TextureResource? = null
@@ -396,8 +399,13 @@ class StarLayerEntities(
         eyeWorldM = eye
         applyLayout()
         applyRotations(elapsedSeconds)
-        // 刚写过一次四元数：把节流基准也推到这里，避免同一帧内再补一次重复写入
-        lastWrittenAnimationSeconds = elapsedSeconds
+        // 姿态刷新也要提交到期的亮度，不能让持续转向反复重置脉动时钟。
+        elapsedSeconds?.let { seconds ->
+            if (StarAnimationCadence.shouldWrite(lastWrittenAnimationSeconds, seconds)) {
+                pulse(seconds)
+                lastWrittenAnimationSeconds = seconds
+            }
+        }
     }
 
     /**
@@ -618,7 +626,7 @@ class StarLayerEntities(
         }
         val coronaLevel =
             (CORONA_PULSE_BASE + CORONA_PULSE_AMPLITUDE *
-                sin(elapsedSeconds * TWO_PI / CORONA_PULSE_SECONDS)) * surfaceGain
+                sin(elapsedSeconds * TWO_PI / CORONA_PULSE_SECONDS)) * surfaceGain * coronaViewGain
         val backMaterial = coronaBackMaterial
         if (backMaterial == null) {
             coronaMaterial.setBaseColor(
@@ -738,9 +746,11 @@ class StarLayerEntities(
      * 日冕基色在下一次 [pulse]（12 Hz）时一并乘上新增益。
      *
      * @param gain 增益（1 = 远看满亮度，见 [com.spacetraveler.star.StarExposure.surfaceGain]）；越界会夹到 0..1
+     * @param glowGain 基于观察方向的日冕增益，致密天体保持 1。
      */
-    fun setSurfaceExposure(gain: Float) {
-        if (!gain.isFinite()) return
+    fun setSurfaceExposure(gain: Float, glowGain: Float = 1f) {
+        if (!gain.isFinite() || !glowGain.isFinite()) return
+        coronaViewGain = glowGain
         val next = gain.coerceIn(0f, 1f)
         if (kotlin.math.abs(next - surfaceGain) < SURFACE_EXPOSURE_WRITE_STEP) return
         surfaceGain = next

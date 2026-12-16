@@ -205,7 +205,7 @@ internal class SkyRig(
         }
 
     /** 中央恒星的眩光光斑（世界级）；`null` = 未挂。 */
-    var glare: Entity?
+    var glare: StarGlareLayer?
         get() = worldState.glare
         set(value) {
             worldState.glare = value
@@ -365,7 +365,7 @@ internal class SharedUniverseWorld(
     var escape: Entity? = null
     /** 天体世界视界线（世界级）；各窗共用一份网格，各自挂一个实体。 */
     var horizon: Entity? = null
-    var glare: Entity? = null
+    var glare: StarGlareLayer? = null
     var voidGalaxies: Entity? = null
     var star: StarLayerEntities? = null
 

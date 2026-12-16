@@ -3,6 +3,9 @@ package com.spacetraveler.tablet
 import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
+import com.spacetraveler.sound.BodyMusicDistance
+import com.spacetraveler.navigation.SystemCruiseState
+import com.spacetraveler.universe.PlanetarySystem
 import com.spacetraveler.sound.SoundAction
 import com.spacetraveler.sound.SoundDirector
 import com.spacetraveler.sound.SoundFrame
@@ -11,6 +14,7 @@ import com.spacetraveler.sound.ShipCueChannel
 import com.spacetraveler.sound.ShipCueRoute
 import com.spacetraveler.sound.adapter.CuePlayer
 import com.spacetraveler.sound.adapter.StarMusicRig
+import com.spacetraveler.sound.adapter.EarthOpeningMusic
 import com.spacetraveler.autopilot.SurfacePhase
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.Vec3
@@ -54,7 +58,13 @@ class FlightSoundHost private constructor(
     private val music: StarMusicRig,
 ) : AutoCloseable {
 
-    /** 音效状态机（边沿判定，纯函数式；历史只活在这里）。 */
+    internal val opening = EarthOpeningMusic()
+
+    fun onWarpArrival(systemId: String) {
+        if (opening.active) opening.close()
+        music.onArrival(systemId)
+    }
+
     private val director = SoundDirector()
 
     /**
@@ -119,7 +129,10 @@ class FlightSoundHost private constructor(
         forwardSpeedKmPerSecond: Double,
         systemId: String?,
         starDirection: Vec3?,
+        system: PlanetarySystem?,
+        ship: SystemCruiseState?,
         musicBoxPlaying: Boolean = false,
+        earthPositionM: Vec3? = null,
     ) {
         val actions =
             runCatching {
@@ -150,12 +163,21 @@ class FlightSoundHost private constructor(
                 is SoundAction.Stop -> cues?.stop(action.cue)
             }
         }
-        runCatching { music.advance(nowSeconds, systemId, starDirection, musicBoxPlaying) }
+        if (opening.active) {
+            if (earthPositionM == null || ship == null) opening.close()
+            else opening.update(earthPositionM, nowSeconds, BodyMusicDistance.earthRadii(ship), musicBoxPlaying)
+            return
+        }
+        val radii = if (system != null && system.id == systemId && ship != null) {
+            BodyMusicDistance.centralRadii(ship, system)
+        } else Double.POSITIVE_INFINITY
+        runCatching { music.advance(nowSeconds, systemId, starDirection, radii, musicBoxPlaying) }
             .onFailure { Log.w(TAG_FLIGHT_SOUND, "SOUND: 背景音乐推进失败 -> ${it.message}") }
     }
 
     /** 释放全部音频资源（幂等）。 */
     override fun close() {
+        opening.close()
         runCatching { cues?.close() }
             .onFailure { Log.w(TAG_FLIGHT_SOUND, "SOUND: 音效释放失败 -> ${it.message}") }
         runCatching { music.close() }

@@ -153,7 +153,7 @@ class CabinTelescopeGrab(
         } else if (hit != null || !fistHeld) {
             probe.reset()
         }
-        val state = hold.update(hit, fistHeld, nowSeconds, ownerPartId)
+        val state = hold.update(hit, fistHeld, nowSeconds, ownerPartId, handM)
         var justGrabbed = false
         var released: Boolean? = null
         var relocation: TelescopeRelocation? = null
@@ -344,8 +344,11 @@ class CabinTelescopeGrab(
     /** 当前蓄力 / 抓住的部位 id（`null` = 手上没东西）；影子仲裁用它判"连续性"。 */
     fun activePartId(): String? = hold.state().partId
 
-    fun heldShell(): GrabShell? {
-        val start = startInstallation ?: return null
+    val charge: GrabHold.Charge? get() = hold.charge
+
+    /** 刚握住时用命中壳，解锁后用跟手预览的位置。 */
+    fun activeShell(): GrabShell? {
+        val start = startInstallation ?: return if (hold.charge != null) lastHitShell else null
         val rig = port() ?: return null
         return TelescopeGrabShells.standShellM(start.assemblyPositionM, rig.mountScale.scale).translatedBy(dragDeltaM)
     }

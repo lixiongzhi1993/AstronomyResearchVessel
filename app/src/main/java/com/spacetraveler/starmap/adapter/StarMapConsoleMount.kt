@@ -69,7 +69,7 @@ internal object StarMapConsoleMount {
     const val PANEL_TILT_RADIANS: Float = 0.2618f
 
     /** 面板**中心**离桌轴的距离（米）：桌沿再向外 5.5 cm，即"从桌沿突出"。 */
-    const val PANEL_PROTRUDE_M: Float = 0.055f
+    const val PANEL_PROTRUDE_M: Float = StarMapSandbox.CONSOLE_PROTRUDE_M
 
     /** 面板下缘比桌面低多少（米）：-0.6 cm，让面板像"挂在桌沿上"而不是浮着。 */
     const val PANEL_DROP_BELOW_TOP_M: Float = 0.006f

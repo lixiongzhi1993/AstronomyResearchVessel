@@ -31,11 +31,13 @@ object CelestialLibraryCodec {
      *
      * @return 解析出的收藏体（坏条目被跳过）；整串语法错返回空列表
      */
-    fun decode(text: String): List<CollectedBody> {
-        val root = JsonCodec.parse(text) ?: return emptyList()
-        val items = root.items()
-        return items.mapNotNull { item -> (item as? JsonValue.Obj)?.let(::fromJsonOrNull) }
-    }
+    fun decode(text: String): List<CollectedBody> = decodeOrNull(text).orEmpty()
+
+    /** 区分空库与损坏的存档，避免自动补入预设时用一颗地球覆盖不可读的原库。 */
+    internal fun decodeOrNull(text: String): List<CollectedBody>? =
+        (JsonCodec.parse(text) as? JsonValue.Arr)?.items?.mapNotNull { item ->
+            (item as? JsonValue.Obj)?.let(::fromJsonOrNull)
+        }
 
     /** 一条收藏体 → JSON。 */
     fun toJson(body: CollectedBody): JsonValue.Obj =
@@ -48,6 +50,7 @@ object CelestialLibraryCodec {
             "bodyClass" to body.bodyClass.json(),
             "radiusKm" to body.radiusKm.json(),
             "seed" to body.seed.json(),
+            "seed64" to body.seed.toString().json(),
             "collectedAtMs" to body.collectedAtMs.json(),
             "originAvailable" to body.originAvailable.json(),
             "recordId" to body.recordId?.json(),
@@ -63,7 +66,7 @@ object CelestialLibraryCodec {
     fun fromJsonOrNull(root: JsonValue.Obj): CollectedBody? {
         val fingerprint = root.string("fingerprint")?.takeIf { it.isNotBlank() } ?: return null
         val radiusKm = root.double("radiusKm") ?: 0.0
-        val seed = root.longOf("seed") ?: 0L
+        val seed = root.string("seed64")?.toLongOrNull() ?: root.longOf("seed") ?: 0L
         val defaultName = root.string("defaultName")
             ?: root.string("displayName")
             ?: return null

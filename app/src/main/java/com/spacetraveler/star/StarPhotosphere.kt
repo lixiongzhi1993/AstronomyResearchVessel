@@ -409,14 +409,7 @@ object StarPhotosphere {
         appearance: StarAppearance,
         frequency: Double,
     ): Float =
-        SeededNoise.fbm(
-            seed = appearance.seed xor SPOT_SEED_OFFSET,
-            x = x,
-            y = y,
-            z = z,
-            frequency = frequency,
-            octaves = SPOT_OCTAVES,
-        ).toFloat()
+        (1.12f * appearance.turbulence(x, y, z, frequency, SPOT_OCTAVES)).coerceIn(-1f, 1f)
 
     /**
      * 由**已经采好的**噪声值给出黑子压暗系数（1 = 无黑子）。
@@ -446,8 +439,5 @@ object StarPhotosphere {
 
     /** 黑子噪声的 octave 层数。2 层：单层在低频下分布塌成两个值（见 [SPOT_FREQUENCY]）。 */
     private const val SPOT_OCTAVES = 2
-
-    /** 黑子噪声的种子偏移，保证它与米粒组织用**互不相关**的随机流。 */
-    private const val SPOT_SEED_OFFSET = 0x5DEECE66DL
 }
 
