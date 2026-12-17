@@ -12,7 +12,7 @@ import com.spacetraveler.math.Vec3
  * | 球心位置 | 屏幕中心 + 屏幕法线 × 0.40 m | 用户"平板前方约40cm" |
  * | 直径 | 0.20 m | 用户"直径20cm" |
  * | 脱离阈值 | 球心偏离原位 ≥ 0.05 m | 用户"偏离达到5cm即变成实体" |
- * | 放回判定 | 松手点在原位 0.12 m 内，且在平板正面半球 | 设计 §7.4（宽容一点，玩家不必瞄准） |
+ * | 放回判定 | 唱片球心距平板中心 ≤ 0.30 m | 优先于上轨 |
  * | 打开动画 | 0.2 → 1.0 缩放，0.35 s | 设计 §7.4 |
  *
  * ## 为什么不把这几条写进 `MusicBoxSystem`
@@ -46,8 +46,8 @@ object HologramGeometry {
     /** 脱开阈值（米）：球心偏离原位达到这个距离即"变成实体"。需求"5cm"。 */
     const val DETACH_THRESHOLD_M: Float = 0.05f
 
-    /** 放回判定半径（米）：松手点到原位这么近就算"想放回平板"。 */
-    const val PUT_BACK_RADIUS_M: Float = 0.12f
+    /** 放回判定半径（米）：以平板几何中心为球心，与预览位无关。 */
+    const val PUT_BACK_RADIUS_M: Float = 0.30f
 
     /**
      * 抓握命中球半径（米）。
@@ -64,17 +64,6 @@ object HologramGeometry {
         return screenCenterM + normal * SCREEN_TO_BODY_M
     }
 
-    /**
-     * 点是否在平板**正面**半球。
-     *
-     * 放回判定必须同时满足这一条：玩家把手伸到平板背后松手，
-     * 那里的球心投影距离可能也在 12 cm 内，但玩家看不到、显然不是"放回"。
-     */
-    fun isInFrontHemisphere(pointM: Vec3, screenCenterM: Vec3, normalM: Vec3): Boolean {
-        val normal = normalizeOrForward(normalM)
-        return Vec3.dot(pointM - screenCenterM, normal) > 0f
-    }
-
     /** 球心离原位多远（米）。 */
     fun offsetFromSlotM(pointM: Vec3, screenCenterM: Vec3, normalM: Vec3): Float =
         pointM.distanceTo(slotCenterM(screenCenterM, normalM))
@@ -83,17 +72,10 @@ object HologramGeometry {
     fun shouldDetach(pointM: Vec3, screenCenterM: Vec3, normalM: Vec3): Boolean =
         offsetFromSlotM(pointM, screenCenterM, normalM) >= DETACH_THRESHOLD_M
 
-    /**
-     * 松手点能否把天体放回平板。
-     *
-     * @return `true` = 距离原位 ≤ 12 cm 且在正面半球
-     */
-    fun canPutBack(releaseM: Vec3, screenCenterM: Vec3, normalM: Vec3): Boolean {
-        val normal = normalizeOrForward(normalM)
-        val toPoint = releaseM - screenCenterM
-        if (Vec3.dot(toPoint, normal) <= 0f) return false
-        return releaseM.distanceTo(screenCenterM + normal * SCREEN_TO_BODY_M) <= PUT_BACK_RADIUS_M
-    }
+    /** 缺少有效松手位置或平板时不回收。1 μm 仅抵消非原点坐标相减的浮点舍入。 */
+    fun canPutBack(recordCenterM: Vec3?, screenCenterM: Vec3?): Boolean =
+        recordCenterM != null && screenCenterM != null &&
+            recordCenterM.distanceTo(screenCenterM) <= PUT_BACK_RADIUS_M + 0.000001f
 
     /**
      * 打开 / 关闭动画的当前缩放比例。

@@ -7,6 +7,7 @@ import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
+import com.pico.spatial.core.ecs.SortAsUIElementComponent
 import com.pico.spatial.core.ecs.TransformComponent
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MaterialCullingMode
@@ -87,6 +88,8 @@ internal class LaunchRig(
         panelBase.transform().setPosition(Vector3(0f, 0f, -.91f))
         blackout.setBaseColor(Color4(0f, 0f, 0f, 1f))
         blackout.setCullingMode(MaterialCullingMode.FRONT)
+        // 近眼黑幕仍遮住场景，但混排时放在 0.905 m 的进度环之后。
+        veil.components.set(SortAsUIElementComponent(distanceBias = -1.05f))
         veil.visible(false)
         core.visible(false)
         dome.visible(false)

@@ -48,7 +48,12 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
                 val bitmap = stream.use { requireNotNull(BitmapFactory.decodeStream(it)) }
                 try {
                     val flipped = flipRowsForBottomUpSampler(bitmap)
-                    try { TextureResource.create(flipped) } finally { flipped.recycle() }
+                    try {
+                        if (file == "918292-global.jpg" || file == "721619-global.jpg") {
+                            repairLongitudeEdges(flipped)
+                        }
+                        TextureResource.create(flipped)
+                    } finally { flipped.recycle() }
                 } finally { bitmap.recycle() }
             }.onSuccess { tex ->
                 // Discs are rebuilt when crossing the cap boundary. Retain shared textures
@@ -128,3 +133,26 @@ internal fun readAppearancePack(folder: File): AppearancePack {
     require(ring == null || File(folder, "ring.png").isFile)
     return AppearancePack(planet, ring)
 }
+
+// 全球图经度首尾有源图暗边。只读写两侧各两列，避开整张 4K 图的额外拷贝。
+private fun repairLongitudeEdges(bitmap: android.graphics.Bitmap) {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w < 6) return
+    val west = IntArray(h)
+    val east = IntArray(h)
+    bitmap.getPixels(west, 0, 1, 2, 0, 1, h)
+    bitmap.getPixels(east, 0, 1, w - 3, 0, 1, h)
+    val middle = IntArray(h) { averageRgb(west[it], east[it]) }
+    for (y in 0 until h) {
+        west[y] = averageRgb(west[y], middle[y])
+        east[y] = averageRgb(east[y], middle[y])
+    }
+    bitmap.setPixels(middle, 0, 1, 0, 0, 1, h)
+    bitmap.setPixels(west, 0, 1, 1, 0, 1, h)
+    bitmap.setPixels(east, 0, 1, w - 2, 0, 1, h)
+    bitmap.setPixels(middle, 0, 1, w - 1, 0, 1, h)
+}
+
+internal fun averageRgb(a: Int, b: Int): Int =
+    (a and b) + (((a xor b) and 0x00fefefe) ushr 1)

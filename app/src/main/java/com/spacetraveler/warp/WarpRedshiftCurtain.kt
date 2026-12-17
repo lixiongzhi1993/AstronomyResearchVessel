@@ -456,33 +456,55 @@ object WarpRedshiftCurtain {
         fade: Float,
         rearSide: Boolean,
     ): Geometry {
-        val radius = tuning.lensRadiusM
-        val halfLength = WarpLens.HALF_LENGTH_M
         val peak = tuning.peakStrength * fade
-        val positions = ArrayList<Vec3>((RINGS + 1) * SECTORS)
         val colors = ArrayList<Int>(VERTEX_COUNT)
-        val directions = halfDirections(rearSide)
-
+        val shell = if (rearSide) rearShell else frontShell
+        val positions = shell.positions(tuning.lensRadiusM)
         for (ring in 0..RINGS) {
-            // t = sinθ：屏幕半径比例就是 t，所以等间距分环在画面上也是等间距
-            val t = ring.toFloat() / RINGS
+            // 同圈所有方向由相同的 cos(theta) 构造，色相和包络只求一次。
+            val axial = shell.directions[ring * SECTORS].z
+            val rgb = RelativisticDoppler.directionChromaticFast(tuning.beta, axial)
+            val strength = shellProfile(ring.toFloat() / RINGS)
             for (sector in 0 until SECTORS) {
-                val direction = directions[ring * SECTORS + sector]
-                val wall = wallDistanceM(direction, radius, halfLength)
-                positions += direction * (wall * WALL_INSET)
-                val strength = shellProfile(t)
-                val noise = noiseAt(direction, phaseRadians)
-                // 噪声围绕 1 上下摆：深度 0 = 纯色，深度 1 = 明暗差到 ±100%
+                val noise = shell.noise(ring * SECTORS + sector, phaseRadians)
                 val modulation = (1f + tuning.noiseDepth * (2f * noise - 1f)).coerceIn(0f, 2f)
                 val brightness = (peak * strength * modulation).coerceIn(0f, 1f)
-                // 逐顶点取色：`direction.z` 就是与船头的夹角余弦（后壳天然为负）。
-                // 走 1 维色表（`D` 是唯一输入），不在这里做 81 波段积分 —— 见 DopplerColorTable。
-                val rgb = RelativisticDoppler.directionChromaticFast(tuning.beta, direction.z)
                 colors += scalePacked(rgb, brightness)
             }
         }
         return Geometry(positions = positions, colors = colors, indices = halfIndices)
     }
+
+    // 两片各保留最近一个半径，换档时替换整份不可变快照。相位和亮度逐帧计算，不量化。
+    private class Shell(val directions: List<Vec3>) {
+        private class Shape(val radius: Float, val positions: List<Vec3>)
+
+        @Volatile private var shape: Shape? = null
+        private val offsets = FloatArray(VERTEX_COUNT * NOISE_WEIGHTS.size) { index ->
+            val d = directions[index / NOISE_WEIGHTS.size]
+            val i = index % NOISE_WEIGHTS.size
+            NOISE_TRANSVERSE_X[i] * d.x + NOISE_TRANSVERSE_Y[i] * d.y - NOISE_AXIAL_FREQUENCIES[i] * d.z
+        }
+
+        fun positions(radius: Float): List<Vec3> {
+            shape?.let { if (it.radius == radius) return it.positions }
+            val next = directions.map { it * (wallDistanceM(it, radius, WarpLens.HALF_LENGTH_M) * WALL_INSET) }
+            shape = Shape(radius, next)
+            return next
+        }
+
+        fun noise(vertex: Int, phase: Float): Float {
+            val base = vertex * NOISE_WEIGHTS.size
+            var value = 0f
+            for (i in NOISE_WEIGHTS.indices) {
+                value += NOISE_WEIGHTS[i] * sin(offsets[base + i] - phase)
+            }
+            return (0.5f + 0.5f * value).coerceIn(0f, 1f)
+        }
+    }
+
+    private val frontShell by lazy { Shell(forwardDirections) }
+    private val rearShell by lazy { Shell(backwardDirections) }
 
     // 方向与档位、相位无关。逻辑梭壁和绘制球面使用同一份角度网格。
     private fun directions(rearSide: Boolean): List<Vec3> = List(VERTEX_COUNT) { index ->

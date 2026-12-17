@@ -69,7 +69,7 @@
     <!-- Tablet: settings · nav sphere -->
     <string name="settings_group_navsphere">Nav sphere</string>
     <string name="settings_radius">Sphere radius</string>
-    <string name="settings_anchor_visible">Ship calibration model</string>
+    <string name="settings_anchor_visible">Anchor model</string>
     <string name="settings_value_shown">Shown</string>
     <string name="settings_value_hidden">Hidden</string>
     <string name="settings_target_visible_range">Target visible range</string>
@@ -79,6 +79,10 @@
     <string name="settings_radius_value">%1$s m</string>
 
     <!-- Tablet: settings · immersive star map -->
+    <string name="settings_chart_size">Immersive star map size</string>
+    <string name="settings_other">Other settings</string>
+    <string name="settings_expand">Expand</string>
+    <string name="settings_collapse">Collapse</string>
     <string name="settings_group_immersive_chart">Immersive star map</string>
     <string name="settings_immersive_mode">Star map mode</string>
     <string name="settings_immersive_mode_immersive">Immersive</string>

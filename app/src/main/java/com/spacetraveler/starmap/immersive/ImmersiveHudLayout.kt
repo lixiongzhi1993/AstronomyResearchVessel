@@ -82,14 +82,14 @@ object ImmersiveHudLayout {
     /** 平移面板在 STAR MAP SETTINGS 页里的位置（像素，从顶部算）。 */
     private const val PAN_PAD_TOP_PX: Double = 118.0
     private const val PAN_PAD_BOTTOM_PX: Double = 402.0
-    private const val PAN_PAD_LEFT_PX: Double = 44.0
+    private const val PAN_PAD_LEFT_PX: Double = 46.0
     private const val PAN_PAD_RIGHT_PX: Double = 330.0
 
     /** 缩放滑块（像素）：竖条，右侧。 */
     private const val ZOOM_TRACK_LEFT_PX: Double = 512.0
     private const val ZOOM_TRACK_RIGHT_PX: Double = 566.0
-    private const val ZOOM_TRACK_TOP_PX: Double = 128.0
-    private const val ZOOM_TRACK_BOTTOM_PX: Double = 406.0
+    private const val ZOOM_TRACK_TOP_PX: Double = 118.0
+    private const val ZOOM_TRACK_BOTTOM_PX: Double = 384.0
 
     /**
      * 一块矩形（归一化 UV）。
@@ -151,9 +151,17 @@ object ImmersiveHudLayout {
      * @param rect 归一化 UV 区域
      * @param target 点中后要做什么
      */
-    data class Region(val rect: Rect, val target: Target)
+    data class Region(val rect: Rect, val target: Target) {
+        fun contains(u: Double, v: Double): Boolean {
+            if (!rect.contains(u, v)) return false
+            if ((target as? Target.Button)?.action != ImmersiveHudAction.PAN_PAD) return true
+            val x = (u - rect.centerU) * 2 / rect.width
+            val y = (v - rect.centerV) * 2 / rect.height
+            return x * x + y * y <= 1.0
+        }
+    }
 
-    /** 两页标签的文字锚点（UV，左对齐基线用）。 */
+    /** 三页标签的文字锚点（UV，左对齐基线用）。 */
     fun tabAnchorsU(): List<Double> = listOf(
         TAB_ANCHOR_0_PX / TEXTURE_WIDTH_PX,
         TAB_ANCHOR_1_PX / TEXTURE_WIDTH_PX,
@@ -228,49 +236,10 @@ object ImmersiveHudLayout {
     // ------------------------------------------------------------ 设定页
 
     /** 设定页：左上平移面板、右侧缩放滑块、底部两个按钮。 */
-    private fun settingsRegions(): List<Region> {
-        val result = ArrayList<Region>(8)
-        // 平移面板：十字四块
-        val left = PAN_PAD_LEFT_PX / TEXTURE_WIDTH_PX
-        val right = PAN_PAD_RIGHT_PX / TEXTURE_WIDTH_PX
-        val top = 1.0 - PAN_PAD_TOP_PX / TEXTURE_HEIGHT_PX
-        val bottom = 1.0 - PAN_PAD_BOTTOM_PX / TEXTURE_HEIGHT_PX
-        val centerU = (left + right) * 0.5
-        val centerV = (top + bottom) * 0.5
-        val quarterWidth = (right - left) * 0.25
-        val quarterHeight = (top - bottom) * 0.25
-        result += Region(
-            Rect(centerU - quarterWidth, centerV + quarterHeight, centerU + quarterWidth, top),
-            Target.Button(ImmersiveHudAction.PAN_UP),
-        )
-        result += Region(
-            Rect(centerU - quarterWidth, bottom, centerU + quarterWidth, centerV - quarterHeight),
-            Target.Button(ImmersiveHudAction.PAN_DOWN),
-        )
-        result += Region(
-            Rect(left, centerV - quarterHeight, centerU - quarterWidth, centerV + quarterHeight),
-            Target.Button(ImmersiveHudAction.PAN_LEFT),
-        )
-        result += Region(
-            Rect(centerU + quarterWidth, centerV - quarterHeight, right, centerV + quarterHeight),
-            Target.Button(ImmersiveHudAction.PAN_RIGHT),
-        )
-        // 缩放滑块：整条轨道一块；命中后按落点高度连续设定缩放
-        result += Region(
-            Rect(
-                ZOOM_TRACK_LEFT_PX / TEXTURE_WIDTH_PX,
-                1.0 - ZOOM_TRACK_BOTTOM_PX / TEXTURE_HEIGHT_PX,
-                ZOOM_TRACK_RIGHT_PX / TEXTURE_WIDTH_PX,
-                1.0 - ZOOM_TRACK_TOP_PX / TEXTURE_HEIGHT_PX,
-            ),
-            Target.Button(ImmersiveHudAction.ZOOM_SLIDER),
-        )
-        // 底部按钮
-        result += bottomButtons(
-            listOf(ImmersiveHudAction.ALIGN_CHART, ImmersiveHudAction.RESET_CHART),
-        )
-        return result
-    }
+    private fun settingsRegions(): List<Region> = listOf(
+        Region(panPadRect(), Target.Button(ImmersiveHudAction.PAN_PAD)),
+        Region(zoomTrackRect(), Target.Button(ImmersiveHudAction.ZOOM_SLIDER)),
+    ) + buttonRegions(ImmersiveHudTab.SETTINGS)
 
     /** 航线页：底部两个按钮（清除 / 删除）。 */
     const val ROUTE_ROWS = 5
@@ -297,7 +266,7 @@ object ImmersiveHudLayout {
 
     // ------------------------------------------------------------ 搜索页
 
-    /** 搜索页：键盘态是 30 个字符键 + 3 个功能键；结果态是 5 行结果 + 重输。 */
+    /** 搜索页：键盘态是 36 个字符键 + 3 个功能键；结果态是 5 行结果 + 重输。 */
     private fun searchRegions(context: Context): List<Region> {
         if (context.mode == SearchMode.RESULTS) return searchResultRegions(context.resultCount)
         return searchKeyboardRegions()
@@ -478,7 +447,7 @@ object ImmersiveHudLayout {
     /** 键盘行文字（光栅化逐行排版用）。 */
     fun keyRows(): List<String> = KEY_ROWS
 
-    /** 平移面板矩形（光栅化画十字用；命中区域与它同源）。 */
+    /** 轮盘的外接正方形，圆盘外的四角不接收按下。 */
     fun panPadRect(): Rect = Rect(
         PAN_PAD_LEFT_PX / TEXTURE_WIDTH_PX,
         1.0 - PAN_PAD_BOTTOM_PX / TEXTURE_HEIGHT_PX,

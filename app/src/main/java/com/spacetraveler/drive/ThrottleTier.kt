@@ -89,7 +89,7 @@ enum class ThrottleTier(
      * 地表慢慢退成圆盘；而 3000 km/s 是每秒 47% 半径，角径每秒变化十几度，
      * 观感是"行星被猛地抽走"。VR 里这种突变会立刻被识别成"不是真的在飞"。
      *
-     * 后退只有 50 km/s —— 辅助推进器弱于主推力，这个不对称是刻意的（能冲不能倒）。
+     * 后退上限为前进的一半，辅助推进器弱于主推力。
      */
     SUBLIGHT("亚光速", "SUBLIGHT", SpeedUnit.KILOMETERS_PER_SECOND),
 
@@ -214,8 +214,8 @@ enum class ThrottleTier(
         /** 亚光速前进上限（km/s）：**200**（2026-11-03 负责人指定，原为 0.01c ≈ 2998）。 */
         const val SUBLIGHT_FORWARD_MAX_KM_PER_SECOND = 200.0
 
-        /** 亚光速后退上限（km/s，取正数表示幅度）：辅助推进器，只有主推力的 1/4。 */
-        const val SUBLIGHT_REVERSE_MAX_KM_PER_SECOND = 50.0
+        /** 亚光速后退上限（km/s，取正数表示幅度）。 */
+        const val SUBLIGHT_REVERSE_MAX_KM_PER_SECOND = SUBLIGHT_FORWARD_MAX_KM_PER_SECOND / 2
 
         /** 超巡下限：0.001c ≈ 300 km/s。**不能为 0**（需求明确要求，见文档 §3.1），且本次不下调。 */
         const val SUPERCRUISE_MIN_KM_PER_SECOND = LIGHT_SPEED_KM_PER_SECOND * 0.001
@@ -341,8 +341,7 @@ data class SpeedBand(val min: Double, val max: Double) {
  *
  * 代价：跃迁档没有后退速度（需求明确要求），它们的前进行程仍然从
  * [DOWNSHIFT_ZONE_END] 起算 —— 也就是**跃迁档的杆是整根前进的**。
- * 这不是疏忽：跃迁中"停住"在物理上不存在（最快也要 `v_min`），
- * 硬把半根杆做成空档只会让跃迁时半个行程没反应。
+ * 跃迁 Min 点为零，整段正向。航程调度仍使用各档原有的正速度区间。
  * 界面用 [travelStartPosition] 画分区色带，两种档位各自正确。
  *
  * - **降档档位**：需求里"向后独立档，仅在非低速状态可用，用于速度降档"。
@@ -381,7 +380,7 @@ object ThrottleLever {
         if (hasReverseSpeed(tier)) ZERO_SPEED_POSITION else DOWNSHIFT_ZONE_END
 
     /**
-     * 该档位"推力杆行程零点"的位置：推到这里是零速（跃迁档是最低速）。
+     * 杆位复位点。跃迁档在 Min，超巡中位仍有最低前进速度。
      *
      * 与 [travelStartPosition] 是同一个数，分开命名是因为**语义不同**：
      * 一个说"前进从哪开始"，一个说"复位到哪"。合并之后调用处读不懂。
@@ -411,9 +410,17 @@ object ThrottleLever {
     /**
      * 该档位是否有真实的后退速度。
      *
-     * 亚光速与超巡有（需求：超巡"前进与后退绝对值相同"）；跃迁档一律没有。
+     * 亚光速与超巡有，跃迁档一律没有。
      */
     fun hasReverseSpeed(tier: ThrottleTier): Boolean = !tier.isJump
+
+    /** 后退速度幅度。超巡按当前行星系的实际量程定标。 */
+    fun reverseLimit(tier: ThrottleTier, band: SpeedBand): Double =
+        when (tier) {
+            ThrottleTier.SUBLIGHT -> ThrottleTier.SUBLIGHT_REVERSE_MAX_KM_PER_SECOND
+            ThrottleTier.SUPERCRUISE -> band.max / 5.0
+            else -> 0.0
+        }
 
     /**
      * 杆是否停在**降档档位**（`< DOWNSHIFT_ZONE_END`）。
@@ -496,9 +503,7 @@ object ThrottleLever {
     /**
      * 把滑块位置换算成本档的**前进**目标速度（km/s）。
      *
-     * 跃迁档在降档档位里也返回 `v_min`（因为它没有别的物理解释），
-     * 是否真的降档由 [isDownshiftRequested] 判断 —— **速度与意图分开返回**，
-     * 上层不会因为"读到 0 速度"而误判成"驾驶员要停"。
+     * 后退时前进分量为零，避免把巡航下限叠加到负速度。降档意图另由 [isDownshiftRequested] 判断。
      *
      * @param tier 当前档位
      * @param position 滑块位置 `0..1`（超出会被夹紧）
@@ -516,8 +521,17 @@ object ThrottleLever {
         // 有后退区的档位，前进从零速点（正中）起算；没有后退区的档位，从降档档位边界起算
         val travelStart = travelStartPosition(tier)
 
-        val travel =
-            ((clamped - travelStart) / (TRAVEL_ZONE_END - travelStart)).toDouble().coerceIn(0.0, 1.0)
+        if (clamped < travelStart) return 0.0
+        val travel = (clamped.toDouble() - travelStart) / (TRAVEL_ZONE_END.toDouble() - travelStart)
+        return forwardAt(tier, band, travel)
+    }
+
+    internal fun forwardAt(tier: ThrottleTier, band: SpeedBand, travel: Double): Double {
+        if (travel >= 1.0) return band.max
+        if (tier.isJump && band.min > 0.0) {
+            // 平移原指数曲线并重新定标，确保 Min 真正为零且刚离开 Min 不会跳到整档下限。
+            return band.max * Math.expm1(Math.log(band.ratio) * travel) / (band.ratio - 1.0)
+        }
         if (travel <= 0.0) return band.min
         if (band.min <= 0.0) {
             // 亚光速：从 0 起，用平方曲线让低速段好微调（对数在 0 处发散）
@@ -537,8 +551,7 @@ object ThrottleLever {
      * `FlightInput.targetForwardSpeedKmPerSecond` 直接给 km/s，
      * 本方法只服务于"HUD 上那一格进度"这类读比例的地方。
      *
-     * 归一化必须按**本档量程**：亚光速后退只有 50 km/s，若按本档上限 200 归一，
-     * "满后退"只值 25% 比例，HUD 看起来像没反应。
+     * 前进、后退分别归一，满后退始终显示为 -1。
      *
      * @param tier 当前档位
      * @param position 滑块位置 `0..1`
@@ -552,13 +565,7 @@ object ThrottleLever {
     ): Float {
         val reverse = reverseSpeedKmPerSecond(tier, position, band)
         if (reverse < 0.0) {
-            val reference =
-                if (tier == ThrottleTier.SUBLIGHT) {
-                    ThrottleTier.SUBLIGHT_REVERSE_MAX_KM_PER_SECOND
-                } else {
-                    band.max
-                }
-            return (reverse / reference).toFloat().coerceIn(-1f, 0f)
+            return (reverse / reverseLimit(tier, band)).toFloat().coerceIn(-1f, 0f)
         }
         return (forwardSpeedKmPerSecond(tier, position, band) / band.max)
             .toFloat()
@@ -568,7 +575,7 @@ object ThrottleLever {
     /**
      * 后退速度（km/s，返回**负值**）。
      *
-     * 亚光速用线性（量程只有 50 km/s，线性已经够用）；超巡用对数
+     * 亚光速用线性，超巡用对数
      * （区间跨 5 个数量级，线性会让 0.001c–1c 挤在最后一格）。
      *
      * @param tier 当前档位
@@ -585,14 +592,14 @@ object ThrottleLever {
         val clamped = position.coerceIn(0f, 1f)
         if (clamped < DOWNSHIFT_ZONE_END || clamped >= ZERO_SPEED_POSITION) return 0.0
         // 后退区边界处为 0，降档档位边界处为满后退
-        val out =
-            ((ZERO_SPEED_POSITION - clamped) / (ZERO_SPEED_POSITION - DOWNSHIFT_ZONE_END))
-                .toDouble()
-                .coerceIn(0.0, 1.0)
-        return if (band.min <= 0.0) {
-            -ThrottleTier.SUBLIGHT_REVERSE_MAX_KM_PER_SECOND * out
-        } else {
-            -(band.min * (band.max / band.min).pow(out))
-        }
+        val out = (ZERO_SPEED_POSITION.toDouble() - clamped) / (ZERO_SPEED_POSITION.toDouble() - DOWNSHIFT_ZONE_END)
+        return reverseAt(tier, band, out)
+    }
+
+    internal fun reverseAt(tier: ThrottleTier, band: SpeedBand, out: Double): Double {
+        val limit = reverseLimit(tier, band)
+        if (out >= 1.0) return -limit
+        if (band.min <= 0.0 || band.min >= limit) return -limit * out
+        return -(band.min * (limit / band.min).pow(out))
     }
 }

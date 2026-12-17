@@ -225,11 +225,11 @@ internal const val DEGENERATE_DISTANCE_AU = 1e-12
 internal const val AUTOPILOT_CRUISE_LEVER = 0.95f
 
 /**
- * 导航控制器把档位从超巡切到亚光速的距离倍数：`2.0 × 接近壳距`。
+ * 降落接近时从超巡切到亚光速的距离倍数：`2.0 × 接近壳距`。
  *
  * 理由：壳内每帧都有"强制退超巡"闸门（`SurfaceProximity.shouldForceSublight`），
  * 若控制器在壳内继续请求超巡，两道闸会互相覆盖并每帧刷日志。
- * 2 倍壳距处切亚光速后，以 200 km/s 量级进壳只需几秒，是一段看得见的减速逼近。
+ * 飞越的观测距离可达 8R，不用这个倍数，否则木星会提前约 55 万公里降档。
  */
 internal const val WAYPOINT_SUPERCRUISE_SHELL_MULTIPLE = 2.0
 

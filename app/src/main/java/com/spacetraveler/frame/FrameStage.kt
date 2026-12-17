@@ -71,13 +71,6 @@ enum class FrameStage(
         why = "必须排在 telescopeView 之前：先让支架看见本帧的手，再由像面阶段判" +
             "“正在确认 / 拖动”并让出握持键——反过来的话 3 s 蓄力期间管子会同时被拧，松手落点与手上动作不一致",
     ),
-    FURNITURE_GRAB(
-        tracingId = "furnitureGrab",
-        titleZh = "家具整件抓握",
-        why = "夹在 telescopeGrab 与 telescopeView 之间：星图白桌 / 传送门框是 3 s 自锁定的" +
-            "整件搬动，只送手部数据、不写同帧的即时抓握；排在 starMap 之前，让拖动预览" +
-            "在星图自己写锚点之前落定（反过来会被星图每帧的写回盖掉）",
-    ),
     TELESCOPE_VIEW(
         tracingId = "telescopeView",
         titleZh = "望远镜像面",
@@ -87,6 +80,11 @@ enum class FrameStage(
         tracingId = "cockpit",
         titleZh = "座舱操作三件套",
         why = "放在 `flight ?: return` 之前：还没进入飞行时也要把杆位 / 摇杆 / 托盘摆出来",
+    ),
+    FURNITURE_GRAB(
+        tracingId = "furnitureGrab",
+        titleZh = "家具整件抓握",
+        why = "仪表台、推杆和摇杆先判，栖杆在唱片机之前占用。仅白桌命中时延至舷窗之后、星图更新之前处理。",
     ),
     MUSIC_BOX(
         tracingId = "musicBox",

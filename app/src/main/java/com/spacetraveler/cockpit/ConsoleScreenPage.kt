@@ -149,6 +149,7 @@ data class ConsoleAutopilotPage(
     val remaining: String? = null,
     val phase: String = "",
     val preview: Boolean = false,
+    val travelPhase: String? = null,
 ) {
     val focus: Int get() = currentIndex.coerceIn(0, stops.lastIndex.coerceAtLeast(0))
     val visibleStops: IntRange get() {
@@ -159,6 +160,7 @@ data class ConsoleAutopilotPage(
     val phaseText: String get() = when {
         preview -> "瞄准"
         !running -> "航线"
+        travelPhase != null -> travelPhase
         phase == "DESCENDING" -> "降落中"
         phase == "TAKING_OFF" -> "起飞中"
         phase == "WAITING_SITE" -> "检查落点"

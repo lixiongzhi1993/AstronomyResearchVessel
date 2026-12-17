@@ -1,6 +1,8 @@
 package com.spacetraveler.musicbox.hologram
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.musicbox.grab.HeldRecord
+import com.spacetraveler.musicbox.grab.HeldRecord.Destination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,16 +43,32 @@ class MusicBoxHologramGeometryTest {
     }
 
     @Test
-    fun `put back requires both proximity and the front hemisphere`() {
-        val slot = HologramGeometry.slotCenterM(screen, normal)
-        // 原位附近：可以放回
-        assertTrue(HologramGeometry.canPutBack(slot + Vec3(0f, 0.10f, 0f), screen, normal))
-        // 同在 12 cm 内，但跑到平板背后（+Z 侧）：不算放回
-        val behind = screen + Vec3(0f, 0f, 0.06f)
-        assertFalse(HologramGeometry.canPutBack(behind, screen, normal))
-        // 前方但太远：不算放回
-        val tooFar = slot + normal * 0.20f
-        assertFalse(HologramGeometry.canPutBack(tooFar, screen, normal))
+    fun putBackUsesTabletCenterInEveryDirectionIncludingBoundary() {
+        for (axis in listOf(Vec3.RIGHT, Vec3.UP, normal, normal * -1f)) {
+            assertTrue(HologramGeometry.canPutBack(screen + axis * 0.30f, screen))
+            assertFalse(HologramGeometry.canPutBack(screen + axis * 0.3001f, screen))
+        }
+        assertFalse(HologramGeometry.canPutBack(HologramGeometry.slotCenterM(screen, normal), screen))
+        assertFalse(HologramGeometry.canPutBack(null, screen))
+        assertFalse(HologramGeometry.canPutBack(screen, null))
+        assertFalse(HologramGeometry.canPutBack(Vec3(Float.NaN, 0f, 0f), screen))
+    }
+
+    @Test fun centerRatherThanHandDecidesOverlappingRelease() {
+        val slot = screen + normal * 0.40f
+        val hand = slot + normal * 0.04f
+        val held = HeldRecord("test", hand, slot, 0L)
+        held.drag(hand - normal * 0.11f, 120L)
+        assertFalse(HologramGeometry.canPutBack(hand - normal * 0.11f, screen))
+        assertTrue(HologramGeometry.canPutBack(held.centerM, screen))
+        val player = screen + Vec3.RIGHT * 0.7f
+        assertEquals(Destination.TABLET, held.destination(screen, player))
+        assertEquals(Destination.TABLET, held.destination(screen, null))
+        held.drag(hand, 180L)
+        assertEquals(Destination.PLAYER, held.destination(screen, player))
+        assertEquals(Destination.NEITHER, held.destination(screen, null))
+        held.drag(hand + Vec3.UP * 4f, 220L)
+        assertEquals(Destination.NEITHER, held.destination(screen, player))
     }
 
     @Test

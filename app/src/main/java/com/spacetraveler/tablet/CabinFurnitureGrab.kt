@@ -142,6 +142,11 @@ class CabinFurnitureGrab(private val ports: List<FurnitureGrabPort>) {
      */
     var handAdjust: ((String, Vec3) -> Vec3)? = null
 
+    /** 白桌在星图层处理，避免同时挡住唱片或舷窗。已起抓、充能和调试指定的目标不重排。 */
+    fun deferStarMap(handM: Vec3?): Boolean =
+        handM != null && activePartId() == null && debugPartId == null &&
+            nearestPortId(handM) == GrabCatalog.starMap.id
+
     fun update(
         handM: Vec3?,
         handQuat: FlightQuat?,

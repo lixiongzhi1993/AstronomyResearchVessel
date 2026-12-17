@@ -2,6 +2,7 @@ package com.spacetraveler.flight
 
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.drive.ThrottleStroke
 import com.spacetraveler.drive.SpeedBand
 import com.spacetraveler.drive.TierController
 
@@ -186,6 +187,8 @@ data class FlightInput(
     val forwardSpeedRangeKmPerSecond: Float = 0f,
     val brakeFraction: Float? = null,
     val holdsForwardSpeed: Boolean = false,
+    /** 实体推杆用刻度行程控制实际速度，其他输入仍用原加速度模型。 */
+    val throttleStroke: ThrottleStroke? = null,
 ) {
     companion object {
         /** 无输入、油门满档的静止状态。 */
@@ -220,6 +223,7 @@ class FlightInputState {
      * 与"刚进驾驶台时飞船静止"一致。**它不回弹**，是操作台上独立的一根杆。
      */
     private var throttleLeverPosition: Float = ThrottleLever.ZERO_SPEED_POSITION
+    private var cockpitSpeedLever: Float? = null
 
     /**
      * 计算前后输入时使用的档位。
@@ -315,7 +319,7 @@ class FlightInputState {
      * 跃迁落点、异常恢复会用 [releaseAll]，而单独归零杆位只在 UI 的"回到怠速"用。
      */
     fun stopThrottleLever() {
-        throttleLeverPosition = resetLeverPosition(tier)
+        setThrottleLever(resetLeverPosition(tier))
     }
 
     /**
@@ -404,8 +408,9 @@ class FlightInputState {
      *
      * @param position `0..1`；超出会被夹紧
      */
-    fun setThrottleLever(position: Float) {
+    fun setThrottleLever(position: Float, speedLever: Float? = null) {
         throttleLeverPosition = position.coerceIn(0f, 1f)
+        cockpitSpeedLever = speedLever
     }
 
     /** 当前推力滑块位置（0..1）。HUD 与调试日志用。 */
@@ -432,7 +437,7 @@ class FlightInputState {
      *
      * 亚光速 / 超巡是 [ThrottleLever.ZERO_SPEED_POSITION]（杆的正中 = 0 速度；
      * 超巡因为 `v_min > 0`，正中是其最低速 0.001c）；跃迁档没有后退区，
-     * 零点落到降档档位边界（那里就是本档 `v_min`）。
+     * 零点落到降档档位边界（Min）。
      *
      * @param tier 档位
      */
@@ -512,10 +517,11 @@ class FlightInputState {
         val longitudinalRaw =
             axisValue(FlightAxis.LONGITUDINAL) + signedBy(FlightOperation.FORWARD, FlightOperation.BACKWARD)
         val longitudinal = if (maneuverLocked) longitudinalRaw.coerceAtLeast(0f) else longitudinalRaw
-        val leverForward =
-            ThrottleLever.forwardSpeedKmPerSecond(tier, throttleLeverPosition, bandOf(tier))
-        val leverReverse =
-            ThrottleLever.reverseSpeedKmPerSecond(tier, throttleLeverPosition, bandOf(tier))
+        val band = bandOf(tier)
+        val stroke = cockpitSpeedLever?.let { ThrottleStroke(tier, band, it) }
+        val speedPosition = stroke?.target ?: throttleLeverPosition
+        val leverForward = ThrottleLever.forwardSpeedKmPerSecond(tier, speedPosition, band)
+        val leverReverse = ThrottleLever.reverseSpeedKmPerSecond(tier, speedPosition, band)
         // 降档档位不是速度指令：杆停在那里表示"我要降档"（或已在最低档时"别动"）。
         // 把它读成目标速度会让"降档后杆还停在原处"变成"刹到零并停死"。
         val inDownshiftZone = ThrottleLever.isInDownshiftZone(throttleLeverPosition)
@@ -533,8 +539,9 @@ class FlightInputState {
             // 减速由**杆拉回多少**决定：越靠近零速区，刹车越狠（`brakeFraction` 注释有推导）
             brakeFraction = ThrottleLever.brakeFraction(tier, throttleLeverPosition),
             // 本档的参照量程：加速度上限 = 它 ÷ 斜坡时间（见 `AccelerationModel`）
-            forwardSpeedRangeKmPerSecond = bandOf(tier).max.toFloat(),
+            forwardSpeedRangeKmPerSecond = band.max.toFloat(),
             holdsForwardSpeed = inDownshiftZone,
+            throttleStroke = stroke,
         )
     }
 
@@ -685,5 +692,8 @@ interface FlightControl {
      * 默认空实现：不关心这件事的实现（测试替身、调试脚本）不必重写。
      */
     fun noteManualInput() {}
+
+    /** 玩家接管速度时保留新杆位。自动驾驶的杆位回读不调用此入口。 */
+    fun noteManualThrottleInput() = noteManualInput()
 }
 

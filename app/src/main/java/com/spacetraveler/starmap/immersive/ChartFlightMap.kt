@@ -1,6 +1,7 @@
 package com.spacetraveler.starmap.immersive
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.navigation.SystemCruiseState
 import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.starmap.ChartCatalog
 import com.spacetraveler.starmap.ChartDirection
@@ -56,12 +57,14 @@ object ChartFlightMap {
         return listOf(cluster, galaxy, system)
     }
 
-    fun bodies(systemId: String): List<WarpTarget> {
+    /** 虚拟天体名称中的坐标取行星系的天球方向，预览与进系后的驾驶读数共用同一生成逻辑。 */
+    fun bodies(systemId: String, starDirection: Vec3): List<WarpTarget> {
         val system = PlanetarySystemSources.systemOf(systemId)
-        return systemBodyTargetsOf(system, SystemSkyLayout.bodiesOf(system, Vec3.FORWARD), SystemSkyLayout.observerDistanceAu(system))
+        val distance = SystemSkyLayout.observerDistanceAu(system)
+        val bodies = SystemSkyFromCruise.bodiesOf(system, SystemCruiseState.dockedAt(distance), starDirection)
+        return systemBodyTargetsOf(system, bodies, distance)
     }
 
-    /** 已接飞控的星图以同一份系统天体表为准，不能把预览里的“天体 2”按名字写入航线。 */
     /** 行星、卫星和飞船共用飞行坐标轴与径向对数缩尺，避免内行星挤在恒星上。 */
     fun mapPosition(localAu: Vec3, outerAu: Double, halfEdge: Double): Vec3 {
         val radius = localAu.length().toDouble()

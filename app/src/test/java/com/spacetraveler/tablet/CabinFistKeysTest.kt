@@ -50,6 +50,88 @@ class CabinFistKeysTest {
         keys.update(rightFrame = right, leftFrame = left)
     }
 
+    @Test
+    fun shortLossFreezesOnlyTheControllingHandAndNeverStartsAnotherGrab() {
+        val clock = FakeClock()
+        val keys = keysWith(clock)
+        step(keys, clock, rightOpen, leftFist)
+        repeat(5) {
+            step(keys, clock, rightOpen, null)
+            assertTrue(keys.grabKey)
+            assertEquals(leftFist, keys.grabHand(listOf(rightOpen)))
+            assertEquals(2, keys.gripFrames(listOf(rightOpen)).size)
+        }
+        step(keys, clock, rightOpen, leftFist)
+        assertFalse(keys.controllerHandoff)
+        repeat(7) { step(keys, clock, rightOpen, null) }
+        assertFalse(keys.grabKey)
+        assertTrue(keys.gripFrames(emptyList()).isEmpty())
+        step(keys, clock, rightFist, null)
+        keys.update(rightPoint, null, retaining = false)
+        assertFalse(keys.grabKey)
+    }
+
+    @Test
+    fun continuousOrIntermittentlyNoisyFistSurvivesButStuckSwordExpires() {
+        val clock = FakeClock()
+        val keys = keysWith(clock)
+        repeat(1200) {
+            step(keys, clock, if (it > 800 && it % 5 != 0) rightPoint else rightFist, null)
+            assertTrue(keys.grabKey)
+        }
+        repeat(16) { step(keys, clock, rightPoint, null) }
+        assertFalse(keys.grabKey)
+        step(keys, clock, rightFist, null)
+        assertTrue(keys.grabKey)
+        step(keys, clock, rightOpen, null)
+        assertFalse(keys.grabKey)
+    }
+
+    @Test
+    fun stalePlatformPinchCannotSwallowClearFist() {
+        val clock = FakeClock()
+        val keys = keysWith(clock)
+        fun stuck(frame: HandFrame) = frame.copy(source = com.spacetraveler.avatar.HandSource.HAND_TRACKING, gripAmount = 1f)
+        repeat(6) { step(keys, clock, stuck(handOf(HandGesture.PINCH, HandSide.RIGHT)), null) }
+        assertTrue(keys.primaryPinch)
+        repeat(8) { step(keys, clock, stuck(rightFist), null) }
+        assertTrue(keys.grabKey)
+        assertFalse(keys.primaryPinch)
+        step(keys, clock, stuck(rightOpen), null)
+        assertFalse(keys.primaryPinch)
+    }
+
+    @Test fun musicReleaseAndLossUseOnlyTheOriginalHand() {
+        val clock = FakeClock()
+        val keys = keysWith(clock)
+        step(keys, clock, rightOpen, leftFist)
+        assertEquals(leftFist, keys.musicHand(listOf(rightOpen, leftFist), false))
+        step(keys, clock, rightOpen, null)
+        assertEquals(leftFist, keys.musicHand(listOf(rightOpen), true))
+        repeat(8) { step(keys, clock, rightOpen, null) }
+        assertNull(keys.musicHand(listOf(rightOpen), true))
+        val leftOpen = handOf(HandGesture.OPEN_PALM, HandSide.LEFT)
+        step(keys, clock, rightOpen, leftFist)
+        keys.musicHand(listOf(rightOpen, leftFist), false)
+        step(keys, clock, rightFist, leftOpen)
+        assertEquals(leftOpen, keys.musicHand(listOf(rightFist, leftOpen), true))
+    }
+
+    @Test fun heldMusicAndChartBlockHigherPriorityNewHitsUntilRelease() {
+        val owner = GrabOwnerSnapshot()
+        owner.beginFrame(null, "musicbox.record", false)
+        owner.claim("tablet")
+        assertEquals("musicbox.record", owner.get())
+        assertFalse(owner.chartAvailable())
+        owner.beginFrame(null, null, true)
+        owner.claim("porthole")
+        assertTrue(owner.chartAvailable())
+        owner.beginFrame(null, null, false)
+        owner.claim("tablet")
+        owner.claim("console")
+        assertEquals("tablet", owner.get())
+    }
+
     private val rightOpen: HandFrame = handOf(HandGesture.OPEN_PALM, HandSide.RIGHT)
 
     /** 剑指 / 手枪指向：食指伸直、其余三根蜷着 —— 真机握拳抖动的实际形态（3 根 ≥ 保持阈值 2）。 */
@@ -184,6 +266,21 @@ class CabinFistKeysTest {
         assertTrue("任意一侧掐捏都必须成立（玩家两只手都用）", keys.primaryPinch)
         assertEquals(HandSide.LEFT, keys.pinchSide)
         assertEquals("谁捏用谁的手：不能拿右手的点去判左手的捏", HandSide.LEFT, keys.gestureHand(hands)?.side)
+    }
+
+    @Test
+    fun `拖轮盘时只跟起手侧的捏合点 丢手或松手不换手`() {
+        val clock = FakeClock()
+        val keys = keysWith(clock)
+        val left = handOf(HandGesture.PINCH, HandSide.LEFT)
+        val right = handOf(HandGesture.PINCH, HandSide.RIGHT)
+        repeat(8) { step(keys, clock, right, left) }
+        assertEquals(requireNotNull(left.pinchPointM), keys.heldPinchPoint(HandSide.LEFT, listOf(right, left)))
+        assertNull(keys.heldPinchPoint(HandSide.LEFT, listOf(right)))
+        val open = handOf(HandGesture.OPEN_PALM, HandSide.LEFT)
+        repeat(12) { step(keys, clock, right, open) }
+        assertTrue(keys.primaryPinch)
+        assertNull(keys.heldPinchPoint(HandSide.LEFT, listOf(right, open)))
     }
 
     /** 右手掐捏时仍按右手（主手口径不变），避免"修正左手"把右手改坏。 */

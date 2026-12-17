@@ -150,6 +150,9 @@ object SkyStarPlacement {
     /** 保护 [fieldCache]。 */
     private val fieldLock = Any()
 
+    /** 慢积分只串行化生产者。空间线程读缓存不等待正在烘焙的其它星系。 */
+    private val bakeLock = Any()
+
     /**
      * 一张星点采样权重表：等距柱面的累积分布（行优先）。
      *
@@ -207,8 +210,10 @@ object SkyStarPlacement {
      * @return 权重表；缓存里的实例可被多个调用方共享，**只读**
      */
     fun fieldOf(galaxyId: String): Field =
-        synchronized(fieldLock) {
-            fieldCache[galaxyId] ?: bakeField(galaxyId).also { fieldCache[galaxyId] = it }
+        cachedFieldOf(galaxyId) ?: synchronized(bakeLock) {
+            cachedFieldOf(galaxyId) ?: bakeField(galaxyId).also { field ->
+                synchronized(fieldLock) { fieldCache[galaxyId] = field }
+            }
         }
 
     /**
@@ -230,7 +235,7 @@ object SkyStarPlacement {
 
     /** 清空缓存（拆舞台 / 测试用）。 */
     fun clear() {
-        synchronized(fieldLock) { fieldCache.clear() }
+        synchronized(bakeLock) { synchronized(fieldLock) { fieldCache.clear() } }
     }
 
     /**

@@ -132,6 +132,9 @@ class EditPlaneTest {
         assertNull(autoSnapTarget(Vec3.ZERO, frame.normalAxis, listOf(surface)))
         assertNotNull(autoSnapTarget(Vec3(.3f,0f,.1f), frame.normalAxis, listOf(surface)))
         val mesh = gridLines(surface)
+        assertTrue(surface.sameGridAs(surface.copy(frame = frame.copy(originM = Vec3.UP))))
+        assertFalse(surface.sameGridAs(surface.copy(frame = frame.copy(halfWidthM = 3f))))
+        assertFalse(surface.sameGridAs(surface.copy(patches = emptyList())))
         assertTrue(mesh.isNotEmpty())
         assertTrue(mesh.flatMap { listOf(it.first,it.second,it.third) }.all { it.x in .1f.. .6f })
     }

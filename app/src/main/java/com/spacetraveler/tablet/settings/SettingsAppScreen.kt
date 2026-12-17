@@ -72,15 +72,7 @@ import com.spacetraveler.universe.SkyPanoramaQuality
  *
  * ## 分组
  *
- * 1. **宇宙数据**：开启虚拟天体；
- * 2. **导航球**：球半径、飞船标定物是否显示；
- * 3. **分级渲染**：注视分区开关与注视区半角（ADR-0017 Phase 4）；
- * 4. **画质预设**：流畅 / 标准 / 精细（推导自下面两项，点一下写这两项）；
- * 5. **星空贴图**：2K / 4K / 8K；
- * 6. **显示与文字**：平板字号三档、天体视界圈是否画出来、操作引导是否慢闪；
- * 7. **天体唱片机**（仅功能开启时显示）：中心乐器钢琴 / 琵琶；
- * 8. **语言**：中文 / English（切换后界面立刻刷新，不重启）；
- * 9. **帮助**：进入「操作说明」单独一页。
+ * 语言、锚点模型、蜂鸟命名和沉浸式星图尺寸常驻，其余选项默认折叠。
  *
  * 「画质预设」是**推导**出来的而不是自己存一份状态：它只写「星空贴图 + 注视分区」
  * 两个真正生效的设置，所以单项微调之后预设行会自动变成「自定义」，不会出现
@@ -133,6 +125,7 @@ fun SettingsAppScreen(
     onOpenHelp: () -> Unit,
     onBack: () -> Unit,
 ) {
+    var otherExpanded by remember { mutableStateOf(false) }
     Column(
         modifier =
             Modifier.fillMaxSize()
@@ -151,9 +144,142 @@ fun SettingsAppScreen(
 
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-        ) {
+        ) settingsList@{
+            SettingsGroup(title = tabletString(R.string.settings_group_language)) {
+                AppLanguage.entries.forEach { option ->
+                    ToggleRow(
+                        title = tabletString(option.labelRes),
+                        value = "",
+                        checked = language.language == option,
+                        onClick = { language.setLanguage(option) },
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = tabletString(R.string.settings_language_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup {
+                ToggleRow(
+                    title = tabletString(R.string.settings_anchor_visible),
+                    value =
+                        tabletString(
+                            if (navSphere.anchorVisible) R.string.settings_value_shown
+                            else R.string.settings_value_hidden,
+                        ),
+                    checked = navSphere.anchorVisible,
+                    onClick = { navSphere.setAnchorVisible(!navSphere.anchorVisible) },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = tabletString(R.string.settings_anchor_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
             BirdNamePanel(birdName)
             Spacer(modifier = Modifier.height(10.dp))
+
+            // 沉浸星图的三个几何参数（需求第 8 条）。约束与派生半径都在
+            // `ImmersiveChartParams` 里，设置页只负责把玩家的输入递进去。
+            SettingsGroup(title = tabletString(R.string.settings_chart_size)) {
+                StepperRow(
+                    title = tabletString(R.string.settings_immersive_cube_edge),
+                    value =
+                        tabletString(
+                            R.string.settings_immersive_meter_value,
+                            "%.2f".format(immersiveChart.params.cubeEdgeM),
+                        ),
+                    onMinus = { immersiveChart.nudgeCubeEdgeM(-1) },
+                    onPlus = { immersiveChart.nudgeCubeEdgeM(1) },
+                )
+                TabletHairline()
+                StepperRow(
+                    title = tabletString(R.string.settings_immersive_boundary_radius),
+                    value =
+                        tabletString(
+                            R.string.settings_immersive_meter_value,
+                            "%.3f".format(immersiveChart.params.boundaryRadiusM),
+                        ),
+                    onMinus = { immersiveChart.nudgeBoundaryRadiusM(-1) },
+                    onPlus = { immersiveChart.nudgeBoundaryRadiusM(1) },
+                )
+                TabletHairline()
+                StepperRow(
+                    title = tabletString(R.string.settings_immersive_squeeze_distance),
+                    value =
+                        tabletString(
+                            R.string.settings_immersive_meter_value,
+                            "%.3f".format(immersiveChart.params.squeezeDistanceM),
+                        ),
+                    onMinus = { immersiveChart.nudgeSqueezeDistanceM(-1) },
+                    onPlus = { immersiveChart.nudgeSqueezeDistanceM(1) },
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text =
+                    tabletString(
+                        R.string.settings_immersive_chart_note,
+                        "%.2f".format(ImmersiveChartParams.MIN_CUBE_EDGE_M),
+                        "%.2f".format(ImmersiveChartParams.MAX_BOUNDARY_RADIUS_M),
+                        "%.2f".format(ImmersiveChartParams.MIN_SQUEEZE_DISTANCE_M),
+                        "%.3f".format(immersiveChart.params.markedStructureRadiusM),
+                    ),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+
+            SettingsGroup {
+                LinkRow(
+                    title = tabletString(R.string.settings_other),
+                    value = tabletString(if (otherExpanded) R.string.settings_collapse else R.string.settings_expand),
+                    onClick = { otherExpanded = !otherExpanded },
+                )
+            }
+            if (!otherExpanded) return@settingsList
+
+            Spacer(modifier = Modifier.height(10.dp))
+            SettingsGroup(title = tabletString(R.string.settings_group_immersive_chart)) {
+                ToggleRow(
+                    title = tabletString(R.string.settings_immersive_mode),
+                    value =
+                        tabletString(
+                            if (immersiveChart.mode == ImmersiveChartMode.IMMERSIVE) {
+                                R.string.settings_immersive_mode_immersive
+                            } else {
+                                R.string.settings_immersive_mode_tabletop
+                            },
+                        ),
+                    checked = immersiveChart.mode == ImmersiveChartMode.IMMERSIVE,
+                    onClick = {
+                        immersiveChart.setMode(
+                            if (immersiveChart.mode == ImmersiveChartMode.IMMERSIVE) {
+                                ImmersiveChartMode.TABLETOP
+                            } else {
+                                ImmersiveChartMode.IMMERSIVE
+                            },
+                        )
+                    },
+                )
+                // 生效时机必须写在设置页上：实体层在进舱那一刻建好，运行中换不了
+                // （两套星图同时存在 = BUG-0264）。不写这一句，玩家会以为开关坏了。
+                Text(
+                    text = tabletString(R.string.settings_immersive_mode_note),
+                    fontSize = TabletMetrics.caption,
+                    color = TabletColors.textTertiary,
+                    modifier = Modifier.padding(horizontal = TabletMetrics.cardPadding),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            Spacer(modifier = Modifier.height(8.dp))
 
             SettingsGroup(title = tabletString(R.string.settings_group_grab_calibration)) {
                 for (part in grabCalibration.options) {
@@ -220,17 +346,6 @@ fun SettingsAppScreen(
                     onPlus = { navSphere.nudgeRadius(1) },
                 )
                 TabletHairline()
-                ToggleRow(
-                    title = tabletString(R.string.settings_anchor_visible),
-                    value =
-                        tabletString(
-                            if (navSphere.anchorVisible) R.string.settings_value_shown
-                            else R.string.settings_value_hidden,
-                        ),
-                    checked = navSphere.anchorVisible,
-                    onClick = { navSphere.setAnchorVisible(!navSphere.anchorVisible) },
-                )
-                TabletHairline()
                 TargetVisibleRangeRow(navSphere)
             }
             Spacer(modifier = Modifier.height(6.dp))
@@ -247,95 +362,7 @@ fun SettingsAppScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = tabletString(R.string.settings_anchor_note),
-                fontSize = TabletMetrics.caption,
-                color = TabletColors.textTertiary,
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
                 text = tabletString(R.string.settings_target_range_note),
-                fontSize = TabletMetrics.caption,
-                color = TabletColors.textTertiary,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // 沉浸星图的三个几何参数（需求第 8 条）。约束与派生半径都在
-            // `ImmersiveChartParams` 里，设置页只负责把玩家的输入递进去。
-            SettingsGroup(title = tabletString(R.string.settings_group_immersive_chart)) {
-                ToggleRow(
-                    title = tabletString(R.string.settings_immersive_mode),
-                    value =
-                        tabletString(
-                            if (immersiveChart.mode == ImmersiveChartMode.IMMERSIVE) {
-                                R.string.settings_immersive_mode_immersive
-                            } else {
-                                R.string.settings_immersive_mode_tabletop
-                            },
-                        ),
-                    checked = immersiveChart.mode == ImmersiveChartMode.IMMERSIVE,
-                    onClick = {
-                        immersiveChart.setMode(
-                            if (immersiveChart.mode == ImmersiveChartMode.IMMERSIVE) {
-                                ImmersiveChartMode.TABLETOP
-                            } else {
-                                ImmersiveChartMode.IMMERSIVE
-                            },
-                        )
-                    },
-                )
-                // 生效时机必须写在设置页上：实体层在进舱那一刻建好，运行中换不了
-                // （两套星图同时存在 = BUG-0264）。不写这一句，玩家会以为开关坏了。
-                Text(
-                    text = tabletString(R.string.settings_immersive_mode_note),
-                    fontSize = TabletMetrics.caption,
-                    color = TabletColors.textTertiary,
-                    modifier = Modifier.padding(horizontal = TabletMetrics.cardPadding),
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                TabletHairline()
-                StepperRow(
-                    title = tabletString(R.string.settings_immersive_cube_edge),
-                    value =
-                        tabletString(
-                            R.string.settings_immersive_meter_value,
-                            "%.2f".format(immersiveChart.params.cubeEdgeM),
-                        ),
-                    onMinus = { immersiveChart.nudgeCubeEdgeM(-1) },
-                    onPlus = { immersiveChart.nudgeCubeEdgeM(1) },
-                )
-                TabletHairline()
-                StepperRow(
-                    title = tabletString(R.string.settings_immersive_boundary_radius),
-                    value =
-                        tabletString(
-                            R.string.settings_immersive_meter_value,
-                            "%.3f".format(immersiveChart.params.boundaryRadiusM),
-                        ),
-                    onMinus = { immersiveChart.nudgeBoundaryRadiusM(-1) },
-                    onPlus = { immersiveChart.nudgeBoundaryRadiusM(1) },
-                )
-                TabletHairline()
-                StepperRow(
-                    title = tabletString(R.string.settings_immersive_squeeze_distance),
-                    value =
-                        tabletString(
-                            R.string.settings_immersive_meter_value,
-                            "%.3f".format(immersiveChart.params.squeezeDistanceM),
-                        ),
-                    onMinus = { immersiveChart.nudgeSqueezeDistanceM(-1) },
-                    onPlus = { immersiveChart.nudgeSqueezeDistanceM(1) },
-                )
-            }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text =
-                    tabletString(
-                        R.string.settings_immersive_chart_note,
-                        "%.2f".format(ImmersiveChartParams.MIN_CUBE_EDGE_M),
-                        "%.2f".format(ImmersiveChartParams.MAX_BOUNDARY_RADIUS_M),
-                        "%.2f".format(ImmersiveChartParams.MIN_SQUEEZE_DISTANCE_M),
-                        "%.3f".format(immersiveChart.params.markedStructureRadiusM),
-                    ),
                 fontSize = TabletMetrics.caption,
                 color = TabletColors.textTertiary,
             )
@@ -573,24 +600,6 @@ fun SettingsAppScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
-
-            SettingsGroup(title = tabletString(R.string.settings_group_language)) {
-                AppLanguage.entries.forEach { option ->
-                    ToggleRow(
-                        title = tabletString(option.labelRes),
-                        value = "",
-                        checked = language.language == option,
-                        onClick = { language.setLanguage(option) },
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = tabletString(R.string.settings_language_note),
-                fontSize = TabletMetrics.caption,
-                color = TabletColors.textTertiary,
-            )
-            Spacer(modifier = Modifier.height(8.dp))
 
             SettingsGroup(title = tabletString(R.string.settings_group_help)) {
                 LinkRow(
@@ -905,10 +914,12 @@ private fun NameButton(label: String, enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+private fun SettingsGroup(title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(text = title, fontSize = TabletMetrics.caption, color = TabletColors.textSecondary)
-        Spacer(modifier = Modifier.height(6.dp))
+        if (title != null) {
+            Text(text = title, fontSize = TabletMetrics.caption, color = TabletColors.textSecondary)
+            Spacer(modifier = Modifier.height(6.dp))
+        }
         val shape = RoundedCornerShape(TabletMetrics.cardCorner)
         Column(
             modifier =

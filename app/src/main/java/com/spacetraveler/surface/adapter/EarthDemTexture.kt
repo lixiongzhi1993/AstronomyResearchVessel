@@ -32,71 +32,14 @@ object EarthDemTexture {
 
     private const val TAG = "EARTH-DEM-TEX"
 
-    /** 进程内唯一的一份贴图；`null` 且 [failed] 为 `false` 表示还没建。 */
-    private var texture: TextureResource? = null
+    private val textures = DeferredSurfaceTexture(TAG, ::decode)
 
-    /** 上次失败的原因（只用于日志与调试读数，`null` = 没失败过）。 */
-    private var failed = false
-    private val bitmaps = DeferredSurfaceBitmap(::decode)
+    /** 空间线程轮询，准备期间沿用已有画面。失效句柄自动重建。 */
+    fun texture(context: Context): TextureResource? = textures.poll(context)
 
-    /**
-     * 取（必要时先建）DEM 贴图。
-     *
-     * @param context 任意 Context（只用来读 assets，不持有）
-     * @return 贴图；失败返回 `null`（调用方降级到占位图）
-     */
-    fun texture(context: Context): TextureResource? = load(context, deferred = false)
+    internal fun pollTexture(context: Context): TextureResource? = texture(context)
 
-    internal fun pollTexture(context: Context): TextureResource? = load(context, deferred = true)
-
-    private fun load(context: Context, deferred: Boolean): TextureResource? {
-        texture?.let { cached ->
-            // 平台会随"最后一个持有它的材质"一起回收贴图（BUG-0199 实测：同进程第二次
-            // 进地表带时，七个端口全部抛 `closed TextureResource`，23 548 次）。句柄失效
-            // 就不能再发出去，必须重建 —— 否则缓存会一直把死句柄喂给材质。
-            if (cached.valid) return cached
-            runCatching { cached.close() }
-            texture = null
-        }
-        if (failed) return null
-        var builtWidth = 0
-        var builtHeight = 0
-        return runCatching {
-            val flipped = if (deferred) bitmaps.poll(context) ?: return null else {
-                bitmaps.clear()
-                bitmaps.prepare(context)
-            }
-            builtWidth = flipped.width
-            builtHeight = flipped.height
-            val created = try {
-                TextureResource.create(flipped)
-            } finally {
-                flipped.recycle()
-            }
-            // **必须钉成全局资源**：本对象是进程级单例，而材质释放时平台会连带关掉
-            // 挂在它上面的贴图（与 `sharedBodyImpostorTexture` 同一条，BUG-0112/0115/0199）。
-            // 少了这一句，第一次离开地表带就等于把这张贴图关掉，第二次进来必然抛。
-            runCatching { created.toGlobal() }
-                .onFailure { Log.w(TAG, "DEM 贴图转全局资源失败 -> ${it.message}") }
-            created
-        }.onFailure {
-            failed = true
-            Log.w(TAG, "DEM 贴图建件失败 -> ${it.javaClass.simpleName}: ${it.message}（降级为占位图）")
-        }.getOrNull()
-            ?.also {
-                texture = it
-                // 尺寸取实际位图（标定斜坡是 256×256），不要用恒定的 2048×1024 常量。
-                Log.i(TAG, "DEM 贴图已建件 ${builtWidth}×${builtHeight}（写入 DemElevationImage_file）")
-            }
-    }
-
-    /** 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 */
-    fun clear() {
-        bitmaps.clear()
-        runCatching { texture?.close() }
-        texture = null
-        failed = false
-    }
+    fun clear() = textures.clear()
 
     /** 解码高程图：灰度 PNG 解成 ARGB 后三通道相同，着色器取 `.r` 即可。 */
     private fun decode(context: Context): Bitmap {

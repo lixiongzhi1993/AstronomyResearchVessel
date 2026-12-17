@@ -10,22 +10,6 @@ plugins {
     alias(libs.plugins.compose.compiler)
 }
 
-// Spatial Tools 6.2.2 may leave packageDebugAssets/out empty after an incremental
-// pack. Stage only the two named outputs, never cache files or probe bundles.
-val stageSpatialDebug by tasks.registering(Sync::class) {
-    dependsOn(":editor-asset:spatial_pack_task", ":ladder-asset:spatial_pack_task")
-    from(project(":editor-asset").layout.buildDirectory.file("spatial/bundle/editor-asset.bundle"))
-    from(project(":ladder-asset").layout.buildDirectory.file("spatial/bundle/ladder-asset.bundle"))
-    into(layout.buildDirectory.dir("generated/spatialDebug"))
-    doLast {
-        for (file in listOf("editor-asset.bundle", "ladder-asset.bundle")) {
-            check(destinationDir.resolve(file).length() > 0) { "Missing spatial asset $file" }
-        }
-    }
-}
-
-tasks.matching { it.name == "mergeDebugAssets" }.configureEach { dependsOn(stageSpatialDebug) }
-
 // Android 允许应用省略图标，PICO 的分层元数据也可被静默移除。所有构建类型共用这组资源。
 val verifyLauncherIcons by tasks.registering {
     group = "verification"
@@ -113,6 +97,16 @@ androidComponents.onVariants { variant ->
             into("opening")
             rename { "age_of_wonder.mp3" }
         }
+        val launchTracks = listOf(
+            "Kevin MacLeod - Arcadia.mp3",
+            "Scott Buckley - The Miracle of Flight.mp3",
+            "Scott Buckley - Wayfarer.mp3",
+        )
+        for (name in launchTracks) {
+            val track = rootProject.file("docs/musics/startsence/$name")
+            inputs.file(track)
+            from(track) { into("opening/launch") }
+        }
         into(assetDirectory)
     }
     variant.sources.assets?.addGeneratedSourceDirectory(openingMusic, GenerateOpeningMusic::assetDirectory)
@@ -138,9 +132,6 @@ androidComponents.onVariants { variant ->
 }
 
 android {
-    // Optional, ignored output of tools/astronomy/stage_local.py.
-    sourceSets.getByName("main").assets.srcDir(rootProject.file("artifacts/local-assets"))
-    sourceSets.getByName("debug").assets.srcDir(layout.buildDirectory.dir("generated/spatialDebug"))
     namespace = "com.spacetraveler"
     compileSdk = 35
 
@@ -148,8 +139,8 @@ android {
         applicationId = "com.spacetraveler"
         minSdk = 35
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.8.0"
+        versionCode = 3
+        versionName = "0.8.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables { useSupportLibrary = true }
@@ -164,7 +155,7 @@ android {
             ?: (pvrAppIdFromLocalProperties() ?: "")
     }
 
-    androidResources { noCompress += listOf(".bundle") }
+    androidResources { noCompress += listOf("bundle") }
 
     buildTypes {
         debug {
@@ -266,18 +257,7 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(platform(libs.spatial.bom))
     implementation(libs.spatial.core)
-    // 空间资产模块：把 `editor-asset/src/main/res3d` 打成 `editor-asset.bundle`（见 KB 06 §4.0.3）。
-    //
-    // **必须用 `implementation`（两种构建类型都带）**：这份 bundle 从 2026-11-24 起承载**产品材质**
-    // —— 行星表面（`PlanetSurfaceShaderSurface`）、穹顶（`ShaderDomeGpu`）、地形块
-    // （`TerrainMeshPool`）、星系盘（`GalaxyDiskShader`）、房间遮挡（`RoomMeshOccluder`）
-    // 全部从 `asset://editor-asset.bundle` 取材质。只在 debug 里给会让 release 包零材质，
-    // 五条通路一起退化成 CPU / 顶点色（BUG-0352，2026-12-10 解包 release 包发现）。
-    implementation(project(":editor-asset"))
-    // 编译阶梯素材（14 份 20 万行 GLSL，约 5 MB）：纯调试素材，**只进 debug**。
-    // 拆出去之后 release 的资产从 6.6 MB 降到约 1.5 MB，`spatialbundle pack` 也不必每次重编阶梯。
-    // 用它的是 `debug/probe/surface/ShaderCompileLadder.kt`（`asset://ladder-asset.bundle`）。
-    debugImplementation(project(":ladder-asset"))
+    // 预编译的 editor-asset.bundle 随 main 发布，ladder-asset.bundle 仅打入 debug。
     implementation(libs.spatial.ui.platform)
     implementation(libs.spatial.ui.foundation)
     implementation(libs.spatial.ui.design)

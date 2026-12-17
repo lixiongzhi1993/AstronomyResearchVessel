@@ -73,7 +73,7 @@
     <!-- 平板：设置页 · 导航球 -->
     <string name="settings_group_navsphere">导航球</string>
     <string name="settings_radius">球半径</string>
-    <string name="settings_anchor_visible">飞船标定物</string>
+    <string name="settings_anchor_visible">锚点模型</string>
     <string name="settings_value_shown">显示</string>
     <string name="settings_value_hidden">隐藏</string>
     <string name="settings_target_visible_range">目标可见范围</string>
@@ -83,6 +83,10 @@
     <string name="settings_radius_value">%1$s m</string>
 
     <!-- 平板：设置页 · 沉浸星图 -->
+    <string name="settings_chart_size">沉浸式星图尺寸</string>
+    <string name="settings_other">其他设置</string>
+    <string name="settings_expand">展开</string>
+    <string name="settings_collapse">收起</string>
     <string name="settings_group_immersive_chart">沉浸星图</string>
     <string name="settings_immersive_mode">星图模式</string>
     <string name="settings_immersive_mode_immersive">沉浸式</string>

@@ -161,6 +161,9 @@ object FlightDynamics {
                     // 例外：按钮点动（`longitudinal`）仍要能用 —— 操作台上那是另一路输入。
                     if (input.holdsForwardSpeed && input.longitudinal == 0f) {
                         state.velocity.forwardKmPerSecond
+                    } else if (input.throttleStroke != null && input.longitudinal == 0f) {
+                        // 速度行程本身已限速，再套普通加速度斜坡会让非线性区间的迟滞失真。
+                        input.throttleStroke.speedAfter(state.velocity.forwardKmPerSecond, delta)
                     } else {
                         AccelerationModel.rampToward(
                             current = state.velocity.forwardKmPerSecond,

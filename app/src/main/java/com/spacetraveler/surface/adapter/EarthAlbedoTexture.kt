@@ -3,7 +3,6 @@ package com.spacetraveler.surface.adapter
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.util.Log
 import com.pico.spatial.core.ecs.resource.TextureResource
 
 /**
@@ -33,68 +32,14 @@ object EarthAlbedoTexture {
 
     private const val TAG = "EARTH-ALBEDO-TEX"
 
-    /** 进程内唯一的一份贴图；`null` 且 [failed] 为 `false` 表示还没建。 */
-    private var texture: TextureResource? = null
+    private val textures = DeferredSurfaceTexture(TAG, ::decode)
 
-    /** 上次建件失败过（不再重试，避免每帧一次解码失败刷屏）。 */
-    private var failed = false
-    private val bitmaps = DeferredSurfaceBitmap(::decode)
+    /** 空间线程轮询，准备期间沿用已有画面。失效句柄自动重建。 */
+    fun texture(context: Context): TextureResource? = textures.poll(context)
 
-    /**
-     * 取（必要时先建）反照率贴图。
-     *
-     * @param context 任意 Context（只用来读 assets，不持有）
-     * @return 贴图；失败返回 `null`（调用方降级到占位图）
-     */
-    fun texture(context: Context): TextureResource? = load(context, deferred = false)
+    internal fun pollTexture(context: Context): TextureResource? = texture(context)
 
-    internal fun pollTexture(context: Context): TextureResource? = load(context, deferred = true)
-
-    private fun load(context: Context, deferred: Boolean): TextureResource? {
-        texture?.let { cached ->
-            // 与 [EarthDemTexture] 同一条：平台随最后一个材质释放贴图（BUG-0199），
-            // 句柄失效就重建，不许把死句柄继续发给材质。
-            if (cached.valid) return cached
-            runCatching { cached.close() }
-            texture = null
-        }
-        if (failed) return null
-        var builtWidth = 0
-        var builtHeight = 0
-        return runCatching {
-            val flipped = if (deferred) bitmaps.poll(context) ?: return null else {
-                bitmaps.clear()
-                bitmaps.prepare(context)
-            }
-            builtWidth = flipped.width
-            builtHeight = flipped.height
-            val created = try {
-                TextureResource.create(flipped)
-            } finally {
-                flipped.recycle()
-            }
-            // 进程级共用 ⇒ 必须钉成全局：不加这一句，上一件窗面材质释放时平台会连带
-            // 关掉它（BUG-0199，与 `sharedBodyImpostorTexture` 同一条）。
-            runCatching { created.toGlobal() }
-                .onFailure { Log.w(TAG, "反照率贴图转全局资源失败 -> ${it.message}") }
-            created
-        }.onFailure {
-            failed = true
-            Log.w(TAG, "反照率贴图建件失败 -> ${it.javaClass.simpleName}: ${it.message}（降级为占位图）")
-        }.getOrNull()
-            ?.also {
-                texture = it
-                Log.i(TAG, "反照率贴图已建件 ${builtWidth}×${builtHeight}（写入 AlbedoImage_file）")
-            }
-    }
-
-    /** 清掉缓存（调试 / 单测时重新加载；正常路径不需要）。 */
-    fun clear() {
-        bitmaps.clear()
-        runCatching { texture?.close() }
-        texture = null
-        failed = false
-    }
+    fun clear() = textures.clear()
 
     /**
      * 源图 4096×2048 的降采样倍数（→ 2048×1024）。

@@ -48,6 +48,18 @@ class FrameBudgetGate(
 
     /** 是否执行过至少一次。 */
     private var hasRun = false
+    private var forced = false
+    private var deferred = false
+
+    /** 每帧调用一次。仅常规刷新可以借用上一份数据一帧，首建、强制补齐和上次已让步的刷新优先。 */
+    fun admitUpdate(frameBusy: Boolean): Boolean {
+        if (!isDue()) return false
+        if (hasRun && frameBusy && !forced && !deferred) {
+            deferred = true
+            return false
+        }
+        return true
+    }
 
     /**
      * 推进一帧的时间。
@@ -83,6 +95,8 @@ class FrameBudgetGate(
         lastCostSeconds = if (costSeconds > 0f && costSeconds.isFinite()) costSeconds else 0f
         elapsedSeconds = 0f
         hasRun = true
+        forced = false
+        deferred = false
     }
 
     /** 上一次执行是否超了预算（日志告警用；不改变判定）。 */
@@ -97,6 +111,7 @@ class FrameBudgetGate(
      */
     fun forceDue() {
         elapsedSeconds = requiredIntervalSeconds()
+        forced = true
     }
 
     /** 上一次实测耗时（秒）。 */
@@ -110,5 +125,7 @@ class FrameBudgetGate(
         elapsedSeconds = 0f
         lastCostSeconds = 0f
         hasRun = false
+        forced = false
+        deferred = false
     }
 }

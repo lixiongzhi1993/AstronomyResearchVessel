@@ -358,8 +358,8 @@ fun FlightAppScreen(
                 supercruiseBand = telemetry.supercruiseBand,
                 modifier = Modifier.width(THROTTLE_COLUMN_WIDTH).fillMaxHeight(),
                 onPositionChange = { position ->
-                    control?.noteManualInput()
                     control?.setThrottleLever(position)
+                    control?.noteManualThrottleInput()
                 },
             )
         }

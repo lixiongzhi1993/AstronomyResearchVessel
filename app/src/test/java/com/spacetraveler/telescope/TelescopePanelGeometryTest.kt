@@ -131,6 +131,32 @@ class TelescopePanelGeometryTest {
     }
 
     @Test
+    fun `平台米制落点覆盖准星和三条刻度但排除屏幕后方`() {
+        val frame = flatFrame()
+        for ((uv, zone) in listOf(
+            (0.5 to 0.5) to TelescopePanelZone.RETICLE,
+            (0.05 to 0.6) to TelescopePanelZone.LEFT_PITCH,
+            (0.95 to 0.4) to TelescopePanelZone.RIGHT_ZOOM,
+            (0.5 to 0.07) to TelescopePanelZone.BOTTOM_YAW,
+        )) {
+            val point = frame.pointAt(uv.first, uv.second, 0.003)
+            assertEquals(zone, TelescopePanelLayout.project(frame, point)?.zone)
+            assertNull(TelescopePanelLayout.project(frame, point - frame.normal * 0.05))
+        }
+    }
+
+    @Test
+    fun `捏住刻度后沿屏幕两轴拖动 深度变化不改变读数`() {
+        val frame = flatFrame()
+        val start = TelescopePanelHit(0.05, 0.6, 1.0)
+        val delta = frame.rightAxis * (0.2 * frame.widthM) + frame.upAxis * (0.5 * frame.heightM) + frame.normal * 0.3
+        val moved = requireNotNull(TelescopePanelLayout.dragHit(frame, start, delta))
+        assertEquals(0.25, moved.u, 1e-6)
+        assertEquals(1.1, moved.v, 1e-6)
+        assertNull(TelescopePanelLayout.dragHit(frame, start, frame.normal * Double.NaN))
+    }
+
+    @Test
     fun `分区按三条边加中央准星`() {
         assertEquals(TelescopePanelZone.LEFT_PITCH, TelescopePanelLayout.zoneOf(0.05, 0.5))
         assertEquals(TelescopePanelZone.RIGHT_ZOOM, TelescopePanelLayout.zoneOf(0.95, 0.5))

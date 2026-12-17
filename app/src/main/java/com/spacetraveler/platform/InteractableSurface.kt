@@ -27,24 +27,26 @@ import com.pico.spatial.core.math.Vector3
  *
  * ## 尺寸口径（容易错的地方）
  *
- * 本项目的自绘 UI 都是**单位四边形 + Transform 缩放**（`MeshModel` 顶点 ±0.5，
- * 尺寸写在 `TransformComponent.scaleVector`）。平台**会**把碰撞盒再乘一次实体缩放，
- * 所以这里给的是**局部半尺寸**（与单位四边形对齐的 ±0.5），
- * 而不是世界米数 —— 传 `widthM/2` 会打 `1/width` 倍的折扣，表现为"只有面板中心一小块能点"。
+ * 碰撞盒按网格局部尺寸创建，平台随后会应用实体变换。
+ * 单位四边形传 1 × 1，望远镜支架屏这样的米制网格传未缩放的实际宽高。
  *
  * 厚度给 [DEFAULT_THICKNESS_HALF_M]：太薄时平台射线从正面擦过会打空，
  * 太厚则会挡住同一方向后面的东西（本项目 HUD 一簇都在 0.5–1.4 m 内）。
  *
  * @param label 实体名 / 日志用；命中与可见性排查时靠它认出是哪块面
+ * @param localWidth 网格本地宽度，单位片保持 1，米制网格传实际宽度
+ * @param localHeight 网格本地高度，约定同 localWidth
  * @param thicknessHalfM 厚度**半值**（米，局部坐标）
  * @return `true` = 两个组件都挂上了；`false` = 平台拒绝（已记日志，UI 仍会画出来，只是点不中）
  */
 fun Entity.attachInteractableSurface(
     label: String,
     thicknessHalfM: Float = DEFAULT_THICKNESS_HALF_M,
+    localWidth: Float = 1f,
+    localHeight: Float = 1f,
 ): Boolean {
     val shape =
-        runCatching { ShapeResource.createBox(Vector3(0.5f, 0.5f, thicknessHalfM.coerceAtLeast(1e-4f))) }
+        runCatching { ShapeResource.createBox(Vector3(localWidth / 2, localHeight / 2, thicknessHalfM.coerceAtLeast(1e-4f))) }
             .onFailure { Log.w(TAG_PLATFORM, "INTERACT: 碰撞盒创建失败（$label）-> ${it.message}") }
             .getOrNull() ?: return false
     return runCatching {
@@ -82,6 +84,8 @@ fun Entity.setSurfaceInteractive(
     interactive: Boolean,
     label: String,
     thicknessHalfM: Float = DEFAULT_THICKNESS_HALF_M,
+    localWidth: Float = 1f,
+    localHeight: Float = 1f,
 ) {
     if (!interactive) {
         runCatching {
@@ -94,7 +98,7 @@ fun Entity.setSurfaceInteractive(
     val hasCollision = runCatching { components.has(CollisionComponent::class.java) }.getOrDefault(false)
     val hasInteractable = runCatching { components.has(InteractableComponent::class.java) }.getOrDefault(false)
     if (hasCollision && hasInteractable) return
-    attachInteractableSurface(label = label, thicknessHalfM = thicknessHalfM)
+    attachInteractableSurface(label, thicknessHalfM, localWidth, localHeight)
 }
 
 /**

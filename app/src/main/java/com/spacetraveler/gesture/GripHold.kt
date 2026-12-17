@@ -109,6 +109,9 @@ object GripHold {
     /** 已持有时的丢帧容忍（秒）：沿用真机实测的 0.25 s。 */
     const val HOLD_LOSS_GRACE_SECONDS: Double = 0.25
 
+    // 过渡手形只短时续持。真握拳每帧续期，静止和快速拖动都不限时。
+    const val PARTIAL_GRACE_SECONDS: Double = 0.60
+
     /**
      * 推进一帧。
      *
@@ -138,7 +141,11 @@ object GripHold {
                 HoldStep(HoldState(held = false, lastValidSeconds = lastValid), ended = true)
             }
         }
-        val alive = previous.copy(lastValidSeconds = nowSeconds)
+        val strong = signal.fist && signal.curledCount >= ENTER_MIN_CURLED
+        val alive = previous.copy(
+            lastValidSeconds = nowSeconds,
+            lastFistSeconds = if (strong) nowSeconds else previous.lastFistSeconds,
+        )
         // ② 同帧被捏合 / 剑指占住：立刻松手（两种语义不许叠加）
         if (signal.blockedByOtherGesture) {
             return if (previous.held) {
@@ -149,13 +156,14 @@ object GripHold {
         }
         val curled = signal.curledCount.coerceIn(0, HandGripSignal.MAX_CURLED_COUNT)
         return if (previous.held) {
-            if (curled >= HOLD_MIN_CURLED) {
+            val recentFist = nowSeconds - alive.lastFistSeconds <= PARTIAL_GRACE_SECONDS
+            if (curled >= HOLD_MIN_CURLED && recentFist) {
                 HoldStep(alive)
             } else {
                 HoldStep(alive.copy(held = false, startedAtSeconds = Double.NaN), ended = true)
             }
         } else {
-            if (signal.fist && curled >= ENTER_MIN_CURLED) {
+            if (strong) {
                 HoldStep(alive.copy(held = true, startedAtSeconds = nowSeconds), started = true)
             } else {
                 HoldStep(alive)

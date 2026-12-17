@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""构建期 bundle 守卫：打包"看起来成功"但材质被静默丢掉时，让构建失败。
+"""发布前 bundle 守卫：打包"看起来成功"但材质被静默丢掉时，让构建失败。
 
 ## 为什么需要它（BUG-0124，第 4 次复现才有）
 
@@ -8,7 +8,7 @@ bundle 里少掉 `*.shader.data` / `*.materialinstance.data`，运行时才报
 `NO_ENTRY: No entry for path: <Scene>/Root/<Node>/<Material>`，画面退化成 CPU 光栅或常量色。
 血泪史：BOM（#1 / #3）、保留字 `sample`（#2）、**函数定义被删而调用还在**（#4）。
 前三次都只靠"人记得看体积/看运行时日志"，所以第 4 次照样漏到装机之后 ——
-这个脚本把判据搬到构建里：**打包产物与源码引用不一致，就别出包。**
+这个脚本在预打包后检查：**打包产物与源码引用不一致，就别出包。**
 
 ## 四组判据
 
@@ -28,10 +28,15 @@ bundle 里少掉 `*.shader.data` / `*.materialinstance.data`，运行时才报
 
 ## 用法
 
+修改空间资源后，在仓库根目录预打包。将产品包和同名 .scenes.json 一起提交。
+Gradle 直接读取已提交的资源，云端构建无需本地编辑器或 Python。
+
+    pico-cli editor pack --project editor-asset/src/main/res3d/probe/probe.spatialproject --target-app-root . --bundle-name editor-asset
+
     python tools/asset/verify_bundle.py                    # 产品包（editor-asset）
     python tools/asset/verify_bundle.py --bundle <其它 bundle> --scene-root <模块 res3d>   # 阶梯包或旧产物复验
 
-    退出码：0 = 全过；1 = 有失败项（构建会因此失败）。
+    退出码：0 = 全过；1 = 有失败项。
 """
 
 from __future__ import annotations
@@ -43,7 +48,7 @@ import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_BUNDLE = REPO_ROOT / "editor-asset/build/spatial/bundle/editor-asset.bundle"
+DEFAULT_BUNDLE = REPO_ROOT / "app/src/main/assets/editor-asset.bundle"
 
 # 两个资产模块，各打一份 bundle（2026-12-10 拆分，见 `ladder-asset/build.gradle` 抬头）：
 # - `editor-asset`：产品材质（行星表面 / 穹顶 / 地形 / 星系盘 / 房间遮挡），跟着 release 出包；
@@ -292,7 +297,7 @@ def check_code_references(bundle: Path, scene_root: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(description="构建期校验资产包与源码引用是否一致")
+    parser = argparse.ArgumentParser(description="发布前校验资产包与源码引用是否一致")
     parser.add_argument("--bundle", type=Path, default=DEFAULT_BUNDLE, help="要校验的 bundle 路径")
     parser.add_argument(
         "--scene-root",

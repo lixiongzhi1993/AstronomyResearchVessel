@@ -105,6 +105,18 @@ object InteractiveSurfaceCatalog {
                 status = SurfaceStatus.MIGRATED,
             ),
             InteractiveSurfaceEntry(
+                surfaceId = "chart.hud",
+                ownerFile = "starmap/immersive/adapter/ImmersiveStarMapHost.kt",
+                label = "星图立方体外侧 HUD（设置、航线、搜索）",
+                status = SurfaceStatus.MIGRATED,
+            ),
+            InteractiveSurfaceEntry(
+                surfaceId = "telescope.panel",
+                ownerFile = "telescope/adapter/TelescopeAssemblyRig.kt",
+                label = "望远镜支架屏（准星和三条刻度）",
+                status = SurfaceStatus.MIGRATED,
+            ),
+            InteractiveSurfaceEntry(
                 surfaceId = "tablet.settings",
                 ownerFile = "tablet/SettingsTablet.kt",
                 label = "设置平板（平台面板）",

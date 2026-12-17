@@ -87,7 +87,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
-import com.spacetraveler.settings.SkyQualitySettings
 import com.spacetraveler.starmap.adapter.STAR_MAP_PANEL_KEY
 import com.spacetraveler.surface.adapter.EarthAlbedoTexture
 import com.spacetraveler.surface.adapter.EarthDemTexture
@@ -285,15 +284,18 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     // 以前没把结果记下来，于是每重跑一次就多占一份池子且旧的那份没人关 ——
     // 这是本项目最容易忽略的一处泄漏（KB C30：池子在另一个进程里，GC 管不到）。
     val loading = opening == null || opening.loading
-    var assets by remember(editor) {
-        mutableStateOf(if (opening == null) prepareStageAssets(context, editor.skyQuality) else null)
-    }
-    if (loading && opening != null) {
-        LaunchedEffect(editor) { opening.preload(editor) }
+    var assets by remember(editor) { mutableStateOf<StageAssets?>(null) }
+    if (loading) {
+        if (opening != null) LaunchedEffect(editor) { opening.preload(editor) }
+        // BUG-0399。直达与开场共用同一条创建链，重组不重复申请大图。
         LaunchedEffect(editor) {
+            val requested = editor.skyQuality.quality
             var pending: StageAssets? = null
             try {
-                withContext(Dispatchers.IO) { pending = prepareStageAssets(context, editor.skyQuality) }
+                withContext(Dispatchers.IO) { pending = prepareStageAssets(context, requested) }
+                // 先释放大位图，再串行预取地球两图。不要在同一帧同步上传。
+                EarthDemTexture.pollTexture(context)
+                EarthAlbedoTexture.pollTexture(context)
                 assets = pending
                 pending = null
             } finally {
@@ -325,6 +327,8 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(editor, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) opening?.music?.setForeground(true)
+            if (event == Lifecycle.Event.ON_STOP) opening?.music?.setForeground(false)
             if (event == Lifecycle.Event.ON_PAUSE) editor.saveOnPause()
         }
         lifecycle.addObserver(observer)
@@ -338,8 +342,8 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
 
     // 星空画质切换（4K ⇄ 8K）。
     //
-    // 用 `editor.flight` 当"场景已建好"的信号：首帧贴图是在 `SpatialView` 的 content
-    // lambda 里同步加载的，那时本效果可能还没跑。等 flight 就绪再判断，就不会重复解码一次
+    // 用 `editor.flight` 当"场景已建好"的信号：首帧贴图由 IO 协程交给
+    // `SpatialView` 的 content lambda，那时本效果可能还没跑。等 flight 就绪再判断，就不会重复解码一次
     // 上百 MB 的位图（8K 重复解码两次足以把模拟器拖死）。
     LaunchedEffect(editor.skyQuality.quality, editor.flight) {
         val stageAssets = assets ?: return@LaunchedEffect
@@ -434,13 +438,16 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 // 清掉上一帧的切片累计：本帧结束时要把"最贵的几段"写进慢帧日志
                 FrameSectionRecorder.reset()
                 // 无论有没有飞行会话都要跑：否则摆位 / 收起面板这类取证指令永远不执行
+                // 开场遮罩下的 mount 会创建 HUD、星图与飞行会话。把首次建窗、轨道和
+                // 天体刷新留给下一次 vsync，避免把装配与第一帧飞行塞进同一输入分发窗口。
+                val hadFlight = editor.flight != null
                 opening?.tick(editor, deltaSeconds)
                 if (opening == null || opening.finished) editor.drainDebugCommands()
                 // 房间扫描自愈：**必须在这里**（而不是 `advanceFlight` 里）。
                 // 无墙时 `flight == null`，`advanceFlight` 整段不跑，而"无墙 → 没有飞行会话"
                 // 正是要自愈的那个状态（BUG-0313：HUD / 手部 / 平板抓握全部停摆）。
                 editor.tickRoomScanSelfHeal()
-                if (editor.flight != null) {
+                if (hadFlight && editor.flight != null) {
                     editor.advanceFlight(deltaSeconds)
                     // 穹顶跟眼：与舷窗同一条规则（球心在眼睛上），否则走到 6 m 外会看到球的背面
                     scene.followEye(editor.currentEyePositionM())
@@ -1170,8 +1177,7 @@ private const val SLOW_SKY_TEXTURE_CREATE_MS = 500L
  * 按 [skyQualityAttempts] 依次尝试加载，第一档成功即停。
  *
  * `inline` 是故意的：调用点决定**解码与 GPU 注册**在哪个线程做。
- * 冷启动路径（首个 `content` lambda 之前就要有图）同步做；
- * 热切换路径把两步都包进 `Dispatchers.IO`（KB C50：`TextureResource.create` 可以在后台线程调用，
+ * 冷启动与热切换都把两步包进 `Dispatchers.IO`（KB C50：`TextureResource.create` 可以在后台线程调用，
  * 主线程只 `setBaseColorTexture` + `close(旧图)`）。2026-11-27 实测：4K 的 `create`
  * 留在主线程会把整帧卡住 1.2–6.6 s（BUG-0213）。
  *
@@ -1196,7 +1202,7 @@ private inline fun loadSkyTextureWithFallback(
 
 
 /**
- * 准备首帧资源。**每个 editor 只调用一次**（调用点用 `remember(editor)` 包住）。
+ * 准备首帧资源。**每个 editor 只调用一次**（调用点由 `LaunchedEffect(editor)` 驱动）。
  *
  * ## 为什么强调"只调一次"
  *
@@ -1212,7 +1218,7 @@ private inline fun loadSkyTextureWithFallback(
  *
  * @param context 读 assets 用
  */
-private fun prepareStageAssets(context: Context, skyQuality: SkyQualitySettings): StageAssets {
+private fun prepareStageAssets(context: Context, requested: SkyPanoramaQuality): StageAssets {
     // 数据来自 assets 里的真实星表（HYG v4.1，约 9200 颗 6.5 等内的星，
     // 见 docs/astronomy/）；读不到时降级为程序化星空，不会黑屏。
     val catalog = StarCatalog.load(context)
@@ -1228,7 +1234,7 @@ private fun prepareStageAssets(context: Context, skyQuality: SkyQualitySettings)
     // tools/eso/SOURCE.md）。它在构建期已重投影到赤道等距柱状投影，
     // 与星表恒星同一套坐标，所以不会错位。
     //
-    // 分辨率取**玩家上次选的档位**（真机默认 4K、模拟器默认 2K，见 `SkyQualitySettings`）：
+    // 按玩家上次选的档位准备首帧。
     // 切换在组合侧的 `LaunchedEffect` 里做，这里只负责首帧别黑屏。
     //
     // 4K / 8K 解码或注册失败时自动降到 2K（`loadSkyTextureWithFallback`）：
@@ -1237,8 +1243,7 @@ private fun prepareStageAssets(context: Context, skyQuality: SkyQualitySettings)
     // 注意：程序化贴图里**必须**同时烘入星点。试过只画银河带（星点全交给几何 mesh），
     // 结果 `TextureResource.create` 报 `INVALID_CONTENT: Client register texture resource failed`——
     // 片内几乎全透明的位图注册不上，进程直接崩溃。
-    val requested = skyQuality.quality
-    // 冷启动路径：解码同步做（首个 content lambda 之前就要有图），失败链由它自己兜住
+    // 在 IO 协程内逐档尝试，完整结果一次性交给场景。
     val loaded =
         loadSkyTextureWithFallback(requested) { quality ->
             loadHomeGalaxyPanorama(context, quality.assetPath)
@@ -1374,8 +1379,8 @@ private fun createSkyTexture(bitmap: Bitmap, assetPath: String): TextureResource
     try {
         val startedMs = SystemClock.elapsedRealtime()
         TextureResource.create(bitmap).also {
-            Log.i(TAG, "MILKYWAY: 贴图已注册 $assetPath ${bitmap.width}x${bitmap.height}")
-            // 注册耗时按线程记账（BUG-0213）：热切换走 IO，冷启动走主线程；判据是"慢的那次在哪个线程"。
+            Log.i(TAG, "MILKYWAY: 贴图已注册 $assetPath ${bitmap.width}x${bitmap.height} 线程=${Thread.currentThread().name}")
+            // 注册耗时按线程记账（BUG-0213）：热切换与冷启动均走 IO；判据是"慢的那次在哪个线程"。
             val costMs = SystemClock.elapsedRealtime() - startedMs
             if (costMs >= SLOW_SKY_TEXTURE_CREATE_MS) {
                 Log.w(

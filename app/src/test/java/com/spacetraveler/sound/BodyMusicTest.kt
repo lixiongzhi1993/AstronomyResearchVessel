@@ -1,5 +1,7 @@
 package com.spacetraveler.sound
 
+import com.spacetraveler.math.Vec3
+import com.spacetraveler.sound.adapter.EarthOpeningMusic
 import com.spacetraveler.navigation.SolarSystemOpening
 import com.spacetraveler.navigation.SystemCruiseState
 import com.spacetraveler.planet.BodyScale
@@ -9,6 +11,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class BodyMusicTest {
+    @Test fun earthEmitterFollowsDirectionAtTwoMetersRegardlessOfSkyRadius() {
+        val music = EarthOpeningMusic()
+        val eye = Vec3(3f, 1.65f, -2f)
+        val direction = SolarSystemOpening.earthStageDirection
+        for (radius in listOf(1f, 10f, 60f)) {
+            val offset = music.emitterPosition(eye, direction * radius) - eye
+            assertEquals(2f, offset.length(), 1e-5f)
+            assertEquals(1f, Vec3.dot(offset.normalized(), direction.normalized()), 1e-5f)
+        }
+        assertEquals(Vec3(5f, 1.65f, -2f), music.emitterPosition(eye, Vec3.RIGHT))
+    }
+
     @Test fun orbitIsNearEarthButFarFromCentralBody() {
         val ship = SolarSystemOpening.cruise
         assertEquals(1.0 + SolarSystemOpening.ALTITUDE_M / BodyScale.EARTH_RADIUS_M,

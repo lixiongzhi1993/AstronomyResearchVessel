@@ -103,18 +103,33 @@ object ImmersiveHudPointer {
         page: ImmersiveHudTab,
         context: ImmersiveHudLayout.Context = ImmersiveHudLayout.Context(),
     ): ImmersiveHudHit? {
+        val point = planePoint(pose, ray) ?: return null
+        return atPoint(pose, point, page, context, (point - ray.originM).length().toDouble())
+    }
+
+    /** 已捕获的拖动可越过面板边界，在同一平面继续跟随扳机射线。 */
+    fun planePoint(pose: ImmersiveHudPose, ray: ImmersivePickRay): Vec3? {
         val denominator = Vec3.dot(ray.direction, pose.normal).toDouble()
         if (abs(denominator) < PARALLEL_EPSILON) return null
         val distance = Vec3.dot(pose.centerM - ray.originM, pose.normal).toDouble() / denominator
         if (!distance.isFinite() || distance <= 0.0 || distance > MAX_HIT_DISTANCE_M) return null
-        val point = ray.originM + ray.direction * distance.toFloat()
+        return ray.originM + ray.direction * distance.toFloat()
+    }
+
+    /** 平台点击已是米制落点，须先通过厚度判定。射线和平台共用 UV 与圆形命中。 */
+    fun atPoint(
+        pose: ImmersiveHudPose,
+        point: Vec3,
+        page: ImmersiveHudTab,
+        context: ImmersiveHudLayout.Context = ImmersiveHudLayout.Context(),
+        distance: Double = 0.0,
+    ): ImmersiveHudHit? {
         val offset = point - pose.centerM
+        if (abs(Vec3.dot(offset, pose.normal)) > 0.006f) return null
         val u = Vec3.dot(offset, pose.right).toDouble() / ImmersiveHud.PANEL_WIDTH_M + 0.5
         val v = Vec3.dot(offset, pose.up).toDouble() / ImmersiveHud.PANEL_HEIGHT_M + 0.5
-        if (u < 0.0 || u > 1.0 || v < 0.0 || v > 1.0) return null
-        val target = ImmersiveHudLayout.regions(page, context)
-            .firstOrNull { it.rect.contains(u, v) }
-            ?.target
+        if (u !in 0.0..1.0 || v !in 0.0..1.0) return null
+        val target = ImmersiveHudLayout.regions(page, context).firstOrNull { it.contains(u, v) }?.target
         return ImmersiveHudHit(
             u = u,
             v = v,

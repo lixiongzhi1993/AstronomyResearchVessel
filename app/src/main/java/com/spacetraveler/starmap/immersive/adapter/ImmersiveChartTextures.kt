@@ -1,6 +1,7 @@
 package com.spacetraveler.starmap.immersive.adapter
 
 import android.content.Context
+import com.spacetraveler.flight.PadShaping
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -294,7 +295,6 @@ internal class ImmersiveChartTextures(
      * @param searchQuery 搜索页的查询文字
      * @param searchResults 结果行文字（最多 5 行）
      * @param resultCount 结果条数（与 [searchResults] 同源，用于画"共 N 条"）
-     * @param zoomThumb 缩放滑块位置（0..1，画在轨道上）
      * @return 新位图（调用方负责回收）
      */
     fun renderHud(
@@ -306,28 +306,21 @@ internal class ImmersiveChartTextures(
         searchResults: List<String> = emptyList(),
         resultCount: Int = 0,
         searchPending: Boolean = false,
-        zoomThumb: Double = 0.5,
     ): Bitmap {
         val width = HUD_WIDTH_PX
         val height = HUD_HEIGHT_PX
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        // 背景保持**全透明**（2026-12-04 修订）：星图要从面板后面透出来。
-        // 只留一圈细边框标出面板范围，不再铺深色底。
-        // 边框 3 px（不是 2 px）：走 alpha test 后没有抗锯齿过渡，细线会断成一截一截。
+        // 文字层采用加法混合，黑色阴影不能压暗背景。背板单独绘制，文字保留原色。
         framePaint.color = AMBER_DIM
         framePaint.strokeWidth = 3f
         canvas.drawRoundRect(RectF(2f, 2f, width - 2f, height - 2f), HUD_CORNER_PX, HUD_CORNER_PX, framePaint)
-        // 没有底板之后，字要靠阴影从星空 / 雾里拎出来。阴影用**不透明黑**（alpha 255）：
-        // 半透明阴影在 alpha test 下会被整块丢掉，等于没有（见 BUG-0262）。
-        textPaint.setShadowLayer(HUD_TEXT_SHADOW_PX, 0f, 0f, Color.BLACK)
-
         // 标签页：位置取自 ImmersiveHudLayout，与命中判定共用同一份 UV
         textPaint.textAlign = Paint.Align.LEFT
         textPaint.textSize = HUD_TAB_PX
         val tabAnchors = ImmersiveHudLayout.tabAnchorsU()
         for ((index, entry) in ImmersiveHudTab.entries.withIndex()) {
-            textPaint.color = if (entry == tab) AMBER else AMBER_DIM
+            textPaint.color = if (entry == tab) AMBER else TAB_TEXT
             val left = (tabAnchors.getOrElse(index) { 0.0 } * width).toFloat()
             canvas.drawText(entry.displayName, left, HUD_TAB_BASELINE_PX, textPaint)
         }
@@ -335,11 +328,10 @@ internal class ImmersiveChartTextures(
         canvas.drawLine(HUD_PADDING_PX, HUD_TAB_BASELINE_PX + 8f, width - HUD_PADDING_PX, HUD_TAB_BASELINE_PX + 8f, framePaint)
 
         when (tab) {
-            ImmersiveHudTab.SETTINGS -> drawSettingsPage(canvas, zoomThumb)
+            ImmersiveHudTab.SETTINGS -> drawSettingsPage(canvas)
             ImmersiveHudTab.ROUTE -> drawRoutePage(canvas, scene, selectedStopId)
             ImmersiveHudTab.SEARCH -> drawSearchPage(canvas, searchMode, searchQuery, searchResults, resultCount, searchPending)
         }
-        textPaint.clearShadowLayer()
         return bitmap
     }
 
@@ -363,47 +355,31 @@ internal class ImmersiveChartTextures(
         Log.w("IMMERSIVE-CHART", "HUD 贴图导出失败 -> ${it.message}")
     }.getOrNull()
 
-    /** 设置页：平移十字 + 缩放滑块 + 两个按钮（2026-12-04 需求第 9 条）。 */
-    private fun drawSettingsPage(canvas: Canvas, zoomThumb: Double) {
-        drawPanPad(canvas)
-        drawZoomTrack(canvas, zoomThumb)
+    private fun drawSettingsPage(canvas: Canvas) {
+        val rect = ImmersiveHudLayout.panPadRect()
+        val x = (rect.centerU * HUD_WIDTH_PX).toFloat()
+        val y = ((1.0 - rect.centerV) * HUD_HEIGHT_PX).toFloat()
+        val radius = (rect.width * HUD_WIDTH_PX / 2).toFloat()
+        buttonPaint.color = BUTTON_FILL
+        canvas.drawCircle(x, y, radius, buttonPaint)
+        framePaint.color = AMBER_DIM
+        framePaint.strokeWidth = 2f
+        canvas.drawLine(x - radius, y, x + radius, y, framePaint)
+        canvas.drawLine(x, y - radius, x, y + radius, framePaint)
+        canvas.drawCircle(x, y, radius * PadShaping.DEAD_ZONE_RADIUS, framePaint)
+        framePaint.color = AMBER
+        framePaint.strokeWidth = 3f
+        canvas.drawCircle(x, y, radius, framePaint)
+        textPaint.textAlign = Paint.Align.CENTER
+        textPaint.textSize = PAN_LABEL_TEXT_PX
+        textPaint.color = AMBER
+        canvas.drawText("平移星图", x, y - radius - 12f, textPaint)
+        drawZoomTrack(canvas)
         drawHudButtons(canvas, ImmersiveHudTab.SETTINGS, listOf(true, true))
     }
 
-    /** 平移十字：四个箭头 + 中心点，位置与命中区域同源。 */
-    private fun drawPanPad(canvas: Canvas) {
-        val rect = ImmersiveHudLayout.panPadRect()
-        val width = HUD_WIDTH_PX.toFloat()
-        val height = HUD_HEIGHT_PX.toFloat()
-        val left = (rect.minU * width).toFloat()
-        val right = (rect.maxU * width).toFloat()
-        val top = ((1.0 - rect.maxV) * height).toFloat()
-        val bottom = ((1.0 - rect.minV) * height).toFloat()
-        val frame = RectF(left, top, right, bottom)
-        buttonPaint.color = BUTTON_FILL
-        canvas.drawRoundRect(frame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, buttonPaint)
-        framePaint.color = AMBER_DIM
-        framePaint.strokeWidth = 2f
-        canvas.drawRoundRect(frame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, framePaint)
-        val centerX = frame.centerX()
-        val centerY = frame.centerY()
-        textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = PAN_ARROW_TEXT_PX
-        textPaint.color = AMBER
-        canvas.drawText("▲", centerX, top + PAN_ARROW_TEXT_PX * 1.2f, textPaint)
-        canvas.drawText("▼", centerX, bottom - PAN_ARROW_TEXT_PX * 0.35f, textPaint)
-        canvas.drawText("◀", left + PAN_ARROW_TEXT_PX * 0.7f, centerY + PAN_ARROW_TEXT_PX * 0.35f, textPaint)
-        canvas.drawText("▶", right - PAN_ARROW_TEXT_PX * 0.7f, centerY + PAN_ARROW_TEXT_PX * 0.35f, textPaint)
-        buttonPaint.color = AMBER_DIM
-        canvas.drawCircle(centerX, centerY, PAN_ARROW_TEXT_PX * 0.22f, buttonPaint)
-        textPaint.textSize = PAN_LABEL_TEXT_PX
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.color = AMBER_DIM
-        canvas.drawText("平移星图", left, top - 10f, textPaint)
-    }
-
-    /** 缩放滑块：竖槽 + 上下提示；手柄由实体层单独画（拖动时不重画贴图）。 */
-    private fun drawZoomTrack(canvas: Canvas, zoomThumb: Double) {
+    /** 两个可动手柄均由实体层绘制，拖动不重建贴图。 */
+    private fun drawZoomTrack(canvas: Canvas) {
         val rect = ImmersiveHudLayout.zoomTrackRect()
         val width = HUD_WIDTH_PX.toFloat()
         val height = HUD_HEIGHT_PX.toFloat()
@@ -424,13 +400,9 @@ internal class ImmersiveChartTextures(
         canvas.drawLine(left + 4f, centerY, right - 4f, centerY, framePaint)
         textPaint.textAlign = Paint.Align.CENTER
         textPaint.textSize = PAN_LABEL_TEXT_PX
-        textPaint.color = AMBER_DIM
+        textPaint.color = AMBER
         canvas.drawText("放大", frame.centerX(), top - 10f, textPaint)
         canvas.drawText("缩小", frame.centerX(), bottom + PAN_LABEL_TEXT_PX * 1.3f, textPaint)
-        // 当前滑块位置用一个短刻度提示（真正的手柄是实体，不受 alpha test 影响）
-        val thumbY = bottom - (bottom - top) * zoomThumb.coerceIn(0.0, 1.0).toFloat()
-        buttonPaint.color = AMBER
-        canvas.drawRect(left + 2f, thumbY - 3f, right - 2f, thumbY + 3f, buttonPaint)
     }
 
     /**
@@ -804,8 +776,8 @@ internal class ImmersiveChartTextures(
         /** 标签页基线。 */
         const val HUD_TAB_BASELINE_PX = 46f
 
-        /** 文字阴影半径（像素）：没有底板时靠它把字从星空 / 雾里拎出来。 */
-        const val HUD_TEXT_SHADOW_PX = 6f
+        /** 未选中标签仍需在亮背景上可读。 */
+        val TAB_TEXT: Int = Color.rgb(238, 222, 187)
 
         /** 按钮文字字号。 */
         const val HUD_BUTTON_TEXT_PX = 26f
@@ -816,11 +788,8 @@ internal class ImmersiveChartTextures(
         /** 星系贴片边长（像素）。 */
         const val GALAXY_SIDE_PX = 128
 
-        /** 平移面板箭头字号。 */
-        const val PAN_ARROW_TEXT_PX = 44f
-
         /** 平移 / 缩放的小标题字号。 */
-        const val PAN_LABEL_TEXT_PX = 18f
+        const val PAN_LABEL_TEXT_PX = 24f
 
         /** 搜索框字号。 */
         const val SEARCH_FIELD_TEXT_PX = 26f

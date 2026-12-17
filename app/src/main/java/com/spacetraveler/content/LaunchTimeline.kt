@@ -38,16 +38,17 @@ internal class LaunchTimeline {
     var progress = 0f
         private set
     private var sinceClick = 0f
+    private var sincePreload = 0f
     private var sinceFull = 0f
-    private var sincePlaced = 0f
     val darkness get() = smooth(age / 2f)
     val canEnter get() = age >= 4.05f && !loading
     val panel get() = smooth((age - 3.65f) / .40f) * (1f - smooth(sinceClick / .24f))
-    val ring get() = loading && sinceClick >= .24f && !black
-    val light get() = 1f - smooth((sinceFull - .17f) / .42f)
-    val black get() = sinceFull >= .6f
-    val veil get() = (1f - light) * (1f - smooth((sincePlaced - .13f) / .82f))
-    val finished get() = sincePlaced >= .95f
+    val ring get() = loading && sinceClick >= .24f && !finished
+    val light get() = 1f - smooth(sincePreload / .6f)
+    val black get() = sincePreload >= .6f
+    val ringAlpha get() = 1f - smooth((sinceFull - .13f) / .82f)
+    val veil get() = (1f - light) * ringAlpha
+    val finished get() = sinceFull >= .95f
 
     fun enter(): Boolean {
         if (!canEnter) return false
@@ -60,8 +61,15 @@ internal class LaunchTimeline {
         age += dt
         if (!loading) return
         sinceClick += dt
-        if (sinceClick >= .24f) progress = maxOf(progress, minOf(completed, progress + dt * .82f, 1f))
+        if (!ring) return
+        // 前 75% 对应预载，黑幕后才能挂载舱内实体。等待布置时缓慢接近 96%，留出收尾。
+        val limit = when {
+            !black -> .75f * completed
+            !placed -> progress + (.96f - progress) * (1f - exp(-dt / 3f))
+            else -> 1f
+        }
+        progress = maxOf(progress, minOf(limit, progress + dt / 6f))
+        if (progress >= .75f && !black) sincePreload += dt
         if (progress >= 1f) sinceFull += dt
-        if (black && placed) sincePlaced += dt
     }
 }

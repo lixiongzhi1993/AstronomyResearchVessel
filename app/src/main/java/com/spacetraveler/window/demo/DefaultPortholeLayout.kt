@@ -10,6 +10,7 @@ import com.spacetraveler.window.session.PortholeRegistry
 import com.spacetraveler.window.shape.Point2
 
 private const val GOLDEN_RATIO = 1.618034f
+private const val DEFAULT_WIDTH_M = 2.2f
 
 /**
  * 首次有可用墙时提交一扇普通实窗。返回内容空间的窗心（米），只用于首次瞄准。
@@ -27,7 +28,7 @@ internal fun installDefaultPortholes(
     val style = PortholeStyle()
     val availableX = frame.halfWidthM - style.thickness.bandWidthM
     val availableY = frame.halfHeightM - style.thickness.bandWidthM
-    val x = minOf(.75f, availableX, availableY * GOLDEN_RATIO)
+    val x = minOf(DEFAULT_WIDTH_M / 2f, availableX, availableY * GOLDEN_RATIO)
     if (x < .15f) return null
     val y = x / GOLDEN_RATIO
     // 将水平视线投到墙面，给边框留出空间。窄墙等比缩小。

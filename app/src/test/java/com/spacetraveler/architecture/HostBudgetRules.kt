@@ -527,7 +527,7 @@ object HostBudgetRules {
             ),
             Budget(
                 file = "porthole/PortholeSpace.kt",
-                shape = Shape(importLines = 216, mutableFields = 135, functions = 236, packages = 14),
+                shape = Shape(importLines = 212, mutableFields = 134, functions = 234, packages = 14),
                 reason =
                     "R3（P1）：第二条巨类，窗内宇宙 / 天空层 / 球面代理 / T2 光栅 / 轨道环 / " +
                         "黑洞全在一个类里。本轮只上闸，拆分等 R3 单独一轮。" +
@@ -586,11 +586,10 @@ object HostBudgetRules {
                         "也必须随代理一起被 `clearPlanetSphereProxies` 释放 —— 全是本类的私有状态。同轮 " +
                         "`ensurePlanetProxyEntity` 改签名（多传 `skinTexture`）与 " +
                         "`isTerrainActive(): Boolean` → `terrainOwnedBodyOrNull(): String?` 的谓词改写都是净 0，不占增量。",
-                measuredOn = "2026-12-16",
+                measuredOn = "2026-12-17",
                 nextSlice =
-                    "透镜逻辑已拆至 SkyLensRig，眩光角径和颜色合并，本次收紧 1 条导入、2 个字段和 2 个函数。下一步把天空层（`SkyLayers` / `SkyDome` 的调度与状态）摘成 `PortholeSkyStack`；" +
-                        "2026-12-06 新增的 `proceduralStar*` 三个字段与 `pumpProceduralStars` 等" +
-                        "五个函数随之迁出；import 216 → 211 是清掉 6 个未使用 import 后回填的实测值",
+                    "2026-12-17 天空建件与透镜帧注册移出宿主，收紧 4 个导入、1 个字段与 1 个函数。" +
+                        "下一步将天空层队列和挂载状态迁出 PortholeSpace。",
             ),
         )
 }

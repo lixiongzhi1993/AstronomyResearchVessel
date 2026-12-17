@@ -12,7 +12,7 @@ package com.spacetraveler.blackhole
  * 一次 512² 烘焙在模拟器上实测 **≈ 5.6 s**（2026-11-25，`BLACKHOLE:` 日志）。
  * 放在帧循环里就是一帧卡 5.6 s —— 抵达动画会被硬生生冻住，违反"逐帧渐变"的要求。
  * 所以像素计算搬到**后台线程**（[com.spacetraveler.blackhole.adapter.BlackHoleLensBakeJob]），
- * 帧线程只做 `Bitmap.setPixels` + `TextureResource.create`。
+ * 贴图由独占后台任务逐张创建，空间线程在整组可用后切换。
  *
  * 分层之后两边都能测：像素数组在 JVM 上断言（阴影区纯黑、有亮环、可复算），
  * 平台那一侧只负责搬运。

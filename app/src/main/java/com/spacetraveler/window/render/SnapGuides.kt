@@ -43,9 +43,13 @@ internal fun gridLines(surface: HostSurface): List<PlaneTriangle> = buildList {
     }
 }
 
-/** One mesh per scanned surface. Only transforms and colour change during a grab. */
+// 同一平面重新扫描后可能扩大或出现缺口。仅位置和朝向改变时可以复用局部网格。
+internal fun HostSurface.sameGridAs(other: HostSurface): Boolean =
+    frame.halfWidthM == other.frame.halfWidthM && frame.halfHeightM == other.frame.halfHeightM &&
+        patches == other.patches
+
 internal class SnapGuides(private val content: SpatialViewContent) {
-    private class Grid(val root: Entity, val lines: PortholeSurface, val ink: UnlitMaterial) {
+    private class Grid(val root: Entity, val lines: PortholeSurface, val ink: UnlitMaterial, val source: HostSurface) {
         var frame: PlaneFrame? = null
         var ready = false
         fun close() {
@@ -74,11 +78,18 @@ internal class SnapGuides(private val content: SpatialViewContent) {
             ink.close()
             return null
         }
-        return Grid(root, lines, ink)
+        return Grid(root, lines, ink, surface)
     }
 
     fun show(surfaces: List<HostSurface>, target: HostSurface?) {
-        for (id in grids.keys.filter { key -> surfaces.none { it.planeId == key } }) grids.remove(id)?.close()
+        val active = grids.iterator()
+        while (active.hasNext()) {
+            val (id, grid) = active.next()
+            if (surfaces.none { it.planeId == id && it.sameGridAs(grid.source) }) {
+                active.remove()
+                grid.close()
+            }
+        }
         for (surface in surfaces) {
             val grid = grids[surface.planeId] ?: (create(surface) ?: continue).also { grids[surface.planeId] = it }
             val frame = surface.frame

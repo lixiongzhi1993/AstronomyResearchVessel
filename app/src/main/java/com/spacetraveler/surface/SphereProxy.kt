@@ -95,6 +95,12 @@ object SphereProxy {
     /** 细档细分级别（20,480 面）：θ ≥ 40° 时用。 */
     const val FINE_SUBDIVISION = 5
 
+    /** 遮挡球只需轮廓。L3 的 1,280 面内切半径为外接半径的 99.547%。 */
+    internal const val OCCLUDER_SUBDIVISION = 3
+
+    /** L4 最靠内的面距球心 0.99886R，任意相对旋转下至少留 0.01886R 的深度间隔。 */
+    internal const val OCCLUDER_RADIUS_RATIO = 0.98
+
     /** 切换到细档的半角阈值（弧度）：40°。依据见类注释的弓高估算。 */
     val FINE_SUBDIVISION_HALF_ANGLE_RAD: Double = Math.toRadians(40.0)
 
@@ -136,7 +142,7 @@ object SphereProxy {
         // 高度表取该天体的云壳（火星 15–25 km 等），与 T2 / T3 同一份。
         val clouds = CloudField.Sampler(body.seed, CloudDeck.of(AtmosphereProfile.of(body)))
         val cloudFootprintRad = edgeAngleRad(subdivision)
-        return buildColored(subdivision = subdivision, atlasFaceSize = atlasFaceSize) { direction ->
+        return buildColored(subdivision = subdivision, atlasFaceSize = atlasFaceSize, textured = shadeOnly) { direction ->
             vertexColorAt(
                 field = field,
                 body = body,
@@ -240,12 +246,17 @@ object SphereProxy {
     private inline fun buildColored(
         subdivision: Int,
         atlasFaceSize: Int = BodySkinAtlasBake.DEFAULT_FACE_SIZE,
+        textured: Boolean = false,
         colorOf: (DoubleVec3) -> LinearRgb,
     ): SphereProxyMesh {
         require(subdivision in 0..6) { "细分级别必须在 0..6，收到 $subdivision" }
-        val vertices = Icosphere.vertices(subdivision)
-        val faces = Icosphere.indices(subdivision)
-        val vertexCount = vertices.size
+        // 图集每面独立顶点，边界位置重合但 UV 分属不同槽，三角形永不跨槽插值。
+        // 每面 20² / 40² 格，与原 L4 / L5 三角形预算相近。
+        val cells = (1 shl subdivision) * 5 / 4
+        val stride = cells + 1
+        val vertices = if (textured) null else Icosphere.vertices(subdivision)
+        val faces = if (textured) atlasIndices(cells) else Icosphere.indices(subdivision)
+        val vertexCount = vertices?.size ?: (6 * stride * stride)
 
         val positions = FloatArray(vertexCount * 3)
         val normals = FloatArray(vertexCount * 3)
@@ -253,7 +264,12 @@ object SphereProxy {
         val uvs = FloatArray(vertexCount * 2)
 
         for (index in 0 until vertexCount) {
-            val direction = vertices[index]
+            val face = index / (stride * stride)
+            val x = index % stride
+            val y = index / stride % stride
+            val direction = vertices?.get(index) ?: TerrainChunkKey.faceDirection(
+                face, (2 * x - cells).toDouble() / cells, (2 * y - cells).toDouble() / cells,
+            )
             val base = index * 3
             // 单位球：位置即法线
             positions[base] = direction.x.toFloat()
@@ -267,9 +283,11 @@ object SphereProxy {
             colors[base] = color.red
             colors[base + 1] = color.green
             colors[base + 2] = color.blue
-            // P1：UV 由**方向**推出（不是由 icosphere 的顶点序号），因此图集按面
-            // 横向拼接后，代理与 S 壳（立方球）在同一个方向采到同一个纹素
-            val uv = CubeSphereAtlas.packedUvOf(direction, atlasFaceSize)
+            val uv = if (textured) {
+                CubeSphereAtlas.uvOf(face, x.toDouble() / cells, y.toDouble() / cells, atlasFaceSize)
+            } else {
+                CubeSphereAtlas.packedUvOf(direction, atlasFaceSize)
+            }
             uvs[index * 2] = uv[0]
             uvs[index * 2 + 1] = uv[1]
         }
@@ -281,6 +299,22 @@ object SphereProxy {
             indices = faces,
             uvs = uvs,
         )
+    }
+
+    private fun atlasIndices(cells: Int): IntArray {
+        val stride = cells + 1
+        val indices = IntArray(36 * cells * cells)
+        var next = 0
+        for (face in 0 until 6) for (y in 0 until cells) for (x in 0 until cells) {
+            val i = (face * stride + y) * stride + x
+            indices[next++] = i
+            indices[next++] = i + 1
+            indices[next++] = i + stride
+            indices[next++] = i + 1
+            indices[next++] = i + stride + 1
+            indices[next++] = i + stride
+        }
+        return indices
     }
 
     /**

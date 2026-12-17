@@ -77,7 +77,7 @@ object ImmersiveHud {
     /** 选中菜单里按钮之间的间距（米）。 */
     const val MENU_BUTTON_GAP_M: Double = 0.006
 
-    /** HUD 的两页标签（需求第 9 条）。 */
+    /** HUD 的三页标签（需求第 9 条）。 */
     val tabs: List<ImmersiveHudTab> = ImmersiveHudTab.entries
 
     /**
@@ -135,17 +135,8 @@ enum class ImmersiveHudAction(val displayName: String) {
     /** 删除选中的航点（正在跃迁的航点不可删）。 */
     DELETE_WAYPOINT("删除航点"),
 
-    /** 平移面板：沿当前 HUD 附着面的"上"方向平移星图。 */
-    PAN_UP("上"),
-
-    /** 平移面板：下。 */
-    PAN_DOWN("下"),
-
-    /** 平移面板：左。 */
-    PAN_LEFT("左"),
-
-    /** 平移面板：右。 */
-    PAN_RIGHT("右"),
+    /** 连续平移轮盘，松手时只回正手柄。 */
+    PAN_PAD("平移星图"),
 
     /** 缩放滑块：按下 / 拖动时按落点连续缩放（松开后滑块回中，缩放不回退）。 */
     ZOOM_SLIDER("缩放"),

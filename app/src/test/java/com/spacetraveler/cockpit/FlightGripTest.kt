@@ -51,9 +51,16 @@ class FlightGripTest {
         for (end in listOf(0f, 1f)) {
             val deck = CockpitControlDeck()
             var step = deck.step(end, 0.4f, 0.6f, tier, 0.5f, 0.0, 0.05f)
+            // 手已经越界，先走满正常行程，滑架抵达卡位后才震动。
+            val travelSeconds = if (end == 0f) 2 else 4
+            repeat(travelSeconds * 20) {
+                assertFalse(step.shaking)
+                assertNull(ThrottleFeedback.bar(step.lever, tier))
+                step = deck.step(end, 0.4f, 0.6f, tier, step.lever, (it + 1) * 0.05, 0.05f)
+            }
             assertTrue(step.shaking)
             assertNull(ThrottleFeedback.bar(step.lever, tier))
-            repeat(22) { step = deck.step(end, 0.4f, 0.6f, tier, step.lever, it * 0.05, 0.05f) }
+            repeat(22) { step = deck.step(end, 0.4f, 0.6f, tier, step.lever, travelSeconds + (it + 1) * 0.05, 0.05f) }
             assertEquals(if (end == 0f) ThrottleFeedback.Bar.REAR else ThrottleFeedback.Bar.FRONT,
                 ThrottleFeedback.bar(step.lever, tier))
             assertEquals(0.4f, requireNotNull(step.channels).pitch, 1e-5f)

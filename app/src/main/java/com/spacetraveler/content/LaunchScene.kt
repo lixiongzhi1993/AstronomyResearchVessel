@@ -18,15 +18,17 @@ import com.spacetraveler.navigation.SolarSystemOpening
 import com.spacetraveler.room.RoomScan
 import com.spacetraveler.room.RoomScanOutcome
 import com.spacetraveler.room.RoomScanPhase
+import com.spacetraveler.sound.adapter.LaunchMusic
 import com.spacetraveler.tablet.PortholeEditorHost
-import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
 
 /** 启动和进舱复用同一 SpatialView，不跨 Stage 搬追踪坐标。 */
 internal class LaunchScene {
     val timeline = LaunchTimeline()
+    val music = LaunchMusic()
     var panelAmount by mutableFloatStateOf(0f)
     var progress by mutableFloatStateOf(0f)
-    var light by mutableFloatStateOf(1f)
+    var ringAlpha by mutableFloatStateOf(1f)
+    var ringAngle by mutableFloatStateOf(0f)
     var ringVisible by mutableStateOf(false)
     var linkError by mutableStateOf(false)
     var loading by mutableStateOf(false)
@@ -49,6 +51,7 @@ internal class LaunchScene {
         this.navigator = navigator
         mount = bind
         editor.stageFrame = StageToContentFrame(content)
+        music.start(context.assets)
         rig = LaunchRig(context, content, checkNotNull(panel))
         Log.i("SpaceTraveler", "LAUNCH: 开场就绪")
     }
@@ -57,7 +60,7 @@ internal class LaunchScene {
         if (!timeline.canEnter) return
         linkError = runCatching {
             val nav = checkNotNull(navigator)
-            BrowserWindowOwner.state.navigateTo("resource://android/assets/browser/credits.html", "鸣谢列表")
+            BrowserWindowOwner.state.navigateTo("resource://android/assets/browser/credits.html", "资源引用鸣谢")
             nav.openWindowContainer(MediaPanelSpec.WINDOW_ID, MediaPanelSpec.WINDOW_TAG)
             openedCredits = true
         }.onFailure { Log.w("SpaceTraveler", "LAUNCH: 鸣谢页打开失败", it) }.isFailure
@@ -81,6 +84,7 @@ internal class LaunchScene {
     }
 
     fun tick(editor: PortholeEditorHost, dt: Float) {
+        if (finished) return music.updateVolume()
         val layer = rig ?: return
         val now = SystemClock.elapsedRealtime()
         val elapsed = now - clickedMs
@@ -100,27 +104,36 @@ internal class LaunchScene {
         panelAmount = timeline.panel
         ringVisible = timeline.ring
         progress = timeline.progress
-        light = timeline.light
+        ringAlpha = timeline.ringAlpha
+        if (ringVisible) ringAngle = (timeline.age * 120f) % 360f
         val viewer = editor.baseViewerPose()
         layer.render(viewer, timeline, dt)
         if (timeline.black && blackMs == 0L) {
             blackMs = now
             Log.i("SpaceTraveler", "LAUNCH: 全黑，开始布置")
-            if (editor.initialFlightSave == null) {
-                val earth = SolarSystemOpening.skyRotation(viewer.forward).rotate(SolarSystemOpening.earthStageDirection)
-                editor.flightSound?.opening?.play(layer.content, viewer.eyeM + earth * PORTHOLE_SKY_RADIUS_M)
-            }
             mount?.invoke()
             mount = null
         }
         if (timeline.finished) {
             Log.i("SpaceTraveler", "LAUNCH: 揭幕完成 ready=${editor.cabinPlaced}")
+            val crossfade = music.fadeOut(now)
+            val opening = editor.flightSound?.opening
+            if (editor.initialFlightSave == null && opening != null) {
+                val earth = SolarSystemOpening.skyRotation(viewer.forward).rotate(SolarSystemOpening.earthStageDirection)
+                opening.play(layer.content, opening.emitterPosition(viewer.eyeM, earth),
+                    fadeInStart = if (crossfade) now else null)
+            }
             finished = true
-            release()
+            releaseVisuals()
         }
     }
 
     fun release() {
+        music.close()
+        releaseVisuals()
+    }
+
+    private fun releaseVisuals() {
         rig?.close()
         rig = null
         navigator = null

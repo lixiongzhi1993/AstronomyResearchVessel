@@ -2,6 +2,7 @@ package com.spacetraveler.surface
 
 import com.spacetraveler.celestial.appearance.CloudField
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.Icosphere
 import com.spacetraveler.planet.BodyScale
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
@@ -32,6 +33,40 @@ class SphereProxyTest {
 
     /** 地形场（只用于顶点色，不影响几何）。 */
     private val field = TerrainHeightField.forBody(earth)
+
+    /** 实际三角面到球心的最小距离。保留符号，同时检查所有面的绕向。 */
+    private fun inradius(level: Int): Double {
+        val vertices = Icosphere.vertices(level)
+        val indices = Icosphere.indices(level)
+        return (indices.indices step 3).minOf { i ->
+            val a = vertices[indices[i]]
+            val b = vertices[indices[i + 1]]
+            val c = vertices[indices[i + 2]]
+            a.dot((b - a).cross(c - a).normalized())
+        }
+    }
+
+    @Test
+    fun `任意相对旋转下内球顶点都在两档外球面以内`() {
+        val level = SphereProxy.OCCLUDER_SUBDIVISION
+        assertEquals(1280, Icosphere.indices(level).size / 3)
+        val radius = SphereProxy.OCCLUDER_RADIUS_RATIO
+        val maxRadius = Icosphere.vertices(level).maxOf { it.length() } * radius
+        for (outer in listOf(SphereProxy.COARSE_SUBDIVISION, SphereProxy.FINE_SUBDIVISION)) {
+            assertTrue(inradius(outer) - maxRadius >= .018)
+        }
+    }
+
+    @Test
+    fun `内球减面后在六十度半角内保留至少九成二的立体角覆盖`() {
+        val inner = inradius(SphereProxy.OCCLUDER_SUBDIVISION) * SphereProxy.OCCLUDER_RADIUS_RATIO
+        for (degrees in 2..60) {
+            val angle = Math.toRadians(degrees.toDouble())
+            val covered = kotlin.math.asin(inner * kotlin.math.sin(angle))
+            val fraction = (1 - kotlin.math.cos(covered)) / (1 - kotlin.math.cos(angle))
+            assertTrue("half=$degrees coverage=$fraction", fraction >= .92)
+        }
+    }
 
     /** 粗档：5,120 个三角形、2,562 个顶点（二十面体细分 4 次）。 */
     @Test

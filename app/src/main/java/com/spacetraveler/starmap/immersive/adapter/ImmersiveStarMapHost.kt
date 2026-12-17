@@ -4,7 +4,10 @@ import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.interaction.SpatialSurface
 import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.starmap.immersive.ImmersiveHudDrag
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
@@ -199,6 +202,37 @@ class ImmersiveStarMapHost(
      * 谁先读谁得，见 [PortholeEditorHost] 的帧序）。
      */
     private var lastHudHit: ImmersiveHudHit? = null
+    private val hudDrag = ImmersiveHudDrag()
+    var hudDragHand: HandSide? = null
+        private set
+    val draggingHud get() = hudDrag.active
+
+    // 平台回调只投递。拖动由捏合/扳机从按下沿持有，松手生成的 tap 不能再点一次。
+    private var pendingTap: ImmersiveHudHit? = null
+    val hudSurface: SpatialSurface = object : SpatialSurface {
+        override val surfaceId = "chart.hud"
+
+        private fun hit(pointM: Vec3): ImmersiveHudHit? {
+            val current = rig ?: return null
+            if (!visible || !current.hudVisible) return null
+            return ImmersiveHudPointer.atPoint(
+                lastHudPose ?: return null, anchor.localPoint(pointM), current.hudTab, hudContext(),
+            )
+        }
+
+        override fun contains(pointM: Vec3) = hit(pointM) != null
+
+        override fun consume(pointM: Vec3): Boolean {
+            if (rig?.hudCurrent != true || hudDrag.active) return false
+            val hit = hit(pointM) ?: return false
+            val action = (hit.target as? ImmersiveHudLayout.Target.Button)?.action
+            if (hit.target == null || action == ImmersiveHudAction.PAN_PAD || action == ImmersiveHudAction.ZOOM_SLIDER) {
+                return false
+            }
+            pendingTap = hit
+            return true
+        }
+    }
 
     /** 最近一帧的玩家眼位（**内容空间**米）：chart place 的相对偏移以它为原点。 */
     private var lastEyeM: Vector3? = null
@@ -300,7 +334,12 @@ ull 容器不会换算，调用方负责给已换算的值。
     fun setVisible(visible: Boolean): Boolean {
         if (this.visible == visible) return false
         this.visible = visible
-        if (!visible) dragging = false
+        if (!visible) {
+            dragging = false
+            pendingTap = null
+            releaseHud()
+            lastHudPose = null
+        }
         menuUnderGaze = false
         lastScene = null
         lastHudHit = null
@@ -337,6 +376,9 @@ ull = 没有手柄位姿。
         rebuild: Boolean = true,
         gazeRay: ImmersivePickRay? = null,
         navigating: Boolean = false,
+        heldHandM: Vec3? = null,
+        triggerHeld: Boolean = false,
+        allowHudInput: Boolean = true,
     ) {
         if (released) return
         if (session.state.navigating != navigating) {
@@ -363,6 +405,25 @@ ull = 没有手柄位姿。
         if (content == null) return
         val rigNow = rig ?: return
 
+        val tap = pendingTap
+        pendingTap = null
+        if (tap != null && allowHudInput && visible && rigNow.hudCurrent && !hudDrag.active) {
+            Log.i(TAG, "IMMERSIVE: 平台点击 → " + activateHud(tap, rigNow.hudTab))
+        }
+        val controlsEnabled = allowHudInput && visible && rigNow.hudCurrent &&
+            rigNow.hudTab == ImmersiveHudTab.SETTINGS && session.interactionEnabled && hudForced != false
+        val zooming = hudDrag.zoom != null
+        val pan = hudDrag.step(
+            deltaSeconds.toFloat(), lastHudPose.takeIf { controlsEnabled },
+            heldHandM?.let(anchor::localPoint), if (triggerHeld) localRayOf(eyeM) else null,
+        )
+        if (!hudDrag.byHand) hudDragHand = null
+        if (pan.lengthSquared() > 0f) session.dragChartBy(pan)
+        val slider = hudDrag.zoom
+        if (slider != null && kotlin.math.abs(slider - zoomThumb) > 0.001f) zoomToThumb(slider)
+        if (slider == null && zooming) releaseSlider()
+        rigNow.setZoomThumb(zoomThumb.toDouble())
+        rigNow.panDeflection = hudDrag.knob
         if (!visible && !session.state.awaitingWorld && lastBuiltState === session.state) return
         // 握持和过渡期间不能让压力降频把手势显示拖到 1 Hz。
         val refresh = rebuild || baseSceneCache.cachedScene == null || session.state !== lastBuiltState || anchorSliding
@@ -410,6 +471,7 @@ ull = 没有手柄位姿。
         val localEye = base.second
         // 手柄指向：射线换成立方体本地坐标后与面板求交（纯几何，见 ImmersiveHudPointer）
         val hudPose = scene.hud.takeIf { visible }
+        if (hudPose?.face != lastHudPose?.face) releaseHud()
         lastHudPose = hudPose
         val localRay = localRayOf(eyeM)
         lastHudHit = null
@@ -430,7 +492,8 @@ ull = 没有手柄位姿。
         rigNow.setSearchState(
             searchMode, searchQuery, searchResults.size, searchResultLabels(), pending = searchPending,
         )
-        val menuHit = gazeRay?.let { ImmersiveMenuLayout.hit(scene, anchor.localRay(it)) }
+        val menuHit = gazeRay?.takeUnless { hudDrag.active || (lastHudHit != null && rigNow.hudVisible) }
+            ?.let { ImmersiveMenuLayout.hit(scene, anchor.localRay(it)) }
         // 遮罩每帧使用当前眼位，不能等星表降频重投影才消失。
         rigNow.frame(scene, localEye, menuHit, if (refresh) localEye else anchor.localPoint(eyeM.toVec3()))
         menuUnderGaze = rigNow.menuVisible && menuHit != null
@@ -470,7 +533,7 @@ ull = 没有手柄位姿。
             }
             is ImmersiveChartCommand.HudPanel -> {
                 rig?.setHudPanelHidden(!command.visible)
-                "HUD 面板${if (command.visible) "显示" else "隐藏"}（光标 / 悬停 / 命中不动）"
+                "HUD 面板${if (command.visible) "显示" else "隐藏"}（保留光标和悬停，空间点击随显隐切换）"
             }
             is ImmersiveChartCommand.HudBlink -> {
                 rig?.setHudPanelBlink(command.enabled)
@@ -612,7 +675,12 @@ ull = 没有手柄位姿。
         }
         val snapshot = routePort.read()
         val id = ChartFlightMap.flightId(parent.id) ?: parent.id.removePrefix("local/")
-        val targets = if (snapshot.systemId == id) snapshot.bodies else ChartFlightMap.bodies(id)
+        val targets = if (snapshot.systemId == id) {
+            snapshot.bodies
+        } else {
+            val system = ChartFlightMap.path(id, catalogProvider(), virtualBodies()).lastOrNull { it.id == id }
+            ChartFlightMap.bodies(id, system?.direction ?: Vec3.FORWARD)
+        }
         return ChartFlightMap.bodyItems(parent, targets, session.params.cubeHalfEdgeM)
     }
 
@@ -721,11 +789,21 @@ ull = 没有手柄位姿。
         return ""
     }
 
-    /** 先对当前看得见的菜单求交。整张面板都截获按下沿，面板外才检查捏合点。 */
-    fun pinch(pointM: Vec3?, gaze: ImmersivePickRay): Boolean {
+    /** 外侧面板优先。按钮只等平台落点，轮盘和滑条锁定发起拖动的手。 */
+    fun pinch(pointM: Vec3?, gaze: ImmersivePickRay, side: HandSide, allowPick: Boolean): Boolean {
         val currentRig = rig ?: return false
         if (!visible) return false
         val scene = lastScene
+        val pose = lastHudPose
+        if (pose != null && currentRig.hudVisible) {
+            val hit = ImmersiveHudPointer.hit(pose, anchor.localRay(gaze), currentRig.hudTab, hudContext())
+            if (hit != null) {
+                if (pointM != null && currentRig.hudCurrent && session.interactionEnabled &&
+                    hudDrag.begin(pose, hit, anchor.localPoint(pointM))
+                ) hudDragHand = side
+                return true
+            }
+        }
         if (scene != null && currentRig.menuVisible) {
             val hit = ImmersiveMenuLayout.hit(scene, anchor.localRay(gaze))
             if (hit != null) {
@@ -744,7 +822,7 @@ ull = 没有手柄位姿。
                 return true
             }
         }
-        if (pointM == null || !session.interactionEnabled) return false
+        if (!allowPick || pointM == null || !session.interactionEnabled) return false
         val local = anchor.localPoint(pointM)
         refreshStructures()
         if (!session.pinch(local, structures, scene?.selection?.focus)) return false
@@ -771,7 +849,13 @@ ull = 没有手柄位姿。
      * 落在面板**空白处**也算命中（玩家指着这块面板，点击就该归它）——
      * 那时 [clickHud] 会回"指向点在 HUD 空白处"，不会误触别的按钮。
      */
-    fun hudHitUnderPointer(): Boolean = visible && lastHudHit != null
+    fun hudHitUnderPointer(): Boolean = visible && rig?.hudVisible == true && lastHudHit != null
+
+    fun releaseHud() {
+        if (hudDrag.zoom != null) releaseSlider()
+        hudDrag.release()
+        hudDragHand = null
+    }
 
     /**
      * 真实扳机点击（与 `chart click` 走同一条 [clickHud]）。
@@ -779,7 +863,14 @@ ull = 没有手柄位姿。
      * 别在组合根里另写一份命中逻辑：调试通道与真实手柄必须落在同一个按钮上，
      * 否则"调试能点、真机点不到"这类差异永远查不出来。
      */
-    fun clickHudFromTrigger(): String = clickHud()
+    fun clickHudFromTrigger(): String {
+        val pose = lastHudPose ?: return "面板已收起"
+        val hit = lastHudHit ?: return "未指向面板"
+        val current = rig ?: return "面板未就绪"
+        if (!current.hudCurrent) return "等待面板更新"
+        if (session.interactionEnabled && hudDrag.begin(pose, hit)) return "开始拖动"
+        return activateHud(hit, current.hudTab)
+    }
 
     fun dragWaypoint(held: Boolean, claim: () -> Boolean): Boolean {
         val draft = waypointDraft
@@ -832,6 +923,10 @@ ull = 没有手柄位姿。
             page = page,
             context = hudContext(),
         ) ?: return "指向没落在 HUD 上（射线与面板无交点，或交点在面板外）"
+        return activateHud(hit, page)
+    }
+
+    private fun activateHud(hit: ImmersiveHudHit, page: ImmersiveHudTab): String {
         if (session.state.navigating && page != ImmersiveHudTab.ROUTE &&
             (hit.target as? ImmersiveHudLayout.Target.Tab)?.tab != ImmersiveHudTab.ROUTE
         ) return "导航中仅可查看航线、移除非当前站或停止并清空"
@@ -847,7 +942,7 @@ ull = 没有手柄位姿。
             is ImmersiveHudLayout.Target.Stop -> selectStop(target.index)
             is ImmersiveHudLayout.Target.RouteButton -> routeButton(target.command)
             is ImmersiveHudLayout.Target.Result -> focusSearchResult(target.index)
-            is ImmersiveHudLayout.Target.Button -> performHudAction(target.action, hit.u, hit.v)
+            is ImmersiveHudLayout.Target.Button -> performHudAction(target.action, hit.v)
         }
     }
 
@@ -855,13 +950,11 @@ ull = 没有手柄位姿。
      * HUD 按钮的动作（与同名的 `chart` 指令走**同一条**会话写路径）。
      *
      * @param action 按钮
-     * @param u 命中点归一化横向 UV（滑块 / 平移要按落点判断方向）
      * @param v 命中点归一化纵向 UV
      * @return 一行回执
      */
     private fun performHudAction(
         action: ImmersiveHudAction,
-        u: Double = 0.5,
         v: Double = 0.5,
     ): String = when (action) {
         ImmersiveHudAction.ALIGN_CHART -> alignmentReply("星图对齐", session.align())
@@ -877,10 +970,7 @@ ull = 没有手柄位姿。
                 deleteSelectedWaypoint()
             }
         }
-        ImmersiveHudAction.PAN_UP -> panByFace(0.0, 1.0)
-        ImmersiveHudAction.PAN_DOWN -> panByFace(0.0, -1.0)
-        ImmersiveHudAction.PAN_LEFT -> panByFace(-1.0, 0.0)
-        ImmersiveHudAction.PAN_RIGHT -> panByFace(1.0, 0.0)
+        ImmersiveHudAction.PAN_PAD -> "按住轮盘并拖动"
         ImmersiveHudAction.ZOOM_SLIDER -> zoomBySlider(v)
         ImmersiveHudAction.SEARCH_BACKSPACE -> {
             searchQuery = searchQuery.dropLast(1)
@@ -897,27 +987,6 @@ ull = 没有手柄位姿。
         ImmersiveHudAction.SEARCH_BACK_TO_KEYS -> {
             searchMode = ImmersiveHudLayout.SearchMode.KEYBOARD
             "返回键盘（查询「$searchQuery」）"
-        }
-    }
-
-    /**
-     * 按 HUD 面板的方向平移星图（需求第 9 条：以 HUD 附着的立方体平面为上下左右）。
-     *
-     * 面板的 `right` 是面内向右、`up` 是面内向上，所以按落点方向合成一个面内位移。
-     *
-     * @param rightSign 面内向右为正
-     * @param upSign 面内向上为正
-     * @return 一行回执
-     */
-    private fun panByFace(rightSign: Double, upSign: Double): String {
-        val pose = lastHudPose ?: return "HUD 没显示，平移动不了"
-        val delta = (pose.right * (PAN_STEP_M * rightSign).toFloat() +
-            pose.up * (PAN_STEP_M * upSign).toFloat())
-        val accepted = session.dragChartBy(delta)
-        return if (accepted) {
-            "平移 → ${session.state.panM.describe()}"
-        } else {
-            "现在不能平移（相位 ${session.state.phase}）"
         }
     }
 
@@ -1413,6 +1482,7 @@ ull = 没有手柄位姿。
             append(" 雾=${fog.inner.describe()}/${fog.outer.describe()} d=%.2f".format(Locale.US, fog.density))
             append(" HUD=${scene.hud?.let { "${it.face} d=%.2f m 倾角=%.0f°".format(Locale.US, it.distanceToPlayerM, ImmersiveHud.TILT_DEGREES) } ?: "不在触发区"}")
             append(" 指向=${describePointer(scene.hudPointer)}")
+            append(" 页=${rig?.hudTab} 轮盘=${hudDrag.knob} 滑块=$zoomThumb")
             append(" 航线=${route.stops.size} 站${if (route.inTransit) "（跃迁中）" else ""}")
             state.pose.lock?.let { lock ->
                 val center = lock.cell.center + state.panM
@@ -1437,13 +1507,6 @@ ull = 没有手柄位姿。
          * 又足够接近 1，即使半径不在最小值也不会把画面明显缩小。
          */
         const val SQUEEZE_PROBE_FACTOR: Double = 0.999
-
-        /**
-         * 设置页平移面板点一次的面内位移（米）。
-         *
-         * 5 cm ≈ 立方体（边长 1 m）的 1/20；手柄点按一次能看出移动，又不会一步跨过整个立方体。
-         */
-        const val PAN_STEP_M: Float = 0.05f
 
         /**
          * 缩放滑块的倍率底数：滑块每跨满整个轨道（0→1）对应 `base^exponent` 倍。

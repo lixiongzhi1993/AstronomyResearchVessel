@@ -1,0 +1,37 @@
+SpaceTraveler Astronomy Text Pack · 合并资料包
+整理日期：2026-12-14
+
+本文件汇总全部可再分发内容的署名与许可；各批详细署名见对应目录的 ATTRIBUTION.txt。
+
+一、公共领域（Public Domain）
+- NASA Science（science.nasa.gov）
+- NASA NSSDC Planetary Fact Sheets（nssdc.gsfc.nasa.gov）
+- NASA/WMAP Science Team（map.gsfc.nasa.gov）
+- NASA Exoplanet Archive PSCompPars（exoplanetarchive.ipac.caltech.edu）
+- HEASARC Abell Catalog（heasarc.gsfc.nasa.gov）
+- 说明：NASA 资料一般不受美国版权保护，使用须遵守 NASA Media Usage Guidelines；
+  本项目只使用了其中的文字事实与数值，并译为中文概括，未使用图像。
+
+二、CC BY 4.0
+- ESA/Hubble Word Bank（esahubble.org/wordbank）
+  署名：ESA/Hubble · 本项目中文概括
+  许可：https://creativecommons.org/licenses/by/4.0/
+- Cosmicflows-4（Tully et al. 2023, ApJ 944, 94；VizieR J/ApJ/944/94）
+  署名：Tully et al. 2023 · 本项目中文概括
+  许可：https://creativecommons.org/licenses/by/4.0/
+
+三、CC BY-SA 4.0
+- HYG Database v4.1（astronexus/HYG-Database）
+- OpenNGC（mattiaverga/OpenNGC）
+  署名：HYG Database v4.1 / OpenNGC · 本项目中文概括
+  许可：https://creativecommons.org/licenses/by-sa/4.0/
+  衍生说明：B 批（stars / deep sky / clusters / groups）是上述数据库的衍生作品，
+  按 CC BY-SA 4.0 相同方式共享。
+
+四、CC0 1.0
+- Wikidata（wikidata.org），经 QLever 端点查询，仅用于中文名称与交叉引用。
+
+五、限制
+- 不含任何图片、音频、视频、3D 模型或 Base64 媒体。
+- 不包含来自商业游戏或来源不明的素材。
+- 引用本资料包时请保留本文件与各批 SOURCES.md。

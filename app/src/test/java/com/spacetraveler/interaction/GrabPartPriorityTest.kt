@@ -38,10 +38,22 @@ class GrabPartPriorityTest {
     }
 
     @Test
-    fun `两个即时部位同时够得到时按登记序`() {
+    fun `两个操纵杆同时够得到时推杆优先`() {
         val chosen =
             GrabPartPriority.pick(listOf(GrabCatalog.throttleLever, GrabCatalog.joystickLever))
-        assertEquals(GrabCatalog.joystickLever, chosen)
+        assertEquals(GrabCatalog.throttleLever, chosen)
+    }
+
+    @Test fun objectOrderPrecedesActivationModeAndDistance() {
+        fun transient(id: String) = GrabPart(id, id, id, GrabMode.INSTANT, id)
+        val ordered = with(GrabCatalog) {
+            listOf(tablet, console, throttleLever, throttle, joystickLever, joystick, perch, musicBox,
+                transient(GrabPartPriority.RECORD), portholeGlass, porthole, starMap, transient(GrabPartPriority.CHART_PAN))
+        }
+        assertEquals(ordered, GrabPartPriority.order(ordered.reversed()))
+        for (i in ordered.indices) for (j in i + 1 until ordered.size) {
+            assertEquals(ordered[i], GrabPartPriority.pick(listOf(ordered[j], ordered[i])))
+        }
     }
 
     @Test

@@ -143,7 +143,7 @@ object ImmersiveChartMesh {
      * 菜单 / HUD 的内容画进贴图，实体只按位姿缩放。`doubleSided` 由几何层保证
      * （正反绕序各一份），所以背面看也是实体。
      */
-    fun unitQuad(): MeshModel = MeshModel(
+    fun unitQuad(color: Color4 = Color4.WHITE): MeshModel = MeshModel(
         positions = listOf(
             Vector3(-0.5f, 0.5f, 0f),
             Vector3(0.5f, 0.5f, 0f),
@@ -152,7 +152,7 @@ object ImmersiveChartMesh {
         ),
         triangleIndices = listOf(0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2),
         normals = List(4) { Vector3.FORWARD },
-        colors = List(4) { Color4.WHITE },
+        colors = List(4) { color },
         uv0 = listOf(
             Vector2(0f, 1f),
             Vector2(1f, 1f),

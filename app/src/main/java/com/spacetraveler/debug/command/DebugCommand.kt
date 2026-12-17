@@ -1059,8 +1059,7 @@ sealed interface DebugCommand {
     /**
      * 往草稿里加一个航点（`route add <名称|id>`）。
      *
-     * 走与导航页「加入锁定目标」**同一个**组合根方法：模拟器点不到 3D 面板按钮
-     * （KB C13），这条指令是按钮的替身，不是另一条实现路径。
+     * 与导航页「追加」共用同一方法，保留已有首站，新站默认飞越。
      *
      * @param query 本系天体的显示名或 id（精确匹配；带空格的名字整段传进来）
      */
@@ -1079,7 +1078,7 @@ sealed interface DebugCommand {
     /**
      * 启动**草稿**里的航线（`route start` 不带参数）。
      *
-     * 与导航页「开始航线」同一个组合根方法：校验用的也是本会话的星体表。
+     * 与导航页「开始航线」共用同一方法，空草稿可以直接使用当前瞄准目标。
      * 想现场试一条不落盘的航线，用带参数的 [StartRoute]。
      */
     data object StartDraftRoute : DebugCommand

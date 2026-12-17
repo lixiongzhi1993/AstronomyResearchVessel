@@ -2,6 +2,7 @@ package com.spacetraveler.cockpit
 
 import com.spacetraveler.cockpit.CockpitControlLayout.Button
 import com.spacetraveler.cockpit.CockpitControlLayout.Panel
+import com.spacetraveler.drive.ThrottleLever
 import com.spacetraveler.drive.ThrottleTier
 import com.spacetraveler.math.Vec3
 
@@ -17,7 +18,7 @@ import com.spacetraveler.math.Vec3
  * ## 一帧的权威顺序
  *
  * ```
- * 手抓推杆的杆位 ─┐
+ * 手位 → 匀速追随 ┐
  * 按钮命令的杆位 ─┼→ 取一个"指令杆位" → ThrottleLeverGate（卡位 / 震动 / 自动回零）
  * 外部改动（平板）─┘                     ↓
  *                                    写回 FlightControl ← 本类输出 lever
@@ -52,6 +53,12 @@ class CockpitControlDeck(
     /** 切模式那一刻的单调时钟（秒），用来算混合比例。 */
     private var modeBlendStartSeconds: Double = 0.0
 
+    /** 松手只停杆，实际速度仍要追到杆位。平板、航线等接管时退出。 */
+    private var cockpitThrottle = false
+
+    /** 退到低速后的同一次下拉不能再次把回中的杆拉成倒车。 */
+    private var returningFromDownshift = false
+
     /**
      * 一帧的输出。
      *
@@ -74,6 +81,9 @@ class CockpitControlDeck(
         val modeBlendFrom: CockpitStickMode? = null,
         val modeBlendAmount: Float = 1f,
         val visual: CockpitControlVisual,
+        /** 动力学追随的刻度，退档制动和回中时与机械杆位分开。null 表示外部控制。 */
+        val speedLever: Float? = null,
+        val manualThrottle: Boolean = false,
     )
 
     /**
@@ -82,6 +92,14 @@ class CockpitControlDeck(
      * @param button 被指着的按钮
      */
     fun hover(button: Button?) = affordance.hover(button)
+
+    /** 开始航线时清除先前速度按钮的余程及卡位。后续手动操作仍有优先权。 */
+    fun beginAutopilot(lever: Float) {
+        speed.cancel()
+        gate.snapTo(lever)
+        cockpitThrottle = false
+        returningFromDownshift = false
+    }
 
     /**
      * 处理一次按钮按下。
@@ -144,7 +162,7 @@ class CockpitControlDeck(
     /**
      * 推进一帧。
      *
-     * @param handLever 手抓推杆给出的杆位 `0..1`；`null` = 没有手抓
+     * @param handLever 手在滑轨上投影的目标杆位 `0..1`；`null` = 没有手抓
      * @param handStickPitch 手推摇杆的前后输入 `-1..1`（+1 = 回拉）；`null` = 没有手推
      * @param handStickYaw 手推摇杆的左右输入 `-1..1`（+1 = 右推）
      * @param tier 当前档位
@@ -160,23 +178,47 @@ class CockpitControlDeck(
         externalLever: Float,
         nowSeconds: Double,
         deltaSeconds: Float,
+        autopilot: Boolean = false,
     ): Step {
+        if (handLever == null || handLever >= ThrottleLever.ZERO_SPEED_POSITION) {
+            returningFromDownshift = false
+        } else if (tier == ThrottleTier.SUBLIGHT && ThrottleLever.isInDownshiftZone(gate.position)) {
+            returningFromDownshift = true
+        }
         val desired =
             when {
                 handLever != null -> {
                     // 手抓推杆 = 手动接管：按钮命令立刻作废
                     speed.cancel()
-                    handLever.coerceIn(0f, 1f)
+                    if (returningFromDownshift) ThrottleLever.ZERO_SPEED_POSITION
+                    else ThrottleTravel.follow(gate.position, handLever, deltaSeconds)
                 }
                 else -> speed.nextDesired(gate.position, tier, nowSeconds, deltaSeconds)
             }
+        val followingPilot = autopilot && desired == null && handStickPitch == null
+        if (followingPilot) {
+            // 机械杆跟随飞控已提交的杆位，不再用手动卡位和速度刻度反写飞控。
+            gate.snapTo(externalLever)
+            cockpitThrottle = false
+        }
+        if (desired != null) cockpitThrottle = true
         // 外部改动（平板滑条 / 航线复位）在闸空闲时同步进来；闸正在卡位时以闸为准
         if (desired == null && gate.phase == ThrottleLeverGate.Phase.FREE) {
             if (kotlin.math.abs(externalLever - gate.position) > EXTERNAL_SYNC_EPSILON) {
                 gate.snapTo(externalLever)
+                cockpitThrottle = false
             }
         }
         val out = gate.step(desired, tier, deltaSeconds)
+        // 从中低速急拉时，单靠迟滞仍会在卡位等待期间倒车。只有手明确拉入 DN 才限制反推。
+        val braking = tier == ThrottleTier.SUPERCRUISE && handLever != null &&
+            ThrottleLever.isDownshiftRequested(tier, handLever)
+        val speedLever = when {
+            out.phase == ThrottleLeverGate.Phase.RETURN_TO_ZERO -> ThrottleLever.ZERO_SPEED_POSITION
+            braking -> out.position.coerceAtLeast(ThrottleLever.ZERO_SPEED_POSITION)
+            cockpitThrottle -> out.position
+            else -> null
+        }
         val shakeM = shaker.advance(out.shake, deltaSeconds)
 
         val driving = handStickPitch != null
@@ -220,23 +262,27 @@ class CockpitControlDeck(
             }
         return Step(
             lever = out.position,
+            speedLever = speedLever,
+            manualThrottle = desired != null,
             shakeM = shakeM,
             shaking = out.shake > 0f,
             channels = channels,
-            modeBlendFrom = fromMode.takeIf { blending },
+            modeBlendFrom = fromMode.takeIf { blending && !followingPilot },
             modeBlendAmount = if (blending) blendAmount else 1f,
             visual =
                 CockpitControlVisual(
                     hovered = state.hovered,
                     pressed = state.pressed,
                     enabled = enabled,
-                    mode = stickMode,
+                    mode = if (followingPilot) CockpitStickMode.TURN else stickMode,
                 ),
         )
     }
 
     /** 复位（换 Stage / 释放装配）。 */
     fun reset() {
+        cockpitThrottle = false
+        returningFromDownshift = false
         gate.reset()
         speed.cancel()
         shaker.reset()

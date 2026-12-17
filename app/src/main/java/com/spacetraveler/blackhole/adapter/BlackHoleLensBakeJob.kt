@@ -1,9 +1,14 @@
 package com.spacetraveler.blackhole.adapter
 
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import com.pico.spatial.core.ecs.resource.TextureResource
 import com.spacetraveler.blackhole.BlackHoleGlowPaths
 import com.spacetraveler.blackhole.BlackHoleImage
 import com.spacetraveler.blackhole.BlackHoleLensPixels
+import com.spacetraveler.platform.StagedResourceBatch
+import java.util.concurrent.Executor
 
 private const val TAG_BLACK_HOLE_BAKE = "SpaceTraveler"
 
@@ -14,8 +19,8 @@ private const val TAG_BLACK_HOLE_BAKE = "SpaceTraveler"
  *
  * 几何（ODE）在模拟器上实测 ≈ 3 s @384²、≈5.6 s @512²（2026-11-25 日志）。
  * 同步烘会把那一帧卡住几秒 —— 抵达动画硬停、帧率归零，违反"逐帧渐变"
- * （`first-principles.mdc` 原则 2）。所以像素计算放这里，帧线程只做
- * `Bitmap.setPixels` + 建贴图（几毫秒 / 帧）。
+ * （`first-principles.mdc` 原则 2）。像素烘焙完毕后由 [pollTextures] 在资源线程逐张注册。
+ * 空间线程每次只接收一个句柄，整组成功后才发布。
  *
  * ## 为什么产出**多帧**
  *
@@ -144,8 +149,32 @@ class BlackHoleLensBakeJob(
         return this
     }
 
-    /** 取消（场景关闭 / 换天体）。已经结束的作业不受影响。 */
+    private var uploads: StagedResourceBatch<TextureResource>? = null
+
+    /** 仅空间线程调用。像素和注册任务都已完成才移交整组资源。 */
+    internal fun pollTextures(
+        worker: Executor,
+        accept: (TextureResource) -> Unit,
+    ): Result<List<TextureResource>>? {
+        if (!finished || cancelled) return null
+        val images = frames
+        if (images == null || images.size != frameCount.coerceAtLeast(1)) {
+            return Result.failure(failure ?: IllegalStateException("透镜像素帧不完整"))
+        }
+        val batch = uploads ?: StagedResourceBatch(
+            count = images.size,
+            worker = worker,
+            discard = { stale: TextureResource ->
+                Handler(Looper.getMainLooper()).post { runCatching { stale.close() } }
+            },
+            create = { index -> createBlackHoleLensTexture(images[index], sizePx) },
+        ).also { uploads = it }
+        return batch.poll(accept)
+    }
+
+    /** 空间线程取消烘焙，同时回收已创建但未交接的贴图。 */
     fun cancel() {
         cancelled = true
+        uploads?.clear()
     }
 }

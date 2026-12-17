@@ -1,6 +1,7 @@
 package com.spacetraveler.surface.adapter
 
 import com.pico.spatial.core.ecs.BoundingBox
+import com.pico.spatial.core.ecs.ModelEntity
 import com.pico.spatial.core.ecs.resource.BlendingMode
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
@@ -9,7 +10,9 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.math.Icosphere
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.surface.SphereProxy
 import com.spacetraveler.surface.SphereProxyMesh
 
 /**
@@ -120,6 +123,48 @@ fun createSphereProxyMaterial(skinTexture: TextureResource? = null): UnlitMateri
         if (skinTexture != null) setBaseColorTexture(skinTexture)
     }
 
+/** 所有行星共用一份无纹理的内球。半径比烘进顶点，父节点缩放仍是外球半径。 */
+internal class SphereProxyOccluders : AutoCloseable {
+    private var mesh: MeshResource? = null
+
+    private fun sharedMesh(): MeshResource {
+        mesh?.let { return it }
+        val level = SphereProxy.OCCLUDER_SUBDIVISION
+        val positions = Icosphere.vertices(level).map { direction ->
+            val p = direction * SphereProxy.OCCLUDER_RADIUS_RATIO
+            Vector3(p.x.toFloat(), p.y.toFloat(), p.z.toFloat())
+        }
+        val model = MeshModel(positions = positions, triangleIndices = Icosphere.indices(level).toList())
+        val resource = MeshResource.createWithMeshModel(model, unitSphereBoundingBox(), "PlanetProxyOccluder")
+        try {
+            resource.toGlobal()
+        } catch (failure: Exception) {
+            resource.close()
+            throw failure
+        }
+        mesh = resource
+        return resource
+    }
+
+    fun create(label: String): ModelEntity {
+        val geometry = sharedMesh()
+        val material = createSphereProxyOccluderMaterial()
+        return try {
+            ModelEntity(mesh = geometry, material = material).apply { setName("PlanetProxyOccluder-$label") }
+        } catch (failure: Exception) {
+            material.close()
+            throw failure
+        }
+    }
+
+    override fun close() {
+        val resource = mesh
+        mesh = null
+        if (resource != null) runCatching { resource.close() }
+            .onFailure { android.util.Log.w("SpaceTraveler", "行星遮挡球网格释放失败", it) }
+    }
+}
+
 /**
  * 球面代理的 **depth-only 遮挡体**材质（问题 2：天体必须遮挡背景星辰）。
  *
@@ -136,8 +181,7 @@ fun createSphereProxyMaterial(skinTexture: TextureResource? = null): UnlitMateri
  * （`SKY_ADDITIVE_DRAW_STYLE` / `Starfield.createStarfieldMaterial`），于是落在天体
  * 盘锥内的星点深度比遮挡体球面远、被深度测试剔除 —— 不依赖半透明队列的排序。
  *
- * 与球面代理同球心、同半径（同一份单位球网格），所以球面共面；深度比较是 `LEQUAL`
- * （KB 06 §4.0.5），球面代理（半透明队列、后画）在共面处仍通过测试、正常画出颜色。
+ * 遮挡球严格内缩。外球转动或切换细分时，两套三角面都不会相交。
  *
  * @see com.spacetraveler.debug.probe.cockpit.runCockpitOcclusionProbe
  */

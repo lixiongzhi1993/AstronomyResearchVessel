@@ -4,6 +4,7 @@ import com.spacetraveler.autopilot.RouteAction
 import com.spacetraveler.autopilot.RouteDraft
 import com.spacetraveler.autopilot.RouteRunInfo
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.universe.VirtualDesignation
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.universe.WarpTargetKind
 import org.junit.Assert.*
@@ -52,6 +53,16 @@ class ChartRouteTest {
     @Test fun layersUseStableNavigationPaths() {
         assertEquals("chart:group/42/g2/s12", ChartFlightMap.flightId("ic:system:42:2:12"))
         assertNull(ChartFlightMap.flightId("local/Sol"))
+    }
+
+    @Test fun remotePreviewUsesTheSystemsSkyCoordinatesForEveryBody() {
+        val system = "chart:group/930/g1/s4"
+        val targets = ChartFlightMap.bodies(system, Vec3.RIGHT)
+        assertTrue(targets.size > 1)
+        for (item in targets) {
+            assertEquals(system, item.parentId)
+            assertTrue(item.name, item.name.contains(VirtualDesignation.coordinateOf(Vec3.RIGHT)))
+        }
     }
 
     @Test fun clippedLinksAndPickingUseTheSameCube() {

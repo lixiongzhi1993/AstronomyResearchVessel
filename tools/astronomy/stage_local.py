@@ -1,4 +1,4 @@
-"""Stage a verified local astronomy snapshot outside tracked Android sources."""
+"""Update the bundled astronomy snapshot from verified local inputs."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,7 +7,7 @@ import sys
 from compile_pack import compile_pack
 
 def stage(pack):
-    dest = Path(__file__).resolve().parents[2] / "artifacts/local-assets/astronomy"
+    dest = Path(__file__).resolve().parents[2] / "app/src/main/assets/astronomy"
     manifest = json.loads((pack / "release/manifest.json").read_bytes())
     inputs = [pack / batch / "release/cards-0001.jsonl" for batch in "ABC"]
     for path, shard in zip(inputs, manifest["shards"], strict=True):

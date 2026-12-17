@@ -604,6 +604,8 @@ class PlanetSurfaceShaderSurface(
         discVisible = visible
         val transform = entity?.components?.get(TransformComponent::class.java) ?: return
         val target = if (visible) centerStageM ?: return else Vector3(0f, PARKED_HEIGHT_M, 0f)
+        // 近掠时圆面半径可达数百米，单移到地下 50 m 仍会穿过舷窗。
+        transform.setScaleVector(Vector3(discSpan(visible, halfWidthM), discSpan(visible, halfHeightM), 1f))
         transform.setPosition(target)
         // 光晕跟着圆面一起显隐：它俩是同一块画面（圆面藏了还留一圈光 = 天上挂个环）
         limbHalo?.setVisible(visible && limbHaloEnabled)

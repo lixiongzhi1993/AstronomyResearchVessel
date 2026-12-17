@@ -3,6 +3,7 @@ package com.spacetraveler.tablet
 import android.util.Log
 import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.avatar.HandSource
 import com.spacetraveler.avatar.gesture.HandGesture
 import com.spacetraveler.avatar.gesture.HandGestureEvidence
 import com.spacetraveler.avatar.gesture.HandGestureTracker
@@ -13,6 +14,7 @@ import com.spacetraveler.gesture.HandPinchSignalReader
 import com.spacetraveler.gesture.HoldState
 import com.spacetraveler.gesture.PinchHold
 import com.spacetraveler.interaction.resolveHandController
+import com.spacetraveler.math.Vec3
 
 /**
  * 舱内**抓握键**的每侧握拳状态（组合根只留一个 `val` 字段）。
@@ -120,6 +122,39 @@ class CabinFistKeys(
 
     /** 上一帧打过的日志状态（只在翻转时打，避免逐帧刷屏）。 */
     private var rightLogged: Boolean = false
+    private var lastRight: HandFrame? = null
+    private var lastLeft: HandFrame? = null
+    private var musicSide: HandSide? = null
+
+    /** 手追断流后 SDK 可能回退到手柄腕点。腕点不能充当手指松开或拖动位置。 */
+    fun cabinFrames(frames: List<HandFrame>): List<HandFrame> =
+        if (frames.firstOrNull()?.source == HandSource.CONTROLLER && (controllerFist || primaryPinch)) emptyList() else frames
+
+    /** 松手帧也必须取原手，避免另一只手仍在视野时把丢手误读成放下唱片。 */
+    fun musicHand(hands: List<HandFrame>, holding: Boolean): HandFrame? {
+        if (holding) return gripFrames(hands).firstOrNull { it.side == musicSide && it.source != HandSource.CONTROLLER }
+        val hand = if (grabKey) grabHand(hands) else gestureHand(hands)
+        musicSide = hand?.side
+        return hand
+    }
+
+    /** 仅向抓握通道补齐短时缺帧，点击、剑指等通道不得消费历史帧。 */
+    fun gripFrames(hands: List<HandFrame>): List<HandFrame> {
+        var frames = hands
+        lastRight?.let { if (hands.none { h -> h.side == HandSide.RIGHT }) frames = frames + it }
+        lastLeft?.let { if (hands.none { h -> h.side == HandSide.LEFT }) frames = frames + it }
+        return frames
+    }
+
+    // 平台捏合强度有时滞留在高位。明确握拳时禁止新捏合，已有捏合等拳形稳定再结束。
+    private fun pinchState(
+        previous: HoldState, frame: HandFrame?, raw: HandGesture, stable: HandGesture, now: Double,
+    ): HoldState {
+        if (raw == HandGesture.FIST && (!previous.held || stable == HandGesture.FIST)) return HoldState()
+        val signal = HandPinchSignalReader.of(frame)
+        val open = raw == HandGesture.OPEN_PALM && signal.tipToTipM >= PinchHold.GEOMETRY_EXIT_DISTANCE_M
+        return PinchHold.next(previous, if (open) signal.copy(platformStrength = 0f) else signal, now).state
+    }
     private var leftLogged: Boolean = false
 
     /**
@@ -153,7 +188,7 @@ class CabinFistKeys(
      * @return **主手**的稳定手势（剑指 / 捏合等单手势命令的消费者用这一个）。
      *   主手 = 右手，没有右手时退回到左手（与"只有一只手时按右手语义"一致）。
      */
-    fun update(rightFrame: HandFrame?, leftFrame: HandFrame?): HandGesture {
+    fun update(rightFrame: HandFrame?, leftFrame: HandFrame?, retaining: Boolean = true): HandGesture {
         val rightGesture = rightTracker.update(rightFrame)
         val leftGesture = leftTracker.update(leftFrame)
         // 主手手势：右优先；只有左手时退回左手（单手势命令不能因为换手就丢掉）
@@ -163,8 +198,8 @@ class CabinFistKeys(
         // 右手在视野里时左手掐捏永远不生效 —— 真机玩家是两只手一起用的。
         // 2026-12-11 二次修正：捏合不再直接用分类器的瞬时结果，改走 [PinchHold]
         // （双阈值滞回 + 200/300 ms 丢帧容忍）。单阈值会让"捏住拖动"每隔几帧掉一次。
-        rightPinchState = PinchHold.next(rightPinchState, HandPinchSignalReader.of(rightFrame), now).state
-        leftPinchState = PinchHold.next(leftPinchState, HandPinchSignalReader.of(leftFrame), now).state
+        rightPinchState = pinchState(rightPinchState, rightFrame, rightTracker.evidence.gesture, rightGesture, now)
+        leftPinchState = pinchState(leftPinchState, leftFrame, leftTracker.evidence.gesture, leftGesture, now)
         rightPinch = rightPinchState.held
         leftPinch = leftPinchState.held
         primaryPinch = rightPinch || leftPinch
@@ -186,8 +221,11 @@ class CabinFistKeys(
             GripHold
                 .next(leftFistState, gripSignalOf(leftTracker.evidence, leftPinch), now)
                 .state
-        rightFist = rightFistState.held
-        leftFist = leftFistState.held
+        // 宽限只用于续握。未占用物体时，残留的半拳和失踪帧不能发起新抓取。
+        rightFist = rightFistState.held && (retaining || rightTracker.evidence.gesture == HandGesture.FIST)
+        leftFist = leftFistState.held && (retaining || leftTracker.evidence.gesture == HandGesture.FIST)
+        lastRight = if (rightFist) rightFrame ?: lastRight else null
+        lastLeft = if (leftFist) leftFrame ?: lastLeft else null
         // 每侧按**真实侧别**判断握拳：只有左手时 `rightFist` 必须是 false，
         // 不能算成"右手握着"（否则控制手会永远停在右手，左手抓不到任何东西）。
         val ownership =
@@ -195,8 +233,8 @@ class CabinFistKeys(
                 previous = controllerSide,
                 rightFist = rightFist,
                 leftFist = leftFist,
-                rightUsable = rightFrame != null,
-                leftUsable = leftFrame != null,
+                rightUsable = lastRight != null,
+                leftUsable = lastLeft != null,
             )
         if (ownership.handoff) Log.i(TAG_CABIN_FIST, "CABIN-HAND: ${ownership.reason}")
         controllerHandoff = ownership.handoff
@@ -216,6 +254,12 @@ class CabinFistKeys(
      */
     fun isFist(side: HandSide): Boolean = if (side == HandSide.LEFT) leftFist else rightFist
 
+    /** 拖动只跟起手那侧。另一只手仍捏合时也不能接管。 */
+    fun heldPinchPoint(side: HandSide, hands: List<HandFrame>): Vec3? {
+        val held = if (side == HandSide.LEFT) leftPinch else rightPinch
+        return if (held) hands.firstOrNull { it.side == side }?.pinchPointM else null
+    }
+
     /**
      * 本帧的**抓握手**：控制手优先，没有控制手时退回右优先 / 唯一的那只手。
      *
@@ -229,8 +273,9 @@ class CabinFistKeys(
      */
     fun grabHand(hands: List<HandFrame>): HandFrame? {
         if (controllerHandoff) return null
-        return hands.firstOrNull { it.side == controllerSide }
-            ?: hands.firstOrNull { it.side == HandSide.RIGHT }
+        if (controllerSide == HandSide.RIGHT) return lastRight
+        if (controllerSide == HandSide.LEFT) return lastLeft
+        return hands.firstOrNull { it.side == HandSide.RIGHT }
             ?: hands.firstOrNull()
     }
 
@@ -254,6 +299,9 @@ class CabinFistKeys(
 
     /** 手部追踪整段不可用 / 拆舞台：下一次必须重新连续确认。 */
     fun reset() {
+        lastRight = null
+        lastLeft = null
+        musicSide = null
         rightTracker.reset()
         leftTracker.reset()
         rightFistState = HoldState()

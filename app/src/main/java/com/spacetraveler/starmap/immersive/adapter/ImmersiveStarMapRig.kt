@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.BoundingBox
+import com.pico.spatial.core.ecs.DrawOrderGroup
+import com.pico.spatial.core.ecs.DrawOrderGroupComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
@@ -15,7 +17,10 @@ import com.pico.spatial.core.ecs.resource.UnlitMaterial
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
+import com.spacetraveler.flight.PadDeflection
 import com.spacetraveler.frame.FrameDataGate
+import com.spacetraveler.platform.setSurfaceInteractive
+import com.spacetraveler.starmap.immersive.ImmersiveHudAction
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.pointer.PointerCursorStyle
@@ -151,6 +156,25 @@ class ImmersiveStarMapRig(
     private var hudCursor: ModelEntity? = null
     private var hudHover: ModelEntity? = null
     private var hudThumb: ModelEntity? = null
+    private var panKnob: ModelEntity? = null
+    var panDeflection = PadDeflection.CENTER
+    var hudVisible = false
+        private set
+    var hudCurrent = false
+        private set
+
+    private fun hudVisibility(show: Boolean, current: Boolean = false) {
+        if (show != hudVisible) hud?.setSurfaceInteractive(show, "ImmersiveHud", thicknessHalfM = 0.002f)
+        hudVisible = show
+        hudCurrent = show && current
+        hud?.showOrHide(show)
+        hudBackdrop?.showOrHide(show)
+        if (!hudCurrent || hudTab != ImmersiveHudTab.SETTINGS) {
+            panKnob?.showOrHide(false)
+            hudThumb?.showOrHide(false)
+        }
+    }
+
     private var hudCursorMaterial: UnlitMaterial? = null
 
     /**
@@ -310,7 +334,6 @@ class ImmersiveStarMapRig(
         searchResultCount = clamped
         searchResultLabels = labels
         searchPending = pending
-        builtHudSignature = null
     }
 
     /** 滑块位置（只影响画出来的手柄，不触发重画；返回是否变化）。 */
@@ -373,6 +396,13 @@ class ImmersiveStarMapRig(
         buildHudCursor()
         buildHudHover()
         buildHudThumb()
+        buildPanKnob()
+        // Spatial 6.2.8 组内按背景到前景排列。反向时背板也会把发光文字压暗。
+        val order = DrawOrderGroup.create()
+        listOf(hudBackdrop, hudHover, hud, hudThumb, panKnob, hudCursor).forEachIndexed { index, entity ->
+            entity?.components?.set(DrawOrderGroupComponent(order, index + 1))
+        }
+        hudVisibility(false)
         textures.startCmbLoad { texture ->
             if (released) {
                 // 星图已经拆掉：这张图不会再交给任何材质，直接退役（延迟关闭）
@@ -398,7 +428,10 @@ class ImmersiveStarMapRig(
     fun setVisible(visible: Boolean) {
         if (this.visible == visible) return
         this.visible = visible
-        if (!visible) backdrop.hide()
+        if (!visible) {
+            backdrop.hide()
+            hudVisibility(false)
+        }
         applyVisible()
         Log.i(TAG, "IMMERSIVE: ${if (visible) "放出" else "收起"}整块星图")
     }
@@ -417,6 +450,7 @@ class ImmersiveStarMapRig(
     fun setHudTab(tab: ImmersiveHudTab) {
         if (hudTab == tab) return
         hudTab = tab
+        hudCurrent = false
         builtHudSignature = null
     }
 
@@ -432,8 +466,7 @@ class ImmersiveStarMapRig(
     fun setHudPanelHidden(hidden: Boolean) {
         if (hudPanelHidden == hidden) return
         hudPanelHidden = hidden
-        hud?.showOrHide(!hidden)
-        hudBackdrop?.showOrHide(!hidden)
+        if (hidden) hudVisibility(false)
         Log.i(TAG, "IMMERSIVE: HUD 面板${if (hidden) "隐藏（光标保留）" else "恢复显示"}")
     }
 
@@ -450,10 +483,6 @@ class ImmersiveStarMapRig(
         hudPanelBlink = enabled
         blinkFrameParity = true
         blinkExpireAtNanos = if (enabled) System.nanoTime() + BLINK_MAX_SECONDS * 1_000_000_000L else 0L
-        if (!enabled) {
-            hud?.showOrHide(!hudPanelHidden)
-            hudBackdrop?.showOrHide(!hudPanelHidden)
-        }
         Log.i(TAG, "IMMERSIVE: HUD 面板闪烁${if (enabled) "开启（逐帧翻转，最长 ${BLINK_MAX_SECONDS} s 后自动关）" else "关闭"}")
     }
 
@@ -906,7 +935,8 @@ class ImmersiveStarMapRig(
             // 写 0.62 会被画成不透明灰板（2026-12-05 实测，BUG-0277）。
             setBaseColor(Color4.WHITE)
             setOpacity(HUD_BACKDROP_OPACITY)
-            setCullingMode(MaterialCullingMode.NONE)
+            // roundedRect 为每个三角形提交了两种绕序。关闭剔除会对同一像素混合两次。
+            setCullingMode(MaterialCullingMode.BACK)
             setDepthWrite(false)
             setDepthTest(true)
             setApplyToneMapping(false)
@@ -977,16 +1007,46 @@ class ImmersiveStarMapRig(
         logBuild("HUD 滑块手柄", startedAt)
     }
 
+    /** 轮盘手柄固定网格，半径取盘面 18%，与平板飞行轮盘一致。 */
+    private fun buildPanKnob() {
+        val model = ImmersiveChartMesh.hudBackdrop(1.0, 1.0, 0.5, Color4(1f, 0.58f, 0.075f, 1f)) ?: return
+        val mesh = MeshResource.createWithMeshModel(
+            model, BoundingBox(Vector3.ZERO, Vector3(0.5f, 0.5f, 0.01f)), "ImmersivePanKnob",
+        )
+        val material = additiveMaterial(Color4.WHITE).apply { setCullingMode(MaterialCullingMode.BACK) }
+        panKnob = ModelEntity(mesh = mesh, material = material).also {
+            it.setName("ImmersivePanKnob")
+            rigRoot.addChild(it)
+        }
+    }
+
+    private fun applyPanKnob(pose: ImmersiveHudPose) {
+        val pad = ImmersiveHudLayout.panPadRect()
+        val radius = (pad.width * ImmersiveHud.PANEL_WIDTH_M * 0.5).toFloat()
+        val size = 0.36f * radius
+        val travel = radius - size * 0.5f
+        val center = pose.centerM +
+            pose.right * ((pad.centerU - 0.5) * ImmersiveHud.PANEL_WIDTH_M + panDeflection.x * travel).toFloat() +
+            pose.up * ((pad.centerV - 0.5) * ImmersiveHud.PANEL_HEIGHT_M + panDeflection.y * travel).toFloat() +
+            pose.normal * HOVER_LIFT_M
+        panKnob?.components[TransformComponent::class.java]?.apply {
+            setPosition(center.toVector3())
+            setQuaternion(quatOf(pose.right, pose.up, pose.normal))
+            setScaleVector(Vector3(size, size, 1f))
+        }
+        panKnob?.showOrHide(true)
+    }
+
     private fun buildHudHover() {
         val startedAt = System.nanoTime()
         val mesh = MeshResource.createWithMeshModel(
-            ImmersiveChartMesh.unitQuad(),
+            ImmersiveChartMesh.unitQuad(Color4(0.08f, 0.042f, 0.008f, 1f)),
             BoundingBox(Vector3.ZERO, Vector3(0.5f, 0.5f, 0.01f)),
             "ImmersiveHudHover",
         )
         val material = UnlitMaterial.create(BlendingMode.ADD).apply {
-            setBaseColor(Color4(0.16f, 0.12f, 0.03f, 1f))
-            setCullingMode(MaterialCullingMode.NONE)
+            setBaseColor(Color4.WHITE)
+            setCullingMode(MaterialCullingMode.BACK)
             setDepthWrite(false)
             setDepthTest(true)
             setApplyToneMapping(false)
@@ -1407,16 +1467,19 @@ class ImmersiveStarMapRig(
     /** 立方体外 HUD：玩家靠近某面时才出现；页 / 航线 / 搜索状态变化才重新光栅化。 */
     private fun updateHud(scene: ImmersiveChartScene, viewerLocalM: Vec3) {
         val pose = scene.hud ?: run {
-            hud?.showOrHide(false)
-            hudBackdrop?.showOrHide(false)
+            hudVisibility(false)
             hudCursor?.showOrHide(false)
             hudHover?.showOrHide(false)
-            hudThumb?.showOrHide(false)
             return
         }
-        val signature = "${scene.hud?.face}|$hudTab|$selectedStopId|$searchMode|$searchQuery|" +
-            "$searchPending|$searchResultCount|" + routeSignatureOf(scene)
+        // 只有当前页可见的内容改变才重画。平移或搜索后台返回不能打断设置页拖动。
+        val signature = when (hudTab) {
+            ImmersiveHudTab.SETTINGS -> hudTab.name
+            ImmersiveHudTab.ROUTE -> "$hudTab|$selectedStopId|${scene.loading}|${routeSignatureOf(scene)}"
+            ImmersiveHudTab.SEARCH -> "$hudTab|$searchMode|$searchQuery|$searchPending|$searchResultLabels"
+        }
         // 调试导出要求"这一帧立刻重画一次"，所以它也算一次内容变化
+        hudTextureGate.want(signature)
         val dumpRequested = hudDumpRequested
         if (dumpRequested) {
             // 调试后门：导出要"当下这一份"位图，且调用方在等文件 —— 同步做完。
@@ -1432,7 +1495,6 @@ class ImmersiveStarMapRig(
                 searchResults = searchResultLabels,
                 resultCount = searchResultCount,
                 searchPending = searchPending,
-                zoomThumb = zoomThumb,
             )
             textures.dumpBitmap(bitmap, "hud")
             runCatching {
@@ -1444,11 +1506,10 @@ class ImmersiveStarMapRig(
                 }
                 TextureBinding.retire(hudTexture, "沉浸星图-HUD旧图")
                 hudTexture = texture
+                builtHudSignature = signature
             }.onFailure { Log.w(TAG, "IMMERSIVE: HUD 贴图创建失败 -> ${it.message}") }
-            builtHudSignature = signature
             logBuild("HUD 贴图（调试导出）", startedAt)
         } else if (signature != builtHudSignature) {
-            hudTextureGate.want(signature)
             // 单飞 + 最新优先：翻页 / 搜索里连点时只保一张在产，结果过期就丢
             if (!hudTextureGate.isInFlight) submitHudTexture(scene, signature)
         }
@@ -1474,10 +1535,18 @@ class ImmersiveStarMapRig(
         // 还没绑过任何一张 HUD 图时也不显示面板：空材质会画成一整块浅色，
         // 比"晚 0.9 s 出现"差得多（已有旧图时照常显示 —— 翻页期间宁可旧，不要空）。
         val panelVisible = !hudPanelHidden && blinkVisible && hudTexture != null
-        hud?.showOrHide(panelVisible)
-        hudBackdrop?.showOrHide(panelVisible)
-        applyZoomThumb(pose)
-        applyHudPointer(scene, pose, viewerLocalM)
+        val current = hudTexture != null && signature == builtHudSignature
+        hudVisibility(panelVisible, current)
+        if (hudCurrent && hudTab == ImmersiveHudTab.SETTINGS) {
+            applyZoomThumb(pose)
+            applyPanKnob(pose)
+        }
+        if (current) {
+            applyHudPointer(scene, pose, viewerLocalM)
+        } else {
+            hudCursor?.showOrHide(false)
+            hudHover?.showOrHide(false)
+        }
     }
 
     /**
@@ -1498,7 +1567,6 @@ class ImmersiveStarMapRig(
             searchResults = searchResultLabels,
             resultCount = searchResultCount,
             searchPending = searchPending,
-            zoomThumb = zoomThumb,
         )
         logBuild("HUD 贴图光栅", startedAt)
         chartTextureRegisterExecutor.execute {
@@ -1531,10 +1599,6 @@ class ImmersiveStarMapRig(
     /** 缩放滑块的手柄：单独一片，拖动时只写变换（重新光栅化一次要 0.8 s）。 */
     private fun applyZoomThumb(pose: ImmersiveHudPose) {
         val thumb = hudThumb
-        if (hudTab != ImmersiveHudTab.SETTINGS) {
-            thumb?.showOrHide(false)
-            return
-        }
         val track = ImmersiveHudLayout.zoomTrackRect()
         val u = track.centerU
         val v = track.minV + track.height * zoomThumb.coerceIn(0.0, 1.0)
@@ -1581,10 +1645,16 @@ class ImmersiveStarMapRig(
             return
         }
         showCursor(hit.pointM, viewerLocalM, ImmersiveBillboardFrame(pose.normal, pose.right, pose.up))
-        val rect = hit.target?.let {
+        val rect = hit.target?.takeUnless {
+            (it as? ImmersiveHudLayout.Target.Button)?.action == ImmersiveHudAction.PAN_PAD
+        }?.let {
             ImmersiveHudLayout.regionOf(
                 it,
-                ImmersiveHudLayout.Context(mode = searchMode, resultCount = searchResultCount),
+                ImmersiveHudLayout.Context(
+                    mode = searchMode, resultCount = searchResultCount,
+                    firstStop = ImmersiveHudLayout.routeStart(scene.route.nodes, selectedStopId),
+                    stopCount = scene.route.nodes.size,
+                ),
             )
         }
         if (rect == null || hover == null) {
@@ -1791,37 +1861,11 @@ class ImmersiveStarMapRig(
          */
         const val HUD_BACKDROP_GAP_M: Float = 0.0015f
 
-        /**
-         * HUD 背板的基色 RGB（**顶点色**，线性分量）：深冷灰。
-         *
-         * ⚠️ **顶点色是线性值，上屏会做 gamma 编码**：线性 0.09 显示成 sRGB ≈ 0.34（≈87/255），
-         * 也就是"数值上近黑、画面上是中灰"。所以"半透明黑灰"实际读成一层中灰亮雾 ——
-         * 这正是用户说的"灰蒙蒙"的一半原因（另一半是覆盖度，见 [HUD_BACKDROP_OPACITY]）。
-         *
-         * 现在的取值换算：目标上屏灰 ≈ 30/255（sRGB 0.118）⇒ 线性
-         * `((0.118 + 0.055) / 1.055)^2.4 ≈ 0.013`。
-         *
-         * ⚠️ **这条颜色通路尚未验证**（2026-12-05）：红色探针（顶点色 (1,0,0)）屏上强红像素 0 个，
-         * 但同一时刻 `chart status` 报 `背板实体=隐藏`、画面里却有一块琥珀面板 ——
-         * 分不清"颜色没生效"还是"背板根本没画 / 量错了实体"，所以没有据此改动通路。
-         * 复测前先确认 `chart status` 的可见性读数与画面对得上，见 BUG-0277 §9。
-         */
-        const val HUD_BACKDROP_RED: Float = 0.013f
-        const val HUD_BACKDROP_GREEN: Float = 0.0145f
-        const val HUD_BACKDROP_BLUE: Float = 0.016f
-
-        /**
-         * HUD 背板的覆盖度（0..1）。
-         *
-         * **必须写进材质级 `setOpacity`**（[buildHudBackdrop]），不能写顶点 alpha：
-         * 2026-12-05 用户截图实测证明顶点 alpha 在这条 `UnlitMaterial(TRANSPARENT)` 通路上
-         * 不参与覆盖度 —— 写 0.62 仍被画成不透明灰板（BUG-0277，与 BUG-0262 同族）。
-         *
-         * 0.62：背景压到约四成亮度 —— 琥珀色文字（加法混合）在深灰上有足够对比；
-         * 再高（> 0.8）会把星图内容完全挡掉，等于退回 BUG-0262 的"暗板"；
-         * 再低（< 0.45）在亮雾 / 亮星系上仍然读不清文字。
-         */
-        const val HUD_BACKDROP_OPACITY: Float = 0.62f
+        /** 单次混合，亮背景保留两成。暗色用线性 RGB，覆盖度由材质控制。 */
+        const val HUD_BACKDROP_RED: Float = 0.002f
+        const val HUD_BACKDROP_GREEN: Float = 0.004f
+        const val HUD_BACKDROP_BLUE: Float = 0.006f
+        const val HUD_BACKDROP_OPACITY: Float = 0.80f
 
         /**
          * 闪烁档的自动到期时间（秒）。

@@ -520,7 +520,7 @@ class CockpitFixtureGrab(private val rig: CockpitAssemblyRig) {
     /**
      * 一只手的命中：手位姿可用时只看手与**该部位自己的近似壳**的重叠。
      *
-     * 同时够到多个部位时交给 [GrabPartPriority]（即时全排在自锁定之前）。
+     * 同时够到多个部位时交给 [GrabPartPriority]（仪表台、推杆、摇杆，同一杆优先握把）。
      *
      * @param handPositionM 手球球心（米，Stage）
      * @param recordDiagnostics `true` = 同时写 `status` / `grab volume` 用的读数
@@ -542,7 +542,7 @@ class CockpitFixtureGrab(private val rig: CockpitAssemblyRig) {
                 lastNearestGapM = gap
                 lastNearestPartId = fixture.id
             }
-            if (gap > REACH_M) continue
+            if (!gap.isFinite() || gap > REACH_M) continue
             candidates += Candidate(fixture = fixture, gapM = gap, shells = shells)
         }
         if (candidates.isEmpty()) return null

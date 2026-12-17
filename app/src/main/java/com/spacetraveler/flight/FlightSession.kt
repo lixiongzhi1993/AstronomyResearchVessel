@@ -831,6 +831,11 @@ class FlightSession(
         inputState.setThrottleLever(position)
     }
 
+    /** 判档、模型用实际杆位，速度响应另读座舱给出的目标刻度。 */
+    fun setCockpitThrottleLever(position: Float, speedLever: Float?) {
+        inputState.setThrottleLever(position, speedLever)
+    }
+
     override fun axis(axis: FlightAxis): Float = inputState.axis(axis)
 
     override fun throttleLever(): Float = inputState.throttleLever()
@@ -849,6 +854,17 @@ class FlightSession(
     override fun noteManualInput() {
         manualInputEpochCounter += 1L
     }
+
+    @Volatile
+    private var manualThrottleEpoch = 0L
+
+    override fun noteManualThrottleInput() {
+        manualThrottleEpoch = manualInputEpochCounter + 1L
+        noteManualInput()
+    }
+
+    /** 摇杆接管时撤掉自动推力，同时握住速度推杆时以玩家给出的杆位为准。 */
+    fun manualThrottleSince(epoch: Long): Boolean = manualThrottleEpoch > epoch
 
     /** 玩家亲手输入的次数（单调递增；组合根用它判"航道运行中是否被手动接管"）。 */
     fun manualInputEpoch(): Long = manualInputEpochCounter
@@ -926,11 +942,12 @@ class FlightSession(
         if (inputState.supercruiseBand() == before) return
         if (tierController.tier != ThrottleTier.SUPERCRUISE) return
         val current = mutableState.value.velocity.forwardKmPerSecond
-        val ceiling = inputState.supercruiseBand().max
-        if (current <= ceiling) return
+        val active = inputState.supercruiseBand()
+        val bounded = current.coerceIn(-ThrottleLever.reverseLimit(ThrottleTier.SUPERCRUISE, active), active.max)
+        if (current == bounded) return
         mutableState.value =
             mutableState.value.copy(
-                velocity = mutableState.value.velocity.copy(forwardKmPerSecond = ceiling),
+                velocity = mutableState.value.velocity.copy(forwardKmPerSecond = bounded),
             )
     }
 
@@ -1636,6 +1653,7 @@ class FlightSession(
             brakeFraction = 1f,
             longitudinal = 0f,
             holdsForwardSpeed = false,
+            throttleStroke = null,
             // 加速度参照量程跟着**指令速度**走（2026-11-15）：调度接管时档位可能还没升到
             // 指令速度所在那一档（越界档上限跨档连续），若量程仍按当前档算，
             // 45 Gly 这种跨 8 档的航段会在最低档上以"本档上限 ÷ 2.6 s"的加速度爬，

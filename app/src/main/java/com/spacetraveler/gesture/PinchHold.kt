@@ -14,6 +14,7 @@ data class HoldState(
     val held: Boolean = false,
     val lastValidSeconds: Double = Double.NaN,
     val startedAtSeconds: Double = Double.NaN,
+    val lastFistSeconds: Double = Double.NaN,
 ) {
     /** 已经成立了多久（秒）；不成立时为 `0`。 */
     fun heldSeconds(nowSeconds: Double): Double =

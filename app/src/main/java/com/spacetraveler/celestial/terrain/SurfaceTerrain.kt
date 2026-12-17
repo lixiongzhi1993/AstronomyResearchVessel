@@ -143,7 +143,9 @@ class SurfaceTerrain(
      */
     fun heightMeters(x: Double, y: Double, z: Double, footprintMeters: Double): Double {
         var height = vertexBandHeightM(x, y, z, footprintMeters)
-        for (band in HIGH_BANDS) {
+        // BUG-0011。每个纹素都会到这里，按下标取值，避免为 SubList 分配两个迭代器。
+        for (index in HIGH_BANDS.indices) {
+            val band = HIGH_BANDS[index]
             val weight = bandWeight(band.wavelengthMeters, footprintMeters)
             if (weight <= 0.0) continue
             val k = EARTH_RADIUS_METERS / band.wavelengthMeters
@@ -174,7 +176,8 @@ class SurfaceTerrain(
         val fy = y.toFloat()
         val fz = z.toFloat()
         var sum = 0.0
-        for ((index, band) in TcHashU32.VERTEX_BANDS.withIndex()) {
+        for (index in bandSeeds.indices) {
+            val band = TcHashU32.VERTEX_BANDS[index]
             val weight = bandWeight(band.wavelengthM.toDouble(), footprintMeters)
             if (weight <= 0.0) continue
             val signed = TcHashU32.signedVertexNoise(band, bandSeeds[index], fx, fy, fz).toDouble()

@@ -1,4 +1,4 @@
-﻿package com.spacetraveler.surface.adapter
+package com.spacetraveler.surface.adapter
 
 import android.graphics.Bitmap
 import android.util.Log
@@ -348,7 +348,11 @@ class PlanetLimbHalo(
     /** 挪到视野外（与圆面同一套"停放"手法）。 */
     private fun park() {
         val current = entity ?: return
-        current.components[TransformComponent::class.java]?.setPosition(Vector3(0f, PLANET_HALO_PARKED_HEIGHT_M, 0f))
+        current.components[TransformComponent::class.java]?.apply {
+            val span = discSpan(false, flatRadiusM * PLANET_HALO_RADIUS_RATIO)
+            setScaleVector(Vector3(span, span, 1f))
+            setPosition(Vector3(0f, PLANET_HALO_PARKED_HEIGHT_M, 0f))
+        }
     }
 
     private companion object {

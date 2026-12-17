@@ -27,6 +27,34 @@ class CockpitControlDeckTest {
     /** 60 fps。 */
     private val dt = 1f / 60f
 
+    @Test fun autopilotFollowsFlightControlsAndKeepsManualModeForTakeover() {
+        val deck = CockpitControlDeck()
+        deck.setStickMode(CockpitStickMode.STRAFE)
+        deck.press(Panel.THROTTLE, Button.SPEED_MAX, ThrottleTier.SUBLIGHT, 1.0)
+        deck.beginAutopilot(0.5f)
+        for (lever in listOf(0.5f, 0.85f, 1f, 0f, 0.5f)) {
+            val output = deck.step(null, null, null, ThrottleTier.SUPERCRUISE, lever, 2.0, dt, autopilot = true)
+            assertEquals(lever, output.lever, 0.0001f)
+            assertNull(output.channels)
+            assertNull(output.speedLever)
+            assertFalse(output.manualThrottle)
+            assertEquals(CockpitStickMode.TURN, output.visual.mode)
+            val axes = CockpitStickMapping.channels(CockpitStickMode.TURN, 0.7f, -0.5f)
+            val shown = CockpitStickMapping.visualDeflection(output.visual.mode, axes, output.modeBlendFrom, output.modeBlendAmount)
+            assertEquals(0.7f, shown.pitch, 0.0001f)
+            assertEquals(-0.5f, shown.lateral, 0.0001f)
+        }
+        val stick = deck.step(null, 0.2f, 0.8f, ThrottleTier.SUPERCRUISE, 0.5f, 3.0, dt, autopilot = true)
+        assertNotNull(stick.channels)
+        assertEquals(CockpitStickMode.STRAFE, stick.visual.mode)
+        assertFalse(stick.manualThrottle)
+        val hand = deck.step(0.7f, null, null, ThrottleTier.SUPERCRUISE, 0.5f, 3.1, dt, autopilot = true)
+        assertTrue(hand.manualThrottle)
+        assertTrue(hand.lever > 0.5f)
+        deck.press(Panel.THROTTLE, Button.SPEED_ZERO, ThrottleTier.SUPERCRUISE, 4.0)
+        assertTrue(deck.step(null, null, null, ThrottleTier.SUPERCRUISE, hand.lever, 4.1, dt, autopilot = true).manualThrottle)
+    }
+
     private fun step(
         deck: CockpitControlDeck,
         tier: ThrottleTier = ThrottleTier.SUBLIGHT,
@@ -105,12 +133,11 @@ class CockpitControlDeckTest {
     fun `手抓推杆会撤销按钮命令`() {
         val deck = CockpitControlDeck()
         assertNotNull(deck.press(Panel.THROTTLE, Button.SPEED_MAX, ThrottleTier.SUBLIGHT, 10.0))
-        // 手抓住推杆并把它停在 0.2：命令作废，杆跟手
+        // 目标在 0.2，手动接管当帧就要向后走，松手即停。
         val grabbed = step(deck, handLever = 0.2f, nowSeconds = 10.1)
-        assertEquals(0.2f, grabbed.lever, 1e-4f)
-        // 松手后杆停在 0.2，不会被"点过的 Max"继续拉走（组合根下一帧把 0.2 读回来当外部杆位）
-        val released = step(deck, externalLever = 0.2f, nowSeconds = 10.2)
-        assertEquals(0.2f, released.lever, 1e-4f)
+        assertEquals(0.5f - 0.47f * dt / 2f, grabbed.lever, 1e-6f)
+        val released = step(deck, externalLever = grabbed.lever, nowSeconds = 10.2)
+        assertEquals(grabbed.lever, released.lever, 0f)
     }
 
     @Test
@@ -165,7 +192,7 @@ class CockpitControlDeckTest {
                 handStickYaw = 0.8f,
                 nowSeconds = 10.2,
             )
-        assertEquals("左手杆位要落在手给出的位置", 0.62f, both.lever, 1e-4f)
+        assertEquals("左手限速前推", 0.5f + 0.46f * dt / 4f, both.lever, 1e-6f)
         assertNotNull("右手摇杆通道不能被左手抓推杆顶掉", both.channels)
         assertEquals(-0.5f, both.channels!!.pitch, 1e-6f)
         assertEquals(0.8f, both.channels.yaw, 1e-6f)
@@ -180,7 +207,7 @@ class CockpitControlDeckTest {
                 handStickYaw = 0.8f,
                 nowSeconds = 10.22,
             )
-        assertEquals(0.62f, next.lever, 1e-4f)
+        assertEquals(0.5f + 0.46f * 2f * dt / 4f, next.lever, 1e-6f)
         assertNotNull(next.channels)
     }
 

@@ -1,5 +1,6 @@
 package com.spacetraveler.tablet
 
+import com.spacetraveler.autopilot.ApproachSteering
 import com.spacetraveler.autopilot.RouteAction
 import com.spacetraveler.autopilot.RouteDraft
 import com.spacetraveler.autopilot.RouteRunner
@@ -7,7 +8,11 @@ import com.spacetraveler.autopilot.RouteRunPhase
 import com.spacetraveler.autopilot.RouteSkipReason
 import com.spacetraveler.autopilot.RouteTarget
 import com.spacetraveler.drive.ThrottleLever
+import com.spacetraveler.flight.FlightAxis
+import com.spacetraveler.flight.FlightAxisSource
 import com.spacetraveler.flight.FlightSession
+import com.spacetraveler.math.FlightQuat
+import com.spacetraveler.math.Vec3
 import com.spacetraveler.universe.WarpTarget
 import com.spacetraveler.warp.WarpPhase
 
@@ -29,9 +34,11 @@ internal fun routeWithAim(draft: RouteDraft, locked: WarpTarget?, candidate: War
     return RouteDraft(listOf(aim.flyby()) + draft.waypoints.drop(1))
 }
 
-/** 星系间航段只提交锁定和推力意图。进系后由原有 RouteDirector 接管接近与起降。 */
+/** 远程航段通过飞控锁定、转向和推杆。进系后由 RouteDirector 接管接近与起降。 */
 internal class RouteTravel {
     var active = false
+        private set
+    var phaseText: String? = null
         private set
     private var elapsed = 0f
     private var previousLeg: String? = null
@@ -39,21 +46,24 @@ internal class RouteTravel {
 
     fun reset() {
         active = false
+        phaseText = null
         elapsed = 0f
         previousLeg = null
         remaining = Double.POSITIVE_INFINITY
     }
 
-    fun stop(session: FlightSession?, manual: Boolean = false) {
+    fun stop(session: FlightSession?, keepThrottle: Boolean = false) {
         if (active && session != null) {
+            session.releaseSource(FlightAxisSource.AUTOPILOT)
             if (session.warp.phase != WarpPhase.IDLE) session.abortWarp()
-            if (!manual) session.setThrottleLever(ThrottleLever.ZERO_SPEED_POSITION)
+            if (!keepThrottle) session.setThrottleLever(ThrottleLever.ZERO_SPEED_POSITION)
         }
         reset()
     }
 
     fun advance(
-        session: FlightSession, runner: RouteRunner, dt: Float, detouring: Boolean,
+        session: FlightSession, runner: RouteRunner, dt: Float,
+        departureAim: Vec3? = null, skyAttitude: FlightQuat = session.state.value.shipAttitude,
         resolve: (String) -> WarpTarget?,
     ): Boolean {
         if (runner.phase != RouteRunPhase.SEEKING) return false
@@ -73,6 +83,7 @@ internal class RouteTravel {
                 return false
             }
             // 进系后天体表由渲染侧异步发布。不能把第一帧的旧表当作导航失败。
+            phaseText = "等候进系"
             elapsed += dt
             if (elapsed > 15f) fail(session, runner)
             return true
@@ -101,7 +112,32 @@ internal class RouteTravel {
         elapsed += dt
         if (elapsed > 180f) {
             fail(session, runner)
-        } else if (!detouring) {
+        } else if (session.warp.phase == WarpPhase.IDLE) {
+            // 刚抵达时船头通常朝向主星。先对准离场方向，再加速，不能沿旧航向冲向恒星。
+            // 绕行时普通驾驶只负责转向，自动驾驶还须主动推杆，否则大恒星附近会以最低速爬行到超时。
+            val bearing = skyAttitude.conjugate().rotate((departureAim ?: leg.direction).normalized())
+            val steering = ApproachSteering.steeringCommandFor(bearing)
+            session.setAxis(FlightAxisSource.AUTOPILOT, FlightAxis.YAW, steering.yawAxis)
+            session.setAxis(FlightAxisSource.AUTOPILOT, FlightAxis.PITCH, steering.pitchAxis)
+            val turning = bearing.z > -0.995f // 偏差超过约 6°
+            phaseText = when {
+                departureAim != null -> "绕行中"
+                turning -> "对准中"
+                else -> "加速中"
+            }
+            session.setThrottleLever(when {
+                turning -> ThrottleLever.ZERO_SPEED_POSITION
+                departureAim != null -> 0.85f
+                else -> 1f
+            })
+        } else {
+            session.releaseSource(FlightAxisSource.AUTOPILOT)
+            phaseText = when {
+                session.warp.phase == WarpPhase.ALIGNING -> "对准中"
+                session.warp.phase == WarpPhase.CHARGING -> "充能中"
+                session.warp.isWithinCaptureWindow -> "减速中"
+                else -> "跃迁中"
+            }
             // 远程段须保留升档能力。速度和逐级降档由 FlightSession 的航段调度控制。
             session.setThrottleLever(if (session.warp.isWithinCaptureWindow) 0f else 1f)
         }

@@ -4,6 +4,7 @@ import com.pico.spatial.core.math.Quat
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.interaction.GrabHold
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.PlaneId
@@ -87,10 +88,11 @@ class CabinPortholeGrabTest {
         var poseCenter: Vec3? = null
         var poseRotation: Quat? = null
         var poseCleared: Boolean = false
+        var surfaces = listOf(HOST)
         val grab =
             CabinPortholeGrab(
                 records = { registry.snapshot() },
-                surfaces = { listOf(HOST) },
+                surfaces = { surfaces },
                 session = session,
                 applyPose = { _, position, rotation ->
                     if (position == null) {
@@ -120,6 +122,72 @@ class CabinPortholeGrabTest {
     private val remote = Vec3(0f, 1.2f, -0.35f)
 
     @Test
+    fun wristTurnKeepsCalibratedFramePointInHandThroughRelease() {
+        val registry = registryWithWindow()
+        val harness = Harness(registry)
+        val grab = harness.grab
+        val correction = Vec3.RIGHT * .08f
+        grab.handAdjust = { _, point -> point - correction }
+        val pivot = centerM + Vec3.RIGHT * .45f
+        val hand = pivot + correction
+        val start = FlightQuat.fromAxisAngle(Vec3.RIGHT, .6f)
+        val turn = FlightQuat.fromAxisAngle(Vec3.UP, (Math.PI / 2).toFloat())
+        grab.update(hand, start, true, 0.0)
+        assertTrue(grab.update(hand, start, true, 3.1).justGrabbed)
+        grab.update(hand, turn * start, true, 3.2)
+        val expected = pivot - Vec3.FORWARD * .45f
+        assertTrue(expected.distanceTo(harness.poseCenter!!) < 1e-5f)
+        val shift = Vec3(.1f, .2f, .3f)
+        grab.update(hand + shift, null, true, 3.3)
+        assertTrue((expected + shift).distanceTo(harness.poseCenter!!) < 1e-5f)
+        grab.release()
+        val record = registry.snapshot().single()
+        val saved = record.host!!.spatialFrame!!
+        assertTrue((pivot + shift).distanceTo(saved.toWorld(record.anchor + Point2(.45f, 0f))) < 1e-5f)
+    }
+
+    @Test
+    fun remoteTurnPivotsAroundGazeHitAndTranslatesByPinchDelta() {
+        val harness = Harness(registryWithWindow())
+        val grab = harness.grab
+        val pivot = centerM + Vec3.RIGHT * .44f
+        assertTrue(grab.beginWallPinch(HandSide.LEFT, eye, (pivot - eye).normalized(), 0.0))
+        grab.update(remote, FlightQuat.IDENTITY, false, 0.0, pinching = true)
+        grab.update(remote, FlightQuat.IDENTITY, false, 3.1, pinching = true)
+        val shift = Vec3(-.1f, .2f, 0f)
+        val turn = FlightQuat.fromAxisAngle(Vec3.UP, (Math.PI / 2).toFloat())
+        grab.update(remote + shift, turn, false, 3.2, pinching = true)
+        val expected = pivot + shift - Vec3.FORWARD * .44f
+        assertTrue(expected.distanceTo(harness.poseCenter!!) < 1e-5f)
+    }
+
+    @Test
+    fun wallAddedDuringGrabBecomesGuideAndReleaseTarget() {
+        val registry = registryWithWindow()
+        val harness = Harness(registry)
+        val grab = harness.grab
+        val hand = centerM + Vec3.RIGHT * .45f
+        var nearby = emptyList<HostSurface>()
+        var target: HostSurface? = null
+        grab.showGuides = { walls, ready, _ -> nearby = walls; target = ready }
+        grab.update(hand, null, true, 0.0)
+        grab.update(hand, null, true, 3.1)
+        val moved = hand - Vec3.FORWARD * 1.5f
+        grab.update(moved, null, true, 3.2)
+        assertTrue(nearby.isEmpty())
+        val newFrame = frame.copy(originM = centerM - Vec3.FORWARD * 1.45f)
+        val wall = HostSurface(SurfaceKind.FRONT, newFrame, newFrame.toHostPlane(PlaneId(42)))
+        harness.surfaces = listOf(surface, wall)
+        harness.session.walls = harness.surfaces
+        grab.update(moved, null, true, 13.3)
+        assertEquals(listOf(wall), nearby)
+        assertEquals(wall, target)
+        grab.release()
+        assertEquals(wall.hostPlane, registry.snapshot().single().host)
+        assertTrue(nearby.isEmpty())
+    }
+
+    @Test
     fun gazeAndPinchSlideGlassWithoutTouchingWallOrChangingDepth() {
         val registry = registryWithWindow()
         val grab = Harness(registry).grab
@@ -127,6 +195,8 @@ class CabinPortholeGrabTest {
         assertTrue(!grab.beginWallPinch(HandSide.RIGHT, eye, Vec3.FORWARD, 0.1))
         assertEquals(HandSide.LEFT, grab.pinchSide)
         assertNull(grab.update(remote, null, false, 0.1, pinching = true).grabbedPartId)
+        assertNull(grab.update(remote, null, false, 0.20, pinching = false).grabbedPartId)
+        assertTrue(grab.beginWallPinch(HandSide.LEFT, eye, Vec3.FORWARD, 0.21))
         val step = grab.update(remote, null, false, 0.21, pinching = true)
         assertEquals(GrabCatalog.portholeGlass.id, step.grabbedPartId)
         assertEquals(0f, registry.snapshot().single().anchor.x, 1e-5f)
@@ -138,6 +208,31 @@ class CabinPortholeGrabTest {
         assertEquals(0.10f, record.anchor.x, 1e-4f)
         assertEquals(0.05f, record.anchor.y, 1e-4f)
         assertNotNull(record.host)
+    }
+
+    @Test
+    fun firstPinchNeedsRealReleaseAndMatchingHandWindowAndDeadline() {
+        fun trial(time: Double, side: HandSide = HandSide.RIGHT, release: Vec3? = remote, another: Boolean = false): Boolean {
+            val registry = registryWithWindow()
+            val first = registry.snapshot().single()
+            registry.add(first.copy(id = registry.allocateId(), anchor = Point2(1f, 0f),
+                outline = first.outline.map { Point2(it.x + 1f, it.y) }))
+            val grab = Harness(registry).grab
+            assertTrue(grab.beginWallPinch(HandSide.RIGHT, eye, Vec3.FORWARD, 0.0))
+            assertNull(grab.update(remote, null, false, 0.6, pinching = true).grabbedPartId)
+            grab.update(release, null, false, 0.7, pinching = false)
+            val ray = if (another) Vec3(1f, 0f, -3f).normalized() else Vec3.FORWARD
+            assertTrue(grab.beginWallPinch(side, eye, ray, time))
+            return grab.update(remote, null, false, time, pinching = true).justGrabbed
+        }
+        assertTrue(trial(1.0))
+        assertFalse(trial(1.001))
+        assertFalse(trial(0.9, HandSide.LEFT))
+        assertFalse(trial(0.9, release = null))
+        assertFalse(trial(0.9, another = true))
+        val grab = Harness(registryWithWindow()).grab
+        grab.beginWallPinch(HandSide.RIGHT, eye, Vec3.FORWARD, 0.0)
+        assertNull(grab.update(remote, null, false, 4.0, pinching = true).grabbedPartId)
     }
 
     @Test

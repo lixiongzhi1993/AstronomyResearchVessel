@@ -27,9 +27,8 @@ private const val TAG_BLACK_HOLE_ADAPTER = "SpaceTraveler"
  *
  * ## 线程约定
  *
- * 像素计算在 [BlackHoleLensBakeJob] 的后台线程里完成；**本函数只允许在帧线程调用**
- * （`Bitmap` 与 `TextureResource.create` 都属于平台渲染侧，实测跨线程建贴图会崩）。
- * 这一侧只剩 `setPixels`（26 万整数，几毫秒），可以放心放在帧里。
+ * [BlackHoleLensBakeJob.pollTextures] 在后台串行创建。调用期间独占位图，返回后回收。
+ * A12 实测集中注册六帧会占用空间线程约 0.59 秒。转为全局、发布与绑定仍在空间线程。
  *
  * @param pixels [BlackHoleLensPixels.bake] 的产物（行优先 ARGB，行 0 = 板的上边）
  * @param sizePx 边长（纹素）
@@ -42,10 +41,13 @@ fun createBlackHoleLensTexture(pixels: IntArray, sizePx: Int): TextureResource {
     }
     val startedAtNanos = System.nanoTime()
     val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-    bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-    val texture = TextureResource.create(bitmap)
-    bitmap.recycle()
+    val texture = try {
+        bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
+        TextureResource.create(bitmap)
+    } finally {
+        bitmap.recycle()
+    }
     val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000
-    Log.i(TAG_BLACK_HOLE_ADAPTER, "BLACKHOLE: 透镜贴图上载 ${sizePx}x${sizePx} 耗时=${elapsedMs}ms")
+    Log.i(TAG_BLACK_HOLE_ADAPTER, "BLACKHOLE: 透镜贴图上载 ${sizePx}x${sizePx} 耗时=${elapsedMs}ms 线程=${Thread.currentThread().name}")
     return texture
 }

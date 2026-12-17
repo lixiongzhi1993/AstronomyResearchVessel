@@ -21,6 +21,7 @@ import com.spacetraveler.cockpit.CockpitStickMode
 import com.spacetraveler.cockpit.CockpitStickMotion
 import com.spacetraveler.cockpit.CockpitThrottleMotion
 import com.spacetraveler.cockpit.CockpitShellAsset
+import com.spacetraveler.cockpit.adapter.panel.CockpitControlPanelEntity
 import com.spacetraveler.cockpit.adapter.panel.CockpitControlPanelRig
 import com.spacetraveler.cockpit.adapter.panel.CockpitControlSurface
 import com.spacetraveler.cockpit.CockpitWireAsset
@@ -91,6 +92,7 @@ class CockpitAssemblyRig private constructor(
      * 根不动时"震 1.8 mm"不会被写进玩家布置好的位置（见 [applyThrottleShake]）。
      */
     private val throttleModel: Entity?,
+    private val throttleScale: List<CockpitControlPanelEntity>,
     /** 两块按钮面板（`null` = 没建出来；按钮不显示，飞行照常）。 */
     private val controlPanels: CockpitControlPanelRig?,
 ) {
@@ -124,6 +126,7 @@ class CockpitAssemblyRig private constructor(
      * 于是"滚转 / 横移模式下杆有没有横向倒"在日志里分不出来（用户 2026-12-09 第 1 / 2 条）。
      */
     private var lastStickDeflection: CockpitStickDeflection = CockpitStickDeflection.CENTER
+    private var lastStickMode = CockpitStickMode.TURN
 
     /** 关节是否都拿到了（缺一个就是这个方案在资产侧没对齐）。 */
     val jointsAvailable: Boolean get() = slide != null && pivot != null
@@ -394,6 +397,8 @@ class CockpitAssemblyRig private constructor(
      */
     fun setControlHover(button: CockpitControlLayout.Button?) = controls.hover(button)
 
+    fun beginAutopilot(lever: Float) = controls.beginAutopilot(lever)
+
     /**
      * 推进一帧操控编排，并把结果写进模型（震动 + 按钮贴图）。
      *
@@ -415,9 +420,11 @@ class CockpitAssemblyRig private constructor(
         externalLever: Float,
         nowSeconds: Double,
         deltaSeconds: Float,
+        autopilot: Boolean = false,
     ): CockpitControlDeck.Step {
         val step =
-            controls.step(handLever, handStickPitch, handStickYaw, tier, externalLever, nowSeconds, deltaSeconds)
+            controls.step(handLever, handStickPitch, handStickYaw, tier, externalLever, nowSeconds, deltaSeconds, autopilot)
+        lastStickMode = step.visual.mode
         applyThrottleShake(step.shakeM)
         feedback?.update(step, tier, nowSeconds, eyeM)
         controlPanels?.updateVisual(step.visual)
@@ -507,7 +514,7 @@ class CockpitAssemblyRig private constructor(
             "回读杆位=$lever " +
             "摇杆角=${stickAngle?.let { String.format(Locale.US, "%.2f", Math.toDegrees(it.toDouble())) } ?: "—"}° " +
             // 模式与两轴偏折：`摇杆角` 只有总角，俯仰与横倾分不出来（用户 2026-12-09 第 1 / 2 条）
-            "摇杆模式=${controls.stickMode.labelZh} " +
+            "摇杆模式=${lastStickMode.labelZh} " +
             "实体杆=(前后=${fmt(lastStickDeflection.pitch)} 左右=${fmt(lastStickDeflection.lateral)}) " +
             // 杆身壳绕这个支点转（BUG-0331）：支点读错时壳会绕错地方，必须能直接从读数看
             "枢轴=${stickPivotLocalM()?.let { String.format(Locale.US, "(%.3f,%.3f,%.3f)", it.x, it.y, it.z) } ?: "—"} " +
@@ -604,6 +611,7 @@ class CockpitAssemblyRig private constructor(
         runCatching { controlPanels?.close() }
             .onFailure { Log.w(TAG_COCKPIT_RIG, "COCKPIT: 按钮面板释放失败 -> ${it.message}") }
         feedback?.close()
+        throttleScale.forEach { it.close() }
         controls.reset()
         runCatching { targetModel?.close() }
         runCatching { targetText?.close() }
@@ -724,7 +732,8 @@ class CockpitAssemblyRig private constructor(
             stickModel?.let { stickRoot.addChild(it) }
             content.addEntity(stickRoot)
 
-            val slide = nodeTransform(throttleRoot, SLIDE_NODE)
+            val slideNode = runCatching { throttleRoot.findEntity(SLIDE_NODE) }.getOrNull()
+            val slide = slideNode?.components[TransformComponent::class.java]
             val pivot = nodeTransform(stickRoot, PIVOT_NODE)
             if (slide == null) Log.w(TAG_COCKPIT_RIG, "COCKPIT: 推杆缺关节 $SLIDE_NODE（滑架不会动）")
             if (pivot == null) Log.w(TAG_COCKPIT_RIG, "COCKPIT: 摇杆缺关节 $PIVOT_NODE（杆不会动）")
@@ -769,6 +778,9 @@ class CockpitAssemblyRig private constructor(
                 targetText = attachTargetText(targetRoot),
                 consoleScreen = consoleScreen,
                 throttleModel = throttleModel,
+                throttleScale = if (throttleModel != null && slideNode != null) {
+                    ThrottleScale.attach(content, throttleModel, slideNode)
+                } else emptyList(),
                 controlPanels = controlPanels,
             ).also { it.feedback?.attach(context) }
         }

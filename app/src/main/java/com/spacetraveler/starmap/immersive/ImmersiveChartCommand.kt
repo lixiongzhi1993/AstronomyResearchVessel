@@ -187,7 +187,7 @@ sealed interface ImmersiveChartCommand {
             "chart status|list|select <序号|id <id>>|expand|collapse|cancel|align|reset|" +
                 "pan <x> <y> <z>|grabsel <x> <y> <z>|scale <倍数>|squeeze <米>|release|hud <settings|route|search|on|off|panel on|off|dump>|" +
                 "ray <方位> <仰角>|ray off|click|" +
-                "wp [confirm]|route <clear|delete>|params [reset|cube <m>|boundary <m>|squeeze <m>]|" +
+                "wp [confirm]|route <local|select <站号>|clear|delete>|params [reset|cube <m>|boundary <m>|squeeze <m>]|" +
                 "place <dx> <dy> <dz>|probe|find <文本>|open <行号>|slider <0..1|release>"
 
         /**
@@ -340,13 +340,13 @@ sealed interface ImmersiveChartCommand {
 
         private fun parseRoute(args: List<String>): ImmersiveChartCommand {
             val token = args.firstOrNull()?.lowercase(Locale.US)
-                ?: return Rejected("chart route 需要 clear / delete")
+                ?: return Rejected("chart route 需要 local / select <站号> / clear / delete")
             return when (token) {
                 "clear", "清空" -> ClearRoute
                 "local" -> LocalSystem
                 "select" -> args.getOrNull(1)?.toIntOrNull()?.let { RouteSelect(it - 1) } ?: Rejected("请输入站号")
                 "delete", "删除" -> DeleteWaypoint
-                else -> Rejected("未知航线参数「$token」；用法：chart route <clear|delete>")
+                else -> Rejected("未知航线参数「$token」；用法：chart route <local|select <站号>|clear|delete>")
             }
         }
 

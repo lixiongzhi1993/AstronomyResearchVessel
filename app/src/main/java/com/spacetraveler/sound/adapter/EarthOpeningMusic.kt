@@ -15,7 +15,7 @@ import com.spacetraveler.sound.BodyMusicMix
 import com.spacetraveler.platform.toVector3
 import kotlinx.coroutines.CancellationException
 
-/** 仅首次开场持有。原版 MP3 由构建任务随游戏打包，声音跟随天球上的地心。 */
+/** 仅首次开场持有。原版 MP3 由构建任务随游戏打包，声音跟随地心方向。 */
 internal class EarthOpeningMusic : AutoCloseable {
     private var resource: AudioResource? = null
     private var player: AudioPlayerController? = null
@@ -24,8 +24,12 @@ internal class EarthOpeningMusic : AutoCloseable {
     private var pollAt = 0L
     private val mix = BodyMusicMix()
     private var lastGain = 1f
+    private var fadeInStart: Long? = null
     private var confirmed = false
     val active get() = player != null
+
+    // BUG-0401：模拟器在 10 m 天球上即使 FIXED 也会静音。只取方位，距离增益由 BodyMusicMix 计算。
+    fun emitterPosition(eyeM: Vec3, earthDirection: Vec3): Vec3 = eyeM + earthDirection.normalized() * 2f
 
     suspend fun prepare() {
         try {
@@ -37,7 +41,7 @@ internal class EarthOpeningMusic : AutoCloseable {
         }
     }
 
-    fun play(content: SpatialViewContent, positionM: Vec3) {
+    fun play(content: SpatialViewContent, positionM: Vec3, fadeInStart: Long?) {
         val audio = resource ?: return
         if (active) return
         runCatching {
@@ -53,7 +57,9 @@ internal class EarthOpeningMusic : AutoCloseable {
             val controller = source.playAudio(audio)
             player = controller
             controller.setLoop(false)
-            controller.setVolume(1f)
+            this.fadeInStart = fadeInStart
+            lastGain = if (fadeInStart == null) 1f else 0f
+            controller.setVolume(lastGain)
             controller.play()
             pollAt = SystemClock.elapsedRealtime() + 2000
             Log.i("SpaceTraveler", "OPENING: Age of Wonder at $positionM duration=${controller.getDuration()}ms")
@@ -66,7 +72,10 @@ internal class EarthOpeningMusic : AutoCloseable {
     fun update(positionM: Vec3, nowSeconds: Double, radii: Double, recordPlaying: Boolean) {
         val controller = player ?: return
         val wasDucking = mix.ducking
-        val gain = mix.level(nowSeconds, radii, recordPlaying)
+        val now = SystemClock.elapsedRealtime()
+        val source = fadeInStart?.let { 1f - launchGain(now - it) } ?: 1f
+        if (source == 1f) fadeInStart = null
+        val gain = mix.level(nowSeconds, radii, recordPlaying, source)
         if (!wasDucking && mix.ducking) Log.i("SpaceTraveler", "OPENING: 唱片机接管，立即减半，30s 内消失")
         if (mix.finished) {
             Log.i("SpaceTraveler", "OPENING: 音乐结束 地心距=${radii}R 唱片机接管=${mix.ducking}")
@@ -78,7 +87,6 @@ internal class EarthOpeningMusic : AutoCloseable {
                 lastGain = gain
             }
             emitter?.components?.get(TransformComponent::class.java)?.setPosition(positionM.toVector3())
-            val now = SystemClock.elapsedRealtime()
             if (now >= pollAt) {
                 pollAt = now + 1000
                 if (controller.isPlaying()) {

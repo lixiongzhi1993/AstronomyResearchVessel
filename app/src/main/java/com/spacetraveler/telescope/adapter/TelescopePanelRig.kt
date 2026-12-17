@@ -2,6 +2,7 @@ package com.spacetraveler.telescope.adapter
 
 import android.graphics.Typeface
 import android.util.Log
+import com.spacetraveler.platform.setSurfaceInteractive
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.Entity
@@ -388,6 +389,7 @@ class TelescopePanelRig private constructor(
     fun setVisible(visible: Boolean) {
         if (globallyVisible == visible) return
         globallyVisible = visible
+        setInteractive(visible)
         // 必须逐层写：`root` 是纯 Entity（没有 ModelComponent），给它写 `isVisible` 是空操作。
         chromeVisible = visible
         setEntityVisible(chromeEntity, visible)
@@ -491,6 +493,14 @@ class TelescopePanelRig private constructor(
     private fun layersText(): String {
         fun flag(value: Boolean?): Char = if (value == null) '?' else if (value) '1' else '0'
         return "c${flag(chromeVisible)}s${flag(starsVisible)}m${flag(markersVisible)}r${flag(reticleVisible)}u${flag(cursorVisible)}"
+    }
+
+    private fun setInteractive(visible: Boolean) {
+        chromeEntity.setSurfaceInteractive(
+            visible, "TelescopePanel", thicknessHalfM = 0.002f,
+            localWidth = TelescopePanelLayout.WIDTH_M.toFloat(),
+            localHeight = TelescopePanelLayout.HEIGHT_M.toFloat(),
+        )
     }
 
     /** 释放网格与实体（幂等）。 */
@@ -1021,7 +1031,10 @@ class TelescopePanelRig private constructor(
             )
                 // 把 attach 里已经建好的网格接上：不接的话第一次 setPreview / setIndicators /
                 // setCrosshair 会**再建一份**，第二次创建一旦被平台拒绝，那层就永久隐藏（准星就是这么丢的）。
-                .also { rig -> rig.adoptInitialMeshes() }
+                .also { rig ->
+                    rig.adoptInitialMeshes()
+                    rig.setInteractive(true)
+                }
         }
 
         /**

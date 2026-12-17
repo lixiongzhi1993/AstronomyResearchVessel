@@ -19,6 +19,26 @@ import org.junit.Test
 class FrameBudgetGateTest {
 
     @Test
+    fun `忙帧只延后一次且保留首次补齐和复位语义`() {
+        val gate = FrameBudgetGate(minimumIntervalSeconds = 0.1f, budgetSeconds = 0.008f)
+        assertTrue(gate.admitUpdate(frameBusy = true))
+        gate.recordCost(0.002f)
+        assertFalse(gate.admitUpdate(frameBusy = false))
+        gate.forceDue()
+        assertTrue(gate.admitUpdate(frameBusy = true))
+        gate.recordCost(0.002f)
+        gate.advance(0.11f)
+        assertFalse(gate.admitUpdate(frameBusy = true))
+        gate.advance(0.02f)
+        assertTrue(gate.admitUpdate(frameBusy = true))
+        gate.recordCost(0.002f)
+        gate.advance(0.11f)
+        assertFalse(gate.admitUpdate(frameBusy = true))
+        gate.reset()
+        assertTrue(gate.admitUpdate(frameBusy = true))
+    }
+
+    @Test
     fun `首次永远到期`() {
         val gate = FrameBudgetGate(minimumIntervalSeconds = 0.1f, budgetSeconds = 0.008f)
         assertTrue("第一次必须允许执行", gate.isDue())

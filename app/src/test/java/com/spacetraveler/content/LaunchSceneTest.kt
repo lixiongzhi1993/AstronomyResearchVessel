@@ -9,6 +9,7 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.navigation.SolarSystemOpening
 import com.spacetraveler.navigation.SystemSkyFromCruise
 import com.spacetraveler.planet.BodyScale
+import com.spacetraveler.sound.adapter.launchGain
 import com.spacetraveler.surface.SurfaceProximity
 import com.spacetraveler.tablet.FLIGHT_SAVE_INTERVAL_SECONDS
 import com.spacetraveler.universe.BodyAddress
@@ -49,16 +50,46 @@ class LaunchSceneTest {
         assertFalse(t.enter())
         repeat(80) { t.step(.1f, .48f, false) }
         assertTrue(t.ring)
-        assertEquals(.48f, t.progress)
+        assertEquals(.36f, t.progress, .001f)
         assertFalse(t.black)
-        repeat(30) { t.step(.1f, 1f, false) }
+        repeat(35) { t.step(.1f, 1f, false) }
         assertTrue(t.black)
         assertEquals(0f, t.light)
         assertEquals(1f, t.veil)
+        val before = t.progress
+        repeat(90) { t.step(.1f, 1f, false) }
+        assertTrue(t.progress > before && t.progress < 1f)
         assertFalse(t.finished)
-        repeat(12) { t.step(.1f, 1f, true) }
+        assertTrue(t.ring)
+        assertEquals(1f, t.ringAlpha)
+        repeat(14) {
+            t.step(.1f, 1f, true)
+            assertEquals(t.veil, t.ringAlpha, .0001f)
+            assertEquals(t.veil > 0f, t.ring)
+            if (t.veil < 1f) assertEquals(1f, t.progress)
+        }
         assertTrue(t.finished)
         assertEquals(0f, t.veil)
+    }
+
+    @Test fun instantPreloadStillShowsGradualProgressAndWaitsForMount() {
+        val t = LaunchTimeline()
+        repeat(45) { t.step(.1f, 0f, false) }
+        assertTrue(t.enter())
+        repeat(30) { t.step(.1f, 1f, false) }
+        assertTrue(t.progress in .4f.. .5f)
+        assertTrue(t.ring && !t.black)
+        repeat(30) { t.step(.1f, 1f, false) }
+        assertTrue(t.black && t.ring && t.progress < 1f)
+        repeat(30) { t.step(.1f, 1f, true) }
+        assertTrue(t.finished && !t.ring)
+    }
+
+    @Test fun launchMusicFadesOverTenSeconds() {
+        assertEquals(1f, launchGain(0))
+        assertEquals(.5f, launchGain(5000))
+        assertEquals(0f, launchGain(10000))
+        assertEquals(0f, launchGain(12000))
     }
 
     @Test fun firstWallHasOneOrdinaryDeletableWindowAndNoSideBackfill() {
@@ -75,7 +106,7 @@ class LaunchSceneTest {
         assertTrue(window.isAttachedToWall)
         val w = window.outline[1].x - window.outline[0].x
         val h = window.outline[2].y - window.outline[1].y
-        assertEquals(1.5f, w, 1e-5f)
+        assertEquals(2.2f, w, 1e-5f)
         assertEquals(1.618034f, w / h, 1e-5f)
         assertNull(installDefaultPortholes(registry, walls, eye, Vec3.FORWARD))
         registry.remove(window.id)
@@ -111,6 +142,8 @@ class LaunchSceneTest {
     @Test fun creditsIncludeReleaseAttributionsAndAlbum() {
         val page = File("src/main/assets/browser/credits.html").readText()
         for (name in listOf("robotanimator", "Animal Animator", "Pooleside", "Solar System Scope", "Tully",
+            "'Wayfarer' by Scott Buckley", "'The Miracle of Flight' by Scott Buckley",
+            "\"Arcadia\" Kevin MacLeod (incompetech.com)", "USUAN1100326",
             "Storey-Fisher", "David Nash", "Mattia Verga", "DevPoly3D", "creativecommons.org/licenses/by-sa/4.0/",
             "'Age of Wonder' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au")) {
             assertTrue(name, name in page)

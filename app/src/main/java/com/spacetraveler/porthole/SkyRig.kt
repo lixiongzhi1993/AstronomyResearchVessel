@@ -405,8 +405,8 @@ internal class SharedUniverseWorld(
     /**
      * 行星球面代理的 **depth-only 遮挡体**：label → 实体（世界级）。
      *
-     * 与 [planetProxies] 同球心、同半径、同网格，但材质是 `OPAQUE + alpha 0 +
-     * depthWrite`（[createSphereProxyOccluderMaterial]）：只写深度不画颜色，把天体
+     * 每个内球是对应 [planetProxies] 外球的父节点，统一移动和缩放，只有外球自转。
+     * 共用内缩的 L3 网格，材质为 `OPAQUE + alpha 0 + depthWrite`，把天体
      * 盘锥内的星点用深度测试剔除（问题 2「天体透出背景星辰」的修复，见
      * `docs/design/universe-visuals.md` §6.5.1 方案 A）。
      */

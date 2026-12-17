@@ -183,10 +183,10 @@ object DebugCommandParser {
           landing takeoff          从 5 m 停靠起飞到 100 m
           route [status]           打一行航线执行读数（是否在跑 / 阶段 / 第几航点 / 跳过数）
           route draft              打一行航线草稿读数（草稿里有几个航点 / 各是什么 / 执行读数）
-          route add <名称|id>      往草稿里加一个降落航点（与导航页「加入锁定目标」同一条路）
+          route add <名称|id>      追加本系天体，默认飞越（与导航页「追加」一致）
           route remove <序号>      移除草稿里第 N 个航点（序号从 1 开始，与导航页行号一致）
-          route clear              清空航线草稿（连同存档一起清）
-          route start              启动草稿里的航线（与导航页「开始航线」同一条路）
+          route clear              停止并清空航线，解除锁定
+          route start              启动航线。没有已编航线时使用当前瞄准目标
           route start <航点;航点>  启动一条不落盘的一次性航线（调试用）
                                     例：`route start LAND|谷神星|0|0;LAND|地球|30.5|114.3`
           route stop               停止航线（正在下降则一并取消接近）

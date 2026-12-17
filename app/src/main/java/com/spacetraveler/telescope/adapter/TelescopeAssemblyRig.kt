@@ -2,6 +2,8 @@ package com.spacetraveler.telescope.adapter
 
 import android.util.Log
 import com.pico.spatial.core.annotation.ExperimentalSpatialApi
+import com.spacetraveler.avatar.HandSide
+import com.spacetraveler.interaction.SpatialSurface
 import com.spacetraveler.math.DoubleQuat
 import com.spacetraveler.math.DoubleVec3
 import com.spacetraveler.math.Vec3
@@ -159,6 +161,40 @@ class TelescopeAssemblyRig private constructor(
      * 组合根用它做"一帧只画一个指向点"的仲裁；屏没建出来时恒为 `false`。
      */
     val panelCursorVisible: Boolean get() = panel?.isCursorVisible == true
+
+    private var panelVisible = true
+    private var reticleTapped = false
+    private data class Pinch(val side: HandSide, val handM: Vec3, val hit: TelescopePanelHit)
+    private var pinch: Pinch? = null
+    val pinchSide get() = pinch?.side
+
+    private fun Vec3.precise() = DoubleVec3(x.toDouble(), y.toDouble(), z.toDouble())
+
+    val panelSurface: SpatialSurface = object : SpatialSurface {
+        override val surfaceId = "telescope.panel"
+        private fun hit(pointM: Vec3) = if (panel == null || !panelVisible) null else
+            TelescopePanelLayout.project(panelFrame(), pointM.precise())?.takeIf { it.inside }
+
+        override fun contains(pointM: Vec3) = hit(pointM) != null
+        override fun consume(pointM: Vec3): Boolean {
+            if (screenDrag != null || pinch != null || hit(pointM)?.zone != TelescopePanelZone.RETICLE) return false
+            reticleTapped = true
+            return true
+        }
+    }
+
+    fun takeReticleTap(): Boolean = reticleTapped.also { reticleTapped = false }
+
+    /** 注视选刻度，捏住后锁定轴。准星点击由平台单独派发。 */
+    fun pinchPanel(side: HandSide, handM: Vec3?, originM: Vec3, direction: Vec3): Boolean {
+        if (panel == null || !panelVisible) return false
+        val ray = TelescopePanelRay(originM.precise(), direction.precise())
+        val hit = TelescopePanelLayout.hit(panelFrame(), ray)?.takeIf { it.inside } ?: return false
+        if (hit.zone != TelescopePanelZone.RETICLE && hit.zone != TelescopePanelZone.PREVIEW &&
+            handM != null && screenDrag == null
+        ) pinch = Pinch(side, handM, hit)
+        return true
+    }
 
     /**
      * 准星与导航联动的状态机（黄 / 绿、锁定 id、显示名）。
@@ -331,7 +367,11 @@ class TelescopeAssemblyRig private constructor(
             screen.state != TelescopeScreenRig.State.HOLDING &&
                 tube.state != TelescopeTubeGripRig.State.HOLDING
         visibilityTier = visibilityGate.update(eyeDistance, input.nowSeconds)
-        if (!visibilityTier.allowsCapture && gripFree) {
+        val panelProbe = perfTrace("ST/teleProbe") { probePanel(input) }
+        val panelHit = panelProbe?.hit
+        lastPanelHit = panelHit
+        if (!visibilityTier.allowsCapture && gripFree && panelHit?.inside != true && screenDrag == null && pinch == null) {
+            panel?.setCursor(null)
             // BUG-0306（2026-12-08 真机）：降级档**只停取样 / 上屏，不改画面**。
             // 旧实现在这里额外做了两件"改画面"的事 —— `setFrozenCover` 把像面换成单色板、
             // `setPreviewFrozen` 把支架屏星场关掉 —— 于是玩家在 1.7 m 的正常站位看到
@@ -391,11 +431,6 @@ class TelescopeAssemblyRig private constructor(
         }
 
         // ---- ② 刻度拖动 + 射线落点光标 ----
-        // 射线与屏面的交点**每帧都算**：光标要用它（离身指向必须有落点标记），
-        // 拖动只在"没有手握着实物"时接管。
-        val panelProbe = perfTrace("ST/teleProbe") { probePanel(input) }
-        val panelHit = panelProbe?.hit
-        lastPanelHit = panelHit
         // 光标是 0.7° 角直径：尺寸必须按**本帧眼到落点**算，不能用固定标称距离
         // （2026-12-04 用户截图 #3：支架屏的环比中间屏 / HUD 大一号）。
         val eyeToCursorM =
@@ -411,8 +446,9 @@ class TelescopeAssemblyRig private constructor(
         if (panel?.setCursor(panelHit, eyeToCursorM) == true) wrote = true
         // 有任一只手正握着实物（屏幕 / 镜筒）时不接受刻度：两种输入同时改一个自由度会打架。
         if (screen.state == TelescopeScreenRig.State.IDLE && tube.state == TelescopeTubeGripRig.State.IDLE) {
-            wrote = updatePanelDrag(input, panelHit) || wrote
-        } else if (screenDrag != null) {
+            wrote = updatePanelDrag(input.triggerHeld || pinch != null, panelHit) || wrote
+        } else {
+            pinch = null
             screenDrag = null
         }
 
@@ -502,11 +538,11 @@ class TelescopeAssemblyRig private constructor(
      * @param hit 本帧射线与屏面的交点（已在 [update] 里算过；`null` = 没有射线 / 平行）
      * @return 本帧是否改了角度或倍率
      */
-    private fun updatePanelDrag(input: TelescopeUpdateInput, hit: TelescopePanelHit?): Boolean {
+    private fun updatePanelDrag(held: Boolean, hit: TelescopePanelHit?): Boolean {
         val drag = screenDrag
 
         if (drag == null) {
-            if (!input.triggerHeld || hit == null) return false
+            if (!held || hit == null) return false
             val started =
                 TelescopePanelControl.begin(
                     zone = hit.zone,
@@ -521,7 +557,7 @@ class TelescopeAssemblyRig private constructor(
             return true
         }
 
-        if (!input.triggerHeld) {
+        if (!held) {
             screenDrag = null
             lastPanelSteer?.let { Log.i(TAG, "TELESCOPE-VIEW: 松手 ${it.describe()} 倍率=${"%.1f".format(magnification)}×") }
             return false
@@ -553,17 +589,29 @@ class TelescopeAssemblyRig private constructor(
      * @return 交点与屏面；没有射线 / 与屏面平行时 `null`
      */
     private fun probePanel(input: TelescopeUpdateInput): PanelProbe? {
+        val start = pinch
+        val handM = input.pinchPointM
+        val frame = panelFrame()
+        if (start != null && handM != null) {
+            val hit = TelescopePanelLayout.dragHit(frame, start.hit, (handM - start.handM).precise())
+            if (hit != null) return PanelProbe(frame, hit)
+        }
+        if (start != null) {
+            pinch = null
+            screenDrag = null
+        }
         val ray = input.panelRayStage ?: return null
-        val frame =
-            TelescopePanelLayout.frameOf(
-                armRotation = screen.armRotation,
-                wristRotation = screen.wristRotation,
-                assemblyPositionM = installation.installation.assemblyPositionM,
-                assemblyRotation = installation.installation.assemblyRotation,
-                scale = installation.installation.scale,
-            )
-        return PanelProbe(frame = frame, hit = TelescopePanelLayout.hit(frame, ray))
+        return PanelProbe(frame, TelescopePanelLayout.hit(frame, ray))
     }
+
+    private fun panelFrame() =
+        TelescopePanelLayout.frameOf(
+            armRotation = screen.armRotation,
+            wristRotation = screen.wristRotation,
+            assemblyPositionM = installation.installation.assemblyPositionM,
+            assemblyRotation = installation.installation.assemblyRotation,
+            scale = installation.installation.scale,
+        )
 
     /**
      * 直接操作：把 θ 与 φ 同时写到位（不再走 0.2 s 缓动）。
@@ -965,6 +1013,13 @@ class TelescopeAssemblyRig private constructor(
 
     /** 像面整体可见性（离开房间 / 拆装时关掉，省一次 draw）。 */
     fun setImageVisible(visible: Boolean) {
+        panelVisible = visible
+        if (!visible) {
+            pinch = null
+            screenDrag = null
+            reticleTapped = false
+            lastPanelHit = null
+        }
         image?.setVisible(visible && forcedImageVisible)
         panel?.setVisible(visible)
     }
@@ -1352,4 +1407,5 @@ data class TelescopeUpdateInput(
      * 也就是退回"一直全速"，不会因为缺时钟而误冻结。
      */
     val nowSeconds: Double = Double.NaN,
+    val pinchPointM: Vec3? = null,
 )

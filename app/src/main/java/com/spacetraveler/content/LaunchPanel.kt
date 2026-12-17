@@ -89,10 +89,10 @@ private fun CopyrightPanel(scene: LaunchScene) {
                 Spacer(Modifier.height(48.dp))
                 BasicText("© 2026  个人开发者李雄志版权所有", style = TextStyle(Color.White, 30.sp))
                 Spacer(Modifier.height(14.dp))
-                BasicText("联系方式  1006121533@qq.com", style = TextStyle(Color(0xFFE0E4EA), 28.sp))
+                BasicText("bug反馈：10061215332@qq.com", style = TextStyle(Color(0xFFE0E4EA), 28.sp))
                 Spacer(Modifier.height(14.dp))
                 BasicText(
-                    if (scene.linkError) "打开失败，点击重试" else "鸣谢列表  ↗",
+                    if (scene.linkError) "打开失败，点击重试" else "资源引用鸣谢  ↗",
                     Modifier.clickable(credits, null, enabled = scene.panelAmount >= .999f) { scene.credits() }
                         .padding(horizontal = 44.dp, vertical = 14.dp),
                     style = TextStyle(if (linkHover) Color.White else gold, 27.sp, textDecoration = TextDecoration.Underline),
@@ -117,10 +117,16 @@ private fun LoadingRing(scene: LaunchScene, widthM: Float) {
         // 5 cm 为弧线中线半径，换算基于附件的实测物理宽度，不随显示密度变化。
         val r = size.width * .05f / widthM
         val stroke = Stroke(width = r * .08f, cap = StrokeCap.Round)
-        val white = Color.White.copy(alpha = scene.light)
-        drawCircle(Color.Black.copy(alpha = .8f * scene.light), r * 1.14f)
-        drawCircle(white.copy(alpha = .23f * scene.light), r, style = stroke)
+        val white = Color.White.copy(alpha = scene.ringAlpha)
+        drawCircle(Color.Black.copy(alpha = .8f * scene.ringAlpha), r * 1.14f)
+        drawCircle(white.copy(alpha = .23f * scene.ringAlpha), r, style = stroke)
         drawArc(white, -90f, scene.progress * 360f, false,
             center - Offset(r, r), Size(2 * r, 2 * r), style = stroke)
+        // 资源暂未就绪时，内侧的光点仍在转动，外圈只表示实际进度。
+        if (scene.progress < 1f) {
+            val angle = Math.toRadians(scene.ringAngle.toDouble())
+            drawCircle(gold.copy(alpha = scene.ringAlpha), r * .055f,
+                center + Offset(kotlin.math.cos(angle).toFloat(), kotlin.math.sin(angle).toFloat()) * (r * .78f))
+        }
     }
 }

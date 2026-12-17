@@ -7,6 +7,7 @@ import com.spacetraveler.autopilot.RouteSkipReason
 import com.spacetraveler.cockpit.ConsoleAutopilotPage
 import com.spacetraveler.cockpit.ConsoleScreenTab
 import com.spacetraveler.cockpit.TargetLabelFacing
+import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.flight.FlightSession
 import com.spacetraveler.warp.WarpLocation
 import com.spacetraveler.warp.WarpTargeting
@@ -109,11 +110,94 @@ class FlightRouteTest {
         val runner = RouteRunner(RouteDraft(listOf(earth.flyby())).plan())
         runner.start()
         val travel = RouteTravel()
-        assertFalse(travel.advance(session, runner, 0.1f, false) { null })
+        assertFalse(travel.advance(session, runner, 0.1f) { null })
         session.setSystemBodies(emptyList())
-        repeat(16) { travel.advance(session, runner, 1f, false) { null } }
+        repeat(16) { travel.advance(session, runner, 1f) { null } }
         assertTrue(runner.isFinished)
         assertEquals(RouteSkipReason.UNREACHABLE, runner.skippedWaypoints.single().reason)
+    }
+
+    @Test fun remoteDepartureTurnsBeforeThrustAndAcceleratesWhileDetouring() {
+        val cluster = WarpTarget("cluster:test", "测试团", WarpTargetKind.GALAXY_CLUSTER, Vec3.RIGHT, 1.0e8)
+        val session = FlightSession(targeting = WarpTargeting(listOf(cluster)))
+        val runner = RouteRunner(RouteDraft(listOf(cluster.flyby())).plan())
+        runner.start()
+        val travel = RouteTravel()
+        travel.advance(session, runner, 0.1f) { cluster }
+        assertEquals("对准中", travel.phaseText)
+        assertEquals(0.5f, session.throttleLever(), 0.001f)
+        assertTrue(session.axis(FlightAxis.YAW) > 0f)
+        travel.advance(session, runner, 0.1f, departureAim = Vec3.FORWARD) { cluster }
+        assertEquals("绕行中", travel.phaseText)
+        assertTrue(session.throttleLever() in 0.51f..0.95f)
+        assertEquals(0f, session.axis(FlightAxis.YAW), 0.001f)
+        travel.advance(session, runner, 0.1f) { cluster }
+        travel.stop(session)
+        assertNull(travel.phaseText)
+        assertEquals(0f, session.axis(FlightAxis.YAW), 0.001f)
+    }
+
+    @Test fun deepSpaceTakeoverReleasesOnlyPilotControlsAndCanResume() {
+        val cluster = WarpTarget("chart:group/1014", "星系团 PGC 1014", WarpTargetKind.GALAXY_CLUSTER, Vec3.FORWARD, 5.2e6)
+        val session = FlightSession(targeting = WarpTargeting(listOf(cluster)))
+        val travel = RouteTravel()
+        val runner = RouteRunner(RouteDraft(listOf(cluster.flyby())).plan())
+        runner.start()
+        val dt = 1f / 60f
+        var epoch = session.manualInputEpoch()
+        var frames = 0
+        while (!session.warp.isInTransit && frames++ < 1800) {
+            travel.advance(session, runner, dt) { cluster }
+            session.advanceBy(dt)
+        }
+        assertTrue(session.warp.isInTransit)
+        assertEquals(epoch, session.manualInputEpoch())
+        session.noteManualInput()
+        travel.stop(session, session.manualThrottleSince(epoch))
+        assertFalse(session.warp.isInTransit)
+        assertEquals(0.5f, session.throttleLever(), 0.001f)
+        epoch = session.manualInputEpoch()
+        travel.advance(session, runner, dt) { cluster }
+        assertEquals("加速中", travel.phaseText)
+        assertEquals(1f, session.throttleLever(), 0.001f)
+        session.setCockpitThrottleLever(0.62f, 0.62f)
+        session.noteManualThrottleInput()
+        session.noteManualInput()
+        travel.stop(session, session.manualThrottleSince(epoch))
+        assertFalse(travel.active)
+        assertEquals(0.62f, session.throttleLever(), 0.001f)
+        assertFalse(session.manualThrottleSince(session.manualInputEpoch()))
+    }
+
+    @Test fun interstellarLegWaitsForDestinationBodiesAndHandsOffLanding() {
+        val cluster = WarpTarget("cluster:test", "测试团", WarpTargetKind.GALAXY_CLUSTER, Vec3.FORWARD, 1.0e8)
+        val galaxy = WarpTarget("galaxy:test", "测试星系", WarpTargetKind.GALAXY, Vec3.FORWARD, 1.0e6, cluster.id)
+        val system = WarpTarget("galaxy:test-S1", "邻系", WarpTargetKind.PLANETARY_SYSTEM, Vec3.FORWARD, 100.0, galaxy.id)
+        val session = FlightSession(
+            targeting = WarpTargeting(listOf(cluster, galaxy, system)),
+            initialLocation = WarpLocation(clusterId = cluster.id, galaxyId = galaxy.id, systemId = "Sol"),
+        )
+        session.setSystemBodies(listOf(earth))
+        val destination = earth.copy(parentId = system.id)
+        val landing = destination.flyby().copy(action = RouteAction.LAND, latitudeDegrees = 35.0, longitudeDegrees = 123.0)
+        val runner = RouteRunner(RouteDraft(listOf(landing, moon.flyby())).plan())
+        runner.start()
+        val travel = RouteTravel()
+        val dt = 1f / 60f
+        var frames = 0
+        while (session.location.systemId != system.id && !runner.isFinished && frames++ < 15000) {
+            assertTrue(travel.advance(session, runner, dt) { id -> system.takeIf { it.id == id } })
+            session.advanceBy(dt)
+        }
+        assertEquals("phase=${session.warp.phase}, skipped=${runner.skippedWaypoints}", system.id, session.location.systemId)
+        // 同名同 ID 的旧系天体不能提前触发降落。
+        session.setSystemBodies(listOf(earth))
+        repeat(60) { assertTrue(travel.advance(session, runner, dt) { null }) }
+        session.setSystemBodies(listOf(destination))
+        assertFalse(travel.advance(session, runner, dt) { null })
+        assertFalse(travel.active)
+        assertEquals(landing, runner.current)
+        assertTrue(runner.skippedWaypoints.isEmpty())
     }
 
     @Test fun singleClusterRouteCompletesThroughNormalWarp() {
@@ -126,7 +210,7 @@ class FlightRouteTest {
         var status = ""
         while (!runner.isFinished && frames++ < 15000) {
             if (frames % 600 == 0) status += " $frames ${session.tier()} ${session.warp.phase} ${session.approachPhase} ${session.warpTravelledLightYears}"
-            travel.advance(session, runner, 1f / 60f, false) { cluster }
+            travel.advance(session, runner, 1f / 60f) { cluster }
             session.advanceBy(1f / 60f)
         }
         assertTrue("phase=${session.warp.phase}, lever=${session.throttleLever()}", runner.isFinished)

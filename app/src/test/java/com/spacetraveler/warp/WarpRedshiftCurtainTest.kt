@@ -50,6 +50,36 @@ class WarpRedshiftCurtainTest {
     private fun noiselessTuning(tier: ThrottleTier): WarpRedshiftCurtain.Tuning =
         WarpRedshiftCurtain.tuningOf(tier).copy(noiseDepth = 0f)
 
+    @Test
+    fun `半球缓存与逐顶点取色逐字节一致且半径变化不会污染旧帧`() {
+        for (rear in listOf(false, true)) {
+            val dirs = WarpRedshiftCurtain.halfDirections(rear)
+            for (tier in shearTiers) {
+                val tuning = WarpRedshiftCurtain.tuningOf(tier)
+                val first = WarpRedshiftCurtain.buildHalfGeometry(tuning, 0f, 1f, rear)
+                val saved = first.positions.toList()
+                for (phase in listOf(0f, 1.735f, 6.27f)) {
+                    val output = WarpRedshiftCurtain.buildHalfGeometry(tuning, phase, .8f, rear)
+                    assertTrue(first.positions === output.positions)
+                    for ((index, d) in dirs.withIndex()) {
+                        val t = (index / WarpRedshiftCurtain.SECTORS_PER_RING).toFloat() /
+                            (WarpRedshiftCurtain.MAIN_RING_COUNT - 1)
+                        val noise = WarpRedshiftCurtain.noiseAt(d, phase)
+                        val mod = (1f + tuning.noiseDepth * (2f * noise - 1f)).coerceIn(0f, 2f)
+                        val brightness = (tuning.peakStrength * .8f * (1f - .28f * t * t) * mod).coerceIn(0f, 1f)
+                        val rgb = RelativisticDoppler.directionChromaticFast(tuning.beta, d.z)
+                        fun channel(shift: Int) = (((rgb shr shift) and 255) * brightness).toInt() shl shift
+                        assertEquals(channel(16) or channel(8) or channel(0), output.colors[index])
+                    }
+                }
+                val changed = tuning.copy(lensRadiusM = tuning.lensRadiusM * .8f)
+                val updated = WarpRedshiftCurtain.buildHalfGeometry(changed, 0f, 1f, rear)
+                assertFalse(first.positions == updated.positions)
+                assertEquals(saved, first.positions)
+            }
+        }
+    }
+
     // ---- 形状与覆盖 ----
 
     @Test

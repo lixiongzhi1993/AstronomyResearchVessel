@@ -2,6 +2,8 @@ package com.spacetraveler.musicbox.adapter
 
 import android.content.Context
 import android.util.Log
+import com.spacetraveler.interaction.GrabCatalog
+import com.spacetraveler.interaction.GrabPartPriority
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.resource.TextureResource
 import com.spacetraveler.celestial.appearance.PlanetAppearance
@@ -186,6 +188,13 @@ class MusicBoxSystem private constructor(context: Context) {
     private var handBellRecordId: String? = null
     private var bellContactM: Vec3? = null
     private var heldRecord: HeldRecord? = null
+    private var recordSelectionHeld = false
+
+    fun activeGrabPartId(): String? = when {
+        instrumentGrab.isHolding -> GrabCatalog.musicBox.id
+        heldRecord != null || handHologramGrabbed || handBellRecordId != null || recordSelectionHeld -> GrabPartPriority.RECORD
+        else -> null
+    }
     private val savedOrbits = appContext.getSharedPreferences(ORBIT_PREFERENCES, Context.MODE_PRIVATE)
     private var hologramMotion: HeldRecord? = null
     private var detachedPositionM: Vec3? = null
@@ -2280,7 +2289,17 @@ class MusicBoxSystem private constructor(context: Context) {
             hologramHandDrag(palmStageM, grabbing, nowMs)?.let { return it }
             return null
         }
-        if (grabbing && handBellRecordId == null && !instrumentGrab.isHolding) {
+        // 选中普通唱片的这次握拳也要消费到松手，不能穿透到窗或星图。
+        if (recordSelectionHeld) {
+            recordSelectionHeld = grabbing && palmStageM != null
+            return null
+        }
+        // 已有持有者在上方续握。只有空闲时才让中心乐器先于各类唱片判起抓。
+        if (handBellRecordId == null && (instrumentGrab.isHolding || (grabbing && isSummoned))) {
+            advanceInstrumentGrab(palmStageM, handQuat, grabbing)?.let { return it }
+            if (instrumentGrab.isHolding) return null
+        }
+        if (grabbing && handBellRecordId == null) {
             hologramHandGrab(palmStageM, nowMs, kindRising)?.let { return it }
         }
 
@@ -2295,7 +2314,6 @@ class MusicBoxSystem private constructor(context: Context) {
                 handBellRecordId = null
                 return releaseBell(held)
             }
-            advanceInstrumentGrab(null, handQuat, grabbing)?.let { return it }
             return null
         }
 
@@ -2307,17 +2325,16 @@ class MusicBoxSystem private constructor(context: Context) {
         // 记为 D29「未实现、未登记」：此前只有平板列表与调试指令能选中，
         // 于是玩家在唱片机前"点了没反应"，也就永远看不到北极上的铃铛。
         if (focused == null) {
-            if (kindRising && !instrumentGrab.isHolding) {
+            if (kindRising) {
                 pickRecordAt(pointM, kind, nowMs)?.let { return it }
             }
-            advanceInstrumentGrab(palmStageM, handQuat, grabbing)?.let { return it }
             return null
         }
 
         // 会话可能还没建（焦点在天体上但唱片 / 音轨未就绪）：铃铛那条路走不通时仍要把
         // 中心乐器的抓握推进下去，否则"握着乐器时唱片被切走"会让整机卡在手里。
         val session = sessions[focused]
-        if (kindRising && handBellRecordId == null && !instrumentGrab.isHolding) {
+        if (kindRising && handBellRecordId == null) {
             val bellLocal = currentRig.bellLocalPoint()
             if (bellLocal != null) {
                 val bellStage = currentRig.centerStage() + bellLocal
@@ -2332,7 +2349,7 @@ class MusicBoxSystem private constructor(context: Context) {
 
         // 已经选中一颗时，掐捏 / 握拳点到**另一颗**缩略唱片就切过去（点选换人）。
         // 排在铃铛之后：铃铛贴着被放大天体的表面，两者几何上会重叠，先到先得。
-        if (kindRising && handBellRecordId == null && !instrumentGrab.isHolding) {
+        if (kindRising && handBellRecordId == null) {
             if (grabbing) {
                 currentRig.recordLocalCenter(focused)?.let { local ->
                     val center = currentRig.centerStage() + local
@@ -2350,7 +2367,6 @@ class MusicBoxSystem private constructor(context: Context) {
         if (holding != null && holding != focused) {
             // 焦点被别的唱片抢走：这只手不再管旧铃铛（旧唱片已缩回，铃铛已隐藏）
             handBellRecordId = null
-            advanceInstrumentGrab(palmStageM, handQuat, grabbing)?.let { return it }
             return null
         }
         if (holding != null) {
@@ -2359,7 +2375,6 @@ class MusicBoxSystem private constructor(context: Context) {
                 // 跟手：铃底圆心就是判定点；朝向沿"球心 → 判定点"的法线
                 bellContactM = pointM
                 currentRig.dragBell(pointM, bodyLocal)
-                advanceInstrumentGrab(palmStageM, handQuat, fistHeld = false)?.let { return it }
                 return null
             }
 
@@ -2386,7 +2401,6 @@ class MusicBoxSystem private constructor(context: Context) {
             return placeBell(focused, band, dropFraction)
         }
 
-        advanceInstrumentGrab(palmStageM, handQuat, grabbing)?.let { return it }
         return null
     }
 
@@ -2447,6 +2461,7 @@ class MusicBoxSystem private constructor(context: Context) {
             heldRecord = HeldRecord(hit, pointM, hitCenter, nowMs)
             return "music：抓起收藏天体"
         }
+        recordSelectionHeld = kind == GestureKind.GRAB
         return select(hit, nowMs)
     }
 
@@ -2538,7 +2553,7 @@ class MusicBoxSystem private constructor(context: Context) {
         handHologramGrabbed = true
         handHologramDetached = false
         handHologramFingerprint = open
-        hologramMotion = HeldRecord(open, palmStageM, palmStageM, nowMs)
+        hologramMotion = HeldRecord(open, palmStageM, slot, nowMs)
         Log.i(TAG, "MUSICBOX: 手握到全息球 ${open.take(8)}")
         return "music：已抓住全息天体（拖离原位 5cm 变成实体）"
     }
@@ -2558,22 +2573,22 @@ class MusicBoxSystem private constructor(context: Context) {
         // 手丢了（追踪丢帧 / 调试手关掉）：按松手处理，别让实体永远挂在"手里"
         if (palmStageM == null) return finishHologramGrab(fingerprint, null)
         val motion = hologramMotion ?: return finishHologramGrab(fingerprint, null)
-        if (!fistHeld) return finishHologramGrab(fingerprint, motion.centerM)
+        if (!fistHeld) return finishHologramGrab(fingerprint, motion)
         motion.drag(palmStageM, nowMs)
 
         val center = tabletScreenCenterM
         val normal = tabletNormalM
         if (!handHologramDetached && center != null && normal != null &&
-            HologramGeometry.shouldDetach(palmStageM, center, normal)
+            HologramGeometry.shouldDetach(motion.centerM, center, normal)
         ) {
             handHologramDetached = true
             arbiter.markTaken(fingerprint)
-            hologram?.placeDetached(palmStageM, hologramDiameter(fingerprint))
+            hologram?.placeDetached(motion.centerM, hologramDiameter(fingerprint))
             hologramOpenFraction = 0f
             setHologramPlateText(MusicBoxHologramRig.TAKEN_PLATE_TEXT)
             uiVersion += 1
             Log.i(TAG, "MUSICBOX: 全息脱离（≥5cm）-> TAKEN ${fingerprint.take(8)}")
-            return "music：天体已拾取（松手放下；在音乐盒 app 里放回平板会重新出现）"
+            return "music：天体已拾取（松手放下；靠近平板中心 30cm 内松手收起）"
         }
         if (handHologramDetached) hologram?.placeDetached(motion.centerM, hologramDiameter(fingerprint))
         return null
@@ -2582,9 +2597,9 @@ class MusicBoxSystem private constructor(context: Context) {
     /**
      * 松手：能放回平板就放回，否则留在世界里。
      *
-     * @param releaseM 松手时掌心位置（米，Stage 坐标）；`null` = 手丢了（按"没放回"处理）
+     * @param released 真正松开的唱片。丢手传 null，不结算轨道或平板。
      */
-    private fun finishHologramGrab(fingerprint: String, releaseM: Vec3?): String {
+    private fun finishHologramGrab(fingerprint: String, released: HeldRecord?): String {
         handHologramGrabbed = false
         val velocity = hologramMotion?.velocityMps ?: Vec3.ZERO
         detachedPositionM = hologramMotion?.centerM
@@ -2597,54 +2612,49 @@ class MusicBoxSystem private constructor(context: Context) {
         val current = hologram
         uiVersion += 1
 
-        // ① 先判"放到唱片机上"。2026-12-11 需求：松手点落在唱片机的**边界球**内，
-        // 这颗唱片就上机，槽位 / 轨道朝向由松手点解出来（`OrbitSlots.pickSlot` 按距离选环，
-        // `OrbitQuantizer` 按松手方向定平面）—— 玩家放手的位置就是轨道的样子。
-        if (releaseM != null && isSummoned) {
-            val relative = releaseM - centerM
-            if (OrbitSlots.isInsideBoundary(relative)) {
-                val body = library.body(fingerprint)
-                val recordId = body?.orbitId
-                val descriptor = descriptorOf(fingerprint)
-                val slot = if (body != null && recordId != null && descriptor != null) {
-                    placeOnOrbit(recordId, body.displayName, descriptor, relative, velocity)
-                } else {
-                    null
-                }
-                if (slot != null && recordId != null) {
-                    current?.hideDetached()
-                    arbiter.clearTaken(fingerprint)
-                    // 上机之后全息位置只剩「唱片已拿取」：再点眼睛不再出球
-                    hologramPlateOnlyFingerprint = fingerprint
-                    hologramOpenFraction = 0f
-                    Log.i(TAG, "MUSICBOX: 抓握上机 ${body?.displayName} slot=$slot v=${format(velocity)}")
-                    return "music：${body?.displayName ?: "天体"} 已放上第 ${slot + 1} 条轨道"
-                }
-                Log.w(
-                    TAG,
-                    "MUSICBOX: 松手在唱片机范围内但没能上轨（空位=${OrbitSlots.SLOT_COUNT - orbits.size} " +
-                        "配方=${descriptor != null} 唱片=${recordId != null}）",
-                )
-            }
+        // 与唱片机边界重叠时，优先收进平板。不要求玩家切回音乐盒页面。
+        val destination = released?.destination(tabletScreenCenterM, centerM.takeIf { isSummoned })
+        if (destination == HeldRecord.Destination.TABLET) {
+            current?.hideDetached()
+            detachedPositionM = null
+            arbiter.clearTaken(fingerprint)
+            hologramHintFingerprint = null
+            hologramPlateOnlyFingerprint = null
+            setHologramPlateText(null)
+            current?.showPlate(false)
+            Log.i(TAG, "MUSICBOX: 平板优先收起实体 ${fingerprint.take(8)}")
+            return "music：唱片已收回平板"
         }
 
-        val center = tabletScreenCenterM
-        val normal = tabletNormalM
-        val canPutBack = releaseM != null && center != null && normal != null &&
-            musicBoxAppOpen &&
-            HologramGeometry.canPutBack(releaseM, center, normal)
-        return if (canPutBack) {
-            current?.hideDetached()
-            arbiter.clearTaken(fingerprint)
-            arbiter.claimHologram(fingerprint)
-            hologramOpenFraction = 1f
-            Log.i(TAG, "MUSICBOX: 天体放回平板 ${fingerprint.take(8)}")
-            "music：天体已放回平板"
-        } else {
-            detachedPositionM?.let { current?.placeDetached(it, hologramDiameter(fingerprint)) }
-            Log.i(TAG, "MUSICBOX: 天体留在世界（未放回）${fingerprint.take(8)}")
-            "music：天体已放在这里（回到音乐盒 app 可在平板前放开放回）"
+        if (released != null && destination == HeldRecord.Destination.PLAYER) {
+            val relative = released.centerM - centerM
+            val body = library.body(fingerprint)
+            val recordId = body?.orbitId
+            val descriptor = descriptorOf(fingerprint)
+            val slot = if (body != null && recordId != null && descriptor != null) {
+                placeOnOrbit(recordId, body.displayName, descriptor, relative, velocity)
+            } else {
+                null
+            }
+            if (slot != null && recordId != null) {
+                current?.hideDetached()
+                arbiter.clearTaken(fingerprint)
+                // 上机之后全息位置只剩「唱片已拿取」：再点眼睛不再出球
+                hologramPlateOnlyFingerprint = fingerprint
+                hologramOpenFraction = 0f
+                Log.i(TAG, "MUSICBOX: 抓握上机 ${body?.displayName} slot=$slot v=${format(velocity)}")
+                return "music：${body?.displayName ?: "天体"} 已放上第 ${slot + 1} 条轨道"
+            }
+            Log.w(
+                TAG,
+                "MUSICBOX: 松手在唱片机范围内但没能上轨（空位=${OrbitSlots.SLOT_COUNT - orbits.size} " +
+                    "配方=${descriptor != null} 唱片=${recordId != null}）",
+            )
         }
+
+        detachedPositionM?.let { current?.placeDetached(it, hologramDiameter(fingerprint)) }
+        Log.i(TAG, "MUSICBOX: 天体留在世界（未放回）${fingerprint.take(8)}")
+        return "music：天体已放在这里（靠近平板中心 30cm 内松手收起）"
     }
 
     /** 开始播放（调试快捷入口：等于选中 + 立即从第一首开头播）。 */
@@ -2896,7 +2906,13 @@ class MusicBoxSystem private constructor(context: Context) {
 
     private fun dropRecord(runtime: OrbitRuntime, held: HeldRecord): String {
         val relative = held.centerM - centerM
-        if (!OrbitSlots.isInsideBoundary(relative)) {
+        val destination = held.destination(tabletScreenCenterM, centerM)
+        if (destination == HeldRecord.Destination.NEITHER) return "music：保留原轨道"
+        if (destination == HeldRecord.Destination.TABLET) {
+            Log.i(TAG, "MUSICBOX: 平板优先收起轨道唱片 ${runtime.displayName}")
+            sessions.remove(runtime.recordId)
+            arbiter.releaseFocus(runtime.recordId)
+            arbiter.releasePlayback(runtime.recordId)
             savedOrbits.edit().remove(runtime.recordId).apply()
             orbits.remove(runtime.recordId)
             if (hologramPlateOnlyFingerprint == runtime.descriptor.identity.fingerprint) {
@@ -2926,6 +2942,7 @@ class MusicBoxSystem private constructor(context: Context) {
 
     private fun stopAll() {
         orbits.values.forEach(::saveOrbit)
+        recordSelectionHeld = false
         heldRecord = null
         handBellRecordId = null
         bellContactM = null

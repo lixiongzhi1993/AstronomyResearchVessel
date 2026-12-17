@@ -224,8 +224,16 @@ data class HandFrame(
         get() {
             if (joints.isEmpty()) return false
             val first = joints.values.first().positionM
-            val spread = joints.values.maxOfOrNull { (it.positionM - first).length() } ?: 0f
-            return spread > COLLAPSED_HAND_EPSILON_M || first.length() > COLLAPSED_HAND_EPSILON_M
+            var spread = false
+            for (joint in joints.values) {
+                val v = joint.positionM
+                val q = joint.rotation
+                if (!v.x.isFinite() || !v.y.isFinite() || !v.z.isFinite() ||
+                    !q.x.isFinite() || !q.y.isFinite() || !q.z.isFinite() || !q.w.isFinite()
+                ) return false
+                if ((v - first).lengthSquared() > COLLAPSED_HAND_EPSILON_M * COLLAPSED_HAND_EPSILON_M) spread = true
+            }
+            return spread || (source != HandSource.HAND_TRACKING && first.length() > COLLAPSED_HAND_EPSILON_M)
         }
 }
 

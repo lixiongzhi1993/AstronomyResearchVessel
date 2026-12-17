@@ -267,8 +267,21 @@ object TelescopePanelLayout {
         val distance = DoubleVec3.dot(frame.centerM - ray.originM, frame.normal) / denominator
         if (!distance.isFinite() || distance <= MIN_DISTANCE_M) return null
 
-        val point = ray.originM + direction * distance
+        return project(frame, ray.originM + direction * distance, distance)
+    }
+
+    /** 捏住刻度后用同一只手的相对位移，忽略垂直屏面的分量，允许拖出屏幕。 */
+    fun dragHit(frame: TelescopePanelFrame, start: TelescopePanelHit, deltaM: DoubleVec3): TelescopePanelHit? {
+        val u = start.u + deltaM.dot(frame.rightAxis) / frame.widthM
+        val v = start.v + deltaM.dot(frame.upAxis) / frame.heightM
+        if (!u.isFinite() || !v.isFinite()) return null
+        return start.copy(u = u, v = v)
+    }
+
+    /** 将落点转换为支架屏坐标。平台点击只接受屏面附近的落点。 */
+    fun project(frame: TelescopePanelFrame, point: DoubleVec3, distance: Double = 0.0): TelescopePanelHit? {
         val delta = point - frame.centerM
+        if (distance == 0.0 && abs(DoubleVec3.dot(delta, frame.normal)) > 0.008) return null
         val u = 0.5 + DoubleVec3.dot(delta, frame.rightAxis) / frame.widthM
         val v = 0.5 + DoubleVec3.dot(delta, frame.upAxis) / frame.heightM
         if (!u.isFinite() || !v.isFinite()) return null

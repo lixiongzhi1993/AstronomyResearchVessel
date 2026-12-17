@@ -17,6 +17,7 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.cockpit.CockpitControlLayout
+import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.platform.attachInteractableSurface
 import com.spacetraveler.platform.quatFromBasis
 import com.spacetraveler.platform.setSurfaceInteractive
@@ -176,7 +177,7 @@ class CockpitControlPanelEntity private constructor(
 
     /** 释放（幂等）：贴图 → 材质 → 网格。 */
     fun close() {
-        texture?.let { runCatching { it.close() } }
+        TextureBinding.retire(texture, name)
         texture = null
         runCatching { material.close() }
         runCatching { mesh.close() }
@@ -193,6 +194,7 @@ class CockpitControlPanelEntity private constructor(
          * @param name 实体名（`scene objects` 里区分用）
          * @param widthM 世界宽（米；父级缩放为 1 时等于局部宽度）
          * @param heightM 世界高（米）
+         * @param artwork 只读标识在挂载前一次绘制，不注册碰撞体或输入组件
          * @return `null` = 网格或材质建不出来（按钮不显示，飞行照常）
          */
         fun create(
@@ -201,6 +203,7 @@ class CockpitControlPanelEntity private constructor(
             name: String,
             widthM: Float,
             heightM: Float,
+            artwork: (() -> Bitmap)? = null,
         ): CockpitControlPanelEntity? =
             runCatching {
                 val model =
@@ -246,19 +249,35 @@ class CockpitControlPanelEntity private constructor(
                 entity.components[TransformComponent::class.java]?.setScaleVector(
                     Vector3(widthM, heightM, 1f),
                 )
+                val panel = CockpitControlPanelEntity(entity, material, quad, name)
+                if (artwork != null) {
+                    try {
+                        val bitmap = artwork()
+                        val texture = try {
+                            TextureResource.create(bitmap)
+                        } finally {
+                            bitmap.recycle()
+                        }
+                        panel.texture = texture
+                        check(TextureBinding.bindBaseColor(material, texture, name))
+                    } catch (error: Throwable) {
+                        panel.close()
+                        throw error
+                    }
+                }
                 if (parent != null) {
                     parent.addChild(entity)
                 } else {
                     content.addEntity(entity)
                 }
                 // 平台能命中的体积：没有它，眼追 / 捏合永远选不中这块按钮面
-                entity.attachInteractableSurface(label = name)
+                if (artwork == null) entity.attachInteractableSurface(label = name)
                 Log.i(
                     TAG,
                     "COCKPIT-BUTTON: 面板已建 $name 尺寸=" +
                         "${"%.1f".format(widthM * 100f)}x${"%.1f".format(heightM * 100f)}cm",
                 )
-                CockpitControlPanelEntity(entity, material, quad, name)
+                panel
             }
                 .onFailure { Log.w(TAG, "COCKPIT-BUTTON: 面板创建失败（$name）-> ${it.message}") }
                 .getOrNull()

@@ -366,7 +366,6 @@ fun createAccretionRingTexture(
     sizePx: Int = ACCRETION_RING_TEXTURE_SIZE_PX,
     seed: Long,
 ): TextureResource {
-    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
     val pixels = IntArray(sizePx * sizePx)
     val center = (sizePx - 1) * 0.5f
     val invCenter = 1f / center
@@ -382,11 +381,14 @@ fun createAccretionRingTexture(
             pixels[y * sizePx + x] = (0xFF shl 24) or (level shl 16) or (level shl 8) or level
         }
     }
-    bitmap.setPixels(pixels, 0, sizePx, 0, 0, sizePx, sizePx)
-    val texture = TextureResource.create(bitmap)
-    bitmap.recycle()
-    Log.i(TAG_STAR_ADAPTER, "STAR: 吸积盘贴图 ${sizePx}x${sizePx} 已创建")
-    return texture
+    val bitmap = Bitmap.createBitmap(pixels, sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    return try {
+        TextureResource.create(bitmap).also {
+            Log.i(TAG_STAR_ADAPTER, "STAR: 吸积盘贴图 ${sizePx}x${sizePx} 已创建 线程=${Thread.currentThread().name}")
+        }
+    } finally {
+        bitmap.recycle()
+    }
 }
 
 /**

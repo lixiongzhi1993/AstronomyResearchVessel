@@ -13,6 +13,7 @@ import com.spacetraveler.avatar.HandFrame
 import com.spacetraveler.avatar.HandJointKind
 import com.spacetraveler.avatar.HandJointPose
 import com.spacetraveler.avatar.HandJointSource
+import com.spacetraveler.avatar.HandSampleGuard
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.avatar.HandSource
 import com.spacetraveler.avatar.gesture.HandGesture
@@ -60,6 +61,7 @@ class HandPoseSource(private val context: Context) : HandJointSource {
 
     /** 手部追踪通道（26 关节）。 */
     private val handProvider = HandTrackingProvider()
+    private val samples = HandSampleGuard()
 
     /**
      * 手柄通道（腕位姿）。
@@ -129,6 +131,7 @@ class HandPoseSource(private val context: Context) : HandJointSource {
     }
 
     override fun stop() {
+        samples.reset()
         if (controllerStarted) {
             controllerStarted = false
             runCatching { controllerProvider.stop() }
@@ -209,13 +212,14 @@ class HandPoseSource(private val context: Context) : HandJointSource {
         val frames = ArrayList<HandFrame>(2)
         // 追踪尚未建立时平台会给"26 关节全压在 Stage 原点"的占位帧：它会判成握拳、
         // 抢走控制权并把判定点变成世界原点（BUG-0333）。这种帧一律当"没有这只手"。
+        val now = System.nanoTime()
         data.left
-            ?.let { frameOf(HandSide.LEFT, it, data.leftPinch?.pinchValue ?: 0f) }
-            ?.takeIf { it.isTracked }
+            ?.let { frameOf(HandSide.LEFT, it, data.leftPinch?.takeIf { pinch -> pinch.isReady }?.pinchValue ?: 0f) }
+            ?.takeIf { samples.accept(it, now) }
             ?.let { frames += it }
         data.right
-            ?.let { frameOf(HandSide.RIGHT, it, data.rightPinch?.pinchValue ?: 0f) }
-            ?.takeIf { it.isTracked }
+            ?.let { frameOf(HandSide.RIGHT, it, data.rightPinch?.takeIf { pinch -> pinch.isReady }?.pinchValue ?: 0f) }
+            ?.takeIf { samples.accept(it, now) }
             ?.let { frames += it }
         return frames
     }
@@ -237,7 +241,7 @@ class HandPoseSource(private val context: Context) : HandJointSource {
             side = side,
             joints = joints,
             source = HandSource.HAND_TRACKING,
-            gripAmount = gripAmount.coerceIn(0f, 1f),
+            gripAmount = gripAmount.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f,
         )
     }
 

@@ -214,11 +214,13 @@ class ThrottleTierTest {
     // ---- 二、滑块映射：行程两端必须精确落在区间端点上 ----
 
     @Test
-    fun `滑块行程起点在本档最低速`() {
-        val tier = ThrottleTier.JUMP_STELLAR
-        val speed = ThrottleLever.forwardSpeedKmPerSecond(tier, ThrottleLever.DOWNSHIFT_ZONE_END)
-        val expected = tier.speedBandKmPerSecond().min
-        assertEquals(expected, speed, expected * 1e-9)
+    fun `所有跃迁档的Min点为零其余全程正向`() {
+        for (tier in jumpTiers) {
+            val start = ThrottleLever.DOWNSHIFT_ZONE_END
+            assertEquals(0.0, ThrottleLever.forwardSpeedKmPerSecond(tier, start), 0.0)
+            assertTrue(ThrottleLever.forwardSpeedKmPerSecond(tier, Math.nextUp(start)) > 0.0)
+            assertTrue(ThrottleLever.forwardSpeedKmPerSecond(tier, 0.5f) > 0.0)
+        }
     }
 
     @Test
@@ -255,22 +257,15 @@ class ThrottleTierTest {
     }
 
     @Test
-    fun `对数映射下每 10 percent 行程覆盖相同倍数`() {
+    fun `跃迁速度平移到零起步后仍按指数增长`() {
         val tier = ThrottleTier.JUMP_STELLAR
-        // 跃迁档没有后退区，行程从降档档位边界起算
         val start = ThrottleLever.DOWNSHIFT_ZONE_END
         val step = (ThrottleLever.TRAVEL_ZONE_END - start) / 10f
-        val firstHop =
-            ThrottleLever.forwardSpeedKmPerSecond(tier, start + step) /
-                ThrottleLever.forwardSpeedKmPerSecond(tier, start)
-        val lastHop =
-            ThrottleLever.forwardSpeedKmPerSecond(tier, ThrottleLever.TRAVEL_ZONE_END) /
-                ThrottleLever.forwardSpeedKmPerSecond(tier, ThrottleLever.TRAVEL_ZONE_END - step)
-        assertEquals("首段与末段的倍数应相同（对数映射的意义）", firstHop, lastHop, 0.05)
-        // 每段行程覆盖相同倍数 = 区间比值的十次方根。比值从档位表里读，
-        // 避免"改了上限之后这里还留着一个旧的魔法数"（旧值是 72 的十次方根 1.536）。
-        val expectedHop = Math.pow(tier.speedBandKmPerSecond().ratio, 0.1)
-        assertEquals("每段行程的倍数应等于区间比值的十次方根", expectedHop, firstHop, 0.02)
+        fun speed(i: Int) = ThrottleLever.forwardSpeedKmPerSecond(tier, start + i * step)
+        val ratio = Math.pow(tier.speedBandKmPerSecond().ratio, 0.1)
+        for (i in 1..9) {
+            assertEquals(ratio, (speed(i + 1) - speed(i)) / (speed(i) - speed(i - 1)), 1e-5)
+        }
     }
 
     @Test
@@ -315,12 +310,12 @@ class ThrottleTierTest {
     }
 
     @Test
-    fun `超巡后退对称且不为零`() {
+    fun `超巡反推上限为正向五分之一且保留最低巡航速度`() {
         val maxReverse = ThrottleLever.reverseSpeedKmPerSecond(ThrottleTier.SUPERCRUISE, ThrottleLever.DOWNSHIFT_ZONE_END)
         // delta 必须取**幅度**：maxReverse 是负数，直接乘 1e-9 会得到负数，
         // 而 assertEquals 在 delta < 0 时永远判失败（旧值恰好逐位相等所以没暴露）
         val tolerance = abs(maxReverse) * 1e-9
-        assertEquals(-ThrottleTier.SUPERCRUISE_MAX_KM_PER_SECOND, maxReverse, tolerance)
+        assertEquals(-ThrottleTier.SUPERCRUISE_MAX_KM_PER_SECOND / 5.0, maxReverse, tolerance)
         val nearCenter = ThrottleLever.reverseSpeedKmPerSecond(ThrottleTier.SUPERCRUISE, 0.49f)
         assertTrue("接近边界时幅度应趋向下限而不是 0", abs(nearCenter) >= ThrottleTier.SUPERCRUISE_MIN_KM_PER_SECOND * 0.999)
         assertTrue("且仍远低于上限", abs(nearCenter) < ThrottleTier.SUPERCRUISE_MIN_KM_PER_SECOND * 10)
@@ -367,9 +362,9 @@ class ThrottleTierTest {
     }
 
     @Test
-    fun `亚光速满后退要能取到负一而不是百分之二`() {
-        // 亚光速后退量程只有 50 km/s；若错误地按本档上限（200）归一，
-        // 满后退只会得到约 -0.25，等于"后退不动"。这条断言专门盯这个坑。
+    fun `亚光速满后退要能取到负一`() {
+        // 亚光速后退量程为 100 km/s；若错误地按本档上限（200）归一，
+        // 满后退只会得到约 -0.5，等于"后退不动"。这条断言专门盯这个坑。
         val fraction =
             ThrottleLever.longitudinalFraction(ThrottleTier.SUBLIGHT, ThrottleLever.DOWNSHIFT_ZONE_END)
         assertEquals(-1f, fraction, 1e-5f)
