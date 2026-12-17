@@ -33,6 +33,13 @@ import com.spacetraveler.universe.WarpTargetKind
  */
 object HomeReturnTargets {
 
+    /** 未编目的临时行星系只有来向。给它稳定的近邻距离，避免把未登记地址当成已在太阳系。 */
+    fun estimatedOrigin(id: String, direction: com.spacetraveler.math.Vec3): UniversalPosition {
+        val ly = 4.0 + (id.hashCode() and 0x3ff)
+        val p = ChartDirection.worldFromStageDirection(direction, ly / StarMapScale.LY_PER_MPC)
+        return UniversalPosition.ofMegaparsecs(p.x, p.y, p.z)
+    }
+
     /**
      * 航点是否在太阳系方向（判定"这是不是返航对"用，日志与 HUD 只读）。
      *

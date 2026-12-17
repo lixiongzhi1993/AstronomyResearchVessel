@@ -111,6 +111,8 @@
 
 ### 3.1 色层：红移 / 蓝移
 
+2026-12-15 起，巡航退出后由逼近时间线给出抵达色层强度。模型填充时从 0.16 增至 0.48，再乘以白盖剩余透光率。换天峰值及捕获窗目标强度归零，沿用原淡变器。这个系数控制表现亮度，光谱仍由速度决定。
+
 - **物理依据（2026-12-06 重做）**：不再用手调色相表，改为按**相对论多普勒**算。
   档位先映射到 `β = v/c`：巡航 `0`、最低跃迁档 `JUMP_STELLAR = 0.12`、顶档
   `JUMP_OBSERVABLE = 0.9999`（对应设计要求里"横穿可观测宇宙的最快速度"），中间各档按**快度**
@@ -185,8 +187,9 @@
   `porthole/RedshiftCurtainMesh`（几何上载）→ `porthole/PortholeSpace`（两片实体）。
   组合根每帧只做两件事：写朝向（取**星尘透镜**的船头方向，与星线同源）、按
   **重建预算闸**（下条）重建几何（亮度烘在顶点色里，不重建就没有淡出）。
-- **重建预算（2026-12-10 新增，硬条文）**：单次重建（几何 + 顶点色 + 上载）**≤ 8 ms**，
-  且两次重建之间至少间隔 `max(0.1 s, 3 × 上次实测耗时)`。
+- **重建预算**　单次重建的设计目标仍为 **≤ 8 ms**。按 2026-12-17 [宿主实现](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt#L24027)，
+  当前节流与超预算日志只计上载，几何和顶点色另记在 `redshiftCurtainBuild`。常规重建最小间隔为 `max(0.1 s, 3 × 上次上载耗时)`。
+  已发起的上载无法被时间预算中断。[最终回放](../testing/streaming-1217/report.md#切片解读)仍有超过 20 ms 的上载。
   > 依据：设计原先只给了频率（10 Hz），没说单次上限；实测单次 168–171 ms > 0.1 s
   > ⇒ 节流每帧失效、锁在 4.8 fps（[BUG-0355](../bugs/BUG-0355-warp-curtain-rebuild-eats-frame.md)）。
   > 8 ms = 90 fps 的 0.7 帧；「3 × 上次耗时」是让"越慢越要重建"的自锁在机制上不可能发生。
@@ -200,9 +203,13 @@
   表在**帧外**预建（`PortholeEditorHost.init` 的 daemon 线程，≈ 30 ms），主线程不付构建成本。
 - **两片各一个网格**：前蓝 / 后红拆成两个 `MeshResource` + 两个实体
   （`WarpRedshiftCurtainFront` / `WarpRedshiftCurtainRear`），组合根每次只重建**一片**、两片交替，
-  首帧只建前片、后片下一帧无条件补齐 ⇒ 单次上载 17.2 → ≈ 9 ms
-  （`replaceWithMeshModel` ≈ 11.5 ms/1000 顶点，且**只能主线程**，见 KB 06 §7.4.1）。
-  观感不变（两片几何本来就独立，共用同一 `Tuning` 与相位）。
+  首帧只建前片，后片在下一次可绘制的回调强制补齐。现有活网格在空间线程替换，后台新建独占网格的适用范围见 [ADR-0029](../architecture/ADR-0029-starmap-mesh-build-offload.md)。
+- **忙帧沿用已有网格**　2026-12-17 已实现。常规刷新到期、淡入已完成且本次回调已用至少 20 ms 时，
+  [预算控制](../../app/src/main/java/com/spacetraveler/frame/FrameBudgetGate.kt#L54)最多推迟这次重建一帧，仍按当前方向更新网格朝向。
+  飞行和相位继续推进。首建、强制补后片、淡入淡出期间均不做这项额外推迟。
+- **复用固定几何**　[前后半球](../../app/src/main/java/com/spacetraveler/warp/WarpRedshiftCurtain.kt#L458)各保留最近一个半径的顶点快照。
+  半径改变时替换快照，预存噪声的空间偏移，每圈只计算一次色相与亮度包络。相位、淡变和逐顶点调制保持原精度。
+  [等价性测试](../testing/streaming-1217/jvm.md)比对了 18,480 个 RGB 值。
 - **进出有过渡**：`fadeStep` 把"有没有遮罩"做成 `0..1` 的系数，按 `FADE_SECONDS = 0.45 s`
   线性推进 —— 降档 / 退出疾驰档 / 逼近进入表演段都走同一条收尾
   （见 [BUG-0105](../bugs/BUG-0105-redshift-curtain-vanishes-on-downshift.md)）。

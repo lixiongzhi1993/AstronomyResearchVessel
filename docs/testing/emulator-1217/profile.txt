@@ -1,0 +1,31 @@
+T00|开局与预热|restart;perf on;perf reset;room status;status;porthole list;perf modules;10
+T01|初始地球轨道|20
+T02|轨道资源读数|res;perf report;perf reset
+T03|平板首次挂载|tablet show;tablet home;tablet flight;tablet settings;tablet home;tablet status;3
+T04|平板常驻|12
+T05|沉浸星图展开|tablet navigation;chart select id cmb;chart expand;chart hud on;chart hud settings;chart status;3
+T06|星图常驻|15
+T07|缩放与检索|chart scale 1.25;chart pan 0.1 0 0;chart select 0;chart hud search;chart find 1014;4;chart status;chart open 0;2;chart status
+T08|退出星图|perf report;chart reset;chart hud off;tablet hide;tablet stop;hud show;perf reset;status;5
+T09|恢复后基线|12
+T10|HUD关切换|perf module hud off;2
+T11|HUD关|12
+T12|HUD开切换|perf module hud on;2
+T13|HUD开|12
+T14|天空关切换|perf module sky off;2
+T15|天空关|12
+T16|天空开切换|perf module sky on;2
+T17|天空开|12
+T18|天体关切换|perf module bodies off;2
+T19|天体关|12
+T20|天体开切换|perf module bodies on;2
+T21|天体开|12
+T22|降落准备|perf report;perf reset;land 100 2;3;landing start
+T23|进近降落|dock;landing status;surface where
+T24|停靠|15
+T25|起飞|landing takeoff;10;landing status;status;perf report
+T26|远航准备|restart;perf on;route clear;target lock 星系群 PGC 1014;target angle;status;perf reset;4
+T27|自动导航离场|route start;route status;10;route status;status
+T28|跃迁与到达|finish;route status;status;route draft
+T29|到站后|15
+T30|采样结束|perf report;res;perf off;tablet stop;status

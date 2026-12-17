@@ -85,6 +85,7 @@ class HudDeckRig(
 
     /** 内容 → 位图（Android Canvas，不碰 SDK）。 */
     private val rasterizer = HudDeckRasterizer()
+    private val performanceHud = PerformanceHud()
 
     /** 每槽的"露出窗口"网格（UV 随开合变，几何不重建）。 */
     private var cropMesh: HudDeckCropMesh? = null
@@ -342,7 +343,7 @@ class HudDeckRig(
             "抓球=${if (hubGrab.grabbed) "抓住" else "松开"} " +
             "命中=$hitText 行=${lastRow?.id ?: "—"} 光标=$cursorText " +
             "离开收起=${"%.0f".format(HUD_DECK_LEAVE_SECONDS)}s 上次动作=$lastActivation " +
-            "hud-1 几何=$geometry | $panelPart"
+            "hud-1 几何=$geometry | $panelPart ${performanceHud.status()}"
 
     }
 
@@ -351,6 +352,7 @@ class HudDeckRig(
         if (released) return
         released = true
         attached = false
+        performanceHud.close()
         panels.values.forEach { runCatching { it.close() } }
         panels.clear()
         runCatching { hub?.close() }
@@ -428,6 +430,9 @@ class HudDeckRig(
             }
         }
         visiblePanels = visible
+        performanceHud.place(
+            contentRef, eyeM, deckAzimuthDegrees, elevationOffsetDegrees, deltaSeconds, hidden, textureExecutor,
+        )
         applyHub(eyeM, deltaSeconds)
         applyPortalDecor(nowSeconds, widthM, heightM, glowBySlot)
     }
@@ -706,6 +711,7 @@ class HudDeckRig(
      * `FAILED` 时必须把"这张内容已上传"的标记清掉，否则那块面板会永远停在失败那一刻。
      */
     private fun pumpUploads() {
+        performanceHud.pump()
         panels.forEach { (slot, panel) ->
             if (panel.pumpPendingUpload() == HudPanelEntity.UploadOutcome.FAILED) {
                 uploadedPages.remove(slot)

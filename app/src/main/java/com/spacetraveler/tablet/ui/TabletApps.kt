@@ -60,6 +60,9 @@ enum class TabletAppId(val title: String, @StringRes val titleRes: Int) {
      * 主屏这一格会点出"功能未启用"的提示而不是空页面。
      */
     MUSICBOX("音乐盒", R.string.app_musicbox),
+
+    /** 离线手册与组件手势速查。 */
+    HELP("帮助", R.string.app_help),
 }
 
 /**
@@ -79,5 +82,6 @@ val INSTALLED_TABLET_APPS: List<TabletAppId> =
         TabletAppId.STORE,
         // 音乐盒排在设置之前：它是休闲 + 收藏入口，与多媒体同一档
         TabletAppId.MUSICBOX,
+        TabletAppId.HELP,
         TabletAppId.SETTINGS,
     )

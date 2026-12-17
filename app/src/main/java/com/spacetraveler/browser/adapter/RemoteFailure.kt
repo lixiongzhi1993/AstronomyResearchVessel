@@ -12,7 +12,7 @@ internal fun remoteFailure(error: Throwable, listingShares: Boolean = false): St
     val http = Regex("""HTTP (\d{3})""").find(detail)?.groupValues?.get(1)
     val login = "登录失败，请核对登录名和密码。"
     val denied = "没有读取权限，请检查账号的共享和文件夹权限。"
-    val manual = "无法列出共享文件夹，请手动填写 smb://主机/共享名 后保存。"
+    val manual = "无法列出共享文件夹，请手动填写 smb://主机/共享名 后登录。"
     return when {
         causes.any { it is UnknownHostException } -> "找不到服务器，请检查主机名或改用 IP 地址。"
         causes.any { it is SocketTimeoutException || it is java.util.concurrent.TimeoutException } ->

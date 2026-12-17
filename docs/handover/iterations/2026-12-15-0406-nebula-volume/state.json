@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "run_id": "2026-12-15-0406-nebula-volume",
+  "goal": "nebula-volume",
+  "created_at": "2026-12-15 04:06:31",
+  "updated_at": "2026-12-15 06:25:52",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 核对天文参照与体积传输方法",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "research-1-nebula.md，旧版 166084 天图及 5064336 窗景基线",
+      "created_at": "2026-12-15 04:06:31",
+      "updated_at": "2026-12-15 04:14:59"
+    },
+    {
+      "id": "T2",
+      "title": "P2 提升异星系星云数量密度并验证银河系隔离",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "NebulaVolume.kt 与 SkyNebulaOverlay.kt 已接入。NebulaVolumeTest 4 项通过，银河系资源哈希不变。",
+      "created_at": "2026-12-15 04:06:31",
+      "updated_at": "2026-12-15 06:02:12"
+    },
+    {
+      "id": "T3",
+      "title": "P2 比较体积雾贴图、性能并集成验证",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/changes/2026-12-15-nebula-volume.md、depth.txt、volumes.txt 与对比 PNG。nebfinal.log 全量 7000 项通过，1 跳过，nebapk.log 构建成功。索引校验已通过（2026-12-15）。",
+      "created_at": "2026-12-15 04:06:31",
+      "updated_at": "2026-12-15 06:25:51"
+    }
+  ],
+  "blockers": [],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-nebula.md",
+      "topic": "nebula",
+      "task": "T1",
+      "created_at": "2026-12-15 04:13:00"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "体积贴图与同种子验证",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-15 06:02:14"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "天图、全量回归与索引验收",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-15 06:25:52"
+    }
+  ]
+}

@@ -37,6 +37,24 @@ class ImmersiveHudPointerTest {
     }
 
     @Test
+    fun searchControlsAndEveryVisibleResultShareThePinchAndPointerLayout() {
+        val pose = poseFront()
+        for (count in listOf(0, 1, 5, 6, 10)) {
+            val context = ImmersiveHudLayout.Context(resultCount = count)
+            val regions = ImmersiveHudLayout.searchRegions(count)
+            assertEquals(3 + count, regions.size)
+            assertEquals(ImmersiveHudLayout.Target.Search.entries, regions.take(3).map { it.target })
+            for ((rect, target) in regions) {
+                val ray = rayTo(pose, rect.centerU, rect.centerV)
+                val hit = ImmersiveHudPointer.hit(pose, ray, ImmersiveHudTab.SEARCH, context)!!
+                assertEquals(target, hit.target)
+                assertEquals(target, ImmersiveHudPointer.atPoint(pose, hit.pointM, ImmersiveHudTab.SEARCH, context)?.target)
+                assertEquals(rect, ImmersiveHudLayout.regionOf(target, context))
+            }
+        }
+    }
+
+    @Test
     fun `打在面板中心时 UV 是 0点5 且不命中任何按钮`() {
         val pose = poseFront()
         val hit = ImmersiveHudPointer.hit(pose, rayTo(pose, 0.5, 0.5), ImmersiveHudTab.SETTINGS)

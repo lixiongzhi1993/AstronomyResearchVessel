@@ -117,6 +117,14 @@ object InteractiveSurfaceCatalog {
                 status = SurfaceStatus.MIGRATED,
             ),
             InteractiveSurfaceEntry(
+                surfaceId = "chart.input",
+                // 平台面板单独一层 `adapter/panel`：平级目录还有已迁移的 `chart.hud`
+                // （`ImmersiveStarMapRig` 里有 `setSurfaceInteractive(`），混在一起会假红。
+                ownerFile = "starmap/immersive/adapter/panel/ChartInputStrip.kt",
+                label = "星图搜索输入条",
+                status = SurfaceStatus.SYSTEM_PANEL,
+            ),
+            InteractiveSurfaceEntry(
                 surfaceId = "tablet.settings",
                 ownerFile = "tablet/SettingsTablet.kt",
                 label = "设置平板（平台面板）",

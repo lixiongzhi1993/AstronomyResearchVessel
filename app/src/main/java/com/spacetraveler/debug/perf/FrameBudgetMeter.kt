@@ -41,6 +41,11 @@ object FrameBudgetMeter {
     /** 每帧的帧体耗时（毫秒）。 */
     private val bodyMillis = FloatArray(CAPACITY)
 
+    // Longer window for rare stalls. Keep the scheduler's 240-frame window unchanged.
+    private val tailIntervals = LongArray(4096)
+    private var tailCount = 0
+    private var tailIndex = 0
+
     /** 已经写过的有效样本数（上限 [CAPACITY]）。 */
     private var sampleCount = 0
 
@@ -56,6 +61,11 @@ object FrameBudgetMeter {
     @Synchronized
     fun record(intervalNanos: Long, bodyNanos: Long) {
         intervalMillis[writeIndex] = if (intervalNanos > 0L) intervalNanos / 1_000_000f else 0f
+        if (intervalNanos > 0L) {
+            tailIntervals[tailIndex] = intervalNanos
+            tailIndex = (tailIndex + 1) % tailIntervals.size
+            if (tailCount < tailIntervals.size) tailCount++
+        }
         bodyMillis[writeIndex] = bodyNanos / 1_000_000f
         writeIndex = (writeIndex + 1) % CAPACITY
         if (sampleCount < CAPACITY) sampleCount++
@@ -97,6 +107,17 @@ object FrameBudgetMeter {
     fun reset() {
         sampleCount = 0
         writeIndex = 0
+        tailCount = 0
+        tailIndex = 0
+    }
+
+    /** Diagnostic sampler thread only. Copy under lock and sort after releasing it. */
+    internal fun tailReport(): String {
+        val values = synchronized(this) { tailIntervals.copyOf(tailCount) }
+        values.sort()
+        fun low(divisor: Int) = lowFps(values, divisor)?.let { String.format(Locale.US, "%.1f", it) } ?: "N/A"
+        return "回调间隔 样本=${values.size} 1%Low=${low(100)} 0.1%Low=${low(1000)} " +
+            "超50ms=${values.count { it > 50_000_000L }} 超100ms=${values.count { it > 100_000_000L }}"
     }
 
     /** 升序数组的百分位（最近秩法，足够回答"有没有超过阈值"）。 */

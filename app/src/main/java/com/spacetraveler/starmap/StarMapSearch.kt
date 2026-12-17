@@ -44,7 +44,7 @@ object StarMapSearch {
      * PGC 最多几位。真实表里 7 位；9 位是 int 的安全上限，
      * 再长的输入一定是手滑（或把别的数字贴进来了），不要拿 `toIntOrNull` 去猜。
      *
-     * 公开给数字键盘：超过这个长度就不再接受按键（与解析规则同一个数，不另写一份）。
+     * 只约束 PGC 编号，不限制名称或完整路径输入。
      */
     const val MAX_QUERY_DIGITS: Int = 9
 
@@ -90,7 +90,8 @@ object StarMapSearch {
         // 具名致密天体（天鹅座 X-1 等）**不在星表里**，且名字里常带数字：
         // `parse("天鹅座X-1")` 会把那个 1 当成 PGC 1 去查群，结果什么都查不到。
         // 所以先查目录，命中就只回目录结果（它们是真实天体，比 PGC 更精确）。
-        val named = CompactRemnantCatalog.search(query, limit)
+        val named = if (query.any(Char::isLetter) && !query.contains("pgc", ignoreCase = true))
+            CompactRemnantCatalog.search(query, limit) else emptyList()
         if (named.isNotEmpty()) {
             return named.mapIndexed { index, remnant ->
                 Hit(
@@ -158,6 +159,7 @@ object StarMapSearch {
         virtualBodies: Boolean = true,
     ): Hit? {
         val targetId = id.trim().lowercase(Locale.US)
+        CompactRemnantCatalog.remnantOf(targetId)?.let { return Hit(it.warpTarget, it.name, 0) }
         val pgc = StarMapTargets.pgcOf(targetId) ?: return null
         val group = catalog.groupOf(pgc) ?: return null
         val target =
@@ -300,6 +302,10 @@ object StarMapSearch {
             }
         val digitsStart = body.indexOfFirst { it.isDigit() }
         if (digitsStart < 0) return null
+        if (body.take(digitsStart).filterNot(Char::isWhitespace) !in setOf(
+                "", "pgc", "星系群", "星系团", "星系群pgc", "星系团pgc", "cluster", "group",
+                "clusterpgc", "grouppgc", "galaxycluster", "galaxygroup", "galaxyclusterpgc", "galaxygrouppgc",
+            )) return null
         val digitsLength = body.substring(digitsStart).takeWhile { it.isDigit() }.length
         val digitsEnd = digitsStart + digitsLength
         val digits = body.substring(digitsStart, digitsEnd)
@@ -376,7 +382,7 @@ object StarMapSearch {
         limit: Int,
     ): List<Hit> {
         val hits = ArrayList<Hit>()
-        for (group in catalog.groups) {
+        for (group in catalog.nearestGroups) {
             val text = group.pgc.toString()
             val strength =
                 when {
@@ -385,17 +391,14 @@ object StarMapSearch {
                     text.contains(digits) -> 2
                     else -> continue
                 }
+            val rank = RANK_GROUP_PREFIX + strength
+            if (hits.size == limit && rank >= hits.last().rank) continue
             val target = StarMapTargets.clusterTargetOf(group) ?: continue
-            hits +=
-                Hit(
-                    target = target,
-                    label = labelOf(target),
-                    rank = RANK_GROUP_PREFIX + strength,
-                )
+            val index = hits.indexOfFirst { it.rank > rank }.let { if (it < 0) hits.size else it }
+            if (hits.size == limit) hits.removeAt(hits.lastIndex)
+            hits.add(index, Hit(target, labelOf(target), rank))
+            if (hits.size == limit && hits.last().rank <= RANK_GROUP_PREFIX + 1) break
         }
-        hits.sortWith(
-            compareBy<Hit>({ it.rank }, { it.target.distanceLightYears }, { it.target.id }),
-        )
-        return hits.take(limit)
+        return hits
     }
 }

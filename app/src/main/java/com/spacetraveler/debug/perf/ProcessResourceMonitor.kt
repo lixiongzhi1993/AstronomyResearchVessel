@@ -272,11 +272,24 @@ object ProcessResourceMonitor {
                     peakRssMb = peakRssMb,
                     peakThreadCount = peakThreadCount,
                     peakFrameIntervalMs = peakFrameIntervalMs,
+                    tailReport = FrameBudgetMeter.tailReport(),
                 )
             previousProcessTicks = currentProcessTicks
             previousNanos = nowNanos
         }
         Log.i(TAG, "RES: 资源监视器已停止")
+    }
+
+    /** 诊断包复用已有读数。Release 只取玩家需要的两项，避免扫描线程、子进程或重置 res。 */
+    internal fun playerGraphics(): Pair<GpuReading?, Float?> {
+        val snapshot = latest
+        if (snapshot != null) return snapshot.gpu to snapshot.memory?.graphicsMb
+        val graphics = runCatching {
+            val info = Debug.MemoryInfo()
+            Debug.getMemoryInfo(info)
+            memoryStatMb(info, "summary.graphics")
+        }.getOrNull()
+        return runCatching { readGpuUsage() }.getOrNull() to graphics
     }
 
     /** 进程累计 CPU 节拍（`/proc/self/stat` 的 `utime + stime`）。 */
@@ -446,7 +459,7 @@ object ProcessResourceMonitor {
         GPU_BUSY_PATHS.forEach { path ->
             val text = runCatching { File(path).readText().trim() }.getOrNull() ?: return@forEach
             if (text.isEmpty()) return@forEach
-            val numbers = text.split(WHITESPACE).mapNotNull { it.toDoubleOrNull() }
+            val numbers = text.removeSuffix("%").trim().split(WHITESPACE).mapNotNull { it.toDoubleOrNull() }
             val percent =
                 when {
                     // `gpubusy` 的格式是 "busy total"（两个累计计数），不是百分比
@@ -537,6 +550,7 @@ object ProcessResourceMonitor {
         val peakRssMb: Float,
         val peakThreadCount: Int,
         val peakFrameIntervalMs: Float,
+        val tailReport: String? = null,
     ) {
         /** 多行可读读数；每行都以 `RES:` 开头，便于 logcat / 脚本按前缀抓。 */
         fun describe(): String {
@@ -570,6 +584,7 @@ object ProcessResourceMonitor {
             lines +=
                 "RES: " + (frame?.describe() ?: "帧统计=无样本（帧循环还没跑）") +
                 String.format(Locale.US, " 本段最长间隔=%.1fms", peakFrameIntervalMs)
+            tailReport?.let { lines += "RES: $it" }
             lines +=
                 gpu?.let {
                     String.format(

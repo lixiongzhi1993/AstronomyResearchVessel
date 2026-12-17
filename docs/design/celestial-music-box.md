@@ -1,12 +1,12 @@
 # 天体唱片机（Celestial Record Player）详细设计
 
-- 状态：**设计已定，实施中（2026-12-08）· 未验证**
+- 核心功能已实现。2026-12-16 增补[特殊天体、星环与贴图审查](../changes/2026-12-16-musicbox-special-bodies-and-rings.md)，验证范围及未决项见报告 §4–5。
 - 需求来源：项目负责人 2026-12-08 口述九条（收藏与全息 / 音乐盒布局 / 唱片文件 /
   唱片约束 / 唱片机 / 铃铛播放 / 播放仲裁 / 中心模型 / 空间音频）+ 同日两次补充
   （唱片需自包含天体信息以支持赠予、乐器模型与铃铛模型指定）
 - 架构决策：[`ADR-0031`](../architecture/ADR-0031-celestial-music-box-module.md)（模块边界与宏开关）
 - 变更报告：[`changes/2026-12-08-celestial-music-box.md`](../changes/2026-12-08-celestial-music-box.md)、
-  定名 [`changes/2026-12-08-record-player-naming.md`](../changes/2026-12-08-record-player-naming.md)
+  定名 [`changes/2026-12-08-record-player-naming.md`](../changes/2026-12-08-record-player-naming.md)、[收藏球与唱片视差贴图](../changes/2026-12-16-musicbox-parallax.md)
 - 名词口径：[`glossary.md`](../glossary.md) §6 · §15
 - 已完成 / 未完成开放任务：[`requirements/tasks-2026-12-08-record-player.md`](../requirements/tasks-2026-12-08-record-player.md)（**唯一清单**）
 
@@ -38,8 +38,11 @@ app/src/main/java/com/spacetraveler/musicbox/            领域层（纯 Kotlin�
   body/
     BodyDescriptor.kt           自包含天体档案（BodyIdentity / BodyModelSpec / BodyBakeSpec）
     BodyDescriptorCodec.kt      档案 JSON 编解码
-    BodyBake.kt                 albedo 贴图与图标像素（纯函数）
-    BodyBakeKey.kt              贴图缓存键：外观 JSON + 配方版本 + 尺寸 → SHA-256（纯函数）
+    BodyBake.kt                 程序色图、高度采样与图标像素（纯函数）
+    BodyRelief.kt               直径分档、球冠投影、高度降采样与网格位移
+    BodyRing.kt                 星环颜色及透明度采样、档案恢复与图标合成
+    StellarBake.kt              中心天体与伴星的全球色图
+    BodyBakeKey.kt              封面缓存键，包含外观、配方版号、尺寸、色图哈希及可选环图
     BodySizeTier.kt             11 档缩略尺寸：radiusKm → tier → 直径（纯函数）
   record/
     RecordBuildStage.kt         生成阶段枚举（进度回报；声明顺序即时间顺序）
@@ -47,6 +50,7 @@ app/src/main/java/com/spacetraveler/musicbox/            领域层（纯 Kotlin�
     RecordManifestCodec.kt      清单 JSON 编解码
     RecordContainer.kt          .jpg 多义容器布局 / footer / 解析（纯函数）
     RecordLayout.kt             写入布局规划（RecordWriteSpec：各段偏移与长度）
+    RecordSurface.kt            收藏与唱片共用的色图、高度图、环图及档案校验
     RecordLimits.kt             10 首 / 500 MB / 名称与路径校验
     RecordImportGuard.kt        外来文件校验（类型化拒绝原因）+ 内容哈希
     RecordPlaybackState.kt      播放状态持久化（位置 / 曲目 / 模式）
@@ -73,9 +77,14 @@ app/src/main/java/com/spacetraveler/musicbox/adapter/   适配层（唯一 impor
   MusicBoxHologramRig.kt        平板全息球 + 光束锥 + 抓握脱离
   MusicBoxTurntableRig.kt       天体唱片机：中心乐器 + 轨道环 + 缩略/放大唱片 + 铃铛 + HUD 带
   MusicBoxAssets.kt             三件模型资产路径 + Bitmap→TextureResource + 材质三级降级
-  MusicBoxBodyCache.kt          收藏体贴图 / 图标 / body.json 的磁盘读写
-  BodyBakeCache.kt              唱片贴图缓存：反照率 PNG / 封面 JPEG 按配方键复用（32 个上限）
-  MusicBoxRecordStore.kt        唱片容器读写、MediaStore 写入、音频解包缓存、生成分段计时
+  BodySurfaceBaker.kt           外观包读取、解码降采样、收藏快照与封面生成
+  BodyVisual.kt                 色图、位移网格和附属模型的绑定与释放
+  BodyAttachment.kt             按球体半径缩放星环、射流或吸积盘
+  MusicBoxBodyCache.kt          收藏库、天体档案、色图和高度图的磁盘读写
+  BodyBakeCache.kt              唱片封面 JPEG 缓存（32 个上限）
+  MusicBoxRecordStore.kt        唱片容器读写、随包唱片的本机播放模式、音频解包缓存、生成分段计时
+  EarthRecord.kt                太阳系地球的默认收藏、档案与随包唱片标识
+  RecordInput.kt                按偏移读取应用私有文件或 APK，按曲目解包
   MusicBoxPanelAdapter.kt       MusicBoxPanel 的实现：把系统状态翻成平板要的只读行
   LocalAudioLibrary.kt          本机音乐扫描（MediaStore.Audio，按存储卷和路径分层）
   MusicAudioAccess.kt           READ_MEDIA_AUDIO 权限判定与请求
@@ -100,18 +109,21 @@ app/src/main/java/com/spacetraveler/settings/
 > 同批新增 `MusicBoxInstrument.kt` / `body/BodyBakeKey.kt` / `adapter/BodyBakeCache.kt` /
 > `record/RecordBuildStage.kt`，见上方两棵树。
 
-### 1.1 与既有模块的唯一接缝
+### 1.1 与既有模块的接口
 
 | 接缝 | 方向 | 形态 |
 | --- | --- | --- |
 | `PortholeEditorHost` | 宿主 → 模块 | 持有 `MusicBoxSystem?`，每帧 `advance` |
+| `tablet/StoreHost` | 商店 → 模块 | 将系内收藏卡目标转换为 `NearbyCollectTarget`，复用附近收藏的档案装配逻辑 |
+| `star/StarSurfaceDisc`、`universe/CenterBodySurface` | 领域层只读 | `StellarBake` 复用光谱配方与球面采样 |
+| `surface/adapter/AppearanceAssets` | 适配层只读 | 收藏快照复用舷窗的外观包、内置环图映射和环带几何 |
 | `TabletApps` / `TabletShell` | 平板 → 模块 | 枚举项 + 一个 `when` 分支（`app_musicbox`） |
 | `SettingsAppScreen` | 设置 → 模块 | 已接线（2026-12-09）：读 `MusicBoxSystem.instrument`（转发到 `MusicBoxSettings`），切换调 `MusicBoxSystem.setInstrument`；功能关闭时整组不显示 |
 | 领域层 ← `celestial/appearance`、`celestial/shading` | 单向读取 | 只读 `PlanetAppearance` 与 `PlanetSurfaceShader.sample` |
 | 领域层 ← `universe/SystemBodyTable` | 单向读取 | 只读 `SkyBodyDatum` 列表 |
 | `debug/command` | 调试 → 模块 | `music` 动词（受 `ENABLED` 守卫） |
 
-**没有**反向依赖：`celestial` / `universe` / `tablet` / `hud` / `interaction` 都不认识 `musicbox`。
+平板宿主负责装配。天体配方、星环几何与手势分配由唱片模块单向调用，外部模块无需知道某颗天体能否制片。
 
 ---
 
@@ -141,16 +153,16 @@ altitudeAu = |船位 − 天体中心| − 天体半径
 
 - 20 R 的量级依据：远带 T1 球面代理在此距离内仍能看清天体轮廓；
 - 0.0005 AU（≈7.5 万 km）给小天体兜底，避免"卫星永远收不到"；
-- 去重键：`fingerprint = sha256(systemId | bodyLabel | radiusKm | seed)`。
+- 去重键为 `fingerprint = sha256(systemId | bodyLabel | radiusKm | seed)`。行星与卫星沿用原始标签。中心天体用 `centerDesignationOf(system.id)`，伴星用系统定义的名称。两者以 `fnv1a64("star/$id")` 得到种子，指纹使用固定标识，玩家改名不改变收藏身份。
 
-### 3.1.1 谁是「附近天体」（2026-12-09 实现口径）
+### 3.1.1 谁是「附近天体」（2026-12-16）
 
 一帧里可能有多颗天体同时满足上式（行星 + 它的卫星），横幅只有一行，所以必须**先挑一颗**：
 
 | 项 | 口径 |
 | --- | --- |
-| 候选范围 | 当前行星系里的**行星与卫星**；中心天体（恒星 / 黑洞）不参与 —— 它们没有反照率地表，烘出来是黑的 |
-| 挑选依据 | 本帧**离地最低**的那颗（同一套 `applyProximity` 算出的高度） |
+| 候选范围 | 中心天体、伴星、行星和卫星。收藏卡也能直接选取系内的这些天体 |
+| 挑选依据 | 宿主比较当前行星系各候选的离地高度，伴星使用随时间更新的局部坐标。横幅只取最低者。[商店收藏卡](store.md#42-天体收藏卡结构图选天体页)按点选目标收藏，不受距离限制。 |
 | 高度用哪个量 | 有解析高度场时用**扫掠后的真实离地**（`SurfaceContact` 结果），否则用球面离地。两者在 20 R 判据上等价（地形起伏最多几十 km），但**读数**必须与 `status` / `landing status` 同源，否则站在盆地里会出现「`status` 报离面 100 m、收藏行却报 −2 km」 |
 | 判据位置 | 只在 `musicbox/CollectRules`；宿主不重复写阈值，"挑候选"与"判可收藏"不各写一份 |
 | 横幅何时出现 | 只在该天体**可收藏**时出现。飞在 3 AU 外也显示「附近天体：火星（不可收藏）」会让玩家以为坏了 |
@@ -160,40 +172,45 @@ altitudeAu = |船位 − 天体中心| − 天体半径
 > 但**最先看到这个数字的场景**是贴在天体表面（几十 ~ 几百米），一个 `"%.0f km"` 的格式
 > 会把 100 m 印成 `0 km` —— 数字没错、读起来像坏了。
 
-### 3.2 收藏时烘焙的三件产物
+### 3.2 收藏贴图与显示尺寸
 
-| 产物 | 规格 | 用途 |
+| 收藏类别 | 平板右页 | 播放器 |
 | --- | --- | --- |
-| `albedo.png` | **1024 × 512**，等距柱状，**纯反照率**（无光照、无晨昏线） | 20 cm / 1–6 cm 球体表面 |
-| `icon.jpg` | 512 × 512，正交球面投影 + 固定太阳方向 | 列表图标 / 唱片封面 / 文件管理器缩略图 |
-| `body.json` | 见 §4 | 自包含档案 |
+| 行星、矮行星、卫星、恒星、白矮星 | 编辑曲目和制作唱片 | 制片后可拿取上轨，掐捏选中后放大 |
+| 中子星、黑洞 | 仅显示「特殊天体无法制作唱片」 | 收藏后可直接握拳拿取、换轨或收回。预览、手持、上轨均保持缩略尺寸，掐捏不会触发焦点、铃铛或音轨 |
 
-**为什么贴图不带光照**：天体在天体唱片机里会自转。若把太阳方向烘进贴图，用无光照材质渲染，
-旋转时晨昏线会跟着表面一起转 —— 画面状态是错的（原则 2）。图标是静止 2D 图，带光照没问题。
+特殊天体的轨道键为 `body-<收藏指纹>`。这类收藏没有唱片文件，改名和重新召唤保留轨道。中子星射流两端分别缩至约五个球半径，黑洞只画暗球和吸积盘，舱内文字不受引力透镜影响。
 
-### 3.3 烘焙入口
+可制片天体的全息球、脱离平板的手持球、选中和播放中的唱片直径均为 **20 cm**，半径 10 cm。按眼睛到球心 65 cm、水平视窗 1776 像素和 90° 估算，朝向眼睛的表面需要约 `2π × 888 × 0.10 / (0.65 − 0.10) ≈ 1014` 列纹素。因此全球图在解码时从 4096 × 2048 降到 1024 × 512，RGBA8 基础层从 32 MiB 降到 2 MiB。这个估算用于选档，真机近看清晰度仍需复核。
 
-```kotlin
-// 领域层纯函数：逐像素调用 PlanetSurfaceShader.sampleInto（零分配）
-fun bakeAlbedo(appearance: PlanetAppearance, width: Int = 1024, height: Int = 512): IntArray
-fun bakeIcon(appearance: PlanetAppearance, size: Int = 512, sunDirection: DoubleVec3): IntArray
-```
+| 显示直径 | 色图上限 | 经度段 × 纬度段 |
+| --- | --- | --- |
+| 1–2.5 cm | 128 × 64 | 32 × 16 |
+| 3–5.5 cm | 256 × 128 | 64 × 32 |
+| 6 cm | 512 × 256 | 64 × 32 |
+| 20 cm | 1024 × 512 | 128 × 64 |
 
-- 像素格式 `ARGB_8888`，返回 `IntArray`（`width * height`），由适配层包成 `Bitmap`；
-- 云层用 `CloudField.clearThresholdAt` 与 T1/T2 同一套阈值，保证"收藏前看到的"和"收藏后模型的"是同一颗；
-- 图标着色：正交投影 + `Lambert` 主光 + 极淡的大气边缘光（复用 `AtmosphereSpec`），
-  不做透镜畸变、不做星环投影。
+各档共用一张 128 × 64 的单通道高度图。`BodyRelief` 在建网格时按档位平均高度，接缝环绕取样，两极各用一个半径。球面最多向内位移半径的 2%（20 cm 球为 2 mm），双眼各自投影产生几何视差。交互外径不变，无需逐帧更新纹理。
 
-### 3.4 存储位置
+### 3.3 图源和封面
 
-```text
-filesDir/musicbox/bodies/<bodyId>/
-  body.json
-  albedo.png
-  icon.jpg
-```
+**2026-12-16 贴图审查**。离线工具 `tools/planet-textures` 生成 4K 行星图。白矮星、中子星没有接入该工具。
+舷窗的 `CenterBodySurface` 给两者指定 `SMOOTH_COMPACT`，米粒强度与黑子覆盖率均为零。
+`StarSurfaceBakeJob` 默认调用 `StarSurfaceDisc` 生成 512 × 512 的视向圆面，使用光谱色与临边昏暗。
+近表面由 `PhotosphereSurfacePainter` 按观察位置采样。红矮星按普通恒星温度计算活动强度，矮行星走行星路径。
 
-`bodyId` = `fingerprint` 的前 16 个十六进制字符（可读、可去重、不含非法文件名字符）。
+收藏用 `StellarBake` 生成全球图。恒星使用 1024 × 512，白矮星、中子星和黑洞使用 512 × 256。亮度不转换成地形，背面不烘入固定的临边昏暗。下列步骤适用于行星及卫星。
+
+
+1. `BodySurfaceBaker` 优先取种子与体积匹配的本地外观包，再取内置全球图。内置地球使用高程数据，海面以下取海平面。仅有 RGB 的影像按明度估算相对起伏，不能当作实测高程。
+2. 缺少全球图时，后台一次采样 512 × 256 的程序颜色与地形、冰面或云层高度。只有局部球冠的天体按原投影覆盖到球面，在边界 4° 内渐隐，按合成颜色估算高度。显示时不放大源图分辨率。
+3. 平板图标与 512 × 512 的 JPEG 封面都从收藏色图做正交投影。固定光照只用于静态图标与封面，球体旋转时不烘入额外的晨昏线。
+
+### 3.4 存储与读取
+
+`filesDir/musicbox/bodies/` 下以完整指纹为前缀存 `<fingerprint>.albedo.png`、`<fingerprint>.height.r8` 和 `<fingerprint>.json`。高度为北朝上、向东递增的无符号字节，共 8192 字节。先写两张图，最后原子替换带校验值的档案。旧收藏首次使用时按需补齐。
+
+唱片优先读内嵌档案和贴图。缩略图按直径从同一色图降采样，复用同一份高度数据，唱片内无需再存多套尺寸。放大期间保留缩略资源，缩回后立即复用并释放大图。
 
 ---
 
@@ -210,15 +227,15 @@ filesDir/musicbox/bodies/<bodyId>/
   "identity": {
     "fingerprint": "<sha256 hex>",
     "originSystemId": "...",
-    "originBodyLabel": "火星",
-    "displayName": "火星",
+    "originBodyLabel": "示例行星",
+    "displayName": "示例行星",
     "bodyClass": "PLANET",
     "landingClass": "ROCKY_SURFACE",
     "radiusKm": 3389.5,
     "collectedAtMs": 0
   },
   "appearance": {
-    "preset": "MARTIAN", "seed": 0, "kind": "ROCKY",
+    "preset": "MARTIAN", "seed": 0, "seed64": "0", "kind": "ROCKY",
     "palette": [[0.028,0.007,0.002], ...],
     "seaLevel": 0.0, "continentScale": 1.9, "continentWarp": 1.25, "ridgeStrength": 0.7,
     "bandFrequency": 0.0, "bandTurbulence": 0.0, "stormStrength": 0.0,
@@ -226,6 +243,7 @@ filesDir/musicbox/bodies/<bodyId>/
     "subsurface": 0.0,
     "atmosphere": { "color": [1.0,0.41,0.19], "strength": 0.30, "rimPower": 4.2 }
   },
+  "ringArgb": "<Base64 ARGB 256x16，仅带环时>",
   "rings": {
     "pole": [0,1,0], "seed": 0,
     "bands": [ { "innerRadius":1.24, "outerRadius":2.27, "thickness":0.02,
@@ -236,13 +254,14 @@ filesDir/musicbox/bodies/<bodyId>/
   },
   "model": {
     "type": "proceduralUvSphere", "schemaVersion": 1,
-    "radiusM": 0.10, "segments": 64, "rings": 32,
+    "radiusM": 0.10, "segments": 128, "rings": 64,
     "poleAxis": "+Y", "uvMapping": "equirectangular",
-    "albedoEntry": "albedo.png", "hasRingMesh": false
+    "albedoEntry": "albedo.png", "hasRingMesh": true
   },
   "bake": {
-    "recipeVersion": 1,
+    "recipeVersion": 2,
     "albedoWidth": 1024, "albedoHeight": 512, "albedoHash": "<sha256>",
+    "heightEntry": "height.r8", "heightWidth": 128, "heightHeight": 64, "heightHash": "<sha256>",
     "iconWidth": 512, "iconHash": "<sha256>"
   },
   "size": { "tier": 5, "source": "radiusKm" }
@@ -254,12 +273,15 @@ filesDir/musicbox/bodies/<bodyId>/
 结果与新建天体相同（见 §9.1.1）。`source` 只用于以后复核"这档怎么来的"，
 取 `radiusKm`（天文资料）或 `seed`（无资料时随机分档）。
 
+**档案兼容**。`library.json` 中的天体，以及 `body.json` 中的 `appearance`、`rings` 和各环带，保留数值 `seed` 并同时写入十进制字符串 `seed64`。读取时优先解析后者，缺失或解析失败则读取旧数值，避免大整数经过浮点数丢失精度。`stellarTemperatureK` 记录中心天体及伴星的温度，存在时走 §3.3 的恒星表面采样。
+
+存在星环时，`RecordSurface` 同步写入 `rings`、`ringArgb` 和 `model.hasRingMesh = true`。`ringArgb` 是 Base64 编码的 ARGB 数据，解码后恰好 16,384 字节。旧档允许缺失该字段。新档若带环图但缺几何信息、长度错误或解码失败，档案校验拒绝读取。
+
 ### 4.2 三条硬规则
 
-1. **颜色存 0–1 线性值**，不存 sRGB 整数 —— 避免二次转换漂移；
-2. **`recipeVersion` 是常量**：`PlanetSurfaceShader` / 云层 / 色板公式任一改动必须 +1。
-   接收方版本相同 → 可按配方重烘焙更高分辨率；不同 → **只读内嵌 `albedo.png`**，不动配方；
-3. **`rings` 本轮只存不画**（20 cm 球加环会引入透明排序成本），字段先留，需要时打开。
+1. **配方中的颜色分量用 0–1 线性值**。环图像素按 §4.1 的 ARGB 格式独立保存。
+2. **`recipeVersion` 标记烘焙配方**。版本 2 内嵌颜色和高度，容器版本保持 1。版本 1 只带颜色时按明度补出高度，保留原始唱片文件。没有可用内嵌图时回退到收藏快照或本地配方。
+3. **星环随球体保存和显示**。从与舷窗匹配的外观包或木星、土星、天王星、海王星的内置环图读取几何与透明度。档案的 `rings` 保存环带范围和极轴，`ringArgb` 保存 256 × 16 个径向、周向采样点。全息、手持和轨道模型共享同一份数据，赤道环以 24° 展示。封面也合成星环，缓存键包含环带内外半径和环图像素，避免复用无环封面。旧档缺图时尝试读取本地环图或环带配方。
 
 ### 4.3 未知扩展
 
@@ -290,7 +312,7 @@ filesDir/musicbox/bodies/<bodyId>/
 
 ```text
 [0, coverLen)                     合法 JPEG 封面（以 FF D9 结束）
-[coverLen, payloadEnd)            body.json | albedo.png | playback.json | tracks/NN.ext
+[coverLen, payloadEnd)            albedo.png | body.json | [credits.md] | height.r8 | playback.json | tracks/NN.ext
 [payloadEnd, +MANIFEST_CAP)       manifest.json（UTF-8）+ 0x00 填充，MANIFEST_CAP = 32 KiB
 [+MANIFEST_CAP, +64)              footer
 ```
@@ -324,10 +346,11 @@ footer 固定 64 字节（小端）：
   "bodyFingerprint": "<sha256 hex>",
   "cover": { "offset": 0, "length": 123456 },
   "entries": [
-    { "name": "body.json",        "offset": 123456, "length": 800 },
-    { "name": "albedo.png",       "offset": 124256, "length": 320000 },
-    { "name": "playback.json",    "offset": 444256, "length": 300 },
-    { "name": "tracks/01.mp3",    "offset": 444556, "length": 8123456,
+    { "name": "albedo.png",       "offset": 123456, "length": 320000 },
+    { "name": "body.json",        "offset": 443456, "length": 800 },
+    { "name": "height.r8",        "offset": 444256, "length": 8192 },
+    { "name": "playback.json",    "offset": 452448, "length": 300 },
+    { "name": "tracks/01.mp3",    "offset": 452748, "length": 8123456,
       "title": "曲名", "durationMs": 213000 }
   ],
   "trackCount": 1,
@@ -362,6 +385,17 @@ footer 固定 64 字节（小端）：
 - 不写 `Android/data`（多数文件管理器看不到）；
 - 启动时清理残留 pending 行。
 
+### 5.6 随包的地球示例唱片
+
+平板首次加载收藏库时，太阳系的地球默认已收藏，名下有一张 10 首的示例唱片。初态为折返循环、第 1 首、暂停，玩家按通常方式拿到唱片机上播放。收藏不依赖玩家位置，也不启动播放或自动占用轨道。
+
+- 首次读库时区分空库和读库失败。`MusicBoxBodyCache.loadLibrary` 在文件不存在时返回空列表，允许添加预设。文件无法读取或解码时返回 `null`，`MusicBoxSystem.ensureLibraryLoaded` 跳过预设写入，避免用默认收藏覆盖问题存档。
+- [EarthRecord.alreadyCollected](../../app/src/main/java/com/spacetraveler/musicbox/adapter/EarthRecord.kt) 用三项独立条件查重。收藏指纹相同、关联的唱片 ID 等于跨构建固定的预设 ID、或原始来源同时匹配 `Sol` 和“地球”，任一项命中就跳过。已有地球的名称、备注、草稿和唱片均保留，包括尚未制片的地球。其他天体改名为“地球”不影响判定。
+- 删除唱片会清除本机播放设置和解包缓存，保留地球收藏。下次加载时仍有地球，因而不会重新挂上示例。玩家可在原收藏上另制唱片。
+- 构建时按[曲目表](../../tools/musicbox/earth-tracks.tsv)读取 `docs/musics/`，每个构建类型都生成 `assets/musicbox/earth.jpg`。它使用 §5.2 的完整格式，含太阳系地球的档案、全球色图、高度图、封面、播放状态、署名和 10 条原版 MP3。以文件名确定曲名和作者，不依赖 ID3。唱片内的 `credits.md` 与[随包许可说明](../../app/src/main/assets/musicbox/SOURCE.md)字节一致。
+- 构建时校验原曲 SHA-256 和完整唱片。运行时从 APK 按偏移读取，首次加载只读清单和档案，保存地球配方，播放时沿用普通唱片的音轨缓存。预设读取失败不影响其他收藏。构建依赖与取舍见 [ADR-0031 §2.5](../architecture/ADR-0031-celestial-music-box-module.md#25-随包唱片的构建边界)。
+- [MusicBoxRecordStore](../../app/src/main/java/com/spacetraveler/musicbox/adapter/MusicBoxRecordStore.kt) 对预设只允许修改播放模式。按唱片 ID 将模式同步写入本机偏好，删除时也同步清除，避免立即退出后读到旧值。偏好缺失或模式名无法识别时沿用包内清单的默认模式。
+
 ---
 
 ## 6. 导入与赠予
@@ -387,8 +421,9 @@ footer 固定 64 字节（小端）：
 | 解包路径 | **不使用清单里的名字建路径**，一律用 `cacheDir/musicbox/<recordId>/tracks/<序号>.<扩展名>` |
 | 哈希 | `contentHash` 与实际 payload 一致 |
 | 音频 | 每个 track `MediaExtractor` 能识别出音轨；任一失败 → 整份拒绝（提示"第 N 首不支持"） |
-| 贴图 | `albedo.png` 可解码、尺寸 512–2048 且高 = 宽/2 |
+| 贴图 | 配方 v2 校验天体指纹、PNG 头尾和尺寸（1024 × 512 或 512 × 256）、R8 尺寸和长度，以及两者的 SHA-256。v1 允许无高度图 |
 | 数值 | `body.json` 可解析、枚举在范围内、色值 0–1、无 NaN/Inf |
+| 制片资格 | `RecordImportGuard` 遇到 `NEUTRON_STAR` 或 `BLACK_HOLE` 时返回 `BAD_BODY`。校验逻辑已实现，外部文件导入入口仍见任务 O8。 |
 
 拒绝时**不写 MediaStore**，只给类型化原因 + 一行日志。
 
@@ -448,7 +483,7 @@ footer 固定 64 字节（小端）：
 > 左列顶行「附近天体：X · 离地 h · [收藏]」**2026-12-09 已实现**（O1，见 §3.1.1 与
 > [`changes/2026-12-09-musicbox-nearby-collect-entry.md`](../changes/2026-12-09-musicbox-nearby-collect-entry.md)）：
 > 只在该天体**可收藏**时出现，收藏后原地换成「已收藏」。
-> 右下「召唤天体唱片机」仍未做（O2；当前玩家召唤入口在 hud-4）。
+> 右下「召唤天体唱片机」仍未做（O2；当前玩家召唤入口在平板商店）。
 
 ### 7.2 列表项状态
 
@@ -466,7 +501,7 @@ footer 固定 64 字节（小端）：
 ### 7.3 全息（同一时间只允许 1 颗）
 
 - 位置：平板屏幕中心 + 屏幕正面法线 × **0.40 m**（球心）；
-- 尺寸：直径 **0.20 m**（需求"20 cm"）；
+- 可制片天体直径 **0.20 m**，特殊天体采用第 3.2 节的缩略档。
 - 光束锥：锥尖在屏幕中心、锥底罩住球体近侧，半透明加色，锥尖高 alpha 锥底低；
 - 打开：球体 0.2 → 1.0 缩放（0.35 s）+ 光束淡入；
 - 关闭：反向，全息球归还库；
@@ -480,13 +515,13 @@ footer 固定 64 字节（小端）：
 | 脱离阈值 | 球心偏离原位 **≥ 0.05 m**（需求"5cm"）即当帧脱离 |
 | 脱离后 | 光束关闭；材质从全息半透明切实体；成为独立 Stage 实体 |
 | 松手 | 偏离 < 5 cm → 弹回原位；≥ 5 cm → 停在松手位置 |
-| 放回 | app 正打开 + 松手位置在某个槽位 0.12 m 内且位于平板正面半球 → 重新吸附为全息 |
+| 放回 | 抓住唱片后松手，球心距平板几何中心 ≤ 30 cm 时优先收起。任意页面、任意方向均可 |
 | 拿走 | 全息显示区显示 HUD 文本「天体已拾取」 |
 
 > **现状（2026-12-08）**：以上五条全部落地在 `MusicBoxSystem.hologramHandGrab` /
 > `hologramHandDrag` / `finishHologramGrab`；脱离时材质从`全息加色半透明`切到
 > `实体不透明无光照`（`MusicBoxHologramRig.detachedMaterial`）。模拟器已验证（`cabin hand`）：
-> 4 cm 不脱离、10 cm 脱离为 `TAKEN`、松手在槽位 0.12 m 内重新吸附、手在 1 m 外握拳不误抓。
+> 4 cm 不脱离、10 cm 脱离为 `TAKEN`、旧版按预览槽位放回（已由下文 30 cm 规则取代）、手在 1 m 外握拳不误抓。
 > 真机手感（5 cm 阈值是否"一抖就掉"）待真机。
 
 ### 7.5 添加音乐文件
@@ -529,19 +564,7 @@ footer 固定 64 字节（小端）：
 逐段回调；`MusicBoxSystem` 把阶段翻成 `lastBuildMessage`（"生成中…（烘焙星球表面，最慢的一步）"
 等），并只在**该天体仍在生成**时更新，避免最后一段晚于"已生成"落地。
 
-贴图缓存（`adapter/BodyBakeCache`）按
-`SHA-256(缓存格式版本 | 产物种类 | 配方版本 | 宽 | 高 | 外观 JSON)` 存**编码后的字节**：
-
-| 项 | 值 |
-| --- | --- |
-| 目录 | `filesDir/musicbox/bake/`（与唱片目录分开） |
-| 文件 | `albedo-<key>.png` / `icon-<key>.jpg` |
-| 命中 | 直接读字节嵌入容器，不解码、不重烘 |
-| 未命中 | 烘焙 → 写 `.tmp` → rename；写失败只记警告，仍返回本次字节 |
-| 坏缓存 | 空文件 / 读失败 → 删除并重烘 |
-| 淘汰 | 按修改时间保留最新 **32** 个（反照率 + 封面共用预算，约 30–60 MB） |
-
-缓存是加速手段，不是正确性前提：目录不可写、文件读坏都只会让这一张变慢。
+生成时直接复用收藏的 PNG 和 R8 字节。`BodyBakeCache` 在 `filesDir/musicbox/bake/` 下缓存可重建的 JPEG 封面，键包含实际色图的 SHA-256、外观配方、配方版本与尺寸。保留最近 32 个缓存文件，写入失败仍可用本次生成的字节完成唱片。收藏快照独立保存，不受封面缓存淘汰影响。
 
 ---
 
@@ -551,8 +574,9 @@ footer 固定 64 字节（小端）：
 
 | 项 | 值 |
 | --- | --- |
-| 触发 | **玩家 hud-4「天体唱片机」**（2026-12-09，替换原「天文望远镜」一行）：点一下召唤，再点收起。天体唱片 app 右下按钮仍未做。调试指令 `music summon` / `music dismiss` 保留 |
-| 位置（hud-4 / 调试） | 玩家脚下为原点，前方 **1.6 m**，中心高度 **1.2 m** |
+| 触发 | 2026-12-15 按开发人员要求取消 HUD-4 入口。通过平板商店召唤、收起钢琴或琵琶，见 `tablet/StoreHost.kt`。调试保留 `music summon` / `music dismiss` |
+| 重启恢复（2026-12-16，已实现） | 已放出时按[舱内物品位姿存档](cockpit-systems.md#72-舱内物品位姿存档)还原整机中心与旋转。已收起时继续收起。再次取出时才使用下列召唤规则。若模型创建失败，保留原放出记录。见 `musicbox/adapter/MusicBoxSystem.kt` 与 `tablet/CabinLayoutSession.kt` |
+| 位置（默认召唤 / 调试） | 玩家脚下为原点，前方 **1.6 m**，中心高度 **1.2 m** |
 | 位置（商城「取出」，2026-12-11 15:0x 起） | **平板旁边 `TURNTABLE` 格**：横向 +0.86 m、朝玩家 +0.06 m，球心高度 = 平板中心高度（`placement/StoreDeployAnchor`）；与花 / 栖杆一样"落在平板附近、与平板同高" |
 | 房间夹取 | 有房间扫描 → 夹在可用地面范围内；无 → 用默认前方（商城路径不夹取：落点由平板帧算） |
 | 碰撞 | 不做（全息装置），允许与舱壁 / 家具重叠 |
@@ -613,14 +637,14 @@ radius(t)= r + (slotRadius − r) × eased
 #### 从平板手动上轨（2026-12-14）
 
 制作完成、点击列表行、召唤唱片机都不会自动分配新轨道。用眼睛图标打开全息球，
-手与球心距离在 6 cm 内且握拳就能抓取，也支持先握拳再靠近。仅做成唱片的天体可以取走。
+手与球心距离在 6 cm 内且握拳就能抓取，也支持先握拳再靠近。可制片天体须先制作唱片，中子星和黑洞可直接取走。
 距全息槽中心达到 5 cm 时实体脱离。放在边界外的独立实体可重新抓起，放回平板或移入轨道。
 
-松手时使用握持期间最后的球心和推动速度。为覆盖松手去抖，重复相同位置最多保留 300 ms
+仅抓住后松手时判定放置，先按下文 30 cm 规则检查平板，再检查轨道。松手时使用握持期间最后的球心和推动速度。为覆盖松手去抖，重复相同位置最多保留 300 ms
 的运动速度，停稳后按静止处理。上轨后平板全息位置显示「唱片已拿取」。
 
-每次上轨和换轨按唱片 ID 保存半径、轨道法线、面内基向量、公转方向和相位。
-关闭唱片机时更新相位。异常终止后恢复最近一次保存的相位。召唤时只恢复有有效轨道记录的唱片。
+每次上轨和换轨按唱片 ID 或特殊天体的收藏轨道键保存半径、轨道法线、面内基向量、公转方向和相位。
+关闭唱片机时更新相位。异常终止后恢复最近一次保存的相位。召唤时只恢复有有效轨道记录的天体。
 旧版本未保存玩家的放置记录，升级后已有唱片留在收藏库，需手动上轨。
 
 **模拟器已验证（2026-12-14）**。用 `tablet music` 和 `music eye 灰原` 打开预览，
@@ -632,7 +656,7 @@ radius(t)= r + (slotRadius − r) × eased
 | 唱片机已召唤，生成 4 张演示唱片 | 收藏 4 张，轨道 0 条 |
 | 先握拳再移入球心，横移约 3.7 cm、再到约 10.7 cm | 前者仍为全息，后者已拾取 |
 | 放置灰原后关闭重召，再重启进程并召唤 | 仅恢复槽位 3，半径 0.53 m，法线 (0.18, 0.97, −0.16)，负向公转 |
-| 选中后抓取换轨，再拿出边界收回，重启进程并召唤 | 换至槽位 5、半径 0.75 m，收回后 4 张收藏仍在，12 条环全部关闭 |
+| 旧版测试（已替换）移出边界自动回收 | 换至槽位 5、半径 0.75 m，收回后 4 张收藏仍在，12 条环全部关闭 |
 | 再从平板抓取，在核心左侧向上推动松手 | 速度 (0, 2.86, 0) m/s，槽位 3，法线 (0.02, 0, −1.00)，正向公转 |
 
 未验证真机手感和实体手指点击平板眼睛图标。
@@ -642,8 +666,15 @@ radius(t)= r + (slotRadius − r) × eased
 握拳命中放大的球体时，若未命中铃铛，停播并抓取，保留手与球心的偏移。握持期间保留原槽，
 丢失追踪时回原轨。以最后一帧握持时的球心和速度决定松手结果。
 
-- 边界内重新选最近空槽，原槽也可用。沿用 1° 量化和半径缓入。
-- 边界外收回平板，释放槽位，保留唱片文件。删除相应的轨道记录，重启也不会自动上轨。
+2026-12-17 起，以下规则同时适用于轨道唱片、从全息位取出的实体和重新抓起的游离唱片。
+未抓取、握住经过平板、只移动平板或追踪中断，均不结算放置。
+
+1. 松手时距平板几何中心 ≤ 30 cm，优先收起。即使落在轨道范围内也释放该唱片的槽位并移除轨道存档，保留收藏和唱片文件。
+2. 超过 30 cm 或平板不在场，且在唱片机边界内，才选最近空槽，原槽也可用。沿用 1° 量化和半径缓入。
+3. 两处均未命中时，原轨道唱片保留原轨道，游离唱片留在放下处。
+
+**抓握选中的占用期（2026-12-17，已核对实现）**。普通唱片被握拳选中放大后，本次握拳持续占用到松手或丢失手位。保持这次握拳移到窗或星图上不会开始第二项操作。见 `musicbox/adapter/MusicBoxSystem.kt` 的 `recordSelectionHeld`。
+
 
 ### 8.4 轨道线（环）
 
@@ -653,7 +684,7 @@ radius(t)= r + (slotRadius − r) × eased
 | 线宽 | 1.6 mm（总宽） | 需求"更细"，原来 5 mm |
 | 材质 | 灰白 `(0.84, 0.86, 0.90)`、`BlendingMode.TRANSPARENT`、不透明度 0.42 | 半透明细灰线；不用加色（重叠处会发白像在发光） |
 | 朝向 | `quatFromTo(+Y, plane.normal)` | 环与天体的**实际轨迹共面**，不是 12 个水平环 |
-| 可见性 | 只有**有唱片**的槽显示 | 空环会被误读成"那里有条能放的轨道" |
+| 可见性 | 只有**有天体**的槽显示 | 空环会被误读成"那里有条能放的轨道" |
 
 平台回读：`music orbits` 打印每槽的 `on / 半径 / 环法线`（法线由
 `TransformComponent.quaternion` 把 `+Y` 转出来，不是本模块自己的期望值）。
@@ -758,10 +789,12 @@ A     += normalize(d) · v · dt
 
 ### 9.1 唱片在天体唱片机里的两种尺度
 
+本节的选片和播放规则仅适用于已制成的唱片。特殊天体只接受握拳搬动，不能通过掐捏转移当前焦点。若播放请求明确指定特殊天体或无效目标，保留原播放状态。只有未指定目标时才查找有曲目的可播放唱片。
+
 | 状态 | 直径 | 网格 |
 | --- | --- | --- |
-| 缩略 | **1–6 cm，按尺寸档位**（见 §9.1.1） | 24 × 12 段贴图球 + 一圈淡自发光环（半径 2 cm） |
-| 放大 | **0.20 m**（与档位无关） | 64 × 32 段贴图球 |
+| 缩略 | **1–6 cm，按尺寸档位**（见 §9.1.1） | 按第 3.2 节使用 32 × 16 或 64 × 32 段位移球 + 一圈淡自发光环（半径 2 cm） |
+| 放大 | **0.20 m**（与档位无关） | 128 × 64 段位移球 |
 
 缩略球按档位最大 6 cm，最小 1 cm；命中半径按**该档位的实际直径**放宽（≥ 2.5 cm 下限保证可点）。
 选中 / 放大 / 播放时**一律 20 cm**（负责人 2026-12-08 复述：档位只管"收起"时的缩略大小）。
@@ -1038,11 +1071,11 @@ IDLE ──铃铛放上有效带──▶ ARMED(2s) ──▶ PLAYING
 | **P1** | 宏开关 + 模块骨架 + 领域层纯函数 + 单测 | `:app:testDebugUnitTest` 里 musicbox 全部通过 | **已完成**（`musicbox` 单测套件全绿） |
 | **P2** | 收藏烘焙 + 库文件 | `music collect` 日志 + 贴图/图标落盘 + 截图能认出形体 | **烘焙与落盘已完成**（`music demo` 走完整链路）；**产品收藏入口 2026-12-09 已接**（平板「附近天体：X [收藏]」，模拟器 `land 5 1` 金星收藏成功，见 O1） |
 | **P3** | 平板 app 界面（含改名 / 添加 / 生成 / 模式） | 模拟器点击全流程；中英文文案 | **已完成**：加曲 → 生成 → 上轨 → 播放全流程在模拟器走过；「添加音乐」已改应用内列表（BUG-0319）。中英文文案已改「天体唱片 / Celestial Records」（2026-12-11 起） |
-| **P4** | 全息球 + 光束 + 抓握脱离 5 cm | 截图 + 日志（`MUSICBOX: HOLOGRAM`） | **已实现 + 模拟器已验证**：握拳抓取 / 4 cm 不脱离 / 10 cm 脱离为 `TAKEN` / 槽位 0.12 m 内放回 / 1 m 外不误抓；**人手感待真机** |
+| **P4** | 全息球 + 光束 + 抓握脱离 5 cm | 截图 + 日志（`MUSICBOX: HOLOGRAM`） | **已实现 + 模拟器已验证**：握拳抓取 / 4 cm 不脱离 / 10 cm 脱离为 `TAKEN` / 旧版槽位放回（现按平板中心 30 cm） / 1 m 外不误抓；**人手感待真机** |
 | **P5** | 唱片容器读写 + MediaStore + 限制 | 文件管理器看到天体图标；容器单测 | **已完成**（容器单测 + 生成落盘 + 字节数回读） |
 | **P6** | 天体唱片机 + 轨道量化 + 缩略/放大 | `music summon` 后截图；`music orbits` 回读（环 `on/半径/法线` 与天体轨道一致） | **已完成**（平台回读三槽法线逐项一致，见 `changes/2026-12-08-musicbox-orbit-lines-speed-placement.md`） |
 | **P7** | 铃铛 + 10 带 + 三模式播放 + 仲裁 + 音频 | 三模式演示 + 声源位置 | **已实现，部分验证**：状态机 / 仲裁 / 解包有日志与单测；**手捏铃铛 → 落带 → 起播**在模拟器走过（`铃铛吸附 带=1 纬度=53.5° 起点=7%`）、落空回北极也验过；**空间音频人耳未验**、三模式连播未逐段取证 |
-| **P8** | 导入 / 赠予 / 替换 | 跨安装携带 | **未实现**（`RecordImportGuard` 目前只用于校验自产文件） |
+| **P8** | 导入 / 赠予 / 替换 | 跨安装携带 | **未实现**。12 月 8 日仅校验自产文件，12 月 16 日增加随包唱片校验，外部入口的状态见 §15。 |
 | **P9** | 文档、变更报告、词汇表、索引 | `build_index.py --check` 退出码 0 | **已完成**（本轮 `--check` 通过；定名报告已写） |
 
 ---
@@ -1071,6 +1104,7 @@ IDLE ──铃铛放上有效带──▶ ARMED(2s) ──▶ PLAYING
 | `RecordContainerLayoutTest` | footer 偏移 / magic / 解析 / 截断 / 非法版本 |
 | `RecordLimitsTest` | 第 11 首拒绝；500 MB 边界；未知大小 |
 | `RecordImportGuardTest` | 越界 offset / `..` 路径 / 清单超限 / 11 首 / magic 错 / 哈希不符 —— 各自返回对应原因 |
+| [`EarthRecordTest`](../../app/src/test/java/com/spacetraveler/musicbox/adapter/EarthRecordTest.kt) | 从构建产物回读地球档案、10 首原曲和署名，核对改名与删除后的身份匹配、流单次跳读不足时的偏移定位 |
 | `OrbitSlotsTest` | 11 cm 间距；12 槽；最近空槽；满槽拒绝；**按松手距离选最近空轨**（0.90 m → 6，被占 → 7） |
 | `OrbitKinematicsTest` | 最内轨 0.15 rad/s；外轨更慢但看得见；**放置过渡单调缓入、不超调** |
 | `OrbitQuantizerTest` | 1° 量化；`n.y ≥ 0` 规范化；静止方向可复现；边界拒绝 |
@@ -1080,6 +1114,7 @@ IDLE ──铃铛放上有效带──▶ ARMED(2s) ──▶ PLAYING
 | `PlaybackSessionTest` | ARMED→PLAYING→SWITCHING；焦点顶替立即缩回；铃铛先消失 |
 | `PlaybackArbiterTest` | 全局只有一个播放者 |
 | `BodyBakeCoreModelFitTest` | 两件乐器全部顶点到锚点距离 ≤ 0.10 m |
+| `BodyReliefTest` | 直径对应的贴图档位、位移方向、接缝与两极、局部球冠覆盖范围 |
 | `BodyBakeKeyTest` | 同配方同尺寸同键；种子 / 配方版本 / 尺寸 / 产物种类任一变化即换键；64 位小写 hex |
 | `BodyBakeCacheTest` | 未命中烘焙并落盘、第二次命中；封面与反照率互不顶掉；失败不落盘；空文件自愈；超 32 个按最旧淘汰 |
 | `MusicBoxInstrumentTest` | `null` / 空串 / 未知值回落钢琴；琵琶接受大小写与空格 |
@@ -1097,11 +1132,11 @@ IDLE ──铃铛放上有效带──▶ ARMED(2s) ──▶ PLAYING
 | 项 | 状态 |
 | --- | --- |
 | **生成一张唱片首次仍要 ~63 s，重复生成近乎瞬时** | **已实施配方级缓存**（2026-12-09）：40 MB 音轨首张实测 `光栅=62149ms / 读源=32ms / 写盘=418ms / 校验=254ms`，98.8% 花在 `BodyBake` 逐纹素烘焙；同配方再生成时命中 `BodyBakeCache`（只读编码后的字节，不再烘焙 / 编码）。**模拟器复测（2026-12-09）**：干净基线第 1 张 51 443 ms（两项全未命中）→ 删唱片重做第 2 张 **75 ms**（两项全命中，`光栅=15ms`）；写盘仍随音轨大小线性增长。数字见 [`perf/2026-12-08-record-build-cost.md`](../perf/2026-12-08-record-build-cost.md) §4.1 |
-| **产品收藏入口** | **已实现（2026-12-09）**：宿主每帧喂「离地最低的行星 / 卫星」，平板左列顶行出现「附近天体：X · 离地 h · [收藏]」；判据只有 `musicbox/CollectRules` 一份，档案装配在 `musicbox/adapter/NearbyCollectTarget`。**模拟器已验证**：`land 5 1` 金星下 `music nearby` 报 `可收藏=是`、`music collect` 后 `music bodies` 出现金星；横幅那一行的人眼观感未复核 |
-| **召唤天体唱片机** | **hud-4 已接**（2026-12-09）。天体唱片 app 右下按钮仍未做；调试 `music summon` / `music dismiss` 保留 |
+| **产品收藏入口** | **已实现（2026-12-09）**：宿主每帧喂「离地最低的天体」，平板左列顶行出现「附近天体：X · 离地 h · [收藏]」；判据只有 `musicbox/CollectRules` 一份，档案装配在 `musicbox/adapter/NearbyCollectTarget`。**模拟器已验证**：`land 5 1` 金星下 `music nearby` 报 `可收藏=是`、`music collect` 后 `music bodies` 出现金星；横幅那一行的人眼观感未复核 |
+| **召唤天体唱片机** | **平板商店已接**（2026-12-15 移除 HUD-4 入口）。天体唱片 app 右下按钮仍未做；调试 `music summon` / `music dismiss` 保留 |
 | **中心乐器设置** | **已落盘 + 有设置页**（2026-12-09）：偏好键 `musicbox.instrument`，设置页「天体唱片机」组两行单选项；`MusicBoxSystem.instrument` 只是 `MusicBoxSettings` 的只读代理。**模拟器已验证落盘与重启回读**（`pipa` 过 `force-stop` 仍是 `pipa`）；设置页那两行人眼可见性未复核、真机手感未验 |
-| 导入 / 赠予 / 替换（P8） | **未实现**：`RecordImportGuard` 只用于校验自产文件 |
-| 星环渲染 | 本轮**只存不画** |
+| 导入 / 赠予 / 替换（P8） | **外部入口未实现**。截至 2026-12-16，`RecordImportGuard` 已校验玩家自产和构建时生成的[随包唱片](#56-随包的地球示例唱片)。预设直接读取 APK 资源，不经过外部导入。 |
+| 星环渲染 | 收藏、唱片和封面均支持，见 §4.2 |
 | 空间 IME 在面板内弹出（改名对话框输入） | **未验证**；备选自绘键盘 |
 | 水晶材质设备端观感 | **未验证**（P0 #5） |
 | 铃铛 2 cm 与 10 条 HUD 带的真机观感 | **未验证**（模拟器未逐项截图） |

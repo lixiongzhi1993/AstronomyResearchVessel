@@ -3,9 +3,9 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-11-03 |
-| 最后更新 | 2026-11-03 |
-| 状态 | 已修复（2–5 MB/帧 → 30 KB/帧） · 待真机 |
-| 复现次数 | 1（性能缺陷，非功能错误） |
+| 最后更新 | 2026-12-17 |
+| 状态 | 逐纹素迭代器复发已修正，三类均低于 64 KiB/帧，JVM 已复核，待真机 |
+| 复现次数 | 2（按根因批次计） |
 | 影响模块 | `surface`（`SurfaceView` / 三个 painter / `TerrainHeightField` / `SurfaceColorizer`）· `math` |
 | 回归锁 | `surface/SurfaceViewAllocationTest`（预算 64 KB）· `math/SeededNoiseScalarTest` · `surface/TerrainScalarOverloadTest` |
 | 相关文档 | [`design/landing-and-terrain.md`](../design/landing-and-terrain.md) · ADR-0009 |
@@ -95,9 +95,17 @@ GC 周期性抖动。
 | # | 日期 | 环境 | 触发条件 | 上次为何没拦住 | 本次差异 |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 2026-11-03 | JVM | 进入 T2 曲壳带 | —（首次） | 无分配度量，视觉正确但每帧兆级分配 |
+| 2 | 2026-12-17 | JVM，128×59 | 岩质高程逐频带采样，反复触发分配预算失败 | 优化编译器偶尔消除迭代器，未稳定复现 | `HIGH_BANDS` 子列表与几何频带迭代器，改为下标遍历 |
+
+### 2026-12-17 回归
+
+- 两次全量测试测出岩质每帧 279,905 B，超过 65,536 B。另一次全量运行相同用例通过，不能靠重跑消除风险。
+- 在本机 JBR 使用 `-XX:-UseTLAB -XX:-DoEscapeAnalysis` 与 JFR 的 `jdk.ObjectAllocationOutsideTLAB` 确认，每次取样各出现一个 Arrays.ArrayItr、AbstractList.ListItr、SubList 迭代器，合计 80 B。三次预热加五次采样分别出现 60,416 个，正好等于 8 × 128 × 59。
+- [SurfaceTerrain](../../app/src/main/java/com/spacetraveler/celestial/terrain/SurfaceTerrain.kt) 的 heightMeters 和 vertexBandHeightM 改为原序下标访问。禁逃逸分析下同一测试由 642,428 降至 38,268 B/帧。原预算及测试未修改。六种种子、1,440 个方向与 11 个采样足迹共 95,040 个 Double 的字节摘要一致。见[复测证据](../testing/streaming-1217/jvm.md)。
+- 这条记录确认了 GC 压力来源，未证明它导致 12 月 17 日的焦点 ANR。
 
 ## 9. 未决 / 边界
 
 - **观感未验**：T2 在模拟器里的实际画面（贴图是否正确、边缘是否平）仍待连拍 + 掩膜。
 - 真机帧时未量；模拟器数字不能当预算。
-- 该优化的**修改报告未写**（属新功能落地的性能收尾），见交接文档未完成项。
+- 本轮性能改动及设备验收见[分阶段方案](../plans/2026-12-17-frame-streaming.md)。

@@ -106,7 +106,7 @@ private fun CopyrightPanel(scene: LaunchScene) {
                 .clickable(enter, null, enabled = scene.panelAmount >= .999f) { scene.enter() },
             contentAlignment = Alignment.Center,
         ) {
-            BasicText("进入游戏", style = TextStyle(Color(0xFF12100B), 34.sp, FontWeight.Bold, letterSpacing = 4.sp))
+            BasicText("开始探索", style = TextStyle(Color(0xFF12100B), 34.sp, FontWeight.Bold, letterSpacing = 4.sp))
         }
     }
 }

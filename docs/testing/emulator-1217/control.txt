@@ -1,0 +1,14 @@
+V00|现有落点状态|status;perf off;tablet hide;hud show;hud expand;3
+V01|调试切片关|15
+V02|调试切片开|perf on;3
+V03|切片开|15
+V04|切片关切换|perf off;3
+V05|切片关|15
+V06|舷窗 C 档切换|render tier force c;render tier;3
+V07|C 档对照|15
+V08|恢复|render tier force auto;render tier;3
+V09|恢复后|15
+V10|显示平板后取用花蜜|tablet show;tablet store;2;tablet status;store take pet_hummingbird;bird summon;4;bird hunger 30;store buy star_nectar;store use star_nectar;3;bird status;bird bloom on;bird say 啾啾，来吃饭;bird status
+V11|关平板后复查|tablet hide;2;bird status;bird bloom on;bird off;store put pet_hummingbird
+V12|地球唱片上轨播放|tablet show;music summon;4;music bodies;music select 2cfc7bf8;music play 2cfc7bf8;5;music info;music orbits;music stop;music dismiss;tablet hide
+V13|收尾|status;res

@@ -35,7 +35,7 @@ import com.spacetraveler.design.TabletNavBar
 import com.spacetraveler.navigation.NavigationBodyRow
 import com.spacetraveler.navigation.navigationBodyRows
 import com.spacetraveler.design.logPanelSize
-import com.spacetraveler.starmap.StarMapNavSectionState
+import com.spacetraveler.starmap.adapter.SkySearchController
 import com.spacetraveler.tablet.ui.LocalReadoutTexts
 import com.spacetraveler.tablet.ui.tabletString
 import com.spacetraveler.universe.WarpTarget
@@ -73,11 +73,7 @@ import com.spacetraveler.universe.WarpTarget
  * @param lockedId 当前锁定目标的 id；`null` = 没有锁定
  * @param lockedReadout 顶部"当前锁定"的一句话读数
  * @param systemLabel 所在行星系的标签（`G 型黄星` 或 id）；`null` = 不在行星系内
- * @param starMap 星图搜索区的只读快照（输入 / 命中 / 书签 / 历史）
- * @param onStarMapQueryChange 系统键盘更新查询
- * @param onStarMapLock 星图点一行：按 id 定位并锁定
- * @param onStarMapToggleWaypoint 添加或移除航点
- * @param onStarMapClearHistory 清空最近访问
+ * @param starMap 与沉浸星图共享的天文搜索
  * @param onLock 点某一行：锁定该目标
  * @param onClearLock 解除当前锁定
  * @param onBack 返回主屏
@@ -95,7 +91,7 @@ fun NavigationAppScreen(
     lockedId: String?,
     lockedReadout: String,
     systemLabel: String?,
-    starMap: StarMapNavSectionState,
+    starMap: SkySearchController,
     routePanel: RoutePanelState,
     onAddRouteWaypoint: () -> Unit,
     onAppendBody: (WarpTarget) -> Unit,
@@ -104,10 +100,6 @@ fun NavigationAppScreen(
     onClearRoute: () -> Unit,
     onStartRoute: () -> Unit,
     onStopRoute: () -> Unit,
-    onStarMapQueryChange: (String) -> Unit,
-    onStarMapLock: (String) -> Unit,
-    onStarMapToggleWaypoint: (String) -> Unit,
-    onStarMapClearHistory: () -> Unit,
     onLock: (WarpTarget) -> Unit,
     onClearLock: () -> Unit,
     onBack: () -> Unit,
@@ -122,7 +114,7 @@ fun NavigationAppScreen(
     // 诊断：航线读数与星图首行到底解析成了哪种语言。平板是 3D 贴图（KB C20/C63），
     // 切语言后截图看不出字，这条日志是「英文界面里还有没有中文」的唯一可 grep 证据。
     // 只在语言 / 航线读数 / 首行变化时打，不逐帧刷。
-    val firstStarMapDetail = starMap.hits.firstOrNull()?.detailText(navTexts)
+    val firstStarMapDetail = starMap.results.firstOrNull()?.label
     val firstBodyRow = rows.firstOrNull()
     val firstBodyText =
         firstBodyRow?.let { "${navTexts.kindLabel(it.kind)} ${it.name} ${navTexts.targetDistance(it.distance)}" }
@@ -183,14 +175,7 @@ fun NavigationAppScreen(
 
             // ---- 星图搜索（缺口 #20）----
             // 放在「当前锁定」之后、「航线」之前：找目标 → 锁定 → 编入航线是同一个流向。
-            StarMapNavSection(
-                panel = starMap,
-                onQueryChange = onStarMapQueryChange,
-                onLock = onStarMapLock,
-                onToggleWaypoint = onStarMapToggleWaypoint,
-                onAppend = onAppendBody.takeUnless { routePanel.running },
-                onClearHistory = onStarMapClearHistory,
-            )
+            StarMapNavSection(starMap)
 
             Spacer(modifier = Modifier.height(10.dp))
 

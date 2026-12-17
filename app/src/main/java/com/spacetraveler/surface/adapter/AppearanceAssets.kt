@@ -16,7 +16,7 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor()
     private val pending = mutableSetOf<String>()
     private val ready = mutableMapOf<String, TextureResource>()
-    private var closed = false
+    @Volatile private var closed = false
     private val root = File(context.filesDir, "planet-v1")
     // Resolve once per world, before the first texture job. Only numeric folder names are used.
     @Volatile private var packs = emptyMap<Long, AppearancePack>()
@@ -42,6 +42,7 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
         if (closed) return null
         ready[file]?.let { if (it.valid) return it else ready.remove(file) }
         if (pending.add(file)) worker.execute {
+            if (closed) return@execute
             val start = System.nanoTime()
             runCatching {
                 val stream = if ('/' in file) File(root, file).inputStream() else context.assets.open("planet-v1/$file")
@@ -59,11 +60,14 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
                 // Discs are rebuilt when crossing the cap boundary. Retain shared textures
                 // until this world closes, even while no ModelEntity references them.
                 runCatching { tex.toGlobal() }.onFailure { Log.w("ST-Appearance", "retain $file", it) }
-                synchronized(this) {
+                val discard = synchronized(this) {
                     pending.remove(file)
-                    if (closed) tex.close() else ready[file] = tex
+                    if (!closed) ready[file] = tex
+                    closed
                 }
-                Log.i("ST-Appearance", "ready $file decode+uploadMs=${(System.nanoTime()-start)/1_000_000}")
+                // TextureResource.close 可等待渲染线程。不要持锁等待，也不能中断它。
+                if (discard) release(tex)
+                else Log.i("ST-Appearance", "ready $file decode+uploadMs=${(System.nanoTime()-start)/1_000_000}")
             }.onFailure { Log.e("ST-Appearance", "fallback $file", it) }
         }
         return null
@@ -83,12 +87,21 @@ class AppearanceAssets(private val context: Context) : AutoCloseable {
         }.onFailure { Log.w("ST-Appearance", "Invalid ring $key", it) }.getOrNull()
     }
 
-    @Synchronized override fun close() {
-        closed = true
-        worker.shutdownNow()
-        ready.values.forEach { it.close() }
-        ready.clear()
-        rings.clear()
+    private fun release(texture: TextureResource) {
+        runCatching { texture.close() }.onFailure { Log.w("ST-Appearance", "release", it) }
+    }
+
+    override fun close() {
+        val retired = synchronized(this) {
+            if (closed) return
+            closed = true
+            // 已排队的任务自行跳过，正在上传的任务完成后自行释放，避免打断 SDK 的 runBlocking。
+            worker.shutdown()
+            pending.clear()
+            rings.clear()
+            ready.values.toList().also { ready.clear() }
+        }
+        retired.forEach(::release)
     }
 }
 

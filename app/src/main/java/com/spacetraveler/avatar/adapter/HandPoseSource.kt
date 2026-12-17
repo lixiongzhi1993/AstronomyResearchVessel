@@ -81,6 +81,9 @@ class HandPoseSource(private val context: Context) : HandJointSource {
     /** 是否已经向系统要过一次权限（只自动要一次，之后等用户 / `pm grant`）。 */
     private var permissionRequested = false
 
+    /** 是否已经打过"找不到 Activity"的降级日志（每秒重试时避免刷屏）。 */
+    private var loggedMissingActivity = false
+
     /** 下一次重试手部追踪的时刻（毫秒）；0 = 立刻可试。 */
     private var nextHandRetryAtMs: Long = 0L
 
@@ -356,16 +359,24 @@ class HandPoseSource(private val context: Context) : HandJointSource {
         }
     }
 
-    /** 运行时申请 `HAND_TRACKING`；没有 Activity 就放弃（等 `pm grant`）。 */
+    /**
+     * 运行时申请 `HAND_TRACKING`；没有 Activity 就先记下原因，等下一条重试再试。
+     *
+     * 必须先确认拿到 Activity 再置 [permissionRequested]：之前先置位导致一次找不到
+     * Activity 就永久放弃申请，权限永远不会弹出（BUG-0411）。
+     */
     private fun requestHandPermissionOnce() {
         if (permissionRequested) return
-        permissionRequested = true
         val activity = context.findActivity()
         if (activity == null) {
             lastIssue = "没有 Activity，无法申请 HAND_TRACKING"
-            Log.w(TAG_HAND, "HAND: 没有 Activity，无法申请 HAND_TRACKING（手挂件降级到手柄位姿）")
+            if (!loggedMissingActivity) {
+                loggedMissingActivity = true
+                Log.w(TAG_HAND, "HAND: 没有 Activity，无法申请 HAND_TRACKING（手挂件降级到手柄位姿）")
+            }
             return
         }
+        permissionRequested = true
         ActivityCompat.requestPermissions(
             activity,
             arrayOf(HAND_TRACKING_PERMISSION),

@@ -268,8 +268,8 @@ class GalaxyDiskShader(
      *
      * @param scale 均匀放大倍率（`1` = 建件尺寸）
      */
-    fun setScale(scale: Float) {
-        this.modelScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+    fun setScale(scale: Float, worldScale: Float = 1f) {
+        this.modelScale = scale.coerceIn(MIN_SCALE, MAX_SCALE) * worldScale
         applyTransform()
     }
 
@@ -422,7 +422,7 @@ class GalaxyDiskShader(
 
         /** bundle 内全路径（叶子名不行，KB 06 §4.0.3）。 */
         // 2026-11-16 诊断：临时指向已验证能出图的 TerrainProbeScene 材质（验"四边形本身画不画"）。
-        private const val MATERIAL_PATH = "GalaxyDiskScene/Root/GalaxyDisk/GalaxyDiskMaterial"
+        private const val MATERIAL_PATH = "Scenes/GalaxyDiskScene/Root/GalaxyDisk/GalaxyDiskMaterial"
 
         /** 端口 → 材质参数名（顺序与 GLSL 形参一致）。 */
         private const val PARAMETER_AXIS_RATIO = "CustomFunction_Default_1"

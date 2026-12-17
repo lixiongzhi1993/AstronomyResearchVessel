@@ -19,6 +19,17 @@ import org.junit.Test
 class DebugCommandParserTest {
 
     @Test
+    fun `recenter 指令与中文别名都指向同一重置视野命令`() {
+        listOf("recenter", "重置视野", "回正").forEach { text ->
+            assertEquals(
+                DebugCommandParseResult.Accepted(DebugCommand.ViewRecenter),
+                DebugCommandParser.parse(text),
+            )
+        }
+        assertTrue(DebugCommandParser.parse("recenter now") is DebugCommandParseResult.Rejected)
+    }
+
+    @Test
     fun `room carve 只接受 on 与 off`() {
         // 只关挖孔、不动其余遮挡：这是"墙有没有在窗上挖洞"的唯一干净变量（BUG-0255 教训）
         assertEquals(

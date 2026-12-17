@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.StructureApproachGeometry
 import com.spacetraveler.math.fnv1a64
 import kotlin.math.atan
 import kotlin.math.cos
@@ -84,12 +85,12 @@ data class ClusterApproachShell(
  * ## 为什么绝大多数是光点（2026-12-11 负责人第二次反馈）
  *
  * 第一版虽然摊成了四层成员，但每片都是 0.009–0.070 团半径的半边长大贴片：
- * 终态（×9.73）下团半径 29.2 m，0.03 团半径 = 0.88 m 半边 ⇒ 单片约 11° 全角。
+ * 终态时若按团半径的 3% 设半边，单片就会超过 12° 全角。
  * 画面上就是"一堆大贴纸挤在一起"，不符合天文尺度。
  *
  * 现在按**终态角径**反推每片的实际大小（[angularHalfSizeRadii]）：
  *
- * | 角色 | 全角（终态） | 典型像素（2064 px / 145°） |
+ * | 角色 | 全角（终态） | 典型像素（2064 px / 150°） |
  * | --- | --- | --- |
  * | 光点 [POINT_FULL_ANGLE_DEG] | 0.22° | ≈ 3 px |
  * | 星系贴片 [GALAXY_FULL_ANGLE_DEG] | 0.55° | ≈ 8 px |
@@ -97,13 +98,13 @@ data class ClusterApproachShell(
  *
  * 与"尺寸"同等重要的是**位置**：只有落在前方 [GALAXY_CONE_FULL_ANGLE_DEG] 全角视锥里的成员
  * 才是星系贴片，其余全部是光点。锥体按终态几何取：
- * 眼在团心前方 9.2 m、团半径 29.2 m，于是锥面是"从眼睛向团心方向张开的一条针"，
+ * 眼距与团半径之比为 cot(75°)，于是锥面是"从眼睛向团心方向张开的一条针"，
  * 锥内成员在屏幕上都落在中心那个 ~5° 的小圆里。
  *
  * ## 为什么尺寸由"到眼睛的距离"反推
  *
- * `halfSize` 是团半径的比例，而模型整体乘一个大倍率（终态 ×9.73）。
- * 若按"团半径的固定比例"给尺寸，终态每片都会跟着放大 9.73 倍（第一版就是这样爆掉的）。
+ * `halfSize` 是团半径的比例，而模型整体乘一个大倍率（终态 ×11.45）。
+ * 若按"团半径的固定比例"给尺寸，终态每片都会跟着放大 11.45 倍（第一版就是这样爆掉的）。
  * 用 `角径 × 到眼距离` 反推则得到**终态角径恒定**：无论成员在团里多深，屏幕上都一样小。
  *
  * ## 四层：从"核心里能分辨的几个"到"团缘的一层光"
@@ -115,8 +116,7 @@ data class ClusterApproachShell(
  * | 2 晕 | 0.45–0.72 | [pointCountOf] | [galaxyCountOf] | 星系格 |
  * | 3 团缘（模糊） | 0.72–1.00 | [pointCountOf] | [galaxyCountOf] | 柔边雾格 |
  *
- * 层号顺序就是"填充顺序"：`GalaxyPointLod.layerRamp` 按放大进度让第 1、2、3 层依次淡入，
- * 这就是负责人要的「放大过程中不断生成更多星系小贴图」。
+ * 半径带负责采样分布。适配层再按投影半径划分显示层，中心的近层最后淡入。
  *
  * ## 纯函数
  *
@@ -132,11 +132,11 @@ object GalaxyClusterApproachLayout {
      * 只有落在这个**全角**视锥里的成员才会被画成星系贴片（度）。
      *
      * 5° 是负责人 2026-12-11 给的上限口径：「只有前方 5 度全角视野左右才有很小的星系贴片出现」。
-     * 锥面按**终态几何**取（眼在 9.2 m、团半径 29.2 m）：锥内成员在屏幕上都落在中心那个小圆里。
+     * 锥面按**终态几何**取（眼距与团半径之比为 cot(75°)）：锥内成员在屏幕上都落在中心那个小圆里。
      */
     const val GALAXY_CONE_FULL_ANGLE_DEG = 5f
 
-    /** 光点的终态全角（度）：0.22° ≈ 3 px（2064 px / 145°）。 */
+    /** 光点的终态全角（度）：0.22° ≈ 3 px（2064 px / 150°）。 */
     const val POINT_FULL_ANGLE_DEG = 0.22f
 
     /** 星系贴片的终态全角（度）：0.55° ≈ 8 px。再大就回到"贴纸"观感。 */
@@ -148,35 +148,8 @@ object GalaxyClusterApproachLayout {
     /** 团心那团叠加光的终态全角（度）：3° ≈ 一小块亮核，不是一整块大圆盘。 */
     const val CORE_GLOW_FULL_ANGLE_DEG = 3f
 
-    /**
-     * 显形距离（米）：与 `WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M` 同一个值。
-     *
-     * 单测「团半径与眼距的口径与跃迁时间线一致」反向锁着两处相等。
-     */
-    private const val REVEAL_DISTANCE_M = 9.2f
-
-    /** 模型盘半径（米）：与 `WarpApproachTimeline.MODEL_DISK_RADIUS_M` 同一个值。 */
-    private const val DISK_RADIUS_M = 3f
-
-    /**
-     * 原地放大终态倍率（≈ 9.73）：145° 全角反推。
-     *
-     * `= tan(72.5°) × 显形距离 ÷ 盘半径`。同样由上面那条单测与时间线锁在一起。
-     */
-    private const val IN_FACE_SCALE = 9.7262f
-
-    /**
-     * 终态眼距（**团半径 = 1** 的单位）。
-     *
-     * 推导：显形距离 9.2 m ÷ 终态团半径（3 m × 9.73 ≈ 29.18 m）≈ 0.315。
-     *
-     * ## 为什么这里是自带一份常量，而不是 import `WarpApproachTimeline`
-     *
-     * `ADR-0025 §5.1` 把 `universe → warp` 登记成"冻结越界"（只许减少）。
-     * 这里改成自带三个常量，并由 [GalaxyClusterApproachLayoutTest] 里的
-     * 「团半径与眼距的口径与跃迁时间线一致」反向锁住 —— 时间线一改，那个测试立刻红。
-     */
-    val eyeDistanceRadii: Float = REVEAL_DISTANCE_M / terminalClusterRadiusM()
+    /** 以终态团半径为 1，眼距为 cot(75°)。 */
+    val eyeDistanceRadii: Float = StructureApproachGeometry.REFERENCE_DISTANCE_M / terminalClusterRadiusM()
 
     /** 终态 5° 视锥的半角（弧度）。 */
     private val coneHalfAngleRad: Float = Math.toRadians((GALAXY_CONE_FULL_ANGLE_DEG / 2f).toDouble()).toFloat()
@@ -248,7 +221,7 @@ object GalaxyClusterApproachLayout {
     /** 团缘层内沿（= 晕外沿）。 */
     const val RIM_INNER_RADIUS = HALO_OUTER_RADIUS
 
-    /** 团缘层外沿：团半径 = 1，正好落在"145° 终态视野"的圆上。 */
+    /** 团缘层外沿：团半径 = 1，正好落在"150° 终态视野"的圆上。 */
     const val RIM_OUTER_RADIUS = 1f
 
     /** 团心光的亮度（与 `ClusterDockLayout.CORE_BRIGHTNESS` 同量级）。 */
@@ -315,12 +288,8 @@ object GalaxyClusterApproachLayout {
     /** 每隔几片掺一片暖格（3 冷 1 暖，合计约 5200 K）。 */
     private const val RIM_WARM_TILE_EVERY = 4
 
-    /**
-     * 终态团半径（米）：盘半径 × 145° 视野反推的倍率。
-     *
-     * 与 `WarpApproachTimeline.IN_FACE_SCALE` 同一个推导，这里只是复述一遍便于读公式。
-     */
-    fun terminalClusterRadiusM(): Float = DISK_RADIUS_M * IN_FACE_SCALE
+    /** 终态参考半径与时间线同源。 */
+    fun terminalClusterRadiusM(): Float = StructureApproachGeometry.terminalRadiusM
 
     /**
      * 把"想要的终态角径"换成团坐标里的半边长度。
@@ -543,7 +512,7 @@ object GalaxyClusterApproachLayout {
      *
      * ## 为什么锥体是"针"形
      *
-     * 终态时眼睛在团半径的 0.315 处（**在团里面**）。于是 5° 视锥不是"团心附近一团"，
+     * 终态时眼睛在团半径的 0.268 处（**在团里面**）。于是 5° 视锥不是"团心附近一团"，
      * 而是从眼睛向团心方向张开的一根细针：`半宽(z) = tan(2.5°) × (眼距 − z)`。
      * 锥内的成员在屏幕上都落在中心那个 5° 小圆里，深度差异带来前后层次。
      *

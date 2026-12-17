@@ -10,7 +10,7 @@ import com.spacetraveler.companion.CompanionCommand
 class BirdNameSettings(context: Context) {
     private val prefs = context.getSharedPreferences("hummingbird", Context.MODE_PRIVATE)
     var name by mutableStateOf(
-        prefs.getString("name", null)?.takeIf(CompanionCommand::isValidName) ?: CompanionCommand.PET_NAME,
+        prefs.getString("name", null)?.takeIf(CompanionCommand::isSavedName) ?: CompanionCommand.PET_NAME,
     )
         private set
 

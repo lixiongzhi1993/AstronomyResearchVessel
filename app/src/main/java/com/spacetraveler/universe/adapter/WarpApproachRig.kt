@@ -170,7 +170,7 @@ class WarpApproachRig(
                 // `GalaxyModelBake.bake(galaxyId)`，默认 `withPlate = true`，于是着色器底盘路
                 // 拿到的 `diskProperties == null`，盘面整块不建（BUG-0200 实测）。
                 // 现在"要不要烘贴片"只有一个定义处，调用点不会再各写一份。
-                runCatching { bake(targetId) }
+                runCatching { bake(targetId, lens) }
                     .onFailure {
                         Log.w(
                             TAG_APPROACH,
@@ -207,7 +207,9 @@ class WarpApproachRig(
             val startedAtNanos = System.nanoTime()
             val result =
                 runCatching {
-                    val shells = GalaxyClusterApproachLayout.shellsOf(clusterId, memberCount)
+                    val shells = clusterDetailLayers(
+                        GalaxyClusterApproachLayout.shellsOf(clusterId, memberCount), diskRadiusM, lens,
+                    )
                     val models =
                         shells.map { shell ->
                             createClusterApproachMeshModel(shell, clusterRadiusM = diskRadiusM, lensStrength = lens)
@@ -254,8 +256,7 @@ class WarpApproachRig(
      * @param eyeM 眼睛位置（Stage 坐标，米）
      * @param gazeForwardM 视线正前方（单位向量，Stage 坐标）：模型沿它摆到窗外
      * @param durationSeconds 本次表演段总时长（秒，5–10，来自逼近预算）：六段按比例缩放
-     * @param endsWithSkySwap 本段到站是否会换天。`false`（目标层级是团）时段表截止到"模型显现"，
-     *   之后是 [WarpApproachTimeline.PASS_THROUGH] 的过站：只放大、不拉线不白闪（BUG-0159）
+     * @param skyRadiusM 天空背景球的实际半径，包含运行时缩放
      * @return 本帧的视觉参数（调用方据此画白闪、并在 `skySwapDue` 时换天）
      */
     fun advance(
@@ -264,7 +265,7 @@ class WarpApproachRig(
         eyeM: Vector3,
         gazeForwardM: Vector3,
         durationSeconds: Double = WarpApproachTimeline.WINDOW_SECONDS,
-        endsWithSkySwap: Boolean = true,
+        skyRadiusM: Float,
     ): WarpApproachVisual {
         takeBakeIfReady()
         val visual =
@@ -273,7 +274,7 @@ class WarpApproachRig(
                 modelReady = rig.isBuilt,
                 haloHalfAngleDeg = haloHalfAngleDeg,
                 durationSeconds = durationSeconds,
-                endsWithSkySwap = endsWithSkySwap,
+                skyRadiusM = skyRadiusM,
             )
         if (rig.isBuilt) {
             // 世界可能在建件之后才建出来（玩家先开窗后跃迁，或换房间重建过世界）
@@ -290,6 +291,7 @@ class WarpApproachRig(
                 centerM = center,
                 // 盘面正对观察者：从模型中心指向眼睛 = 视线反向
                 towardViewerM = Vector3(-direction.x, -direction.y, -direction.z),
+                skyRadiusM = visual.modelDistanceM,
             )
             rig.setExposure(visual.modelExposure)
             // 原地放大 + 逐层填充（2026-12-11：不再收缩距离）
@@ -401,9 +403,9 @@ class WarpApproachRig(
      * 具体参数与"为什么必须是 32²"见 [GalaxyModelBake.bake] —— 离别的模型用的也是
      * 同一份烘焙（盘面倾角必须只有一个定义，否则星点云会浮在盘外）。
      */
-    private fun bake(galaxyId: String): GalaxyModelBake.BakedGalaxy =
+    private fun bake(galaxyId: String, lens: Float): GalaxyModelBake.BakedGalaxy =
         // `layeredStars = true`：原地放大时逐层填充新光点，盘缘点合并成软团块降开销
-        GalaxyModelBake.bake(galaxyId, withPlate = bakesPlate, layeredStars = true)
+        GalaxyModelBake.bake(galaxyId, withPlate = bakesPlate, layeredStars = true, lensStrength = lens)
 
     /** 数据就绪就建件，优先在远航阶段完成。 */
     private fun takeBakeIfReady() {
@@ -467,6 +469,7 @@ class WarpApproachRig(
                 "世界=${rig.hostedInUniverseWorld} 可见=${visual.modelVisible} / " +
                 "$where 距离 ${"%.1f".format(visual.modelDistanceM)} m / " +
                 "放大 ${"%.2f".format(visual.modelScale)}× 填充 ${"%.2f".format(visual.pointFillFraction)} / " +
+                "全角=${"%.2f".format(2f * WarpApproachTimeline.halfAngleForScale(visual.modelScale))}° / " +
                 "透镜=$lensStrength / 曝光 ${"%.2f".format(visual.modelExposure)}）",
         )
     }

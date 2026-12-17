@@ -35,7 +35,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  *
  * 材质是 Spatial Editor 的 **Occlusion Surface** 材质（`ND__occlusion_surfaceshader`，
  * 无输入、只输出 surfaceshader ⇒ 不写颜色）。它由 `editor-asset` 的 `ProbeScene.usda`
- * 携带，路径 `ProbeScene/Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial`。
+ * 携带，路径 `Scenes/ProbeScene/Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial`。
  *
  * ## 为什么用 `MeshResource.loadFromMeshAnchor` 而不是自己搬三角形
  *
@@ -422,7 +422,7 @@ class RoomMeshOccluder private constructor(
         const val BUNDLE_URL: String = "asset://editor-asset.bundle"
 
         /** 遮挡材质的 bundle 内路径：**必须是全路径**，传叶子名会 `No entry for path`。 */
-        const val MATERIAL_PATH: String = "ProbeScene/Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial"
+        const val MATERIAL_PATH: String = "Scenes/ProbeScene/Root/OcclusionProbe/OcclusionPlane/OcclusionMaterial"
 
         /**
          * 单个锚点网格的加载上限（毫秒）。

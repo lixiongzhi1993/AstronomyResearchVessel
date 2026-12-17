@@ -290,6 +290,22 @@ FRAME-SCHED: 台账 terrainBand      重活 开工=3/919 上下文=0 健康=916 
 整数自增 —— 这条路径每帧要被问十几次，不能为了可读性给它加对象分配。
 `reset()`（切场景 / `perf degrade reset`）把台账与帧数一起清零。
 
+### 13.1 低帧率验收
+
+2026-12-17，按项目负责人的全功能回归与低帧分析要求补充。调度器继续使用 §1 的自适应预算。下列是对照测试的统计规则。
+
+1. **按场景分开统计。** 冷启动、巡航、跃迁到站、停靠分别报告。冷启同时看系统焦点事件、最长帧体和交互就绪时间。既要记录 ANR 和崩溃，也要保留没有触发 ANR 的长停顿。普通包与逐帧插桩包分开列，场景相同才作对照。
+2. **按连续间隔计算 Low。** [逐帧统计工具](../../tools/perf/qa_frame_stats.py)只保留同进程、相邻回调、完全处于窗口内的正间隔。用 1000 除以最慢 1% 或 0.1% 间隔的平均毫秒数，取样数向上取整，分别少于 100 或 1000 个间隔时留空。另列平均 FPS、P95、P99、最坏间隔及超过 20、50、100 ms 的次数。50 FPS 对应的 20 ms 是本次对照门槛。
+3. **对齐前一回调。** 长间隔对照前一次执行耗时与切片。相邻回调起点之差扣除前一回调执行耗时，记为回调外时间。切片可嵌套，等待原因需要调度与渲染跟踪确认。模拟器应用回调频率不能代表头显实际显示帧率。
+
+[全功能基线](../testing/emulator-1217/report.md)与[优化后专项复测](../testing/streaming-1217/report.md)分别保留。后者覆盖受改动影响的路径，未重跑全部交互。最坏停顿缩短，50 FPS 仍未达标。
+
+### 13.2 诊断包的滚动低帧读数
+
+2026-12-17，针对开发人员提出的发布后低帧回归检查，已实现在线采样。[FrameBudgetMeter](../../app/src/main/java/com/spacetraveler/debug/perf/FrameBudgetMeter.kt) 另存最近 4,096 个正回调间隔，调度仍用原 240 帧窗口。[ProcessResourceMonitor](../../app/src/main/java/com/spacetraveler/debug/perf/ProcessResourceMonitor.kt) 在诊断线程取副本，锁外排序。可用诊断通道时，`res` 显示样本数、两档 Low 和超过 50/100 ms 的次数，样本不足显示 N/A。见[窗口测试](../../app/src/test/java/com/spacetraveler/debug/perf/FrameBudgetTailTest.kt)。
+
+切换场景前用 `res reset` 清空历史并记录采样范围，避免将预热或 HUD 展开混入稳态。跨场景比较沿用 §13.1 的逐帧窗口。两次真机星系离场长帧的耗时归属与未验证项见[发布实测](../testing/release-081.md#性能与覆盖范围)。
+
 ## 14. 相关
 
 - [`perf/2026-12-07-optimization-avenues-research.md`](../perf/2026-12-07-optimization-avenues-research.md)：外部资料对照与优化途径目录（A–H）

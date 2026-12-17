@@ -130,6 +130,24 @@ data class PlanetSurfaceRecipe(
     val isGasGiant: Boolean get() = kind == SurfaceKind.GAS
 
     /**
+     * 围绕行星等距飞行并保持球心居中时，窗内方向和体固系太阳向量都可以不变。
+     * 着色器用三轴还原可见半球的法线，必须对比上一次实际写入的轴，才能跟上昼夜和滚转。
+     */
+    internal fun discDirectionsChangedSince(applied: PlanetSurfaceRecipe): Boolean =
+        centerDirectionUnit.movedFrom(applied.centerDirectionUnit, DISC_DIRECTION_DELTA_SQ) ||
+            toBodyX.movedFrom(applied.toBodyX, DISC_DIRECTION_DELTA_SQ) ||
+            toBodyY.movedFrom(applied.toBodyY, DISC_DIRECTION_DELTA_SQ) ||
+            toBodyZ.movedFrom(applied.toBodyZ, DISC_DIRECTION_DELTA_SQ) ||
+            sunDirectionBody.movedFrom(applied.sunDirectionBody, DISC_SUN_DELTA_SQ)
+
+    private fun DoubleVec3.movedFrom(other: DoubleVec3, thresholdSq: Double): Boolean {
+        val dx = x - other.x
+        val dy = y - other.y
+        val dz = z - other.z
+        return dx * dx + dy * dy + dz * dz > thresholdSq
+    }
+
+    /**
      * 这一份参数能不能走 GPU 路径。
      *
      * 判据是**两条**，都是实测 / 数学上的硬边界，不是风格偏好：
@@ -173,6 +191,10 @@ data class PlanetSurfaceRecipe(
         )
 
     companion object {
+        // 单位向量的弦长平方 = 2(1 - cos θ)。直接比较分量差可分辨 0.02° 的小角度。
+        private val DISC_DIRECTION_DELTA_SQ = 2.0 * (1.0 - kotlin.math.cos(Math.toRadians(0.02)))
+        private val DISC_SUN_DELTA_SQ = 2.0 * (1.0 - kotlin.math.cos(Math.toRadians(0.3)))
+
 
         /**
          * GPU 路径允许的最小像素足迹（米）。

@@ -4,7 +4,9 @@ import com.spacetraveler.autopilot.RouteAction
 import com.spacetraveler.autopilot.RouteDraft
 import com.spacetraveler.autopilot.RouteRunner
 import com.spacetraveler.autopilot.RouteSkipReason
+import com.spacetraveler.autopilot.routeRunInfoOf
 import com.spacetraveler.cockpit.ConsoleAutopilotPage
+import com.spacetraveler.cockpit.ConsoleDriveStatus
 import com.spacetraveler.cockpit.ConsoleScreenTab
 import com.spacetraveler.cockpit.TargetLabelFacing
 import com.spacetraveler.flight.FlightAxis
@@ -99,9 +101,38 @@ class FlightRouteTest {
     @Test fun cockpitFollowsCursorBeyondFirstFourStops() {
         val page = ConsoleAutopilotPage(List(12) { it.toString() }, 9, true, null, false, true)
         assertEquals("驾驶", ConsoleScreenTab.AUTOPILOT.label)
-        assertEquals("瞄准", page.copy(running = false, preview = true).phaseText)
         assertEquals(8..11, page.visibleStops)
         assertTrue(page.copy(stops = emptyList()).visibleStops.isEmpty())
+    }
+
+    @Test fun finalMarsFlybyLeavesOnlyAnAimPreviewUntilRestarted() {
+        val locked = routeWithAim(RouteDraft.EMPTY, mars, null)
+        val runner = RouteRunner(locked.plan())
+        fun page(route: RouteDraft, aim: WarpTarget?, startAllowed: Boolean = true) =
+            consoleAutopilotPageOf(
+                route, aim, routeRunInfoOf(runner), startAllowed, ConsoleDriveStatus.MANUAL,
+                notice = null, remaining = null, travelPhase = null,
+            )
+
+        assertTrue(runner.start())
+        val flying = page(locked, mars)
+        assertEquals(listOf("火星"), flying.stops)
+        assertEquals(listOf("飞越"), flying.actions)
+        assertNull(flying.previewTarget)
+        assertFalse(flying.canStart)
+
+        runner.noteFlybyPassed()
+        assertTrue(runner.isFinished)
+        val preview = page(RouteDraft.EMPTY, mars)
+        assertEquals("瞄准", preview.phaseText)
+        assertEquals("火星", preview.previewTarget)
+        assertTrue(preview.stops.isEmpty())
+        assertTrue(preview.actions.isEmpty())
+        assertTrue(preview.visibleStops.isEmpty())
+        assertTrue(preview.canStart)
+        assertFalse(page(RouteDraft.EMPTY, mars, startAllowed = false).canStart)
+        assertFalse(page(RouteDraft.EMPTY, null).canStart)
+        assertEquals(locked, routeWithAim(RouteDraft.EMPTY, null, mars))
     }
 
     @Test fun localBodyUsesApproachAndMissingBodiesTimeOut() {
@@ -197,6 +228,37 @@ class FlightRouteTest {
         assertFalse(travel.advance(session, runner, dt) { null })
         assertFalse(travel.active)
         assertEquals(landing, runner.current)
+        assertTrue(runner.skippedWaypoints.isEmpty())
+    }
+
+    @Test fun remoteEarthKeepsThePlanetAsDestinationDuringTheReturnToSol() {
+        val solar = com.spacetraveler.starmap.SkySearchIndex.solarBodies
+        val planet = solar.single { it.name == "地球" }
+        val home = com.spacetraveler.starmap.HomeReturnTargets.of(
+            com.spacetraveler.math.UniversalPosition(0.0, 0.0, 3000.0))
+        val sol = home.last()
+        val session = FlightSession(
+            targeting = WarpTargeting(home),
+            initialLocation = WarpLocation(galaxyId = "elsewhere", systemId = "away"),
+        )
+        assertTrue(session.lockTarget(sol))
+        val draft = routeWithAim(RouteDraft.EMPTY, planet, null)
+        val display = routeWithAim(draft, session.navigationTarget(), null)
+        assertEquals(planet.flyby(), display.waypoints.single())
+        val runner = RouteRunner(display.plan())
+        runner.start()
+        val travel = RouteTravel()
+        val dt = 1f / 60f
+        var frames = 0
+        while (session.location.systemId != "Sol" && !runner.isFinished && frames++ < 18000) {
+            travel.advance(session, runner, dt) { id -> home.firstOrNull { it.id == id } }
+            session.advanceBy(dt)
+        }
+        assertEquals("Sol", session.location.systemId)
+        assertEquals(com.spacetraveler.universe.HomeGalaxy.ID, session.location.galaxyId)
+        session.setSystemBodies(solar)
+        assertFalse(travel.advance(session, runner, dt) { null })
+        assertTrue(runner.current!!.matches(planet))
         assertTrue(runner.skippedWaypoints.isEmpty())
     }
 

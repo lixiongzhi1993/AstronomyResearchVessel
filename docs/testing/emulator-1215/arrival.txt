@@ -1,0 +1,6 @@
+X1|跃迁后段与到站核对|3;status;target angle
+X2|跃迁后段与到站核对|3;status;target angle
+X3|跃迁后段与到站核对|3;status;target angle
+X4|跃迁后段与到站核对|3;status;target angle
+X5|跃迁后段与到站核对|3;status;target angle
+X6|跃迁后段与到站核对|3;status;target angle

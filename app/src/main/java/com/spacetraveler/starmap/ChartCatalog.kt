@@ -38,10 +38,16 @@ class ChartCatalog(
     val groups: List<GalaxyGroupRecord>,
     val linkFrom: IntArray,
     val linkTo: IntArray,
+    val positions: SkyPositions = SkyPositions.EMPTY,
 ) {
 
     /** 最远一群到银河系的距离（Mpc）。用来核对"模型边界是否真的包住全部星系"。 */
     val maxDistanceMpc: Double = groups.maxOfOrNull { it.positionMpc.length() } ?: 0.0
+
+    /** 数字前缀与层级名称查询只取最近几条，按距离排序的索引在首次搜索时生成。 */
+    internal val nearestGroups by lazy {
+        groups.sortedWith(compareBy<GalaxyGroupRecord>({ it.positionMpc.lengthSquared() }, { it.pgc.toString() }))
+    }
 
     /** PGC → 群。锁定与"定位飞船"都要从 id 反查位置。 */
     private val byPgc: Map<Int, GalaxyGroupRecord> by lazy {
@@ -74,7 +80,7 @@ class ChartCatalog(
          * @param text 表内容（制表符分隔）
          * @throws IllegalArgumentException 表里没有任何可用距离行（说明文件放错或格式变了）
          */
-        fun parse(text: String): ChartCatalog {
+        fun parse(text: String, positions: SkyPositions = SkyPositions.EMPTY): ChartCatalog {
             val groups = ArrayList<GalaxyGroupRecord>(40_000)
             for (raw in text.lineSequence()) {
                 if (raw.isEmpty() || raw[0] == '#') continue
@@ -101,7 +107,7 @@ class ChartCatalog(
             }
             require(groups.isNotEmpty()) { "星系群表里没有可用的距离行" }
             val (from, to) = linkNearest(groups.map { it.positionMpc }, LINK_SEPARATION_MPC, LINKS_PER_GROUP)
-            return ChartCatalog(groups, from, to)
+            return ChartCatalog(groups, from, to, positions)
         }
 
         /**

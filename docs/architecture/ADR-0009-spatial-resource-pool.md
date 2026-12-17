@@ -121,3 +121,14 @@ adb logcat -d | Select-String "NO_MEMORY|ResourceLoadingException"
 | 真机上的池子容量与行为 | **未验证**。真机（Space Pro / OS 6）内存结构与模拟器不同，不能直接套用这里的数字 |
 | 舞台拆卸的释放是否会在真机触发"关掉仍在渲染的资源"崩溃 | **未验证**（模拟器上无法稳定复现"退出 Stage"路径）。已用 `runCatching` 包住，失败只打日志 |
 | 4K ⇄ 8K 换档的关闭路径 | **未在模拟器验证**（8K 按约定只在真机测）。代码路径已用日志点标记，真机首次换档时看 `MILKYWAY: 已释放旧贴图` |
+
+## 7. 后台资源的所有权
+
+2026-12-17 采纳并实现。项目负责人要求优先处理进舱 ANR，允许用准备时间和内存换取更少的集中计算。修前单次大图注册已经可能占用主线程超过 5 秒。即使每帧只启动一次，也无法中断一次已经开始的同步调用。依据见 [BUG-0399](../bugs/BUG-0399-cold-entry-texture-anr.md)。
+
+1. **未交接的单件归准备任务持有。** [PendingResource](../../app/src/main/java/com/spacetraveler/platform/PendingResource.kt) 对同一键合并请求。换键或清理时作废旧任务，尚未开始的工作跳过，已经进入平台调用的工作允许结束。空间线程只领取已完成的结果，成功领取后接管释放责任。未领取的成品由丢弃回调回收。一个槽只有一个当前目标，旧任务退出前仍可能暂占内存。
+2. **分批创建的动画只整组移交。** [StagedResourceBatch](../../app/src/main/java/com/spacetraveler/platform/StagedResourceBatch.kt) 按序准备，每次轮询最多接收一件。完成前已接收的对象仍归批次所有。创建失败、接收失败或取消时，同时清理已接收部分和迟到结果。完整移交后由展示方释放。这样无需在同一回调集中创建所有帧，也不会把残缺序列交给动画。
+
+后台只创建独占资源。实体挂载和在用网格的修改保留原有线程边界，参见 [ADR-0029](ADR-0029-starmap-mesh-build-offload.md)。各路径的回退行为见[帧数据契约 §8](../design/frame-data-contract.md#8-进舱与飞行资源交接)。
+
+**代价与验证**　暂时并存的像素、候选资源和当前画面会增加内存占用。[模拟器采样](../testing/streaming-1217/report.md#4-内存与失败处理)只覆盖主进程，无法据此确定 SPR 池余量。全局字节限额和压力回收仍属于[后续方案](../plans/2026-12-17-frame-streaming.md)。取消、迟到与失败回收由 [PendingResourceTest](../../app/src/test/java/com/spacetraveler/platform/PendingResourceTest.kt) 和 [StagedResourceBatchTest](../../app/src/test/java/com/spacetraveler/platform/StagedResourceBatchTest.kt) 覆盖。

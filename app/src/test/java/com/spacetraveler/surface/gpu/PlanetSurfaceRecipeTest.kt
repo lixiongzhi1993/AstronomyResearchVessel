@@ -79,6 +79,37 @@ class PlanetSurfaceRecipeTest {
         landformRecipes = landformRecipes,
     )
 
+    @Test
+    fun `等距绕到向阳面且保持行星居中时必须刷新圆面`() {
+        val day = recipe().copy(sunDirectionBody = -viewDirection)
+        val night = day.copy(toBodyX = -day.toBodyX, toBodyZ = -day.toBodyZ)
+        fun centerLight(r: PlanetSurfaceRecipe): Double {
+            val n = -r.centerDirectionUnit
+            return DoubleVec3(n.dot(r.toBodyX), n.dot(r.toBodyY), n.dot(r.toBodyZ)).dot(r.sunDirectionBody)
+        }
+        assertEquals(-1.0, centerLight(night), 1e-9)
+        assertEquals(1.0, centerLight(day), 1e-9)
+        assertTrue(day.discDirectionsChangedSince(night))
+        assertTrue(night.discDirectionsChangedSince(day))
+    }
+
+    @Test
+    fun `侧光时原地滚转也要刷新且微小抖动不触发重写`() {
+        val initial = recipe().copy(sunDirectionBody = DoubleVec3.AXIS_X)
+        fun roll(degrees: Double): PlanetSurfaceRecipe {
+            val a = Math.toRadians(degrees)
+            val c = kotlin.math.cos(a)
+            val s = kotlin.math.sin(a)
+            return initial.copy(toBodyX = DoubleVec3(c, s, 0.0), toBodyY = DoubleVec3(-s, c, 0.0))
+        }
+        assertFalse(initial.discDirectionsChangedSince(initial))
+        assertFalse(roll(0.01).discDirectionsChangedSince(initial))
+        assertTrue(roll(0.03).discDirectionsChangedSince(initial))
+        assertTrue(roll(180.0).discDirectionsChangedSince(initial))
+        assertTrue(initial.copy(sunDirectionBody = -initial.sunDirectionBody).discDirectionsChangedSince(initial))
+        assertTrue(initial.copy(centerDirectionUnit = -viewDirection).discDirectionsChangedSince(initial))
+    }
+
     /** 种子按高 16 位在前拆成 4 个字（着色器按这个顺序拼回 uvec2 对）。 */
     @Test
     fun `种子按 4 个 16 位字拆分且高位在前`() {

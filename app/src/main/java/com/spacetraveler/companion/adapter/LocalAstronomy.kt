@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import com.spacetraveler.companion.AstronomyCard
 import com.spacetraveler.companion.CompanionCommand
+import com.spacetraveler.starmap.SkySearchIndex
 import java.io.File
 import java.net.URI
 import java.security.MessageDigest
@@ -51,12 +52,44 @@ internal object LocalAstronomy {
         return file
     }
 
+    private fun database(context: Context) =
+        File(context.filesDir, "astronomy/knowledge.db").takeIf { it.isFile } ?: bundled(context)
+
+    /** 与问答共用覆盖包、版本和摘要校验。只读名称与别名，正文在锁定时按 UID 读取。 */
+    fun searchIndex(context: Context): SkySearchIndex {
+        val file = database(context) ?: return SkySearchIndex(emptyList())
+        val cards = ArrayList<SkySearchIndex.Card>()
+        SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            require(db.version == 1)
+            db.rawQuery("""
+                SELECT c.uid,c.name,c.kind,group_concat(a.term,'|')
+                FROM cards c LEFT JOIN aliases a ON a.card_id=c.id
+                WHERE c.uid NOT LIKE 'concept:%' OR c.uid IN ('concept:milky-way','concept:local-group')
+                GROUP BY c.id
+            """, null).use { rows ->
+                while (rows.moveToNext()) {
+                    cards += SkySearchIndex.Card(rows.getString(0), rows.getString(1), rows.getString(2),
+                        rows.getString(3).orEmpty().split('|'))
+                }
+            }
+        }
+        return SkySearchIndex(cards)
+    }
+
+    fun summary(context: Context, uid: String): String? {
+        val file = database(context) ?: return null
+        return SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT body FROM cards WHERE uid=?", arrayOf(uid)).use {
+                if (it.moveToFirst()) it.getString(0).lineSequence().firstOrNull() else null
+            }
+        }
+    }
+
     fun lookup(context: Context, topic: String): AstronomyCard? {
         if (topic.length !in 1..160) return null
         val key = CompanionCommand.normalize(topic)
         return try {
-            val file = File(context.filesDir, "astronomy/knowledge.db").takeIf { it.isFile }
-                ?: bundled(context) ?: return null
+            val file = database(context) ?: return null
             SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
                 require(db.version == 1)
                 db.rawQuery(QUERY, arrayOf(key)).use { cursor ->

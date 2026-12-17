@@ -94,7 +94,7 @@ object ImmersiveHudPointer {
      * @param pose 面板位姿（中心 / 右 / 上 / 法线，立方体本地坐标）
      * @param ray 指向射线（同一套坐标）
      * @param page 当前页（决定按钮区域的集合）
-     * @param context 搜索页状态（键盘 / 结果列表）
+     * @param context 航点和搜索结果数量
      * @return 落点；射线与面板平行、交点在背后、或落在面板外时返回 `null`
      */
     fun hit(

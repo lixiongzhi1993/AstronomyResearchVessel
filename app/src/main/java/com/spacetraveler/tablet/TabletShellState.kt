@@ -39,12 +39,7 @@ sealed interface TabletRoute {
      */
     data object StoreApp : TabletRoute
 
-    /**
-     * 已打开**操作说明**（从设置页进入，不是主屏图标）。
-     *
-     * 它单独一层而不是设置页里的滚动段：说明要"按载体找"，需要整页读；
-     * 返回时退回设置页（见 [TabletShellState.back]）。
-     */
+    /** 主屏和设置共用同一份操作说明。 */
     data object HelpApp : TabletRoute
 }
 
@@ -124,13 +119,13 @@ class TabletShellState(private val onExitPorthole: () -> Unit = {}) {
         lastNavigation = "打开应用 ${TabletAppId.STORE.title}"
     }
 
-    /**
-     * 打开「操作说明」。
-     *
-     * 入口只在设置页里（主屏没有它的图标），所以这里不校验来源 ——
-     * 调试通道 `tablet help` 也要能直达，否则模拟器上验不了这一页。
-     */
+    /** 保留来源，面板重建和重复打开手册都不应改变返回目的地。 */
+    private var helpFromSettings = false
+
+    /** 主屏图标与设置里的「操作说明」都从这里进入。 */
     fun openHelp() {
+        if (route == TabletRoute.HelpApp) return
+        helpFromSettings = route == TabletRoute.SettingsApp
         route = TabletRoute.HelpApp
         lastNavigation = "打开 操作说明"
     }
@@ -157,7 +152,7 @@ class TabletShellState(private val onExitPorthole: () -> Unit = {}) {
     }
 
     /**
-     * 返回上一级：应用子页 → 概览 → 主屏；操作说明 → 设置页。
+     * 返回上一级：应用子页 → 概览 → 主屏；操作说明 → 原入口。
      *
      * 设置 / 驾驶台 / 导航只有一个页面，所以它们**直接**退到主屏。
      *
@@ -176,9 +171,7 @@ class TabletShellState(private val onExitPorthole: () -> Unit = {}) {
                 lastNavigation = "返回 概览（从 ${from.title}）"
                 true
             }
-            route == TabletRoute.HelpApp -> {
-                // 操作说明是从设置页进去的，返回也应回到设置页 —— 退到主屏会让玩家
-                // 以为"看说明时设置被丢了"（设置本身在共享偏好里，并不会丢）。
+            route == TabletRoute.HelpApp && helpFromSettings -> {
                 route = TabletRoute.SettingsApp
                 lastNavigation = "返回 设置（从 操作说明）"
                 true

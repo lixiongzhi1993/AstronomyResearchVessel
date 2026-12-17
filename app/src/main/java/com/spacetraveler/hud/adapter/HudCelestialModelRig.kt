@@ -55,6 +55,8 @@ class HudCelestialModelRig private constructor(
 
     /** 当前网格对应的内容签名：只有它变了才重建。 */
     private var builtSignature: String = ""
+    private var selected: Int? = null
+    private var locked: Int? = null
 
     /** 上一次的"实体是否可见"，避免每帧重复写 ECS。 */
     private var visible: Boolean = false
@@ -90,9 +92,21 @@ class HudCelestialModelRig private constructor(
             return
         }
         val signature = signatureOf(pageNow)
-        if (signature != builtSignature) {
+        val layoutChanged = signature != builtSignature
+        if (layoutChanged) {
             rebuild(pageNow, widthM)
             builtSignature = signature
+        }
+        // SYSTEM 没有星团雾，复用第二块网格单独承载两个指示环。
+        if (pageNow.mode == HudCelestialMode.SYSTEM &&
+            (layoutChanged || selected != pageNow.selectedIndex || locked != pageNow.lockedIndex)
+        ) {
+            val rings = MeshSoup()
+            buildSystem(pageNow, rings, markersOnly = true)
+            replace(fogMesh, rings)
+            fogAvailable = rings.triangleCount > 0
+            selected = pageNow.selectedIndex
+            locked = pageNow.lockedIndex
         }
         val right = pose.rightAxis().toVector3()
         val up = pose.upAxis.toVector3()
@@ -140,16 +154,18 @@ class HudCelestialModelRig private constructor(
         }
     }
 
-    /** 内容签名：档位 / 名称 / 天体清单 / 选中锁定 / 画法种子。 */
+    /** 只比较影响实体网格的内容，选中与锁定由指示环独立处理。 */
     private fun signatureOf(page: HudCelestialPage): String = buildString {
-        append(page.mode).append('|').append(page.name).append('|')
-        append(page.visual.galaxy).append('|').append(page.visual.seed).append('|')
-        append(page.selectedIndex).append('|').append(page.lockedIndex).append('|')
-        page.bodies.forEach { body ->
-            append(body.name).append(',').append(body.orbitFraction).append(',')
-            append(body.azimuthDegrees).append(',').append(body.tintArgb).append(';')
+        append(page.mode).append('|')
+        if (page.mode == HudCelestialMode.SYSTEM) {
+            page.bodies.forEach { body ->
+                append(body.isCenter).append(',').append(body.orbitFraction).append(',')
+                append(body.azimuthDegrees).append(',').append(body.tintArgb).append(';')
+            }
+        } else {
+            append(page.name).append('|').append(page.visual.galaxy).append('|').append(page.visual.seed)
+            append('|').append(page.visual.bodyTintArgb).append('|').append(page.visual.banded)
         }
-        append(page.visual.bodyTintArgb).append('|').append(page.visual.banded)
     }
 
     /** 按页面重建两块网格（实体网格、雾网格）。 */
@@ -244,9 +260,9 @@ class HudCelestialModelRig private constructor(
     }
 
     /** 行星系：黄色轨道圈 + 天体小球 + 选中 / 锁定环。 */
-    private fun buildSystem(page: HudCelestialPage, soup: MeshSoup) {
+    private fun buildSystem(page: HudCelestialPage, soup: MeshSoup, markersOnly: Boolean = false) {
         val starTint = Color4(1f, 0.92f, 0.62f, 1f)
-        soup.sphere(
+        if (!markersOnly) soup.sphere(
             center = Vector3(0f, 0f, 0f),
             radius = 0.024f,
             tint = starTint,
@@ -259,7 +275,7 @@ class HudCelestialModelRig private constructor(
             val radius = if (body.isCenter) 0f else
                 HudSystemDiagramLayout.MIN_RADIUS_U +
                     (HudSystemDiagramLayout.MAX_RADIUS_U - HudSystemDiagramLayout.MIN_RADIUS_U) * fraction
-            if (!body.isCenter) soup.ring(
+            if (!markersOnly && !body.isCenter) soup.ring(
                 center = Vector3(0f, 0f, -0.004f),
                 radius = radius,
                 thickness = 0.0018f,
@@ -269,13 +285,14 @@ class HudCelestialModelRig private constructor(
             val x = (cos(radians) * radius).toFloat()
             val y = (sin(radians) * radius).toFloat()
             val tint = argbToColor4(body.tintArgb)
-            if (!body.isCenter) soup.sphere(
+            if (!markersOnly && !body.isCenter) soup.sphere(
                 center = Vector3(x, y, 0.006f),
                 radius = BODY_RADIUS_UNITS,
                 tint = tint,
                 bands = 0f,
                 seed = body.name.hashCode().toLong(),
             )
+            if (!markersOnly) return@forEachIndexed
             val ringColor = when (index) {
                 page.lockedIndex -> Color4(0.35f, 1f, 0.55f, 1f)
                 page.selectedIndex -> Color4(1f, 0.82f, 0.28f, 1f)
@@ -443,14 +460,11 @@ private class MeshSoup {
     /** 三角形数（日志用）。 */
     val triangleCount: Int get() = indices.size / 3
 
-    /** 三角面片（正反两套绕序，单面 / 双面材质都能看见）。 */
+    /** 两种材质都关闭了剔除，无须重复提交相反绕序。 */
     fun triangle(a: Int, b: Int, c: Int) {
         indices += a
         indices += b
         indices += c
-        indices += a
-        indices += c
-        indices += b
     }
 
     /** 一个小菱形（两个三角形），正对面板方向。 */
@@ -570,14 +584,8 @@ private class MeshSoup {
                 val b = a + 1
                 val c = a + stride
                 val d = c + 1
-                if (hologram) {
-                    // 托盘材质已关闭背面剔除，避免半透明表面重复混合。
-                    indices.add(a); indices.add(c); indices.add(b)
-                    indices.add(b); indices.add(c); indices.add(d)
-                } else {
-                    triangle(a, c, b)
-                    triangle(b, c, d)
-                }
+                triangle(a, c, b)
+                triangle(b, c, d)
             }
         }
     }

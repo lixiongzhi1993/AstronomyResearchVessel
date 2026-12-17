@@ -1,0 +1,26 @@
+Y1|恢复满杆|lever 1;3;status;target angle
+Y2|末段满杆及到站检查|3;status;target angle
+Y3|末段满杆及到站检查|3;status;target angle
+Y4|末段满杆及到站检查|3;status;target angle
+Y5|末段满杆及到站检查|3;status;target angle
+Y6|末段满杆及到站检查|3;status;target angle
+Y7|末段满杆及到站检查|3;status;target angle
+Y8|末段满杆及到站检查|3;status;target angle
+Y9|末段满杆及到站检查|3;status;target angle
+Y10|末段满杆及到站检查|3;status;target angle
+Y11|末段满杆及到站检查|3;status;target angle
+Y12|末段满杆及到站检查|3;status;target angle
+Y13|末段满杆及到站检查|3;status;target angle
+Y14|末段满杆及到站检查|3;status;target angle
+Y15|末段满杆及到站检查|3;status;target angle
+Y16|末段满杆及到站检查|3;status;target angle
+Y17|末段满杆及到站检查|3;status;target angle
+Y18|末段满杆及到站检查|3;status;target angle
+Y19|末段满杆及到站检查|3;status;target angle
+Y20|末段满杆及到站检查|3;status;target angle
+Y21|末段满杆及到站检查|3;status;target angle
+Y22|末段满杆及到站检查|3;status;target angle
+Y23|末段满杆及到站检查|3;status;target angle
+Y24|末段满杆及到站检查|3;status;target angle
+Y25|末段满杆及到站检查|3;status;target angle
+Y26|末段满杆及到站检查|3;status;target angle

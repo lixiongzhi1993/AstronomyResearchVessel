@@ -132,7 +132,8 @@ data class ConsoleSurfaceButton(
  * @param currentIndex 当前站下标（0 起；`-1` = 还没开始）
  * @param running 是否正在自动驾驶
  * @param notice 上一操作的回执（没有时 `null`）
- * @param canStart 开始按钮是否可点（草稿非空且不在跑）
+ * @param previewTarget 仅瞄准的目标名，不占用航点和动作列表
+ * @param canStart 开始按钮是否可点（有航线或瞄准目标，且飞行状态允许）
  * @param canStop 停止按钮是否可点（正在跑）
  * @param driveStatus 屏底「当前状态」一行（含自动起降三态）
  */
@@ -148,7 +149,7 @@ data class ConsoleAutopilotPage(
     val skipped: Set<Int> = emptySet(),
     val remaining: String? = null,
     val phase: String = "",
-    val preview: Boolean = false,
+    val previewTarget: String? = null,
     val travelPhase: String? = null,
 ) {
     val focus: Int get() = currentIndex.coerceIn(0, stops.lastIndex.coerceAtLeast(0))
@@ -158,7 +159,7 @@ data class ConsoleAutopilotPage(
     }
 
     val phaseText: String get() = when {
-        preview -> "瞄准"
+        previewTarget != null -> "瞄准"
         !running -> "航线"
         travelPhase != null -> travelPhase
         phase == "DESCENDING" -> "降落中"

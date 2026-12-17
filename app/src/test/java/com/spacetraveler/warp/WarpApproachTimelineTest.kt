@@ -1,6 +1,7 @@
 package com.spacetraveler.warp
 
 import com.spacetraveler.galaxy.GalaxyPointLod
+import com.spacetraveler.universe.PORTHOLE_SKY_RADIUS_M
 import com.spacetraveler.universe.adapter.distanceForHalfAngle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -97,32 +98,49 @@ class WarpApproachTimelineTest {
     // ---- ④ 原地放大（2026-12-11 需求变更：不再收缩距离） ----
 
     @Test
+    fun `任意天空半径都从球面点光源扩至一百五十度再闪白`() {
+        val timeline = WarpApproachTimeline
+        for (radius in listOf(10f, 1000f, 40000f)) {
+            val point = timeline.visualAt(10.0, true, skyRadiusM = radius)
+            val face = timeline.visualAt(0.6, true, skyRadiusM = radius)
+            assertEquals(radius, point.modelDistanceM, 0f)
+            assertEquals(radius, face.modelDistanceM, 0f)
+            assertEquals(0.18f, timeline.halfAngleForScale(point.modelScale), 1e-5f)
+            val worldScale = radius / timeline.MODEL_REVEAL_DISTANCE_M
+            assertEquals(75f, timeline.halfAngleForScale(face.modelScale * worldScale, radius), 1e-4f)
+            assertEquals(0f, face.flashCover, 1e-6f)
+            assertTrue(face.modelVisible)
+            assertFalse(face.skySwapDue)
+            assertEquals(0.5f, timeline.visualAt(1.5, true, skyRadiusM = radius).pointFillFraction, 1e-4f)
+        }
+    }
+
+    @Test
     fun `原地放大 盘面半角必须越过舷窗对角半角`() {
         val reveal = WarpApproachTimeline.visualAt(3.0, modelReady = true)
-        assertEquals(WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M, reveal.modelDistanceM, 1e-4f)
+        assertEquals(PORTHOLE_SKY_RADIUS_M, reveal.modelDistanceM, 1e-4f)
         assertEquals("显形那一刻不放大", 1f, reveal.modelScale, 1e-6f)
         assertEquals("显形那一刻没有可填充的余量", 0f, reveal.pointFillFraction, 1e-6f)
         // 显形那一刻大约 18°：一个"在窗里"的星系，而不是一出现就糊满整扇窗
-        val revealAngle = WarpApproachTimeline.halfAngleForDistance(reveal.modelDistanceM)
+        val revealAngle = WarpApproachTimeline.halfAngleForScale(reveal.modelScale)
         assertEquals(18f, revealAngle, 1.0f)
 
         val face = WarpApproachTimeline.visualAt(0.6, modelReady = true)
-        assertEquals("放大终态距离必须仍是显形距离", WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M, face.modelDistanceM, 1e-4f)
+        assertEquals("放大终态距离必须仍是显形距离", PORTHOLE_SKY_RADIUS_M, face.modelDistanceM, 1e-4f)
         assertEquals(WarpApproachTimeline.IN_FACE_SCALE, face.modelScale, 1e-4f)
         assertEquals("放大终态点云必须填满", 1f, face.pointFillFraction, 1e-4f)
         // 名义舷窗（1.2 × 0.8 m，眼距约 0.9 m）对角半角约 39°；放大要明显超过它，边缘才出框
         val faceAngle = WarpApproachTimeline.halfAngleForScale(face.modelScale)
         assertTrue("放大终态半角必须 > 45°（实际 $faceAngle）", faceAngle > 45f)
-        // 2026-12-11 第二版上限：终态要"占据 145° 视野"⇒ 半角 72.5°（负责人明确要求）
-        assertEquals(72.5f, faceAngle, 0.2f)
+        assertEquals(75f, faceAngle, 1e-4f)
         assertEquals("终态全角就是 IN_FACE_FOV_DEGREES", WarpApproachTimeline.IN_FACE_FOV_DEGREES, faceAngle * 2f, 0.4f)
         assertEquals("与 IN_FACE_HALF_ANGLE_DEG 同一口径", WarpApproachTimeline.IN_FACE_HALF_ANGLE_DEG, faceAngle, 1e-3f)
     }
 
     @Test
-    fun `145 度视野的终态倍率必须由半角反推 而不是手写`() {
+    fun `150 度视野的终态倍率必须由半角反推 而不是手写`() {
         // 反推关系：scale = D × tan(θ) / R。任何一处参数改动都必须让倍率跟着变，
-        // 手写一个 9.73 会在"显形距离 / 盘半径"改动后悄悄失配。
+        // 手写一个 11.45 会在"显形距离 / 盘半径"改动后悄悄失配。
         val expected =
             (WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M *
                 tan(Math.toRadians((WarpApproachTimeline.IN_FACE_FOV_DEGREES / 2f).toDouble())) /
@@ -144,7 +162,7 @@ class WarpApproachTimelineTest {
         var t = WarpApproachTimeline.REVEAL_END_SECONDS
         while (t > WarpApproachTimeline.FACE_END_SECONDS) {
             val visual = WarpApproachTimeline.visualAt(t, modelReady = true)
-            assertTrue("距离必须恒定（t=$t，${visual.modelDistanceM}）", visual.modelDistanceM == WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M)
+            assertTrue("距离必须恒定（t=$t，${visual.modelDistanceM}）", visual.modelDistanceM == PORTHOLE_SKY_RADIUS_M)
             assertTrue("倍率应单调增长（t=$t，${visual.modelScale} 不大于 $previousScale）", visual.modelScale >= previousScale - 1e-6f)
             assertTrue("填充应单调增长（t=$t，${visual.pointFillFraction} 小于 $previousFill）", visual.pointFillFraction >= previousFill - 1e-6f)
             previousScale = visual.modelScale
@@ -313,7 +331,7 @@ class WarpApproachTimelineTest {
             assertFalse("过站不得提交换天（剩 $secondsLeft s）", visual.skySwapDue)
             assertEquals(
                 "过站必须停在显形距离，只做原地放大（剩 $secondsLeft s）",
-                WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M,
+                PORTHOLE_SKY_RADIUS_M,
                 visual.modelDistanceM,
                 1e-4f,
             )
@@ -324,16 +342,16 @@ class WarpApproachTimelineTest {
     }
 
     @Test
-    fun `同一次跃迁里两段抵达的收尾必须不同`() {
+    fun `不换天模式和换天模式的收尾必须不同`() {
         // BUG-0159 的不变式：接连两次抵达，玩家必须能从画面上分辨"这次换了天 / 这次没有"。
-        val clusterArrival =
+        val passThrough =
             WarpApproachTimeline.visualAt(0.0, modelReady = true, endsWithSkySwap = false)
-        val galaxyArrival =
+        val arrival =
             WarpApproachTimeline.visualAt(0.0, modelReady = true, endsWithSkySwap = true)
-        assertNotEquals("两段收尾不能是同一段", clusterArrival.stage, galaxyArrival.stage)
-        assertNotEquals("一段有白闪、一段没有", clusterArrival.flashCover, galaxyArrival.flashCover)
-        assertFalse(clusterArrival.skySwapDue)
-        assertTrue(galaxyArrival.skySwapDue)
+        assertNotEquals("两段收尾不能是同一段", passThrough.stage, arrival.stage)
+        assertNotEquals("一段有白闪、一段没有", passThrough.flashCover, arrival.flashCover)
+        assertFalse(passThrough.skySwapDue)
+        assertTrue(arrival.skySwapDue)
     }
 
     @Test

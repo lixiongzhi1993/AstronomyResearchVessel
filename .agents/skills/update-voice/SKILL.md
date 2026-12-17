@@ -1,6 +1,6 @@
 ---
 name: update-voice
-description: 用户说“更新语音资料”或要求同步 SpaceTraveler 物体教程、蜂鸟问答语料和预录音频时使用。按实际操作整理知识库，划分播报素材，用 SpaceVoice 的 cute_girl 预设增量生成并验证。仅调试 STT 或麦克风时无需使用。
+description: 用户说“更新语音资料”或要求同步天文科考船物体教程、蜂鸟问答语料和预录音频时使用。按实际操作整理知识库，划分播报素材，用 SpaceVoice 的 cute_girl 预设增量生成并验证。仅调试 STT 或麦克风时无需使用。
 ---
 
 # 更新语音资料

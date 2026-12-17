@@ -3,13 +3,23 @@ package com.spacetraveler.starmap.immersive
 import com.spacetraveler.math.Vec3
 import kotlin.math.abs
 
+/** 轨道球与放大球共用的表面分类。缺少行星资料时使用普通岩面。 */
+enum class ImmersiveSurfaceKind(val stellar: Boolean = false) {
+    STAR(true), COMPACT_STAR(true), BLACK_HOLE(true),
+    ROCK, ARID, CLOUD, OCEAN, GAS_GIANT, ICE_GIANT,
+}
+
 /** 天体在本星表中的外观身份。seed 只依赖完整天体 ID，不受星图尺寸和缩放影响。 */
 data class ImmersiveBody(
     val seed: Long,
     val color: ImmersiveFogColor,
-    val star: Boolean,
+    val surface: ImmersiveSurfaceKind,
     val orbitNormal: Vec3,
-)
+    /** 着陆系统的天体种子，用于查找内置全球图，与星图纹理噪声种子分开。 */
+    val planetSeed: Long? = null,
+) {
+    val star: Boolean get() = surface.stellar
+}
 
 /** 选中行星系和展开后的图元共用同一轨道面、相位和径向刻度。 */
 data class ImmersiveSystem(

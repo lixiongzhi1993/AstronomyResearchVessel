@@ -1,5 +1,5 @@
 ---
-description: 听到整理项目、交接会话、维护索引、自主迭代、提交github时，先读对应技能并按其步骤执行
+description: 听到整理项目、交接会话、维护索引、自主迭代、打包或验收 Release、提交github、提交vibe lab时，先读对应技能并按其步骤执行
 alwaysApply: true
 ---
 
@@ -16,7 +16,9 @@ alwaysApply: true
 | `自主迭代` | [`.cursor/skills/autonomous-iteration/SKILL.md`](../skills/autonomous-iteration/SKILL.md) |
 | `开始真机调试` | [`.cursor/skills/real-device-debug-start/SKILL.md`](../skills/real-device-debug-start/SKILL.md) |
 | `停止调试` | [`.cursor/skills/real-device-debug-stop/SKILL.md`](../skills/real-device-debug-stop/SKILL.md) |
+| `打包 Release`、`重新编译 release`、`打正式包`、`验收 Release`（含发布流程中的新构建，打包后执行模拟器全功能回归） | [`.cursor/skills/release/SKILL.md`](../skills/release/SKILL.md) |
 | `提交github` | [`.cursor/skills/github-submission/SKILL.md`](../skills/github-submission/SKILL.md) |
+| `提交vibe lab` | [`.cursor/skills/vibelab-submission/SKILL.md`](../skills/vibelab-submission/SKILL.md) |
 
 另有五条按语境而非触发词生效的技能：
 

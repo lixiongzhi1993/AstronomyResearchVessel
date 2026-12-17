@@ -517,7 +517,7 @@ class CdlodSurfaceRig(
         private const val BUNDLE_URL = "asset://editor-asset.bundle"
 
         /** CDLOD 顶点 morph 材质全路径（bundle 内全路径，KB 06 §4.0.3）。 */
-        private const val MATERIAL_PATH = "CdlodVertexScene/Root/CdlodVertex/CdlodVertexMaterial"
+        private const val MATERIAL_PATH = "Scenes/CdlodVertexScene/Root/CdlodVertex/CdlodVertexMaterial"
 
         /** `cameraBody` 材质参数（`CustomFunction` 的 `inputs:Default_8`）。 */
         private const val PARAM_CAMERA_BODY = "CustomFunction_Default_8"

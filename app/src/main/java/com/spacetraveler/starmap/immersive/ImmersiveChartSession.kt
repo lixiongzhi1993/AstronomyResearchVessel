@@ -45,6 +45,27 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
     var state: ImmersiveChartState = ImmersiveChartState.initial(this.params)
         private set
 
+    /** 仅跟踪星图视角。手动操作、搜索或复位会解除跟踪，不改飞控的目标和航线。 */
+    var followingShip = false
+        private set
+
+    fun locateShip(hit: ImmersiveSearch.Hit) {
+        val container = hit.structure
+        val pose = ImmersiveChartState.initial(params).pose.copy(
+            phase = ImmersivePhase.EXPANDED, container = container,
+            containerRadiusM = params.minExpandedRadiusM,
+        )
+        poseStack.clear()
+        poseStack.addLast(pose.copy(container = hit.parent, selection = container, phase = ImmersivePhase.SELECTED))
+        state = state.copy(pose = pose, transition = null)
+        followingShip = true
+    }
+
+    fun centerShip(position: Vec3) {
+        if (!followingShip || state.pose.panM == -position) return
+        state = state.copy(pose = state.pose.copy(panM = -position))
+    }
+
     /** 展开前的父层姿态栈（坍缩时逐层弹出）。 */
     private val poseStack = ArrayDeque<ImmersivePose>()
 
@@ -125,6 +146,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
 
     private fun selectAt(structure: ImmersiveStructure, lock: ImmersiveCellLock?): Boolean {
         if (!interactionEnabled) return false
+        followingShip = false
         if (!state.canSelect(structure)) return false
         if (lock == null && state.pose.selection?.id == structure.id) return false
         val isShell = structure.tier == ImmersiveTier.COSMIC_MICROWAVE_BACKGROUND
@@ -145,6 +167,21 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
             ),
         )
         return true
+    }
+
+    private fun settleSearchAlignment() {
+        val t = state.transition ?: return
+        if (!state.navigating && t.kind == ImmersiveTransitionKind.ALIGN && t.to.selection != null)
+            state = state.copy(pose = t.to, transition = null)
+    }
+
+    /** 只收起本次解锁目标的选中圈，保留用户已切换到的其它视角。 */
+    fun releaseSearchFocus(id: String): Boolean {
+        val target = (state.transition?.to ?: state.pose).selection ?: return false
+        val flightId = target.flightTarget?.id ?: ChartFlightMap.flightId(target.id) ?: target.id
+        if (flightId != id) return false
+        settleSearchAlignment()
+        return cancelSelection()
     }
 
     /**
@@ -246,6 +283,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      */
     fun collapse(): Boolean {
         if (!interactionEnabled) return false
+        followingShip = false
         val pose = state.pose
         if (pose.phase != ImmersivePhase.EXPANDED) return false
         val expanded = pose.container ?: return false
@@ -299,6 +337,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      */
     fun align(): Boolean {
         if (!interactionEnabled) return false
+        followingShip = false
         val pose = state.pose
         val target = when (pose.phase) {
             ImmersivePhase.EXPANDED -> pose.copy(
@@ -342,6 +381,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
     fun reset(): Boolean {
         val cancelled = state.pose.lock?.animating == true && cancelSelection()
         if (!interactionEnabled) return false
+        followingShip = false
         val pose = state.pose
         val target = ImmersiveChartState.initial(params).pose
         poseStack.clear()
@@ -369,7 +409,10 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      * @return 是否接受了这次定位
      */
     fun focusOn(hit: ImmersiveSearch.Hit): Boolean {
+        // 允许用户在上一次搜索的对齐动画结束前改选。
+        settleSearchAlignment()
         if (!interactionEnabled) return false
+        followingShip = false
         val target = hit.structure
         val parent = hit.parent
         val radius = params.markedStructureRadiusM
@@ -478,6 +521,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      */
     fun dragChartBy(deltaM: Vec3): Boolean {
         if (!interactionEnabled) return false
+        followingShip = false
         var pose = state.pose
         var changed = false
         if (pose.phase == ImmersivePhase.SELECTED) {
@@ -523,6 +567,7 @@ class ImmersiveChartSession(params: ImmersiveChartParams = ImmersiveChartParams.
      */
     fun scaleBy(factor: Double, handSpanDeltaM: Double = 0.0): Boolean {
         if (!interactionEnabled) return false
+        followingShip = false
         if (!factor.isFinite() || !handSpanDeltaM.isFinite() || factor <= 0.0) return false
         val pose = state.pose
         return when (pose.phase) {

@@ -121,6 +121,7 @@ private fun glyphOf(app: TabletAppId): AppGlyph =
         TabletAppId.MEDIA -> AppGlyph.Media
         TabletAppId.MUSICBOX -> AppGlyph.MusicBox
         TabletAppId.STORE -> AppGlyph.Store
+        TabletAppId.HELP -> AppGlyph.Help
     }
 
 /**

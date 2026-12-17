@@ -130,7 +130,7 @@ class TabletShellStateTest {
         assertEquals(PortholePage.OVERVIEW, shell.portholePage)
     }
 
-    /** 操作说明是从设置页进的；打开后应记录在案，便于日志判读"这一屏到底开了没"。 */
+    /** 主屏打开帮助后直接返回主屏。 */
     @Test
     fun `打开操作说明记录导航`() {
         val shell = TabletShellState()
@@ -139,6 +139,8 @@ class TabletShellStateTest {
 
         assertEquals(TabletRoute.HelpApp, shell.route)
         assertEquals("打开 操作说明", shell.lastNavigation)
+        assertTrue(shell.back())
+        assertEquals(TabletRoute.Home, shell.route)
     }
 
     /**
@@ -150,6 +152,8 @@ class TabletShellStateTest {
     @Test
     fun `操作说明返回退到设置页`() {
         val shell = TabletShellState()
+        shell.openSettings()
+        shell.openHelp()
         shell.openHelp()
 
         assertTrue(shell.back())

@@ -48,13 +48,25 @@
 | 来源 | 读取方式 | 说明 |
 | --- | --- | --- |
 | 本机视频 | `MediaStore.Video`（`LocalVideoLibrary`，`MediaPermission` 负责运行时权限） | Android 13+ 需要 `READ_MEDIA_VIDEO`，"免权限"不成立 |
-| SMB | `SmbClient`（`smbj`，Apache-2.0） | Windows 共享与 NAS 的默认形态 |
+| SMB | [`SmbClient`](../../app/src/main/java/com/spacetraveler/browser/adapter/SmbClient.kt) 使用 `smbj`（Apache-2.0）访问共享，`listShares` 通过 Kotlin 实现的 `SmbShareEnumerator` 和 `ShareNdr` 读取共享及备注 | 默认隐藏特殊共享，可直接登录主机、共享或子目录。禁止枚举时手动填写路径。已移除 Rapid7 依赖，见 [BUG-0396](../bugs/BUG-0396-smb-release-r8.md) |
 | WebDAV | `WebDavClient`（`PROPFIND` 列目录 + 带 `Range` 的 `GET` 读字节） | 坚果云 / Nextcloud 一类 |
 
 - 网络磁盘凭据存在本机 `RemoteDriveStore`（`SharedPreferences` + JSON），不上传。
 - 平台播放器只认 `http(s):// / file:// / content://`，所以网络磁盘文件先由
   `RemoteMediaProxy` 起一个**本机 HTTP 代理**（`http://127.0.0.1:<port>`，支持 `Range`），再交给播放器。
 - 点列表项 = 直接进 `PLAYER` 形态；投影按文件名猜（见 §6 的约定），用户可在控制条上换。
+
+### 5.1 SMB 登录与目录浏览
+
+以下条目均已实现，来源见[会话清单](../requirements/notes-2026-12-17.md#smb-登录与目录浏览)。
+
+| 来源 | 行为 | 实现 |
+| --- | --- | --- |
+| 开发人员 | 共享和子目录都用整行点击进入。名称、备注和箭头同排，长文本单行省略，无备注时显示「文件夹」或「隐藏共享」。 | [FolderRow](../../app/src/main/java/com/spacetraveler/browser/adapter/BrowserHubPage.kt) |
+| 开发人员 | SMB 表单只保留「登录」和「取消」两个提交区操作。登录时先读取目标，成功后保存原地址并打开，失败保留表单且不覆盖原记录。下次点「浏览」从保存位置进入。WebDAV 仍用「保存」。 | [AddDriveForm](../../app/src/main/java/com/spacetraveler/browser/adapter/BrowserHubPage.kt)、[RemoteDriveStore](../../app/src/main/java/com/spacetraveler/browser/adapter/RemoteDriveStore.kt) |
+| Agent 改进 | 主机地址先列共享。进入共享后把首段作为共享名，剩余部分作为共享内路径，播放代理也使用该共享。直接填写共享或子目录时以该地址为根，无需枚举共享。「上一级」最多返回保存位置。 | [browseLocation](../../app/src/main/java/com/spacetraveler/browser/RemoteDrive.kt)、[RemoteBrowseView](../../app/src/main/java/com/spacetraveler/browser/adapter/BrowserHubPage.kt) |
+| Agent 改进 | 登录首屏复用验证时读到的目录。剪贴板也接受仅含主机的 SMB 地址，仍拒绝含账号密码、查询参数或片段的地址。 | [DriveBrowser](../../app/src/main/java/com/spacetraveler/browser/adapter/BrowserHubPage.kt)、[importDriveAddress](../../app/src/main/java/com/spacetraveler/browser/RemoteDrive.kt) |
+| 代码核对 | 新增相同协议和规范化地址的磁盘会提示编辑原记录。编辑时更换地址会清空旧的起始子路径。 | [AddDriveForm](../../app/src/main/java/com/spacetraveler/browser/adapter/BrowserHubPage.kt)、[create](../../app/src/main/java/com/spacetraveler/browser/adapter/RemoteDriveStore.kt) |
 
 ## 6. 网页视频探测与接管
 

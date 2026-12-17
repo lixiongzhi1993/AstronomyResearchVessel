@@ -318,10 +318,29 @@ lock=<目标 id | ->
 ```
 
 - `fwd` 不可省：没有它，恢复后行星系平面会绕视线任意旋转（天体排布与地表经纬全变）。
-- 写盘时机：层级变化当场写 + 每 3 s 一次（内容没变则跳过 `commit()`）。
+- v1 记录的 3 秒写盘周期已由下节的每分钟保存替代。
 - **跃迁途中不写**：跃迁速度是伪积分（`10⁷–10⁹ AU`），写下去会把离开前的有效落点覆盖成垃圾。
   判据 `tier.isJump || warp.isInTransit || 到主星 > 1 ly`。
 - 存档损坏 / 版本不符 / 缺字段 → 回默认太阳系开局并记一行 `SAVE:` 日志，不崩。
 - 星表目标（`chart:group/…`）作为锁定恢复时，若场景重建那一刻星表尚未解析完，
   留一个 30 s 内的补锁待办（`retryPendingLockRestore`），不是直接丢锁定。
 
+### 6.4 飞船位姿的保存与恢复
+
+2026-12-16 开发人员要求每分钟存一次飞船位姿，重启后回到同一区域并保持姿态。已实现。[FlightSaveCodec](../../app/src/main/java/com/spacetraveler/flight/FlightSaveCodec.kt) 写 v3 并兼容 v1、v2。上节为早期格式记录。
+
+- **保留完整参考系**。用天体地址、全局光年坐标及相对主星的双精度 AU 坐标定位。写盘前转回天球参考系，保存船头、船体上方向和行星系参考方向，保留滚转。另存锁定目标与停靠状态。舱内锚点模型的房间坐标独立处理。
+- **保留最后一个有效落点**。[PortholeEditorHost](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt) 的 `persistFlightIfDue` 每 60 秒尝试保存，层级变化、暂停、出舱和退出时另行写入。跃迁中、全局位置无法解析、缺系内船位或系内距主星超过 1 光年时跳过。定时写入失败保留到期状态，后续帧重试。
+- **区分读档和抵达**。恢复已知行星系不会生成新的跃迁抵达事件，避免重复启动时触发中央天体音乐。无有效飞行档时走[首次进舱](../design/core-experience.md#首次进入与继续游戏)。舷窗与舱内布局各自判定历史记录。
+
+## 7. 舱内布置的坐标与写入时机
+
+**2026-12-16 已采纳并实现**。开发人员要求物品重启时相对头显恢复，持续移动时避免反复写盘。范围与交互见[舱内物品位姿存档](../design/cockpit-systems.md#72-舱内物品位姿存档)。
+
+**决定一，分开判断移动和计算存档位姿。** 先用 `StageToContentFrame` 把头显和物品换到同一内容空间。在内容空间比较物品是否移动，避免玩家环顾四周也触发写盘。最后一次调整时冻结相对变换 `H_adjust⁻¹ × T_item`。启动时以同一个可信头姿 `H_launch` 左乘各条记录，模型加载顺序不影响布局。变换包含平移和完整四元数。只在还原时使用启动头姿，之后物品不跟头移动。
+
+**决定二，按物品隔离记录。** `CabinLayoutSession` 负责采样和生命周期，纯 Kotlin 的 `CabinPoseArchive` 负责比较、计时和编解码。`SharedPreferences` 文件 `cabin_head_poses_v1` 中每类物品一键，`off` 表示已收起，缺键或该项解析失败才走默认值。驾驶组件的三个根实体必须同次写全。读入时校验条数、有限数值、50 m 距离上限和四元数长度 0.99 至 1.01。损坏一项不影响其他物品。
+
+**影响。** 物品位姿独立于 `FlightSave`、平板的 `CabinLayoutStore` 和舷窗的 `PortholeSnapshot`。旧版绝对位姿缺少当时的头显参照，无法可靠换算。暂停和释放时补写未完成的调整，强制终止进程仍可能丢失最后一次未提交的调整。
+
+代码见 [CabinPoseArchive.kt](../../app/src/main/java/com/spacetraveler/placement/CabinPoseArchive.kt)、[CabinLayoutSession.kt](../../app/src/main/java/com/spacetraveler/tablet/CabinLayoutSession.kt) 和 [UniverseStage.kt](../../app/src/main/java/com/spacetraveler/content/UniverseStage.kt)。

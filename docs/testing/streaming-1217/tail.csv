@@ -1,0 +1,8 @@
+case,interval_gt100,outside_gt50,orbitUpload_gt50,orbitSwap_gt50,outside_and_orbitUpload_gt50
+A12,60,40,14,9,1
+B12,49,34,9,5,2
+C12,59,34,20,15,4
+R12,72,36,30,27,4
+D12,98,54,38,35,4
+E12,50,25,18,13,3
+F12,47,32,6,5,1

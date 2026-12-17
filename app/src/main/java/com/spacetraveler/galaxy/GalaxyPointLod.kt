@@ -39,9 +39,7 @@ object GalaxyPointLod {
     /**
      * 原地放大倍率的**上限**（星点侧与着色器底盘侧共用同一个数）。
      *
-     * 2026-12-11 的需求把终态视野从全角约 102°（3.8 倍）抬到 **145°（≈ 9.73 倍）**。
-     * 12 是它的 1.23 倍余量：既挡住调试通道把模型放成"包住整个房间"的巨物，
-     * 又给"以后想让边缘更出框"留一点调参空间。
+     * 150° 全角需要约 11.45 倍。单位换算在限幅之后执行。
      *
      * **两处上限必须同值**（`GalaxyModelRig` 的星点层与 `GalaxyDiskShader` 的着色器盘）——
      * 不一致时星点云会浮在盘面之外（ADR-0022 的同一条纪律）。
@@ -67,10 +65,11 @@ object GalaxyPointLod {
 
     /** 放大后舷窗只看得到盘心。加密同配方采样，按半径保留内部细节，外围仍走软团块。 */
     fun approachCloud(parameters: GalaxyParameters): GalaxyCloud {
-        val dense = GalaxyCloudBuilder.build(parameters, starCount = GalaxyCloudBuilder.DEFAULT_STAR_COUNT * 2)
+        // 150° 时中心窗口只占盘面很小一块。提高内圈采样率，外围仅留 2/5 控制总数。
+        val dense = GalaxyCloudBuilder.build(parameters, starCount = GalaxyCloudBuilder.DEFAULT_STAR_COUNT * 5 / 2)
         val radius = dense.diskRadiusKpc
         val stars = dense.stars.filterIndexed { index, star ->
-            index % 2 == 0 || star.diskRadiusKpc() <= radius * 0.32
+            index % 5 < 2 || star.diskRadiusKpc() <= radius * 0.32
         }
         return dense.copy(stars = stars)
     }

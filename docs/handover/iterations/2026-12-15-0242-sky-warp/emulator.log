@@ -1,0 +1,30 @@
+12-15 03:40:04.359 29178 29178 I SpaceTraveler: PORTHOLE-SPACE: 分帧补图层 星点 建成 挂到 1 处 剩余请求=2 本层最坏=927ms
+12-15 03:40:04.963 29178 29178 I SpaceTraveler: DEEP-SKY: 网格 2068 个天体，图集使用 0:63 4:207 8:48 9:35 10:61 11:68 12:107 13:18 14:5 15:4 16:33 17:12 18:72 19:17 20:82 21:8 22:6 23:19 24:178 25:22 26:312 27:550 28:91 29:27 30:7 31:16
+12-15 03:40:05.377 29178 29178 I SpaceTraveler: DEEP-SKY: 烘焙图集 deepsky/deep_sky_atlas.bin 已注册
+12-15 03:40:09.175 29178 29178 I SpaceTraveler: WARP-APPROACH: 演示开始 星系=chart:group/166084/g0 倍率=0.25 （40.0 s 主段）
+12-15 03:40:09.680 29178 29178 I SpaceTraveler: GALAXY-DISK: 底盘走着色器（盘面现画，不烘贴片）
+12-15 03:40:09.685 29178 29178 I SpaceTraveler: WARP-APPROACH: 段表=含换天（贴脸→拉线→白闪→换天） 目标=chart:group/166084/g0
+12-15 03:40:09.686 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=光点（剩余 9.99 s / 模型=false 类型=星系 世界=false 可见=false / 未摆位 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 0.0° @ 0.00）
+12-15 03:40:09.781 29178 29178 I SpaceTraveler: WARP-APPROACH: 目的地占位（单位四边形）装好 星系=chart:group/166084/g0 图集格=3 角径=0.18°
+12-15 03:40:10.976 29178 29178 I SpaceTraveler: WARP-APPROACH: 模型建件 6561 星 / 27780 顶点 / 13890 三角形 / 4 层 / 图集 32x32 / 贴图 141 ms / 网格 352 ms / 总 582 ms
+12-15 03:40:11.176 29178 29178 I SpaceTraveler: GALAXY-DISK: 着色器底盘建件 198 ms（盘半径 3.0 m，轴比 0.55，臂 0.0，种子相位 0.9073139）
+12-15 03:40:25.175 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=光斑遮挡（剩余 6.00 s / 模型=true 类型=星系 世界=true 可见=false / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 2.6° @ 1.00）
+12-15 03:40:37.211 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=模型显现（剩余 2.99 s / 模型=true 类型=星系 世界=true 可见=true / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 20.8° @ 0.98）
+12-15 03:40:39.595 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=原地放大（剩余 2.39 s / 模型=true 类型=星系 世界=true 可见=true / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 0.0° @ 0.00）
+12-15 03:40:39.599 29178 29178 I SpaceTraveler: WARP-APPROACH: 已清途中星系占位 星系=chart:group/166084/g0
+12-15 03:40:46.802 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=拉线闪白（剩余 0.59 s / 模型=true 类型=星系 世界=true 可见=true / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 9.73× 填充 1.00 / 光斑 0.0° @ 0.00）
+12-15 03:40:49.036 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=换天（剩余 0.03 s / 模型=true 类型=星系 世界=true 可见=false / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 9.73× 填充 1.00 / 光斑 0.0° @ 0.00）
+12-15 03:40:51.806 29178 29178 I SpaceTraveler: WARP-APPROACH: 演示走完（星系=chart:group/166084/g0），收尾
+12-15 03:40:51.810 29178 29178 I SpaceTraveler: WARP-APPROACH: 模型已收起并释放（下一次逼近重新烘）
+12-15 03:41:43.182 29178 29178 I SpaceTraveler: WARP-APPROACH: 演示开始 星系=chart:group/166084 倍率=0.25 （40.0 s 主段）
+12-15 03:41:43.189 29178 29178 I SpaceTraveler: WARP-APPROACH: 段表=过站（原地放大、不白闪） 目标=chart:group/166084
+12-15 03:41:43.189 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=光点（剩余 10.00 s / 模型=false 类型=团 世界=false 可见=false / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 0.0° @ 0.00）
+12-15 03:41:43.224 29178 29178 I SpaceTraveler: WARP-APPROACH: 目的地占位（单位四边形）装好 星系=chart:group/166084 图集格=22 角径=0.18°
+12-15 03:41:43.279 29178 29679 I SpaceTraveler: WARP-APPROACH: 团布局完成 团=chart:group/166084 成员=0 / 4 层 / 2537 片（星系 36 片 + 光点 2500 个，只有前方 5.0° 全角锥内是星系贴片） / 88 ms
+12-15 03:41:43.476 29178 29178 I SpaceTraveler: WARP-APPROACH: 模型建件 2537 星 / 10148 顶点 / 5074 三角形 / 4 层 / 图集 2048x64 / 贴图 0 ms / 网格 172 ms / 总 174 ms
+12-15 03:41:59.215 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=光斑遮挡（剩余 5.99 s / 模型=true 类型=团 世界=true 可见=false / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 2.7° @ 1.00）
+12-15 03:42:11.191 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=模型显现（剩余 3.00 s / 模型=true 类型=团 世界=true 可见=true / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 20.8° @ 1.00）
+12-15 03:42:13.618 29178 29178 I SpaceTraveler: WARP-APPROACH: 段=过站（剩余 2.39 s / 模型=true 类型=团 世界=true 可见=true / 中心=(3.14, 6.07, -7.65) 距离 9.2 m / 放大 1.00× 填充 0.00 / 光斑 0.0° @ 0.00）
+12-15 03:42:13.621 29178 29178 I SpaceTraveler: WARP-APPROACH: 已清途中星系占位 星系=chart:group/166084
+12-15 03:42:23.262 29178 29178 I SpaceTraveler: WARP-APPROACH: 演示走完（星系=chart:group/166084），收尾
+12-15 03:42:23.267 29178 29178 I SpaceTraveler: WARP-APPROACH: 模型已收起并释放（下一次逼近重新烘）

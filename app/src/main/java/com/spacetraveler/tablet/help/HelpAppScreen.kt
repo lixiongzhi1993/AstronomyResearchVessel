@@ -1,226 +1,258 @@
 package com.spacetraveler.tablet.help
 
+import android.graphics.BitmapFactory
+import android.util.Log
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.pico.spatial.ui.design.Text
+import androidx.compose.ui.unit.sp
 import com.spacetraveler.R
-import com.spacetraveler.design.TabletColors
-import com.spacetraveler.design.TabletMetrics
-import com.spacetraveler.design.TabletNavBar
 import com.spacetraveler.tablet.ui.tabletString
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+private val Cyan = Color(0xFF80F0DE)
+private val Gold = Color(0xFFFFCA80)
+private val Ink = Color(0xFFEBF6FF)
+private val Paper = Color(0xFF0A1929)
+private val Panel = Color(0xFF142C41)
+private val Radius = RoundedCornerShape(8.dp)
 
 /**
- * 「操作说明」页：只写**现在真的能做的操作**。
- *
- * ## 为什么单独一页，而不是设置页里的几段说明
- *
- * 设置页每一组都有"改完立刻生效"的控件，说明文字只能当脚注（9 sp、灰）。
- * 操作说明是**要读完的**内容：一行一条、按载体分组，才能"想找什么就看哪一段"。
- *
- * ## 内容纪律（容易写错的地方）
- *
- * 1. **只写已实现的入口**。手柄摇杆 / ABXY / 震动尚未接入（`P3-C6`），
- *    写进来说明等于承诺一个不存在的能力；
- * 2. **不写调试指令**（`tablet` / `route` / `starmap` 这些是开发通道，
- *    玩家没有命令行），也不写模拟器专属操作；
- * 3. 读数含义与 HUD 实际内容对齐（`hud/HudDeckContent.kt` 的四个槽位；
- *    `P3-C5` 之后 `AUX` 里是「跳过 / 结束」而不是占位）。
- *
- * @param onBack 返回上一级（设置页）
+ * 平板是 760 × 520 的 AttachmentPanel。用原生点击和滚动显示 HTML 的导出内容，
+ * 避免把另一个空间窗口嵌到平板上。大屏版直接打开内置 HTML 的同一页。
  */
 @Composable
-fun HelpAppScreen(onBack: () -> Unit) {
+fun HelpAppScreen(onBack: () -> Unit, onOpenHtml: (String) -> Unit) {
+    val assets = LocalContext.current.assets
+    val loaded by produceState<Result<HelpManual>?>(null, assets) {
+        value = withContext(Dispatchers.IO) { runCatching { HelpManual(assets) } }
+    }
+    var selected by remember { mutableStateOf("grip") }
+    var quick by remember { mutableStateOf(false) }
+    val manual = loaded?.getOrNull()
+    val page = manual?.byId?.get(selected)
+    val go: (String) -> Unit = { selected = it; quick = false }
+    LaunchedEffect(page, quick, loaded) {
+        // @probe 平板帮助的入口、翻页和速查状态，可在模拟器聚焦困难时核对。
+        loaded?.onFailure { Log.e("SpaceTraveler", "HELP: 手册读取失败", it) }
+        if (page != null) Log.i("SpaceTraveler", "HELP: page=${page.id} quick=$quick")
+    }
     Column(
-        modifier =
-            Modifier.fillMaxSize()
-                .background(TabletColors.appBackground)
-                .padding(horizontal = TabletMetrics.pagePadding, vertical = 8.dp),
+        Modifier.fillMaxSize().background(Paper).padding(horizontal = 11.dp, vertical = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        TabletNavBar(title = tabletString(R.string.help_title), onBack = onBack, trailing = "v1")
-        Spacer(modifier = Modifier.height(6.dp))
-        Column(
-            modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            HelpSection(title = tabletString(R.string.help_section_tablet)) {
-                HelpLine(
-                    name = tabletString(R.string.help_tablet_icons_name),
-                    detail = tabletString(R.string.help_tablet_icons_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_tablet_click_name),
-                    detail = tabletString(R.string.help_tablet_click_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_tablet_back_name),
-                    detail = tabletString(R.string.help_tablet_back_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_tablet_scroll_name),
-                    detail = tabletString(R.string.help_tablet_scroll_detail),
-                )
+            Tab("‹ " + tabletString(R.string.help_tablet_back_name), Modifier.width(73.dp)) {
+                if (quick) quick = false else onBack()
             }
-
-            HelpSection(title = tabletString(R.string.help_section_flight)) {
-                HelpLine(
-                    name = tabletString(R.string.help_flight_move_name),
-                    detail = tabletString(R.string.help_flight_move_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_flight_roll_name),
-                    detail = tabletString(R.string.help_flight_roll_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_flight_tier_name),
-                    detail = tabletString(R.string.help_flight_tier_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_flight_throttle_name),
-                    detail = tabletString(R.string.help_flight_throttle_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_flight_stop_name),
-                    detail = tabletString(R.string.help_flight_stop_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_flight_lock_name),
-                    detail = tabletString(R.string.help_flight_lock_detail),
-                )
+            Label(if (quick) "组件手势速查" else "手势与操作手册", Modifier.weight(1f), 15, Ink)
+            Tab(if (quick) "回到图解" else "组件手势速查", Modifier.width(116.dp), quick) { quick = !quick }
+            Tab("大屏阅读 ↗", Modifier.width(103.dp)) { onOpenHtml(selected) }
+        }
+        if (manual == null || page == null) {
+            Label(if (loaded == null) "正在打开手册…" else "暂时无法加载图解，请点「大屏阅读」。")
+        } else if (quick) {
+            QuickReference(manual, go)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                manual.chapters.forEach {
+                    Tab(it.chapter, Modifier.weight(1f), page.chapter == it.chapter) { go(it.id) }
+                }
             }
-
-            HelpSection(title = tabletString(R.string.help_section_navigation)) {
-                HelpLine(
-                    name = tabletString(R.string.help_nav_locked_name),
-                    detail = tabletString(R.string.help_nav_locked_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_nav_search_name),
-                    detail = tabletString(R.string.help_nav_search_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_nav_route_name),
-                    detail = tabletString(R.string.help_nav_route_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_nav_bodies_name),
-                    detail = tabletString(R.string.help_nav_bodies_detail),
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                manual.topics.getValue(page.chapter).forEach { item ->
+                    val scope = manual.scope(item.topic)
+                    val selectedTopic = page.topic == item.topic
+                    if (scope == null) {
+                        Tab(item.title, Modifier.weight(1f), selectedTopic) { go(item.id) }
+                    } else {
+                        Column(
+                            Modifier.weight(1f).clip(Radius).background(if (selectedTopic) Color(0xFF1A525B) else Panel)
+                                .clickable { go(item.id) }.padding(vertical = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Label(scope, size = 10, color = if (scope == "通用") Cyan else Gold)
+                            Diagram("pose-${item.topic}", item.title, Modifier.size(50.dp))
+                            Label(item.title, size = 12, color = if (selectedTopic) Cyan else Ink)
+                        }
+                    }
+                }
             }
-
-            HelpSection(title = tabletString(R.string.help_section_porthole)) {
-                HelpLine(
-                    name = tabletString(R.string.help_porthole_overview_name),
-                    detail = tabletString(R.string.help_porthole_overview_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_porthole_shape_name),
-                    detail = tabletString(R.string.help_porthole_shape_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_porthole_save_name),
-                    detail = tabletString(R.string.help_porthole_save_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_porthole_list_name),
-                    detail = tabletString(R.string.help_porthole_list_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_porthole_copy_name),
-                    detail = tabletString(R.string.help_porthole_copy_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_porthole_scanfail_name),
-                    detail = tabletString(R.string.help_porthole_scanfail_detail),
-                )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label(page.heading, Modifier.weight(1f), 14)
+                val actions = manual.actions.getValue(page.topic)
+                if (actions.size > 1) actions.forEach {
+                    Tab(it.action, Modifier.width(112.dp), page.id == it.id) { go(it.id) }
+                }
             }
-
-            HelpSection(title = tabletString(R.string.help_section_cabin)) {
-                HelpLine(
-                    name = tabletString(R.string.help_cabin_navsphere_name),
-                    detail = tabletString(R.string.help_cabin_navsphere_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_cabin_anchor_name),
-                    detail = tabletString(R.string.help_cabin_anchor_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_cabin_horizon_name),
-                    detail = tabletString(R.string.help_cabin_horizon_detail),
-                )
+            // 切页后从第一步开始读。字号调大时只滚动正文，保留上下页和返回键。
+            key(page.id) {
+                Row(Modifier.fillMaxWidth().weight(1f).clip(Radius).background(Panel)) {
+                    Column(
+                        Modifier.width(314.dp).align(Alignment.CenterVertically),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Diagram(page.diagram, page.caption, Modifier.fillMaxWidth().height(161.dp))
+                        Label(page.caption, Modifier.padding(horizontal = 5.dp), 11, Cyan, center = true)
+                    }
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(9.dp),
+                        verticalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        page.steps.forEachIndexed { i, step ->
+                            Row {
+                                Label("0${i + 1}", Modifier.width(26.dp), 13, Cyan)
+                                Label(step)
+                            }
+                        }
+                        Label("提示　${page.tip}", size = 12, color = Gold)
+                    }
+                }
             }
-
-            HelpSection(title = tabletString(R.string.help_section_hud)) {
-                HelpLine(
-                    name = tabletString(R.string.help_hud_nav_name),
-                    detail = tabletString(R.string.help_hud_nav_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_hud_flight_name),
-                    detail = tabletString(R.string.help_hud_flight_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_hud_celestial_name),
-                    detail = tabletString(R.string.help_hud_celestial_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_hud_aux_name),
-                    detail = tabletString(R.string.help_hud_aux_detail),
-                )
-                HelpLine(
-                    name = tabletString(R.string.help_hud_collapse_name),
-                    detail = tabletString(R.string.help_hud_collapse_detail),
-                )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                page.gestures.forEach { id ->
+                    Tab(manual.byId.getValue(id).title, Modifier.width(76.dp)) { go(id) }
+                }
+                Label("相关", size = 11)
+                page.links.forEach { id ->
+                    val target = manual.byId.getValue(id)
+                    Tab(target.action.ifEmpty { target.title }, Modifier.weight(1f)) { go(id) }
+                }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = tabletString(R.string.help_footer),
-                fontSize = TabletMetrics.caption,
-                color = TabletColors.textTertiary,
-            )
+            val index = manual.pages.indexOf(page)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tab("‹ 上一页", Modifier.width(110.dp), enabled = index > 0) { go(manual.pages[index - 1].id) }
+                Label("${index + 1}  /  ${manual.pages.size}", Modifier.weight(1f), 12, Cyan, center = true)
+                val next = manual.pages.getOrNull(index + 1)
+                Tab(if (next == null) "回到首页" else "下一页 ›", Modifier.width(110.dp)) { go(next?.id ?: "grip") }
+            }
         }
     }
 }
 
-/**
- * 一段说明：小标题 + 若干行。
- *
- * @param title 段标题（例如「驾驶台」）
- * @param content 行内容
- */
+/** 点操作名称跳转到具体动作，例如底座搬动，而非笼统地跳回驾驶章节。 */
 @Composable
-private fun HelpSection(title: String, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(text = title, fontSize = TabletMetrics.caption, color = TabletColors.textSecondary)
-        Spacer(modifier = Modifier.height(4.dp))
-        content()
-        Spacer(modifier = Modifier.height(10.dp))
+private fun QuickReference(manual: HelpManual, go: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Label("按部位选操作，点开查看图解。自锁定部位要原地握满 3 秒，松手后重新固定。", color = Gold)
+        manual.shortcuts.forEach { shortcut ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Label(shortcut.component, Modifier.width(132.dp), 12)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    shortcut.targets.chunked(3).forEach { group ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            group.forEach { (id, label) -> Tab(label, Modifier.weight(1f)) { go(id) } }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-/**
- * 一条说明：左边是操作名，右边是一句话。
- *
- * 操作名用正文字号、说明用说明字号：扫读时先看左列知道自己要找的那条在不在。
- *
- * @param name 操作名（例：「平移 / 转向」）
- * @param detail 一句话说明（可以换行，行高由内容撑开）
- */
+/** 插图随所在页面释放，避免在渲染线程解码或同时驻留整本手册。 */
 @Composable
-private fun HelpLine(name: String, detail: String) {
-    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(text = name, fontSize = TabletMetrics.rowTitle, color = TabletColors.textPrimary)
-        Spacer(modifier = Modifier.height(1.dp))
-        Text(text = detail, fontSize = TabletMetrics.caption, color = TabletColors.textTertiary)
+private fun Diagram(name: String, description: String, modifier: Modifier) {
+    val assets = LocalContext.current.assets
+    val image by produceState<ImageBitmap?>(null, name, assets) {
+        value = withContext(Dispatchers.IO) {
+            assets.open("help/$name.png").use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
+        }
+    }
+    Box(modifier, contentAlignment = Alignment.Center) {
+        image?.let { Image(bitmap = it, contentDescription = description, modifier = Modifier.fillMaxSize()) }
     }
 }
+
+/** 同一行的按钮共享高度，在 115% 平板字号下仍留出指向余量。 */
+@Composable
+private fun Tab(
+    label: String,
+    modifier: Modifier,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier.height(33.dp).clip(Radius).background(if (selected) Cyan else Panel)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Label(label, size = 12, color = if (!enabled) Color(0xFF8494A5) else if (selected) Paper else Ink, center = true)
+    }
+}
+
+/** HTML 中的双星号只表示强调，平板用同一组文字绘制重点。 */
+@Composable
+private fun Label(
+    text: String,
+    modifier: Modifier = Modifier,
+    size: Int = 13,
+    color: Color = Ink,
+    center: Boolean = false,
+) {
+    val styled = remember(text) {
+        buildAnnotatedString {
+            text.split("**").forEachIndexed { index, part ->
+                if (index % 2 == 0) append(part)
+                else withStyle(SpanStyle(color = Cyan, fontWeight = FontWeight.Bold)) { append(part) }
+            }
+        }
+    }
+    BasicText(
+        text = styled,
+        modifier = modifier,
+        style = TextStyle(color = color, fontSize = size.sp, lineHeight = (size + 4).sp,
+            textAlign = if (center) TextAlign.Center else TextAlign.Start),
+    )
+}
+

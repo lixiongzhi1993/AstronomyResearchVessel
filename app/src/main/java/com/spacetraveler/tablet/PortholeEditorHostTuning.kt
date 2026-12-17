@@ -876,7 +876,7 @@ internal const val ALBEDO_PROBE_FOOTPRINT_M: Double = 10_000.0
  * 2026-11-17 模拟器出图验证（见 KB 06 §4.0.4.3）。
  */
 internal val TERRAIN_CHUNK_SHADER_PATH: String? =
-    "TerrainChunkScene/Root/TerrainChunk/TerrainChunkMaterial"
+    "Scenes/TerrainChunkScene/Root/TerrainChunk/TerrainChunkMaterial"
 
 /**
  * 当前生效的**近域分带几何**：见 `SurfaceBandGeometry.kt`。

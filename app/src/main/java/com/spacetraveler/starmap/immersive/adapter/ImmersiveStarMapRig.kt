@@ -163,10 +163,49 @@ class ImmersiveStarMapRig(
     var hudCurrent = false
         private set
 
+    internal var searchPage = ChartSearchPage()
+        set(value) {
+            if (field != value) searchRevision++
+            field = value
+        }
+    private var searchRevision = 0L
+    private var inputStrip: Entity? = null
+    private var stripShown = false
+
+    fun bindInputStrip(panel: Entity?) {
+        if (inputStrip === panel) return
+        inputStrip?.removeFromParent()
+        inputStrip = panel
+        if (panel != null) hudBackdrop?.addChild(panel)
+        positionStrip()
+    }
+
+    /** 与贴片使用同一份 UV。面板实测每像素 0.4 mm，背板自身使用米制单位。 */
+    private fun positionStrip() {
+        inputStrip?.components[TransformComponent::class.java]?.apply {
+            val r = ImmersiveHudLayout.inputRect
+            val width = r.width * ImmersiveHud.PANEL_WIDTH_M
+            val scale = (width / (ImmersiveHudLayout.INPUT_WIDTH_PX * 0.0004)).toFloat()
+            setScaleVector(Vector3(scale, scale, scale))
+            setPosition(if (stripShown) Vector3(
+                ((r.centerU - 0.5) * ImmersiveHud.PANEL_WIDTH_M).toFloat(),
+                ((r.centerV - 0.5) * ImmersiveHud.PANEL_HEIGHT_M).toFloat(),
+                HUD_BACKDROP_GAP_M + 0.003f,
+            ) else Vector3(0f, -100f, 0f))
+        }
+    }
+
     private fun hudVisibility(show: Boolean, current: Boolean = false) {
-        if (show != hudVisible) hud?.setSurfaceInteractive(show, "ImmersiveHud", thicknessHalfM = 0.002f)
+        if (show != hudVisible) {
+            hud?.setSurfaceInteractive(show, "ImmersiveHud", thicknessHalfM = 0.002f)
+        }
         hudVisible = show
         hudCurrent = show && current
+        val showStrip = show && hudTab == ImmersiveHudTab.SEARCH
+        if (showStrip != stripShown) {
+            stripShown = showStrip
+            positionStrip()
+        }
         hud?.showOrHide(show)
         hudBackdrop?.showOrHide(show)
         if (!hudCurrent || hudTab != ImmersiveHudTab.SETTINGS) {
@@ -293,48 +332,9 @@ class ImmersiveStarMapRig(
     var hudTab: ImmersiveHudTab = ImmersiveHudTab.SETTINGS
         private set
 
-    /** 搜索页当前显示键盘还是结果列表（宿主 / 调试写入）。 */
-    var searchMode: ImmersiveHudLayout.SearchMode = ImmersiveHudLayout.SearchMode.KEYBOARD
-        private set
-
-    /** 搜索页当前的查询文字（画在查询行里，也决定结果行数）。 */
-    var searchQuery: String = ""
-        private set
-
-    private var searchPending = false
-
-    /** 搜索页当前结果条数（决定光栅化画几行、命中区域有几块）。 */
-    var searchResultCount: Int = 0
-        private set
-
-    /** 搜索页结果行文字（光栅化直接画这些字）。 */
-    var searchResultLabels: List<String> = emptyList()
-        private set
-
     /** 当前缩放缓块的归一化位置（0 = 最下，1 = 最上；仅用于画滑块）。 */
     var zoomThumb: Double = ZOOM_THUMB_CENTER
         private set
-
-    /** 搜索页状态（键盘 / 结果、查询、条数、结果行文字）变化时都要重画 HUD 贴图。 */
-    fun setSearchState(
-        mode: ImmersiveHudLayout.SearchMode,
-        query: String,
-        resultCount: Int,
-        labels: List<String> = emptyList(),
-        pending: Boolean = false,
-    ) {
-        val clamped = resultCount.coerceIn(0, ImmersiveHudLayout.SEARCH_RESULT_ROWS)
-        if (searchMode == mode && searchQuery == query && searchResultCount == clamped &&
-            searchResultLabels == labels && searchPending == pending
-        ) {
-            return
-        }
-        searchMode = mode
-        searchQuery = query
-        searchResultCount = clamped
-        searchResultLabels = labels
-        searchPending = pending
-    }
 
     /** 滑块位置（只影响画出来的手柄，不触发重画；返回是否变化）。 */
     fun setZoomThumb(position: Double): Boolean {
@@ -609,6 +609,7 @@ class ImmersiveStarMapRig(
         if (released) return
         released = true
         // 在途的菜单 / HUD 注册：先作废代际（结果回来会被判过期并退役），再停线程与回投通道
+        bindInputStrip(null)
         menuTextureGate.invalidate()
         hudTextureGate.invalidate()
         chartTextureRegisterHandler.removeCallbacksAndMessages(null)
@@ -1256,7 +1257,7 @@ class ImmersiveStarMapRig(
         if (body != null) {
             val key = selection.structure.id
             texturedBody = surface.request(key, ImmersiveSurface.WIDTH, ImmersiveSurface.HEIGHT) {
-                ImmersiveSurface.pixels(body)
+                ImmersiveSurface.pixels(body, textures.globalPixels(body.planetSeed))
             }
             if (!texturedBody && surfaceKey != key) selectionMaterial?.setBaseColor(body.color.toColor4())
             surfaceKey = key
@@ -1476,7 +1477,7 @@ class ImmersiveStarMapRig(
         val signature = when (hudTab) {
             ImmersiveHudTab.SETTINGS -> hudTab.name
             ImmersiveHudTab.ROUTE -> "$hudTab|$selectedStopId|${scene.loading}|${routeSignatureOf(scene)}"
-            ImmersiveHudTab.SEARCH -> "$hudTab|$searchMode|$searchQuery|$searchPending|$searchResultLabels"
+            ImmersiveHudTab.SEARCH -> hudTab.name + searchRevision
         }
         // 调试导出要求"这一帧立刻重画一次"，所以它也算一次内容变化
         hudTextureGate.want(signature)
@@ -1488,13 +1489,8 @@ class ImmersiveStarMapRig(
             val startedAt = System.nanoTime()
             val bitmap = textures.renderHud(
                 scene = scene,
-                tab = hudTab,
+                tab = hudTab, search = searchPage,
                 selectedStopId = selectedStopId,
-                searchMode = searchMode,
-                searchQuery = searchQuery,
-                searchResults = searchResultLabels,
-                resultCount = searchResultCount,
-                searchPending = searchPending,
             )
             textures.dumpBitmap(bitmap, "hud")
             runCatching {
@@ -1560,13 +1556,8 @@ class ImmersiveStarMapRig(
         val startedAt = System.nanoTime()
         val bitmap = textures.renderHud(
             scene = scene,
-            tab = hudTab,
+            tab = hudTab, search = searchPage,
             selectedStopId = selectedStopId,
-            searchMode = searchMode,
-            searchQuery = searchQuery,
-            searchResults = searchResultLabels,
-            resultCount = searchResultCount,
-            searchPending = searchPending,
         )
         logBuild("HUD 贴图光栅", startedAt)
         chartTextureRegisterExecutor.execute {
@@ -1651,9 +1642,9 @@ class ImmersiveStarMapRig(
             ImmersiveHudLayout.regionOf(
                 it,
                 ImmersiveHudLayout.Context(
-                    mode = searchMode, resultCount = searchResultCount,
                     firstStop = ImmersiveHudLayout.routeStart(scene.route.nodes, selectedStopId),
                     stopCount = scene.route.nodes.size,
+                    resultCount = searchPage.hits.size,
                 ),
             )
         }

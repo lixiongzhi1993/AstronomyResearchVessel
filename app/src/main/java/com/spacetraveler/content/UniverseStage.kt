@@ -49,6 +49,7 @@ import com.spacetraveler.debug.DEBUG_TABLET_ATTACHMENT_PROBE
 import com.spacetraveler.debug.DEBUG_TERRAIN_BUDGET_PROBE
 import com.spacetraveler.debug.DebugSwitches
 import com.spacetraveler.debug.perf.FrameBudgetMeter
+import com.spacetraveler.debug.perf.PerformanceMonitor
 import com.spacetraveler.debug.perf.PerfLiveReporter
 import com.spacetraveler.debug.perf.SectionMeter
 import com.spacetraveler.frame.FrameScheduler
@@ -84,6 +85,7 @@ import com.spacetraveler.platform.FrameSectionRecorder
 import com.spacetraveler.platform.TextureBinding
 import com.spacetraveler.platform.toVector3
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.repeatOnLifecycle
@@ -222,16 +224,10 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     // 编译着色器图）。它原本的首次调用发生在帧回调里（`ensureSkyDisc` → `show` → `loadMaterial`），
     // 一接近天体就把主线程按住 5 s ⇒ `Input dispatching timed out`，平台渲染看门狗随后重启整个
     // XR 运行时（2026-12-10 真机连挂两次 ANR，主线程栈逐帧相同）。放后台线程预热，
-    // 让这次编译落在"没有输入可丢"的装配期。失败不影响正确性：真正加载仍走原路径。
+    // 预热失败时本进程继续用球面，避免帧线程再次触发冷编译。
     LaunchedEffect(Unit) {
-        val path =
-            if (com.spacetraveler.platform.EmulatorRuntime.isEmulator()) {
-                PlanetSurfaceShaderSurface.MATERIAL_PATH_LITE
-            } else {
-                PlanetSurfaceShaderSurface.MATERIAL_PATH
-            }
         // 只**起**后台预热（内部单线程、只做一次），不当场阻塞组合侧协程。
-        PlanetSurfaceShaderSurface.warmInBackground(path)
+        PlanetSurfaceShaderSurface.warmInBackground()
     }
 
     // 房间数据要在协程里拿（`sense` 要轮询等待环境系统加载场景）；
@@ -325,6 +321,10 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LifecycleStartEffect(editor) {
+        PerformanceMonitor.enter(context, "cabin")
+        onStopOrDispose { PerformanceMonitor.leave("cabin") }
+    }
     DisposableEffect(editor, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) opening?.music?.setForeground(true)
@@ -455,6 +455,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 val bodyNanos = System.nanoTime() - bodyStartNanos
                 // 帧统计常驻累积（`res` 指令的读数来源）：两次数组赋值，不影响帧预算
                 FrameBudgetMeter.record(intervalNanos, bodyNanos)
+                PerformanceMonitor.record("cabin", frameNanos, bodyNanos)
                 // 自适应调度：用同一份实测喂压力判定（O(1)，每帧一次）。
                 // 必须排在 `SectionMeter.recordFrame()` 之后、下一帧之前：本帧的切片已经记完，
                 // 而下一帧的闸门要用本帧判出来的压力。

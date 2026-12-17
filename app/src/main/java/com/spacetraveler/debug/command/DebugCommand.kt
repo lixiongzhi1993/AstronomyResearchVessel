@@ -1464,6 +1464,15 @@ sealed interface DebugCommand {
     data object RoomScanRetry : DebugCommand
 
     /**
+     * 模拟系统长按 Home 回正（`recenter`）：重置视野、锚点摆到眼前 0.5 m、
+     * 收起除舷窗外的全部物体（唱片机停播）、强制重建房间扫描并重吸附舷窗。
+     *
+     * 为什么需要调试入口：模拟器无法长按 Home 触发头显参考系跳变，只能用它复现
+     * 同一条 [com.spacetraveler.tablet.PortholeEditorHost] 重置路径。
+     */
+    data object ViewRecenter : DebugCommand
+
+    /**
      * 切到演示房间（`room demo`），与平板上的「使用演示房间」按钮同一条路径。
      *
      * 演示房间不读不写舷窗存档；读数里来源会显示 `demo://fixed-room`。
@@ -3456,6 +3465,7 @@ fun DebugCommand.describe(): String =
         DebugCommand.RoomSurfacesLine -> "room surfaces"
         DebugCommand.RoomScanRetry -> "room retry"
         DebugCommand.RoomScanUseDemo -> "room demo"
+        DebugCommand.ViewRecenter -> "recenter"
         DebugCommand.StarMapStatus -> "starmap status"
         is DebugCommand.ImmersiveChart -> "chart $raw"
         is DebugCommand.SetStarMapLayerVisible ->

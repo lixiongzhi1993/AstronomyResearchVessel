@@ -52,7 +52,8 @@ class ChartRouteTest {
 
     @Test fun layersUseStableNavigationPaths() {
         assertEquals("chart:group/42/g2/s12", ChartFlightMap.flightId("ic:system:42:2:12"))
-        assertNull(ChartFlightMap.flightId("local/Sol"))
+        assertEquals("Sol", ChartFlightMap.flightId("local/Sol"))
+        assertNull(ChartFlightMap.flightId("local/Sol/body/地球"))
     }
 
     @Test fun remotePreviewUsesTheSystemsSkyCoordinatesForEveryBody() {

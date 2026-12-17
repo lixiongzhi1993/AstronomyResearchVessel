@@ -1,0 +1,15 @@
+A4|全新进程等待扫描完成|restart;10;room status;porthole list;status;panel hide;tablet hide
+P2|静止基线|status;3;perf modules
+B3|移窗换墙删除撤销|porthole move 1 0.03 0;porthole attach 1 right;porthole list;porthole delete 1;porthole undo;porthole save
+N3|等待回读布局|restart;10;porthole list;status;panel hide;tablet hide
+D5|中屏定位和自动驾驶页|cockpit screen tap 0.500 0.085;cockpit screen tap 0.813 0.085;cockpit screen status
+H5|航线接管复测|route start 地球;2;route remove 1;cockpit stick 15 0;2;route status;cockpit stick 0 0;route stop;tablet stop
+L3|收藏制盘|store buy celestial_card;store collect planet:2;music summon;music bodies;music build 地球;3;music bodies;music info
+M4|唱片试听和音效|music play 地球;sound ship;sound star Sol;music info;music stop;music dismiss
+G6|选中背景并展开|chart select id cmb;1;chart expand;2;chart status;chart list
+G7|展开后交互|chart scale 1.2;chart pan 0.1 0 0;chart slider 0.5;chart slider release;chart select 0;1;chart wp;chart wp confirm;chart status;chart reset
+J6|地球接近|land 100 2;2;landing start;landing status
+J7|调平|3;landing status
+J8|下降|3;landing status
+J9|停靠检查|3;landing status;surface where
+J10|停靠复核|3;landing status;door status;egress

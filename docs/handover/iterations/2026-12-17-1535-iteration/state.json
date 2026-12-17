@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "run_id": "2026-12-17-1535-iteration",
+  "goal": "连续抓握恢复、窗玻璃双捏、重叠优先级与唱片回收",
+  "created_at": "2026-12-17 15:35:36",
+  "updated_at": "2026-12-17 17:21:49",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "追踪与握拳连续性",
+      "priority": "P3",
+      "acceptance": "按 docs/plans/2026-12-17-grab.md 第 1 项验收",
+      "status": "done",
+      "evidence": "artifacts/grab1217/first.log，HandSampleGuardTest + GripHoldTest + CabinFistKeysTest 共29项通过，真手遮挡待佩戴复测",
+      "created_at": "2026-12-17 15:35:36",
+      "updated_at": "2026-12-17 15:47:42"
+    },
+    {
+      "id": "T2",
+      "title": "墙窗双捏",
+      "priority": "P3",
+      "acceptance": "按 docs/plans/2026-12-17-grab.md 第 2 项验收",
+      "status": "done",
+      "evidence": "artifacts/grab1217/first.log，CabinPortholeGrabTest 14项通过，覆盖双捏边界、丢手、换手换窗、窗框、近场",
+      "created_at": "2026-12-17 15:35:36",
+      "updated_at": "2026-12-17 15:47:43"
+    },
+    {
+      "id": "T3",
+      "title": "平板优先收起唱片",
+      "priority": "P3",
+      "acceptance": "按 docs/plans/2026-12-17-grab.md 第 3 项验收",
+      "status": "done",
+      "evidence": "artifacts/grab1217/after_reboot.log、detached.log、persistence.log，轨道与实体优先收起，脱手丢帧不收起，重启保留唱片且轨道为零",
+      "created_at": "2026-12-17 15:35:36",
+      "updated_at": "2026-12-17 17:11:39"
+    },
+    {
+      "id": "T4",
+      "title": "跨模块起抓优先级",
+      "priority": "P3",
+      "acceptance": "按 docs/plans/2026-12-17-grab.md 第 4 项验收",
+      "status": "done",
+      "evidence": "artifacts/grab1217/grip.log 平板与唱片机实测重叠、20次抓放，second.txt 含 GrabPartPriorityTest、FlightGripTest、CabinFurnitureGrabTest",
+      "created_at": "2026-12-17 15:35:36",
+      "updated_at": "2026-12-17 17:11:39"
+    },
+    {
+      "id": "T5",
+      "title": "模拟器联测和回归",
+      "priority": "P3",
+      "acceptance": "按 docs/plans/2026-12-17-grab.md 第 5 项验收",
+      "status": "done",
+      "evidence": "模拟器已验证。artifacts/grab1217/second.log、grip.log、wall.log、detached.log、after_reboot.log、persistence.log、check.log，7185 项 0 失败 1 跳过。docs/changes/2026-12-17-grab.md",
+      "created_at": "2026-12-17 15:35:36",
+      "updated_at": "2026-12-17 17:21:48"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "交互链路审查",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-17 15:36:55"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "接入续握和双捏",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-17 15:45:14"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "唱片松手结算与占用顺序",
+      "reason": "topic-switch",
+      "tokens_est": null,
+      "created_at": "2026-12-17 16:00:04"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "模拟器重启复测与验收",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-17 17:21:49"
+    }
+  ]
+}

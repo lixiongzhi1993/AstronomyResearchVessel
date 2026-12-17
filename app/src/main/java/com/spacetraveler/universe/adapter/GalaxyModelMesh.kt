@@ -1,5 +1,6 @@
 package com.spacetraveler.universe.adapter
 
+import com.spacetraveler.math.StructureApproachGeometry
 import com.pico.spatial.core.ecs.BoundingBox
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.ecs.resource.MeshResource
@@ -8,6 +9,7 @@ import com.pico.spatial.core.math.Vector2
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.galaxy.GalaxyCloud
 import com.spacetraveler.galaxy.GalaxyModelAtlas
+import kotlin.math.hypot
 import kotlin.math.asin
 import com.spacetraveler.math.RadialProjection
 import kotlin.math.cos
@@ -140,12 +142,13 @@ fun createGalaxyModelMeshModel(
         // 边缘合并出来的团块带物理半径（kpc）：四边形要放大成一片软光，而不是一颗粒子。
         // 面积变大后按面积比压暗顶点色，总光通量才不会因为"合并成一颗"而暴涨。
         val blobHalfSize = (star.radiusKpc * metersPerKpc).toFloat() * BLOB_RADIUS_SCALE
+        val halo = if (approach) StructureApproachGeometry.haloWeight(hypot(centerX, centerY) / diskRadiusM) else 0f
         val halfSize = if (approach) {
-            // 末段只见盘心，外缘合并块保留柔边，点源限制在小光核。
-            maxOf(baseHalfSize * 0.48f, blobHalfSize.coerceAtMost(baseHalfSize * 2f))
+            val core = maxOf(baseHalfSize * 0.48f, blobHalfSize.coerceAtMost(baseHalfSize * 2f))
+            core + (diskRadiusM * 0.035f - core) * halo
         } else maxOf(baseHalfSize, blobHalfSize)
-        val areaCompensation = if (halfSize > baseHalfSize) baseHalfSize / halfSize else 1f
-        val intensity = starIntensity(brightness) * areaCompensation
+        val areaCompensation = (baseHalfSize / halfSize).coerceAtMost(1f)
+        val intensity = starIntensity(brightness) * areaCompensation * if (trails) 1f - halo else 1f
         val color = starColorOf(star.red, star.green, star.blue, intensity) ?: return@forEach
 
         val baseIndex = positions.size
@@ -228,8 +231,10 @@ fun galaxyModelBoundingBox(diskRadiusM: Float): BoundingBox {
  *
  * @return 可直接喂给 `MeshResource.createWithMeshModel` 的模型
  */
-fun createGalaxyDiskQuadMeshModel(): MeshModel {
-    val half = 0.5f
+fun createGalaxyDiskQuadMeshModel(): MeshModel = glowQuad(0.5f, 0f, 0f, 1f, 1f)
+
+/** 复用现有图集的光核格。单独一层，远处模型尚不足以分辨时保持光点可见。 */
+internal fun glowQuad(half: Float, u0: Float, v0: Float, u1: Float, v1: Float): MeshModel {
     return MeshModel(
         positions = mutableListOf(
             Vector3(-half, -half, 0f),
@@ -241,10 +246,10 @@ fun createGalaxyDiskQuadMeshModel(): MeshModel {
         normals = MutableList(4) { Vector3(0f, 0f, 1f) },
         colors = MutableList(4) { Color4(1f, 1f, 1f, 1f) },
         uv0 = mutableListOf(
-            Vector2(0f, 0f),
-            Vector2(1f, 0f),
-            Vector2(1f, 1f),
-            Vector2(0f, 1f),
+            Vector2(u0, v0),
+            Vector2(u1, v0),
+            Vector2(u1, v1),
+            Vector2(u0, v1),
         ),
     )
 }

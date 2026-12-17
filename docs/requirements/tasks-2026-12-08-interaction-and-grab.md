@@ -39,7 +39,7 @@
 | R5.1 | 飞行摇杆（杆即时 / 底座自锁）、速度推杆（同）、中央仪表台（自锁） | `cockpit/adapter/CockpitAssemblyRig.kt` 登记抓握点 · `CockpitFixtureGrab` | ✅ 已接线（真机未验证） |
 | R5.2 | 望远镜镜筒 / 支架显示屏：即时抓握 | `interaction/GripKeySemantics` · `tablet/CabinFistKeys` · `PortholeEditorHost.advanceTelescopeView` | ⚠️ **真机未通过**：握拳键成立，适配器 0 命中（[BUG-0305](../bugs/BUG-0305-cabin-grab-never-enters-hit-test.md)） |
 | R5.3 | 望远镜支架：自锁 3 s；拖动预览，松手重解球冠窗 + 重建挖孔 | `tablet/CabinTelescopeGrab` · `telescope/adapter/TelescopeRelocation` · `PortholeEditorHost.advanceTelescopeGrab` | ⚠️ **真机未通过**（0 命中，同 BUG-0305） |
-| R5.4 | 舷窗玻璃：即时、仅吸附态、沿当前墙滑；外边框：自锁取下 + 20 cm / 20° 自动吸附 | `tablet/CabinPortholeGrab` · `window/render/PortholeGrabGeometry` · `PortholeEditorHost.advancePortholeGrab` | ⚠️ **真机未通过**（0 命中，同 BUG-0305） |
+| R5.4 | 舷窗玻璃：即时、仅吸附态、沿当前墙滑；外边框：自锁取下 + 20 cm / 20° 自动吸附 | `tablet/CabinPortholeGrab` · `window/render/PortholeGrabGeometry` · `PortholeEditorHost.advancePortholeGrab` | ⚠️ **真机未通过**（0 命中，同 BUG-0305）。2026-12-16 追加[注视并持续掐捏](../changes/2026-12-16-wall-window-pinch.md)，模拟器已验证，真机待验 |
 | R5.5 | 平板电脑本体：即时抓握，跟手移动，松手落位存档 | `tablet/TabletGrab.kt` · `PortholeEditorHost.advanceTabletGrab` | ❌ **真机未通过**：`TABLET-GRAB` 0 条（BUG-0305） |
 | R5.6 | 三维星图白桌 / 传送门门框：自锁定 | `tablet/CabinFurnitureGrab` · `starmap/adapter/StarMapTableGrab` · `portal/adapter/PortalFrameGrab` · `PortholeEditorHost.advanceFurnitureGrab` | ⚠️ **本轮不可验**：沉浸星图模式下白桌不存在、门只在 `DEBUG_CABIN_DOOR` 时存在；抓握总链路见 BUG-0305 |
 | R6 | 家具位姿跨启动保存（`persist_all`） | `CabinLayoutStore.FixturePose` · `CockpitFixtureGrab.restoreLockedPoses / saveLockedPose` | ✅ 代码就绪（真机未验证） |
@@ -241,7 +241,7 @@
 
 ---
 
-## 7. 新需求（本轮 4 条，全部未实施）
+## 7. 新需求（12 月 8 日提出，R11–R13 于 12 月 16 日更新）
 
 详见 [`notes-2026-12-08.md`](notes-2026-12-08.md) §1 与
 [修改报告](../changes/2026-12-08-hud4-two-column-ghost-box-and-hand-place.md)：
@@ -249,9 +249,11 @@
 | ID | 内容 | 状态 |
 | --- | --- | --- |
 | R10 | hud-4 改左右两列、每列 ≤ 8 个按钮、去掉状态文字、用颜色表状态 | 已实现（JVM 已验证，真机未验） |
-| R11 | 放出虚影改"刚好包裹物体的长方体"；沉浸星图 = 显示范围立方体 | 已实现画法；**尺寸未对账**（[BUG-0310](../bugs/BUG-0310-placement-ghost-box-not-matching-asset-envelope.md)） |
-| R12 | 星图可贴墙 / 可落地（两条形态都要真机验收） | 代码有分支、真机未验 |
-| R13 | 驾驶组件虚影跟随右手 0.20 m、捏指确认 | 虚影已实现；确认丢 y 已修（[BUG-0308](../bugs/BUG-0308-cockpit-gear-snaps-to-floor-on-confirm.md)，待真机） |
+| R11 | 放出虚影改"刚好包裹物体的长方体"；沉浸星图 = 显示范围立方体 | 已实现。[驾驶组件按三件实际包络取并集，星图取显示范围](../changes/2026-12-16-hud4-hand-placement.md)。原反馈见 [BUG-0310](../bugs/BUG-0310-placement-ghost-box-not-matching-asset-envelope.md) |
+| R12 | 星图可贴墙 / 可落地（两条形态都要真机验收） | 2026-12-16 已替代。现按[默认手跟随并凌空确认](../design/navigation-hud.md)，取消两项贴面验收 |
+| R13 | 驾驶组件虚影跟随右手 0.20 m、捏指确认 | 已实现。2026-12-16 改为可选默认手，含腕部偏航，模拟器已验证，真机待验。原反馈见 [BUG-0308](../bugs/BUG-0308-cockpit-gear-snaps-to-floor-on-confirm.md) |
+
+放下星图后的手势见 §9 R18。2026-12-16 已实现[选中圈菜单与结构选取分流](../changes/2026-12-16-chart-selection-menu.md)，单手平移、双手缩放沿用星图 §5。
 
 ---
 
@@ -274,7 +276,7 @@
 | --- | --- |
 | 驾驶组件 | **凌空**（含高度） |
 | 天文望远镜 | **必须贴墙** |
-| 星图 | **贴墙或贴地** |
+| 星图 | 原定贴墙或贴地。2026-12-16 改为与驾驶组件相同的跟手凌空放置 |
 | 平板电脑 | **直接出现在玩家眼前**（不走布置模式） |
 | 多媒体浏览器 | 动作入口，无虚影 |
 
@@ -299,8 +301,8 @@
 6. ~~按 R14 逐件收紧放置面约束~~ **已完成（模拟器）**：`PlacementRules` 一行一件登记
    「放置方式 + 允许面」；模拟器 `hud place probe` 四件读数全部符合 R14
    （驾驶组件 `FREE + HAND_FOLLOW`、星图 `EITHER`、望远镜 `WALL` 且拒绝确认、平板 `IN_FRONT` 不进布置）。
-   剩：星图**贴墙形态**在模拟器未命中（房扫墙 > 3.2 m，抛物线先落地），留真机；
-7. 真机复验（需玩家配合：握拳抓平板 / 凌空放驾驶组件 / 坐下看 HUD 高度 / 星图贴墙）。
+   上述为 12 月 8 日记录。星图贴墙测试已由[跟手放置验收](../changes/2026-12-16-hud4-hand-placement.md)替代。
+7. 真机复验（握拳抓平板、坐下看 HUD 高度、切换默认手后凌空放驾驶组件与星图、注视贴墙舷窗并保持掐捏）。
 
 ---
 
@@ -316,8 +318,8 @@
 | R15 | **即时抓握优先于自锁定**：手横跨两区时即时生效、自锁定失效（建议 3） | `design/grab-interaction.md` §4.3 | **❌ 未实现**：`CockpitFixtureGrab.hitFixture` 按 `gap` 取**最近**（`cockpit/adapter/CockpitFixtureGrab.kt:570-583`，注释明确否决"第一件优先"）；`interaction/GrabCatalog.kt:132-149` 的顺序表无调用方 | 前置：R5 抓握已能命中（BUG-0305 已修）。判据：同一只手同时落在推杆与其底座时，日志的"目标="必须是推杆；补纯函数锁 `grabPartPriority` |
 | R16 | **双手规则**：双手都要能抓；单手同时只抓一件；同一件可双手；无双手语义时**后抓者接管**（建议 4） | `design/grab-interaction.md` §4.4 | **⚠️ 实现与原话相反**：`interaction/HandOwnership.resolveHandController` 是"先到者锁定 + 全局单控制手 + 右手优先"（`:49-80`，注释 `:11-19`），`PortholeEditorHost:4900` 每帧只喂一只手 ⇒ 同件双手/后抓接管不可能。**2026-12-08 23:5x 开发人员已拍板：按原话改**（见 [`changes/2026-12-08-record-player-scope-decisions.md`](../changes/2026-12-08-record-player-scope-decisions.md) §2.4） | 下一轮单独开一轮做：先落纯函数（每手一份状态 + 后抓接管 + 同件双手位置/姿态融合），再改宿主与 5 个适配器；判据：左手先握 A、右手再握同件 B 时日志出现"接管 左→右"且物体不抖 |
 | R17 | **交互源开关**：每类源一个宏开关，只开放 `GAZE_PINCH/DIRECT_PINCH/POKE`（建议 5 + 06:17 修正） | `design/interaction-standard.md` §2.4 | **✅ 代码已实现**（审计更正）：`HudPointerSource` 已删除并改名 `hud/HoverRaySource`，默认眼追优先；`interaction/InputSourceSwitch.PRODUCT` 已接 `SpatialClickRouter`。**文档状态列过期**（`requirements/index.md:13`、`interaction-standard.md:140` 仍写"未实施 / 只开手势"） | 只剩改文档；残留 R4/R5 归 BUG-0307 |
-| R18 | **星图三条**：食指触碰天文结构即选中；双手在星图区内同时抓握=拉伸/挤压；单手抓握拖动=平移（需求重提） | `design/immersive-star-map.md` §10.1 | **❌ 未实现**：输入源仍是手柄 `currentHandPoses()`（`PortholeEditorHost.kt:19021-19027`），领域层 `ImmersiveGesture` 已有但没接手部关节 | 判据：食指指尖与结构包围盒相交当帧选中；双手间距变化 → 缩放；单手位移 → 平移 |
-| R19 | **星图 HUD 平移面板改轮盘**（方向+半径连续、可斜向，不再受四键单向限制）（问题 2b） | `design/immersive-star-map.md:418-429` | **❌ 未实现且此前无任务**：四键仍在 | 写路径仍是 `ImmersiveChartSession.dragChartBy()`；加 15% 圆心死区 |
+| R18 | **星图三条**：食指触碰天文结构即选中；双手在星图区内同时抓握=拉伸/挤压；单手抓握拖动=平移（需求重提） | [星图 §5](../design/immersive-star-map.md) | 手部输入已接通，原食指触碰选中已改为掐捏 | 视线在菜单内操作按钮，移出后按当前容器选取。单手平移、双手缩放 |
+| R19 | 星图设置页用自回中轮盘连续平移，支持斜向，松手保留星图位置 | [星图 §10.1.3](../design/immersive-star-map.md) | 已实现，2026-12-17 模拟器注入通过，真机待验 | 与飞行轮盘共用 12% 死区，回中只更新手柄 |
 
 > 维护约定：这五条以后**以本表状态为准**，`notes-2026-12-08.md` 只作原话记录；
 > 任何一条做完都要同时改本表与 §7 的索引。
@@ -326,3 +328,10 @@
 > R16 双手规则排在其后单独一轮；R18 / R19（星图）与唱片机同属 Phase X。
 > 施工清单与门槛见 [`tasks-2026-12-09-hud-hand-eye-then-cockpit-grab.md`](tasks-2026-12-09-hud-hand-eye-then-cockpit-grab.md) §0。
 
+## 2026-12-17 连续抓握与重叠选择
+
+开发人员提出，均已实现。以下条款更新起抓和释放行为，验证范围见[联测报告](../changes/2026-12-17-grab.md)。
+
+1. 连续抓放遇到过期手形后应能恢复。长握、短暂遮挡或快速拖动不应频繁掉抓。见[抓握规范 §1.3](../design/grab-interaction.md)和 [BUG-0405](../bugs/BUG-0405-grab-recovery.md)。真机异常仍待佩戴复测。
+2. 贴墙玻璃隔空平移要求先捏一次预备，松开后在首次按下起 1 秒内再次捏住。见[舷窗编辑器](../design/porthole-editor.md)。
+3. 重叠时按平板、仪表台、速度推杆、飞行摇杆、蜂鸟停歇杆、天体唱片机、天体唱片、舷窗、星图抓握平移的顺序起抓。见[抓握规范 §4.3](../design/grab-interaction.md)。

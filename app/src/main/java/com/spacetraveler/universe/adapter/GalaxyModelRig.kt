@@ -1,5 +1,6 @@
 package com.spacetraveler.universe.adapter
 
+import com.spacetraveler.math.StructureApproachGeometry
 import android.graphics.Bitmap
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
@@ -20,6 +21,7 @@ import com.spacetraveler.galaxy.GalaxyModelAtlas
 import com.spacetraveler.galaxy.GalaxyPlate
 import com.spacetraveler.galaxy.GalaxyPointLod
 import com.spacetraveler.platform.quatFromTo
+import com.spacetraveler.universe.TILE_SOFT_GLOW
 
 /**
  * 星系 3D 模型在**平台一侧**的生命周期：图集贴图 → mesh → 材质 → 实体。
@@ -106,6 +108,7 @@ class GalaxyModelRig(
     ) {
         // 填充、拖迹和曝光同帧更新时，只向 SDK 写入真正变化的层。
         var appliedLevel = Float.NaN
+        var worldScale = 1f
     }
 
     /** 图集贴图：所有星点层共用一张（`close` 时**按 [ownsTexture] 决定**要不要释放）。 */
@@ -140,6 +143,8 @@ class GalaxyModelRig(
 
     /** 仅星系逼近有独立拖迹材质，团和离别模型仍只含普通层。 */
     private var trailIndex = -1
+    private var pointIndex = -1
+    private var clusterHaze = 0f
 
     /** 当前可见性（只在 [setVisible] 里改）。 */
     private var visible = true
@@ -299,9 +304,17 @@ class GalaxyModelRig(
                 trails = true,
             )
         } else null
-        if (trails != null) trailIndex = models.size
+        val meshes = models.toMutableList()
+        if (trails != null) {
+            trailIndex = meshes.size
+            meshes += trails
+        }
+        if (approach) {
+            pointIndex = meshes.size
+            meshes += atlas.starUv.run { glowQuad(diskRadiusM, u0, v0, u1, v1) }
+        }
         return buildLayerEntities(
-            models = if (trails != null) models + trails else models,
+            models = meshes,
             atlasWidthPx = atlas.widthPx,
             atlasHeightPx = atlas.heightPx,
             starCount = effectiveClouds.sumOf { it.stars.size },
@@ -351,8 +364,17 @@ class GalaxyModelRig(
         close()
         texture = sharedTexture
         ownsTexture = false
+        val meshes = if (approach) {
+            pointIndex = models.size
+            clusterHaze = 0.14f
+            models + deepSkyTileUvRect(TILE_SOFT_GLOW).run {
+                val du = (u1 - u0) * 0.22f
+                val dv = (v1 - v0) * 0.22f
+                glowQuad(boundingRadiusM, u0 + du, v0 + dv, u1 - du, v1 - dv)
+            }
+        } else models
         return buildLayerEntities(
-            models = models,
+            models = meshes,
             atlasWidthPx = atlasWidthPx,
             atlasHeightPx = atlasHeightPx,
             starCount = spriteCount,
@@ -531,7 +553,7 @@ class GalaxyModelRig(
      * @param centerM 模型中心（Stage 坐标，米）
      * @param towardViewerM 从模型中心**指向观察者**的方向（不必归一化；长度过小时保持原朝向）
      */
-    fun placeAt(centerM: Vector3, towardViewerM: Vector3) {
+    fun placeAt(centerM: Vector3, towardViewerM: Vector3, skyRadiusM: Float? = null) {
         if (layers.isEmpty()) {
             // 静默返回过一次就够贵了：日志里"建件成功"、画面上什么都没有，
             // 排查方向会被引到渲染而不是摆位（2026-11-15 的教训）
@@ -539,10 +561,24 @@ class GalaxyModelRig(
             return
         }
         val degenerate = towardViewerM.length() < MINIMUM_DIRECTION_LENGTH
-        val quaternion = if (degenerate) null else quatFromTo(Vector3.FORWARD, towardViewerM.normalize())
-        for (layer in layers) {
+        val normal = if (degenerate) null else towardViewerM.normalize()
+        val quaternion = normal?.let { quatFromTo(Vector3.FORWARD, it) }
+        val radius = skyRadiusM ?: StructureApproachGeometry.REFERENCE_DISTANCE_M
+        for ((index, layer) in layers.withIndex()) {
             val transform = layer.entity.components?.get(TransformComponent::class.java) ?: continue
-            transform.setPosition(centerM)
+            // 盘面、远处轮廓、初始光点和拖迹共用球面距离。只有新增的中央点层在更近处。
+            val depth = if (approach && index != trailIndex && index != pointIndex) {
+                StructureApproachGeometry.layerDistanceM(radius, index)
+            } else radius
+            layer.worldScale = depth / StructureApproachGeometry.REFERENCE_DISTANCE_M
+            val shift = radius - depth
+            transform.setPosition(
+                if (shift == 0f || normal == null) centerM else Vector3(
+                    centerM.x + normal.x * shift,
+                    centerM.y + normal.y * shift,
+                    centerM.z + normal.z * shift,
+                ),
+            )
             // 网格的四边形朝 +Z；把 +Z 转到"指向观察者"就等于正对观察者
             if (quaternion != null) {
                 runCatching { transform.setQuaternion(quaternion) }
@@ -579,6 +615,7 @@ class GalaxyModelRig(
     fun setScale(scale: Float) {
         this.scale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
         applyTransform()
+        if (pointIndex >= 0) applyLayerColors()
     }
 
     /** 逼近用此值控制预建径向拖迹的亮度，不能将星点沿视线推到眼前。 */
@@ -600,7 +637,11 @@ class GalaxyModelRig(
      */
     fun setPointFill(fraction: Float) {
         if (layers.size <= 1) return
-        val count = if (trailIndex >= 0) trailIndex else layers.size
+        val count = when {
+            trailIndex >= 0 -> trailIndex
+            pointIndex >= 0 -> pointIndex
+            else -> layers.size
+        }
         var changed = false
         for (index in 0 until count) {
             val next = GalaxyPointLod.layerRamp(fraction, index, count)
@@ -647,6 +688,8 @@ class GalaxyModelRig(
         }
         layers.clear()
         trailIndex = -1
+        pointIndex = -1
+        clusterHaze = 0f
         stretch = 1f
         hostedWorld = null
         val current = texture
@@ -667,7 +710,10 @@ class GalaxyModelRig(
         for (layer in layers) {
             val transform = layer.entity.components?.get(TransformComponent::class.java) ?: continue
             // 每个实体一份新的向量：平台可能持有引用，共用同一个实例会互相改写
-            runCatching { transform.setScaleVector(Vector3(scale, scale, if (approach) 1f else scale * stretch)) }
+            val xy = scale * layer.worldScale
+            // 光点阶段同时收窄纵深，放大后限制纵深，避免近侧点穿过观察者。
+            val z = if (approach) minOf(1f, scale) * layer.worldScale else scale * stretch
+            runCatching { transform.setScaleVector(Vector3(xy, xy, z)) }
                 .onFailure { Log.w(TAG_GALAXY_MODEL, "GALAXY-MODEL: 设置缩放失败 -> ${it.message}") }
         }
     }
@@ -676,9 +722,17 @@ class GalaxyModelRig(
     private fun applyLayerColors() {
         for ((index, layer) in layers.withIndex()) {
             val ramp = layerRamps.getOrElse(index) { if (index == 0) 1f else 0f }
-            val level = exposure * if (index == trailIndex) {
-                ((stretch - 1f) / 7f).coerceIn(0f, 1f)
-            } else ramp
+            val level = exposure * when (index) {
+                // 星点核在约 0.4° 至 5° 半角内淡去，避免在盘面中央留下大亮斑。
+                pointIndex -> {
+                    val core = (1f - (scale - 0.02f) / 0.25f).coerceIn(0f, 1f)
+                    // 团没有星系底盘。保留微弱的弥散核，补足成员尚小于一像素的阶段。
+                    val haze = clusterHaze * (1f - scale / 2f).coerceIn(0f, 1f)
+                    core * core + (1f - core) * haze
+                }
+                trailIndex -> ((stretch - 1f) / 7f).coerceIn(0f, 1f)
+                else -> ramp
+            }
             if (level == layer.appliedLevel) continue
             runCatching { layer.material.setBaseColor(Color4(level, level, level, 1f)) }
                 .onSuccess { layer.appliedLevel = level }
@@ -779,9 +833,7 @@ class GalaxyModelRig(
         /**
          * 放大倍率上限（倍）。
          *
-         * [GalaxyPointLod.MAX_IN_PLACE_SCALE]（12）：145° 终态视野要 9.73 倍，
-         * 这个上限是它的 1.23 倍余量。与 `GalaxyDiskShader` 共用同一个常量 ——
-         * 两侧各写一个数迟早会漂开，星点云就会浮在盘面之外。
+         * 与着色器底盘共用，仅约束角度倍率（150° 约 11.45 倍），单位换算另算。
          */
         const val MAX_SCALE = GalaxyPointLod.MAX_IN_PLACE_SCALE
 

@@ -1,4 +1,15 @@
-# 与 PICO 官方示例一致：release 构建保留默认优化规则，暂无额外规则
+# 与 PICO 官方示例一致：release 构建保留默认优化规则
+
+# ─────────────────────────────────────────────────────────────────────────────
+# GeckoView 内部类必须整体保留（2026-12-17 真机实测）
+# ─────────────────────────────────────────────────────────────────────────────
+# release 开启 R8 后启动约 400 ms 在 launcher 线程 SIGSEGV（libxul.so 空指针）。
+# GeckoView AAR 自带 proguard.txt 只保留 org.mozilla.geckoview.** 与带
+# @WrapForJNI / @JNITarget 注解的成员，org.mozilla.gecko.** 下的内部类仍被
+# 重命名 / 裁剪（实测 454 个类改名，XPCOMEventTarget.<clinit> 等被删）；
+# 原生代码通过 JNI / 反射访问这些成员失败即崩溃。debug（不混淆）正常。
+# 与 Igalia/wolvic PR #1998、mozilla/geckoview#254 的修复一致。
+-keep class org.mozilla.gecko.** { *; }
 
 # ─────────────────────────────────────────────────────────────────────────────
 # R8 的「缺失类」不是警告而是**构建失败**（AGP 8.x）

@@ -19,10 +19,8 @@
 | **随包文本** | 只要求署名文本与该素材一起分发（仓库里的 `SOURCE.md` 即满足） | 拷走 `assets/` 目录不能丢 `SOURCE.md` |
 | **仓库内分发** | 不随 APK 发布，但仓库对外公开（赛事要求公开 GitHub）即构成再分发 | 仓库里保留署名；删文件才能免除义务 |
 
-> 现状：**应用内还没有「关于 / 制作名单」页**（2026-12-11 用 `rg "关于|致谢|credits"` 扫
-> `app/src/main/java` 与 `app/src/main/res/values/strings.xml`，命中的全是「关于原点对称」这类代码注释，
-> 没有任何关于界面）。所以下表所有「界面署名」项
-> **目前都只落在 `SOURCE.md` 里，属未履行的欠账**。§2.1 给了可直接粘贴的整段文案。
+> 开场版权面板的「资源引用鸣谢」用内置浏览器打开[随包离线页面](../app/src/main/assets/browser/credits.html)。
+> 新增或修改随包素材时同步更新页面、下表及对应的来源台账。
 
 ### 0.2 本轮核对方式（可重跑）
 
@@ -64,6 +62,9 @@ $zip.Dispose()
 | I | 恒星表 HYG v4.1 | `assets/stars/star_catalog.bin` | **David Nash（astronexus）**；上游 Hipparcos / Yale BSC5 / Gliese | **CC BY-SA 4.0**（派生数据也须同许可） | 界面署名 |
 | J | 深空星表 OpenNGC（+ Abell 星系团） | `assets/deepsky/deep_sky_catalog.bin` | **Mattia Verga** / OpenNGC；Abell 部分 **NASA/GSFC HEASARC**（Abell, Corwin & Olowin 1989） | **CC BY-SA 4.0**（OpenNGC 部分）；公有领域（Abell 部分） | 界面署名（SA 部分） |
 | P | 地表传送出口台「Sci-Fi Platform / Teleporter Pad」 | `assets/portal/teleport_pad_v1.glb` | **DevPoly3D**（<https://sketchfab.com/DevPoly3D>） | **CC BY 4.0** | 界面署名 |
+| Q | 开场音乐 Age of Wonder | `assets/opening/age_of_wonder.mp3` | Scott Buckley | CC BY 4.0 | 界面署名 |
+| R | 地球唱片 | `assets/musicbox/` | 逐曲作者及来源见 §2.3 | CC0 / CC BY 4.0 | 界面逐曲署名 |
+| S | 启动音乐 Wayfarer、The Miracle of Flight、Arcadia | `assets/opening/launch/` | Scott Buckley、Kevin MacLeod | CC BY 4.0 | 界面逐曲署名 |
 
 ### 1.2 只在仓库内分发（不进 APK，公开仓库仍需署名）
 
@@ -83,10 +84,9 @@ $zip.Dispose()
 
 ## 2. 声明文本（逐条可复制）
 
-### 2.1 应用内「关于 / 制作名单」建议整段（A–J、P）
+### 2.1 应用内鸣谢正文（A–J、P、Q、S）
 
-按下面顺序整段粘贴即可覆盖全部随包义务。**不要删「Modified:」那类行**：CC BY 要求
-「保留署名 + 标明做过修改 + 给出许可链接」，删了就变成"原样分发"的错误表述。
+保留作者、许可链接和加工说明。地球唱片的逐曲信息另见 §2.3 的 R 项。
 
 ```text
 —— 3D 素材 ——
@@ -138,6 +138,18 @@ Deep-sky catalog: OpenNGC (Mattia Verga, https://github.com/mattiaverga/OpenNGC)
 CC BY-SA 4.0 — filtered by type / magnitude / size and re-encoded to a binary catalog;
 the derived catalog data is released under CC BY-SA 4.0.
 Abell galaxy clusters: NASA/GSFC HEASARC — Abell, Corwin & Olowin 1989 (public domain).
+
+'Age of Wonder' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+https://creativecommons.org/licenses/by/4.0/
+https://www.scottbuckley.com.au/library/age-of-wonder/
+
+'Wayfarer' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+https://www.scottbuckley.com.au/library/wayfarer/
+'The Miracle of Flight' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au
+https://www.scottbuckley.com.au/library/the-miracle-of-flight/
+"Arcadia" Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0 License https://creativecommons.org/licenses/by/4.0/
+https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100326
 ```
 
 ### 2.2 只在仓库内分发时用的两条（K / L）
@@ -164,6 +176,9 @@ CC BY 4.0, decimated (repository-only candidate, not shipped).
 | K | [`tools/sky/reference/SOURCE.md`](../tools/sky/reference/SOURCE.md) |
 | L / M / N / O | [`tools/asset/candidates/SOURCE.md`](../tools/asset/candidates/SOURCE.md)、[`robotic_hummingbird_v4/SOURCE.md`](../tools/asset/candidates/robotic_hummingbird_v4/SOURCE.md) |
 | P | [`assets/portal/SOURCE.md`](../app/src/main/assets/portal/SOURCE.md)（"地表传送出口台"一节） |
+| Q | [开场音乐原始台账](musics/SOURCE.md)，构建时原样随游戏打包 |
+| R | [地球唱片逐曲出处](../app/src/main/assets/musicbox/SOURCE.md) |
+| S | [启动音乐逐曲出处](musics/SOURCE.md)，原版 MP3，播放器在揭幕后淡出 |
 
 ---
 
@@ -221,15 +236,10 @@ CC BY 4.0, decimated (repository-only candidate, not shipped).
 
 ---
 
-## 6. 当前欠账（按优先级）
+## 6. 核对记录
 
-| # | 欠账 | 影响 | 建议 |
-| --- | --- | --- | --- |
-| 1 | **应用内没有「关于 / 制作名单」页**，§1.1 的 10 条署名在界面上都查不到 | CC BY 4.0 的署名义务**未在交付物内履行**；现在只对"整包拷走 assets 目录"成立 | 在平板设置页加一屏「关于」（只读文本即可），整段粘 §2.1；这是发版前必须补的一条 |
-| 2 | HYG（CC BY-SA）的「相同方式共享」范围没在界面上写明 | 可能被读成"整仓 CC BY-SA" | 在关于页加一句："星表派生数据按 CC BY-SA 4.0 释出；项目源代码不受影响" |
-| 3 | 仓库内 L / M / N 三组 CC BY 件仍在（`vinish_*`、`aa_hummingbird`、`props_perch_flower_v1`） | 公开仓库即构成再分发，必须带署名 | 保留对应 `SOURCE.md` 即可；若要彻底免除义务就删文件（先确认没有复现依赖） |
-| 4 | Quaia 的论文引用未进关于页（仓库内只有 arXiv 号与 Zenodo DOI） | 署名不完整 | 按 §2.1 的整段引用即可，已含 DOI |
-| 5 | 振翅声与原件的"修改说明"只写在 `SOURCE.md` | CC BY 要求标明修改 | §2.1 已写 `trimmed, pitch-shifted & looped`，随第 1 条一起上界面 |
+2026-12-16 已将随包素材署名、Quaia 论文信息、派生星表许可范围及振翅声加工说明放入鸣谢页。
+仓库内的 L / M / N 候选件继续保留相应的来源台账。
 
 ---
 
@@ -249,4 +259,5 @@ CC BY 4.0, decimated (repository-only candidate, not shipped).
 
 | 日期 | 改了什么 |
 | --- | --- |
+| 2026-12-17 | 补充三首启动音乐的原始发布页与署名。 |
 | 2026-12-11 | 建立本表。回填本轮新增：机械蜂鸟改为 `hummingbird_robot_v1.glb`（A）、栖杆与花拆分为独立道具（B / C）、振翅声换成 CC BY 4.0 实测录音加工件（E）；同时把此前散在四处 `SOURCE.md` 的 CC BY / CC BY-SA 义务（D、F、G、H、I、J）与仓库内分发件（K–O）汇总到一张表。 |

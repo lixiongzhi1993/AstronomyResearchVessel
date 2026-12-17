@@ -282,7 +282,6 @@ import com.spacetraveler.hud.HudAutoOrient
 import com.spacetraveler.hud.HudCelestialMode
 import com.spacetraveler.hud.HudCelestialPage
 import com.spacetraveler.hud.HudCelestialVisual
-import com.spacetraveler.hud.HudDeckClick
 import com.spacetraveler.hud.HudInventoryRowPolicy
 import com.spacetraveler.hud.HudRowAction
 import com.spacetraveler.hud.HudRowActivationSource
@@ -333,7 +332,6 @@ import com.spacetraveler.hud.hudDeckPick
 import com.spacetraveler.hud.hudDeckPickVisible
 import com.spacetraveler.hud.hudDeckSlotPose
 import com.spacetraveler.hud.hudEdgeLineRgb
-import com.spacetraveler.hud.hudEmptyChainText
 import com.spacetraveler.hud.hudDrivingModeOf
 import com.spacetraveler.hud.hudFlightPageOf
 import com.spacetraveler.hud.hudGalaxyVisualOf
@@ -365,10 +363,10 @@ import com.spacetraveler.hud.adapter.ControllerRaySource
 import com.spacetraveler.hud.adapter.HudCelestialModelRig
 import com.spacetraveler.hud.adapter.HudDeckCropMesh
 import com.spacetraveler.hud.adapter.HudPanelEntity
+import com.spacetraveler.hud.adapter.PerformanceHud
 import com.spacetraveler.hud.adapter.HudSolidQuadEntity
 import com.spacetraveler.navigation.hudPlanetRows
 import com.spacetraveler.readout.orbitDistanceOf
-import com.spacetraveler.readout.orbitRadiusTextOf
 import com.spacetraveler.navigation.adapter.skyRotation
 import com.spacetraveler.navigation.ArrivalApproach
 import com.spacetraveler.navigation.SystemCruiseState
@@ -432,8 +430,10 @@ import com.spacetraveler.starmap.ChartPresentationPolicy
 import com.spacetraveler.starmap.AuthoredSystemPositions
 import com.spacetraveler.starmap.ChartUniverse
 import com.spacetraveler.starmap.ChartCatalog
-import com.spacetraveler.starmap.ChartVector
-import com.spacetraveler.starmap.StarMapNavSectionState
+import com.spacetraveler.starmap.SkySearchIndex
+import com.spacetraveler.starmap.SkyPositions
+import com.spacetraveler.starmap.adapter.SkySearchController
+import com.spacetraveler.starmap.immersive.ImmersiveStructure
 import com.spacetraveler.starmap.StarMapGesture
 import com.spacetraveler.starmap.StarMapGestureInput
 import com.spacetraveler.starmap.StarMapHand
@@ -443,7 +443,6 @@ import com.spacetraveler.starmap.StarMapTargetList
 import com.spacetraveler.starmap.StarMapTargets
 import com.spacetraveler.starmap.StarMapFlightFeed
 import com.spacetraveler.starmap.starMapListRows
-import com.spacetraveler.starmap.starMapSearchRows
 import com.spacetraveler.starmap.adapter.StarMapSandboxHost
 import com.spacetraveler.starmap.adapter.StarMapTableGrab
 import com.spacetraveler.starmap.adapter.registerStarMapPanel
@@ -642,6 +641,7 @@ import com.spacetraveler.window.session.PortholeWallOption
 import com.spacetraveler.window.session.WindowAttachResult
 import com.spacetraveler.window.session.WindowMoveResult
 import com.spacetraveler.window.session.clampIntoWall
+import com.spacetraveler.window.session.resnapRealWindowsToWalls
 import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.model.PortholeState
@@ -728,6 +728,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private val appContext: Context = context.applicationContext
 
     /**
+     * 宿主原始上下文（保留 Activity 包装链）：运行时权限申请必须靠它 `findActivity()`。
+     *
+     * 不能给 [HandPoseSource] 传 [appContext]：`applicationContext` 往上找不到 Activity，
+     * 会让 `HAND_TRACKING` 的运行时申请被跳过（BUG-0411）。
+     */
+    private val hostContext: Context = context
+
+    /**
      * 全息星图的长生命周期协程作用域。
      *
      * 跟宿主走（不是 `GlobalScope`，也不是某个 Compose 作用域）：星表的解析与微波背景贴图的
@@ -792,15 +800,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             context = appContext,
             scope = starMapScope,
             settings = immersiveChartSettings,
+            search = skySearch,
             routePort = ChartRoutePort(
                 read = {
                     val up = if (landedLatched) currentSurfaceNavigationSnapshot()?.geometry?.outwardDirectionUnit else null
+                    val location = flight?.location
                     ChartRouteSnapshot(
                         displayedRoute,
-                        routeRunInfo, arrivedSystem?.id, flight?.systemBodyList().orEmpty(),
+                        routeRunInfo, location?.systemId, flight?.systemBodyList().orEmpty(),
                         landingBodyLabel.takeIf { up != null }, up?.let { SurfaceGeo.latitudeDegrees(it) } ?: 0.0,
                         up?.let { SurfaceGeo.longitudeDegrees(it) } ?: 0.0, flight?.warp?.isInTransit == true,
                         shipAu = systemCruise?.positionAu(),
+                        galaxyId = location?.galaxyId,
+                        clusterId = location?.clusterId,
+                        voidPosition = if (location?.isIntergalacticVoid == true) flight?.intergalacticPositionLy() else null,
                     )
                 },
                 append = { stop ->
@@ -981,6 +994,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     /** Stage 内持续采集，后台暂停，回到前台重新取样。 */
     private val roomMonitor = RoomMonitor()
+
+    /** 重置视野后等待新一轮房间扫描完成、再对舷窗做墙面吸附的待办标记。 */
+    private val viewRecenterState = ViewRecenterState()
 
     internal suspend fun watchRoom(context: Context) {
         stageFrame?.invalidateOrigin()
@@ -1849,6 +1865,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 不等到盖满那一帧 —— 否则 0.3 s 窗口内的第二个事件会重复请求一次。
      */
     private var appliedSkyProfile: SkyProfile? = null
+    private var appliedVoidClusterId: String? = null
 
     /**
      * [appliedSkyProfile] 为程序化档时，天图对应的是哪个星系。
@@ -3328,17 +3345,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private var warpApproachRig: WarpApproachRig? = null
 
-    /**
-     * 上一次打进日志的"本段段表"（目标星系 id + 本段是否会换天），用来避免每帧重复打。
-     *
-     * 段表按"会不会换天"分两套（BUG-0159），一次跃迁里可能先过一个不换天的团航点、
-     * 再过一个换天的星系航点 —— 这两次切换各要留一行，否则事后没法从日志判断
-     * "这一段没白闪是段表如此，还是白闪丢了"。
-     */
+    /** 团与成员星系分别记一次，避免每帧重复打日志。 */
     private var approachStageTableLoggedGalaxyId: String? = null
-
-    /** 与 [approachStageTableLoggedGalaxyId] 配对：那次日志记的是"会换天"还是"过站"。 */
-    private var approachStageTableLoggedSkySwap: Boolean = true
 
     /**
      * 星系**离别**的模型一侧（需求 1b：飞出星系后那颗星系退远、缩成一颗像素）。
@@ -3631,8 +3639,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 实体由 `starMapHost.bindPanel` 挂到圆柱桌旁的背板上（见 `StarMapPanelRegistration`）。
         // 语言写进 host 的 state（面板不在平板 Compose 树里，注入 CompositionLocal 传不进去）。
         if (immersiveChartActive) {
-            // 沉浸星图没有"圆柱桌 + 背板 + 平板面板"这一套：它的 HUD 是立方体外的 3D 贴片，
-            // 由 `ImmersiveStarMapHost` 自己画。这里登记旧面板等于凭空多出一块悬空屏。
+            immersiveChartHost.registerInputStrip(builder)
             return
         }
         starMapHost.updatePanelTexts(readoutTextsOf(languageSettings.language))
@@ -4102,12 +4109,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (!SmoothLanding.GENERATE_WORLD) return
         val docked = surfaceApproach.isDocked
         if (!docked) {
+            viewRecenterState.clearEgressHatchStowed()
             egressHatchRig?.setVisible(false)
             // 起飞即撤：不仅藏起来，还要把摆位清掉。下一次降落会按"玩家附近的底面"
             // 重新摆一次（用户 2026-12-11 要求：起飞时传送出口消失、降落时重新刷新）。
             egressHatchRig?.clearPlacement()
             egressHatchScanToken = -1
             egressPadHost.resetForNextLanding()
+            egressPromptRig?.hide()
+            egressPromptWasVisible = false
+            return
+        }
+        if (viewRecenterState.isEgressHatchStowed()) {
+            egressHatchRig?.setVisible(false)
             egressPromptRig?.hide()
             egressPromptWasVisible = false
             return
@@ -4504,22 +4518,16 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 driveStatus = driveStatus,
             )
         val navigation = consoleNavigationPageOf(chain)
-        val route = startableRoute
-        val autopilot =
-            ConsoleAutopilotPage(
-                stops = route.waypoints.map { it.bodyLabel },
-                currentIndex = routeRunInfo.currentIndex,
-                running = routeRunInfo.running,
-                preview = !route.isEmpty && !routeRunInfo.running && routeDraft.isEmpty && session?.navigationTarget() == null,
+        val autopilot: ConsoleAutopilotPage =
+            consoleAutopilotPageOf(
+                displayedRoute = displayedRoute,
+                candidate = routeBook.candidate,
+                run = routeRunInfo,
                 notice = cockpitScreenNotice,
-                canStart = route.waypointCount > 0 && !routeRunInfo.running && !dockedNow && !takingOffNow &&
+                startAllowed = !dockedNow && !takingOffNow &&
                     !approachingNow && session?.warp?.phase == WarpPhase.IDLE,
-                actions = route.waypoints.map { if (it.action == RouteAction.LAND) "降落" else "飞越" },
-                skipped = routeRunInfo.skippedWaypointIndices,
                 remaining = targetProjection.text?.distanceText,
-                phase = routeRunInfo.phaseLabel,
                 travelPhase = routeTravel.phaseText,
-                canStop = routeRunInfo.running,
                 driveStatus = driveStatus,
             )
         return ConsoleScreenPage(
@@ -4734,7 +4742,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 "状态=${page.autopilot.driveStatus.label} 阶段=${page.autopilot.phaseText} " +
                 "起降=${page.surfaceButton?.let { "${it.action.label}(${if (it.enabled) "绿" else "灰"}${if (it.guide) "·慢闪" else ""})" } ?: "不在天体世界"} " +
                 "起飞静默=${if (takeoffGuideQuietNow) "是" else "否"} " +
-                "站点=${page.autopilot.stops.joinToString(">").ifEmpty { "—" }}"
+                "站点=${page.autopilot.stops.joinToString(">").ifEmpty { "—" }} " +
+                "瞄准预览=${page.autopilot.previewTarget ?: "—"}"
         return "COCKPIT 中间屏 · 页=${page.tab.label} ${rig.describe()} " +
             "临时目标=$tempTarget 回执=${cockpitScreenNotice ?: "—"} " +
             "｜信息 位置=${page.info.positionChain} 经纬=${page.info.coordinates} " +
@@ -4950,7 +4959,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         val source =
             cabinHandSource
-                ?: runCatching { HandPoseSource(appContext) }
+                ?: runCatching { HandPoseSource(hostContext) }
                     .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 数据源创建失败 -> ${it.message}") }
                     .getOrNull()
                     ?.also { candidate ->
@@ -5092,7 +5101,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun debugInjectCabinGesture(gesture: HandGesture?): String {
         val source =
             cabinHandSource
-                ?: runCatching { HandPoseSource(appContext) }
+                ?: runCatching { HandPoseSource(hostContext) }
                     .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 注入用数据源创建失败 -> ${it.message}") }
                     .getOrNull()
                     ?.also { cabinHandSource = it }
@@ -6790,8 +6799,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @param panelEntity 面板实体；`null` 表示 key 没对上或时序不对
      */
     fun bindStarMapPanel(panelEntity: Entity?) {
-        if (immersiveChartActive) return
-        starMapHost.bindPanel(panelEntity)
+        if (immersiveChartActive) immersiveChartHost.bindInputStrip(panelEntity)
+        else starMapHost.bindPanel(panelEntity)
     }
 
     /**
@@ -6915,6 +6924,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         scanToken++
         sync()
+        if (viewRecenterState.hasPendingWallSnap() && appliedScanToken == scanToken) {
+            viewRecenterState.consumePendingWallSnap()
+            val line = resnapPortholesToNearestWalls.invoke()
+            Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 重置视野后的新墙面已应用 → $line")
+        }
     }
 
     /**
@@ -6924,26 +6938,123 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 令牌 +1 触发 `UniverseStage` 重跑扫描。**不阻塞等待**：扫描本身有 10–16 s 的超时，
      * 超时也会给出失败态，不会回到"永远正在扫描"。
      */
-    fun retryRoomScan() {
-        if (roomScanStatus.phase == RoomScanPhase.SCANNING) {
+    fun retryRoomScan(force: Boolean = false, reason: String = "玩家") {
+        if (!force && roomScanStatus.phase == RoomScanPhase.SCANNING) {
             Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 已经在扫描中，忽略重复的重试请求")
             return
         }
+        // 系统回正 / 玩家重扫都可能换了参考系：旧原点与缓存的稳定房间不能再用。
+        stageFrame?.invalidateOrigin()
+        roomMonitor.invalidateStable()
         roomScanStatus = RoomScanStatus.SCANNING
         roomScanRetryToken += 1
-        Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 玩家请求重新扫描（第 ${roomScanRetryToken} 次）")
+        Log.i(
+            TAG_EDITOR_HOST,
+            "ROOM-SCAN: $reason 请求重新扫描（第 $roomScanRetryToken 次，强制=$force）",
+        )
     }
 
-    /** Recenter can occur without pausing the Stage. */
+    /**
+     * 长按 Home（系统回正）自愈入口：头显参考系在一帧内跳变时重置视野。
+     *
+     * Recenter can occur without pausing the Stage，且演示房间 / 无权限时也要能回正，
+     * 所以不要求房间监控正在运行。
+     */
     fun tickRoomScanSelfHeal(nowNanos: Long = System.nanoTime()) {
-        if (usingDemoRoom || !roomMonitor.running) return
         val source = headPose ?: return
         val head = source.current() ?: return
         if (!source.lastReadUsedFallbackPosition &&
             roomMonitor.referenceJump(head.positionM, head.forward, nowNanos)) {
-            Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 头显参考系跳变，重新扫描")
-            retryRoomScan()
+            Log.i(TAG_EDITOR_HOST, "ROOM-SCAN: 头显参考系跳变（系统回正），重置视野")
+            resetViewOnRecenter.invoke()
         }
+    }
+
+    /**
+     * 把所有舷窗重新吸附到最近的墙面，并按设计 §6.2 挤出重叠的真实窗。
+     *
+     * 挂在 `val` lambda 上而不是再加两个成员函数：`PortholeEditorHost` 受
+     * [HostBudgetRules] 的函数数闸约束，这段是组合根编排，几何与挤出去
+     * [resnapRealWindowsToWalls] / [separateRealWindows]。
+     */
+    private val resnapPortholesToNearestWalls: () -> String = resnap@{
+        val services = roomSurfaces ?: return@resnap "舷窗吸附：房间承载面还没就绪"
+        if (services.surfaces.none { it.isWall }) return@resnap "舷窗吸附：当前没有可吸附的墙"
+        val before = registry.snapshot()
+        if (before.isEmpty()) return@resnap "舷窗吸附：当前没有舷窗"
+        val after = resnapRealWindowsToWalls(before, services.surfaces, currentEyePositionM())
+        if (after != before) {
+            registry.restore(after, registry.peekNextId())
+            session.clearHistory()
+        }
+        val moved = after.zip(before).filter { (new, old) -> new != old }.map { it.first.id }
+        val extruded =
+            after.filter { record ->
+                !record.isVirtual && !record.isAttachedToWall && record.id in moved
+            }.map { it.id }
+        portholeAperturesDirty = true
+        refreshPortholeApertures(reason = "重置视野", force = true)
+        val line =
+            "舷窗吸附：移动 ${moved.size} 扇${moved.ifEmpty { emptyList() }.joinToString("") { " #$it" }}" +
+                " · 挤出重叠 ${extruded.size} 扇${extruded.joinToString("") { " #$it" }}"
+        Log.i(TAG_EDITOR_HOST, line)
+        line
+    }
+
+    /**
+     * 长按 Home 回正后的整机重置（系统参考系已经跳变时调用）。
+     *
+     * 顺序：
+     * 1. 清掉旧 Stage→内容原点缓存，按**新头姿**把锚点模型摆到眼前 0.5 m；
+     * 2. 中止所有抓握 / 布置预览，收起除舷窗外的全部家具与召唤物
+     *    （唱片机 `dismiss()` 内部会 `stopAll()` 立即停播）；
+     * 3. 立刻按现有墙面吸附舷窗（重叠者按 §6.2 朝玩家挤出），并落盘一次布局；
+     * 4. 强制触发房间完整重扫（丢弃稳定缓存、重读 mesh 与墙壁）；扫描落地后再吸附一次，
+     *    保证新墙几何下的位置正确。
+     *
+     * @return 一行读数（同时写日志，便于 `recenter` 调试通道与 logcat 取证）
+     */
+    private val resetViewOnRecenter: () -> String = reset@{
+        stageFrame?.invalidateOrigin()
+        val viewer = baseViewerPose()
+        navAnchorDrag.reset()
+        navAnchorHandGrab.release()
+        navAnchorGripOverride = false
+        navAnchorGrabLogged = false
+        navAnchorPositionM =
+            recenterAnchorPosition(viewer.eyeM, viewer.forward, RECENTER_ANCHOR_FORWARD_M)
+        navSphereSettings.setAnchorVisible(true)
+
+        cancelHudPlacement("重置视野")
+        hudDeployedItems.clear()
+        setTabletVisible(false)
+        setCockpitGearVisible(false)
+        applyChartPresentation(deployingNow = false)
+        deployRecordPlayer(false)
+        setTelescopeDeployed(false)
+        companion?.dismiss()
+        companion?.clearFlower()
+        viewRecenterState.markEgressHatchStowed()
+        egressHatchRig?.setVisible(false)
+        egressPromptRig?.hide()
+        egressPromptWasVisible = false
+
+        tabletGrab.cancel()
+        telescopeGrab.cancel()
+        furnitureGrab.cancel()
+        egressPadGrab.cancel()
+        cabinPortholeGrab.release()
+        hudHubGrab.reset()
+        immersiveGestureTracker.reset()
+        sampleCabinLayout(flush = true)
+
+        val anchor = navAnchorPositionM?.let { "(${formatMeters(it.x)}, ${formatMeters(it.y)}, ${formatMeters(it.z)})" } ?: "未就绪"
+        val snapLine = resnapPortholesToNearestWalls.invoke()
+        viewRecenterState.markPendingWallSnap()
+        retryRoomScan(force = true, reason = "重置视野")
+        val line = "RECENTER: 锚点=$anchor 物体=已收起 $snapLine · 房间重扫=已请求"
+        Log.i(TAG_EDITOR_HOST, line)
+        line
     }
 
     /**
@@ -7216,6 +7327,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 新增条数（0 = 不需要补 / 表里已有 / 不是星图目标）
      */
     private fun registerChartGroupForLock(session: FlightSession, target: WarpTarget): Int {
+        if (target.id.startsWith(SkyPositions.PREFIX)) return session.addWarpTargets(listOf(target))
         val pgc = StarMapTargets.pgcOf(target.id) ?: return 0
         val group = starMapHost.catalog?.groupOf(pgc) ?: return 0
         // 关闭虚拟天体时只并入群本身（`targetsOf` 不再造成员星系 / 行星系），
@@ -7248,8 +7360,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 目标；不是星图 id / 星表未就绪 / 群不在表里时返回 `null`
      */
     private fun chartTargetById(id: String): WarpTarget? {
+        if (id.startsWith(SkyPositions.PREFIX)) return starMapHost.catalog?.positions?.get(id)?.target()
         val pgc = StarMapTargets.pgcOf(id) ?: return null
-        val group = starMapHost.catalog?.groupOf(pgc) ?: return null
+        if (starMapHost.catalog?.groupOf(pgc) == null) return null
         // 与目标表用同一个开关：关闭虚拟天体时 `targetsOf` 只给群本身，
         // 于是 `/g0` `/s0` 这种成员 id 在真实模式下解析不出来 —— 这是**预期的**（那种层级不存在）
         return ChartFlightMap.path(id, starMapHost.catalog, universeDataSettings.virtualBodiesEnabled)
@@ -8275,6 +8388,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 retryRoomScan()
                 "room retry：已请求重扫（${roomScanStatus.readout()}）"
             }
+            DebugCommand.ViewRecenter -> resetViewOnRecenter.invoke()
             DebugCommand.RoomScanUseDemo -> {
                 useDemoRoom()
                 "room demo：${roomScanStatus.readout()}"
@@ -8629,65 +8743,80 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
 
     // ------------------------------------------------------------ 星图搜索 / 书签（缺口 #20）
 
-    fun updateStarMapQuery(value: String) {
-        starMapQuery = value.filter { it in '0'..'9' }.take(StarMapSearch.MAX_QUERY_DIGITS)
-        starMapNotice = null
+    val skySearch: SkySearchController by lazy {
+        SkySearchController(appContext, starMapScope,
+            catalog = { starMapHost.catalog },
+            catalogReady = { starMapHost.catalogReady },
+            catalogFailed = { starMapHost.catalogUnavailable },
+            bodies = { navigationBodies },
+            virtual = { universeDataSettings.virtualBodiesEnabled },
+            flightLockId = { navigationLockedTarget?.id },
+            onSelect = ::selectSearchResult,
+            onLocate = ::locateShipOnChart,
+        )
     }
 
-    /**
-     * 数字键盘按下一个键。
-     *
-     * @param digit 单个数字字符（`"0"`–`"9"`）；非数字 / 多位时忽略并回一行说明
-     * @return 一行给人看的结果
-     */
-    fun appendStarMapQueryDigit(digit: String): String {
-        val key = digit.trim()
-        if (key.length != 1 || !key[0].isDigit()) {
-            return "星图：忽略非数字按键「$digit」"
+    private fun locateShipOnChart(): String {
+        val location = flight?.location ?: return "飞船位置尚未就绪"
+        if (HudInventoryItem.STAR_MAP !in hudDeployedItems) toggleHudInventoryItem(HudInventoryItem.STAR_MAP)
+        if (HudInventoryItem.STAR_MAP !in hudDeployedItems) return "星图尚未就绪"
+        val ok = if (immersiveChartActive) immersiveChartHost.locateShip() else starMapHost.locateShip(location)
+        return if (ok) "已定位飞船 · " + location.describe() else "暂时没有可用的飞船坐标"
+    }
+
+    private fun selectSearchResult(hit: SkySearchIndex.Match): String {
+        val session = flight ?: return "飞行会话尚未就绪"
+        val id = hit.position?.id ?: hit.id
+        if (hit.card?.uid == id) return "仅资料 · " + hit.label
+        val body = session.systemBodyList().firstOrNull { it.id == id }
+        val solar = SkySearchIndex.solarBodies.firstOrNull { it.id == id }
+        val destination = solar?.parentId ?: id
+        val chartOnly = id == ImmersiveStructure.MICROWAVE_BACKGROUND_ID ||
+            id == ImmersiveStructure.OBSERVABLE_UNIVERSE_ID ||
+            id == HomeGalaxy.ID && session.location.galaxyId == id
+        if (chartOnly) {
+            if (!immersiveChartActive) return "当前使用桌面星图"
+            if (immersiveChartHost.releaseSearchFocus(id)) return "已取消选中 " + hit.label
+            if (!immersiveChartHost.visible) toggleHudInventoryItem(HudInventoryItem.STAR_MAP)
+            return if (immersiveChartHost.focusTarget(id)) "星图已选中 " + hit.label else "请等待星图过渡结束"
         }
-        if (starMapQuery.length >= StarMapSearch.MAX_QUERY_DIGITS) {
-            return "星图：查询最多 ${StarMapSearch.MAX_QUERY_DIGITS} 位（要换一段请先清空）"
+        if (session.warp.phase != WarpPhase.IDLE || routeRunInfo.running) return "请先停止跃迁或自动驾驶"
+        if (skySearch.lockedId() == hit.id && session.navigationTarget() != null) {
+            if (!applyPlayerLock(session, null)) return "未能解除锁定 · " + hit.label
+            if (immersiveChartActive) immersiveChartHost.releaseSearchFocus(id)
+            return "已解除锁定 " + hit.label
         }
-        starMapQuery += key
-        starMapNotice = null
-        return "星图查询 → $starMapQuery"
-    }
-
-    /**
-     * 数字键盘退格。
-     *
-     * @return 一行给人看的结果
-     */
-    fun backspaceStarMapQuery(): String {
-        if (starMapQuery.isEmpty()) return "星图：查询已经是空的"
-        starMapQuery = starMapQuery.dropLast(1)
-        starMapNotice = null
-        return if (starMapQuery.isEmpty()) "星图：查询已清空" else "星图查询 → $starMapQuery"
-    }
-
-    /**
-     * 清空查询（键盘上的「清空」键）。
-     *
-     * @return 一行给人看的结果
-     */
-    fun clearStarMapQuery(): String {
-        if (starMapQuery.isEmpty()) return "星图：查询已经是空的"
-        starMapQuery = ""
-        starMapNotice = null
-        return "星图：查询已清空"
-    }
-
-    private var navWaypoints by mutableStateOf(starMapNavStore.readWaypoints())
-
-    fun toggleNavWaypoint(id: String) {
-        val current = navWaypoints
-        if (!current.contains(id) && current.size >= current.capacity) {
-            starMapNotice = "星图标记已满（最多 ${current.capacity} 个）"
-            return
+        val remoteBody = solar?.takeIf { session.location.systemId != SolarSystem.ID }
+        if (HomeReturnTargets.isReturnTarget(destination) && session.location.systemId != SolarSystem.ID) {
+            // 即使只是在两个外部星系之间换了位置，也要重算返航方向。
+            val position = chartPositionLyOf(session) ?: session.intergalacticPositionLy()
+            val origin = position?.takeIf { it.lengthLy > UniversalPosition.ORIGIN_TOLERANCE_LY }
+                ?: HomeReturnTargets.estimatedOrigin(session.location.systemId ?: HomeGalaxy.ID,
+                    cruiseStarDirection ?: Vec3.FORWARD)
+            updateHomeReturnTargets(session, origin, force = true)
         }
-        navWaypoints = if (current.contains(id)) current.remove(id) else current.add(id)
-        starMapNavStore.writeWaypoints(navWaypoints)
-        starMapNotice = null
+        val target = body ?: if (id == SolarSystem.ID && session.location.systemId == SolarSystem.ID) {
+            session.systemBodyList().firstOrNull { it.kind.isSystemCenter }
+        } else resolveTargetById(destination)
+        if (target == null) return "目标位置尚未就绪 · " + hit.label
+        if (!applyPlayerLock(session, target)) return "锁定失败 · " + hit.label
+        if (id == SolarSystem.ID && remoteBody == null && routeDraft.waypointAt(0)?.systemId == id &&
+            session.location.systemId != SolarSystem.ID
+        ) {
+            routeBook.save(RouteDraft(listOf(target.flyby()) + routeDraft.waypoints.drop(1)))
+        } else if (remoteBody != null) {
+            // 飞控先锁系，航线首站保留实际天体。到站后 RouteTravel 用本系表接管。
+            val next = routeWithAim(routeDraft, remoteBody, null)
+            if (next != routeDraft) routeBook.save(next)
+        }
+        skySearch.rememberRow(hit.id)
+        recordStarMapHistory(target.id)
+        if (immersiveChartActive) immersiveChartHost.focusTarget(id, body ?: remoteBody)
+        return "已锁定 " + hit.label + when {
+            remoteBody != null -> " · 经太阳系返航"
+            hit.id != id -> " · 前往宿主行星系 " + target.name
+            else -> ""
+        }
     }
 
     /**
@@ -8803,57 +8932,19 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @return 一行给人看的结果
      */
     fun lockStarMapTargetByQuery(query: String): String {
-        val catalog = starMapHost.catalog
-        if (catalog == null) {
-            val result =
-                if (starMapHost.catalogUnavailable) "星图：失败，星系群表载入失败"
-                else "星图：失败，星系群表还在载入"
-            starMapNotice = result
-            return result
+        if (skySearch.query != query) {
+            val catalog = starMapHost.catalog
+            val id = catalog?.let { StarMapSearch.hitOf(query, it, universeDataSettings.virtualBodiesEnabled) }
+            if (id != null) return lockStarMapTarget(id.target.id)
+            skySearch.submit(query)
         }
-        val virtualBodies = universeDataSettings.virtualBodiesEnabled
-        val byId = StarMapSearch.hitOf(query, catalog, virtualBodies)?.target?.id
-        if (byId != null) return lockStarMapTarget(byId)
-        val first =
-            StarMapSearch.search(catalog, query, limit = 1, virtualBodies = virtualBodies)
-                .firstOrNull()
-        if (first == null) {
-            val result = "星图：查询「$query」没有命中"
-            starMapNotice = result
-            return result
-        }
-        return lockStarMapTarget(first.target.id)
+        if (skySearch.pending) return skySearch.report()
+        return skySearch.results.firstOrNull()?.let(skySearch::select) ?: skySearch.report()
     }
 
-    /**
-     * 星图搜索的文本读数（`starmap search`）。
-     *
-     * 与平板列表读同一个纯函数（[starMapSearchRows]），所以命令里看到的顺序 / 距离 / ETA
-     * 就是面板上那一屏的内容。
-     *
-     * @param query 查询串
-     * @return 多行文本（每行 `rank id 名称 距离 · ETA`）
-     */
     fun starMapSearchReport(query: String): String {
-        val catalog = starMapHost.catalog
-            ?: return "星图搜索「$query」：星系群表还没就绪（${ReadoutTexts.Chinese.starMapMessage(starMapHost.status)}）"
-        val rows =
-            starMapSearchRows(
-                catalog = catalog,
-                query = query.trim(),
-                lockedId = navigationLockedTarget?.id,
-                limit = StarMapSearch.DEFAULT_LIMIT,
-                virtualBodies = universeDataSettings.virtualBodiesEnabled,
-            )
-        val header = "星图搜索「$query」命中 ${rows.size} 条"
-        if (rows.isEmpty()) return "$header：无"
-        val lines =
-            rows.mapIndexed { index, row ->
-                val lockMark = if (row.locked) " [已锁定]" else ""
-                "${index + 1}. ${row.label} — ${row.detailText()}$lockMark (${row.id})"
-            }
-        Log.i(TAG_EDITOR_HOST, "$header：${rows.first().id} …")
-        return (listOf(header) + lines).joinToString("\n")
+        if (skySearch.query != query) skySearch.submit(query)
+        return skySearch.report()
     }
 
     /**
@@ -10933,6 +11024,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val galaxies =
             VoidSkyLayout.galaxiesOf(cluster, membersOfCluster(cluster))
         appliedSkyProfile = SkyProfile.VOID
+        appliedVoidClusterId = null
         appliedProceduralGalaxyId = null
         val apply = { applySkyProfileNow(SkyProfile.VOID, galaxies) }
         val accepted = requestSkySwap(apply = apply)
@@ -11218,6 +11310,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 而本对象已经销毁、再也没有人会关它 ⇒ 每拆一次舷窗宿主就泄漏一个常驻线程（BUG-0073）。
         // "重新可用"的语义由新实例自己的字段初值负责（见字段声明）。
         hudTextureExecutor.shutdownNow()
+        performanceHud.close()
         // hud-2 的真实 3D 模型：网格 / 材质由本宿主注册，必须先于内容容器拆掉
         runCatching { hudCelestialRig?.close() }
             .onFailure { Log.w(TAG_EDITOR_HOST, "HUD-2 3D 模型释放失败 -> ${it.message}") }
@@ -11822,6 +11915,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 缺键 = 场景未就绪，或该块的网格 / 材质建不出来（缺一块不影响其余三块与飞行）。
      */
     private val hudPanels = EnumMap<HudPanelSlot, HudPanelEntity>(HudPanelSlot::class.java)
+    private val performanceHud = PerformanceHud()
 
     /** 四块面板当前（阻尼后）的姿态。缺键 = 还没算过（首帧直接跟到目标）。 */
     private val hudPanelPoses = EnumMap<HudPanelSlot, HudPanelPose>(HudPanelSlot::class.java)
@@ -12424,15 +12518,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     var navigationSystemLabel: String? by mutableStateOf(null)
         private set
 
-    /**
-     * 平板导航页「星图」区的数字键盘输入（缺口 #20）。
-     *
-     * 为什么是主机上的状态而不是面板里的 `remember`：调试指令（`starmap search`）与
-     * 面板按键要写**同一份**输入，否则 adb 验过的与玩家按键的不是一条路径。
-     */
-    var starMapQuery: String by mutableStateOf("")
-        private set
-
     /** 书签本体（Compose 状态）；对外只经 [starMapBookmarks] 暴露。 */
     private var starMapBookmarksState: StarMapTargetList by
         mutableStateOf(StarMapTargetList.empty(StarMapTargetList.BOOKMARK_CAPACITY))
@@ -12471,87 +12556,6 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         private set(value) {
             starMapHistoryState = value
-        }
-
-    /** 星图区快照的缓存键：任何一项变了都要重建行（但滚动 / 别的状态变化不必重建）。 */
-    private data class StarMapNavSectionKey(
-        val query: String,
-        val bookmarks: StarMapTargetList,
-        val history: StarMapTargetList,
-        val lockedId: String?,
-        val catalogReady: Boolean,
-        val catalogUnavailable: Boolean,
-        val virtualBodies: Boolean,
-        val notice: String?,
-        /** 界面语言：专名映射（`星系群 PGC` → `cluster PGC`）随它变，必须进键。 */
-        val language: AppLanguage,
-    )
-
-    private var starMapNavSectionKey: StarMapNavSectionKey? = null
-
-    private var starMapNavSectionCache: StarMapNavSectionState = StarMapNavSectionState()
-
-    /**
-     * 平板导航页「星图」区要画的全部内容（搜索结果 / 书签 / 历史 / 反馈）。
-     *
-     * ## 为什么按 key 缓存
-     *
-     * 解析书签 / 历史要逐条回星表取目标（每条都会展开该群的成员）。导航页滚动时
-     * Compose 会重跑内容 lambda，若每次都重建这几十条，滚动会掉帧。
-     * key 里**只放会影响内容的量**，于是滚动不重建、锁定 / 输入 / 星表就绪才重建。
-     */
-    val starMapNavSection: StarMapNavSectionState
-        get() {
-            val catalog = starMapHost.catalog
-            val virtualBodies = universeDataSettings.virtualBodiesEnabled
-            val key =
-                StarMapNavSectionKey(
-                    query = starMapQuery,
-                    bookmarks = navWaypoints,
-                    history = starMapHistory,
-                    lockedId = navigationLockedTarget?.id,
-                    catalogReady = starMapHost.catalogReady,
-                    catalogUnavailable = starMapHost.catalogUnavailable,
-                    virtualBodies = virtualBodies,
-                    notice = starMapNotice,
-                    language = languageSettings.language,
-                )
-            if (key != starMapNavSectionKey) {
-                starMapNavSectionKey = key
-                val texts = readoutTextsOf(key.language)
-                starMapNavSectionCache =
-                    StarMapNavSectionState(
-                        query = key.query,
-                        hits =
-                            starMapSearchRows(
-                                catalog = catalog,
-                                query = key.query,
-                                lockedId = key.lockedId,
-                                virtualBodies = virtualBodies,
-                                texts = texts,
-                            ),
-                        bookmarks =
-                            starMapListRows(
-                                catalog = catalog,
-                                ids = key.bookmarks.ids.asReversed(),
-                                lockedId = key.lockedId,
-                                virtualBodies = virtualBodies,
-                                texts = texts,
-                            ),
-                        history =
-                            starMapListRows(
-                                catalog = catalog,
-                                ids = key.history.ids,
-                                lockedId = key.lockedId,
-                                virtualBodies = virtualBodies,
-                                texts = texts,
-                            ),
-                        notice = key.notice,
-                        catalogReady = key.catalogReady,
-                        catalogUnavailable = key.catalogUnavailable,
-                    )
-            }
-            return starMapNavSectionCache
         }
 
     /**
@@ -15613,6 +15617,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val heightM = HudDeckSpec.panelHeightMeters()
         val nowSeconds = System.nanoTime() * NANOS_TO_SECONDS
         applyHudAutoOrient(viewer, nowSeconds, deltaSeconds)
+        performanceHud.place(
+            content, viewer.eyeM, hudDeckAzimuthDegrees, hudDeckElevationOffsetDegrees,
+            deltaSeconds, hudPanelHidden, hudTextureExecutor,
+        )
         // 整块隐藏（`hud hide`）不走动画：玩家要的是"立刻看不到 HUD"，不是"看它收进去"。
         // 四屏各自的开合进度由 [HudDeckRuntime] 逐槽持有，这里只取本帧的露出比例。
         val revealBySlot = EnumMap<HudPanelSlot, Float>(HudPanelSlot::class.java)
@@ -16020,6 +16028,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 }
             }
         }
+        if (!bound) performanceHud.pump()
         // 冷启动预烘焙算完成：四块面板都已有贴图（`redrawHudIfDue` 见标记就停止提交）
         if (!hudPrebakedWhileCollapsed && !hudPanelExpanded && hudHubUploaded) {
             val allPanelsReady =
@@ -17085,6 +17094,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // 照飞行目标写会让页面在途中把"星系团 A"改成"星系 B"（2026-11-15）
         val locked = session.navigationTarget() ?: session.warpTarget()
         if (locked?.id != navigationLockedTarget?.id) {
+            skySearch.rememberRow(null)
             if (cockpitScreenNotice?.startsWith("导航：") == true) cockpitScreenNotice = null
             if (starMapNotice?.startsWith("星图：已锁定") == true) starMapNotice = null
         }
@@ -18470,6 +18480,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             append(if (hudPanelHidden) "隐藏" else "${hudRuntime.expandedSlots().size}/4 屏展开")
             append(" 实体=")
             append("${hudPanels.size}/4")
+            append(" ").append(performanceHud.status())
             append(" 开合=")
             append(describeHudPortals())
             append(" 球=")
@@ -23077,9 +23088,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // **飞越不在这张表里**：它层级不变，换天就是错的（缺口 #7 的"未换天"）。
         when {
             arrivals.isNotEmpty() -> applySkyProfileOf(session, "抵达")
-            waypoints.isNotEmpty() -> applySkyProfileOf(
-                session, "航点下潜", flashSwap = waypoints.last().arrived.kind != WarpTargetKind.GALAXY_CLUSTER,
-            )
+            waypoints.isNotEmpty() -> applySkyProfileOf(session, "航点下潜")
             voidExits.isNotEmpty() -> applySkyProfileOf(session, "空中退出")
             // 只有飞越：什么都不换，只写一行日志（已在上面写过）
             else -> Unit
@@ -23172,14 +23181,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         session: FlightSession,
         reason: String,
         flashSwap: Boolean = true,
+        location: WarpLocation = session.location,
     ) {
-        val profile = skyProfileOf(session.location, warpShear = warpShearActive)
+        val profile = skyProfileOf(location, warpShear = warpShearActive)
         // 程序化档的天图是"这一片天"的全部内容，换个星系就必须换一张：
         // 所以判重不能只比剖面，还要比它对应的星系 id
         val proceduralGalaxyId =
-            if (profile.usesProceduralBackdrop) session.location.galaxyId else null
+            if (profile.usesProceduralBackdrop) location.galaxyId else null
         val previous = appliedSkyProfile
-        if (profile == previous && proceduralGalaxyId == appliedProceduralGalaxyId) return
+        // 虚空档也有目的地。团外与团内共用黑底，但团成员必须在白闪下换入。
+        val voidClusterId = location.clusterId.takeIf { profile == SkyProfile.VOID }
+        if (profile == previous && proceduralGalaxyId == appliedProceduralGalaxyId &&
+            (profile != SkyProfile.VOID || voidClusterId == appliedVoidClusterId)
+        ) return
+        appliedVoidClusterId = voidClusterId
         appliedSkyProfile = profile
         appliedProceduralGalaxyId = proceduralGalaxyId
         // 烘焙是秒级 CPU 活：请求要**在闪光之前**发出，那 0.3 s 也能白赚一段。
@@ -23195,7 +23210,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             Log.i(TAG_EDITOR_HOST, "SKY-PROFILE: 开局为${profile.label}（$reason）")
             return
         }
-        val galaxies = if (profile == SkyProfile.VOID) voidGalaxiesOf(session.location) else emptyList()
+        val galaxies = if (profile == SkyProfile.VOID) voidGalaxiesOf(location) else emptyList()
         val apply = { applySkyProfileNow(profile, galaxies, proceduralGalaxyId) }
         // 疾驰档进出不用白闪：那一段窗外本来没有天球，白闪会把"速度感"剪成一次跳跃
         val accepted = if (flashSwap) requestSkySwap(apply = apply) else false
@@ -23203,14 +23218,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         Log.i(
             TAG_EDITOR_HOST,
             "SKY-PROFILE: ${previous?.label ?: "-"} -> ${profile.label}（$reason）" +
-                " 所在=${session.location.describe()} 团成员星系=${galaxies.size}" +
+                " 所在=${location.describe()} 团成员星系=${galaxies.size}" +
                 " 天图星系=${proceduralGalaxyId ?: "-"} " +
                 "闪光切换=$accepted 深空亮度=×${"%.2f".format(profile.deepSkyBrightnessScale)}",
         )
         // TRACE-PROBE(P01) 背景天空球（窗外剖面）切换：这是"切换了几次背景天空球"的计数点。
         FlightTrace.event(TraceChannel.SKY, TraceCounters.SKY_PROFILE_SWITCH) {
             "剖面 ${previous?.label ?: "-"} → ${profile.label} 原因=$reason " +
-                "所在=${session.location.describe()} 团成员星系=${galaxies.size} " +
+                "所在=${location.describe()} 团成员星系=${galaxies.size} " +
                 "天图星系=${proceduralGalaxyId ?: "-"} 闪光切换=$accepted"
         }
     }
@@ -23661,7 +23676,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /**
      * 跃迁逼近 + 天空交接（每帧一次，P3）。
      *
-     * 星系团只做航点，下一程从远方光点到贴脸都缩放同一颗立体星系。
+     * 团航段展示团，星系航段展示星系。同星系短跳无须重演。
      * 预烘在途中开始，白闪峰值才提交目的地天空。
      *
      * @param session 飞行会话（只读跃迁时钟与目标方向）
@@ -23674,18 +23689,20 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val demoGalaxyId = approachDemo.galaxyId
         val destinationGalaxyId =
             demoGalaxyId ?: landing?.location?.galaxyId ?: target?.let { destinationGalaxyIdOf(it) }
-        val destinationDirection =
-            if (demoGalaxyId != null) demoApproachDirection(currentViewerPose().eyeM)
-            else landing?.centerDirection ?: target?.direction
         val clusterId = if (demoGalaxyId != null) demoGalaxyId.takeIf { StarMapTargets.isClusterId(it) }
             else target?.takeIf { it.kind == WarpTargetKind.GALAXY_CLUSTER }?.id
+        val destinationDirection = when {
+            demoGalaxyId != null -> demoApproachDirection(currentViewerPose().eyeM)
+            clusterId != null -> target?.direction
+            else -> landing?.centerDirection ?: target?.direction
+        }
         val presentationId = demoGalaxyId ?: WarpSkyHandoff.presentationId(
             clusterId, destinationGalaxyId, session.location.galaxyId,
         )
         val secondsLeft = if (demoGalaxyId != null) approachDemo.secondsLeft() else session.approachPerformanceSecondsLeft()
         val duration = if (demoGalaxyId != null) WarpApproachTimeline.WINDOW_SECONDS
             else session.approachPerformanceSeconds() ?: WarpApproachTimeline.WINDOW_SECONDS
-        val swapDue = presentationId != null && clusterId == null &&
+        val swapDue = presentationId != null &&
             WarpApproachTimeline.stageOf(secondsLeft, duration) == WarpApproachStage.SKY_SWAP
         val decision =
             WarpSkyHandoff.decide(
@@ -23703,20 +23720,25 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 overshot = demoGalaxyId == null && session.warp.overshot,
                 matchingSecondsLeft = session.warp.matchingSecondsLeft,
                 alreadyAppliedProceduralGalaxyId = appliedProceduralGalaxyId,
+                clusterId = if (demoGalaxyId == null) clusterId else null,
             )
         decision.prefetchGalaxyId?.let { GalaxySkyTextureCache.request(it) }
 
         val approach = advanceWarpApproach(
-            session, presentationId, destinationDirection, endsWithSkySwap = clusterId == null,
+            session, presentationId, destinationDirection, clusterId = clusterId,
             secondsLeft = secondsLeft ?: decision.distantHalfAngleDeg?.let { duration },
             durationSeconds = duration,
         )
+        decision.commitClusterId?.let { id ->
+            applySkyProfileOf(session, "团内白闪", location = WarpLocation(clusterId = id))
+        }
+        if (demoGalaxyId == null && swapDue && !session.warp.overshot && presentationId == HomeGalaxy.ID) {
+            applySkyProfileOf(session, "返航白闪", location = WarpLocation(galaxyId = HomeGalaxy.ID))
+        }
         val commitId = decision.commitProceduralGalaxyId
         if (commitId != null && (warpSkyCommitRequestedGalaxyId != commitId || appliedProceduralGalaxyId != commitId)) {
             commitDestinationProceduralSkyAtWindow(commitId)
         }
-        // 经过团航点时继续保留红移，避免在转入成员星系之前闪回原色。
-        if (demoGalaxyId == null && clusterId != null && session.warp.isInTransit) return 1f
         return WarpSkyHandoff.arrivalCurtain(approach)
     }
 
@@ -24132,7 +24154,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         session: FlightSession,
         presentationId: String?,
         destinationDirection: Vec3?,
-        endsWithSkySwap: Boolean,
+        clusterId: String?,
         secondsLeft: Double?,
         durationSeconds: Double,
     ): WarpApproachVisual? {
@@ -24157,10 +24179,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                     useShaderDisk = galaxyDiskUsesShader,
                     deepSkyAtlasProvider = { sharedDeepSkyAtlasTexture(appContext) },
                 ).also { warpApproachRig = it }
-        // 仅独立的团演示保留成员点云，实飞过站不播第二段贴脸。
-        val clusterMemberCount = if (demo && StarMapTargets.isClusterId(galaxyId)) {
-            warpTargeting?.childrenOf(galaxyId)?.size ?: 0
-        } else null
+        val clusterMemberCount = clusterId?.let { warpTargeting?.childrenOf(it)?.size ?: 0 }
         val lens = WarpLens.projectionStrength(if (demo) ThrottleTier.JUMP_GROUP else session.tier())
         if (clusterMemberCount != null) {
             rig.prepareCluster(galaxyId, clusterMemberCount, lens)
@@ -24193,7 +24212,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             WarpSkyHandoff.approachHalfAngleDegrees(WarpSkyHandoff.approachProgress(session.warp.matchingSecondsLeft))
         }
         val haloHalfAngleDeg = WarpSkyHandoff.windowPointAngle(baseAngle, secondsLeft, durationSeconds)
-        logApproachStageTableIfChanged(galaxyId, endsWithSkySwap = endsWithSkySwap)
+        logApproachStageTableIfChanged(galaxyId)
         val visual =
             rig.advance(
                 secondsLeft = secondsLeft,
@@ -24201,15 +24220,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 eyeM = viewer.eyeM.toVector3(),
                 gazeForwardM = (direction ?: viewer.forward).toVector3(),
                 durationSeconds = durationSeconds,
-                endsWithSkySwap = endsWithSkySwap,
+                skyRadiusM = space?.backgroundRadiusM ?: portholeSkyRadiusM,
             )
         approachFlashCover = visual.flashCover * debugApproachFlashFade()
         pushSkyCoverOpacity()
         // 演示走完就自动收尾：不手动停，模型会留在窗外而且时钟会跑成负数。
         // 白闪峰值要**多留一会儿**再淡出：真实路径此刻换天，硬切被换天掩盖了；
         // 演示不换天，不留这两段就根本看不到"闪白"（1 fps 下只有一帧机会）
-        // 只有换天演示需要额外的白闪停留与淡出。过站在主段末帧结束。
-        val flashTail = if (endsWithSkySwap) DEMO_FLASH_HOLD_SECONDS + DEMO_FLASH_FADE_SECONDS else 0.0
+        val flashTail = DEMO_FLASH_HOLD_SECONDS + DEMO_FLASH_FADE_SECONDS
         if (demo && approachDemo.elapsed() >= durationSeconds + flashTail) {
             Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 演示走完（星系=$galaxyId），收尾")
             stopDebugApproach()
@@ -24217,32 +24235,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         return visual
     }
 
-    /**
-     * 段表换了就留一行日志：`WARP-APPROACH: 段表=含换天 / 过站（本段不换天） 目标=…`。
-     *
-     * ## 为什么要单独一条
-     *
-     * 修复前两段抵达演出长得一样（[BUG-0159](../../../docs/bugs/BUG-0159-warp-two-leg-approach-duplicated.md)），
-     * 事后只能靠"数 `段=` 序列里有没有 `拉线闪白`"来反推是哪一套。写一行显式读数之后，
-     * 复测时一眼就能看出"这一段本来就该没有白闪"。
-     *
-     * @param galaxyId 本段的目标 id（团航点给的是团 id，不是星系 id）
-     * @param endsWithSkySwap 本段到站时是否会换天
-     */
-    private fun logApproachStageTableIfChanged(galaxyId: String, endsWithSkySwap: Boolean) {
-        if (approachStageTableLoggedGalaxyId == galaxyId &&
-            approachStageTableLoggedSkySwap == endsWithSkySwap
-        ) {
-            return
-        }
+    private fun logApproachStageTableIfChanged(galaxyId: String) {
+        if (approachStageTableLoggedGalaxyId == galaxyId) return
         approachStageTableLoggedGalaxyId = galaxyId
-        approachStageTableLoggedSkySwap = endsWithSkySwap
-        val table = if (endsWithSkySwap) "含换天（贴脸→拉线→白闪→换天）" else "过站（原地放大、不白闪）"
-        Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 段表=$table 目标=$galaxyId")
-        // TRACE-PROBE(P04) 星系逼近模型登台：记录"这一趟渲染了哪些星系"。
+        Log.i(TAG_EDITOR_HOST, "WARP-APPROACH: 段表=含换天（放大→白闪→换天） 目标=$galaxyId")
         FlightTrace.event(TraceChannel.GALAXY, TraceCounters.GALAXY_APPROACH) {
-            "星系逼近登台 目标=$galaxyId 段表=" +
-                if (endsWithSkySwap) "含换天" else "过站"
+            "跃迁逼近 目标=$galaxyId 段表=含换天"
         }
     }
 
@@ -24478,6 +24476,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         galaxyDepartureRig = rig
         // 演示不真的改层级，但要把窗外切到虚空档 —— 不然模型会叠在内部天图上
         appliedSkyProfile = SkyProfile.VOID
+        appliedVoidClusterId = null
         appliedProceduralGalaxyId = null
         val location = flight?.location
         val galaxies = if (location == null) emptyList() else voidGalaxiesOf(location)
@@ -24568,11 +24567,11 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val galaxyId = approachDemo.galaxyId ?: return "WARP: 演示启动失败（没有可贴脸的星系）"
         val seconds = WarpApproachTimeline.WINDOW_SECONDS / approachDemo.speed
         if (StarMapTargets.isClusterId(galaxyId)) {
-            return "WARP: 星系团演示开始 目标=$galaxyId 主段=${seconds} s（光点 → 立体点云放大过站，不白闪）"
+            return "WARP: 星系团演示开始 目标=$galaxyId 主段=${seconds} s（光点 → 团成员展开至 150° → 白闪）"
         }
         return "WARP: 逼近演示开始 星系=$galaxyId 倍率=${"%.2f".format(Locale.US, approachDemo.speed)} " +
             "时长=${"%.1f".format(Locale.US, seconds)} s（六段：立体光点 10→6 / 放大 6→3 / 回落曝光 3→2.4 / " +
-            "**原地放大** 2.4→0.6（距离恒 ${"%.1f".format(WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M)} m，" +
+            "**原地放大** 2.4→0.6（球面距离 ${"%.1f".format(space?.backgroundRadiusM ?: portholeSkyRadiusM)} m，" +
             "倍率 1→${"%.1f".format(WarpApproachTimeline.IN_FACE_SCALE)}，点云逐层填充）/ " +
             "拉线 0.6→0.05 / 白闪换天）"
     }
@@ -25342,6 +25341,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         appliedSkyProfile = SkyProfile.PROCEDURAL
         appliedProceduralGalaxyId = galaxyId
+        appliedVoidClusterId = null
         warpSkyCommitRequestedGalaxyId = galaxyId
         GalaxySkyTextureCache.request(galaxyId)
         val apply = {

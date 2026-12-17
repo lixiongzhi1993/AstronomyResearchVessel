@@ -1,13 +1,29 @@
 # docs/musics — 可商用太空氛围音乐素材
 
-- 获取日期：2026-12-15（`earth/` 子目录补充于 2026-12-16）
-- 用途：当前保留的 10 首原版 MP3 收录于[地球示例唱片](../../app/src/main/assets/musicbox/SOURCE.md)。构建时按曲目表读取，不打包本目录中的其他文件。`earth/` 为「约 30 秒史诗感 / 地球近地轨道」候选曲目，尚未接入构建。
+- 获取日期：2026-12-15（`earth/` 子目录补充于 2026-12-16；`startsence/` 子目录 2026-12-17 重新筛选下载）
+- 用途：根目录下 cc0 和 cc-by 的 10 首原版 MP3 收录于[地球示例唱片](../../app/src/main/assets/musicbox/SOURCE.md)。构建还将 `earth/` 中的 Age of Wonder 和 `startsence/` 下列三首启动曲原样打包。其余候选文件不随包发布。
 - 筛选口径：仅收录允许商用的许可（CC0 / CC BY 4.0）
 - 获取方式：原始发布页直链下载，优先取无损（WAV）或作者提供的最高规格文件；未做转码
 - 许可白名单：见 `.cursor/rules/asset-sourcing.mdc`
 
 > 注意：CC BY 4.0 曲目在公开发布 / 参赛 / 上线时必须履行署名义务，署名模板见各条。
 > 文件字节与原始发布版本一致；若修改 / 剪辑后再分发，需按 CC BY 4.0 注明"已修改"。
+
+## startsence/（启动星空与加载界面，2026-12-17 重新筛选）
+
+用途：覆盖「启动星空 → 版权面板 → 加载进度环 → 全黑转场」这一段。随机选曲，黑幕和圆环消失后用 10 秒淡出。
+筛选口径：空灵 / 有史诗感 / 旋律好听，优先含女声或合唱；许可限 CC0 或 CC BY 4.0；按原始发布页直链下载，未剪辑、未转码。
+
+### 曲目清单（全部 CC BY 4.0，可商用，必须署名）
+
+| 文件 | 曲名 | 作者 | 时长 | 人声形态 | 许可 | 原始发布页 | 直接下载来源 | 建议署名 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `Scott Buckley - Wayfarer.mp3` | Wayfarer | Scott Buckley | 222.20 s（3:42） | 女声独唱 + 管弦乐 | CC BY 4.0 | https://www.scottbuckley.com.au/library/wayfarer/ | https://www.scottbuckley.com.au/library/wp-content/uploads/2021/09/sb_wayfarer.mp3 | `'Wayfarer' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au` |
+| `Scott Buckley - The Miracle of Flight.mp3` | The Miracle of Flight | Scott Buckley | 211.85 s（3:31） | 女声 + 管弦乐 | CC BY 4.0 | https://www.scottbuckley.com.au/library/the-miracle-of-flight/ | https://www.scottbuckley.com.au/library/wp-content/uploads/2020/08/sb_themiracleofflight.mp3 | `'The Miracle of Flight' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au` |
+| `Kevin MacLeod - Arcadia.mp3` | Arcadia | Kevin MacLeod（incompetech.com） | 97.57 s（1:37） | 多组合唱，慢速空灵推进 | CC BY 4.0 | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100326 | https://incompetech.com/music/royalty-free/mp3-royaltyfree/Arcadia.mp3 | `"Arcadia" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/` |
+
+> 文件均位于 `docs/musics/startsence/` 下，扁平存放；文件字节与原始直链一致，未做剪辑或转码。
+> 各曲目官方说明要点：Wayfarer 为「适合史诗旅程与起点/终点的女声独唱管弦乐」；The Miracle of Flight 为「带人声的昂扬励志管弦乐」；Arcadia 为「多组合唱慢速空灵推进」。
 
 ## earth/（约 30 秒史诗感候选，用于展现地球近地轨道）
 
@@ -51,20 +67,6 @@
 - wipics — "Public Domain"
 - Indieteur — "Attribution will be appreciated but it isn't required."
 
-### 已移除的 CC0 候选（2026-12-16 由开发人员筛选移除，仅留指针）
-
-以下 7 首曾下载到 `cc0/`，已从目录删除；如需重新取用，可按“直接下载来源”重新下载：
-
-| 原文件 | 作者 | 许可 | 原始发布页 | 直接下载来源 |
-| --- | --- | --- | --- | --- |
-| `TinyWorlds - Space Graveyard.wav` | TinyWorlds | CC0 | https://opengameart.org/content/space-graveyard-ambient-track | https://opengameart.org/sites/default/files/space_graveyard_1.wav |
-| `Umplix - Floating in Space.wav` | Umplix | CC0 | https://opengameart.org/content/floating-in-space | https://opengameart.org/sites/default/files/empty_space.wav |
-| `cinameng - sporiod.wav` | cinameng (James Gargette) | CC0 | https://opengameart.org/content/sporiod | https://opengameart.org/sites/default/files/sporiod.wav |
-| `cinameng - LP-DAAC.mp3` | cinameng (James Gargette) | CC0 | https://opengameart.org/content/lp-daac | https://opengameart.org/sites/default/files/lp-daac.mp3 |
-| `yd - Space Music Out There.ogg` | yd | CC0 | https://opengameart.org/content/space-music-out-there | https://opengameart.org/sites/default/files/OutThere_0.ogg |
-| `yd - Spacelife 14.ogg` | yd | CC0 | https://opengameart.org/content/spacelife-14 | https://opengameart.org/sites/default/files/spacelifeNo14.ogg |
-| `congusbongus - Lost in a bad place.ogg` | congusbongus | CC0 | https://opengameart.org/content/lost-in-a-bad-place-horror-ambience-loop | https://opengameart.org/sites/default/files/lost_2.ogg |
-
 ## cc-by/（CC BY 4.0，可商用，必须署名）
 
 ### Scott Buckley
@@ -92,18 +94,3 @@
 | `Kevin MacLeod - Jellyfish in Space.mp3` | Jellyfish in Space | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1500030 | https://incompetech.com/music/royalty-free/mp3-royaltyfree/Jellyfish%20in%20Space.mp3 | `"Jellyfish in Space" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/` |
 | `Kevin MacLeod - Mesmerizing Galaxy.mp3` | Mesmerizing Galaxy（即 Mesmerizing Galaxy Loop，1:33，无缝循环） | https://incompetech.com/music/royalty-free/index.html?isrc=USUAN2300011 | https://incompetech.com/music/royalty-free/mp3-royaltyfree/Mesmerizing%20Galaxy%20Loop.mp3 | `"Mesmerizing Galaxy" Kevin MacLeod (incompetech.com) Licensed under Creative Commons: By Attribution 4.0 License http://creativecommons.org/licenses/by/4.0/` |
 
-## 未收录（仅留指针）
-
-Pixabay Music（Pixabay Content License）的候选曲目没有直接下载入库：
-
-- 站点对脚本直链返回 403，需要网页登录 / 浏览器交互下载
-- 该许可**不允许把 mp3 原样单独再分发**，且部分曲目标记了 Content ID
-- 曲目列表与会话记录见本次检索结果：
-  - The_Mountain — The Space Ambient: https://pixabay.com/music/ambient-the-space-ambient-144115/
-  - leberch — Space Ambient: https://pixabay.com/music/ambient-space-ambient-509783/
-  - DELOSound — Space Ambient: https://pixabay.com/music/ambient-space-ambient-351305/
-  - Sub_Clair — Space Ambient: https://pixabay.com/music/ambient-space-ambient-638873/
-  - Lexin_Music — Space Ambient Sci-Fi: https://pixabay.com/music/suspense-space-ambient-sci-fi-121842/
-  - 检索入口：https://pixabay.com/music/search/space%20ambient/
-
-galaxy-explorer 自带的三首 Pixabay 曲目（`ambient-space 1.mp3`、`ambient-space 2.mp3`、`the_mountain.mp3`）同样属于 Pixabay Content License，未复制进本目录。

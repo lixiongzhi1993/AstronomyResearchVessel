@@ -1,6 +1,6 @@
 # 驾驶、导航与跃迁（含舱内设施清单）
 
-- 状态：**方案稿，无代码**（第一版飞行已实现，见下面的更新说明）
+- 状态：早期方案与分期记录。现行实现见[飞控](flight-controls.md)、[超巡与跃迁](throttle-tiers-and-warp.md)、[沉浸式星图](immersive-star-map.md)和[航线执行](autopilot.md)。
 - 记录时间：2026-10-30
 - 上位决策：[`ADR-0003`](../architecture/ADR-0003-space-scale-and-coordinates.md)（坐标分层）
 - 配套：[`cockpit-systems.md`](cockpit-systems.md)（舷窗 / 屏 / 操纵台 / 出舱）、
@@ -9,7 +9,7 @@
 
 > **2026-11-01 更新**：本文第一版实现已落地，见 [`flight-controls.md`](flight-controls.md)。
 > 已实现：6 自由度（含**滚转**）、`FlightControl` 操作接口、整墙舷窗、
-> 4K/8K 画质档、平板驾驶台与 HUD。**未实现**：超巡 / 跃迁 / 分级星图 / 重力井限速。
+> 4K/8K 画质档、平板驾驶台与 HUD。当时尚未实现超巡、跃迁、分级星图和重力井限速。
 > 下文 §1.1 里"去掉 roll / 改成 1 个油门 + 1 个航向"是**当时的方案**，
 > 与现在的实现不一致，以 `flight-controls.md` 为准。
 
@@ -206,7 +206,7 @@ ED 里相机固定在飞船上，飞船在宇宙里飞。
 | 星图模型边界 | 壳 × 1.10 ≈ 15323 Mpc，**超出不画** | `StarMapScale.modelBoundaryRadiusMpc` |
 | 沙盘变换 | `P = (P_world − focus) × mapZoom + anchorFocus`，`mapZoom = 开局视半径 / 视半径` | `StarMapScale.sandboxPoint` |
 | 缩放 | 一格 ×2.05，上限开局视半径，下限虚空 9999.99 km / 行星系取景半径 | `StarMapView.zoomedBy` |
-| 瞄准圈 | 钉在沙盘中心；黄圈 = 瞄准，绿圈 = 已锁定。**2026-11-27 起锁定不再冻结视角**：缩放 / 平移 / 旋转都可用（星图按"可抓住的三维物体"对待），只有「定位飞船」「复位」仍锁着（它们会把焦点从锁定目标上抢走） | 负责人 2026-11-13 · 2026-11-15 · 2026-11-27 星图联动 |
+| 瞄准圈 | 钉在沙盘中心；黄圈 = 瞄准，绿圈 = 已锁定。**2026-11-27 起锁定不再冻结视角**：缩放 / 平移 / 旋转都可用（星图按"可抓住的三维物体"对待），「定位飞船」可独立跟随船位，保留飞行目标 | 负责人 2026-11-13 · 2026-11-15 · 2026-11-27 星图联动 |
 | 目标 id | `chart:group/<PGC>[/g0[/s<序号>]]`，`parentId` 串三级 | `StarMapTargets` |
 | 最高跃迁档 | `JUMP_OBSERVABLE`，12.9–129 Mly/s（454 亿 ly ÷ 3600 s 与 ×10） | `ThrottleTier` |
 | 沙盘摆位 | 正前方 `1.05 m`、桌面离**地板** `0.94 m`；地板高度由宿主扫到后 `setFloorHeightM` 告知（**不要假定 Stage 原点在地面**） | `defaultStarMapAnchorM(floorHeightM)` |
@@ -219,7 +219,7 @@ ED 里相机固定在飞船上，飞船在宇宙里飞。
 | 三层共用一套旋转 | 光点、体积雾、微波背景壳的实体四元数都是 `yawPitch(偏航, 俯仰)`；球心各按自己的几何先转到父空间（壳心不再叠 `offsetM`） | `StarMapRig.applyShellPose` |
 | 微波背景壳明暗 | 开局不透明 `1.0`（内部光点 / 絮状结构 / 飞船标记整层不画）；装得进模型边界但有位移或放大 ⇒ `0.50`；装不进 ⇒ **不画**。判据只看焦点位移与放大倍数，**不区分是谁移动的**：定位与手动平移同一条 | `StarMapScale.cmbOpacity` · `interiorVisible` |
 | 飞船位置解析 | 按 **行星系 → 星系 → 星系团** 依次做真解析，取第一个成功的（开局 `"Sol"` 不在星图里 ⇒ 落到银河系原点）；三级都解析不到才隐藏标记，**不拿原点顶替** | `StarMapTargets.positionOfLocation` · `StarMapSandboxHost.shipChartPositionOf` |
-| 定位飞船 | 「定位」只把焦点移到飞船位置：**不改视半径、不改朝向**。定位引发的偏移按上一行判壳的明暗 —— 装不进模型边界就隐藏壳，装得下但有位移就半透明（"定位引发的偏移等同于手动移动星图"，负责人 2026-11-15） | `StarMapControls.locateShip` · `StarMapView.centeredOn` |
+| 定位飞船 | 保留飞控锁定目标，按飞船所在行星系、星系或星系团取景并跟随飞船。手动操作或新目标结束跟随。 | `StarMapSandboxHost.locateShip` · `ImmersiveStarMapHost.locateShip` |
 | 飞船位置标记 | 常规 = 绿色线框轮廓（内部透明）；巡航 / 跃迁途中 = 红色半透明实心；超出模型边界、不知道飞船位置、或**微波背景壳不透明**时**不画**（最后一条与光点、絮状结构共用 `interiorVisible`，负责人 2026-11-15）。位置跟着沙盘转，朝向始终对着玩家。实体缩放半径 = 瞄准圈半径 × 0.82 × √2（≈ 1.16 倍圈半径；面积 = "与圈贴合版"的 2 倍，负责人 2026-11-15 要求放大），轮廓实际外接圆 = 它的一半 | `shipMarkerOf` · `StarMapRig.applyShipMarker` · `StarMapSandbox.SHIP_MARKER_RADIUS_M` |
 | 层级形态标记（2026-11-23） | 最远档"群 / 星系 / 行星系"**不靠文字**区分，靠三种互不相同的几何，钉在瞄准圈外 `1.26 ×` 圈半径、每帧朝眼（billboard）：**星系团 = 四角折角括号 8 段** / **星系 = 六边形环 6 段** / **行星系 = 三角环 3 段**。判定唯一入口 `StarMapTierMarks.shapeOf(lockedKind, level)`：锁到跃迁层级就跟着**目标**，否则跟"正在看哪一层"。只有形状变化才换网格（12–32 顶点） | `starmap/StarMapTierMarks.kt` · `StarMapRig.applyTierMarker` · 计划 `P2-B2`（缺口 #21b） |
 

@@ -1,8 +1,12 @@
-# SpaceTraveler
+# Astronomy Research Vessel-天文科考船
 
-把真实房间装饰成一艘飞船，然后开着它去宇宙里旅行。
+[项目名称与工程标识](docs/glossary.md#项目正式名称)
 
-玩家戴上头显后看到的是自己的房间；舱壁、舷窗、控制台被「装」进这个房间。
+面向儿童与家庭的混合现实天文教育应用。把房间变成科考船驾驶舱，在太空场景里观察天体、对照真实资料，理解从行星到星系的空间尺度。
+
+以观察、提问和验证为设计目标。飞行、舷窗、语音蜂鸟和天体唱片服务于探索与学习。教学内容应区分真实观测数据、模拟演示与艺术表现。
+
+学习者戴上头显后看到的是自己的房间；舱壁、舷窗、控制台被「装」进这个房间。
 **舱内始终是真实房间**（passthrough 常驻，平台也不允许代码改沉浸度），
 舷窗外是独立渲染的星海——**同一间屋子，从家变成飞船**。
 
@@ -137,7 +141,7 @@
 | 3 | 宇宙生成**自研**，不逆向 SpaceEngine | [ADR-0002](docs/architecture/ADR-0002-universe-generation.md) |
 | 4 | REA 保留为**可选**工具，不作为算法来源，默认不启用 | [`tools/rea/README.md`](tools/rea/README.md) |
 | 5 | GitHub 远程仓库暂缓 | 本文件第 2 节 |
-| 6 | 主次：**主 SpaceTraveler，次 CivilizationSandbox** | 另一仓库的赛道分析 |
+| 6 | 主次：**主 Astronomy Research Vessel-天文科考船，次 CivilizationSandbox** | 另一仓库的赛道分析 |
 | 7 | **运动模型：房间不动、宇宙动**（速度是标量，不移动玩家） | [navigation.md](docs/design/navigation.md) §0.1 |
 | 8 | **视觉风格：风格化低模 + 强发光**（不做照片级） | [universe-visuals.md](docs/design/universe-visuals.md) |
 | 9 | ~~**引入 Spatial Editor，但先做 V7 试验**~~ → **改：光环境先走程序化**（内翻球 + `UnlitMaterial`），Spatial Editor 等 V7 再说 | [ADR-0003](docs/architecture/ADR-0003-space-scale-and-coordinates.md)、`universe-visuals.md` §6.1 |
@@ -148,7 +152,7 @@
 | 14 | **不做沉浸度**：舱内 = 真实房间（`StageStyle.Mixed`），passthrough 常驻可见 | [ADR-0004](docs/architecture/ADR-0004-stage-immersion-and-singleton.md) §4 |
 | 15 | **舱内设施由玩家自己摆放、可移动**（操作台 / 观察屏 / 舷窗） | [core-experience.md](docs/design/core-experience.md) |
 | 16 | **飞船前方 = 操作台正前方**（取水平分量），不用世界坐标轴 | [navigation.md](docs/design/navigation.md) §0.1 |
-| 17 | **内外「异空间」**：舱内不渲染飞碟外壳，出舱才见外观 | [core-experience.md](docs/design/core-experience.md) |
+| 17 | **内外「异空间」**：舱内不渲染飞碟外壳，本版[关闭出舱](docs/design/smooth-landing-appearance.md) | [core-experience.md](docs/design/core-experience.md) |
 
 **这些已经定了，不要重新论证。** 有异议先问用户，不要自己改。
 
@@ -188,11 +192,11 @@
 | **模拟器空间渲染池** | ⚠️ `TextureResource` / `MeshResource` 在**另一个进程**（`com.pico.spatial.runtime`）的独立池里，应用既读不到余量也清不掉，`am force-stop` 那个服务是空操作。**只有无快照冷启动能清**：`powershell -File tools/emulator/restart-clean.ps1`。判据：日志里必须是 `MILKYWAY: 贴图已注册`；出现 `NO_MEMORY` / `INVALID_CONTENT` / `所有兜底尺寸都注册失败` 就是池耗尽，此时**任何星空类截图与帧率读数都不可信**（2026-11-07 实测：耗尽时帧间隔 8 s，冷启后 17–300 ms）。冷启动后 `adb forward tcp:8766 tcp:8766` 要重设 |
 | **模拟器截图** | ✅ `adb shell screencap -p` **能拿到空间内容**（2064 × 2208）。不要引用旧结论「截图全黑」，见 [capability 文档](docs/architecture/PICO-emulator-capability.md) §6.3、C12。**2026-11-21 补**：取证前**先量 `wm size` / `wm density`** —— 该日实测出现 `Override size: 688x736`（物理 2064×2208 的 1/3），导致出图只有 688×736、界面整体放大 3 倍；`wm size reset` + `wm density reset` + 冷启动可复位，但**已在跑的空间层仍按旧尺寸合成**（内容只占 `y≈134..1391` 一条横带）。见 [BUG-0163](docs/bugs/BUG-0163-emulator-display-override-magnifies-ui.md) |
 | **模拟器相机位姿（2026-11-27 补）** | ✅ **可以程序化注入**：`pico-cli capture camera move --intent-json "@文件.json"`。`{"kind":"in-place","view":{"horizontalDegrees":Δ,"verticalDegrees":Δ}}` 是**增量**转向（应用侧 `surface world` 的 `forward` 同步跟随）；`{"kind":"move","direction":"forward","distanceMeters":D}` 改的是**头部物理位置**，越过安全区会被平台护界接管（`safeGuardOutOfBoundary=true`，之后所有截图都是同一张平画面）。**取证只用 `in-place`，位移用 `avatar travel`**。此前"模拟器没有相机位姿 API"的结论只对 `adb emu` 与模拟器窗口按钮成立 —— 见 KB **C89**、[`emulator-screenshot` 技能](.cursor/skills/emulator-screenshot/SKILL.md) §4.2 |
-| **启动 Activity 与点首页按钮（2026-11-30 补）** | 启动组件是 **`com.spacetraveler/.platform.LaunchActivity`**；写 `-n com.spacetraveler/.LaunchActivity` 会报 `Error type 3 … does not exist`。三种可用起法：`adb shell am start -n com.spacetraveler/.platform.LaunchActivity --ez com.spacetraveler.extra.OPEN_STAGE true`（直接进 Stage）、`adb shell monkey -p com.spacetraveler -c android.intent.category.LAUNCHER 1`、或点模拟器窗口中的应用图标。**默认窗口里的 Compose 按钮可以无人值守点**：`npx pico-cli interact query --package com.spacetraveler` 取 `name` → `npx pico-cli interact act --package com.spacetraveler --text "进入宇宙场景" --action click`（无障碍 `ACTION_CLICK`，不产生 `SpatialPointerInfo`，Stage 内的面板按钮不适用，见 KB `03-input-modes.md` §3） |
+| **启动与调试入口** | 启动组件为 `com.spacetraveler/.platform.LaunchActivity`，在星空中点击「进入游戏」进舱。调试包可附加 `--ez com.spacetraveler.extra.OPEN_STAGE true` 跳过开场，或 `--ez com.spacetraveler.extra.TEST_INTRO true` 自动走开场流程，后者加 `--ez com.spacetraveler.extra.TEST_CREDITS true` 会先打开鸣谢页。 |
 | **模拟器鼠标输入** | ⚠️ 只产生 **2D 触摸**（`kind=Unknown, z=0.0, target=null`），**命中不了 3D 实体**。3D 抓取/拖拽无法在模拟器验证（C13） |
 | **在 `adb shell` 里过滤命令（2026-12-14 补）** | ⚠️ guest 侧是 **`sh`，不认识 PowerShell cmdlet**：`adb shell "dumpsys activity activities \| Select-String mResumedActivity"` 会回 `Select-String: not found` 并让整条命令 **exit 127** —— 这个 127 是**脚本失败，不是应用启动失败**（2026-12-14 实测：同一时刻应用 PID 在跑、日志新鲜，却有一条任务被记成 `failed`）。过滤要么在宿主侧做（`& $adb -s … shell "dumpsys …" \| Select-String …`），要么用 guest 自带的 `grep` / `findstr`。同理 `… \| grep -m1` 提前关管道会打 `Failed to write while dumping service activity: Broken pipe` 并把 `$LASTEXITCODE` 弄脏，**查询其实成功了** —— 判"应用起没起来"要看 `pidof` 与日志时间戳，不要看这两个退出码 |
 | **`test-session.ps1 -Action start` 会卡在设备侧日志（2026-12-14 补）** | ⚠️ 该脚本在「启动设备侧滚动日志」那一步用 `adb shell 'nohup logcat … &'` 起后台 logcat，**这台设备的 adb shell 不返回**（实测挂 710 s 无输出），于是整条命令看起来"卡在构建"——实际**10:44 就装好包并起了应用**（`lastUpdateTime` 与 `pidof` 可证）。判据：会话目录里 `host-logcat.log` 在长大、`session.json` 尚未写出，就是卡在这一步。处置：杀掉包装进程后手工补 `artifacts\device-logs\session.json`（字段见脚本 `$state`），`-Action finish` 仍可正常收尾拉日志。设备侧 logcat 本身是起得来的（`ps -A \| grep logcat` 有它，`/sdcard/Download/SpaceTravelerLogs/live.log` 在写） |
-| **模拟器上跑的是哪个包（2026-11-08 补）** | 改完代码**只跑单测 ≠ 装过机**。核对用两个时间戳对照：`adb shell dumpsys package com.spacetraveler \| findstr lastUpdateTime` 与 `Get-ChildItem app\build\outputs\apk -Recurse -Filter *.apk \| Select LastWriteTime` —— 前者早于后者说明模拟器跑的是旧包。进 Stage 还要带 `--ez com.spacetraveler.extra.OPEN_STAGE true`（默认停在 2D 首页）。**2026-11-26 补**：**调试通道 8766 只在进入空间场景后才绑定** —— 应用冷启停在 2D 首页时 `send-command.ps1` 报「基础连接已经关闭」、`adbd` 侧是 `failed to connect to socket 'tcp:8766': Connection refused`，此时点首页的「进入宇宙场景」（`adb shell input tap 200 384`，参照 `uiautomator dump` 的 bounds）即可恢复，不需要重装 |
+| **模拟器上跑的是哪个包（2026-11-08 补）** | 改完代码**只跑单测 ≠ 装过机**。核对用两个时间戳对照：`adb shell dumpsys package com.spacetraveler \| findstr lastUpdateTime` 与 `Get-ChildItem app\build\outputs\apk -Recurse -Filter *.apk \| Select LastWriteTime` —— 前者早于后者说明模拟器跑的是旧包。调试端口 8766 在进入舱内后可用。 |
 | **应用资源读数（2026-11-09 补）** | 可调试包里有 `res` 指令：`tools\debug\send-command.ps1 "res"` 打 CPU（单核 / 整机 + 热线程）/ PSS·RSS·峰值 / 帧统计（p50·p95·max）/ GPU；`res reset` 清零峰值与帧统计。**GPU 在模拟器设备内量不到**（无 kgsl / mali 节点、`dumpsys gfxinfo` 为 0 帧），只能取宿主 `\GPU Engine(*)\Utilization Percentage` 的 `engtype_3d`；GPU 内存记在 `com.pico.spatial.runtime` 的 PSS 里（基线见 KB C48）。采样线程按 `FLAG_DEBUGGABLE` 起，release 包没有 |
 | **模拟器帧率取证前提** | QEMU 窗口**在前台**才拿得到正常帧率；失焦时 XR 运行时把 vsync 降到 1–4 fps（实测 `FRAME: 间隔均=6333.3ms`），此后任何"掉帧 / 卡顿"结论都不成立（KB C43）。**2026-11-20 补**（KB **C67**）：从**不在前台**的进程调 `SetForegroundWindow` 会被 Windows **静默拒绝**，表现为 `PxrMetric FPS=22/60` + 连拍多张**方差完全相同**（拿到同一旧帧）；解法是先 `keybd_event(VK_MENU)` 再前置（`.tmp-shots/_force_foreground.py`）。**不要**用 `ShowWindow(SW_MAXIMIZE)` 操作模拟器窗口 —— 2026-11-20 两次这样调用后 qemu 直接退出（"模拟器意外退出"）。另见 KB **C68**：系统「进入全空间」确认框在场时 `uiautomator dump` 为空、`screencap` 只剩 2D 面板层 |
 
@@ -204,6 +208,14 @@
 [`docs/architecture/PICO-emulator-capability.md`](docs/architecture/PICO-emulator-capability.md)。
 
 ## 7. 目录结构
+
+### 地球示例唱片
+
+所有 APK 构建都会读取 [10 首原版 MP3](docs/musics/SOURCE.md) 和项目内的地球贴图，自动生成 `assets/musicbox/earth.jpg`。完整的天体唱片文件包含曲目与[署名](app/src/main/assets/musicbox/SOURCE.md)。平板「天体唱片」默认收藏地球，已有地球的玩家保留自己的收藏。
+
+只制片时运行 `./gradlew.bat :app:generateDebugEarthRecord`，输出为 `app/build/generated/assets/generateDebugEarthRecord/musicbox/earth.jpg`。构建输入见[曲目表](tools/musicbox/earth-tracks.tsv)，目录名为复数 `docs/musics/`。分享唱片时请按文件发送，图片重编码会丢掉音轨。
+
+### 仓库布局
 
 ```
 SpaceTraveler/
@@ -294,6 +306,10 @@ SpaceTraveler/
 15. **新增对外入口或容易改错的不变量时留探针**（行首 `@probe` 注释），本项目尚未建探针索引，需要时再补。
 16. **抓取/拖拽这类交互，没跑过就不要说实现了**。模拟器命中不了 3D 实体，
     相关结论只能标「代码已写，交互未验」。
+17. **所有 App 构建都要带上天文科考船的圆角黑洞飞船图标**。Debug、Perf 和 Release
+    共用 [启动图标](app/src/main/res/mipmap-xxxhdpi/ic_spatial_launcher.png) 和
+    [PICO 分层资源](app/src/main/res/values/drawables_3d.xml)。换图时同步更新启动图标、前景、背景和两张对应的 SDF，
+    五张 PNG 均为 1024 × 1024。Gradle 在 `preBuild` 自动检查，也可以单独运行 `.\gradlew.bat :app:verifyLauncherIcons`。
 
 ## 9. 不要做
 
@@ -348,3 +364,13 @@ SpaceTraveler/
 | 算法来源的合规边界 | [`.cursor/rules/algorithm-provenance.mdc`](.cursor/rules/algorithm-provenance.mdc) |
 | REA 怎么接、为什么没接 | [`tools/rea/README.md`](tools/rea/README.md) |
 | 赛事完整事实 | 另一仓库 `CivilizationSandbox/docs/competition/pico-space-program-2026.md` |
+
+## 启动场景与开场音乐
+
+首次进入从地球近地轨道开始。前墙上的黄金比例舷窗可编辑和删除。飞船每分钟保存位置和姿态，在暂停、退出和切换宇宙层级时也会保存。跃迁中保留最近的稳定位置。
+
+**反复调试首次启动**时，将 [DebugSwitches.kt](app/src/main/java/com/spacetraveler/debug/DebugSwitches.kt) 中的 `DEBUG_FORCE_FIRST_LAUNCH` 改为 `true` 并重新编译 debug 或 perf 包。每次启动都会永久清除旧飞船存档、舷窗布局、舱内物体位姿和唱片上轨位置，保留个人设置、商城物品、航线与唱片库。正常进入会再次播放地球开场音乐。出舱再回舱不会清档。本局仍会自动保存，改回默认值 `false` 并重新编译后会读取最近一局，已清除的旧档无法恢复。release 包忽略此开关。
+
+开场版权面板的「鸣谢列表」打开[随包离线署名页](app/src/main/assets/browser/credits.html)。开场使用[原版 MP3](https://www.scottbuckley.com.au/library/age-of-wonder/)，[许可为 CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
+'Age of Wonder' by Scott Buckley - released under CC-BY 4.0. www.scottbuckley.com.au

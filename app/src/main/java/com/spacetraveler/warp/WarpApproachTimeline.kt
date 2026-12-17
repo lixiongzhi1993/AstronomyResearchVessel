@@ -1,5 +1,6 @@
 package com.spacetraveler.warp
 
+import com.spacetraveler.math.StructureApproachGeometry
 import kotlin.math.atan
 import kotlin.math.tan
 
@@ -11,13 +12,13 @@ import kotlin.math.tan
  * | [STAR_POINT] | 10.0 → 6.0 | 正前方一个光点，角径随距离变大 |
  * | [GLARE_COVER] | 6.0 → 3.0 | 同一颗三维星系从光点连续长到显形尺寸 |
  * | [MODEL_REVEAL] | 3.0 → 2.4 | 立体星系的曝光从峰值降到正常 |
- * | [IN_FACE] | 2.4 → 0.6 | 模型**原地放大**到边缘出框（距离固定），同时沿视线向后拉伸到 [IN_FACE_STRETCH] |
+ * | [IN_FACE] | 2.4 → 0.6 | 模型**原地放大**到边缘出框（距离固定），同时增强径向拖迹到 [IN_FACE_STRETCH] |
  * | [STREAK_FLASH] | 0.6 → 0.05 | 星点沿视线拉成光束（继续拉到 [STREAK_STRETCH]）+ 白光抬盖 |
  * | [SKY_SWAP] | 0.05 → 0 | 白闪峰值那一帧换天、隐藏模型 |
  *
  * 后三段（[IN_FACE] / [STREAK_FLASH] / [SKY_SWAP]）是**一套"换底"表演**：模型原地放大把视野铺满、
  * 拉线把注意力拽到中心、白闪把换天那一下藏起来。所以它们只在**本段真的会换天**时播；
- * 不换天的到站（航点层级是团，窗外天空不变）走 [PASS_THROUGH] 占住同一段时间
+ * 不换天的到站（窗外天空不变）走 [PASS_THROUGH] 占住同一段时间
  * —— 否则就是"白闪之后什么都没变"，玩家读成同一次抵达重播（BUG-0159）。
  *
  * @property labelZh 中文名（日志 `WARP-APPROACH` 用）
@@ -47,11 +48,11 @@ enum class WarpApproachStage(val labelZh: String) {
  * @param stage 当前所处的段
  * @param secondsLeft 逼近时钟剩余秒（10 → 0）；窗口没开时为 [WarpApproachTimeline.NO_CLOCK]
  * @param modelVisible 模型是否可见（建好之后才可能为真）
- * @param modelDistanceM 模型中心到眼睛的距离（米）：**原地放大**之后固定在显形距离，不再收缩
+ * @param modelDistanceM 模型中心到眼睛的距离（米）：当前背景球半径
  * @param modelScale 模型的均匀放大倍率（`1` = 原始盘半径；第 ④ 段从 1 涨到 [WarpApproachTimeline.IN_FACE_SCALE]）
  * @param pointFillFraction 点云填充进度 `0..1`：适配层按它逐层放出更暗的星点（见 `GalaxyPointLod`）
  * @param modelExposure 模型曝光倍率（第 ③ 段从 2.5 降到 1.0）
- * @param modelStretch 模型沿视线的拉伸倍率（"向后拉伸扭曲"：放大段 1→[IN_FACE_STRETCH]、拉线段再拉到 [STREAK_STRETCH]）
+ * @param modelStretch 模型径向拖迹的强度（"向后拉伸扭曲"：放大段 1→[IN_FACE_STRETCH]、拉线段再拉到 [STREAK_STRETCH]）
  * @param flashCover 白光遮盖 `0..1`（第 ⑤ 段抬盖；换天那一帧为 1）
  * @param skySwapDue 这一帧是否该提交换天（只有第 ⑥ 段为真）
  */
@@ -84,19 +85,8 @@ data class WarpApproachVisual(
  * （行星系）共用同一个时钟：航点不打开"手动退出"的语义，但那 10 秒仍然是
  * "飞船停在目标门口"的 10 秒，正好当逼近时钟用。
  *
- * ## 与模型半径的关系
- *
- * 盘半径固定 [MODEL_DISK_RADIUS_M]（米），**距离固定、靠放大倍率改变张角**。
- *
- * ## 为什么是"原地放大"而不是"收缩距离"（2026-12-11 需求变更）
- *
- * 旧做法把模型从 9.2 m 收到 2.4 m：距离一近，底盘的 2D 贴片就被拉成一张糊脸的海报，
- * VR 里侧头即穿帮。现在距离恒为 [MODEL_REVEAL_DISTANCE_M]，只把模型放大到
- * [IN_FACE_SCALE] 倍；三维星点云本身提供视差，适配层再按 [WarpApproachVisual.pointFillFraction]
- * 逐层放出更暗的星点（`GalaxyPointLod`），看起来是"星系在远处一点点长出来"。
- *
- * 换天前后的"速度感"与"变模糊"不再由贴脸承担，改由跃迁特效
- * （`WarpShearVision` 的向后拉伸 + `WarpRedshiftCurtain` 的红移）完成。
+ * 盘心始终在当前背景球面，半角在参考空间中计算。适配层用实际眼距与参考眼距之比
+ * 同步缩放盘面和点云，各深度层在同一视角下展开。
  */
 object WarpApproachTimeline {
 
@@ -125,52 +115,12 @@ object WarpApproachTimeline {
      */
     const val NO_CLOCK = WINDOW_SECONDS
 
-    /** 模型盘半径（米）：贴脸时那一盘要铺满整扇舷窗（§2.3）。 */
-    const val MODEL_DISK_RADIUS_M = 3.0f
-
-    /**
-     * 模型在"显形"那一刻的距离（米）。
-     *
-     * 18° 半角：约窗面对角半角的一半 —— 玩家先看见一个**在窗里**的星系，
-     * 而不是一出现就糊满整扇窗（那样读起来像"已经贴脸了还在涨"）。
-     * 3.0 m 盘半径 → `3.0 / tan(18°) ≈ 9.2 m`，正好落在 10 m 天球之内，
-     * 不会被天球背景挡在后面。
-     */
-    const val MODEL_REVEAL_DISTANCE_M = 9.2f
-
-    /**
-     * 原地放大的**终态视野**（度，全角）—— 2026-12-11 负责人定的第二版上限。
-     *
-     * 旧版是 3.8 倍（半角约 51°，全角约 102°）。负责人要求"星系团 / 星系在放大式贴脸表演的
-     * 最大放大尺度为，放大到占据 **145 度视野**"，所以终态按全角 145° 反推：
-     *
-     * ```
-     * 半角 θ = 145° / 2 = 72.5°
-     * 盘半径（米）= 显形距离 × tan θ = 9.2 × tan(72.5°) ≈ 29.18 m
-     * 倍率 = 29.18 / 3.0 ≈ 9.73
-     * ```
-     *
-     * 这个视野已经**远大于舷窗**（名义舷窗 1.2 × 0.8 m、眼距约 0.9 m，对角半角约 39°），
-     * 也就是说终态时窗里只剩模型中心那一块 —— 那正是"糊满视野、为换天铺路"要的形态。
-     *
-     * ## 为什么不再收缩距离（2026-12-11 第一版变更，仍有效）
-     *
-     * 旧做法把距离从 9.2 m 收到 2.4 m，2D 底盘贴图被拉爆，VR 里是一张贴纸。
-     * 现在距离固定、只放大模型：星点云的**视差**由"点云本身的三维分布"承担，
-     * 而底盘贴片保持 9.2 m 处的采样密度。换天那一下由扭曲 + 红移遮住。
-     */
-    const val IN_FACE_FOV_DEGREES = 145f
-
-    /** 原地放大的终态半角（度）：[IN_FACE_FOV_DEGREES] 的一半。 */
+    /** 网格参考尺寸。停靠和离别仍用原标尺，跃迁的实际距离由天空球提供。 */
+    const val MODEL_DISK_RADIUS_M = StructureApproachGeometry.REFERENCE_RADIUS_M
+    const val MODEL_REVEAL_DISTANCE_M = StructureApproachGeometry.REFERENCE_DISTANCE_M
+    const val IN_FACE_FOV_DEGREES = StructureApproachGeometry.FULL_ANGLE_DEG
     const val IN_FACE_HALF_ANGLE_DEG = IN_FACE_FOV_DEGREES / 2f
-
-    /**
-     * 模型**原地放大**的终态倍率：由 [IN_FACE_HALF_ANGLE_DEG] 反推（≈ 9.73）。
-     *
-     * 写成 `val` 而不是 `const`：它必须跟着半角 / 盘半径 / 显形距离一起算，
-     * 手写一个 9.73 会在任何一处参数改动后悄悄失配。
-     */
-    val IN_FACE_SCALE: Float = scaleForHalfAngle(IN_FACE_HALF_ANGLE_DEG)
+    val IN_FACE_SCALE = StructureApproachGeometry.terminalRadiusM / MODEL_DISK_RADIUS_M
 
     /** 光点长到这个半角后继续放大到原始盘面尺寸。 */
     const val GLARE_START_HALF_ANGLE_DEG = 2.6f
@@ -181,7 +131,7 @@ object WarpApproachTimeline {
     /** 显形结束后的正常曝光。 */
     const val NORMAL_EXPOSURE = 1f
 
-    /** 拖迹强度上限。只影响预建径向拖迹的亮度，点云 Z 轴保持 1。 */
+    /** 拖迹强度上限。只影响预建径向拖迹的亮度，点云纵深独立控制。 */
     const val STREAK_STRETCH = 8f
 
     /** 放大段先显出弱拖迹，再由白闪段接力。 */
@@ -193,7 +143,7 @@ object WarpApproachTimeline {
      * @param secondsLeft 逼近时钟剩余秒（`durationSeconds` → 0）；`null` 或非有限值按满格处理
      * @param durationSeconds 本次逼近的总时长（秒）。六段的**比例**不变，
      *   所以 5 s 与 10 s 的观感一致，只是整体压缩（需求 2：表演时间 5–10 s 可配）
-     * @param endsWithSkySwap 本段到站时**是否会换天**。`false`（目标层级是团，窗外天空不变）
+     * @param endsWithSkySwap 本段到站时**是否会换天**。`false`（窗外天空不变）
      *   时，[IN_FACE] 之后的三段换成 [PASS_THROUGH]：没有换天却照播白闪，玩家看到的是
      *   "闪了一下、什么都没变"，与同一次抵达的重播无法区分（BUG-0159）
      */
@@ -221,7 +171,8 @@ object WarpApproachTimeline {
      *
      * @param secondsLeft 逼近时钟剩余秒（`null` = 窗口还没开，按满格处理）
      * @param modelReady 模型尚未就绪时只保留信标，不放大图集贴片。
-     * @param haloHalfAngleDeg 光点当前半角（用于换算同一模型的缩放倍率）
+     * @param haloHalfAngleDeg 光点当前半角，省略时按时钟从最小光点起步
+     * @param skyRadiusM 背景球的实际半径（米）
      * @param durationSeconds 本次逼近的总时长（秒）；六段按比例缩放，见 [stageOf]
      * @param endsWithSkySwap 本段到站是否会换天；`false` 时后三段换成 [WarpApproachStage.PASS_THROUGH]
      *   （放大但不拉线、不白闪、不换天），见 [stageOf]
@@ -229,19 +180,22 @@ object WarpApproachTimeline {
     fun visualAt(
         secondsLeft: Double?,
         modelReady: Boolean,
-        haloHalfAngleDeg: Float = GLARE_START_HALF_ANGLE_DEG,
+        haloHalfAngleDeg: Float? = null,
         durationSeconds: Double = WINDOW_SECONDS,
         endsWithSkySwap: Boolean = true,
+        skyRadiusM: Float = StructureApproachGeometry.DEFAULT_SKY_RADIUS_M,
     ): WarpApproachVisual {
         val scale = scaleOf(durationSeconds)
         val t = clampSeconds(secondsLeft, durationSeconds)
         val stage = stageOf(t, durationSeconds, endsWithSkySwap)
-        // ---- 从光点到贴脸只缩放同一模型，中心距离、朝向和点云种子固定 ----
-        // 距离不再收缩：旧做法把 2D 底盘贴图拉到 2.4 m，VR 里是一张贴纸。
-        val modelDistance = MODEL_REVEAL_DISTANCE_M
+        val modelDistance = skyRadiusM.takeIf { it.isFinite() && it > 0f } ?: StructureApproachGeometry.DEFAULT_SKY_RADIUS_M
         val modelScale =
             when (stage) {
-                WarpApproachStage.STAR_POINT -> scaleForHalfAngle(haloHalfAngleDeg)
+                WarpApproachStage.STAR_POINT -> scaleForHalfAngle(
+                    haloHalfAngleDeg ?: WarpSkyHandoff.windowPointAngle(
+                        WarpSkyHandoff.IMPOSTOR_MIN_HALF_ANGLE_DEG.toFloat(), t, WINDOW_SECONDS * scale,
+                    ),
+                )
                 WarpApproachStage.GLARE_COVER -> {
                     val progress = progressBetween(t, STAR_POINT_END_SECONDS * scale, GLARE_END_SECONDS * scale)
                     lerpScale(scaleForHalfAngle(GLARE_START_HALF_ANGLE_DEG), 1f, easeIn(progress))
@@ -259,7 +213,7 @@ object WarpApproachTimeline {
                 }
                 WarpApproachStage.STREAK_FLASH,
                 WarpApproachStage.SKY_SWAP -> IN_FACE_SCALE
-                // 过站（团航点）：同样原地放大，只是不白闪、不换天（BUG-0159 的区分靠闪光/换天）
+                // 不换天过站：同样原地放大，只是不白闪、不换天（BUG-0159 的区分靠闪光/换天）
                 WarpApproachStage.PASS_THROUGH -> {
                     val progress =
                         progressBetween(
@@ -270,7 +224,10 @@ object WarpApproachTimeline {
                     growthScale(progress)
                 }
             }
-        val pointFillFraction = ((modelScale - 1f) / (IN_FACE_SCALE - 1f)).coerceIn(0f, 1f)
+        // 按角度填充，避免 tan 在接近 75° 时把大部分补点挤到白闪前几帧。
+        val reveal = halfAngleForDistance(MODEL_REVEAL_DISTANCE_M)
+        val pointFillFraction = ((halfAngleForScale(modelScale) - reveal) / (IN_FACE_HALF_ANGLE_DEG - reveal))
+            .coerceIn(0f, 1f)
         val exposure =
             when (stage) {
                 WarpApproachStage.GLARE_COVER -> {

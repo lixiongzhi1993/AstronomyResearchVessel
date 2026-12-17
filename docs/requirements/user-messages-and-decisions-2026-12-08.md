@@ -370,7 +370,7 @@
 | D05 | 星图：**食指触碰选中**、双手拉伸挤压、单手抓握平移（A-7 需求重提） | `design/immersive-star-map.md` §10.1 | **未实现**（R15） | 本轮未动 |
 | D06 | 交互源各配宏开关；**眼手协同为唯一开放源**（A-7 建议5 + A-8 修正） | `design/interaction-standard.md` §2.4 | **已实现（本表首稿写"未实现"，审计更正）**：`HudPointerSource.AUTO` 已删除，改名 `hud/HoverRaySource`（`HudDeckInput.kt:283-300`）且默认**眼追优先**（`PortholeEditorHost.kt:14957-14960`）；`interaction/InputSourceSwitch.PRODUCT = GAZE_PINCH + DIRECT_PINCH + POKE`（`InputSourceSwitch.kt:140-150`）已接 `SpatialClickRouter.kt:62,127`。**残留**：悬停射线与平台落点仍不同源（R4）、眼追方向未稳定化（R5） | 文档状态列过期：`requirements/index.md:13`、`interaction-standard.md:140` 仍写"未实施 / 当前只开手势"，需改 |
 | D07 | HUD 眼追要准（A-7 问题1） | BUG-0307 | **部分修复·观察中（3 次复现）**：H4 零值拒用、H5 源白名单、H8 行拆实体 + 4 条纯函数锁已落；R4（平台落点与悬停射线起点差 0.31 m ≈ 19°）、R5（眼追方向相邻读数夹角 21°–31°）**未修** ⇒ 按复现纪律必须补 `gazeOriginChoice` / `gazeStability` | 交接 §3.5 P1 |
-| D08 | 星图 HUD 可交互 + 平移面板改**轮盘**（A-7 问题2） | BUG-0314 + `immersive-star-map` §10.1 | 部分（节拍已拆），指向源仍只有手柄；轮盘**未做** | — |
+| D08 | 星图 HUD 手眼交互与平移轮盘（A-7 问题2） | [星图 §10.1](../design/immersive-star-map.md) | 2026-12-17 已实现，模拟器注入通过 | [交互审查与验证](../changes/2026-12-17-star-map-hud.md) |
 | D09 | 凌空放置不贴地、虚影不被 mesh 遮挡、虚影盒=扁平长方体（A-5） | BUG-0308/0309/0310 | 0308 **真机已验证**；0309 已修待真机；0310 **真机已验证**（虚影包围盒 1.546×0.366×0.626 m） | 本表首稿写"0310 待真机"，审计更正 |
 | D10 | HUD 高度跟头显（A-4） | BUG-0311 | 已修 | — |
 | D11 | 平板抓握 + HUD 唤出恢复（A-6） | BUG-0313 | 已修（真机验证过） | — |
@@ -393,7 +393,7 @@
 | D28 | 不许用外部 Activity 取文件（由 B-11 闪退倒逼） | BUG-0319 | 已实现（应用内列表） | — |
 | D29 | **舱内**用手指点击唱片机里的天体 → 放大到 20 cm、保留 10 s（B-1 #6 第一句） | 设计 `celestial-music-box.md:712` / `:644`（写成"已在判定链路"） | **未实现、未登记**：`musicbox/adapter/MusicBoxSystem.feedHand` 只判 全息球 / 铃铛 / 中心乐器（`MusicBoxSystem.kt:1627-1720`）；放大只来自平板列表点选（`MusicBoxPanelAdapter.kt:193`）与调试指令 `music select`；任务表交互缺口（`tasks-…record-player.md:38-51`）也没有这条 | 2026-12-08 审计发现 |
 | D30 | 同一时间**多颗**天体可被选中放大，各自 10 s（B-1 尾段） | `changes/2026-12-08-celestial-music-box.md` #14/#16 改成"全局唯一焦点" | **与原话相反**，修改报告称"用户 2026-12-08 选择"，但该选择不在本文件 §1–§3 的原话里 | **已拍板：保留全局唯一焦点**（见 §4.1 X2，凭证 `changes/2026-12-08-record-player-scope-decisions.md` §2.2） |
-| D31 | 星图 HUD 平移小面板改**轮盘**（A-7 问题2b） | `immersive-star-map.md:418-429`（未实施） | **未实现且无任务**：`tasks-2026-12-08-interaction-and-grab.md` 的需求编号停在 R14 | 2026-12-08 审计发现 |
+| D31 | 平移轮盘支持连续斜向移动（A-7 问题2） | [星图 §10.1](../design/immersive-star-map.md) | 2026-12-17 已实现，模拟器注入通过 | [交互审查与验证](../changes/2026-12-17-star-map-hud.md) |
 | D32 | **下一轮硬顺序**：先 HUD 眼手协同调试（并积累数据、总结经验），再飞行控制组件即时/自锁定抓握，两项完成后再做其他需求（C-8） | [`tasks-2026-12-09-hud-hand-eye-then-cockpit-grab.md`](tasks-2026-12-09-hud-hand-eye-then-cockpit-grab.md) §0；经验沉淀到 [`design/hand-eye-interaction-lessons.md`](../design/hand-eye-interaction-lessons.md) | 尚无代码（任务表已建，门槛已量化） | 2026-12-08 23:48 开发人员原话；交接提示词必须复述顺序 |
 
 ### 4.1 与原话不一致的实现变更（需开发人员拍板）

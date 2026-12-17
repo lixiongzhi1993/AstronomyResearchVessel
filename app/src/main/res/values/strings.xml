@@ -1,7 +1,7 @@
 <resources>
-    <string name="app_name">SpaceTraveler</string>
-    <string name="homepage_title">SpaceTraveler</string>
-    <string name="homepage_body_definition">工程脚手架已就绪。舱内固定在真实房间（Mixed），点下面进入星空场景。</string>
+    <string name="app_name">天文科考船</string>
+    <string name="homepage_title">天文科考船</string>
+    <string name="homepage_body_definition">从你的房间启航，观察星空，探究天体与宇宙的尺度。</string>
 
     <!-- 平板：应用名（主屏图标下方与导航栏） -->
     <string name="app_porthole">舷窗</string>
@@ -12,6 +12,7 @@
     <string name="app_media">多媒体浏览器</string>
     <string name="app_musicbox">天体唱片</string>
     <string name="app_store">商城</string>
+    <string name="app_help">帮助</string>
 
     <!-- 平板：天体唱片页（2026-12-11 由「唱片工作室」改名，用户要求与商城商品名一致） -->
     <string name="musicbox_title">天体唱片</string>
@@ -85,6 +86,11 @@
     <!-- 平板：设置页 · 沉浸星图 -->
     <string name="settings_chart_size">沉浸式星图尺寸</string>
     <string name="settings_other">其他设置</string>
+    <string name="settings_performance">性能监测</string>
+    <string name="settings_performance_note">开启 HUD-5 与局域网只读接口。剑指隐藏后继续记录，关闭此项会删除设备上的性能日志。请仅在可信网络使用。</string>
+    <string name="settings_performance_lan">地址与访问码</string>
+    <string name="settings_performance_unavailable">端口不可用，仍在本地记录。</string>
+    <string name="settings_performance_log_error">性能日志读写或清理失败，请检查存储空间。</string>
     <string name="settings_expand">展开</string>
     <string name="settings_collapse">收起</string>
     <string name="settings_group_immersive_chart">沉浸星图</string>
@@ -175,7 +181,7 @@
     <!-- 平板：设置页 · 帮助 -->
     <string name="settings_group_help">帮助</string>
     <string name="settings_help_link">操作说明</string>
-    <string name="settings_help_note">平板手势、射线与注视点选、握持键抓标定物、HUD 四个面板的读数含义。</string>
+    <string name="settings_help_note">五种手势、舱内设备、驾驶与星图、啾啾老师、天体唱片和组件手势速查。</string>
 
     <!-- 平板：操作说明 -->
     <string name="help_title">操作说明</string>    <string name="help_section_tablet">平板</string>
@@ -320,6 +326,11 @@
     <string name="nav_not_in_system_note">跃迁到目标恒星系后，这里会列出主星与各行星，可直接点选锁定。</string>
 
     <!-- 平板：导航 · 星图搜索（静态文案；查询状态行由领域层给） -->
+    <string name="starmap_search">搜索</string>
+    <string name="starmap_locate">定位</string>
+    <string name="starmap_pending">检索中…</string>
+    <string name="starmap_estimated">距离估算</string>
+    <string name="starmap_card_only">仅资料</string>
     <string name="starmap_section">星图搜索</string>
     <string name="starmap_note">点行锁定，点「追加」加入航线。星图标记单独保存。预计时间不含接近段减速。</string>
     <string name="starmap_add_waypoint">标记</string>
@@ -332,9 +343,9 @@
     <string name="starmap_no_history">还没有访问记录。锁定任意星图目标后会出现在这里。</string>
     <string name="starmap_locked">已锁定</string>
     <string name="starmap_lock_action">锁定 ›</string>
-    <string name="starmap_status_unavailable">星系群表载入失败，搜索暂不可用</string>
-    <string name="starmap_status_loading">星系群表载入中…（可先输入 PGC）</string>
-    <string name="starmap_status_hint">输入 PGC 数字（纯数字即可，支持前缀）</string>
+    <string name="starmap_status_unavailable">星表不可用，仍可查资料</string>
+    <string name="starmap_status_loading">星表载入中…</string>
+    <string name="starmap_status_hint">名称或编号</string>
     <string name="starmap_status_no_hits">查询「%1$s」没有命中</string>
     <string name="starmap_status_hits">查询「%1$s」命中 %2$d 条</string>
 
@@ -382,7 +393,9 @@
     <string name="store_item_star_nectar">天星花蜜</string>
     <string name="settings_bird_title">蜂鸟名称</string>
     <string name="settings_bird_current">当前唤醒词「%1$s」 · 试着说「%1$s，过来」</string>
-    <string name="settings_bird_hint">输入 2–8 个汉字或英文字母，保存后立即生效。</string>
+    <string name="settings_bird_hint">输入 2–4 个汉字或英文字母，保存后立即生效。</string>
+    <string name="settings_bird_limit">蜂鸟名称最多 4 个字，请缩短后再保存。</string>
+    <string name="settings_bird_edit">继续编辑</string>
     <string name="settings_bird_save">保存</string>
     <string name="settings_bird_reset">恢复默认</string>
 </resources>

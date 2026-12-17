@@ -103,6 +103,28 @@ class SystemSkyFromCruiseTest {
     }
 
     @Test
+    fun `船在主星与行星或卫星之间时看到日面 绕到远侧看到夜面`() {
+        val system = SolarSystem.SYSTEM
+        val centers = SystemSkyFromCruise.planetCentersLocalAuDouble(system) +
+            SystemSkyFromCruise.moonsWithCentersLocalAu(system).map { it.second }
+        for (axis in listOf(Vec3.FORWARD, Vec3.UP, Vec3(0.4f, -0.3f, 0.7f))) {
+            centers.forEachIndexed { i, center ->
+                // 用同一距离从两侧看球心，天球系的朝向不应影响相位。
+                for (side in listOf(-1.0, 1.0)) {
+                    val ship = center + center.normalized() * (side * 0.001)
+                    val cruise = SystemCruiseState(ship.x, ship.y, ship.z)
+                    val bodies = SystemSkyFromCruise.bodiesOf(system, cruise, axis)
+                    val body = bodies[i + 1]
+                    val viewDotSun = Vec3.dot(body.direction, requireNotNull(body.sunDirectionStage))
+                    assertEquals(body.label, side.toFloat(), Vec3.dot(body.direction, bodies.first().direction), 1e-5f)
+                    val expected = if (side < 0) 1f else 0f
+                    assertEquals(body.label, expected, PlanetPhase.illuminatedFraction(viewDotSun), 1e-5f)
+                }
+            }
+        }
+    }
+
+    @Test
     fun `太阳方向的三个点积不得超出单位范围`() {
         // 用真实的渲染入口复算：`PlanetPhase` 的输入是 (T·L, B·L, V·L)，
         // 三者都是单位向量的点积，物理上不可能超过 1。模长不归一化时会到 30（海王星）。

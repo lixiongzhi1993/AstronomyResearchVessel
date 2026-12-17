@@ -210,6 +210,7 @@ object DebugCommandParser {
           room surfaces            打一行承载面准入读数（门 / 窗 / 坡面 / 桌面床面为什么不算）
           room retry               重扫房间（等同平板失败态点「重新扫描」；扫描中会忽略）
           room demo                进入演示房间（等同平板失败态点「使用演示房间」；不读不写舷窗存档）
+          recenter                 模拟长按 Home 回正：重置视野 / 锚点前 0.5 m / 收起物体 / 重扫房间 / 舷窗吸附
           room carve <on|off>      只开 / 关舷窗墙面挖孔（逐像素 A/B 的干净变量；别用 occluder off 代替）
           starmap [status]         打一行沙盘读数（锚点 / 桌子与模型半径 / 壳半径与不透明度 / 各构件位置与可见性）
           starmap layer <table|ring|tier|dots|shell|ship|waypoints> <on|off>  单独显隐一层（截图 A/B 用）
@@ -363,6 +364,10 @@ object DebugCommandParser {
             "route", "航线" -> parseRoute(args)
             "porthole", "port" -> parsePorthole(args)
             "room" -> parseRoom(args)
+            "recenter", "重置视野", "回正" -> {
+                rejectExtraArgs(verb, args)
+                    ?: DebugCommandParseResult.Accepted(DebugCommand.ViewRecenter)
+            }
             "starmap", "sandbox" -> parseStarMap(args)
             "chart", "沉浸星图" ->
                 DebugCommandParseResult.Accepted(DebugCommand.ImmersiveChart(args.joinToString(" ")))

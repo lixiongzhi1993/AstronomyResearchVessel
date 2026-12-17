@@ -107,7 +107,7 @@ class ImmersiveHudDragTest {
     fun platformAndRayAgreeOnEveryControlAcrossAllPages() {
         val contexts = listOf(
             ImmersiveHudLayout.Context(stopCount = 8, firstStop = 5),
-            ImmersiveHudLayout.Context(ImmersiveHudLayout.SearchMode.RESULTS, resultCount = 5),
+            ImmersiveHudLayout.Context(),
         )
         for (page in ImmersiveHudTab.entries) for (context in contexts) {
             for (region in ImmersiveHudLayout.regions(page, context)) {

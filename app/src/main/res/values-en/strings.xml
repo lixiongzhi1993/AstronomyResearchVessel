@@ -1,5 +1,7 @@
 <resources>
-    <string name="homepage_body_definition">The scaffold is ready. The cabin is anchored in your real room (Mixed mode). Press below to enter the star field.</string>
+    <string name="app_name">Astronomy Research Vessel</string>
+    <string name="homepage_title">Astronomy Research Vessel</string>
+    <string name="homepage_body_definition">Set out from your room to observe the stars and explore the scale of the universe.</string>
 
     <!-- Tablet: app names -->
     <string name="app_porthole">Portholes</string>
@@ -10,6 +12,7 @@
     <string name="app_media">Media Browser</string>
     <string name="app_musicbox">Celestial Records</string>
     <string name="app_store">Store</string>
+    <string name="app_help">Help</string>
 
     <!-- Tablet: Celestial Records page (renamed from "Record Studio" on 2026-12-11) -->
     <string name="musicbox_title">Celestial Records</string>
@@ -81,6 +84,11 @@
     <!-- Tablet: settings · immersive star map -->
     <string name="settings_chart_size">Immersive star map size</string>
     <string name="settings_other">Other settings</string>
+    <string name="settings_performance">Performance monitor</string>
+    <string name="settings_performance_note">Enables HUD-5 and read-only LAN access. Hiding the HUD keeps logging. Turning this off deletes performance logs on the device. Use only on trusted networks.</string>
+    <string name="settings_performance_lan">Address and access code</string>
+    <string name="settings_performance_unavailable">Port unavailable. Local logging continues.</string>
+    <string name="settings_performance_log_error">Could not save or delete performance logs. Check storage.</string>
     <string name="settings_expand">Expand</string>
     <string name="settings_collapse">Collapse</string>
     <string name="settings_group_immersive_chart">Immersive star map</string>
@@ -171,7 +179,7 @@
     <!-- Tablet: settings · help -->
     <string name="settings_group_help">Help</string>
     <string name="settings_help_link">Operations guide</string>
-    <string name="settings_help_note">Tablet gestures, ray and gaze picking, grabbing the calibration model with the grip button, and what the four HUD panels show.</string>
+    <string name="settings_help_note">Illustrated gestures and cockpit controls, star chart, hummingbird and records (Chinese).</string>
 
     <!-- Tablet: operations guide -->
     <string name="help_title">Operations guide</string>
@@ -317,6 +325,11 @@
     <string name="nav_not_in_system_note">After warping to the target system, this list shows the primary star and its planets, ready to tap and lock.</string>
 
     <!-- Tablet: navigation · star-map search (static labels; the query status line comes from the domain) -->
+    <string name="starmap_search">Search</string>
+    <string name="starmap_locate">Locate</string>
+    <string name="starmap_pending">Searching…</string>
+    <string name="starmap_estimated">Est. distance</string>
+    <string name="starmap_card_only">Reference only</string>
     <string name="starmap_section">Star-map search</string>
     <string name="starmap_note">Tap a row to lock it or Append to add a stop. Pins are saved separately. ETA excludes approach braking.</string>
     <string name="starmap_add_waypoint">Pin</string>
@@ -329,9 +342,9 @@
     <string name="starmap_no_history">No visits yet. Lock any star-map target and it appears here.</string>
     <string name="starmap_locked">Locked</string>
     <string name="starmap_lock_action">Lock ›</string>
-    <string name="starmap_status_unavailable">Cluster table failed to load · search unavailable</string>
-    <string name="starmap_status_loading">Cluster table loading… (you can type a PGC now)</string>
-    <string name="starmap_status_hint">Type a PGC number (digits only, prefix allowed)</string>
+    <string name="starmap_status_unavailable">Chart unavailable. Reference search is still available.</string>
+    <string name="starmap_status_loading">Loading chart…</string>
+    <string name="starmap_status_hint">Name or number</string>
     <string name="starmap_status_no_hits">No match for \"%1$s\"</string>
     <string name="starmap_status_hits">\"%1$s\" matched %2$d target(s)</string>
 
@@ -379,7 +392,9 @@
     <string name="store_item_star_nectar">Star Nectar</string>
     <string name="settings_bird_title">Hummingbird name</string>
     <string name="settings_bird_current">Wake word “%1$s” · Try “%1$s，过来”</string>
-    <string name="settings_bird_hint">Use 2–8 Chinese characters or English letters. Saving updates the wake word immediately.</string>
+    <string name="settings_bird_hint">Use 2–4 Chinese characters or English letters. Saving updates the wake word immediately.</string>
+    <string name="settings_bird_limit">Shorten the hummingbird name to 4 characters or fewer before saving.</string>
+    <string name="settings_bird_edit">Keep editing</string>
     <string name="settings_bird_save">Save</string>
     <string name="settings_bird_reset">Reset</string>
 </resources>

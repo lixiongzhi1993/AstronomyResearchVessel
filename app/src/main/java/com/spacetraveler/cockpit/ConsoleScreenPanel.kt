@@ -332,7 +332,10 @@ private fun AutopilotContent(page: ConsoleScreenPage) {
             Modifier.offset(x = uxDp(rect.u0), y = vyDp(rect.v0))
                 .size(width = wDp(rect.u0, rect.u1), height = hDp(rect.v0, AUTOPILOT_LIST_V1)),
     ) {
-        if (autopilot.stops.isEmpty()) {
+        if (autopilot.previewTarget != null) {
+            LabeledLine(autopilot.phaseText, autopilot.previewTarget, ACCENT)
+            autopilot.remaining?.let { LabeledLine("距离", it, TEXT_SECONDARY) }
+        } else if (autopilot.stops.isEmpty()) {
             BasicText("瞄准或锁定目标后即可开始", style = TextStyle(fontSize = mmSp(TYPE_TITLE), color = TEXT_PRIMARY))
             Spacer(Modifier.height(mmDp(GAP_LINE)))
             BasicText("在星图或平板导航中添加后续航点", style = TextStyle(fontSize = mmSp(TYPE_BODY), color = TEXT_SECONDARY))

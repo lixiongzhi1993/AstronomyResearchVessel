@@ -1,0 +1,12 @@
+A11|真实跨团航线|restart;panel hide;tablet hide;10;route clear;target lock 星系群 PGC 1014;target angle;route draft;status;route start;3;route status;status
+A12|等待最终落位|finish;route status;route draft;status;target angle
+A13|到达后稳态|20
+A14|最终资源|res;status;tablet stop
+B11|真实跨团航线|restart;panel hide;tablet hide;10;route clear;target lock 星系群 PGC 1014;target angle;route draft;status;route start;3;route status;status
+B12|等待最终落位|finish;route status;route draft;status;target angle
+B13|到达后稳态|20
+B14|最终资源|res;status;tablet stop
+C11|真实跨团航线|restart;panel hide;tablet hide;10;route clear;target lock 星系群 PGC 1014;target angle;route draft;status;route start;3;route status;status
+C12|等待最终落位|finish;route status;route draft;status;target angle
+C13|到达后稳态|20
+C14|最终资源|res;status;tablet stop

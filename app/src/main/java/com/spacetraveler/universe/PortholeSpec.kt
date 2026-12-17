@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.StructureApproachGeometry
 /**
  * 舷窗的**名义规格**（米）。
  *
@@ -51,4 +52,4 @@ const val WINDOW_SILL_HEIGHT_M = 0.95f
  * 这一条挡住**；2000 m 那次 OOM 未在新环境复现，也**没有**被推翻。
  * 改半径要走 D1 的接线（按带决定），不要直接改本常量。
  */
-const val PORTHOLE_SKY_RADIUS_M = 10f
+const val PORTHOLE_SKY_RADIUS_M = StructureApproachGeometry.DEFAULT_SKY_RADIUS_M

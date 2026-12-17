@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.ModelComponent
 import com.pico.spatial.core.ecs.ModelEntity
@@ -28,6 +29,7 @@ import com.spacetraveler.debug.command.DebugCommand
 import com.spacetraveler.debug.command.DebugCommandChannel
 import com.spacetraveler.debug.command.DebugCommandInbox
 import com.spacetraveler.debug.perf.PerfLiveReporter
+import com.spacetraveler.debug.perf.PerformanceMonitor
 import com.spacetraveler.debug.perf.ProbeMeter
 import com.spacetraveler.debug.command.SCENE_LOG_DEFAULT_INTERVAL_SECONDS
 import com.spacetraveler.debug.command.SCENE_LOG_MAX_INTERVAL_SECONDS
@@ -166,6 +168,10 @@ private fun SurfaceWorldStage(
     navigator: SpatialNavigator?,
 ) {
     val scene = remember(handover) { SurfaceWorldScene(context, handover) }
+    LifecycleStartEffect(scene) {
+        PerformanceMonitor.enter(context, "surface")
+        onStopOrDispose { PerformanceMonitor.leave("surface") }
+    }
 
     // 回舱：由场景在收到 `board` 指令时回调到这里。真正的 `closeStage() → openStage(Mixed)`
     // 交给进程级 `EgressStageTransition` —— 关掉本 Stage 会销毁这棵组合树。
@@ -236,7 +242,9 @@ private fun SurfaceWorldStage(
                 scene.frame(deltaSeconds)
                 // 地表 Stage 有自己的帧循环：主舞台的 FrameBudgetMeter 看不到它，
                 // 所以单独记一条 `loop:surface`（帧率 + 我们占了多少），供 `PERF-LIVE` 自报。
-                ProbeMeter.recordLoop("loop:surface", intervalNanos, System.nanoTime() - bodyStartNanos)
+                val bodyNanos = System.nanoTime() - bodyStartNanos
+                ProbeMeter.recordLoop("loop:surface", intervalNanos, bodyNanos)
+                PerformanceMonitor.record("surface", frameNanos, bodyNanos)
                 PerfLiveReporter.tick(frameNanos)
             }
         }

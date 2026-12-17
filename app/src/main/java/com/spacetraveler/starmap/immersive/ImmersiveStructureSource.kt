@@ -104,25 +104,27 @@ object ImmersiveStructureSource {
         if (catalog == null || catalog.groups.isEmpty()) return emptyList()
         val sampled = ChartUniverse.sampleGroups(catalog, MAX_CLUSTERS)
         if (sampled.isEmpty()) return emptyList()
-        val furthest = sampled.maxOf { it.positionMpc.length() }
-        if (furthest <= 0.0) return emptyList()
-        val result = ArrayList<ImmersiveStructure>(sampled.size)
-        for (group in sampled) {
-            val center = spherePoint(group.positionMpc, furthest, fillRadius)
-            val memberFraction = (group.memberCount / CLUSTER_MEMBER_SATURATION).coerceIn(0f, 1f)
-            result += ImmersiveStructure(
-                id = clusterId(group.pgc),
-                tier = ImmersiveTier.GALAXY_CLUSTER,
-                name = "星系团 PGC ${group.pgc}",
-                centerM = center,
-                radiusM = (CLUSTER_DOT_RADIUS_M + memberFraction * CLUSTER_RADIUS_MEMBER_GAIN).toDouble(),
-                spectrumKelvin = null,
-                expandable = true,
-                coordinatesLabel = "PGC ${group.pgc} · ${"%.1f".format(group.positionMpc.length())} Mpc",
-                parentId = parentId,
-            )
-        }
-        return result
+        return sampled.map { cluster(it, catalog.maxDistanceMpc, fillRadius, parentId) }
+    }
+
+    /** 搜索/定位也能访问抽样之外的群。分母固定取全表上限，确保落点与展示使用同一坐标。 */
+    fun cluster(
+        group: com.spacetraveler.starmap.GalaxyGroupRecord,
+        furthest: Double,
+        fillRadius: Double,
+        parentId: String,
+    ): ImmersiveStructure {
+        val fraction = (group.memberCount / CLUSTER_MEMBER_SATURATION).coerceIn(0f, 1f)
+        return ImmersiveStructure(
+            id = clusterId(group.pgc),
+            tier = ImmersiveTier.GALAXY_CLUSTER,
+            name = "星系团 PGC ${group.pgc}",
+            centerM = spherePoint(group.positionMpc, furthest.coerceAtLeast(1e-9), fillRadius),
+            radiusM = (CLUSTER_DOT_RADIUS_M + fraction * CLUSTER_RADIUS_MEMBER_GAIN).toDouble(),
+            expandable = true,
+            coordinatesLabel = "PGC ${group.pgc} · ${"%.1f".format(group.positionMpc.length())} Mpc",
+            parentId = parentId,
+        )
     }
 
     /**
@@ -217,10 +219,13 @@ object ImmersiveStructureSource {
                 name = if (!star) "天体 $index" else if (index == 0) "恒星" else "恒星 ${index + 1}",
                 centerM = Vec3(center.x.toFloat(), center.y.toFloat(), center.z.toFloat()),
                 radiusM = minOf(radius, fillRadius * 0.032),
-                body = ImmersiveBody(ImmersivePreviewFactory.seedOf(id), color, star, normal),
+                body = ImmersiveBody(
+                    ImmersivePreviewFactory.seedOf(id), color,
+                    if (star) ImmersiveSurfaceKind.STAR else ImmersiveSurfaceKind.ROCK, normal,
+                ),
                 spectrumKelvin = kelvinOf(body.color[0], body.color[1], body.color[2]),
                 expandable = false,
-                coordinatesLabel = "PGC $pgc · 星系 $galaxyIndex · 行星系 $systemIndex · 天体 $index",
+                coordinatesLabel = "PGC $pgc · 星系 $galaxyIndex · 行星系 ${systemIndex + 1} · 天体 $index",
                 orbitFraction = orbitFraction,
                 parentId = system.id,
             )

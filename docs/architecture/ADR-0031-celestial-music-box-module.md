@@ -1,6 +1,6 @@
 # ADR-0031：天体音乐盒作为可整体摘除的独立模块（宏开关 + 单向依赖）
 
-- 状态：**设计已定，实施中（2026-12-08）· 未验证**
+- 状态：**模块已接入，随包制片已验证（2026-12-16）**。关闭开关和物理移除的完整验收仍待验证。
 - 决策者：项目负责人（提出需求与"必须有宏开关"的硬要求）、Agent（模块边界与开关形态）
 - 触发：负责人 2026-12-08 提出「天体音乐播放器」九条需求，并明确要求
   「整个功能需要有一个宏开关来实现启用/禁用，避免出现实现效果不佳时，
@@ -18,7 +18,7 @@
 天体音乐盒是一个**自成一体的模块**（`com.spacetraveler.musicbox` + `.adapter` + `.ui`），
 由一个编译期常量 `MusicBoxFeature.ENABLED` 决定是否装配。
 关掉它时：**不建实体、不注册平板 app、不跑帧推进、不读偏好、不写文件**，
-其余模块一行都不用改；判定标准是「删掉 `musicbox` 三个包 + 组合根的三处接线，整个工程仍能编译」。
+其余运行时模块无须修改。2026-12-16 增加了构建期制片任务，物理移除模块还需处理 §2.5 的构建依赖。
 
 ---
 
@@ -100,7 +100,23 @@ musicBox?.dispose()
 TabletAppId.MUSIC_BOX -> host.openMusicBoxApp()
 ```
 
+### 2.5 随包唱片的构建边界
+
+**2026-12-16 已采用，Debug 和 Release 已验证。** 开发人员要求整张地球唱片随 APK 交付。为让制片工具与游戏使用相同的地球身份、容器格式和校验规则，[Gradle](../../app/build.gradle.kts) 在各变体编译 Kotlin 后运行 [BuildEarthRecord](../../tools/musicbox/BuildEarthRecord.java)，复用该变体的类。桌面端的图像编码依赖只由构建工具使用。
+
+这样可以避免维护第二套文件格式，也无需首次启动时复制整张唱片。代价是每次从干净工作区构建都需要[曲目表](../../tools/musicbox/earth-tracks.tsv)中的原始文件。运行时的 `MusicBoxFeature.ENABLED` 不控制 Gradle 的资源生成。若整体移除模块，还需移除制片任务、生成资源注册和对应测试输入。此移除流程未验证。
+
+玩家可见行为见[唱片设计 §5.6](../design/celestial-music-box.md#56-随包的地球示例唱片)，构建证据见[交付报告](../changes/2026-12-16-earth-record.md#4-验证)。
+
 ---
+
+### 2.6 收藏、轨道与唱片的身份边界
+
+**2026-12-16 已采用**。开发人员要求中子星与黑洞可以上轨且无法制片。用唱片文件 ID 表示所有轨道会迫使这两类天体生成空唱片，或让播放器无法恢复它们的位置。
+
+`CollectedBody.orbitId` 统一提供轨道键。普通唱片沿用原有 ID，保持旧存档可读。特殊天体从收藏指纹派生独立键，轨道恢复不依赖显示名、唱片文件或音频会话。`CollectRules.canMakeRecord` 只读天体类别，供平板、文件校验与播放器共用。轨道键只能证明可放置，选片与播放各自检查制片资格。
+
+取舍是播放器可同时存在有曲目和无曲目的轨道，调用方不能再将每一个轨道键传给音频加载器。规则见[唱片设计 §3.2](../design/celestial-music-box.md#32-收藏贴图与显示尺寸)，重启验证见[修改报告 §4](../changes/2026-12-16-musicbox-special-bodies-and-rings.md#4-验证)。
 
 ## 3. 备选方案与否决理由
 
@@ -122,7 +138,7 @@ TabletAppId.MUSIC_BOX -> host.openMusicBoxApp()
 | 没有任何 musicbox 实体被创建 | 启动日志里搜不到 `MUSICBOX:` 前缀 |
 | 帧循环里没有该模块的耗时切片 | `perf` 读数里没有 `ST/musicBox` |
 | 调试指令返回"功能已禁用" | `music status` 的回复 |
-| **删掉三个包 + 组合根接线后工程仍编译** | `git stash` 式验证：临时删除目录 + 注释四行 → `:app:compileDebugKotlin` 通过 |
+| **整体移除后工程仍可构建** | 同时移除模块、组合根接线和 §2.5 的构建依赖后验证 `:app:assembleDebug`，仅编译 Kotlin 无法覆盖资源生成 |
 
 最后一条是真正的守门判据 —— 它同时证明"没有反向依赖"。
 
@@ -132,7 +148,7 @@ TabletAppId.MUSIC_BOX -> host.openMusicBoxApp()
 
 **正面**
 
-- 观感不达标时，回退成本 = 改一个常量 + 删三个目录；
+- 运行时停用只需改一个常量，物理移除的范围见 §4。
 - 新人（或下一次会话）能靠 `musicbox` 一个包读完整个功能，不需要在 8 个模块里拼图；
 - 抓握、音频、文件三块新能力被关在适配层内，不会渗进领域层。
 
@@ -150,3 +166,9 @@ TabletAppId.MUSIC_BOX -> host.openMusicBoxApp()
 - 详细设计（几何、数值、状态机、文件格式）：[`design/celestial-music-box.md`](../design/celestial-music-box.md)
 - 变更报告：[`changes/2026-12-08-celestial-music-box.md`](../changes/2026-12-08-celestial-music-box.md)
 - 空间音频 API 依据：`docs/knowledge-base/pico-spatial-runtime/`（`AudioResource` / `ObjectAudioComponent`）
+
+## 7. 唱片与舱内物体共享抓握占用（2026-12-17）
+
+**来源与状态**　开发人员要求重叠起抓有序，以下模块分工为 Agent 已实施的设计。
+
+宿主通过 `GrabOwnerSnapshot` 保留既有持有者，读取 `MusicBoxSystem.activeGrabPartId()` 让乐器和唱片参与同帧占用。这样将唱片拿近平板时，平板不会中途抢走控制权。宿主只向唱片模块提供手和板的位姿及输入状态。轨道和实体两条松手路径共用 `HeldRecord.destination`，避免各自维护不同的回收规则。具体顺序与距离见[抓握规范](../design/grab-interaction.md)和[唱片设计](../design/celestial-music-box.md)。

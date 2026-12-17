@@ -58,6 +58,8 @@ data class RemoteEntry(
     val path: String,
     val isDirectory: Boolean,
     val sizeBytes: Long,
+    val remark: String = "",
+    val hiddenShare: Boolean = false,
 ) {
 
     /** 是不是可以直接交给播放器的视频（按扩展名判断，服务端不一定给 MIME）。 */
@@ -178,10 +180,25 @@ internal fun importDriveAddress(raw: String): Pair<RemoteDriveKind, String>? {
     ) return null
     return when (uri.scheme?.lowercase()) {
         "smb" -> {
-            if (uri.path.removePrefix("/").substringBefore('/').isBlank() || ':' in uri.host) return null
+            if (':' in uri.host) return null
+            if (uri.path.trim('/').isEmpty()) return RemoteDriveKind.SMB to "smb://${uri.rawAuthority}"
+            if (uri.path.removePrefix("/").substringBefore('/').isBlank()) return null
             RemoteDriveKind.SMB to "smb://${uri.rawAuthority}${uri.path}"
         }
         "http", "https" -> RemoteDriveKind.WEBDAV to "${uri.scheme.lowercase()}://${uri.rawAuthority}${uri.rawPath}"
         else -> null
     }
+}
+
+/** 主机入口的第一层是共享名。列目录和播放都使用同一共享内路径。 */
+internal data class BrowseLocation(val drive: RemoteDrive, val path: String, val listingShares: Boolean = false)
+
+internal fun RemoteDrive.browseLocation(path: String): BrowseLocation {
+    if (kind != RemoteDriveKind.SMB || '/' in endpoint.removePrefix("smb://").trimEnd('/')) {
+        return BrowseLocation(this, path)
+    }
+    val relative = path.trim('/')
+    if (relative.isEmpty()) return BrowseLocation(this, "/", listingShares = true)
+    val share = relative.substringBefore('/')
+    return BrowseLocation(copy(endpoint = "${endpoint.trimEnd('/')}/$share"), "/" + relative.substringAfter('/', ""))
 }

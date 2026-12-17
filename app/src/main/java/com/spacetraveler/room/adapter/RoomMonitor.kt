@@ -55,6 +55,21 @@ internal class RoomMonitor {
             ((p - position).lengthSquared() > .20f * .20f || Vec3.dot(f, forward) < .94f)
     }
 
+    /**
+     * 丢弃已确认的稳定房间缓存，迫使下一次 [watch] 走完整首次扫描。
+     *
+     * 系统回正（长按 Home）后 Stage 坐标系原点会变，旧网格原本的坐标已失效；
+     * 只靠轮询增量更新会把旧墙留在原地，所以必须清空 stable / published / tracked
+     * 并重新从空间数据读取完整 mesh 与平面（包括墙壁）。
+     */
+    fun invalidateStable() {
+        stable = null
+        published = null
+        tracked = null
+        anchors = emptyList()
+        applied = emptyList()
+    }
+
     suspend fun watch(context: Context, request: Int, viewer: () -> Vec3, publish: (RoomScanOutcome) -> Unit) {
         var requested = true
         var lastSample = 0L

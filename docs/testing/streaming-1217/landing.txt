@@ -1,0 +1,7 @@
+L00|地球轨道重新进入|restart;panel hide;tablet hide;perf on;10
+L01|轨道稳态|res reset;20;res
+L22|降落准备|perf report;perf reset;land 100 2;3;landing start
+L23|进近降落|dock;landing status;surface where
+L24|停靠|15
+L25|起飞|landing takeoff;10;landing status;status;perf report
+L26|起飞后|20;res;status;landing status

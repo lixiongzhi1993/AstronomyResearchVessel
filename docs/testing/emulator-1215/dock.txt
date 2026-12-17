@@ -1,0 +1,15 @@
+J11|停靠后限制|landing status;lever 0.99;shipops tier jump_stellar;shipops abort;landing status;surface where;lever 0.5;egress
+N4|停靠后重启|restart;14;landing status;surface where;panel hide;tablet hide
+J12|起飞|landing takeoff;3;landing status
+J13|离地复核|3;landing status;surface where
+D6|切换附着屏|cockpit screen tap 0.500 0.085;cockpit screen tap 0.813 0.085;cockpit screen status
+H6|手动杆位与接管|route clear;route add 火星;route start;route remove 1;cockpit stick 15 0;1;route status;cockpit stick 0 0;tablet axis yaw 0.5;1;route status;tablet axis yaw 0;tablet stop;route status;route stop
+M5|演示唱片上轨|music summon;music bodies;music select 3b1ee363;music play 89c1b45f;music info;music orbits;music stop;music dismiss
+P3|稳态基线|tablet hide;hud hide;status;3
+P4|关闭HUD对照|perf module hud off;3;status
+P5|恢复HUD对照|perf module hud on;3;status
+P6|关闭天空对照|perf module sky off;3;status
+P7|恢复天空对照|perf module sky on;3;status
+H7|越界后锁定银河系|galaxy boundary cross;2;target find galaxy:Milky Way;target lock galaxy:Milky Way;target angle;status
+H8|推动跃迁|lever 1;3;status;target angle
+H9|减速与停止|lever 0;2;status;tablet stop;status

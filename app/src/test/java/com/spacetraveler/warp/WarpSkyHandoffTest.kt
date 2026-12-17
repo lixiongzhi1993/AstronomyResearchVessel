@@ -21,11 +21,31 @@ class WarpSkyHandoffTest {
     }
 
     @Test
-    fun `中转团和同星系短跳不重复播放贴脸`() {
-        assertNull(WarpSkyHandoff.presentationId("cluster", null, "home"))
-        assertNull(WarpSkyHandoff.presentationId("cluster", "other", "home"))
+    fun `团用自身模型而同星系短跳不重复播放贴脸`() {
+        assertEquals("cluster", WarpSkyHandoff.presentationId("cluster", null, "home"))
+        assertEquals("cluster", WarpSkyHandoff.presentationId("cluster", "other", "home"))
         assertEquals("other", WarpSkyHandoff.presentationId(null, "other", "home"))
         assertNull(WarpSkyHandoff.presentationId(null, "other", "other"))
+    }
+
+    @Test
+    fun `团航段只预烘成员星系且白闪才交接团内天空`() {
+        fun decide(galaxy: String?, flash: Boolean, overshot: Boolean = false) = WarpSkyHandoff.decide(
+            currentGalaxyId = "home", destinationGalaxyId = galaxy, destinationDirection = Vec3.FORWARD,
+            homeGalaxyId = "home", isInTransit = true, isWithinCaptureWindow = flash, skySwapDue = flash,
+            overshot = overshot, matchingSecondsLeft = null, alreadyAppliedProceduralGalaxyId = null,
+            clusterId = "group",
+        )
+        for (galaxy in listOf(null, "member")) {
+            val distant = decide(galaxy, false)
+            assertTrue(distant.distantHalfAngleDeg!! in 0.18f..0.30f)
+            assertNull(distant.commitClusterId)
+            val peak = decide(galaxy, true)
+            assertEquals(galaxy, peak.prefetchGalaxyId)
+            assertNull(peak.commitProceduralGalaxyId)
+            assertEquals("group", peak.commitClusterId)
+            assertNull(decide(galaxy, true, overshot = true).commitClusterId)
+        }
     }
 
     @Test
@@ -35,9 +55,13 @@ class WarpSkyHandoffTest {
             for (step in 0..1000) {
                 val left = duration * (1.0 - step / 1000.0)
                 val point = WarpSkyHandoff.windowPointAngle(0.18f, left, duration)
-                val visual = WarpApproachTimeline.visualAt(left, true, point, duration)
+                val visual = WarpApproachTimeline.visualAt(left, true, point, duration, skyRadiusM = 1000f)
                 assertEquals(!visual.skySwapDue, visual.modelVisible)
-                assertEquals(9.2f, visual.modelDistanceM, 1e-5f)
+                assertEquals(1000f, visual.modelDistanceM, 1e-5f)
+                if (visual.flashCover > 0f) {
+                    assertEquals(75f, WarpApproachTimeline.halfAngleForScale(visual.modelScale), 1e-4f)
+                    assertEquals(1f, visual.pointFillFraction, 1e-5f)
+                }
                 assertTrue("缩回 t=$left", visual.modelScale >= previous - 1e-5f)
                 if (step == 0) assertEquals(0.18f, WarpApproachTimeline.halfAngleForScale(visual.modelScale), 1e-4f)
                 previous = visual.modelScale

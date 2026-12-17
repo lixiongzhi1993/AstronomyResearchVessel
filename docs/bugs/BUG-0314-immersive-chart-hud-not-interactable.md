@@ -3,11 +3,11 @@
 | 项 | 值 |
 | --- | --- |
 | 首次记录 | 2026-12-08 |
-| 最后更新 | 2026-12-08（第 1 条节拍拆分已落） |
-| 状态 | **部分修复**：②指向被节拍门控已修（`ImmersiveSceneCache` + JVM 锁）；①指向源只有手柄（真机手部追踪拿不到位姿）**未修** |
+| 最后更新 | 2026-12-17 |
+| 状态 | 已接通每帧指向、平台点击和持续捏合。模拟器注入通过，真机眼动与手部追踪待验。 |
 | 复现次数 | 1（2026-12-08 真机，用户报告） |
 | 影响模块 | `starmap/immersive`（`ImmersiveStarMapHost.localRayOf` / `clickHud`）· `tablet`（`PortholeEditorHost.advanceStarMap` 的节拍门控） |
-| 回归锁 | 纯函数可锁两处：①"指向点必须每帧更新"（可写成 `FrameTask` 门控的单元测试）；②"HUD 指向源 ⊆ 已开放的源"（`interaction-standard.md` §2.4 的 R6） |
+| 回归锁 | `ImmersiveSceneCacheTest`、`ImmersiveHudDragTest`、`CabinFistKeysTest` 与交互面登记检查 |
 | 相关文档 | [`design/immersive-star-map.md`](../design/immersive-star-map.md) §10 / §10.1、[`design/interaction-standard.md`](../design/interaction-standard.md) §2.4、[BUG-0307](BUG-0307-hud4-tap-lands-one-row-low.md) |
 
 ## 1. 现象（关键词优先，写用户原话）
@@ -156,7 +156,16 @@ if (reprojectDue) {
 
 ## 9. 未决 / 边界
 
-- 平移面板改轮盘后，**光标拖拽缩放条**与轮盘共用同一块面板：需要定"按在轮盘上"与
-  "按在缩放条上"的命中分区，避免手指从轮盘滑到缩放条时动作跳变。
+- 轮盘和缩放条在按下时锁定控件与手，越界不换控件。
 - 星图 HUD 的三页里，`航线编辑` 的「删除航点」有可用性判定（`canDeleteSelectedStop`）；
   接上手势源后，应在不可用时给出**视觉上的禁用态**，而不是点了没反应（与本 bug 同一种体感）。
+
+## 10. 2026-12-17 修复与复验
+
+外侧三页面板以 `chart.hud` 注册到 `SpatialInputHub`，可见时安装碰撞体。注视用于指向，
+平台点击的空间落点决定按钮、键盘和行。平移与缩放取持续捏合位移或按住扳机的射线。
+拖动时不再触发图内选取或隔空抓窗。详见[设计 §10.1](../design/immersive-star-map.md)。
+
+模拟器用 `spatial tap` 切换设置、搜索、航线页并命中键盘，隐藏面板后同一落点未命中。
+用头向和 `cabin hand` 向右上拖动，释放后轮盘回到 (0, 0)，两次读取星图偏移均为
+(0.23, 0.12, −0.07) m。以上验证覆盖落点路由、手势判定与状态写入，真实眼动精度与平台事件仍待真机复验。

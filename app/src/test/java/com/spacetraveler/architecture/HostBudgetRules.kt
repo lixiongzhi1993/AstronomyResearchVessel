@@ -81,8 +81,10 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 674, mutableFields = 349, functions = 530, packages = 43),
+                shape = Shape(importLines = 674, mutableFields = 346, functions = 527, packages = 43),
                 reason =
+                    "2026-12-18 长按 Home 重置视野接入舷窗重吸附，组合根只多认识 1 个几何入口（+1 导入）；编排走 lambda，不加成员函数。" +
+                    "2026-12-18 平板和沉浸星图共享 SkySearchController，移除独立的数字输入状态与回调，收紧 1 个导入、3 个字段和 3 个函数。" +
                     "2026-12-16 航线存档和航点解析归入 RouteBook，距离采样归入 TargetProjection，收紧 3 个字段和 2 个函数。" +
                     "2026-12-16 开场预载与暂停保存共用组合根的模型装配、存档句柄，增加 2 个生命周期入口。移除旧首页控制，减少 1 个导入、1 个字段和 1 个函数。" +
                     "2026-12-15 HUD-4 共用跟手放置，收紧一条导入预算。" +
@@ -514,7 +516,7 @@ object HostBudgetRules {
                         "沉浸星图握持判定移到跟踪器，减少两条 import。" +
                         "2026-12-16 删除猜墙恢复依赖。新增 watchRoom 和 sampleCabinLayout 两个生命周期入口，" +
                         "前者连接 Stage 与感知数据，后者取宿主持有的各实体。计时和写盘分别在 RoomMonitor 与 CabinLayoutSession。",
-                measuredOn = "2026-12-16",
+                measuredOn = "2026-12-18",
                 nextSlice =
                     "后续把航线动作的发布和飞行会话联动继续移入 RouteBook。" +
                     "按 36 个 `advance*` 抽 `FrameContext`（帧内共享参数对象），" +

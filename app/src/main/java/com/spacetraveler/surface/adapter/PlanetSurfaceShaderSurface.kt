@@ -27,7 +27,6 @@ import com.spacetraveler.surface.gpu.PlanetSurfaceRecipe
 import com.spacetraveler.surface.gpu.SurfaceWarmupApproachLaw
 import java.util.Locale
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.sqrt
 
 /**
@@ -67,7 +66,7 @@ class PlanetSurfaceShaderSurface(
      * 调试探针可传 [MATERIAL_PATH_LITE]：模拟器上只有那一版能编译出图（KB C73），
      * 但它的高度场不与 CPU 同源，**产品路径不许用**。
      */
-    private val materialPath: String = MATERIAL_PATH,
+    private val materialPath: String = materialPathForPlatform(),
     /**
      * DEM 贴图来源（ADR-0024 §4 的 P2）：返回 `null` = 不绑，材质继续采样 `.usda` 里的占位图。
      *
@@ -142,26 +141,17 @@ class PlanetSurfaceShaderSurface(
     /** 当前参数（[placeAt] 时用最新的这份写进材质）。 */
     private var recipe: PlanetSurfaceRecipe? = null
 
-    /** 圆面**当前**中心方向（Stage，单位）：每帧由 [placeDisc] 刷新；`null` = 还没摆过。 */
-    private var discDirStage: Vector3? = null
-
     /** 圆面**当前**眼距（米）；`0` = 还没摆过。 */
     private var discDistanceM: Double = 0.0
 
     /** 圆面**当前**平面半径（米）；`0` = 还没摆过。 */
     private var discFlatRadiusM: Float = 0f
 
-    /** 圆面上一次**真的写进端口**的中心方向；门控判据，`null` = 还没写过。 */
-    private var discAppliedDirStage: Vector3? = null
-
     /** 圆面上一次写端口时的眼距（米）；`0` = 还没写过。 */
     private var discAppliedDistanceM: Double = 0.0
 
     /** 圆面上一次写端口时的平面半径（米）；`0` = 还没写过（比 R 大 1/cosθ 倍）。 */
     private var discAppliedFlatRadiusM: Float = 0f
-
-    /** 圆面上一次写端口时的太阳方向（天体坐标，单位）；用于判晨昏线是否转过来了。 */
-    private var discSunDirection: Vector3? = null
 
     /** 当前调试档（0 = 正常画面）。 */
     private var debugMode = 0f
@@ -362,7 +352,6 @@ class PlanetSurfaceShaderSurface(
         }
         applyTransform()
         ensureLimbHalo()
-        syncLimbHalo()
         val millis = (System.nanoTime() - startedAtNanos) / 1_000_000
         Log.i(
             TAG,
@@ -379,10 +368,23 @@ class PlanetSurfaceShaderSurface(
      * @return 是否全部写入且读回一致
      */
     fun apply(recipe: PlanetSurfaceRecipe): Boolean {
-        this.recipe = recipe
-        val material = material ?: return false
-        if (!applyParameters(material, recipe)) return false
+        if (!writeRecipe(recipe)) return false
         syncLimbHalo()
+        return true
+    }
+
+    private fun writeRecipe(recipe: PlanetSurfaceRecipe): Boolean {
+        val material = material ?: return false
+        if (!applyParameters(material, recipe)) {
+            // 部分端口可能已经写入。下一帧即使回到旧姿态也需要完整重试。
+            discAppliedDistanceM = 0.0
+            return false
+        }
+        this.recipe = recipe
+        if (carrier == SurfaceCarrier.SKY_DISC) {
+            discAppliedDistanceM = discDistanceM
+            discAppliedFlatRadiusM = discFlatRadiusM
+        }
         return true
     }
 
@@ -481,10 +483,8 @@ class PlanetSurfaceShaderSurface(
      * ## 为什么不是每帧都写 42 个端口
      *
      * 一次 [apply] 是 40+ 次跨进程写。T1 里方向与距离都是**缓慢**量（接近速度最高约 1°/s），
-     * 所以按 [DISC_REAPPLY_ANGLE_DEG] 与 [DISC_REAPPLY_DISTANCE_RATIO] 两道门：
-     * 方向变化不到 0.02°、距离变化不到 0.1% 就整帧跳过（只做几次乘加）。
-     * 太阳方向单独按 [DISC_REAPPLY_SUN_ANGLE_DEG] 判：飞船绕行时晨昏线会缓慢移动，
-     * 而它不随"方向 / 距离"两道的量化同步变化。
+     * [PlanetSurfaceRecipe.discDirectionsChangedSince] 同时检查球心方向、天体坐标轴与太阳方向。
+     * 只有它们和渲染距离、尺寸都在阈值内，才复用上次的材质参数。
      *
      * ## 坐标系
      *
@@ -507,16 +507,8 @@ class PlanetSurfaceShaderSurface(
         recipe: PlanetSurfaceRecipe,
     ): Boolean {
         if (!placeDisc(directionUnit, radiusM, distanceM, eyeM)) return false
-        val sunDirection = recipe.sunDirectionBody.toVector3()
-        val previousSun = discSunDirection
-        val sunChanged =
-            previousSun == null ||
-                dotNormalized(previousSun, sunDirection) <
-                cos(DISC_REAPPLY_SUN_ANGLE_DEG * DEGREES_TO_RADIANS)
-        val angleChanged =
-            discAppliedDirStage == null ||
-                dotNormalized(discAppliedDirStage!!, discDirStage!!) <
-                cos(DISC_REAPPLY_ANGLE_DEG * DEGREES_TO_RADIANS)
+        val applied = this.recipe
+        val directionsChanged = applied == null || recipe.discDirectionsChangedSince(applied)
         val distanceChanged =
             discAppliedDistanceM <= 0.0 ||
                 abs(distanceM - discAppliedDistanceM) / distanceM > DISC_REAPPLY_DISTANCE_RATIO
@@ -524,7 +516,7 @@ class PlanetSurfaceShaderSurface(
             discAppliedFlatRadiusM <= 0f ||
                 abs(discFlatRadiusM - discAppliedFlatRadiusM) / discFlatRadiusM >
                 DISC_REAPPLY_DISTANCE_RATIO
-        if (!(angleChanged || distanceChanged || sizeChanged || sunChanged)) {
+        if (!(directionsChanged || distanceChanged || sizeChanged)) {
             // A stationary disc still needs to collect asynchronously decoded textures.
             val now = System.nanoTime()
             if (needsSurfaceTextureBinding() && now >= textureBindRetryAtNanos) {
@@ -532,13 +524,8 @@ class PlanetSurfaceShaderSurface(
             }
             return false
         }
-        discAppliedDirStage = discDirStage
-        discAppliedDistanceM = distanceM
-        discAppliedFlatRadiusM = discFlatRadiusM
-        discSunDirection = sunDirection
-        this.recipe = recipe
-        val material = material ?: return false
-        return applyParameters(material, recipe)
+        // placeDisc 已经同步了光晕，避免重复写实体变换。
+        return writeRecipe(recipe)
     }
 
     /**
@@ -572,7 +559,6 @@ class PlanetSurfaceShaderSurface(
 
         val centerRel =
             Vector3(dir.x * distanceM.toFloat(), dir.y * distanceM.toFloat(), dir.z * distanceM.toFloat())
-        discDirStage = dir
         discDistanceM = distanceM
         discFlatRadiusM = flatRadiusM
         // 实体挂在**世界根**（Stage 原点），所以位置是绝对 Stage；着色器参数里用的是相对眼睛
@@ -1162,7 +1148,7 @@ class PlanetSurfaceShaderSurface(
         private const val BUNDLE_URL = "asset://editor-asset.bundle"
 
         /** bundle 内全路径（叶子名不行，KB 06 §4.0.3）。真机版：与 CPU 高度场逐位同源。 */
-        const val MATERIAL_PATH = "PlanetSurfaceScene/Root/PlanetSurface/PlanetSurfaceMaterial"
+        const val MATERIAL_PATH = "Scenes/PlanetSurfaceScene/Root/PlanetSurface/PlanetSurfaceMaterial"
 
         /**
          * bundle 内全路径：**模拟器可编译版**（`planetSurfaceLite.glsl`）。
@@ -1170,7 +1156,7 @@ class PlanetSurfaceShaderSurface(
          * 只给调试探针用（`PlanetSurfaceGpuProbe`）。它的高度场不与 `TerrainHeightField`
          * 同源，产品路径不许用；真机版在模拟器上会冻住渲染线程（KB C73）。
          */
-        const val MATERIAL_PATH_LITE = "PlanetSurfaceScene/Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial"
+        const val MATERIAL_PATH_LITE = "Scenes/PlanetSurfaceScene/Root/PlanetSurfaceLite/PlanetSurfaceLiteMaterial"
 
         /**
          * 本平台该用哪一版窗面材质图。
@@ -1180,10 +1166,10 @@ class PlanetSurfaceShaderSurface(
          * 两处各写一份 `if (isEmulator)` 会出现"判就绪看 Lite、建件建正式版"的错配，
          * 那种错配在日志里表现为"材质永远未就绪"，与真的编译失败长得一样。
          *
-         * @return 模拟器 = [MATERIAL_PATH_LITE]；真机 = [MATERIAL_PATH]
+         * @return 模拟器与真机 Lite 实验共用 [MATERIAL_PATH_LITE]。
          */
         fun materialPathForPlatform(): String =
-            if (EmulatorRuntime.isEmulator()) MATERIAL_PATH_LITE else MATERIAL_PATH
+            if (DeviceShaderWarmPolicy.mode == PlanetShaderMode.LITE) MATERIAL_PATH_LITE else MATERIAL_PATH
 
         /** 端口 1–13：向量（float3）。顺序与 GLSL 形参一致。 */
         private const val PARAMETER_QUAD_CENTER = "CustomFunction_Default_1"
@@ -1428,27 +1414,8 @@ class PlanetSurfaceShaderSurface(
         /** 圆面 `sinθ` 的上限：留余量避免 `R/cosθ` 在贴表面时除零。 */
         private const val MAX_DISC_SIN_HALF = 0.9999
 
-        /**
-         * 圆面端口重写的**方向门限**（度）。
-         *
-         * 0.02°：14° 天体的圆面在 2000 px 视野里半径约 500 px，0.02° 只有 0.7 px 的边缘位移 ——
-         * 门限之内重写是纯浪费（一次 40+ 次跨进程写），之外必须写（否则天体位置会肉眼可见地滞后）。
-         */
-        private const val DISC_REAPPLY_ANGLE_DEG = 0.02f
-
         /** 圆面端口重写的**距离门限**（相对值）：0.1% 在 14° 处约等于 0.014° 的角径变化。 */
         private const val DISC_REAPPLY_DISTANCE_RATIO = 1e-3f
-
-        /**
-         * 太阳方向的重写门限（度）。
-         *
-         * 0.3°：晨昏线在圆面上移动 0.3° 约 10 px，已经能看出来；比方向门限松是因为
-         * 它只影响明暗过渡（不移动几何），写得太勤收益更低。
-         */
-        private const val DISC_REAPPLY_SUN_ANGLE_DEG = 0.3f
-
-        /** 度 → 弧度（门限换算用；`kotlin.math.PI` 在本类里没有别处用到）。 */
-        private const val DEGREES_TO_RADIANS = (Math.PI / 180.0).toFloat()
 
         /** 藏起来时挪到的总高度（米）：远在地板以下，一定不在视野里。 */
         private const val PARKED_HEIGHT_M = -50f
@@ -1536,7 +1503,7 @@ class PlanetSurfaceShaderSurface(
                 "SURFACE-GPU: 材质预热${if (loaded != null) "完成" else "未成功"} 用时=${millis}ms " +
                     "path=$path 线程=${Thread.currentThread().name}",
             )
-            return millis
+            return if (loaded == null) -1L else millis
         }
 
         /**
@@ -1593,8 +1560,11 @@ class PlanetSurfaceShaderSurface(
          *
          * @return `true` = 已经就绪（本帧可以放心建件）；`false` = 刚起 / 进行中
          */
-        fun warmInBackground(path: String = MATERIAL_PATH): Boolean {
-            if (warmState.get() == WARM_READY) return true
+        fun warmInBackground(path: String = materialPathForPlatform()): Boolean {
+            when (warmState.get()) {
+                WARM_READY -> return path == warmedPath
+                WARM_RUNNING, WARM_BLOCKED, WARM_FAILED -> return false
+            }
             // 对照实验口：`setprop debug.spacetraveler.shaderpath <bundle 内路径>` 可直接指定
             // 要编译哪一份材质图（用来分辨"平台编译不了这张图"与"后台线程不能调"）。
             val probePath = DeviceShaderWarmPolicy.probePath()
@@ -1609,8 +1579,7 @@ class PlanetSurfaceShaderSurface(
                     warmState.set(WARM_BLOCKED)
                     Log.w(
                         TAG,
-                        "SURFACE-GPU: 真机不预热着色器图（会冻住渲染线程 -> 运行时重启），" +
-                            "本帧退回 CPU/球面代理 path=$effectivePath",
+                            "SURFACE-GPU: 策略选择球面代理，跳过行星着色器预热 path=$effectivePath",
                     )
                 }
                 return false
@@ -1624,7 +1593,8 @@ class PlanetSurfaceShaderSurface(
                         // （第一次只能靠平台默认值，见 [DEVICE_EXPECTED_WARM_SECONDS]）。
                         val millis = runCatching { prewarm(effectivePath) }.getOrDefault(-1L)
                         if (millis > 0L) measuredWarmMillis = millis
-                        warmState.set(WARM_READY)
+                        if (millis >= 0L) warmedPath = effectivePath
+                        warmState.set(if (millis >= 0L) WARM_READY else WARM_FAILED)
                     },
                     "ST-T1-MaterialWarm",
                 ).apply {
@@ -1632,11 +1602,11 @@ class PlanetSurfaceShaderSurface(
                     start()
                 }
             }
-            return warmState.get() == WARM_READY
+            return warmState.get() == WARM_READY && path == warmedPath
         }
 
         /** 材质是否已预热就绪；帧回调据此决定能不能在**本帧**建圆面。 */
-        fun isWarmReady(): Boolean = warmState.get() == WARM_READY
+        fun isWarmReady(): Boolean = warmState.get() == WARM_READY && warmedPath == materialPathForPlatform()
 
         /**
          * 预热**还要多久**（秒），给接近段减速用。
@@ -1699,6 +1669,8 @@ class PlanetSurfaceShaderSurface(
 
         /** 预热状态位：被策略禁止（真机现状），不再重复尝试、也不再刷日志。 */
         private const val WARM_BLOCKED = 3
+        private const val WARM_FAILED = 4
+        @Volatile private var warmedPath: String? = null
     }
 
 /**
@@ -1709,22 +1681,24 @@ class PlanetSurfaceShaderSurface(
  * - 后台线程同一调用会让渲染线程停住，约 30 s 后平台看门狗把 `com.pico.spatial.runtime` 与
  *   应用进程一起重启。
  *
- * 所以真机默认关闭；可用系统属性 `debug.spacetraveler.gpuwarm=1` 临时打开做对照实验
- * （`adb shell setprop debug.spacetraveler.gpuwarm 1`）。模拟器不受限制。
+ * 真机默认使用球面。gpuwarm=lite 选择模拟器材质，1 保留原 Full 实验，0 显式禁用。
+ * 每次变更后重启应用进程，防止预热与绘制之间切换。
  */
 object DeviceShaderWarmPolicy {
+    internal val mode by lazy {
+        PlanetShaderMode.select(EmulatorRuntime.isEmulator(), readProperty("debug.spacetraveler.gpuwarm"))
+    }
+
     /** 是否允许在场景运行期加载着色器图材质。 */
     fun isAllowed(): Boolean {
-        if (EmulatorRuntime.isEmulator()) return true
-        if (probePath() != null) return true
-        return readProperty("debug.spacetraveler.gpuwarm") == "1"
+        return mode != PlanetShaderMode.PROXY || probePath() != null
     }
 
     /**
      * 对照实验口：直接指定要编译哪一份材质图（`setprop debug.spacetraveler.shaderpath <路径>`）。
      *
      * 用途是把"平台编译不了这张图"与"后台线程不能调"两个变量分开：
-     * 换成 `ProbeScene/Root/ProbePlane/ProbeMaterial`（常量色）还能通过 ⇒ 平台没问题、是这张图太重。
+     * 换成 `Scenes/ProbeScene/Root/ProbePlane/ProbeMaterial`（常量色）还能通过 ⇒ 平台没问题、是这张图太重。
      *
      * @return 非空白路径时返回它；未设置返回 `null`（走产品路径）
      */
@@ -1772,22 +1746,6 @@ enum class SurfaceCarrier {
     /** 天球圆面（T1/T0 外部观察视角）：半径等于天体剪影，法线永远指向眼睛。 */
     SKY_DISC,
 }
-
-/**
- * 两个向量的夹角余弦（都先归一化；任一侧退化时返回 `1` = "没变"）。
- *
- * 退化时返回 1 而不是 0：门控的语义是"要不要重写"，退化输入应当**不**触发重写，
- * 否则参数抖动会变成每帧 40+ 次跨进程写。
- */
-private fun dotNormalized(a: Vector3, b: Vector3): Float {
-    val lengthA = sqrt(a.x * a.x + a.y * a.y + a.z * a.z)
-    val lengthB = sqrt(b.x * b.x + b.y * b.y + b.z * b.z)
-    if (lengthA < MIN_NORMALIZED_LENGTH || lengthB < MIN_NORMALIZED_LENGTH) return 1f
-    return (a.x * b.x + a.y * b.y + a.z * b.z) / (lengthA * lengthB)
-}
-
-/** 归一化除零下限（与 `MINIMUM_DIRECTION_LENGTH` 同一量级，单独命名是因为用途不同）。 */
-private const val MIN_NORMALIZED_LENGTH = 1e-6f
 
 /**
  * 诊断开关（BUG-0154 §10.7）：窗面实体是否挂进**共享宇宙世界**（舷窗 Portal 那棵树）。

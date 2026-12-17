@@ -202,6 +202,7 @@ object StarMapTargets {
     fun positionOf(id: String?, catalog: ChartCatalog): ChartVector? {
         if (id == null) return null
         if (id == com.spacetraveler.universe.HomeGalaxy.ID) return ChartVector.ZERO
+        if (id.startsWith(SkyPositions.PREFIX)) return catalog.positions[id]?.world()
         if (!id.startsWith(ID_PREFIX)) return null
         val parts = id.removePrefix(ID_PREFIX).split('/')
         val pgc = parts.firstOrNull()?.toIntOrNull() ?: return null
@@ -268,7 +269,7 @@ object StarMapTargets {
      */
     fun isClusterId(id: String?): Boolean {
         if (id == null) return false
-        if (id.startsWith(CLUSTER_ID_PREFIX)) return true
+        if (id.startsWith(CLUSTER_ID_PREFIX) || id.startsWith(SkyPositions.PREFIX + CLUSTER_ID_PREFIX)) return true
         return structureOf(id)?.kind == StarMapStructureRef.Kind.GALAXY_CLUSTER
     }
 

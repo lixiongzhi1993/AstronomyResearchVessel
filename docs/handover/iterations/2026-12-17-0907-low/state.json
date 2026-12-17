@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "run_id": "2026-12-17-0907-low",
+  "goal": "全功能回归与 low 帧统计分析，按本版设计更新用例",
+  "created_at": "2026-12-17 09:07:50",
+  "updated_at": "2026-12-17 10:46:41",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 更新回归用例和性能统计口径",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/testing/emulator-1217/suite.md、cases.txt、profile.txt",
+      "created_at": "2026-12-17 09:07:50",
+      "updated_at": "2026-12-17 09:23:24"
+    },
+    {
+      "id": "T2",
+      "title": "P1 构建并全量执行单测",
+      "priority": "P1",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "gradlew :app:testDebugUnitTest --rerun :app:assembleDebug --continue，7157 项，7156 通过，1 跳过，0 失败，.tmp-qa1217/build.log",
+      "created_at": "2026-12-17 09:07:50",
+      "updated_at": "2026-12-17 09:12:00"
+    },
+    {
+      "id": "T3",
+      "title": "P2 运行模拟器功能场景与性能对照",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/testing/emulator-1217/checks.csv 46 条通过，stats.csv 60 窗口，两次 ANR 记录于 evidence.md。仅模拟器及列明路径，未验证项见报告。",
+      "created_at": "2026-12-17 09:07:50",
+      "updated_at": "2026-12-17 10:46:40"
+    },
+    {
+      "id": "T4",
+      "title": "P3 真机功能与帧率验证",
+      "priority": "P3",
+      "acceptance": "",
+      "status": "bypassed",
+      "evidence": "",
+      "created_at": "2026-12-17 09:07:50",
+      "updated_at": "2026-12-17 10:36:27"
+    },
+    {
+      "id": "T5",
+      "title": "P2 归因、缺陷与优化方案报告",
+      "priority": "P2",
+      "acceptance": "",
+      "status": "done",
+      "evidence": "docs/testing/emulator-1217/report.md，BUG-0399、BUG-0400，原版 atrace 与逐帧包对照",
+      "created_at": "2026-12-17 09:07:50",
+      "updated_at": "2026-12-17 10:46:40"
+    }
+  ],
+  "blockers": [
+    {
+      "id": "B1",
+      "task": "T4",
+      "kind": "external",
+      "summary": "本轮 adb devices -l 仅见 emulator-5554，mdns services 未找到已配对真机。",
+      "attempts": 1,
+      "status": "bypassed",
+      "bypass": "仅在隔离模拟器执行回归，单列 07:34 既有头显日志作参考。有已授权 PICO Space Pro 后按 docs/testing/real-device-debugging.md 使用 perf 包重测。",
+      "created_at": "2026-12-17 10:36:27",
+      "updated_at": "2026-12-17 10:36:27"
+    }
+  ],
+  "research": [
+    {
+      "id": "R1",
+      "file": "research-1-anr.md",
+      "topic": "无真机时的帧率与ANR证据边界",
+      "task": "T4",
+      "created_at": "2026-12-17 10:42:26"
+    }
+  ],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "原版运行与探针接续",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-17 09:31:04"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "全功能、ANR 和低帧分析已归档",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-17 10:46:41"
+    }
+  ]
+}

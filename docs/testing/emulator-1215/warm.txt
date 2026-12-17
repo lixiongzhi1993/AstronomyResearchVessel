@@ -1,0 +1,4 @@
+X7|到站层级与档位|status;target angle;3;status
+X8|到站稳定段|status;3;status
+G9|同进程仅重复查询|chart find 1014;chart status
+G10|同进程只打开结果|chart open 0;chart status

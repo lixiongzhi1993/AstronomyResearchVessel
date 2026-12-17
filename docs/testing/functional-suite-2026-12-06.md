@@ -1,5 +1,7 @@
 # 全功能测试用例（2026-12-06）
 
+> 当前测试请使用[12 月 17 日回归套件](emulator-1217/suite.md)。本页保留旧版出舱和存档恢复判据供对照。
+
 - 目的：按**需求与现行设计**逐面验证产品功能，不判观感（观感归专门分支）。
 - 依据：`docs/requirements/index.md`、`docs/design/**`、调试指令帮助（`send-command.ps1 help`）。
 - 环境：PICO Emulator `emulator-5554`；debug 包；`OPEN_STAGE=true` 冷启。

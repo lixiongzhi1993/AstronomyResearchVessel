@@ -55,6 +55,49 @@ class BirdInteractionTest {
         assertEquals(0f, clock.quietSeconds, 0f)
     }
 
+    @Test fun defaultWakeNameAcceptsFullNameAndShortForm() {
+        fun route(text: String, present: Boolean = true) =
+            CompanionCommand.route(text, present, present, "啾啾老师")
+        for (prefix in CompanionCommand.PET_NAME_VARIANTS) {
+            assertEquals(Request.NameOnly, route("${prefix}老师！"))
+            assertEquals(Request.Question("你在吗"), route("$prefix，老师，你在吗？", false))
+            assertEquals(Intent.COME, (route("${prefix}老师过来") as Request.Action).parsed.intent)
+            assertEquals(Intent.COME, CompanionCommand.parse("${prefix}过来")?.intent)
+            assertEquals(Request.Ignore, CompanionCommand.route("${prefix}过来", true, true, "啾啾同学"))
+        }
+        assertEquals(Request.Inactive, route("九九老师", false))
+        assertEquals(Request.Ignore, route("我叫啾啾老师过来"))
+        assertEquals(Request.Question("同学过来"), route("舅舅同学过来"))
+        assertEquals(Request.Ignore, route("老师过来"))
+    }
+
+    @Test fun customNamesMatchFullMandarinSyllablesOnlyAtTheStart() {
+        for ((name, heard) in listOf("小羽" to "小雨", "星星老师" to "猩猩老诗",
+            "啾啾老师" to "秋秋老石", "小月亮" to "晓月亮", "小A" to "晓a")) {
+            assertEquals(Request.NameOnly, CompanionCommand.route(heard, true, true, name))
+            assertEquals(Intent.COME, CompanionCommand.parse("$heard，过来", name)?.intent)
+            assertEquals(Request.Question("你在吗"), CompanionCommand.route("$heard，你在吗", false, false, name))
+            assertEquals(Request.Ignore, CompanionCommand.route("我叫${heard}过来", true, true, name))
+            assertEquals(Request.Inactive, CompanionCommand.route("${heard}过来", false, false, name))
+        }
+        for ((name, heard) in listOf("小羽" to "小云", "小星" to "小心", "小绿" to "小鹿",
+            "星星老师" to "猩猩", "小A" to "晓B", "小羽" to "xiaoyu", "西安" to "先")) {
+            assertEquals(Request.Ignore, CompanionCommand.route("${heard}过来", true, true, name))
+        }
+    }
+
+    @Test fun newNamesAllowTwoToFourCharactersAndOldNamesStillWake() {
+        for (name in listOf("小羽", "小星星", "星空老师", "啾啾老师", "Luna", "星A")) {
+            assertTrue(CompanionCommand.isValidName(name))
+            assertEquals(Request.Question("你在吗"), CompanionCommand.route("$name，你在吗", true, true, name))
+        }
+        for (name in listOf("小星星老师", "Lucky", "一二三四五六七八")) {
+            assertFalse(CompanionCommand.isValidName(name))
+            assertEquals(Request.NameOnly, CompanionCommand.route(name, true, true, name))
+        }
+        assertFalse(CompanionCommand.isSavedName("一二三四五六七八九"))
+    }
+
     @Test fun customNameReplacesOnlyTheWakeWord() {
         fun route(text: String, present: Boolean = true) = CompanionCommand.route(text, present, present, "小羽")
         for (name in listOf("", "小", "一二三四五六七八九", "小 羽", "小，羽", "小1")) {
@@ -74,7 +117,9 @@ class BirdInteractionTest {
     @Test fun nameAnswerDoesNotPlayDefaultNameAfterRename() {
         val guide = CompanionGuide(File("src/main/assets/guide/answers.txt").readLines())
         val original = guide.lookup("你叫什么名字")!!
-        assertEquals(original, guide.personalize(original, "啾啾"))
+        assertEquals("啾啾老师", CompanionCommand.PET_NAME)
+        assertTrue(original.text.contains(CompanionCommand.PET_NAME))
+        assertEquals(original, guide.personalize(original, CompanionCommand.PET_NAME))
         val custom = guide.personalize(original, "小羽")
         assertTrue(custom.text.contains("小羽"))
         assertEquals("chatrename", custom.id)

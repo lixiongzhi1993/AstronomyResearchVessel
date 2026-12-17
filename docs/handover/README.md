@@ -33,6 +33,17 @@
 | 需求与状态 | [`docs/requirements/index.md`](../requirements/index.md) |
 | 缺陷现象 / 根因 / 复现次数 / 回归锁 | [`docs/bugs/README.md`](../bugs/README.md) |
 
+## 验证状态
+
+- 2026-12-18 [行星光照](../bugs/BUG-0409-planet-disc-lighting.md)的 111 项相关单测及模拟器昼夜、翻滚对照通过，真机待验。索引校验已通过。[空间授权失焦](../bugs/BUG-0410-permission-focus-anr.md)有主线程同步装配记录，[浏览器子进程超时](../bugs/BUG-0400-browser-process-start-anr.md)第 2 次复现，具体阻塞函数待查。两项 ANR 均未修复。
+
+- 2026-12-18 [飞越后中央屏航点显示](../bugs/BUG-0407-flyby-aim-preview.md)已通过模拟器读数和 JVM 回归，索引校验通过。真机待验。
+
+- 2026-12-17 [恒星盘面朝向](../design/universe-visuals.md)已通过恒星模块 113 项单元测试。索引校验已通过，模拟器与真机视觉复验待做。
+
+- 2026-12-17 [飞越、起降与跨系往返](../testing/flight-1217/README.md)已在模拟器复测，最终起飞至地球上空 100 m。索引校验已通过，真机待验。
+- 2026-12-16 [沉浸式星图](../changes/2026-12-16-immersive-chart.md#4-验证)的索引校验已通过。脚本未提取 `TierTargetKind.kt` 的扩展属性和 `ContentSpaceInput.kt` 的可空接收者扩展函数，两个文件均可从[文件索引](../index/files.md)查找。
+
 ## 待补
 
 - 无。`environment-setup.md` 已于 2026-10-30 补齐（安装步骤、版本配套关系、三个必踩的坑、

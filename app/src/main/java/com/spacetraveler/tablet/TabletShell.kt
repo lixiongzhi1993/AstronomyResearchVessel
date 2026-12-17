@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.spacetraveler.R
+import com.spacetraveler.browser.adapter.BrowserWindowOwner
 import com.spacetraveler.design.TabletColors
 import com.spacetraveler.platform.DeviceStatusMonitor
 import com.spacetraveler.settings.localizedContext
@@ -138,6 +139,7 @@ fun TabletShell(host: PortholeEditorHost) {
                             TabletAppId.NAVIGATION -> shell.openNavigation()
                             TabletAppId.MUSICBOX -> shell.openMusicBox()
                             TabletAppId.STORE -> shell.openStore()
+                            TabletAppId.HELP -> shell.openHelp()
                             TabletAppId.SETTINGS -> shell.openSettings()
                             // 多媒体不在平板里换页：它在玩家前方展开一块系统显示屏，
                             // 平板界面保持主屏（用户回到平板还能再开一次，走 tag 复用）。
@@ -193,7 +195,7 @@ fun TabletShell(host: PortholeEditorHost) {
                             readoutTexts,
                         ),
                     systemLabel = host.navigationSystemLabel,
-                    starMap = host.starMapNavSection,
+                    starMap = host.skySearch,
                     routePanel =
                         RoutePanelState(
                             rows = routeDraftRows(host.displayedRoute, host.routeRunInfo, readoutTexts),
@@ -210,10 +212,6 @@ fun TabletShell(host: PortholeEditorHost) {
                     onClearRoute = { host.clearRouteDraft() },
                     onStartRoute = { host.startRouteFromDraft() },
                     onStopRoute = { host.stopRouteFromDraft() },
-                    onStarMapQueryChange = { digit -> host.updateStarMapQuery(digit) },
-                    onStarMapLock = { id -> host.lockStarMapTarget(id) },
-                    onStarMapToggleWaypoint = { id -> host.toggleNavWaypoint(id) },
-                    onStarMapClearHistory = { host.clearStarMapHistory() },
                     onLock = { target -> host.lockNavigationTarget(target) },
                     onClearLock = { host.clearNavigationTarget() },
                     onBack = { shell.back() },
@@ -253,7 +251,17 @@ fun TabletShell(host: PortholeEditorHost) {
                 )
 
             TabletRoute.HelpApp ->
-                HelpAppScreen(onBack = { shell.back() })
+                HelpAppScreen(
+                    onBack = { shell.back() },
+                    onOpenHtml = { pageId ->
+                        // 与开场鸣谢共用本地网页入口。仅主动选择大屏时才启动浏览器。
+                        BrowserWindowOwner.state.navigateTo(
+                            "resource://android/assets/help/index.html#$pageId",
+                            localizedUiContext.getString(R.string.help_title),
+                        )
+                        host.openMediaScreen()
+                    },
+                )
 
             TabletRoute.MusicBoxApp ->
                 MusicBoxAppScreen(

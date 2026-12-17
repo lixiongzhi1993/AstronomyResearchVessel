@@ -43,7 +43,7 @@ enum class ImmersivePreviewKind {
     /** 行星系：轨道环 + 天体小球。 */
     ORBIT_SYSTEM,
 
-    /** 天体：一颗球（带条带）。 */
+    /** 天体：按原始天体的类型显示球面。 */
     CELESTIAL_BODY,
 }
 
@@ -100,20 +100,6 @@ data class ImmersivePreviewSprite(
 )
 
 /**
- * 预览里那颗天体球的画法。
- *
- * @param color 基色（sRGB）
- * @param banded `true` = 画水平条带（气态行星 / 恒星）
- * @param seed 条带相位种子
- */
-data class ImmersivePreviewBody(
-    val color: ImmersiveFogColor,
-    val banded: Boolean,
-    val seed: Long,
-    val star: Boolean = false,
-)
-
-/**
  * 一份完整的预览模型。
  *
  * @param kind 预览形态（决定渲染层怎么摆雾）
@@ -130,7 +116,7 @@ data class ImmersivePreview(
     val points: List<ImmersivePreviewPoint> = emptyList(),
     val orbits: List<ImmersivePreviewOrbit> = emptyList(),
     val sprites: List<ImmersivePreviewSprite> = emptyList(),
-    val body: ImmersivePreviewBody? = null,
+    val body: ImmersiveBody? = null,
     val seed: Long = 0L,
     val system: ImmersiveSystem? = null,
 ) {
@@ -304,7 +290,7 @@ object ImmersivePreviewFactory {
         )
     }
 
-    /** 天体：一颗球 + 条带。 */
+    /** 放大只改变显示尺度，保留小球的外观身份。 */
     private fun bodyPreview(
         structure: ImmersiveStructure,
         base: ImmersiveFogColor,
@@ -312,12 +298,7 @@ object ImmersivePreviewFactory {
     ): ImmersivePreview = ImmersivePreview(
         kind = ImmersivePreviewKind.CELESTIAL_BODY,
         palette = ImmersiveFog.paletteFor(structure),
-        body = ImmersivePreviewBody(
-            color = structure.body?.color ?: base,
-            banded = (structure.body?.seed ?: seed) and 2L != 0L,
-            star = structure.body?.star == true,
-            seed = structure.body?.seed ?: seed,
-        ),
+        body = structure.body ?: ImmersiveBody(seed, base, ImmersiveSurfaceKind.ROCK, Vec3.UP),
         seed = seed,
     )
 

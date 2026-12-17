@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ImageDecoder
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -26,6 +27,8 @@ import com.spacetraveler.starmap.immersive.ImmersiveHudLayout
 import com.spacetraveler.starmap.immersive.ImmersiveRouteStopState
 import com.spacetraveler.starmap.immersive.ImmersiveHudTab
 import com.spacetraveler.starmap.immersive.ImmersiveSceneSelection
+import com.spacetraveler.starmap.immersive.ImmersiveSurface
+import com.spacetraveler.surface.AppearanceCap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -55,6 +58,25 @@ internal class ImmersiveChartTextures(
     private val appContext: Context,
     private val scope: CoroutineScope,
 ) {
+
+    /** 仅在选中球的贴图工作线程上解码。直接缩到预览尺寸，不保留原图或额外 GPU 纹理。 */
+    fun globalPixels(seed: Long?): IntArray? {
+        if (seed == null || seed !in AppearanceCap.globalSeeds) return null
+        val width = ImmersiveSurface.WIDTH
+        val height = ImmersiveSurface.HEIGHT
+        return runCatching {
+            val source = ImageDecoder.createSource(appContext.assets, "planet-v1/$seed-global.jpg")
+            val image = ImageDecoder.decodeBitmap(source) { decoder, _, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.setTargetSize(width, height)
+            }
+            try {
+                IntArray(width * height).also { image.getPixels(it, 0, width, 0, 0, width, height) }
+            } finally {
+                image.recycle()
+            }
+        }.onFailure { Log.w(TAG, "星图天体 $seed 全球图读取失败，按表面类型生成", it) }.getOrNull()
+    }
 
     /** 光点精灵（白色带软边，色相在顶点色里）。 */
     var dotTexture: TextureResource? = null
@@ -291,21 +313,13 @@ internal class ImmersiveChartTextures(
      * @param scene 当前场景（读航线图与选中站信息）
      * @param tab 当前页
      * @param selectedStopId 选中的航线站点 id（决定「删除航点」是否可点）
-     * @param searchMode 搜索页的键盘 / 结果态
-     * @param searchQuery 搜索页的查询文字
-     * @param searchResults 结果行文字（最多 5 行）
-     * @param resultCount 结果条数（与 [searchResults] 同源，用于画"共 N 条"）
      * @return 新位图（调用方负责回收）
      */
     fun renderHud(
+        search: ChartSearchPage,
         scene: ImmersiveChartScene,
         tab: ImmersiveHudTab,
         selectedStopId: String?,
-        searchMode: ImmersiveHudLayout.SearchMode = ImmersiveHudLayout.SearchMode.KEYBOARD,
-        searchQuery: String = "",
-        searchResults: List<String> = emptyList(),
-        resultCount: Int = 0,
-        searchPending: Boolean = false,
     ): Bitmap {
         val width = HUD_WIDTH_PX
         val height = HUD_HEIGHT_PX
@@ -330,7 +344,7 @@ internal class ImmersiveChartTextures(
         when (tab) {
             ImmersiveHudTab.SETTINGS -> drawSettingsPage(canvas)
             ImmersiveHudTab.ROUTE -> drawRoutePage(canvas, scene, selectedStopId)
-            ImmersiveHudTab.SEARCH -> drawSearchPage(canvas, searchMode, searchQuery, searchResults, resultCount, searchPending)
+            ImmersiveHudTab.SEARCH -> drawSearchPage(canvas, search)
         }
         return bitmap
     }
@@ -403,147 +417,6 @@ internal class ImmersiveChartTextures(
         textPaint.color = AMBER
         canvas.drawText("放大", frame.centerX(), top - 10f, textPaint)
         canvas.drawText("缩小", frame.centerX(), bottom + PAN_LABEL_TEXT_PX * 1.3f, textPaint)
-    }
-
-    /**
-     * 搜索页：查询行 + 键盘（或结果列表）+ 功能按钮（需求星图第 10 条）。
-     *
-     * @param mode 键盘 / 结果态
-     * @param query 当前查询
-     * @param results 结果行文字
-     * @param resultCount 结果条数
-     */
-    private fun drawSearchPage(
-        canvas: Canvas,
-        mode: ImmersiveHudLayout.SearchMode,
-        query: String,
-        results: List<String>,
-        resultCount: Int,
-        pending: Boolean,
-    ) {
-        // 查询行
-        val field = ImmersiveHudLayout.searchFieldRect()
-        val width = HUD_WIDTH_PX.toFloat()
-        val height = HUD_HEIGHT_PX.toFloat()
-        val fieldFrame = RectF(
-            (field.minU * width).toFloat(),
-            ((1.0 - field.maxV) * height).toFloat(),
-            (field.maxU * width).toFloat(),
-            ((1.0 - field.minV) * height).toFloat(),
-        )
-        buttonPaint.color = BUTTON_FILL
-        canvas.drawRoundRect(fieldFrame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, buttonPaint)
-        framePaint.color = AMBER
-        framePaint.strokeWidth = 2.5f
-        canvas.drawRoundRect(fieldFrame, BUTTON_CORNER_PX, BUTTON_CORNER_PX, framePaint)
-        textPaint.textAlign = Paint.Align.LEFT
-        textPaint.textSize = SEARCH_FIELD_TEXT_PX
-        textPaint.color = AMBER
-        val fieldText = if (query.isBlank()) "输入天体名称…" else query
-        canvas.drawText(
-            fit(fieldText, fieldFrame.width() - 24f),
-            fieldFrame.left + 10f,
-            fieldFrame.centerY() + SEARCH_FIELD_TEXT_PX * 0.35f,
-            textPaint,
-        )
-        if (mode == ImmersiveHudLayout.SearchMode.KEYBOARD) {
-            drawSearchKeyboard(canvas)
-        } else {
-            drawSearchResults(canvas, results, resultCount, pending)
-            drawHudButtons(canvas, ImmersiveHudTab.SEARCH, listOf(true, true))
-        }
-    }
-
-    /** 虚拟键盘：按领域版式的区域逐键画框与字符。 */
-    private fun drawSearchKeyboard(canvas: Canvas) {
-        val width = HUD_WIDTH_PX.toFloat()
-        val height = HUD_HEIGHT_PX.toFloat()
-        val context = ImmersiveHudLayout.Context(mode = ImmersiveHudLayout.SearchMode.KEYBOARD)
-        for (region in ImmersiveHudLayout.regions(ImmersiveHudTab.SEARCH, context)) {
-            val target = region.target
-            val rect = region.rect
-            val left = (rect.minU * width).toFloat()
-            val right = (rect.maxU * width).toFloat()
-            val top = ((1.0 - rect.maxV) * height).toFloat()
-            val bottom = ((1.0 - rect.minV) * height).toFloat()
-            if (bottom - top < 8f) continue
-            val frame = RectF(left, top, right, bottom)
-            buttonPaint.color = BUTTON_FILL
-            canvas.drawRoundRect(frame, KEY_CORNER_PX, KEY_CORNER_PX, buttonPaint)
-            framePaint.color = AMBER_DIM
-            framePaint.strokeWidth = 1.5f
-            canvas.drawRoundRect(frame, KEY_CORNER_PX, KEY_CORNER_PX, framePaint)
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.textSize = KEY_TEXT_PX
-            textPaint.color = AMBER
-            val label = when (target) {
-                is ImmersiveHudLayout.Target.Key -> target.character.toString()
-                is ImmersiveHudLayout.Target.Button -> when (target.action) {
-                    ImmersiveHudAction.SEARCH_BACKSPACE -> "⌫"
-                    ImmersiveHudAction.SEARCH_CLEAR -> "清空"
-                    ImmersiveHudAction.SEARCH_RUN -> "搜索"
-                    else -> target.action.displayName
-                }
-                else -> continue
-            }
-            canvas.drawText(
-                fit(label, frame.width() - 6f),
-                frame.centerX(),
-                frame.centerY() + textPaint.textSize * 0.35f,
-                textPaint,
-            )
-        }
-    }
-
-    /** 搜索结果：逐行画层级 + 名称 + 右侧「查看」。 */
-    private fun drawSearchResults(canvas: Canvas, results: List<String>, resultCount: Int, pending: Boolean) {
-        val width = HUD_WIDTH_PX.toFloat()
-        val height = HUD_HEIGHT_PX.toFloat()
-        textPaint.textAlign = Paint.Align.LEFT
-        if (resultCount <= 0) {
-            textPaint.textSize = HUD_INFO_PX
-            textPaint.color = AMBER_DIM
-            canvas.drawText(if (pending) "正在搜索…" else "没有匹配的天体结构", HUD_PADDING_PX, 160f, textPaint)
-            return
-        }
-        textPaint.textSize = SEARCH_RESULT_TEXT_PX
-        for (index in 0 until resultCount.coerceAtMost(ImmersiveHudLayout.SEARCH_RESULT_ROWS)) {
-            val rect = ImmersiveHudLayout.searchResultRowRect(index)
-            val left = (rect.minU * width).toFloat()
-            val right = (rect.maxU * width).toFloat()
-            val top = ((1.0 - rect.maxV) * height).toFloat()
-            val bottom = ((1.0 - rect.minV) * height).toFloat()
-            val frame = RectF(left, top, right, bottom)
-            buttonPaint.color = BUTTON_FILL
-            canvas.drawRoundRect(frame, KEY_CORNER_PX, KEY_CORNER_PX, buttonPaint)
-            framePaint.color = AMBER_DIM
-            framePaint.strokeWidth = 1.5f
-            canvas.drawRoundRect(frame, KEY_CORNER_PX, KEY_CORNER_PX, framePaint)
-            textPaint.color = AMBER
-            val label = results.getOrElse(index) { "结果 ${index + 1}" }
-            canvas.drawText(
-                fit(label, frame.width() - SEARCH_VIEW_WIDTH_PX - 24f),
-                left + 10f,
-                frame.centerY() + SEARCH_RESULT_TEXT_PX * 0.35f,
-                textPaint,
-            )
-            // 「查看」按钮
-            val viewLeft = right - SEARCH_VIEW_WIDTH_PX - 8f
-            val viewFrame = RectF(viewLeft, top + 4f, right - 8f, bottom - 4f)
-            buttonPaint.color = BUTTON_FILL_DISABLED
-            canvas.drawRoundRect(viewFrame, KEY_CORNER_PX, KEY_CORNER_PX, buttonPaint)
-            framePaint.color = AMBER
-            canvas.drawRoundRect(viewFrame, KEY_CORNER_PX, KEY_CORNER_PX, framePaint)
-            textPaint.textAlign = Paint.Align.CENTER
-            textPaint.color = AMBER
-            canvas.drawText(
-                "查看",
-                viewFrame.centerX(),
-                viewFrame.centerY() + SEARCH_RESULT_TEXT_PX * 0.35f,
-                textPaint,
-            )
-            textPaint.textAlign = Paint.Align.LEFT
-        }
     }
 
     /**
@@ -626,6 +499,58 @@ internal class ImmersiveChartTextures(
             ?: "共 ${nodes.size} 站 · 点选航点查看详情"
         canvas.drawText(fit(detail, 496f), 24f, 395f, textPaint)
         drawHudButtons(canvas, ImmersiveHudTab.ROUTE, listOf(nodes.isNotEmpty(), point?.selectable == true))
+    }
+
+    private fun drawSearchPage(canvas: Canvas, page: ChartSearchPage) {
+        val stroke = Paint(framePaint).apply { strokeWidth = 2f }
+        for (region in ImmersiveHudLayout.searchRegions(page.hits.size)) {
+            val r = region.rect
+            val rect = RectF((r.minU * HUD_WIDTH_PX).toFloat(), ((1 - r.maxV) * HUD_HEIGHT_PX).toFloat(),
+                (r.maxU * HUD_WIDTH_PX).toFloat(), ((1 - r.minV) * HUD_HEIGHT_PX).toFloat())
+            val baseline = rect.centerY() + 9f
+            textPaint.textSize = 26f
+            when (val target = region.target) {
+                is ImmersiveHudLayout.Target.Search -> {
+                    // 只有输入框使用嵌入的系统输入条。HUD 不重复绘制文字或光标。
+                    if (target == ImmersiveHudLayout.Target.Search.INPUT) continue
+                    stroke.color = AMBER
+                    canvas.drawRoundRect(rect, 11f, 11f, stroke)
+                    textPaint.color = AMBER
+                    textPaint.textAlign = Paint.Align.CENTER
+                    canvas.drawText(target.label, rect.centerX(), baseline, textPaint)
+                }
+                is ImmersiveHudLayout.Target.Result -> {
+                    val hit = page.hits[target.index]
+                    val selected = page.lockedId == hit.id
+                    val label = if (page.hits.size <= 5) hit.label else hit.label
+                        .removePrefix("星系群 ").replace(" · 星系 ", " G").replace(" · 行星系 ", " S")
+                    textPaint.color = if (selected) ROUTE_GREEN else TAB_TEXT
+                    textPaint.textAlign = Paint.Align.LEFT
+                    val info = when {
+                        selected -> "已锁定"
+                        hit.position?.estimated == true -> "估距"
+                        hit.card?.uid == hit.id -> "仅资料"
+                        page.hits.size > 5 -> ""
+                        else -> hit.kind
+                    }
+                    val reserve = if (info.isBlank()) 0f else textPaint.measureText(info) + 15f
+                    canvas.drawText(fit(label, rect.width() - reserve - 26f), rect.left + 12f, baseline, textPaint)
+                    textPaint.textSize = 21f
+                    textPaint.textAlign = Paint.Align.RIGHT
+                    canvas.drawText(info, rect.right - 12f, baseline, textPaint)
+                    stroke.color = AMBER_DIM
+                    canvas.drawLine(rect.left, rect.bottom, rect.right, rect.bottom, stroke)
+                }
+                else -> Unit
+            }
+        }
+        textPaint.textAlign = Paint.Align.LEFT
+        textPaint.textSize = 23f
+        textPaint.color = AMBER
+        canvas.drawText(fit(page.message, 720f), 24f, 462f, textPaint)
+        textPaint.textSize = 21f
+        textPaint.color = TAB_TEXT
+        canvas.drawText(fit(page.summary, 720f), 24f, 492f, textPaint)
     }
 
     private fun drawHudButtons(
@@ -790,21 +715,6 @@ internal class ImmersiveChartTextures(
 
         /** 平移 / 缩放的小标题字号。 */
         const val PAN_LABEL_TEXT_PX = 24f
-
-        /** 搜索框字号。 */
-        const val SEARCH_FIELD_TEXT_PX = 26f
-
-        /** 键盘键字号。 */
-        const val KEY_TEXT_PX = 24f
-
-        /** 键盘键圆角。 */
-        const val KEY_CORNER_PX = 8f
-
-        /** 搜索结果行字号。 */
-        const val SEARCH_RESULT_TEXT_PX = 20f
-
-        /** 搜索结果行右侧「查看」按钮的宽度（像素）。 */
-        const val SEARCH_VIEW_WIDTH_PX = 110f
 
         /** 左下角信息距底边。 */
         const val HUD_INFO_BOTTOM_PX = 96f

@@ -88,13 +88,17 @@
 
 ## 3. 决策（本条已定）
 
-**承载模型：默认 WindowContainer + 非默认 Stage。**
+### 3.1 启动直接进入空间场景
 
-- 启动即窗口（房间里的 2D 界面，多窗口指标在这里满足）
-- 用户主动进入 → `openStage(id = "UniverseStage", style = StageStyle.Progressive)`
-- 窗口继续存在（被压到背景），关闭 Stage 后回到窗口
+2026-12-16 开发人员取消原「SpaceTraveler」二维首页。已实施，替代 2026-10-30 由默认窗口再开 Stage 的入口。§2 的共存实测及 §4、§6 中关于旧窗口的操作记录保留为历史依据。
 
-这同时解决了此前的未验证项 V1：**两者共存不需要 hack，本来就是官方设计的形态。**
+- **共用舱内场景**。[Main.kt](../../app/src/main/java/com/spacetraveler/Main.kt) 在 `DefaultStage` 中调用 `HomePage`。它把 `LaunchScene` 交给 `UniverseStage`，用同一内容空间完成开场和进舱。由此避免跨 Stage 重建和二次定位。独立的 `UniverseStage` 入口负责回舱，跳过开场。鸣谢沿用浏览器的独立窗口。
+- **黑底先于透明物绘制**。开发人员截图中，眼位处的半球排序中心让黑色遮罩盖住星系，面板整块矩形的深度还会让房间透出。[LaunchRig](../../app/src/main/java/com/spacetraveler/content/LaunchRig.kt) 将黑底排序原点移到远端，在网格内补偿位移，并让背景跳过深度测试。星系和 HUD 按远近叠加，保留按钮周围的星空。进舱全黑另用近眼遮罩，保留平台沉浸度设置。
+- **读档前完成调试重置**。2026-12-17 已实施。[HomePage](../../app/src/main/java/com/spacetraveler/content/HomePage.kt) 在诊断构建与编译期开关同时启用时，先在 IO 线程执行 [LaunchSaveReset](../../app/src/main/java/com/spacetraveler/content/LaunchSaveReset.kt)，再构造会在初始化时读取布局的舱内编辑器。用 `rememberSaveable` 记录本次完成状态，避免重组重复清档。回舱不走该入口。
+
+进舱时，近眼遮罩会挡住仍在更新的进度环。`LaunchRig` 用 `SortAsUIElementComponent` 将黑幕排到进度环后方绘制，保留近眼遮罩的空间位置。
+
+交互时序与验收画面见[核心体验 §0.3](../design/core-experience.md#03-启动与进舱)。
 
 ## 4. 决案：**不做沉浸度**（2026-10-30 已拍板）
 

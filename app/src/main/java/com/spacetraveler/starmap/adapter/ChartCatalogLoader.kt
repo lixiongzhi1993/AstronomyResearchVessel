@@ -3,6 +3,7 @@ package com.spacetraveler.starmap.adapter
 import android.content.Context
 import android.util.Log
 import com.spacetraveler.starmap.ChartCatalog
+import com.spacetraveler.starmap.SkyPositions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -33,8 +34,14 @@ object ChartCatalogLoader {
         val startedAtNanos = System.nanoTime()
         val catalog =
             runCatching {
+                    val positions = runCatching {
+                        context.assets.open("astronomy/positions.tsv").bufferedReader().useLines(SkyPositions::parse)
+                    }.getOrElse {
+                        Log.w(TAG, "资料位置表读取失败", it)
+                        SkyPositions.EMPTY
+                    }
                     context.applicationContext.assets.open(GROUPS_ASSET).bufferedReader().use { reader ->
-                        ChartCatalog.parse(reader.readText())
+                        ChartCatalog.parse(reader.readText(), positions)
                     }
                 }
                 .onFailure { Log.w(TAG, "STARMAP: 星系群表读取失败 -> ${it.message}") }

@@ -102,7 +102,7 @@ Phase X：其他需求（R16 双手、星图、唱片机、其余缺陷）
 | **C1** | **前置**：真手可信（`cabin hand off` / BUG-0323 的 TTL 若已修则验证生效） | 合成手曾压过真手 78 条注入 | `tablet/PortholeEditorHost` 的调试手入口（若尚未修 TTL，先修） | 日志"调试手已关闭"；真手握拳日志与手位读数同源 |
 | **C2** | **壳判据复核**：杆胶囊 / 底座 OBB 在真人手掌尺度下"贴面能抓、壳外 2 cm 不抓"；记录 `gap` 读数 | 有效抓握距离 0.055 + 0.010 = 0.065 m；平板边缘已被证明不够（BUG-0320） | `cockpit/CockpitGrabEnvelope.kt` · `interaction/GrabShell.kt` · `CockpitFixtureGrab.hitFixture`（加一行 `gap` 读数） | 杆 / 底座各 6 方位（正/背/左/右/上/下）贴面抓住；壳外 2 cm 不抓；日志有 `gap=` |
 | **C3** | **即时：摇杆四向** | 代码在（`CockpitFixtureGrab` 写 `FlightControl`），真机未验 | `cockpit/adapter/CockpitAssemblyRig.kt` · `CockpitFixtureGrab` §5.1 | 手右移 → 右偏航；前推 → 低头；后拉 → 抬头；满舵位移 0.062 m；**松拳当帧** `PITCH/YAW=0` |
-| **C4** | **即时：推杆前后** | 同上，真机未验 | 同上 §5.1 | 前推加速、后拉减速；行程 0.070 m；**松手停在当前杆位**（不弹簧回位） |
+| **C4** | **即时抓握推杆** | 已实现，新时长待设备复测 | [推杆设计 §3.3](../design/flight-controls-model-motion.md#33-手推行程与底座刻度) | 手推 Min ↔ 0 用 2 秒，0 ↔ Max 用 4 秒，速度全程约 8.5 秒，正常行程内松手即停。含特殊档总行程 140 mm，内侧指针对齐滑架中线。 |
 | **C5** | **自锁定：摇杆 / 推杆底座** | 状态机在；模拟器读数见过 `CHARGING 语义=自锁定 进度=35%`（`docs/emulator/grab-shell-verify2.log` 11:36:32），**真机从未进入 `CHARGING`**（设备侧始终 `抓握=IDLE`） | `interaction/GrabHold.kt`（计时唯一来源 `GrabCatalog.SELF_LOCK_SECONDS`）· `CockpitFixtureGrab` §5.3 | 握拳 3 s 进度 0→100%；中途换部位清零；松手搬整件且不跳；跟手腕旋转（1° 量化） |
 | **C6** | **自锁定：中央仪表台** | 同上 | 同上 + `CockpitGrabEnvelope.console` | 3 s 后整件可搬；两端各 0.23 m 也能抓（§5.7 的壳已覆盖） |
 | **C7** | **R15 即时优先于自锁定**（手横跨杆 + 底座） | **已实现（2026-12-09，JVM 已锁；真机待复测）**：`interaction/GrabPartPriority` + `hitFixture` 改用它。原先缺陷：推杆即时区只剩杆心 φ6 cm × 5.5 cm | 抽纯函数 `grabPartPriority(candidates)`（即时全排在自锁定之前；同语义内保持既有顺序）→ `hitFixture` 改用它 | 手同时落在杆与底座：日志 `目标=飞行摇杆摇杆`，底座进度恒 0；纯函数锁 4 例（杆+底座 / 推杆+底座 / 仪表台独占 / 两即时） |
@@ -160,8 +160,8 @@ Phase X：其他需求（R16 双手、星图、唱片机、其余缺陷）
 | 需求 | 文档位置 | 状态 |
 | --- | --- | --- |
 | R16 双手规则（同件可双手 / 后抓者接管） | [`design/grab-interaction.md`](../design/grab-interaction.md) §4.4；[`tasks-2026-12-08-interaction-and-grab.md`](tasks-2026-12-08-interaction-and-grab.md) §9 R16；[`changes/2026-12-08-record-player-scope-decisions.md`](../changes/2026-12-08-record-player-scope-decisions.md) §2.4 | 已拍板"按原话改"，代码待重写（`interaction/HandOwnership.kt` 现为"先到者锁定 + 全局单控制手"） |
-| R18 星图三条手势（食指选中 / 双手拉伸 / 单手平移） | [`design/immersive-star-map.md`](../design/immersive-star-map.md) §10.1；任务表 §9 R18 | 未实现（输入仍是手柄位姿） |
-| R19 星图 HUD 平移轮盘 | [`design/immersive-star-map.md`](../design/immersive-star-map.md) 平移面板一节；任务表 §9 R19 | 未实现 |
+| R18 星图三条手势（食指选中 / 双手拉伸 / 单手平移） | [`design/immersive-star-map.md`](../design/immersive-star-map.md) §10.1；任务表 §9 R18 | 已接入手部输入，选中改用掐捏。菜单与结构的分流见[星图 §5](../design/immersive-star-map.md) |
+| R19 星图 HUD 平移轮盘 | [星图 §10.1.3](../design/immersive-star-map.md) | 2026-12-17 已实现，松手保留平移，真机待验 |
 | BUG-0321 剑指迟滞 | [`bugs/BUG-0321-sword-gesture-flaps-out-before-swipe.md`](../bugs/BUG-0321-sword-gesture-flaps-out-before-swipe.md) | 未修（进 2.60 / 持 1.90 / `LOST_GRACE_SECONDS` 0.45） |
 | BUG-0322 望远镜仲裁 | [`bugs/BUG-0322-telescope-grip-skipped-when-eye-far.md`](../bugs/BUG-0322-telescope-grip-skipped-when-eye-far.md) | 未修（早退块 326–336；喂掌；壳顶 ~1.10 m） |
 | 唱片机 O18 舱内点选放大 | [`requirements/tasks-2026-12-08-record-player.md`](tasks-2026-12-08-record-player.md) | 未实现（O19 多颗同时放大已拍板不做） |

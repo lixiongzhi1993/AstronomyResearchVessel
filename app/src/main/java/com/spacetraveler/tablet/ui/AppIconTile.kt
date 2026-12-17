@@ -74,6 +74,9 @@ sealed interface AppGlyph {
     /** 商城：购物袋（提手 + 袋身），"买卖"的通用符号。 */
     data object Store : AppGlyph
 
+    /** 帮助：圆圈内的问号。 */
+    data object Help : AppGlyph
+
     /** 尚未实现的应用位：虚线方框 + 加号。 */
     data object AddSlot : AppGlyph
 }
@@ -159,6 +162,7 @@ fun AppIconTile(
                         AppGlyph.Media -> drawMediaGlyph()
                         AppGlyph.MusicBox -> drawMusicBoxGlyph()
                         AppGlyph.Store -> drawStoreGlyph()
+                        AppGlyph.Help -> drawHelpGlyph()
                         AppGlyph.AddSlot -> drawAddSlotGlyph()
                     }
                 }
@@ -249,6 +253,8 @@ private fun brushFor(glyph: AppGlyph, pressed: Boolean): Brush {
                     Color(0xFF16100A).copy(alpha = tint),
                 ),
             )
+        AppGlyph.Help ->
+            Brush.linearGradient(listOf(Color(0xFF188B9A).copy(alpha = tint), Color(0xFF103354).copy(alpha = tint)))
         AppGlyph.Store ->
             Brush.linearGradient(
                 listOf(
@@ -572,4 +578,17 @@ private fun DrawScope.drawStoreGlyph() {
         size = Size(width * 0.28f, height * 0.30f),
         style = Stroke(width = strokeWidth),
     )
+}
+/** 空心圆环和问号在主屏小尺寸下仍可分辨。 */
+private fun DrawScope.drawHelpGlyph() {
+    val side = size.minDimension
+    val ink = Color(0xFFE3FFFA)
+    drawCircle(ink, side * 0.44f, style = Stroke(side * 0.055f))
+    val hook = Path().apply {
+        moveTo(side * 0.35f, side * 0.39f)
+        cubicTo(side * 0.35f, side * 0.18f, side * 0.65f, side * 0.18f, side * 0.65f, side * 0.39f)
+        cubicTo(side * 0.65f, side * 0.51f, side * 0.5f, side * 0.48f, side * 0.5f, side * 0.62f)
+    }
+    drawPath(hook, ink, style = Stroke(side * 0.075f))
+    drawCircle(ink, side * 0.046f, Offset(side * 0.5f, side * 0.75f))
 }

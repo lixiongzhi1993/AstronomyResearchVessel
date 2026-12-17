@@ -270,5 +270,50 @@ JVM 单测锁住。
 来源为本轮实现与模拟器往返复测。已实现，真机待验。
 
 1. **高程与外观分别采样**。球冠切换不应改变高程坐标。完整版与 Lite 的 `DemElevationImage` 继续使用 `DemUv`，`AlbedoImage` 使用 `MapUV`。全球模式下球冠轴为零，将 `CapSafe` 平方下限设为 0.0001，降低半精度除零风险。此前蓝色还涉及预设配色，未单独证明下溢是唯一原因。实现和测试见 `PlanetSurfaceScene.usda`、`PlanetSurfaceShaderParityTest.kt`。
-2. **深度球跟随低模代理**。圆面位于球心平面，重访时残留的代理前半球会遮住圆面。`PortholeSpace.kt` 在圆面接管时同时隐藏低模代理和深度球，回到低模分支才恢复。该选择需要持续复查背景漏星与环体遮挡。见 [BUG-0393](../bugs/BUG-0393-planet-disc-capture.md)。
+2. **深度球跟随低模代理**。圆面位于球心平面，重访时残留的代理前半球会遮住圆面。`PortholeSpace.kt` 在圆面接管时同时隐藏低模代理和深度球，回到低模分支才恢复。12 月 18 日补记，开发人员已接受目前的[盘面漏星](../design/universe-visuals.md#天体盘面的遮挡范围)，环体遮挡仍需复查。见 [BUG-0393](../bugs/BUG-0393-planet-disc-capture.md)。
 3. **世界持有共享纹理**。`AppearanceAssets.kt` 用单工作线程解码、翻行并创建纹理，尝试通过 `toGlobal()` 保持纹理跨圆面重建有效。遇到失效句柄会重新请求。世界关闭时释放缓存。代价是没有容量淘汰，不能从进程 PSS 推算显存。覆盖规则及资产范围见[外观设计](../design/smooth-landing-appearance.md)。
+
+## 10. 球面代理的遮挡球与可见球共享变换（2026-12-17）
+
+**背景**。开发人员报告天体表面有规则黑纹。模拟器单幅画面能复现，关闭遮挡或仅绘制遮挡球背面后黑纹消失，恢复原设置又出现。该对照支持前半球深度冲突的判断。原方案让两层三角面共用半径，外球单独旋转或换档后，内球局部可能穿出外球。
+
+**决定，已实现**。[`PortholeSpace`](../../app/src/main/java/com/spacetraveler/porthole/PortholeSpace.kt) 将可见球挂在内缩的遮挡球下，统一写位置与缩放。可见球独立旋转、换贴图和换细分档。这样即使飞船进退时跳帧，也无需估算一帧位移来选半径。圆面接管仍按 §9 同时隐藏两者。
+
+**资源与失效处理**。[`SphereProxyOccluders`](../../app/src/main/java/com/spacetraveler/surface/adapter/SphereProxyAdapter.kt) 在同一世界内共享一份网格，每颗天体保留自己的遮挡实体。外球重建时复用内球，拆场或销毁时释放网格。若创建内球失败，记录错误，外球直接挂在天空根节点，保留天体显示，此时背景星光可能透出。
+
+**代价**。接受边缘少量漏星，换取内外球几何分离并降低遮挡网格开销。半径核算、测试条件与仍待真机确认的项目见[宇宙视觉 §6.5.1](../design/universe-visuals.md#球面代理复测)。
+
+## 11. 飞越时按本帧摆位结果收起旧实体（2026-12-17）
+
+**决定**。注视锥仅说明有窗口可能看见该天体。远景贴片接管或建件失败时，旧实体即使还在锥内也可能没有新变换。`PortholeSpace.updatePlanetSphereProxies` 分别登记本帧摆位的球体和圆面。未登记的球体与深度球一起隐藏，星环在两种载体都未登记时隐藏，圆面按自己的名单退出。
+
+**平台约束和代价**。沿用圆面移至地下 50 m 的停放方式，避免频繁切换模型可见性。近掠时圆面半径可能大于停放距离，因此圆面与光晕还要缩至 0.001 m，保留非零尺度。恢复时按当前尺寸重设变换。此法保留缓存实体，释放仍由拆场负责。见 [BUG-0403](../bugs/BUG-0403-flyby-residue.md)。
+
+## 12. 行星材质按进程选择（2026-12-17）
+
+**背景。** 开发人员反馈头显上的材质细节和光照弱于预期，要求查明 Debug 与 Release 的差异。[BUG-0343](../bugs/BUG-0343-device-shader-graph-load-anr-and-runtime-abort.md) 记录过加载无响应、长时间编译和原生进程中止。保护范围是外部行星圆面，其他着色器仍可使用。
+
+**决定，已实现。** [PlanetShaderMode](../../app/src/main/java/com/spacetraveler/surface/adapter/PlanetShaderMode.kt) 按运行环境和进程首次读取的 `debug.spacetraveler.gpuwarm` 选择路径。Debug 与 Release 共用选择逻辑。正常产品路径下的结果如下。
+
+| 属性 | 模拟器 | 真机 |
+|---|---|---|
+| 未设置 | Lite | 球面代理 |
+| `0` | 球面代理 | 球面代理 |
+| `lite` | Lite | Lite |
+| `1` | Lite | Full 实验 |
+
+[PlanetSurfaceShaderSurface](../../app/src/main/java/com/spacetraveler/surface/adapter/PlanetSurfaceShaderSurface.kt) 统一预热、就绪判断与绘制使用的路径。预热成功且路径匹配才允许接管，失败进入 `WARM_FAILED`。实验探针预热成功也不能代替产品材质就绪。未就绪时跳过重复建件，保留[球面回退](../design/universe-visuals.md#全球图与球面光照)。改变模式需要重启应用进程。
+
+**取舍。** 真机继续默认使用球面代理。临时 Lite 已验证一次近景接管，尚无持续稳定性或同场景低帧对照支持默认切换。见[候选包实测](../testing/release-081.md)和[模式测试](../../app/src/test/java/com/spacetraveler/surface/adapter/PlanetShaderModeTest.kt)。
+
+### 12.1 关闭世界时的纹理释放
+
+模拟器回放曾在纹理关闭时出现 `InterruptedException`。[AppearanceAssets](../../app/src/main/java/com/spacetraveler/surface/adapter/AppearanceAssets.kt) 已将中断工作线程改成有序关闭。锁内标记关闭并移出缓存，锁外释放纹理，避免在持锁时等待渲染线程。已开始上传的任务完成后自行释放迟到的结果。此举降低中断风险，尚需连续拆场重进验证。
+
+## 圆面随天体姿态刷新
+
+**2026-12-18，已实现。** 等距绕行时若持续对准球心，球心在视野中的方向、圆面大小和体固系中的主星方向都可能不变。着色器仍需用新的天体坐标轴把视线和法线换到体固系。忽略三轴会让圆面保留上一侧的地貌与光照，见 [BUG-0409](../bugs/BUG-0409-planet-disc-lighting.md)。
+
+为控制每帧跨进程写入的开销，保留圆面实体逐帧摆位和材质按需更新的分工。[PlanetSurfaceRecipe.discDirectionsChangedSince](../../app/src/main/java/com/spacetraveler/surface/gpu/PlanetSurfaceRecipe.kt) 对比上次成功写入的参数。球心方向或任一天体轴偏转超过 0.02°、体固系主星方向偏转超过 0.3°，或渲染眼距、平面半径的相对变化超过 0.1%，均触发重写。方向比较使用单位向量差的长度平方，小幅偏转能相对上一次写入累积。
+
+[PlanetSurfaceShaderSurface](../../app/src/main/java/com/spacetraveler/surface/adapter/PlanetSurfaceShaderSurface.kt) 仅在参数写入成功后更新比较基准。部分写入失败会使缓存失效，下一帧重试。静止时仍按原有间隔检查异步到达的纹理。复测见[圆面姿态测试](../../app/src/test/java/com/spacetraveler/surface/gpu/PlanetSurfaceRecipeTest.kt)及[模拟器截图](../testing/lighting-1218/README.md#行星居中时亮面停在原处)。

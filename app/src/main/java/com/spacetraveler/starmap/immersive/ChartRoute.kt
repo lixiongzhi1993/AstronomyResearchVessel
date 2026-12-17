@@ -5,6 +5,9 @@ import com.spacetraveler.autopilot.RouteDraft
 import com.spacetraveler.autopilot.RouteRunInfo
 import com.spacetraveler.autopilot.RouteTarget
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.math.UniversalPosition
+import com.spacetraveler.starmap.ChartCatalog
+import com.spacetraveler.starmap.StarMapScale
 import com.spacetraveler.starmap.StarMapTargets
 import com.spacetraveler.starmap.StarMapStructureRef
 import com.spacetraveler.universe.WarpTarget
@@ -31,13 +34,30 @@ data class ChartRouteSnapshot(
     val longitude: Double = 0.0,
     val warp: Boolean = false,
     val shipAu: Vec3? = null,
+    val galaxyId: String? = null,
+    val clusterId: String? = null,
+    val voidPosition: UniversalPosition? = null,
 ) {
+    val locationId: String? get() = systemId ?: galaxyId ?: clusterId
+        ?: voidPosition?.let { ImmersiveStructure.OBSERVABLE_UNIVERSE_ID }
+
+    fun location(params: ImmersiveChartParams, catalog: ChartCatalog?, virtual: Boolean): ImmersiveSearch.Hit? {
+        val id = locationId ?: return if (voidPosition != null && catalog != null)
+            ImmersiveSearch.resolve(ImmersiveStructure.OBSERVABLE_UNIVERSE_ID, params, catalog, virtual)
+        else null
+        return ImmersiveSearch.resolve(id, params, catalog, virtual)
+            ?: localSystem()?.let { ImmersiveSearch.Hit(it, null) }
+            ?: listOfNotNull(galaxyId, clusterId).firstNotNullOfOrNull {
+                ImmersiveSearch.resolve(it, params, catalog, virtual)
+            }
+    }
+
     fun localSystem(): ImmersiveStructure? = systemId?.takeIf { bodies.isNotEmpty() }?.let {
         ImmersiveStructure("local/$it", ImmersiveTier.PLANETARY_SYSTEM,
             "当前行星系 · ${bodies.first().name}", Vec3.ZERO, 0.01, coordinatesLabel = it)
     }
 
-    fun project(state: ImmersiveChartState, items: List<ImmersiveStructure>): ImmersiveRoute {
+    fun project(state: ImmersiveChartState, items: List<ImmersiveStructure>, catalog: ChartCatalog? = null): ImmersiveRoute {
         val stops = draft.waypoints.mapIndexed { i, stop ->
             val id = stop.systemId ?: stop.targetId
             val item = state.selection?.takeIf { it.id == stop.chartId }
@@ -47,7 +67,10 @@ data class ChartRouteSnapshot(
                     else it.id == stop.targetId && it.parentId == stop.systemId
                 } ?: ChartFlightMap.flightId(body.id)?.let { it == id || id?.startsWith("$it/") == true } ?: false
             }
+            val kind = id?.let { catalog?.positions?.get(it)?.kind }
             val tier = when {
+                kind == com.spacetraveler.universe.WarpTargetKind.GALAXY_CLUSTER -> ImmersiveTier.GALAXY_CLUSTER
+                kind == com.spacetraveler.universe.WarpTargetKind.GALAXY || id == ImmersiveSearch.home.id -> ImmersiveTier.GALAXY
                 stop.systemId != null || stop.targetId == null -> ImmersiveTier.CELESTIAL_BODY
                 stop.chartId?.startsWith("ic:cluster:") == true || StarMapTargets.isClusterId(id) -> ImmersiveTier.GALAXY_CLUSTER
                 stop.chartId?.startsWith("ic:galaxy:") == true || StarMapTargets.structureOf(id)?.kind == StarMapStructureRef.Kind.GALAXY -> ImmersiveTier.GALAXY
@@ -74,24 +97,41 @@ data class ChartRouteSnapshot(
         return ImmersiveRoute(stops, if (run.running) run.currentIndex - 1 else -1, run.running || warp)
     }
 
-    fun ship(state: ImmersiveChartState, items: List<ImmersiveStructure>): ImmersiveShipInput? {
-        val system = systemId ?: return null
+    fun ship(
+        state: ImmersiveChartState,
+        items: List<ImmersiveStructure>,
+        catalog: ChartCatalog? = null,
+    ): ImmersiveShipInput? {
+        val container = state.container
+        val zoom = state.effectivePose.layerZoom(state.params)
+        if (voidPosition != null && container?.tier == ImmersiveTier.OBSERVABLE_UNIVERSE) {
+            val radiusLy = (catalog?.maxDistanceMpc ?: return null) * StarMapScale.LY_PER_MPC
+            val k = state.params.cubeHalfEdgeM * ImmersiveStructureSource.FILL_FRACTION * zoom /
+                maxOf(radiusLy, voidPosition.lengthLy, 1.0)
+            return ImmersiveShipInput(with(voidPosition) {
+                Vec3((xLy * k).toFloat(), (yLy * k).toFloat(), (zLy * k).toFloat())
+            })
+        }
+        val system = locationId ?: return null
         val body = items.firstOrNull { it.flightTarget?.let { b ->
             b.parentId == system && (b.name == landedBody || b.id == landedBody)
         } == true }
         if (body != null) {
-            return ImmersiveShipInput(body.centerM, body.id, Math.toRadians(latitude), Math.toRadians(longitude))
+            return ImmersiveShipInput(frameOf(body, state).centerM, body.id, Math.toRadians(latitude), Math.toRadians(longitude))
         }
         val item = items.firstOrNull { item -> ChartFlightMap.flightId(item.id)?.let {
             system == it || system.startsWith("$it/")
         } == true }
         if (item != null) return ImmersiveShipInput(frameOf(item, state).centerM)
-        if (shipAu != null && items.any { it.flightTarget?.parentId == system }) {
+        val parent = container?.id?.let(ChartFlightMap::flightId)
+        if (shipAu != null && systemId != null && (parent == system || items.any { it.flightTarget?.parentId == system })) {
             val outer = bodies.maxOfOrNull { it.orbitalRadiusAu ?: 0.0 } ?: 0.0
             val position = ChartFlightMap.mapPosition(shipAu, outer, state.params.cubeHalfEdgeM)
-            return ImmersiveShipInput(position * state.effectivePose.layerZoom(state.params))
+            return ImmersiveShipInput(position * zoom)
         }
-        return null
+        // 团内 / 星系内没有下一级地址时，飞控只提供该结构的锚点。
+        return if (parent != null && (parent == system || parent == galaxyId || parent == clusterId))
+            ImmersiveShipInput(Vec3.ZERO) else null
     }
 }
 

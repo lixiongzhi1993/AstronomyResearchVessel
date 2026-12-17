@@ -1,0 +1,14 @@
+12-15 09:10:38.470  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「galaxy sky chart:group/166084/g0」→ GALAXY-SKY: 已排入烘焙 星系=chart:group/166084/g0 键=chart:group/166084/g0|r27|h0 锚点=北银极 23.88428485693558 mag（子项目积分器 + 未分辨星光底光，出图耗时看 `GALAXY-SKY` 日志）
+12-15 09:10:48.680  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「sky procedural」→ SKY: 已切到程序化档 星系=chart:group/5064336/g0（天图烘焙中，就绪后在闪光里换上）
+12-15 09:11:00.512  5590  6174 I SpaceTraveler: GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/166084/g0 观察者R=8.15kpc z=0.000kpc 步数=64 中心L=10.7126 底光L=4.7494 极区=23.88mag 平均消光=0.0mag 峰值=0.0mag 包络(128x64)=6142ms 星云(512x256)=6444ms 细节(1024x512)=5858ms 放大=828ms 星点=0 合计=19272ms
+12-15 09:11:02.560  5590  5590 I SpaceTraveler: FRAME: 间隔=183 ms 帧体=1855 ms（本帧逻辑偏重） 明细：1837ms@ST/skyLayers、3ms@ST/systemCruise、3ms@ST/updateHud、2ms@ST/cruiseSkyUpdate、2ms@ST/skyProxy、2ms@ST/warpShear、1ms@ST/cockpit、1ms@ST/updateNavSphere、0ms@ST/renderTiers、0ms@ST/cruiseProximity、0ms@ST/cruiseLight、0ms@ST/advanceSession
+12-15 09:11:17.191  5590  6174 I SpaceTraveler: GALAXY-SKY: 天图已生成 2048x1024 来源=子项目积分/星系=chart:group/5064336/g0 观察者R=8.15kpc z=0.000kpc 步数=64 中心L=15.8269 底光L=7.0174 极区=23.88mag 平均消光=0.0mag 峰值=0.0mag 包络(128x64)=5617ms 星云(512x256)=4292ms 细节(1024x512)=4783ms 放大=751ms 星点=0 合计=15443ms
+12-15 09:11:20.843  5590  5590 I SpaceTraveler: GALAXY-SKY: bind ok（后台注册）键=chart:group/5064336/g0|r27|h0 观察者R=8.15kpc h=0.00kpc
+12-15 09:11:28.779  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「turn 偏航=-90.0° 俯仰=0.0° 翻滚=0.0°」→ 姿态已转：偏航=-90.0° 俯仰=0.0° 翻滚=0.0°（船头=(-0.99, -0.13, 0.03)）
+12-15 09:11:47.939  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「turn 偏航=90.0° 俯仰=0.0° 翻滚=0.0°」→ 姿态已转：偏航=90.0° 俯仰=0.0° 翻滚=0.0°（船头=(0.10, -0.62, 0.78)）
+12-15 09:11:57.330  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「turn 偏航=92.0° 俯仰=0.0° 翻滚=0.0°」→ 姿态已转：偏航=92.0° 俯仰=0.0° 翻滚=0.0°（船头=(0.99, 0.15, -0.06)）
+12-15 09:12:16.937  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「turn 偏航=-92.0° 俯仰=0.0° 翻滚=0.0°」→ 姿态已转：偏航=-92.0° 俯仰=0.0° 翻滚=0.0°（船头=(0.10, -0.62, 0.78)）
+12-15 09:12:36.037  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「omni on」→ omni on：全沉浸取证已开（球形 Portal 穹顶渲染宇宙；房间环境已隐藏）
+12-15 09:12:38.188  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「turn 偏航=-70.0° 俯仰=0.0° 翻滚=0.0°」→ 姿态已转：偏航=-70.0° 俯仰=0.0° 翻滚=0.0°（船头=(-0.90, -0.33, 0.29)）
+12-15 09:12:49.938  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「turn 偏航=70.0° 俯仰=0.0° 翻滚=0.0°」→ 姿态已转：偏航=70.0° 俯仰=0.0° 翻滚=0.0°（船头=(0.10, -0.62, 0.78)）
+12-15 09:12:52.078  5590  5590 I SpaceTraveler: DEBUG-CMD: 执行「omni off」→ omni off：已退出全沉浸取证，房间环境已恢复

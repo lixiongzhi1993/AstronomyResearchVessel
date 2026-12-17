@@ -9,8 +9,8 @@
  *
  * | 消费者 | 需要什么 |
  * | --- | --- |
- * | 光栅化（`ImmersiveChartTextures.renderHud`） | 把按钮框 / 标签 / 键盘画在哪几个像素 |
- * | 命中判定（[ImmersiveHudPointer]） | 指向点落在哪个按钮 / 键 / 结果行的 UV 区间 |
+ * | 光栅化（`ImmersiveChartTextures.renderHud`） | 把按钮框 / 标签画在哪几个像素 |
+ * | 命中判定（[ImmersiveHudPointer]） | 指向点落在哪个按钮的 UV 区间 |
  * | 悬停高光（实体层） | 命中区域的矩形 |
  *
  * 三边各写一套坐标，就会出现"看着在按钮上、点下去没反应"——这类错位很难靠截图发现。
@@ -57,27 +57,6 @@ object ImmersiveHudLayout {
     private const val TAB_HIT_SPLIT_1_PX: Double = 146.0
     private const val TAB_HIT_SPLIT_2_PX: Double = 274.0
     private const val TAB_HIT_RIGHT_PX: Double = 402.0
-
-    /** 键盘行（从顶部算的行号 → 字符）。 */
-    private val KEY_ROWS: List<String> = listOf(
-        "ABCDEFGHIJ",
-        "KLMNOPQRST",
-        "UVWXYZ0123",
-        "456789",
-    )
-
-    /** 键盘网格的像素范围（从顶部算）。 */
-    private const val KEYBOARD_TOP_PX: Double = 122.0
-    private const val KEYBOARD_BOTTOM_PX: Double = 412.0
-
-    /** 搜索页查询行的下边界（像素，从顶部算）：键盘与结果列表都从这里往下排。 */
-    private const val SEARCH_LIST_TOP_PX: Double = 122.0
-
-    /** 搜索页最多列出多少条结果。 */
-    const val SEARCH_RESULT_ROWS: Int = 5
-
-    /** 搜索页结果行高（像素）。 */
-    private const val SEARCH_RESULT_ROW_PX: Double = 54.0
 
     /** 平移面板在 STAR MAP SETTINGS 页里的位置（像素，从顶部算）。 */
     private const val PAN_PAD_TOP_PX: Double = 118.0
@@ -136,10 +115,9 @@ object ImmersiveHudLayout {
         /** 动作按钮。 */
         data class Button(val action: ImmersiveHudAction) : Target
 
-        /** 虚拟键盘的一个字符键。 */
-        data class Key(val character: Char) : Target
-
-        /** 搜索结果行右侧的「查看」按钮。 */
+        enum class Search(val label: String) : Target {
+            INPUT("名称或编号"), SUBMIT("搜索"), LOCATE("定位"),
+        }
         data class Result(val index: Int) : Target
         data class Stop(val index: Int) : Target
         data class RouteButton(val command: RouteCommand) : Target
@@ -168,42 +146,21 @@ object ImmersiveHudLayout {
         TAB_ANCHOR_2_PX / TEXTURE_WIDTH_PX,
     )
 
-    /**
-     * 搜索页当前显示"键盘"还是"结果列表"。
-     *
-     * 同一块面板要放键盘 + 结果 + 字，物理尺寸只有 28×19 cm；分成两态比把字压成 5 px 可读。
-     */
-    enum class SearchMode {
-
-        /** 输入中：显示虚拟键盘。 */
-        KEYBOARD,
-
-        /** 已搜索：显示结果行。 */
-        RESULTS,
-    }
-
-    /**
-     * 命中判定 / 渲染共用的页面上下文。
-     *
-     * @param mode 搜索页的显示态（其它页忽略）
-     * @param resultCount 搜索结果条数（0..[SEARCH_RESULT_ROWS]）
-     */
     enum class RouteCommand(val label: String) {
         LOCAL("当前行星系"), PREV("上一页"), NEXT("下一页"), UP("前移"), DOWN("后移"), ACTION("切换动作"),
     }
 
     data class Context(
-        val mode: SearchMode = SearchMode.KEYBOARD,
-        val resultCount: Int = 0,
         val firstStop: Int = 0,
         val stopCount: Int = 0,
+        val resultCount: Int = 0,
     )
 
     /**
-     * 某一页的**全部**可点区域：先标签页、后按钮 / 键。
+     * 某一页的**全部**可点区域：先标签页、后按钮。
      *
      * @param page 当前页
-     * @param context 搜索页状态
+     * @param context 航线页状态
      */
     fun regions(page: ImmersiveHudTab, context: Context = Context()): List<Region> =
         tabRegions() + bodyRegions(page, context)
@@ -230,7 +187,26 @@ object ImmersiveHudLayout {
     private fun bodyRegions(page: ImmersiveHudTab, context: Context): List<Region> = when (page) {
         ImmersiveHudTab.SETTINGS -> settingsRegions()
         ImmersiveHudTab.ROUTE -> routeRegions(context)
-        ImmersiveHudTab.SEARCH -> searchRegions(context)
+        ImmersiveHudTab.SEARCH -> searchRegions(context.resultCount)
+    }
+
+    const val INPUT_WIDTH_PX = 430
+    const val INPUT_HEIGHT_PX = 64
+    val inputRect = Rect(22.0 / TEXTURE_WIDTH_PX, 1.0 - (72 + INPUT_HEIGHT_PX).toDouble() / TEXTURE_HEIGHT_PX,
+        (22.0 + INPUT_WIDTH_PX) / TEXTURE_WIDTH_PX, 1 - 72.0 / TEXTURE_HEIGHT_PX)
+
+    /** 与平板相同的搜索栏。最多十条，超过五条时排两列，保留整行捏合面积。 */
+    fun searchRegions(count: Int): List<Region> = buildList {
+        fun addRect(x: Int, y: Int, w: Int, h: Int, target: Target) {
+            add(Region(Rect(x / 768.0, 1 - (y + h) / 512.0, (x + w) / 768.0, 1 - y / 512.0), target))
+        }
+        add(Region(inputRect, Target.Search.INPUT))
+        addRect(466, 72, 134, 64, Target.Search.SUBMIT)
+        addRect(614, 72, 132, 64, Target.Search.LOCATE)
+        val width = if (count > 5) 355 else 724
+        for (index in 0 until minOf(count, 10)) {
+            addRect(22 + 369 * (index / 5), 148 + 58 * (index % 5), width, 56, Target.Result(index))
+        }
     }
 
     // ------------------------------------------------------------ 设定页
@@ -262,88 +238,6 @@ object ImmersiveHudLayout {
             addRect(540, 74 + i * 56, 206, 50, Target.RouteButton(command))
         }
         addAll(buttonRegions(ImmersiveHudTab.ROUTE))
-    }
-
-    // ------------------------------------------------------------ 搜索页
-
-    /** 搜索页：键盘态是 36 个字符键 + 3 个功能键；结果态是 5 行结果 + 重输。 */
-    private fun searchRegions(context: Context): List<Region> {
-        if (context.mode == SearchMode.RESULTS) return searchResultRegions(context.resultCount)
-        return searchKeyboardRegions()
-    }
-
-    private fun searchKeyboardRegions(): List<Region> {
-        val result = ArrayList<Region>(40)
-        val topPx = KEYBOARD_TOP_PX
-        val bottomPx = KEYBOARD_BOTTOM_PX
-        val rowCount = KEY_ROWS.size
-        val rowHeightPx = (bottomPx - topPx) / rowCount
-        for ((rowIndex, row) in KEY_ROWS.withIndex()) {
-            val rowTop = topPx + rowIndex * rowHeightPx
-            val rowBottom = rowTop + rowHeightPx
-            val slot = (TEXTURE_WIDTH_PX - PADDING_PX * 2.0) / 10.0
-            for ((columnIndex, character) in row.withIndex()) {
-                val leftPx = PADDING_PX + columnIndex * slot
-                result += Region(
-                    Rect(
-                        leftPx / TEXTURE_WIDTH_PX,
-                        1.0 - rowBottom / TEXTURE_HEIGHT_PX,
-                        (leftPx + slot * 0.92) / TEXTURE_WIDTH_PX,
-                        1.0 - rowTop / TEXTURE_HEIGHT_PX,
-                    ),
-                    Target.Key(character),
-                )
-            }
-        }
-        // 末行右侧：退格 / 清空 / 搜索
-        val bottomRowTop = topPx + (rowCount - 1) * rowHeightPx
-        val bottomRowBottom = bottomPx
-        val slot = (TEXTURE_WIDTH_PX - PADDING_PX * 2.0) / 10.0
-        val functionKeys = listOf(
-            ImmersiveHudAction.SEARCH_BACKSPACE,
-            ImmersiveHudAction.SEARCH_CLEAR,
-            ImmersiveHudAction.SEARCH_RUN,
-        )
-        // 末行有 6 个字符键，剩 4 个槽位放三个功能键
-        for ((index, action) in functionKeys.withIndex()) {
-            val leftPx = PADDING_PX + (6 + index) * slot * 1.06
-            result += Region(
-                Rect(
-                    leftPx / TEXTURE_WIDTH_PX,
-                    1.0 - bottomRowBottom / TEXTURE_HEIGHT_PX,
-                    (leftPx + slot * 1.0) / TEXTURE_WIDTH_PX,
-                    1.0 - bottomRowTop / TEXTURE_HEIGHT_PX,
-                ),
-                Target.Button(action),
-            )
-        }
-        return result
-    }
-
-    private fun searchResultRegions(resultCount: Int): List<Region> {
-        val result = ArrayList<Region>(SEARCH_RESULT_ROWS + 4)
-        val count = resultCount.coerceIn(0, SEARCH_RESULT_ROWS)
-        val rowWidthPx = (TEXTURE_WIDTH_PX - PADDING_PX * 2.0)
-        val viewWidthPx = 118.0
-        for (index in 0 until count) {
-            val rowTop = SEARCH_LIST_TOP_PX + index * SEARCH_RESULT_ROW_PX
-            val rowBottom = rowTop + SEARCH_RESULT_ROW_PX
-            val leftPx = PADDING_PX + rowWidthPx - viewWidthPx
-            result += Region(
-                Rect(
-                    leftPx / TEXTURE_WIDTH_PX,
-                    1.0 - rowBottom / TEXTURE_HEIGHT_PX,
-                    (leftPx + viewWidthPx) / TEXTURE_WIDTH_PX,
-                    1.0 - rowTop / TEXTURE_HEIGHT_PX,
-                ),
-                Target.Result(index),
-            )
-        }
-        // 底部：重输 / 再搜
-        result += bottomButtons(
-            listOf(ImmersiveHudAction.SEARCH_BACK_TO_KEYS, ImmersiveHudAction.SEARCH_RUN),
-        )
-        return result
     }
 
     /**
@@ -388,7 +282,7 @@ object ImmersiveHudLayout {
     }
 
     /**
-     * 某一页的固定按钮顺序（与光栅化横排顺序一致；搜索页的键不在此列）。
+     * 某一页的固定按钮顺序（与光栅化横排顺序一致）。
      *
      * @param page 当前页
      */
@@ -401,10 +295,7 @@ object ImmersiveHudLayout {
             ImmersiveHudAction.CLEAR_ROUTE,
             ImmersiveHudAction.DELETE_WAYPOINT,
         )
-        ImmersiveHudTab.SEARCH -> listOf(
-            ImmersiveHudAction.SEARCH_BACK_TO_KEYS,
-            ImmersiveHudAction.SEARCH_RUN,
-        )
+        ImmersiveHudTab.SEARCH -> emptyList()
     }
 
     /**
@@ -420,7 +311,7 @@ object ImmersiveHudLayout {
      * 按目标反查它的区域（画悬停高光要用）。
      *
      * @param target 命中目标
-     * @param context 搜索页状态
+     * @param context 航线页状态
      * @return 区域；目标不在任何一页上时返回 `null`
      */
     fun regionOf(target: Target, context: Context = Context()): Rect? {
@@ -429,23 +320,6 @@ object ImmersiveHudLayout {
         }
         return null
     }
-
-    /**
-     * 键盘字符键的**文字锚点**（光栅化用）：与命中区域同一个矩形，左上角。
-     *
-     * @return 每个字符 → 区域；渲染层按它把字画进键里
-     */
-    fun keyRegions(): List<Pair<Char, Rect>> {
-        val result = ArrayList<Pair<Char, Rect>>(KEY_ROWS.sumOf { it.length })
-        for (region in searchKeyboardRegions()) {
-            val target = region.target
-            if (target is Target.Key) result += target.character to region.rect
-        }
-        return result
-    }
-
-    /** 键盘行文字（光栅化逐行排版用）。 */
-    fun keyRows(): List<String> = KEY_ROWS
 
     /** 轮盘的外接正方形，圆盘外的四角不接收按下。 */
     fun panPadRect(): Rect = Rect(
@@ -461,25 +335,5 @@ object ImmersiveHudLayout {
         1.0 - ZOOM_TRACK_BOTTOM_PX / TEXTURE_HEIGHT_PX,
         ZOOM_TRACK_RIGHT_PX / TEXTURE_WIDTH_PX,
         1.0 - ZOOM_TRACK_TOP_PX / TEXTURE_HEIGHT_PX,
-    )
-
-    /** 搜索页结果行的左侧起点（光栅化画名字用）。 */
-    fun searchResultRowRect(index: Int): Rect {
-        val rowTop = SEARCH_LIST_TOP_PX + index * SEARCH_RESULT_ROW_PX
-        val rowBottom = rowTop + SEARCH_RESULT_ROW_PX
-        return Rect(
-            PADDING_PX / TEXTURE_WIDTH_PX,
-            1.0 - rowBottom / TEXTURE_HEIGHT_PX,
-            (TEXTURE_WIDTH_PX - PADDING_PX) / TEXTURE_WIDTH_PX,
-            1.0 - rowTop / TEXTURE_HEIGHT_PX,
-        )
-    }
-
-    /** 搜索框（查询行）矩形：光栅化画输入框与光标。 */
-    fun searchFieldRect(): Rect = Rect(
-        PADDING_PX / TEXTURE_WIDTH_PX,
-        1.0 - (SEARCH_LIST_TOP_PX - 12.0) / TEXTURE_HEIGHT_PX,
-        (TEXTURE_WIDTH_PX - PADDING_PX) / TEXTURE_WIDTH_PX,
-        1.0 - 66.0 / TEXTURE_HEIGHT_PX,
     )
 }

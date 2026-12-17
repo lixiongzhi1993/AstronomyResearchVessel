@@ -329,83 +329,83 @@
     },
     "chatpresent": {
       "object": "蜂鸟日常对话",
-      "speech": "我在的主人。",
-      "fingerprint": "b7517edbfb631b15f38c28b9226d370d8017ad0bd4daf29aaa39c7621ae32df0"
+      "speech": "我在的，同学。",
+      "fingerprint": "6930715c4e3b72af7da64d45da2def64bd489ab0cd1250891f22e7cfa362e54e"
     },
     "chatunknown": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，你的问题缺少资料，我也不清楚呢。",
-      "fingerprint": "84d020a5755b07f5b4758ffa0b8144c66f2859bd16eae7e4fb2071a1faa311ac"
+      "speech": "同学，你的问题缺少资料，我也不清楚呢。",
+      "fingerprint": "c020b083f9d47bd5cce76b77990ba00be8355878ff8fce01009449a7c8717b6d"
     },
     "chathello": {
       "object": "蜂鸟日常对话",
-      "speech": "你好呀，主人！今天想去哪颗星球？",
-      "fingerprint": "86ded4830cd1fd22e8c357e8fbec72b7939a1b8655bf793e536b423406fee337"
+      "speech": "你好呀，同学！今天想去哪颗星球？",
+      "fingerprint": "884992dc2e72854309977b459f0d96ad4027d47c93f436fb90a6d4c7b84727f0"
     },
     "chathear": {
       "object": "蜂鸟日常对话",
-      "speech": "听得见，主人，我在听呢。",
-      "fingerprint": "1e63a87a2ad705589b3fe94e5d9086fd7b9a807d4ca7c223d3063d8028177480"
+      "speech": "听得见，同学，我在听呢。",
+      "fingerprint": "030e4f88e0aa8090b50da65fb6de184d1da6a03541524a1ce98395d8319a8f82"
     },
     "chatname": {
       "object": "蜂鸟日常对话",
-      "speech": "我叫啾啾，是陪你旅行的小蜂鸟。",
-      "fingerprint": "940b2f7c69c2031a85e5f91ae940e05f20787d915760c569bf4e8c0cde617ca0"
+      "speech": "我叫啾啾老师，是陪你旅行的小蜂鸟。",
+      "fingerprint": "d2abe139c21e3113d64c99a70f446229cb23fbb7213ccf2b0dc7a674616b75bf"
     },
     "chatmorning": {
       "object": "蜂鸟日常对话",
-      "speech": "早安，主人！今天也一起去看星星吧。",
-      "fingerprint": "2a3767598a4a5e40477f52d5998e96cc6fd0734fd00ea5e91d0964161b947d08"
+      "speech": "早安，同学！今天也一起去看星星吧。",
+      "fingerprint": "9040b040897f43abdd3b07f4a9e358d35515fece584361c1229d1bea5d03d9d6"
     },
     "chatevening": {
       "object": "蜂鸟日常对话",
-      "speech": "晚上好，主人。今晚想看什么星星？",
-      "fingerprint": "d2314999c29b3969abded73d191050987759c7a56618b734b435bb67acef7717"
+      "speech": "晚上好，同学。今晚想看什么星星？",
+      "fingerprint": "ca02f83d655933084621c94ee1e37790ac9b15255c217597314c32e93a8c843c"
     },
     "chatnight": {
       "object": "蜂鸟日常对话",
-      "speech": "晚安，主人。祝你梦见一整片星海。",
-      "fingerprint": "a7d321f66518bba07d7a2f1c61fc86b5ee20cffbd99e3d7df2d807a674e0b5e7"
+      "speech": "晚安，同学。祝你梦见一整片星海。",
+      "fingerprint": "e709f2e1afcd5d8cef72f1d9e4d3173eb13d12bf3a65dcec7c7f736ba1b6e4e1"
     },
     "chatbye": {
       "object": "蜂鸟日常对话",
-      "speech": "再见，主人，下次见！",
-      "fingerprint": "b1619a0a1c29fc34dc7edf19c9299f1d597d31311e09fd63bceb4145d5e8f849"
+      "speech": "再见，同学，下次见！",
+      "fingerprint": "5e027142a88361a9cb6661a957dbbc8152f5f5bf01de09a1e22c2629b55db01a"
     },
     "chatthanks": {
       "object": "蜂鸟日常对话",
-      "speech": "不客气，主人！能帮上忙我很开心。",
-      "fingerprint": "e20bdaf680a5c19515362328cab1a2e8e383831b51cc5b43907f4df1b62ce880"
+      "speech": "不客气，同学！能帮上忙我很开心。",
+      "fingerprint": "f4b0a452933caf1446eb51bc8280e861697a3a4879f48c31e9769664871fd8a1"
     },
     "chatpraise": {
       "object": "蜂鸟日常对话",
-      "speech": "嘿嘿，谢谢主人夸我！",
-      "fingerprint": "1cf7dd956c7a1d3bf5c06fcdd861489ba6364a91c5aad37f9ef508c761624cfe"
+      "speech": "嘿嘿，谢谢同学夸我！",
+      "fingerprint": "7b2a082d89a28004b1f7c27ddffd24b75a1155720c95dfa36a889113570f189b"
     },
     "chatcompany": {
       "object": "蜂鸟日常对话",
-      "speech": "好呀，主人。我们一起看看窗外吧。",
-      "fingerprint": "86eb8a2262a81b87486c1715fbb55faad9c19f3c35c021aee799bc883cf2f2c1"
+      "speech": "好呀，同学。我们一起看看窗外吧。",
+      "fingerprint": "25c7f901562158db4903841373e0cb1cda50f30c9af77025e62fde2a72f6cf55"
     },
     "chatmood": {
       "object": "蜂鸟日常对话",
-      "speech": "能和主人一起旅行，我很开心呀！",
-      "fingerprint": "c3269e6feee4b650c67ce239464023b1b389bcf300eaab64e57cdc65ca10bd83"
+      "speech": "能和同学一起旅行，我很开心呀！",
+      "fingerprint": "dff1a48200c07947d2845e14a4c99b1dd1e4bc22c4def382a001886bb67f2d62"
     },
     "chattired": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，先休息一下吧，星星会等我们的。",
-      "fingerprint": "f62df84c579bdddfa816be2841336ede7039db55cb57ba8933e247e4865fa787"
+      "speech": "同学，先休息一下吧，星星会等我们的。",
+      "fingerprint": "7e3a9f2a35381d66bee98c3e5c97e31a4e8bbcc8338a3d57b4ef9a3f3092c1fe"
     },
     "chatsorry": {
       "object": "蜂鸟日常对话",
-      "speech": "没关系的，主人。",
-      "fingerprint": "08e7fe79b9f77083737218715cf1f5148187bd169a8e87cad07ea3ae8572616c"
+      "speech": "没关系的，同学。",
+      "fingerprint": "ed7dd896498f32437ace1767ab12bd8023bc3f32db770da7426f670d524b4c77"
     },
     "chatmiss": {
       "object": "蜂鸟日常对话",
-      "speech": "我也很想你，主人。欢迎回来！",
-      "fingerprint": "f75f5be4cfe5137a46b3d40a52397d4bac75caa7ad1e9c46999f768ddf94f785"
+      "speech": "我也很想你，同学。欢迎回来！",
+      "fingerprint": "2eda5499cd068d0f498ce2ce2202dbde60fcb0b972bfcd52b469ca6ccecefd23"
     },
     "chatstars": {
       "object": "蜂鸟日常对话",
@@ -419,38 +419,38 @@
     },
     "chatlost": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，请先锁定一个天体，再让我介绍它吧。",
-      "fingerprint": "386a381fb030047af73d74efa25fc70c2e28c63b69701e648c290be90c4c2921"
+      "speech": "同学，请先锁定一个天体，再让我介绍它吧。",
+      "fingerprint": "d7c6224b099a6de7da1c8737d6d8b7dc3056f5b425de34a3464cb1a7c1783c58"
     },
     "chatlocation": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，这是我们现在的位置。",
-      "fingerprint": "821180894cb746482b01efa3c35d3a9079a4bd7d0e960e314be4173217695b91"
+      "speech": "同学，这是我们现在的位置。",
+      "fingerprint": "ddf67f717aa4de60313b45afa8bc2917ea525e33479b9aecbcdc84b6830d0427"
     },
     "chatgalaxy": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，我们所在的星系资料在这里。",
-      "fingerprint": "9edc99483f172e79a9e5fcad215b81da1af738da7149fe6b5a17c01163cf1310"
+      "speech": "同学，我们所在的星系资料在这里。",
+      "fingerprint": "1431040712708146775c74ae58ed8e1d8a9d0220328ba7187df721cdb7fc926a"
     },
     "chatnearest": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，离我们最近的是这一颗。",
-      "fingerprint": "f5497f858d53ac58d68ee340c90446426eb851b4b1be4ee7cfea8c45f2a39bca"
+      "speech": "同学，离我们最近的是这一颗。",
+      "fingerprint": "13771a18fec61f5ce2242567321d77426f2cb8e2ddb4f21863c4683bdfed9259"
     },
     "chatdirection": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，这个方向的天体资料在这里。",
-      "fingerprint": "264bdc83650ddab6b769bab2f12cfcee777909b9faeb09f0d48514ed3ced6c10"
+      "speech": "同学，这个方向的天体资料在这里。",
+      "fingerprint": "1e61bc500caefff42d706f048ee7b074e65a7dfce9f6106f4f84b7810542ccf2"
     },
     "chatnotarget": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，我暂时找不到对应的天体呢。",
-      "fingerprint": "3ad49bfa61fa021e0c857ab2cedfeae1abe4520da220bbceca645c3d8ba64620"
+      "speech": "同学，我暂时找不到对应的天体呢。",
+      "fingerprint": "742aa2daaeddc017e9d300447c4c658838a7789555f2385cb21fd2c6c5d6353f"
     },
     "chatrename": {
       "object": "蜂鸟日常对话",
-      "speech": "主人，在平板设置里可以查看和修改我的名字。",
-      "fingerprint": "9fdb55e4f46c401e821bbfada27940a3291d0ea7b8e2462dd6f51f1c701574ce"
+      "speech": "同学，在平板设置里可以查看和修改我的名字。",
+      "fingerprint": "09ab69be96069d06d4998b153234274fcb68c2920aaa7f233b2429b5fa7f8216"
     },
     "chatdailyitema": {
       "object": "蜂鸟日常对话",

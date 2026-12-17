@@ -1,4 +1,4 @@
-"""把 `pre_dev_sky_lab` 渲染的母星系天球，重投影成窗外那张**等距圆柱贴图**并按档导出。
+r"""将母星系无星积分图转到盘面坐标，生成弥散光细节，再对齐窗外的天球并按档导出。
 
 ## 为什么不直接用渲染器输出的 PNG
 
@@ -7,9 +7,8 @@
 核球在哪个方位"整体转一个说不清的角度 —— 玩家看到的画面与换天前不是一个朝向，
 这一点没有任何日志能发现，只能靠人眼，属于最难查的一类问题。
 
-所以这一步做的是**朝向对齐**：估计两张图的"带平面法向 + 最亮方向"，
-求一个把渲染图转到照片坐标系里的旋转，再重投影。换天前后同一个方向看到的
-仍是同一段银河，只有"照片"变成"程序化渲染"。
+先估计两张图的带平面法向与最亮方向。将积分图转到盘面坐标，在这里
+生成云丝和尘带，再按参考朝向输出。三档共用同一次生成，换档时云团位置稳定。
 
 ## 为什么最亮方向的对齐不是"银心对齐"
 
@@ -22,7 +21,7 @@
 
 ```powershell
 python tools/sky/bake_home_sky.py `
-  --source E:\pico\labs\pre_dev_sky_lab\out\sky-galaxy-seed7-4096x2048.png `
+  --source <保存的无星积分图.png> `
   --reference tools/sky/reference/milkyway_equirect_2048.jpg
 ```
 
@@ -69,15 +68,16 @@ def equirect_directions(width: int, height: int) -> np.ndarray:
     @param height 图高（像素）
     @return 形状 `(height, width, 3)` 的单位方向
     """
-    u = (np.arange(width) + 0.5) / width
-    v = (np.arange(height) + 0.5) / height
-    longitude = (u - 0.5) * 2.0 * math.pi
-    latitude = (0.5 - v) * math.pi
-    cos_lat = np.cos(latitude)[:, None]
-    x = cos_lat * np.cos(longitude)[None, :]
-    y = np.sin(latitude)[:, None] * np.ones_like(longitude)[None, :]
-    z = cos_lat * np.sin(longitude)[None, :]
-    return np.stack([x, y, z], axis=-1)
+    row, column = np.ogrid[:height, :width]
+    return pixel_directions(width, height, row, column)
+
+
+def pixel_directions(width: int, height: int, row, column) -> np.ndarray:
+    """支持只计算参与拟合的方向，避免为 8K 校验再分配整球方向数组。"""
+    lon = ((column + 0.5) / width - 0.5) * (2 * math.pi)
+    lat = (0.5 - (row + 0.5) / height) * math.pi
+    x = np.cos(lat) * np.cos(lon)
+    return np.stack([x, np.broadcast_to(np.sin(lat), x.shape), np.cos(lat) * np.sin(lon)], axis=-1)
 
 
 def read_luminance(path: Path) -> np.ndarray:
@@ -121,19 +121,26 @@ def estimate_frame(path: Path) -> tuple[np.ndarray, np.ndarray]:
     @param path 等距圆柱图
     @return `(最亮方向, 带平面法向)`，都是单位向量
     """
-    luminance = read_luminance(path)
+    return estimate_luminance_frame(read_luminance(path))
+
+
+def estimate_luminance_frame(luminance: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """直接在内存中测量烘焙结果，--check 与写出模式走相同的校验。"""
     height, width = luminance.shape
-    directions = equirect_directions(width, height)
     smooth = box_smoothed(luminance)
     peak = np.unravel_index(int(np.argmax(smooth)), smooth.shape)
-    center = unit(directions[peak])
+
+    center = unit(pixel_directions(width, height, *peak))
 
     threshold = float(np.quantile(smooth, PLANE_QUANTILE))
     mask = smooth >= threshold
-    weighted = directions[mask] * smooth[mask][:, None]
+    weighted = pixel_directions(width, height, *np.nonzero(mask)) * smooth[mask][:, None]
     covariance = weighted.T @ weighted / max(int(mask.sum()), 1)
-    values, eigenvectors = np.linalg.eigh(covariance)
+    _, eigenvectors = np.linalg.eigh(covariance)
+    # PCA 的法向有正负两解，统一选朝上的一支，防止跨平台重烘时翻转 180°。
     normal = unit(eigenvectors[:, 0])
+    if normal[1] < 0:
+        normal = -normal
     return center, normal
 
 
@@ -149,19 +156,6 @@ def frame_basis(center: np.ndarray, normal: np.ndarray) -> np.ndarray:
     second = unit(normal - np.dot(normal, first) * first)
     third = np.cross(first, second)
     return np.stack([first, second, third], axis=1)
-
-
-def rotation_from_to(
-    source_center: np.ndarray,
-    source_normal: np.ndarray,
-    target_center: np.ndarray,
-    target_normal: np.ndarray,
-) -> np.ndarray:
-    """求把源坐标系转到目标坐标系的旋转矩阵（`R @ v_source = v_target`）。"""
-    return (
-        frame_basis(target_center, target_normal)
-        @ frame_basis(source_center, source_normal).T
-    )
 
 
 def resample(image: np.ndarray, to_source: np.ndarray, width: int, height: int) -> np.ndarray:
@@ -202,11 +196,69 @@ def resample(image: np.ndarray, to_source: np.ndarray, width: int, height: int) 
         x0i = x0.astype(np.int64) % source_width
         x1i = (x0i + 1) % source_width
         y0i = np.clip(y0.astype(np.int64), 0, source_height - 1)
-        y1i = np.clip(y0i + 1, 0, source_height - 1)
+        y1i = np.clip(y0.astype(np.int64) + 1, 0, source_height - 1)
         top = image[y0i, x0i] * (1.0 - tx) + image[y0i, x1i] * tx
         bottom = image[y1i, x0i] * (1.0 - tx) + image[y1i, x1i] * tx
         out[row] = top * (1.0 - ty) + bottom * ty
     return out
+
+
+def diffuse_band(image: np.ndarray) -> None:
+    """在盘面坐标中原位生成弥散光。只处理无星底图，几何星、星云叠加图都不随之扭曲。
+
+    积分器中薄盘、厚盘共用同一旋臂权重。沿臂相切的视线把亮度峰拉成跨越
+    中线的直柱。先求平滑光照包络，再用细尺度气体和尘带重分布亮度。
+    尺度单位为度，增益作用于渲染器已映射的 RGB，均为本项目美术参数。
+    """
+    from scipy.ndimage import gaussian_filter, map_coordinates
+
+    height, width = image.shape[:2]
+    if width != 2 * height:
+        raise ValueError("母星系积分图必须是 2:1 等距柱面")
+    px = width / 360.0
+    # 纬度 18° 起淡出，30° 以外保留原图。额外 6° 留给滤波和位移。
+    half_degrees = 36
+    half = round(half_degrees * px)
+    band = image[height // 2 - half : height // 2 + half]
+    row, col = np.indices(band.shape[:2], dtype=np.float32)
+    lat = (row + 0.5 - half) / px
+    rng = np.random.default_rng(7)
+
+    def field(scale: float, x: np.ndarray, y: np.ndarray, stretch: float = 1.0) -> np.ndarray:
+        # 经度方向必须恰好绕行整数格。各级用同一固定随机序列中的不同格点。
+        nx = round(360 / (stretch * scale))
+        ny = math.ceil(2 * half_degrees / scale) + 8
+        lattice = rng.standard_normal((ny, nx), dtype=np.float32)
+        return map_coordinates(lattice, [y / scale + 4, x * (nx / 360)], mode="grid-wrap")
+
+    x, y = (col + 0.5) / px, (row + 0.5) / px
+    bend = field(7.0, x, y) + 0.38 * field(2.6, x, y)
+    drift = field(9.0, x, y) + 0.44 * field(3.4, x, y)
+    wx = x + 0.86 * drift
+    wy = y + 0.68 * bend
+    gas = field(4.2, wx, wy, 1.6)
+    for scale, weight in ((2.0, 0.68), (0.94, 0.49), (0.46, 0.33), (0.23, 0.23)):
+        gas += weight * field(scale, wx, wy, 1.4)
+    # 尘丝随气体折转，深浅不对称。软限幅避免在亮核附近截成纯白色块。
+    dust = field(2.4, wx, wy + 0.33 * gas, 2.6) + 0.48 * field(0.74, wx, wy)
+    dust += 0.25 * field(0.31, x, y, 1.3)
+    tau = np.clip(0.54 * (dust - 0.50), 0, 1.2)
+    gain = (1.12 + 0.42 * np.tanh(gas * 0.64)) * np.exp(-tau)
+    fade = np.clip((30 - np.abs(lat)) / 12, 0, 1)
+    fade = fade * fade * (3 - 2 * fade)
+    # 核球峰值用于天球对齐。最亮处保留原积分，三个通道共用同一过渡权重。
+    disk = np.clip((235 - band.max(axis=2)) / 45, 0, 1)
+    fade *= disk * disk * (3 - 2 * disk)
+    shifted_row = np.clip(row + px * (0.78 * bend + 0.15 * gas), 0, len(band) - 1)
+    coords = [shifted_row, col + px * 0.86 * drift]
+    for channel, tint in enumerate((0.94, 0.98, 1.15)):
+        base = band[:, :, channel]
+        envelope = gaussian_filter(base, (0.92 * px, 3.7 * px), mode=("nearest", "wrap"))
+        light = map_coordinates(envelope, coords, order=1, mode="grid-wrap")
+        # 暗场不加噪，渐亮处偏蓝，暖核保留原有谱色。
+        strength = np.clip((light - 8) / 22, 0, 1) * (1 - light / 255)
+        result = light + (tint * gain - 1) * light * strength
+        base += fade * (result - base)
 
 
 def angle_between_degrees(a: np.ndarray, b: np.ndarray) -> float:
@@ -233,7 +285,8 @@ def main() -> int:
 
     source_center, source_normal = estimate_frame(args.source)
     target_center, target_normal = estimate_frame(args.reference)
-    rotation = rotation_from_to(source_center, source_normal, target_center, target_normal)
+    # 沿用原有对齐方向，seed 7 积分图的下极对应 ESO 参考图的上极。
+    source_normal = -source_normal
     print(
         "朝向：源 最亮 RA=%.2f° Dec=%.2f° 法向 RA=%.2f° Dec=%.2f°"
         % (*radec_of(source_center), *radec_of(source_normal))
@@ -245,19 +298,16 @@ def main() -> int:
 
     image = np.asarray(Image.open(args.source).convert("RGB")).astype(np.float32)
     width, height = image.shape[1], image.shape[0]
+    # 在原始积分图上确定坐标系。新生成的亮边不能反过来改变银心或银极。
+    image = resample(image, frame_basis(source_center, source_normal), width, height)
+    diffuse_band(image)
+    to_band = frame_basis(target_center, target_normal).T
 
     for out_width in args.widths:
         out_height = out_width // 2
-        baked = resample(image, rotation.T, out_width, out_height)
-        # 对齐校验：把估计器跑在结果上，残差应当只剩重采样误差
-        probe = args.out_dir / f"_probe_{out_width}.png" if not args.check else None
-        if probe is not None:
-            args.out_dir.mkdir(parents=True, exist_ok=True)
-            Image.fromarray(np.clip(baked, 0, 255).astype(np.uint8)).save(probe)
-            got_center, got_normal = estimate_frame(probe)
-            probe.unlink()
-        else:
-            got_center, got_normal = target_center, target_normal
+        baked = resample(image, to_band, out_width, out_height)
+        pixels = np.clip(baked, 0, 255).astype(np.uint8)
+        got_center, got_normal = estimate_luminance_frame(pixels.max(axis=2).astype(np.float32) / 255)
         print(
             "      %dx%d：最亮残差 %.2f°，带平面残差 %.2f°"
             % (
@@ -279,9 +329,8 @@ def main() -> int:
             )
         )
         output = args.out_dir / f"home_galaxy_equirect_{out_width}.jpg"
-        Image.fromarray(np.clip(baked, 0, 255).astype(np.uint8)).save(
-            output, quality=JPEG_QUALITY, subsampling=0
-        )
+        args.out_dir.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(pixels).save(output, quality=JPEG_QUALITY, subsampling=0)
         print(f"      写出 {output}（{output.stat().st_size / 1_048_576:.2f} MB）")
     return 0
 

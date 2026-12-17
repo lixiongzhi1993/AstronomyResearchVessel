@@ -10,15 +10,17 @@ import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Quat
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.math.DoubleVec3
+import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.LinearRgb
-import com.spacetraveler.platform.quatFromTo
 import com.spacetraveler.platform.rotateVector
 import com.spacetraveler.platform.toDoubleVec3
+import com.spacetraveler.platform.toVec3
 import com.spacetraveler.platform.toVector3
 import com.spacetraveler.star.StarAnimationCadence
 import com.spacetraveler.star.StarApproach
 import com.spacetraveler.star.StarCorona
 import com.spacetraveler.star.StarLayerLayout
+import com.spacetraveler.star.starBillboardRotation
 import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -533,7 +535,11 @@ class StarLayerEntities(
             )
             setScaleVector(Vector3(halfSize, halfSize, 1f))
         }
-        billboardRotation = quatFromTo(BILLBOARD_LOCAL_NORMAL, placement.billboardNormal.toVector3())
+        val facing = starBillboardRotation(
+            FlightQuat(rotation.x, rotation.y, rotation.z, rotation.w),
+            placement.billboardNormal.toVec3(),
+        )
+        billboardRotation = Quat(facing.x, facing.y, facing.z, facing.w)
         // 射流与光球**同一个中心、同一个星体半径缩放**：网格以星体半径为单位，
         // 射流长度 = 半径 × 48，所以远近变化时射流与本体永远同比例。
         jets?.applyPlacement(placement.photosphereCenterM, placement.photosphereRadiusM, rotation)
@@ -887,11 +893,3 @@ private const val STAR_LIMB_NAME = "StarLimbStructures"
  * 又不会在 25° 圆面上产生可分辨的视差（约 0.01°）。
  */
 private const val LIMB_FORWARD_SHARE = 0.004
-
-/**
- * 公告板网格在自身局部坐标里的法线。
- *
- * `starBillboardMesh` 建的是 `z = 0` 平面、法线 `+Z`，所以"让板面正对眼睛"
- * 就是把 `+Z` 转到 `billboardNormal`（星球中心 → 眼睛）。
- */
-private val BILLBOARD_LOCAL_NORMAL = Vector3(0f, 0f, 1f)

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Release 打包与模拟器全功能回归"
+  short_description: "为天文科考船或 PICO Unity 构建发布包，逐项验证模拟器功能、画质和长帧"
+  default_prompt: "使用 $release 构建当前项目的 Release，随后在独立 PICO 模拟器完成全功能回归，报告证据、失败和未测项。"

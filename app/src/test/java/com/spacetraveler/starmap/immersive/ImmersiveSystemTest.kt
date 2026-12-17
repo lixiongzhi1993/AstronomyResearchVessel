@@ -1,6 +1,8 @@
 package com.spacetraveler.starmap.immersive
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.surface.AppearanceCap
+import com.spacetraveler.universe.SolarSystem
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.math.abs
@@ -11,9 +13,11 @@ class ImmersiveSystemTest {
         "ic:system:2:1:$index", ImmersiveTier.PLANETARY_SYSTEM, "S", Vec3.ZERO, 0.01,
     )
     private fun bodies(index: Int) = ImmersiveStructureSource.structuresOf(system(index), params, null)
-    private fun expanded(index: Int) = ImmersiveChartSession().apply {
-        val parent = ImmersiveStructure("ic:galaxy:2:1", ImmersiveTier.GALAXY, "G", Vec3.ZERO, 0.01)
-        assertTrue(focusOn(ImmersiveSearch.Hit(system(index), parent, "", 1)))
+    private fun expanded(index: Int) = expanded(
+        system(index), ImmersiveStructure("ic:galaxy:2:1", ImmersiveTier.GALAXY, "G", Vec3.ZERO, 0.01),
+    )
+    private fun expanded(system: ImmersiveStructure, parent: ImmersiveStructure) = ImmersiveChartSession().apply {
+        assertTrue(focusOn(ImmersiveSearch.Hit(system, parent)))
         repeat(10) { advance(0.3) }
         assertTrue(expand())
         worldReady()
@@ -105,8 +109,81 @@ class ImmersiveSystemTest {
     }
 
     @Test
+    fun pinchingMarsAndVenusShowsTheirOwnSurfaceRegardlessOfListOrder() {
+        val targets = ChartFlightMap.bodies(SolarSystem.ID, Vec3.FORWARD)
+        val parent = ImmersiveSearch.homeSystems(params).single { it.id == "local/${SolarSystem.ID}" }
+        val items = ChartFlightMap.bodyItems(parent, targets, params.cubeHalfEdgeM)
+        val renamed = targets.reversed().map { it.copy(name = "目标 ${it.id}") }
+        val reversed = ChartFlightMap.bodyItems(parent, renamed, params.cubeHalfEdgeM)
+        val session = expanded(parent, ImmersiveSearch.home)
+        val cache = ImmersiveSceneBuilder.ContentCache()
+        for ((name, kind) in listOf("火星" to ImmersiveSurfaceKind.ARID, "金星" to ImmersiveSurfaceKind.CLOUD)) {
+            val item = items.single { it.flightTarget?.id == name }
+            assertTrue(session.pinch(item.centerM, items))
+            val selected = ImmersiveSceneBuilder.build(session.state, items, Vec3.UP, cache = cache).selection!!
+            assertEquals(item.id, selected.structure.id)
+            val preview = selected.preview.body!!
+            assertSame(name, item.body, preview)
+            assertEquals(name, kind, preview.surface)
+            val pixels = ImmersiveSurface.pixels(preview)
+            assertTrue("${name}的表面应以暖色为主", pixels.count {
+                ((it ushr 16) and 255) > (it and 255)
+            } > pixels.size * 0.95)
+            assertEquals(name, item.body, reversed.single { it.id == item.id }.body)
+            assertTrue(session.cancelSelection())
+        }
+    }
+
+    @Test
+    fun solarSystemOnlyUsesBandsOnGiantsAndMapsOnTheirOriginalBodies() {
+        val targets = ChartFlightMap.bodies(SolarSystem.ID, Vec3.FORWARD)
+        val parent = ImmersiveSearch.homeSystems(params).single { it.id == "local/${SolarSystem.ID}" }
+        val items = ChartFlightMap.bodyItems(parent, targets, params.cubeHalfEdgeM)
+        val mapped = mutableSetOf<String>()
+        for (item in items) {
+            val target = item.flightTarget!!
+            val body = item.body!!
+            val expected = when (target.id) {
+                "水星", "火星" -> ImmersiveSurfaceKind.ARID
+                "金星" -> ImmersiveSurfaceKind.CLOUD
+                "地球" -> ImmersiveSurfaceKind.OCEAN
+                "木星", "土星" -> ImmersiveSurfaceKind.GAS_GIANT
+                "天王星", "海王星" -> ImmersiveSurfaceKind.ICE_GIANT
+                else -> if (target.kind.isSystemCenter) ImmersiveSurfaceKind.STAR else ImmersiveSurfaceKind.ROCK
+            }
+            assertEquals(target.id, expected, body.surface)
+            if (body.planetSeed?.let { it in AppearanceCap.globalSeeds } == true) {
+                assertEquals(target.id.hashCode().toLong(), body.planetSeed)
+                mapped += target.id
+            }
+        }
+        assertEquals(setOf("地球", "火星", "木星", "土星"), mapped)
+    }
+
+    @Test
+    fun globalMapUsesWaypointLongitudesAndClosesAtTheMeshSeam() {
+        val width = ImmersiveSurface.WIDTH
+        val height = ImmersiveSurface.HEIGHT
+        // 全球图中间半圈为绿色，东侧为红色，西侧为蓝色。
+        val global = IntArray(width * height) { i ->
+            when (i % width) {
+                in 0 until width / 4 -> 0x0000ff
+                in width / 4 until 3 * width / 4 -> 0x00ff00
+                else -> 0xff0000
+            }
+        }
+        val body = ImmersiveBody(1L, ImmersiveFogColor(1f, 1f, 1f), ImmersiveSurfaceKind.OCEAN, Vec3.UP)
+        val pixels = ImmersiveSurface.pixels(body, global)
+        val row = height / 2 * width
+        assertTrue(pixels[row] and 0xff0000 != 0) // +X，东经 90°
+        assertTrue(pixels[row + width / 4] and 0x00ff00 != 0) // +Z，零经线
+        assertTrue(pixels[row + width / 2] and 0x0000ff != 0) // -X，西经 90°
+        for (start in pixels.indices step width) assertEquals(pixels[start], pixels[start + width - 1])
+    }
+
+    @Test
     fun mapsAreOpaqueSeamlessAndDifferentAcrossSeeds() {
-        val body = ImmersivePreviewBody(ImmersiveFogColor(0.4f, 0.68f, 0.87f), false, seed = 21L)
+        val body = ImmersiveBody(21L, ImmersiveFogColor(0.4f, 0.68f, 0.87f), ImmersiveSurfaceKind.OCEAN, Vec3.UP)
         val a = ImmersiveSurface.pixels(body)
         assertArrayEquals(a, ImmersiveSurface.pixels(body))
         assertFalse(a.contentEquals(ImmersiveSurface.pixels(body.copy(seed = 22L))))

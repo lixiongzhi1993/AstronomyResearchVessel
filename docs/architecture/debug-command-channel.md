@@ -1,6 +1,8 @@
 # 调试指令通道（局域网 → 帧循环）
 
-- 状态：已实现，仅 **debug 包**可用
+Release 性能测试请用[HUD-5 只读协议](performance-monitor.md)。该接口由平板开关控制，独立监听 8767，不执行本文的调试命令。
+
+- 状态：已实现，当前 Debug、perf 可用，标准 Release 关闭
 - 代码：`debug/command/`（协议 + 服务 + 端口归属）、`tablet/PortholeEditorHost.kt`（舱内执行）、
   `content/SurfaceStage.kt`（地表执行）、`platform/DefaultContainerName.kt`（容器名反射）
 - 工具：`tools/debug/send-command.ps1`、`tools/emulator/capture-burst.ps1 -HidePanels`
@@ -42,7 +44,7 @@ HTTP 响应里回一行执行结果（`DebugCommandRequest` 的 CountDownLatch�
 | --- | --- |
 | 指令**只在帧循环**执行 | `FlightSession` / `PortholeSpace` 是单写者，跨线程写会偶发崩或"改了下一帧被覆盖" |
 | 网络线程等待**有超时**（1.8 s） | 窗口失焦时帧循环会停，无超时会把网络线程挂死 |
-| 只在 `FLAG_DEBUGGABLE` 包启动 | release 包连 `INTERNET` 权限都没有（`app/src/debug/AndroidManifest.xml`） |
+| 按 [DiagnosticsGate](../../app/src/main/java/com/spacetraveler/platform/DiagnosticsGate.kt) 开启 | 可调试包或清单声明 `com.spacetraveler.diagnostics=true` 的包可以启动通道。后者用于 [perf](../../app/src/perf/AndroidManifest.xml)。主清单已有网络权限，不能据此判断通道开启。 |
 
 ### 2.1 端口归属：进程内唯一，交接只换消费者（2026-12-05）
 

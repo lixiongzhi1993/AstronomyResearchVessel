@@ -95,6 +95,7 @@ import com.spacetraveler.surface.adapter.createRingResource
 import com.spacetraveler.surface.adapter.createSphereProxyMaterial
 import com.spacetraveler.surface.adapter.SphereProxyOccluders
 import com.spacetraveler.surface.adapter.createSphereProxyResource
+import com.spacetraveler.surface.globalSphereProxy
 import com.spacetraveler.surface.SurfaceProximity
 import com.spacetraveler.surface.PlanetAppearanceSource
 import com.spacetraveler.surface.AppearanceCap
@@ -104,7 +105,6 @@ import com.spacetraveler.surface.gpu.PlanetSurfaceRecipe
 import com.spacetraveler.surface.gpu.PlanetSurfaceShaderRequest
 import com.spacetraveler.skin.EarthIdentity
 import com.spacetraveler.skin.EarthSkin
-import com.spacetraveler.platform.EmulatorRuntime
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.horizon.WorldHorizon
 import com.spacetraveler.navigation.StarDustFrame
@@ -752,14 +752,8 @@ class PortholeSpace(
     private val planetProxyMeshes = HashMap<String, PlanetProxyMeshCache>()
     private val planetOccluders = SphereProxyOccluders()
 
-    /**
-     * 球面代理**当前绑定的皮肤图集**（P1，按 label）。
-     *
-     * 为什么要单独记：`planetProxyMeshes` 的键已经含 `#atlas`，但"图集开关翻转"时
-     * 网格数据其实一模一样（UV 一直在），只有材质要换绑。这里用**引用相等**判断
-     * "材质还需不需要重建"，避免每帧无谓地 `removeChild` / `ModelEntity`。
-     */
-    private val planetProxySkinTextures = HashMap<String, TextureResource?>()
+    // 顶点色包含太阳方向。即使纹理和细分不变，也必须把新的光照网格绑定到实体。
+    private val boundProxyMeshes = HashMap<String, MeshResource>()
 
     /**
      * 行星星环代理网格缓存（阶段 2.4）：key = `行星名#太阳方向量化键`。
@@ -1627,6 +1621,9 @@ class PortholeSpace(
      * 舱内 / 太空段不调它 ⇒ 恒为 1，行为与改动前逐字节相同。
      */
     private var skyLayerRadiusScale: Float = 1f
+
+    /** 与背景球网格和实体缩放同源，供跃迁模型定位。 */
+    val backgroundRadiusM: Float get() = skyRadiusM * skyLayerRadiusScale
 
     /**
      * GPU 体积云穹顶（SURF-13 / C1，世界级一份）。
@@ -4510,10 +4507,12 @@ class PortholeSpace(
             val discPlacement = if (smoothDisc) placement.discPlacement(physicalHalf) else placement
             val wantsLowSphere = !smoothDisc &&
                 plannedTierOf(sky)?.let { it.ordinal >= RenderTier.LOW.ordinal } == true
+            // 真机策略禁用或预热尚未完成时，避免每帧构造再销毁一个注定无法显示的圆面。
+            val discEligible = SKY_DISC_PLANETS_ENABLED && !wantsLowSphere &&
+                sky.halfAngleDegrees >= MIN_DISC_HALF_ANGLE_DEG
+            val discReady = discEligible && PlanetSurfaceShaderSurface.warmInBackground()
             val discRecipe =
-                if (SKY_DISC_PLANETS_ENABLED && !wantsLowSphere &&
-                    sky.halfAngleDegrees >= MIN_DISC_HALF_ANGLE_DEG
-                ) {
+                if (discReady) {
                     skyDiscRecipeOf(
                         source = source,
                         sky = sky,
@@ -4538,6 +4537,7 @@ class PortholeSpace(
                         sky.halfAngleDegrees < MIN_DISC_HALF_ANGLE_DEG ->
                             "角径过小（半角=${"%.2f".format(sky.halfAngleDegrees)}°" +
                                 " < ${MIN_DISC_HALF_ANGLE_DEG}°，该由 impostor 画）"
+                        !discReady -> "着色器未就绪或平台策略禁用"
                         else ->
                             "参数不可用（半角=${"%.2f".format(sky.halfAngleDegrees)}° 开关=$SKY_DISC_PLANETS_ENABLED）"
                     }
@@ -4598,8 +4598,17 @@ class PortholeSpace(
             if (sky.halfAngleDegrees < SurfaceBandSpec.T0_T1_BOUNDARY_DEG && !wantsLowSphere) {
                 return@forEach
             }
+            // 圆面禁用时也要消费已上传的高清全球图。局部 cap 不是经纬图，不能整球采样。
+            val seed = source.body.seed
+            val globalFile = when {
+                !DebugSwitches.bodySkinAtlas -> null
+                appearanceAssets?.saved(source.body) != null -> "$seed/global.jpg"
+                seed in AppearanceCap.globalSeeds -> "$seed-global.jpg"
+                else -> null
+            }
+            val global = globalFile?.let { appearanceAssets?.get(it) }
             val skinKey = if (useEarthSkin) "#earth" else ""
-            val viewKey = if (useEarthSkin) quantizedViewDirectionKey(viewDirectionBody) else ""
+            val viewKey = if (useEarthSkin && globalFile == null) quantizedViewDirectionKey(viewDirectionBody) else ""
             // 皮肤采样要用的"天球 → 天体固定系"映射（BUG-0149 根因 C）：它的三个轴参与顶点色，
             // 换了行星系（到站船头不同）就得重建，所以缓存键里必须带上。
             //
@@ -4612,16 +4621,17 @@ class PortholeSpace(
             val frameKey = "#body${quantizedSunDirectionKey(skinFrame.forward)}"
             // P1 皮肤图集：只有岩质（`displacementEnabled`）才有海陆底色；
             // 气巨的条带色由 `PlanetSurfaceShader` 算，图集（岩质色板）不适用。
-            val atlasEnabled = DebugSwitches.bodySkinAtlas && source.profile.displacementEnabled
+            val atlasEnabled = globalFile == null && DebugSwitches.bodySkinAtlas && source.profile.displacementEnabled
             // BUG-0377：图集**不在主线程烘**（真机实测 19 170 ms ⇒ ANR）。
             // 版本号进缓存键 ⇒ 后台烘好后键变化，这一帧重建一次代理网格并绑上图集；
             // 没烘好时仍按顶点色建件（缓存键里的 `:v0`）。
             val atlasVersion = if (atlasEnabled) BodySkinAtlasTextures.versionOf(source.body.seed) else -1
             val cacheKey =
                 "${source.label}#$subdivision#${quantizedSunDirectionKey(sunDirectionBody)}$skinKey$viewKey$frameKey" +
-                    (if (atlasEnabled) "#atlas:v$atlasVersion" else "")
+                    (if (atlasEnabled) "#atlas:v$atlasVersion" else "") +
+                    "#seed=$seed" + (if (global != null) "#global=$globalFile" else "")
             val meshCache =
-                planetProxyMeshes[cacheKey]
+                planetProxyMeshes[cacheKey]?.takeIf { global == null || it.skinTexture === global }
                     ?: run {
                         // 视觉档决定"最低带半径"和"顶点色怎么来"（`PlanetLanding`，阶段 L0）：
                         // 气巨 / 冰巨的球面必须是条带壳，不能沿用岩质的海陆顶点色。
@@ -4644,7 +4654,7 @@ class PortholeSpace(
                         // 高度场只建一次：网格与图集必须用**同一份**高度（否则远看与近看
                         // 的大陆轮廓差一点，P1 的"同源"判据就断了）
                         val proxyField =
-                            if (!profile.displacementEnabled) {
+                            if (global != null || !profile.displacementEnabled) {
                                 null
                             } else if (terrainReliefProvider == null) {
                                 TerrainHeightField.forBody(body)
@@ -4657,14 +4667,19 @@ class PortholeSpace(
                         // P1：图集掉线（未烘好 / 烘焙失败）就退回顶点色，不能让代理变黑球。
                         // BUG-0377：这里**只取已烘好的**，未命中时 `cachedTextureOf` 排后台烘焙并返回 null。
                         val skinTexture =
-                            if (atlasEnabled && proxyField != null) {
+                            if (global != null) {
+                                Log.i(TAG_PORTHOLE_SPACE, "SURFACE-PROXY: 全球图=$globalFile 天体=${source.label} 细分=$subdivision")
+                                global
+                            } else if (atlasEnabled && proxyField != null) {
                                 BodySkinAtlasTextures.cachedTextureOf(proxyField, body)
                             } else {
                                 null
                             }
                         val shadeOnly = skinTexture != null
                         val meshData =
-                            if (profile.displacementEnabled) {
+                            if (global != null) {
+                                globalSphereProxy(subdivision, body, sunDirectionBody, skinFrame)
+                            } else if (profile.displacementEnabled) {
                                 SphereProxy.build(
                                     subdivision = subdivision,
                                     field = proxyField!!,
@@ -5010,9 +5025,7 @@ class PortholeSpace(
         skinTexture: TextureResource? = null,
     ) {
         val existing = rig.planetProxies[label]
-        val sameSkin =
-            planetProxySkinTextures.containsKey(label) && planetProxySkinTextures[label] === skinTexture
-        if (existing != null && rig.planetProxySubdivisions[label] == subdivision && sameSkin) {
+        if (existing != null && boundProxyMeshes[label] === mesh) {
             return
         }
         if (existing != null) {
@@ -5028,7 +5041,7 @@ class PortholeSpace(
             rig.rotatingEntities.remove(existing)
             rig.planetProxies.remove(label)
             rig.planetProxyMaterials.remove(label)
-            planetProxySkinTextures.remove(label)
+            boundProxyMeshes.remove(label)
         }
         // 材质与实体一起建：跨带淡化每帧要写 setOpacity，留一份引用比每帧从 ECS 里取便宜
         val material =
@@ -5057,13 +5070,12 @@ class PortholeSpace(
             } ?: rig.skyAnchor
         parent.addChild(entity)
         rig.rotatingEntities += entity
-        // 新建的代理必须**立刻**套上当前天球姿态：它的地表纹理在实体局部坐标里，
-        // 四元数不写的话会停在"天球 = Stage"的旧朝向上，转一次头才突然对齐。
-        skyRotation?.let { applyRotation(entity, it.toSdkQuat()) }
+        // 位置和烘进网格的光照共用同一姿态，贴地时也要包含地面天空覆盖。
+        effectiveSkyRotation?.let { applyRotation(entity, it.toSdkQuat()) }
         rig.planetProxies[label] = entity
         rig.planetProxyMaterials[label] = material
         rig.planetProxySubdivisions[label] = subdivision
-        planetProxySkinTextures[label] = skinTexture
+        boundProxyMeshes[label] = mesh
         // 新材质的 opacity 初值是 1（不透明）：必须**在挂上之前**就写成"这一帧该有的 alpha"，
         // 否则建出来的那一帧会闪一下满强度。
         //
@@ -5102,7 +5114,7 @@ class PortholeSpace(
         rig.rotatingEntities += entity
         // 与球面代理同一条要求：新建的环必须立刻套上当前天球姿态，环面法线才对得上
         // 行星自转轴（否则第一帧停在旧朝向上，转一次头才突然对齐）。
-        skyRotation?.let { applyRotation(entity, it.toSdkQuat()) }
+        effectiveSkyRotation?.let { applyRotation(entity, it.toSdkQuat()) }
         rig.planetRings[label] = entity
     }
 
@@ -5195,12 +5207,7 @@ class PortholeSpace(
             } else {
                 null
             }
-        val materialPath =
-            if (EmulatorRuntime.isEmulator()) {
-                PlanetSurfaceShaderSurface.MATERIAL_PATH_LITE
-            } else {
-                PlanetSurfaceShaderSurface.MATERIAL_PATH
-            }
+        val materialPath = PlanetSurfaceShaderSurface.materialPathForPlatform()
         val created =
             PlanetSurfaceShaderSurface(
                 content = content,
@@ -5222,7 +5229,7 @@ class PortholeSpace(
         // 先摆位再建件（见方法头注释）
         if (!created.placeDisc(directionUnit, radiusM, distanceM, eyeM) || !created.show(recipe)) {
             created.close()
-            Log.w(TAG_PORTHOLE_SPACE, "SURFACE-DISC: 圆面建件失败 天体=$label，本帧退回球面代理")
+            logDiscSkip(label, "圆面建件失败，本帧退回球面代理")
             return null
         }
         created.setVisible(true)
@@ -5236,7 +5243,7 @@ class PortholeSpace(
         discSkipReasons.remove(label)
         Log.i(
             TAG_PORTHOLE_SPACE,
-            "SURFACE-DISC: 圆面已接管 天体=$label 着色器=${if (materialPath.endsWith("LiteMaterial")) "模拟器版" else "真机版"}" +
+            "SURFACE-DISC: 圆面已接管 天体=$label 着色器=${if (materialPath.endsWith("LiteMaterial")) "Lite" else "Full"}" +
                 " 渲染半角=${"%.2f".format(asin((radiusM / distanceM).coerceIn(0.0, 1.0)) * 180.0 / PI)}°" +
                 " 足迹=${"%.0f".format(recipe.texelGroundM)} m" +
                 // 云 / 大气是"外部视角云很差"这一现象的第一组自变量：没有这两项就没法归因
@@ -5425,7 +5432,7 @@ class PortholeSpace(
             rig.planetProxies.clear()
             rig.planetProxySubdivisions.clear()
             rig.planetProxyMaterials.clear()
-            planetProxySkinTextures.clear()
+            boundProxyMeshes.clear()
             // depth-only 遮挡体与球面代理同生同灭：不进 rotatingEntities（球对称），只摘实体。
             rig.planetProxyOccluders.values.forEach { occluder ->
                 runCatching { rig.skyAnchor.removeChild(occluder) }
@@ -8746,7 +8753,7 @@ class PortholeSpace(
             meshes++
         }
         planetProxyMeshes.clear()
-        planetProxySkinTextures.clear()
+        boundProxyMeshes.clear()
         planetRingMeshes.values.forEach {
             closeQuietly(it, "行星星环代理网格（拆场）")
             meshes++
@@ -9103,7 +9110,7 @@ class PortholeSpace(
         planetOccluders.close()
         planetProxyMeshes.values.forEach { closeQuietly(it.mesh, "行星球面代理网格") }
         planetProxyMeshes.clear()
-        planetProxySkinTextures.clear()
+        boundProxyMeshes.clear()
         appearanceAssets?.close()
         planetRingMeshes.values.forEach { closeQuietly(it, "行星星环代理网格") }
         planetRingMeshes.clear()
@@ -9869,7 +9876,7 @@ private const val DISC_SLOT_SUMMARY_BODY_COUNT = 3
  *
  * `false` 时整条路径回退到 2026-11-21 之前的画法（≥12° 球面代理 + T0 烘焙贴片），
  * 用来在真机上二分"这是圆面的问题还是别的问题"。**不是**运行期可调项：模拟器 / 真机
- * 选哪一版着色器由 [ensureSkyDisc] 按 `EmulatorRuntime.isEmulator()` 决定。
+ * 选用的着色器与预热共用 [PlanetSurfaceShaderSurface.materialPathForPlatform]。
  */
 private const val SKY_DISC_PLANETS_ENABLED = true
 

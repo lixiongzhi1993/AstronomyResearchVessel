@@ -1,0 +1,15 @@
+W1|锁定星系群持续满杆|target lock 星系群 PGC 1014;lever 1;3;status;target angle
+W2|持续飞行|3;status;target angle
+W3|持续飞行|3;status;target angle
+W4|持续飞行|3;status;target angle
+W5|持续飞行|3;status;target angle
+W6|持续飞行|3;status;target angle
+W7|持续飞行|3;status;target angle
+W8|持续飞行|3;status;target angle
+W9|持续飞行|3;status;target angle
+W10|持续飞行|3;status;target angle
+W11|持续飞行|3;status;target angle
+W12|持续飞行|3;status;target angle
+W13|停船核对目标|tablet stop;status;target angle
+M8|核对浏览器和显示屏状态|media open;2;media browser state;media status;media theater on;media browser state;media theater off;media close
+G8|复查星图检索耗时|chart hud search;chart find 1014;chart open 0;2;chart status

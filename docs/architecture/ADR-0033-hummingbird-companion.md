@@ -302,3 +302,9 @@ assistant/    组合根：把上面接成一条链
 ## 7. 系统提示与问答的边界（2026-12-14）
 
 系统提示由飞行状态驱动，和问答共用开发机合成工具及音色。录音和问法分开维护，避免数字与档位提示进入教程检索。独立数字便于组合并跟随游戏时钟跳过过期读数，代价是需预载短音频并协调同一时刻的多条提示。具体顺序见[飞行音频 §9](../design/flight-audio.md)。蜂鸟主动问答的叫名门控和卡片内容见[蜂鸟设计 §2.6–2.8](../design/hummingbird-companion.md)。
+
+## 8. 唤醒词的离线读音匹配（2026-12-17）
+
+**已实现，来源为自定义中文名的同音唤醒需求。** 固定近音表难以覆盖玩家任取的名字。沿用 §6 的最终转写文本，在 [CompanionCommand](../../app/src/main/java/com/spacetraveler/companion/CompanionCommand.kt) 中先比较原字，必要时再按字查表。读音匹配无需另发网络请求，动作解析仍使用原始指令文字。
+
+[生成脚本](../../tools/companion_voice/wake_pinyin.py)把 Unihan 首选普通话读音压缩为[音节编号表](../../app/src/main/resources/wake/mandarin.bin)，覆盖 20,924 个汉字，占 41,984 字节。首次需要时加载，未知读音不互相匹配。这个取舍会漏掉部分多音字读法，也可能把同音词当成呼叫。适用范围和示例见[改名设计](../design/hummingbird-companion.md#动作续时与改名)。

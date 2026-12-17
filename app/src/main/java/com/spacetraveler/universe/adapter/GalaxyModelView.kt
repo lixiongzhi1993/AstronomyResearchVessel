@@ -1,5 +1,6 @@
 package com.spacetraveler.universe.adapter
 
+import com.spacetraveler.math.StructureApproachGeometry
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
@@ -71,6 +72,7 @@ class GalaxyModelView(
 
     /** 最近一次原地放大倍率（同上，2026-12-11 起替代"收缩距离"）。 */
     private var lastScale = 1f
+    private var diskWorldScale = 1f
 
     /** 最近一次沿视线拉伸倍率（同上）。 */
     private var lastStretch = 1f
@@ -208,10 +210,11 @@ class GalaxyModelView(
      * @param centerM 盘心（Stage 坐标，米）
      * @param towardViewerM 从盘心指向观察者的方向（不必归一化）
      */
-    fun placeAt(centerM: Vector3, towardViewerM: Vector3) {
+    fun placeAt(centerM: Vector3, towardViewerM: Vector3, skyRadiusM: Float? = null) {
         lastCenterM = centerM
         lastTowardViewerM = towardViewerM
-        stars.placeAt(centerM, towardViewerM)
+        diskWorldScale = if (skyRadiusM != null) skyRadiusM / StructureApproachGeometry.REFERENCE_DISTANCE_M else 1f
+        stars.placeAt(centerM, towardViewerM, skyRadiusM)
         // **只对已建好的底盘摆位**：没建出来时它没有 `TransformComponent`，旧实现每帧
         // 打一条"实体没有变换组件，摆位被跳过"（BUG-0200 实测 65 行）。
         disk?.takeIf { it.isBuilt }?.placeAt(centerM, towardViewerM)
@@ -243,7 +246,7 @@ class GalaxyModelView(
         lastScale = scale
         stars.setScale(scale)
         disk?.takeIf { it.isBuilt }?.let {
-            it.setScale(scale)
+            it.setScale(scale, diskWorldScale)
             if (approach && changed) it.setExposure(diskExposure())
         }
     }

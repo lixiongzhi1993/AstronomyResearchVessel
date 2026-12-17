@@ -25,8 +25,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import com.spacetraveler.companion.CompanionCommand
 import com.spacetraveler.settings.BirdNameSettings
+import com.spacetraveler.debug.perf.PerformanceMonitor
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -126,6 +128,8 @@ fun SettingsAppScreen(
     onBack: () -> Unit,
 ) {
     var otherExpanded by remember { mutableStateOf(false) }
+    var showNameLimit by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier =
             Modifier.fillMaxSize()
@@ -183,7 +187,7 @@ fun SettingsAppScreen(
             )
             Spacer(modifier = Modifier.height(8.dp))
 
-            BirdNamePanel(birdName)
+            BirdNamePanel(birdName) { showNameLimit = true }
             Spacer(modifier = Modifier.height(10.dp))
 
             // 沉浸星图的三个几何参数（需求第 8 条）。约束与派生半径都在
@@ -245,6 +249,39 @@ fun SettingsAppScreen(
                 )
             }
             if (!otherExpanded) return@settingsList
+
+            Spacer(modifier = Modifier.height(10.dp))
+            val monitoring = PerformanceMonitor.enabled
+            SettingsGroup {
+                ToggleRow(
+                    title = tabletString(R.string.settings_performance),
+                    value = tabletString(if (monitoring) R.string.settings_value_on else R.string.settings_value_off),
+                    checked = monitoring,
+                    onClick = { PerformanceMonitor.setMonitoring(!PerformanceMonitor.enabled) },
+                )
+            }
+            Text(
+                text = tabletString(R.string.settings_performance_note),
+                fontSize = TabletMetrics.caption,
+                color = TabletColors.textTertiary,
+            )
+            if (monitoring) {
+                PerformanceMonitor.endpoint?.let { address ->
+                    Text(
+                        text = if (address.isEmpty()) tabletString(R.string.settings_performance_unavailable)
+                            else tabletString(R.string.settings_performance_lan) + "  " + address,
+                        fontSize = TabletMetrics.caption,
+                        color = TabletColors.textPrimary,
+                    )
+                }
+            }
+            if (PerformanceMonitor.logFailed) {
+                Text(
+                    text = tabletString(R.string.settings_performance_log_error),
+                    fontSize = TabletMetrics.caption,
+                    color = TabletColors.accent,
+                )
+            }
 
             Spacer(modifier = Modifier.height(10.dp))
             SettingsGroup(title = tabletString(R.string.settings_group_immersive_chart)) {
@@ -616,6 +653,26 @@ fun SettingsAppScreen(
             )
         }
     }
+        if (showNameLimit) {
+            // 在空间平板内绘制，避免弹窗依赖独立的 Android 窗口。
+            Box(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+                    .clickable { showNameLimit = false },
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth(0.8f).background(TabletColors.appBackground, RoundedCornerShape(12.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(text = tabletString(R.string.settings_bird_limit), color = TabletColors.textPrimary,
+                        fontSize = TabletMetrics.rowTitle, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(12.dp))
+                    NameButton(tabletString(R.string.settings_bird_edit), true) { showNameLimit = false }
+                }
+            }
+        }
+    }
 }
 
 /**
@@ -854,13 +911,14 @@ private fun ToggleRow(
  * @param content 行内容
  */
 @Composable
-private fun BirdNamePanel(settings: BirdNameSettings) {
+private fun BirdNamePanel(settings: BirdNameSettings, onTooLong: () -> Unit) {
     val focus = LocalFocusManager.current
-    var draft by remember(settings.name) { mutableStateOf(settings.name) }
-    val valid = CompanionCommand.isValidName(draft.trim())
+    var draft by remember(settings.name) { mutableStateOf(TextFieldValue(settings.name)) }
+    val name = draft.text.trim()
+    val valid = draft.composition == null && CompanionCommand.isValidName(name)
     fun save(name: String) {
         settings.save(name)
-        draft = settings.name
+        draft = TextFieldValue(settings.name)
         focus.clearFocus()
     }
     SettingsGroup(title = tabletString(R.string.settings_bird_title)) {
@@ -874,7 +932,16 @@ private fun BirdNamePanel(settings: BirdNameSettings) {
                 val shape = RoundedCornerShape(8.dp)
                 BasicTextField(
                     value = draft,
-                    onValueChange = { draft = it },
+                    onValueChange = { next ->
+                        val grewPastLimit = next.text.trim().length > CompanionCommand.MAX_NAME_LENGTH &&
+                            (name.length <= CompanionCommand.MAX_NAME_LENGTH || draft.composition != null ||
+                                next.text.trim().length > name.length)
+                        draft = next
+                        if (next.composition == null && grewPastLimit) {
+                            focus.clearFocus()
+                            onTooLong()
+                        }
+                    },
                     singleLine = true,
                     textStyle = TextStyle(color = TabletColors.textPrimary, fontSize = TabletMetrics.rowValue),
                     cursorBrush = SolidColor(TabletColors.accent),
@@ -883,11 +950,11 @@ private fun BirdNamePanel(settings: BirdNameSettings) {
                         .border(1.dp, if (valid) TabletColors.cardStroke else TabletColors.danger, shape)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 )
-                NameButton(tabletString(R.string.settings_bird_save), valid && draft.trim() != settings.name) {
-                    save(draft)
+                NameButton(tabletString(R.string.settings_bird_save), valid && name != settings.name) {
+                    save(name)
                 }
                 NameButton(tabletString(R.string.settings_bird_reset),
-                    settings.name != CompanionCommand.PET_NAME || draft != settings.name) {
+                    settings.name != CompanionCommand.PET_NAME || draft.text != settings.name) {
                     save(CompanionCommand.PET_NAME)
                 }
             }

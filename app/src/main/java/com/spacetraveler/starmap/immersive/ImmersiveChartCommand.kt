@@ -15,6 +15,7 @@ sealed interface ImmersiveChartCommand {
 
     /** `chart status`：状态 / 光点清单 / 实体建件读数。 */
     data object Status : ImmersiveChartCommand
+    data object Locate : ImmersiveChartCommand
 
     /** `chart list`：当前层可点选的光点（序号 + id + 名字）。 */
     data object ListDots : ImmersiveChartCommand
@@ -164,7 +165,7 @@ sealed interface ImmersiveChartCommand {
     /** `chart find <文本>`：模糊搜索天文结构（与 HUD 搜索页同一条查询路径）。 */
     data class Find(val query: String) : ImmersiveChartCommand
 
-    /** `chart open <行号>`：打开当前搜索结果第 N 行（等价于点结果行右侧「查看」）。 */
+    /** `chart open <行号>`：打开当前搜索结果第 N 行（等价于捏合结果行）。 */
     data class Open(val index: Int) : ImmersiveChartCommand
 
     /**
@@ -184,7 +185,7 @@ sealed interface ImmersiveChartCommand {
 
         /** 帮助行（`chart` 不带参数时返回）。 */
         const val USAGE: String =
-            "chart status|list|select <序号|id <id>>|expand|collapse|cancel|align|reset|" +
+            "chart status|locate|list|select <序号|id <id>>|expand|collapse|cancel|align|reset|" +
                 "pan <x> <y> <z>|grabsel <x> <y> <z>|scale <倍数>|squeeze <米>|release|hud <settings|route|search|on|off|panel on|off|dump>|" +
                 "ray <方位> <仰角>|ray off|click|" +
                 "wp [confirm]|route <local|select <站号>|clear|delete>|params [reset|cube <m>|boundary <m>|squeeze <m>]|" +
@@ -200,6 +201,7 @@ sealed interface ImmersiveChartCommand {
             if (tokens.isEmpty()) return Rejected(USAGE)
             return when (tokens[0].lowercase(Locale.US)) {
                 "status", "状态" -> Status
+                "locate", "定位" -> Locate
                 "list", "ls", "列表" -> ListDots
                 "select", "选" -> parseSelect(tokens.drop(1))
                 "expand", "展开" -> Expand

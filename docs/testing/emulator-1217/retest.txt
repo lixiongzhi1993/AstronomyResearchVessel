@@ -1,0 +1,15 @@
+S00|冷启等飞行就绪|restart;room status;porthole list;locale zh;panel hide;tablet hide;status;10
+S01|放出驾驶组件|hud item cockpit_gear;2;cockpit status;cockpit grab throttle;cockpit move 0.05 0 0;cockpit release;cockpit status
+S02|摇杆抓移接管|route clear;route add 火星;route start;1;route status;route remove 1;cockpit grab joystick.lever;cockpit move 0.04 0 0;1;route status;cockpit status;cockpit release;tablet stop
+S03|推杆接管回读|route start;1;route status;cockpit lever 0.61;1;route status;status;cockpit status;tablet stop;2;status;route clear
+S04|HUD星图实体放出再搜索|hud item star_map;3;starmap status;chart select id cmb;chart expand;3;chart hud settings;chart slider 0.6;chart slider release;chart status
+S05|星图已放出稳态|15
+S06|完成搜索|chart hud search;chart find 1014;14;chart status;chart open 0;3;chart status
+S07|星图与驾驶组件收起|chart reset;hud item star_map;hud item cockpit_gear;tablet hide;3;status
+S08|收藏与蜂鸟|tablet store;store status;store take pet_hummingbird;bird summon;3;bird say 啾啾，过来;bird status;store buy star_nectar;store use star_nectar;2;bird bloom on;bird status;bird off;store put pet_hummingbird;store collect planet:2
+S09|地球唱片|music summon;3;music bodies;music select b83a26ac;music play 2cfc7bf8;4;music info;music orbits;music stop;music dismiss;tablet hide
+S10|停靠起飞全程|land 100 2;3;landing start;dock;landing status;egress;landing takeoff;25;landing status;surface where
+S11|真实跨团航线|restart;panel hide;tablet hide;10;route clear;target lock 星系群 PGC 1014;target angle;route draft;status;route start;3;route status;status
+S12|等待最终落位|finish;route status;route draft;status;target angle
+S13|到达后稳态|20
+S14|最终资源|res;status;tablet stop

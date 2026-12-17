@@ -269,9 +269,14 @@ fun hudDeckSlotPose(
     slot: HudPanelSlot,
     deckAzimuthDegrees: Float,
     elevationOffsetDegrees: Float = 0f,
-): HudPanelPose {
-    val azimuth = Math.toRadians(slot.absoluteAzimuthDegrees(deckAzimuthDegrees).toDouble())
-    val elevation = Math.toRadians((slot.elevationOffsetDegrees + elevationOffsetDegrees).toDouble())
+): HudPanelPose = hudDeckPanelPose(
+    eyeM, slot.absoluteAzimuthDegrees(deckAzimuthDegrees), slot.elevationOffsetDegrees + elevationOffsetDegrees,
+)
+
+/** 同一球面上的面板目标。HUD-5 直接用整组方位与仰角，不叠加四角的偏移。 */
+internal fun hudDeckPanelPose(eyeM: Vec3, azimuthDegrees: Float, elevationDegrees: Float): HudPanelPose {
+    val azimuth = Math.toRadians(azimuthDegrees.toDouble())
+    val elevation = Math.toRadians(elevationDegrees.toDouble())
     val horizontal = (Vec3.FORWARD * cos(azimuth).toFloat() + Vec3.RIGHT * sin(azimuth).toFloat()).normalized()
     val direction =
         (horizontal * cos(elevation).toFloat() + Vec3.UP * sin(elevation).toFloat()).normalized()

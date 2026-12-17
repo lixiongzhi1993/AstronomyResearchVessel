@@ -3,10 +3,13 @@ package com.spacetraveler.tablet
 import com.spacetraveler.autopilot.ApproachSteering
 import com.spacetraveler.autopilot.RouteAction
 import com.spacetraveler.autopilot.RouteDraft
+import com.spacetraveler.autopilot.RouteRunInfo
 import com.spacetraveler.autopilot.RouteRunner
 import com.spacetraveler.autopilot.RouteRunPhase
 import com.spacetraveler.autopilot.RouteSkipReason
 import com.spacetraveler.autopilot.RouteTarget
+import com.spacetraveler.cockpit.ConsoleAutopilotPage
+import com.spacetraveler.cockpit.ConsoleDriveStatus
 import com.spacetraveler.drive.ThrottleLever
 import com.spacetraveler.flight.FlightAxis
 import com.spacetraveler.flight.FlightAxisSource
@@ -32,6 +35,35 @@ internal fun routeWithAim(draft: RouteDraft, locked: WarpTarget?, candidate: War
     // 已在下一站时直接晋升，保留该站设置的落点和动作，避免出现两个连续的同名目标。
     if (draft.waypointAt(1)?.matches(aim) == true) return draft.without(0)
     return RouteDraft(listOf(aim.flyby()) + draft.waypoints.drop(1))
+}
+
+/** 驾驶页与航线编辑器共用站点。船头候选只做预览，按下开始时才转成飞越航点。 */
+internal fun consoleAutopilotPageOf(
+    displayedRoute: RouteDraft,
+    candidate: WarpTarget?,
+    run: RouteRunInfo,
+    startAllowed: Boolean,
+    driveStatus: ConsoleDriveStatus,
+    notice: String?,
+    remaining: String?,
+    travelPhase: String?,
+): ConsoleAutopilotPage {
+    val preview = if (displayedRoute.isEmpty && !run.running) candidate?.name else null
+    return ConsoleAutopilotPage(
+        stops = displayedRoute.waypoints.map { it.bodyLabel },
+        actions = displayedRoute.waypoints.map { if (it.action == RouteAction.LAND) "降落" else "飞越" },
+        previewTarget = preview,
+        currentIndex = run.currentIndex,
+        running = run.running,
+        canStart = startAllowed && !run.running && (!displayedRoute.isEmpty || preview != null),
+        canStop = run.running,
+        skipped = run.skippedWaypointIndices,
+        phase = run.phaseLabel,
+        driveStatus = driveStatus,
+        notice = notice,
+        remaining = remaining,
+        travelPhase = travelPhase,
+    )
 }
 
 /** 远程航段通过飞控锁定、转向和推杆。进系后由 RouteDirector 接管接近与起降。 */

@@ -80,9 +80,9 @@ class CompanionGuideTest {
     @Test fun commonRepliesAreAddressedAndReadOnly() {
         for (present in listOf(true, false)) {
             for ((text, expected) in mapOf(
-                "啾啾，你在吗？" to "我在的主人。",
-                "啾啾，在吗" to "我在的主人。",
-                "啾啾，天气怎么样" to "主人，你的问题缺少资料，我也不清楚呢。",
+                "啾啾，你在吗？" to "我在的，同学。",
+                "啾啾，在吗" to "我在的，同学。",
+                "啾啾，天气怎么样" to "同学，你的问题缺少资料，我也不清楚呢。",
             )) {
                 val question = CompanionCommand.route(text, present, present) as CompanionCommand.Request.Question
                 assertEquals(expected, guide.reply(question.body, false, false)?.text)

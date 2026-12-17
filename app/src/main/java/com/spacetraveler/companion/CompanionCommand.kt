@@ -15,7 +15,7 @@ package com.spacetraveler.companion
  *   中间的逗号 / 空格 / 句号都忽略；
  * - 没叫名字的说法（「过来」「吃饭」）**不执行** —— 房间里的对话很多，
  *   不能因为一句"我吃过了"就把它叫来；
- * - 同音容错**只认显式词表**（[PET_NAME_VARIANTS] 与各短语表），不做编辑距离 / 拼音外推：
+ * - 默认名和动作只认显式词表，自定义名额外允许句首逐字同音，不做编辑距离匹配：
  *   STT 真机把「啾啾过来」听成「舅舅，过来！」（2026-12-14 实测），模糊匹配会把日常对话
  *   （"我舅舅过来了"）也吸进来。词表与规则见 `docs/design/hummingbird-companion.md` §2.4；
  * - 只叫名字、没有指令（「啾啾」「舅舅？」）由 [isNameOnly] 判出，由上层用两声鸣叫回应；
@@ -24,7 +24,7 @@ package com.spacetraveler.companion
 object CompanionCommand {
 
     /** 默认唤醒名。 */
-    const val PET_NAME: String = "啾啾"
+    const val PET_NAME: String = "啾啾老师"
 
     /**
      * 名字的**同音 / 近音变体**（含规范名，顺序无关）。
@@ -36,7 +36,7 @@ object CompanionCommand {
      */
     val PET_NAME_VARIANTS: List<String> =
         listOf(
-            "啾啾", // 规范名
+            "啾啾", // 简称
             "舅舅", // 真机实测（2026-12-14：「舅舅，过来！」）
             "究究", // 同音 jiū
             "揪揪", // 同音 jiū
@@ -121,15 +121,51 @@ object CompanionCommand {
         return requests.entries.firstOrNull { it.value.matches(core) }?.key
     }
 
-    private val validName = Regex("[A-Za-z一-鿿]{2,8}")
+    const val MAX_NAME_LENGTH = 4
+    private val savedName = Regex("[A-Za-z一-鿿]{2,8}")
 
-    fun isValidName(name: String): Boolean = validName.matches(name)
+    fun isValidName(name: String): Boolean = name.length <= MAX_NAME_LENGTH && isSavedName(name)
+
+    /** 保留旧版已保存的 5–8 字唤醒词，重新命名时使用 isValidName。 */
+    fun isSavedName(name: String): Boolean = savedName.matches(name)
+
+    // tools/companion_voice/wake_pinyin.py 生成。零表示未知读音，不能互相匹配。
+    private val syllables by lazy {
+        CompanionCommand::class.java.getResourceAsStream("/wake/mandarin.bin")?.use { stream ->
+            val data = java.io.DataInputStream(stream.buffered())
+            ShortArray('鿿' - '一' + 1) { data.readShort() }
+        }
+    }
+
+    private fun matchesCustomName(spoken: String, name: String): Boolean {
+        if (spoken.length < name.length) return false
+        if (spoken.startsWith(name, ignoreCase = true)) return true
+        val start = if (name.startsWith("啾啾") && PET_NAME_VARIANTS.any { spoken.startsWith(it) })
+            "啾啾".length else 0
+        for (i in start until name.length) {
+            val expected = name[i]
+            val heard = spoken[i]
+            if (expected.lowercaseChar() == heard) continue
+            if (expected !in '一'..'鿿' || heard !in '一'..'鿿') return false
+            val table = syllables ?: return false
+            val id = table[expected - '一']
+            if (id.toInt() == 0 || id != table[heard - '一']) return false
+        }
+        return true
+    }
 
     fun addressedBody(text: String, petName: String = PET_NAME): String? {
         val spoken = normalize(text)
         if (petName != PET_NAME) {
-            if (!isValidName(petName) || !spoken.startsWith(petName, ignoreCase = true)) return null
+            if (!isSavedName(petName) || !matchesCustomName(spoken, petName)) return null
             return spoken.substring(petName.length)
+        }
+        // 优先匹配完整称呼，再兼容旧版简称，避免把“老师”当成指令内容。
+        if (matchesCustomName(spoken, PET_NAME)) {
+            val fullName = spoken.take(PET_NAME.length)
+            var end = fullName.length
+            while (spoken.startsWith(fullName, end)) end += fullName.length
+            return spoken.substring(end)
         }
         val name = firstPetName(spoken)?.takeIf { it.index == 0 } ?: return null
         var end = name.variant.length

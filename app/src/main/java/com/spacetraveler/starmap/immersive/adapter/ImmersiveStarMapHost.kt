@@ -3,6 +3,9 @@
 import android.content.Context
 import android.util.Log
 import com.pico.spatial.core.container.SpatialViewContent
+import com.spacetraveler.starmap.adapter.SkySearchController
+import com.spacetraveler.starmap.immersive.adapter.panel.chartInputStrip
+import com.spacetraveler.universe.WarpTarget
 import com.pico.spatial.core.math.Vector3
 import com.spacetraveler.avatar.HandSide
 import com.spacetraveler.interaction.SpatialSurface
@@ -54,12 +57,6 @@ import com.spacetraveler.starmap.immersive.ImmersiveTier
 import com.spacetraveler.starmap.immersive.layerZoom
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
  * 沉浸式立方体星图的**组合根**：会话状态机 → 场景装配 → 实体层。
@@ -88,6 +85,7 @@ class ImmersiveStarMapHost(
     private val settings: ImmersiveChartSettings,
     private val catalogProvider: () -> ChartCatalog?,
     private val routePort: ChartRoutePort,
+    private val search: SkySearchController,
     private val virtualBodies: () -> Boolean = { true },
 ) {
 
@@ -143,22 +141,17 @@ class ImmersiveStarMapHost(
     /** 等待目标世界数据的累计秒数（超时降级放行，见 [advanceWorldLoad]）。 */
     private var loadWaitSeconds: Double = 0.0
 
-    // 索引覆盖全部层，切换展示层不必重建。后台只读不可变参数与星表快照。
-    private var indexedCatalog: ChartCatalog? = null
-    private var indexedParams: com.spacetraveler.starmap.immersive.ImmersiveChartParams? = null
-    private var searchIndex: Deferred<List<ImmersiveSearch.Hit>>? = null
-    private var searchJob: Job? = null
-    private var submittedQuery: String? = null
-    private var searchPending = false
+    private var trackedLocation: String? = null
+    private var inputStrip: com.pico.spatial.core.ecs.Entity? = null
 
-    /** 当前搜索查询串（HUD 搜索页输入框）。 */
-    private var searchQuery: String = ""
+    fun registerInputStrip(builder: com.pico.spatial.ui.foundation.content.AttachmentPanelBuilder) {
+        builder.chartInputStrip(search)
+    }
 
-    /** 当前搜索结果（查询串变化时重算）。 */
-    private var searchResults: List<ImmersiveSearch.Hit> = emptyList()
-
-    /** 搜索页当前子页：键盘输入 / 结果列表。 */
-    private var searchMode: ImmersiveHudLayout.SearchMode = ImmersiveHudLayout.SearchMode.KEYBOARD
+    fun bindInputStrip(panel: com.pico.spatial.core.ecs.Entity?) {
+        inputStrip = panel
+        rig?.bindInputStrip(panel)
+    }
 
     /** 缩放滑块最近一次的归一化位置（0 = 底 / 缩到最小，1 = 顶 / 放到最大）。 */
     private var zoomThumb: Float = 0.5f
@@ -209,6 +202,7 @@ class ImmersiveStarMapHost(
 
     // 平台回调只投递。拖动由捏合/扳机从按下沿持有，松手生成的 tap 不能再点一次。
     private var pendingTap: ImmersiveHudHit? = null
+    private var lastHudPinchNanos = 0L
     val hudSurface: SpatialSurface = object : SpatialSurface {
         override val surfaceId = "chart.hud"
 
@@ -229,7 +223,8 @@ class ImmersiveStarMapHost(
             if (hit.target == null || action == ImmersiveHudAction.PAN_PAD || action == ImmersiveHudAction.ZOOM_SLIDER) {
                 return false
             }
-            pendingTap = hit
+            // 眼手捏合已在按下沿处理，过滤同一次松开产生的平台单击。
+            if (System.nanoTime() - lastHudPinchNanos > 350_000_000L) pendingTap = hit
             return true
         }
     }
@@ -337,6 +332,7 @@ ull 容器不会换算，调用方负责给已换算的值。
         if (!visible) {
             dragging = false
             pendingTap = null
+            search.endHudInput()
             releaseHud()
             lastHudPose = null
         }
@@ -429,6 +425,7 @@ ull = 没有手柄位姿。
         val refresh = rebuild || baseSceneCache.cachedScene == null || session.state !== lastBuiltState || anchorSliding
         if (refresh) {
             advanceWorldLoad(deltaSeconds)
+            if (session.followingShip) followShip(routePort.read())
             refreshStructures()
         }
         // 节拍外复用上一份「场景 + 同帧眼位」；从未装配过时 `null` = 本帧不写实体
@@ -439,7 +436,7 @@ ull = 没有手柄位姿。
                 val built = anchor.localPoint(eyeM.toVec3())
                 if (draftOwner != session.state.selection?.id) waypointDraft = null
                 val snapshot = routePort.read()
-                val mirror = snapshot.project(session.state, structures)
+                val mirror = snapshot.project(session.state, structures, catalogProvider())
                 rigNow.selectedStopId?.let { if (mirror.indexOf(it) < 0) rigNow.setSelectedStopId(null) }
                 var next =
                     ImmersiveSceneBuilder.build(
@@ -448,7 +445,7 @@ ull = 没有手柄位姿。
                         structures = structures,
                         viewerM = built,
                         route = mirror,
-                        ship = snapshot.ship(session.state, structures),
+                        ship = snapshot.ship(session.state, structures, catalogProvider()),
                         waypointDraft = waypointDraft,
                         selectionChildren = selectionChildrenOf(session.state.selection),
                     )
@@ -470,10 +467,21 @@ ull = 没有手柄位姿。
         var scene = base.first
         val localEye = base.second
         // 手柄指向：射线换成立方体本地坐标后与面板求交（纯几何，见 ImmersiveHudPointer）
+        if (rigNow.hudTab == ImmersiveHudTab.SEARCH) {
+            search.refreshIfChanged()
+            rigNow.searchPage = search.hudPage()
+        }
+        // 把搜索栏放在视线下方，保留中心的飞船图标和选中光圈。指向与渲染使用同一位姿。
+        if (rigNow.hudTab == ImmersiveHudTab.SEARCH || session.followingShip) {
+            scene.hud?.let { pose ->
+                scene = scene.copy(hud = pose.copy(centerM = pose.centerM - Vec3.UP * 0.16f))
+            }
+        }
         val hudPose = scene.hud.takeIf { visible }
         if (hudPose?.face != lastHudPose?.face) releaseHud()
         lastHudPose = hudPose
-        val localRay = localRayOf(eyeM)
+        val localRay = if (rigNow.hudTab == ImmersiveHudTab.SEARCH && debugRayAzimuthDegrees == null && pointerRay == null)
+            gazeRay?.let(anchor::localRay) ?: localRayOf(eyeM) else localRayOf(eyeM)
         lastHudHit = null
         if (hudPose != null && localRay != null) {
             val hit = ImmersiveHudPointer.hit(
@@ -489,13 +497,11 @@ ull = 没有手柄位姿。
         }
         lastScene = scene
         if (!visible) return
-        rigNow.setSearchState(
-            searchMode, searchQuery, searchResults.size, searchResultLabels(), pending = searchPending,
-        )
         val menuHit = gazeRay?.takeUnless { hudDrag.active || (lastHudHit != null && rigNow.hudVisible) }
             ?.let { ImmersiveMenuLayout.hit(scene, anchor.localRay(it)) }
         // 遮罩每帧使用当前眼位，不能等星表降频重投影才消失。
         rigNow.frame(scene, localEye, menuHit, if (refresh) localEye else anchor.localPoint(eyeM.toVec3()))
+        if (!rigNow.hudVisible || rigNow.hudTab != ImmersiveHudTab.SEARCH) search.endHudInput()
         menuUnderGaze = rigNow.menuVisible && menuHit != null
     }
 
@@ -506,7 +512,8 @@ ull = 没有手柄位姿。
             is ImmersiveChartCommand.RouteSelect -> selectStop(command.index)
             ImmersiveChartCommand.LocalSystem -> routeButton(ImmersiveHudLayout.RouteCommand.LOCAL)
             ImmersiveChartCommand.Status -> statusLine.ifEmpty { "(还没刷过帧)" } +
-                if (searchQuery.isEmpty()) "" else " 搜索「$searchQuery」=" + if (searchPending) "处理中" else "${searchResults.size}条"
+                if (search.query.isEmpty()) "" else " " + search.report()
+            ImmersiveChartCommand.Locate -> search.locate()
             ImmersiveChartCommand.ListDots -> listReply()
             is ImmersiveChartCommand.SelectIndex -> selectByIndex(command.index)
             is ImmersiveChartCommand.SelectId -> selectById(command.id)
@@ -524,7 +531,7 @@ ull = 没有手柄位姿。
             is ImmersiveChartCommand.Squeeze -> squeezeReply(command.meters)
             ImmersiveChartCommand.Release -> boolReply("松开", session.endGrip())
             is ImmersiveChartCommand.HudTab -> {
-                rig?.setHudTab(command.tab)
+                setHudTab(command.tab)
                 "HUD 页 → ${command.tab.displayName}"
             }
             is ImmersiveChartCommand.HudToggle -> {
@@ -567,8 +574,12 @@ ull = 没有手柄位姿。
             is ImmersiveChartCommand.Params -> paramsReply(command)
             is ImmersiveChartCommand.Place -> placeReply(command)
             ImmersiveChartCommand.Probe -> probeReply()
-            is ImmersiveChartCommand.Find -> findReply(command.query)
-            is ImmersiveChartCommand.Open -> openSearchResult(command.index)
+            is ImmersiveChartCommand.Find -> {
+                if (command.query != search.query) search.submit(command.query)
+                search.report()
+            }
+            is ImmersiveChartCommand.Open -> search.results.getOrNull(command.index)?.let(search::select)
+                ?: if (search.pending) "正在搜索" else "搜索行已失效"
             is ImmersiveChartCommand.Slider -> zoomToThumb(command.position)
             ImmersiveChartCommand.SliderRelease -> releaseSlider()
             is ImmersiveChartCommand.Rejected -> command.reason
@@ -579,6 +590,7 @@ ull = 没有手柄位姿。
 
     /** 切 HUD 页（未来平板 / 手柄输入直接调它）。 */
     fun setHudTab(tab: ImmersiveHudTab) {
+        if (tab != ImmersiveHudTab.SEARCH) search.endHudInput()
         rig?.setHudTab(tab)
     }
 
@@ -586,9 +598,8 @@ ull = 没有手柄位姿。
     fun dispose() {
         if (released) return
         released = true
-        searchJob?.cancel()
-        searchIndex?.cancel()
-        searchIndex = null
+        inputStrip = null
+        search.endHudInput()
         runCatching { rig?.dispose() }
             .onFailure { Log.w(TAG, "IMMERSIVE: 释放实体失败 -> ${it.message}") }
         rig = null
@@ -651,6 +662,7 @@ ull = 没有手柄位姿。
                 runCatching { created.dispose() }
                 return
             }
+        created.bindInputStrip(inputStrip)
         created.orient(anchor.rotation)
         created.setVisible(visible)
         rig = created
@@ -662,11 +674,12 @@ ull = 没有手柄位姿。
     /** 内容层变了才重建结构表（容器 id / 立方体边长 / 星表引用）。 */
     private fun hudContext(): ImmersiveHudLayout.Context {
         val nodes = lastScene?.route?.nodes.orEmpty()
-        return ImmersiveHudLayout.Context(searchMode, searchResults.size,
-            ImmersiveHudLayout.routeStart(nodes, rig?.selectedStopId), nodes.size)
+        return ImmersiveHudLayout.Context(ImmersiveHudLayout.routeStart(nodes, rig?.selectedStopId), nodes.size,
+            rig?.searchPage?.hits?.size ?: 0)
     }
 
     private fun children(parent: ImmersiveStructure?): List<ImmersiveStructure> {
+        if (parent?.id == ImmersiveSearch.home.id) return ImmersiveSearch.homeSystems(session.params)
         if (parent?.tier != ImmersiveTier.PLANETARY_SYSTEM) {
             val items = ImmersiveStructureSource.structuresOf(parent, session.params, catalogProvider())
             return if (virtualBodies()) items else items.map {
@@ -678,7 +691,8 @@ ull = 没有手柄位姿。
         val targets = if (snapshot.systemId == id) {
             snapshot.bodies
         } else {
-            val system = ChartFlightMap.path(id, catalogProvider(), virtualBodies()).lastOrNull { it.id == id }
+            val system = catalogProvider()?.positions?.get(id)?.target()
+                ?: ChartFlightMap.path(id, catalogProvider(), virtualBodies()).lastOrNull { it.id == id }
             ChartFlightMap.bodies(id, system?.direction ?: Vec3.FORWARD)
         }
         return ChartFlightMap.bodyItems(parent, targets, session.params.cubeHalfEdgeM)
@@ -789,7 +803,7 @@ ull = 没有手柄位姿。
         return ""
     }
 
-    /** 外侧面板优先。按钮只等平台落点，轮盘和滑条锁定发起拖动的手。 */
+    /** 外侧面板优先。搜索页按注视位置响应捏合，轮盘和滑条锁定发起拖动的手。 */
     fun pinch(pointM: Vec3?, gaze: ImmersivePickRay, side: HandSide, allowPick: Boolean): Boolean {
         val currentRig = rig ?: return false
         if (!visible) return false
@@ -798,6 +812,10 @@ ull = 没有手柄位姿。
         if (pose != null && currentRig.hudVisible) {
             val hit = ImmersiveHudPointer.hit(pose, anchor.localRay(gaze), currentRig.hudTab, hudContext())
             if (hit != null) {
+                if (allowPick && currentRig.hudCurrent && currentRig.hudTab == ImmersiveHudTab.SEARCH && hit.target != null) {
+                    lastHudPinchNanos = System.nanoTime()
+                    pendingTap = hit
+                }
                 if (pointM != null && currentRig.hudCurrent && session.interactionEnabled &&
                     hudDrag.begin(pose, hit, anchor.localPoint(pointM))
                 ) hudDragHand = side
@@ -927,7 +945,8 @@ ull = 没有手柄位姿。
     }
 
     private fun activateHud(hit: ImmersiveHudHit, page: ImmersiveHudTab): String {
-        if (session.state.navigating && page != ImmersiveHudTab.ROUTE &&
+        if (session.state.navigating && page == ImmersiveHudTab.SETTINGS &&
+            (hit.target as? ImmersiveHudLayout.Target.Tab)?.tab != ImmersiveHudTab.SEARCH &&
             (hit.target as? ImmersiveHudLayout.Target.Tab)?.tab != ImmersiveHudTab.ROUTE
         ) return "导航中仅可查看航线、移除非当前站或停止并清空"
         return when (val target = hit.target) {
@@ -935,13 +954,23 @@ ull = 没有手柄位姿。
                 Locale.US, hit.u, hit.v,
             )
             is ImmersiveHudLayout.Target.Tab -> {
-                rig?.setHudTab(target.tab)
+                setHudTab(target.tab)
                 "切到「${target.tab.displayName}」页"
             }
-            is ImmersiveHudLayout.Target.Key -> typeSearchCharacter(target.character)
+            ImmersiveHudLayout.Target.Search.INPUT -> {
+                search.beginHudInput()
+                "已请求系统键盘"
+            }
+            ImmersiveHudLayout.Target.Search.SUBMIT -> {
+                search.endHudInput()
+                search.submit()
+                search.report()
+            }
+            ImmersiveHudLayout.Target.Search.LOCATE -> search.locate()
+            is ImmersiveHudLayout.Target.Result -> rig?.searchPage?.hits?.getOrNull(target.index)
+                ?.let(search::select) ?: "结果已更新"
             is ImmersiveHudLayout.Target.Stop -> selectStop(target.index)
             is ImmersiveHudLayout.Target.RouteButton -> routeButton(target.command)
-            is ImmersiveHudLayout.Target.Result -> focusSearchResult(target.index)
             is ImmersiveHudLayout.Target.Button -> performHudAction(target.action, hit.v)
         }
     }
@@ -972,22 +1001,6 @@ ull = 没有手柄位姿。
         }
         ImmersiveHudAction.PAN_PAD -> "按住轮盘并拖动"
         ImmersiveHudAction.ZOOM_SLIDER -> zoomBySlider(v)
-        ImmersiveHudAction.SEARCH_BACKSPACE -> {
-            searchQuery = searchQuery.dropLast(1)
-            refreshSearchResults()
-            "搜索输入「$searchQuery」"
-        }
-        ImmersiveHudAction.SEARCH_CLEAR -> {
-            searchQuery = ""
-            refreshSearchResults()
-            searchMode = ImmersiveHudLayout.SearchMode.KEYBOARD
-            "搜索已清空"
-        }
-        ImmersiveHudAction.SEARCH_RUN -> runSearch()
-        ImmersiveHudAction.SEARCH_BACK_TO_KEYS -> {
-            searchMode = ImmersiveHudLayout.SearchMode.KEYBOARD
-            "返回键盘（查询「$searchQuery」）"
-        }
     }
 
     /**
@@ -1029,120 +1042,52 @@ ull = 没有手柄位姿。
         )
     }
 
-    /** 搜索页：点字符键追加一个字符。 */
-    private fun typeSearchCharacter(character: Char): String {
-        if (searchQuery.length >= SEARCH_QUERY_MAX_LENGTH) return "搜索串最长 $SEARCH_QUERY_MAX_LENGTH 字"
-        searchQuery += character
-        searchMode = ImmersiveHudLayout.SearchMode.KEYBOARD
-        refreshSearchResults()
-        return "搜索输入「$searchQuery」"
-    }
-
-    /** 搜索页：点「搜索」，切到结果列表。 */
-    private fun runSearch(): String {
-        refreshSearchResults()
-        searchMode = ImmersiveHudLayout.SearchMode.RESULTS
-        if (searchPending) return "正在搜索「$searchQuery」"
-        return if (searchResults.isEmpty()) {
-            "没有匹配「$searchQuery」的结构"
-        } else {
-            "找到 ${searchResults.size} 条：${searchResults.take(3).joinToString("、") { it.structure.name }}"
+    /** 同一条反查路径服务平板、星图与调试入口。天体按上级行星系取真实轨道位置。 */
+    fun focusTarget(id: String, body: WarpTarget? = null): Boolean {
+        val hit = ImmersiveSearch.resolve(body?.parentId ?: id, session.params, catalogProvider(), virtualBodies())
+            ?: return false
+        val focus = if (body == null) hit else {
+            val item = children(hit.structure).firstOrNull { it.flightTarget?.id == body.id } ?: return false
+            ImmersiveSearch.Hit(item, hit.structure)
         }
-    }
-
-    /**
-     * 搜索页：点某行的「查看」。
-     *
-     * 星图先切到目标的**上级**尺度（`focusOn` 内部负责），再把目标移到立方体中心并选中；
-     * 选中后光圈直接在目标位置生成、目标在光圈内加载（与普通点选同一条路径）。
-     *
-     * @param index 结果行下标
-     * @return 一行回执
-     */
-    private fun focusSearchResult(index: Int): String {
-        val hit = searchResults.getOrNull(index) ?: return "结果行 $index 已失效"
-        val accepted = session.focusOn(hit)
-        if (accepted) waypointDraft = null
-        if (!accepted) return "「${hit.structure.name}」无法聚焦（相位 ${session.state.phase}）"
+        if (!session.focusOn(focus)) return false
+        waypointDraft = null
         structuresKey = ""
         previewChildrenKey = ""
-        return "聚焦 ${hit.structure.tier.displayName}「${hit.structure.name}」@ ${session.state.panM.describe()}"
+        return true
     }
 
-    /** 只在主线程发布当前查询。连打时取消旧查询，但保留正在生成的同一份索引。 */
-    private fun refreshSearchResults() {
-        val query = searchQuery
-        val params = session.params
-        val catalog = catalogProvider()
-        val sameIndex = indexedCatalog === catalog && indexedParams == params && searchIndex != null
-        if (sameIndex && submittedQuery == query) return
-        searchJob?.cancel()
-        submittedQuery = query
-        searchResults = emptyList()
-        searchPending = query.isNotBlank()
-        if (!searchPending) return
-        if (!sameIndex) {
-            searchIndex?.cancel()
-            indexedCatalog = catalog
-            indexedParams = params
-            searchIndex = scope.async(Dispatchers.Default) { ImmersiveSearch.index(params, catalog) }
-        }
-        val index = checkNotNull(searchIndex)
-        searchJob = scope.launch {
-            try {
-                val hits = index.await()
-                val matches = withContext(Dispatchers.Default) { ImmersiveSearch.search(hits, query) }
-                if (released || submittedQuery != query || searchIndex !== index) return@launch
-                if (catalogProvider() !== catalog || session.params != params) {
-                    refreshSearchResults()
-                    return@launch
-                }
-                searchResults = matches
-                searchPending = false
-                Log.i(TAG, "IMMERSIVE: 搜索完成 索引=${hits.size} 匹配=${matches.size}")
-            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                searchPending = false
-                submittedQuery = null
-                if (index.isCancelled) searchIndex = null
-                Log.e(TAG, "IMMERSIVE: 搜索失败", failure)
-            }
-        }
+    fun releaseSearchFocus(id: String): Boolean {
+        if (!session.releaseSearchFocus(id)) return false
+        waypointDraft = null
+        previewChildrenKey = ""
+        baseSceneCache.clear()
+        return true
     }
 
-    /** 搜索结果行文字（最多 [ImmersiveHudLayout.SEARCH_RESULT_ROWS] 行，与光栅化一致）。 */
-    private fun searchResultLabels(): List<String> {
-        if (searchResults.isEmpty()) return emptyList()
-        return searchResults.take(ImmersiveHudLayout.SEARCH_RESULT_ROWS).map {
-            "${it.structure.name} · ${it.structure.tier.displayName}"
-        }
+    fun locateShip(): Boolean {
+        val snapshot = routePort.read()
+        val hit = snapshot.location(session.params, catalogProvider(), virtualBodies()) ?: return false
+        waypointDraft = null
+        dragging = false
+        releaseHud()
+        session.locateShip(hit)
+        trackedLocation = snapshot.locationId
+        structuresKey = ""
+        baseSceneCache.clear()
+        followShip(snapshot)
+        return true
     }
 
-    /**
-     * `chart find <文本>`：直接走搜索页同一条查询路径（不改键盘态）。
-     *
-     * @param query 查询串
-     * @return 一行回执：命中几条、前几条名字
-     */
-    private fun findReply(query: String): String {
-        searchQuery = query
-        refreshSearchResults()
-        if (searchPending) return "正在搜索「$query」（chart status 查看进度）"
-        return if (searchResults.isEmpty()) {
-            "没有匹配「$query」的结构"
-        } else {
-            "匹配 ${searchResults.size} 条：" + searchResults.take(5).joinToString("、") {
-                "${it.structure.name}(${it.structure.tier.displayName})"
-            }
+    private fun followShip(snapshot: com.spacetraveler.starmap.immersive.ChartRouteSnapshot) {
+        if (trackedLocation != snapshot.locationId) {
+            val hit = snapshot.location(session.params, catalogProvider(), virtualBodies()) ?: return
+            session.locateShip(hit)
+            trackedLocation = snapshot.locationId
         }
-    }
-
-    /** `chart open <行号>`：按当前搜索结果打开第 N 行（等价于点「查看」）。 */
-    private fun openSearchResult(index: Int): String {
-        if (searchPending) return "正在搜索「$searchQuery」，完成后再打开"
-        if (searchResults.isEmpty()) return "没有搜索结果（先 chart find <文本> 或先在搜索页点「搜索」）"
-        return focusSearchResult(index)
+        refreshStructures()
+        val ship = snapshot.ship(session.state, structures, catalogProvider()) ?: return
+        session.centerShip(ship.positionM)
     }
 
     // ------------------------------------------------------------ 指令实现
@@ -1337,7 +1282,7 @@ ull = 没有手柄位姿。
         return when (command) {
             ImmersiveHudLayout.RouteCommand.LOCAL -> {
                 val local = routePort.read().localSystem() ?: return "飞船当前不在行星系"
-                val hit = ImmersiveSearch.Hit(local, null, local.name, 0)
+                val hit = ImmersiveSearch.Hit(local, null)
                 if (!session.focusOn(hit)) return "请等待星图过渡结束"
                 waypointDraft = null
                 structuresKey = ""
@@ -1451,10 +1396,10 @@ ull = 没有手柄位姿。
             null -> "空白"
             is ImmersiveHudLayout.Target.Tab -> "页「${value.tab.displayName}」"
             is ImmersiveHudLayout.Target.Button -> "钮「${value.action.displayName}」"
-            is ImmersiveHudLayout.Target.Key -> "键「${value.character}」"
             is ImmersiveHudLayout.Target.Stop -> "航点 ${value.index + 1}"
+            is ImmersiveHudLayout.Target.Search -> value.label
+            is ImmersiveHudLayout.Target.Result -> "搜索结果 " + (value.index + 1)
             is ImmersiveHudLayout.Target.RouteButton -> value.command.label
-            is ImmersiveHudLayout.Target.Result -> "结果行 ${value.index}"
         }
         return "u=%.2f v=%.2f %s".format(Locale.US, hit.u, hit.v, target)
     }
@@ -1475,6 +1420,8 @@ ull = 没有手柄位姿。
             append(" 壳=${scene.shell?.let { "r=%.3f m".format(Locale.US, it.radiusM) } ?: "不画"}")
             append(" 球壳透明=%.2f".format(Locale.US, scene.shell?.opacity ?: scene.selection?.ballOpacity ?: 1f))
             append(" 边界圈=${scene.selection?.let { "r=%.3f m".format(Locale.US, it.ringRadiusM) } ?: "不画"}")
+            append(" 飞船=").append(scene.ship?.let { (it.positionM + state.panM).describe() } ?: "无")
+            append(" 跟随=").append(session.followingShip).append(" 输入中=").append(search.hudInput != 0)
             append(" 光点=${scene.dots.size}")
             append(" 帧缩放=%.2f/%.2f".format(Locale.US, state.containerScale, state.selectionScale))
             append(" 平移=${state.panM.describe()}")
@@ -1518,7 +1465,5 @@ ull = 没有手柄位姿。
         /** 缩放滑块的指数（见 [ZOOM_SLIDER_BASE]）。 */
         const val ZOOM_SLIDER_EXPONENT: Float = 2f
 
-        /** 搜索串最大长度：面板只有一行输入框，超出就截断（也防止手滑连点刷爆贴图）。 */
-        const val SEARCH_QUERY_MAX_LENGTH: Int = 18
     }
 }

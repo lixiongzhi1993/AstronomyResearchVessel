@@ -24,6 +24,20 @@ class HudDeckSpecTest {
 
     private val eye = Vec3(0f, 1.6f, 0f)
 
+    @Test
+    fun `性能屏与四角使用同一方位仰角和位移阻尼`() {
+        val front = hudDeckPanelPose(eye, 0f, 0f)
+        assertEquals(eye + Vec3.FORWARD * HudDeckSpec.DISTANCE_M, front.centerM)
+        val shifted = eye + Vec3.RIGHT
+        val center = hudDeckPanelPose(eye, 80f, -5f)
+        val corner = hudDeckSlotPose(eye, HudPanelSlot.HUD_1, 80f, -5f)
+        val nextCenter = followHudPanelPose(center, hudDeckPanelPose(shifted, 80f, -5f), 0.1f)
+        val nextCorner = followHudPanelPose(corner, hudDeckSlotPose(shifted, HudPanelSlot.HUD_1, 80f, -5f), 0.1f)
+        assertEquals(corner.centerM.x - center.centerM.x, nextCorner.centerM.x - nextCenter.centerM.x, 1e-5f)
+        assertTrue(nextCenter.centerM.x > center.centerM.x)
+        assertTrue(nextCenter.centerM.x < center.centerM.x + 1f)
+    }
+
     private fun slotDirection(slot: HudPanelSlot, deckAzimuthDegrees: Float = 0f): Vec3 {
         val azimuth = Math.toRadians(slot.absoluteAzimuthDegrees(deckAzimuthDegrees).toDouble())
         val elevation = Math.toRadians(slot.elevationOffsetDegrees.toDouble())

@@ -1,0 +1,15 @@
+H10|抓杆接管|route clear;route add 火星;route start;1;cockpit grab joystick.lever;cockpit move 0.04 0 0;1;route status;cockpit release;route stop;tablet stop
+M6|用唱片ID选轨播放|music summon;music select 89c1b45f;music play 89c1b45f;2;music info;music stop;music dismiss
+M7|媒体状态和点击复测|media open;4;media status;media tap 0.67;media pinch;media close
+I7|完整逼近动画|galaxy approach;11;status
+I8|完整离开动画|galaxy leave;6;status
+N5|破损舷窗存档回退|restart;16;room status;porthole list;status;panel hide;tablet hide
+P8|静止全开|status;3;status
+P9|静止关HUD|perf module hud off;3;status
+P10|静止恢复HUD|perf module hud on;3;status
+P11|静止关剖析|perf off;3;status
+P12|静止恢复剖析|perf on;3;status
+H11|搜索星系群|target find 1014;target lock 星系群 PGC 1014;target angle;status
+H12|锁定起航|lever 1;3;status;target angle
+H13|持续航行|3;status;target angle
+H14|中止复核|lever 0;2;tablet stop;status

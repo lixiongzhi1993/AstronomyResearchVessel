@@ -1,6 +1,12 @@
 package com.spacetraveler.browser.adapter
 
 import android.content.ClipboardManager
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextOverflow
+import com.spacetraveler.browser.BrowseLocation
+import com.spacetraveler.browser.browseLocation
+import com.spacetraveler.browser.joinRemotePath
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -80,7 +86,7 @@ fun BrowserHubPage(
     var localVideos by remember { mutableStateOf<List<LocalVideoEntry>?>(null) }
     var drives by remember { mutableStateOf(store.list()) }
     var refreshKey by remember { mutableStateOf(0) }
-    var browsing by remember { mutableStateOf<RemoteDrive?>(null) }
+    var browsing by remember { mutableStateOf<DriveBrowser?>(null) }
     var editing by remember { mutableStateOf<RemoteDrive?>(null) }
     var adding by remember { mutableStateOf(false) }
     // 13 起列本机视频要读媒体权限；没有这条权限时查询返回 0 行（不报错），
@@ -171,7 +177,8 @@ fun BrowserHubPage(
                         original = editing,
                         store = store,
                         onCancel = { adding = false; editing = null },
-                        onSave = { drive ->
+                        onSave = { drive, entries ->
+                            if (drive.kind == RemoteDriveKind.SMB) browsing = DriveBrowser(drive, entries)
                             store.save(drive, editing?.id)
                             drives = store.list()
                             adding = false
@@ -195,7 +202,7 @@ fun BrowserHubPage(
                                 subtitle = "${drive.kindLabel} · ${drive.endpoint}",
                                 actions =
                                     listOf(
-                                        "浏览" to { browsing = drive },
+                                        "浏览" to { browsing = DriveBrowser(drive) },
                                         "编辑" to { editing = drive; adding = true },
                                         "删除" to {
                                             store.remove(drive.id)
@@ -207,7 +214,7 @@ fun BrowserHubPage(
                     }
                 } else {
                     RemoteBrowseView(
-                        drive = current,
+                        browser = current,
                         onBack = { browsing = null },
                         onPlay = onPlay,
                     )
@@ -238,7 +245,7 @@ private fun AddDriveForm(
     onCancel: () -> Unit,
     original: RemoteDrive?,
     store: RemoteDriveStore,
-    onSave: (RemoteDrive) -> Unit,
+    onSave: (RemoteDrive, List<RemoteEntry>) -> Unit,
 ) {
     val context = LocalContext.current
     var importHint by remember { mutableStateOf("可从系统剪贴板导入 SMB 或 WebDAV 地址，账号密码需另填。") }
@@ -250,60 +257,11 @@ private fun AddDriveForm(
 
     var pending by remember { mutableStateOf<RemoteDrive?>(null) }
     var failure by remember { mutableStateOf<String?>(null) }
-    var choosing by remember { mutableStateOf<RemoteDrive?>(null) }
-    choosing?.let { drive ->
-        var shares by remember(drive) { mutableStateOf<List<SmbFolder>?>(null) }
-        var showHidden by remember(drive) { mutableStateOf(false) }
-        LaunchedEffect(drive) {
-            val result = withContext(Dispatchers.IO) {
-                runCatching { SmbClient(drive).use { it.listShares() } }
-            }
-            result.onSuccess { shares = it }.onFailure {
-                failure = remoteFailure(it, listingShares = true)
-                choosing = null
-            }
-        }
-        val host = drive.endpoint.removePrefix("smb://").substringBefore('/')
-        HubHint(when {
-            shares == null -> "正在登录 $host 并读取共享文件夹…"
-            shares.isNullOrEmpty() -> "未找到公开的磁盘共享，可返回手动填写共享名。"
-            else -> "选择 $host 上的共享文件夹，保存时会验证读取权限。"
-        })
-        HubActionButton("返回设置") { choosing = null }
-        var selected by remember(drive) { mutableStateOf<String?>(null) }
-        selected?.let { share ->
-            SmbDirectoryPicker(
-                drive.copy(endpoint = "smb://$host/$share"),
-                onBack = { selected = null },
-                onChoose = { address ->
-                    endpoint = address
-                    importHint = "已选择 $address，点击保存验证访问权限。"
-                    choosing = null
-                },
-            )
-            return
-        }
-        if (shares.orEmpty().any { it.hidden }) {
-            HubActionButton(if (showHidden) "隐藏特殊共享" else "显示隐藏共享") { showHidden = !showHidden }
-        }
-        val visible = shares.orEmpty().filter { showHidden || !it.hidden }
-        if (!shares.isNullOrEmpty() && visible.isEmpty()) HubHint("仅发现隐藏共享，可点击上方按钮查看。")
-        visible.forEach { folder ->
-            val name = folder.name
-            HubActionButton(name) { selected = name }
-            if (folder.remark.isNotBlank()) HubHint(folder.remark.take(160))
-        }
-        return
-    }
     pending?.let { drive ->
         LaunchedEffect(drive) {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    RemoteMediaClient.of(drive).use { it.list(drive.rootPath.ifBlank { "/" }).getOrThrow() }
-                }
-            }
-            result.onSuccess { onSave(drive) }.onFailure {
-                failure = remoteFailure(it)
+            val location = drive.browseLocation(drive.rootPath.ifBlank { "/" })
+            location.readDirectory().onSuccess { onSave(drive, it) }.onFailure {
+                failure = remoteFailure(it, location.listingShares)
                 pending = null
             }
         }
@@ -333,14 +291,14 @@ private fun AddDriveForm(
                         ?.let { importDriveAddress(it.toString()) }
                 }.getOrNull()
                 if (address == null) {
-                    importHint = "请先复制 smb://主机/共享、Windows 共享路径或 HTTP(S) 地址，不含账号、密码和查询参数。"
+                    importHint = "请先复制 SMB 地址、Windows 共享路径或 HTTP(S) 地址，不含账号、密码和查询参数。"
                 } else {
                     kind = address.first
                     endpoint = address.second
                     username = ""
                     password = ""
                     label = ""
-                    importHint = "已导入地址。请核对服务器并按需填写账号、密码后保存。"
+                    importHint = "已导入地址。请核对服务器并按需填写账号和密码。"
                 }
             }
         }
@@ -353,7 +311,7 @@ private fun AddDriveForm(
                 Text(
                     text =
                         if (kind == RemoteDriveKind.SMB) {
-                            "smb://192.168.1.10/share"
+                            "smb://192.168.1.10 或 smb://192.168.1.10/share"
                         } else {
                             "https://192.168.1.10:5006/dav"
                         },
@@ -404,69 +362,30 @@ private fun AddDriveForm(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (kind == RemoteDriveKind.SMB) {
-                HubActionButton("登录并列出共享") {
-                    val drive = store.create(kind, endpoint, username, password, label)
-                    failure = if (drive == null) "请先填写服务器地址或选择局域网设备。" else null
-                    choosing = drive
-                }
-            }
-            HubActionButton(label = "保存", emphasis = true) {
+            HubActionButton(label = if (kind == RemoteDriveKind.SMB) "登录" else "保存", emphasis = true) {
                 val candidate = store.create(kind, endpoint, username, password, label)
                 failure = if (candidate == null) "地址无效，请检查服务器地址和共享路径" else null
                 if (candidate != null && store.list().any { it.id == candidate.id && it.id != original?.id }) {
                     failure = "该地址已保存，请编辑已有的网络磁盘"
                 } else {
-                    pending = candidate?.copy(rootPath = original?.rootPath.orEmpty())
+                    pending = candidate?.copy(rootPath = original?.takeIf { it.id == candidate.id }?.rootPath.orEmpty())
                 }
             }
             HubActionButton(label = "取消", onClick = onCancel)
         }
         failure?.let { Text(it, color = BrowserTheme.danger, fontSize = 16.sp) }
         if (kind == RemoteDriveKind.SMB) {
-            HubHint("使用服务器登录名和密码，Windows 请使用账户密码。可登录并列出共享，或手动填写共享路径。")
+            HubHint("使用服务器登录名和密码，Windows 请使用账户密码。可填写主机、共享或子目录地址，登录成功后自动保存。")
             SmbDeviceList { address ->
                 endpoint = "smb://$address/"
                 username = ""
                 password = ""
                 label = ""
                 failure = null
-                importHint = "已选择 $address，请填写登录信息并点击「登录并列出共享」。"
+                importHint = "已选择 $address，请填写登录信息并点击「登录」。"
             }
         } else {
             HubHint("请填写服务器登录账号和密码。WebDAV 使用 Basic 认证，建议使用 HTTPS。")
-        }
-    }
-}
-
-@Composable
-private fun SmbDirectoryPicker(drive: RemoteDrive, onBack: () -> Unit, onChoose: (String) -> Unit) {
-    var path by remember(drive) { mutableStateOf("/") }
-    var directories by remember(path) { mutableStateOf<List<RemoteEntry>?>(null) }
-    var error by remember(path) { mutableStateOf<String?>(null) }
-    LaunchedEffect(drive, path) {
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                SmbClient(drive).use { it.list(path).getOrThrow().filter { entry -> entry.isDirectory } }
-            }
-        }
-        result.onSuccess { directories = it }.onFailure { error = remoteFailure(it) }
-    }
-    val address = drive.endpoint + path.trimEnd('/')
-    HubHint(address)
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        HubActionButton("返回共享列表", onClick = onBack)
-        parentRemotePath(path)?.let { parent ->
-            HubActionButton("上一级") { path = parent }
-        }
-        if (directories != null) HubActionButton("选择此目录", emphasis = true) { onChoose(address) }
-    }
-    when {
-        error != null -> Text(error.orEmpty(), color = BrowserTheme.danger, fontSize = 16.sp)
-        directories == null -> HubHint("正在验证读取权限并加载子目录…")
-        directories.isNullOrEmpty() -> HubHint("没有子目录，可选择当前目录。")
-        else -> directories.orEmpty().forEach { entry ->
-            HubActionButton(entry.name) { path = entry.path }
         }
     }
 }
@@ -506,38 +425,67 @@ private fun SmbDeviceList(onSelect: (String) -> Unit) {
     if (!searching && devices.isEmpty()) {
         HubHint("未发现设备。请检查是否在同一局域网，Windows 是否开启网络发现和文件共享，也可直接填写地址。")
     } else {
-        HubHint("选择设备后可登录查看共享文件夹。保存时验证共享是否可用。")
+        HubHint("选择设备后可登录查看共享文件夹。也可直接输入共享路径。")
     }
     devices.toSortedMap().forEach { (address, name) ->
         HubActionButton("$name · $address") { onSelect(address) }
     }
 }
 
-/** 浏览一台网络磁盘：目录列表 + 上一级 + 视频播放。 */
+private class DriveBrowser(val drive: RemoteDrive, val initial: List<RemoteEntry>? = null)
+
+private suspend fun BrowseLocation.readDirectory(): Result<List<RemoteEntry>> = withContext(Dispatchers.IO) {
+    runCatching {
+        if (listingShares) {
+            SmbClient(drive).use { client ->
+                client.listShares().map {
+                    RemoteEntry(it.name, "/${it.name}", true, 0L, it.remark, it.hidden)
+                }
+            }
+        } else {
+            RemoteMediaClient.of(drive).use { it.list(path).getOrThrow() }
+        }
+    }
+}
+
+@Composable
+private fun FolderRow(entry: RemoteEntry, onOpen: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(BrowserTheme.surface)
+            .clickable(onClick = onOpen).padding(18.dp, 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        BasicText(entry.name, Modifier.weight(1f),
+            style = TextStyle(color = BrowserTheme.ink, fontSize = 19.sp, fontWeight = FontWeight.Medium),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        BasicText(entry.remark.ifBlank { if (entry.hiddenShare) "隐藏共享" else "文件夹" },
+            Modifier.weight(0.65f, fill = false),
+            style = TextStyle(color = BrowserTheme.inkSecondary, fontSize = 15.sp),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("›", color = BrowserTheme.inkSecondary, fontSize = 22.sp)
+    }
+}
+
 @Composable
 private fun RemoteBrowseView(
-    drive: RemoteDrive,
+    browser: DriveBrowser,
     onBack: () -> Unit,
     onPlay: (String, MediaProjection, String) -> Unit,
 ) {
-    var currentPath by remember(drive.id) { mutableStateOf(drive.rootPath.ifBlank { "/" }) }
-    var entries by remember(drive.id) { mutableStateOf<List<RemoteEntry>?>(null) }
-    var error by remember(drive.id) { mutableStateOf<String?>(null) }
+    val drive = browser.drive
+    val root = drive.rootPath.ifBlank { "/" }
+    var currentPath by remember(browser) { mutableStateOf(root) }
+    var showHidden by remember(browser) { mutableStateOf(false) }
+    val location = drive.browseLocation(currentPath)
+    var entries by remember(browser, currentPath) { mutableStateOf(if (currentPath == root) browser.initial else null) }
+    var error by remember(browser, currentPath) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(drive.id, currentPath) {
-        entries = null
-        error = null
-        val result =
-            withContext(Dispatchers.IO) {
-                // 列目录用短连接：读完就关，不在后台挂一条 NAS 会话。
-                RemoteMediaClient.of(drive).use { client -> client.list(currentPath) }
-            }
-        result
-            .onSuccess { entries = it }
-            .onFailure {
-                error = remoteFailure(it)
-                entries = emptyList()
-            }
+    LaunchedEffect(browser, currentPath) {
+        if (entries != null) return@LaunchedEffect
+        location.readDirectory().onSuccess { entries = it }.onFailure {
+            error = remoteFailure(it, location.listingShares)
+        }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -547,7 +495,7 @@ private fun RemoteBrowseView(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             HubActionButton(label = "← 磁盘列表", onClick = onBack)
-            parentRemotePath(currentPath)?.let { parent ->
+            parentRemotePath(currentPath)?.takeIf { currentPath != root }?.let { parent ->
                 HubActionButton(label = "上一级") { currentPath = parent }
             }
             Text(
@@ -559,20 +507,25 @@ private fun RemoteBrowseView(
         }
 
         val failure = error
-        val list = entries
+        if (entries.orEmpty().any { it.hiddenShare }) {
+            HubActionButton(if (showHidden) "隐藏特殊共享" else "显示隐藏共享") { showHidden = !showHidden }
+        }
+        val list = entries?.filter { showHidden || !it.hiddenShare }
         when {
-            list == null -> HubHint("正在读取目录…")
             failure != null ->
                 Text(text = "打不开：$failure", color = BrowserTheme.danger, fontSize = 14.sp)
+            list == null -> HubHint("正在读取目录…")
+            list.isEmpty() && !entries.isNullOrEmpty() -> HubHint("仅发现隐藏共享，可点击上方按钮查看。")
+            list.isEmpty() && location.listingShares -> HubHint("未发现磁盘共享，可编辑地址并填写具体共享名。")
             list.isEmpty() -> HubHint("这个目录里没有东西")
             else ->
                 list.forEach { entry ->
                     if (entry.isDirectory) {
-                        HubRow(
-                            title = "▸ ${entry.name}",
-                            subtitle = "目录",
-                            actions = listOf("进入" to { currentPath = entry.path }),
-                        )
+                        FolderRow(entry) {
+                            currentPath = if (drive.kind == RemoteDriveKind.SMB) {
+                                joinRemotePath(currentPath, entry.name)
+                            } else entry.path
+                        }
                     } else if (entry.isVideo) {
                         HubRow(
                             title = entry.name,
@@ -581,7 +534,7 @@ private fun RemoteBrowseView(
                                 playActions { projection ->
                                     // 交给代理：播放器只认 http(s)，认证与 Range 都在代理里做。
                                     onPlay(
-                                        RemoteMediaProxy.urlFor(drive, entry),
+                                        RemoteMediaProxy.urlFor(location.drive, entry),
                                         projection,
                                         entry.name,
                                     )

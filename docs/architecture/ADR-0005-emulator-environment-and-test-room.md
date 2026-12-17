@@ -104,7 +104,7 @@ MESH-PROBE: dominant semantics -> UNKNOWN=36 LAMP=6 CABINET=5 CHAIR=4 PLANT=3
 | 聚类拿"滚动均值"当平面 | 长墙上平面一路漂移，算出**几乎穿过玩家**的假墙（窗被吸到脸前 12 cm） | 每条簇锚定**第一个三角形的平面**，成员必须离锚点 ≤ 6 cm，漂移有上界 |
 | 用包围盒当墙的范围 | 包围盒横跨门洞/走廊，窗心落在"没有墙皮"的空档 | 记录每个三角形的 u/v 矩形 → 取**最长连续段**当墙宽；装窗前再做**覆盖率校验**（5 × 3 采样） |
 | 用包围盒中心当窗位 | 窗心可能落在门洞空档里 | 窗位改为"玩家投影到墙面上再夹进连续段"，见 §5.1 |
-| 整套房混成一间 | 挑到隔壁房间的墙 | 用包含原点的地板矩形收敛 |
+| 整套房混成一间 | 挑到隔壁房间的墙 | 2026-12-16 起，以当前头显水平位置选择地板区域，见 §9 |
 | 调试用的房间包围盒线框 | 灰盒删掉后**仍能看到青色边线**（12 条棱） | 删除 `RoomWireframe.kt` 与 `addRoomWireframe` 调用，Stage 里不再画任何代价几何 |
 
 ### 5.1 舷窗吸附规则（2026-10-30 实测通过）
@@ -150,7 +150,7 @@ PORTHOLE-FIT: center=Vector3(x=0.14, y=1.35, z=-3.35) 距玩家=3.62m 偏视野=
    实测这么选会把窗装到正前方 3.6 m 的墙上；旧版"面积最大"会装到 6 m 外的侧墙上。
 2. **真机差异**：真机的网格由 SLAM 生成，会被家具打断、精度低于模拟器预设场景。
    `merged()` 的 0.5 m 间隙容差、0.8 m² 面积阈值可能需要按真机数据调整。
-3. **多个房间**：现在只取"包含玩家原点的地板"。玩家走进另一间屋时是否需要重扫，未定。
+3. **多个房间**。已改为前台持续检测，见 §9。走动跨房间的真机验证仍待完成。
 4. **窗的可见性**：模拟器里玩家可能正好面朝一条走廊（正前方 5 m 内没有墙），
    此时窗会落到 60°~85° 的侧墙上，初始视野里看不到 —— 数值上吸附正确，但体验上"像没装"。
    是否改成"没有正前方墙时用一块悬浮的舱壁"仍未定。
@@ -181,3 +181,17 @@ adb shell am start -n com.spacetraveler/.platform.LaunchActivity --ez com.spacet
 - [`PICO-emulator-capability.md`](PICO-emulator-capability.md) §6.2：环境系统与平面数据的实测细节
 - [`ADR-0004`](ADR-0004-stage-immersion-and-singleton.md) §4.7：应用内画墙的过渡方案（**已移除**）
 - [`../design/cockpit-systems.md`](../design/cockpit-systems.md) §2.2：舷窗结构
+
+## 9. 持续扫描与稳定确认
+
+**2026-12-16 已采纳并实现，真机回正待验。** 开发人员要求玩家进入新房间后能识别新墙，临时遮挡不能反复改变已有布置。[持续环境检测](../design/porthole-editor.md#601-持续环境检测)给出时间和交互规则。
+
+**决定一，持续采样，分对象确认。** `UniverseStage` 仅在前台运行一个串行的 [RoomMonitor](../../app/src/main/java/com/spacetraveler/room/adapter/RoomMonitor.kt)。网格按当前头显所在的地板区域收敛，未命中地板时保留候选墙。网格没有可用墙才用平面识别补充。首扫允许为空。空间权限被拒后保留手动重试入口，恢复轮询不会反复弹出同一次权限请求。
+
+[StableRoom](../../app/src/main/java/com/spacetraveler/room/StableRoom.kt) 按几何关系匹配墙，按覆盖区域比较墙面变化，容忍三角形重排。遮挡网格按锚点 ID 跟踪，比较语义、变换与局部边界。每个候选单独计时，读数异常或采样长时间中断会重新确认。一个移动中的物体不会延缓其他墙面生效。
+
+**决定二，分开维护可选墙面和已放置舷窗。** `PortholeEditorHost` 更新可选面和遮挡节点，保留注册表和场景。`PortholeEditSession` 保存旧窗需要的平面坐标系。[RoomMeshOccluder](../../app/src/main/java/com/spacetraveler/room/adapter/RoomMeshOccluder.kt) 只替换发生变化的节点，移动或删除窗后从已确认的网格恢复旧开孔。启动时的恢复另见 [ADR-0006 §8](ADR-0006-porthole-custom-shape.md#8-真实窗分层与虚拟窗合并)。
+
+**决定三，已有场景的房间更新独立于星空贴图（2026-12-17，已实现）。** 12 月 16 日真机排查发现，退出疾驰档释放母星系贴图后，扫描仍在继续，承载面列表却停在旧版本。[`PortholeEditorHost`](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt) 仅在首次创建 `PortholeSpace` 时等待贴图。已有场景可直接接收已确认的房间数据，无需重建场景或手动重扫。保留扫描与应用两个序号，便于区分采样停滞、应用延迟和墙面未通过准入。现场验证边界见[持续环境检测](../design/porthole-editor.md#601-持续环境检测)。
+
+**回正信号的局限。** 当前使用的头姿接口未找到直接回正回调。连续两帧间隔在 1 至 150 ms 内，位移大于 20 cm 或前向量点积小于 0.94 时，额外请求扫描并清除缓存的坐标原点。恢复前台也会重新采样。快速动作可能多触发一次，小幅回正可能只由周期采样覆盖。这两条路径都保留稳定确认。相关测试见 [StableRoomTest](../../app/src/test/java/com/spacetraveler/room/StableRoomTest.kt)。

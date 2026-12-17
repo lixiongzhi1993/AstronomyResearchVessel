@@ -1,7 +1,8 @@
 ﻿# 出舱：高度解耦 · 出舱口与光柱 · 传送门 · 回舱
 
-- 状态：**方案已定（2026-11-24）；`P4-D6a`–`P4-D6d` 已实现并接线（地表 Stage 已上模拟器跑通一个来回）；
-  `P4-D6e`–`P4-D6g`（形象 / 移动 / 上传契约）未开工**。实施拆项见
+> **本版范围**　按[光滑球面降落决策](smooth-landing-appearance.md)，降落、停靠和起飞可用。[SmoothLanding.GENERATE_WORLD](../../app/src/main/java/com/spacetraveler/surface/SmoothLanding.kt#L5) 为 false，出舱入口关闭。以下涉及地表世界、出舱与回舱的内容仅记录保留方案及历史验证。
+
+- 历史实施状态：**方案已定（2026-11-24）；`P4-D6a`–`P4-D6d` 已实现并接线（地表 Stage 已上模拟器跑通一个来回）**。2026-12-12 起采用[指点瞬移](avatar-and-locomotion.md)，整具形象与上传契约已转为历史方案。实施拆项见
   [`plans/2026-11-22-gap-closure-plan.md`](../plans/2026-11-22-gap-closure-plan.md) 的 `P4-D6a`–`P4-D6g`
   （本文件对应 a–d，形象与移动对应 e–g）。
 - 需求来源：项目负责人 2026-11-24 口述（原文见

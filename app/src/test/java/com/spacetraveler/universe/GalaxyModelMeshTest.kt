@@ -1,5 +1,6 @@
 package com.spacetraveler.universe
 
+import com.spacetraveler.math.StructureApproachGeometry
 import com.pico.spatial.core.ecs.resource.MeshModel
 import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector2
@@ -11,6 +12,10 @@ import com.spacetraveler.galaxy.GalaxyModelAtlas
 import com.spacetraveler.galaxy.GalaxyParameters
 import com.spacetraveler.galaxy.GalaxyPlate
 import com.spacetraveler.universe.adapter.approachDiskExposure
+import com.spacetraveler.universe.adapter.GalaxyModelBake
+import com.spacetraveler.universe.adapter.clusterDetailLayers
+import com.spacetraveler.universe.adapter.createClusterApproachMeshModel
+import com.spacetraveler.warp.WarpApproachTimeline
 import com.spacetraveler.universe.adapter.DEFAULT_PLATE_MARGIN_RATIO
 import com.spacetraveler.universe.adapter.createGalaxyModelMeshModel
 import com.spacetraveler.universe.adapter.galaxyModelBoundingBox
@@ -93,7 +98,7 @@ class GalaxyModelMeshTest {
     @Test
     fun `跃迁星系与星系团的点只在远景展开且拖迹沿投影半径`() {
         val id = "chart:group/166084"
-        val timeline = com.spacetraveler.warp.WarpApproachTimeline
+        val timeline = WarpApproachTimeline
         val cloud = com.spacetraveler.galaxy.GalaxyPointLod.mergeRim(
             com.spacetraveler.galaxy.GalaxyPointLod.approachCloud(GalaxyModelRecipe.of("$id/g0")),
         )
@@ -127,6 +132,60 @@ class GalaxyModelMeshTest {
             }
             println("APPROACH-PROJECTION $label minDepth=${depths.min()} maxDepth=${depths.max()} inWindow=$count")
             assertTrue("末段窗内点数不足 $label $count", count >= if (label == "galaxy") 2200 else 950)
+        }
+    }
+
+    @Test
+    fun `球面轮廓始终在远处而新星点逐层向中心和飞船集中`() {
+        val geometry = StructureApproachGeometry
+        val id = "chart:group/166084"
+        val cloud = com.spacetraveler.galaxy.GalaxyPointLod.approachCloud(GalaxyModelRecipe.of("$id/g0"))
+        val shells = GalaxyClusterApproachLayout.shellsOf(id, 220)
+        for (lens in listOf(0f, 1.94f, 7.33f)) {
+            val disks = GalaxyModelBake.approachLayers(cloud, lens)
+            val groups = clusterDetailLayers(shells, renderRadiusM, lens)
+            assertEquals(cloud.stars.size, disks.sumOf { it.stars.size })
+            assertEquals(shells.sumOf { it.spriteCount }, groups.sumOf { it.spriteCount })
+            for (index in 0 until geometry.LAYER_COUNT) {
+                val depth = geometry.layerDistanceM(1000f, index)
+                if (index == 0) assertEquals(1000f, depth, 1e-4f)
+                else assertTrue(depth < geometry.layerDistanceM(1000f, index - 1))
+                val stars = createGalaxyModelMeshModel(
+                    disks[index], atlas(), renderRadiusM, 0.55, includeDiskPlate = false,
+                    approach = true, lensStrength = lens,
+                )
+                val group = createClusterApproachMeshModel(groups[index], renderRadiusM, lens)
+                for (mesh in listOf(stars, group)) {
+                    val centers = mesh.positions.chunked(4).map { quad ->
+                        val x = (quad[0].x + quad[2].x) * 0.5f
+                        val y = (quad[0].y + quad[2].y) * 0.5f
+                        val eyeDepth = depth * (1f - quad[0].z / geometry.REFERENCE_DISTANCE_M)
+                        assertTrue("中心层穿到船前 $eyeDepth", eyeDepth > 29f)
+                        kotlin.math.hypot(x, y) / renderRadiusM
+                    }
+                    assertTrue("空层 $index", centers.isNotEmpty())
+                    if (index == 0) assertTrue(centers.max() > 0.8f)
+                    else assertTrue(centers.max() <= listOf(1f, 0.42f, 0.24f, 0.12f)[index] + 1e-5f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `星系和团在外圈改用宽而暗的光晕`() {
+        val params = parameters()
+        val star = GalaxyCloudStar(0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0)
+        val cloud = cloudOf(star, star.copy(zKpc = -params.diskRadiusKpc * 0.9))
+        val galaxy = createGalaxyModelMeshModel(cloud, atlas(), renderRadiusM, includeDiskPlate = false, approach = true)
+        val point = ClusterApproachSprite(0f, 0f, 0f, 0.001f, TILE_STAR_GRAINS, 1f, 1f, 1f, 0f, true)
+        val cluster = createClusterApproachMeshModel(
+            ClusterApproachShell(listOf(point, point.copy(x = 0.95f)), false), renderRadiusM,
+        )
+        for (mesh in listOf(galaxy, cluster)) {
+            val vertices = mesh.positions
+            assertTrue(vertices[5].x - vertices[4].x > 5f * (vertices[1].x - vertices[0].x))
+            val colors = requireNotNull(mesh.colors)
+            assertTrue(colors[4].red in 0.001f..(colors[0].red * 0.2f))
         }
     }
 

@@ -335,7 +335,7 @@ internal const val SKY_PORT_COUNT = 12
 internal val CLOUD_DOME_SPEC =
     GpuDomeSpec(
         entityName = "CloudDomeGpu",
-        materialPath = "CloudDomeScene/Root/CloudDome/CloudDomeMaterial",
+        materialPath = "Scenes/CloudDomeScene/Root/CloudDome/CloudDomeMaterial",
         labelZh = "GPU 云穹顶",
         portNames =
             listOf(
@@ -356,7 +356,7 @@ internal val CLOUD_DOME_SPEC =
 internal val SURFACE_SKY_SPEC =
     GpuDomeSpec(
         entityName = "SurfaceSkyGpu",
-        materialPath = "SurfaceSkyScene/Root/SurfaceSky/SurfaceSkyMaterial",
+        materialPath = "Scenes/SurfaceSkyScene/Root/SurfaceSky/SurfaceSkyMaterial",
         labelZh = "GPU 天空穹顶",
         portNames =
             listOf(

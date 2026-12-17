@@ -3,6 +3,7 @@
 - 日期：2026-11-26
 - 状态：**二稿（已评审修订 18 处）+ 第 1–7 步已落地 + §16 改为「抵达帧定档」（2026-11-30，模拟器已验证）**
 - 修订：2026-11-26 下午评审，18 条问题全部改在正文，逐条见 §13
+- 2026-12-17 更新见 [§8.4 飞行中的落点预取](#84-飞行中的落点预取)，覆盖早期记录中仅按数据层放行的描述。
 - 落地记录：§14（第 1–3 步）、§15（第 4–7 步）、§16（抵达帧定档，取代已删除的「装配窗口」）
 - 触发：负责人 2026-11-26 两段需求（渲染目标主次 + 三段时间优先级）
 - 关联：
@@ -515,6 +516,16 @@ ArrivalBodyPreload(state=Ready)  →  PLATE/LOW 级别的数据前提
 LoadPipeline(tier=PROXY)         →  建件与上传的动作
 ```
 
+### 8.4 飞行中的落点预取
+
+2026-12-17，项目负责人要求利用动态航速分散加载与生成。已接入最后一段的落点准备和计时。原有速度范围、飞行表演 30–120 s、抵达表演 5–10 s 及手动接管规则不变。
+
+1. **准备与放行。** 有预测落点时，[宿主](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt#L19543)按目标行星系请求天体数据。主天体为黑洞时，后台再准备过渡吸积环。数据就绪后，空间线程完成绑定才登记目标系统。跃迁退出和航段装载两个入口都核对系统 ID 与 [ArrivalBodyPreload 的状态](../../app/src/main/java/com/spacetraveler/universe/ArrivalBodyPreload.kt#L103)。后台返回 Ready 本身不足以放行，也无需等待完整透镜动画。没有预定落点时，航段探针直接放行。
+2. **耗时与超时。** 请求发出时开始计时，正常路径在绑定后结束计时，失败路径也结束计时并登记已处理的系统。数据加载与[过渡环](../../app/src/main/java/com/spacetraveler/porthole/ArrivalRingPreload.kt)分别从各自起点按 [15 s 上限](../../app/src/main/java/com/spacetraveler/universe/ArrivalPreloadTimeout.kt)判定超时。失败后允许现有降级路径继续。航段另有[等待上限和提前让渡条件](../../app/src/main/java/com/spacetraveler/warp/LegPacing.kt#L615)，不能把 15 s 当成整段等待总上限。
+3. **下一段如何使用实测。** [装载估计器](../../app/src/main/java/com/spacetraveler/universe/LoadTimeEstimator.kt)按阶段分别记录最近五个样本。无样本时默认 8 s，仅有一次时与先验各占一半，此后取窗口均值，估计范围 0.2–45 s。实测包含落点提交耗时，供后续预算使用。
+
+[装载探针](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt#L11622)当前对团到星系、星系到行星系两段直接返回就绪。跨级天图提前请求、巡航按接触时间预测下一档、按 P95 调整预取提前量均在[后续方案](../plans/2026-12-17-frame-streaming.md)中。抵达时采用 §16 的定档规则，旧装配窗口已删除。
+
 ---
 
 ## 9. 探针与验收
@@ -809,7 +820,7 @@ render tier status          # 打印当前生效的 tier 与四条上限各自�
 
 > 落地方式（可回退）：`PortholeSpace` 新增 `drawnTierPlan` / `failedTierPlan`，由**真正选画法的那几处**
 > 逐天体写；组合根在 `advanceRenderTiers` 里每帧转发给 `RenderTierPump.reportDrawn` / `reportFailed`，
-> 并把 `buildsPerTier` 改回 `true`。抵达门仍问 `ArrivalBodyPreload`（理由见 S4）。
+> 并把 `buildsPerTier` 改回 `true`。当时抵达门只问 `ArrivalBodyPreload`。现行判据见 [§8.4](#84-飞行中的落点预取)。
 > 回退只需 `render tiers off`（计划空 ⇒ 旧阈值 + 泵输出空表）。
 
 ---

@@ -116,7 +116,7 @@ enum class ImmersiveHudTab(val displayName: String) {
     /** 「航线编辑」：弓形航线、删除航点、清除航线。 */
     ROUTE("航线编辑"),
 
-    /** 「搜索」：模糊搜索天文结构，点「查看」自动定位并选中（需求第 10 条）。 */
+    /** 「搜索」：模糊搜索天文结构，捏合结果行锁定，定位跟随飞船（需求第 10 条）。 */
     SEARCH("搜索"),
 }
 
@@ -141,17 +141,6 @@ enum class ImmersiveHudAction(val displayName: String) {
     /** 缩放滑块：按下 / 拖动时按落点连续缩放（松开后滑块回中，缩放不回退）。 */
     ZOOM_SLIDER("缩放"),
 
-    /** 搜索键盘：删除最后一个字符。 */
-    SEARCH_BACKSPACE("退格"),
-
-    /** 搜索键盘：清空查询。 */
-    SEARCH_CLEAR("清空"),
-
-    /** 搜索：执行模糊搜索并切到结果列表。 */
-    SEARCH_RUN("搜索"),
-
-    /** 搜索：从结果列表回到键盘。 */
-    SEARCH_BACK_TO_KEYS("重输"),
 }
 
 /**

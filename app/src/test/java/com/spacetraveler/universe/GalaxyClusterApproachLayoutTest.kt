@@ -23,10 +23,10 @@ import kotlin.math.sqrt
  * | 塌掉的东西 | 画面症状 | 这里的锁 |
  * | --- | --- | --- |
  * | 整团摊开（四层结构 / 顺序） | 只有一个大盘在放大（旧实现） | [四层 核心到团缘 都有光点与星系贴片] |
- * | 尺寸按"团半径比例"给 | 放大 9.73 倍后每片跟着变成 10° 大贴纸 | [每片贴片的终态角径等于配方口径] |
+ * | 尺寸按"团半径比例"给 | 放大 11.45 倍后每片跟着变成 10° 大贴纸 | [每片贴片的终态角径等于配方口径] |
  * | 星系贴片满屏飞 | 前中后景都是一张张星系照，"贴纸墙" | [星系贴片只在前方 5 度锥内] |
  * | 光点不够多 | 读成"稀稀拉拉几个贴片"而不是一团成员 | [光点数量压倒星系贴片] / [光点铺满四层] |
- * | 贴片落在团半径之外 | 放大后团缘飞出 145° 视野之外 | [每一层都落在自己的半径带里] / [最外层不出团半径] |
+ * | 贴片落在团半径之外 | 放大后团缘飞出 150° 视野之外 | [每一层都落在自己的半径带里] / [最外层不出团半径] |
  *
  * 布局是纯函数（不碰 SDK、不读时钟），所以这些判据都能在 JVM 上跑。
  */
@@ -39,7 +39,7 @@ class GalaxyClusterApproachLayoutTest {
      * 一片贴片的**终态角径**（全角，度）。
      *
      * 口径与布局一致：`角径 = 2 · atan(半边 / 到眼距离)`，都用"团半径 = 1"的单位。
-     * 它才是玩家真正看到的大小 —— 只看 `halfSize` 会被"放大 9.73 倍"骗过去。
+     * 它才是玩家真正看到的大小 —— 只看 `halfSize` 会被"放大 11.45 倍"骗过去。
      */
     private fun angularFullAngleDeg(sprite: ClusterApproachSprite): Double {
         val distance = GalaxyClusterApproachLayout.distanceFromEyeRadii(sprite.x, sprite.y, sprite.z)
@@ -132,7 +132,7 @@ class GalaxyClusterApproachLayoutTest {
     fun `最亮的星系贴片也不许大过 1 度`() {
         val shells = GalaxyClusterApproachLayout.shellsOf(clusterId, memberCount = 500)
         val widest = shells.flatMap { it.sprites }.maxOf { angularFullAngleDeg(it) }
-        // 旧实现单片约 11°（0.03 团半径 × 9.73 × 2 ≈ 一堆贴纸），现在最大是团心那团 3° 的核
+        // 旧实现单片约 11°（0.03 团半径 × 11.45 × 2 ≈ 一堆贴纸），现在最大是团心那团 3° 的核
         assertTrue("最大角径必须 ≤ 3.2°（实际 ${"%.2f".format(widest)}°）", widest <= 3.2)
     }
 
@@ -164,11 +164,11 @@ class GalaxyClusterApproachLayoutTest {
     }
 
     @Test
-    fun `最外层不出团半径 正好贴住 145 度视野的圆`() {
+    fun `最外层不出团半径 正好贴住 150 度视野的圆`() {
         val shells = GalaxyClusterApproachLayout.shellsOf(clusterId, memberCount = 500)
         val farthest = shells.flatMap { it.sprites }.maxOf { radiusOf(it) }
         assertTrue("任何贴片都不许越过团半径（实际 $farthest）", farthest <= 1f + 1e-4f)
-        // 终态放大 9.73 倍 × 团半径 3 m = 29.2 m，在 9.2 m 处正好是 72.5° 半角。
+        // 终态放大 11.45 倍 × 团半径 3 m = 34.34 m，在 9.2 m 处正好是 75° 半角。
         assertTrue("团缘必须铺到团半径附近（实际 $farthest）", farthest > 0.9f)
     }
 
@@ -246,8 +246,8 @@ class GalaxyClusterApproachLayoutTest {
         assertEquals(expectedRadius, GalaxyClusterApproachLayout.terminalClusterRadiusM(), 0.01f)
         val expectedEye = WarpApproachTimeline.MODEL_REVEAL_DISTANCE_M / expectedRadius
         assertEquals(expectedEye, GalaxyClusterApproachLayout.eyeDistanceRadii, 1e-4f)
-        // 终态视野口径：团缘就是这个 145° 全角圆的边
-        assertEquals(145f, WarpApproachTimeline.IN_FACE_FOV_DEGREES, 1e-4f)
+        // 终态视野口径：团缘就是这个 150° 全角圆的边
+        assertEquals(150f, WarpApproachTimeline.IN_FACE_FOV_DEGREES, 1e-4f)
     }
 
     /** 贴片中心到团心的距离（团半径 = 1）。 */

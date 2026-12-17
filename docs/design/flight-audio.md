@@ -9,19 +9,22 @@
 
 ## 1. 两条通道，不许混
 
+[地球示例唱片](celestial-music-box.md#56-随包的地球示例唱片)沿用天体唱片机的播放和仲裁机制。它不占用下表两条飞行音频通道，默认收藏也不会触发中央天体背景音乐的压低。
+
 | 通道 | 需求原文 | 实现 | 特征 |
 | --- | --- | --- | --- |
 | **全局音效** | "设备双扬声器共同播放，无远近空间感" | `sound/adapter/CuePlayer`（`SoundPool`） | 不进空间音频总线、不做 HRTF、不做衰减；音量左右都是 `1.0` |
-| **空间音频** | "播放位置是行星系中央天体位置发出来的" | `sound/adapter/StarMusicRig`（平台 PCM 流 + `ObjectAudioComponent`） | 由平台做空间化；音源位置跟着中央天体的**方向** |
+| **空间音频** | 地球开场曲、中央天体抵达音乐和地表起降声随声源定位 | `EarthOpeningMusic`、`StarMusicRig` 与地表飞船声源 | 平台负责方向，天体背景音乐另按飞行距离控制音量 |
 
 **为什么不能把 BGM 塞进 `SoundPool`**：`SoundPool` 没有空间化入口，硬塞就退化成"全局音效"，
 与需求"从中央天体位置发出来"矛盾；**为什么不能把音效塞进空间流**：起降 / 换档音必须与动作
 同帧起，而空间流是拉模式 + 平台缓冲，延迟不可控（几十到几百毫秒），听感上"声音慢半拍"。
 
-**空间音频有两个声源**，不是两个通道：
+**空间音频的三类声源**
 
 | 声源 | 谁用 | 声源位置 | 见 |
 | --- | --- | --- | --- |
+| 地球 | 首次进舱 | 当前地心在舷窗天球中的投影位置 | §4.3 |
 | 行星系中央天体 | 房间驾驶舱 | 中央天体方向 × 2.0 m | §4 |
 | 飞船本体 | **天体地表**（起降声，联机兜底） | 船体中心（真实米） | §4.5 |
 
@@ -150,15 +153,26 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 - 同一行星系**任何一次运行都得到同一首**（不含坐标、不含时间）；
 - 不同行星系的底色不同（算法内部每个维度各有独立盐，见交接文档表格）。
 
-### 4.3 什么时候生成
+### 4.3 触发与播放范围（2026-12-16）
+
+启动星空出现时，从 `docs/musics/startsence/` 的《Wayfarer》《The Miracle of Flight》《Arcadia》中随机播放一首。停留到曲终会随机换到另一首，淡出期间曲终则停止。进入后台时暂停，回到前台时按实时时钟恢复音量。若淡出时间已过，直接释放播放器。启动曲不随天体定位，黑幕和圆环完全消失后用 10 秒线性淡出。
+
+首次进入且无飞行存档时，揭幕完成后与启动曲交叉淡入，在地球方向播放一次 Scott Buckley 的《Age of Wonder》。使用原版 MP3，禁止循环，自然播完即释放。鸣谢见[开场离线页](../../app/src/main/assets/browser/credits.html)。读档进舱时只淡出启动曲。
+
+行星系音乐只由真实跃迁抵达事件触发。预生成、恢复同一行星系存档和开场曲结束都不会触发它。唱片已经播放时跳过本次起播。
+
+地球开场曲和行星系音乐都按飞船到发声天体中心的真实距离计算。令 R 为该天体物理半径，10R 内距离增益为 1，10R 到 20R 线性减为 0，20R 起释放播放器。回到范围内不重播。唱片机开播时，正在播的背景音乐立即减至当时音量的一半，随后 30 秒线性降到零。即使提前取下唱片也不恢复。距离、曲目结束或离系可以提前终止播放。
+
+**距离与声源位置**。[EarthOpeningMusic](../../app/src/main/java/com/spacetraveler/sound/adapter/EarthOpeningMusic.kt) 将声源放在眼位沿地心方向 2 m 处，平台距离衰减设为 `FIXED`。起播与逐帧跟随共用这一位置算法，避免受天球半径影响（[BUG-0401](../bugs/BUG-0401-earth-opening-silent.md)）。[BodyMusicDistance](../../app/src/main/java/com/spacetraveler/sound/BodyMusic.kt) 以双精度 AU 坐标计算两类音乐的距离增益。舱内声源的米数只用于空间定位。§4.6 的 120 秒上限仅适用于抵达音乐。
+
+**随包音频与署名**。开发人员指定使用完整原曲。[打包任务](../../app/build.gradle.kts) 将 `docs/musics/earth/cc-by/Scott Buckley - Age of Wonder.mp3` 原样复制为 `assets/opening/age_of_wonder.mp3`。本地原曲和包内文件的 SHA-256 一致。播放器报告 350,981 ms（约 5 分 51 秒），保留全曲，未按需求描述中的 3 分 25 秒截取。原始发布页见[来源台账](../musics/SOURCE.md)，[许可及署名](../asset-attribution.md)和开场鸣谢页均随项目维护。
+
+### 4.3.1 什么时候生成
 
 **抵达之前**，在后台线程：组合根在 `preloadArrivalBodies`（落点已定、抵达还没发生）里
 调一次 `prefetchArrivalMusic(landing.system.id)`。
 
-**兜底（2026-12-09 实测后发现）**：预生成没走到时（调试直达、预加载被跳过、渲染失败），
-`StarMusicRig.advance` 会在"当前系没有可播缓冲"时自己补一次请求（30 s 节流，
-日志 `STAR-MUSIC: 抵达后才请求（预生成缺失）`）。没有这一步时 `tryStart` 静默返回，
-音乐永远不响且没有任何读数能看出来。
+接到抵达事件且在播放范围内时，若预生成缺失，`StarMusicRig.advance` 补请求渲染（30 s 节流）。`ArrivalMusicGate` 保持本次请求直至播放器就绪、离系、超距或唱片机接管。
 
 **线程可重启**：渲染线程把手上的活儿做完就退出（不留空转线程），下一次 `prefetch`
 按 `isAlive` 判据重新起线程 —— 只看"非空"会让第二个行星系永远渲不出来（同日实测踩到）。
@@ -176,7 +190,7 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 ### 4.4 怎么放
 
 - 一个实体（`StarMusicEmitter`）挂 `TransformComponent` + `ObjectAudioComponent`；
-- `DistanceAttenuationMode.FIXED` + `volume = 0.55`：衰减只由这一个常量决定；
+- `DistanceAttenuationMode.FIXED` + `volume = 0.55`：平台固定音量，游戏层另算距离、生命周期与唱片机压低；
 - 位置 = 中央天体在 Stage 空间的**单位方向 × 2.0 m**，每帧更新。
   真实距离是 AU 级，直接摆真实位置会被平台衰减到 0；2 m 只为让平台算出方位；
 - 播放走 `Entity.prepareAudioStream(AudioStreamConfig, AudioStreamDataCallback)`：
@@ -194,14 +208,13 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 | 0–2 s | 0 → 满幅 | 渐入斜坡 |
 | 0–60 s | 满幅 | `lifecycleFraction = 1` |
 | 60–120 s | 线性降到 0 | `lifecycleFraction = (120 − t) / 60` |
-| 120 s | 0，**释放播放器** | `finishPlayback`，记 `finishedSystemId` 防重播 |
-| 唱片机开始播放那一刻 | **立刻减半**（当前生命周期音量 × 0.5） | `duckStartedAtSeconds` + `duckBaseFraction` |
-| 之后 30 s | 线性降到 0，走完释放播放器 | `DUCK_FADE_SECONDS = 30` |
+| 120 s | 0，**释放播放器** | `finishPlayback`，消耗过的抵达事件不会再触发 |
+| 唱片机开始播放那一刻 | **立刻减半**（当前生命周期音量 × 0.5） | `BodyMusicMix` |
+| 之后 30 s | 线性降到 0，走完释放播放器 | `BodyMusicMix.level` |
 
 - **判定来源**：`MusicBoxSystem.isRecordPlaying`（转发 `PlaybackArbiter.playingRecordId`），
   由组合根每帧作为 `musicBoxPlaying` 传给 `FlightSoundHost.advance` —— 音频层不依赖唱片机模块。
-- **不会自动重播**：`finishedSystemId` 记住"本系已播完"，只有离开该系后才清空。
-  没有这条会变成"播完释放 → 下一帧起播 → 再释放"的循环。
+- **不会自动重播**。`ArrivalMusicGate` 在起播时消耗本次抵达事件。
 - **生命周期用帧时钟差值累加**，单帧夹到 0.5 s：Stage 暂停 30 s 回来不会直接跳过衰减段。
 - **可观测读数**（`StarMusicRig.statusLine`，不是周期日志，由调试指令 `sound star` 取）：
   `中央天体背景音乐：当前系=Sol 状态=正在播 … 已播=42.4s/120s 阶段=满幅|衰减|— 唱片机压低=是|否 音量=0.25`
@@ -294,6 +307,8 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 
 | 手段 | 结论 | 档位 |
 | --- | --- | --- |
+| 首次进舱与读档对照 | 全黑后地球曲进入播放态，地心距约 1.283R，距离增益 1。恢复距主星 4.13R 的旧档时，中央天体音乐为「未请求」、已播 0 秒 | 模拟器已验证播放状态，真机空间听感待验 |
+| [BodyMusicTest](../../app/src/test/java/com/spacetraveler/sound/BodyMusicTest.kt) | 连续距离衰减、超距结束、唱片压低后提前取下仍淡出、近星读档不触发 | JVM 已验证 |
 | `SoundDirectorTest` | 触发 / 抑制 / **起播 2.0 s 停** / **每次 0 速跨越都起播** 各有用例，全绿 | JVM 已验证 |
 | `ShakeModelTest` | 幅频分级、包络、六条配方的幅频与时长（`AA` 6.024 s / `CB` 1.70 s / `BC` 3.0 s）、保持型松开与覆盖 | JVM 已验证 |
 | `CockpitShakeHostTest`（2026-12-10 新增） | 降落 / 起飞两段 / 贴脸结束 / 启停 / 换挡五类事件成对；事件→配方→`SHAKE:` 日志一一对应 | JVM 已验证 |

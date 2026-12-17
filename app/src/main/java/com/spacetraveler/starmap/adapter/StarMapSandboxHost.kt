@@ -219,6 +219,7 @@ class StarMapSandboxHost(
 
     /** 当前飞船的世界位置（Mpc）；`null` = 不知道在哪（标记隐藏）。 */
     private var shipWorldMpc: ChartVector? = null
+    private var shipLocation: WarpLocation? = null
 
     /** 上一帧的"是否在途中"，用来只在切换那一帧打日志。 */
     private var lastInTransit: Boolean = false
@@ -261,6 +262,7 @@ class StarMapSandboxHost(
 
     /** 上一帧的锁定 id，用来判断"锁定换了一个新目标"（只平移、不放大）。 */
     private var lastLockedId: String? = null
+    private var followingShip = false
 
     /**
      * 上一帧实际画出去的航点链。
@@ -511,7 +513,9 @@ class StarMapSandboxHost(
         eyePositionM: Vector3,
         feed: StarMapFlightFeed,
     ) {
+        val moved = shipLocation != feed.shipLocation
         shipWorldMpc = feed.shipWorldMpc
+        shipLocation = feed.shipLocation
         val chart = catalog ?: return
         val sceneContent = content ?: return
         ensureRig(sceneContent, chart)
@@ -556,6 +560,11 @@ class StarMapSandboxHost(
         val shipIds = shipIdsOf(feed.shipLocation)
         val nextIndex = StarMapWaypoints.nextIndex(chain, shipIds)
         driveLinkage(chart, chain, nextIndex, feed)
+        if (followingShip) {
+            if (moved) locateShip()
+            val point = feed.shipWorldMpc
+            if (point != null && controls.view.focusMpc != point) controls = controls.copy(view = controls.view.centeredOn(point))
+        }
         // 飞船标志先算：起点段的显隐与配色**与标记同源**（同一个 visible / style）
         val marker = shipMarkerOf(
             shipWorldMpc = feed.shipWorldMpc,
@@ -703,6 +712,10 @@ class StarMapSandboxHost(
         lastLockedId = controls.lockedId
         val arrived = depth > lastShipDepth
         lastShipDepth = depth
+        if (followingShip) {
+            if (!lockChanged) return
+            followingShip = false
+        }
         if (!lockChanged && !arrived) return
         if (playerHolding) {
             Log.i(
@@ -813,6 +826,7 @@ class StarMapSandboxHost(
      * **不**清 [aimPending]：圈还没走到位，保持黄（验收 #9）。
      */
     private fun cancelMotion(reason: String) {
+        followingShip = false
         val current = motion
         val hadSequence = current != null || linkageStages.isNotEmpty() || linkageGoal != null
         if (!hadSequence) return
@@ -889,7 +903,7 @@ class StarMapSandboxHost(
     }
 
     /** 「定位飞船」按钮能否点（未锁定且知道飞船位置）。 */
-    fun canLocateShip(): Boolean = controls.canLocateShip(shipWorldMpc)
+    fun canLocateShip(): Boolean = shipWorldMpc != null
 
     /** 「复位」按钮能否点（未锁定）。 */
     fun canReset(): Boolean = controls.canReset
@@ -1002,16 +1016,22 @@ class StarMapSandboxHost(
         Log.i(TAG, "STARMAP: 已锁定 ${target.name} id=${target.id}（来自星图）")
     }
 
-    /** 「定位飞船」：把焦点移到飞船位置（标记落到瞄准圈里）。 */
-    fun locateShip() {
+    /** 取景由飞船当前层级决定，不改飞行锁定。 */
+    fun locateShip(location: WarpLocation? = shipLocation): Boolean {
+        val chart = catalog ?: return false
+        val point = location?.let(::shipChartPositionOf) ?: shipWorldMpc ?: return false
         cancelMotion("定位飞船")
-        val next = controls.locateShip(shipWorldMpc)
-        if (next === controls) {
-            status = controls.notice ?: StarMapMessage.ShipUnknown
-            return
+        followingShip = true
+        val radius = StarMapLinkagePlanner.structureOfLocation(location)?.let {
+            StarMapFraming.framingRadiusMpc(chart, it, point)
+        } ?: when {
+            location?.systemId != null -> StarMapScale.SYSTEM_VIEW_MPC
+            location?.galaxyId != null -> StarMapScale.GALAXY_VIEW_MPC
+            else -> StarMapFraming.ABELL_RADIUS_MPC
         }
-        controls = next
-        next.notice?.let { status = it }
+        status = StarMapMessage.ShipLocated
+        controls = controls.copy(view = controls.view.centeredOn(point).copy(viewRadiusMpc = radius), notice = status)
+        return true
     }
 
     /** 「一键复位」：回到开局的可观测宇宙。 */
