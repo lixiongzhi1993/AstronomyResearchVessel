@@ -102,10 +102,10 @@
 | 文件 | 关键词探针 | 一句话职责 |
 | --- | --- | --- |
 | `app/src/main/java/com/spacetraveler/content/HomePage.kt` | 默认窗口, 房间界面, 2d 窗口, 启动页, 可调试, 双语按钮, 进入宇宙场景, 打开平板终端 | 房间里的默认 2D 窗口与其启动路由 |
-| `app/src/main/java/com/spacetraveler/content/LaunchPanel.kt` | 启动面板, 版权说明, 加载环, 空间附件, Compose | 注册启动页的空间面板，绘制版权说明、操作按钮与加载进度。 |
-| `app/src/main/java/com/spacetraveler/content/LaunchRig.kt` | 启动星空, 深空图集, 水平跟随, 飞掠 | 用共享图集绘制开场星系，按头部水平朝向与启动时序更新场景变换。 |
+| `app/src/main/java/com/spacetraveler/content/LaunchPanel.kt` | 启动面板, 版权说明, 教程勾选, 加载环, 空间附件 | 注册版权页与教学附件，绘制本次启动的选项和加载进度。 |
+| `app/src/main/java/com/spacetraveler/content/LaunchRig.kt` | 启动星空, 深空图集, 水平跟随, 教学面板 | 协调开场星系、转场和练习时的空间面板摆位。 |
 | `app/src/main/java/com/spacetraveler/content/LaunchSaveReset.kt` | 首次启动, 存档重置, 舱内布局 | 在调试启动时重置本局飞行存档和舱内布局，保留用户设置和航线。 |
-| `app/src/main/java/com/spacetraveler/content/LaunchScene.kt` | 开场, 进舱, 预加载, 版权, SpatialView | 在同一空间视图中协调启动场景、版权页、预加载与进舱。 |
+| `app/src/main/java/com/spacetraveler/content/LaunchScene.kt` | 开场, 进舱, 预加载, 新手教程, 版权 | 在同一空间视图中协调启动、练习、清理和正式进舱。 |
 | `app/src/main/java/com/spacetraveler/content/LaunchTimeline.kt` | 加载进度, 黑场, 转场, 竖直视线, 短弧 | 根据已完成的任务推进转场，在抬头和跨越角度边界时保持水平跟随稳定。 |
 | `app/src/main/java/com/spacetraveler/content/UniverseStage.kt` | 异步首帧, 开场错帧, 舱内场景, stage, 穹顶, 穹顶网格缓存, 材质复用, 沉浸度, 首帧, 相机, 帧探针, 慢帧, 帧间隔, 帧体, 贴图退役, 换档换贴图, 无墙态自愈节拍, tickRoomScanSelfHeal, flight 为空也要推进 | Stage 舱内场景：房间网格、穹顶、材质与首帧装配；穹顶的球面网格 / 星点网格 / 材质**建一次复用**（沉浸度 0↔1 不再泄漏）；**帧耗时探针**（≥50 ms 才打 `FRAME:`、1 Hz 限流，区分"我们慢"与"等引擎"）；旧穹顶贴图走 `TextureBinding.retire` 延迟关闭（BUG-0237）；**房间无墙态自愈节拍挂在 `flight != null` 分支之外**（BUG-0313：无墙时飞行会话不存在，那正是要自愈的状态） |
 | `app/src/main/java/com/spacetraveler/content/SurfaceStage.kt` | 地表Stage, Full, 产品路径, 交接单两入口, 探针场景保留, 指令通道重绑, 太阳平行光层, surface world sun, 环境光层与指数, door status, door walk, door move, 舱外门, 地表起降声, sound ship, 飞船位置音源 | 地表 Stage 的产品路径：有 `SurfaceHandover` 时装配真地表世界（地形 / 天空 / 飞船 / 形象），没有时退回 `StageStyle.Full` 三块纯色探针；负责本 Stage 的指令通道重绑与 `surface world`（含 `sun` 层）路由；起降声走飞船位置空间音频（`sound ship` 取证，舱内走全局音效） |
@@ -2219,3 +2219,25 @@ JVM 单测直接比两句话（"英文里不许有汉字"就是一条断言）�
 | `app/src/main/java/com/spacetraveler/starmap/immersive/adapter/panel/ChartInputStrip.kt` | 星图搜索输入框, 长条面板, 平台文本框, 中文组合, 键盘连接 | 星图 HUD 的搜索输入条：通过 AttachmentPanelComponent 挂载平台文本框，托管文字、光标、中文组合与键盘连接，并把查询和提交交给 SkySearchController。 |
 | `app/src/main/java/com/spacetraveler/tablet/help/HelpManual.kt` | 操作说明, manual.json, 帮助页, 速查表, 插图按需解码 | 从 assets/help/manual.json 解码「操作说明」页的章节、手势、步骤与链接数据，并按需加载插图供平板帮助页展示。 |
 | `app/src/main/java/com/spacetraveler/tablet/ViewRecenterReset.kt` | 长按 Home, 回正, 视线, 锚点 | 将锚点放在视线前方半米并记录扫描后待吸附状态 |
+| `app/src/main/java/com/spacetraveler/hud/HudPointerSelection.kt` | 眼追优先级, HUD射线, 手柄来源 | 命中、光标和诊断共用同一次输入来源选择。 |
+| `app/src/main/java/com/spacetraveler/platform/PermissionQueue.kt` | 权限申请, 主线程队列, 取消回调 | 管理权限请求入队、取出和完成。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialCabin.kt` | 教学输入, 手部采样, 眼动, 实际扫描, 存档隔离 | 从正式舱内采样取得练习手势和环境数据，不持有物品栏写入口。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialHand.kt` | 骨骼手模, 握拳, 捏合, 剑指下划, Godot XR Tools | 将蒙皮手的片段与抓握点、指尖位置和讲解同步。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialHud.kt` | HUD四屏, 物品栏, 取出设备, 位置与航线 | 用正式四屏内容和光栅器显示示例，按真实物品格位标出取出入口。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialLesson.kt` | 新手教程, 教学章节, 蜂鸟台词, 等待操作, 跳过 | 统一练习、语音、扫描结果、结课与跳过的推进顺序。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialPanel.kt` | 教学字幕, 再听一遍, 移到面前, 下一项 | 在空间面板显示章节、操作提示和教程控制。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialPractice.kt` | 舷窗边框, 握拳三秒, 远程捏合, 变绿吸附, 转向 | 在内容空间处理同手抓握、微移动吸附、锚点转腕与松手。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialProps.kt` | 教学物品, 逐件演示, 沉浸式星图, 驾驶组件, 教程合照 | 组织物体摆位、显隐、动作与结束时的资源释放。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialScene.kt` | 教程场景, 蜂鸟摆位, 教学节奏, 暂停恢复 | 同步语音、提示、实体、玩家练习与重新定位。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialTablet.kt` | 教学平板, 系统主屏, 设备状态 | 在隔离附件上复用平板系统主屏，不改正式导航状态。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialVoice.kt` | 教程语音, 蜂鸟, 空间音频, 字幕同步 | 缓存和播放教学语音，音源不可用时按时长显示字幕。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialWindow.kt` | 教学舷窗, 玻璃, 临时墙, 星空Portal | 复用正式舷窗与星空世界，独立装配和回收。 |
+| `app/src/test/java/com/spacetraveler/hud/HudPointerSelectionTest.kt` | 射线选择回归, 眼追, 手柄 | 验证 HUD 指向来源选择与回退。 |
+| `app/src/test/java/com/spacetraveler/platform/PermissionQueueTest.kt` | 权限排队回归, 取消请求 | 验证排队、完成及取消时的状态变化。 |
+| `app/src/test/java/com/spacetraveler/tutorial/TutorialLessonTest.kt` | 教程回归, 近抓, 远捏, 暂停, 输入隔离, 取出物品 | 验证启动、章节、动作门槛、四屏和讲解资产一致性。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialConsole.kt` | 教学仪表台, 中央屏, 只读 | 复用仪表台屏幕，讲解时拒绝飞行命令。 |
+| `app/src/main/java/com/spacetraveler/tutorial/TutorialInteraction.kt` | 手势隔离, 拒绝指令, 物品栏, 高亮格, 捏合边沿 | 按讲解阶段放行练习输入，拒绝跨阶段手势和其它物品。 |
+| `app/src/main/java/com/spacetraveler/room/WallMeshRetention.kt` | 贴窗区域 · 补丁消失 · 20 秒 | 仅保留已贴真窗轮廓下暂时失去的网格，移窗时解除保护。 |
+| `app/src/main/java/com/spacetraveler/room/WallSamples.kt` | 网格顶点 · 三角形采样 · 支撑点 | 保留实测顶点，粗网格只在真实三角形内部补采样。 |
+| `app/src/main/java/com/spacetraveler/window/render/MeshSupport.kt` | 三点吸附 · 轮廓 · 缺口 · 窗心 | 在窗形内寻找不共线的支撑点，选择近似承载面。 |
+| `app/src/test/java/com/spacetraveler/window/render/MeshSupportTest.kt` | 舷窗 · 三点吸附 · 残缺墙面 · 重载 | 检查碎片合并、误吸、抓握中刷新、释放与原墙恢复。 |

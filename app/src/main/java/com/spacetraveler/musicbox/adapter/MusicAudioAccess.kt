@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import com.spacetraveler.platform.queuePermission
 
 /**
  * 读本机音乐所需的运行时权限（`MediaStore.Audio`）。
@@ -77,8 +78,7 @@ object MusicAudioAccess {
         }
         if (isGranted(activity)) return false
         return runCatching {
-                activity.requestPermissions(arrayOf(requiredPermission()), REQUEST_CODE)
-                true
+                activity.queuePermission(requiredPermission(), REQUEST_CODE, automatic = false)
             }
             .onFailure { Log.w(TAG, "MUSICBOX: 请求读音乐权限失败 -> ${it.message}") }
             .getOrDefault(false)

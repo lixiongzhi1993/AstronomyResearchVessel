@@ -4,6 +4,7 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.render.PlaneFrame
 import com.spacetraveler.window.render.HostSurface
+import com.spacetraveler.window.render.WallSnap
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.MAX_SHAPES_PER_WINDOW
 import com.spacetraveler.window.model.PortholeRecord
@@ -132,8 +133,17 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
     val knownSurfaces get() = known.values.toList()
     var walls: List<HostSurface> = emptyList()
         set(value) {
-            field = value
-            for (surface in value) {
+            val mounted = registry.snapshot().filter { it.isAttachedToWall && !it.isVirtual }
+                .mapNotNullTo(mutableSetOf()) { it.host?.planeId }
+            field = value.map { surface ->
+                if (surface.planeId in mounted) surface.inMountedFrame(framesByPlane[surface.planeId]) else surface
+            }
+            // 过期面只为原窗和撤销保留定位。不能把旧网格继续暴露给新吸附。
+            val live = field.mapTo(mutableSetOf()) { it.planeId }
+            for ((id, surface) in known) if (id !in live && (surface.patches.isNotEmpty() || surface.supportPoints.isNotEmpty())) {
+                known[id] = surface.copy(patches = emptyList(), supportPoints = emptyList())
+            }
+            for (surface in field) {
                 known[surface.planeId] = surface
                 framesByPlane[surface.planeId] = surface.frame
             }
@@ -355,7 +365,9 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
      * @param recordHistory `false` = 不记撤销步（抓握拖动每帧都要调，60 Hz 下会把撤销栈刷满）
      * @return 见 [WindowMoveResult]；窗不存在时 `NOT_FOUND`
      */
-    fun moveWindow(id: Long, delta: Point2, recordHistory: Boolean = true): WindowMoveResult =
+    fun moveWindow(
+        id: Long, delta: Point2, recordHistory: Boolean = true, slidingGlass: Boolean = false,
+    ): WindowMoveResult =
         mutating(recordHistory) {
         val record = registry.find(id) ?: return@mutating WindowMoveResult.NOT_FOUND
         if (primary()?.id == id) {
@@ -370,7 +382,10 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         }
         val withAnchor = withRecomputedAnchor(moved)
         val host = withAnchor.host
-        val detached = host != null && host.spatialFrame == null && !host.contains(withAnchor.anchor)
+        val detached = host != null && host.spatialFrame == null &&
+            (if (slidingGlass && walls.any { it.planeId == host.planeId && it.supportPoints.isNotEmpty() })
+                !withAnchor.supportedByMesh(walls)
+             else !host.contains(withAnchor.anchor) && !withAnchor.supportedByMesh(walls))
         val next = if (detached) {
             host?.frameOn(knownSurfaces)?.let { withAnchor.floating(it) } ?: withAnchor.copy(host = null)
         } else withAnchor
@@ -384,18 +399,21 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
      * 适配层 / 平板负责选"哪面墙、落在墙上的哪一点"；这里只做两件纯逻辑的事：
      * ① 校验目标点真的在目标墙的矩形内；② 按 `目标点 − 当前重心` 平移几何、写入新的 `host`。
      *
-     * 为什么要求重心在墙内：`host` 的语义是"这扇窗由这面墙承载"，而 ADR-0006 D10 用
-     * 重心是否在墙内判断承载关系。允许把重心放到墙外再写 `host`，等于造出一个
-     * 自相矛盾的记录（附着但按规则该脱离），渲染与融合都会各读各的。
+     * 平板直接选点仍要求重心在墙内。只有经过三点判定的抓握落点可跨出连续段。
      *
      * @param id 舷窗 id
      * @param host 目标墙面（当前扫描里的真实尺寸）
      * @param targetAnchor 目标重心（米，目标墙的平面坐标）
      * @return 见 [WindowAttachResult]
      */
-    fun canAttach(id: Long, host: HostPlane, anchor: Point2): Boolean {
+    internal fun canAttach(id: Long, snap: WallSnap) =
+        canAttach(id, snap.surface.hostPlane, snap.planeAnchor, snap.meshSupported)
+
+    fun canAttach(id: Long, host: HostPlane, anchor: Point2) = canAttach(id, host, anchor, false)
+
+    private fun canAttach(id: Long, host: HostPlane, anchor: Point2, meshSupported: Boolean): Boolean {
         val record = registry.find(id) ?: return false
-        if (!host.contains(anchor)) return false
+        if (!meshSupported && !host.contains(anchor)) return false
         if (record.isVirtual || host.frameOn(knownSurfaces) != null) return true
         val delta = anchor - record.anchor
         return !collides(
@@ -403,9 +421,17 @@ class PortholeEditSession(private val registry: PortholeRegistry) {
         )
     }
 
-    fun attachWindowTo(id: Long, host: HostPlane, targetAnchor: Point2): WindowAttachResult = mutating {
+    internal fun attachWindowTo(id: Long, snap: WallSnap) =
+        attachWindowTo(id, snap.surface.hostPlane, snap.planeAnchor, snap.meshSupported)
+
+    fun attachWindowTo(id: Long, host: HostPlane, targetAnchor: Point2) =
+        attachWindowTo(id, host, targetAnchor, false)
+
+    private fun attachWindowTo(
+        id: Long, host: HostPlane, targetAnchor: Point2, meshSupported: Boolean,
+    ): WindowAttachResult = mutating {
         val record = registry.find(id) ?: return@mutating WindowAttachResult.NOT_FOUND
-        if (!host.contains(targetAnchor)) return@mutating WindowAttachResult.OUT_OF_WALL
+        if (!meshSupported && !host.contains(targetAnchor)) return@mutating WindowAttachResult.OUT_OF_WALL
         val delta = targetAnchor - record.anchor
         val moved = when (record.state) {
             PortholeState.REAL -> record.copy(outline = record.outline.map { it + delta })

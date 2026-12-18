@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.pico.spatial.core.container.SpatialViewContent
 import com.pico.spatial.core.ecs.Entity
+import com.pico.spatial.core.ecs.resource.TextureResource
 import com.pico.spatial.ui.platform.containers.SpatialNavigator
 import com.spacetraveler.browser.adapter.BrowserWindowOwner
 import com.spacetraveler.hud.HudLaunchDefaults
@@ -20,6 +21,8 @@ import com.spacetraveler.room.RoomScanOutcome
 import com.spacetraveler.room.RoomScanPhase
 import com.spacetraveler.sound.adapter.LaunchMusic
 import com.spacetraveler.tablet.PortholeEditorHost
+import com.spacetraveler.tutorial.TutorialScene
+import kotlinx.coroutines.CancellationException
 
 /** 启动和进舱复用同一 SpatialView，不跨 Stage 搬追踪坐标。 */
 internal class LaunchScene {
@@ -35,9 +38,18 @@ internal class LaunchScene {
         private set
     var finished by mutableStateOf(false)
         private set
-    var assetsReady = false
+    var startTutorial by mutableStateOf(true)
+        private set
+    var teaching by mutableStateOf(false)
+        private set
+    var tutorial: TutorialScene? = null
+        private set
+    private var sky: TextureResource? = null
+    private var paused = false
     private var soundReady = false
     private var rig: LaunchRig? = null
+    private var tutorialTablet: Entity? = null
+    private var tutorialConsole: Entity? = null
     private var mount: (() -> Unit)? = null
     private var navigator: SpatialNavigator? = null
     private var openedCredits = false
@@ -45,7 +57,7 @@ internal class LaunchScene {
     private var blackMs = 0L
 
     fun attach(
-        context: Context, content: SpatialViewContent, panel: Entity?,
+        context: Context, content: SpatialViewContent, panel: Entity?, tablet: Entity?, console: Entity?,
         editor: PortholeEditorHost, navigator: SpatialNavigator?, bind: () -> Unit,
     ) {
         this.navigator = navigator
@@ -53,6 +65,8 @@ internal class LaunchScene {
         editor.stageFrame = StageToContentFrame(content)
         music.start(context.assets)
         rig = LaunchRig(context, content, checkNotNull(panel))
+        tutorialTablet = tablet
+        tutorialConsole = console
         Log.i("SpaceTraveler", "LAUNCH: 开场就绪")
     }
 
@@ -77,9 +91,43 @@ internal class LaunchScene {
         Log.i("SpaceTraveler", "LAUNCH: 进入游戏")
     }
 
-    suspend fun preload(editor: PortholeEditorHost) {
-        editor.prepareLaunch(checkNotNull(rig).content)
+    fun toggleTutorial() {
+        if (timeline.canEnter) startTutorial = !startTutorial
+    }
+
+    fun supplySky(texture: TextureResource) {
+        if (!finished) sky = texture
+    }
+
+    fun pauseTutorial(editor: PortholeEditorHost) {
+        paused = true
+        if (teaching) {
+            tutorial?.pause()
+            editor.tutorialCabin.reset()
+        }
+    }
+
+    fun resumeTutorial() {
+        paused = false
+    }
+
+    suspend fun preload(context: Context, editor: PortholeEditorHost) {
+        val content = checkNotNull(rig).content
+        editor.prepareLaunch(content)
         if (editor.initialFlightSave == null) editor.flightSound?.opening?.prepare()
+        if (startTutorial) {
+            try {
+                val lesson = TutorialScene(context, content, tutorialTablet, tutorialConsole,
+                    editor.immersiveChartHost.tutorialPreview())
+                tutorial = lesson
+                lesson.prepare(context)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("SpaceTraveler", "TUTORIAL: 预载失败，直接进舱", e)
+                closeTutorial()
+            }
+        }
         soundReady = true
     }
 
@@ -93,20 +141,38 @@ internal class LaunchScene {
             editor.supplyRoom(RoomScanOutcome.noWall(RoomScan("none://timeout", emptyList())))
         }
         val completed = if (!loading) 0f else when {
-            !assetsReady -> .18f
+            sky == null -> .18f
             !soundReady -> .48f
             editor.roomScanStatus.phase == RoomScanPhase.SCANNING -> .68f
             !editor.launchModelsReady && elapsed < 12000 -> .87f
             else -> 1f
         }
         val placed = blackMs != 0L && (editor.cabinPlaced || now - blackMs > 10000L)
-        timeline.step(dt, completed, placed)
+        if (!teaching) timeline.step(dt, completed, placed)
         panelAmount = timeline.panel
         ringVisible = timeline.ring
         progress = timeline.progress
         ringAlpha = timeline.ringAlpha
         if (ringVisible) ringAngle = (timeline.age * 120f) % 360f
         val viewer = editor.baseViewerPose()
+        // 在全黑与装配之间运行独立练习。延后创建飞行会话，避免正式设备抢手势或写存档。
+        val lesson = tutorial
+        if (timeline.black && lesson != null) {
+            if (!teaching) {
+                teaching = true
+                music.fadeOut(now)
+            }
+            music.updateVolume()
+            layer.render(viewer, timeline, dt, teaching = true)
+            if (paused) return
+            try {
+                if (!lesson.tick(editor.tutorialCabin, viewer, checkNotNull(sky), dt)) return
+            } catch (e: Exception) {
+                Log.e("SpaceTraveler", "TUTORIAL: 演示中断，恢复进舱", e)
+            }
+            editor.tutorialCabin.reset()
+            closeTutorial()
+        }
         layer.render(viewer, timeline, dt)
         if (timeline.black && blackMs == 0L) {
             blackMs = now
@@ -133,7 +199,17 @@ internal class LaunchScene {
         releaseVisuals()
     }
 
+    private fun closeTutorial() {
+        teaching = false
+        tutorial?.close()
+        tutorial = null
+    }
+
     private fun releaseVisuals() {
+        closeTutorial()
+        sky = null
+        tutorialTablet = null
+        tutorialConsole = null
         rig?.close()
         rig = null
         navigator = null

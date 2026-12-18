@@ -184,6 +184,8 @@ adb shell am start -n com.spacetraveler/.platform.LaunchActivity --ez com.spacet
 
 ## 9. 持续扫描与稳定确认
 
+**2026-12-18 补充**。抓住舷窗时，应用内抓握状态驱动每秒一次的串行轮询，成功采样后立即发布所有合格新墙和新点。未抓握时沿用 10 秒新增确认。仅已贴墙真窗覆盖的区域保留 20 秒删除确认，暂停或读取中断不累计。比较前将窗形转换到原始扫描空间，发布后将墙心和支撑点统一转换到内容空间。网格到期只影响吸附候选，原位舷窗的坐标、星空和开孔独立保留。预览和释放按[真实窗形内的三点支撑](../design/porthole-editor.md#61-判定)选墙。
+
 **2026-12-16 已采纳并实现，真机回正待验。** 开发人员要求玩家进入新房间后能识别新墙，临时遮挡不能反复改变已有布置。[持续环境检测](../design/porthole-editor.md#601-持续环境检测)给出时间和交互规则。
 
 **决定一，持续采样，分对象确认。** `UniverseStage` 仅在前台运行一个串行的 [RoomMonitor](../../app/src/main/java/com/spacetraveler/room/adapter/RoomMonitor.kt)。网格按当前头显所在的地板区域收敛，未命中地板时保留候选墙。网格没有可用墙才用平面识别补充。首扫允许为空。空间权限被拒后保留手动重试入口，恢复轮询不会反复弹出同一次权限请求。
@@ -193,5 +195,9 @@ adb shell am start -n com.spacetraveler/.platform.LaunchActivity --ez com.spacet
 **决定二，分开维护可选墙面和已放置舷窗。** `PortholeEditorHost` 更新可选面和遮挡节点，保留注册表和场景。`PortholeEditSession` 保存旧窗需要的平面坐标系。[RoomMeshOccluder](../../app/src/main/java/com/spacetraveler/room/adapter/RoomMeshOccluder.kt) 只替换发生变化的节点，移动或删除窗后从已确认的网格恢复旧开孔。启动时的恢复另见 [ADR-0006 §8](ADR-0006-porthole-custom-shape.md#8-真实窗分层与虚拟窗合并)。
 
 **决定三，已有场景的房间更新独立于星空贴图（2026-12-17，已实现）。** 12 月 16 日真机排查发现，退出疾驰档释放母星系贴图后，扫描仍在继续，承载面列表却停在旧版本。[`PortholeEditorHost`](../../app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt) 仅在首次创建 `PortholeSpace` 时等待贴图。已有场景可直接接收已确认的房间数据，无需重建场景或手动重扫。保留扫描与应用两个序号，便于区分采样停滞、应用延迟和墙面未通过准入。现场验证边界见[持续环境检测](../design/porthole-editor.md#601-持续环境检测)。
+
+**决定四，复用未变化的墙面计算结果（2026-12-18，已实现）。** [RoomMonitor](../../app/src/main/java/com/spacetraveler/room/adapter/RoomMonitor.kt) 串行读取锚点，在后台计算墙面。相对上次计算时的头部位置偏移小于 1 cm，且网格数量、顺序、ID、语义、几何指纹、位姿与边界一致时，复用 `RoomScan.fromMesh` 的结果。平面数据和缺失计时仍逐轮更新。[WallSamples](../../app/src/main/java/com/spacetraveler/room/WallSamples.kt) 保留顶点，按三角形高度在内部补点，减少细长三角形的重复采样。
+
+[模拟器持窗记录](../changes/2026-12-18-wall-support.md)中，连续 8 轮采样起点间隔 1000 至 1031 ms，单轮耗时 182 至 270 ms。单轮耗时包含等待读取的时间，不能换算成渲染帧耗时。尚无同场景更新前后的平均帧率、1% Low 或真机对照数据。
 
 **回正信号的局限。** 当前使用的头姿接口未找到直接回正回调。连续两帧间隔在 1 至 150 ms 内，位移大于 20 cm 或前向量点积小于 0.94 时，额外请求扫描并清除缓存的坐标原点。恢复前台也会重新采样。快速动作可能多触发一次，小幅回正可能只由周期采样覆盖。这两条路径都保留稳定确认。相关测试见 [StableRoomTest](../../app/src/test/java/com/spacetraveler/room/StableRoomTest.kt)。

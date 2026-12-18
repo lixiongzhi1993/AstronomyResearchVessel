@@ -270,6 +270,8 @@ R2 探针又在绑定宿主时自己调了一次 `addPortalShapeProbes()`，再�
 
 **决定一，用稳定编号确定让位顺序。** 恢复布置、换墙和手动放置共用 `separateRealWindows`。让位方向取窗的法线朝玩家的一侧，由窗 ID 决定哪扇移动。这样读档顺序和抓取顺序都不会改变结果，也不需要每帧做刚体模拟。贴墙状态由 `host` 及其 `spatialFrame` 共同表达，能保留被挤出窗的准确位姿。
 
-**决定二，先合并，再判定吸附。** 自由平面是二维运算的参考面。`finishPlane` 将附近共面的真窗投影到编辑平面，按重叠连通组调用 `MergePlanner`。用结果的重心判墙可以避免临时网格边界拒绝有效的大窗。完成、分层和更新注册表共用一次历史记录，失败保留原布置。
+**决定二，先合并，再判定吸附。** 自由平面是二维运算的参考面。`finishPlane` 将附近共面的真窗投影到编辑平面，按重叠连通组调用 `MergePlanner`。用合并后的实际轮廓判断网格支撑，保留重心作为摆放基准，允许大窗跨过漏扫区域。无网格平面沿用[重心判定](../design/porthole-editor.md#61-判定)。完成、分层和更新注册表共用一次历史记录，失败保留原布置。
 
 **决定三，保留未确认摆放的原始记录。** 启动失配时，展示用的悬空位姿与原墙存档分开，避免一次漏扫永久覆盖上次摆放。期间重扫只改可选墙面。玩家实际移动或删除后才按新布置保存。见 [PortholeEditSession](../../app/src/main/java/com/spacetraveler/window/session/PortholeEditSession.kt)、[PortholePlacement](../../app/src/main/java/com/spacetraveler/window/session/PortholePlacement.kt) 和 [PortholePlacementTest](../../app/src/test/java/com/spacetraveler/window/session/PortholePlacementTest.kt)。
+
+**决定四，运行中分开维护可吸附面与已装窗的坐标系（2026-12-18，已实现）。** 重扫可能改变墙面包围盒的中心。为避免原窗跟着漂移，`PortholePlacement.kt` 中的 `HostSurface.inMountedFrame` 把同一平面的新覆盖区域换算到原坐标系。缺失区域过期后，`session.walls` 停止提供该处的吸附候选，`framesByPlane` 仍为原窗的显示、开孔与再次抓取保留定位。原窗移开后按当时的墙面重新判定。见[持续环境检测](../design/porthole-editor.md#601-持续环境检测)。

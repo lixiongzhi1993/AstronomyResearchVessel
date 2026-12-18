@@ -15,6 +15,8 @@ import com.spacetraveler.room.describe
 import com.spacetraveler.room.floorReferenceYOf
 import com.spacetraveler.room.merged
 import com.spacetraveler.room.rejection
+import com.spacetraveler.room.sampleTriangle
+import com.spacetraveler.room.withWallFragments
 import kotlin.math.abs
 
 /**
@@ -115,7 +117,7 @@ fun RoomScan.Companion.fromMesh(
 
             val unitNormal = canonicalizeNormal(normal)
             val planeOffset = Vec3.dot(unitNormal, a)
-            val cluster = clusters.firstOrNull { it.accepts(unitNormal, planeOffset) }
+            val cluster = clusters.firstOrNull { it.accepts(unitNormal, planeOffset, dominant) }
                 ?: WallCluster(unitNormal, planeOffset).also { clusters += it }
             cluster.absorb(a, b, c, area, planeOffset, dominant)
         }
@@ -123,12 +125,15 @@ fun RoomScan.Companion.fromMesh(
 
     // 收敛到玩家所在的这一间屋：网格锚点覆盖整套房，不收敛会挑到隔壁房间的墙。
     val room = floorRects.firstOrNull { it.contains(viewer.x to viewer.z) }
-    val walls =
-        clusters
-            .filter { it.isUsableWall() }
-            .filter { room == null || room.contains(it.centerXZ()) }
-            .map { it.toWallPlane(viewer) }
-            .sortedByDescending { it.halfWidth * it.halfHeight }
+    val walls = mutableListOf<WallPlane>()
+    val fragments = mutableListOf<WallPlane>()
+    for (cluster in clusters) {
+        val main = cluster.isUsableWall()
+        if (!main && !cluster.isWallFragment()) continue
+        if (room != null && !room.contains(cluster.centerXZ())) continue
+        (if (main) walls else fragments).add(cluster.toWallPlane(viewer))
+    }
+    walls.sortByDescending { it.halfWidth * it.halfHeight }
 
     // 地板 / 天花板各挑一块：优先包住玩家脚下原点的那块（同一间屋），否则取最大的。
     // 先过**准入**（缺口 #32）：桌面 / 床面被误标成 FLOOR 时比最低地板高出一截，
@@ -150,7 +155,7 @@ fun RoomScan.Companion.fromMesh(
         TAG_MESH_SCAN,
         "MESH-SCAN: anchors=$anchorCount structural=${anchorCount - skippedAnchors} " +
             "triangles=$triangleCount vertical=$verticalTriangleCount " +
-            "clusters=${clusters.size} walls=${walls.size} " +
+            "clusters=${clusters.size} walls=${walls.size} fragments=${fragments.size} " +
             "horizontal=${horizontalSurfaces.size} room=${room?.describe() ?: "unknown"}",
     )
     if (verbose) walls.forEach { Log.i(TAG_MESH_SCAN, "MESH-SCAN: ${it.describe()}") }
@@ -162,6 +167,7 @@ fun RoomScan.Companion.fromMesh(
             horizontalSurfaces = horizontalSurfaces,
         )
         .merged()
+        .withWallFragments(fragments)
 }
 
 /**
@@ -200,7 +206,7 @@ private fun pickHorizontal(
  * ## 为什么记录连续区间而不是 min/max
  *
  * 一面 11 m 长的墙上可能隔着门洞、走廊。只记 min/max 会让窗心落到"包围盒里有、实际没网格"
- * 的空档。这里按三角形 u 区间合并出**最长的一段连续墙面**，窗只装在这段上。
+ * 的空档。默认布局仍取最长连续墙段，手动吸附读取全部实测支撑点。
  *
  * ## 坐标
  *
@@ -228,22 +234,22 @@ private class WallCluster(
     /**
      * 每个语义标签吃了多少个三角形（缺口 #32）。
      *
-     * 一个簇可能夹着墙皮与门扇（两种锚点落在同一个平面上），
-     * 所以"这面墙是什么"要按**占多数的语义**算，而不是取第一个三角形的标签 ——
-     * 后者会被"先遇到的碎片"决定，同一间屋扫两次可能给出两种结论。
+     * 门窗与可用墙皮分簇。同一可用簇内按多数票区分 WALL 和无标签网格。
      */
     private val semanticTriangleCounts = mutableMapOf<String, Int>()
 
     /** 每个三角形的 u/v 矩形（米）：`[uMin, uMax, vMin, vMax]`。用于合并连续段 + 覆盖率校验。 */
     private val triangleRects = mutableListOf<FloatArray>()
+    private val points = linkedSetOf<Vec3>()
 
     /**
      * 同簇判据：法线夹角约 14° 内 + 离**参考平面**不超过 [PLANE_DISTANCE_TOLERANCE_M]。
      *
      * 与参考平面比而不是与均值比，所以误差不会累积。
      */
-    fun accepts(otherNormal: Vec3, otherOffset: Float): Boolean =
-        Vec3.dot(normal, otherNormal) > NORMAL_DOT_EPSILON &&
+    fun accepts(otherNormal: Vec3, otherOffset: Float, semantic: String): Boolean =
+        (semantic in EXCLUDED_SURFACES) == semanticTriangleCounts.keys.any { it in EXCLUDED_SURFACES } &&
+            Vec3.dot(normal, otherNormal) > NORMAL_DOT_EPSILON &&
             abs(referenceOffset - otherOffset) < PLANE_DISTANCE_TOLERANCE_M
 
     /**
@@ -256,6 +262,7 @@ private class WallCluster(
         offsetSum += offset
         triangleCount++
         areaSum += area
+        if (semantics !in EXCLUDED_SURFACES) points.sampleTriangle(a, b, c)
         semanticTriangleCounts[semantics] = (semanticTriangleCounts[semantics] ?: 0) + 1
 
         val ua = Vec3.dot(right, a)
@@ -321,7 +328,15 @@ private class WallCluster(
             )
         }
 
-    /** 面积、宽度、高度三项都达标才算"一面能装东西的墙"。 */
+    /** 优先沿用大墙坐标系，避免微小边条改变已有窗的平面标识。 */
+    fun isWallFragment(): Boolean {
+        if (points.size < 3) return false
+        if (dominantSemantic() == "WALL") return true
+        // 无标签大墙即使被缺口打断也保留，避免把小件家具单独当墙。
+        return areaSum >= MIN_WALL_AREA_M2 && vMax - vMin >= MIN_WALL_HEIGHT_M &&
+            triangleRects.maxOf { it[1] } - triangleRects.minOf { it[0] } >= MIN_WALL_WIDTH_M
+    }
+
     fun isUsableWall(): Boolean {
         val span = coveredSpan() ?: return false
         return areaSum >= MIN_WALL_AREA_M2 &&
@@ -369,6 +384,7 @@ private class WallCluster(
             halfWidth = halfWidth,
             halfHeight = halfHeight,
             semantics = "${dominantSemantic()}(mesh)",
+            supportPoints = points.toList(),
             // 补丁坐标相对墙心：center 由 (meanOffset, uCenter, vCenter) 构成，
             // 所以 `dot(right, center)` / `dot(surfaceUp, center)` 就是这两个参数
             patches =
@@ -484,6 +500,7 @@ private fun canonicalizeNormal(normal: Vec3): Vec3 {
  * 语义明确的家具（`CABINET` / `SOFA` / `TABLE`…）直接排除；竖直面判据；面积/宽高阈值。
  */
 private val STRUCTURAL_SEMANTICS = setOf("WALL", "DOOR", "WINDOW", "UNKNOWN", "NONE")
+private val EXCLUDED_SURFACES = setOf("DOOR", "WINDOW")
 
 /** 地板的语义名，用于界定"玩家所在的这一间屋"与水平承载面。 */
 private const val SEMANTIC_FLOOR = "FLOOR"

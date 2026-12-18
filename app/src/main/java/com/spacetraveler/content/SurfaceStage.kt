@@ -488,6 +488,7 @@ private class SurfaceWorldScene(
         drainDebugCommands()
         tickSceneObjectLog()
         val rig = rig ?: return
+        eyeRay.start() // 首次授权在 build 之后完成，提供者内部限频。
         val pose = contentHeadPose()
         val tick =
             ProbeMeter.measure("surface.rigUpdate") {

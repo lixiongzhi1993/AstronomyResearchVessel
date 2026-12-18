@@ -99,7 +99,7 @@ class GazePipeline {
             direction = direction,
             hasEyeData = eyeGaze != null,
             stabilized = stabilized,
-            originSource = origin.source,
+            originSource = if (stabilized == null || stabilized.degraded) GazeOriginSource.HUD_EYE else origin.source,
             originDeltaM = origin.deltaM,
             eyeTimestampMs = eyeGaze?.timestampMs ?: 0L,
             edgeMessage = edgeMessage,

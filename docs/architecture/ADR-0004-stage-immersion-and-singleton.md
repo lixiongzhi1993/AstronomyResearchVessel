@@ -100,6 +100,12 @@
 
 交互时序与验收画面见[核心体验 §0.3](../design/core-experience.md#03-启动与进舱)。
 
+### 3.2 教程与正式座舱的隔离
+
+**决定一，延后装配正式座舱（2026-12-18，已实现）。** [LaunchScene](../../app/src/main/java/com/spacetraveler/content/LaunchScene.kt) 在同一个 Stage 内先运行独立练习，结束或跳过后再创建正式飞行会话。练习复用舷窗、星图、平板与驾驶组件的资源，平板和仪表台只展示界面。这样能避免进程中断时留下练习数据，也省去退出时用备份覆盖存档的风险。
+
+**决定二，由项目物体拒绝无关输入（已实现）。** [TutorialInteraction](../../app/src/main/java/com/spacetraveler/tutorial/TutorialInteraction.kt) 默认只允许观看，按当前台词开放对应练习动作。教学控制按钮始终独立接收点击。全程保留系统手眼交互设置，避免异常退出影响后续操作。具体时序见[新手教程](../design/core-experience.md#从新手教程开始)。
+
 ## 4. 决案：**不做沉浸度**（2026-10-30 已拍板）
 
 产品决策原文要点：

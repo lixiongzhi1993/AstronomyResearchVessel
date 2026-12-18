@@ -1,11 +1,15 @@
 package com.spacetraveler.window.session
 
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.room.WallPatch
+import com.spacetraveler.room.WallPlane
+import com.spacetraveler.room.onWall
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.render.PlaneFrame
+import com.spacetraveler.window.render.SnapFootprint
 import com.spacetraveler.window.render.autoSnapTarget
 import com.spacetraveler.window.shape.Point2
 import kotlin.math.abs
@@ -28,6 +32,11 @@ internal fun restoreWindows(
     onMissing: (PortholeRecord, PortholeRecord) -> Unit = { _, _ -> },
 ): List<PortholeRecord> {
     val reconciled = PortholeRegistryCodec.reconcileHosts(saved, surfaces.map { it.hostPlane })
+        .mapIndexed { i, record ->
+            val original = saved[i]
+            if (record.host != null || !original.supportedByMesh(surfaces)) record
+            else record.copy(host = surfaces.first { it.planeId == original.host?.planeId }.hostPlane)
+        }
     val missing = reconciled.count { it.host == null && !it.isVirtual }
     // Leave room for successive 10 cm steps even if several walls are missing.
     val front = inFrontOfViewer(eye, direction, .85f + (missing - 1).coerceAtLeast(0) * STACK_STEP_M)
@@ -43,6 +52,25 @@ internal fun restoreWindows(
 }
 
 private const val STACK_STEP_M = .10f
+
+/** 同一平面补扫后的包围盒中心可能移动。已贴窗使用原基准，重投影新补丁而不搬动窗。 */
+internal fun HostSurface.inMountedFrame(original: PlaneFrame?): HostSurface {
+    if (original == null || original == frame || !isWall) return this
+    val from = WallPlane(frame.originM, frame.normalAxis, frame.halfWidthM, frame.halfHeightM)
+    val to = WallPlane(original.originM, original.normalAxis, original.halfWidthM, original.halfHeightM)
+    val local = patches.ifEmpty {
+        listOf(WallPatch(-from.halfWidth, from.halfWidth, -from.halfHeight, from.halfHeight))
+    }.map { it.onWall(from, to) }
+    return copy(frame = original, hostPlane = original.toHostPlane(planeId), patches = local)
+}
+
+/** 跨越扫描缺口的舷窗允许重心落在最长连续段以外，仍必须由原墙承载。 */
+internal fun PortholeRecord.supportedByMesh(surfaces: List<HostSurface>): Boolean {
+    val frame = surfaces.firstOrNull { it.planeId == host?.planeId && it.isWall }?.frame ?: return false
+    val snap = autoSnapTarget(frame.toWorld(anchor), frame.normalAxis, surfaces,
+        footprint = SnapFootprint(frame, regionPolygons(this))) ?: return false
+    return snap.meshSupported && snap.surface.planeId == host?.planeId
+}
 
 internal fun HostPlane.frameOn(surfaces: List<HostSurface>) =
     spatialFrame ?: surfaces.firstOrNull { it.planeId == planeId }?.frame
@@ -88,7 +116,8 @@ internal fun separateRealWindows(
 /** Run after union, since the new centroid may be off the wall or inside a different patch. */
 internal fun PortholeRecord.snapAfterUnion(walls: List<HostSurface>): PortholeRecord {
     val frame = host?.spatialFrame ?: return this
-    val snap = autoSnapTarget(frame.toWorld(anchor), frame.normalAxis, walls.filter { it.isWall }) ?: return this
+    val snap = autoSnapTarget(frame.toWorld(anchor), frame.normalAxis, walls.filter { it.isWall },
+        footprint = SnapFootprint(frame, regionPolygons(this))) ?: return this
     val target = snap.surface
     // 保持编辑平面内的旋转与原轮廓尺寸，避免倾斜吸附时的正投影压扁图形。
     val right = frame.rightAxis

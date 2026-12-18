@@ -2107,6 +2107,78 @@
     "fingerprint": "e80f1170875ccd1e1196d862daa2976c62c049c1396eaa7af1b4b0bbcacda91b",
     "sha256": "f0702cde30e380391bfd31e3e67aa1175e48553942fcab151fc1995fce7e3617"
   },
+  "showhud": {
+    "fingerprint": "d806240141a44c2babc25534e3ccb73e7289799bb3d84df5f316f6dbc62fae2b",
+    "sha256": "07f6a8f836d9785fa90131a35897b335eacfc58a79be142868822c5282e65a1b"
+  },
+  "findinventory": {
+    "fingerprint": "792ea513dc03b5bcc19f490194dda975ff47eb38718893bead483394a2696b63",
+    "sha256": "803a0ea146a2e57ca557daac14186616ae40976558d6211c8ccc248e31461cad"
+  },
+  "gettablet": {
+    "fingerprint": "4c50cbdcc4cc76cd2909cb66847c62af33029904ad2c3dc328121ff94d29fabf",
+    "sha256": "d88dc3cf179eff428daf61f11906f3d5da8a84f6e47e70c862c69027d8f85e13"
+  },
+  "getchart": {
+    "fingerprint": "581b33d674c2b09b7cdf8c536fc9f9122855531bc5c6cf40452c6ef1b5cc3166",
+    "sha256": "15734cf96c2ecd4119f16d159968fde02833041a8053f77822d8864fc45841e3"
+  },
+  "getgear": {
+    "fingerprint": "ba66a9c97d4e4f870a57c7043ee704aa6b567c917c8c095decfbd486b7b719e0",
+    "sha256": "ffd723446a1c7f3423cfbca1c175b09402e78aa1ae31a4e8ac4582914dd1c562"
+  },
+  "newwindow": {
+    "fingerprint": "74d3967c99c8a95afdad9f67d94dff0f27018b21c9e4c8d55e46e74dd3b7edcb",
+    "sha256": "f277edbda115773fa66338c1a7ca3c7a57348d93e90560a2059d25180b77732f"
+  },
+  "showanchor": {
+    "fingerprint": "7f6f9c735104e4394f42fd2ba119f4f2fde6500f43034ce27e67b51832e23708",
+    "sha256": "4468ed552558f581c5fce72d69837775f338c27a478e783eaebc7722f35565d2"
+  },
+  "startlesson": {
+    "fingerprint": "8955f0849b9f8ab9acd1dcee78914d03d4b0f549a1d359521abde07f98abce55",
+    "sha256": "ef55f1ec0d968b485e76f94f43ccfb0e63626b12ed83fb4544d8abae02f0d947"
+  },
+  "omitlesson": {
+    "fingerprint": "697ae407c6ec2a87e989f17b0e5cc1eee7e0d66f2e25e98bbcf370143fb8f73f",
+    "sha256": "0f06f04f9290991d3caf51122934e99535d19e20731a52e4e12fa998c10bad07"
+  },
+  "resetlesson": {
+    "fingerprint": "cd9d2787820a9ba4869e7b275222a3a4a5ab21ef5fcb509bc5cd1d78d176809a",
+    "sha256": "41a828a3cb236d12c3ed587eec8968ac430e7029cede8d2fc39d1d8d0efc3a49"
+  },
+  "repeatlesson": {
+    "fingerprint": "553b43453515e4fe78e22bb00790239ad7430bde60d303aeb2a8907dac7722ea",
+    "sha256": "f3015afc685e6b60b1bf656ea5a9a47b25808873318bd42ce9091731a72359d6"
+  },
+  "skiplesson": {
+    "fingerprint": "59b30ba21b05e8ef2d6594c73a543c7d05fc1767f4cf39b76be212c09a11a888",
+    "sha256": "aab89f1ca77013e84a4bcc4282a288aa62fe86f6671d8700f9fa21b9edc124eb"
+  },
+  "liftwindow": {
+    "fingerprint": "c6e224baccc8170a2086b0c9327ac6ca8f4b95620fa3b75ba265e2cbcc502d82",
+    "sha256": "86d4655514507bae509f19aa8e76a39d0c617e931b05ee35098a56878cb7ab1e"
+  },
+  "pinchwindow": {
+    "fingerprint": "9bfa846b613b7acff623db59d8c35bf072c4e8d2abc189e384c38189a27ac649",
+    "sha256": "d86c09b96e575eb9c6b9675e0fa8aceb699256f1108d5b124b16a39f9b3f8f2c"
+  },
+  "greenwindow": {
+    "fingerprint": "580b4da86e8ff9d1e2763a5ad79492b4c36ccdc8ffbe29b9cfe2dffba3603c62",
+    "sha256": "08a4d80f7050bbc79a3ad04a49f8ecdfd0431591efa306fb954cfff3ef6c91b4"
+  },
+  "realwindow": {
+    "fingerprint": "a0e1fea7dbc056f5602313c749df3984cf508ecd02de4b4cadc5719542bd8a14",
+    "sha256": "634044fbfc6fcf964037248d2d8e5a8eda889162a0df9d5a4fada4c010259671"
+  },
+  "shipanchor": {
+    "fingerprint": "482a7a123974fadb2e8d5e4aef8ce5f45254564415adc958cbc0964bd6bc3bba",
+    "sha256": "f536645103e82622fb15744d98a8b906a130dbcf4a8910780cfdabc18f1d3086"
+  },
+  "turnanchor": {
+    "fingerprint": "1233e6f200c283b29994e221abbee52fbaa59e2241b3800624b35717dd6bba7b",
+    "sha256": "1400cef272b5b5bf829e3a6c8757578e191e8426da7f148bcee63f84b7f2dad1"
+  },
   "home": {
     "fingerprint": "88114b95fc63c4685d8143bb488e2053f3465f9d873785f1f71923cfe8f91c7f",
     "sha256": "c342f12c6d6949c5986dec89b215c9a0d84ef2a9cd4a43862e433b4390782454"

@@ -2,12 +2,16 @@
 
 以下路径相对仓库根。先核对实际源码、最新 docs/testing、docs/requirements 与 docs/bugs。历史数字仅用于复现。若基线脚本尚未纳入发布提交，保留版本或摘要并从工具工作区使用，不能假设干净副本必有这些文件。
 
+## 全功能测试第一项「手眼交互评估」
+
+准备好原包和独立模拟器，按[项目规则](../../../../.cursor/rules/hand-eye-first-priority.mdc)先做代码分析、首装权限与输入验证，记录结论后再跑 A 组等后续用例。辅助回放和真机结果分列。当前日志中 `HAND: 已排队` 和 `EYE-RAY: 已排队` 表示进入队列。按权限名逐一核对 `PERMISSION: request`、系统弹窗、`PERMISSION: result`、授权回读和有效采样。
+
 ## 注意事项表
 
 | 日期 | 注意事项 | 判据 / 规避 |
 | --- | --- | --- |
-| 2026-12-18 | 真机首次安装后手势全部失效（握拳 / 捏合 / 剑指无反应）：`HAND_TRACKING` 是运行时权限，给 `HandPoseSource` 传 `applicationContext` 会导致 `findActivity()` 返回 null，权限弹窗永远不会出现（BUG-0411） | 安装前先查设备权限状态：`adb -s <serial> shell dumpsys package com.spacetraveler \| grep HAND_TRACKING`；未授权时首次进入舱内应出现 `HAND: 已请求 com.picovr.permission.HAND_TRACKING，等待授权`，授权后出现 `HAND: 手部追踪可用（26 关节）support=SUPPORTED` 且 `CABIN-GESTURE` 的 `手帧`/`有手` 持续增长。已授权可跳过申请。等待弹窗响应时允许短暂出现 `手部追踪=false 权限=未授予`，此时待验。用户拒绝记权限受限。找不到 Activity、未授权且进舱后未发起申请、点允许后仍未授权或授权后持续无有效手帧均判失败。数据通过后另验握拳、捏合、释放、剑指与手枪指向，逐项对照动作和交互结果。临时验证可用 `adb shell pm grant com.spacetraveler com.picovr.permission.HAND_TRACKING` 后重启 App（仅用于定位，不能替代修复后首次安装验证） |
-| 2026-12-18 | 眼追与手部权限分开验收。HUD 退回头朝向时，捏合可被识别但未命中注视目标 | 两项权限均未授予时开始，检查同次进舱能否依次完成授权。分别回读 HAND_TRACKING 和 EYE_TRACKING。确认 EYE-RAY 有可用样本、HUD-EYE 取 EYE_POSE。固定头部注视同一按钮并重复捏合松开，核对目标和实际动作。平台 GAZE_PINCH 与应用直接捏合分开统计。若重启才恢复，只记恢复，首次启动流程仍待排查。 |
+| 2026-12-18 | 真机首次安装后手势全部失效（握拳 / 捏合 / 剑指无反应）：`HAND_TRACKING` 是运行时权限，给 `HandPoseSource` 传 `applicationContext` 会导致 `findActivity()` 返回 null，权限弹窗永远不会出现（BUG-0411） | 安装前先查设备权限状态：`adb -s <serial> shell dumpsys package com.spacetraveler \| grep HAND_TRACKING`；未授权时首次使用手部应出现 `PERMISSION: request com.picovr.permission.HAND_TRACKING`，授权后出现 `HAND: 手部追踪可用（26 关节）support=SUPPORTED` 且 `CABIN-GESTURE` 的 `手帧`/`有手` 持续增长。已授权可跳过申请。等待弹窗响应时允许短暂出现 `手部追踪=false 权限=未授予`，此时待验。用户拒绝记权限受限。找不到 Activity、未授权且进舱后未发起申请、点允许后仍未授权或授权后持续无有效手帧均判失败。数据通过后另验握拳、捏合、释放、剑指与手枪指向，逐项对照动作和交互结果。临时验证可用 `adb -s <serial> shell pm grant com.spacetraveler com.picovr.permission.HAND_TRACKING` 后重启 App（仅用于定位，不能替代修复后首次安装验证） |
+| 2026-12-18 | 眼追与手部权限分开验收。HUD 退回头朝向时，捏合可被识别但未命中注视目标 | 两项权限均未授予时开始，检查同次进舱能否依次完成授权。分别回读 HAND_TRACKING 和 EYE_TRACKING。确认 EYE-RAY 有可用样本、HUD-EYE 标明眼追来源，排除头向和手柄回退。固定头部注视同一按钮并重复捏合松开，核对目标和实际动作。平台 GAZE_PINCH 与应用直接捏合分开统计。若重启才恢复，只记恢复，首次启动流程仍待排查。 |
 
 ## 构建与故障定位
 

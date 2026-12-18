@@ -155,9 +155,9 @@ ffmpeg -v quiet -i app/src/main/res/raw/sfx_takeoff_end.ogg -f f32le -ac 1 -ar 4
 
 ### 4.3 触发与播放范围（2026-12-16）
 
-启动星空出现时，从 `docs/musics/startsence/` 的《Wayfarer》《The Miracle of Flight》《Arcadia》中随机播放一首。停留到曲终会随机换到另一首，淡出期间曲终则停止。进入后台时暂停，回到前台时按实时时钟恢复音量。若淡出时间已过，直接释放播放器。启动曲不随天体定位，黑幕和圆环完全消失后用 10 秒线性淡出。
+启动星空出现时，从 `docs/musics/startsence/` 的《Wayfarer》《The Miracle of Flight》《Arcadia》中随机播放一首。停留到曲终会随机换到另一首，淡出期间曲终则停止。进入后台时暂停，回到前台时按实时时钟恢复音量。若淡出时间已过，直接释放播放器。启动曲不随天体定位，用 10 秒线性淡出。进入[新手教程](core-experience.md#从新手教程开始)时即开始淡出。未选教程时等到黑幕和圆环完全消失后开始。
 
-首次进入且无飞行存档时，揭幕完成后与启动曲交叉淡入，在地球方向播放一次 Scott Buckley 的《Age of Wonder》。使用原版 MP3，禁止循环，自然播完即释放。鸣谢见[开场离线页](../../app/src/main/assets/browser/credits.html)。读档进舱时只淡出启动曲。
+首次进入且无飞行存档时，正式座舱揭幕完成后在地球方向播放一次 Scott Buckley 的《Age of Wonder》。使用原版 MP3，禁止循环，自然播完即释放。鸣谢见[开场离线页](../../app/src/main/assets/browser/credits.html)。[启动场景](../../app/src/main/java/com/spacetraveler/content/LaunchScene.kt)仅在此时仍有可淡出的启动曲时安排交叉淡入。读档进舱时不播放《Age of Wonder》。
 
 行星系音乐只由真实跃迁抵达事件触发。预生成、恢复同一行星系存档和开场曲结束都不会触发它。唱片已经播放时跳过本次起播。
 

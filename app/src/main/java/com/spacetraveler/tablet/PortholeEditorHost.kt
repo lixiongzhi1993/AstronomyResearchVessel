@@ -312,6 +312,8 @@ import com.spacetraveler.hud.HudPanelSlot
 import com.spacetraveler.hud.HudPanelSpec
 import com.spacetraveler.navigation.HudPlanetRow
 import com.spacetraveler.hud.HudPointer
+import com.spacetraveler.hud.HudRayOrigin
+import com.spacetraveler.hud.selectHudPointer
 import com.spacetraveler.hud.HoverRaySource
 import com.spacetraveler.hud.HudRouteStopKind
 import com.spacetraveler.hud.hitAt
@@ -324,11 +326,9 @@ import com.spacetraveler.hud.hudBodyVisualOf
 import com.spacetraveler.hud.hudChainText
 import com.spacetraveler.hud.hudCoordinatesText
 import com.spacetraveler.hud.hudCursorPlacement
-import com.spacetraveler.hud.hudDeckClickAction
 import com.spacetraveler.hud.hudDeckEdgeLinePose
 import com.spacetraveler.hud.hudDeckHubPose
 import com.spacetraveler.hud.hudDeckPagesOf
-import com.spacetraveler.hud.hudDeckPick
 import com.spacetraveler.hud.hudDeckPickVisible
 import com.spacetraveler.hud.hudDeckSlotPose
 import com.spacetraveler.hud.hudEdgeLineRgb
@@ -730,8 +730,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /**
      * 宿主原始上下文（保留 Activity 包装链）：运行时权限申请必须靠它 `findActivity()`。
      *
-     * 不能给 [HandPoseSource] 传 [appContext]：`applicationContext` 往上找不到 Activity，
-     * 会让 `HAND_TRACKING` 的运行时申请被跳过（BUG-0411）。
+     * ⚠️ 警告（BUG-0411，发布阻断级，禁止删除 / 合并回 [appContext]）：
+     * 手眼交互可用性是本项目第一优先级。`applicationContext` 往上找不到 Activity，
+     * 会让 `HAND_TRACKING` 的运行时申请被静默跳过，真机首次安装后手势全部失效
+     * （1d93ced 与 2026-12-18 真机事故的修复点，见 `docs/bugs/BUG-0411-hand-tracking-permission-never-requested.md`）。
+     *
+     * 所有 [HandPoseSource] 构造点（[sampleCabinHand] / [debugInjectCabinGesture]）都必须传它；
+     * 后续重构不得把它替换成 [appContext]，也不得删掉这个字段。
      */
     private val hostContext: Context = context
 
@@ -1001,7 +1006,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     internal suspend fun watchRoom(context: Context) {
         stageFrame?.invalidateOrigin()
         val pose = ensureHeadPose()
-        roomMonitor.watch(context, roomScanRetryToken, { pose.current()?.positionM ?: Vec3.ZERO }) { outcome ->
+        roomMonitor.watch(context, roomScanRetryToken, { pose.current()?.positionM ?: Vec3.ZERO },
+            { cabinPortholeGrab.holdingWindow },
+            { stageFrame.mountedWindows(registry.snapshot(), session.framesByPlane) }) { outcome ->
             if (!usingDemoRoom || roomScanStatus.phase == RoomScanPhase.SCANNING) supplyRoom(outcome)
         }
     }
@@ -1111,7 +1118,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 所以换房间（重新扫描）不需要重建本对象。
      */
     private val companion: CompanionSystem? =
-        CompanionSystem.create(appContext, { birdNameSettings.name }) { scan?.horizontalSurfaces.orEmpty() }
+        CompanionSystem.create(hostContext, { birdNameSettings.name }) { scan?.horizontalSurfaces.orEmpty() }
 
     /**
      * 平板摆放帧的读取句柄（商城召唤物的定位基准：花 / 栖杆 / 唱片机落在平板旁边）。
@@ -1476,7 +1483,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private var cabinHandsFrame: List<HandFrame>? = null
 
     /**
-     * "捏合刚发生"是否还等着注入 HUD 点击（[sampleCabinHand] 置真，[flushHandClick] 清）。
+     * 下一帧要注入的点击类型。真实手势和调试命令均由 [flushHandClick] 在帧首消费。
      *
      * 为什么不就地注入：舱内一帧的次序是
      * `advanceCabinEgress`（出舱弹窗抢点击）→ `advanceCockpit`（采样手部）→ `updateHud`（四面板）。
@@ -1485,7 +1492,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 改到帧首注入（见 [flushHandClick]），它就与手柄扳机落在同一个排队位置：
      * 弹窗先抢、面板其次 —— 这正是 `advanceCabinEgress` 里那条顺序注释要求的次序。
      */
-    private var pendingHandClick = false
+    private var pendingHandClick: ClickKind? = null
 
     /** 手部数据源确认不可用（模拟器 / 没权限）：不再每帧重试创建。 */
     private var cabinHandUnavailable: Boolean = false
@@ -2598,8 +2605,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /**
      * 舷窗抓握（用户 2026-12-07 抓握规范 R5.4）。
      *
-     * 玻璃 = 即时抓握、只能沿当前墙面滑；外边框 = 自锁定 3 s、取下后跟手、
-     * 松手时离墙 ≤ 20 cm 且夹角 < 20° 自动吸附。状态机与几何全在同包的 [CabinPortholeGrab] 里，
+     * 玻璃沿墙滑动，外框锁定 3 s，实际移走后取下。松手按预览的三点支撑吸附。
+     * 抓握交给同包的 [CabinPortholeGrab]，
      * 宿主只负责每帧送手部数据、并在场景重建时把 [CabinPortholeGrab.detachedFrames]
      * 交给 `PortholeScene`（悬浮窗的空中坐标系）。
      */
@@ -4935,8 +4942,12 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         // ② 每 5 s 输出一次手势 / 点击 / 丢弃的计数（只在有活动的窗口输出，避免刷屏）。
         hudControllerRay.beginFrame()
         gestureStats.tick()
-        if (!pendingHandClick) return
-        pendingHandClick = false
+        val kind = pendingHandClick ?: return
+        pendingHandClick = null
+        if (kind == ClickKind.GAZE_PINCH) {
+            hudControllerRay.injectClick(ClickKind.GAZE_PINCH)
+            return
+        }
         // 申报 **DIRECT_PINCH**（近场直接捏合），不是 RAY_PINCH：
         // 这一下是**真实手部关节**判出来的捏合，与"手柄扳机"毫无关系。
         // 2026-12-09 真机 BUG-0325：申报成 RAY_PINCH 后，产品白名单
@@ -4958,7 +4969,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      *
      * 失败一律降级为空列表：没有手部追踪（模拟器 / 没权限）时不影响任何既有交互。
      */
-    internal fun sampleCabinHand(): List<HandFrame> {
+    internal fun sampleCabinHand(practice: Boolean = false): List<HandFrame> {
         cabinHandsFrame?.let { return it }
         // 调试手（`cabin hand ...`）优先：模拟器没有可动的手部关节，它是唯一能验
         // "抓住 → 跟手 → 跟手腕转"的输入。只替换输入，后面的分类 / 去抖 / 抓握全走产品路径。
@@ -4974,6 +4985,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         }
         val source =
             cabinHandSource
+                // ⚠️ 警告（BUG-0411，发布阻断级，禁止删除 / 改回 appContext）：
+                // 必须传 hostContext（保留 Activity 包装链），否则真机首次安装 HAND_TRACKING
+                // 运行时权限不弹窗，舱内捏合 / 握拳 / 剑指 / 手枪指向全部失效。
                 ?: runCatching { HandPoseSource(hostContext) }
                     .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 数据源创建失败 -> ${it.message}") }
                     .getOrNull()
@@ -5028,13 +5042,14 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val rightWasPinching = cabinFistKeys.rightPinch
         val leftWasPinching = cabinFistKeys.leftPinch
         val stable = cabinFistKeys.update(
-            rightFrame, leftFrame, retaining = grabOwner.get() != null || immersiveGestureTracker.isHolding,
+            rightFrame, leftFrame, retaining = practice || grabOwner.get() != null || immersiveGestureTracker.isHolding,
         )
         // 手势计数（2026-12-09）：采样结果 / 系统捏合 / 我们判出的捏合 / 稳定手势进入次数。
         // 先记样本再记手势，这样"这一帧有没有手"与"这一帧判没判出捏合"落在同一批窗口里。
         gestureStats.onHandSample(frames)
         gestureStats.onRawGesture(evidence.gesture)
         gestureStats.onStableGesture(stable)
+        if (practice) return frames
         // ---- 剑指竖直滑动（用户 2026-12-07 手势规范 / 2026-12-07 补充需求） ----
         // 手形用**稳定后**的语义（防抖动），掌心位置用原始几何：下滑 = 显示 HUD、上滑 = 隐藏 HUD。
         // 下滑的触发位移比上滑低 12.5%（向下更容易触发，用户要求灵敏度高 10–15%）。
@@ -5099,7 +5114,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 玩家视角同样是"没反应"，所以必须单独计数，不能和"没判出捏合"混在一起。
                 gestureStats.onSwordSuppressed()
             } else {
-                pendingHandClick = true
+                pendingHandClick = ClickKind.DIRECT_PINCH
                 Log.i(TAG_EDITOR_HOST, "CABIN-HAND: 捏合 → 排入一次点击（下一帧帧首注入，系统默认点击手势）")
             }
         }
@@ -5116,6 +5131,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun debugInjectCabinGesture(gesture: HandGesture?): String {
         val source =
             cabinHandSource
+                // ⚠️ 警告（BUG-0411，发布阻断级，禁止删除 / 改回 appContext）：
+                // 必须传 hostContext（保留 Activity 包装链），否则真机首次安装 HAND_TRACKING
+                // 运行时权限不弹窗，舱内捏合 / 握拳 / 剑指 / 手枪指向全部失效。
                 ?: runCatching { HandPoseSource(hostContext) }
                     .onFailure { Log.w(TAG_EDITOR_HOST, "CABIN-HAND: 注入用数据源创建失败 -> ${it.message}") }
                     .getOrNull()
@@ -8185,8 +8203,13 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 // 调试注入申报 GAZE_PINCH：产品白名单只放行平台那三种源
                 // （见 `InputSourceSwitch` 注释「调试注入用 ClickKind.GAZE_PINCH 就够」），
                 // 注入成 RAY_PINCH 会被白名单当"被关闭的源"丢掉（BUG-0325）。
-                hudControllerRay.injectClick(ClickKind.GAZE_PINCH)
-                "HUD: 已注入一次点击（调试 · GAZE_PINCH · 下一帧由产品消费路径认领）"
+                // 指令在 beginFrame 之前执行。此处直接注入会被当作上一帧未认领的点击清除。
+                if (pendingHandClick != null) {
+                    "HUD: 已有捏合等待处理，本次未重复注入"
+                } else {
+                    pendingHandClick = ClickKind.GAZE_PINCH
+                    "HUD: 已排队一次点击（调试 · GAZE_PINCH · 下一帧由产品消费路径认领）"
+                }
             }
             DebugCommand.ReleaseHudGrab -> releaseHudGrab()
             DebugCommand.HudStatus -> "HUD · ${hudStatusLine()}"
@@ -11458,9 +11481,9 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             roomScanStatus = if (scan.walls.isEmpty()) RoomScanStatus.of(scan)
                 else RoomScanStatus.noHostableWall(scan, WINDOW_WIDTH_M, WINDOW_HEIGHT_M)
         }
-        val surfaces = buildRoomSurfaces(scan, wall, viewer.eyeM)
+        session.walls = buildRoomSurfaces(scan, wall, viewer.eyeM).surfaces
+        val surfaces = RoomSurfaceSet(session.walls)
         roomSurfaces = surfaces
-        session.walls = surfaces.surfaces
         session.viewerEye = ::currentEyePositionM
         val options = surfaces.surfaces.map { PortholeWallOption(it.hostPlane, surfaceKindLabel(it.kind)) }
         // 把地板高度交给全息星图：圆柱桌要立在地板上，而 Stage 原点不一定就在地面。
@@ -12172,6 +12195,26 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 写进本集合（见那里的注释）。
      */
     private val hudDeployedItems = LinkedHashSet(HudInitialDeployment.cabin())
+    internal val tutorialCabin by lazy {
+        com.spacetraveler.tutorial.TutorialCabin(
+            keys = cabinFistKeys,
+            sample = {
+                cabinHandsFrame = null
+                sampleCabinHand(practice = true)
+            },
+            gaze = { viewer ->
+                frameGaze = null
+                cabinGaze(viewer)
+            },
+            room = { scan?.takeUnless { usingDemoRoom } },
+            stars = { catalog },
+            reset = {
+                cabinHandsFrame = null
+                frameGaze = null
+                cabinFistKeys.reset()
+            },
+        )
+    }
     private val cabinLayout = CabinLayoutSession(appContext, hudDeployedItems)
 
     fun sampleCabinLayout(flush: Boolean = true) {
@@ -12268,6 +12311,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * 只为一次性申请 `EYE_TRACKING` 运行时权限用；检查权限与读数据都不需要它活着。
      * 没授权 / 设备不支持时 [com.spacetraveler.tablet.EyeRaySource.currentRay] 返回 `null`，
      * 调用点自动退回 [HudViewerPose.forward]，**不阻塞帧、不改画面状态**。
+     *
+     * ⚠️ 警告（手眼交互第一优先级，禁止删除 / 改为 [appContext]）：这里必须传宿主原始
+     * `context`（保留 Activity 包装链）；改成 `appContext` 会让 `EYE_TRACKING` 申请静默失败
+     * （BUG-0411 同类根因），眼手协同退回头朝向。
      */
     private val hudEyeRay = EyeTrackingSource(context)
 
@@ -12390,8 +12437,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     /** 上一次记录的抓握状态（只在边沿打日志）。 */
     private var navAnchorGrabLogged = false
 
-    /** 本帧参与判定的是否是手柄射线（`hud status` 判读用）。 */
-    private var hudPointerFromController = false
+    /** 本帧参与判定的射线来源（`hud status` 判读用）。 */
+    private var hudRayOrigin = HudRayOrigin.NONE
 
     /**
      * 眼追 → 悬停射线的合成链（稳定器 + 起点选择 + 退化边沿）。
@@ -16081,39 +16128,10 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         val nowSeconds = System.nanoTime() * NANOS_TO_SECONDS
         val controllerRay = controllerRayOf()
         val gazeInput = cabinGaze(viewer)
-        // 注视几何：眼球射线优先；没数据才退回头朝向（只动眼不转头也要跟）
-        val gazePointer = HudPointer(originM = gazeInput.originM, direction = gazeInput.direction)
-        // 本帧真正用的是哪条射线。读数必须跟**实际选中的那条**走，
-        // 不能用"手柄在不在"代替 —— 默认顺位下眼追在用时手柄也可能连着。
-        val pointerFromController: Boolean
-        val pointer: HudPointer? =
-            when (hudHoverRaySource) {
-                HoverRaySource.GAZE -> {
-                    pointerFromController = false
-                    gazePointer
-                }
-                HoverRaySource.CONTROLLER -> {
-                    pointerFromController = controllerRay != null
-                    controllerRay
-                }
-                // 产品默认顺位：眼追 → 手柄 → 头朝向（与 `hudPointerCandidate` 同一口径）
-                HoverRaySource.PLATFORM_DEFAULT -> when {
-                    gazeInput.hasEyeData -> {
-                        pointerFromController = false
-                        gazePointer
-                    }
-                    controllerRay != null -> {
-                        pointerFromController = true
-                        controllerRay
-                    }
-                    else -> {
-                        pointerFromController = false
-                        gazePointer
-                    }
-                }
-            }
-        hudPointerFromController = pointerFromController
-        val anglePointer = pointer ?: gazePointer
+        val selection = selectHudPointer(hudHoverRaySource, gazeInput, controllerRay)
+        hudRayOrigin = selection.origin
+        val pointer = selection.pointer
+        val anglePointer = pointer ?: HudPointer(gazeInput.originM, gazeInput.direction)
         hudPointerAzimuthDegreesLast = hudPointerAzimuthDegrees(anglePointer)
         hudPointerElevationDegreesLast = hudPointerElevationDegrees(anglePointer)
         hudPlacementEyeM = viewer.eyeM
@@ -16142,7 +16160,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                         val idle = idleBeforeCollapse.firstOrNull { it.first == slot }?.second
                         "${slot.hudId}(离开=${idle?.let { "%.1f".format(it) } ?: "?"}s)"
                     } +
-                    " 阈值=${"%.0f".format(HUD_DECK_LEAVE_SECONDS)}s $angles 指向=${if (pointerFromController) "手柄" else "注视"}",
+                    " 阈值=${"%.0f".format(HUD_DECK_LEAVE_SECONDS)}s $angles 指向=${selection.origin.label}",
             )
         }
 
@@ -16164,7 +16182,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 contents = hudContents,
                 nearest = hudNearestPanel(anglePointer, hudVisiblePanels),
                 visiblePanelCount = hudVisiblePanels.size,
-                pointerFromController = pointerFromController,
+                origin = selection.origin,
             )
         val hoverKey = hudEyeTraceKeyOf(hit, hudContents)
         // 有平台点击时**留到动作处**打完整行（含 targetEntity / uv / kind / 延迟），这里不重复
@@ -16368,7 +16386,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             )
             hudEyeTrace.markPublished(nowSeconds, hudEyeTraceKeyOf(hit, hudContents))
         }
-        applyHudCursor(viewer, anglePointer, fromController = controllerRay != null)
+        applyHudCursor(viewer, anglePointer, fromController = selection.fromController)
     }
 
     /**
@@ -16568,7 +16586,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         if (!isPlaceableByPointer(item)) return "HUD-4: ${item.labelIn(hudSceneContext())} 不支持布置"
         hudPlacementItem = item
         hudHandPlacement.reset()
-        pendingHandClick = false
+        pendingHandClick = null
         hudPlacementGhost?.hide()
         val result = "HUD-4: ${item.labelIn(hudSceneContext())} → 跟手预览，默认手松开后再次掐捏放置"
         Log.i(TAG_EDITOR_HOST, result)
@@ -18537,15 +18555,8 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
                 ),
             )
             append(" 指向=")
-            append(
-                when {
-                    hudHoverRaySource == HoverRaySource.GAZE -> "注视（强制）"
-                    hudDebugRayAzimuthDegrees != null -> "手柄（注入）"
-                    hudPointerFromController -> "手柄"
-                    hudHoverRaySource == HoverRaySource.CONTROLLER -> "无（强制手柄但没位姿）"
-                    else -> "注视"
-                },
-            )
+            append(hudRayOrigin.label)
+            if (hudRayOrigin == HudRayOrigin.CONTROLLER && hudDebugRayAzimuthDegrees != null) append("（注入）")
             // 悬停射线与点击判定方必须并排显示：读数上"指向=手柄"不再意味着
             // "这一下是手柄点掉的"（点击判定方是平台，手柄扳机默认被关掉）。
             append(" 点击源=")

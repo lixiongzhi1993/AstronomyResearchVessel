@@ -175,6 +175,7 @@ class GazeStabilizer(
     private var pendingJumpDirection: Vec3? = null
 
     /** 上一个样本的平台时间戳（毫秒）。 */
+    private var lastOutput: StabilizedGaze? = null
     private var previousTimestampMs = 0L
 
     /** 当前连续跳变次数。 */
@@ -216,6 +217,14 @@ class GazeStabilizer(
     fun push(rawDirection: Vec3, headForward: Vec3, timestampMs: Long): StabilizedGaze? {
         val unit = rawDirection.normalized()
         if (!unit.isFiniteVector() || unit == Vec3.ZERO) return null
+        // 帧率与采样率不同。同一平台样本不能重复推进跳变、恢复或中值窗口。
+        if (timestampMs > 0L && previousTimestampMs == timestampMs) {
+            val last = lastOutput ?: return null
+            return if (last.degraded) last.copy(direction = headForward.normalized()) else last
+        }
+        if (timestampMs > 0L && previousTimestampMs > 0L &&
+            (timestampMs < previousTimestampMs || timestampMs - previousTimestampMs > MAX_EYE_SAMPLE_AGE_MS)
+        ) reset()
         sampleCount += 1
 
         val previous = previousRaw
@@ -278,7 +287,7 @@ class GazeStabilizer(
             jumpStreak = jumpStreak,
             rawToFilteredDegrees = gazeAngleDegrees(unit, filtered),
             sampleRateHz = sampleRateHz,
-        )
+        ).also { lastOutput = it }
     }
 
     /** 清空（换场景 / 眼追重连时调，避免旧样本把新方向"拖"回来）。 */
@@ -286,6 +295,7 @@ class GazeStabilizer(
         recent.clear()
         gapsMs.clear()
         previousRaw = null
+        lastOutput = null
         previousTimestampMs = 0L
         pendingJumpDirection = null
         jumpStreak = 0
@@ -308,3 +318,9 @@ class GazeStabilizer(
 
 /** 三个分量都有限（平台在没数据时会回填零值 / NaN，两者都不能进几何）。 */
 internal fun Vec3.isFiniteVector(): Boolean = x.isFinite() && y.isFinite() && z.isFinite()
+
+/** 平台时间戳为 UTC 毫秒。无时间戳的设备继续沿用位姿校验。 */
+internal const val MAX_EYE_SAMPLE_AGE_MS = 250L
+
+internal fun expiredEyeSample(timestampMs: Long, nowMs: Long): Boolean =
+    timestampMs > 0L && nowMs - timestampMs > MAX_EYE_SAMPLE_AGE_MS

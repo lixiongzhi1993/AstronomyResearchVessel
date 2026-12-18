@@ -24,10 +24,12 @@ internal fun gridLines(surface: HostSurface): List<PlaneTriangle> = buildList {
     val w = surface.frame.halfWidthM
     val h = surface.frame.halfHeightM
     for (p in surface.patches.ifEmpty { listOf(WallPatch(-w,w,-h,h)) }) {
-        val l = maxOf(-w,p.minU)
-        val r = minOf(w,p.maxU)
-        val b = maxOf(-h,p.minV)
-        val t = minOf(h,p.maxV)
+        // 实测补丁可能在最长连续段以外，仍可参与三点吸附。
+        val measured = surface.supportPoints.isNotEmpty()
+        val l = if (measured) p.minU else maxOf(-w,p.minU)
+        val r = if (measured) p.maxU else minOf(w,p.maxU)
+        val b = if (measured) p.minV else maxOf(-h,p.minV)
+        val t = if (measured) p.maxV else minOf(h,p.maxV)
         rect(l,b,r,minOf(t,b+.008f))
         rect(l,maxOf(b,t-.008f),r,t)
         rect(l,b,minOf(r,l+.008f),t)
@@ -46,7 +48,7 @@ internal fun gridLines(surface: HostSurface): List<PlaneTriangle> = buildList {
 // 同一平面重新扫描后可能扩大或出现缺口。仅位置和朝向改变时可以复用局部网格。
 internal fun HostSurface.sameGridAs(other: HostSurface): Boolean =
     frame.halfWidthM == other.frame.halfWidthM && frame.halfHeightM == other.frame.halfHeightM &&
-        patches == other.patches
+        supportPoints.isEmpty() == other.supportPoints.isEmpty() && patches == other.patches
 
 internal class SnapGuides(private val content: SpatialViewContent) {
     private class Grid(val root: Entity, val lines: PortholeSurface, val ink: UnlitMaterial, val source: HostSurface) {

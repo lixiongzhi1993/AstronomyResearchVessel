@@ -14,6 +14,7 @@ description: 为天文科考船或 PICO Unity 项目打 Release 包、复验发�
 从项目根目录运行命令。下文的技能目录指本 SKILL.md 所在目录。
 
 - 发现 `app/src/main/java/com/spacetraveler` 时，读 [天文科考船构建、回放与判据](references/spacetraveler.md)。使用仓库现有测试套件和对应的诊断变体。
+  全功能测试和报告的第一项固定为 **手眼交互评估**。遵循[眼手协同项目规则](../../../.cursor/rules/hand-eye-first-priority.mdc)，先分析代码、执行模拟器验证并记录结论，再进入其余用例。
 - 发现 `ProjectSettings/ProjectVersion.txt`、`Assets/` 或 Unity 导出的 `unityLibrary/` 时，读 [Unity 与 Vibe Lab](references/unity.md)。使用该项目自己的功能清单和测试入口。
 
 ## 从同一份源码到验收

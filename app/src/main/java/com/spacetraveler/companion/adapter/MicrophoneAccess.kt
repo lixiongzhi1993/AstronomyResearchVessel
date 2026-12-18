@@ -5,9 +5,9 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.util.Log
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.spacetraveler.platform.findActivity
+import com.spacetraveler.platform.queuePermission
 
 /** 日志标签：与项目其它模块同一串（`adb logcat -s SpaceTraveler` 一次筛出）。 */
 private const val TAG_PERMISSION = "SpaceTraveler"
@@ -66,12 +66,8 @@ internal object MicrophoneAccess {
             Log.w(TAG_PERMISSION, "BIRD-STT: 没有 Activity，无法申请 RECORD_AUDIO（可 pm grant）")
             return false
         }
-        ActivityCompat.requestPermissions(
-            activity,
-            arrayOf(Manifest.permission.RECORD_AUDIO),
-            REQUEST_CODE,
-        )
-        Log.i(TAG_PERMISSION, "BIRD-STT: 已请求 RECORD_AUDIO，等待授权")
+        if (!activity.queuePermission(Manifest.permission.RECORD_AUDIO, REQUEST_CODE)) return false
+        Log.i(TAG_PERMISSION, "BIRD-STT: 已排队 RECORD_AUDIO，等待授权")
         return true
     }
 

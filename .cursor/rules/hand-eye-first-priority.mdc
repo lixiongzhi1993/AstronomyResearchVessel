@@ -1,0 +1,106 @@
+---
+description: 第一优先级（发布红线）：确保眼手协同（用户口语「手眼交互」）可用性；BUG-0411 权限修复点禁删与发布前撤权冷启验收
+alwaysApply: true
+---
+
+# 眼手协同可用性：第一优先级（发布红线）
+
+开发人员 2026-12-18 定：**确保手眼交互可用性是第一优先级**。
+本文统一使用项目正名 **眼手协同（Gaze-Pinch）**（口语「手眼交互」同义，见
+[`docs/glossary.md`](../../docs/glossary.md) §16.2）。
+
+> **这条高于 [`first-principles.mdc`](first-principles.mdc) 的三条排序。**
+> 任何功能、画面状态、性能优化、界面改动与它冲突时，先保眼手协同可用；
+> 拿不准是否影响时，按「影响」处理并先做回归。
+> **先有手能用的交互，再谈算得对 / 画得对 / 摸得顺。**
+
+由来的事故：[`docs/bugs/BUG-0411-hand-tracking-permission-never-requested.md`](../../docs/bugs/BUG-0411-hand-tracking-permission-never-requested.md)
+—— 发布包把 `applicationContext` 传给 `HandPoseSource`，且提前置位权限申请标志，
+导致真机首次安装后 `HAND_TRACKING` 权限从未弹出，舱内手势全部失效。
+
+---
+
+## 全功能测试第一项「手眼交互评估」
+
+每次全功能测试（含模拟器回归、Release 候选复验）都先做 **手眼交互评估**。报告首项用这个标题。装包校验、准备日志和启动属于前置步骤。先记录评估证据和结论，再执行房间、舷窗、驾驶、媒体及性能等用例。
+
+1. **代码分析**。沿启动、教程、舱内、沉浸页检查 Activity 上下文、权限排队与回调、拒绝和取消、恢复采样、视线来源选择、手势边沿、目标命中与动作消费。核对相关单测和本次 APK 的权限声明。
+2. **模拟器实测**。原包从正常入口冷启动，记录初始权限。无预授权时逐项核对手、眼请求和回调，分别回读授权状态，观察同一进程内的手帧、有效眼样本和 HUD 射线来源。补测拒绝、恢复和重启，注明哪些步骤依赖重启。只在隔离实例上准备首装状态。
+3. **动作结果**。固定头向，注视同一按钮，重复捏合、保持、松开，核对高亮目标与实际动作一一对应。再移开视线检查误触。分测握拳、剑指和手枪指向。平台 `GAZE_PINCH`、应用直接捏合、手柄、头向回退和调试注入分开记录。
+4. **分级结论**。列出包、设备、前置条件、预期、实测、日志或截图。权限已授予、提供者已启动、采样计数增长均不能单独证明操作成功。原包与辅助包分开判定。设备无法模拟的步骤标记阻塞或未测，记录缺口后继续其他可测项。发现链路故障先定位并建档，保留首次失败证据。真机结论仍以本规则下列判据为准。
+
+## 一、什么算「可用」（不许用调试注入 / 预授权冒充）
+
+真机**首次安装、未手动授权**时，下面全部成立才算可用：
+
+| 链路 | 判据 |
+| --- | --- |
+| 手部权限 | 未授权时在首个使用手部的 Stage 核对 `HAND: 已排队`、`PERMISSION: request com.picovr.permission.HAND_TRACKING`、系统弹窗及对应 `PERMISSION: result`。只有排队记录时继续排查 |
+| 手部数据 | 用户点允许后，`dumpsys package com.spacetraveler` 中 `HAND_TRACKING: granted=true`，日志出现 `HAND: 手部追踪可用（26 关节）support=SUPPORTED` |
+| 舱内手势 | `CABIN-GESTURE` 行的 `手帧` / `有手` 随真实手在追踪范围内增长；捏合 / 握拳 / 剑指 / 手枪指向有对应计数与事件 |
+| 眼追（HUD 眼手协同） | 未授权时单独核对 `EYE-RAY: 已排队`、`PERMISSION: request` 和 `result` 中的 `EYE_TRACKING`。授权后有可用眼样本，`HUD-EYE` 取眼追，区分无眼追、眼追退化和手柄 |
+| 其他入口 | 地表 Stage（`SurfaceWorldRig`）与沉浸页（`MediaImmersivePage`）的 `HandPoseSource` / `EyeTrackingSource` 也必须能拿到数据源 |
+
+禁止把 `pm grant` 预授权、`cabin hand` / `avatar gesture` 调试注入、或模拟器实验室设置的结果
+写成「眼手协同已验证」。模拟器只能验链路与回归，**真机撤权冷启才是验收档位**。
+
+---
+
+## 二、禁止回退的修复点（已加 ⚠️ 警告注释）
+
+以下每一处都带有 `⚠️ 警告（BUG-0411，发布阻断级，禁止删除 / 回退）` 注释：
+
+| 位置 | 必须保持的不变式 |
+| --- | --- |
+| `tablet/PortholeEditorHost.kt` 的 `hostContext` | 保存构造时的原始 `context`（保留 Activity 包装链）；**不得删除、不得合并回 `appContext`** |
+| `tablet/PortholeEditorHost.kt` 的 `sampleCabinHand()` 与 `debugInjectCabinGesture()` | 两处 `HandPoseSource(...)` 都必须传 `hostContext`；**不得改回 `appContext`** |
+| `avatar/adapter/HandPoseSource.kt` 的 `requestHandPermissionOnce()` | 必须先 `context.findActivity()` 成功，再置 `permissionRequested = true`；**不得调换顺序、不得删判空分支** |
+| `avatar/adapter/HandPoseSource.kt` 的构造入参 | 传入的 `Context` 必须能经 `findActivity()` 找到 Activity；禁止传 `applicationContext` |
+| `gaze/adapter/EyeTrackingSource.kt` 的构造入参与 `requestPermissionOnce()` | 传保留 Activity 包装链的 `context`；同样先 `findActivity()` 成功再置 `permissionRequested = true` |
+| `tablet/PortholeEditorHost.kt` / `content/SurfaceStage.kt` / `media/adapter/MediaImmersivePage.kt` 的 `EyeTrackingSource(...)` | 必须传宿主/页面上下文，不得换成 `applicationContext` |
+
+**警告注释本身也不得删除或弱化。** 看到这些注释时，说明这里曾经导致发布级事故。
+
+---
+
+## 三、改动前与发布前必做
+
+### 1. 改动前（凡是碰权限 / Context / 追踪数据源 / 启动流程）
+
+1. 先读 BUG-0411 与本文；
+2. 检查是否会把 `Activity` 包装链换成 `applicationContext`、是否会把权限申请置位提前；
+3. 如果必须在 Stage / 宿主间传递 Context，必须同时保留一条能找到 Activity 的链。
+
+### 2. 发布前硬闸门（每次 Release / 发布候选必做）
+
+```powershell
+# 仅在本轮获准的真机上，将 $serial 设为已核验的设备序列号。
+# 1) 撤掉手部 / 眼部权限（模拟用户首次安装未授权）
+adb -s $serial shell pm revoke com.spacetraveler com.picovr.permission.HAND_TRACKING
+adb -s $serial shell pm revoke com.spacetraveler com.picovr.permission.EYE_TRACKING
+# 2) 强制停止并冷启动，进入舱内
+adb -s $serial shell am force-stop com.spacetraveler
+# 3) 抓日志核对：
+adb -s $serial logcat -d -s SpaceTraveler | Select-String "PERMISSION:|HAND:|EYE-RAY:|HUD-EYE|CABIN-GESTURE"
+```
+
+- 两项权限都要有实际的 `PERMISSION: request` 与 `result`，不得出现 `没有 Activity，无法申请` 或 `inactive host`；
+- 用户点允许后核对 `dumpsys package com.spacetraveler` 与 26 关节、有效眼样本及 HUD 实际输入来源；
+- 舱内做捏合 / 握拳 / 剑指 / 手枪指向，`CABIN-GESTURE` 计数必须增长；
+- 静态检查：`PortholeEditorHost.kt` 内不得出现 `HandPoseSource(appContext)`；
+- 全量单测：`.\gradlew.bat :app:testDebugUnitTest`（含 `com.spacetraveler.avatar.*`）。
+
+**真机撤权冷启属于必验项，需要开发人员当轮明确授权真机调试**（见
+[`real-device-debug-gate.mdc`](real-device-debug-gate.mdc)）；未做时只能写 `未验证`，
+不得把发布结论写成「眼手协同可用」。
+
+---
+
+## 四、不要做
+
+- ❌ 为省一个字段、防泄漏或图方便，把 `hostContext` 换回 `appContext`
+- ❌ 删掉 `⚠️ 警告` 注释，或把警告注释当成普通说明随手改写
+- ❌ 在权限申请里先置 `permissionRequested = true` 再检查 Activity
+- ❌ 用调试注入、`pm grant` 预授权、模拟器实验室设置的结果证明真机首次安装可用
+- ❌ 因为本次只改「非交互」代码就跳过撤权冷启回归（权限 / 启动 / Context 链是全局的）
+- ❌ 发现眼手协同不可用时先继续调其它功能——它就是第一优先级，先定位并修复 / 建档

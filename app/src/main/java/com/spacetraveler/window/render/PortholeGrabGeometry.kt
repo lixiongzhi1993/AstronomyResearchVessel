@@ -244,6 +244,9 @@ internal fun HostSurface.nearGrip(center: Vec3): Boolean {
     }
     val w = hostPlane.halfWidthM
     val h = hostPlane.halfHeightM
+    if (supportPoints.isNotEmpty() && patches.isNotEmpty()) {
+        return patches.any { within(it.minU, it.maxU, it.minV, it.maxV) }
+    }
     if (!within(-w, w, -h, h)) return false
     return patches.isEmpty() || patches.any {
         within(maxOf(-w,it.minU), minOf(w,it.maxU), maxOf(-h,it.minV), minOf(h,it.maxV))
@@ -263,12 +266,13 @@ data class WallSnap(
     val planeAnchor: Point2,
     val distanceM: Float,
     val angleDeg: Float,
+    val meshSupported: Boolean = false,
 )
 
 /**
  * 松手时的**自动吸附**判据（用户 2026-12-07 原话：窗心离墙面 20 cm 内、窗面与墙面夹角小于 20°）。
  *
- * ## 三条同时成立才算命中
+ * 带窗形的实测网格使用 [meshSnapTarget]。以下三条仅用于无网格的平面和点查询。
  *
  * 1. 窗心到墙面**平面**的垂直距离 ≤ [maxDistanceM]；
  * 2. 窗面法线与墙面法线夹角 < [maxAngleDeg]（贴反了不算：法线朝里朝外差 180°）；
@@ -289,11 +293,13 @@ fun autoSnapTarget(
     surfaces: List<HostSurface>,
     maxDistanceM: Float = WALL_SNAP_MAX_DISTANCE_M,
     maxAngleDeg: Float = WALL_SNAP_MAX_ANGLE_DEG,
+    footprint: SnapFootprint? = null,
 ): WallSnap? {
     if (normal.length() < MIN_NORMAL_LENGTH) return null
     val unitNormal = normal.normalized()
-    var best: WallSnap? = null
+    var best = footprint?.let { meshSnapTarget(centerM, unitNormal, surfaces, it, maxDistanceM) }
     for (surface in surfaces) {
+        if (footprint != null && (!surface.isWall || surface.hasMeshSupport)) continue
         val frame = surface.frame
         val distance = abs(Vec3.dot(centerM.minus(frame.originM), frame.normalAxis))
         if (distance > maxDistanceM) continue
@@ -311,7 +317,7 @@ fun autoSnapTarget(
 }
 
 /** 两个候选里更好的那个：角度优先、距离次之（见 [autoSnapTarget] 的说明）。 */
-private fun betterSnap(current: WallSnap?, candidate: WallSnap): WallSnap? {
+internal fun betterSnap(current: WallSnap?, candidate: WallSnap): WallSnap? {
     if (current == null) return candidate
     if (candidate.angleDeg < current.angleDeg - SNAP_COMPARE_EPSILON_DEG) return candidate
     if (abs(candidate.angleDeg - current.angleDeg) <= SNAP_COMPARE_EPSILON_DEG &&

@@ -2642,6 +2642,96 @@
       "speech": "看看有没有天星花蜜，还要把它放平哦。",
       "fingerprint": "e80f1170875ccd1e1196d862daa2976c62c049c1396eaa7af1b4b0bbcacda91b"
     },
+    "showhud": {
+      "object": "新手教程",
+      "speech": "食指中指伸直并拢，其他手指收起，向下划。",
+      "fingerprint": "d806240141a44c2babc25534e3ccb73e7289799bb3d84df5f316f6dbc62fae2b"
+    },
+    "findinventory": {
+      "object": "新手教程",
+      "speech": "看右下角的屏幕图标，展开物品栏。",
+      "fingerprint": "792ea513dc03b5bcc19f490194dda975ff47eb38718893bead483394a2696b63"
+    },
+    "gettablet": {
+      "object": "新手教程",
+      "speech": "右下角物品栏里点平板电脑，它就来到面前。",
+      "fingerprint": "4c50cbdcc4cc76cd2909cb66847c62af33029904ad2c3dc328121ff94d29fabf"
+    },
+    "getchart": {
+      "object": "新手教程",
+      "speech": "物品栏点星图，松开移动默认手，再捏合放下。",
+      "fingerprint": "581b33d674c2b09b7cdf8c536fc9f9122855531bc5c6cf40452c6ef1b5cc3166"
+    },
+    "getgear": {
+      "object": "新手教程",
+      "speech": "物品栏点驾驶组件，松开移动默认手，再捏合。",
+      "fingerprint": "ba66a9c97d4e4f870a57c7043ee704aa6b567c917c8c095decfbd486b7b719e0"
+    },
+    "newwindow": {
+      "object": "新手教程",
+      "speech": "平板打开舷窗，进形状与尺寸，点新建一扇。",
+      "fingerprint": "74d3967c99c8a95afdad9f67d94dff0f27018b21c9e4c8d55e46e74dd3b7edcb"
+    },
+    "showanchor": {
+      "object": "新手教程",
+      "speech": "在平板的设置里，打开锚点模型开关。",
+      "fingerprint": "7f6f9c735104e4394f42fd2ba119f4f2fde6500f43034ce27e67b51832e23708"
+    },
+    "startlesson": {
+      "object": "新手教程",
+      "speech": "启动时勾选从新手教程开始，再点开始探索。",
+      "fingerprint": "8955f0849b9f8ab9acd1dcee78914d03d4b0f549a1d359521abde07f98abce55"
+    },
+    "omitlesson": {
+      "object": "新手教程",
+      "speech": "开始探索前取消勾选，只跳过这次教程。",
+      "fingerprint": "697ae407c6ec2a87e989f17b0e5cc1eee7e0d66f2e25e98bbcf370143fb8f73f"
+    },
+    "resetlesson": {
+      "object": "新手教程",
+      "speech": "点击移到面前，把练习物品重新摆到眼前。",
+      "fingerprint": "cd9d2787820a9ba4869e7b275222a3a4a5ab21ef5fcb509bc5cd1d78d176809a"
+    },
+    "repeatlesson": {
+      "object": "新手教程",
+      "speech": "点再听一遍，就能重听当前这句话。",
+      "fingerprint": "553b43453515e4fe78e22bb00790239ad7430bde60d303aeb2a8907dac7722ea"
+    },
+    "skiplesson": {
+      "object": "新手教程",
+      "speech": "点下一项跳过当前练习，或点跳过教程直接进舱。",
+      "fingerprint": "59b30ba21b05e8ef2d6594c73a543c7d05fc1767f4cf39b76be212c09a11a888"
+    },
+    "liftwindow": {
+      "object": "新手教程",
+      "speech": "把手放在舷窗边框上，握拳保持三秒。",
+      "fingerprint": "c6e224baccc8170a2086b0c9327ac6ca8f4b95620fa3b75ba265e2cbcc502d82"
+    },
+    "pinchwindow": {
+      "object": "新手教程",
+      "speech": "注视墙上舷窗的边框，拇指和食指捏合三秒。",
+      "fingerprint": "9bfa846b613b7acff623db59d8c35bf072c4e8d2abc189e384c38189a27ac649"
+    },
+    "greenwindow": {
+      "object": "新手教程",
+      "speech": "练习时拿起舷窗，稍微移动，网格变绿就松手。",
+      "fingerprint": "580b4da86e8ff9d1e2763a5ad79492b4c36ccdc8ffbe29b9cfe2dffba3603c62"
+    },
+    "realwindow": {
+      "object": "新手教程",
+      "speech": "靠近墙面，摆正舷窗，等网格变绿再松手。",
+      "fingerprint": "a0e1fea7dbc056f5602313c749df3984cf508ecd02de4b4cadc5719542bd8a14"
+    },
+    "shipanchor": {
+      "object": "新手教程",
+      "speech": "金色飞船是空间锚点，准星指向飞船正前方。",
+      "fingerprint": "482a7a123974fadb2e8d5e4aef8ce5f45254564415adc958cbc0964bd6bc3bba"
+    },
+    "turnanchor": {
+      "object": "新手教程",
+      "speech": "飞船停稳后，握拳抓住锚点三秒，再转动手腕。",
+      "fingerprint": "1233e6f200c283b29994e221abbee52fbaa59e2241b3800624b35717dd6bba7b"
+    },
     "home": {
       "object": "休息支架",
       "speech": "有休息支架时，叫我的名字，说回去就行啦。",

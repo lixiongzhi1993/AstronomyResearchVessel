@@ -190,6 +190,7 @@ CC BY 4.0, decimated (repository-only candidate, not shipped).
 | 素材 | 包内 / 仓库路径 | 来源 | 许可 |
 | --- | --- | --- | --- |
 | 地表细节贴图（Ground103） | `assets/ground/detail_{albedo,normal}_512.png` | ambientCG，Lennart Demes | **CC0 1.0** |
+| 新手教程骨骼右手 | [手模来源及加工](../app/src/main/assets/tutorial/SOURCE.md) · `assets/tutorial/hand.glb` | Godot XR Tools，DigitalN8m4r3（Miodrag Sejic） | **CC0 1.0**，随包 hand-CC0.txt |
 | 水晶钢琴 | `assets/props/instruments/piano_crystal_v1.glb` | Grab3D（随包 `LICENSE.txt`） | **CC0 1.0** |
 | 水晶琵琶 | `assets/props/instruments/pipa_crystal_v1.glb` | Mint（页面声明） | **CC0 1.0** |
 | 水晶校铃 | `assets/props/bell/handbell_crystal_v1.glb` | Mint「Brass School Hand Bell」 | **CC0 1.0** |

@@ -218,6 +218,7 @@ fun MediaImmersivePage() {
                         } ?: head
                     lastSpaceDeltaM = (headContent.positionM - head.positionM).length()
                     // 指向：手柄 → 眼球注视（都没数据时与以前一样是 null，控制条不抢高亮）
+                    eyeRay.start() // 授权后不必退出媒体页。
                     val rawPointer = controllerRay.currentRay() ?: eyeRay.currentGaze()?.toHudPointer()
                     val pointerOriginM =
                         rawPointer?.originM?.let { origin -> frameNow?.toContent(origin) ?: origin }

@@ -54,6 +54,8 @@ data class WallPlane(
      * 平面检测来源没有网格，留空（此时覆盖率视为 1）。
      */
     val patches: List<WallPatch> = emptyList(),
+    /** 位于真实三角形上的支撑点，含原始顶点。与 center 处在同一空间，保留各点深度。 */
+    val supportPoints: List<Vec3> = emptyList(),
 ) {
     /** 墙面沿水平方向的单位向量（右手系，与 [normal] 垂直，y 分量恒为 0）。 */
     val right: Vec3
@@ -282,7 +284,7 @@ data class RoomScan(
     /**
      * 把整份扫描的点与方向换到另一个坐标系（**纯函数**，JVM 可测）。
      *
-     * ## 只换 center + normal，不换 patches
+     * ## 换算 center、normal 和实测支撑点，局部 patches 保持不变
      *
      * `WallPlane.right` / `surfaceUp` 与 `HorizontalSurface.normal` / `rightAxis` / `upAxis`
      * 都是**派生量**：前者由 `normal` 做叉乘得到，后者由 `kind` 直接给定。
@@ -312,6 +314,7 @@ data class RoomScan(
                     wall.copy(
                         center = mapPoint(wall.center),
                         normal = mapDirection(wall.normal).normalized(),
+                        supportPoints = wall.supportPoints.map(mapPoint),
                     )
                 },
             horizontalSurfaces =
@@ -506,7 +509,8 @@ fun RoomScan.merged(): RoomScan {
                 // 同一平面上**不相邻**的碎片不能合并：
                 // 一整排墙沿一条直线延伸 13 m 时，中间可能隔着门洞、走廊或另一个房间。
                 // 只按平面合并会把它们连成一面 13 m 的假墙，房间尺寸也被撑大。
-                samePlane && group.isAdjacentTo(wall, ref.normal)
+                samePlane && ((ref.rejection() == null) == (wall.rejection() == null)) &&
+                    group.isAdjacentTo(wall, ref.normal)
             }
         if (target != null) target += wall else groups += mutableListOf(wall)
     }
@@ -546,11 +550,11 @@ fun RoomScan.merged(): RoomScan {
                 halfWidth = (uMax - uMin) / 2f,
                 halfHeight = (vMax - vMin) / 2f,
                 // 合并后的语义取**面积最大的那块碎片**的语义（缺口 #32）：
-                // 一整面墙即使夹进门扇的碎片也还是墙；而"整块平面就是门扇"时会被判成门，
-                // 由 `HostSurfaceRules` 拒绝承载舷窗。
+                // 门窗与合格墙面在分组阶段已分开，不混用支撑点。
                 semantics =
                     group.maxByOrNull { it.halfWidth * it.halfHeight }?.semantics
                         ?: group.first().semantics,
+                supportPoints = group.flatMap { it.supportPoints },
                 // 补丁从各自的墙坐标系搬到合并后的坐标系：同组的 right/surfaceUp 相同，
                 // 只差一个平移量（各墙中心 vs 合并中心）
                 patches =

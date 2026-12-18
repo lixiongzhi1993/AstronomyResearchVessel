@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -22,6 +24,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.IntSize
@@ -32,6 +35,9 @@ import com.pico.spatial.ui.foundation.content.AttachmentPanelBuilder
 import com.pico.spatial.ui.platform.LengthUnit
 import com.pico.spatial.ui.platform.LocalPhysicalLengthConverter
 import com.spacetraveler.tablet.TabletPanelDensity
+import com.spacetraveler.tutorial.registerTutorialTablet
+import com.spacetraveler.tutorial.registerTutorialConsole
+import com.spacetraveler.tutorial.TutorialPanel
 import kotlin.random.Random
 
 internal const val INTRO_PANEL = "LaunchCopyright"
@@ -40,11 +46,14 @@ private val gold = Color(0xFFFFD34D)
 
 /** 作为空间附件挂在玩家前方，平台直接向 Compose 按钮分派点击。 */
 internal fun AttachmentPanelBuilder.registerLaunchPanel(scene: LaunchScene) {
-    AttachmentPanel(INTRO_PANEL, IntSize(WIDTH_DP, 456), AttachmentPanelComponent.Alignment.CENTER) {
+    registerTutorialTablet(scene)
+    registerTutorialConsole(scene)
+    AttachmentPanel(INTRO_PANEL, IntSize(WIDTH_DP, 540), AttachmentPanelComponent.Alignment.CENTER) {
         val widthM = LocalPhysicalLengthConverter.current?.dpToLength(WIDTH_DP.dp, LengthUnit.Meters)
             ?.takeIf { it > 0f } ?: WIDTH_DP * .0008f
         TabletPanelDensity {
             when {
+                scene.teaching -> scene.tutorial?.let { TutorialPanel(it) }
                 scene.ringVisible -> LoadingRing(scene, widthM)
                 scene.panelAmount > 0f -> CopyrightPanel(scene)
             }
@@ -99,7 +108,9 @@ private fun CopyrightPanel(scene: LaunchScene) {
                 )
             }
         }
-        Spacer(Modifier.height(26.dp))
+        Spacer(Modifier.height(12.dp))
+        TutorialOption(scene)
+        Spacer(Modifier.height(14.dp))
         Box(
             Modifier.size(342.dp, 90.dp)
                 .background(if (enterHover) Color(0xFFFFED9B) else gold, RoundedCornerShape(45.dp))
@@ -108,6 +119,35 @@ private fun CopyrightPanel(scene: LaunchScene) {
         ) {
             BasicText("开始探索", style = TextStyle(Color(0xFF12100B), 34.sp, FontWeight.Bold, letterSpacing = 4.sp))
         }
+    }
+}
+
+@Composable
+private fun TutorialOption(scene: LaunchScene) {
+    val input = remember { MutableInteractionSource() }
+    val hover by input.collectIsHoveredAsState()
+    val pressed by input.collectIsPressedAsState()
+    val checked = scene.startTutorial
+    val shape = RoundedCornerShape(34.dp)
+    val ink = if (pressed) Color.Black else if (checked || hover) gold else Color.White
+    Row(
+        Modifier.size(382.dp, 72.dp)
+            .background(if (pressed) gold else Color(0xEC101720), shape)
+            .border(if (hover) 3.dp else 1.dp, if (hover) gold else Color(0xFF68707A), shape)
+            .toggleable(checked, input, null, enabled = scene.panelAmount >= .999f, role = Role.Checkbox) {
+                scene.toggleTutorial()
+            },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        Canvas(Modifier.size(32.dp).border(3.dp, ink, RoundedCornerShape(7.dp))) {
+            if (checked) {
+                val mid = Offset(.42f * size.width, .71f * size.height)
+                drawLine(ink, Offset(.22f * size.width, center.y), mid, 3.5f, StrokeCap.Round)
+                drawLine(ink, mid, Offset(.79f * size.width, .28f * size.height), 3.5f, StrokeCap.Round)
+            }
+        }
+        Spacer(Modifier.width(16.dp))
+        BasicText("从新手教程开始", style = TextStyle(ink, 28.sp, FontWeight.Medium))
     }
 }
 

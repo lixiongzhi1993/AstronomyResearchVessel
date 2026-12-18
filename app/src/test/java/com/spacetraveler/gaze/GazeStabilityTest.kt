@@ -149,4 +149,26 @@ class GazeStabilityTest {
         assertEquals(GazeOriginSource.HUD_EYE, missing.source)
         assertEquals(0f, missing.deltaM, 0f)
     }
+
+    @Test fun duplicateTimestampsDoNotRecoverOrFreezeHeadFallback() {
+        val s = GazeStabilizer()
+        repeat(4) { s.push(if (it % 2 == 0) headForward else Vec3.RIGHT, headForward, timestampOf(it)) }
+        repeat(6) {
+            val same = s.push(Vec3.RIGHT, Vec3.UP, timestampOf(3))!!
+            assertTrue(same.degraded)
+            assertEquals(Vec3.UP, same.direction)
+        }
+        assertEquals(4, s.sampleCount)
+        repeat(5) { s.push(Vec3.RIGHT, headForward, timestampOf(4 + it)) }
+        assertFalse(s.isDegraded)
+    }
+
+    @Test fun staleSamplesExpireAndNewStreamStartsFresh() {
+        assertFalse(expiredEyeSample(0, 5000))
+        assertFalse(expiredEyeSample(1000, 1250))
+        assertTrue(expiredEyeSample(1000, 1251))
+        val s = GazeStabilizer()
+        s.push(Vec3.FORWARD, headForward, 1000)
+        assertEquals(Vec3.RIGHT, s.push(Vec3.RIGHT, headForward, 1500)!!.direction)
+    }
 }

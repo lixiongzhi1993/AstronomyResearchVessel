@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[2]
 DOC = ROOT / "docs/voice"
 OUT = ROOT / "app/src/main/assets/guide"
 CACHE = ROOT / "artifacts/voice-cache"
+MAX_ANSWERS = 3000  # 一个录音 id 算一条，多个问法共享同一条。
+VOICE_BUDGET_BYTES = 200_000 * MAX_ANSWERS
 STYLE = dict(preset="cute_girl", voice="zh-CN-XiaoxiaoNeural", pitch="+20Hz", rate="-2%", volume="+0%")
 
 
@@ -53,6 +55,7 @@ def compile_material():
             clips[key] = dict(object=obj["object"], speech=spoken,
                               fingerprint=digest(encode([STYLE, spoken])))
     require(rows, "没有语料")
+    require(len(clips) <= MAX_ANSWERS, f"问答超过 {MAX_ANSWERS} 条")
     return ("\n".join(rows) + "\n").encode(), clips
 
 
@@ -131,8 +134,9 @@ def main():
     raw = ROOT / "app/src/main/res/raw"
     voice_bytes = guide_bytes + sum(p.stat().st_size for pattern in ("flight_*.wav", "sfx_bird_*.wav")
                                     for p in raw.glob(pattern))
-    require(voice_bytes < 200_000_000, f"语音超出 200 MB 预算: {voice_bytes}")
-    print(f"问答 {guide_bytes} 字节，含飞行播报与蜂鸟音效 {voice_bytes} 字节")
+    voice_bytes += sum(p.stat().st_size for p in (OUT.parent / "tutorial").glob("*.wav"))
+    require(voice_bytes < VOICE_BUDGET_BYTES, f"语音超出 {VOICE_BUDGET_BYTES} 字节预算: {voice_bytes}")
+    print(f"问答 {guide_bytes} 字节，含新手教程、飞行播报与蜂鸟音效 {voice_bytes} 字节")
     if args.check:
         require(table == (OUT / "astronomy.json").read_bytes(), "天文卡片过期")
         require(answers == (OUT / "answers.txt").read_bytes(), "问答表过期")

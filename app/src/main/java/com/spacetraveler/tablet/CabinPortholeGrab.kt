@@ -16,6 +16,8 @@ import com.spacetraveler.math.Vec3
 import com.spacetraveler.window.model.PortholeRecord
 import com.spacetraveler.window.render.HostSurface
 import com.spacetraveler.window.render.PlaneFrame
+import com.spacetraveler.window.render.SnapFootprint
+import com.spacetraveler.window.render.WallSnap
 import com.spacetraveler.window.render.nearGrip
 import com.spacetraveler.window.render.autoSnapTarget
 import com.spacetraveler.window.render.portholeFrameShellsOf
@@ -26,6 +28,7 @@ import com.spacetraveler.window.render.windowGrabShapeOf
 import com.spacetraveler.window.session.PortholeEditSession
 import com.spacetraveler.window.session.WindowAttachResult
 import com.spacetraveler.window.session.WindowMoveResult
+import com.spacetraveler.window.session.regionPolygons
 import com.spacetraveler.window.shape.Point2
 import java.util.Locale
 
@@ -37,7 +40,7 @@ import java.util.Locale
  * | 部位 | 语义 | 抓着的时候 | 松手 |
  * | --- | --- | --- | --- |
  * | 玻璃 `porthole.glass` | 即时 | 沿**当前那面墙**平移（[PortholeEditSession.moveWindow]） | 停在原地 |
- * | 外边框 `porthole` | 自锁定 3 s | 从墙上取下，整扇窗跟手（位置 + 手腕转角） | 窗心离墙 ≤ 20 cm 且夹角 < 20° 时自动吸附，否则留在空中 |
+ * | 外边框 `porthole` | 自锁定 3 s | 原位保留透视，移走后整窗跟手 | 实测网格按窗形三点支撑，普通平面按原距离和角度吸附 |
  *
  * 贴墙时可注视玻璃或边框后保持掐捏，无需把手伸进墙面。按下沿锁定手和部位，
  * 玻璃要求同手同窗 1 s 内松开再捏才沿墙滑动，外框沿用 3 s 取下计时。近场握拳仍走原判定。
@@ -83,9 +86,12 @@ class CabinPortholeGrab(
     /** 抓握状态机（两种语义共用；语义来自 `GrabCatalog`）。 */
     var showGuides: (List<HostSurface>, HostSurface?, PlaneFrame?) -> Unit = { _, _, _ -> }
     private var movingPlane = false
+    private var stillMounted = false
+    private var sliding = false
     private var sourceRecord: PortholeRecord? = null
+    private var grabPolygons = emptyList<List<Point2>>()
 
-    private fun alignedFrame(snap: com.spacetraveler.window.render.WallSnap, frame: PlaneFrame): PlaneFrame {
+    private fun alignedFrame(snap: WallSnap, frame: PlaneFrame): PlaneFrame {
         val wall = snap.surface.frame
         return wall.copy(originM = wall.toWorld(snap.planeAnchor - startAnchor),
             halfWidthM = frame.halfWidthM, halfHeightM = frame.halfHeightM)
@@ -129,6 +135,7 @@ class CabinPortholeGrab(
 
     /** 当前抓住的那扇窗；`null` = 没抓。 */
     private var grabbedId: Long? = null
+    val holdingWindow: Boolean get() = grabbedId != null
 
     /** 当前抓住的部位 id（`porthole.glass` / `porthole`）。 */
     private var grabbedPartId: String? = null
@@ -399,11 +406,12 @@ class CabinPortholeGrab(
 
     // ────────────────────────── 抓握生命周期 ──────────────────────────
 
-    /** 抓住瞬间：记起点，外边框还要先"取下"（写一次注册表，窗面切成玻璃）。 */
+    /** 抓住只记起点。已贴墙的真窗要等离开原位才摘下，保留原有开孔和透视。 */
     private fun beginGrab(id: Long, partId: String, handM: Vec3?, handQuat: FlightQuat?) {
         val record = records().firstOrNull { it.id == id } ?: return
         val frame = frameOf(record) ?: return
         sourceRecord = record
+        grabPolygons = regionPolygons(record)
         grabbedId = id
         grabbedPartId = partId
         lastHandM = handM
@@ -422,15 +430,13 @@ class CabinPortholeGrab(
         val pivot = wallPinch?.hitM ?: handAdjust?.invoke(partId, hand) ?: hand
         handToPivotM = pivot - hand
         pivotToCenterLocalM = rotation.conjugate().rotate(center - pivot)
-        // 先写一次位姿覆盖再取下：`detachWindow` 会触发场景刷新，覆盖在才不会跳位
-        applyPose(id, center, dragRotation?.toSdkQuat())
         movingPlane = session.primary()?.id == id
-        val detached = !movingPlane && session.detachWindow(id)
-        Log.i(
-            TAG_PORTHOLE_GRAB,
-            "PORTHOLE-GRAB: 抓住外边框 #$id（${if (detached) "已从墙上取下" else "本来就在空中"}），" +
-                "松手将尝试自动吸附",
-        )
+        stillMounted = !movingPlane && record.isAttachedToWall && !record.isVirtual
+        if (!stillMounted) {
+            applyPose(id, center, rotation.toSdkQuat())
+            if (!movingPlane) session.detachWindow(id)
+        }
+        Log.i(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: 抓住外边框 #$id 原位透视=$stillMounted")
     }
 
     /** 抓着的时候每帧做什么（语义分叉都在这里）。 */
@@ -449,15 +455,27 @@ class CabinPortholeGrab(
         val hand = handM ?: return
         val rotation = rotationOf(handQuat)
         val center = hand + handToPivotM + rotation.rotate(pivotToCenterLocalM)
-        dragCenterM = center
-        dragRotation = rotation
         val frame = startFrame ?: return
         val floating = detachedFrameOf(frame, startAnchor, center, rotation)
-        val nearby = targets().filter { it.nearGrip(center) }
-        val snap = autoSnapTarget(center, floating.normalAxis, nearby)
-        val ready = snap?.takeIf {
-            movingPlane || session.canAttach(id, it.surface.hostPlane, it.planeAnchor)
+        if (stillMounted) {
+            // 8 mm 和约 2° 的死区过滤握拳与追踪抖动。比较的是抓取起点，慢移也能取下。
+            val home = frame.toWorld(startAnchor)
+            if (center.distanceTo(home) < .008f &&
+                Vec3.dot(floating.normalAxis, frame.normalAxis) > .99939f &&
+                Vec3.dot(floating.rightAxis, frame.rightAxis) > .99939f) {
+                val nearby = targets().filter { it.nearGrip(home) }
+                showGuides(nearby, nearby.find { it.planeId == sourceRecord?.host?.planeId }, null)
+                return
+            }
+            applyPose(id, center, rotation.toSdkQuat())
+            session.detachWindow(id)
+            stillMounted = false
         }
+        dragCenterM = center
+        dragRotation = rotation
+        val all = targets()
+        val ready = placement(id, center, floating, all)
+        val nearby = all.filter { it === ready?.surface || it.nearGrip(center) }
         showGuides(nearby, ready?.surface, floating.takeIf { movingPlane })
         if (movingPlane) {
             val host = session.primary()?.host ?: return
@@ -479,7 +497,6 @@ class CabinPortholeGrab(
             lastHandM = hand
             return
         }
-        lastHandM = hand
         val record = records().firstOrNull { it.id == id } ?: return
         if (record.host == null) {
             Log.i(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: #$id 已不贴墙，玻璃抓握结束")
@@ -489,8 +506,19 @@ class CabinPortholeGrab(
         }
         val frame = frameOf(record) ?: return
         val delta = slideDeltaOnPlane(previous, hand, frame)
+        if (!sliding) {
+            if (delta.x * delta.x + delta.y * delta.y < .008f * .008f) return
+            sliding = true
+        }
+        if (surfaces().none { it.planeId == record.host.planeId }) {
+            session.placeFloating(id, frame.copy(originM = frame.toWorld(delta)))
+            hold.release()
+            clearGrab()
+            return
+        }
+        lastHandM = hand
         if (delta.x == 0f && delta.y == 0f) return
-        when (session.moveWindow(id, delta, recordHistory = false)) {
+        when (session.moveWindow(id, delta, recordHistory = false, slidingGlass = true)) {
             WindowMoveResult.MOVED -> Unit
             WindowMoveResult.DETACHED_OUT_OF_WALL -> {
                 Log.i(TAG_PORTHOLE_GRAB, "PORTHOLE-GRAB: #$id 重心出墙 → 已脱离墙面，玻璃抓握结束")
@@ -506,18 +534,18 @@ class CabinPortholeGrab(
         }
     }
 
-    /**
-     * 外边框松手：能吸就吸，吸不上就留在空中。
-     *
-     * 判据与落点全部来自 [autoSnapTarget]（纯函数，有 JVM 用例）：
-     * 窗心离墙面 ≤ 20 cm、窗面与墙面夹角 < 20°、落点在墙的矩形内。
-     */
+    // 预览和松手看同一批墙、同一窗形。1 m 仅限制蓝色提示范围。
+    private fun placement(id: Long, center: Vec3, floating: PlaneFrame, all: List<HostSurface>): WallSnap? =
+        autoSnapTarget(center, floating.normalAxis, all, footprint = SnapFootprint(floating, grabPolygons))
+            ?.takeIf { movingPlane || session.canAttach(id, it) }
+
     private fun settleFrame(id: Long) {
+        if (stillMounted) return
         val center = dragCenterM ?: return
         val frame = startFrame ?: return
         val rotation = dragRotation ?: quatOf(frame)
         val floating = detachedFrameOf(frame, startAnchor, center, rotation)
-        val snap = autoSnapTarget(center, floating.normalAxis, targets())
+        val snap = placement(id, center, floating, targets())
         if (movingPlane) {
             val host = session.primary()?.host ?: return
             records().filter { it.host == host }.forEach { applyPose(it.id, null, null) }
@@ -527,7 +555,7 @@ class CabinPortholeGrab(
         }
         if (snap != null) {
             applyPose(id, null, null)
-            when (session.attachWindowTo(id, snap.surface.hostPlane, snap.planeAnchor)) {
+            when (session.attachWindowTo(id, snap)) {
                 WindowAttachResult.ATTACHED -> {
                     detachedFrames.remove(id)
                     Log.i(
@@ -570,7 +598,10 @@ class CabinPortholeGrab(
     private fun clearGrab() {
         wallPinch = null
         movingPlane = false
+        stillMounted = false
         sourceRecord = null
+        sliding = false
+        grabPolygons = emptyList()
         showGuides(emptyList(), null, null)
         grabbedId = null
         grabbedPartId = null

@@ -5,6 +5,11 @@ import com.spacetraveler.hud.HudPointer
 import com.spacetraveler.interaction.adapter.StageToContentFrame
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.MountedWindow
+import com.spacetraveler.window.model.PlaneId
+import com.spacetraveler.window.model.PortholeRecord
+import com.spacetraveler.window.render.PlaneFrame
+import com.spacetraveler.window.render.SnapFootprint
 
 /**
  * 追踪入点 → 内容空间的**便捷换算**（射线 / 注视样本 / 方向）。
@@ -100,8 +105,36 @@ fun StageToContentFrame?.asPointMapper(): ((Vec3) -> Vec3)? =
  */
 fun StageToContentFrame?.toContentRoomScan(scan: RoomScan): RoomScan {
     val frame = this ?: return scan
+    // 一个扫描快照共用刚体变换，不为几万个采样点逐次调用 SDK。
+    val origin = frame.toContent(Vec3.ZERO)
+    val right = frame.toContentDirection(Vec3.RIGHT)
+    val up = frame.toContentDirection(Vec3.UP)
+    val back = frame.toContentDirection(-Vec3.FORWARD)
+    fun rotate(v: Vec3) = right * v.x + up * v.y + back * v.z
     return scan.transformedPoints(
-        mapPoint = { point -> frame.toContent(point) },
-        mapDirection = { direction -> frame.toContentDirection(direction) },
+        mapPoint = { point -> origin + rotate(point) },
+        mapDirection = ::rotate,
     )
+}
+
+/** 在主线程取一次刚体变换，把窗形逆变换到扫描空间。后台判定不访问 SDK 实体。 */
+internal fun StageToContentFrame?.mountedWindows(
+    records: List<PortholeRecord>, frames: Map<PlaneId, PlaneFrame>,
+): List<MountedWindow> {
+    val attached = records.filter { it.isAttachedToWall && !it.isVirtual && it.outline.size >= 3 }
+    if (attached.isEmpty()) return emptyList()
+    val origin = this?.toContent(Vec3.ZERO) ?: Vec3.ZERO
+    val right = toContentDirectionOrSelf(Vec3.RIGHT)
+    val up = toContentDirectionOrSelf(Vec3.UP)
+    val back = toContentDirectionOrSelf(-Vec3.FORWARD)
+    fun inverse(v: Vec3) = Vec3(Vec3.dot(v,right), Vec3.dot(v,up), Vec3.dot(v,back))
+    return attached.mapNotNull { record ->
+        val frame = frames[record.host?.planeId] ?: return@mapNotNull null
+        val stage = frame.copy(originM = inverse(frame.originM - origin), rightAxis = inverse(frame.rightAxis),
+            upAxis = inverse(frame.upAxis), normalAxis = inverse(frame.normalAxis))
+        val footprint = SnapFootprint(stage, listOf(record.outline))
+        val center = stage.toWorld(record.anchor)
+        val radius = record.outline.maxOf { stage.toWorld(it).distanceTo(center) }
+        MountedWindow(record.id, center, stage.normalAxis, radius) { footprint.project(it, .20f) != null }
+    }
 }

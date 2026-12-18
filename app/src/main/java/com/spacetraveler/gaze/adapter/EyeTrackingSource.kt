@@ -2,16 +2,19 @@ package com.spacetraveler.gaze.adapter
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.util.Log
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.pico.spatial.tracking.DataProvider
 import com.pico.spatial.tracking.eye.EyeTrackingProvider
 import com.spacetraveler.gaze.EyeGazeRay
+import com.spacetraveler.gaze.expiredEyeSample
 import com.spacetraveler.gaze.eyeGazeDirection
 import com.spacetraveler.gaze.eyeRayUsable
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.findActivity
+import com.spacetraveler.platform.queuePermission
 import com.spacetraveler.platform.toVec3
 
 /**
@@ -32,6 +35,10 @@ import com.spacetraveler.platform.toVec3
  * 必须在 Activity 上 `requestPermissions`。没授权时 `latestData` 恒为 `null`，
  * 本类就退化成"没有输入"（调用方退回头朝向），**不抛异常、不阻塞帧**。
  *
+ * ⚠️ 警告（眼手交互可用性属于本项目第一优先级，BUG-0411 同类根因，禁止删除 / 回退）：
+ * 构造传入的 [Context] 必须保留 Activity 包装链（禁止传 `applicationContext`），否则
+ * `findActivity()` 拿不到 Activity，`EYE_TRACKING` 不会弹出申请，眼手协同退化为头朝向。
+ *
  * ## 坐标约定
  *
  * 与 `ControllerRaySource` 同一约定：`position` 按 Stage 坐标（米）解释，
@@ -50,9 +57,10 @@ class EyeTrackingSource(private val context: Context) {
 
     /** 是否已启动；[stop] 之后置回 false，可重复启动。 */
     private var started = false
-
-    /** 是否已经打过首次"眼追可用 / 不可用"的日志（避免逐帧刷屏）。 */
-    private var loggedSupport = false
+    private var pending = false
+    private var pendingSinceMs = 0L
+    private var lastUsableAtMs = 0L
+    private var restartedAfterSilence = false
 
     /** 是否已经申请过权限（用户拒绝后不反复弹窗）。 */
     private var permissionRequested = false
@@ -88,28 +96,49 @@ class EyeTrackingSource(private val context: Context) {
      * 启动眼动追踪（幂等）；没有权限时顺手申请一次。
      *
      * 调用方每帧调用也没关系：内部按 [START_RETRY_INTERVAL_MS] 限频，
-     * 已启动时直接返回 `true`（不碰平台）。
+     * 限频窗口内复用状态，窗口到期后复核权限及提供者状态。
      *
      * @return `true` = 提供者已启动（**不代表有数据**：首帧 `latestData` 仍可能是 `null`）
      */
     fun start(): Boolean {
-        if (started) return true
-        val now = System.currentTimeMillis()
-        if (now < nextStartAttemptAtMs) return false
+        val now = SystemClock.elapsedRealtime()
+        if (now < nextStartAttemptAtMs) return started
         nextStartAttemptAtMs = now + START_RETRY_INTERVAL_MS
         if (!permissionGranted()) {
+            if (started || pending) stop()
             requestPermissionOnce()
             return false
         }
         return runCatching {
-                Log.i(TAG_EYE_RAY, "EYE-RAY: supportState=${provider.supportState}")
-                val result = provider.start()
-                started = true
-                if (!loggedSupport) {
-                    loggedSupport = true
-                    Log.i(TAG_EYE_RAY, "EYE-RAY: start=$result state=${provider.state}")
+                if (pending || started) {
+                    val state = provider.state
+                    if (state == DataProvider.State.STARTED) {
+                        if (pending) Log.i(TAG_EYE_RAY, "EYE-RAY: pending -> STARTED")
+                        started = true
+                        pending = false
+                        if (restartedAfterSilence || now - lastUsableAtMs < SILENCE_TIMEOUT_MS) return true
+                        // 同一段无数据只重启一次，避免未校准时反复重建。
+                        restartedAfterSilence = true
+                    } else if (state == DataProvider.State.PENDING &&
+                        (now - pendingSinceMs < SILENCE_TIMEOUT_MS ||
+                            provider.supportState != DataProvider.SupportState.SUPPORTED || restartedAfterSilence)
+                    ) {
+                        started = false
+                        pending = true
+                        return false
+                    } else if (state == DataProvider.State.PENDING) {
+                        restartedAfterSilence = true
+                    }
+                    Log.w(TAG_EYE_RAY, "EYE-RAY: 重新检查追踪 state=$state")
+                    stop()
                 }
-                true
+                val result = provider.start()
+                started = result == DataProvider.StartResult.SUCCESS
+                pending = !started
+                pendingSinceMs = now
+                lastUsableAtMs = now
+                Log.i(TAG_EYE_RAY, "EYE-RAY: start=$result state=${provider.state} support=${provider.supportState}")
+                started
             }
             .onFailure { Log.w(TAG_EYE_RAY, "EYE-RAY: 启动失败 -> ${it.javaClass.simpleName}: ${it.message}") }
             .getOrDefault(false)
@@ -125,6 +154,8 @@ class EyeTrackingSource(private val context: Context) {
     fun currentGaze(): EyeGazeRay? {
         if (!started) return null
         val data = runCatching { provider.latestData }.getOrNull() ?: return null
+        val timestampMs = data.timestamp
+        if (expiredEyeSample(timestampMs, System.currentTimeMillis())) return null
         val pose = data.eyePose
         val originM = pose.position.toVec3()
         val direction =
@@ -132,18 +163,20 @@ class EyeTrackingSource(private val context: Context) {
                 FlightQuat(pose.rotation.x, pose.rotation.y, pose.rotation.z, pose.rotation.w),
             )
         val usable = eyeRayUsable(originM, direction)
-        totalSamples += 1
-        val timestampMs = data.timestamp
+        if (usable) {
+            lastUsableAtMs = SystemClock.elapsedRealtime()
+            restartedAfterSilence = false
+        }
+        val fresh = timestampMs <= 0L || timestampMs != lastSampleTimestampMs
+        if (fresh) totalSamples += 1
         if (timestampMs > 0L) {
             if (lastSampleTimestampMs > 0L && timestampMs > lastSampleTimestampMs) {
                 lastSampleGapMs = timestampMs - lastSampleTimestampMs
             }
             lastSampleTimestampMs = timestampMs
         }
-        if (usable) {
-            usableSamples += 1
-        } else {
-            rejectedSamples += 1
+        if (fresh) {
+            if (usable) usableSamples += 1 else rejectedSamples += 1
         }
         // 每 0.2 s 一行读数：真机 BUG-0307 只能从"起点是不是 (0,0,0)"这类读数分辨
         // "平台还没给数据"与"平台给的是错的"，逐帧打又会把 logcat 冲爆。
@@ -189,7 +222,7 @@ class EyeTrackingSource(private val context: Context) {
             if (lastSampleTimestampMs > 0L) (nowMs - lastSampleTimestampMs).coerceAtLeast(0L) else -1L
         val ageText = if (dataAgeMs >= 0L) "${dataAgeMs}ms" else "无"
         return buildString {
-            append(if (started) "已启动" else "未启动")
+            append(if (started) "已启动" else if (pending) "等待启动" else "未启动")
             append(" 权限=")
             append(permission)
             append(" 最新数据龄=")
@@ -207,8 +240,11 @@ class EyeTrackingSource(private val context: Context) {
 
     /** 停止眼动追踪（幂等）；不调用会一直占着追踪会话。 */
     fun stop() {
-        if (!started) return
+        if (!started && !pending) return
         started = false
+        pending = false
+        lastSampleTimestampMs = 0L
+        lastSampleGapMs = 0L
         runCatching { provider.stop() }
             .onFailure { Log.w(TAG_EYE_RAY, "EYE-RAY: 停止失败 -> ${it.message}") }
     }
@@ -218,21 +254,19 @@ class EyeTrackingSource(private val context: Context) {
         ContextCompat.checkSelfPermission(context, EYE_TRACKING_PERMISSION) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** 运行时申请 `EYE_TRACKING`；没有 Activity 就放弃（等 `pm grant`）。 */
+    /** 运行时申请 `EYE_TRACKING`；没有 Activity 时等下次重试。 */
     private fun requestPermissionOnce() {
         if (permissionRequested) return
-        permissionRequested = true
+        // ⚠️ 警告（手眼交互第一优先级，禁止删掉下面的 Activity 判空 / 禁止把置位提前到判空前）：
+        // 与 BUG-0411 同类根因——判空失败会静默跳过 `EYE_TRACKING` 申请，HUD 只剩头朝向。
         val activity = context.findActivity()
         if (activity == null) {
             Log.w(TAG_EYE_RAY, "EYE-RAY: 没有 Activity，无法申请 $EYE_TRACKING_PERMISSION（退回头朝向）")
             return
         }
-        ActivityCompat.requestPermissions(
-            activity,
-            arrayOf(EYE_TRACKING_PERMISSION),
-            EYE_TRACKING_REQUEST_CODE,
-        )
-        Log.i(TAG_EYE_RAY, "EYE-RAY: 已请求 $EYE_TRACKING_PERMISSION，等待授权")
+        if (!activity.queuePermission(EYE_TRACKING_PERMISSION, EYE_TRACKING_REQUEST_CODE)) return
+        permissionRequested = true
+        Log.i(TAG_EYE_RAY, "EYE-RAY: 已排队 $EYE_TRACKING_PERMISSION，等待授权")
     }
 }
 
@@ -250,3 +284,5 @@ private const val START_RETRY_INTERVAL_MS = 1000L
 
 /** 日志标签：与项目其它模块同一串。 */
 private const val TAG_EYE_RAY = "SpaceTraveler"
+
+private const val SILENCE_TIMEOUT_MS = 5_000L

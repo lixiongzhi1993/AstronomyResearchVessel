@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
+import com.spacetraveler.platform.queuePermission
 
 /**
  * 读本机视频所需的运行时权限（`MediaStore.Video` 在 Android 13+ 不是"免权限"）。
@@ -67,8 +68,7 @@ object MediaPermission {
         val activity = findActivity(context) ?: return false
         if (isGranted(activity)) return false
         return runCatching {
-                activity.requestPermissions(arrayOf(requiredPermission()), REQUEST_CODE)
-                true
+                activity.queuePermission(requiredPermission(), REQUEST_CODE, automatic = false)
             }
             .onFailure { Log.w(TAG, "BROWSER: 请求视频读权限失败 -> ${it.message}") }
             .getOrDefault(false)

@@ -13,6 +13,7 @@ internal class StableObservations<T : Any>(
     private val matchCost: (T, T) -> Float?,
     private val similar: (T, T) -> Boolean,
     private val removalMs: (T) -> Long = { CHANGE_MS },
+    private val onReplace: (T, T?, Long) -> Unit = { _, _, _ -> },
 ) {
     private class Track<T>(var visible: T?, var candidate: T?, var since: Long)
     private val tracks = initial.map { Track(it, null, 0L) }.toMutableList()
@@ -26,7 +27,7 @@ internal class StableObservations<T : Any>(
 
     init { interrupt() }
 
-    fun update(observed: List<T>, nowMs: Long): Boolean {
+    fun update(observed: List<T>, nowMs: Long, immediate: (T) -> Boolean = { false }): Boolean {
         val remaining = observed.toMutableList()
         var changed = false
         // Give confirmed entries priority over candidates when observations flicker.
@@ -39,6 +40,20 @@ internal class StableObservations<T : Any>(
             val candidate = track.candidate
             when {
                 sample == null && visible == null -> track.candidate = null
+                sample == null && visible != null && removalMs(visible) == 0L -> {
+                    onReplace(visible, null, nowMs)
+                    track.visible = null
+                    track.candidate = null
+                    changed = true
+                }
+                sample != null && immediate(sample) -> {
+                    if (visible == null || !similar(visible, sample)) {
+                        if (visible != null) onReplace(visible, sample, nowMs)
+                        track.visible = sample
+                        changed = true
+                    }
+                    track.candidate = track.visible
+                }
                 sample != null && visible != null && similar(visible, sample) -> track.candidate = visible
                 sample == null && candidate != null ||
                     sample != null && (candidate == null || !similar(candidate, sample)) -> {
@@ -46,6 +61,7 @@ internal class StableObservations<T : Any>(
                     track.since = nowMs
                 }
                 nowMs - track.since >= (if (sample == null) removalMs(requireNotNull(visible)) else CHANGE_MS) -> {
+                    if (visible != null) onReplace(visible, sample, track.since)
                     track.visible = sample
                     track.candidate = sample
                     changed = true
@@ -53,24 +69,32 @@ internal class StableObservations<T : Any>(
             }
         }
         tracks.removeAll { it.visible == null && it.candidate == null }
-        for (sample in remaining) tracks += Track(null, sample, nowMs)
+        for (sample in remaining) {
+            val publish = immediate(sample)
+            tracks += Track(if (publish) sample else null, sample, nowMs)
+            if (publish) changed = true
+        }
         if (changed) current = tracks.mapNotNull { it.visible }
         return changed
     }
 }
 
 internal class StableRoom(initial: RoomScan) {
+    private val retention = WallMeshRetention()
+    private var holding = false
     private val walls = StableObservations(initial.walls, { a, b ->
         val delta = a.center - b.center
         val depth = abs(Vec3.dot(delta, a.normal))
-        if (Vec3.dot(a.normal, b.normal) > .98f && depth <= .25f &&
+        if ((a.rejection() == null) == (b.rejection() == null) &&
+            Vec3.dot(a.normal, b.normal) > .98f && depth <= .25f &&
             abs(Vec3.dot(delta, a.right)) < a.halfWidth + b.halfWidth)
             depth * 10f + delta.length() else null
     }, { a, b ->
         a.semantics == b.semantics && Vec3.dot(a.normal, b.normal) > .999f &&
             closeBounds(a.center, b.center, a.halfWidth, b.halfWidth, a.halfHeight, b.halfHeight) &&
-            sameCoverage(a, b)
-    }, { WALL_REMOVAL_MS })
+            (if ((holding || retention.windows.any { it.on(a) }) && b.rejection() == null)
+                a.patches == b.patches && a.supportPoints == b.supportPoints else sameCoverage(a, b))
+    }, { 0L }, retention::replaced)
 
     private val horizontals = StableObservations(initial.horizontalSurfaces,
         { a, b -> if (a.kind == b.kind) (a.center - b.center).length() else null },
@@ -78,14 +102,23 @@ internal class StableRoom(initial: RoomScan) {
 
     fun interrupt() {
         walls.interrupt()
+        retention.interrupt()
         horizontals.interrupt()
     }
 
-    fun update(observed: RoomScan, nowMs: Long): RoomScan? {
-        val wallChanged = walls.update(observed.walls, nowMs)
+    fun update(
+        observed: RoomScan, nowMs: Long, holdingWindow: Boolean = false,
+        mounted: List<MountedWindow> = emptyList(),
+    ): RoomScan? {
+        holding = holdingWindow
+        retention.windows = mounted
+        val wallChanged = walls.update(observed.walls, nowMs) {
+            (holdingWindow && it.rejection() == null) || retention.returning(it)
+        }
         val horizontalChanged = horizontals.update(observed.horizontalSurfaces, nowMs)
-        if (!wallChanged && !horizontalChanged) return null
-        return observed.copy(walls = walls.current, horizontalSurfaces = horizontals.current)
+        val expired = retention.expire(walls.current, nowMs)
+        if (!wallChanged && !horizontalChanged && !expired) return null
+        return observed.copy(walls = retention.visible(walls.current), horizontalSurfaces = horizontals.current)
     }
 
     private fun closeBounds(a: Vec3, b: Vec3, w: Float, w2: Float, h: Float, h2: Float) =

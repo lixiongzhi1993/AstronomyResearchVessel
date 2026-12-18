@@ -3,7 +3,6 @@ package com.spacetraveler.avatar.adapter
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.pico.spatial.tracking.controller.ControllerTrackingProvider
 import com.pico.spatial.tracking.hand.HandJoint
@@ -21,6 +20,7 @@ import com.spacetraveler.avatar.gesture.HandGestureSynthesis
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
 import com.spacetraveler.platform.findActivity
+import com.spacetraveler.platform.queuePermission
 import com.spacetraveler.platform.toVec3
 import kotlin.math.PI
 
@@ -53,6 +53,12 @@ import kotlin.math.PI
  * 清单里声明 + 运行时申请，缺一不可。这里**主动申请一次**（找到 Activity 时），
  * 之后每秒最多重试一次 `start()`：用户在系统弹窗里点"允许"之后不需要重启应用。
  * 拿不到就静默降级到手柄，并打一行日志 —— 没有手的形象仍然能走能跑。
+ *
+ * ⚠️ 警告（BUG-0411，发布阻断级，禁止删除 / 回退）：
+ * 构造传入的 [Context] 必须能经 `findActivity()` 找到 Activity（宿主必须传保留 Activity
+ * 包装链的 context，禁止传 `applicationContext`）；[requestHandPermissionOnce] 必须先
+ * `findActivity()` 成功、再置位 `permissionRequested`。两者任一被改回旧写法，真机首次安装
+ * 时 `HAND_TRACKING` 权限不会弹窗，舱内手势交互全部不可用。
  */
 class HandPoseSource(private val context: Context) : HandJointSource {
 
@@ -78,7 +84,12 @@ class HandPoseSource(private val context: Context) : HandJointSource {
     /** 手部追踪通道是否已启动。 */
     private var handStarted = false
 
-    /** 是否已经向系统要过一次权限（只自动要一次，之后等用户 / `pm grant`）。 */
+    /**
+     * 是否已经向系统要过一次权限（只自动要一次，之后等用户 / `pm grant`）。
+     *
+     * ⚠️ 只在 [requestHandPermissionOnce] 确认 `findActivity()` 成功之后才能置 `true`；
+     * 提前置位会让本实例永久跳过申请（BUG-0411），故该字段只允许在那一处写 `true`。
+     */
     private var permissionRequested = false
 
     /** 是否已经打过"找不到 Activity"的降级日志（每秒重试时避免刷屏）。 */
@@ -362,11 +373,14 @@ class HandPoseSource(private val context: Context) : HandJointSource {
     /**
      * 运行时申请 `HAND_TRACKING`；没有 Activity 就先记下原因，等下一条重试再试。
      *
-     * 必须先确认拿到 Activity 再置 [permissionRequested]：之前先置位导致一次找不到
-     * Activity 就永久放弃申请，权限永远不会弹出（BUG-0411）。
+     * ⚠️ 警告（BUG-0411，发布阻断级，禁止删除 / 回退）：必须先确认拿到 Activity 再置
+     * [permissionRequested]。之前先置位导致一次找不到 Activity 就永久放弃申请，
+     * 真机首次安装后权限永远不会弹出、舱内手势全部失效。
+     * 后续改动不得调整这个先后顺序，也不得删掉 `findActivity()` 判空分支。
      */
     private fun requestHandPermissionOnce() {
         if (permissionRequested) return
+        // ⚠️ 这里之后才能置 permissionRequested = true：顺序反了即复现 BUG-0411。
         val activity = context.findActivity()
         if (activity == null) {
             lastIssue = "没有 Activity，无法申请 HAND_TRACKING"
@@ -376,13 +390,9 @@ class HandPoseSource(private val context: Context) : HandJointSource {
             }
             return
         }
+        if (!activity.queuePermission(HAND_TRACKING_PERMISSION, HAND_TRACKING_REQUEST_CODE)) return
         permissionRequested = true
-        ActivityCompat.requestPermissions(
-            activity,
-            arrayOf(HAND_TRACKING_PERMISSION),
-            HAND_TRACKING_REQUEST_CODE,
-        )
-        Log.i(TAG_HAND, "HAND: 已请求 $HAND_TRACKING_PERMISSION，等待授权")
+        Log.i(TAG_HAND, "HAND: 已排队 $HAND_TRACKING_PERMISSION，等待授权")
     }
 
     /** 当前进程是否已拿到手部追踪权限。 */

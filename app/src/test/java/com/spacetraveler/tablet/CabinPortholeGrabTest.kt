@@ -6,6 +6,10 @@ import com.spacetraveler.interaction.GrabCatalog
 import com.spacetraveler.interaction.GrabHold
 import com.spacetraveler.math.FlightQuat
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.room.RoomScan
+import com.spacetraveler.room.StableRoom
+import com.spacetraveler.room.WallPlane
+import com.spacetraveler.window.render.aperturesOfPortholes
 import com.spacetraveler.window.model.HostPlane
 import com.spacetraveler.window.model.PlaneId
 import com.spacetraveler.window.model.PortholeRecord
@@ -55,6 +59,72 @@ class CabinPortholeGrabTest {
         HostSurface(SurfaceKind.FRONT, frame, HostPlane(PlaneId(11L), 1.5f, 1.2f))
 
     private val centerM: Vec3 = frame.toWorld(Point2(0f, 0f))
+
+    @Test fun expiredWallKeepsPortalAndCarvingThroughStationaryGrabUntilMoved() {
+        val registry = registryWithWindow()
+        val harness = Harness(registry)
+        val session = harness.session
+        session.walls = harness.surfaces
+        val original = registry.snapshot().single()
+        fun apertures() = aperturesOfPortholes(registry.snapshot(), session.framesByPlane, frame)
+        val opening = apertures().single()
+        val inside = centerM + Vec3.UP * .2f
+        val outside = centerM + Vec3.RIGHT
+        val plane = WallPlane(centerM, frame.normalAxis, 1.5f, 1.2f, supportPoints = listOf(inside, outside))
+        val room = StableRoom(RoomScan("test", listOf(plane)))
+        val empty = RoomScan("test", emptyList())
+        val mounted = null.mountedWindows(registry.snapshot(), session.framesByPlane)
+        assertEquals(listOf(inside), room.update(empty, 0, true, mounted)!!.walls.single().supportPoints)
+        assertNull(room.update(empty, 19999, true, mounted))
+        assertTrue(room.update(empty, 20000, true, mounted)!!.walls.isEmpty())
+        harness.surfaces = emptyList()
+        session.walls = emptyList()
+        assertEquals(opening, apertures().single())
+        val hand = centerM + Vec3.RIGHT * .45f
+        val grab = harness.grab
+        grab.update(hand, null, true, 21.0)
+        assertTrue(grab.update(hand, null, true, 24.1).justGrabbed)
+        grab.update(hand + Vec3.UP * .003f, null, true, 24.2)
+        assertEquals(opening, apertures().single())
+        grab.release()
+        assertEquals(original, registry.snapshot().single())
+        assertTrue(grab.beginWallPinch(HandSide.RIGHT, eye, Vec3(.44f,0f,-3f).normalized(), 25.0))
+        grab.update(remote, null, false, 25.0, pinching = true)
+        assertTrue(grab.update(remote, null, false, 28.1, pinching = true).justGrabbed)
+        assertEquals(opening, apertures().single())
+        grab.update(remote + Vec3.UP * .10f, null, false, 28.2, pinching = true)
+        assertTrue(apertures().isEmpty())
+        grab.release()
+        assertFalse(registry.snapshot().single().isAttachedToWall)
+        assertNotNull(registry.snapshot().single().host?.spatialFrame)
+    }
+
+    @Test fun rescanOfRemainingFragmentDoesNotMoveMountedWindowOrOpening() {
+        val registry = registryWithWindow()
+        val session = PortholeEditSession(registry)
+        session.walls = listOf(surface)
+        val before = aperturesOfPortholes(registry.snapshot(), session.framesByPlane, frame)
+        val shifted = frame.copy(originM = frame.originM + Vec3.RIGHT)
+        session.walls = listOf(surface.copy(frame = shifted, supportPoints = listOf(shifted.originM)))
+        assertEquals(before, aperturesOfPortholes(registry.snapshot(), session.framesByPlane, frame))
+        assertEquals(frame, session.walls.single().frame)
+        assertEquals(listOf(shifted.originM), session.walls.single().supportPoints)
+    }
+
+    @Test fun slidingGlassAwayFromAnExpiredWallEndsThePortal() {
+        val registry = registryWithWindow()
+        val harness = Harness(registry)
+        harness.session.walls = harness.surfaces
+        harness.surfaces = emptyList()
+        harness.session.walls = emptyList()
+        val hand = centerM + Vec3.RIGHT * .1f
+        assertTrue(harness.grab.update(hand, null, true, 0.0).justGrabbed)
+        harness.grab.update(hand + Vec3.UP * .002f, null, true, .1)
+        assertTrue(registry.snapshot().single().isAttachedToWall)
+        harness.grab.update(hand + Vec3.UP * .05f, null, true, .2)
+        assertFalse(registry.snapshot().single().isAttachedToWall)
+        assertNotNull(registry.snapshot().single().host?.spatialFrame)
+    }
 
     private fun registryWithWindow(attached: Boolean = true): PortholeRegistry {
         val registry = PortholeRegistry()
@@ -250,7 +320,8 @@ class CabinPortholeGrabTest {
         assertTrue(grab.update(remote, null, false, 3.1, pinching = true).justGrabbed)
         assertNull(grab.charge)
         assertNotNull(grab.activeShell())
-        assertTrue(centerM.distanceTo(requireNotNull(harness.poseCenter)) < 1e-5f)
+        assertNull(harness.poseCenter)
+        assertTrue(registry.snapshot().single().isAttachedToWall)
         val moved = remote + Vec3(0f, 0f, 0.50f)
         grab.update(moved, null, false, 3.2, pinching = true)
         assertEquals(-2.50f, requireNotNull(harness.poseCenter).z, 1e-5f)
@@ -333,7 +404,7 @@ class CabinPortholeGrabTest {
     }
 
     @Test
-    fun `外边框握满 3 秒才取下`() {
+    fun `外边框握满 3 秒后原位仍透视直到实际移动`() {
         val registry = registryWithWindow()
         val harness = Harness(registry)
         // 手搭在边框上（x 方向超出玻璃 5 cm）
@@ -348,7 +419,9 @@ class CabinPortholeGrabTest {
         val grabbed = harness.grab.update(hand, null, fistHeld = true, nowSeconds = 3.05)
         assertEquals(GrabCatalog.porthole.id, grabbed.grabbedPartId)
         assertTrue(grabbed.justGrabbed)
-        assertNull("3 s 到了，窗应当已被取下", registry.snapshot().single().host)
+        assertNotNull("原位抓住不关星空", registry.snapshot().single().host)
+        harness.grab.update(hand + Vec3.UP * .01f, null, true, 3.1)
+        assertNull("开始移动后才取下", registry.snapshot().single().host)
         assertNotNull("取下那一刻必须写一次位姿覆盖，窗不会跳位", harness.poseCenter)
     }
 

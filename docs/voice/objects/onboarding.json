@@ -1,0 +1,143 @@
+{
+  "object": "新手教程",
+  "sources": [
+    "docs/voice/tutorial.json",
+    "app/src/main/java/com/spacetraveler/content/LaunchPanel.kt",
+    "app/src/main/java/com/spacetraveler/tutorial/TutorialPractice.kt",
+    "app/src/main/java/com/spacetraveler/tablet/CabinPortholeGrab.kt",
+    "app/src/main/java/com/spacetraveler/hud/HudInventory.kt",
+    "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt"
+  ],
+  "instructions": "每次启动默认勾选。教学吸附只判位移，进舱后按真实窗形内的三处墙面支撑判定。网格缺失时原位舷窗继续透视。",
+  "clips": [
+    {
+      "id": "showhud",
+      "answer": "食指中指伸直并拢，其他手指收起，向下划。",
+      "questions": ["怎么叫出四块屏幕", "怎么打开抬头显示屏", "怎么叫出HUD"]
+    },
+    {
+      "id": "findinventory",
+      "answer": "看右下角的屏幕图标，展开物品栏。",
+      "questions": ["物品栏在哪", "怎么打开物品栏", "在哪里拿出设备"]
+    },
+    {
+      "id": "gettablet",
+      "answer": "右下角物品栏里点平板电脑，它就来到面前。",
+      "questions": ["平板从哪里拿出来", "怎么叫出平板电脑"]
+    },
+    {
+      "id": "getchart",
+      "answer": "物品栏点星图，松开移动默认手，再捏合放下。",
+      "questions": ["星图从哪里拿出来", "怎么放置沉浸式星图"]
+    },
+    {
+      "id": "getgear",
+      "answer": "物品栏点驾驶组件，松开移动默认手，再捏合。",
+      "questions": ["驾驶组件从哪里拿出来", "摇杆从哪里拿出来", "推杆从哪里拿出来", "仪表台从哪里拿出来"]
+    },
+    {
+      "id": "newwindow",
+      "answer": "平板打开舷窗，进形状与尺寸，点新建一扇。",
+      "questions": ["舷窗从哪里拿出来", "怎么新建一扇舷窗"]
+    },
+    {
+      "id": "showanchor",
+      "answer": "在平板的设置里，打开锚点模型开关。",
+      "questions": ["金色飞船不见了怎么办", "锚点模型从哪里拿出来"]
+    },
+    {
+      "id": "startlesson",
+      "answer": "启动时勾选从新手教程开始，再点开始探索。",
+      "questions": [
+        "新手教程在哪里",
+        "怎么进入新手教程",
+        "怎么重新学习新手教程"
+      ]
+    },
+    {
+      "id": "omitlesson",
+      "answer": "开始探索前取消勾选，只跳过这次教程。",
+      "questions": [
+        "怎么关闭新手教程",
+        "怎么跳过这次新手教程",
+        "取消新手教程下次还会出现吗"
+      ]
+    },
+    {
+      "id": "resetlesson",
+      "answer": "点击移到面前，把练习物品重新摆到眼前。",
+      "questions": [
+        "教程物品找不到怎么办",
+        "怎么把练习物品移回来"
+      ]
+    },
+    {
+      "id": "repeatlesson",
+      "answer": "点再听一遍，就能重听当前这句话。",
+      "questions": [
+        "新手教程怎么重听",
+        "教程没听清怎么办"
+      ]
+    },
+    {
+      "id": "skiplesson",
+      "answer": "点下一项跳过当前练习，或点跳过教程直接进舱。",
+      "questions": [
+        "新手教程里怎么跳过练习",
+        "手势不方便怎么继续教程"
+      ]
+    },
+    {
+      "id": "liftwindow",
+      "answer": "把手放在舷窗边框上，握拳保持三秒。",
+      "questions": [
+        "怎么拿起舷窗",
+        "舷窗边框要握多久",
+        "怎么把舷窗从墙上拿下来"
+      ]
+    },
+    {
+      "id": "pinchwindow",
+      "answer": "注视墙上舷窗的边框，拇指和食指捏合三秒。",
+      "questions": [
+        "怎么远程拿起舷窗",
+        "不靠近墙怎么拿起舷窗",
+        "怎么隔空捏住舷窗"
+      ]
+    },
+    {
+      "id": "greenwindow",
+      "answer": "练习时拿起舷窗，稍微移动，网格变绿就松手。",
+      "questions": [
+        "教程的蓝色网格怎么变绿",
+        "新手教程怎么放下舷窗"
+      ]
+    },
+    {
+      "id": "realwindow",
+      "answer": "靠近墙面，摆正舷窗，等网格变绿再松手。",
+      "questions": [
+        "怎么让舷窗吸附墙面",
+        "舷窗怎么贴到墙上"
+      ]
+    },
+    {
+      "id": "shipanchor",
+      "answer": "金色飞船是空间锚点，准星指向飞船正前方。",
+      "questions": [
+        "金色的飞船模型是什么",
+        "锚点模型有什么用",
+        "准星代表什么"
+      ]
+    },
+    {
+      "id": "turnanchor",
+      "answer": "飞船停稳后，握拳抓住锚点三秒，再转动手腕。",
+      "questions": [
+        "怎么用锚点调整朝向",
+        "锚点模型怎么拿起来",
+        "怎么转动金色飞船模型"
+      ]
+    }
+  ]
+}

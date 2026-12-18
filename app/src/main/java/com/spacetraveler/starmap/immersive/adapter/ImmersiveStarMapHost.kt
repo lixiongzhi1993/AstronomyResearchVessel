@@ -92,6 +92,11 @@ class ImmersiveStarMapHost(
     /** 星图状态机（参数由设置页灌入）。 */
     val session: ImmersiveChartSession = ImmersiveChartSession(settings.params)
 
+    /** 教学独立拥有会话与实体。读取同一份星表，不把教学位置当成玩家手动布置的位置。 */
+    internal fun tutorialPreview() = ImmersiveStarMapHost(
+        appContext, scope, settings, catalogProvider, routePort, search, virtualBodies,
+    ).apply { hudForced = false }
+
     /** 当前内容层的光点（按容器缓存，见 [refreshStructures]）。 */
     var structures: List<ImmersiveStructure> = emptyList()
         private set

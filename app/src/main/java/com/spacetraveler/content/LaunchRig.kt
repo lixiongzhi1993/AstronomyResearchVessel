@@ -99,7 +99,7 @@ internal class LaunchRig(
         content.addEntity(root)
     }
 
-    fun render(viewer: HudViewerPose, time: LaunchTimeline, dt: Float) {
+    fun render(viewer: HudViewerPose, time: LaunchTimeline, dt: Float, teaching: Boolean = false) {
         val forward = heading.follow(viewer.forward, dt)
         root.transform().apply {
             setPosition(viewer.eyeM.toVector3())
@@ -141,9 +141,18 @@ internal class LaunchRig(
             stars.visible(false)
             cards.forEach { it.entity.visible(false) }
         }
-        veil.visible(time.veil > 0f)
+        if (teaching != panelRaised) {
+            panelRaised = teaching
+            panelBase.transform().apply {
+                setPosition(if (teaching) Vector3(0f, .252f, -.91f) else Vector3(0f, 0f, -.91f))
+                setScaleVector(if (teaching) Vector3(1.32f, 1.32f, 1f) else Vector3(1f, 1f, 1f))
+            }
+        }
+        veil.visible(!teaching && time.veil > 0f)
         blackout.setOpacity(time.veil)
     }
+
+    private var panelRaised = false
 
     private class Card(
         val entity: ModelEntity, val yaw: Float, val pitch: Float, val width: Float,

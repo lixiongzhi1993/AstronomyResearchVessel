@@ -1,5 +1,11 @@
 package com.spacetraveler.platform
 
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import androidx.core.app.ActivityCompat
 import com.pico.spatial.ui.platform.stub.SpatialLaunchActivity
 import com.spacetraveler.browser.adapter.MediaPermission
 import com.spacetraveler.musicbox.adapter.MusicAudioAccess
@@ -7,10 +13,7 @@ import com.spacetraveler.musicbox.adapter.MusicAudioAccess
 /**
  * 应用的宿主 Activity。
  *
- * 只做一件事：把运行时权限的结果按请求码转给对应模块 ——
- * [MediaPermission]（「流媒体播放」页读本机视频）与 [MusicAudioAccess]（音乐盒读本机音乐）。
- * 平台基类没有 `ActivityResultLauncher`，所以只能覆写最原始的回调；
- * 不认识的请求码在两个接收方里都会被忽略。
+ * 串行申请运行时权限，保留媒体和音乐模块的结果回调。追踪提供者仍轮询实际授权状态。
  *
  * ## 为什么**没有** `onActivityResult`
  *
@@ -21,13 +24,85 @@ import com.spacetraveler.musicbox.adapter.MusicAudioAccess
  */
 class LaunchActivity : SpatialLaunchActivity() {
 
+    private val queue = PermissionQueue()
+    private val main = Handler(Looper.getMainLooper())
+    private var resumedForPermissions = false
+    private val drain = Runnable { dispatchNext() }
+
+    override fun onResume() {
+        super.onResume()
+        resumedForPermissions = true
+        scheduleNext()
+    }
+
+    override fun onPause() {
+        resumedForPermissions = false
+        main.removeCallbacks(drain)
+        super.onPause()
+    }
+
+    internal fun enqueuePermission(permission: String, code: Int, automatic: Boolean) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed) return@runOnUiThread
+            queue.enqueue(PermissionQueue.Request(permission, code), automatic)
+            scheduleNext()
+        }
+    }
+
+    private fun scheduleNext(delayMs: Long = 0L) {
+        if (!resumedForPermissions || main.hasCallbacks(drain)) return
+        main.postDelayed(drain, delayMs)
+    }
+
+    private fun dispatchNext() {
+        if (!resumedForPermissions || isFinishing || isDestroyed) return
+        val request = queue.take() ?: return
+        val permission = request.permission
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            finishPermission(request.code, intArrayOf(PackageManager.PERMISSION_GRANTED))
+            return
+        }
+        Log.i("SpaceTraveler", "PERMISSION: request $permission attempt=${request.retries + 1}")
+        try {
+            ActivityCompat.requestPermissions(this, arrayOf(permission), request.code)
+        } catch (error: RuntimeException) {
+            Log.w("SpaceTraveler", "PERMISSION: request failed $permission", error)
+            finishPermission(request.code, intArrayOf())
+        }
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        finishPermission(requestCode, grantResults)
+    }
+
+    private fun finishPermission(requestCode: Int, grantResults: IntArray) {
+        val request = queue.active?.takeIf { it.code == requestCode }
+        val retry = queue.finish(requestCode, cancelled = grantResults.isEmpty())
+        val result = when (grantResults.firstOrNull()) {
+            null -> "cancelled"
+            PackageManager.PERMISSION_GRANTED -> "granted"
+            else -> "denied"
+        }
+        Log.i("SpaceTraveler", "PERMISSION: result ${request?.permission ?: requestCode} $result retry=$retry")
+        // 离开权限回调栈后再提交下一组，暂停期间等到 onResume。
+        scheduleNext(if (retry) 750L else 0L)
+        if (retry) return
         MediaPermission.onPermissionResult(requestCode, grantResults)
         MusicAudioAccess.onPermissionResult(requestCode, grantResults)
     }
+}
+
+/** 点击触发的媒体选择允许用户主动重试，自动请求在同一个宿主内只排队一次。 */
+internal fun Activity.queuePermission(permission: String, code: Int, automatic: Boolean = true): Boolean {
+    if (this !is LaunchActivity || isFinishing || isDestroyed) {
+        Log.w("SpaceTraveler", "PERMISSION: inactive host ${javaClass.name} for $permission")
+        return false
+    }
+    enqueuePermission(permission, code, automatic)
+    return true
 }

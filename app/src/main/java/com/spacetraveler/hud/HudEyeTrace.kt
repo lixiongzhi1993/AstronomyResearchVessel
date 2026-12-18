@@ -79,7 +79,7 @@ class HudEyeTrace(
  * @param contents 本帧四屏内容（用来把落点换成 hud-4 的格号）
  * @param nearest 本帧离指向最近的面板与夹角（`null` = 四屏全收起，没有可命中几何）
  * @param visiblePanelCount 本帧**画出来**的面板数（0–4）：0 = 这一帧命中几何为空
- * @param pointerFromController 本帧用的是不是手柄射线
+ * @param origin 本帧实际选中的射线来源
  */
 fun buildHudEyeTraceLine(
     viewer: HudViewerPose,
@@ -88,7 +88,7 @@ fun buildHudEyeTraceLine(
     contents: Map<HudPanelSlot, HudPanelContent>,
     nearest: HudNearestPanel?,
     visiblePanelCount: Int,
-    pointerFromController: Boolean,
+    origin: HudRayOrigin,
 ): String =
     buildString {
         val panel = hover as? HudDeckHit.Panel
@@ -116,7 +116,7 @@ fun buildHudEyeTraceLine(
         append("/4")
         append(" | 眼追 ")
         if (!gaze.hasEyeData) {
-            append("无数据（退回头朝向）")
+            append("无数据")
         } else {
             append("起点=")
             append(gaze.originM.describe())
@@ -131,7 +131,8 @@ fun buildHudEyeTraceLine(
         if (stabilized == null) {
             append("—")
         } else {
-            append("滤波=")
+            append("原始=").append(stabilized.rawDirection.describe())
+            append(" 滤波=")
             append(stabilized.filteredDirection.describe())
             append(" 压掉=")
             append("%.1f".format(stabilized.rawToFilteredDegrees))
@@ -160,7 +161,7 @@ fun buildHudEyeTraceLine(
             },
         )
         append(" | 指向=")
-        append(if (pointerFromController) "手柄" else "注视")
+        append(origin.label)
     }
 
 /**

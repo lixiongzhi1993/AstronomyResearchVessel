@@ -9,6 +9,29 @@ class CompanionGuideTest {
     private val rows = dir.resolve("answers.txt").readLines()
     private val guide = CompanionGuide(rows)
 
+    @Test fun onboardingAnswersAreSeparateFromTheManualAndFromCommands() {
+        assertEquals("startlesson", guide.lookup("新手教程在哪里")?.id)
+        assertEquals("manual", guide.lookup("怎么看操作说明")?.id)
+        assertEquals("pinchwindow", guide.lookup("请问如何远程拿起舷窗呀")?.id)
+        assertEquals("turnanchor", guide.lookup("如何用锚点调整朝向")?.id)
+        assertEquals("findinventory", guide.lookup("物品栏在哪")?.id)
+        assertEquals("getgear", guide.lookup("摇杆从哪里拿出来")?.id)
+        assertEquals("getchart", guide.lookup("星图从哪里拿出来")?.id)
+        assertEquals("gettablet", guide.lookup("平板从哪里拿出来")?.id)
+        assertNull(guide.lookup("跳过教程"))
+        assertNull(guide.lookup("收起舷窗"))
+    }
+
+    @Test fun threeThousandAnswersRemainAddressable() {
+        val extra = (rows.size until 3000).map { i ->
+            val id = "sample" + i.toString(26).map { 'a' + it.digitToInt(26) }.joinToString("")
+            "$id|示例|第${i}个示例怎么用"
+        }
+        val expanded = CompanionGuide(rows + extra)
+        assertEquals("示例", expanded.lookup("第2999个示例怎么用")?.text)
+        assertEquals("liftwindow", expanded.lookup("怎么拿起舷窗")?.id)
+    }
+
     @Test fun everydayQuestionsAndPracticeDoNotReplaceCommandsOrInstructions() {
         assertNull(CompanionCommand.parse("啾啾吃饭了吗"))
         assertEquals(CompanionCommand.Intent.EAT, CompanionCommand.parse("啾啾吃饭了")?.intent)

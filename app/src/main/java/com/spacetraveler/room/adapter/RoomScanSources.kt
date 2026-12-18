@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.util.Log
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.pico.spatial.core.math.Vector3
 import com.pico.spatial.sense.base.SemanticLabelType
@@ -15,6 +14,7 @@ import com.pico.spatial.sense.plane.PlaneAnchor
 import com.pico.spatial.sense.plane.PlaneOrientation
 import com.pico.spatial.sense.plane.PlaneTrackingManager
 import com.spacetraveler.math.Vec3
+import com.spacetraveler.platform.queuePermission
 import com.spacetraveler.platform.toVec3
 import com.spacetraveler.room.HorizontalKind
 import com.spacetraveler.room.HorizontalSurface
@@ -121,12 +121,8 @@ private suspend fun awaitSpatialDataPermission(context: Context): Boolean {
         Log.w(TAG_ROOM, "ROOM-SCAN: 没有 Activity，无法请求 SPATIAL_DATA")
         return false
     }
-    ActivityCompat.requestPermissions(
-        activity,
-        arrayOf(SPATIAL_DATA_PERMISSION),
-        SPATIAL_DATA_REQUEST_CODE,
-    )
-    Log.i(TAG_ROOM, "ROOM-SCAN: 已请求 SPATIAL_DATA，等待授权")
+    if (!activity.queuePermission(SPATIAL_DATA_PERMISSION, SPATIAL_DATA_REQUEST_CODE)) return false
+    Log.i(TAG_ROOM, "ROOM-SCAN: 已排队 SPATIAL_DATA，等待授权")
     var waitedMs = 0L
     while (waitedMs < SENSE_TIMEOUT_MS) {
         delay(SPATIAL_DATA_POLL_MS)
@@ -249,7 +245,8 @@ private suspend fun meshRoomScan(viewer: () -> Vec3, onMesh: (List<MeshAnchor>) 
     // 旧条件 `walls.isNotEmpty()` 直接返回 ⇒ 不降级 ⇒ 相位定死 NO_WALL ⇒
     // 飞行会话 / HUD / 手部采样全部不建（玩家看到「平板抓不动 + HUD 唤不出」）。
     // 同一间屋同一时刻平面检测给了 5 面 WALL（`sense://plane-tracking`），所以这里必须换来源。
-    if (scan.hasHostableWall()) return logMerge(scan)
+    // fromMesh 已完成分组，必须和后续逐秒扫描使用相同的墙心和 ID。
+    if (scan.hasHostableWall()) return scan
 
     Log.w(
         TAG_ROOM,
@@ -279,7 +276,7 @@ private suspend fun senseRoomScan(viewer: () -> Vec3): RoomScan {
         val scan = RoomScan.fromSense(PlaneTrackingManager.loadAllAnchors().toList(), viewer())
         if (scan.walls.isNotEmpty()) {
             Log.i(TAG_ROOM, "ROOM-SCAN: sense gave ${scan.walls.size} WALL planes after ${waitedMs}ms")
-            return logMerge(scan)
+            return scan
         }
     }
 
@@ -292,18 +289,6 @@ private suspend fun senseRoomScan(viewer: () -> Vec3): RoomScan {
             "(state=${PlaneTrackingManager.state}), returning empty scan",
     )
     return RoomScan(source = "none://no-wall", walls = emptyList())
-}
-
-/**
- * 合并共面碎片并打一行日志（合并本身在模型层，不写日志）。
- *
- * @param scan 未合并的扫描结果
- * @return 合并后的扫描结果
- */
-private fun logMerge(scan: RoomScan): RoomScan {
-    val merged = scan.merged()
-    Log.i(TAG_ROOM, "ROOM-SCAN: merged ${scan.walls.size} fragments -> ${merged.walls.size} walls")
-    return merged
 }
 
 /**

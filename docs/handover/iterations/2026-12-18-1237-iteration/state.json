@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "run_id": "2026-12-18-1237-iteration",
+  "goal": "极光号可选互动新手教程",
+  "created_at": "2026-12-18 12:37:12",
+  "updated_at": "2026-12-18 16:29:05",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "P1 教程流程与启动隔离",
+      "priority": "P1",
+      "acceptance": "默认勾选，单次禁用，不把练习写入存档",
+      "status": "done",
+      "evidence": "LaunchScene 与 TutorialLessonTest。模拟器取消后无教程台词，完整回放结课时 8 项偏好文件校验值与教学前一致。",
+      "created_at": "2026-12-18 12:37:12",
+      "updated_at": "2026-12-18 15:08:52"
+    },
+    {
+      "id": "T2",
+      "title": "蜂鸟配音、字幕、3000 条问答容量与新手帮助",
+      "priority": "P2",
+      "acceptance": "蜂鸟字幕音频同源，3000 条问答可查",
+      "status": "done",
+      "evidence": "tutorial.py --check 共 31 条。build.py --check 共 1018 条，新增 18 条。CompanionGuideTest 验证第 3000 条查找。",
+      "created_at": "2026-12-18 12:37:12",
+      "updated_at": "2026-12-18 15:08:52"
+    },
+    {
+      "id": "T3",
+      "title": "舷窗网格、锚点、开源骨骼手模和逐件展示",
+      "priority": "P2",
+      "acceptance": "真实玻璃与星空、锚点准星、蒙皮手势、四屏与设备取放",
+      "status": "done",
+      "evidence": "Godot XR Tools CC0 手模构建校验通过。模拟器检查剑指、星窗、14 个房间面、4 个 HUD、平板主屏、沉浸式星图、仪表台贴屏与合并展示。",
+      "created_at": "2026-12-18 12:37:12",
+      "updated_at": "2026-12-18 15:08:52"
+    },
+    {
+      "id": "T4",
+      "title": "P3 实际手势与操作反馈、恢复退出",
+      "priority": "P3",
+      "acceptance": "仅操作阶段响应，支持重播、重新定位、下一项和退出",
+      "status": "done",
+      "evidence": "TutorialLessonTest 覆盖近场握拳、远程捏合、错误行与跨阶段手势。隔离探针回放近抓、移动与转向，未触碰系统开关。真实手眼仍待头显验证。",
+      "created_at": "2026-12-18 12:37:12",
+      "updated_at": "2026-12-18 15:08:52"
+    },
+    {
+      "id": "T5",
+      "title": "P3 测试构建、模拟器验证与索引",
+      "priority": "P3",
+      "acceptance": "全量单测与构建、模拟器验收、文档和索引",
+      "status": "done",
+      "evidence": "assembleDebug 和 testDebugUnitTest 成功，7252 项、1 跳过、0 失败。模拟器隔离调试副本完成回放。索引 --check 通过。",
+      "created_at": "2026-12-18 12:37:12",
+      "updated_at": "2026-12-18 15:08:52"
+    },
+    {
+      "id": "T6",
+      "title": "正式舷窗三点吸附、抓握刷新和退场保护",
+      "priority": "P1",
+      "acceptance": "真实窗形三处不共线支撑，持窗逐秒加入网格，只有贴窗区域缺失等待 20 秒，过期保留透视至移走",
+      "status": "done",
+      "evidence": "Debug APK 与安装包 SHA-256 一致，7268 项测试中 7267 通过、1 跳过。模拟器采样间隔 1000 至 1031 ms，贴墙显示星空，原位握持 31 秒透视未断。整墙缺失、局部保护、过期原位开孔及移走由 JVM 覆盖。详见 docs/changes/2026-12-18-wall-support.md",
+      "created_at": "2026-12-18 15:20:39",
+      "updated_at": "2026-12-18 16:28:25"
+    }
+  ],
+  "blockers": [],
+  "research": [],
+  "checkpoints": [
+    {
+      "id": "C1",
+      "file": "ctx-01.md",
+      "title": "接入点与资源",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-18 12:46:06"
+    },
+    {
+      "id": "C2",
+      "file": "ctx-02.md",
+      "title": "教程与配音初版",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-18 13:17:20"
+    },
+    {
+      "id": "C3",
+      "file": "ctx-03.md",
+      "title": "入口教学与蒙皮手模",
+      "reason": "threshold",
+      "tokens_est": null,
+      "created_at": "2026-12-18 13:46:13"
+    },
+    {
+      "id": "C4",
+      "file": "ctx-04.md",
+      "title": "交付前回归与存档隔离",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-18 15:13:46"
+    },
+    {
+      "id": "C5",
+      "file": "ctx-05.md",
+      "title": "验证三点吸附及贴窗区域保护",
+      "reason": "pre-final",
+      "tokens_est": null,
+      "created_at": "2026-12-18 16:29:05"
+    }
+  ]
+}

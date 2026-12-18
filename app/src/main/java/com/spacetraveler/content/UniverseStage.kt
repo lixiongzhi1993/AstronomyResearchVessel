@@ -1,5 +1,8 @@
 package com.spacetraveler.content
 
+import com.spacetraveler.tutorial.TUTORIAL_TABLET
+import com.spacetraveler.tutorial.TUTORIAL_CONSOLE
+
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.SystemClock
@@ -282,7 +285,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
     val loading = opening == null || opening.loading
     var assets by remember(editor) { mutableStateOf<StageAssets?>(null) }
     if (loading) {
-        if (opening != null) LaunchedEffect(editor) { opening.preload(editor) }
+        if (opening != null) LaunchedEffect(editor) { opening.preload(context, editor) }
         // BUG-0399。直达与开场共用同一条创建链，重组不重复申请大图。
         LaunchedEffect(editor) {
             val requested = editor.skyQuality.quality
@@ -329,6 +332,8 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_START) opening?.music?.setForeground(true)
             if (event == Lifecycle.Event.ON_STOP) opening?.music?.setForeground(false)
+            if (event == Lifecycle.Event.ON_PAUSE) opening?.pauseTutorial(editor)
+            if (event == Lifecycle.Event.ON_RESUME) opening?.resumeTutorial()
             if (event == Lifecycle.Event.ON_PAUSE) editor.saveOnPause()
         }
         lifecycle.addObserver(observer)
@@ -522,7 +527,7 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
             // 星空贴图与星表交给编辑系统：真实舷窗的窗外宇宙用同一份资源
             // （星点由几何 mesh 画，贴图只负责银河带，所以两者要一起给）
             editor.supplyAssets(skyTexture, catalog, deepSky)
-            opening?.assetsReady = true
+            opening?.supplySky(skyTexture)
             // 首帧用的就是当前档位：记下来，切换逻辑据此判断"要不要重新加载"。
             //
             // **只报一次**：这个 lambda 每次重组都会重跑，无条件 `markApplied` 会
@@ -653,7 +658,9 @@ internal fun UniverseStage(opening: LaunchScene? = null) {
                 editor.bindConsoleScreenPanel(attachments.entity(CONSOLE_SCREEN_PANEL_KEY))
             }
             if (opening == null) bind() else {
-                opening.attach(context, content, attachments.entity(INTRO_PANEL), editor, windowNavigator, bind)
+                opening.attach(context, content, attachments.entity(INTRO_PANEL),
+                    attachments.entity(TUTORIAL_TABLET), attachments.entity(TUTORIAL_CONSOLE),
+                    editor, windowNavigator, bind)
             }
         },
     )

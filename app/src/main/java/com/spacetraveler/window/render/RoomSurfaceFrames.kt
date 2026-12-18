@@ -67,6 +67,7 @@ data class HostSurface(
     val frame: PlaneFrame,
     val hostPlane: HostPlane,
     val patches: List<WallPatch> = emptyList(),
+    val supportPoints: List<Vec3> = emptyList(),
 ) {
     /** 平面标识；与 [hostPlane] 里的 `planeId` 同一个值。 */
     val planeId: PlaneId
@@ -160,7 +161,8 @@ fun buildRoomSurfaces(
     // 为 null 的可能只在"没有前墙"这一支，而这一支本来就不会进这个 if。
     if (frontWall != null && frontPlaneId != null) {
         val frame = PlaneFrame.fromWall(frontWall, frontPlaneId)
-        candidates += ScoredSurface(SurfaceKind.FRONT, frame, frontPlaneId, Float.MAX_VALUE, 0f, frontWall.patches)
+        candidates += ScoredSurface(SurfaceKind.FRONT, frame, frontPlaneId, Float.MAX_VALUE, 0f,
+            frontWall.patches, frontWall.supportPoints)
     }
 
     scan.walls.forEach { wall ->
@@ -183,6 +185,7 @@ fun buildRoomSurfaces(
                 alignment = wallFacingAlignment(frame.normalAxis),
                 distanceM = distanceToViewer(frame, viewerEyeM),
                 patches = wall.patches,
+                supportPoints = wall.supportPoints,
             )
     }
 
@@ -229,6 +232,7 @@ fun buildRoomSurfaces(
                 frame = scored.frame,
                 hostPlane = scored.frame.toHostPlane(scored.planeId),
                 patches = scored.patches,
+                supportPoints = scored.supportPoints,
             )
         }
     surfaces.forEach { Log.i(TAG_ROOM_SURFACES, "ROOM-SURFACE: ${it.describe()}") }
@@ -270,6 +274,7 @@ private class ScoredSurface(
     val distanceM: Float,
     /** 这面墙的真实网格补丁；水平面恒为空（见 [HostSurface.patches]）。 */
     val patches: List<WallPatch> = emptyList(),
+    val supportPoints: List<Vec3> = emptyList(),
 )
 
 /** 日志里保留两位小数（米）。 */
