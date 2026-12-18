@@ -25,7 +25,7 @@ def prepare(source, output=None):
         raise ValueError("Expected one YAML block in SendVibeLab.md")
     cfg = yaml.load(blocks[0], Loader=UniqueLoader)
     app, version, build = cfg["app"], cfg["version"], cfg["build"]
-    if str(app["id"]) != "7720199769758384137":
+    if str(app["id"]) != "7720303176066482227":
         raise ValueError("Unexpected Vibe Lab app ID")
     if build["repo_url"] != "https://github.com/lixiongzhi1993/AstronomyResearchVessel":
         raise ValueError("Check the target repository")
