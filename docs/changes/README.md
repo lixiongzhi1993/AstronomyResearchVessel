@@ -4,6 +4,7 @@
 
 | 日期 | 主题 | 一句话 |
 | --- | --- | --- |
+| [2026-12-18](2026-12-18-route-first-stop-restore.md) | 重启恢复锁定优先级 | 草稿首站优先于飞行存档锁定；锁定变化当场写飞行存档（BUG-0412）。 |
 | [2026-12-18](2026-12-18-home-recenter-view-reset.md) | 长按 Home 重置视野 | 锚点摆到眼前 0.5 m，收起除舷窗外物体并停唱片机，强制重扫房间，舷窗吸最近墙并挤出重叠。 |
 | [2026-12-18](2026-12-18-performance-monitor.md) | HUD-5 性能监测 | 平板启停，剑指控制显隐，局域网读取 Low 帧和逐帧日志，关闭时删除设备日志。 |
 | [2026-12-18](2026-12-18-body-occlusion.md) | 天体盘面漏星 | 接受停车后仍可见固定星点的现状，保留当前遮挡方式。 |
@@ -573,3 +574,4 @@
 | 2026-12-10 | [自动驾驶轴的帧内顺序（消费 → 释放 → 写）](2026-12-10-autopilot-axis-frame-order.md) | 设计 §1.6 原来只写"每帧开头 releaseSource(AUTOPILOT)"，实现按字面把释放排在 FlightDynamics.step（唯一消费者）之前 ⇒ 航线写在消费之后的转向每帧被清空，动力学恒读 0；改为显式帧序「消费 → 释放 → 写」并写明手/平板/轮盘源不参与每帧释放（写 0 是意图，见 BUG-0347）；BUG-0348 修完 `land 100 2 → route start LAND\|火星\|0\|0` 全流程到站 DOCKED 5 m |
 | 2026-12-10 | [进 T3 过渡期的帧预算归属（T2 窗面让路）](2026-12-10-t3-transition-frame-budget.md) | 冷进程 `land 100 2` 实测建槽只花 1.98 s（`pumpPrepare` 时间闸门是好的），但 T2 窗面 CPU 光栅 `t2Raster=487.5ms/帧` 把帧率压到 1.3 fps，`在画` 0→63 要 ~47 s：200 ms 抽帧判据在 770 ms/帧下每帧都成立，形成"越慢越全画"闭环；ADR-0017 §6.5.1 增「几何未变 ⇒ 整扇跳过」+ 装配期分辨率降一档，`landing-and-terrain.md` 增 §6.5.1 过渡期三条约束，并写明近表面不能靠 GPU 接管（`supportsGpuPath` 的 64 m 门槛来自频带/float32，不是性能） |
 | [2026-12-11](2026-12-11-cluster-member-astronomical-scale.md) | **星系团成员改成天文尺度（绝大多数是光点）** | 负责人：「星系贴片太大了，而且各星系贴片之间挨得太近…绝大多数应该是光点，只有前方 5 度全角视野左右才有很小的星系贴片出现」⇒ 尺寸改用「终态角径 × 到眼距离」反推（光点 0.22° / 星系 0.55° / 团缘柔边 0.90°），星系贴片只在前方 5° 全角锥内，其余全是光点（2500 : 36）；新增 `ClusterApproachSprite.isPoint` |
+| 2026-12-18 | [项目统一更名为 AstronomyResearchVessel](2026-12-18-rename-project-to-astronomy-research-vessel.md) | 项目名 / 应用名 / Gradle 工程名 / GitHub 仓库 / Vibe Lab 作品名统一为 AstronomyResearchVessel；包名 `com.spacetraveler` 与本地目录保持不变 |

@@ -1,6 +1,6 @@
 <resources>
-    <string name="app_name">Astronomy Research Vessel</string>
-    <string name="homepage_title">Astronomy Research Vessel</string>
+    <string name="app_name">AstronomyResearchVessel</string>
+    <string name="homepage_title">AstronomyResearchVessel</string>
     <string name="homepage_body_definition">Set out from your room to observe the stars and explore the scale of the universe.</string>
 
     <!-- Tablet: app names -->

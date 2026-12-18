@@ -929,4 +929,4 @@ python tools/index/build_index.py --check
 | [BUG-0409](BUG-0409-planet-disc-lighting.md) | 行星居中翻滚后亮面不动 | 圆面缓存遗漏天体三轴 | 1 | 已修复，模拟器已验证，待真机 | PlanetSurfaceRecipeTest、SystemSkyFromCruiseTest、火星翻滚对照 | 2026-12-18 |
 | [BUG-0410](BUG-0410-permission-focus-anr.md) | 空间授权时启动界面失焦超时 | 进舱主线程同步装配，第三次有栈采样 | 3 | 未修复 | 首次授权与已授权冷启动对照 | 2026-12-18 |
 | [BUG-0411](BUG-0411-hand-tracking-permission-never-requested.md) | 真机手势识别失效，HAND_TRACKING 权限从未申请 | HandPoseSource 拿到 applicationContext 且提前锁死 permissionRequested | 1 | 权限修复已真机验证，语义另验 | 日志 `HAND: 已请求` / `手部追踪可用`、`CABIN-GESTURE` 手帧 | 2026-12-18 |
-| [BUG-0412](BUG-0412-route-draft-overwritten-by-restored-lock.md) | 重启后航线首站被旧锁定目标顶掉 | 读档补锁走主动改锁路径改写首站；锁定变更未即时写盘 | 1 | 未修复 | 待补读档补锁不改写航线草稿用例；模拟器 `N0..N1` 已复现 | 2026-12-18 |
+| [BUG-0412](BUG-0412-route-draft-overwritten-by-restored-lock.md) | 重启后航线首站被旧锁定目标顶掉 | 飞行存档旧锁定与同步写盘的航线草稿首站冲突；读档补锁按旧锁定恢复，`displayedRoute` 用锁定顶掉草稿首站；锁定变更未即时写盘 | 1 | 已修复（JVM 回归锁，待模拟器复测） | `FlightRouteTest.restoredLockPrefersRouteDraftFirstStopOverStaleFlightSave`；模拟器 `N0..N1` 已复现 | 2026-12-18 |

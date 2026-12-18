@@ -26,8 +26,8 @@ def prepare(source, output=None):
     cfg = yaml.load(blocks[0], Loader=UniqueLoader)
     app, version, build = cfg["app"], cfg["version"], cfg["build"]
     if str(app["id"]) != "7720199769758384137":
-        raise ValueError("Unexpected SpaceTraveler app ID")
-    if build["repo_url"] != "https://github.com/lixiongzhi1993/SpaceTraveler":
+        raise ValueError("Unexpected Vibe Lab app ID")
+    if build["repo_url"] != "https://github.com/lixiongzhi1993/AstronomyResearchVessel":
         raise ValueError("Check the target repository")
     if not re.fullmatch("[0-9a-f]{40}", build["commit_sha"]):
         raise ValueError("Expected a full Git commit SHA")

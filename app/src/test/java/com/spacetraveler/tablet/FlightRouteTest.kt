@@ -42,6 +42,27 @@ class FlightRouteTest {
         assertSame(structural, structural.toggled(0))
     }
 
+    @Test fun restoredLockPrefersRouteDraftFirstStopOverStaleFlightSave() {
+        // 草稿首站与同步写盘的玩家计划一致，旧存档锁定（定时写盘）不能顶掉它（BUG-0412）。
+        val draft = RouteDraft(listOf(mars.flyby()))
+        assertEquals(
+            RestoredLockSource.DraftFirstStop(mars.flyby()),
+            restoredLockSource(draft, "chart:group/5064336"),
+        )
+        assertEquals(
+            RestoredLockSource.DraftFirstStop(mars.flyby()),
+            restoredLockSource(draft, null),
+        )
+        // 以草稿首站作为恢复后的锁定目标时，显示路线保持玩家保存的草稿不变。
+        assertSame(draft, routeWithAim(draft, mars, null))
+        // 草稿为空时才用飞行存档里的锁定兜底。
+        assertEquals(
+            RestoredLockSource.SavedLock("chart:group/5064336"),
+            restoredLockSource(RouteDraft.EMPTY, "chart:group/5064336"),
+        )
+        assertEquals(RestoredLockSource.None, restoredLockSource(RouteDraft.EMPTY, null))
+    }
+
     @Test fun persistStableIdsAndReadLegacyPlans() {
         val first = earth.flyby().copy(chartId = "local/Sol/body/earth", offset = Vec3.UP)
         val route = RouteDraft(listOf(first, mars.flyby()))

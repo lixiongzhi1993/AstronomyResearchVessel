@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>天文科考船 · 手势与操作手册</title>
+<title>AstronomyResearchVessel · 手势与操作手册</title>
 <style>
 :root{color-scheme:dark;--bg:#08131f;--panel:#102234;--edge:#284258;--dim:#a2b9cd;--aqua:#72ebda;--amber:#ffc370;--ink:#eff8ff}
 *{box-sizing:border-box}
@@ -184,7 +184,7 @@ li div,aside,figcaption{text-wrap:pretty}
 </g>
 </defs></svg>
 <main>
-<header><div class="brand"><svg viewBox="0 0 50 46" aria-hidden="true"><circle cx="25" cy="23" r="16"/><ellipse cx="25" cy="23" rx="25" ry="7" transform="rotate(-32 25 23)" stroke="#72ebda"/><path d="M35 6h10M40 1v10" stroke="#ffc370"/></svg>天文科考船<span>手势与操作手册</span></div><div class="pager"><button id="lookup" aria-haspopup="dialog">组件手势速查</button><div class="index"></div></div></header>
+<header><div class="brand"><svg viewBox="0 0 50 46" aria-hidden="true"><circle cx="25" cy="23" r="16"/><ellipse cx="25" cy="23" rx="25" ry="7" transform="rotate(-32 25 23)" stroke="#72ebda"/><path d="M35 6h10M40 1v10" stroke="#ffc370"/></svg>AstronomyResearchVessel<span>手势与操作手册</span></div><div class="pager"><button id="lookup" aria-haspopup="dialog">组件手势速查</button><div class="index"></div></div></header>
 <nav aria-label="章节"></nav>
 <div id="topics" role="group" aria-label="选择手势或组件"></div>
 <article>
@@ -707,7 +707,7 @@ function openPage(){
  $('.info').innerHTML='<span>相关操作</span>'+t.links.map(id=>link(id,titleOf(byId.get(id))+' ↗')).join('')
  const previous=pages[index-1],next=pages[index+1]
  $('footer').innerHTML=(previous?link(previous.id,'← '+(previous.t===t?previous.action:previous.t.title)):'<div></div>')+'<span>←　键盘翻页　→</span>'+(next?link(next.id,(next.t===t?next.action:next.t.title)+' →'):link('grip','回到手势入门 ↑'))
- document.title=titleOf(pg)+' · 天文科考船操作手册'
+ document.title=titleOf(pg)+' · AstronomyResearchVessel操作手册'
  const nav=$('nav'),active=nav.querySelector('[aria-current]')
  nav.scrollLeft=active.offsetLeft-nav.offsetLeft-(nav.clientWidth-active.offsetWidth)/2
  window.scrollTo(0,0)

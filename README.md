@@ -1,4 +1,4 @@
-# Astronomy Research Vessel-天文科考船
+# AstronomyResearchVessel
 
 [项目名称与工程标识](docs/glossary.md#项目正式名称)
 

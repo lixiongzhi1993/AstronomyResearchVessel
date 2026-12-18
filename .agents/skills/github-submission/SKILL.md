@@ -1,7 +1,7 @@
----
+﻿---
 name: github-submission
 description: >-
-  把本仓库推送到 GitHub 私有仓库 `lixiongzhi1993/SpaceTraveler`，并把超过仓库单文件限额的
+  把本仓库推送到 GitHub 私有仓库 `lixiongzhi1993/AstronomyResearchVessel`，并把超过仓库单文件限额的
   APK 作为 Release 附件发布：验连接 → 首推用 `--force-with-lease` 钉住远程 sha → 复核远程与本地
   提交一致 → 判定产物走「仓库文件」还是「Release 附件」→ 缺签名时补签 → 建 Release → 传附件
   → 复查 `state=uploaded`。在开发人员说「提交github」时使用。
@@ -19,7 +19,7 @@ VibeLab 只收「仓库地址 + 40 位 commit id」，不收 APK，见
 
 | 事实 | 值 | 影响 |
 | --- | --- | --- |
-| GitHub 远程 | `origin` → `git@github.com:lixiongzhi1993/SpaceTraveler.git`（SSH） | 已存在，不要重复 `remote add` |
+| GitHub 远程 | `origin` → `git@github.com:lixiongzhi1993/AstronomyResearchVessel.git`（SSH） | 已存在，不要重复 `remote add` |
 | 本地备份远程 | `save` → `F:/gitsave/.git_SpaceTraveler` | **分支默认跟踪 `save/*`** |
 | 当前分支 | `feature/tiered-rendering` 跟踪 `save/feature/tiered-rendering` | 裸 `git push` 会推**本地备份**，不是 GitHub |
 | SSH 走 443 | `~/.ssh/config` 把 `github.com` 映射到 `ssh.github.com:443` | 22 端口被封也能用，不要"修复"这段配置 |
@@ -36,7 +36,7 @@ VibeLab 只收「仓库地址 + 40 位 commit id」，不收 APK，见
 git remote -v
 
 # 2. 仓库是否存在、默认分支是什么（不需要认证就能读）
-git ls-remote --heads https://github.com/lixiongzhi1993/SpaceTraveler
+git ls-remote --heads https://github.com/lixiongzhi1993/AstronomyResearchVessel
 
 # 3. SSH 身份是否被接受（返回 "Hi <用户名>! You've successfully authenticated" 即通过）
 ssh -T git@github.com
@@ -213,7 +213,7 @@ $body = @{
 } | ConvertTo-Json -Depth 5
 
 $rel = Invoke-RestMethod -Method Post `
-  -Uri "https://api.github.com/repos/lixiongzhi1993/SpaceTraveler/releases" `
+  -Uri "https://api.github.com/repos/lixiongzhi1993/AstronomyResearchVessel/releases" `
   -Headers $h -ContentType "application/json" `
   -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
 ```
@@ -228,7 +228,7 @@ $rel = Invoke-RestMethod -Method Post `
 ### 6.3 传附件
 
 ```powershell
-$uri = "https://uploads.github.com/repos/lixiongzhi1993/SpaceTraveler/releases/$($rel.id)/assets?name=<文件名>"
+$uri = "https://uploads.github.com/repos/lixiongzhi1993/AstronomyResearchVessel/releases/$($rel.id)/assets?name=<文件名>"
 Invoke-RestMethod -Method Post -Uri $uri -Headers $h `
   -ContentType "application/vnd.android.package-archive" `
   -InFile "<apk 绝对路径>" -TimeoutSec 3600

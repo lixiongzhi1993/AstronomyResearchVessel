@@ -34,5 +34,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "SpaceTraveler"
+rootProject.name = "AstronomyResearchVessel"
 include(":app")

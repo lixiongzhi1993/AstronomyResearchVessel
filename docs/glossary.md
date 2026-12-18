@@ -41,15 +41,14 @@
 
 ### 项目正式名称
 
-2026-12-17 起，项目正式名称为 **Astronomy Research Vessel-天文科考船**。英文在前，中文在后，中间使用半角连字符 `-`，两侧不加空格。
+2026-12-18 起，项目正式名称统一为 **AstronomyResearchVessel**（不再使用中文名、空格或连字符变体）。
 
 | 使用场景 | 统一写法 |
 | --- | --- |
-| 项目全名、文档标题中的项目名、双语介绍 | Astronomy Research Vessel-天文科考船 |
-| 中文界面或仅需中文名的字段 | 天文科考船 |
-| 英文界面或仅需英文名的字段 | Astronomy Research Vessel |
+| 项目名称、文档标题中的项目名、界面应用名、GitHub 仓库名、Vibe Lab 作品名 | AstronomyResearchVessel |
+| 历史旧称（仅用于读旧文档与旧截图） | SpaceTraveler、天文科考船、Astronomy Research Vessel |
 
-旧称 `SpaceTraveler` 和原双语标题「天文科考船 · Astronomy Research Vessel」均指本项目。仓库目录、Gradle 工程名、日志标签等沿用 `SpaceTraveler`，Android 包名沿用 `com.spacetraveler`。路径、命令和历史记录按实际值引用。
+旧称 `SpaceTraveler`、`天文科考船` 和 `Astronomy Research Vessel` 均指本项目。仓库本地工作目录仍为 `SpaceTraveler`，Android 包名沿用 `com.spacetraveler`，日志标签沿用 `SpaceTraveler`。路径、命令和历史记录按实际值引用。
 
 ## 1. 八个必读核心概念
 

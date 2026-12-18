@@ -37,6 +37,37 @@ internal fun routeWithAim(draft: RouteDraft, locked: WarpTarget?, candidate: War
     return RouteDraft(listOf(aim.flyby()) + draft.waypoints.drop(1))
 }
 
+/**
+ * 重启恢复锁定的来源（BUG-0412）。
+ *
+ * 航线草稿随编辑同步写盘（`RoutePlanStore`），飞行存档里的 `lockedTargetId` 每 60 s
+ * 才定时写一次，因此重启时磁盘上的锁定可能还是旧目标。草稿非空时首站就是玩家当前计划
+ * 要去的目标，按 [docs/design/autopilot.md]「航线由当前目标和零个或多个后续目标组成」
+ * 应当以草稿首站恢复锁定；只有草稿为空时才用飞行存档记录的锁定兜底。
+ */
+internal sealed interface RestoredLockSource {
+    /** 航线草稿非空：按首站恢复锁定（优先于可能过期的飞行存档锁定）。 */
+    data class DraftFirstStop(val target: RouteTarget) : RestoredLockSource
+
+    /** 航线草稿为空：按飞行存档记录的锁定目标 id 恢复。 */
+    data class SavedLock(val targetId: String) : RestoredLockSource
+
+    /** 草稿为空且存档没有锁定：不恢复任何目标。 */
+    data object None : RestoredLockSource
+}
+
+/**
+ * 决定重启时按哪个来源恢复锁定。
+ *
+ * @param draft 从 `route_plan` 读回的航线草稿
+ * @param savedLockedTargetId 飞行存档里记的锁定目标 id（可能早于最近一次航线编辑）
+ * @return 锁定来源；草稿首站优先，其次存档锁定，二者都没有则 [RestoredLockSource.None]
+ */
+internal fun restoredLockSource(draft: RouteDraft, savedLockedTargetId: String?): RestoredLockSource {
+    draft.waypointAt(0)?.let { return RestoredLockSource.DraftFirstStop(it) }
+    return savedLockedTargetId?.let(RestoredLockSource::SavedLock) ?: RestoredLockSource.None
+}
+
 /** 驾驶页与航线编辑器共用站点。船头候选只做预览，按下开始时才转成飞越航点。 */
 internal fun consoleAutopilotPageOf(
     displayedRoute: RouteDraft,

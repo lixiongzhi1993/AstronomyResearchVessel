@@ -3,7 +3,7 @@
   "note": "自动生成：改代码后重跑本脚本；不要手改本文件",
   "counts": {
     "files": 2010,
-    "symbols": 20296
+    "symbols": 20304
   },
   "symbols": [
     {
@@ -214502,12 +214502,91 @@
       ]
     },
     {
+      "kind": "interface",
+      "name": "RestoredLockSource",
+      "owner": "",
+      "module": "tablet",
+      "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
+      "line": 48,
+      "summary": "重启恢复锁定的来源（BUG-0412）。",
+      "probes": [
+        "restored",
+        "lock",
+        "source",
+        "tablet"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "DraftFirstStop",
+      "owner": "RestoredLockSource",
+      "module": "tablet",
+      "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
+      "line": 50,
+      "summary": "航线草稿非空：按首站恢复锁定（优先于可能过期的飞行存档锁定）。",
+      "probes": [
+        "draft",
+        "first",
+        "stop",
+        "航线草稿非空",
+        "按首站恢复锁定",
+        "RestoredLockSource",
+        "tablet"
+      ]
+    },
+    {
+      "kind": "class",
+      "name": "SavedLock",
+      "owner": "RestoredLockSource",
+      "module": "tablet",
+      "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
+      "line": 53,
+      "summary": "航线草稿为空：按飞行存档记录的锁定目标 id 恢复。",
+      "probes": [
+        "saved",
+        "lock",
+        "恢复",
+        "RestoredLockSource",
+        "tablet"
+      ]
+    },
+    {
+      "kind": "object",
+      "name": "None",
+      "owner": "RestoredLockSource",
+      "module": "tablet",
+      "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
+      "line": 56,
+      "summary": "草稿为空且存档没有锁定：不恢复任何目标。",
+      "probes": [
+        "none",
+        "不恢复任何目标",
+        "RestoredLockSource",
+        "tablet"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "restoredLockSource",
+      "owner": "",
+      "module": "tablet",
+      "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
+      "line": 66,
+      "summary": "决定重启时按哪个来源恢复锁定。",
+      "probes": [
+        "restored",
+        "lock",
+        "source",
+        "tablet"
+      ]
+    },
+    {
       "kind": "fun",
       "name": "consoleAutopilotPageOf",
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
-      "line": 41,
+      "line": 72,
       "summary": "驾驶页与航线编辑器共用站点。",
       "probes": [
         "console",
@@ -214522,7 +214601,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
-      "line": 70,
+      "line": 101,
       "summary": "远程航段通过飞控锁定、转向和推杆。",
       "probes": [
         "route",
@@ -214536,7 +214615,7 @@
       "owner": "RouteTravel",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
-      "line": 79,
+      "line": 110,
       "summary": "",
       "probes": [
         "reset",
@@ -214550,7 +214629,7 @@
       "owner": "RouteTravel",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
-      "line": 87,
+      "line": 118,
       "summary": "",
       "probes": [
         "stop",
@@ -214564,7 +214643,7 @@
       "owner": "RouteTravel",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
-      "line": 96,
+      "line": 127,
       "summary": "",
       "probes": [
         "advance",
@@ -214578,7 +214657,7 @@
       "owner": "RouteTravel",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/FlightRoute.kt",
-      "line": 179,
+      "line": 210,
       "summary": "",
       "probes": [
         "fail",
@@ -217278,11 +217357,30 @@
     },
     {
       "kind": "fun",
+      "name": "clearPendingLockRestore",
+      "owner": "PortholeEditorHost",
+      "module": "tablet",
+      "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
+      "line": 2201,
+      "summary": "清掉读档补锁待办（玩家主动改锁 / 改航线时调用，避免旧待办过几秒又补回来）。",
+      "probes": [
+        "clear",
+        "pending",
+        "lock",
+        "restore",
+        "清掉读档补锁待办",
+        "玩家主动改锁",
+        "PortholeEditorHost",
+        "tablet"
+      ]
+    },
+    {
+      "kind": "fun",
       "name": "clearWaypointCorridor",
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 2363,
+      "line": 2378,
       "summary": "绕行状态清零：换航点 / 取消 / 到达时调用（门与段数一起清，避免读到上一个航点的段数）。",
       "probes": [
         "clear",
@@ -217301,7 +217399,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 2932,
+      "line": 2947,
       "summary": "最近一次 `land` 摆位的入参；`null` = 本会话还没贴地摆过位。",
       "probes": [
         "land",
@@ -217317,7 +217415,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 2959,
+      "line": 2974,
       "summary": "一次待校验的对准。",
       "probes": [
         "pending",
@@ -217333,7 +217431,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3596,
+      "line": 3611,
       "summary": "一次已受理、尚未执行的背景切换。",
       "probes": [
         "pending",
@@ -217349,7 +217447,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3633,
+      "line": 3648,
       "summary": "在 `attachments` 作用域里登记平板面板。",
       "probes": [
         "register",
@@ -217364,7 +217462,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3655,
+      "line": 3670,
       "summary": "把\"打开平板终端\"的处理器接到跨容器通道上（`Stage` 组合好之后调用一次）。",
       "probes": [
         "register",
@@ -217380,7 +217478,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3666,
+      "line": 3681,
       "summary": "注入容器的导航句柄（`UniverseStage` 组合好之后调用）。",
       "probes": [
         "attach",
@@ -217396,7 +217494,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3707,
+      "line": 3722,
       "summary": "打开「多媒体」系统显示屏（平板首页那一格的点击落点）。",
       "probes": [
         "open",
@@ -217415,7 +217513,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3742,
+      "line": 3757,
       "summary": "`music <动作> [参数]` 的执行体：全部转发给 `MusicBoxSystem`，这里不判状态。",
       "probes": [
         "music",
@@ -217435,7 +217533,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3830,
+      "line": 3845,
       "summary": "`bird <动作> [参数]` 的执行体：宠物蜂鸟的调试后门。",
       "probes": [
         "bird",
@@ -217453,7 +217551,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3845,
+      "line": 3860,
       "summary": "`media <动作> [参数]` 的执行体：窗口级动作走导航句柄，播放级动作投给播放页。",
       "probes": [
         "media",
@@ -217472,7 +217570,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 3960,
+      "line": 3975,
       "summary": "请求出舱：把本帧的 [lastSurfaceHandover] 交给 [EgressHandoverLatch] 并触…",
       "probes": [
         "request",
@@ -217490,7 +217588,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4023,
+      "line": 4038,
       "summary": "每帧推进**舱内矩形门**（P4-5 / P4-6）：**建（条件满足时）→ 摆（需要时）→ 判穿行**。",
       "probes": [
         "advance",
@@ -217510,7 +217608,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4108,
+      "line": 4123,
       "summary": "每帧推进**地面传送出口台 + 视野中央确认弹窗**（2026-12-11 换成 1 m 台子）。",
       "probes": [
         "advance",
@@ -217531,7 +217629,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4265,
+      "line": 4280,
       "summary": "`door status`：一行读数（门在不在 / 位姿 / 移动锁 / 是否接受穿行 / 世界绑定 / 槽位摘要）。",
       "probes": [
         "cabin",
@@ -217552,7 +217650,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4283,
+      "line": 4298,
       "summary": "S0 取证：门的窗内世界 vs 地形所在世界（施工图 §4.1 步骤 4，**只读、不改行为**）。",
       "probes": [
         "cabin",
@@ -217573,7 +217671,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4297,
+      "line": 4312,
       "summary": "实体的日志标签：`名字@身份哈希`；`null` 打成 `无`。",
       "probes": [
         "entity",
@@ -217591,7 +217689,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4308,
+      "line": 4323,
       "summary": "`door walk [米]`：从**当前**眼位往门背面推进 `distanceM`（默认 1.2 m）。",
       "probes": [
         "start",
@@ -217611,7 +217709,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4333,
+      "line": 4348,
       "summary": "`door move start|end`：跑 R9 的移动锁状态机（产品侧的编辑手势还没做）。",
       "probes": [
         "set",
@@ -217629,7 +217727,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4351,
+      "line": 4366,
       "summary": "`door face front|away`：把舱内门整体转 180°（`away`）或转回来（`front`）。",
       "probes": [
         "set",
@@ -217648,7 +217746,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4368,
+      "line": 4383,
       "summary": "建舱内门（幂等 + 条件不足时下一帧再试）。",
       "probes": [
         "ensure",
@@ -217665,7 +217763,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4438,
+      "line": 4453,
       "summary": "中间附着屏这一帧的内容（用户 2026-12-04 需求：信息 / 定位 / 自动驾驶三个标签页）。",
       "probes": [
         "cockpit",
@@ -217683,7 +217781,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4548,
+      "line": 4563,
       "summary": "「定位」页：行星系层级画轨道 + 星球圆点；其它层级给一行说明。",
       "probes": [
         "console",
@@ -217702,7 +217800,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4605,
+      "line": 4620,
       "summary": "临时目标的锁定来源（导航球上的黄色小点 + 小箭头）。",
       "probes": [
         "cockpit",
@@ -217719,7 +217817,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4631,
+      "line": 4646,
       "summary": "中间附着屏：把本帧页面提交给平台面板，并记下\"指向是否落在屏上\"。",
       "probes": [
         "advance",
@@ -217736,7 +217834,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4661,
+      "line": 4676,
       "summary": "把一次「中间屏命中」落到产品状态上（切页 / 选星球 / 开始停止自动驾驶）。",
       "probes": [
         "apply",
@@ -217757,7 +217855,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4724,
+      "line": 4739,
       "summary": "`cockpit screen status` 的回执：当前页 + 临时目标 + 回执文本 + 三页内容摘要。",
       "probes": [
         "cockpit",
@@ -217776,7 +217874,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4762,
+      "line": 4777,
       "summary": "`cockpit screen points` 的回执：中间屏上**所有可点区域**的 UV。",
       "probes": [
         "cockpit",
@@ -217796,7 +217894,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4807,
+      "line": 4822,
       "summary": "`cockpit screen ray` 的回执：**本帧指向射线**落在中间屏上的 UV。",
       "probes": [
         "cockpit",
@@ -217815,7 +217913,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4862,
+      "line": 4877,
       "summary": "`cockpit screen tap <u> <v>`：按屏幕 UV 注入一次点击，走产品同一个命中处理。",
       "probes": [
         "cockpit",
@@ -217834,7 +217932,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4901,
+      "line": 4916,
       "summary": "`cockpit screen visible <on|off>` / `shift <右> <上> <法线>` / …",
       "probes": [
         "cockpit",
@@ -217852,7 +217950,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4918,
+      "line": 4933,
       "summary": "把\"上一帧采到的捏合点击\"真正写进 HUD 点击通道（每帧帧首调用一次）。",
       "probes": [
         "flush",
@@ -217870,7 +217968,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 4946,
+      "line": 4961,
       "summary": "采一帧舱内右手手势，返回本帧双手（与形象 / 抓握 / 望远镜共用同一次采样）。",
       "probes": [
         "sample",
@@ -217889,7 +217987,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5101,
+      "line": 5116,
       "summary": "调试：给舱内手部数据源注入合成手势（`cabin gesture fist|open|off`）。",
       "probes": [
         "debug",
@@ -217907,7 +218005,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5125,
+      "line": 5140,
       "summary": "本帧手柄双手位姿，**已换进场景内容空间**（米）。",
       "probes": [
         "content",
@@ -217925,7 +218023,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5145,
+      "line": 5160,
       "summary": "",
       "probes": [
         "advance",
@@ -217940,7 +218038,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5343,
+      "line": 5358,
       "summary": "建房间网格的逐像素遮挡体（只试一次）。",
       "probes": [
         "ensure",
@@ -217957,7 +218055,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5389,
+      "line": 5404,
       "summary": "重算\"要挖掉的舷窗吸附区\"并应用给房间遮挡体。",
       "probes": [
         "refresh",
@@ -217974,7 +218072,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5443,
+      "line": 5458,
       "summary": "把\"舷窗布置变了 → 重算挖孔区\"挂到注册表上（**只挂一次**）。",
       "probes": [
         "attach",
@@ -217995,7 +218093,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5457,
+      "line": 5472,
       "summary": "把望远镜那扇**凸面球冠舷窗**的吸附区登记给房间遮挡体。",
       "probes": [
         "register",
@@ -218012,7 +218110,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5483,
+      "line": 5498,
       "summary": "三件套建件（异步加载三份 GLB + 线框资产）。",
       "probes": [
         "ensure",
@@ -218030,7 +218128,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5560,
+      "line": 5575,
       "summary": "",
       "probes": [
         "advance",
@@ -218045,7 +218143,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5693,
+      "line": 5708,
       "summary": "每帧推进望远镜的**交互与画面**（施工图 §6 的一帧数据流）。",
       "probes": [
         "advance",
@@ -218064,7 +218162,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5828,
+      "line": 5843,
       "summary": "望远镜支架屏的\"手柄射线\"。",
       "probes": [
         "telescope",
@@ -218082,7 +218180,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5849,
+      "line": 5864,
       "summary": "调试：`telescope ray <x> <y> <z> <dx> <dy> <dz>` —— 从任意位置发一条假射…",
       "probes": [
         "telescope",
@@ -218099,7 +218197,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5894,
+      "line": 5909,
       "summary": "调试：`telescope grab <x> <y> <z>` —— 在装配根坐标里抓住控制屏。",
       "probes": [
         "telescope",
@@ -218116,7 +218214,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5908,
+      "line": 5923,
       "summary": "调试：`telescope move <x> <y> <z>` —— 把握持中的\"手\"挪到新位置，走真实反解。",
       "probes": [
         "telescope",
@@ -218136,7 +218234,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5927,
+      "line": 5942,
       "summary": "调试：`telescope reset` —— 两个球关节回静止姿态（后门；产品松手不回位）。",
       "probes": [
         "telescope",
@@ -218154,7 +218252,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5944,
+      "line": 5959,
       "summary": "调试：`telescope aim body <下标>` —— 把准星对准窗外第 N 个天体。",
       "probes": [
         "telescope",
@@ -218173,7 +218271,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 5969,
+      "line": 5984,
       "summary": "准星点击**（支架屏中央的小十字）：按用户 2026-12-02 的口径二选一。",
       "probes": [
         "telescope",
@@ -218191,7 +218289,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6014,
+      "line": 6029,
       "summary": "十字准星锁定**（产品路径 = 凑到目镜前扣一次扳机；调试路径 = `telescope lock`）。",
       "probes": [
         "lock",
@@ -218210,7 +218308,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6064,
+      "line": 6079,
       "summary": "共同尾巴：补表 → 通知导航锁定 → **把导航的回执写回准星**。",
       "probes": [
         "lock",
@@ -218231,7 +218329,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6084,
+      "line": 6099,
       "summary": "调试：`telescope release` —— 松开调试抓取的屏幕（姿态停在原处，不回位）。",
       "probes": [
         "telescope",
@@ -218249,7 +218347,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6091,
+      "line": 6106,
       "summary": "调试：`telescope tube grab` —— 在镜筒旁抓住镜筒（起点由 rig 按当前指向算）。",
       "probes": [
         "telescope",
@@ -218269,7 +218367,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6098,
+      "line": 6113,
       "summary": "调试：`telescope tube turn <方位°> <俯仰°>` —— 注入一次相对旋转。",
       "probes": [
         "telescope",
@@ -218289,7 +218387,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6116,
+      "line": 6131,
       "summary": "调试：`telescope slide pitch|yaw|zoom <Δ>` —— 走同一条刻度换算，不经过射线。",
       "probes": [
         "telescope",
@@ -218308,7 +218406,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6129,
+      "line": 6144,
       "summary": "玩家是不是凑到目镜前了（眼睛到眼杯顶 ≤ `TelescopeAim.ENGAGE_RADIUS_M`）。",
       "probes": [
         "telescope",
@@ -218324,7 +218422,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6145,
+      "line": 6160,
       "summary": "摆一次舱内门：玩家正前方 `1.2 m` 的地板上，`A1` 正面朝玩家。",
       "probes": [
         "place",
@@ -218344,7 +218442,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6232,
+      "line": 6247,
       "summary": "把模拟平板搬到**玩家当前视角附近**（默认窗口的按钮走 [TabletTerminalLink] 调到这里）。",
       "probes": [
         "show",
@@ -218361,7 +218459,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6246,
+      "line": 6261,
       "summary": "按\"玩家当前视角前方\"摆一次平板（首次出现与每次召唤走同一条规则）。",
       "probes": [
         "place",
@@ -218378,7 +218476,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6272,
+      "line": 6287,
       "summary": "按一份头姿摆放平板背板。",
       "probes": [
         "apply",
@@ -218393,7 +218491,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6342,
+      "line": 6357,
       "summary": "启动平板滑入 / 滑出：从实体当前位置到 [target]（米），用时 [tabletSlideDurationSec…",
       "probes": [
         "start",
@@ -218410,7 +218508,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6378,
+      "line": 6393,
       "summary": "推进平板滑入 / 滑出（每帧一次；没有动画时直接返回）。",
       "probes": [
         "advance",
@@ -218427,7 +218525,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6417,
+      "line": 6432,
       "summary": "舷窗抓握的每帧推进（用户 2026-12-07：玻璃即时沿墙滑 / 外边框自锁定取放）。",
       "probes": [
         "advance",
@@ -218444,7 +218542,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6465,
+      "line": 6480,
       "summary": "望远镜支架抓握的每帧推进（用户 2026-12-07 R5.3）。",
       "probes": [
         "advance",
@@ -218460,7 +218558,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6512,
+      "line": 6527,
       "summary": "整件搬动的家具：三维星图白桌 / 传送门门框（用户 2026-12-07 R5.6）。",
       "probes": [
         "advance",
@@ -218478,7 +218576,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6549,
+      "line": 6564,
       "summary": "平板本体的**即时抓握**（用户 2026-12-07 抓握规范：平板电脑本体全部是即时抓握部位）。",
       "probes": [
         "advance",
@@ -218496,7 +218594,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6634,
+      "line": 6649,
       "summary": "两点的线性插值（Vector3 没有 lerp 扩展时用这个）。",
       "probes": [
         "lerp",
@@ -218511,7 +218609,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6642,
+      "line": 6657,
       "summary": "`Vector3` 的一行读数（只在日志里用；平台类型没有 `describe()`）。",
       "probes": [
         "format",
@@ -218530,7 +218628,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6650,
+      "line": 6665,
       "summary": "帧循环里的重试：等到头姿 / 背板可用时把[挂起的请求][tabletRefreshPending]落地。",
       "probes": [
         "retry",
@@ -218548,7 +218646,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6669,
+      "line": 6684,
       "summary": "取（必要时启动）头姿来源。",
       "probes": [
         "ensure",
@@ -218564,7 +218662,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6698,
+      "line": 6713,
       "summary": "当前眼睛位置（米，Stage 坐标）：天球跟眼的输入。",
       "probes": [
         "current",
@@ -218581,7 +218679,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6801,
+      "line": 6816,
       "summary": "星图控制面板实体就绪（`attachments.entity(STAR_MAP_PANEL_KEY)`）。",
       "probes": [
         "bind",
@@ -218598,7 +218696,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6817,
+      "line": 6832,
       "summary": "中央仪表台中间屏的面板实体就绪（`attachments.entity(CONSOLE_SCREEN_PANEL_KE…",
       "probes": [
         "bind",
@@ -218615,7 +218713,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6835,
+      "line": 6850,
       "summary": "中间屏面板被点了一下（平台派发 → Compose 点击 → 归一化 UV）。",
       "probes": [
         "console",
@@ -218634,7 +218732,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6862,
+      "line": 6877,
       "summary": "这一帧要从面板读到页面。",
       "probes": [
         "listed",
@@ -218650,7 +218748,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6882,
+      "line": 6897,
       "summary": "房间扫描产出到达（`UniverseStage` 的扫描协程调用）。",
       "probes": [
         "supply",
@@ -218667,7 +218765,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6941,
+      "line": 6956,
       "summary": "玩家点了「重新扫描」（平板失败态 / `room retry`）。",
       "probes": [
         "retry",
@@ -218686,7 +218784,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 6963,
+      "line": 6978,
       "summary": "长按 Home（系统回正）自愈入口：头显参考系在一帧内跳变时重置视野。",
       "probes": [
         "tick",
@@ -218707,7 +218805,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7071,
+      "line": 7086,
       "summary": "玩家点了「使用演示房间」（平板失败态 / `room demo`）。",
       "probes": [
         "use",
@@ -218726,7 +218824,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7116,
+      "line": 7131,
       "summary": "起一次平板壳体的后台加载（幂等）。",
       "probes": [
         "start",
@@ -218742,7 +218840,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7144,
+      "line": 7159,
       "summary": "星空贴图与星表到达（`content` lambda 里生成后回传）。",
       "probes": [
         "supply",
@@ -218758,7 +218856,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7190,
+      "line": 7205,
       "summary": "由深空星表建跃迁目标表（团 + 程序化成员）。",
       "probes": [
         "build",
@@ -218775,7 +218873,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7276,
+      "line": 7291,
       "summary": "拿跃迁目标表：没有就**当场补建一次**。",
       "probes": [
         "warp",
@@ -218793,7 +218891,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7293,
+      "line": 7308,
       "summary": "目标表刚建好 / 换过之后，按**当前全局位置**重新登记返航目标。",
       "probes": [
         "refresh",
@@ -218814,7 +218912,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7303,
+      "line": 7318,
       "summary": "",
       "probes": [
         "ensure",
@@ -218830,7 +218928,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7329,
+      "line": 7344,
       "summary": "锁定前**按需补表**：把目标所属的星系群展开进飞行会话的目标表（2026-11-16，BUG-0107）。",
       "probes": [
         "register",
@@ -218850,7 +218948,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7362,
+      "line": 7377,
       "summary": "按 id 在**星表**里解析一个星图目标（不依赖抽样目标表）。",
       "probes": [
         "chart",
@@ -218867,7 +218965,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7381,
+      "line": 7396,
       "summary": "调试：开局姿态对齐到**最近的真实星系团**（[DEBUG_WARP_AIM_TARGET]）。",
       "probes": [
         "warp",
@@ -218885,7 +218983,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7415,
+      "line": 7430,
       "summary": "调试：把飞船摆在**一颗主序星的正前方**，并把该行星系的天体挂到窗外 * （[DEBUG_START_IN_FRON…",
       "probes": [
         "install",
@@ -218905,7 +219003,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7434,
+      "line": 7449,
       "summary": "调试：把飞船摆在**一个致密中心天体（黑洞 / 中子星）的正前方** * （[DEBUG_START_IN_FRONT…",
       "probes": [
         "install",
@@ -218926,7 +219024,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7458,
+      "line": 7473,
       "summary": "把一个系统的中心天体挂到窗外正前方（两个调试入口共用）。",
       "probes": [
         "install",
@@ -218945,7 +219043,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7551,
+      "line": 7566,
       "summary": "调试：把飞船摆在**某颗行星的近旁**并以超巡档起步（[DEBUG_START_NEAR_PLANET]）。",
       "probes": [
         "install",
@@ -218966,7 +219064,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7694,
+      "line": 7709,
       "summary": "调试：把飞船摆在**某颗行星表面上方指定高度**（`land <高度m> [行星下标]`）。",
       "probes": [
         "install",
@@ -218987,7 +219085,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7810,
+      "line": 7825,
       "summary": "调试：把飞船摆在**某颗卫星的近旁**（`moon <半角°> [卫星下标]`），并以超巡档起步。",
       "probes": [
         "install",
@@ -219008,7 +219106,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7916,
+      "line": 7931,
       "summary": "调试卫星摆位用哪个行星系：**太阳系**（目前唯一带卫星数据的系统）。",
       "probes": [
         "solar",
@@ -219027,7 +219125,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 7942,
+      "line": 7957,
       "summary": "调试：把飞船摆在**主星表面**正前方并以超巡档起步 * （[DEBUG_START_NEAR_STAR]，`surf…",
       "probes": [
         "install",
@@ -219047,7 +219145,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8017,
+      "line": 8032,
       "summary": "可调试包才申请调试通道的**消费者身份**（端口本身由 [DebugCommandChannel] 进程内唯一持有）。",
       "probes": [
         "start",
@@ -219068,7 +219166,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8057,
+      "line": 8072,
       "summary": "帧循环入口：把排队中的指令一次执行完。",
       "probes": [
         "drain",
@@ -219085,7 +219183,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8105,
+      "line": 8120,
       "summary": "`perf module <key> on|off` 的执行：改模块开关，并在同一帧执行它登记的显隐指令。",
       "probes": [
         "set",
@@ -219104,7 +219202,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8139,
+      "line": 8154,
       "summary": "执行一条指令（**只在帧循环线程**调用）。",
       "probes": [
         "execute",
@@ -219123,7 +219221,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8589,
+      "line": 8604,
       "summary": "召唤 / 收起 Stage 里的模拟平板。",
       "probes": [
         "set",
@@ -219140,7 +219238,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8614,
+      "line": 8629,
       "summary": "模拟点平板主屏上的应用图标 / 回主屏。",
       "probes": [
         "open",
@@ -219156,7 +219254,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8636,
+      "line": 8651,
       "summary": "驾驶台\"锁定\"按钮：把**船头朝向的候选**锁下来（导航球不再自动锁定）。",
       "probes": [
         "lock",
@@ -219176,7 +219274,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8665,
+      "line": 8680,
       "summary": "导航页点一行：锁定该目标（与 HUD 读的是**同一份**锁定状态）。",
       "probes": [
         "lock",
@@ -219195,7 +219293,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8686,
+      "line": 8701,
       "summary": "导航页解除锁定（下一次 [FlightSession.advanceBy] 会重新在瞄准锥里找目标）。",
       "probes": [
         "clear",
@@ -219213,7 +219311,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8709,
+      "line": 8724,
       "summary": "`nav orbit`：对账**当前锁定天体**在行星系里的位置是否落在自己的轨道上。",
       "probes": [
         "locked",
@@ -219231,7 +219329,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8736,
+      "line": 8751,
       "summary": "`star seam`：对账**光球轮廓**与**日冕内缘**的视半径（近看那圈黑边的探针）。",
       "probes": [
         "star",
@@ -219250,7 +219348,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8759,
+      "line": 8774,
       "summary": "",
       "probes": [
         "locate",
@@ -219266,7 +219364,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8767,
+      "line": 8782,
       "summary": "",
       "probes": [
         "select",
@@ -219282,7 +219380,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8831,
+      "line": 8846,
       "summary": "收藏 / 取消收藏一个星图目标。",
       "probes": [
         "toggle",
@@ -219300,7 +219398,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8859,
+      "line": 8874,
       "summary": "清空最近访问（书签不动）。",
       "probes": [
         "clear",
@@ -219318,7 +219416,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8890,
+      "line": 8905,
       "summary": "星图点一行 = 定位并锁定（缺口 #20 的验收动作）。",
       "probes": [
         "lock",
@@ -219338,7 +219436,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8920,
+      "line": 8935,
       "summary": "把一次成功的星图锁定记进最近访问（同一目标只留一条，最近的在前）。",
       "probes": [
         "record",
@@ -219355,7 +219453,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8934,
+      "line": 8949,
       "summary": "按查询串锁定（调试指令用）：先按 id 精确解析，再退到搜索的第一条。",
       "probes": [
         "lock",
@@ -219376,7 +219474,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8945,
+      "line": 8960,
       "summary": "",
       "probes": [
         "star",
@@ -219393,7 +219491,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8955,
+      "line": 8970,
       "summary": "书签 + 最近访问的文本读数（`starmap nav`）。",
       "probes": [
         "star",
@@ -219411,7 +219509,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8978,
+      "line": 8993,
       "summary": "模拟在舷窗应用里切页。",
       "probes": [
         "show",
@@ -219426,7 +219524,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 8989,
+      "line": 9004,
       "summary": "一条\"目标名 → 匹配强度\"的记录：数字越小越精确。",
       "probes": [
         "target",
@@ -219446,7 +219544,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9009,
+      "line": 9024,
       "summary": "按名称 / id 在**可导航目标**里查找（`target find` / `target lock` / `tar…",
       "probes": [
         "rank",
@@ -219466,7 +219564,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9024,
+      "line": 9039,
       "summary": "当前可检索的目标池：本系天体 + 星图目标（按 id 去重）。",
       "probes": [
         "query",
@@ -219484,7 +219582,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9041,
+      "line": 9056,
       "summary": "按名称 / id / 别名匹配（不做类型检索）。",
       "probes": [
         "name",
@@ -219502,7 +219600,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9077,
+      "line": 9092,
       "summary": "按中心天体类型检索（`target find 黑洞` / `target lock 致密`）。",
       "probes": [
         "type",
@@ -219520,7 +219618,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9097,
+      "line": 9112,
       "summary": "目标的中心天体类型：**先查具名目录，再问程序化探针**。",
       "probes": [
         "center",
@@ -219539,7 +219637,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9105,
+      "line": 9120,
       "summary": "`target find <查询>`：列出候选，不改任何状态。",
       "probes": [
         "target",
@@ -219558,7 +219656,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9156,
+      "line": 9171,
       "summary": "`target lock <查询>`：按名称 / id 锁定，走与平板点击同一个 [lockNavigationTar…",
       "probes": [
         "target",
@@ -219577,7 +219675,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9211,
+      "line": 9226,
       "summary": "按完整 id 解析一个目标（`target lock <id>` 的兜底入口）。",
       "probes": [
         "resolve",
@@ -219595,7 +219693,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9228,
+      "line": 9243,
       "summary": "锁定一个已经解析好的目标（`target lock <id>` 兜底用）。",
       "probes": [
         "lock",
@@ -219612,7 +219710,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9246,
+      "line": 9261,
       "summary": "`target angle [名称|id]`：解算船头与目标的夹角。",
       "probes": [
         "target",
@@ -219629,7 +219727,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9298,
+      "line": 9313,
       "summary": "目标距离的显示文本（`target angle` 用）。",
       "probes": [
         "target",
@@ -219645,7 +219743,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9310,
+      "line": 9325,
       "summary": "本系天体的几何距离文本（`target angle` 用）。",
       "probes": [
         "geometric",
@@ -219661,7 +219759,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9353,
+      "line": 9368,
       "summary": "当前天体表面导航读数（`surface where` 与 `surface attitude` 的读回共用）。",
       "probes": [
         "surface",
@@ -219678,7 +219776,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9388,
+      "line": 9403,
       "summary": "采集天体表面导航读数。",
       "probes": [
         "current",
@@ -219695,7 +219793,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9413,
+      "line": 9428,
       "summary": "`surface where`：读天体表面的经纬度 / 高度 / 航向 / 俯仰 / 翻滚。",
       "probes": [
         "surface",
@@ -219715,7 +219813,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9480,
+      "line": 9495,
       "summary": "`surface attitude <航向°> <俯仰°> [翻滚°]`：解算并执行天体表面姿态。",
       "probes": [
         "surface",
@@ -219734,7 +219832,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9523,
+      "line": 9538,
       "summary": "模拟按平板的「返回」；已在主屏时说明\"不再退\"。",
       "probes": [
         "press",
@@ -219751,7 +219849,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9534,
+      "line": 9549,
       "summary": "模拟按驾驶台的「全停」。",
       "probes": [
         "press",
@@ -219768,7 +219866,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9560,
+      "line": 9575,
       "summary": "模拟推平板上的轮盘 / 翻滚条。",
       "probes": [
         "push",
@@ -219784,7 +219882,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9574,
+      "line": 9589,
       "summary": "打一行平板状态：层级 / 当前页 / 背板可见性 / 最近一次导航。",
       "probes": [
         "tablet",
@@ -219803,7 +219901,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 9616,
+      "line": 9631,
       "summary": "执行一条**依赖飞行会话**的指令。",
       "probes": [
         "execute",
@@ -219823,7 +219921,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10009,
+      "line": 10024,
       "summary": "把飞船摆到**到站位置**并进入超巡（`arrival` 指令）。",
       "probes": [
         "install",
@@ -219843,7 +219941,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10077,
+      "line": 10092,
       "summary": "调试：直达**黑洞测试行星系**并进入超巡（`bh` 指令）。",
       "probes": [
         "install",
@@ -219864,7 +219962,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10139,
+      "line": 10154,
       "summary": "把船头对准一个**天球方向**（`face` 指令）。",
       "probes": [
         "face",
@@ -219882,7 +219980,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10255,
+      "line": 10270,
       "summary": "`face window` 的**实际生效**校验（写入后的下一帧打一行日志）。",
       "probes": [
         "verify",
@@ -219901,7 +219999,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10291,
+      "line": 10306,
       "summary": "两个四元数是否表示**同一个姿态**（`q` 与 `−q` 是同一个旋转）。",
       "probes": [
         "same",
@@ -219918,7 +220016,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10322,
+      "line": 10337,
       "summary": "`disc atlas`：T0 圆面图集每槽统计（只读）。",
       "probes": [
         "disc",
@@ -219935,7 +220033,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10336,
+      "line": 10351,
       "summary": "`log on|off|status|reset` 的执行端。",
       "probes": [
         "set",
@@ -219953,7 +220051,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10354,
+      "line": 10369,
       "summary": "`log all` / `log only <通道>`：设置通道掩码。",
       "probes": [
         "set",
@@ -219972,7 +220070,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10359,
+      "line": 10374,
       "summary": "",
       "probes": [
         "debug",
@@ -219988,7 +220086,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10419,
+      "line": 10434,
       "summary": "行星 / 贴地调试摆位用哪个行星系：**太阳系**（真实观测值）。",
       "probes": [
         "debug",
@@ -220007,7 +220105,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10431,
+      "line": 10446,
       "summary": "两个系内局部坐标之间的语义距离（AU）。",
       "probes": [
         "distance",
@@ -220022,7 +220120,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10447,
+      "line": 10462,
       "summary": "船位到天体中心的距离（AU，**双精度**）。",
       "probes": [
         "distance",
@@ -220038,7 +220136,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10476,
+      "line": 10491,
       "summary": "行星的解析高度场：岩质给真实地形，**非岩质给平坦伪高度场**（`P2-B7`）。",
       "probes": [
         "terrain",
@@ -220054,7 +220152,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10510,
+      "line": 10525,
       "summary": "中心天体的解析高度场（`P2-B7`）：恒星 / 中子星 / 白矮星给**平坦伪高度场**。",
       "probes": [
         "center",
@@ -220073,7 +220171,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10532,
+      "line": 10547,
       "summary": "卫星的解析高度场（卫星一律是固体，直接走岩质链）。",
       "probes": [
         "terrain",
@@ -220089,7 +220187,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10566,
+      "line": 10581,
       "summary": "这个天体该用哪条**地形生成途径**（`surface/TerrainRelief.kt`）。",
       "probes": [
         "terrain",
@@ -220106,7 +220204,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10595,
+      "line": 10610,
       "summary": "按 `cacheKey` 缓存一份高度场，并把它对齐到**最低带半径**。",
       "probes": [
         "terrain",
@@ -220125,7 +220223,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10645,
+      "line": 10660,
       "summary": "打一行**地貌巡测**：每种地貌的球面覆盖率 / 峰值 / 谷值 / 高差谱。",
       "probes": [
         "log",
@@ -220146,7 +220244,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10686,
+      "line": 10701,
       "summary": "在三个**有真实答案的地点**采一遍高度（撒哈拉 / 太平洋 / 珠峰），打一行日志； * 途径有真实反照率时再打一行…",
       "probes": [
         "log",
@@ -220167,7 +220265,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10724,
+      "line": 10739,
       "summary": "经纬度（度）→ 天体坐标系单位方向。",
       "probes": [
         "direction",
@@ -220182,7 +220280,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10746,
+      "line": 10761,
       "summary": "离最近天体表面的高度（AU）。",
       "probes": [
         "nearest",
@@ -220198,7 +220296,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10786,
+      "line": 10801,
       "summary": "从固定前缀里找一个中心天体类型符合要求的系统（确定性的：同一个 id 永远同一个系统）。",
       "probes": [
         "debug",
@@ -220217,7 +220315,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10830,
+      "line": 10845,
       "summary": "换星空贴图（4K ⇄ 8K 热切换）。",
       "probes": [
         "replace",
@@ -220235,7 +220333,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10861,
+      "line": 10876,
       "summary": "请求一次**带遮挡**的天空背景切换：抬盖 0.12 s → 执行 [apply] → 揭盖 0.18 s。",
       "probes": [
         "request",
@@ -220256,7 +220354,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10881,
+      "line": 10896,
       "summary": "推进背景切换（每帧一次，由 [advanceFlight] 调）。",
       "probes": [
         "advance",
@@ -220273,7 +220371,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10929,
+      "line": 10944,
       "summary": "把\"背景切换\"与\"逼近白闪\"两个来源合成一次写入闪光壳。",
       "probes": [
         "push",
@@ -220292,7 +220390,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10946,
+      "line": 10961,
       "summary": "[DEBUG_APPROACH_DEMO] 的驱动：把窗外的调试恒星退到起点，再走一遍真实抵近动画。",
       "probes": [
         "run",
@@ -220309,7 +220407,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 10985,
+      "line": 11000,
       "summary": "[DEBUG_SKY_BACKDROP_DEMO] 的驱动：开局 [SKY_SWAP_DEMO_DELAY_SECON…",
       "probes": [
         "run",
@@ -220328,7 +220426,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 11018,
+      "line": 11033,
       "summary": "[DEBUG_VOID_SKY_DEMO] 的驱动：把最近的那个星系团当作\"所在团\"，强制切到虚空档。",
       "probes": [
         "run",
@@ -220347,7 +220445,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 11059,
+      "line": 11074,
       "summary": "[DEBUG_PROCEDURAL_SKY_DEMO] 的驱动：挑一个**不是银河系**的星系，强制切到程序化档。",
       "probes": [
         "run",
@@ -220368,7 +220466,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 11085,
+      "line": 11100,
       "summary": "拆舞台时释放本宿主持有的 GPU 资源。",
       "probes": [
         "dispose",
@@ -220383,7 +220481,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 11383,
+      "line": 11398,
       "summary": "尝试建成编辑器；输入不全时直接返回（幂等）。",
       "probes": [
         "sync",
@@ -220398,7 +220496,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12162,
+      "line": 12177,
       "summary": "",
       "probes": [
         "sample",
@@ -220414,7 +220512,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12392,
+      "line": 12407,
       "summary": "星图菜单和 HUD 用同一帧的稳定视线。",
       "probes": [
         "cabin",
@@ -220430,7 +220528,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12486,
+      "line": 12501,
       "summary": "新建一个 HUD 贴图上传线程（`val` + 初值：`dispose()` 只关不重建， * 否则每次拆窗泄漏一个常…",
       "probes": [
         "new",
@@ -220451,7 +220549,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12566,
+      "line": 12581,
       "summary": "惰性恢复书签 / 历史。",
       "probes": [
         "restore",
@@ -220471,7 +220569,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12617,
+      "line": 12632,
       "summary": "建面板实体（场景就绪后由 [sync] 调用；幂等）。",
       "probes": [
         "ensure",
@@ -220488,7 +220586,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12682,
+      "line": 12697,
       "summary": "建导航球实体（场景就绪后由 [sync] 调用；幂等）。",
       "probes": [
         "ensure",
@@ -220506,7 +220604,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12749,
+      "line": 12764,
       "summary": "建舱内那盏**平行光**（幂等）。",
       "probes": [
         "ensure",
@@ -220523,7 +220621,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12769,
+      "line": 12784,
       "summary": "把\"窗外那颗主星\"落成一盏平行光（每帧调用，内部按阈值跳过重复写入）。",
       "probes": [
         "update",
@@ -220540,7 +220638,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12825,
+      "line": 12840,
       "summary": "`light status` 的一行读数（方向 / 强度 / 颜色 / 覆盖来源）。",
       "probes": [
         "system",
@@ -220561,7 +220659,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12834,
+      "line": 12849,
       "summary": "`landing status`：一行降落模式读数（模式 / 地板 / 锁存 / 下降中 / 判定 / 离地 / 杆位…",
       "probes": [
         "landing",
@@ -220582,7 +220680,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12862,
+      "line": 12877,
       "summary": "`landing start`：进自动降落 —— 与驾驶台「降落」按钮调**同一个** [requestLanding…",
       "probes": [
         "start",
@@ -220603,7 +220701,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12889,
+      "line": 12904,
       "summary": "`landing cancel`：取消自动下降，切回 [SurfaceContactMode.FLIGHT]（地板回到…",
       "probes": [
         "cancel",
@@ -220622,7 +220720,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12911,
+      "line": 12926,
       "summary": "`landing takeoff`：从地表停靠起飞（与驾驶台「起飞」按钮同一条路径）。",
       "probes": [
         "takeoff",
@@ -220641,7 +220739,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12927,
+      "line": 12942,
       "summary": "`route [status]`：一行航线执行读数。",
       "probes": [
         "route",
@@ -220658,7 +220756,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12961,
+      "line": 12976,
       "summary": "`route draft`：一行航线草稿读数（草稿内容 + 执行状态 + 存档判据）。",
       "probes": [
         "route",
@@ -220679,7 +220777,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 12977,
+      "line": 12992,
       "summary": "先验证完整计划，旧存档可用名称或 ID，新航点按稳定 ID 匹配。",
       "probes": [
         "start",
@@ -220698,7 +220796,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13032,
+      "line": 13047,
       "summary": "`route stop`：停止航线；正在下降则一并取消接近。",
       "probes": [
         "stop",
@@ -220715,7 +220813,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13054,
+      "line": 13069,
       "summary": "\"产品按钮的替身\"，不是另一条实现路径。",
       "probes": [
         "add",
@@ -220732,7 +220830,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13059,
+      "line": 13074,
       "summary": "",
       "probes": [
         "can",
@@ -220750,7 +220848,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13062,
+      "line": 13077,
       "summary": "",
       "probes": [
         "add",
@@ -220766,7 +220864,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13075,
+      "line": 13090,
       "summary": "",
       "probes": [
         "append",
@@ -220782,7 +220880,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13086,
+      "line": 13101,
       "summary": "",
       "probes": [
         "edit",
@@ -220798,7 +220896,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13095,
+      "line": 13110,
       "summary": "",
       "probes": [
         "remove",
@@ -220814,7 +220912,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13111,
+      "line": 13126,
       "summary": "",
       "probes": [
         "clear",
@@ -220830,7 +220928,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13118,
+      "line": 13133,
       "summary": "",
       "probes": [
         "start",
@@ -220847,7 +220945,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13124,
+      "line": 13139,
       "summary": "",
       "probes": [
         "stop",
@@ -220864,7 +220962,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13138,
+      "line": 13153,
       "summary": "草稿唯一写入口：发布状态 + 落盘 + 刷新执行读数。",
       "probes": [
         "publish",
@@ -220884,7 +220982,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13155,
+      "line": 13170,
       "summary": "把执行器抽成只读快照发布；同值不触发重组（帧循环里每帧调用）。",
       "probes": [
         "publish",
@@ -220902,7 +221000,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13166,
+      "line": 13181,
       "summary": "记一条航线操作反馈并原样返回（导航页显示 + 调试通道回执共用同一句话）。",
       "probes": [
         "publish",
@@ -220919,7 +221017,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13189,
+      "line": 13204,
       "summary": "一帧的**航线推进**：把 [RouteDirector] 的判定落成意图，再把事件翻译成日志。",
       "probes": [
         "advance",
@@ -220938,7 +221036,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13240,
+      "line": 13255,
       "summary": "航线日志里的\"离地\"片段。",
       "probes": [
         "altitude",
@@ -220957,7 +221055,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13254,
+      "line": 13269,
       "summary": "把航线事件翻译成一行日志。",
       "probes": [
         "log",
@@ -220973,7 +221071,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13343,
+      "line": 13358,
       "summary": "组合根实现的那份 [ShipOperations]（**不含停靠闸**，闸套在 [dockedShipOperatio…",
       "probes": [
         "host",
@@ -220991,7 +221089,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13345,
+      "line": 13360,
       "summary": "",
       "probes": [
         "request",
@@ -221005,7 +221103,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13353,
+      "line": 13368,
       "summary": "",
       "probes": [
         "request",
@@ -221020,7 +221118,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13359,
+      "line": 13374,
       "summary": "",
       "probes": [
         "request",
@@ -221034,7 +221132,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13365,
+      "line": 13380,
       "summary": "",
       "probes": [
         "request",
@@ -221049,7 +221147,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13448,
+      "line": 13463,
       "summary": "",
       "probes": [
         "cancel",
@@ -221064,7 +221162,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13470,
+      "line": 13485,
       "summary": "",
       "probes": [
         "request",
@@ -221078,7 +221176,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13473,
+      "line": 13488,
       "summary": "",
       "probes": [
         "request",
@@ -221092,7 +221190,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13478,
+      "line": 13493,
       "summary": "",
       "probes": [
         "abort",
@@ -221106,7 +221204,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13480,
+      "line": 13495,
       "summary": "",
       "probes": [
         "read",
@@ -221120,7 +221218,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13509,
+      "line": 13524,
       "summary": "给消费者套上**停靠闸**（[DockedInputGate] 的单一判据）。",
       "probes": [
         "docked",
@@ -221138,7 +221236,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13521,
+      "line": 13536,
       "summary": "`shipops status`：打一行**契约层**读数（阶段 / 停靠 / 档位 / 各闸判定）。",
       "probes": [
         "ship",
@@ -221159,7 +221257,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13537,
+      "line": 13552,
       "summary": "`shipops tier <档位>`：经**契约**请求档位，并打出\"受理 / 拒绝 + 档位前后值\"。",
       "probes": [
         "ship",
@@ -221180,7 +221278,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13550,
+      "line": 13565,
       "summary": "`shipops abort`：经**契约**中止地表接近，并打出模式 / 阶段的前后值。",
       "probes": [
         "ship",
@@ -221200,7 +221298,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13581,
+      "line": 13596,
       "summary": "每帧的**降落评估**：判船正下方那块足迹能不能落，供降落控制与按钮读取。",
       "probes": [
         "update",
@@ -221217,7 +221315,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13669,
+      "line": 13684,
       "summary": "驾驶台按下「降落」：切到 [SurfaceContactMode.LANDING]，开始**地表接近流程**。",
       "probes": [
         "request",
@@ -221237,7 +221335,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13702,
+      "line": 13717,
       "summary": "[requestLanding] 的本体（三态判定与状态机接线）。",
       "probes": [
         "request",
@@ -221254,7 +221352,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13788,
+      "line": 13803,
       "summary": "驾驶台按下「起飞」：**解锁地表停靠**并自动升到 100 m，之后交回自动控制。",
       "probes": [
         "request",
@@ -221274,7 +221372,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13840,
+      "line": 13855,
       "summary": "取消自动降落（玩家中途放弃 / 目标天体丢了解析地形）。",
       "probes": [
         "cancel",
@@ -221291,7 +221389,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13872,
+      "line": 13887,
       "summary": "调试换系 / 摆位前把上一个系的降落状态清干净**（`BUG-0176`）。",
       "probes": [
         "reset",
@@ -221310,7 +221408,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13914,
+      "line": 13929,
       "summary": "取证悬停**（`landing hover <米>`）：把 [SurfaceApproach] 推到 [Surface…",
       "probes": [
         "set",
@@ -221328,7 +221426,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13977,
+      "line": 13992,
       "summary": "对准段允许爬升到的最高离地高度（米）：接近壳的 90%。",
       "probes": [
         "align",
@@ -221345,7 +221443,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 13993,
+      "line": 14008,
       "summary": "垂直段剖面探针的复位：清采样记忆，并在真的有过\"连续偏慢\"时打一行段落结束。",
       "probes": [
         "reset",
@@ -221365,7 +221463,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14029,
+      "line": 14044,
       "summary": "垂直段剖面探针（BUG-0207）：每秒一行 `LANDING-PROFILE`，与有没有落点请求无关。",
       "probes": [
         "log",
@@ -221382,7 +221480,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14114,
+      "line": 14129,
       "summary": "",
       "probes": [
         "advance",
@@ -221398,7 +221496,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14304,
+      "line": 14319,
       "summary": "流程收尾：停靠到位 / 起飞到位。",
       "probes": [
         "surface",
@@ -221417,7 +221515,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14384,
+      "line": 14399,
       "summary": "停靠恢复的第二步**（`P4-D6d-2` / 审查 S4）：把接近控制器推到 `DOCKED`。",
       "probes": [
         "advance",
@@ -221435,7 +221533,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14445,
+      "line": 14460,
       "summary": "当前船体相对当地水平面的倾角（度）。",
       "probes": [
         "current",
@@ -221452,7 +221550,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14461,
+      "line": 14476,
       "summary": "把船体慢慢转到\"船底对当地水平面\"的姿态。",
       "probes": [
         "level",
@@ -221472,7 +221570,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14484,
+      "line": 14499,
       "summary": "把船位沿**指定方向**摆到指定的球心距上（双精度，不经过 Float 投影）。",
       "probes": [
         "direction",
@@ -221491,7 +221589,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14504,
+      "line": 14519,
       "summary": "送进 HUD / 驾驶台的**降落读数**：按最近一次评估成形（界面只负责画）。",
       "probes": [
         "current",
@@ -221510,7 +221608,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14534,
+      "line": 14549,
       "summary": "`light intensity <0..8|auto>`：临时覆盖平行光强度（`null` = 回到自动）。",
       "probes": [
         "set",
@@ -221529,7 +221627,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14551,
+      "line": 14566,
       "summary": "`light dir <方位°> <仰角°|auto>`：把光的方向固定到某个天球方向（`null` = 跟随恒星）。",
       "probes": [
         "set",
@@ -221550,7 +221648,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14578,
+      "line": 14593,
       "summary": "方位角 / 仰角 → **Stage 天球方向**（方位 0 = 正前方 −Z、+90 = 右手边 +X）。",
       "probes": [
         "stage",
@@ -221571,7 +221669,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14605,
+      "line": 14620,
       "summary": "标定物的**默认**摆位：玩家正前方 [NAV_ANCHOR_DEFAULT_FORWARD_M] 米、眼高下方 * …",
       "probes": [
         "default",
@@ -221592,7 +221690,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14620,
+      "line": 14635,
       "summary": "某个槽位的实体名（日志 / 调试用）。",
       "probes": [
         "hud",
@@ -221611,7 +221709,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14638,
+      "line": 14653,
       "summary": "建四条\"门框\"竖线与每组方形光效（幂等；随面板一起建）。",
       "probes": [
         "ensure",
@@ -221631,7 +221729,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14661,
+      "line": 14676,
       "summary": "当前观察者位姿（头姿没到 / 平台给零值占位时退回\"眼高 + Stage 正前方\"）。",
       "probes": [
         "current",
@@ -221650,7 +221748,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14679,
+      "line": 14694,
       "summary": "不含调试位移**的观察者位姿。",
       "probes": [
         "base",
@@ -221668,7 +221766,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14721,
+      "line": 14736,
       "summary": "本帧**判档**用的眼位 / 前向采样，附带「是否可信」。",
       "probes": [
         "activity",
@@ -221689,7 +221787,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14762,
+      "line": 14777,
       "summary": "面板独有的读数（表面接触 / 干扰 / 本系信息 / 行星行 / 方位）。",
       "probes": [
         "hud",
@@ -221709,7 +221807,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14809,
+      "line": 14824,
       "summary": "本系行星行（带缓存）。",
       "probes": [
         "hud",
@@ -221728,7 +221826,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14836,
+      "line": 14851,
       "summary": "离面高度的读数文本。",
       "probes": [
         "format",
@@ -221744,7 +221842,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 14880,
+      "line": 14895,
       "summary": "每帧推进导航球（第三层虚拟数据）：抓握 → 标定物的位姿 → 实体变换。",
       "probes": [
         "update",
@@ -221763,7 +221861,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15152,
+      "line": 15167,
       "summary": "导航球\"目标光点 vs 准星\"坐标采样（1 Hz）。",
       "probes": [
         "log",
@@ -221784,7 +221882,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15213,
+      "line": 15228,
       "summary": "导航球状态行（`nav status` / 抓握日志 / 建层日志共用）。",
       "probes": [
         "nav",
@@ -221803,7 +221901,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15282,
+      "line": 15297,
       "summary": "`nav status` 里的线条开关读数：显式开 / 关 / 默认常显（见 [setNavLinesVisible]…",
       "probes": [
         "nav",
@@ -221821,7 +221919,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15291,
+      "line": 15306,
       "summary": "目标标记的读数（`nav status` 第一行的末尾）。",
       "probes": [
         "nav",
@@ -221838,7 +221936,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15315,
+      "line": 15330,
       "summary": "四元数代表的旋转角（度）：`2·acos(|w|)`，范围 `[0, 180]`。",
       "probes": [
         "sky",
@@ -221856,7 +221954,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15327,
+      "line": 15342,
       "summary": "不变式 I1 的残差：`max |R − Δ·A⁻¹|`（逐分量）。",
       "probes": [
         "invariant",
@@ -221874,7 +221972,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15347,
+      "line": 15362,
       "summary": "窗外侧镜像的 ECS 读数（`nav status` 的第二行）。",
       "probes": [
         "nav",
@@ -221894,7 +221992,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15385,
+      "line": 15400,
       "summary": "每帧推进 HUD：摆位（每帧）+ 重画内容（4 Hz）+ 指向（每帧）+ 边缘箭头（每帧）。",
       "probes": [
         "update",
@@ -221913,7 +222011,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15426,
+      "line": 15441,
       "summary": "四屏内容（用户 2026-12-03 需求第 4–7 条）。",
       "probes": [
         "build",
@@ -221931,7 +222029,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15529,
+      "line": 15544,
       "summary": "hud-2 的档位判定（用户 2026-12-03 需求第 5 条）。",
       "probes": [
         "hud",
@@ -221949,7 +222047,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15615,
+      "line": 15630,
       "summary": "把当前姿态 / 可见性写到实体上。",
       "probes": [
         "apply",
@@ -221966,7 +222064,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15751,
+      "line": 15766,
       "summary": "中央球本帧的可见性（用户 2026-12-03 需求第 3 条）。",
       "probes": [
         "apply",
@@ -221984,7 +222082,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15778,
+      "line": 15793,
       "summary": "推进自动朝向（`AUTO` 模式下整组方位追随视线）。",
       "probes": [
         "apply",
@@ -222002,7 +222100,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15813,
+      "line": 15828,
       "summary": "方形光效从\"没有\"变成\"有\"时打一条日志。",
       "probes": [
         "log",
@@ -222023,7 +222121,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15840,
+      "line": 15855,
       "summary": "开合阶段变化时打一条日志（模拟器上\"动画播完了没有\"的唯一证据）。",
       "probes": [
         "log",
@@ -222043,7 +222141,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15862,
+      "line": 15877,
       "summary": "把某一块的\"露出比例\"写成它的 UV 窗口（同值不重建）。",
       "probes": [
         "apply",
@@ -222064,7 +222162,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15880,
+      "line": 15895,
       "summary": "摆四条门框竖线与伸出时的方形光效（**逐槽**按自己的开合进度）。",
       "probes": [
         "apply",
@@ -222082,7 +222180,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15935,
+      "line": 15950,
       "summary": "按节流间隔重画四块面板内容（内容没变的那块不上传）。",
       "probes": [
         "redraw",
@@ -222098,7 +222196,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 15986,
+      "line": 16001,
       "summary": "把后台建好的 HUD 贴图换绑到材质上（主线程，**每帧最多一张**）。",
       "probes": [
         "pump",
@@ -222118,7 +222216,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16063,
+      "line": 16078,
       "summary": "推进\"指向链路\"：**视线决定哪一屏展开，指向决定屏上哪一行**。",
       "probes": [
         "advance",
@@ -222137,7 +222235,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16367,
+      "line": 16382,
       "summary": "某块面板本帧的**名义**四边形（完整宽度、阻尼后姿态）。",
       "probes": [
         "nominal",
@@ -222158,7 +222256,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16386,
+      "line": 16401,
       "summary": "HUD-2 同其它锁定入口共享首站和后续航点。",
       "probes": [
         "toggle",
@@ -222175,7 +222273,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16414,
+      "line": 16429,
       "summary": "把星图的呈现写进场景：**hud-4 的已放出集合 + 两套星图的实体显隐**一次写完。",
       "probes": [
         "apply",
@@ -222193,7 +222291,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16470,
+      "line": 16485,
       "summary": "hud-4 的一行：切换物品的放出 / 收起。",
       "probes": [
         "toggle",
@@ -222212,7 +222310,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16517,
+      "line": 16532,
       "summary": "hud-4 一行的**唯一激活入口**。",
       "probes": [
         "activate",
@@ -222231,7 +222329,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16549,
+      "line": 16564,
       "summary": "",
       "probes": [
         "placeable",
@@ -222246,7 +222344,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16552,
+      "line": 16567,
       "summary": "",
       "probes": [
         "begin",
@@ -222262,7 +222360,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16563,
+      "line": 16578,
       "summary": "",
       "probes": [
         "cancel",
@@ -222278,7 +222376,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16573,
+      "line": 16588,
       "summary": "",
       "probes": [
         "advance",
@@ -222294,7 +222392,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16597,
+      "line": 16612,
       "summary": "一次确认只消费当前外框的位姿。",
       "probes": [
         "confirm",
@@ -222310,7 +222408,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16627,
+      "line": 16642,
       "summary": "调试探针用的地板高度与竖直墙面。",
       "probes": [
         "placement",
@@ -222325,7 +222423,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16648,
+      "line": 16663,
       "summary": "布置模式的一行读数（`hud place` 裸发）。",
       "probes": [
         "hud",
@@ -222343,7 +222441,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16668,
+      "line": 16683,
       "summary": "驾驶组件三件套的放出 / 收起。",
       "probes": [
         "set",
@@ -222361,7 +222459,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16688,
+      "line": 16703,
       "summary": "天体唱片机的召唤 / 收起。",
       "probes": [
         "deploy",
@@ -222378,7 +222476,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16716,
+      "line": 16731,
       "summary": "天文望远镜的放出 / 收起。",
       "probes": [
         "set",
@@ -222395,7 +222493,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16745,
+      "line": 16760,
       "summary": "调试：按 id 切换 hud-4 的一件物品（`hud item <id>`）。",
       "probes": [
         "debug",
@@ -222415,7 +222513,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16764,
+      "line": 16779,
       "summary": "调试：按 id 进入布置模式（`hud place <id>`）。",
       "probes": [
         "debug",
@@ -222434,7 +222532,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16793,
+      "line": 16808,
       "summary": "调试：**只解算不放置**的落点体检（`hud place probe <id> <方位°> <仰角°>`）。",
       "probes": [
         "probe",
@@ -222455,7 +222553,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16838,
+      "line": 16853,
       "summary": "保留调试入口，跟手预览不会被射线覆盖。",
       "probes": [
         "set",
@@ -222473,7 +222571,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16849,
+      "line": 16864,
       "summary": "当前 hud-4 语境（舱内 / 天体表面）。",
       "probes": [
         "hud",
@@ -222491,7 +222589,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16860,
+      "line": 16875,
       "summary": "本帧的手柄射线（受 `hud pointer` 调试开关控制）。",
       "probes": [
         "controller",
@@ -222507,7 +222605,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16888,
+      "line": 16903,
       "summary": "把指向光标摆到本帧的落点上（只有手柄射线才画）。",
       "probes": [
         "apply",
@@ -222523,7 +222621,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16948,
+      "line": 16963,
       "summary": "本帧射线是否落在平板屏幕面上（平台 2D 面板；命中则返回面板 UV）。",
       "probes": [
         "tablet",
@@ -222542,7 +222640,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16983,
+      "line": 16998,
       "summary": "本帧指向是否已被\"别的可交互视面\"认领（仪表台中间屏 / 望远镜支架屏 / 沉浸星图 HUD）。",
       "probes": [
         "pointer",
@@ -222563,7 +222661,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 16996,
+      "line": 17011,
       "summary": "光标该贴在哪个世界点上。",
       "probes": [
         "hud",
@@ -222579,7 +222677,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17025,
+      "line": 17040,
       "summary": "取指向光标实体（必要时补建；幂等）。",
       "probes": [
         "ensure",
@@ -222596,7 +222694,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17035,
+      "line": 17050,
       "summary": "玩家主动锁定的公共入口。",
       "probes": [
         "apply",
@@ -222612,7 +222710,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17068,
+      "line": 17083,
       "summary": "清空指向链路的状态（隐藏 / 换场景 / 整组收起时调；不调的话旧停留会计到新目标头上）。",
       "probes": [
         "reset",
@@ -222630,7 +222728,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17090,
+      "line": 17105,
       "summary": "把\"本系星体表 / 锁定目标 / 所在系统\"发布成 Compose 状态（导航页订阅）。",
       "probes": [
         "publish",
@@ -222651,7 +222749,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17119,
+      "line": 17134,
       "summary": "整块显示 / 隐藏面板（`hud show|hide`、截图取证）。",
       "probes": [
         "set",
@@ -222671,7 +222769,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17144,
+      "line": 17159,
       "summary": "整组展开 / 收起（调试指令 `hud expand|collapse`）。",
       "probes": [
         "set",
@@ -222690,7 +222788,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17162,
+      "line": 17177,
       "summary": "调试用：整块显示或整组展开的往返（`hud toggle`）。",
       "probes": [
         "toggle",
@@ -222707,7 +222805,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17179,
+      "line": 17194,
       "summary": "切换整组朝向模式（`hud orient manual|auto`，与平板设置页同一条写路径）。",
       "probes": [
         "set",
@@ -222725,7 +222823,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17197,
+      "line": 17212,
       "summary": "直接设整组旋转角（`hud azimuth <度>`；握球拖动写的是同一个状态）。",
       "probes": [
         "set",
@@ -222742,7 +222840,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17213,
+      "line": 17228,
       "summary": "松开正在拖动的中央球（`hud release`）。",
       "probes": [
         "release",
@@ -222758,7 +222856,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17231,
+      "line": 17246,
       "summary": "设球半径（`nav radius <米>`）。",
       "probes": [
         "set",
@@ -222776,7 +222874,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17248,
+      "line": 17263,
       "summary": "设目标可见范围（`nav target visible <度>`，半角）。",
       "probes": [
         "set",
@@ -222796,7 +222894,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17265,
+      "line": 17280,
       "summary": "开 / 关可见范围预览圆（`nav target preview on|off`）。",
       "probes": [
         "set",
@@ -222814,7 +222912,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17283,
+      "line": 17298,
       "summary": "开 / 关导航球的**窗外侧镜像**（`nav portal on|off`）。",
       "probes": [
         "set",
@@ -222833,7 +222931,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17314,
+      "line": 17329,
       "summary": "单独开关导航球**球面线条**（`nav lines on|off|auto`，见 BUG-0162 / BUG-03…",
       "probes": [
         "set",
@@ -222852,7 +222950,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17329,
+      "line": 17344,
       "summary": "显示 / 隐藏飞船标定物（`nav anchor show|hide`）。",
       "probes": [
         "set",
@@ -222871,7 +222969,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17348,
+      "line": 17363,
       "summary": "把标定物摆到玩家正前方（`nav anchor place [前向米]`）。",
       "probes": [
         "place",
@@ -222889,7 +222987,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17369,
+      "line": 17384,
       "summary": "直接设标定物的 Stage 坐标（`nav anchor pos <x> <y> <z>`）。",
       "probes": [
         "set",
@@ -222908,7 +223006,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17385,
+      "line": 17400,
       "summary": "设标定物（= 模型 = 飞船在房间里）的姿态（`nav anchor rot <方位°> <俯仰°> <滚转°>`）。",
       "probes": [
         "set",
@@ -222929,7 +223027,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17412,
+      "line": 17427,
       "summary": "把准星对准**面积最大**舷窗的窗心（`nav aim window`）。",
       "probes": [
         "aim",
@@ -222947,7 +223045,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17431,
+      "line": 17446,
       "summary": "锚点机头对齐面积最大舷窗的窗外法线（`nav face window`）。",
       "probes": [
         "face",
@@ -222965,7 +223063,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17467,
+      "line": 17482,
       "summary": "当前面积最大的舷窗（半宽 × 半高）；无窗时 `null`。",
       "probes": [
         "largest",
@@ -222984,7 +223082,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17493,
+      "line": 17508,
       "summary": "解出\"眼睛看到准星落在 [targetM] 方向上\"的船体姿态并写回飞行会话（`nav aim`）。",
       "probes": [
         "aim",
@@ -223003,7 +223101,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17548,
+      "line": 17563,
       "summary": "`porthole side` 的读数：每扇窗从哪一侧看、现在显示哪块面。",
       "probes": [
         "porthole",
@@ -223020,7 +223118,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17624,
+      "line": 17639,
       "summary": "`porthole force` 的执行：切强制侧，并把执行后的真实状态回读一遍。",
       "probes": [
         "force",
@@ -223039,7 +223137,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17663,
+      "line": 17678,
       "summary": "承载面的中文方位名。",
       "probes": [
         "surface",
@@ -223055,7 +223153,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17674,
+      "line": 17689,
       "summary": "Only at startup. Missing walls leave the original outline i…",
       "probes": [
         "restore",
@@ -223071,7 +223169,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17698,
+      "line": 17713,
       "summary": "挂上\"注册表变更 → 1 s 内落盘\"的监听（幂等）。",
       "probes": [
         "attach",
@@ -223090,7 +223188,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17707,
+      "line": 17722,
       "summary": "标记\"布置变了\"；真正的写入由 [persistPortholesIfDue] 节流。",
       "probes": [
         "mark",
@@ -223110,7 +223208,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17719,
+      "line": 17734,
       "summary": "每帧检查是否该落盘（变更后最多 1 s 一次）。",
       "probes": [
         "persist",
@@ -223127,7 +223225,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17735,
+      "line": 17750,
       "summary": "把当前注册表写成一份布置存档。",
       "probes": [
         "write",
@@ -223142,7 +223240,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17759,
+      "line": 17774,
       "summary": "一扇窗的一行可读描述（清单 / 换墙回执共用）。",
       "probes": [
         "describe",
@@ -223160,7 +223258,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17776,
+      "line": 17791,
       "summary": "按 id 回读一行（指令执行后的真实状态，不是回显参数）。",
       "probes": [
         "describe",
@@ -223176,7 +223274,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17786,
+      "line": 17801,
       "summary": "`porthole list`：清单 + 存档概况 + 注册表监听数。",
       "probes": [
         "porthole",
@@ -223195,7 +223293,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17804,
+      "line": 17819,
       "summary": "`porthole move <id> <dx> <dy>`：平移一扇窗（与平板按钮同一条规则）。",
       "probes": [
         "porthole",
@@ -223213,7 +223311,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17829,
+      "line": 17844,
       "summary": "`porthole undo` / `porthole redo`：撤销或重做一步编辑。",
       "probes": [
         "porthole",
@@ -223229,7 +223327,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17857,
+      "line": 17872,
       "summary": "`porthole stack <n>`：连续「叠加一块」n 次（与平板按钮同一条代码）。",
       "probes": [
         "porthole",
@@ -223247,7 +223345,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17882,
+      "line": 17897,
       "summary": "`porthole attach <id> <方位>`：换到另一面承载面。",
       "probes": [
         "porthole",
@@ -223265,7 +223363,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17909,
+      "line": 17924,
       "summary": "`porthole delete <id>`：删除一扇窗（真实窗也可以）。",
       "probes": [
         "porthole",
@@ -223283,7 +223381,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17922,
+      "line": 17937,
       "summary": "`porthole save`：立刻落盘（重启回读判据的前提）。",
       "probes": [
         "porthole",
@@ -223301,7 +223399,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17939,
+      "line": 17954,
       "summary": "`porthole clear`：清掉落盘布置（当前这轮仍生效）。",
       "probes": [
         "porthole",
@@ -223319,7 +223417,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17954,
+      "line": 17969,
       "summary": "`room surfaces` 的读数：承载面准入（缺口 #32）。",
       "probes": [
         "room",
@@ -223338,7 +223436,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17984,
+      "line": 17999,
       "summary": "方位的中文名（只用于调试回执与日志，界面文案另有资源）。",
       "probes": [
         "wall",
@@ -223355,7 +223453,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 17998,
+      "line": 18013,
       "summary": "`room status` 的读数：四态 / 墙数 / 来源 / 理由 / 是否演示房间 / 编辑器是否已建。",
       "probes": [
         "room",
@@ -223376,7 +223474,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18020,
+      "line": 18035,
       "summary": "米 → 两位小数的文本（只用于读数）。",
       "probes": [
         "format",
@@ -223392,7 +223490,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18032,
+      "line": 18047,
       "summary": "`surface gpu ...` 的执行：把指令转给 [PlanetSurfaceGpuProbe]。",
       "probes": [
         "planet",
@@ -223410,7 +223508,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18075,
+      "line": 18090,
       "summary": "`surface cdlod [cold|frame|off]` 的执行：V3/V4 CDLOD 着色器探针。",
       "probes": [
         "cdlod",
@@ -223429,7 +223527,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18107,
+      "line": 18122,
       "summary": "`shear curtain normal|flip` 的执行：把红移 / 蓝移水幕相对航向翻 180°。",
       "probes": [
         "set",
@@ -223449,7 +223547,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18126,
+      "line": 18141,
       "summary": "`shear tier <档位名|auto>` 的执行：只覆盖**水幕**按哪一档画。",
       "probes": [
         "set",
@@ -223470,7 +223568,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18147,
+      "line": 18162,
       "summary": "`render tier` 的执行：打一行活跃度读数。",
       "probes": [
         "render",
@@ -223489,7 +223587,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18162,
+      "line": 18177,
       "summary": "`render tier force <a|b|c|auto>` 的执行：写强制档并回读下一帧的判定依据。",
       "probes": [
         "force",
@@ -223508,7 +223606,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18183,
+      "line": 18198,
       "summary": "注入一次\"眼位不可信\"（`render trust drop`），或清掉尚未消费的注入标记。",
       "probes": [
         "eye",
@@ -223527,7 +223625,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18203,
+      "line": 18218,
       "summary": "把分级渲染设置（注视分区开关 + 半角）灌进场景，**只在值真的变了时**写一次。",
       "probes": [
         "apply",
@@ -223548,7 +223646,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18222,
+      "line": 18237,
       "summary": "`render gaze` 的执行：打一行注视分区读数。",
       "probes": [
         "render",
@@ -223566,7 +223664,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18246,
+      "line": 18261,
       "summary": "世界级内容档读数（`render gaze` 的尾巴，用来验证\"整层降配\"有没有真的生效）。",
       "probes": [
         "world",
@@ -223586,7 +223684,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18259,
+      "line": 18274,
       "summary": "逐窗重烘次数（`render gaze` 的尾巴，用来验证 B 档真的降了频）。",
       "probes": [
         "star",
@@ -223606,7 +223704,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18274,
+      "line": 18289,
       "summary": "`render gaze on|off` 的执行：拨注视分区开关。",
       "probes": [
         "set",
@@ -223625,7 +223723,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18289,
+      "line": 18304,
       "summary": "`render gaze <半角>` 的执行：改注视区半角（度）。",
       "probes": [
         "set",
@@ -223646,7 +223744,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18307,
+      "line": 18322,
       "summary": "`render tiers on` / `render tiers off` 的执行：切**渲染分级**的迁移开关（评…",
       "probes": [
         "set",
@@ -223666,7 +223764,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18331,
+      "line": 18346,
       "summary": "`virtual on|off` 的执行：拨「开启虚拟天体」，并回报这次切换对**停靠层级**的影响。",
       "probes": [
         "set",
@@ -223687,7 +223785,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18362,
+      "line": 18377,
       "summary": "强制抓住标定物（`nav anchor grab`，**调试用**）。",
       "probes": [
         "grab",
@@ -223706,7 +223804,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18401,
+      "line": 18416,
       "summary": "松开标定物（`nav anchor release`）：清调试握持覆盖 + 结束拖动 / 手抓握会话。",
       "probes": [
         "release",
@@ -223725,7 +223823,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18418,
+      "line": 18433,
       "summary": "临时改整组仰角偏移（`hud elevation <度>`，**调试用**）。",
       "probes": [
         "set",
@@ -223743,7 +223841,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18437,
+      "line": 18452,
       "summary": "选**悬停射线**来自哪里（`hud pointer auto|gaze|controller`，**调试用**）。",
       "probes": [
         "set",
@@ -223763,7 +223861,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18455,
+      "line": 18470,
       "summary": "注入 / 关闭一条假的手柄射线（`hud ray`，**调试用**）。",
       "probes": [
         "set",
@@ -223782,7 +223880,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18477,
+      "line": 18492,
       "summary": "一行 HUD 状态（`hud status`）。",
       "probes": [
         "hud",
@@ -223800,7 +223898,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18588,
+      "line": 18603,
       "summary": "朝向模式的短描述（`手动` / `自动`），状态行与日志共用。",
       "probes": [
         "hud",
@@ -223819,7 +223917,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18599,
+      "line": 18614,
       "summary": "四屏开合表现 → 每屏一段 `[hud-1:0.42 收起中 竖线亮]`。",
       "probes": [
         "describe",
@@ -223838,7 +223936,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18624,
+      "line": 18639,
       "summary": "当前头朝向的方位 / 仰角（度，与本项目的面板方位约定一致：0 = Stage 正前方，正 = 右）。",
       "probes": [
         "describe",
@@ -223856,7 +223954,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18643,
+      "line": 18658,
       "summary": "指向命中 → 一行短描述（日志用）。",
       "probes": [
         "describe",
@@ -223875,7 +223973,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18659,
+      "line": 18674,
       "summary": "页面内命中 → 一行短描述（日志 / `hud status` 用）。",
       "probes": [
         "describe",
@@ -223895,7 +223993,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 18680,
+      "line": 18695,
       "summary": "推进一帧飞行（由 `UniverseStage` 的帧循环调用）。",
       "probes": [
         "advance",
@@ -223912,7 +224010,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19287,
+      "line": 19302,
       "summary": "把\"所在层级\"拼成驾驶台顶部那四级链条（星系团 / 星系 / 行星系 / 星体）。",
       "probes": [
         "build",
@@ -223932,7 +224030,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19303,
+      "line": 19318,
       "summary": "出舱交接单要带的那条**层级链文本**（与 hud-1 第 1 行同一串）。",
       "probes": [
         "current",
@@ -223951,7 +224049,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19333,
+      "line": 19348,
       "summary": "沉浸星图的立方体中心落位（只做一次；地板换代时由 `sync()` 置回未落位）。",
       "probes": [
         "place",
@@ -223969,7 +224067,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19363,
+      "line": 19378,
       "summary": "",
       "probes": [
         "advance",
@@ -223985,7 +224083,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19424,
+      "line": 19439,
       "summary": "",
       "probes": [
         "advance",
@@ -224002,7 +224100,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19452,
+      "line": 19467,
       "summary": "复用舱内按侧去抖和坐标换算。",
       "probes": [
         "immersive",
@@ -224018,7 +224116,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19491,
+      "line": 19506,
       "summary": "手柄握持手势 → 星图（模拟玩家用手把星图当三维物体拖拽 / 扭转 / 捏合）。",
       "probes": [
         "advance",
@@ -224039,7 +224137,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19509,
+      "line": 19524,
       "summary": "HUD 适配层的手部位姿 → 星图手势层认识的 [StarMapHand]。",
       "probes": [
         "star",
@@ -224056,7 +224154,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19559,
+      "line": 19574,
       "summary": "抵达前**后台**预加载落点天体，主线程只 bind（2026-11-03）。",
       "probes": [
         "preload",
@@ -224076,7 +224174,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19645,
+      "line": 19660,
       "summary": "装载驱动节奏的**变化即记**探针（2026-11-26）。",
       "probes": [
         "trace",
@@ -224095,7 +224193,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19693,
+      "line": 19708,
       "summary": "每帧推进**渲染分级**（方案 `docs/design/render-target-tiers-and-leg-pa…",
       "probes": [
         "advance",
@@ -224113,7 +224211,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19788,
+      "line": 19803,
       "summary": "逐天体实际档位的一行读数（`render tiers status` 用）。",
       "probes": [
         "drawn",
@@ -224129,7 +224227,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19821,
+      "line": 19836,
       "summary": "把 `PortholeSpace` 本帧的**逐天体实际档位**转给分级泵（`reportDrawn`）。",
       "probes": [
         "report",
@@ -224149,7 +224247,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19845,
+      "line": 19860,
       "summary": "把 `PortholeSpace` 本帧**建件失败**的天体转给分级泵（`reportFailed`）。",
       "probes": [
         "report",
@@ -224168,7 +224266,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19859,
+      "line": 19874,
       "summary": "落本泵攒下的探针行（`RENDER-TARGET` / `TIER-SWITCH` / `LOAD-RELEASE` …",
       "probes": [
         "drain",
@@ -224185,7 +224283,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19867,
+      "line": 19882,
       "summary": "窗外天体在本项目里的**目标 id**：`bodyId` 优先（与 `WarpTarget.id` 同规则）， * 老…",
       "probes": [
         "render",
@@ -224204,7 +224302,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19874,
+      "line": 19889,
       "summary": "把后台 Ready 的落点天体绑到窗外：真天体隐藏 + 逼近归零 + 锁定候选。",
       "probes": [
         "bind",
@@ -224224,7 +224322,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19901,
+      "line": 19916,
       "summary": "10 s 窗口内推进跃迁信标；窗口未开则清信标。",
       "probes": [
         "update",
@@ -224241,7 +224339,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 19935,
+      "line": 19950,
       "summary": "推进抵达扑面：观测距从\"看得见整个行星系\"收到落点距（负责人 2026-11-15 口径）。",
       "probes": [
         "advance",
@@ -224262,7 +224360,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20043,
+      "line": 20058,
       "summary": "按标签在**当前行星系**里找目标天体的中心与半径。",
       "probes": [
         "waypoint",
@@ -224280,7 +224378,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20060,
+      "line": 20075,
       "summary": "让出自动驾驶的三个姿态轴（导航任务结束 / 取消时用；只交还控制权，不写姿态）。",
       "probes": [
         "clear",
@@ -224300,7 +224398,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20090,
+      "line": 20105,
       "summary": "跃迁出航前**先绕开挡路的天体**（需求 2026-11-30）。",
       "probes": [
         "advance",
@@ -224319,7 +224417,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20235,
+      "line": 20250,
       "summary": "本帧该不该飞**背面落点绕行门**：该飞就返回门方向，`null` = 按接近壳点 / 球心。",
       "probes": [
         "detour",
@@ -224338,7 +224436,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20295,
+      "line": 20310,
       "summary": "航线导航的**每帧推进**（A2）：转向目标天体 → 请求档位 → 给杆位 → 到接近壳就交回。",
       "probes": [
         "advance",
@@ -224358,7 +224456,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20755,
+      "line": 20770,
       "summary": "本帧参与\"视野遮挡\"判定的天体表（主星 + 行星 + 卫星）。",
       "probes": [
         "obstruction",
@@ -224378,7 +224476,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20803,
+      "line": 20818,
       "summary": "把当前行星系的**直径**折成超巡速度区间，写进飞行会话（2026-11-18 负责人需求）。",
       "probes": [
         "update",
@@ -224396,7 +224494,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 20828,
+      "line": 20843,
       "summary": "返回本帧是否已在地表接近前推进航线。",
       "probes": [
         "advance",
@@ -224412,7 +224510,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 21191,
+      "line": 21206,
       "summary": "处理一个天体：先把跨过退出壳的那一帧收回到壳上，再判刷回 / 退出超巡。",
       "probes": [
         "apply",
@@ -224429,7 +224527,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 21970,
+      "line": 21985,
       "summary": "飞出这个行星系的判据：到主星距离超过最外轨道 4 倍（下限 * [com.spacetraveler.navigati…",
       "probes": [
         "departure",
@@ -224445,7 +224543,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 21991,
+      "line": 22006,
       "summary": "按当前船位重建行星轨道线（**唯一入口**）。",
       "probes": [
         "refresh",
@@ -224462,7 +224560,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22056,
+      "line": 22071,
       "summary": "气巨 / 冰巨的**云顶高程**（米，相对流体层顶）；其它天体返回 null。",
       "probes": [
         "gas",
@@ -224482,7 +224580,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22087,
+      "line": 22102,
       "summary": "气巨 / 冰巨的**出舱交接单**：站在流体层顶的光谱海面上（`P2-B10` 第二阶段，2026-11-30）。",
       "probes": [
         "publish",
@@ -224503,7 +224601,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22174,
+      "line": 22189,
       "summary": "推进 **T2 曲壳带**：把窗外最大那颗天体投影成一张逐纹素光栅化的窗面图像。",
       "probes": [
         "advance",
@@ -224523,7 +224621,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22397,
+      "line": 22412,
       "summary": "脚下**接触面**高度（米，相对平均球面）：T2 求交球面要抬到这一点。",
       "probes": [
         "contact",
@@ -224540,7 +224638,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22430,
+      "line": 22445,
       "summary": "撤掉一切\"贴地 / 贴空\"的画面所有权：CDLOD 地形树、窗面、地面天空、体积云、太阳盘、天球朝向。",
       "probes": [
         "drop",
@@ -224561,7 +224659,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22521,
+      "line": 22536,
       "summary": "给「表面世界拆场」排队（幂等；已在排队时什么也不做）。",
       "probes": [
         "queue",
@@ -224580,7 +224678,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22543,
+      "line": 22558,
       "summary": "每帧推进拆场倒计时：到点就调用 [destroySurfaceWorld]。",
       "probes": [
         "advance",
@@ -224597,7 +224695,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22574,
+      "line": 22589,
       "summary": "销毁**「天体表面世界」：T3 地形 rig（36 槽实体 + 网格 + 片元材质 + 地平线贴图） * 与 [Por…",
       "probes": [
         "destroy",
@@ -224618,7 +224716,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22611,
+      "line": 22626,
       "summary": "窗外画面 + 船位探针（1 Hz，`STATE` 通道）。",
       "probes": [
         "probe",
@@ -224637,7 +224735,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22696,
+      "line": 22711,
       "summary": "尝试把本帧交给 **CDLOD 单一树真几何地形**（v3，取代旧 T3 多阶段框架）。",
       "probes": [
         "advance",
@@ -224657,7 +224755,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 22741,
+      "line": 22756,
       "summary": "v3 **单一树 CDLOD** 的近域带接管（R1-E）：岩质天体从 1 AU 到 5 m 用**一棵树**画， *…",
       "probes": [
         "advance",
@@ -224678,7 +224776,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23012,
+      "line": 23027,
       "summary": "T3 建带被拒时打一行日志，**只在原因变化时**打。",
       "probes": [
         "log",
@@ -224697,7 +224795,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23044,
+      "line": 23059,
       "summary": "取空本帧四条抵达类队列并分派处理（抵达 / 空中退出 / 航点下潜 / 飞越）。",
       "probes": [
         "handle",
@@ -224717,7 +224815,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23106,
+      "line": 23121,
       "summary": "飞越的一行日志：到了航点，但这一级没有可用下一级。",
       "probes": [
         "log",
@@ -224732,7 +224830,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23128,
+      "line": 23143,
       "summary": "航点下潜的一行日志（团 → 星系 → 行星系）。",
       "probes": [
         "log",
@@ -224750,7 +224848,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23180,
+      "line": 23195,
       "summary": "按**所在层级**切换窗外剖面（母星系档 ⇄ 程序化档 ⇄ 虚空档）。",
       "probes": [
         "apply",
@@ -224771,7 +224869,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23248,
+      "line": 23263,
       "summary": "把一档剖面的**视觉状态**一次性写到窗外（必须同帧做完，不能分帧）。",
       "probes": [
         "apply",
@@ -224791,7 +224889,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23357,
+      "line": 23372,
       "summary": "该订单的天图现在处于哪一阶段（喂给 [ProceduralSkyFallback] 的纯判据）。",
       "probes": [
         "procedural",
@@ -224808,7 +224906,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23373,
+      "line": 23388,
       "summary": "这一帧窗外底图该做什么（[ProceduralSkyFallback.backdropFor] 的组合根封装）。",
       "probes": [
         "procedural",
@@ -224825,7 +224923,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23396,
+      "line": 23411,
       "summary": "天图烘不出来 / 绑不上去时**改黑底**（缺口 #22 后半）。",
       "probes": [
         "drop",
@@ -224844,7 +224942,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23454,
+      "line": 23469,
       "summary": "把某个星系的程序化天图绑到窗外；还没烘好 / 注册失败时返回 `false`。",
       "probes": [
         "bind",
@@ -224862,7 +224960,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23535,
+      "line": 23550,
       "summary": "位图一就绪就提交一次后台 GPU 注册（单飞、每帧可调，空跑只有几次判空）。",
       "probes": [
         "ensure",
@@ -224881,7 +224979,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23602,
+      "line": 23617,
       "summary": "丢掉\"已注册但已经没用\"的那张（换键 / 换场景），并让单飞名额回到空闲。",
       "probes": [
         "discard",
@@ -224902,7 +225000,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23619,
+      "line": 23634,
       "summary": "关掉本类持有的程序化天图（幂等）。",
       "probes": [
         "close",
@@ -224919,7 +225017,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23638,
+      "line": 23653,
       "summary": "作废**在途 / 已寄存**的天图注册（换场景、换档、改黑底、拆舞台时调用）。",
       "probes": [
         "discard",
@@ -224940,7 +225038,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23664,
+      "line": 23679,
       "summary": "把烘焙好的天图导出成 PNG（只在 [DEBUG_PROCEDURAL_SKY_DEMO] 打开时调用）。",
       "probes": [
         "dump",
@@ -224957,7 +225055,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23684,
+      "line": 23699,
       "summary": "跃迁逼近 + 天空交接（每帧一次，P3）。",
       "probes": [
         "advance",
@@ -224976,7 +225074,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23766,
+      "line": 23781,
       "summary": "天球跟随：星系内位移 → 银河带偏航 + 按桶重烘（方案 §3.1 / §3.2）。",
       "probes": [
         "advance",
@@ -224997,7 +225095,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23849,
+      "line": 23864,
       "summary": "停止天球跟随并把偏航复位（幂等；不在跟踪时只把偏航写 0）。",
       "probes": [
         "leave",
@@ -225013,7 +225111,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23885,
+      "line": 23900,
       "summary": "跃迁疾驰档（切片 1：R1 熄天球 / R2 直线光束 / R3 船尾星系后掠 / R4 红移色层）。",
       "probes": [
         "advance",
@@ -225034,7 +225132,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 23979,
+      "line": 23994,
       "summary": "把当前档位的**窗外光线补偿**写到深空层（换档时一次，见 [appliedExteriorLightTier]）。",
       "probes": [
         "apply",
@@ -225053,7 +225151,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24021,
+      "line": 24036,
       "summary": "每帧推进红移 / 蓝移遮罩：朝向每帧写，几何按 [FrameBudgetGate] 放行、**两片交替**重建。",
       "probes": [
         "advance",
@@ -225074,7 +225172,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24106,
+      "line": 24121,
       "summary": "每帧把遮罩外观往目标档位推进一步（**只在这里推**，一帧只推一次）。",
       "probes": [
         "advance",
@@ -225093,7 +225191,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24132,
+      "line": 24147,
       "summary": "疾驰档的\"船尾星系后掠\"（R3）：复用 [GalaxyDepartureRig]，方向取**船尾**、时钟 ×5。",
       "probes": [
         "start",
@@ -225113,7 +225211,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24153,
+      "line": 24168,
       "summary": "远航与逼近共用同一个模型。",
       "probes": [
         "advance",
@@ -225129,7 +225227,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24238,
+      "line": 24253,
       "summary": "",
       "probes": [
         "log",
@@ -225147,7 +225245,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24257,
+      "line": 24272,
       "summary": "演示时模型该沿哪个方向摆：**眼睛 → 最大那扇窗的窗心**。",
       "probes": [
         "demo",
@@ -225165,7 +225263,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24270,
+      "line": 24285,
       "summary": "\"眼睛 → 最大那扇窗的窗心\"的单位方向（没有窗时退回 Stage 正前方）。",
       "probes": [
         "window",
@@ -225184,7 +225282,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24331,
+      "line": 24346,
       "summary": "「盘外边界」：飞出星系盘面后把层级从「星系内」退回「团内虚空」。",
       "probes": [
         "advance",
@@ -225204,7 +225302,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24400,
+      "line": 24415,
       "summary": "星系离别：层级从\"某星系内\"掉到\"虚空\"时启动退远动画（需求 1b）。",
       "probes": [
         "advance",
@@ -225225,7 +225323,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24465,
+      "line": 24480,
       "summary": "开始一段**演示**的星系离别（`galaxy leave` 指令）。",
       "probes": [
         "galaxy",
@@ -225245,7 +225343,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24502,
+      "line": 24517,
       "summary": "结束离别演示并收掉模型（幂等）。",
       "probes": [
         "stop",
@@ -225262,7 +225360,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24515,
+      "line": 24530,
       "summary": "演示收尾时白闪的淡出系数（1 = 不淡、0 = 已淡完）。",
       "probes": [
         "debug",
@@ -225280,7 +225378,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24536,
+      "line": 24551,
       "summary": "开始一次**演示**的逼近（`galaxy approach` 指令）。",
       "probes": [
         "start",
@@ -225300,7 +225398,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24550,
+      "line": 24565,
       "summary": "结束演示并收掉模型 / 白闪（幂等）。",
       "probes": [
         "stop",
@@ -225317,7 +225415,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24564,
+      "line": 24579,
       "summary": "`galaxy approach …` 的执行入口，返回给调试通道的一行回执。",
       "probes": [
         "play",
@@ -225336,7 +225434,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24593,
+      "line": 24608,
       "summary": "`galaxy sky [星系id]` 的执行入口：烘一次内部天图并回报读数。",
       "probes": [
         "bake",
@@ -225355,7 +225453,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24611,
+      "line": 24626,
       "summary": "`galaxy sky` 要的那张天图烘好后就落盘（每帧调；没有待导出时是一次 `null` 判断）。",
       "probes": [
         "dump",
@@ -225373,7 +225471,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24624,
+      "line": 24639,
       "summary": "`sky follow status` 的读数（只读）。",
       "probes": [
         "sky",
@@ -225391,7 +225489,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24641,
+      "line": 24656,
       "summary": "`galaxy boundary [status|cross]` 的回执。",
       "probes": [
         "galaxy",
@@ -225408,7 +225506,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24683,
+      "line": 24698,
       "summary": "越界锚点（会话 / 调试两条入口共用）。",
       "probes": [
         "void",
@@ -225425,7 +225523,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24712,
+      "line": 24727,
       "summary": "`galaxy chart [on|off]` 的处理：建 / 显隐 / 读状态（P0 探针，见 `GalaxyDis…",
       "probes": [
         "galaxy",
@@ -225446,7 +225544,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24770,
+      "line": 24785,
       "summary": "`surface depth [on|off] [distance <m>]` 的回执：V3 深度精度图卡（一屏一个距…",
       "probes": [
         "depth",
@@ -225466,7 +225564,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24846,
+      "line": 24861,
       "summary": "`surface mm ...` 的回执：毫米档读数（设计见 `docs/design/millimeter-tier…",
       "probes": [
         "millimeter",
@@ -225485,7 +225583,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24881,
+      "line": 24896,
       "summary": "把**天球方向**换成**画圈用的世界（Stage）方向**。",
       "probes": [
         "ring",
@@ -225505,7 +225603,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24902,
+      "line": 24917,
       "summary": "当前场景的物体清单（`scene objects`）。",
       "probes": [
         "scene",
@@ -225521,7 +225619,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24915,
+      "line": 24930,
       "summary": "开关周期日志（`scene objects log ...`），并回报当前状态。",
       "probes": [
         "set",
@@ -225540,7 +225638,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24948,
+      "line": 24963,
       "summary": "每帧检查周期日志是否到期；到期就按类别打一行。",
       "probes": [
         "tick",
@@ -225557,7 +225655,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24964,
+      "line": 24979,
       "summary": "读一份场景快照（容器未就绪时 `null`）。",
       "probes": [
         "scene",
@@ -225574,7 +225672,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 24983,
+      "line": 24998,
       "summary": "两条天空圈的读数（`ring` / `ring status`）：轴指向哪儿、半角多少。",
       "probes": [
         "ring",
@@ -225592,7 +225690,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25062,
+      "line": 25077,
       "summary": "`ring horizon on|off` 的执行：改\"天体世界视界圈画不画\"。",
       "probes": [
         "set",
@@ -225611,7 +225709,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25081,
+      "line": 25096,
       "summary": "`textscale small|standard|large` 的执行：改平板字号档位。",
       "probes": [
         "set",
@@ -225630,7 +225728,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25091,
+      "line": 25106,
       "summary": "`textscale` 的只读读数：当前档位与倍率。",
       "probes": [
         "tablet",
@@ -225647,7 +225745,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25106,
+      "line": 25121,
       "summary": "`locale zh|en` 的执行：改界面语言。",
       "probes": [
         "set",
@@ -225666,7 +225764,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25117,
+      "line": 25132,
       "summary": "`locale` 的只读读数：当前语言。",
       "probes": [
         "app",
@@ -225683,7 +225781,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25134,
+      "line": 25149,
       "summary": "`preset flow|standard|fine` 的执行：应用画质预设。",
       "probes": [
         "apply",
@@ -225702,7 +225800,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25160,
+      "line": 25175,
       "summary": "`preset` 的只读读数：当前两项设置推导出来是哪一档（可能是「自定义」）。",
       "probes": [
         "graphics",
@@ -225720,7 +225818,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25187,
+      "line": 25202,
       "summary": "薄壳落位一行。",
       "probes": [
         "shell",
@@ -225737,7 +225835,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25225,
+      "line": 25240,
       "summary": "深度图卡的每格半角（度）：按窗孔填充率算，**大窗上会放大**。",
       "probes": [
         "depth",
@@ -225757,7 +225855,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25257,
+      "line": 25272,
       "summary": "窗孔有多大的角度余量：把\"窗面半高 / 半宽里较小的那个\"换算成视角，再除以设计布局的半幅。",
       "probes": [
         "chart",
@@ -225775,7 +225873,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25272,
+      "line": 25287,
       "summary": "半角最大的那扇窗（探针要落进去的那扇）。",
       "probes": [
         "largest",
@@ -225791,7 +225889,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25284,
+      "line": 25299,
       "summary": "`sky procedural` 的回执：报告切没切、切到哪颗星系、天图是否已绑。",
       "probes": [
         "apply",
@@ -225812,7 +225910,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25308,
+      "line": 25323,
       "summary": "`sky fail [星系id]` 的执行入口：把该星系天图判成烘不出来，看窗外会不会改黑底。",
       "probes": [
         "sky",
@@ -225831,7 +225929,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25324,
+      "line": 25339,
       "summary": "",
       "probes": [
         "stop",
@@ -225849,7 +225947,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25337,
+      "line": 25352,
       "summary": "白闪峰值提交目标星系程序化天（闪光换底）。",
       "probes": [
         "commit",
@@ -225868,7 +225966,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25376,
+      "line": 25391,
       "summary": "每帧把\"该烘的天图\"排进后台队列。",
       "probes": [
         "prefetch",
@@ -225885,7 +225983,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25392,
+      "line": 25407,
       "summary": "跃迁目标所属的星系 id（用于预烘天图）。",
       "probes": [
         "destination",
@@ -225901,7 +225999,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25405,
+      "line": 25420,
       "summary": "程序化天图烘好后，在**盖满那一帧**把它换到窗外（每帧一次，空跑很便宜）。",
       "probes": [
         "apply",
@@ -225920,7 +226018,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25467,
+      "line": 25482,
       "summary": "当前所在星系团的成员星系（虚空档的天图内容）。",
       "probes": [
         "void",
@@ -225935,7 +226033,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25499,
+      "line": 25514,
       "summary": "一个星系团在**目标表口径**下有哪些成员星系。",
       "probes": [
         "members",
@@ -225953,7 +226051,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25541,
+      "line": 25556,
       "summary": "把窗外那套行星系**拆干净**，只留\"没有世界层\"的虚空。",
       "probes": [
         "teardown",
@@ -225972,7 +226070,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25572,
+      "line": 25587,
       "summary": "",
       "probes": [
         "show",
@@ -225988,7 +226086,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25610,
+      "line": 25625,
       "summary": "开局落点**：太阳系 · 海王星轨道外侧（黄道面上方 70 AU），档位亚光速、目标未锁定。",
       "probes": [
         "install",
@@ -226009,7 +226107,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25654,
+      "line": 25669,
       "summary": "把一套行星系按给定系内船位挂到窗外（开局 / 存档还原共用）。",
       "probes": [
         "install",
@@ -226026,7 +226124,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25715,
+      "line": 25730,
       "summary": "读存档并解析出一份**能真的还原窗外**的场景；解析不出来返回 `null`。",
       "probes": [
         "resolve",
@@ -226045,7 +226143,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25770,
+      "line": 25785,
       "summary": "读档并解析出**团外深空**（三级层级全空，位置只由 `positionLy` 表达，BUG-0198）。",
       "probes": [
         "resolve",
@@ -226065,7 +226163,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25806,
+      "line": 25821,
       "summary": "把\"团外深空\"存档装到产品状态：拆掉默认开局的太阳系、装回锚点、摆姿态。",
       "probes": [
         "apply",
@@ -226086,7 +226184,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25849,
+      "line": 25864,
       "summary": "存档里的锁定目标装回会话（**两条还原分支共用**）。",
       "probes": [
         "restore",
@@ -226099,11 +226197,27 @@
     },
     {
       "kind": "fun",
+      "name": "lockRestoredTarget",
+      "owner": "PortholeEditorHost",
+      "module": "tablet",
+      "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
+      "line": 25917,
+      "summary": "把读档恢复出的目标装回会话（[restoreLockedTarget] 与 [retryPendingLockRest…",
+      "probes": [
+        "lock",
+        "restored",
+        "target",
+        "PortholeEditorHost",
+        "tablet"
+      ]
+    },
+    {
+      "kind": "fun",
       "name": "applyRestoredFlightScene",
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25883,
+      "line": 25940,
       "summary": "把解析好的存档场景装到窗外的**产品**状态里（层级已由 `initialLocation` 给定）。",
       "probes": [
         "apply",
@@ -226122,7 +226236,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25941,
+      "line": 25998,
       "summary": "补锁一帧：存档里的锁定要等星表解析完才可能解析到（1.8 MB，通常 1–3 s）。",
       "probes": [
         "retry",
@@ -226141,7 +226255,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 25972,
+      "line": 26030,
       "summary": "每帧检查是否该写盘（层级变化当场写，其余按 [FLIGHT_SAVE_INTERVAL_SECONDS]）。",
       "probes": [
         "persist",
@@ -226158,7 +226272,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26002,
+      "line": 26067,
       "summary": "把当前会话写成一份存档（P1-A7）。",
       "probes": [
         "write",
@@ -226174,7 +226288,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26088,
+      "line": 26153,
       "summary": "跳过这一轮写盘并（只在原因变化时）记一行日志。",
       "probes": [
         "skip",
@@ -226190,7 +226304,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26113,
+      "line": 26178,
       "summary": "当前会话在**星图口径**下的全局位置（光年，原点 = 银心）；解析不出返回 `null`。",
       "probes": [
         "chart",
@@ -226211,7 +226325,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26125,
+      "line": 26190,
       "summary": "同上，但只需要层级。",
       "probes": [
         "chart",
@@ -226226,7 +226340,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26141,
+      "line": 26206,
       "summary": "保持\"返航目标\"与船的全局位置一致（母星系在原点，无法静态存进目标表）。",
       "probes": [
         "update",
@@ -226245,7 +226359,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26179,
+      "line": 26244,
       "summary": "把返航目标并进**查询用**的目标表（字段 `warpTargeting`）。",
       "probes": [
         "sync",
@@ -226266,7 +226380,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26192,
+      "line": 26257,
       "summary": "方向向量的\"能用就用、不能用退回 +Z\"归一化（存档里的姿态 / 基向量可能是坏数据）。",
       "probes": [
         "normalized",
@@ -226283,7 +226397,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26236,
+      "line": 26301,
       "summary": "开始停靠演出**：抵达的是一个\"没有内部目标\"的星系 / 星系团（`isDockingTerminal`）。",
       "probes": [
         "start",
@@ -226303,7 +226417,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26279,
+      "line": 26344,
       "summary": "把\"要飞多远才看得出角径变了\"写成一行日志（第一性原则的取证）。",
       "probes": [
         "describe",
@@ -226320,7 +226434,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26302,
+      "line": 26367,
       "summary": "结束停靠演出（幂等）。",
       "probes": [
         "clear",
@@ -226337,7 +226451,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26334,
+      "line": 26399,
       "summary": "推进停靠演出一帧（`dt` 秒）。",
       "probes": [
         "advance",
@@ -226354,7 +226468,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26352,
+      "line": 26417,
       "summary": "滑行结束（4 s）时打一行几何读数：证明\"构图半角现在由真实位移决定\"， * 并且此刻的漂移确实是 0（亚光速 / 超…",
       "probes": [
         "log",
@@ -226375,7 +226489,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26374,
+      "line": 26439,
       "summary": "本帧的**角径漂移**（度）= 几何半角 − 停靠半角；正 = 靠近变大，负 = 远离变小。",
       "probes": [
         "docked",
@@ -226396,7 +226510,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26392,
+      "line": 26457,
       "summary": "构图**因几何变化**而重建时打一行（每 1% 直径最多一行）。",
       "probes": [
         "log",
@@ -226415,7 +226529,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26435,
+      "line": 26500,
       "summary": "累加**沿径向**的位移（`速度 · 指向结构的方向 × dt`，正 = 靠近）。",
       "probes": [
         "advance",
@@ -226436,7 +226550,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26466,
+      "line": 26531,
       "summary": "本帧构图该占的**半角**（度）= 刹车滑行曲线 + 真实径向位移带来的角径漂移。",
       "probes": [
         "docked",
@@ -226455,7 +226569,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26493,
+      "line": 26558,
       "summary": "把当前半角下的停靠构图交给窗外。",
       "probes": [
         "apply",
@@ -226471,7 +226585,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26557,
+      "line": 26622,
       "summary": "团停靠构图（核心光点 + 成员贴图 + 体积雾），与 `voidGalaxiesOf` 共用同一份数据来源。",
       "probes": [
         "dock",
@@ -226490,7 +226604,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26580,
+      "line": 26645,
       "summary": "停靠构图要用的**成员星系数**。",
       "probes": [
         "docked",
@@ -226507,7 +226621,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26592,
+      "line": 26657,
       "summary": "取（必要时新建）跃迁逼近/停靠模型装配。",
       "probes": [
         "ensure",
@@ -226526,7 +226640,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26616,
+      "line": 26681,
       "summary": "会话里\"正在停靠的那座结构\"对应的目标；`null` = 没有停靠结构。",
       "probes": [
         "docked",
@@ -226545,7 +226659,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26632,
+      "line": 26697,
       "summary": "挡路闸门**：停在结构旁、船头仍对着它、且没锁目标 ⇒ 不许升跃迁档。",
       "probes": [
         "advance",
@@ -226565,7 +226679,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26674,
+      "line": 26739,
       "summary": "",
       "probes": [
         "show",
@@ -226580,7 +226694,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26877,
+      "line": 26942,
       "summary": "抵达面板的一行摘要。",
       "probes": [
         "landing",
@@ -226595,7 +226709,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26908,
+      "line": 26973,
       "summary": "记一行**停靠证据**：到站后船是停住的、船头正对落点中心天体。",
       "probes": [
         "log",
@@ -226612,7 +226726,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26955,
+      "line": 27020,
       "summary": "把这一帧的抖动事件下发给波形状态机，并推进波形。",
       "probes": [
         "update",
@@ -226628,7 +226742,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 26989,
+      "line": 27054,
       "summary": "调试：每 [HMD_TRACKING_LOG_INTERVAL_S] 秒打一行头姿（位置 + 前向）。",
       "probes": [
         "log",
@@ -226647,7 +226761,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27020,
+      "line": 27085,
       "summary": "调试：每 0.5 s 打一行操作面输入。",
       "probes": [
         "log",
@@ -226665,7 +226779,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27059,
+      "line": 27124,
       "summary": "调试：档位**迁移那一次**打一行（不是每帧）。",
       "probes": [
         "log",
@@ -226685,7 +226799,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27122,
+      "line": 27187,
       "summary": "写一行**全流程阶段**日志，并让 [flowWatchdog] 按该阶段重新计时。",
       "probes": [
         "flow",
@@ -226703,7 +226817,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27128,
+      "line": 27193,
       "summary": "`WarpPhase` → 全流程阶段（只服务日志词汇表，不参与任何判定）。",
       "probes": [
         "flow",
@@ -226720,7 +226834,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27140,
+      "line": 27205,
       "summary": "`SurfacePhase` → 全流程阶段（`IDLE` = 流程结束 / 未开始）。",
       "probes": [
         "flow",
@@ -226738,7 +226852,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27158,
+      "line": 27223,
       "summary": "每秒推进一次看门狗；某段停留超过正常上限时写 `FLOW … step=STALL`。",
       "probes": [
         "tick",
@@ -226754,7 +226868,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27181,
+      "line": 27246,
       "summary": "切换地表模式（`FLIGHT` ⇄ `LANDING`），并写一行 `STATE` / `FLOW`。",
       "probes": [
         "enter",
@@ -226772,7 +226886,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27209,
+      "line": 27274,
       "summary": "记录贴地带四层装饰的**可见性边沿**（天空穹顶 / 云穹顶 / 云团 / 太阳盘）。",
       "probes": [
         "note",
@@ -226793,7 +226907,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27243,
+      "line": 27308,
       "summary": "",
       "probes": [
         "log",
@@ -226809,7 +226923,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27468,
+      "line": 27533,
       "summary": "两组输入之间**变化量最大**的那个轴。",
       "probes": [
         "input",
@@ -226828,7 +226942,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27504,
+      "line": 27569,
       "summary": "调试：每 [STAR_DUST_LOG_INTERVAL_SECONDS] 秒打一组星尘状态行。",
       "probes": [
         "log",
@@ -226846,7 +226960,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27588,
+      "line": 27653,
       "summary": "调试：没有点击也把平板的三级界面走一遍。",
       "probes": [
         "run",
@@ -226862,7 +226976,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27622,
+      "line": 27687,
       "summary": "调试自动演示：没有点击也要能验证\"编辑状态 → 场景实体\"这条链路。",
       "probes": [
         "run",
@@ -226882,7 +226996,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27645,
+      "line": 27710,
       "summary": "调试自动飞行：没有点击也把六个自由度走一遍。",
       "probes": [
         "apply",
@@ -226898,7 +227012,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27676,
+      "line": 27741,
       "summary": "让会话按**真实时间**前进一帧；档位钻取打开时改成多个固定子步。",
       "probes": [
         "advance",
@@ -226916,7 +227030,7 @@
       "owner": "PortholeEditorHost",
       "module": "tablet",
       "path": "app/src/main/java/com/spacetraveler/tablet/PortholeEditorHost.kt",
-      "line": 27698,
+      "line": 27763,
       "summary": "调试：按时间表摆推力杆（M2 档位钻取的唯一驱动）。",
       "probes": [
         "apply",
@@ -316243,11 +316357,32 @@
     },
     {
       "kind": "fun",
-      "name": "persistStableIdsAndReadLegacyPlans",
+      "name": "restoredLockPrefersRouteDraftFirstStopOverStaleFlightSave",
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
       "line": 45,
+      "summary": "",
+      "probes": [
+        "restored",
+        "lock",
+        "prefers",
+        "route",
+        "draft",
+        "first",
+        "stop",
+        "over",
+        "stale",
+        "flight"
+      ]
+    },
+    {
+      "kind": "fun",
+      "name": "persistStableIdsAndReadLegacyPlans",
+      "owner": "FlightRouteTest",
+      "module": "tablet",
+      "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
+      "line": 66,
       "summary": "",
       "probes": [
         "persist",
@@ -316267,7 +316402,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 55,
+      "line": 76,
       "summary": "",
       "probes": [
         "remove",
@@ -316287,7 +316422,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 70,
+      "line": 91,
       "summary": "",
       "probes": [
         "tray",
@@ -316308,7 +316443,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 73,
+      "line": 94,
       "summary": "",
       "probes": [
         "show",
@@ -316321,7 +316456,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 91,
+      "line": 112,
       "summary": "",
       "probes": [
         "label",
@@ -316342,7 +316477,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 101,
+      "line": 122,
       "summary": "",
       "probes": [
         "cockpit",
@@ -316362,7 +316497,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 108,
+      "line": 129,
       "summary": "",
       "probes": [
         "final",
@@ -316383,7 +316518,7 @@
       "owner": "",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 111,
+      "line": 132,
       "summary": "",
       "probes": [
         "page",
@@ -316396,7 +316531,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 138,
+      "line": 159,
       "summary": "",
       "probes": [
         "local",
@@ -316417,7 +316552,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 151,
+      "line": 172,
       "summary": "",
       "probes": [
         "remote",
@@ -316438,7 +316573,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 171,
+      "line": 192,
       "summary": "",
       "probes": [
         "deep",
@@ -316459,7 +316594,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 203,
+      "line": 224,
       "summary": "",
       "probes": [
         "interstellar",
@@ -316480,7 +316615,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 234,
+      "line": 255,
       "summary": "",
       "probes": [
         "remote",
@@ -316501,7 +316636,7 @@
       "owner": "FlightRouteTest",
       "module": "tablet",
       "path": "app/src/test/java/com/spacetraveler/tablet/FlightRouteTest.kt",
-      "line": 265,
+      "line": 286,
       "summary": "",
       "probes": [
         "single",

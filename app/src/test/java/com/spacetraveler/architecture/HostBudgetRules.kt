@@ -81,9 +81,14 @@ object HostBudgetRules {
         listOf(
             Budget(
                 file = "tablet/PortholeEditorHost.kt",
-                shape = Shape(importLines = 674, mutableFields = 346, functions = 527, packages = 43),
+                shape = Shape(importLines = 674, mutableFields = 347, functions = 529, packages = 43),
                 reason =
-                    "2026-12-18 长按 Home 重置视野接入舷窗重吸附，组合根只多认识 1 个几何入口（+1 导入）；编排走 lambda，不加成员函数。" +
+                    "2026-12-18 修复 BUG-0412：+1 可变字段（pendingLockRestoreStop，草稿首站延迟补锁待办）" +
+                        "+2 函数（lockRestoredTarget 读档锁定装回会话的共用入口、clearPendingLockRestore 清补锁待办）。" +
+                        "它们要读 routeBook.draft / resolveStop、调用 registerChartGroupForLock 并持有组合根里" +
+                        "与 pendingLockRestoreId 互斥的待办状态，搬进新类必须把这几份私有状态一起暴露出来；" +
+                        "先显式记账，待 FlightSave 恢复路径整体收口时随读档补锁一并搬出。" +
+                        "2026-12-18 长按 Home 重置视野接入舷窗重吸附，组合根只多认识 1 个几何入口（+1 导入）；编排走 lambda，不加成员函数。" +
                     "2026-12-18 平板和沉浸星图共享 SkySearchController，移除独立的数字输入状态与回调，收紧 1 个导入、3 个字段和 3 个函数。" +
                     "2026-12-16 航线存档和航点解析归入 RouteBook，距离采样归入 TargetProjection，收紧 3 个字段和 2 个函数。" +
                     "2026-12-16 开场预载与暂停保存共用组合根的模型装配、存档句柄，增加 2 个生命周期入口。移除旧首页控制，减少 1 个导入、1 个字段和 1 个函数。" +

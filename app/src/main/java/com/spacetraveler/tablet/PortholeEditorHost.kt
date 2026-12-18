@@ -2186,8 +2186,23 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      */
     private var pendingLockRestoreId: String? = null
 
+    /**
+     * 待恢复的航线草稿首站（星表 / 本系天体还没就绪时先挂在这里）；`null` = 没有待办。
+     *
+     * 与 [pendingLockRestoreId] 互斥：重启时航线草稿非空就以草稿首站为锁定来源
+     * （BUG-0412），首站是星表目标时同样要等星表就绪后补锁，不能退回存档里的旧锁定。
+     */
+    private var pendingLockRestoreStop: RouteTarget? = null
+
     /** 待办已等待的游戏秒数（超过 [FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS] 就放弃并记日志）。 */
     private var pendingLockRestoreSeconds = 0f
+
+    /** 清掉读档补锁待办（玩家主动改锁 / 改航线时调用，避免旧待办过几秒又补回来）。 */
+    private fun clearPendingLockRestore() {
+        pendingLockRestoreId = null
+        pendingLockRestoreStop = null
+        pendingLockRestoreSeconds = 0f
+    }
 
     /** 距上次写盘累计的游戏秒数（暂停 / `deltaSeconds == 0` 不累加）。 */
     private var flightSaveElapsedSeconds = 0f
@@ -13140,7 +13155,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
         routeBook.save(draft)
         val session = flight
         if (session != null && session.warp.phase == WarpPhase.IDLE) {
-            pendingLockRestoreId = null
+            clearPendingLockRestore()
             val first = draft.waypointAt(0)?.let { routeBook.resolveStop(session, it) }
             if (first == null) session.clearWarpTarget() else if (first.id != session.navigationTarget()?.id) {
                 registerChartGroupForLock(session, first)
@@ -17043,7 +17058,7 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
             else -> session.lockTarget(target)
         }
         if (accepted) {
-            pendingLockRestoreId = null
+            clearPendingLockRestore()
             val saved = routeDraft
             // 只有主动改锁才替换首站。自动换段、读档和跃迁中途的父级目标不能改写计划。
             if (!saved.isEmpty) {
@@ -25847,23 +25862,65 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * @param lockedId 存档里的锁定目标 id；`null` = 存档时本来就没锁
      */
     private fun restoreLockedTarget(session: FlightSession, lockedId: String?) {
-        if (lockedId == null) return
-        val target = warpTargeting?.targetById(lockedId) ?: chartTargetById(lockedId)
-        if (target == null) {
-            pendingLockRestoreId = lockedId
-            pendingLockRestoreSeconds = 0f
-            Log.i(
-                TAG_EDITOR_HOST,
-                "SAVE: 存档锁定的 $lockedId 此刻还解析不到（星表未就绪？），等就绪后补锁",
-            )
-            return
+        // 航线草稿是同步写盘的，优先于定时写盘的飞行存档锁定（BUG-0412）：
+        // 草稿非空时按草稿首站恢复；只有草稿为空才用存档锁定兜底。
+        when (val source = restoredLockSource(routeBook.draft, lockedId)) {
+            RestoredLockSource.None -> return
+            is RestoredLockSource.DraftFirstStop -> {
+                val stop = source.target
+                val target = routeBook.resolveStop(session, stop)
+                if (target == null) {
+                    pendingLockRestoreStop = stop
+                    pendingLockRestoreId = null
+                    pendingLockRestoreSeconds = 0f
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "SAVE: 航线草稿首站 ${stop.bodyLabel} 此刻还解析不到（星表未就绪？），等就绪后补锁",
+                    )
+                    return
+                }
+                if (lockedId != null && lockedId != target.id) {
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "SAVE: 存档锁定 $lockedId 与航线草稿首站不一致，以草稿首站 ${stop.bodyLabel} 为准",
+                    )
+                }
+                lockRestoredTarget(session, target, sourceLabel = "草稿首站 ${stop.bodyLabel}")
+            }
+            is RestoredLockSource.SavedLock -> {
+                val target =
+                    warpTargeting?.targetById(source.targetId) ?: chartTargetById(source.targetId)
+                if (target == null) {
+                    pendingLockRestoreId = source.targetId
+                    pendingLockRestoreStop = null
+                    pendingLockRestoreSeconds = 0f
+                    Log.i(
+                        TAG_EDITOR_HOST,
+                        "SAVE: 存档锁定的 ${source.targetId} 此刻还解析不到（星表未就绪？），等就绪后补锁",
+                    )
+                    return
+                }
+                lockRestoredTarget(session, target, sourceLabel = source.targetId)
+            }
         }
+    }
+
+    /**
+     * 把读档恢复出的目标装回会话（[restoreLockedTarget] 与 [retryPendingLockRestore] 共用）。
+     *
+     * 只走 `session.lockTarget`，不走玩家主动换锁入口，因此不会改写航线草稿（BUG-0412）。
+     *
+     * @param session 刚建好的飞行会话
+     * @param target 要恢复的锁定目标
+     * @param sourceLabel 日志里的来源说明（草稿首站或存档锁定 id）
+     */
+    private fun lockRestoredTarget(session: FlightSession, target: WarpTarget, sourceLabel: String) {
         if (routeRunInfo.running || session.navigationTarget() != null) return
         registerChartGroupForLock(session, target)
         val locked = session.lockTarget(target)
         Log.i(
             TAG_EDITOR_HOST,
-            "SAVE: 恢复锁定 $lockedId ${target.name} → ${if (locked) "成功" else "被拒（相位 / 可达性）"}",
+            "SAVE: 恢复锁定 $sourceLabel ${target.name} → ${if (locked) "成功" else "被拒（相位 / 可达性）"}",
         )
     }
 
@@ -25939,28 +25996,29 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
      * - 解析到了 → 按"点锁定"同一条路径补进去（注册到会话的目标表 + `lockTarget`）。
      */
     private fun retryPendingLockRestore(session: FlightSession, deltaSeconds: Float) {
-        val pendingId = pendingLockRestoreId ?: return
+        val pendingStop = pendingLockRestoreStop
+        val pendingId = pendingLockRestoreId
+        if (pendingStop == null && pendingId == null) return
         pendingLockRestoreSeconds += deltaSeconds
         if (pendingLockRestoreSeconds > FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS) {
-            pendingLockRestoreId = null
-            pendingLockRestoreSeconds = 0f
+            val label = pendingStop?.bodyLabel ?: pendingId
+            clearPendingLockRestore()
             Log.w(
                 TAG_EDITOR_HOST,
-                "SAVE: 等星表 ${FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS.toInt()} s 仍解析不到 $pendingId，" +
+                "SAVE: 等星表 ${FLIGHT_SAVE_LOCK_RETRY_TIMEOUT_SECONDS.toInt()} s 仍解析不到 $label，" +
                     "放弃补锁（星表可能没装 / 目标 id 已变更）",
             )
             return
         }
-        val target = chartTargetById(pendingId) ?: return
-        pendingLockRestoreId = null
-        pendingLockRestoreSeconds = 0f
-        if (routeRunInfo.running || session.navigationTarget() != null) return
-        registerChartGroupForLock(session, target)
-        val locked = session.lockTarget(target)
-        Log.i(
-            TAG_EDITOR_HOST,
-            "SAVE: 星表就绪，补锁 $pendingId ${target.name} → ${if (locked) "成功" else "被拒（相位 / 可达性）"}",
-        )
+        val target =
+            if (pendingStop != null) {
+                routeBook.resolveStop(session, pendingStop)
+            } else {
+                pendingId?.let(::chartTargetById)
+            } ?: return
+        val sourceLabel = pendingStop?.let { "航线草稿首站 ${it.bodyLabel}" } ?: pendingId ?: "-"
+        clearPendingLockRestore()
+        lockRestoredTarget(session, target, sourceLabel = sourceLabel + "（补锁）")
     }
 
     /**
@@ -25972,11 +26030,18 @@ class PortholeEditorHost(context: Context) : ConsolePanelActions {
     private fun persistFlightIfDue(session: FlightSession, deltaSeconds: Float) {
         val address = WarpAddress.of(session.location)
         val addressChanged = address != lastSavedAddress
+        val lockChanged = session.navigationTarget()?.id != lastWrittenSave?.lockedTargetId
         if (deltaSeconds > 0f) flightSaveElapsedSeconds += deltaSeconds
         if (addressChanged) {
             // 层级变了当场写：跃迁到站后立刻重启的窗口只有这几百毫秒
             flightSaveElapsedSeconds = 0f
             writeFlightSave(session, address, reason = "层级变化")
+            return
+        }
+        if (lockChanged) {
+            // 锁定 / 航线首站变化当场写：否则 60 s 定时窗口内重启会读回旧锁定，
+            // 与同步写盘的航线草稿首站打架（BUG-0412）。
+            if (writeFlightSave(session, address, reason = "锁定变化")) flightSaveElapsedSeconds = 0f
             return
         }
         if (flightSaveElapsedSeconds < FLIGHT_SAVE_INTERVAL_SECONDS) return
